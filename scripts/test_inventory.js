@@ -6,7 +6,9 @@ const {
   skuDemandAhead,
   needsReplenishment,
   planReplenishment,
+  isFaceOnly,
   needsReceipt,
+  needsUrgentFaceReceipt,
   pick,
   replenish,
   batchReceive,
@@ -61,55 +63,71 @@ function countLegacyTrips(locs) {
   return { trips, receipts };
 }
 
-for (const [name, strategy] of Object.entries(data.strategies)) {
-  const locs = data.locations.map((l) => ({ ...l, cells: strategy[l.id].cells }));
+// Helper: run wave simulation with or without face-only direct receiving (for before/after comparison).
+function runPolicy(locs, { faceOnlyReceiving = true, verify = true } = {}) {
   const state = createInventory(locs, data.refs, demand);
   const stock = () => state.levels.reduce((n, l) => n + l.qty, 0);
   const initial = stock();
 
-  // Determinism & capacity checks
-  const repeated = createInventory(locs, data.refs, demand);
-  for (const [id, cells] of state.locations) {
-    const expected = repeated.locations.get(id);
-    assert(cells.every((cell, i) => cell.qty === expected[i].qty));
-    const cases = cells.reduce((sum, c) => sum + Math.ceil(c.qty / 6), 0);
-    if (cells[0].loc.level > 2) assert(cases <= 28);
-    else assert(cells.every((c) => c.max === 2 && c.qty <= 2));
-  }
-
-  // Unit assertion: NEVER trigger replenishment when SKU pick face > 0 and covers known demand!
-  {
-    const probeKey = [...state.sku.keys()].find((k) => {
-      const g = state.sku.get(k);
-      return totals(g.face).qty >= 2 && g.reserve.length > 0;
-    });
-    const probeFaceQty = totals(state.sku.get(probeKey).face).qty;
-    assert.equal(needsReplenishment(state, probeKey, 0), false, "Must not replenish when face > 0 and demand == 0");
-    assert.equal(needsReplenishment(state, probeKey, probeFaceQty), false, "Must not replenish when face covers known demand");
-    if (probeFaceQty < totals(state.sku.get(probeKey).face).max) {
-      assert.equal(needsReplenishment(state, probeKey, probeFaceQty + 1), true, "Must replenish when demand exceeds face");
-    }
-  }
-
   let lines = 0, count = 0;
+  let maxZeroWavesAfterDue = 0;
   const pendingReceiptSkus = new Set();
+  // Maps face-only SKU key -> wave index when it was at face 0 and a receipt batch was due.
+  const faceZeroDueSince = new Map();
+
   for (let wi = 0; wi < waves.length; wi++) {
     const [, time, ids] = waves[wi];
     if (date && !time.startsWith(date)) break;
     count++;
 
-    // Remaining demand across current + next released wave
     const demandMap = skuDemandAhead(waves, skus, wi, 2);
+    const waveNeed = skuDemandAhead(waves, skus, wi, 1);
     const waveReplenishMap = new Map();
 
-    // 0. Demand-driven pre-wave top-off: if a SKU needed in this wave cannot cover wave demand from face, replenish before pick
-    const waveNeed = skuDemandAhead(waves, skus, wi, 1);
+    // Between-waves inbound receiving BEFORE releasing wave wi (never mid-pick):
+    // - urgent when wave wi needs a face-only SKU at face 0, OR
+    // - batch size reached.
+    if (faceOnlyReceiving) {
+      let urgentFace = false;
+      for (const [key, need] of waveNeed) {
+        if (!isFaceOnly(state, key)) continue;
+        if (needsUrgentFaceReceipt(state, key, need)) {
+          pendingReceiptSkus.add(key);
+          urgentFace = true;
+        } else if (needsReceipt(state, key, need)) {
+          pendingReceiptSkus.add(key);
+        }
+      }
+      if (urgentFace || pendingReceiptSkus.size >= RECEIPT_BATCH_SIZE) {
+        batchReceive(state, [...pendingReceiptSkus]);
+        pendingReceiptSkus.clear();
+        if (verify) assert.equal(stock() + state.kpi.picked, initial + state.kpi.received);
+      }
+
+      // Verify: no face-only SKU stays at face 0 for more than 1 wave after a receipt batch is due.
+      if (verify) {
+        for (const [k, dueWave] of [...faceZeroDueSince.entries()]) {
+          const faceQty = totals(state.sku.get(k).face).qty;
+          if (faceQty > 0) {
+            faceZeroDueSince.delete(k);
+          } else {
+            const waited = wi - dueWave;
+            if (waited > maxZeroWavesAfterDue) maxZeroWavesAfterDue = waited;
+            assert(waited <= 1, `Face-only SKU ${k} stayed at face 0 for ${waited} waves after receipt batch was due`);
+          }
+        }
+      }
+    }
+
+    // 0. Demand-driven pre-wave top-off for reserve-backed SKUs (between waves)
     const preTasks = [];
     for (const [key, need] of waveNeed) {
       const task = planReplenishment(state, key, need);
       if (task) {
-        const faceQty = totals(state.sku.get(key).face).qty;
-        assert(faceQty === 0 || need > faceQty, "Pre-wave task violated demand-driven rule");
+        if (verify) {
+          const faceQty = totals(state.sku.get(key).face).qty;
+          assert(faceQty === 0 || need > faceQty, "Pre-wave task violated demand-driven rule");
+        }
         preTasks.push(task);
       }
     }
@@ -125,7 +143,7 @@ for (const [name, strategy] of Object.entries(data.strategies)) {
         for (const task of trip) {
           const before = stock();
           const moved = replenish(state, task);
-          assert.equal(stock(), before);
+          if (verify) assert.equal(stock(), before);
           if (moved > 0) movedAny = true;
           if (needsReceipt(state, task.key)) pendingReceiptSkus.add(task.key);
         }
@@ -133,7 +151,8 @@ for (const [name, strategy] of Object.entries(data.strategies)) {
       }
     }
 
-    // 1. Wave line picking
+    // 1. Wave line picking (no receiving truck ever arrives mid-pick!)
+    let batchBecameDueMidWave = pendingReceiptSkus.size >= RECEIPT_BATCH_SIZE;
     for (const id of ids) {
       const key = skus[id];
       lines++;
@@ -149,29 +168,42 @@ for (const [name, strategy] of Object.entries(data.strategies)) {
         pendingReplenishKeys: waveReplenishMap,
       });
 
-      if (state.kpi.shortWaitingReplenish > waitBefore) {
+      if (verify && state.kpi.shortWaitingReplenish > waitBefore) {
         const grp = state.sku.get(key);
         assert(grp && grp.face.length > 0, "shortWaitingReplenish line must always have a pick-face cell");
       }
 
       if (task) {
-        // Policy invariant: never trigger while face > 0 and face covers known demand
-        const faceAfter = totals(state.sku.get(key).face).qty;
-        assert(faceAfter === 0 || remAfter > faceAfter, "Forklift task violated demand-driven rule");
+        if (verify) {
+          const faceAfter = totals(state.sku.get(key).face).qty;
+          assert(faceAfter === 0 || remAfter > faceAfter, "Forklift task violated demand-driven rule");
+        }
         if (!waveReplenishMap.has(key)) waveReplenishMap.set(key, task);
       } else if (!cell && faceBefore === 0) {
-        // Short line: if reserve exists, queue replenishment for subsequent waves
         const retry = planReplenishment(state, key, remAfter);
         if (retry && !waveReplenishMap.has(key)) waveReplenishMap.set(key, retry);
       }
-      assert.equal(stock() + state.kpi.picked, initial + state.kpi.received);
+
+      if (faceOnlyReceiving && isFaceOnly(state, key) && needsReceipt(state, key, remAfter)) {
+        pendingReceiptSkus.add(key);
+        if (pendingReceiptSkus.size >= RECEIPT_BATCH_SIZE) batchBecameDueMidWave = true;
+      }
+      if (verify) assert.equal(stock() + state.kpi.picked, initial + state.kpi.received);
     }
 
-    // 2. Execute aisle-batched forklift replenishment trips for this wave
+    // Track face-only SKUs at face 0 when a receipt batch became due during this wave
+    if (faceOnlyReceiving && batchBecameDueMidWave) {
+      for (const k of pendingReceiptSkus) {
+        if (isFaceOnly(state, k) && totals(state.sku.get(k).face).qty === 0 && !faceZeroDueSince.has(k)) {
+          faceZeroDueSince.set(k, wi);
+        }
+      }
+    }
+
+    // 2. Post-wave aisle-batched forklift replenishment trips (between waves)
     const tasks = [...waveReplenishMap.values()];
     const trips = batchReplenishTasks(tasks);
     for (const trip of trips) {
-      // Any task whose reserve is empty triggers a batched urgent receiving truck (including pending low-reserve SKUs)
       const urgent = trip.filter((t) => t.source.qty === 0).map((t) => t.key);
       if (urgent.length) {
         urgent.forEach((k) => pendingReceiptSkus.add(k));
@@ -182,21 +214,85 @@ for (const [name, strategy] of Object.entries(data.strategies)) {
       for (const task of trip) {
         const before = stock();
         const moved = replenish(state, task);
-        assert.equal(stock(), before, "Replenishment must conserve stock exactly");
+        if (verify) assert.equal(stock(), before, "Replenishment must conserve stock exactly");
         if (moved > 0) movedAny = true;
         if (needsReceipt(state, task.key)) pendingReceiptSkus.add(task.key);
       }
       if (movedAny) state.kpi.forkliftTrips++;
-      assert.equal(stock() + state.kpi.picked, initial + state.kpi.received);
+      if (verify) assert.equal(stock() + state.kpi.picked, initial + state.kpi.received);
     }
 
-    // 3. Batch receiving truck when enough SKUs drop below reserve reorder point
+    // 3. Post-wave batch receiving truck (between waves)
     if (pendingReceiptSkus.size >= RECEIPT_BATCH_SIZE) {
       batchReceive(state, [...pendingReceiptSkus]);
       pendingReceiptSkus.clear();
-      assert.equal(stock() + state.kpi.picked, initial + state.kpi.received);
+      if (verify) assert.equal(stock() + state.kpi.picked, initial + state.kpi.received);
+    }
+
+    // Re-check any tracked face-only SKUs after post-wave receipt
+    if (faceOnlyReceiving && verify) {
+      for (const [k, dueWave] of [...faceZeroDueSince.entries()]) {
+        if (totals(state.sku.get(k).face).qty > 0) {
+          faceZeroDueSince.delete(k);
+        } else {
+          const waited = wi - dueWave;
+          if (waited > maxZeroWavesAfterDue) maxZeroWavesAfterDue = waited;
+          assert(waited <= 1, `Face-only SKU ${k} stayed at face 0 after post-wave receipt batch`);
+        }
+      }
     }
   }
+
+  return { state, lines, count, maxZeroWavesAfterDue };
+}
+
+for (const [name, strategy] of Object.entries(data.strategies)) {
+  const locs = data.locations.map((l) => ({ ...l, cells: strategy[l.id].cells }));
+  const probeState = createInventory(locs, data.refs, demand);
+
+  // Determinism & capacity checks
+  const repeated = createInventory(locs, data.refs, demand);
+  for (const [id, cells] of probeState.locations) {
+    const expected = repeated.locations.get(id);
+    assert(cells.every((cell, i) => cell.qty === expected[i].qty));
+    const cases = cells.reduce((sum, c) => sum + Math.ceil(c.qty / 6), 0);
+    if (cells[0].loc.level > 2) assert(cases <= 28);
+    else assert(cells.every((c) => c.max === 2 && c.qty <= 2));
+  }
+
+  // Unit assertion: NEVER trigger replenishment when SKU pick face > 0 and covers known demand!
+  {
+    const probeKey = [...probeState.sku.keys()].find((k) => {
+      const g = probeState.sku.get(k);
+      return totals(g.face).qty >= 2 && g.reserve.length > 0;
+    });
+    const probeFaceQty = totals(probeState.sku.get(probeKey).face).qty;
+    assert.equal(needsReplenishment(probeState, probeKey, 0), false, "Must not replenish when face > 0 and demand == 0");
+    assert.equal(needsReplenishment(probeState, probeKey, probeFaceQty), false, "Must not replenish when face covers known demand");
+    if (probeFaceQty < totals(probeState.sku.get(probeKey).face).max) {
+      assert.equal(needsReplenishment(probeState, probeKey, probeFaceQty + 1), true, "Must replenish when demand exceeds face");
+    }
+  }
+
+  // Unit assertion: face-only direct receiving refills pick face, increments receivedToFace, and conserves stock
+  {
+    const faceOnlyKey = [...probeState.sku.keys()].find((k) => isFaceOnly(probeState, k) && totals(probeState.sku.get(k).face).qty < totals(probeState.sku.get(k).face).max);
+    if (faceOnlyKey) {
+      const grp = probeState.sku.get(faceOnlyKey);
+      const beforeFace = totals(grp.face);
+      assert.equal(needsReceipt(probeState, faceOnlyKey, beforeFace.qty + 1), true);
+      const beforeTotal = probeState.levels.reduce((n, l) => n + l.qty, 0);
+      const added = batchReceive(probeState, [faceOnlyKey]);
+      assert.equal(added, beforeFace.max - beforeFace.qty);
+      assert.equal(totals(grp.face).qty, beforeFace.max);
+      assert.equal(probeState.kpi.receivedToFace, added);
+      assert.equal(probeState.kpi.received, added);
+      assert.equal(probeState.levels.reduce((n, l) => n + l.qty, 0), beforeTotal + added);
+    }
+  }
+
+  const beforeFaceRecv = runPolicy(locs, { faceOnlyReceiving: false, verify: false });
+  const { state, lines, count, maxZeroWavesAfterDue } = runPolicy(locs, { faceOnlyReceiving: true, verify: true });
 
   for (const cells of state.locations.values()) {
     for (const c of cells) assert(c.qty >= 0 && c.qty <= c.max);
@@ -209,6 +305,11 @@ for (const [name, strategy] of Object.entries(data.strategies)) {
   );
   assert.equal(state.levels[0].max, 846 * 36);
   assert.equal(state.levels[2].max, 300 * 28 * 6);
+  if (!date) {
+    assert(state.kpi.receivedToFace > 0, "Expected direct-to-face receipts across full year");
+    assert(state.kpi.shortStockout < beforeFaceRecv.state.kpi.shortStockout * 0.1,
+      `Expected shortStockout to fall sharply (${beforeFaceRecv.state.kpi.shortStockout} -> ${state.kpi.shortStockout})`);
+  }
 
   const legacy = countLegacyTrips(locs);
   assert(state.kpi.forkliftTrips < legacy.trips, "Demand-driven batched policy must use fewer forklift trips than legacy");
@@ -219,6 +320,9 @@ for (const [name, strategy] of Object.entries(data.strategies)) {
     count, "waves",
     lines, "lines",
     `short=${state.kpi.short} (wait=${state.kpi.shortWaitingReplenish}, out=${state.kpi.shortStockout}, noFace=${state.kpi.shortNoPickFace}, unslotted=${state.kpi.shortUnslotted})`,
+    `stockout: ${beforeFaceRecv.state.kpi.shortStockout} -> ${state.kpi.shortStockout}`,
+    `receivedToFace=${state.kpi.receivedToFace}`,
+    `maxZeroAfterDue=${maxZeroWavesAfterDue}`,
     JSON.stringify(state.kpi),
     `trips: ${legacy.trips} -> ${state.kpi.forkliftTrips} (-${reduction}%)`,
     `trucks: ${legacy.receipts} -> ${state.kpi.receipts}`,
