@@ -235,7 +235,7 @@ export default class Replay {
         `<p class="fw_legend_note">Source grade: <i class="fw_grade a">A</i> paper <i class="fw_grade b">B</i> vendor/dataset <i class="fw_grade bm">B-</i> small sample <i class="fw_grade c">C</i> rule of thumb</p>` +
         PARAMETER_SPECS.map((s) =>
           `<p title="Range ${s.range[0]}–${s.range[1]} ${s.unit} · ${s.source}"><i class="fw_grade ${gradeClass[s.grade] || "c"}">${s.grade}</i>` +
-          `<span>${s.label}${s.role === "benchmark" ? ` <em title="Reference value the simulated output is compared with; not an input to the model">benchmark</em>` : ""}</span><b>${s.value} ${s.unit}</b></p>`
+          `<span>${s.label}${s.role === "benchmark" ? ` <em title="Reference only: not used by the model; compare the simulated output with it by hand">reference only</em>` : ""}</span><b>${s.value} ${s.unit}</b></p>`
         ).join("");
     }
   }

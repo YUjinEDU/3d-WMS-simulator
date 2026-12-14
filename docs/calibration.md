@@ -157,7 +157,7 @@ Several sourced parameters in `PARAMETER_SPECS` did not drive the process they d
 | `legalBreakPer4h` 1800 s (C, Labour Standards Act) | Unused; a 900 s break about every hour, i.e. ~45 min per 4 h | 900 s breaks every `4 h × 900 / legalBreakPer4h` = 2 h (2 per 4 h) |
 | `walkSpeedCrowded` 0.90 m/s (B) | Unused; crowd damping `v / (1 + 0.055 n)` | k = (`walkSpeedTrolley` / `walkSpeedCrowded` − 1) / 2, so n = 2 moving peers within 2.2 m gives `walkSpeedCrowded`. "n = 2 is crowded" is inferred. |
 | `packStationsCount` 4 (C) | Unused; the constructor defaulted to 4 | The constructor default comes from the parameter |
-| `utilizationTarget`, `emergencyReplenishEta` | Shown as if they were inputs | Marked `role: "benchmark"`: values the output is compared with, never fed into the model. The UI parameter list tags them. |
+| `utilizationTarget`, `emergencyReplenishEta` | Shown as if they were inputs | Marked `role: "benchmark"` and tagged "reference only" in the UI: nothing reads them, so compare the output with them by hand. They are relabelled, not wired. |
 
 ### Effect (4 h, seed 9173, 4 PK + 2 FL; `scripts/test_congestion.js`)
 
