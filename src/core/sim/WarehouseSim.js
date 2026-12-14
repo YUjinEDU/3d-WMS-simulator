@@ -1406,18 +1406,25 @@ class WarehouseSim {
       };
 
       // ~5% of tours deviate slightly from planned sequence (Leroy et al. 2025, grade B)
+      let deviationPair = null;
       if (this.config.enabled && route.orderedStops.length >= 3 && this.streams.event("dispatch.routeDeviation", p.id, tripKey)() < (this.config.routeDeviationProb || 0)) {
-        let swapped = false;
+        // The picker swaps the first two consecutive stops of one aisle (same z and same side of CC; a pair
+        // straddling the left and right sides cannot be swapped by walking). The walk follows the swap: the
+        // two stop waypoints exchange positions, so the picker stands at the cell it picks.
+        const ccX = this.traffic.ccX;
         for (let k = 0; k < route.orderedStops.length - 1; k++) {
-          if (route.orderedStops[k].aisleZ === route.orderedStops[k + 1].aisleZ) {
-            const tmp = route.orderedStops[k];
-            route.orderedStops[k] = route.orderedStops[k + 1];
-            route.orderedStops[k + 1] = tmp;
-            swapped = true;
-            break;
-          }
+          const a = route.orderedStops[k], b = route.orderedStops[k + 1];
+          if (a.aisleZ !== b.aisleZ || (a.loc.sx < ccX) !== (b.loc.sx < ccX)) continue;
+          route.orderedStops[k] = b;
+          route.orderedStops[k + 1] = a;
+          const wa = route.waypoints.find((w) => w.stopIndex === k), wb = route.waypoints.find((w) => w.stopIndex === k + 1);
+          const x = wa.x, z = wa.z;
+          wa.x = wb.x; wa.z = wb.z;
+          wb.x = x; wb.z = z;
+          deviationPair = k;
+          this.routeDeviations++;
+          break;
         }
-        if (swapped) this.routeDeviations++;
       }
       const approach = this.traffic.stagingApproachWaypoints(p.index);
       let approachDist = 0;
@@ -1463,7 +1470,7 @@ class WarehouseSim {
         nCandidates: candidates.length, candidateId: chosen.id,
         issuedOrder: chosen.orderedStops.map((st) => st.taskKey),
         executedOrder: route.orderedStops.map((st) => st.taskKey),
-        deviated: route.orderedStops.some((st, j) => st !== chosen.orderedStops[j]),
+        deviationPair,
         picks: [],
       };
       this.dispatchLog.push(p.tripLog);
