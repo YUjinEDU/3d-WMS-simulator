@@ -19,10 +19,11 @@ function cellId(cell) {
 }
 
 class InformationLayer {
-  constructor(trueInventory, bus, rng, config) {
+  constructor(trueInventory, bus, streams, config) {
     this.trueInventory = trueInventory;
     this.bus = bus;
-    this.rng = rng;
+    this.streams = streams; // rngStreams instance of the sim (named random streams)
+    this.rng = streams && typeof streams.get === "function" ? streams.get("legacy") : streams; // legacy view, unconverted sites
     this.config = config;
     this.reset(trueInventory);
   }

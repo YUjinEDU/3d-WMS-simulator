@@ -143,7 +143,7 @@ const CHI_LIMIT = 43.8;
 
 // 7. Legacy mode is exactly the simulator's original single stream, whatever names are used.
 {
-  // Literal copy of WarehouseSim.js makePrng (that file is not exported and must not change in stage 1).
+  // Literal copy of the former WarehouseSim.js makePrng (stage 2 replaced it by legacy-mode streams).
   function warehouseSimMakePrng(seed = 9173) {
     let s = (seed >>> 0) || 1;
     return () => {

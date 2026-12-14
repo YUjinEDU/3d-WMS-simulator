@@ -58,13 +58,9 @@ const CARTONS_PER_PALLET = 8; // 2 layers x 4 shipping cartons per B2B store pal
 const SMALL_PER_LARGE = 6; // 6 shoe boxes per B2B master carton
 const CARRIER_BY_BAY = { A: "PARCEL-CARRIER-A", B: "STORE-CARRIER-B", C: "LTL-OVERFLOW-C" };
 
-function makePrng(seed = 9173) {
-  let s = (seed >>> 0) || 1;
-  return () => {
-    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
-    return s / 4294967296;
-  };
-}
+// Random draws come from named streams (rngStreams.js, docs/rng-streams-plan.md). Legacy mode reproduces
+// the original single LCG stream (makeLegacyPrng) whatever names are used.
+const { createStreams } = require("./rngStreams");
 
 const { drivePath, driveDock, advanceVehicle } = require("./movement/vehicles");
 const { routeShape, aislesAt, aislesAhead, pointAlong, worldHeading, STOP_SHORT } = require("./movement/forkliftTraffic");
@@ -294,7 +290,8 @@ class WarehouseSim {
     this.simTime = 0;
     this._accum = 0;
     this.tickCount = 0;
-    this.rng = makePrng(this.config.seed);
+    this.streams = createStreams(this.config.seed, { mode: this.config.rngMode || "legacy" });
+    this.rng = this.streams.get("legacy"); // legacy view for call sites not yet converted
     this.traffic.reset();
     this.traffic.motion.crowdSlowdown = crowdSlowdown(this.config); // reset() builds a fresh Movement
     this.bus.reset();
@@ -308,7 +305,7 @@ class WarehouseSim {
     this.incomingReserved = new Map(); // cell -> pairs manifested on truck/staging not yet placed on shelf
 
     // Information Layer WMS SYSTEM stock & Sentry entities
-    this.wms = new InformationLayer(this.trueInventory, this.bus, this.rng, this.config);
+    this.wms = new InformationLayer(this.trueInventory, this.bus, this.streams, this.config);
 
     // Actors with roles & devices
     this.supervisor = { id: "SUP1", role: ROLES.SUPERVISOR, deviceId: "SUP-PC-1", deviceType: DEVICE_TYPES.SUPERVISOR_DESKTOP };

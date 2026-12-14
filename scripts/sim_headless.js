@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Headless high-speed runner for the unified WarehouseSim core (src/core/sim/WarehouseSim.js).
 // Uses CAD-calibrated layoutData.js matching the browser 3D view bit-for-bit.
-// Usage: node scripts/sim_headless.js [--hours 4 | --minutes 15] [--pickers 6] [--packers 4] [--forklifts 2] [--strategy CLASS-BASED] [--realism on|off] [--seed 9173] [--json]
+// Usage: node scripts/sim_headless.js [--hours 4 | --minutes 15] [--pickers 6] [--packers 4] [--forklifts 2] [--strategy CLASS-BASED] [--realism on|off] [--seed 9173] [--rng legacy|isolated] [--json]
 
 const { WarehouseSim, FIXED_DT, buildHeadlessLayout, attachPickTimeCollector } = require("../src/core/sim");
 const data = require("../data/footwear.json");
@@ -25,6 +25,7 @@ const strategy = String(arg("strategy", "CLASS-BASED")).toUpperCase();
 const realismEnabled = String(arg("realism", "on")).toLowerCase() !== "off";
 const seed = Number(arg("seed", 9173));
 const jsonOnly = hasFlag("json");
+const rngMode = arg("rng", null); // omitted: the sim's default random-stream mode
 const dt = FIXED_DT;
 
 if (!data.strategies[strategy]) {
@@ -44,7 +45,7 @@ const sim = new WarehouseSim({
   pickerCount,
   packStationCount,
   forkliftCount,
-  realism: { enabled: realismEnabled, seed },
+  realism: { enabled: realismEnabled, seed, ...(rngMode ? { rngMode } : {}) },
 });
 
 const pickCollector = attachPickTimeCollector(sim);
