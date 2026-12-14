@@ -24,9 +24,38 @@ npm test                                               # synthetic inventory che
 ```
 The browser tests are in `scripts/e2e/` (`fw2.js`, `flow.js`; they need Chrome, set with `CHROME_PATH`).
 
-## Data sources and credits
-- **Dataset:** R. Furlan de Assis, *Order Picking Dataset from a Warehouse of a Footwear Manufacturing Company*, Mendeley Data, V1, 2024. doi:[10.17632/pf2w725pw3.1](https://doi.org/10.17632/pf2w725pw3.1). Licensed **CC BY 4.0**. The files in `data/` are derived from it: `footwear.json` and `waves.json` come from the CSVs, `cad_layout.json` from `Full layout.dwg` via `scripts/extract_cad.py`.
-- **Original code base:** this project started as a fork of [confxsd/3d-warehouse-simulator](https://github.com/confxsd/3d-warehouse-simulator) ("Visualisation for slotting in logistics warehouses", by Serhat; `package.json` declares ISC). The original history is preserved, and its last upstream commit is tagged `upstream-confxsd`.
+## Sources, credits and licences
+
+### Dataset (the data behind the simulation)
+> Furlan de Assis, R. (2024). *Order Picking Dataset from a Warehouse of a Footwear Manufacturing Company* (Version 1) [Data set]. Mendeley Data. https://doi.org/10.17632/pf2w725pw3.1 — licence **CC BY 4.0**.
+
+Files in `data/` are **derived** from it, with changes:
+- `footwear.json` and `waves.json` are built by `scripts/convert_footwear.py` (from `Storage_Location.csv`, the four `*_Storage.csv` strategies, `Support_Points_Navigation.csv` and `Product.csv`) and `scripts/convert_waves.py` (from `Picking_Wave.csv` and `Customer_Order.csv`).
+- `cad_layout.json` is extracted from `Full layout.dwg` by `scripts/extract_cad.py`. The DWG is first converted to DXF with LibreDWG; LibreDWG is used as an external tool only and is not distributed.
+
+The original dataset files are not redistributed here. Download them from the DOI above.
+
+### Data article (process description, rack and box dimensions)
+> Furlan de Assis, R., de Paula Ferreira, W., & Ouhimmou, M. (2025). Order picking dataset from a warehouse of a footwear manufacturing company. *Data in Brief*, 61, 111837. https://doi.org/10.1016/j.dib.2025.111837
+
+### Original code base
+This project started as a fork of **[confxsd/3d-warehouse-simulator](https://github.com/confxsd/3d-warehouse-simulator)** ("Visualisation for slotting in logistics warehouses", Serhat Vural).
+- The upstream history is kept in this repository, and its last upstream commit is tagged `upstream-confxsd`.
+- The upstream repository has no LICENSE file; its `package.json` declares `"license": "ISC"`.
+- `src/static/collector_guy.obj` (a 3ds Max export used by the legacy `Simulator.js`) comes from upstream, and its origin and licence are unknown. It is not used by the footwear simulator and is planned for removal.
+
+### Referenced software
+- [three.js](https://threejs.org/) r124 — MIT. [Express](https://expressjs.com/) — MIT. webpack — MIT.
+- [Sentry WMS](https://github.com/hightower-systems/sentry-wms) — Apache-2.0, © hightower-systems. Planned optional WMS backend. It runs as a separate service through its REST API, and none of its code is copied into this repository. Its receiving, put-away, picking, packing and shipping process is used as the reference for the simulated workflow.
+
+### What is real, synthetic or illustrative
+- **Real (dataset):** locations, slotting strategies, waves, customer orders, the navigation graph, and the CAD rack/hall geometry.
+- **Synthetic (model assumptions):** on-hand quantities (seeded), pick and travel times, the replenishment and receiving rules, and congestion.
+- **Illustrative (not in the CAD drawing):** the packing/consolidation area, floor zones, equipment models and props.
+
+The detailed breakdown is in `scripts/e2e/REPORT.md`.
 
 ## License
-New code in this repository: ISC, following the original project's `package.json`. Derived data in `data/`: CC BY 4.0 (see above).
+- New code in this repository: ISC, following the original project's declaration.
+- Derived data in `data/`: CC BY 4.0, with attribution as above. Changes: format conversion, CAD extraction, and the synthetic fields added by the simulator, which are marked as such.
+- Third-party components keep their own licences.
