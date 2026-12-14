@@ -68,7 +68,7 @@ function makePrng(seed = 9173) {
 
 const { drivePath, driveDock, advanceVehicle } = require("./movement/vehicles");
 const { routeShape, aislesAt, aislesAhead, pointAlong, worldHeading, STOP_SHORT } = require("./movement/forkliftTraffic");
-// A forklift stopped this long by the same picker asks it to clear the route (C: about one reaction time
+// A forklift stopped this long by pickers asks the one stopping it to clear the route (C: about one reaction time
 // plus the picker's acknowledgement pause, so a picker merely walking past is not diverted).
 const FORKLIFT_CLEAR_AFTER = 1.0;
 const FORKLIFT_DRIVE = new Set(["to_pickup", "to_drop", "to_charger", "to_home"]);
@@ -413,6 +413,7 @@ class WarehouseSim {
         pallet: null,
         aisleId: null,
         lockedAisles: new Set(),
+        routeAisles: new Set(), // aisles the granted route enters (claimed against the other forklift)
         routeGranted: false, // route to the next stop reserved (TrafficGrid.reserveVehicleRoute)
         pathOptions: null, // [primary, alternative via] until a route is granted
         waitingAisle: null,
@@ -1478,10 +1479,18 @@ class WarehouseSim {
   }
 
   setForkliftRoute(fl, toX, toZ) {
-    fl.path = this.buildForkliftPath(fl.x, fl.z, toX, toZ);
-    fl.pathOptions = [fl.path, this.buildForkliftPath(fl.x, fl.z, toX, toZ, true)];
+    // A forklift redirected while driving (new work on the way home) keeps its current leg to the next
+    // corner, where it slows to turn anyway: a route from where it is now would ask it to turn at speed.
+    const st = this.traffic.motion.states.get(fl.id);
+    const moving = st && Math.hypot(st.vx, st.vz) > 0.05 && fl.path && fl.pathIdx < fl.path.length;
+    const via = moving ? fl.path[fl.pathIdx] : null;
+    const from = via || fl;
+    const build = (alt) => (via ? [via] : []).concat(this.buildForkliftPath(from.x, from.z, toX, toZ, alt));
+    fl.path = build(false);
+    fl.pathOptions = [fl.path, build(true)];
     fl.pathIdx = 0;
     fl.routeGranted = false;
+    fl.routeAisles = new Set();
   }
 
   // One tick of forklift travel along fl.path (step 2.5a). Returns true on arrival at the end of the path.
@@ -1499,17 +1508,27 @@ class WarehouseSim {
       let blocker = null;
       const options = fl.pathOptions && fl.pathOptions.length ? fl.pathOptions : [fl.path];
       for (let i = 0; i < options.length; i++) {
-        // Never reserve a route into an aisle another forklift is in: it could not leave past this one.
+        // Never reserve a route into an aisle another forklift is in or has a route through: neither could
+        // leave past the other. A granted route claims the aisles it enters (fl.routeAisles).
+        const enters = new Set(aislesAhead(T, fl.x, fl.z, worldHeading(fl), options[i], 0, Infinity).keys());
         let res = null;
-        for (const aid of aislesAhead(T, fl.x, fl.z, worldHeading(fl), options[i], 0, Infinity).keys()) {
-          const a = T.aisles.get(aid);
-          if (a && a.forklift && a.forklift !== fl.id) { res = { ok: false, blockedBy: a.forklift }; break; }
+        for (const o of this.forklifts) {
+          if (o === fl) continue;
+          for (const aid of enters) {
+            if (o.lockedAisles.has(aid) || o.routeAisles.has(aid)) { res = { ok: false, blockedBy: o.id }; break; }
+          }
+          if (res) break;
         }
         res = res || T.reserveVehicleRoute(fl.id, routeShape(fl.x, fl.z, worldHeading(fl), options[i], 0, finalPivot));
-        if (res.ok) { fl.path = options[i]; fl.pathIdx = 0; fl.routeGranted = true; fl.pathOptions = null; break; }
+        if (res.ok) {
+          fl.path = options[i]; fl.pathIdx = 0; fl.routeGranted = true; fl.pathOptions = null; fl.routeAisles = enters;
+          break;
+        }
         blocker = blocker || res.blockedBy;
         const other = this.forklifts.find((f) => f.id === res.blockedBy);
-        if (!other || other.phase !== "idle") break; // a moving holder will clear: wait for the shorter route
+        // A holder that is driving will clear: wait for the shorter route. One standing (parked, working, or
+        // waiting itself) may not: try the other trunk.
+        if (!other || other.routeGranted) break;
       }
       if (!fl.routeGranted) {
         T.motion.stop(fl.id);
@@ -1562,9 +1581,9 @@ class WarehouseSim {
       fl.blockedReason = lockWait.reason;
     } else if (!moved && fl.lastLimiter && fl.pathIdx < fl.path.length) {
       T.recordMotionWait(fl.id, fl.x, fl.z, dt, fl.lastLimiter, `yield to ${fl.lastLimiter}`);
-      // A picker that keeps the forklift stopped for more than CLEAR_AFTER is asked to clear its route.
-      fl.yieldTime = (fl.yieldLimiter === fl.lastLimiter ? fl.yieldTime : 0) + dt;
-      fl.yieldLimiter = fl.lastLimiter;
+      // Stopped by pickers for more than FORKLIFT_CLEAR_AFTER (whichever picker limits it now): the picker
+      // that stops it is asked to clear its route.
+      fl.yieldTime = (fl.yieldTime || 0) + dt;
       if (fl.yieldTime > FORKLIFT_CLEAR_AFTER && this.pickers.some((p) => p.id === fl.lastLimiter)) T.requestClear(fl.lastLimiter, fl.id);
       fl.isBlocked = true;
       fl.blockedReason = `yield to ${fl.lastLimiter}`;
@@ -1573,10 +1592,10 @@ class WarehouseSim {
       fl.isBlocked = false;
       fl.blockedReason = "";
     }
-    if (moved || lockWait) fl.yieldLimiter = null;
+    if (moved || lockWait) fl.yieldTime = 0;
     this.syncForkliftLocks(fl, ahead);
     const done = fl.pathIdx >= fl.path.length;
-    if (done) fl.routeGranted = false;
+    if (done) { fl.routeGranted = false; fl.routeAisles = new Set(); }
     // On arrival the caller turns the body this same tick: keep the turn disc until the next tick's hold.
     T.setVehicleHold(fl.id, routeShape(fl.x, fl.z, worldHeading(fl), done ? [] : fl.path, fl.pathIdx, finalPivot));
     return done;
@@ -1629,7 +1648,7 @@ class WarehouseSim {
         if (!this.driveForklift(fl, travelSpeed, dt, people)) continue;
         if (fl.phase === "to_charger") {
           fl.phase = "charging";
-          fl.heading = Math.PI;
+          this.turnForklift(fl, Math.PI);
           fl.liftY = 0.12;
           fl.chargingEvents++;
           this.bus.logEvent({
@@ -1643,7 +1662,7 @@ class WarehouseSim {
           });
         } else if (fl.phase === "to_home") {
           fl.phase = "idle";
-          fl.heading = Math.PI;
+          this.turnForklift(fl, Math.PI);
         } else if (fl.phase === "to_pickup") {
           fl.carrying = fl.service === "putaway" ? "pallet" : "case";
           if (fl.pallet) fl.pallet.status = "in_transit";
@@ -1654,13 +1673,14 @@ class WarehouseSim {
         } else if (fl.phase === "to_drop") {
           fl.phase = "lift";
           fl.elapsed = 0;
-          fl.heading = fl.destFacing < 0 ? Math.PI / 2 : -Math.PI / 2;
+          this.turnForklift(fl, fl.destFacing < 0 ? Math.PI / 2 : -Math.PI / 2);
         }
         continue;
       }
 
       if (fl.phase === "lift") {
-        this.traffic.setVehicleHold(fl.id, routeShape(fl.x, fl.z, worldHeading(fl), [], 0));
+        // Facing the rack; it turns back out on this spot, so it keeps its turn disc.
+        this.traffic.setVehicleHold(fl.id, routeShape(fl.x, fl.z, worldHeading(fl), [], 0, true));
         fl.elapsed += dt;
         const t = Math.min(1, fl.elapsed / fl.duration);
         const liftPeak = fl.targetLiftY;
@@ -1838,12 +1858,20 @@ class WarehouseSim {
     fl.batteryPct = next;
   }
 
+  // Turn a forklift in place on arrival (charger, home, facing the rack). The motion kernel keeps its own
+  // heading; it must turn too, or the next departure starts from the old heading.
+  turnForklift(fl, heading) {
+    fl.heading = heading;
+    this.traffic.motion.state(fl.id).heading = -heading;
+  }
+
   // Aisles other forklifts are in, or will pick up or drop in on their current task.
   forkliftBusyAisles(fl) {
     const busy = new Set();
     for (const o of this.forklifts) {
       if (o === fl) continue;
       for (const a of o.lockedAisles) busy.add(a);
+      for (const a of o.routeAisles) busy.add(a);
       if (o.active && o.phase !== "to_charger" && o.phase !== "charging") {
         if (o.pickupAisleId) busy.add(o.pickupAisleId);
         if (o.aisleId) busy.add(o.aisleId);

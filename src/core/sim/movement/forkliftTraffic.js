@@ -11,14 +11,18 @@
 //    The pickup aisle of a replenishment is therefore locked like any other.
 // 2. Forklift against forklift: route reservation. A forklift may leave a stop only after it reserves the
 //    whole route to its next stop: every leg as a capsule of radius ROUTE_R around the path, a pivot disc of
-//    radius PIVOT_R at every corner where it turns in place, and its footprint at both ends. Two
+//    radius PIVOT_R at every corner where it turns in place, and its footprint at both ends (plus the disc at
+//    the end when it turns there, which it keeps while it works: it turns back out on the same spot). Two
 //    reservations never overlap (plus RESERVE_GAP). While it drives, its reservation shrinks to the rest of
 //    the route; at rest it holds its footprint. Reservations are granted atomically, so two forklifts never
 //    meet head-on in a 2.3 m corridor, where they cannot pass, and never pivot into each other.
 const BODY_SAMPLES = [-1.0, 0.225, 1.45];
 const FOOT_REAR = -0.8, FOOT_FRONT = 1.25; // footprint capsule axis (box centre +0.225 m, +-1.025 m)
 const ROUTE_R = 0.71; // covers the 0.5 m half-width corners of the 3.05 m body (sqrt(0.5^2 + 0.5^2))
-const PIVOT_R = 1.82; // farthest body corner from the pivot point: sqrt(1.75^2 + 0.5^2)
+// Pivot disc: must contain the footprint capsule in every heading (FOOT_FRONT + ROUTE_R = 1.96 m; the body
+// corner itself is at sqrt(1.75^2 + 0.5^2) = 1.82 m), so a forklift that holds its disc never meets another
+// forklift's footprint when it turns there.
+const PIVOT_R = FOOT_FRONT + ROUTE_R;
 const RESERVE_GAP = 0.10;
 const LOCK_LOOKAHEAD = 6.0; // > braking distance at 1.65 m/s and 0.65 m/s^2 (2.1 m) + fork overhang 1.75 m
 const STOP_SHORT = 0.25; // stop this far (along the path) before the first pose that would enter a locked aisle
