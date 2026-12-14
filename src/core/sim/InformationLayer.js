@@ -19,10 +19,10 @@ function cellId(cell) {
 }
 
 class InformationLayer {
-  constructor(trueInventory, bus, rng, config) {
+  constructor(trueInventory, bus, streams, config) {
     this.trueInventory = trueInventory;
     this.bus = bus;
-    this.rng = rng;
+    this.streams = streams; // rngStreams instance of the sim (named random streams)
     this.config = config;
     this.reset(trueInventory);
   }
@@ -67,14 +67,16 @@ class InformationLayer {
       lateTrucks: 0,
     };
 
-    // Initialize SYSTEM stock from physical trueInventory, seeding phantom stock on a tiny fraction of bins
+    // Initialize SYSTEM stock from physical trueInventory, seeding phantom stock on a tiny fraction of bins.
+    // D3: phantom stock belongs to the initial stock: one draw per cell, keyed by the cell under the stock
+    // seed (isolated mode), so it is part of "same initial conditions" and no cell's draw moves another's.
     const phantomRate = this.config.enabled ? (this.config.phantomInitialRate || 0) : 0;
     for (const cells of trueInventory.locations.values()) {
       for (const c of cells) {
         const cid = cellId(c);
         this.cellRef.set(cid, c);
         let sys = c.qty;
-        if (phantomRate > 0 && c.loc.level <= 2 && c.qty < c.max && this.rng() < phantomRate) {
+        if (phantomRate > 0 && c.loc.level <= 2 && c.qty < c.max && this.streams.stockEvent("wms.phantomInitial", null, cid)() < phantomRate) {
           sys = Math.min(c.max, c.qty + 1); // system thinks +1 phantom unit exists
         }
         this.systemQty.set(cid, sys);

@@ -51,11 +51,11 @@ const suites = {
     [grid,"detectAndResolveDeadlocks() {","detectAndResolveDeadlocks() { return [];"],
     [sim,"this.traffic.detectAndResolveDeadlocks();",""],
     ["sim/parameters","const touch = sampleTriangular","const touch = 5 * sampleTriangular"],
-    ["sim/parameters","rng() < params.interruptionProb","false"],
+    ["sim/parameters","irng() < params.interruptionProb","false"],
     [sim,"this.config.vehicleDrainPctPerActiveHour / 3600","65 / 3600"],
     [sim,"const baseSpeed = (this.config.walkSpeedTrolley","const baseSpeed = 1.5 * (this.config.walkSpeedTrolley"],
-    [sim,"makePrng(this.config.seed)","Math.random"],
-    [sim,"makePrng(this.config.seed)","makePrng(9173)"],
+    [sim,"createStreams(this.config.seed, {","createStreams(Math.random() * 4294967296, {"],
+    [sim,"createStreams(this.config.seed, {","createStreams(9173, {"],
     [sim,'p.postReturnPhase = needBreak ? "break" : (hasMoreWork ? "idle" : "off_shift");','p.postReturnPhase = "idle";'],
     [following,"const followSpeed = Math.max(0, bAlong + (along - targetGap) * 0.9);","const followSpeed = 0;",true],
   ],
@@ -78,7 +78,7 @@ const suites = {
     [sim,"this.loadOnTruck(tr, cage);","this.loadOnTruck(tr, cage); this.wms.cmdShipFulfill(this.shipper, { orderIds: this.ordersOf(cage), simTime: this.simTime });"],
     [sim,"filter((oid) => !this.orderCartonsOpen.has(oid) &&","filter((oid) => true &&"],
     [sim,"so.status === SO_STATUS.PICKED && aboard === 0;","(so.status === SO_STATUS.PICKED || so.status === SO_STATUS.OPEN);"],
-    [sim,"if (stops.length) this.pendingBatches.unshift({ ...item, stops });","if (stops.length) {}"],
+    [sim,"if (stops.length) this.pendingBatches.unshift({ ...item, stops, tripKey: `${item.tripKey}/r` });","if (stops.length) {}"],
   ],
   // Movement liveness sweep (quick): forklift traffic rules. Each removal must show up as a stall (G1b/G1f),
   // an unlocked aisle (L) or a forklift overlap (V). (Wait registration and rule F are killed by test_movement.)
@@ -96,6 +96,14 @@ const suites = {
   test_predictors: [
     ["sim/planning/predictors","if (!conflicts(v, u)) continue;","if (false) continue;"],
     ["sim/planning/predictors",'const lag = level === "L2" ? peerLag(peer, obs.walkSpeed, params) : 0;',"const lag = 0;"],
+  ],
+  // RNG streams (stage 2). A converted site put back on the one shared stream must move an unrelated
+  // consumer's sequence; a pick-time draw that loses its task key must stop matching across runs.
+  test_rng_isolation: [
+    [sim,"this.streams.get(\"pick.damage\", p.id)()","this.rng()"],
+  ],
+  test_rng_event_keys: [
+    [sim,"samplePickComponents(this.streams.event(\"pick.time\", p.id, stop.taskKey),","samplePickComponents(this.streams.get(\"pick.time\", p.id),"],
   ],
   sim_headless: [
     [sim,"completedTrips: this.completedTrips","completedTrips: 0"],

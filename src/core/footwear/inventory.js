@@ -6,6 +6,7 @@ const RECEIPT_BATCH_SIZE = 6;
 const MAX_TASKS_PER_TRIP = 4;
 
 function createInventory(locs, refs, demand, seed = 9173, { pickCapacity = 36, caseCapacity = 28 } = {}) {
+  seed = (seed >>> 0) || 1; // same normalisation as the run streams (changes seed 0 only)
   const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
   const sku = new Map(), locations = new Map();
   const levels = Array.from({ length: 4 }, () => ({ qty: 0, max: 0 }));

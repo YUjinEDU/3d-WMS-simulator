@@ -40,6 +40,7 @@ const {
 } = require("./constants");
 const {
   buildDefaultParams,
+  stockSeedOf,
   crowdSlowdown,
   classifyOrderChannel,
   sampleTriangular,
@@ -58,13 +59,9 @@ const CARTONS_PER_PALLET = 8; // 2 layers x 4 shipping cartons per B2B store pal
 const SMALL_PER_LARGE = 6; // 6 shoe boxes per B2B master carton
 const CARRIER_BY_BAY = { A: "PARCEL-CARRIER-A", B: "STORE-CARRIER-B", C: "LTL-OVERFLOW-C" };
 
-function makePrng(seed = 9173) {
-  let s = (seed >>> 0) || 1;
-  return () => {
-    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
-    return s / 4294967296;
-  };
-}
+// Random draws come from named streams (rngStreams.js, docs/rng-streams-plan.md). Legacy mode reproduces
+// the original single LCG stream (makeLegacyPrng) whatever names are used.
+const { createStreams, deriveSeed } = require("./rngStreams");
 
 const { drivePath, driveDock, advanceVehicle } = require("./movement/vehicles");
 const { routeShape, aislesAt, aislesAhead, pointAlong, worldHeading, STOP_SHORT } = require("./movement/forkliftTraffic");
@@ -203,12 +200,18 @@ class WarehouseSim {
     };
   }
 
+  // The shared legacy stream, for scripts that draw from the sim directly. No sim code uses it; every draw
+  // names its stream. A getter, not a stored closure, so a cloned sim draws from its own streams.
+  get rng() {
+    return this.streams ? this.streams.get("legacy") : undefined;
+  }
+
   // Build + stretch-wrap time for a pallet filled to `fill` (0-1). Full pallets centre on
   // palletWrapTime; a partial pallet at cut-off wraps a shorter stack, but turntable setup,
   // film tie-on and labelling stay, so it never drops below half (scaling inferred, C).
   sampleWrapTime(fill) {
     const w = this.config.palletWrapTime * Math.max(0.5, Math.min(1, fill));
-    return sampleTriangular(this.rng, 0.5 * w, w, 1.5 * w);
+    return sampleTriangular(this.streams.get("outbound.wrap", "B"), 0.5 * w, w, 1.5 * w); // D2: one stream, both callers
   }
 
   // Seconds between break starts so that breaks total legalBreakPer4h per 4 h of work.
@@ -294,13 +297,18 @@ class WarehouseSim {
     this.simTime = 0;
     this._accum = 0;
     this.tickCount = 0;
-    this.rng = makePrng(this.config.seed);
+    const stockSeed = stockSeedOf(this.config); // initial stock and phantom stock (D3); defaults to the run seed
+    // Isolated named streams by default (stage 2); rngMode "legacy" reproduces the pre-stage-2 single stream.
+    this.streams = createStreams(this.config.seed, { mode: this.config.rngMode || "isolated", stockSeed });
     this.traffic.reset();
     this.traffic.motion.crowdSlowdown = crowdSlowdown(this.config); // reset() builds a fresh Movement
+    // D5: gait phase hashes (motion seed, agent id); isolated mode derives the motion seed from the run seed so
+    // replications differ in gait too. Set before any motion.state() call caches a phase. Legacy keeps 9173.
+    if (this.streams.mode === "isolated") this.traffic.motion.seed = deriveSeed(this.config.seed, "motion.phase");
     this.bus.reset();
 
     // Physical Layer TRUE stock (racks + physical Staging bin)
-    this.trueInventory = createInventory(this.locs, this.refs, this.demand, this.config.seed, {
+    this.trueInventory = createInventory(this.locs, this.refs, this.demand, stockSeed, {
       pickCapacity: this.pickCapacity,
       caseCapacity: this.caseCapacity,
     });
@@ -308,7 +316,7 @@ class WarehouseSim {
     this.incomingReserved = new Map(); // cell -> pairs manifested on truck/staging not yet placed on shelf
 
     // Information Layer WMS SYSTEM stock & Sentry entities
-    this.wms = new InformationLayer(this.trueInventory, this.bus, this.rng, this.config);
+    this.wms = new InformationLayer(this.trueInventory, this.bus, this.streams, this.config);
 
     // Actors with roles & devices
     this.supervisor = { id: "SUP1", role: ROLES.SUPERVISOR, deviceId: "SUP-PC-1", deviceType: DEVICE_TYPES.SUPERVISOR_DESKTOP };
@@ -325,7 +333,7 @@ class WarehouseSim {
       const speedFactor = this.config.humanVariance
         ? (isNewPicker
           ? this.config.newPickerFactor
-          : sampleNormalClipped(this.rng, 1.0, this.config.pickerSpeedSd || 0.10, 0.80, 1.20))
+          : sampleNormalClipped(this.streams.get("picker.speed", "P" + (i + 1)), 1.0, this.config.pickerSpeedSd || 0.10, 0.80, 1.20))
         : 1.0;
       const dev = i % 2 === 0 ? DEVICE_TYPES.RF_HANDHELD : DEVICE_TYPES.RING_SCANNER;
       const spot = this.traffic.stagingSpot(i);
@@ -640,12 +648,17 @@ class WarehouseSim {
     });
   }
 
-  makeStop(cell, orderId) {
+  // taskKey: intrinsic identity of the pick line (wave and line index, "/r" per re-issue after a batch
+  // cancel), fixed before routing and dispatch. Pick-time and interruption draws are keyed by picker and
+  // taskKey (rngStreams event draws), so a forked run that routes or dispatches differently gives the same
+  // task the same pick time. Not the WMS task id: that is a counter assigned in dispatch order.
+  makeStop(cell, orderId, taskKey) {
     return {
       loc: cell.loc,
       slot: { x: cell.loc.sx, y: cell.loc.level === 1 ? 0.65 : 1.75 },
       cell,
       orderId,
+      taskKey,
       aisleZ: this.T.z(cell.loc.aisleY),
     };
   }
@@ -700,7 +713,7 @@ class WarehouseSim {
       const key = s.cell.key;
       const cell = this.reserveFace(key);
       if (cell) {
-        stops.push(this.makeStop(cell, s.orderId));
+        stops.push(this.makeStop(cell, s.orderId, `${s.taskKey}/r`));
         continue;
       }
       // No face stock left for the re-pick: the line becomes a wave-level short (no rng draw here).
@@ -721,7 +734,7 @@ class WarehouseSim {
       });
       if (tr) tr.shortLines++;
     }
-    if (stops.length) this.pendingBatches.unshift({ ...item, stops });
+    if (stops.length) this.pendingBatches.unshift({ ...item, stops, tripKey: `${item.tripKey}/r` });
     else if (tr) this.finishWaveTrip(tr);
   }
 
@@ -890,7 +903,7 @@ class WarehouseSim {
         }
         const grp = this.trueInventory.sku.get(key);
         const faceCell = grp && grp.face.length ? grp.face[0] : null;
-        const verbalOnly = this.config.enabled && Boolean(faceCell) && this.rng() < this.config.verbalReportOnlyProb;
+        const verbalOnly = this.config.enabled && Boolean(faceCell) && this.streams.get("wave.verbalShort")() < this.config.verbalReportOnlyProb;
         this.wms.recordWaveShortLine({
           waveId,
           soId: orderId,
@@ -905,7 +918,7 @@ class WarehouseSim {
         shortCount++;
         continue;
       }
-      stops.push(this.makeStop(cell, orderId));
+      stops.push(this.makeStop(cell, orderId, `W${waveId}.L${i}`));
     }
 
     const totalLines = lineSkuIds.length;
@@ -929,9 +942,11 @@ class WarehouseSim {
       pendingTrips: batches.length,
     };
     this.activeWaves.set(waveId, tracker);
-    for (const batch of batches) {
-      this.pendingBatches.push({ waveId, date, totalLines, shortCount, tracker, stops: batch });
-    }
+    // tripKey: intrinsic identity of the trip (wave and batch index), keyed with the picker for the setup,
+    // route-deviation and paper-fallback draws.
+    batches.forEach((batch, b) => {
+      this.pendingBatches.push({ waveId, date, totalLines, shortCount, tracker, stops: batch, tripKey: `W${waveId}.B${b}` });
+    });
     return true;
   }
 
@@ -1108,9 +1123,9 @@ class WarehouseSim {
       return false;
     }
 
-    const late = this.config.enabled && this.rng() < this.config.truckLateProb;
+    const late = this.config.enabled && this.streams.get("inbound.truckLate")() < this.config.truckLateProb;
     if (late) this.wms.metrics.lateTrucks++;
-    const varianceShort = this.config.enabled && this.rng() < this.config.asnMismatchProb ? 1 : 0;
+    const varianceShort = this.config.enabled && this.streams.get("inbound.asnMismatch")() < this.config.asnMismatchProb ? 1 : 0;
     const po = this.wms.cmdReceivePo(this.receiver, { skuPairs: manifestSkuPairs, varianceShort, simTime: this.simTime });
     this.trueInventory.kpi.receipts++;
 
@@ -1165,7 +1180,7 @@ class WarehouseSim {
         pal.z = slot.z;
         pal.arrivedAt = this.simTime;
         pal.status = "qc";
-        pal.qcRemaining = pal.isFaceOnly ? 6.0 : sampleTriangular(this.rng, 10.0, 18.0, 32.0);
+        pal.qcRemaining = pal.isFaceOnly ? 6.0 : sampleTriangular(this.streams.get("inbound.qc"), 10.0, 18.0, 32.0);
 
         // Exact conservation: stock physically enters Staging (shelf qty NOT yet modified!)
         this.trueInventory.kpi.received += pal.totalQty;
@@ -1327,12 +1342,12 @@ class WarehouseSim {
         }
       }
       const pendingItem = this.pendingBatches.splice(batchIdx, 1)[0];
-      const { waveId, totalLines, shortCount, tracker, stops } = pendingItem;
+      const { waveId, totalLines, shortCount, tracker, stops, tripKey } = pendingItem;
       const drop = this.traffic.packingQueueSpot(p.index % this.packStationCount);
       const route = planWaveRoute(stops, this.supportPoints, this.T, this.io, { x: drop.x, z: drop.z });
 
       // ~5% of tours deviate slightly from planned sequence (Leroy et al. 2025, grade B)
-      if (this.config.enabled && route.orderedStops.length >= 3 && this.rng() < (this.config.routeDeviationProb || 0)) {
+      if (this.config.enabled && route.orderedStops.length >= 3 && this.streams.event("dispatch.routeDeviation", p.id, tripKey)() < (this.config.routeDeviationProb || 0)) {
         let swapped = false;
         for (let k = 0; k < route.orderedStops.length - 1; k++) {
           if (route.orderedStops[k].aisleZ === route.orderedStops[k + 1].aisleZ) {
@@ -1353,7 +1368,7 @@ class WarehouseSim {
       const fullWaypoints = approach.concat(route.waypoints.slice(1));
 
       // Seeded paper-list fallback when handheld battery/signal drops
-      const paperFallback = this.config.enabled && this.rng() < (this.config.paperFallbackProb || 0);
+      const paperFallback = this.config.enabled && this.streams.event("dispatch.paperFallback", p.id, tripKey)() < (this.config.paperFallbackProb || 0);
       p.activeChannel = paperFallback ? DEVICE_TYPES.PAPER_LIST : p.deviceType;
       if (paperFallback) {
         this.wms.metrics.paperFallbacks++;
@@ -1379,7 +1394,7 @@ class WarehouseSim {
       });
 
       const scaleFrac = Math.min(1, Math.max(0.4, route.orderedStops.length / 18));
-      let setupSec = sampleTriangular(this.rng, 60, this.config.waveSetupTime || 80, 150) * scaleFrac / p.pickFactor;
+      let setupSec = sampleTriangular(this.streams.event("dispatch.waveSetup", p.id, tripKey), 60, this.config.waveSetupTime || 80, 150) * scaleFrac / p.pickFactor;
       const firstAisleId = this.firstAisleOfWaypoints(fullWaypoints, 1);
       // Stagger staging departures when another picker in setup is scheduled to leave within 10 s,
       // preventing 2-3 picker trains from leaving staging onto the corridor together.
@@ -2178,7 +2193,7 @@ class WarehouseSim {
         const taskId = p.stopTaskMap ? p.stopTaskMap.get(p.stopCursor) : null;
 
         // Seeded wrong-item scan retry delay (400 error on handheld)
-        if (!p.retryPending && this.config.enabled && p.activeChannel !== DEVICE_TYPES.PAPER_LIST && this.rng() < (this.config.wrongScanProb || 0)) {
+        if (!p.retryPending && this.config.enabled && p.activeChannel !== DEVICE_TYPES.PAPER_LIST && this.streams.get("pick.wrongScan", p.id)() < (this.config.wrongScanProb || 0)) {
           const scanRes = this.wms.cmdScan(p, { expectedSku: stop.cell.key, forceWrong: true, simTime: this.simTime });
           p.retryPending = true;
           p.pickDuration += scanRes.retryDelay;
@@ -2203,7 +2218,7 @@ class WarehouseSim {
         }
 
         // Physical vs Information layer realistic exceptions
-        const unrecorded = this.config.enabled && this.rng() < (this.config.unrecordedMoveProb || 0);
+        const unrecorded = this.config.enabled && this.streams.get("pick.unrecordedMove", p.id)() < (this.config.unrecordedMoveProb || 0);
         if (unrecorded) {
           // Physical box moved without RF scan -> creates system vs true stock drift until cycle count;
           // resolve pick task as SHORT (0 found) so batch completion satisfies Sentry's no-PENDING rule.
@@ -2219,14 +2234,14 @@ class WarehouseSim {
           }
         } else {
           this.wms.cmdScan(p, { expectedSku: stop.cell.key, forceWrong: false, simTime: this.simTime });
-          const delayed = this.config.enabled && (p.activeChannel === DEVICE_TYPES.PAPER_LIST || this.rng() < (this.config.batchConfirmProb || 0));
+          const delayed = this.config.enabled && (p.activeChannel === DEVICE_TYPES.PAPER_LIST || this.streams.get("pick.batchConfirm", p.id)() < (this.config.batchConfirmProb || 0));
           this.wms.cmdConfirmPick(p, { taskId, qty: 1, cell: stop.cell, simTime: this.simTime, delayed });
         }
 
-        if (this.config.enabled && this.rng() < (this.config.damageProb || 0)) {
+        if (this.config.enabled && this.streams.get("pick.damage", p.id)() < (this.config.damageProb || 0)) {
           this.wms.cmdDamageAdjustment(p, this.supervisor, stop.cell, this.simTime);
         }
-        if (this.config.enabled && this.rng() < (this.config.misPickProb || 0)) {
+        if (this.config.enabled && this.streams.get("pick.misPick", p.id)() < (this.config.misPickProb || 0)) {
           const so = this.wms.salesOrders.get(String(stop.orderId));
           if (so) so.misPicked = true;
         }
@@ -2253,7 +2268,7 @@ class WarehouseSim {
 
         // Rare mid-wave batch cancel/revert: the totes are cleared now (pairs back to the racks) and the
         // batch's lines are re-queued for the same wave tracker (see cancelPickTrip).
-        if (this.config.enabled && p.stopCursor === 2 && p.orderedStops.length > 4 && this.rng() < (this.config.batchCancelProb || 0)) {
+        if (this.config.enabled && p.stopCursor === 2 && p.orderedStops.length > 4 && this.streams.get("pick.batchCancel", p.id)() < (this.config.batchCancelProb || 0)) {
           this.cancelPickTrip(p);
           this.traffic.releaseAgent(p.id);
           this.trolleysInUse = Math.max(0, this.trolleysInUse - 1);
@@ -2481,7 +2496,10 @@ class WarehouseSim {
       if (Math.hypot(wp.x - p.x, wp.z - p.z) <= arriveTol || passedMid || travel >= dist - 1e-5) {
         if (wp.stopIndex >= 0) {
           const stop = p.orderedStops[wp.stopIndex];
-          const comp = samplePickComponents(this.rng, stop.slot.y, this.config, p.pickFactor);
+          // Keyed by picker AND pick task (event draws). D1: interruptions get their own stream in isolated
+          // mode; legacy keeps them on the pick stream.
+          const interruptionRng = this.streams.mode === "legacy" ? null : this.streams.event("pick.interruption", p.id, stop.taskKey);
+          const comp = samplePickComponents(this.streams.event("pick.time", p.id, stop.taskKey), stop.slot.y, this.config, p.pickFactor, interruptionRng);
           p.pickComponents = comp;
           p.pickDuration = comp.total;
           p.phase = "transfer";
@@ -2510,7 +2528,8 @@ class WarehouseSim {
     rec.count++;
   }
 
-  pullNextPackingJob(channel) {
+  // `st` is the station that takes the job; its pack time draws from that station's stream (D7).
+  pullNextPackingJob(channel, st) {
     const pk = this.packing;
     const map = channel === "ecom" ? pk.ecomQueues : pk.b2bQueues;
     const arr = channel === "ecom" ? pk.ecomOrder : pk.b2bOrder;
@@ -2551,11 +2570,12 @@ class WarehouseSim {
       }
 
       const rework = Boolean(so && so.misPicked);
+      const packRng = this.streams.get("pack.time", st.id);
       const duration = rework
-        ? sampleTriangular(this.rng, 120, this.config.packTimeRework, 180)
+        ? sampleTriangular(packRng, 120, this.config.packTimeRework, 180)
         : (channel === "ecom"
-          ? sampleTriangular(this.rng, 45, this.config.packTimeSimple, 90)
-          : sampleTriangular(this.rng, 40, 58, 82) + take * 4.5);
+          ? sampleTriangular(packRng, 45, this.config.packTimeSimple, 90)
+          : sampleTriangular(packRng, 40, 58, 82) + take * 4.5);
       return { orderId: id, channel, count: take, elapsed: 0, duration, rework, since: this.simTime };
     }
     return null;
@@ -2595,14 +2615,14 @@ class WarehouseSim {
         if (sup.cartons <= 0) continue; // wait for carton/mailer supply refill
         let job = null;
         if (st.stationType === "mixed") {
-          job = this.pullNextPackingJob("ecom") || this.pullNextPackingJob("b2b");
+          job = this.pullNextPackingJob("ecom", st) || this.pullNextPackingJob("b2b", st);
         } else {
           const targetCh = st.reassignedTo || st.stationType;
-          job = this.pullNextPackingJob(targetCh);
+          job = this.pullNextPackingJob(targetCh, st);
           // A channel with no station of its own (e.g. after a mid-run orderProfile switch) is drained by
           // any idle enabled station, so its queued pairs are not stranded.
           const otherCh = targetCh === "ecom" ? "b2b" : "ecom";
-          if (!job && !this.channelHasStation(otherCh)) job = this.pullNextPackingJob(otherCh);
+          if (!job && !this.channelHasStation(otherCh)) job = this.pullNextPackingJob(otherCh, st);
         }
         if (job) {
           st.activeJob = job;
@@ -2696,7 +2716,7 @@ class WarehouseSim {
     tr.state = "docking";
     tr.elapsed = 0;
     tr.x = this.bounds.east + 15;
-    tr.late = this.config.enabled && this.rng() < 0.15;
+    tr.late = this.config.enabled && this.streams.get("outbound.truckLate", tr.id)() < 0.15;
     tr.trip = (tr.trip || 0) + 1;
     tr.load = { truckId: tr.id, trip: tr.trip, containers: [], enteredAt: null };
   }

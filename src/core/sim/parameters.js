@@ -588,6 +588,13 @@ function crowdSlowdown(p) {
   return Math.max(0, (p.walkSpeedTrolley / p.walkSpeedCrowded - 1) / CROWDED_PEERS);
 }
 
+// Seed of the initial stock (createInventory) and of the phantom-stock record errors (decision D3).
+// config.stockSeed, when unset, follows the run seed, so experiments can hold the stock fixed while varying
+// the run seed (or the reverse). buildDefaultParams leaves it unset on purpose.
+function stockSeedOf(params = {}) {
+  return params.stockSeed !== undefined && params.stockSeed !== null ? params.stockSeed : params.seed;
+}
+
 // Build flat default numeric map from PARAMETER_SPECS
 function buildDefaultParams(overrides = {}) {
   const out = {
@@ -657,7 +664,11 @@ function computePutawayCycleRef(params = {}, roundTripMeters = 120) {
 }
 
 // Sample realistic component pick time at a shelf slot: { search, touch, scan, interruption, total }.
-function samplePickComponents(rng, slotY, params, speedFactor = 1.0) {
+// interruptionRng (decision D1, isolated streams): when given, the interruption decision and length are
+// drawn from it and its uniform is drawn on every stop, so interruption parameters and realism on/off never
+// change how many draws a stop takes. When omitted (legacy single stream), the original pattern is kept:
+// the uniform is skipped when interruptions are off, and everything comes from rng.
+function samplePickComponents(rng, slotY, params, speedFactor = 1.0, interruptionRng = null) {
   const touchBase = slotY < 0.85
     ? params.touchTimeLow
     : slotY > 1.55
@@ -666,10 +677,12 @@ function samplePickComponents(rng, slotY, params, speedFactor = 1.0) {
   const search = sampleTriangular(rng, 3.0, params.searchTime, 15.0) / speedFactor;
   const touch = sampleTriangular(rng, touchBase * 0.82, touchBase, touchBase * 1.22) / speedFactor;
   const scan = sampleTriangular(rng, 2.0, params.scanConfirmTime, 4.0) / speedFactor;
-  const interrupted = params.enabled !== false && (params.interruptionProb || 0) > 0 && rng() < params.interruptionProb;
+  const irng = interruptionRng || rng;
+  const drawn = interruptionRng ? true : params.enabled !== false && (params.interruptionProb || 0) > 0;
+  const interrupted = drawn && irng() < params.interruptionProb && params.enabled !== false;
   const interruption = interrupted
     ? sampleLognormalClipped(
-      rng,
+      irng,
       params.interruptionMedian || 44,
       params.interruptionSigma || 0.76,
       15.0,
@@ -749,6 +762,7 @@ module.exports = {
   WAVE_SCHEDULE,
   CARRIER_CUTOFFS,
   buildDefaultParams,
+  stockSeedOf,
   crowdSlowdown,
   sampleUniform,
   sampleTriangular,
