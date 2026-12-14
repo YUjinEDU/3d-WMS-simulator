@@ -264,6 +264,7 @@ const PARAMETER_SPECS = [
   // --- Inbound, Replenishment, Packing & Outbound ---
   {
     key: "emergencyReplenishEta",
+    role: "benchmark", // compared against simulated output, never fed into the model
     group: "Replenishment",
     label: "Emergency replenishment ETA",
     value: 480,
@@ -444,6 +445,7 @@ const PARAMETER_SPECS = [
   },
   {
     key: "utilizationTarget",
+    role: "benchmark", // compared against simulated output, never fed into the model
     group: "People",
     label: "Direct labour utilization target",
     value: 0.82,
@@ -578,6 +580,13 @@ const CARRIER_CUTOFFS = [
   { bay: "B", channel: "b2b", carrier: "Store Delivery Trucks B (pallets)", times: ["17:00"] },
   { bay: "C", channel: "overflow", carrier: "Parcel / LTL Overflow C", times: ["18:30"] },
 ];
+
+// Crowd slowdown k in v = v0 / (1 + k * n), n = moving peers within 2.2 m. Calibrated so that
+// n = CROWDED_PEERS (what counts as "crowded" is inferred) yields walkSpeedCrowded.
+const CROWDED_PEERS = 2;
+function crowdSlowdown(p) {
+  return Math.max(0, (p.walkSpeedTrolley / p.walkSpeedCrowded - 1) / CROWDED_PEERS);
+}
 
 // Build flat default numeric map from PARAMETER_SPECS
 function buildDefaultParams(overrides = {}) {
@@ -740,6 +749,7 @@ module.exports = {
   WAVE_SCHEDULE,
   CARRIER_CUTOFFS,
   buildDefaultParams,
+  crowdSlowdown,
   sampleUniform,
   sampleTriangular,
   sampleNormalClipped,

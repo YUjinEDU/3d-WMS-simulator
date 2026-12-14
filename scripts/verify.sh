@@ -27,6 +27,7 @@ step "dataset invariants (findings in $OUT/dataset.log)" sh -c "node scripts/val
 step "inventory tests" node scripts/test_inventory.js $ALL
 step "movement test" node scripts/test_movement.js
 step "congestion test" node scripts/test_congestion.js
+step "calibration wiring test" node scripts/test_calibration.js
 [ -f scripts/test_wms_adapter.js ] && step "WMS adapter contract test" node scripts/test_wms_adapter.js
 step "headless sim smoke" node scripts/sim_headless.js
 

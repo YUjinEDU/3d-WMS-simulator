@@ -1,6 +1,7 @@
 "use strict";
 
 // Coordinates are metres in Three's x,z floor plane. Right of +x is +z.
+const { buildDefaultParams, crowdSlowdown } = require("../parameters");
 const RIGHT = 1;
 const HORIZON = 3.9;
 // Two 28 cm body radii plus a surface buffer. Reserve an extra few cm
@@ -58,6 +59,7 @@ class Movement {
     this.epoch = 0;
     this.horns = 0;
     this.alerts = 0;
+    this.crowdSlowdown = crowdSlowdown(buildDefaultParams()); // WarehouseSim sets it from its config
   }
 
   state(id) {
@@ -237,7 +239,7 @@ class Movement {
     }
     if (s.ttc < Infinity) s.arrival ??= this.epoch;
     else s.arrival = undefined;
-    speed /= 1 + .055*crowd;
+    speed /= 1 + this.crowdSlowdown*crowd;
     lateral = a.narrow && cart || vehicle || a.queue ? 0 : (lane || lateral) * Math.min(1, distance/(a.narrow || cart ? 1.3 : .6));
     const target = Math.atan2(uz,ux) + Math.atan(lateral) + bend + spacing;
     if (s.heading == null) s.heading = target;

@@ -327,6 +327,34 @@ export function createHumanPicker(variant = 0) {
       return;
     }
 
+    if (mode === "search") {
+      // Hands on the push bar, body half-turned to the shelf, head sweeping the bin labels
+      // (looking for the size). `reach` doubles as elapsed seconds here.
+      map.root.position.y = 0.92;
+      map.root.rotation.y = shelfSide * 0.38;
+      map.spine.rotation.z = -0.05;
+      map.chest.rotation.y = shelfSide * 0.10;
+      map.head.rotation.y = shelfSide * (0.30 + 0.16 * Math.sin(reach * 1.7));
+      map.head.rotation.z = (targetY < 0.85 ? -0.30 : targetY > 1.55 ? 0.22 : -0.06) + 0.06 * Math.sin(reach * 1.1);
+      map.shoulderL.rotation.z = 0.48;
+      map.shoulderR.rotation.z = 0.48;
+      map.forearmL.rotation.z = 0.44;
+      map.forearmR.rotation.z = 0.44;
+      return;
+    }
+
+    if (mode === "scan") {
+      // Holding the handheld at chest height while the RF confirm comes back.
+      map.root.position.y = 0.92;
+      map.spine.rotation.z = -0.04;
+      map.head.rotation.z = -0.28;
+      map.shoulderL.rotation.z = 0.48;
+      map.forearmL.rotation.z = 0.44;
+      map.shoulderR.rotation.z = 0.62;
+      map.forearmR.rotation.z = 1.25;
+      return;
+    }
+
     if (mode === "pick") {
       // Smooth 2-stage picking gesture:
       // 0..0.5: turn toward shelf + crouch/reach for box

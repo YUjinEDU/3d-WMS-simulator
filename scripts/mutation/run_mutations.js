@@ -53,6 +53,16 @@ const suites = {
     [sim,"makePrng(this.config.seed)","makePrng(9173)"],
     [sim,'p.postReturnPhase = needBreak ? "break" : (hasMoreWork ? "idle" : "off_shift");','p.postReturnPhase = "idle";'],
   ],
+  // Each calibration fix reverted to the constant it replaced must be caught.
+  test_calibration: [
+    [sim,"const travelSpeed = this.config.forkliftTravelSpeed;","const travelSpeed = 2.4;"],
+    [sim,"3600 / Math.max(1, this.config.inboundUnloadRate)","Math.max(4.0, Math.min(18.0, 240 / Math.max(12, this.config.inboundUnloadRate)))"],
+    [sim,"const w = this.config.palletWrapTime *","const w = Math.min(90, this.config.palletWrapTime) *"],
+    [sim,"this.config.trailerLoadTime / TRAILER_PALLET_SLOTS","2.0"],
+    [sim,"this.simTime + this.breakIntervalSec() - BREAK_SECONDS","this.simTime + 3600"],
+    [sim,"this.traffic.motion.crowdSlowdown = crowdSlowdown(this.config); // reset()","// reset()"],
+    [sim,"packStationCount ?? this.config.packStationsCount","packStationCount ?? 4"],
+  ],
   sim_headless: [
     [sim,"completedTrips: this.completedTrips","completedTrips: 0"],
     [sim,"const linesPerHourPerPicker = +","const linesPerHourPerPicker = 0 * +"],

@@ -40,6 +40,7 @@ const {
 } = require("./constants");
 const {
   buildDefaultParams,
+  crowdSlowdown,
   classifyOrderChannel,
   sampleTriangular,
   sampleNormalClipped,
@@ -51,7 +52,8 @@ const { expandWaveOrders } = require("./wms/mapping");
 
 const FIXED_DT = 0.25; // Canonical fixed simulation tick (seconds) shared by browser & headless
 const WALK_SPEED = 1.15; // DC research (B): 1.0-1.4 m/s with trolley
-const FORKLIFT_SPEED = 2.4; // Narrow-aisle vehicle travel speed (m/s)
+const TRAILER_PALLET_SLOTS = 26; // 53 ft dry van, single-stacked 48x40 pallets (standard floor count)
+const BREAK_SECONDS = 900; // one rest break; how often it recurs follows legalBreakPer4h
 const CARTONS_PER_PALLET = 8; // 2 layers x 4 shipping cartons per B2B store pallet
 const SMALL_PER_LARGE = 6; // 6 shoe boxes per B2B master carton
 
@@ -81,7 +83,7 @@ class WarehouseSim {
     pickCapacity = 36,
     caseCapacity = 28,
     pickerCount = 3,
-    packStationCount = 4,
+    packStationCount,
     forkliftCount = 2,
     realism = {},
     callbacks = {},
@@ -102,9 +104,9 @@ class WarehouseSim {
     this.pickCapacity = pickCapacity;
     this.caseCapacity = caseCapacity;
     this.pickerCount = Math.max(1, Math.min(8, pickerCount));
-    this.packStationCount = Math.max(1, Math.min(8, packStationCount));
-    this.forkliftCount = Math.max(1, Math.min(2, forkliftCount));
     this.config = buildDefaultParams(realism);
+    this.packStationCount = Math.max(1, Math.min(8, packStationCount ?? this.config.packStationsCount));
+    this.forkliftCount = Math.max(1, Math.min(2, forkliftCount));
     this.callbacks = callbacks || {};
 
     this.traffic = new TrafficGrid({ supportPoints, T, io, zone, bounds, doorZs: this.doorZs });
@@ -184,6 +186,19 @@ class WarehouseSim {
     };
   }
 
+  // Build + stretch-wrap time for a pallet filled to `fill` (0-1). Full pallets centre on
+  // palletWrapTime; a partial pallet at cut-off wraps a shorter stack, but turntable setup,
+  // film tie-on and labelling stay, so it never drops below half (scaling inferred, C).
+  sampleWrapTime(fill) {
+    const w = this.config.palletWrapTime * Math.max(0.5, Math.min(1, fill));
+    return sampleTriangular(this.rng, 0.5 * w, w, 1.5 * w);
+  }
+
+  // Seconds between break starts so that breaks total legalBreakPer4h per 4 h of work.
+  breakIntervalSec() {
+    return (4 * 3600 * BREAK_SECONDS) / Math.max(BREAK_SECONDS, this.config.legalBreakPer4h);
+  }
+
   channelForOrder(orderId) {
     const total = this.orderTotalLines.get(String(orderId)) || 1;
     return classifyOrderChannel(total, this.config);
@@ -192,6 +207,7 @@ class WarehouseSim {
   setRealismConfig(patch) {
     this.config = { ...this.config, ...patch };
     if (this.wms) this.wms.config = this.config;
+    this.traffic.motion.crowdSlowdown = crowdSlowdown(this.config);
     if (patch.orderProfile !== undefined) this.refreshPackStationTypes();
   }
 
@@ -231,6 +247,7 @@ class WarehouseSim {
     this.tickCount = 0;
     this.rng = makePrng(this.config.seed);
     this.traffic.reset();
+    this.traffic.motion.crowdSlowdown = crowdSlowdown(this.config); // reset() builds a fresh Movement
     this.bus.reset();
 
     // Physical Layer TRUE stock (racks + physical Staging bin)
@@ -303,7 +320,7 @@ class WarehouseSim {
         retryPending: false,
         isBlocked: false,
         blockedReason: "",
-        nextBreakAt: 4200 + i * 260,
+        nextBreakAt: this.breakIntervalSec() / 2 + i * 260,
         breakCount: 0,
         breakRemaining: 0,
         waveId: null,
@@ -899,8 +916,8 @@ class WarehouseSim {
     } else if (tr.state === "unloading") {
       tr.x = dockX;
       tr.unloadTimer += dt;
-      // Unload pallet by pallet into Receiving Staging (paced so Staging fills visibly & conserves pairs)
-      const secPerPallet = Math.max(4.0, Math.min(18.0, 240 / Math.max(12, this.config.inboundUnloadRate)));
+      // Unload pallet by pallet into Receiving Staging at the calibrated crew rate (pallets/h).
+      const secPerPallet = 3600 / Math.max(1, this.config.inboundUnloadRate);
       if (tr.unloadTimer >= secPerPallet && tr.pendingPallets.length) {
         tr.unloadTimer = 0;
         const pal = tr.pendingPallets.shift();
@@ -1134,6 +1151,7 @@ class WarehouseSim {
   }
 
   stepForklifts(dt) {
+    const travelSpeed = this.config.forkliftTravelSpeed; // measured reach-truck travel speed (B-)
     const pickingNow = this.activePickerCount() > 0;
     const lowBatt = this.config.vehicleBatteryLowPct;
     const chargePerSec = this.config.vehicleChargeRatePerMin / 60;
@@ -1145,7 +1163,7 @@ class WarehouseSim {
       if (!fl.active) continue;
 
       if (fl.phase === "to_charger") {
-        if (drivePath(this.traffic, fl, FORKLIFT_SPEED, dt, people)) {
+        if (drivePath(this.traffic, fl, travelSpeed, dt, people)) {
           fl.phase = "charging";
           fl.heading = Math.PI;
           fl.liftY = 0.12;
@@ -1186,7 +1204,7 @@ class WarehouseSim {
       this.drainBattery(fl, (this.config.vehicleDrainPctPerActiveHour / 3600) * dt);
 
       if (fl.phase === "to_pickup") {
-        if (drivePath(this.traffic, fl, FORKLIFT_SPEED, dt, people)) {
+        if (drivePath(this.traffic, fl, travelSpeed, dt, people)) {
           fl.carrying = fl.service === "putaway" ? "pallet" : "case";
           if (fl.pallet) fl.pallet.status = "in_transit";
           fl.phase = "wait_aisle";
@@ -1214,7 +1232,7 @@ class WarehouseSim {
       }
 
       if (fl.phase === "to_drop") {
-        if (drivePath(this.traffic, fl, FORKLIFT_SPEED, dt, people)) {
+        if (drivePath(this.traffic, fl, travelSpeed, dt, people)) {
           fl.phase = "lift";
           fl.elapsed = 0;
           fl.heading = fl.destFacing < 0 ? Math.PI / 2 : -Math.PI / 2;
@@ -1518,7 +1536,7 @@ class WarehouseSim {
             (this.config.autoRelease && !this.stepping && this.waveCursor < this.waves.length);
           p.phase = hasMore ? "idle" : "off_shift";
           p.breakCount++;
-          p.nextBreakAt = this.simTime + 3600 + p.index * 180;
+          p.nextBreakAt = this.simTime + this.breakIntervalSec() - BREAK_SECONDS;
         }
         continue;
       }
@@ -1537,7 +1555,7 @@ class WarehouseSim {
           p.blockedReason = "";
           if (p.postReturnPhase === "break") {
             p.phase = "break";
-            p.breakRemaining = 900;
+            p.breakRemaining = BREAK_SECONDS;
           } else {
             const hasMore = this.pendingBatches.length > 0 ||
               (this.config.autoRelease && !this.stepping && this.waveCursor < this.waves.length);
@@ -1598,13 +1616,18 @@ class WarehouseSim {
         p.isBlocked = false;
         p.blockedReason = "";
         p.stalledSeconds = 0;
+        // Order within one pick: search the bin, then any interruption (re-search, size check),
+        // then reach + grab (touch), then scan/confirm; a wrong-scan retry extends the end.
         p.elapsed += dt;
-        if (p.elapsed <= p.pickComponents.search) this.timeSplit.search += dt;
-        else if (p.elapsed <= p.pickComponents.search + p.pickComponents.touch + p.pickComponents.scan) this.timeSplit.pick += dt;
+        const c = p.pickComponents;
+        const lookEnd = c.search + (c.interruption || 0);
+        if (p.elapsed <= c.search) this.timeSplit.search += dt;
+        else if (p.elapsed <= lookEnd) this.timeSplit.other += dt;
+        else if (p.elapsed <= lookEnd + c.touch + c.scan) this.timeSplit.pick += dt;
         else this.timeSplit.other += dt;
 
         const stop = p.orderedStops[p.stopCursor];
-        if (!p.pickedCurrent && p.elapsed >= p.pickDuration * 0.55) {
+        if (!p.pickedCurrent && p.elapsed >= lookEnd + 0.5 * c.touch) {
           p.pickedCurrent = true;
           if (this.callbacks.onPickerGrab) this.callbacks.onPickerGrab(p, stop);
         }
@@ -2095,7 +2118,7 @@ class WarehouseSim {
       ob.bayB.palletOrders.add(orderId);
       if (ob.bayB.cartonsOnPallet >= CARTONS_PER_PALLET && !ob.bayB.wrapping) {
         ob.bayB.wrapping = true;
-        ob.bayB.wrapTimer = sampleTriangular(this.rng, 45, Math.min(90, this.config.palletWrapTime), 120);
+        ob.bayB.wrapTimer = this.sampleWrapTime(1);
       }
     }
   }
@@ -2191,7 +2214,7 @@ class WarehouseSim {
       // Wrap full pallet (or partial pallet at carrier cut-off)
       if (!bay.wrapping && due && bay.cartonsOnPallet > 0 && bay.wrappedPalletsReady === 0) {
         bay.wrapping = true;
-        bay.wrapTimer = 30.0;
+        bay.wrapTimer = this.sampleWrapTime(bay.cartonsOnPallet / CARTONS_PER_PALLET);
       }
       if (bay.wrapping) {
         bay.wrapTimer -= dt;
@@ -2233,7 +2256,7 @@ class WarehouseSim {
               sh.elapsed = 0;
             }
           } else if (sh.phase === "load") {
-            if (sh.elapsed >= 2.0) {
+            if (sh.elapsed >= this.config.trailerLoadTime / TRAILER_PALLET_SLOTS) {
               bay.palletsLoaded++;
               this.packing.palletsShipped++;
               tr.loadedThisTrip++;

@@ -143,3 +143,40 @@ The following parameters in `src/core/sim/parameters.js` have **no public event-
 | `trolleyPoolSize` / `packStationsCount` / `parcelCageCapacity` | `8` / `4` / `12` | `[4, 12]` / `[1, 8]` / `[8, 24]` | units | Site equipment & staffing assumptions (UI-configurable). |
 | `vehicleBatteryLowPct` / `vehicleChargeRatePerMin` | `25` / `3.5` | `[15, 35]` / `[2.0, 5.0]` | `%` / `%/min` | Opportunity-charging threshold & charger rate assumptions. |
 | `supplyCartonsInit` / `supplyPalletsInit` | `120` / `20` | `[40, 300]` / `[8, 50]` | units | Initial floor consumables buffer assumptions. |
+
+## 5. Parameter Wiring Fixes (2026-12-14)
+
+Several sourced parameters in `PARAMETER_SPECS` did not drive the process they describe: a hard-coded constant shadowed them, or nothing read them. `scripts/test_calibration.js` now observes each process in a 4 h, 3-picker run (seed 9173) and checks that its pace follows the parameter. `scripts/mutation/run_mutations.js` restores each old constant as a mutant; all 7 are killed.
+
+| Parameter | Before (what the sim actually did) | Now |
+|---|---|---|
+| `forkliftTravelSpeed` 1.65 m/s (B-) | `FORKLIFT_SPEED = 2.4` m/s constant; dock-to-stock about 45% optimistic | Forklift travel uses the parameter (observed max 1.68 m/s per tick) |
+| `inboundUnloadRate` 24 pallets/h (B) | `240 / rate` clamped to 4–18 s, i.e. 10 s per pallet | `3600 / rate` = 150 s per pallet |
+| `palletWrapTime` 120 s (C) | Full pallet Tri(45, min(90, w), 120); partial pallet at cut-off fixed 30 s | Tri(0.5w, w, 1.5w) with w = `palletWrapTime` × max(0.5, fill). The partial-pallet scaling is inferred. |
+| `trailerLoadTime` 2400 s/truck (B) | Unused; 2 s per pallet into the trailer | Per-pallet dwell `trailerLoadTime / 26`, where 26 = single-stacked 48×40 pallets in a 53 ft trailer. The jack's travel to the door is simulated on top, so the effective time is slightly longer than the source (inferred). |
+| `legalBreakPer4h` 1800 s (C, Labour Standards Act) | Unused; a 900 s break about every hour, i.e. ~45 min per 4 h | 900 s breaks every `4 h × 900 / legalBreakPer4h` = 2 h (2 per 4 h) |
+| `walkSpeedCrowded` 0.90 m/s (B) | Unused; crowd damping `v / (1 + 0.055 n)` | k = (`walkSpeedTrolley` / `walkSpeedCrowded` − 1) / 2, so n = 2 moving peers within 2.2 m gives `walkSpeedCrowded`. "n = 2 is crowded" is inferred. |
+| `packStationsCount` 4 (C) | Unused; the constructor defaulted to 4 | The constructor default comes from the parameter |
+| `utilizationTarget`, `emergencyReplenishEta` | Shown as if they were inputs | Marked `role: "benchmark"`: values the output is compared with, never fed into the model. The UI parameter list tags them. |
+
+### Effect (4 h, seed 9173, 4 PK + 2 FL; `scripts/test_congestion.js`)
+
+| Pickers | lines/h before → after | trips | dock-to-stock |
+|---|---|---|---|
+| 1P | 98.9 → 98.4 | 21 → 20 | 117 → 134 s |
+| 3P | 83.8 → 85.0 | 44 → 43 | 148 → 135 s |
+| 6P | 71.5 → 69.2 | 72 → 67 | 188 → 159 s |
+| 8P | 66.1 → 64.1 | 79 → 77 | 178 → 160 s |
+
+**Receiving now holds picking for a realistic time.** Dispatch still pauses while an urgent face-only receipt is unloading (unchanged policy: "never receive mid-pick"). With 150 s per pallet, a 3-pallet urgent truck now holds all pickers for about 10 min instead of about 1 min.
+
+The 3P liveness check in `test_congestion.js` treats that hold like an all-break period: the clock pauses. Each hold must still end within `pallets × 3600 / inboundUnloadRate + 900 s` (docking and last put-away; the allowance is inferred, C), so a real inbound hang still fails.
+
+Whether picking should continue during receiving is an open policy choice.
+
+### Pick motion
+
+A pick is search → interruption (if any) → reach/place (touch) → scan.
+- The sim now counts time in that order.
+- The grab callback fires halfway through the reach, not at 55% of the whole pick.
+- The render plays each component at its own pace: label search with the head sweeping, a reach of about 4 s, then the scan pose. Previously one reach gesture was stretched over the whole pick (median 15 s, up to about 5 min with an interruption).

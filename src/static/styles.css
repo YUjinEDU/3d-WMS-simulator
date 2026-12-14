@@ -669,6 +669,7 @@ td {
 .fw_params_list p { display: flex; align-items: baseline; gap: 5px; margin: 0; padding: 2px 0; border-bottom: 1px solid #edf2f5; cursor: help; }
 .fw_params_list p span { flex: 1; min-width: 0; }
 .fw_params_list p b { font-weight: 600; white-space: nowrap; }
+.fw_params_list p em { font-style: normal; font-size: 9.5px; color: #5b7486; border: 1px solid #c5d3dc; border-radius: 3px; padding: 0 3px; }
 .fw_params_list .fw_legend_note { display: block; border: 0; color: #5b7486; cursor: default; }
 .fw_grade { display: inline-block; min-width: 16px; padding: 0 3px; border-radius: 3px; color: white; font: 700 10px "Segoe UI", sans-serif; text-align: center; }
 .fw_grade.a { background: #047857; } .fw_grade.b { background: #b45309; } .fw_grade.bm { background: #d97706; } .fw_grade.c { background: #475569; }

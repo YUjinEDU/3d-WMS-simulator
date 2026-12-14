@@ -490,12 +490,20 @@ export default class Picking {
       } else if (sp.phase === "transfer") {
         const stop = sp.orderedStops[sp.stopCursor];
         if (stop) {
-          const t = Math.min(1, sp.elapsed / Math.max(0.1, sp.pickDuration));
+          // Play each sim component at its own pace instead of stretching one reach over the
+          // whole pick: look for the bin (search + interruption), reach and place (touch), scan.
+          // elapsed advances at 4 Hz; render it between the last two ticks like positions.
+          const c = sp.pickComponents;
+          const elapsed = Math.max(0, sp.elapsed - FIXED_DT * (1 - alpha));
+          const lookEnd = c.search + (c.interruption || 0);
+          const t = Math.min(1, Math.max(0, (elapsed - lookEnd) / Math.max(0.5, c.touch)));
           const side = this.shelfSideFor(u.rig, stop);
           const faceSign = side >= 0 ? -1 : 1;
           const stepCurve = Math.sin(Math.PI * Math.min(1, t / 0.85));
           u.human.group.position.z = faceSign * 0.22 * stepCurve;
-          u.human.updatePose({ mode: "pick", reach: t, targetY: stop.slot.y, shelfSide: side });
+          if (elapsed < lookEnd) u.human.updatePose({ mode: "search", reach: elapsed, targetY: stop.slot.y, shelfSide: side });
+          else if (t < 1) u.human.updatePose({ mode: "pick", reach: t, targetY: stop.slot.y, shelfSide: side });
+          else u.human.updatePose({ mode: "scan" });
           if (sp.pickedCurrent && u.grabFrom) {
             const frac = Math.min(1, Math.max(0, (t - 0.55) / 0.45));
             const localDest = u.trolley.nextSlotForOrder(stop.orderId || "ORD");

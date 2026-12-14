@@ -29,12 +29,16 @@ function createSim({ pickerCount, packStationCount = 4, forkliftCount = 2, seed 
   });
 }
 
+// Docking drive + last put-away cycle on top of the unload itself (inferred, C: ~3 min dock, ~5 min put-away, margin).
+const RECEIVING_HOLD_ALLOWANCE = 900;
+
 function runUnifiedSim({ pickerCount, duration = SIM_SECONDS, ...options }) {
   const sim = createSim({ pickerCount, ...options });
   const pickCollector = attachPickTimeCollector(sim);
   const initialStock = sim.trueInventory.levels.reduce((n, l) => n + l.qty, 0);
   const guard = sim.traffic.detectAndResolveDeadlocks.bind(sim.traffic);
   let checks = 0, lastTrip = 0, observedTrips = 0;
+  let holdStart = -1, holdPallets = 0;
   sim.traffic.detectAndResolveDeadlocks = () => {
     checks++;
     return guard();
@@ -63,7 +67,18 @@ function runUnifiedSim({ pickerCount, duration = SIM_SECONDS, ...options }) {
       initialStock + sim.trueInventory.kpi.received,
       `Physical conservation violated at t=${sim.simTime}s`
     );
-    if (sim.completedTrips > observedTrips || sim.pickers.slice(0, pickerCount).every((p) => p.phase === "break")) {
+    // Deliberate receiving hold: no picker out and dispatch waiting on a between-wave receipt or an
+    // urgent face-only put-away. Like an all-break period it pauses the liveness clock, but each
+    // hold must end within the calibrated unload time of its truck plus a docking/put-away allowance.
+    const receivingHold = sim.activePickerCount() === 0 && (sim.pendingBetweenWaveReceipt || sim.hasPendingUrgentFacePutaway());
+    if (receivingHold) {
+      if (holdStart < 0) { holdStart = sim.simTime; holdPallets = 0; }
+      holdPallets = Math.max(holdPallets, sim.inboundTruck.pendingPallets.length);
+      const bound = (holdPallets * 3600) / sim.config.inboundUnloadRate + RECEIVING_HOLD_ALLOWANCE;
+      assert(sim.simTime - holdStart <= bound,
+        `Receiving hold ${(sim.simTime - holdStart).toFixed(0)}s exceeds ${bound.toFixed(0)}s (${holdPallets} pallets) at t=${sim.simTime}s for ${pickerCount}P`);
+    } else holdStart = -1;
+    if (sim.completedTrips > observedTrips || receivingHold || sim.pickers.slice(0, pickerCount).every((p) => p.phase === "break")) {
       observedTrips = sim.completedTrips;
       lastTrip = sim.simTime;
     }
