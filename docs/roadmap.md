@@ -56,8 +56,9 @@ trolleys, forklifts or racks on any tick of the full runs, including the swept p
 
 ## Open decisions
 
-- Inbound during picking: today an urgent inbound truck pauses all picker dispatch (about 20 minutes per
-  truck at realistic unload speed). Decide in step 3.
+- Inbound during picking: **decided 2026-12-15, picking continues during inbound.** Today an urgent
+  inbound truck still pauses all picker dispatch (about 20 minutes per truck at realistic unload speed);
+  remove that pause in step 3.
 - `exceptionHold` has no drain: pairs whose pick was never recorded wait for a supervisor forever.
   Consolidation has no capacity. Both belong to step 4.
 - 4,246 orders have a line count in the dataset that differs from the lines generated from the waves.
@@ -70,7 +71,8 @@ trolleys, forklifts or racks on any tick of the full runs, including the swept p
 
 Not commitments. Each lists what it needs from the steps above.
 
-- Congestion-aware trip planning at dispatch (leading candidate, not decided). Scope set by the user on
+- Congestion-aware trip planning at dispatch (**chosen as the working topic on 2026-12-15, provisional**;
+  it sets the priority order: 2.5, then 5 and 7, with 3, 4 and 6 after). Scope set by the user on
   2026-12-15: the decision is made **once**, when a picker is handed the pick list and route. Nothing is
   changed mid-trip and nothing is computed in real time. The planner sees the other pickers' assigned
   orders and routes and whatever is known of their progress, and tries to hand out a trip that avoids
