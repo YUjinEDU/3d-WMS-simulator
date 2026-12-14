@@ -149,6 +149,51 @@ console.log("table promotion and seed variation passed");
   }
   assert(qx < 4.45 && qx > 4.13, `Expected waiter to pull into rack-end pocket (4.13..4.45), got x=${qx.toFixed(3)}`);
 
+  // Rule F: waiters for an aisle enter in arrival order, whether they wait in a rack-end pocket or at the
+  // mouth. Q pulls into the pocket at the CC end first, R arrives at the LC mouth later; when A leaves, R
+  // (ticked first) is refused in Q's favour and Q enters. A member that stops renewing lapses after 2 s.
+  g2.reset();
+  let now = 0;
+  const tickNow = () => { now += dt; g2.now = now; g2.detectAndResolveDeadlocks(); };
+  const routeA = [{ x: -5, z: 0, stopIndex: -1 }, { x: 0, z: 0, stopIndex: 0 }, { x: -5, z: 0, stopIndex: -1 }];
+  assert(g2.tryStepPicker("A", -4.5, 0, -3.8, 0, routeA, 1, dt).allowed);
+  qx = 5; qz = 2;
+  for (let i = 0; i < 40; i++) {
+    tickNow();
+    const r = g2.walk("Q", qx, qz, routeQ[1], [], dt, 1.15, false, routeQ, 1);
+    assert(r.yielding, "Q waits while A works the aisle");
+    qx = r.nx; qz = r.nz;
+  }
+  const routeR = [{ x: -5, z: 0, stopIndex: -1 }, { x: -2, z: 0, stopIndex: 0 }, { x: -5, z: 0, stopIndex: -1 }];
+  for (let i = 0; i < 8; i++) {
+    tickNow();
+    assert(!g2.tryStepPicker("R", -4.0, 0, -3.8, 0, routeR, 1, dt).allowed, "R waits while A works the aisle");
+    const r = g2.walk("Q", qx, qz, routeQ[1], [], dt, 1.15, false, routeQ, 1);
+    qx = r.nx; qz = r.nz;
+  }
+  assert.deepEqual(g2.getAisle("L:0").pickerQueue, ["Q", "R"], "pocket waiter Q queued ahead of later mouth arrival R");
+  g2.releaseAgent("A");
+  tickNow();
+  assert(!g2.tryStepPicker("R", -4.0, 0, -3.8, 0, routeR, 1, dt).allowed, "R must not overtake Q");
+  assert.equal(g2.waitState.get("R").reason, "aisle queue (Q)");
+  const rq = g2.walk("Q", qx, qz, routeQ[1], [], dt, 1.15, false, routeQ, 1);
+  assert(!rq.yielding, "Q leaves the pocket once A is out");
+  const entered = g2.tryStepPicker("Q", 4.0, 0, 3.8, 0, routeQ, 1, dt).allowed;
+  assert(entered, "Q, first in arrival order, enters");
+  // Lapse: a head that stops waiting for the aisle (gone elsewhere) does not hold the queue past 2 s.
+  g2.reset(); now = 0; g2.now = 0;
+  assert(g2.tryStepPicker("A", -4.5, 0, -3.8, 0, routeA, 1, dt).allowed);
+  tickNow();
+  assert(!g2.tryStepPicker("S", 4.0, 0, 3.8, 0, routeQ, 1, dt).allowed);
+  assert(!g2.tryStepPicker("R", -4.0, 0, -3.8, 0, routeR, 1, dt).allowed);
+  g2.releaseAgent("A");
+  const sLast = now;
+  while (now - sLast < 1.9) { tickNow(); assert(!g2.tryStepPicker("R", -4.0, 0, -3.8, 0, routeR, 1, dt).allowed, "S still holds its place within 2 s"); }
+  let rIn = false;
+  while (now - sLast < 2.5 && !rIn) { tickNow(); rIn = g2.tryStepPicker("R", -4.0, 0, -3.8, 0, routeR, 1, dt).allowed; }
+  assert(rIn, "S lapsed after QUEUE_GRACE and R entered");
+  console.log("aisle entry in arrival order (pocket before mouth) and queue lapse passed");
+
   // Opposing carts along CC corridor use full usable width (>0.55 m from centreline) to pass cleanly.
   g2.reset();
   const rNorth = [{ x: 5, z: 0, stopIndex: -1 }, { x: 5, z: 6, stopIndex: -1 }];
