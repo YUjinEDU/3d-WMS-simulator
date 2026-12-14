@@ -40,6 +40,7 @@ const {
 } = require("./constants");
 const {
   buildDefaultParams,
+  stockSeedOf,
   crowdSlowdown,
   classifyOrderChannel,
   sampleTriangular,
@@ -296,13 +297,14 @@ class WarehouseSim {
     this.simTime = 0;
     this._accum = 0;
     this.tickCount = 0;
-    this.streams = createStreams(this.config.seed, { mode: this.config.rngMode || "legacy" });
+    const stockSeed = stockSeedOf(this.config); // initial stock and phantom stock (D3); defaults to the run seed
+    this.streams = createStreams(this.config.seed, { mode: this.config.rngMode || "legacy", stockSeed });
     this.traffic.reset();
     this.traffic.motion.crowdSlowdown = crowdSlowdown(this.config); // reset() builds a fresh Movement
     this.bus.reset();
 
     // Physical Layer TRUE stock (racks + physical Staging bin)
-    this.trueInventory = createInventory(this.locs, this.refs, this.demand, this.config.seed, {
+    this.trueInventory = createInventory(this.locs, this.refs, this.demand, stockSeed, {
       pickCapacity: this.pickCapacity,
       caseCapacity: this.caseCapacity,
     });

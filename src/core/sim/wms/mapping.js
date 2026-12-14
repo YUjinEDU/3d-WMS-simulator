@@ -1,7 +1,8 @@
 // Dataset -> WMS master data. Pure and deterministic; shared by LocalWms, SentryWms and scripts/sentry.
 //
 // Data honesty:
-// - Opening stock is SYNTHETIC (src/core/footwear/inventory.js, seed 9173). The dataset has no stock.
+// - Opening stock is SYNTHETIC (src/core/footwear/inventory.js). Its seed is the sim's stock seed
+//   (config.stockSeed, defaulting to the run seed, 9173 by default); buildSeed takes opts.stockSeed or opts.seed.
 // - Order -> SKU lines are SYNTHETIC. The dataset gives each wave a list of pick lines and a list of
 //   [Customer_Order, quantity] pairs but does not link them. We assign lines to orders in sequence,
 //   the same rule WarehouseSim uses (it calls expandWaveOrders); leftover lines go to a pseudo order "W<wave>".
@@ -9,6 +10,7 @@
 //   route is optimised per wave, so Sentry's walk order is an approximation of it.
 
 const { createInventory } = require("../../footwear/inventory");
+const { buildDefaultParams, stockSeedOf } = require("../parameters");
 const { stockMap, splitStockKey } = require("./WmsAdapter");
 
 const RESERVE_SEQUENCE_OFFSET = 1000000; // levels 3-4 are Pickable in Sentry but walked last
@@ -110,11 +112,12 @@ function ordersForWaves(waves, skus, waveList) {
  * Full seed payload for WmsAdapter.seed.
  * @param {object} footwear data/footwear.json
  * @param {object} wavesData data/waves.json
- * @param {{strategy?: string, waveFrom?: number, waveCount?: number, date?: string, seed?: number}} opts
+ * @param {{strategy?: string, waveFrom?: number, waveCount?: number, date?: string, seed?: number, stockSeed?: number}} opts
  */
 function buildSeed(footwear, wavesData, opts = {}) {
   const strategy = opts.strategy || "RANDOM";
-  const invSeed = opts.seed !== undefined ? opts.seed : 9173;
+  // Same rule as WarehouseSim.reset(): stockSeed, else the run seed, else the sim's default run seed.
+  const invSeed = stockSeedOf({ seed: opts.seed !== undefined ? opts.seed : buildDefaultParams().seed, stockSeed: opts.stockSeed });
   const locs = locsWithCells(footwear, strategy);
   const state = createInventory(locs, footwear.refs, wavesData.demand, invSeed);
   const keys = [...wavesData.skus];

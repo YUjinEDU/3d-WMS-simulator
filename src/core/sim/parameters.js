@@ -588,6 +588,13 @@ function crowdSlowdown(p) {
   return Math.max(0, (p.walkSpeedTrolley / p.walkSpeedCrowded - 1) / CROWDED_PEERS);
 }
 
+// Seed of the initial stock (createInventory) and of the phantom-stock record errors (decision D3).
+// config.stockSeed, when unset, follows the run seed, so experiments can hold the stock fixed while varying
+// the run seed (or the reverse). buildDefaultParams leaves it unset on purpose.
+function stockSeedOf(params = {}) {
+  return params.stockSeed !== undefined && params.stockSeed !== null ? params.stockSeed : params.seed;
+}
+
 // Build flat default numeric map from PARAMETER_SPECS
 function buildDefaultParams(overrides = {}) {
   const out = {
@@ -755,6 +762,7 @@ module.exports = {
   WAVE_SCHEDULE,
   CARRIER_CUTOFFS,
   buildDefaultParams,
+  stockSeedOf,
   crowdSlowdown,
   sampleUniform,
   sampleTriangular,
