@@ -94,7 +94,14 @@ Stages are read from physical state; sources/sinks and the outbound unit slots l
   after a batch cancel, wiped by the next `assignBatch`).
 - `scripts/test_unit_conservation.js` asserts closure, non-negative stages and monotone `shipped`/sinks on
   every tick and prints findings (stranded, shipped vs packedQty, dwell, 4 h → 8 h growth); `--strict`
-  makes findings fatal.
+  makes findings fatal. A stress group (batch cancels, Bay C overflow, staffing changes, `reset()`)
+  runs the same assertions on the edge paths.
+- Stranded pack-queue pairs (F1) all belong to orders that span more than one wave: `releaseNextWave`
+  registers `expectedLines` wave by wave, so wave 1's lines alone take the SO to PICKED → PACKED →
+  SHIPPED, and a later wave's lines join a SHIPPED SO that the `status === OPEN` guard in
+  `cmdCompleteBatch` never reopens. The 3/6-boxes-per-job limit in `pullNextPackingJob` is a second
+  path through the same gate (PACKED after the first job, then shipped by order id). After a batch
+  cancel, queued pairs can also sit behind an OPEN SO with no work left (F1b).
 
 ## Target layout (after 6C and movement are merged)
 
