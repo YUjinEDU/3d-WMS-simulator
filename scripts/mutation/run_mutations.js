@@ -8,11 +8,12 @@ const info = "sim/InformationLayer", sim = "sim/WarehouseSim";
 const movement = "sim/movement/index";
 const suites = {
   test_movement: [
-    [movement,"const HORIZON = 3.4","const HORIZON = -100"],
+    [movement,"const HORIZON = 3.9","const HORIZON = -100"],
     [movement,"const budget = accel*dt","const budget = 100"],
     [movement,"const CLEARANCE = 1.25","const CLEARANCE = 0"],
     [movement,"const RIGHT = 1","const RIGHT = -1"],
-    [movement,"const PITCH = 1.04","const PITCH = 0"],
+    [movement,"const PERSONAL_SPACE = .55","const PERSONAL_SPACE = .05"],
+    [movement,"const PITCH = 1.18","const PITCH = 0"],
   ],
   test_inventory: [
     [inv,"caseCapacity = 28","caseCapacity = 29"],

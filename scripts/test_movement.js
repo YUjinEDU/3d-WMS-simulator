@@ -52,6 +52,9 @@ for(const name of Object.keys(scenes)) {
     }
     prev=row;
   }
+  // The only constrained pedestrian pass is beside a cart in the CAD aisle.
+  const required = name === "squeeze" ? .05 : name === "lift" ? 1 : .45;
+  assert(min >= required, name+" surface gap "+min+" below "+required);
   for(const a of prev) if(!a.parked) assert(dist(a,a.goal)<.02,name+" stalled "+a.id);
   if(name==="lanes") assert(meetings===25 && right/meetings>.9,"keep right");
   if(name==="packing") for(let i=1;i<prev.length;i++) {
@@ -61,7 +64,7 @@ for(const name of Object.keys(scenes)) {
   if(name==="lift") assert(horns===1 && alerts===0);
   if(name==="squeeze" || name==="lanes") {
     const a=frames.find(row=>Math.abs(row[0].heading)>.08)?.[0];
-    assert(a && a.ttc>2 && a.ttc<=3.4,name+" late avoidance");
+    assert(a && a.ttc>3.4 && a.ttc<=3.9,name+" late avoidance");
   }
   console.log(name,"min gap",min.toFixed(3),"m",meetings?right+"/"+meetings+" right":"");
 }
@@ -77,6 +80,10 @@ assert(grid.tryStepPicker("P",-3.9,0,-3.8,0,route,1,dt).allowed);
 assert(!grid.requestForkliftAisle("FL","L:0",5,0,dt).allowed);
 assert(!grid.tryStepPicker("Q",4,0,3.8,0,route,1,dt).allowed);
 assert(grid.walk("Q",5,0,route[1],[],dt,1.15).yielding);
+// A turn can end a few centimetres beyond the corridor edge. A worker
+// waiting there must still make space for the truck before it can enter.
+assert.equal(grid.classify(3.82, 1.75).kind, "open");
+assert(grid.walk("R",3.82,1.75,route[1],[],dt,1.15).yielding);
 grid.releaseAgent("P");
 assert(grid.requestForkliftAisle("FL","L:0",5,0,dt).allowed);
 assert(!grid.tryStepPicker("Q",4,0,3.8,0,route,1,dt,{hasTrolley:false}).allowed);

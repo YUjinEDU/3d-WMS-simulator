@@ -2,14 +2,41 @@
 
 // Coordinates are metres in Three's x,z floor plane. Right of +x is +z.
 const RIGHT = 1;
-const HORIZON = 3.4;
+const HORIZON = 3.9;
+// Two 28 cm body radii plus a surface buffer. Reserve an extra few cm
+// for a changing approach angle during braking.
+const PERSONAL_SPACE = .55;
+const SEPARATION = 2 * .28 + PERSONAL_SPACE;
 const CLEARANCE = 1.25;
-const PITCH = 1.04;
+const PITCH = 1.18;
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 const angle = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 function queueSpot(i) {
-  return { x: i * PITCH, z: .14 * Math.sin(i * 1.6) };
+  return { x: i * PITCH, z: .1 * Math.sin(i * 1.6) };
+}
+
+// Aim tangent to the predicted occupied slot. When a neighbour will reach
+// their destination first, extrapolating beyond it cuts the corner too soon.
+function queueTangent(a, b, distance, pace, ux, uz) {
+  const look = Math.min(2.2, distance / pace);
+  const stop = b.destination;
+  const stopping = stop && Math.hypot(stop.x-b.x, stop.z-b.z) < pace*look + .45;
+  const bx = stopping ? stop.x-a.x : b.x-a.x + b.vx*look;
+  const bz = stopping ? stop.z-a.z : b.z-a.z + b.vz*look;
+  const ahead = bx*ux + bz*uz, offset = bz*ux - bx*uz;
+  if (ahead <= 0 || ahead >= distance || Math.abs(offset) >= SEPARATION) return 0;
+  const tangent = Math.asin(Math.min(1, SEPARATION / Math.hypot(bx,bz)));
+  return (offset < 0 ? 1 : -1) * (tangent - Math.atan2(Math.abs(offset), ahead));
+}
+
+function shouldYield(a, state, b) {
+  const theirs = b.arrival ?? Infinity, ours = state.arrival ?? Infinity;
+  if (theirs !== ours) return theirs < ours;
+  // Default through route runs along X. IDs settle exact ties.
+  const ownPriority = a.priority ?? Number(Math.abs(state.ux) > Math.abs(state.uz));
+  const peerPriority = b.priority ?? Number(Math.abs(b.ux) > Math.abs(b.uz));
+  return peerPriority === ownPriority ? b.id < a.id : peerPriority > ownPriority;
 }
 
 class Movement {
@@ -40,7 +67,10 @@ class Movement {
     this.epoch++;
     return peers.map(p => {
       const s = this.state(p.id);
-      return { vx: s.vx, vz: s.vz, arrival: s.arrival, vehicle: /^FL/.test(p.id), ...p };
+      return {
+        vx: s.vx, vz: s.vz, ux: s.ux, uz: s.uz, destination: s.destination,
+        arrival: s.arrival, vehicle: /^FL/.test(p.id), ...p,
+      };
     });
   }
 
@@ -49,6 +79,7 @@ class Movement {
     const dx = goal.x - a.x, dz = goal.z - a.z;
     const distance = Math.hypot(dx, dz);
     const ux = dx / (distance || 1), uz = dz / (distance || 1);
+    s.ux = ux; s.uz = uz; s.destination = goal;
     const vehicle = a.vehicle, cart = a.cart;
     const accel = vehicle ? .65 : cart ? 1.25 : 1.65;
     const turn = vehicle ? .72 : cart ? 1.45 : 2.4;
@@ -60,7 +91,7 @@ class Movement {
     s.ttc = Infinity;
     if (a.junction && !s.junction) this.horns += Number(!!vehicle);
     s.junction = a.junction;
-    let lane = 0;
+    let lane = 0, bend = 0, spacing = 0;
     for (const b of peers) {
       if (b.id === a.id || b.active === false) continue;
       const x = b.x - a.x, z = b.z - a.z;
@@ -70,7 +101,6 @@ class Movement {
       const along = x*ux + z*uz, side = z*ux - x*uz;
       const relative = pace - b.vx*ux - b.vz*uz;
       const t = along / Math.max(.01, relative);
-      const cross = b.vz*ux - b.vx*uz;
       if (vehicle || b.vehicle) {
         const safe = 1.75 + .28 + CLEARANCE;
         if (vehicle && d < safe && old > .01) alarm = true;
@@ -83,21 +113,50 @@ class Movement {
         }
         continue;
       }
-      if (a.queue && d > distance || a.narrow && !b.parked || along < -.8 || t > HORIZON) continue;
+      if ((a.narrow && !b.parked) || along < -.8) continue;
+      // Bound closing speed in the direction of the neighbour, including for
+      // parallel followers whose small relative speed makes TTC unreliable.
+      if (!b.parked && !a.narrow && (a.queue || along > 0) && d > 0 && d < 2.6) {
+        const radial = (x*b.vx + z*b.vz) / d;
+        const following = relative < pace * .8 && Math.abs(side) < .85;
+        if (a.queue && d > .01) {
+          // Side-by-side approaches may converge before either reaches the
+          // assigned slot. Share the correction along the queue frontage.
+          const closing = pace*along/d - radial;
+          if (Math.abs(side) > .5 && closing > 0) {
+            spacing -= Math.sign(side)*clamp(SEPARATION + .6*closing - d, 0, .25);
+          }
+          const deflection = queueTangent(a, b, distance, pace, ux, uz);
+          if (Math.abs(deflection) > Math.abs(bend)) bend = deflection;
+        }
+        if (following && !a.queue) {
+          const limit = (radial + (d-SEPARATION)*1.35) * d/along;
+          speed = Math.min(speed, Math.max(0,limit));
+        }
+      }
+      // Intersect intended paths, retaining right of way even while a worker
+      // brakes or turns. Comparing actual velocities alone reverses priority
+      // when a yielding walker slows to a stop.
+      const crossing = b.uz*ux - b.ux*uz;
+      if (!a.queue && !b.parked && Math.abs(crossing) > .78) {
+        const otherDistance = -side/crossing;
+        const here = along + otherDistance*(ux*b.ux + uz*b.uz);
+        if (here > 0 && here < pace*HORIZON && otherDistance > -SEPARATION &&
+            otherDistance < pace*HORIZON) {
+          if (shouldYield(a, s, b)) {
+            speed = Math.min(speed, Math.max(0, (here-1.25*SEPARATION)*.82));
+          }
+          s.ttc = Math.min(s.ttc,here/pace);
+        }
+        continue;
+      }
+      if ((a.queue && d > distance) || t > HORIZON) continue;
       if (b.parked && !cart && Math.abs(side) < .85) {
         lane = (side < 0 ? 1 : -1) * Math.max(0, .76 - Math.abs(side));
-      } else if (Math.abs(cross) > .6 && Math.abs(side + t*cross) < 1.6) {
-        // First into the conflict zone wins. Through traffic then stable ID break ties.
-        const theirs = b.arrival ?? Infinity;
-        const ours = a.arrival ?? s.arrival ?? Infinity;
-        if (theirs < ours || (theirs === ours && (b.priority || 0) > (a.priority || 0)) ||
-            (theirs === ours && b.priority === a.priority && b.id < a.id)) {
-          speed = Math.min(speed, Math.max(0, (along-1.15)*.85));
-        }
-      } else if ((relative > pace * 1.35 || Math.hypot(b.vx,b.vz) < .15) && Math.abs(side) < 1.15) {
-        lane = RIGHT * clamp(1.06 + RIGHT * side, 0, .58);
+      } else if ((relative > pace * 1.35 || Math.hypot(b.vx,b.vz) < .15) && Math.abs(side) < 1.3*SEPARATION) {
+        lane = RIGHT * clamp(1.25*SEPARATION + RIGHT * side, 0, .54);
       } else if (along > 0 && Math.abs(side) < .65 && relative > .01) {
-        const gap = cart && !a.queue ? 2.05 : .94;
+        const gap = cart && !a.queue ? 2.05 : SEPARATION;
         speed = Math.min(speed, Math.max(0, pace-relative + (along-gap)*.8));
       } else continue;
       s.ttc = Math.min(s.ttc,t);
@@ -114,7 +173,7 @@ class Movement {
     else s.arrival = undefined;
     speed /= 1 + .055*crowd;
     lateral = a.narrow && cart || vehicle || a.queue ? 0 : (lane || lateral) * Math.min(1, distance/1.3);
-    const target = Math.atan2(uz,ux) + Math.atan(lateral);
+    const target = Math.atan2(uz,ux) + Math.atan(lateral) + bend + spacing;
     if (s.heading == null) s.heading = target;
     const delta = angle(target - s.heading);
     // Brake into the turn, then pivot at walking pace. Budget vector acceleration

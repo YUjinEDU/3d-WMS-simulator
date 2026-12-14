@@ -8,7 +8,9 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
   const vehicle = aisle && (aisle.forklift || aisle.forkliftWaiters.size);
   const opposed = aisle && aisle.pickers.size && !aisle.pickers.has(id) &&
     (aisle.mode === "uturn" || aisle.dir !== Math.sign(goal.x-x));
-  if (!queue && cur.kind === "corridor" && (vehicle || opposed)) {
+  // A turning picker may be just outside the corridor classifier when the
+  // lock closes. Clear the approach there too or both parties wait forever.
+  if (!queue && (cur.kind === "corridor" || (vehicle && cur.kind === "open")) && (vehicle || opposed)) {
     const side = z < dest.cz ? -1 : 1;
     const rank = peers.filter(p => !p.vehicle && p.id < id && Math.abs(p.x-x)<1 &&
       Math.abs(p.z-dest.cz)<5 && (p.z<dest.cz ? -1 : 1) === side).length;
