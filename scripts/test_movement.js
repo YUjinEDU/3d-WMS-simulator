@@ -194,6 +194,25 @@ console.log("table promotion and seed variation passed");
   assert(rIn, "S lapsed after QUEUE_GRACE and R entered");
   console.log("aisle entry in arrival order (pocket before mouth) and queue lapse passed");
 
+  // A pocket waiter that a peer has been held behind (kernel stop "queued behind", recorded by the sim) for
+  // over CROWD_SECONDS backs off one slot (1.18 m) from the aisle row, and returns once that wait clears.
+  {
+    g2.reset(); g2.now = 0;
+    assert(g2.tryStepPicker("A", -4.5, 0, -3.8, 0, routeA, 1, dt).allowed);
+    let px = 5, pz = -2.5;
+    const routeP = [{ x: 5, z: -2.5, stopIndex: -1 }, { x: 2, z: 0, stopIndex: 0 }, { x: 5, z: 0, stopIndex: -1 }];
+    const settle = () => { for (let i = 0; i < 800; i++) { const r = g2.walk("P", px, pz, routeP[1], [], dt, 1.15, false, routeP, 1); px = r.nx; pz = r.nz; } };
+    settle();
+    const home = pz;
+    g2.recordWait("X", 5.2, 0.9, 1.5, "P", "queued behind P");
+    settle();
+    assert(Math.abs((home - pz) - 1.18) <= 0.2, `pocket waiter backs off one slot (1.18 m, each stop within 0.10 m of its target) when crowded (moved ${(home - pz).toFixed(3)} m)`);
+    g2.clearWait("X");
+    settle();
+    assert(Math.abs(pz - home) <= 0.2, "pocket waiter returns to its slot once the held peer moves on");
+  }
+  console.log("pocket waiter backs off for a held crossing picker passed");
+
   // Opposing carts along CC corridor use full usable width (>0.55 m from centreline) to pass cleanly.
   g2.reset();
   const rNorth = [{ x: 5, z: 0, stopIndex: -1 }, { x: 5, z: 6, stopIndex: -1 }];

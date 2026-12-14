@@ -38,6 +38,8 @@ function finalizeStep(state, result, racks, opts) {
 // fork tips 1.75 m ahead of the reference point plus the 2.03 m lateral strip in which a vehicle stops for a
 // pedestrian (movement/index.js: 0.5 + 0.28 + CLEARANCE 1.25).
 const TRUCK_BAND = 1.75 + 2.03;
+// Seconds a peer may be held behind a pocket waiter before the waiter backs off one slot.
+const CROWD_SECONDS = 1.0;
 
 // Aisle-opening refuge (step 2.5a, rule D in docs/movement-behaviour.md). A picker standing in a forklift's
 // corridor lane cannot step aside inside the corridor: a vehicle stops for a pedestrian whose centre is within
@@ -248,7 +250,11 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
         if (step) return step;
       }
     }
-    const refuge = { x: pocketX, z: edge + side * ((vehicle ? 3.55 : 1.35) + rank * 1.18) };
+    // A picker the kernel has held behind this waiter for over CROWD_SECONDS (its turn into an aisle across
+    // the corridor sweeps the pocket) gets one more pocket slot of room: this waiter backs off by 1.18 m.
+    const crowded = [...grid.waitState].some(([pid, w]) => pid !== id && w.blockedBy === id && w.blockedFor > CROWD_SECONDS &&
+      w.reason === `queued behind ${id}`);
+    const refuge = { x: pocketX, z: edge + side * ((vehicle ? 3.55 : 1.35) + (rank + (crowded ? 1 : 0)) * 1.18) };
 
     // Once settled at the refuge pocket, hold cleanly instead of orbiting at 0.002 m/s.
     if (Math.hypot(refuge.x - x, refuge.z - z) <= 0.10) {
