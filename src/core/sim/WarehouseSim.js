@@ -1527,6 +1527,7 @@ class WarehouseSim {
     // Phases whose arrival turns the body in place (lift faces the rack; home and charger face west).
     const finalPivot = fl.phase === "to_drop" || fl.phase === "to_home" || fl.phase === "to_charger";
     if (!fl.routeGranted) {
+    fl.holdWait = null;
       let blocker = null;
       const options = fl.pathOptions && fl.pathOptions.length ? fl.pathOptions : [fl.path];
       for (let i = 0; i < options.length; i++) {
@@ -1537,7 +1538,7 @@ class WarehouseSim {
         for (const o of this.forklifts) {
           if (o === fl) continue;
           for (const aid of enters) {
-            if (o.lockedAisles.has(aid) || o.routeAisles.has(aid)) { res = { ok: false, blockedBy: o.id }; break; }
+            if (o.lockedAisles.has(aid) || o.routeAisles.has(aid) || o.waitingAisle === aid) { res = { ok: false, blockedBy: o.id }; break; }
           }
           if (res) break;
         }
@@ -1554,7 +1555,8 @@ class WarehouseSim {
       }
       if (!fl.routeGranted) {
         T.motion.stop(fl.id);
-        fl.waitingAisle = null;
+        // A forklift that shrank its hold in an aisle wait (fl.holdWait) stays that aisle's waiter.
+        fl.waitingAisle = fl.holdWait || null;
         T.recordWait(fl.id, fl.x, fl.z, dt, blocker, `route reserved by ${blocker}`);
         fl.isBlocked = true;
         fl.blockedReason = `route reserved by ${blocker}`;
@@ -1588,6 +1590,18 @@ class WarehouseSim {
         if (distance > 0.10) {
           const junction = !capped && distance < 2.5 && fl.pathIdx < fl.path.length - 1;
           if (advanceVehicle(T, fl, goal, speed, dt, people, junction) && !capped) fl.pathIdx++;
+      // Do not start a corridor crossing it cannot complete: if the body would still be in the aisle it is
+      // in now when it stops short of the refused one, it waits where it is instead of straddling the
+      // corridor with that aisle behind it.
+      const cap = stopAt > 0.05 ? pointAlong(fl.x, fl.z, fl.path, fl.pathIdx, stopAt) : null;
+      if (cap) {
+        const prev = cap.idx > fl.pathIdx ? fl.path[cap.idx - 1] : fl;
+        const q = fl.path[cap.idx];
+        const behind = aislesAt(T, fl.x, fl.z, worldHeading(fl));
+        for (const y of aislesAt(T, cap.x, cap.z, Math.atan2(q.z - prev.z, q.x - prev.x))) {
+          if (y !== aid && behind.has(y)) { stopAt = 0; break; }
+        }
+      }
           break;
         }
         if (capped) break;
@@ -1629,6 +1643,19 @@ class WarehouseSim {
     const lowBatt = this.config.vehicleBatteryLowPct;
     const chargePerSec = this.config.vehicleChargeRatePerMin / 60;
 
+    if (lockWait && !moved) {
+      // Standing in an aisle wait (step 2.5a-3): hold only the footprint (at rest the braking envelope is
+      // empty), release the rest of the route reservation and the look-ahead locks, stay the aisle's waiter,
+      // and re-reserve the rest of the path before moving on. No other forklift is granted a route through
+      // the footprint, the aisle the body is in, or the aisle it waits for.
+      fl.holdWait = fl.waitingAisle;
+      fl.path = fl.path.slice(fl.pathIdx); fl.pathIdx = 0; fl.pathOptions = [fl.path];
+      fl.routeGranted = false; fl.routeAisles = new Set();
+      this.syncForkliftLocks(fl);
+      T.setVehicleHold(fl.id, routeShape(fl.x, fl.z, worldHeading(fl), [], 0));
+      return false;
+    }
+    fl.holdWait = null;
     // Forklifts brake for the active pickers. Not for each other: two forklifts are kept apart by their
     // route reservations (rule 2, forkliftTraffic.js), whose shapes contain the moving body at every tick; the
     // pedestrian braking envelope (3.28 m ahead) would stop a granted route short of a truck it clears.
