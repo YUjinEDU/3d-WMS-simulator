@@ -110,38 +110,50 @@ class InformationLayer {
     });
   }
 
+  // Single factory for Sales Order records (every SO carries taskIds + expectedLines).
+  _ensureSalesOrder(id, { waveId, channel = "b2b", simTime = 0 }) {
+    let so = this.salesOrders.get(id);
+    if (so) return so;
+    so = {
+      id,
+      waveId: String(waveId ?? ""),
+      channel,
+      bay: channel === "ecom" ? "A" : "B",
+      status: SO_STATUS.OPEN,
+      lines: [],
+      taskIds: [],
+      expectedLines: 0,
+      orderedQty: 0,
+      pickedQty: 0,
+      shortQty: 0,
+      packedQty: 0,
+      misPicked: false,
+      createdAt: simTime,
+      releasedAt: simTime,
+      pickedAt: null,
+      packedAt: null,
+      shippedAt: null,
+      dueAt: simTime + (this.config.orderSlaSeconds ?? 1800),
+      isBackorder: false,
+      parentSoId: null,
+    };
+    this.salesOrders.set(id, so);
+    this.metrics.ordersReleased++;
+    return so;
+  }
+
+  // True when no task of the SO is PENDING and picked + short covers every expected line.
+  // Cheap quantity test first: the task scan is the hot path when idle pack stations poll the queue.
+  isOrderResolved(so) {
+    if (so.pickedQty + so.shortQty < Math.max(so.orderedQty, so.expectedLines)) return false;
+    return !so.taskIds.some((tid) => this.pickTasks.get(tid)?.status === TASK_STATUS.PENDING);
+  }
+
   // Register expected line count for an SO when a wave is released across one or more trolley batches,
   // ensuring an SO transitions OPEN -> PICKED only after ALL batches carrying its lines complete.
   registerOrderExpectedLines(soId, count, { waveId, channel = "b2b", simTime = 0 } = {}) {
     const id = String(soId);
-    let so = this.salesOrders.get(id);
-    if (!so) {
-      so = {
-        id,
-        waveId: String(waveId || ""),
-        channel,
-        bay: channel === "ecom" ? "A" : "B",
-        status: SO_STATUS.OPEN,
-        lines: [],
-        taskIds: [],
-        expectedLines: 0,
-        orderedQty: 0,
-        pickedQty: 0,
-        shortQty: 0,
-        packedQty: 0,
-        misPicked: false,
-        createdAt: simTime,
-        releasedAt: simTime,
-        pickedAt: null,
-        packedAt: null,
-        shippedAt: null,
-        dueAt: simTime + (this.config.orderSlaSeconds || 1800),
-        isBackorder: false,
-        parentSoId: null,
-      };
-      this.salesOrders.set(id, so);
-      this.metrics.ordersReleased++;
-    }
+    const so = this._ensureSalesOrder(id, { waveId, channel, simTime });
     so.expectedLines += count;
     return so;
   }
@@ -149,34 +161,7 @@ class InformationLayer {
   // Register a wave-level short line directly on its Sales Order (ensures SO exists and spawns -BO backorder).
   recordWaveShortLine({ waveId, soId, skuKey, cell, actor, supervisor, simTime, verbalOnly = false, channel = "b2b" }) {
     const id = String(soId);
-    let so = this.salesOrders.get(id);
-    if (!so) {
-      so = {
-        id,
-        waveId: String(waveId),
-        channel,
-        bay: channel === "ecom" ? "A" : "B",
-        status: SO_STATUS.OPEN,
-        lines: [],
-        taskIds: [],
-        expectedLines: 0,
-        orderedQty: 0,
-        pickedQty: 0,
-        shortQty: 0,
-        packedQty: 0,
-        misPicked: false,
-        createdAt: simTime,
-        releasedAt: simTime,
-        pickedAt: null,
-        packedAt: null,
-        shippedAt: null,
-        dueAt: simTime + (this.config.orderSlaSeconds || 1800),
-        isBackorder: false,
-        parentSoId: null,
-      };
-      this.salesOrders.set(id, so);
-      this.metrics.ordersReleased++;
-    }
+    const so = this._ensureSalesOrder(id, { waveId, channel, simTime });
     so.orderedQty++;
     so.shortQty++;
     so.lines.push({ skuKey, qtyOrdered: 1, qtyPicked: 0, qtyShort: 1 });
@@ -227,34 +212,8 @@ class InformationLayer {
     const soRecords = [];
 
     for (const soId of distinctOrders) {
-      let so = this.salesOrders.get(soId);
-      if (!so) {
-        const channel = channelForOrder ? channelForOrder(soId) : "b2b";
-        so = {
-          id: soId,
-          waveId: String(waveId),
-          channel,
-          bay: channel === "ecom" ? "A" : "B",
-          status: SO_STATUS.OPEN,
-          lines: [],
-          orderedQty: 0,
-          pickedQty: 0,
-          shortQty: 0,
-          packedQty: 0,
-          misPicked: false,
-          createdAt: simTime,
-          releasedAt: simTime,
-          pickedAt: null,
-          packedAt: null,
-          shippedAt: null,
-          dueAt: simTime + (this.config.orderSlaSeconds || 1800),
-          isBackorder: false,
-          parentSoId: null,
-        };
-        this.salesOrders.set(soId, so);
-        this.metrics.ordersReleased++;
-      }
-      soRecords.push(so);
+      soRecords.push(this.salesOrders.get(soId) ||
+        this._ensureSalesOrder(soId, { waveId, channel: channelForOrder ? channelForOrder(soId) : "b2b", simTime }));
     }
 
     const taskIds = [];
@@ -281,7 +240,7 @@ class InformationLayer {
         sequence: i + 1,
       };
       this.pickTasks.set(taskId, task);
-      if (so && so.taskIds) so.taskIds.push(taskId);
+      if (so) so.taskIds.push(taskId);
       taskIds.push(taskId);
       stopTaskMap.set(i, taskId);
     }
@@ -627,13 +586,7 @@ class InformationLayer {
       if (!so) continue;
       // Sentry rule: an SO transitions OPEN -> PICKED only when all of its released lines across
       // all batches are resolved (no PENDING tasks and picked + short >= orderedQty).
-      const hasPendingTask = so.taskIds && so.taskIds.some((tid) => {
-        const t = this.pickTasks.get(tid);
-        return t && t.status === TASK_STATUS.PENDING;
-      });
-      const expectedTotal = Math.max(so.orderedQty, so.expectedLines || 0);
-      const allResolved = !hasPendingTask && (so.pickedQty + so.shortQty) >= expectedTotal;
-      if (so.pickedQty > 0 && so.status === SO_STATUS.OPEN && allResolved) {
+      if (so.pickedQty > 0 && so.status === SO_STATUS.OPEN && this.isOrderResolved(so)) {
         so.status = SO_STATUS.PICKED;
         so.pickedAt = simTime;
         this.metrics.ordersPicked++;

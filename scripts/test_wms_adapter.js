@@ -8,7 +8,7 @@
 const assert = require("node:assert/strict");
 const { LocalWms } = require("../src/core/sim/wms/LocalWms");
 const { SentryWms, mapError, buildImportPayloads } = require("../src/core/sim/wms/SentryWms");
-const { ERROR_CODES: E, stockMap } = require("../src/core/sim/wms/WmsAdapter");
+const { ERROR_CODES: E, stockMap, stockKey, splitStockKey } = require("../src/core/sim/wms/WmsAdapter");
 const { SO_STATUS, BATCH_STATUS, TASK_STATUS } = require("../src/core/sim/constants");
 const mapping = require("../src/core/sim/wms/mapping");
 const { startFakeSentry } = require("./sentry/fake_sentry");
@@ -50,7 +50,7 @@ async function coreScenario(w) {
   const T = []; // transcript
   const ctx = (simTime) => ({ simTime });
   const truth = stockMap(SEED.initialStock); // physical stock, kept by the "sim" (this test)
-  const phys = (bin, sku, d) => { const k = bin + "\u0000" + sku; truth.set(k, (truth.get(k) || 0) + d); };
+  const phys = (bin, sku, d) => { const k = stockKey(bin, sku); truth.set(k, (truth.get(k) || 0) + d); };
 
   const c = await w.connect(ctx(0));
   yes(c.ok, "connect " + c.message);
@@ -166,10 +166,10 @@ async function coreScenario(w) {
   phys("STG-IN-01", rcvSku, -10); phys(face.id, rcvSku, 10);
 
   // reconcile: exactly the phantom units from the short
-  const trueStock = [...truth].filter(([, q]) => q > 0).map(([k, qty]) => { const [bin, sku] = k.split("\u0000"); return { bin, sku, qty }; });
+  const trueStock = [...truth].filter(([, q]) => q > 0).map(([k, qty]) => ({ ...splitStockKey(k), qty }));
   const rec = await w.reconcile(trueStock, ctx(70));
   T.push(["reconcile", rec.ok, rec.mismatches, rec.phantomUnits, rec.missingUnits]);
-  const actualAtShort = truth.get(shortTask.bin + "\u0000" + shortTask.sku) || 0;
+  const actualAtShort = truth.get(stockKey(shortTask.bin, shortTask.sku)) || 0;
   eq(rec.mismatches, [{ bin: shortTask.bin, sku: shortTask.sku, wms: actualAtShort + shortTask.qty, actual: actualAtShort, delta: shortTask.qty, kind: "phantom" }],
     `${w.backend}: reconcile reports exactly the short's phantom units`);
   const inv = await w.inventory(null, ctx(70));

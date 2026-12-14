@@ -4,11 +4,12 @@
 // - Opening stock is SYNTHETIC (src/core/footwear/inventory.js, seed 9173). The dataset has no stock.
 // - Order -> SKU lines are SYNTHETIC. The dataset gives each wave a list of pick lines and a list of
 //   [Customer_Order, quantity] pairs but does not link them. We assign lines to orders in sequence,
-//   the same rule the replay uses (expandOrderIds); leftover lines go to a pseudo order "W<wave>".
+//   the same rule WarehouseSim uses (it calls expandWaveOrders); leftover lines go to a pseudo order "W<wave>".
 // - pick_sequence is a static serpentine walk (aisle by aisle, alternating direction). The sim's own
 //   route is optimised per wave, so Sentry's walk order is an approximation of it.
 
 const { createInventory } = require("../../footwear/inventory");
+const { stockMap, splitStockKey } = require("./WmsAdapter");
 
 const RESERVE_SEQUENCE_OFFSET = 1000000; // levels 3-4 are Pickable in Sentry but walked last
 const STAGING_BINS = Object.freeze([
@@ -73,18 +74,9 @@ function locsWithCells(footwear, strategy) {
 
 // Physical (true) stock per (bin, sku) from an inventory.js state.
 function stockFromInventory(state) {
-  const m = new Map();
-  for (const [locId, cells] of state.locations) {
-    for (const c of cells) {
-      if (!c.qty) continue;
-      const k = locId + "\u0000" + c.key;
-      m.set(k, (m.get(k) || 0) + c.qty);
-    }
-  }
-  return [...m.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([k, qty]) => {
-    const [bin, sku] = k.split("\u0000");
-    return { bin, sku, qty };
-  });
+  const rows = [];
+  for (const [locId, cells] of state.locations) for (const c of cells) rows.push({ bin: locId, sku: c.key, qty: c.qty });
+  return [...stockMap(rows)].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([k, qty]) => ({ ...splitStockKey(k), qty }));
 }
 
 // Per-line order ids for a wave (sequential assignment, see header).

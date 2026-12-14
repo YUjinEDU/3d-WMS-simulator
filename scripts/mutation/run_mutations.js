@@ -42,10 +42,10 @@ const suites = {
     [sim,"this.traffic.detectAndResolveDeadlocks();",""],
     ["sim/parameters","const touch = sampleTriangular","const touch = 5 * sampleTriangular"],
     ["sim/parameters","rng() < params.interruptionProb","false"],
-    [sim,"(this.config.vehicleDrainPctPerActiveHour ?? 10) / 3600","65 / 3600"],
+    [sim,"this.config.vehicleDrainPctPerActiveHour / 3600","65 / 3600"],
     [sim,"const baseSpeed = (this.config.walkSpeedTrolley","const baseSpeed = 1.5 * (this.config.walkSpeedTrolley"],
-    [sim,"makePrng(this.config.seed || 9173)","Math.random"],
-    [sim,"makePrng(this.config.seed || 9173)","makePrng(9173)"],
+    [sim,"makePrng(this.config.seed)","Math.random"],
+    [sim,"makePrng(this.config.seed)","makePrng(9173)"],
   ],
   sim_headless: [
     [sim,"completedTrips: this.completedTrips","completedTrips: 0"],

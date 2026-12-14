@@ -1,61 +1,17 @@
-const { spawn, execFileSync } = require("child_process");
+const { execFileSync } = require("child_process");
 const fs = require("fs");
 const path = require("path");
+const { launch, sleep } = require("./cdp");
 const dir = path.resolve(process.argv[2] || path.join(__dirname, "out"));
 fs.mkdirSync(dir, { recursive: true });
 const url = new URL(process.env.BASE_URL || "http://localhost:3041/");
 url.searchParams.set("debug", "1");
 const depot = process.argv[3] || "FOOTWEAR-CLASS-BASED";
-// Bind Chrome to its own ephemeral port and profile. A fixed port can silently
-// attach to another worktree's live page even when the HTTP ports differ.
-const profile = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "fw2-"));
-const requestedPort = Number(process.env.CDP_PORT || 0);
-const chrome = spawn(process.env.CHROME_PATH || "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", [
-  "--headless=new", "--remote-debugging-port=" + requestedPort, "--use-angle=swiftshader",
-  "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--window-size=1400,900", "--user-data-dir=" + profile, "about:blank",
-], { stdio: ["ignore", "ignore", "pipe"] });
-const endpoint = new Promise((resolve, reject) => {
-  const timer = setTimeout(() => reject(Error("Chrome did not publish its CDP endpoint")), 20000);
-  chrome.once("error", reject);
-  chrome.once("exit", code => reject(Error("Chrome exited before CDP connection: " + code)));
-  let output = "";
-  chrome.stderr.on("data", chunk => {
-    output = (output + chunk).slice(-4096);
-    const match = output.match(/DevTools listening on (ws:\/\/[^\s]+)\s/);
-    if (match) {
-      clearTimeout(timer);
-      resolve(match[1]);
-    }
-  });
-});
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let cdp;
 (async () => {
-  const browser = await endpoint;
-  const cdpPort = new URL(browser).port;
-  const version = await (await fetch(`http://127.0.0.1:${cdpPort}/json/version`)).json();
-  if (version.webSocketDebuggerUrl !== browser) throw Error("CDP endpoint belongs to another browser");
-  const app = await fetch(new URL("/app.js", url));
-  const local = fs.readFileSync(path.resolve(__dirname, "../../dist/app.js"));
-  if (!app.ok || !Buffer.from(await app.arrayBuffer()).equals(local))
-    throw Error("Wrong server at " + url.origin + " (app.js differs from this worktree's dist/app.js)");
-  console.log("Verified bundle", url.origin, "Chrome PID", chrome.pid, "CDP", cdpPort);
-  const tab = await (await fetch(`http://127.0.0.1:${cdpPort}/json/new?about:blank`, { method: "PUT" })).json();
-  const ws = new WebSocket(tab.webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
-  let id = 0; const pending = {}; let logs = [];
+  let logs = [];
   const errors = [];
-  const failPending = reason => {
-    for (const call of Object.values(pending)) call.reject(Error(reason));
-  };
-  ws.onclose = () => failPending("Chrome closed the CDP connection");
-  ws.onmessage = (m) => {
-    const d = JSON.parse(m.data);
-    if (d.id && pending[d.id]) {
-      const { resolve, reject } = pending[d.id];
-      delete pending[d.id];
-      if (d.error) reject(Error(d.error.message));
-      else resolve(d.result);
-    }
+  cdp = await launch({ dir, bundleOrigin: url.origin, onEvent: (d, { send }) => {
     if (d.method === "Log.entryAdded") {
       const { level, text, url: resource } = d.params.entry;
       // Chromium probes the default icon and reports readback stalls under SwiftShader.
@@ -67,7 +23,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       }
     }
     if (d.method === "Page.frameNavigated" && !d.params.frame.parentId) console.log("Navigation", d.params.frame.url);
-    if (d.method === "Inspector.targetCrashed") failPending("Chrome renderer crashed");
     if (d.method === "Runtime.exceptionThrown") {
       const detail = d.params.exceptionDetails;
       const message = detail.exception?.description || detail.text;
@@ -81,21 +36,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     }
     if (d.method === "Runtime.exceptionThrown") logs.push("EXC: " + (d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text).slice(0, 500));
     if (d.method === "Page.javascriptDialogOpening") { logs.push("DIALOG: " + d.params.message); send("Page.handleJavaScriptDialog", { accept: true }); }
-  };
-  const send = (method, params = {}) => new Promise((resolve, reject) => {
-    pending[++id] = { resolve, reject };
-    ws.send(JSON.stringify({ id, method, params }));
-  });
-  const ev = async expression => {
-    const r = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
-    if (r.exceptionDetails) {
-      const page = await send("Runtime.evaluate", {expression: "JSON.stringify([location.href,document.readyState,typeof window.__wms])"});
-      throw Error((r.exceptionDetails.exception?.description || r.exceptionDetails.text) +
-        "\nPage " + page.result?.value + "\nExpression " + expression.slice(0, 240));
-    }
-    return r.result.value;
-  };
-  const shot = async (name) => { const s = await send("Page.captureScreenshot", { format: "png" }); fs.writeFileSync(`${dir}/${name}.png`, Buffer.from(s.data, "base64")); };
+  } });
+  const { send, ev, shot, waitFor } = cdp;
   const key = async (code, ms) => {
     const k = code.replace("Key", "").replace("Digit", "").toLowerCase();
     const vk = { KeyW: 87, KeyF: 70, KeyE: 69, KeyT: 84, KeyV: 86, KeyC: 67, KeyM: 77, Escape: 27, Digit2: 50, Digit3: 51, Digit4: 52, Digit1: 49 }[code];
@@ -107,16 +49,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const assert = require("node:assert/strict");
   const tipText = () => ev("(()=>{const t=document.getElementById('Tooltip');return t&&t.style.display==='block'?t.innerText.replace(/\\n+/g,' | '):null})()");
 
-  await send("Log.enable"); await send("Runtime.enable"); await send("Page.enable");
-  await send("Inspector.enable");
-  async function waitFor(predicate) {
-    const deadline = Date.now() + 45000;
-    do {
-      if (await ev(predicate)) return;
-      await sleep(150);
-    } while (Date.now() < deadline);
-    throw Error("Timed out waiting for " + predicate + " at " + await ev("location.href"));
-  }
   async function openDepot(href, name, debug = true) {
     const nav = await send("Page.navigate", { url: href });
     if (nav.errorText) throw Error(nav.errorText);
@@ -685,13 +617,5 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   require("node:assert/strict").deepEqual(production, [true, "undefined"]);
   console.log("LOGS:\n" + (logs.join("\n") || "(none)"));
   require("node:assert/strict").deepEqual(errors, []);
-  ws.close();
   process.exitCode = logs.some(line => /^(EXC|console.error)/.test(line)) ? 1 : 0;
-})().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
-  if (chrome.exitCode === null && chrome.pid) {
-    const exited = new Promise(resolve => chrome.once("exit", resolve));
-    chrome.kill();
-    await exited;
-  }
-  fs.rmSync(profile, {recursive:true, force:true, maxRetries:8, retryDelay:150});
-});
+})().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => cdp?.close());

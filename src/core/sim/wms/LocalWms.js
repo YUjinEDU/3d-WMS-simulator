@@ -11,10 +11,9 @@
 // - transfer checks on-hand only (allocated stock can be moved, as in Sentry).
 // - cancel: full revert, including Sentry's quirk of unwinding only the task's first SO line.
 
-const { WmsAdapter, ERROR_CODES: E, ok, fail, SO_STATUS, BATCH_STATUS, TASK_STATUS, PO_STATUS } = require("./WmsAdapter");
+const { WmsAdapter, ERROR_CODES: E, ok, fail, SO_STATUS, BATCH_STATUS, TASK_STATUS, PO_STATUS, stockKey, cmp } = require("./WmsAdapter");
 
 const PICKABLE = new Set(["Pickable", "PickableStaging"]);
-const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const taskOrder = (a, b) => a.pickSequence - b.pickSequence || cmp(a.bin, b.bin) || cmp(a.sku, b.sku) || a.n - b.n;
 
 class LocalWms extends WmsAdapter {
@@ -42,7 +41,7 @@ class LocalWms extends WmsAdapter {
 
   _log(ctx, op, data) { this.log.push({ simTime: ctx && ctx.simTime !== undefined ? ctx.simTime : null, op, ...data }); }
   _row(bin, sku, create = false) {
-    const k = bin + "\u0000" + sku;
+    const k = stockKey(bin, sku);
     let r = this.inv.get(k);
     if (!r && create) { r = { bin, sku, onHand: 0, allocated: 0, touch: 0 }; this.inv.set(k, r); }
     return r;

@@ -23,6 +23,14 @@ const MAX_STAGING_VISUAL = 12;
 const tmpMat = new Matrix4();
 const tmpCol = new Color();
 
+// Asset setters rebuild instance buffers and flag a GPU upload; call them only when the shown value changes.
+function show(target, method, value) {
+  const memo = target.__shown || (target.__shown = {});
+  if (memo[method] === value) return;
+  memo[method] = value;
+  target[method](value);
+}
+
 export default class PackingStation {
   constructor(w) {
     this.w = w;
@@ -40,7 +48,6 @@ export default class PackingStation {
     this.doorC = w.building.group.getObjectByName("dock-C");
 
     this.palletBuildPos = new Vector3(B.east - 5.7, 0, this.dockB.z - 0.8);
-    this.dockBDropPos = new Vector3(B.east - 1.5, 0, this.dockB.z);
 
     // 1. Multi-packer stations (lazily populated; default 4: 2 E-com + 2 B2B)
     this.stationViews = []; // { index, type, asset, human, group }
@@ -83,9 +90,9 @@ export default class PackingStation {
     this.palletGroup.position.copy(this.palletBuildPos);
     this.palletGroup.rotation.y = Math.PI / 2;
     this.palletBuild = makePalletBuild({ layers: 2, seed: 7 });
-    this.palletBuild.setCount(0);
+    show(this.palletBuild, "setCount", 0);
     this.stretchWrap = makeStretchWrap({ machine: false, height: 0.72 });
-    this.stretchWrap.setProgress(0);
+    show(this.stretchWrap, "setProgress", 0);
     this.palletGroup.add(this.palletBuild.group, this.stretchWrap.group);
     this.group.add(this.palletGroup);
 
@@ -110,18 +117,11 @@ export default class PackingStation {
     this.truckC.group.visible = false;
     this.group.add(this.truckC.group);
 
-    // Cached summary fields for backward-compatible inspection
-    this.waitingBoxes = 0;
-    this.cartonsPacked = 0;
-    this.cartonsOnPallet = 0;
-    this.palletsShipped = 0;
-    this.currentOrder = null;
-    this.dispatch = null;
-    this.palletWrap = this.stretchWrap.film;
+    this.stagingKey = "";
   }
 
   ensureStations(simCore) {
-    const count = simCore ? simCore.packStationCount : 4;
+    const count = simCore.packStationCount;
     for (let i = 0; i < count; i++) {
       const st = simCore.packStations[i];
       const wantType = st.stationType === "ecom" ? "ecom" : "b2b";
@@ -132,13 +132,13 @@ export default class PackingStation {
           ? makeEcomPackStation({ seed: 9 + i * 3 })
           : makeB2BCartonStation({ seed: 12 + i * 5 });
         // Start clean with 0 queued/packed items at t=0 so empty instanced meshes cost 0 draw calls
-        asset.setQueue(0);
+        show(asset, "setQueue", 0);
         if (wantType === "ecom") {
-          asset.setOnBench(false);
-          asset.setOutgoing(0);
+          show(asset, "setOnBench", false);
+          show(asset, "setOutgoing", 0);
         } else {
-          asset.setCartonFill(0);
-          asset.setPalletCount(0);
+          show(asset, "setCartonFill", 0);
+          show(asset, "setPalletCount", 0);
         }
         const human = createHumanPicker(i + 2);
         human.updatePose({ mode: "idle" });
@@ -158,21 +158,15 @@ export default class PackingStation {
   }
 
   reset(simCore = null) {
-    this.waitingBoxes = 0;
-    this.cartonsPacked = 0;
-    this.cartonsOnPallet = 0;
-    this.palletsShipped = 0;
-    this.currentOrder = null;
-    this.dispatch = null;
-
+    this.stagingKey = "";
     this.stagingPalletMesh.count = 0;
     this.stagingPalletMesh.instanceMatrix.needsUpdate = true;
     this.stagingCargoMesh.count = 0;
     this.stagingCargoMesh.instanceMatrix.needsUpdate = true;
 
-    this.cagesA.forEach((c) => c.setCount(0));
-    this.palletBuild.setCount(0);
-    this.stretchWrap.setProgress(0);
+    this.cagesA.forEach((c) => show(c, "setCount", 0));
+    show(this.palletBuild, "setCount", 0);
+    show(this.stretchWrap, "setProgress", 0);
     this.palletGroup.position.copy(this.palletBuildPos);
     this.palletGroup.rotation.y = Math.PI / 2;
     this.shuttle.group.visible = false;
@@ -187,57 +181,8 @@ export default class PackingStation {
     if (simCore) this.syncFromSim(simCore, 0, 0);
   }
 
-  syncFromSim(simCore, simDt = 0, realDt = 0) {
-    if (!simCore) return;
-    this.ensureStations(simCore);
-
-    const pk = simCore.packing;
-    const ob = simCore.outbound;
-    this.waitingBoxes = pk.waitingBoxes;
-    this.cartonsPacked = pk.cartonsPacked;
-    this.cartonsOnPallet = ob.bayB.cartonsOnPallet;
-    this.palletsShipped = pk.palletsShipped;
-
-    // 1. Update multi-packer stations & human packers
-    let firstActiveOrder = null;
-    const ecomWait = pk.ecomOrder.length;
-    const b2bWait = pk.b2bOrder.length;
-    for (let i = 0; i < simCore.packStationCount; i++) {
-      const st = simCore.packStations[i];
-      const view = this.stationViews[i];
-      if (!view) continue;
-      const job = st.activeJob;
-      if (job) {
-        if (!firstActiveOrder) firstActiveOrder = job.orderId;
-        const frac = Math.min(1, job.elapsed / Math.max(1, job.duration));
-        view.human.updatePose({ mode: "unload", unloadT: job.elapsed * 0.85 });
-        if (view.type === "ecom") {
-          view.asset.setQueue(Math.min(6, Math.max(1, ecomWait)));
-          view.asset.setOnBench(true);
-          view.asset.setOutgoing(Math.min(10, st.ordersPacked % 11));
-        } else {
-          view.asset.setQueue(Math.min(6, Math.max(1, b2bWait)));
-          view.asset.setCartonFill(Math.max(1, Math.min(6, Math.ceil(frac * job.count))));
-          view.asset.setPalletCount(Math.min(12, ob.bayB.cartonsOnPallet + ob.bayB.wrappedPalletsReady * 8));
-        }
-      } else {
-        view.human.updatePose({ mode: "idle" });
-        if (view.type === "ecom") {
-          view.asset.setQueue(Math.min(6, ecomWait));
-          view.asset.setOnBench(false);
-          view.asset.setOutgoing(Math.min(10, st.ordersPacked % 11));
-        } else {
-          view.asset.setQueue(Math.min(6, b2bWait));
-          view.asset.setCartonFill(0);
-          view.asset.setPalletCount(Math.min(12, ob.bayB.cartonsOnPallet));
-        }
-      }
-      view.asset.update(simDt);
-    }
-    this.currentOrder = firstActiveOrder;
-
-    // 2. Sync physical Receiving Staging pallets (visible while in QC or ready for FL put-away)
-    const visibleStaging = simCore.stagingPallets.filter((p) => p.status === "qc" || p.status === "ready");
+  // Rebuild Receiving Staging instance buffers (only when the visible pallet set changes).
+  syncStaging(visibleStaging) {
     let sn = 0;
     for (let i = 0; i < visibleStaging.length && sn < MAX_STAGING_VISUAL; i++) {
       const pal = visibleStaging[i];
@@ -258,28 +203,79 @@ export default class PackingStation {
     this.stagingCargoMesh.instanceMatrix.needsUpdate = true;
     if (this.stagingPalletMesh.instanceColor) this.stagingPalletMesh.instanceColor.needsUpdate = true;
     if (this.stagingCargoMesh.instanceColor) this.stagingCargoMesh.instanceColor.needsUpdate = true;
+  }
+
+  syncFromSim(simCore, simDt = 0, realDt = 0) {
+    if (!simCore) return;
+    this.ensureStations(simCore);
+
+    const pk = simCore.packing;
+    const ob = simCore.outbound;
+
+    // 1. Update multi-packer stations & human packers
+    const ecomWait = pk.ecomOrder.length;
+    const b2bWait = pk.b2bOrder.length;
+    for (let i = 0; i < simCore.packStationCount; i++) {
+      const st = simCore.packStations[i];
+      const view = this.stationViews[i];
+      if (!view) continue;
+      const job = st.activeJob;
+      if (job) {
+        const frac = Math.min(1, job.elapsed / Math.max(1, job.duration));
+        view.human.updatePose({ mode: "unload", unloadT: job.elapsed * 0.85 });
+        if (view.type === "ecom") {
+          show(view.asset, "setQueue", Math.min(6, Math.max(1, ecomWait)));
+          show(view.asset, "setOnBench", true);
+          show(view.asset, "setOutgoing", Math.min(10, st.ordersPacked % 11));
+        } else {
+          show(view.asset, "setQueue", Math.min(6, Math.max(1, b2bWait)));
+          show(view.asset, "setCartonFill", Math.max(1, Math.min(6, Math.ceil(frac * job.count))));
+          show(view.asset, "setPalletCount", Math.min(12, ob.bayB.cartonsOnPallet + ob.bayB.wrappedPalletsReady * 8));
+        }
+      } else {
+        view.human.updatePose({ mode: "idle" });
+        if (view.type === "ecom") {
+          show(view.asset, "setQueue", Math.min(6, ecomWait));
+          show(view.asset, "setOnBench", false);
+          show(view.asset, "setOutgoing", Math.min(10, st.ordersPacked % 11));
+        } else {
+          show(view.asset, "setQueue", Math.min(6, b2bWait));
+          show(view.asset, "setCartonFill", 0);
+          show(view.asset, "setPalletCount", Math.min(12, ob.bayB.cartonsOnPallet));
+        }
+      }
+      view.asset.update(simDt);
+    }
+
+    // 2. Sync physical Receiving Staging pallets (visible while in QC or ready for FL put-away)
+    const visibleStaging = simCore.stagingPallets.filter((p) => p.status === "qc" || p.status === "ready");
+    const stagingKey = visibleStaging.map((p) => `${p.id}:${p.status}:${p.x}:${p.z}`).join("|");
+    if (stagingKey !== this.stagingKey) {
+      this.stagingKey = stagingKey;
+      this.syncStaging(visibleStaging);
+    }
+
 
     // 3. Sync Bay A Parcel Roll Cages (12 parcels per cage -> map visually across 48 cage slots)
-    const cageCap = simCore.config.parcelCageCapacity || 12;
+    const cageCap = simCore.config.parcelCageCapacity;
     const readyA = ob.bayA.cagesReady;
     const curA = ob.bayA.parcelsInCage;
     // Cage 0 shows first full ready cage (or current filling cage); Cage 1 shows second cage
     if (readyA >= 1) {
-      this.cagesA[0].setCount(Math.min(this.cagesA[0].capacity, 32));
-      this.cagesA[1].setCount(readyA >= 2 ? 32 : Math.round((curA / cageCap) * 32));
+      show(this.cagesA[0], "setCount", Math.min(this.cagesA[0].capacity, 32));
+      show(this.cagesA[1], "setCount", readyA >= 2 ? 32 : Math.round((curA / cageCap) * 32));
     } else {
-      this.cagesA[0].setCount(Math.round((curA / cageCap) * 32));
-      this.cagesA[1].setCount(0);
+      show(this.cagesA[0], "setCount", Math.round((curA / cageCap) * 32));
+      show(this.cagesA[1], "setCount", 0);
     }
 
     // 4. Sync Bay B Store Pallet Build, Stretch Wrap, and Electric Pallet Jack Shuttle
     const bayB = ob.bayB;
     const sh = bayB.shuttle;
-    this.dispatch = sh.active ? { phase: sh.phase } : (bayB.wrapping ? { phase: "wrap" } : null);
     if (sh.active) {
       const loaded = sh.phase !== "return";
-      this.palletBuild.setCount(loaded ? 8 : 0);
-      this.stretchWrap.setProgress(loaded ? 1 : 0);
+      show(this.palletBuild, "setCount", loaded ? 8 : 0);
+      show(this.stretchWrap, "setProgress", loaded ? 1 : 0);
       this.palletGroup.position.set(sh.x, 0.10, sh.z);
       this.palletGroup.rotation.y = Math.PI / 2;
       this.shuttle.group.visible = true;
@@ -297,14 +293,14 @@ export default class PackingStation {
       this.palletGroup.position.copy(this.palletBuildPos);
       this.palletGroup.rotation.y = Math.PI / 2;
       const shownCartons = bayB.wrappedPalletsReady > 0 ? 8 : bayB.cartonsOnPallet;
-      this.palletBuild.setCount(shownCartons);
+      show(this.palletBuild, "setCount", shownCartons);
       if (bayB.wrappedPalletsReady > 0) {
-        this.stretchWrap.setProgress(1);
+        show(this.stretchWrap, "setProgress", 1);
       } else if (bayB.wrapping) {
         const p = Math.max(0.15, Math.min(1, 1 - bayB.wrapTimer / 90));
-        this.stretchWrap.setProgress(p);
+        show(this.stretchWrap, "setProgress", p);
       } else {
-        this.stretchWrap.setProgress(0);
+        show(this.stretchWrap, "setProgress", 0);
       }
     }
 
@@ -335,14 +331,14 @@ export default class PackingStation {
     trailer.group.rotation.set(0, Math.PI / 2, 0);
 
     const isAtDock = tr.state === "unloading" || tr.state === "loading";
-    trailer.setDoors(isAtDock ? 1 : 0);
+    show(trailer, "setDoors", isAtDock ? 1 : 0);
     if (doorMesh) doorMesh.visible = !isAtDock;
 
     if (activeTr.mode === "inbound") {
       const remaining = tr.pendingPallets ? tr.pendingPallets.length : 0;
-      trailer.setPalletCount(Math.min(trailer.capacity, Math.max(0, remaining * 2)));
+      show(trailer, "setPalletCount", Math.min(trailer.capacity, Math.max(0, remaining * 2)));
     } else {
-      trailer.setPalletCount(Math.min(trailer.capacity, Math.max(0, cargoCount)));
+      show(trailer, "setPalletCount", Math.min(trailer.capacity, Math.max(0, cargoCount)));
     }
   }
 
@@ -385,7 +381,7 @@ export default class PackingStation {
       heading: this.shuttle.group.rotation.y + Math.PI / 2,
       active: Boolean(sh && sh.active),
       visible: this.shuttle.group.visible,
-      statusText: `Loading wrapped store pallet into Bay B trailer · ${this.palletsShipped} shipped`,
+      statusText: `Loading wrapped store pallet into Bay B trailer · ${simCore ? simCore.packing.palletsShipped : 0} shipped`,
       object: this.shuttle.group,
     };
   }

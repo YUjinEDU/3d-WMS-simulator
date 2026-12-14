@@ -36,17 +36,11 @@ const layout = buildHeadlessLayout(data, strategy, cad);
 
 const t0 = Date.now();
 const sim = new WarehouseSim({
-  locs: layout.locs,
+  ...layout,
   refs: data.refs,
   demand,
   waves,
   skus,
-  supportPoints: layout.supportPoints,
-  T: layout.T,
-  io: layout.io,
-  zone: layout.zone,
-  bounds: layout.bounds,
-  doorZs: layout.doorZs,
   pickerCount,
   packStationCount,
   forkliftCount,

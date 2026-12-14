@@ -416,13 +416,18 @@ class WmsAdapter {
   }
 }
 
-// Stock rows -> Map "bin\u0000sku" -> qty (zero rows dropped).
+// Stock identity: one (bin, sku) pair as a Map key.
+const stockKey = (bin, sku) => bin + "\u0000" + sku;
+const splitStockKey = (k) => { const [bin, sku] = k.split("\u0000"); return { bin, sku }; };
+const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+// Stock rows -> Map stockKey -> qty (zero rows dropped).
 function stockMap(rows) {
   const m = new Map();
   for (const r of rows || []) {
     const qty = r.qty !== undefined ? r.qty : r.onHand;
     if (!qty) continue;
-    const k = r.bin + "\u0000" + r.sku;
+    const k = stockKey(r.bin, r.sku);
     m.set(k, (m.get(k) || 0) + qty);
   }
   return m;
@@ -438,7 +443,7 @@ function compareStock(wmsRows, trueStock, ctx = {}) {
   for (const k of keys) {
     const w = wms.get(k) || 0, a = actual.get(k) || 0;
     if (w === a) continue;
-    const [bin, sku] = k.split("\u0000");
+    const { bin, sku } = splitStockKey(k);
     const delta = w - a;
     if (delta > 0) phantomUnits += delta; else missingUnits -= delta;
     mismatches.push({ bin, sku, wms: w, actual: a, delta, kind: delta > 0 ? "phantom" : "missing" });
@@ -446,4 +451,4 @@ function compareStock(wmsRows, trueStock, ctx = {}) {
   return ok(ctx, { checked: keys.length, matched: keys.length - mismatches.length, mismatches, phantomUnits, missingUnits });
 }
 
-module.exports = { WmsAdapter, ERROR_CODES, ok, fail, then, series, isThenable, stockMap, compareStock, SO_STATUS, BATCH_STATUS, TASK_STATUS, PO_STATUS };
+module.exports = { WmsAdapter, ERROR_CODES, ok, fail, then, series, isThenable, stockKey, splitStockKey, cmp, stockMap, compareStock, SO_STATUS, BATCH_STATUS, TASK_STATUS, PO_STATUS };

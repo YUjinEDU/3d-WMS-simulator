@@ -10,7 +10,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { summarizeDistribution } = require("../src/core/sim/parameters");
-const { TrafficGrid } = require("../src/core/footwear/TrafficGrid");
+const { Movement } = require("../src/core/sim/movement");
 
 const REPO_THOR_DIR = path.join(__dirname, "..", "external-data", "thor");
 const DEFAULT_THOR_DIR = process.env.THOR_DATA_DIR
@@ -276,28 +276,9 @@ function makeRng(seed) {
 
 // Simulate open-area pedestrian motion in the same THÖR room footprint (8.4 m x 18.8 m) for comparison.
 function runSimOpenRoomBenchmark(agentCount = 9, durationSec = 300, dt = 0.1, seed = 9173) {
-  let movementModule = null;
-  try {
-    movementModule = require("../src/core/sim/movement");
-  } catch (e) {
-    if (e.code !== "MODULE_NOT_FOUND") throw e;
-  }
-
   const roomW = 8.4;
   const roomL = 18.8;
   const rng = makeRng(seed);
-  const grid = new TrafficGrid({
-    supportPoints: [
-      { label: "LC-1", x: -roomW / 2, y: 0 },
-      { label: "CC-1", x: 0, y: 0 },
-      { label: "RC-1", x: roomW / 2, y: 0 },
-    ],
-    T: { x: (v) => v, z: (v) => v },
-    io: { x: 0, z: 0 },
-    zone: { x0: -roomW / 2, x1: roomW / 2, z0: -roomL / 2, z1: roomL / 2 },
-    bounds: { west: -roomW / 2, east: roomW / 2, north: -roomL / 2, south: roomL / 2 },
-    doorZs: [0],
-  });
 
   // 10 perimeter goal points mirroring THÖR's multi-goal lab room
   const goals = [
@@ -328,7 +309,7 @@ function runSimOpenRoomBenchmark(agentCount = 9, durationSec = 300, dt = 0.1, se
     };
   });
 
-  const motion = movementModule && movementModule.Movement ? new movementModule.Movement(seed) : null;
+  const motion = new Movement(seed);
   const frames = [];
   const steps = Math.round(durationSec / dt);
   for (let s = 0; s <= steps; s++) {
@@ -337,10 +318,10 @@ function runSimOpenRoomBenchmark(agentCount = 9, durationSec = 300, dt = 0.1, se
     for (const a of agents) snap.set(a.id, { x: a.x, y: a.z });
     frames.push({ time: t, agents: snap });
 
-    const peers = motion ? motion.snapshot(agents) : agents;
+    const peers = motion.snapshot(agents);
     for (const a of agents) {
       if (a.dwell > 0) {
-        if (motion) motion.stop(a.id);
+        motion.stop(a.id);
         a.dwell -= dt;
         continue;
       }
@@ -349,32 +330,19 @@ function runSimOpenRoomBenchmark(agentCount = 9, durationSec = 300, dt = 0.1, se
       const dz = g.y - a.z;
       const dist = Math.hypot(dx, dz);
       if (dist < 0.45) {
-        if (motion) motion.stop(a.id);
+        motion.stop(a.id);
         a.goalIdx = pickGoal(a.goalIdx);
         a.dwell = 0.5 + rng() * 1.5;
         continue;
       }
-      if (motion) {
-        const res = motion.step({ id: a.id, x: a.x, z: a.z }, peers, { x: g.x, z: g.y }, dt, a.baseSpeed);
-        a.x = Math.max(-roomW / 2 + 0.3, Math.min(roomW / 2 - 0.3, res.nx));
-        a.z = Math.max(-roomL / 2 + 0.3, Math.min(roomL / 2 - 0.3, res.nz));
-      } else if (movementModule && typeof movementModule.step === "function") {
-        const res = movementModule.step(a, agents, dt, { goalX: g.x, goalZ: g.y });
-        const vx = res && Number.isFinite(res.vx) ? res.vx : (dx / dist) * a.baseSpeed;
-        const vz = res && Number.isFinite(res.vz) ? res.vz : (dz / dist) * a.baseSpeed;
-        a.x = Math.max(-roomW / 2 + 0.3, Math.min(roomW / 2 - 0.3, a.x + vx * dt));
-        a.z = Math.max(-roomL / 2 + 0.3, Math.min(roomL / 2 - 0.3, a.z + vz * dt));
-      } else {
-        const av = grid.computeOpenAvoidance(a, dx, dz, a.baseSpeed, agents);
-        a.x = Math.max(-roomW / 2 + 0.3, Math.min(roomW / 2 - 0.3, a.x + av.vx * dt));
-        a.z = Math.max(-roomL / 2 + 0.3, Math.min(roomL / 2 - 0.3, a.z + av.vz * dt));
-      }
+      const res = motion.step({ id: a.id, x: a.x, z: a.z }, peers, { x: g.x, z: g.y }, dt, a.baseSpeed);
+      a.x = Math.max(-roomW / 2 + 0.3, Math.min(roomW / 2 - 0.3, res.nx));
+      a.z = Math.max(-roomL / 2 + 0.3, Math.min(roomL / 2 - 0.3, res.nz));
     }
   }
 
   return {
-    engine: movementModule ? "src/core/sim/movement" : "TrafficGrid.computeOpenAvoidance (movement module not yet merged)",
-    movementModulePresent: Boolean(movementModule),
+    engine: "src/core/sim/movement",
     agentCount,
     roomM: { widthX: roomW, lengthY: roomL },
     metrics: analyzeTrajectories(frames, agents.map((a) => a.id), dt),
@@ -423,20 +391,19 @@ function main() {
   console.log("=== Empirical Movement Validation: THÖR (Zenodo 3382145, CC BY 4.0) ===");
   for (const r of thorRuns) {
     console.log(`\nTHÖR file: ${r.file} (${r.helmets} helmets, ${r.durationSec}s @ ${r.sampledHz} Hz, extent ${r.roomExtentM?.widthX}m x ${r.roomExtentM?.lengthY}m)`);
-    console.log(`  Speed (v>0.3 m/s, n=${r.speedMps.count}): p5=${r.speedMps.p5}  p50=${r.speedMps.p50}  p95=${r.speedMps.p95}  mean=${r.speedMps.mean} m/s`);
-    console.log(`  Passing min separation (n=${r.passingMinSeparationM.count}): min=${r.passingMinSeparationM.min}  p5=${r.passingMinSeparationM.p5}  p50=${r.passingMinSeparationM.p50}  p95=${r.passingMinSeparationM.p95}  mean=${r.passingMinSeparationM.mean} m`);
-    console.log(`  Path efficiency >=2m bouts (n=${r.pathEfficiency.count}): p5=${r.pathEfficiency.p5}  p50=${r.pathEfficiency.p50}  p95=${r.pathEfficiency.p95}  mean=${r.pathEfficiency.mean}`);
+    printMetrics(r);
   }
 
   console.log(`\nSimulator open-room baseline (${simBench.engine}):`);
-  if (!simBench.movementModulePresent) {
-    console.log("  Note: src/core/sim/movement is not present on this branch yet — showing TrafficGrid open-area baseline only (no parameters tuned).");
-  }
   const m = simBench.metrics;
   console.log(`  Room: ${simBench.roomM.widthX}m x ${simBench.roomM.lengthY}m, ${simBench.agentCount} agents, ${m.durationSec}s @ 10 Hz`);
-  console.log(`  Speed (v>0.3 m/s, n=${m.speedMps.count}): p5=${m.speedMps.p5}  p50=${m.speedMps.p50}  p95=${m.speedMps.p95}  mean=${m.speedMps.mean} m/s`);
-  console.log(`  Passing min separation (n=${m.passingMinSeparationM.count}): min=${m.passingMinSeparationM.min}  p5=${m.passingMinSeparationM.p5}  p50=${m.passingMinSeparationM.p50}  p95=${m.passingMinSeparationM.p95}  mean=${m.passingMinSeparationM.mean} m`);
-  console.log(`  Path efficiency >=2m bouts (n=${m.pathEfficiency.count}): p5=${m.pathEfficiency.p5}  p50=${m.pathEfficiency.p50}  p95=${m.pathEfficiency.p95}  mean=${m.pathEfficiency.mean}`);
+  printMetrics(m);
+}
+
+function printMetrics({ speedMps: v, passingMinSeparationM: sep, pathEfficiency: pe }) {
+  console.log(`  Speed (v>0.3 m/s, n=${v.count}): p5=${v.p5}  p50=${v.p50}  p95=${v.p95}  mean=${v.mean} m/s`);
+  console.log(`  Passing min separation (n=${sep.count}): min=${sep.min}  p5=${sep.p5}  p50=${sep.p50}  p95=${sep.p95}  mean=${sep.mean} m`);
+  console.log(`  Path efficiency >=2m bouts (n=${pe.count}): p5=${pe.p5}  p50=${pe.p50}  p95=${pe.p95}  mean=${pe.mean}`);
 }
 
 main();

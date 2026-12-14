@@ -1,31 +1,15 @@
-const { spawn } = require("child_process");
 const fs = require("fs");
 const path = require("path");
+const { launch, sleep } = require("./cdp");
 const dir = path.resolve(process.argv[2] || path.join(__dirname, "out"));
 fs.mkdirSync(dir, { recursive: true });
 const url = new URL(process.env.BASE_URL || "http://localhost:3041/");
 
-const cdpPort = Number(process.env.CDP_PORT || 9334);
-const chrome = spawn(process.env.CHROME_PATH || "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", [
-  "--headless=new", "--remote-debugging-port=" + cdpPort, "--use-angle=swiftshader",
-  "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--window-size=1400,900", "--user-data-dir=" + dir + "/profile-" + cdpPort, "about:blank",
-], { stdio: "ignore" });
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let cdp;
 (async () => {
-  await sleep(3000);
-  const tabs = await (await fetch(`http://127.0.0.1:${cdpPort}/json`)).json();
-  const ws = new WebSocket(tabs.find((t) => t.type === "page").webSocketDebuggerUrl);
-  await new Promise((r) => (ws.onopen = r));
-  let id = 0; const pending = {}; let logs = [];
+  let logs = [];
   const errors = [];
-  ws.onmessage = (m) => {
-    const d = JSON.parse(m.data);
-    if (d.id && pending[d.id]) {
-      const { resolve, reject } = pending[d.id];
-      delete pending[d.id];
-      if (d.error) reject(Error(d.error.message));
-      else resolve(d.result);
-    }
+  cdp = await launch({ dir, bundleOrigin: url.origin, onEvent: (d, { send }) => {
     if (d.method === "Log.entryAdded") {
       const { level, text, url: resource } = d.params.entry;
       // Chromium probes the default icon and reports readback stalls under SwiftShader.
@@ -44,24 +28,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     }
     if (d.method === "Runtime.exceptionThrown") logs.push("EXC: " + JSON.stringify(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text).slice(0, 300));
     if (d.method === "Page.javascriptDialogOpening") { logs.push("DIALOG: " + d.params.message); send("Page.handleJavaScriptDialog", { accept: true }); }
-  };
-  const send = (method, params = {}) => new Promise((resolve, reject) => {
-    pending[++id] = { resolve, reject };
-    ws.send(JSON.stringify({ id, method, params }));
-  });
-  const ev = async expression => {
-    const r = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
-    if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
-    return r.result.value;
-  };
-  const shot = async (name) => { const s = await send("Page.captureScreenshot", { format: "png" }); fs.writeFileSync(`${dir}/${name}.png`, Buffer.from(s.data, "base64")); };
+  } });
+  const { send, ev, shot, waitFor } = cdp;
   const flush = (label) => { console.log(`--- ${label}\n` + (logs.join("\n") || "(no logs)")); logs = []; };
 
-  await send("Log.enable"); await send("Runtime.enable"); await send("Page.enable");
   await send("Page.navigate", { url: url.href });
-  await sleep(2500);
   const depot = process.argv[3] || "DEPO-1";
-  await ev(`[...document.querySelectorAll('#Depots li')].find(l=>l.textContent==='${depot}').click()`);
+  const item = `[...document.querySelectorAll('#Depots li')].find(l=>l.textContent==='${depot}')`;
+  await waitFor(`!!${item}`);
+  await ev(item + ".click()");
   await sleep(6000);
   flush("load");
 
@@ -80,7 +55,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // ---- Routing ----
   await ev("document.querySelector('#MainOps span.reset').click()");
   await ev("document.getElementById('BtnRouting').click()");
-  await sleep(2500);
+  await waitFor("!!document.querySelector('#Routing .list p')");
   console.log("orders listed:", await ev("document.querySelectorAll('#Routing .list p').length"));
   await shot("routing-list");
   flush("list orders");
@@ -92,5 +67,4 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   require("node:assert/strict").match(await ev("document.querySelector('#Title .routing_info').innerText"), /\S/);
   flush("draw routing");
   require("node:assert/strict").deepEqual(errors, []);
-  ws.close(); chrome.kill(); process.exit(0);
-})().catch(error => { chrome.kill(); console.error(error); process.exit(1); });
+})().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => cdp?.close());

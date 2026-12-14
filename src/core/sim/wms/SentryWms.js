@@ -16,11 +16,10 @@
 // - Sim time stays in the adapter: Sentry stamps its own wall clock; each request is logged with
 //   the simTime that caused it (requestLog).
 
-const { WmsAdapter, ERROR_CODES: E, ok, fail, SO_STATUS, BATCH_STATUS, TASK_STATUS } = require("./WmsAdapter");
+const { WmsAdapter, ERROR_CODES: E, ok, fail, SO_STATUS, BATCH_STATUS, TASK_STATUS, cmp } = require("./WmsAdapter");
 const { toSentrySku, fromSentrySku, soNumber } = require("./mapping");
 
 const env = (k) => (typeof process !== "undefined" && process.env ? process.env[k] : undefined);
-const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const IMPORT_CHUNK = 5000;
 const PAGE = 1000;
 
