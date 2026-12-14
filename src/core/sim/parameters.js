@@ -1,9 +1,10 @@
 // Canonical grounded DC process parameters for the footwear warehouse simulator.
 // Source: docs/dc-process-research.md.
 // Source grades:
-//   A = checked directly in peer-reviewed paper PDF (de Koster 2007, Batt & Gallino 2018)
-//   B = industry article / vendor documentation / snippet (not peer-reviewed)
-//   C = rule of thumb or derived formula (simulator default assumption)
+//   A  = checked directly in peer-reviewed paper PDF (de Koster 2007, Batt & Gallino 2018)
+//   B  = industry article / vendor documentation / empirical dataset shape (not peer-reviewed)
+//   B- = small-sample empirical observation (e.g. 10-cycle stopwatch study in Zenodo 21469786)
+//   C  = rule of thumb or derived formula (simulator default assumption; treat as sensitivity range)
 
 const PARAMETER_SPECS = [
   // --- Picking & Walking ---
@@ -31,11 +32,11 @@ const PARAMETER_SPECS = [
     key: "searchTime",
     group: "Picking",
     label: "Search time at bin (shoe size lookup)",
-    value: 9.5,
+    value: 6.2,
     range: [3.0, 15.0],
     unit: "s",
     grade: "A",
-    source: "de Koster 2007 (~20% of time); Batt & Gallino 2018",
+    source: "de Koster 2007 (~20% of time); Batt & Gallino 2018 (re-centred for explicit interruption tail)",
   },
   {
     key: "touchTimeMid",
@@ -76,6 +77,46 @@ const PARAMETER_SPECS = [
     unit: "s",
     grade: "B",
     source: "Cleverence benchmark (confirm ~3 s)",
+  },
+  {
+    key: "interruptionProb",
+    group: "Picking",
+    label: "Per-line pick interruption probability (right tail)",
+    value: 0.095,
+    range: [0.05, 0.18],
+    unit: "prob",
+    grade: "B",
+    source: "Shape calibrated against SmartWMS (p95/p50~8.9), DaRA (p90/p50~2.71 lower bound), Leroy 2025",
+  },
+  {
+    key: "interruptionMedian",
+    group: "Picking",
+    label: "Pick interruption duration median (re-search / check)",
+    value: 44,
+    range: [25, 90],
+    unit: "s",
+    grade: "C",
+    source: "Right-tail lognormal median for bin re-search, size check, or radio/coworker interruption",
+  },
+  {
+    key: "interruptionSigma",
+    group: "Picking",
+    label: "Pick interruption lognormal dispersion (sigma)",
+    value: 0.76,
+    range: [0.45, 0.95],
+    unit: "log-sd",
+    grade: "C",
+    source: "Tail shape parameter toward SmartWMS p95/p50~8.9 without multi-hour break artifacts",
+  },
+  {
+    key: "interruptionMax",
+    group: "Picking",
+    label: "Pick interruption single-line cap",
+    value: 260,
+    range: [120, 360],
+    unit: "s",
+    grade: "C",
+    source: "Upper clip for single-line interruption (excludes scheduled shift breaks)",
   },
   {
     key: "waveSetupTime",
@@ -232,14 +273,84 @@ const PARAMETER_SPECS = [
     source: "DC research Sec. 2 (5-15 min emergency reach truck)",
   },
   {
+    key: "forkliftPickupPallet",
+    group: "Inbound",
+    label: "Forklift pallet pickup element",
+    value: 9.6,
+    range: [7.2, 12.0],
+    unit: "s",
+    grade: "B-",
+    source: "Task Interleaving (Zenodo 21469786, MIT; sim_interleaving.py Tri(0.12,0.16,0.20) min, 10 cycles)",
+  },
+  {
+    key: "forkliftRfScan",
+    group: "Inbound",
+    label: "Forklift RF product & location scan element",
+    value: 10.2,
+    range: [8.4, 12.6],
+    unit: "s",
+    grade: "B-",
+    source: "Task Interleaving (Zenodo 21469786, MIT; sim_interleaving.py Tri(0.14,0.17,0.21) min, 10 cycles)",
+  },
+  {
+    key: "forkliftLiftTime",
+    group: "Inbound",
+    label: "Forklift rack lift element (L3-4 reserve)",
+    value: 14.7,
+    range: [8.4, 19.8],
+    unit: "s",
+    grade: "B-",
+    source: "Task Interleaving (Zenodo 21469786, MIT; mean of pallet 1/2 lift Tri 12.0 & 17.4 s, 10 cycles)",
+  },
+  {
+    key: "forkliftStorePallet",
+    group: "Inbound",
+    label: "Forklift rack placement element",
+    value: 11.7,
+    range: [6.6, 16.2],
+    unit: "s",
+    grade: "B-",
+    source: "Task Interleaving (Zenodo 21469786, MIT; mean of pallet 1/2 store Tri 9.0 & 14.4 s, 10 cycles)",
+  },
+  {
+    key: "forkliftLowerTime",
+    group: "Inbound",
+    label: "Forklift fork-lowering to travel element",
+    value: 11.4,
+    range: [8.4, 18.0],
+    unit: "s",
+    grade: "B-",
+    source: "Task Interleaving (Zenodo 21469786, MIT; sim_interleaving.py Tri(0.14,0.19,0.30) min, 10 cycles)",
+  },
+  {
+    key: "forkliftTravelSpeed",
+    group: "Inbound",
+    label: "Reach-truck / order-picker travel speed",
+    value: 1.65,
+    range: [1.30, 2.40],
+    unit: "m/s",
+    grade: "B-",
+    source: "Task Interleaving (Zenodo 21469786, MIT; 99.2 m/min = 1.65 m/s measured, 10 cycles)",
+  },
+  {
+    key: "narrowAisleAdjustFactor",
+    group: "Inbound",
+    label: "Narrow-aisle 4-level adjustment factor vs 2-pallet RT",
+    value: 1.50,
+    range: [1.10, 2.20],
+    unit: "x",
+    grade: "C",
+    source: "Adjustment from 2-pallet wide-aisle RT (~110 s/plt) to 1.47 m single-pallet 4-level 6.1 m rack; sensitivity range",
+  },
+  {
     key: "putawayCycleTime",
     group: "Inbound",
-    label: "Narrow-aisle L3-4 put-away cycle",
-    value: 330,
-    range: [240, 480],
+    label: "Derived narrow-aisle L3-4 put-away cycle (sensitivity range)",
+    value: 195,
+    range: [110, 360],
     unit: "s/pallet",
     grade: "C",
-    source: "DC research Sec. 1 (4-8 min/pallet incl. lift & RF)",
+    source: "Derived from B- Task Interleaving elements (~110 s/plt RT ref) x narrowAisleAdjustFactor; wide range reflects 110 s vs 330 s disagreement",
   },
   {
     key: "inboundUnloadRate",
@@ -493,7 +604,30 @@ function sampleNormalClipped(rng, mean, sd, lo, hi) {
   return Math.max(lo, Math.min(hi, mean + z * sd));
 }
 
-// Sample realistic component pick time at a shelf slot: { search, touch, scan, total }.
+// Box-Muller lognormal sample parameterized by median & log-sd, clipped to [lo, hi]
+function sampleLognormalClipped(rng, median, sigma, lo, hi) {
+  const u1 = Math.max(1e-7, rng());
+  const u2 = rng();
+  const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+  const val = median * Math.exp(z * sigma);
+  return Math.max(lo, Math.min(hi, val));
+}
+
+// Compute derived put-away cycle reference from B- Task Interleaving element times & C adjustment factor.
+function computePutawayCycleRef(params = {}, roundTripMeters = 120) {
+  const p = Object.assign(buildDefaultParams(), params);
+  const handling = p.forkliftPickupPallet + p.forkliftRfScan + p.forkliftLiftTime + p.forkliftStorePallet + p.forkliftLowerTime;
+  const travel = roundTripMeters / Math.max(0.5, p.forkliftTravelSpeed);
+  const baseSinglePallet = handling + travel;
+  return {
+    handlingSec: +handling.toFixed(1),
+    travelSec: +travel.toFixed(1),
+    baseSinglePalletSec: +baseSinglePallet.toFixed(1),
+    adjustedNarrowAisleSec: +(baseSinglePallet * p.narrowAisleAdjustFactor).toFixed(1),
+  };
+}
+
+// Sample realistic component pick time at a shelf slot: { search, touch, scan, interruption, total }.
 function samplePickComponents(rng, slotY, params, speedFactor = 1.0) {
   const touchBase = slotY < 0.85
     ? params.touchTimeLow
@@ -503,7 +637,80 @@ function samplePickComponents(rng, slotY, params, speedFactor = 1.0) {
   const search = sampleTriangular(rng, 3.0, params.searchTime, 15.0) / speedFactor;
   const touch = sampleTriangular(rng, touchBase * 0.82, touchBase, touchBase * 1.22) / speedFactor;
   const scan = sampleTriangular(rng, 2.0, params.scanConfirmTime, 4.0) / speedFactor;
-  return { search, touch, scan, total: search + touch + scan };
+  const interrupted = params.enabled !== false && (params.interruptionProb || 0) > 0 && rng() < params.interruptionProb;
+  const interruption = interrupted
+    ? sampleLognormalClipped(
+      rng,
+      params.interruptionMedian || 44,
+      params.interruptionSigma || 0.76,
+      15.0,
+      params.interruptionMax || 260
+    ) / speedFactor
+    : 0;
+  return { search, touch, scan, interruption, total: search + touch + scan + interruption };
+}
+
+// Compute quantile summary { count, mean, p5, p50, p90, p95, p90ToP50, p95ToP50 } for a numeric sample.
+function summarizeDistribution(values) {
+  const n = values.length;
+  if (!n) {
+    return { count: 0, mean: 0, p5: 0, p50: 0, p90: 0, p95: 0, p90ToP50: 0, p95ToP50: 0 };
+  }
+  const s = [...values].sort((a, b) => a - b);
+  const q = (p) => {
+    const idx = Math.min(n - 1, Math.max(0, (n - 1) * p));
+    const lo = Math.floor(idx);
+    const hi = Math.ceil(idx);
+    return lo === hi ? s[lo] : s[lo] + (s[hi] - s[lo]) * (idx - lo);
+  };
+  const mean = s.reduce((a, b) => a + b, 0) / n;
+  const p5 = q(0.05);
+  const p50 = q(0.50);
+  const p90 = q(0.90);
+  const p95 = q(0.95);
+  return {
+    count: n,
+    mean: +mean.toFixed(2),
+    p5: +p5.toFixed(2),
+    p50: +p50.toFixed(2),
+    p90: +p90.toFixed(2),
+    p95: +p95.toFixed(2),
+    p90ToP50: p50 > 0 ? +(p90 / p50).toFixed(2) : 0,
+    p95ToP50: p50 > 0 ? +(p95 / p50).toFixed(2) : 0,
+  };
+}
+
+// Attach passive pick-time collectors onto sim.callbacks without modifying motion code.
+function attachPickTimeCollector(sim) {
+  const interPick = [];
+  const handle = [];
+  const lastPickTime = new Map();
+  const prevStart = sim.callbacks.onPickerWaveStart;
+  const prevComplete = sim.callbacks.onPickerPickComplete;
+
+  sim.callbacks.onPickerWaveStart = (p, ...rest) => {
+    lastPickTime.delete(p.id);
+    if (prevStart) prevStart(p, ...rest);
+  };
+  sim.callbacks.onPickerPickComplete = (p, stop, ...rest) => {
+    const prev = lastPickTime.get(p.id);
+    if (prev !== undefined) {
+      const dtLine = sim.simTime - prev;
+      if (dtLine > 0) interPick.push(dtLine);
+    }
+    lastPickTime.set(p.id, sim.simTime);
+    if (p.pickDuration > 0) handle.push(p.pickDuration);
+    if (prevComplete) prevComplete(p, stop, ...rest);
+  };
+
+  return {
+    interPick,
+    handle,
+    summarize: () => ({
+      interPick: summarizeDistribution(interPick),
+      handle: summarizeDistribution(handle),
+    }),
+  };
 }
 
 module.exports = {
@@ -516,5 +723,9 @@ module.exports = {
   sampleUniform,
   sampleTriangular,
   sampleNormalClipped,
+  sampleLognormalClipped,
+  computePutawayCycleRef,
   samplePickComponents,
+  summarizeDistribution,
+  attachPickTimeCollector,
 };

@@ -3,7 +3,7 @@
 // Uses CAD-calibrated layoutData.js matching the browser 3D view bit-for-bit.
 // Usage: node scripts/sim_headless.js [--hours 4 | --minutes 15] [--pickers 6] [--packers 4] [--forklifts 2] [--strategy CLASS-BASED] [--realism on|off] [--seed 9173] [--json]
 
-const { WarehouseSim, FIXED_DT, buildHeadlessLayout } = require("../src/core/sim");
+const { WarehouseSim, FIXED_DT, buildHeadlessLayout, attachPickTimeCollector } = require("../src/core/sim");
 const data = require("../data/footwear.json");
 const { demand, waves, skus } = require("../data/waves.json");
 let cad = null;
@@ -53,6 +53,8 @@ const sim = new WarehouseSim({
   realism: { enabled: realismEnabled, seed },
 });
 
+const pickCollector = attachPickTimeCollector(sim);
+
 const steps = Math.round(totalSeconds / dt);
 for (let i = 0; i < steps; i++) {
   sim.step(dt);
@@ -60,11 +62,14 @@ for (let i = 0; i < steps; i++) {
 }
 const elapsedMs = Date.now() - t0;
 const kpis = sim.getKpis();
+kpis.pickTimeDistribution = pickCollector.summarize();
 const assert = require("node:assert/strict");
 assert.equal(sim.simTime, steps * dt);
 assert.equal(kpis.completedTrips, sim.completedTrips);
 assert(kpis.inventory.picked > 0 && kpis.productivity.linesPerHourPerPicker > 0);
 assert(Number.isFinite(kpis.productivity.linesPerHourPerPicker));
+assert(kpis.wms.ordersPacked <= kpis.wms.ordersPicked, "ordersPacked must not exceed ordersPicked");
+assert(kpis.wms.ordersShipped <= kpis.wms.ordersPacked, "ordersShipped must not exceed ordersPacked");
 if (hours >= 1) assert(kpis.completedTrips > 0);
 
 if (jsonOnly) {
