@@ -1,0 +1,33 @@
+test_inventory 0 CONTROL PASS
+test_inventory 1 KILLED AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+test_inventory 2 KILLED AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+test_inventory 3 KILLED AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+test_inventory 4 KILLED AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+test_inventory 5 KILLED AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+test_inventory 6 KILLED AssertionError [ERR_ASSERTION]: Must not replenish when face > 0 and demand == 0
+test_inventory 7 KILLED AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+test_inventory 8 KILLED AssertionError [ERR_ASSERTION]: Missing expected exception.
+test_inventory 9 KILLED AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+test_inventory 10 KILLED AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+test_inventory 11 KILLED AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+test_inventory 12 KILLED AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+test_inventory 13 KILLED AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+test_inventory 14 KILLED AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+test_inventory 15 KILLED AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+test_inventory 16 KILLED AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+test_inventory 17 KILLED AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+test_inventory 17/17
+test_congestion 0 CONTROL PASS
+test_congestion 1 KILLED AssertionError [ERR_ASSERTION]: duplicate aisle reservation A:L:12:-8
+test_congestion 2 KILLED Error: Safety violation in aisle L:15: forklift FL1 with pickers [P1]
+test_congestion 3 KILLED AssertionError [ERR_ASSERTION]: Deadlock guard must deterministically select lowest-ID agent P1 to back off
+test_congestion 4 KILLED AssertionError [ERR_ASSERTION]: deadlock check missing
+test_congestion 5 KILLED AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+test_congestion 6 KILLED AssertionError [ERR_ASSERTION]: Actual wave time should track ideal + congestion
+test_congestion 7 KILLED AssertionError [ERR_ASSERTION]: Unified WarehouseSim must be 100% deterministic
+test_congestion 8 KILLED AssertionError [ERR_ASSERTION]: Expected "actual" not to be strictly deep-equal to:
+test_congestion 8/8
+sim_headless 0 CONTROL PASS
+sim_headless 1 KILLED AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+sim_headless 2 KILLED AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+sim_headless 2/2

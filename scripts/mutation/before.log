@@ -1,0 +1,33 @@
+test_inventory 0 CONTROL PASS
+test_inventory 1 KILLED AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+test_inventory 2 KILLED AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+test_inventory 3 SURVIVED
+test_inventory 4 SURVIVED
+test_inventory 5 SURVIVED
+test_inventory 6 KILLED AssertionError [ERR_ASSERTION]: Must not replenish when face > 0 and demand == 0
+test_inventory 7 SURVIVED
+test_inventory 8 SURVIVED
+test_inventory 9 SURVIVED
+test_inventory 10 KILLED AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+test_inventory 11 SURVIVED
+test_inventory 12 KILLED Error: All totes for order 89507 are full
+test_inventory 13 SURVIVED
+test_inventory 14 SURVIVED
+test_inventory 15 SURVIVED
+test_inventory 16 SURVIVED
+test_inventory 17 SURVIVED
+test_inventory 5/17
+test_congestion 0 CONTROL PASS
+test_congestion 1 KILLED Error: Cell collision in A:L:12:-8: both P2 and P3
+test_congestion 2 KILLED Error: Safety violation in aisle L:15: forklift FL1 with pickers [P1]
+test_congestion 3 KILLED AssertionError [ERR_ASSERTION]: Deadlock guard must deterministically select lowest-ID agent P1 to back off
+test_congestion 4 SURVIVED
+test_congestion 5 KILLED AssertionError [ERR_ASSERTION]: Expected steady throughput for 6 pickers, got 52
+test_congestion 6 KILLED AssertionError [ERR_ASSERTION]: Actual wave time should track ideal + congestion
+test_congestion 7 KILLED AssertionError [ERR_ASSERTION]: Unified WarehouseSim must be 100% deterministic
+test_congestion 8 SURVIVED
+test_congestion 6/8
+sim_headless 0 CONTROL PASS
+sim_headless 1 SURVIVED
+sim_headless 2 SURVIVED
+sim_headless 0/2

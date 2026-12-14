@@ -71,6 +71,12 @@ for (let i = 0; i < steps; i++) {
 }
 const elapsedMs = Date.now() - t0;
 const kpis = sim.getKpis();
+const assert = require("node:assert/strict");
+assert.equal(sim.simTime, steps * dt);
+assert.equal(kpis.completedTrips, sim.completedTrips);
+assert(kpis.inventory.picked > 0 && kpis.productivity.linesPerHourPerPicker > 0);
+assert(Number.isFinite(kpis.productivity.linesPerHourPerPicker));
+if (hours >= 1) assert(kpis.completedTrips > 0);
 
 console.log(`=== Headless WarehouseSim (${strategy}, ${hours}h, ${pickerCount}P + ${forkliftCount}FL, realism=${realismEnabled ? "ON" : "OFF"}, seed=${seed}) ===`);
 console.log(`Wall time: ${elapsedMs} ms (${((hours * 3600) / Math.max(0.001, elapsedMs / 1000)).toFixed(0)}x realtime)`);

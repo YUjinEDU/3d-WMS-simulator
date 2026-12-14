@@ -1,0 +1,151 @@
+
+== webpack build
+PASS
+
+== inventory tests
+RANDOM 2023-01-05 94 waves 2205 lines short=108 (wait=4, out=0, noFace=10, unslotted=94) stockout: 0 -> 0 receivedToFace=0 maxZeroAfterDue=0 {"picked":2097,"filled":2097,"short":108,"shortWaitingReplenish":4,"shortStockout":0,"shortNoPickFace":10,"shortUnslotted":94,"replenishments":19,"forkliftTrips":19,"replenishedPairs":53,"receipts":0,"received":0,"receivedToFace":0} trips: 1439 -> 19 (-98.7%) trucks: 704 -> 0 fill % [ '68.5', '69.5', '56.0', '56.3' ]
+CLASS-BASED 2023-01-05 94 waves 2205 lines short=265 (wait=12, out=2, noFace=167, unslotted=84) stockout: 36 -> 2 receivedToFace=87 maxZeroAfterDue=0 {"picked":1940,"filled":1940,"short":265,"shortWaitingReplenish":12,"shortStockout":2,"shortNoPickFace":167,"shortUnslotted":84,"replenishments":38,"forkliftTrips":38,"replenishedPairs":146,"receipts":5,"received":122,"receivedToFace":87} trips: 1283 -> 38 (-97.0%) trucks: 633 -> 5 fill % [ '49.3', '49.9', '55.9', '56.3' ]
+DEDICATED 2023-01-05 94 waves 2205 lines short=68 (wait=0, out=0, noFace=40, unslotted=28) stockout: 0 -> 0 receivedToFace=0 maxZeroAfterDue=0 {"picked":2137,"filled":2137,"short":68,"shortWaitingReplenish":0,"shortStockout":0,"shortNoPickFace":40,"shortUnslotted":28,"replenishments":1,"forkliftTrips":1,"replenishedPairs":6,"receipts":0,"received":0,"receivedToFace":0} trips: 1410 -> 1 (-99.9%) trucks: 680 -> 0 fill % [ '71.1', '71.4', '56.0', '56.4' ]
+HYBRID 2023-01-05 94 waves 2205 lines short=0 (wait=0, out=0, noFace=0, unslotted=0) stockout: 8 -> 0 receivedToFace=18 maxZeroAfterDue=0 {"picked":2205,"filled":2205,"short":0,"shortWaitingReplenish":0,"shortStockout":0,"shortNoPickFace":0,"shortUnslotted":0,"replenishments":7,"forkliftTrips":7,"replenishedPairs":36,"receipts":1,"received":18,"receivedToFace":18} trips: 1449 -> 7 (-99.5%) trucks: 709 -> 1 fill % [ '68.9', '69.0', '56.0', '56.3' ]
+Routing check (20 waves): wave avg 207.9 m vs 1-by-1 avg 1604.7 m
+Order-tote check: 24-order wave split into 3 trips (<= 8 totes/trip); order mismatch rejected
+Unified WarehouseSim check (10m, 3P): trips=3 picked=32 events=90 cmds=81 invAcc=90.84%
+PASS
+
+== congestion test
+1P + 2FL (4h, calibrated): trips=23 picked=387 rate=115.9 lines/h util=83.5% flTrips=5 trucks=1 | split(trv/srch/pck/set/oth/wt)=35.3/23.7/22.6/13.3/5/0% (0 blk, 0.0s/blk) | ideal=479.5s vs actual=522.8s | invAcc=90.75% bo=7 sup=1
+3P + 2FL (4h, calibrated): trips=58 picked=998 rate=102.2 lines/h util=81.4% flTrips=17 trucks=3 | split(trv/srch/pck/set/oth/wt)=37.4/21.6/20.8/12.8/4/3.4% (37 blk, 32.3s/blk) | ideal=537.9s vs actual=606.1s | invAcc=90.53% bo=20 sup=9
+6P + 2FL (4h, calibrated): trips=85 picked=1528 rate=85.2 lines/h util=74.7% flTrips=19 trucks=4 | split(trv/srch/pck/set/oth/wt)=36.3/19.4/18.6/10.9/3.2/11.5% (191 blk, 38.9s/blk) | ideal=598.9s vs actual=758.1s | invAcc=90.45% bo=30 sup=16
+8P + 2FL (4h, calibrated): trips=100 picked=1873 rate=79 lines/h util=74.1% flTrips=31 trucks=5 | split(trv/srch/pck/set/oth/wt)=36/18.6/17.8/10.8/2.8/14% (357 blk, 33.6s/blk) | ideal=624.3s vs actual=821.8s | invAcc=90.1% bo=37 sup=28
+Determinism check (6P + 2FL, 4h): EXACT MATCH
+Realism-OFF check (3P, 1h): 100% inventory accuracy, 0 exceptions
+Deadlock guard unit check (P2 -> P4 -> P1 -> P2): resolved deterministically via P1 backoff
+PASS
+
+== headless sim smoke
+=== Headless WarehouseSim (CLASS-BASED, 4h, 6P + 2FL, realism=ON, seed=9173) ===
+Wall time: 768 ms (18750x realtime)
+{
+  "simTime": 14400,
+  "orderProfile": "omnichannel",
+  "pickerCount": 6,
+  "forkliftCount": 2,
+  "wavesReleased": 76,
+  "completedTrips": 85,
+  "totalUnloadedBoxes": 1528,
+  "productivity": {
+    "linesPerHourPerPicker": 85.2,
+    "utilizationPct": 74.7,
+    "errorRatePct": 3.86,
+    "routeDeviations": 2,
+    "timeSplitPct": {
+      "travel": 36.3,
+      "search": 19.4,
+      "pick": 18.6,
+      "setup": 10.9,
+      "other": 3.2,
+      "wait": 11.5
+    }
+  },
+  "inventory": {
+    "picked": 1528,
+    "filled": 1528,
+    "short": 247,
+    "shortWaitingReplenish": 14,
+    "shortStockout": 2,
+    "shortNoPickFace": 153,
+    "shortUnslotted": 78,
+    "replenishments": 20,
+    "forkliftTrips": 19,
+    "replenishedPairs": 60,
+    "receipts": 4,
+    "received": 103,
+    "receivedToFace": 70
+  },
+  "forkliftTrips": 19,
+  "forkliftExecutions": 23,
+  "traffic": {
+    "walkPct": 36.3,
+    "pickPct": 52.1,
+    "waitPct": 11.5,
+    "waitTime": 7432.8,
+    "blockedEvents": 191,
+    "deadlocksResolved": 0,
+    "avgIdeal": 598.9,
+    "avgActual": 758.1,
+    "maxStall": 273.5,
+    "hotCells": 78
+  },
+  "packing": {
+    "waitingBoxes": 21,
+    "cartonsPacked": 393,
+    "palletsShipped": 49
+  },
+  "wms": {
+    "ordersReleased": 214,
+    "ordersPicked": 193,
+    "ordersPacked": 193,
+    "ordersShipped": 192,
+    "orderCycleTimeAvg": 834.7,
+    "onTimeShipPct": 100,
+    "channels": {
+      "ecom": {
+        "orders": 157,
+        "lines": 195,
+        "shipped": 137,
+        "onTimePct": 100,
+        "orderCycleTimeAvg": 817,
+        "packUnitsPerHour": 41.8
+      },
+      "b2b": {
+        "orders": 57,
+        "lines": 1596,
+        "shipped": 55,
+        "onTimePct": 100,
+        "orderCycleTimeAvg": 878.7,
+        "packUnitsPerHour": 335
+      }
+    },
+    "backordersOpen": 30,
+    "backordersCreated": 35,
+    "backordersReleased": 5,
+    "inventoryAccuracy": {
+      "locationAccuracyPct": 90.45,
+      "unitAccuracyPct": 99.73,
+      "driftBins": 219,
+      "driftUnits": 234,
+      "totalLocations": 2292
+    },
+    "supervisorInterventions": 16,
+    "exceptions": {
+      "wrongScans": 35,
+      "unrecordedMoves": 7,
+      "delayedConfirmations": 253,
+      "paperFallbacks": 5,
+      "misPicksCaught": 7,
+      "damageEvents": 10,
+      "batchCancels": 1,
+      "receivingVariances": 0,
+      "lateTrucks": 0,
+      "cycleCountsCompleted": 9,
+      "adjustmentsApproved": 10
+    },
+    "audit": {
+      "eventsTotal": 2861,
+      "commandsTotal": 3709,
+      "commandErrors": 42,
+      "messagesSent": 269,
+      "messagesAcked": 269,
+      "supervisorInterventions": 16
+    }
+  }
+}
+Recent events (last 5):
+  [+14253.5s] (info) pick.confirmed P4: Confirmed 1x 8D9SAW|5 at C-14-22 via ring_scanner
+  [+14276.5s] (info) pick.confirmed P4: Confirmed 1x 8D9SAW|4 at C-14-13 via ring_scanner
+  [+14317.75s] (info) pick.confirmed P4: Confirmed 1x 8D9SAW|5 at C-18-12 via ring_scanner
+  [+14396s] (info) backorder.created P4: 89706-BO WAITING_STOCK (3 short of SMMRK3|9.5)
+  [+14396s] (info) task.completed P4: Batch B-86 completed (2 SOs)
+PASS
+
+== RESULT: ALL PASS

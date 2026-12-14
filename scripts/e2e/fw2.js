@@ -3,7 +3,7 @@ const fs = require("fs");
 const path = require("path");
 const dir = path.resolve(process.argv[2] || path.join(__dirname, "out"));
 fs.mkdirSync(dir, { recursive: true });
-const url = new URL(process.env.BASE_URL || "http://localhost:3001/");
+const url = new URL(process.env.BASE_URL || "http://localhost:3041/");
 url.searchParams.set("debug", "1");
 const depot = process.argv[3] || "FOOTWEAR-CLASS-BASED";
 const cdpPort = Number(process.env.CDP_PORT || 9336);
@@ -18,18 +18,43 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const ws = new WebSocket(tabs.find((t) => t.type === "page").webSocketDebuggerUrl);
   await new Promise((r) => (ws.onopen = r));
   let id = 0; const pending = {}; let logs = [];
+  const errors = [];
   ws.onmessage = (m) => {
     const d = JSON.parse(m.data);
-    if (d.id && pending[d.id]) pending[d.id](d.result);
+    if (d.id && pending[d.id]) {
+      const { resolve, reject } = pending[d.id];
+      delete pending[d.id];
+      if (d.error) reject(Error(d.error.message));
+      else resolve(d.result);
+    }
+    if (d.method === "Log.entryAdded") {
+      const { level, text, url: resource } = d.params.entry;
+      // Chromium probes the default icon and reports readback stalls under SwiftShader.
+      if ((level === "warning" && /GL Driver Message .*Performance.*GPU stall due to ReadPixels/.test(text)) ||
+          (resource === url.origin + "/favicon.ico" && /404/.test(text))) {
+        console.warn("Browser diagnostic", resource, text);
+      } else if (level === "error" || (level === "warning" && /WebGL/i.test(text))) {
+        errors.push([resource, text]);
+      }
+    }
+    if (d.method === "Runtime.exceptionThrown") errors.push(d.params.exceptionDetails.text);
     if (d.method === "Runtime.consoleAPICalled") {
       const t = d.params.args.map((a) => a.value ?? a.description ?? "").join(" ");
+      if (["error","assert"].includes(d.params.type) || (d.params.type === "warning" && /WebGL/i.test(t))) errors.push(t);
       if (!/Model/.test(t)) logs.push("console." + d.params.type + ": " + t.slice(0, 300));
     }
     if (d.method === "Runtime.exceptionThrown") logs.push("EXC: " + (d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text).slice(0, 500));
     if (d.method === "Page.javascriptDialogOpening") { logs.push("DIALOG: " + d.params.message); send("Page.handleJavaScriptDialog", { accept: true }); }
   };
-  const send = (method, params = {}) => new Promise((r) => { pending[++id] = r; ws.send(JSON.stringify({ id, method, params })); });
-  const ev = async (expr) => { const r = await send("Runtime.evaluate", { expression: expr, returnByValue: true }); return r.exceptionDetails ? "ERR " + JSON.stringify(r.exceptionDetails).slice(0, 300) : r.result?.value; };
+  const send = (method, params = {}) => new Promise((resolve, reject) => {
+    pending[++id] = { resolve, reject };
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+  const ev = async expression => {
+    const r = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+    if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
+    return r.result.value;
+  };
   const shot = async (name) => { const s = await send("Page.captureScreenshot", { format: "png" }); fs.writeFileSync(`${dir}/${name}.png`, Buffer.from(s.data, "base64")); };
   const key = async (code, ms) => {
     const k = code.replace("Key", "").replace("Digit", "").toLowerCase();
@@ -42,7 +67,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const assert = require("node:assert/strict");
   const tipText = () => ev("(()=>{const t=document.getElementById('Tooltip');return t&&t.style.display==='block'?t.innerText.replace(/\\n+/g,' | '):null})()");
 
-  await send("Runtime.enable"); await send("Page.enable");
+  await send("Log.enable"); await send("Runtime.enable"); await send("Page.enable");
   await send("Page.navigate", { url: url.href });
   await sleep(2500);
   await ev(`[...document.querySelectorAll('#Depots li')].find(l=>l.textContent==='${depot}').click()`);
@@ -58,6 +83,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       && l.cartons.every(s=>s.y+s.size.h/2<=l.base+l.height+.01 && Math.abs(s.z-l.sz)+s.size.d/2<=l.depth/2+.04);
   })`),true);
   await shot("v-overview");
+  await require("./check_scene")(send, ev);
   console.log("SwiftShader 700x450:", await ev("(" + require("./perf").toString() + ")()"));
   const search = async id => {
     await ev(`(() => {const f=document.querySelector('.fw_tools form'); f.querySelector('input').value='${id}'; f.requestSubmit()})()`);
@@ -462,5 +488,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   console.log("production HUD and debug:", production);
   require("node:assert/strict").deepEqual(production, [true, "undefined"]);
   console.log("LOGS:\n" + (logs.join("\n") || "(none)"));
+  require("node:assert/strict").deepEqual(errors, []);
   ws.close(); chrome.kill(); process.exit(logs.some(line => /^(EXC|console.error)/.test(line)) ? 1 : 0);
 })().catch(error => { chrome.kill(); console.error(error); process.exit(1); });

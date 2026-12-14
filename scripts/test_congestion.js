@@ -33,8 +33,8 @@ const rightSouthZ = Math.max(...locs.filter((l) => l.sx > io.x).map((l) => l.sz)
 const zone = { x0: io.x + 1.8, x1: io.x + 10.5, z0: Math.max(io.z, rightSouthZ) + 1.6, z1: Math.max(io.z, rightSouthZ) + 7.6 };
 const bounds = { west: T.x(Math.min(...xs)) - 3, east: T.x(Math.max(...xs)) + 18, north: T.z(Math.max(...ys)) - 4, south: T.z(Math.min(...ys)) + 10 };
 
-function runUnifiedSim({ pickerCount, forkliftCount = 2, duration = SIM_SECONDS, realism = true }) {
-  const sim = new WarehouseSim({
+function createSim({ pickerCount, forkliftCount = 2, seed = 9173, realism = true }) {
+  return new WarehouseSim({
     locs,
     refs: data.refs,
     demand,
@@ -48,20 +48,38 @@ function runUnifiedSim({ pickerCount, forkliftCount = 2, duration = SIM_SECONDS,
     doorZs: [io.z - 8, io.z, io.z + 8],
     pickerCount,
     forkliftCount,
-    realism: { enabled: realism, seed: 9173 },
+    realism: { enabled: realism, seed },
   });
+}
 
+function runUnifiedSim({ pickerCount, duration = SIM_SECONDS, ...options }) {
+  const sim = createSim({ pickerCount, ...options });
   const initialStock = sim.trueInventory.levels.reduce((n, l) => n + l.qty, 0);
+  const guard = sim.traffic.detectAndResolveDeadlocks.bind(sim.traffic);
+  let checks = 0, lastTrip = 0, observedTrips = 0;
+  sim.traffic.detectAndResolveDeadlocks = () => {
+    checks++;
+    return guard();
+  };
   const steps = Math.floor(duration / DT);
   for (let tick = 0; tick < steps; tick++) {
     sim.step(DT);
     // Strict safety & occupancy invariants every tick
     sim.traffic.verifyInvariants();
-    if (sim.pickers.slice(0, pickerCount).every((p) => p.phase === "break")) {
-      sim.lastProgressTime = sim.simTime;
+    assert.equal(checks, tick + 1, "deadlock check missing");
+    const occupied = new Set();
+    for (const keys of sim.traffic.agentCells.values()) for (const key of keys) {
+      assert(!occupied.has(key), "duplicate aisle reservation " + key);
+      occupied.add(key);
+    }
+    const stock = sim.trueInventory.levels.reduce((n, l) => n + l.qty, 0);
+    assert.equal(stock + sim.trueInventory.kpi.picked, initialStock + sim.trueInventory.kpi.received);
+    if (sim.completedTrips > observedTrips || sim.pickers.slice(0, pickerCount).every((p) => p.phase === "break")) {
+      observedTrips = sim.completedTrips;
+      lastTrip = sim.simTime;
     }
     // Liveness check: system must keep completing trips (calibrated realistic pace: ~10 min/trip)
-    assert(sim.simTime - sim.lastProgressTime < 1400,
+    assert(sim.simTime - lastTrip < 1400,
       `System-wide stall detected at t=${sim.simTime}s for ${pickerCount}P`);
   }
 
@@ -73,6 +91,11 @@ function runUnifiedSim({ pickerCount, forkliftCount = 2, duration = SIM_SECONDS,
     "Physical trueInventory must conserve pairs exactly"
   );
 
+  if (options.realism === false) {
+    for (const cells of sim.trueInventory.locations.values()) for (const cell of cells) {
+      assert.equal(sim.wms.getSystemQty(cell), cell.qty, "unexplained stock drift");
+    }
+  }
   return sim.getKpis();
 }
 
@@ -90,6 +113,11 @@ for (const n of [1, 3, 6, 8]) {
   );
   assert(kpi.forkliftTrips < 120, `Forklift trips should reflect real demand, got ${kpi.forkliftTrips}`);
   const ts = kpi.productivity.timeSplitPct;
+  const parts = [ts.travel, ts.search, ts.pick, ts.setup, ts.other, ts.wait];
+  assert(parts.every(v => v >= 0 && v <= 100));
+  assert(Math.abs(parts.reduce((a,b) => a+b) - 100) <= 0.31);
+  assert(ts.travel > ts.pick && ts.search > 0 && ts.setup > 0);
+  assert(kpi.forkliftTrips > 0);
   const avgSecPerBlock = kpi.traffic.blockedEvents ? (kpi.traffic.waitTime / kpi.traffic.blockedEvents).toFixed(1) : "0.0";
   console.log(
     `${n}P + 2FL (${SIM_HOURS}h, calibrated): trips=${kpi.completedTrips} picked=${kpi.inventory.picked} ` +
@@ -110,6 +138,14 @@ assert(results[3].traffic.blockedEvents > results[1].traffic.blockedEvents, "8 p
 const repeat6 = runUnifiedSim({ pickerCount: 6, forkliftCount: 2, duration: SIM_SECONDS, realism: true });
 assert.deepEqual(repeat6, results[2], "Unified WarehouseSim must be 100% deterministic");
 console.log("Determinism check (6P + 2FL, 4h): EXACT MATCH");
+
+// Different stock fills can mask a fixed simulator RNG in end-of-run KPIs.
+function stream(seed) {
+  const sim = createSim({ pickerCount: 1, seed, realism: false });
+  return Array.from({ length: 8 }, () => sim.rng());
+}
+assert.deepEqual(stream(12345), stream(12345));
+assert.notDeepEqual(stream(12345), stream(9173));
 
 // Realism-off baseline check: with realism=false, zero phantom/unrecorded drift -> 100% inventory accuracy
 const ideal3 = runUnifiedSim({ pickerCount: 3, forkliftCount: 2, duration: 3600, realism: false });
