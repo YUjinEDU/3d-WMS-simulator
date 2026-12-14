@@ -5,7 +5,15 @@ const root = path.resolve(__dirname, "../..");
 const base = "610cdb34e11eb34cf0fc4a8f448a443d1acc4dca";
 const inv = "footwear/inventory", route = "footwear/routing", grid = "footwear/TrafficGrid";
 const info = "sim/InformationLayer", sim = "sim/WarehouseSim";
+const movement = "sim/movement/index";
 const suites = {
+  test_movement: [
+    [movement,"const HORIZON = 3.4","const HORIZON = -100"],
+    [movement,"const budget = accel*dt","const budget = 100"],
+    [movement,"const CLEARANCE = 1.25","const CLEARANCE = 0"],
+    [movement,"const RIGHT = 1","const RIGHT = -1"],
+    [movement,"const PITCH = 1.04","const PITCH = 0"],
+  ],
   test_inventory: [
     [inv,"caseCapacity = 28","caseCapacity = 29"],
     [inv,"change(state, source, -putAway);",""],
@@ -53,6 +61,8 @@ try {
   for (const dir of ["src","data","scripts"])
     fs.cpSync(path.join(root,dir),path.join(tmp,dir),{recursive:true,filter:p=>path.basename(p)!=="out"});
   for (const [name, rows] of Object.entries(suites)) {
+    if (process.argv.includes("--before") && name === "test_movement") continue;
+    if (process.argv.includes("--movement") && name !== "test_movement") continue;
     const test = "scripts/"+name+".js";
     if (process.argv.includes("--before"))
       fs.writeFileSync(path.join(tmp,test),execFileSync("git",["show",base+":"+test],{cwd:root}));
