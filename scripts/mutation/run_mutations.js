@@ -10,6 +10,10 @@ const following = "sim/movement/following";
 const routeStep = "sim/movement/routeStep";
 const suites = {
   test_movement: [
+    // Rule F: only the head of an aisle's arrival-order queue enters.
+    [grid,"if (firstInQueue !== agentId) {","if (false) {"],
+    // Forklift wait registration: a refused forklift must close the aisle to new pickers.
+    [grid,"aisle.forkliftWaiters.add(forkliftId);","void 0;"],
     [movement,"const HORIZON = 3.9","const HORIZON = -100"],
     [movement,"const budget = accel*dt","const budget = 100"],
     [movement,"const CLEARANCE = 1.25","const CLEARANCE = 0"],
@@ -76,6 +80,12 @@ const suites = {
     [sim,"so.status === SO_STATUS.PICKED && aboard === 0;","(so.status === SO_STATUS.PICKED || so.status === SO_STATUS.OPEN);"],
     [sim,"if (stops.length) this.pendingBatches.unshift({ ...item, stops });","if (stops.length) {}"],
   ],
+  // Movement liveness sweep (quick): forklift traffic rules. Each removal must show up as a stall (G1b/G1f),
+  // an unlocked aisle (L) or a forklift overlap (V). (Wait registration and rule F are killed by test_movement.)
+  test_liveness: [
+    [grid,"if (other !== id && shapesConflict(shape, hold)) return","if (false) return"],
+    [sim,"if (body.has(aid) || (ahead && ahead.has(aid))) continue;","if (ahead && ahead.has(aid)) continue;"],
+  ],
   // Route-candidate generator and shared propagation engine (dispatch-planning study).
   test_route_candidates: [
     [route,"if (seen.has(key)) {","if (false) {"],
@@ -86,7 +96,7 @@ const suites = {
     [sim,"const linesPerHourPerPicker = +","const linesPerHourPerPicker = 0 * +"],
   ],
 };
-const suiteArgs = { test_unit_conservation: ["--quick"] }; // keep the control run well under the 90 s timeout
+const suiteArgs = { test_unit_conservation: ["--quick"], test_liveness: ["--quick"] }; // keep the control run well under the 90 s timeout
 const tmp = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "warehouse-"));
 function run(name, id) {
   const r = spawnSync(process.execPath, ["scripts/" + name + ".js", ...(suiteArgs[name] || [])], {cwd:tmp,encoding:"utf8",timeout:90000});

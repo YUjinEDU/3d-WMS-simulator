@@ -78,7 +78,9 @@ grid.walk("P",-5,0,route[1],[],dt,1.15,false,route,1);
 assert.equal(grid.motion.state("P").park.exit,2);
 assert(grid.tryStepPicker("P",-3.9,0,-3.8,0,route,1,dt).allowed);
 assert(!grid.requestForkliftAisle("FL","L:0",5,0,dt).allowed);
-assert(!grid.tryStepPicker("Q",4,0,3.8,0,route,1,dt).allowed);
+// A refused forklift stays registered as the aisle's waiter, which closes the aisle to new pickers.
+assert(grid.getAisle("L:0").forkliftWaiters.has("FL"), "refused forklift registered as waiter");
+assert.equal(grid.tryStepPicker("Q",4,0,3.8,0,route,1,dt).reason, "forklift FL in aisle");
 assert(grid.walk("Q",5,0,route[1],[],dt,1.15).yielding);
 // A turn can end a few centimetres beyond the corridor edge. A worker
 // waiting there must still make space for the truck before it can enter.

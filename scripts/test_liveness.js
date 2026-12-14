@@ -11,9 +11,10 @@
 //        still working (picked within 120 s) for 600 s or more. Not a failure; listed with its duration and
 //        summarised (count, median, p95, max) per strategy and picker count.
 //
-// Usage: node scripts/test_liveness.js [--full] [--jobs=N] [--seeds=a-b] [--hours=H] [--json=file]
+// Usage: node scripts/test_liveness.js [--full | --quick] [--jobs=N] [--seeds=a-b] [--hours=H] [--json=file] [--list-occupancy]
 //   default: reduced sweep (verify.sh): RANDOM and CLASS-BASED x 6 and 8 pickers x seeds 1-15, 4 h,
 //            plus the reference configuration (CLASS-BASED 6P seed 9173) for 8 h
+//   --quick: seeds 1-4 of the four 4 h configurations, no reference run (the mutation runner, 90 s budget)
 //   --full:  seeds 1-100 for the same four configurations (4 h), the reference configuration for 8 h and
 //            RANDOM 8P for 8 h over seeds 1-10
 // Realism on, 4 pack stations, 2 forklifts throughout.
@@ -79,7 +80,8 @@ function runOne(cfg) {
 
 function plan() {
   const full = process.argv.includes("--full");
-  const range = arg("seeds", full ? "1-100" : "1-15").split("-").map(Number);
+  const quick = process.argv.includes("--quick");
+  const range = arg("seeds", full ? "1-100" : quick ? "1-4" : "1-15").split("-").map(Number);
   const seeds = [];
   for (let s = range[0]; s <= (range[1] || range[0]); s++) seeds.push(s);
   const hours = Number(arg("hours", "4"));
@@ -87,7 +89,7 @@ function plan() {
   for (const strategy of ["RANDOM", "CLASS-BASED"]) for (const pickers of [6, 8]) for (const seed of seeds) {
     cfgs.push({ strategy, pickers, seed, hours });
   }
-  if (!process.argv.some((a) => a.startsWith("--seeds="))) {
+  if (!quick && !process.argv.some((a) => a.startsWith("--seeds="))) {
     cfgs.push({ strategy: "CLASS-BASED", pickers: 6, seed: 9173, hours: 8, label: "reference" });
     if (full) for (let s = 1; s <= 10; s++) cfgs.push({ strategy: "RANDOM", pickers: 8, seed: s, hours: 8 });
   }
