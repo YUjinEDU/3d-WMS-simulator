@@ -6,7 +6,12 @@
 // Segmentation: the router puts every non-stop waypoint on a corridor (or at io / the drop-off), so the
 // walk between two consecutive non-stop waypoints is either one corridor leg, or one aisle visit
 // (mouth -> stops -> mouth), or a horizontal crossing of an aisle with no stop (the CC <-> outer corridor
-// crossing at io z), which counts as a traverse visit with no stops.
+// crossing at io z), which counts as a visit with no stops. In the footwear layout io z is the z of the
+// last right aisle, so the drop-off leg (io -> unloadPoint.x at io z) runs inside that aisle: every candidate
+// with an unload point ends with such a visit, flagged onUnloadLeg.
+//
+// waitAt(visit) sees the planned occupancy before the wait: arrivalTime, insideSec (wait-free walk and
+// handling inside the aisle) and plannedExitTime = arrivalTime + insideSec.
 //
 // Timing: the clock starts at startTime + setupSec. At each aisle mouth the visit's arrivalTime is the
 // clock, waitAt(visit) seconds are added, then the walk and handling inside the aisle. Travel covers
@@ -74,11 +79,16 @@ function propagateCandidate(candidate, ctx) {
     }
     if (open && k === open.seg.to) {
       open.visit.exitTime = clock;
-      open.visit.insideSec = clock - open.visit.entryTime;
       open = null;
     }
     const seg = segAt.get(k);
     if (seg) {
+      let insideSec = 0;
+      for (let i = seg.from + 1; i <= seg.to; i++) {
+        insideSec += Math.hypot(wps[i].x - wps[i - 1].x, wps[i].z - wps[i - 1].z) / speed;
+        if (i < seg.to) insideSec += handling(candidate.orderedStops[wps[i].stopIndex], wps[i].stopIndex);
+      }
+      const ui = candidate.unloadWaypointIndex;
       const first = wps[seg.from + 1], last = wps[seg.to - 1];
       const entryDir = first.x >= wp.x ? 1 : -1;
       const exitDir = wps[seg.to].x >= last.x ? 1 : -1;
@@ -95,7 +105,10 @@ function propagateCandidate(candidate, ctx) {
         exitSide,
         mode: entrySide === exitSide ? "return" : "traverse",
         stops: seg.stopWaypoints.map((i, order) => ({ order, stopIndex: wps[i].stopIndex, stop: candidate.orderedStops[wps[i].stopIndex] })),
+        onUnloadLeg: seg.stopWaypoints.length === 0 && ui >= 0 && seg.to >= ui - 1,
         arrivalTime: clock,
+        insideSec,
+        plannedExitTime: clock + insideSec,
         waitSec: 0,
       };
       const w = waitAt ? Number(waitAt(visit)) || 0 : 0;
@@ -103,6 +116,7 @@ function propagateCandidate(candidate, ctx) {
       waitSec += w;
       clock += w;
       visit.entryTime = clock;
+      visit.plannedExitTime = clock + insideSec;
       visits.push(visit);
       open = { visit, seg };
     }

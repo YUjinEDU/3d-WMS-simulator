@@ -47,7 +47,7 @@ const visitKey = (p) => p.visits.map((v) => `${v.aisleId}/${v.entrySide}/${v.mod
 for (const strategy of ["RANDOM", "CLASS-BASED"]) {
   const { sim, classify } = setup(strategy);
   const n = sim.packStationCount;
-  let batchCount = 0, shortLines = 0, candTotal = 0, notStrictMin = 0, nonMinimal = 0;
+  let batchCount = 0, shortLines = 0, candTotal = 0, notStrictMin = 0, nonMinimal = 0, unloadLegVisits = 0;
   for (let w = 0; w < TEST_WAVES; w++) {
     const { batches, short } = waveBatches(sim, waves[w]);
     shortLines += short;
@@ -61,6 +61,7 @@ for (const strategy of ["RANDOM", "CLASS-BASED"]) {
       assert.deepStrictEqual(again, cands, "candidate list not deterministic");
       candTotal += cands.length;
       const keys = new Set();
+      assert.equal(new Set(cands.map((c) => c.id)).size, cands.length, "ids not unique");
       cands.forEach((c, r) => {
         assert.equal(c.rank, r);
         assert.deepEqual(validateCandidate(c, batch, { io: sim.io, reference: cands[0] }), [], `wave ${w} ${c.id}`);
@@ -69,7 +70,8 @@ for (const strategy of ["RANDOM", "CLASS-BASED"]) {
         keys.add(key);
         if (r > 1) {
           const p = cands[r - 1];
-          assert(p.totalDistance < c.totalDistance || (p.totalDistance === c.totalDistance && p.id < c.id), "candidates 1.. not ordered");
+          const um = (x) => Math.round(x.totalDistance * 1e6);
+          assert(um(p) < um(c) || (um(p) === um(c) && p.id < c.id), "candidates 1.. not ordered");
         }
 
         // Propagation with zero handling time: travel is the polyline at walking speed.
@@ -90,9 +92,20 @@ for (const strategy of ["RANDOM", "CLASS-BASED"]) {
         assert.deepEqual(plain.visits.filter((v) => v.stops.length).map((v) => v.aisleId), wpAisles, "aisle visit order != waypoints");
         for (const v of plain.visits) {
           assert(v.exitTime >= v.entryTime && v.entryTime === v.arrivalTime);
+          assert(Math.abs(v.exitTime - v.plannedExitTime) < 1e-9 && Math.abs(v.plannedExitTime - v.arrivalTime - v.insideSec) < 1e-9);
+          if (!v.stops.length) {
+            assert(v.onUnloadLeg, `zero-stop visit to ${v.aisleId} outside the unload leg`);
+            unloadLegVisits++;
+          }
           assert.equal(v.mode, v.entrySide === v.exitSide ? "return" : "traverse");
         }
-        const waited = propagateCandidate(c, { startTime: 100, speed: WALK_SPEED, classify, waitAt: () => 7 });
+        const seen = [];
+        const waited = propagateCandidate(c, { startTime: 100, speed: WALK_SPEED, classify, waitAt: (v) => {
+          assert(Number.isFinite(v.insideSec) && Number.isFinite(v.plannedExitTime), "waitAt sees no planned occupancy");
+          seen.push(v.plannedExitTime - v.arrivalTime);
+          return 7;
+        } });
+        plain.visits.forEach((v, i) => assert(Math.abs(seen[i] - v.insideSec) < 1e-9));
         assert.equal(waited.waitSec, 7 * plain.visits.length);
         assert(Math.abs(waited.durationSec - plain.durationSec - 7 * plain.visits.length) < 1e-9);
         assert(Math.abs(waited.endTime - plain.endTime - 7 * plain.visits.length) < 1e-9);
@@ -110,7 +123,7 @@ for (const strategy of ["RANDOM", "CLASS-BASED"]) {
       else nonMinimal++;
     });
   }
-  console.log(`${strategy}: ${TEST_WAVES} waves, ${batchCount} batches, ${candTotal} candidates, ${shortLines} short lines; candidate 0 tied on distance in ${notStrictMin} batches, longer than another in ${nonMinimal}`);
+  console.log(`${strategy}: ${TEST_WAVES} waves, ${batchCount} batches, ${candTotal} candidates, ${shortLines} short lines; candidate 0 tied on distance in ${notStrictMin} batches, longer than another in ${nonMinimal}; ${unloadLegVisits} zero-stop visits, all on the unload leg`);
 }
 
 // ---------------------------------------------------------------- constructed cases
@@ -250,7 +263,7 @@ if (MEASURE) {
     console.log(`  candidates with the same walk as another (differ only in stop order): ${geoDup}`);
     console.log(`  candidates with the same stop order as another (differ only in walk): ${sameStopsDiffWalk}`);
     console.log(`  candidates with the same aisle-visit sequence as another: ${sameVisits}`);
-    console.log(`  aisle visits with no stop (corridor crossing at io z through an aisle): ${zeroStopVisits}`);
+    console.log(`  aisle visits with no stop, measured without unload point: ${zeroStopVisits}`);
   }
 }
 

@@ -269,7 +269,7 @@ function planWaveRoute(stops, supportPoints, T, io, unloadPoint = null) {
 // ascending z) or "-" (descending z); a side with a single aisle has no sign because both sweeps are the
 // same list. Examples: "L+>R-", "R>L-", "L+".
 // Order: candidate 0 is planWaveRoute's choice (first configuration within 1e-6 m of the best, in
-// generation order); the rest by totalDistance, then id. Configurations whose orderedStops (by object
+// generation order); the rest by totalDistance in whole micrometres, then id. Configurations whose orderedStops (by object
 // identity) and waypoints (exact x, z, stopIndex) coincide are one candidate, keeping the id of the
 // first in generation order.
 function enumerateRouteCandidates(stops, supportPoints, T, io, unloadPoint = null) {
@@ -361,8 +361,11 @@ function enumerateRouteCandidates(stops, supportPoints, T, io, unloadPoint = nul
     unique.push(cand);
   }
   const first = unique.find((c) => c.isBest);
+  // Distances are compared in whole micrometres: mirror-image tours sum the same legs in another order and
+  // differ by ~1e-13 m, which must not decide the order (ties then go by id).
+  const um = (c) => Math.round(c.totalDistance * 1e6);
   const rest = unique.filter((c) => c !== first)
-    .sort((a, b) => a.totalDistance - b.totalDistance || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    .sort((a, b) => um(a) - um(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   return [first, ...rest].map((c, rank) => ({
     orderedStops: c.orderedStops,
     waypoints: c.waypoints,
