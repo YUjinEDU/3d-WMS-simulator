@@ -106,13 +106,8 @@ export function populateZones({ group, ceiling, colliders, bounds, B, io, zone, 
     });
     stripeBox(lines, packX0, packX1, packZ0, packZ1, 0.09);
 
-    // Additional packing workstations along the north row (continuing from I/O tables)
-    const tableCount = Math.min(3, Math.floor((packX1 - packX0 - 3.6) / 2.7));
-    for (let i = 0; i < tableCount; i++) {
-      const tx = packX0 + 1.4 + i * 2.65;
-      place(group, makePackingTable(), tx, 0, packZ0 + 1.2);
-      colliders.push(aabb(tx - 1.0, tx + 1.0, packZ0 + 0.7, packZ0 + 1.7));
-    }
+    // Live B2B packing stations occupy the north row of this bay (placed by PackingStation.js).
+    colliders.push(aabb(packX0 + 0.5, packX1 - 2.4, packZ0 + 0.7, packZ0 + 2.0));
 
     // Gravity roller conveyor line feeding sealed cartons into a turntable stretch-wrapper
     const convZ = packZ0 + 4.1;

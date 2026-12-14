@@ -1,10 +1,12 @@
-// Unified deterministic discrete-event / fixed-step warehouse simulation core.
+// Unified deterministic discrete-event / fixed-step warehouse simulation core (Phase 6A + 6C).
 // Pure JS (zero Three.js dependency): runs identically headless in Node (sim_headless.js,
-// test_congestion.js, test_inventory.js) and behind the 3D browser renderer (Replay.js / Picking.js).
+// test_congestion.js) and directly behind the 3D browser renderer (Replay.js / Picking.js / PackingStation.js).
 //
 // Two-layer architecture:
-//   1. Physical layer: TRUE stock (inventory.js), physical walking/picking/totes/traffic (TrafficGrid.js),
-//      real demand-driven replenishment vehicles, packing/shipping stations.
+//   1. Physical layer: TRUE stock (inventory.js + physical Staging bin), physical walking/picking/totes/traffic
+//      (TrafficGrid.js), finite trolley pool, physical inbound truck -> Staging -> QC -> pallet-by-pallet put-away,
+//      narrow-aisle reach vehicles with battery drain & charging, multi-packer stations of 2 types (E-com + B2B)
+//      with consumable supplies, and omnichannel outbound chain to Shipping Bays A/B/C with carrier trucks.
 //   2. Information layer: WMS SYSTEM stock & Sentry-aligned entities/statuses (InformationLayer.js),
 //      device-channel commands (RF handheld, ring scanner, VMT, pack PC, supervisor desktop, paper, radio),
 //      and typed actor/supervisor messaging + audit log (MessageBus.js).
@@ -12,7 +14,6 @@
 const {
   RECEIPT_BATCH_SIZE,
   createInventory,
-  chooseFace,
   skuDemandAhead,
   planReplenishment,
   isFaceOnly,
@@ -20,14 +21,12 @@ const {
   needsUrgentFaceReceipt,
   pick,
   replenish,
-  batchReceive,
   batchReplenishTasks,
 } = require("../footwear/inventory");
 const {
   TROLLEY_CAPACITY,
   TROLLEY_TOTES,
   OrderToteAllocator,
-  pickDurationForY,
   planWaveRoute,
   batchStops,
 } = require("../footwear/routing");
@@ -48,9 +47,11 @@ const {
 const { MessageBus } = require("./MessageBus");
 const { InformationLayer } = require("./InformationLayer");
 
-const WALK_SPEED = 1.15; // DC research (B): 1.0-1.4 m/s with trolley (replaces old 1.65 m/s)
-const CARTONS_PER_PALLET = 8;
-const SMALL_PER_LARGE = 6;
+const FIXED_DT = 0.25; // Canonical fixed simulation tick (seconds) shared by browser & headless
+const WALK_SPEED = 1.15; // DC research (B): 1.0-1.4 m/s with trolley
+const FORKLIFT_SPEED = 2.4; // Narrow-aisle vehicle travel speed (m/s)
+const CARTONS_PER_PALLET = 8; // 2 layers x 4 shipping cartons per B2B store pallet
+const SMALL_PER_LARGE = 6; // 6 shoe boxes per B2B master carton
 
 function makePrng(seed = 9173) {
   let s = (seed >>> 0) || 1;
@@ -71,6 +72,30 @@ function expandOrderIds(waveId, lineCount, orderGroups) {
   return ids;
 }
 
+function moveAlongPath(agent, speed, dt) {
+  if (!agent.path || agent.pathIdx >= agent.path.length) return true;
+  let rem = speed * dt;
+  while (rem > 1e-5 && agent.pathIdx < agent.path.length) {
+    const tgt = agent.path[agent.pathIdx];
+    const dx = tgt.x - agent.x;
+    const dz = tgt.z - agent.z;
+    const d = Math.hypot(dx, dz);
+    if (d <= rem + 1e-4) {
+      agent.x = tgt.x;
+      agent.z = tgt.z;
+      if (d > 1e-4) agent.heading = Math.atan2(-dz, dx);
+      rem -= d;
+      agent.pathIdx++;
+    } else {
+      agent.x += (dx / d) * rem;
+      agent.z += (dz / d) * rem;
+      agent.heading = Math.atan2(-dz, dx);
+      rem = 0;
+    }
+  }
+  return agent.pathIdx >= agent.path.length;
+}
+
 class WarehouseSim {
   constructor({
     locs,
@@ -87,8 +112,10 @@ class WarehouseSim {
     pickCapacity = 36,
     caseCapacity = 28,
     pickerCount = 3,
+    packStationCount = 4,
     forkliftCount = 2,
     realism = {},
+    callbacks = {},
   }) {
     this.locs = locs;
     this.refs = refs;
@@ -100,15 +127,20 @@ class WarehouseSim {
     this.io = io;
     this.zone = zone;
     this.bounds = bounds;
-    this.doorZs = doorZs || [io.z];
+    this.doorZs = doorZs && doorZs.length >= 3
+      ? doorZs
+      : [io.z - 20, io.z - 14, io.z - 8];
     this.pickCapacity = pickCapacity;
     this.caseCapacity = caseCapacity;
     this.pickerCount = Math.max(1, Math.min(8, pickerCount));
+    this.packStationCount = Math.max(1, Math.min(8, packStationCount));
     this.forkliftCount = Math.max(1, Math.min(2, forkliftCount));
     this.config = buildDefaultParams(realism);
+    this.callbacks = callbacks || {};
 
     this.traffic = new TrafficGrid({ supportPoints, T, io, zone, bounds, doorZs: this.doorZs });
     this.bus = new MessageBus({ maxHistory: 350 });
+
     // Precompute true total line count per real Customer_Order.csv order across all waves (for omnichannel classification)
     this.orderTotalLines = new Map();
     for (const w of waves) {
@@ -118,7 +150,70 @@ class WarehouseSim {
         this.orderTotalLines.set(k, (this.orderTotalLines.get(k) || 0) + qty);
       }
     }
+
+    // Derive physical zone anchors purely from CAD bounds/io/zone/doorZs (never hard-coded metres)
+    this.anchors = this.computeAnchors();
     this.reset();
+  }
+
+  computeAnchors() {
+    const B = this.bounds;
+    const z = this.zone;
+    const bayAZ = this.doorZs[0];
+    const bayBZ = this.doorZs[1];
+    const bayCZ = this.doorZs[2];
+    const offZ0 = B.south - 7.2;
+    const seZ0 = Math.max(z.z0, this.io.z + 2.4);
+    const seZ1 = offZ0 - 2.8;
+    const chgZ0 = seZ0 + (seZ1 - seZ0) * 0.56 + 1.6;
+
+    // 8 dynamic receiving staging slots right north of Dock A (open apron, zero static prop overlap)
+    const stagingSlots = [];
+    for (let row = 0; row < 2; row++) {
+      for (let col = 0; col < 4; col++) {
+        stagingSlots.push({
+          x: B.east - 4.0 - col * 1.7,
+          z: bayAZ - 0.8 - row * 1.9,
+        });
+      }
+    }
+
+    // 4 parcel roll-cage positions in Bay A south lane
+    const bayACageSlots = [0, 1, 2, 3].map((j) => ({
+      x: B.east - 4.0 - j * 1.7,
+      z: bayAZ + 0.85,
+    }));
+
+    // 8 packing station coordinates (4 primary across the north packing bay: 2 E-com + 2 B2B, + 4 south overflow)
+    const packTables = [
+      { x: z.x0 + 2.4, z: z.z0 + 1.4 },
+      { x: z.x0 + 7.2, z: z.z0 + 1.4 },
+      { x: z.x0 + 12.6, z: z.z0 + 1.4 },
+      { x: z.x0 + 17.8, z: z.z0 + 1.4 },
+      { x: z.x0 + 2.4, z: z.z0 + 4.4 },
+      { x: z.x0 + 7.2, z: z.z0 + 4.4 },
+      { x: z.x0 + 12.6, z: z.z0 + 4.4 },
+      { x: z.x0 + 17.8, z: z.z0 + 4.4 },
+    ];
+
+    // Battery charger slots in east south-wing charging bay
+    const chargerSlots = [
+      { x: B.east - 8.4, z: chgZ0 + 2.0 },
+      { x: B.east - 8.4, z: chgZ0 + 5.2 },
+    ];
+
+    return {
+      dockA: { x: B.east - 1.5, z: bayAZ },
+      dockB: { x: B.east - 1.5, z: bayBZ },
+      dockC: { x: B.east - 1.5, z: bayCZ },
+      stagingSlots,
+      bayACageSlots,
+      bayBPalletBuild: { x: B.east - 5.7, z: bayBZ - 0.8 },
+      bayCPalletBuild: { x: B.east - 5.7, z: bayCZ - 0.8 },
+      packTables,
+      chargerSlots,
+      eastHighwayX: B.east - 11.2,
+    };
   }
 
   channelForOrder(orderId) {
@@ -128,35 +223,65 @@ class WarehouseSim {
 
   setRealismConfig(patch) {
     this.config = { ...this.config, ...patch };
+    if (this.wms) this.wms.config = this.config;
+    if (patch.orderProfile !== undefined) this.refreshPackStationTypes();
   }
 
   setPickerCount(n) {
     this.pickerCount = Math.max(1, Math.min(8, Math.round(Number(n) || 1)));
   }
 
+  setPackStationCount(n) {
+    this.packStationCount = Math.max(1, Math.min(8, Math.round(Number(n) || 1)));
+    this.refreshPackStationTypes();
+  }
+
+  refreshPackStationTypes() {
+    if (!this.packStations) return;
+    const n = this.packStationCount;
+    const mode = this.config.orderProfile || "omnichannel";
+    const ecomCount = mode === "ecom" ? n : mode === "b2b_store" ? 0 : (n === 1 ? 0 : Math.ceil(n / 2));
+    for (let i = 0; i < this.packStations.length; i++) {
+      const st = this.packStations[i];
+      st.enabled = i < n;
+      if (mode === "ecom") st.stationType = "ecom";
+      else if (mode === "b2b_store") st.stationType = "b2b";
+      else if (n === 1) st.stationType = "mixed";
+      else st.stationType = i < ecomCount ? "ecom" : "b2b";
+      st.reassignedTo = null;
+    }
+  }
+
   reset() {
     this.simTime = 0;
+    this._accum = 0;
     this.tickCount = 0;
     this.rng = makePrng(this.config.seed || 9173);
     this.traffic.reset();
     this.bus.reset();
 
-    // Physical Layer TRUE stock
+    // Physical Layer TRUE stock (racks + physical Staging bin)
     this.trueInventory = createInventory(this.locs, this.refs, this.demand, this.config.seed || 9173, {
       pickCapacity: this.pickCapacity,
       caseCapacity: this.caseCapacity,
     });
+    this.stagingUnits = 0; // Exact pairs physically sitting in Receiving Staging (conserved!)
+    this.incomingReserved = new Map(); // cell -> pairs manifested on truck/staging not yet placed on shelf
+
     // Information Layer WMS SYSTEM stock & Sentry entities
     this.wms = new InformationLayer(this.trueInventory, this.bus, this.rng, this.config);
 
     // Actors with roles & devices
     this.supervisor = { id: "SUP1", role: ROLES.SUPERVISOR, deviceId: "SUP-PC-1", deviceType: DEVICE_TYPES.SUPERVISOR_DESKTOP };
     this.receiver = { id: "RCV1", role: ROLES.RECEIVER, deviceId: "RF-RCV-1", deviceType: DEVICE_TYPES.RF_HANDHELD };
-    this.packer = { id: "PK1", role: ROLES.PACKER, deviceId: "PACK-PC-1", deviceType: DEVICE_TYPES.PACK_PC };
-    this.shipper = { id: "SHP1", role: ROLES.SHIPPER, deviceId: "PACK-PC-2", deviceType: DEVICE_TYPES.PACK_PC };
+    this.shipper = { id: "SHP1", role: ROLES.SHIPPER, deviceId: "PACK-PC-SHP", deviceType: DEVICE_TYPES.PACK_PC };
 
+    // Finite trolley pool at I/O
+    this.trolleysInUse = 0;
+    this.trolleyWaits = 0;
+
+    // 8 picker agents (up to pickerCount active concurrently)
     this.pickers = Array.from({ length: 8 }, (_, i) => {
-      // Batt & Gallino 2018 (A): N(1, 0.1) clipped to +-20%; optional new/trainee picker 25-40% slower
       const isNewPicker = this.config.includeNewPicker && (i === 3 || i === 7);
       const speedFactor = this.config.humanVariance
         ? (isNewPicker
@@ -164,6 +289,7 @@ class WarehouseSim {
           : sampleNormalClipped(this.rng, 1.0, this.config.pickerSpeedSd || 0.10, 0.80, 1.20))
         : 1.0;
       const dev = i % 2 === 0 ? DEVICE_TYPES.RF_HANDHELD : DEVICE_TYPES.RING_SCANNER;
+      const spot = i === 0 ? this.io : this.traffic.ioQueueSpot(i);
       return {
         id: "P" + (i + 1),
         index: i,
@@ -176,8 +302,12 @@ class WarehouseSim {
         pickFactor: speedFactor,
         active: false,
         phase: "idle", // "idle" | "setup" | "travel" | "transfer" | "queue_unload" | "unload" | "break"
-        x: this.io.x,
-        z: this.io.z,
+        x: spot.x,
+        z: spot.z,
+        heading: 0,
+        stride: 0,
+        walkedDistance: 0,
+        plannedDistance: 0,
         waypoints: [],
         orderedStops: [],
         step: 0,
@@ -186,12 +316,17 @@ class WarehouseSim {
         setupDuration: 0,
         pickDuration: 12.0,
         pickComponents: { search: 6, touch: 3.5, scan: 2.5 },
+        unloadDuration: 10.0,
+        pickedCurrent: false,
         retryPending: false,
-        // Shift break schedule (Korean Labour Standards Act: 30 min per 4 h -> ~82-85% utilization)
+        isBlocked: false,
+        blockedReason: "",
         nextBreakAt: 4200 + i * 260,
         breakCount: 0,
         breakRemaining: 0,
         waveId: null,
+        waveTotalLines: 0,
+        waveShortCount: 0,
         batchId: null,
         stopTaskMap: null,
         pickedCells: [],
@@ -202,72 +337,207 @@ class WarehouseSim {
       };
     });
 
-    // de Koster (2007) time breakdown accumulators across active picker time (excluding shift breaks)
+    // de Koster (2007) time breakdown accumulators
     this.timeSplit = {
       travel: 0,
       search: 0,
-      pick: 0,    // touch/reach + scan/confirm
-      setup: 0,   // wave start: pick list, trolley, PDA login
-      other: 0,   // unload, short re-search, retries
-      wait: 0,    // congestion wait
+      pick: 0,
+      setup: 0,
+      other: 0,
+      wait: 0,
       breakTime: 0,
     };
     this.routeDeviations = 0;
 
-    // Real demand-driven replenishment & receiving forklifts
-    this.forklifts = Array.from({ length: this.forkliftCount }, (_, i) => ({
-      id: "FL" + (i + 1),
-      index: i,
-      role: ROLES.REPLENISHER,
-      deviceId: `VMT-FL${i + 1}`,
-      deviceType: DEVICE_TYPES.VEHICLE_TERMINAL,
-      active: false,
-      service: null, // null | "replenish" | "receive"
-      phase: "idle", // "idle" | "wait_aisle" | "working"
-      tasks: [],
-      batchKeys: [],
-      aisleId: null,
-      x: this.bounds ? this.bounds.east - 6 : this.io.x + 15,
-      z: this.doorZs[0] || this.io.z,
+    // 2 narrow-aisle replenishment / put-away vehicles with battery drain & charging
+    this.forklifts = Array.from({ length: this.forkliftCount }, (_, i) => {
+      const home = this.anchors.chargerSlots[i % this.anchors.chargerSlots.length];
+      return {
+        id: "FL" + (i + 1),
+        index: i,
+        role: ROLES.REPLENISHER,
+        deviceId: `VMT-FL${i + 1}`,
+        deviceType: DEVICE_TYPES.VEHICLE_TERMINAL,
+        active: false,
+        service: null, // null | "replenish" | "putaway" | "charge"
+        phase: "idle", // "idle" | "to_pickup" | "wait_aisle" | "to_drop" | "lift" | "to_charger" | "charging"
+        tasks: [],
+        pallet: null,
+        aisleId: null,
+        lockedAisles: new Set(),
+        x: home.x,
+        z: home.z,
+        heading: Math.PI,
+        liftY: 0.12,
+        targetLiftY: 0.12,
+        carrying: null, // null | "case" | "pallet"
+        path: [],
+        pathIdx: 0,
+        elapsed: 0,
+        duration: 4.0,
+        isBlocked: false,
+        blockedReason: "",
+        batteryPct: i === 0 ? 100 : 74, // staggered start so opportunity charging occurs naturally
+        tripsDone: 0,
+        putawaysDone: 0,
+        chargingEvents: 0,
+      };
+    });
+
+    // Inbound truck & physical Receiving Staging pallets (Sentry "Staging" bin)
+    this.stagingPallets = []; // active pallets sitting in staging or in transit
+    this.putawayQueue = []; // staging pallets that passed QC and await FL put-away
+    this.nextPalletId = 1;
+    this.putawaysCompleted = 0;
+    this.dockToStockSum = 0;
+    this.inboundTruck = {
+      state: "away", // "away" | "docking" | "unloading" | "departing"
+      x: this.bounds.east + 16,
+      z: this.anchors.dockA.z,
       elapsed: 0,
-      duration: 8.0,
-      tripsDone: 0,
-    }));
+      unloadTimer: 0,
+      pendingPallets: [],
+      palletsTotal: 0,
+      palletsUnloaded: 0,
+      poId: null,
+      late: false,
+      urgentFace: false,
+    };
 
     // Wave & replenishment queues
     this.waveCursor = 0;
     this.releasedWaves = 0;
     this.pendingBatches = [];
+    this.activeWaves = new Map();
     this.reserved = new Map();
     this.replenishQueue = [];
     this.pendingReceiptSkus = new Set();
     this.pendingBetweenWaveReceipt = false;
     this.supervisorTimer = 0;
+    this.stepping = false;
+    this.stepDispatched = false;
 
-    // Packing & shipping state
+    // Multi-packer staffed area (up to 8 stations, 2 types: E-com parcel vs B2B store carton)
+    this.packStations = Array.from({ length: 8 }, (_, i) => {
+      const tbl = this.anchors.packTables[i];
+      return {
+        id: "PK" + (i + 1),
+        index: i,
+        role: ROLES.PACKER,
+        deviceId: `PACK-PC-${i + 1}`,
+        deviceType: DEVICE_TYPES.PACK_PC,
+        enabled: i < this.packStationCount,
+        stationType: "b2b", // set by refreshPackStationTypes()
+        reassignedTo: null,
+        x: tbl.x,
+        z: tbl.z,
+        packerZ: tbl.z + 0.78,
+        activeJob: null, // { orderId, channel, count, elapsed, duration, rework }
+        idleSince: 0,
+        busyTime: 0,
+        ordersPacked: 0,
+        unitsPacked: 0,
+      };
+    });
+    this.refreshPackStationTypes();
+
+    // Packing queues separated by inferred omnichannel stream + consumable supplies
     this.packing = {
-      orderQueues: new Map(), // orderId -> { orderId, count }
-      orderOrder: [],
-      activeJob: null,
+      ecomQueues: new Map(), // orderId -> { orderId, count, channel: "ecom" }
+      ecomOrder: [],
+      b2bQueues: new Map(),  // orderId -> { orderId, count, channel: "b2b" }
+      b2bOrder: [],
       waitingBoxes: 0,
+      ecomPacked: 0,
+      b2bPacked: 0,
       cartonsPacked: 0,
-      cartonsOnPallet: 0,
-      palletOrders: new Set(),
       palletsShipped: 0,
-      dispatchTimer: 0,
+      supplies: {
+        cartons: this.config.supplyCartonsInit || 120,
+        pallets: this.config.supplyPalletsInit || 20,
+        filmRolls: 12,
+        refills: 0,
+        refillTimer: 0,
+      },
+    };
+
+    // Omnichannel Outbound Chain: Bay A (E-com parcel roll cages), Bay B (B2B store pallets + trailer), Bay C (overflow)
+    this.outbound = {
+      bayA: {
+        parcelsInCage: 0,
+        cageOrders: new Set(),
+        cagesReady: 0,
+        readyCageOrders: [], // array of Set(orderId)
+        cagesLoaded: 0,
+        cartonsTotal: 0,
+        nextPickupAt: 1200, // illustrative periodic carrier A pickup
+        pickupInterval: 2400,
+        truck: { state: "away", x: this.bounds.east + 16, z: this.anchors.dockA.z, elapsed: 0, loadingCount: 0, late: false },
+      },
+      bayB: {
+        cartonsOnPallet: 0,
+        palletOrders: new Set(),
+        wrapTimer: 0,
+        wrapping: false,
+        wrappedPalletsReady: 0,
+        readyPalletOrders: [], // array of Set(orderId)
+        palletsLoaded: 0,
+        cartonsTotal: 0,
+        nextPickupAt: 1500, // illustrative periodic store delivery carrier B
+        pickupInterval: 2700,
+        shuttle: {
+          active: false,
+          phase: "idle", // "idle" | "move" | "load"
+          elapsed: 0,
+          x: this.anchors.bayBPalletBuild.x,
+          z: this.anchors.bayBPalletBuild.z,
+          heading: -Math.PI / 2,
+          carryingOrders: [],
+        },
+        truck: { state: "away", x: this.bounds.east + 16, z: this.anchors.dockB.z, elapsed: 0, loadedThisTrip: 0, late: false },
+      },
+      bayC: {
+        itemsWaiting: 0,
+        waitingOrders: new Set(),
+        cartonsTotal: 0,
+        loadsShipped: 0,
+        nextPickupAt: 2100,
+        pickupInterval: 3000,
+        truck: { state: "away", x: this.bounds.east + 16, z: this.anchors.dockC.z, elapsed: 0, late: false },
+      },
+      trucksDeparted: 0,
+      onTimeDepartures: 0,
+      rolledOverCartons: 0,
     };
 
     // Aggregate timing metrics
     this.completedTrips = 0;
     this.completedWaves = 0;
+    this.totalWaveDistance = 0;
+    this.lastWaveDistance = 0;
     this.totalIdealTime = 0;
     this.totalActualTime = 0;
+    this.lastWaveIdeal = 0;
+    this.lastWaveActual = 0;
+    this.lastWaveInfo = null;
     this.totalUnloadedBoxes = 0;
     this.maxStall = 0;
     this.lastProgressTime = 0;
   }
 
-  // Reserve a physical face cell accounting for active multi-picker reservations.
+  // Advance by arbitrary elapsed time using canonical FIXED_DT = 0.25 s ticks (bit-exact browser/headless parity).
+  advance(dt) {
+    if (dt <= 0) return 0;
+    this._accum += dt;
+    let ticks = 0;
+    while (this._accum >= FIXED_DT - 1e-9) {
+      this._accum = Math.max(0, this._accum - FIXED_DT);
+      this.step(FIXED_DT);
+      ticks++;
+    }
+    return ticks;
+  }
+
   reserveFace(key) {
     const group = this.trueInventory.sku.get(key);
     if (!group) return null;
@@ -305,7 +575,11 @@ class WarehouseSim {
     this.replenishQueue.push(task);
   }
 
-  // Check if an inbound receipt truck is due between waves (never mid-pick).
+  hasPendingUrgentFacePutaway() {
+    if (this.inboundTruck.state !== "away" && this.inboundTruck.urgentFace) return true;
+    return this.stagingPallets.some((p) => p.isFaceOnly && p.status !== "done");
+  }
+
   checkBetweenWaveReceipt() {
     const nextWave = this.waves[this.waveCursor];
     let urgentFace = false;
@@ -313,6 +587,13 @@ class WarehouseSim {
       const nextNeed = skuDemandAhead(this.waves, this.skus, this.waveCursor, 1);
       for (const [key, need] of nextNeed) {
         if (!isFaceOnly(this.trueInventory, key)) continue;
+        // Skip if a pallet for this SKU is already on the truck or in staging
+        const inPipe = this.stagingPallets.some((p) => p.skuKey === key && p.status !== "done") ||
+          this.inboundTruck.pendingPallets.some((p) => p.skuKey === key);
+        if (inPipe) {
+          urgentFace = true;
+          continue;
+        }
         if (needsUrgentFaceReceipt(this.trueInventory, key, need)) {
           this.pendingReceiptSkus.add(key);
           urgentFace = true;
@@ -321,7 +602,7 @@ class WarehouseSim {
         }
       }
     }
-    return urgentFace || this.pendingReceiptSkus.size >= RECEIPT_BATCH_SIZE;
+    return { needed: urgentFace || this.pendingReceiptSkus.size >= RECEIPT_BATCH_SIZE, urgentFace };
   }
 
   // Explicit Supervisor Order Release hook (called automatically if config.autoRelease, or manually from UI).
@@ -346,6 +627,20 @@ class WarehouseSim {
     const stops = [];
     let shortCount = 0;
 
+    // Pre-register total expected lines per SO in this wave so multi-batch orders stay OPEN until all batches resolve
+    const expectedByOrder = new Map();
+    for (let i = 0; i < lineSkuIds.length; i++) {
+      const oid = orderIds[i];
+      expectedByOrder.set(oid, (expectedByOrder.get(oid) || 0) + 1);
+    }
+    for (const [oid, cnt] of expectedByOrder) {
+      this.wms.registerOrderExpectedLines(oid, cnt, {
+        waveId,
+        channel: this.channelForOrder(oid),
+        simTime: this.simTime,
+      });
+    }
+
     for (let i = 0; i < lineSkuIds.length; i++) {
       const key = this.skus[lineSkuIds[i]];
       const orderId = orderIds[i];
@@ -357,7 +652,6 @@ class WarehouseSim {
         if (isFaceOnly(this.trueInventory, key) && needsReceipt(this.trueInventory, key, waveNeed.get(key) || 1)) {
           this.pendingReceiptSkus.add(key);
         }
-        // Record short on SO, spawn -BO backorder in WAITING_STOCK, send alert & queue cycle count
         const grp = this.trueInventory.sku.get(key);
         const faceCell = grp && grp.face.length ? grp.face[0] : null;
         const verbalOnly = this.config.enabled && Boolean(faceCell) && this.rng() < (this.config.verbalReportOnlyProb || 0);
@@ -377,21 +671,36 @@ class WarehouseSim {
       }
       stops.push({
         loc: cell.loc,
-        slot: { x: cell.loc.sx, y: cell.loc.slotY !== undefined ? cell.loc.slotY : (cell.loc.level === 1 ? 0.65 : 1.75) },
+        slot: { x: cell.loc.sx, y: cell.loc.level === 1 ? 0.65 : 1.75 },
         cell,
         orderId,
         aisleZ: this.T.z(cell.loc.aisleY),
       });
     }
 
+    const totalLines = lineSkuIds.length;
     if (!stops.length) {
       this.completedWaves++;
+      this.lastWaveDistance = 0;
+      this.lastWaveInfo = { waveId, date, done: totalLines, total: totalLines, short: shortCount, dist: 0, ideal: 0, actual: 0 };
       return true;
     }
 
     const batches = batchStops(stops, TROLLEY_CAPACITY, TROLLEY_TOTES);
+    const tracker = {
+      waveId,
+      date,
+      totalLines,
+      pickedLines: 0,
+      shortLines: shortCount,
+      plannedDistance: 0,
+      idealTime: 0,
+      actualTime: 0,
+      pendingTrips: batches.length,
+    };
+    this.activeWaves.set(waveId, tracker);
     for (const batch of batches) {
-      this.pendingBatches.push({ waveId, date, totalLines: lineSkuIds.length, shortCount, stops: batch });
+      this.pendingBatches.push({ waveId, date, totalLines, shortCount, tracker, stops: batch });
     }
     return true;
   }
@@ -409,22 +718,28 @@ class WarehouseSim {
     this.tickCount++;
     this.simTime += dt;
 
-    // 1. Supervisor loop: order release, message acks, verbal radio entry, cycle counts & adjustment approval
+    // 1. Supervisor loop: acks, verbal radio entry, cycle counts, adjustments & dynamic packer rebalancing
     this.stepSupervisor(dt);
 
-    // 2. Dispatch released wave batches to idle pickers (pauses during between-waves inbound receipt)
+    // 2. Inbound truck docking & pallet-by-pallet unloading onto Receiving Staging + QC timer
+    this.stepInbound(dt);
+
+    // 3. Dispatch released wave batches to idle pickers (finite trolley pool + urgent face-receipt guard)
     this.stepDispatch();
 
-    // 3. Real demand-driven replenishment & inbound receiving forklifts (strict aisle safety lock!)
+    // 4. Narrow-aisle vehicles: interleaved Staging put-away, demand-driven replenishment & battery charging
     this.stepForklifts(dt);
 
-    // 4. Advance physical & information layers for all active pickers
+    // 5. Advance physical & information layers for all active pickers
     this.stepPickers(dt);
 
-    // 5. Packing verification, cartonization, and outbound shipping fulfillment
+    // 6. Multi-packer staffed stations (E-com parcel + B2B carton) + consumable supplies
     this.stepPacking(dt);
 
-    // 6. Deterministic deadlock guard
+    // 7. Omnichannel Outbound chain (Bay A parcel roll cages, Bay B store pallets + trailer, Bay C overflow)
+    this.stepOutbound(dt);
+
+    // 8. Deterministic deadlock guard
     this.traffic.detectAndResolveDeadlocks();
   }
 
@@ -433,14 +748,12 @@ class WarehouseSim {
     if (this.supervisorTimer < 12.0) return;
     this.supervisorTimer = 0;
 
-    // Acknowledge pending messages
     for (const msg of [...this.bus.pendingMessages.values()]) {
       if (msg.toActor === this.supervisor.id && this.simTime - msg.simTime >= 5.0) {
         this.bus.ackMessage(msg.id, this.supervisor.id, this.simTime);
       }
     }
 
-    // Enter any off-system verbal/radio short reports into WMS -> create cycle count
     if (this.wms.verbalPending.length) {
       const item = this.wms.verbalPending.shift();
       if (item.cell) this.wms.createCycleCount(item.cell, this.simTime, item.msgId);
@@ -452,7 +765,6 @@ class WarehouseSim {
       );
     }
 
-    // Execute up to 2 pending cycle counts per supervisor cycle (reconciling physical vs system drift!)
     let countsDone = 0;
     for (const cc of this.wms.cycleCounts.values()) {
       if (cc.status !== CYCLE_COUNT_STATUS.PENDING) continue;
@@ -460,36 +772,282 @@ class WarehouseSim {
       if (++countsDone >= 2) break;
     }
 
-    // Approve pending CYCLE_COUNT / DAMAGE adjustments (brings inventory accuracy back up)
     let approved = 0;
     for (const adj of this.wms.adjustments.values()) {
       if (adj.status !== ADJUSTMENT_STATUS.PENDING) continue;
       this.wms.cmdApproveAdjustment(this.supervisor, adj.id, this.simTime);
       if (++approved >= 3) break;
     }
+
+    // Dynamic supervisor rebalancing between E-com and B2B packing stations when one queue builds
+    const pk = this.packing;
+    if (this.packStationCount >= 2 && (this.config.orderProfile || "omnichannel") === "omnichannel") {
+      const ecomQ = pk.ecomOrder.length;
+      const b2bQ = pk.b2bOrder.length;
+      for (const st of this.packStations) {
+        if (!st.enabled || st.activeJob) continue;
+        if (st.stationType === "ecom" && ecomQ === 0 && b2bQ >= 4 && st.reassignedTo !== "b2b" && this.simTime - st.idleSince >= 15) {
+          st.reassignedTo = "b2b";
+          this.bus.recordSupervisorIntervention(
+            this.simTime,
+            this.supervisor.id,
+            "rebalance_packer",
+            `Reassigned ${st.id} (E-com -> B2B) to clear ${b2bQ}-order backlog`
+          );
+        } else if (st.stationType === "b2b" && b2bQ === 0 && ecomQ >= 4 && st.reassignedTo !== "ecom" && this.simTime - st.idleSince >= 15) {
+          st.reassignedTo = "ecom";
+          this.bus.recordSupervisorIntervention(
+            this.simTime,
+            this.supervisor.id,
+            "rebalance_packer",
+            `Reassigned ${st.id} (B2B -> E-com) to clear ${ecomQ}-order backlog`
+          );
+        } else if (st.reassignedTo && ((st.stationType === "ecom" && ecomQ > 0) || (st.stationType === "b2b" && b2bQ > 0))) {
+          st.reassignedTo = null;
+        }
+      }
+    }
+  }
+
+  // Build physical inbound pallets for a truck manifest and dock at Dock A.
+  startInboundTruck(keys, urgentFace = false) {
+    if (this.inboundTruck.state !== "away") return false;
+    const pallets = [];
+    const manifestSkuPairs = [];
+
+    // Put face-only SKUs first so urgent pick faces get stocked before reserve put-aways
+    const orderedKeys = [...keys].sort((a, b) => {
+      const fa = isFaceOnly(this.trueInventory, a) ? 0 : 1;
+      const fb = isFaceOnly(this.trueInventory, b) ? 0 : 1;
+      return fa - fb;
+    });
+
+    for (const k of orderedKeys) {
+      const g = this.trueInventory.sku.get(k);
+      if (!g) continue;
+      const faceOnly = !g.reserve.length && g.face.length > 0;
+      const targets = faceOnly ? g.face : g.reserve;
+      let cells = [];
+      let sum = 0;
+      for (const c of targets) {
+        const res = this.incomingReserved.get(c) || 0;
+        const avail = c.max - c.qty - res;
+        if (avail <= 0) continue;
+        this.incomingReserved.set(c, res + avail);
+        cells.push({ cell: c, qty: avail });
+        sum += avail;
+        // Split very large receipts into <= 36-pair physical pallets
+        if (sum >= 36) {
+          pallets.push({
+            id: "STG-" + (this.nextPalletId++),
+            skuKey: k,
+            cells,
+            totalQty: sum,
+            isFaceOnly: faceOnly,
+            targetLoc: cells[0].cell.loc,
+            targetLevel: cells[0].cell.loc.level,
+            status: "on_truck",
+            arrivedAt: 0,
+            qcRemaining: 0,
+            slotIdx: -1,
+            x: this.anchors.dockA.x,
+            z: this.anchors.dockA.z,
+          });
+          manifestSkuPairs.push({ skuKey: k, qty: sum });
+          cells = [];
+          sum = 0;
+        }
+      }
+      if (sum > 0) {
+        pallets.push({
+          id: "STG-" + (this.nextPalletId++),
+          skuKey: k,
+          cells,
+          totalQty: sum,
+          isFaceOnly: faceOnly,
+          targetLoc: cells[0].cell.loc,
+          targetLevel: cells[0].cell.loc.level,
+          status: "on_truck",
+          arrivedAt: 0,
+          qcRemaining: 0,
+          slotIdx: -1,
+          x: this.anchors.dockA.x,
+          z: this.anchors.dockA.z,
+        });
+        manifestSkuPairs.push({ skuKey: k, qty: sum });
+      }
+    }
+
+    this.pendingReceiptSkus.clear();
+    if (!pallets.length) {
+      this.pendingBetweenWaveReceipt = false;
+      return false;
+    }
+
+    const late = this.config.enabled && this.rng() < (this.config.truckLateProb || 0);
+    if (late) this.wms.metrics.lateTrucks++;
+    const varianceShort = this.config.enabled && this.rng() < (this.config.asnMismatchProb || 0) ? 1 : 0;
+    const po = this.wms.cmdReceivePo(this.receiver, { skuPairs: manifestSkuPairs, varianceShort, simTime: this.simTime });
+    this.trueInventory.kpi.receipts++;
+
+    this.inboundTruck = {
+      state: "docking",
+      x: this.bounds.east + 14,
+      z: this.anchors.dockA.z,
+      elapsed: 0,
+      unloadTimer: 0,
+      pendingPallets: pallets,
+      palletsTotal: pallets.length,
+      palletsUnloaded: 0,
+      poId: po.id,
+      late,
+      urgentFace,
+    };
+    return true;
+  }
+
+  allocateStagingSlot() {
+    const used = new Set(this.stagingPallets.filter((p) => p.status !== "done").map((p) => p.slotIdx));
+    for (let i = 0; i < this.anchors.stagingSlots.length; i++) {
+      if (!used.has(i)) return i;
+    }
+    return this.stagingPallets.length % this.anchors.stagingSlots.length;
+  }
+
+  stepInbound(dt) {
+    const tr = this.inboundTruck;
+    const dockX = this.bounds.east + 3.2;
+
+    if (tr.state === "docking") {
+      tr.elapsed += dt;
+      const dockDur = tr.late ? 14.0 : 4.0;
+      const u = Math.min(1, tr.elapsed / dockDur);
+      tr.x = this.bounds.east + 14 - (14 - 3.2) * u;
+      if (u >= 1) {
+        tr.state = "unloading";
+        tr.elapsed = 0;
+        tr.unloadTimer = 0;
+      }
+    } else if (tr.state === "unloading") {
+      tr.x = dockX;
+      tr.unloadTimer += dt;
+      // Unload pallet by pallet into Receiving Staging (paced so Staging fills visibly & conserves pairs)
+      const secPerPallet = Math.max(4.0, Math.min(18.0, 240 / Math.max(12, this.config.inboundUnloadRate || 24)));
+      if (tr.unloadTimer >= secPerPallet && tr.pendingPallets.length) {
+        tr.unloadTimer = 0;
+        const pal = tr.pendingPallets.shift();
+        const slotIdx = this.allocateStagingSlot();
+        const slot = this.anchors.stagingSlots[slotIdx];
+        pal.slotIdx = slotIdx;
+        pal.x = slot.x;
+        pal.z = slot.z;
+        pal.arrivedAt = this.simTime;
+        pal.status = "qc";
+        pal.qcRemaining = pal.isFaceOnly ? 6.0 : sampleTriangular(this.rng, 10.0, 18.0, 32.0);
+
+        // Exact conservation: stock physically enters Staging (shelf qty NOT yet modified!)
+        this.trueInventory.kpi.received += pal.totalQty;
+        this.stagingUnits += pal.totalQty;
+        this.stagingPallets.push(pal);
+        tr.palletsUnloaded++;
+
+        this.bus.logEvent({
+          simTime: this.simTime,
+          type: "staging.unloaded",
+          layer: "physical",
+          entityType: "pallet",
+          entityId: pal.id,
+          actorId: this.receiver.id,
+          detail: `${pal.id} (${pal.totalQty} pairs of ${pal.skuKey}) unloaded to Staging for QC -> ${pal.targetLoc.id}`,
+        });
+      }
+      if (!tr.pendingPallets.length) {
+        tr.state = "departing";
+        tr.elapsed = 0;
+      }
+    } else if (tr.state === "departing") {
+      tr.elapsed += dt;
+      const u = Math.min(1, tr.elapsed / 6.0);
+      tr.x = dockX + u * 14;
+      if (u >= 1) {
+        tr.state = "away";
+        tr.urgentFace = false;
+        this.pendingBetweenWaveReceipt = false;
+      }
+    }
+
+    // Advance QC/LPN inspection timer on pallets waiting in Receiving Staging
+    for (const pal of this.stagingPallets) {
+      if (pal.status !== "qc") continue;
+      pal.qcRemaining -= dt;
+      if (pal.qcRemaining <= 0) {
+        pal.status = "ready";
+        this.putawayQueue.push(pal);
+        this.bus.logEvent({
+          simTime: this.simTime,
+          type: "staging.qc_passed",
+          layer: "info",
+          entityType: "pallet",
+          entityId: pal.id,
+          actorId: this.receiver.id,
+          detail: `${pal.id} QC/LPN passed -> queued for put-away to ${pal.targetLoc.id} (L${pal.targetLevel})`,
+        });
+      }
+    }
+    // Prune completed pallets
+    if (this.stagingPallets.length > 16) {
+      this.stagingPallets = this.stagingPallets.filter((p) => p.status !== "done");
+    }
   }
 
   stepDispatch() {
-    const anyReceiving = this.forklifts.some((fl) => fl.service === "receive");
-    if (anyReceiving || this.pendingBetweenWaveReceipt) return;
+    // Pause new wave dispatch ONLY while an urgent face-only receipt is unloading or awaiting face put-away,
+    // or while waiting for pickers to clear before docking a between-waves inbound truck.
+    if (this.hasPendingUrgentFacePutaway()) return;
+    if (this.pendingBetweenWaveReceipt) {
+      if (this.activePickerCount() === 0 && this.inboundTruck.state === "away" && this.pendingReceiptSkus.size > 0) {
+        const chk = this.checkBetweenWaveReceipt();
+        this.startInboundTruck([...this.pendingReceiptSkus], chk.urgentFace);
+      }
+      if (this.pendingBetweenWaveReceipt || this.hasPendingUrgentFacePutaway()) return;
+    }
 
-    while (this.activePickerCount() < this.pickerCount) {
+    const limit = this.stepping ? 1 : this.pickerCount;
+    const poolMax = this.config.trolleyPoolSize || 8;
+
+    while (this.activePickerCount() < limit) {
       if (!this.pendingBatches.length) {
-        if (!this.config.autoRelease) break;
-        if (this.checkBetweenWaveReceipt()) {
+        if (this.stepping && this.stepDispatched) break;
+        if (!this.stepping && !this.config.autoRelease) break;
+        const chk = this.checkBetweenWaveReceipt();
+        if (chk.needed && this.inboundTruck.state === "away" && this.pendingReceiptSkus.size > 0) {
           this.pendingBetweenWaveReceipt = true;
+          if (this.activePickerCount() === 0) {
+            this.startInboundTruck([...this.pendingReceiptSkus], chk.urgentFace);
+          }
           break;
         }
         if (!this.releaseNextWave(this.supervisor)) break;
-        if (!this.pendingBatches.length) continue;
+        if (this.stepping) this.stepDispatched = true;
+        if (!this.pendingBatches.length) {
+          if (this.stepping) break;
+          continue;
+        }
       }
 
-      const p = this.pickers.slice(0, this.pickerCount).find((x) => !x.active && x.phase !== "break");
+      const p = this.pickers.slice(0, limit).find((x) => !x.active && x.phase !== "break");
       if (!p) break;
 
-      const { waveId, stops } = this.pendingBatches.shift();
+      // Finite trolley pool check at I/O
+      if (this.trolleysInUse >= poolMax) {
+        this.trolleyWaits++;
+        break;
+      }
+
+      const { waveId, totalLines, shortCount, tracker, stops } = this.pendingBatches.shift();
       const drop = this.traffic.packingQueueSpot(p.index % 3);
       const route = planWaveRoute(stops, this.supportPoints, this.T, this.io, { x: drop.x, z: drop.z });
+
       // ~5% of tours deviate slightly from planned sequence (Leroy et al. 2025, grade B)
       if (this.config.enabled && route.orderedStops.length >= 3 && this.rng() < (this.config.routeDeviationProb || 0)) {
         let swapped = false;
@@ -532,7 +1090,6 @@ class WarehouseSim {
         channelForOrder: (oid) => this.channelForOrder(oid),
       });
 
-      // Wave setup time at I/O (pick list, trolley pickup, PDA login: 60-180 s, scaled proportionally for partial split trips)
       const scaleFrac = Math.min(1, Math.max(0.4, route.orderedStops.length / 18));
       const setupSec = sampleTriangular(this.rng, 60, this.config.waveSetupTime || 80, 150) * scaleFrac / p.pickFactor;
       const walkBase = (this.config.walkSpeedTrolley || WALK_SPEED) * p.walkFactor;
@@ -540,175 +1097,347 @@ class WarehouseSim {
       const distinctTotes = new Set(route.orderedStops.map((s) => s.orderId)).size;
       const unloadEst = Math.max(8, distinctTotes * (this.config.unloadPerTote || 6.5));
 
+      this.trolleysInUse++;
       p.active = true;
       p.phase = "setup";
       p.setupDuration = setupSec;
       p.x = start.x;
       p.z = start.z;
+      p.heading = 0;
+      p.stride = 0;
+      p.walkedDistance = 0;
+      p.plannedDistance = route.totalDistance;
       p.waypoints = route.waypoints;
       p.orderedStops = route.orderedStops;
       p.step = 1;
       p.stopCursor = 0;
       p.elapsed = 0;
+      p.pickedCurrent = false;
       p.retryPending = false;
+      p.isBlocked = false;
+      p.blockedReason = "";
       p.stalledSeconds = 0;
       p.waveId = waveId;
+      p.waveTotalLines = totalLines;
+      p.waveShortCount = shortCount;
+      p.tracker = tracker;
       p.batchId = batchId;
       p.stopTaskMap = stopTaskMap;
       p.pickedCells = [];
       p.allocator.assignBatch(route.orderedStops);
       p.idealDuration = setupSec + route.totalDistance / walkBase + route.orderedStops.length * avgStopSec + unloadEst;
       p.actualDuration = 0;
+      if (tracker) tracker.plannedDistance += route.totalDistance;
+
+      if (this.callbacks.onPickerWaveStart) this.callbacks.onPickerWaveStart(p);
     }
+  }
+
+  releaseForkliftLocks(fl) {
+    for (const aid of fl.lockedAisles) {
+      this.traffic.releaseForkliftAisle(fl.id, aid);
+    }
+    fl.lockedAisles.clear();
+    fl.isBlocked = false;
+    fl.blockedReason = "";
+  }
+
+  buildForkliftPath(fromX, fromZ, toX, toZ) {
+    const hwyX = this.anchors.eastHighwayX;
+    const pts = [];
+    // Route via east highway / central corridor so vehicles travel cleanly along lanes
+    const viaX = Math.abs(fromX - this.io.x) < Math.abs(fromX - hwyX) && toX < this.io.x + 8
+      ? this.io.x
+      : (fromX > this.io.x + 12 || toX > this.io.x + 12 ? hwyX : this.io.x);
+    pts.push({ x: viaX, z: fromZ });
+    pts.push({ x: viaX, z: toZ });
+    pts.push({ x: toX, z: toZ });
+    return pts;
   }
 
   stepForklifts(dt) {
     const pickingNow = this.activePickerCount() > 0;
+    const lowBatt = this.config.vehicleBatteryLowPct || 25;
+    const chargePerSec = (this.config.vehicleChargeRatePerMin || 3.5) / 60;
 
     // 1. Advance active forklifts
     for (const fl of this.forklifts) {
       if (!fl.active) continue;
-      if (fl.phase === "wait_aisle") {
-        const res = this.traffic.requestForkliftAisle(fl.id, fl.aisleId, fl.x, fl.z, dt);
-        if (!res.allowed) continue;
-        fl.phase = "working";
-        fl.elapsed = 0;
-      }
-      if (fl.phase === "working") {
-        fl.elapsed += dt;
-        if (fl.elapsed < fl.duration) continue;
 
-        // Complete service & update BOTH physical trueInventory and InformationLayer WMS
-        if (fl.service === "receive") {
-          const keys = fl.batchKeys.length ? fl.batchKeys : [...this.pendingReceiptSkus];
-          const skuPairs = [];
+      if (fl.phase === "to_charger") {
+        if (moveAlongPath(fl, FORKLIFT_SPEED, dt)) {
+          fl.phase = "charging";
+          fl.heading = Math.PI;
+          fl.liftY = 0.12;
+          fl.chargingEvents++;
+          this.bus.logEvent({
+            simTime: this.simTime,
+            type: "vehicle.charging_started",
+            layer: "physical",
+            entityType: "vehicle",
+            entityId: fl.id,
+            actorId: fl.id,
+            detail: `${fl.id} docked at east charger (${fl.batteryPct.toFixed(0)}% -> 95%)`,
+          });
+        }
+        continue;
+      }
+
+      if (fl.phase === "charging") {
+        fl.batteryPct = Math.min(95, fl.batteryPct + chargePerSec * dt);
+        if (fl.batteryPct >= 95) {
+          fl.active = false;
+          fl.service = null;
+          fl.phase = "idle";
+          this.bus.logEvent({
+            simTime: this.simTime,
+            type: "vehicle.charging_completed",
+            layer: "physical",
+            entityType: "vehicle",
+            entityId: fl.id,
+            actorId: fl.id,
+            detail: `${fl.id} charged to ${fl.batteryPct.toFixed(0)}% and returned to duty`,
+          });
+        }
+        continue;
+      }
+
+      // Drain battery while actively working
+      fl.batteryPct = Math.max(5, fl.batteryPct - 0.018 * dt);
+
+      if (fl.phase === "to_pickup") {
+        if (moveAlongPath(fl, FORKLIFT_SPEED, dt)) {
+          fl.carrying = fl.service === "putaway" ? "pallet" : "case";
+          if (fl.pallet) fl.pallet.status = "in_transit";
+          fl.phase = "wait_aisle";
+          fl.elapsed = 0;
+        }
+        continue;
+      }
+
+      if (fl.phase === "wait_aisle") {
+        if (fl.aisleId) {
+          const res = this.traffic.requestForkliftAisle(fl.id, fl.aisleId, fl.x, fl.z, dt);
+          if (!res.allowed) {
+            fl.isBlocked = true;
+            fl.blockedReason = res.reason;
+            continue;
+          }
+          fl.lockedAisles.add(fl.aisleId);
+        }
+        fl.isBlocked = false;
+        fl.blockedReason = "";
+        fl.phase = "to_drop";
+        fl.path = this.buildForkliftPath(fl.x, fl.z, fl.destX, fl.destZ);
+        fl.pathIdx = 0;
+        continue;
+      }
+
+      if (fl.phase === "to_drop") {
+        if (moveAlongPath(fl, FORKLIFT_SPEED, dt)) {
+          fl.phase = "lift";
+          fl.elapsed = 0;
+          fl.heading = fl.destFacing < 0 ? Math.PI / 2 : -Math.PI / 2;
+        }
+        continue;
+      }
+
+      if (fl.phase === "lift") {
+        fl.elapsed += dt;
+        const t = Math.min(1, fl.elapsed / fl.duration);
+        const liftPeak = fl.targetLiftY;
+        fl.liftY = t < 0.55
+          ? 0.12 + (liftPeak - 0.12) * Math.min(1, t / 0.45)
+          : liftPeak - (liftPeak - 0.12) * Math.min(1, (t - 0.55) / 0.45);
+        if (t < 1) continue;
+
+        // Complete physical placement and update BOTH trueInventory & InformationLayer WMS!
+        if (fl.service === "putaway" && fl.pallet) {
+          const pal = fl.pallet;
           const cellsAndAdds = [];
-          for (const k of keys) {
-            const g = this.trueInventory.sku.get(k);
-            if (!g) continue;
-            const targets = g.reserve.length ? g.reserve : g.face;
-            let addSku = 0;
-            for (const c of targets) {
-              const add = c.max - c.qty;
-              if (add > 0) {
-                addSku += add;
-                cellsAndAdds.push({ cell: c, add });
-              }
+          const syncedLocs = new Set();
+          for (const item of pal.cells) {
+            const c = item.cell;
+            const prevRes = this.incomingReserved.get(c) || 0;
+            this.incomingReserved.set(c, Math.max(0, prevRes - item.qty));
+            const add = Math.min(item.qty, c.max - c.qty);
+            if (add > 0) {
+              this.stagingUnits = Math.max(0, this.stagingUnits - add);
+              c.qty += add;
+              this.trueInventory.levels[c.loc.level - 1].qty += add;
+              if (c.loc.level <= 2) this.trueInventory.kpi.receivedToFace += add;
+              cellsAndAdds.push({ cell: c, add });
+              syncedLocs.add(c.loc);
             }
-            if (addSku > 0) skuPairs.push({ skuKey: k, qty: addSku });
+            // If cell somehow had less room (shouldn't happen due to incomingReserved), adjust received cleanly
+            if (add < item.qty) {
+              const excess = item.qty - add;
+              this.stagingUnits = Math.max(0, this.stagingUnits - excess);
+              this.trueInventory.kpi.received -= excess;
+            }
           }
-          const varianceShort = this.config.enabled && this.rng() < (this.config.receivingVarianceProb || 0) ? 1 : 0;
-          if (skuPairs.length) {
-            this.wms.cmdReceivePo(this.receiver, { skuPairs, varianceShort, simTime: this.simTime });
-          }
-          batchReceive(this.trueInventory, keys);
           if (cellsAndAdds.length) {
             this.wms.cmdPutaway(fl, { cellsAndAdds, simTime: this.simTime });
           }
-          this.pendingReceiptSkus.clear();
-          this.pendingBetweenWaveReceipt = false;
+          for (const loc of syncedLocs) {
+            if (this.callbacks.onStockSync) this.callbacks.onStockSync(loc);
+          }
+          pal.status = "done";
+          this.putawaysCompleted++;
+          this.dockToStockSum += Math.max(0, this.simTime - pal.arrivedAt);
+          fl.putawaysDone++;
         } else if (fl.service === "replenish") {
           let movedAny = false;
+          const syncedLocs = new Set();
           for (const task of fl.tasks) {
             const targets = task.targets && task.targets.length ? task.targets : [task.target];
-            const beforeQtys = targets.map((t) => t.qty);
+            const beforeQtys = targets.map((x) => x.qty);
             const moved = replenish(this.trueInventory, task);
             if (moved > 0) {
               movedAny = true;
-              const targetDeltas = targets.map((t, idx) => ({ target: t, pairs: t.qty - beforeQtys[idx] }));
+              const targetDeltas = targets.map((x, idx) => ({ target: x, pairs: x.qty - beforeQtys[idx] }));
               this.wms.cmdReplenishTransfer(fl, { source: task.source, targetDeltas, simTime: this.simTime });
+              syncedLocs.add(task.source.loc);
+              targets.forEach((x) => syncedLocs.add(x.loc));
             }
             if (needsReceipt(this.trueInventory, task.key)) this.pendingReceiptSkus.add(task.key);
           }
           if (movedAny) this.trueInventory.kpi.forkliftTrips++;
+          for (const loc of syncedLocs) {
+            if (this.callbacks.onStockSync) this.callbacks.onStockSync(loc);
+          }
         }
 
-        this.traffic.releaseForkliftAisle(fl.id, fl.aisleId);
+        fl.batteryPct = Math.max(5, fl.batteryPct - 2.2);
+        this.releaseForkliftLocks(fl);
         fl.active = false;
         fl.service = null;
         fl.phase = "idle";
         fl.aisleId = null;
         fl.tasks = [];
-        fl.batchKeys = [];
+        fl.pallet = null;
+        fl.carrying = null;
+        fl.liftY = 0.12;
         fl.tripsDone++;
       }
     }
 
-    // 2. Assign real demand-driven work to idle forklifts
+    // 2. Assign work to idle forklifts (battery check -> urgent face put-away -> ready Staging put-away -> demand replenish)
     for (const fl of this.forklifts) {
       if (fl.active) continue;
 
-      // Priority A: Between-waves inbound receiving truck (never mid-pick)
-      if (!pickingNow && (this.pendingBetweenWaveReceipt || (!this.replenishQueue.length && this.pendingReceiptSkus.size >= RECEIPT_BATCH_SIZE))) {
-        const anotherReceiving = this.forklifts.some((x) => x.service === "receive");
-        if (!anotherReceiving && this.pendingReceiptSkus.size > 0) {
-          const keys = [...this.pendingReceiptSkus];
-          const primaryKey = keys.find((k) => {
-            const g = this.trueInventory.sku.get(k);
-            return g && (g.reserve.length || g.face.length);
-          });
-          if (primaryKey) {
-            const g = this.trueInventory.sku.get(primaryKey);
-            const dest = g.reserve.length ? g.reserve[0] : g.face[0];
-            const cl = this.traffic.classify(dest.loc.sx, this.T.z(dest.loc.aisleY));
-            const late = this.config.enabled && this.rng() < (this.config.lateTruckProb || 0);
-            if (late) this.wms.metrics.lateTrucks++;
-            fl.active = true;
-            fl.service = "receive";
-            fl.phase = "wait_aisle";
-            fl.aisleId = cl.aisleId;
-            fl.x = this.io.x;
-            fl.z = this.T.z(dest.loc.aisleY);
-            fl.batchKeys = keys;
-            fl.tasks = [];
-            fl.elapsed = 0;
-            fl.duration = late ? 33.0 : 8.0;
-            continue;
-          } else {
-            this.pendingReceiptSkus.clear();
-            this.pendingBetweenWaveReceipt = false;
-          }
+      // Priority 0: Low battery -> supervisor instructs vehicle to go to east charger bay
+      if (fl.batteryPct <= lowBatt) {
+        const slot = this.anchors.chargerSlots[fl.index % this.anchors.chargerSlots.length];
+        fl.active = true;
+        fl.service = "charge";
+        fl.phase = "to_charger";
+        fl.path = this.buildForkliftPath(fl.x, fl.z, slot.x, slot.z);
+        fl.pathIdx = 0;
+        this.bus.sendMessage({
+          simTime: this.simTime,
+          fromActor: this.supervisor.id,
+          toActor: fl.id,
+          deviceId: this.supervisor.deviceId,
+          channel: DEVICE_TYPES.VEHICLE_TERMINAL,
+          type: "go_to_charger",
+          subject: `${fl.id} battery low (${fl.batteryPct.toFixed(0)}%) — go to charger bay`,
+        });
+        continue;
+      }
+
+      // Priority A: Trigger between-waves inbound truck if idle & batch ready (never mid-pick)
+      if (!pickingNow && this.inboundTruck.state === "away" && (this.pendingBetweenWaveReceipt || (!this.replenishQueue.length && this.pendingReceiptSkus.size >= RECEIPT_BATCH_SIZE))) {
+        if (this.pendingReceiptSkus.size > 0) {
+          const chk = this.checkBetweenWaveReceipt();
+          this.startInboundTruck([...this.pendingReceiptSkus], chk.urgentFace);
         }
       }
 
-      // Priority B: Real demand-driven aisle-batched replenishment trips from inventory.js
+      // Priority B: Urgent face-only put-away from Staging (interleaved first)
+      const faceIdx = this.putawayQueue.findIndex((p) => p.isFaceOnly);
+      if (faceIdx >= 0) {
+        const pal = this.putawayQueue.splice(faceIdx, 1)[0];
+        this.assignPutaway(fl, pal);
+        continue;
+      }
+
+      // Priority C: Ready Staging put-away to L3-4 reserve (interleave with replenish so Staging drains!)
+      const hasUrgentReplenish = this.replenishQueue.some((t) => t.source.qty > 0 && t.target.qty === 0);
+      if (this.putawayQueue.length && (!hasUrgentReplenish || fl.index === 1)) {
+        const pal = this.putawayQueue.shift();
+        this.assignPutaway(fl, pal);
+        continue;
+      }
+
+      // Priority D: Real demand-driven aisle-batched replenishment trips
       if (!this.replenishQueue.length) continue;
       const batches = batchReplenishTasks(this.replenishQueue);
-      let chosen = pickingNow ? batches.find((b) => b.every((t) => t.source.qty > 0)) : batches[0];
+      const chosen = pickingNow ? batches.find((b) => b.every((t) => t.source.qty > 0)) : batches[0];
       if (!chosen) continue;
 
       const chosenSet = new Set(chosen);
       this.replenishQueue = this.replenishQueue.filter((t) => !chosenSet.has(t));
       const urgentEmpty = chosen.filter((t) => t.source.qty === 0).map((t) => t.key);
-      if (urgentEmpty.length && !pickingNow) {
-        // Urgent empty reserve: receive between waves first, re-queue replenish tasks right behind it
+      if (urgentEmpty.length && !pickingNow && this.inboundTruck.state === "away") {
         urgentEmpty.forEach((k) => this.pendingReceiptSkus.add(k));
         this.replenishQueue.unshift(...chosen);
         this.pendingBetweenWaveReceipt = true;
+        this.startInboundTruck([...this.pendingReceiptSkus], false);
         continue;
       }
 
       const primary = chosen[0];
-      const cl = this.traffic.classify(primary.target.loc.sx, this.T.z(primary.target.loc.aisleY));
+      const srcLoc = primary.source.loc;
+      const tgtLoc = primary.target.loc;
+      const destZ = this.T.z(tgtLoc.aisleY);
+      const cl = this.traffic.classify(tgtLoc.sx, destZ);
       fl.active = true;
       fl.service = "replenish";
-      fl.phase = "wait_aisle";
+      fl.phase = "to_pickup";
       fl.aisleId = cl.aisleId;
-      fl.x = this.io.x;
-      fl.z = this.T.z(primary.target.loc.aisleY);
       fl.tasks = chosen;
-      fl.batchKeys = [];
+      fl.pallet = null;
+      fl.destX = tgtLoc.sx;
+      fl.destZ = destZ;
+      fl.destFacing = tgtLoc.facing || 1;
+      fl.targetLiftY = Math.max(0.4, (srcLoc.base || 2.5));
+      fl.path = this.buildForkliftPath(fl.x, fl.z, srcLoc.sx, this.T.z(srcLoc.aisleY));
+      fl.pathIdx = 0;
       fl.elapsed = 0;
-      fl.duration = 8.0 + (chosen.length - 1) * 2.5;
+      fl.duration = 5.5 + (chosen.length - 1) * 1.8;
     }
+  }
+
+  assignPutaway(fl, pal) {
+    const loc = pal.targetLoc;
+    const destZ = this.T.z(loc.aisleY);
+    const cl = this.traffic.classify(loc.sx, destZ);
+    fl.active = true;
+    fl.service = "putaway";
+    fl.phase = "to_pickup";
+    fl.aisleId = cl.aisleId;
+    fl.tasks = [];
+    fl.pallet = pal;
+    fl.destX = loc.sx;
+    fl.destZ = destZ;
+    fl.destFacing = loc.facing || 1;
+    fl.targetLiftY = Math.max(0.45, loc.base || (pal.targetLevel >= 3 ? 2.55 : 0.45));
+    fl.path = this.buildForkliftPath(fl.x, fl.z, pal.x, pal.z);
+    fl.pathIdx = 0;
+    fl.elapsed = 0;
+    // Calibrated lift + RF scan put-away dwell at rack face (travel time adds to dock-to-stock)
+    fl.duration = pal.targetLevel >= 3 ? 12.0 : 6.0;
   }
 
   stepPickers(dt) {
     const activePickers = this.pickers.slice(0, this.pickerCount);
     const peers = activePickers.filter((p) => p.active).map((p) => ({ id: p.id, active: true, x: p.x, z: p.z }));
+    for (const fl of this.forklifts) {
+      if (fl.active) peers.push({ id: fl.id, active: true, x: fl.x, z: fl.z });
+    }
 
     for (const p of activePickers) {
-      // Shift rest breaks (Korean Labour Standards Act: 15 min mid-block + 30 min per 4 h -> ~80-85% utilization)
       if (p.phase === "break") {
         p.breakRemaining -= dt;
         this.timeSplit.breakTime += dt;
@@ -723,7 +1452,7 @@ class WarehouseSim {
 
       p.actualDuration += dt;
 
-      // 0. Wave setup phase at I/O (pick list, trolley grab, PDA login)
+      // 0. Wave setup phase at I/O
       if (p.phase === "setup") {
         p.elapsed += dt;
         this.timeSplit.setup += dt;
@@ -735,20 +1464,27 @@ class WarehouseSim {
         continue;
       }
 
-      // 1. Shelf pick transfer (decomposed into Search + Touch/Reach + Scan/Confirm)
+      // 1. Shelf pick transfer (Search + Touch/Reach + Scan/Confirm)
       if (p.phase === "transfer") {
         this.traffic.holdForPick(p.id, p.x, p.z, dt);
+        p.isBlocked = false;
+        p.blockedReason = "";
         p.stalledSeconds = 0;
         p.elapsed += dt;
         if (p.elapsed <= p.pickComponents.search) this.timeSplit.search += dt;
         else if (p.elapsed <= p.pickComponents.search + p.pickComponents.touch + p.pickComponents.scan) this.timeSplit.pick += dt;
         else this.timeSplit.other += dt;
-        if (p.elapsed < p.pickDuration) continue;
 
         const stop = p.orderedStops[p.stopCursor];
+        if (!p.pickedCurrent && p.elapsed >= p.pickDuration * 0.55) {
+          p.pickedCurrent = true;
+          if (this.callbacks.onPickerGrab) this.callbacks.onPickerGrab(p, stop);
+        }
+        if (p.elapsed < p.pickDuration) continue;
+
         const taskId = p.stopTaskMap ? p.stopTaskMap.get(p.stopCursor) : null;
 
-        // Seeded wrong-item scan retry delay (400 error on handheld, no state change)
+        // Seeded wrong-item scan retry delay (400 error on handheld)
         if (!p.retryPending && this.config.enabled && p.activeChannel !== DEVICE_TYPES.PAPER_LIST && this.rng() < (this.config.wrongScanProb || 0)) {
           const scanRes = this.wms.cmdScan(p, { expectedSku: stop.cell.key, forceWrong: true, simTime: this.simTime });
           p.retryPending = true;
@@ -756,6 +1492,7 @@ class WarehouseSim {
           continue;
         }
         p.retryPending = false;
+        p.pickedCurrent = false;
 
         this.releaseReservation(stop.cell);
         const remDemand = skuDemandAhead(this.waves, this.skus, this.waveCursor, 1).get(stop.cell.key) || 0;
@@ -764,6 +1501,7 @@ class WarehouseSim {
           knownDemand: remDemand,
           pendingReplenishKeys: this.pendingReplenishKeys(),
         });
+        if (this.callbacks.onStockSync) this.callbacks.onStockSync(stop.cell.loc);
 
         if (job) this.enqueueReplenishment(job);
         if (isFaceOnly(this.trueInventory, stop.cell.key) && needsReceipt(this.trueInventory, stop.cell.key, remDemand)) {
@@ -773,8 +1511,18 @@ class WarehouseSim {
         // Physical vs Information layer realistic exceptions
         const unrecorded = this.config.enabled && this.rng() < (this.config.unrecordedMoveProb || 0);
         if (unrecorded) {
-          // Physical box moved without scanning -> creates system vs true stock drift until cycle count!
+          // Physical box moved without RF scan -> creates system vs true stock drift until cycle count;
+          // resolve pick task as SHORT (0 found) so batch completion satisfies Sentry's no-PENDING rule.
           this.wms.noteUnrecordedPhysicalMove(p, stop.cell, -1, this.simTime, `Picked ${stop.cell.key} without RF scan`);
+          if (taskId) {
+            this.wms.cmdReportShort(p, this.supervisor, {
+              taskId,
+              qtyFound: 0,
+              cell: stop.cell,
+              skuKey: stop.cell.key,
+              simTime: this.simTime,
+            });
+          }
         } else {
           this.wms.cmdScan(p, { expectedSku: stop.cell.key, forceWrong: false, simTime: this.simTime });
           const delayed = this.config.enabled && (p.activeChannel === DEVICE_TYPES.PAPER_LIST || this.rng() < (this.config.batchConfirmProb || 0));
@@ -789,30 +1537,36 @@ class WarehouseSim {
           if (so) so.misPicked = true;
         }
 
-        // Strict pick-to-cart order tote placement
         const peek = p.allocator.peekSlotFor(stop.orderId);
         p.allocator.placeBox(stop.orderId, "#b5875a", peek.compartmentIndex);
         p.pickedCells.push(stop.cell);
+        if (p.tracker) p.tracker.pickedLines++;
+        if (this.callbacks.onPickerPickComplete) this.callbacks.onPickerPickComplete(p, stop, peek.compartmentIndex);
         p.stopCursor++;
         p.step++;
 
         // Rare mid-wave batch cancel/revert: physically return picked units to shelves
         if (this.config.enabled && p.stopCursor === 2 && p.orderedStops.length > 4 && this.rng() < (this.config.batchCancelProb || 0)) {
+          const synced = new Set();
           for (const rc of p.pickedCells) {
             if (rc.qty < rc.max) {
               rc.qty++;
               this.trueInventory.levels[rc.loc.level - 1].qty++;
               this.trueInventory.kpi.picked--;
               this.trueInventory.kpi.filled--;
+              synced.add(rc.loc);
             }
           }
+          for (const loc of synced) if (this.callbacks.onStockSync) this.callbacks.onStockSync(loc);
           this.wms.cmdCancelBatch(p, this.supervisor, p.batchId, p.pickedCells, this.simTime);
           for (let r = p.stopCursor; r < p.orderedStops.length; r++) {
             this.releaseReservation(p.orderedStops[r].cell);
           }
           this.traffic.releaseAgent(p.id);
+          this.trolleysInUse = Math.max(0, this.trolleysInUse - 1);
           p.active = false;
           p.phase = "idle";
+          if (this.callbacks.onPickerWaveComplete) this.callbacks.onPickerWaveComplete(p, { ideal: p.idealDuration, actual: p.actualDuration, cancelled: true });
           continue;
         }
 
@@ -827,57 +1581,98 @@ class WarehouseSim {
         if (drop.isActiveSlot) {
           p.x = drop.x;
           p.z = drop.z;
+          p.heading = -Math.PI / 2;
           this.traffic.clearWait(p.id);
+          p.isBlocked = false;
+          p.blockedReason = "";
           p.phase = "unload";
           p.elapsed = 0;
+          p.unloadDuration = Math.max(6.0, Math.max(1, p.allocator.orderOrder.length) * (this.config.unloadPerTote || 6.5));
           p.stalledSeconds = 0;
         } else {
           const blocker = this.traffic.queues.get("packing")?.[0] || "packing";
           this.traffic.recordWait(p.id, p.x, p.z, dt, blocker, "packing queue");
+          p.isBlocked = true;
+          p.blockedReason = "packing queue";
           p.stalledSeconds += dt;
         }
         continue;
       }
 
-      // 3. Unload tote-by-tote into PackingStation + complete batch in WMS
+      // 3. Unload tote-by-tote into Multi-Packer queues + complete batch in WMS
       if (p.phase === "unload") {
+        p.isBlocked = false;
+        p.blockedReason = "";
         p.stalledSeconds = 0;
         p.elapsed += dt;
         this.timeSplit.other += dt;
         this.traffic.ensureStats(p.id).pickTime += dt;
-        const distinctTotes = Math.max(1, p.allocator.orderOrder.length);
-        const dur = Math.max(6.0, distinctTotes * (this.config.unloadPerTote || 6.5));
+        const dur = p.unloadDuration || 8.0;
         if (p.elapsed < dur) continue;
 
         let box;
         while ((box = p.allocator.popNextBoxByOrder())) {
           this.enqueuePackingBox(box.orderId);
           this.totalUnloadedBoxes++;
+          if (this.callbacks.onPickerUnloadBox) this.callbacks.onPickerUnloadBox(p, box.orderId);
         }
         this.wms.cmdCompleteBatch(p, p.batchId, this.simTime);
         this.traffic.releaseAgent(p.id);
+        this.trolleysInUse = Math.max(0, this.trolleysInUse - 1);
         this.completedTrips++;
         this.lastProgressTime = this.simTime;
         this.totalIdealTime += p.idealDuration;
         this.totalActualTime += p.actualDuration;
+
+        if (p.tracker) {
+          const tr = p.tracker;
+          tr.pendingTrips--;
+          tr.idealTime += p.idealDuration;
+          tr.actualTime += p.actualDuration;
+          if (tr.pendingTrips <= 0) {
+            this.activeWaves.delete(tr.waveId);
+            this.completedWaves++;
+            this.totalWaveDistance += tr.plannedDistance;
+            this.lastWaveDistance = tr.plannedDistance;
+            this.lastWaveIdeal = tr.idealTime;
+            this.lastWaveActual = tr.actualTime;
+            this.lastWaveInfo = {
+              waveId: tr.waveId,
+              date: tr.date,
+              done: tr.pickedLines + tr.shortLines,
+              total: tr.totalLines,
+              short: tr.shortLines,
+              dist: tr.plannedDistance,
+              ideal: tr.idealTime,
+              actual: tr.actualTime,
+            };
+          }
+        }
+
         p.active = false;
         if (this.config.humanVariance && this.simTime >= p.nextBreakAt) {
           p.phase = "break";
-          // Korean Labour Standards Act: 15 min break every ~2 h = 30 min / 4 h (~82-85% utilization)
-          p.breakRemaining = 900;
+          p.breakRemaining = 900; // Korean Labour Standards Act: 15 min per 2h = 30 min / 4h
         } else {
           p.phase = "idle";
         }
+        if (this.callbacks.onPickerWaveComplete) this.callbacks.onPickerWaveComplete(p, { ideal: p.idealDuration, actual: p.actualDuration });
         continue;
       }
 
-      // 4. Walking along support graph with TrafficGrid reservations & avoidance
+      // 4. Walking along support graph with TrafficGrid reservations & open-area free movement
       if (p.step >= p.waypoints.length) {
         this.traffic.releaseAisleCells(p.id);
         const qIdx = this.traffic.enqueueShared("packing", p.id);
         const drop = this.traffic.packingQueueSpot(qIdx);
         p.phase = drop.isActiveSlot ? "unload" : "queue_unload";
         p.elapsed = 0;
+        p.unloadDuration = Math.max(6.0, Math.max(1, p.allocator.orderOrder.length) * (this.config.unloadPerTote || 6.5));
+        if (drop.isActiveSlot) {
+          p.x = drop.x;
+          p.z = drop.z;
+          p.heading = -Math.PI / 2;
+        }
         continue;
       }
 
@@ -911,18 +1706,27 @@ class WarehouseSim {
 
       const stepRes = this.traffic.tryStepPicker(p.id, p.x, p.z, nx, nz, p.waypoints, p.step, dt);
       if (!stepRes.allowed) {
+        p.isBlocked = true;
+        p.blockedReason = stepRes.reason || "waiting";
         p.stalledSeconds += dt;
         this.timeSplit.wait += dt;
         if (p.stalledSeconds > this.maxStall) this.maxStall = p.stalledSeconds;
         continue;
       }
 
+      p.isBlocked = false;
+      p.blockedReason = "";
       p.stalledSeconds = 0;
       this.timeSplit.travel += dt;
+      const moved = Math.hypot(nx - p.x, nz - p.z);
+      if (moved > 1e-5) {
+        p.heading = Math.atan2(-(nz - p.z), nx - p.x);
+        p.stride += moved;
+        p.walkedDistance += moved;
+      }
       const prevKind = curCell.kind;
       p.x = nx;
       p.z = nz;
-      // Exiting an aisle flushes any delayed aisle-end RF confirmations!
       if (prevKind === "aisle" && stepRes.cell && stepRes.cell.kind !== "aisle" && p.activeChannel !== DEVICE_TYPES.PAPER_LIST) {
         this.wms.flushDelayedConfirmations(p, this.simTime);
       }
@@ -943,6 +1747,7 @@ class WarehouseSim {
           p.pickDuration = comp.total;
           p.phase = "transfer";
           p.elapsed = 0;
+          p.pickedCurrent = false;
           p.retryPending = false;
         } else {
           p.step++;
@@ -953,71 +1758,381 @@ class WarehouseSim {
 
   enqueuePackingBox(orderId) {
     const id = String(orderId || "ORD");
-    let rec = this.packing.orderQueues.get(id);
+    const ch = this.channelForOrder(id);
+    const pk = this.packing;
+    const map = ch === "ecom" ? pk.ecomQueues : pk.b2bQueues;
+    const arr = ch === "ecom" ? pk.ecomOrder : pk.b2bOrder;
+    let rec = map.get(id);
     if (!rec) {
-      rec = { orderId: id, count: 0 };
-      this.packing.orderQueues.set(id, rec);
-      this.packing.orderOrder.push(id);
+      rec = { orderId: id, count: 0, channel: ch };
+      map.set(id, rec);
+      arr.push(id);
     }
     rec.count++;
-    this.packing.waitingBoxes++;
+    pk.waitingBoxes++;
+  }
+
+  pullNextPackingJob(channel) {
+    const pk = this.packing;
+    const map = channel === "ecom" ? pk.ecomQueues : pk.b2bQueues;
+    const arr = channel === "ecom" ? pk.ecomOrder : pk.b2bOrder;
+    for (let i = 0; i < arr.length; i++) {
+      const id = arr[i];
+      const rec = map.get(id);
+      if (!rec || rec.count <= 0) {
+        map.delete(id);
+        arr.splice(i, 1);
+        i--;
+        continue;
+      }
+      // Sentry rule: partial orders wait in consolidation until SO transitions OPEN -> PICKED across all batches.
+      const so = this.wms.salesOrders.get(id);
+      if (so && so.status !== "PICKED" && so.status !== "PACKED") {
+        // If all tasks for this SO are resolved yet pickedQty === 0 (e.g. only line was unrecorded/short),
+        // route physical exception unit out of the active pack queue.
+        const hasPending = so.taskIds && so.taskIds.some((tid) => {
+          const t = this.wms.pickTasks.get(tid);
+          return t && t.status === "PENDING";
+        });
+        if (!hasPending && so.pickedQty === 0 && (so.pickedQty + so.shortQty) >= Math.max(so.orderedQty, so.expectedLines || 0)) {
+          pk.waitingBoxes = Math.max(0, pk.waitingBoxes - rec.count);
+          map.delete(id);
+          arr.splice(i, 1);
+          i--;
+        }
+        continue;
+      }
+      const maxBatch = channel === "ecom" ? Math.min(3, rec.count) : Math.min(SMALL_PER_LARGE, rec.count);
+      const take = maxBatch;
+      rec.count -= take;
+      if (rec.count <= 0) {
+        map.delete(id);
+        arr.splice(i, 1);
+      }
+      pk.waitingBoxes = Math.max(0, pk.waitingBoxes - take);
+
+      const rework = Boolean(so && so.misPicked);
+      const duration = rework
+        ? sampleTriangular(this.rng, 120, this.config.packTimeRework || 150, 180)
+        : (channel === "ecom"
+          ? sampleTriangular(this.rng, 45, this.config.packTimeSimple || 65, 90)
+          : sampleTriangular(this.rng, 40, 58, 82) + take * 4.5);
+      return { orderId: id, channel, count: take, elapsed: 0, duration, rework };
+    }
+    return null;
   }
 
   stepPacking(dt) {
     const pk = this.packing;
-    if (pk.dispatchTimer > 0) {
-      pk.dispatchTimer -= dt;
-      if (pk.dispatchTimer <= 0) {
-        pk.palletsShipped++;
-        this.wms.cmdShipFulfill(this.shipper, { orderIds: [...pk.palletOrders], simTime: this.simTime });
-        pk.palletOrders.clear();
-        pk.cartonsOnPallet = 0;
+    const sup = pk.supplies;
+
+    // Consumable supply replenishment from Pallet & Carton Storage
+    if (sup.refillTimer > 0) {
+      sup.refillTimer -= dt;
+      if (sup.refillTimer <= 0) {
+        sup.cartons += 100;
+        sup.pallets += 16;
+        sup.filmRolls += 8;
+        sup.refills++;
+        this.bus.logEvent({
+          simTime: this.simTime,
+          type: "supplies.refilled",
+          layer: "physical",
+          entityType: "supplies",
+          entityId: "PACK-MAT",
+          actorId: "SUP1",
+          detail: `Refilled packing consumables (+100 ctns, +16 pallets, +8 film rolls)`,
+        });
       }
+    } else if (sup.cartons <= 20 || sup.pallets <= 4 || sup.filmRolls <= 2) {
+      sup.refillTimer = 24.0;
     }
 
-    if (!pk.activeJob && pk.orderOrder.length && pk.dispatchTimer <= 0) {
-      const id = pk.orderOrder[0];
-      const rec = pk.orderQueues.get(id);
-      if (rec && rec.count > 0) {
-        const take = Math.min(SMALL_PER_LARGE, rec.count);
-        pk.activeJob = { orderId: id, count: take, elapsed: 0, duration: 1.8 + take * 1.1 };
-      } else {
-        pk.orderQueues.delete(id);
-        pk.orderOrder.shift();
+    // Advance all active packing stations (2 types: E-com parcel vs B2B store carton)
+    for (const st of this.packStations) {
+      if (!st.enabled) continue;
+
+      if (!st.activeJob) {
+        if (sup.cartons <= 0) continue; // wait for carton/mailer supply refill
+        let job = null;
+        if (st.stationType === "mixed") {
+          job = this.pullNextPackingJob("ecom") || this.pullNextPackingJob("b2b");
+        } else {
+          const targetCh = st.reassignedTo || st.stationType;
+          job = this.pullNextPackingJob(targetCh);
+        }
+        if (job) {
+          st.activeJob = job;
+          sup.cartons = Math.max(0, sup.cartons - 1);
+        }
+        continue;
+      }
+
+      st.busyTime += dt;
+      st.activeJob.elapsed += dt;
+      if (st.activeJob.elapsed < st.activeJob.duration) continue;
+
+      const job = st.activeJob;
+      st.activeJob = null;
+      st.idleSince = this.simTime;
+      st.ordersPacked++;
+      st.unitsPacked += job.count;
+      pk.cartonsPacked++;
+      if (job.channel === "ecom") pk.ecomPacked++;
+      else pk.b2bPacked++;
+
+      const so = this.wms.salesOrders.get(job.orderId);
+      const misPicked = Boolean(so && so.misPicked);
+      if (so) so.misPicked = false;
+      this.wms.cmdPackVerify(st, this.supervisor, {
+        soId: job.orderId,
+        count: job.count,
+        misPicked,
+        simTime: this.simTime,
+      });
+
+      // Route packed parcel/carton to its omnichannel outbound bay (A, B, or C overflow)
+      this.sortToOutbound(job.orderId, job.channel);
+    }
+  }
+
+  sortToOutbound(orderId, channel) {
+    const ob = this.outbound;
+    const cageCap = this.config.parcelCageCapacity || 12;
+
+    if (channel === "ecom") {
+      // Bay A: Parcel roll cages (overflow to Bay C when >=2 full cages already staged)
+      if (ob.bayA.cagesReady >= 2) {
+        ob.bayC.itemsWaiting++;
+        ob.bayC.cartonsTotal++;
+        ob.bayC.waitingOrders.add(orderId);
+        return;
+      }
+      if (ob.bayA.truck.state === "departing") ob.rolledOverCartons++;
+      ob.bayA.parcelsInCage++;
+      ob.bayA.cartonsTotal++;
+      ob.bayA.cageOrders.add(orderId);
+      if (ob.bayA.parcelsInCage >= cageCap) {
+        ob.bayA.cagesReady++;
+        ob.bayA.readyCageOrders.push(new Set(ob.bayA.cageOrders));
+        ob.bayA.cageOrders.clear();
+        ob.bayA.parcelsInCage = 0;
+      }
+    } else {
+      // Bay B: B2B store cartons -> pallet build (overflow to Bay C when >=2 wrapped pallets waiting)
+      if (ob.bayB.wrappedPalletsReady >= 2) {
+        ob.bayC.itemsWaiting++;
+        ob.bayC.cartonsTotal++;
+        ob.bayC.waitingOrders.add(orderId);
+        return;
+      }
+      if (ob.bayB.truck.state === "departing") ob.rolledOverCartons++;
+      ob.bayB.cartonsOnPallet++;
+      ob.bayB.cartonsTotal++;
+      ob.bayB.palletOrders.add(orderId);
+      if (ob.bayB.cartonsOnPallet >= CARTONS_PER_PALLET && !ob.bayB.wrapping) {
+        ob.bayB.wrapping = true;
+        ob.bayB.wrapTimer = sampleTriangular(this.rng, 45, Math.min(90, this.config.palletWrapTime || 90), 120);
       }
     }
+  }
 
-    if (pk.activeJob) {
-      pk.activeJob.elapsed += dt;
-      if (pk.activeJob.elapsed >= pk.activeJob.duration) {
-        const job = pk.activeJob;
-        pk.activeJob = null;
-        const rec = pk.orderQueues.get(job.orderId);
-        if (rec) {
-          rec.count = Math.max(0, rec.count - job.count);
-          if (rec.count === 0) {
-            pk.orderQueues.delete(job.orderId);
-            const idx = pk.orderOrder.indexOf(job.orderId);
-            if (idx >= 0) pk.orderOrder.splice(idx, 1);
+  stepOutbound(dt) {
+    const ob = this.outbound;
+    const dockX = this.bounds.east + 3.2;
+
+    // --- Bay A: Parcel Carrier Roll-Cage Truck ---
+    {
+      const bay = ob.bayA;
+      const tr = bay.truck;
+      const hasCargo = bay.cagesReady > 0 || bay.parcelsInCage > 0;
+      const due = this.simTime >= bay.nextPickupAt;
+      if (tr.state === "away" && (bay.cagesReady >= 1 || (due && hasCargo)) && this.inboundTruck.state === "away") {
+        tr.state = "docking";
+        tr.elapsed = 0;
+        tr.x = this.bounds.east + 15;
+        tr.late = this.config.enabled && this.rng() < 0.15;
+        tr.loadingCount = 0;
+      } else if (tr.state === "docking") {
+        tr.elapsed += dt;
+        const u = Math.min(1, tr.elapsed / 5.0);
+        tr.x = this.bounds.east + 15 - (15 - 3.2) * u;
+        if (u >= 1) { tr.state = "loading"; tr.elapsed = 0; }
+      } else if (tr.state === "loading") {
+        tr.x = dockX;
+        tr.elapsed += dt;
+        if (tr.elapsed >= 12.0) {
+          tr.elapsed = 0;
+          let orders = null;
+          if (bay.readyCageOrders.length) {
+            orders = [...bay.readyCageOrders.shift()];
+            bay.cagesReady = Math.max(0, bay.cagesReady - 1);
+            bay.cagesLoaded++;
+            tr.loadingCount++;
+          } else if (due && bay.parcelsInCage > 0) {
+            // Partial cage departs at cut-off
+            orders = [...bay.cageOrders];
+            bay.cageOrders.clear();
+            bay.parcelsInCage = 0;
+            bay.cagesLoaded++;
+            tr.loadingCount++;
+          }
+          if (orders && orders.length) {
+            this.wms.cmdShipFulfill(this.shipper, { orderIds: orders, carrier: "PARCEL-CARRIER-A", simTime: this.simTime });
+          }
+          if (!bay.readyCageOrders.length && (!due || bay.parcelsInCage === 0)) {
+            tr.state = "departing";
+            tr.elapsed = 0;
+            bay.nextPickupAt = Math.max(bay.nextPickupAt + bay.pickupInterval, this.simTime + bay.pickupInterval);
           }
         }
-        pk.waitingBoxes = Math.max(0, pk.waitingBoxes - job.count);
-        pk.cartonsPacked++;
-        pk.cartonsOnPallet++;
-        pk.palletOrders.add(job.orderId);
+      } else if (tr.state === "departing") {
+        tr.elapsed += dt;
+        const u = Math.min(1, tr.elapsed / 10.0);
+        tr.x = dockX + u * 16;
+        if (u >= 1) {
+          tr.state = "away";
+          ob.trucksDeparted++;
+          if (!tr.late) ob.onTimeDepartures++;
+        }
+      }
+    }
 
-        const so = this.wms.salesOrders.get(job.orderId);
-        const misPicked = Boolean(so && so.misPicked);
-        if (so) so.misPicked = false;
-        this.wms.cmdPackVerify(this.packer, this.supervisor, {
-          soId: job.orderId,
-          count: job.count,
-          misPicked,
-          simTime: this.simTime,
-        });
+    // --- Bay B: B2B Store Delivery Pallet Wrap, Shuttle Load & Trailer Departure ---
+    {
+      const bay = ob.bayB;
+      const tr = bay.truck;
+      const sh = bay.shuttle;
+      const due = this.simTime >= bay.nextPickupAt;
 
-        if (pk.cartonsOnPallet >= CARTONS_PER_PALLET) {
-          pk.dispatchTimer = 8.5; // wrap + shuttle move to Bay B + load
+      // Wrap full pallet (or partial pallet at carrier cut-off)
+      if (!bay.wrapping && due && bay.cartonsOnPallet > 0 && bay.wrappedPalletsReady === 0) {
+        bay.wrapping = true;
+        bay.wrapTimer = 30.0;
+      }
+      if (bay.wrapping) {
+        bay.wrapTimer -= dt;
+        if (bay.wrapTimer <= 0) {
+          bay.wrapping = false;
+          bay.wrappedPalletsReady++;
+          bay.readyPalletOrders.push(new Set(bay.palletOrders));
+          bay.palletOrders.clear();
+          bay.cartonsOnPallet = 0;
+          this.packing.supplies.pallets = Math.max(0, this.packing.supplies.pallets - 1);
+          this.packing.supplies.filmRolls = Math.max(0, +(this.packing.supplies.filmRolls - 0.15).toFixed(2));
+        }
+      }
+
+      if (tr.state === "away" && (bay.wrappedPalletsReady > 0 || (due && bay.wrappedPalletsReady > 0))) {
+        tr.state = "docking";
+        tr.elapsed = 0;
+        tr.x = this.bounds.east + 15;
+        tr.loadedThisTrip = 0;
+        tr.late = this.config.enabled && this.rng() < 0.15;
+      } else if (tr.state === "docking") {
+        tr.elapsed += dt;
+        const u = Math.min(1, tr.elapsed / 5.0);
+        tr.x = this.bounds.east + 15 - (15 - 3.2) * u;
+        if (u >= 1) { tr.state = "loading"; tr.elapsed = 0; }
+      } else if (tr.state === "loading") {
+        tr.x = dockX;
+        if (!sh.active && bay.readyPalletOrders.length) {
+          sh.active = true;
+          sh.phase = "move";
+          sh.elapsed = 0;
+          sh.carryingOrders = [...bay.readyPalletOrders.shift()];
+          bay.wrappedPalletsReady = Math.max(0, bay.wrappedPalletsReady - 1);
+        } else if (sh.active) {
+          sh.elapsed += dt;
+          const build = this.anchors.bayBPalletBuild;
+          const drop = this.anchors.dockB;
+          if (sh.phase === "move") {
+            const u = Math.min(1, sh.elapsed / 6.0);
+            if (u < 0.3) {
+              const s = u / 0.3;
+              sh.x = build.x;
+              sh.z = build.z + (drop.z - build.z) * s;
+              sh.heading = drop.z >= build.z ? Math.PI : 0;
+            } else {
+              const s = (u - 0.3) / 0.7;
+              sh.x = build.x + (drop.x - build.x) * s;
+              sh.z = drop.z;
+              sh.heading = -Math.PI / 2;
+            }
+            if (u >= 1) { sh.phase = "load"; sh.elapsed = 0; }
+          } else if (sh.phase === "load") {
+            if (sh.elapsed >= 2.0) {
+              bay.palletsLoaded++;
+              this.packing.palletsShipped++;
+              tr.loadedThisTrip++;
+              if (sh.carryingOrders.length) {
+                this.wms.cmdShipFulfill(this.shipper, { orderIds: sh.carryingOrders, carrier: "STORE-CARRIER-B", simTime: this.simTime });
+              }
+              sh.carryingOrders = [];
+              sh.active = false;
+              sh.phase = "idle";
+              sh.x = build.x;
+              sh.z = build.z;
+            }
+          }
+        } else {
+          // No more ready pallets -> trailer departs from Bay B!
+          tr.elapsed += dt;
+          if (tr.elapsed >= 2.0) {
+            tr.state = "departing";
+            tr.elapsed = 0;
+            bay.nextPickupAt = Math.max(bay.nextPickupAt + bay.pickupInterval, this.simTime + bay.pickupInterval);
+          }
+        }
+      } else if (tr.state === "departing") {
+        tr.elapsed += dt;
+        const u = Math.min(1, tr.elapsed / 12.0);
+        tr.x = dockX + u * 18;
+        if (u >= 1) {
+          tr.state = "away";
+          ob.trucksDeparted++;
+          if (!tr.late) ob.onTimeDepartures++;
+        }
+      }
+    }
+
+    // --- Bay C: Overflow / LTL Carrier ---
+    {
+      const bay = ob.bayC;
+      const tr = bay.truck;
+      if (tr.state === "away" && bay.itemsWaiting > 0 && (this.simTime >= bay.nextPickupAt || bay.itemsWaiting >= 8)) {
+        tr.state = "docking";
+        tr.elapsed = 0;
+        tr.x = this.bounds.east + 15;
+        tr.late = this.config.enabled && this.rng() < 0.15;
+      } else if (tr.state === "docking") {
+        tr.elapsed += dt;
+        const u = Math.min(1, tr.elapsed / 5.0);
+        tr.x = this.bounds.east + 15 - (15 - 3.2) * u;
+        if (u >= 1) { tr.state = "loading"; tr.elapsed = 0; }
+      } else if (tr.state === "loading") {
+        tr.x = dockX;
+        tr.elapsed += dt;
+        if (tr.elapsed >= 10.0) {
+          const orders = [...bay.waitingOrders];
+          bay.waitingOrders.clear();
+          bay.itemsWaiting = 0;
+          bay.loadsShipped++;
+          if (orders.length) {
+            this.wms.cmdShipFulfill(this.shipper, { orderIds: orders, carrier: "LTL-OVERFLOW-C", simTime: this.simTime });
+          }
+          tr.state = "departing";
+          tr.elapsed = 0;
+          bay.nextPickupAt = Math.max(bay.nextPickupAt + bay.pickupInterval, this.simTime + bay.pickupInterval);
+        }
+      } else if (tr.state === "departing") {
+        tr.elapsed += dt;
+        const u = Math.min(1, tr.elapsed / 10.0);
+        tr.x = dockX + u * 16;
+        if (u >= 1) {
+          tr.state = "away";
+          ob.trucksDeparted++;
+          if (!tr.late) ob.onTimeDepartures++;
         }
       }
     }
@@ -1038,10 +2153,20 @@ class WarehouseSim {
     const errorRatePct = this.trueInventory.kpi.picked > 0 ? +((100 * errorCount) / this.trueInventory.kpi.picked).toFixed(2) : 0;
     const splitPct = (v) => (activeWorkSec > 0 ? +((100 * v) / activeWorkSec).toFixed(1) : 0);
 
+    const enabledStations = this.packStations.slice(0, this.packStationCount);
+    const totalPackBusy = enabledStations.reduce((s, st) => s + st.busyTime, 0);
+    const packUtilPct = this.simTime > 0
+      ? +((100 * totalPackBusy) / Math.max(1, this.simTime * this.packStationCount)).toFixed(1)
+      : 0;
+    const stagingWaiting = this.stagingPallets.filter((p) => p.status !== "done").length;
+    const ob = this.outbound;
+    const onTimeDepPct = ob.trucksDeparted ? +((100 * ob.onTimeDepartures) / ob.trucksDeparted).toFixed(1) : 100;
+
     return {
       simTime: +this.simTime.toFixed(1),
-      orderProfile: this.config.orderProfile || "b2b_store",
+      orderProfile: this.config.orderProfile || "omnichannel",
       pickerCount: this.pickerCount,
+      packStationCount: this.packStationCount,
       forkliftCount: this.forkliftCount,
       wavesReleased: this.releasedWaves,
       completedTrips: this.completedTrips,
@@ -1061,6 +2186,27 @@ class WarehouseSim {
         },
       },
       inventory: { ...this.trueInventory.kpi },
+      inbound: {
+        stagingUnits: this.stagingUnits,
+        stagingPalletsWaiting: stagingWaiting,
+        putawaysCompleted: this.putawaysCompleted,
+        dockToStockAvg: this.putawaysCompleted ? +(this.dockToStockSum / this.putawaysCompleted).toFixed(1) : 0,
+        truckState: this.inboundTruck.state,
+      },
+      resources: {
+        trolleysInUse: this.trolleysInUse,
+        trolleyPoolSize: this.config.trolleyPoolSize || 8,
+        trolleyWaits: this.trolleyWaits,
+        chargingEvents: this.forklifts.reduce((s, f) => s + f.chargingEvents, 0),
+        vehicles: this.forklifts.map((f) => ({
+          id: f.id,
+          batteryPct: +f.batteryPct.toFixed(1),
+          phase: f.phase,
+          service: f.service,
+          tripsDone: f.tripsDone,
+          putawaysDone: f.putawaysDone,
+        })),
+      },
       forkliftTrips: this.trueInventory.kpi.forkliftTrips,
       forkliftExecutions: flTrips,
       traffic: {
@@ -1076,9 +2222,30 @@ class WarehouseSim {
         hotCells: this.traffic.heatmap.size,
       },
       packing: {
+        stationCount: this.packStationCount,
+        queueOrders: this.packing.ecomOrder.length + this.packing.b2bOrder.length,
+        ecomQueueOrders: this.packing.ecomOrder.length,
+        b2bQueueOrders: this.packing.b2bOrder.length,
         waitingBoxes: this.packing.waitingBoxes,
+        ecomPacked: this.packing.ecomPacked,
+        b2bPacked: this.packing.b2bPacked,
         cartonsPacked: this.packing.cartonsPacked,
         palletsShipped: this.packing.palletsShipped,
+        stationUtilPct: packUtilPct,
+        supplies: { ...this.packing.supplies },
+      },
+      outbound: {
+        cartonsPerLane: { A: ob.bayA.cartonsTotal, B: ob.bayB.cartonsTotal, C: ob.bayC.cartonsTotal },
+        cagesInLaneA: ob.bayA.cagesReady + (ob.bayA.parcelsInCage > 0 ? 1 : 0),
+        parcelsInCurrentCageA: ob.bayA.parcelsInCage,
+        cagesLoadedBayA: ob.bayA.cagesLoaded,
+        palletsInLaneB: ob.bayB.wrappedPalletsReady + (ob.bayB.cartonsOnPallet > 0 ? 1 : 0),
+        palletsLoadedBayB: ob.bayB.palletsLoaded,
+        overflowWaitingC: ob.bayC.itemsWaiting,
+        trucksDeparted: ob.trucksDeparted,
+        onTimeDeparturesPct: onTimeDepPct,
+        rolledOverCartons: ob.rolledOverCartons,
+        bayStates: { A: ob.bayA.truck.state, B: ob.bayB.truck.state, C: ob.bayC.truck.state },
       },
       wms: {
         ordersReleased: m.ordersReleased,
@@ -1112,4 +2279,4 @@ class WarehouseSim {
   }
 }
 
-module.exports = { WarehouseSim, WALK_SPEED };
+module.exports = { WarehouseSim, WALK_SPEED, FIXED_DT };

@@ -514,10 +514,12 @@ for (const [name, strategy] of Object.entries(data.strategies)) {
   const simInit = sim.trueInventory.levels.reduce((n, l) => n + l.qty, 0);
   for (let i = 0; i < 2400; i++) sim.step(0.25); // 10 minutes simulated
   const simEnd = sim.trueInventory.levels.reduce((n, l) => n + l.qty, 0);
-  assert.equal(simEnd + sim.trueInventory.kpi.picked, simInit + sim.trueInventory.kpi.received);
+  assert.equal(simEnd + sim.stagingUnits + sim.trueInventory.kpi.picked, simInit + sim.trueInventory.kpi.received);
   const k = sim.getKpis();
   assert(k.completedTrips > 0 && k.wms.audit.eventsTotal > 0 && k.wms.audit.commandsTotal > 0);
   assert(k.wms.inventoryAccuracy.locationAccuracyPct > 80 && k.wms.inventoryAccuracy.locationAccuracyPct <= 100);
+  assert(k.wms.ordersPacked <= k.wms.ordersPicked, "ordersPacked must not exceed ordersPicked");
+  assert(k.wms.ordersShipped <= k.wms.ordersPacked, "ordersShipped must not exceed ordersPacked");
   console.log(
     `Unified WarehouseSim check (10m, 3P): trips=${k.completedTrips} picked=${k.inventory.picked} ` +
     `events=${k.wms.audit.eventsTotal} cmds=${k.wms.audit.commandsTotal} invAcc=${k.wms.inventoryAccuracy.locationAccuracyPct}%`
@@ -582,7 +584,12 @@ for (const [name, strategy] of Object.entries(data.strategies)) {
     assert.equal(w.nextTask(pending)?.status, "PENDING");
     assert.notEqual(w.pickBatches.get(pending).status, "COMPLETED");
     release("C", 1);
+    const packRes = w.cmdPackVerify(actor, supervisor, { soId: "C", count: 1, simTime: 12.5 });
+    assert.equal(packRes && packRes.code, "NOT_PICKED", "OPEN order must not pack before PICKED");
+    assert.equal(w.salesOrders.get("C").status, "OPEN", "OPEN order must stay OPEN after rejected pack");
     w.cmdShipFulfill(actor, { orderIds: ["C"], simTime: 13 });
     assert.equal(w.salesOrders.get("C").status, "OPEN", "OPEN order must not ship");
+    assert(w.metrics.ordersPacked <= w.metrics.ordersPicked);
+    assert(w.metrics.ordersShipped <= w.metrics.ordersPacked);
   }
 }

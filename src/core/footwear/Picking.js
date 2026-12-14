@@ -1,19 +1,22 @@
-﻿import {
+﻿// 3D View/Controller for picking agents driven directly by the unified WarehouseSim core.
+// Wave picking, inventory updates, traffic reservations, and timing live strictly in WarehouseSim;
+// this module renders picker rigs, trolleys, flying shoe boxes, walked floor trails, and pick numbers,
+// plus handles single-box manual click inspection ("Pick box").
+import {
   BoxGeometry, BufferGeometry, Color, DoubleSide, Float32BufferAttribute,
   Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, Vector3,
 } from "three";
 import { pick } from "./inventory";
 import { createHumanPicker } from "./human";
 import { makePickingTrolley } from "./props";
-import { planWaveRoute, pickDurationForY } from "./routing";
+import { planWaveRoute } from "./routing";
 import { TrafficGrid } from "./TrafficGrid";
 import PickNumbers from "./PickNumbers";
 import { cardboardTexture } from "./textures";
-
 import { buildDefaultParams } from "../sim/parameters";
 
 export const MAX_PICKERS = 8;
-export const WALK_SPEED = buildDefaultParams().walkSpeedTrolley; // 1.15 m/s with trolley (DC research, grade B)
+export const WALK_SPEED = buildDefaultParams().walkSpeedTrolley;
 
 export const PICKER_COLORS = [
   0x00b4a6, 0xe88c24, 0x4c7cf0, 0xd946ef,
@@ -95,11 +98,9 @@ function createRouteVisual(scene, colorHex, mutedHex) {
     const indices = [];
     const vRef = { v: 0 };
 
-    // 1. Planned route guide (remaining ahead in lighter tint, passed planned in muted)
     if (cachedPts && cachedPts.length >= 2) {
       appendRibbon(cachedPts, 0.10, 0.032, muted, plannedCol, completedWaypoints, positions, colors, indices, vRef);
     }
-    // 2. Actual walked trail (shows free-movement lane offsets, corner cutting & sidestepping)
     if (cachedTrail.length >= 2) {
       appendRibbon(cachedTrail, 0.145, 0.040, bright, bright, cachedTrail.length, positions, colors, indices, vRef);
     }
@@ -111,7 +112,7 @@ function createRouteVisual(scene, colorHex, mutedHex) {
   }
 
   function setRoute(waypoints, completedWaypoints = 0) {
-    cachedPts = waypoints;
+    cachedPts = waypoints || [];
     cachedTrail = [];
     rebuild(completedWaypoints);
   }
@@ -165,33 +166,25 @@ function createPickerUnit(sim, index) {
     routeVisual,
     active: false,
     manual: false,
-    phase: "idle", // "idle" | "outbound" | "travel" | "transfer" | "return" | "queue_unload" | "unload"
+    phase: "idle",
     waypoints: [],
     orderedStops: [],
     step: 0,
     stopCursor: 0,
     stride: 0,
     elapsed: 0,
-    pickDuration: 1.7,
     pickedCurrent: false,
-    targetCompartment: null,
-    unloadTablePos: null,
-    unloadTotal: 0,
+    grabFrom: null,
+    grabColor: null,
     walkedDistance: 0,
     plannedDistance: 0,
     idealDuration: 0,
     actualDuration: 0,
-    waveWaitStart: 0,
-    waveBlockedStart: 0,
     isBlocked: false,
     blockedReason: "",
     waveId: null,
     waveTotalLines: 0,
     waveShortCount: 0,
-    getPickOpts: null,
-    onPick: null,
-    onUnloadBox: null,
-    onComplete: null,
     last: null,
     cell: null,
     job: null,
@@ -200,12 +193,12 @@ function createPickerUnit(sim, index) {
   };
 }
 
-// Manages up to 8 concurrent realistic wave-batch pickers with order-segregated totes,
-// shared single-draw-call numbered floor stop markers, and deterministic congestion/avoidance.
 export default class Picking {
   constructor(sim, status) {
     this.sim = sim;
     this.status = status;
+    this.simCore = null;
+    // Temporary TrafficGrid until Replay attaches the unified WarehouseSim.traffic
     this.traffic = new TrafficGrid({
       supportPoints: sim.meta.supportPoints,
       T: sim.T,
@@ -221,6 +214,12 @@ export default class Picking {
     this.reset();
   }
 
+  attachSim(simCore) {
+    this.simCore = simCore;
+    this.traffic = simCore.traffic;
+    this.sim.traffic = simCore.traffic;
+  }
+
   ensurePool(count) {
     const target = Math.max(1, Math.min(MAX_PICKERS, count));
     while (this.pickers.length < target) {
@@ -232,7 +231,6 @@ export default class Picking {
     }
   }
 
-  // Backward-compatible accessors for primary picker (picker 0)
   get active() { return this.pickers.some((p) => p.active); }
   get rig() { return this.pickers[0].rig; }
   get phase() { return this.pickers[0].phase; }
@@ -244,16 +242,7 @@ export default class Picking {
     return this.pickers.filter((p) => p.active).length;
   }
 
-  idlePicker(limit = MAX_PICKERS) {
-    this.ensurePool(limit);
-    for (let i = 0; i < Math.min(limit, this.pickers.length); i++) {
-      if (!this.pickers[i].active) return this.pickers[i];
-    }
-    return null;
-  }
-
   reset() {
-    this.traffic.reset();
     this.pickers.forEach((p, i) => {
       p.active = false;
       p.manual = false;
@@ -268,7 +257,8 @@ export default class Picking {
       p.stride = 0;
       p.elapsed = 0;
       p.pickedCurrent = false;
-      p.targetCompartment = null;
+      p.grabFrom = null;
+      p.grabColor = null;
       p.walkedDistance = 0;
       p.plannedDistance = 0;
       p.idealDuration = 0;
@@ -278,10 +268,6 @@ export default class Picking {
       p.waveId = null;
       p.waveTotalLines = 0;
       p.waveShortCount = 0;
-      p.getPickOpts = null;
-      p.onPick = null;
-      p.onUnloadBox = null;
-      p.onComplete = null;
       p.last = null;
       p.cell = null;
       p.job = null;
@@ -299,7 +285,191 @@ export default class Picking {
     this.sim.hoverDirty = true;
   }
 
-  // Manual 1-box pick (kept compatible with Pick box click & automated checks).
+  // ---------- Unified WarehouseSim observer callbacks (pure view updates) ----------
+  handleWaveStart(sp) {
+    this.ensurePool(sp.index + 1);
+    const u = this.pickers[sp.index];
+    u.manual = false;
+    u.active = true;
+    u.phase = sp.phase;
+    u.waveId = sp.waveId;
+    u.waveTotalLines = sp.waveTotalLines;
+    u.waveShortCount = sp.waveShortCount;
+    u.waypoints = sp.waypoints;
+    u.orderedStops = sp.orderedStops;
+    u.step = sp.step;
+    u.stopCursor = 0;
+    u.plannedDistance = sp.plannedDistance;
+    u.walkedDistance = 0;
+    u.trolley.clear();
+    u.trolley.assignOrders(sp.orderedStops);
+    u.parcel.visible = false;
+    u.grabFrom = null;
+    u.rig.visible = true;
+    u.rig.position.set(sp.x, 0, sp.z);
+    u.rig.rotation.y = sp.heading;
+    u.routeVisual.setRoute(sp.waypoints, 0);
+    this.status.textContent = `Wave #${sp.waveId} · 0/${sp.orderedStops.length} picks (${sp.plannedDistance.toFixed(0)} m)`;
+    this.sim.hoverDirty = true;
+  }
+
+  handleGrab(sp, stop) {
+    const u = this.pickers[sp.index];
+    if (!u || !stop) return;
+    const w = this.sim;
+    const liveSlot = stop.loc.cartons && stop.loc.cartons
+      .filter((s) => s.cells[0] === stop.cell.index)
+      .sort((a, b) => b.layer - a.layer || b.column - a.column)[0];
+    const col = liveSlot
+      ? w.cartonColor(stop.loc, liveSlot, stop.cell.index).clone()
+      : new Color(0xb5875a);
+    u.grabColor = col;
+    u.grabFrom = liveSlot
+      ? { x: liveSlot.x, y: liveSlot.y, z: liveSlot.z }
+      : { x: stop.loc.sx, y: stop.slot.y, z: stop.loc.sz };
+    u.parcel.material.color.copy(col);
+    u.parcel.visible = true;
+    u.parcel.position.set(u.grabFrom.x, u.grabFrom.y, u.grabFrom.z);
+  }
+
+  handlePickComplete(sp, stop, compIdx) {
+    const u = this.pickers[sp.index];
+    if (!u || !stop) return;
+    const col = u.grabColor || new Color(0xb5875a);
+    u.parcel.visible = false;
+    u.grabFrom = null;
+    u.human.group.position.set(0, 0, 0);
+    u.trolley.group.position.set(1.02, 0, 0);
+    u.trolley.placeOrderBox(stop.orderId || "ORD", col, compIdx);
+    u.routeVisual.refreshProgress(sp.step);
+    this.status.textContent = `Wave #${sp.waveId} · ${sp.stopCursor + 1}/${sp.orderedStops.length} picks (${sp.walkedDistance.toFixed(0)}/${sp.plannedDistance.toFixed(0)} m)`;
+    this.sim.hoverDirty = true;
+  }
+
+  handleUnloadBox(sp) {
+    const u = this.pickers[sp.index];
+    if (!u) return;
+    u.trolley.popNextOrderBox();
+  }
+
+  handleWaveComplete(sp) {
+    const u = this.pickers[sp.index];
+    if (!u) return;
+    u.trolley.clear();
+    u.parcel.visible = false;
+    u.grabFrom = null;
+    u.routeVisual.clear();
+    u.active = false;
+    u.phase = sp.phase;
+    const idleSpot = u.index === 0 ? this.sim.io : this.traffic.ioQueueSpot(u.index);
+    u.rig.position.set(idleSpot.x, 0, idleSpot.z);
+    u.rig.rotation.y = 0;
+    u.rig.visible = u.index === 0;
+    u.human.group.position.set(0, 0, 0);
+    u.trolley.group.position.set(1.02, 0, 0);
+    u.human.updatePose({ mode: "idle" });
+    this.sim.hoverDirty = true;
+  }
+
+  shelfSideFor(rig, stop) {
+    const sx = stop.loc.sx;
+    const sz = stop.loc.sz;
+    const dx = sx - rig.position.x;
+    const dz = sz - rig.position.z;
+    let delta = Math.atan2(-dz, dx) - rig.rotation.y;
+    while (delta > Math.PI) delta -= Math.PI * 2;
+    while (delta < -Math.PI) delta += Math.PI * 2;
+    return delta;
+  }
+
+  // Render every wave picker directly from WarehouseSim.pickers (zero duplicate sim logic).
+  syncFromSim(simCore) {
+    if (!simCore) return;
+    const activeMax = Math.max(1, simCore.pickerCount);
+    const anyActiveAbove0 = simCore.pickers.some((sp, i) => i > 0 && sp.active);
+    if (anyActiveAbove0) this.ensurePool(activeMax);
+
+    for (let i = 0; i < this.pickers.length; i++) {
+      const u = this.pickers[i];
+      if (u.manual && u.active) continue;
+      const sp = simCore.pickers[i];
+      if (!sp) continue;
+
+      u.active = sp.active;
+      u.phase = sp.phase;
+      u.step = sp.step;
+      u.stopCursor = sp.stopCursor;
+      u.waypoints = sp.waypoints;
+      u.orderedStops = sp.orderedStops;
+      u.walkedDistance = sp.walkedDistance;
+      u.plannedDistance = sp.plannedDistance;
+      u.idealDuration = sp.idealDuration;
+      u.actualDuration = sp.actualDuration;
+      u.isBlocked = sp.isBlocked;
+      u.blockedReason = sp.blockedReason;
+      u.waveId = sp.waveId;
+      u.waveTotalLines = sp.waveTotalLines;
+      u.waveShortCount = sp.waveShortCount;
+
+      if (!sp.active) {
+        const idleSpot = i === 0 ? this.sim.io : this.traffic.ioQueueSpot(i);
+        u.rig.position.set(idleSpot.x, 0, idleSpot.z);
+        u.rig.rotation.y = 0;
+        u.rig.visible = i === 0;
+        u.parcel.visible = false;
+        u.human.updatePose({ mode: "idle" });
+        continue;
+      }
+
+      u.rig.visible = true;
+      u.rig.position.set(sp.x, 0, sp.z);
+      u.rig.rotation.y = sp.heading;
+
+      if (sp.phase === "travel") {
+        u.human.group.position.set(0, 0, 0);
+        u.trolley.group.position.set(1.02, 0, 0);
+        u.parcel.visible = false;
+        if (sp.isBlocked) {
+          u.human.updatePose({ mode: "idle" });
+        } else {
+          u.human.updatePose({ mode: "walk", stride: sp.stride });
+          u.routeVisual.addTrailPoint(sp.x, sp.z, sp.step);
+        }
+      } else if (sp.phase === "transfer") {
+        const stop = sp.orderedStops[sp.stopCursor];
+        if (stop) {
+          const t = Math.min(1, sp.elapsed / Math.max(0.1, sp.pickDuration));
+          const side = this.shelfSideFor(u.rig, stop);
+          const faceSign = side >= 0 ? -1 : 1;
+          const stepCurve = Math.sin(Math.PI * Math.min(1, t / 0.85));
+          u.trolley.group.position.z = -faceSign * 0.24 * Math.min(1, t * 4);
+          u.human.group.position.z = faceSign * 0.22 * stepCurve;
+          u.human.updatePose({ mode: "pick", reach: t, targetY: stop.slot.y, shelfSide: side });
+          if (sp.pickedCurrent && u.grabFrom) {
+            const frac = Math.min(1, Math.max(0, (t - 0.55) / 0.45));
+            const localDest = u.trolley.nextSlotForOrder(stop.orderId || "ORD");
+            const dest = u.trolley.group.localToWorld(tmpVec.set(localDest.x, localDest.y, localDest.z));
+            u.parcel.visible = true;
+            u.parcel.position.set(u.grabFrom.x, u.grabFrom.y, u.grabFrom.z).lerp(dest, frac);
+            u.parcel.position.y += Math.sin(Math.PI * frac) * 0.28;
+            u.parcel.rotation.y = u.rig.rotation.y;
+          }
+        }
+      } else if (sp.phase === "unload") {
+        u.human.group.position.set(0, 0, 0);
+        u.trolley.group.position.set(1.02, 0, 0);
+        u.parcel.visible = false;
+        u.human.updatePose({ mode: "unload", unloadT: sp.elapsed * 0.9 });
+      } else {
+        u.human.group.position.set(0, 0, 0);
+        u.trolley.group.position.set(1.02, 0, 0);
+        u.parcel.visible = false;
+        u.human.updatePose({ mode: "idle" });
+      }
+    }
+  }
+
+  // ---------- Lightweight manual 1-box click inspection ("Pick box") ----------
   start(hit, manual = true) {
     const p = this.pickers[0];
     if (this.active) return;
@@ -336,313 +506,75 @@ export default class Picking {
     p.stride = 0;
     p.elapsed = 0;
     p.pickedCurrent = false;
-    p.targetCompartment = null;
     p.walkedDistance = 0;
     p.plannedDistance = route.totalDistance;
-    p.idealDuration = route.totalDistance / WALK_SPEED + 2.0;
-    p.actualDuration = 0;
     p.isBlocked = false;
     p.blockedReason = "";
-    p.unloadTablePos = null;
-    p.waveId = null;
-    p.waveTotalLines = 1;
-    p.waveShortCount = 0;
     p.last = { loc, slot: stop.slot, k: cell.index };
     p.cell = cell;
     p.job = null;
     p.currentStop = null;
-    p.getPickOpts = null;
-    p.onPick = null;
-    p.onUnloadBox = null;
-    p.onComplete = null;
     p.routeVisual.setRoute(p.waypoints, 0);
     this.status.textContent = "Picking " + loc.id + " · simulated";
     if (manual) w.inspectLocation(loc, true);
     w.hoverDirty = true;
   }
 
-  // Start a realistic wave-batch picking tour (<=27 items, <=8 distinct customer orders) on a specific picker unit.
-  startWave(pickerUnit, { waveId, totalLines, shortCount, stops, getPickOpts, onPick, onUnloadBox, onComplete }) {
-    const p = pickerUnit;
+  updateManual(dt) {
+    const p = this.pickers[0];
+    if (!p.active || !p.manual) return;
     const w = this.sim;
-    const slotIdx = p.index % 3;
-    const drop = this.traffic.packingQueueSpot(slotIdx);
-    const enriched = stops.map((s) => ({ ...s, aisleZ: w.T.z(s.loc.aisleY) }));
-    const route = planWaveRoute(enriched, w.meta.supportPoints, w.T, w.io, { x: drop.x, z: drop.z });
 
-    const startSpot = this.activeCount() === 0 ? w.io : this.traffic.ioQueueSpot(p.index);
-    const totalPickTime = route.orderedStops.reduce((sum, s) => sum + pickDurationForY(s.slot.y), 0);
-    const unloadTime = Math.max(1.8, route.orderedStops.length * 0.24);
-    const st = this.traffic.ensureStats(p.agentId);
-
-    p.active = true;
-    p.manual = false;
-    p.phase = "travel";
-    p.rig.visible = true;
-    p.rig.position.set(startSpot.x, 0, startSpot.z);
-    p.trolley.clear();
-    p.trolley.assignOrders(route.orderedStops);
-    p.parcel.visible = false;
-    p.waypoints = route.waypoints;
-    p.orderedStops = route.orderedStops;
-    p.step = 1;
-    p.stopCursor = 0;
-    p.stride = 0;
-    p.elapsed = 0;
-    p.pickedCurrent = false;
-    p.targetCompartment = null;
-    p.walkedDistance = 0;
-    p.plannedDistance = route.totalDistance;
-    p.idealDuration = route.totalDistance / WALK_SPEED + totalPickTime + unloadTime;
-    p.actualDuration = 0;
-    p.waveWaitStart = st.waitTime;
-    p.waveBlockedStart = st.blockedEvents;
-    p.isBlocked = false;
-    p.blockedReason = "";
-    p.unloadTablePos = new Vector3(drop.tableX, 1.04, drop.tableZ);
-    p.unloadTotal = 0;
-    p.waveId = waveId;
-    p.waveTotalLines = totalLines;
-    p.waveShortCount = shortCount;
-    p.getPickOpts = getPickOpts || null;
-    p.onPick = onPick;
-    p.onUnloadBox = onUnloadBox || null;
-    p.onComplete = onComplete;
-    p.last = null;
-    p.cell = null;
-    p.job = null;
-    p.currentStop = null;
-    p.routeVisual.setRoute(p.waypoints, 0);
-    this.status.textContent = `Wave #${waveId} · 0/${p.orderedStops.length} picks (${route.totalDistance.toFixed(0)} m)`;
-    w.hoverDirty = true;
-    return route.totalDistance;
-  }
-
-  shelfSideFor(p, stop) {
-    const dx = stop.slot.x - p.rig.position.x;
-    const dz = stop.slot.z - p.rig.position.z;
-    let delta = Math.atan2(-dz, dx) - p.rig.rotation.y;
-    while (delta > Math.PI) delta -= Math.PI * 2;
-    while (delta < -Math.PI) delta += Math.PI * 2;
-    return delta;
-  }
-
-  // Snapshot of active moving obstacles for open-area local avoidance.
-  collectAvoidancePeers(extraObstacles = []) {
-    const list = [];
-    for (const p of this.pickers) {
-      if (!p.active) continue;
-      list.push({ id: p.agentId, active: true, x: p.rig.position.x, z: p.rig.position.z });
-    }
-    for (const o of extraObstacles) list.push(o);
-    return list;
-  }
-
-  updatePicker(p, dt, peers) {
-    const w = this.sim;
-    p.actualDuration += dt;
-
-    // ---------- 1. Picking / Box Transfer at shelf (blocks cell for height-dependent pick time) ----------
     if (p.phase === "transfer") {
       const stop = p.currentStop;
-      const duration = p.manual ? 2.0 : p.pickDuration;
-      this.traffic.holdForPick(p.agentId, p.rig.position.x, p.rig.position.z, dt);
-      p.isBlocked = false;
-      p.blockedReason = "";
       p.elapsed += dt;
-      const t = Math.min(1, p.elapsed / duration);
-      // Realistic aisle picking posture: park trolley slightly to the far side of the 1.47 m aisle
-      // while the picker steps sideways toward the target shelf face and returns to load the tote.
-      const faceSign = p.shelfSide >= 0 ? -1 : 1; // local Z direction toward target shelf face
+      const t = Math.min(1, p.elapsed / 2.0);
+      const side = this.shelfSideFor(p.rig, stop);
+      const faceSign = side >= 0 ? -1 : 1;
       const stepCurve = Math.sin(Math.PI * Math.min(1, t / 0.85));
       p.trolley.group.position.z = -faceSign * 0.24 * Math.min(1, t * 4);
       p.human.group.position.z = faceSign * 0.22 * stepCurve;
-      p.human.updatePose({
-        mode: "pick",
-        reach: t,
-        targetY: stop.slot.y,
-        shelfSide: p.shelfSide,
-      });
+      p.human.updatePose({ mode: "pick", reach: t, targetY: stop.slot.y, shelfSide: side });
 
       if (!p.pickedCurrent && t >= 0.28) {
         p.pickedCurrent = true;
-        const liveSlot = stop.loc.cartons.find((s) => s.cells[0] === stop.cell.index && s.layer === stop.slot.layer && s.column === stop.slot.column)
-          || stop.loc.cartons.filter((s) => s.cells[0] === stop.cell.index).sort((a, b) => b.layer - a.layer || b.column - a.column)[0]
-          || stop.slot;
-        stop.grabSlot = liveSlot;
-        const pickOpts = p.getPickOpts ? p.getPickOpts(stop) : {};
-        const job = pick(w.inventory, stop.cell, pickOpts);
+        const job = pick(w.inventory, stop.cell, {});
         p.job = job;
-        w.stock.sync(stop.cell.loc, liveSlot);
-        if (p.onPick) p.onPick(stop, job);
-        const slotInfo = p.trolley.nextSlotForOrder(stop.orderId || "ORD");
-        p.targetCompartment = slotInfo.compartmentIndex ?? null;
+        w.stock.sync(stop.cell.loc, stop.slot);
         p.parcel.material.color.copy(stop.color);
         p.parcel.visible = true;
-        p.parcel.position.set(liveSlot.x, liveSlot.y, liveSlot.z);
+        p.parcel.position.set(stop.slot.x, stop.slot.y, stop.slot.z);
         w.hoverDirty = true;
       }
-
       if (p.pickedCurrent) {
         const u = Math.min(1, (t - 0.28) / 0.72);
-        const slot = stop.grabSlot || stop.slot;
-        const localDest = p.trolley.nextSlotForOrder(stop.orderId || "ORD");
+        const localDest = p.trolley.nextSlotForOrder("MANUAL");
         const dest = p.trolley.group.localToWorld(tmpVec.set(localDest.x, localDest.y, localDest.z));
-        p.parcel.position.set(slot.x, slot.y, slot.z).lerp(dest, u);
+        p.parcel.position.set(stop.slot.x, stop.slot.y, stop.slot.z).lerp(dest, u);
         p.parcel.position.y += Math.sin(Math.PI * u) * 0.30;
-        p.parcel.rotation.y = p.rig.rotation.y;
       }
-
       if (t >= 1) {
         p.human.group.position.set(0, 0, 0);
         p.trolley.group.position.set(1.02, 0, 0);
         p.parcel.visible = false;
-        p.trolley.placeOrderBox(stop.orderId || "ORD", stop.color, p.targetCompartment);
-        p.targetCompartment = null;
+        p.trolley.placeOrderBox("MANUAL", stop.color);
         p.stopCursor++;
-        p.routeVisual.refreshProgress(p.step);
         p.step++;
-        if (p.stopCursor >= p.orderedStops.length) {
-          p.phase = "return";
-          if (p.manual) {
-            this.status.textContent = "Returning to CC-08 · simulated";
-          } else {
-            this.status.textContent = `Wave #${p.waveId} · ${p.stopCursor}/${p.orderedStops.length} picked · returning to packing`;
-          }
-        } else {
-          p.phase = p.manual ? "outbound" : "travel";
-          this.status.textContent = `Wave #${p.waveId} · ${p.stopCursor}/${p.orderedStops.length} picks (${p.walkedDistance.toFixed(0)}/${p.plannedDistance.toFixed(0)} m)`;
-        }
+        p.phase = "return";
+        this.status.textContent = "Returning to CC-08 · simulated";
       }
       return;
     }
 
-    // ---------- 2. Waiting in packing table queue (when all 3 unload tables are occupied) ----------
-    if (p.phase === "queue_unload") {
-      const qIdx = this.traffic.queueIndex("packing", p.agentId);
-      const drop = this.traffic.packingQueueSpot(Math.max(0, qIdx));
-      const dx = drop.x - p.rig.position.x;
-      const dz = drop.z - p.rig.position.z;
-      const dist = Math.hypot(dx, dz);
-      if (dist > 0.08) {
-        const av = this.traffic.computeOpenAvoidance(
-          { id: p.agentId, x: p.rig.position.x, z: p.rig.position.z },
-          dx, dz, WALK_SPEED, peers
-        );
-        const stepDist = Math.min(dist, Math.hypot(av.vx, av.vz) * dt);
-        if (stepDist > 1e-5) {
-          const vlen = Math.hypot(av.vx, av.vz) || 1;
-          p.rig.position.x += (av.vx / vlen) * stepDist;
-          p.rig.position.z += (av.vz / vlen) * stepDist;
-          p.rig.rotation.y = Math.atan2(-av.vz, av.vx);
-          p.stride += stepDist;
-          p.walkedDistance += stepDist;
-          p.human.updatePose({ mode: "walk", stride: p.stride });
-        }
-      } else {
-        p.rig.rotation.y = -Math.PI / 2;
-        p.human.updatePose({ mode: "idle" });
-      }
-      if (drop.isActiveSlot && dist <= 0.14) {
-        this.traffic.clearWait(p.agentId);
-        p.isBlocked = false;
-        p.blockedReason = "";
-        p.unloadTablePos = new Vector3(drop.tableX, 1.04, drop.tableZ);
-        p.phase = "unload";
-        p.elapsed = 0;
-        p.unloadTotal = p.trolley.count;
-        p.rig.rotation.y = -Math.PI / 2;
-        this.status.textContent = `Wave #${p.waveId} · unloading ${p.unloadTotal} boxes by order`;
-      } else {
-        const blocker = this.traffic.queues.get("packing")?.[0] || "packing";
-        this.traffic.recordWait(p.agentId, p.rig.position.x, p.rig.position.z, dt, blocker, "packing queue");
-        p.isBlocked = true;
-        p.blockedReason = "packing queue";
-      }
-      return;
-    }
-
-    // ---------- 3. Unloading trolley tote-by-tote (per customer order) at packing station ----------
-    if (p.phase === "unload") {
-      const boxTime = 0.24;
-      const totalDur = Math.max(1.8, p.unloadTotal * boxTime);
-      this.traffic.clearWait(p.agentId);
-      this.traffic.ensureStats(p.agentId).pickTime += dt;
-      p.isBlocked = false;
-      p.blockedReason = "";
-      p.elapsed += dt;
-      const t = Math.min(1, p.elapsed / totalDur);
-      p.human.updatePose({ mode: "unload", unloadT: p.elapsed * 0.9 });
-
-      const targetLeft = Math.max(0, Math.ceil((1 - t) * p.unloadTotal));
-      while (p.trolley.count > targetLeft) {
-        const item = p.trolley.popNextOrderBox();
-        if (item && item.color) {
-          p.parcel.material.color.copy(item.color);
-          if (p.onUnloadBox) p.onUnloadBox(item.color, item.orderId, item.toteLabel);
-        }
-      }
-      if (p.unloadTotal > 0 && t < 1 && p.unloadTablePos) {
-        const frac = (p.elapsed % boxTime) / boxTime;
-        const from = p.trolley.group.localToWorld(tmpVec.set(0, 1.05, 0));
-        p.parcel.visible = true;
-        p.parcel.position.copy(from).lerp(p.unloadTablePos, frac);
-        p.parcel.position.y += Math.sin(Math.PI * frac) * 0.28;
-      } else {
-        p.parcel.visible = false;
-      }
-
-      if (t >= 1) {
-        const st = this.traffic.ensureStats(p.agentId);
-        const waveWait = st.waitTime - p.waveWaitStart;
-        const waveBlocked = st.blockedEvents - p.waveBlockedStart;
-        this.traffic.releaseAgent(p.agentId);
-        p.trolley.clear();
-        p.parcel.visible = false;
-        p.routeVisual.clear();
-        p.active = false;
-        p.phase = "idle";
-        const idleSpot = p.index === 0 ? w.io : this.traffic.ioQueueSpot(p.index);
-        p.rig.position.set(idleSpot.x, 0, idleSpot.z);
-        p.rig.rotation.y = 0;
-        p.rig.visible = p.index === 0;
-        p.human.updatePose({ mode: "idle" });
-        this.status.textContent = `Wave #${p.waveId} unloaded · ${w.inventory.kpi.picked} simulated picks`;
-        if (p.onComplete) p.onComplete(p, { ideal: p.idealDuration, actual: p.actualDuration, wait: waveWait, blocked: waveBlocked });
-        w.hoverDirty = true;
-      }
-      return;
-    }
-
-    // ---------- 4. Walking along support-point waypoints with cell reservations & local avoidance ----------
     if (p.step >= p.waypoints.length) {
-      if (!p.manual && p.trolley.count > 0) {
-        this.traffic.releaseAisleCells(p.agentId);
-        const qIdx = this.traffic.enqueueShared("packing", p.agentId);
-        const drop = this.traffic.packingQueueSpot(qIdx);
-        p.unloadTablePos = new Vector3(drop.tableX, 1.04, drop.tableZ);
-        if (drop.isActiveSlot) {
-          p.rig.position.set(drop.x, 0, drop.z);
-          p.phase = "unload";
-          p.elapsed = 0;
-          p.unloadTotal = p.trolley.count;
-          p.rig.rotation.y = -Math.PI / 2;
-          this.status.textContent = `Wave #${p.waveId} · unloading ${p.unloadTotal} boxes by order`;
-        } else {
-          p.phase = "queue_unload";
-        }
-        return;
-      }
-      this.traffic.releaseAgent(p.agentId);
       p.routeVisual.clear();
       p.trolley.clear();
       p.parcel.visible = false;
       p.active = false;
+      p.manual = false;
       p.phase = "idle";
-      p.rig.visible = p.index === 0;
       p.human.updatePose({ mode: "idle" });
       this.status.textContent = "CC-08 · " + w.inventory.kpi.picked + " simulated picks";
-      if (p.onComplete) p.onComplete(p, { ideal: p.idealDuration, actual: p.actualDuration, wait: 0, blocked: 0 });
       w.hoverDirty = true;
       return;
     }
@@ -650,93 +582,28 @@ export default class Picking {
     const wp = p.waypoints[p.step];
     const dx = wp.x - p.rig.position.x;
     const dz = wp.z - p.rig.position.z;
-    const distance = Math.hypot(dx, dz);
-
-    // Determine whether we are in an open/corridor area (apply local avoidance) or narrow picking aisle (centerline)
-    const curCell = this.traffic.classify(p.rig.position.x, p.rig.position.z);
-    const wpCell = this.traffic.classify(wp.x, wp.z);
-    let stepVx = distance > 1e-4 ? (dx / distance) * WALK_SPEED : 0;
-    let stepVz = distance > 1e-4 ? (dz / distance) * WALK_SPEED : 0;
-
-    if (curCell.kind !== "aisle" && wpCell.kind !== "aisle" && !p.manual && distance > 0.25) {
-      const av = this.traffic.computeOpenAvoidance(
-        { id: p.agentId, x: p.rig.position.x, z: p.rig.position.z },
-        dx, dz, WALK_SPEED, peers
-      );
-      stepVx = av.vx;
-      stepVz = av.vz;
-    }
-
-    const vLen = Math.hypot(stepVx, stepVz);
-    const travel = Math.min(distance, vLen * dt);
-    let nx = p.rig.position.x + (vLen > 1e-5 ? (stepVx / vLen) * travel : 0);
-    let nz = p.rig.position.z + (vLen > 1e-5 ? (stepVz / vLen) * travel : 0);
-
-    // Clamp lateral sidestepping inside corridors so pickers never clip into rack bays or brush adjacent aisles
-    if (curCell.kind === "corridor" && wpCell.kind === "corridor") {
-      const corrX = [this.traffic.lcX, this.traffic.ccX, this.traffic.rcX].reduce(
-        (best, cx) => (Math.abs(cx - p.rig.position.x) < Math.abs(best - p.rig.position.x) ? cx : best),
-        this.traffic.ccX
-      );
-      nx = Math.max(corrX - 0.55, Math.min(corrX + 0.55, nx));
-    }
-
-    // Check discrete cell reservations, narrow-aisle one-way lock, and forklift safety rule
-    const stepRes = p.manual
-      ? { allowed: true }
-      : this.traffic.tryStepPicker(p.agentId, p.rig.position.x, p.rig.position.z, nx, nz, p.waypoints, p.step, dt);
-
-    if (!stepRes.allowed) {
-      p.isBlocked = true;
-      p.blockedReason = stepRes.reason || "waiting";
-      p.human.updatePose({ mode: "idle" });
-      return;
-    }
-
-    p.isBlocked = false;
-    p.blockedReason = "";
-    const moved = Math.hypot(nx - p.rig.position.x, nz - p.rig.position.z);
-    if (moved > 1e-5) {
-      p.rig.rotation.y = Math.atan2(-(nz - p.rig.position.z), nx - p.rig.position.x);
-      p.rig.position.x = nx;
-      p.rig.position.z = nz;
-      p.stride += moved;
-      p.walkedDistance += moved;
-      p.routeVisual.addTrailPoint(nx, nz, p.step);
+    const dist = Math.hypot(dx, dz);
+    const travel = Math.min(dist, 1.8 * dt);
+    if (dist > 1e-4) {
+      p.rig.rotation.y = Math.atan2(-dz, dx);
+      p.rig.position.x += (dx / dist) * travel;
+      p.rig.position.z += (dz / dist) * travel;
+      p.stride += travel;
+      p.walkedDistance += travel;
+      p.routeVisual.addTrailPoint(p.rig.position.x, p.rig.position.z, p.step);
       p.human.updatePose({ mode: "walk", stride: p.stride });
     }
-
-    const remAfter = Math.hypot(wp.x - p.rig.position.x, wp.z - p.rig.position.z);
-    // Corridor/open corner waypoints (not entering a narrow aisle) accept a wider pass-through radius
-    // so sidestepping pickers turn smoothly without orbiting; aisle entrances & stops snap cleanly.
-    const nextWp = p.waypoints[p.step + 1];
-    const nextIsAisle = Boolean(nextWp && this.traffic.classify(nextWp.x, nextWp.z).kind === "aisle");
-    const isCorner = wp.stopIndex < 0 && p.step < p.waypoints.length - 1 && curCell.kind !== "aisle" && !nextIsAisle;
-    const arriveTol = isCorner ? 0.85 : 0.14;
-    if (remAfter > arriveTol && travel < distance - 1e-5) return;
-
-    // Snap cleanly onto waypoint on arrival for pick stops & aisle entrances
-    if (!isCorner) {
-      p.rig.position.x = wp.x;
-      p.rig.position.z = wp.z;
+    if (Math.hypot(wp.x - p.rig.position.x, wp.z - p.rig.position.z) <= 0.14 || travel >= dist - 1e-5) {
+      p.rig.position.set(wp.x, 0, wp.z);
+      if (wp.stopIndex >= 0) {
+        p.currentStop = p.orderedStops[wp.stopIndex];
+        p.phase = "transfer";
+        p.elapsed = 0;
+        p.pickedCurrent = false;
+      } else {
+        p.step++;
+      }
     }
-
-    if (wp.stopIndex >= 0) {
-      const stop = p.orderedStops[wp.stopIndex];
-      p.currentStop = stop;
-      p.last = { loc: stop.loc, slot: stop.slot, k: stop.cell.index };
-      p.cell = stop.cell;
-      p.shelfSide = this.shelfSideFor(p, stop);
-      p.pickDuration = pickDurationForY(stop.slot.y);
-      p.phase = "transfer";
-      p.elapsed = 0;
-      p.pickedCurrent = false;
-      p.routeVisual.refreshProgress(p.step);
-      return;
-    }
-
-    p.step++;
-    p.routeVisual.refreshProgress(p.step);
   }
 
   getAgentList() {
@@ -745,14 +612,16 @@ export default class Picking {
       if (p.active) {
         if (p.manual) {
           statusText = `Manual pick ${p.last?.loc?.id || ""} · ${p.phase}`;
+        } else if (p.phase === "setup") {
+          statusText = `Wave #${p.waveId} · Wave setup (pick list & PDA)`;
         } else if (p.phase === "unload") {
           statusText = `Wave #${p.waveId} · Unloading by order (${p.trolley.count} left)`;
         } else if (p.phase === "queue_unload") {
           statusText = `Wave #${p.waveId} · Waiting for packing table · Carrying ${p.trolley.count} boxes`;
-        } else if (p.phase === "return") {
-          statusText = `Wave #${p.waveId} · Returning to packing · Carrying ${p.trolley.count} boxes`;
+        } else if (p.phase === "break") {
+          statusText = "On scheduled shift rest break";
         } else {
-          const curStop = p.currentStop || p.orderedStops[p.stopCursor];
+          const curStop = p.orderedStops[p.stopCursor];
           const meta = curStop ? p.trolley.getOrderMeta(curStop.orderId) : null;
           const orderTag = meta ? ` · Order ${meta.orderOrdinal}/${meta.orderTotal} · tote ${meta.toteLabel}` : "";
           statusText = `Wave #${p.waveId} · Stop ${p.stopCursor}/${p.orderedStops.length}${orderTag} · Carrying ${p.trolley.count} boxes`;
@@ -778,13 +647,5 @@ export default class Picking {
         object: p.rig,
       };
     });
-  }
-
-  update(dt, extraObstacles = []) {
-    const peers = this.collectAvoidancePeers(extraObstacles);
-    for (const p of this.pickers) {
-      if (p.active) this.updatePicker(p, dt, peers);
-    }
-    this.traffic.detectAndResolveDeadlocks();
   }
 }

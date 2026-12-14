@@ -630,7 +630,7 @@ td {
 .fw_tools { width: 230px; max-height: calc(100vh - 125px); overflow: auto; }
 .fw_inventory { padding: 9px; border-radius: 7px; background: #e8f3f2; line-height: 1.6; }
 .fw_inventory strong { color: #aa3623; }
-.fw_control { display: flex; gap: 5px; margin: 5px 0; }
+.fw_control { display: flex; flex-wrap: wrap; gap: 4px; margin: 5px 0; }
 .fw_control button, .fw_control select { background: white; border-radius: 5px; border: 1px solid #b6d0ce; }
 .fw_tools output { margin-top: 7px; }
 .fw_clock { font-variant-numeric: tabular-nums; font-size: 11px; }
