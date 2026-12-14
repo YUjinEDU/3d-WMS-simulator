@@ -38,7 +38,6 @@ function buildDepot() {
       const s = c[side];
       if (!s) continue;
       for (let o = s.range[0]; o <= s.range[1]; o++) {
-        if (s.blocks && s.blocks.includes(o)) continue;
         const hasStock = rand() < 0.65;
         const product = productNames[randInt(0, productNames.length - 1)];
         const pw = PRODUCTS[product];
@@ -197,7 +196,10 @@ const isRight = (id) => {
 const along = (id) => {
   const c = MAP[id[1]];
   const len = c.left ? c.left.range[1] : c.right.range[0] - 1;
-  return isRight(id) ? orderOf(id) - len : orderOf(id);
+  const side = isRight(id) ? c.right : c.left;
+  // same pillar-gap offsets as locToGridPoint (src/util/index.js)
+  const gaps = side && side.blocks ? side.blocks.filter((b) => orderOf(id) >= b).length : 0;
+  return (isRight(id) ? orderOf(id) - len : orderOf(id)) + gaps;
 };
 const yolTop = (i) => (i === 0 ? "Yol-18" : `Yol-${String(Math.min(i, 8)).padStart(2, "0")}`);
 const yolBottom = (i) => (i === 0 ? "Yol-19" : `Yol-${String(Math.min(i, 9) + 8).padStart(2, "0")}`);
@@ -267,10 +269,12 @@ api.get("/GetRotalama", (req, res) => {
 // Uploads are accepted but ignored in the mock.
 api.post("/InsertLayout", (req, res) => res.json({ info: depotOf(req) }));
 api.post("/InsertReplenishment", (req, res) => res.json("success"));
-api.use((req, res) => res.json("success")); // any other upload-style endpoint
+// any other upload-style POST is accepted; unknown reads are a real 404 so typos surface
+api.post("*", (req, res) => res.json("success"));
+api.use((req, res) => res.status(404).json({ error: `mock has no ${req.method} ${req.path}` }));
 
 app.use("/api", api);
-app.use(express.static("dist"));
+app.use(express.static(path.join(__dirname, "dist")));
 app.get("/", (req, res) => res.sendFile("index.html", { root: path.join(__dirname, "dist") }));
 
 app.listen(port, () => console.log(`Mock server + app at http://localhost:${port}`));

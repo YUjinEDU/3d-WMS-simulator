@@ -4,10 +4,11 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
     "build": "webpack",
-    "start": "node server.js",
-    "dev": "npm run build && npm run start"
+    "start": "node mock-server.js",
+    "start:static": "node server.js",
+    "dev": "npm run build && npm run start",
+    "test": "node scripts/test_inventory.js"
   },
   "author": "",
   "license": "ISC",
