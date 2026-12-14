@@ -114,10 +114,13 @@ const suites = {
     [sim,"const linesPerHourPerPicker = +","const linesPerHourPerPicker = 0 * +"],
   ],
 };
-const suiteArgs = { test_unit_conservation: ["--quick"], test_liveness: ["--quick"] }; // keep the control run well under the 90 s timeout
+// A timed-out run throws (it is never counted as a kill). 300 s leaves room for test_congestion (about 70 s
+// alone) when other work shares the CPU; override with MUTATION_TIMEOUT_MS.
+const RUN_TIMEOUT_MS = Number(process.env.MUTATION_TIMEOUT_MS) || 300000;
+const suiteArgs = { test_unit_conservation: ["--quick"], test_liveness: ["--quick"] }; // keep the control run short
 const tmp = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "warehouse-"));
 function run(name, id) {
-  const r = spawnSync(process.execPath, ["scripts/" + name + ".js", ...(suiteArgs[name] || [])], {cwd:tmp,encoding:"utf8",timeout:90000});
+  const r = spawnSync(process.execPath, ["scripts/" + name + ".js", ...(suiteArgs[name] || [])], {cwd:tmp,encoding:"utf8",timeout:RUN_TIMEOUT_MS});
   if (r.error || r.signal || (r.status && (!id || /SyntaxError|MODULE_NOT_FOUND/.test(r.stderr))))
     throw r.error || Error(r.stderr || r.signal);
   console.log(name, id, r.status ? "KILLED" : id ? "SURVIVED" : "CONTROL PASS", r.stderr.split(/\r?\n/).find(x=>/^\w*Error.*:/.test(x)) || "");
