@@ -28,8 +28,11 @@ const {
   TROLLEY_TOTES,
   OrderToteAllocator,
   planWaveRoute,
+  enumerateRouteCandidates,
   batchStops,
 } = require("../footwear/routing");
+const { candidateViews, nominalPlanning, makeIssuedPlan, observe } = require("./planning/observe");
+const { resolvePolicy } = require("./planning/dispatchPolicies");
 const { TrafficGrid } = require("../footwear/TrafficGrid");
 const {
   ROLES,
@@ -91,6 +94,7 @@ class WarehouseSim {
     forkliftCount = 2,
     realism = {},
     callbacks = {},
+    dispatchPolicy = null,
   }) {
     this.locs = locs;
     this.refs = refs;
@@ -112,8 +116,12 @@ class WarehouseSim {
     this.packStationCount = Math.max(1, Math.min(8, packStationCount ?? this.config.packStationsCount));
     this.forkliftCount = Math.max(1, Math.min(2, forkliftCount));
     this.callbacks = callbacks || {};
+    // Route decision at dispatch (planning/dispatchPolicies.js): a policy object, or a built-in name; the
+    // default (config.dispatchPolicy unset) is "shipped", today's behaviour.
+    this.dispatchPolicy = resolvePolicy(dispatchPolicy || this.config.dispatchPolicy);
 
     this.traffic = new TrafficGrid({ supportPoints, T, io, zone, bounds, doorZs: this.doorZs });
+    this.planning = this.makePlanning();
     this.bus = new MessageBus({ maxHistory: 350 });
 
     // Precompute true total line count per real Customer_Order.csv order across all waves (for omnichannel classification)
@@ -236,8 +244,25 @@ class WarehouseSim {
       (st.stationType === "mixed" || (st.reassignedTo || st.stationType) === ch));
   }
 
+  // Nominal planning helpers for issued plans and scored policies: config walk speed, mean pick time at
+  // speed factor 1, and the aisle id at a point (static geometry).
+  makePlanning() {
+    const traffic = this.traffic;
+    return nominalPlanning(this.config, (x, z) => traffic.classify(x, z).aisleId, WALK_SPEED);
+  }
+
+  // Effective dispatch flags: config flags ORed with what the policy declares.
+  dispatchFlags() {
+    const pol = this.dispatchPolicy;
+    return {
+      freezePlan: Boolean(this.config.freezePlan || pol.freezePlan),
+      fifoBatch: Boolean(this.config.fifoBatch || pol.fifoBatch),
+    };
+  }
+
   setRealismConfig(patch) {
     this.config = { ...this.config, ...patch };
+    this.planning = this.makePlanning();
     if (this.wms) this.wms.config = this.config;
     this.traffic.motion.crowdSlowdown = crowdSlowdown(this.config);
     if (patch.orderProfile !== undefined) this.refreshPackStationTypes();
@@ -404,6 +429,10 @@ class WarehouseSim {
       breakTime: 0,
     };
     this.routeDeviations = 0;
+    // Issued plans (pickerId -> [{ plan: IssuedPlan, taskIds }]) read by observations, and a per-trip
+    // dispatch log (issued and executed order, deviation, picks as walked) that no observation reads.
+    this.issuedPlans = new Map();
+    this.dispatchLog = [];
 
     // 2 narrow-aisle replenishment / put-away vehicles with battery drain & charging
     this.forklifts = Array.from({ length: this.forkliftCount }, (_, i) => {
@@ -1328,8 +1357,10 @@ class WarehouseSim {
 
       // Aisle-aware batch selection: when multiple batches are pending, prefer one whose first aisle
       // has the lowest current contention (deterministic FIFO tie-break) to prevent platoon formation.
+      // fifoBatch bypasses it (the score reads true aisle occupancy, which no information level allows).
+      const flags = this.dispatchFlags();
       let batchIdx = 0;
-      if (this.pendingBatches.length > 1) {
+      if (this.pendingBatches.length > 1 && !flags.fifoBatch) {
         let bestScore = Infinity;
         for (let b = 0; b < this.pendingBatches.length; b++) {
           const aid = this.firstAisleOfStops(this.pendingBatches[b].stops);
@@ -1344,7 +1375,35 @@ class WarehouseSim {
       const pendingItem = this.pendingBatches.splice(batchIdx, 1)[0];
       const { waveId, totalLines, shortCount, tracker, stops, tripKey } = pendingItem;
       const drop = this.traffic.packingQueueSpot(p.index % this.packStationCount);
-      const route = planWaveRoute(stops, this.supportPoints, this.T, this.io, { x: drop.x, z: drop.z });
+      // Route decision (policy seam): candidate 0 is planWaveRoute's route. The policy sees allow-listed
+      // copies only and returns an index; the sim keeps the real candidates (they hold live stop objects).
+      const candidates = enumerateRouteCandidates(stops, this.supportPoints, this.T, this.io, { x: drop.x, z: drop.z });
+      const policy = this.dispatchPolicy;
+      const views = candidateViews(candidates, stops);
+      const choice = policy.choose({
+        candidates: views.candidates,
+        observation: observe(this, policy.level, p.id),
+        picker: Object.freeze({ id: p.id, index: p.index }),
+        batch: views.batch,
+        now: this.simTime,
+        planning: this.planning,
+      });
+      if (!Number.isInteger(choice) || choice < 0 || choice >= candidates.length) {
+        throw new Error(`dispatch policy ${policy.name} returned ${choice} for ${candidates.length} candidates`);
+      }
+      const chosen = candidates[choice];
+      const tripSeq = (this.issuedPlans.get(p.id) || []).length + 1;
+      // The issued plan is copied before the deviation swap below, so it is what the system issued.
+      const issuedPlan = makeIssuedPlan({
+        pickerId: p.id, pickerIndex: p.index, tripSeq, tripKey, waveId, dispatchTime: this.simTime,
+        candidate: chosen, nCandidates: candidates.length, policy: policy.name, planning: this.planning, config: this.config,
+      });
+      const route = {
+        orderedStops: chosen.orderedStops.slice(),
+        waypoints: chosen.waypoints.map((w) => ({ x: w.x, z: w.z, stopIndex: w.stopIndex })),
+        unloadWaypointIndex: chosen.unloadWaypointIndex,
+        totalDistance: chosen.totalDistance,
+      };
 
       // ~5% of tours deviate slightly from planned sequence (Leroy et al. 2025, grade B)
       if (this.config.enabled && route.orderedStops.length >= 3 && this.streams.event("dispatch.routeDeviation", p.id, tripKey)() < (this.config.routeDeviationProb || 0)) {
@@ -1392,6 +1451,22 @@ class WarehouseSim {
         simTime: this.simTime,
         channelForOrder: (oid) => this.orderChannelOf(oid),
       });
+      // Register the issued plan with the WMS task of each issued stop (by stop identity: the WMS tasks follow
+      // the executed order), so L2 scan records are reported in issued-plan stop indices.
+      const execIndex = new Map(route.orderedStops.map((st, j) => [st, j]));
+      const taskIds = Object.freeze(chosen.orderedStops.map((st) => stopTaskMap.get(execIndex.get(st)) || null));
+      if (!this.issuedPlans.has(p.id)) this.issuedPlans.set(p.id, []);
+      this.issuedPlans.get(p.id).push({ plan: issuedPlan, taskIds });
+      p.tripSeq = tripSeq;
+      p.tripLog = {
+        pickerId: p.id, tripSeq, tripKey, dispatchTime: this.simTime, policy: policy.name, choice,
+        nCandidates: candidates.length, candidateId: chosen.id,
+        issuedOrder: chosen.orderedStops.map((st) => st.taskKey),
+        executedOrder: route.orderedStops.map((st) => st.taskKey),
+        deviated: route.orderedStops.some((st, j) => st !== chosen.orderedStops[j]),
+        picks: [],
+      };
+      this.dispatchLog.push(p.tripLog);
 
       const scaleFrac = Math.min(1, Math.max(0.4, route.orderedStops.length / 18));
       let setupSec = sampleTriangular(this.streams.event("dispatch.waveSetup", p.id, tripKey), 60, this.config.waveSetupTime || 80, 150) * scaleFrac / p.pickFactor;
@@ -2408,7 +2483,7 @@ class WarehouseSim {
             (aisle.pickers.size > 0 && !aisle.pickers.has(p.id) && (aisle.mode === "uturn" || aisle.dir !== entryDir)));
           if (locked || longPickAhead) {
             const curCorrX = this.nearestCorridorX(p.x);
-            if (this.config.enabled && !p.resequencedCount && this.resequenceNextAisle(p, targetAisleId, curCorrX)) {
+            if (this.config.enabled && !this.dispatchFlags().freezePlan && !p.resequencedCount && this.resequenceNextAisle(p, targetAisleId, curCorrX)) {
               wp = p.waypoints[p.step];
             } else if (locked) {
               const mouthDist = Math.hypot(wp.x - p.x, wp.z - p.z);
@@ -2496,6 +2571,7 @@ class WarehouseSim {
       if (Math.hypot(wp.x - p.x, wp.z - p.z) <= arriveTol || passedMid || travel >= dist - 1e-5) {
         if (wp.stopIndex >= 0) {
           const stop = p.orderedStops[wp.stopIndex];
+          if (p.tripLog) p.tripLog.picks.push({ stopIndex: wp.stopIndex, taskKey: stop.taskKey, standX: wp.x, standZ: wp.z, cellX: stop.slot.x, cellZ: stop.aisleZ, t: this.simTime });
           // Keyed by picker AND pick task (event draws). D1: interruptions get their own stream in isolated
           // mode; legacy keeps them on the pick stream.
           const interruptionRng = this.streams.mode === "legacy" ? null : this.streams.event("pick.interruption", p.id, stop.taskKey);
