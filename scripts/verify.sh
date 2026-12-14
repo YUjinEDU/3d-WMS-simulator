@@ -27,6 +27,7 @@ step "dataset invariants (findings in $OUT/dataset.log)" sh -c "node scripts/val
 step "rng streams unit test" node scripts/test_rng_streams.js
 step "rng event-keyed draws (same picker and task, same draw)" node scripts/test_rng_event_keys.js
 step "rng isolation: changing one factor leaves unrelated streams identical" node scripts/test_rng_isolation.js
+step "sim clone: clone at 30 min, original and clone both reach a straight 60 min run" node scripts/research/sim_clone.js
 step "inventory tests" node scripts/test_inventory.js $ALL
 step "route candidates and propagation" node scripts/test_route_candidates.js
 step "movement test" node scripts/test_movement.js
