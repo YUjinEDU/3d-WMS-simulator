@@ -1,35 +1,44 @@
-// Dock-to-dock unit conservation: every pair of shoes is in exactly one named stage, or left through a
-// named source/sink (src/core/sim/unitLedger.js). Observation only; this test never changes the sim.
+// Dock-to-dock unit conservation and order lifecycle: every pair of shoes is in exactly one named stage
+// (src/core/sim/unitLedger.js), and an order's WMS status follows its physical units. Observation only;
+// this test never changes the sim.
 //
-// Hard assertions (always fatal), checked on EVERY tick (0.25 s; the ledger is O(stages + queue records)):
-//   closure == 0, no stage or sink negative, shipped and every sink monotone non-decreasing, and three
-//   identities against the sim's own counters (picked -> unloaded -> unitsPacked -> outbound) so a
-//   leak after sortToOutbound cannot hide. Every 600 ticks and at the end the rack stage is also
-//   cross-checked against a full cell scan.
-// Findings (printed as tables; fatal only with --strict):
-//   F1 units stranded in the pack queue / pack stations for orders the WMS already SHIPPED, split by
-//      whether the order spans more than one wave. Main path: releaseNextWave registers expectedLines
-//      wave by wave, so wave 1's lines alone take the SO to PICKED -> PACKED -> SHIPPED; a later wave's
-//      lines join a SHIPPED SO and cmdCompleteBatch's `status === OPEN` guard never reopens it. Second
-//      path through the same gate: pullNextPackingJob takes at most 3/6 boxes per job, the SO is PACKED
-//      after the first job and ships by order id before the rest are packed.
-//   F1b queued pairs behind OPEN orders with no pending or in-progress work (e.g. after a batch cancel)
-//   F2 physical units shipped vs sum of WMS packedQty over SHIPPED orders, split into
-//      (a) pairs packed after their order was SHIPPED (pack-verify refused, carton still sorted out) and
-//      (b) pairs of SHIPPED orders still in outbound buffers, b = a - (physical - WMS) (exact identity)
-//   F3 pairs that sat in one stage longer than DWELL_BOUND_SEC at end of run (pack queue: per order
-//      record, aged from its first box, so an upper bound)
-//   F4 stages whose end-of-run level grows between the 4 h and 8 h runs
-//   F5 named sources/sinks that fired (pairs created or destroyed with no physical destination)
-//   F6 WMS so.lines[].qtyPicked vs so.pickedQty
+// Hard assertions (always fatal):
+//   every tick (0.25 s): closure == 0, no stage negative, shipped monotone, and three identities against
+//     the sim's own counters so a leak cannot hide between stages:
+//       I1 kpi.picked + phantom - phantomReturned == unloaded + trolleys + cancelReturnHold
+//       I2 unloaded == packQueue + packStations + unitsPacked + exceptionHold(pack-queue route)
+//       I3 unitsPacked == outbound buffers + trucks + shipped + exceptionHold(refused cartons)
+//   every 40 ticks: carton identity (each carton/container in exactly one place) and the lifecycle:
+//     F1  no pair waits in a tote, the pack queue or a pack station for an order that is PACKED/SHIPPED;
+//         a station only packs PICKED orders
+//     F2  no pack-verify is refused; a SHIPPED order has every carton in a departed-truck manifest and
+//         its manifest pairs equal its packedQty; a PACKED order still has a carton in the building
+//     T   every active wave tracker's pendingTrips equals its queued + in-flight trips
+//   every 600 ticks: rack levels == full cell scan
+//   at each snapshot (4 h, 8 h):
+//     F1b no queued pair behind an OPEN order with no work left (no PENDING task, no queued or in-flight
+//         batch, every wave holding its lines already released)
+//     F5  no pair created from nothing (phantomPickOnEmptyCell == 0) and no sink exists
+//     F6  sum so.lines[].qtyPicked == sum so.pickedQty
+// Findings (printed; F3/F4 fatal only with --strict, G1 only with --strict-movement):
+//   F3 pairs older than DWELL_BOUND_SEC in one stage, unless the stage is a named buffer: consolidation
+//      (order still OPEN or pairs of it still aboard: waiting for its own units) or an exception hold
+//   F4 stages whose level grows from 4 h to 8 h while pairs in them also exceed the dwell bound (growth of a
+//      bounded buffer whose pairs all leave within the bound is explained by that bound)
+//   G1 movement gridlock: no active picker or forklift made route progress for GRIDLOCK_SEC while one was
+//      in a motion phase (owner: movement layer). On a G1 run, F3/F4 excuse only pairs that were already in their
+//      stage when movement stopped; the prefix before the stop is evaluated normally. Every hard assertion
+//      above stays enforced on G1 runs.
 //
 // Stress group (same hard assertions; CLASS-BASED, 6 pickers, seed 9173, realism on): batchCancelProb 0.3,
-//   parcelCageCapacity 1 (Bay C must carry pairs), mid-run picker/pack-station count changes, and reset().
+//   parcelCageCapacity 1 (Bay C must carry pairs), mid-run picker/pack-station count changes (stations
+//   closed while busy), a mid-run orderProfile switch, and reset().
 //
-// Usage: node scripts/test_unit_conservation.js [--strict] [--quick]
-//   --quick: 2 runs, no 8 h runs, no stress group (used by scripts/mutation/run_mutations.js).
+// Usage: node scripts/test_unit_conservation.js [--strict] [--strict-movement] [--quick]
+//   --quick: 3 runs (one with forced batch cancels), no 8 h runs, no stress group (used by the mutation runner).
 const assert = require("node:assert/strict");
 const { WarehouseSim, FIXED_DT, buildHeadlessLayout, unitLedger, LEDGER_STAGES, LEDGER_SINKS, SO_STATUS, TASK_STATUS, BATCH_STATUS } = require("../src/core/sim");
+const { expandWaveOrders } = require("../src/core/sim/wms/mapping");
 const data = require("../data/footwear.json");
 const { demand, waves, skus } = require("../data/waves.json");
 let cad = null;
@@ -37,19 +46,22 @@ try { cad = require("../data/cad_layout.json"); } catch (e) { /* optional */ }
 
 const STRICT = process.argv.includes("--strict");
 const QUICK = process.argv.includes("--quick");
+const STRICT_MOVEMENT = process.argv.includes("--strict-movement");
+const GRIDLOCK_SEC = 600; // G1: no picker or forklift progressed for 10 min while one of them should be moving
 const DWELL_BOUND_SEC = 3600; // no pair should wait an hour in any single non-rack stage
 const SCAN_EVERY = 600;
+const CHECK_EVERY = 40; // 10 s; carton identity + lifecycle walk is O(orders + cartons so far)
 const layouts = {};
 
-// Orders whose number appears in more than one wave of data/waves.json (F1 split). Wave 1's lines alone
-// can take such an SO to PICKED -> PACKED -> SHIPPED (expectedLines is registered wave by wave in
-// releaseNextWave); lines of a later wave then join a SHIPPED SO that nothing reopens.
-const wavesPerOrder = new Map();
-for (const w of waves) for (const [ord] of w[3]) {
-  if (!wavesPerOrder.has(ord)) wavesPerOrder.set(ord, new Set());
-  wavesPerOrder.get(ord).add(w[0]);
-}
-const isMultiWave = (id) => (wavesPerOrder.get(String(id))?.size || 0) > 1;
+// Wave indices holding each order's generated lines (expandWaveOrders, the rule the sim uses).
+const firstWave = new Map(), lastWave = new Map();
+waves.forEach((w, i) => {
+  for (const oid of expandWaveOrders(w)) {
+    if (!firstWave.has(oid)) firstWave.set(oid, i);
+    lastWave.set(oid, i);
+  }
+});
+const isMultiWave = (id) => lastWave.get(String(id)) > firstWave.get(String(id));
 
 // overrides go into the realism config exactly as the constructor expects: realism: { enabled, seed, ...overrides }
 function createSim({ strategy, pickerCount, realism, seed, overrides = {} }) {
@@ -61,48 +73,49 @@ function createSim({ strategy, pickerCount, realism, seed, overrides = {} }) {
   });
 }
 
-// F2(a): count pairs whose pack-verify is refused (test-side wrapper; the sim itself is unchanged).
+// Count pairs whose pack-verify is refused (test-side wrapper; the sim itself is unchanged).
 function wrapPackVerify(sim) {
-  const refused = { pairs: 0, nonShipped: 0 };
+  const refused = { pairs: 0, calls: 0 };
   const verify = sim.wms.cmdPackVerify.bind(sim.wms);
   sim.wms.cmdPackVerify = (packer, sup, args) => {
-    const so = sim.wms.salesOrders.get(String(args.soId));
-    const status = so && so.status;
     const r = verify(packer, sup, args);
-    if (r && r.ok === false) { refused.pairs += args.count; if (status !== SO_STATUS.SHIPPED) refused.nonShipped += args.count; }
+    if (r && r.ok === false) { refused.pairs += args.count; refused.calls++; }
     return r;
   };
   sim.ledgerTestRefused = refused;
 }
+
+const holdUnits = (list, pred = () => true) => list.reduce((n, e) => n + (pred(e) ? e.units : 0), 0);
 
 function checkTick(sim, L, prev, label, tick) {
   const where = `${label} tick ${tick} (t=${L.simTime}s)`;
   // Closure first: it is the primary assertion the ledger mutants must trip.
   if (L.closure !== 0) {
     assert.fail(`closure ${L.closure} at ${where}\n${JSON.stringify({ sources: L.sources, stages: L.stages, sinks: L.sinks })}` +
-      (prev ? `\nprevious tick: ${JSON.stringify({ stages: prev.stages, sinks: prev.sinks })}` : ""));
+      (prev ? `\nprevious tick: ${JSON.stringify({ stages: prev.stages })}` : ""));
   }
   const s = L.stages;
+  const H = sim.holds;
   const unitsPacked = sim.packStations.reduce((n, st) => n + st.unitsPacked, 0);
   const outbound = s.bayA_openCage + s.bayA_readyCages + s.bayB_openPallet + s.bayB_readyPallets + s.bayB_shuttle +
     s.bayC_overflow + s.truckA_loaded + s.truckB_loaded + s.truckC_loaded + s.shipped;
-  assert.equal(sim.trueInventory.kpi.picked + L.sources.phantomPickOnEmptyCell,
-    sim.totalUnloadedBoxes + s.pickerTrolleys + L.sinks.cancelledTrolleyCleared, `picked != unloaded + trolleys at ${where}`);
-  assert.equal(sim.totalUnloadedBoxes, s.packQueue + s.packStations + unitsPacked + L.sinks.packQueueExceptionDropped,
-    `unloaded != queue + stations + unitsPacked at ${where}`);
-  assert.equal(unitsPacked, outbound, `unitsPacked != outbound buffers + trucks + shipped at ${where}`);
-  if (tick % CARTON_CHECK_EVERY === 0) checkCartonIdentity(sim, where);
+  const refusedHeld = holdUnits(H.exceptionHold, (e) => e.cartonId);
+  assert.equal(sim.trueInventory.kpi.picked + L.sources.phantomPickOnEmptyCell - L.cancelReturnedPhantom,
+    sim.totalUnloadedBoxes + s.pickerTrolleys + s.cancelReturnHold, `I1 picked != unloaded + trolleys + cancelReturnHold at ${where}`);
+  assert.equal(sim.totalUnloadedBoxes, s.packQueue + s.packStations + unitsPacked + (s.exceptionHold - refusedHeld),
+    `I2 unloaded != queue + stations + unitsPacked + queue exceptions at ${where}`);
+  assert.equal(unitsPacked, outbound + refusedHeld, `I3 unitsPacked != outbound + refused cartons at ${where}`);
   for (const k of LEDGER_STAGES) assert(L.stages[k] >= 0, `stage ${k} negative (${L.stages[k]}) at ${where}`);
-  for (const k of LEDGER_SINKS) assert(L.sinks[k] >= 0, `sink ${k} negative at ${where}`);
-  if (prev) {
-    assert(L.stages.shipped >= prev.stages.shipped, `shipped decreased at ${where}`);
-    for (const k of LEDGER_SINKS) assert(L.sinks[k] >= prev.sinks[k], `sink ${k} decreased at ${where}`);
+  assert.equal(LEDGER_SINKS.length, 0, "the ledger must have no sinks");
+  if (prev) assert(L.stages.shipped >= prev.stages.shipped, `shipped decreased at ${where}`);
+  if (tick % CHECK_EVERY === 0) {
+    checkCartonIdentity(sim, where);
+    checkLifecycle(sim, where);
   }
 }
 
 // Every carton id sits in exactly one container (open/ready cage, open/wrapped pallet, shuttle, Bay C lot,
 // truck load) or one departed-truck manifest, and every container in exactly one place.
-const CARTON_CHECK_EVERY = 40; // 10 s; the walk is O(cartons shipped so far)
 function* containersOf(sim) {
   const ob = sim.outbound;
   yield ["bayA.openCage", ob.bayA.openCage];
@@ -128,13 +141,65 @@ function checkCartonIdentity(sim, where) {
       seenCarton.set(x.id, place);
     }
   }
-  assert.equal(seenCarton.size, sim.packing.cartonsPacked, `cartons in containers/manifests != cartonsPacked at ${where}`);
+  const refusedCartons = sim.holds.exceptionHold.filter((e) => e.cartonId).length;
+  assert.equal(seenCarton.size + refusedCartons, sim.packing.cartonsPacked, `cartons in containers/manifests/holds != cartonsPacked at ${where}`);
 }
 
-// Runs one config, asserting every tick; returns ledger snapshots at each requested hour.
+// Order lifecycle follows the physical units (F1, F2 and wave trackers, hard).
+function checkLifecycle(sim, where) {
+  const so = (id) => sim.wms.salesOrders.get(String(id));
+  const statusOf = (id) => so(id)?.status;
+  const mustBe = (id, allowed, what, tag = "F1") => {
+    const st = statusOf(id);
+    assert(allowed.includes(st), `${tag} ${what} for order ${id} which is ${st} (allowed ${allowed.join("/")}) at ${where}`);
+  };
+  for (const p of sim.pickers) for (const t of p.allocator.totes) for (const b of t.boxes) mustBe(b.orderId, [SO_STATUS.OPEN, SO_STATUS.PICKED], "pair on a trolley");
+  for (const rec of [...sim.packing.ecomQueues.values(), ...sim.packing.b2bQueues.values()]) {
+    if (rec.count > 0) mustBe(rec.orderId, [SO_STATUS.OPEN, SO_STATUS.PICKED], `${rec.count} pairs in the pack queue`);
+  }
+  for (const st of sim.packStations) if (st.activeJob) mustBe(st.activeJob.orderId, [SO_STATUS.PICKED], `${st.activeJob.count} pairs at ${st.id}`);
+
+  // F2: cartons in the building vs departed manifests, per order.
+  assert.equal(sim.ledgerTestRefused.calls, 0, `F2 ${sim.ledgerTestRefused.calls} pack-verify call(s) refused (${sim.ledgerTestRefused.pairs} pairs) at ${where}`);
+  const shippedUnits = new Map(), inBuilding = new Set();
+  for (const [place, c] of containersOf(sim)) {
+    const departed = place.startsWith("manifest");
+    for (const x of c.cartons) {
+      if (departed) shippedUnits.set(x.orderId, (shippedUnits.get(x.orderId) || 0) + x.units);
+      else {
+        inBuilding.add(x.orderId);
+        mustBe(x.orderId, [SO_STATUS.PICKED, SO_STATUS.PACKED], `carton ${x.id} still in ${place}`, "F2");
+      }
+    }
+  }
+  for (const o of sim.wms.salesOrders.values()) {
+    if (o.status === SO_STATUS.SHIPPED) {
+      assert.equal(shippedUnits.get(o.id) || 0, o.packedQty, `F2 SHIPPED order ${o.id}: manifest pairs != packedQty at ${where}`);
+    } else if (o.status === SO_STATUS.PACKED) {
+      assert(inBuilding.has(o.id), `F2 PACKED order ${o.id} has no carton left in the building but is not SHIPPED at ${where}`);
+    }
+  }
+
+  // Wave trackers: each pending trip is either queued or on a trolley whose batch is IN_PROGRESS.
+  for (const tr of sim.activeWaves.values()) {
+    const queued = sim.pendingBatches.filter((b) => b.tracker === tr).length;
+    const inFlight = sim.pickers.filter((p) => p.tracker === tr && sim.wms.pickBatches.get(p.batchId)?.status === BATCH_STATUS.IN_PROGRESS).length;
+    assert.equal(tr.pendingTrips, queued + inFlight, `wave ${tr.waveId}: pendingTrips ${tr.pendingTrips} != queued ${queued} + in flight ${inFlight} at ${where}`);
+    assert(tr.pickedLines + tr.shortLines <= tr.totalLines, `wave ${tr.waveId}: picked+short > total at ${where}`);
+  }
+}
+
+/// Runs one config, asserting every tick; returns ledger snapshots at each requested hour.
 // events: [{ atSec, fn(sim) }] fired after the tick that reaches atSec (elapsed run time, not simTime,
 // which restarts at 0 after reset()). fn returning "reset" restarts the monotone checks.
 // onTick(sim, L) observes every tick after the hard assertions.
+// G1 movement gridlock (observation only): no active picker and no forklift made route progress (phase,
+// waypoint, stop or return step; position alone does not count, so a picker orbiting a waypoint is caught
+// too) for GRIDLOCK_SEC while at least one of them is in a motion phase. The first one is recorded with the
+// time of the last progress, every agent's phase and blockedReason, and the stage levels and over-bound
+// pairs from the last 10 s checkpoint before progress stopped.
+const MOTION_PHASES = new Set(["travel", "to_staging", "queue_unload", "to_pickup", "to_drop", "to_charger"]);
+const progressKey = (a) => "stopCursor" in a ? `${a.phase}|${a.step}|${a.stopCursor}|${a.returnStep}` : `${a.phase}|${a.pathIdx}|${a.tasks ? a.tasks.length : 0}`;
 function run(cfg, hoursList, { name = null, events = [], onTick = null } = {}) {
   const sim = createSim(cfg);
   wrapPackVerify(sim);
@@ -144,10 +209,11 @@ function run(cfg, hoursList, { name = null, events = [], onTick = null } = {}) {
   const steps = Math.round((maxH * 3600) / FIXED_DT);
   const pending = [...events].sort((a, b) => a.atSec - b.atSec);
   let prev = null;
+  const mv = { pos: new Map(), lastMoveAt: 0, checkpoint: null, g1: null };
   for (let i = 1; i <= steps; i++) {
     sim.step(FIXED_DT);
     while (pending.length && i * FIXED_DT >= pending[0].atSec) {
-      if (pending.shift().fn(sim) === "reset") { wrapPackVerify(sim); prev = null; }
+      if (pending.shift().fn(sim) === "reset") { wrapPackVerify(sim); prev = null; mv.pos.clear(); mv.lastMoveAt = sim.simTime; mv.checkpoint = null; }
     }
     const scan = i % SCAN_EVERY === 0;
     const L = unitLedger(sim, { scanCells: scan });
@@ -155,31 +221,62 @@ function run(cfg, hoursList, { name = null, events = [], onTick = null } = {}) {
     if (onTick) onTick(sim, L);
     if (scan) assert.equal(L.rackCellSum, L.stages.racks, `rack levels != cell scan at ${label} tick ${i}`);
     prev = L;
+
+    const agents = [...sim.pickers.slice(0, sim.pickerCount), ...sim.forklifts];
+    let moved = false, inMotion = false;
+    for (const a of agents) {
+      const key = progressKey(a);
+      if (mv.pos.get(a.id) !== key) { mv.pos.set(a.id, key); moved = true; }
+      if (MOTION_PHASES.has(a.phase)) inMotion = true;
+    }
+    if (moved) {
+      mv.lastMoveAt = sim.simTime;
+      if (mv.g1 && mv.g1.recoveredAt === null) mv.g1.recoveredAt = sim.simTime;
+    }
+    if (i % CHECK_EVERY === 0 && moved) mv.checkpoint = { t: sim.simTime, stages: { ...L.stages }, over: overBound(sim) };
+    if (!mv.g1 && inMotion && sim.simTime - mv.lastMoveAt >= GRIDLOCK_SEC) {
+      mv.g1 = {
+        at: mv.lastMoveAt, detectedAt: sim.simTime, recoveredAt: null,
+        agents: agents.map((a) => `${a.id}:${a.phase}${a.blockedReason ? `(${a.blockedReason})` : ""}`),
+        frozen: mv.checkpoint ? mv.checkpoint.stages : { ...L.stages },
+        overAtStop: mv.checkpoint ? mv.checkpoint.over : overBound(sim),
+        checkpointAt: mv.checkpoint ? mv.checkpoint.t : sim.simTime,
+      };
+    }
+
     const h = (i * FIXED_DT) / 3600;
-    if (hoursList.includes(h)) snaps[h] = { ledger: unitLedger(sim, { scanCells: true }), wms: wmsView(sim), over: overBound(sim) };
+    if (hoursList.includes(h)) {
+      const gAt = mv.g1 ? mv.g1.at : -Infinity;
+      const snap = { ledger: unitLedger(sim, { scanCells: true }), wms: wmsView(sim), over: overBound(sim), overPost: overBound(sim, gAt) };
+      checkSnapshot(sim, snap, `${label} at ${h} h`);
+      snaps[h] = snap;
+    }
   }
-  for (const s of Object.values(snaps)) assert.equal(s.ledger.rackCellSum, s.ledger.stages.racks);
-  return { label, cfg, snaps, sim: name ? sim : null }; // keep only stress sims alive
+  return { label, cfg, snaps, g1: mv.g1, sim: name ? sim : null }; // keep only stress sims alive
+}
+
+// F1b, F5, F6 (hard at every snapshot).
+function checkSnapshot(sim, { ledger: L, wms: W }, where) {
+  assert.equal(L.rackCellSum, L.stages.racks, `rack levels != cell scan at ${where}`);
+  assert.equal(W.orphanPairs, 0, `F1b ${W.orphanPairs} queued pairs behind ${W.orphanOrders} OPEN orders with no work left at ${where}`);
+  assert.equal(L.sources.phantomPickOnEmptyCell, 0, `F5 ${L.sources.phantomPickOnEmptyCell} pairs created by a pick on an empty cell at ${where}`);
+  assert.equal(W.linePicked, W.soPicked, `F6 so.lines[].qtyPicked sums to ${W.linePicked}, so.pickedQty to ${W.soPicked} at ${where}`);
 }
 
 // WMS-side numbers the findings compare against (read-only).
 function wmsView(sim) {
-  let packedShipped = 0, shippedOrders = 0, strandedQueue = 0, strandedStation = 0;
-  let linePicked = 0, soPicked = 0;
-  const strandedOrders = new Set();
-  const shipped = (id) => { const so = sim.wms.salesOrders.get(String(id)); return so && so.status === SO_STATUS.SHIPPED; };
+  let packedShipped = 0, shippedOrders = 0, linePicked = 0, soPicked = 0;
+  const statusCount = {};
   for (const so of sim.wms.salesOrders.values()) {
+    statusCount[so.status] = (statusCount[so.status] || 0) + 1;
     soPicked += so.pickedQty || 0;
     for (const ln of so.lines || []) linePicked += ln.qtyPicked || 0;
     if (so.status !== SO_STATUS.SHIPPED) continue;
     shippedOrders++;
     packedShipped += so.packedQty || 0;
   }
-  let strandedMulti = 0, strandedSingle = 0;
-  const strand = (id, n) => { strandedOrders.add(id); if (isMultiWave(id)) strandedMulti += n; else strandedSingle += n; };
-  // F1b: OPEN orders with no pending or in-progress work: no PENDING pick task, no undispatched batch
-  // stop, and not in an IN_PROGRESS batch (a trolley still out whose tasks are already PICKED).
-  // Their queued pairs can never be packed: pullNextPackingJob only takes PICKED/PACKED orders.
+  // F1b: an OPEN order is orphaned when nothing can still resolve it: no PENDING pick task, no queued or
+  // in-flight batch for it, and every wave holding its lines already released.
   const queuedWork = new Set();
   for (const b of sim.pendingBatches) for (const s of b.stops) queuedWork.add(String(s.orderId));
   for (const b of sim.wms.pickBatches.values()) {
@@ -188,45 +285,64 @@ function wmsView(sim) {
   const orphanOpen = (id) => {
     const so = sim.wms.salesOrders.get(String(id));
     if (!so || so.status !== SO_STATUS.OPEN || queuedWork.has(String(id))) return false;
+    if ((lastWave.get(String(id)) ?? -1) >= sim.waveCursor) return false; // lines in a wave not yet released
+    if (so.pickedQty === 0 && sim.wms.isOrderResolved(so)) return false; // goes to exceptionHold on the next poll
     return !so.taskIds.some((tid) => sim.wms.pickTasks.get(tid)?.status === TASK_STATUS.PENDING);
   };
-  let orphanPairs = 0, orphanMulti = 0;
+  let orphanPairs = 0, consolidating = 0, consolidatingMulti = 0;
   const orphanOrders = new Set();
   for (const rec of [...sim.packing.ecomQueues.values(), ...sim.packing.b2bQueues.values()]) {
-    if (rec.count > 0 && shipped(rec.orderId)) { strandedQueue += rec.count; strand(rec.orderId, rec.count); }
-    if (rec.count > 0 && orphanOpen(rec.orderId)) {
-      orphanPairs += rec.count; orphanOrders.add(rec.orderId);
-      if (isMultiWave(rec.orderId)) orphanMulti += rec.count;
+    if (rec.count <= 0) continue;
+    if (orphanOpen(rec.orderId)) { orphanPairs += rec.count; orphanOrders.add(rec.orderId); }
+    if (isConsolidating(sim, rec.orderId)) {
+      consolidating += rec.count;
+      if (isMultiWave(rec.orderId)) consolidatingMulti += rec.count;
     }
   }
-  for (const st of sim.packStations) {
-    if (st.activeJob && shipped(st.activeJob.orderId)) { strandedStation += st.activeJob.count; strand(st.activeJob.orderId, st.activeJob.count); }
-  }
-  const ghostBoxes = sim.pickers.reduce((n, p, i) => n + Math.max(0, p.allocator.totalBoxes - sim.unitFlow.trolley[i].units), 0);
-  return { refusedPairs: sim.ledgerTestRefused.pairs, refusedNonShipped: sim.ledgerTestRefused.nonShipped, packedShipped, shippedOrders, strandedQueue, strandedStation, strandedOrders: strandedOrders.size,
-    strandedMulti, strandedSingle, orphanPairs, orphanMulti, orphanOrders: orphanOrders.size,
-    batchCancels: sim.wms.metrics.batchCancels, cancelReturnedToRack: sim.unitFlow.cancelReturnedToRack, linePicked, soPicked, ghostBoxes };
+  return { refusedPairs: sim.ledgerTestRefused.pairs, packedShipped, shippedOrders, orphanPairs, orphanOrders: orphanOrders.size,
+    consolidating, consolidatingMulti, statusCount, batchCancels: sim.wms.metrics.batchCancels,
+    cancelReturnedToRack: sim.unitFlow.cancelReturnedToRack, linePicked, soPicked };
 }
 
-// Pairs per stage that entered it more than DWELL_BOUND_SEC ago (read-only walk of sim state).
-function overBound(sim) {
+/// Pairs per stage that entered it more than DWELL_BOUND_SEC ago (read-only walk of sim state); with
+// minEntry, only pairs that entered at or after minEntry (a G1 run excuses pairs that were already in
+// their stage when movement stopped). The pack queue is split into "consolidating" (order still OPEN or
+// some of its pairs still aboard a trolley: waiting for its own units, the named buffer) and "ready"
+// (order PICKED with nothing aboard: waiting only for a station, aged from when it became ready).
+function overBound(sim, minEntry = -Infinity) {
   const cut = sim.simTime - DWELL_BOUND_SEC;
-  const uf = sim.unitFlow, ob = sim.outbound;
-  const old = (slots) => slots.reduce((n, x) => n + (x.units > 0 && x.since !== null && x.since < cut ? x.units : 0), 0);
+  const stale = (t) => t !== null && t !== undefined && t < cut && t >= minEntry;
+  const ob = sim.outbound;
   const unitsOf = (c) => (c ? c.cartons.reduce((n, x) => n + x.units, 0) : 0);
-  const oldC = (list) => list.reduce((n, c) => n + (c && c.cartons.length && c.enteredAt < cut ? unitsOf(c) : 0), 0);
-  const oldLoad = (tr) => (tr.load && tr.load.enteredAt !== null && tr.load.enteredAt < cut ? tr.load.containers.reduce((n, c) => n + unitsOf(c), 0) : 0);
+  const oldC = (list) => list.reduce((n, c) => n + (c && c.cartons.length && stale(c.enteredAt) ? unitsOf(c) : 0), 0);
+  const oldLoad = (tr) => (tr.load && stale(tr.load.enteredAt) ? tr.load.containers.reduce((n, c) => n + unitsOf(c), 0) : 0);
+  const oldHold = (list) => list.reduce((n, e) => n + (stale(e.since) ? e.units : 0), 0);
+  let trolley = 0, consolidating = 0, ready = 0;
+  for (const p of sim.pickers) for (const t of p.allocator.totes) for (const b of t.boxes) if (stale(b.pickedAt)) trolley++;
+  for (const r of [...sim.packing.ecomQueues.values(), ...sim.packing.b2bQueues.values()]) {
+    if (r.count <= 0) continue;
+    const so = sim.wms.salesOrders.get(r.orderId);
+    if (isConsolidating(sim, r.orderId)) { if (stale(r.since)) consolidating += r.count; }
+    else if (stale(Math.max(r.since, so && so.pickedAt !== null ? so.pickedAt : r.since))) ready += r.count;
+  }
   return {
-    receivingStaging: sim.stagingPallets.reduce((n, p) => n + (p.status !== "done" && p.arrivedAt < cut ? p.totalQty : 0), 0),
-    pickerTrolleys: old(uf.trolley),
-    packQueue: [...sim.packing.ecomQueues.values(), ...sim.packing.b2bQueues.values()].reduce((n, r) => n + (r.count > 0 && r.since < cut ? r.count : 0), 0),
-    packStations: sim.packStations.reduce((n, st) => n + (st.activeJob && st.activeJob.since < cut ? st.activeJob.count : 0), 0),
+    receivingStaging: sim.stagingPallets.reduce((n, p) => n + (p.status !== "done" && stale(p.arrivedAt) ? p.totalQty : 0), 0),
+    pickerTrolleys: trolley,
+    packQueue: ready,
+    packQueueConsolidating: consolidating,
+    packStations: sim.packStations.reduce((n, st) => n + (st.activeJob && stale(st.activeJob.since) ? st.activeJob.count : 0), 0),
     bayA_openCage: oldC([ob.bayA.openCage]), bayA_readyCages: oldC(ob.bayA.readyCages),
     bayB_openPallet: oldC([ob.bayB.openPallet]), bayB_readyPallets: oldC(ob.bayB.readyPallets), bayB_shuttle: oldC([ob.bayB.shuttle.load]),
     bayC_overflow: oldC([ob.bayC.lot]),
     truckA_loaded: oldLoad(ob.bayA.truck), truckB_loaded: oldLoad(ob.bayB.truck), truckC_loaded: oldLoad(ob.bayC.truck),
+    cancelReturnHold: oldHold(sim.holds.cancelReturnHold), exceptionHold: oldHold(sim.holds.exceptionHold), receivingHold: oldHold(sim.holds.receivingHold),
   };
 }
+const isConsolidating = (sim, id) => sim.wms.salesOrders.get(String(id))?.status === SO_STATUS.OPEN || (sim.orderAboard.get(String(id)) || 0) > 0;
+// Named buffers with a stated bound (docs/architecture.md, "Unit ledger"): the exception holds are parked
+// pairs awaiting a supervisor, never drained by the sim; consolidation is bounded by the order's own
+// last line (it leaves as soon as the order is PICKED).
+const NAMED_BUFFERS = new Set(["cancelReturnHold", "exceptionHold", "receivingHold", "packQueueConsolidating"]);
 
 const pad = (v, w) => String(v).padStart(w);
 const padE = (v, w) => String(v).padEnd(w);
@@ -252,8 +368,18 @@ const isLong = (c) => !QUICK && c.pickerCount === 6 && c.realism;
 
 const t0 = Date.now();
 const results = configs.map((c) => run(c, isLong(c) ? [4, 8] : [4]));
-console.log(`Hard assertions PASS: closure == 0, no negative stage, shipped/sinks monotone, picked/unloaded/packed identities on every tick of ${results.length} runs ` +
-  `(4 h${QUICK ? "" : "; 8 h for 6P realism-on"}) in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+const allRuns = [...results];
+if (QUICK) {
+  // Forced batch cancels so the cancel/re-queue path is exercised by every quick (mutation) run.
+  const qc = run({ strategy: "CLASS-BASED", pickerCount: 6, realism: true, seed: 9173, overrides: { batchCancelProb: 0.3 } }, [2], { name: "QUICK batchCancelProb=0.3 (2 h)" });
+  allRuns.push(qc);
+  assert(qc.sim.wms.metrics.batchCancels > 3, `quick cancel run had only ${qc.sim.wms.metrics.batchCancels} batch cancels`);
+}
+console.log(`Hard assertions PASS on ${results.length}${QUICK ? " + 1 forced-cancel" : ""} runs (4 h${QUICK ? "" : "; 8 h for 6P realism-on"}) in ${((Date.now() - t0) / 1000).toFixed(1)} s:\n` +
+  "  every tick: closure == 0, no negative stage, shipped monotone, identities I1-I3\n" +
+  "  every 10 s: carton identity, F1 (no pair waits for a PACKED/SHIPPED order), F2 (ship only when every carton\n" +
+  "              has departed; manifest pairs == packedQty; no refused pack-verify), wave trackers balance\n" +
+  "  snapshots:  F1b (no orphaned OPEN order), F5 (no pair from nothing, no sink), F6 (line qtyPicked == pickedQty)");
 
 // ---- Findings ----
 const flagged = [];
@@ -261,106 +387,89 @@ const flag = (id, label, msg) => flagged.push(`${id} ${label}: ${msg}`);
 
 const end4 = results.map((r) => ({ label: r.label, L: r.snaps[4].ledger, W: r.snaps[4].wms }));
 
-table("Stage levels at 4 h (pairs)", ["run", "racks", "stag", "troll", "packQ", "packSt", "A.cage", "A.ready", "B.pal", "B.ready", "B.shut", "C.ovf", "trucks", "shipped"],
-  end4.map(({ label, L }) => { const s = L.stages; return [label, s.racks, s.receivingStaging, s.pickerTrolleys, s.packQueue, s.packStations,
+table("Stage levels at 4 h (pairs)", ["run", "racks", "stag", "troll", "cRetH", "packQ", "excH", "packSt", "A.cage", "A.ready", "B.pal", "B.ready", "B.shut", "C.ovf", "trucks", "shipped", "rcvH"],
+  end4.map(({ label, L }) => { const s = L.stages; return [label, s.racks, s.receivingStaging, s.pickerTrolleys, s.cancelReturnHold, s.packQueue, s.exceptionHold, s.packStations,
     s.bayA_openCage, s.bayA_readyCages, s.bayB_openPallet, s.bayB_readyPallets, s.bayB_shuttle, s.bayC_overflow,
-    s.truckA_loaded + s.truckB_loaded + s.truckC_loaded, s.shipped]; }));
+    s.truckA_loaded + s.truckB_loaded + s.truckC_loaded, s.shipped, s.receivingHold]; }));
 
-table("F1 stranded: pairs waiting to be packed for orders the WMS already marked SHIPPED (4 h), split by whether the order spans >1 wave in data/waves.json",
-  ["run", "packQ", "stranded", "station", "orders", "% of packQ", "multi-wave", "single-wave"],
-  end4.map(({ label, L, W }) => {
-    const n = W.strandedQueue + W.strandedStation;
-    if (n > 0) flag("F1", label, `${n} pairs of ${W.strandedOrders} SHIPPED orders still in pack queue/stations (${W.strandedMulti} multi-wave, ${W.strandedSingle} single-wave)`);
-    return [label, L.stages.packQueue, W.strandedQueue, W.strandedStation, W.strandedOrders,
-      L.stages.packQueue ? (100 * W.strandedQueue / L.stages.packQueue).toFixed(1) : "0.0", W.strandedMulti, W.strandedSingle];
-  }));
-const f1Multi = end4.reduce((n, e) => n + e.W.strandedMulti, 0), f1Single = end4.reduce((n, e) => n + e.W.strandedSingle, 0);
-console.log(`  total over ${end4.length} runs: ${f1Multi} multi-wave, ${f1Single} single-wave (${(100 * f1Multi / Math.max(1, f1Multi + f1Single)).toFixed(1)}% multi-wave)`);
+table("Order lifecycle at 4 h: WMS status counts; pack queue split into consolidating (order OPEN or pairs aboard) and ready; departed pairs include partly shipped orders",
+  ["run", "OPEN", "PICKED", "PACKED", "SHIPPED", "packQ", "consolidating", "of which multi-wave", "pairs departed", "packedQty of SHIPPED"],
+  end4.map(({ label, L, W }) => [label, W.statusCount.OPEN || 0, W.statusCount.PICKED || 0, W.statusCount.PACKED || 0, W.statusCount.SHIPPED || 0,
+    L.stages.packQueue, W.consolidating, W.consolidatingMulti, L.stages.shipped, W.packedShipped]));
 
-const f1bRows = (list) => list.map(({ label, L, W }) => {
-  if (W.orphanPairs > 0) flag("F1b", label, `${W.orphanPairs} queued pairs behind ${W.orphanOrders} OPEN orders with no pending or in-progress work`);
-  return [label, W.batchCancels, W.cancelReturnedToRack, L.stages.packQueue, W.orphanPairs, W.orphanOrders, W.orphanMulti];
-});
-const F1B_COLS = ["run", "batchCancels", "cancelReturnedToRack", "packQ", "OPEN-orphan pairs", "orders", "of which multi-wave"];
-table("F1b orphaned OPEN: queued pairs whose SO is OPEN with no PENDING task, no IN_PROGRESS or undispatched batch (4 h)", F1B_COLS, f1bRows(end4));
-
-table("F2 shipped: physical pairs (left building + on loaded trucks) vs WMS packedQty over SHIPPED orders (4 h)",
-  ["run", "SHIPPED SOs", "WMS packedQty", "left bldg", "+on trucks", "phys - WMS", "(a) packed after SHIPPED", "(b) SHIPPED, still in buffers"],
-  end4.map(({ label, L, W }) => {
-    const s = L.stages;
-    const phys = s.shipped + s.truckA_loaded + s.truckB_loaded + s.truckC_loaded;
-    const buffers = s.bayA_openCage + s.bayA_readyCages + s.bayB_openPallet + s.bayB_readyPallets + s.bayB_shuttle + s.bayC_overflow;
-    const a = W.refusedPairs;
-    const b = a - (phys - W.packedShipped);
-    assert.equal(W.refusedNonShipped, 0, `${label}: pack-verify refused for a non-SHIPPED order; F2 identity does not apply`);
-    assert(b >= 0 && b <= buffers, `${label}: F2(b) = ${b} outside [0, outbound buffers ${buffers}]`);
-    if (a) flag("F2", label, `(a) ${a} pairs packed and shipped after pack-verify was refused (order already SHIPPED)`);
-    if (b) flag("F2", label, `(b) ${b} pairs of SHIPPED orders still in outbound buffers`);
-    return [label, W.shippedOrders, W.packedShipped, s.shipped, phys, phys - W.packedShipped, a, b];
-  }));
-
-const dwellRows = [];
-for (const r of results) {
-  const { ledger: L, over } = r.snaps[4];
-  for (const [k, age] of Object.entries(L.oldestAgeSec)) {
-    if (age > DWELL_BOUND_SEC) {
-      dwellRows.push([r.label, k, L.stages[k], over[k], age.toFixed(0), (age / 3600).toFixed(2)]);
-      flag("F3", r.label, `${over[k]} pairs in ${k} older than ${DWELL_BOUND_SEC} s (oldest ${(age / 3600).toFixed(2)} h)`);
+const GRIDLOCK_LABEL = "movement gridlock (owner: movement)";
+// F3 rows for one run at hour h. On a G1 run, pairs already in their stage when movement stopped are
+// excused at h; the run's prefix is evaluated normally from the over-bound pairs at the stop.
+function dwellRowsFor(r, h) {
+  const rows = [];
+  const { over, overPost } = r.snaps[h];
+  if (r.g1) {
+    for (const [k, n] of Object.entries(r.g1.overAtStop)) {
+      if (n <= 0) continue;
+      const named = NAMED_BUFFERS.has(k);
+      rows.push([r.label, `before gridlock (t=${r.g1.checkpointAt.toFixed(0)} s)`, k, n, named ? "named buffer" : "UNEXPLAINED"]);
+      if (!named) flag("F3", r.label, `${n} pairs in ${k} older than ${DWELL_BOUND_SEC} s before the gridlock`);
     }
   }
+  for (const [k, n] of Object.entries(over)) {
+    if (n <= 0) continue;
+    const post = overPost[k], excused = n - post;
+    if (excused > 0) rows.push([r.label, `${h} h`, k, excused, GRIDLOCK_LABEL]);
+    if (post <= 0) continue;
+    const named = NAMED_BUFFERS.has(k);
+    rows.push([r.label, `${h} h`, k, post, named ? "named buffer" : "UNEXPLAINED"]);
+    if (!named) flag("F3", r.label, `${post} pairs in ${k} older than ${DWELL_BOUND_SEC} s at ${h} h`);
+  }
+  return rows;
 }
-table(`F3 dwell: pairs older than ${DWELL_BOUND_SEC} s in one stage at end of 4 h run (pack queue aged per order record = upper bound)`,
-  ["run", "stage", "stage pairs", "pairs > bound", "oldest s", "oldest h"], dwellRows.length ? dwellRows : [["(none)", "", "", "", "", ""]]);
+const DWELL_COLS = ["run", "when", "stage", "pairs > bound", "verdict"];
+const dwellRows = results.flatMap((r) => dwellRowsFor(r, 4));
+table(`F3 dwell: pairs older than ${DWELL_BOUND_SEC} s in one stage at end of 4 h run (consolidation aged per order record = upper bound)`,
+  DWELL_COLS, dwellRows.length ? dwellRows : [["(none)", "", "", "", ""]]);
 
+// F4: a stage whose level grows from 4 h to 8 h is accumulation only if pairs also age past the dwell
+// bound; a bounded buffer whose pairs all leave within the bound is explained by that bound.
 const growthRows = [];
 for (const r of results) {
   if (!r.snaps[8]) continue;
-  const a = r.snaps[4].ledger.stages, b = r.snaps[8].ledger.stages;
-  for (const k of LEDGER_STAGES) {
+  const a = r.snaps[4], b = r.snaps[8];
+  const level = (s) => ({ ...s.ledger.stages, packQueue: s.ledger.stages.packQueue - s.wms.consolidating, packQueueConsolidating: s.wms.consolidating });
+  const la = level(a), lb = level(b);
+  for (const k of Object.keys(la)) {
     if (k === "racks" || k === "shipped") continue;
-    const d = b[k] - a[k];
+    const d = lb[k] - la[k];
     if (d <= 0) continue;
-    growthRows.push([r.label, k, a[k], b[k], d]);
-    flag("F4", r.label, `${k} grows ${a[k]} -> ${b[k]} pairs from 4 h to 8 h`);
+    let verdict;
+    if (NAMED_BUFFERS.has(k)) verdict = "named buffer";
+    else if (!b.over[k]) verdict = `bounded: no pair over ${DWELL_BOUND_SEC} s at 8 h`;
+    else if (!b.overPost[k]) verdict = GRIDLOCK_LABEL;
+    else { verdict = "UNEXPLAINED"; flag("F4", r.label, `${k} grows ${la[k]} -> ${lb[k]} pairs from 4 h to 8 h with ${b.overPost[k]} pairs over the dwell bound`); }
+    growthRows.push([r.label, k, la[k], lb[k], d, verdict]);
   }
-  const w4 = r.snaps[4].wms, w8 = r.snaps[8].wms;
-  const st4 = w4.strandedQueue + w4.strandedStation, st8 = w8.strandedQueue + w8.strandedStation;
-  growthRows.push([r.label, "(F1 stranded for SHIPPED SOs)", st4, st8, st8 - st4]);
+  const rows8 = dwellRowsFor(r, 8);
+  for (const row of rows8) growthRows.push([row[0], `${row[2]} (dwell at 8 h)`, "", row[3], "", row[4]]);
 }
-if (!QUICK) table("F4 growth: stages whose level is higher at 8 h than at 4 h (one snapshot each; transient buffers can show up here)",
-  ["run", "stage", "4 h", "8 h", "delta"], growthRows.length ? growthRows : [["(none)", "", "", "", ""]]);
+if (!QUICK) table("F4 growth: stages whose level is higher at 8 h than at 4 h, plus the dwell check at 8 h",
+  ["run", "stage", "4 h", "8 h", "delta", "verdict"], growthRows.length ? growthRows : [["(none)", "", "", "", "", ""]]);
 
-table("F5 named sources/sinks and other cross-checks (4 h)",
-  ["run", "phantomPick", "clampSrc", "putawayExcess", "packQDrop", "cancelCleared", "cancelToRack", "ghostBoxes"],
-  end4.map(({ label, L, W }) => {
-    const created = L.sources.phantomPickOnEmptyCell + L.sources.stagingClampCreated;
-    const destroyed = L.sinks.putawayExcessDiscarded + L.sinks.packQueueExceptionDropped + L.sinks.cancelledTrolleyCleared;
-    if (created) flag("F5", label, `${created} pairs created with no physical origin`);
-    if (destroyed) flag("F5", label, `${destroyed} pairs destroyed with no physical destination`);
-    if (W.ghostBoxes) flag("F5", label, `${W.ghostBoxes} tote boxes on trolleys with no pair behind them (after batch cancel)`);
-    return [label, L.sources.phantomPickOnEmptyCell, L.sources.stagingClampCreated, L.sinks.putawayExcessDiscarded,
-      L.sinks.packQueueExceptionDropped, L.sinks.cancelledTrolleyCleared, L.cancelReturnedToRack, W.ghostBoxes];
-  }));
-
-table("F6 WMS line-level pick record: sum so.lines[].qtyPicked vs sum so.pickedQty (4 h)",
-  ["run", "lines.qtyPicked", "so.pickedQty"],
-  end4.map(({ label, W }) => {
-    if (W.linePicked !== W.soPicked) flag("F6", label, `so.lines[].qtyPicked sums to ${W.linePicked}, so.pickedQty to ${W.soPicked}`);
-    return [label, W.linePicked, W.soPicked];
-  }));
+table("F5 named exception stages (4 h): pairs parked instead of deleted (refused cartons are fatal under F2)",
+  ["run", "exceptionHold", "cancelReturnHold", "receivingHold", "cancelReturnedToRack"],
+  end4.map(({ label, L }) => [label, L.stages.exceptionHold, L.stages.cancelReturnHold, L.stages.receivingHold, L.cancelReturnedToRack]));
 
 // ---- Stress group: edge paths the matrix only ever saw at 0 (hard assertions as above, every tick) ----
 if (!QUICK) {
   const base = { strategy: "CLASS-BASED", pickerCount: 6, realism: true, seed: 9173 };
   const t1 = Date.now();
   const rows = [];
+  const stressEnds = [];
 
-  // S1 batch cancels
+  // S1 batch cancels: totes cleared at cancel time, lines re-queued for the same wave tracker
   const s1 = run({ ...base, overrides: { batchCancelProb: 0.3 } }, [4], { name: "S1 batchCancelProb=0.3" });
   assert.equal(s1.sim.config.batchCancelProb, 0.3, "S1 override did not reach sim.config");
   assert(s1.sim.wms.metrics.batchCancels > 5, `S1 override had no effect: ${s1.sim.wms.metrics.batchCancels} cancels`);
   rows.push([s1.label, `batchCancels=${s1.sim.wms.metrics.batchCancels}, cancelReturnedToRack=${s1.snaps[4].ledger.cancelReturnedToRack}, ` +
-    `cancelledTrolleyCleared=${s1.snaps[4].ledger.sinks.cancelledTrolleyCleared}, OPEN-orphan pairs=${s1.snaps[4].wms.orphanPairs}`]);
+    `cancelReturnHold=${s1.snaps[4].ledger.stages.cancelReturnHold}, waves completed=${s1.sim.completedWaves}/${s1.sim.releasedWaves}`]);
+  stressEnds.push(s1);
 
   // S2 Bay C overflow
   const seenC = { bayC: 0, truckC: 0 };
@@ -374,25 +483,51 @@ if (!QUICK) {
   assert(seenC.truckC > 0, "S2: truckC_loaded never non-zero");
   assert(shippedC > 0, "S2: no pair shipped through Bay C");
   rows.push([s2.label, `max bayC_overflow=${seenC.bayC}, max truckC_loaded=${seenC.truckC}, shippedByBay.C=${shippedC}, Bay C cartons=${s2.sim.outbound.bayC.cartonsTotal}`]);
+  stressEnds.push(s2);
 
-  // S3 staffing changes mid-run: frozen trolleys / stations must stay counted
-  const frozen = { trolley: 0, station: 0 };
+  // S3 staffing changes mid-run: frozen trolleys stay counted; a station closed while busy hands its job back
+  // Stations 2-4 close at the first tick after 30 min where one of them is busy, so the hand-back path runs
+  // (before the picker cut, which freezes pickers 3-6 in the aisles and stalls the rest: a G1 run).
+  const frozen = { trolley: 0, returnedJobs: 0, closedAt: null };
   const s3 = run(base, [4], {
     name: "S3 pickers 6->2->6, stations 4->1->4",
     events: [
       { atSec: 3600, fn: (sim) => sim.setPickerCount(2) },
-      { atSec: 5400, fn: (sim) => sim.setPackStationCount(1) },
       { atSec: 7200, fn: (sim) => sim.setPickerCount(6) },
       { atSec: 9000, fn: (sim) => sim.setPackStationCount(4) },
     ],
     onTick: (sim) => {
-      frozen.trolley = Math.max(frozen.trolley, sim.unitFlow.trolley.slice(sim.pickerCount).reduce((n, s) => n + s.units, 0));
-      frozen.station = Math.max(frozen.station, sim.packStations.filter((st) => !st.enabled && st.activeJob).reduce((n, st) => n + st.activeJob.count, 0));
+      frozen.trolley = Math.max(frozen.trolley, sim.pickers.slice(sim.pickerCount).reduce((n, p) => n + p.allocator.totalBoxes, 0));
+      if (frozen.closedAt === null && sim.simTime >= 1800 && sim.simTime < 9000) {
+        const busy = sim.packStations.slice(1, 4).filter((st) => st.activeJob).length;
+        if (busy) {
+          frozen.returnedJobs = busy;
+          frozen.closedAt = sim.simTime;
+          sim.setPackStationCount(1);
+          assert(sim.packStations.every((st) => st.enabled || !st.activeJob), "S3: a closed station still holds a job");
+        }
+      }
     },
   });
-  rows.push([s3.label, `max pairs on frozen trolleys=${frozen.trolley}, max pairs in disabled stations=${frozen.station}, shipped=${s3.snaps[4].ledger.stages.shipped}`]);
+  assert(frozen.returnedJobs > 0, "S3: no station was busy between 30 min and 2.5 h (the closed-while-busy path was not exercised)");
+  rows.push([s3.label, `max pairs on frozen trolleys=${frozen.trolley}, busy stations closed at t=${frozen.closedAt.toFixed(0)} s: ${frozen.returnedJobs}, shipped=${s3.snaps[4].ledger.stages.shipped}`]);
+  stressEnds.push(s3);
 
-  // S4 reset after 30 min, then 30 min more: unitFlow rebuilt and equal to a fresh sim's
+  // S5 orderProfile switch mid-run: orders keep their pinned channel; a channel left without a station is
+  // drained by the stations that remain, so its queued pairs are not stranded.
+  const s5 = run(base, [4], {
+    name: "S5 orderProfile omnichannel->ecom->b2b_store",
+    events: [
+      { atSec: 3600, fn: (sim) => sim.setRealismConfig({ orderProfile: "ecom" }) },
+      { atSec: 9000, fn: (sim) => sim.setRealismConfig({ orderProfile: "b2b_store" }) },
+    ],
+  });
+  const ready5 = s5.snaps[4].overPost.packQueue;
+  assert.equal(ready5, 0, `S5: ${ready5} ready (PICKED) pairs waited over ${DWELL_BOUND_SEC} s after the profile switches`);
+  rows.push([s5.label, `b2b pairs shipped=${s5.snaps[4].ledger.shippedByBay.B}, ecom pairs shipped=${s5.snaps[4].ledger.shippedByBay.A}, ready pairs over bound=0`]);
+  stressEnds.push(s5);
+
+  // S4 reset after 30 min, then 30 min more: ledger state rebuilt and equal to a fresh sim's
   let atReset = null;
   const fresh = createSim(base);
   const freshLedger = JSON.stringify(unitLedger(fresh));
@@ -403,7 +538,7 @@ if (!QUICK) {
   assert(atReset, "S4: reset event did not fire");
   // atReset is read inside the event, right after reset() and before the next step, so it must equal
   // the ledger of a sim that was constructed and never stepped.
-  assert(JSON.stringify(atReset) === freshLedger, `S4: unitFlow not rebuilt by reset()\nafter reset: ${JSON.stringify(atReset)}\nfresh:       ${freshLedger}`);
+  assert(JSON.stringify(atReset) === freshLedger, `S4: ledger state not rebuilt by reset()\nafter reset: ${JSON.stringify(atReset)}\nfresh:       ${freshLedger}`);
   for (let i = 0; i < 1800 / FIXED_DT; i++) fresh.step(FIXED_DT);
   const same30 = JSON.stringify(s4.snaps[1].ledger.stages) === JSON.stringify(unitLedger(fresh).stages);
   if (!same30) flag("S4", s4.label, "ledger 30 min after reset() differs from a fresh sim at 30 min (reset does not restore full state)");
@@ -411,17 +546,32 @@ if (!QUICK) {
 
   console.log(`\nStress group PASS (hard assertions every tick, ${((Date.now() - t1) / 1000).toFixed(1)} s):`);
   for (const [l, d] of rows) console.log(`  ${l}: ${d}`);
-  table("F1b under stress S1 (batchCancelProb=0.3, 4 h)", F1B_COLS, f1bRows([{ label: s1.label, L: s1.snaps[4].ledger, W: s1.snaps[4].wms }]));
-  const w1 = s1.snaps[4].wms;
-  table("F1 under stress S1 (4 h)", ["run", "stranded", "multi-wave", "single-wave"], [[s1.label, w1.strandedQueue + w1.strandedStation, w1.strandedMulti, w1.strandedSingle]]);
+  const sRows = stressEnds.flatMap((s) => dwellRowsFor(s, 4));
+  table(`F3 dwell under stress (4 h)`, DWELL_COLS, sRows.length ? sRows : [["(none)", "", "", "", ""]]);
+  allRuns.push(...stressEnds, s4);
 }
+
+// G1 movement gridlock: always printed, fatal only with --strict-movement (owner: movement layer).
+const g1Rows = [];
+for (const r of allRuns) {
+  if (!r.g1) continue;
+  const g = r.g1;
+  const frozen = Object.entries(g.frozen).filter(([k, n]) => n > 0 && k !== "racks" && k !== "shipped").map(([k, n]) => `${k}=${n}`).join(" ");
+  g1Rows.push([r.label, g.at.toFixed(0), g.detectedAt.toFixed(0), g.recoveredAt === null ? "never" : g.recoveredAt.toFixed(0), g.agents.join(" "), frozen]);
+  flag("G1", r.label, `no picker or forklift progressed from t=${g.at.toFixed(0)} s (${g.recoveredAt === null ? "never recovered" : `recovered at ${g.recoveredAt.toFixed(0)} s`})`);
+}
+table(`G1 movement gridlock: no active picker or forklift made route progress for >= ${GRIDLOCK_SEC} s while one was in a motion phase (owner: movement; fatal only with --strict-movement)`,
+  ["run", "last progress s", "detected s", "recovered s", "agents (phase(blockedReason))", "pairs per stage at the stop"],
+  g1Rows.length ? g1Rows : [["(none)", "", "", "", "", ""]]);
 
 const byKind = {};
 for (const f of flagged) { const k = f.split(" ")[0]; byKind[k] = (byKind[k] || 0) + 1; }
 console.log(`\nFindings: ${flagged.length} flagged (${Object.entries(byKind).map(([k, n]) => `${k}: ${n}`).join(", ") || "none"})`);
-if (STRICT && flagged.length) {
-  for (const f of flagged) console.error("  " + f);
-  console.error(`--strict: ${flagged.length} findings`);
+const fatal = flagged.filter((f) => (f.startsWith("G1 ") ? STRICT_MOVEMENT : STRICT));
+if (fatal.length) {
+  for (const f of fatal) console.error("  " + f);
+  console.error(`${STRICT_MOVEMENT ? "--strict-movement" : "--strict"}: ${fatal.length} fatal findings`);
   process.exit(1);
 }
-console.log(STRICT ? "--strict: no findings" : "Findings are informational (run with --strict to make them fatal).");
+console.log(STRICT || STRICT_MOVEMENT ? `${[STRICT && "--strict", STRICT_MOVEMENT && "--strict-movement"].filter(Boolean).join(" ")}: no fatal findings` :
+  "Findings are informational (--strict makes F3/F4 fatal, --strict-movement makes G1 fatal).");

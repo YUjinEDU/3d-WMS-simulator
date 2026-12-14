@@ -65,11 +65,16 @@ const suites = {
     [sim,"this.traffic.motion.crowdSlowdown = crowdSlowdown(this.config); // reset()","// reset()"],
     [sim,"packStationCount ?? this.config.packStationsCount","packStationCount ?? 4"],
   ],
-  // Unit ledger: each mutant creates or destroys pairs with no record, so closure must fail.
+  // Unit ledger: the first three create or destroy pairs with no record, so closure must fail. The rest
+  // break the order lifecycle (ship before every carton left, pack before resolved, cancel without re-queue).
   test_unit_conservation: [
     [sim,"this.enqueuePackingBox(box.orderId);","if (this.totalUnloadedBoxes !== 100) this.enqueuePackingBox(box.orderId);"],
     [sim,"this.sortToOutbound(carton);","this.sortToOutbound(carton); this.sortToOutbound({ ...carton, id: carton.id + \"x\" });"],
     [sim,"rec.count -= take;","rec.count -= Math.min(rec.count, take + 1);"],
+    [sim,"this.loadOnTruck(tr, cage);","this.loadOnTruck(tr, cage); this.wms.cmdShipFulfill(this.shipper, { orderIds: this.ordersOf(cage), simTime: this.simTime });"],
+    [sim,"filter((oid) => !this.orderCartonsOpen.has(oid) &&","filter((oid) => true &&"],
+    [sim,"so.status === SO_STATUS.PICKED && aboard === 0;","(so.status === SO_STATUS.PICKED || so.status === SO_STATUS.OPEN);"],
+    [sim,"if (stops.length) this.pendingBatches.unshift({ ...item, stops });","if (stops.length) {}"],
   ],
   sim_headless: [
     [sim,"completedTrips: this.completedTrips","completedTrips: 0"],
