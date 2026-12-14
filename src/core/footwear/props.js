@@ -5,6 +5,7 @@ import {
 } from "three";
 import { cardboardTexture } from "./textures";
 import { instancedBoxes } from "./util3d";
+import { OrderToteAllocator, TOTE_COLORS } from "./routing";
 
 const mats = {};
 const mat = (key, make) => mats[key] || (mats[key] = make());
@@ -160,31 +161,47 @@ export function makeBin(color = 0x2f6f4e) {
   return g;
 }
 
-// ---------- Dynamic wave-picking trolley (3 shelves, up to 36 shoe boxes, 4 draw calls) ----------
+// ---------- Dynamic wave-picking trolley (3 shelves, 8 order totes + spill = 9 compartments / 36 slots) ----------
 // Local origin on the floor at trolley center; push handle is on the -X end so the picker at x=0 grips it.
 const TROLLEY_SHELF_YS = [0.20, 0.57, 0.94];
-const TROLLEY_BOX = { w: 0.34, h: 0.145, d: 0.265 };
-// Ergonomic & visible loading order: top layer 0 -> mid layer 0 -> top layer 1 -> mid layer 1 -> bottom layer 0 -> bottom layer 1
-const TROLLEY_SLOT_ORDER = [
-  [2, 0], [1, 0], [2, 1], [1, 1], [0, 0], [0, 1],
+const TROLLEY_BOX = { w: 0.33, h: 0.142, d: 0.255 };
+// Compartment index 0..8 -> [shelfIdx, col] (top shelf 0..2, mid shelf 3..5, bottom shelf 6..8)
+const COMPARTMENT_LAYOUT = [
+  [2, 0], [2, 1], [2, 2],
+  [1, 0], [1, 1], [1, 2],
+  [0, 0], [0, 1], [0, 2],
 ];
+
+export function compartmentCenterLocal(compIdx) {
+  const [shelfIdx, col] = COMPARTMENT_LAYOUT[Math.max(0, Math.min(8, compIdx))];
+  return {
+    x: -0.36 + col * 0.36,
+    y: TROLLEY_SHELF_YS[shelfIdx],
+    z: 0,
+  };
+}
+
+export function compartmentSlotLocal(compIdx, slotInTote) {
+  const base = compartmentCenterLocal(compIdx);
+  const k = Math.max(0, Math.min(3, slotInTote));
+  const row = k % 2;
+  const layer = Math.floor(k / 2);
+  return {
+    x: base.x,
+    y: base.y + 0.022 + TROLLEY_BOX.h / 2 + layer * (TROLLEY_BOX.h + 0.004),
+    z: -0.135 + row * 0.27,
+  };
+}
 
 export function trolleySlotLocal(index) {
   const idx = Math.max(0, Math.min(35, index));
-  const [shelfIdx, layer] = TROLLEY_SLOT_ORDER[Math.floor(idx / 6)];
-  const k = idx % 6;
-  const col = k % 3;
-  const row = Math.floor(k / 3);
-  return {
-    x: -0.36 + col * 0.36,
-    y: TROLLEY_SHELF_YS[shelfIdx] + 0.012 + TROLLEY_BOX.h / 2 + layer * (TROLLEY_BOX.h + 0.004),
-    z: -0.14 + row * 0.28,
-  };
+  return compartmentSlotLocal(Math.floor(idx / 4), idx % 4);
 }
 
 const trolleyWheelGeo = new CylinderGeometry(0.06, 0.06, 0.04, 12);
 trolleyWheelGeo.rotateX(Math.PI / 2);
 const trolleyBoxGeo = new BoxGeometry(TROLLEY_BOX.w, TROLLEY_BOX.h, TROLLEY_BOX.d);
+const unitBoxGeo = new BoxGeometry(1, 1, 1);
 
 export function makePickingTrolley() {
   const g = new Group();
@@ -198,9 +215,11 @@ export function makePickingTrolley() {
     frameItems.push({ x: -0.565, y: 1.02, z, sx: 0.07, sy: 0.032, sz: 0.032 });
     frameItems.push({ x: -0.54, y: 0.98, z, sx: 0.032, sy: 0.09, sz: 0.032 });
   }
-  // Side retainer rails on top & middle shelves
-  for (const sy of [0.64, 1.01]) {
-    frameItems.push({ x: 0.54, y: sy, z: 0, sx: 0.02, sy: 0.02, sz: 0.56 });
+  // Vertical compartment dividers between columns on all 3 shelves
+  for (const sy of TROLLEY_SHELF_YS) {
+    for (const dx of [-0.18, 0.18]) {
+      frameItems.push({ x: dx, y: sy + 0.085, z: 0, sx: 0.012, sy: 0.14, sz: 0.56 });
+    }
   }
   // Dedicated materials (never shared with non-instanced Meshes — avoids Three.js r124 shader cache conflict)
   g.add(instancedBoxes(new MeshLambertMaterial({ color: 0x9aa1a8 }), frameItems));
@@ -214,6 +233,14 @@ export function makePickingTrolley() {
   }
   g.add(instancedBoxes(new MeshLambertMaterial({ color: 0x161616 }), wheels, { geometry: trolleyWheelGeo }));
 
+  // Color-coded order tote trays + front/back tag strips (1 instanced draw call for all 9 compartments)
+  const toteMat = new MeshLambertMaterial({ color: 0xffffff });
+  const toteTrays = new InstancedMesh(unitBoxGeo, toteMat, 27);
+  toteTrays.setColorAt(0, new Color(TOTE_COLORS[0]));
+  toteTrays.count = 0;
+  toteTrays.frustumCulled = false;
+  g.add(toteTrays);
+
   const loadedMat = new MeshLambertMaterial({ map: cardboardTexture() });
   const loaded = new InstancedMesh(trolleyBoxGeo, loadedMat, 36);
   loaded.setColorAt(0, new Color(0xffffff)); // allocate instanceColor before first shader compile
@@ -223,17 +250,64 @@ export function makePickingTrolley() {
   loaded.frustumCulled = false;
   g.add(loaded);
 
+  const allocator = new OrderToteAllocator();
   const m = new Matrix4();
   const c = new Color();
-  const colors = [];
+  const legacyColors = [];
+  let orderMode = false;
+
+  function syncToteVisuals() {
+    if (!orderMode || !allocator.totes.length) {
+      toteTrays.count = 0;
+      toteTrays.visible = false;
+      return;
+    }
+    let idx = 0;
+    for (const tote of allocator.totes) {
+      const base = compartmentCenterLocal(tote.index);
+      c.setHex(tote.colorHex);
+      // Colored tray floor pad
+      m.makeScale(0.34, 0.014, 0.55);
+      m.setPosition(base.x, base.y + 0.017, 0);
+      toteTrays.setMatrixAt(idx, m);
+      toteTrays.setColorAt(idx, c);
+      idx++;
+      // Front (+Z) and back (-Z) colored order-tag lip strips (clearly visible from either aisle side)
+      for (const sz of [-0.282, 0.282]) {
+        m.makeScale(0.32, 0.068, 0.018);
+        m.setPosition(base.x, base.y + 0.046, sz);
+        toteTrays.setMatrixAt(idx, m);
+        toteTrays.setColorAt(idx, c);
+        idx++;
+      }
+    }
+    toteTrays.count = idx;
+    toteTrays.visible = idx > 0;
+    toteTrays.instanceMatrix.needsUpdate = true;
+    if (toteTrays.instanceColor) toteTrays.instanceColor.needsUpdate = true;
+  }
 
   function syncBoxes() {
-    loaded.count = colors.length;
-    for (let i = 0; i < colors.length; i++) {
-      const p = trolleySlotLocal(i);
-      m.makeTranslation(p.x, p.y, p.z);
-      loaded.setMatrixAt(i, m);
-      loaded.setColorAt(i, c.copy(colors[i]));
+    if (orderMode) {
+      let n = 0;
+      for (const tote of allocator.totes) {
+        for (let i = 0; i < tote.boxes.length && n < 36; i++) {
+          const p = compartmentSlotLocal(tote.index, i);
+          m.makeTranslation(p.x, p.y, p.z);
+          loaded.setMatrixAt(n, m);
+          loaded.setColorAt(n, c.copy(tote.boxes[i].color));
+          n++;
+        }
+      }
+      loaded.count = n;
+    } else {
+      loaded.count = legacyColors.length;
+      for (let i = 0; i < legacyColors.length; i++) {
+        const p = trolleySlotLocal(i);
+        m.makeTranslation(p.x, p.y, p.z);
+        loaded.setMatrixAt(i, m);
+        loaded.setColorAt(i, c.copy(legacyColors[i]));
+      }
     }
     loaded.instanceMatrix.needsUpdate = true;
     if (loaded.instanceColor) loaded.instanceColor.needsUpdate = true;
@@ -242,20 +316,68 @@ export function makePickingTrolley() {
   return {
     group: g,
     loaded,
-    get count() { return colors.length; },
-    clear() { colors.length = 0; loaded.count = 0; },
+    toteTrays,
+    allocator,
+    get count() { return orderMode ? allocator.totalBoxes : legacyColors.length; },
+    clear() {
+      orderMode = false;
+      allocator.reset();
+      legacyColors.length = 0;
+      loaded.count = 0;
+      toteTrays.count = 0;
+      toteTrays.visible = false;
+    },
+    assignOrders(stops) {
+      orderMode = true;
+      legacyColors.length = 0;
+      allocator.assignBatch(stops);
+      syncToteVisuals();
+      syncBoxes();
+      return allocator.totes;
+    },
+    getOrderMeta(orderId) {
+      return orderMode ? allocator.getOrderMeta(orderId) : null;
+    },
+    nextSlotForOrder(orderId) {
+      if (!orderMode) return trolleySlotLocal(legacyColors.length);
+      const peek = allocator.peekSlotFor(orderId);
+      const pos = compartmentSlotLocal(peek.compartmentIndex, peek.slotInTote);
+      return { ...pos, compartmentIndex: peek.compartmentIndex, tote: peek.tote };
+    },
+    placeOrderBox(orderId, color, targetCompartmentIndex = null) {
+      if (!orderMode) {
+        if (legacyColors.length < 36) legacyColors.push(color.clone());
+        syncBoxes();
+        return null;
+      }
+      const res = allocator.placeBox(orderId, color.clone(), targetCompartmentIndex);
+      syncBoxes();
+      return res;
+    },
+    popNextOrderBox() {
+      if (!orderMode) {
+        if (!legacyColors.length) return null;
+        const out = legacyColors.pop();
+        syncBoxes();
+        return { color: out, orderId: "ORD", toteLabel: "A" };
+      }
+      const item = allocator.popNextBoxByOrder();
+      syncBoxes();
+      return item;
+    },
     pushBox(color) {
-      if (colors.length >= 36) return;
-      colors.push(color.clone());
+      if (legacyColors.length >= 36) return;
+      orderMode = false;
+      legacyColors.push(color.clone());
       syncBoxes();
     },
     popBox() {
-      if (!colors.length) return null;
-      const out = colors.pop();
+      if (!legacyColors.length) return null;
+      const out = legacyColors.pop();
       syncBoxes();
       return out;
     },
-    nextSlotLocal() { return trolleySlotLocal(colors.length); },
+    nextSlotLocal() { return trolleySlotLocal(legacyColors.length); },
   };
 }
 

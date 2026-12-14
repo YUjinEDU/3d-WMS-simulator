@@ -5,6 +5,29 @@
 // on horizontal picking aisles and vertical LC/CC/RC cross-aisles.
 
 const TROLLEY_CAPACITY = 27; // paper sec. 3.2: waves limited to 27 items by trolley capacity
+const TROLLEY_TOTES = 8; // illustrative assumption: up to 8 distinct customer orders per trip (totes A-H)
+const TOTE_CAPACITY = 4; // 1 col x 2 rows x 2 layers = 4 shoe boxes per physical compartment
+const TOTAL_COMPARTMENTS = 9; // 3 shelves x 3 columns = 9 compartments (36 box slots >= 27)
+const TOTE_LABELS = ["A", "B", "C", "D", "E", "F", "G", "H", "I"];
+const TOTE_COLORS = [
+  0x00a896, // A teal
+  0xf29f05, // B amber
+  0x3b82f6, // C blue
+  0xec4899, // D rose
+  0x10b981, // E emerald
+  0x8b5cf6, // F violet
+  0xef4444, // G red
+  0x06b6d4, // H cyan
+  0x84cc16, // I lime (spill compartment for large single-order waves)
+];
+
+// Realistic height-dependent pick duration (seconds):
+// Waist/chest height is fastest; low crouch and overhead reach take longer.
+function pickDurationForY(y) {
+  if (y < 0.85) return 2.5;
+  if (y > 1.55) return 2.8;
+  return 1.6;
+}
 
 function corridorCoords(supportPoints, T) {
   const lc = supportPoints.find((p) => p.label.startsWith("LC-"));
@@ -238,13 +261,204 @@ function planWaveRoute(stops, supportPoints, T, io, unloadPoint = null) {
   };
 }
 
-// Split a wave's stop list into trolley-capacity batches (<= 27 items each).
-function batchStops(stops, capacity = TROLLEY_CAPACITY) {
-  const batches = [];
-  for (let i = 0; i < stops.length; i += capacity) {
-    batches.push(stops.slice(i, i + capacity));
+// Split a wave's stop list into trolley trips respecting BOTH:
+// - trolley item capacity (<= 27 items, paper sec. 3.2)
+// - order segregation (<= TROLLEY_TOTES distinct orders per trip and <= TOTAL_COMPARTMENTS 4-box tote slots).
+// Keeps stops of the same customer order together in the same trip whenever possible.
+function batchStops(stops, capacity = TROLLEY_CAPACITY, maxOrders = TROLLEY_TOTES) {
+  if (!stops.length) return [];
+  const hasOrders = stops.some((s) => s.orderId !== undefined && s.orderId !== null);
+  if (!hasOrders) {
+    const batches = [];
+    for (let i = 0; i < stops.length; i += capacity) {
+      batches.push(stops.slice(i, i + capacity));
+    }
+    return batches;
   }
+
+  // Group stops by orderId preserving first-seen deterministic order
+  const orderGroups = [];
+  const byOrder = new Map();
+  for (const s of stops) {
+    const oid = String(s.orderId);
+    if (!byOrder.has(oid)) {
+      const g = { orderId: oid, stops: [] };
+      byOrder.set(oid, g);
+      orderGroups.push(g);
+    }
+    byOrder.get(oid).stops.push(s);
+  }
+
+  // Split any single order that exceeds trolley capacity into <= capacity chunks
+  const chunks = [];
+  for (const g of orderGroups) {
+    for (let i = 0; i < g.stops.length; i += capacity) {
+      chunks.push({ orderId: g.orderId, stops: g.stops.slice(i, i + capacity) });
+    }
+  }
+
+  const batches = [];
+  let curStops = [];
+  let curOrders = new Map(); // orderId -> item count in current batch
+  const usedSlots = (map) => {
+    let sum = 0;
+    for (const n of map.values()) sum += Math.ceil(n / TOTE_CAPACITY);
+    return sum;
+  };
+
+  for (const ch of chunks) {
+    const addCount = ch.stops.length;
+    const prevOrderCount = curOrders.get(ch.orderId) || 0;
+    const nextDistinct = prevOrderCount > 0 ? curOrders.size : curOrders.size + 1;
+    const nextSlots = usedSlots(curOrders)
+      - (prevOrderCount > 0 ? Math.ceil(prevOrderCount / TOTE_CAPACITY) : 0)
+      + Math.ceil((prevOrderCount + addCount) / TOTE_CAPACITY);
+
+    if (
+      curStops.length > 0 &&
+      (curStops.length + addCount > capacity || nextDistinct > maxOrders || nextSlots > TOTAL_COMPARTMENTS)
+    ) {
+      batches.push(curStops);
+      curStops = [];
+      curOrders = new Map();
+    }
+    curStops.push(...ch.stops);
+    curOrders.set(ch.orderId, (curOrders.get(ch.orderId) || 0) + addCount);
+  }
+  if (curStops.length) batches.push(curStops);
   return batches;
 }
 
-module.exports = { TROLLEY_CAPACITY, planWaveRoute, batchStops, polylineLength };
+// Strict pick-to-cart order compartment allocator (pure logic, testable in Node & browser).
+// Every compartment is exclusively owned by a single customer orderId; placing a box into
+// a compartment owned by another order is impossible and throws an Error.
+class OrderToteAllocator {
+  constructor(compartments = TOTAL_COMPARTMENTS, toteCapacity = TOTE_CAPACITY) {
+    this.maxCompartments = compartments;
+    this.toteCapacity = toteCapacity;
+    this.reset();
+  }
+
+  reset() {
+    this.totes = []; // [{ index, label, colorHex, orderId, orderOrdinal, boxes: [{ color, orderId }] }]
+    this.orderOrder = []; // distinct orderIds in batch order
+    this.orderToTotes = new Map(); // orderId -> [tote, ...]
+    this.totalBoxes = 0;
+  }
+
+  assignBatch(stops) {
+    this.reset();
+    const counts = new Map();
+    for (const s of stops) {
+      const oid = String(s.orderId || "ORD");
+      counts.set(oid, (counts.get(oid) || 0) + 1);
+    }
+    const distinct = [...counts.keys()];
+    if (distinct.length > TROLLEY_TOTES) {
+      throw new Error(`Batch has ${distinct.length} orders, exceeding ${TROLLEY_TOTES} totes`);
+    }
+    this.orderOrder = distinct;
+    let slotIdx = 0;
+    distinct.forEach((oid, ordIdx) => {
+      const needed = Math.max(1, Math.ceil(counts.get(oid) / this.toteCapacity));
+      const colorHex = TOTE_COLORS[ordIdx % TOTE_COLORS.length];
+      const list = [];
+      for (let k = 0; k < needed; k++) {
+        if (slotIdx >= this.maxCompartments) {
+          throw new Error(`Order ${oid} needs more than ${this.maxCompartments} compartments`);
+        }
+        const tote = {
+          index: slotIdx,
+          label: TOTE_LABELS[ordIdx] + (needed > 1 ? String(k + 1) : ""),
+          baseLabel: TOTE_LABELS[ordIdx],
+          colorHex,
+          orderId: oid,
+          orderOrdinal: ordIdx + 1,
+          orderTotal: distinct.length,
+          boxes: [],
+        };
+        this.totes.push(tote);
+        list.push(tote);
+        slotIdx++;
+      }
+      this.orderToTotes.set(oid, list);
+    });
+    return this.totes;
+  }
+
+  getOrderMeta(orderId) {
+    const oid = String(orderId || "ORD");
+    const list = this.orderToTotes.get(oid);
+    if (!list || !list.length) return null;
+    const t = list.find((x) => x.boxes.length < this.toteCapacity) || list[0];
+    return {
+      orderId: oid,
+      orderOrdinal: t.orderOrdinal,
+      orderTotal: t.orderTotal,
+      toteLabel: t.baseLabel,
+      compartmentIndex: t.index,
+      colorHex: t.colorHex,
+    };
+  }
+
+  // Peek the next compartment + local box index for orderId (for parcel flight animation).
+  peekSlotFor(orderId) {
+    const oid = String(orderId || "ORD");
+    const list = this.orderToTotes.get(oid);
+    if (!list) throw new Error(`Order ${oid} is not assigned to any tote on this trolley`);
+    const tote = list.find((t) => t.boxes.length < this.toteCapacity);
+    if (!tote) throw new Error(`All totes for order ${oid} are full`);
+    if (tote.orderId !== oid) {
+      throw new Error(`Order mismatch: tote ${tote.label} belongs to ${tote.orderId}, not ${oid}`);
+    }
+    return { compartmentIndex: tote.index, slotInTote: tote.boxes.length, tote };
+  }
+
+  // Strictly place a box into its own order's tote; throws if orderId doesn't match target tote.
+  placeBox(orderId, boxColor, targetCompartmentIndex = null) {
+    const oid = String(orderId || "ORD");
+    let tote;
+    if (targetCompartmentIndex !== null) {
+      tote = this.totes[targetCompartmentIndex];
+      if (!tote) throw new Error(`Invalid compartment index ${targetCompartmentIndex}`);
+      if (tote.orderId !== oid) {
+        throw new Error(`Order mismatch: cannot place order ${oid} into tote ${tote.label} (order ${tote.orderId})`);
+      }
+      if (tote.boxes.length >= this.toteCapacity) {
+        throw new Error(`Tote ${tote.label} for order ${oid} is already full`);
+      }
+    } else {
+      tote = this.peekSlotFor(oid).tote;
+    }
+    const slotInTote = tote.boxes.length;
+    tote.boxes.push({ color: boxColor, orderId: oid });
+    this.totalBoxes++;
+    return { compartmentIndex: tote.index, slotInTote, tote };
+  }
+
+  // Pop next box strictly tote-by-tote (order-by-order) for unloading at packing table.
+  popNextBoxByOrder() {
+    for (const tote of this.totes) {
+      if (tote.boxes.length > 0) {
+        const item = tote.boxes.pop();
+        this.totalBoxes--;
+        return { ...item, toteLabel: tote.baseLabel, compartmentIndex: tote.index };
+      }
+    }
+    return null;
+  }
+}
+
+module.exports = {
+  TROLLEY_CAPACITY,
+  TROLLEY_TOTES,
+  TOTE_CAPACITY,
+  TOTAL_COMPARTMENTS,
+  TOTE_LABELS,
+  TOTE_COLORS,
+  pickDurationForY,
+  planWaveRoute,
+  batchStops,
+  OrderToteAllocator,
+  polylineLength,
+};
