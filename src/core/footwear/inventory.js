@@ -22,6 +22,7 @@ function createInventory(locs, refs, demand, seed = 9173, { pickCapacity = 36, c
     replenishedPairs: 0,
     receipts: 0,
     received: 0,
+    receivedToFace: 0,
   };
   const facePerCell = Math.max(1, Math.floor(pickCapacity / 18));
   const baseCases = Math.floor(caseCapacity / 18);
@@ -112,14 +113,38 @@ function planReplenishment(state, key, knownDemand = 0) {
   };
 }
 
-// Reserve reorder point: empty or at/below 1 case (or 25% of reserve capacity).
-function needsReceipt(state, key) {
+// True when a SKU is slotted only on pick faces (levels 1-2) with no reserve cells (levels 3-4).
+function isFaceOnly(state, key) {
   const group = state.sku.get(key);
-  if (!group || !group.reserve.length) return false;
-  const res = totals(group.reserve);
-  if (res.qty >= res.max) return false;
-  const reorderPoint = Math.min(6, Math.max(0, Math.floor(res.max * 0.25)));
-  return res.qty === 0 || res.qty <= reorderPoint;
+  return Boolean(group && group.face.length > 0 && group.reserve.length === 0);
+}
+
+// Inbound receipt trigger:
+// - Reserve-backed SKUs: reserve is empty or at/below reorder point (1 case or 25% of reserve capacity).
+// - Face-only SKUs (no reserve in this strategy): pick face is 0 or cannot cover known demand.
+function needsReceipt(state, key, knownDemand = 0) {
+  const group = state.sku.get(key);
+  if (!group) return false;
+  if (group.reserve.length > 0) {
+    const res = totals(group.reserve);
+    if (res.qty >= res.max) return false;
+    const reorderPoint = Math.min(6, Math.max(0, Math.floor(res.max * 0.25)));
+    return res.qty === 0 || res.qty <= reorderPoint;
+  }
+  if (group.face.length > 0) {
+    const face = totals(group.face);
+    if (face.qty >= face.max) return false;
+    return face.qty === 0 || knownDemand > face.qty;
+  }
+  return false;
+}
+
+// Urgent direct-to-face receipt before a released wave:
+// triggers when the wave needs a face-only SKU whose pick face is 0 or cannot cover the wave's demand (and has room).
+function needsUrgentFaceReceipt(state, key, knownDemand = 0) {
+  if (knownDemand <= 0 || !isFaceOnly(state, key)) return false;
+  const face = totals(state.sku.get(key).face);
+  return face.qty < face.max && (face.qty === 0 || knownDemand > face.qty);
 }
 
 function recordShortage(state, key, pendingReplenishKeys = null) {
@@ -182,24 +207,32 @@ function replenish(state, task) {
   return putAway;
 }
 
-// Receive a single reserve cell to max (used by legacy single-cell steps).
+// Receive a single cell to max (used by legacy single-cell steps).
 function receive(state, source) {
   const pairs = source.max - source.qty;
   if (!pairs) return 0;
   change(state, source, pairs);
   state.kpi.received += pairs;
+  if (source.loc.level <= 2) state.kpi.receivedToFace += pairs;
   state.kpi.receipts++;
   return pairs;
 }
 
-// Batch inbound receiving truck: top up all reserve cells for a list of SKU keys (or reserve cells) in 1 truck arrival.
+// Batch inbound receiving truck: top up all reserve cells (or pick-face cells for face-only SKUs)
+// for a list of SKU keys (or explicit cells) in 1 truck arrival.
 function batchReceive(state, items) {
   let totalPairs = 0;
+  let facePairs = 0;
   const seen = new Set();
   for (const item of items) {
-    const cells = typeof item === "string"
-      ? (state.sku.get(item)?.reserve || [])
-      : [item];
+    let cells;
+    if (typeof item === "string") {
+      const group = state.sku.get(item);
+      if (!group) continue;
+      cells = group.reserve.length ? group.reserve : group.face;
+    } else {
+      cells = [item];
+    }
     for (const c of cells) {
       if (seen.has(c)) continue;
       seen.add(c);
@@ -207,11 +240,13 @@ function batchReceive(state, items) {
       if (add > 0) {
         change(state, c, add);
         totalPairs += add;
+        if (c.loc.level <= 2) facePairs += add;
       }
     }
   }
   if (totalPairs > 0) {
     state.kpi.received += totalPairs;
+    state.kpi.receivedToFace += facePairs;
     state.kpi.receipts++;
   }
   return totalPairs;
@@ -258,7 +293,9 @@ module.exports = {
   skuDemandAhead,
   needsReplenishment,
   planReplenishment,
+  isFaceOnly,
   needsReceipt,
+  needsUrgentFaceReceipt,
   recordShortage,
   pick,
   replenish,

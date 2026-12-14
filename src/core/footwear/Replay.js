@@ -4,11 +4,14 @@ import {
   createInventory,
   skuDemandAhead,
   planReplenishment,
+  isFaceOnly,
   needsReceipt,
+  needsUrgentFaceReceipt,
   pick,
   replenish,
   batchReceive,
   batchReplenishTasks,
+  totals,
 } from "./inventory";
 import { CASE_CAPACITY, PICK_CAPACITY } from "./layout";
 import { makeForklift, makePallet } from "./props";
@@ -107,7 +110,7 @@ export default class Replay {
   }
 
   get busy() {
-    return this.w.picking.active || !!this.service || this.replenishQueue.length > 0;
+    return this.w.picking.active || !!this.service || this.replenishQueue.length > 0 || this.pendingBetweenWaveReceipt;
   }
 
   targetPickers() {
@@ -207,6 +210,7 @@ export default class Replay {
     this.steps = [];
     this.replenishQueue = [];
     this.pendingReceiptSkus = new Set();
+    this.pendingBetweenWaveReceipt = false;
     this.tripTasks = [];
     this.pendingBatches = [];
     this.activeWaves = new Map();
@@ -286,6 +290,27 @@ export default class Replay {
     return need;
   }
 
+  // Check if an inbound truck is due between waves before releasing the next wave:
+  // urgent when the next wave needs a face-only SKU at face 0, or when pendingReceiptSkus hits batch size.
+  checkBetweenWaveReceipt() {
+    const w = this.w;
+    const nextWave = this.data.waves[this.wave];
+    let urgentFace = false;
+    if (nextWave) {
+      const nextNeed = skuDemandAhead(this.data.waves, this.data.skus, this.wave, 1);
+      for (const [key, need] of nextNeed) {
+        if (!isFaceOnly(w.inventory, key)) continue;
+        if (needsUrgentFaceReceipt(w.inventory, key, need)) {
+          this.pendingReceiptSkus.add(key);
+          urgentFace = true;
+        } else if (needsReceipt(w.inventory, key, need)) {
+          this.pendingReceiptSkus.add(key);
+        }
+      }
+    }
+    return urgentFace || this.pendingReceiptSkus.size >= RECEIPT_BATCH_SIZE;
+  }
+
   // Prepare the next wave into <=27-item trolley batch(es) with real Customer_Order.csv order IDs.
   prepareNextWave() {
     const w = this.w;
@@ -300,6 +325,9 @@ export default class Replay {
     for (const [key, need] of waveNeed) {
       const task = planReplenishment(w.inventory, key, need);
       if (task) this.enqueueReplenishment(task);
+      if (isFaceOnly(w.inventory, key) && needsReceipt(w.inventory, key, need)) {
+        this.pendingReceiptSkus.add(key);
+      }
     }
 
     const pendingKeys = this.pendingReplenishKeys();
@@ -314,6 +342,9 @@ export default class Replay {
         pick(w.inventory, null, { key, pendingReplenishKeys: pendingKeys });
         const retry = planReplenishment(w.inventory, key, waveNeed.get(key) || 1);
         if (retry) this.enqueueReplenishment(retry);
+        if (isFaceOnly(w.inventory, key) && needsReceipt(w.inventory, key, waveNeed.get(key) || 1)) {
+          this.pendingReceiptSkus.add(key);
+        }
         shortCount++;
         continue;
       }
@@ -366,10 +397,15 @@ export default class Replay {
 
   dispatchWaves() {
     const w = this.w;
+    if (this.service === "receive" || this.pendingBetweenWaveReceipt) return;
     const limit = this.targetPickers();
     while (this.running && w.picking.activeCount() < limit) {
       if (!this.pendingBatches.length) {
         if (this.stepping && this.stepDispatched) break;
+        if (this.checkBetweenWaveReceipt()) {
+          this.pendingBetweenWaveReceipt = true;
+          break;
+        }
         if (!this.prepareNextWave()) {
           if (!this.busy) this.running = false;
           break;
@@ -397,6 +433,9 @@ export default class Replay {
           this.releaseReservation(stop.cell);
           tracker.pickedLines++;
           this.enqueueReplenishment(job);
+          if (isFaceOnly(w.inventory, stop.cell.key) && needsReceipt(w.inventory, stop.cell.key, this.knownDemandFor(stop.cell.key))) {
+            this.pendingReceiptSkus.add(stop.cell.key);
+          }
           this.display();
         },
         onUnloadBox: (color, orderId) => {
@@ -471,42 +510,80 @@ export default class Replay {
       ? `Packing (illus.): <b>${pk.waitingBoxes}</b> wait · ${pk.cartonsPacked} ctns · ${pk.palletsShipped} plts<br>`
       : "";
 
+    const truckTip = `Inbound receipts: ${kpi.received} pairs total (${kpi.receivedToFace} direct to pick face)`;
     this.panel.querySelector(".fw_stats").innerHTML =
       progHtml +
       `<b>${kpi.picked}</b> pairs &middot; ${kpi.filled} filled &middot; <strong title="${shortTip}">${kpi.short} short</strong>${shortDetail}<br>` +
-      `Refill: <b>${openRefills}</b> open &middot; ${kpi.forkliftTrips} trips &middot; ${kpi.receipts} trucks<br>` +
+      `Refill: <b>${openRefills}</b> open &middot; ${kpi.forkliftTrips} trips &middot; <span title="${truckTip}">${kpi.receipts} trucks</span><br>` +
       packLine +
       levels.map((l, i) => "L" + (i + 1) + " " + Math.round(100 * l.qty / l.max) + "%").join(" &nbsp;");
   }
 
-  // Dequeue the next aisle-batched forklift replenishment trip (or batched receiving truck).
+  // Start a batched inbound truck delivery (between waves only).
+  // For face-only SKUs, targets the pick-face location directly; otherwise targets reserve.
+  startPendingReceipt() {
+    const inv = this.w.inventory;
+    const keys = [...this.pendingReceiptSkus];
+    let primaryKey = keys.find((k) => {
+      const g = inv.sku.get(k);
+      return g && !g.reserve.length && g.face.length && totals(g.face).qty < totals(g.face).max;
+    });
+    if (!primaryKey) {
+      primaryKey = keys.find((k) => {
+        const g = inv.sku.get(k);
+        return g && (g.reserve.length || g.face.length);
+      });
+    }
+    if (!primaryKey) {
+      this.pendingReceiptSkus.clear();
+      this.pendingBetweenWaveReceipt = false;
+      return false;
+    }
+    const grp = inv.sku.get(primaryKey);
+    const dest = grp.reserve.length
+      ? grp.reserve[0]
+      : (grp.face.find((c) => c.qty < c.max) || grp.face[0]);
+    this.tripTasks = [];
+    this.job = { key: primaryKey, source: dest, target: dest, targets: grp.face };
+    this.steps = ["receive"];
+    this.beginService();
+    return true;
+  }
+
+  // Dequeue the next aisle-batched forklift replenishment trip (or between-waves receiving truck).
   startNextForkliftTrip() {
     if (this.service) return;
+    const pickingNow = this.w.picking.active;
+
+    // Between-waves inbound receipt (urgent face-only or full batch) waits until pickers finish.
+    if (this.pendingBetweenWaveReceipt) {
+      if (pickingNow) return;
+      if (this.startPendingReceipt()) return;
+    }
+
     if (!this.replenishQueue.length) {
-      if (this.pendingReceiptSkus.size >= RECEIPT_BATCH_SIZE) {
-        this.tripTasks = [];
-        const firstKey = [...this.pendingReceiptSkus][0];
-        const grp = this.w.inventory.sku.get(firstKey);
-        if (grp && grp.reserve.length) {
-          this.job = { key: firstKey, source: grp.reserve[0], target: grp.face[0] || grp.reserve[0], targets: grp.face };
-          this.steps = ["receive"];
-          this.beginService();
-        } else {
-          this.pendingReceiptSkus.clear();
-        }
+      if (!pickingNow && this.pendingReceiptSkus.size >= RECEIPT_BATCH_SIZE) {
+        this.startPendingReceipt();
       }
       return;
     }
 
     // Batch tasks sharing the same reserve aisle into ONE forklift trip
     const batches = batchReplenishTasks(this.replenishQueue);
-    const chosen = batches[0];
+    // Never start an inbound truck mid-pick: prefer a stocked reserve batch while pickers are active.
+    let chosen = pickingNow
+      ? batches.find((b) => b.every((t) => t.source.qty > 0))
+      : batches[0];
+    if (!chosen) {
+      if (pickingNow) return;
+      chosen = batches[0];
+    }
     const chosenSet = new Set(chosen);
     this.replenishQueue = this.replenishQueue.filter((t) => !chosenSet.has(t));
     this.tripTasks = chosen;
     this.job = chosen[0];
 
-    // If any task in this trip has empty reserve, run a batched receiving truck first
+    // If any task in this trip has empty reserve, run a batched receiving truck first (guaranteed between waves)
     const urgent = chosen.filter((t) => t.source.qty === 0).map((t) => t.key);
     if (urgent.length) {
       urgent.forEach((k) => this.pendingReceiptSkus.add(k));
@@ -540,8 +617,9 @@ export default class Replay {
     this.moveLift(0);
     if (!w.picking.active) {
       const batchNote = this.tripTasks.length > 1 ? ` (+${this.tripTasks.length - 1} in aisle)` : "";
+      const destLabel = source.loc.level <= 2 ? `face ${source.loc.id}` : source.loc.id;
       this.status.textContent = inbound
-        ? `Inbound truck (${Math.max(1, this.pendingReceiptSkus.size)} SKUs) → ${source.loc.id}`
+        ? `Inbound truck (${Math.max(1, this.pendingReceiptSkus.size)} SKUs) → ${destLabel}`
         : `Refill ${source.loc.id} → ${target.loc.id}${batchNote}`;
     }
   }
@@ -574,11 +652,12 @@ export default class Replay {
       for (const k of batchKeys) {
         const g = w.inventory.sku.get(k);
         if (!g) continue;
-        for (const r of g.reserve) {
-          if (!synced.has(r.loc)) { synced.add(r.loc); w.stock.sync(r.loc); }
+        for (const c of [...g.reserve, ...g.face]) {
+          if (!synced.has(c.loc)) { synced.add(c.loc); w.stock.sync(c.loc); }
         }
       }
       this.pendingReceiptSkus.clear();
+      this.pendingBetweenWaveReceipt = false;
     } else {
       const tasks = this.tripTasks.length ? this.tripTasks : [this.job];
       const synced = new Set();
@@ -610,8 +689,11 @@ export default class Replay {
 
   getForkliftAgent() {
     const taskCount = this.tripTasks.length || (this.job ? 1 : 0);
+    const recvDest = this.job?.source?.loc
+      ? `${this.job.source.loc.level <= 2 ? "face " : ""}${this.job.source.loc.id}`
+      : "";
     const statusText = this.service === "receive"
-      ? `Receiving inbound truck → ${this.job?.source?.loc?.id || ""} (${Math.max(1, this.pendingReceiptSkus.size)} SKUs)`
+      ? `Receiving inbound truck → ${recvDest} (${Math.max(1, this.pendingReceiptSkus.size)} SKUs)`
       : this.service === "replenish"
         ? `Refill ${this.job?.source?.loc?.id || ""} → ${this.job?.target?.loc?.id || ""}${taskCount > 1 ? ` (${taskCount} tasks in aisle)` : ""}`
         : `Idle (${this.replenishQueue.length} open refill tasks)`;
