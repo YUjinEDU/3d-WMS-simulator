@@ -11,6 +11,6 @@ function parkingPlan(route, step) {
   if (!route[exit] || route[exit].x !== entry.x || route[exit].z !== entry.z) return null;
   const dir = Math.sign(route[step].x-entry.x);
   if (!dir) return null;
-  return {x:entry.x+dir*1.02, z:entry.z-dir*.36, heading:dir>0?0:Math.PI, exit};
+  return {x:entry.x+dir*1.02, z:entry.z-dir*.28, heading:dir>0?0:Math.PI, exit};
 }
 module.exports = { parkingPlan };

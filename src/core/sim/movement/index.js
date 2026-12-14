@@ -94,7 +94,7 @@ class Movement {
     s.ux = ux; s.uz = uz; s.destination = goal;
     const vehicle = a.vehicle, cart = a.cart;
     const accel = vehicle ? .65 : cart ? 1.25 : 1.65;
-    const turn = vehicle ? .72 : cart ? 1.45 : 2.4;
+    const turn = vehicle ? .72 : cart ? (a.narrowTurn && Math.hypot(s.vx, s.vz) < .35 ? 2.4 : 1.45) : 2.4;
     const old = Math.hypot(s.vx, s.vz);
     s.clock += dt;
     let speed = pace * (1 + .025 * Math.sin(s.phase));
@@ -253,9 +253,11 @@ class Movement {
     const yaw = clamp(delta,-omega,omega);
     if (distance > .001) s.heading = angle(s.heading + yaw);
     const remaining = Math.max(0,distance - .001);
-    const turnScale = (a.passThrough || (cart && distance > 1.2)) && !vehicle
-      ? (Math.abs(delta) < .25 ? 1 : Math.max(.55, Math.cos(delta * .6)))
-      : Math.max(0, Math.cos(delta));
+    const turnScale = a.narrowTurn && !vehicle
+      ? (Math.abs(delta) <= .42 ? 1 : Math.max(0, Math.cos(delta)))
+      : (a.passThrough || (cart && distance > 1.2)) && !vehicle
+        ? (Math.abs(delta) < .25 ? 1 : Math.max(.55, Math.cos(delta * .6)))
+        : Math.max(0, Math.cos(delta));
     let cornerScale = 1;
     if (a.passThrough && a.nextGoal && distance < 0.85) {
       const ndx = a.nextGoal.x - goal.x, ndz = a.nextGoal.z - goal.z;

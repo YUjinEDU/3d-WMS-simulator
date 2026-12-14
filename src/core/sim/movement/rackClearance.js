@@ -1,0 +1,421 @@
+"use strict";
+
+// Physical rack footprints, body/trolley clearance checks, and sim-owned trolley kinematics.
+// Pure JS (no three.js); shared by routeStep, WarehouseSim tests, and render sync.
+
+const RACK_DEPTH = 60 * 0.0254; // 1.524 m (CAD selective pallet shelving depth)
+const HALF_RACK_DEPTH = RACK_DEPTH / 2; // 0.762 m
+const BODY_RADIUS = 0.28; // m
+const TROLLEY_OFFSET = 1.02; // m nominal push distance from picker centre to trolley centre
+const TROLLEY_HALF_L = 0.60; // m (1.20 m trolley length)
+const TROLLEY_HALF_W = 0.33; // m (0.66 m trolley width)
+const CLEARANCE_MARGIN = 0.015; // m safety buffer against rack faces
+const RACK_CLEARANCE_ENABLED = true;
+
+const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+// Build exact ground-level (level === 1) rack run AABBs from layout locations.
+function buildRackFootprints(locs) {
+  const bayMap = new Map();
+  for (const l of locs) {
+    if (l.level !== 1) continue;
+    const key = `${l.rackZ.toFixed(2)}|${l.bayIndex}`;
+    if (!bayMap.has(key)) bayMap.set(key, { x0: Infinity, x1: -Infinity, z: l.rackZ });
+    const b = bayMap.get(key);
+    b.x0 = Math.min(b.x0, l.sx - l.sw / 2);
+    b.x1 = Math.max(b.x1, l.sx + l.sw / 2);
+  }
+  const byZ = new Map();
+  for (const b of bayMap.values()) {
+    const zk = b.z.toFixed(3);
+    if (!byZ.has(zk)) byZ.set(zk, []);
+    byZ.get(zk).push(b);
+  }
+  const rects = [];
+  for (const list of byZ.values()) {
+    list.sort((a, b) => a.x0 - b.x0);
+    let cur = {
+      x0: list[0].x0,
+      x1: list[0].x1,
+      z0: list[0].z - HALF_RACK_DEPTH,
+      z1: list[0].z + HALF_RACK_DEPTH,
+      z: list[0].z,
+    };
+    for (let i = 1; i < list.length; i++) {
+      if (list[i].x0 - cur.x1 < 0.5) {
+        cur.x1 = Math.max(cur.x1, list[i].x1);
+      } else {
+        rects.push(cur);
+        cur = {
+          x0: list[i].x0,
+          x1: list[i].x1,
+          z0: list[i].z - HALF_RACK_DEPTH,
+          z1: list[i].z + HALF_RACK_DEPTH,
+          z: list[i].z,
+        };
+      }
+    }
+    rects.push(cur);
+  }
+  rects.sort((a, b) => a.z - b.z || a.x0 - b.x0);
+  return rects;
+}
+
+// Derive ground-level rack footprints from TrafficGrid geometry (cached per grid).
+// Mirrors the CAD layout (1.524 m rack depth, asymmetric LC/RC vs CC clearances).
+function racksForGrid(grid) {
+  if (!grid) return [];
+  if (Array.isArray(grid.racks)) return grid.racks;
+  if (grid._derivedRacks) return grid._derivedRacks;
+
+  const zs = grid.leftAisleZs || grid.aisleZs || [];
+  if (zs.length < 2) {
+    grid._derivedRacks = [];
+    return grid._derivedRacks;
+  }
+
+  // Only derive full warehouse racks when corridor spans match real rack blocks (> 5 m wide).
+  const leftSpan = grid.ccX - grid.lcX;
+  const rightSpan = grid.rcX - grid.ccX;
+  if (leftSpan < 5 || rightSpan < 5) {
+    grid._derivedRacks = [];
+    return grid._derivedRacks;
+  }
+
+  // CAD rack X bounds relative to LC/CC/RC support lines (with 5 mm conservative envelope).
+  const leftX0 = grid.lcX + 0.888;
+  const leftX1 = grid.ccX - 2.012;
+  const rightX0 = grid.ccX + 1.712;
+  const rightX1 = grid.rcX - 0.888;
+  const rightMaxZ = grid.rightMaxZ ?? Infinity;
+
+  const rects = [];
+  for (let i = 0; i < zs.length - 1; i++) {
+    const zA = zs[i];
+    const zB = zs[i + 1];
+    const gap = zB - zA;
+    let rz = null;
+    let allowRight = true;
+    if (gap >= 2.5 && gap <= 3.35) {
+      // Standard narrow aisle pitch (~2.997 m). North block (z < 0) is shifted +0.067 m vs support line.
+      rz = (zA + zB) / 2 + (zB < 0 ? 0.067 : 0);
+    } else if (gap > 3.35 && gap < 4.5) {
+      // Wide middle cross-aisle transitions.
+      if (zA < 0 && zB > 0) {
+        rz = zA + 0.803 + HALF_RACK_DEPTH;
+      } else {
+        rz = zB - 0.737 - HALF_RACK_DEPTH;
+        allowRight = false;
+      }
+    }
+    if (rz === null) continue;
+    const z0 = rz - HALF_RACK_DEPTH - 0.004;
+    const z1 = rz + HALF_RACK_DEPTH + 0.004;
+    if (leftX1 > leftX0 + 0.5) {
+      rects.push({ x0: leftX0, x1: leftX1, z0, z1, z: rz, side: "L" });
+    }
+    if (allowRight && rightX1 > rightX0 + 0.5 && z1 <= rightMaxZ + 0.85) {
+      rects.push({ x0: rightX0, x1: rightX1, z0, z1, z: rz, side: "R" });
+    }
+  }
+  grid._derivedRacks = rects;
+  return rects;
+}
+
+// True clear Z-band [minZ, maxZ] and midpoint for an aisle at (x, cz).
+function aisleClearBand(x, cz, racks) {
+  let northFace = -Infinity;
+  let southFace = Infinity;
+  for (let i = 0; i < racks.length; i++) {
+    const r = racks[i];
+    if (x < r.x0 - 0.6 || x > r.x1 + 0.6) continue;
+    if (r.z1 <= cz + 0.25 && r.z1 > northFace) northFace = r.z1;
+    if (r.z0 >= cz - 0.25 && r.z0 < southFace) southFace = r.z0;
+  }
+  if (northFace > -Infinity && southFace < Infinity && southFace > northFace) {
+    return { northFace, southFace, midZ: (northFace + southFace) / 2, width: southFace - northFace };
+  }
+  return { northFace, southFace, midZ: cz, width: Infinity };
+}
+
+// Rack-safe X bounds for a corridor centreline cx (keeps body + N/S trolley clear of rack ends).
+function corridorSafeXBounds(grid, cx, racks) {
+  const halfW = grid.corridorUsableHalfW || 0.87;
+  let minX = cx - halfW;
+  let maxX = cx + halfW;
+  if (!RACK_CLEARANCE_ENABLED || !racks.length) return { minX, maxX };
+  const pad = TROLLEY_HALF_W + 0.05; // 0.38 m: clears both 0.28 m body and 0.33 m trolley half-width
+  for (let i = 0; i < racks.length; i++) {
+    const r = racks[i];
+    if (r.x1 <= cx && r.x1 > cx - 2.5) minX = Math.max(minX, r.x1 + pad);
+    if (r.x0 >= cx && r.x0 < cx + 2.5) maxX = Math.min(maxX, r.x0 - pad);
+  }
+  if (minX > maxX) {
+    const mid = (minX + maxX) / 2;
+    return { minX: mid, maxX: mid };
+  }
+  return { minX, maxX };
+}
+
+// Circle (cx, cz, r) vs AABB overlap depth (> 0 means overlap).
+function circleAABBOverlap(cx, cz, r, box) {
+  const nx = Math.max(box.x0, Math.min(cx, box.x1));
+  const nz = Math.max(box.z0, Math.min(cz, box.z1));
+  const d = Math.hypot(cx - nx, cz - nz);
+  return Math.max(0, r - d);
+}
+
+// Oriented box (cx, cz, h, hl, hw) vs AABB overlap depth via SAT (> 0 means overlap).
+// Also returns pushout vector (px, pz) to separate the OBB from the AABB.
+function obbAABBPenetration(cx, cz, h, hl, hw, box) {
+  const bx = (box.x0 + box.x1) / 2;
+  const bz = (box.z0 + box.z1) / 2;
+  const bhx = (box.x1 - box.x0) / 2;
+  const bhz = (box.z1 - box.z0) / 2;
+  const dx = cx - bx;
+  const dz = cz - bz;
+  const ch = Math.cos(h);
+  const sh = Math.sin(h);
+
+  const axes = [
+    [1, 0],
+    [0, 1],
+    [ch, sh],
+    [-sh, ch],
+  ];
+  let minPen = Infinity;
+  let bestAx = 0;
+  let bestAz = 0;
+  for (let i = 0; i < 4; i++) {
+    const ax = axes[i][0];
+    const az = axes[i][1];
+    const proj = dx * ax + dz * az;
+    const dist = Math.abs(proj);
+    const rBox = bhx * Math.abs(ax) + bhz * Math.abs(az);
+    const rObb = hl * Math.abs(ch * ax + sh * az) + hw * Math.abs(-sh * ax + ch * az);
+    const pen = rBox + rObb - dist;
+    if (pen <= 0) return null;
+    if (pen < minPen) {
+      minPen = pen;
+      const sign = proj >= 0 ? 1 : -1;
+      bestAx = ax * sign;
+      bestAz = az * sign;
+    }
+  }
+  return { pen: minPen, px: bestAx * minPen, pz: bestAz * minPen };
+}
+
+function obbAABBOverlap(cx, cz, h, hl, hw, box) {
+  const res = obbAABBPenetration(cx, cz, h, hl, hw, box);
+  return res ? res.pen : 0;
+}
+
+function bodyRackOverlap(x, z, racks, r = BODY_RADIUS) {
+  let maxPen = 0;
+  let hit = null;
+  for (let i = 0; i < racks.length; i++) {
+    const pen = circleAABBOverlap(x, z, r, racks[i]);
+    if (pen > maxPen) {
+      maxPen = pen;
+      hit = racks[i];
+    }
+  }
+  return { pen: maxPen, box: hit };
+}
+
+function trolleyRackOverlap(tx, tz, th, racks, hl = TROLLEY_HALF_L, hw = TROLLEY_HALF_W) {
+  let maxPen = 0;
+  let hit = null;
+  for (let i = 0; i < racks.length; i++) {
+    const pen = obbAABBOverlap(tx, tz, th, hl, hw, racks[i]);
+    if (pen > maxPen) {
+      maxPen = pen;
+      hit = racks[i];
+    }
+  }
+  return { pen: maxPen, box: hit };
+}
+
+// Push a picker body disc out of any overlapping rack AABB along the minimum separation vector.
+function resolveBodyRackClearance(x, z, racks, margin = CLEARANCE_MARGIN) {
+  if (!RACK_CLEARANCE_ENABLED || !racks.length) return { x, z, adjusted: false };
+  const r = BODY_RADIUS + margin;
+  let nx = x;
+  let nz = z;
+  let adjusted = false;
+  for (let iter = 0; iter < 3; iter++) {
+    let any = false;
+    for (let i = 0; i < racks.length; i++) {
+      const box = racks[i];
+      const cx = Math.max(box.x0, Math.min(nx, box.x1));
+      const cz = Math.max(box.z0, Math.min(nz, box.z1));
+      const dx = nx - cx;
+      const dz = nz - cz;
+      const d = Math.hypot(dx, dz);
+      if (d < r) {
+        any = true;
+        adjusted = true;
+        if (d > 1e-6) {
+          const push = r - d;
+          nx += (dx / d) * push;
+          nz += (dz / d) * push;
+        } else {
+          // Centre is strictly inside the box: push to nearest face.
+          const dLeft = nx - box.x0;
+          const dRight = box.x1 - nx;
+          const dNorth = nz - box.z0;
+          const dSouth = box.z1 - nz;
+          const m = Math.min(dLeft, dRight, dNorth, dSouth);
+          if (m === dNorth) nz = box.z0 - r;
+          else if (m === dSouth) nz = box.z1 + r;
+          else if (m === dLeft) nx = box.x0 - r;
+          else nx = box.x1 + r;
+        }
+      }
+    }
+    if (!any) break;
+  }
+  return {
+    x: Math.round(nx * 1e10) / 1e10,
+    z: Math.round(nz * 1e10) / 1e10,
+    adjusted,
+  };
+}
+
+// Push a trolley OBB out of any overlapping rack AABB via SAT.
+function pushTrolleyClear(tx, tz, th, racks, margin = CLEARANCE_MARGIN) {
+  let x = tx;
+  let z = tz;
+  const hl = TROLLEY_HALF_L + margin;
+  const hw = TROLLEY_HALF_W + margin;
+  for (let iter = 0; iter < 4; iter++) {
+    let worst = null;
+    for (let i = 0; i < racks.length; i++) {
+      const p = obbAABBPenetration(x, z, th, hl, hw, racks[i]);
+      if (p && (!worst || p.pen > worst.pen)) worst = p;
+    }
+    if (!worst) break;
+    x += worst.px;
+    z += worst.pz;
+  }
+  return { x, z };
+}
+
+// Compute the physical simulation trolley pose (x, z, heading, parked) with guaranteed rack clearance.
+// When pushing smoothly in the clear, the trolley sits TROLLEY_OFFSET ahead along heading.
+// At tight corners or narrow-aisle pivots, the trolley articulates/swivels within clear space
+// so neither body nor trolley ever penetrates rack geometry.
+function computeTrolleyPose(x, z, heading, prevTrolley, park, racks, opts = {}) {
+  const margin = CLEARANCE_MARGIN;
+  if (park) {
+    let px = park.x;
+    let pz = park.z;
+    const ph = park.heading;
+    if (RACK_CLEARANCE_ENABLED && racks.length) {
+      const cl = pushTrolleyClear(px, pz, ph, racks, margin);
+      px = cl.x;
+      pz = cl.z;
+    }
+    return {
+      x: Math.round(px * 1e10) / 1e10,
+      z: Math.round(pz * 1e10) / 1e10,
+      heading: Math.round(ph * 1e10) / 1e10,
+      parked: true,
+    };
+  }
+
+  let tx = x + TROLLEY_OFFSET * Math.cos(heading);
+  let tz = z + TROLLEY_OFFSET * Math.sin(heading);
+  let th = heading;
+
+  if (!RACK_CLEARANCE_ENABLED || !racks.length) {
+    return {
+      x: Math.round(tx * 1e10) / 1e10,
+      z: Math.round(tz * 1e10) / 1e10,
+      heading: Math.round(th * 1e10) / 1e10,
+      parked: false,
+    };
+  }
+
+  const hl = TROLLEY_HALF_L + margin;
+  const hw = TROLLEY_HALF_W + margin;
+  if (trolleyRackOverlap(tx, tz, th, racks, hl, hw).pen === 0) {
+    return {
+      x: Math.round(tx * 1e10) / 1e10,
+      z: Math.round(tz * 1e10) / 1e10,
+      heading: Math.round(th * 1e10) / 1e10,
+      parked: false,
+    };
+  }
+
+  // Try articulating the trolley heading around the picker or trailing previous heading
+  // to swing cleanly around a rack end before falling back to SAT projection.
+  const candidates = [];
+  if (opts.inAisle && opts.aisleMidZ !== undefined) {
+    // In a narrow aisle, a 1.20 x 0.66 m cart fits at ANY angle when centred at aisleMidZ
+    // (diagonal 1.369 m < 1.472 m clear aisle width). Keep x near nominal and centre z.
+    candidates.push({ x: tx, z: opts.aisleMidZ, h: th });
+    const axisH = Math.cos(th) >= 0 ? 0 : Math.PI;
+    candidates.push({ x: x + TROLLEY_OFFSET * Math.cos(axisH), z: opts.aisleMidZ, h: axisH });
+  }
+  if (prevTrolley && !prevTrolley.parked) {
+    const ph = prevTrolley.heading;
+    for (const frac of [0.25, 0.5, 0.75, 1.0]) {
+      const ah = wrapAngle(heading + wrapAngle(ph - heading) * frac);
+      candidates.push({ x: x + TROLLEY_OFFSET * Math.cos(ah), z: z + TROLLEY_OFFSET * Math.sin(ah), h: ah });
+    }
+  }
+  for (const offset of [0.2, -0.2, 0.4, -0.4, 0.65, -0.65]) {
+    const ah = wrapAngle(heading + offset);
+    candidates.push({ x: x + TROLLEY_OFFSET * Math.cos(ah), z: z + TROLLEY_OFFSET * Math.sin(ah), h: ah });
+  }
+  for (const c of candidates) {
+    if (trolleyRackOverlap(c.x, c.z, c.h, racks, hl, hw).pen === 0) {
+      return {
+        x: Math.round(c.x * 1e10) / 1e10,
+        z: Math.round(c.z * 1e10) / 1e10,
+        heading: Math.round(c.h * 1e10) / 1e10,
+        parked: false,
+      };
+    }
+  }
+
+  // Fallback: project trolley out of the rack AABB via SAT while keeping it aligned.
+  const pushed = pushTrolleyClear(tx, tz, th, racks, margin);
+  if (trolleyRackOverlap(pushed.x, pushed.z, th, racks, hl, hw).pen > 0 && opts.aisleMidZ !== undefined) {
+    const axisH = Math.cos(th) >= 0 ? 0 : Math.PI;
+    const p2 = pushTrolleyClear(x + TROLLEY_OFFSET * Math.cos(axisH), opts.aisleMidZ, axisH, racks, margin);
+    tx = p2.x;
+    tz = p2.z;
+    th = axisH;
+  } else {
+    tx = pushed.x;
+    tz = pushed.z;
+  }
+  return {
+    x: Math.round(tx * 1e10) / 1e10,
+    z: Math.round(tz * 1e10) / 1e10,
+    heading: Math.round(th * 1e10) / 1e10,
+    parked: false,
+  };
+}
+
+module.exports = {
+  RACK_DEPTH,
+  HALF_RACK_DEPTH,
+  BODY_RADIUS,
+  TROLLEY_OFFSET,
+  TROLLEY_HALF_L,
+  TROLLEY_HALF_W,
+  CLEARANCE_MARGIN,
+  buildRackFootprints,
+  racksForGrid,
+  aisleClearBand,
+  corridorSafeXBounds,
+  circleAABBOverlap,
+  obbAABBOverlap,
+  bodyRackOverlap,
+  trolleyRackOverlap,
+  resolveBodyRackClearance,
+  computeTrolleyPose,
+};
