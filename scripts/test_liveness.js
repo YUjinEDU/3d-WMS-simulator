@@ -6,8 +6,7 @@
 //   L    a forklift's body is inside an aisle whose lock it does not hold
 //   V    the two forklift footprints overlap
 //   O    a picker entered an aisle past a live waiter that queued for it earlier (fairness rule F)
-// Any finding fails the run; the script exits 1 if any run fails. The only exceptions are the KNOWN_OPEN
-// entries below, matched by exact run and finding, which are printed and counted but not failures.
+// Any finding fails the run; the script exits 1 if any run fails.
 //   LO   long occupancy wait (movementWatch.js): a picker or forklift queued for an aisle in which a picker is
 //        still working (picked within 120 s) for 600 s or more. Not a failure; listed with its duration and
 //        summarised (count, median, p95, max) per strategy and picker count.
@@ -28,20 +27,6 @@ const GRIDLOCK_SEC = 600;
 // Longest a stationary agent may report no reason. A picker's acknowledgement pause (movement/index.js,
 // 0.55-0.75 s) and the tick a wait clears are the only legitimate silent stops; 3 s is four times the pause.
 const SILENT_SEC = 3;
-
-// KNOWN OPEN (owner: WarehouseSim.driveForklift, outside movement/; fix scheduled after the random-draw
-// rewiring): a forklift waiting for a picker to clear an aisle keeps its whole remaining route reservation,
-// and once the lock of the aisle behind it, so whoever needs that space waits for the whole occupancy.
-// Proposed fix: a forklift in an aisle wait shrinks its hold to its standing footprint plus braking envelope
-// and does not start a corridor crossing it cannot complete without keeping the aisle behind it.
-// Listed by exact run and finding; any other finding, in these runs too, still fails.
-const KNOWN_OPEN = [
-  { run: "RANDOM/6P/seed=17/4h", finding: "G1f FL2 ", reason: "(route reserved by FL1)",
-    why: "FL2 held in L:10 by FL1's route reservation while FL1 waits about 600 s for P4 working L:14" },
-  { run: "RANDOM/8P/seed=82/4h", finding: "G1b P7 ", reason: "(clear vehicle approach)",
-    why: "P7 queued for L:9 behind FL2, which first waits on FL1's reservation, then straddles the L:9 mouth waiting for P8 working R:9" },
-];
-const knownOpen = (label, f) => KNOWN_OPEN.find((k) => k.run === label && f.startsWith(k.finding) && f.endsWith(k.reason));
 
 const arg = (name, def) => {
   const a = process.argv.find((x) => x.startsWith(`--${name}=`));
@@ -137,12 +122,6 @@ if (process.argv[2] === "--worker") {
     results.sort((a, b) => cfgs.findIndex((c) => c.strategy === a.strategy && c.pickers === a.pickers && c.seed === a.seed && c.hours === a.hours) -
       cfgs.findIndex((c) => c.strategy === b.strategy && c.pickers === b.pickers && c.seed === b.seed && c.hours === b.hours));
     const label = (r) => `${r.strategy}/${r.pickers}P/seed=${r.seed}/${r.hours}h`;
-    const open = [];
-    for (const r of results) {
-      r.knownOpen = r.failures.filter((f) => knownOpen(label(r), f));
-      r.failures = r.failures.filter((f) => !knownOpen(label(r), f));
-      for (const f of r.knownOpen) open.push({ label: label(r), f, k: knownOpen(label(r), f) });
-    }
     const failed = results.filter((r) => r.failures.length);
     const groups = new Map();
     for (const r of results) {
@@ -188,17 +167,9 @@ if (process.argv[2] === "--worker") {
     if (process.argv.includes("--list-occupancy")) {
       for (const r of results) for (const o of r.occupancy) console.log(`  LO ${label(r)} ${o.agent} from ${o.at} s for ${o.dur} s${o.open ? " (still waiting at end)" : ""}: ${o.aisle} worked by ${o.occupant} (${o.reason})`);
     }
-    const ran = new Set(results.map(label));
-    const planned = KNOWN_OPEN.filter((k) => ran.has(k.run));
-    if (planned.length) {
-      console.log(`
-KNOWN OPEN (forklift hold while waiting, WarehouseSim.driveForklift; not counted as failures, listed by exact run): ${open.length} of ${planned.length} reproduced`);
-      for (const o of open) console.log(`  KNOWN OPEN ${o.label} ${o.f}: ${o.k.why}`);
-      for (const k of planned) if (!open.some((o) => o.k === k)) console.log(`  KNOWN OPEN ${k.run} ${k.finding.trim()} no longer reproduces: remove it from KNOWN_OPEN`);
-    }
     const jsonOut = arg("json", null);
     if (jsonOut) fs.writeFileSync(jsonOut, JSON.stringify(results, null, 1));
-    console.log(failed.length ? `\n${failed.length} of ${results.length} runs failed` : `\nALL ${results.length} runs live: no G1, G1b, G1f, silent stop, unlocked aisle, forklift overlap or overtake${open.length ? ` (${open.length} KNOWN OPEN findings listed above)` : ""}`);
+    console.log(failed.length ? `\n${failed.length} of ${results.length} runs failed` : `\nALL ${results.length} runs live: no G1, G1b, G1f, silent stop, unlocked aisle, forklift overlap or overtake`);
     process.exitCode = failed.length ? 1 : (process.exitCode || 0);
   });
 }

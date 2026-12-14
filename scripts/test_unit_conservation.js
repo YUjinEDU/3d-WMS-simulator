@@ -20,8 +20,7 @@
 //         batch, every wave holding its lines already released)
 //     F5  no pair created from nothing (phantomPickOnEmptyCell == 0) and no sink exists
 //     F6  sum so.lines[].qtyPicked == sum so.pickedQty
-// Findings (printed; F3/F4 fatal only with --strict, G1/G1b/G1f only with --strict-movement, except the
-// KNOWN OPEN S3 movement findings of defect 5, which are printed and counted but not fatal):
+// Findings (printed; F3/F4 fatal only with --strict, G1/G1b/G1f only with --strict-movement):
 //   F3 pairs older than DWELL_BOUND_SEC in one stage, unless the stage is a named buffer: consolidation
 //      (order still OPEN or pairs of it still aboard: waiting for its own units) or an exception hold
 //   F4 stages whose level grows from 4 h to 8 h while pairs in them also exceed the dwell bound (growth of a
@@ -655,22 +654,12 @@ table("Excused pairs (audit): every pair whose F3/F4 dwell was excused by G1 or 
 const byKind = {};
 for (const f of flagged) { const k = f.split(" ")[0]; byKind[k] = (byKind[k] || 0) + 1; }
 console.log(`\nFindings: ${flagged.length} flagged (${Object.entries(byKind).map(([k, n]) => `${k}: ${n}`).join(", ") || "none"})`);
-// KNOWN OPEN (defect 5, owner: WarehouseSim.setPickerCount, outside movement/): S3 cuts the shift from 6 to
-// 2 pickers while pickers 3-6 are out in the aisles; they freeze there and the pickers queued behind them
-// stall. Its movement findings are printed above and counted here, and are not fatal under
-// --strict-movement until defect 5 is fixed. Nothing else is exempt. If S3 stops reproducing, say so.
-const KNOWN_OPEN = (f) => /^G1[bf]? S3 /.test(f);
 const movement = (f) => /^G1[bf]? /.test(f);
-const knownOpen = flagged.filter((f) => movement(f) && KNOWN_OPEN(f));
-console.log(`\nKNOWN OPEN (defect 5: setPickerCount freezes pickers taken off shift inside the aisles; S3 run): ${knownOpen.length
-  ? `${knownOpen.length} movement findings, listed above, reported and not fatal under --strict-movement until defect 5 is fixed`
-  : "S3 no longer shows a movement finding: remove the KNOWN OPEN label"}`);
-for (const f of knownOpen) console.log("  KNOWN OPEN " + f);
-const fatal = flagged.filter((f) => (movement(f) ? STRICT_MOVEMENT && !KNOWN_OPEN(f) : STRICT));
+const fatal = flagged.filter((f) => (movement(f) ? STRICT_MOVEMENT : STRICT));
 if (fatal.length) {
   for (const f of fatal) console.error("  " + f);
   console.error(`${[STRICT && "--strict", STRICT_MOVEMENT && "--strict-movement"].filter(Boolean).join(" ") || "findings"}: ${fatal.length} fatal findings`);
   process.exit(1);
 }
-console.log(STRICT || STRICT_MOVEMENT ? `${[STRICT && "--strict", STRICT_MOVEMENT && "--strict-movement"].filter(Boolean).join(" ")}: no fatal findings${knownOpen.length ? ` (${knownOpen.length} KNOWN OPEN S3 findings, defect 5)` : ""}` :
+console.log(STRICT || STRICT_MOVEMENT ? `${[STRICT && "--strict", STRICT_MOVEMENT && "--strict-movement"].filter(Boolean).join(" ")}: no fatal findings` :
   "Findings are informational (--strict makes F3/F4 fatal, --strict-movement makes G1, G1b and G1f fatal).");
