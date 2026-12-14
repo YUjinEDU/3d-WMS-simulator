@@ -1,0 +1,115 @@
+Node 26.8.1, Windows, Git Bash
+Three standalone fw2 runs on the pre-spacing model, followed by the final rebuilt verification.
+
+Run 1, exit 0
+Verified bundle http://localhost:3046 Chrome PID 40212 CDP 58279
+Navigation http://localhost:3046/?debug=1
+r5-heatmap: { enabled: true, cells: 28, calls: 252 }
+packing-accumulation: { waiting: 41, cartons: 22, onPallet: 6, shipped: 2, order: '89479' }
+Navigation http://localhost:3046/?debug&test=RANDOM
+Navigation http://localhost:3046/?debug&test=DEDICATED
+Navigation http://localhost:3046/?debug&test=HYBRID
+Navigation http://localhost:3046/?test=production
+production HUD and debug: [ true, 'undefined' ]
+LOGS:
+(none)
+
+Run 2, exit 0
+Verified bundle http://localhost:3046 Chrome PID 47004 CDP 61078
+Navigation http://localhost:3046/?debug=1
+r5-heatmap: { enabled: true, cells: 28, calls: 252 }
+packing-accumulation: { waiting: 41, cartons: 22, onPallet: 6, shipped: 2, order: '89479' }
+Navigation http://localhost:3046/?debug&test=RANDOM
+Navigation http://localhost:3046/?debug&test=DEDICATED
+Navigation http://localhost:3046/?debug&test=HYBRID
+Navigation http://localhost:3046/?test=production
+production HUD and debug: [ true, 'undefined' ]
+LOGS:
+(none)
+
+Run 3, exit 0
+Verified bundle http://localhost:3046 Chrome PID 53172 CDP 59381
+Navigation http://localhost:3046/?debug=1
+r5-heatmap: { enabled: true, cells: 28, calls: 252 }
+packing-accumulation: { waiting: 41, cartons: 22, onPallet: 6, shipped: 2, order: '89479' }
+Navigation http://localhost:3046/?debug&test=RANDOM
+Navigation http://localhost:3046/?debug&test=DEDICATED
+Navigation http://localhost:3046/?debug&test=HYBRID
+Navigation http://localhost:3046/?test=production
+production HUD and debug: [ true, 'undefined' ]
+LOGS:
+(none)
+
+PORT=3041 bash scripts/verify.sh --e2e (selected output)
+== webpack build
+PASS
+== inventory tests
+PASS
+== movement test
+aisle min gap 0.690 m
+squeeze min gap 0.097 m
+lift min gap 1.294 m
+crossing min gap 0.663 m
+lanes min gap 0.574 m 25/25 right
+packing min gap 0.524 m
+parking, mutual exclusion, re-entry and beacon debounce passed
+table promotion and seed variation passed
+PASS
+== congestion test
+1P + 2FL (4h, calibrated): trips=23 picked=387 rate=111.9 lines/h util=86.4% flTrips=5 trucks=1 | split(trv/srch/pck/set/oth/wt)=37.5/22.9/21.9/12.9/4.9/0% (0 blk, 0.0s/blk) | ideal=479.5s vs actual=541.6s | invAcc=90.75% bo=6 sup=1
+3P + 2FL (4h, calibrated): trips=53 picked=962 rate=99.8 lines/h util=80.3% flTrips=16 trucks=3 | split(trv/srch/pck/set/oth/wt)=39/21.5/20.3/12.4/3.7/3.1% (35 blk, 30.5s/blk) | ideal=540.9s vs actual=628.1s | invAcc=90.53% bo=13 sup=3
+6P + 2FL (4h, calibrated): trips=85 picked=1531 rate=84 lines/h util=75.9% flTrips=19 trucks=4 | split(trv/srch/pck/set/oth/wt)=36.6/19.2/18.2/10.9/3.1/11.9% (226 blk, 34.6s/blk) | ideal=597.7s vs actual=767.9s | invAcc=90.49% bo=29 sup=15
+8P + 2FL (4h, calibrated): trips=96 picked=1837 rate=75.8 lines/h util=75.7% flTrips=27 trucks=5 | split(trv/srch/pck/set/oth/wt)=34.2/17.9/17/10/2.7/18.2% (344 blk, 46.1s/blk) | ideal=613.9s vs actual=855.8s | invAcc=90.27% bo=29 sup=21
+Determinism check (6P + 2FL, 4h): EXACT MATCH
+PASS
+== WMS adapter contract test
+PASS
+== headless sim smoke
+Wall time: 804 ms (17910x realtime)
+PASS
+== movement screenshots and browser parity
+aisle top 62 draw calls, trajectories match
+aisle eye 120 draw calls, trajectories match
+squeeze top 77 draw calls, trajectories match
+squeeze eye 114 draw calls, trajectories match
+lift top 43 draw calls, trajectories match
+lift eye 86 draw calls, trajectories match
+lanes top 34 draw calls, trajectories match
+lanes eye 34 draw calls, trajectories match
+packing top 26 draw calls, trajectories match
+packing eye 26 draw calls, trajectories match
+PASS
+== e2e fw2 (zero console errors)
+PASS
+== e2e flow DEPO-1
+PASS
+== e2e asset gallery
+PASS
+== RESULT: ALL PASS
+
+Final fw2 (selected output)
+Verified bundle http://localhost:3041 Chrome PID 49364 CDP 54553
+Navigation http://localhost:3041/?debug=1
+counts: {"locs":2292,"small":31916,"large":9443,"maxSmall":60912,"maxLarge":16800,"calls":233,"tris":165514,"colliders":231}
+r5-heatmap: { enabled: true, cells: 29, calls: 257 }
+packing-accumulation: { waiting: 40, cartons: 24, onPallet: 8, shipped: 2, order: '89479' }
+Navigation http://localhost:3041/?debug&test=RANDOM
+Navigation http://localhost:3041/?debug&test=DEDICATED
+Navigation http://localhost:3041/?debug&test=HYBRID
+Navigation http://localhost:3041/?test=production
+production HUD and debug: [ true, 'undefined' ]
+LOGS:
+(none)
+
+node scripts/mutation/run_mutations.js (selected output)
+test_movement 0 CONTROL PASS
+test_movement 1 KILLED AssertionError [ERR_ASSERTION]: squeeze overlap 79
+test_movement 2 KILLED AssertionError [ERR_ASSERTION]: aisle acceleration 0
+test_movement 3 KILLED AssertionError [ERR_ASSERTION]: lift vehicle clearance 113
+test_movement 4 KILLED AssertionError [ERR_ASSERTION]: keep right
+test_movement 5 KILLED AssertionError [ERR_ASSERTION]: crossing surface gap 0.20216905208500213 below 0.45
+test_movement 6 KILLED AssertionError [ERR_ASSERTION]: packing overlap 0
+test_movement 6/6
+test_inventory 17/17
+test_congestion 8/8
+sim_headless 2/2
