@@ -484,7 +484,7 @@ function auditRun(cfg, data) {
         if (bp > EPS) S.add("body-rack:" + set.name, ra.id, ...ctx, bp);
       }
       const sp = circleObbPen(fa.body.x, fa.body.z, BODY_R, oa);
-      if (sp > EPS) S.add("trolley-body:self", ra.id, ...ctx, sp, fa.tr.parked ? "trolley parked (picker on foot)" : "trolley pushed");
+      if (sp > EPS) S.add("trolley-body:self", ra.id, ...ctx, sp, (fa.tr.parked ? "trolley parked (picker on foot)" : "trolley pushed") + " / " + ra.phase + " / " + ra.kind);
       if (!full) continue;
       for (let b = 0; b < n; b++) {
         if (b === a) continue;
@@ -554,7 +554,7 @@ function auditRun(cfg, data) {
     if (kind90 === "aisle") reversals.push(ev);
     else otherReversals.push({ kind: kind90, ...compactEv(ev) });
   }
-  function compactEv(ev) { return { t: ev.t, picker: ev.picker, durationS: ev.durationS, netDeg: ev.netDeg, sweepOverlapSamples: ev.sweep.overlapSamples, sweepWorstPenCm: ev.sweep.worstPenCm, minClearanceCm: ev.sweep.minClearanceCm }; }
+  function compactEv(ev) { return { t: ev.t, picker: ev.picker, durationS: ev.durationS, netDeg: ev.netDeg, simPoseSelfOverlapTicks: ev.simPoseSelfOverlapTicks, simPoseSelfWorstCm: ev.simPoseSelfWorstCm, sweepOverlapSamples: ev.sweep.overlapSamples, sweepWorstPenCm: ev.sweep.worstPenCm, minClearanceCm: ev.sweep.minClearanceCm }; }
   function analyseReversal(recs, net, kind) {
     const first = recs[1], last = recs[recs.length - 1];
     const ticks = recs.length - 1;
@@ -795,6 +795,8 @@ function summariseReversals(inAisle, others, byKind) {
       maxSweptOverlapAreaM2: inAisle.length ? Math.max(...inAisle.map((e) => e.sweep.sweptOverlapAreaM2)) : null,
       minClearanceCm: { min: clr.length ? Math.min(...clr) : null, p50: q(clr, 0.5), p10: q(clr, 0.1) },
       simPoseOverlapEvents: inAisle.filter((e) => e.sweep.minClearanceCm < 0).length,
+      simPoseSelfOverlapTicksInEvents: sum(inAisle.map((e) => e.simPoseSelfOverlapTicks)),
+      simPoseSelfOverlapTicksInOtherKindReversals: sum(others.map((e) => e.simPoseSelfOverlapTicks || 0)),
       eventsWithTrolleyThroughOwnBody: inAisle.filter((e) => e.sweep.selfOverlapSamples > 0 || e.simPoseSelfOverlapTicks > 0).length,
       worstSelfOverlapCm: inAisle.length ? Math.max(...inAisle.map((e) => Math.max(e.sweep.selfWorstCm, e.simPoseSelfWorstCm))) : null,
       pivotTickTotals: pivotTotals, dominantMode: dominant,
@@ -805,6 +807,7 @@ function summariseReversals(inAisle, others, byKind) {
       events: inAisle.slice(0, 400),
     },
     otherReversalsSample: others.slice(0, 20),
+    otherReversalsCount: others.length,
   };
 }
 function summariseWaits(w, time) {
@@ -905,7 +908,8 @@ function renderText(res) {
     ["events whose swept trolley area overlaps racks", bi.eventsWithSweptRackOverlap],
     ["worst swept penetration cm", bi.worstSweptPenCm], ["total / max swept overlap area m2", `${bi.totalSweptOverlapAreaM2} / ${bi.maxSweptOverlapAreaM2}`],
     ["min clearance cm (min / p10 / p50)", `${bi.minClearanceCm.min} / ${bi.minClearanceCm.p10} / ${bi.minClearanceCm.p50}`],
-    ["events with trolley passing through own body", bi.eventsWithTrolleyThroughOwnBody], ["worst own-body overlap cm", bi.worstSelfOverlapCm],
+    ["events with trolley passing through own body", bi.eventsWithTrolleyThroughOwnBody],
+    ["sim-pose own-body overlap ticks inside in-aisle reversal turns / inside other-kind reversal turns", `${bi.simPoseSelfOverlapTicksInEvents} / ${bi.simPoseSelfOverlapTicksInOtherKindReversals}`], ["worst own-body overlap cm", bi.worstSelfOverlapCm],
     ["dominant rotation mode (events)", JSON.stringify(bi.dominantMode)], ["rotation-mode ticks", JSON.stringify(bi.pivotTickTotals)],
     ["events with heading teleport / position jump", `${bi.eventsWithHeadingTeleport} / ${bi.eventsWithPositionJump}`],
     ["events with parked-trolley ticks / stale-pose ticks", `${bi.eventsWithParkedTrolleyTicks} / ${bi.eventsWithStaleTicks}`],
