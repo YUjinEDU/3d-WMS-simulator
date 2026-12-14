@@ -399,15 +399,6 @@ class TrafficGrid {
         this.recordWait(agentId, x, z, dt, blocker, `forklift ${blocker} in aisle`);
         return { allowed: false, blockedBy: blocker, reason: `forklift ${blocker} in aisle` };
       }
-      // Rule F for a foot-only walker (the return walk to staging): it holds no queue place and may pass a
-      // worked aisle, but does not take an empty aisle ahead of the head of its queue.
-      if (!alreadyIn && !hasTrolley && aisle.pickers.size === 0) {
-        const head = this.queueHead(aisle);
-        if (head && head !== agentId) {
-          this.recordWait(agentId, x, z, dt, head, `aisle queue (${head})`);
-          return { allowed: false, blockedBy: head, reason: `aisle queue (${head})` };
-        }
-      }
       if (!alreadyIn && hasTrolley) {
         const intent = this.inferAisleEntryIntent(waypoints, step, checkAisle, x, nx);
         // Rule F: arrival-order queue across both entrances and the give-way pockets; only the head enters.

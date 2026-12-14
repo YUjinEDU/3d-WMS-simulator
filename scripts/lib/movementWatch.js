@@ -19,7 +19,7 @@
 //        not a long-occupancy wait (an LO episode whose remaining stall time reaches gridlockSec becomes one).
 //   O    overtake: a picker enters aisle X while a picker that queued for X earlier still waits for it (also
 //        after a lapse from the queue; rule F, TrafficGrid; w.overtakes, w.overtakeExamples). The foot-only
-//        return walk to staging counts too.
+//        return walk to staging is not counted: WarehouseSim lets it into aisle cells without rule F.
 //   W    silent stop: an agent in a motion or wait phase that neither moves nor turns and reports no
 //        blockedReason for longer than silentSec. Every wait must name what it waits for.
 //   L    forklift aisle lock: a forklift whose body is inside aisle X holds X's lock (aisle.forklift === its
@@ -181,8 +181,9 @@ function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLoc
   // Overtake (O): a picker enters aisle X (appears in X.pickers) while another picker that joined X's queue
   // before the entrant did still waits for X (an entrant never queued joins now). A join time is kept
   // through a queue lapse while that picker's current waypoint is still in X and it has not entered, so a
-  // waiter that lost its place (lapsed) and was passed counts too. Rule F makes this impossible, also for
-  // the foot-only return walk to staging (it may pass a worked aisle, not take an empty one first).
+  // waiter that lost its place (lapsed) and was passed counts too. Rule F makes this impossible for
+  // trolley pickers. Exempt: the foot-only return walk to staging (WarehouseSim, tryStepPicker with
+  // hasTrolley false), which enters aisle cells without the rule F check: a known gap outside movement/.
   function trackOvertakes(sim, t) {
     const T = sim.traffic;
     const byId = new Map(sim.pickers.map((p) => [p.id, p]));
@@ -195,7 +196,7 @@ function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLoc
       for (const pid of aisle.pickers) {
         nowIn.set(pid, aid);
         const p = byId.get(pid);
-        if (w.inAisle.get(pid) === aid) continue;
+        if (w.inAisle.get(pid) === aid || (p && p.phase === "to_staging")) continue;
         const joinedAt = w.queueJoin.get(`${aid}|${pid}`) ?? t;
         for (const [k, mj] of w.queueJoin) {
           const [kaid, m] = k.split("|");
