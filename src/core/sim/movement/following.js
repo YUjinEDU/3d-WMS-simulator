@@ -73,7 +73,9 @@ function evaluateFollowingAndOvertake(a, b, peers, ctx) {
     const crossing = hasDir ? Math.abs(b.uz * ux - b.ux * uz) : 0;
     const isOpposing = hasDir && dot < -0.35;
     const sameDirOrStopped = !isOpposing && (bSpeed < 0.15 || (dot > 0.55 && crossing <= 0.65));
-    const slower = bSpeed < 0.15 || (bAlong < pace * 0.92 && relative > 0.06);
+    const slower = bSpeed < 0.15 || (a.cart
+      ? (bAlong < pace * 0.92 && relative > 0.06)
+      : (bAlong < pace * 0.65 && relative > 0.15));
 
     if (sameDirOrStopped && slower) {
       const maxLane = open ? 1.25 : 0.82;
