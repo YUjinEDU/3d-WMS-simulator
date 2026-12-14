@@ -230,12 +230,12 @@ export default class Replay {
     }
     const paramsEl = panel.querySelector(".fw_params_list");
     if (paramsEl) {
-      const badgeColor = { A: "#047857", B: "#b45309", C: "#475569" };
+      const badgeColor = { A: "#047857", B: "#b45309", "B-": "#d97706", C: "#475569" };
       paramsEl.innerHTML =
-        `<div style="color:#475569;margin-bottom:4px">Grades: <b style="color:#047857">A</b> paper · <b style="color:#b45309">B</b> vendor · <b>C</b> rule of thumb (inferred/illustrative)</div>` +
+        `<div style="color:#475569;margin-bottom:4px">Grades: <b style="color:#047857">A</b> paper · <b style="color:#b45309">B</b> vendor/dataset · <b style="color:#d97706">B-</b> small-sample obs · <b>C</b> rule of thumb</div>` +
         PARAMETER_SPECS.map((s) =>
           `<div style="border-bottom:1px solid #edf2f5;padding:2px 0" title="${s.source}">` +
-          `<span style="display:inline-block;padding:0 4px;border-radius:3px;color:#fff;font-weight:700;background:${badgeColor[s.grade]}">${s.grade}</span> ` +
+          `<span style="display:inline-block;padding:0 4px;border-radius:3px;color:#fff;font-weight:700;background:${badgeColor[s.grade] || "#475569"}">${s.grade}</span> ` +
           `<b>${s.label}</b>: ${s.value} ${s.unit} <span style="color:#64748b">[${s.range[0]}–${s.range[1]}]</span></div>`
         ).join("");
     }

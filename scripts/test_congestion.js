@@ -2,7 +2,7 @@
 // multi-packer, omnichannel outbound, and dual-layer WMS test running on the unified WarehouseSim core.
 // Forklift traffic comes strictly from REAL demand-driven inventory replenishment & physical Staging put-away.
 const assert = require("node:assert/strict");
-const { WarehouseSim, FIXED_DT, buildHeadlessLayout } = require("../src/core/sim");
+const { WarehouseSim, FIXED_DT, buildHeadlessLayout, attachPickTimeCollector } = require("../src/core/sim");
 const { TrafficGrid } = require("../src/core/footwear/TrafficGrid");
 const data = require("../data/footwear.json");
 const { demand, waves, skus } = require("../data/waves.json");
@@ -37,6 +37,7 @@ function createSim({ pickerCount, packStationCount = 4, forkliftCount = 2, seed 
 
 function runUnifiedSim({ pickerCount, duration = SIM_SECONDS, ...options }) {
   const sim = createSim({ pickerCount, ...options });
+  const pickCollector = attachPickTimeCollector(sim);
   const initialStock = sim.trueInventory.levels.reduce((n, l) => n + l.qty, 0);
   const guard = sim.traffic.detectAndResolveDeadlocks.bind(sim.traffic);
   let checks = 0, lastTrip = 0, observedTrips = 0;
@@ -83,7 +84,9 @@ function runUnifiedSim({ pickerCount, duration = SIM_SECONDS, ...options }) {
       assert.equal(sim.wms.getSystemQty(cell), cell.qty, "unexplained stock drift");
     }
   }
-  return sim.getKpis();
+  const kpis = sim.getKpis();
+  kpis.pickTimeDistribution = pickCollector.summarize();
+  return kpis;
 }
 
 // Run 4-hour congestion scaling benchmark across 1, 3, 6, and 8 pickers with REAL replenishment + Staging put-away
@@ -93,10 +96,21 @@ for (const n of [1, 3, 6, 8]) {
   results.push(kpi);
   assert(kpi.completedTrips >= n * 10, `Expected steady throughput for ${n} pickers, got ${kpi.completedTrips}`);
   assert(kpi.traffic.avgActual >= kpi.traffic.avgIdeal - 15.0, "Actual wave time should track ideal + congestion");
-  // Calibration check (Addendum 4): realistic manual cart picking lands in 60-120 lines/h per picker
+  // Calibration shape & quantile assertions (Phase 7A: SmartWMS p95/p50~8.9, DaRA p90/p50~2.71 lower bound, Leroy 2025):
+  const ip = kpi.pickTimeDistribution.interPick;
+  const hd = kpi.pickTimeDistribution.handle;
+  assert(ip.count >= 200, `Expected >=200 inter-pick samples for ${n}P, got ${ip.count}`);
+  assert(ip.p50 >= 14.0 && ip.p50 <= 32.0, `Expected median inter-pick time in [14, 32] s, got ${ip.p50} s (${n}P)`);
+  assert(ip.p90ToP50 >= 2.0 && ip.p90ToP50 <= 6.5, `Expected inter-pick p90/p50 in [2.0, 6.5], got ${ip.p90ToP50} (${n}P)`);
+  assert(ip.p95ToP50 >= 2.8 && ip.p95ToP50 <= 10.0, `Expected inter-pick p95/p50 in [2.8, 10.0], got ${ip.p95ToP50} (${n}P)`);
+  assert(hd.p95ToP50 >= 2.5 && hd.p95ToP50 <= 8.0, `Expected bin-handle p95/p50 right tail in [2.5, 8.0], got ${hd.p95ToP50} (${n}P)`);
+  if (n >= 6) {
+    assert(ip.p90ToP50 >= 2.7, `Expected >=6P inter-pick p90/p50 >= DaRA lower bound 2.7, got ${ip.p90ToP50} (${n}P)`);
+    assert(ip.p95ToP50 >= 4.0, `Expected >=6P inter-pick p95/p50 >= 4.0, got ${ip.p95ToP50} (${n}P)`);
+  }
   assert(
     kpi.productivity.linesPerHourPerPicker >= 60 && kpi.productivity.linesPerHourPerPicker <= 120,
-    `Expected 60-120 lines/h per picker, got ${kpi.productivity.linesPerHourPerPicker} (${n}P)`
+    `Expected mean lines/h inside research range [60, 120], got ${kpi.productivity.linesPerHourPerPicker} (${n}P)`
   );
   assert(kpi.forkliftTrips > 0 && kpi.forkliftTrips < 120, `Forklift trips should reflect real demand, got ${kpi.forkliftTrips}`);
   const ts = kpi.productivity.timeSplitPct;
@@ -122,7 +136,8 @@ for (const n of [1, 3, 6, 8]) {
     `out(A=${kpi.outbound.cagesLoadedBayA}cg/B=${kpi.outbound.palletsLoadedBayB}pl/dep=${kpi.outbound.trucksDeparted}) | ` +
     `SO(pkd=${kpi.wms.ordersPicked}/pck=${kpi.wms.ordersPacked}/shp=${kpi.wms.ordersShipped}) | ` +
     `split=${ts.travel}/${ts.search}/${ts.pick}/${ts.setup}/${ts.other}/${ts.wait}% ` +
-    `(${kpi.traffic.blockedEvents} blk, ${avgSecPerBlock}s/blk) | invAcc=${kpi.wms.inventoryAccuracy.locationAccuracyPct}%`
+    `(${kpi.traffic.blockedEvents} blk, ${avgSecPerBlock}s/blk) | ` +
+    `pickQ(p5/50/90/95=${ip.p5}/${ip.p50}/${ip.p90}/${ip.p95}s, p90/50=${ip.p90ToP50}, p95/50=${ip.p95ToP50}) | invAcc=${kpi.wms.inventoryAccuracy.locationAccuracyPct}%`
   );
 }
 
