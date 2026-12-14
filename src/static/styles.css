@@ -640,6 +640,13 @@ td {
 .fw_tools.compact form { margin-bottom: 0; }
 .fw_tools .fw_focus { color: #0c475b; font-weight: 600; margin: 6px 0; }
 .fw_tools .fw_focus:empty { display: none; }
+.fw_sup_row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
+.fw_sup_row label { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; cursor: pointer; }
+.fw_sup_row input[type="checkbox"] { width: auto; flex: 0 0 auto; padding: 0; }
+.fw_sup_params { display: flex; flex-direction: column; gap: 4px; margin: 4px 0; font-size: 11px; }
+.fw_sup_params label { display: flex; align-items: center; gap: 4px; }
+.fw_sup_params input[type="range"] { flex: 1; width: auto; padding: 0; }
+.fw_log_list > div { border-bottom: 1px solid #edf2f5; padding: 2px 0; overflow-wrap: anywhere; }
 @media (max-width: 700px) {
   .fw_tools { top: 94px; max-height: calc(100vh - 220px); }
   .fw_control, .fw_tools form { flex-wrap: wrap; }

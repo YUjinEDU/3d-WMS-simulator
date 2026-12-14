@@ -12,13 +12,29 @@ export function setupWorkspace(w) {
     <section class="fw_inventory"><b>SYNTHETIC STOCK</b> &middot; 1 pair / box
       <div class="fw_clock"></div>
       <div class="fw_control"><button data-play>Play</button><button data-step>Step wave</button>
-      <select data-speed aria-label="Simulation speed">${[1,5,10,25,50,100].map(s => `<option value="${s}">${s}x</option>`).join("")}</select>
+      <select data-speed aria-label="Simulation speed">${[1,5,20,60,100].map(s => `<option value="${s}">${s}x</option>`).join("")}</select>
       <select data-pickers aria-label="Picker count" title="Concurrent pickers (1-8)">${[1,2,3,4,5,6,7,8].map(n => `<option value="${n}"${n===3?" selected":""}>${n}P</option>`).join("")}</select></div>
       <div class="fw_stats"></div>
     </section>
     <details><summary>Dimensions (m)</summary>Bay 3.66 &times; 1.52<br>Levels 1-2 / 3-4: 1.03 / 1.79<br>Box 0.381 &times; 0.381 &times; 0.152<br>Case 0.787 &times; 0.470 &times; 0.416</details>
     <div class="fw_focus"></div>
     <output aria-live="polite"></output>
+    <details class="fw_supervisor"><summary>Supervisor &amp; Realism</summary>
+      <div class="fw_sup_row">
+        <button type="button" data-release>Release wave</button>
+        <label><input type="checkbox" data-autorelease checked> Auto-release</label>
+        <label><input type="checkbox" data-realism checked> Realism</label>
+      </div>
+      <div class="fw_sup_params">
+        <label>Channel <select data-profile aria-label="Order channel profile"><option value="omnichannel" selected>Omnichannel (inferred)</option><option value="b2b_store">B2B Store</option><option value="ecom">E-Com Parcel</option></select></label>
+        <label>E-com &le; <input type="range" data-param-int="ecomMaxLines" min="1" max="6" step="1" value="3"><span data-val="ecomMaxLines">3L</span></label>
+        <label>Wrong scan <input type="range" data-param="wrongScanProb" min="0" max="15" step="0.5" value="2.5"><span data-val="wrongScanProb">2.5%</span></label>
+        <label>Unrecorded <input type="range" data-param="unrecordedMoveProb" min="0" max="10" step="0.4" value="0.8"><span data-val="unrecordedMoveProb">0.8%</span></label>
+        <label>Loc. acc. <input type="range" data-param-acc="locationAccuracyTarget" min="98.0" max="99.5" step="0.1" value="99.0"><span data-val="locationAccuracyTarget">99.0%</span></label>
+      </div>
+    </details>
+    <details class="fw_params"><summary>Parameters (A/B/C)</summary><div class="fw_params_list" style="max-height:150px;overflow-y:auto;font-size:10.5px;line-height:1.35"></div></details>
+    <details class="fw_log"><summary>Event log <span data-log-count>(0)</span></summary><div class="fw_log_list" style="max-height:140px;overflow-y:auto;font-size:11px;line-height:1.35;font-family:monospace"></div></details>
     <details open><summary>Floor map</summary><canvas width="340" height="360"></canvas></details>`;
   w.container.appendChild(tools);
   const collapse = tools.querySelector("[data-collapse]");

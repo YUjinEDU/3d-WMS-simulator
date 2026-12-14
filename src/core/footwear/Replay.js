@@ -20,6 +20,25 @@ import { PICKER_CSS } from "./Picking";
 import { groupStopsForDisplay } from "./PickNumbers";
 import PackingStation from "./PackingStation";
 import { cardboardTexture } from "./textures";
+import {
+  PARAMETER_SPECS,
+  buildDefaultParams,
+  classifyOrderChannel,
+  ROLES,
+  DEVICE_TYPES,
+  CYCLE_COUNT_STATUS,
+  ADJUSTMENT_STATUS,
+  MessageBus,
+  InformationLayer,
+} from "../sim";
+
+function makeReplayPrng(seed = 9173) {
+  let s = (seed >>> 0) || 1;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
 
 function receivingTruck() {
   const group = new Group();
@@ -79,7 +98,46 @@ export default class Replay {
     this.truck = receivingTruck();
     this.door = w.building.group.getObjectByName("dock-A");
     w.scene.add(this.truck, this.lift);
-    this.packing = new PackingStation(w);
+    this.realismConfig = buildDefaultParams();
+    this.rng = makeReplayPrng(this.realismConfig.seed);
+    this.bus = new MessageBus({ maxHistory: 200 });
+    this.wms = new InformationLayer(w.inventory, this.bus, this.rng, this.realismConfig);
+    w.bus = this.bus;
+    w.wms = this.wms;
+    // Precompute true total line count per Customer_Order.csv order for inferred omnichannel classification
+    this.orderTotalLines = new Map();
+    for (const wave of this.data.waves) {
+      for (const [oid, qty] of (wave[3] || [])) {
+        const k = String(oid);
+        this.orderTotalLines.set(k, (this.orderTotalLines.get(k) || 0) + qty);
+      }
+    }
+    this.supervisor = { id: "SUP1", role: ROLES.SUPERVISOR, deviceId: "SUP-PC-1", deviceType: DEVICE_TYPES.SUPERVISOR_DESKTOP };
+    this.receiver = { id: "RCV1", role: ROLES.RECEIVER, deviceId: "RF-RCV-1", deviceType: DEVICE_TYPES.RF_HANDHELD };
+    this.packerActor = { id: "PK1", role: ROLES.PACKER, deviceId: "PACK-PC-1", deviceType: DEVICE_TYPES.PACK_PC };
+    this.shipperActor = { id: "SHP1", role: ROLES.SHIPPER, deviceId: "PACK-PC-2", deviceType: DEVICE_TYPES.PACK_PC };
+    this.forkliftActor = { id: "FL", role: ROLES.REPLENISHER, deviceId: "VMT-FL1", deviceType: DEVICE_TYPES.VEHICLE_TERMINAL };
+    this.supervisorTimer = 0;
+    this.lastBlockedCount = 0;
+    this.cachedAcc = this.wms.computeInventoryAccuracy();
+    this.accTick = -1;
+
+    this.packing = new PackingStation(w, {
+      onPackOrder: (orderId, count) => {
+        const so = this.wms.salesOrders.get(String(orderId));
+        const misPicked = Boolean(so && so.misPicked);
+        if (so) so.misPicked = false;
+        this.wms.cmdPackVerify(this.packerActor, this.supervisor, {
+          soId: orderId,
+          count,
+          misPicked,
+          simTime: this.seconds,
+        });
+      },
+      onShipPallet: (orderIds) => {
+        this.wms.cmdShipFulfill(this.shipperActor, { orderIds, carrier: "CARRIER-B", simTime: this.seconds });
+      },
+    });
 
     this.play = panel.querySelector("[data-play]");
     this.play.onclick = () => {
@@ -114,6 +172,82 @@ export default class Replay {
       const slot = loc.cartons.find((s) => s.cells[0] === index);
       if (slot) this.manual({ loc, slot });
     };
+    const relBtn = panel.querySelector("[data-release]");
+    if (relBtn) {
+      relBtn.onclick = () => {
+        this.paused = false;
+        this.running = true;
+        this.prepareNextWave(true);
+        this.display();
+      };
+    }
+    const autoBox = panel.querySelector("[data-autorelease]");
+    if (autoBox) {
+      autoBox.onchange = (e) => {
+        this.realismConfig.autoRelease = e.target.checked;
+        this.display();
+      };
+    }
+    const realBox = panel.querySelector("[data-realism]");
+    if (realBox) {
+      realBox.onchange = (e) => {
+        this.realismConfig.enabled = e.target.checked;
+        this.wms.config.enabled = e.target.checked;
+        this.display();
+      };
+    }
+    panel.querySelectorAll("[data-param]").forEach((inp) => {
+      inp.oninput = (e) => {
+        const key = e.target.dataset.param;
+        const pct = Number(e.target.value);
+        this.realismConfig[key] = pct / 100;
+        this.wms.config[key] = pct / 100;
+        const label = panel.querySelector(`[data-val="${key}"]`);
+        if (label) label.textContent = pct.toFixed(1) + "%";
+      };
+    });
+    const profSel = panel.querySelector("[data-profile]");
+    if (profSel) {
+      profSel.onchange = (e) => {
+        this.realismConfig.orderProfile = e.target.value;
+        this.wms.config.orderProfile = e.target.value;
+        this.display();
+      };
+    }
+    const ecomSlider = panel.querySelector("[data-param-int='ecomMaxLines']");
+    if (ecomSlider) {
+      ecomSlider.oninput = (e) => {
+        const v = Math.round(Number(e.target.value));
+        this.realismConfig.ecomMaxLines = v;
+        this.wms.config.ecomMaxLines = v;
+        const lbl = panel.querySelector("[data-val='ecomMaxLines']");
+        if (lbl) lbl.textContent = v + "L";
+      };
+    }
+    const accSlider = panel.querySelector("[data-param-acc='locationAccuracyTarget']");
+    if (accSlider) {
+      accSlider.oninput = (e) => {
+        const pct = Number(e.target.value);
+        this.realismConfig.locationAccuracyTarget = pct / 100;
+        this.realismConfig.phantomInitialRate = +(1 - pct / 100).toFixed(4);
+        this.wms.config.locationAccuracyTarget = pct / 100;
+        this.wms.config.phantomInitialRate = this.realismConfig.phantomInitialRate;
+        const lbl = panel.querySelector("[data-val='locationAccuracyTarget']");
+        if (lbl) lbl.textContent = pct.toFixed(1) + "%";
+      };
+    }
+    // Render canonical grounded DC parameters table (grade A / B / C + source)
+    const paramsEl = panel.querySelector(".fw_params_list");
+    if (paramsEl) {
+      const badgeColor = { A: "#047857", B: "#b45309", C: "#475569" };
+      paramsEl.innerHTML =
+        `<div style="color:#475569;margin-bottom:4px">Grades: <b style="color:#047857">A</b> paper · <b style="color:#b45309">B</b> vendor · <b>C</b> rule of thumb (inferred/illustrative)</div>` +
+        PARAMETER_SPECS.map((s) =>
+          `<div style="border-bottom:1px solid #edf2f5;padding:2px 0" title="${s.source}">` +
+          `<span style="display:inline-block;padding:0 4px;border-radius:3px;color:#fff;font-weight:700;background:${badgeColor[s.grade]}">${s.grade}</span> ` +
+          `<b>${s.label}</b>: ${s.value} ${s.unit} <span style="color:#64748b">[${s.range[0]}–${s.range[1]}]</span></div>`
+        ).join("");
+    }
     this.reset(false);
   }
 
@@ -273,6 +407,15 @@ export default class Replay {
       w.stock.reset();
       w.applyStyle();
     }
+    this.rng = makeReplayPrng(this.realismConfig.seed);
+    this.bus.reset();
+    this.wms.rng = this.rng;
+    this.wms.config = this.realismConfig;
+    this.wms.reset(w.inventory);
+    this.supervisorTimer = 0;
+    this.lastBlockedCount = 0;
+    this.cachedAcc = this.wms.computeInventoryAccuracy();
+    this.accTick = -1;
     this.display();
   }
 
@@ -383,6 +526,20 @@ export default class Replay {
         if (isFaceOnly(w.inventory, key) && needsReceipt(w.inventory, key, waveNeed.get(key) || 1)) {
           this.pendingReceiptSkus.add(key);
         }
+        const grp = w.inventory.sku.get(key);
+        const faceCell = grp && grp.face.length ? grp.face[0] : null;
+        const verbalOnly = this.realismConfig.enabled && Boolean(faceCell) && this.rng() < (this.realismConfig.verbalReportOnlyProb || 0);
+        this.wms.recordWaveShortLine({
+          waveId,
+          soId: orderId,
+          skuKey: key,
+          cell: faceCell,
+          actor: this.supervisor,
+          supervisor: this.supervisor,
+          simTime: this.seconds,
+          verbalOnly,
+          channel: classifyOrderChannel(this.orderTotalLines.get(String(orderId)) || 1, this.realismConfig),
+        });
         shortCount++;
         continue;
       }
@@ -442,6 +599,7 @@ export default class Replay {
     while (this.running && w.picking.activeCount() < limit) {
       if (!this.pendingBatches.length) {
         if (this.stepping && this.stepDispatched) break;
+        if (!this.stepping && !this.realismConfig.autoRelease) break;
         if (this.checkBetweenWaveReceipt()) {
           this.pendingBetweenWaveReceipt = true;
           break;
@@ -459,6 +617,36 @@ export default class Replay {
       const pickerUnit = w.picking.idlePicker(limit);
       if (!pickerUnit) break;
       const { tracker, stops } = this.pendingBatches.shift();
+      const pickerActor = {
+        id: pickerUnit.agentId,
+        role: ROLES.PICKER,
+        deviceId: `PDA-${pickerUnit.agentId}`,
+        deviceType: pickerUnit.index % 2 === 0 ? DEVICE_TYPES.RF_HANDHELD : DEVICE_TYPES.RING_SCANNER,
+        activeChannel: pickerUnit.index % 2 === 0 ? DEVICE_TYPES.RF_HANDHELD : DEVICE_TYPES.RING_SCANNER,
+      };
+      if (this.realismConfig.enabled && this.rng() < (this.realismConfig.paperFallbackProb || 0)) {
+        pickerActor.activeChannel = DEVICE_TYPES.PAPER_LIST;
+        this.wms.metrics.paperFallbacks++;
+        this.bus.sendMessage({
+          simTime: this.seconds,
+          fromActor: pickerActor.id,
+          toActor: this.supervisor.id,
+          deviceId: pickerActor.deviceId,
+          channel: DEVICE_TYPES.VOICE_RADIO,
+          type: "battery_low_paper_fallback",
+          subject: `${pickerActor.id} RF drop on Wave #${tracker.waveId} — paper fallback`,
+        });
+      }
+      const { batchId, stopTaskMap } = this.wms.releaseWaveBatch({
+        waveId: tracker.waveId,
+        orderIds: stops.map((s) => s.orderId),
+        stops,
+        actor: pickerActor,
+        supervisor: this.supervisor,
+        simTime: this.seconds,
+        channelForOrder: (oid) => classifyOrderChannel(this.orderTotalLines.get(String(oid)) || 1, this.realismConfig),
+      });
+      let pickIdx = 0;
       const dist = w.picking.startWave(pickerUnit, {
         waveId: tracker.waveId,
         totalLines: tracker.totalLines,
@@ -476,6 +664,25 @@ export default class Replay {
           if (isFaceOnly(w.inventory, stop.cell.key) && needsReceipt(w.inventory, stop.cell.key, this.knownDemandFor(stop.cell.key))) {
             this.pendingReceiptSkus.add(stop.cell.key);
           }
+          // Information Layer: device scan + confirm (with realistic seeded friction)
+          const taskId = stopTaskMap.get(pickIdx++) || null;
+          if (this.realismConfig.enabled && pickerActor.activeChannel !== DEVICE_TYPES.PAPER_LIST && this.rng() < (this.realismConfig.wrongScanProb || 0)) {
+            this.wms.cmdScan(pickerActor, { expectedSku: stop.cell.key, forceWrong: true, simTime: this.seconds });
+          }
+          if (this.realismConfig.enabled && this.rng() < (this.realismConfig.unrecordedMoveProb || 0)) {
+            this.wms.noteUnrecordedPhysicalMove(pickerActor, stop.cell, -1, this.seconds, `Picked ${stop.cell.key} without RF scan`);
+          } else {
+            this.wms.cmdScan(pickerActor, { expectedSku: stop.cell.key, forceWrong: false, simTime: this.seconds });
+            const delayed = this.realismConfig.enabled && (pickerActor.activeChannel === DEVICE_TYPES.PAPER_LIST || this.rng() < (this.realismConfig.batchConfirmProb || 0));
+            this.wms.cmdConfirmPick(pickerActor, { taskId, qty: 1, cell: stop.cell, simTime: this.seconds, delayed });
+          }
+          if (this.realismConfig.enabled && this.rng() < (this.realismConfig.damageProb || 0)) {
+            this.wms.cmdDamageAdjustment(pickerActor, this.supervisor, stop.cell, this.seconds);
+          }
+          if (this.realismConfig.enabled && this.rng() < (this.realismConfig.misPickProb || 0)) {
+            const so = this.wms.salesOrders.get(String(stop.orderId));
+            if (so) so.misPicked = true;
+          }
           this.display();
         },
         onUnloadBox: (color, orderId) => {
@@ -483,6 +690,7 @@ export default class Replay {
           this.display();
         },
         onComplete: (_p, timing) => {
+          this.wms.cmdCompleteBatch(pickerActor, batchId, this.seconds);
           tracker.pendingTrips--;
           if (timing) {
             tracker.idealTime += timing.ideal || 0;
@@ -556,8 +764,10 @@ export default class Replay {
     }
 
     const fleet = this.w.traffic ? this.w.traffic.getFleetSummary() : null;
-    const congLine = fleet && (fleet.walkTime + fleet.pickTime + fleet.waitTime) > 0.1
-      ? `Traffic: ${fleet.walkPct.toFixed(0)}% walk &middot; ${fleet.pickPct.toFixed(0)}% pick &middot; <b>${fleet.waitPct.toFixed(0)}% wait</b> (${fleet.blockedEvents} blk · ${fleet.waitTime.toFixed(0)}s)<br>`
+    const waitLabel = fleet && fleet.waitTime > 0 && fleet.waitPct < 1 ? "<1%" : (fleet ? `${fleet.waitPct.toFixed(0)}%` : "0%");
+    const activeWaitTag = fleet && fleet.activeBlocked > 0 ? ` · <span style="color:#dc2626"><b>${fleet.activeBlocked} WAIT</b></span>` : "";
+    const congLine = fleet && (fleet.walkTime + fleet.pickTime + fleet.waitTime) > 0.05
+      ? `Traffic: ${fleet.walkPct.toFixed(0)}% walk &middot; ${fleet.pickPct.toFixed(0)}% pick &middot; <b>${waitLabel} wait</b> (${fleet.blockedEvents} blk · ${fleet.waitTime.toFixed(1)}s)${activeWaitTag}<br>`
       : "";
 
     const openRefills = this.replenishQueue.length + (this.service === "replenish" ? this.tripTasks.length : 0);
@@ -570,6 +780,22 @@ export default class Replay {
       ? `Packing (illus.): <b>${pk.waitingBoxes}</b> wait · ${pk.cartonsPacked} ctns · ${pk.palletsShipped} plts<br>`
       : "";
 
+    // Round 6A Information Layer KPIs (recompute inventory accuracy at most once per sim second)
+    const secBucket = Math.floor(this.seconds);
+    if (secBucket !== this.accTick) {
+      this.accTick = secBucket;
+      this.cachedAcc = this.wms.computeInventoryAccuracy();
+    }
+    const acc = this.cachedAcc;
+    const wm = this.wms.metrics;
+    const cycleAvg = wm.cycleTimeCount ? `${(wm.cycleTimeSum / wm.cycleTimeCount).toFixed(0)}s` : "—";
+    const onTime = wm.ordersShipped ? `${Math.round((100 * wm.ordersOnTime) / wm.ordersShipped)}%` : "100%";
+    const boOpen = this.wms.openBackordersCount();
+    const ch = this.wms.computeChannelKpis(this.seconds);
+    const wmsLine =
+      `WMS: InvAcc <b>${acc.locationAccuracyPct.toFixed(1)}%</b> (${acc.driftBins} drift) &middot; ${wm.ordersShipped} ship (${cycleAvg}, ${onTime}) &middot; ${boOpen} BO &middot; ${this.bus.counters.supervisorInterventions} sup<br>` +
+      `Channels (inf.): E-com ${ch.ecom.orders} SO (${ch.ecom.lines}L) &middot; B2B ${ch.b2b.orders} SO (${ch.b2b.lines}L)<br>`;
+
     const truckTip = `Inbound receipts: ${kpi.received} pairs total (${kpi.receivedToFace} direct to pick face)`;
     this.panel.querySelector(".fw_stats").innerHTML =
       progHtml +
@@ -577,7 +803,19 @@ export default class Replay {
       `<b>${kpi.picked}</b> pairs &middot; ${kpi.filled} filled &middot; <strong title="${shortTip}">${kpi.short} short</strong>${shortDetail}<br>` +
       `Refill: <b>${openRefills}</b> open &middot; ${kpi.forkliftTrips} trips &middot; <span title="${truckTip}">${kpi.receipts} trucks</span><br>` +
       packLine +
+      wmsLine +
       levels.map((l, i) => "L" + (i + 1) + " " + Math.round(100 * l.qty / l.max) + "%").join(" &nbsp;");
+
+    // Update collapsible event/message log in HUD
+    const logCountEl = this.panel.querySelector("[data-log-count]");
+    if (logCountEl) logCountEl.textContent = `(${this.bus.counters.eventsTotal})`;
+    const logListEl = this.panel.querySelector(".fw_log_list");
+    if (logListEl) {
+      const recent = this.bus.recentEvents(12).reverse();
+      logListEl.innerHTML = recent.length
+        ? recent.map((e) => `<div><b>+${e.simTime.toFixed(0)}s</b> [${e.type}] ${e.actorId}: ${e.detail}</div>`).join("")
+        : "<div style='color:#64748b'>No events yet</div>";
+    }
   }
 
   // Start a batched inbound truck delivery (between waves only).
@@ -746,7 +984,27 @@ export default class Replay {
     source.loc.inTransit = null;
     if (inbound) {
       const batchKeys = this.pendingReceiptSkus.size ? [...this.pendingReceiptSkus] : [source.key];
+      const skuPairs = [];
+      const cellsAndAdds = [];
+      for (const k of batchKeys) {
+        const g = w.inventory.sku.get(k);
+        if (!g) continue;
+        const targets = g.reserve.length ? g.reserve : g.face;
+        let skuAdd = 0;
+        for (const c of targets) {
+          const add = c.max - c.qty;
+          if (add > 0) { skuAdd += add; cellsAndAdds.push({ cell: c, add }); }
+        }
+        if (skuAdd > 0) skuPairs.push({ skuKey: k, qty: skuAdd });
+      }
+      if (skuPairs.length) {
+        const varianceShort = this.realismConfig.enabled && this.rng() < (this.realismConfig.receivingVarianceProb || 0) ? 1 : 0;
+        this.wms.cmdReceivePo(this.receiver, { skuPairs, varianceShort, simTime: this.seconds });
+      }
       batchReceive(w.inventory, batchKeys);
+      if (cellsAndAdds.length) {
+        this.wms.cmdPutaway(this.forkliftActor, { cellsAndAdds, simTime: this.seconds });
+      }
       const synced = new Set();
       for (const k of batchKeys) {
         const g = w.inventory.sku.get(k);
@@ -762,10 +1020,16 @@ export default class Replay {
       const synced = new Set();
       let movedAny = false;
       for (const task of tasks) {
+        const tgts = task.targets && task.targets.length ? task.targets : [task.target];
+        const beforeQtys = tgts.map((x) => x.qty);
         const moved = replenish(w.inventory, task);
-        if (moved > 0) movedAny = true;
+        if (moved > 0) {
+          movedAny = true;
+          const targetDeltas = tgts.map((x, idx) => ({ target: x, pairs: x.qty - beforeQtys[idx] }));
+          this.wms.cmdReplenishTransfer(this.forkliftActor, { source: task.source, targetDeltas, simTime: this.seconds });
+        }
         if (!synced.has(task.source.loc)) { synced.add(task.source.loc); w.stock.sync(task.source.loc); }
-        for (const tgt of (task.targets || [task.target])) {
+        for (const tgt of tgts) {
           if (!synced.has(tgt.loc)) { synced.add(tgt.loc); w.stock.sync(tgt.loc); }
         }
         if (needsReceipt(w.inventory, task.key)) this.pendingReceiptSkus.add(task.key);
@@ -863,6 +1127,34 @@ export default class Replay {
         this.packing.update(step);
       }
 
+      // 4b. Scripted supervisor loop: ack messages, enter verbal radio reports, cycle count & approve adjustments
+      this.supervisorTimer += step;
+      if (this.supervisorTimer >= 12.0) {
+        this.supervisorTimer = 0;
+        for (const msg of [...this.bus.pendingMessages.values()]) {
+          if (msg.toActor === this.supervisor.id && this.seconds - msg.simTime >= 5.0) {
+            this.bus.ackMessage(msg.id, this.supervisor.id, this.seconds);
+          }
+        }
+        if (this.wms.verbalPending.length) {
+          const item = this.wms.verbalPending.shift();
+          if (item.cell) this.wms.createCycleCount(item.cell, this.seconds, item.msgId);
+          this.bus.recordSupervisorIntervention(this.seconds, this.supervisor.id, "enter_radio_report", `Entered radio short for ${item.skuKey}`);
+        }
+        let ccDone = 0;
+        for (const cc of this.wms.cycleCounts.values()) {
+          if (cc.status !== CYCLE_COUNT_STATUS.PENDING) continue;
+          this.wms.cmdCycleCount(this.supervisor, cc.id, this.seconds);
+          if (++ccDone >= 2) break;
+        }
+        let appDone = 0;
+        for (const adj of this.wms.adjustments.values()) {
+          if (adj.status !== ADJUSTMENT_STATUS.PENDING) continue;
+          this.wms.cmdApproveAdjustment(this.supervisor, adj.id, this.seconds);
+          if (++appDone >= 3) break;
+        }
+      }
+
       // 5. End Step-wave once the single wave & its replenishments are complete
       if (this.stepping && this.stepDispatched && !this.pendingBatches.length && !w.picking.active && !this.service && !this.replenishQueue.length) {
         this.running = false;
@@ -872,8 +1164,10 @@ export default class Replay {
       }
     }
 
-    if (this.tick !== Math.floor(this.seconds)) {
+    const curBlocked = w.traffic ? w.traffic.getFleetSummary().activeBlocked : 0;
+    if (this.tick !== Math.floor(this.seconds) || curBlocked !== this.lastBlockedCount) {
       this.tick = Math.floor(this.seconds);
+      this.lastBlockedCount = curBlocked;
       this.display();
     }
     w.hoverDirty = true;

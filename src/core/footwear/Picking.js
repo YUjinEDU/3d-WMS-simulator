@@ -10,8 +10,10 @@ import { TrafficGrid } from "./TrafficGrid";
 import PickNumbers from "./PickNumbers";
 import { cardboardTexture } from "./textures";
 
+import { buildDefaultParams } from "../sim/parameters";
+
 export const MAX_PICKERS = 8;
-export const WALK_SPEED = 1.65; // realistic trolley-pushing walking speed (m/s)
+export const WALK_SPEED = buildDefaultParams().walkSpeedTrolley; // 1.15 m/s with trolley (DC research, grade B)
 
 export const PICKER_COLORS = [
   0x00b4a6, 0xe88c24, 0x4c7cf0, 0xd946ef,
@@ -29,7 +31,8 @@ export const PICKER_MUTED = [
 const parcelGeo = new BoxGeometry(0.35, 0.145, 0.27);
 const tmpVec = new Vector3();
 
-// Flat floor ribbon for one active wave route (1 draw call when visible; stop numbers are in PickNumbers).
+// Flat floor ribbon showing BOTH planned route (muted guide) and actual walked path (bright trail)
+// in 1 single draw call per active picker.
 function createRouteVisual(scene, colorHex, mutedHex) {
   const group = new Group();
   group.visible = false;
@@ -38,7 +41,7 @@ function createRouteVisual(scene, colorHex, mutedHex) {
   const ribbonMat = new MeshBasicMaterial({
     vertexColors: true,
     transparent: true,
-    opacity: 0.84,
+    opacity: 0.85,
     side: DoubleSide,
     depthWrite: false,
   });
@@ -50,24 +53,13 @@ function createRouteVisual(scene, colorHex, mutedHex) {
   scene.add(group);
   const bright = new Color(colorHex);
   const muted = new Color(mutedHex);
+  const plannedCol = new Color(colorHex).lerp(new Color(0xffffff), 0.35);
   let cachedPts = [];
+  let cachedTrail = [];
 
-  function setRoute(waypoints, completedWaypoints = 0) {
-    cachedPts = waypoints;
-    if (!waypoints || waypoints.length < 2) {
-      group.visible = false;
-      return;
-    }
-    group.visible = true;
-    const halfW = 0.15;
-    const y = 0.036;
-    const positions = [];
-    const colors = [];
-    const indices = [];
-    let vCount = 0;
-
-    for (let i = 0; i < waypoints.length - 1; i++) {
-      const a = waypoints[i], b = waypoints[i + 1];
+  function appendRibbon(pts, halfW, y, colA, colB, splitIdx, positions, colors, indices, vRef) {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1];
       const dx = b.x - a.x, dz = b.z - a.z;
       const len = Math.hypot(dx, dz);
       if (len < 1e-4) continue;
@@ -75,19 +67,41 @@ function createRouteVisual(scene, colorHex, mutedHex) {
       const nz = (dx / len) * halfW;
       const ex = (dx / len) * halfW;
       const ez = (dz / len) * halfW;
-      const c = i < completedWaypoints ? muted : bright;
-      const pts = [
+      const c = i < splitIdx ? colA : colB;
+      const quad = [
         [a.x - ex + nx, y, a.z - ez + nz],
         [a.x - ex - nx, y, a.z - ez - nz],
         [b.x + ex + nx, y, b.z + ez + nz],
         [b.x + ex - nx, y, b.z + ez - nz],
       ];
-      for (const p of pts) {
+      for (const p of quad) {
         positions.push(p[0], p[1], p[2]);
         colors.push(c.r, c.g, c.b);
       }
-      indices.push(vCount, vCount + 1, vCount + 2, vCount + 1, vCount + 3, vCount + 2);
-      vCount += 4;
+      const v0 = vRef.v;
+      indices.push(v0, v0 + 1, v0 + 2, v0 + 1, v0 + 3, v0 + 2);
+      vRef.v += 4;
+    }
+  }
+
+  function rebuild(completedWaypoints = 0) {
+    if ((!cachedPts || cachedPts.length < 2) && cachedTrail.length < 2) {
+      group.visible = false;
+      return;
+    }
+    group.visible = true;
+    const positions = [];
+    const colors = [];
+    const indices = [];
+    const vRef = { v: 0 };
+
+    // 1. Planned route guide (remaining ahead in lighter tint, passed planned in muted)
+    if (cachedPts && cachedPts.length >= 2) {
+      appendRibbon(cachedPts, 0.10, 0.032, muted, plannedCol, completedWaypoints, positions, colors, indices, vRef);
+    }
+    // 2. Actual walked trail (shows free-movement lane offsets, corner cutting & sidestepping)
+    if (cachedTrail.length >= 2) {
+      appendRibbon(cachedTrail, 0.145, 0.040, bright, bright, cachedTrail.length, positions, colors, indices, vRef);
     }
 
     ribbonGeo.setAttribute("position", new Float32BufferAttribute(positions, 3));
@@ -96,16 +110,31 @@ function createRouteVisual(scene, colorHex, mutedHex) {
     ribbonGeo.computeBoundingSphere();
   }
 
+  function setRoute(waypoints, completedWaypoints = 0) {
+    cachedPts = waypoints;
+    cachedTrail = [];
+    rebuild(completedWaypoints);
+  }
+
+  function addTrailPoint(x, z, completedWaypoints = 0) {
+    const last = cachedTrail[cachedTrail.length - 1];
+    if (last && Math.hypot(x - last.x, z - last.z) < 0.45) return;
+    cachedTrail.push({ x, z });
+    if (cachedTrail.length > 260) cachedTrail.shift();
+    rebuild(completedWaypoints);
+  }
+
   function refreshProgress(completedWaypoints) {
-    if (group.visible) setRoute(cachedPts, completedWaypoints);
+    if (group.visible) rebuild(completedWaypoints);
   }
 
   function clear() {
     cachedPts = [];
+    cachedTrail = [];
     group.visible = false;
   }
 
-  return { group, setRoute, refreshProgress, clear };
+  return { group, setRoute, addTrailPoint, refreshProgress, clear };
 }
 
 function createPickerUnit(sim, index) {
@@ -261,6 +290,8 @@ export default class Picking {
       const spot = i === 0 ? this.sim.io : this.traffic.ioQueueSpot(i);
       p.rig.position.set(spot.x, 0, spot.z);
       p.rig.rotation.y = 0;
+      p.human.group.position.set(0, 0, 0);
+      p.trolley.group.position.set(1.02, 0, 0);
       p.human.updatePose({ mode: "idle" });
     });
     this.pickNumbers.update(this.pickers, false, 26);
@@ -420,6 +451,12 @@ export default class Picking {
       p.blockedReason = "";
       p.elapsed += dt;
       const t = Math.min(1, p.elapsed / duration);
+      // Realistic aisle picking posture: park trolley slightly to the far side of the 1.47 m aisle
+      // while the picker steps sideways toward the target shelf face and returns to load the tote.
+      const faceSign = p.shelfSide >= 0 ? -1 : 1; // local Z direction toward target shelf face
+      const stepCurve = Math.sin(Math.PI * Math.min(1, t / 0.85));
+      p.trolley.group.position.z = -faceSign * 0.24 * Math.min(1, t * 4);
+      p.human.group.position.z = faceSign * 0.22 * stepCurve;
       p.human.updatePose({
         mode: "pick",
         reach: t,
@@ -457,6 +494,8 @@ export default class Picking {
       }
 
       if (t >= 1) {
+        p.human.group.position.set(0, 0, 0);
+        p.trolley.group.position.set(1.02, 0, 0);
         p.parcel.visible = false;
         p.trolley.placeOrderBox(stop.orderId || "ORD", stop.color, p.targetCompartment);
         p.targetCompartment = null;
@@ -663,6 +702,7 @@ export default class Picking {
       p.rig.position.z = nz;
       p.stride += moved;
       p.walkedDistance += moved;
+      p.routeVisual.addTrailPoint(nx, nz, p.step);
       p.human.updatePose({ mode: "walk", stride: p.stride });
     }
 

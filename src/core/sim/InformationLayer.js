@@ -1,0 +1,921 @@
+// Information Layer (WMS System Record): holds SYSTEM stock, Sentry-aligned entities/statuses,
+// and device-channel commands (scan, confirm, short, requestHelp, ack, packVerify, shipFulfill, etc.).
+// Strictly separated from the Physical Layer's TRUE stock so the gap between system and physical truth
+// can be modelled, measured (inventory accuracy KPI), and reconciled via cycle counts.
+
+const {
+  PO_STATUS,
+  SO_STATUS,
+  BATCH_STATUS,
+  TASK_STATUS,
+  CYCLE_COUNT_STATUS,
+  ADJUSTMENT_STATUS,
+  ADJUSTMENT_REASON,
+  DEVICE_TYPES,
+} = require("./constants");
+
+function cellId(cell) {
+  return `${cell.loc.id}#${cell.index}`;
+}
+
+class InformationLayer {
+  constructor(trueInventory, bus, rng, config) {
+    this.trueInventory = trueInventory;
+    this.bus = bus;
+    this.rng = rng;
+    this.config = config;
+    this.reset(trueInventory);
+  }
+
+  reset(trueInventory) {
+    this.trueInventory = trueInventory;
+    this.systemQty = new Map();        // cellId -> system on-hand qty
+    this.cellRef = new Map();          // cellId -> physical cell ref (for accuracy audit)
+    this.stagingBin = new Map();       // skuKey -> qty currently in Staging awaiting putaway
+    this.salesOrders = new Map();      // soId -> SO record
+    this.purchaseOrders = new Map();   // poId -> PO record
+    this.pickBatches = new Map();      // batchId -> PickBatch record
+    this.pickTasks = new Map();        // taskId -> PickTask record
+    this.cycleCounts = new Map();      // ccId -> CycleCount record
+    this.adjustments = new Map();      // adjId -> Adjustment record
+    this.backorders = new Map();       // boId -> Backorder (-BO) record
+    this.delayedConfirms = new Map();  // actorId -> queued confirmations (batch/paper lag)
+    this.verbalPending = [];           // radio/voice reports awaiting supervisor entry
+
+    this.ids = { po: 0, batch: 0, task: 0, cc: 0, adj: 0, bo: 0 };
+    this.metrics = {
+      ordersReleased: 0,
+      ordersPicked: 0,
+      ordersPacked: 0,
+      ordersShipped: 0,
+      ordersOnTime: 0,
+      cycleTimeSum: 0,
+      cycleTimeCount: 0,
+      backordersCreated: 0,
+      backordersReleased: 0,
+      cycleCountsCreated: 0,
+      cycleCountsCompleted: 0,
+      adjustmentsApproved: 0,
+      wrongScans: 0,
+      unrecordedMoves: 0,
+      delayedConfirmations: 0,
+      paperFallbacks: 0,
+      misPicksCaught: 0,
+      damageEvents: 0,
+      batchCancels: 0,
+      receivingVariances: 0,
+      lateTrucks: 0,
+    };
+
+    // Initialize SYSTEM stock from physical trueInventory, seeding phantom stock on a tiny fraction of bins
+    const phantomRate = this.config.enabled ? (this.config.phantomInitialRate || 0) : 0;
+    for (const cells of trueInventory.locations.values()) {
+      for (const c of cells) {
+        const cid = cellId(c);
+        this.cellRef.set(cid, c);
+        let sys = c.qty;
+        if (phantomRate > 0 && c.loc.level <= 2 && c.qty < c.max && this.rng() < phantomRate) {
+          sys = Math.min(c.max, c.qty + 1); // system thinks +1 phantom unit exists
+        }
+        this.systemQty.set(cid, sys);
+      }
+    }
+  }
+
+  getSystemQty(cell) {
+    return this.systemQty.get(cellId(cell)) ?? 0;
+  }
+
+  setSystemQty(cell, qty) {
+    this.systemQty.set(cellId(cell), Math.max(0, qty));
+  }
+
+  adjustSystemQty(cell, delta) {
+    const cid = cellId(cell);
+    const cur = this.systemQty.get(cid) ?? 0;
+    this.systemQty.set(cid, Math.max(0, cur + delta));
+  }
+
+  // Record an unrecorded physical move (system stock NOT updated -> creates physical vs system drift).
+  noteUnrecordedPhysicalMove(actor, cell, delta, simTime, note) {
+    this.metrics.unrecordedMoves++;
+    this.bus.logEvent({
+      simTime,
+      type: "physical.unrecorded_move",
+      layer: "physical",
+      entityType: "bin",
+      entityId: cell.loc.id,
+      actorId: actor.id,
+      detail: `${note} (${delta >= 0 ? "+" : ""}${delta} physical, unrecorded in WMS)`,
+    });
+  }
+
+  // Register a wave-level short line directly on its Sales Order (ensures SO exists and spawns -BO backorder).
+  recordWaveShortLine({ waveId, soId, skuKey, cell, actor, supervisor, simTime, verbalOnly = false, channel = "b2b" }) {
+    const id = String(soId);
+    let so = this.salesOrders.get(id);
+    if (!so) {
+      so = {
+        id,
+        waveId: String(waveId),
+        channel,
+        bay: channel === "ecom" ? "A" : "B",
+        status: SO_STATUS.OPEN,
+        lines: [],
+        orderedQty: 0,
+        pickedQty: 0,
+        shortQty: 0,
+        packedQty: 0,
+        misPicked: false,
+        createdAt: simTime,
+        releasedAt: simTime,
+        pickedAt: null,
+        packedAt: null,
+        shippedAt: null,
+        dueAt: simTime + (this.config.orderSlaSeconds || 1800),
+        isBackorder: false,
+        parentSoId: null,
+      };
+      this.salesOrders.set(id, so);
+      this.metrics.ordersReleased++;
+    }
+    so.orderedQty++;
+    so.shortQty++;
+    so.lines.push({ skuKey, qtyOrdered: 1, qtyPicked: 0, qtyShort: 1 });
+
+    // Create <soId>-BO backorder in WAITING_STOCK for stock/replenishment shortages (when bin exists)
+    if (cell) {
+      const boId = `${id}-BO`;
+      if (!this.backorders.has(boId)) {
+        const bo = {
+          id: boId,
+          parentSoId: id,
+          skuKey,
+          qty: 1,
+          status: SO_STATUS.WAITING_STOCK,
+          createdAt: simTime,
+          releasedAt: null,
+        };
+        this.backorders.set(boId, bo);
+        this.metrics.backordersCreated++;
+        this.bus.logEvent({
+          simTime,
+          type: "backorder.created",
+          layer: "info",
+          entityType: "sales_order",
+          entityId: boId,
+          actorId: actor.id,
+          detail: `${boId} WAITING_STOCK (short of ${skuKey} at ${cell.loc.id})`,
+        });
+      } else {
+        this.backorders.get(boId).qty++;
+      }
+    }
+
+    return this.cmdReportShort(actor, supervisor, {
+      taskId: null,
+      qtyFound: 0,
+      cell,
+      skuKey,
+      simTime,
+      verbalOnly,
+    });
+  }
+
+  // Supervisor releases a wave's Sales Orders (SO -> OPEN) and creates a PickBatch + PickTasks.
+  releaseWaveBatch({ waveId, orderIds, stops, actor, supervisor, simTime, channelForOrder = null }) {
+    const batchId = "B-" + (++this.ids.batch);
+    const distinctOrders = [...new Set(orderIds.map(String))];
+    const soRecords = [];
+
+    for (const soId of distinctOrders) {
+      let so = this.salesOrders.get(soId);
+      if (!so) {
+        const channel = channelForOrder ? channelForOrder(soId) : "b2b";
+        so = {
+          id: soId,
+          waveId: String(waveId),
+          channel,
+          bay: channel === "ecom" ? "A" : "B",
+          status: SO_STATUS.OPEN,
+          lines: [],
+          orderedQty: 0,
+          pickedQty: 0,
+          shortQty: 0,
+          packedQty: 0,
+          misPicked: false,
+          createdAt: simTime,
+          releasedAt: simTime,
+          pickedAt: null,
+          packedAt: null,
+          shippedAt: null,
+          dueAt: simTime + (this.config.orderSlaSeconds || 1800),
+          isBackorder: false,
+          parentSoId: null,
+        };
+        this.salesOrders.set(soId, so);
+        this.metrics.ordersReleased++;
+      }
+      soRecords.push(so);
+    }
+
+    const taskIds = [];
+    const stopTaskMap = new Map();
+    for (let i = 0; i < stops.length; i++) {
+      const s = stops[i];
+      const soId = String(s.orderId || ("W" + waveId));
+      const so = this.salesOrders.get(soId);
+      if (so) {
+        so.orderedQty++;
+        so.lines.push({ skuKey: s.cell.key, qtyOrdered: 1, qtyPicked: 0, qtyShort: 0 });
+      }
+      const taskId = "T-" + (++this.ids.task);
+      const task = {
+        id: taskId,
+        batchId,
+        soId,
+        skuKey: s.cell.key,
+        locId: s.loc.id,
+        cellIndex: s.cell.index,
+        qtyRequired: 1,
+        qtyPicked: 0,
+        status: TASK_STATUS.PENDING,
+        sequence: i + 1,
+      };
+      this.pickTasks.set(taskId, task);
+      taskIds.push(taskId);
+      stopTaskMap.set(i, taskId);
+    }
+
+    const batch = {
+      id: batchId,
+      waveId: String(waveId),
+      actorId: actor.id,
+      status: BATCH_STATUS.IN_PROGRESS,
+      taskIds,
+      orderIds: distinctOrders,
+      createdAt: simTime,
+      completedAt: null,
+    };
+    this.pickBatches.set(batchId, batch);
+
+    this.bus.logCommand({
+      simTime,
+      actorId: supervisor.id,
+      role: supervisor.role,
+      deviceId: supervisor.deviceId,
+      channel: supervisor.deviceType,
+      command: "release_wave",
+      payload: { waveId, batchId, orders: distinctOrders.length, tasks: taskIds.length, assignedTo: actor.id },
+      ok: true,
+    });
+    this.bus.logEvent({
+      simTime,
+      type: "task.created",
+      layer: "info",
+      entityType: "pick_batch",
+      entityId: batchId,
+      actorId: supervisor.id,
+      deviceId: supervisor.deviceId,
+      detail: `Wave #${waveId} (${distinctOrders.length} SOs, ${taskIds.length} tasks) assigned to ${actor.id}`,
+    });
+
+    return { batchId, stopTaskMap };
+  }
+
+  // Device command: scan(barcode). Sentry returns 400 on wrong-item scan with no state change.
+  cmdScan(actor, { expectedSku, forceWrong = false, simTime }) {
+    if (forceWrong) {
+      this.metrics.wrongScans++;
+      this.bus.logCommand({
+        simTime,
+        actorId: actor.id,
+        role: actor.role,
+        deviceId: actor.deviceId,
+        channel: actor.activeChannel || actor.deviceType,
+        command: "scan",
+        payload: { expectedSku, scanned: "WRONG-BARCODE" },
+        ok: false,
+        error: "400 Wrong item scanned",
+      });
+      return { ok: false, retryDelay: 2.4, error: "Wrong item scanned" };
+    }
+    this.bus.logCommand({
+      simTime,
+      actorId: actor.id,
+      role: actor.role,
+      deviceId: actor.deviceId,
+      channel: actor.activeChannel || actor.deviceType,
+      command: "scan",
+      payload: { sku: expectedSku },
+      ok: true,
+    });
+    return { ok: true, retryDelay: 0 };
+  }
+
+  // Device command: confirm(taskId, qty). Supports immediate RF confirmation OR delayed/paper batching.
+  cmdConfirmPick(actor, { taskId, qty = 1, cell, simTime, delayed = false }) {
+    const channel = actor.activeChannel || actor.deviceType;
+    if (delayed || channel === DEVICE_TYPES.PAPER_LIST) {
+      this.metrics.delayedConfirmations++;
+      if (!this.delayedConfirms.has(actor.id)) this.delayedConfirms.set(actor.id, []);
+      this.delayedConfirms.get(actor.id).push({ taskId, qty, cell, channel });
+      return { ok: true, queued: true };
+    }
+    return this._applyConfirmPick(actor, { taskId, qty, cell, simTime, channel });
+  }
+
+  _applyConfirmPick(actor, { taskId, qty, cell, simTime, channel }) {
+    const task = this.pickTasks.get(taskId);
+    if (task && task.status === TASK_STATUS.PENDING) {
+      task.qtyPicked = qty;
+      task.status = TASK_STATUS.PICKED;
+      const so = this.salesOrders.get(task.soId);
+      if (so) so.pickedQty += qty;
+    }
+    if (cell) this.adjustSystemQty(cell, -qty);
+    this.bus.logCommand({
+      simTime,
+      actorId: actor.id,
+      role: actor.role,
+      deviceId: actor.deviceId,
+      channel,
+      command: "confirm",
+      payload: { taskId, qty, locId: cell?.loc?.id },
+      ok: true,
+    });
+    this.bus.logEvent({
+      simTime,
+      type: "pick.confirmed",
+      layer: "info",
+      entityType: "pick_task",
+      entityId: taskId || "",
+      actorId: actor.id,
+      deviceId: actor.deviceId,
+      detail: `Confirmed ${qty}x ${cell?.key || ""} at ${cell?.loc?.id || ""} via ${channel}`,
+    });
+    return { ok: true };
+  }
+
+  // Flush delayed aisle-end RF confirmations or paper-fallback entries into the WMS.
+  flushDelayedConfirmations(actor, simTime) {
+    const list = this.delayedConfirms.get(actor.id);
+    if (!list || !list.length) return 0;
+    const items = list.splice(0, list.length);
+    for (const item of items) {
+      this._applyConfirmPick(actor, { ...item, simTime });
+    }
+    return items.length;
+  }
+
+  // Device command: short(taskId, qtyFound).
+  // Per Sentry: on-hand drops ONLY by qtyFound (missing units stay as phantom stock until cycle count!).
+  // Sends a supervisor message and schedules a cycle count for the bin.
+  cmdReportShort(actor, supervisor, { taskId, qtyFound = 0, cell, skuKey, simTime, verbalOnly = false }) {
+    const task = this.pickTasks.get(taskId);
+    if (task) {
+      task.qtyPicked = qtyFound;
+      task.status = TASK_STATUS.SHORT;
+      const so = this.salesOrders.get(task.soId);
+      if (so) {
+        so.pickedQty += qtyFound;
+        so.shortQty += Math.max(0, task.qtyRequired - qtyFound);
+      }
+    }
+    if (cell && qtyFound > 0) this.adjustSystemQty(cell, -qtyFound);
+
+    const locId = cell ? cell.loc.id : (task ? task.locId : "UNSLOTTED");
+    const key = skuKey || (cell ? cell.key : (task ? task.skuKey : ""));
+
+    if (verbalOnly) {
+      // Verbal/radio report: stays off-system until supervisor enters it
+      const msg = this.bus.sendMessage({
+        simTime,
+        fromActor: actor.id,
+        toActor: supervisor.id,
+        deviceId: actor.deviceId,
+        channel: DEVICE_TYPES.VOICE_RADIO,
+        type: "short_at_bin",
+        subject: `Short at ${locId} (${key}) — radio report`,
+        payload: { taskId, locId, cell, skuKey: key },
+      });
+      this.verbalPending.push({ msgId: msg.id, taskId, cell, skuKey: key, createdAt: simTime });
+      return { ok: true, verbalOnly: true };
+    }
+
+    this.bus.logCommand({
+      simTime,
+      actorId: actor.id,
+      role: actor.role,
+      deviceId: actor.deviceId,
+      channel: actor.activeChannel || actor.deviceType,
+      command: "short",
+      payload: { taskId, qtyFound, locId },
+      ok: true,
+    });
+    this.bus.logEvent({
+      simTime,
+      type: "pick.short",
+      layer: "info",
+      entityType: "pick_task",
+      entityId: taskId || locId,
+      actorId: actor.id,
+      deviceId: actor.deviceId,
+      detail: `Short at ${locId} (${key}), found ${qtyFound}`,
+    });
+
+    const msg = this.bus.sendMessage({
+      simTime,
+      fromActor: actor.id,
+      toActor: supervisor.id,
+      deviceId: actor.deviceId,
+      channel: actor.activeChannel || actor.deviceType,
+      type: "short_at_bin",
+      subject: `Short at ${locId} (${key})`,
+      payload: { taskId, locId, skuKey: key },
+    });
+
+    // Queue a cycle count if this bin exists
+    if (cell) this.createCycleCount(cell, simTime, msg.id);
+    return { ok: true };
+  }
+
+  createCycleCount(cell, simTime, triggerMsgId = null) {
+    const cid = cellId(cell);
+    for (const cc of this.cycleCounts.values()) {
+      if (cc.cellId === cid && cc.status === CYCLE_COUNT_STATUS.PENDING) return cc;
+    }
+    const ccId = "CC-" + (++this.ids.cc);
+    const cc = {
+      id: ccId,
+      cellId: cid,
+      cell,
+      locId: cell.loc.id,
+      skuKey: cell.key,
+      systemQty: this.getSystemQty(cell),
+      countedQty: null,
+      variance: 0,
+      status: CYCLE_COUNT_STATUS.PENDING,
+      triggerMsgId,
+      createdAt: simTime,
+      completedAt: null,
+    };
+    this.cycleCounts.set(ccId, cc);
+    this.metrics.cycleCountsCreated++;
+    return cc;
+  }
+
+  // Execute a cycle count comparing TRUE physical stock against SYSTEM stock; variance becomes PENDING adjustment.
+  cmdCycleCount(actor, ccId, simTime) {
+    const cc = this.cycleCounts.get(ccId);
+    if (!cc || cc.status !== CYCLE_COUNT_STATUS.PENDING) return null;
+    const trueQty = cc.cell.qty;
+    const sysQty = this.getSystemQty(cc.cell);
+    cc.systemQty = sysQty;
+    cc.countedQty = trueQty;
+    cc.variance = trueQty - sysQty;
+    cc.completedAt = simTime;
+    cc.status = cc.variance === 0 ? CYCLE_COUNT_STATUS.COMPLETED : CYCLE_COUNT_STATUS.VARIANCE;
+    this.metrics.cycleCountsCompleted++;
+
+    if (cc.variance !== 0) {
+      const adjId = "ADJ-" + (++this.ids.adj);
+      const adj = {
+        id: adjId,
+        ccId: cc.id,
+        cell: cc.cell,
+        locId: cc.locId,
+        skuKey: cc.skuKey,
+        delta: cc.variance,
+        reason: ADJUSTMENT_REASON.CYCLE_COUNT,
+        status: ADJUSTMENT_STATUS.PENDING,
+        createdBy: actor.id,
+        approvedBy: null,
+        createdAt: simTime,
+      };
+      this.adjustments.set(adjId, adj);
+      this.bus.logEvent({
+        simTime,
+        type: "cycle_count.variance",
+        layer: "info",
+        entityType: "cycle_count",
+        entityId: cc.id,
+        actorId: actor.id,
+        detail: `${cc.locId} variance ${cc.variance >= 0 ? "+" : ""}${cc.variance} (sys ${sysQty} vs true ${trueQty}) -> ${adjId} PENDING`,
+      });
+      return adj;
+    }
+    return null;
+  }
+
+  // Supervisor approves a pending adjustment (reconciling SYSTEM stock to TRUE stock).
+  cmdApproveAdjustment(supervisor, adjId, simTime) {
+    const adj = this.adjustments.get(adjId);
+    if (!adj || adj.status !== ADJUSTMENT_STATUS.PENDING) return false;
+    adj.status = ADJUSTMENT_STATUS.APPROVED;
+    adj.approvedBy = supervisor.id;
+    this.adjustSystemQty(adj.cell, adj.delta);
+    this.metrics.adjustmentsApproved++;
+    this.bus.recordSupervisorIntervention(
+      simTime,
+      supervisor.id,
+      "approve_adjustment",
+      `Approved ${adjId} (${adj.reason}, ${adj.delta >= 0 ? "+" : ""}${adj.delta}) at ${adj.locId}`
+    );
+    return true;
+  }
+
+  // Record a damaged unit discovered during picking/packing -> DAMAGE adjustment.
+  cmdDamageAdjustment(actor, supervisor, cell, simTime) {
+    this.metrics.damageEvents++;
+    const adjId = "ADJ-" + (++this.ids.adj);
+    const adj = {
+      id: adjId,
+      cell,
+      locId: cell.loc.id,
+      skuKey: cell.key,
+      delta: -1,
+      reason: ADJUSTMENT_REASON.DAMAGE,
+      status: ADJUSTMENT_STATUS.PENDING,
+      createdBy: actor.id,
+      approvedBy: null,
+      createdAt: simTime,
+    };
+    this.adjustments.set(adjId, adj);
+    this.bus.sendMessage({
+      simTime,
+      fromActor: actor.id,
+      toActor: supervisor.id,
+      deviceId: actor.deviceId,
+      channel: actor.deviceType,
+      type: "damage_reported",
+      subject: `Damaged unit at ${cell.loc.id} (${cell.key})`,
+      payload: { adjId, locId: cell.loc.id },
+    });
+    return adj;
+  }
+
+  // Complete a pick batch: flush delayed/paper confirms, enforce silent-shortfall guard,
+  // transition SOs to PICKED, and spawn -BO backorders in WAITING_STOCK for any short lines.
+  cmdCompleteBatch(actor, batchId, simTime) {
+    this.flushDelayedConfirmations(actor, simTime);
+    const batch = this.pickBatches.get(batchId);
+    if (!batch || batch.status === BATCH_STATUS.COMPLETED || batch.status === BATCH_STATUS.CANCELLED) return;
+    batch.status = BATCH_STATUS.COMPLETED;
+    batch.completedAt = simTime;
+
+    for (const soId of batch.orderIds) {
+      const so = this.salesOrders.get(soId);
+      if (!so) continue;
+      if (so.pickedQty > 0 && so.status === SO_STATUS.OPEN) {
+        so.status = SO_STATUS.PICKED;
+        so.pickedAt = simTime;
+        this.metrics.ordersPicked++;
+      }
+      if (so.shortQty > 0) {
+        const boId = `${soId}-BO`;
+        if (!this.backorders.has(boId)) {
+          const shortTask = batch.taskIds
+            .map((id) => this.pickTasks.get(id))
+            .find((t) => t && t.soId === soId && t.status === TASK_STATUS.SHORT);
+          const bo = {
+            id: boId,
+            parentSoId: soId,
+            skuKey: shortTask ? shortTask.skuKey : (so.lines[0]?.skuKey || ""),
+            qty: so.shortQty,
+            status: SO_STATUS.WAITING_STOCK,
+            createdAt: simTime,
+            releasedAt: null,
+          };
+          this.backorders.set(boId, bo);
+          this.metrics.backordersCreated++;
+          this.bus.logEvent({
+            simTime,
+            type: "backorder.created",
+            layer: "info",
+            entityType: "sales_order",
+            entityId: boId,
+            actorId: actor.id,
+            detail: `${boId} WAITING_STOCK (${bo.qty} short of ${bo.skuKey})`,
+          });
+        }
+      }
+    }
+
+    this.bus.logEvent({
+      simTime,
+      type: "task.completed",
+      layer: "info",
+      entityType: "pick_batch",
+      entityId: batchId,
+      actorId: actor.id,
+      deviceId: actor.deviceId,
+      detail: `Batch ${batchId} completed (${batch.orderIds.length} SOs)`,
+    });
+  }
+
+  // Cancel / revert a pick batch: tasks -> SKIPPED / RELEASED, system stock returned when put-back completes.
+  cmdCancelBatch(actor, supervisor, batchId, returnedCells, simTime) {
+    const batch = this.pickBatches.get(batchId);
+    if (!batch || batch.status !== BATCH_STATUS.IN_PROGRESS) return;
+    batch.status = BATCH_STATUS.CANCELLED;
+    this.metrics.batchCancels++;
+    for (const tid of batch.taskIds) {
+      const t = this.pickTasks.get(tid);
+      if (!t) continue;
+      t.status = t.status === TASK_STATUS.PICKED ? TASK_STATUS.RELEASED : TASK_STATUS.SKIPPED;
+    }
+    for (const cell of returnedCells) {
+      this.adjustSystemQty(cell, 1);
+    }
+    this.bus.recordSupervisorIntervention(
+      simTime,
+      supervisor.id,
+      "cancel_batch",
+      `Cancelled batch ${batchId}; ${returnedCells.length} units put back to shelf`
+    );
+  }
+
+  // Inbound PO receive -> Staging bin -> emit receipt.completed -> run backorder matcher.
+  cmdReceivePo(receiver, { skuPairs, varianceShort = 0, simTime }) {
+    const poId = "PO-" + (++this.ids.po);
+    const totalExpected = skuPairs.reduce((s, x) => s + x.qty, 0);
+    const actualTotal = Math.max(0, totalExpected - varianceShort);
+    const status = varianceShort > 0 ? PO_STATUS.PARTIAL : PO_STATUS.RECEIVED;
+    if (varianceShort > 0) this.metrics.receivingVariances++;
+
+    const po = {
+      id: poId,
+      status,
+      expectedQty: totalExpected,
+      receivedQty: actualTotal,
+      lines: skuPairs.map((x) => ({ skuKey: x.skuKey, qtyOrdered: x.qty, qtyReceived: x.qty })),
+      createdAt: simTime,
+      receivedAt: simTime,
+    };
+    this.purchaseOrders.set(poId, po);
+
+    for (const { skuKey, qty } of skuPairs) {
+      this.stagingBin.set(skuKey, (this.stagingBin.get(skuKey) || 0) + qty);
+    }
+
+    this.bus.logCommand({
+      simTime,
+      actorId: receiver.id,
+      role: receiver.role,
+      deviceId: receiver.deviceId,
+      channel: receiver.deviceType,
+      command: "receive_po",
+      payload: { poId, status, expected: totalExpected, received: actualTotal },
+      ok: true,
+    });
+    this.bus.logEvent({
+      simTime,
+      type: "receipt.completed",
+      layer: "info",
+      entityType: "purchase_order",
+      entityId: poId,
+      actorId: receiver.id,
+      deviceId: receiver.deviceId,
+      detail: `${poId} ${status} (${actualTotal} pairs into Staging)`,
+    });
+    return po;
+  }
+
+  // Put-away from Staging into target reserve or face cells, updating SYSTEM stock & releasing matching backorders.
+  cmdPutaway(actor, { cellsAndAdds, simTime }) {
+    const touchedSkus = new Set();
+    let total = 0;
+    for (const { cell, add } of cellsAndAdds) {
+      if (add <= 0) continue;
+      const curStg = this.stagingBin.get(cell.key) || 0;
+      this.stagingBin.set(cell.key, Math.max(0, curStg - add));
+      this.adjustSystemQty(cell, add);
+      touchedSkus.add(cell.key);
+      total += add;
+    }
+    this.bus.logEvent({
+      simTime,
+      type: "putaway.completed",
+      layer: "info",
+      entityType: "transfer",
+      entityId: "PUTAWAY",
+      actorId: actor.id,
+      deviceId: actor.deviceId,
+      detail: `Put-away ${total} pairs across ${cellsAndAdds.length} bins`,
+    });
+
+    // Backorder matcher: WAITING_STOCK -> OPEN when stock arrives for that SKU
+    for (const bo of this.backorders.values()) {
+      if (bo.status === SO_STATUS.WAITING_STOCK && touchedSkus.has(bo.skuKey)) {
+        bo.status = SO_STATUS.OPEN;
+        bo.releasedAt = simTime;
+        this.metrics.backordersReleased++;
+        this.bus.logEvent({
+          simTime,
+          type: "backorder.released",
+          layer: "info",
+          entityType: "sales_order",
+          entityId: bo.id,
+          actorId: "SYS",
+          detail: `${bo.id} WAITING_STOCK -> OPEN after receipt of ${bo.skuKey}`,
+        });
+      }
+    }
+  }
+
+  // Reserve -> Pick-face bin transfer (mapped to /api/transfers/move in Phase 6B).
+  cmdReplenishTransfer(actor, { source, targetDeltas, simTime }) {
+    let total = 0;
+    for (const { target, pairs } of targetDeltas) {
+      if (pairs <= 0) continue;
+      this.adjustSystemQty(source, -pairs);
+      this.adjustSystemQty(target, pairs);
+      total += pairs;
+    }
+    this.bus.logCommand({
+      simTime,
+      actorId: actor.id,
+      role: actor.role,
+      deviceId: actor.deviceId,
+      channel: actor.deviceType,
+      command: "transfer_move",
+      payload: { from: source.loc.id, pairs: total },
+      ok: true,
+    });
+    if (total > 0) {
+      for (const bo of this.backorders.values()) {
+        if (bo.status === SO_STATUS.WAITING_STOCK && bo.skuKey === source.key) {
+          bo.status = SO_STATUS.OPEN;
+          bo.releasedAt = simTime;
+          this.metrics.backordersReleased++;
+          this.bus.logEvent({
+            simTime,
+            type: "backorder.released",
+            layer: "info",
+            entityType: "sales_order",
+            entityId: bo.id,
+            actorId: "SYS",
+            detail: `${bo.id} WAITING_STOCK -> OPEN after replenishment of ${source.key}`,
+          });
+        }
+      }
+    }
+  }
+
+  // Packing PC verify & complete: catches physical mis-picks, transitions SO -> PACKED.
+  cmdPackVerify(packer, supervisor, { soId, count, misPicked = false, simTime }) {
+    const so = this.salesOrders.get(String(soId));
+    if (misPicked) {
+      this.metrics.misPicksCaught++;
+      this.bus.logCommand({
+        simTime,
+        actorId: packer.id,
+        role: packer.role,
+        deviceId: packer.deviceId,
+        channel: DEVICE_TYPES.PACK_PC,
+        command: "pack_verify",
+        payload: { soId, count },
+        ok: false,
+        error: "400 Mis-pick caught at packing verify",
+      });
+      this.bus.sendMessage({
+        simTime,
+        fromActor: packer.id,
+        toActor: supervisor.id,
+        deviceId: packer.deviceId,
+        channel: DEVICE_TYPES.PACK_PC,
+        type: "mispick_return",
+        subject: `Mis-pick caught on SO #${soId}; returning item for re-pick`,
+        payload: { soId },
+      });
+    }
+    if (so) {
+      so.packedQty += count;
+      if (so.status !== SO_STATUS.PACKED && so.status !== SO_STATUS.SHIPPED) {
+        so.status = SO_STATUS.PACKED;
+        so.packedAt = simTime;
+        this.metrics.ordersPacked++;
+      }
+    }
+    this.bus.logEvent({
+      simTime,
+      type: "pack.confirmed",
+      layer: "info",
+      entityType: "sales_order",
+      entityId: soId,
+      actorId: packer.id,
+      deviceId: packer.deviceId,
+      detail: `SO #${soId} verified & packed (${count} boxes)`,
+    });
+  }
+
+  // Ship fulfill: PACKED -> SHIPPED, records order cycle time & on-time SLA compliance.
+  cmdShipFulfill(shipper, { orderIds, carrier = "CARRIER-B", simTime }) {
+    for (const oid of orderIds) {
+      const so = this.salesOrders.get(String(oid));
+      if (!so || so.status === SO_STATUS.SHIPPED) continue;
+      so.status = SO_STATUS.SHIPPED;
+      so.shippedAt = simTime;
+      this.metrics.ordersShipped++;
+      const cycle = Math.max(0, simTime - so.releasedAt);
+      this.metrics.cycleTimeSum += cycle;
+      this.metrics.cycleTimeCount++;
+      if (simTime <= so.dueAt) this.metrics.ordersOnTime++;
+      this.bus.logEvent({
+        simTime,
+        type: "ship.confirmed",
+        layer: "info",
+        entityType: "sales_order",
+        entityId: oid,
+        actorId: shipper.id,
+        deviceId: shipper.deviceId,
+        detail: `SO #${oid} SHIPPED via ${carrier} (cycle ${cycle.toFixed(0)}s)`,
+      });
+    }
+  }
+
+  // Compare SYSTEM stock vs TRUE physical stock across all locations -> Inventory Accuracy KPI.
+  computeInventoryAccuracy() {
+    let totalLocs = 0;
+    let exactLocs = 0;
+    let totalTrueUnits = 0;
+    let totalAbsDrift = 0;
+    let driftBins = 0;
+
+    for (const cells of this.trueInventory.locations.values()) {
+      totalLocs++;
+      let locTrue = 0;
+      let locSys = 0;
+      for (const c of cells) {
+        const sys = this.getSystemQty(c);
+        locTrue += c.qty;
+        locSys += sys;
+        totalTrueUnits += c.qty;
+        totalAbsDrift += Math.abs(sys - c.qty);
+      }
+      if (locTrue === locSys) exactLocs++;
+      else driftBins++;
+    }
+
+    return {
+      locationAccuracyPct: totalLocs > 0 ? +((100 * exactLocs) / totalLocs).toFixed(2) : 100,
+      unitAccuracyPct: totalTrueUnits > 0 ? +(Math.max(0, 100 * (1 - totalAbsDrift / totalTrueUnits))).toFixed(2) : 100,
+      driftBins,
+      driftUnits: totalAbsDrift,
+      totalLocations: totalLocs,
+    };
+  }
+
+  openBackordersCount() {
+    let n = 0;
+    for (const bo of this.backorders.values()) {
+      if (bo.status === SO_STATUS.WAITING_STOCK) n++;
+    }
+    return n;
+  }
+
+  // Narrow seam methods aligned with Phase 6B WmsAdapter (src/core/sim/wms/LocalWms.js / SentryWms.js)
+  createWave(args) { return this.releaseWaveBatch(args); }
+  nextTask(batchId) {
+    const b = this.pickBatches.get(batchId);
+    if (!b) return null;
+    return b.taskIds.map((id) => this.pickTasks.get(id)).find((t) => t && t.status === TASK_STATUS.PENDING) || null;
+  }
+  confirmPick(actor, args) { return this.cmdConfirmPick(actor, args); }
+  reportShort(actor, supervisor, args) { return this.cmdReportShort(actor, supervisor, args); }
+  transfer(actor, args) { return this.cmdReplenishTransfer(actor, args); }
+  receive(receiver, args) { return this.cmdReceivePo(receiver, args); }
+  packVerify(packer, supervisor, args) { return this.cmdPackVerify(packer, supervisor, args); }
+  packComplete(packer, supervisor, args) { return this.cmdPackVerify(packer, supervisor, args); }
+  ship(shipper, args) { return this.cmdShipFulfill(shipper, args); }
+
+  // Per-channel KPIs (omnichannel: inferred e-com parcel vs B2B store replenishment).
+  computeChannelKpis(simTime = 0) {
+    const hours = Math.max(1e-6, simTime / 3600);
+    const make = () => ({ orders: 0, lines: 0, packedUnits: 0, shipped: 0, onTime: 0, cycleSum: 0 });
+    const acc = { ecom: make(), b2b: make() };
+    for (const so of this.salesOrders.values()) {
+      const ch = so.channel === "ecom" ? acc.ecom : acc.b2b;
+      ch.orders++;
+      ch.lines += so.orderedQty;
+      ch.packedUnits += so.packedQty;
+      if (so.status === SO_STATUS.SHIPPED) {
+        ch.shipped++;
+        if (so.shippedAt <= so.dueAt) ch.onTime++;
+        ch.cycleSum += Math.max(0, so.shippedAt - so.releasedAt);
+      }
+    }
+    const fmt = (c) => ({
+      orders: c.orders,
+      lines: c.lines,
+      shipped: c.shipped,
+      onTimePct: c.shipped ? +((100 * c.onTime) / c.shipped).toFixed(1) : 100,
+      orderCycleTimeAvg: c.shipped ? +(c.cycleSum / c.shipped).toFixed(1) : 0,
+      packUnitsPerHour: +(c.packedUnits / hours).toFixed(1),
+    });
+    return { ecom: fmt(acc.ecom), b2b: fmt(acc.b2b) };
+  }
+}
+
+module.exports = { InformationLayer, cellId };

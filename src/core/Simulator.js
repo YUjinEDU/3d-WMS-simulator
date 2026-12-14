@@ -31,7 +31,7 @@ import {
 } from "three";
 
 import { OrbitControls } from "../lib/OrbitControls.js";
-import { OBJLoader } from "../lib/OBJLoader.js";
+import { createHumanPicker } from "./footwear/human";
 
 const helvetikerFont = require('../static/helvetiker.json')
 const util = require("../util");
@@ -903,55 +903,19 @@ class Simulator {
 
   loadCollectorGuys() {
     if (this.origGuyObject || this.optGuyObject) return;
-    const guySize = 0.028;
+    // Use procedural rigged human (human.js) instead of legacy unlicensed collector_guy.obj
+    const scale = 2.6;
+    const orig = createHumanPicker(1); // amber vest for original route
+    const opt = createHumanPicker(2);  // blue vest for optimized route
+    orig.updatePose({ mode: "walk", stride: 0 });
+    opt.updatePose({ mode: "walk", stride: 0.4 });
+    this.origGuyObject = orig.group;
+    this.optGuyObject = opt.group;
 
-    const onLoad = (obj) => {
-      const objLoader = new OBJLoader(null);
-      this.origGuyObject = objLoader.parse(obj);
-      this.optGuyObject = objLoader.parse(obj);
-
-      this.optGuyObject.traverse(function (obj) {
-        if (obj.isMesh) {
-          obj.material = new MeshLambertMaterial({ color: 0x0000aa })
-        }
-      });
-
-      this.origGuyObject.traverse(function (obj) {
-        if (obj.isMesh) {
-          obj.material = new MeshLambertMaterial({ color: 0xaa0000 })
-        }
-      });
-
-      this.optGuyObject.scale.set(guySize, guySize, guySize);
-      this.optGuyObject.position.x = this.size.x / 2 - 7;
-      this.optGuyObject.position.y = 0;
-      this.optGuyObject.position.z = -this.size.y / 2 - 4;
-
-      this.origGuyObject.scale.set(guySize, guySize, guySize);
-      this.origGuyObject.position.x = this.size.x / 2 - 7;
-      this.origGuyObject.position.y = 0;
-      this.origGuyObject.position.z = -this.size.y / 2 - 4;
-
-      console.log("Models are loaded")
-
-    }
-
-    const onProgress = (progress) => {
-      const percent = Math.floor(progress.loaded / progress.total * 100);
-      console.log(`Model is loading... ${percent}%`)
-    }
-
-    const onError = (error) => {
-      console.log('Model not loaded');
-      console.log(error);
-    }
-
-    const loader = new FileLoader();
-    loader.load('./collector_guy.obj',
-      onLoad,
-      onProgress,
-      onError,
-    );
+    this.optGuyObject.scale.set(scale, scale, scale);
+    this.optGuyObject.position.set(this.size.x / 2 - 7, 0, -this.size.y / 2 - 4);
+    this.origGuyObject.scale.set(scale, scale, scale);
+    this.origGuyObject.position.set(this.size.x / 2 - 7, 0, -this.size.y / 2 - 4);
   }
 
   isRoutingWorking() {

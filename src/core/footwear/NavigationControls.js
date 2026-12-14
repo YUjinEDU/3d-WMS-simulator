@@ -215,8 +215,11 @@ export default class NavigationControls {
       this.orbit.enabled = false;
       if (this.bounds && !this.followAgent) {
         const aspect = (this.dom.clientWidth || 1400) / Math.max(1, this.dom.clientHeight || 900);
-        this.topCenter.set((this.bounds.west + this.bounds.east) / 2, 0, (this.bounds.north + this.bounds.south) / 2);
-        this.topHalfH = Math.max((this.bounds.south - this.bounds.north) * 0.54, ((this.bounds.east - this.bounds.west) * 0.54) / Math.max(0.5, aspect));
+        // Frame the hall squarely in the open viewport (slight +X center shift offsets the right-hand HUD panel)
+        const spanZ = this.bounds.south - this.bounds.north;
+        const spanX = this.bounds.east - this.bounds.west;
+        this.topCenter.set((this.bounds.west + this.bounds.east) / 2 + 2.5, 0, (this.bounds.north + this.bounds.south) / 2);
+        this.topHalfH = Math.max(spanZ * 0.52, (spanX * 0.52) / Math.max(0.5, aspect));
       }
       this.mode = "top";
       this.syncOrtho();

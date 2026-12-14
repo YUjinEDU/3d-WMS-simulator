@@ -16,9 +16,6 @@ module.exports = {
           from: "./src/static/index.html", to: "index.html"
         },
         {
-          from: "./src/static/collector_guy.obj", to: "collector_guy.obj"
-        },
-        {
           from: "./src/static/styles.css", to: "styles.css"
         },
       ]
