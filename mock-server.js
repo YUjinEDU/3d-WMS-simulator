@@ -71,6 +71,13 @@ try {
   console.log("data/footwear.json not found - run scripts/convert_footwear.py to add the footwear depots");
 }
 const FOOTWEAR_PREFIX = "FOOTWEAR-";
+let footwearCad = null;
+try {
+  footwearCad = require("./data/cad_layout.json");
+} catch (e) {
+  console.log("data/cad_layout.json not found - the footwear scene falls back to a schematic shell");
+}
+
 const footwearStrategy = (depotId) =>
   footwear && depotId && depotId.startsWith(FOOTWEAR_PREFIX)
     ? footwear.strategies[depotId.slice(FOOTWEAR_PREFIX.length)]
@@ -91,6 +98,7 @@ function footwearLayout(strategy, depotId) {
       unmappedIds: footwear.report.strategyIdsWithoutCoordinates[depotId.slice(FOOTWEAR_PREFIX.length)],
       depth: footwear.depth,
       supportPoints: footwear.supportPoints,
+      cad: footwearCad, // building plan + rack calibration from the dataset CAD (scripts/extract_cad.py)
       maxPicks: Math.max(...footwear.locations.map((l) => l.picks)),
       refs: footwear.refs, // cells reference products by index into this list
     },

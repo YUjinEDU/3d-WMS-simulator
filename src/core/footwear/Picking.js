@@ -1,5 +1,6 @@
 ﻿import { BoxGeometry, Group, Mesh, MeshLambertMaterial, SphereGeometry, Vector3 } from "three";
 import { pick } from "./inventory";
+import { FACE_DEPTH } from "./layout";
 import { makeTrolley } from "./props";
 import { cardboardTexture } from "./textures";
 
@@ -86,7 +87,7 @@ export default class Picking {
     this.route.unshift(this.rig.position.clone());
     this.route.push(new Vector3(slot.x, 0, z));
     // Leave the support line for the last metre beside the rack.
-    this.route.push(new Vector3(slot.x, 0, loc.sz + loc.facing * 1.6));
+    this.route.push(new Vector3(slot.x, 0, loc.rackZ + loc.facing * (FACE_DEPTH + 0.45)));
     this.step = 1;
     this.status.textContent = "Picking " + loc.id + " · simulated";
     this.parcel.material.color.copy(w.cartonColor(loc, slot, this.cell.index));

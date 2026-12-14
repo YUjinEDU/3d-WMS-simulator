@@ -15,7 +15,7 @@ for (const [name, strategy] of Object.entries(data.strategies)) {
     const expected = repeated.locations.get(id);
     assert(cells.every((cell,i) => cell.qty === expected[i].qty));
     const cases = cells.reduce((sum,c) => sum + Math.ceil(c.qty/6), 0);
-    if (cells[0].loc.level > 2) assert(cases <= 48);
+    if (cells[0].loc.level > 2) assert(cases <= 28);
   }
   let lines = 0, count = 0;
   for (const [, time, ids] of waves) {
@@ -38,8 +38,8 @@ for (const [name, strategy] of Object.entries(data.strategies)) {
   for (const cells of state.locations.values())
     for (const c of cells) assert(c.qty >= 0 && c.qty <= c.max);
   assert.equal(state.kpi.filled + state.kpi.short, lines);
-  assert.equal(state.levels[0].max, 846 * 54);
-  assert.equal(state.levels[2].max, 300 * 288);
+  assert.equal(state.levels[0].max, 846 * 36);
+  assert.equal(state.levels[2].max, 300 * 28 * 6);
   console.log(name, date || "all dates", count, "waves", lines, "lines", JSON.stringify(state.kpi),
     "fill %", state.levels.map(l => (100*l.qty/l.max).toFixed(1)));
 }

@@ -9,10 +9,12 @@ function createInventory(locs, refs, demand, seed = 9173) {
     const reserve = loc.level > 2;
     const cells = loc.cells.map(([r, size], index) => {
       const key = refs[r] + "|" + size;
-      const max = reserve ? (index < 12 ? 18 : 12) : 3;
+      // CAD capacity (see layout.js): a pick-face cell is one lane 2 boxes deep; a reserve face holds
+      // 28 cases, two positions for cells 0-9 and one for cells 10-17.
+      const max = reserve ? (index < 10 ? 2 : 1) * 6 : 2;
       const heat = Math.min(1, Math.log1p(demand[key] || 0) / 7);
       const fill = 0.15 + heat * 0.45 + random() * 0.55;
-      const qty = Math.min(max, Math.floor(fill * (reserve ? max / 6 + 1 : 4)) * (reserve ? 6 : 1));
+      const qty = Math.min(max, Math.floor(fill * (reserve ? max / 6 + 1 : 3)) * (reserve ? 6 : 1));
       const cell = { key, index, loc, max, qty, initial: qty };
       if (!sku.has(key)) sku.set(key, { face: [], reserve: [] });
       sku.get(key)[reserve ? "reserve" : "face"].push(cell);

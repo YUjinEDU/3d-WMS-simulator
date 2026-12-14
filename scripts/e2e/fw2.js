@@ -47,14 +47,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await ev(`[...document.querySelectorAll('#Depots li')].find(l=>l.textContent==='${depot}').click()`);
   await sleep(10500);
   console.log("counts:", await ev(`(()=>{const w=__wms;const l12=w.locs.filter(l=>l.level<=2).length,l34=w.locs.length-l12;
-    return JSON.stringify({locs:w.locs.length,...w.stock.counts(),maxSmall:l12*54,maxLarge:l34*48,
+    return JSON.stringify({locs:w.locs.length,...w.stock.counts(),maxSmall:l12*36,maxLarge:l34*28,
       calls:w.renderer.info.render.calls,tris:w.renderer.info.render.triangles,colliders:w.nav.colliders.length})})()`));
   console.log(depot, await ev("document.querySelector('.coverage').innerText"));
   assert.equal(await ev("__wms.locs.length"),2292);
   assert.equal(await ev(`__wms.locs.every(l=>{
     const cells=__wms.inventory.locations.get(l.id);
     return l.cartons.length===cells.reduce((sum,c)=>sum+Math.ceil(c.qty/(l.level<=2?1:6)),0)
-      && l.cartons.every(s=>s.y+s.size.h/2<=l.base+l.height+.01 && Math.abs(s.z-l.sz)+s.size.d/2<=.761);
+      && l.cartons.every(s=>s.y+s.size.h/2<=l.base+l.height+.01 && Math.abs(s.z-l.sz)+s.size.d/2<=l.depth/2+.04);
   })`),true);
   await shot("v-overview");
   console.log("SwiftShader 700x450:", await ev("(" + require("./perf").toString() + ")()"));
@@ -77,12 +77,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   console.log("pick:", await ev(`(() => {
     const w=__wms,p=w.picking,t=w.timeline;
     t.reset();
-    const loc=w.locs.find(l=>l.id==="H-10-13");
-    const slot=loc.cartons.find(s=>{
-      const c=w.inventory.locations.get(loc.id)[s.cells[0]];
-      return c.qty===2 && w.inventory.sku.get(c.key).reserve.length;
+    // a full pick-face cell (qty === max) whose SKU has reserve stock; prefer H-10-13
+    const find=l=>l.cartons.find(s=>{
+      const c=w.inventory.locations.get(l.id)[s.cells[0]];
+      return c.qty===c.max && c.max>1 && w.inventory.sku.get(c.key).reserve.some(r=>r.qty>0);
     });
-    if (!slot) return "no matching reserve";
+    const loc=[w.locs.find(l=>l.id==="H-10-13"),...w.locs.filter(l=>l.level<=2)].find(l=>find(l));
+    if (!loc) return "no matching reserve";
+    const slot=find(loc);
+    window.__testLoc=loc.id;
     t.manual({loc,slot});
     for(let i=0;i<500 && p.phase==="outbound";i++) t.update(.1);
     t.update(.85);
@@ -99,7 +102,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     return [w.picking.cell?.qty,w.picking.cell?.loc.pairs,t.service,w.inventory.kpi,w.stock.counts()];
   })()`);
   console.log("depleted:", await advance("t.service || !t.busy"));
-  await search("H-10-13");
+  await search(await ev("window.__testLoc"));
   await shot("v-depleted");
   console.log("forklift:", await advance("t.service==='receive' || !t.busy"));
   await ev(`(()=>{const w=__wms,t=w.timeline;
@@ -109,10 +112,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   })()`);
   await sleep(2200);
   await shot("v-receiving");
-  await search("H-10-13");
+  await search(await ev("window.__testLoc"));
   console.log("refilled:", await advance("!t.busy"));
   await sleep(1500);
-  if (depot === "FOOTWEAR-CLASS-BASED") assert.equal(await ev("__wms.picking.cell.qty"), 3);
+  if (depot === "FOOTWEAR-CLASS-BASED") assert.equal(await ev("__wms.picking.cell.qty === __wms.picking.cell.max"), true);
   await shot("v-refilled");
   console.log("replay/reset:", await ev(`(() => {
     document.querySelector('[data-replay]').click();

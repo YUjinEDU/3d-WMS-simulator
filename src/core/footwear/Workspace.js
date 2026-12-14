@@ -1,5 +1,6 @@
 ﻿import { Vector3 } from "three";
 import Replay from "./Replay";
+import { CASE_CAPACITY, PICK_CAPACITY, SMALL_PER_LARGE } from "./layout";
 import Picking from "./Picking";
 
 export function setupWorkspace(w) {
@@ -59,7 +60,7 @@ export function setupWorkspace(w) {
   return () => {
     const f = w.focus;
     tools.querySelector(".fw_focus").textContent = f ? f.id + " | " + f.pairs +
-      (f.level < 3 ? " / 54 pairs" : " / 288 pairs | " + f.cartons.length + " / 48 cases") : "";
+      (f.level < 3 ? ` / ${PICK_CAPACITY} pairs` : ` / ${CASE_CAPACITY * SMALL_PER_LARGE} pairs | ` + f.cartons.length + ` / ${CASE_CAPACITY} cases`) : "";
     ctx.clearRect(0, 0, 340, 360);
     ctx.fillStyle = "#e1e9ec";
     ctx.fillRect(x(west), z(north), (east - west) * scale, (south - north) * scale);

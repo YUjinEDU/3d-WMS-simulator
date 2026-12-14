@@ -1,5 +1,7 @@
 // The building shell and everything around the racks.
-// Anchored to the paper's Fig. 3: building much wider than the rack blocks, Shipping Bays A/B/C on
+// With the CAD extract (data/cad_layout.json) the hall walls, the three east dock doors and the depth
+// of the south office strip come from the dataset drawing. Without it the shell is schematic, after
+// the paper's Fig. 3: building much wider than the rack blocks, Shipping Bays A/B/C on
 // the right-hand (+X) wall, rooms along the bottom (+Z) wall, open floor in the lower right, single
 // I/O point in the centre (CC-08). Dimensions of the shell, columns, lights, props are illustrative.
 import {
@@ -88,18 +90,17 @@ function batchProps(group, ceiling) {
   });
 }
 
-export function buildBuilding({ bounds, bays, io, aisleSigns }) {
+export function buildBuilding({ bounds, bays, io, aisleSigns, cad }) {
   const group = new Group();
   const ceiling = new Group(); // hidden when the camera is above the roof, so the overview stays clear
   group.add(ceiling);
   const colliders = [];
 
-  const B = {
-    west: bounds.minX - 5,
-    east: bounds.maxX + 20,
-    north: bounds.minZ - 6,
-    south: bounds.maxZ + 12,
-  };
+  // scene z = -plan y (north is -z)
+  const hall = cad && cad.hall;
+  const B = hall
+    ? { west: hall.west, east: hall.east, north: -hall.north, south: -hall.south }
+    : { west: bounds.minX - 5, east: bounds.maxX + 20, north: bounds.minZ - 6, south: bounds.maxZ + 12 };
   const BW = B.east - B.west, BD = B.south - B.north;
   const cx = (B.west + B.east) / 2, cz = (B.north + B.south) / 2;
   const H = WALL_H;
@@ -158,7 +159,9 @@ export function buildBuilding({ bounds, bays, io, aisleSigns }) {
 
   // ---------- structural columns along the walls and in the open east area ----------
   // Approximate wall fractions from Fig. 3 (door centres 106, 133, 160 on y=57..355).
-  const doorZs = [0.165, 0.255, 0.346].map((f) => B.north + BD * f);
+  const doorZs = cad && cad.dockDoors && cad.dockDoors.length
+    ? cad.dockDoors.map((d) => -d.y).sort((a, b) => a - b)
+    : [0.165, 0.255, 0.346].map((f) => B.north + BD * f);
   const cols = [];
   for (let x = B.west + 7.6; x < B.east - 1; x += 7.6) { cols.push({ x, z: B.north + 0.25 }); cols.push({ x, z: B.south - 0.25 }); }
   for (let z = B.north + 7.6; z < B.south - 1; z += 7.6) {
@@ -187,8 +190,9 @@ export function buildBuilding({ bounds, bays, io, aisleSigns }) {
     const r = rowsByZ[k] || (rowsByZ[k] = { x0: Infinity, x1: -Infinity, z: b.z, f: b.facing });
     r.x0 = Math.min(r.x0, b.x0); r.x1 = Math.max(r.x1, b.x1);
   });
-  Object.values(rowsByZ).forEach((r) =>
-    lines.push({ x: (r.x0 + r.x1) / 2, y: 0.005, z: r.z + r.f * (RACK_DEPTH / 2 + 0.15), sx: r.x1 - r.x0, sy: 0.004, sz: 0.07 }));
+  // double-faced racks: a keep-clear line on both faces
+  Object.values(rowsByZ).forEach((r) => [-1, 1].forEach((f) =>
+    lines.push({ x: (r.x0 + r.x1) / 2, y: 0.005, z: r.z + f * (RACK_DEPTH / 2 + 0.15), sx: r.x1 - r.x0, sy: 0.004, sz: 0.07 })));
 
   // ---------- I/O picking station (centre, CC-08) ----------
   const rightSouth = Math.max(...bays.filter((b) => b.x0 > io.x).map((b) => b.z)) + RACK_DEPTH / 2;
@@ -263,7 +267,8 @@ export function buildBuilding({ bounds, bays, io, aisleSigns }) {
   colliders.push(aabb(f2.position.x - 0.7, f2.position.x + 0.7, f2.position.z - 2.0, f2.position.z + 1.4));
 
   // ---------- offices along the south wall (rooms in Fig. 3) ----------
-  const off = { x0: B.west + 0.3, x1: B.west + 27, z0: B.south - 7.2, z1: B.south - 0.3, h: 3.3 };
+  const offDepth = cad && cad.offices ? cad.offices.y1 - cad.offices.y0 : 7.2; // CAD: south room strip
+  const off = { x0: B.west + 0.3, x1: B.west + 27, z0: B.south - offDepth, z1: B.south - 0.3, h: 3.3 };
   const ow = off.x1 - off.x0, od = off.z1 - off.z0, ox = (off.x0 + off.x1) / 2, oz = (off.z0 + off.z1) / 2;
   const whiteWall = lambert(0xf1efe9), trim = lambert(0x9da5ad);
   group.add(instancedBoxes(whiteWall, [

@@ -181,8 +181,8 @@ class Manager {
       `<span class="ramp"></span>max ${layout.meta.maxPicks} picks (log)</p>` +
       `<p class="coverage">${coverage}</p>` +
       `<details><summary>Data and assumptions</summary>` +
-      `<p>Each location has 18 reference/size entries. Quantities are synthetic. Inferred limits are 54 shoe boxes or 48 reserve cases. Waves use the earliest order time and match reference and size to the selected strategy.</p>` +
-      `<p>Aisle codes identify rows and may share a physical aisle. Scale is derived from 3.66 m per 48 units. Equipment and staging are illustrative. K-23-40 is shown on inferred level 4 because its source Z3 duplicates K-23-30.</p>` +
+      `<p>Each location has 18 reference/size entries. Quantities are synthetic. Physical limits follow the CAD rack elevation: 36 shoe boxes (3 across, 6 high, 2 deep) per pick location and 28 cases (7 across, 4 high) per reserve face. Waves use the earliest order time and match reference and size to the selected strategy.</p>` +
+      `<p>Aisle codes identify rows and may share a physical aisle. Positions are calibrated to the dataset CAD drawing (Full layout.dwg): double-faced racks 1.52 m deep, 3.0 m pitch, 1.47 m aisles. Equipment and staging are illustrative. K-23-40 is shown on inferred level 4 because its source Z3 duplicates K-23-30.</p>` +
       `<p class="source">Data: ${layout.meta.source}</p></details>`;
     this.depotInfoContainer.appendChild(legend);
 

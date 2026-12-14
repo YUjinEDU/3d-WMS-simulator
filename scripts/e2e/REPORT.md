@@ -28,6 +28,24 @@ Run `node scripts/e2e/fw2.js`, `node scripts/e2e/flow.js` and `node scripts/e2e/
 
 No DWG converter was available. The SVG plots verify rack centers, not architectural detail. The shell follows the paper's Figure 3 schematically with offices south, docks east at approximate wall fractions 0.165, 0.255 and 0.346, and I/O at CC-08. Exact wall, annex, room, door, column and equipment geometry remains unverified. No unsupported conveyor or exact reconstruction of unlabeled rooms was added.
 
+## CAD calibration (chore/bundle-and-cad)
+
+`Full layout.dwg` (AutoCAD 2018, inches) was converted with LibreDWG 0.15 `dwg2dxf` (official GNU release, checksum verified) and read with ezdxf: `python -I scripts/extract_cad.py full.dxf data/cad_layout.json`. The drawing holds four copies of the floor plan; the lower-left copy is used. The extract keeps wall, door, window, structure, stair and furniture segments, the 16 rack centre lines, the main hall rectangle (68.8 m x 68.8 m), the three east dock doors (3.2 m wide) and the depth of the south room strip.
+
+Findings that changed the scene:
+
+| Topic | Before | CAD |
+|---|---|---|
+| Rack form | every data row its own 1.52 m rack | 16 double-faced racks, 60" (1.524 m) deep with a centre storage divider; data rows y and y+32 are the two faces |
+| Rack pitch / aisle | 2.44 m and 4.4 m alternating, 110 m north-south | 118" (3.0 m) pitch, 58" (1.47 m) clear aisle, 48 m north-south |
+| x scale | 3.66 m / 48 units | bay pitch 147.6" (3.75 m) = 50 units, 0.0750 m/unit |
+| Beam heights | 0.12 / 1.15 / 2.18 / 3.97 m | 9" / 54" / 99" / 174", upright top 240" (0.23 / 1.37 / 2.51 / 4.42 / 6.10 m) |
+| Pick location | 3 x 6 x 3 = 54 small boxes | 15"x15"x6" boxes, 3 across x 6 high x 2 deep = 36 (the 18 CSV cells are the 3 x 6 facings, each lane 2 deep) |
+| Reserve location | 4 x 4 x 3 = 48 cases | cases stand 18.5" wide x 31" deep, 7 across x 4 high x 1 deep per face = 28 |
+| Shell | schematic after Fig. 3 | hall walls, dock doors at plan y 7.7 / 14.0 / 20.3 m on the east wall, south room strip depth from the drawing |
+
+Data y maps through the CAD rack centre lines (piecewise linear, so support points between racks land in the aisles). Inventory maxima follow: 2 pairs per pick-face cell, 12 or 6 pairs per reserve cell (two case positions for cells 0-9, one for 10-17). Remaining schematic parts: columns, lights, props, office interiors, the north annex and the west-side openings are not rebuilt from the drawing.
+
 ## File map
 
 | File | Change |

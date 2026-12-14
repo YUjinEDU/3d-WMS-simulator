@@ -6,7 +6,7 @@ import {
 import { setupWorkspace } from "./footwear/Workspace";
 import Simulator from "./Simulator";
 import {
-  RACK_DEPTH, createTransform, enrichLocations, computeBays, computeRows, sceneBounds,
+  PICK_CAPACITY, CASE_CAPACITY, SMALL_PER_LARGE, createTransform, enrichLocations, computeBays, computeRows, sceneBounds,
 } from "./footwear/layout";
 import { buildRacks } from "./footwear/racks";
 import { buildBuilding, WALL_H } from "./footwear/building";
@@ -36,7 +36,7 @@ class FootwearSimulator extends Simulator {
     this.meta = meta;
     this.colorMode = "real";
     this.viewMode = "boxes";
-    this.T = createTransform(data, meta.supportPoints);
+    this.T = createTransform(data, meta.supportPoints, meta.cad);
     this.locs = enrichLocations(data, meta.supportPoints, this.T);
     this.mouse = null;
     this.hoverDirty = false;
@@ -65,7 +65,7 @@ class FootwearSimulator extends Simulator {
     this.io = cc8 ? { x: this.T.x(cc8.x), z: this.T.z(cc8.y) } : { x: 0, z: 0 };
 
     this.racks = buildRacks(this.bays, this.rows, this.locs);
-    this.building = buildBuilding({ bounds: this.bounds, bays: this.bays, io: this.io, aisleSigns: this.aisleSigns() });
+    this.building = buildBuilding({ bounds: this.bounds, bays: this.bays, io: this.io, aisleSigns: this.aisleSigns(), cad: this.meta.cad });
     this.scene.add(this.racks.group, this.building.group);
 
     this.addLights();
@@ -183,7 +183,7 @@ class FootwearSimulator extends Simulator {
     const y = picking ? 1.15 : loc.base + (loc.level >= 3 ? 0.28 : 0.46);
     const pos = new Vector3(loc.sx + side * (picking ? 2.8 : 1.1), y + (picking ? 1.05 : 0.32), z);
     this.focus = loc;
-    this.flyTo(pos, new Vector3(loc.sx, y, picking ? loc.sz + loc.facing * 1.52 : loc.sz));
+    this.flyTo(pos, new Vector3(loc.sx, y, picking ? z : loc.sz));
   }
 
   hitAt(event) {
@@ -237,7 +237,7 @@ class FootwearSimulator extends Simulator {
     this.locs.forEach(loc => {
       const mesh = new Mesh(proxy, material);
       mesh.position.set(loc.sx, loc.base + loc.height / 2, loc.sz);
-      mesh.scale.set(loc.sw, loc.height, RACK_DEPTH);
+      mesh.scale.set(loc.sw, loc.height, loc.depth);
       mesh.item = loc;
       mesh.updateMatrixWorld();
       this.boxGroup.add(mesh);
@@ -345,7 +345,7 @@ class FootwearSimulator extends Simulator {
       if (this.focus && !walking) {
         const l = this.focus;
         this.hlLoc.position.set(l.sx, l.base + l.height / 2, l.sz);
-        this.hlLoc.scale.set(l.sw, l.height, RACK_DEPTH);
+        this.hlLoc.scale.set(l.sw, l.height, l.depth);
         this.hlLoc.visible = true;
       }
       return;
@@ -353,7 +353,7 @@ class FootwearSimulator extends Simulator {
     const { loc, slot, k } = res;
     const h = loc.height * 0.92;
     this.hlLoc.position.set(loc.sx, loc.base + h / 2, loc.sz);
-    this.hlLoc.scale.set(loc.sw * 0.96, h, RACK_DEPTH * 0.92);
+    this.hlLoc.scale.set(loc.sw * 0.96, h, loc.depth * 0.92);
     this.hlLoc.visible = true;
     this.hlBox.visible = this.viewMode === "boxes";
     this.hlBox.position.set(slot.x, slot.y, slot.z);
@@ -367,7 +367,7 @@ class FootwearSimulator extends Simulator {
     const face = totals(group.face), reserve = totals(group.reserve);
     const info = loc.level <= 2 ? "1 pair per shoe box (assumed)" :
       Math.min(6, sku.qty - slot.ordinal * 6) + " of 6 pairs in case";
-    const boxInfo = row("SYNTHETIC", loc.pairs + (loc.level <= 2 ? " / 54 pairs" : " / 288 pairs, " + loc.cartons.length + " / 48 cases")) +
+    const boxInfo = row("SYNTHETIC", loc.pairs + (loc.level <= 2 ? ` / ${PICK_CAPACITY} pairs` : ` / ${CASE_CAPACITY * SMALL_PER_LARGE} pairs, ` + loc.cartons.length + ` / ${CASE_CAPACITY} cases`)) +
       (this.viewMode === "blocks" ? "" : row("Cell " + (sku.index + 1), cell(sku.index)) +
         row("Cell stock", sku.qty + " / " + sku.max + " pairs") + row("Box", info) +
         row("SKU pick / reserve", face.qty + "/" + face.max + " and " + reserve.qty + "/" + reserve.max));

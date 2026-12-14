@@ -1,87 +1,133 @@
-// Geometry of the footwear warehouse in metres.
+// Geometry of the footwear warehouse in metres, calibrated to the dataset's CAD drawing
+// (Full layout.dwg -> data/cad_layout.json, see scripts/extract_cad.py; inches converted to metres).
 //
-// Dataset coordinates are abstract units. The metre factor below is DERIVED, not a dataset field:
-// a shelving unit (bay) is 3 picking slots spaced 16 units apart and the paper (Data in Brief 61,
-// 2025, sec. 3.1) gives the unit length as 3.66 m -> 3.66 / 48 m per unit (one slot = 1.22 m).
-export const M_PER_UNIT = 3.66 / 48;
-
-// Paper sec. 3.1: unit base 3.66 m x 1.52 m; levels 1-2 are 1.03 m high (picking, 3 compartments),
-// levels 3-4 are 1.79 m high (replenishment, large boxes, forklift access).
-export const RACK_DEPTH = 1.52;
-export const LEVEL_HEIGHTS = [1.03, 1.03, 1.79, 1.79];
-export const FLOOR_CLEARANCE = 0.12; // first beam above the floor
-export const LEVEL_BASES = LEVEL_HEIGHTS.reduce(
-  (acc, h, i) => acc.concat(acc[i] + h),
-  [FLOOR_CLEARANCE]
-); // [0.12, 1.15, 2.18, 3.97, 5.76]
+// CAD facts used here:
+//  - 16 double-faced racks, 60" (1.524 m) deep with a centre storage divider, 118" (3.0 m) centre pitch,
+//    so the clear picking aisle is 58" (1.47 m). The data's paired rows (y and y+32) are the two faces
+//    of one rack; each face location is 30" (0.762 m) deep.
+//  - Bays 147.6" (3.75 m) apart = 50 data units in x.
+//  - Beam heights 9", 54", 99", 174", upright top 240".
+//  - Small boxes 15" x 15" x 6", 3 across x 6 high x 2 deep per pick location (36; the 18 CSV cells
+//    are the 3 x 6 facings). Large boxes stand 18.5" wide x 31" deep x 16.375" high, 7 across x 4 high
+//    x 1 deep per face on levels 3-4 (28).
+const IN = 0.0254;
+export const BAY_PITCH = 147.6 * IN;
+export const X_PER_UNIT = BAY_PITCH / 50;
+export const RACK_DEPTH = 60 * IN;
+export const FACE_DEPTH = 30 * IN;
+export const AISLE_CLEAR = 58 * IN;
+export const LEVEL_BASES = [9, 54, 99, 174, 240].map((h) => h * IN); // beam tops, then upright top
+export const LEVEL_HEIGHTS = LEVEL_BASES.slice(1).map((h, i) => h - LEVEL_BASES[i]);
+export const FLOOR_CLEARANCE = LEVEL_BASES[0];
 export const RACK_TOP = LEVEL_BASES[4];
 export const DECK_T = 0.03; // wire deck thickness
 
-// Paper sec. 3.1 box formats.
-export const SMALL_BOX = { w: 0.381, d: 0.381, h: 0.152 }; // picking compartments (levels 1-2)
-export const LARGE_BOX = { w: 0.787, d: 0.47, h: 0.416 }; // replenishment zones (levels 3-4)
+export const SMALL_BOX = { w: 15 * IN, d: 15 * IN, h: 6 * IN };          // 0.381 x 0.381 x 0.152 (paper)
+export const LARGE_BOX = { w: 18.5 * IN, d: 31 * IN, h: 16.375 * IN };   // 0.787 x 0.470 x 0.416, stood on end
 export const SMALL_PER_LARGE = 6; // "each large box can contain up to six small boxes"
+export const SMALL_GRID = { across: 3, high: 6, deep: 2 };
+export const CASE_GRID = { across: 7, high: 4, deep: 1 };
+export const PICK_CAPACITY = SMALL_GRID.across * SMALL_GRID.high * SMALL_GRID.deep; // 36 small boxes
+export const CASE_CAPACITY = CASE_GRID.across * CASE_GRID.high * CASE_GRID.deep;    // 28 cases
+export const FACE_CELL_MAX = SMALL_GRID.deep; // pairs per CSV cell on a pick face (one lane, 2 deep)
+// 28 case positions shared by the 18 cells of a reserve location: cells 0-9 get two, 10-17 one
+export const caseSlotsForCell = (index) => (index < CASE_CAPACITY - 18 ? 2 : 1);
 
-export function createTransform(locations, supportPoints) {
-  const xs = locations.map((l) => l.x).concat(supportPoints.map((p) => p.x));
-  const ys = locations.map((l) => l.y).concat(supportPoints.map((p) => p.y));
-  const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
-  const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-  // dataset y grows "up" in the official layout drawing; the default camera looks towards -Z,
-  // so y -> -Z keeps the same orientation (verified against Layout_Z1.0.svg).
+// Data -> plan metres. x is linear (bay pitch). y goes through the CAD rack centres: the k-th pair
+// of data rows maps onto the k-th CAD rack, support points in between are interpolated.
+// Scene: x east, z = -plan y (north is -z), origin at the centre of the rack block.
+export function createTransform(locations, supportPoints, cad) {
+  const rows = [...new Set(locations.map((l) => l.y))].sort((a, b) => a - b);
+  const pairs = [];
+  for (let i = 0; i < rows.length; i++) {
+    if (i + 1 < rows.length && rows[i + 1] - rows[i] <= 40) { pairs.push([rows[i], rows[i + 1]]); i++; }
+    else pairs.push([rows[i], rows[i]]);
+  }
+  const dataC = pairs.map(([a, b]) => (a + b) / 2);
+  let planC = cad && cad.rackCentresY;
+  if (!planC || planC.length !== dataC.length) {
+    // no drawing: same pitch as the CAD (3.0 m per 90 units), centred
+    const mid = (dataC[0] + dataC[dataC.length - 1]) / 2;
+    planC = dataC.map((c) => (c - mid) * (118 * IN / 90));
+  }
+  const pairOf = new Map();
+  pairs.forEach(([a, b], k) => { pairOf.set(a, k); pairOf.set(b, k); });
+  const interp = (y) => {
+    const n = dataC.length;
+    if (n === 1) return planC[0];
+    let k = 0;
+    while (k < n - 2 && y > dataC[k + 1]) k++;
+    return planC[k] + (y - dataC[k]) * (planC[k + 1] - planC[k]) / (dataC[k + 1] - dataC[k]);
+  };
+  const xs = locations.map((l) => l.x - l.w / 2 - 0.5);
+  const x0 = Math.min(...xs);
+  const planX0 = cad ? cad.rackX[0] : -22.5;
   return {
-    x: (x) => (x - cx) * M_PER_UNIT,
-    z: (y) => -(y - cy) * M_PER_UNIT,
-    len: (u) => u * M_PER_UNIT,
+    x: (x) => planX0 + (x - x0) * X_PER_UNIT,
+    z: (y) => -interp(y),
+    len: (u) => u * X_PER_UNIT,
+    bayIndex: (x) => Math.floor((x - x0) / 50),
+    rackZ: (y) => -planC[pairOf.get(y)],
+    paired: (y) => pairs[pairOf.get(y)][0] !== pairs[pairOf.get(y)][1],
   };
 }
 
-// Physical aisles are the LC-xx support-point lines. Each rack row faces the nearest one.
+// Physical aisles are the LC-xx support-point lines. Each face looks onto the nearest one.
 export function enrichLocations(locations, supportPoints, T) {
   const aisleYs = supportPoints.filter((p) => p.label.startsWith("LC")).map((p) => p.y);
   return locations.map((l) => {
     const aisleY = aisleYs.reduce((best, y) => (Math.abs(y - l.y) < Math.abs(best - l.y) ? y : best), aisleYs[0]);
+    const rackZ = T.rackZ(l.y);
     // +1 / -1: direction (scene z) from the rack centre towards the aisle the location is picked from
-    const facing = Math.sign(T.z(aisleY) - T.z(l.y)) || 1;
+    const facing = Math.sign(T.z(aisleY) - rackZ) || 1;
+    const single = !T.paired(l.y);
     return {
       ...l,
       sx: T.x(l.x),
-      sz: T.z(l.y),
-      sw: T.len(l.w),
+      bayIndex: T.bayIndex(l.x),
+      rackZ,
+      sz: rackZ + facing * (single ? 0 : FACE_DEPTH / 2), // centre of this face's half of the rack
+      depth: single ? RACK_DEPTH : FACE_DEPTH,
+      sw: l.w >= 40 ? BAY_PITCH - 0.1 : (BAY_PITCH - 0.1) / 3,
       base: LEVEL_BASES[l.level - 1] + DECK_T,
-      height: LEVEL_HEIGHTS[l.level - 1] - DECK_T - 0.08, // usable height under the next beam
+      // usable height under the next beam; level 4 has none (cases may reach the upright top)
+      height: LEVEL_HEIGHTS[l.level - 1] - (l.level < 4 ? DECK_T + 0.1 : 0),
       facing,
       aisleY,
     };
   });
 }
 
-// Synthetic capacity: 3 x 3 x 6 small boxes or 4 x 3 x 4 reserve cases.
-// Each SKU gets three pick positions and two or three reserve positions.
+// Physical slots of a location, front (aisle side) first. Small: cell = k % 18 (3 x 6 facings),
+// depth = k / 18. Large: 7 x 4 cases, one deep.
 export function boxSlots(loc) {
-  const front = loc.sz + loc.facing * (RACK_DEPTH / 2);
+  const front = loc.rackZ + loc.facing * (loc.depth === RACK_DEPTH ? RACK_DEPTH / 2 : FACE_DEPTH);
   const small = loc.level <= 2;
   const size = small ? SMALL_BOX : LARGE_BOX;
-  return Array.from({ length: small ? 54 : 48 }, (_, k) => {
+  const n = small ? PICK_CAPACITY : CASE_CAPACITY;
+  return Array.from({ length: n }, (_, k) => {
     const cell = k % 18;
-    const col = small ? cell % 3 : k % 4;
-    const layer = small ? Math.floor(cell / 3) : Math.floor(k / 12);
-    const depth = small ? Math.floor(k / 18) : Math.floor(k / 4) % 3;
+    const col = small ? cell % SMALL_GRID.across : k % CASE_GRID.across;
+    const layer = small ? Math.floor(cell / SMALL_GRID.across) : Math.floor(k / CASE_GRID.across);
+    const depth = small ? Math.floor(k / 18) : 0;
+    const across = small ? SMALL_GRID.across : CASE_GRID.across;
+    const gap = small ? 0.005 : 0.02;
     return {
       cells: [cell], size, ordinal: Math.floor(k / 18),
-      x: loc.sx + (col - (small ? 1 : 1.5)) * (small ? size.w : size.w + 0.05),
+      x: loc.sx + (col - (across - 1) / 2) * (size.w + gap),
       y: loc.base + (layer + 0.5) * size.h,
-      z: front - loc.facing * ((depth + 0.5) * size.d + 0.02),
+      z: front - loc.facing * ((depth + 0.5) * size.d + 0.01),
     };
   });
 }
 
-// Racks: one frame per (zone, bay) - the 3 slots of levels 1-2 plus the wide slot of levels 3-4.
+// Racks: one frame per physical bay - the 3 slots of levels 1-2 plus the wide slot of levels 3-4, both faces.
 export function computeBays(locs) {
   const bays = {};
   locs.forEach((l) => {
-    const key = `${l.zone}-${l.bay}`;
-    const b = bays[key] || (bays[key] = { key, x0: Infinity, x1: -Infinity, z: l.sz, minLevel: 4, facing: l.facing });
+    // both faces of a double-faced rack share one frame
+    const key = `${l.rackZ.toFixed(2)}|${l.bayIndex}`;
+    const b = bays[key] || (bays[key] = { key, x0: Infinity, x1: -Infinity, z: l.rackZ, minLevel: 4, facing: l.facing });
     b.x0 = Math.min(b.x0, l.sx - l.sw / 2);
     b.x1 = Math.max(b.x1, l.sx + l.sw / 2);
     b.minLevel = Math.min(b.minLevel, l.level);

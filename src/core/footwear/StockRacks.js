@@ -1,9 +1,10 @@
 ﻿import { Box3, BoxBufferGeometry, Color, Frustum, InstancedMesh, Matrix4, MeshLambertMaterial, Vector3 } from "three";
-import { boxSlots } from "./layout";
+import { boxSlots, CASE_CAPACITY, CASE_GRID, LARGE_BOX, PICK_CAPACITY, SMALL_BOX, SMALL_GRID } from "./layout";
 import { cardboardTexture } from "./textures";
 import { totals } from "./inventory";
 
 const unit = new BoxBufferGeometry();
+const FULL = 60 * 0.0254; // single-faced (unpaired) rows use the whole rack depth
 const matrix = new Matrix4();
 const tint = new Color();
 function batch(count, textured) {
@@ -24,7 +25,7 @@ function put(mesh, i, x, y, z, w, h, d, color) {
 // its own stack settle. New stock goes to the shortest stack, back first.
 function arrange(loc, cells, picked) {
   const small = loc.level <= 2;
-  const columns = small ? 9 : 12;
+  const columns = small ? SMALL_GRID.across * SMALL_GRID.deep : CASE_GRID.across;
   const stacks = loc.stacks || (loc.stacks = Array.from({ length: columns }, () => []));
   if (picked) stacks[picked.column].splice(picked.layer, 1);
   for (const cell of cells) {
@@ -45,7 +46,9 @@ function arrange(loc, cells, picked) {
   loc.cartons = [];
   const perCell = new Array(18).fill(0);
   stacks.forEach((stack, column) => stack.forEach((index, layer) => {
-    const k = small ? Math.floor(column / 3) * 18 + layer * 3 + column % 3 : layer * 12 + column;
+    const k = small
+      ? Math.floor(column / SMALL_GRID.across) * 18 + layer * SMALL_GRID.across + column % SMALL_GRID.across
+      : layer * CASE_GRID.across + column;
     const slot = loc.slots[k];
     slot.cells[0] = index;
     slot.layer = layer;
@@ -76,7 +79,7 @@ export default class StockRacks {
     });
     this.rows = [...rows.values()];
     for (const row of this.rows) {
-      row.near = batch(row.locs.length * (row.small ? 54 : 48), true);
+      row.near = batch(row.locs.length * (row.small ? PICK_CAPACITY : CASE_CAPACITY), true);
       row.far = batch(row.locs.length, true);
       w.cartonGroup.add(row.near, row.far);
     }
@@ -100,7 +103,7 @@ export default class StockRacks {
     loc.pairs = qty;
     const width = loc.sw * 0.82;
     put(this.bars, loc.stockIndex, loc.sx - width * (1 - loc.fill) / 2, loc.base - 0.08,
-      loc.sz + loc.facing * 0.805, width * loc.fill, 0.047, 0.012, tint.setHSL(loc.fill * 0.33, 0.82, 0.49));
+      loc.rackZ + loc.facing * (loc.depth === FULL ? loc.depth / 2 + 0.035 : loc.depth + 0.035), width * loc.fill, 0.047, 0.012, tint.setHSL(loc.fill * 0.33, 0.82, 0.49));
     if (refresh) {
       this.drawRow(loc.stockRow);
       w.hoverDirty = true;
@@ -117,9 +120,10 @@ export default class StockRacks {
         put(row.near, n++, x, y, z, size.w, size.h, size.d, w.cartonColor(l, slot, slot.cells[0]));
       }
       const blocks = w.viewMode === "blocks";
-      const height = blocks ? l.height * 0.92 : (row.small ? 0.912 : 1.664) * (l.cartons.length - (l.inTransit ? 1 : 0)) / (row.small ? 54 : 48);
+      const full = row.small ? SMALL_GRID.high * SMALL_BOX.h : CASE_GRID.high * LARGE_BOX.h;
+      const height = blocks ? l.height * 0.92 : full * (l.cartons.length - (l.inTransit ? 1 : 0)) / (row.small ? PICK_CAPACITY : CASE_CAPACITY);
       const color = !blocks && w.colorMode === "real" && l.cartons.length ? w.cartonColor(l, l.cartons[0], i) : w.locColor(l);
-      put(row.far, i, l.sx, l.base + height / 2, l.sz, l.sw * 0.95, height, row.small ? 1.14 : 1.41, color);
+      put(row.far, i, l.sx, l.base + height / 2, l.sz, l.sw * 0.95, height, l.depth * 0.96, color);
     });
     row.near.count = n;
   }
