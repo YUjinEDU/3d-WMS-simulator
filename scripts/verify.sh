@@ -26,6 +26,8 @@ step "webpack build" sh -c "npx webpack > '$OUT/build.log' 2>&1 && grep -q 'comp
 step "dataset invariants (findings in $OUT/dataset.log)" sh -c "node scripts/validate_dataset.js > '$OUT/dataset.log' 2>&1 || { tail -40 '$OUT/dataset.log'; exit 1; }"
 step "inventory tests" node scripts/test_inventory.js $ALL
 step "movement test" node scripts/test_movement.js
+step "audit selftest and passivity" sh -c "node scripts/audit_trolley_collisions.js --selftest > /dev/null && node scripts/audit_trolley_collisions.js --verify-passive"
+step "collision gate: no trolley/body-rack overlap, sim pose and rendered frames (findings printed)" sh -c "node scripts/audit_trolley_collisions.js --gate > '$OUT/collision_gate.log' 2>&1; rc=\$?; cat '$OUT/collision_gate.log'; exit \$rc"
 step "congestion test" node scripts/test_congestion.js
 step "calibration wiring test" node scripts/test_calibration.js
 step "unit conservation ledger (findings in $OUT/unit_conservation.log)" sh -c "node scripts/test_unit_conservation.js > '$OUT/unit_conservation.log' 2>&1 || { tail -40 '$OUT/unit_conservation.log'; exit 1; }"
@@ -40,6 +42,7 @@ if [ "$E2E" = 1 ]; then
   kill -0 "$SERVER" 2>/dev/null || { cat "$OUT/server.log" >&2; exit 1; }
   export BASE_URL="http://localhost:$PORT"
   step "movement screenshots and browser parity" node scripts/e2e/movement.js
+  step "rendered trolley poses: browser vs emulation, no rack overlap" sh -c "node scripts/e2e/render_pose.js '$OUT' FOOTWEAR-RANDOM 1200 > '$OUT/render_pose.log' 2>&1; rc=\$?; cat '$OUT/render_pose.log'; exit \$rc"
   step "e2e fw2 (zero console errors)" sh -c "node scripts/e2e/fw2.js '$OUT' > '$OUT/fw2.log' 2>&1"
   step "e2e flow DEPO-1" sh -c "node scripts/e2e/flow.js '$OUT/depo1' > '$OUT/flow.log' 2>&1"
   [ -f scripts/e2e/assets.js ] && step "e2e asset gallery" sh -c "node scripts/e2e/assets.js '$OUT' > '$OUT/assets.log' 2>&1"
