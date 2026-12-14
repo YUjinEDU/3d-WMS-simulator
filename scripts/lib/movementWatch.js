@@ -8,6 +8,18 @@
 //   G1b  picker stall: one active picker in a motion phase without route progress for gridlockSec.
 //   G1f  forklift stall: one forklift outside idle / lift / charging without route progress for
 //        gridlockSec (wait phases included, so a hang moved into a named wait is still a stall).
+//   LO   long occupancy wait (not a finding): an agent gridlockSec without route progress whose wait is,
+//        now, a wait for an aisle in which a picker is working (that picker made pick progress within the
+//        last OCCUPANCY_PICK_SEC: advanced its route (new waypoint or stop), or was picking (phase transfer,
+//        for at most the drawn pick duration + TRANSFER_SLACK; one realism pick can last over 120 s)),
+//        while itself queued for that aisle (picker: a member of its pickerQueue, i.e. the head or behind
+//        it in arrival order; forklift: registered as its waiter) and blocked (waitState.blockedBy) by that
+//        working picker or, for a picker, by a queue member ahead of it or the aisle's waiting forklift.
+//        Ticks spent in such a wait do not count towards G1b / G1f: a stall is gridlockSec of waiting that is
+//        not a long-occupancy wait (an LO episode whose remaining stall time reaches gridlockSec becomes one).
+//   O    overtake: a picker enters aisle X while a picker that queued for X earlier still waits for it (also
+//        after a lapse from the queue; rule F, TrafficGrid; w.overtakes, w.overtakeExamples). The foot-only
+//        return walk to staging is not counted: WarehouseSim lets it into aisle cells without rule F.
 //   W    silent stop: an agent in a motion or wait phase that neither moves nor turns and reports no
 //        blockedReason for longer than silentSec. Every wait must name what it waits for.
 //   L    forklift aisle lock: a forklift whose body is inside aisle X holds X's lock (aisle.forklift === its
@@ -55,12 +67,53 @@ function forkliftAisles(grid, fl) {
   return out;
 }
 
+const OCCUPANCY_PICK_SEC = 120;
+// A pick in course counts as pick progress for at most its drawn duration (p.pickDuration, set when the
+// transfer starts) plus this slack, so an occupant hung in transfer stops excusing its waiters.
+const TRANSFER_SLACK = 2;
+
+// Is agent a, now, in a long-occupancy wait? Its recorded blocker (waitState.blockedBy) must be a picker
+// working in the aisle a is queued for, or (pickers) a member of that aisle's queue ahead of a, or the
+// aisle's waiting forklift, while some occupant is working; or, for a picker inside an aisle, a working
+// occupant of that aisle ahead of it. Returns { aisle, occupant } or null.
+function occupancyWait(sim, a, t, lastPickAt) {
+  const T = sim.traffic;
+  const ws = T.waitState.get(a.id);
+  const blocker = ws && ws.blockedBy;
+  if (!blocker) return null;
+  let aid = null, ahead = [];
+  const working = (pid) => pid !== a.id && t - (lastPickAt.get(pid) ?? -Infinity) <= OCCUPANCY_PICK_SEC;
+  if ("stopCursor" in a) {
+    // Inside an aisle, held behind a working occupant of it (a traverse platoon in arrival order).
+    for (const [id, ai] of T.aisles) {
+      if (ai.pickers.has(a.id)) return ai.pickers.has(blocker) && working(blocker) ? { aisle: id, occupant: blocker } : null;
+    }
+    aid = T.agentQueuedAisle.get(a.id) || null;
+    const q = aid ? T.aisles.get(aid).pickerQueue : [];
+    const i = q.indexOf(a.id);
+    if (i < 0) return null;
+    ahead = q.slice(0, i);
+  } else {
+    for (const [id, ai] of T.aisles) if (ai.forkliftWaiters.has(a.id)) { aid = id; break; }
+  }
+  if (!aid) return null;
+  const aisle = T.aisles.get(aid);
+  if (aisle.pickers.has(blocker)) return working(blocker) ? { aisle: aid, occupant: blocker } : null;
+  // A forklift registered as the aisle's waiter goes in before any queued picker (TrafficGrid: no picker
+  // enters an aisle a forklift waits for), so for a picker it is ahead in the order too.
+  if (!ahead.includes(blocker) && !("stopCursor" in a && aisle.forkliftWaiters.has(blocker))) return null;
+  for (const pid of aisle.pickers) if (working(pid)) return { aisle: aid, occupant: pid };
+  return null;
+}
+
 const watchedPickers = (sim) => sim.pickers.filter((p, i) => i < sim.pickerCount || p.active);
 
 function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLocks = false, checkForkliftGap = false } = {}) {
   const w = {
     pos: new Map(), lastMoveAt: 0, g1: null, stalls: new Map(), episodes: [],
     flStalls: new Map(), forkliftEpisodes: [],
+    occupancyEpisodes: [], lastPickAt: new Map(), lastStop: new Map(), keyAt: new Map(), prevT: null,
+    queueJoin: new Map(), inAisle: new Map(), overtakes: 0, overtakeExamples: [],
     silent: new Map(), silentEpisodes: [], silentMax: 0, silentHist: new Map(),
     lockViolations: [], lockViolationTicks: 0, gapViolations: [], gapViolationTicks: 0,
   };
@@ -68,20 +121,38 @@ function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLoc
   // A reset() restarts the gridlock clock (simTime goes back to 0); per-agent stall records are kept, their
   // keys change with the new phases.
   w.restart = (sim) => {
-    w.pos.clear(); w.lastMoveAt = sim.simTime; w.silent.clear();
+    w.pos.clear(); w.lastMoveAt = sim.simTime; w.silent.clear(); w.prevT = null; w.queueJoin.clear(); w.inAisle = new Map();
   };
 
-  function trackStall(map, a, t, inScope, out) {
+  // Two clocks per agent since its last route progress: the total, and the stall time = total minus the
+  // ticks spent in a long-occupancy wait. A stall (G1b / G1f) is gridlockSec of stall time; a wait that has
+  // gone gridlockSec in all and is an occupancy wait now is listed as LO. An LO episode whose stall time
+  // later reaches gridlockSec ends and becomes a stall.
+  function trackStall(sim, map, a, t, inScope, out, dt) {
     let st = map.get(a.id);
-    if (!st) { st = { key: null, lastAt: t, current: null, episodes: [] }; map.set(a.id, st); }
+    if (!st) { st = { key: null, lastAt: t, stallSec: 0, current: null, episodes: [], occWith: null }; map.set(a.id, st); }
     const key = progressKey(a);
     if (key !== st.key) {
-      st.key = key; st.lastAt = t;
+      st.key = key; st.lastAt = t; st.stallSec = 0; st.occWith = null;
       if (st.current) { st.current.end = t; st.current = null; }
-    } else if (!st.current && inScope && t - st.lastAt >= gridlockSec) {
-      st.current = { agent: a.id, at: st.lastAt, end: null, reason: a.blockedReason || a.phase };
-      st.episodes.push(st.current);
-      out.push(st.current);
+      return;
+    }
+    const occ = inScope ? occupancyWait(sim, a, t, w.lastPickAt) : null;
+    if (occ) st.occWith = occ; else st.stallSec += dt;
+    if (!inScope) return;
+    const ep = (kind, at, extra) => ({ agent: a.id, at, end: null, reason: a.blockedReason || a.phase, kind, phase: a.phase, ...extra });
+    if (!st.current) {
+      if (st.stallSec >= gridlockSec) {
+        st.current = ep("stall", st.lastAt, {});
+        st.episodes.push(st.current); out.push(st.current);
+      } else if (occ && t - st.lastAt >= gridlockSec) {
+        st.current = ep("occupancy", st.lastAt, { aisle: occ.aisle, occupant: occ.occupant });
+        st.episodes.push(st.current); w.occupancyEpisodes.push(st.current);
+      }
+    } else if (st.current.kind === "occupancy" && st.stallSec >= gridlockSec) {
+      st.current.end = t;
+      st.current = ep("stall", st.lastAt, { after: "long occupancy" });
+      st.episodes.push(st.current); out.push(st.current);
     }
   }
 
@@ -107,8 +178,55 @@ function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLoc
     }
   }
 
-  w.tick = (sim, dt) => {
+  // Overtake (O): a picker enters aisle X (appears in X.pickers) while another picker that joined X's queue
+  // before the entrant did still waits for X (an entrant never queued joins now). A join time is kept
+  // through a queue lapse while that picker's current waypoint is still in X and it has not entered, so a
+  // waiter that lost its place (lapsed) and was passed counts too. Rule F makes this impossible for
+  // trolley pickers. Exempt: the foot-only return walk to staging (WarehouseSim, tryStepPicker with
+  // hasTrolley false), which enters aisle cells without the rule F check: a known gap outside movement/.
+  function trackOvertakes(sim, t) {
+    const T = sim.traffic;
+    const byId = new Map(sim.pickers.map((p) => [p.id, p]));
+    const headingFor = (p) => {
+      const wp = p && p.waypoints && p.waypoints[p.step];
+      return wp ? T.classify(wp.x, wp.z).aisleId || null : null;
+    };
+    const nowIn = new Map();
+    for (const [aid, aisle] of T.aisles) {
+      for (const pid of aisle.pickers) {
+        nowIn.set(pid, aid);
+        const p = byId.get(pid);
+        if (w.inAisle.get(pid) === aid || (p && p.phase === "to_staging")) continue;
+        const joinedAt = w.queueJoin.get(`${aid}|${pid}`) ?? t;
+        for (const [k, mj] of w.queueJoin) {
+          const [kaid, m] = k.split("|");
+          if (kaid !== aid || m === pid || aisle.pickers.has(m) || !(mj < joinedAt)) continue;
+          w.overtakes++;
+          if (w.overtakeExamples.length < 20) w.overtakeExamples.push({ t, aisle: aid, entrant: pid, overtaken: m, waitingSince: mj, queued: aisle.pickerQueue.includes(m) });
+        }
+      }
+    }
+    w.inAisle = nowIn;
+    for (const [aid, aisle] of T.aisles) for (const m of aisle.pickerQueue) {
+      const k = `${aid}|${m}`;
+      if (!w.queueJoin.has(k)) w.queueJoin.set(k, t);
+    }
+    for (const k of [...w.queueJoin.keys()]) {
+      const [aid, m] = k.split("|");
+      const aisle = T.aisles.get(aid);
+      if (!aisle) { w.queueJoin.delete(k); continue; } // aisle records are rebuilt on demand after a reset
+      if (aisle.pickerQueue.includes(m)) continue;
+      if (!aisle.pickers.has(m) && headingFor(byId.get(m)) === aid) continue;
+      w.queueJoin.delete(k);
+    }
+  }
+
+  w.tick = (sim, dtArg) => {
     const t = sim.simTime;
+    // Time since the previous observed tick (callers pass FIXED_DT; derived here so a missing argument
+    // cannot turn the stall clock into NaN).
+    const dt = w.prevT === null || t < w.prevT ? (Number(dtArg) || 0) : t - w.prevT;
+    w.prevT = t;
     const pickers = watchedPickers(sim);
     const watchedIds = new Set(pickers.map((p) => p.id));
     const agents = [...pickers, ...sim.forklifts];
@@ -124,12 +242,18 @@ function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLoc
       if (st.current) st.current.end = t;
       w.stalls.delete(id);
     }
+    for (const p of sim.pickers) {
+      const k = progressKey(p);
+      if (w.lastStop.get(p.id) !== k) { w.lastStop.set(p.id, k); w.keyAt.set(p.id, t); w.lastPickAt.set(p.id, t); }
+      else if (p.phase === "transfer" && t - w.keyAt.get(p.id) <= (p.pickDuration || 0) + TRANSFER_SLACK) w.lastPickAt.set(p.id, t);
+    }
+    trackOvertakes(sim, t);
     for (const p of pickers) {
-      trackStall(w.stalls, p, t, MOTION_PHASES.has(p.phase), w.episodes);
+      trackStall(sim, w.stalls, p, t, MOTION_PHASES.has(p.phase), w.episodes, dt);
       trackSilent(p, t, p.active && PICKER_MOVE.has(p.phase), dt);
     }
     for (const fl of sim.forklifts) {
-      trackStall(w.flStalls, fl, t, !FORKLIFT_EXEMPT.has(fl.phase), w.forkliftEpisodes);
+      trackStall(sim, w.flStalls, fl, t, !FORKLIFT_EXEMPT.has(fl.phase), w.forkliftEpisodes, dt);
       trackSilent(fl, t, FORKLIFT_WAIT.has(fl.phase), dt);
     }
     if (moved) {
@@ -169,4 +293,4 @@ function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLoc
   return w;
 }
 
-module.exports = { createMovementWatch, MOTION_PHASES, progressKey, forkliftBox, overlapDepth, forkliftAisles };
+module.exports = { createMovementWatch, OCCUPANCY_PICK_SEC, TRANSFER_SLACK, MOTION_PHASES, progressKey, forkliftBox, overlapDepth, forkliftAisles };

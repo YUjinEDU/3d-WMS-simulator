@@ -190,3 +190,67 @@ Five root causes drive the stop-and-go behaviour:
 - Multi-seed stress check (6P & 8P × seeds `9173, 1, 2, 42, 100`, 4 h each): `0` deadlocks across all 10 runs.
 
 
+
+## Aisle access, forklift traffic and liveness (step 2.5a)
+
+The rules below are simulation rules (grade C unless stated), not a validated operating procedure. Grades follow the convention at the top of this file.
+
+### Forklift traffic (`movement/forkliftTraffic.js`, `WarehouseSim.driveForklift`, `TrafficGrid`)
+
+| Rule | Evidence | Implementation |
+|---|---|---|
+| A forklift drives only along a route it has reserved; two reservations never overlap | A. Body 1.00 × 3.05 m ([vehicles.js](../src/core/footwear/assets/vehicles.js)). B. [HSE](https://www.hse.gov.uk/workplacetransport/separating.htm) separation of vehicle routes. | C. The route is a chain of capsules of radius `ROUTE_R` around the footprint axis, plus a disc of `PIVOT_R` at every pivot; a request is granted atomically when it overlaps no other forklift's hold, and the hold shrinks as the truck drives. A route into an aisle another forklift is in or routed through is refused (neither could leave past the other). Forklifts do not brake for each other in the kernel: the reservation is the only forklift-forklift rule. |
+| Exclusive aisle lock that follows the body | A. CAD aisle clearance 1.47 m. B. [OSHA 1910.178](https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.178), [KOSHA](https://oshri.kosha.or.kr/kosha/data/machine.do?articleNo=437789&attachNo=246025&mode=download) controlled access. | C. A forklift holds the lock of every aisle one of its `BODY_SAMPLES` is in, and of every aisle its path enters within `LOCK_LOOKAHEAD`; a refused lock stops it `STOP_SHORT` before the first pose that would enter and registers it as the aisle's waiter. A waiting forklift closes the aisle to new pickers and goes in before any queued picker. Checked every tick by the liveness watch (L). |
+| A picker in a stopped forklift's way clears it | C. | A forklift stopped by a picker for over `FORKLIFT_CLEAR_AFTER` asks it to clear its route (`requestClear`); the picker treats the truck like one working its own aisle for `CLEAR_SECONDS` after the last request. A walker in a stop cycle with another walker gets right of way for `ROW_SECONDS`, during which that peer may not slow it below `ROW_CRAWL`. |
+| Rule D: step into an aisle opening when the truck's lane leaves no room | A. Strip from vehicle geometry and `CLEARANCE` (0.5 + 0.28 + 1.25 = 2.03 m); trolley 1.20 × 0.66 m pushed 1.02 m ahead. | C. A picker standing in a forklift's corridor lane (within `TRUCK_BAND` of the truck's remaining corridor stretch) steps into the nearest qualifying aisle opening within `REFUGE_MAX_DIST`: no forklift in, routed through or bound for it, not where the truck turns, no picker inside, not claimed by another refuge (`REFUGE_CLAIM_SECONDS`). It walks along the corridor to `REFUGE_PIVOT` from the corridor centre, then straight in to `REFUGE_OFFSET` from the lane, waits with reason `refuge for forklift FLx`, and walks back to where it left its route once the truck has passed (at most 300 s). With no opening it clears the stretch along the corridor. A picker in refuge keeps its aisle queue place (rule F). |
+
+### Rule F: aisle entry in arrival order (`TrafficGrid.noteAisleWaiter`, `queueHead`, `routeStep`)
+
+Every picker waiting to enter an aisle, at either mouth or in a rack-end pocket, is a member of that aisle's `pickerQueue` in the order it first waited. Its place is renewed every tick it waits for or walks to the aisle (also while standing in a rule-D refuge) and lapses after `QUEUE_GRACE` unseen (it was re-sequenced, went on break or left). Only the queue head may enter, also when it could follow a traverse platoon; a later arrival waits in a pocket with reason `aisle queue (Px)`. A forklift registered as the aisle's waiter goes first. So no waiter is overtaken: each one waits at most for the occupants ahead of it and the pickers that queued before it. Known gap outside `movement/`: the foot-only return walk to staging (`WarehouseSim`, `tryStepPicker` with `hasTrolley: false`) crosses aisle cells without the rule F check.
+
+A pocket waiter that a picker has been held behind (kernel stop `queued behind`) for over `CROWD_SECONDS` takes one more pocket slot (1.18 m) of room: a picker turning into the aisle across the corridor sweeps the first pocket with its trolley. It returns once that wait clears.
+
+### Liveness watch (`scripts/lib/movementWatch.js`, `scripts/test_liveness.js`)
+
+G1 gridlock, G1b picker stall, G1f forklift stall, W silent stop (`SILENT_SEC`), L unlocked aisle, V forklift overlap, O overtake. A wait of 600 s or more is a **long-occupancy wait (LO)**, not a stall, while the waiter's recorded blocker is a picker working in the aisle it is queued for, a queue member ahead of it, the aisle's waiting forklift, or (inside an aisle) a working occupant ahead of it. Working = new waypoint or stop within `OCCUPANCY_PICK_SEC`, or in a pick for at most its drawn duration + `TRANSFER_SLACK` (one realism pick can take over 120 s). G1b / G1f count only stall time (no route progress minus LO ticks); LO episodes are listed with their durations and excuse nothing in `test_unit_conservation.js`. `test_liveness.js` runs 61 runs by default (in `verify.sh`), 411 with `--full`, 16 with `--quick` (mutation runner).
+
+### Constants (step 2.5a; checked against `0144afb`: all are new except the removed same-entrance exception, last row)
+
+| Constant | Value | Grade | Basis |
+|---|---:|---|---|
+| `BODY_SAMPLES` | −1.0, 0.225, 1.45 m | A/C | Body axis points ~0.3 m inside each end of the 3.05 m body (A geometry, C sampling). |
+| `ROUTE_R` | 0.71 m | A | √(0.5² + 0.5²): covers the 0.5 m half-width corners. |
+| `PIVOT_R` | 1.96 m | A | `FOOT_FRONT` 1.25 + `ROUTE_R`: the disc swept by a pivot in place. |
+| `RESERVE_GAP` | 0.10 m | C | Gap between two reservations. |
+| `LOCK_LOOKAHEAD` | 6.0 m | B | > braking distance at 1.65 m/s and 0.65 m/s² (2.1 m) + fork overhang 1.75 m. |
+| `STOP_SHORT` | 0.25 m | C | Stop before the first pose entering a refused aisle. |
+| `FORKLIFT_CLEAR_AFTER` | 1.0 s | C | About one reaction time plus the acknowledgement pause. |
+| `CLEAR_SECONDS` | 4.0 s | C | Renewed every tick the truck stays stopped. |
+| `ROW_SECONDS`, `ROW_CRAWL` | 3.0 s, 0.35 m/s | C | Long enough to step clear at a creep. |
+| `TRUCK_BAND` | 3.78 m | A | Fork tips 1.75 m + vehicle strip 2.03 m. |
+| `VEHICLE_STRIP` | 2.03 m | A | Truck half-width 0.5 + body radius 0.28 + `CLEARANCE` 1.25: the strip in which a truck stops for a pedestrian. |
+| `PIVOT_KEEP` | 2.34 m | A/C | `PIVOT_R` 1.96 + body 0.28 + 0.10 gap: a refuge is never inside a truck's turn disc. |
+| `PIVOT_MIN` | 0.18 rad | A | Mirrors the kernel: vehicles pivot from rest above this heading error. |
+| `REFUGE_OFFSET` | 2.23 m | A/B | Strip 2.03 m + walk arrival tolerance 0.10 m + measured truck tracking error ≤ 0.09 m (0.10). |
+| `REFUGE_PIVOT` | 0.35 m | A/C | Pivot point from which the pushed trolley (1.62 m reach) stays inside the rack ends. |
+| `REFUGE_MAX_DIST` | 6.0 m | C | Two aisle pitches (3.0–3.8 m). |
+| `REFUGE_CLAIM_SECONDS` | 1.0 s | C | Claim renewed every tick. |
+| refuge cap, stay band | 300 s, ±2.5 m | C | A refuge is left after 300 s, or once the truck's stretch is more than 2.5 m away along the corridor. |
+| `QUEUE_GRACE` | 2.0 s | C | 8 ticks: longer than any one-tick gap between the give-way branch and the mouth check. |
+| `CROWD_SECONDS` | 1.0 s | C | A crossing picker held this long behind a pocket waiter makes it back off one pocket slot (the existing 1.18 m pitch). |
+| `SILENT_SEC` (watch) | 3 s | C | Four times the 0.55–0.75 s acknowledgement pause. |
+| `OCCUPANCY_PICK_SEC` (watch) | 120 s | C | Set by the step 2.5a-2 brief. |
+| `TRANSFER_SLACK` (watch) | 2 s | C | Ticks between the drawn pick end and the phase change. |
+| same-entrance exception (removed) | was < 3.5 m, now none | C | Before rule F a queued picker deferred to an earlier one only when that one waited within 3.5 m at the same entrance; a waiter at the other mouth or in a pocket could be overtaken indefinitely. |
+
+### Results (step 2.5a-2, against `main` 0213573)
+
+- Full liveness sweep (411 runs). Under the pre-LO watch main had 456 G1b and 6 G1f episodes in 196 failed runs. Under the final watch (same classifier on both): main 398 G1b, 2 G1f, 80 overtakes, 60 LO waits, 208 failed runs; this branch 0 G1, G1b, G1f, W, L, V, O and 349 LO waits, plus two KNOWN OPEN findings listed by exact run in `test_liveness.js` (RANDOM 6P seed 17: G1f FL2 611 s; RANDOM 8P seed 82: G1b P7 644 s). Waits of 600 s or more of any kind: 460 on main, 351 here. LO rises because rule F gives pocket waiters a queue place, which the LO definition requires. The two known open findings are a forklift that keeps its whole route reservation, and once the lock of the aisle behind it, while it waits for a picker to clear an aisle (`WarehouseSim.driveForklift`, outside `movement/`). Proposed fix, scheduled after the random-draw rewiring: a forklift in an aisle wait shrinks its hold to its standing footprint plus braking envelope, and does not start a corridor crossing it cannot complete without keeping the aisle behind it. Any other finding in those runs still fails; the entries are tied to this sim history and will need re-pinning after any change to the random draws.
+- Long-occupancy waits, full sweep (count, median / p95 / max s): RANDOM 6P 25, 724 / 989 / 1007; RANDOM 8P 36, 674 / 1025 / 1174; CLASS-BASED 6P 26, 700 / 851 / 975; CLASS-BASED 8P 161, 685 / 910 / 1049; RANDOM 8P 8 h 96, 855 / 1650 / 2064 (pickers dispatched to one hot aisle, served in order; forklift LO waits 5 in all, max 816 s).
+- `test_unit_conservation.js --strict --strict-movement` exits 0; S3 (defect 5, `setPickerCount`) is printed as KNOWN OPEN with 4 G1b.
+- Reference run (CLASS-BASED 6P seed 9173, 8 h) forklift overlaps: forklift-trolley 235 → 170 ticks, forklift-body 127 → 101 (corridor 123 and 91).
+- Collision gate, four 8P runs summed, main → this branch: trolley-trolley 35252 → 26220 ticks, body-body 5412 → 2635, forklift-trolley 1379 → 1571, forklift-body 670 → 980 (rack overlaps 0 on both). The forklift overlaps rise at 8P while they fall on the 6P reference run: see the proposed rule E below.
+
+### Proposed, not implemented: the remaining forklift overlaps
+
+The remaining forklift-trolley and forklift-body overlap ticks on the reference run (170 and 101) are mostly in the corridor (123 and 91), during picker travel, inside the truck's braking envelope: a picker steps into or along the lane after the truck has committed, and the kernel's stop for a pedestrian (strip 2.03 m) comes too late to keep 1.25 m. Rule E (proposal): a picker may not enter a corridor stretch, or start crossing it, while a moving forklift's stopping envelope covers it: from the fork tips forward, braking distance v²/2a (2.1 m at 1.65 m/s and 0.65 m/s²) plus `CLEARANCE` 1.25 m plus one tick of travel, across the vehicle strip of 2.03 m. A picker already inside that envelope takes rule D at once (on the truck's approach, not once it has stopped). The truck keeps right of way; the picker waits at the corridor mouth or crossing with reason `truck approaching (FLx)`. Cost: extra picker waits at corridor mouths and crossings while a truck is moving (of the order of the 2-3 s a truck takes to pass a mouth, per encounter), a little more rule-D walking, and one more check per picker per tick in the corridor; it must be measured with `wait_decomposition.js` and `measure_congestion_curve.js` before adoption.
