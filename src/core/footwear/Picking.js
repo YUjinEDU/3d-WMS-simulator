@@ -435,7 +435,7 @@ export default class Picking {
       list.push({ id: p.agentId, active: true, x: p.rig.position.x, z: p.rig.position.z });
     }
     for (const o of extraObstacles) list.push(o);
-    return list;
+    return this.traffic.motion.snapshot(list);
   }
 
   updatePicker(p, dt, peers) {
@@ -455,7 +455,9 @@ export default class Picking {
       // while the picker steps sideways toward the target shelf face and returns to load the tote.
       const faceSign = p.shelfSide >= 0 ? -1 : 1; // local Z direction toward target shelf face
       const stepCurve = Math.sin(Math.PI * Math.min(1, t / 0.85));
-      p.trolley.group.position.z = -faceSign * 0.24 * Math.min(1, t * 4);
+      if (!this.traffic.motion.state(p.agentId).park) {
+        p.trolley.group.position.z = -faceSign * .36 * Math.min(1, t*4, (1-t)*4);
+      }
       p.human.group.position.z = faceSign * 0.22 * stepCurve;
       p.human.updatePose({
         mode: "pick",
@@ -495,7 +497,7 @@ export default class Picking {
 
       if (t >= 1) {
         p.human.group.position.set(0, 0, 0);
-        p.trolley.group.position.set(1.02, 0, 0);
+        if (!this.traffic.motion.state(p.agentId).park) p.trolley.group.position.set(1.02, 0, 0);
         p.parcel.visible = false;
         p.trolley.placeOrderBox(stop.orderId || "ORD", stop.color, p.targetCompartment);
         p.targetCompartment = null;
@@ -525,16 +527,12 @@ export default class Picking {
       const dz = drop.z - p.rig.position.z;
       const dist = Math.hypot(dx, dz);
       if (dist > 0.08) {
-        const av = this.traffic.computeOpenAvoidance(
-          { id: p.agentId, x: p.rig.position.x, z: p.rig.position.z },
-          dx, dz, WALK_SPEED, peers
-        );
-        const stepDist = Math.min(dist, Math.hypot(av.vx, av.vz) * dt);
+        const { nx, nz, travel: stepDist, heading } = this.traffic.walk(
+          p.agentId, p.rig.position.x, p.rig.position.z, drop, peers, dt, WALK_SPEED, true);
         if (stepDist > 1e-5) {
-          const vlen = Math.hypot(av.vx, av.vz) || 1;
-          p.rig.position.x += (av.vx / vlen) * stepDist;
-          p.rig.position.z += (av.vz / vlen) * stepDist;
-          p.rig.rotation.y = Math.atan2(-av.vz, av.vx);
+          p.rig.position.x = nx;
+          p.rig.position.z = nz;
+          p.rig.rotation.y = -heading;
           p.stride += stepDist;
           p.walkedDistance += stepDist;
           p.human.updatePose({ mode: "walk", stride: p.stride });
@@ -621,16 +619,7 @@ export default class Picking {
         const qIdx = this.traffic.enqueueShared("packing", p.agentId);
         const drop = this.traffic.packingQueueSpot(qIdx);
         p.unloadTablePos = new Vector3(drop.tableX, 1.04, drop.tableZ);
-        if (drop.isActiveSlot) {
-          p.rig.position.set(drop.x, 0, drop.z);
-          p.phase = "unload";
-          p.elapsed = 0;
-          p.unloadTotal = p.trolley.count;
-          p.rig.rotation.y = -Math.PI / 2;
-          this.status.textContent = `Wave #${p.waveId} · unloading ${p.unloadTotal} boxes by order`;
-        } else {
-          p.phase = "queue_unload";
-        }
+        p.phase = "queue_unload";
         return;
       }
       this.traffic.releaseAgent(p.agentId);
@@ -654,39 +643,16 @@ export default class Picking {
 
     // Determine whether we are in an open/corridor area (apply local avoidance) or narrow picking aisle (centerline)
     const curCell = this.traffic.classify(p.rig.position.x, p.rig.position.z);
-    const wpCell = this.traffic.classify(wp.x, wp.z);
-    let stepVx = distance > 1e-4 ? (dx / distance) * WALK_SPEED : 0;
-    let stepVz = distance > 1e-4 ? (dz / distance) * WALK_SPEED : 0;
-
-    if (curCell.kind !== "aisle" && wpCell.kind !== "aisle" && !p.manual && distance > 0.25) {
-      const av = this.traffic.computeOpenAvoidance(
-        { id: p.agentId, x: p.rig.position.x, z: p.rig.position.z },
-        dx, dz, WALK_SPEED, peers
-      );
-      stepVx = av.vx;
-      stepVz = av.vz;
-    }
-
-    const vLen = Math.hypot(stepVx, stepVz);
-    const travel = Math.min(distance, vLen * dt);
-    let nx = p.rig.position.x + (vLen > 1e-5 ? (stepVx / vLen) * travel : 0);
-    let nz = p.rig.position.z + (vLen > 1e-5 ? (stepVz / vLen) * travel : 0);
-
-    // Clamp lateral sidestepping inside corridors so pickers never clip into rack bays or brush adjacent aisles
-    if (curCell.kind === "corridor" && wpCell.kind === "corridor") {
-      const corrX = [this.traffic.lcX, this.traffic.ccX, this.traffic.rcX].reduce(
-        (best, cx) => (Math.abs(cx - p.rig.position.x) < Math.abs(best - p.rig.position.x) ? cx : best),
-        this.traffic.ccX
-      );
-      nx = Math.max(corrX - 0.55, Math.min(corrX + 0.55, nx));
-    }
+    const { nx, nz, travel, yielding, heading } = this.traffic.walk(
+      p.agentId, p.rig.position.x, p.rig.position.z, wp, peers, dt, WALK_SPEED, false, p.manual ? null : p.waypoints, p.step);
 
     // Check discrete cell reservations, narrow-aisle one-way lock, and forklift safety rule
-    const stepRes = p.manual
+    const stepRes = p.manual || yielding
       ? { allowed: true }
       : this.traffic.tryStepPicker(p.agentId, p.rig.position.x, p.rig.position.z, nx, nz, p.waypoints, p.step, dt);
 
     if (!stepRes.allowed) {
+      this.traffic.motion.stop(p.agentId);
       p.isBlocked = true;
       p.blockedReason = stepRes.reason || "waiting";
       p.human.updatePose({ mode: "idle" });
@@ -696,8 +662,8 @@ export default class Picking {
     p.isBlocked = false;
     p.blockedReason = "";
     const moved = Math.hypot(nx - p.rig.position.x, nz - p.rig.position.z);
+    p.rig.rotation.y = -heading;
     if (moved > 1e-5) {
-      p.rig.rotation.y = Math.atan2(-(nz - p.rig.position.z), nx - p.rig.position.x);
       p.rig.position.x = nx;
       p.rig.position.z = nz;
       p.stride += moved;
@@ -706,6 +672,23 @@ export default class Picking {
       p.human.updatePose({ mode: "walk", stride: p.stride });
     }
 
+    // Keep a parked trolley fixed in world space while its parent turns.
+    const park = this.traffic.motion.state(p.agentId).park;
+    const trolley = p.trolley.group;
+    if (park) {
+      p.rig.updateMatrixWorld(true);
+      trolley.position.copy(p.rig.worldToLocal(tmpVec.set(park.x, 0, park.z)));
+      trolley.rotation.y = -park.heading - p.rig.rotation.y;
+    } else {
+      trolley.position.set(1.02, 0, 0);
+      trolley.rotation.y = 0;
+    }
+    if (yielding) {
+      p.isBlocked = true;
+      p.blockedReason = this.traffic.waitState.get(p.agentId).reason;
+      if (moved <= 1e-5) p.human.updatePose({mode:"idle"});
+      return;
+    }
     const remAfter = Math.hypot(wp.x - p.rig.position.x, wp.z - p.rig.position.z);
     // Corridor/open corner waypoints (not entering a narrow aisle) accept a wider pass-through radius
     // so sidestepping pickers turn smoothly without orbiting; aisle entrances & stops snap cleanly.
@@ -714,12 +697,6 @@ export default class Picking {
     const isCorner = wp.stopIndex < 0 && p.step < p.waypoints.length - 1 && curCell.kind !== "aisle" && !nextIsAisle;
     const arriveTol = isCorner ? 0.85 : 0.14;
     if (remAfter > arriveTol && travel < distance - 1e-5) return;
-
-    // Snap cleanly onto waypoint on arrival for pick stops & aisle entrances
-    if (!isCorner) {
-      p.rig.position.x = wp.x;
-      p.rig.position.z = wp.z;
-    }
 
     if (wp.stopIndex >= 0) {
       const stop = p.orderedStops[wp.stopIndex];

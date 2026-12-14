@@ -573,6 +573,18 @@ class WarehouseSim {
         if (!res.allowed) continue;
         fl.phase = "working";
         fl.elapsed = 0;
+        this.traffic.motion.states.delete(fl.id);
+        fl.destination = fl.tasks[0]?.target.loc.sx ?? fl.x;
+      }
+      if (fl.phase === "working" && Math.abs(fl.destination - fl.x) > .08) {
+        const motion = this.traffic.motion;
+        const nearby = motion.snapshot(this.pickers.filter(p => p.active).map(({id,x,z}) => ({id,x,z})));
+        const m = motion.step({ id: fl.id, vehicle: true, junction: Math.abs(fl.x-this.io.x) < 1.5,
+          x: fl.x, z: fl.z }, nearby, { x: fl.destination, z: fl.z }, dt, 1.6);
+        fl.x = m.nx;
+        fl.z = m.nz;
+        if (Math.abs(fl.destination-fl.x) <= .08) motion.stop(fl.id);
+        continue;
       }
       if (fl.phase === "working") {
         fl.elapsed += dt;
@@ -705,7 +717,8 @@ class WarehouseSim {
 
   stepPickers(dt) {
     const activePickers = this.pickers.slice(0, this.pickerCount);
-    const peers = activePickers.filter((p) => p.active).map((p) => ({ id: p.id, active: true, x: p.x, z: p.z }));
+    const peers = this.traffic.motion.snapshot(activePickers.filter(p => p.active)
+      .concat(this.forklifts.filter(fl => fl.active)).map(({ id, x, z }) => ({ id, x, z })));
 
     for (const p of activePickers) {
       // Shift rest breaks (Korean Labour Standards Act: 15 min mid-block + 30 min per 4 h -> ~80-85% utilization)
@@ -824,9 +837,14 @@ class WarehouseSim {
       if (p.phase === "queue_unload") {
         const qIdx = this.traffic.queueIndex("packing", p.id);
         const drop = this.traffic.packingQueueSpot(Math.max(0, qIdx));
+        if (Math.hypot(drop.x-p.x, drop.z-p.z) > .08) {
+          const m = this.traffic.walk(p.id, p.x, p.z, drop, peers, dt, WALK_SPEED, true);
+          p.x = m.nx;
+          p.z = m.nz;
+          this.timeSplit.travel += dt;
+          continue;
+        }
         if (drop.isActiveSlot) {
-          p.x = drop.x;
-          p.z = drop.z;
           this.traffic.clearWait(p.id);
           p.phase = "unload";
           p.elapsed = 0;
@@ -874,9 +892,8 @@ class WarehouseSim {
       // 4. Walking along support graph with TrafficGrid reservations & avoidance
       if (p.step >= p.waypoints.length) {
         this.traffic.releaseAisleCells(p.id);
-        const qIdx = this.traffic.enqueueShared("packing", p.id);
-        const drop = this.traffic.packingQueueSpot(qIdx);
-        p.phase = drop.isActiveSlot ? "unload" : "queue_unload";
+        this.traffic.enqueueShared("packing", p.id);
+        p.phase = "queue_unload";
         p.elapsed = 0;
         continue;
       }
@@ -886,31 +903,18 @@ class WarehouseSim {
       const dz = wp.z - p.z;
       const dist = Math.hypot(dx, dz);
       const curCell = this.traffic.classify(p.x, p.z);
-      const wpCell = this.traffic.classify(wp.x, wp.z);
       const baseSpeed = (this.config.walkSpeedTrolley || WALK_SPEED) * p.walkFactor;
+      const { nx, nz, travel, yielding } = this.traffic.walk(p.id, p.x, p.z, wp, peers, dt, baseSpeed, false, p.waypoints, p.step);
 
-      let vx = dist > 1e-4 ? (dx / dist) * baseSpeed : 0;
-      let vz = dist > 1e-4 ? (dz / dist) * baseSpeed : 0;
-      if (curCell.kind !== "aisle" && wpCell.kind !== "aisle" && dist > 0.25) {
-        const av = this.traffic.computeOpenAvoidance({ id: p.id, x: p.x, z: p.z }, dx, dz, baseSpeed, peers);
-        vx = av.vx;
-        vz = av.vz;
+      if (yielding) {
+        p.x = nx;
+        p.z = nz;
+        this.timeSplit.wait += dt;
+        continue;
       }
-
-      const vLen = Math.hypot(vx, vz);
-      const travel = Math.min(dist, vLen * dt);
-      let nx = p.x + (vLen > 1e-5 ? (vx / vLen) * travel : 0);
-      let nz = p.z + (vLen > 1e-5 ? (vz / vLen) * travel : 0);
-      if (curCell.kind === "corridor" && wpCell.kind === "corridor") {
-        const corrX = [this.traffic.lcX, this.traffic.ccX, this.traffic.rcX].reduce(
-          (best, cx) => (Math.abs(cx - p.x) < Math.abs(best - p.x) ? cx : best),
-          this.traffic.ccX
-        );
-        nx = Math.max(corrX - 0.55, Math.min(corrX + 0.55, nx));
-      }
-
       const stepRes = this.traffic.tryStepPicker(p.id, p.x, p.z, nx, nz, p.waypoints, p.step, dt);
       if (!stepRes.allowed) {
+        this.traffic.motion.stop(p.id);
         p.stalledSeconds += dt;
         this.timeSplit.wait += dt;
         if (p.stalledSeconds > this.maxStall) this.maxStall = p.stalledSeconds;
@@ -932,10 +936,6 @@ class WarehouseSim {
       const isCorner = wp.stopIndex < 0 && p.step < p.waypoints.length - 1 && curCell.kind !== "aisle" && !nextIsAisle;
       const arriveTol = isCorner ? 0.85 : 0.14;
       if (Math.hypot(wp.x - p.x, wp.z - p.z) <= arriveTol || travel >= dist - 1e-5) {
-        if (!isCorner) {
-          p.x = wp.x;
-          p.z = wp.z;
-        }
         if (wp.stopIndex >= 0) {
           const stop = p.orderedStops[wp.stopIndex];
           const comp = samplePickComponents(this.rng, stop.slot.y, this.config, p.pickFactor);
