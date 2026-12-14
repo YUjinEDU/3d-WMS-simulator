@@ -1,0 +1,76 @@
+# Roadmap
+
+Goal: a simulation that can serve as the base for research whose topic is not yet chosen. Every object
+(racks, trolleys, pack stations, forklifts, trucks, people) interacts through physical hand-offs, from
+inbound dock to outbound dock. Correctness comes before speed.
+
+Steps are written as invariants, not features: a step is done when its exit test is a hard assertion in
+`scripts/verify.sh`. Numbers below are from 4 h headless runs unless stated; re-measure before quoting.
+
+## Where things stand (2026-12-14)
+
+| Area | Level | Evidence |
+|---|---|---|
+| Unit conservation, dock to dock | done | `unitLedger`, closure 0 on every tick of 32 runs + stress group |
+| Pack / ship lifecycle | done (step 2) | every picked pair is packed and shipped or sits in a named buffer; no stranded pairs |
+| Picking times | medium | calibrated to literature and public data, not to this site |
+| Movement and congestion | medium, with open defects | forklift head-on gridlocks never recover; picker stalls of 10 min or more in about half of runs; trolley collisions not checked in full runs |
+| Stock and replenishment | medium | quantities are synthetic; about 15% of lines short because the slotting table does not match demand |
+| Inbound | low | truck appears with zero lead time, manifest derived from empty cell space; barely exercised |
+| Time and demand | low | real wave timestamps ignored; no shifts; carrier timetable is an internal fixed interval |
+| Physical hand-offs by people and equipment | low | packers, receiver, shipper are timers; forklifts fixed at 2 and absent from unloading and loading |
+| Experiment hygiene | medium | deterministic and fast, but one rng stream, so a change in one subsystem shifts every other draw |
+
+## Steps
+
+| # | Step | Exit test | Status |
+|---|---|---|---|
+| 1 | Unit conservation ledger | `initial + received == stages` every tick | done, on main |
+| 2 | Handling units with identity; order lifecycle follows the units | no pair waits for a PACKED or SHIPPED order; an order ships only when its last carton has left | done, branch `YUjinEDU/handling-units` |
+| 2.5 | Movement liveness and physical integrity | see below | next |
+| 3 | Exogenous clocks: wave release at dataset timestamps, inbound schedule with lead time, carrier timetable, shifts | one dataset day replays at its real times; inbound and picking run concurrently by a stated policy | |
+| 4 | Physical hand-offs: packers, receiver and loader as agents; forklifts unload and load; buffers have capacity and can block | every hand-off has a resource and a capacity | |
+| 5 | Experiment hygiene: one rng stream per subsystem, initial stock seed separate from run seed, constants moved to `parameters.js`, one implementation of WMS rules | changing one factor leaves every unrelated draw identical | |
+| 6 | Real slotting and pick locations from the dataset (`skuLocs`, `locOrd`) | structural shorts explained or removed | can run in parallel |
+| 7 | Decision points as swappable policies: wave release, batching, routing, exception response, replenishment, dock assignment | a policy can be replaced without editing the sim core; observation models (true position, last-scan position, delay, noise) are explicit | needed before any policy research |
+| 8 | Pick-time shorts: a picker can find the bin empty at the shelf | short discovered in the aisle, with a response policy from step 7 | needed for exception-handling research |
+
+### Step 2.5 in detail
+
+Three defects, all reproducible on main 030998d and on the step 2 branch:
+
+1. **Forklift gridlock that never recovers.** Both forklifts are routed down the same lane (x near the I/O
+   corridor) with nothing arbitrating forklift against forklift. A forklift waiting inside `drivePath`
+   has `isBlocked` false and no `waitState` entry, so the wait-for cycle detector cannot see it; pickers
+   then freeze in `travel` with no blocked reason. Repro: RANDOM, 8 pickers, realism on, seed 57 on main
+   (no pick after 1,723 s); seed 13 on the step 2 branch (no pick after 1,815 s).
+2. **Picker stalls of 10 to 62 minutes** ("give way at aisle end"), in about half of the runs of a seed
+   sweep. Off-shift pickers parked in aisles block others.
+3. **Trolley integrity.** Only trolley against rack is checked in full runs. The 180 degree turn in a
+   1.47 m aisle, trolley against trolley and trolley against a person are covered only by small fixtures.
+   Same-direction pickers queue in single file even where passing is geometrically possible.
+
+Exit tests: no agent without route progress for 10 minutes while work is pending, over strategies
+CLASS-BASED and RANDOM and at least 100 seeds (`--strict-movement`); no overlap between any two bodies,
+trolleys, forklifts or racks on any tick of the full runs, including the swept path of a turn.
+
+## Open decisions
+
+- Inbound during picking: today an urgent inbound truck pauses all picker dispatch (about 20 minutes per
+  truck at realistic unload speed). Decide in step 3.
+- `exceptionHold` has no drain: pairs whose pick was never recorded wait for a supervisor forever.
+  Consolidation has no capacity. Both belong to step 4.
+- 4,246 orders have a line count in the dataset that differs from the lines generated from the waves.
+  Investigate in step 6.
+- Order ship policy is "ship complete". Partial shipment per wave is a possible alternative policy (step 7).
+- Sentry WMS integration is deferred. Step 2 chose simulator correctness where the two conflicted; the
+  differences are listed in `docs/wms-process-reference.md`.
+
+## Research directions under discussion
+
+Not commitments. Each lists what it needs from the steps above.
+
+- Congestion-aware picker routing, with the level of information as the experimental variable (none,
+  last scan location, real-time position, shared plans). Needs 2.5, 5 and 7.
+- Preventing stock record errors instead of handling them: scan discipline, cycle-count policy. Needs 5.
+- Exception response when a pick is short, including reallocation under deadlines. Needs 3, 7 and 8.
