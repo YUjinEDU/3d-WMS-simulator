@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# One-shot verification before merging a branch: build, unit tests, then optional browser e2e.
+# Usage: scripts/verify.sh [--e2e] [--all]   (PORT defaults to 3041 so it never touches a running 3001)
+set -u
+cd "$(dirname "$0")/.."
+PORT="${PORT:-3041}"
+OUT="${OUT:-scripts/e2e/out/verify}"
+E2E=0; ALL=""
+for a in "$@"; do
+  case "$a" in
+    --e2e) E2E=1 ;;
+    --all) ALL="--all" ;;
+  esac
+done
+mkdir -p "$OUT"
+fail=0
+step() {
+  printf '\n== %s\n' "$1"
+  shift
+  if "$@"; then echo "PASS"; else echo "FAIL"; fail=1; fi
+}
+
+export NODE_OPTIONS=--openssl-legacy-provider
+step "webpack build" sh -c "npx webpack > '$OUT/build.log' 2>&1 && grep -q 'compiled' '$OUT/build.log' && ! grep -q 'ERROR' '$OUT/build.log'"
+step "inventory tests" node scripts/test_inventory.js $ALL
+[ -f scripts/test_congestion.js ] && step "congestion test" node scripts/test_congestion.js
+[ -f scripts/test_wms_adapter.js ] && step "WMS adapter contract test" node scripts/test_wms_adapter.js
+[ -f scripts/sim_headless.js ] && step "headless sim smoke" node scripts/sim_headless.js
+
+if [ "$E2E" = 1 ]; then
+  PORT=$PORT node mock-server.js > "$OUT/server.log" 2>&1 &
+  SERVER=$!
+  trap 'kill $SERVER 2>/dev/null' EXIT
+  sleep 2
+  export BASE_URL="http://localhost:$PORT"
+  step "e2e fw2 (zero console errors)" sh -c "node scripts/e2e/fw2.js '$OUT' > '$OUT/fw2.log' 2>&1 && grep -A1 '^LOGS:' '$OUT/fw2.log' | grep -q '(none)'"
+  step "e2e flow DEPO-1" sh -c "node scripts/e2e/flow.js '$OUT/depo1' > '$OUT/flow.log' 2>&1"
+  [ -f scripts/e2e/assets.js ] && step "e2e asset gallery" sh -c "node scripts/e2e/assets.js '$OUT' > '$OUT/assets.log' 2>&1"
+fi
+
+printf '\n== RESULT: %s\n' "$([ $fail = 0 ] && echo ALL PASS || echo FAILURES)"
+exit $fail
