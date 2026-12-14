@@ -322,7 +322,7 @@ class WarehouseSim {
       const speedFactor = this.config.humanVariance
         ? (isNewPicker
           ? this.config.newPickerFactor
-          : sampleNormalClipped(this.rng, 1.0, this.config.pickerSpeedSd || 0.10, 0.80, 1.20))
+          : sampleNormalClipped(this.streams.get("picker.speed", "P" + (i + 1)), 1.0, this.config.pickerSpeedSd || 0.10, 0.80, 1.20))
         : 1.0;
       const dev = i % 2 === 0 ? DEVICE_TYPES.RF_HANDHELD : DEVICE_TYPES.RING_SCANNER;
       const spot = this.traffic.stagingSpot(i);
