@@ -98,6 +98,22 @@ for(let i=0;i<3;i++) motion.step({id:"FL",vehicle:true,x:0,z:0},[{id:"Q",x:2.5,z
 assert.equal(motion.alerts,1,"one beacon per incursion");
 console.log("parking, mutual exclusion, re-entry and beacon debounce passed");
 
+// Exclusive aisle cells: two trolleys never hold one 1.5 m aisle cell. P traverses L:0; Q follows it in
+// (same direction) and is refused the cell P holds, whatever following and rule F would have done first.
+{
+  const g = new TrafficGrid({supportPoints:["LC","CC","RC"].map((label,i)=>({label:label+"-01",x:-5+i*10,y:0})),T:{x:x=>x,z:z=>z}});
+  const through = [{x:-6,z:0,stopIndex:-1},{x:6,z:0,stopIndex:0},{x:-6,z:0,stopIndex:-1}];
+  assert(g.tryStepPicker("P",-4.1,0,-3.8,0,through,1,dt).allowed);
+  assert(g.tryStepPicker("P",-3.8,0,-2.0,0,through,1,dt).allowed);
+  assert(g.tryStepPicker("P",-2.0,0,-0.5,0,through,1,dt).allowed);
+  assert(g.tryStepPicker("Q",-4.1,0,-3.8,0,through,1,dt).allowed, "Q follows P into the aisle");
+  assert(g.agentCells.get("P").has(g.classify(-1.6,0).cellKey), "P still holds the cell Q steps into");
+  const r = g.tryStepPicker("Q",-3.8,0,-1.6,0,through,1,dt);
+  assert(!r.allowed && r.reason === "queued behind P", `Q must be refused the aisle cell P holds, got ${JSON.stringify(r)}`);
+  g.verifyInvariants();
+}
+console.log("exclusive aisle cells passed");
+
 // Compare one cruise tick with workers inside the six-metre sensor radius.
 function cruisePast(x,z,vz=0) {
   const id="FL-test";
