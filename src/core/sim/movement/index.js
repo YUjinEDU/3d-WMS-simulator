@@ -113,7 +113,8 @@ class Movement {
         const conflict = along > 0 && (vehicle
           ? along < distance+safe && (Math.abs(side) < strip || enters)
           : Math.abs(side) < safe);
-        if (d < 6 && (!vehicle || conflict || d < safe)) speed = Math.min(speed, .72);
+        const beside = along > -1.3 && along <= 0 && Math.abs(side) < strip;
+        if (d < 6 && (!vehicle || conflict || beside)) speed = Math.min(speed, .72);
         if (conflict && d < 7) {
           signal = true;
           if (vehicle || Math.hypot(b.vx,b.vz) > .01) speed = Math.min(speed, Math.max(0, (d-safe)*.75));

@@ -100,14 +100,19 @@ console.log("parking, mutual exclusion, re-entry and beacon debounce passed");
 function cruisePast(x,z,vz=0) {
   const id="FL-test";
   motion.state(id).vx=2.4;
+  motion.state(id).vz=0;
+  motion.state(id).heading=0;
   return motion.step({id,x:0,z:0,vehicle:true},[{id:"P",x,z,vx:0,vz}],{x:12,z:0},.25,2.4).travel;
 }
 const clear=cruisePast(10,0);
 assert.equal(cruisePast(-4,0),clear,"receding pedestrian behind the vehicle");
+assert.equal(cruisePast(-2.5,0),clear,"pedestrian behind the rear overhang within safe radius");
 assert.equal(cruisePast(3,5),clear,"stationary pedestrian clear of the path");
+assert.equal(cruisePast(1,2.15),clear,"fork length must not inflate vehicle width near front");
 assert.equal(cruisePast(4,2.15),clear,"fork length must not inflate vehicle width");
-assert(cruisePast(3,5,-1.5)<clear,"pedestrian approaching the driving lane");
+assert(cruisePast(3,4.5,-1.5)<clear,"pedestrian approaching the driving lane before rear clears");
 assert(cruisePast(5,0)<clear,"worker ahead in the driving lane");
+assert(cruisePast(-0.5,1.0)<clear,"worker alongside the truck inside clearance strip");
 
 // Promotion must not steal an occupied table when service finishes out of order.
 grid.reset();

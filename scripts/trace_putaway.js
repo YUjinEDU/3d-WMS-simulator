@@ -22,8 +22,8 @@ const assign = sim.assignPutaway.bind(sim);
 sim.assignPutaway = (f,p) => {
   assign(f,p);
   const row = {id:p.id, fl:f.id, qc:ready.get(p)-p.arrivedAt, queue:sim.simTime-ready.get(p),
-    travel:0, turnBrake:0, stopped:0, stops:0, lock:0, lift:0, charge:0,
-    metres:0, zone:0, offPath:0, cruiseM:0, cruiseS:0, total:0};
+    travel:0, turnBrake:0, accel:0, pedWait:0, stops:0, lock:0, lift:0, charge:0,
+    metres:0, slowZone:0, near6:0, offPath:0, cruiseM:0, cruiseS:0, total:0};
   active.set(p,row);
 };
 let tick;
@@ -36,27 +36,31 @@ if (motion) {
     Object.assign(free.state(a.id),s);
     const clear = free.step(a,[],goal,t,pace);
     const result = step(a,peers,goal,t,pace);
-    const len = dist(a,goal), ux = (goal.x-a.x)/len, uz = (goal.z-a.z)/len;
+    const len = dist(a,goal) || 1, ux = (goal.x-a.x)/len, uz = (goal.z-a.z)/len;
     const near = peers.filter(b => dist(a,b)<6);
     if (near.length) {
-      tick.zone += result.travel;
+      tick.near6 += result.travel;
       if (!near.some(b => (b.x-a.x)*ux+(b.z-a.z)*uz>0 &&
-        Math.abs((b.z-a.z)*ux-(b.x-a.x)*uz)<3.28)) tick.offPath += result.travel;
+        Math.abs((b.z-a.z)*ux-(b.x-a.x)*uz)<2.03)) tick.offPath += result.travel;
     }
-    const blocked = result.travel < .01*t && clear.travel > result.travel+1e-6;
-    if (blocked) {
-      tick.stopped += t;
-      if (!tick.wasStopped) {
+    const slowed = result.travel < clear.travel - 1e-6;
+    const blocked = slowed && result.travel < .01*t;
+    if (slowed) {
+      tick.pedWait += t;
+      tick.slowZone += result.travel;
+      if (blocked && !tick.wasStopped) {
         tick.stops++;
         if (process.env.TRACE) console.error(tick.id,sim.simTime,a,goal,peers.filter(p=>dist(a,p)<4));
       }
     }
     tick.wasStopped = blocked;
     const v = result.travel/t, max = pace*(1+.025*Math.sin(s.phase));
-    if (Math.abs(v-max)<1e-6) { tick.cruiseS+=t; tick.cruiseM+=result.travel; }
-    else if (!blocked && Math.abs(clear.travel-result.travel)<1e-7 &&
-      (Math.abs(Math.atan2(Math.sin(s.heading-Math.atan2(uz,ux)),Math.cos(s.heading-Math.atan2(uz,ux))))>.001 ||
-        v < tick.lastSpeed-1e-6 || v<.01)) tick.turnBrake+=t;
+    if (!slowed && Math.abs(v-max)<1e-6) { tick.cruiseS+=t; tick.cruiseM+=result.travel; }
+    else if (!slowed) {
+      if (Math.abs(Math.atan2(Math.sin(s.heading-Math.atan2(uz,ux)),Math.cos(s.heading-Math.atan2(uz,ux))))>.001 ||
+          v < tick.lastSpeed-1e-6 || v<.01) tick.turnBrake+=t;
+      else tick.accel+=t;
+    }
     tick.lastSpeed=v;
     return result;
   };
@@ -108,5 +112,8 @@ const keys=Object.keys(rows[0]).filter(k=>!["cruiseM","cruiseS","wasStopped","la
 console.log(keys.join(" "));
 for(const r of rows) console.log(keys.map(k=>typeof r[k]==="number"?+r[k].toFixed(2):r[k]).join(" "));
 console.log("mean -",keys.slice(2).map(k=>(sum(k)/rows.length).toFixed(2)).join(" "));
-console.log("cruise",sum("cruiseM")/sum("cruiseS"),"zone %",100*sum("zone")/sum("metres"),"effective speed",sum("metres")/sum("travel"));
+console.log("cruise",+(sum("cruiseM")/sum("cruiseS")).toFixed(3),
+  "slowZone %",+(100*sum("slowZone")/sum("metres")).toFixed(2),
+  "near6 %",+(100*sum("near6")/sum("metres")).toFixed(2),
+  "effective speed",+(sum("metres")/sum("travel")).toFixed(3));
 
