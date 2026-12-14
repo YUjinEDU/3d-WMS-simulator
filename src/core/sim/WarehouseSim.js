@@ -1105,9 +1105,9 @@ class WarehouseSim {
       return false;
     }
 
-    const late = this.config.enabled && this.rng() < this.config.truckLateProb;
+    const late = this.config.enabled && this.streams.get("inbound.truckLate")() < this.config.truckLateProb;
     if (late) this.wms.metrics.lateTrucks++;
-    const varianceShort = this.config.enabled && this.rng() < this.config.asnMismatchProb ? 1 : 0;
+    const varianceShort = this.config.enabled && this.streams.get("inbound.asnMismatch")() < this.config.asnMismatchProb ? 1 : 0;
     const po = this.wms.cmdReceivePo(this.receiver, { skuPairs: manifestSkuPairs, varianceShort, simTime: this.simTime });
     this.trueInventory.kpi.receipts++;
 
@@ -1162,7 +1162,7 @@ class WarehouseSim {
         pal.z = slot.z;
         pal.arrivedAt = this.simTime;
         pal.status = "qc";
-        pal.qcRemaining = pal.isFaceOnly ? 6.0 : sampleTriangular(this.rng, 10.0, 18.0, 32.0);
+        pal.qcRemaining = pal.isFaceOnly ? 6.0 : sampleTriangular(this.streams.get("inbound.qc"), 10.0, 18.0, 32.0);
 
         // Exact conservation: stock physically enters Staging (shelf qty NOT yet modified!)
         this.trueInventory.kpi.received += pal.totalQty;
