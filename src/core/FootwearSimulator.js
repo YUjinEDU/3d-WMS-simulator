@@ -244,7 +244,8 @@ class FootwearSimulator extends Simulator {
     });
 
     this.cartonGroup = new Group();
-    this.inventory = createInventory(this.locs, this.meta.refs, this.meta.replay.demand);
+    this.inventory = createInventory(this.locs, this.meta.refs, this.meta.replay.demand, 9173,
+      { pickCapacity: PICK_CAPACITY, caseCapacity: CASE_CAPACITY });
     this.stock = new StockRacks(this);
     this.scene.add(this.boxGroup, this.cartonGroup);
     this.applyStyle();

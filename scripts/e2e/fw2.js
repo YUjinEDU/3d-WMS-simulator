@@ -6,14 +6,15 @@ fs.mkdirSync(dir, { recursive: true });
 const url = new URL(process.env.BASE_URL || "http://localhost:3001/");
 url.searchParams.set("debug", "1");
 const depot = process.argv[3] || "FOOTWEAR-CLASS-BASED";
+const cdpPort = Number(process.env.CDP_PORT || 9336);
 const chrome = spawn(process.env.CHROME_PATH || "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", [
-  "--headless=new", "--remote-debugging-port=9336", "--use-angle=swiftshader",
-  "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--window-size=1400,900", "--user-data-dir=" + dir + "/profile4", "about:blank",
+  "--headless=new", "--remote-debugging-port=" + cdpPort, "--use-angle=swiftshader",
+  "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--window-size=1400,900", "--user-data-dir=" + dir + "/profile-" + cdpPort, "about:blank",
 ], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   await sleep(3000);
-  const tabs = await (await fetch("http://127.0.0.1:9336/json")).json();
+  const tabs = await (await fetch(`http://127.0.0.1:${cdpPort}/json`)).json();
   const ws = new WebSocket(tabs.find((t) => t.type === "page").webSocketDebuggerUrl);
   await new Promise((r) => (ws.onopen = r));
   let id = 0; const pending = {}; let logs = [];
@@ -88,12 +89,24 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     window.__testLoc=loc.id;
     t.manual({loc,slot});
     for(let i=0;i<500 && p.phase==="outbound";i++) t.update(.1);
-    t.update(.85);
+    t.update(.9);
     t.paused=true;
     return [p.phase,p.last.loc.id,p.cell.qty,loc.pairs,w.stock.counts()];
   })()`));
   await sleep(2200);
   await shot("v-picking");
+  // Front-three-quarter close-up of the realistic human picker reaching & loading the trolley
+  await ev(`(()=>{
+    const w=__wms, p=w.picking.pickers[0], pos=p.rig.position;
+    w.flight=null; w.focus=null;
+    const fwd=new (pos.constructor)(Math.cos(p.rig.rotation.y),0,-Math.sin(p.rig.rotation.y));
+    const side=new (pos.constructor)(Math.sin(p.rig.rotation.y),0,Math.cos(p.rig.rotation.y));
+    const camPos=pos.clone().addScaledVector(fwd,2.25).addScaledVector(side,-0.85); camPos.y=1.45;
+    const tgt=pos.clone().addScaledVector(fwd,0.25); tgt.y=1.02;
+    w.nav.goTo(camPos, tgt); w.hoverDirty=true;
+  })()`);
+  await sleep(600);
+  await shot("v-picker-closeup");
   const advance = async (until) => ev(`(() => {
     const w=__wms,t=w.timeline;
     t.paused=false;
@@ -129,11 +142,66 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     document.querySelector("[data-step]").click();
     t.speed=100;
     for(let i=0;i<500 && t.running;i++) t.update(.5);
-    const result=[t.wave,__wms.inventory.kpi];
+    const result=[t.wave,__wms.inventory.kpi,+t.lastWaveDistance.toFixed(1)];
     t.speed=1;t.reset();
     return result;
   })()`));
   assert.equal(await ev("__wms.inventory.kpi.picked"),0);
+  // Capture mid-wave screenshots: (1) overview with active floor & mini-map route line, (2) loaded trolley close-up
+  console.log("mid-wave:", await ev(`(()=>{
+    const w=__wms, t=w.timeline;
+    document.querySelector("[data-step]").click();
+    t.speed=1;
+    for(let i=0;i<1400 && w.picking.pickers[0].trolley.count < 11;i++) t.update(.1);
+    t.paused=true;
+    w.flight=null; w.focus=null;
+    w.nav.goTo(w.presets[1].pos, w.presets[1].target);
+    w.hoverDirty=true;
+    const p=w.picking.pickers[0];
+    return { wave: p.waveId, onCart: p.trolley.count, stops: p.orderedStops.length, walked: +p.walkedDistance.toFixed(1), planned: +p.plannedDistance.toFixed(1) };
+  })()`));
+  await sleep(800);
+  await shot("v-wave-route");
+  await ev(`(()=>{
+    const w=__wms, p=w.picking.pickers[0], pos=p.rig.position;
+    w.flight=null; w.focus=null;
+    const fwd=new (pos.constructor)(Math.cos(p.rig.rotation.y),0,-Math.sin(p.rig.rotation.y));
+    const side=new (pos.constructor)(Math.sin(p.rig.rotation.y),0,Math.cos(p.rig.rotation.y));
+    const camPos=pos.clone().addScaledVector(fwd,2.95).addScaledVector(side,0.55); camPos.y=1.55;
+    const tgt=pos.clone().addScaledVector(fwd,0.72); tgt.y=0.92;
+    w.nav.goTo(camPos, tgt); w.hoverDirty=true;
+  })()`);
+  await sleep(700);
+  await shot("v-wave-trolley");
+  // Capture eye-level views of the new east & south floor zones
+  await ev(`(()=>{
+    const w=__wms, b=w.building, B=b.bounds;
+    w.timeline.reset();
+    w.flight=null; w.focus=null;
+    const V=w.camera.position.constructor;
+    w.nav.goTo(new V(B.east - 12, 2.2, b.office.z0 - 4), new V(B.east - 4, 1.2, b.office.z0 - 20));
+    w.hoverDirty=true;
+  })()`);
+  await sleep(700);
+  await shot("v-zones-east");
+  await ev(`(()=>{
+    const w=__wms, b=w.building, z=b.zone;
+    w.flight=null; w.focus=null;
+    const V=w.camera.position.constructor;
+    w.nav.goTo(new V(z.x0 + 1.0, 2.5, z.z0 - 3.5), new V(z.x1 + 7.5, 1.0, z.z1 + 4.0));
+    w.hoverDirty=true;
+  })()`);
+  await sleep(700);
+  await shot("v-zones-south");
+  // Test deterministic multi-picker concurrency at 10x speed
+  console.log("multi-picker 10x:", await ev(`(()=>{
+    const w=__wms, t=w.timeline;
+    t.speed=10; t.running=true; t.paused=false;
+    for(let i=0;i<30;i++) t.update(.1);
+    const active=w.picking.pickers.filter(p=>p.active).map(p=>({id:p.index,wave:p.waveId,dist:+p.plannedDistance.toFixed(0)}));
+    t.speed=1; t.reset();
+    return active;
+  })()`));
   console.log("walk distance in 1s at 5/60 Hz:", await ev(`[5,60].map(hz=>{
     const nav=__wms.nav;
     const test=Object.create(nav);

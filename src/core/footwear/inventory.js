@@ -1,20 +1,23 @@
 ﻿// Quantities are synthetic. Input cells are [reference index, size], never quantities.
 // One pair per small carton, six per reserve case, allocated across 18 SKU cells.
-function createInventory(locs, refs, demand, seed = 9173) {
+// Capacity defaults are the CAD rack elevation (layout.js PICK_CAPACITY / CASE_CAPACITY): 36 small
+// boxes per pick location (2 per cell) and 28 cases per reserve face (2 for cells 0-9, 1 for 10-17).
+function createInventory(locs, refs, demand, seed = 9173, { pickCapacity = 36, caseCapacity = 28 } = {}) {
   const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
   const sku = new Map(), locations = new Map();
   const levels = Array.from({ length: 4 }, () => ({ qty: 0, max: 0 }));
   const kpi = { picked: 0, filled: 0, short: 0, replenishments: 0, receipts: 0, received: 0 };
+  const facePerCell = Math.max(1, Math.floor(pickCapacity / 18));
+  const baseCases = Math.floor(caseCapacity / 18);
+  const extraCases = caseCapacity % 18;
   for (const loc of locs) {
     const reserve = loc.level > 2;
     const cells = loc.cells.map(([r, size], index) => {
       const key = refs[r] + "|" + size;
-      // CAD capacity (see layout.js): a pick-face cell is one lane 2 boxes deep; a reserve face holds
-      // 28 cases, two positions for cells 0-9 and one for cells 10-17.
-      const max = reserve ? (index < 10 ? 2 : 1) * 6 : 2;
+      const max = reserve ? (baseCases + (index < extraCases ? 1 : 0)) * 6 : facePerCell;
       const heat = Math.min(1, Math.log1p(demand[key] || 0) / 7);
       const fill = 0.15 + heat * 0.45 + random() * 0.55;
-      const qty = Math.min(max, Math.floor(fill * (reserve ? max / 6 + 1 : 3)) * (reserve ? 6 : 1));
+      const qty = Math.min(max, Math.floor(fill * (reserve ? max / 6 + 1 : max + 1)) * (reserve ? 6 : 1));
       const cell = { key, index, loc, max, qty, initial: qty };
       if (!sku.has(key)) sku.set(key, { face: [], reserve: [] });
       sku.get(key)[reserve ? "reserve" : "face"].push(cell);
@@ -25,7 +28,7 @@ function createInventory(locs, refs, demand, seed = 9173) {
     });
     locations.set(loc.id, cells);
   }
-  return { sku, locations, levels, kpi };
+  return { sku, locations, levels, kpi, pickCapacity, caseCapacity };
 }
 
 function change(state, cell, delta) {

@@ -5,14 +5,15 @@ const dir = path.resolve(process.argv[2] || path.join(__dirname, "out"));
 fs.mkdirSync(dir, { recursive: true });
 const url = new URL(process.env.BASE_URL || "http://localhost:3001/");
 
+const cdpPort = Number(process.env.CDP_PORT || 9334);
 const chrome = spawn(process.env.CHROME_PATH || "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", [
-  "--headless=new", "--remote-debugging-port=9334", "--use-angle=swiftshader",
-  "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--window-size=1400,900", "--user-data-dir=" + dir + "/profile2", "about:blank",
+  "--headless=new", "--remote-debugging-port=" + cdpPort, "--use-angle=swiftshader",
+  "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--window-size=1400,900", "--user-data-dir=" + dir + "/profile-" + cdpPort, "about:blank",
 ], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   await sleep(3000);
-  const tabs = await (await fetch("http://127.0.0.1:9334/json")).json();
+  const tabs = await (await fetch(`http://127.0.0.1:${cdpPort}/json`)).json();
   const ws = new WebSocket(tabs.find((t) => t.type === "page").webSocketDebuggerUrl);
   await new Promise((r) => (ws.onopen = r));
   let id = 0; const pending = {}; let logs = [];
