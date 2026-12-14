@@ -86,5 +86,25 @@ No Sentry code is copied here. File paths below are relative to the Sentry repos
 4. Order release and wave planning: cut-offs, priorities, release limits.
 5. Bin-scan confirmation, location-level shorts (auto count, re-allocation) and a real `IN_PROGRESS` batch state.
 6. Messaging between people (exceptions, instructions, acknowledgements) and devices (PDAs) in the audit log.
-7. Cartonisation, multiple packages, dock and load staging.
+7. Cartonisation, multiple packages, dock and load staging. Implemented in `WarehouseSim` as handling
+   units: tote boxes carry order, pick time and source cell; consolidation holds an order's pairs until the
+   order is resolved; cartons (`{id, orderId, channel, units, packedAt, station}`, 3 pairs per ecom parcel,
+   6 per b2b carton) go into cages (Bay A), pallets (Bay B) or the overflow lot (Bay C), then onto a truck
+   load, and a departed truck leaves a shipped manifest. Lifecycle rules the simulator adds on top of
+   Sentry's statuses:
+   - An order is registered once, with its line count across every wave it spans, and is PICKED only when
+     every line is picked or short (one resolution function, called from complete-batch, short report and
+     wave-level short).
+   - Packing starts only for a PICKED order with none of its pairs still aboard a trolley. pack-verify is
+     called once per carton; the order stays PICKED until the final carton (decided physically: nothing
+     left in consolidation or at another station), which moves it to PACKED. A refused pack-verify stops
+     the carton in `exceptionHold`; it is never loaded.
+   - ship-fulfill is called per order when its last carton has left on a departed truck, not when a
+     container is loaded.
+   - A batch cancel puts the picked pairs back on the shelf (or into `cancelReturnHold` if the SKU has no
+     room), reverses every quantity the batch added to its orders, drops its queued delayed confirmations,
+     and re-queues the batch's lines for the same wave.
+   - `so.lines[].qtyPicked` / `qtyShort` are written on confirm and on short.
+   These differ from `wms/LocalWms.js`, which still encodes plain Sentry v1.37 (see docs/architecture.md,
+   debt 2).
 8. Server-side role checks and a real supervisor role.

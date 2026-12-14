@@ -76,32 +76,55 @@ changes stock or statuses itself. The WMS is reached only through `WmsAdapter`.
 ## Unit ledger (dock-to-dock pair conservation)
 
 `src/core/sim/unitLedger.js` (`getKpis().unitLedger`) answers "where is every pair?" at any tick:
-`initialStock + received + sources == sum(stages) + sum(sinks)`; `closure` is the difference and must be 0.
-Stages are read from physical state; sources/sinks and the outbound unit slots live in `sim.unitFlow`
-(observation only, no rng, nothing reads it back). One tote box, queue box and job count is one pair.
+`initialStock + received + sources == sum(stages)`; `closure` is the difference and must be 0. Every stage is
+read from physical state (no rng, nothing reads the ledger back). There are no sinks: no path deletes a pair.
 
-- **Stages:** `racks` (rack levels) → `pickerTrolleys` (stepPickers pick, all 8 pickers) → `packQueue`
-  (unload; `rec.count`) → `packStations` (`activeJob.count`) → `bayA_openCage` → `bayA_readyCages` /
+- **Stages:** `racks` (rack levels) → `pickerTrolleys` (tote boxes, all 8 pickers) → `packQueue`
+  (consolidation records) → `packStations` (`activeJob.count`) → cartons in `bayA_openCage` → `bayA_readyCages` /
   `bayB_openPallet` (incl. while wrapping) → `bayB_readyPallets` → `bayB_shuttle` / `bayC_overflow` →
-  `truck{A,B,C}_loaded` (docked or departing; the WMS already says SHIPPED) → `shipped` (truck reached
-  "away"). Inbound: `received` → `receivingStaging` → `racks` (forklift putaway). Batch cancel moves pairs
-  trolley → racks.
-- **Sources:** `initialStock`, `received` (gross, at staging unload), `phantomPickOnEmptyCell` (a box is
-  placed even when `pick()` found an empty cell), `stagingClampCreated` (the `Math.max(0, …)` clamp on
-  `stagingUnits`).
-- **Sinks:** `putawayExcessDiscarded` (pairs that do not fit the target cell), `packQueueExceptionDropped`
-  (queue records deleted when the SO has `pickedQty === 0`), `cancelledTrolleyCleared` (pairs still aboard
-  after a batch cancel, wiped by the next `assignBatch`).
-- `scripts/test_unit_conservation.js` asserts closure, non-negative stages and monotone `shipped`/sinks on
-  every tick and prints findings (stranded, shipped vs packedQty, dwell, 4 h → 8 h growth); `--strict`
-  makes findings fatal. A stress group (batch cancels, Bay C overflow, staffing changes, `reset()`)
-  runs the same assertions on the edge paths.
-- Stranded pack-queue pairs (F1) all belong to orders that span more than one wave: `releaseNextWave`
-  registers `expectedLines` wave by wave, so wave 1's lines alone take the SO to PICKED → PACKED →
-  SHIPPED, and a later wave's lines join a SHIPPED SO that the `status === OPEN` guard in
-  `cmdCompleteBatch` never reopens. The 3/6-boxes-per-job limit in `pullNextPackingJob` is a second
-  path through the same gate (PACKED after the first job, then shipped by order id). After a batch
-  cancel, queued pairs can also sit behind an OPEN SO with no work left (F1b).
+  `truck{A,B,C}_loaded` (the truck's load record) → `shipped` (manifests of departed trucks). Inbound:
+  `received` → `receivingStaging` → `racks` (forklift putaway). Named exception stages (`sim.holds`, each entry
+  logged as a `units.held` event, never drained by the sim): `cancelReturnHold` (batch-cancelled pairs whose SKU
+  had no rack room), `exceptionHold` (pack-queue records whose order resolved with no recorded pick, and cartons
+  whose pack-verify was refused), `receivingHold` (putaway excess that did not fit its cell).
+- **Sources:** `initialStock`, `received` (gross, at staging unload), `phantomPickOnEmptyCell` (a box placed
+  although `pick()` found an empty cell; asserted 0 in the test).
+- **Handling units:** tote box `{orderId, pickedAt, cell, taskId}`; consolidation record per order; carton
+  `{id, orderId, channel, units, packedAt, station}`; container `{id, kind: CAGE|PALLET|LOT, cartons[],
+  enteredAt}`; truck load `{truckId, trip, containers[]}`; manifest `{truckId, bay, trip, departedAt,
+  containers}`. The old outbound counters (`parcelsInCage`, `cagesReady`, `waitingBoxes`, …) are getters over
+  these entities, so render and KPI code read the same fields as before.
+
+### Order lifecycle (follows the physical units)
+
+1. `releaseNextWave` registers an order once, the first time it appears, with its generated line count across
+   every wave (`sim.orderLines`, from `expandWaveOrders`; the dataset quantities in `orderTotalLines` differ for
+   4,246 orders and are used only for channel classification), and pins its channel (`sim.orderChannel`).
+2. OPEN → PICKED when every line is picked or short (`InformationLayer._maybePicked`, called from complete-batch,
+   short report and wave-level short). 3,996 of 32,492 orders span more than one wave (p50 1, p99 14, max 99 wave
+   indices apart); their pairs wait in consolidation until the last wave's lines resolve.
+3. Packing starts only when the order is PICKED and none of its pairs is aboard a trolley (`sim.orderAboard`).
+   Ecom orders go into 3-pair parcels, b2b into 6-pair cartons; several stations may cartonise one order. The
+   final carton (nothing left in consolidation or at another station) moves the SO to PACKED. A refused
+   pack-verify sends the carton to `exceptionHold`.
+4. PACKED → SHIPPED in `departTruck`, per order, when its last carton has left on a departed truck
+   (`sim.orderCartonsOpen`).
+5. A batch cancel clears the totes at once (pairs to their cell, another cell of the SKU, or
+   `cancelReturnHold`), reverses the batch in the WMS (`cmdCancelBatch`), and re-queues every line as a new
+   pending batch for the same wave tracker; a line with no face stock left becomes a wave-level short.
+6. A pack station closed while busy hands its unfinished carton back to consolidation. A channel with no
+   station (after a mid-run `orderProfile` switch) is drained by any idle station.
+
+`scripts/test_unit_conservation.js` asserts on every tick closure, non-negative stages, monotone `shipped` and
+three identities; every 10 s carton identity, the lifecycle (no pair waits for a PACKED/SHIPPED order, a
+SHIPPED order's manifest pairs equal its `packedQty`, no refused pack-verify, wave trackers balance); and at
+each snapshot no orphaned OPEN order, no phantom pair and `lines[].qtyPicked == pickedQty`. Dwell (F3) and
+4 h → 8 h growth (F4) are fatal with `--strict` unless explained by a named buffer: consolidation of an order
+that is still OPEN or has pairs aboard (bound: the order's last line), or an exception hold. G1 reports movement
+gridlocks (no picker or forklift moved for 10 min while one should; owner: movement layer), fatal only with
+`--strict-movement`; on a G1 run F3/F4 excuse only pairs already in their stage when movement stopped. A stress
+group covers batch cancels, Bay C overflow, staffing changes with busy stations closed, an `orderProfile`
+switch and `reset()`.
 
 ## Target layout (after 6C and movement are merged)
 
