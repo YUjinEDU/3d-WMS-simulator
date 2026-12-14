@@ -6,7 +6,7 @@
 //   (planWaveRoute's choice). The returned integer indexes this list.
 // - observation: observe(sim, level, picker.id) for the policy's level; never the live sim.
 // - picker: { id, index } only. batch: { stops: [StopView] }.
-// - planning: { speed, classify, handlingTime } nominal planning helpers over static layout.
+// - planning: { speed, classify, handlingTime, setupSecFor } nominal planning helpers over static layout.
 // fifoBatch / freezePlan declare what the policy needs; the sim ORs them with config.fifoBatch /
 // config.freezePlan. The sim owns every random draw at dispatch; a policy draws nothing.
 
@@ -40,10 +40,12 @@ function makeScoredPolicy({ name = "scored", level = "L1", waitAt = null, predic
     level,
     fifoBatch: true,
     freezePlan: true,
-    choose({ candidates, observation, now, planning }) {
+    choose({ candidates, observation, batch, now, planning }) {
       const w = predictor ? predictor(observation) : (visit) => waitAt(visit, observation);
+      // Same clock as the issued plans the peers are observed through: nominal setup, then the walk.
       const r = scoreCandidates(candidates, {
-        startTime: now, speed: planning.speed, classify: planning.classify, handlingTime: planning.handlingTime, waitAt: w,
+        startTime: now, setupSec: planning.setupSecFor(batch.stops.length), speed: planning.speed,
+        classify: planning.classify, handlingTime: planning.handlingTime, waitAt: w,
       });
       return r.bestIndex;
     },
@@ -59,6 +61,8 @@ function resolvePolicy(p) {
     return BUILT_IN[p];
   }
   if (typeof p.choose !== "function" || !p.level) throw new Error("a dispatch policy needs choose() and level");
+  if (p.level === "privileged" && p !== shipped) throw new Error(`only the shipped policy observes privileged state (${p.name})`);
+  if (p.level !== "L1" && p.level !== "L2" && p.level !== "privileged") throw new Error(`unknown observation level ${p.level}`);
   return p;
 }
 

@@ -53,17 +53,6 @@ function candidateViews(candidates, stops) {
   return { batch, candidates: cands };
 }
 
-// Nominal planning context shared by the issued plan and the scored policy: config walk speed, mean pick
-// time at factor 1. classify is static geometry (aisle id at a point).
-function nominalPlanning(config, classify, walkSpeedDefault) {
-  const speed = config.walkSpeedTrolley || walkSpeedDefault;
-  return Object.freeze({
-    speed,
-    classify,
-    handlingTime: (stop) => expectedHandlingSec(stop, config).mean,
-  });
-}
-
 // Mean setup at speed factor 1: triangular(60, waveSetupTime, 150) mean times the stop-count scale,
 // exactly the sampled formula without the draw and without the picker's pick factor.
 function nominalSetupSec(config, stopCount) {
@@ -71,10 +60,23 @@ function nominalSetupSec(config, stopCount) {
   return ((60 + (config.waveSetupTime || 80) + 150) / 3) * scaleFrac;
 }
 
+// Nominal planning context shared by the issued plan and the scored policy, so a focal candidate and the
+// peers' plans run on one clock: config walk speed, mean pick time at factor 1, mean setup at factor 1.
+// classify is static geometry (aisle id at a point).
+function nominalPlanning(config, classify, walkSpeedDefault) {
+  const speed = config.walkSpeedTrolley || walkSpeedDefault;
+  return Object.freeze({
+    speed,
+    classify,
+    handlingTime: (stop) => expectedHandlingSec(stop, config).mean,
+    setupSecFor: (stopCount) => nominalSetupSec(config, stopCount),
+  });
+}
+
 function makeIssuedPlan({ pickerId, pickerIndex, tripSeq, tripKey, waveId, dispatchTime, candidate, nCandidates, policy, planning, config }) {
   const stops = candidate.orderedStops.map(stopView);
   const waypoints = candidate.waypoints.map(wpView);
-  const plannedSetupSec = nominalSetupSec(config, stops.length);
+  const plannedSetupSec = planning.setupSecFor(stops.length);
   const prop = propagateCandidate({ id: candidate.id, rank: candidate.rank, orderedStops: stops, waypoints, unloadWaypointIndex: candidate.unloadWaypointIndex },
     { startTime: dispatchTime, setupSec: plannedSetupSec, speed: planning.speed, classify: planning.classify, handlingTime: planning.handlingTime });
   const orders = new Set(stops.map((s) => s.orderId)).size;

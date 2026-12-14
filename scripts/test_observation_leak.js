@@ -114,7 +114,7 @@ function candidatesAndScores(s, stops, obs) {
   const drop = s.traffic.packingQueueSpot(0);
   const cands = enumerateRouteCandidates(stops, s.supportPoints, s.T, s.io, { x: drop.x, z: drop.z });
   const views = candidateViews(cands, stops);
-  const sc = scoreCandidates(views.candidates, { startTime: obs.now, speed: s.planning.speed, classify: s.planning.classify,
+  const sc = scoreCandidates(views.candidates, { startTime: obs.now, setupSec: s.planning.setupSecFor(stops.length), speed: s.planning.speed, classify: s.planning.classify,
     handlingTime: s.planning.handlingTime, waitAt: M2(obs) });
   return ser({ candidates: views.candidates, batch: views.batch, scores: sc.scores, bestIndex: sc.bestIndex });
 }

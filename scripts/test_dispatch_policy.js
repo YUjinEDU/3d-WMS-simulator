@@ -8,7 +8,7 @@
 //     waypoints change after dispatch, while shipped itself does re-sequence (control). Every executed route
 //     equals its issued plan except the logged deviation swap, and the picker stands at the cell it picks.
 //  3. A scored policy with a constant-zero predictor equals frozen-shortest exactly (KPIs, issued plans,
-//     every choice is candidate 0).
+//     every choice is candidate 0), and scores candidates on the issued plans' clock (nominal setup).
 //  4. Candidates handed to a policy pass validateCandidate, and nothing a policy receives reaches a live
 //     simulator object (picker, its waypoints or stops, a stock cell, the sim, traffic or WMS).
 //  5. The issued plan does not depend on hidden picker factors (walk and pick speed).
@@ -88,9 +88,16 @@ function checkExecuted(sim, label) {
     for (const pk of log.picks) {
       assert(pk.standX === pk.cellX && pk.standZ === pk.cellZ, `${label}: ${log.pickerId} trip ${log.tripSeq} stood at (${pk.standX}, ${pk.standZ}) and picked the cell at (${pk.cellX}, ${pk.cellZ})`);
     }
+    // The registry plan is the pre-swap issued order: with the logged pair swapped it must give the cells
+    // picked, in order (a plan copied after the swap fails here).
     const plan = sim.issuedPlans.get(log.pickerId)[log.tripSeq - 1].plan;
     assert(Object.isFrozen(plan) && Object.isFrozen(plan.waypoints[0]) && Object.isFrozen(plan.stops[0].slot), `${label}: issued plan is not deep-frozen`);
-    assert.equal(plan.stops.length, log.issuedOrder.length);
+    const planLocs = plan.stops.map((st) => st.locId);
+    if (log.deviationPair !== null) {
+      const k = log.deviationPair;
+      [planLocs[k], planLocs[k + 1]] = [planLocs[k + 1], planLocs[k]];
+    }
+    assert.deepEqual(log.picks.map((x) => x.locId), planLocs, `${label}: ${log.pickerId} trip ${log.tripSeq} picks differ from the registry's issued plan`);
     assert.equal(plan.candidateId, log.candidateId);
     trips++;
   }
@@ -139,7 +146,15 @@ function checkExecuted(sim, label) {
 
   // ---------------------------------------------------------------- 3. scored, zero predictor == F0
   {
-    const zero = makeScoredPolicy({ name: "scored-zero", level: "L2", waitAt: () => 0 });
+    // Zero predictor that records the arrival times it is asked about: candidate 0 is scored first, so the
+    // first visits of each dispatch must carry exactly the issued plan's timetable (one clock for the
+    // focal candidates and the peers' plans).
+    const asked = [];
+    const zero = makeScoredPolicy({ name: "scored-zero", level: "L2", predictor: () => {
+      const rec = [];
+      asked.push(rec);
+      return (v) => { rec.push(v.arrivalTime); return 0; };
+    } });
     const a = makeSim({ seed: 1, realism: { dispatchPolicy: "frozen-shortest" } });
     const b = makeSim({ seed: 1, dispatchPolicy: zero });
     runTo(a, H2);
@@ -147,6 +162,12 @@ function checkExecuted(sim, label) {
     assert(b.dispatchLog.length > 20 && b.dispatchLog.every((l) => l.choice === 0), "scored-zero chose a candidate other than 0");
     assert(b.dispatchLog.some((l) => l.nCandidates > 1), "no dispatch had more than one candidate");
     assert.equal(JSON.stringify(b.getKpis()), JSON.stringify(a.getKpis()), "scored-zero KPIs differ from frozen-shortest");
+    assert.equal(asked.length, b.dispatchLog.length);
+    b.dispatchLog.forEach((log, d) => {
+      const plan = b.issuedPlans.get(log.pickerId)[log.tripSeq - 1].plan;
+      assert.deepEqual(asked[d].slice(0, plan.visits.length), plan.visits.map((v) => v.arrivalTime),
+        `scored policy and issued plan run on different clocks (dispatch ${d})`);
+    });
     const plans = (s) => JSON.stringify([...s.issuedPlans].map(([id, l]) => [id, l.map((e) => ({ ...e.plan, policy: null }))]));
     assert.equal(plans(b), plans(a), "scored-zero issued plans differ from frozen-shortest");
     console.log(`scored with a zero predictor equals frozen-shortest: ${b.dispatchLog.length} dispatches all candidate 0, KPIs and issued plans identical  ok`);
@@ -161,8 +182,19 @@ function checkExecuted(sim, label) {
         calls++;
         const { candidates, batch, planning } = args;
         assert.deepEqual(Object.keys(args).sort(), ["batch", "candidates", "now", "observation", "picker", "planning"]);
-        assert.deepEqual(Object.keys(planning).sort(), ["classify", "handlingTime", "speed"]);
+        assert.deepEqual(Object.keys(planning).sort(), ["classify", "handlingTime", "setupSecFor", "speed"]);
+        assert.deepEqual(Object.keys(args.picker).sort(), ["id", "index"]);
+        assert.deepEqual(Object.keys(batch), ["stops"]);
         assert(candidates.length >= 1);
+        // Exact allow-lists: a raw candidate (stop objects with loc and cell) must fail here even though the
+        // batch being dispatched is no longer in pendingBatches.
+        const stopKeys = (st) => assert.deepEqual(Object.keys(st).sort(), ["aisleZ", "locId", "orderId", "slot"], "stop view keys");
+        for (const st of batch.stops) { stopKeys(st); assert.deepEqual(Object.keys(st.slot).sort(), ["x", "y"]); }
+        for (const c of candidates) {
+          assert.deepEqual(Object.keys(c).sort(), ["id", "orderedStops", "rank", "totalDistance", "unloadWaypointIndex", "waypoints"], "candidate keys");
+          c.orderedStops.forEach(stopKeys);
+          for (const w of c.waypoints) assert.deepEqual(Object.keys(w).sort(), ["stopIndex", "x", "z"], "waypoint keys");
+        }
         if (candidates.length > 1) multi++;
         for (const c of candidates) {
           const errs = validateCandidate(c, batch.stops, { io: sim.io, reference: candidates[0] });
