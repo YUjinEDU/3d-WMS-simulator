@@ -115,7 +115,8 @@ function createFakeSentry({ users = null, warehouse = { id: 1, code: "SIM", name
       db.items.push({ item_id: ++db.seq.item, sku: r.sku, item_name: r.item_name || r.name, upc: r.upc || null, category: r.category || null, barcode_aliases: [] });
     },
     bins(r) {
-      const z = db.zones.find((x) => x.zone_code.toLowerCase() === String(r.zone || "").toLowerCase());
+      // like Sentry: zone_id wins; a zone code is matched across all warehouses (first hit)
+      const z = r.zone_id ? db.zones.find((x) => x.zone_id === r.zone_id) : db.zones.find((x) => x.zone_code.toLowerCase() === String(r.zone || "").toLowerCase());
       if (!z) throw r.zone ? `Zone '${r.zone}' not found. Create the zone first, then import bins.` : "Missing required field: zone (or zone_id)";
       const wid = r.warehouse_id || z.warehouse_id;
       if (db.bins.some((b) => b.warehouse_id === wid && b.bin_code === r.bin_code)) throw `Duplicate bin_code: ${r.bin_code}`;

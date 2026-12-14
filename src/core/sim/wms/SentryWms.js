@@ -328,6 +328,11 @@ class SentryWms extends WmsAdapter {
       const r = await this._req("POST", "/api/admin/zones", z, ctx);
       if (!r.ok) return r;
     }
+    // Sentry's bin import resolves `zone` by code across ALL warehouses (LIMIT 1), so pass zone_id.
+    const zr2 = await this._pages(`/api/admin/zones?warehouse_id=${this.cfg.warehouseId}`, "zones", ctx);
+    if (!zr2.ok) return zr2;
+    const zoneId = new Map(zr2.rows.filter((z) => z.warehouse_id === undefined || z.warehouse_id === this.cfg.warehouseId).map((z) => [z.zone_code, z.zone_id]));
+    for (const b of P.bins) b.zone_id = zoneId.get(b.zone);
     const idx0 = await this._loadIndex(ctx, ["items", "bins"]);
     if (!idx0.ok) return idx0;
     const bins = await this._import("bins", P.bins.filter((b) => !this.ix.bins.has(b.bin_code)), ctx);

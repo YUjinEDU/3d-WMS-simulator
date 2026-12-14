@@ -17,11 +17,23 @@ const wavesData = require("../data/waves.json");
 
 const PASSWORD = "fake-only-test";
 const USERS = ["admin", "picker-1", "picker-2"].map((u) => ({ username: u, password: PASSWORD, role: u === "admin" ? "ADMIN" : "USER" }));
+const LIVE = process.argv.includes("--live");
+// Live runs share one database across runs, so ids get a per-run tag and each run gets its own warehouse.
+const TAG = LIVE ? "L" + Date.now().toString(36).toUpperCase() + "-" : "";
 let checks = 0;
-const eq = (a, b, msg) => { assert.deepStrictEqual(a, b, msg); checks++; };
-const yes = (v, msg) => { assert.ok(v, msg); checks++; };
+const failures = [];
+const eq = (a, b, msg) => {
+  checks++;
+  if (!LIVE) return assert.deepStrictEqual(a, b, msg);
+  try { assert.deepStrictEqual(a, b, msg); console.log("  live PASS " + msg); } catch (e) {
+    failures.push(msg);
+    console.log(`  live FAIL ${msg}\n    sentry: ${JSON.stringify(a).slice(0, 600)}\n    local:  ${JSON.stringify(b).slice(0, 600)}`);
+  }
+};
+const yes = (v, msg) => eq(!!v, true, msg);
 
 const SEED = mapping.buildSeed(footwear, wavesData, { strategy: "RANDOM", waveCount: 3 });
+for (const o of SEED.orders) { o.orderId = TAG + o.orderId; o.soNumber = mapping.soNumber(o.orderId); }
 const seedData = { locations: SEED.locations, skus: SEED.skus, orders: SEED.orders, initialStock: SEED.initialStock };
 const upcOf = new Map(SEED.skus.map((s) => [s.sku, s.upc]));
 
@@ -54,11 +66,11 @@ async function coreScenario(w) {
 
   // coverage pre-flight: an order for more units than exist
   const sku0 = SEED.initialStock[0].sku;
-  const big = { orderId: "TEST/BIG", lines: [{ sku: sku0, qty: 100000 }] };
+  const big = { orderId: TAG + "TEST/BIG", lines: [{ sku: sku0, qty: 100000 }] };
   await w.releaseOrders([big], ctx(2));
-  const cov = await w.waveCreate([...wave0.slice(0, 2), "TEST/BIG"], "picker-2", ctx(2));
+  const cov = await w.waveCreate([...wave0.slice(0, 2), TAG + "TEST/BIG"], "picker-2", ctx(2));
   T.push(["coverage", res(cov), cov.details]);
-  const covRetry = await w.waveCreate(["TEST/BIG"], "picker-2", { simTime: 2, excludeOrderIds: ["TEST/BIG"] });
+  const covRetry = await w.waveCreate([TAG + "TEST/BIG"], "picker-2", { simTime: 2, excludeOrderIds: [TAG + "TEST/BIG"] });
   T.push(["coverage-exclude-all", res(covRetry)]);
 
   const wave = await w.waveCreate(wave0, "picker-1", ctx(3));
@@ -142,11 +154,11 @@ async function coreScenario(w) {
   T.push(["move-same-bin", res(same)]);
 
   const rcvSku = SEED.skus[5].sku;
-  const rc = await w.poReceive("PO-TEST-1", [{ sku: rcvSku, ordered: 12, qty: 6 }], "STG-IN-01", ctx(60));
+  const rc = await w.poReceive(TAG + "PO-TEST-1", [{ sku: rcvSku, ordered: 12, qty: 6 }], "STG-IN-01", ctx(60));
   T.push(["receive", res(rc), rc.poStatus]);
-  const overR = await w.poReceive("PO-TEST-1", [{ sku: rcvSku, qty: 7 }], "STG-IN-01", ctx(61));
+  const overR = await w.poReceive(TAG + "PO-TEST-1", [{ sku: rcvSku, qty: 7 }], "STG-IN-01", ctx(61));
   T.push(["over-receipt", res(overR)]);
-  const rc2 = await w.poReceive("PO-TEST-1", [{ sku: rcvSku, qty: 6 }], "STG-IN-01", ctx(62));
+  const rc2 = await w.poReceive(TAG + "PO-TEST-1", [{ sku: rcvSku, qty: 6 }], "STG-IN-01", ctx(62));
   T.push(["receive-rest", res(rc2), rc2.poStatus]);
   phys("STG-IN-01", rcvSku, 12);
   const pa = await w.putawayConfirm(rcvSku, "STG-IN-01", face.id, 10, ctx(63));
@@ -194,7 +206,7 @@ async function seamScenario(w) {
     return { orderId: orderIds[i], cell: { key, index: 0, loc: { id: bin } }, loc: { id: bin } };
   }).filter((s) => s.loc.id !== "UNSLOTTED");
   const actor = { id: "picker-1" }, sup = { id: "sup" };
-  const cw = w.createWave({ waveId: wv[0], orderIds: [...new Set(stops.map((s) => s.orderId))], stops, actor, supervisor: sup, simTime: 200 });
+  const cw = w.createWave({ waveId: TAG + wv[0], orderIds: [...new Set(stops.map((s) => s.orderId))], stops, actor, supervisor: sup, simTime: 200 });
   const out = [["createWave", cw.batchId, [...cw.stopTaskMap.values()]]];
   if (cw.done) out.push(["createWave-done", res(await cw.done)]); else out.push(["createWave-done", res(cw)]);
   const units = [...cw.stopTaskMap.values()];
@@ -302,4 +314,42 @@ async function main() {
   }
 }
 
-main().catch((e) => { console.error(e); process.exit(1); });
+// ---------------------------------------------------------------------------------- live
+// Same scenarios against a real Sentry (scripts/sentry/setup_live.js must have run, or will run now).
+// Fault injection, the fake's raw table checks and the model-level guard are fake/local-only.
+async function mainLive() {
+  const { ensureLiveCredentials, createLiveWarehouse, ENV_FILE } = require("./sentry/setup_live");
+  const env = await ensureLiveCredentials(process.env.SENTRY_URL || "http://localhost:5000");
+  const code = "SIM" + TAG.replace(/[^A-Z0-9]/g, "");
+  const warehouseId = await createLiveWarehouse(env, code, `Simulator test ${TAG.slice(0, -1)}`);
+  const pk = JSON.parse(env.SENTRY_PICKERS);
+  console.log(`LIVE Sentry ${env.SENTRY_URL}, warehouse ${code} (#${warehouseId}), run tag ${TAG}, credentials from ${ENV_FILE}`);
+  const sentry = new SentryWms({ baseUrl: env.SENTRY_URL, username: env.SENTRY_USERNAME, password: env.SENTRY_PASSWORD, warehouseId, warehouseCode: code,
+    ratePerSec: 4, concurrency: 2, timeoutMs: 600000, pickers: { "picker-1": pk["sim-picker-1"], "picker-2": pk["sim-picker-2"] } });
+  const raw = (method, p, body, token) => fetch(env.SENTRY_URL + p, { method, headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) }, body: body ? JSON.stringify(body) : undefined });
+
+  eq((await raw("POST", "/api/auth/login", { username: "sim-picker-1", password: "wrong-password-1" })).status, 401, "live: bad login 401");
+  const t0 = Date.now();
+  const local = new LocalWms();
+  const tl = await coreScenario(local);
+  const ts = await coreScenario(sentry);
+  console.log(`core scenario on live Sentry took ${((Date.now() - t0) / 1000).toFixed(0)} s, ${sentry.requestLog.length} requests`);
+  for (let k = 0; k < Math.max(tl.length, ts.length); k++) eq(ts[k], tl[k], `core step ${k} (${tl[k] && tl[k][0]})`);
+
+  const login = await (await raw("POST", "/api/auth/login", { username: env.SENTRY_USERNAME, password: env.SENTRY_PASSWORD })).json();
+  eq(Object.keys(login).includes("token"), true, "live: login body has token");
+  const firstTask = sentry.taskCache.keys().next().value;
+  const r = await raw("POST", "/api/picking/confirm", { pick_task_id: Number(firstTask), scanned_barcode: "x", quantity_picked: 1 }, login.token);
+  const body = await r.json();
+  eq([r.status, Object.keys(body), /already PICKED|already SHORT/.test(body.error)], [400, ["error"], true], "live: confirm on a done task -> 400 {error: 'Pick task is already ...'}");
+
+  eq(await noResume(sentry), await noResume(local), "no-resume parity");
+  const sl = await seamScenario(local);
+  const ss = await seamScenario(sentry);
+  for (let k = 0; k < Math.max(sl.length, ss.length); k++) eq(ss[k], sl[k], `seam step ${k} (${sl[k] && sl[k][0]})`);
+
+  console.log(`\nLIVE summary: ${checks - failures.length}/${checks} checks passed; queue ${JSON.stringify(sentry.q.stats)}; requests ${sentry.requestLog.length}`);
+  if (failures.length) { console.log("FAILED:\n  " + failures.join("\n  ")); process.exit(1); }
+}
+
+(LIVE ? mainLive() : main()).catch((e) => { console.error(e); process.exit(1); });
