@@ -142,7 +142,7 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
   } else if (!queue && cur.kind === "corridor" && dest.kind === "corridor") {
     const cx = nearestCorridorX(grid, goal.x);
     const { minX, maxX } = corridorSafeXBounds(grid, cx, racks);
-    if (!nextIsAisle) {
+    if (!nextIsAisle || Math.abs(goal.z - nextGoal.z) > 0.6) {
       const bias = typeof grid.laneBiasFor === "function" ? grid.laneBiasFor(id) : 0;
       const dz = goal.z - z;
       const keepRightX = Math.abs(dz) > 0.5 ? -Math.sign(dz) * 0.22 : 0;

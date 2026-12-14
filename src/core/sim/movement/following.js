@@ -42,7 +42,7 @@ function evaluateFollowingAndOvertake(a, b, peers, ctx) {
   // Only follow peers genuinely inside the same single-file lane (|side| < 0.50 m, excluding rack-end pocket waiters)
   // and moving in or aligned with the same direction (never deadlock against an opposing waiter at the mouth).
   if (a.narrow && !b.parked) {
-    if (along <= 0 || along > 4.5 || Math.abs(side) > 0.35) {
+    if (along <= 0 || along > 4.5 || Math.abs(side) > 0.35 || (along <= 0.25 && a.id < b.id)) {
       return { handled: true, speed, lane, ttc, overtakeId: null, blockedByStopped: null };
     }
     const sameDir = bAlong > 0.08 || (bSpeed <= 0.08 && (!hasDir || dot > 0.55));

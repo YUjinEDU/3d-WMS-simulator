@@ -200,7 +200,7 @@ class Movement {
         const otherDistance = -side/crossing;
         const here = along + otherDistance*(ux*b.ux + uz*b.uz);
         if (here > 0 && here < pace*HORIZON && otherDistance > -SEPARATION &&
-            otherDistance < pace*HORIZON) {
+            otherDistance < pace*HORIZON && !(otherDistance > 1.55 && Math.hypot(b.vx, b.vz) < .08)) {
           if (shouldYield(a, s, b)) {
             speed = Math.min(speed, Math.max(0, (here-1.25*SEPARATION)*.82));
             if (open) {
