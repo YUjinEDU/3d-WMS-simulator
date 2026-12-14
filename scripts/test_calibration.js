@@ -23,6 +23,7 @@ const sim = make({ packStationCount: 4 });
 const fork = { max: 0 };
 const unloadGaps = [];
 const wraps = [];
+let fullWraps = 0;
 const loadDwell = [];
 const breakStarts = new Map(); // picker id -> sim times a break began
 const lastPhase = new Map();
@@ -50,7 +51,13 @@ for (let t = 0; t < (4 * 3600) / FIXED_DT; t++) {
   prevPending = pending;
   // Pallet wrap duration (sampled when wrapping starts)
   const bayB = sim.outbound.bayB;
-  if (bayB.wrapping && !wasWrapping && bayB.cartonsOnPallet >= 8) wraps.push(bayB.wrapTimer); // full pallets only
+  // Every wrap, full or partial, normalised by the fill factor the sampler applies (max(0.5, min(1, fill))),
+  // so the check does not depend on how many pallets happen to fill before a carrier cut-off.
+  if (bayB.wrapping && !wasWrapping) {
+    const fill = Math.max(0.5, Math.min(1, bayB.cartonsOnPallet / 8));
+    wraps.push(bayB.wrapTimer / fill);
+    if (bayB.cartonsOnPallet >= 8) fullWraps++;
+  }
   wasWrapping = bayB.wrapping;
   // Trailer loading dwell per pallet (pallet jack in "load")
   const sh = bayB.shuttle;
@@ -60,7 +67,7 @@ for (let t = 0; t < (4 * 3600) / FIXED_DT; t++) {
 
 const tol = FIXED_DT + 1e-6;
 console.log(`forklift max ${fork.max.toFixed(2)} m/s | unload gaps ${unloadGaps.length} mean ${unloadGaps.length ? mean(unloadGaps).toFixed(1) : "-"} s | ` +
-  `wraps ${wraps.length} mean ${wraps.length ? mean(wraps).toFixed(0) : "-"} s | trailer loads ${loadDwell.length} mean ${loadDwell.length ? mean(loadDwell).toFixed(1) : "-"} s | ` +
+  `wraps ${wraps.length} (${fullWraps} full) mean fill-normalised ${wraps.length ? mean(wraps).toFixed(0) : "-"} s | trailer loads ${loadDwell.length} mean ${loadDwell.length ? mean(loadDwell).toFixed(1) : "-"} s | ` +
   `breaks/picker ${sim.pickers.slice(0, 3).map((p) => p.breakCount).join(",")}`);
 
 assert(fork.max <= P.forkliftTravelSpeed * 1.05, `forklift ${fork.max.toFixed(2)} m/s exceeds forkliftTravelSpeed ${P.forkliftTravelSpeed}`);

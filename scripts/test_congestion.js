@@ -47,7 +47,7 @@ function runUnifiedSim({ pickerCount, duration = SIM_SECONDS, ...options }) {
   const pickCollector = attachPickTimeCollector(sim);
   const initialStock = sim.trueInventory.levels.reduce((n, l) => n + l.qty, 0);
   const guard = sim.traffic.detectAndResolveDeadlocks.bind(sim.traffic);
-  let checks = 0, lastTrip = 0, observedTrips = 0;
+  let checks = 0, lastTrip = 0, observedTrips = 0, observedPicked = 0;
   let holdStart = -1, holdPallets = 0;
   let queuedBehindMovingEvents = 0;
   const prevBlocked = new Map();
@@ -106,11 +106,18 @@ function runUnifiedSim({ pickerCount, duration = SIM_SECONDS, ...options }) {
       assert(sim.simTime - holdStart <= bound,
         `Receiving hold ${(sim.simTime - holdStart).toFixed(0)}s exceeds ${bound.toFixed(0)}s (${holdPallets} pallets) at t=${sim.simTime}s for ${pickerCount}P`);
     } else holdStart = -1;
-    if (sim.completedTrips > observedTrips || receivingHold || sim.pickers.slice(0, pickerCount).every((p) => p.phase === "break")) {
+    // Progress = a completed trip OR a completed pick. A trip alone is too coarse a signal: when several
+    // pickers queue in arrival order for one busy aisle, trips take 15-25 min and no trip may finish for
+    // 1400 s although picking never pauses for more than a few minutes (measured, CLASS-BASED 6P, five
+    // seeds: longest gap without a trip 713-1459 s, without a pick 125-272 s). The 1400 s bound is
+    // unchanged. Per-agent stalls are covered by scripts/test_liveness.js.
+    const pickedNow = sim.trueInventory.kpi.picked;
+    if (sim.completedTrips > observedTrips || pickedNow !== observedPicked || receivingHold || sim.pickers.slice(0, pickerCount).every((p) => p.phase === "break")) {
       observedTrips = sim.completedTrips;
+      observedPicked = pickedNow;
       lastTrip = sim.simTime;
     }
-    // Liveness check: system must keep completing trips (calibrated realistic pace: ~10 min/trip)
+    // Liveness check: the system must keep making progress
     assert(sim.simTime - lastTrip < 1400,
       `System-wide stall detected at t=${sim.simTime}s for ${pickerCount}P`);
   }
