@@ -418,4 +418,37 @@ for (const [name, strategy] of Object.entries(data.strategies)) {
     assert.equal(unloadedOrders.length, b.length);
   }
   console.log(`Order-tote check: 24-order wave split into ${orderBatches.length} trips (<= ${TROLLEY_TOTES} totes/trip); order mismatch rejected`);
+
+  // Verify unified WarehouseSim dual-layer (physical TRUE stock vs WMS SYSTEM stock, cycle count & backorder lifecycle)
+  const { WarehouseSim } = require("../src/core/sim");
+  const rightSouthZ = Math.max(...enriched.filter((l) => l.sx > io.x).map((l) => l.sz)) + 0.8;
+  const zone = { x0: io.x + 1.8, x1: io.x + 10.5, z0: Math.max(io.z, rightSouthZ) + 1.6, z1: Math.max(io.z, rightSouthZ) + 7.6 };
+  const bounds = { west: T.x(Math.min(...xs)) - 3, east: T.x(Math.max(...xs)) + 18, north: T.z(Math.max(...ys)) - 4, south: T.z(Math.min(...ys)) + 10 };
+  const sim = new WarehouseSim({
+    locs: enriched,
+    refs: data.refs,
+    demand,
+    waves,
+    skus,
+    supportPoints: data.supportPoints,
+    T,
+    io,
+    zone,
+    bounds,
+    doorZs: [io.z],
+    pickerCount: 3,
+    forkliftCount: 2,
+    realism: { enabled: true, seed: 9173 },
+  });
+  const simInit = sim.trueInventory.levels.reduce((n, l) => n + l.qty, 0);
+  for (let i = 0; i < 2400; i++) sim.step(0.25); // 10 minutes simulated
+  const simEnd = sim.trueInventory.levels.reduce((n, l) => n + l.qty, 0);
+  assert.equal(simEnd + sim.trueInventory.kpi.picked, simInit + sim.trueInventory.kpi.received);
+  const k = sim.getKpis();
+  assert(k.completedTrips > 0 && k.wms.audit.eventsTotal > 0 && k.wms.audit.commandsTotal > 0);
+  assert(k.wms.inventoryAccuracy.locationAccuracyPct > 80 && k.wms.inventoryAccuracy.locationAccuracyPct <= 100);
+  console.log(
+    `Unified WarehouseSim check (10m, 3P): trips=${k.completedTrips} picked=${k.inventory.picked} ` +
+    `events=${k.wms.audit.eventsTotal} cmds=${k.wms.audit.commandsTotal} invAcc=${k.wms.inventoryAccuracy.locationAccuracyPct}%`
+  );
 }

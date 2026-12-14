@@ -54,8 +54,10 @@ function createDynamicPallet() {
 }
 
 export default class PackingStation {
-  constructor(sim) {
+  constructor(sim, { onPackOrder = null, onShipPallet = null } = {}) {
     this.sim = sim;
+    this.onPackOrder = onPackOrder;
+    this.onShipPallet = onShipPallet;
     const z = sim.building.zone;
     const B = sim.building.bounds;
     const bayBZ = sim.building.doorZs[1] !== undefined ? sim.building.doorZs[1] : sim.building.doorZs[0];
@@ -157,6 +159,7 @@ export default class PackingStation {
     this.waitingBoxes = 0;
     this.cartonsPacked = 0;
     this.cartonsOnPallet = 0;
+    this.palletOrders = new Set();
     this.palletsShipped = 0;
     this.currentOrder = null;
 
@@ -289,6 +292,8 @@ export default class PackingStation {
     this.waitingBoxes = Math.max(0, this.waitingBoxes - removed);
     this.cartonsPacked++;
     this.cartonsOnPallet++;
+    this.palletOrders.add(job.orderId);
+    if (this.onPackOrder) this.onPackOrder(job.orderId, removed);
     this.syncWaitingVisuals();
     this.syncPalletVisuals();
 
@@ -337,6 +342,8 @@ export default class PackingStation {
     if (d.phase === "load") {
       if (d.elapsed >= 1.4) {
         this.palletsShipped++;
+        if (this.onShipPallet) this.onShipPallet([...this.palletOrders]);
+        this.palletOrders.clear();
         this.cartonsOnPallet = 0;
         this.palletWrap.visible = false;
         this.palletGroup.position.copy(this.palletBuildPos);

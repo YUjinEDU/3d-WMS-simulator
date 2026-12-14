@@ -167,16 +167,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     return result;
   })()`));
   assert.equal(await ev("__wms.inventory.kpi.picked"),0);
-  // Capture mid-wave screenshots: (1) overview with active floor & mini-map route line, (2) loaded order-tote trolley close-up
+  // Capture mid-wave screenshots: (1) overview with active floor & mini-map route line, (2) loaded multi-order colored totes close-up
   console.log("mid-wave:", await ev(`(()=>{
     const w=__wms, t=w.timeline;
     t.reset();
-    // Advance to Wave #33169 (9 orders, 22+ stops -> multi-order totes with multiple boxes per tote)
-    t.wave = 1;
+    // Wave #33168 (first 8-order batch -> 8 distinctly colored & labeled totes A-H on one trolley!)
     document.querySelector("[data-step]").click();
     t.speed=1;
-    for(let i=0;i<1600 && w.picking.pickers[0].trolley.count < 11;i++) t.update(.1);
+    for(let i=0;i<1800 && w.picking.pickers[0].trolley.count < 6;i++) t.update(.1);
     t.paused=true;
+    t.display();
     w.flight=null; w.focus=null;
     w.nav.goTo(w.presets[1].pos, w.presets[1].target);
     w.hoverDirty=true;
@@ -190,8 +190,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     w.flight=null; w.focus=null;
     const fwd=new (pos.constructor)(Math.cos(p.rig.rotation.y),0,-Math.sin(p.rig.rotation.y));
     const side=new (pos.constructor)(Math.sin(p.rig.rotation.y),0,Math.cos(p.rig.rotation.y));
-    const camPos=pos.clone().addScaledVector(fwd,2.55).addScaledVector(side,0.75); camPos.y=1.48;
-    const tgt=pos.clone().addScaledVector(fwd,0.92); tgt.y=0.86;
+    const camPos=pos.clone().addScaledVector(fwd,2.45).addScaledVector(side,0.22); camPos.y=1.36;
+    const tgt=pos.clone().addScaledVector(fwd,0.95); tgt.y=0.72;
     w.nav.goTo(camPos, tgt); w.hoverDirty=true;
   })()`);
   await sleep(700);
@@ -235,11 +235,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.equal(await ev("__wms.nav.mode==='top' && !!__wms.camera.isOrthographicCamera"), true);
   assert.equal(await ev("__wms.picking.pickNumbers.mesh.geometry.instanceCount > 0"), true);
   await shot("v-topview");
-  // Zoom Top-View in over active pickers so floor pick numbers & mini-map stop numbers are crisp
+  // Zoom Top-View cleanly centered on the rack block & active pickers (no empty left half)
   await ev(`(()=>{
-    const w=__wms, p=w.picking.pickers.find(x=>x.active) || w.picking.pickers[0];
-    w.nav.topCenter.set(p.rig.position.x, 0, p.rig.position.z);
-    w.nav.topHalfH = 16;
+    const w=__wms, active=w.picking.pickers.filter(x=>x.active);
+    const cx = active.length ? active.reduce((s,p)=>s+p.rig.position.x,0)/active.length : (w.bounds.minX+w.bounds.maxX)/2;
+    const cz = active.length ? active.reduce((s,p)=>s+p.rig.position.z,0)/active.length : (w.bounds.minZ+w.bounds.maxZ)/2;
+    w.nav.topCenter.set(Math.max(w.bounds.minX + 10, Math.min(w.bounds.maxX - 4, cx + 2.5)), 0, cz);
+    w.nav.topHalfH = 19;
     w.nav.syncOrtho();
     w.hoverDirty = true;
   })()`);
@@ -257,30 +259,62 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await key("Escape", 60); await sleep(300);
   assert.equal(await ev("__wms.nav.followAgent"), null);
 
-  // 2b. Round 5 congestion visuals: run 6P at fine step until a picker is actively queued/blocked in/at an aisle
+  // 2b. Round 5/6A congestion visuals: run 6P until two pickers are genuinely queued in/at the SAME aisle with matching HUD wait KPI
   console.log("r5-aisle-queue:", await ev(`(()=>{
     const w=__wms, t=w.timeline;
     t.reset();
     t.setPickerCount(6);
-    t.speed=1; t.paused=false; t.running=true;
-    let blockedPicker = null;
-    for (let i = 0; i < 3600 && !blockedPicker; i++) {
+    t.speed=2; t.paused=false; t.running=true;
+    let blockedPicker = null, blockerPicker = null;
+    for (let i = 0; i < 4000; i++) {
       t.update(0.1);
-      // Prefer two pickers actively queued inside or at the entrance of the SAME aisle
-      blockedPicker = w.picking.pickers.find(p => p.active && p.isBlocked && /queued behind|aisle busy/.test(p.blockedReason));
+      // Prefer two pickers physically queued single-file inside the SAME narrow aisle ("queued behind P...")
+      const cand = w.picking.pickers.find(p => p.active && p.isBlocked && /queued behind P/.test(p.blockedReason));
+      if (cand && w.traffic.getFleetSummary().waitTime >= 1.5) {
+        blockedPicker = cand;
+        const m = cand.blockedReason.match(/P\d+/);
+        blockerPicker = m ? w.picking.pickers.find(x => x.agentId === m[0]) : null;
+        break;
+      }
+    }
+    if (!blockedPicker) {
+      for (let i = 0; i < 2000; i++) {
+        t.update(0.1);
+        const cand = w.picking.pickers.find(p => p.active && p.isBlocked && /aisle busy/.test(p.blockedReason));
+        if (cand && w.traffic.getFleetSummary().waitTime >= 1.5) {
+          blockedPicker = cand;
+          const m = cand.blockedReason.match(/P\d+/);
+          blockerPicker = m ? w.picking.pickers.find(x => x.agentId === m[0]) : null;
+          break;
+        }
+      }
     }
     t.paused = true;
+    t.display();
     const target = blockedPicker || w.picking.pickers.find(p => p.active) || w.picking.pickers[0];
     const V = w.camera.position.constructor;
     w.flight = null; w.focus = null;
-    // Look cleanly down the aisle/corridor centerline from behind the waiting picker so racks never block the view
-    const h = target.rig.rotation.y;
-    const fx = Math.cos(h), fz = -Math.sin(h);
-    const camPos = new V(target.rig.position.x - fx * 4.4, 2.35, target.rig.position.z - fz * 4.4);
-    const lookTgt = new V(target.rig.position.x + fx * 2.5, 1.15, target.rig.position.z + fz * 2.5);
+    // Aim straight along the vector from waiting picker toward the picker ahead so BOTH appear clearly down the aisle!
+    let dx = Math.cos(target.rig.rotation.y), dz = -Math.sin(target.rig.rotation.y);
+    if (blockerPicker) {
+      const bx = blockerPicker.rig.position.x - target.rig.position.x;
+      const bz = blockerPicker.rig.position.z - target.rig.position.z;
+      const bl = Math.hypot(bx, bz);
+      if (bl > 0.2) { dx = bx / bl; dz = bz / bl; }
+    }
+    const camPos = new V(target.rig.position.x - dx * 3.8, 2.35, target.rig.position.z - dz * 3.8);
+    const lookTgt = new V(target.rig.position.x + dx * 3.2, 1.15, target.rig.position.z + dz * 3.2);
     w.nav.goTo(camPos, lookTgt);
     w.hoverDirty = true;
-    return { id: target.agentId, blocked: target.isBlocked, reason: target.blockedReason, pos: [+target.rig.position.x.toFixed(1), +target.rig.position.z.toFixed(1)], fleet: w.traffic.getFleetSummary() };
+    return {
+      id: target.agentId,
+      blocker: blockerPicker?.agentId || null,
+      blocked: target.isBlocked,
+      reason: target.blockedReason,
+      fleet: w.traffic.getFleetSummary(),
+      events: w.bus.counters.eventsTotal,
+      invAcc: w.wms.computeInventoryAccuracy().locationAccuracyPct,
+    };
   })()`));
   await sleep(700);
   await shot("v-r5-aisle-queue");

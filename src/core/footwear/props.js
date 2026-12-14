@@ -1,11 +1,13 @@
 // Decorative warehouse equipment built from primitives. None of it comes from the dataset
 // except the idea that pickers use trolleys (paper sec. 3.3) and levels 3-4 are served by forklifts.
 import {
-  BoxGeometry, Color, CylinderGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, MeshStandardMaterial,
+  BoxGeometry, CanvasTexture, Color, CylinderGeometry, Group, InstancedMesh, Matrix4, Mesh,
+  MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, MeshStandardMaterial, PlaneBufferGeometry,
+  DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, ShaderMaterial,
 } from "three";
 import { cardboardTexture } from "./textures";
 import { instancedBoxes } from "./util3d";
-import { OrderToteAllocator, TOTE_COLORS } from "./routing";
+import { OrderToteAllocator, TOTE_COLORS, TOTE_LABELS } from "./routing";
 
 const mats = {};
 const mat = (key, make) => mats[key] || (mats[key] = make());
@@ -161,10 +163,10 @@ export function makeBin(color = 0x2f6f4e) {
   return g;
 }
 
-// ---------- Dynamic wave-picking trolley (3 shelves, 8 order totes + spill = 9 compartments / 36 slots) ----------
+// ---------- Dynamic wave-picking trolley (3 shelves, 8 color-coded labeled order totes A-H + spill I) ----------
 // Local origin on the floor at trolley center; push handle is on the -X end so the picker at x=0 grips it.
 const TROLLEY_SHELF_YS = [0.20, 0.57, 0.94];
-const TROLLEY_BOX = { w: 0.33, h: 0.142, d: 0.255 };
+const TROLLEY_BOX = { w: 0.285, h: 0.135, d: 0.232 };
 // Compartment index 0..8 -> [shelfIdx, col] (top shelf 0..2, mid shelf 3..5, bottom shelf 6..8)
 const COMPARTMENT_LAYOUT = [
   [2, 0], [2, 1], [2, 2],
@@ -188,8 +190,8 @@ export function compartmentSlotLocal(compIdx, slotInTote) {
   const layer = Math.floor(k / 2);
   return {
     x: base.x,
-    y: base.y + 0.022 + TROLLEY_BOX.h / 2 + layer * (TROLLEY_BOX.h + 0.004),
-    z: -0.135 + row * 0.27,
+    y: base.y + 0.024 + TROLLEY_BOX.h / 2 + layer * (TROLLEY_BOX.h + 0.004),
+    z: -0.125 + row * 0.25,
   };
 }
 
@@ -203,6 +205,79 @@ trolleyWheelGeo.rotateX(Math.PI / 2);
 const trolleyBoxGeo = new BoxGeometry(TROLLEY_BOX.w, TROLLEY_BOX.h, TROLLEY_BOX.d);
 const unitBoxGeo = new BoxGeometry(1, 1, 1);
 
+// Shared 9-tile canvas atlas for crisp tote letter tags ("A".."I") — 1 draw call per active trolley.
+let sharedToteTagTex = null;
+function toteTagTexture() {
+  if (sharedToteTagTex) return sharedToteTagTex;
+  const c = document.createElement("canvas");
+  c.width = 576; // 9 * 64
+  c.height = 64;
+  const g = c.getContext("2d");
+  for (let i = 0; i < 9; i++) {
+    const ox = i * 64;
+    const colHex = "#" + TOTE_COLORS[i].toString(16).padStart(6, "0");
+    g.fillStyle = "#ffffff";
+    g.fillRect(ox + 2, 4, 60, 56);
+    g.fillStyle = colHex;
+    g.fillRect(ox + 6, 8, 52, 48);
+    g.fillStyle = "#ffffff";
+    g.font = "bold 36px Segoe UI, Arial, sans-serif";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText(TOTE_LABELS[i], ox + 32, 34);
+  }
+  sharedToteTagTex = new CanvasTexture(c);
+  sharedToteTagTex.minFilter = LinearFilter;
+  sharedToteTagTex.magFilter = LinearFilter;
+  sharedToteTagTex.flipY = false;
+  return sharedToteTagTex;
+}
+
+function createToteTagMesh() {
+  const base = new PlaneBufferGeometry(0.11, 0.09);
+  const geo = new InstancedBufferGeometry();
+  geo.index = base.index;
+  geo.attributes.position = base.attributes.position;
+  geo.attributes.uv = base.attributes.uv;
+  base.dispose();
+
+  const max = 18; // 9 compartments x 2 sides (+Z and -Z)
+  const posArr = new Float32Array(max * 3);
+  const tileArr = new Float32Array(max);
+  const aPos = new InstancedBufferAttribute(posArr, 3);
+  const aTile = new InstancedBufferAttribute(tileArr, 1);
+  geo.setAttribute("aOffset", aPos);
+  geo.setAttribute("aTile", aTile);
+  geo.instanceCount = 0;
+
+  const mat = new ShaderMaterial({
+    uniforms: { uMap: { value: toteTagTexture() } },
+    vertexShader: `
+      attribute vec3 aOffset;
+      attribute float aTile;
+      varying vec2 vUv;
+      void main() {
+        vec3 p = position + aOffset;
+        vUv = vec2((aTile + uv.x) / 9.0, 1.0 - uv.y);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform sampler2D uMap;
+      varying vec2 vUv;
+      void main() {
+        gl_FragColor = texture2D(uMap, vUv);
+      }
+    `,
+    side: DoubleSide,
+  });
+
+  const mesh = new Mesh(geo, mat);
+  mesh.frustumCulled = false;
+  mesh.visible = false;
+  return { mesh, posArr, tileArr, aPos, aTile };
+}
+
 export function makePickingTrolley() {
   const g = new Group();
   const frameItems = [];
@@ -214,12 +289,6 @@ export function makePickingTrolley() {
   for (const z of [-0.27, 0.27]) {
     frameItems.push({ x: -0.565, y: 1.02, z, sx: 0.07, sy: 0.032, sz: 0.032 });
     frameItems.push({ x: -0.54, y: 0.98, z, sx: 0.032, sy: 0.09, sz: 0.032 });
-  }
-  // Vertical compartment dividers between columns on all 3 shelves
-  for (const sy of TROLLEY_SHELF_YS) {
-    for (const dx of [-0.18, 0.18]) {
-      frameItems.push({ x: dx, y: sy + 0.085, z: 0, sx: 0.012, sy: 0.14, sz: 0.56 });
-    }
   }
   // Dedicated materials (never shared with non-instanced Meshes — avoids Three.js r124 shader cache conflict)
   g.add(instancedBoxes(new MeshLambertMaterial({ color: 0x9aa1a8 }), frameItems));
@@ -233,13 +302,18 @@ export function makePickingTrolley() {
   }
   g.add(instancedBoxes(new MeshLambertMaterial({ color: 0x161616 }), wheels, { geometry: trolleyWheelGeo }));
 
-  // Color-coded order tote trays + front/back tag strips (1 instanced draw call for all 9 compartments)
+  // 4-walled color-coded open-top order tote bins (5 parts x 9 totes = 45 instances in 1 draw call)
   const toteMat = new MeshLambertMaterial({ color: 0xffffff });
-  const toteTrays = new InstancedMesh(unitBoxGeo, toteMat, 27);
+  const toteTrays = new InstancedMesh(unitBoxGeo, toteMat, 45);
   toteTrays.setColorAt(0, new Color(TOTE_COLORS[0]));
   toteTrays.count = 0;
+  toteTrays.visible = false;
   toteTrays.frustumCulled = false;
   g.add(toteTrays);
+
+  // Crisp letter tags ("A".."H") mounted on both +Z and -Z faces of every active tote (1 draw call)
+  const tagMesh = createToteTagMesh();
+  g.add(tagMesh.mesh);
 
   const loadedMat = new MeshLambertMaterial({ map: cardboardTexture() });
   const loaded = new InstancedMesh(trolleyBoxGeo, loadedMat, 36);
@@ -260,31 +334,58 @@ export function makePickingTrolley() {
     if (!orderMode || !allocator.totes.length) {
       toteTrays.count = 0;
       toteTrays.visible = false;
+      tagMesh.mesh.visible = false;
+      tagMesh.mesh.geometry.instanceCount = 0;
       return;
     }
     let idx = 0;
+    let tagN = 0;
+    const wallH = 0.20;
+    const wallT = 0.015;
     for (const tote of allocator.totes) {
       const base = compartmentCenterLocal(tote.index);
       c.setHex(tote.colorHex);
-      // Colored tray floor pad
-      m.makeScale(0.34, 0.014, 0.55);
-      m.setPosition(base.x, base.y + 0.017, 0);
+      // 1. Tote floor base
+      m.makeScale(0.335, 0.014, 0.55);
+      m.setPosition(base.x, base.y + 0.018, 0);
       toteTrays.setMatrixAt(idx, m);
       toteTrays.setColorAt(idx, c);
       idx++;
-      // Front (+Z) and back (-Z) colored order-tag lip strips (clearly visible from either aisle side)
-      for (const sz of [-0.282, 0.282]) {
-        m.makeScale(0.32, 0.068, 0.018);
-        m.setPosition(base.x, base.y + 0.046, sz);
+      // 2 & 3. Front (+Z) and back (-Z) colored bin walls (boxes sit cleanly INSIDE these walls!)
+      for (const sz of [-0.272, 0.272]) {
+        m.makeScale(0.335, wallH, wallT);
+        m.setPosition(base.x, base.y + 0.018 + wallH / 2, sz);
         toteTrays.setMatrixAt(idx, m);
         toteTrays.setColorAt(idx, c);
         idx++;
+      }
+      // 4 & 5. Left (-X) and right (+X) colored bin side dividers
+      for (const sx of [-0.162, 0.162]) {
+        m.makeScale(wallT, wallH, 0.55);
+        m.setPosition(base.x + sx, base.y + 0.018 + wallH / 2, 0);
+        toteTrays.setMatrixAt(idx, m);
+        toteTrays.setColorAt(idx, c);
+        idx++;
+      }
+      // Letter tags on both +Z and -Z exterior faces of the colored tote wall
+      const tileIdx = Math.max(0, TOTE_LABELS.indexOf(tote.baseLabel));
+      for (const sz of [-0.286, 0.286]) {
+        tagMesh.posArr[tagN * 3] = base.x;
+        tagMesh.posArr[tagN * 3 + 1] = base.y + 0.12;
+        tagMesh.posArr[tagN * 3 + 2] = sz;
+        tagMesh.tileArr[tagN] = tileIdx;
+        tagN++;
       }
     }
     toteTrays.count = idx;
     toteTrays.visible = idx > 0;
     toteTrays.instanceMatrix.needsUpdate = true;
     if (toteTrays.instanceColor) toteTrays.instanceColor.needsUpdate = true;
+
+    tagMesh.mesh.geometry.instanceCount = tagN;
+    tagMesh.mesh.visible = tagN > 0;
+    tagMesh.aPos.needsUpdate = true;
+    tagMesh.aTile.needsUpdate = true;
   }
 
   function syncBoxes() {
@@ -326,6 +427,8 @@ export function makePickingTrolley() {
       loaded.count = 0;
       toteTrays.count = 0;
       toteTrays.visible = false;
+      tagMesh.mesh.visible = false;
+      tagMesh.mesh.geometry.instanceCount = 0;
     },
     assignOrders(stops) {
       orderMode = true;

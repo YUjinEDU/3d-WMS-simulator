@@ -21,6 +21,14 @@ const AISLE_Z_TOL = 0.78;
 const PERSONAL_RADIUS = 0.55;
 const MIN_SEPARATION = 1.18;
 const SLOW_DISTANCE = 2.6;
+// Deterministic per-picker lateral lane preferences in wide corridors & open zones (m)
+// so pickers spread naturally rather than riding a single centre rail.
+const LANE_BIASES = [-0.36, 0.34, -0.14, 0.16, -0.44, 0.42, -0.26, 0.28];
+
+function laneBiasFor(agentId) {
+  const idx = Math.max(0, (parseInt(String(agentId).replace(/\D/g, ""), 10) || 1) - 1);
+  return LANE_BIASES[idx % LANE_BIASES.length];
+}
 
 function agentPriority(id) {
   const s = String(id || "");
@@ -209,8 +217,9 @@ class TrafficGrid {
   }
 
   // Try to reserve an agent's current cell + lookahead cell(s) before stepping from (x, z) toward (nx, nz).
-  // Returns { allowed, blockedBy, reason, cell }.
-  tryStepPicker(agentId, x, z, nx, nz, waypoints, step, dt) {
+  // `hasTrolley = false` lets a foot-only picker (who parked their trolley at the aisle end) squeeze past
+  // a parked trolley in a 1.47 m aisle (~0.8 m clearance), while two trolleys NEVER share a narrow aisle cell.
+  tryStepPicker(agentId, x, z, nx, nz, waypoints, step, dt, { hasTrolley = true } = {}) {
     const ws = this.waitState.get(agentId) || { blockedBy: null, blockedFor: 0, reason: "", backoffTimer: 0, x, z, isPicking: false };
     ws.x = x;
     ws.z = z;
@@ -250,13 +259,13 @@ class TrafficGrid {
     if (checkAisle) {
       const aisle = this.getAisle(checkAisle);
       const alreadyIn = aisle.pickers.has(agentId);
-      // Strict safety rule: never enter an aisle with an active or waiting forklift
+      // Strict safety rule: never enter an aisle with an active or waiting forklift (even on foot!)
       if (!alreadyIn && (aisle.forklift || aisle.forkliftWaiters.size > 0)) {
         const blocker = aisle.forklift || [...aisle.forkliftWaiters][0];
         this.recordWait(agentId, x, z, dt, blocker, `forklift ${blocker} in aisle`);
         return { allowed: false, blockedBy: blocker, reason: `forklift ${blocker} in aisle` };
       }
-      if (!alreadyIn) {
+      if (!alreadyIn && hasTrolley) {
         const intent = this.inferAisleEntryIntent(waypoints, step, checkAisle, x, nx);
         // FIFO aisle entry queue prevents starvation when multiple pickers target the same Class-A aisle
         if (!aisle.pickerQueue.includes(agentId)) aisle.pickerQueue.push(agentId);
@@ -276,23 +285,26 @@ class TrafficGrid {
       }
     }
 
-    // 2. Check narrow aisle cell occupancy (next cell + 1 cell ahead inside the same aisle)
+    // 2. Check narrow aisle trolley cell occupancy (two trolleys NEVER occupy the same aisle cell;
+    // a foot-only picker squeezing past a parked trolley skips trolley-cell lock).
     const wantAisleCells = [];
-    if (cur.kind === "aisle") wantAisleCells.push(cur.cellKey);
-    if (next.kind === "aisle" && !wantAisleCells.includes(next.cellKey)) wantAisleCells.push(next.cellKey);
-    if (ahead.kind === "aisle" && ahead.aisleId === (next.aisleId || cur.aisleId) && !wantAisleCells.includes(ahead.cellKey)) {
-      wantAisleCells.push(ahead.cellKey);
-    }
+    if (hasTrolley) {
+      if (cur.kind === "aisle") wantAisleCells.push(cur.cellKey);
+      if (next.kind === "aisle" && !wantAisleCells.includes(next.cellKey)) wantAisleCells.push(next.cellKey);
+      if (ahead.kind === "aisle" && ahead.aisleId === (next.aisleId || cur.aisleId) && !wantAisleCells.includes(ahead.cellKey)) {
+        wantAisleCells.push(ahead.cellKey);
+      }
 
-    for (const key of wantAisleCells) {
-      const owner = this.cellOwners.get(key);
-      if (owner && owner !== agentId) {
-        this.recordWait(agentId, x, z, dt, owner, `queued behind ${owner}`);
-        return { allowed: false, blockedBy: owner, reason: `queued behind ${owner}` };
+      for (const key of wantAisleCells) {
+        const owner = this.cellOwners.get(key);
+        if (owner && owner !== agentId) {
+          this.recordWait(agentId, x, z, dt, owner, `queued behind ${owner}`);
+          return { allowed: false, blockedBy: owner, reason: `queued behind ${owner}` };
+        }
       }
     }
 
-    // 3. Commit reservations cleanly: release old aisle cells no longer needed, reserve new ones
+    // 3. Commit trolley reservations cleanly
     if (!this.agentCells.has(agentId)) this.agentCells.set(agentId, new Set());
     const held = this.agentCells.get(agentId);
     const wantSet = new Set(wantAisleCells);
@@ -306,7 +318,8 @@ class TrafficGrid {
       this.cellOwners.set(key, agentId);
       held.add(key);
     }
-    this.agentCurrentCell.set(agentId, next.cellKey);
+    if (hasTrolley) this.agentCurrentCell.set(agentId, next.cellKey);
+    else this.agentCurrentCell.delete(agentId);
 
     // 4. Update aisle membership (enter / exit)
     if (next.kind === "aisle") {
@@ -315,7 +328,7 @@ class TrafficGrid {
       if (qi >= 0) aisle.pickerQueue.splice(qi, 1);
       if (!aisle.pickers.has(agentId)) {
         const intent = this.inferAisleEntryIntent(waypoints, step, next.aisleId, x, nx);
-        if (aisle.pickers.size === 0) {
+        if (aisle.pickers.size === 0 && hasTrolley) {
           aisle.dir = intent.dir;
           aisle.mode = intent.mode;
         }
@@ -459,19 +472,20 @@ class TrafficGrid {
     };
   }
 
-  // Open-area & wide-corridor deterministic local avoidance (personal radius ~0.55 m).
-  // Returns { vx, vz, speedScale, minDist }.
+  // Open-area & wide-corridor deterministic free-space steering:
+  // natural per-picker lateral lane preference + corner blending + right-hand sidestep avoidance.
   computeOpenAvoidance(agent, desiredDx, desiredDz, baseSpeed, others) {
     const len = Math.hypot(desiredDx, desiredDz);
     if (len < 1e-5) return { vx: 0, vz: 0, speedScale: 1, minDist: Infinity };
     const hx = desiredDx / len;
     const hz = desiredDz / len;
-    // Right-hand perpendicular vector in XZ plane (since heading = atan2(-dz, dx), right is (-hz, hx))
     const rx = -hz;
     const rz = hx;
 
-    let steerX = hx;
-    let steerZ = hz;
+    // Subtle organic per-picker lateral lane preference (avoids walking on a single center rail)
+    const bias = laneBiasFor(agent.id);
+    let steerX = hx + rx * bias * 0.28;
+    let steerZ = hz + rz * bias * 0.28;
     let speedScale = 1.0;
     let minDist = Infinity;
 
@@ -681,5 +695,6 @@ module.exports = {
   CELL_SIZE,
   PERSONAL_RADIUS,
   MIN_SEPARATION,
+  laneBiasFor,
   TrafficGrid,
 };
