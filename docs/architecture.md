@@ -1,0 +1,107 @@
+# Architecture
+
+How the code is organised today, the known structural debts, and the target layout we move to once
+the in-flight branches (Phase 6C, movement) are merged. Keep this file current when modules move.
+
+## Layers
+
+```
+ dataset (Mendeley, read-only)          CAD (Full layout.dwg)
+   │ scripts/convert_*.py                 │ scripts/extract_cad.py
+   ▼                                      ▼
+ data/footwear.json, waves.json        data/cad_layout.json
+   │                                      │
+   └──────────── mock-server.js (/api) ───┘          ← also serves dist/ on :3001
+                     │
+ ┌───────────────────┼──────────────────────────────────────────────────────────┐
+ │ SIM (pure JS, no three.js, deterministic, runs headless and in the browser)  │
+ │   src/core/sim/WarehouseSim.js   physical layer: agents, TRUE stock, time    │
+ │   src/core/sim/InformationLayer  WMS record: SYSTEM stock, Sentry statuses   │
+ │   src/core/sim/MessageBus        events, device commands, actor messages     │
+ │   src/core/sim/parameters        graded (A/B/C) process parameters           │
+ │   src/core/sim/wms/              WmsAdapter → LocalWms | SentryWms (REST)    │
+ │   src/core/footwear/{inventory,routing,layout,TrafficGrid}.js  (domain, see  │
+ │                                  "debts": they live under footwear/ today)   │
+ └───────────────────┬──────────────────────────────────────────────────────────┘
+                     │ state snapshots / events
+ ┌───────────────────▼──────────────────────────────────────────────────────────┐
+ │ RENDER (three.js r124)                                                       │
+ │   src/core/FootwearSimulator.js   scene assembly for the footwear depots     │
+ │   src/core/footwear/*             building, racks, props, human, overlays,   │
+ │                                   assets/, Picking/Replay/PackingStation     │
+ │   src/core/Simulator.js           upstream generic depot scene (base class)  │
+ └───────────────────┬──────────────────────────────────────────────────────────┘
+                     │
+ UI: src/app.js → src/core/Manager.js (depot selection, panels) ; src/static/
+```
+
+Rule for new code: **sim never imports three.js or touches the DOM.** Render reads sim state; it never
+changes stock or statuses itself. The WMS is reached only through `WmsAdapter`.
+
+## Module map
+
+| Area | Files | Notes |
+|---|---|---|
+| Entry / UI | `src/app.js`, `src/core/Manager.js`, `src/static/` | Manager is upstream code, extended for the footwear depots |
+| Legacy upstream depot | `src/core/Simulator.js`, `src/core/DataController.js`, `src/maps/`, `src/util/` | Generic A-J grid depots (DEPO-1 e2e). `FootwearSimulator` extends `Simulator` |
+| Sim core | `src/core/sim/*` | `WarehouseSim`, `InformationLayer`, `MessageBus`, `constants`, `parameters` |
+| WMS seam | `src/core/sim/wms/*` | `WmsAdapter` contract; `LocalWms` (in-memory Sentry rules); `SentryWms` (HTTP) |
+| Movement (in flight) | `src/core/sim/movement/*` | Pedestrian/vehicle behaviour model, owned by the movement branch |
+| Domain helpers | `src/core/footwear/{inventory,routing,layout,TrafficGrid}.js` | Pure; used by `WarehouseSim` |
+| Browser behaviour | `src/core/footwear/{Replay,Picking,PackingStation}.js` | Still run their own logic in the browser (see debts) |
+| Rendering | `src/core/footwear/{building,racks,props,human,zones,StockRacks,PickNumbers,AgentMarkers,CongestionOverlay,NavigationControls,textures,util3d,Workspace}.js`, `assets/*` | Instanced; ~230 draw calls in the overview |
+| Data pipeline | `scripts/convert_footwear.py`, `convert_waves.py`, `extract_cad.py`, `audit_footwear.py` | Dataset folder is read-only |
+| Tests | `scripts/test_*.js`, `scripts/sim_headless.js`, `scripts/e2e/*`, `scripts/mutation/*`, `scripts/sentry/*` | `bash scripts/verify.sh [--e2e]` runs them all |
+
+## Known structural debts
+
+1. **Two simulation paths.** The browser still replays picking with `Replay.js` / `Picking.js` /
+   `PackingStation.js`, while headless runs `WarehouseSim`. Phase 6C moves the browser onto
+   `WarehouseSim` so both produce the same trajectories for a seed.
+2. **Two implementations of the Sentry rules.** `InformationLayer` (used by the sim) and
+   `wms/LocalWms` (used by the adapter tests) both encode Sentry v1.37 statuses and guards.
+   Target: `InformationLayer` uses `WmsAdapter` (LocalWms by default, SentryWms optionally) and keeps
+   only the parts Sentry lacks (phantom stock bookkeeping, device channels, exceptions). Until then a
+   rule change must be made in both places; `scripts/test_wms_adapter.js` and
+   `scripts/test_inventory.js` cover each side.
+3. **Domain code under `footwear/`.** `inventory`, `routing`, `layout` and `TrafficGrid` are pure
+   simulation code but sit next to three.js files.
+4. **Upstream naming.** `package.json` name was `gradproj`; `Simulator`/`Manager` mix generic-depot and
+   footwear concerns.
+
+## Target layout (after 6C and movement are merged)
+
+```
+src/
+  app/        app.js, Manager.js, static/            UI shell
+  sim/        WarehouseSim, InformationLayer, MessageBus, constants, parameters,
+              domain/{inventory,routing,layout,TrafficGrid}, movement/, wms/
+  render/     FootwearSimulator, building, racks, props, human, zones, overlays/, assets/, util3d, textures
+  legacy/     Simulator (generic depot base), DataController, maps/, util/
+```
+
+Migration order (one PR each, `git mv` only plus import fixes, `verify.sh --e2e` green after each):
+1. `footwear/{inventory,routing,layout,TrafficGrid}` → `sim/domain/`.
+2. Render files → `render/`; overlays grouped.
+3. Upstream generic depot → `legacy/`.
+4. Collapse the two Sentry rule implementations (debt 2), behind tests.
+
+Do not start a move while a branch that edits the same files is open; git follows renames, but large
+concurrent edits plus renames make reviews unreadable.
+
+## Merge order for in-flight work
+
+| Order | Branch | Touches | Status |
+|---|---|---|---|
+| 1 | Phase 6B WMS adapter | new `src/core/sim/wms/`, `scripts/sentry/` | merged (65c784b) |
+| 2 | Phase 6C (put-away, packing stations, outbound, browser on WarehouseSim) | `WarehouseSim`, `sim/*`, browser files | in progress |
+| 3 | Movement realism | new `sim/movement/`, motion parts of `WarehouseSim`/`TrafficGrid`/`Picking` | in progress; rebases on 6C |
+
+Baseline before movement (main 65c784b, `test_congestion.js`, 4 h, 2 forklifts):
+
+| Pickers | lines/h | wait % | blocks | headless |
+|---|---|---|---|---|
+| 1 | 115.9 | 0.0 | 0 | 4 sim-hours in ~2 s wall (~7,000× realtime) |
+| 3 | 102.2 | 3.4 | 37 | |
+| 6 | 85.2 | 11.5 | 191 | |
+| 8 | 79.0 | 14.0 | 357 | |

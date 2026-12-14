@@ -1,14 +1,19 @@
 {
-  "name": "gradproj",
+  "name": "3d-wms-simulator",
   "version": "0.0.1",
-  "description": "",
-  "main": "index.js",
+  "description": "Browser 3D WMS simulator of a footwear order-picking warehouse, driven by a public dataset (CC BY 4.0) and a deterministic headless core",
   "scripts": {
     "build": "webpack",
     "start": "node mock-server.js",
     "start:static": "node server.js",
     "dev": "npm run build && npm run start",
-    "test": "node scripts/test_inventory.js"
+    "test": "node scripts/test_inventory.js",
+    "test:wms": "node scripts/test_wms_adapter.js",
+    "sim": "node scripts/sim_headless.js",
+    "test:congestion": "node scripts/test_congestion.js",
+    "test:all": "node scripts/test_inventory.js && node scripts/test_congestion.js && node scripts/test_wms_adapter.js && node scripts/sim_headless.js",
+    "verify": "bash scripts/verify.sh",
+    "verify:e2e": "bash scripts/verify.sh --e2e"
   },
   "author": "",
   "license": "ISC",
@@ -21,5 +26,9 @@
     "express": "^4.17.1",
     "webpack": "^5.11.0",
     "webpack-cli": "^4.3.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/YUjinEDU/3d-WMS-simulator.git"
   }
 }
