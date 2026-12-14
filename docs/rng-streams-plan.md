@@ -221,3 +221,20 @@ RESULT: FAIL, 108 consumer sequences moved
 ```
 
 The 10 "same" consumers are `wms.phantomInitial` and `picker.speed` (drawn in `reset()` before anything diverges) and the 8 `fp:picker.speed#Pn` fingerprints. With 90 minutes instead of 4 h the forklift factor moves nothing, because replenishment has barely started by then. Keep the full horizon. Coverage is thin for some consumers even at 4 h: `inbound.qc` gets 1 draw, `inbound.truckLate` and `inbound.asnMismatch` get 3 each, and `wave.verbalShort` gets 10. The test lists consumers that stay "same" on fewer than 5 common draws, so a pass there is visibly weak. Two more rules close loopholes for stage 2. A consumer the classifier cannot name (`?file:function:text`) counts as a failure. The picker-count `n/a` exemption applies only to the legacy source, so with the draw tap a per-picker consumer left on a pooled stream is compared, and fails.
+
+## Decisions taken (coordinator, 2026-12-15)
+
+- **D1** Interruptions get their own per-picker stream and the uniform is always drawn, in isolated mode
+  only. Legacy mode keeps today's draw pattern so the byte-identity check during conversion stays valid.
+- **D2** One `outbound.wrap#B` stream for both wrap callers.
+- **D3** Phantom stock belongs to the stock seed, keyed per cell. "Same initial conditions" for a policy
+  comparison includes the WMS record errors present at the start.
+- **D4** Per-picker exception streams.
+- **D5** Gait phase is derived from the run seed per picker in isolated mode, so replications differ in
+  gait as they do in everything else.
+- **D6** Mis-pick stays a picker draw whose consequence is seen at packing. Not a coupling to remove.
+- **D7** `pack.time` is per station.
+- Research need (see `docs/experiment-design.md`, section 7): pick-time and setup draws are keyed by
+  entity AND event (picker and task, picker and trip), not only by picker, so that a forked run that
+  issues a different route gives the same pick time to the same task. Stage 2 must provide
+  `get(name, entity, eventKey)` or an equivalent counter-free derivation for those streams.
