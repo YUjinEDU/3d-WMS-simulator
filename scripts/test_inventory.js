@@ -19,6 +19,41 @@ const { TROLLEY_CAPACITY, TROLLEY_TOTES, OrderToteAllocator, planWaveRoute, batc
 const data = require("../data/footwear.json");
 const { demand, waves, skus } = require("../data/waves.json");
 
+// Explicit stock fixtures keep rare branches independent of the random fill.
+{
+  const face = Array.from({ length: 4 }, () => [0, 42]);
+  const state = createInventory([
+    { id: "F", level: 1, cells: [...face, [1, 42]] },
+    { id: "R", level: 3, cells: [[0, 42], [2, 42]] },
+  ], ["A", "B", "C"], {});
+  const targets = state.sku.get("A|42").face;
+  const [source] = state.sku.get("A|42").reserve;
+  for (const cells of state.locations.values()) for (const c of cells) c.qty = 0;
+  for (const level of state.levels) level.qty = 0;
+  function short(key, bucket, pending = false) {
+    const expected = { ...state.kpi };
+    expected.short++;
+    expected[bucket]++;
+    pick(state, null, { key, pendingReplenishKeys: new Set(pending ? [key] : []) });
+    assert.deepEqual(state.kpi, expected);
+  }
+  short("missing", "shortUnslotted");
+  short("C|42", "shortNoPickFace");
+  short("B|42", "shortStockout");
+  short("A|42", "shortWaitingReplenish", true);
+  assert.equal(batchReceive(state, ["missing", "A|42", source]), 12);
+  assert.equal(source.qty, 12);
+  assert.equal(state.kpi.receivedToFace, 0);
+  short("A|42", "shortWaitingReplenish");
+  assert.throws(() => replenish(state, { source, target: state.sku.get("B|42").face[0] }), /SKU mismatch/);
+  for (const moved of [6, 2, 0]) {
+    const before = source.qty;
+    assert.equal(replenish(state, { source, targets }), moved);
+    assert.equal(source.qty, before - moved);
+    assert.equal(source.qty + totals(targets).qty, 12);
+  }
+}
+
 const date = process.argv.includes("--all") ? "" : waves[0][1].slice(0, 10);
 assert.equal(waves.reduce((sum, w) => sum + w[2].length, 0), 215192);
 assert(waves.every((w, i) => !i || w[1] >= waves[i - 1][1]));
@@ -68,6 +103,27 @@ function runPolicy(locs, { faceOnlyReceiving = true, verify = true } = {}) {
   const state = createInventory(locs, data.refs, demand);
   const stock = () => state.levels.reduce((n, l) => n + l.qty, 0);
   const initial = stock();
+  // Observe physical writes independently of the level and KPI counters.
+  let physical = initial;
+  if (verify) for (const cells of state.locations.values()) for (const cell of cells) {
+    let qty = cell.qty;
+    Object.defineProperty(cell, "qty", {
+      get: () => qty,
+      set(next) {
+        assert(Number.isInteger(next) && next >= 0 && next <= cell.max);
+        physical += next - qty;
+        qty = next;
+      },
+    });
+  }
+  function transact(fn, ...args) {
+    const result = fn(state, ...args);
+    if (verify) {
+      assert.equal(physical, stock());
+      assert.equal(physical + state.kpi.picked, initial + state.kpi.received);
+    }
+    return result;
+  }
 
   let lines = 0, count = 0;
   let maxZeroWavesAfterDue = 0;
@@ -99,7 +155,7 @@ function runPolicy(locs, { faceOnlyReceiving = true, verify = true } = {}) {
         }
       }
       if (urgentFace || pendingReceiptSkus.size >= RECEIPT_BATCH_SIZE) {
-        batchReceive(state, [...pendingReceiptSkus]);
+        transact(batchReceive, [...pendingReceiptSkus]);
         pendingReceiptSkus.clear();
         if (verify) assert.equal(stock() + state.kpi.picked, initial + state.kpi.received);
       }
@@ -136,13 +192,13 @@ function runPolicy(locs, { faceOnlyReceiving = true, verify = true } = {}) {
         const urgent = trip.filter((t) => t.source.qty === 0).map((t) => t.key);
         if (urgent.length) {
           urgent.forEach((k) => pendingReceiptSkus.add(k));
-          batchReceive(state, [...pendingReceiptSkus]);
+          transact(batchReceive, [...pendingReceiptSkus]);
           pendingReceiptSkus.clear();
         }
         let movedAny = false;
         for (const task of trip) {
           const before = stock();
-          const moved = replenish(state, task);
+          const moved = transact(replenish, task);
           if (verify) assert.equal(stock(), before);
           if (moved > 0) movedAny = true;
           if (needsReceipt(state, task.key)) pendingReceiptSkus.add(task.key);
@@ -162,7 +218,7 @@ function runPolicy(locs, { faceOnlyReceiving = true, verify = true } = {}) {
       const cell = chooseFace(state, key);
       const faceBefore = state.sku.has(key) ? totals(state.sku.get(key).face).qty : 0;
       const waitBefore = state.kpi.shortWaitingReplenish;
-      const task = pick(state, cell, {
+      const task = transact(pick, cell, {
         key,
         knownDemand: remAfter,
         pendingReplenishKeys: waveReplenishMap,
@@ -207,13 +263,13 @@ function runPolicy(locs, { faceOnlyReceiving = true, verify = true } = {}) {
       const urgent = trip.filter((t) => t.source.qty === 0).map((t) => t.key);
       if (urgent.length) {
         urgent.forEach((k) => pendingReceiptSkus.add(k));
-        batchReceive(state, [...pendingReceiptSkus]);
+        transact(batchReceive, [...pendingReceiptSkus]);
         pendingReceiptSkus.clear();
       }
       let movedAny = false;
       for (const task of trip) {
         const before = stock();
-        const moved = replenish(state, task);
+        const moved = transact(replenish, task);
         if (verify) assert.equal(stock(), before, "Replenishment must conserve stock exactly");
         if (moved > 0) movedAny = true;
         if (needsReceipt(state, task.key)) pendingReceiptSkus.add(task.key);
@@ -224,7 +280,7 @@ function runPolicy(locs, { faceOnlyReceiving = true, verify = true } = {}) {
 
     // 3. Post-wave batch receiving truck (between waves)
     if (pendingReceiptSkus.size >= RECEIPT_BATCH_SIZE) {
-      batchReceive(state, [...pendingReceiptSkus]);
+      transact(batchReceive, [...pendingReceiptSkus]);
       pendingReceiptSkus.clear();
       if (verify) assert.equal(stock() + state.kpi.picked, initial + state.kpi.received);
     }
@@ -256,7 +312,10 @@ for (const [name, strategy] of Object.entries(data.strategies)) {
     const expected = repeated.locations.get(id);
     assert(cells.every((cell, i) => cell.qty === expected[i].qty));
     const cases = cells.reduce((sum, c) => sum + Math.ceil(c.qty / 6), 0);
-    if (cells[0].loc.level > 2) assert(cases <= 28);
+    if (cells[0].loc.level > 2) {
+      assert(cases <= 28);
+      assert.deepEqual(cells.map(c => c.max), [...Array(10).fill(12), ...Array(8).fill(6)]);
+    }
     else assert(cells.every((c) => c.max === 2 && c.qty <= 2));
   }
 
@@ -277,18 +336,17 @@ for (const [name, strategy] of Object.entries(data.strategies)) {
   // Unit assertion: face-only direct receiving refills pick face, increments receivedToFace, and conserves stock
   {
     const faceOnlyKey = [...probeState.sku.keys()].find((k) => isFaceOnly(probeState, k) && totals(probeState.sku.get(k).face).qty < totals(probeState.sku.get(k).face).max);
-    if (faceOnlyKey) {
-      const grp = probeState.sku.get(faceOnlyKey);
-      const beforeFace = totals(grp.face);
-      assert.equal(needsReceipt(probeState, faceOnlyKey, beforeFace.qty + 1), true);
-      const beforeTotal = probeState.levels.reduce((n, l) => n + l.qty, 0);
-      const added = batchReceive(probeState, [faceOnlyKey]);
-      assert.equal(added, beforeFace.max - beforeFace.qty);
-      assert.equal(totals(grp.face).qty, beforeFace.max);
-      assert.equal(probeState.kpi.receivedToFace, added);
-      assert.equal(probeState.kpi.received, added);
-      assert.equal(probeState.levels.reduce((n, l) => n + l.qty, 0), beforeTotal + added);
-    }
+    assert(faceOnlyKey, "Expected a partial face-only SKU");
+    const grp = probeState.sku.get(faceOnlyKey);
+    const beforeFace = totals(grp.face);
+    assert.equal(needsReceipt(probeState, faceOnlyKey, beforeFace.qty + 1), true);
+    const beforeTotal = probeState.levels.reduce((n, l) => n + l.qty, 0);
+    const added = batchReceive(probeState, [faceOnlyKey]);
+    assert.equal(added, beforeFace.max - beforeFace.qty);
+    assert.equal(totals(grp.face).qty, beforeFace.max);
+    assert.equal(probeState.kpi.receivedToFace, added);
+    assert.equal(probeState.kpi.received, added);
+    assert.equal(probeState.levels.reduce((n, l) => n + l.qty, 0), beforeTotal + added);
   }
 
   const beforeFaceRecv = runPolicy(locs, { faceOnlyReceiving: false, verify: false });
@@ -297,6 +355,8 @@ for (const [name, strategy] of Object.entries(data.strategies)) {
   for (const cells of state.locations.values()) {
     for (const c of cells) assert(c.qty >= 0 && c.qty <= c.max);
   }
+  assert.equal(count, date ? 94 : 9707);
+  assert.equal(lines, date ? 2205 : 215192);
   assert.equal(state.kpi.filled + state.kpi.short, lines);
   assert.equal(
     state.kpi.shortWaitingReplenish + state.kpi.shortStockout + state.kpi.shortNoPickFace + state.kpi.shortUnslotted,
@@ -333,7 +393,7 @@ for (const [name, strategy] of Object.entries(data.strategies)) {
 // Verify wave-batch support-graph routing on first 20 waves
 {
   const locs = data.locations.map((l) => ({ ...l, cells: data.strategies["CLASS-BASED"][l.id].cells }));
-  const M = 3.66 / 48;
+  const M = require("../src/core/footwear/layout").X_PER_UNIT;
   const xs = data.locations.map((l) => l.x).concat(data.supportPoints.map((p) => p.x));
   const ys = data.locations.map((l) => l.y).concat(data.supportPoints.map((p) => p.y));
   const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
@@ -364,6 +424,17 @@ for (const [name, strategy] of Object.entries(data.strategies)) {
       const r2 = planWaveRoute(batch, data.supportPoints, T, io);
       assert.equal(r1.totalDistance, r2.totalDistance);
       assert.equal(r1.orderedStops.length, batch.length);
+      const remaining = new Set(batch);
+      let visited = 0;
+      for (const wp of r1.waypoints) {
+        if (wp.stopIndex < 0) continue;
+        assert.equal(wp.stopIndex, visited++);
+        const stop = r1.orderedStops[wp.stopIndex];
+        assert(remaining.delete(stop), "missing or duplicated stop");
+        assert.equal(wp.x, stop.slot.x);
+        assert.equal(wp.z, T.z(stop.loc.aisleY));
+      }
+      assert.equal(remaining.size, 0);
       for (let k = 1; k < r1.waypoints.length; k++) {
         const a = r1.waypoints[k - 1], b = r1.waypoints[k];
         assert(Math.abs(a.x - b.x) < 1e-4 || Math.abs(a.z - b.z) < 1e-4, "Route leg must stay on support graph");
@@ -415,7 +486,7 @@ for (const [name, strategy] of Object.entries(data.strategies)) {
     const unloadedOrders = [];
     let box;
     while ((box = alloc.popNextBoxByOrder())) unloadedOrders.push(box.orderId);
-    assert.equal(unloadedOrders.length, b.length);
+    assert.deepEqual(unloadedOrders, b.map(s => s.orderId));
   }
   console.log(`Order-tote check: 24-order wave split into ${orderBatches.length} trips (<= ${TROLLEY_TOTES} totes/trip); order mismatch rejected`);
 
@@ -451,4 +522,64 @@ for (const [name, strategy] of Object.entries(data.strategies)) {
     `Unified WarehouseSim check (10m, 3P): trips=${k.completedTrips} picked=${k.inventory.picked} ` +
     `events=${k.wms.audit.eventsTotal} cmds=${k.wms.audit.commandsTotal} invAcc=${k.wms.inventoryAccuracy.locationAccuracyPct}%`
   );
+}
+
+// Sentry lifecycle with no initial phantom stock or random exceptions.
+{
+  const { InformationLayer } = require("../src/core/sim/InformationLayer");
+  const { MessageBus } = require("../src/core/sim/MessageBus");
+  const stock = createInventory([{ id: "F", level: 1, cells: [[0, 42]] }], ["A"], {});
+  const [cell] = stock.locations.get("F");
+  batchReceive(stock, [cell]);
+  const bus = new MessageBus({ maxHistory: 100 });
+  const w = new InformationLayer(stock, bus, () => 0.5, { enabled: false });
+  const actor = { id: "P1", deviceId: "RF1" }, supervisor = { id: "S1" };
+  const release = (soId, count) => w.releaseWaveBatch({
+    actor, supervisor, waveId: soId, orderIds: [soId], simTime: 0,
+    stops: Array.from({ length: count }, () => ({ orderId: soId, loc: cell.loc, cell })),
+  }).batchId;
+  const id = release("A", 2);
+  const batch = w.pickBatches.get(id), so = w.salesOrders.get("A");
+  const [first, second] = batch.taskIds.map(t => w.pickTasks.get(t));
+  assert.deepEqual([so.status, first.status, second.status], ["OPEN", "PENDING", "PENDING"]);
+  assert.equal(w.cmdScan(actor, { expectedSku: cell.key, forceWrong: true, simTime: 1 }).ok, false);
+  assert.equal(w.getSystemQty(cell), 2);
+  assert.equal(w.cmdScan(actor, { expectedSku: cell.key, simTime: 2 }).ok, true);
+  pick(stock, cell);
+  w.cmdConfirmPick(actor, { taskId: first.id, cell, simTime: 3 });
+  assert.equal(first.status, "PICKED");
+  assert.equal(w.getSystemQty(cell), cell.qty);
+  pick(stock, cell);
+  w.noteUnrecordedPhysicalMove(actor, cell, -1, 4, "missing unit");
+  assert.equal(bus.recentEvents(1)[0].type, "physical.unrecorded_move");
+  w.cmdReportShort(actor, supervisor, { taskId: second.id, cell, qtyFound: 0, simTime: 5 });
+  assert.equal(second.status, "SHORT");
+  assert.equal(w.getSystemQty(cell) - cell.qty, 1);
+  w.cmdCompleteBatch(actor, id, 6);
+  assert.deepEqual([batch.status, so.status, so.pickedQty, so.shortQty], ["COMPLETED", "PICKED", 1, 1]);
+  const bo = w.backorders.get("A-BO");
+  assert(bo && bo.qty === 1 && bo.status === "WAITING_STOCK");
+  const [cc] = w.cycleCounts.values();
+  assert.equal(cc.status, "PENDING");
+  w.cmdCycleCount(actor, cc.id, 7);
+  assert.equal(cc.variance, -1);
+  assert.equal(w.getSystemQty(cell), 1);
+  const [adj] = w.adjustments.values();
+  assert(w.cmdApproveAdjustment(supervisor, adj.id, 8));
+  assert.equal(w.cmdApproveAdjustment(supervisor, adj.id, 9), false);
+  assert.equal(w.getSystemQty(cell), cell.qty);
+  w.cmdPackVerify(actor, supervisor, { soId: "A", count: 1, simTime: 10 });
+  assert.equal(so.status, "PACKED");
+  w.cmdShipFulfill(actor, { orderIds: ["A"], simTime: 11 });
+  assert.equal(so.status, "SHIPPED");
+
+  // Diagnostic only until the source implements the documented preconditions.
+  if (process.argv.includes("--probe-wms")) {
+    const pending = release("B", 1);
+    w.cmdCompleteBatch(actor, pending, 12);
+    console.log("Pending task / batch:", w.nextTask(pending)?.status, w.pickBatches.get(pending).status);
+    release("C", 1);
+    w.cmdShipFulfill(actor, { orderIds: ["C"], simTime: 13 });
+    console.log("Direct OPEN ship:", w.salesOrders.get("C").status);
+  }
 }

@@ -1,0 +1,71 @@
+const fs = require("node:fs");
+const path = require("node:path");
+const { spawnSync, execFileSync } = require("node:child_process");
+const root = path.resolve(__dirname, "../..");
+const base = "610cdb34e11eb34cf0fc4a8f448a443d1acc4dca";
+const inv = "footwear/inventory", route = "footwear/routing", grid = "footwear/TrafficGrid";
+const info = "sim/InformationLayer", sim = "sim/WarehouseSim";
+const suites = {
+  test_inventory: [
+    [inv,"caseCapacity = 28","caseCapacity = 29"],
+    [inv,"change(state, source, -putAway);",""],
+    [inv,"state.kpi.shortUnslotted++;","state.kpi.shortStockout++;"],
+    [inv,"state.kpi.shortNoPickFace++;","state.kpi.shortUnslotted++;"],
+    [inv,"state.kpi.shortWaitingReplenish++;","state.kpi.shortStockout++;"],
+    [inv,"return face.qty === 0 || knownDemand > face.qty;","return true;",true],
+    [inv,"group.reserve.length ? group.reserve : group.face","group.face"],
+    [inv,"source.key !== target.key","false"],
+    [inv,"Math.min(6, source.qty);","Math.min(7, source.qty);"],
+    [route,"orderedStops: best.orderedStops,","orderedStops: best.orderedStops.slice(1),"],
+    [route,"orderedStops: best.orderedStops,","orderedStops: best.orderedStops.reverse(),"],
+    [route,"tote.boxes.push","this.totes[0].boxes.push"],
+
+    [info,"if (cell && qtyFound > 0) this.adjustSystemQty(cell, -qtyFound);","if (cell) this.adjustSystemQty(cell, -1);"],
+    [info,"if (so.shortQty > 0) {","if (false) {"],
+    [info,"ok: false, retryDelay: 2.4","ok: true, retryDelay: 2.4"],
+    [info,"task.status = TASK_STATUS.PICKED;","task.status = TASK_STATUS.SHORT;"],
+    [info,"so.status = SO_STATUS.PACKED;","so.status = SO_STATUS.SHIPPED;"],
+  ],
+  test_congestion: [
+    [grid,"if (owner && owner !== agentId)","if (false)"],
+    [grid,"aisle.pickers.size === 0 && !aisle.forklift","!aisle.forklift"],
+    [grid,"detectAndResolveDeadlocks() {","detectAndResolveDeadlocks() { return [];"],
+    [sim,"this.traffic.detectAndResolveDeadlocks();",""],
+    ["sim/parameters","const touch = sampleTriangular","const touch = 5 * sampleTriangular"],
+    [sim,"const baseSpeed = (this.config.walkSpeedTrolley","const baseSpeed = 1.5 * (this.config.walkSpeedTrolley"],
+    [sim,"makePrng(this.config.seed || 9173)","Math.random"],
+    [sim,"makePrng(this.config.seed || 9173)","makePrng(9173)"],
+  ],
+  sim_headless: [
+    [sim,"completedTrips: this.completedTrips","completedTrips: 0"],
+    [sim,"const linesPerHourPerPicker = +","const linesPerHourPerPicker = 0 * +"],
+  ],
+};
+const tmp = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "warehouse-"));
+function run(name, id) {
+  const r = spawnSync(process.execPath, ["scripts/" + name + ".js"], {cwd:tmp,encoding:"utf8",timeout:90000});
+  if (r.error || r.signal || (r.status && (!id || /SyntaxError|MODULE_NOT_FOUND/.test(r.stderr))))
+    throw r.error || Error(r.stderr || r.signal);
+  console.log(name, id, r.status ? "KILLED" : id ? "SURVIVED" : "CONTROL PASS", r.stderr.split(/\r?\n/).find(x=>/^\w*Error.*:/.test(x)) || "");
+  return Number(Boolean(r.status));
+}
+try {
+  for (const dir of ["src","data","scripts"])
+    fs.cpSync(path.join(root,dir),path.join(tmp,dir),{recursive:true,filter:p=>path.basename(p)!=="out"});
+  for (const [name, rows] of Object.entries(suites)) {
+    const test = "scripts/"+name+".js";
+    if (process.argv.includes("--before"))
+      fs.writeFileSync(path.join(tmp,test),execFileSync("git",["show",base+":"+test],{cwd:root}));
+    run(name,0);
+    let killed=0;
+    rows.forEach(([file,from,to,first],i)=>{
+      const p=path.join(tmp,"src/core/"+file+".js");
+      const original=fs.readFileSync(p,"utf8");
+      if (!original.includes(from) || from===to || (!first && original.split(from).length!==2))
+        throw Error("Check mutation target "+from);
+      fs.writeFileSync(p,original.replace(from,to));
+      try { killed+=run(name,i+1); } finally { fs.writeFileSync(p,original); }
+    });
+    console.log(name,killed+"/"+rows.length);
+  }
+} finally { fs.rmSync(tmp,{recursive:true,force:true}); }
