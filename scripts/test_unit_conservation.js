@@ -2,12 +2,17 @@
 // named source/sink (src/core/sim/unitLedger.js). Observation only; this test never changes the sim.
 //
 // Hard assertions (always fatal), checked on EVERY tick (0.25 s; the ledger is O(stages + queue records)):
-//   closure == 0, no stage or sink negative, shipped and every sink monotone non-decreasing.
-//   Every 600 ticks and at the end the rack stage is also cross-checked against a full cell scan.
+//   closure == 0, no stage or sink negative, shipped and every sink monotone non-decreasing, and three
+//   identities against the sim's own counters (picked -> unloaded -> unitsPacked -> outbound) so a
+//   leak after sortToOutbound cannot hide. Every 600 ticks and at the end the rack stage is also
+//   cross-checked against a full cell scan.
 // Findings (printed as tables; fatal only with --strict):
 //   F1 units stranded in the pack queue / pack stations for orders the WMS already SHIPPED
-//   F2 physical units shipped vs sum of WMS packedQty over SHIPPED orders
-//   F3 units that sat in one stage longer than DWELL_BOUND_SEC at end of run
+//   F2 physical units shipped vs sum of WMS packedQty over SHIPPED orders, split into
+//      (a) pairs packed after their order was SHIPPED (pack-verify refused, carton still sorted out) and
+//      (b) pairs of SHIPPED orders still in outbound buffers, b = a - (physical - WMS) (exact identity)
+//   F3 pairs that sat in one stage longer than DWELL_BOUND_SEC at end of run (pack queue: per order
+//      record, aged from its first box, so an upper bound)
 //   F4 stages whose end-of-run level grows between the 4 h and 8 h runs
 //   F5 named sources/sinks that fired (pairs created or destroyed with no physical destination)
 //   F6 WMS so.lines[].qtyPicked vs so.pickedQty
@@ -24,8 +29,6 @@ try { cad = require("../data/cad_layout.json"); } catch (e) { /* optional */ }
 const STRICT = process.argv.includes("--strict");
 const QUICK = process.argv.includes("--quick");
 const DWELL_BOUND_SEC = 3600; // no pair should wait an hour in any single non-rack stage
-const GROWTH_MIN_PAIRS = 10; // F4 flags growth > max(10 pairs, 25% of the 4 h level)
-const GROWTH_MIN_FRAC = 0.25;
 const SCAN_EVERY = 600;
 const layouts = {};
 
@@ -38,12 +41,24 @@ function createSim({ strategy, pickerCount, realism, seed }) {
   });
 }
 
-function checkTick(L, prev, label, tick) {
+function checkTick(sim, L, prev, label, tick) {
   const where = `${label} tick ${tick} (t=${L.simTime}s)`;
+  // Closure first: it is the primary assertion the ledger mutants must trip.
   if (L.closure !== 0) {
     assert.fail(`closure ${L.closure} at ${where}\n${JSON.stringify({ sources: L.sources, stages: L.stages, sinks: L.sinks })}` +
       (prev ? `\nprevious tick: ${JSON.stringify({ stages: prev.stages, sinks: prev.sinks })}` : ""));
   }
+  const s = L.stages;
+  const unitsPacked = sim.packStations.reduce((n, st) => n + st.unitsPacked, 0);
+  const outbound = s.bayA_openCage + s.bayA_readyCages + s.bayB_openPallet + s.bayB_readyPallets + s.bayB_shuttle +
+    s.bayC_overflow + s.truckA_loaded + s.truckB_loaded + s.truckC_loaded + s.shipped;
+  assert.equal(sim.trueInventory.kpi.picked + L.sources.phantomPickOnEmptyCell,
+    sim.totalUnloadedBoxes + s.pickerTrolleys + L.sinks.cancelledTrolleyCleared, `picked != unloaded + trolleys at ${where}`);
+  assert.equal(sim.totalUnloadedBoxes, s.packQueue + s.packStations + unitsPacked + L.sinks.packQueueExceptionDropped,
+    `unloaded != queue + stations + unitsPacked at ${where}`);
+  assert.equal(unitsPacked, outbound, `unitsPacked != outbound buffers + trucks + shipped at ${where}`);
+  assert.equal(sim.unitFlow.readyCagesA.length, sim.outbound.bayA.readyCageOrders.length, `ready cage arrays diverge at ${where}`);
+  assert.equal(sim.unitFlow.readyPalletsB.length, sim.outbound.bayB.readyPalletOrders.length, `ready pallet arrays diverge at ${where}`);
   for (const k of LEDGER_STAGES) assert(L.stages[k] >= 0, `stage ${k} negative (${L.stages[k]}) at ${where}`);
   for (const k of LEDGER_SINKS) assert(L.sinks[k] >= 0, `sink ${k} negative at ${where}`);
   if (prev) {
@@ -55,6 +70,17 @@ function checkTick(L, prev, label, tick) {
 // Runs one config, asserting every tick; returns ledger snapshots at each requested hour.
 function run(cfg, hoursList) {
   const sim = createSim(cfg);
+  // F2(a): count pairs whose pack-verify is refused (test-side wrapper; the sim itself is unchanged).
+  const refused = { pairs: 0, nonShipped: 0 };
+  const verify = sim.wms.cmdPackVerify.bind(sim.wms);
+  sim.wms.cmdPackVerify = (packer, sup, args) => {
+    const so = sim.wms.salesOrders.get(String(args.soId));
+    const status = so && so.status;
+    const r = verify(packer, sup, args);
+    if (r && r.ok === false) { refused.pairs += args.count; if (status !== SO_STATUS.SHIPPED) refused.nonShipped += args.count; }
+    return r;
+  };
+  sim.ledgerTestRefused = refused;
   const label = `${cfg.strategy}/${cfg.pickerCount}P/realism=${cfg.realism ? "on" : "off"}/seed=${cfg.seed}`;
   const snaps = {};
   const maxH = Math.max(...hoursList);
@@ -64,11 +90,11 @@ function run(cfg, hoursList) {
     sim.step(FIXED_DT);
     const scan = i % SCAN_EVERY === 0;
     const L = unitLedger(sim, { scanCells: scan });
-    checkTick(L, prev, label, i);
+    checkTick(sim, L, prev, label, i);
     if (scan) assert.equal(L.rackCellSum, L.stages.racks, `rack levels != cell scan at ${label} tick ${i}`);
     prev = L;
     const h = (i * FIXED_DT) / 3600;
-    if (hoursList.includes(h)) snaps[h] = { ledger: unitLedger(sim, { scanCells: true }), wms: wmsView(sim) };
+    if (hoursList.includes(h)) snaps[h] = { ledger: unitLedger(sim, { scanCells: true }), wms: wmsView(sim), over: overBound(sim) };
   }
   for (const s of Object.values(snaps)) assert.equal(s.ledger.rackCellSum, s.ledger.stages.racks);
   return { label, cfg, snaps };
@@ -94,7 +120,24 @@ function wmsView(sim) {
     if (st.activeJob && shipped(st.activeJob.orderId)) { strandedStation += st.activeJob.count; strandedOrders.add(st.activeJob.orderId); }
   }
   const ghostBoxes = sim.pickers.reduce((n, p, i) => n + Math.max(0, p.allocator.totalBoxes - sim.unitFlow.trolley[i].units), 0);
-  return { packedShipped, shippedOrders, strandedQueue, strandedStation, strandedOrders: strandedOrders.size, linePicked, soPicked, ghostBoxes };
+  return { refusedPairs: sim.ledgerTestRefused.pairs, refusedNonShipped: sim.ledgerTestRefused.nonShipped, packedShipped, shippedOrders, strandedQueue, strandedStation, strandedOrders: strandedOrders.size, linePicked, soPicked, ghostBoxes };
+}
+
+// Pairs per stage that entered it more than DWELL_BOUND_SEC ago (read-only walk of sim state).
+function overBound(sim) {
+  const cut = sim.simTime - DWELL_BOUND_SEC;
+  const uf = sim.unitFlow;
+  const old = (slots) => slots.reduce((n, x) => n + (x.units > 0 && x.since !== null && x.since < cut ? x.units : 0), 0);
+  return {
+    receivingStaging: sim.stagingPallets.reduce((n, p) => n + (p.status !== "done" && p.arrivedAt < cut ? p.totalQty : 0), 0),
+    pickerTrolleys: old(uf.trolley),
+    packQueue: [...sim.packing.ecomQueues.values(), ...sim.packing.b2bQueues.values()].reduce((n, r) => n + (r.count > 0 && r.since < cut ? r.count : 0), 0),
+    packStations: sim.packStations.reduce((n, st) => n + (st.activeJob && st.activeJob.since < cut ? st.activeJob.count : 0), 0),
+    bayA_openCage: old([uf.cageA]), bayA_readyCages: old(uf.readyCagesA),
+    bayB_openPallet: old([uf.palletB]), bayB_readyPallets: old(uf.readyPalletsB), bayB_shuttle: old([uf.shuttleB]),
+    bayC_overflow: old([uf.bayC]),
+    truckA_loaded: old([uf.trucks.A]), truckB_loaded: old([uf.trucks.B]), truckC_loaded: old([uf.trucks.C]),
+  };
 }
 
 const pad = (v, w) => String(v).padStart(w);
@@ -121,7 +164,7 @@ const isLong = (c) => !QUICK && c.pickerCount === 6 && c.realism;
 
 const t0 = Date.now();
 const results = configs.map((c) => run(c, isLong(c) ? [4, 8] : [4]));
-console.log(`Hard assertions PASS: closure == 0, no negative stage, shipped/sinks monotone on every tick of ${results.length} runs ` +
+console.log(`Hard assertions PASS: closure == 0, no negative stage, shipped/sinks monotone, picked/unloaded/packed identities on every tick of ${results.length} runs ` +
   `(4 h${QUICK ? "" : "; 8 h for 6P realism-on"}) in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 
 // ---- Findings ----
@@ -143,26 +186,33 @@ table("F1 stranded: pairs waiting to be packed for orders the WMS already marked
     return [label, L.stages.packQueue, W.strandedQueue, W.strandedStation, W.strandedOrders, L.stages.packQueue ? (100 * W.strandedQueue / L.stages.packQueue).toFixed(1) : "0.0"];
   }));
 
-table("F2 shipped: physical pairs vs WMS packedQty summed over SHIPPED orders (4 h)",
-  ["run", "SHIPPED SOs", "WMS packedQty", "left bldg", "+on trucks", "phys - WMS"],
+table("F2 shipped: physical pairs (left building + on loaded trucks) vs WMS packedQty over SHIPPED orders (4 h)",
+  ["run", "SHIPPED SOs", "WMS packedQty", "left bldg", "+on trucks", "phys - WMS", "(a) packed after SHIPPED", "(b) SHIPPED, still in buffers"],
   end4.map(({ label, L, W }) => {
     const s = L.stages;
     const phys = s.shipped + s.truckA_loaded + s.truckB_loaded + s.truckC_loaded;
-    if (phys !== W.packedShipped) flag("F2", label, `physical ${phys} vs WMS packedQty ${W.packedShipped} (diff ${phys - W.packedShipped})`);
-    return [label, W.shippedOrders, W.packedShipped, s.shipped, phys, phys - W.packedShipped];
+    const buffers = s.bayA_openCage + s.bayA_readyCages + s.bayB_openPallet + s.bayB_readyPallets + s.bayB_shuttle + s.bayC_overflow;
+    const a = W.refusedPairs;
+    const b = a - (phys - W.packedShipped);
+    assert.equal(W.refusedNonShipped, 0, `${label}: pack-verify refused for a non-SHIPPED order; F2 identity does not apply`);
+    assert(b >= 0 && b <= buffers, `${label}: F2(b) = ${b} outside [0, outbound buffers ${buffers}]`);
+    if (a) flag("F2", label, `(a) ${a} pairs packed and shipped after pack-verify was refused (order already SHIPPED)`);
+    if (b) flag("F2", label, `(b) ${b} pairs of SHIPPED orders still in outbound buffers`);
+    return [label, W.shippedOrders, W.packedShipped, s.shipped, phys, phys - W.packedShipped, a, b];
   }));
 
 const dwellRows = [];
-for (const { label, L } of end4) {
+for (const r of results) {
+  const { ledger: L, over } = r.snaps[4];
   for (const [k, age] of Object.entries(L.oldestAgeSec)) {
     if (age > DWELL_BOUND_SEC) {
-      dwellRows.push([label, k, L.stages[k], age.toFixed(0), (age / 3600).toFixed(2)]);
-      flag("F3", label, `${k} holds pairs aged ${(age / 3600).toFixed(2)} h (> ${DWELL_BOUND_SEC} s)`);
+      dwellRows.push([r.label, k, L.stages[k], over[k], age.toFixed(0), (age / 3600).toFixed(2)]);
+      flag("F3", r.label, `${over[k]} pairs in ${k} older than ${DWELL_BOUND_SEC} s (oldest ${(age / 3600).toFixed(2)} h)`);
     }
   }
 }
-table(`F3 dwell: stages holding a pair older than ${DWELL_BOUND_SEC} s at end of 4 h run (oldest entry; pack queue age is per order record)`,
-  ["run", "stage", "pairs", "oldest s", "oldest h"], dwellRows.length ? dwellRows : [["(none)", "", "", "", ""]]);
+table(`F3 dwell: pairs older than ${DWELL_BOUND_SEC} s in one stage at end of 4 h run (pack queue aged per order record = upper bound)`,
+  ["run", "stage", "stage pairs", "pairs > bound", "oldest s", "oldest h"], dwellRows.length ? dwellRows : [["(none)", "", "", "", "", ""]]);
 
 const growthRows = [];
 for (const r of results) {
@@ -171,13 +221,16 @@ for (const r of results) {
   for (const k of LEDGER_STAGES) {
     if (k === "racks" || k === "shipped") continue;
     const d = b[k] - a[k];
-    const grows = d > Math.max(GROWTH_MIN_PAIRS, GROWTH_MIN_FRAC * a[k]);
-    if (d > 0) growthRows.push([r.label, k, a[k], b[k], d, grows ? "FLAG" : "noise"]);
-    if (grows) flag("F4", r.label, `${k} grows ${a[k]} -> ${b[k]} pairs from 4 h to 8 h`);
+    if (d <= 0) continue;
+    growthRows.push([r.label, k, a[k], b[k], d]);
+    flag("F4", r.label, `${k} grows ${a[k]} -> ${b[k]} pairs from 4 h to 8 h`);
   }
+  const w4 = r.snaps[4].wms, w8 = r.snaps[8].wms;
+  const st4 = w4.strandedQueue + w4.strandedStation, st8 = w8.strandedQueue + w8.strandedStation;
+  growthRows.push([r.label, "(F1 stranded for SHIPPED SOs)", st4, st8, st8 - st4]);
 }
-if (!QUICK) table(`F4 growth: stage level at 4 h vs 8 h (FLAG when +> max(${GROWTH_MIN_PAIRS}, ${GROWTH_MIN_FRAC * 100}%))`,
-  ["run", "stage", "4 h", "8 h", "delta", ""], growthRows.length ? growthRows : [["(none)", "", "", "", "", ""]]);
+if (!QUICK) table("F4 growth: stages whose level is higher at 8 h than at 4 h (one snapshot each; transient buffers can show up here)",
+  ["run", "stage", "4 h", "8 h", "delta"], growthRows.length ? growthRows : [["(none)", "", "", "", ""]]);
 
 table("F5 named sources/sinks and other cross-checks (4 h)",
   ["run", "phantomPick", "clampSrc", "putawayExcess", "packQDrop", "cancelCleared", "cancelToRack", "ghostBoxes"],
