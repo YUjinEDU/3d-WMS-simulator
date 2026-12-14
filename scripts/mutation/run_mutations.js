@@ -81,6 +81,12 @@ const suites = {
     [route,"if (seen.has(key)) {","if (false) {"],
     ["sim/planning/propagate","const w = waitAt ? Number(waitAt(visit)) || 0 : 0;","const w = 0;"],
   ],
+  // Non-learned waiting-time predictors (dispatch-planning study): M2 must apply the aisle entry rule,
+  // M1 must use the L2 lag.
+  test_predictors: [
+    ["sim/planning/predictors","if (!conflicts(v, u)) continue;","if (false) continue;"],
+    ["sim/planning/predictors",'const lag = level === "L2" ? peerLag(peer, obs.walkSpeed, params) : 0;',"const lag = 0;"],
+  ],
   sim_headless: [
     [sim,"completedTrips: this.completedTrips","completedTrips: 0"],
     [sim,"const linesPerHourPerPicker = +","const linesPerHourPerPicker = 0 * +"],

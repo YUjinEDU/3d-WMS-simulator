@@ -27,6 +27,7 @@ step "dataset invariants (findings in $OUT/dataset.log)" sh -c "node scripts/val
 step "rng streams unit test" node scripts/test_rng_streams.js
 step "inventory tests" node scripts/test_inventory.js $ALL
 step "route candidates and propagation" node scripts/test_route_candidates.js
+step "waiting-time predictors M1 and M2" node scripts/test_predictors.js
 step "movement test" node scripts/test_movement.js
 step "audit selftest and passivity" sh -c "node scripts/audit_trolley_collisions.js --selftest > /dev/null && node scripts/audit_trolley_collisions.js --verify-passive"
 step "collision gate: no trolley/body-rack overlap, sim pose and rendered frames (findings printed)" sh -c "node scripts/audit_trolley_collisions.js --gate > '$OUT/collision_gate.log' 2>&1; rc=\$?; cat '$OUT/collision_gate.log'; exit \$rc"
