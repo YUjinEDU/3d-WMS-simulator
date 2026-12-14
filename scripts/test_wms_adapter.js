@@ -231,7 +231,7 @@ async function seamScenario(w) {
   for (const so of soIds) out.push(["status", so, (await w.order(w.wmsOrderId(so), { simTime: 241 })).status]);
   const tf = w.transfer(actor, { source: { key: SEED.initialStock[0].sku, loc: { id: SEED.initialStock[0].bin } }, targetDeltas: [{ target: { loc: { id: "PACK-01" } }, pairs: 1 }], simTime: 250 });
   out.push(["transfer", res(tf.done ? await tf.done : tf)]);
-  const rv = w.receive({ id: "rcv" }, { skuPairs: [{ skuKey: SEED.skus[7].sku, qty: 6 }, { skuKey: SEED.skus[8].sku, qty: 6 }], varianceShort: 2, simTime: 260 });
+  const rv = w.receive({ id: "rcv" }, { skuPairs: [{ skuKey: SEED.skus[7].sku, qty: 6 }, { skuKey: SEED.skus[8].sku, qty: 6 }], varianceShort: 2, simTime: 260, poId: TAG + "PO-SIM-1" });
   out.push(["receive", rv.id, res(rv.done ? await rv.done : rv), (rv.done ? await rv.done : rv).poStatus]);
   await w.drain();
   out.push(["divergences", w.divergences().map((d) => d.type)]);

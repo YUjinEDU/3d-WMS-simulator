@@ -348,7 +348,8 @@ class SentryWms extends WmsAdapter {
     const idx = await this._loadIndex(ctx);
     if (!idx.ok) return idx;
     const errors = [...bins.errors, ...items.errors, ...stock.errors];
-    return ok(ctx, { bins: this.ix.bins.size, items: this.ix.items.size, orders: this.registered.size, stockRows: stock.imported, importErrors: errors });
+    // items: seeded SKUs present (Sentry's item catalogue is global and may hold other items, e.g. demo data)
+    return ok(ctx, { bins: this.ix.bins.size, items: skus.filter((s) => this.ix.items.has(s.sku)).length, orders: this.registered.size, stockRows: stock.imported, importErrors: errors });
   }
 
   /** SO import. Concurrent calls inside batchWindowMs share one import request. */
