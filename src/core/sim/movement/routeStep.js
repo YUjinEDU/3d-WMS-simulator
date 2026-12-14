@@ -8,6 +8,8 @@ const {
   corridorSafeXBounds,
   resolveBodyRackClearance,
   computeTrolleyPose,
+  TROLLEY_OFFSET,
+  TROLLEY_HALF_L,
 } = require("./rackClearance");
 
 function nearestCorridorX(grid, x) {
@@ -37,12 +39,130 @@ function finalizeStep(state, result, racks, opts) {
 // pedestrian (movement/index.js: 0.5 + 0.28 + CLEARANCE 1.25).
 const TRUCK_BAND = 1.75 + 2.03;
 
+// Aisle-opening refuge (step 2.5a, rule D in docs/movement-behaviour.md). A picker standing in a forklift's
+// corridor lane cannot step aside inside the corridor: a vehicle stops for a pedestrian whose centre is within
+// VEHICLE_STRIP of its lane (movement/index.js: truck half-width 0.5 + body radius 0.28 + CLEARANCE 1.25 =
+// 2.03 m), and the cross-corridor racks are only 1.7-2.0 m from the lane. So the picker steps into the nearest
+// qualifying aisle opening until the truck has passed:
+//   depth   the body centre VEHICLE_STRIP from the lane, on the aisle centreline. The trolley is pushed
+//           TROLLEY_OFFSET ahead, i.e. deeper into the aisle, so it is further from the lane than the body;
+//           on the centreline both clear the racks (0.66 m trolley in a 1.47 m aisle).
+//   turn    the picker first walks along the corridor to REFUGE_PIVOT from the corridor centre, level with the
+//           opening, then straight in: the pushed trolley (1.62 m reach) then stays inside the rack ends.
+//   which   no forklift in, routed through or bound for the aisle; not where the truck turns; no picker inside
+//           (one could be heading out through that mouth); not claimed by another refuge. Nearest first, up to
+//           REFUGE_MAX_DIST along the corridor; with none, the picker clears the stretch along the corridor.
+//   back    once the truck has passed, the picker steps out to the pivot point and walks back along the
+//           corridor to where it left its route, then carries on.
+const VEHICLE_STRIP = 0.5 + 0.28 + 1.25;
+// Refuge depth from the lane: the strip, plus the 0.10 m arrival tolerance of a walk, plus the truck's lateral
+// tracking error about its path (measured up to 0.09 m: forklift x 1.81-1.94 on a lane at 1.90).
+const REFUGE_OFFSET = VEHICLE_STRIP + 0.10 + 0.10;
+const REFUGE_PIVOT = 0.35;
+const REFUGE_MAX_DIST = 6.0; // two aisle pitches (3.0-3.8 m)
+const PIVOT_KEEP = 1.96 + 0.28 + 0.1; // forklift turn disc (forkliftTraffic PIVOT_R) + body + gap
+
+function truckLane(t, x) {
+  // x of the truck's next leg that runs along the corridor at x (null: it only crosses it).
+  const pts = [{ x: t.x, z: t.z }, ...(t.path || []).slice(t.pathIdx || 0)];
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    if (Math.abs(b.x - a.x) < 0.3 && Math.abs(b.z - a.z) > 0.3 && Math.abs(a.x - x) < TRUCK_BAND) return { x: (a.x + b.x) / 2, pts };
+  }
+  return null;
+}
+
+function truckStretch(t, x) {
+  // z range of the truck's remaining route within the band around x (null when it no longer comes by).
+  const pts = [{ x: t.x, z: t.z }, ...(t.path || []).slice(t.pathIdx || 0)];
+  let lo = Infinity, hi = -Infinity;
+  const note = (zz) => { lo = Math.min(lo, zz); hi = Math.max(hi, zz); };
+  if (Math.abs(t.x - x) < TRUCK_BAND) note(t.z);
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], dx = b.x - a.x;
+    let t0 = 0, t1 = 1;
+    if (Math.abs(dx) < 1e-9) { if (Math.abs(a.x - x) >= TRUCK_BAND) continue; }
+    else {
+      const u = (x - TRUCK_BAND - a.x) / dx, v = (x + TRUCK_BAND - a.x) / dx;
+      t0 = Math.max(0, Math.min(u, v)); t1 = Math.min(1, Math.max(u, v));
+      if (t0 > t1) continue;
+    }
+    note(a.z + (b.z - a.z) * t0); note(a.z + (b.z - a.z) * t1);
+  }
+  return lo <= hi ? { lo, hi } : null;
+}
+
+function chooseRefuge(grid, id, x, z, truck, lane) {
+  const cx = nearestCorridorX(grid, x);
+  const corners = lane.pts.slice(1, -1).filter((p) => Math.abs(p.x - lane.x) < 0.3);
+  const crossesRow = (az) => lane.pts.some((p, i) => i > 0 && Math.abs(p.z - az) < 0.78 && Math.abs(lane.pts[i - 1].z - az) < 0.78);
+  const rows = [];
+  for (const side of [-1, 1]) {
+    const zs = side > 0 && Math.abs(cx - grid.ccX) < 0.5 ? grid.rightAisleZs : grid.aisleZs;
+    for (const az of zs) rows.push({ side, az });
+  }
+  rows.sort((a, b) => Math.abs(a.az - z) - Math.abs(b.az - z) || a.side - b.side);
+  for (const { side, az } of rows) {
+    if (Math.abs(az - z) > REFUGE_MAX_DIST) break;
+    const rx = lane.x + side * REFUGE_OFFSET;
+    const here = grid.classify(rx, az);
+    const deep = grid.classify(rx + side * (TROLLEY_OFFSET + TROLLEY_HALF_L), az);
+    if (here.kind !== "aisle" || deep.aisleId !== here.aisleId) continue;
+    const a = grid.getAisle(here.aisleId);
+    if (a.forklift || a.forkliftWaiters.size || a.pickers.size || grid.forkliftBound.has(here.aisleId)) continue;
+    const r = grid.activeRefuge(a);
+    if (r && r.id !== id) continue;
+    if (corners.some((p) => Math.abs(p.z - az) < PIVOT_KEEP) || crossesRow(az)) continue;
+    return { aisleId: here.aisleId, x: rx, z: az, pivotX: cx + side * REFUGE_PIVOT, truck: truck.id, back: { x, z }, out: false };
+  }
+  return null;
+}
+
+// One tick of the refuge: walk in, stand, or step back out once the truck has passed. Returns null when the
+// picker has no refuge (any more).
+function refugeStep(grid, id, x, z, peers, dt, speed, state, racks) {
+  const r = state.refuge;
+  if (!r) return null;
+  const truck = peers.find((p) => p.id === r.truck);
+  const st = truck && truckStretch(truck, x);
+  const stay = st && r.z >= st.lo - 2.5 && r.z <= st.hi + 2.5 && grid.now - r.since < 300;
+  const reason = `refuge for forklift ${r.truck}`;
+  let target;
+  if (stay) {
+    grid.claimRefuge(r.aisleId, id);
+    target = Math.abs(z - r.z) > 0.12 && grid.classify(x, z).kind !== "aisle" ? { x: r.pivotX, z: r.z } : { x: r.x, z: r.z };
+  } else {
+    if (!r.out && (Math.hypot(x - r.pivotX, z - r.z) <= 0.10 || grid.classify(x, z).aisleId !== r.aisleId)) {
+      r.out = true;
+      grid.releaseRefuge(r.aisleId, id);
+    }
+    if (r.out && Math.hypot(x - r.back.x, z - r.back.z) <= 0.10) {
+      state.refuge = null;
+      return null;
+    }
+    if (!r.out) grid.claimRefuge(r.aisleId, id);
+    target = r.out ? r.back : { x: r.pivotX, z: r.z };
+  }
+  if (Math.hypot(target.x - x, target.z - z) <= 0.10) {
+    grid.motion.stop(id);
+    grid.recordWait(id, x, z, dt, r.truck, reason);
+    return finalizeStep(state, { nx: x, nz: z, travel: 0, heading: state.heading ?? 0, ttc: Infinity, yielding: true }, racks, { inAisle: true });
+  }
+  const m = grid.motion.step({ id, x, z, cart: true, narrow: true, narrowTurn: true }, [], target, dt, speed);
+  grid.recordWait(id, m.nx, m.nz, dt, r.truck, reason);
+  return finalizeStep(state, { ...m, yielding: true }, racks, { inAisle: grid.classify(m.nx, m.nz).kind === "aisle" });
+}
+
 function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route, step, meta = null) {
   const cur = grid.classify(x, z);
   const dest = grid.classify(goal.x, goal.z);
   const narrow = cur.kind === "aisle" || dest.kind === "aisle";
   const state = grid.motion.state(id);
   const racks = racksForGrid(grid);
+  if (!queue) {
+    const refuge = refugeStep(grid, id, x, z, peers, dt, speed, state, racks);
+    if (refuge) return refuge;
+  }
   const aisle = grid.aisles.get(dest.aisleId);
   // A forklift stopped by this picker while it stands waiting asks it to clear the way (clearFor, set by
   // TrafficGrid.requestClear); the picker then treats that forklift like one working its own aisle.
@@ -106,6 +226,17 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
     if (dest.aisleId) {
       const band = aisleClearBand(goal.x, dest.cz, racks);
       state.entry = { x: Math.max(minX, Math.min(maxX, cx + entryDir * 0.35)), z: band.midZ };
+    }
+    // (state.entry above still brings the picker back through its aisle mouth afterwards.)
+    // Standing in the truck's corridor lane: step into an aisle opening (rule D) when one qualifies.
+    const lane = truck && cur.kind === "corridor" && z >= lo - 0.5 && z <= hi + 0.5 ? truckLane(truck, x) : null;
+    if (lane && Math.abs(x - lane.x) < VEHICLE_STRIP) {
+      const ref = chooseRefuge(grid, id, x, z, truck, lane);
+      if (ref) {
+        state.refuge = { ...ref, since: grid.now };
+        const step = refugeStep(grid, id, x, z, peers, dt, speed, state, racks);
+        if (step) return step;
+      }
     }
     const refuge = { x: pocketX, z: edge + side * ((vehicle ? 3.55 : 1.35) + rank * 1.18) };
 

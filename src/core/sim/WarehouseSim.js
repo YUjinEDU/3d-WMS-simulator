@@ -948,6 +948,13 @@ class WarehouseSim {
     this.tickCount++;
     this.simTime += dt;
     this.traffic.now = this.simTime;
+    this.traffic.forkliftBound = new Set();
+    for (const fl of this.forklifts) {
+      for (const a of fl.lockedAisles) this.traffic.forkliftBound.add(a);
+      for (const a of fl.routeAisles) this.traffic.forkliftBound.add(a);
+      if (fl.active && fl.aisleId) this.traffic.forkliftBound.add(fl.aisleId);
+      if (fl.active && fl.pickupAisleId) this.traffic.forkliftBound.add(fl.pickupAisleId);
+    }
 
     // 1. Supervisor loop: acks, verbal radio entry, cycle counts, adjustments & dynamic packer rebalancing
     this.stepSupervisor(dt);
@@ -1607,11 +1614,12 @@ class WarehouseSim {
     const lowBatt = this.config.vehicleBatteryLowPct;
     const chargePerSec = this.config.vehicleChargeRatePerMin / 60;
 
-    // Forklifts see the active pickers and each other.
-    const people = this.traffic.motion.snapshot([
-      ...this.pickers.filter((p) => p.active).map(({ id, x, z }) => ({ id, x, z })),
-      ...this.forklifts.map(({ id, x, z }) => ({ id, x, z })),
-    ]);
+    // Forklifts brake for the active pickers. Not for each other: two forklifts are kept apart by their
+    // route reservations (rule 2, forkliftTraffic.js), whose shapes contain the moving body at every tick; the
+    // pedestrian braking envelope (3.28 m ahead) would stop a granted route short of a truck it clears.
+    const people = this.traffic.motion.snapshot(
+      this.pickers.filter((p) => p.active).map(({ id, x, z }) => ({ id, x, z })),
+    );
     // 1. Advance forklifts
     for (const fl of this.forklifts) {
       if (fl.phase === "charging") {

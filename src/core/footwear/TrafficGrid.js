@@ -33,6 +33,8 @@ const ROW_SECONDS = 3.0;
 // How long a picker keeps clearing a forklift's route after the forklift last asked (C: renewed every tick
 // while the forklift stays stopped by it).
 const CLEAR_SECONDS = 4.0;
+// A refuge claim lapses this long after the picker last renewed it (it renews every tick it stands there).
+const REFUGE_CLAIM_SECONDS = 1.0;
 const isVehicleId = (id) => typeof id === "string" && id.startsWith("FL");
 // Deterministic per-picker lateral lane preferences in wide corridors & open zones (m)
 // so pickers spread naturally rather than riding a single centre rail.
@@ -88,6 +90,7 @@ class TrafficGrid {
 
   reset() {
     this.now = 0; // sim time, set by the sim every tick
+    this.forkliftBound = new Set(); // aisles a forklift is in, has a route through, or works next (set by the sim)
     this.motion = new Movement();
     this.cellOwners = new Map(); // cellKey -> agentId (strict single occupancy for narrow aisle cells)
     this.agentCells = new Map(); // agentId -> Set<cellKey>
@@ -123,6 +126,7 @@ class TrafficGrid {
         mode: "idle",
         forklift: null,
         forkliftWaiters: new Set(),
+        refuge: null, // { id, until }: a picker stands in this aisle's mouth while a forklift passes (routeStep)
       });
     }
     return this.aisles.get(aisleId);
@@ -327,6 +331,12 @@ class TrafficGrid {
     if (checkAisle) {
       const aisle = this.getAisle(checkAisle);
       const alreadyIn = aisle.pickers.has(agentId);
+      // A picker standing in the mouth as a refuge from a forklift: wait until it has stepped out again.
+      const refuge = !alreadyIn && this.activeRefuge(aisle);
+      if (refuge && refuge.id !== agentId) {
+        this.recordWait(agentId, x, z, dt, refuge.id, `refuge of ${refuge.id} in aisle mouth`);
+        return { allowed: false, blockedBy: refuge.id, reason: `refuge of ${refuge.id} in aisle mouth` };
+      }
       // Strict safety rule: never enter an aisle with an active or waiting forklift (even on foot!)
       if (!alreadyIn && (aisle.forklift || aisle.forkliftWaiters.size > 0)) {
         const blocker = aisle.forklift || aisle.forkliftWaiters.values().next().value;
@@ -491,15 +501,30 @@ class TrafficGrid {
       return { allowed: true, blockedBy: null, reason: "" };
     }
     aisle.forkliftWaiters.add(forkliftId);
-    if (aisle.pickers.size === 0 && !aisle.forklift) {
+    const refuge = this.activeRefuge(aisle);
+    if (aisle.pickers.size === 0 && !aisle.forklift && !refuge) {
       aisle.forklift = forkliftId;
       aisle.forkliftWaiters.delete(forkliftId);
       this.clearWait(forkliftId);
       return { allowed: true, blockedBy: null, reason: "" };
     }
-    const blocker = aisle.forklift || [...aisle.pickers][0];
+    const blocker = aisle.forklift || [...aisle.pickers][0] || refuge.id;
     this.recordWait(forkliftId, x, z, dt, blocker, `waiting for ${blocker} to clear aisle`);
     return { allowed: false, blockedBy: blocker, reason: `waiting for ${blocker} to clear aisle` };
+  }
+
+  // A picker standing in an aisle's mouth as a refuge from a forklift (claim renewed every tick it stays).
+  activeRefuge(aisle) {
+    return aisle.refuge && this.now < aisle.refuge.until ? aisle.refuge : null;
+  }
+
+  claimRefuge(aisleId, pickerId) {
+    this.getAisle(aisleId).refuge = { id: pickerId, until: this.now + REFUGE_CLAIM_SECONDS };
+  }
+
+  releaseRefuge(aisleId, pickerId) {
+    const a = this.aisles.get(aisleId);
+    if (a && a.refuge && a.refuge.id === pickerId) a.refuge = null;
   }
 
   releaseForkliftAisle(forkliftId, aisleId) {
