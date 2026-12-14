@@ -47,7 +47,7 @@ const suites = {
     [grid,"detectAndResolveDeadlocks() {","detectAndResolveDeadlocks() { return [];"],
     [sim,"this.traffic.detectAndResolveDeadlocks();",""],
     ["sim/parameters","const touch = sampleTriangular","const touch = 5 * sampleTriangular"],
-    ["sim/parameters","rng() < params.interruptionProb","false"],
+    ["sim/parameters","irng() < params.interruptionProb","false"],
     [sim,"this.config.vehicleDrainPctPerActiveHour / 3600","65 / 3600"],
     [sim,"const baseSpeed = (this.config.walkSpeedTrolley","const baseSpeed = 1.5 * (this.config.walkSpeedTrolley"],
     [sim,"createStreams(this.config.seed, {","createStreams(Math.random() * 4294967296, {"],

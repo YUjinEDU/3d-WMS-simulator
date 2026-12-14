@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// RNG isolation test (step 5). Target for stage 2; NOT wired into verify.sh until stage 2 makes it pass.
+// RNG isolation test (step 5). In verify.sh since stage 2 turned isolated streams on.
 //
 // For a fixed seed, change one factor and check that every random consumer unrelated to it receives the
 // same values as before. Draw COUNTS may legitimately differ (a different factor means different events
@@ -16,9 +16,16 @@
 //     ("pick.time#P3" -> entity P3) appended to the consumer name;
 //   - legacy single stream: an accessor on sim.rng wraps whatever reset() assigns (no entity known).
 // Plus consumer-side fingerprints that need no draw tap: each picker's speed factor, and per pick the
-// slot-independent components search*pickFactor and scan*pickFactor (onPickerPickComplete).
+// slot-independent components search*pickFactor and scan*pickFactor (onPickerPickComplete), keyed by the
+// stop's task key.
 //
-// Usage: node scripts/test_rng_isolation.js [--seed 9173] [--minutes 240] [--verbose]
+// Event-keyed draws (rngStreams event()/stockEvent(): pick time and interruptions per picker and task,
+// dispatch draws per picker and trip, phantom stock per cell) are compared by matching event key, not by
+// index: a factor may change WHICH tasks a picker gets, but a task both runs give to the same picker must
+// get the same values. A keyed consumer drawn in both runs with no event in common fails, so a broken key
+// cannot pass by never matching.
+//
+// Usage: node scripts/test_rng_isolation.js [--seed 9173] [--minutes 240] [--rng isolated|legacy] [--verbose]
 
 const fs = require("node:fs");
 const path = require("node:path");
@@ -37,6 +44,7 @@ function arg(name, fallback) {
 const SEED = Number(arg("seed", 9173));
 const MINUTES = Number(arg("minutes", 240));
 const VERBOSE = process.argv.includes("--verbose");
+const RNG_MODE = arg("rng", null); // omitted: the sim's default
 const STRATEGY = "CLASS-BASED";
 const BASE = { pickerCount: 6, packStationCount: 4, forkliftCount: 2 };
 
@@ -115,18 +123,25 @@ function classify() {
 function run(label, { pickerCount, packStationCount, forkliftCount, realism = {}, pickupIntervals = null }) {
   const tapLog = new Map();
   const legacyLog = new Map();
+  const keyed = new Map(); // consumer#entity -> Map(eventKey -> values)
   const push = (log, key, v) => { if (!log.has(key)) log.set(key, []); log.get(key).push(v); };
-  rngStreams.setTraceHook((streamKey, v) => {
+  const pushKeyed = (key, ev, v) => {
+    if (!keyed.has(key)) keyed.set(key, new Map());
+    push(keyed.get(key), ev, v);
+  };
+  rngStreams.setTraceHook((streamKey, v, eventKey) => {
     const hash = streamKey.indexOf("#");
     const consumer = classify();
-    push(tapLog, hash >= 0 ? `${consumer}#${streamKey.slice(hash + 1)}` : consumer, v);
+    const key = hash >= 0 ? `${consumer}#${streamKey.slice(hash + 1)}` : consumer;
+    if (eventKey !== undefined) pushKeyed(key, eventKey, v);
+    else push(tapLog, key, v);
   });
 
   const layout = buildHeadlessLayout(data, STRATEGY, cad);
   const sim = new WarehouseSim({
     ...layout, refs: data.refs, demand, waves, skus,
     pickerCount, packStationCount, forkliftCount,
-    realism: { enabled: true, seed: SEED, ...realism },
+    realism: { enabled: true, seed: SEED, ...realism, ...(RNG_MODE ? { rngMode: RNG_MODE } : {}) },
   });
   // Wrap whatever reset() assigns to sim.rng, then reset so construction-time draws are captured too.
   let wrapped = null;
@@ -149,22 +164,22 @@ function run(label, { pickerCount, packStationCount, forkliftCount, realism = {}
   const fingerprints = new Map();
   for (const p of sim.pickers) fingerprints.set(`fp:picker.speed#${p.id}`, [p.pickFactor]);
   const prev = sim.callbacks.onPickerPickComplete;
-  sim.callbacks.onPickerPickComplete = (p, ...rest) => {
-    const k = `fp:pick.searchScan#${p.id}`;
-    if (!fingerprints.has(k)) fingerprints.set(k, []);
+  sim.callbacks.onPickerPickComplete = (p, stop, ...rest) => {
     const c = p.pickComponents;
-    fingerprints.get(k).push(c.search * p.pickFactor, c.scan * p.pickFactor);
-    if (prev) prev(p, ...rest);
+    pushKeyed(`fp:pick.searchScan#${p.id}`, stop.taskKey, c.search * p.pickFactor);
+    pushKeyed(`fp:pick.searchScan#${p.id}`, stop.taskKey, c.scan * p.pickFactor);
+    if (prev) prev(p, stop, ...rest);
   };
 
   const steps = Math.round((MINUTES * 60) / 0.25);
   for (let i = 0; i < steps; i++) sim.step(0.25);
   rngStreams.setTraceHook(null);
 
-  const source = tapLog.size ? "rngStreams draw tap" : "legacy single stream (sim.rng)";
-  const draws = tapLog.size ? tapLog : legacyLog;
+  const tapped = tapLog.size > 0 || [...keyed.keys()].some((k) => !k.startsWith("fp:"));
+  const source = tapped ? "rngStreams draw tap" : "legacy single stream (sim.rng)";
+  const draws = tapped ? tapLog : legacyLog;
   for (const [k, v] of fingerprints) draws.set(k, v);
-  return { label, source, draws };
+  return { label, source, draws, keyed };
 }
 
 // ---- comparison ----------------------------------------------------------------------------------
@@ -200,6 +215,43 @@ function compare(base, variant, factor) {
       ? { key, status: "same", n, note: `${a.length}/${b.length} draws, common prefix ${n} identical` }
       : { key, status: "MOVED", n, note: `first difference at draw ${diff} of ${a.length}/${b.length}` });
   }
+  // Event-keyed consumers: compare the events both runs drew, by key.
+  const commonByConsumer = new Map(); // consumer -> [events in both runs, consumers drawn in both runs]
+  const keyedKeys = [...new Set([...base.keyed.keys(), ...variant.keyed.keys()])].sort();
+  for (const key of keyedKeys) {
+    const a = base.keyed.get(key) || new Map();
+    const b = variant.keyed.get(key) || new Map();
+    const consumer = key.replace(/#.*$/, "");
+    const label = `${key} [by event]`;
+    if (key.startsWith("?")) {
+      rows.push({ key: label, status: "UNCLASSIFIED", note: `${a.size}/${b.size} events; add a rule to CONSUMERS` });
+      continue;
+    }
+    const common = [...a.keys()].filter((ev) => b.has(ev));
+    const agg = commonByConsumer.get(consumer) || [0, 0];
+    agg[0] += common.length;
+    if (a.size && b.size) agg[1]++;
+    commonByConsumer.set(consumer, agg);
+    if (!common.length) {
+      rows.push({ key: label, status: "unexercised", note: `${a.size}/${b.size} events, none in common` });
+      continue;
+    }
+    let diff = null;
+    for (const ev of common) {
+      const x = a.get(ev), y = b.get(ev);
+      const n = Math.min(x.length, y.length);
+      for (let i = 0; i < n; i++) if (!close(x[i], y[i])) { diff = `${ev} draw ${i}`; break; }
+      if (diff) break;
+    }
+    rows.push(diff === null
+      ? { key: label, status: "same", n: common.length, note: `${a.size}/${b.size} events, ${common.length} in common, all identical` }
+      : { key: label, status: "MOVED", n: common.length, note: `first difference at event ${diff} (${common.length} in common)` });
+  }
+  for (const [consumer, [common, both]] of commonByConsumer) {
+    if (both && !common) {
+      rows.push({ key: `${consumer} [by event]`, status: "NO-COMMON", note: "drawn in both runs but no event key matches" });
+    }
+  }
   return rows;
 }
 
@@ -208,8 +260,8 @@ const d = buildDefaultParams();
 const EXCEPTION_KEYS = [
   "routeDeviationProb", "unrecordedMoveProb", "wrongScanProb", "batchConfirmProb", "paperFallbackProb",
   "misPickProb", "damageProb", "batchCancelProb", "truckLateProb", "asnMismatchProb", "verbalReportOnlyProb",
-  "phantomInitialRate",
-]; // interruptionProb excluded: it changes how many draws one pick takes (see the plan, decisions needed)
+  "phantomInitialRate", "interruptionProb",
+]; // interruptionProb included since D1: in isolated mode its uniform is drawn on every stop
 const doubled = Object.fromEntries(EXCEPTION_KEYS.map((k) => [k, Math.min(0.9, 2 * (d[k] || 0.01))]));
 
 const FACTORS = [
@@ -229,6 +281,11 @@ console.log(`RNG isolation test: seed ${SEED}, ${MINUTES} min, ${STRATEGY}, ` +
 console.log(`draw source: ${base.source}`);
 const consumerTotals = {};
 for (const [k, v] of base.draws) if (!k.startsWith("fp:")) consumerTotals[k] = v.length;
+for (const [k, m] of base.keyed) {
+  if (k.startsWith("fp:")) continue;
+  const name = k.replace(/#.*$/, "") + " (events)";
+  consumerTotals[name] = (consumerTotals[name] || 0) + m.size;
+}
 console.log("base run draws per consumer: " + Object.entries(consumerTotals).map(([k, n]) => `${k}=${n}`).join(", "));
 
 let moved = 0;
@@ -236,7 +293,7 @@ const movedByFactor = [];
 for (const f of FACTORS) {
   const variant = run(f.name, f.cfg);
   const rows = compare(base, variant, f);
-  const m = rows.filter((r) => r.status === "MOVED" || r.status === "UNCLASSIFIED");
+  const m = rows.filter((r) => r.status === "MOVED" || r.status === "UNCLASSIFIED" || r.status === "NO-COMMON");
   moved += m.length;
   movedByFactor.push([f.name, m.length]);
   const same = rows.filter((r) => r.status === "same").length;
@@ -247,7 +304,7 @@ for (const f of FACTORS) {
   const thin = rows.filter((r) => r.status === "same" && r.n < THIN && !r.key.startsWith("fp:picker.speed"));
   if (thin.length) console.log(`  thin (same, < ${THIN} common draws): ` + thin.map((r) => `${r.key}(${r.n})`).join(", "));
   for (const r of rows) {
-    if (r.status === "MOVED" || r.status === "UNCLASSIFIED" || VERBOSE) {
+    if (r.status === "MOVED" || r.status === "UNCLASSIFIED" || r.status === "NO-COMMON" || VERBOSE) {
       console.log(`  ${r.status.padEnd(11)} ${r.key.padEnd(34)} ${r.note}`);
     }
   }

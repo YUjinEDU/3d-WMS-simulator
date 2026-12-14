@@ -3,7 +3,7 @@
 // Loss(P) = 1 - linesPerPickerHour(P) / linesPerPickerHour(1), on shift time (not active time), so
 // waiting, stalls and freezes all count. Reported per strategy as mean and spread over seeds.
 // Usage: node scripts/measure_congestion_curve.js [--hours 4] [--seeds 9173,1,2,3,4] [--pickers 1,2,3,4,5,6,7,8]
-//        [--strategies CLASS-BASED,RANDOM] [--realism on|off] [--json]
+//        [--strategies CLASS-BASED,RANDOM] [--realism on|off] [--rng isolated|legacy] [--json]
 const { WarehouseSim, FIXED_DT, buildHeadlessLayout } = require("../src/core/sim");
 const data = require("../data/footwear.json");
 const { demand, waves, skus } = require("../data/waves.json");
@@ -21,13 +21,14 @@ const pickerCounts = list(arg("pickers", "1,2,3,4,5,6,7,8")).map(Number);
 const strategies = list(arg("strategies", "CLASS-BASED,RANDOM"));
 const realism = String(arg("realism", "on")) !== "off";
 const json = process.argv.includes("--json");
+const rngMode = arg("rng", null); // omitted: the sim's default random-stream mode
 
 function run(strategy, pickerCount, seed) {
   const sim = new WarehouseSim({
     ...buildHeadlessLayout(data, strategy, cad),
     refs: data.refs, demand, waves, skus,
     pickerCount, packStationCount: 4, forkliftCount: 2,
-    realism: { enabled: realism, seed },
+    realism: { enabled: realism, seed, ...(rngMode ? { rngMode } : {}) },
   });
   const steps = Math.round((hours * 3600) / FIXED_DT);
   let picked = 0, lastPickAt = 0, longestGap = 0;

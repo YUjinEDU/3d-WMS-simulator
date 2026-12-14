@@ -61,7 +61,7 @@ const CARRIER_BY_BAY = { A: "PARCEL-CARRIER-A", B: "STORE-CARRIER-B", C: "LTL-OV
 
 // Random draws come from named streams (rngStreams.js, docs/rng-streams-plan.md). Legacy mode reproduces
 // the original single LCG stream (makeLegacyPrng) whatever names are used.
-const { createStreams } = require("./rngStreams");
+const { createStreams, deriveSeed } = require("./rngStreams");
 
 const { drivePath, driveDock, advanceVehicle } = require("./movement/vehicles");
 const { routeShape, aislesAt, aislesAhead, pointAlong, worldHeading, STOP_SHORT } = require("./movement/forkliftTraffic");
@@ -298,9 +298,13 @@ class WarehouseSim {
     this._accum = 0;
     this.tickCount = 0;
     const stockSeed = stockSeedOf(this.config); // initial stock and phantom stock (D3); defaults to the run seed
-    this.streams = createStreams(this.config.seed, { mode: this.config.rngMode || "legacy", stockSeed });
+    // Isolated named streams by default (stage 2); rngMode "legacy" reproduces the pre-stage-2 single stream.
+    this.streams = createStreams(this.config.seed, { mode: this.config.rngMode || "isolated", stockSeed });
     this.traffic.reset();
     this.traffic.motion.crowdSlowdown = crowdSlowdown(this.config); // reset() builds a fresh Movement
+    // D5: gait phase hashes (motion seed, agent id); isolated mode derives the motion seed from the run seed so
+    // replications differ in gait too. Set before any motion.state() call caches a phase. Legacy keeps 9173.
+    if (this.streams.mode === "isolated") this.traffic.motion.seed = deriveSeed(this.config.seed, "motion.phase");
     this.bus.reset();
 
     // Physical Layer TRUE stock (racks + physical Staging bin)
