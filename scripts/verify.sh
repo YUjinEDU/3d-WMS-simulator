@@ -25,6 +25,7 @@ export NODE_OPTIONS=--openssl-legacy-provider
 step "webpack build" sh -c "npx webpack > '$OUT/build.log' 2>&1 && grep -q 'compiled' '$OUT/build.log' && ! grep -q 'ERROR' '$OUT/build.log'"
 step "dataset invariants (findings in $OUT/dataset.log)" sh -c "node scripts/validate_dataset.js > '$OUT/dataset.log' 2>&1 || { tail -40 '$OUT/dataset.log'; exit 1; }"
 step "rng streams unit test" node scripts/test_rng_streams.js
+step "rng event-keyed draws (same picker and task, same draw)" node scripts/test_rng_event_keys.js
 step "inventory tests" node scripts/test_inventory.js $ALL
 step "route candidates and propagation" node scripts/test_route_candidates.js
 step "movement test" node scripts/test_movement.js

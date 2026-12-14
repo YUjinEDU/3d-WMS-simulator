@@ -74,7 +74,7 @@ const suites = {
     [sim,"this.loadOnTruck(tr, cage);","this.loadOnTruck(tr, cage); this.wms.cmdShipFulfill(this.shipper, { orderIds: this.ordersOf(cage), simTime: this.simTime });"],
     [sim,"filter((oid) => !this.orderCartonsOpen.has(oid) &&","filter((oid) => true &&"],
     [sim,"so.status === SO_STATUS.PICKED && aboard === 0;","(so.status === SO_STATUS.PICKED || so.status === SO_STATUS.OPEN);"],
-    [sim,"if (stops.length) this.pendingBatches.unshift({ ...item, stops });","if (stops.length) {}"],
+    [sim,"if (stops.length) this.pendingBatches.unshift({ ...item, stops, tripKey: `${item.tripKey}/r` });","if (stops.length) {}"],
   ],
   // Route-candidate generator and shared propagation engine (dispatch-planning study).
   test_route_candidates: [
