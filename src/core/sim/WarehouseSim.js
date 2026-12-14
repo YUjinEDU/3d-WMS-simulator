@@ -1575,7 +1575,7 @@ class WarehouseSim {
         fl.isBlocked = true;
         fl.blockedReason = `route reserved by ${blocker}`;
         this.syncForkliftLocks(fl);
-        T.setVehicleHold(fl.id, routeShape(fl.x, fl.z, worldHeading(fl), [], 0));
+        T.setVehicleHold(fl.id, routeShape(fl.x, fl.z, worldHeading(fl), fl.holdWait ? fl.holdPath : [], 0));
         return false;
       }
     }
@@ -1645,14 +1645,17 @@ class WarehouseSim {
     if (moved || lockWait) fl.yieldTime = 0;
     if (lockWait && !moved) {
       // Standing in an aisle wait (step 2.5a-3): hold only the footprint (at rest the braking envelope is
-      // empty), release the rest of the route reservation and the look-ahead locks, stay the aisle's waiter,
-      // and re-reserve the rest of the path before moving on. No other forklift is granted a route through
-      // the footprint, the aisle the body is in, or the aisle it waits for.
+      // empty) and the stretch of path from it into the mouth of the aisle it waits for (fl.holdPath), release
+      // the rest of the route reservation and the look-ahead locks, stay the aisle's waiter, and re-reserve
+      // the rest of the path before moving on. No other forklift is granted a route through that hold, the
+      // aisle the body is in, or the aisle it waits for.
       fl.holdWait = fl.waitingAisle;
+      const mouth = pointAlong(fl.x, fl.z, fl.path, fl.pathIdx, ahead.get(fl.holdWait) || 0);
+      fl.holdPath = mouth ? [...fl.path.slice(fl.pathIdx, mouth.idx), { x: mouth.x, z: mouth.z }] : [];
       fl.path = fl.path.slice(fl.pathIdx); fl.pathIdx = 0; fl.pathOptions = [fl.path];
       fl.routeGranted = false; fl.routeAisles = new Set();
       this.syncForkliftLocks(fl);
-      T.setVehicleHold(fl.id, routeShape(fl.x, fl.z, worldHeading(fl), [], 0));
+      T.setVehicleHold(fl.id, routeShape(fl.x, fl.z, worldHeading(fl), fl.holdPath, 0));
       return false;
     }
     fl.holdWait = null;
