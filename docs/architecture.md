@@ -73,6 +73,29 @@ changes stock or statuses itself. The WMS is reached only through `WmsAdapter`.
 
 - **Inventory record accuracy (IRA)**: `recordAccuracyPct` = share of SKU-location records (cells) whose system qty equals the physical qty, the industry/literature definition. `locationAccuracyPct` rolls ~18 cells up into one rack bay and reads ~90% at ~99.4% record IRA, so do not compare it with published IRA figures.
 
+## Unit ledger (dock-to-dock pair conservation)
+
+`src/core/sim/unitLedger.js` (`getKpis().unitLedger`) answers "where is every pair?" at any tick:
+`initialStock + received + sources == sum(stages) + sum(sinks)`; `closure` is the difference and must be 0.
+Stages are read from physical state; sources/sinks and the outbound unit slots live in `sim.unitFlow`
+(observation only, no rng, nothing reads it back). One tote box, queue box and job count is one pair.
+
+- **Stages:** `racks` (rack levels) → `pickerTrolleys` (stepPickers pick, all 8 pickers) → `packQueue`
+  (unload; `rec.count`) → `packStations` (`activeJob.count`) → `bayA_openCage` → `bayA_readyCages` /
+  `bayB_openPallet` (incl. while wrapping) → `bayB_readyPallets` → `bayB_shuttle` / `bayC_overflow` →
+  `truck{A,B,C}_loaded` (docked or departing; the WMS already says SHIPPED) → `shipped` (truck reached
+  "away"). Inbound: `received` → `receivingStaging` → `racks` (forklift putaway). Batch cancel moves pairs
+  trolley → racks.
+- **Sources:** `initialStock`, `received` (gross, at staging unload), `phantomPickOnEmptyCell` (a box is
+  placed even when `pick()` found an empty cell), `stagingClampCreated` (the `Math.max(0, …)` clamp on
+  `stagingUnits`).
+- **Sinks:** `putawayExcessDiscarded` (pairs that do not fit the target cell), `packQueueExceptionDropped`
+  (queue records deleted when the SO has `pickedQty === 0`), `cancelledTrolleyCleared` (pairs still aboard
+  after a batch cancel, wiped by the next `assignBatch`).
+- `scripts/test_unit_conservation.js` asserts closure, non-negative stages and monotone `shipped`/sinks on
+  every tick and prints findings (stranded, shipped vs packedQty, dwell, 4 h → 8 h growth); `--strict`
+  makes findings fatal.
+
 ## Target layout (after 6C and movement are merged)
 
 ```

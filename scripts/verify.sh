@@ -28,6 +28,7 @@ step "inventory tests" node scripts/test_inventory.js $ALL
 step "movement test" node scripts/test_movement.js
 step "congestion test" node scripts/test_congestion.js
 step "calibration wiring test" node scripts/test_calibration.js
+step "unit conservation ledger (findings in $OUT/unit_conservation.log)" sh -c "node scripts/test_unit_conservation.js > '$OUT/unit_conservation.log' 2>&1 || { tail -40 '$OUT/unit_conservation.log'; exit 1; }"
 [ -f scripts/test_wms_adapter.js ] && step "WMS adapter contract test" node scripts/test_wms_adapter.js
 step "headless sim smoke" node scripts/sim_headless.js
 

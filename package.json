@@ -11,6 +11,8 @@
     "test:wms": "node scripts/test_wms_adapter.js",
     "sim": "node scripts/sim_headless.js",
     "test:congestion": "node scripts/test_congestion.js",
+    "test:units": "node scripts/test_unit_conservation.js",
+    "test:units:strict": "node scripts/test_unit_conservation.js --strict",
     "validate:data": "node scripts/validate_dataset.js",
     "test:all": "node scripts/test_inventory.js && node scripts/test_congestion.js && node scripts/test_wms_adapter.js && node scripts/sim_headless.js",
     "verify": "bash scripts/verify.sh",

@@ -63,14 +63,21 @@ const suites = {
     [sim,"this.traffic.motion.crowdSlowdown = crowdSlowdown(this.config); // reset()","// reset()"],
     [sim,"packStationCount ?? this.config.packStationsCount","packStationCount ?? 4"],
   ],
+  // Unit ledger: each mutant creates or destroys pairs with no record, so closure must fail.
+  test_unit_conservation: [
+    [sim,"this.enqueuePackingBox(box.orderId);","if (this.totalUnloadedBoxes !== 100) this.enqueuePackingBox(box.orderId);"],
+    [sim,"this.sortToOutbound(job.orderId, job.channel, job.count);","this.sortToOutbound(job.orderId, job.channel, job.count); this.sortToOutbound(job.orderId, job.channel, job.count);"],
+    [sim,"rec.count -= take;","rec.count -= Math.min(rec.count, take + 1);"],
+  ],
   sim_headless: [
     [sim,"completedTrips: this.completedTrips","completedTrips: 0"],
     [sim,"const linesPerHourPerPicker = +","const linesPerHourPerPicker = 0 * +"],
   ],
 };
+const suiteArgs = { test_unit_conservation: ["--quick"] }; // keep the control run well under the 90 s timeout
 const tmp = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "warehouse-"));
 function run(name, id) {
-  const r = spawnSync(process.execPath, ["scripts/" + name + ".js"], {cwd:tmp,encoding:"utf8",timeout:90000});
+  const r = spawnSync(process.execPath, ["scripts/" + name + ".js", ...(suiteArgs[name] || [])], {cwd:tmp,encoding:"utf8",timeout:90000});
   if (r.error || r.signal || (r.status && (!id || /SyntaxError|MODULE_NOT_FOUND/.test(r.stderr))))
     throw r.error || Error(r.stderr || r.signal);
   console.log(name, id, r.status ? "KILLED" : id ? "SURVIVED" : "CONTROL PASS", r.stderr.split(/\r?\n/).find(x=>/^\w*Error.*:/.test(x)) || "");
@@ -82,6 +89,8 @@ try {
   for (const [name, rows] of Object.entries(suites)) {
     if (process.argv.includes("--before") && name === "test_movement") continue;
     if (process.argv.includes("--movement") && name !== "test_movement") continue;
+    const only = process.argv.find((a) => a.startsWith("--suite="));
+    if (only && name !== only.slice(8)) continue;
     const test = "scripts/"+name+".js";
     if (process.argv.includes("--before"))
       fs.writeFileSync(path.join(tmp,test),execFileSync("git",["show",base+":"+test],{cwd:root}));

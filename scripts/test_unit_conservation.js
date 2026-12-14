@@ -1,0 +1,209 @@
+// Dock-to-dock unit conservation: every pair of shoes is in exactly one named stage, or left through a
+// named source/sink (src/core/sim/unitLedger.js). Observation only; this test never changes the sim.
+//
+// Hard assertions (always fatal), checked on EVERY tick (0.25 s; the ledger is O(stages + queue records)):
+//   closure == 0, no stage or sink negative, shipped and every sink monotone non-decreasing.
+//   Every 600 ticks and at the end the rack stage is also cross-checked against a full cell scan.
+// Findings (printed as tables; fatal only with --strict):
+//   F1 units stranded in the pack queue / pack stations for orders the WMS already SHIPPED
+//   F2 physical units shipped vs sum of WMS packedQty over SHIPPED orders
+//   F3 units that sat in one stage longer than DWELL_BOUND_SEC at end of run
+//   F4 stages whose end-of-run level grows between the 4 h and 8 h runs
+//   F5 named sources/sinks that fired (pairs created or destroyed with no physical destination)
+//   F6 WMS so.lines[].qtyPicked vs so.pickedQty
+//
+// Usage: node scripts/test_unit_conservation.js [--strict] [--quick]
+//   --quick: 2 runs, no 8 h runs (used by scripts/mutation/run_mutations.js to stay under its timeout).
+const assert = require("node:assert/strict");
+const { WarehouseSim, FIXED_DT, buildHeadlessLayout, unitLedger, LEDGER_STAGES, LEDGER_SINKS, SO_STATUS } = require("../src/core/sim");
+const data = require("../data/footwear.json");
+const { demand, waves, skus } = require("../data/waves.json");
+let cad = null;
+try { cad = require("../data/cad_layout.json"); } catch (e) { /* optional */ }
+
+const STRICT = process.argv.includes("--strict");
+const QUICK = process.argv.includes("--quick");
+const DWELL_BOUND_SEC = 3600; // no pair should wait an hour in any single non-rack stage
+const GROWTH_MIN_PAIRS = 10; // F4 flags growth > max(10 pairs, 25% of the 4 h level)
+const GROWTH_MIN_FRAC = 0.25;
+const SCAN_EVERY = 600;
+const layouts = {};
+
+function createSim({ strategy, pickerCount, realism, seed }) {
+  layouts[strategy] = layouts[strategy] || buildHeadlessLayout(data, strategy, cad);
+  return new WarehouseSim({
+    ...layouts[strategy], refs: data.refs, demand, waves, skus,
+    pickerCount, packStationCount: 4, forkliftCount: 2,
+    realism: { enabled: realism, seed },
+  });
+}
+
+function checkTick(L, prev, label, tick) {
+  const where = `${label} tick ${tick} (t=${L.simTime}s)`;
+  if (L.closure !== 0) {
+    assert.fail(`closure ${L.closure} at ${where}\n${JSON.stringify({ sources: L.sources, stages: L.stages, sinks: L.sinks })}` +
+      (prev ? `\nprevious tick: ${JSON.stringify({ stages: prev.stages, sinks: prev.sinks })}` : ""));
+  }
+  for (const k of LEDGER_STAGES) assert(L.stages[k] >= 0, `stage ${k} negative (${L.stages[k]}) at ${where}`);
+  for (const k of LEDGER_SINKS) assert(L.sinks[k] >= 0, `sink ${k} negative at ${where}`);
+  if (prev) {
+    assert(L.stages.shipped >= prev.stages.shipped, `shipped decreased at ${where}`);
+    for (const k of LEDGER_SINKS) assert(L.sinks[k] >= prev.sinks[k], `sink ${k} decreased at ${where}`);
+  }
+}
+
+// Runs one config, asserting every tick; returns ledger snapshots at each requested hour.
+function run(cfg, hoursList) {
+  const sim = createSim(cfg);
+  const label = `${cfg.strategy}/${cfg.pickerCount}P/realism=${cfg.realism ? "on" : "off"}/seed=${cfg.seed}`;
+  const snaps = {};
+  const maxH = Math.max(...hoursList);
+  const steps = Math.round((maxH * 3600) / FIXED_DT);
+  let prev = null;
+  for (let i = 1; i <= steps; i++) {
+    sim.step(FIXED_DT);
+    const scan = i % SCAN_EVERY === 0;
+    const L = unitLedger(sim, { scanCells: scan });
+    checkTick(L, prev, label, i);
+    if (scan) assert.equal(L.rackCellSum, L.stages.racks, `rack levels != cell scan at ${label} tick ${i}`);
+    prev = L;
+    const h = (i * FIXED_DT) / 3600;
+    if (hoursList.includes(h)) snaps[h] = { ledger: unitLedger(sim, { scanCells: true }), wms: wmsView(sim) };
+  }
+  for (const s of Object.values(snaps)) assert.equal(s.ledger.rackCellSum, s.ledger.stages.racks);
+  return { label, cfg, snaps };
+}
+
+// WMS-side numbers the findings compare against (read-only).
+function wmsView(sim) {
+  let packedShipped = 0, shippedOrders = 0, strandedQueue = 0, strandedStation = 0;
+  let linePicked = 0, soPicked = 0;
+  const strandedOrders = new Set();
+  const shipped = (id) => { const so = sim.wms.salesOrders.get(String(id)); return so && so.status === SO_STATUS.SHIPPED; };
+  for (const so of sim.wms.salesOrders.values()) {
+    soPicked += so.pickedQty || 0;
+    for (const ln of so.lines || []) linePicked += ln.qtyPicked || 0;
+    if (so.status !== SO_STATUS.SHIPPED) continue;
+    shippedOrders++;
+    packedShipped += so.packedQty || 0;
+  }
+  for (const rec of [...sim.packing.ecomQueues.values(), ...sim.packing.b2bQueues.values()]) {
+    if (rec.count > 0 && shipped(rec.orderId)) { strandedQueue += rec.count; strandedOrders.add(rec.orderId); }
+  }
+  for (const st of sim.packStations) {
+    if (st.activeJob && shipped(st.activeJob.orderId)) { strandedStation += st.activeJob.count; strandedOrders.add(st.activeJob.orderId); }
+  }
+  const ghostBoxes = sim.pickers.reduce((n, p, i) => n + Math.max(0, p.allocator.totalBoxes - sim.unitFlow.trolley[i].units), 0);
+  return { packedShipped, shippedOrders, strandedQueue, strandedStation, strandedOrders: strandedOrders.size, linePicked, soPicked, ghostBoxes };
+}
+
+const pad = (v, w) => String(v).padStart(w);
+const padE = (v, w) => String(v).padEnd(w);
+function table(title, cols, rows) {
+  console.log(`\n${title}`);
+  const widths = cols.map((c, i) => Math.max(c.length, ...rows.map((r) => String(r[i]).length)));
+  console.log("  " + cols.map((c, i) => (i === 0 ? padE(c, widths[i]) : pad(c, widths[i]))).join("  "));
+  for (const r of rows) console.log("  " + r.map((v, i) => (i === 0 ? padE(v, widths[i]) : pad(v, widths[i]))).join("  "));
+}
+
+// ---- Matrix ----
+const configs = [];
+if (QUICK) {
+  configs.push({ strategy: "CLASS-BASED", pickerCount: 6, realism: true, seed: 9173 });
+  configs.push({ strategy: "RANDOM", pickerCount: 3, realism: false, seed: 1 });
+} else {
+  for (const seed of [9173, 1]) for (const strategy of ["CLASS-BASED", "RANDOM"])
+    for (const realism of [true, false]) for (const pickerCount of [1, 3, 6, 8])
+      configs.push({ strategy, pickerCount, realism, seed });
+}
+// 8 h extension for the default staffing (6 pickers, realism on): the 4 h snapshot is the same run's prefix.
+const isLong = (c) => !QUICK && c.pickerCount === 6 && c.realism;
+
+const t0 = Date.now();
+const results = configs.map((c) => run(c, isLong(c) ? [4, 8] : [4]));
+console.log(`Hard assertions PASS: closure == 0, no negative stage, shipped/sinks monotone on every tick of ${results.length} runs ` +
+  `(4 h${QUICK ? "" : "; 8 h for 6P realism-on"}) in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+
+// ---- Findings ----
+const flagged = [];
+const flag = (id, label, msg) => flagged.push(`${id} ${label}: ${msg}`);
+
+const end4 = results.map((r) => ({ label: r.label, L: r.snaps[4].ledger, W: r.snaps[4].wms }));
+
+table("Stage levels at 4 h (pairs)", ["run", "racks", "stag", "troll", "packQ", "packSt", "A.cage", "A.ready", "B.pal", "B.ready", "B.shut", "C.ovf", "trucks", "shipped"],
+  end4.map(({ label, L }) => { const s = L.stages; return [label, s.racks, s.receivingStaging, s.pickerTrolleys, s.packQueue, s.packStations,
+    s.bayA_openCage, s.bayA_readyCages, s.bayB_openPallet, s.bayB_readyPallets, s.bayB_shuttle, s.bayC_overflow,
+    s.truckA_loaded + s.truckB_loaded + s.truckC_loaded, s.shipped]; }));
+
+table("F1 stranded: pairs waiting to be packed for orders the WMS already marked SHIPPED (4 h)",
+  ["run", "packQ", "stranded", "station", "orders", "% of packQ"],
+  end4.map(({ label, L, W }) => {
+    const n = W.strandedQueue + W.strandedStation;
+    if (n > 0) flag("F1", label, `${n} pairs of ${W.strandedOrders} SHIPPED orders still in pack queue/stations`);
+    return [label, L.stages.packQueue, W.strandedQueue, W.strandedStation, W.strandedOrders, L.stages.packQueue ? (100 * W.strandedQueue / L.stages.packQueue).toFixed(1) : "0.0"];
+  }));
+
+table("F2 shipped: physical pairs vs WMS packedQty summed over SHIPPED orders (4 h)",
+  ["run", "SHIPPED SOs", "WMS packedQty", "left bldg", "+on trucks", "phys - WMS"],
+  end4.map(({ label, L, W }) => {
+    const s = L.stages;
+    const phys = s.shipped + s.truckA_loaded + s.truckB_loaded + s.truckC_loaded;
+    if (phys !== W.packedShipped) flag("F2", label, `physical ${phys} vs WMS packedQty ${W.packedShipped} (diff ${phys - W.packedShipped})`);
+    return [label, W.shippedOrders, W.packedShipped, s.shipped, phys, phys - W.packedShipped];
+  }));
+
+const dwellRows = [];
+for (const { label, L } of end4) {
+  for (const [k, age] of Object.entries(L.oldestAgeSec)) {
+    if (age > DWELL_BOUND_SEC) {
+      dwellRows.push([label, k, L.stages[k], age.toFixed(0), (age / 3600).toFixed(2)]);
+      flag("F3", label, `${k} holds pairs aged ${(age / 3600).toFixed(2)} h (> ${DWELL_BOUND_SEC} s)`);
+    }
+  }
+}
+table(`F3 dwell: stages holding a pair older than ${DWELL_BOUND_SEC} s at end of 4 h run (oldest entry; pack queue age is per order record)`,
+  ["run", "stage", "pairs", "oldest s", "oldest h"], dwellRows.length ? dwellRows : [["(none)", "", "", "", ""]]);
+
+const growthRows = [];
+for (const r of results) {
+  if (!r.snaps[8]) continue;
+  const a = r.snaps[4].ledger.stages, b = r.snaps[8].ledger.stages;
+  for (const k of LEDGER_STAGES) {
+    if (k === "racks" || k === "shipped") continue;
+    const d = b[k] - a[k];
+    const grows = d > Math.max(GROWTH_MIN_PAIRS, GROWTH_MIN_FRAC * a[k]);
+    if (d > 0) growthRows.push([r.label, k, a[k], b[k], d, grows ? "FLAG" : "noise"]);
+    if (grows) flag("F4", r.label, `${k} grows ${a[k]} -> ${b[k]} pairs from 4 h to 8 h`);
+  }
+}
+if (!QUICK) table(`F4 growth: stage level at 4 h vs 8 h (FLAG when +> max(${GROWTH_MIN_PAIRS}, ${GROWTH_MIN_FRAC * 100}%))`,
+  ["run", "stage", "4 h", "8 h", "delta", ""], growthRows.length ? growthRows : [["(none)", "", "", "", "", ""]]);
+
+table("F5 named sources/sinks and other cross-checks (4 h)",
+  ["run", "phantomPick", "clampSrc", "putawayExcess", "packQDrop", "cancelCleared", "cancelToRack", "ghostBoxes"],
+  end4.map(({ label, L, W }) => {
+    const created = L.sources.phantomPickOnEmptyCell + L.sources.stagingClampCreated;
+    const destroyed = L.sinks.putawayExcessDiscarded + L.sinks.packQueueExceptionDropped + L.sinks.cancelledTrolleyCleared;
+    if (created) flag("F5", label, `${created} pairs created with no physical origin`);
+    if (destroyed) flag("F5", label, `${destroyed} pairs destroyed with no physical destination`);
+    if (W.ghostBoxes) flag("F5", label, `${W.ghostBoxes} tote boxes on trolleys with no pair behind them (after batch cancel)`);
+    return [label, L.sources.phantomPickOnEmptyCell, L.sources.stagingClampCreated, L.sinks.putawayExcessDiscarded,
+      L.sinks.packQueueExceptionDropped, L.sinks.cancelledTrolleyCleared, L.cancelReturnedToRack, W.ghostBoxes];
+  }));
+
+table("F6 WMS line-level pick record: sum so.lines[].qtyPicked vs sum so.pickedQty (4 h)",
+  ["run", "lines.qtyPicked", "so.pickedQty"],
+  end4.map(({ label, W }) => {
+    if (W.linePicked !== W.soPicked) flag("F6", label, `so.lines[].qtyPicked sums to ${W.linePicked}, so.pickedQty to ${W.soPicked}`);
+    return [label, W.linePicked, W.soPicked];
+  }));
+
+const byKind = {};
+for (const f of flagged) byKind[f.slice(0, 2)] = (byKind[f.slice(0, 2)] || 0) + 1;
+console.log(`\nFindings: ${flagged.length} flagged (${Object.entries(byKind).map(([k, n]) => `${k}: ${n}`).join(", ") || "none"})`);
+if (STRICT && flagged.length) {
+  for (const f of flagged) console.error("  " + f);
+  console.error(`--strict: ${flagged.length} findings`);
+  process.exit(1);
+}
+console.log(STRICT ? "--strict: no findings" : "Findings are informational (run with --strict to make them fatal).");
