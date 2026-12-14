@@ -1,14 +1,19 @@
 // Decorative warehouse equipment built from primitives. None of it comes from the dataset
 // except the idea that pickers use trolleys (paper sec. 3.3) and levels 3-4 are served by forklifts.
 import {
-  BoxGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, MeshStandardMaterial,
+  BoxGeometry, Color, CylinderGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, MeshStandardMaterial,
 } from "three";
 import { cardboardTexture } from "./textures";
+import { instancedBoxes } from "./util3d";
 
 const mats = {};
 const mat = (key, make) => mats[key] || (mats[key] = make());
-const lambert = (color) => mat(`l${color}`, () => new MeshLambertMaterial({ color }));
-const cardboard = (color) => mat(`c${color}`, () => new MeshLambertMaterial({ color, map: cardboardTexture() }));
+export const sharedLambert = (color) => mat(`l${color}`, () => new MeshLambertMaterial({ color }));
+const lambert = sharedLambert;
+export const sharedCardboard = (color) => mat(`c${color}`, () => new MeshLambertMaterial({ color, map: cardboardTexture() }));
+const cardboard = sharedCardboard;
+const brushed = () => mat("brushed", () => new MeshStandardMaterial({ color: 0xaab8c1, roughness: 0.45, metalness: 0.3 }));
+const wrapMat = () => mat("wrap", () => new MeshPhongMaterial({ color: 0xffffff, transparent: true, opacity: 0.22, shininess: 90, depthWrite: false }));
 
 function box(parent, w, h, d, x, y, z, material, shadow = true) {
   const m = new Mesh(new BoxGeometry(w, h, d), material);
@@ -101,15 +106,14 @@ export function makeWrappedPallet({ layers = 3, colour = 0xb88b58 } = {}) {
       box(g, 0.58, 0.4, 0.48, -0.3 + i * 0.6, 0.144 + 0.2 + l * 0.41, -0.25 + j * 0.5, c);
     }
   }
-  const wrap = mat("wrap", () => new MeshPhongMaterial({ color: 0xffffff, transparent: true, opacity: 0.22, shininess: 90, depthWrite: false }));
-  const w = box(g, 1.22, layers * 0.41 + 0.02, 1.02, 0, 0.144 + (layers * 0.41) / 2, 0, wrap, false);
+  const w = box(g, 1.22, layers * 0.41 + 0.02, 1.02, 0, 0.144 + (layers * 0.41) / 2, 0, wrapMat(), false);
   w.receiveShadow = false;
   return g;
 }
 
 export function makePackingTable() {
   const g = new Group();
-  const top = lambert(0xc8b38e), steel = mat("brushed", () => new MeshStandardMaterial({ color: 0xaab8c1, roughness: 0.45, metalness: 0.3 })), black = lambert(0x1c1c1c);
+  const top = lambert(0xc8b38e), steel = brushed(), black = lambert(0x1c1c1c);
   box(g, 1.8, 0.04, 0.8, 0, 0.9, 0, top);
   [[-0.85, -0.35], [0.85, -0.35], [-0.85, 0.35], [0.85, 0.35]].forEach(([x, z]) => box(g, 0.05, 0.9, 0.05, x, 0.45, z, steel));
   box(g, 1.7, 0.03, 0.7, 0, 0.25, 0, steel);
@@ -153,5 +157,219 @@ export function makeBollard() {
 export function makeBin(color = 0x2f6f4e) {
   const g = new Group();
   cyl(g, 0.3, 0.9, 0, 0.45, 0, lambert(color), "y", 18);
+  return g;
+}
+
+// ---------- Dynamic wave-picking trolley (3 shelves, up to 36 shoe boxes, 4 draw calls) ----------
+// Local origin on the floor at trolley center; push handle is on the -X end so the picker at x=0 grips it.
+const TROLLEY_SHELF_YS = [0.20, 0.57, 0.94];
+const TROLLEY_BOX = { w: 0.34, h: 0.145, d: 0.265 };
+// Ergonomic & visible loading order: top layer 0 -> mid layer 0 -> top layer 1 -> mid layer 1 -> bottom layer 0 -> bottom layer 1
+const TROLLEY_SLOT_ORDER = [
+  [2, 0], [1, 0], [2, 1], [1, 1], [0, 0], [0, 1],
+];
+
+export function trolleySlotLocal(index) {
+  const idx = Math.max(0, Math.min(35, index));
+  const [shelfIdx, layer] = TROLLEY_SLOT_ORDER[Math.floor(idx / 6)];
+  const k = idx % 6;
+  const col = k % 3;
+  const row = Math.floor(k / 3);
+  return {
+    x: -0.36 + col * 0.36,
+    y: TROLLEY_SHELF_YS[shelfIdx] + 0.012 + TROLLEY_BOX.h / 2 + layer * (TROLLEY_BOX.h + 0.004),
+    z: -0.14 + row * 0.28,
+  };
+}
+
+const trolleyWheelGeo = new CylinderGeometry(0.06, 0.06, 0.04, 12);
+trolleyWheelGeo.rotateX(Math.PI / 2);
+const trolleyBoxGeo = new BoxGeometry(TROLLEY_BOX.w, TROLLEY_BOX.h, TROLLEY_BOX.d);
+
+export function makePickingTrolley() {
+  const g = new Group();
+  const frameItems = [];
+  for (const x of [-0.54, 0.54]) for (const z of [-0.27, 0.27]) {
+    frameItems.push({ x, y: 0.56, z, sx: 0.032, sy: 0.98, sz: 0.032 });
+  }
+  // Push-handle at -X end (height 1.02 m, right at picker hand height)
+  frameItems.push({ x: -0.59, y: 1.02, z: 0, sx: 0.034, sy: 0.034, sz: 0.57 });
+  for (const z of [-0.27, 0.27]) {
+    frameItems.push({ x: -0.565, y: 1.02, z, sx: 0.07, sy: 0.032, sz: 0.032 });
+    frameItems.push({ x: -0.54, y: 0.98, z, sx: 0.032, sy: 0.09, sz: 0.032 });
+  }
+  // Side retainer rails on top & middle shelves
+  for (const sy of [0.64, 1.01]) {
+    frameItems.push({ x: 0.54, y: sy, z: 0, sx: 0.02, sy: 0.02, sz: 0.56 });
+  }
+  // Dedicated materials (never shared with non-instanced Meshes — avoids Three.js r124 shader cache conflict)
+  g.add(instancedBoxes(new MeshLambertMaterial({ color: 0x9aa1a8 }), frameItems));
+
+  const shelfItems = TROLLEY_SHELF_YS.map((y) => ({ x: 0, y, z: 0, sx: 1.12, sy: 0.024, sz: 0.58 }));
+  g.add(instancedBoxes(new MeshLambertMaterial({ color: 0x4d545b }), shelfItems));
+
+  const wheels = [];
+  for (const x of [-0.46, 0.46]) for (const z of [-0.26, 0.26]) {
+    wheels.push({ x, y: 0.06, z, sx: 1, sy: 1, sz: 1 });
+  }
+  g.add(instancedBoxes(new MeshLambertMaterial({ color: 0x161616 }), wheels, { geometry: trolleyWheelGeo }));
+
+  const loadedMat = new MeshLambertMaterial({ map: cardboardTexture() });
+  const loaded = new InstancedMesh(trolleyBoxGeo, loadedMat, 36);
+  loaded.setColorAt(0, new Color(0xffffff)); // allocate instanceColor before first shader compile
+  loaded.count = 0;
+  loaded.castShadow = true;
+  loaded.receiveShadow = true;
+  loaded.frustumCulled = false;
+  g.add(loaded);
+
+  const m = new Matrix4();
+  const c = new Color();
+  const colors = [];
+
+  function syncBoxes() {
+    loaded.count = colors.length;
+    for (let i = 0; i < colors.length; i++) {
+      const p = trolleySlotLocal(i);
+      m.makeTranslation(p.x, p.y, p.z);
+      loaded.setMatrixAt(i, m);
+      loaded.setColorAt(i, c.copy(colors[i]));
+    }
+    loaded.instanceMatrix.needsUpdate = true;
+    if (loaded.instanceColor) loaded.instanceColor.needsUpdate = true;
+  }
+
+  return {
+    group: g,
+    loaded,
+    get count() { return colors.length; },
+    clear() { colors.length = 0; loaded.count = 0; },
+    pushBox(color) {
+      if (colors.length >= 36) return;
+      colors.push(color.clone());
+      syncBoxes();
+    },
+    popBox() {
+      if (!colors.length) return null;
+      const out = colors.pop();
+      syncBoxes();
+      return out;
+    },
+    nextSlotLocal() { return trolleySlotLocal(colors.length); },
+  };
+}
+
+// ---------- Additional illustrative warehouse equipment (batched by building.js) ----------
+
+// Vertical stack of empty wooden EUR pallets (h = count * 0.144 m)
+export function makeEmptyPalletStack(count = 7) {
+  const g = new Group();
+  const wood = lambert(0xb48c5c), woodDark = lambert(0x8f6c43);
+  for (let n = 0; n < count; n++) {
+    const base = n * 0.144;
+    for (let i = 0; i < 4; i++) box(g, 1.2, 0.022, 0.15, 0, base + 0.133, -0.42 + i * 0.28, wood);
+    for (const x of [-0.55, 0, 0.55]) box(g, 0.1, 0.078, 1.0, x, base + 0.083, 0, woodDark);
+    for (const z of [-0.42, 0.42]) box(g, 1.2, 0.022, 0.14, 0, base + 0.033, z, wood);
+  }
+  return g;
+}
+
+// Palletized flat-packed corrugated carton blanks + strapping bands
+export function makeCartonMaterialStack({ height = 1.25 } = {}) {
+  const g = makePallet();
+  const kraft = lambert(0xad8152), kraftLight = lambert(0xc49a6c), strap = lambert(0x1f2428);
+  const layers = Math.max(3, Math.round(height / 0.14));
+  const step = height / layers;
+  for (let i = 0; i < layers; i++) {
+    box(g, 1.14, step - 0.008, 0.94, 0, 0.144 + (i + 0.5) * step, 0, i % 2 ? kraftLight : kraft);
+  }
+  for (const x of [-0.32, 0.32]) box(g, 0.025, height + 0.02, 0.96, x, 0.144 + height / 2, 0, strap, false);
+  return g;
+}
+
+// Industrial forklift battery charger cabinet with status LEDs and cable hook
+export function makeBatteryCharger() {
+  const g = new Group();
+  const cabinet = lambert(0x2f4356), accent = lambert(0xf2b400), dark = lambert(0x1c1c1c), led = lambert(0x28c76f);
+  box(g, 0.72, 1.48, 0.62, 0, 0.74, 0, cabinet);
+  box(g, 0.74, 0.14, 0.64, 0, 1.44, 0, accent);
+  box(g, 0.52, 0.28, 0.04, 0, 1.14, 0.31, dark, false);         // control panel
+  box(g, 0.14, 0.06, 0.05, -0.12, 1.18, 0.31, led, false);      // green ready LED
+  box(g, 0.28, 0.24, 0.08, 0, 0.62, 0.33, dark);                // coiled cable reel
+  return g;
+}
+
+// Manual/electric walkie pallet jack (local forward = -Z)
+export function makePalletJack() {
+  const g = new Group();
+  const orange = lambert(0xe86f1c), dark = lambert(0x222629), black = lambert(0x161616);
+  box(g, 0.54, 0.36, 0.42, 0, 0.22, 0.48, orange);              // hydraulic body
+  for (const x of [-0.18, 0.18]) box(g, 0.15, 0.06, 1.15, x, 0.08, -0.25, orange); // forks
+  box(g, 0.05, 0.92, 0.05, 0, 0.74, 0.60, dark);                // tiller shaft
+  box(g, 0.34, 0.05, 0.08, 0, 1.18, 0.60, black);               // handle grip
+  cyl(g, 0.08, 0.12, 0, 0.08, 0.55, black, "x", 10);            // steer wheel
+  return g;
+}
+
+// Turntable pallet stretch-wrapper machine (illustrative consolidation equipment)
+export function makeStretchWrapper() {
+  const g = new Group();
+  const yellow = lambert(0xf2b400), grey = lambert(0x4d545b), steel = brushed(), film = lambert(0xdce6ee);
+  cyl(g, 0.85, 0.09, 0, 0.045, 0, grey, "y", 20);               // turntable base
+  box(g, 0.34, 2.35, 0.38, -1.02, 1.18, 0, yellow);             // vertical mast
+  box(g, 0.48, 0.12, 0.56, -1.02, 0.06, 0, grey);               // mast plinth
+  box(g, 0.24, 0.52, 0.30, -0.78, 1.12, 0, grey);               // film carriage
+  cyl(g, 0.08, 0.48, -0.74, 1.12, 0.16, film, "y", 12);         // stretch film roll
+  box(g, 0.36, 0.42, 0.24, -1.02, 1.42, 0.24, steel);           // operator control box
+  const p = makeWrappedPallet({ layers: 2, colour: 0xb88b58 });
+  p.position.set(0, 0.09, 0);
+  g.add(p);
+  return g;
+}
+
+// Gravity roller conveyor section (length 2.4 m along X, width 0.62 m)
+export function makeConveyorSection({ length = 2.4, withBoxes = true } = {}) {
+  const g = new Group();
+  const frame = lambert(0x2f5a78), steel = brushed();
+  for (const z of [-0.31, 0.31]) {
+    box(g, length, 0.09, 0.04, 0, 0.82, z, frame);              // side rails
+    for (const x of [-length / 2 + 0.18, length / 2 - 0.18]) {
+      box(g, 0.05, 0.80, 0.05, x, 0.40, z, frame);              // legs
+    }
+  }
+  const rollers = Math.max(4, Math.floor(length / 0.22));
+  for (let i = 0; i < rollers; i++) {
+    const x = -length / 2 + 0.12 + (i / (rollers - 1)) * (length - 0.24);
+    box(g, 0.045, 0.045, 0.58, x, 0.84, 0, steel, false);
+  }
+  if (withBoxes) {
+    box(g, 0.38, 0.16, 0.34, -0.45, 0.94, 0, cardboard(0xb58757));
+    box(g, 0.38, 0.16, 0.34, 0.55, 0.94, 0.02, cardboard(0xc49a6c));
+  }
+  return g;
+}
+
+// Stacked plastic return/sortation totes
+export function makeToteStack({ count = 4, color = 0x2c5f8a } = {}) {
+  const g = new Group();
+  const tote = lambert(color), rim = lambert(0x1d3f5c);
+  for (let i = 0; i < count; i++) {
+    const y = i * 0.27;
+    box(g, 0.60, 0.24, 0.40, 0, y + 0.12, 0, tote);
+    box(g, 0.63, 0.03, 0.43, 0, y + 0.25, 0, rim, false);
+  }
+  return g;
+}
+
+// Standing supervisor / dispatch / QC podium with monitor
+export function makeSupervisorStand() {
+  const g = new Group();
+  const frame = lambert(0x3a4754), top = lambert(0xc8b38e), black = lambert(0x1c1c1c);
+  box(g, 0.95, 1.05, 0.62, 0, 0.525, 0, frame);
+  box(g, 1.02, 0.04, 0.68, 0, 1.07, 0, top);
+  box(g, 0.05, 0.24, 0.05, -0.18, 1.20, -0.14, black);
+  box(g, 0.48, 0.30, 0.03, -0.18, 1.38, -0.12, black);
+  box(g, 0.43, 0.25, 0.005, -0.18, 1.38, -0.102, mat("screen", () => new MeshBasicMaterial({ color: 0x4f86c6 })), false);
+  box(g, 0.28, 0.02, 0.22, 0.22, 1.10, 0.08, lambert(0xf0f2f4), false); // manifest clipboard
   return g;
 }
