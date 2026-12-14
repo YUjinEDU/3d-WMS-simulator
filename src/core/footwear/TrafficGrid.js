@@ -26,10 +26,15 @@ const { Movement, queueSpot } = require("../sim/movement");
 // Deterministic per-picker lateral lane preferences in wide corridors & open zones (m)
 // so pickers spread naturally rather than riding a single centre rail.
 const LANE_BIASES = [-0.36, 0.34, -0.14, 0.16, -0.44, 0.42, -0.26, 0.28];
+const _laneBiasCache = new Map();
 
 function laneBiasFor(agentId) {
+  let v = _laneBiasCache.get(agentId);
+  if (v !== undefined) return v;
   const idx = Math.max(0, (parseInt(String(agentId).replace(/\D/g, ""), 10) || 1) - 1);
-  return LANE_BIASES[idx % LANE_BIASES.length];
+  v = LANE_BIASES[idx % LANE_BIASES.length];
+  _laneBiasCache.set(agentId, v);
+  return v;
 }
 
 function agentPriority(id) {
@@ -90,6 +95,9 @@ class TrafficGrid {
     this.totalWaitTime = 0;
     this.overtakesByKind = { corridor: 0, open: 0, aisle: 0 };
     this._blockedCount = 0;
+    this._stagingCacheTables = null;
+    this._stagingCacheLen = -1;
+    this._stagingCache = null;
   }
 
   getAisle(aisleId) {
@@ -342,16 +350,23 @@ class TrafficGrid {
     // 2. Check narrow aisle trolley cell occupancy (two trolleys NEVER occupy the same 1.5 m aisle cell;
     // a foot-only picker squeezing past a parked trolley skips trolley-cell lock).
     // Corridor and open cells are exempt so continuous overtaking uses the full floor width.
-    const wantAisleCells = [];
+    let want0 = null, want1 = null;
     if (hasTrolley) {
-      if (cur.kind === "aisle") wantAisleCells.push(cur.cellKey);
-      if (next.kind === "aisle" && (wantAisleCells.length === 0 || wantAisleCells[0] !== next.cellKey)) {
-        wantAisleCells.push(next.cellKey);
+      if (cur.kind === "aisle") want0 = cur.cellKey;
+      if (next.kind === "aisle" && next.cellKey !== want0) {
+        if (want0 === null) want0 = next.cellKey;
+        else want1 = next.cellKey;
       }
 
-      for (let i = 0; i < wantAisleCells.length; i++) {
-        const key = wantAisleCells[i];
-        const owner = this.cellOwners.get(key);
+      if (want0 !== null) {
+        const owner = this.cellOwners.get(want0);
+        if (owner && owner !== agentId) {
+          this.recordWait(agentId, x, z, dt, owner, `queued behind ${owner}`);
+          return { allowed: false, blockedBy: owner, reason: `queued behind ${owner}` };
+        }
+      }
+      if (want1 !== null) {
+        const owner = this.cellOwners.get(want1);
         if (owner && owner !== agentId) {
           this.recordWait(agentId, x, z, dt, owner, `queued behind ${owner}`);
           return { allowed: false, blockedBy: owner, reason: `queued behind ${owner}` };
@@ -361,23 +376,26 @@ class TrafficGrid {
 
     // 3. Commit trolley reservations cleanly (zero-alloc fast path when outside aisles)
     let held = this.agentCells.get(agentId);
-    if (wantAisleCells.length > 0 || (held && held.size > 0)) {
+    if (want0 !== null || (held && held.size > 0)) {
       if (!held) {
         held = new Set();
         this.agentCells.set(agentId, held);
       }
       if (held.size > 0) {
         for (const oldKey of held) {
-          if (oldKey !== wantAisleCells[0] && oldKey !== wantAisleCells[1]) {
+          if (oldKey !== want0 && oldKey !== want1) {
             if (this.cellOwners.get(oldKey) === agentId) this.cellOwners.delete(oldKey);
             held.delete(oldKey);
           }
         }
       }
-      for (let i = 0; i < wantAisleCells.length; i++) {
-        const key = wantAisleCells[i];
-        this.cellOwners.set(key, agentId);
-        held.add(key);
+      if (want0 !== null) {
+        this.cellOwners.set(want0, agentId);
+        held.add(want0);
+      }
+      if (want1 !== null) {
+        this.cellOwners.set(want1, agentId);
+        held.add(want1);
       }
     }
     if (hasTrolley) this.agentCurrentCell.set(agentId, next.cellKey);
@@ -420,12 +438,17 @@ class TrafficGrid {
   holdForPick(agentId, x, z, dt) {
     this.motion.stop(agentId);
     const cur = this.classify(x, z);
-    if (!this.agentCells.has(agentId)) this.agentCells.set(agentId, new Set());
-    const held = this.agentCells.get(agentId);
-    for (const key of [...held]) {
-      if (key !== cur.cellKey) {
-        if (this.cellOwners.get(key) === agentId) this.cellOwners.delete(key);
-        held.delete(key);
+    let held = this.agentCells.get(agentId);
+    if (!held) {
+      held = new Set();
+      this.agentCells.set(agentId, held);
+    }
+    if (held.size > 0 && !(held.size === 1 && held.has(cur.cellKey))) {
+      for (const key of held) {
+        if (key !== cur.cellKey) {
+          if (this.cellOwners.get(key) === agentId) this.cellOwners.delete(key);
+          held.delete(key);
+        }
       }
     }
     if (cur.kind === "aisle") {
@@ -513,13 +536,23 @@ class TrafficGrid {
   // green pedestrian walkway (connX = zone.x0 - 0.30, east edge ~zone.x0 + 0.30).
   // Two 4-slot bays on a 1.5 m Z pitch (3.0 m X pitch between bay columns), facing west (-X) toward CC.
   stagingZone() {
-    const tableMaxZ = this.packTables && this.packTables.length
-      ? Math.max(...this.packTables.map((t) => t.z + 1.5))
-      : this.zone.z1;
+    const pts = this.packTables;
+    const len = pts ? pts.length : 0;
+    if (this._stagingCache && this._stagingCacheTables === pts && this._stagingCacheLen === len) {
+      return this._stagingCache;
+    }
+    let tableMaxZ = this.zone.z1;
+    if (len > 0) {
+      tableMaxZ = -Infinity;
+      for (let i = 0; i < len; i++) {
+        const tz = pts[i].z + 1.5;
+        if (tz > tableMaxZ) tableMaxZ = tz;
+      }
+    }
     const southAnchorZ = Math.max(this.zone.z1, tableMaxZ);
     const x0 = this.zone.x0 + 2.0;
     const z0 = southAnchorZ + 1.8;
-    return {
+    const zoneObj = {
       x0: x0 - 1.6,
       x1: x0 + 3.0 + 0.8,
       z0: z0 - 0.9,
@@ -531,6 +564,10 @@ class TrafficGrid {
       laneX: x0 + 1.15,
       laneZ: southAnchorZ + 0.9,
     };
+    this._stagingCacheTables = pts;
+    this._stagingCacheLen = len;
+    this._stagingCache = zoneObj;
+    return zoneObj;
   }
 
   stagingSpot(slotIndex) {

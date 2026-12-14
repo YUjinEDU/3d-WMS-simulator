@@ -82,13 +82,19 @@ class Movement {
   // Freeze velocities before iterating the fleet so iteration order cannot confer priority.
   snapshot(peers) {
     this.epoch++;
-    return peers.map(p => {
+    const n = peers.length;
+    const out = new Array(n);
+    for (let i = 0; i < n; i++) {
+      const p = peers[i];
       const s = this.state(p.id);
-      return {
+      const id = p.id;
+      const isVehicle = typeof id === "string" && id.charCodeAt(0) === 70 && id.charCodeAt(1) === 76;
+      out[i] = {
         vx: s.vx, vz: s.vz, ux: s.ux, uz: s.uz, destination: s.destination,
-        arrival: s.arrival, vehicle: /^FL/.test(p.id), ...p,
+        arrival: s.arrival, vehicle: isVehicle, ...p,
       };
-    });
+    }
+    return out;
   }
 
   step(a, peers, goal, dt, pace = 1.15) {
