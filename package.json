@@ -8,7 +8,8 @@
     "start": "node mock-server.js",
     "start:static": "node server.js",
     "dev": "npm run build && npm run start",
-    "test": "node scripts/test_inventory.js"
+    "test": "node scripts/test_inventory.js",
+    "test:wms": "node scripts/test_wms_adapter.js"
   },
   "author": "",
   "license": "ISC",
