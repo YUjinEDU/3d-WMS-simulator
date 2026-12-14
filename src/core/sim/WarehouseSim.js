@@ -72,29 +72,7 @@ function expandOrderIds(waveId, lineCount, orderGroups) {
   return ids;
 }
 
-function moveAlongPath(agent, speed, dt) {
-  if (!agent.path || agent.pathIdx >= agent.path.length) return true;
-  let rem = speed * dt;
-  while (rem > 1e-5 && agent.pathIdx < agent.path.length) {
-    const tgt = agent.path[agent.pathIdx];
-    const dx = tgt.x - agent.x;
-    const dz = tgt.z - agent.z;
-    const d = Math.hypot(dx, dz);
-    if (d <= rem + 1e-4) {
-      agent.x = tgt.x;
-      agent.z = tgt.z;
-      if (d > 1e-4) agent.heading = Math.atan2(-dz, dx);
-      rem -= d;
-      agent.pathIdx++;
-    } else {
-      agent.x += (dx / d) * rem;
-      agent.z += (dz / d) * rem;
-      agent.heading = Math.atan2(-dz, dx);
-      rem = 0;
-    }
-  }
-  return agent.pathIdx >= agent.path.length;
-}
+const { drivePath, driveDock } = require("./movement/vehicles");
 
 class WarehouseSim {
   constructor({
@@ -239,6 +217,11 @@ class WarehouseSim {
   refreshPackStationTypes() {
     if (!this.packStations) return;
     const n = this.packStationCount;
+    this.traffic.packTables = this.anchors.packTables.slice(0, n);
+    const queue = this.traffic.queues.get("packing") || [];
+    for (const [id, index] of this.traffic.tables) {
+      if (index >= n || queue.indexOf(id) >= n) this.traffic.tables.delete(id);
+    }
     const mode = this.config.orderProfile || "omnichannel";
     const ecomCount = mode === "ecom" ? n : mode === "b2b_store" ? 0 : (n === 1 ? 0 : Math.ceil(n / 2));
     for (let i = 0; i < this.packStations.length; i++) {
@@ -391,6 +374,7 @@ class WarehouseSim {
     this.putawaysCompleted = 0;
     this.dockToStockSum = 0;
     this.inboundTruck = {
+      id: "IN-A",
       state: "away", // "away" | "docking" | "unloading" | "departing"
       x: this.bounds.east + 16,
       z: this.anchors.dockA.z,
@@ -472,7 +456,7 @@ class WarehouseSim {
         cartonsTotal: 0,
         nextPickupAt: 1200, // illustrative periodic carrier A pickup
         pickupInterval: 2400,
-        truck: { state: "away", x: this.bounds.east + 16, z: this.anchors.dockA.z, elapsed: 0, loadingCount: 0, late: false },
+        truck: { id: "OUT-A", state: "away", x: this.bounds.east + 16, z: this.anchors.dockA.z, elapsed: 0, loadingCount: 0, late: false },
       },
       bayB: {
         cartonsOnPallet: 0,
@@ -486,15 +470,16 @@ class WarehouseSim {
         nextPickupAt: 1500, // illustrative periodic store delivery carrier B
         pickupInterval: 2700,
         shuttle: {
+          id: "JACK-B",
           active: false,
-          phase: "idle", // "idle" | "move" | "load"
+          phase: "idle", // "idle" | "move" | "load" | "return"
           elapsed: 0,
           x: this.anchors.bayBPalletBuild.x,
           z: this.anchors.bayBPalletBuild.z,
           heading: -Math.PI / 2,
           carryingOrders: [],
         },
-        truck: { state: "away", x: this.bounds.east + 16, z: this.anchors.dockB.z, elapsed: 0, loadedThisTrip: 0, late: false },
+        truck: { id: "OUT-B", state: "away", x: this.bounds.east + 16, z: this.anchors.dockB.z, elapsed: 0, loadedThisTrip: 0, late: false },
       },
       bayC: {
         itemsWaiting: 0,
@@ -503,7 +488,7 @@ class WarehouseSim {
         loadsShipped: 0,
         nextPickupAt: 2100,
         pickupInterval: 3000,
-        truck: { state: "away", x: this.bounds.east + 16, z: this.anchors.dockC.z, elapsed: 0, late: false },
+        truck: { id: "OUT-C", state: "away", x: this.bounds.east + 16, z: this.anchors.dockC.z, elapsed: 0, late: false },
       },
       trucksDeparted: 0,
       onTimeDepartures: 0,
@@ -891,6 +876,7 @@ class WarehouseSim {
     this.trueInventory.kpi.receipts++;
 
     this.inboundTruck = {
+      id: "IN-A",
       state: "docking",
       x: this.bounds.east + 14,
       z: this.anchors.dockA.z,
@@ -920,10 +906,7 @@ class WarehouseSim {
 
     if (tr.state === "docking") {
       tr.elapsed += dt;
-      const dockDur = tr.late ? 14.0 : 4.0;
-      const u = Math.min(1, tr.elapsed / dockDur);
-      tr.x = this.bounds.east + 14 - (14 - 3.2) * u;
-      if (u >= 1) {
+      if ((!tr.late || tr.elapsed >= 10) && driveDock(this.traffic, tr, dockX, 2.4, dt)) {
         tr.state = "unloading";
         tr.elapsed = 0;
         tr.unloadTimer = 0;
@@ -967,9 +950,7 @@ class WarehouseSim {
       }
     } else if (tr.state === "departing") {
       tr.elapsed += dt;
-      const u = Math.min(1, tr.elapsed / 6.0);
-      tr.x = dockX + u * 14;
-      if (u >= 1) {
+      if (driveDock(this.traffic, tr, dockX + 14, 14/6, dt)) {
         tr.state = "away";
         tr.urgentFace = false;
         this.pendingBetweenWaveReceipt = false;
@@ -1045,7 +1026,7 @@ class WarehouseSim {
       }
 
       const { waveId, totalLines, shortCount, tracker, stops } = this.pendingBatches.shift();
-      const drop = this.traffic.packingQueueSpot(p.index % 3);
+      const drop = this.traffic.packingQueueSpot(p.index % this.packStationCount);
       const route = planWaveRoute(stops, this.supportPoints, this.T, this.io, { x: drop.x, z: drop.z });
 
       // ~5% of tours deviate slightly from planned sequence (Leroy et al. 2025, grade B)
@@ -1160,12 +1141,14 @@ class WarehouseSim {
     const lowBatt = this.config.vehicleBatteryLowPct || 25;
     const chargePerSec = (this.config.vehicleChargeRatePerMin || 3.5) / 60;
 
+    const people = this.traffic.motion.snapshot(this.pickers.filter(p => p.active)
+      .map(({id,x,z}) => ({id,x,z})));
     // 1. Advance active forklifts
     for (const fl of this.forklifts) {
       if (!fl.active) continue;
 
       if (fl.phase === "to_charger") {
-        if (moveAlongPath(fl, FORKLIFT_SPEED, dt)) {
+        if (drivePath(this.traffic, fl, FORKLIFT_SPEED, dt, people)) {
           fl.phase = "charging";
           fl.heading = Math.PI;
           fl.liftY = 0.12;
@@ -1206,7 +1189,7 @@ class WarehouseSim {
       fl.batteryPct = Math.max(5, fl.batteryPct - 0.018 * dt);
 
       if (fl.phase === "to_pickup") {
-        if (moveAlongPath(fl, FORKLIFT_SPEED, dt)) {
+        if (drivePath(this.traffic, fl, FORKLIFT_SPEED, dt, people)) {
           fl.carrying = fl.service === "putaway" ? "pallet" : "case";
           if (fl.pallet) fl.pallet.status = "in_transit";
           fl.phase = "wait_aisle";
@@ -1234,7 +1217,7 @@ class WarehouseSim {
       }
 
       if (fl.phase === "to_drop") {
-        if (moveAlongPath(fl, FORKLIFT_SPEED, dt)) {
+        if (drivePath(this.traffic, fl, FORKLIFT_SPEED, dt, people)) {
           fl.phase = "lift";
           fl.elapsed = 0;
           fl.heading = fl.destFacing < 0 ? Math.PI / 2 : -Math.PI / 2;
@@ -1426,16 +1409,18 @@ class WarehouseSim {
     fl.path = this.buildForkliftPath(fl.x, fl.z, pal.x, pal.z);
     fl.pathIdx = 0;
     fl.elapsed = 0;
-    // Calibrated lift + RF scan put-away dwell at rack face (travel time adds to dock-to-stock)
-    fl.duration = pal.targetLevel >= 3 ? 12.0 : 6.0;
+    // Phase 7A empirical put-away handling elements (Task Interleaving, Zenodo 21469786):
+    // pickup + RF scan + store for all levels, plus elevated rack lift & lower for L3-4 reserve.
+    const c = this.config;
+    const baseHandling = (c.forkliftPickupPallet || 9.6) + (c.forkliftRfScan || 10.2) + (c.forkliftStorePallet || 11.7);
+    const highLift = pal.targetLevel >= 3 ? (c.forkliftLiftTime || 14.7) + (c.forkliftLowerTime || 11.4) : 0;
+    fl.duration = baseHandling + highLift;
   }
 
   stepPickers(dt) {
     const activePickers = this.pickers.slice(0, this.pickerCount);
-    const peers = activePickers.filter((p) => p.active).map((p) => ({ id: p.id, active: true, x: p.x, z: p.z }));
-    for (const fl of this.forklifts) {
-      if (fl.active) peers.push({ id: fl.id, active: true, x: fl.x, z: fl.z });
-    }
+    const peers = this.traffic.motion.snapshot(activePickers.concat(this.forklifts)
+      .filter(a => a.active).map(({id,x,z,path}) => ({id,x,z,path})));
 
     for (const p of activePickers) {
       if (p.phase === "break") {
@@ -1578,9 +1563,19 @@ class WarehouseSim {
       if (p.phase === "queue_unload") {
         const qIdx = this.traffic.queueIndex("packing", p.id);
         const drop = this.traffic.packingQueueSpot(Math.max(0, qIdx));
+        if (Math.hypot(drop.x-p.x, drop.z-p.z) > .08) {
+          const m = this.traffic.walk(p.id, p.x, p.z, drop, peers, dt, WALK_SPEED, true);
+          p.x = m.nx;
+          p.z = m.nz;
+          p.heading = -m.heading;
+          p.stride += m.travel;
+          p.walkedDistance += m.travel;
+          p.isBlocked = false;
+          this.timeSplit.travel += dt;
+          continue;
+        }
+        this.traffic.motion.stop(p.id);
         if (drop.isActiveSlot) {
-          p.x = drop.x;
-          p.z = drop.z;
           p.heading = -Math.PI / 2;
           this.traffic.clearWait(p.id);
           p.isBlocked = false;
@@ -1663,16 +1658,9 @@ class WarehouseSim {
       // 4. Walking along support graph with TrafficGrid reservations & open-area free movement
       if (p.step >= p.waypoints.length) {
         this.traffic.releaseAisleCells(p.id);
-        const qIdx = this.traffic.enqueueShared("packing", p.id);
-        const drop = this.traffic.packingQueueSpot(qIdx);
-        p.phase = drop.isActiveSlot ? "unload" : "queue_unload";
+        this.traffic.enqueueShared("packing", p.id);
+        p.phase = "queue_unload";
         p.elapsed = 0;
-        p.unloadDuration = Math.max(6.0, Math.max(1, p.allocator.orderOrder.length) * (this.config.unloadPerTote || 6.5));
-        if (drop.isActiveSlot) {
-          p.x = drop.x;
-          p.z = drop.z;
-          p.heading = -Math.PI / 2;
-        }
         continue;
       }
 
@@ -1681,31 +1669,25 @@ class WarehouseSim {
       const dz = wp.z - p.z;
       const dist = Math.hypot(dx, dz);
       const curCell = this.traffic.classify(p.x, p.z);
-      const wpCell = this.traffic.classify(wp.x, wp.z);
       const baseSpeed = (this.config.walkSpeedTrolley || WALK_SPEED) * p.walkFactor;
-
-      let vx = dist > 1e-4 ? (dx / dist) * baseSpeed : 0;
-      let vz = dist > 1e-4 ? (dz / dist) * baseSpeed : 0;
-      if (curCell.kind !== "aisle" && wpCell.kind !== "aisle" && dist > 0.25) {
-        const av = this.traffic.computeOpenAvoidance({ id: p.id, x: p.x, z: p.z }, dx, dz, baseSpeed, peers);
-        vx = av.vx;
-        vz = av.vz;
-      }
-
-      const vLen = Math.hypot(vx, vz);
-      const travel = Math.min(dist, vLen * dt);
-      let nx = p.x + (vLen > 1e-5 ? (vx / vLen) * travel : 0);
-      let nz = p.z + (vLen > 1e-5 ? (vz / vLen) * travel : 0);
-      if (curCell.kind === "corridor" && wpCell.kind === "corridor") {
-        const corrX = [this.traffic.lcX, this.traffic.ccX, this.traffic.rcX].reduce(
-          (best, cx) => (Math.abs(cx - p.x) < Math.abs(best - p.x) ? cx : best),
-          this.traffic.ccX
-        );
-        nx = Math.max(corrX - 0.55, Math.min(corrX + 0.55, nx));
+      const {nx, nz, travel, heading, yielding} = this.traffic.walk(
+        p.id, p.x, p.z, wp, peers, dt, baseSpeed, false, p.waypoints, p.step);
+      p.park = this.traffic.motion.state(p.id).park;
+      p.heading = -heading;
+      if (yielding) {
+        p.x = nx;
+        p.z = nz;
+        p.stride += travel;
+        p.walkedDistance += travel;
+        p.isBlocked = travel < 1e-5;
+        p.blockedReason = this.traffic.waitState.get(p.id).reason;
+        this.timeSplit.wait += dt;
+        continue;
       }
 
       const stepRes = this.traffic.tryStepPicker(p.id, p.x, p.z, nx, nz, p.waypoints, p.step, dt);
       if (!stepRes.allowed) {
+        this.traffic.motion.stop(p.id);
         p.isBlocked = true;
         p.blockedReason = stepRes.reason || "waiting";
         p.stalledSeconds += dt;
@@ -1720,7 +1702,6 @@ class WarehouseSim {
       this.timeSplit.travel += dt;
       const moved = Math.hypot(nx - p.x, nz - p.z);
       if (moved > 1e-5) {
-        p.heading = Math.atan2(-(nz - p.z), nx - p.x);
         p.stride += moved;
         p.walkedDistance += moved;
       }
@@ -1736,10 +1717,6 @@ class WarehouseSim {
       const isCorner = wp.stopIndex < 0 && p.step < p.waypoints.length - 1 && curCell.kind !== "aisle" && !nextIsAisle;
       const arriveTol = isCorner ? 0.85 : 0.14;
       if (Math.hypot(wp.x - p.x, wp.z - p.z) <= arriveTol || travel >= dist - 1e-5) {
-        if (!isCorner) {
-          p.x = wp.x;
-          p.z = wp.z;
-        }
         if (wp.stopIndex >= 0) {
           const stop = p.orderedStops[wp.stopIndex];
           const comp = samplePickComponents(this.rng, stop.slot.y, this.config, p.pickFactor);
@@ -1955,9 +1932,7 @@ class WarehouseSim {
         tr.loadingCount = 0;
       } else if (tr.state === "docking") {
         tr.elapsed += dt;
-        const u = Math.min(1, tr.elapsed / 5.0);
-        tr.x = this.bounds.east + 15 - (15 - 3.2) * u;
-        if (u >= 1) { tr.state = "loading"; tr.elapsed = 0; }
+        if (driveDock(this.traffic, tr, dockX, 2.4, dt)) { tr.state = "loading"; tr.elapsed = 0; }
       } else if (tr.state === "loading") {
         tr.x = dockX;
         tr.elapsed += dt;
@@ -1988,9 +1963,7 @@ class WarehouseSim {
         }
       } else if (tr.state === "departing") {
         tr.elapsed += dt;
-        const u = Math.min(1, tr.elapsed / 10.0);
-        tr.x = dockX + u * 16;
-        if (u >= 1) {
+        if (driveDock(this.traffic, tr, dockX + 16, 16/10, dt)) {
           tr.state = "away";
           ob.trucksDeparted++;
           if (!tr.late) ob.onTimeDepartures++;
@@ -2031,35 +2004,28 @@ class WarehouseSim {
         tr.late = this.config.enabled && this.rng() < 0.15;
       } else if (tr.state === "docking") {
         tr.elapsed += dt;
-        const u = Math.min(1, tr.elapsed / 5.0);
-        tr.x = this.bounds.east + 15 - (15 - 3.2) * u;
-        if (u >= 1) { tr.state = "loading"; tr.elapsed = 0; }
+        if (driveDock(this.traffic, tr, dockX, 2.4, dt)) { tr.state = "loading"; tr.elapsed = 0; }
       } else if (tr.state === "loading") {
         tr.x = dockX;
         if (!sh.active && bay.readyPalletOrders.length) {
           sh.active = true;
           sh.phase = "move";
+          sh.path = [{x:sh.x, z:this.anchors.dockB.z}, this.anchors.dockB];
+          sh.pathIdx = 0;
           sh.elapsed = 0;
           sh.carryingOrders = [...bay.readyPalletOrders.shift()];
           bay.wrappedPalletsReady = Math.max(0, bay.wrappedPalletsReady - 1);
         } else if (sh.active) {
           sh.elapsed += dt;
           const build = this.anchors.bayBPalletBuild;
-          const drop = this.anchors.dockB;
-          if (sh.phase === "move") {
-            const u = Math.min(1, sh.elapsed / 6.0);
-            if (u < 0.3) {
-              const s = u / 0.3;
-              sh.x = build.x;
-              sh.z = build.z + (drop.z - build.z) * s;
-              sh.heading = drop.z >= build.z ? Math.PI : 0;
-            } else {
-              const s = (u - 0.3) / 0.7;
-              sh.x = build.x + (drop.x - build.x) * s;
-              sh.z = drop.z;
-              sh.heading = -Math.PI / 2;
+          if (sh.phase === "move" || sh.phase === "return") {
+            const arrived = drivePath(this.traffic, sh, 1.3, dt, []);
+            sh.heading -= Math.PI/2; // jack mesh faces -Z
+            if (arrived) {
+              sh.active = sh.phase === "move";
+              sh.phase = sh.active ? "load" : "idle";
+              sh.elapsed = 0;
             }
-            if (u >= 1) { sh.phase = "load"; sh.elapsed = 0; }
           } else if (sh.phase === "load") {
             if (sh.elapsed >= 2.0) {
               bay.palletsLoaded++;
@@ -2069,10 +2035,9 @@ class WarehouseSim {
                 this.wms.cmdShipFulfill(this.shipper, { orderIds: sh.carryingOrders, carrier: "STORE-CARRIER-B", simTime: this.simTime });
               }
               sh.carryingOrders = [];
-              sh.active = false;
-              sh.phase = "idle";
-              sh.x = build.x;
-              sh.z = build.z;
+              sh.phase = "return";
+              sh.path = [{x:build.x, z:sh.z}, build];
+              sh.pathIdx = 0;
             }
           }
         } else {
@@ -2086,9 +2051,7 @@ class WarehouseSim {
         }
       } else if (tr.state === "departing") {
         tr.elapsed += dt;
-        const u = Math.min(1, tr.elapsed / 12.0);
-        tr.x = dockX + u * 18;
-        if (u >= 1) {
+        if (driveDock(this.traffic, tr, dockX + 18, 18/12, dt)) {
           tr.state = "away";
           ob.trucksDeparted++;
           if (!tr.late) ob.onTimeDepartures++;
@@ -2107,9 +2070,7 @@ class WarehouseSim {
         tr.late = this.config.enabled && this.rng() < 0.15;
       } else if (tr.state === "docking") {
         tr.elapsed += dt;
-        const u = Math.min(1, tr.elapsed / 5.0);
-        tr.x = this.bounds.east + 15 - (15 - 3.2) * u;
-        if (u >= 1) { tr.state = "loading"; tr.elapsed = 0; }
+        if (driveDock(this.traffic, tr, dockX, 2.4, dt)) { tr.state = "loading"; tr.elapsed = 0; }
       } else if (tr.state === "loading") {
         tr.x = dockX;
         tr.elapsed += dt;
@@ -2127,9 +2088,7 @@ class WarehouseSim {
         }
       } else if (tr.state === "departing") {
         tr.elapsed += dt;
-        const u = Math.min(1, tr.elapsed / 10.0);
-        tr.x = dockX + u * 16;
-        if (u >= 1) {
+        if (driveDock(this.traffic, tr, dockX + 16, 16/10, dt)) {
           tr.state = "away";
           ob.trucksDeparted++;
           if (!tr.late) ob.onTimeDepartures++;

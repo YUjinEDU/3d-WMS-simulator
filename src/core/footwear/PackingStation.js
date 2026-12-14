@@ -277,8 +277,9 @@ export default class PackingStation {
     const sh = bayB.shuttle;
     this.dispatch = sh.active ? { phase: sh.phase } : (bayB.wrapping ? { phase: "wrap" } : null);
     if (sh.active) {
-      this.palletBuild.setCount(8);
-      this.stretchWrap.setProgress(1);
+      const loaded = sh.phase !== "return";
+      this.palletBuild.setCount(loaded ? 8 : 0);
+      this.stretchWrap.setProgress(loaded ? 1 : 0);
       this.palletGroup.position.set(sh.x, 0.10, sh.z);
       this.palletGroup.rotation.y = Math.PI / 2;
       this.shuttle.group.visible = true;
@@ -288,8 +289,8 @@ export default class PackingStation {
         sh.z + Math.cos(sh.heading) * 0.45
       );
       this.shuttle.group.rotation.y = sh.heading;
-      this.shuttle.setLift(1);
-      this.shuttle.setDriving(sh.phase === "move" ? 1.3 : 0);
+      this.shuttle.setLift(loaded ? 1 : 0);
+      this.shuttle.setDriving(sh.phase === "load" ? 0 : 1.3);
       this.shuttle.update(simDt, realDt);
     } else {
       this.shuttle.group.visible = false;

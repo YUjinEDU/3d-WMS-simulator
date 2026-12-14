@@ -25,6 +25,7 @@ export NODE_OPTIONS=--openssl-legacy-provider
 step "webpack build" sh -c "npx webpack > '$OUT/build.log' 2>&1 && grep -q 'compiled' '$OUT/build.log' && ! grep -q 'ERROR' '$OUT/build.log'"
 step "dataset invariants (findings in $OUT/dataset.log)" sh -c "node scripts/validate_dataset.js > '$OUT/dataset.log' 2>&1 || { tail -40 '$OUT/dataset.log'; exit 1; }"
 step "inventory tests" node scripts/test_inventory.js $ALL
+step "movement test" node scripts/test_movement.js
 step "congestion test" node scripts/test_congestion.js
 [ -f scripts/test_wms_adapter.js ] && step "WMS adapter contract test" node scripts/test_wms_adapter.js
 step "headless sim smoke" node scripts/sim_headless.js
@@ -36,6 +37,7 @@ if [ "$E2E" = 1 ]; then
   sleep 2
   kill -0 "$SERVER" 2>/dev/null || { cat "$OUT/server.log" >&2; exit 1; }
   export BASE_URL="http://localhost:$PORT"
+  step "movement screenshots and browser parity" node scripts/e2e/movement.js
   step "e2e fw2 (zero console errors)" sh -c "node scripts/e2e/fw2.js '$OUT' > '$OUT/fw2.log' 2>&1"
   step "e2e flow DEPO-1" sh -c "node scripts/e2e/flow.js '$OUT/depo1' > '$OUT/flow.log' 2>&1"
   [ -f scripts/e2e/assets.js ] && step "e2e asset gallery" sh -c "node scripts/e2e/assets.js '$OUT' > '$OUT/assets.log' 2>&1"

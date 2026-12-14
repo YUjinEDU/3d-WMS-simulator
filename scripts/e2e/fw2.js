@@ -6,19 +6,48 @@ fs.mkdirSync(dir, { recursive: true });
 const url = new URL(process.env.BASE_URL || "http://localhost:3041/");
 url.searchParams.set("debug", "1");
 const depot = process.argv[3] || "FOOTWEAR-CLASS-BASED";
-const cdpPort = Number(process.env.CDP_PORT || 9336);
+// Bind Chrome to its own ephemeral port and profile. A fixed port can silently
+// attach to another worktree's live page even when the HTTP ports differ.
+const profile = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "fw2-"));
+const requestedPort = Number(process.env.CDP_PORT || 0);
 const chrome = spawn(process.env.CHROME_PATH || "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", [
-  "--headless=new", "--remote-debugging-port=" + cdpPort, "--use-angle=swiftshader",
-  "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--window-size=1400,900", "--user-data-dir=" + dir + "/profile-" + cdpPort, "about:blank",
-], { stdio: "ignore" });
+  "--headless=new", "--remote-debugging-port=" + requestedPort, "--use-angle=swiftshader",
+  "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--window-size=1400,900", "--user-data-dir=" + profile, "about:blank",
+], { stdio: ["ignore", "ignore", "pipe"] });
+const endpoint = new Promise((resolve, reject) => {
+  const timer = setTimeout(() => reject(Error("Chrome did not publish its CDP endpoint")), 20000);
+  chrome.once("error", reject);
+  chrome.once("exit", code => reject(Error("Chrome exited before CDP connection: " + code)));
+  let output = "";
+  chrome.stderr.on("data", chunk => {
+    output = (output + chunk).slice(-4096);
+    const match = output.match(/DevTools listening on (ws:\/\/[^\s]+)\s/);
+    if (match) {
+      clearTimeout(timer);
+      resolve(match[1]);
+    }
+  });
+});
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
-  await sleep(3000);
-  const tabs = await (await fetch(`http://127.0.0.1:${cdpPort}/json`)).json();
-  const ws = new WebSocket(tabs.find((t) => t.type === "page").webSocketDebuggerUrl);
-  await new Promise((r) => (ws.onopen = r));
+  const browser = await endpoint;
+  const cdpPort = new URL(browser).port;
+  const version = await (await fetch(`http://127.0.0.1:${cdpPort}/json/version`)).json();
+  if (version.webSocketDebuggerUrl !== browser) throw Error("CDP endpoint belongs to another browser");
+  const app = await fetch(new URL("/app.js", url));
+  const local = fs.readFileSync(path.resolve(__dirname, "../../dist/app.js"));
+  if (!app.ok || !Buffer.from(await app.arrayBuffer()).equals(local))
+    throw Error("Wrong server at " + url.origin + " (app.js differs from this worktree's dist/app.js)");
+  console.log("Verified bundle", url.origin, "Chrome PID", chrome.pid, "CDP", cdpPort);
+  const tab = await (await fetch(`http://127.0.0.1:${cdpPort}/json/new?about:blank`, { method: "PUT" })).json();
+  const ws = new WebSocket(tab.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
   let id = 0; const pending = {}; let logs = [];
   const errors = [];
+  const failPending = reason => {
+    for (const call of Object.values(pending)) call.reject(Error(reason));
+  };
+  ws.onclose = () => failPending("Chrome closed the CDP connection");
   ws.onmessage = (m) => {
     const d = JSON.parse(m.data);
     if (d.id && pending[d.id]) {
@@ -37,7 +66,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         errors.push([resource, text]);
       }
     }
-    if (d.method === "Runtime.exceptionThrown") errors.push(d.params.exceptionDetails.text);
+    if (d.method === "Page.frameNavigated" && !d.params.frame.parentId) console.log("Navigation", d.params.frame.url);
+    if (d.method === "Inspector.targetCrashed") failPending("Chrome renderer crashed");
+    if (d.method === "Runtime.exceptionThrown") {
+      const detail = d.params.exceptionDetails;
+      const message = detail.exception?.description || detail.text;
+      console.error(message, detail.stackTrace?.callFrames);
+      errors.push(message);
+    }
     if (d.method === "Runtime.consoleAPICalled") {
       const t = d.params.args.map((a) => a.value ?? a.description ?? "").join(" ");
       if (["error","assert"].includes(d.params.type) || (d.params.type === "warning" && /WebGL/i.test(t))) errors.push(t);
@@ -52,7 +88,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   });
   const ev = async expression => {
     const r = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
-    if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
+    if (r.exceptionDetails) {
+      const page = await send("Runtime.evaluate", {expression: "JSON.stringify([location.href,document.readyState,typeof window.__wms])"});
+      throw Error((r.exceptionDetails.exception?.description || r.exceptionDetails.text) +
+        "\nPage " + page.result?.value + "\nExpression " + expression.slice(0, 240));
+    }
     return r.result.value;
   };
   const shot = async (name) => { const s = await send("Page.captureScreenshot", { format: "png" }); fs.writeFileSync(`${dir}/${name}.png`, Buffer.from(s.data, "base64")); };
@@ -68,10 +108,26 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const tipText = () => ev("(()=>{const t=document.getElementById('Tooltip');return t&&t.style.display==='block'?t.innerText.replace(/\\n+/g,' | '):null})()");
 
   await send("Log.enable"); await send("Runtime.enable"); await send("Page.enable");
-  await send("Page.navigate", { url: url.href });
-  await sleep(2500);
-  await ev(`[...document.querySelectorAll('#Depots li')].find(l=>l.textContent==='${depot}').click()`);
-  await sleep(10500);
+  await send("Inspector.enable");
+  async function waitFor(predicate) {
+    const deadline = Date.now() + 45000;
+    do {
+      if (await ev(predicate)) return;
+      await sleep(150);
+    } while (Date.now() < deadline);
+    throw Error("Timed out waiting for " + predicate + " at " + await ev("location.href"));
+  }
+  async function openDepot(href, name, debug = true) {
+    const nav = await send("Page.navigate", { url: href });
+    if (nav.errorText) throw Error(nav.errorText);
+    const item = `[...document.querySelectorAll('#Depots li')].find(l=>l.textContent===${JSON.stringify(name)})`;
+    await waitFor(`location.href===${JSON.stringify(href)} && !!${item}`);
+    await ev(item + ".click()");
+    await waitFor(debug
+      ? "!!(window.__wms?.stock && __wms.timeline && __wms.renderer.info.render.calls && document.querySelector('.coverage'))"
+      : "!!document.querySelector('.fw_tools')");
+  }
+  await openDepot(url.href, depot);
   console.log("counts:", await ev(`(()=>{const w=__wms;const l12=w.locs.filter(l=>l.level<=2).length,l34=w.locs.length-l12;
     return JSON.stringify({locs:w.locs.length,...w.stock.counts(),maxSmall:l12*36,maxLarge:l34*28,
       calls:w.renderer.info.render.calls,tris:w.renderer.info.render.triangles,colliders:w.nav.colliders.length})})()`));
@@ -132,6 +188,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const slot=find(loc);
     window.__testLoc=loc.id;
     t.manual({loc,slot});
+    if (!p.cell) throw Error("Manual pick did not start: " + JSON.stringify({
+      view:w.viewMode,active:p.active,phase:p.phase,running:t.running,busy:t.busy,status:t.status.textContent
+    }));
     for(let i=0;i<500 && p.phase==="outbound";i++) t.update(.1);
     t.update(.9);
     t.paused=true;
@@ -615,28 +674,24 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   for (const strategy of ["RANDOM", "CLASS-BASED", "DEDICATED", "HYBRID"]) {
     const name = "FOOTWEAR-" + strategy;
     if (name === depot) continue;
-    await send("Page.navigate", { url: url.origin + "/?debug&test=" + strategy });
-    for (let i=0;i<60;i++) {
-      if (await ev(`location.search.endsWith('${strategy}') && document.querySelectorAll('#Depots li').length>=6`) === true) break;
-      await sleep(500);
-    }
-    await ev(`[...document.querySelectorAll('#Depots li')].find(l=>l.textContent==='${name}').click()`);
-    for (let i = 0; i < 60 && await ev("!!window.__wms?.stock") !== true; i++) await sleep(500);
+    await openDepot(url.origin + "/?debug&test=" + strategy, name);
     const result = await ev("[__wms.locs.length, __wms.stock.counts(), document.querySelector('.coverage').innerText]");
     console.log(name, result);
     require("node:assert/strict").equal(result[0], 2292);
   }
-  await send("Page.navigate", { url: url.origin + "/?test=production" });
-  for (let i=0;i<60;i++) {
-    if (await ev("location.search.endsWith('production') && document.querySelectorAll('#Depots li').length>=6") === true) break;
-    await sleep(500);
-  }
-  await ev("[...document.querySelectorAll('#Depots li')].find(l=>l.textContent==='FOOTWEAR-RANDOM').click()");
-  await sleep(6500);
+  await openDepot(url.origin + "/?test=production", "FOOTWEAR-RANDOM", false);
   const production = await ev("[!!document.querySelector('.fw_tools'),typeof window.__wms]");
   console.log("production HUD and debug:", production);
   require("node:assert/strict").deepEqual(production, [true, "undefined"]);
   console.log("LOGS:\n" + (logs.join("\n") || "(none)"));
   require("node:assert/strict").deepEqual(errors, []);
-  ws.close(); chrome.kill(); process.exit(logs.some(line => /^(EXC|console.error)/.test(line)) ? 1 : 0);
-})().catch(error => { chrome.kill(); console.error(error); process.exit(1); });
+  ws.close();
+  process.exitCode = logs.some(line => /^(EXC|console.error)/.test(line)) ? 1 : 0;
+})().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
+  if (chrome.exitCode === null && chrome.pid) {
+    const exited = new Promise(resolve => chrome.once("exit", resolve));
+    chrome.kill();
+    await exited;
+  }
+  fs.rmSync(profile, {recursive:true, force:true, maxRetries:8, retryDelay:150});
+});

@@ -56,6 +56,13 @@ function runUnifiedSim({ pickerCount, duration = SIM_SECONDS, ...options }) {
       assert(!occupied.has(key), "duplicate aisle reservation " + key);
       occupied.add(key);
     }
+    for (let i = 0; i < pickerCount; i++) {
+      const st = sim.traffic.motion.states.get(sim.pickers[i].id);
+      if (st) {
+        const v = Math.hypot(st.vx, st.vz);
+        assert(v <= 1.40, `Picker ${sim.pickers[i].id} speed ${v.toFixed(2)} m/s exceeds trolley ceiling 1.40 m/s`);
+      }
+    }
     const stock = sim.trueInventory.levels.reduce((n, l) => n + l.qty, 0);
     assert.equal(
       stock + sim.stagingUnits + sim.trueInventory.kpi.picked,
@@ -87,6 +94,49 @@ function runUnifiedSim({ pickerCount, duration = SIM_SECONDS, ...options }) {
   const kpis = sim.getKpis();
   kpis.pickTimeDistribution = pickCollector.summarize();
   return kpis;
+}
+
+// Each enabled packer has one drop point. Additional trolleys must wait
+// at distinct positions even with a single staffed station.
+{
+  const sim = createSim({pickerCount:8});
+  for (let count=1; count<=8; count++) {
+    sim.setPackStationCount(count);
+    const grid = sim.traffic;
+    let last;
+    for (const p of sim.pickers) {
+      const index = grid.enqueueShared("packing", p.id);
+      const spot = grid.packingQueueSpot(index);
+      assert.equal(spot.isActiveSlot, index < count);
+      if (index < count) {
+        assert.equal(spot.tableX, sim.packStations[index].x);
+        assert.equal(spot.tableZ, sim.packStations[index].z);
+      } else {
+        if (last) {
+          const gap = Math.hypot(spot.x-last.x, spot.z-last.z);
+          assert(gap >= 1.01 && gap <= 1.2, "packing queue spacing");
+        }
+        last = spot;
+      }
+    }
+    for (const p of sim.pickers) grid.releaseAgent(p.id);
+  }
+  // Exercise the overflow road lane and charger even on days with no
+  // overflow or low-battery event. Both must use the shared motion kernel.
+  const truck = sim.outbound.bayC.truck;
+  const start = sim.forklifts[0];
+  start.x -= 4;
+  start.batteryPct = 10;
+  sim.outbound.bayC.itemsWaiting = 8;
+  for (let i=0;i<400;i++) {
+    sim.stepForklifts(DT);
+    sim.stepOutbound(DT);
+  }
+  assert.equal(start.phase, "charging");
+  assert.equal(truck.state, "away");
+  assert.equal(sim.outbound.bayC.loadsShipped, 1);
+  for (const id of [start.id, truck.id]) assert(sim.traffic.motion.states.get(id)?.clock > 0);
+  console.log("Movement integration: 1-8 packers, Bay C departure and charger route passed");
 }
 
 // Run 4-hour congestion scaling benchmark across 1, 3, 6, and 8 pickers with REAL replenishment + Staging put-away

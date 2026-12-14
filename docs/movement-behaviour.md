@@ -1,0 +1,79 @@
+# Movement behaviour
+
+## Evidence and calibration
+
+A means primary research, official guidance or a measured dimension. B means indirect evidence or a value transferred from another setting. C means a simulation choice awaiting site observation. The numerical rules below describe this model. They cannot establish a safe operating distance for a real truck.
+
+| Decision | Evidence | Implementation and assumptions |
+|---|---|---|
+| Start avoiding before contact | A. [Karamouzas, Skinner & Guy](https://arxiv.org/abs/1412.1082) found that anticipated collision time explains pedestrian interactions. [Van den Berg et al.](https://gamma-web.iacs.umd.edu/ORCA/) share responsibility between agents. | C. Project relative velocity onto the route, predict lateral miss distance and steer over 3.9 s. Each walker bears part of the lateral change. This heuristic has no ORCA linear program or global collision guarantee. |
+| Pass on the right | B. The [Korean walking convention](https://www.koreatimes.co.kr/southkorea/20090429/walking-directions-will-be-switched-to-right) motivates a default. | C. In floor coordinates right of +X is +Z. Oncoming traffic favours 1.39 m lateral separation. Crossing traffic compares intended paths so slowing does not surrender priority. Earlier arrivals go first, with through-route priority (X axis by default) then stable ID breaking ties. No global intersection queue. |
+| Leave room and slow down | B. [Hall's distance bands in PAS 6463](https://www.bsigroup.com/siteassets/pdf/en/insights-and-media/insights/brochures/pas_6463_final.pdf#page=27) give context for personal distance, roughly 0.45–1.2 m. A. [Seyfried et al.](https://arxiv.org/abs/physics/0506170) measured decreasing speed with greater single-file density. | C. Two 0.28 m body radii plus a 0.55 m buffer give a 1.11 m centre target on foot. The cart following target is 2.05 m. Divide speed by 1 + 0.055 per neighbour inside 2.2 m. This is a local approximation to the speed–density relationship. |
+| Vary pace and turn gradually | B. [DC process research §4](dc-process-research.md) motivates 1.15 m/s with a cart and individual pace variation. | C. Add up to 2.5% stable pace variation and 0.025 lateral steering oscillation. Limit vector acceleration to 1.65/1.25/0.65 m/s² and yaw to 2.4/1.45/0.72 rad/s for walker/cart/truck. Turning spends part of the acceleration budget. A cart pivots 1.02 m ahead of the worker. |
+| Park for nearby picks | A. CAD aisle clearance 1.47 m and [vehicle geometry](../src/core/footwear/assets/vehicles.js) 1.00 × 3.05 m. C. [DC research §4.4](dc-process-research.md) discusses cart parking and blocking. | C. A 0.66 × 1.20 m cart offset 0.36 m leaves about 0.77 m free. Park on short same-end spurs of 1–3 picks within 4 m. Keep the reservation through the return. A later opposing trolley waits outside. A blocked entry can add a 0.6–1.1 s acknowledgement. |
+| Separate pedestrians and vehicles | A. [OSHA 1910.178(n)(4)](https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.178) covers slowing and warning at restricted visibility. [HSE](https://www.hse.gov.uk/workplacetransport/separating.htm) recommends separating routes and designing crossing points. [KOSHA’s reversing truck case](https://oshri.kosha.or.kr/kosha/data/machine.do?articleNo=437789&attachNo=246025&mode=download) calls for segregated paths and controlled access. | C. Keep the exclusive working-aisle lock. At a junction count one horn on entry. Cap speed at 0.72 m/s near people, reserve 1.25 m beyond the fork tip and body radius, count moving incursions once per episode. A 0.55–0.75 s pause represents acknowledgement. No sensing of gaze. |
+| Queue at shared tables | C. No site-specific spacing survey was available. | Each of the 1-8 staffed packing tables has one assigned drop point at its CAD anchor. Waiting positions use 1.18 m pitch with lateral variation up to 0.10 m. Workers steer tangentially around projected positions up to 2.2 s ahead, sharing the correction as adjacent approaches converge. Approach the new slot when promoted. I/O retains staggered staging and docks retain truck-length spacing. |
+
+## Scope and reproduction
+
+The pure JS movement kernel reads a frozen peer snapshot. Agent ID and seed determine gait phase without consuming the order or inventory random stream. Heading and velocity round to 10 decimal places to avoid cross-runtime math library differences. The route adapter applies corridor bounds and aisle policy. TrafficGrid remains the authority on entry and can veto a step immediately.
+
+Run with Node 26. Use the legacy OpenSSL provider for webpack.
+
+~~~sh
+node scripts/test_movement.js
+node scripts/test_inventory.js --all
+node scripts/mutation/run_mutations.js
+NODE_OPTIONS=--openssl-legacy-provider node scripts/e2e/movement.js
+PORT=3041 bash scripts/verify.sh --e2e
+~~~
+
+See [test and mutation output](img/movement/movement-results.txt). Fresh captures go to the ignored scripts/e2e/out directory. The reviewed images below are versioned under docs/img/movement.
+
+The browser fixture uses the simulator's human, cart, order picker and pack station meshes on a small test floor. Open scripts/e2e/out/movement-preview/index.html after generation and press **T** to toggle trails. In the console, call show("squeeze",95,false) to select scene, tick and top-view flag. Each capture checks every x,z sample against Node for the same initial conditions and 0.05 s step.
+
+| Encounter | Minimum surface gap | Views |
+|---|---:|---|
+| Opposing carts with a waiting bay | 0.690 m | [Top](img/movement/movement-aisle-top.png) · [Eye](img/movement/movement-aisle-eye.png) |
+| Constrained exception, passing a parked cart | 0.097 m | [Top](img/movement/movement-squeeze-top.png) · [Eye](img/movement/movement-squeeze-eye.png) |
+| Order picker and pedestrian | 1.294 m | [Top](img/movement/movement-lift-top.png) · [Eye](img/movement/movement-lift-eye.png) |
+| Four-way crossing | 0.663 m | Headless |
+| Ten walkers, 25/25 encounters on the right | 0.574 m | [Top](img/movement/movement-lanes-top.png) · [Eye](img/movement/movement-lanes-eye.png) |
+| Six waiting workers | 0.524 m | [Top](img/movement/movement-packing-top.png) · [Eye](img/movement/movement-packing-eye.png) |
+
+The project applies 0.45 m as a minimum **surface** gap in open areas. This modelling choice has not been validated as an industrial threshold. The 1.47 m aisle with a parked trolley is the only constrained exception (0.05 m minimum). Moving vehicles require at least 1.0 m in the fixture. Counterflow and the constrained pass must begin steering more than 3.4 s before predicted contact.
+
+Across seeds 1, 2, 3, 42, 43, 100, 111, 9173, 12345 and 55555, the smallest measured gaps were 0.663 m at the crossing, 0.553 m in counterflow and 0.522 m at packing.
+
+The tests use body discs, oriented rectangles for carts and trucks, and a separating-axis lower bound for rectangle gaps. They check motion at every tick for 32.5 s. The aisle fixture specifies a waiting bay and the lift fixture specifies when the pedestrian starts to cross. Independent adapter checks exercise the actual aisle lock and parking decision. The packing fixture tests people on foot. Mutation runs killed 6/6 movement faults, including a reduced personal-space buffer, and all 27 existing faults.
+
+## Phase 6C integration
+
+WarehouseSim advances the simulation in 0.25 s ticks using the same CAD layout in Chrome and Node. Picking renders each wave worker and transforms the parked trolley pose into rig coordinates. The independent single-box inspection tool remains available. The trail toggle belongs to the debug viewer.
+
+The vehicle adapter advances replenishment pickups, put-away, charger trips, inbound and outbound trucks, and the Bay B jack through the same acceleration and turning calculation. Trucks use segregated dock lanes. The jack returns empty after loading. The model treats rack rows as barriers between aisles. A waiting picker clears both legs of the truck turn, then returns to the aisle entrance before walking to the shelf.
+
+The 30-minute browser and headless comparison matched all ten checked KPIs for three pickers and four packers, including 96 picked pairs, 12 shorts, 7 completed trips and 1 put-away.
+
+The six controlled encounters test geometric separation. The full runs check cell reservations, liveness, order status, inventory and selected browser KPIs. They do not prove continuous geometric separation for all dispatches, rack approaches or unloading actions.
+
+## Four simulated hours, four packers, two forklifts, seed 9173
+
+The baseline is the [Phase 6C report](../scripts/e2e/REPORT.md). Wait is the wait share of the productivity time split. Rates are lines per picker-hour.
+
+| Pickers | 6C baseline | Integrated | Wait | Picked orders | Packed | Shipped |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 119.7 | 116.0 | 0.0% | 62 | 62 | 62 |
+| 3 | 104.1 | 102.7 | 3.0% | 118 | 118 | 112 |
+| 6 | 85.6 | 82.7 | 15.8% | 184 | 182 | 176 |
+| 8 | 75.5 | 75.7 | 18.0% | 210 | 208 | 205 |
+
+The six-picker run completed 12 put-aways, 2 charging events, 11 Bay A cage loads, 13 Bay B pallet loads and 24 truck departures. Mean dock-to-stock time rose from 85.9 s to 271.9 s. The integrated model includes turning, braking and waiting near pedestrians. A separate test drives a Bay C overflow departure and a low-battery charging trip.
+
+The six-picker smoke took 1,472 ms (9,783× realtime) for 14,400 simulated seconds. Wall times vary with load. The warehouse overview used 249 draw calls. The ten fixture views used 26-120.
+
+## Browser regression diagnosis
+
+The failing movement and Phase 6C logs both recorded WebGL context 0x72240062e200 at localhost:3043. The original runner attached to the first tab on CDP port 9336. Another navigation could replace the debug page mid-test. The observed stack at fw2.js:385 reads the missing debug handle *before* calling setPickerCount. In the separate 3045 attempt, the server recorded EADDRINUSE and the already-running service returned another worktree’s bundle. The stack at fw2.js:474 was the depot selector after a navigation timeout. The null-cell failure had no independent stack available for attribution.
+
+The runner now uses a fresh profile and Chrome-assigned debugging port, verifies its browser endpoint and checks the served app.js against the local build. It waits for the actual depot and rendered scene, logs top-level navigations and exception stacks, and reports page state on evaluation failures. Three sequential isolation runs passed on port 3046 using the original movement model. Full verification on port 3041 rebuilt the simulator with the larger personal-space buffer.

@@ -20,7 +20,8 @@ const CORRIDOR_HALF_W = 1.15;
 const AISLE_Z_TOL = 0.78;
 const PERSONAL_RADIUS = 0.55;
 const MIN_SEPARATION = 1.18;
-const SLOW_DISTANCE = 2.6;
+const { routeStep } = require("../sim/movement/routeStep");
+const { Movement, queueSpot } = require("../sim/movement");
 // Deterministic per-picker lateral lane preferences in wide corridors & open zones (m)
 // so pickers spread naturally rather than riding a single centre rail.
 const LANE_BIASES = [-0.36, 0.34, -0.14, 0.16, -0.44, 0.42, -0.26, 0.28];
@@ -57,10 +58,13 @@ class TrafficGrid {
   }
 
   reset() {
+    this.motion = new Movement();
     this.cellOwners = new Map(); // cellKey -> agentId (strict single occupancy for narrow aisle cells)
     this.agentCells = new Map(); // agentId -> Set<cellKey>
     this.agentCurrentCell = new Map(); // agentId -> cellKey
     this.aisles = new Map(); // aisleId -> { pickers: Set, dir: -1|0|1, mode: "idle"|"traverse"|"uturn", forklift: null|id, forkliftWaiters: Set }
+    this.tables = new Map();
+    this.packTables = Array.from({length:3}, (_,i) => ({x:this.zone.x0+1.6+i*2.6, z:this.zone.z0+1.2}));
     this.queues = new Map(); // queueName -> agentId[]
     this.waitState = new Map(); // agentId -> { blockedBy, blockedFor, reason, backoffTimer, x, z, isPicking }
     this.agentStats = new Map(); // agentId -> { walkTime, pickTime, waitTime, blockedEvents, isBlocked, reason }
@@ -185,6 +189,8 @@ class TrafficGrid {
 
   // Release all cell & aisle locks held by an agent (e.g. on wave completion or reset).
   releaseAgent(agentId) {
+    this.tables.delete(agentId);
+    this.motion.states.delete(agentId);
     const held = this.agentCells.get(agentId);
     if (held) {
       for (const key of held) {
@@ -226,6 +232,11 @@ class TrafficGrid {
     ws.isPicking = false;
     this.waitState.set(agentId, ws);
 
+    if (ws.negotiate > 0) {
+      ws.negotiate -= dt;
+      this.recordWait(agentId, x, z, dt, ws.blockedBy, "acknowledging yield");
+      return { allowed: false, blockedBy: ws.blockedBy, reason: "acknowledging yield" };
+    }
     if (ws.backoffTimer > 0) {
       ws.backoffTimer = Math.max(0, ws.backoffTimer - dt);
       const st = this.ensureStats(agentId);
@@ -273,6 +284,7 @@ class TrafficGrid {
         if (aisle.pickers.size > 0) {
           const canFollow = aisle.mode === "traverse" && intent.mode === "traverse" && aisle.dir === intent.dir;
           if (!canFollow) {
+            if (!ws.blockedBy) ws.negotiate = .85 + .25*Math.sin(this.motion.state(agentId).phase);
             const blocker = [...aisle.pickers][0];
             this.recordWait(agentId, x, z, dt, blocker, `aisle busy (${blocker})`);
             return { allowed: false, blockedBy: blocker, reason: `aisle busy (${blocker})` };
@@ -351,6 +363,7 @@ class TrafficGrid {
 
   // Hold current cell while stopped to pick at a shelf (releases forward lookahead so followers can pull right up behind).
   holdForPick(agentId, x, z, dt) {
+    this.motion.stop(agentId);
     const cur = this.classify(x, z);
     if (!this.agentCells.has(agentId)) this.agentCells.set(agentId, new Set());
     const held = this.agentCells.get(agentId);
@@ -417,10 +430,11 @@ class TrafficGrid {
       q.push(agentId);
       pos = q.length - 1;
     }
-    return pos;
+    return this.queueIndex(queueName, agentId);
   }
 
   dequeueShared(queueName, agentId) {
+    if (queueName === "packing") this.tables.delete(agentId);
     const q = this.queues.get(queueName);
     if (!q) return;
     const idx = q.indexOf(agentId);
@@ -429,7 +443,13 @@ class TrafficGrid {
 
   queueIndex(queueName, agentId) {
     const q = this.queues.get(queueName);
-    return q ? q.indexOf(agentId) : -1;
+    const i = q ? q.indexOf(agentId) : -1;
+    if (queueName !== "packing" || i < 0 || i >= this.packTables.length) return i;
+    if (!this.tables.has(agentId)) {
+      const taken = new Set(this.tables.values());
+      this.tables.set(agentId, this.packTables.findIndex((_,n) => !taken.has(n)));
+    }
+    return this.tables.get(agentId);
   }
 
   // Visible waiting queue positions for shared zones (agents line up cleanly, never stacked).
@@ -443,23 +463,14 @@ class TrafficGrid {
 
   packingQueueSpot(slotIndex) {
     const z = this.zone;
-    if (slotIndex < 3) {
-      return {
-        x: z.x0 + 1.6 + slotIndex * 2.6,
-        z: z.z0 - 0.55,
-        tableX: z.x0 + 1.6 + slotIndex * 2.6,
-        tableZ: z.z0 + 1.2,
-        isActiveSlot: true,
-      };
+    const table = this.packTables[slotIndex];
+    if (table) {
+      return { x: table.x, z: table.z - 1.75, tableX: table.x, tableZ: table.z, isActiveSlot: true };
     }
-    // Waiting queue line neatly behind the packing slots on the open south apron (never overlapping racks)
-    const waitIdx = slotIndex - 3;
+    const offset = queueSpot(slotIndex - this.packTables.length);
     return {
-      x: z.x0 + 1.2 + (waitIdx % 4) * 1.9,
-      z: z.z0 - 1.45 - Math.floor(waitIdx / 4) * 1.3,
-      tableX: z.x0 + 1.6,
-      tableZ: z.z0 + 1.2,
-      isActiveSlot: false,
+      x: z.x0 + 1.2 + offset.x, z: z.z0 - 2.6 + offset.z,
+      tableX: this.packTables[0].x, tableZ: this.packTables[0].z, isActiveSlot: false,
     };
   }
 
@@ -472,78 +483,8 @@ class TrafficGrid {
     };
   }
 
-  // Open-area & wide-corridor deterministic free-space steering:
-  // natural per-picker lateral lane preference + corner blending + right-hand sidestep avoidance.
-  computeOpenAvoidance(agent, desiredDx, desiredDz, baseSpeed, others) {
-    const len = Math.hypot(desiredDx, desiredDz);
-    if (len < 1e-5) return { vx: 0, vz: 0, speedScale: 1, minDist: Infinity };
-    const hx = desiredDx / len;
-    const hz = desiredDz / len;
-    const rx = -hz;
-    const rz = hx;
-
-    // Subtle organic per-picker lateral lane preference (avoids walking on a single center rail)
-    const bias = laneBiasFor(agent.id);
-    let steerX = hx + rx * bias * 0.28;
-    let steerZ = hz + rz * bias * 0.28;
-    let speedScale = 1.0;
-    let minDist = Infinity;
-
-    for (const o of others) {
-      if (o.id === agent.id || !o.active) continue;
-      const ox = o.x - agent.x;
-      const oz = o.z - agent.z;
-      const d = Math.hypot(ox, oz);
-      if (d < minDist) minDist = d;
-      if (d > SLOW_DISTANCE || d < 1e-5) continue;
-
-      const forwardDot = (ox * hx + oz * hz) / d;
-      const rightDot = (ox * rx + oz * rz) / d;
-
-      // Crowd speed slowdown when another agent is ahead or very close
-      if (forwardDot > -0.15 || d < MIN_SEPARATION * 1.25) {
-        const s = Math.max(0.32, Math.min(1.0, (d - PERSONAL_RADIUS * 1.4) / (SLOW_DISTANCE - PERSONAL_RADIUS * 1.4)));
-        if (s < speedScale) speedScale = s;
-      }
-
-      // Deterministic right-hand sidestep when approaching another agent
-      if (forwardDot > -0.25) {
-        const urgency = Math.max(0, 1 - d / SLOW_DISTANCE);
-        // Prefer stepping right; if the other agent is already strictly to our right, bias slightly left
-        const sideSign = rightDot > 0.35 ? -1 : 1;
-        steerX += rx * sideSign * urgency * 0.85;
-        steerZ += rz * sideSign * urgency * 0.85;
-      }
-
-      // Hard personal-space repulsion if closer than MIN_SEPARATION.
-      // Break symmetry deterministically: lower numeric priority ID has right-of-way (mild sidestep only),
-      // while higher numeric ID yields and sidesteps around it.
-      if (d < MIN_SEPARATION) {
-        const hasRightOfWay = agentPriority(agent.id) < agentPriority(o.id);
-        const push = ((MIN_SEPARATION - d) / MIN_SEPARATION) * (hasRightOfWay ? 0.65 : 1.85);
-        steerX -= (ox / d) * push;
-        steerZ -= (oz / d) * push;
-        if (forwardDot > 0.35 && !hasRightOfWay) {
-          speedScale = Math.min(speedScale, 0.25);
-        }
-      }
-    }
-
-    const slen = Math.hypot(steerX, steerZ);
-    if (slen > 1e-5) {
-      steerX /= slen;
-      steerZ /= slen;
-    } else {
-      steerX = hx;
-      steerZ = hz;
-    }
-
-    return {
-      vx: steerX * baseSpeed * speedScale,
-      vz: steerZ * baseSpeed * speedScale,
-      speedScale,
-      minDist,
-    };
+  walk(...args) {
+    return routeStep(this, ...args);
   }
 
   // Record wait time & heatmap accumulation when an agent is blocked.
@@ -667,6 +608,8 @@ class TrafficGrid {
       waitPct: total > 0 ? (100 * wait) / total : 0,
       blockedEvents: blocked,
       activeBlocked,
+      horns: this.motion.horns,
+      clearanceAlerts: this.motion.alerts,
       deadlocksResolved: this.deadlocksResolved,
     };
   }

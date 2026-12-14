@@ -395,6 +395,7 @@ export default class Picking {
       const sp = simCore.pickers[i];
       if (!sp) continue;
 
+      u.trolley.group.rotation.y = 0;
       u.active = sp.active;
       u.phase = sp.phase;
       u.step = sp.step;
@@ -425,9 +426,17 @@ export default class Picking {
       u.rig.position.set(sp.x, 0, sp.z);
       u.rig.rotation.y = sp.heading;
 
-      if (sp.phase === "travel") {
+      // A short hand-carry spur leaves the trolley at a fixed world pose.
+      // Only transform the pose supplied by the simulation into rig space.
+      const park = sp.park;
+      if (park) {
+        u.rig.updateMatrixWorld(true);
+        u.trolley.group.position.copy(u.rig.worldToLocal(tmpVec.set(park.x, 0, park.z)));
+        u.trolley.group.rotation.y = -park.heading - sp.heading;
+      }
+      if (sp.phase === "travel" || sp.phase === "queue_unload") {
         u.human.group.position.set(0, 0, 0);
-        u.trolley.group.position.set(1.02, 0, 0);
+        if (!park) u.trolley.group.position.set(1.02, 0, 0);
         u.parcel.visible = false;
         if (sp.isBlocked) {
           u.human.updatePose({ mode: "idle" });
@@ -442,7 +451,7 @@ export default class Picking {
           const side = this.shelfSideFor(u.rig, stop);
           const faceSign = side >= 0 ? -1 : 1;
           const stepCurve = Math.sin(Math.PI * Math.min(1, t / 0.85));
-          u.trolley.group.position.z = -faceSign * 0.24 * Math.min(1, t * 4);
+          if (!park) u.trolley.group.position.set(1.02, 0, -faceSign * .36 * Math.min(1, t*4, (1-t)*4));
           u.human.group.position.z = faceSign * 0.22 * stepCurve;
           u.human.updatePose({ mode: "pick", reach: t, targetY: stop.slot.y, shelfSide: side });
           if (sp.pickedCurrent && u.grabFrom) {

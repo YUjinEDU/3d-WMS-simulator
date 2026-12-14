@@ -1,0 +1,82 @@
+Phase 6C c0c8e1d with movement, Node 26.8.1, Windows Git Bash
+PORT=3041 bash scripts/verify.sh --e2e (selected output)
+== webpack build
+PASS
+== inventory tests
+PASS
+== movement test
+aisle min gap 0.690 m
+squeeze min gap 0.097 m
+lift min gap 1.294 m
+crossing min gap 0.663 m
+lanes min gap 0.574 m 25/25 right
+packing min gap 0.524 m
+parking, mutual exclusion, re-entry and beacon debounce passed
+table promotion and seed variation passed
+PASS
+== congestion test
+Movement integration: 1-8 packers, Bay C departure and charger route passed
+1P + 4PK + 2FL (4h, calibrated): trips=23 picked=387 rate=116 lines/h util=83.4% flTrips=5 putaway=1 (d2s=91.5s) | pack(E=49/B=37, util=11.6%) out(A=5cg/B=5pl/dep=10) | SO(pkd=62/pck=62/shp=62) | split=32/25.6/22.8/14.7/4.9/0% (0 blk, 0.0s/blk) | invAcc=90.84%
+3P + 4PK + 2FL (4h, calibrated): trips=52 picked=955 rate=102.7 lines/h util=77.5% flTrips=13 putaway=10 (d2s=141.9s) | pack(E=87/B=82, util=23.3%) out(A=7cg/B=9pl/dep=16) | SO(pkd=118/pck=118/shp=112) | split=34.1/23.8/21.1/14.1/3.8/3% (36 blk, 28.2s/blk) | invAcc=90.36%
+6P + 4PK + 2FL (4h, calibrated): trips=79 picked=1413 rate=82.7 lines/h util=71.2% flTrips=17 putaway=12 (d2s=271.9s) | pack(E=134/B=148, util=38.1%) out(A=11cg/B=13pl/dep=24) | SO(pkd=184/pck=182/shp=176) | split=31.1/20.4/18.1/11.4/3.2/15.8% (282 blk, 34.5s/blk) | invAcc=90.75%
+8P + 4PK + 2FL (4h, calibrated): trips=93 picked=1686 rate=75.7 lines/h util=69.6% flTrips=21 putaway=14 (d2s=176.3s) | pack(E=145/B=185, util=45.2%) out(A=12cg/B=18pl/dep=30) | SO(pkd=210/pck=208/shp=205) | split=31.5/19.5/17.3/10.8/2.8/18% (362 blk, 40.0s/blk) | invAcc=90.79%
+Determinism check (6P + 4PK + 2FL, 4h): EXACT MATCH
+PASS
+== WMS adapter contract test
+PASS
+== headless sim smoke
+Wall time: 1472 ms (9783x realtime)
+PASS
+== movement screenshots and browser parity
+aisle top 62 draw calls, trajectories match
+aisle eye 120 draw calls, trajectories match
+squeeze top 77 draw calls, trajectories match
+squeeze eye 114 draw calls, trajectories match
+lift top 43 draw calls, trajectories match
+lift eye 86 draw calls, trajectories match
+lanes top 34 draw calls, trajectories match
+lanes eye 34 draw calls, trajectories match
+packing top 26 draw calls, trajectories match
+packing eye 26 draw calls, trajectories match
+PASS
+== e2e fw2 (zero console errors)
+PASS
+== e2e flow DEPO-1
+PASS
+== e2e asset gallery
+PASS
+== RESULT: ALL PASS
+
+fw2 (selected output)
+Verified bundle http://localhost:3041 Chrome PID 41828 CDP 55280
+counts: {"locs":2292,"small":31916,"large":9443,"maxSmall":60912,"maxLarge":16800,"calls":249,"tris":179916,"colliders":227}
+browser-vs-headless parity (30m, 3P, 4PK): {"browser":{"simTime":1800,"picked":96,"short":12,"forkliftTrips":0,"linesPerHourPerPicker":85,"completedTrips":7,"putawaysCompleted":1,"ecomPacked":30,"b2bPacked":11,"invAcc":90.84},"headless":{"simTime":1800,"picked":96,"short":12,"forkliftTrips":0,"linesPerHourPerPicker":85,"completedTrips":7,"putawaysCompleted":1,"ecomPacked":30,"b2bPacked":11,"invAcc":90.84}}
+r5-heatmap: { enabled: true, cells: 15, calls: 311 }
+6c-bayA-cage: { parcels: 10, cagesReady: 0, loaded: 1 }
+6c-bayB-loading: { shuttle: 'move', truckB: 'loading', palletsLoaded: 0 }
+6c-truck-departing: { truckB: 'departing', x: 45.2, departed: 2 }
+production HUD and debug: [ true, 'undefined' ]
+LOGS:
+(none)
+
+node scripts/test_inventory.js --all
+RANDOM all dates 9707 waves 215192 lines short=35065 (wait=9708, out=37, noFace=965, unslotted=24355) stockout: 45404 -> 37 receivedToFace=51105 maxZeroAfterDue=0 {"picked":180127,"filled":180127,"short":35065,"shortWaitingReplenish":9708,"shortStockout":37,"shortNoPickFace":965,"shortUnslotted":24355,"replenishments":19830,"forkliftTrips":19381,"replenishedPairs":102529,"receipts":1591,"received":146755,"receivedToFace":51105} trips: 133712 -> 19381 (-85.5%) trucks: 67140 -> 1591 fill % [ '27.5', '30.2', '49.2', '49.6' ]
+CLASS-BASED all dates 9707 waves 215192 lines short=39463 (wait=10361, out=2709, noFace=8868, unslotted=17525) stockout: 56674 -> 2709 receivedToFace=58162 maxZeroAfterDue=0 {"picked":175729,"filled":175729,"short":39463,"shortWaitingReplenish":10361,"shortStockout":2709,"shortNoPickFace":8868,"shortUnslotted":17525,"replenishments":20192,"forkliftTrips":19754,"replenishedPairs":107556,"receipts":2726,"received":159331,"receivedToFace":58162} trips: 125781 -> 19754 (-84.3%) trucks: 63515 -> 2726 fill % [ '35.9', '36.1', '49.0', '50.8' ]
+DEDICATED all dates 9707 waves 215192 lines short=23309 (wait=7009, out=0, noFace=1888, unslotted=14412) stockout: 51985 -> 0 receivedToFace=59933 maxZeroAfterDue=0 {"picked":191883,"filled":191883,"short":23309,"shortWaitingReplenish":7009,"shortStockout":0,"shortNoPickFace":1888,"shortUnslotted":14412,"replenishments":17149,"forkliftTrips":16825,"replenishedPairs":102882,"receipts":1732,"received":157379,"receivedToFace":59933} trips: 132806 -> 16825 (-87.3%) trucks: 66765 -> 1732 fill % [ '26.3', '27.8', '50.2', '51.5' ]
+HYBRID all dates 9707 waves 215192 lines short=21136 (wait=7203, out=553, noFace=0, unslotted=13380) stockout: 53376 -> 553 receivedToFace=61513 maxZeroAfterDue=0 {"picked":194056,"filled":194056,"short":21136,"shortWaitingReplenish":7203,"shortStockout":553,"shortNoPickFace":0,"shortUnslotted":13380,"replenishments":17721,"forkliftTrips":17416,"replenishedPairs":105387,"receipts":2063,"received":160506,"receivedToFace":61513} trips: 134693 -> 17416 (-87.1%) trucks: 67748 -> 2063 fill % [ '27.7', '28.1', '49.4', '50.3' ]
+Routing check (20 waves): wave avg 207.9 m vs 1-by-1 avg 1604.7 m
+Order-tote check: 24-order wave split into 3 trips (<= 8 totes/trip); order mismatch rejected
+Unified WarehouseSim check (10m, 3P): trips=3 picked=27 events=57 cmds=70 invAcc=90.84%
+
+node scripts/mutation/run_mutations.js (selected output)
+test_movement 0 CONTROL PASS
+test_movement 1 KILLED AssertionError [ERR_ASSERTION]: squeeze overlap 79
+test_movement 2 KILLED AssertionError [ERR_ASSERTION]: aisle acceleration 0
+test_movement 3 KILLED AssertionError [ERR_ASSERTION]: lift vehicle clearance 113
+test_movement 4 KILLED AssertionError [ERR_ASSERTION]: keep right
+test_movement 5 KILLED AssertionError [ERR_ASSERTION]: crossing surface gap 0.20216905208500213 below 0.45
+test_movement 6 KILLED AssertionError [ERR_ASSERTION]: packing overlap 0
+test_movement 6/6
+test_inventory 17/17
+test_congestion 8/8
+sim_headless 2/2
