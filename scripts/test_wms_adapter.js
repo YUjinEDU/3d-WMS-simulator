@@ -307,7 +307,7 @@ async function main() {
     const ts = await coreScenario(sentry);
     for (let k = 0; k < Math.max(tl.length, ts.length); k++) eq(ts[k], tl[k], `core step ${k} (${tl[k] && tl[k][0]})`);
     const codes = tl.filter((x) => x[1] && x[1].code).map((x) => x[0] + ":" + x[1].code);
-    yes(codes.includes("wrong-scan:WRONG_ITEM") && codes.includes("coverage:INSUFFICIENT_COVERAGE") && codes.includes("complete-early:TASKS_PENDING")
+    yes(codes.includes("wrong-scan:WRONG_ITEM") && codes.includes("coverage:INSUFFICIENT_COVERAGE") && codes.includes("complete-early:PENDING_TASKS")
       && codes.includes("ship-before-pack:INVALID_STATE") && codes.includes("over-receipt:OVER_RECEIPT") && codes.includes("pack-not-on-order:NOT_ON_ORDER"), "expected typed errors seen: " + codes.join(" "));
 
     // raw shape: wrong scan and coverage bodies as Sentry sends them
@@ -405,6 +405,10 @@ async function mainLive() {
   const sl = await seamScenario(local);
   const ss = await seamScenario(sentry);
   for (let k = 0; k < Math.max(sl.length, ss.length); k++) eq(ss[k], sl[k], `seam step ${k} (${sl[k] && sl[k][0]})`);
+  const ffl = await seamFireAndForget(local);
+  const ffs = await seamFireAndForget(sentry);
+  eq(ffs, ffl, "fire-and-forget seam parity (recurring order id, no awaits)");
+  eq(ffs.slice(5, 7), [SO_STATUS.SHIPPED, SO_STATUS.SHIPPED], "both waves' SOs of a recurring order shipped");
 
   console.log(`\nLIVE summary: ${checks - failures.length}/${checks} checks passed; queue ${JSON.stringify(sentry.q.stats)}; requests ${sentry.requestLog.length}`);
   if (failures.length) { console.log("FAILED:\n  " + failures.join("\n  ")); process.exit(1); }

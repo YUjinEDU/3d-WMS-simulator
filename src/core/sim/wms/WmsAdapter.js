@@ -30,7 +30,7 @@ const ERROR_CODES = Object.freeze({
   WRONG_ITEM: "WRONG_ITEM", // scanned barcode is not the task's item (Sentry 400, no state change)
   INSUFFICIENT_COVERAGE: "INSUFFICIENT_COVERAGE", // wave-create pre-flight (409); details.unpickable
   ALREADY_IN_BATCH: "ALREADY_IN_BATCH", // order sits in another picker's OPEN batch (409)
-  TASKS_PENDING: "TASKS_PENDING", // complete-batch with PENDING tasks (400)
+  PENDING_TASKS: "PENDING_TASKS", // complete-batch with PENDING tasks (400); same code as InformationLayer.completeBatch
   SILENT_SHORTFALL: "SILENT_SHORTFALL", // under-picked line without a SHORT marker (complete/pack/ship)
   OVER_PICK: "OVER_PICK",
   PARTIAL_CONFIRM: "PARTIAL_CONFIRM", // adapter guard: confirm below quantity_to_pick; use pickShort

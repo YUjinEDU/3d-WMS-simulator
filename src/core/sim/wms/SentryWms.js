@@ -92,7 +92,7 @@ function mapError(status, body) {
   const rules = [
     [/^Wrong item scanned/, E.WRONG_ITEM],
     [/^Cannot pick \d+ - task only requires/, E.OVER_PICK],
-    [/tasks still pending/, E.TASKS_PENDING],
+    [/tasks still pending/, E.PENDING_TASKS],
     [/no short-close marker/, E.SILENT_SHORTFALL],
     [/^Over-pack/, E.OVER_PACK],
     [/already fully verified/, E.ALREADY_VERIFIED],

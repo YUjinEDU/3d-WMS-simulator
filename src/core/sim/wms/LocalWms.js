@@ -274,7 +274,7 @@ class LocalWms extends WmsAdapter {
     // back to PICKED on a repeated call.
     if (b.status !== BATCH_STATUS.OPEN) return fail(ctx, E.INVALID_STATE, `Batch is ${b.status}`);
     const pending = b.taskIds.filter((id) => this.tasks.get(id).status === TASK_STATUS.PENDING).length;
-    if (pending) return fail(ctx, E.TASKS_PENDING, `Cannot complete batch - ${pending} tasks still pending`);
+    if (pending) return fail(ctx, E.PENDING_TASKS, `Cannot complete batch - ${pending} tasks still pending`);
     const silent = b.orderIds.flatMap((id) => this._silentShort(this.orders.get(id)).map((l) => ({ orderId: id, sku: l.sku, ordered: l.ordered, picked: l.picked })));
     if (silent.length) return fail(ctx, E.SILENT_SHORTFALL, "Cannot complete batch - lines under-picked with no short-close marker", { lines: silent });
     b.status = BATCH_STATUS.COMPLETED;
