@@ -214,7 +214,7 @@ A pocket waiter that a picker has been held behind (kernel stop `queued behind`)
 
 G1 gridlock, G1b picker stall, G1f forklift stall, W silent stop (`SILENT_SEC`), L unlocked aisle, V forklift overlap, O overtake. A wait of 600 s or more is a **long-occupancy wait (LO)**, not a stall, while the waiter's recorded blocker is a picker working in the aisle it is queued for, a queue member ahead of it, the aisle's waiting forklift, or (inside an aisle) a working occupant ahead of it. Working = new waypoint or stop within `OCCUPANCY_PICK_SEC`, or in a pick for at most its drawn duration + `TRANSFER_SLACK` (one realism pick can take over 120 s). G1b / G1f count only stall time (no route progress minus LO ticks); LO episodes are listed with their durations and excuse nothing in `test_unit_conservation.js`. `test_liveness.js` runs 61 runs by default (in `verify.sh`), 411 with `--full`, 16 with `--quick` (mutation runner).
 
-### Constants (all new in step 2.5a; none replaced an older value)
+### Constants (step 2.5a; checked against `0144afb`: all are new except the removed same-entrance exception, last row)
 
 | Constant | Value | Grade | Basis |
 |---|---:|---|---|
@@ -228,23 +228,28 @@ G1 gridlock, G1b picker stall, G1f forklift stall, W silent stop (`SILENT_SEC`),
 | `CLEAR_SECONDS` | 4.0 s | C | Renewed every tick the truck stays stopped. |
 | `ROW_SECONDS`, `ROW_CRAWL` | 3.0 s, 0.35 m/s | C | Long enough to step clear at a creep. |
 | `TRUCK_BAND` | 3.78 m | A | Fork tips 1.75 m + vehicle strip 2.03 m. |
+| `VEHICLE_STRIP` | 2.03 m | A | Truck half-width 0.5 + body radius 0.28 + `CLEARANCE` 1.25: the strip in which a truck stops for a pedestrian. |
+| `PIVOT_KEEP` | 2.34 m | A/C | `PIVOT_R` 1.96 + body 0.28 + 0.10 gap: a refuge is never inside a truck's turn disc. |
+| `PIVOT_MIN` | 0.18 rad | A | Mirrors the kernel: vehicles pivot from rest above this heading error. |
 | `REFUGE_OFFSET` | 2.23 m | A/B | Strip 2.03 m + walk arrival tolerance 0.10 m + measured truck tracking error ≤ 0.09 m (0.10). |
 | `REFUGE_PIVOT` | 0.35 m | A/C | Pivot point from which the pushed trolley (1.62 m reach) stays inside the rack ends. |
 | `REFUGE_MAX_DIST` | 6.0 m | C | Two aisle pitches (3.0–3.8 m). |
 | `REFUGE_CLAIM_SECONDS` | 1.0 s | C | Claim renewed every tick. |
-| refuge cap | 300 s | C | A refuge is left after 300 s whatever the truck does. |
+| refuge cap, stay band | 300 s, ±2.5 m | C | A refuge is left after 300 s, or once the truck's stretch is more than 2.5 m away along the corridor. |
 | `QUEUE_GRACE` | 2.0 s | C | 8 ticks: longer than any one-tick gap between the give-way branch and the mouth check. |
-| `CROWD_SECONDS` | 1.0 s | C | A crossing picker held this long behind a pocket waiter makes it back off. |
+| `CROWD_SECONDS` | 1.0 s | C | A crossing picker held this long behind a pocket waiter makes it back off one pocket slot (the existing 1.18 m pitch). |
 | `SILENT_SEC` (watch) | 3 s | C | Four times the 0.55–0.75 s acknowledgement pause. |
 | `OCCUPANCY_PICK_SEC` (watch) | 120 s | C | Set by the step 2.5a-2 brief. |
 | `TRANSFER_SLACK` (watch) | 2 s | C | Ticks between the drawn pick end and the phase change. |
+| same-entrance exception (removed) | was < 3.5 m, now none | C | Before rule F a queued picker deferred to an earlier one only when that one waited within 3.5 m at the same entrance; a waiter at the other mouth or in a pocket could be overtaken indefinitely. |
 
 ### Results (step 2.5a-2, against `main` 0213573)
 
-- Full liveness sweep (411 runs): main had 456 G1b and 6 G1f episodes in 196 failed runs under the pre-LO watch; under the same final watch the reduced sweep goes from 41 stalls, 5 overtakes and 12 LO waits on main to 0 stalls, 0 overtakes and 32 LO waits. Full sweep on this branch: 0 G1, G1b, G1f, W, L, V, O, plus two KNOWN OPEN findings listed by exact run in `test_liveness.js` (RANDOM 6P seed 17: G1f FL2 611 s; RANDOM 8P seed 82: G1b P7 644 s). Both are a forklift that keeps its whole route reservation, and once the lock of the aisle behind it, while it waits for a picker to clear an aisle (`WarehouseSim.driveForklift`, outside `movement/`). Proposed fix, scheduled after the random-draw rewiring: a forklift in an aisle wait shrinks its hold to its standing footprint plus braking envelope, and does not start a corridor crossing it cannot complete without keeping the aisle behind it. Any other finding in those runs still fails.
+- Full liveness sweep (411 runs). Under the pre-LO watch main had 456 G1b and 6 G1f episodes in 196 failed runs. Under the final watch (same classifier on both): main 398 G1b, 2 G1f, 80 overtakes, 60 LO waits, 208 failed runs; this branch 0 G1, G1b, G1f, W, L, V, O and 349 LO waits, plus two KNOWN OPEN findings listed by exact run in `test_liveness.js` (RANDOM 6P seed 17: G1f FL2 611 s; RANDOM 8P seed 82: G1b P7 644 s). Waits of 600 s or more of any kind: 460 on main, 351 here. LO rises because rule F gives pocket waiters a queue place, which the LO definition requires. The two known open findings are a forklift that keeps its whole route reservation, and once the lock of the aisle behind it, while it waits for a picker to clear an aisle (`WarehouseSim.driveForklift`, outside `movement/`). Proposed fix, scheduled after the random-draw rewiring: a forklift in an aisle wait shrinks its hold to its standing footprint plus braking envelope, and does not start a corridor crossing it cannot complete without keeping the aisle behind it. Any other finding in those runs still fails; the entries are tied to this sim history and will need re-pinning after any change to the random draws.
 - Long-occupancy waits, full sweep (count, median / p95 / max s): RANDOM 6P 25, 724 / 989 / 1007; RANDOM 8P 36, 674 / 1025 / 1174; CLASS-BASED 6P 26, 700 / 851 / 975; CLASS-BASED 8P 161, 685 / 910 / 1049; RANDOM 8P 8 h 96, 855 / 1650 / 2064 (pickers dispatched to one hot aisle, served in order; forklift LO waits 5 in all, max 816 s).
 - `test_unit_conservation.js --strict --strict-movement` exits 0; S3 (defect 5, `setPickerCount`) is printed as KNOWN OPEN with 4 G1b.
 - Reference run (CLASS-BASED 6P seed 9173, 8 h) forklift overlaps: forklift-trolley 235 → 170 ticks, forklift-body 127 → 101 (corridor 123 and 91).
+- Collision gate, four 8P runs summed, main → this branch: trolley-trolley 35252 → 26220 ticks, body-body 5412 → 2635, forklift-trolley 1379 → 1571, forklift-body 670 → 980 (rack overlaps 0 on both). The forklift overlaps rise at 8P while they fall on the 6P reference run: see the proposed rule E below.
 
 ### Proposed, not implemented: the remaining forklift overlaps
 
