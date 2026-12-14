@@ -1,0 +1,172 @@
+// Movement liveness and visibility watch, shared by scripts/test_unit_conservation.js (G1, G1b) and
+// scripts/test_liveness.js (all checks). Observation only: reads sim state after each tick.
+//
+//   G1   gridlock: no picker or forklift made route progress for gridlockSec while one of them was in a
+//        motion phase. Route progress is a change of phase, waypoint, stop or return step (pickers) or of
+//        phase, path index or task count (forklifts); position alone does not count, so an agent orbiting a
+//        waypoint is caught too.
+//   G1b  picker stall: one active picker in a motion phase without route progress for gridlockSec.
+//   G1f  forklift stall: one forklift outside idle / lift / charging without route progress for
+//        gridlockSec (wait phases included, so a hang moved into a named wait is still a stall).
+//   W    silent stop: an agent in a motion or wait phase that neither moves nor turns and reports no
+//        blockedReason for longer than silentSec. Every wait must name what it waits for.
+//   L    forklift aisle lock: a forklift whose body is inside aisle X holds X's lock (aisle.forklift === its
+//        id), on every tick, idle or not. "Inside" = one of three points on the body axis, 1.0 m behind,
+//        0.225 m and 1.45 m ahead of the reference point (rear, box centre, near the fork tips; about 0.3 m
+//        inside each end of the 3.05 m body), is classified into the aisle.
+//   V    forklift against forklift: the two 1.0 x 3.05 m footprints never overlap.
+//
+// Pickers watched: the first pickerCount, plus any picker beyond it that is still active (taken off shift
+// while out on a trip: it must finish or hand back its trip, see WarehouseSim.setPickerCount).
+const MOTION_PHASES = new Set(["travel", "to_staging", "queue_unload", "to_pickup", "to_drop", "to_charger", "to_home"]);
+const PICKER_MOVE = new Set(["travel", "to_staging", "queue_unload"]);
+const FORKLIFT_WAIT = new Set(["to_pickup", "wait_aisle", "to_drop", "to_charger", "to_home"]);
+const FORKLIFT_EXEMPT = new Set(["idle", "lift", "charging"]);
+const progressKey = (a) => ("stopCursor" in a
+  ? `${a.phase}|${a.step}|${a.stopCursor}|${a.returnStep}`
+  : `${a.phase}|${a.pathIdx}|${a.tasks ? a.tasks.length : 0}`);
+
+// Order-picker footprint (src/core/footwear/assets/vehicles.js): width 1.0 m, power unit 1.30 m behind and
+// fork tips 1.75 m ahead of the reference point; world forward = (cos(-heading), sin(-heading)).
+const FL_HALF_L = 1.525, FL_HALF_W = 0.5, FL_CENTRE = 0.225;
+function forkliftBox(fl) {
+  const h = -fl.heading, c = Math.cos(h), s = Math.sin(h);
+  return { x: fl.x + FL_CENTRE * c, z: fl.z + FL_CENTRE * s, c, s, hl: FL_HALF_L, hw: FL_HALF_W };
+}
+// Separating-axis penetration depth of two oriented rectangles (0 when they do not overlap).
+function overlapDepth(A, B) {
+  const dx = B.x - A.x, dz = B.z - A.z;
+  let min = Infinity;
+  for (const [ax, az] of [[A.c, A.s], [-A.s, A.c], [B.c, B.s], [-B.s, B.c]]) {
+    const rA = A.hl * Math.abs(A.c * ax + A.s * az) + A.hw * Math.abs(-A.s * ax + A.c * az);
+    const rB = B.hl * Math.abs(B.c * ax + B.s * az) + B.hw * Math.abs(-B.s * ax + B.c * az);
+    const pen = rA + rB - Math.abs(dx * ax + dz * az);
+    if (pen <= 0) return 0;
+    min = Math.min(min, pen);
+  }
+  return min;
+}
+function forkliftAisles(grid, fl) {
+  const h = -fl.heading, cs = Math.cos(h), sn = Math.sin(h), out = new Set();
+  for (const k of [-1.0, 0.225, 1.45]) {
+    const c = grid.classify(fl.x + k * cs, fl.z + k * sn);
+    if (c.kind === "aisle") out.add(c.aisleId);
+  }
+  return out;
+}
+
+const watchedPickers = (sim) => sim.pickers.filter((p, i) => i < sim.pickerCount || p.active);
+
+function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLocks = false, checkForkliftGap = false } = {}) {
+  const w = {
+    pos: new Map(), lastMoveAt: 0, g1: null, stalls: new Map(), episodes: [],
+    flStalls: new Map(), forkliftEpisodes: [],
+    silent: new Map(), silentEpisodes: [], silentMax: 0, silentHist: new Map(),
+    lockViolations: [], lockViolationTicks: 0, gapViolations: [], gapViolationTicks: 0,
+  };
+
+  // A reset() restarts the gridlock clock (simTime goes back to 0); per-agent stall records are kept, their
+  // keys change with the new phases.
+  w.restart = (sim) => {
+    w.pos.clear(); w.lastMoveAt = sim.simTime; w.silent.clear();
+  };
+
+  function trackStall(map, a, t, inScope, out) {
+    let st = map.get(a.id);
+    if (!st) { st = { key: null, lastAt: t, current: null, episodes: [] }; map.set(a.id, st); }
+    const key = progressKey(a);
+    if (key !== st.key) {
+      st.key = key; st.lastAt = t;
+      if (st.current) { st.current.end = t; st.current = null; }
+    } else if (!st.current && inScope && t - st.lastAt >= gridlockSec) {
+      st.current = { agent: a.id, at: st.lastAt, end: null, reason: a.blockedReason || a.phase };
+      st.episodes.push(st.current);
+      out.push(st.current);
+    }
+  }
+
+  function trackSilent(a, t, inScope, dt) {
+    let s = w.silent.get(a.id);
+    const pose = `${a.x}|${a.z}|${a.heading}`;
+    if (!s) { s = { pose, run: 0 }; w.silent.set(a.id, s); }
+    const still = pose === s.pose;
+    s.pose = pose;
+    if (inScope && still && !a.blockedReason) {
+      s.run += dt;
+      if (s.run > w.silentMax) w.silentMax = s.run;
+      if (s.run > silentSec && !s.flagged) {
+        s.flagged = { agent: a.id, at: t - s.run, phase: a.phase, x: a.x, z: a.z };
+        w.silentEpisodes.push(s.flagged);
+      }
+    } else {
+      if (s.run > 0) {
+        const b = Math.min(60, Math.ceil(s.run));
+        w.silentHist.set(b, (w.silentHist.get(b) || 0) + 1);
+      }
+      s.run = 0; s.flagged = null;
+    }
+  }
+
+  w.tick = (sim, dt) => {
+    const t = sim.simTime;
+    const pickers = watchedPickers(sim);
+    const watchedIds = new Set(pickers.map((p) => p.id));
+    const agents = [...pickers, ...sim.forklifts];
+    let moved = false, inMotion = false;
+    for (const a of agents) {
+      const key = progressKey(a);
+      if (w.pos.get(a.id) !== key) { w.pos.set(a.id, key); moved = true; }
+      if (MOTION_PHASES.has(a.phase)) inMotion = true;
+    }
+    // A picker taken off shift and back at staging restarts its clock when it comes back.
+    for (const [id, st] of w.stalls) {
+      if (watchedIds.has(id)) continue;
+      if (st.current) st.current.end = t;
+      w.stalls.delete(id);
+    }
+    for (const p of pickers) {
+      trackStall(w.stalls, p, t, MOTION_PHASES.has(p.phase), w.episodes);
+      trackSilent(p, t, p.active && PICKER_MOVE.has(p.phase), dt);
+    }
+    for (const fl of sim.forklifts) {
+      trackStall(w.flStalls, fl, t, !FORKLIFT_EXEMPT.has(fl.phase), w.forkliftEpisodes);
+      trackSilent(fl, t, FORKLIFT_WAIT.has(fl.phase), dt);
+    }
+    if (moved) {
+      w.lastMoveAt = t;
+      if (w.g1 && w.g1.recoveredAt === null) w.g1.recoveredAt = t;
+    }
+    if (!w.g1 && inMotion && t - w.lastMoveAt >= gridlockSec) {
+      w.g1 = {
+        at: w.lastMoveAt, detectedAt: t, recoveredAt: null,
+        agents: agents.map((a) => `${a.id}:${a.phase}${a.blockedReason ? `(${a.blockedReason})` : ""}`),
+      };
+    }
+    if (checkLocks) {
+      let bad = false;
+      for (const fl of sim.forklifts) {
+        for (const aid of forkliftAisles(sim.traffic, fl)) {
+          const a = sim.traffic.aisles.get(aid);
+          if (a && a.forklift === fl.id) continue;
+          bad = true;
+          if (w.lockViolations.length < 20) {
+            w.lockViolations.push({ t, fl: fl.id, phase: fl.phase, aisle: aid, holder: a ? a.forklift : null, pickers: a ? [...a.pickers] : [] });
+          }
+        }
+      }
+      if (bad) w.lockViolationTicks++;
+    }
+    if (checkForkliftGap && sim.forklifts.length > 1) {
+      const d = overlapDepth(forkliftBox(sim.forklifts[0]), forkliftBox(sim.forklifts[1]));
+      if (d > 0) {
+        w.gapViolationTicks++;
+        if (w.gapViolations.length < 20) {
+          w.gapViolations.push({ t, depth: +d.toFixed(3), a: `${sim.forklifts[0].phase}@${sim.forklifts[0].x.toFixed(1)},${sim.forklifts[0].z.toFixed(1)}`, b: `${sim.forklifts[1].phase}@${sim.forklifts[1].x.toFixed(1)},${sim.forklifts[1].z.toFixed(1)}` });
+        }
+      }
+    }
+  };
+  return w;
+}
+
+module.exports = { createMovementWatch, MOTION_PHASES, progressKey, forkliftBox, overlapDepth, forkliftAisles };

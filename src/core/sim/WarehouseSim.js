@@ -66,7 +66,12 @@ function makePrng(seed = 9173) {
   };
 }
 
-const { drivePath, driveDock } = require("./movement/vehicles");
+const { drivePath, driveDock, advanceVehicle } = require("./movement/vehicles");
+const { routeShape, aislesAt, aislesAhead, pointAlong, worldHeading, STOP_SHORT } = require("./movement/forkliftTraffic");
+// A forklift stopped this long by pickers asks the one stopping it to clear the route (C: about one reaction time
+// plus the picker's acknowledgement pause, so a picker merely walking past is not diverted).
+const FORKLIFT_CLEAR_AFTER = 1.0;
+const FORKLIFT_DRIVE = new Set(["to_pickup", "to_drop", "to_charger", "to_home"]);
 const { unitLedger } = require("./unitLedger");
 
 class WarehouseSim {
@@ -403,11 +408,16 @@ class WarehouseSim {
         deviceType: DEVICE_TYPES.VEHICLE_TERMINAL,
         active: false,
         service: null, // null | "replenish" | "putaway" | "charge"
-        phase: "idle", // "idle" | "to_pickup" | "wait_aisle" | "to_drop" | "lift" | "to_charger" | "charging"
+        phase: "idle", // "idle" | "to_pickup" | "to_drop" | "lift" | "to_charger" | "charging" | "to_home"
         tasks: [],
         pallet: null,
         aisleId: null,
         lockedAisles: new Set(),
+        routeAisles: new Set(), // aisles the granted route enters (claimed against the other forklift)
+        routeGranted: false, // route to the next stop reserved (TrafficGrid.reserveVehicleRoute)
+        pathOptions: null, // [primary, alternative via] until a route is granted
+        waitingAisle: null,
+        lastLimiter: null,
         x: home.x,
         z: home.z,
         heading: Math.PI,
@@ -937,6 +947,14 @@ class WarehouseSim {
   step(dt) {
     this.tickCount++;
     this.simTime += dt;
+    this.traffic.now = this.simTime;
+    this.traffic.forkliftBound = new Set();
+    for (const fl of this.forklifts) {
+      for (const a of fl.lockedAisles) this.traffic.forkliftBound.add(a);
+      for (const a of fl.routeAisles) this.traffic.forkliftBound.add(a);
+      if (fl.active && fl.aisleId) this.traffic.forkliftBound.add(fl.aisleId);
+      if (fl.active && fl.pickupAisleId) this.traffic.forkliftBound.add(fl.pickupAisleId);
+    }
 
     // 1. Supervisor loop: acks, verbal radio entry, cycle counts, adjustments & dynamic packer rebalancing
     this.stepSupervisor(dt);
@@ -1435,26 +1453,159 @@ class WarehouseSim {
     }
   }
 
-  releaseForkliftLocks(fl) {
-    for (const aid of fl.lockedAisles) {
-      this.traffic.releaseForkliftAisle(fl.id, aid);
+  // Aisle locks follow the body (movement/forkliftTraffic.js): keep every aisle the body is in and every
+  // aisle the look-ahead `ahead` (aisleId -> path distance) still needs; release the rest, and drop a waiter
+  // registration for an aisle the forklift no longer waits for, so it does not shut pickers out for nothing.
+  syncForkliftLocks(fl, ahead = null) {
+    const T = this.traffic;
+    const body = aislesAt(T, fl.x, fl.z, worldHeading(fl));
+    for (const aid of [...fl.lockedAisles]) {
+      if (body.has(aid) || (ahead && ahead.has(aid))) continue;
+      T.releaseForkliftAisle(fl.id, aid);
+      fl.lockedAisles.delete(aid);
     }
-    fl.lockedAisles.clear();
-    fl.isBlocked = false;
-    fl.blockedReason = "";
+    for (const [aid, a] of T.aisles) {
+      if (aid !== fl.waitingAisle && a.forkliftWaiters.has(fl.id)) a.forkliftWaiters.delete(fl.id);
+    }
   }
 
-  buildForkliftPath(fromX, fromZ, toX, toZ) {
+  // Route from (fromX, fromZ) to (toX, toZ) along a vehicle trunk: the central corridor (I/O x) or the east
+  // highway. `alternate` swaps the trunk; it is tried only when the first route is blocked by a parked forklift.
+  buildForkliftPath(fromX, fromZ, toX, toZ, alternate = false) {
     const hwyX = this.anchors.eastHighwayX;
     const pts = [];
     // Route via east highway / central corridor so vehicles travel cleanly along lanes
-    const viaX = Math.abs(fromX - this.io.x) < Math.abs(fromX - hwyX) && toX < this.io.x + 8
+    let viaX = Math.abs(fromX - this.io.x) < Math.abs(fromX - hwyX) && toX < this.io.x + 8
       ? this.io.x
       : (fromX > this.io.x + 12 || toX > this.io.x + 12 ? hwyX : this.io.x);
+    if (alternate) viaX = viaX === hwyX ? this.io.x : hwyX;
     pts.push({ x: viaX, z: fromZ });
     pts.push({ x: viaX, z: toZ });
     pts.push({ x: toX, z: toZ });
     return pts;
+  }
+
+  setForkliftRoute(fl, toX, toZ) {
+    // A forklift redirected while driving (new work on the way home) keeps its current leg to the next
+    // corner, where it slows to turn anyway: a route from where it is now would ask it to turn at speed.
+    const st = this.traffic.motion.states.get(fl.id);
+    const moving = st && Math.hypot(st.vx, st.vz) > 0.05 && fl.path && fl.pathIdx < fl.path.length;
+    const via = moving ? fl.path[fl.pathIdx] : null;
+    const from = via || fl;
+    const build = (alt) => (via ? [via] : []).concat(this.buildForkliftPath(from.x, from.z, toX, toZ, alt));
+    fl.path = build(false);
+    fl.pathOptions = [fl.path, build(true)];
+    fl.pathIdx = 0;
+    fl.routeGranted = false;
+    fl.routeAisles = new Set();
+  }
+
+  // One tick of forklift travel along fl.path (step 2.5a). Returns true on arrival at the end of the path.
+  // 1. Reserve the whole route to the next stop before leaving (forklift against forklift). Blocked by a
+  //    parked forklift, try the other trunk; otherwise wait where it stands.
+  // 2. Hold the lock of every aisle the body will enter within the look-ahead; when a lock is refused,
+  //    stop STOP_SHORT before the first pose that would enter that aisle (and stay registered as its waiter,
+  //    which closes the aisle to new pickers).
+  // 3. Drive one kernel step; a stop forced by a peer is recorded as a motion wait naming that peer.
+  driveForklift(fl, speed, dt, people) {
+    const T = this.traffic;
+    // Phases whose arrival turns the body in place (lift faces the rack; home and charger face west).
+    const finalPivot = fl.phase === "to_drop" || fl.phase === "to_home" || fl.phase === "to_charger";
+    if (!fl.routeGranted) {
+      let blocker = null;
+      const options = fl.pathOptions && fl.pathOptions.length ? fl.pathOptions : [fl.path];
+      for (let i = 0; i < options.length; i++) {
+        // Never reserve a route into an aisle another forklift is in or has a route through: neither could
+        // leave past the other. A granted route claims the aisles it enters (fl.routeAisles).
+        const enters = new Set(aislesAhead(T, fl.x, fl.z, worldHeading(fl), options[i], 0, Infinity).keys());
+        let res = null;
+        for (const o of this.forklifts) {
+          if (o === fl) continue;
+          for (const aid of enters) {
+            if (o.lockedAisles.has(aid) || o.routeAisles.has(aid)) { res = { ok: false, blockedBy: o.id }; break; }
+          }
+          if (res) break;
+        }
+        res = res || T.reserveVehicleRoute(fl.id, routeShape(fl.x, fl.z, worldHeading(fl), options[i], 0, finalPivot));
+        if (res.ok) {
+          fl.path = options[i]; fl.pathIdx = 0; fl.routeGranted = true; fl.pathOptions = null; fl.routeAisles = enters;
+          break;
+        }
+        blocker = blocker || res.blockedBy;
+        const other = this.forklifts.find((f) => f.id === res.blockedBy);
+        // A holder that is driving will clear: wait for the shorter route. One standing (parked, working, or
+        // waiting itself) may not: try the other trunk.
+        if (!other || other.routeGranted) break;
+      }
+      if (!fl.routeGranted) {
+        T.motion.stop(fl.id);
+        fl.waitingAisle = null;
+        T.recordWait(fl.id, fl.x, fl.z, dt, blocker, `route reserved by ${blocker}`);
+        fl.isBlocked = true;
+        fl.blockedReason = `route reserved by ${blocker}`;
+        this.syncForkliftLocks(fl);
+        T.setVehicleHold(fl.id, routeShape(fl.x, fl.z, worldHeading(fl), [], 0));
+        return false;
+      }
+    }
+
+    const ahead = aislesAhead(T, fl.x, fl.z, worldHeading(fl), fl.path, fl.pathIdx);
+    let stopAt = Infinity, lockWait = null;
+    fl.waitingAisle = null;
+    for (const [aid, at] of [...ahead].sort((p, q) => p[1] - q[1])) {
+      if (fl.lockedAisles.has(aid)) continue;
+      const res = T.requestForkliftAisle(fl.id, aid, fl.x, fl.z, dt);
+      if (res.allowed) { fl.lockedAisles.add(aid); continue; }
+      stopAt = Math.max(0, at - STOP_SHORT);
+      lockWait = res;
+      fl.waitingAisle = aid;
+      break;
+    }
+
+    const x0 = fl.x, z0 = fl.z, h0 = fl.heading;
+    fl.lastLimiter = null;
+    if (stopAt > 0.05) {
+      const cap = stopAt < Infinity ? pointAlong(fl.x, fl.z, fl.path, fl.pathIdx, stopAt) : null;
+      while (fl.pathIdx < fl.path.length) {
+        const capped = Boolean(cap && cap.idx === fl.pathIdx);
+        const goal = capped ? cap : fl.path[fl.pathIdx];
+        const distance = Math.hypot(goal.x - fl.x, goal.z - fl.z);
+        if (distance > 0.10) {
+          const junction = !capped && distance < 2.5 && fl.pathIdx < fl.path.length - 1;
+          if (advanceVehicle(T, fl, goal, speed, dt, people, junction) && !capped) fl.pathIdx++;
+          break;
+        }
+        if (capped) break;
+        fl.pathIdx++;
+      }
+    } else {
+      T.motion.stop(fl.id);
+    }
+
+    const moved = Math.hypot(fl.x - x0, fl.z - z0) > 1e-4 || fl.heading !== h0;
+    if (lockWait) {
+      fl.isBlocked = true;
+      fl.blockedReason = lockWait.reason;
+    } else if (!moved && fl.lastLimiter && fl.pathIdx < fl.path.length) {
+      T.recordMotionWait(fl.id, fl.x, fl.z, dt, fl.lastLimiter, `yield to ${fl.lastLimiter}`);
+      // Stopped by pickers for more than FORKLIFT_CLEAR_AFTER (whichever picker limits it now): the picker
+      // that stops it is asked to clear its route.
+      fl.yieldTime = (fl.yieldTime || 0) + dt;
+      if (fl.yieldTime > FORKLIFT_CLEAR_AFTER && this.pickers.some((p) => p.id === fl.lastLimiter)) T.requestClear(fl.lastLimiter, fl.id);
+      fl.isBlocked = true;
+      fl.blockedReason = `yield to ${fl.lastLimiter}`;
+    } else {
+      T.clearWait(fl.id);
+      fl.isBlocked = false;
+      fl.blockedReason = "";
+    }
+    if (moved || lockWait) fl.yieldTime = 0;
+    this.syncForkliftLocks(fl, ahead);
+    const done = fl.pathIdx >= fl.path.length;
+    if (done) { fl.routeGranted = false; fl.routeAisles = new Set(); }
+    // On arrival the caller turns the body this same tick: keep the turn disc until the next tick's hold.
+    T.setVehicleHold(fl.id, routeShape(fl.x, fl.z, worldHeading(fl), done ? [] : fl.path, fl.pathIdx, finalPivot));
+    return done;
   }
 
   stepForklifts(dt) {
@@ -1463,31 +1614,14 @@ class WarehouseSim {
     const lowBatt = this.config.vehicleBatteryLowPct;
     const chargePerSec = this.config.vehicleChargeRatePerMin / 60;
 
-    const people = this.traffic.motion.snapshot(this.pickers.filter(p => p.active)
-      .map(({id,x,z}) => ({id,x,z})));
-    // 1. Advance active forklifts
+    // Forklifts brake for the active pickers. Not for each other: two forklifts are kept apart by their
+    // route reservations (rule 2, forkliftTraffic.js), whose shapes contain the moving body at every tick; the
+    // pedestrian braking envelope (3.28 m ahead) would stop a granted route short of a truck it clears.
+    const people = this.traffic.motion.snapshot(
+      this.pickers.filter((p) => p.active).map(({ id, x, z }) => ({ id, x, z })),
+    );
+    // 1. Advance forklifts
     for (const fl of this.forklifts) {
-      if (!fl.active) continue;
-
-      if (fl.phase === "to_charger") {
-        if (drivePath(this.traffic, fl, travelSpeed, dt, people)) {
-          fl.phase = "charging";
-          fl.heading = Math.PI;
-          fl.liftY = 0.12;
-          fl.chargingEvents++;
-          this.bus.logEvent({
-            simTime: this.simTime,
-            type: "vehicle.charging_started",
-            layer: "physical",
-            entityType: "vehicle",
-            entityId: fl.id,
-            actorId: fl.id,
-            detail: `${fl.id} docked at east charger (${fl.batteryPct.toFixed(0)}% -> 95%)`,
-          });
-        }
-        continue;
-      }
-
       if (fl.phase === "charging") {
         fl.batteryPct = Math.min(95, fl.batteryPct + chargePerSec * dt);
         if (fl.batteryPct >= 95) {
@@ -1504,50 +1638,57 @@ class WarehouseSim {
             detail: `${fl.id} charged to ${fl.batteryPct.toFixed(0)}% and returned to duty`,
           });
         }
+        this.traffic.setVehicleHold(fl.id, routeShape(fl.x, fl.z, worldHeading(fl), [], 0));
         continue;
       }
 
-      // Drain battery while actively working
-      this.drainBattery(fl, (this.config.vehicleDrainPctPerActiveHour / 3600) * dt);
+      if (!FORKLIFT_DRIVE.has(fl.phase) && fl.phase !== "lift") {
+        // Parked (idle): hold the footprint and the lock of any aisle the body is in.
+        this.syncForkliftLocks(fl);
+        this.traffic.setVehicleHold(fl.id, routeShape(fl.x, fl.z, worldHeading(fl), [], 0));
+        continue;
+      }
 
-      if (fl.phase === "to_pickup") {
-        if (drivePath(this.traffic, fl, travelSpeed, dt, people)) {
+      // Drain battery while actively working (not on the way to the charger or home)
+      if (fl.active && fl.phase !== "to_charger") this.drainBattery(fl, (this.config.vehicleDrainPctPerActiveHour / 3600) * dt);
+
+      if (FORKLIFT_DRIVE.has(fl.phase)) {
+        if (!this.driveForklift(fl, travelSpeed, dt, people)) continue;
+        if (fl.phase === "to_charger") {
+          fl.phase = "charging";
+          this.turnForklift(fl, Math.PI);
+          fl.liftY = 0.12;
+          fl.chargingEvents++;
+          this.bus.logEvent({
+            simTime: this.simTime,
+            type: "vehicle.charging_started",
+            layer: "physical",
+            entityType: "vehicle",
+            entityId: fl.id,
+            actorId: fl.id,
+            detail: `${fl.id} docked at east charger (${fl.batteryPct.toFixed(0)}% -> 95%)`,
+          });
+        } else if (fl.phase === "to_home") {
+          fl.phase = "idle";
+          this.turnForklift(fl, Math.PI);
+        } else if (fl.phase === "to_pickup") {
           fl.carrying = fl.service === "putaway" ? "pallet" : "case";
           if (fl.pallet) fl.pallet.status = "in_transit";
-          fl.phase = "wait_aisle";
+          fl.phase = "to_drop";
+          fl.pickupAisleId = null;
           fl.elapsed = 0;
-        }
-        continue;
-      }
-
-      if (fl.phase === "wait_aisle") {
-        if (fl.aisleId) {
-          const res = this.traffic.requestForkliftAisle(fl.id, fl.aisleId, fl.x, fl.z, dt);
-          if (!res.allowed) {
-            fl.isBlocked = true;
-            fl.blockedReason = res.reason;
-            continue;
-          }
-          fl.lockedAisles.add(fl.aisleId);
-        }
-        fl.isBlocked = false;
-        fl.blockedReason = "";
-        fl.phase = "to_drop";
-        fl.path = this.buildForkliftPath(fl.x, fl.z, fl.destX, fl.destZ);
-        fl.pathIdx = 0;
-        continue;
-      }
-
-      if (fl.phase === "to_drop") {
-        if (drivePath(this.traffic, fl, travelSpeed, dt, people)) {
+          this.setForkliftRoute(fl, fl.destX, fl.destZ);
+        } else if (fl.phase === "to_drop") {
           fl.phase = "lift";
           fl.elapsed = 0;
-          fl.heading = fl.destFacing < 0 ? Math.PI / 2 : -Math.PI / 2;
+          this.turnForklift(fl, fl.destFacing < 0 ? Math.PI / 2 : -Math.PI / 2);
         }
         continue;
       }
 
       if (fl.phase === "lift") {
+        // Facing the rack; it turns back out on this spot, so it keeps its turn disc.
+        this.traffic.setVehicleHold(fl.id, routeShape(fl.x, fl.z, worldHeading(fl), [], 0, true));
         fl.elapsed += dt;
         const t = Math.min(1, fl.elapsed / fl.duration);
         const liftPeak = fl.targetLiftY;
@@ -1611,7 +1752,7 @@ class WarehouseSim {
         if (this.callbacks.onStockSync) for (const loc of syncedLocs) this.callbacks.onStockSync(loc);
 
         this.drainBattery(fl, this.config.vehicleDrainPctPerTrip);
-        this.releaseForkliftLocks(fl);
+        this.syncForkliftLocks(fl); // keeps the lock of the aisle it still stands in until it drives out
         fl.active = false;
         fl.service = null;
         fl.phase = "idle";
@@ -1634,8 +1775,7 @@ class WarehouseSim {
         fl.active = true;
         fl.service = "charge";
         fl.phase = "to_charger";
-        fl.path = this.buildForkliftPath(fl.x, fl.z, slot.x, slot.z);
-        fl.pathIdx = 0;
+        this.setForkliftRoute(fl, slot.x, slot.z);
         this.bus.sendMessage({
           simTime: this.simTime,
           fromActor: this.supervisor.id,
@@ -1656,8 +1796,15 @@ class WarehouseSim {
         }
       }
 
+      // Aisle-exclusive dispatch: no task whose pickup or drop aisle another forklift is in or is bound for.
+      // A forklift cannot pass another inside an aisle, so two trucks working one aisle, or each bound for
+      // the aisle the other stands in, could only wait for each other.
+      const busy = this.forkliftBusyAisles(fl);
+      const free = (x, z) => { const a = this.traffic.classify(x, z).aisleId; return !a || !busy.has(a); };
+      const palletFree = (p) => free(p.x, p.z) && free(p.targetLoc.sx, this.T.z(p.targetLoc.aisleY));
+
       // Priority B: Urgent face-only put-away from Staging (interleaved first)
-      const faceIdx = this.putawayQueue.findIndex((p) => p.isFaceOnly);
+      const faceIdx = this.putawayQueue.findIndex((p) => p.isFaceOnly && palletFree(p));
       if (faceIdx >= 0) {
         const pal = this.putawayQueue.splice(faceIdx, 1)[0];
         this.assignPutaway(fl, pal);
@@ -1666,8 +1813,9 @@ class WarehouseSim {
 
       // Priority C: Ready Staging put-away to L3-4 reserve (interleave with replenish so Staging drains!)
       const hasUrgentReplenish = this.replenishQueue.some((t) => t.source.qty > 0 && t.target.qty === 0);
-      if (this.putawayQueue.length && (!hasUrgentReplenish || fl.index === 1)) {
-        const pal = this.putawayQueue.shift();
+      const palIdx = this.putawayQueue.findIndex((p) => palletFree(p));
+      if (palIdx >= 0 && (!hasUrgentReplenish || fl.index === 1)) {
+        const pal = this.putawayQueue.splice(palIdx, 1)[0];
         this.assignPutaway(fl, pal);
         continue;
       }
@@ -1675,7 +1823,9 @@ class WarehouseSim {
       // Priority D: Real demand-driven aisle-batched replenishment trips
       if (!this.replenishQueue.length) continue;
       const batches = batchReplenishTasks(this.replenishQueue);
-      const chosen = pickingNow ? batches.find((b) => b.every((t) => t.source.qty > 0)) : batches[0];
+      const batchFree = (b) => free(b[0].source.loc.sx, this.T.z(b[0].source.loc.aisleY)) &&
+        free(b[0].target.loc.sx, this.T.z(b[0].target.loc.aisleY));
+      const chosen = pickingNow ? batches.find((b) => b.every((t) => t.source.qty > 0) && batchFree(b)) : batches.find(batchFree);
       if (!chosen) continue;
 
       const chosenSet = new Set(chosen);
@@ -1698,12 +1848,44 @@ class WarehouseSim {
         duration: 5.5 + (chosen.length - 1) * 1.8,
       });
     }
+
+    // 3. A forklift with no work parks at its home bay (the charger slot it started from) instead of standing
+    //    in the aisle of its last drop, where it would keep that aisle locked. New work redirects it at once.
+    for (const fl of this.forklifts) {
+      if (fl.active || fl.phase !== "idle") continue;
+      const home = this.anchors.chargerSlots[fl.index % this.anchors.chargerSlots.length];
+      if (Math.hypot(home.x - fl.x, home.z - fl.z) < 0.2) continue;
+      fl.phase = "to_home";
+      this.setForkliftRoute(fl, home.x, home.z);
+    }
   }
 
   drainBattery(fl, pct) {
     const next = Math.max(5, fl.batteryPct - pct); // 5 % floor: BMS cut-off
     fl.energyUsedPct += fl.batteryPct - next;
     fl.batteryPct = next;
+  }
+
+  // Turn a forklift in place on arrival (charger, home, facing the rack). The motion kernel keeps its own
+  // heading; it must turn too, or the next departure starts from the old heading.
+  turnForklift(fl, heading) {
+    fl.heading = heading;
+    this.traffic.motion.state(fl.id).heading = -heading;
+  }
+
+  // Aisles other forklifts are in, or will pick up or drop in on their current task.
+  forkliftBusyAisles(fl) {
+    const busy = new Set();
+    for (const o of this.forklifts) {
+      if (o === fl) continue;
+      for (const a of o.lockedAisles) busy.add(a);
+      for (const a of o.routeAisles) busy.add(a);
+      if (o.active && o.phase !== "to_charger" && o.phase !== "charging") {
+        if (o.pickupAisleId) busy.add(o.pickupAisleId);
+        if (o.aisleId) busy.add(o.aisleId);
+      }
+    }
+    return busy;
   }
 
   // Send an idle forklift to pick up at (pickupX, pickupZ) and work at rack location `loc`.
@@ -1713,14 +1895,14 @@ class WarehouseSim {
     fl.service = service;
     fl.phase = "to_pickup";
     fl.aisleId = this.traffic.classify(loc.sx, destZ).aisleId;
+    fl.pickupAisleId = this.traffic.classify(pickupX, pickupZ).aisleId || null;
     fl.tasks = tasks;
     fl.pallet = pallet;
     fl.destX = loc.sx;
     fl.destZ = destZ;
     fl.destFacing = loc.facing || 1;
     fl.targetLiftY = liftY;
-    fl.path = this.buildForkliftPath(fl.x, fl.z, pickupX, pickupZ);
-    fl.pathIdx = 0;
+    this.setForkliftRoute(fl, pickupX, pickupZ);
     fl.elapsed = 0;
     fl.duration = duration;
   }
@@ -1824,6 +2006,21 @@ class WarehouseSim {
     return true;
   }
 
+  // After an allowed step: a picker the motion kernel left standing (no move, no turn) because a peer capped
+  // its speed records a motion wait naming that peer (TrafficGrid.recordMotionWait); time stays booked as
+  // travel, as before, so the wait % KPI keeps its meaning. Otherwise its wait is cleared.
+  noteMotionStop(p, m, dt) {
+    const stood = Math.hypot(m.nx - p.x, m.nz - p.z) < 1e-4 && -m.heading === p.heading;
+    if (stood && m.limiter) {
+      this.traffic.recordMotionWait(p.id, p.x, p.z, dt, m.limiter, `yield to ${m.limiter}`);
+      p.isBlocked = true;
+      p.blockedReason = `yield to ${m.limiter}`;
+    } else {
+      p.isBlocked = false;
+      p.blockedReason = "";
+    }
+  }
+
   stepPickers(dt) {
     const nPickers = this.pickerCount;
     const motionStates = this.traffic.motion.states;
@@ -1845,11 +2042,10 @@ class WarehouseSim {
         });
       }
     }
+    // Every forklift is a peer, parked ones included (a stopped vehicle is still in the way).
     for (let i = 0; i < this.forklifts.length; i++) {
       const a = this.forklifts[i];
-      if (a.active && a.phase !== "setup" && a.phase !== "break" && a.phase !== "idle" && a.phase !== "off_shift") {
-        peerList.push({ id: a.id, x: a.x, z: a.z, path: a.path, load: 2, turning: false, offRoute: false });
-      }
+      peerList.push({ id: a.id, x: a.x, z: a.z, path: a.path, pathIdx: a.pathIdx, load: 2, turning: false, offRoute: false });
     }
     for (let i = 0; i < nPickers; i++) {
       const a = this.pickers[i];
@@ -1904,6 +2100,16 @@ class WarehouseSim {
         const rdist = Math.hypot(rwp.x - p.x, rwp.z - p.z);
         const returnSpeed = (this.config.walkSpeedTrolley || WALK_SPEED) * p.walkFactor;
         const m = this.traffic.walk(p.id, p.x, p.z, rwp, peers, dt, returnSpeed, false, p.returnWaypoints, p.returnStep, { load: 0 });
+        if (m.yielding) {
+          // Stepping aside for a forklift (routeStep refuge): a named wait, as on the way out.
+          const moved = Math.hypot(m.nx - p.x, m.nz - p.z);
+          p.x = m.nx; p.z = m.nz; p.heading = -m.heading;
+          p.stride += moved; p.walkedDistance += moved;
+          p.isBlocked = moved < 1e-5;
+          p.blockedReason = this.traffic.waitState.get(p.id).reason;
+          this.timeSplit.wait += dt;
+          continue;
+        }
         const stepRes = this.traffic.tryStepPicker(p.id, p.x, p.z, m.nx, m.nz, null, 0, dt, { hasTrolley: false });
         if (!stepRes.allowed) {
           this.traffic.motion.stop(p.id);
@@ -1912,8 +2118,7 @@ class WarehouseSim {
           this.timeSplit.wait += dt;
           continue;
         }
-        p.isBlocked = false;
-        p.blockedReason = "";
+        this.noteMotionStop(p, m, dt);
         this.timeSplit.travel += dt;
         p.heading = -m.heading;
         const moved = Math.hypot(m.nx - p.x, m.nz - p.z);
@@ -2076,12 +2281,12 @@ class WarehouseSim {
         const drop = this.traffic.packingQueueSpot(Math.max(0, qIdx));
         if (Math.hypot(drop.x-p.x, drop.z-p.z) > .08) {
           const m = this.traffic.walk(p.id, p.x, p.z, drop, peers, dt, WALK_SPEED, true);
+          this.noteMotionStop(p, m, dt);
           p.x = m.nx;
           p.z = m.nz;
           p.heading = -m.heading;
           p.stride += m.travel;
           p.walkedDistance += m.travel;
-          p.isBlocked = false;
           this.timeSplit.travel += dt;
           continue;
         }
@@ -2209,10 +2414,11 @@ class WarehouseSim {
         const diff = Math.atan2(stSelf.uz, stSelf.ux) - (stSelf.heading ?? 0);
         selfTurning = Math.abs(Math.atan2(Math.sin(diff), Math.cos(diff))) > 0.25;
       }
-      const {nx, nz, travel, heading, yielding, stoppedBehind} = this.traffic.walk(
+      const walked = this.traffic.walk(
         p.id, p.x, p.z, wp, peers, dt, effectiveSpeed, false, p.waypoints, p.step,
         { load: p.stopCursor > 0 ? 2 : 1, turning: selfTurning }
       );
+      const { nx, nz, travel, heading, yielding, stoppedBehind } = walked;
       p.park = this.traffic.motion.state(p.id).park;
       p.heading = -heading;
       if (yielding) {
@@ -2248,8 +2454,7 @@ class WarehouseSim {
         continue;
       }
 
-      p.isBlocked = false;
-      p.blockedReason = "";
+      this.noteMotionStop(p, walked, dt);
       p.stalledSeconds = 0;
       this.timeSplit.travel += dt;
       const moved = Math.hypot(nx - p.x, nz - p.z);

@@ -12,6 +12,8 @@ const PERSONAL_SPACE = .55;
 const SEPARATION = 2 * .28 + PERSONAL_SPACE;
 const CLEARANCE = 1.25;
 const PITCH = 1.18;
+// Speed floor a right-of-way grant leaves against the named peer (step 2.5a, C: a slow creep).
+const ROW_CRAWL = .35;
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 const angle = a => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -115,7 +117,15 @@ class Movement {
     if (a.junction && !s.junction) this.horns += Number(!!vehicle);
     s.junction = a.junction;
     let lane = 0, bend = 0, spacing = 0, activeOvertakeId = null, stoppedBehind = null;
+    // limiter: the peer that last lowered the speed cap, i.e. the binding one; reported when the agent
+    // ends up standing so every stop names what it waits for. A right-of-way grant from the deadlock
+    // guard (TrafficGrid.grantRightOfWay) lets this walker creep past one named peer for a few seconds:
+    // that peer may not cap its speed below ROW_CRAWL, but lateral avoidance still applies.
+    let limiter = null;
+    const row = s.row && s.clock < s.row.until ? s.row : null;
     for (const b of peers) {
+      const capBefore = speed;
+      try {
       if (b.id === a.id || b.active === false) continue;
       if (b.offRoute && !a.inStaging) continue;
       const x = b.x - a.x, z = b.z - a.z;
@@ -248,6 +258,12 @@ class Movement {
         speed = Math.min(speed, Math.max(0, pace-relative + (along-gap)*.8));
       } else continue;
       s.ttc = Math.min(s.ttc,t);
+      } finally {
+        if (speed < capBefore) {
+          if (row && b.id === row.id && !vehicle && !b.vehicle) speed = Math.max(speed, Math.min(capBefore, ROW_CRAWL));
+          else limiter = b.id;
+        }
+      }
     }
     if (activeOvertakeId && s.overtaking !== activeOvertakeId) this.overtakes++;
     s.overtaking = activeOvertakeId;
@@ -302,7 +318,7 @@ class Movement {
     s.heading = Math.round(s.heading*1e10)/1e10;
     s.vx = Math.round(v*Math.cos(s.heading)*1e10)/1e10;
     s.vz = Math.round(v*Math.sin(s.heading)*1e10)/1e10;
-    return { nx: a.x+s.vx*dt, nz: a.z+s.vz*dt, travel: v*dt, heading:s.heading, ttc:s.ttc, stoppedBehind };
+    return { nx: a.x+s.vx*dt, nz: a.z+s.vz*dt, travel: v*dt, heading:s.heading, ttc:s.ttc, stoppedBehind, limiter };
   }
 }
 
