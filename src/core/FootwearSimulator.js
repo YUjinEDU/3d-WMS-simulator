@@ -12,6 +12,7 @@ import { buildRacks } from "./footwear/racks";
 import { buildBuilding, WALL_H } from "./footwear/building";
 import NavigationControls from "./footwear/NavigationControls";
 import StockRacks from "./footwear/StockRacks";
+import AgentMarkers from "./footwear/AgentMarkers";
 import { createInventory, totals } from "./footwear/inventory";
 import { hashString, disposeObject } from "./footwear/util3d";
 
@@ -31,6 +32,7 @@ const KRAFT = "#b88b58";
 class FootwearSimulator extends Simulator {
   constructor({ containerId, data, meta }) {
     super({ containerId, data, size: null });
+    this.renderer.forceContextLoss();
     this.renderer.dispose();
     this.renderer = new WebGLRenderer({ antialias: true });
     this.meta = meta;
@@ -76,22 +78,24 @@ class FootwearSimulator extends Simulator {
       bounds: this.building.bounds,
       colliders: [...this.racks.colliders, ...this.building.colliders],
       onModeChange: (mode, locked) => this.updateHud(mode, locked),
+      onFollowChange: (agent, style) => this.updateFollowHud(agent, style),
     });
     this.controls = this.nav.orbit;
     this.presets = this.computePresets();
     this.goPreset(1);
 
+    this.agentMarkers = new AgentMarkers(this.scene);
     this.createTooltip();
     this.createHud();
     this.drawMap = setupWorkspace(this);
     this.controls.addEventListener("start", () => { this.flight = null; });
     window.addEventListener("keydown", e => {
-      if (/^(Key[WASDFQE]|Arrow)/.test(e.code)) this.flight = null;
+      if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+      if (/^(Key[WASDFQET]|Arrow)/.test(e.code)) this.flight = null;
     });
     this.onResize = () => {
       const w = this.container.clientWidth, h = this.container.clientHeight;
-      this.camera.aspect = w / h;
-      this.camera.updateProjectionMatrix();
+      this.nav.resize(w, h);
       r.setSize(w, h);
       this.hoverDirty = true;
     };
@@ -171,7 +175,9 @@ class FootwearSimulator extends Simulator {
   }
 
   flyTo(pos, target) {
+    this.nav.clearFollow();
     this.nav.setMode("orbit");
+    this.camera = this.nav.activeCamera;
     this.flight = { from: this.camera.position.clone(), pivot: this.nav.target.clone(), pos, target, start: performance.now() };
     this.mouse = null;
     this.hoverDirty = true;
@@ -303,6 +309,14 @@ class FootwearSimulator extends Simulator {
       const hit = this.hitAt(event);
       if (hit) this.inspectLocation(hit.loc);
     });
+    let clickDown = null;
+    canvas.addEventListener("pointerdown", (e) => { clickDown = e; });
+    canvas.addEventListener("click", (e) => {
+      if (this.selecting || this.nav.mode === "walk" || !clickDown) return;
+      if (Math.hypot(e.clientX - clickDown.clientX, e.clientY - clickDown.clientY) > 5) return;
+      const agent = this.hitAgentAt(e);
+      if (agent) this.followAgent(agent.id);
+    });
     this.controls.addEventListener("change", () => { this.hoverDirty = true; });
     canvas.addEventListener("mouseleave", () => { this.mouse = null; this.hoverDirty = true; });
   }
@@ -393,6 +407,69 @@ class FootwearSimulator extends Simulator {
     tip.style.top = Math.max(0, Math.min(parseFloat(tip.style.top), this.container.clientHeight - tip.offsetHeight - 8)) + "px";
   }
 
+  hitAgentAt(event) {
+    if (!this.timeline) return null;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const ndc = new Vector2(
+      ((event.clientX - rect.left) / rect.width) * 2 - 1,
+      -((event.clientY - rect.top) / rect.height) * 2 + 1
+    );
+    this.raycaster.setFromCamera(ndc, this.camera);
+    this.raycaster.far = 300;
+    const agents = this.timeline.getAgents().filter((a) => a.active || a.visible !== false);
+    // 1. Check overhead badges in Top-View first
+    if (this.agentMarkers && this.agentMarkers.group.visible) {
+      const hits = this.raycaster.intersectObjects(this.agentMarkers.pickableMeshes(), false);
+      if (hits.length) {
+        const aid = hits[0].object.userData.agentId;
+        const found = agents.find((a) => a.id === aid);
+        if (found) return found;
+      }
+    }
+    // 2. Check 3D agent bounding boxes (picker + trolley, forklift, packer)
+    const box = new Box3(), pt = new Vector3();
+    let best = null, bestDist = Infinity;
+    for (const a of agents) {
+      const r = a.kind === "forklift" ? 1.4 : 0.95;
+      box.setFromCenterAndSize(pt.set(a.pos.x, 1.0, a.pos.z), new Vector3(r * 2, 2.2, r * 2));
+      if (this.raycaster.ray.intersectBox(box, pt)) {
+        const d = pt.distanceToSquared(this.camera.position);
+        if (d < bestDist) { bestDist = d; best = a; }
+      }
+    }
+    return best;
+  }
+
+  followAgent(agentId, style) {
+    if (!this.timeline) return;
+    const agents = this.timeline.getAgents();
+    const target = agents.find((a) => a.id === agentId) || agents.find((a) => a.active) || agents[0];
+    if (!target) return;
+    this.flight = null;
+    this.nav.setFollow(target, style || this.nav.followStyle || "shoulder");
+    this.camera = this.nav.activeCamera;
+    this.applyStyle();
+    this.hoverDirty = true;
+  }
+
+  cycleFollowAgent() {
+    if (!this.timeline) return;
+    const all = this.timeline.getAgents();
+    const candidates = all.filter((a) => a.active || a.id === "P1" || a.id === "PK");
+    if (!candidates.length) return;
+    const curId = this.nav.followAgent?.id;
+    const idx = curId ? candidates.findIndex((a) => a.id === curId) : -1;
+    const next = candidates[(idx + 1) % candidates.length];
+    this.followAgent(next.id);
+  }
+
+  cycleFollowStyle() {
+    if (!this.nav.followAgent) { this.cycleFollowAgent(); return; }
+    const order = ["shoulder", "behind", "top"];
+    const next = order[(order.indexOf(this.nav.followStyle) + 1) % order.length];
+    this.followAgent(this.nav.followAgent.id, next);
+  }
+
   // ---------- HUD: navigation buttons and help ----------
   createHud() {
     const hud = document.createElement("div");
@@ -400,12 +477,16 @@ class FootwearSimulator extends Simulator {
     hud.innerHTML =
       `<div class="fw_buttons">` +
       `<button data-act="walk">Walk (F)</button>` +
+      `<button data-act="top">Top View (T)</button>` +
+      `<button data-act="follow">Follow (V)</button>` +
+      `<button data-act="follow-style" style="display:none">Cam: Shoulder (C)</button>` +
       Object.entries(this.presets).map(([n, p]) => `<button data-preset="${n}">${n} ${p.label}</button>`).join("") +
       `<button data-act="help">? Help (H)</button></div>` +
       `<div class="fw_help">` +
       `<p><b>Orbit</b>: left-drag rotate · right-drag pan · wheel zoom · WASD/arrows move · Q/E down/up · Shift faster</p>` +
-      `<p><b>Walk</b> (F): mouse looks (click to capture, Esc releases; or drag) · WASD walk · Shift run · Q/E lower/raise eye · F back to orbit</p>` +
-      `<p><b>1-4</b>: viewpoints · hover for details or double-click a location to inspect it</p></div>`;
+      `<p><b>Top View</b> (T): orthographic plan view with faded upper racks &amp; agent badges · drag pan · wheel zoom · WASD pan</p>` +
+      `<p><b>Follow</b> (V or click an agent): tracks picker/forklift/packer · mouse orbits · C cycles Shoulder/Behind/Top · Esc or WASD exits</p>` +
+      `<p><b>Walk</b> (F): first-person walk · <b>1-4</b>: viewpoints · hover or double-click a location to inspect</p></div>`;
     this.container.appendChild(hud);
     this.hud = hud;
     this.crosshair = document.createElement("div");
@@ -414,6 +495,9 @@ class FootwearSimulator extends Simulator {
     this.walkHint = document.createElement("div");
     this.walkHint.className = "fw_walkhint";
     this.container.appendChild(this.walkHint);
+    this.followHint = document.createElement("div");
+    this.followHint.className = "fw_walkhint";
+    this.container.appendChild(this.followHint);
 
     const toggleHelp = () => {
       clearTimeout(this.helpTimeout);
@@ -423,19 +507,34 @@ class FootwearSimulator extends Simulator {
       const b = e.target.closest("button");
       if (!b) return;
       if (b.dataset.preset) this.goPreset(Number(b.dataset.preset));
-      if (b.dataset.act === "walk") this.nav.setMode(this.nav.mode === "walk" ? "orbit" : "walk");
+      if (b.dataset.act === "walk") {
+        this.nav.clearFollow();
+        this.nav.setMode(this.nav.mode === "walk" ? "orbit" : "walk");
+      }
+      if (b.dataset.act === "top") {
+        this.nav.clearFollow();
+        this.nav.setMode(this.nav.mode === "top" ? "orbit" : "top");
+      }
+      if (b.dataset.act === "follow") this.cycleFollowAgent();
+      if (b.dataset.act === "follow-style") this.cycleFollowStyle();
       if (b.dataset.act === "help") toggleHelp();
-      b.blur(); // keep keyboard focus on the scene
+      b.blur();
     });
     this.onHudKey = (e) => {
       if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
       if (/^Digit[1-4]$/.test(e.code)) this.goPreset(Number(e.code.slice(5)));
+      if (e.code === "KeyV" && !e.repeat) this.cycleFollowAgent();
+      if (e.code === "KeyC" && !e.repeat && this.nav.followAgent) this.cycleFollowStyle();
       if (e.code === "KeyH" && !e.repeat) toggleHelp();
     };
     window.addEventListener("keydown", this.onHudKey);
-    if (!sessionStorage.getItem("fwHelpSeen")) {
+    let helpSeen = false;
+    try {
+      helpSeen = Boolean(sessionStorage.getItem("fwHelpSeen"));
+      if (!helpSeen) sessionStorage.setItem("fwHelpSeen", "1");
+    } catch (err) { /* sandboxed storage unavailable */ }
+    if (!helpSeen) {
       hud.classList.add("show_help");
-      sessionStorage.setItem("fwHelpSeen", "1");
       this.helpTimeout = setTimeout(() => hud.classList.remove("show_help"), 6500);
     }
     this.updateHud("orbit", false);
@@ -443,13 +542,45 @@ class FootwearSimulator extends Simulator {
 
   updateHud(mode, locked) {
     if (!this.hud) return;
+    this.camera = this.nav.activeCamera;
     const walk = mode === "walk";
+    const top = mode === "top";
     this.hud.querySelector('[data-act="walk"]').textContent = walk ? "Orbit (F)" : "Walk (F)";
+    const topBtn = this.hud.querySelector('[data-act="top"]');
+    if (topBtn) {
+      topBtn.textContent = top ? "3D View (T)" : "Top View (T)";
+      topBtn.style.background = top ? "#006e68" : "";
+      topBtn.style.color = top ? "#ffffff" : "";
+    }
     this.crosshair.style.display = walk ? "block" : "none";
     this.walkHint.style.display = walk ? "block" : "none";
     this.walkHint.textContent = locked
       ? "Walking · mouse looks around · Esc releases the mouse · F returns to orbit"
       : "Walking · click (or drag) on the view to look around · WASD to move · F returns to orbit";
+    if (this.stock) this.applyStyle();
+    this.hoverDirty = true;
+  }
+
+  updateFollowHud(agent, style) {
+    if (!this.hud) return;
+    const fBtn = this.hud.querySelector('[data-act="follow"]');
+    const sBtn = this.hud.querySelector('[data-act="follow-style"]');
+    const labelMap = { shoulder: "Shoulder", behind: "Behind", top: "Top" };
+    if (agent) {
+      fBtn.textContent = `Following ${agent.id} (V)`;
+      fBtn.style.background = "#006e68";
+      fBtn.style.color = "#ffffff";
+      sBtn.style.display = "";
+      sBtn.textContent = `Cam: ${labelMap[style] || style} (C)`;
+      this.followHint.style.display = "block";
+      this.followHint.textContent = `${agent.label} · ${agent.statusText} · [${labelMap[style] || style}] (V next · C cam · Esc exit)`;
+    } else {
+      fBtn.textContent = "Follow (V)";
+      fBtn.style.background = "";
+      fBtn.style.color = "";
+      sBtn.style.display = "none";
+      this.followHint.style.display = "none";
+    }
     this.hoverDirty = true;
   }
 
@@ -467,10 +598,33 @@ class FootwearSimulator extends Simulator {
     }
     this.nav.update(dt);
     this.timeline.update(dt);
-    this.building.ceiling.visible = this.camera.position.y < WALL_H - 0.2;
+
+    const agents = this.timeline.getAgents();
+    if (this.nav.followAgent) {
+      const fresh = agents.find((a) => a.id === this.nav.followAgent.id);
+      if (fresh) {
+        this.nav.updateFollow(dt, fresh);
+        const labelMap = { shoulder: "Shoulder", behind: "Behind", top: "Top" };
+        this.followHint.textContent = `${fresh.label} · ${fresh.statusText} · [${labelMap[this.nav.followStyle] || this.nav.followStyle}] (V next · C cam · Esc exit)`;
+      }
+    }
+
+    this.camera = this.nav.activeCamera;
+    const isTop = this.nav.mode === "top";
+    this.building.ceiling.visible = !isTop && this.camera.position.y < WALL_H - 0.2;
+
+    if (this.agentMarkers) {
+      const badgeScale = isTop ? Math.max(0.85, Math.min(2.1, this.nav.topHalfH / 18)) : 1.0;
+      this.agentMarkers.update(agents, isTop, badgeScale);
+    }
+
+    if (this.nav.dirty) {
+      this.nav.dirty = false;
+      this.hoverDirty = true;
+    }
     // OrbitControls emits change on pan, rotation, presets and zoom.
     // A stationary overview needs no continuous GPU work.
-    if (this.nav.mode === "walk" || this.hoverDirty || this.renderer.shadowMap.needsUpdate) {
+    if (this.nav.mode === "walk" || this.nav.followAgent || this.hoverDirty || this.renderer.shadowMap.needsUpdate) {
       this.stock.cull(this.camera);
       this.drawMap();
       this.updateHover();

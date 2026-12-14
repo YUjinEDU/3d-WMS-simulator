@@ -59,10 +59,23 @@ class Manager {
     depotSelectionScene.style.display = "none";
     this.selectedDepotId = selectedDepotId;
 
-    this.toggleLoading()
-    await this.initSimulation();
-    this.setDepotId(selectedDepotId);
-    this.toggleLoading()
+    this.toggleLoading();
+    try {
+      await this.initSimulation();
+      this.setDepotId(selectedDepotId);
+    } catch (error) {
+      console.error(error);
+      const loading = document.querySelector("#Loading p");
+      if (loading) loading.textContent = "Loading...";
+      if (this.simulationScene) {
+        this.simulationScene.style.display = "none";
+        this.simulationScene.classList.remove("footwear");
+      }
+      depotSelectionScene.style.display = "flex";
+      alert(error && error.message ? error.message : "Failed to load depot simulation.");
+    } finally {
+      this.toggleLoading();
+    }
   }
 
   resetSelectedFilters() {
@@ -97,6 +110,9 @@ class Manager {
     const loading = document.querySelector("#Loading p");
     if (this.selectedDepotId.startsWith("FOOTWEAR-")) loading.textContent = "Loading location data...";
     const layout = await this.dataController.getLayout(this.selectedDepotId);
+    if (!layout) {
+      throw new Error(`Could not load layout for ${this.selectedDepotId}.`);
+    }
     if (layout.layoutType === "footwear") {
       this.simulationScene.classList.add("footwear");
       loading.textContent = "Loading order waves...";
@@ -182,7 +198,7 @@ class Manager {
       `<p class="coverage">${coverage}</p>` +
       `<details><summary>Data and assumptions</summary>` +
       `<p>Each location has 18 reference/size entries. Quantities are synthetic. Physical limits follow the CAD rack elevation: 36 shoe boxes (3 across, 6 high, 2 deep) per pick location and 28 cases (7 across, 4 high) per reserve face. Waves use the earliest order time and match reference and size to the selected strategy.</p>` +
-      `<p>Aisle codes identify rows and may share a physical aisle. Positions are calibrated to the dataset CAD drawing (Full layout.dwg): double-faced racks 1.52 m deep, 3.0 m pitch, 1.47 m aisles. Equipment and staging are illustrative. K-23-40 is shown on inferred level 4 because its source Z3 duplicates K-23-30.</p>` +
+      `<p>Aisle codes identify rows and may share a physical aisle. Positions are calibrated to the dataset CAD drawing (Full layout.dwg): double-faced racks 1.52 m deep, 3.0 m pitch, 1.47 m aisles. Packing benches, consolidation/cartonization, equipment and staging are illustrative (the CAD hall is open east of the racks; order groupings use Customer_Order.csv). K-23-40 is shown on inferred level 4 because its source Z3 duplicates K-23-30.</p>` +
       `<p class="source">Data: ${layout.meta.source}</p></details>`;
     this.depotInfoContainer.appendChild(legend);
 

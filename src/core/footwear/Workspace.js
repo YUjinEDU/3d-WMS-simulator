@@ -76,12 +76,25 @@ export function setupWorkspace(w) {
       ctx.beginPath(); ctx.arc(x(p.x), z(p.z), 8, 0, Math.PI * 2); ctx.fill();
     }
     const pos = w.camera.position;
-    w.camera.getWorldDirection(direction);
-    ctx.save();
-    ctx.translate(Math.max(10, Math.min(330, x(pos.x))), Math.max(12, Math.min(348, z(pos.z))));
-    ctx.rotate(Math.atan2(direction.x, -direction.z));
-    ctx.fillStyle = "#0069da";
-    ctx.beginPath(); ctx.moveTo(0, -13); ctx.lineTo(10, 10); ctx.lineTo(0, 6); ctx.lineTo(-10, 10); ctx.fill();
-    ctx.restore();
+    if (w.camera.isOrthographicCamera) {
+      const cx = x(pos.x), cz = z(pos.z);
+      const rw = (w.camera.right - w.camera.left) * scale;
+      const rh = (w.camera.top - w.camera.bottom) * scale;
+      ctx.save();
+      ctx.strokeStyle = "#0069da";
+      ctx.fillStyle = "rgba(0, 105, 218, 0.12)";
+      ctx.lineWidth = 2.5;
+      ctx.fillRect(cx - rw / 2, cz - rh / 2, rw, rh);
+      ctx.strokeRect(cx - rw / 2, cz - rh / 2, rw, rh);
+      ctx.restore();
+    } else {
+      w.camera.getWorldDirection(direction);
+      ctx.save();
+      ctx.translate(Math.max(10, Math.min(330, x(pos.x))), Math.max(12, Math.min(348, z(pos.z))));
+      ctx.rotate(Math.atan2(direction.x, -direction.z));
+      ctx.fillStyle = "#0069da";
+      ctx.beginPath(); ctx.moveTo(0, -13); ctx.lineTo(10, 10); ctx.lineTo(0, 6); ctx.lineTo(-10, 10); ctx.fill();
+      ctx.restore();
+    }
   };
 }

@@ -1,22 +1,25 @@
-// Keyboard + mouse navigation with two modes.
+// Keyboard + mouse navigation with three modes + agent Follow tracking:
 //  Orbit (default): mouse drag rotates, right-drag pans, wheel zooms (OrbitControls);
 //                   WASD / arrows move camera and target together, Q/E down/up, Shift faster.
-//  Walk (F):        first-person at eye height. Mouse looks around (pointer lock, or drag when
-//                   pointer lock is unavailable), WASD walks, Shift runs, Q/E lowers/raises the eye
-//                   (e.g. to inspect levels 3-4), collisions with racks, walls and props.
-import { Euler, Vector3 } from "three";
+//  Walk (F):        first-person at eye height with rack/wall/prop collisions.
+//  Top (T):         orthographic top-down view looking straight down (north up);
+//                   mouse drag pans, wheel zooms, WASD/arrows pan, Q/E zoom.
+//  Follow (V / click): smoothly tracks a picker/forklift/packer in shoulder, behind, or top-follow
+//                      style; mouse orbits/zooms freely around the agent; Esc or WASD exits follow.
+import { Euler, OrthographicCamera, Vector3 } from "three";
 import { OrbitControls } from "../../lib/OrbitControls.js";
 
 const EYE = 1.65;
 const RADIUS = 0.3;
 
 export default class NavigationControls {
-  constructor(camera, dom, { colliders = [], bounds, onModeChange = () => {} } = {}) {
-    this.camera = camera;
+  constructor(camera, dom, { colliders = [], bounds, onModeChange = () => {}, onFollowChange = () => {} } = {}) {
+    this.camera = camera; // perspective camera (orbit / walk / shoulder / behind)
     this.dom = dom;
     this.colliders = colliders;
     this.bounds = bounds;
     this.onModeChange = onModeChange;
+    this.onFollowChange = onFollowChange;
     this.mode = "orbit";
     this.keys = new Set();
     this.velocity = new Vector3();
@@ -24,18 +27,65 @@ export default class NavigationControls {
     this.pitch = 0;
     this.eye = EYE;
 
+    // Orthographic camera for Top-View & Top-Follow
+    const aspect = (dom.clientWidth || 1400) / Math.max(1, dom.clientHeight || 900);
+    const spanZ = bounds ? (bounds.south - bounds.north) : 70;
+    const spanX = bounds ? (bounds.east - bounds.west) : 70;
+    this.topCenter = new Vector3(
+      bounds ? (bounds.west + bounds.east) / 2 : 0,
+      0,
+      bounds ? (bounds.north + bounds.south) / 2 : 0
+    );
+    this.topHalfH = Math.max(spanZ * 0.56, (spanX * 0.56) / Math.max(0.5, aspect));
+    this.topMaxHalfH = Math.max(46, this.topHalfH * 1.25);
+    this.ortho = new OrthographicCamera(-this.topHalfH * aspect, this.topHalfH * aspect, this.topHalfH, -this.topHalfH, 0.5, 220);
+    this.ortho.up.set(0, 0, -1); // north (-Z) is up on screen
+    this.syncOrtho();
+
+    // Follow camera state
+    this.followAgent = null;
+    this.followStyle = "shoulder"; // "shoulder" | "behind" | "top"
+    this.followAnchor = new Vector3();
+    this.followDesiredCam = new Vector3();
+    this.followUserOrbiting = false;
+    this.followHasMoved = false;
+
     this.orbit = new OrbitControls(camera, dom);
-    this.orbit.enableKeys = false; // keys are handled here
-    this.orbit.maxPolarAngle = Math.PI / 2 - 0.02; // never below the floor
-    this.orbit.minDistance = 1.5;
+    this.orbit.enableKeys = false;
+    this.orbit.maxPolarAngle = Math.PI / 2 - 0.02;
+    this.orbit.minDistance = 1.2;
     this.orbit.maxDistance = 260;
     this.orbit.screenSpacePanning = false;
+    this.orbit.addEventListener("start", () => {
+      if (this.followAgent) this.followUserOrbiting = true;
+    });
+    this.orbit.addEventListener("end", () => {
+      this.followUserOrbiting = false;
+    });
 
     this.onKeyDown = (e) => {
       if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
       const k = e.code;
-      if (k === "KeyF") { this.setMode(this.mode === "walk" ? "orbit" : "walk"); e.preventDefault(); return; }
+      if (k === "Escape" && this.followAgent) {
+        this.clearFollow();
+        return;
+      }
+      if (k === "KeyF") {
+        this.clearFollow();
+        this.setMode(this.mode === "walk" ? "orbit" : "walk");
+        e.preventDefault();
+        return;
+      }
+      if (k === "KeyT") {
+        this.clearFollow();
+        this.setMode(this.mode === "top" ? "orbit" : "top");
+        e.preventDefault();
+        return;
+      }
       if (/^(Key[WASDQE]|Arrow(Up|Down|Left|Right)|Shift(Left|Right))$/.test(k)) {
+        if (this.followAgent && /^(Key[WASD]|Arrow)/.test(k)) {
+          this.clearFollow();
+        }
         this.keys.add(k);
         if (k.startsWith("Arrow")) e.preventDefault();
       }
@@ -46,28 +96,91 @@ export default class NavigationControls {
     window.addEventListener("keyup", this.onKeyUp);
     window.addEventListener("blur", this.onBlur);
 
-    // walk-mode look: pointer lock, with click-drag fallback
+    // Mouse handlers: walk look + top-view pan/zoom
     this.dragging = false;
+    this.topDragging = false;
+    this.lastMouse = { x: 0, y: 0 };
     this.onMouseDown = (e) => {
-      if (this.mode !== "walk") return;
-      if (!this.isLocked()) this.requestLock();
-      this.dragging = true;
+      this.lastMouse = { x: e.clientX, y: e.clientY };
+      if (this.mode === "walk") {
+        if (!this.isLocked()) this.requestLock();
+        this.dragging = true;
+      } else if (this.mode === "top") {
+        this.topDragging = true;
+      }
     };
-    this.onMouseUp = () => { this.dragging = false; };
+    this.onMouseUp = () => {
+      this.dragging = false;
+      this.topDragging = false;
+    };
     this.onMouseMove = (e) => {
-      if (this.mode !== "walk" || !(this.isLocked() || this.dragging)) return;
-      this.yaw -= e.movementX * 0.0025;
-      this.pitch = Math.max(-1.45, Math.min(1.45, this.pitch - e.movementY * 0.0025));
+      if (this.mode === "walk" && (this.isLocked() || this.dragging)) {
+        this.yaw -= e.movementX * 0.0025;
+        this.pitch = Math.max(-1.45, Math.min(1.45, this.pitch - e.movementY * 0.0025));
+      } else if (this.mode === "top" && this.topDragging) {
+        const dx = e.clientX - this.lastMouse.x;
+        const dy = e.clientY - this.lastMouse.y;
+        this.lastMouse = { x: e.clientX, y: e.clientY };
+        if (this.followAgent && Math.hypot(dx, dy) > 2) this.clearFollow();
+        const mPerPx = (this.topHalfH * 2) / Math.max(1, this.dom.clientHeight);
+        this.topCenter.x -= dx * mPerPx;
+        this.topCenter.z -= dy * mPerPx;
+        this.clampTop();
+        this.syncOrtho();
+        this.dirty = true;
+      }
+    };
+    this.onWheel = (e) => {
+      if (this.mode !== "top") return;
+      e.preventDefault();
+      const factor = Math.exp(e.deltaY * 0.0012);
+      this.topHalfH = Math.max(6, Math.min(this.topMaxHalfH, this.topHalfH * factor));
+      this.syncOrtho();
+      this.dirty = true;
+    };
+    this.onContextMenu = (e) => {
+      if (this.mode === "top") e.preventDefault();
     };
     this.onLockChange = () => this.onModeChange(this.mode, this.isLocked());
     dom.addEventListener("mousedown", this.onMouseDown);
+    dom.addEventListener("wheel", this.onWheel, { passive: false });
+    dom.addEventListener("contextmenu", this.onContextMenu);
     window.addEventListener("mouseup", this.onMouseUp);
     window.addEventListener("mousemove", this.onMouseMove);
     document.addEventListener("pointerlockchange", this.onLockChange);
   }
 
-  // Pointer lock can be refused (headless browsers, iframes, no user gesture). Newer browsers return a
-  // promise, so the rejection must be caught there; dragging the mouse still turns the view.
+  get activeCamera() {
+    return this.mode === "top" ? this.ortho : this.camera;
+  }
+
+  clampTop() {
+    if (!this.bounds) return;
+    const b = this.bounds;
+    this.topCenter.x = Math.max(b.west, Math.min(b.east, this.topCenter.x));
+    this.topCenter.z = Math.max(b.north, Math.min(b.south, this.topCenter.z));
+  }
+
+  syncOrtho() {
+    const aspect = (this.dom.clientWidth || 1400) / Math.max(1, this.dom.clientHeight || 900);
+    const hh = this.topHalfH;
+    const hw = hh * aspect;
+    this.ortho.left = -hw;
+    this.ortho.right = hw;
+    this.ortho.top = hh;
+    this.ortho.bottom = -hh;
+    this.ortho.position.set(this.topCenter.x, 90, this.topCenter.z);
+    this.ortho.lookAt(this.topCenter.x, 0, this.topCenter.z);
+    this.ortho.updateProjectionMatrix();
+    this.ortho.updateMatrixWorld();
+  }
+
+  resize(w, h) {
+    this.camera.aspect = w / Math.max(1, h);
+    this.camera.updateProjectionMatrix();
+    this.syncOrtho();
+  }
+
   requestLock() {
     if (!this.dom.requestPointerLock) return;
     try {
@@ -86,8 +199,9 @@ export default class NavigationControls {
 
   setMode(mode) {
     if (mode === this.mode) return;
+    if (this.mode === "walk" && this.isLocked()) document.exitPointerLock();
+
     if (mode === "walk") {
-      // start on the floor below the current orbit target, looking the same way as the camera
       const dir = new Vector3().subVectors(this.orbit.target, this.camera.position);
       this.yaw = Math.atan2(-dir.x, -dir.z);
       this.pitch = 0;
@@ -97,25 +211,83 @@ export default class NavigationControls {
       this.orbit.enabled = false;
       this.mode = "walk";
       this.requestLock();
+    } else if (mode === "top") {
+      this.orbit.enabled = false;
+      if (this.bounds && !this.followAgent) {
+        const aspect = (this.dom.clientWidth || 1400) / Math.max(1, this.dom.clientHeight || 900);
+        this.topCenter.set((this.bounds.west + this.bounds.east) / 2, 0, (this.bounds.north + this.bounds.south) / 2);
+        this.topHalfH = Math.max((this.bounds.south - this.bounds.north) * 0.54, ((this.bounds.east - this.bounds.west) * 0.54) / Math.max(0.5, aspect));
+      }
+      this.mode = "top";
+      this.syncOrtho();
     } else {
-      if (this.isLocked()) document.exitPointerLock();
-      const fwd = this.forward();
-      this.orbit.target.set(this.camera.position.x + fwd.x * 6, Math.max(0, this.camera.position.y - 1.2), this.camera.position.z + fwd.z * 6);
+      if (this.mode === "walk") {
+        const fwd = this.forward();
+        this.orbit.target.set(this.camera.position.x + fwd.x * 6, Math.max(0, this.camera.position.y - 1.2), this.camera.position.z + fwd.z * 6);
+      } else if (this.mode === "top") {
+        this.orbit.target.set(this.topCenter.x, 0, this.topCenter.z);
+        this.camera.position.set(this.topCenter.x + 12, Math.max(22, this.topHalfH * 1.4), this.topCenter.z + Math.max(16, this.topHalfH * 0.9));
+      }
       this.orbit.enabled = true;
       this.mode = "orbit";
       this.orbit.update();
     }
     this.velocity.set(0, 0, 0);
     this.keys.clear();
+    this.dirty = true;
     this.onModeChange(this.mode, this.isLocked());
+  }
+
+  // Enter or switch Follow mode on an agent (picker, forklift, packer, or dispatch shuttle).
+  setFollow(agent, style = this.followStyle) {
+    if (!agent) { this.clearFollow(); return; }
+    this.followAgent = agent;
+    this.followStyle = style;
+    this.followAnchor.set(agent.pos.x, 1.25, agent.pos.z);
+    this.followUserOrbiting = false;
+    this.followHasMoved = false;
+
+    if (style === "top") {
+      this.topCenter.set(agent.pos.x, 0, agent.pos.z);
+      this.topHalfH = 14;
+      this.setMode("top");
+      this.syncOrtho();
+    } else {
+      this.setMode("orbit");
+      const h = agent.heading || 0;
+      const fx = Math.cos(h), fz = -Math.sin(h);
+      const rx = -fz, rz = fx;
+      const dist = style === "behind" ? 2.2 : 3.4;
+      const height = style === "behind" ? 1.95 : 2.25;
+      const sideOff = style === "behind" ? 0.0 : 0.72;
+      this.orbit.target.set(agent.pos.x + fx * 0.45, 1.25, agent.pos.z + fz * 0.45);
+      this.camera.position.set(
+        agent.pos.x - fx * dist + rx * sideOff,
+        height,
+        agent.pos.z - fz * dist + rz * sideOff
+      );
+      this.orbit.update();
+    }
+    this.dirty = true;
+    this.onFollowChange(this.followAgent, this.followStyle);
+  }
+
+  clearFollow() {
+    if (!this.followAgent) return;
+    this.followAgent = null;
+    this.followUserOrbiting = false;
+    this.dirty = true;
+    this.onFollowChange(null, this.followStyle);
   }
 
   // place the camera at an explicit view (always in orbit mode)
   goTo(position, target) {
-    if (this.mode === "walk") this.setMode("orbit");
+    this.clearFollow();
+    if (this.mode !== "orbit") this.setMode("orbit");
     this.camera.position.copy(position);
     this.orbit.target.copy(target);
     this.orbit.update();
+    this.dirty = true;
   }
 
   forward() {
@@ -148,11 +320,69 @@ export default class NavigationControls {
     return { f, r, u, fast };
   }
 
+  updateFollow(dt, freshAgent) {
+    if (!this.followAgent) return;
+    if (freshAgent) this.followAgent = freshAgent;
+    const a = this.followAgent;
+    const alpha = 1 - Math.exp(-7.5 * dt);
+
+    if (this.followStyle === "top") {
+      this.topCenter.x += (a.pos.x - this.topCenter.x) * alpha;
+      this.topCenter.z += (a.pos.z - this.topCenter.z) * alpha;
+      this.clampTop();
+      this.syncOrtho();
+      this.dirty = true;
+      return;
+    }
+
+    // Smoothly track agent in 3D orbit space while allowing free mouse orbit & zoom around agent
+    const h = a.heading || 0;
+    const fx = Math.cos(h), fz = -Math.sin(h);
+    const desiredTgtX = a.pos.x + fx * 0.35;
+    const desiredTgtZ = a.pos.z + fz * 0.35;
+    const dx = (desiredTgtX - this.orbit.target.x) * alpha;
+    const dz = (desiredTgtZ - this.orbit.target.z) * alpha;
+    this.orbit.target.x += dx;
+    this.orbit.target.y += (1.25 - this.orbit.target.y) * alpha;
+    this.orbit.target.z += dz;
+    this.camera.position.x += dx;
+    this.camera.position.z += dz;
+
+    // In "behind" mode (when user is not dragging mouse), gently align camera behind agent's heading
+    if (this.followStyle === "behind" && !this.followUserOrbiting) {
+      const dist = Math.max(1.6, Math.min(6.0, this.camera.position.distanceTo(this.orbit.target)));
+      const goalX = this.orbit.target.x - fx * dist;
+      const goalZ = this.orbit.target.z - fz * dist;
+      const rotAlpha = 1 - Math.exp(-3.5 * dt);
+      this.camera.position.x += (goalX - this.camera.position.x) * rotAlpha;
+      this.camera.position.z += (goalZ - this.camera.position.z) * rotAlpha;
+      this.camera.position.y += (1.95 - this.camera.position.y) * rotAlpha;
+    }
+
+    this.orbit.update();
+    this.dirty = true;
+  }
+
   update(dt) {
     const { f, r, u, fast } = this.axis();
+
+    if (this.mode === "top") {
+      if (f || r || u) {
+        const panSpeed = Math.max(8, this.topHalfH * 1.1) * (fast ? 2.5 : 1) * dt;
+        this.topCenter.x += r * panSpeed;
+        this.topCenter.z -= f * panSpeed; // W moves north (-Z)
+        if (u) {
+          this.topHalfH = Math.max(6, Math.min(this.topMaxHalfH, this.topHalfH * Math.exp(u * dt * 1.1)));
+        }
+        this.clampTop();
+        this.syncOrtho();
+        this.dirty = true;
+      }
+      return;
+    }
+
     if (this.mode === "orbit") {
       if (f || r || u) {
-        // speed scales with distance so it feels the same zoomed in or out
         const dist = this.camera.position.distanceTo(this.orbit.target);
         const speed = Math.max(4, dist * 0.6) * (fast ? 3 : 1) * dt;
         const fwd = new Vector3().subVectors(this.orbit.target, this.camera.position).setY(0).normalize();
@@ -162,10 +392,9 @@ export default class NavigationControls {
         if (this.orbit.target.y + move.y < 0) move.y = -this.orbit.target.y;
         this.camera.position.add(move);
         this.orbit.target.add(move);
+        this.dirty = true;
       }
-      // Constrain the pivot and translate the camera by the same correction.
-      // Elevated views can still frame the building from outside its walls.
-      if (this.bounds) {
+      if (this.bounds && !this.followAgent) {
         const b = this.bounds, t = this.orbit.target, p = this.camera.position;
         const before = t.clone();
         t.x = Math.max(b.west + 1, Math.min(b.east - 1, t.x));
@@ -182,7 +411,6 @@ export default class NavigationControls {
     }
 
     // walk
-    // Integrate exponential acceleration exactly, then subdivide collision checks.
     const speed = fast ? 4.5 : 1.8;
     const fwd = this.forward();
     const right = new Vector3(-fwd.z, 0, fwd.x);
@@ -209,6 +437,8 @@ export default class NavigationControls {
     window.removeEventListener("mouseup", this.onMouseUp);
     window.removeEventListener("mousemove", this.onMouseMove);
     this.dom.removeEventListener("mousedown", this.onMouseDown);
+    this.dom.removeEventListener("wheel", this.onWheel);
+    this.dom.removeEventListener("contextmenu", this.onContextMenu);
     document.removeEventListener("pointerlockchange", this.onLockChange);
     this.orbit.dispose();
   }

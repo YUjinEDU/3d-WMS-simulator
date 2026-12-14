@@ -129,21 +129,24 @@ export default class StockRacks {
   }
 
   style() {
+    const topFade = this.w.nav && this.w.nav.mode === "top";
     for (const row of this.rows) {
       row.far.material.map = this.w.viewMode === "blocks" ? null : cardboardTexture();
       this.drawRow(row);
-      const fade = !row.small && this.w.colorMode === "picks";
+      const fade = !row.small && (this.w.colorMode === "picks" || topFade);
       for (const mesh of [row.near, row.far])
-        Object.assign(mesh.material, { transparent: fade, opacity: fade ? 0.12 : 1, depthWrite: !fade, needsUpdate: true });
+        Object.assign(mesh.material, { transparent: fade, opacity: fade ? 0.14 : 1, depthWrite: !fade, needsUpdate: true });
     }
   }
 
   cull(camera) {
     camera.updateMatrixWorld();
     this.frustum.setFromProjectionMatrix(this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const isOrtho = !!camera.isOrthographicCamera;
+    const orthoHalfH = isOrtho ? (camera.top - camera.bottom) / 2 : 0;
     for (const row of this.rows) {
       const visible = this.frustum.intersectsBox(row.bounds);
-      const near = this.w.viewMode === "boxes" && row.bounds.distanceToPoint(camera.position) < 23;
+      const near = this.w.viewMode === "boxes" && (isOrtho ? orthoHalfH < 18 : row.bounds.distanceToPoint(camera.position) < 23);
       row.near.visible = visible && near;
       row.far.visible = visible && !near;
     }
