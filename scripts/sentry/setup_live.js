@@ -102,7 +102,18 @@ async function createLiveWarehouse(env, code, name) {
   return id;
 }
 
-module.exports = { ENV_FILE, PICKERS, readEnvFile, ensureLiveCredentials, createLiveWarehouse };
+/** Id of the warehouse with this code; created (and granted to the picker users) when missing. */
+async function resolveWarehouse(env, code, name) {
+  const token = env.token || (await login(env.SENTRY_URL, env.SENTRY_USERNAME, env.SENTRY_PASSWORD));
+  if (!token) throw Error("Cannot log in to " + env.SENTRY_URL);
+  const r = await api(env.SENTRY_URL, "GET", "/api/admin/warehouses?per_page=1000", null, token);
+  if (r.status !== 200) throw Error("Cannot list warehouses: " + JSON.stringify(r.body));
+  const hit = (r.body.warehouses || []).find((x) => x.warehouse_code === code);
+  if (hit) return { id: hit.warehouse_id, created: false };
+  return { id: await createLiveWarehouse({ ...env, token }, code, name || "3D simulator (synthetic) " + code), created: true };
+}
+
+module.exports = { ENV_FILE, PICKERS, readEnvFile, ensureLiveCredentials, createLiveWarehouse, resolveWarehouse };
 
 if (require.main === module) {
   const i = process.argv.indexOf("--url");

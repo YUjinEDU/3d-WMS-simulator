@@ -139,8 +139,12 @@ class WmsAdapter {
   drain() { const tails = [...this._seam.lanes.values()]; return this.synchronous ? undefined : Promise.all(tails).then(() => undefined); }
 
   // ---------------------------------------------------------------- seam (InformationLayer shapes)
+  // All seam calls share ONE FIFO lane on async backends: the sim fires calls without awaiting, and
+  // a pack must not overtake its batch's completion, nor a wave the replenishment it depends on.
+  // (Sentry's ~5 req/s budget makes per-entity parallelism worth little.) `key` is kept for logs.
   _lane(key, fn) {
     if (this.synchronous) return fn();
+    key = "seam";
     const lanes = this._seam.lanes;
     const p = (lanes.get(key) || Promise.resolve()).then(fn);
     const tail = p.catch(() => undefined);
@@ -155,8 +159,18 @@ class WmsAdapter {
   _diverge(d) { this._seam.divergences.push(d); }
   /** Seam/WMS disagreements found so far (e.g. the sim picked from a bin the WMS did not assign). */
   divergences() { return this._seam.divergences.slice(); }
-  /** WMS order id for an InformationLayer soId (latest wave it was released in). */
-  wmsOrderId(soId) { return this._seam.soMap.get(String(soId)) || String(soId); }
+  /** WMS order id for an InformationLayer soId (latest wave it was released in). Customer orders
+   *  recur across waves, so one soId can map to several WMS orders; see _resolveOrder. */
+  wmsOrderId(soId) { const k = this._seam.soMap.get(String(soId)); return k ? k[k.length - 1] : String(soId); }
+
+  // Oldest WMS order for this soId whose status is in `want` (falls back to the latest key).
+  _resolveOrder(soId, want, ctx) {
+    const keys = this._seam.soMap.get(String(soId)) || [String(soId)];
+    if (keys.length === 1) return keys[0];
+    const step = (i) => (i >= keys.length ? keys[keys.length - 1]
+      : then(this.order(keys[i], ctx), (o) => (o.ok && want.includes(o.status) ? keys[i] : step(i + 1))));
+    return step(0);
+  }
 
   /** Supervisor releases a wave. Mints batch/task ids synchronously (one task per stop, qty 1, like
    *  InformationLayer), creates the SOs and a Sentry-style wave, then maps each stop onto the WMS task
@@ -173,7 +187,9 @@ class WmsAdapter {
     stops.forEach((s, i) => {
       const soId = String(s.orderId || "W" + waveId);
       const key = this._orderKey(waveId, soId);
-      S.soMap.set(soId, key);
+      const ks = S.soMap.get(soId) || [];
+      if (!ks.includes(key)) ks.push(key);
+      S.soMap.set(soId, ks);
       const sku = s.cell ? s.cell.key : s.sku;
       const loc = s.loc ? s.loc.id : s.locId;
       if (!linesByOrder.has(key)) linesByOrder.set(key, new Map());
@@ -271,8 +287,14 @@ class WmsAdapter {
   }
 
   /** Short a unit task with the units found (0 for a single-unit stop). */
-  reportShort(actor, supervisor, { taskId, qtyFound = 0, simTime } = {}) {
+  reportShort(actor, supervisor, { taskId, qtyFound = 0, simTime, skuKey, cell } = {}) {
     const ctx = { simTime };
+    if (taskId === null || taskId === undefined) {
+      // InformationLayer.recordWaveShortLine: a line with no pick task (unslotted / no face). Sentry's
+      // wave pre-flight would refuse such an order; there is nothing to send, so record it.
+      this._diverge({ type: "short_without_task", sku: skuKey || (cell && cell.key) || null, bin: cell && cell.loc ? cell.loc.id : null, simTime });
+      return ok(ctx, { ignored: true, reason: "no WMS pick task" });
+    }
     const u = this._seam.units.get(taskId);
     if (!u) return fail(ctx, ERROR_CODES.NOT_FOUND, "Unknown task " + taskId);
     const res = this._lane(u.batchId, () => {
@@ -335,7 +357,8 @@ class WmsAdapter {
     const lines = skuPairs.map((x) => ({ sku: x.skuKey || x.sku, ordered: x.qty, qty: x.qty })).reverse()
       .map((l) => { const cut = Math.min(missing, l.qty); missing -= cut; return { ...l, qty: l.qty - cut }; }).reverse()
       .filter((l) => l.qty > 0);
-    const res = this._lane("po:" + id, () => this.poReceive(id, lines, stagingBin, ctx));
+    // InformationLayer reads po.status; poStatus is the core name.
+    const res = this._lane("po:" + id, () => then(this.poReceive(id, lines, stagingBin, ctx), (r) => (r.ok ? { ...r, status: r.poStatus } : r)));
     return this._queued({ id, poId: id }, res);
   }
 
@@ -349,13 +372,15 @@ class WmsAdapter {
     return this._queued({}, res);
   }
 
-  /** Scan every picked-but-unverified unit of the order. args.barcodes (optional) overrides the scans
-   *  so a packer mistake can be modelled. */
-  packVerify(packer, supervisor, { soId, simTime, barcodes } = {}) {
+  /** Pack station: scan every picked-but-unverified unit, then pack complete (-> PACKED), which is what
+   *  InformationLayer.packVerify means. args.complete === false only scans; args.barcodes overrides the
+   *  scans so a packer mistake can be modelled. */
+  packVerify(packer, supervisor, { soId, simTime, barcodes, complete = true } = {}) {
+    if (complete && !barcodes) return this.packComplete(packer, supervisor, { soId, simTime });
     const ctx = { simTime };
-    const orderId = this.wmsOrderId(soId);
-    const res = this._lane("so:" + orderId, () => this._packScans(orderId, barcodes, ctx));
-    return this._queued({ soId, orderId }, res);
+    const res = this._lane("so:" + soId, () => then(this._resolveOrder(soId, [SO_STATUS.PICKED], ctx), (orderId) =>
+      then(this._packScans(orderId, barcodes, ctx), (r) => (r.ok && complete ? this.packCompleteOrder(orderId, ctx) : { ...r, orderId }))));
+    return this._queued({ soId }, res);
   }
 
   _packScans(orderId, barcodes, ctx) {
@@ -372,23 +397,22 @@ class WmsAdapter {
   /** Verify what is left, then pack complete (-> PACKED). */
   packComplete(packer, supervisor, { soId, simTime } = {}) {
     const ctx = { simTime };
-    const orderId = this.wmsOrderId(soId);
-    const res = this._lane("so:" + orderId, () => then(this.order(orderId, ctx), (o) => {
+    const res = this._lane("so:" + soId, () => then(this._resolveOrder(soId, [SO_STATUS.PICKED], ctx), (orderId) => then(this.order(orderId, ctx), (o) => {
       if (!o.ok) return o;
       const pending = o.status === SO_STATUS.PICKED && o.lines.some((l) => l.picked > l.packed);
-      return then(pending ? this._packScans(orderId, null, ctx) : ok(ctx), (v) => (v.ok ? this.packCompleteOrder(orderId, ctx) : v));
-    }));
-    return this._queued({ soId, orderId }, res);
+      return then(pending ? this._packScans(orderId, null, ctx) : ok(ctx), (v) => (v.ok ? then(this.packCompleteOrder(orderId, ctx), (r) => ({ ...r, orderId })) : v));
+    })));
+    return this._queued({ soId }, res);
   }
 
   /** Ship fulfil each order (PACKED -> SHIPPED). Tracking defaults to a deterministic sim number. */
   ship(shipper, { orderIds = [], carrier = "CARRIER-B", tracking, simTime } = {}) {
     const ctx = { simTime };
-    const ids = orderIds.map((o) => this.wmsOrderId(o));
     const res = this._lane("ship", () => then(
-      series(ids, (id) => this._lane("so:" + id, () => this.shipFulfill(id, carrier, tracking || "SIM-" + id.replace("/", "-"), ctx))),
+      series(orderIds, (so) => then(this._resolveOrder(so, [SO_STATUS.PACKED], ctx),
+        (id) => this.shipFulfill(id, carrier, tracking || "SIM-" + id.split("/").join("-"), ctx))),
       (rs) => ({ ...(rs.find((r) => r.ok === false) || ok(ctx)), results: rs })));
-    return this._queued({ orderIds: ids }, res);
+    return this._queued({ orderIds: orderIds.map(String) }, res);
   }
 }
 

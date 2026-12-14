@@ -36,7 +36,7 @@ node scripts/sentry/seed_sentry.js --date 2023-01-05 --post --release \
      --warehouse-id 2 --warehouse-code SIM                    # also import into Sentry
 ```
 
-This writes `zones.json`, `bins.csv`, `items.csv`, `inventory-adjustments.csv`, `sales-orders.csv` and `manifest.json` (default folder: `<tmp>/3d-wms-sentry-seed`). Create the warehouse first, in the admin panel or with `POST /api/admin/warehouses`. Mapping:
+This writes `zones.json`, `bins.csv`, `items.csv`, `inventory-adjustments.csv`, `sales-orders.csv` and `manifest.json` (default folder: `<tmp>/3d-wms-sentry-seed`). With `--post`, the script looks up the warehouse by `--warehouse-code` (default `SIM3D`) and creates it when missing. `--warehouse-id` is used only when given explicitly. Never seed into Sentry's demo warehouses (`APT-LAB` is #1). Item SKUs, SO numbers and PO numbers are global in Sentry, so a second warehouse reuses the items and reports the SOs as already present. The script exits non-zero if any import row fails. Mapping:
 
 | Simulator | Sentry |
 |---|---|

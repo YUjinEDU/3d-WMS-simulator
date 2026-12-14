@@ -2,7 +2,7 @@
 // POST them to a live Sentry.
 //
 //   node scripts/sentry/seed_sentry.js [--strategy RANDOM] [--date 2023-01-05 | --waves 3] [--out DIR]
-//                                      [--post] [--release] [--warehouse-id 1] [--warehouse-code SIM]
+//                                      [--post] [--release] [--warehouse-code SIM3D] [--warehouse-id N]
 //
 // Output (default DIR: <os tmp>/3d-wms-sentry-seed, outside the repo):
 //   zones.json, bins.csv, items.csv, inventory-adjustments.csv, sales-orders.csv, manifest.json
@@ -11,6 +11,8 @@
 // and manifest.json records it.
 // --post logs in with SENTRY_URL / SENTRY_USERNAME / SENTRY_PASSWORD (or the env file written by
 // setup_live.js) and imports zones, bins, items and stock; --release also imports the sales orders.
+// The target warehouse is looked up by --warehouse-code and created when missing; --warehouse-id is only
+// used when given explicitly. Never seed into Sentry's demo warehouses. Exits non-zero on any import error.
 
 const fs = require("node:fs");
 const os = require("node:os");
@@ -41,8 +43,18 @@ async function main() {
   const strategy = arg("strategy", "RANDOM");
   const date = arg("date", null);
   const waves = arg("waves", null);
-  const warehouseId = Number(arg("warehouse-id", process.env.SENTRY_WAREHOUSE_ID || 1));
-  const warehouseCode = arg("warehouse-code", process.env.SENTRY_WAREHOUSE_CODE || "SIM");
+  const warehouseCode = arg("warehouse-code", process.env.SENTRY_WAREHOUSE_CODE || "SIM3D");
+  const explicitId = arg("warehouse-id", process.env.SENTRY_WAREHOUSE_ID || null);
+  let env = {};
+  if (flag("post") && !process.env.SENTRY_PASSWORD) env = require("./setup_live").readEnvFile();
+  const creds = { SENTRY_URL: process.env.SENTRY_URL || env.SENTRY_URL, SENTRY_USERNAME: process.env.SENTRY_USERNAME || env.SENTRY_USERNAME,
+    SENTRY_PASSWORD: process.env.SENTRY_PASSWORD || env.SENTRY_PASSWORD };
+  let warehouseId = explicitId !== null ? Number(explicitId) : null;
+  if (flag("post") && warehouseId === null) {
+    const wh = await require("./setup_live").resolveWarehouse(creds, warehouseCode);
+    warehouseId = wh.id;
+    console.log(`Warehouse ${warehouseCode}: #${wh.id} (${wh.created ? "created" : "existing"})`);
+  }
   const out = arg("out", path.join(os.tmpdir(), "3d-wms-sentry-seed"));
 
   const seed = mapping.buildSeed(footwear, wavesData, { strategy, date: date || undefined, waveCount: waves !== null ? Number(waves) : (date ? undefined : 3) });
@@ -71,21 +83,21 @@ async function main() {
   console.log(`Wrote Sentry import files to ${out}: ${JSON.stringify(manifest.counts)}`);
 
   if (!flag("post")) return;
-  let env = {};
-  if (!process.env.SENTRY_PASSWORD) env = require("./setup_live").readEnvFile();
   let pickers;
   try { pickers = env.SENTRY_PICKERS ? JSON.parse(env.SENTRY_PICKERS) : undefined; } catch (e) { pickers = undefined; }
-  const w = new SentryWms({ baseUrl: process.env.SENTRY_URL || env.SENTRY_URL, username: process.env.SENTRY_USERNAME || env.SENTRY_USERNAME,
-    password: process.env.SENTRY_PASSWORD || env.SENTRY_PASSWORD, warehouseId, warehouseCode, pickers, timeoutMs: 600000 });
+  const w = new SentryWms({ baseUrl: creds.SENTRY_URL, username: creds.SENTRY_USERNAME,
+    password: creds.SENTRY_PASSWORD, warehouseId, warehouseCode, pickers, timeoutMs: 600000 });
   const c = await w.connect({ simTime: 0 });
   if (!c.ok) throw Error(`connect: ${c.code} ${c.message}`);
   const s = await w.seed({ locations: seed.locations, skus: seed.skus, orders: seed.orders, initialStock: seed.initialStock }, { simTime: 0 });
   if (!s.ok) throw Error(`seed: ${s.code} ${s.message}`);
   console.log(`Seeded Sentry: bins ${s.bins}, items ${s.items}, stock rows ${s.stockRows}, import errors ${s.importErrors.length}`);
+  if (s.importErrors.length) { console.error(JSON.stringify(s.importErrors.slice(0, 10), null, 2)); process.exitCode = 1; }
   if (flag("release")) {
     const r = await w.releaseOrders(seed.orders.map((o) => o.orderId), { simTime: 0 });
     if (!r.ok) throw Error(`release: ${r.code} ${r.message}`);
     console.log(`Released ${r.released.length} SOs (${r.already.length} already present)`);
+    if (r.importErrors && r.importErrors.length) { console.error(JSON.stringify(r.importErrors.slice(0, 10), null, 2)); process.exitCode = 1; }
   }
 }
 

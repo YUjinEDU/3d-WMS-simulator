@@ -238,6 +238,56 @@ async function seamScenario(w) {
   return out;
 }
 
+// ---------------------------------------------------------------------------------- fire-and-forget
+// The sim calls the seam from its tick without awaiting. One customer order recurs in two waves
+// (7,189 recurrences in the dataset). Everything must still land in order after drain().
+async function seamFireAndForget(w) {
+  const faceRows = SEED.initialStock.filter((r) => !/-\d[34]$/.test(r.bin) && r.qty >= 3);
+  const mk = (r) => ({ orderId: "C1", cell: { key: r.sku, index: 0, loc: { id: r.bin } }, loc: { id: r.bin } });
+  const sup = { id: "sup" }, p1 = { id: "picker-1" }, p2 = { id: "picker-2" };
+  const a = w.createWave({ waveId: TAG + "FF1", orderIds: ["C1"], stops: [mk(faceRows[0]), mk(faceRows[1])], actor: p1, supervisor: sup, simTime: 400 });
+  for (const t of a.stopTaskMap.values()) w.confirmPick(p1, { taskId: t, qty: 1, simTime: 401 });
+  const b = w.createWave({ waveId: TAG + "FF2", orderIds: ["C1"], stops: [mk(faceRows[2])], actor: p2, supervisor: sup, simTime: 402 });
+  for (const t of b.stopTaskMap.values()) w.confirmPick(p2, { taskId: t, qty: 1, simTime: 403 });
+  const ns = w.reportShort(p2, sup, { taskId: null, qtyFound: 0, skuKey: faceRows[0].sku, simTime: 403 }); // InformationLayer.recordWaveShortLine
+  w.completeBatch(p1, a.batchId, 404);
+  w.completeBatch(p2, b.batchId, 405);
+  w.packVerify({ id: "packer" }, sup, { soId: "C1", simTime: 406 }); // InformationLayer packVerify = verify + PACKED
+  w.packComplete({ id: "packer" }, sup, { soId: "C1", simTime: 407 });
+  const s1 = w.ship({ id: "shipper" }, { orderIds: ["C1"], simTime: 408 });
+  const s2 = w.ship({ id: "shipper" }, { orderIds: ["C1"], simTime: 409 });
+  const rv = w.receive({ id: "rcv" }, { skuPairs: [{ skuKey: SEED.skus[9].sku, qty: 6 }], simTime: 410, poId: TAG + "PO-FF-1" });
+  await w.drain();
+  const r1 = s1.done ? await s1.done : s1, r2 = s2.done ? await s2.done : s2, rr = rv.done ? await rv.done : rv;
+  return [res(ns), ns.ignored, res(r1), res(r2), rr.status,
+    (await w.order(TAG + "FF1/C1", { simTime: 411 })).status, (await w.order(TAG + "FF2/C1", { simTime: 411 })).status, w.wmsOrderId("C1")];
+}
+
+// Deterministic check of the queue's rate and concurrency caps on a virtual clock.
+async function queueCaps() {
+  const { RequestQueue } = require("../src/core/sim/wms/SentryWms");
+  // Virtual timers: sleep() resolves when the driver advances the clock to its wake time.
+  let now = 0, active = 0, maxActive = 0;
+  const timers = [];
+  const sleep = (ms) => new Promise((r) => timers.push({ at: now + ms, r }));
+  const q = new RequestQueue({ concurrency: 2, ratePerSec: 4, now: () => now, sleep });
+  const starts = [];
+  let done = false;
+  const all = Promise.all([0, 1, 2, 3, 4].map(() => q.push(async () => {
+    starts.push(now); active++; maxActive = Math.max(maxActive, active);
+    await sleep(600); // each request holds a connection for 600 ms
+    active--;
+  }))).then(() => { done = true; });
+  while (!done) {
+    await new Promise((r) => setImmediate(r));
+    if (!timers.length) continue;
+    timers.sort((x, y) => x.at - y.at);
+    const t = timers.shift(); now = t.at; t.r();
+  }
+  await all;
+  return { starts, maxActive, sent: q.stats.sent };
+}
+
 // ---------------------------------------------------------------------------------- main
 async function main() {
   const fake = await startFakeSentry(0, { users: USERS });
@@ -276,6 +326,14 @@ async function main() {
     const sl = await seamScenario(local);
     const ss = await seamScenario(sentry);
     for (let k = 0; k < Math.max(sl.length, ss.length); k++) eq(ss[k], sl[k], `seam step ${k} (${sl[k] && sl[k][0]})`);
+
+    const ffl = await seamFireAndForget(local);
+    const ffs = await seamFireAndForget(sentry);
+    eq(ffs, ffl, "fire-and-forget seam parity (recurring order id, no awaits)");
+    if (process.env.WMS_DEBUG) console.log("fire-and-forget", JSON.stringify(ffl));
+    eq(ffl.slice(5, 7), [SO_STATUS.SHIPPED, SO_STATUS.SHIPPED], "both waves' SOs of a recurring order shipped");
+    const qc = await queueCaps();
+    eq(qc, { starts: [0, 250, 600, 850, 1200], maxActive: 2, sent: 5 }, "queue: 4 req/s rate cap and concurrency 2 on a virtual clock");
 
     // retries: 500 twice then success; 429 with Retry-After; timeouts on writes are not retried
     await post("/__fault", { method: "POST", path: "/api/picking/wave-create", status: 500, count: 2 });
