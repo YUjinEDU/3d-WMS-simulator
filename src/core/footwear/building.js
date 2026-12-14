@@ -14,6 +14,7 @@ import {
 import {
   makeForklift, makeTrolley, makeWrappedPallet, makePallet, makePackingTable, makeFireStation, makeBollard, makeBin,
 } from "./props";
+import { populateZones } from "./zones";
 
 export const WALL_H = 10;
 
@@ -340,6 +341,8 @@ export function buildBuilding({ bounds, bays, io, aisleSigns }) {
     { x: laneX, y: 0.005, z: (startZ + endZ) / 2, sx: 1.5, sy: 0.004, sz: endZ - startZ });
   for (let x = bounds.maxX + 1; x < colX - 1; x += 0.55)
     white.push({ x, y: 0.01, z: endZ, sx: 0.28, sy: 0.004, sz: 1.45 });
+
+  populateZones({ group, ceiling, colliders, bounds, B, io, zone, doorZs, off, colX, lines, white, green, sign, wallH: H });
 
   group.add(instancedBoxes(lambert(0xf2c200), lines, { cast: false }));
   group.add(instancedBoxes(lambert(0xf4f4f4), white, { cast: false }));

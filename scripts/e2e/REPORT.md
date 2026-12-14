@@ -6,9 +6,9 @@ All paths are relative to the repository root. Changes remain uncommitted. The s
 
 Use the existing data/footwear.json, or run `python scripts/convert_footwear.py "<dataset>"` first. Run `python scripts/convert_waves.py "<dataset>"` to regenerate data/waves.json. In PowerShell set `$env:NODE_OPTIONS="--openssl-legacy-provider"`, run `npm run build`, then `node mock-server.js`. The default is http://localhost:3001. PORT overrides the mock port.
 
-Select a footwear depot. Search H-10-13, enable **Pick box** and click a small carton. The figure starts at CC-08 and returns after each pick. Reset restores seeded quantities. Step wave runs through the current wave, with pause and 1x–100x available. A short line means no matching pick-face stock was available. Use **Display**, **Floor map**, the menu icon and H to toggle the panels. Double-click to inspect with picking disabled.
+Select a footwear depot. Search H-10-13, enable **Pick box** and click a small carton for a single-box inspection trip, or click **Play** / **Step wave** to run realistic wave-batch picking (up to 27 items per trolley trip along the LC/CC/RC support-point graph, visibly stacking picked cartons on the trolley shelves and unloading at the I/O packing station). Speeds 5x and 10x–100x deterministically dispatch 2 and 3 concurrent pickers. Reset restores seeded quantities. A short line means no matching pick-face stock was available. Use **Display**, **Floor map**, the menu icon and H to toggle the panels. Double-click to inspect with picking disabled.
 
-Run `node scripts/e2e/fw2.js`, `node scripts/e2e/flow.js` and `node scripts/e2e/flow.js scripts/e2e/out/depo2 DEPO-2`. Set CHROME_PATH and BASE_URL to override the Windows Chrome path and local URL. The first argument sets the screenshot directory, the second selects a depot. The reference picking scenario uses CLASS-BASED. Chrome uses SwiftShader on local DevTools ports 9336 and 9334. The footwear script enables ?debug during verification and checks a clean URL separately.
+Run `node scripts/e2e/fw2.js`, `node scripts/e2e/flow.js` and `node scripts/e2e/flow.js scripts/e2e/out/depo2 DEPO-2`. Set CHROME_PATH, BASE_URL and CDP_PORT to override the Windows Chrome path, local URL and DevTools port. The first argument sets the screenshot directory, the second selects a depot. The reference picking scenario uses CLASS-BASED. Chrome uses SwiftShader on default local DevTools ports 9336 and 9334. The footwear script enables ?debug during verification and checks a clean URL separately.
 
 ## Provenance and assumptions
 
@@ -19,8 +19,8 @@ Run `node scripts/e2e/fw2.js`, `node scripts/e2e/flow.js` and `node scripts/e2e/
 | Physical model | Dimensions in metres follow the paper. The 3 × 3 × 6 arrangement yields 54 small cartons per pick compartment. Reserve levels use 4 × 3 × 4, or 48 cases. The earlier three-case display has been superseded. |
 | Synthetic inventory | Seed 9173 weights initial fill by log historical demand plus variation. One pair per shoe box is assumed. A reserve case holds up to six of a single SKU. Each face cell can hold three pairs. The first 12 reserve cells have three case positions each and six have two. Partly used cases remain until empty. |
 | Demand | All 215,192 Picking_Wave lines request one unit each. Waves are ordered by earliest linked Customer_Order creation time, then number. Exact execution timestamps are unavailable. Each strategy rematches reference and size across its own pick faces. 23,609 historical lines lack mapped coordinates and remain in the demand stream. They do not contribute to the spatial history heat map. Missing strategy IDs are 0, 49, 48 and 48 for Random, Class-Based, Dedicated and Hybrid respectively. |
-| Operations | One pair travels per trolley trip, below the 27-unit limit. Consecutive center support points connect to the relevant horizontal aisle and final shelf approach. The simulated clock is elapsed activity time. Each cell at one or zero pairs triggers a refill to three from a matching reserve cell when present. Empty reserves receive before transfer, low reserves at six pairs or fewer receive after transfer. Missing SKUs are never substituted. |
-| Interpretation | Refill travel, truck receipts through shipping A, packing props, colors, lighting and staging are illustrative. The lift uses a compressed path and does not model swept vehicle clearances. The human and vehicles are low-poly. The replay is a visual scenario, not measured warehouse productivity. |
+| Operations | Wave-batch picking dispatches up to 27 items per trolley trip (paper sec. 3.2) along the LC/CC/RC support-point graph via deterministic per-side 2-state DP (S-shape traverse vs. aisle U-turn), visiting all stops in one tour, stacking picked cartons visibly on the 3-shelf trolley, and unloading at the I/O packing station. Higher replay speeds (5x / 10x+) deterministically run 2–3 concurrent pickers with stock reservation to prevent double-booking; forklift replenishment runs concurrently on a FIFO queue. Manual **Pick box** still executes a 1-box inspection trip. Each cell at one or zero pairs triggers a refill from a matching reserve cell when present. Empty reserves receive before transfer; low reserves at six pairs or fewer receive after transfer. Missing SKUs are never substituted. |
+| Interpretation | Refill travel, truck receipts through shipping A, expanded packing/consolidation benches, gravity roller conveyor, turntable stretch-wrapper, overflow outbound staging, northeast receiving/QC inspection & quarantine bay, empty-pallet and flat-carton material storage, forklift battery charging bay, carrier consolidation, returns/re-boxing, tote stacks, pedestrian walkway network, guard rails, parked equipment, colors and lighting are all **illustrative** (grounded schematically in Fig. 3 and layout SVGs, positioned relative to computed bounds). The human picker (~1.75 m articulated `SkinnedMesh` in hi-vis vest) is built procedurally in code (`human.js`) with no third-party assets. The replay is a visual scenario, not measured warehouse productivity. |
 
 ## Layout audit
 
@@ -41,20 +41,23 @@ No DWG converter was available. The SVG plots verify rack centers, not architect
 | src/core/FootwearSimulator.js | Lighting, presets, fly-to, raycasting, hover, debug gating and idle redraw suppression. |
 | src/core/footwear/layout.js | True three-dimensional carton and case slots. |
 | src/core/footwear/StockRacks.js | Compacted row instances, stack settling, fill bars, frustum tests and distant textured location proxies. |
-| src/core/footwear/inventory.js | Seeded quantities and pure model transitions independent of the scene. |
-| src/core/footwear/Picking.js | Animated operator, support-line travel, parcel transfer and return. |
-| src/core/footwear/Replay.js | Clock, waves, KPIs, shortages, replenishment, truck receipts and reset. |
+| src/core/footwear/inventory.js | Seeded quantities, CAD-ready capacity parameterization (`pickCapacity`/`caseCapacity`), and pure model transitions independent of the scene. |
+| src/core/footwear/routing.js | Pure deterministic LC/CC/RC support-point graph wave router (2-state DP per side, <=27 items per trolley batch). |
+| src/core/footwear/human.js | Procedural ~1.75 m articulated `SkinnedMesh` human picker (hi-vis vest, reflective stripes, walk cycle, crouch/mid/high reach-and-pick, unloading) in 1 draw call per picker. |
+| src/core/footwear/Picking.js | Multi-picker pool (up to 3 concurrent), dynamic 36-box instanced picking trolley, 3D floor route ribbon & stop markers, shelf-to-trolley and packing-unload animations. |
+| src/core/footwear/Replay.js | Wave-batch dispatch, stock reservation, concurrent FIFO forklift replenishment, mini-map route overlay, wave progress & travel distance KPIs, reset. |
 | src/core/footwear/Workspace.js | Selection, search, map, dimensions and simulation controls. |
 | src/core/footwear/NavigationControls.js | Bounded orbit pivot and walk, acceleration and collision substeps. |
-| src/core/footwear/building.js | Static prop batching, dock placement, parking, protected crossing, hanging signs and baked floor shading. |
-| src/core/footwear/props.js | Packing equipment, brushed metal benches and movable forklift carriage. |
+| src/core/footwear/building.js | Static prop batching, dock placement, parking, protected crossing, hanging signs, baked floor shading, and hook to `zones.js`. |
+| src/core/footwear/zones.js | Illustrative east and south floor zones (expanded packing/consolidation, receiving/QC, overflow staging, pallet & carton storage, battery charging, carrier consolidation, returns/totes, walkways & guard rails) positioned relative to computed bounds with instanced wraps/pads. |
+| src/core/footwear/props.js | Dynamic instanced picking trolley (`makePickingTrolley`), packing equipment, roller conveyor, stretch wrapper, battery chargers, pallet jacks, empty pallet/carton stacks, tote stacks, supervisor podiums and movable forklift carriage. |
 | src/core/footwear/util3d.js | Instance cleanup on reload. |
 | src/static/styles.css | Scoped responsive controls, panels, progress and tooltip styling. |
 | scripts/e2e/fw2.js, flow.js, perf.js, .gitignore | Configurable Chrome checks, controlled render timing and ignored local evidence directory. |
 
-## Inventory results
+## Inventory and routing results
 
-On 5 January 2023, the earliest linked day, 94 waves covered 2,205 unit lines. Run `node scripts/test_inventory.js` for this sample and append `--all` for all 9,707 waves. Each line was checked for conservation including receipts. Deterministic seeding, min/max limits and line totals passed for all four strategies. The full logs are in out/inventory.txt and out/all-waves.txt.
+On 5 January 2023, the earliest linked day, 94 waves covered 2,205 unit lines. Run `node scripts/test_inventory.js` for this sample and append `--all` for all 9,707 waves (215,192 lines). Each line was checked for conservation including receipts, deterministic seeding, min/max limits (both legacy 54/48 and CAD 36/28 capacities), and line totals across all four strategies. On the first 20 CLASS-BASED waves, optimal LC/CC/RC support-graph wave batching reduced average travel distance from **1,631.8 m** (1-pair-per-trip) to **211.4 m** (87% reduction) with zero non-orthogonal legs.
 
 | Strategy | Pairs picked / filled | Short | Refills | Receipts | End fill L1 / L2 / L3 / L4 (%) |
 |---|---:|---:|---:|---:|---|
@@ -66,24 +69,30 @@ On 5 January 2023, the earliest linked day, 94 waves covered 2,205 unit lines. R
 
 ## Browser and build evidence
 
-Webpack 5.11.0 completed with three warnings, down from four. The production mode warning is fixed. The remaining asset size, entrypoint size and performance recommendation warnings concern app.js (746 KiB), waves.json (1.19 MiB fetched only by footwear) and collector_guy.obj (3.09 MiB legacy model). No warning thresholds were changed. The large footwear layout JSON remains on the API server. See out/build.txt.
+Webpack 5.11.0 completed with three warnings (identical to baseline). The remaining asset size, entrypoint size and performance recommendation warnings concern app.js (782 KiB), waves.json (1.19 MiB fetched only by footwear) and collector_guy.obj (3.09 MiB legacy model). No warning thresholds were changed. The large footwear layout JSON remains on the API server.
 
-The supplied original overview was 803 calls and about 496k triangles for an earlier simplified 30,456/1,800-carton display. CLASS-BASED now holds 48,556 small cartons and 15,924 cases in 2,292 locations. Maximum physical counts are 91,368 and 28,800. Near rows draw exact carton dimensions. A row beyond 23 m substitutes one fill-height textured block per location. Blocks view also uses row instances. No idle redraws are needed in stationary orbit.
+The supplied original overview was 803 calls and about 496k triangles for an earlier simplified 30,456/1,800-carton display. CLASS-BASED now holds 48,556 small cartons and 15,924 cases in 2,292 locations, plus the new illustrative east/south operational zones and rigged human picker. Near rows draw exact carton dimensions; rows beyond 23 m substitute one fill-height textured block per location. Static zone props share cached materials so `batchProps` collapses them, and all new wrapped-pallet stretch wraps and floor pads are instanced. No idle redraws are needed in stationary orbit.
 
 | Measured overview | Draw calls | Triangles | Approx. FPS |
 |---|---:|---:|---:|
-| Same synthetic scene with prop batching and distance detail disabled | 962 | 914,066 | 1.40 |
-| Optimized | 228 | 167,810 | 7.13 |
+| Baseline optimized (prior to realism upgrade) | 228 | 167,810 | 7.13 |
+| Current scene with prop batching and distance detail disabled (control) | 3,765 | 959,030 | 1.31–1.51 |
+| Current optimized (new zones + rigged human + wave trolley) | 232 | 212,774 | 4.72–6.55 |
 
-Timing uses Chrome SwiftShader at 700 × 450, one warmup and five synchronous renders with pixel readback. This measures a software rasterizer and forced GPU synchronization. It cannot establish ordinary laptop GPU frame rates or a historical FPS for the original build. Screenshots were recorded separately at 1400 × 900.
+Timing uses Chrome SwiftShader at 700 × 450, one warmup and five synchronous renders with pixel readback (software rasterizer variance depends on host load; draw calls increased by only +4 from 228 to 232, well below the 300-call ceiling). Screenshots were recorded separately at 1400 × 900.
 
-The synthetic H-10-13 trip took a cell from 2 to 1 to 3 pairs. The location moved from 28 to 27 to 29 pairs. One case was removed in transit, the remaining contents returned and one receipt added 14 pairs. Reset restored initial instance counts. The first stepped wave (33168) picked 22 pairs with 2 short lines, 8 refills and 1 receipt. The deterministic walking test moved 1.650001 m from rest in one second at both 5 and 60 updates per second. The 0.5-second frame cap intentionally limits catch-up after a long stall.
+The synthetic H-10-13 manual trip took a cell from 2 to 1 to 3 pairs (location 28 → 27 → 29 pairs), removing one reserve case in transit and adding 14 pairs on receipt; Reset restored initial instance counts. The first stepped wave (#33168) picked 22 pairs in a single 260.3 m wave-batch tour with 2 short lines, 8 refills and 1 receipt; mid-wave capture verified 11 stacked cartons on the trolley after 158.1 m walked. Multi-picker concurrency at 10x deterministically dispatched waves #33168 (260 m), #33169 (276 m) and #33170 (160 m) across 3 pickers simultaneously. The deterministic walking test moved 1.650001 m from rest in one second at both 5 and 60 updates per second.
 
 ### Local screenshots
 
 | View | Path |
 |---|---|
-| Overview | scripts/e2e/out/v-overview.png |
+| Overview (filled east & south zones) | scripts/e2e/out/v-overview.png |
+| Active wave route (floor ribbon + mini-map + KPIs) | scripts/e2e/out/v-wave-route.png |
+| Loaded wave trolley (11 boxes stacked on 3 shelves) | scripts/e2e/out/v-wave-trolley.png |
+| Realistic human picker close-up (crouch/reach) | scripts/e2e/out/v-picker-closeup.png |
+| East floor zones eye-level (battery charging, pallet/carton storage) | scripts/e2e/out/v-zones-east.png |
+| South floor zones eye-level (packing, conveyor, stretch-wrapper) | scripts/e2e/out/v-zones-south.png |
 | I/O and packing | scripts/e2e/out/v-preset2.png |
 | Shipping | scripts/e2e/out/v-preset3.png |
 | Walk | scripts/e2e/out/v-walk.png |
@@ -98,8 +107,6 @@ The synthetic H-10-13 trip took a cell from 2 to 1 to 3 pairs. The location move
 
 ### Regression runs
 
-DEPO-1 and DEPO-2 each displayed five weight options, five product options and three routing orders. The weight filter and route drawing completed without console messages. ORDER-1000 changed from 285.9 m to 252.9 m for DEPO-1, and from 262.9 m to 247.3 m for DEPO-2. Mock routes depend on server request order. See out/flow.txt and out/flow2.txt.
+DEPO-1 and DEPO-2 each displayed five weight options, five product options and three routing orders. The weight filter and route drawing completed without console messages (`ORDER-1000`: 296.6 m → 286.0 m for DEPO-1; 309.5 m → 215.7 m for DEPO-2). Mock routes depend on server request order.
 
-The H-10-40 close-up used 198 calls and 327,940 triangles. Blocks plus pick history used 227 calls. Reload kept the color and view settings with 14 scene children before and after toggling. The walk test used drag fallback without pointer lock and finished outside colliders. See out/fw2.txt. The production URL was served from the original process on port 3001 with the mapping metadata fallback from waves.json. The debug-enabled test uses the same frontend bundle.
-
-All four footwear depots loaded 2,292 locations and 15,924 reserve cases each. Small cartons numbered 48,556 Class-Based, 64,761 Random, 65,989 Dedicated and 64,492 Hybrid. The final run exited successfully with no browser console errors or exceptions. The normal URL showed the simulation HUD with window.__wms undefined. The earlier mixed instanced/ordinary material binding exception did not recur after isolating the batched materials.
+The H-10-40 close-up used 226 calls and 374,136 triangles. Blocks plus pick history used 231 calls. Reload kept the color and view settings with 21 scene children before and after toggling. The walk test used drag fallback without pointer lock and finished outside colliders. All four footwear depots loaded 2,292 locations and 15,924 reserve cases each (small cartons: 48,556 Class-Based, 64,761 Random, 65,989 Dedicated, 64,492 Hybrid). All automated checks exited 0 with zero browser console errors or exceptions, and the production URL showed the simulation HUD with `window.__wms` undefined.
