@@ -70,7 +70,27 @@ trolleys, forklifts or racks on any tick of the full runs, including the swept p
 
 Not commitments. Each lists what it needs from the steps above.
 
-- Congestion-aware picker routing, with the level of information as the experimental variable (none,
-  last scan location, real-time position, shared plans). Needs 2.5, 5 and 7.
+- Congestion-aware trip planning at dispatch (leading candidate, not decided). Scope set by the user on
+  2026-12-15: the decision is made **once**, when a picker is handed the pick list and route. Nothing is
+  changed mid-trip and nothing is computed in real time. The planner sees the other pickers' assigned
+  orders and routes and whatever is known of their progress, and tries to hand out a trip that avoids
+  the congestion it can foresee. What may be decided at that moment: which batch goes to which picker,
+  the visiting order of aisles and stops, and when to release the trip.
+  - Experimental variable: what the planner knows about the others at dispatch time. Their issued plans
+    are free (the system issued them); their progress is the uncertain part (none, last scan event,
+    real-time position). The question is how much each level recovers of the congestion loss.
+  - Why one-shot fits: it needs no in-aisle device beyond the pick list, and the literature reports that
+    mid-route changes confuse pickers and that about 1 tour in 20 already deviates from the plan.
+  - Limit to state up front: a one-shot plan cannot react to pick-time variance or to deviations, so its
+    value is bounded by how predictable the other pickers' timing is. That bound is itself a result.
+  - Literature (`docs/literature-congestion-routing.md`): picker blocking is an established field, but no
+    study was found that holds the algorithm fixed and varies position information for human pickers.
+    Fair comparisons of learned against strong non-learned planners exist only for robots, where search
+    is as good or better up to about 128 agents; expect a modest or null gain from learning at 2 to 8
+    pickers, and design so that either outcome is a usable finding. Compare within one information
+    level only, with a strong occupancy-aware rule as the bar a learned method must clear.
+  - Calibration check owed first: published examples lose about 4 to 10% to blocking at 2 to 5 pickers;
+    this simulator loses about 35% at 8. Re-measure after step 2.5 and explain any remaining gap.
+  - Needs 2.5, 5 and 7.
 - Preventing stock record errors instead of handling them: scan discipline, cycle-count policy. Needs 5.
 - Exception response when a pick is short, including reallocation under deadlines. Needs 3, 7 and 8.
