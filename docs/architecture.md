@@ -69,6 +69,10 @@ changes stock or statuses itself. The WMS is reached only through `WmsAdapter`.
 4. **Upstream naming.** `package.json` name was `gradproj`; `Simulator`/`Manager` mix generic-depot and
    footwear concerns.
 
+## KPI definitions
+
+- **Inventory record accuracy (IRA)**: `recordAccuracyPct` = share of SKU-location records (cells) whose system qty equals the physical qty, the industry/literature definition. `locationAccuracyPct` rolls ~18 cells up into one rack bay and reads ~90% at ~99.4% record IRA, so do not compare it with published IRA figures.
+
 ## Target layout (after 6C and movement are merged)
 
 ```

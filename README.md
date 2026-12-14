@@ -38,7 +38,7 @@ Files in `data/` are **derived** from it, with changes:
 The original dataset files are not redistributed here. Download them from the DOI above.
 
 ### Data article (process description, rack and box dimensions)
-> Furlan de Assis, R., de Paula Ferreira, W., & Ouhimmou, M. (2025). Order picking dataset from a warehouse of a footwear manufacturing company. *Data in Brief*, 61, 111837. https://doi.org/10.1016/j.dib.2025.111837
+> Furlan de Assis, R., de Paula Ferreira, W., & Ouhimmou, M. (2025). Order picking dataset from a warehouse of a footwear manufacturing company. *Data in Brief*, 61, 111837. https://doi.org/10.1016/j.dib.2025.111837 — article licence **CC BY-NC 4.0** (per Crossref), unlike the dataset (CC BY 4.0). We only cite facts from it (process description, dimensions); no article text or figures are reproduced.
 
 ### Original code base
 This project started as a fork of **[confxsd/3d-warehouse-simulator](https://github.com/confxsd/3d-warehouse-simulator)** ("Visualisation for slotting in logistics warehouses", Serhat Vural).

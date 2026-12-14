@@ -931,10 +931,17 @@ class InformationLayer {
     }
   }
 
-  // Compare SYSTEM stock vs TRUE physical stock across all locations -> Inventory Accuracy KPI.
+  // Compare SYSTEM stock vs TRUE physical stock -> Inventory Record Accuracy (IRA) KPIs.
+  // recordAccuracyPct is the industry-standard IRA: share of SKU-location records (one per cell)
+  // whose system quantity equals the physical quantity (DeHoratius & Raman 2008 measure it per
+  // SKU record). locationAccuracyPct is coarser: a location (rack bay, ~18 SKU cells) counts as
+  // accurate only if its summed quantity matches, so ~1% per-record drift already gives ~90% here.
+  // Compare literature figures with recordAccuracyPct, not locationAccuracyPct.
   computeInventoryAccuracy() {
     let totalLocs = 0;
     let exactLocs = 0;
+    let totalRecords = 0;
+    let exactRecords = 0;
     let totalTrueUnits = 0;
     let totalAbsDrift = 0;
     let driftBins = 0;
@@ -945,6 +952,8 @@ class InformationLayer {
       let locSys = 0;
       for (const c of cells) {
         const sys = this.getSystemQty(c);
+        totalRecords++;
+        if (sys === c.qty) exactRecords++;
         locTrue += c.qty;
         locSys += sys;
         totalTrueUnits += c.qty;
@@ -955,11 +964,14 @@ class InformationLayer {
     }
 
     return {
+      recordAccuracyPct: totalRecords > 0 ? +((100 * exactRecords) / totalRecords).toFixed(2) : 100,
       locationAccuracyPct: totalLocs > 0 ? +((100 * exactLocs) / totalLocs).toFixed(2) : 100,
       unitAccuracyPct: totalTrueUnits > 0 ? +(Math.max(0, 100 * (1 - totalAbsDrift / totalTrueUnits))).toFixed(2) : 100,
       driftBins,
+      driftRecords: totalRecords - exactRecords,
       driftUnits: totalAbsDrift,
       totalLocations: totalLocs,
+      totalRecords,
     };
   }
 

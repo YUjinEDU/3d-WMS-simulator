@@ -507,7 +507,7 @@ export default class Replay {
       `MHE: ${battStr} &middot; Carts ${sim.trolleysInUse}/${sim.config.trolleyPoolSize || 8}<br>` +
       `Pack (${sim.packStationCount}PK, ${packUtil}%): <b>${pk.waitingBoxes}</b> wait · E:${pk.ecomPacked} B:${pk.b2bPacked} · sup ${pk.supplies.cartons}c/${pk.supplies.pallets}p<br>` +
       `Outbound (illus.): Bay A ${ob.bayA.cagesLoaded}cg (${ob.bayA.parcelsInCage}p) · Bay B ${ob.bayB.palletsLoaded}pl (${ob.bayB.cartonsOnPallet}/8) · ${ob.trucksDeparted} dep (${ob.rolledOverCartons} roll)<br>` +
-      `WMS: InvAcc <b>${acc.locationAccuracyPct.toFixed(1)}%</b> (${acc.driftBins} drift) &middot; ${wm.ordersShipped}/${wm.ordersPacked}/${wm.ordersPicked} SO (${cycleAvg}, ${onTime}) &middot; ${boOpen} BO &middot; ${sim.bus.counters.supervisorInterventions} sup<br>` +
+      `WMS: <span title="Inventory record accuracy per SKU-location record (industry IRA). Bay = share of rack bays whose summed qty matches.">IRA <b>${(acc.recordAccuracyPct ?? acc.locationAccuracyPct).toFixed(2)}%</b> rec · ${acc.locationAccuracyPct.toFixed(1)}% bay (${acc.driftRecords ?? acc.driftBins} drift)</span> &middot;${wm.ordersShipped}/${wm.ordersPacked}/${wm.ordersPicked} SO (${cycleAvg}, ${onTime}) &middot; ${boOpen} BO &middot; ${sim.bus.counters.supervisorInterventions} sup<br>` +
       `Channels (inf.): E-com ${ch.ecom.orders} SO (${ch.ecom.lines}L) &middot; B2B ${ch.b2b.orders} SO (${ch.b2b.lines}L)<br>` +
       levels.map((l, i) => "L" + (i + 1) + " " + Math.round(100 * l.qty / l.max) + "%").join(" &nbsp;");
 
