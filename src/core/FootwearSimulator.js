@@ -13,6 +13,7 @@ import { buildBuilding, WALL_H } from "./footwear/building";
 import NavigationControls from "./footwear/NavigationControls";
 import StockRacks from "./footwear/StockRacks";
 import AgentMarkers from "./footwear/AgentMarkers";
+import CongestionOverlay from "./footwear/CongestionOverlay";
 import { createInventory, totals } from "./footwear/inventory";
 import { hashString, disposeObject } from "./footwear/util3d";
 
@@ -85,6 +86,7 @@ class FootwearSimulator extends Simulator {
     this.goPreset(1);
 
     this.agentMarkers = new AgentMarkers(this.scene);
+    this.congestionOverlay = new CongestionOverlay(this.scene);
     this.createTooltip();
     this.createHud();
     this.drawMap = setupWorkspace(this);
@@ -480,12 +482,14 @@ class FootwearSimulator extends Simulator {
       `<button data-act="top">Top View (T)</button>` +
       `<button data-act="follow">Follow (V)</button>` +
       `<button data-act="follow-style" style="display:none">Cam: Shoulder (C)</button>` +
+      `<button data-act="heatmap">Heatmap (M)</button>` +
       Object.entries(this.presets).map(([n, p]) => `<button data-preset="${n}">${n} ${p.label}</button>`).join("") +
       `<button data-act="help">? Help (H)</button></div>` +
       `<div class="fw_help">` +
       `<p><b>Orbit</b>: left-drag rotate · right-drag pan · wheel zoom · WASD/arrows move · Q/E down/up · Shift faster</p>` +
-      `<p><b>Top View</b> (T): orthographic plan view with faded upper racks &amp; agent badges · drag pan · wheel zoom · WASD pan</p>` +
+      `<p><b>Top View</b> (T): orthographic plan view with faded upper racks, numbered floor stops &amp; agent badges · drag pan · wheel zoom</p>` +
       `<p><b>Follow</b> (V or click an agent): tracks picker/forklift/packer · mouse orbits · C cycles Shoulder/Behind/Top · Esc or WASD exits</p>` +
+      `<p><b>Heatmap</b> (M): toggle floor congestion wait heatmap · adjust <b>1P–8P</b> in panel to scale congestion</p>` +
       `<p><b>Walk</b> (F): first-person walk · <b>1-4</b>: viewpoints · hover or double-click a location to inspect</p></div>`;
     this.container.appendChild(hud);
     this.hud = hud;
@@ -517,6 +521,7 @@ class FootwearSimulator extends Simulator {
       }
       if (b.dataset.act === "follow") this.cycleFollowAgent();
       if (b.dataset.act === "follow-style") this.cycleFollowStyle();
+      if (b.dataset.act === "heatmap") this.toggleCongestionHeatmap();
       if (b.dataset.act === "help") toggleHelp();
       b.blur();
     });
@@ -525,6 +530,7 @@ class FootwearSimulator extends Simulator {
       if (/^Digit[1-4]$/.test(e.code)) this.goPreset(Number(e.code.slice(5)));
       if (e.code === "KeyV" && !e.repeat) this.cycleFollowAgent();
       if (e.code === "KeyC" && !e.repeat && this.nav.followAgent) this.cycleFollowStyle();
+      if (e.code === "KeyM" && !e.repeat) this.toggleCongestionHeatmap();
       if (e.code === "KeyH" && !e.repeat) toggleHelp();
     };
     window.addEventListener("keydown", this.onHudKey);
@@ -538,6 +544,18 @@ class FootwearSimulator extends Simulator {
       this.helpTimeout = setTimeout(() => hud.classList.remove("show_help"), 6500);
     }
     this.updateHud("orbit", false);
+  }
+
+  toggleCongestionHeatmap(force) {
+    if (!this.congestionOverlay) return;
+    const next = force !== undefined ? Boolean(force) : !this.congestionOverlay.enabled;
+    this.congestionOverlay.setEnabled(next);
+    const btn = this.hud && this.hud.querySelector('[data-act="heatmap"]');
+    if (btn) {
+      btn.style.background = next ? "#b91c1c" : "";
+      btn.style.color = next ? "#ffffff" : "";
+    }
+    this.hoverDirty = true;
   }
 
   updateHud(mode, locked) {
@@ -616,6 +634,12 @@ class FootwearSimulator extends Simulator {
     if (this.agentMarkers) {
       const badgeScale = isTop ? Math.max(0.85, Math.min(2.1, this.nav.topHalfH / 18)) : 1.0;
       this.agentMarkers.update(agents, isTop, badgeScale);
+    }
+    if (this.picking && this.picking.pickNumbers) {
+      this.picking.pickNumbers.update(this.picking.pickers, isTop, this.nav.topHalfH);
+    }
+    if (this.congestionOverlay) {
+      this.congestionOverlay.update(this.traffic, agents, this.camera, isTop, this.nav.topHalfH);
     }
 
     if (this.nav.dirty) {

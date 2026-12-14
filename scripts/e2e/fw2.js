@@ -33,7 +33,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const shot = async (name) => { const s = await send("Page.captureScreenshot", { format: "png" }); fs.writeFileSync(`${dir}/${name}.png`, Buffer.from(s.data, "base64")); };
   const key = async (code, ms) => {
     const k = code.replace("Key", "").replace("Digit", "").toLowerCase();
-    const vk = { KeyW: 87, KeyF: 70, KeyE: 69, KeyT: 84, KeyV: 86, KeyC: 67, Escape: 27, Digit2: 50, Digit3: 51, Digit4: 52, Digit1: 49 }[code];
+    const vk = { KeyW: 87, KeyF: 70, KeyE: 69, KeyT: 84, KeyV: 86, KeyC: 67, KeyM: 77, Escape: 27, Digit2: 50, Digit3: 51, Digit4: 52, Digit1: 49 }[code];
     await send("Input.dispatchKeyEvent", { type: "keyDown", code, key: k, windowsVirtualKeyCode: vk });
     await sleep(ms);
     await send("Input.dispatchKeyEvent", { type: "keyUp", code, key: k, windowsVirtualKeyCode: vk });
@@ -167,18 +167,21 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     return result;
   })()`));
   assert.equal(await ev("__wms.inventory.kpi.picked"),0);
-  // Capture mid-wave screenshots: (1) overview with active floor & mini-map route line, (2) loaded trolley close-up
+  // Capture mid-wave screenshots: (1) overview with active floor & mini-map route line, (2) loaded order-tote trolley close-up
   console.log("mid-wave:", await ev(`(()=>{
     const w=__wms, t=w.timeline;
+    t.reset();
+    // Advance to Wave #33169 (9 orders, 22+ stops -> multi-order totes with multiple boxes per tote)
+    t.wave = 1;
     document.querySelector("[data-step]").click();
     t.speed=1;
-    for(let i=0;i<1400 && w.picking.pickers[0].trolley.count < 11;i++) t.update(.1);
+    for(let i=0;i<1600 && w.picking.pickers[0].trolley.count < 11;i++) t.update(.1);
     t.paused=true;
     w.flight=null; w.focus=null;
     w.nav.goTo(w.presets[1].pos, w.presets[1].target);
     w.hoverDirty=true;
     const p=w.picking.pickers[0];
-    return { wave: p.waveId, onCart: p.trolley.count, stops: p.orderedStops.length, walked: +p.walkedDistance.toFixed(1), planned: +p.plannedDistance.toFixed(1) };
+    return { wave: p.waveId, onCart: p.trolley.count, stops: p.orderedStops.length, totes: p.trolley.allocator.totes.length, walked: +p.walkedDistance.toFixed(1), planned: +p.plannedDistance.toFixed(1) };
   })()`));
   await sleep(800);
   await shot("v-wave-route");
@@ -187,12 +190,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     w.flight=null; w.focus=null;
     const fwd=new (pos.constructor)(Math.cos(p.rig.rotation.y),0,-Math.sin(p.rig.rotation.y));
     const side=new (pos.constructor)(Math.sin(p.rig.rotation.y),0,Math.cos(p.rig.rotation.y));
-    const camPos=pos.clone().addScaledVector(fwd,2.95).addScaledVector(side,0.55); camPos.y=1.55;
-    const tgt=pos.clone().addScaledVector(fwd,0.72); tgt.y=0.92;
+    const camPos=pos.clone().addScaledVector(fwd,2.55).addScaledVector(side,0.75); camPos.y=1.48;
+    const tgt=pos.clone().addScaledVector(fwd,0.92); tgt.y=0.86;
     w.nav.goTo(camPos, tgt); w.hoverDirty=true;
   })()`);
   await sleep(700);
   await shot("v-wave-trolley");
+  await shot("v-r5-trolley-totes");
   // Capture eye-level views of the new east & south floor zones
   await ev(`(()=>{
     const w=__wms, b=w.building, B=b.bounds;
@@ -213,31 +217,112 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   })()`);
   await sleep(700);
   await shot("v-zones-south");
-  // Test deterministic multi-picker concurrency at 10x speed + Top-View + Follow mode + Packing accumulation & Dock dispatch
-  console.log("multi-picker 10x:", await ev(`(()=>{
+  // Test deterministic multi-picker concurrency + Top-View + Floor Pick Numbers + Follow mode + Congestion Heatmap + Packing
+  console.log("multi-picker 6P:", await ev(`(()=>{
     const w=__wms, t=w.timeline;
+    t.reset();
+    t.setPickerCount(6);
     t.speed=10; t.running=true; t.paused=false;
     for(let i=0;i<60;i++) t.update(.1);
     t.paused=true;
-    const active=w.picking.pickers.filter(p=>p.active).map(p=>({id:p.index,wave:p.waveId,dist:+p.plannedDistance.toFixed(0)}));
+    const active=w.picking.pickers.filter(p=>p.active).map(p=>({id:p.agentId,wave:p.waveId,dist:+p.plannedDistance.toFixed(0),totes:p.trolley.allocator.totes.length}));
     return active;
   })()`));
-  // 1. Top-View mode (T key): orthographic camera with faded upper racks, clear overhead badges, mini-map viewport rect
+  // 1. Top-View mode (T key): orthographic camera with faded upper racks, numbered floor stops, overhead badges, mini-map numbers
   await key("KeyT", 60);
   await sleep(700);
-  console.log("top-view:", await ev("({mode:__wms.nav.mode, ortho:!!__wms.camera.isOrthographicCamera, markers:__wms.agentMarkers.group.visible, calls:__wms.renderer.info.render.calls})"));
+  console.log("top-view:", await ev("({mode:__wms.nav.mode, ortho:!!__wms.camera.isOrthographicCamera, markers:__wms.agentMarkers.group.visible, pickNums:__wms.picking.pickNumbers.mesh.geometry.instanceCount, calls:__wms.renderer.info.render.calls})"));
   assert.equal(await ev("__wms.nav.mode==='top' && !!__wms.camera.isOrthographicCamera"), true);
+  assert.equal(await ev("__wms.picking.pickNumbers.mesh.geometry.instanceCount > 0"), true);
   await shot("v-topview");
-  // 2. Follow mode: follow Picker P1 in shoulder view, verify HUD banner, cycle to top-follow, then exit with Esc
+  // Zoom Top-View in over active pickers so floor pick numbers & mini-map stop numbers are crisp
+  await ev(`(()=>{
+    const w=__wms, p=w.picking.pickers.find(x=>x.active) || w.picking.pickers[0];
+    w.nav.topCenter.set(p.rig.position.x, 0, p.rig.position.z);
+    w.nav.topHalfH = 16;
+    w.nav.syncOrtho();
+    w.hoverDirty = true;
+  })()`);
+  await sleep(600);
+  await shot("v-r5-numbers-top");
+  // 2. Follow mode: follow Picker P1 in shoulder view, verify HUD banner includes Order/tote, cycle to top-follow, exit with Esc
   await ev("__wms.followAgent('P1', 'shoulder')");
   await sleep(700);
-  console.log("follow-shoulder:", await ev("({id:__wms.nav.followAgent?.id, style:__wms.nav.followStyle, banner:__wms.followHint.textContent})"));
-  assert.equal(await ev("__wms.nav.followAgent?.id"), "P1");
+  const followInfo = await ev("({id:__wms.nav.followAgent?.id, style:__wms.nav.followStyle, banner:__wms.followHint.textContent})");
+  console.log("follow-shoulder:", followInfo);
+  assert.equal(followInfo.id, "P1");
   await shot("v-follow");
   await key("KeyC", 60); await sleep(300);
   console.log("follow-cycle:", await ev("__wms.nav.followStyle"));
   await key("Escape", 60); await sleep(300);
   assert.equal(await ev("__wms.nav.followAgent"), null);
+
+  // 2b. Round 5 congestion visuals: run 6P at fine step until a picker is actively queued/blocked in/at an aisle
+  console.log("r5-aisle-queue:", await ev(`(()=>{
+    const w=__wms, t=w.timeline;
+    t.reset();
+    t.setPickerCount(6);
+    t.speed=1; t.paused=false; t.running=true;
+    let blockedPicker = null;
+    for (let i = 0; i < 3600 && !blockedPicker; i++) {
+      t.update(0.1);
+      // Prefer two pickers actively queued inside or at the entrance of the SAME aisle
+      blockedPicker = w.picking.pickers.find(p => p.active && p.isBlocked && /queued behind|aisle busy/.test(p.blockedReason));
+    }
+    t.paused = true;
+    const target = blockedPicker || w.picking.pickers.find(p => p.active) || w.picking.pickers[0];
+    const V = w.camera.position.constructor;
+    w.flight = null; w.focus = null;
+    // Look cleanly down the aisle/corridor centerline from behind the waiting picker so racks never block the view
+    const h = target.rig.rotation.y;
+    const fx = Math.cos(h), fz = -Math.sin(h);
+    const camPos = new V(target.rig.position.x - fx * 4.4, 2.35, target.rig.position.z - fz * 4.4);
+    const lookTgt = new V(target.rig.position.x + fx * 2.5, 1.15, target.rig.position.z + fz * 2.5);
+    w.nav.goTo(camPos, lookTgt);
+    w.hoverDirty = true;
+    return { id: target.agentId, blocked: target.isBlocked, reason: target.blockedReason, pos: [+target.rig.position.x.toFixed(1), +target.rig.position.z.toFixed(1)], fleet: w.traffic.getFleetSummary() };
+  })()`));
+  await sleep(700);
+  await shot("v-r5-aisle-queue");
+
+  // Capture I/O & packing plaza local avoidance with 6P (clear elevated view from the open south-east plaza)
+  console.log("r5-io-avoidance:", await ev(`(()=>{
+    const w=__wms, t=w.timeline;
+    t.speed=2; t.paused=false; t.running=true;
+    // Advance until at least 2 pickers are near the I/O / packing apron (CC-08 & packing tables)
+    let nearCount = 0;
+    for (let i = 0; i < 900; i++) {
+      t.update(0.1);
+      nearCount = w.picking.pickers.filter(p => p.active && Math.hypot(p.rig.position.x - w.io.x, p.rig.position.z - w.io.z) < 12).length;
+      if (i > 120 && nearCount >= 2) break;
+    }
+    t.paused = true;
+    const z = w.building.zone, V = w.camera.position.constructor;
+    w.flight = null; w.focus = null;
+    // Open south-east elevated view across CC-08 I/O junction and packing tables (zero rack obstruction)
+    w.nav.goTo(new V(z.x1 + 3.5, 5.4, z.z1 + 4.5), new V(w.io.x + 2.2, 1.0, z.z0 - 1.5));
+    w.hoverDirty = true;
+    return { active: w.picking.activeCount(), nearIO: nearCount, fleet: w.traffic.getFleetSummary(), hotCells: w.traffic.heatmap.size };
+  })()`));
+  await sleep(700);
+  await shot("v-r5-io-avoidance");
+
+  // Capture Congestion Heatmap in Top-View (M key toggles heatmap) after running 6P long enough to build rich hot spots
+  await ev(`(()=>{
+    const w=__wms, t=w.timeline;
+    t.speed=10; t.paused=false; t.running=true;
+    for (let i = 0; i < 160; i++) t.update(0.1);
+    t.paused = true;
+  })()`);
+  await key("KeyT", 60);
+  await key("KeyM", 60);
+  await sleep(700);
+  console.log("r5-heatmap:", await ev("({enabled:__wms.congestionOverlay.enabled, cells:__wms.congestionOverlay.heatMesh.count, calls:__wms.renderer.info.render.calls})"));
+  assert.equal(await ev("__wms.congestionOverlay.enabled && __wms.congestionOverlay.heatMesh.count > 0"), true);
+  await shot("v-r5-heatmap");
+  await key("KeyM", 60);
+  await key("KeyT", 60);
+  await ev("__wms.timeline.setPickerCount(3);");
   // 3. Run multiple waves at 25x so shoe boxes visibly accumulate on packing tables & a full wrapped pallet dispatches to Shipping Bay B
   console.log("packing-accumulation:", await ev(`(()=>{
     const w=__wms, t=w.timeline, pk=t.packing;

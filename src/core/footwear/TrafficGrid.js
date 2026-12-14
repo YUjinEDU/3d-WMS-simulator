@@ -1,0 +1,685 @@
+// Deterministic space-reservation, queuing, local-avoidance, forklift-safety, and deadlock-guard
+// engine for the footwear warehouse (pure JS, zero Three.js dependency — shared by browser & Node tests).
+//
+// Rules (documented assumptions):
+// 1. Discretised 1.5 m cells along picking aisles (1.47 m clear, narrow single-file, NO passing)
+//    and wider LC/CC/RC cross-aisles & open floor areas (I/O, packing, docks).
+// 2. Dynamic one-way aisle lock: same-direction traversing pickers may enter and follow single-file
+//    (queuing cell-by-cell behind a stopped picker); opposite-direction or U-turn entrants wait at
+//    the aisle entrance until the aisle clears (provably eliminates head-on deadlocks inside aisles).
+// 3. Forklift safety rule: no picker enters an aisle while a forklift is working in or waiting for it,
+//    and no forklift enters an aisle while any picker is inside.
+// 4. Open/corridor local avoidance: personal radius ~0.55 m with deterministic right-hand sidestep,
+//    crowd slowdown, and hard separation so bodies/trolleys never overlap.
+// 5. Explicit ordered queues at shared points: I/O pickup, packing table unload slots, and Dock A.
+// 6. Deadlock guard: wait-for cycle detection resolves any circular wait deterministically by having
+//    the lowest-ID agent in the cycle yield/back off.
+
+const CELL_SIZE = 1.5;
+const CORRIDOR_HALF_W = 1.15;
+const AISLE_Z_TOL = 0.78;
+const PERSONAL_RADIUS = 0.55;
+const MIN_SEPARATION = 1.18;
+const SLOW_DISTANCE = 2.6;
+
+function agentPriority(id) {
+  const s = String(id || "");
+  if (s.startsWith("P")) return parseInt(s.slice(1), 10) || 99;
+  if (s.startsWith("FL")) return 100 + (parseInt(s.slice(2), 10) || 1);
+  return 200;
+}
+
+class TrafficGrid {
+  constructor({ supportPoints, T, io, zone, bounds, doorZs }) {
+    const lc = supportPoints.find((p) => p.label.startsWith("LC-"));
+    const cc = supportPoints.find((p) => p.label.startsWith("CC-"));
+    const rc = supportPoints.find((p) => p.label.startsWith("RC-"));
+    this.lcX = T.x(lc.x);
+    this.ccX = T.x(cc.x);
+    this.rcX = T.x(rc.x);
+    this.aisleZs = supportPoints
+      .filter((p) => p.label.startsWith("LC-"))
+      .map((p) => T.z(p.y))
+      .sort((a, b) => a - b);
+    this.io = io || { x: this.ccX, z: 0 };
+    this.zone = zone || { x0: this.io.x + 2, x1: this.io.x + 12, z0: this.io.z + 2, z1: this.io.z + 8 };
+    this.bounds = bounds || null;
+    this.doorZs = doorZs || [0];
+    this.reset();
+  }
+
+  reset() {
+    this.cellOwners = new Map(); // cellKey -> agentId (strict single occupancy for narrow aisle cells)
+    this.agentCells = new Map(); // agentId -> Set<cellKey>
+    this.agentCurrentCell = new Map(); // agentId -> cellKey
+    this.aisles = new Map(); // aisleId -> { pickers: Set, dir: -1|0|1, mode: "idle"|"traverse"|"uturn", forklift: null|id, forkliftWaiters: Set }
+    this.queues = new Map(); // queueName -> agentId[]
+    this.waitState = new Map(); // agentId -> { blockedBy, blockedFor, reason, backoffTimer, x, z, isPicking }
+    this.agentStats = new Map(); // agentId -> { walkTime, pickTime, waitTime, blockedEvents, isBlocked, reason }
+    this.heatmap = new Map(); // cellKey -> { cx, cz, waitSeconds }
+    this.heatmapVersion = 0;
+    this.deadlocksResolved = 0;
+    this.totalBlockedEvents = 0;
+    this.totalWaitTime = 0;
+  }
+
+  getAisle(aisleId) {
+    if (!this.aisles.has(aisleId)) {
+      this.aisles.set(aisleId, {
+        pickers: new Set(),
+        pickerQueue: [],
+        dir: 0,
+        mode: "idle",
+        forklift: null,
+        forkliftWaiters: new Set(),
+      });
+    }
+    return this.aisles.get(aisleId);
+  }
+
+  ensureStats(agentId) {
+    if (!this.agentStats.has(agentId)) {
+      this.agentStats.set(agentId, {
+        walkTime: 0,
+        pickTime: 0,
+        waitTime: 0,
+        blockedEvents: 0,
+        isBlocked: false,
+        reason: "",
+      });
+    }
+    return this.agentStats.get(agentId);
+  }
+
+  // Classify any (x, z) floor point into a discrete 1.5 m cell.
+  classify(x, z) {
+    const gx = Math.round(x / CELL_SIZE);
+    const gz = Math.round(z / CELL_SIZE);
+    let nearestAisleIdx = -1;
+    let bestDz = Infinity;
+    for (let i = 0; i < this.aisleZs.length; i++) {
+      const dz = Math.abs(z - this.aisleZs[i]);
+      if (dz < bestDz) {
+        bestDz = dz;
+        nearestAisleIdx = i;
+      }
+    }
+
+    if (bestDz <= AISLE_Z_TOL) {
+      const az = this.aisleZs[nearestAisleIdx];
+      if (x > this.lcX + CORRIDOR_HALF_W && x < this.ccX - CORRIDOR_HALF_W) {
+        const aisleId = `L:${nearestAisleIdx}`;
+        return { kind: "aisle", aisleId, cellKey: `A:${aisleId}:${gx}`, gx, gz, cx: gx * CELL_SIZE, cz: az };
+      }
+      if (x > this.ccX + CORRIDOR_HALF_W && x < this.rcX - CORRIDOR_HALF_W) {
+        const aisleId = `R:${nearestAisleIdx}`;
+        return { kind: "aisle", aisleId, cellKey: `A:${aisleId}:${gx}`, gx, gz, cx: gx * CELL_SIZE, cz: az };
+      }
+    }
+
+    if (
+      Math.abs(x - this.lcX) <= CORRIDOR_HALF_W ||
+      Math.abs(x - this.ccX) <= CORRIDOR_HALF_W ||
+      Math.abs(x - this.rcX) <= CORRIDOR_HALF_W
+    ) {
+      return { kind: "corridor", aisleId: null, cellKey: `C:${gx}:${gz}`, gx, gz, cx: gx * CELL_SIZE, cz: gz * CELL_SIZE };
+    }
+    return { kind: "open", aisleId: null, cellKey: `O:${gx}:${gz}`, gx, gz, cx: gx * CELL_SIZE, cz: gz * CELL_SIZE };
+  }
+
+  // Inspect upcoming waypoints starting at `step` to determine whether entering `aisleId` is a
+  // straight S-shape traverse (exits opposite end) or a U-turn (exits same end).
+  inferAisleEntryIntent(waypoints, step, aisleId, curX, nx) {
+    const dir = nx >= curX ? 1 : -1;
+    if (!waypoints || step >= waypoints.length) return { mode: "uturn", dir };
+    const isLeft = aisleId.startsWith("L:");
+    const minX = isLeft ? this.lcX + CORRIDOR_HALF_W : this.ccX + CORRIDOR_HALF_W;
+    const maxX = isLeft ? this.ccX - CORRIDOR_HALF_W : this.rcX - CORRIDOR_HALF_W;
+    const midX = (minX + maxX) / 2;
+    const entrySide = dir > 0 ? -1 : 1; // moving +X enters from west (-1); moving -X enters from east (+1)
+
+    let prevX = curX;
+    for (let i = step; i < waypoints.length; i++) {
+      const wp = waypoints[i];
+      const cl = this.classify(wp.x, wp.z);
+      if (cl.aisleId !== aisleId) {
+        const exitSide = wp.x < midX ? -1 : 1;
+        return { mode: exitSide !== entrySide ? "traverse" : "uturn", dir };
+      }
+      if ((wp.x - prevX) * dir < -0.15) {
+        return { mode: "uturn", dir };
+      }
+      prevX = wp.x;
+    }
+    return { mode: "uturn", dir };
+  }
+
+  // Release only aisle cell & aisle membership locks (used when entering open packing/unload area).
+  releaseAisleCells(agentId) {
+    const held = this.agentCells.get(agentId);
+    if (held) {
+      for (const key of held) {
+        if (this.cellOwners.get(key) === agentId) this.cellOwners.delete(key);
+      }
+      held.clear();
+    }
+    this.agentCurrentCell.delete(agentId);
+    for (const a of this.aisles.values()) {
+      a.pickers.delete(agentId);
+      const qi = a.pickerQueue.indexOf(agentId);
+      if (qi >= 0) a.pickerQueue.splice(qi, 1);
+      if (a.pickers.size === 0) {
+        a.dir = 0;
+        a.mode = "idle";
+      }
+    }
+  }
+
+  // Release all cell & aisle locks held by an agent (e.g. on wave completion or reset).
+  releaseAgent(agentId) {
+    const held = this.agentCells.get(agentId);
+    if (held) {
+      for (const key of held) {
+        if (this.cellOwners.get(key) === agentId) this.cellOwners.delete(key);
+      }
+      held.clear();
+    }
+    this.agentCurrentCell.delete(agentId);
+    for (const a of this.aisles.values()) {
+      a.pickers.delete(agentId);
+      const qi = a.pickerQueue.indexOf(agentId);
+      if (qi >= 0) a.pickerQueue.splice(qi, 1);
+      if (a.pickers.size === 0) {
+        a.dir = 0;
+        a.mode = "idle";
+      }
+      if (a.forklift === agentId) a.forklift = null;
+      a.forkliftWaiters.delete(agentId);
+    }
+    for (const q of this.queues.values()) {
+      const idx = q.indexOf(agentId);
+      if (idx >= 0) q.splice(idx, 1);
+    }
+    this.waitState.delete(agentId);
+    const st = this.agentStats.get(agentId);
+    if (st) {
+      st.isBlocked = false;
+      st.reason = "";
+    }
+  }
+
+  // Try to reserve an agent's current cell + lookahead cell(s) before stepping from (x, z) toward (nx, nz).
+  // Returns { allowed, blockedBy, reason, cell }.
+  tryStepPicker(agentId, x, z, nx, nz, waypoints, step, dt) {
+    const ws = this.waitState.get(agentId) || { blockedBy: null, blockedFor: 0, reason: "", backoffTimer: 0, x, z, isPicking: false };
+    ws.x = x;
+    ws.z = z;
+    ws.isPicking = false;
+    this.waitState.set(agentId, ws);
+
+    if (ws.backoffTimer > 0) {
+      ws.backoffTimer = Math.max(0, ws.backoffTimer - dt);
+      const st = this.ensureStats(agentId);
+      st.isBlocked = true;
+      st.reason = "yielding (backoff)";
+      st.waitTime += dt;
+      this.totalWaitTime += dt;
+      return { allowed: false, blockedBy: null, reason: "yielding (backoff)" };
+    }
+
+    const cur = this.classify(x, z);
+    const next = this.classify(nx, nz);
+
+    // Compute 1-cell lookahead along the current movement vector (1.5 m ahead)
+    const dx = nx - x;
+    const dz = nz - z;
+    const dlen = Math.hypot(dx, dz) || 1;
+    const aheadX = x + (dx / dlen) * CELL_SIZE;
+    const aheadZ = z + (dz / dlen) * CELL_SIZE;
+    const ahead = this.classify(aheadX, aheadZ);
+
+    // 1. Check aisle entry & forklift safety rules when entering (or looking ahead into) a narrow picking aisle
+    const checkAisle = next.kind === "aisle" ? next.aisleId : (ahead.kind === "aisle" && cur.kind !== "aisle" ? ahead.aisleId : null);
+    // Clean up any stale pickerQueue membership from aisles we are no longer trying to enter
+    for (const [aid, a] of this.aisles) {
+      if (aid !== checkAisle && a.pickerQueue.length) {
+        const qi = a.pickerQueue.indexOf(agentId);
+        if (qi >= 0) a.pickerQueue.splice(qi, 1);
+      }
+    }
+    if (checkAisle) {
+      const aisle = this.getAisle(checkAisle);
+      const alreadyIn = aisle.pickers.has(agentId);
+      // Strict safety rule: never enter an aisle with an active or waiting forklift
+      if (!alreadyIn && (aisle.forklift || aisle.forkliftWaiters.size > 0)) {
+        const blocker = aisle.forklift || [...aisle.forkliftWaiters][0];
+        this.recordWait(agentId, x, z, dt, blocker, `forklift ${blocker} in aisle`);
+        return { allowed: false, blockedBy: blocker, reason: `forklift ${blocker} in aisle` };
+      }
+      if (!alreadyIn) {
+        const intent = this.inferAisleEntryIntent(waypoints, step, checkAisle, x, nx);
+        // FIFO aisle entry queue prevents starvation when multiple pickers target the same Class-A aisle
+        if (!aisle.pickerQueue.includes(agentId)) aisle.pickerQueue.push(agentId);
+        const isFirstInQueue = aisle.pickerQueue[0] === agentId;
+        if (aisle.pickers.size > 0) {
+          const canFollow = aisle.mode === "traverse" && intent.mode === "traverse" && aisle.dir === intent.dir;
+          if (!canFollow) {
+            const blocker = [...aisle.pickers][0];
+            this.recordWait(agentId, x, z, dt, blocker, `aisle busy (${blocker})`);
+            return { allowed: false, blockedBy: blocker, reason: `aisle busy (${blocker})` };
+          }
+        } else if (!isFirstInQueue) {
+          const blocker = aisle.pickerQueue[0];
+          this.recordWait(agentId, x, z, dt, blocker, `aisle queue (${blocker})`);
+          return { allowed: false, blockedBy: blocker, reason: `aisle queue (${blocker})` };
+        }
+      }
+    }
+
+    // 2. Check narrow aisle cell occupancy (next cell + 1 cell ahead inside the same aisle)
+    const wantAisleCells = [];
+    if (cur.kind === "aisle") wantAisleCells.push(cur.cellKey);
+    if (next.kind === "aisle" && !wantAisleCells.includes(next.cellKey)) wantAisleCells.push(next.cellKey);
+    if (ahead.kind === "aisle" && ahead.aisleId === (next.aisleId || cur.aisleId) && !wantAisleCells.includes(ahead.cellKey)) {
+      wantAisleCells.push(ahead.cellKey);
+    }
+
+    for (const key of wantAisleCells) {
+      const owner = this.cellOwners.get(key);
+      if (owner && owner !== agentId) {
+        this.recordWait(agentId, x, z, dt, owner, `queued behind ${owner}`);
+        return { allowed: false, blockedBy: owner, reason: `queued behind ${owner}` };
+      }
+    }
+
+    // 3. Commit reservations cleanly: release old aisle cells no longer needed, reserve new ones
+    if (!this.agentCells.has(agentId)) this.agentCells.set(agentId, new Set());
+    const held = this.agentCells.get(agentId);
+    const wantSet = new Set(wantAisleCells);
+    for (const oldKey of [...held]) {
+      if (!wantSet.has(oldKey)) {
+        if (this.cellOwners.get(oldKey) === agentId) this.cellOwners.delete(oldKey);
+        held.delete(oldKey);
+      }
+    }
+    for (const key of wantAisleCells) {
+      this.cellOwners.set(key, agentId);
+      held.add(key);
+    }
+    this.agentCurrentCell.set(agentId, next.cellKey);
+
+    // 4. Update aisle membership (enter / exit)
+    if (next.kind === "aisle") {
+      const aisle = this.getAisle(next.aisleId);
+      const qi = aisle.pickerQueue.indexOf(agentId);
+      if (qi >= 0) aisle.pickerQueue.splice(qi, 1);
+      if (!aisle.pickers.has(agentId)) {
+        const intent = this.inferAisleEntryIntent(waypoints, step, next.aisleId, x, nx);
+        if (aisle.pickers.size === 0) {
+          aisle.dir = intent.dir;
+          aisle.mode = intent.mode;
+        }
+        aisle.pickers.add(agentId);
+      }
+    }
+    if (cur.kind === "aisle" && next.aisleId !== cur.aisleId) {
+      const prevAisle = this.getAisle(cur.aisleId);
+      prevAisle.pickers.delete(agentId);
+      if (prevAisle.pickers.size === 0) {
+        prevAisle.dir = 0;
+        prevAisle.mode = "idle";
+      }
+    }
+
+    this.clearWait(agentId);
+    this.ensureStats(agentId).walkTime += dt;
+    return { allowed: true, blockedBy: null, reason: "", cell: next };
+  }
+
+  // Hold current cell while stopped to pick at a shelf (releases forward lookahead so followers can pull right up behind).
+  holdForPick(agentId, x, z, dt) {
+    const cur = this.classify(x, z);
+    if (!this.agentCells.has(agentId)) this.agentCells.set(agentId, new Set());
+    const held = this.agentCells.get(agentId);
+    for (const key of [...held]) {
+      if (key !== cur.cellKey) {
+        if (this.cellOwners.get(key) === agentId) this.cellOwners.delete(key);
+        held.delete(key);
+      }
+    }
+    if (cur.kind === "aisle") {
+      this.cellOwners.set(cur.cellKey, agentId);
+      held.add(cur.cellKey);
+      this.getAisle(cur.aisleId).pickers.add(agentId);
+    }
+    this.agentCurrentCell.set(agentId, cur.cellKey);
+    const ws = this.waitState.get(agentId) || { blockedBy: null, blockedFor: 0, reason: "", backoffTimer: 0, x, z, isPicking: true };
+    ws.blockedBy = null;
+    ws.blockedFor = 0;
+    ws.isPicking = true;
+    ws.x = x;
+    ws.z = z;
+    this.waitState.set(agentId, ws);
+    const st = this.ensureStats(agentId);
+    st.isBlocked = false;
+    st.reason = "";
+    st.pickTime += dt;
+  }
+
+  // Forklift aisle safety lock: request exclusive access to `aisleId` before entering it.
+  // Returns { allowed, blockedBy, reason }.
+  requestForkliftAisle(forkliftId, aisleId, x, z, dt) {
+    if (!aisleId) return { allowed: true, blockedBy: null, reason: "" };
+    const aisle = this.getAisle(aisleId);
+    if (aisle.forklift === forkliftId) {
+      this.clearWait(forkliftId);
+      return { allowed: true, blockedBy: null, reason: "" };
+    }
+    aisle.forkliftWaiters.add(forkliftId);
+    if (aisle.pickers.size === 0 && !aisle.forklift) {
+      aisle.forklift = forkliftId;
+      aisle.forkliftWaiters.delete(forkliftId);
+      this.clearWait(forkliftId);
+      return { allowed: true, blockedBy: null, reason: "" };
+    }
+    const blocker = aisle.forklift || [...aisle.pickers][0];
+    this.recordWait(forkliftId, x, z, dt, blocker, `waiting for ${blocker} to clear aisle`);
+    return { allowed: false, blockedBy: blocker, reason: `waiting for ${blocker} to clear aisle` };
+  }
+
+  releaseForkliftAisle(forkliftId, aisleId) {
+    if (!aisleId) return;
+    const aisle = this.aisles.get(aisleId);
+    if (!aisle) return;
+    if (aisle.forklift === forkliftId) aisle.forklift = null;
+    aisle.forkliftWaiters.delete(forkliftId);
+  }
+
+  // Shared-point ordered queues (I/O pickup, packing unload slots, dock door).
+  enqueueShared(queueName, agentId) {
+    if (!this.queues.has(queueName)) this.queues.set(queueName, []);
+    const q = this.queues.get(queueName);
+    let pos = q.indexOf(agentId);
+    if (pos < 0) {
+      q.push(agentId);
+      pos = q.length - 1;
+    }
+    return pos;
+  }
+
+  dequeueShared(queueName, agentId) {
+    const q = this.queues.get(queueName);
+    if (!q) return;
+    const idx = q.indexOf(agentId);
+    if (idx >= 0) q.splice(idx, 1);
+  }
+
+  queueIndex(queueName, agentId) {
+    const q = this.queues.get(queueName);
+    return q ? q.indexOf(agentId) : -1;
+  }
+
+  // Visible waiting queue positions for shared zones (agents line up cleanly, never stacked).
+  ioQueueSpot(slotIndex) {
+    // Neat line south-west of CC-08 along CC corridor
+    return {
+      x: this.io.x - (slotIndex % 2) * 0.85,
+      z: this.io.z + 0.2 + Math.floor(slotIndex / 2) * 1.45,
+    };
+  }
+
+  packingQueueSpot(slotIndex) {
+    const z = this.zone;
+    if (slotIndex < 3) {
+      return {
+        x: z.x0 + 1.6 + slotIndex * 2.6,
+        z: z.z0 - 0.55,
+        tableX: z.x0 + 1.6 + slotIndex * 2.6,
+        tableZ: z.z0 + 1.2,
+        isActiveSlot: true,
+      };
+    }
+    // Waiting queue line neatly behind the packing slots on the open south apron (never overlapping racks)
+    const waitIdx = slotIndex - 3;
+    return {
+      x: z.x0 + 1.2 + (waitIdx % 4) * 1.9,
+      z: z.z0 - 1.45 - Math.floor(waitIdx / 4) * 1.3,
+      tableX: z.x0 + 1.6,
+      tableZ: z.z0 + 1.2,
+      isActiveSlot: false,
+    };
+  }
+
+  dockQueueSpot(slotIndex) {
+    const east = this.bounds ? this.bounds.east : this.rcX + 18;
+    const dz = this.doorZs[0] || 0;
+    return {
+      x: east - 6.0 - slotIndex * 3.4,
+      z: dz,
+    };
+  }
+
+  // Open-area & wide-corridor deterministic local avoidance (personal radius ~0.55 m).
+  // Returns { vx, vz, speedScale, minDist }.
+  computeOpenAvoidance(agent, desiredDx, desiredDz, baseSpeed, others) {
+    const len = Math.hypot(desiredDx, desiredDz);
+    if (len < 1e-5) return { vx: 0, vz: 0, speedScale: 1, minDist: Infinity };
+    const hx = desiredDx / len;
+    const hz = desiredDz / len;
+    // Right-hand perpendicular vector in XZ plane (since heading = atan2(-dz, dx), right is (-hz, hx))
+    const rx = -hz;
+    const rz = hx;
+
+    let steerX = hx;
+    let steerZ = hz;
+    let speedScale = 1.0;
+    let minDist = Infinity;
+
+    for (const o of others) {
+      if (o.id === agent.id || !o.active) continue;
+      const ox = o.x - agent.x;
+      const oz = o.z - agent.z;
+      const d = Math.hypot(ox, oz);
+      if (d < minDist) minDist = d;
+      if (d > SLOW_DISTANCE || d < 1e-5) continue;
+
+      const forwardDot = (ox * hx + oz * hz) / d;
+      const rightDot = (ox * rx + oz * rz) / d;
+
+      // Crowd speed slowdown when another agent is ahead or very close
+      if (forwardDot > -0.15 || d < MIN_SEPARATION * 1.25) {
+        const s = Math.max(0.32, Math.min(1.0, (d - PERSONAL_RADIUS * 1.4) / (SLOW_DISTANCE - PERSONAL_RADIUS * 1.4)));
+        if (s < speedScale) speedScale = s;
+      }
+
+      // Deterministic right-hand sidestep when approaching another agent
+      if (forwardDot > -0.25) {
+        const urgency = Math.max(0, 1 - d / SLOW_DISTANCE);
+        // Prefer stepping right; if the other agent is already strictly to our right, bias slightly left
+        const sideSign = rightDot > 0.35 ? -1 : 1;
+        steerX += rx * sideSign * urgency * 0.85;
+        steerZ += rz * sideSign * urgency * 0.85;
+      }
+
+      // Hard personal-space repulsion if closer than MIN_SEPARATION.
+      // Break symmetry deterministically: lower numeric priority ID has right-of-way (mild sidestep only),
+      // while higher numeric ID yields and sidesteps around it.
+      if (d < MIN_SEPARATION) {
+        const hasRightOfWay = agentPriority(agent.id) < agentPriority(o.id);
+        const push = ((MIN_SEPARATION - d) / MIN_SEPARATION) * (hasRightOfWay ? 0.65 : 1.85);
+        steerX -= (ox / d) * push;
+        steerZ -= (oz / d) * push;
+        if (forwardDot > 0.35 && !hasRightOfWay) {
+          speedScale = Math.min(speedScale, 0.25);
+        }
+      }
+    }
+
+    const slen = Math.hypot(steerX, steerZ);
+    if (slen > 1e-5) {
+      steerX /= slen;
+      steerZ /= slen;
+    } else {
+      steerX = hx;
+      steerZ = hz;
+    }
+
+    return {
+      vx: steerX * baseSpeed * speedScale,
+      vz: steerZ * baseSpeed * speedScale,
+      speedScale,
+      minDist,
+    };
+  }
+
+  // Record wait time & heatmap accumulation when an agent is blocked.
+  recordWait(agentId, x, z, dt, blockedBy, reason) {
+    const ws = this.waitState.get(agentId) || { blockedBy: null, blockedFor: 0, reason: "", backoffTimer: 0, x, z, isPicking: false };
+    const wasBlocked = Boolean(ws.blockedBy);
+    ws.blockedBy = blockedBy || "queue";
+    ws.blockedFor += dt;
+    ws.reason = reason || "waiting";
+    ws.x = x;
+    ws.z = z;
+    this.waitState.set(agentId, ws);
+
+    const st = this.ensureStats(agentId);
+    if (!st.isBlocked && !wasBlocked) {
+      st.blockedEvents++;
+      this.totalBlockedEvents++;
+    }
+    st.isBlocked = true;
+    st.reason = ws.reason;
+    st.waitTime += dt;
+    this.totalWaitTime += dt;
+
+    const cell = this.classify(x, z);
+    let rec = this.heatmap.get(cell.cellKey);
+    if (!rec) {
+      rec = { cx: cell.cx, cz: cell.cz, waitSeconds: 0 };
+      this.heatmap.set(cell.cellKey, rec);
+    }
+    rec.waitSeconds += dt;
+    this.heatmapVersion++;
+  }
+
+  clearWait(agentId) {
+    const ws = this.waitState.get(agentId);
+    if (ws) {
+      ws.blockedBy = null;
+      ws.blockedFor = 0;
+      ws.reason = "";
+    }
+    const st = this.agentStats.get(agentId);
+    if (st) {
+      st.isBlocked = false;
+      st.reason = "";
+    }
+  }
+
+  // Deterministic cycle detection & resolution on the wait-for graph.
+  // Returns array of agentIds that were instructed to back off this tick.
+  detectAndResolveDeadlocks() {
+    const resolved = [];
+    const visited = new Set();
+
+    for (const [startId, startWs] of this.waitState) {
+      if (!startWs.blockedBy || startWs.backoffTimer > 0 || visited.has(startId)) continue;
+      const chain = [];
+      const inChain = new Map();
+      let cur = startId;
+
+      while (cur) {
+        if (inChain.has(cur)) {
+          // Found a cycle! Select the lowest-ID agent deterministically to yield/back off.
+          const cycle = chain.slice(inChain.get(cur));
+          cycle.sort((a, b) => agentPriority(a) - agentPriority(b));
+          const victim = cycle[0];
+          this.backoffAgent(victim);
+          resolved.push(victim);
+          break;
+        }
+        if (visited.has(cur)) break;
+        inChain.set(cur, chain.length);
+        chain.push(cur);
+        const ws = this.waitState.get(cur);
+        cur = ws && ws.blockedBy && this.waitState.has(ws.blockedBy) ? ws.blockedBy : null;
+      }
+      for (const id of chain) visited.add(id);
+    }
+
+    return resolved;
+  }
+
+  // Deterministically release forward lookahead cells of `agentId` and start a short yield backoff.
+  backoffAgent(agentId) {
+    const curKey = this.agentCurrentCell.get(agentId);
+    const held = this.agentCells.get(agentId);
+    if (held) {
+      for (const key of [...held]) {
+        if (key !== curKey) {
+          if (this.cellOwners.get(key) === agentId) this.cellOwners.delete(key);
+          held.delete(key);
+        }
+      }
+    }
+    const ws = this.waitState.get(agentId);
+    if (ws) {
+      ws.blockedBy = null;
+      ws.backoffTimer = 1.4;
+      ws.blockedFor = 0;
+    }
+    this.deadlocksResolved++;
+  }
+
+  // Aggregate fleet congestion KPIs across all pickers.
+  getFleetSummary() {
+    let walk = 0, pick = 0, wait = 0, blocked = 0, activeBlocked = 0;
+    for (const [id, st] of this.agentStats) {
+      if (!id.startsWith("P")) continue;
+      walk += st.walkTime;
+      pick += st.pickTime;
+      wait += st.waitTime;
+      blocked += st.blockedEvents;
+      if (st.isBlocked) activeBlocked++;
+    }
+    const total = walk + pick + wait;
+    return {
+      walkTime: walk,
+      pickTime: pick,
+      waitTime: wait,
+      walkPct: total > 0 ? (100 * walk) / total : 0,
+      pickPct: total > 0 ? (100 * pick) / total : 0,
+      waitPct: total > 0 ? (100 * wait) / total : 0,
+      blockedEvents: blocked,
+      activeBlocked,
+      deadlocksResolved: this.deadlocksResolved,
+    };
+  }
+
+  // Strict safety & occupancy invariant verifier (called by tests).
+  verifyInvariants() {
+    // 1. No aisle has both a forklift and a picker at the same time
+    for (const [aisleId, a] of this.aisles) {
+      if (a.forklift && a.pickers.size > 0) {
+        throw new Error(`Safety violation in aisle ${aisleId}: forklift ${a.forklift} with pickers [${[...a.pickers]}]`);
+      }
+    }
+    // 2. Every agent's current narrow aisle cell is owned exclusively by that agent
+    const seenCurrent = new Map();
+    for (const [agentId, key] of this.agentCurrentCell) {
+      if (!key.startsWith("A:")) continue;
+      if (seenCurrent.has(key)) {
+        throw new Error(`Cell collision in ${key}: both ${seenCurrent.get(key)} and ${agentId}`);
+      }
+      seenCurrent.set(key, agentId);
+    }
+  }
+}
+
+module.exports = {
+  CELL_SIZE,
+  PERSONAL_RADIUS,
+  MIN_SEPARATION,
+  TrafficGrid,
+};
