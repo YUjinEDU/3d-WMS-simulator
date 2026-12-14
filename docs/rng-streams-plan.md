@@ -238,3 +238,31 @@ The 10 "same" consumers are `wms.phantomInitial` and `picker.speed` (drawn in `r
   entity AND event (picker and task, picker and trip), not only by picker, so that a forked run that
   issues a different route gives the same pick time to the same task. Stage 2 must provide
   `get(name, entity, eventKey)` or an equivalent counter-free derivation for those streams.
+
+## Stage 2 result (2026-12-15)
+
+Implemented as above, with these specifics:
+
+- `rngMode` defaults to `isolated`; `rngMode: "legacy"` reproduces the pre-stage-2 single stream byte for byte (`sim_headless.js --rng legacy`).
+- Stream state is plain data on `sim.streams` (class with prototype methods, `Uint32Array` words per key, the legacy LCG word in an object). `sim.rng` is a prototype getter over the `legacy` stream; no sim code draws from it. `scripts/research/sim_clone.js` checks that a clone and its original both reach a straight run.
+- Event-keyed draws: `streams.event(name, entity, eventKey)` (run seed) and `streams.stockEvent(...)` (stock seed), state = hash of (seed, name, entity, eventKey). Keys: pick time and `pick.interruption` per picker and `taskKey` (`W<wave>.L<line>`, `/r` per re-issue after a batch cancel); `dispatch.waveSetup`, `dispatch.routeDeviation`, `dispatch.paperFallback` per picker and `tripKey` (`W<wave>.B<batch>`, `/r` per re-issue); `wms.phantomInitial` per cell under the stock seed (D3). Test: `scripts/test_rng_event_keys.js`.
+- D1 (isolated only): `samplePickComponents` takes the interruption generator and always draws its uniform.
+- D5: in isolated mode `reset()` sets `traffic.motion.seed = deriveSeed(seed, "motion.phase")` right after `TrafficGrid.reset()` builds the Movement. `movement/` and `TrafficGrid.js` are unchanged.
+- `config.stockSeed` (unset: the run seed) seeds `createInventory` and phantom stock; `mapping.buildSeed` follows the same rule. `createInventory` normalises its seed with `(seed >>> 0) || 1`.
+- `scripts/test_rng_isolation.js` (in `verify.sh`) compares event-keyed consumers by event key, and checks that every draw comes from the stream named after its consumer (with a picker entity where required).
+
+### Re-baseline after the default flip
+
+No test bound or pinned KPI was changed. Test changes that are not bounds: `test_calibration.js` pins the wrap sampler through `sim.streams.get` instead of `sim.rng` (same assertion); `test_rng_isolation.js` as above.
+
+One bound fails on the new default and is left failing, by instruction not loosened:
+
+| test | bound | legacy (seed 9173) | isolated (seed 9173) |
+|---|---|---|---|
+| `test_congestion.js` (8P, 4 h, CLASS-BASED) | `linesPerHourPerPicker` in [60, 120] | 67.4 | 59.1 |
+
+The 8P mean sits at the bound under either stream. Over seeds 9173 and 1-9 (CLASS-BASED, 8P/4PK/2FL, 4 h): legacy mean 60.3 (sd 3.8, 5 of 10 seeds below 60), isolated 57.6 (sd 3.0, 8 of 10 below). Paired by seed, isolated minus legacy is -2.7 (se 1.7). Seed 9173 under the legacy stream (67.4) was that stream's best of the ten. The single-seed check passed on main by seed choice, not by margin. Every other assertion in `test_congestion.js` passes on the new default.
+
+Pre-existing, identical on main (commit 0213573) and in legacy mode, not caused by stage 2:
+- `test_unit_conservation.js --strict --strict-movement`: 27 fatal findings (G1 1, G1b 26) on main; 28 on the isolated default.
+- `test_liveness.js` reduced sweep: 26 of 61 runs fail on main (G1b stalls of 600 s or more, mostly at 8P); 35 of 61 on the isolated default. Over seeds 1-50 (200 runs): 91 fail under legacy and 100 under isolated, with no G1, W, L or V finding in either.
