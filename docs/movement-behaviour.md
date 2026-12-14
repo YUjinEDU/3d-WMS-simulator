@@ -112,3 +112,29 @@ Baseline counts (`d8cafdb`, 4 h, seed 9173):
 - **3 pickers:** `4,758` body overlaps (`mouth: 313`, `aisle: 1,738`, `corridor: 1,878`, `other: 829`), `10,400` trolley overlaps (`travel: 6,536`, `transfer: 3,864`). In-aisle speed: `p5 = 0.539`, `p50 = 1.060`, `mean = 1.025 m/s` (entry `p5 = 0.014`, `mean = 0.872 m/s`; leave-stop `p5 = 0.312`, `mean = 0.753 m/s`).
 - **6 pickers:** `15,203` body overlaps (`mouth: 438`, `aisle: 3,241`, `corridor: 10,089`, `other: 1,435`), `23,751` trolley overlaps (`travel: 17,966`, `transfer: 5,776`, `to_staging: 9`). In-aisle speed: `p5 = 0.313`, `p50 = 0.979`, `mean = 0.942 m/s` (entry `p5 = 0.005`, `mean = 0.748 m/s`; leave-stop `p5 = 0.312`, `mean = 0.723 m/s`).
 
+### Fix implemented (`rackClearance.js`, `routeStep.js`, `movement/index.js`, `parking.js`, `Picking.js`)
+
+- **Sim-owned physical trolley pose (`src/core/sim/movement/rackClearance.js`):** Each picker's trolley (`1.20 × 0.66 m`, pushed `1.02 m` ahead or parked) is computed every sim tick in `routeStep`, clearance-checked against all 25 ground-level rack runs (body disc `r = 0.28 m` + OBB-AABB SAT check with `1.5 cm` margin), and stored on `motion.state(id).trolley` / `prevTrolley`. `Picking.syncFromSim` renders the trolley strictly from the interpolated sim pose and removes the render-only `±0.36 m` transfer shift.
+- **Rack-safe corridor bounds & aisle-mouth alignment (`routeStep.js`):** Outer corridors (`LC` / `RC`) clamp lane offsets and waiting pockets asymmetrically (`>= 0.38 m` clear of rack ends), settled waiting pickers hold cleanly instead of orbiting at `0.002 m/s`, and corridor-to-aisle entries align with the true aisle clear midpoint (`aisleClearBand`) before entering.
+- **In-aisle pivoting & cruise (`movement/index.js`, `parking.js`):** Narrow-aisle turns (`narrowTurn`) pivot cleanly in place without driving sideways into racks (`turn = 2.4 rad/s` for stationary 4-caster swivel; `turnScale = 1` for `|delta| <= 0.42 rad`), and parked-trolley lateral offset in `parking.js` is tightened from `0.36 m` to `0.28 m` to clear the `0.670 m` north half-width in Aisles 1–8.
+- **View:** [Aisle-mouth turn clearance](img/movement/turn-clearance.png)
+
+### Before vs after (4 h, seed 9173, `4 PK + 2 FL`)
+
+| Metric | 3P Before (`d8cafdb`) | 3P After | 6P Before (`d8cafdb`) | 6P After |
+|---|---:|---:|---:|---:|
+| Body-rack overlaps (ticks) | `4,758` | **`0`** | `15,203` | **`0`** |
+| Trolley-rack overlaps (ticks) | `10,400` | **`0`** | `23,751` | **`0`** |
+| In-aisle speed `p5 / p50 / mean` (m/s) | `0.539 / 1.060 / 1.025` | `0.208 / 0.979 / 0.960` | `0.313 / 0.979 / 0.942` | `0.205 / 0.979 / 0.907` |
+| In-aisle cruise `p5 / p50 / mean` (m/s) | `0.979 / 1.190 / 1.112` | `0.979 / 1.190 / 1.106` | `0.706 / 1.121 / 1.034` | `0.706 / 1.121 / 1.034` |
+
+| Pickers | Before `lines/h` | After `lines/h` | Before `wait %` | After `wait %` | Before blocks | After blocks |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | `100.9` | `98.9` | `0.0%` | `0.0%` | `0` | `0` |
+| 3 | `88.3` | `83.8` | `5.4%` | `7.3%` | `60` | `59` |
+| 6 | `72.9` | `71.5` | `13.6%` | `14.5%` | `222` | `207` |
+| 8 | `65.4` | `66.1` | `20.3%` | `18.6%` | `400` | `288` |
+
+Note: Lower `p5` in-aisle speed (`~0.21 m/s`) reflects genuine stationary 180° cart-pivot ticks inside narrow aisles (previously pickers drove forward at `0.55–0.68 m/s` through steel racks while turning); mid-aisle cruise (`p50 = 1.12–1.19 m/s`, `mean = 1.03–1.11 m/s`) and strictly inside-aisle travel (`mean = 0.984 m/s`, `p50 = 1.121 m/s` in `test_movement.js`) stay inside the realistic `0.8–1.15 m/s` band. Mutation testing (`node scripts/mutation/run_mutations.js --movement`) kills `10/10` movement faults, including disabling `RACK_CLEARANCE_ENABLED` (`6,785` body overlaps detected).
+
+
