@@ -282,7 +282,7 @@ class FootwearSimulator extends Simulator {
     this.focus = null;
     this.locs = enrichLocations(data, this.meta.supportPoints, this.T);
     this.createBoxes();
-    this.timeline.display();
+    this.timeline.reset(true);
   }
 
   // ---------- hover ----------
@@ -446,7 +446,8 @@ class FootwearSimulator extends Simulator {
   followAgent(agentId, style) {
     if (!this.timeline) return;
     const agents = this.timeline.getAgents();
-    const target = agents.find((a) => a.id === agentId) || agents.find((a) => a.active) || agents[0];
+    const target = agents.find((a) => a.id === agentId || (agentId === "FL" && a.id === "FL1"))
+      || agents.find((a) => a.active) || agents[0];
     if (!target) return;
     this.flight = null;
     this.nav.setFollow(target, style || this.nav.followStyle || "shoulder");

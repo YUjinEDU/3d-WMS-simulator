@@ -1,4 +1,4 @@
-const { spawn } = require("child_process");
+const { spawn, execFileSync } = require("child_process");
 const fs = require("fs");
 const path = require("path");
 const dir = path.resolve(process.argv[2] || path.join(__dirname, "out"));
@@ -193,14 +193,63 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     return result;
   })()`));
   assert.equal(await ev("__wms.inventory.kpi.picked"),0);
+  // Browser-vs-Headless KPI equality check (unified WarehouseSim engine parity over 30 simulated minutes)
+  {
+    const strategy = depot.replace(/^FOOTWEAR-/, "");
+    const browserKpis = await ev(`(()=>{
+      const w=__wms, t=w.timeline;
+      t.reset(true);
+      t.setPickerCount(3);
+      t.setPackStationCount(4);
+      t.speed=1; t.running=true; t.paused=false;
+      for(let i=0;i<7200;i++) t.update(0.25); // 30 simulated minutes = 1800 s
+      t.paused=true;
+      const k=w.sim.getKpis();
+      t.reset(true);
+      return {
+        simTime: k.simTime,
+        picked: k.inventory.picked,
+        short: k.inventory.short,
+        forkliftTrips: k.forkliftTrips,
+        linesPerHourPerPicker: k.productivity.linesPerHourPerPicker,
+        completedTrips: k.completedTrips,
+        putawaysCompleted: k.inbound.putawaysCompleted,
+        ecomPacked: k.packing.ecomPacked,
+        b2bPacked: k.packing.b2bPacked,
+        invAcc: k.wms.inventoryAccuracy.locationAccuracyPct,
+      };
+    })()`);
+    const headlessRaw = execFileSync(
+      process.execPath,
+      [path.join(__dirname, "../sim_headless.js"), "--minutes", "30", "--pickers", "3", "--packers", "4", "--strategy", strategy, "--seed", "9173", "--json"],
+      { encoding: "utf8" }
+    );
+    const hk = JSON.parse(headlessRaw.trim());
+    const headlessKpis = {
+      simTime: hk.simTime,
+      picked: hk.inventory.picked,
+      short: hk.inventory.short,
+      forkliftTrips: hk.forkliftTrips,
+      linesPerHourPerPicker: hk.productivity.linesPerHourPerPicker,
+      completedTrips: hk.completedTrips,
+      putawaysCompleted: hk.inbound.putawaysCompleted,
+      ecomPacked: hk.packing.ecomPacked,
+      b2bPacked: hk.packing.b2bPacked,
+      invAcc: hk.wms.inventoryAccuracy.locationAccuracyPct,
+    };
+    console.log("browser-vs-headless parity (30m, 3P, 4PK):", JSON.stringify({ browser: browserKpis, headless: headlessKpis }));
+    assert.deepEqual(browserKpis, headlessKpis, "Browser and headless WarehouseSim KPIs must be strictly equal!");
+  }
+
   // Capture mid-wave screenshots: (1) overview with active floor & mini-map route line, (2) loaded multi-order colored totes close-up
   console.log("mid-wave:", await ev(`(()=>{
     const w=__wms, t=w.timeline;
     t.reset();
     // Wave #33168 (first 8-order batch -> 8 distinctly colored & labeled totes A-H on one trolley!)
     document.querySelector("[data-step]").click();
+    t.speed=5;
+    for(let i=0;i<800 && w.picking.pickers[0].trolley.count < 6;i++) t.update(.2);
     t.speed=1;
-    for(let i=0;i<1800 && w.picking.pickers[0].trolley.count < 6;i++) t.update(.1);
     t.paused=true;
     t.display();
     w.flight=null; w.focus=null;
@@ -249,7 +298,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     t.reset();
     t.setPickerCount(6);
     t.speed=10; t.running=true; t.paused=false;
-    for(let i=0;i<60;i++) t.update(.1);
+    for(let i=0;i<160;i++) t.update(.2);
     t.paused=true;
     const active=w.picking.pickers.filter(p=>p.active).map(p=>({id:p.agentId,wave:p.waveId,dist:+p.plannedDistance.toFixed(0),totes:p.trolley.allocator.totes.length}));
     return active;
@@ -383,35 +432,135 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await key("KeyM", 60);
   await key("KeyT", 60);
   await ev("__wms.timeline.setPickerCount(3);");
-  // 3. Run multiple waves at 25x so shoe boxes visibly accumulate on packing tables & a full wrapped pallet dispatches to Shipping Bay B
-  console.log("packing-accumulation:", await ev(`(()=>{
-    const w=__wms, t=w.timeline, pk=t.packing;
+  // 3. Phase 6C visuals: 4 packers at 2 station types, Bay A parcel cages, Bay B store pallet loading, truck departing, Staging put-away to L3-4
+  console.log("6c-packers-4:", await ev(`(()=>{
+    const w=__wms, t=w.timeline;
+    t.reset(true);
+    t.setPickerCount(6);
+    t.setPackStationCount(4);
     t.speed=25; t.paused=false; t.running=true;
-    for(let i=0;i<220 && pk.waitingBoxes < 16;i++) t.update(.2);
-    t.paused=true;
+    // Run until packing stations are actively packing both E-com and B2B orders
+    for(let i=0;i<400;i++) {
+      t.update(.2);
+      const busy = w.sim.packStations.slice(0,4).filter(s=>!!s.activeJob).length;
+      if (busy >= 2 && w.sim.packing.ecomPacked > 0 && w.sim.packing.b2bPacked > 0) break;
+    }
+    t.paused=true; t.display();
     const z=w.building.zone, V=w.camera.position.constructor;
     w.flight=null; w.focus=null;
-    // South-west elevated view showing packer figure + accumulated multi-colored shoe boxes piled across all 3 packing tables
-    w.nav.goTo(new V(z.x0-1.2, 2.5, z.z0+4.2), new V(z.x0+4.6, 1.0, z.z0+1.1));
+    // Elevated wide south view showing ALL 4 staffed packing stations (2 E-com left + 2 B2B right)
+    w.nav.goTo(new V(z.x0+11.2, 6.8, z.z0+15.6), new V(z.x0+10.8, 1.0, z.z0+1.4));
     w.hoverDirty=true;
-    return { waiting: pk.waitingBoxes, cartons: pk.cartonsPacked, onPallet: pk.cartonsOnPallet, shipped: pk.palletsShipped, order: pk.currentOrder };
+    return {
+      stations: w.sim.packStationCount,
+      busy: w.sim.packStations.slice(0,4).map(s=>s.id+":"+s.stationType+(s.activeJob?"*":"")),
+      ecomPacked: w.sim.packing.ecomPacked,
+      b2bPacked: w.sim.packing.b2bPacked,
+      waiting: w.sim.packing.waitingBoxes,
+    };
   })()`));
   await sleep(700);
   await shot("v-packing-tables");
-  console.log("packing-dock-dispatch:", await ev(`(()=>{
-    const w=__wms, t=w.timeline, pk=t.packing;
+  await shot("v-6c-packers-4");
+
+  console.log("6c-bayA-cage:", await ev(`(()=>{
+    const w=__wms, t=w.timeline;
     t.speed=25; t.paused=false; t.running=true;
-    for(let i=0;i<600 && !pk.dispatch;i++) t.update(.2);
-    if (pk.dispatch) { t.speed=1; for(let i=0;i<36;i++) t.update(.1); }
-    t.paused=true;
-    const b=w.building, B=b.bounds, dz=b.doorZs[1], V=w.camera.position.constructor;
+    for(let i=0;i<500;i++) {
+      t.update(.2);
+      if (w.sim.outbound.bayA.parcelsInCage >= 4 || w.sim.outbound.bayA.cagesReady >= 1) break;
+    }
+    t.paused=true; t.display();
+    const B=w.building.bounds, dzA=w.building.doorZs[0], V=w.camera.position.constructor;
     w.flight=null; w.focus=null;
-    w.nav.goTo(new V(B.east-11.5, 3.2, dz+6.5), new V(B.east-3.0, 1.1, dz-0.3));
+    w.nav.goTo(new V(B.east-9.8, 2.8, dzA+5.2), new V(B.east-4.2, 1.0, dzA+0.6));
     w.hoverDirty=true;
-    return { dispatch: pk.dispatch?.phase || null, wrapped: pk.palletWrap.visible, onPallet: pk.cartonsOnPallet, cartons: pk.cartonsPacked, shipped: pk.palletsShipped };
+    return { parcels: w.sim.outbound.bayA.parcelsInCage, cagesReady: w.sim.outbound.bayA.cagesReady, loaded: w.sim.outbound.bayA.cagesLoaded };
+  })()`));
+  await sleep(700);
+  await shot("v-6c-bayA-cage");
+
+  console.log("6c-bayB-loading:", await ev(`(()=>{
+    const w=__wms, t=w.timeline;
+    t.speed=20; t.paused=false; t.running=true;
+    for(let i=0;i<2200;i++) {
+      t.update(.2);
+      if (w.sim.outbound.bayB.truck.state === "docking" || w.sim.outbound.bayB.truck.state === "loading") break;
+    }
+    // Step finely at 1x until electric pallet jack shuttle is actively rolling wrapped store pallet into open Bay B trailer
+    t.speed=1;
+    for(let i=0;i<200;i++) {
+      t.update(.25);
+      if (w.sim.outbound.bayB.shuttle.active && w.sim.outbound.bayB.shuttle.phase === "move" && w.sim.outbound.bayB.shuttle.elapsed >= 3.2) break;
+    }
+    t.paused=true; t.display();
+    const B=w.building.bounds, dzB=w.building.doorZs[1], V=w.camera.position.constructor;
+    w.flight=null; w.focus=null;
+    w.nav.goTo(new V(B.east-9.8, 2.8, dzB+4.8), new V(B.east+1.8, 1.1, dzB-0.1));
+    w.hoverDirty=true;
+    return { shuttle: w.sim.outbound.bayB.shuttle.phase, truckB: w.sim.outbound.bayB.truck.state, palletsLoaded: w.sim.outbound.bayB.palletsLoaded };
   })()`));
   await sleep(700);
   await shot("v-packing-dock");
+  await shot("v-6c-bayB-loading");
+
+  console.log("6c-truck-departing:", await ev(`(()=>{
+    const w=__wms, t=w.timeline;
+    t.speed=2; t.paused=false; t.running=true;
+    for(let i=0;i<400;i++) {
+      t.update(.25);
+      if (w.sim.outbound.bayB.truck.state === "departing" && w.sim.outbound.bayB.truck.elapsed >= 3.5) break;
+    }
+    t.paused=true; t.display();
+    const B=w.building.bounds, dzB=w.building.doorZs[1], V=w.camera.position.constructor;
+    w.flight=null; w.focus=null;
+    // Exterior three-quarter loading-yard view showing Bay B dock wall (left) & departing semi-trailer + tractor (center)
+    w.nav.goTo(new V(B.east+24.0, 11.0, dzB+26.0), new V(B.east+14.5, 1.8, dzB));
+    w.hoverDirty=true;
+    return { truckB: w.sim.outbound.bayB.truck.state, x: +w.sim.outbound.bayB.truck.x.toFixed(1), departed: w.sim.outbound.trucksDeparted };
+  })()`));
+  await sleep(700);
+  await shot("v-6c-truck-departing");
+
+  console.log("6c-staging-putaway:", await ev(`(()=>{
+    const w=__wms, t=w.timeline;
+    t.speed=20; t.paused=false; t.running=true;
+    // Advance until an inbound truck unloads to Receiving Staging and an Order Picker elevates to L3-4 for put-away!
+    let hitFl = null;
+    for(let i=0;i<3000;i++) {
+      t.update(.25);
+      const fl = w.sim.forklifts.find(f => f.active && f.service === "putaway" && f.pallet && f.pallet.targetLevel >= 3);
+      if (fl) {
+        t.speed=1;
+        for (let j=0; j<300; j++) {
+          t.update(.25);
+          if (fl.phase === "lift" && fl.liftY >= 2.0) { hitFl = fl; break; }
+          if (!fl.active) break;
+        }
+        if (hitFl) break;
+        t.speed=20;
+      }
+    }
+    t.paused=true; t.display();
+    const V=w.camera.position.constructor;
+    w.flight=null; w.focus=null;
+    if (hitFl) {
+      // Look straight down the same aisle so no adjacent rack obstructs the elevated order picker at L3-4!
+      const sideX = hitFl.x < w.io.x ? 5.2 : -5.2;
+      w.nav.goTo(new V(hitFl.x + sideX, 3.3, hitFl.z), new V(hitFl.x, Math.max(2.0, hitFl.liftY + 0.5), hitFl.z));
+    } else {
+      const B=w.building.bounds, dzA=w.building.doorZs[0];
+      w.nav.goTo(new V(B.east-11, 3.8, dzA+4.5), new V(B.east-5, 1.2, dzA-1.5));
+    }
+    w.hoverDirty=true;
+    return {
+      fl: hitFl ? { id: hitFl.id, service: hitFl.service, phase: hitFl.phase, liftY: +hitFl.liftY.toFixed(2), level: hitFl.pallet?.targetLevel || null } : null,
+      stagingWaiting: w.sim.stagingPallets.filter(p=>p.status!=="done").length,
+      putawaysDone: w.sim.putawaysCompleted,
+    };
+  })()`));
+  await sleep(700);
+  await shot("v-6c-staging-putaway");
   await ev("__wms.timeline.speed=1; __wms.timeline.reset();");
   console.log("walk distance in 1s at 5/60 Hz:", await ev(`[5,60].map(hz=>{
     const nav=__wms.nav;

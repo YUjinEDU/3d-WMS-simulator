@@ -184,16 +184,16 @@ class WarehouseSim {
       z: bayAZ + 0.85,
     }));
 
-    // 8 packing table coordinates matching building.js (0..2) + zones.js (3..5) + south overflow row (6..7)
+    // 8 packing station coordinates (4 primary across the north packing bay: 2 E-com + 2 B2B, + 4 south overflow)
     const packTables = [
-      { x: z.x0 + 1.6, z: z.z0 + 1.2 },
-      { x: z.x0 + 4.2, z: z.z0 + 1.2 },
-      { x: z.x0 + 6.8, z: z.z0 + 1.2 },
-      { x: z.x1 + 2.4, z: z.z0 + 1.2 },
-      { x: z.x1 + 5.05, z: z.z0 + 1.2 },
-      { x: z.x1 + 7.7, z: z.z0 + 1.2 },
-      { x: z.x0 + 2.2, z: z.z0 + 4.3 },
-      { x: z.x0 + 5.4, z: z.z0 + 4.3 },
+      { x: z.x0 + 2.4, z: z.z0 + 1.4 },
+      { x: z.x0 + 7.2, z: z.z0 + 1.4 },
+      { x: z.x0 + 12.6, z: z.z0 + 1.4 },
+      { x: z.x0 + 17.8, z: z.z0 + 1.4 },
+      { x: z.x0 + 2.4, z: z.z0 + 4.4 },
+      { x: z.x0 + 7.2, z: z.z0 + 4.4 },
+      { x: z.x0 + 12.6, z: z.z0 + 4.4 },
+      { x: z.x0 + 17.8, z: z.z0 + 4.4 },
     ];
 
     // Battery charger slots in east south-wing charging bay

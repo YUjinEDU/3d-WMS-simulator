@@ -197,3 +197,45 @@ The existing-file change is one guarded line in FootwearSimulator.js, a dynamic 
 Run `node scripts/e2e/assets.js` (BASE_URL defaults to http://localhost:3031/, CDP_PORT to 9341). It clicks a depot, waits for `window.__assets`, sets gallery time to 7.5 s, saves `scripts/e2e/out/assets-<name>.png` for 12 exhibits plus `assets-overview.png`, and asserts zero console errors. Result: zero errors, and 94 draw calls for the whole gallery (SwiftShader, 1400 × 900, floor included). Per asset, counted with only that asset visible and no floor: order picker 9 (with mock aisle and operator), forklift 10 (with operator and pallet), pallet jack 6, trailer at dock 10 (with wall and leveller), box truck 7, roll cage ×3 6, staging lanes 17 (with 7 pallet builds), pallet build 2, stretch wrap 5, receiving 9, e-com station 5, B2B station 7 (packer figures add 1 each).
 
 Asset follow-up checks. The e2e measures the bare order picker with Box3: 1.000 m wide. The forks reach 4.50 m at full lift, and the mast tops out at 6.91 m. The three `dockPositions(cad)` entries match the scene's `dock-A/B/C` door meshes in z exactly, and in x within 0.08 m (the door plane is inset 0.08 m). Bare draw calls, with no operator, load, mock aisle or wall: order picker 5, forklift 7, pallet jack 4, semi-trailer 7, box truck 7, roll cage 2, staging lanes 3, pallet build 2, stretch wrap 2 while idle (3 while wrapping), dock leveller 3, inbound staging 5, QC table 1, receiving desk 1, e-com station 4, B2B station 6. `VEHICLE_SPEEDS` and `approach()` hold illustrative travel and lift rates, because the setters are instantaneous. `update(dt, realDt)` drives beacons, wheel spin and turntable spin from wall-clock `realDt`, so they do not alias at 20x or 60x. The simulator renders only when dirty and has `shadowMap.autoUpdate = false`, so wiring code must set `hoverDirty` and `shadowMap.needsUpdate` while assets animate.
+
+## Phase 6C — Unified Engine, Physical Put-Away, Multi-Packer & Outbound Chain
+
+### Unified Browser + Headless Engine (`WarehouseSim`)
+- Eliminated the duplicate browser simulation path: `Replay.js`, `Picking.js`, and `PackingStation.js` now act strictly as 3D view/controllers over a single `WarehouseSim` instance (`src/core/sim/WarehouseSim.js`) advanced via canonical `FIXED_DT = 0.25 s` ticks (`sim.advance(dt * speed)`).
+- Added pure CommonJS `src/core/sim/layoutData.js` mirroring `layout.js` + `building.js` with `data/cad_layout.json` so Node runners (`sim_headless.js`, `test_congestion.js`) and the browser construct bit-identical CAD coordinates, aisles, I/O, packing stations, and dock `doorZs`.
+- **Browser-vs-Headless KPI parity check** (in `scripts/e2e/fw2.js`, 30 simulated minutes = `1800 s`, 3 pickers, 4 pack stations, `CLASS-BASED`, seed `9173`):
+  - Browser & Headless **exact match**: `simTime=1800`, `picked=106`, `short=12`, `forkliftTrips=0`, `linesPerHourPerPicker=90.4`, `completedTrips=7`, `putawaysCompleted=1`, `ecomPacked=30`, `b2bPacked=11`, `invAcc=90.84%`.
+- **Sentry lifecycle enforcement (`InformationLayer.js` + `WarehouseSim.js`)**:
+  - `registerOrderExpectedLines()` tracks total released lines per SO across split batches; `cmdCompleteBatch` transitions an SO `OPEN -> PICKED` only when all lines across all batches are resolved (no `PENDING` tasks).
+  - `cmdPackVerify` rejects `OPEN` orders (`code: "NOT_PICKED"`); partial orders wait in packing consolidation until `PICKED`. Asserted `ordersShipped <= ordersPacked <= ordersPicked` in `test_inventory.js` and `test_congestion.js`.
+
+### Phase 6C Warehouse Mechanics (built once in `WarehouseSim`, wired with `src/core/footwear/assets/`)
+- **Physical Inbound -> Staging -> QC -> Pallet-by-Pallet Put-away**: Inbound box truck docks at Dock A and unloads pallet by pallet into physical Receiving Staging (`stagingUnits`, Sentry `Staging` bin), followed by a seeded QC/LPN timer (`asnMismatchProb`, `damageProb`). Narrow-aisle man-up order pickers (`FL1`, `FL2`, `makeOrderPicker`, 1.00 m wide in 1.47 m aisles) interleave Staging put-away to L3–4 reserve (or L1–2 pick face for face-only SKUs) with demand-driven replenishment. Rack stock changes ONLY on physical placement; exact conservation `rackStock + stagingUnits + picked === initialStock + received` holds on every tick.
+- **MHE Battery Drain/Charging & Finite Trolley Pool**: `FL1`/`FL2` drain battery during travel/lift and return to east charging bays on supervisor `go_to_charger` below `vehicleBatteryLowPct` (25% -> 95%); finite `trolleyPoolSize` (default 8) tracks I/O trolley contention (`trolleyWaits`).
+- **Multi-Packer Staffed Area (2 types, UI-adjustable 1–8, default 4)** + **Consumables**: Default 2 E-com parcel stations (`makeEcomPackStation`, inferred `<= 3` lines) + 2 B2B 6-box carton stations (`makeB2BCartonStation`, `> 3` lines), each staffed with a human packer; supervisor dynamically rebalances idle stations across channels when queues build; consumable cartons/pallets/film rolls deplete and trigger refills from storage.
+- **Omnichannel Outbound Chain (Bays A/B/C, illustrative)**:
+  - Bay A (`ecom`): parcels fill galvanised roll cages (`makeRollCage`, 12 parcels/cage), loaded into scheduled Bay A parcel trucks (`makeTrailer("box")`).
+  - Bay B (`b2b`): 6-box cartons build 8-carton store pallets (`makePalletBuild` + `makeStretchWrap`), moved by an electric pallet jack (`makeElectricPalletJack`) through the open Bay B doorway into a docked cutaway 13.6 m semi-trailer (`makeTrailer("semi")`) that departs east across the exterior concrete loading apron (`trucksDeparted`, `onTimeDeparturesPct`, `rolledOverCartons`).
+  - Bay C: overflow LTL/parcel lane and truck.
+
+### Calibration, Verification & Performance (4 h `test_congestion.js` on CAD layout + `verify.sh --e2e`)
+- `1P + 4PK + 2FL`: `119.7 lines/h`, `83.8%` util, `5` flTrips, `1` putaway (`d2s 62.5s`), `SO 62/62/62`, `9` departures.
+- `3P + 4PK + 2FL`: `104.1 lines/h`, `79.0%` util, `17` flTrips, `10` putaways (`d2s 89.2s`), `SO 115/118/126`, `16` departures.
+- `6P + 4PK + 2FL`: `85.6 lines/h`, `74.4%` util, `18` flTrips, `14` putaways (`d2s 85.9s`), `1` battery charge event, `2` supply refills, `SO 183/189/189`, `26` departures; de Koster split `30.1%` travel + `15.2%` wait / `21.1%` search / `18.6%` pick / `11.8%` setup / `3.2%` other; `4h` headless runs in `~1.3 s` (`>10,000x` realtime).
+- `8P + 4PK + 2FL`: `75.5 lines/h`, `71.3%` util, `27` flTrips, `18` putaways (`d2s 85.5s`), `SO 208/214/215`, `28` departures.
+- **Overview performance**: **249 draw calls / 179,916 triangles / 7.58 FPS** SwiftShader (within `<= 260` call budget, vs `233` baseline prior to asset wiring).
+- **Verification**: `scripts/verify.sh --e2e` -> **ALL PASS** (webpack build, `test_inventory`, `test_congestion`, `test_wms_adapter` 115 checks, `sim_headless`, `fw2` zero console errors, `flow` DEPO-1, `assets` gallery); `scripts/mutation/run_mutations.js` -> **27/27 killed**.
+
+### Phase 6C Screenshots
+| View | Path |
+|---|---|
+| Staging pallet put-away to L3–4 by elevated narrow-aisle order picker (`FL1` in 1.47 m aisle) | scripts/e2e/out/v-6c-staging-putaway.png |
+| 4 staffed packing stations of two types (2 E-com parcel + 2 B2B 6-box carton) | scripts/e2e/out/v-6c-packers-4.png |
+| Bay A parcel roll cages filling in front of Shipping Bay A | scripts/e2e/out/v-6c-bayA-cage.png |
+| Store pallet loading via electric pallet jack into docked semi-trailer through open Bay B doorway | scripts/e2e/out/v-6c-bayB-loading.png |
+| Outbound semi-trailer + tractor departing east from Bay B across the loading yard apron | scripts/e2e/out/v-6c-truck-departing.png |
+
+### Prop Behaviour Audit (remaining static/illustrative props)
+- **Architectural shell & safety furniture** (walls, columns, high-bay lamps, sprinkler mains, south office partition/desks, fire stations, bollards, guard rails, overhead signs, dock bumpers/levellers): static by nature.
+- **Secondary zone dressing** (`zones.js`, labelled illustrative): background pallet/carton storage stacks, static parked spare forklifts in charging slots, roller conveyor/turntable, returns/re-boxing tables, and overflow lane pallet stacks remain batched static background props to preserve the `<= 260` overview draw-call budget while live operations use the dynamic `assets/` packing stations, staging pallets, roll cages, Bay B pallet build/wrap, pallet jack, order pickers, and dock trailers.
+- **Movement seam note**: Pedestrian/vehicle motion inside `WarehouseSim.js` (`stepPickers`/`stepForklifts` + `TrafficGrid.js`) was intentionally left unmodified for the parallel movement branch (`src/core/sim/movement/`) to plug in cleanly.
