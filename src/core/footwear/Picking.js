@@ -13,7 +13,7 @@ import { planWaveRoute } from "./routing";
 import { TrafficGrid } from "./TrafficGrid";
 import PickNumbers from "./PickNumbers";
 import { cardboardTexture } from "./textures";
-import { buildDefaultParams } from "../sim/parameters";
+import { FIXED_DT, buildDefaultParams } from "../sim";
 
 export const MAX_PICKERS = 8;
 export const WALK_SPEED = buildDefaultParams().walkSpeedTrolley;
@@ -185,6 +185,7 @@ function createPickerUnit(sim, index) {
     waveId: null,
     waveTotalLines: 0,
     waveShortCount: 0,
+    routeVersion: 0,
     last: null,
     cell: null,
     job: null,
@@ -224,8 +225,9 @@ export default class Picking {
     const target = Math.max(1, Math.min(MAX_PICKERS, count));
     while (this.pickers.length < target) {
       const unit = createPickerUnit(this.sim, this.pickers.length);
-      const spot = this.traffic.ioQueueSpot(unit.index);
+      const spot = this.traffic.stagingSpot(unit.index);
       unit.rig.position.set(spot.x, 0, spot.z);
+      unit.rig.rotation.y = spot.heading;
       unit.rig.visible = false;
       this.pickers.push(unit);
     }
@@ -273,9 +275,10 @@ export default class Picking {
       p.job = null;
       p.currentStop = null;
       p.rig.visible = i === 0;
-      const spot = i === 0 ? this.sim.io : this.traffic.ioQueueSpot(i);
+      const spot = this.traffic.stagingSpot(i);
       p.rig.position.set(spot.x, 0, spot.z);
-      p.rig.rotation.y = 0;
+      p.rig.rotation.y = spot.heading;
+      p.routeVersion = 0;
       p.human.group.position.set(0, 0, 0);
       p.trolley.group.position.set(1.02, 0, 0);
       p.human.updatePose({ mode: "idle" });
@@ -308,6 +311,7 @@ export default class Picking {
     u.rig.visible = true;
     u.rig.position.set(sp.x, 0, sp.z);
     u.rig.rotation.y = sp.heading;
+    u.routeVersion = sp.routeVersion || 0;
     u.routeVisual.setRoute(sp.waypoints, 0);
     this.status.textContent = `Wave #${sp.waveId} · 0/${sp.orderedStops.length} picks (${sp.plannedDistance.toFixed(0)} m)`;
     this.sim.hoverDirty = true;
@@ -359,12 +363,11 @@ export default class Picking {
     u.parcel.visible = false;
     u.grabFrom = null;
     u.routeVisual.clear();
-    u.active = false;
+    u.active = sp.active;
     u.phase = sp.phase;
-    const idleSpot = u.index === 0 ? this.sim.io : this.traffic.ioQueueSpot(u.index);
-    u.rig.position.set(idleSpot.x, 0, idleSpot.z);
-    u.rig.rotation.y = 0;
-    u.rig.visible = u.index === 0;
+    u.rig.position.set(sp.x, 0, sp.z);
+    u.rig.rotation.y = sp.heading;
+    u.rig.visible = sp.phase !== "off_shift";
     u.human.group.position.set(0, 0, 0);
     u.trolley.group.position.set(1.02, 0, 0);
     u.human.updatePose({ mode: "idle" });
@@ -383,11 +386,13 @@ export default class Picking {
   }
 
   // Render every wave picker directly from WarehouseSim.pickers (zero duplicate sim logic).
+  // Applies render-only interpolation between previous and current fixed tick poses.
   syncFromSim(simCore) {
     if (!simCore) return;
     const activeMax = Math.max(1, simCore.pickerCount);
-    const anyActiveAbove0 = simCore.pickers.some((sp, i) => i > 0 && sp.active);
-    if (anyActiveAbove0) this.ensurePool(activeMax);
+    const anyVisibleAbove0 = simCore.pickers.some((sp, i) => i > 0 && i < activeMax && (sp.active || sp.phase !== "off_shift"));
+    if (anyVisibleAbove0) this.ensurePool(activeMax);
+    const alpha = Math.max(0, Math.min(1, (simCore._accum || 0) / FIXED_DT));
 
     for (let i = 0; i < this.pickers.length; i++) {
       const u = this.pickers[i];
@@ -412,37 +417,56 @@ export default class Picking {
       u.waveTotalLines = sp.waveTotalLines;
       u.waveShortCount = sp.waveShortCount;
 
+      if (sp.active && sp.phase !== "to_staging" && sp.routeVersion && sp.routeVersion !== u.routeVersion) {
+        u.routeVersion = sp.routeVersion;
+        u.routeVisual.setRoute(sp.waypoints, sp.step);
+      }
+
       if (!sp.active) {
-        const idleSpot = i === 0 ? this.sim.io : this.traffic.ioQueueSpot(i);
-        u.rig.position.set(idleSpot.x, 0, idleSpot.z);
-        u.rig.rotation.y = 0;
-        u.rig.visible = i === 0;
+        u.rig.position.set(sp.x, 0, sp.z);
+        u.rig.rotation.y = sp.heading;
+        u.rig.visible = sp.phase !== "off_shift" && i < activeMax;
         u.parcel.visible = false;
+        u.human.group.position.set(0, 0, 0);
+        u.trolley.group.position.set(1.02, 0, 0);
         u.human.updatePose({ mode: "idle" });
         continue;
       }
 
+      const moving = !sp.isBlocked &&
+        (sp.phase === "travel" || sp.phase === "queue_unload" || sp.phase === "to_staging") &&
+        sp.prevX !== undefined;
+      const rx = moving ? sp.prevX + (sp.x - sp.prevX) * alpha : sp.x;
+      const rz = moving ? sp.prevZ + (sp.z - sp.prevZ) * alpha : sp.z;
+      const dh = moving
+        ? Math.atan2(Math.sin(sp.heading - sp.prevHeading), Math.cos(sp.heading - sp.prevHeading))
+        : 0;
+      const rHeading = moving ? sp.prevHeading + dh * alpha : sp.heading;
+      const rStride = moving && sp.prevStride !== undefined
+        ? sp.prevStride + (sp.stride - sp.prevStride) * alpha
+        : sp.stride;
+
       u.rig.visible = true;
-      u.rig.position.set(sp.x, 0, sp.z);
-      u.rig.rotation.y = sp.heading;
+      u.rig.position.set(rx, 0, rz);
+      u.rig.rotation.y = rHeading;
 
       // A short hand-carry spur leaves the trolley at a fixed world pose.
       // Only transform the pose supplied by the simulation into rig space.
-      const park = sp.park;
+      const park = sp.phase === "to_staging" ? null : sp.park;
       if (park) {
         u.rig.updateMatrixWorld(true);
         u.trolley.group.position.copy(u.rig.worldToLocal(tmpVec.set(park.x, 0, park.z)));
-        u.trolley.group.rotation.y = -park.heading - sp.heading;
+        u.trolley.group.rotation.y = -park.heading - rHeading;
       }
-      if (sp.phase === "travel" || sp.phase === "queue_unload") {
+      if (sp.phase === "travel" || sp.phase === "queue_unload" || sp.phase === "to_staging") {
         u.human.group.position.set(0, 0, 0);
         if (!park) u.trolley.group.position.set(1.02, 0, 0);
         u.parcel.visible = false;
         if (sp.isBlocked) {
           u.human.updatePose({ mode: "idle" });
         } else {
-          u.human.updatePose({ mode: "walk", stride: sp.stride });
-          u.routeVisual.addTrailPoint(sp.x, sp.z, sp.step);
+          u.human.updatePose({ mode: "walk", stride: rStride });
+          if (sp.phase !== "to_staging") u.routeVisual.addTrailPoint(sp.x, sp.z, sp.step);
         }
       } else if (sp.phase === "transfer") {
         const stop = sp.orderedStops[sp.stopCursor];
@@ -617,12 +641,14 @@ export default class Picking {
 
   getAgentList() {
     return this.pickers.map((p) => {
-      let statusText = "Idle at I/O (CC-08)";
+      let statusText = p.phase === "off_shift" ? "Off shift" : p.phase === "break" ? "On scheduled shift rest break" : "Idle at staging";
       if (p.active) {
         if (p.manual) {
           statusText = `Manual pick ${p.last?.loc?.id || ""} · ${p.phase}`;
         } else if (p.phase === "setup") {
-          statusText = `Wave #${p.waveId} · Wave setup (pick list & PDA)`;
+          statusText = `Wave #${p.waveId} · Wave setup at staging (pick list & PDA)`;
+        } else if (p.phase === "to_staging") {
+          statusText = "Returning to staging";
         } else if (p.phase === "unload") {
           statusText = `Wave #${p.waveId} · Unloading by order (${p.trolley.count} left)`;
         } else if (p.phase === "queue_unload") {

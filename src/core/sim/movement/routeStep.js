@@ -1,7 +1,7 @@
 const { sharesFloor } = require("./vehicles");
 const { parkingPlan } = require("./parking");
 
-function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route, step) {
+function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route, step, meta = null) {
   const cur = grid.classify(x, z);
   const dest = grid.classify(goal.x, goal.z);
   const narrow = cur.kind === "aisle" || dest.kind === "aisle";
@@ -10,11 +10,12 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
   const vehicle = aisle && (aisle.forklift || aisle.forkliftWaiters.size);
   const opposed = aisle && aisle.pickers.size && !aisle.pickers.has(id) &&
     (aisle.mode === "uturn" || aisle.dir !== Math.sign(goal.x-x));
+  const halfW = grid.corridorUsableHalfW || 0.87;
   // A turning picker may be just outside the corridor classifier when the
   // lock closes. Clear the approach there too or both parties wait forever.
   if (!queue && (cur.kind === "corridor" || (vehicle && cur.kind === "open")) && (vehicle || opposed)) {
     const side = z < dest.cz ? -1 : 1;
-    const rank = peers.filter(p => !p.vehicle && p.id < id && Math.abs(p.x-x)<1 &&
+    const rank = peers.filter(p => !p.vehicle && !p.offRoute && p.id < id && Math.abs(p.x-x)<1.5 &&
       Math.abs(p.z-dest.cz)<5 && (p.z<dest.cz ? -1 : 1) === side).length;
     const blocker = aisle.forklift || aisle.forkliftWaiters.values().next().value || aisle.pickers.values().next().value;
     // Keep the entire turn clear, including the truck's approach from a
@@ -27,18 +28,24 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
         if (Math.abs(pt.x-x) < 2 && side*(pt.z-edge) > 0) edge = pt.z;
       }
     }
-    state.entry = { x, z: dest.cz };
-    const refuge = { x, z: edge + side*((vehicle ? 3.55 : 1.3)+rank*1.18) };
+    const cx = [grid.lcX, grid.ccX, grid.rcX].reduce((a,b) => Math.abs(a-x) < Math.abs(b-x) ? a : b);
+    const entryDir = Math.sign(goal.x - cx) || -1;
+    // Step aside into the rack-end pocket on the aisle side of the corridor so through-traffic can pass.
+    const pocketX = cur.kind === "corridor" ? cx + entryDir * 0.68 : x;
+    state.entry = { x: cx + entryDir * 0.35, z: dest.cz };
+    const refuge = { x: pocketX, z: edge + side*((vehicle ? 3.55 : 1.35)+rank*1.18) };
     const m = grid.motion.step({id,x,z,cart:true,narrow:true}, [], refuge, dt, speed);
-    // Stay within the corridor while turning into a refuge.
-    if (cur.kind === "corridor" && grid.classify(m.nx,m.nz).kind !== "corridor") m.nx = x;
+    // Stay within the usable corridor while pulling into the rack-end pocket.
+    if (cur.kind === "corridor" && grid.classify(m.nx,m.nz).kind !== "corridor") {
+      m.nx = cx + Math.max(-halfW, Math.min(halfW, m.nx - cx));
+    }
     grid.recordWait(id, m.nx, m.nz, dt, blocker, vehicle ? "clear vehicle approach" : "give way at aisle end");
     return { ...m, yielding: true };
   }
   // Rejoin through the aisle mouth instead of cutting across the rack
   // between the waiting bay and the first pick.
   if (state.entry && !queue && Math.abs(z - state.entry.z) > .1) {
-    return grid.motion.step({id,x,z,cart:true,narrow:true}, [], state.entry, dt, speed);
+    return grid.motion.step({id,x,z,cart:true,narrow:true,passThrough:true}, [], state.entry, dt, speed);
   }
   state.entry = null;
   if (state.park && (!route || step > state.park.exit)) state.park = null;
@@ -46,12 +53,28 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
     state.park = parkingPlan(route, step);
   }
   const onFoot = Boolean(state.park);
-  if (cur.aisleId) peers = peers.filter(p => !p.vehicle || sharesFloor(grid, cur, p));
+  if (cur.aisleId) peers = peers.filter(p => sharesFloor(grid, cur, p));
+  const passThrough = Boolean(!queue && route && step < route.length - 1 && !(goal.stopIndex >= 0));
+  const nextGoal = passThrough ? route[step + 1] : null;
+  const nextIsAisle = Boolean(nextGoal && grid.classify(nextGoal.x, nextGoal.z).kind === "aisle");
+  let effectiveGoal = goal;
+  if (!queue && cur.kind === "corridor" && dest.kind === "corridor" && !nextIsAisle) {
+    const cx = [grid.lcX, grid.ccX, grid.rcX].reduce((a,b) => Math.abs(a-goal.x) < Math.abs(b-goal.x) ? a : b);
+    const bias = typeof grid.laneBiasFor === "function" ? grid.laneBiasFor(id) : 0;
+    const dz = goal.z - z;
+    const keepRightX = Math.abs(dz) > 0.5 ? -Math.sign(dz) * 0.22 : 0;
+    const offset = Math.max(-0.78, Math.min(0.78, bias * 0.65 + keepRightX));
+    effectiveGoal = { ...goal, x: cx + offset };
+  }
+  const inStaging = typeof grid.isInStaging === "function" ? grid.isInStaging(x, z) : false;
   const neighbours = onFoot ? peers.concat({ ...state.park, parked:true, vx:0, vz:0 }) : peers;
-  const result = grid.motion.step({ id, x, z, narrow, cart: !onFoot, queue }, neighbours, goal, dt, speed);
+  const result = grid.motion.step({
+    id, x, z, narrow, cart: !onFoot, queue, passThrough, nextGoal, inStaging,
+    load: meta?.load || 0, turning: meta?.turning || false,
+  }, neighbours, effectiveGoal, dt, speed);
   if (cur.kind === "corridor" && dest.kind === "corridor") {
     const cx = [grid.lcX, grid.ccX, grid.rcX].reduce((a,b) => Math.abs(a-x) < Math.abs(b-x) ? a : b);
-    result.nx = Math.max(cx-.55, Math.min(cx+.55, result.nx));
+    result.nx = Math.max(cx - halfW, Math.min(cx + halfW, result.nx));
   }
   return result;
 }

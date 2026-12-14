@@ -17,6 +17,7 @@
 
 const CELL_SIZE = 1.5;
 const CORRIDOR_HALF_W = 1.15;
+const CORRIDOR_USABLE_HALF_W = CORRIDOR_HALF_W - 0.28; // 0.87 m usable half-width (half-width minus body radius)
 const AISLE_Z_TOL = 0.78;
 const PERSONAL_RADIUS = 0.55;
 const MIN_SEPARATION = 1.18;
@@ -50,11 +51,23 @@ class TrafficGrid {
       .filter((p) => p.label.startsWith("LC-"))
       .map((p) => T.z(p.y))
       .sort((a, b) => a - b);
+    const rcZs = supportPoints
+      .filter((p) => p.label.startsWith("RC-"))
+      .map((p) => T.z(p.y))
+      .sort((a, b) => a - b);
+    this.leftAisleZs = this.aisleZs;
+    this.rightAisleZs = rcZs.length ? rcZs : this.aisleZs;
+    this.rightMaxZ = this.rightAisleZs.length ? Math.max(...this.rightAisleZs) + AISLE_Z_TOL : Infinity;
     this.io = io || { x: this.ccX, z: 0 };
     this.zone = zone || { x0: this.io.x + 2, x1: this.io.x + 12, z0: this.io.z + 2, z1: this.io.z + 8 };
     this.bounds = bounds || null;
     this.doorZs = doorZs || [0];
+    this.corridorUsableHalfW = CORRIDOR_USABLE_HALF_W;
     this.reset();
+  }
+
+  laneBiasFor(agentId) {
+    return laneBiasFor(agentId);
   }
 
   reset() {
@@ -123,7 +136,7 @@ class TrafficGrid {
         const aisleId = `L:${nearestAisleIdx}`;
         return { kind: "aisle", aisleId, cellKey: `A:${aisleId}:${gx}`, gx, gz, cx: gx * CELL_SIZE, cz: az };
       }
-      if (x > this.ccX + CORRIDOR_HALF_W && x < this.rcX - CORRIDOR_HALF_W) {
+      if (x > this.ccX + CORRIDOR_HALF_W && x < this.rcX - CORRIDOR_HALF_W && z <= this.rightMaxZ) {
         const aisleId = `R:${nearestAisleIdx}`;
         return { kind: "aisle", aisleId, cellKey: `A:${aisleId}:${gx}`, gx, gz, cx: gx * CELL_SIZE, cz: az };
       }
@@ -284,7 +297,6 @@ class TrafficGrid {
         if (aisle.pickers.size > 0) {
           const canFollow = aisle.mode === "traverse" && intent.mode === "traverse" && aisle.dir === intent.dir;
           if (!canFollow) {
-            if (!ws.blockedBy) ws.negotiate = .85 + .25*Math.sin(this.motion.state(agentId).phase);
             const blocker = [...aisle.pickers][0];
             this.recordWait(agentId, x, z, dt, blocker, `aisle busy (${blocker})`);
             return { allowed: false, blockedBy: blocker, reason: `aisle busy (${blocker})` };
@@ -450,6 +462,82 @@ class TrafficGrid {
       this.tables.set(agentId, this.packTables.findIndex((_,n) => !taken.has(n)));
     }
     return this.tables.get(agentId);
+  }
+
+  // Off-route picker staging zone on the open floor SOUTH of packing tables and EAST of the
+  // green pedestrian walkway (connX = zone.x0 - 0.30, east edge ~zone.x0 + 0.30).
+  // Two 4-slot bays on a 1.5 m Z pitch (3.0 m X pitch between bay columns), facing west (-X) toward CC.
+  stagingZone() {
+    const tableMaxZ = this.packTables && this.packTables.length
+      ? Math.max(...this.packTables.map((t) => t.z + 1.5))
+      : this.zone.z1;
+    const southAnchorZ = Math.max(this.zone.z1, tableMaxZ);
+    const x0 = this.zone.x0 + 2.0;
+    const z0 = southAnchorZ + 1.8;
+    return {
+      x0: x0 - 1.6,
+      x1: x0 + 3.0 + 0.8,
+      z0: z0 - 0.9,
+      z1: z0 + 3 * 1.5 + 0.9,
+      slotX0: x0,
+      slotZ0: z0,
+      colStep: 3.0,
+      rowStep: 1.5,
+      laneX: x0 + 1.15,
+      laneZ: southAnchorZ + 0.9,
+    };
+  }
+
+  stagingSpot(slotIndex) {
+    const stg = this.stagingZone();
+    const idx = Math.max(0, slotIndex | 0);
+    const col = Math.floor(idx / 4);
+    const row = idx % 4;
+    return {
+      x: stg.slotX0 + col * stg.colStep,
+      z: stg.slotZ0 + row * stg.rowStep,
+      heading: Math.PI, // Three.js rotation.y = PI faces -X (west toward CC corridor)
+      col,
+      row,
+      laneX: stg.laneX,
+      laneZ: stg.laneZ,
+    };
+  }
+
+  isInStaging(x, z) {
+    const stg = this.stagingZone();
+    return x >= stg.x0 && x <= stg.x1 && z >= stg.z0 && z <= stg.z1;
+  }
+
+  stagingApproachWaypoints(slotIndex) {
+    const spot = this.stagingSpot(slotIndex);
+    const pts = [{ x: spot.x, z: spot.z, stopIndex: -1 }];
+    if (spot.col > 0) {
+      pts.push({ x: spot.laneX, z: spot.z, stopIndex: -1 });
+      pts.push({ x: spot.laneX, z: spot.laneZ, stopIndex: -1 });
+      pts.push({ x: this.ccX, z: spot.laneZ, stopIndex: -1 });
+    } else {
+      pts.push({ x: this.ccX, z: spot.z, stopIndex: -1 });
+    }
+    pts.push({ x: this.io.x, z: this.io.z, stopIndex: -1 });
+    return pts;
+  }
+
+  stagingReturnWaypoints(slotIndex, fromX, fromZ) {
+    const spot = this.stagingSpot(slotIndex);
+    const pts = [];
+    // Clear packing tables by exiting west along the north aisle or between table rows
+    const exitZ = fromZ < this.zone.z0 + 0.5 ? Math.min(fromZ, this.io.z + 1.2) : fromZ;
+    pts.push({ x: this.io.x, z: exitZ, stopIndex: -1 });
+    if (spot.col > 0) {
+      pts.push({ x: this.ccX, z: spot.laneZ, stopIndex: -1 });
+      pts.push({ x: spot.laneX, z: spot.laneZ, stopIndex: -1 });
+      pts.push({ x: spot.laneX, z: spot.z, stopIndex: -1 });
+    } else {
+      pts.push({ x: this.ccX, z: spot.z, stopIndex: -1 });
+    }
+    pts.push({ x: spot.x, z: spot.z, stopIndex: -1 });
+    return pts;
   }
 
   // Visible waiting queue positions for shared zones (agents line up cleanly, never stacked).
@@ -636,6 +724,8 @@ class TrafficGrid {
 
 module.exports = {
   CELL_SIZE,
+  CORRIDOR_HALF_W,
+  CORRIDOR_USABLE_HALF_W,
   PERSONAL_RADIUS,
   MIN_SEPARATION,
   laneBiasFor,

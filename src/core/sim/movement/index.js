@@ -33,10 +33,22 @@ function queueTangent(a, b, distance, pace, ux, uz) {
 function shouldYield(a, state, b) {
   const theirs = b.arrival ?? Infinity, ours = state.arrival ?? Infinity;
   if (theirs !== ours) return theirs < ours;
-  // Default through route runs along X. IDs settle exact ties.
+  // Loaded trolley has right of way over empty/less-loaded picker.
+  const loadA = a.load || 0, loadB = b.load || 0;
+  if (loadA !== loadB) return loadB > loadA;
+  // Picker already mid-turn clears the corner first.
+  const turnA = a.turning ? 1 : 0, turnB = b.turning ? 1 : 0;
+  if (turnA !== turnB) return turnB > turnA;
+  // Default through route runs along X.
   const ownPriority = a.priority ?? Number(Math.abs(state.ux) > Math.abs(state.uz));
   const peerPriority = b.priority ?? Number(Math.abs(b.ux) > Math.abs(b.uz));
-  return peerPriority === ownPriority ? b.id < a.id : peerPriority > ownPriority;
+  if (peerPriority !== ownPriority) return peerPriority > ownPriority;
+  // Right-of-way from the right (right of +X is +Z) breaks asymmetric ties.
+  const x = b.x - a.x, z = b.z - a.z;
+  const bFromRight = x * (-state.uz) + z * state.ux > 0.25;
+  const aFromRight = (-x) * (-b.uz) + (-z) * b.ux > 0.25;
+  if (bFromRight !== aFromRight) return bFromRight;
+  return b.id < a.id;
 }
 
 class Movement {
@@ -94,10 +106,11 @@ class Movement {
     let lane = 0, bend = 0, spacing = 0;
     for (const b of peers) {
       if (b.id === a.id || b.active === false) continue;
+      if (b.offRoute && !a.inStaging) continue;
       const x = b.x - a.x, z = b.z - a.z;
       const d = Math.hypot(x,z);
       if (d > 9) continue;
-      if (d < 2.2) crowd++;
+      if (d < 2.2 && !b.parked && !b.offRoute) crowd++;
       const along = x*ux + z*uz, side = z*ux - x*uz;
       const relative = pace - b.vx*ux - b.vz*uz;
       const t = along / Math.max(.01, relative);
@@ -124,6 +137,13 @@ class Movement {
         continue;
       }
       if ((a.narrow && !b.parked) || along < -.8) continue;
+      if (b.offRoute && a.inStaging) {
+        if (d < 1.5 && Math.abs(side) < .85) {
+          const dir = Math.abs(side) < .1 ? RIGHT : side < 0 ? 1 : -1;
+          lane = clamp(lane + dir * clamp(1.2 - Math.abs(side), 0, .75), -1.1, 1.1);
+        }
+        continue;
+      }
       const open = !a.narrow && !a.queue && !cart && !vehicle;
       // Close-range open-floor repulsion so unloaded walkers curve around nearby/dwelling peers.
       if (open && !b.parked && d > .01 && d < 1.55 && along > -.2) {
@@ -188,17 +208,18 @@ class Movement {
         }
       }
       if ((a.queue && d > distance) || t > HORIZON) continue;
+      const maxCartLane = a.narrow ? .54 : .82;
       if (b.parked && !cart && Math.abs(side) < .85) {
         lane = (side < 0 ? 1 : -1) * Math.max(0, .76 - Math.abs(side));
       } else if (relative > pace * 1.35 && Math.abs(side) < (open ? 1.4 : 1.3)*SEPARATION) {
-        const avoid = RIGHT * clamp((open ? 1.4 : 1.25)*SEPARATION + RIGHT * side, 0, open ? .85 : .54);
+        const avoid = RIGHT * clamp((open ? 1.4 : 1.25)*SEPARATION + RIGHT * side, 0, open ? .85 : maxCartLane);
         lane = open ? clamp(lane + avoid, -1.35, 1.35) : avoid;
       } else if (Math.hypot(b.vx,b.vz) < .15 && Math.abs(side) < 1.3*SEPARATION) {
         if (open) {
           const dir = Math.abs(side) < .15 ? RIGHT : side < 0 ? 1 : -1;
           lane = clamp(lane + dir * clamp(1.3*SEPARATION - Math.abs(side), 0, 1.1), -1.35, 1.35);
         } else {
-          lane = RIGHT * clamp(1.25*SEPARATION + RIGHT * side, 0, .54);
+          lane = RIGHT * clamp(1.25*SEPARATION + RIGHT * side, 0, maxCartLane);
         }
       } else if (along > 0 && Math.abs(side) < .65 && relative > .01) {
         const gap = cart && !a.queue ? 2.05 : SEPARATION;
@@ -227,12 +248,27 @@ class Movement {
     // Brake into the turn, then pivot at walking pace. Budget vector acceleration
     // for rotation first and spend the remainder on tangential acceleration.
     const budget = accel*dt;
-    const omega = Math.min(turn*dt, old ? .72*budget/old : Infinity);
+    const yawFrac = (a.passThrough || (cart && distance > 1.2)) && !vehicle ? .88 : .72;
+    const omega = Math.min(turn*dt, old ? yawFrac*budget/old : Infinity);
     const yaw = clamp(delta,-omega,omega);
     if (distance > .001) s.heading = angle(s.heading + yaw);
     const remaining = Math.max(0,distance - .001);
-    speed = Math.min(speed * Math.max(0,Math.cos(delta)), remaining/dt,
-      Math.sqrt(2*accel*remaining + budget*budget/4)-budget/2);
+    const turnScale = (a.passThrough || (cart && distance > 1.2)) && !vehicle
+      ? (Math.abs(delta) < .25 ? 1 : Math.max(.55, Math.cos(delta * .6)))
+      : Math.max(0, Math.cos(delta));
+    let cornerScale = 1;
+    if (a.passThrough && a.nextGoal && distance < 0.85) {
+      const ndx = a.nextGoal.x - goal.x, ndz = a.nextGoal.z - goal.z;
+      const nd = Math.hypot(ndx, ndz);
+      if (nd > .01) {
+        const dot = (ux * ndx + uz * ndz) / nd;
+        if (dot < .5) cornerScale = .82 + .18 * Math.max(0, dot);
+      }
+    }
+    const stopLimit = a.passThrough
+      ? Infinity
+      : Math.min(remaining/dt, Math.sqrt(2*accel*remaining + budget*budget/4)-budget/2);
+    speed = Math.min(speed * turnScale * cornerScale, stopLimit);
     const radius = Math.sqrt(Math.max(0,budget*budget - (old*Math.sin(yaw))**2));
     const mid = old*Math.cos(yaw);
     const v = clamp(speed, Math.max(0,mid-radius), mid+radius);
