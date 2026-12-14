@@ -317,11 +317,30 @@ console.log("table promotion and seed variation passed");
     const a = start.get(p.id);
     assert(done.has(p.id), `${p.id}, on a trip when the count was lowered, did not finish within 1 h (frozen at ${p.phase}, moved ${Math.hypot(p.x - a.x, p.z - a.z).toFixed(1)} m)`);
   }
-  console.log(`lowered picker count: ${cut.length} pickers beyond it finished their trips (${[...done.values()].map((t) => t.toFixed(0)).join(", ")} s) passed`);
+  // In setup (cut at the first tick, every picker sets up its first trip) and on break: still stepped.
+  const mk = () => new WarehouseSim({ locs: layout.locs, refs: data.refs, demand, waves, skus, supportPoints: layout.supportPoints,
+    T: layout.T, io: layout.io, zone: layout.zone, bounds: layout.bounds, doorZs: layout.doorZs,
+    pickerCount: 6, packStationCount: 4, forkliftCount: 2, realism: { enabled: true, seed: 9173 } });
+  const s1 = mk();
+  s1.step(FIXED_DT);
+  const inSetup = s1.pickers.slice(2, 6).filter((p) => p.phase === "setup");
+  assert(inSetup.length > 0, "no picker beyond the count in setup at the first tick");
+  s1.setPickerCount(2);
+  while (s1.simTime < 3600 && inSetup.some((p) => p.active)) s1.step(FIXED_DT);
+  for (const p of inSetup) assert(!p.active && p.phase !== "setup", `${p.id}, in setup when the count was lowered, did not finish its trip within 1 h (${p.phase})`);
+  const s2 = mk();
+  let onBreak = null;
+  while (s2.simTime < 3 * 3600 && !onBreak) { s2.step(FIXED_DT); onBreak = s2.pickers.slice(2, 6).find((p) => p.phase === "break"); }
+  assert(onBreak, "no picker beyond the count went on break within 3 h");
+  s2.setPickerCount(2);
+  const b0 = s2.simTime;
+  while (s2.simTime < b0 + 1800 && onBreak.phase === "break") s2.step(FIXED_DT);
+  assert(onBreak.phase !== "break", `${onBreak.id}, on break when the count was lowered, was still on break 30 min later`);
+  console.log(`lowered picker count: ${cut.length} pickers beyond it finished their trips (${[...done.values()].map((t) => t.toFixed(0)).join(", ")} s), ${inSetup.length} in setup finished theirs, ${onBreak.id} came back from break after ${(s2.simTime - b0).toFixed(0)} s passed`);
 }
 
-// A forklift standing in an aisle wait holds only its footprint: no route aisles, no look-ahead locks beyond
-// the aisles its body is in, and no route reservation (step 2.5a-3).
+// A forklift standing in an aisle wait gives up its route reservation (no route aisles, not granted) and holds
+// only its footprint and the stretch into the mouth of the aisle it waits for (step 2.5a-3).
 {
   const { WarehouseSim, FIXED_DT, buildHeadlessLayout } = require("../src/core/sim");
   const data = require("../data/footwear.json");
@@ -346,7 +365,7 @@ console.log("table promotion and seed variation passed");
     }
   }
   assert(waits > 20, `only ${waits} forklift aisle-wait ticks in 2 h: the check did not run`);
-  console.log(`forklift aisle wait holds only its footprint (${waits} wait ticks) passed`);
+  console.log(`forklift aisle wait releases its route reservation (${waits} wait ticks) passed`);
 }
 
 // 4-hour, 6-picker full-warehouse rack clearance & in-aisle speed check (seed 9173).

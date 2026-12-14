@@ -18,6 +18,9 @@ const suites = {
     [sim,"if (lockWait && !moved) {","if (false) {"],
     // Pickers beyond a lowered picker count must still be stepped until back at staging (defect 5).
     [sim,"const nPickers = this.pickerLoopEnd();","const nPickers = this.pickerCount;"],
+    // Exclusive aisle cells: a follower is refused the cell its leader holds (moved from test_congestion, which
+    // no longer reaches it: following and rule F stop the follower first in every congestion run).
+    [grid,"if (owner && owner !== agentId)","if (false)"],
     [movement,"const HORIZON = 3.9","const HORIZON = -100"],
     [movement,"const budget = accel*dt","const budget = 100"],
     [movement,"const CLEARANCE = 1.25","const CLEARANCE = 0"],
@@ -50,7 +53,6 @@ const suites = {
     [info,"so.status = SO_STATUS.PACKED;","so.status = SO_STATUS.SHIPPED;"],
   ],
   test_congestion: [
-    [grid,"if (owner && owner !== agentId)","if (false)"],
     [grid,"aisle.pickers.size === 0 && !aisle.forklift","!aisle.forklift"],
     [grid,"detectAndResolveDeadlocks() {","detectAndResolveDeadlocks() { return [];"],
     [sim,"this.traffic.detectAndResolveDeadlocks();",""],
