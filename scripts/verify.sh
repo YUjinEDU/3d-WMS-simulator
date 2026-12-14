@@ -24,6 +24,7 @@ step() {
 export NODE_OPTIONS=--openssl-legacy-provider
 step "webpack build" sh -c "npx webpack > '$OUT/build.log' 2>&1 && grep -q 'compiled' '$OUT/build.log' && ! grep -q 'ERROR' '$OUT/build.log'"
 step "dataset invariants (findings in $OUT/dataset.log)" sh -c "node scripts/validate_dataset.js > '$OUT/dataset.log' 2>&1 || { tail -40 '$OUT/dataset.log'; exit 1; }"
+step "rng streams unit test" node scripts/test_rng_streams.js
 step "inventory tests" node scripts/test_inventory.js $ALL
 step "movement test" node scripts/test_movement.js
 step "audit selftest and passivity" sh -c "node scripts/audit_trolley_collisions.js --selftest > /dev/null && node scripts/audit_trolley_collisions.js --verify-passive"
