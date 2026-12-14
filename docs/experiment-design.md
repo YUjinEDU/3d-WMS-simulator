@@ -59,6 +59,17 @@ Reference lines outside the comparison, reported but never used as a baseline fo
 `shipped` (today's policy including its privileged batch choice and re-sequencing) and `frozen-shipped`
 (the same without re-sequencing), to show what removing live re-routing costs.
 
+**Measured candidate set (step 7a, all 9,707 waves).** 91% (RANDOM) to 96% (CLASS-BASED) of batches have
+at least two distinct candidates, 4.4 to 4.7 on average. In every such batch the runner-up is exactly as
+long as candidate 0, and 55 to 60% of batches have a single distinct distance: many candidates are the
+same tour walked in the other direction, which changes when and from which side each aisle is entered
+but not the metres. Strictly longer candidates cost a median of 20 to 25 m (8 to 9%). Consequences:
+the main lever of study 1 is choosing among equal-length tours, which costs nothing in distance; F0's
+direction on ties is the generator's fixed order, a convention and not a choice, so a `random-tie`
+control (pick uniformly among the shortest candidates) is added to show how much of any gain is just
+de-synchronising pickers. The drop-off leg is classified as inside aisle R:9 for every candidate; whether
+movement really occupies that aisle there is checked before the hook is wired.
+
 ## 4. Information levels
 
 Observations are deep-copied, allow-listed snapshots built by one function per level. They contain no
@@ -234,6 +245,7 @@ training and batched inference on the GPU (RTX 3090). Decision-time inference is
 ## Changelog
 
 - 2026-12-15, v1: first draft.
+- 2026-12-15, v2.1: measured candidate set added to section 3; `random-tie` control added.
 - 2026-12-15, v2: rewritten after review. Study 1 narrowed to route-only, RANDOM, 6 pickers, L1 and L2.
   Target changed from aisle occupancy to waiting seconds at an aisle entry. Delay and batch choice
   deferred. Bounds restated. The occupancy pilot under `research/` predicts the superseded target and is
