@@ -56,6 +56,13 @@ function runUnifiedSim({ pickerCount, duration = SIM_SECONDS, ...options }) {
       assert(!occupied.has(key), "duplicate aisle reservation " + key);
       occupied.add(key);
     }
+    for (let i = 0; i < pickerCount; i++) {
+      const st = sim.traffic.motion.states.get(sim.pickers[i].id);
+      if (st) {
+        const v = Math.hypot(st.vx, st.vz);
+        assert(v <= 1.40, `Picker ${sim.pickers[i].id} speed ${v.toFixed(2)} m/s exceeds trolley ceiling 1.40 m/s`);
+      }
+    }
     const stock = sim.trueInventory.levels.reduce((n, l) => n + l.qty, 0);
     assert.equal(
       stock + sim.stagingUnits + sim.trueInventory.kpi.picked,

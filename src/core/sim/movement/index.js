@@ -124,6 +124,12 @@ class Movement {
         continue;
       }
       if ((a.narrow && !b.parked) || along < -.8) continue;
+      const open = !a.narrow && !a.queue && !cart && !vehicle;
+      // Close-range open-floor repulsion so unloaded walkers curve around nearby/dwelling peers.
+      if (open && !b.parked && d > .01 && d < 1.55 && along > -.2) {
+        const dir = Math.abs(side) < .1 ? RIGHT : side < 0 ? 1 : -1;
+        lane = clamp(lane + dir * clamp((1.55 - d) * 1.5, 0, 1.35), -1.35, 1.35);
+      }
       // Bound closing speed in the direction of the neighbour, including for
       // parallel followers whose small relative speed makes TTC unreliable.
       if (!b.parked && !a.narrow && (a.queue || along > 0) && d > 0 && d < 2.6) {
@@ -155,16 +161,45 @@ class Movement {
             otherDistance < pace*HORIZON) {
           if (shouldYield(a, s, b)) {
             speed = Math.min(speed, Math.max(0, (here-1.25*SEPARATION)*.82));
+            if (open) {
+              const behind = -Math.sign(crossing) * clamp((pace*HORIZON - here) / (pace*HORIZON) * .95, 0, .95);
+              lane = clamp(lane + behind, -1.35, 1.35);
+            }
           }
           s.ttc = Math.min(s.ttc,here/pace);
         }
         continue;
       }
+      // Anticipatory open-floor avoidance for oblique non-collinear encounters
+      // (Karamouzas et al. 2014): curve proactively around predicted close passes.
+      if (open && !b.parked && Math.abs(crossing) > .2) {
+        const rvx = b.vx - pace*ux, rvz = b.vz - pace*uz;
+        const rv2 = rvx*rvx + rvz*rvz;
+        const tau = rv2 > .04 ? -(x*rvx + z*rvz) / rv2 : -1;
+        if (tau > 0 && tau < HORIZON) {
+          const cx = x + rvx*tau, cz = z + rvz*tau;
+          const miss = Math.hypot(cx, cz);
+          if (miss < 1.5*SEPARATION) {
+            const cSide = cz*ux - cx*uz;
+            const dir = Math.abs(cSide) < .15 ? RIGHT : cSide < 0 ? 1 : -1;
+            lane = clamp(lane + dir * clamp((1.5*SEPARATION - miss) * 1.1, 0, 1.35), -1.35, 1.35);
+            s.ttc = Math.min(s.ttc, tau);
+          }
+        }
+      }
       if ((a.queue && d > distance) || t > HORIZON) continue;
       if (b.parked && !cart && Math.abs(side) < .85) {
         lane = (side < 0 ? 1 : -1) * Math.max(0, .76 - Math.abs(side));
-      } else if ((relative > pace * 1.35 || Math.hypot(b.vx,b.vz) < .15) && Math.abs(side) < 1.3*SEPARATION) {
-        lane = RIGHT * clamp(1.25*SEPARATION + RIGHT * side, 0, .54);
+      } else if (relative > pace * 1.35 && Math.abs(side) < (open ? 1.4 : 1.3)*SEPARATION) {
+        const avoid = RIGHT * clamp((open ? 1.4 : 1.25)*SEPARATION + RIGHT * side, 0, open ? .85 : .54);
+        lane = open ? clamp(lane + avoid, -1.35, 1.35) : avoid;
+      } else if (Math.hypot(b.vx,b.vz) < .15 && Math.abs(side) < 1.3*SEPARATION) {
+        if (open) {
+          const dir = Math.abs(side) < .15 ? RIGHT : side < 0 ? 1 : -1;
+          lane = clamp(lane + dir * clamp(1.3*SEPARATION - Math.abs(side), 0, 1.1), -1.35, 1.35);
+        } else {
+          lane = RIGHT * clamp(1.25*SEPARATION + RIGHT * side, 0, .54);
+        }
       } else if (along > 0 && Math.abs(side) < .65 && relative > .01) {
         const gap = cart && !a.queue ? 2.05 : SEPARATION;
         speed = Math.min(speed, Math.max(0, pace-relative + (along-gap)*.8));
@@ -182,7 +217,7 @@ class Movement {
     if (s.ttc < Infinity) s.arrival ??= this.epoch;
     else s.arrival = undefined;
     speed /= 1 + .055*crowd;
-    lateral = a.narrow && cart || vehicle || a.queue ? 0 : (lane || lateral) * Math.min(1, distance/1.3);
+    lateral = a.narrow && cart || vehicle || a.queue ? 0 : (lane || lateral) * Math.min(1, distance/(a.narrow || cart ? 1.3 : .6));
     const target = Math.atan2(uz,ux) + Math.atan(lateral) + bend + spacing;
     if (s.heading == null) s.heading = target;
     const delta = angle(target - s.heading);

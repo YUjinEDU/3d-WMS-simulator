@@ -326,6 +326,7 @@ function runSimOpenRoomBenchmark(agentCount = 9, durationSec = 300, dt = 0.1, se
     };
   });
 
+  const motion = movementModule && movementModule.Movement ? new movementModule.Movement(seed) : null;
   const frames = [];
   const steps = Math.round(durationSec / dt);
   for (let s = 0; s <= steps; s++) {
@@ -334,8 +335,10 @@ function runSimOpenRoomBenchmark(agentCount = 9, durationSec = 300, dt = 0.1, se
     for (const a of agents) snap.set(a.id, { x: a.x, y: a.z });
     frames.push({ time: t, agents: snap });
 
+    const peers = motion ? motion.snapshot(agents) : agents;
     for (const a of agents) {
       if (a.dwell > 0) {
+        if (motion) motion.stop(a.id);
         a.dwell -= dt;
         continue;
       }
@@ -344,22 +347,26 @@ function runSimOpenRoomBenchmark(agentCount = 9, durationSec = 300, dt = 0.1, se
       const dz = g.y - a.z;
       const dist = Math.hypot(dx, dz);
       if (dist < 0.45) {
+        if (motion) motion.stop(a.id);
         a.goalIdx = pickGoal(a.goalIdx);
         a.dwell = 0.5 + rng() * 1.5;
         continue;
       }
-      let vx, vz;
-      if (movementModule && typeof movementModule.step === "function") {
+      if (motion) {
+        const res = motion.step({ id: a.id, x: a.x, z: a.z }, peers, { x: g.x, z: g.y }, dt, a.baseSpeed);
+        a.x = Math.max(-roomW / 2 + 0.3, Math.min(roomW / 2 - 0.3, res.nx));
+        a.z = Math.max(-roomL / 2 + 0.3, Math.min(roomL / 2 - 0.3, res.nz));
+      } else if (movementModule && typeof movementModule.step === "function") {
         const res = movementModule.step(a, agents, dt, { goalX: g.x, goalZ: g.y });
-        vx = res && Number.isFinite(res.vx) ? res.vx : (dx / dist) * a.baseSpeed;
-        vz = res && Number.isFinite(res.vz) ? res.vz : (dz / dist) * a.baseSpeed;
+        const vx = res && Number.isFinite(res.vx) ? res.vx : (dx / dist) * a.baseSpeed;
+        const vz = res && Number.isFinite(res.vz) ? res.vz : (dz / dist) * a.baseSpeed;
+        a.x = Math.max(-roomW / 2 + 0.3, Math.min(roomW / 2 - 0.3, a.x + vx * dt));
+        a.z = Math.max(-roomL / 2 + 0.3, Math.min(roomL / 2 - 0.3, a.z + vz * dt));
       } else {
         const av = grid.computeOpenAvoidance(a, dx, dz, a.baseSpeed, agents);
-        vx = av.vx;
-        vz = av.vz;
+        a.x = Math.max(-roomW / 2 + 0.3, Math.min(roomW / 2 - 0.3, a.x + av.vx * dt));
+        a.z = Math.max(-roomL / 2 + 0.3, Math.min(roomL / 2 - 0.3, a.z + av.vz * dt));
       }
-      a.x = Math.max(-roomW / 2 + 0.3, Math.min(roomW / 2 - 0.3, a.x + vx * dt));
-      a.z = Math.max(-roomL / 2 + 0.3, Math.min(roomL / 2 - 0.3, a.z + vz * dt));
     }
   }
 

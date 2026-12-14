@@ -1409,8 +1409,12 @@ class WarehouseSim {
     fl.path = this.buildForkliftPath(fl.x, fl.z, pal.x, pal.z);
     fl.pathIdx = 0;
     fl.elapsed = 0;
-    // Calibrated lift + RF scan put-away dwell at rack face (travel time adds to dock-to-stock)
-    fl.duration = pal.targetLevel >= 3 ? 12.0 : 6.0;
+    // Phase 7A empirical put-away handling elements (Task Interleaving, Zenodo 21469786):
+    // pickup + RF scan + store for all levels, plus elevated rack lift & lower for L3-4 reserve.
+    const c = this.config;
+    const baseHandling = (c.forkliftPickupPallet || 9.6) + (c.forkliftRfScan || 10.2) + (c.forkliftStorePallet || 11.7);
+    const highLift = pal.targetLevel >= 3 ? (c.forkliftLiftTime || 14.7) + (c.forkliftLowerTime || 11.4) : 0;
+    fl.duration = baseHandling + highLift;
   }
 
   stepPickers(dt) {
