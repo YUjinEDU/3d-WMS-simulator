@@ -108,7 +108,10 @@ read from physical state (no rng, nothing reads the ledger back). There are no s
    final carton (nothing left in consolidation or at another station) moves the SO to PACKED. A refused
    pack-verify sends the carton to `exceptionHold`.
 4. PACKED → SHIPPED in `departTruck`, per order, when its last carton has left on a departed truck
-   (`sim.orderCartonsOpen`).
+   (`sim.orderCartonsOpen`). Carrier cut-offs per bay are a fixed timetable, first pickup + k × interval
+   (`releaseTruck`): an early departure (full cage, wrapped pallet) keeps the next cut-off, and a departure at
+   or after it moves to the next slot after now. They are still internal to the sim, not an exogenous
+   carrier schedule.
 5. A batch cancel clears the totes at once (pairs to their cell, another cell of the SKU, or
    `cancelReturnHold`), reverses the batch in the WMS (`cmdCancelBatch`), and re-queues every line as a new
    pending batch for the same wave tracker; a line with no face stock left becomes a wave-level short.
@@ -121,10 +124,14 @@ SHIPPED order's manifest pairs equal its `packedQty`, no refused pack-verify, wa
 each snapshot no orphaned OPEN order, no phantom pair and `lines[].qtyPicked == pickedQty`. Dwell (F3) and
 4 h → 8 h growth (F4) are fatal with `--strict` unless explained by a named buffer: consolidation of an order
 that is still OPEN or has pairs aboard (bound: the order's last line), or an exception hold. G1 reports movement
-gridlocks (no picker or forklift moved for 10 min while one should; owner: movement layer), fatal only with
-`--strict-movement`; on a G1 run F3/F4 excuse only pairs already in their stage when movement stopped. A stress
-group covers batch cancels, Bay C overflow, staffing changes with busy stations closed, an `orderProfile`
-switch and `reset()`.
+gridlocks (no picker or forklift made route progress for 10 min while one is in a motion phase) and G1b single
+picker stalls (one picker without route progress for 10 min); owner: movement layer, fatal only with
+`--strict-movement`. They are the only excuses: on a G1 run F3/F4 excuse only pickerTrolleys, consolidation and
+receiving staging pairs already there when movement stopped, and G1b only the stalled picker's own trolley
+pairs, both net of the stall time. Every excused pair is printed in an audit table. Closure, the identities
+and F1/F1b/F2/F5/F6 stay hard on such runs. A stress group covers batch cancels, Bay C overflow, staffing
+changes with busy stations closed, an `orderProfile` switch, `reset()`, and S6: a synthetic freeze that
+triggers G1 and G1b, then an order marked SHIPPED with pairs on a stalled trolley, which must still fail F1.
 
 ## Target layout (after 6C and movement are merged)
 

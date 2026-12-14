@@ -20,19 +20,24 @@
 //         batch, every wave holding its lines already released)
 //     F5  no pair created from nothing (phantomPickOnEmptyCell == 0) and no sink exists
 //     F6  sum so.lines[].qtyPicked == sum so.pickedQty
-// Findings (printed; F3/F4 fatal only with --strict, G1 only with --strict-movement):
+// Findings (printed; F3/F4 fatal only with --strict, G1/G1b only with --strict-movement):
 //   F3 pairs older than DWELL_BOUND_SEC in one stage, unless the stage is a named buffer: consolidation
 //      (order still OPEN or pairs of it still aboard: waiting for its own units) or an exception hold
 //   F4 stages whose level grows from 4 h to 8 h while pairs in them also exceed the dwell bound (growth of a
 //      bounded buffer whose pairs all leave within the bound is explained by that bound)
 //   G1 movement gridlock: no active picker or forklift made route progress for GRIDLOCK_SEC while one was
-//      in a motion phase (owner: movement layer). On a G1 run, F3/F4 excuse only pairs that were already in their
-//      stage when movement stopped; the prefix before the stop is evaluated normally. Every hard assertion
-//      above stays enforced on G1 runs.
+//      in a motion phase (owner: movement layer). On a G1 run, F3/F4 excuse only pairs in the stages
+//      pickers and forklifts feed (trolleys, consolidation, receiving staging) that were already there when
+//      progress stopped, and only for the stall duration; the prefix before the stop is evaluated normally
+//      and outbound/station stages are never excused. Every hard assertion above stays enforced on G1 runs.
+//   G1b single picker stall: one active picker in a motion phase without route progress for GRIDLOCK_SEC.
+//      Excuses only pairs on that picker's own trolley, net of its stall time (the larger of the G1 and
+//      G1b excuse, never the sum). G1/G1b are the only excuse classes; every excused pair is printed.
 //
 // Stress group (same hard assertions; CLASS-BASED, 6 pickers, seed 9173, realism on): batchCancelProb 0.3,
 //   parcelCageCapacity 1 (Bay C must carry pairs), mid-run picker/pack-station count changes (stations
-//   closed while busy), a mid-run orderProfile switch, and reset().
+//   closed while busy), a mid-run orderProfile switch, reset(), and S6: a synthetic freeze that fires G1/G1b
+//   plus an injected stranded-pair defect on a stalled trolley, which must still throw F1.
 //
 // Usage: node scripts/test_unit_conservation.js [--strict] [--strict-movement] [--quick]
 //   --quick: 3 runs (one with forced batch cancels), no 8 h runs, no stress group (used by the mutation runner).
@@ -209,7 +214,7 @@ function run(cfg, hoursList, { name = null, events = [], onTick = null } = {}) {
   const steps = Math.round((maxH * 3600) / FIXED_DT);
   const pending = [...events].sort((a, b) => a.atSec - b.atSec);
   let prev = null;
-  const mv = { pos: new Map(), lastMoveAt: 0, checkpoint: null, g1: null };
+  const mv = { pos: new Map(), lastMoveAt: 0, checkpoint: null, g1: null, stalls: new Map(), episodes: [] };
   for (let i = 1; i <= steps; i++) {
     sim.step(FIXED_DT);
     while (pending.length && i * FIXED_DT >= pending[0].atSec) {
@@ -218,7 +223,7 @@ function run(cfg, hoursList, { name = null, events = [], onTick = null } = {}) {
     const scan = i % SCAN_EVERY === 0;
     const L = unitLedger(sim, { scanCells: scan });
     checkTick(sim, L, prev, label, i);
-    if (onTick) onTick(sim, L);
+    if (onTick) onTick(sim, L, mv);
     if (scan) assert.equal(L.rackCellSum, L.stages.racks, `rack levels != cell scan at ${label} tick ${i}`);
     prev = L;
 
@@ -229,11 +234,32 @@ function run(cfg, hoursList, { name = null, events = [], onTick = null } = {}) {
       if (mv.pos.get(a.id) !== key) { mv.pos.set(a.id, key); moved = true; }
       if (MOTION_PHASES.has(a.phase)) inMotion = true;
     }
+    // G1b agent stall: an active picker in a motion phase with no route progress for GRIDLOCK_SEC.
+    // A picker taken off shift (setPickerCount) restarts its clock when it comes back.
+    for (const p of sim.pickers.slice(sim.pickerCount)) {
+      const st = mv.stalls.get(p.id);
+      if (st && st.current) st.current.end = sim.simTime;
+      if (st) mv.stalls.delete(p.id);
+    }
+    for (const p of sim.pickers.slice(0, sim.pickerCount)) {
+      let st = mv.stalls.get(p.id);
+      if (!st) { st = { key: null, lastAt: sim.simTime, current: null, episodes: [] }; mv.stalls.set(p.id, st); }
+      const key = progressKey(p);
+      if (key !== st.key) {
+        st.key = key; st.lastAt = sim.simTime;
+        if (st.current) { st.current.end = sim.simTime; st.current = null; }
+      } else if (!st.current && MOTION_PHASES.has(p.phase) && sim.simTime - st.lastAt >= GRIDLOCK_SEC) {
+        st.current = { agent: p.id, at: st.lastAt, end: null, reason: p.blockedReason || p.phase };
+        st.episodes.push(st.current);
+        mv.episodes.push(st.current);
+      }
+    }
     if (moved) {
       mv.lastMoveAt = sim.simTime;
       if (mv.g1 && mv.g1.recoveredAt === null) mv.g1.recoveredAt = sim.simTime;
     }
-    if (i % CHECK_EVERY === 0 && moved) mv.checkpoint = { t: sim.simTime, stages: { ...L.stages }, over: overBound(sim) };
+    // Checkpoint every 10 s while progress is recent, so the G1 "before the stop" view is at most 10 s old.
+    if (i % CHECK_EVERY === 0 && sim.simTime - mv.lastMoveAt <= CHECK_EVERY * FIXED_DT) mv.checkpoint = { t: sim.simTime, stages: { ...L.stages }, over: overBound(sim) };
     if (!mv.g1 && inMotion && sim.simTime - mv.lastMoveAt >= GRIDLOCK_SEC) {
       mv.g1 = {
         at: mv.lastMoveAt, detectedAt: sim.simTime, recoveredAt: null,
@@ -246,13 +272,13 @@ function run(cfg, hoursList, { name = null, events = [], onTick = null } = {}) {
 
     const h = (i * FIXED_DT) / 3600;
     if (hoursList.includes(h)) {
-      const gAt = mv.g1 ? mv.g1.at : -Infinity;
-      const snap = { ledger: unitLedger(sim, { scanCells: true }), wms: wmsView(sim), over: overBound(sim), overPost: overBound(sim, gAt) };
+      const excused = new Map();
+      const snap = { ledger: unitLedger(sim, { scanCells: true }), wms: wmsView(sim), over: overBound(sim), overPost: overBound(sim, mv.g1, mv.stalls, excused), excused };
       checkSnapshot(sim, snap, `${label} at ${h} h`);
       snaps[h] = snap;
     }
   }
-  return { label, cfg, snaps, g1: mv.g1, sim: name ? sim : null }; // keep only stress sims alive
+  return { label, cfg, snaps, g1: mv.g1, stalls: mv.episodes, sim: name ? sim : null }; // keep only stress sims alive
 }
 
 // F1b, F5, F6 (hard at every snapshot).
@@ -304,29 +330,51 @@ function wmsView(sim) {
     cancelReturnedToRack: sim.unitFlow.cancelReturnedToRack, linePicked, soPicked };
 }
 
-/// Pairs per stage that entered it more than DWELL_BOUND_SEC ago (read-only walk of sim state); with
-// minEntry, only pairs that entered at or after minEntry (a G1 run excuses pairs that were already in
-// their stage when movement stopped). The pack queue is split into "consolidating" (order still OPEN or
-// some of its pairs still aboard a trolley: waiting for its own units, the named buffer) and "ready"
-// (order PICKED with nothing aboard: waiting only for a station, aged from when it became ready).
-function overBound(sim, minEntry = -Infinity) {
+// Pairs per stage that entered it more than DWELL_BOUND_SEC ago (read-only walk of sim state). The pack
+// queue is split into "consolidating" (order still OPEN or some of its pairs still aboard a trolley:
+// waiting for its own units, the named buffer) and "ready" (order PICKED with nothing aboard: waiting only
+// for a station, aged from when it became ready).
+// With a G1 record g, the result is the UNEXCUSED count: in the stages pickers and forklifts feed
+// (G1_EXCUSABLE), a pair that was already there when progress stopped has the stall (until recovery, or
+// until now) taken off its age; every other stage is aged normally.
+const G1_EXCUSABLE = new Set(["pickerTrolleys", "packQueueConsolidating", "receivingStaging"]);
+function overBound(sim, g = null, stalls = null, audit = null) {
   const cut = sim.simTime - DWELL_BOUND_SEC;
-  const stale = (t) => t !== null && t !== undefined && t < cut && t >= minEntry;
+  const stall = g ? (g.recoveredAt === null ? sim.simTime : g.recoveredAt) - g.at : 0;
+  const staleIn = (k) => (t) => {
+    if (t === null || t === undefined) return false;
+    return g && G1_EXCUSABLE.has(k) && t < g.at ? t + stall < cut : t < cut;
+  };
+  const stale = staleIn("");
   const ob = sim.outbound;
   const unitsOf = (c) => (c ? c.cartons.reduce((n, x) => n + x.units, 0) : 0);
   const oldC = (list) => list.reduce((n, c) => n + (c && c.cartons.length && stale(c.enteredAt) ? unitsOf(c) : 0), 0);
   const oldLoad = (tr) => (tr.load && stale(tr.load.enteredAt) ? tr.load.containers.reduce((n, c) => n + unitsOf(c), 0) : 0);
   const oldHold = (list) => list.reduce((n, e) => n + (stale(e.since) ? e.units : 0), 0);
   let trolley = 0, consolidating = 0, ready = 0;
-  for (const p of sim.pickers) for (const t of p.allocator.totes) for (const b of t.boxes) if (stale(b.pickedAt)) trolley++;
+  const staleConsol = staleIn("packQueueConsolidating");
+  // G1b: a pair on a stalled picker's trolley has that picker's stall time (after the pick) taken off its
+  // age. A pair covered by both G1 and G1b gets the larger excuse, not the sum. audit (Map) collects every
+  // excused trolley pair per picker and excuse kind.
+  const stalledFor = (p, t) => {
+    const st = stalls && stalls.get(p.id);
+    if (!st) return 0;
+    return st.episodes.reduce((n, e) => n + Math.max(0, (e.end === null ? sim.simTime : e.end) - Math.max(e.at, t)), 0);
+  };
+  for (const p of sim.pickers) for (const t of p.allocator.totes) for (const b of t.boxes) {
+    if (!stale(b.pickedAt)) continue;
+    const g1Off = g && b.pickedAt < g.at ? stall : 0, g1bOff = stalledFor(p, b.pickedAt);
+    if (b.pickedAt + Math.max(g1Off, g1bOff) < cut) { trolley++; continue; }
+    if (audit) { const k = `${p.id}|${g1bOff >= g1Off ? "G1b" : "G1"}`; audit.set(k, (audit.get(k) || 0) + 1); }
+  }
   for (const r of [...sim.packing.ecomQueues.values(), ...sim.packing.b2bQueues.values()]) {
     if (r.count <= 0) continue;
     const so = sim.wms.salesOrders.get(r.orderId);
-    if (isConsolidating(sim, r.orderId)) { if (stale(r.since)) consolidating += r.count; }
+    if (isConsolidating(sim, r.orderId)) { if (staleConsol(r.since)) consolidating += r.count; }
     else if (stale(Math.max(r.since, so && so.pickedAt !== null ? so.pickedAt : r.since))) ready += r.count;
   }
   return {
-    receivingStaging: sim.stagingPallets.reduce((n, p) => n + (p.status !== "done" && stale(p.arrivedAt) ? p.totalQty : 0), 0),
+    receivingStaging: sim.stagingPallets.reduce((n, p) => n + (p.status !== "done" && staleIn("receivingStaging")(p.arrivedAt) ? p.totalQty : 0), 0),
     pickerTrolleys: trolley,
     packQueue: ready,
     packQueueConsolidating: consolidating,
@@ -522,10 +570,38 @@ if (!QUICK) {
       { atSec: 9000, fn: (sim) => sim.setRealismConfig({ orderProfile: "b2b_store" }) },
     ],
   });
-  const ready5 = s5.snaps[4].overPost.packQueue;
+  const ready5 = s5.snaps[4].over.packQueue;
   assert.equal(ready5, 0, `S5: ${ready5} ready (PICKED) pairs waited over ${DWELL_BOUND_SEC} s after the profile switches`);
   rows.push([s5.label, `b2b pairs shipped=${s5.snaps[4].ledger.shippedByBay.B}, ecom pairs shipped=${s5.snaps[4].ledger.shippedByBay.A}, ready pairs over bound=0`]);
   stressEnds.push(s5);
+
+  // S6 the G1/G1b excuses cannot hide a conservation defect. A synthetic freeze (pickers, forklifts and
+  // packing skip their step from 30 min on) makes G1 and G1b fire without touching movement/.
+  // (a) 2 h: trolley pairs older than the bound are excused (the detectors and the excuse work).
+  // (b) the same run, and once G1 and G1b are active, the order of a pair on a stalled picker's trolley
+  //     (an excused stage) is marked SHIPPED: the old stranded-pair defect. F1 must still throw.
+  const FROZEN = ["stepPickers", "stepForklifts", "stepPacking"];
+  const freezeAt = { atSec: 1800, fn: (sim) => { for (const m of FROZEN) sim[m] = () => {}; } };
+  const s6 = run(base, [2], { name: "S6a synthetic freeze from 1800 s", events: [freezeAt] });
+  const s6x = s6.snaps[2];
+  assert(s6.g1 && s6.stalls.length > 0, "S6a: the synthetic freeze did not trigger G1 and G1b");
+  assert(s6x.over.pickerTrolleys > 0 && s6x.overPost.pickerTrolleys === 0 && s6x.excused.size > 0, "S6a: frozen trolley pairs were not excused");
+  let injected = null;
+  assert.throws(() => run(base, [2], {
+    name: "S6b synthetic freeze + order SHIPPED with pairs on a stalled trolley",
+    events: [freezeAt],
+    onTick: (sim, L, mv) => {
+      if (injected || !mv.g1 || !mv.episodes.length) return;
+      const p = sim.pickers.find((x) => mv.episodes.some((e) => e.agent === x.id) && x.allocator.totalBoxes > 0);
+      const box = p && p.allocator.totes.flatMap((t) => t.boxes)[0];
+      if (!box) return;
+      injected = { order: box.orderId, picker: p.id, t: sim.simTime };
+      sim.wms.salesOrders.get(String(box.orderId)).status = SO_STATUS.SHIPPED;
+    },
+  }), /^AssertionError.*F1 pair on a trolley/, "S6b: a SHIPPED order with pairs on a stalled trolley was not caught");
+  assert(injected, "S6b: no defect was injected (no stalled picker with pairs aboard)");
+  rows.push([s6.label, `G1 from ${s6.g1.at.toFixed(0)} s, G1b episodes=${s6.stalls.length}, trolley pairs over bound=${s6x.over.pickerTrolleys}, excused=${s6x.over.pickerTrolleys - s6x.overPost.pickerTrolleys}`]);
+  rows.push(["S6b same + defect injected", `order ${injected.order} on ${injected.picker} set SHIPPED at t=${injected.t.toFixed(0)} s: F1 assertion thrown (excuses do not cover conservation)`]);
 
   // S4 reset after 30 min, then 30 min more: ledger state rebuilt and equal to a fresh sim's
   let atReset = null;
@@ -564,14 +640,40 @@ table(`G1 movement gridlock: no active picker or forklift made route progress fo
   ["run", "last progress s", "detected s", "recovered s", "agents (phase(blockedReason))", "pairs per stage at the stop"],
   g1Rows.length ? g1Rows : [["(none)", "", "", "", "", ""]]);
 
+// G1b agent stall: one picker in a motion phase without route progress for >= GRIDLOCK_SEC while the rest
+// move. Always printed, fatal only with --strict-movement. Every pair excused by G1 or G1b is listed below.
+const g1bRows = [];
+for (const r of allRuns) for (const e of r.stalls || []) {
+  g1bRows.push([r.label, e.agent, e.at.toFixed(0), e.end === null ? "never" : e.end.toFixed(0), e.reason]);
+  flag("G1b", r.label, `${e.agent} made no route progress from t=${e.at.toFixed(0)} s (${e.end === null ? "never recovered" : `recovered at ${e.end.toFixed(0)} s`}; ${e.reason})`);
+}
+table(`G1b agent stall: one active picker in a motion phase made no route progress for >= ${GRIDLOCK_SEC} s (owner: movement; fatal only with --strict-movement)`,
+  ["run", "agent", "stalled from s", "recovered s", "blockedReason"], g1bRows.length ? g1bRows : [["(none)", "", "", "", ""]]);
+const auditRows = [];
+for (const r of allRuns) for (const [h, s] of Object.entries(r.snaps)) {
+  const win = (from, to) => `${from.toFixed(0)}-${to === null ? "end" : to.toFixed(0)}`;
+  for (const [k, n] of s.excused || []) {
+    const [agent, kind] = k.split("|");
+    const eps = (r.stalls || []).filter((e) => e.agent === agent);
+    const window = kind === "G1" ? win(r.g1.at, r.g1.recoveredAt) : eps.map((e) => win(e.at, e.end)).join(",");
+    auditRows.push([r.label, `${h} h`, agent, kind, "pickerTrolleys", n, window, kind === "G1" ? "all agents" : eps.map((e) => e.reason).join(",")]);
+  }
+  for (const k of ["packQueueConsolidating", "receivingStaging"]) {
+    const n = (s.over[k] || 0) - (s.overPost[k] || 0);
+    if (n > 0) auditRows.push([r.label, `${h} h`, "all", "G1", k, n, win(r.g1.at, r.g1.recoveredAt), "all agents"]);
+  }
+}
+table("Excused pairs (audit): every pair whose F3/F4 dwell was excused by G1 or G1b; all other findings stay hard on these runs",
+  ["run", "when", "agent", "excuse", "stage", "pairs", "stall window s", "blockedReason"], auditRows.length ? auditRows : [["(none)", "", "", "", "", "", "", ""]]);
+
 const byKind = {};
 for (const f of flagged) { const k = f.split(" ")[0]; byKind[k] = (byKind[k] || 0) + 1; }
 console.log(`\nFindings: ${flagged.length} flagged (${Object.entries(byKind).map(([k, n]) => `${k}: ${n}`).join(", ") || "none"})`);
-const fatal = flagged.filter((f) => (f.startsWith("G1 ") ? STRICT_MOVEMENT : STRICT));
+const fatal = flagged.filter((f) => (/^G1b? /.test(f) ? STRICT_MOVEMENT : STRICT));
 if (fatal.length) {
   for (const f of fatal) console.error("  " + f);
   console.error(`${STRICT_MOVEMENT ? "--strict-movement" : "--strict"}: ${fatal.length} fatal findings`);
   process.exit(1);
 }
 console.log(STRICT || STRICT_MOVEMENT ? `${[STRICT && "--strict", STRICT_MOVEMENT && "--strict-movement"].filter(Boolean).join(" ")}: no fatal findings` :
-  "Findings are informational (--strict makes F3/F4 fatal, --strict-movement makes G1 fatal).");
+  "Findings are informational (--strict makes F3/F4 fatal, --strict-movement makes G1 and G1b fatal).");

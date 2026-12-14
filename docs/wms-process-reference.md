@@ -100,7 +100,8 @@ No Sentry code is copied here. File paths below are relative to the Sentry repos
      left in consolidation or at another station), which moves it to PACKED. A refused pack-verify stops
      the carton in `exceptionHold`; it is never loaded.
    - ship-fulfill is called per order when its last carton has left on a departed truck, not when a
-     container is loaded.
+     container is loaded. Truck cut-offs per bay run on a fixed timetable (first pickup + k × interval);
+     an early departure does not push the next cut-off back.
    - A batch cancel puts the picked pairs back on the shelf (or into `cancelReturnHold` if the SKU has no
      room), reverses every quantity the batch added to its orders, drops its queued delayed confirmations,
      and re-queues the batch's lines for the same wave.
