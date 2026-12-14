@@ -105,6 +105,7 @@ class FootwearSimulator extends Simulator {
 
     r.shadowMap.needsUpdate = true;
     if (new URLSearchParams(location.search).has("debug")) window.__wms = this; // inspection handle (used by the automated UI checks)
+    if (/[?&]debug/.test(location.search) && /[?&]assets/.test(location.search)) import("./footwear/assets/gallery").then((m) => m.default(this)); // ?debug&assets asset gallery
     this.clock = new Clock();
     this.animate();
   }

@@ -177,3 +177,21 @@ Verification highlights:
 DEPO-1 and DEPO-2 each displayed five weight options, five product options and three routing orders, completing with zero console messages (`ORDER-1000`: 390.0 m → 219.4 m for DEPO-1; 391.1 m → 278.0 m for DEPO-2).
 
 The H-10-40 close-up used 197 calls and 323,676 triangles. Blocks plus pick history used 232 calls. Reload kept color and view settings with 23 scene children before and after toggling. The deterministic walk test moved 1.650001 m in 1 s at both 5 and 60 Hz and finished outside colliders. All four footwear depots loaded 2,292 locations and 9,443 reserve cases each (small cartons: 31,916 Class-Based, 44,084 Random, 45,523 Dedicated, 44,133 Hybrid). All automated checks exited 0 with **zero browser console errors or exceptions**, and the production URL showed the simulation HUD with `window.__wms` undefined.
+
+## Assets (Phase 6C/6D, illustrative)
+
+`src/core/footwear/assets/` contains procedural equipment built from primitives, with no third-party models or images. It is not wired into the simulation. Every asset is illustrative except the dock door positions, which `dockPositions(cad)` takes from `data/cad_layout.json` with the same mapping as building.js. Each rigid part is merged into one vertex-coloured mesh (`kit.js`), and cartons, parcels, pallets, totes and LPN tags are instanced or atlased. Factories return `{ group, ...setters, update(dt) }`, with durations in simulated seconds.
+
+| File | Assets |
+|---|---|
+| vehicles.js | Narrow-aisle man-up order picker (`ORDER_PICKER`), counterbalance forklift (`FORKLIFT`), electric pallet jack (`PALLET_JACK`), 13.6 m semi-trailer / 7.2 m box truck (`TRAILER_TYPES`, 26 / 14 pallet slots) |
+| outbound.js | Roll cage, staging lanes (Bay A parcel / B store / C LTL), pallet build, stretch wrap, dock leveller, `dockPositions`, `alignTrailerToDock` |
+| receiving.js | Inbound staging lanes with LPN tag atlas, `makeLpnTag` sprite, QC table, receiving desk |
+| packing.js | E-commerce pack station and B2B 6-shoe-box carton station, each with a packer anchor and a gravity tote queue rack |
+| gallery.js | `?debug&assets` gallery (own renderer, simulator lighting), handle `window.__assets` |
+
+The order picker has a 1.00 m chassis, base legs and gates in the 1.473 m CAD aisle, which leaves 0.237 m per side. Loads must be at most 1.0 m wide; the demo load is a 0.8 m EUR pallet with LARGE_BOX cases. The lift travel of 4.25 m puts the fork top at 4.50 m, above the level-4 beam (4.42 m). `orderPickerLiftForLevel(n)` returns the lift needed for each level. The trailer bed sits flush with the hall floor (y = 0), so its wheels hang below the hall floor plane.
+
+The existing-file change is one guarded line in FootwearSimulator.js, a dynamic import when the URL has both `debug` and `assets`. Webpack emits it as a separate chunk, so the normal app bundle is unchanged.
+
+Run `node scripts/e2e/assets.js` (BASE_URL defaults to http://localhost:3031/, CDP_PORT to 9341). It clicks a depot, waits for `window.__assets`, sets gallery time to 7.5 s, saves `scripts/e2e/out/assets-<name>.png` for 12 exhibits plus `assets-overview.png`, and asserts zero console errors. Result: zero errors, and 94 draw calls for the whole gallery (SwiftShader, 1400 × 900, floor included). Per asset, counted with only that asset visible and no floor: order picker 9 (with mock aisle and operator), forklift 10 (with operator and pallet), pallet jack 6, trailer at dock 10 (with wall and leveller), box truck 7, roll cage ×3 6, staging lanes 17 (with 7 pallet builds), pallet build 2, stretch wrap 5, receiving 9, e-com station 5, B2B station 7 (packer figures add 1 each).
