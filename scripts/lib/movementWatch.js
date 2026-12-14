@@ -121,7 +121,7 @@ function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLoc
   // A reset() restarts the gridlock clock (simTime goes back to 0); per-agent stall records are kept, their
   // keys change with the new phases.
   w.restart = (sim) => {
-    w.pos.clear(); w.lastMoveAt = sim.simTime; w.silent.clear(); w.prevT = null;
+    w.pos.clear(); w.lastMoveAt = sim.simTime; w.silent.clear(); w.prevT = null; w.queueJoin.clear(); w.inAisle = new Map();
   };
 
   // Two clocks per agent since its last route progress: the total, and the stall time = total minus the
@@ -214,6 +214,7 @@ function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLoc
     for (const k of [...w.queueJoin.keys()]) {
       const [aid, m] = k.split("|");
       const aisle = T.aisles.get(aid);
+      if (!aisle) { w.queueJoin.delete(k); continue; } // aisle records are rebuilt on demand after a reset
       if (aisle.pickerQueue.includes(m)) continue;
       if (!aisle.pickers.has(m) && headingFor(byId.get(m)) === aid) continue;
       w.queueJoin.delete(k);
