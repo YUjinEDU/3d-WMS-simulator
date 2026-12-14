@@ -1,18 +1,22 @@
 ﻿// Quantities are synthetic. Input cells are [reference index, size], never quantities.
 // One pair per small carton, six per reserve case, allocated across 18 SKU cells.
-function createInventory(locs, refs, demand, seed = 9173) {
+// Capacity defaults match legacy 54/48 slots and adapt cleanly to CAD-derived 36/28 capacities.
+function createInventory(locs, refs, demand, seed = 9173, { pickCapacity = 54, caseCapacity = 48 } = {}) {
   const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
   const sku = new Map(), locations = new Map();
   const levels = Array.from({ length: 4 }, () => ({ qty: 0, max: 0 }));
   const kpi = { picked: 0, filled: 0, short: 0, replenishments: 0, receipts: 0, received: 0 };
+  const facePerCell = Math.max(1, Math.floor(pickCapacity / 18));
+  const baseCases = Math.floor(caseCapacity / 18);
+  const extraCases = caseCapacity % 18;
   for (const loc of locs) {
     const reserve = loc.level > 2;
     const cells = loc.cells.map(([r, size], index) => {
       const key = refs[r] + "|" + size;
-      const max = reserve ? (index < 12 ? 18 : 12) : 3;
+      const max = reserve ? (baseCases + (index < extraCases ? 1 : 0)) * 6 : facePerCell;
       const heat = Math.min(1, Math.log1p(demand[key] || 0) / 7);
       const fill = 0.15 + heat * 0.45 + random() * 0.55;
-      const qty = Math.min(max, Math.floor(fill * (reserve ? max / 6 + 1 : 4)) * (reserve ? 6 : 1));
+      const qty = Math.min(max, Math.floor(fill * (reserve ? max / 6 + 1 : max + 1)) * (reserve ? 6 : 1));
       const cell = { key, index, loc, max, qty, initial: qty };
       if (!sku.has(key)) sku.set(key, { face: [], reserve: [] });
       sku.get(key)[reserve ? "reserve" : "face"].push(cell);
@@ -23,7 +27,7 @@ function createInventory(locs, refs, demand, seed = 9173) {
     });
     locations.set(loc.id, cells);
   }
-  return { sku, locations, levels, kpi };
+  return { sku, locations, levels, kpi, pickCapacity, caseCapacity };
 }
 
 function change(state, cell, delta) {

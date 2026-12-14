@@ -1,67 +1,243 @@
-﻿import { BoxGeometry, Group, Mesh, MeshLambertMaterial, SphereGeometry, Vector3 } from "three";
+﻿import {
+  BoxGeometry, BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute,
+  Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, Vector3,
+} from "three";
 import { pick } from "./inventory";
-import { makeTrolley } from "./props";
+import { createHumanPicker } from "./human";
+import { makePickingTrolley } from "./props";
+import { planWaveRoute } from "./routing";
 import { cardboardTexture } from "./textures";
 
-function picker() {
-  const rig = new Group();
-  const cart = makeTrolley();
-  cart.position.x = 0.85;
-  rig.add(cart);
-  const part = (color, x, y, z, w, h, d, round = false) => {
-    const geometry = round ? new SphereGeometry(w, 12, 10) : new BoxGeometry(w, h, d);
-    const mesh = new Mesh(geometry, new MeshLambertMaterial({ color }));
-    mesh.position.set(x, y, z);
-    rig.add(mesh);
-    return mesh;
-  };
-  part(0xff8126, 0, 1.15, 0, 0.29, 0.6, 0.43);
-  part(0xdde7de, 0, 1.12, 0, 0.30, 0.065, 0.44);
-  part(0xb97e59, 0.02, 1.59, 0, 0.145, 0, 0, true);
-  part(0x18354c, 0.01, 1.69, 0, 0.155, 0, 0, true).scale.y = 0.63;
-  part(0x18354c, 0.14, 1.69, 0, 0.21, 0.025, 0.26);
-  const legs = [], arms = [];
-  for (const side of [-1, 1]) {
-    const leg = part(0x20364b, 0, 0.89, side * 0.113, 0.17, 0.8, 0.17);
-    leg.geometry.translate(0, -0.4, 0);
-    const shoe = part(0x162433, 0.05, -0.82, 0, 0.29, 0.13, 0.18);
-    leg.add(shoe);
-    legs.push(leg);
-    const arm = part(0x24475b, 0, 1.37, side * 0.24, 0.12, 0.52, 0.12);
-    arm.geometry.translate(0, -0.26, 0);
-    arm.rotation.z = 0.69;
-    arm.add(part(0xb97e59, 0, -0.52, 0, 0.075, 0, 0, true));
-    arms.push(arm);
+const PICKER_COLORS = [0x00b4a6, 0xe88c24, 0x4c7cf0];
+const PICKER_MUTED = [0x88b8b4, 0xcab094, 0x98add8];
+const markerGeo = new CylinderGeometry(0.30, 0.30, 0.02, 12);
+const parcelGeo = new BoxGeometry(0.35, 0.145, 0.27);
+const tmpVec = new Vector3();
+const tmpMat = new Matrix4();
+
+// Flat floor ribbon + upcoming-stop markers for one active wave route (2 draw calls when visible).
+function createRouteVisual(scene, colorHex, mutedHex) {
+  const group = new Group();
+  group.visible = false;
+
+  const ribbonGeo = new BufferGeometry();
+  const ribbonMat = new MeshBasicMaterial({
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.86,
+    side: DoubleSide,
+    depthWrite: false,
+  });
+  const ribbon = new Mesh(ribbonGeo, ribbonMat);
+  ribbon.frustumCulled = false;
+  ribbon.renderOrder = 2;
+  group.add(ribbon);
+
+  const markerMat = new MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.9, depthWrite: false });
+  const markers = new InstancedMesh(markerGeo, markerMat, 36);
+  markers.count = 0;
+  markers.frustumCulled = false;
+  markers.renderOrder = 3;
+  group.add(markers);
+
+  scene.add(group);
+  const bright = new Color(colorHex);
+  const muted = new Color(mutedHex);
+  let cachedPts = [];
+  let cachedStops = [];
+
+  function setRoute(waypoints, orderedStops, completedWaypoints = 0, completedStops = 0) {
+    cachedPts = waypoints;
+    cachedStops = orderedStops;
+    if (!waypoints || waypoints.length < 2) {
+      group.visible = false;
+      return;
+    }
+    group.visible = true;
+    const halfW = 0.17;
+    const y = 0.036;
+    const positions = [];
+    const colors = [];
+    const indices = [];
+    let vCount = 0;
+
+    for (let i = 0; i < waypoints.length - 1; i++) {
+      const a = waypoints[i], b = waypoints[i + 1];
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const len = Math.hypot(dx, dz);
+      if (len < 1e-4) continue;
+      const nx = (-dz / len) * halfW;
+      const nz = (dx / len) * halfW;
+      // Extend corners slightly by halfW so 90-degree turns join cleanly without gaps
+      const ex = (dx / len) * halfW;
+      const ez = (dz / len) * halfW;
+      const c = i < completedWaypoints ? muted : bright;
+      const pts = [
+        [a.x - ex + nx, y, a.z - ez + nz],
+        [a.x - ex - nx, y, a.z - ez - nz],
+        [b.x + ex + nx, y, b.z + ez + nz],
+        [b.x + ex - nx, y, b.z + ez - nz],
+      ];
+      for (const p of pts) {
+        positions.push(p[0], p[1], p[2]);
+        colors.push(c.r, c.g, c.b);
+      }
+      indices.push(vCount, vCount + 1, vCount + 2, vCount + 1, vCount + 3, vCount + 2);
+      vCount += 4;
+    }
+
+    ribbonGeo.setAttribute("position", new Float32BufferAttribute(positions, 3));
+    ribbonGeo.setAttribute("color", new Float32BufferAttribute(colors, 3));
+    ribbonGeo.setIndex(indices);
+    ribbonGeo.computeBoundingSphere();
+
+    let mCount = 0;
+    for (let i = completedStops; i < orderedStops.length && mCount < 36; i++) {
+      const s = orderedStops[i];
+      tmpMat.makeTranslation(s.slot.x, 0.044, s.aisleZ);
+      markers.setMatrixAt(mCount++, tmpMat);
+    }
+    markers.count = mCount;
+    markers.instanceMatrix.needsUpdate = true;
   }
-  return { rig, legs, arms };
+
+  function refreshProgress(completedWaypoints, completedStops) {
+    if (group.visible) setRoute(cachedPts, cachedStops, completedWaypoints, completedStops);
+  }
+
+  function clear() {
+    cachedPts = [];
+    cachedStops = [];
+    group.visible = false;
+    markers.count = 0;
+  }
+
+  return { group, setRoute, refreshProgress, clear };
 }
 
-// A single manual selection per trip. Only the instance matrix changes.
-// The source cells and recorded pick history stay immutable.
+function createPickerUnit(sim, index) {
+  const rig = new Group();
+  const human = createHumanPicker(index);
+  rig.add(human.group);
+  const trolley = makePickingTrolley();
+  trolley.group.position.set(1.02, 0, 0);
+  rig.add(trolley.group);
+
+  const parcel = new Mesh(parcelGeo, new MeshLambertMaterial({ map: cardboardTexture() }));
+  parcel.castShadow = true;
+  parcel.visible = false;
+  sim.scene.add(rig, parcel);
+
+  const routeVisual = createRouteVisual(sim.scene, PICKER_COLORS[index], PICKER_MUTED[index]);
+  return {
+    index,
+    colorHex: PICKER_COLORS[index],
+    rig,
+    human,
+    trolley,
+    parcel,
+    routeVisual,
+    active: false,
+    manual: false,
+    phase: "idle", // "idle" | "outbound" | "travel" | "transfer" | "return" | "unload"
+    waypoints: [],
+    orderedStops: [],
+    step: 0,
+    stopCursor: 0,
+    stride: 0,
+    elapsed: 0,
+    pickedCurrent: false,
+    unloadTablePos: null,
+    unloadTotal: 0,
+    unloadRemaining: 0,
+    walkedDistance: 0,
+    plannedDistance: 0,
+    waveId: null,
+    waveTotalLines: 0,
+    waveShortCount: 0,
+    onPick: null,
+    onComplete: null,
+    last: null,
+    cell: null,
+    job: null,
+    currentStop: null,
+    shelfSide: 0,
+  };
+}
+
+// Manages up to 3 concurrent realistic wave-batch pickers (and single-box manual picks).
 export default class Picking {
   constructor(sim, status) {
     this.sim = sim;
     this.status = status;
-    Object.assign(this, picker());
-    this.parcel = new Mesh(new BoxGeometry(0.369, 0.146, 0.369), new MeshLambertMaterial({ map: cardboardTexture() }));
-    sim.scene.add(this.rig, this.parcel);
+    this.pickers = [0, 1, 2].map((i) => createPickerUnit(sim, i));
     this.reset();
   }
 
+  // Backward-compatible accessors for primary picker (picker 0)
+  get active() { return this.pickers.some((p) => p.active); }
+  get rig() { return this.pickers[0].rig; }
+  get phase() { return this.pickers[0].phase; }
+  get last() { return this.pickers[0].last; }
+  get cell() { return this.pickers[0].cell; }
+  get job() { return this.pickers[0].job; }
+
+  activeCount() {
+    return this.pickers.filter((p) => p.active).length;
+  }
+
+  idlePicker() {
+    return this.pickers.find((p) => !p.active) || null;
+  }
+
+  // Packing station drop-off slots beside the north row of packing tables
+  unloadSlotFor(index) {
+    const z = this.sim.building.zone;
+    return {
+      stop: { x: z.x0 + 1.6 + index * 2.6, z: z.z0 - 0.55 },
+      table: new Vector3(z.x0 + 1.6 + index * 2.6, 1.04, z.z0 + 1.2),
+    };
+  }
+
   reset() {
-    this.active = this.parcel.visible = false;
-    this.rig.visible = true;
-    this.rig.position.set(this.sim.io.x, 0, this.sim.io.z);
-    this.rig.rotation.y = 0;
-    this.legs.forEach(leg => { leg.rotation.z = 0; });
-    this.arms.forEach(arm => { arm.rotation.z = 0.69; });
-    this.last = null;
-    this.job = null;
-    this.status.textContent = "Pick a box on level 1 or 2";
+    const io = this.sim.io;
+    this.pickers.forEach((p, i) => {
+      p.active = false;
+      p.manual = false;
+      p.phase = "idle";
+      p.parcel.visible = false;
+      p.trolley.clear();
+      p.routeVisual.clear();
+      p.waypoints = [];
+      p.orderedStops = [];
+      p.step = 0;
+      p.stopCursor = 0;
+      p.stride = 0;
+      p.elapsed = 0;
+      p.pickedCurrent = false;
+      p.walkedDistance = 0;
+      p.plannedDistance = 0;
+      p.waveId = null;
+      p.waveTotalLines = 0;
+      p.waveShortCount = 0;
+      p.onPick = null;
+      p.onComplete = null;
+      p.last = null;
+      p.cell = null;
+      p.job = null;
+      p.currentStop = null;
+      p.rig.visible = i === 0;
+      p.rig.position.set(io.x, 0, io.z);
+      p.rig.rotation.y = 0;
+      p.human.updatePose({ mode: "idle" });
+    });
+    this.status.textContent = "Pick a box on level 1 or 2, or press Play / Step wave";
     this.sim.hoverDirty = true;
   }
 
+  // Manual 1-box pick (kept compatible with Pick box click & automated checks).
   start(hit, manual = true) {
+    const p = this.pickers[0];
     if (this.active) return;
     const w = this.sim;
     if (!hit || hit.loc.level > 2 || (manual && w.viewMode !== "boxes")) {
@@ -69,75 +245,266 @@ export default class Picking {
       return;
     }
     const { loc, slot } = hit;
-    this.cell = w.inventory.locations.get(loc.id)[slot.cells[0]];
-    this.last = { loc, slot: { ...slot, cells: [...slot.cells] }, k: this.cell.index };
-    this.job = null;
-    this.active = this.rig.visible = true;
-    this.phase = "outbound";
-    this.stride = 0;
-    this.rig.position.set(w.io.x, 0, w.io.z);
-    // Follow consecutive CC nodes, then the horizontal LC–CC or CC–RC edge.
-    const z = w.T.z(loc.aisleY);
-    const direction = Math.sign(z - w.io.z);
-    this.route = w.meta.supportPoints.filter(p => p.label.startsWith("CC-"))
-      .map(p => new Vector3(w.T.x(p.x), 0, w.T.z(p.y)))
-      .filter(p => (p.z - w.io.z) * direction > 0 && (z - p.z) * direction >= 0)
-      .sort((a, b) => direction * (a.z - b.z));
-    this.route.unshift(this.rig.position.clone());
-    this.route.push(new Vector3(slot.x, 0, z));
-    // Leave the support line for the last metre beside the rack.
-    this.route.push(new Vector3(slot.x, 0, loc.sz + loc.facing * 1.6));
-    this.step = 1;
+    const cell = w.inventory.locations.get(loc.id)[slot.cells[0]];
+    const color = w.cartonColor(loc, slot, cell.index).clone();
+    const stop = {
+      loc,
+      slot: { ...slot, cells: [...slot.cells] },
+      cell,
+      color,
+      aisleZ: w.T.z(loc.aisleY),
+    };
+    const route = planWaveRoute([stop], w.meta.supportPoints, w.T, w.io, null);
+
+    p.active = true;
+    p.manual = true;
+    p.phase = "outbound";
+    p.rig.visible = true;
+    p.rig.position.set(w.io.x, 0, w.io.z);
+    p.trolley.clear();
+    p.parcel.visible = false;
+    p.waypoints = route.waypoints;
+    p.orderedStops = route.orderedStops;
+    p.step = 1;
+    p.stopCursor = 0;
+    p.stride = 0;
+    p.elapsed = 0;
+    p.pickedCurrent = false;
+    p.walkedDistance = 0;
+    p.plannedDistance = route.totalDistance;
+    p.unloadTablePos = null;
+    p.waveId = null;
+    p.waveTotalLines = 1;
+    p.waveShortCount = 0;
+    p.last = { loc, slot: stop.slot, k: cell.index };
+    p.cell = cell;
+    p.job = null;
+    p.currentStop = null;
+    p.onPick = null;
+    p.onComplete = null;
+    p.routeVisual.setRoute(p.waypoints, p.orderedStops, 0, 0);
     this.status.textContent = "Picking " + loc.id + " · simulated";
-    this.parcel.material.color.copy(w.cartonColor(loc, slot, this.cell.index));
     if (manual) w.inspectLocation(loc, true);
+    w.hoverDirty = true;
   }
 
-  update(dt) {
-    if (!this.active) return;
-    const { rig, sim, last: { slot } } = this;
-    if (this.phase === "transfer") {
-      this.elapsed += dt;
-      const t = Math.min(1, this.elapsed / 2);
-      const reach = Math.sin(Math.PI * t);
-      this.arms.forEach(arm => { arm.rotation.z = 0.69 + reach * 0.82; });
-      const dest = rig.localToWorld(new Vector3(0.85, 0.99, 0));
-      this.parcel.position.set(slot.x, slot.y, slot.z).lerp(dest, t);
-      this.parcel.position.y += reach * 0.34;
-      if (t === 1) {
-        this.phase = "return";
-        this.step -= 1;
-        this.status.textContent = "Returning to CC-08 · simulated";
+  // Start a realistic wave-batch picking tour (up to 27 items per trolley) on a specific picker unit.
+  startWave(pickerUnit, { waveId, totalLines, shortCount, stops, onPick, onComplete }) {
+    const p = pickerUnit;
+    const w = this.sim;
+    const drop = this.unloadSlotFor(p.index);
+    const enriched = stops.map((s) => ({ ...s, aisleZ: w.T.z(s.loc.aisleY) }));
+    const route = planWaveRoute(enriched, w.meta.supportPoints, w.T, w.io, drop.stop);
+
+    p.active = true;
+    p.manual = false;
+    p.phase = "travel";
+    p.rig.visible = true;
+    p.rig.position.set(w.io.x, 0, w.io.z);
+    p.trolley.clear();
+    p.parcel.visible = false;
+    p.waypoints = route.waypoints;
+    p.orderedStops = route.orderedStops;
+    p.step = 1;
+    p.stopCursor = 0;
+    p.stride = 0;
+    p.elapsed = 0;
+    p.pickedCurrent = false;
+    p.walkedDistance = 0;
+    p.plannedDistance = route.totalDistance;
+    p.unloadTablePos = drop.table;
+    p.unloadTotal = 0;
+    p.unloadRemaining = 0;
+    p.waveId = waveId;
+    p.waveTotalLines = totalLines;
+    p.waveShortCount = shortCount;
+    p.onPick = onPick;
+    p.onComplete = onComplete;
+    p.last = null;
+    p.cell = null;
+    p.job = null;
+    p.currentStop = null;
+    p.routeVisual.setRoute(p.waypoints, p.orderedStops, 0, 0);
+    this.status.textContent = `Wave #${waveId} · 0/${p.orderedStops.length} picks (${route.totalDistance.toFixed(0)} m)`;
+    w.hoverDirty = true;
+    return route.totalDistance;
+  }
+
+  // Exact local yaw turn (radians in [-PI, PI]) needed for the picker to face the target box on the shelf.
+  shelfSideFor(p, stop) {
+    const dx = stop.slot.x - p.rig.position.x;
+    const dz = stop.slot.z - p.rig.position.z;
+    let delta = Math.atan2(-dz, dx) - p.rig.rotation.y;
+    while (delta > Math.PI) delta -= Math.PI * 2;
+    while (delta < -Math.PI) delta += Math.PI * 2;
+    return delta;
+  }
+
+  updatePicker(p, dt) {
+    const w = this.sim;
+
+    // ---------- 1. Picking / Box Transfer at shelf ----------
+    if (p.phase === "transfer") {
+      const stop = p.currentStop;
+      const duration = p.manual ? 2.0 : 1.7;
+      p.elapsed += dt;
+      const t = Math.min(1, p.elapsed / duration);
+      p.human.updatePose({
+        mode: "pick",
+        reach: t,
+        targetY: stop.slot.y,
+        shelfSide: p.shelfSide,
+      });
+
+      if (!p.pickedCurrent && t >= 0.28) {
+        p.pickedCurrent = true;
+        // Resolve the actual live slot on the rack right as the picker grabs it
+        const liveSlot = stop.loc.cartons.find((s) => s.cells[0] === stop.cell.index && s.layer === stop.slot.layer && s.column === stop.slot.column)
+          || stop.loc.cartons.filter((s) => s.cells[0] === stop.cell.index).sort((a, b) => b.layer - a.layer || b.column - a.column)[0]
+          || stop.slot;
+        stop.grabSlot = liveSlot;
+        const job = pick(w.inventory, stop.cell);
+        p.job = job;
+        w.stock.sync(stop.cell.loc, liveSlot);
+        if (p.onPick) p.onPick(stop, job);
+        p.parcel.material.color.copy(stop.color);
+        p.parcel.visible = true;
+        p.parcel.position.set(liveSlot.x, liveSlot.y, liveSlot.z);
+        w.hoverDirty = true;
+      }
+
+      if (p.pickedCurrent) {
+        const u = Math.min(1, (t - 0.28) / 0.72);
+        const slot = stop.grabSlot || stop.slot;
+        const localDest = p.trolley.nextSlotLocal();
+        const dest = p.trolley.group.localToWorld(tmpVec.set(localDest.x, localDest.y, localDest.z));
+        p.parcel.position.set(slot.x, slot.y, slot.z).lerp(dest, u);
+        p.parcel.position.y += Math.sin(Math.PI * u) * 0.30;
+        p.parcel.rotation.y = p.rig.rotation.y;
+      }
+
+      if (t >= 1) {
+        p.parcel.visible = false;
+        p.trolley.pushBox(stop.color);
+        p.stopCursor++;
+        p.routeVisual.refreshProgress(p.step, p.stopCursor);
+        p.step++;
+        if (p.stopCursor >= p.orderedStops.length) {
+          p.phase = "return";
+          if (p.manual) {
+            this.status.textContent = "Returning to CC-08 · simulated";
+          } else {
+            this.status.textContent = `Wave #${p.waveId} · ${p.stopCursor}/${p.orderedStops.length} picked · returning to packing`;
+          }
+        } else {
+          p.phase = p.manual ? "outbound" : "travel";
+          this.status.textContent = `Wave #${p.waveId} · ${p.stopCursor}/${p.orderedStops.length} picks (${p.walkedDistance.toFixed(0)}/${p.plannedDistance.toFixed(0)} m)`;
+        }
       }
       return;
     }
-    const delta = this.route[this.step].clone().sub(rig.position);
-    const distance = delta.length();
-    const travel = Math.min(distance, dt * 1.65);
-    if (distance > 0) {
-      rig.rotation.y = Math.atan2(-delta.z, delta.x);
-      rig.position.addScaledVector(delta, travel / distance);
-    }
-    this.stride += travel;
-    this.legs.forEach((leg, i) => { leg.rotation.z = Math.sin(this.stride * 5 + i * Math.PI) * 0.4; });
-    if (this.phase === "return") this.parcel.position.copy(rig.localToWorld(new Vector3(0.85, 0.99, 0)));
-    if (travel < distance) return;
-    this.legs.forEach(leg => { leg.rotation.z = 0; });
-    if (this.phase === "return") {
-      if (--this.step < 0) {
-        this.active = this.parcel.visible = false;
-        this.status.textContent = "CC-08 · " + sim.inventory.kpi.picked + " simulated picks";
-        sim.hoverDirty = true;
+
+    // ---------- 2. Unloading trolley at packing station ----------
+    if (p.phase === "unload") {
+      const boxTime = 0.24;
+      const totalDur = Math.max(1.8, p.unloadTotal * boxTime);
+      p.elapsed += dt;
+      const t = Math.min(1, p.elapsed / totalDur);
+      p.human.updatePose({ mode: "unload", unloadT: p.elapsed * 0.9 });
+
+      const targetLeft = Math.max(0, Math.ceil((1 - t) * p.unloadTotal));
+      while (p.trolley.count > targetLeft) {
+        const c = p.trolley.popBox();
+        if (c) p.parcel.material.color.copy(c);
       }
-    } else if (this.step === this.route.length - 1) {
-      rig.rotation.y = this.last.loc.sx > sim.io.x ? 0 : Math.PI;
-      this.phase = "transfer";
-      this.elapsed = 0;
-      this.job = pick(sim.inventory, this.cell);
-      sim.stock.sync(this.cell.loc, slot);
-      this.parcel.visible = true;
-      this.parcel.position.set(slot.x, slot.y, slot.z);
-      sim.hoverDirty = true;
-    } else this.step += 1;
+      if (p.unloadTotal > 0 && t < 1 && p.unloadTablePos) {
+        const frac = (p.elapsed % boxTime) / boxTime;
+        const from = p.trolley.group.localToWorld(tmpVec.set(0, 1.05, 0));
+        p.parcel.visible = true;
+        p.parcel.position.copy(from).lerp(p.unloadTablePos, frac);
+        p.parcel.position.y += Math.sin(Math.PI * frac) * 0.28;
+      } else {
+        p.parcel.visible = false;
+      }
+
+      if (t >= 1) {
+        p.trolley.clear();
+        p.parcel.visible = false;
+        p.routeVisual.clear();
+        p.active = false;
+        p.phase = "idle";
+        p.rig.position.set(w.io.x, 0, w.io.z);
+        p.rig.rotation.y = 0;
+        p.rig.visible = p.index === 0;
+        p.human.updatePose({ mode: "idle" });
+        this.status.textContent = `Wave #${p.waveId} unloaded · ${w.inventory.kpi.picked} simulated picks`;
+        if (p.onComplete) p.onComplete(p);
+        w.hoverDirty = true;
+      }
+      return;
+    }
+
+    // ---------- 3. Walking along support-point waypoints ----------
+    if (p.step >= p.waypoints.length) {
+      if (!p.manual && p.trolley.count > 0) {
+        p.phase = "unload";
+        p.elapsed = 0;
+        p.unloadTotal = p.trolley.count;
+        p.rig.rotation.y = -Math.PI / 2; // face the packing tables (+Z)
+        this.status.textContent = `Wave #${p.waveId} · unloading ${p.unloadTotal} boxes at packing`;
+        return;
+      }
+      p.routeVisual.clear();
+      p.trolley.clear();
+      p.parcel.visible = false;
+      p.active = false;
+      p.phase = "idle";
+      p.rig.visible = p.index === 0;
+      p.human.updatePose({ mode: "idle" });
+      this.status.textContent = "CC-08 · " + w.inventory.kpi.picked + " simulated picks";
+      if (p.onComplete) p.onComplete(p);
+      w.hoverDirty = true;
+      return;
+    }
+
+    const wp = p.waypoints[p.step];
+    const dx = wp.x - p.rig.position.x;
+    const dz = wp.z - p.rig.position.z;
+    const distance = Math.hypot(dx, dz);
+    const speed = 1.65; // realistic trolley-pushing walking speed (m/s)
+    const travel = Math.min(distance, dt * speed);
+    if (distance > 1e-4) {
+      p.rig.rotation.y = Math.atan2(-dz, dx);
+      p.rig.position.x += (dx / distance) * travel;
+      p.rig.position.z += (dz / distance) * travel;
+    }
+    p.stride += travel;
+    p.walkedDistance += travel;
+    p.human.updatePose({ mode: "walk", stride: p.stride });
+
+    if (travel < distance - 1e-5) return;
+
+    // Reached waypoint p.step
+    if (wp.stopIndex >= 0) {
+      const stop = p.orderedStops[wp.stopIndex];
+      p.currentStop = stop;
+      p.last = { loc: stop.loc, slot: stop.slot, k: stop.cell.index };
+      p.cell = stop.cell;
+      p.shelfSide = this.shelfSideFor(p, stop);
+      p.phase = "transfer";
+      p.elapsed = 0;
+      p.pickedCurrent = false;
+      p.routeVisual.refreshProgress(p.step, p.stopCursor);
+      return;
+    }
+
+    p.step++;
+    p.routeVisual.refreshProgress(p.step, p.stopCursor);
+  }
+
+  update(dt) {
+    for (const p of this.pickers) {
+      if (p.active) this.updatePicker(p, dt);
+    }
   }
 }
