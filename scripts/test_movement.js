@@ -129,3 +129,82 @@ for(let i=1;i<spots.length;i++) {
 }
 assert.notDeepEqual(simulate("lanes",42).frames[30],simulate("lanes",43).frames[30]);
 console.log("table promotion and seed variation passed");
+
+// Full usable corridor width (+/-0.87 m) & rack-end pocket yield
+{
+  const g2 = new TrafficGrid({
+    supportPoints: ["LC", "CC", "RC"].flatMap((label, i) => [0, 1].map((r) => ({ label: `${label}-0${r + 1}`, x: -5 + i * 10, y: r * 6 }))),
+    T: { x: (x) => x, z: (z) => z },
+    io: { x: 5, z: 6 },
+    zone: { x0: 6.8, x1: 15.5, z0: 7.6, z1: 13.6 },
+  });
+  // Occupy L:0 from the left so Q at CC corridor (x=5) must step into the left rack-end pocket.
+  assert(g2.tryStepPicker("A", -4.5, 0, -3.8, 0, [{ x: -5, z: 0, stopIndex: -1 }, { x: 0, z: 0, stopIndex: 0 }, { x: -5, z: 0, stopIndex: -1 }], 1, dt).allowed);
+  const routeQ = [{ x: 5, z: 2, stopIndex: -1 }, { x: 2, z: 0, stopIndex: 0 }, { x: 5, z: 0, stopIndex: -1 }];
+  let qx = 5, qz = 2;
+  for (let i = 0; i < 40; i++) {
+    const r = g2.walk("Q", qx, qz, routeQ[1], [], dt, 1.15, false, routeQ, 1);
+    assert(r.yielding);
+    qx = r.nx; qz = r.nz;
+  }
+  assert(qx < 4.45 && qx > 4.13, `Expected waiter to pull into rack-end pocket (4.13..4.45), got x=${qx.toFixed(3)}`);
+
+  // Opposing carts along CC corridor use full usable width (>0.55 m from centreline) to pass cleanly.
+  g2.reset();
+  const rNorth = [{ x: 5, z: 0, stopIndex: -1 }, { x: 5, z: 6, stopIndex: -1 }];
+  const rSouth = [{ x: 5, z: 6, stopIndex: -1 }, { x: 5, z: 0, stopIndex: -1 }];
+  let nPos = { x: 5, z: 0 }, sPos = { x: 5, z: 6 }, maxSpread = 0;
+  for (let i = 0; i < 120; i++) {
+    const snap = g2.motion.snapshot([
+      { id: "P1", x: nPos.x, z: nPos.z },
+      { id: "P2", x: sPos.x, z: sPos.z },
+    ]);
+    const mn = g2.walk("P1", nPos.x, nPos.z, rNorth[1], snap, dt, 1.15, false, rNorth, 1);
+    const ms = g2.walk("P2", sPos.x, sPos.z, rSouth[1], snap, dt, 1.15, false, rSouth, 1);
+    nPos = { x: mn.nx, z: mn.nz };
+    sPos = { x: ms.nx, z: ms.nz };
+    maxSpread = Math.max(maxSpread, Math.abs(nPos.x - 5), Math.abs(sPos.x - 5));
+  }
+  assert(maxSpread > 0.56 && maxSpread <= 0.87 + 1e-6, `Expected corridor passing to use >0.55m within 0.87m, got ${maxSpread.toFixed(3)}`);
+
+  // Staging zone geometry: open floor south of packing tables, east of green walkway, >= 1.5 m grid.
+  const stg = g2.stagingZone();
+  const slots = Array.from({ length: 8 }, (_, i) => g2.stagingSpot(i));
+  for (let i = 0; i < slots.length; i++) {
+    const sp = slots[i];
+    assert.equal(g2.classify(sp.x, sp.z).kind, "open", `Staging slot ${i} must be open floor`);
+    assert(sp.z > g2.zone.z1 + 0.5, "Staging slot must be south of packing zone");
+    assert(sp.x > g2.zone.x0 + 0.5, "Staging slot must be east of pedestrian walkway");
+    assert(g2.isInStaging(sp.x, sp.z));
+    for (let j = i + 1; j < slots.length; j++) {
+      assert(dist(sp, slots[j]) >= 1.5 - 1e-6, `Staging slots ${i},${j} must be >= 1.5m apart`);
+    }
+  }
+  assert(stg.x0 > g2.zone.x0 + 0.3);
+
+  // Off-route staging peers must not slow down or deflect main-route pickers.
+  const { Movement } = require("../src/core/sim/movement");
+  const mFree = new Movement(9173), mOff = new Movement(9173);
+  mFree.state("M1").vx = 1.15; mFree.state("M1").heading = 0;
+  mOff.state("M1").vx = 1.15; mOff.state("M1").heading = 0;
+  const freeStep = mFree.step({ id: "M1", x: 0, z: 0, cart: true }, [], { x: 5, z: 0 }, 0.25, 1.15);
+  const offRouteStep = mOff.step({ id: "M1", x: 0, z: 0, cart: true }, [{ id: "S1", x: 1.0, z: 0, vx: 0, vz: 0, offRoute: true }], { x: 5, z: 0 }, 0.25, 1.15);
+  assert.equal(offRouteStep.travel, freeStep.travel, "Off-route staging peer must not slow main-route walker");
+  assert.equal(offRouteStep.nz, freeStep.nz, "Off-route staging peer must not deflect main-route walker");
+
+  // Mutual right-of-way: loaded cart takes precedence over empty cart on a corner crossing.
+  let z1 = { id: "Z1", x: -2.5, z: 0, cart: true, load: 0 };
+  let z2 = { id: "Z2", x: 0, z: -2.5, cart: true, load: 2 };
+  g2.motion.state("Z1").ux = 1; g2.motion.state("Z1").uz = 0; g2.motion.state("Z1").vx = 1.15; g2.motion.state("Z1").heading = 0;
+  g2.motion.state("Z2").ux = 0; g2.motion.state("Z2").uz = 1; g2.motion.state("Z2").vz = 1.15; g2.motion.state("Z2").heading = Math.PI / 2;
+  let rEmpty, rLoaded;
+  for (let i = 0; i < 4; i++) {
+    const snap = g2.motion.snapshot([z1, z2]);
+    rEmpty = g2.motion.step(z1, snap, { x: 4, z: 0 }, 0.25, 1.15);
+    rLoaded = g2.motion.step(z2, snap, { x: 0, z: 4 }, 0.25, 1.15);
+    z1.x = rEmpty.nx; z1.z = rEmpty.nz;
+    z2.x = rLoaded.nx; z2.z = rLoaded.nz;
+  }
+  assert(rEmpty.travel < rLoaded.travel, `Empty cart must yield to loaded cart (${rEmpty.travel.toFixed(3)} vs ${rLoaded.travel.toFixed(3)})`);
+  console.log("corridor width/pocket, staging geometry, off-route isolation, and corner right-of-way passed");
+}

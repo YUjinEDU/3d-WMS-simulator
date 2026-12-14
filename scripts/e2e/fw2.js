@@ -407,6 +407,67 @@ let cdp;
   await sleep(700);
   await shot("v-r5-io-avoidance");
 
+  // Capture Picker Staging Zone (6 pickers in setup south of packing tables & east of green walkway)
+  console.log("picker-staging:", await ev(`(()=>{
+    const w=__wms, t=w.timeline;
+    t.reset(true);
+    t.setPickerCount(6);
+    t.speed=1; t.paused=false; t.running=true;
+    t.update(0.25);
+    t.paused=true; t.display();
+    const stg = w.traffic.stagingZone();
+    const V = w.camera.position.constructor;
+    w.flight=null; w.focus=null;
+    w.nav.goTo(new V(stg.x1 + 4.8, 5.2, stg.z1 + 4.8), new V((stg.x0 + stg.x1)/2 - 0.6, 0.8, (stg.z0 + stg.z1)/2 - 1.2));
+    w.hoverDirty=true;
+    return w.sim.pickers.slice(0,6).map(p=>({id:p.id,phase:p.phase,x:+p.x.toFixed(2),z:+p.z.toFixed(2)}));
+  })()`));
+  await sleep(700);
+  await shot("v-picker-staging");
+
+  // Capture Corner / Corridor Encounter + verify render-only interpolation (alpha = _accum / FIXED_DT)
+  console.log("corner-encounter:", await ev(`(()=>{
+    const w=__wms, t=w.timeline;
+    t.speed=2; t.paused=false; t.running=true;
+    let pair = null;
+    for (let i = 0; i < 1600; i++) {
+      t.update(0.1);
+      const corr = w.sim.pickers.slice(0,6).filter(p => p.active && p.phase==="travel" && w.traffic.classify(p.x,p.z).kind==="corridor");
+      for (let a = 0; a < corr.length; a++) {
+        for (let b = a + 1; b < corr.length; b++) {
+          if (Math.hypot(corr[a].x - corr[b].x, corr[a].z - corr[b].z) < 3.6) {
+            pair = [corr[a], corr[b]];
+            break;
+          }
+        }
+        if (pair) break;
+      }
+      if (pair) break;
+    }
+    // Check render interpolation between prev and cur without changing sim state
+    t.speed=1;
+    const moving = w.sim.pickers.find(p => p.active && p.phase==="travel" && !p.isBlocked && (p.x !== p.prevX || p.z !== p.prevZ));
+    if (moving) {
+      t.update(0.1);
+      const u = w.picking.pickers[moving.index];
+      const dToCur = Math.hypot(u.rig.position.x - moving.x, u.rig.position.z - moving.z);
+      const dToPrev = Math.hypot(u.rig.position.x - moving.prevX, u.rig.position.z - moving.prevZ);
+      if (w.sim._accum > 0.01 && Math.hypot(moving.x - moving.prevX, moving.z - moving.prevZ) > 0.02) {
+        if (dToCur < 1e-6 || dToPrev < 1e-6) throw Error("Render interpolation failed");
+      }
+    }
+    t.paused = true; t.display();
+    const V = w.camera.position.constructor;
+    w.flight = null; w.focus = null;
+    const cx = pair ? (pair[0].x + pair[1].x)/2 : w.io.x;
+    const cz = pair ? (pair[0].z + pair[1].z)/2 : w.io.z;
+    w.nav.goTo(new V(cx + 2.8, 3.6, cz + 4.8), new V(cx, 0.9, cz));
+    w.hoverDirty = true;
+    return pair ? pair.map(p=>({id:p.id,x:+p.x.toFixed(2),z:+p.z.toFixed(2),blocked:p.isBlocked})) : [];
+  })()`));
+  await sleep(700);
+  await shot("v-corner-encounter");
+
   // Capture Congestion Heatmap in Top-View (M key toggles heatmap) after running 6P long enough to build rich hot spots
   await ev(`(()=>{
     const w=__wms, t=w.timeline;
