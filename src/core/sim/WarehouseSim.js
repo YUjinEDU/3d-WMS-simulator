@@ -204,7 +204,7 @@ class WarehouseSim {
   // film tie-on and labelling stay, so it never drops below half (scaling inferred, C).
   sampleWrapTime(fill) {
     const w = this.config.palletWrapTime * Math.max(0.5, Math.min(1, fill));
-    return sampleTriangular(this.rng, 0.5 * w, w, 1.5 * w);
+    return sampleTriangular(this.streams.get("outbound.wrap", "B"), 0.5 * w, w, 1.5 * w); // D2: one stream, both callers
   }
 
   // Seconds between break starts so that breaks total legalBreakPer4h per 4 h of work.
@@ -2697,7 +2697,7 @@ class WarehouseSim {
     tr.state = "docking";
     tr.elapsed = 0;
     tr.x = this.bounds.east + 15;
-    tr.late = this.config.enabled && this.rng() < 0.15;
+    tr.late = this.config.enabled && this.streams.get("outbound.truckLate", tr.id)() < 0.15;
     tr.trip = (tr.trip || 0) + 1;
     tr.load = { truckId: tr.id, trip: tr.trip, containers: [], enteredAt: null };
   }

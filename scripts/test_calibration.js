@@ -88,7 +88,7 @@ assert([...breakStarts.values()].some((s) => s.length >= 2), "need a picker with
 // Wrap time: with the triangular sampler pinned at its median, a full pallet takes palletWrapTime
 // and a quarter pallet takes the 50 % floor.
 const wrapSim = make();
-wrapSim.rng = () => 0.5;
+wrapSim.streams.get = () => () => 0.5; // every stream pinned at 0.5 (wrap draws from outbound.wrap#B)
 assert(Math.abs(wrapSim.sampleWrapTime(1) - P.palletWrapTime) < 1e-9, `full-pallet wrap ${wrapSim.sampleWrapTime(1)}s vs ${P.palletWrapTime}s`);
 assert(Math.abs(wrapSim.sampleWrapTime(0.25) - 0.5 * P.palletWrapTime) < 1e-9, "partial-pallet wrap floor");
 
