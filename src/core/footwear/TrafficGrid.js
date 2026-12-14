@@ -12,8 +12,12 @@
 // 4. Open/corridor local avoidance: personal radius ~0.55 m with deterministic right-hand sidestep,
 //    crowd slowdown, and hard separation so bodies/trolleys never overlap.
 // 5. Explicit ordered queues at shared points: I/O pickup, packing table unload slots, and Dock A.
-// 6. Deadlock guard: wait-for cycle detection resolves any circular wait deterministically by having
-//    the lowest-ID agent in the cycle yield/back off.
+// 6. Deadlock guard: wait-for cycle detection over every recorded wait (pickers and forklifts, lock waits
+//    and motion-kernel stops alike) resolves any circular wait deterministically: a walker stopped by
+//    another walker gets right of way over it; a cycle of forklifts is handed to the sim (onVehicleDeadlock);
+//    otherwise the lowest-ID agent backs off.
+// 7. Forklift route reservations (movement/forkliftTraffic.js): a forklift drives only along a route it has
+//    reserved; two reservations never overlap.
 
 const CELL_SIZE = 1.5;
 const CORRIDOR_HALF_W = 1.15;
@@ -23,6 +27,13 @@ const PERSONAL_RADIUS = 0.55;
 const MIN_SEPARATION = 1.18;
 const { routeStep } = require("../sim/movement/routeStep");
 const { Movement, queueSpot } = require("../sim/movement");
+const { shapesConflict } = require("../sim/movement/forkliftTraffic");
+// Right of way granted to a walker in a stop cycle (C: long enough to step clear of the peer at 0.35 m/s).
+const ROW_SECONDS = 3.0;
+// How long a picker keeps clearing a forklift's route after the forklift last asked (C: renewed every tick
+// while the forklift stays stopped by it).
+const CLEAR_SECONDS = 4.0;
+const isVehicleId = (id) => typeof id === "string" && id.startsWith("FL");
 // Deterministic per-picker lateral lane preferences in wide corridors & open zones (m)
 // so pickers spread naturally rather than riding a single centre rail.
 const LANE_BIASES = [-0.36, 0.34, -0.14, 0.16, -0.44, 0.42, -0.26, 0.28];
@@ -76,6 +87,7 @@ class TrafficGrid {
   }
 
   reset() {
+    this.now = 0; // sim time, set by the sim every tick
     this.motion = new Movement();
     this.cellOwners = new Map(); // cellKey -> agentId (strict single occupancy for narrow aisle cells)
     this.agentCells = new Map(); // agentId -> Set<cellKey>
@@ -94,6 +106,8 @@ class TrafficGrid {
     this.totalBlockedEvents = 0;
     this.totalWaitTime = 0;
     this.overtakesByKind = { corridor: 0, open: 0, aisle: 0 };
+    this.vehicleHolds = new Map(); // forkliftId -> reserved shape (route ahead, or footprint at rest)
+    this.rightOfWayGrants = 0;
     this._blockedCount = 0;
     this._stagingCacheTables = null;
     this._stagingCacheLen = -1;
@@ -667,6 +681,7 @@ class TrafficGrid {
     }
     const wasBlocked = Boolean(ws.blockedBy);
     ws.blockedBy = blockedBy || "queue";
+    ws.kind = "grid";
     if (!wasBlocked) this._blockedCount++;
     ws.blockedFor += dt;
     ws.reason = reason || "waiting";
@@ -691,6 +706,52 @@ class TrafficGrid {
     }
     rec.waitSeconds += dt;
     this.heatmapVersion++;
+  }
+
+  // A stop imposed by the motion kernel (a peer capped the speed to zero), not by a lock or queue. It enters
+  // the wait-for graph like any wait, but is booked apart from the lock waits (stats.motionWaitTime), so the
+  // blocked-event and wait-time KPIs keep their meaning.
+  recordMotionWait(agentId, x, z, dt, blockedBy, reason) {
+    let ws = this.waitState.get(agentId);
+    if (!ws) {
+      ws = { blockedBy: null, blockedFor: 0, reason: "", backoffTimer: 0, x, z, isPicking: false };
+      this.waitState.set(agentId, ws);
+    }
+    if (!ws.blockedBy) this._blockedCount++;
+    ws.blockedBy = blockedBy;
+    ws.kind = "motion";
+    ws.blockedFor += dt;
+    ws.reason = reason;
+    ws.x = x;
+    ws.z = z;
+    const st = this.ensureStats(agentId);
+    st.motionWaitTime = (st.motionWaitTime || 0) + dt;
+    st.reason = reason;
+  }
+
+  // Forklift route reservations. A request is granted atomically when the shape overlaps no other
+  // forklift's current hold; the holder of a granted route then shrinks it as it drives (setVehicleHold).
+  reserveVehicleRoute(id, shape) {
+    for (const [other, hold] of this.vehicleHolds) {
+      if (other !== id && shapesConflict(shape, hold)) return { ok: false, blockedBy: other };
+    }
+    this.vehicleHolds.set(id, shape);
+    return { ok: true, blockedBy: null };
+  }
+
+  setVehicleHold(id, shape) {
+    this.vehicleHolds.set(id, shape);
+  }
+
+  // A forklift stopped by a standing picker asks it to clear the forklift's route (routeStep refuge).
+  requestClear(pickerId, vehicleId) {
+    this.motion.state(pickerId).clearFor = { id: vehicleId, until: this.now + CLEAR_SECONDS };
+  }
+
+  grantRightOfWay(agentId, overId) {
+    const s = this.motion.state(agentId);
+    s.row = { id: overId, until: s.clock + ROW_SECONDS };
+    this.rightOfWayGrants++;
   }
 
   clearWait(agentId) {
@@ -723,12 +784,47 @@ class TrafficGrid {
 
       while (cur) {
         if (inChain.has(cur)) {
-          // Found a cycle! Select the lowest-ID agent deterministically to yield/back off.
           const cycle = chain.slice(inChain.get(cur));
           cycle.sort((a, b) => agentPriority(a) - agentPriority(b));
-          const victim = cycle[0];
-          this.backoffAgent(victim);
-          resolved.push(victim);
+          // A walker the motion kernel stopped for another walker gets right of way over it (a lock waiter
+          // would only wait again). Forklift-only cycles go to the sim, which owns their routes. Otherwise
+          // the lowest-ID agent backs off. A resolution still in force is not repeated.
+          const walker = cycle.find((id) => {
+            const w = this.waitState.get(id);
+            return w.kind === "motion" && !isVehicleId(id) && !isVehicleId(w.blockedBy);
+          });
+          // A forklift the motion kernel stopped for a picker: the picker clears the forklift's route (a backoff
+          // would only freeze the picker where it stands, in the forklift's way).
+          const truck = !walker && cycle.find((id) => {
+            const w = this.waitState.get(id);
+            return isVehicleId(id) && w.kind === "motion" && w.blockedBy && !isVehicleId(w.blockedBy);
+          });
+          if (truck) {
+            const pid = this.waitState.get(truck).blockedBy;
+            const st = this.motion.state(pid);
+            if (!(st.clearFor && st.clearFor.id === truck && this.now < st.clearFor.until)) {
+              this.requestClear(pid, truck);
+              this.deadlocksResolved++;
+              resolved.push(pid);
+            }
+          } else if (walker) {
+            const w = this.waitState.get(walker);
+            const st = this.motion.state(walker);
+            if (!(st.row && st.row.id === w.blockedBy && st.clock < st.row.until)) {
+              this.grantRightOfWay(walker, w.blockedBy);
+              this.deadlocksResolved++;
+              resolved.push(walker);
+            }
+          } else if (cycle.every(isVehicleId) && this.onVehicleDeadlock) {
+            if (this.onVehicleDeadlock(cycle[0], cycle)) {
+              this.deadlocksResolved++;
+              resolved.push(cycle[0]);
+            }
+          } else {
+            const victim = cycle[0];
+            this.backoffAgent(victim);
+            resolved.push(victim);
+          }
           break;
         }
         if (visited.has(cur)) break;

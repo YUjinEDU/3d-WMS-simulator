@@ -16,6 +16,7 @@ function advance(grid, agent, goal, speed, dt, people, junction) {
   agent.x = m.nx;
   agent.z = m.nz;
   agent.heading = -m.heading;
+  agent.lastLimiter = m.limiter;
   if (Math.hypot(goal.x-agent.x, goal.z-agent.z) > .10) return false;
   motion.stop(agent.id);
   return true;
@@ -41,4 +42,4 @@ function driveDock(grid, truck, x, speed, dt) {
   return advance(grid, truck, {x,z:truck.z}, speed, dt, [], false);
 }
 
-module.exports = {drivePath, driveDock, sharesFloor};
+module.exports = {drivePath, driveDock, sharesFloor, advanceVehicle: advance};

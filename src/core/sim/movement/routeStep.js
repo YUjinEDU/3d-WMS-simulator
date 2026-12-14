@@ -32,6 +32,11 @@ function finalizeStep(state, result, racks, opts) {
   return result;
 }
 
+// Half-width of the band around a waiting picker in which a forklift's route counts as "in its corridor":
+// fork tips 1.75 m ahead of the reference point plus the 2.03 m lateral strip in which a vehicle stops for a
+// pedestrian (movement/index.js: 0.5 + 0.28 + CLEARANCE 1.25).
+const TRUCK_BAND = 1.75 + 2.03;
+
 function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route, step, meta = null) {
   const cur = grid.classify(x, z);
   const dest = grid.classify(goal.x, goal.z);
@@ -39,27 +44,58 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
   const state = grid.motion.state(id);
   const racks = racksForGrid(grid);
   const aisle = grid.aisles.get(dest.aisleId);
-  const vehicle = aisle && (aisle.forklift || aisle.forkliftWaiters.size);
+  // A forklift stopped by this picker while it stands waiting asks it to clear the way (clearFor, set by
+  // TrafficGrid.requestClear); the picker then treats that forklift like one working its own aisle.
+  const clearFor = state.clearFor && grid.now < state.clearFor.until ? state.clearFor.id : null;
+  const aisleVehicle = aisle && (aisle.forklift || aisle.forkliftWaiters.values().next().value);
+  const vehicle = aisleVehicle || clearFor;
   const opposed = aisle && aisle.pickers.size && !aisle.pickers.has(id) &&
     (aisle.mode === "uturn" || aisle.dir !== Math.sign(goal.x - x));
 
   // A turning picker may be just outside the corridor classifier when the
   // lock closes. Clear the approach there too or both parties wait forever.
   if (!queue && (cur.kind === "corridor" || (vehicle && cur.kind === "open")) && (vehicle || opposed)) {
-    const side = z < dest.cz ? -1 : 1;
-    const rank = peers.filter((p) => !p.vehicle && !p.offRoute && p.id < id && Math.abs(p.x - x) < 1.5 &&
-      Math.abs(p.z - dest.cz) < 5 && (p.z < dest.cz ? -1 : 1) === side).length;
-    const blocker = aisle.forklift || aisle.forkliftWaiters.values().next().value || aisle.pickers.values().next().value;
-    // Keep the entire turn clear, including the truck's approach from a
-    // neighbouring aisle. A refuge measured from the drop alone can block it.
+    // The forklift this picker stands in the way of comes first; otherwise the one working its aisle.
+    const blocker = clearFor || vehicle || aisle.pickers.values().next().value;
     const truck = vehicle && peers.find((p) => p.id === blocker);
-    let edge = dest.cz;
-    if (truck && truck.path) {
-      for (let i = 0; i < truck.path.length; i++) {
-        const pt = truck.path[i];
-        if (Math.abs(pt.x - x) < 2 && side * (pt.z - edge) > 0) edge = pt.z;
+    // Keep the trucks' remaining corridor stretch clear: from where each is now to the end of its route (an
+    // aisle turn included), plus the mouth of the aisle a forklift works. A picker inside the stretch walks
+    // on to the end the stopped truck is driving towards, so it moves away from it instead of towards it;
+    // one outside stays on its side.
+    const anchorZ = dest.aisleId ? dest.cz : z;
+    let lo = aisleVehicle ? anchorZ : Infinity, hi = aisleVehicle ? anchorZ : -Infinity;
+    for (const tid of new Set([clearFor, aisleVehicle])) {
+      const t = tid && peers.find((p) => p.id === tid);
+      if (!t) continue;
+      // Clip each leg of the remaining route to the band |x' - x| < TRUCK_BAND: a leg along the corridor adds
+      // its stretch, a leg crossing it (an aisle row through the corridor) adds the crossing, and a stop near
+      // an aisle end (fork tips out in the corridor) adds that row.
+      const pts = [{ x: t.x, z: t.z }, ...(t.path || []).slice(t.pathIdx || 0)];
+      const note = (zz) => { lo = Math.min(lo, zz); hi = Math.max(hi, zz); };
+      if (Math.abs(t.x - x) < TRUCK_BAND) note(t.z);
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i];
+        const dx = b.x - a.x;
+        let t0 = 0, t1 = 1;
+        if (Math.abs(dx) < 1e-9) { if (Math.abs(a.x - x) >= TRUCK_BAND) continue; }
+        else {
+          const u = (x - TRUCK_BAND - a.x) / dx, v = (x + TRUCK_BAND - a.x) / dx;
+          t0 = Math.max(0, Math.min(u, v)); t1 = Math.min(1, Math.max(u, v));
+          if (t0 > t1) continue;
+        }
+        note(a.z + (b.z - a.z) * t0); note(a.z + (b.z - a.z) * t1);
       }
     }
+    if (lo > hi) { lo = hi = anchorZ; }
+    let side, edge;
+    if (z < lo - 0.5) { side = -1; edge = lo; }
+    else if (z > hi + 0.5) { side = 1; edge = hi; }
+    else if (truck && Math.abs(truck.x - x) < TRUCK_BAND) {
+      side = truck.z <= (lo + hi) / 2 ? 1 : -1; // walk away from the truck
+      edge = side > 0 ? hi : lo;
+    } else { side = z < anchorZ ? -1 : 1; edge = side > 0 ? hi : lo; }
+    const rank = peers.filter((p) => !p.vehicle && !p.offRoute && p.id < id && Math.abs(p.x - x) < 1.5 &&
+      Math.abs(p.z - edge) < 5 && (p.z < edge ? -1 : 1) === side).length;
     const cx = nearestCorridorX(grid, x);
     const { minX, maxX } = corridorSafeXBounds(grid, cx, racks);
     const entryDir = Math.sign(goal.x - cx) || -1;
@@ -67,8 +103,10 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
     // staying strictly inside rack-safe corridor bounds.
     const rawPocketX = cur.kind === "corridor" ? cx + entryDir * 0.68 : x;
     const pocketX = cur.kind === "corridor" ? Math.max(minX, Math.min(maxX, rawPocketX)) : x;
-    const band = aisleClearBand(goal.x, dest.cz, racks);
-    state.entry = { x: Math.max(minX, Math.min(maxX, cx + entryDir * 0.35)), z: band.midZ };
+    if (dest.aisleId) {
+      const band = aisleClearBand(goal.x, dest.cz, racks);
+      state.entry = { x: Math.max(minX, Math.min(maxX, cx + entryDir * 0.35)), z: band.midZ };
+    }
     const refuge = { x: pocketX, z: edge + side * ((vehicle ? 3.55 : 1.35) + rank * 1.18) };
 
     // Once settled at the refuge pocket, hold cleanly instead of orbiting at 0.002 m/s.
