@@ -275,6 +275,64 @@ console.log("table promotion and seed variation passed");
   console.log("corridor width/pocket, staging geometry, off-route isolation, and corner right-of-way passed");
 }
 
+// Lowering the picker count mid-trip (defect 5): a picker beyond the new count that is out on a trip keeps
+// moving until it is back at staging and idle, is counted by activePickerCount meanwhile, and gets no new trip.
+{
+  const { WarehouseSim, FIXED_DT, buildHeadlessLayout } = require("../src/core/sim");
+  const data = require("../data/footwear.json");
+  const { demand, waves, skus } = require("../data/waves.json");
+  const cad = require("../data/cad_layout.json");
+  const layout = buildHeadlessLayout(data, "CLASS-BASED", cad);
+  const sim = new WarehouseSim({ locs: layout.locs, refs: data.refs, demand, waves, skus, supportPoints: layout.supportPoints,
+    T: layout.T, io: layout.io, zone: layout.zone, bounds: layout.bounds, doorZs: layout.doorZs,
+    pickerCount: 6, packStationCount: 4, forkliftCount: 2, realism: { enabled: true, seed: 9173 } });
+  while (sim.simTime < 1800 || sim.pickers.slice(2, 6).filter((p) => p.active && p.phase === "travel").length < 2) sim.step(FIXED_DT);
+  const cut = sim.pickers.slice(2, 6).filter((p) => p.active);
+  const start = new Map(cut.map((p) => [p.id, { x: p.x, z: p.z }]));
+  sim.setPickerCount(2);
+  assert.equal(sim.activePickerCount(), sim.pickers.slice(0, 6).filter((p) => p.active).length, "activePickerCount must count pickers beyond the count still on a trip");
+  const t0 = sim.simTime, done = new Map();
+  while (sim.simTime < t0 + 3600 && done.size < cut.length) {
+    sim.step(FIXED_DT);
+    for (const p of cut) if (!done.has(p.id) && !p.active && (p.phase === "idle" || p.phase === "off_shift")) done.set(p.id, sim.simTime - t0);
+    for (const p of sim.pickers.slice(2)) if (done.has(p.id)) assert(!p.active, `${p.id} beyond the picker count was dispatched again`);
+  }
+  for (const p of cut) {
+    const a = start.get(p.id);
+    assert(done.has(p.id), `${p.id}, on a trip when the count was lowered, did not finish within 1 h (frozen at ${p.phase}, moved ${Math.hypot(p.x - a.x, p.z - a.z).toFixed(1)} m)`);
+  }
+  console.log(`lowered picker count: ${cut.length} pickers beyond it finished their trips (${[...done.values()].map((t) => t.toFixed(0)).join(", ")} s) passed`);
+}
+
+// A forklift standing in an aisle wait holds only its footprint: no route aisles, no look-ahead locks beyond
+// the aisles its body is in, and no route reservation (step 2.5a-3).
+{
+  const { WarehouseSim, FIXED_DT, buildHeadlessLayout } = require("../src/core/sim");
+  const data = require("../data/footwear.json");
+  const { demand, waves, skus } = require("../data/waves.json");
+  const cad = require("../data/cad_layout.json");
+  const layout = buildHeadlessLayout(data, "CLASS-BASED", cad);
+  const sim = new WarehouseSim({ locs: layout.locs, refs: data.refs, demand, waves, skus, supportPoints: layout.supportPoints,
+    T: layout.T, io: layout.io, zone: layout.zone, bounds: layout.bounds, doorZs: layout.doorZs,
+    pickerCount: 8, packStationCount: 4, forkliftCount: 2, realism: { enabled: true, seed: 9173 } });
+  const still = new Map();
+  let waits = 0;
+  while (sim.simTime < 2 * 3600) {
+    sim.step(FIXED_DT);
+    for (const fl of sim.forklifts) {
+      const prev = still.get(fl.id);
+      const n = fl.waitingAisle && prev && prev.x === fl.x && prev.z === fl.z ? prev.n + 1 : 0;
+      still.set(fl.id, { x: fl.x, z: fl.z, n });
+      if (n < 2) continue;
+      waits++;
+      assert.equal(fl.routeAisles.size, 0, `${fl.id} waiting for ${fl.waitingAisle} at t=${sim.simTime} still claims route aisles ${[...fl.routeAisles]}`);
+      assert(!fl.routeGranted, `${fl.id} waiting for ${fl.waitingAisle} at t=${sim.simTime} keeps its route reservation`);
+    }
+  }
+  assert(waits > 20, `only ${waits} forklift aisle-wait ticks in 2 h: the check did not run`);
+  console.log(`forklift aisle wait holds only its footprint (${waits} wait ticks) passed`);
+}
+
 // 4-hour, 6-picker full-warehouse rack clearance & in-aisle speed check (seed 9173).
 {
   const { WarehouseSim, FIXED_DT, buildHeadlessLayout } = require("../src/core/sim");

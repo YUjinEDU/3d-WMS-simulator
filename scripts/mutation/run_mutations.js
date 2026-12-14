@@ -14,6 +14,10 @@ const suites = {
     [grid,"if (firstInQueue !== agentId) {","if (false) {"],
     // Forklift wait registration: a refused forklift must close the aisle to new pickers.
     [grid,"aisle.forkliftWaiters.add(forkliftId);","void 0;"],
+    // A forklift in an aisle wait must shrink its hold to its footprint (step 2.5a-3).
+    [sim,"if (lockWait && !moved) {","if (false) {"],
+    // Pickers beyond a lowered picker count must still be stepped until back at staging (defect 5).
+    [sim,"const nPickers = this.pickerLoopEnd();","const nPickers = this.pickerCount;"],
     [movement,"const HORIZON = 3.9","const HORIZON = -100"],
     [movement,"const budget = accel*dt","const budget = 100"],
     [movement,"const CLEARANCE = 1.25","const CLEARANCE = 0"],
