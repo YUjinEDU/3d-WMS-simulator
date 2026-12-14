@@ -2,7 +2,8 @@ const constants = require("./constants");
 const parameters = require("./parameters");
 const { MessageBus } = require("./MessageBus");
 const { InformationLayer, cellId } = require("./InformationLayer");
-const { WarehouseSim, WALK_SPEED } = require("./WarehouseSim");
+const { WarehouseSim, WALK_SPEED, FIXED_DT } = require("./WarehouseSim");
+const { buildHeadlessLayout } = require("./layoutData");
 
 module.exports = {
   ...constants,
@@ -12,4 +13,6 @@ module.exports = {
   cellId,
   WarehouseSim,
   WALK_SPEED,
+  FIXED_DT,
+  buildHeadlessLayout,
 };

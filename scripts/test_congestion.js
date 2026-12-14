@@ -1,52 +1,35 @@
-// Multi-hour deterministic congestion, aisle-reservation, forklift-safety, and dual-layer WMS test
-// running on the unified WarehouseSim core (src/core/sim/WarehouseSim.js).
-// Forklift traffic comes strictly from REAL demand-driven inventory replenishment & receiving tasks.
+// Multi-hour deterministic congestion, aisle-reservation, forklift-safety, physical Staging put-away,
+// multi-packer, omnichannel outbound, and dual-layer WMS test running on the unified WarehouseSim core.
+// Forklift traffic comes strictly from REAL demand-driven inventory replenishment & physical Staging put-away.
 const assert = require("node:assert/strict");
-const { WarehouseSim } = require("../src/core/sim");
+const { WarehouseSim, FIXED_DT, buildHeadlessLayout } = require("../src/core/sim");
 const { TrafficGrid } = require("../src/core/footwear/TrafficGrid");
 const data = require("../data/footwear.json");
 const { demand, waves, skus } = require("../data/waves.json");
+let cad = null;
+try { cad = require("../data/cad_layout.json"); } catch (e) { /* optional */ }
 
 const SIM_HOURS = 4;
 const SIM_SECONDS = SIM_HOURS * 3600; // 14,400 simulated seconds
-const DT = 0.25;
+const DT = FIXED_DT;
 
-// Build CAD-compatible transform & enriched CLASS-BASED locations
-const M = 3.75 / 50;
-const xs = data.locations.map((l) => l.x).concat(data.supportPoints.map((p) => p.x));
-const ys = data.locations.map((l) => l.y).concat(data.supportPoints.map((p) => p.y));
-const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
-const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-const T = { x: (x) => (x - cx) * M, z: (y) => -(y - cy) * M, len: (u) => u * M };
-const aisleYs = data.supportPoints.filter((p) => p.label.startsWith("LC")).map((p) => p.y);
-const cc8 = data.supportPoints.find((p) => p.label === "CC-08");
-const io = { x: T.x(cc8.x), z: T.z(cc8.y) };
-const locs = data.locations.map((l) => ({
-  ...l,
-  cells: data.strategies["CLASS-BASED"][l.id].cells,
-  sx: T.x(l.x),
-  sz: T.z(l.y),
-  aisleY: aisleYs.reduce((b, y) => (Math.abs(y - l.y) < Math.abs(b - l.y) ? y : b), aisleYs[0]),
-  slotY: l.level === 1 ? 0.65 : 1.75,
-}));
-const rightSouthZ = Math.max(...locs.filter((l) => l.sx > io.x).map((l) => l.sz)) + 0.8;
-const zone = { x0: io.x + 1.8, x1: io.x + 10.5, z0: Math.max(io.z, rightSouthZ) + 1.6, z1: Math.max(io.z, rightSouthZ) + 7.6 };
-const bounds = { west: T.x(Math.min(...xs)) - 3, east: T.x(Math.max(...xs)) + 18, north: T.z(Math.max(...ys)) - 4, south: T.z(Math.min(...ys)) + 10 };
+const layout = buildHeadlessLayout(data, "CLASS-BASED", cad);
 
-function createSim({ pickerCount, forkliftCount = 2, seed = 9173, realism = true }) {
+function createSim({ pickerCount, packStationCount = 4, forkliftCount = 2, seed = 9173, realism = true }) {
   return new WarehouseSim({
-    locs,
+    locs: layout.locs,
     refs: data.refs,
     demand,
     waves,
     skus,
-    supportPoints: data.supportPoints,
-    T,
-    io,
-    zone,
-    bounds,
-    doorZs: [io.z - 8, io.z, io.z + 8],
+    supportPoints: layout.supportPoints,
+    T: layout.T,
+    io: layout.io,
+    zone: layout.zone,
+    bounds: layout.bounds,
+    doorZs: layout.doorZs,
     pickerCount,
+    packStationCount,
     forkliftCount,
     realism: { enabled: realism, seed },
   });
@@ -73,7 +56,11 @@ function runUnifiedSim({ pickerCount, duration = SIM_SECONDS, ...options }) {
       occupied.add(key);
     }
     const stock = sim.trueInventory.levels.reduce((n, l) => n + l.qty, 0);
-    assert.equal(stock + sim.trueInventory.kpi.picked, initialStock + sim.trueInventory.kpi.received);
+    assert.equal(
+      stock + sim.stagingUnits + sim.trueInventory.kpi.picked,
+      initialStock + sim.trueInventory.kpi.received,
+      `Physical conservation violated at t=${sim.simTime}s`
+    );
     if (sim.completedTrips > observedTrips || sim.pickers.slice(0, pickerCount).every((p) => p.phase === "break")) {
       observedTrips = sim.completedTrips;
       lastTrip = sim.simTime;
@@ -83,12 +70,12 @@ function runUnifiedSim({ pickerCount, duration = SIM_SECONDS, ...options }) {
       `System-wide stall detected at t=${sim.simTime}s for ${pickerCount}P`);
   }
 
-  // Exact physical pair conservation on TRUE stock
+  // Exact physical pair conservation across racks + physical Staging bin
   const endStock = sim.trueInventory.levels.reduce((n, l) => n + l.qty, 0);
   assert.equal(
-    endStock + sim.trueInventory.kpi.picked,
+    endStock + sim.stagingUnits + sim.trueInventory.kpi.picked,
     initialStock + sim.trueInventory.kpi.received,
-    "Physical trueInventory must conserve pairs exactly"
+    "Physical trueInventory + Staging must conserve pairs exactly"
   );
 
   if (options.realism === false) {
@@ -99,10 +86,10 @@ function runUnifiedSim({ pickerCount, duration = SIM_SECONDS, ...options }) {
   return sim.getKpis();
 }
 
-// Run 4-hour congestion scaling benchmark across 1, 3, 6, and 8 pickers with REAL replenishment forklifts
+// Run 4-hour congestion scaling benchmark across 1, 3, 6, and 8 pickers with REAL replenishment + Staging put-away
 const results = [];
 for (const n of [1, 3, 6, 8]) {
-  const kpi = runUnifiedSim({ pickerCount: n, forkliftCount: 2, duration: SIM_SECONDS, realism: true });
+  const kpi = runUnifiedSim({ pickerCount: n, packStationCount: 4, forkliftCount: 2, duration: SIM_SECONDS, realism: true });
   results.push(kpi);
   assert(kpi.completedTrips >= n * 10, `Expected steady throughput for ${n} pickers, got ${kpi.completedTrips}`);
   assert(kpi.traffic.avgActual >= kpi.traffic.avgIdeal - 15.0, "Actual wave time should track ideal + congestion");
@@ -111,22 +98,31 @@ for (const n of [1, 3, 6, 8]) {
     kpi.productivity.linesPerHourPerPicker >= 60 && kpi.productivity.linesPerHourPerPicker <= 120,
     `Expected 60-120 lines/h per picker, got ${kpi.productivity.linesPerHourPerPicker} (${n}P)`
   );
-  assert(kpi.forkliftTrips < 120, `Forklift trips should reflect real demand, got ${kpi.forkliftTrips}`);
+  assert(kpi.forkliftTrips > 0 && kpi.forkliftTrips < 120, `Forklift trips should reflect real demand, got ${kpi.forkliftTrips}`);
   const ts = kpi.productivity.timeSplitPct;
   const parts = [ts.travel, ts.search, ts.pick, ts.setup, ts.other, ts.wait];
-  assert(parts.every(v => v >= 0 && v <= 100));
-  assert(Math.abs(parts.reduce((a,b) => a+b) - 100) <= 0.31);
+  assert(parts.every((v) => v >= 0 && v <= 100));
+  assert(Math.abs(parts.reduce((a, b) => a + b) - 100) <= 0.31);
   assert(ts.travel > ts.pick && ts.search > 0 && ts.setup > 0);
-  assert(kpi.forkliftTrips > 0);
+  // Sentry lifecycle invariants: OPEN -> PICKED -> PACKED -> SHIPPED
+  assert(kpi.wms.ordersPacked <= kpi.wms.ordersPicked,
+    `ordersPacked (${kpi.wms.ordersPacked}) must not exceed ordersPicked (${kpi.wms.ordersPicked}) for ${n}P`);
+  assert(kpi.wms.ordersShipped <= kpi.wms.ordersPacked,
+    `ordersShipped (${kpi.wms.ordersShipped}) must not exceed ordersPacked (${kpi.wms.ordersPacked}) for ${n}P`);
+  // Phase 6C multi-packer & omnichannel outbound checks
+  assert(kpi.packing.ecomPacked > 0 && kpi.packing.b2bPacked > 0, `Both E-com and B2B pack stations must process orders (${n}P)`);
+  assert(kpi.outbound.trucksDeparted > 0, `Outbound carrier trucks must depart during 4h run (${n}P)`);
+
   const avgSecPerBlock = kpi.traffic.blockedEvents ? (kpi.traffic.waitTime / kpi.traffic.blockedEvents).toFixed(1) : "0.0";
   console.log(
-    `${n}P + 2FL (${SIM_HOURS}h, calibrated): trips=${kpi.completedTrips} picked=${kpi.inventory.picked} ` +
+    `${n}P + 4PK + 2FL (${SIM_HOURS}h, calibrated): trips=${kpi.completedTrips} picked=${kpi.inventory.picked} ` +
     `rate=${kpi.productivity.linesPerHourPerPicker} lines/h util=${kpi.productivity.utilizationPct}% ` +
-    `flTrips=${kpi.forkliftTrips} trucks=${kpi.inventory.receipts} | ` +
-    `split(trv/srch/pck/set/oth/wt)=${ts.travel}/${ts.search}/${ts.pick}/${ts.setup}/${ts.other}/${ts.wait}% ` +
-    `(${kpi.traffic.blockedEvents} blk, ${avgSecPerBlock}s/blk) | ` +
-    `ideal=${kpi.traffic.avgIdeal}s vs actual=${kpi.traffic.avgActual}s | ` +
-    `invAcc=${kpi.wms.inventoryAccuracy.locationAccuracyPct}% bo=${kpi.wms.backordersOpen} sup=${kpi.wms.supervisorInterventions}`
+    `flTrips=${kpi.forkliftTrips} putaway=${kpi.inbound.putawaysCompleted} (d2s=${kpi.inbound.dockToStockAvg}s) | ` +
+    `pack(E=${kpi.packing.ecomPacked}/B=${kpi.packing.b2bPacked}, util=${kpi.packing.stationUtilPct}%) ` +
+    `out(A=${kpi.outbound.cagesLoadedBayA}cg/B=${kpi.outbound.palletsLoadedBayB}pl/dep=${kpi.outbound.trucksDeparted}) | ` +
+    `SO(pkd=${kpi.wms.ordersPicked}/pck=${kpi.wms.ordersPacked}/shp=${kpi.wms.ordersShipped}) | ` +
+    `split=${ts.travel}/${ts.search}/${ts.pick}/${ts.setup}/${ts.other}/${ts.wait}% ` +
+    `(${kpi.traffic.blockedEvents} blk, ${avgSecPerBlock}s/blk) | invAcc=${kpi.wms.inventoryAccuracy.locationAccuracyPct}%`
   );
 }
 
@@ -134,10 +130,15 @@ for (const n of [1, 3, 6, 8]) {
 assert(results[2].traffic.waitPct > results[0].traffic.waitPct, "6 pickers must exhibit higher congestion wait % than 1 picker");
 assert(results[3].traffic.blockedEvents > results[1].traffic.blockedEvents, "8 pickers must have more blocked events than 3 pickers");
 
-// Determinism check: running 6P + 2FL twice produces byte-identical KPIs
-const repeat6 = runUnifiedSim({ pickerCount: 6, forkliftCount: 2, duration: SIM_SECONDS, realism: true });
+// Verify physical Staging -> put-away & outbound trucks actually occurred on 6P 4h run
+assert(results[2].inbound.putawaysCompleted > 0, "Expected physical Staging -> rack put-away completions on 6P 4h run");
+assert(results[2].outbound.cagesLoadedBayA > 0, "Expected Bay A parcel cages loaded on 6P 4h run");
+assert(results[2].outbound.palletsLoadedBayB > 0, "Expected Bay B store pallets loaded on 6P 4h run");
+
+// Determinism check: running 6P + 4PK + 2FL twice produces byte-identical KPIs
+const repeat6 = runUnifiedSim({ pickerCount: 6, packStationCount: 4, forkliftCount: 2, duration: SIM_SECONDS, realism: true });
 assert.deepEqual(repeat6, results[2], "Unified WarehouseSim must be 100% deterministic");
-console.log("Determinism check (6P + 2FL, 4h): EXACT MATCH");
+console.log("Determinism check (6P + 4PK + 2FL, 4h): EXACT MATCH");
 
 // Different stock fills can mask a fixed simulator RNG in end-of-run KPIs.
 function stream(seed) {
@@ -148,25 +149,27 @@ assert.deepEqual(stream(12345), stream(12345));
 assert.notDeepEqual(stream(12345), stream(9173));
 
 // Realism-off baseline check: with realism=false, zero phantom/unrecorded drift -> 100% inventory accuracy
-const ideal3 = runUnifiedSim({ pickerCount: 3, forkliftCount: 2, duration: 3600, realism: false });
+const ideal3 = runUnifiedSim({ pickerCount: 3, packStationCount: 4, forkliftCount: 2, duration: 3600, realism: false });
 assert.equal(ideal3.wms.inventoryAccuracy.locationAccuracyPct, 100, "With realism off, system and physical stock must stay 100% aligned");
 assert.equal(ideal3.wms.exceptions.wrongScans, 0);
 assert.equal(ideal3.wms.exceptions.unrecordedMoves, 0);
+assert(ideal3.wms.ordersPacked <= ideal3.wms.ordersPicked);
+assert(ideal3.wms.ordersShipped <= ideal3.wms.ordersPacked);
 console.log("Realism-OFF check (3P, 1h): 100% inventory accuracy, 0 exceptions");
 
 // Unit check: synthetic circular wait (P2 -> P4 -> P1 -> P2) must be resolved deterministically via P1 backoff
 {
   const tg = new TrafficGrid({
-    supportPoints: data.supportPoints,
-    T,
-    io,
-    zone,
-    bounds,
-    doorZs: [io.z],
+    supportPoints: layout.supportPoints,
+    T: layout.T,
+    io: layout.io,
+    zone: layout.zone,
+    bounds: layout.bounds,
+    doorZs: layout.doorZs,
   });
-  tg.recordWait("P2", io.x, io.z, 0.25, "P4", "synthetic");
-  tg.recordWait("P4", io.x, io.z, 0.25, "P1", "synthetic");
-  tg.recordWait("P1", io.x, io.z, 0.25, "P2", "synthetic");
+  tg.recordWait("P2", layout.io.x, layout.io.z, 0.25, "P4", "synthetic");
+  tg.recordWait("P4", layout.io.x, layout.io.z, 0.25, "P1", "synthetic");
+  tg.recordWait("P1", layout.io.x, layout.io.z, 0.25, "P2", "synthetic");
   const victims = tg.detectAndResolveDeadlocks();
   assert.deepEqual(victims, ["P1"], "Deadlock guard must deterministically select lowest-ID agent P1 to back off");
   assert.equal(tg.deadlocksResolved, 1);

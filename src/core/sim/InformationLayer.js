@@ -110,6 +110,42 @@ class InformationLayer {
     });
   }
 
+  // Register expected line count for an SO when a wave is released across one or more trolley batches,
+  // ensuring an SO transitions OPEN -> PICKED only after ALL batches carrying its lines complete.
+  registerOrderExpectedLines(soId, count, { waveId, channel = "b2b", simTime = 0 } = {}) {
+    const id = String(soId);
+    let so = this.salesOrders.get(id);
+    if (!so) {
+      so = {
+        id,
+        waveId: String(waveId || ""),
+        channel,
+        bay: channel === "ecom" ? "A" : "B",
+        status: SO_STATUS.OPEN,
+        lines: [],
+        taskIds: [],
+        expectedLines: 0,
+        orderedQty: 0,
+        pickedQty: 0,
+        shortQty: 0,
+        packedQty: 0,
+        misPicked: false,
+        createdAt: simTime,
+        releasedAt: simTime,
+        pickedAt: null,
+        packedAt: null,
+        shippedAt: null,
+        dueAt: simTime + (this.config.orderSlaSeconds || 1800),
+        isBackorder: false,
+        parentSoId: null,
+      };
+      this.salesOrders.set(id, so);
+      this.metrics.ordersReleased++;
+    }
+    so.expectedLines += count;
+    return so;
+  }
+
   // Register a wave-level short line directly on its Sales Order (ensures SO exists and spawns -BO backorder).
   recordWaveShortLine({ waveId, soId, skuKey, cell, actor, supervisor, simTime, verbalOnly = false, channel = "b2b" }) {
     const id = String(soId);
@@ -122,6 +158,8 @@ class InformationLayer {
         bay: channel === "ecom" ? "A" : "B",
         status: SO_STATUS.OPEN,
         lines: [],
+        taskIds: [],
+        expectedLines: 0,
         orderedQty: 0,
         pickedQty: 0,
         shortQty: 0,
@@ -243,6 +281,7 @@ class InformationLayer {
         sequence: i + 1,
       };
       this.pickTasks.set(taskId, task);
+      if (so && so.taskIds) so.taskIds.push(taskId);
       taskIds.push(taskId);
       stopTaskMap.set(i, taskId);
     }
@@ -586,7 +625,15 @@ class InformationLayer {
     for (const soId of batch.orderIds) {
       const so = this.salesOrders.get(soId);
       if (!so) continue;
-      if (so.pickedQty > 0 && so.status === SO_STATUS.OPEN) {
+      // Sentry rule: an SO transitions OPEN -> PICKED only when all of its released lines across
+      // all batches are resolved (no PENDING tasks and picked + short >= orderedQty).
+      const hasPendingTask = so.taskIds && so.taskIds.some((tid) => {
+        const t = this.pickTasks.get(tid);
+        return t && t.status === TASK_STATUS.PENDING;
+      });
+      const expectedTotal = Math.max(so.orderedQty, so.expectedLines || 0);
+      const allResolved = !hasPendingTask && (so.pickedQty + so.shortQty) >= expectedTotal;
+      if (so.pickedQty > 0 && so.status === SO_STATUS.OPEN && allResolved) {
         so.status = SO_STATUS.PICKED;
         so.pickedAt = simTime;
         this.metrics.ordersPicked++;
@@ -810,8 +857,23 @@ class InformationLayer {
       });
     }
     if (so) {
+      // Sentry rule: pack-verify requires SO to be PICKED (or already PACKED for additional cartons of a multi-carton order).
+      if (so.status !== SO_STATUS.PICKED && so.status !== SO_STATUS.PACKED) {
+        this.bus.counters.commandErrors++;
+        this.bus.logEvent({
+          simTime,
+          type: "command.rejected",
+          layer: "info",
+          entityType: "sales_order",
+          entityId: soId,
+          actorId: packer.id,
+          deviceId: packer.deviceId,
+          detail: `pack refused: SO #${soId} is ${so.status}, must be PICKED`,
+        });
+        return { ok: false, code: "NOT_PICKED", status: so.status };
+      }
       so.packedQty += count;
-      if (so.status !== SO_STATUS.PACKED && so.status !== SO_STATUS.SHIPPED) {
+      if (so.status === SO_STATUS.PICKED) {
         so.status = SO_STATUS.PACKED;
         so.packedAt = simTime;
         this.metrics.ordersPacked++;
