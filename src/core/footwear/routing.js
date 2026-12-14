@@ -261,6 +261,161 @@ function planWaveRoute(stops, supportPoints, T, io, unloadPoint = null) {
   };
 }
 
+// Explicit candidate list for the dispatch-planning study (docs/experiment-design.md sec. 3).
+// Same groups, same side and sweep configurations and same per-side DP as planWaveRoute, but every
+// configuration is kept. planWaveRoute is deliberately left untouched so it stays an independent oracle:
+// the test asserts candidate 0 deep-equals it.
+// Candidate id: one segment per side in visiting order, joined by ">": side letter, then "+" (aisles in
+// ascending z) or "-" (descending z); a side with a single aisle has no sign because both sweeps are the
+// same list. Examples: "L+>R-", "R>L-", "L+".
+// Order: candidate 0 is planWaveRoute's choice (first configuration within 1e-6 m of the best, in
+// generation order); the rest by totalDistance in whole micrometres, then id. Configurations whose orderedStops (by object
+// identity) and waypoints (exact x, z, stopIndex) coincide are one candidate, keeping the id of the
+// first in generation order.
+function enumerateRouteCandidates(stops, supportPoints, T, io, unloadPoint = null) {
+  if (!stops.length) {
+    return [{ orderedStops: [], waypoints: [], totalDistance: 0, id: "empty", rank: 0 }];
+  }
+  const { lcX, ccX, rcX } = corridorCoords(supportPoints, T);
+  const groups = { L: new Map(), R: new Map() };
+  for (const s of stops) {
+    const side = s.loc.sx < ccX ? "L" : "R";
+    const z = T.z(s.loc.aisleY);
+    const key = z.toFixed(3);
+    if (!groups[side].has(key)) groups[side].set(key, { z, stops: [] });
+    groups[side].get(key).stops.push(s);
+  }
+  for (const side of ["L", "R"]) {
+    for (const aisle of groups[side].values()) {
+      aisle.stops.sort((a, b) => a.slot.x - b.slot.x || a.loc.id.localeCompare(b.loc.id));
+    }
+  }
+  const leftAsc = [...groups.L.values()].sort((a, b) => a.z - b.z);
+  const rightAsc = [...groups.R.values()].sort((a, b) => a.z - b.z);
+  const seg = (side, aisles, asc, outerX) => ({
+    side, aisles: asc ? aisles : [...aisles].reverse(), outerX,
+    label: side + (aisles.length < 2 ? "" : asc ? "+" : "-"),
+  });
+  // Generation order is planWaveRoute's sideConfigs order.
+  const configs = [];
+  if (leftAsc.length && rightAsc.length) {
+    for (const la of [true, false]) {
+      for (const ra of [true, false]) {
+        const l = seg("L", leftAsc, la, lcX), r = seg("R", rightAsc, ra, rcX);
+        configs.push([l, r], [r, l]);
+      }
+    }
+  } else if (leftAsc.length) {
+    configs.push([seg("L", leftAsc, true, lcX)], [seg("L", leftAsc, false, lcX)]);
+  } else {
+    configs.push([seg("R", rightAsc, true, rcX)], [seg("R", rightAsc, false, rcX)]);
+  }
+
+  const solved = configs.map((cfg) => {
+    const waypoints = [{ x: io.x, z: io.z, stopIndex: -1 }];
+    const orderedStops = [];
+    let curZ = io.z;
+    for (let i = 0; i < cfg.length; i++) {
+      const res = solveSide(cfg[i].aisles, cfg[i].side, ccX, cfg[i].outerX, curZ, io.z, i === cfg.length - 1);
+      const offset = orderedStops.length;
+      for (const s of res.orderedStops) orderedStops.push(s);
+      for (const wp of res.waypoints) {
+        appendPt(waypoints, { x: wp.x, z: wp.z, stopIndex: wp.stopIndex >= 0 ? wp.stopIndex + offset : -1 });
+      }
+      curZ = res.endZ;
+    }
+    appendPt(waypoints, { x: io.x, z: io.z, stopIndex: -1 });
+    return { id: cfg.map((s) => s.label).join(">"), dist: polylineLength(waypoints), waypoints, orderedStops };
+  });
+
+  // planWaveRoute's selection rule, verbatim.
+  let best = null;
+  for (const c of solved) if (!best || c.dist < best.dist - 1e-6) best = c;
+
+  const stopIdx = new Map(stops.map((s, i) => [s, i]));
+  const seen = new Map();
+  const unique = [];
+  for (const c of solved) {
+    let unloadWaypointIndex = -1;
+    if (unloadPoint) {
+      appendPt(c.waypoints, { x: unloadPoint.x, z: io.z, stopIndex: -1 });
+      appendPt(c.waypoints, { x: unloadPoint.x, z: unloadPoint.z, stopIndex: -1 });
+      unloadWaypointIndex = c.waypoints.length - 1;
+    }
+    const key = c.orderedStops.map((s) => stopIdx.get(s)).join(",") + "|"
+      + c.waypoints.map((w) => `${w.x},${w.z},${w.stopIndex}`).join(";");
+    if (seen.has(key)) {
+      if (c === best) seen.get(key).isBest = true;
+      continue;
+    }
+    const cand = {
+      orderedStops: c.orderedStops,
+      waypoints: c.waypoints,
+      unloadWaypointIndex,
+      totalDistance: polylineLength(c.waypoints),
+      id: c.id,
+      rank: 0,
+      isBest: c === best,
+    };
+    seen.set(key, cand);
+    unique.push(cand);
+  }
+  const first = unique.find((c) => c.isBest);
+  // Distances are compared in whole micrometres: mirror-image tours sum the same legs in another order and
+  // differ by ~1e-13 m, which must not decide the order (ties then go by id).
+  const um = (c) => Math.round(c.totalDistance * 1e6);
+  const rest = unique.filter((c) => c !== first)
+    .sort((a, b) => um(a) - um(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return [first, ...rest].map((c, rank) => ({
+    orderedStops: c.orderedStops,
+    waypoints: c.waypoints,
+    unloadWaypointIndex: c.unloadWaypointIndex,
+    totalDistance: c.totalDistance,
+    id: c.id,
+    rank,
+  }));
+}
+
+// Structural checks on one candidate. Returns a list of error strings (empty when valid).
+// opts.io: required start point; opts.reference: a candidate (normally candidate 0) whose first and last
+// waypoint must match (same start and same drop-off).
+function validateCandidate(candidate, stops, opts = {}) {
+  const errors = [];
+  const { orderedStops, waypoints } = candidate;
+  if (!Array.isArray(orderedStops) || !Array.isArray(waypoints)) return ["orderedStops or waypoints missing"];
+  if (orderedStops.length !== stops.length) errors.push(`visits ${orderedStops.length} stops, batch has ${stops.length}`);
+  const remaining = new Set(stops);
+  for (const s of orderedStops) if (!remaining.delete(s)) errors.push("stop visited twice or not in batch");
+  if (remaining.size) errors.push(`${remaining.size} stops never visited`);
+  let next = 0;
+  for (const wp of waypoints) {
+    if (wp.stopIndex < 0) continue;
+    if (wp.stopIndex !== next) { errors.push(`waypoint stopIndex ${wp.stopIndex}, expected ${next}`); break; }
+    const s = orderedStops[next++];
+    if (!s || wp.x !== s.slot.x) errors.push(`waypoint ${wp.stopIndex} not at its stop's x`);
+    if (s && s.aisleZ !== undefined && wp.z !== s.aisleZ) errors.push(`waypoint ${wp.stopIndex} not at its stop's aisle z`);
+  }
+  if (next !== orderedStops.length) errors.push(`waypoints reach ${next} of ${orderedStops.length} stops`);
+  for (let k = 1; k < waypoints.length; k++) {
+    const a = waypoints[k - 1], b = waypoints[k];
+    if (a.stopIndex < 0 && b.stopIndex < 0 && Math.hypot(a.x - b.x, a.z - b.z) < 1e-4) errors.push(`zero-length leg at ${k}`);
+    if (Math.abs(a.x - b.x) >= 1e-4 && Math.abs(a.z - b.z) >= 1e-4) errors.push(`diagonal leg at ${k}`);
+  }
+  if (waypoints.length && Math.abs(candidate.totalDistance - polylineLength(waypoints)) > 1e-9) errors.push("totalDistance is not the polyline length");
+  const ui = candidate.unloadWaypointIndex;
+  if (ui !== undefined && ui !== -1 && ui !== waypoints.length - 1) errors.push("unloadWaypointIndex is not the last waypoint");
+  const io = opts.io;
+  if (io && waypoints.length && (waypoints[0].x !== io.x || waypoints[0].z !== io.z)) errors.push("does not start at io");
+  const ref = opts.reference;
+  if (ref && ref.waypoints.length && waypoints.length) {
+    const a = waypoints[waypoints.length - 1], b = ref.waypoints[ref.waypoints.length - 1];
+    if (a.x !== b.x || a.z !== b.z) errors.push("ends at a different drop-off than the reference");
+    if (waypoints[0].x !== ref.waypoints[0].x || waypoints[0].z !== ref.waypoints[0].z) errors.push("starts elsewhere than the reference");
+    if ((ui ?? -1) !== -1 !== ((ref.unloadWaypointIndex ?? -1) !== -1)) errors.push("unload leg differs from the reference");
+  }
+  return errors;
+}
+
 // Split a wave's stop list into trolley trips respecting BOTH:
 // - trolley item capacity (<= 27 items, paper sec. 3.2)
 // - order segregation (<= TROLLEY_TOTES distinct orders per trip and <= TOTAL_COMPARTMENTS 4-box tote slots).
@@ -458,6 +613,8 @@ module.exports = {
   TOTE_COLORS,
   pickDurationForY,
   planWaveRoute,
+  enumerateRouteCandidates,
+  validateCandidate,
   batchStops,
   OrderToteAllocator,
   polylineLength,
