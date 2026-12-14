@@ -6,6 +6,9 @@
 //   L    a forklift's body is inside an aisle whose lock it does not hold
 //   V    the two forklift footprints overlap
 // Any finding fails the run; the script exits 1 if any run fails.
+//   LO   long occupancy wait (movementWatch.js): a picker or forklift queued for an aisle in which a picker is
+//        still working (picked within 120 s) for 600 s or more. Not a failure; listed with its duration and
+//        summarised (count, median, p95, max) per strategy and picker count.
 //
 // Usage: node scripts/test_liveness.js [--full] [--jobs=N] [--seeds=a-b] [--hours=H] [--json=file]
 //   default: reduced sweep (verify.sh): RANDOM and CLASS-BASED x 6 and 8 pickers x seeds 1-15, 4 h,
@@ -50,14 +53,19 @@ function runOne(cfg) {
   const shipped = unitLedger(sim).stages.shipped;
   const failures = [];
   if (watch.g1) failures.push(`G1 from ${watch.g1.at.toFixed(0)} s (${watch.g1.recoveredAt === null ? "never recovered" : `recovered ${watch.g1.recoveredAt.toFixed(0)} s`}): ${watch.g1.agents.join(" ")}`);
-  for (const e of watch.episodes) failures.push(`G1b ${e.agent} from ${e.at.toFixed(0)} s to ${e.end === null ? "end" : e.end.toFixed(0)} (${e.reason})`);
+  for (const e of watch.episodes) failures.push(`G1b ${e.agent} from ${e.at.toFixed(0)} s to ${e.end === null ? "end" : e.end.toFixed(0)} (${e.reason}${e.after ? `, after ${e.after}` : ""})`);
+  const endT = sim.simTime;
+  const occupancy = watch.occupancyEpisodes.map((e) => ({
+    agent: e.agent, vehicle: e.agent.startsWith("FL"), at: +e.at.toFixed(0), dur: +((e.end === null ? endT : e.end) - e.at).toFixed(0),
+    open: e.end === null, aisle: e.aisle, occupant: e.occupant, reason: e.reason,
+  }));
   for (const e of watch.forkliftEpisodes) failures.push(`G1f ${e.agent} from ${e.at.toFixed(0)} s to ${e.end === null ? "end" : e.end.toFixed(0)} (${e.reason})`);
   for (const e of watch.silentEpisodes.slice(0, 5)) failures.push(`W ${e.agent} silent from ${e.at.toFixed(1)} s in ${e.phase} at (${e.x.toFixed(2)}, ${e.z.toFixed(2)})`);
   if (watch.silentEpisodes.length > 5) failures.push(`W ... ${watch.silentEpisodes.length} silent stops in all`);
   if (watch.lockViolationTicks) failures.push(`L ${watch.lockViolationTicks} ticks with a forklift in an aisle it does not lock, first: ${JSON.stringify(watch.lockViolations[0])}`);
   if (watch.gapViolationTicks) failures.push(`V ${watch.gapViolationTicks} ticks with overlapping forklifts, first: ${JSON.stringify(watch.gapViolations[0])}`);
   return {
-    ...cfg, wallMs: Date.now() - t0, failures,
+    ...cfg, wallMs: Date.now() - t0, failures, occupancy,
     silentMax: +watch.silentMax.toFixed(2), silentHist: [...watch.silentHist],
     kpi: {
       linesPerHour: k.productivity.linesPerHourPerPicker, waitPct: k.productivity.timeSplitPct.wait,
@@ -135,6 +143,25 @@ if (process.argv[2] === "--worker") {
     for (const r of failed) {
       console.log(`FAIL ${label(r)}`);
       for (const f of r.failures) console.log(`    ${f}`);
+    }
+    // Long occupancy waits (not failures): distribution per configuration.
+    const occ = new Map();
+    for (const r of results) {
+      const g = `${r.strategy}/${r.pickers}P/${r.hours}h`;
+      const e = occ.get(g) || { runs: 0, picker: [], forklift: [] };
+      e.runs++;
+      for (const o of r.occupancy) (o.vehicle ? e.forklift : e.picker).push(o.dur);
+      occ.set(g, e);
+    }
+    const q = (a, p) => { const v = [...a].sort((x, y) => x - y); return v.length ? v[Math.min(v.length - 1, Math.floor(p * v.length))] : 0; };
+    console.log("\nLong occupancy waits (>= 600 s queued for an aisle a picker is working in; not failures), seconds:");
+    console.log("  config                     runs   who       count  median    p95    max");
+    for (const [g, e] of occ) for (const who of ["picker", "forklift"]) {
+      const a = e[who];
+      console.log(`  ${g.padEnd(25)} ${String(e.runs).padStart(5)}   ${who.padEnd(8)} ${String(a.length).padStart(6)} ${String(q(a, 0.5)).padStart(7)} ${String(q(a, 0.95)).padStart(6)} ${String(a.length ? Math.max(...a) : 0).padStart(6)}`);
+    }
+    if (process.argv.includes("--list-occupancy")) {
+      for (const r of results) for (const o of r.occupancy) console.log(`  LO ${label(r)} ${o.agent} from ${o.at} s for ${o.dur} s${o.open ? " (still waiting at end)" : ""}: ${o.aisle} worked by ${o.occupant} (${o.reason})`);
     }
     const jsonOut = arg("json", null);
     if (jsonOut) fs.writeFileSync(jsonOut, JSON.stringify(results, null, 1));

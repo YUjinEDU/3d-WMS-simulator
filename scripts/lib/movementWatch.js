@@ -8,6 +8,13 @@
 //   G1b  picker stall: one active picker in a motion phase without route progress for gridlockSec.
 //   G1f  forklift stall: one forklift outside idle / lift / charging without route progress for
 //        gridlockSec (wait phases included, so a hang moved into a named wait is still a stall).
+//   LO   long occupancy wait (not a finding): an agent gridlockSec without route progress whose wait is,
+//        now, a wait for an aisle in which a picker is working (that picker made pick progress within the
+//        last OCCUPANCY_PICK_SEC: it was picking (phase transfer; one realism pick can last over 120 s) or
+//        advanced its route (new waypoint or stop) on the way to its next pick), while itself queued for that aisle (picker: a member of
+//        its pickerQueue, i.e. the head or behind it in arrival order; forklift: registered as its waiter).
+//        Ticks spent in such a wait do not count towards G1b / G1f: a stall is gridlockSec of waiting that is
+//        not a long-occupancy wait (an LO episode whose remaining stall time reaches gridlockSec becomes one).
 //   W    silent stop: an agent in a motion or wait phase that neither moves nor turns and reports no
 //        blockedReason for longer than silentSec. Every wait must name what it waits for.
 //   L    forklift aisle lock: a forklift whose body is inside aisle X holds X's lock (aisle.forklift === its
@@ -55,12 +62,32 @@ function forkliftAisles(grid, fl) {
   return out;
 }
 
+const OCCUPANCY_PICK_SEC = 120;
+
+// Aisle a waiting agent is queued for, and whether someone in it is working (picked within the window).
+function occupancyWait(sim, a, t, lastPickAt) {
+  const T = sim.traffic;
+  let aid = null;
+  if ("stopCursor" in a) {
+    aid = T.agentQueuedAisle.get(a.id) || null;
+    if (aid && !T.aisles.get(aid).pickerQueue.includes(a.id)) aid = null;
+  } else {
+    for (const [id, ai] of T.aisles) if (ai.forkliftWaiters.has(a.id)) { aid = id; break; }
+  }
+  if (!aid) return null;
+  for (const pid of T.aisles.get(aid).pickers) {
+    if (pid !== a.id && t - (lastPickAt.get(pid) ?? -Infinity) <= OCCUPANCY_PICK_SEC) return { aisle: aid, occupant: pid };
+  }
+  return null;
+}
+
 const watchedPickers = (sim) => sim.pickers.filter((p, i) => i < sim.pickerCount || p.active);
 
 function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLocks = false, checkForkliftGap = false } = {}) {
   const w = {
     pos: new Map(), lastMoveAt: 0, g1: null, stalls: new Map(), episodes: [],
     flStalls: new Map(), forkliftEpisodes: [],
+    occupancyEpisodes: [], lastPickAt: new Map(), lastStop: new Map(),
     silent: new Map(), silentEpisodes: [], silentMax: 0, silentHist: new Map(),
     lockViolations: [], lockViolationTicks: 0, gapViolations: [], gapViolationTicks: 0,
   };
@@ -71,17 +98,35 @@ function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLoc
     w.pos.clear(); w.lastMoveAt = sim.simTime; w.silent.clear();
   };
 
-  function trackStall(map, a, t, inScope, out) {
+  // Two clocks per agent since its last route progress: the total, and the stall time = total minus the
+  // ticks spent in a long-occupancy wait. A stall (G1b / G1f) is gridlockSec of stall time; a wait that has
+  // gone gridlockSec in all and is an occupancy wait now is listed as LO. An LO episode whose stall time
+  // later reaches gridlockSec ends and becomes a stall.
+  function trackStall(sim, map, a, t, inScope, out, dt) {
     let st = map.get(a.id);
-    if (!st) { st = { key: null, lastAt: t, current: null, episodes: [] }; map.set(a.id, st); }
+    if (!st) { st = { key: null, lastAt: t, stallSec: 0, current: null, episodes: [], occWith: null }; map.set(a.id, st); }
     const key = progressKey(a);
     if (key !== st.key) {
-      st.key = key; st.lastAt = t;
+      st.key = key; st.lastAt = t; st.stallSec = 0; st.occWith = null;
       if (st.current) { st.current.end = t; st.current = null; }
-    } else if (!st.current && inScope && t - st.lastAt >= gridlockSec) {
-      st.current = { agent: a.id, at: st.lastAt, end: null, reason: a.blockedReason || a.phase };
-      st.episodes.push(st.current);
-      out.push(st.current);
+      return;
+    }
+    const occ = inScope ? occupancyWait(sim, a, t, w.lastPickAt) : null;
+    if (occ) st.occWith = occ; else st.stallSec += dt;
+    if (!inScope) return;
+    const ep = (kind, at, extra) => ({ agent: a.id, at, end: null, reason: a.blockedReason || a.phase, kind, phase: a.phase, ...extra });
+    if (!st.current) {
+      if (st.stallSec >= gridlockSec) {
+        st.current = ep("stall", st.lastAt, {});
+        st.episodes.push(st.current); out.push(st.current);
+      } else if (occ && t - st.lastAt >= gridlockSec) {
+        st.current = ep("occupancy", st.lastAt, { aisle: occ.aisle, occupant: occ.occupant });
+        st.episodes.push(st.current); w.occupancyEpisodes.push(st.current);
+      }
+    } else if (st.current.kind === "occupancy" && st.stallSec >= gridlockSec) {
+      st.current.end = t;
+      st.current = ep("stall", st.lastAt, { after: "long occupancy" });
+      st.episodes.push(st.current); out.push(st.current);
     }
   }
 
@@ -124,12 +169,16 @@ function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLoc
       if (st.current) st.current.end = t;
       w.stalls.delete(id);
     }
+    for (const p of sim.pickers) {
+      const k = progressKey(p);
+      if (p.phase === "transfer" || w.lastStop.get(p.id) !== k) { w.lastStop.set(p.id, k); w.lastPickAt.set(p.id, t); }
+    }
     for (const p of pickers) {
-      trackStall(w.stalls, p, t, MOTION_PHASES.has(p.phase), w.episodes);
+      trackStall(sim, w.stalls, p, t, MOTION_PHASES.has(p.phase), w.episodes, dt);
       trackSilent(p, t, p.active && PICKER_MOVE.has(p.phase), dt);
     }
     for (const fl of sim.forklifts) {
-      trackStall(w.flStalls, fl, t, !FORKLIFT_EXEMPT.has(fl.phase), w.forkliftEpisodes);
+      trackStall(sim, w.flStalls, fl, t, !FORKLIFT_EXEMPT.has(fl.phase), w.forkliftEpisodes, dt);
       trackSilent(fl, t, FORKLIFT_WAIT.has(fl.phase), dt);
     }
     if (moved) {
@@ -169,4 +218,4 @@ function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLoc
   return w;
 }
 
-module.exports = { createMovementWatch, MOTION_PHASES, progressKey, forkliftBox, overlapDepth, forkliftAisles };
+module.exports = { createMovementWatch, OCCUPANCY_PICK_SEC, MOTION_PHASES, progressKey, forkliftBox, overlapDepth, forkliftAisles };
