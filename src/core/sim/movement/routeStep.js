@@ -160,6 +160,8 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
   const state = grid.motion.state(id);
   const racks = racksForGrid(grid);
   if (!queue) {
+    // Standing aside for a truck (rule D) is not leaving the aisle queue: renew the place (rule F).
+    if (state.refuge && dest.aisleId) grid.touchAisleWaiter(id, dest.aisleId);
     const refuge = refugeStep(grid, id, x, z, peers, dt, speed, state, racks);
     if (refuge) return refuge;
   }
