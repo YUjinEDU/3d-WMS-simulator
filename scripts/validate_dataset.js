@@ -263,6 +263,10 @@ console.log(`  operators per day: ${dist5(opsPerDay)}`);
 console.log(`  effective operators per day (1/HHI of line share): ${dist5(effPerDay)}`);
 console.log(`  lines per day: ${dist5(linesPerDay)}`);
 console.log(`  lines per operator-day: ${dist5(opDay.map((e) => e.lines))}; CV ${(sd(opDay.map((e) => e.lines)) / mean(opDay.map((e) => e.lines))).toFixed(2)}`);
+const CEIL = 8 * 85; // one 8 h shift at the top of the 60-85 lines/h range in parameters.js
+const over = opDay.filter((e) => e.lines > CEIL);
+console.log(`  operator-days above one shift's ceiling (${CEIL} lines = 8 h x 85 lines/h): ${over.length} of ${opDay.length}, ` +
+  `holding ${pct(over.reduce((s, e) => s + e.lines, 0) / lines.length)} of all lines -> creation day is not always the pick day`);
 console.log(`  waves per operator-day: ${dist5(opDay.map((e) => e.waves.size))}`);
 const perOp = W.operators.map((name, o) => {
   const ds = [...day.values()].map((m) => m.get(o)).filter(Boolean);
