@@ -4,6 +4,7 @@ const {
   createStreams,
   makeLegacyPrng,
   makeIsolatedPrng,
+  makeSfc32,
   deriveSeed,
   streamKey,
   setTraceHook,
@@ -52,6 +53,17 @@ const CHI_LIMIT = 43.8;
   assert.notDeepEqual(take(createStreams(1).get("x"), 20), take(createStreams(1).get("y"), 20));
   assert.notDeepEqual(take(createStreams(1).get("x", "P1"), 20), take(createStreams(1).get("x", "P2"), 20));
   assert.notDeepEqual(take(createStreams(1).get("x"), 20), take(createStreams(1).get("x", ""), 20));
+}
+
+// 1b. Golden values: a change to the hash, warm-up, key encoding or generator step changes every isolated
+// run, so it must show up here, not as a silent KPI shift.
+{
+  const u32 = (fn, n) => take(fn, n).map((v) => Math.round(v * 4294967296));
+  // sfc32 in the PractRand reference order: first output from state (1,2,3,4) is a + b + counter = 7.
+  assert.deepEqual(u32(makeSfc32(1, 2, 3, 4), 3), [7, 34, 56623200]);
+  assert.deepEqual(u32(makeIsolatedPrng(9173, "pick.time", "P3"), 3), [1559462869, 2385664113, 2680003332]);
+  assert.deepEqual(u32(createStreams(1).get("outbound.wrap"), 3), [3607930567, 2658741143, 2455582363]);
+  assert.equal(deriveSeed(9173, "stock.initial"), 2319223240);
 }
 
 // 2. Key encoding is unambiguous.

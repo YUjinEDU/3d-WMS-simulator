@@ -70,7 +70,7 @@ Rows 22-24 are one decision (pack duration) with three distributions; exactly on
 
 ### `src/core/footwear/routing.js`, `src/core/footwear/layout.js`
 
-No random draws, no `Math.random`, no clock. Checked by reading both files (and `grep -n "random\|rng\|seed\|Date\|now("`).
+No random draws, no `Math.random`, no clock. Checked by grep, not a line-by-line read: no match for `rng|rand|seed|Date|now(|crypto|performance`, and the only `Math.*` calls are `abs`, `ceil`, `floor`, `hypot`, `max`, `min` and `sign`. Across `src/core/sim` the only clock read is `Date.now` in `SentryWms.js`; there is no `new Date`.
 
 ### Not streams, but deterministic variation or clock reads (listed so nobody mistakes them for draws)
 
@@ -110,11 +110,11 @@ Key convention: `subsystem.decision`, with `#entity` where adding or removing an
 | `outbound.wrap#B` | pallets wrapped (full or cut-off) | pack station count (as a stream; the fill fraction still changes), pick |
 | `outbound.truckLate#OUT-A/B/C` | that carrier's trips | other carriers, pick, pack |
 
-Exception-probability draws use common random numbers by construction (`u < p` with the same `u`), so changing a probability moves outcomes but not the stream, as long as the draw is unconditional on `p`. Today that holds for every `rng() < (x || 0)` site, and fails only for `interruptionProb` (D1) and `phantomInitialRate` = 0 (whose `rate > 0` guard skips the draw).
+Exception-probability draws use common random numbers by construction (`u < p` with the same `u`), so changing a probability moves outcomes but not the stream, as long as the draw is unconditional on `p`. Today that holds for every `rng() < (x || 0)` site, and fails only for `interruptionProb` (D1) and `phantomInitialRate` = 0 (whose `rate > 0` guard skips the draw). Every exception draw is also guarded by `config.enabled` (realism on/off), and `samplePickComponents` by `params.enabled !== false`, so realism on vs off is a different draw pattern by design.
 
 ## Decisions needed
 
-- **D1, interruption draws inside the pick stream.** `samplePickComponents` skips the uniform when `interruptionProb = 0` and takes 2 more draws when an interruption happens. Proposal: give interruptions their own stream (`pick.interruption#Pn`) and always draw the uniform. This changes legacy-mode results only when `interruptionProb = 0` (non-default), so byte-identity at defaults is kept. Alternative: keep them in `pick.time` and accept that interruption parameters move search/touch/scan draws.
+- **D1, interruption draws inside the pick stream.** `samplePickComponents` skips the uniform when `interruptionProb = 0` and takes 2 more draws when an interruption happens. Proposal: give interruptions their own stream (`pick.interruption#Pn`) and always draw the uniform. In legacy mode that changes results whenever the draw is skipped today: `interruptionProb = 0` (non-default) and realism off (`enabled = false`, a common setting). So either make the change only in isolated mode, or accept a one-off re-baseline of realism-off runs. Byte-identity holds at the defaults (realism on, `interruptionProb` > 0). Alternative: keep them in `pick.time` and accept that interruption parameters move search/touch/scan draws.
 - **D2, wrap time has two callers in two subsystems.** The pack-driven wrap of a full pallet (:2478) and the timetable-driven wrap of a partial pallet at cut-off (:2595) share `sampleWrapTime`. Proposal: one `outbound.wrap#B` stream, since it is the same physical activity at the same bay. Note: this is exactly the draw that, on the single stream, moved when the carrier timetable changed and took forklift gridlock from 1 in 99 to 6 in 99. With its own stream it can no longer reshuffle other subsystems, but the carrier timetable will still change which pallets get which wrap time.
 - **D3, is phantom stock part of the initial stock or of the run?** The draw count depends on the initial stock. If it lives under the run seed, a `stockSeed` change shifts nothing else but still changes which bins get phantoms. If it lives under `stockSeed`, comparing two run seeds on the same stock also gives the same record errors. Proposal: run seed, keyed per cell (`get("wms.phantomInitial", cellId)`, one draw each), so stock changes do not move other cells' draws. Needs a call, because "same initial stock" for policy comparisons may be meant to include the WMS record errors.
 - **D4, per-picker vs pooled exception streams.** Per-picker keys (proposed) keep pickers that exist in both runs identical when picker count changes. The cost is about 10 streams x 8 pickers, which is negligible. Pooling would make the picker-count factor fail by design.
@@ -138,7 +138,7 @@ Proposal: `config.stockSeed`, defaulting to `config.seed`, passed by `reset()` t
 
 ## Hard-coded model constants (not moved yet)
 
-Numeric literals in `WarehouseSim.js` and `InformationLayer.js` that are model parameters but bypass `parameters.js`. Excluded: geometry and anchor offsets, render-only values (lift heights, `0.12`), tick and housekeeping values (`FIXED_DT`, history caps, the `stagingPallets > 16` prune), loop guards, and unit conversions. Grades follow `parameters.js`: A = peer-reviewed, B = industry or empirical, B- = small-sample observation, C = rule of thumb or simulator assumption. Everything below is C unless the source comment says otherwise.
+Numeric literals in `WarehouseSim.js` and `InformationLayer.js` that are model parameters but bypass `parameters.js`. **Method:** greps for decimals, numbers of two or more digits, and comparison or arithmetic against literals. Lines dominated by coordinates (`.x`, `.z`, `east`, `south`), `> 0`, `+/- 1` and `toFixed` were filtered out, and the regions around each hit were then read. Lines 1-600 were read for setup values. This is thorough but **not a line-by-line read of 2826 lines**: stage 2 should treat the table as a strong starting list, not as exhaustive. Placeholder initial values that are overwritten before use (`pickDuration: 12.0`, `pickComponents`, `unloadDuration: 10.0` at :360-362, forklift `duration: 4.0` at :420) are excluded. One caveat: `pickDuration` 12.0 can be read by the aisle-yield check (:2181) before a picker's first pick. Also excluded: geometry and anchor offsets, render-only values (lift heights, `0.12`), tick and housekeeping values (`FIXED_DT`, history caps, the `stagingPallets > 16` prune), loop guards, and unit conversions. Grades follow `parameters.js`: A = peer-reviewed, B = industry or empirical, B- = small-sample observation, C = rule of thumb or simulator assumption. Everything below is C unless the source comment says otherwise.
 
 | # | site | value | meaning | proposed key | unit | grade |
 |---|---|---|---|---|---|---|
@@ -198,11 +198,13 @@ Numeric literals in `WarehouseSim.js` and `InformationLayer.js` that are model p
 | 54 | WS:2670 | 10.0 | Bay C load time | `bayCLoadTime` | s | C |
 | 55 | WS:2663 (Bay C) | 8 | Bay C early pickup when >= 8 items wait | `bayCEarlyPickupItems` | cartons | C |
 | 56 | IL:313 | 2.4 | wrong-scan retry delay | `wrongScanRetryDelay` | s | C |
+| 56a | WS:843 | 2 | wave lookahead for demand-ahead receipts (`skuDemandAhead(..., 2)`) | `receiptLookaheadWaves` | waves | C |
+| 56b | WS:1240 | 2 | aisle contention score weight per picker in the aisle | `aisleContentionWeight` | - | C |
 | 57 | parameters.js:666-668 | 3.0/15.0, 0.82/1.22, 2.0/4.0 | pick component triangular bounds (outside the two files, but literals in the draw path) | `searchTime`/`touch*`/`scanConfirmTime` ranges | s, x | C |
 | 58 | parameters.js:671-675 | `|| 44`, `|| 0.76`, 15.0, `|| 260` | interruption fallbacks (equal to specs) and a 15 s floor | `interruptionMin` | s | C |
 | 59 | parameters.js:593-604 | `supervisorReleaseLimit` 8, `orderSlaSeconds` 1800, `batchCancelProb` 0.003, `verbalReportOnlyProb` 0.25, `shiftStartHour` 8.5 | `buildDefaultParams` keys with **no spec, unit, range or grade** | add specs | - | C |
 
-That is 56 entries for the two named files (rows 1-56) plus 3 related rows in `parameters.js`. Rows 1, 29, 30 and 33 are more than bookkeeping: one bypasses a parameter, one can produce an invalid triangle, and two silently disagree with the specs if ever reached.
+That is 58 entries for the two named files (rows 1-56b) plus 3 related rows in `parameters.js`. Rows 1, 29, 30 and 33 are more than bookkeeping: one bypasses a parameter, one can produce an invalid triangle, and two silently disagree with the specs if ever reached.
 
 ## Isolation test baseline (stage 1, single stream)
 
@@ -218,4 +220,4 @@ factor: picker count 6 -> 5                                  12 moved, 9 same, 1
 RESULT: FAIL, 108 consumer sequences moved
 ```
 
-The 10 "same" consumers are `wms.phantomInitial` and `picker.speed` (drawn in `reset()` before anything diverges) and the 8 `fp:picker.speed#Pn` fingerprints. With 90 minutes instead of 4 h the forklift factor moves nothing, because replenishment has barely started by then. Keep the full horizon.
+The 10 "same" consumers are `wms.phantomInitial` and `picker.speed` (drawn in `reset()` before anything diverges) and the 8 `fp:picker.speed#Pn` fingerprints. With 90 minutes instead of 4 h the forklift factor moves nothing, because replenishment has barely started by then. Keep the full horizon. Coverage is thin for some consumers even at 4 h: `inbound.qc` gets 1 draw, `inbound.truckLate` and `inbound.asnMismatch` get 3 each, and `wave.verbalShort` gets 10. The test lists consumers that stay "same" on fewer than 5 common draws, so a pass there is visibly weak. Two more rules close loopholes for stage 2. A consumer the classifier cannot name (`?file:function:text`) counts as a failure. The picker-count `n/a` exemption applies only to the legacy source, so with the draw tap a per-picker consumer left on a pooled stream is compared, and fails.

@@ -14,6 +14,8 @@
 //
 // Tracing: createStreams(seed, { onDraw(key, value) }) or setTraceHook(fn) for every instance created
 // afterwards. Used by scripts/test_rng_isolation.js; costs one null check per draw when unset.
+// setTraceHook is the one piece of module-level mutable state, deliberately: it lets a test observe the
+// sim's streams without the sim exposing a hook. Production code never sets it.
 
 const LCG_A = 1664525;
 const LCG_C = 1013904223;
@@ -77,16 +79,17 @@ function cyrb128(str) {
   return [h1 >>> 0, h2 >>> 0, h3 >>> 0, h4 >>> 0];
 }
 
-// sfc32 (Small Fast Counting, Doty-Humphrey): 128-bit state with a counter, so no short cycles.
+// sfc32 (Small Fast Counting, Doty-Humphrey, PractRand reference order: t = a + b + counter, then
+// counter++): 128-bit state with a counter, so no short cycles. Outputs are pinned by golden values in
+// scripts/test_rng_streams.js; changing the hash, warm-up, key encoding or this step changes every run.
 function makeSfc32(a, b, c, d) {
   return () => {
-    a >>>= 0; b >>>= 0; c >>>= 0; d >>>= 0;
-    let t = (a + b) | 0;
+    a |= 0; b |= 0; c |= 0; d |= 0;
+    const t = (((a + b) | 0) + d) | 0;
+    d = (d + 1) | 0;
     a = b ^ (b >>> 9);
     b = (c + (c << 3)) | 0;
     c = (c << 21) | (c >>> 11);
-    d = (d + 1) | 0;
-    t = (t + d) | 0;
     c = (c + t) | 0;
     return (t >>> 0) / TWO_32;
   };
@@ -145,6 +148,7 @@ module.exports = {
   createStreams,
   makeLegacyPrng,
   makeIsolatedPrng,
+  makeSfc32,
   deriveSeed,
   streamKey,
   setTraceHook,

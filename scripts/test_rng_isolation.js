@@ -168,6 +168,8 @@ function run(label, { pickerCount, packStationCount, forkliftCount, realism = {}
 }
 
 // ---- comparison ----------------------------------------------------------------------------------
+const LEGACY_SOURCE = (r) => r.source.startsWith("legacy");
+const THIN = 5; // fewer common draws than this: the comparison says little, so it is listed
 const close = (a, b) => a === b || Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
 
 function compare(base, variant, factor) {
@@ -177,7 +179,13 @@ function compare(base, variant, factor) {
     const a = base.draws.get(key) || [];
     const b = variant.draws.get(key) || [];
     const consumer = key.replace(/#.*$/, "");
-    if (factor.aggregateExempt && PER_PICKER.has(consumer) && !key.includes("#")) {
+    if (key.startsWith("?")) {
+      rows.push({ key, status: "UNCLASSIFIED", note: `${a.length}/${b.length} draws; add a rule to CONSUMERS` });
+      continue;
+    }
+    // Only the legacy source lacks entities. With the draw tap, a per-picker consumer on a pooled stream
+    // has no "#entity" either, and must then be compared (and fail) like any other consumer.
+    if (factor.aggregateExempt && LEGACY_SOURCE(base) && PER_PICKER.has(consumer) && !key.includes("#")) {
       rows.push({ key, status: "n/a", note: "aggregated over pickers (no entity on the draw); see fp:* rows" });
       continue;
     }
@@ -189,8 +197,8 @@ function compare(base, variant, factor) {
     let diff = -1;
     for (let i = 0; i < n; i++) if (!close(a[i], b[i])) { diff = i; break; }
     rows.push(diff < 0
-      ? { key, status: "same", note: `${a.length}/${b.length} draws, common prefix ${n} identical` }
-      : { key, status: "MOVED", note: `first difference at draw ${diff} of ${a.length}/${b.length}` });
+      ? { key, status: "same", n, note: `${a.length}/${b.length} draws, common prefix ${n} identical` }
+      : { key, status: "MOVED", n, note: `first difference at draw ${diff} of ${a.length}/${b.length}` });
   }
   return rows;
 }
@@ -228,7 +236,7 @@ const movedByFactor = [];
 for (const f of FACTORS) {
   const variant = run(f.name, f.cfg);
   const rows = compare(base, variant, f);
-  const m = rows.filter((r) => r.status === "MOVED");
+  const m = rows.filter((r) => r.status === "MOVED" || r.status === "UNCLASSIFIED");
   moved += m.length;
   movedByFactor.push([f.name, m.length]);
   const same = rows.filter((r) => r.status === "same").length;
@@ -236,8 +244,12 @@ for (const f of FACTORS) {
   const na = rows.filter((r) => r.status === "n/a").length;
   console.log(`\nfactor: ${f.name}`);
   console.log(`  ${m.length} moved, ${same} same, ${unex} unexercised${na ? `, ${na} n/a` : ""}`);
+  const thin = rows.filter((r) => r.status === "same" && r.n < THIN && !r.key.startsWith("fp:picker.speed"));
+  if (thin.length) console.log(`  thin (same, < ${THIN} common draws): ` + thin.map((r) => `${r.key}(${r.n})`).join(", "));
   for (const r of rows) {
-    if (r.status === "MOVED" || VERBOSE) console.log(`  ${r.status.padEnd(11)} ${r.key.padEnd(34)} ${r.note}`);
+    if (r.status === "MOVED" || r.status === "UNCLASSIFIED" || VERBOSE) {
+      console.log(`  ${r.status.padEnd(11)} ${r.key.padEnd(34)} ${r.note}`);
+    }
   }
 }
 console.log(`\n(${((Date.now() - t0) / 1000).toFixed(1)} s)`);
