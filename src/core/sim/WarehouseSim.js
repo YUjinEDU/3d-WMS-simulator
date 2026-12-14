@@ -56,6 +56,7 @@ const TRAILER_PALLET_SLOTS = 26; // 53 ft dry van, single-stacked 48x40 pallets 
 const BREAK_SECONDS = 900; // one rest break; how often it recurs follows legalBreakPer4h
 const CARTONS_PER_PALLET = 8; // 2 layers x 4 shipping cartons per B2B store pallet
 const SMALL_PER_LARGE = 6; // 6 shoe boxes per B2B master carton
+const CARRIER_BY_BAY = { A: "PARCEL-CARRIER-A", B: "STORE-CARRIER-B", C: "LTL-OVERFLOW-C" };
 
 function makePrng(seed = 9173) {
   let s = (seed >>> 0) || 1;
@@ -120,6 +121,16 @@ class WarehouseSim {
       for (const [oid, qty] of og) {
         const k = String(oid);
         this.orderTotalLines.set(k, (this.orderTotalLines.get(k) || 0) + qty);
+      }
+    }
+    // Lines the simulator actually generates per order across every wave (expandWaveOrders). This, not
+    // orderTotalLines (dataset quantities, used for channel classification only), is the whole-order
+    // count registered with the WMS: an order resolves only when every generated line is picked or short.
+    this.orderLines = new Map();
+    for (const w of waves) {
+      for (const oid of expandWaveOrders(w)) {
+        const k = String(oid);
+        this.orderLines.set(k, (this.orderLines.get(k) || 0) + 1);
       }
     }
 
@@ -205,6 +216,18 @@ class WarehouseSim {
     return classifyOrderChannel(total, this.config);
   }
 
+  // Channel pinned when the order was registered, so a mid-run orderProfile switch cannot split one
+  // order's units across the ecom and b2b queues.
+  orderChannelOf(orderId) {
+    return this.orderChannel.get(String(orderId)) || this.channelForOrder(orderId);
+  }
+
+  // True when some enabled station would pull this channel's queue.
+  channelHasStation(ch) {
+    return this.packStations.some((st) => st.enabled &&
+      (st.stationType === "mixed" || (st.reassignedTo || st.stationType) === ch));
+  }
+
   setRealismConfig(patch) {
     this.config = { ...this.config, ...patch };
     if (this.wms) this.wms.config = this.config;
@@ -239,7 +262,27 @@ class WarehouseSim {
       else if (n === 1) st.stationType = "mixed";
       else st.stationType = i < ecomCount ? "ecom" : "b2b";
       st.reassignedTo = null;
+      // A station closed mid-job hands its unfinished carton back to consolidation (and the empty carton
+      // to supplies) instead of freezing it: the order's final carton is decided by the stations that run.
+      if (!st.enabled && st.activeJob) {
+        this.returnJobToConsolidation(st.activeJob);
+        st.activeJob = null;
+        this.packing.supplies.cartons++;
+      }
     }
+  }
+
+  returnJobToConsolidation(job) {
+    const pk = this.packing;
+    const map = job.channel === "ecom" ? pk.ecomQueues : pk.b2bQueues;
+    const arr = job.channel === "ecom" ? pk.ecomOrder : pk.b2bOrder;
+    let rec = map.get(job.orderId);
+    if (!rec) {
+      rec = { orderId: job.orderId, count: 0, channel: job.channel, since: job.since };
+      map.set(job.orderId, rec);
+      arr.unshift(job.orderId);
+    }
+    rec.count += job.count;
   }
 
   reset() {
@@ -545,15 +588,152 @@ class WarehouseSim {
     this.maxStall = 0;
     this.lastProgressTime = 0;
 
-    // Unit ledger counters for the stages upstream of the pack station (see src/core/sim/unitLedger.js).
-    const slot = () => ({ units: 0, since: null });
+    // Order lifecycle bookkeeping (physical side): whole-order registration once, the channel pinned at
+    // registration, pairs still aboard a trolley per order, and cartons per order not yet departed.
+    this.registeredOrders = new Set();
+    this.orderChannel = new Map();
+    this.orderAboard = new Map();
+    this.orderCartonsOpen = new Map();
+    // Named exception stages: units are parked here with a logged event instead of being deleted.
+    // Entries: { units, orderId, reason, since, ... }. Nothing drains them automatically.
+    this.holds = { exceptionHold: [], cancelReturnHold: [], receivingHold: [] };
+
+    // Unit ledger counters (see src/core/sim/unitLedger.js).
     this.unitFlow = {
       initialStock: this.trueInventory.levels.reduce((n, l) => n + l.qty, 0),
-      received: 0, // gross pairs unloaded into Receiving Staging (kpi.received is net of putaway excess)
-      sources: { phantomPickOnEmptyCell: 0, stagingClampCreated: 0 },
-      sinks: { putawayExcessDiscarded: 0, packQueueExceptionDropped: 0, cancelledTrolleyCleared: 0 },
-      cancelReturnedToRack: 0, // transfer trolley -> racks (informational, not a sink)
-      trolley: this.pickers.map(() => slot()),
+      received: 0, // gross pairs unloaded into Receiving Staging
+      sources: { phantomPickOnEmptyCell: 0 },
+      cancelReturnedToRack: 0, // transfer trolley -> racks on a batch cancel (informational)
+      cancelReturnedPhantom: 0, // of which phantom boxes (kpi.picked was never raised for them)
+    };
+  }
+
+  aboardAdd(orderId, d) {
+    const id = String(orderId);
+    const n = (this.orderAboard.get(id) || 0) + d;
+    if (n < 0) throw Error(`orderAboard for ${id} went negative`);
+    if (n === 0) this.orderAboard.delete(id);
+    else this.orderAboard.set(id, n);
+  }
+
+  // Park units in a named exception stage with a logged event (never a silent deletion).
+  hold(stage, entry) {
+    this.holds[stage].push({ ...entry, since: this.simTime });
+    this.bus.logEvent({
+      simTime: this.simTime,
+      type: "units.held",
+      layer: "physical",
+      entityType: "exception",
+      entityId: entry.orderId || entry.skuKey || stage,
+      actorId: "SUP1",
+      detail: `${entry.units} pair(s) -> ${stage}: ${entry.reason}`,
+    });
+  }
+
+  makeStop(cell, orderId) {
+    return {
+      loc: cell.loc,
+      slot: { x: cell.loc.sx, y: cell.loc.level === 1 ? 0.65 : 1.75 },
+      cell,
+      orderId,
+      aisleZ: this.T.z(cell.loc.aisleY),
+    };
+  }
+
+  // A put-back target for a cancelled pair: its own cell if it has room, else another cell of the same SKU.
+  returnCellFor(cell) {
+    if (cell.qty < cell.max) return cell;
+    const group = this.trueInventory.sku.get(cell.key);
+    if (!group) return null;
+    return group.face.find((c) => c.qty < c.max) || group.reserve.find((c) => c.qty < c.max) || null;
+  }
+
+  // Batch cancel: clear the totes now (each pair back to a rack cell, or to cancelReturnHold if the SKU
+  // has no room), reverse the batch in the WMS, then re-queue every line of the batch as a new pending
+  // batch for the same wave tracker so the orders can still resolve and the wave can complete.
+  cancelPickTrip(p) {
+    const returns = [];
+    const synced = new Set();
+    let boxes = 0;
+    for (const tote of p.allocator.totes) {
+      for (const box of tote.boxes) {
+        boxes++;
+        this.aboardAdd(box.orderId, -1);
+        const cell = this.returnCellFor(box.cell);
+        if (!cell) {
+          this.hold("cancelReturnHold", { units: 1, orderId: box.orderId, skuKey: box.cell.key, phantom: Boolean(box.phantom), reason: `no rack room for ${box.cell.key} after batch cancel` });
+          continue;
+        }
+        cell.qty++;
+        this.trueInventory.levels[cell.loc.level - 1].qty++;
+        this.unitFlow.cancelReturnedToRack++;
+        if (box.phantom) this.unitFlow.cancelReturnedPhantom++;
+        else {
+          this.trueInventory.kpi.picked--;
+          this.trueInventory.kpi.filled--;
+        }
+        synced.add(cell.loc);
+        returns.push({ cell, taskId: box.taskId });
+      }
+    }
+    p.allocator.reset();
+    for (const loc of synced) if (this.callbacks.onStockSync) this.callbacks.onStockSync(loc);
+    this.wms.cmdCancelBatch(p, this.supervisor, p.batchId, returns, this.simTime);
+    for (let r = p.stopCursor; r < p.orderedStops.length; r++) this.releaseReservation(p.orderedStops[r].cell);
+
+    const item = p.pendingItem;
+    const tr = item.tracker;
+    if (tr) tr.pickedLines -= boxes;
+    const stops = [];
+    const pendingKeys = this.pendingReplenishKeys();
+    for (const s of p.orderedStops) {
+      const key = s.cell.key;
+      const cell = this.reserveFace(key);
+      if (cell) {
+        stops.push(this.makeStop(cell, s.orderId));
+        continue;
+      }
+      // No face stock left for the re-pick: the line becomes a wave-level short (no rng draw here).
+      pick(this.trueInventory, null, { key, pendingReplenishKeys: pendingKeys });
+      const retry = planReplenishment(this.trueInventory, key, 1);
+      if (retry) this.enqueueReplenishment(retry);
+      const grp = this.trueInventory.sku.get(key);
+      this.wms.recordWaveShortLine({
+        waveId: item.waveId,
+        soId: s.orderId,
+        skuKey: key,
+        cell: grp && grp.face.length ? grp.face[0] : null,
+        actor: p,
+        supervisor: this.supervisor,
+        simTime: this.simTime,
+        verbalOnly: false,
+        channel: this.orderChannelOf(s.orderId),
+      });
+      if (tr) tr.shortLines++;
+    }
+    if (stops.length) this.pendingBatches.unshift({ ...item, stops });
+    else if (tr) this.finishWaveTrip(tr);
+  }
+
+  // Close out a wave tracker once its last trip is done (unloaded or cancelled with nothing to re-pick).
+  finishWaveTrip(tr) {
+    tr.pendingTrips--;
+    if (tr.pendingTrips > 0) return;
+    this.activeWaves.delete(tr.waveId);
+    this.completedWaves++;
+    this.totalWaveDistance += tr.plannedDistance;
+    this.lastWaveDistance = tr.plannedDistance;
+    this.lastWaveIdeal = tr.idealTime;
+    this.lastWaveActual = tr.actualTime;
+    this.lastWaveInfo = {
+      waveId: tr.waveId,
+      date: tr.date,
+      done: tr.pickedLines + tr.shortLines,
+      total: tr.totalLines,
+      short: tr.shortLines,
+      dist: tr.plannedDistance,
+      ideal: tr.idealTime,
+      actual: tr.actualTime,
     };
   }
 
@@ -572,11 +752,6 @@ class WarehouseSim {
     if (!tr.load) throw Error(`truck ${tr.id} loading without a load record`);
     if (!tr.load.containers.length) tr.load.enteredAt = this.simTime;
     tr.load.containers.push(container);
-  }
-
-  flowAdd(slot, units) {
-    if (slot.units <= 0 || slot.since === null) slot.since = this.simTime;
-    slot.units += units;
   }
 
   // Advance by arbitrary elapsed time using canonical FIXED_DT = 0.25 s ticks (bit-exact browser/headless parity).
@@ -681,18 +856,15 @@ class WarehouseSim {
     const stops = [];
     let shortCount = 0;
 
-    // Pre-register total expected lines per SO in this wave so multi-batch orders stay OPEN until all batches resolve
-    const expectedByOrder = new Map();
+    // Register each order ONCE, the first time it appears in a released wave, with its line count across
+    // every wave, and pin its channel. An order that spans waves stays OPEN until all its lines resolve.
     for (let i = 0; i < lineSkuIds.length; i++) {
-      const oid = orderIds[i];
-      expectedByOrder.set(oid, (expectedByOrder.get(oid) || 0) + 1);
-    }
-    for (const [oid, cnt] of expectedByOrder) {
-      this.wms.registerOrderExpectedLines(oid, cnt, {
-        waveId,
-        channel: this.channelForOrder(oid),
-        simTime: this.simTime,
-      });
+      const oid = String(orderIds[i]);
+      if (this.registeredOrders.has(oid)) continue;
+      this.registeredOrders.add(oid);
+      const ch = this.channelForOrder(oid);
+      this.orderChannel.set(oid, ch);
+      this.wms.registerOrderExpectedLines(oid, this.orderLines.get(oid) || 0, { waveId, channel: ch, simTime: this.simTime });
     }
 
     for (let i = 0; i < lineSkuIds.length; i++) {
@@ -718,18 +890,12 @@ class WarehouseSim {
           supervisor: this.supervisor,
           simTime: this.simTime,
           verbalOnly,
-          channel: this.channelForOrder(orderId),
+          channel: this.orderChannelOf(orderId),
         });
         shortCount++;
         continue;
       }
-      stops.push({
-        loc: cell.loc,
-        slot: { x: cell.loc.sx, y: cell.loc.level === 1 ? 0.65 : 1.75 },
-        cell,
-        orderId,
-        aisleZ: this.T.z(cell.loc.aisleY),
-      });
+      stops.push(this.makeStop(cell, orderId));
     }
 
     const totalLines = lineSkuIds.length;
@@ -1142,7 +1308,8 @@ class WarehouseSim {
           }
         }
       }
-      const { waveId, totalLines, shortCount, tracker, stops } = this.pendingBatches.splice(batchIdx, 1)[0];
+      const pendingItem = this.pendingBatches.splice(batchIdx, 1)[0];
+      const { waveId, totalLines, shortCount, tracker, stops } = pendingItem;
       const drop = this.traffic.packingQueueSpot(p.index % this.packStationCount);
       const route = planWaveRoute(stops, this.supportPoints, this.T, this.io, { x: drop.x, z: drop.z });
 
@@ -1190,7 +1357,7 @@ class WarehouseSim {
         actor: p,
         supervisor: this.supervisor,
         simTime: this.simTime,
-        channelForOrder: (oid) => this.channelForOrder(oid),
+        channelForOrder: (oid) => this.orderChannelOf(oid),
       });
 
       const scaleFrac = Math.min(1, Math.max(0.4, route.orderedStops.length / 18));
@@ -1256,12 +1423,9 @@ class WarehouseSim {
       p.resequencedCount = 0;
       p.firstAisleId = firstAisleId;
       p.routeVersion = (p.routeVersion || 0) + 1;
-      // ledger sink cancelledTrolleyCleared: assignBatch resets the totes, so pairs left aboard after a
-      // batch cancel (their cell was full, see the cancel block in stepPickers) vanish here.
-      const leftAboard = this.unitFlow.trolley[p.index];
-      this.unitFlow.sinks.cancelledTrolleyCleared += leftAboard.units;
-      leftAboard.units = 0;
-      leftAboard.since = null;
+      p.pendingItem = pendingItem; // kept so a batch cancel can re-queue the same lines for this tracker
+      // assignBatch resets the totes; they must be empty here (unload and batch cancel both clear them).
+      if (p.allocator.totalBoxes) throw Error(`${p.id} starts a batch with ${p.allocator.totalBoxes} pairs aboard`);
       p.allocator.assignBatch(route.orderedStops);
       p.idealDuration = setupSec + totalRouteDist / walkBase + route.orderedStops.length * avgStopSec + unloadEst;
       p.actualDuration = 0;
@@ -1403,23 +1567,21 @@ class WarehouseSim {
             this.incomingReserved.set(c, Math.max(0, prevRes - item.qty));
             const add = Math.min(item.qty, c.max - c.qty);
             if (add > 0) {
-              // ledger source stagingClampCreated: the clamp would invent pairs if staging were short
-              this.unitFlow.sources.stagingClampCreated += Math.max(0, add - this.stagingUnits);
-              this.stagingUnits = Math.max(0, this.stagingUnits - add);
+              if (add > this.stagingUnits) throw Error(`putaway of ${add} pairs with only ${this.stagingUnits} in staging`);
+              this.stagingUnits -= add;
               c.qty += add;
               this.trueInventory.levels[c.loc.level - 1].qty += add;
               if (c.loc.level <= 2) this.trueInventory.kpi.receivedToFace += add;
               cellsAndAdds.push({ cell: c, add });
               syncedLocs.add(c.loc);
             }
-            // If cell somehow had less room (shouldn't happen due to incomingReserved), adjust received cleanly
+            // If the cell had less room (incomingReserved should prevent it), the excess leaves staging into
+            // the named receivingHold (logged) instead of being discarded.
             if (add < item.qty) {
               const excess = item.qty - add;
-              // ledger sink putawayExcessDiscarded: pairs that did not fit the cell leave staging with no destination
-              this.unitFlow.sources.stagingClampCreated += Math.max(0, excess - this.stagingUnits);
-              this.unitFlow.sinks.putawayExcessDiscarded += excess;
-              this.stagingUnits = Math.max(0, this.stagingUnits - excess);
-              this.trueInventory.kpi.received -= excess;
+              if (excess > this.stagingUnits) throw Error(`putaway excess of ${excess} pairs with only ${this.stagingUnits} in staging`);
+              this.stagingUnits -= excess;
+              this.hold("receivingHold", { units: excess, skuKey: c.key, reason: `cell ${c.loc.id} had no room at putaway` });
             }
           }
           if (cellsAndAdds.length) {
@@ -1865,36 +2027,29 @@ class WarehouseSim {
         }
 
         const peek = p.allocator.peekSlotFor(stop.orderId);
-        p.allocator.placeBox(stop.orderId, "#b5875a", peek.compartmentIndex);
-        // ledger: one box = one pair on the trolley. If pick() removed nothing (empty cell -> shortage),
-        // the box is still placed, so that pair is created from nothing (source phantomPickOnEmptyCell).
-        if (stop.cell.qty === qtyBeforePick) this.unitFlow.sources.phantomPickOnEmptyCell++;
-        this.flowAdd(this.unitFlow.trolley[p.index], 1);
+        const placed = p.allocator.placeBox(stop.orderId, "#b5875a", peek.compartmentIndex);
+        // One tote box = one pair. It carries its order, pick time, source cell and task so a batch cancel
+        // can put it back and the ledger can age it. If pick() removed nothing (empty cell -> shortage),
+        // the box is still placed: that pair is created from nothing (source phantomPickOnEmptyCell).
+        const box = placed.tote.boxes[placed.slotInTote];
+        box.pickedAt = this.simTime;
+        box.cell = stop.cell;
+        box.taskId = taskId;
+        if (stop.cell.qty === qtyBeforePick) {
+          box.phantom = true;
+          this.unitFlow.sources.phantomPickOnEmptyCell++;
+        }
+        this.aboardAdd(stop.orderId, 1);
         p.pickedCells.push(stop.cell);
         if (p.tracker) p.tracker.pickedLines++;
         if (this.callbacks.onPickerPickComplete) this.callbacks.onPickerPickComplete(p, stop, peek.compartmentIndex);
         p.stopCursor++;
         p.step++;
 
-        // Rare mid-wave batch cancel/revert: physically return picked units to shelves
+        // Rare mid-wave batch cancel/revert: the totes are cleared now (pairs back to the racks) and the
+        // batch's lines are re-queued for the same wave tracker (see cancelPickTrip).
         if (this.config.enabled && p.stopCursor === 2 && p.orderedStops.length > 4 && this.rng() < (this.config.batchCancelProb || 0)) {
-          const synced = new Set();
-          for (const rc of p.pickedCells) {
-            if (rc.qty < rc.max) {
-              rc.qty++;
-              this.unitFlow.trolley[p.index].units--; // ledger: trolley -> racks
-              this.unitFlow.cancelReturnedToRack++;
-              this.trueInventory.levels[rc.loc.level - 1].qty++;
-              this.trueInventory.kpi.picked--;
-              this.trueInventory.kpi.filled--;
-              synced.add(rc.loc);
-            }
-          }
-          for (const loc of synced) if (this.callbacks.onStockSync) this.callbacks.onStockSync(loc);
-          this.wms.cmdCancelBatch(p, this.supervisor, p.batchId, p.pickedCells, this.simTime);
-          for (let r = p.stopCursor; r < p.orderedStops.length; r++) {
-            this.releaseReservation(p.orderedStops[r].cell);
-          }
+          this.cancelPickTrip(p);
           this.traffic.releaseAgent(p.id);
           this.trolleysInUse = Math.max(0, this.trolleysInUse - 1);
           const hasMore = this.pendingBatches.length > 0 ||
@@ -1963,8 +2118,8 @@ class WarehouseSim {
 
         let box;
         while ((box = p.allocator.popNextBoxByOrder())) {
+          this.aboardAdd(box.orderId, -1);
           this.enqueuePackingBox(box.orderId);
-          this.unitFlow.trolley[p.index].units--; // ledger: trolley -> pack queue
           this.totalUnloadedBoxes++;
           if (this.callbacks.onPickerUnloadBox) this.callbacks.onPickerUnloadBox(p, box.orderId);
         }
@@ -1977,28 +2132,9 @@ class WarehouseSim {
         this.totalActualTime += p.actualDuration;
 
         if (p.tracker) {
-          const tr = p.tracker;
-          tr.pendingTrips--;
-          tr.idealTime += p.idealDuration;
-          tr.actualTime += p.actualDuration;
-          if (tr.pendingTrips <= 0) {
-            this.activeWaves.delete(tr.waveId);
-            this.completedWaves++;
-            this.totalWaveDistance += tr.plannedDistance;
-            this.lastWaveDistance = tr.plannedDistance;
-            this.lastWaveIdeal = tr.idealTime;
-            this.lastWaveActual = tr.actualTime;
-            this.lastWaveInfo = {
-              waveId: tr.waveId,
-              date: tr.date,
-              done: tr.pickedLines + tr.shortLines,
-              total: tr.totalLines,
-              short: tr.shortLines,
-              dist: tr.plannedDistance,
-              ideal: tr.idealTime,
-              actual: tr.actualTime,
-            };
-          }
+          p.tracker.idealTime += p.idealDuration;
+          p.tracker.actualTime += p.actualDuration;
+          this.finishWaveTrip(p.tracker);
         }
 
         const needBreak = this.config.humanVariance && this.simTime >= p.nextBreakAt;
@@ -2156,7 +2292,7 @@ class WarehouseSim {
 
   enqueuePackingBox(orderId) {
     const id = String(orderId || "ORD");
-    const ch = this.channelForOrder(id);
+    const ch = this.orderChannelOf(id);
     const pk = this.packing;
     const map = ch === "ecom" ? pk.ecomQueues : pk.b2bQueues;
     const arr = ch === "ecom" ? pk.ecomOrder : pk.b2bOrder;
@@ -2182,14 +2318,20 @@ class WarehouseSim {
         i--;
         continue;
       }
-      // Sentry rule: partial orders wait in consolidation until SO transitions OPEN -> PICKED across all batches.
+      // Consolidation: an order's pairs wait here until the order is resolved (SO PICKED: every line of
+      // every wave picked or short) and none of its pairs is still aboard a trolley. Only then is it packed.
       const so = this.wms.salesOrders.get(id);
-      if (so && so.status !== SO_STATUS.PICKED && so.status !== SO_STATUS.PACKED) {
-        // If all tasks for this SO are resolved yet pickedQty === 0 (e.g. only line was unrecorded/short),
-        // route physical exception unit out of the active pack queue.
-        if (so.pickedQty === 0 && this.wms.isOrderResolved(so)) {
-          // ledger sink packQueueExceptionDropped: these boxes are deleted from the queue with no destination
-          this.unitFlow.sinks.packQueueExceptionDropped += rec.count;
+      const aboard = this.orderAboard.get(id) || 0;
+      const ready = Boolean(so) && so.status === SO_STATUS.PICKED && aboard === 0;
+      if (!ready) {
+        let reason = null;
+        if (!so) reason = "no sales order";
+        else if (so.status === SO_STATUS.OPEN) {
+          // Resolved with no recorded pick (every line unrecorded or short) but pairs physically here.
+          if (aboard === 0 && so.pickedQty === 0 && this.wms.isOrderResolved(so)) reason = "no recorded pick";
+        } else if (so.status !== SO_STATUS.PICKED) reason = `SO is ${so.status}`;
+        if (reason) {
+          this.hold("exceptionHold", { units: rec.count, orderId: id, reason: `pack queue: ${reason}` });
           map.delete(id);
           arr.splice(i, 1);
           i--;
@@ -2252,6 +2394,10 @@ class WarehouseSim {
         } else {
           const targetCh = st.reassignedTo || st.stationType;
           job = this.pullNextPackingJob(targetCh);
+          // A channel with no station of its own (e.g. after a mid-run orderProfile switch) is drained by
+          // any idle enabled station, so its queued pairs are not stranded.
+          const otherCh = targetCh === "ecom" ? "b2b" : "ecom";
+          if (!job && !this.channelHasStation(otherCh)) job = this.pullNextPackingJob(otherCh);
         }
         if (job) {
           st.activeJob = job;
@@ -2276,15 +2422,26 @@ class WarehouseSim {
       const so = this.wms.salesOrders.get(job.orderId);
       const misPicked = Boolean(so && so.misPicked);
       if (so) so.misPicked = false;
-      this.wms.cmdPackVerify(st, this.supervisor, {
+      // The physical side decides the final carton: no pairs of the order left in consolidation and no
+      // other station still cartonising it (stations of one order may work in parallel).
+      const final = !pk.ecomQueues.has(job.orderId) && !pk.b2bQueues.has(job.orderId) &&
+        !this.packStations.some((o) => o.activeJob && o.activeJob.orderId === job.orderId);
+      const verify = this.wms.cmdPackVerify(st, this.supervisor, {
         soId: job.orderId,
         count: job.count,
         misPicked,
         simTime: this.simTime,
+        final,
       });
 
-      // Route the packed parcel/carton to its omnichannel outbound bay (A, B, or C overflow)
       const carton = { id: `CTN-${++this.handlingSeq}`, orderId: job.orderId, channel: job.channel, units: job.count, packedAt: this.simTime, station: st.id };
+      if (!verify.ok) {
+        // A carton the WMS refuses is stopped at the station: it is never loaded.
+        this.hold("exceptionHold", { units: carton.units, orderId: carton.orderId, cartonId: carton.id, reason: `pack-verify refused (${verify.code})` });
+        continue;
+      }
+      // Route the packed parcel/carton to its omnichannel outbound bay (A, B, or C overflow)
+      this.orderCartonsOpen.set(carton.orderId, (this.orderCartonsOpen.get(carton.orderId) || 0) + 1);
       this.sortToOutbound(carton);
     }
   }
@@ -2358,6 +2515,19 @@ class WarehouseSim {
       const bay = tr === this.outbound.bayA.truck ? "A" : tr === this.outbound.bayB.truck ? "B" : "C";
       if (tr.load) {
         this.outbound.manifests.push({ truckId: tr.id, bay, trip: tr.load.trip, departedAt: this.simTime, containers: tr.load.containers });
+        // An order ships when its last carton has left the building and it is PACKED (all cartonised).
+        const leaving = new Set();
+        for (const c of tr.load.containers) {
+          for (const ctn of c.cartons) {
+            const open = this.orderCartonsOpen.get(ctn.orderId) - 1;
+            if (open > 0) this.orderCartonsOpen.set(ctn.orderId, open);
+            else this.orderCartonsOpen.delete(ctn.orderId);
+            leaving.add(ctn.orderId);
+          }
+        }
+        const shipNow = [...leaving].filter((oid) => !this.orderCartonsOpen.has(oid) &&
+          this.wms.salesOrders.get(oid)?.status === SO_STATUS.PACKED);
+        if (shipNow.length) this.wms.cmdShipFulfill(this.shipper, { orderIds: shipNow, carrier: CARRIER_BY_BAY[bay], simTime: this.simTime });
         tr.load = null;
       }
       this.outbound.trucksDeparted++;
@@ -2397,10 +2567,6 @@ class WarehouseSim {
             bay.cagesLoaded++;
             tr.loadingCount++;
             this.loadOnTruck(tr, cage);
-            const orders = this.ordersOf(cage);
-            if (orders.length) {
-              this.wms.cmdShipFulfill(this.shipper, { orderIds: orders, carrier: "PARCEL-CARRIER-A", simTime: this.simTime });
-            }
           }
           if (!bay.readyCages.length && (!due || bay.parcelsInCage === 0)) {
             this.releaseTruck(bay);
@@ -2466,12 +2632,8 @@ class WarehouseSim {
               bay.palletsLoaded++;
               this.packing.palletsShipped++;
               tr.loadedThisTrip++;
-              const orders = this.ordersOf(sh.load);
               if (sh.load) this.loadOnTruck(tr, sh.load);
               sh.load = null;
-              if (orders.length) {
-                this.wms.cmdShipFulfill(this.shipper, { orderIds: orders, carrier: "STORE-CARRIER-B", simTime: this.simTime });
-              }
               sh.phase = "return";
               sh.path = [{x:build.x, z:sh.z}, build];
               sh.pathIdx = 0;
@@ -2502,13 +2664,9 @@ class WarehouseSim {
         tr.elapsed += dt;
         if (tr.elapsed >= 10.0) {
           const lot = bay.lot;
-          const orders = this.ordersOf(lot);
           bay.lot = this.newContainer("LOT");
           if (lot.cartons.length) this.loadOnTruck(tr, lot);
           bay.loadsShipped++;
-          if (orders.length) {
-            this.wms.cmdShipFulfill(this.shipper, { orderIds: orders, carrier: "LTL-OVERFLOW-C", simTime: this.simTime });
-          }
           this.releaseTruck(bay);
         }
       } else if (tr.state === "departing") {

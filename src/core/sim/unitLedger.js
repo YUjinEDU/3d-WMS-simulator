@@ -3,16 +3,19 @@
 //
 //   initialStock + received + sources == sum(stages) + sum(sinks)      closure = left - right = 0
 //
-// Stages are read from physical state (rack levels, staging bin, totes, queue records, active jobs,
-// outbound unit slots); sources and sinks are event counters in sim.unitFlow. A pair is counted in
-// exactly one stage. Units on an outbound truck move to "shipped" when the truck reaches "away".
-// docs/architecture.md ("Unit ledger") lists where each transition is counted.
+// Every stage is read from physical state: rack levels, the staging bin, tote boxes, consolidation
+// records, active pack jobs, the outbound handling units (cartons in cages, pallets, lots, truck loads)
+// and the shipped manifests, plus three named exception holds. Sources are event counters in
+// sim.unitFlow. There are no sinks: no path deletes a pair. A pair is counted in exactly one stage.
+// docs/architecture.md ("Unit ledger") lists where each transition happens.
 
 const STAGES = [
   "racks", // trueInventory.levels (all 4 levels, face + reserve)
   "receivingStaging", // sim.stagingUnits
-  "pickerTrolleys", // pairs in totes on any of the 8 pickers (active or not)
-  "packQueue", // packing.ecomQueues + b2bQueues record counts
+  "pickerTrolleys", // tote boxes on any of the 8 pickers (active or not)
+  "cancelReturnHold", // batch-cancelled pairs whose SKU had no rack room (sim.holds)
+  "packQueue", // consolidation: packing.ecomQueues + b2bQueues record counts
+  "exceptionHold", // pack-queue exceptions and refused cartons (sim.holds)
   "packStations", // activeJob.count over all stations (enabled or not)
   "bayA_openCage",
   "bayA_readyCages",
@@ -20,15 +23,16 @@ const STAGES = [
   "bayB_readyPallets", // wrapped, waiting for the shuttle
   "bayB_shuttle",
   "bayC_overflow",
-  "truckA_loaded", // on a docked or departing truck (WMS already SHIPPED at load time)
+  "truckA_loaded", // on a docked or departing truck (the order ships when its last carton departs)
   "truckB_loaded",
   "truckC_loaded",
-  "shipped", // left the building
+  "shipped", // left the building (manifests of departed trucks)
+  "receivingHold", // putaway excess that did not fit its cell (sim.holds)
 ];
-const SOURCES = ["initialStock", "received", "phantomPickOnEmptyCell", "stagingClampCreated"];
-const SINKS = ["putawayExcessDiscarded", "packQueueExceptionDropped", "cancelledTrolleyCleared"];
+const SOURCES = ["initialStock", "received", "phantomPickOnEmptyCell"];
+const SINKS = [];
 
-const sumUnits = (slots) => slots.reduce((n, s) => n + s.units, 0);
+const sumUnits = (entries) => entries.reduce((n, s) => n + s.units, 0);
 const minSince = (list) => {
   let m = null;
   for (const t of list) if (t !== null && t !== undefined && (m === null || t < m)) m = t;
@@ -41,6 +45,9 @@ function unitLedger(sim, { scanCells = false } = {}) {
   const ob = sim.outbound;
   const queueRecs = [...pk.ecomQueues.values(), ...pk.b2bQueues.values()];
   const jobs = sim.packStations.map((st) => st.activeJob).filter(Boolean);
+  const toteBoxes = [];
+  for (const p of sim.pickers) for (const t of p.allocator.totes) for (const b of t.boxes) toteBoxes.push(b);
+  const H = sim.holds;
   // Downstream of the pack station every stage is read from the handling-unit entities.
   const unitsOf = (c) => (c ? c.cartons.reduce((n, x) => n + x.units, 0) : 0);
   const loadUnits = (tr) => (tr.load ? tr.load.containers.reduce((n, c) => n + unitsOf(c), 0) : 0);
@@ -50,8 +57,10 @@ function unitLedger(sim, { scanCells = false } = {}) {
   const stages = {
     racks: sim.trueInventory.levels.reduce((n, l) => n + l.qty, 0),
     receivingStaging: sim.stagingUnits,
-    pickerTrolleys: sumUnits(uf.trolley),
+    pickerTrolleys: toteBoxes.length,
+    cancelReturnHold: sumUnits(H.cancelReturnHold),
     packQueue: queueRecs.reduce((n, r) => n + r.count, 0),
+    exceptionHold: sumUnits(H.exceptionHold),
     packStations: jobs.reduce((n, j) => n + j.count, 0),
     bayA_openCage: unitsOf(ob.bayA.openCage),
     bayA_readyCages: ob.bayA.readyCages.reduce((n, c) => n + unitsOf(c), 0),
@@ -63,14 +72,14 @@ function unitLedger(sim, { scanCells = false } = {}) {
     truckB_loaded: loadUnits(ob.bayB.truck),
     truckC_loaded: loadUnits(ob.bayC.truck),
     shipped: shippedByBay.A + shippedByBay.B + shippedByBay.C,
+    receivingHold: sumUnits(H.receivingHold),
   };
   const sources = {
     initialStock: uf.initialStock,
     received: uf.received,
     phantomPickOnEmptyCell: uf.sources.phantomPickOnEmptyCell,
-    stagingClampCreated: uf.sources.stagingClampCreated,
   };
-  const sinks = { ...uf.sinks };
+  const sinks = {};
 
   const inTotal = SOURCES.reduce((n, k) => n + sources[k], 0);
   const stageTotal = STAGES.reduce((n, k) => n + stages[k], 0);
@@ -81,7 +90,10 @@ function unitLedger(sim, { scanCells = false } = {}) {
   const entered = (list) => minSince(list.filter((c) => c && c.cartons.length).map((c) => c.enteredAt));
   const since = {
     receivingStaging: stages.receivingStaging > 0 ? stagingSince : null,
-    pickerTrolleys: minSince(uf.trolley.filter((s) => s.units > 0).map((s) => s.since)),
+    pickerTrolleys: minSince(toteBoxes.map((b) => b.pickedAt)),
+    cancelReturnHold: minSince(H.cancelReturnHold.map((e) => e.since)),
+    exceptionHold: minSince(H.exceptionHold.map((e) => e.since)),
+    receivingHold: minSince(H.receivingHold.map((e) => e.since)),
     packQueue: minSince(queueRecs.filter((r) => r.count > 0).map((r) => r.since)),
     packStations: minSince(jobs.map((j) => j.since)),
     bayA_openCage: entered([ob.bayA.openCage]),
@@ -105,6 +117,7 @@ function unitLedger(sim, { scanCells = false } = {}) {
     sinks,
     shippedByBay,
     cancelReturnedToRack: uf.cancelReturnedToRack,
+    cancelReturnedPhantom: uf.cancelReturnedPhantom,
     oldestAgeSec,
   };
   // O(cells) cross-check: rack levels must equal the sum over every cell.

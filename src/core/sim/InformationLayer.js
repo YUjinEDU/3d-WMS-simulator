@@ -149,8 +149,20 @@ class InformationLayer {
     return !so.taskIds.some((tid) => this.pickTasks.get(tid)?.status === TASK_STATUS.PENDING);
   }
 
-  // Register expected line count for an SO when a wave is released across one or more trolley batches,
-  // ensuring an SO transitions OPEN -> PICKED only after ALL batches carrying its lines complete.
+  // OPEN -> PICKED once every line of the whole order (all its waves) is picked or short and at least
+  // one unit was picked. Called from every site that can resolve a line (complete-batch, short report,
+  // wave-level short) so an order whose last line resolves outside a batch completion is not left OPEN.
+  _maybePicked(so, simTime) {
+    if (!so || so.status !== SO_STATUS.OPEN || so.pickedQty <= 0 || !this.isOrderResolved(so)) return false;
+    so.status = SO_STATUS.PICKED;
+    so.pickedAt = simTime;
+    this.metrics.ordersPicked++;
+    return true;
+  }
+
+  // Register the order's expected line count. The simulator registers the WHOLE order once, when the
+  // order first appears in a released wave (count = its lines across every wave), so an SO cannot be
+  // PICKED on the lines of its first wave alone.
   registerOrderExpectedLines(soId, count, { waveId, channel = "b2b", simTime = 0 } = {}) {
     const id = String(soId);
     const so = this._ensureSalesOrder(id, { waveId, channel, simTime });
@@ -165,6 +177,7 @@ class InformationLayer {
     so.orderedQty++;
     so.shortQty++;
     so.lines.push({ skuKey, qtyOrdered: 1, qtyPicked: 0, qtyShort: 1 });
+    this._maybePicked(so, simTime);
 
     // Create <soId>-BO backorder in WAITING_STOCK for stock/replenishment shortages (when bin exists)
     if (cell) {
@@ -224,7 +237,7 @@ class InformationLayer {
       const so = this.salesOrders.get(soId);
       if (so) {
         so.orderedQty++;
-        so.lines.push({ skuKey: s.cell.key, qtyOrdered: 1, qtyPicked: 0, qtyShort: 0 });
+        so.lines.push({ skuKey: s.cell.key, qtyOrdered: 1, qtyPicked: 0, qtyShort: 0, taskId: "T-" + (this.ids.task + 1) });
       }
       const taskId = "T-" + (++this.ids.task);
       const task = {
@@ -238,6 +251,7 @@ class InformationLayer {
         qtyPicked: 0,
         status: TASK_STATUS.PENDING,
         sequence: i + 1,
+        lineIndex: so ? so.lines.length - 1 : -1,
       };
       this.pickTasks.set(taskId, task);
       if (so) so.taskIds.push(taskId);
@@ -329,7 +343,11 @@ class InformationLayer {
       task.qtyPicked = qty;
       task.status = TASK_STATUS.PICKED;
       const so = this.salesOrders.get(task.soId);
-      if (so) so.pickedQty += qty;
+      if (so) {
+        so.pickedQty += qty;
+        const line = so.lines[task.lineIndex];
+        if (line) line.qtyPicked = qty;
+      }
     }
     if (cell) this.adjustSystemQty(cell, -qty);
     this.bus.logCommand({
@@ -378,6 +396,9 @@ class InformationLayer {
       if (so) {
         so.pickedQty += qtyFound;
         so.shortQty += Math.max(0, task.qtyRequired - qtyFound);
+        const line = so.lines[task.lineIndex];
+        if (line) { line.qtyPicked = qtyFound; line.qtyShort = Math.max(0, task.qtyRequired - qtyFound); }
+        this._maybePicked(so, simTime);
       }
     }
     if (cell && qtyFound > 0) this.adjustSystemQty(cell, -qtyFound);
@@ -584,13 +605,9 @@ class InformationLayer {
     for (const soId of batch.orderIds) {
       const so = this.salesOrders.get(soId);
       if (!so) continue;
-      // Sentry rule: an SO transitions OPEN -> PICKED only when all of its released lines across
-      // all batches are resolved (no PENDING tasks and picked + short >= orderedQty).
-      if (so.pickedQty > 0 && so.status === SO_STATUS.OPEN && this.isOrderResolved(so)) {
-        so.status = SO_STATUS.PICKED;
-        so.pickedAt = simTime;
-        this.metrics.ordersPicked++;
-      }
+      // Sentry rule: an SO transitions OPEN -> PICKED only when all of its lines are resolved
+      // (no PENDING tasks and picked + short covers the whole order).
+      this._maybePicked(so, simTime);
       if (so.shortQty > 0) {
         const boId = `${soId}-BO`;
         if (!this.backorders.has(boId)) {
@@ -633,20 +650,39 @@ class InformationLayer {
     });
   }
 
-  // Cancel / revert a pick batch: tasks -> SKIPPED / RELEASED, system stock returned when put-back completes.
-  cmdCancelBatch(actor, supervisor, batchId, returnedCells, simTime) {
+  // Cancel / revert a pick batch: tasks -> SKIPPED / RELEASED and every SO contribution of the batch is
+  // reversed (orderedQty, pickedQty, shortQty, line quantities), because the simulator re-queues the
+  // cancelled lines as a new batch whose release adds them again. Queued delayed confirmations of the
+  // batch are dropped (they would otherwise lower system stock for units that went back to the shelf).
+  // returns: [{ cell, taskId }] for units physically put back; system stock is restored only for units
+  // whose pick confirmation had been applied.
+  cmdCancelBatch(actor, supervisor, batchId, returns, simTime) {
     const batch = this.pickBatches.get(batchId);
     if (!batch || batch.status !== BATCH_STATUS.IN_PROGRESS) return;
     batch.status = BATCH_STATUS.CANCELLED;
     this.metrics.batchCancels++;
+    const taskSet = new Set(batch.taskIds);
+    const queued = this.delayedConfirms.get(actor.id);
+    if (queued) this.delayedConfirms.set(actor.id, queued.filter((q) => !taskSet.has(q.taskId)));
+    const appliedPick = new Set();
     for (const tid of batch.taskIds) {
       const t = this.pickTasks.get(tid);
       if (!t) continue;
+      const so = this.salesOrders.get(t.soId);
+      if (so) {
+        so.orderedQty--;
+        if (t.status === TASK_STATUS.PICKED || t.status === TASK_STATUS.SHORT) so.pickedQty -= t.qtyPicked;
+        if (t.status === TASK_STATUS.SHORT) so.shortQty -= Math.max(0, t.qtyRequired - t.qtyPicked);
+        const line = so.lines[t.lineIndex];
+        if (line) { line.cancelled = true; line.qtyOrdered = 0; line.qtyPicked = 0; line.qtyShort = 0; }
+      }
+      if (t.status === TASK_STATUS.PICKED && t.qtyPicked > 0) appliedPick.add(tid);
       t.status = t.status === TASK_STATUS.PICKED ? TASK_STATUS.RELEASED : TASK_STATUS.SKIPPED;
     }
-    for (const cell of returnedCells) {
-      this.adjustSystemQty(cell, 1);
+    for (const r of returns) {
+      if (appliedPick.has(r.taskId)) this.adjustSystemQty(r.cell, 1);
     }
+    const returnedCells = returns;
     this.bus.recordSupervisorIntervention(
       simTime,
       supervisor.id,
@@ -783,7 +819,9 @@ class InformationLayer {
   }
 
   // Packing PC verify & complete: catches physical mis-picks, transitions SO -> PACKED.
-  cmdPackVerify(packer, supervisor, { soId, count, misPicked = false, simTime }) {
+  // One call per carton. Cartons are accepted while the SO is PICKED; final = this carton completes the
+  // order's cartonisation (the simulator knows physically), which moves the SO to PACKED.
+  cmdPackVerify(packer, supervisor, { soId, count, misPicked = false, simTime, final = true }) {
     const so = this.salesOrders.get(String(soId));
     if (misPicked) {
       this.metrics.misPicksCaught++;
@@ -810,8 +848,9 @@ class InformationLayer {
       });
     }
     if (so) {
-      // Sentry rule: pack-verify requires SO to be PICKED (or already PACKED for additional cartons of a multi-carton order).
-      if (so.status !== SO_STATUS.PICKED && so.status !== SO_STATUS.PACKED) {
+      // Sentry rule: pack-verify requires SO to be PICKED. Simulator addition: an order is cartonised in
+      // several cartons while it stays PICKED; the final carton moves it to PACKED (docs/wms-process-reference.md).
+      if (so.status !== SO_STATUS.PICKED) {
         this.bus.counters.commandErrors++;
         this.bus.logEvent({
           simTime,
@@ -826,7 +865,7 @@ class InformationLayer {
         return { ok: false, code: "NOT_PICKED", status: so.status };
       }
       so.packedQty += count;
-      if (so.status === SO_STATUS.PICKED) {
+      if (final) {
         so.status = SO_STATUS.PACKED;
         so.packedAt = simTime;
         this.metrics.ordersPacked++;
@@ -842,6 +881,7 @@ class InformationLayer {
       deviceId: packer.deviceId,
       detail: `SO #${soId} verified & packed (${count} boxes)`,
     });
+    return { ok: true, status: so ? so.status : null };
   }
 
   // Ship fulfill: PACKED -> SHIPPED, records order cycle time & on-time SLA compliance.
