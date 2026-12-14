@@ -64,6 +64,7 @@ class TrafficGrid {
     this.agentCurrentCell = new Map(); // agentId -> cellKey
     this.aisles = new Map(); // aisleId -> { pickers: Set, dir: -1|0|1, mode: "idle"|"traverse"|"uturn", forklift: null|id, forkliftWaiters: Set }
     this.tables = new Map();
+    this.packTables = Array.from({length:3}, (_,i) => ({x:this.zone.x0+1.6+i*2.6, z:this.zone.z0+1.2}));
     this.queues = new Map(); // queueName -> agentId[]
     this.waitState = new Map(); // agentId -> { blockedBy, blockedFor, reason, backoffTimer, x, z, isPicking }
     this.agentStats = new Map(); // agentId -> { walkTime, pickTime, waitTime, blockedEvents, isBlocked, reason }
@@ -443,10 +444,10 @@ class TrafficGrid {
   queueIndex(queueName, agentId) {
     const q = this.queues.get(queueName);
     const i = q ? q.indexOf(agentId) : -1;
-    if (queueName !== "packing" || i < 0 || i >= 3) return i;
+    if (queueName !== "packing" || i < 0 || i >= this.packTables.length) return i;
     if (!this.tables.has(agentId)) {
       const taken = new Set(this.tables.values());
-      this.tables.set(agentId, [0,1,2].find(n => !taken.has(n)));
+      this.tables.set(agentId, this.packTables.findIndex((_,n) => !taken.has(n)));
     }
     return this.tables.get(agentId);
   }
@@ -462,23 +463,14 @@ class TrafficGrid {
 
   packingQueueSpot(slotIndex) {
     const z = this.zone;
-    if (slotIndex < 3) {
-      return {
-        x: z.x0 + 1.6 + slotIndex * 2.6,
-        z: z.z0 - 0.55,
-        tableX: z.x0 + 1.6 + slotIndex * 2.6,
-        tableZ: z.z0 + 1.2,
-        isActiveSlot: true,
-      };
+    const table = this.packTables[slotIndex];
+    if (table) {
+      return { x: table.x, z: table.z - 1.75, tableX: table.x, tableZ: table.z, isActiveSlot: true };
     }
-    // Waiting queue line neatly behind the packing slots on the open south apron (never overlapping racks)
-    const offset = queueSpot(slotIndex - 3);
+    const offset = queueSpot(slotIndex - this.packTables.length);
     return {
-      x: z.x0 + 1.2 + offset.x,
-      z: z.z0 - 2.6 + offset.z,
-      tableX: z.x0 + 1.6,
-      tableZ: z.z0 + 1.2,
-      isActiveSlot: false,
+      x: z.x0 + 1.2 + offset.x, z: z.z0 - 2.6 + offset.z,
+      tableX: this.packTables[0].x, tableZ: this.packTables[0].z, isActiveSlot: false,
     };
   }
 

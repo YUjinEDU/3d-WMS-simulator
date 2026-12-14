@@ -114,13 +114,17 @@ export function buildBuilding({ bounds, bays, io, aisleSigns, cad }) {
   floor.receiveShadow = true;
   group.add(floor);
 
-  // ---------- walls (single-sided, facing inwards: from outside the camera looks straight in) ----------
+  // Dock door Z centres from CAD (needed here so the east wall leaves real openings at Bays A/B/C)
+  const doorZs = cad && cad.dockDoors && cad.dockDoors.length
+    ? cad.dockDoors.map((d) => -d.y).sort((a, b) => a - b)
+    : [0.165, 0.255, 0.346].map((f) => B.north + BD * f);
+
+  // ---------- walls (north/south/west single-sided inward; east wall has real openings at Bays A/B/C) ----------
   const wallTex = wallPanelTexture();
   const walls = [
     { len: BW, x: cx, z: B.north, ry: 0 },
     { len: BW, x: cx, z: B.south, ry: Math.PI },
     { len: BD, x: B.west, z: cz, ry: Math.PI / 2 },
-    { len: BD, x: B.east, z: cz, ry: -Math.PI / 2 },
   ];
   walls.forEach((w) => {
     const wall = new Mesh(new PlaneGeometry(w.len, H), lambert(0xffffff, { map: texClone(wallTex, w.len / 4, H / 4) }));
@@ -130,6 +134,42 @@ export function buildBuilding({ bounds, bays, io, aisleSigns, cad }) {
     const nx = Math.sin(w.ry) * 0.02, nz = Math.cos(w.ry) * 0.02;
     place(group, plinth, w.x + nx, 0.5, w.z + nz, w.ry);
   });
+
+  // East dock wall: solid 0.16 m panels between & above the 3.2 x 3.65 m dock doors so open bays show real trailers
+  const eastPanels = [];
+  const eastPlinths = [];
+  const doorHalfW = 1.65;
+  const doorTop = 3.70;
+  let zCursor = B.north;
+  for (const dz of doorZs) {
+    const zStart = Math.max(zCursor, dz - doorHalfW);
+    if (zStart - zCursor > 0.1) {
+      const span = zStart - zCursor;
+      const mz = (zCursor + zStart) / 2;
+      eastPanels.push({ x: B.east + 0.06, y: H / 2, z: mz, sx: 0.14, sy: H, sz: span });
+      eastPlinths.push({ x: B.east - 0.02, y: 0.5, z: mz, sx: 0.04, sy: 1.0, sz: span });
+    }
+    // Header panel above the open dock doorway
+    eastPanels.push({ x: B.east + 0.06, y: (doorTop + H) / 2, z: dz, sx: 0.14, sy: H - doorTop, sz: doorHalfW * 2 });
+    zCursor = dz + doorHalfW;
+  }
+  if (B.south - zCursor > 0.1) {
+    const span = B.south - zCursor;
+    const mz = (zCursor + B.south) / 2;
+    eastPanels.push({ x: B.east + 0.06, y: H / 2, z: mz, sx: 0.14, sy: H, sz: span });
+    eastPlinths.push({ x: B.east - 0.02, y: 0.5, z: mz, sx: 0.04, sy: 1.0, sz: span });
+  }
+  group.add(instancedBoxes(lambert(0xd6dadf), eastPanels, { cast: false, receive: true }));
+  group.add(instancedBoxes(lambert(0x8e9296), eastPlinths, { cast: false, receive: true }));
+
+  // Exterior concrete truck loading apron east of the dock wall (y = -1.22 matches trailer tires under dock floor y = 0)
+  const apronW = 28;
+  const apronGeo = new PlaneGeometry(apronW, BD);
+  apronGeo.rotateX(-Math.PI / 2);
+  const apron = new Mesh(apronGeo, lambert(0xbec4ca));
+  apron.position.set(B.east + apronW / 2, -1.22, cz);
+  apron.receiveShadow = true;
+  group.add(apron);
   colliders.push(aabb(B.west - 1, B.west + 0.4, B.north - 1, B.south + 1), aabb(B.east - 0.4, B.east + 1, B.north - 1, B.south + 1),
     aabb(B.west - 1, B.east + 1, B.north - 1, B.north + 0.4), aabb(B.west - 1, B.east + 1, B.south - 0.4, B.south + 1));
 
@@ -159,10 +199,6 @@ export function buildBuilding({ bounds, bays, io, aisleSigns, cad }) {
   ceiling.add(instancedBoxes(lambert(0x444444), lamps.map((p) => ({ x: p.x, y: (lampY + H) / 2, z: p.z, sx: 0.02, sy: H - lampY, sz: 0.02 })), { cast: false }));
 
   // ---------- structural columns along the walls and in the open east area ----------
-  // Approximate wall fractions from Fig. 3 (door centres 106, 133, 160 on y=57..355).
-  const doorZs = cad && cad.dockDoors && cad.dockDoors.length
-    ? cad.dockDoors.map((d) => -d.y).sort((a, b) => a - b)
-    : [0.165, 0.255, 0.346].map((f) => B.north + BD * f);
   const cols = [];
   for (let x = B.west + 7.6; x < B.east - 1; x += 7.6) { cols.push({ x, z: B.north + 0.25 }); cols.push({ x, z: B.south - 0.25 }); }
   for (let z = B.north + 7.6; z < B.south - 1; z += 7.6) {
@@ -208,11 +244,9 @@ export function buildBuilding({ bounds, bays, io, aisleSigns, cad }) {
   ], { cast: false }));
   // the I/O point itself
   group.add(instancedBoxes(lambert(0x138a8a), [{ x: io.x, y: 0.006, z: io.z, sx: 1.6, sy: 0.004, sz: 1.6 }], { cast: false }));
-  for (let i = 0; i < 3; i++) {
-    const tx = zone.x0 + 1.6 + i * 2.6;
-    place(group, makePackingTable(), tx, 0, zone.z0 + 1.2);
-    colliders.push(aabb(tx - 1.0, tx + 1.0, zone.z0 + 0.7, zone.z0 + 1.7));
-  }
+  // Packing stations (2 E-com + 2 B2B, up to 8 UI-adjustable) are placed dynamically by PackingStation.js
+  // using src/core/footwear/assets/packing.js so their benches, tote queues, and pallets match live sim state.
+  colliders.push(aabb(zone.x0 + 0.8, zone.x1 - 0.4, zone.z0 + 0.7, zone.z0 + 2.0));
   for (let i = 0; i < 6; i++) {
     const tx = zone.x0 + 0.9 + i * 1.25;
     place(group, makeTrolley({ boxes: [0, 4, 9, 0, 14, 2][i], seed: i + 3 }), tx, 0, zone.z1 - 0.8, Math.PI / 2);

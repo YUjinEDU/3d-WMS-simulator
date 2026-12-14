@@ -107,7 +107,7 @@ class Movement {
         if (d < 6) speed = Math.min(speed, .72);
         if (along > 0 && Math.abs(side) < safe && d < 7) {
           signal = true;
-          if (vehicle || b.vx || b.vz) speed = Math.min(speed, Math.max(0, (d-safe)*.75));
+          if (vehicle || Math.hypot(b.vx,b.vz) > .01) speed = Math.min(speed, Math.max(0, (d-safe)*.75));
           if (!vehicle) lane = RIGHT * .52;
           s.ttc = Math.min(s.ttc,t);
         }
@@ -176,6 +176,9 @@ class Movement {
     const target = Math.atan2(uz,ux) + Math.atan(lateral) + bend + spacing;
     if (s.heading == null) s.heading = target;
     const delta = angle(target - s.heading);
+    // Pivot from rest before accelerating into a new vehicle leg. Driving
+    // while facing across a short leg can otherwise orbit the waypoint.
+    if (vehicle && Math.abs(delta) > .18) speed = 0;
     // Brake into the turn, then pivot at walking pace. Budget vector acceleration
     // for rotation first and spend the remainder on tangential acceleration.
     const budget = accel*dt;

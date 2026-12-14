@@ -1,429 +1,392 @@
-// Illustrative order consolidation, cartonization (up to 6 shoe boxes per shipping carton,
-// matching the paper's large box), outbound palletization, stretch-wrapping, and dock dispatch.
-// Note: CAD layout has no packing benches; this area is an illustrative visual workflow driven by
-// real Customer_Order.csv wave order groupings.
-import {
-  BoxGeometry, Color, CylinderGeometry, Group, InstancedMesh, Matrix4,
-  Mesh, MeshLambertMaterial, MeshPhongMaterial, Vector3,
-} from "three";
-import { LARGE_BOX, SMALL_PER_LARGE } from "./layout";
+// 3D View for Phase 6C multi-packer stations (E-com parcel + B2B store carton),
+// physical Receiving Staging pallets, Bay A parcel roll cages, Bay B store pallet build/wrap/shuttle,
+// and Bay A/B/C carrier trucks & trailers. Pure renderer driven strictly by WarehouseSim state;
+// all equipment models come from src/core/footwear/assets/ (all illustrative except CAD dock positions).
+import { BoxGeometry, Color, Group, InstancedMesh, Matrix4, MeshLambertMaterial, Vector3 } from "three";
 import { createHumanPicker } from "./human";
 import { cardboardTexture } from "./textures";
-import { instancedBoxes } from "./util3d";
+import {
+  makeEcomPackStation,
+  makeB2BCartonStation,
+  makeRollCage,
+  makePalletBuild,
+  makeStretchWrap,
+  makeElectricPalletJack,
+  makeTrailer,
+  dockPositions,
+  alignTrailerToDock,
+  palletParts,
+  Kit,
+} from "./assets";
 
-const CARTONS_PER_PALLET = 8; // 2 layers x 4 large shipping cartons (up to 48 pairs)
-const MAX_WAITING_VISUAL = 144;
-const SHOE_BOX = { w: 0.34, h: 0.145, d: 0.27 };
-const shoeGeo = new BoxGeometry(SHOE_BOX.w, SHOE_BOX.h, SHOE_BOX.d);
-const cartonGeo = new BoxGeometry(0.58, 0.40, 0.48); // fits 2x2 cleanly on 1.2 x 1.0 m pallet
+const MAX_STAGING_VISUAL = 12;
 const tmpMat = new Matrix4();
 const tmpCol = new Color();
 
-// Lightweight dynamic electric pallet shuttle (3 instanced draw calls, dedicated materials)
-function createDispatchShuttle() {
-  const g = new Group();
-  const bodyItems = [
-    { x: 0, y: 0.28, z: 0.62, sx: 0.72, sy: 0.48, sz: 0.56 },
-    { x: -0.22, y: 0.08, z: -0.18, sx: 0.16, sy: 0.07, sz: 1.18 },
-    { x: 0.22, y: 0.08, z: -0.18, sx: 0.16, sy: 0.07, sz: 1.18 },
-  ];
-  const darkItems = [
-    { x: 0, y: 0.78, z: 0.80, sx: 0.07, sy: 0.76, sz: 0.07 },
-    { x: 0, y: 1.15, z: 0.80, sx: 0.42, sy: 0.06, sz: 0.09 },
-    { x: 0, y: 0.68, z: 0.42, sx: 0.74, sy: 0.48, sz: 0.05 }, // load backrest
-  ];
-  const wheelGeo = new CylinderGeometry(0.09, 0.09, 0.08, 12);
-  wheelGeo.rotateZ(Math.PI / 2);
-  const wheels = [
-    { x: -0.28, y: 0.09, z: 0.62, sx: 1, sy: 1, sz: 1 },
-    { x: 0.28, y: 0.09, z: 0.62, sx: 1, sy: 1, sz: 1 },
-  ];
-  g.add(instancedBoxes(new MeshLambertMaterial({ color: 0xe67618 }), bodyItems));
-  g.add(instancedBoxes(new MeshLambertMaterial({ color: 0x222830 }), darkItems));
-  g.add(instancedBoxes(new MeshLambertMaterial({ color: 0x161616 }), wheels, { geometry: wheelGeo }));
-  return g;
-}
-
-// Lightweight dynamic wooden pallet (1 instanced draw call, dedicated material)
-function createDynamicPallet() {
-  const items = [];
-  for (let i = 0; i < 5; i++) items.push({ x: 0, y: 0.133, z: -0.43 + i * 0.215, sx: 1.2, sy: 0.022, sz: 0.13 });
-  for (const x of [-0.55, 0, 0.55]) items.push({ x, y: 0.083, z: 0, sx: 0.1, sy: 0.078, sz: 1.0 });
-  for (const z of [-0.43, 0, 0.43]) items.push({ x: 0, y: 0.033, z, sx: 1.2, sy: 0.022, sz: 0.13 });
-  return instancedBoxes(new MeshLambertMaterial({ color: 0xb48c5c }), items);
-}
-
 export default class PackingStation {
-  constructor(sim, { onPackOrder = null, onShipPallet = null } = {}) {
-    this.sim = sim;
-    this.onPackOrder = onPackOrder;
-    this.onShipPallet = onShipPallet;
-    const z = sim.building.zone;
-    const B = sim.building.bounds;
-    const bayBZ = sim.building.doorZs[1] !== undefined ? sim.building.doorZs[1] : sim.building.doorZs[0];
-
-    // 3 packing workstations from building.js
-    this.tables = [0, 1, 2].map((i) => ({
-      index: i,
-      x: z.x0 + 1.6 + i * 2.6,
-      z: z.z0 + 1.2,
-      workY: 0.92,
-      boxes: [],
-    }));
-
-    // Dynamic outbound staging pallet sits in Shipping Bay B's open staging slot (lane=0, j=1 -> fill===4 in building.js)
-    this.palletBuildPos = new Vector3(B.east - 5.7, 0, bayBZ - 0.8);
-    this.dockDropPos = new Vector3(B.east - 1.4, 0, bayBZ);
-    this.dockDoor = sim.building.group.getObjectByName("dock-B");
-
+  constructor(w) {
+    this.w = w;
     this.group = new Group();
-    sim.scene.add(this.group);
+    w.scene.add(this.group);
 
-    // 1. Instanced waiting shoe boxes accumulated across all 3 packing tables (1 draw call)
-    this.waitingMesh = new InstancedMesh(
-      shoeGeo,
+    const B = w.building.bounds;
+    const docks = dockPositions(w.meta.cad, B);
+    this.dockA = docks[0] || { letter: "A", x: B.east, z: w.building.doorZs[0] };
+    this.dockB = docks[1] || { letter: "B", x: B.east, z: w.building.doorZs[1] };
+    this.dockC = docks[2] || { letter: "C", x: B.east, z: w.building.doorZs[2] };
+
+    this.doorA = w.building.group.getObjectByName("dock-A");
+    this.doorB = w.building.group.getObjectByName("dock-B");
+    this.doorC = w.building.group.getObjectByName("dock-C");
+
+    this.palletBuildPos = new Vector3(B.east - 5.7, 0, this.dockB.z - 0.8);
+    this.dockBDropPos = new Vector3(B.east - 1.5, 0, this.dockB.z);
+
+    // 1. Multi-packer stations (lazily populated; default 4: 2 E-com + 2 B2B)
+    this.stationViews = []; // { index, type, asset, human, group }
+
+    // 2. Receiving Staging dynamic pallets (2 shared instanced meshes -> 0 draw calls when empty!)
+    const palGeo = palletParts(new Kit()).geometry();
+    this.stagingPalletMesh = new InstancedMesh(
+      palGeo,
+      new MeshLambertMaterial({ color: 0xffffff, vertexColors: true }),
+      MAX_STAGING_VISUAL
+    );
+    this.stagingPalletMesh.setColorAt(0, new Color(0xffffff));
+    this.stagingPalletMesh.count = 0;
+    this.stagingPalletMesh.frustumCulled = false;
+
+    this.stagingCargoMesh = new InstancedMesh(
+      new BoxGeometry(1.12, 0.92, 0.94),
       new MeshLambertMaterial({ map: cardboardTexture() }),
-      MAX_WAITING_VISUAL
+      MAX_STAGING_VISUAL
     );
-    this.waitingMesh.setColorAt(0, new Color(0xffffff));
-    this.waitingMesh.count = 0;
-    this.waitingMesh.castShadow = true;
-    this.waitingMesh.receiveShadow = true;
-    this.waitingMesh.frustumCulled = false;
-    this.group.add(this.waitingMesh);
+    this.stagingCargoMesh.setColorAt(0, new Color(0xb88b58));
+    this.stagingCargoMesh.count = 0;
+    this.stagingCargoMesh.castShadow = true;
+    this.stagingCargoMesh.receiveShadow = true;
+    this.stagingCargoMesh.frustumCulled = false;
+    this.group.add(this.stagingPalletMesh, this.stagingCargoMesh);
 
-    // 2. Packer human figure (reuses human.js SkinnedMesh, 1 draw call)
-    this.packer = createHumanPicker(2);
-    this.packerRig = new Group();
-    this.packerRig.add(this.packer.group);
-    this.packerRig.position.set(this.tables[1].x, 0, z.z0 + 1.98);
-    this.packerRig.rotation.y = Math.PI / 2; // faces -Z toward packing table
-    this.group.add(this.packerRig);
+    // 3. Bay A Parcel Roll Cages (2x assets/outbound.makeRollCage, synced live to outbound.bayA)
+    this.cagesA = [0, 1].map((idx) => {
+      const cage = makeRollCage({ seed: 3 + idx * 7 });
+      cage.setCount(0);
+      cage.group.position.set(B.east - 4.0 - idx * 1.7, 0, this.dockA.z + 0.85);
+      cage.group.rotation.y = Math.PI / 2; // open front facing west toward packers
+      this.group.add(cage.group);
+      return cage;
+    });
 
-    // 3. Active shipping carton being packed & labeled on table (1 draw call)
-    this.activeCarton = new Mesh(
-      new BoxGeometry(LARGE_BOX.d * 0.75, LARGE_BOX.h * 0.82, LARGE_BOX.w * 0.62),
-      new MeshLambertMaterial({ color: 0xb88b58, map: cardboardTexture() })
-    );
-    this.activeCarton.castShadow = true;
-    this.activeCarton.visible = false;
-    this.group.add(this.activeCarton);
-
-    // 4. Outbound dynamic pallet group (moves with shuttle when full & wrapped)
+    // 4. Bay B Store Pallet Build + Stretch Wrap + Electric Pallet Jack Shuttle
     this.palletGroup = new Group();
     this.palletGroup.position.copy(this.palletBuildPos);
     this.palletGroup.rotation.y = Math.PI / 2;
-    this.palletGroup.add(createDynamicPallet());
-
-    this.palletCartons = new InstancedMesh(
-      cartonGeo,
-      new MeshLambertMaterial({ color: 0xb88b58, map: cardboardTexture() }),
-      CARTONS_PER_PALLET
-    );
-    this.palletCartons.setColorAt(0, new Color(0xb88b58));
-    this.palletCartons.count = 0;
-    this.palletCartons.castShadow = true;
-    this.palletCartons.receiveShadow = true;
-    this.palletCartons.frustumCulled = false;
-    this.palletGroup.add(this.palletCartons);
-
-    this.palletWrap = new Mesh(
-      new BoxGeometry(1.24, 0.86, 1.04),
-      new MeshPhongMaterial({ color: 0xffffff, transparent: true, opacity: 0.28, shininess: 95, depthWrite: false })
-    );
-    this.palletWrap.position.set(0, 0.144 + 0.43, 0);
-    this.palletWrap.visible = false;
-    this.palletGroup.add(this.palletWrap);
+    this.palletBuild = makePalletBuild({ layers: 2, seed: 7 });
+    this.palletBuild.setCount(0);
+    this.stretchWrap = makeStretchWrap({ machine: false, height: 0.72 });
+    this.stretchWrap.setProgress(0);
+    this.palletGroup.add(this.palletBuild.group, this.stretchWrap.group);
     this.group.add(this.palletGroup);
 
-    // 5. Animated outbound dispatch shuttle (moves wrapped full pallet to Shipping Bay B dock door)
-    this.shuttle = createDispatchShuttle();
-    this.shuttle.visible = false;
-    this.group.add(this.shuttle);
+    this.shuttle = makeElectricPalletJack();
+    this.shuttle.group.visible = false;
+    this.group.add(this.shuttle.group);
 
-    this.reset();
-  }
+    // 5. Dock Trailers / Trucks (hidden when state === "away" -> 0 draw calls at idle overview!)
+    this.truckA = makeTrailer({ type: "box", tractor: true, seed: 11 });
+    alignTrailerToDock(this.truckA, this.dockA, { gap: 0.15 });
+    this.truckA.group.visible = false;
+    this.group.add(this.truckA.group);
 
-  reset() {
-    this.tables.forEach((t) => { t.boxes = []; });
-    this.orderQueues = new Map(); // orderId -> { orderId, tableIdx, items: [{ color }] }
-    this.orderOrder = []; // FIFO orderIds
-    this.activeJob = null; // { orderId, tableIdx, count, elapsed, duration }
-    this.packerTargetX = this.tables[1].x;
-    this.packerStride = 0;
-    this.packerRig.position.set(this.tables[1].x, 0, this.sim.building.zone.z0 + 1.98);
-    this.packerRig.rotation.y = Math.PI / 2;
-    this.packer.updatePose({ mode: "idle" });
-    this.activeCarton.visible = false;
+    this.truckB = makeTrailer({ type: "semi", tractor: true, seed: 5 });
+    alignTrailerToDock(this.truckB, this.dockB, { gap: 0.15 });
+    this.truckB.setCutaway(true); // cutaway side so loaded store pallets are clearly visible inside the trailer!
+    this.truckB.group.visible = false;
+    this.group.add(this.truckB.group);
 
+    this.truckC = makeTrailer({ type: "box", tractor: true, seed: 17 });
+    alignTrailerToDock(this.truckC, this.dockC, { gap: 0.15 });
+    this.truckC.group.visible = false;
+    this.group.add(this.truckC.group);
+
+    // Cached summary fields for backward-compatible inspection
     this.waitingBoxes = 0;
     this.cartonsPacked = 0;
     this.cartonsOnPallet = 0;
-    this.palletOrders = new Set();
     this.palletsShipped = 0;
     this.currentOrder = null;
+    this.dispatch = null;
+    this.palletWrap = this.stretchWrap.film;
+  }
 
-    this.palletGroup.visible = true;
+  ensureStations(simCore) {
+    const count = simCore ? simCore.packStationCount : 4;
+    for (let i = 0; i < count; i++) {
+      const st = simCore.packStations[i];
+      const wantType = st.stationType === "ecom" ? "ecom" : "b2b";
+      let view = this.stationViews[i];
+      if (!view || view.type !== wantType) {
+        if (view) this.group.remove(view.group);
+        const asset = wantType === "ecom"
+          ? makeEcomPackStation({ seed: 9 + i * 3 })
+          : makeB2BCartonStation({ seed: 12 + i * 5 });
+        // Start clean with 0 queued/packed items at t=0 so empty instanced meshes cost 0 draw calls
+        asset.setQueue(0);
+        if (wantType === "ecom") {
+          asset.setOnBench(false);
+          asset.setOutgoing(0);
+        } else {
+          asset.setCartonFill(0);
+          asset.setPalletCount(0);
+        }
+        const human = createHumanPicker(i + 2);
+        human.updatePose({ mode: "idle" });
+        asset.packerAnchor.add(human.group);
+        asset.group.position.set(st.x, 0, st.z);
+        this.group.add(asset.group);
+        view = { index: i, type: wantType, asset, human, group: asset.group, pos: new Vector3(st.x, 0, st.z + 0.7) };
+        this.stationViews[i] = view;
+      }
+      view.group.visible = true;
+      view.group.position.set(st.x, 0, st.z);
+      view.pos.set(st.x, 0, st.z + 0.7);
+    }
+    for (let i = count; i < this.stationViews.length; i++) {
+      if (this.stationViews[i]) this.stationViews[i].group.visible = false;
+    }
+  }
+
+  reset(simCore = null) {
+    this.waitingBoxes = 0;
+    this.cartonsPacked = 0;
+    this.cartonsOnPallet = 0;
+    this.palletsShipped = 0;
+    this.currentOrder = null;
+    this.dispatch = null;
+
+    this.stagingPalletMesh.count = 0;
+    this.stagingPalletMesh.instanceMatrix.needsUpdate = true;
+    this.stagingCargoMesh.count = 0;
+    this.stagingCargoMesh.instanceMatrix.needsUpdate = true;
+
+    this.cagesA.forEach((c) => c.setCount(0));
+    this.palletBuild.setCount(0);
+    this.stretchWrap.setProgress(0);
     this.palletGroup.position.copy(this.palletBuildPos);
     this.palletGroup.rotation.y = Math.PI / 2;
-    this.palletCartons.count = 0;
-    this.palletWrap.visible = false;
-    this.dispatch = null; // { phase, t, startPos }
-    this.shuttle.visible = false;
-    if (this.dockDoor) this.dockDoor.visible = true;
+    this.shuttle.group.visible = false;
 
-    this.syncWaitingVisuals();
-    this.syncPalletVisuals();
+    this.truckA.group.visible = false;
+    this.truckB.group.visible = false;
+    this.truckC.group.visible = false;
+    if (this.doorA) this.doorA.visible = true;
+    if (this.doorB) this.doorB.visible = true;
+    if (this.doorC) this.doorC.visible = true;
+
+    if (simCore) this.syncFromSim(simCore, 0, 0);
   }
 
-  // Enqueue an unloaded shoe box from a picker trolley onto its customer order's packing table.
-  receiveBox(color, orderId = "ORD") {
-    const id = String(orderId || "ORD");
-    let rec = this.orderQueues.get(id);
-    if (!rec) {
-      // Assign order to the table with the fewest currently waiting boxes (deterministic tie-break)
-      const tableIdx = this.tables.reduce((best, t, i) => (t.boxes.length < this.tables[best].boxes.length ? i : best), 0);
-      rec = { orderId: id, tableIdx, items: [] };
-      this.orderQueues.set(id, rec);
-      this.orderOrder.push(id);
-    }
-    const item = { color: color.clone(), orderId: id };
-    rec.items.push(item);
-    this.tables[rec.tableIdx].boxes.push(item);
-    this.waitingBoxes++;
-    this.syncWaitingVisuals();
-  }
+  syncFromSim(simCore, simDt = 0, realDt = 0) {
+    if (!simCore) return;
+    this.ensureStations(simCore);
 
-  syncWaitingVisuals() {
-    let n = 0;
-    for (const table of this.tables) {
-      for (let i = 0; i < table.boxes.length && n < MAX_WAITING_VISUAL; i++) {
-        const b = table.boxes[i];
-        let x, y, z;
-        if (i < 18) {
-          // Stacked neatly on the packing tabletop (3 cols x 6 layers along front/center of bench)
-          const col = i % 3;
-          const layer = Math.floor(i / 3);
-          x = table.x + (col - 1) * 0.37;
-          y = table.workY + SHOE_BOX.h / 2 + layer * (SHOE_BOX.h + 0.004);
-          z = table.z + 0.14;
+    const pk = simCore.packing;
+    const ob = simCore.outbound;
+    this.waitingBoxes = pk.waitingBoxes;
+    this.cartonsPacked = pk.cartonsPacked;
+    this.cartonsOnPallet = ob.bayB.cartonsOnPallet;
+    this.palletsShipped = pk.palletsShipped;
+
+    // 1. Update multi-packer stations & human packers
+    let firstActiveOrder = null;
+    const ecomWait = pk.ecomOrder.length;
+    const b2bWait = pk.b2bOrder.length;
+    for (let i = 0; i < simCore.packStationCount; i++) {
+      const st = simCore.packStations[i];
+      const view = this.stationViews[i];
+      if (!view) continue;
+      const job = st.activeJob;
+      if (job) {
+        if (!firstActiveOrder) firstActiveOrder = job.orderId;
+        const frac = Math.min(1, job.elapsed / Math.max(1, job.duration));
+        view.human.updatePose({ mode: "unload", unloadT: job.elapsed * 0.85 });
+        if (view.type === "ecom") {
+          view.asset.setQueue(Math.min(6, Math.max(1, ecomWait)));
+          view.asset.setOnBench(true);
+          view.asset.setOutgoing(Math.min(10, st.ordersPacked % 11));
         } else {
-          // Overflow floor stack right beside/in front of the bench when backlog grows
-          const k = i - 18;
-          const col = k % 4;
-          const layer = Math.floor(k / 4) % 8;
-          x = table.x + (col - 1.5) * 0.37;
-          y = SHOE_BOX.h / 2 + layer * (SHOE_BOX.h + 0.004);
-          z = table.z - 0.62;
+          view.asset.setQueue(Math.min(6, Math.max(1, b2bWait)));
+          view.asset.setCartonFill(Math.max(1, Math.min(6, Math.ceil(frac * job.count))));
+          view.asset.setPalletCount(Math.min(12, ob.bayB.cartonsOnPallet + ob.bayB.wrappedPalletsReady * 8));
         }
-        tmpMat.makeTranslation(x, y, z);
-        this.waitingMesh.setMatrixAt(n, tmpMat);
-        this.waitingMesh.setColorAt(n, tmpCol.copy(b.color));
-        n++;
-      }
-    }
-    this.waitingMesh.count = n;
-    this.waitingMesh.instanceMatrix.needsUpdate = true;
-    if (this.waitingMesh.instanceColor) this.waitingMesh.instanceColor.needsUpdate = true;
-  }
-
-  syncPalletVisuals() {
-    const count = Math.min(CARTONS_PER_PALLET, this.cartonsOnPallet);
-    const colors = [0xb88b58, 0xa77b4f, 0xc49a6c, 0xb0844f];
-    for (let i = 0; i < count; i++) {
-      const layer = Math.floor(i / 4);
-      const slot = i % 4;
-      const cx = -0.30 + (slot % 2) * 0.60;
-      const cz = -0.25 + Math.floor(slot / 2) * 0.50;
-      const cy = 0.144 + 0.20 + layer * 0.41;
-      tmpMat.makeTranslation(cx, cy, cz);
-      this.palletCartons.setMatrixAt(i, tmpMat);
-      this.palletCartons.setColorAt(i, tmpCol.setHex(colors[i % colors.length]));
-    }
-    this.palletCartons.count = count;
-    this.palletCartons.instanceMatrix.needsUpdate = true;
-    if (this.palletCartons.instanceColor) this.palletCartons.instanceColor.needsUpdate = true;
-  }
-
-  startNextPackingJob() {
-    if (this.dispatch && this.cartonsOnPallet >= CARTONS_PER_PALLET) return;
-    while (this.orderOrder.length) {
-      const id = this.orderOrder[0];
-      const rec = this.orderQueues.get(id);
-      if (!rec || !rec.items.length) {
-        this.orderQueues.delete(id);
-        this.orderOrder.shift();
-        continue;
-      }
-      // Pack up to SMALL_PER_LARGE (6) shoe boxes of this customer order into one shipping carton
-      const take = Math.min(SMALL_PER_LARGE, rec.items.length);
-      this.activeJob = {
-        orderId: id,
-        tableIdx: rec.tableIdx,
-        count: take,
-        elapsed: 0,
-        duration: 1.8 + take * 1.35, // slower than multi-picker inflow so backlog visibly accumulates
-      };
-      this.currentOrder = id;
-      this.packerTargetX = this.tables[rec.tableIdx].x;
-      return;
-    }
-    this.currentOrder = null;
-  }
-
-  completePackingJob() {
-    const job = this.activeJob;
-    this.activeJob = null;
-    this.activeCarton.visible = false;
-    const rec = this.orderQueues.get(job.orderId);
-    const table = this.tables[job.tableIdx];
-    let removed = 0;
-    if (rec) {
-      const batch = rec.items.splice(0, job.count);
-      removed = batch.length;
-      const batchSet = new Set(batch);
-      table.boxes = table.boxes.filter((b) => !batchSet.has(b));
-      if (!rec.items.length) {
-        this.orderQueues.delete(job.orderId);
-        const idx = this.orderOrder.indexOf(job.orderId);
-        if (idx >= 0) this.orderOrder.splice(idx, 1);
-      }
-    }
-    this.waitingBoxes = Math.max(0, this.waitingBoxes - removed);
-    this.cartonsPacked++;
-    this.cartonsOnPallet++;
-    this.palletOrders.add(job.orderId);
-    if (this.onPackOrder) this.onPackOrder(job.orderId, removed);
-    this.syncWaitingVisuals();
-    this.syncPalletVisuals();
-
-    // When outbound pallet fills up, stretch-wrap it and dispatch shuttle to Shipping Bay B dock door
-    if (this.cartonsOnPallet >= CARTONS_PER_PALLET && !this.dispatch) {
-      this.palletWrap.visible = true;
-      this.dispatch = { phase: "wrap", elapsed: 0 };
-    }
-  }
-
-  updateDispatch(dt) {
-    if (!this.dispatch) return;
-    const d = this.dispatch;
-    d.elapsed += dt;
-    if (d.phase === "wrap") {
-      if (d.elapsed >= 1.6) {
-        d.phase = "move";
-        d.elapsed = 0;
-        this.shuttle.visible = true;
-        if (this.dockDoor) this.dockDoor.visible = false;
-      }
-      return;
-    }
-    if (d.phase === "move") {
-      const t = Math.min(1, d.elapsed / 5.5);
-      // Smooth L-path from Bay B staging slot to Bay B dock apron
-      const mid = new Vector3(this.palletBuildPos.x, 0, this.dockDropPos.z);
-      if (t < 0.3) {
-        this.palletGroup.position.lerpVectors(this.palletBuildPos, mid, t / 0.3);
-        this.shuttle.rotation.y = this.dockDropPos.z >= this.palletBuildPos.z ? Math.PI : 0;
       } else {
-        this.palletGroup.position.lerpVectors(mid, this.dockDropPos, (t - 0.3) / 0.7);
-        this.shuttle.rotation.y = -Math.PI / 2; // forks facing +X toward dock door
+        view.human.updatePose({ mode: "idle" });
+        if (view.type === "ecom") {
+          view.asset.setQueue(Math.min(6, ecomWait));
+          view.asset.setOnBench(false);
+          view.asset.setOutgoing(Math.min(10, st.ordersPacked % 11));
+        } else {
+          view.asset.setQueue(Math.min(6, b2bWait));
+          view.asset.setCartonFill(0);
+          view.asset.setPalletCount(Math.min(12, ob.bayB.cartonsOnPallet));
+        }
       }
-      this.shuttle.position.copy(this.palletGroup.position);
-      // Place shuttle body behind the pallet along its local +Z axis so forks sit cleanly underneath
-      const ry = this.shuttle.rotation.y;
-      this.shuttle.position.x += Math.sin(ry) * 0.42;
-      this.shuttle.position.z += Math.cos(ry) * 0.42;
-      if (t >= 1) {
-        d.phase = "load";
-        d.elapsed = 0;
+      view.asset.update(simDt);
+    }
+    this.currentOrder = firstActiveOrder;
+
+    // 2. Sync physical Receiving Staging pallets (visible while in QC or ready for FL put-away)
+    const visibleStaging = simCore.stagingPallets.filter((p) => p.status === "qc" || p.status === "ready");
+    let sn = 0;
+    for (let i = 0; i < visibleStaging.length && sn < MAX_STAGING_VISUAL; i++) {
+      const pal = visibleStaging[i];
+      tmpMat.makeTranslation(pal.x, 0, pal.z);
+      this.stagingPalletMesh.setMatrixAt(sn, tmpMat);
+      this.stagingPalletMesh.setColorAt(sn, tmpCol.setHex(0xffffff));
+
+      const cargoH = Math.max(0.45, Math.min(1.15, 0.35 + (pal.totalQty / 36) * 0.75));
+      tmpMat.makeScale(1, cargoH / 0.92, 1).setPosition(pal.x, 0.144 + cargoH / 2, pal.z);
+      this.stagingCargoMesh.setMatrixAt(sn, tmpMat);
+      // Warm amber tint while undergoing QC/LPN inspection; crisp kraft once QC-passed & ready for put-away
+      this.stagingCargoMesh.setColorAt(sn, tmpCol.setHex(pal.status === "qc" ? 0xd99b43 : 0xb88b58));
+      sn++;
+    }
+    this.stagingPalletMesh.count = sn;
+    this.stagingCargoMesh.count = sn;
+    this.stagingPalletMesh.instanceMatrix.needsUpdate = true;
+    this.stagingCargoMesh.instanceMatrix.needsUpdate = true;
+    if (this.stagingPalletMesh.instanceColor) this.stagingPalletMesh.instanceColor.needsUpdate = true;
+    if (this.stagingCargoMesh.instanceColor) this.stagingCargoMesh.instanceColor.needsUpdate = true;
+
+    // 3. Sync Bay A Parcel Roll Cages (12 parcels per cage -> map visually across 48 cage slots)
+    const cageCap = simCore.config.parcelCageCapacity || 12;
+    const readyA = ob.bayA.cagesReady;
+    const curA = ob.bayA.parcelsInCage;
+    // Cage 0 shows first full ready cage (or current filling cage); Cage 1 shows second cage
+    if (readyA >= 1) {
+      this.cagesA[0].setCount(Math.min(this.cagesA[0].capacity, 32));
+      this.cagesA[1].setCount(readyA >= 2 ? 32 : Math.round((curA / cageCap) * 32));
+    } else {
+      this.cagesA[0].setCount(Math.round((curA / cageCap) * 32));
+      this.cagesA[1].setCount(0);
+    }
+
+    // 4. Sync Bay B Store Pallet Build, Stretch Wrap, and Electric Pallet Jack Shuttle
+    const bayB = ob.bayB;
+    const sh = bayB.shuttle;
+    this.dispatch = sh.active ? { phase: sh.phase } : (bayB.wrapping ? { phase: "wrap" } : null);
+    if (sh.active) {
+      const loaded = sh.phase !== "return";
+      this.palletBuild.setCount(loaded ? 8 : 0);
+      this.stretchWrap.setProgress(loaded ? 1 : 0);
+      this.palletGroup.position.set(sh.x, 0.10, sh.z);
+      this.palletGroup.rotation.y = Math.PI / 2;
+      this.shuttle.group.visible = true;
+      this.shuttle.group.position.set(
+        sh.x + Math.sin(sh.heading) * 0.45,
+        0,
+        sh.z + Math.cos(sh.heading) * 0.45
+      );
+      this.shuttle.group.rotation.y = sh.heading;
+      this.shuttle.setLift(loaded ? 1 : 0);
+      this.shuttle.setDriving(sh.phase === "load" ? 0 : 1.3);
+      this.shuttle.update(simDt, realDt);
+    } else {
+      this.shuttle.group.visible = false;
+      this.palletGroup.position.copy(this.palletBuildPos);
+      this.palletGroup.rotation.y = Math.PI / 2;
+      const shownCartons = bayB.wrappedPalletsReady > 0 ? 8 : bayB.cartonsOnPallet;
+      this.palletBuild.setCount(shownCartons);
+      if (bayB.wrappedPalletsReady > 0) {
+        this.stretchWrap.setProgress(1);
+      } else if (bayB.wrapping) {
+        const p = Math.max(0.15, Math.min(1, 1 - bayB.wrapTimer / 90));
+        this.stretchWrap.setProgress(p);
+      } else {
+        this.stretchWrap.setProgress(0);
       }
+    }
+
+    // 5. Sync Dock A, B, C Trailers (aligned to CAD docks; doors open during load/unload; drive +X on departure)
+    this.syncDockTruck(this.truckA, this.dockA, this.doorA, simCore.inboundTruck, ob.bayA.truck, ob.bayA.cagesLoaded);
+    this.syncDockTruck(this.truckB, this.dockB, this.doorB, null, ob.bayB.truck, Math.max(1, ob.bayB.truck.loadedThisTrip));
+    this.syncDockTruck(this.truckC, this.dockC, this.doorC, null, ob.bayC.truck, Math.max(1, ob.bayC.loadsShipped));
+  }
+
+  syncDockTruck(trailer, dock, doorMesh, inboundTr, outboundTr, cargoCount) {
+    // At Dock A, show whichever truck is active (inbound receiving truck OR outbound parcel truck)
+    const activeTr = inboundTr && inboundTr.state !== "away"
+      ? { mode: "inbound", tr: inboundTr }
+      : (outboundTr && outboundTr.state !== "away" ? { mode: "outbound", tr: outboundTr } : null);
+
+    if (!activeTr) {
+      trailer.group.visible = false;
+      if (doorMesh) doorMesh.visible = true;
       return;
     }
-    if (d.phase === "load") {
-      if (d.elapsed >= 1.4) {
-        this.palletsShipped++;
-        if (this.onShipPallet) this.onShipPallet([...this.palletOrders]);
-        this.palletOrders.clear();
-        this.cartonsOnPallet = 0;
-        this.palletWrap.visible = false;
-        this.palletGroup.position.copy(this.palletBuildPos);
-        this.syncPalletVisuals();
-        if (this.dockDoor) this.dockDoor.visible = true;
-        this.shuttle.visible = false;
-        this.dispatch = null;
-      }
+
+    const tr = activeTr.tr;
+    trailer.group.visible = true;
+    const dockX = dock.x + 0.15;
+    // Map sim truck.x (dock.x + 3.2 when docked, greater when docking/departing) to exact dock alignment
+    const offset = Math.max(0, tr.x - (dock.x + 3.2));
+    trailer.group.position.set(dockX + offset, 0, dock.z);
+    trailer.group.rotation.set(0, Math.PI / 2, 0);
+
+    const isAtDock = tr.state === "unloading" || tr.state === "loading";
+    trailer.setDoors(isAtDock ? 1 : 0);
+    if (doorMesh) doorMesh.visible = !isAtDock;
+
+    if (activeTr.mode === "inbound") {
+      const remaining = tr.pendingPallets ? tr.pendingPallets.length : 0;
+      trailer.setPalletCount(Math.min(trailer.capacity, Math.max(0, remaining * 2)));
+    } else {
+      trailer.setPalletCount(Math.min(trailer.capacity, Math.max(0, cargoCount)));
     }
   }
 
-  update(dt) {
-    this.updateDispatch(dt);
-
-    // Move packer smoothly along the packing table row
-    const dx = this.packerTargetX - this.packerRig.position.x;
-    if (Math.abs(dx) > 0.04) {
-      const step = Math.sign(dx) * Math.min(Math.abs(dx), dt * 1.5);
-      this.packerRig.position.x += step;
-      this.packerRig.rotation.y = dx > 0 ? 0 : Math.PI;
-      this.packerStride += Math.abs(step);
-      this.packer.updatePose({ mode: "walk", stride: this.packerStride });
-      return;
+  getPackerAgents(simCore) {
+    if (!simCore) return [];
+    const list = [];
+    for (let i = 0; i < Math.min(simCore.packStationCount, this.stationViews.length); i++) {
+      const st = simCore.packStations[i];
+      const view = this.stationViews[i];
+      if (!view) continue;
+      const typeLabel = st.stationType === "ecom" ? "E-com" : st.stationType === "b2b" ? "B2B" : "Mixed";
+      const job = st.activeJob;
+      const task = job
+        ? `${typeLabel} packing Order #${job.orderId} (${job.count} boxes) · ${st.ordersPacked} done`
+        : `Idle (${typeLabel} station) · ${st.ordersPacked} done`;
+      list.push({
+        id: st.id,
+        label: `Packer ${st.id} (${typeLabel})`,
+        kind: "packer",
+        color: st.stationType === "ecom" ? "#0e8a7d" : "#b45309",
+        pos: view.pos,
+        heading: Math.PI / 2,
+        active: !!job,
+        visible: view.group.visible,
+        statusText: task,
+        object: view.group,
+      });
     }
-
-    this.packerRig.rotation.y = Math.PI / 2; // face north (-Z) toward packing table
-    if (!this.activeJob) {
-      this.startNextPackingJob();
-      if (!this.activeJob) {
-        this.packer.updatePose({ mode: "idle" });
-        this.activeCarton.visible = false;
-        return;
-      }
-    }
-
-    const job = this.activeJob;
-    job.elapsed += dt;
-    const t = Math.min(1, job.elapsed / job.duration);
-    this.packer.updatePose({ mode: "unload", unloadT: job.elapsed * 0.85 });
-
-    const table = this.tables[job.tableIdx];
-    this.activeCarton.visible = true;
-    this.activeCarton.position.set(table.x + 0.52, table.workY + 0.17, table.z - 0.10);
-    const scale = 0.6 + 0.4 * Math.min(1, t * 2);
-    this.activeCarton.scale.set(scale, scale, scale);
-
-    if (t >= 1) {
-      this.completePackingJob();
-    }
+    return list;
   }
 
-  getPackerAgent() {
-    const task = this.activeJob
-      ? `Packing Order #${this.activeJob.orderId} (${this.activeJob.count} boxes) · ${this.waitingBoxes} waiting · ${this.cartonsPacked} cartons`
-      : `Idle at packing · ${this.waitingBoxes} waiting · ${this.cartonsPacked} cartons · ${this.palletsShipped} pallets`;
-    return {
-      id: "PK",
-      label: "Packer PK",
-      kind: "packer",
-      color: "#0e8a7d",
-      pos: this.packerRig.position,
-      heading: this.packerRig.rotation.y,
-      active: this.waitingBoxes > 0 || !!this.activeJob,
-      statusText: task,
-      object: this.packerRig,
-    };
-  }
-
-  getDispatchAgent() {
+  getDispatchAgent(simCore) {
+    const sh = simCore ? simCore.outbound.bayB.shuttle : null;
     return {
       id: "DS",
-      label: "Dispatch Shuttle DS",
+      label: "Dispatch Pallet Jack DS",
       kind: "forklift",
       color: "#e67618",
-      pos: this.shuttle.position,
-      heading: this.shuttle.rotation.y + Math.PI / 2,
-      active: !!this.dispatch && this.shuttle.visible,
-      visible: this.shuttle.visible,
-      statusText: `Shipping wrapped pallet (${CARTONS_PER_PALLET} cartons) to Bay B · ${this.palletsShipped} shipped`,
-      object: this.shuttle,
+      pos: this.shuttle.group.position,
+      heading: this.shuttle.group.rotation.y + Math.PI / 2,
+      active: Boolean(sh && sh.active),
+      visible: this.shuttle.group.visible,
+      statusText: `Loading wrapped store pallet into Bay B trailer · ${this.palletsShipped} shipped`,
+      object: this.shuttle.group,
     };
   }
 }
