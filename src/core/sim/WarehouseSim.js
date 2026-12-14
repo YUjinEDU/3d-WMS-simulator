@@ -2509,7 +2509,8 @@ class WarehouseSim {
     rec.count++;
   }
 
-  pullNextPackingJob(channel) {
+  // `st` is the station that takes the job; its pack time draws from that station's stream (D7).
+  pullNextPackingJob(channel, st) {
     const pk = this.packing;
     const map = channel === "ecom" ? pk.ecomQueues : pk.b2bQueues;
     const arr = channel === "ecom" ? pk.ecomOrder : pk.b2bOrder;
@@ -2550,11 +2551,12 @@ class WarehouseSim {
       }
 
       const rework = Boolean(so && so.misPicked);
+      const packRng = this.streams.get("pack.time", st.id);
       const duration = rework
-        ? sampleTriangular(this.rng, 120, this.config.packTimeRework, 180)
+        ? sampleTriangular(packRng, 120, this.config.packTimeRework, 180)
         : (channel === "ecom"
-          ? sampleTriangular(this.rng, 45, this.config.packTimeSimple, 90)
-          : sampleTriangular(this.rng, 40, 58, 82) + take * 4.5);
+          ? sampleTriangular(packRng, 45, this.config.packTimeSimple, 90)
+          : sampleTriangular(packRng, 40, 58, 82) + take * 4.5);
       return { orderId: id, channel, count: take, elapsed: 0, duration, rework, since: this.simTime };
     }
     return null;
@@ -2594,14 +2596,14 @@ class WarehouseSim {
         if (sup.cartons <= 0) continue; // wait for carton/mailer supply refill
         let job = null;
         if (st.stationType === "mixed") {
-          job = this.pullNextPackingJob("ecom") || this.pullNextPackingJob("b2b");
+          job = this.pullNextPackingJob("ecom", st) || this.pullNextPackingJob("b2b", st);
         } else {
           const targetCh = st.reassignedTo || st.stationType;
-          job = this.pullNextPackingJob(targetCh);
+          job = this.pullNextPackingJob(targetCh, st);
           // A channel with no station of its own (e.g. after a mid-run orderProfile switch) is drained by
           // any idle enabled station, so its queued pairs are not stranded.
           const otherCh = targetCh === "ecom" ? "b2b" : "ecom";
-          if (!job && !this.channelHasStation(otherCh)) job = this.pullNextPackingJob(otherCh);
+          if (!job && !this.channelHasStation(otherCh)) job = this.pullNextPackingJob(otherCh, st);
         }
         if (job) {
           st.activeJob = job;
