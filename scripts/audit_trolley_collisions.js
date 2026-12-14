@@ -17,6 +17,7 @@
 //        [--packers 4] [--forklifts 2] [--realism on|off] [--trace] [--trace-file out.txt] [--trace-stride 4] [--json] [--out file.json]
 //   node scripts/audit_trolley_collisions.js --matrix [--jobs 4] [--trace-stride 4] [--json]   (2 seeds x 2 strategies x 3/6/8 pickers)
 //   (--trace-stride thins the non-screenshot trace windows; the screenshot window is always tick-by-tick)
+//   node scripts/audit_trolley_collisions.js --gate [--hours 4] [--jobs 4]   (reduced matrix; exits 1 if any trolley-rack or body-rack overlap, sim pose or rendered)
 //   node scripts/audit_trolley_collisions.js --selftest | --verify-passive
 
 const fs = require("fs");
@@ -25,6 +26,7 @@ const os = require("os");
 const { spawn } = require("child_process");
 const { WarehouseSim, FIXED_DT, buildHeadlessLayout } = require("../src/core/sim");
 const RC = require("../src/core/sim/movement/rackClearance");
+const RP = require("../src/core/footwear/renderPose");
 const { CORRIDOR_HALF_W } = require("../src/core/footwear/TrafficGrid");
 
 // ------------------------------------------------------------------------------------------------ args
@@ -215,6 +217,37 @@ function buildSim(cfg, data, extra) {
   });
 }
 
+// Emulation of Picking.syncFromSim for one active picker at interpolation fraction `alpha`.
+// `r` is a picker record: { x, z, prevX, prevZ, heading, prevHeading, moving, src, tr:{x,z,h,parked}, prevTr }.
+// The body lerp, the fallback branches and the three.js conversion are ported here; the trolley interpolation
+// is the renderer's own function (src/core/footwear/renderPose.js). legacy=true reproduces the pre-fix
+// renderer (straight position lerp plus shortest-arc heading, no clearance check).
+function emulateRender(r, alpha, gridRacks, legacy = false, onBackoff = null) {
+  const bp = r.moving ? (legacy ? { x: r.prevX + (r.x - r.prevX) * alpha, z: r.prevZ + (r.z - r.prevZ) * alpha } : RP.interpolateBody(r.prevX, r.prevZ, r.x, r.z, alpha, gridRacks)) : { x: r.x, z: r.z };
+  const rx = bp.x;
+  const rz = bp.z;
+  const dh = r.moving ? wrap(r.heading - r.prevHeading) : 0;
+  const rHeading = r.moving ? r.prevHeading + dh * alpha : r.heading;
+  const bodyH = -rHeading;
+  let tx, tz, th, parked = r.tr.parked;
+  if (r.src.startsWith("sim")) {
+    const interp = r.moving && r.prevTr && r.prevTr.parked === r.tr.parked;
+    tx = interp ? r.prevTr.x + (r.tr.x - r.prevTr.x) * alpha : r.tr.x;
+    tz = interp ? r.prevTr.z + (r.tr.z - r.prevTr.z) * alpha : r.tr.z;
+    th = interp ? r.prevTr.h + wrap(r.tr.h - r.prevTr.h) * alpha : r.tr.h;
+    if (interp && !legacy) {
+      const q = RP.interpolateTrolley({ x: r.prevTr.x, z: r.prevTr.z, heading: r.prevTr.h, parked: r.prevTr.parked }, { x: r.tr.x, z: r.tr.z, heading: r.tr.h, parked: r.tr.parked }, alpha, gridRacks);
+      if (q.backedOff && onBackoff) onBackoff(q, tx, tz, th);
+      tx = q.x; tz = q.z; th = q.h;
+    }
+  } else if (r.src === "fallback-park") {
+    tx = r.tr.x; tz = r.tr.z; th = r.tr.h;
+  } else {
+    tx = rx + T_OFF * Math.cos(bodyH); tz = rz + T_OFF * Math.sin(bodyH); th = bodyH;
+  }
+  return { r, body: { x: rx, z: rz }, bodyH, tr: { x: tx, z: tz, h: th, parked } };
+}
+
 function auditRun(cfg, data) {
   const sim = buildSim(cfg, data);
   checkSim(sim);
@@ -266,7 +299,9 @@ function auditRun(cfg, data) {
   // ---- result accumulators
   const A = new OverlapStats();
   const R = {}; // rendered-frame stats per alpha
-  for (const a of ALPHAS) R[a] = new OverlapStats();
+  const RL = {}; // the same frames drawn by the pre-fix renderer (straight lerp), for before/after
+  const backoff = {}; // frames where the clearance back-off changed the drawn trolley pose, per alpha
+  for (const a of ALPHAS) { R[a] = new OverlapStats(); RL[a] = new OverlapStats(); }
   const consist = { offsetByMech: {}, offsetOver5cm: {}, offsetOver25cm: {}, head5: {}, head30: {}, head90: {}, ticks: 0, byKindTicks: {} };
   const renderVsSim = { ticks: 0, over5cm: 0, over5deg: 0, maxPos: 0, maxAng: 0, interpJumps: { n: 0, byKind: {} } };
   const jumps = { trolleyHeading: { total: 0, parkChange: 0, other: 0, byKind: {}, byPhase: {}, worst: 0 }, pickerHeading: { total: 0, byKind: {}, byPhase: {}, worst: 0 } };
@@ -350,6 +385,8 @@ function auditRun(cfg, data) {
       const f = recs.map((r) => renderPicker(r, a));
       evalFrame(f, fls, R[a], true);
       R[a].endTick();
+      evalFrame(recs.map((r) => renderPicker(r, a, true)), fls, RL[a], false);
+      RL[a].endTick();
     }
     // renderer-vs-sim and picker/trolley consistency at the tick instant
     for (const r of recs) {
@@ -451,25 +488,15 @@ function auditRun(cfg, data) {
     if (sp.isBlocked) return "blocked-other: " + (sp.blockedReason || "");
     return "no block (speed limit)";
   }
-  function renderPicker(r, alpha) {
-    // Port of Picking.syncFromSim for an active picker (src/core/footwear/Picking.js:390-480)
-    const rx = r.moving ? r.prevX + (r.x - r.prevX) * alpha : r.x;
-    const rz = r.moving ? r.prevZ + (r.z - r.prevZ) * alpha : r.z;
-    const dh = r.moving ? wrap(r.heading - r.prevHeading) : 0;
-    const rHeading = r.moving ? r.prevHeading + dh * alpha : r.heading;
-    const bodyH = -rHeading;
-    let tx, tz, th, parked = r.tr.parked;
-    if (r.src.startsWith("sim")) {
-      const interp = r.moving && r.prevTr && r.prevTr.parked === r.tr.parked;
-      tx = interp ? r.prevTr.x + (r.tr.x - r.prevTr.x) * alpha : r.tr.x;
-      tz = interp ? r.prevTr.z + (r.tr.z - r.prevTr.z) * alpha : r.tr.z;
-      th = interp ? r.prevTr.h + wrap(r.tr.h - r.prevTr.h) * alpha : r.tr.h;
-    } else if (r.src === "fallback-park") {
-      tx = r.tr.x; tz = r.tr.z; th = r.tr.h;
-    } else {
-      tx = rx + T_OFF * Math.cos(bodyH); tz = rz + T_OFF * Math.sin(bodyH); th = bodyH;
-    }
-    return { r, body: { x: rx, z: rz }, bodyH, tr: { x: tx, z: tz, h: th, parked } };
+  function renderPicker(r, alpha, legacy = false) {
+    return emulateRender(r, alpha, gridRacks, legacy, ALPHAS.includes(alpha) ? (q, tx, tz, th) => {
+      const B = backoff[alpha] || (backoff[alpha] = { frames: 0, sumM: 0, maxM: 0, maxDeg: 0, atPrev: 0, simStepOver60cm: 0, simYawOver1rad: 0 });
+      const dm = Math.hypot(q.x - tx, q.z - tz);
+      B.frames++;
+      if (Math.hypot(r.tr.x - r.prevTr.x, r.tr.z - r.prevTr.z) > 0.6) B.simStepOver60cm++;
+      if (Math.abs(wrap(r.tr.h - r.prevTr.h)) > 1) B.simYawOver1rad++;
+      B.sumM += dm; B.maxM = Math.max(B.maxM, dm); B.maxDeg = Math.max(B.maxDeg, deg(Math.abs(wrap(q.h - th)))); if (q.alphaUsed === 0) B.atPrev++;
+    } : null);
   }
   function evalFrame(frame, fls, S, full) {
     const n = frame.length;
@@ -748,7 +775,7 @@ function auditRun(cfg, data) {
     cfg: { ...cfg },
     sanity: { rackSets: { locs: locsSet.rects.length, grid: gridSet.rects.length, ...rackDiff }, pack, edges, kpiLinesPerHourPerPicker: r3(kpis.productivity.linesPerHourPerPicker), completedTrips: kpis.completedTrips },
     time: { pickerTicks: time.pickerTicks, activeSec: r3(time.activeSec), movingSec: r3(time.movingSec), byKind: Object.fromEntries(Object.entries(time.byKind).map(([k, v]) => [k, r3(v)])) },
-    A: { sim: dumpStats(A), rendered: Object.fromEntries(ALPHAS.map((a) => [a, dumpStats(R[a])])), renderVsSim, consistency: consist, jumps },
+    A: { sim: dumpStats(A), rendered: Object.fromEntries(ALPHAS.map((a) => [a, dumpStats(R[a])])), renderedLegacy: Object.fromEntries(ALPHAS.map((a) => [a, dumpStats(RL[a])])), renderBackoff: backoff, renderVsSim, consistency: consist, jumps },
     B: summariseReversals(reversals, otherReversals, revByKind),
     C: summariseWaits(waits, time),
     D: { firstSingleFile: firstTrigger.singleFile, screenshot: firstTrigger.screenshot, screenshotSingleFile: firstTrigger.screenshotSingleFile, longWait: firstTrigger.longWait, windows: openWindows.map((w) => ({ label: w.label, trigTick: w.trigTick, rows: w.rows })) },
@@ -885,9 +912,15 @@ function renderText(res) {
   L.push(table(["frame", "trolley-rack(locs) ticks/worst cm", "body-rack(locs)", "trolley-body:self", "trolley-trolley", "trolley-body:other", "body-body"],
     [["sim (alpha=1)", ...["trolley-rack:locs", "body-rack:locs", "trolley-body:self", "trolley-trolley", "trolley-body:other", "body-body"].map((k) => cell(res.A.sim[k]))],
       ...Object.entries(res.A.rendered).map(([a, st]) => [`rendered alpha=${a}`, ...["trolley-rack:locs", "body-rack:locs", "trolley-body:self", "trolley-trolley", "trolley-body:other", "body-body"].map((k) => cell(st[k]))])]));
+  L.push(table(["frame (trolley-rack, locs set)", "ticks / worst cm", "grid set"],
+    Object.keys(res.A.rendered).flatMap((a) => [
+      [`legacy straight lerp, alpha=${a}`, cell(res.A.renderedLegacy[a]["trolley-rack:locs"]), cell(res.A.renderedLegacy[a]["trolley-rack:grid"])],
+      [`renderer (back-off), alpha=${a}`, cell(res.A.rendered[a]["trolley-rack:locs"]), cell(res.A.rendered[a]["trolley-rack:grid"])],
+    ])));
+  for (const [a, b] of Object.entries(res.A.renderBackoff)) L.push(`  back-off alpha=${a}: ${b.frames} frames drawn behind the straight lerp (mean ${r3(b.sumM / b.frames * 100)} cm, max ${r3(b.maxM * 100)} cm, max ${r3(b.maxDeg)} deg; ${b.atPrev} held at the previous tick pose; in ${b.simStepOver60cm} the sim itself moved the trolley more than 60 cm in that tick, in ${b.simYawOver1rad} turned it more than 1 rad)`);
   for (const a of Object.keys(res.A.rendered)) {
-    const e = res.A.rendered[a]["trolley-rack:locs"];
-    if (e) L.push(`  rendered alpha=${a} trolley-rack overlaps by kind: ${Object.entries(e.byKind).map(([k, v]) => `${k} ${v.ticks}/${v.worstCm}cm`).join(", ")}; by phase: ${Object.entries(e.byPhase).map(([k, v]) => `${k} ${v.ticks}`).join(", ")}; by src: ${Object.entries(e.bySrc).map(([k, v]) => `${k} ${v.ticks}`).join(", ")}`);
+    const e = res.A.renderedLegacy[a]["trolley-rack:locs"];
+    if (e) L.push(`  legacy straight lerp alpha=${a} trolley-rack overlaps by kind: ${Object.entries(e.byKind).map(([k, v]) => `${k} ${v.ticks}/${v.worstCm}cm`).join(", ")}; by phase: ${Object.entries(e.byPhase).map(([k, v]) => `${k} ${v.ticks}`).join(", ")}; by src: ${Object.entries(e.bySrc).map(([k, v]) => `${k} ${v.ticks}`).join(", ")}`);
   }
   const cs = res.A.consistency;
   const tot = (o) => Object.values(o).reduce((x, y) => x + y, 0);
@@ -1008,7 +1041,7 @@ function verifyPassive(data) {
 function runMatrix(opts) {
   const strategies = String(arg("strategies", "CLASS-BASED,RANDOM")).split(",");
   const seeds = String(arg("seeds", "9173,1")).split(",").map(Number);
-  const pickers = String(arg("pickerset", "3,6,8")).split(",").map(Number);
+  const pickers = String(arg("pickerset", opts.pickerDefault || "3,6,8")).split(",").map(Number);
   const jobs = Number(arg("jobs", 4));
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "trolley-audit-"));
   const list = [];
@@ -1022,7 +1055,7 @@ function runMatrix(opts) {
         const out = path.join(tmp, `${j.strategy}_${j.pickers}_${j.seed}.json`);
         const isRef = j.strategy === "RANDOM" && j.pickers === 3 && j.seed === 9173;
         const args = [__filename, "--strategy", j.strategy, "--pickers", String(j.pickers), "--seed", String(j.seed), "--hours", String(opts.hours), "--out", out, "--quiet"];
-        if (isRef) args.push("--trace");
+        if (isRef && !opts.noTrace) args.push("--trace");
         running++;
         const ch = spawn(process.execPath, args, { stdio: ["ignore", "inherit", "inherit"] });
         ch.on("exit", (code) => {
@@ -1055,7 +1088,39 @@ function loadData() {
   let cad = null; try { cad = require("../data/cad_layout.json"); } catch (e) { /* optional */ }
   return { footwear, waves, cad };
 }
-(async function main() {
+// Regression gate (--gate): the classes that are already clean must stay clean, in the sim pose AND in the
+// frames the renderer draws between ticks. Everything else is printed as a finding, not asserted.
+const GATED = ["trolley-rack:locs", "trolley-rack:grid", "body-rack:locs", "body-rack:grid"];
+const FINDING_CLASSES = ["trolley-trolley", "trolley-body:other", "trolley-body:self", "body-body", "forklift-trolley", "forklift-body"];
+function runGate(results) {
+  const frames = [["sim", (r) => r.A.sim], ...ALPHAS.map((a) => [`render a=${a}`, (r) => r.A.rendered[a]])];
+  const violations = [];
+  const rows = [];
+  for (const r of results) {
+    const tag = `${r.cfg.strategy} ${r.cfg.pickers}P seed ${r.cfg.seed}`;
+    // a gate that saw nothing proves nothing
+    if (!(r.time.pickerTicks > 5000 && r.A.renderVsSim.ticks > 5000)) violations.push(`${tag}: only ${r.time.pickerTicks} active picker-ticks sampled`);
+    const cells = frames.map(([name, pick]) => {
+      const st = pick(r);
+      const n = GATED.reduce((acc, k) => acc + (st[k] ? st[k].ticks : 0), 0);
+      for (const k of GATED) if (st[k] && st[k].ticks > 0) violations.push(`${tag}: ${k} in ${name}: ${st[k].ticks} picker-ticks, worst ${st[k].worstCm} cm`);
+      return n;
+    });
+    rows.push([tag, r.time.pickerTicks, ...cells, FINDING_CLASSES.map((k) => `${k.replace("trolley-", "t-")}=${(r.A.sim[k] || { ticks: 0 }).ticks}`).join(" ")]);
+  }
+  console.log("Collision gate: trolley-rack and body-rack overlap ticks (locs and grid rack sets) must be 0 in the sim pose and in rendered frames");
+  console.log(table(["run", "picker-ticks", ...frames.map((f) => f[0]), "findings, not gated (sim pose ticks)"], rows));
+  if (violations.length) { console.log(["", "GATE FAILED:", ...violations.map((v) => "  " + v)].join("\n")); return 1; }
+  console.log(`\nGATE PASSED (${results.length} runs)`);
+  return 0;
+}
+
+if (require.main === module) (async function main() {
+  if (flag("gate")) {
+    const results = await runMatrix({ hours: Math.max(0.05, Number(arg("hours", 4))), pickerDefault: "3,8", noTrace: true });
+    results.sort((a, b) => a.cfg.strategy.localeCompare(b.cfg.strategy) || a.cfg.seed - b.cfg.seed || a.cfg.pickers - b.cfg.pickers);
+    process.exit(runGate(results));
+  }
   if (flag("selftest")) return selftest();
   const data = loadData();
   if (flag("verify-passive")) return verifyPassive(data);
@@ -1089,3 +1154,5 @@ function loadData() {
   const blocks = res.D.windows.map((w) => renderTrace(w, traceStrideFor(w))).join("\n\n");
   if (traceFile) fs.writeFileSync(traceFile, blocks + "\n"); else if (blocks) console.log("\n" + blocks);
 })().catch((e) => { console.error(e.stack || e.message); process.exit(1); });
+
+module.exports = { emulateRender };

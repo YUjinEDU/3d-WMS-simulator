@@ -14,6 +14,8 @@ import { TrafficGrid } from "./TrafficGrid";
 import PickNumbers from "./PickNumbers";
 import { cardboardTexture } from "./textures";
 import { FIXED_DT, buildDefaultParams } from "../sim";
+import { racksForGrid } from "../sim/movement/rackClearance";
+import { renderedPose } from "./renderPose";
 
 export const MAX_PICKERS = 8;
 export const WALK_SPEED = buildDefaultParams().walkSpeedTrolley;
@@ -433,15 +435,17 @@ export default class Picking {
         continue;
       }
 
-      const moving = !sp.isBlocked &&
-        (sp.phase === "travel" || sp.phase === "queue_unload" || sp.phase === "to_staging") &&
-        sp.prevX !== undefined;
-      const rx = moving ? sp.prevX + (sp.x - sp.prevX) * alpha : sp.x;
-      const rz = moving ? sp.prevZ + (sp.z - sp.prevZ) * alpha : sp.z;
-      const dh = moving
-        ? Math.atan2(Math.sin(sp.heading - sp.prevHeading), Math.cos(sp.heading - sp.prevHeading))
-        : 0;
-      const rHeading = moving ? sp.prevHeading + dh * alpha : sp.heading;
+      // Render-only interpolation between the last two fixed ticks (renderPose.js, shared with the audit).
+      // The trolley is drawn strictly from the simulation-owned physical pose; an in-between pose that would
+      // cut a rack corner is never drawn (it backs off to the latest clear one), see renderPose.js.
+      const mState = simCore.traffic && simCore.traffic.motion && simCore.traffic.motion.states
+        ? simCore.traffic.motion.states.get(sp.id)
+        : null;
+      const pose = renderedPose(sp, mState, alpha, racksForGrid(simCore.traffic));
+      const moving = pose.moving;
+      const rx = pose.x;
+      const rz = pose.z;
+      const rHeading = pose.heading;
       const rStride = moving && sp.prevStride !== undefined
         ? sp.prevStride + (sp.stride - sp.prevStride) * alpha
         : sp.stride;
@@ -450,25 +454,13 @@ export default class Picking {
       u.rig.position.set(rx, 0, rz);
       u.rig.rotation.y = rHeading;
 
-      // Render the trolley strictly from the simulation-owned physical pose (interpolated
-      // between ticks), falling back to parked pose or nominal push offset before first step.
-      const mState = simCore.traffic && simCore.traffic.motion && simCore.traffic.motion.states
-        ? simCore.traffic.motion.states.get(sp.id)
-        : null;
-      const simTrolley = mState && mState.trolley ? mState.trolley : null;
-      const prevTrolley = mState && mState.prevTrolley ? mState.prevTrolley : null;
+      // Falls back to the parked pose or the nominal push offset before the first step.
+      const simTrolley = pose.trolley;
       const park = sp.phase === "to_staging" ? null : sp.park;
       if (simTrolley) {
-        const interpTrolley = moving && prevTrolley && prevTrolley.parked === simTrolley.parked;
-        const tx = interpTrolley ? prevTrolley.x + (simTrolley.x - prevTrolley.x) * alpha : simTrolley.x;
-        const tz = interpTrolley ? prevTrolley.z + (simTrolley.z - prevTrolley.z) * alpha : simTrolley.z;
-        const dth = interpTrolley
-          ? Math.atan2(Math.sin(simTrolley.heading - prevTrolley.heading), Math.cos(simTrolley.heading - prevTrolley.heading))
-          : 0;
-        const th = interpTrolley ? prevTrolley.heading + dth * alpha : simTrolley.heading;
         u.rig.updateMatrixWorld(true);
-        u.trolley.group.position.copy(u.rig.worldToLocal(tmpVec.set(tx, 0, tz)));
-        u.trolley.group.rotation.y = -th - rHeading;
+        u.trolley.group.position.copy(u.rig.worldToLocal(tmpVec.set(simTrolley.x, 0, simTrolley.z)));
+        u.trolley.group.rotation.y = -simTrolley.h - rHeading;
       } else if (park) {
         u.rig.updateMatrixWorld(true);
         u.trolley.group.position.copy(u.rig.worldToLocal(tmpVec.set(park.x, 0, park.z)));
