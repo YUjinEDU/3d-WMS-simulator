@@ -33,7 +33,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const shot = async (name) => { const s = await send("Page.captureScreenshot", { format: "png" }); fs.writeFileSync(`${dir}/${name}.png`, Buffer.from(s.data, "base64")); };
   const key = async (code, ms) => {
     const k = code.replace("Key", "").replace("Digit", "").toLowerCase();
-    const vk = { KeyW: 87, KeyF: 70, KeyE: 69, Digit2: 50, Digit3: 51, Digit4: 52, Digit1: 49 }[code];
+    const vk = { KeyW: 87, KeyF: 70, KeyE: 69, KeyT: 84, KeyV: 86, KeyC: 67, Escape: 27, Digit2: 50, Digit3: 51, Digit4: 52, Digit1: 49 }[code];
     await send("Input.dispatchKeyEvent", { type: "keyDown", code, key: k, windowsVirtualKeyCode: vk });
     await sleep(ms);
     await send("Input.dispatchKeyEvent", { type: "keyUp", code, key: k, windowsVirtualKeyCode: vk });
@@ -74,14 +74,32 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   for (const type of ["mousePressed","mouseReleased"])
     await send("Input.dispatchMouseEvent", { type, button: "left", clickCount: 1, ...point });
   console.log("manual click:", await ev("__wms.picking.last?.loc.id"));
-  // Choose a matching reserve SKU and stop the animation at repeatable checkpoints.
+  // Choose a SKU with face stock === 1 (last pair on pick face) and reserve stock > 0 so manual pick triggers demand-driven replenishment.
   console.log("pick:", await ev(`(() => {
     const w=__wms,p=w.picking,t=w.timeline;
     t.reset();
-    // a full pick-face cell (qty === max) whose SKU has reserve stock; prefer H-10-13
+    // 1. Verify no-forklift-when-covered: pick a cell whose SKU has >=2 face pairs; should NOT trigger forklift
+    const coveredLoc=w.locs.find(l=>l.level<=2 && l.cartons.some(s=>{
+      const c=w.inventory.locations.get(l.id)[s.cells[0]];
+      const g=w.inventory.sku.get(c.key);
+      return c.qty>=2 && g.face.reduce((n,x)=>n+x.qty,0)>=2 && g.reserve.some(r=>r.qty>0);
+    }));
+    if (coveredLoc) {
+      const s0=coveredLoc.cartons.find(s=>{
+        const c=w.inventory.locations.get(coveredLoc.id)[s.cells[0]];
+        const g=w.inventory.sku.get(c.key);
+        return c.qty>=2 && g.face.reduce((n,x)=>n+x.qty,0)>=2 && g.reserve.some(r=>r.qty>0);
+      });
+      t.manual({loc:coveredLoc,slot:s0});
+      for(let i=0;i<600 && t.busy;i++) t.update(.1);
+      if (w.inventory.kpi.forkliftTrips !== 0) return "ERROR: unexpected forklift trip for covered face";
+    }
+    t.reset();
+    // 2. Now pick a SKU whose face has exactly 1 pair left (depletes to 0 -> triggers replenishment)
     const find=l=>l.cartons.find(s=>{
       const c=w.inventory.locations.get(l.id)[s.cells[0]];
-      return c.qty===c.max && c.max>1 && w.inventory.sku.get(c.key).reserve.some(r=>r.qty>0);
+      const g=w.inventory.sku.get(c.key);
+      return c.qty===1 && g.face.reduce((n,x)=>n+x.qty,0)===1 && g.reserve.some(r=>r.qty>0);
     });
     const loc=[w.locs.find(l=>l.id==="H-10-13"),...w.locs.filter(l=>l.level<=2)].find(l=>find(l));
     if (!loc) return "no matching reserve";
@@ -114,18 +132,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     t.paused=true;
     return [w.picking.cell?.qty,w.picking.cell?.loc.pairs,t.service,w.inventory.kpi,w.stock.counts()];
   })()`);
-  console.log("depleted:", await advance("t.service || !t.busy"));
+  console.log("depleted:", await advance("t.service==='replenish' || !t.busy"));
+  await ev(`(()=>{
+    const w=__wms, t=w.timeline;
+    if (t.service==="replenish") {
+      t.paused=false; t.update(2.2); t.paused=true;
+      w.followAgent("FL", "shoulder");
+      w.hoverDirty=true;
+    }
+  })()`);
+  await sleep(700);
+  await shot("v-replenishment");
+  await ev("__wms.nav.clearFollow()");
   await search(await ev("window.__testLoc"));
   await shot("v-depleted");
-  console.log("forklift:", await advance("t.service==='receive' || !t.busy"));
-  await ev(`(()=>{const w=__wms,t=w.timeline;
-    if(t.service==="receive"){t.paused=false;t.update(1.35);t.paused=true;}
-    const pos=w.camera.position.clone(),b=w.building;
-    w.flyTo(pos.set(b.bounds.east-11,3.5,b.doorZs[0]+6),pos.clone().set(b.bounds.east-4,1.3,b.doorZs[0]));
-  })()`);
-  await sleep(2200);
-  await shot("v-receiving");
-  await search(await ev("window.__testLoc"));
   console.log("refilled:", await advance("!t.busy"));
   await sleep(1500);
   if (depot === "FOOTWEAR-CLASS-BASED") assert.equal(await ev("__wms.picking.cell.qty === __wms.picking.cell.max"), true);
@@ -193,15 +213,61 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   })()`);
   await sleep(700);
   await shot("v-zones-south");
-  // Test deterministic multi-picker concurrency at 10x speed
+  // Test deterministic multi-picker concurrency at 10x speed + Top-View + Follow mode + Packing accumulation & Dock dispatch
   console.log("multi-picker 10x:", await ev(`(()=>{
     const w=__wms, t=w.timeline;
     t.speed=10; t.running=true; t.paused=false;
-    for(let i=0;i<30;i++) t.update(.1);
+    for(let i=0;i<60;i++) t.update(.1);
+    t.paused=true;
     const active=w.picking.pickers.filter(p=>p.active).map(p=>({id:p.index,wave:p.waveId,dist:+p.plannedDistance.toFixed(0)}));
-    t.speed=1; t.reset();
     return active;
   })()`));
+  // 1. Top-View mode (T key): orthographic camera with faded upper racks, clear overhead badges, mini-map viewport rect
+  await key("KeyT", 60);
+  await sleep(700);
+  console.log("top-view:", await ev("({mode:__wms.nav.mode, ortho:!!__wms.camera.isOrthographicCamera, markers:__wms.agentMarkers.group.visible, calls:__wms.renderer.info.render.calls})"));
+  assert.equal(await ev("__wms.nav.mode==='top' && !!__wms.camera.isOrthographicCamera"), true);
+  await shot("v-topview");
+  // 2. Follow mode: follow Picker P1 in shoulder view, verify HUD banner, cycle to top-follow, then exit with Esc
+  await ev("__wms.followAgent('P1', 'shoulder')");
+  await sleep(700);
+  console.log("follow-shoulder:", await ev("({id:__wms.nav.followAgent?.id, style:__wms.nav.followStyle, banner:__wms.followHint.textContent})"));
+  assert.equal(await ev("__wms.nav.followAgent?.id"), "P1");
+  await shot("v-follow");
+  await key("KeyC", 60); await sleep(300);
+  console.log("follow-cycle:", await ev("__wms.nav.followStyle"));
+  await key("Escape", 60); await sleep(300);
+  assert.equal(await ev("__wms.nav.followAgent"), null);
+  // 3. Run multiple waves at 25x so shoe boxes visibly accumulate on packing tables & a full wrapped pallet dispatches to Shipping Bay B
+  console.log("packing-accumulation:", await ev(`(()=>{
+    const w=__wms, t=w.timeline, pk=t.packing;
+    t.speed=25; t.paused=false; t.running=true;
+    for(let i=0;i<220 && pk.waitingBoxes < 16;i++) t.update(.2);
+    t.paused=true;
+    const z=w.building.zone, V=w.camera.position.constructor;
+    w.flight=null; w.focus=null;
+    // South-west elevated view showing packer figure + accumulated multi-colored shoe boxes piled across all 3 packing tables
+    w.nav.goTo(new V(z.x0-1.2, 2.5, z.z0+4.2), new V(z.x0+4.6, 1.0, z.z0+1.1));
+    w.hoverDirty=true;
+    return { waiting: pk.waitingBoxes, cartons: pk.cartonsPacked, onPallet: pk.cartonsOnPallet, shipped: pk.palletsShipped, order: pk.currentOrder };
+  })()`));
+  await sleep(700);
+  await shot("v-packing-tables");
+  console.log("packing-dock-dispatch:", await ev(`(()=>{
+    const w=__wms, t=w.timeline, pk=t.packing;
+    t.speed=25; t.paused=false; t.running=true;
+    for(let i=0;i<600 && !pk.dispatch;i++) t.update(.2);
+    if (pk.dispatch) { t.speed=1; for(let i=0;i<36;i++) t.update(.1); }
+    t.paused=true;
+    const b=w.building, B=b.bounds, dz=b.doorZs[1], V=w.camera.position.constructor;
+    w.flight=null; w.focus=null;
+    w.nav.goTo(new V(B.east-11.5, 3.2, dz+6.5), new V(B.east-3.0, 1.1, dz-0.3));
+    w.hoverDirty=true;
+    return { dispatch: pk.dispatch?.phase || null, wrapped: pk.palletWrap.visible, onPallet: pk.cartonsOnPallet, cartons: pk.cartonsPacked, shipped: pk.palletsShipped };
+  })()`));
+  await sleep(700);
+  await shot("v-packing-dock");
+  await ev("__wms.timeline.speed=1; __wms.timeline.reset();");
   console.log("walk distance in 1s at 5/60 Hz:", await ev(`[5,60].map(hz=>{
     const nav=__wms.nav;
     const test=Object.create(nav);
