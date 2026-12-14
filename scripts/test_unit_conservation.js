@@ -44,6 +44,7 @@
 const assert = require("node:assert/strict");
 const { WarehouseSim, FIXED_DT, buildHeadlessLayout, unitLedger, LEDGER_STAGES, LEDGER_SINKS, SO_STATUS, TASK_STATUS, BATCH_STATUS } = require("../src/core/sim");
 const { expandWaveOrders } = require("../src/core/sim/wms/mapping");
+const { createMovementWatch } = require("./lib/movementWatch");
 const data = require("../data/footwear.json");
 const { demand, waves, skus } = require("../data/waves.json");
 let cad = null;
@@ -198,13 +199,13 @@ function checkLifecycle(sim, where) {
 // events: [{ atSec, fn(sim) }] fired after the tick that reaches atSec (elapsed run time, not simTime,
 // which restarts at 0 after reset()). fn returning "reset" restarts the monotone checks.
 // onTick(sim, L) observes every tick after the hard assertions.
-// G1 movement gridlock (observation only): no active picker and no forklift made route progress (phase,
-// waypoint, stop or return step; position alone does not count, so a picker orbiting a waypoint is caught
-// too) for GRIDLOCK_SEC while at least one of them is in a motion phase. The first one is recorded with the
-// time of the last progress, every agent's phase and blockedReason, and the stage levels and over-bound
-// pairs from the last 10 s checkpoint before progress stopped.
-const MOTION_PHASES = new Set(["travel", "to_staging", "queue_unload", "to_pickup", "to_drop", "to_charger"]);
-const progressKey = (a) => "stopCursor" in a ? `${a.phase}|${a.step}|${a.stopCursor}|${a.returnStep}` : `${a.phase}|${a.pathIdx}|${a.tasks ? a.tasks.length : 0}`;
+// G1 movement gridlock and G1b picker stall (observation only), detected by scripts/lib/movementWatch.js (shared
+// with scripts/test_liveness.js): G1 = no active picker and no forklift made route progress (phase, waypoint,
+// stop or return step; position alone does not count, so a picker orbiting a waypoint is caught too) for
+// GRIDLOCK_SEC while at least one of them is in a motion phase; G1b = one picker in a motion phase without
+// route progress for GRIDLOCK_SEC. The first G1 is recorded with the time of the last progress, every agent's
+// phase and blockedReason, and the stage levels and over-bound pairs from the last 10 s checkpoint before
+// progress stopped.
 function run(cfg, hoursList, { name = null, events = [], onTick = null } = {}) {
   const sim = createSim(cfg);
   wrapPackVerify(sim);
@@ -214,11 +215,12 @@ function run(cfg, hoursList, { name = null, events = [], onTick = null } = {}) {
   const steps = Math.round((maxH * 3600) / FIXED_DT);
   const pending = [...events].sort((a, b) => a.atSec - b.atSec);
   let prev = null;
-  const mv = { pos: new Map(), lastMoveAt: 0, checkpoint: null, g1: null, stalls: new Map(), episodes: [] };
+  const mv = createMovementWatch({ gridlockSec: GRIDLOCK_SEC });
+  mv.checkpoint = null;
   for (let i = 1; i <= steps; i++) {
     sim.step(FIXED_DT);
     while (pending.length && i * FIXED_DT >= pending[0].atSec) {
-      if (pending.shift().fn(sim) === "reset") { wrapPackVerify(sim); prev = null; mv.pos.clear(); mv.lastMoveAt = sim.simTime; mv.checkpoint = null; }
+      if (pending.shift().fn(sim) === "reset") { wrapPackVerify(sim); prev = null; mv.restart(sim); mv.checkpoint = null; }
     }
     const scan = i % SCAN_EVERY === 0;
     const L = unitLedger(sim, { scanCells: scan });
@@ -227,48 +229,17 @@ function run(cfg, hoursList, { name = null, events = [], onTick = null } = {}) {
     if (scan) assert.equal(L.rackCellSum, L.stages.racks, `rack levels != cell scan at ${label} tick ${i}`);
     prev = L;
 
-    const agents = [...sim.pickers.slice(0, sim.pickerCount), ...sim.forklifts];
-    let moved = false, inMotion = false;
-    for (const a of agents) {
-      const key = progressKey(a);
-      if (mv.pos.get(a.id) !== key) { mv.pos.set(a.id, key); moved = true; }
-      if (MOTION_PHASES.has(a.phase)) inMotion = true;
-    }
-    // G1b agent stall: an active picker in a motion phase with no route progress for GRIDLOCK_SEC.
-    // A picker taken off shift (setPickerCount) restarts its clock when it comes back.
-    for (const p of sim.pickers.slice(sim.pickerCount)) {
-      const st = mv.stalls.get(p.id);
-      if (st && st.current) st.current.end = sim.simTime;
-      if (st) mv.stalls.delete(p.id);
-    }
-    for (const p of sim.pickers.slice(0, sim.pickerCount)) {
-      let st = mv.stalls.get(p.id);
-      if (!st) { st = { key: null, lastAt: sim.simTime, current: null, episodes: [] }; mv.stalls.set(p.id, st); }
-      const key = progressKey(p);
-      if (key !== st.key) {
-        st.key = key; st.lastAt = sim.simTime;
-        if (st.current) { st.current.end = sim.simTime; st.current = null; }
-      } else if (!st.current && MOTION_PHASES.has(p.phase) && sim.simTime - st.lastAt >= GRIDLOCK_SEC) {
-        st.current = { agent: p.id, at: st.lastAt, end: null, reason: p.blockedReason || p.phase };
-        st.episodes.push(st.current);
-        mv.episodes.push(st.current);
-      }
-    }
-    if (moved) {
-      mv.lastMoveAt = sim.simTime;
-      if (mv.g1 && mv.g1.recoveredAt === null) mv.g1.recoveredAt = sim.simTime;
-    }
-    // Checkpoint every 10 s while progress is recent, so the G1 "before the stop" view is at most 10 s old.
-    if (i % CHECK_EVERY === 0 && sim.simTime - mv.lastMoveAt <= CHECK_EVERY * FIXED_DT) mv.checkpoint = { t: sim.simTime, stages: { ...L.stages }, over: overBound(sim) };
-    if (!mv.g1 && inMotion && sim.simTime - mv.lastMoveAt >= GRIDLOCK_SEC) {
-      mv.g1 = {
-        at: mv.lastMoveAt, detectedAt: sim.simTime, recoveredAt: null,
-        agents: agents.map((a) => `${a.id}:${a.phase}${a.blockedReason ? `(${a.blockedReason})` : ""}`),
+    const hadG1 = Boolean(mv.g1);
+    mv.tick(sim, FIXED_DT);
+    if (!hadG1 && mv.g1) {
+      Object.assign(mv.g1, {
         frozen: mv.checkpoint ? mv.checkpoint.stages : { ...L.stages },
         overAtStop: mv.checkpoint ? mv.checkpoint.over : overBound(sim),
         checkpointAt: mv.checkpoint ? mv.checkpoint.t : sim.simTime,
-      };
+      });
     }
+    // Checkpoint every 10 s while progress is recent, so the G1 "before the stop" view is at most 10 s old.
+    if (i % CHECK_EVERY === 0 && sim.simTime - mv.lastMoveAt <= CHECK_EVERY * FIXED_DT) mv.checkpoint = { t: sim.simTime, stages: { ...L.stages }, over: overBound(sim) };
 
     const h = (i * FIXED_DT) / 3600;
     if (hoursList.includes(h)) {
