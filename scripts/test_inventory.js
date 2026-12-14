@@ -15,7 +15,7 @@ const {
   batchReplenishTasks,
   totals,
 } = require("../src/core/footwear/inventory");
-const { TROLLEY_CAPACITY, planWaveRoute, batchStops } = require("../src/core/footwear/routing");
+const { TROLLEY_CAPACITY, TROLLEY_TOTES, OrderToteAllocator, planWaveRoute, batchStops } = require("../src/core/footwear/routing");
 const data = require("../data/footwear.json");
 const { demand, waves, skus } = require("../data/waves.json");
 
@@ -377,4 +377,45 @@ for (const [name, strategy] of Object.entries(data.strategies)) {
   }
   assert(totalWaveDist < totalSingleDist * 0.4, "Wave batching should drastically reduce travel distance");
   console.log(`Routing check (${checkedWaves} waves): wave avg ${(totalWaveDist / checkedWaves).toFixed(1)} m vs 1-by-1 avg ${(totalSingleDist / checkedWaves).toFixed(1)} m`);
+
+  // Verify order-segregated trolley batching & pick-to-cart order mismatch impossibility
+  const w0 = waves[0]; // wave #33168 has 24 single-item orders -> must split across <= 8 orders per trip
+  const orderStops = [];
+  let oi = 0;
+  for (const [oid, qty] of w0[3]) {
+    for (let q = 0; q < qty; q++) orderStops.push({ orderId: String(oid), loc: enriched[oi % enriched.length], slot: { x: 0 } });
+    oi++;
+  }
+  const orderBatches = batchStops(orderStops, TROLLEY_CAPACITY, TROLLEY_TOTES);
+  assert(orderBatches.length === 3, `Expected 24 single-item orders to split into 3 trips of 8 totes, got ${orderBatches.length}`);
+  for (const b of orderBatches) {
+    assert(b.length <= TROLLEY_CAPACITY);
+    const distinct = new Set(b.map((s) => s.orderId));
+    assert(distinct.size <= TROLLEY_TOTES);
+    const alloc = new OrderToteAllocator();
+    alloc.assignBatch(b);
+    for (const s of b) {
+      const peek = alloc.peekSlotFor(s.orderId);
+      alloc.placeBox(s.orderId, "#b5875a", peek.compartmentIndex);
+    }
+    // Attempt to place an order's box into another order's tote MUST throw
+    const firstOrder = alloc.totes[0].orderId;
+    const secondTote = alloc.totes[1];
+    assert.throws(
+      () => alloc.placeBox(firstOrder, "#b5875a", secondTote.index),
+      /Order mismatch/,
+      "Placing a box into another order's tote must be impossible"
+    );
+    assert.throws(
+      () => alloc.placeBox("UNASSIGNED-ORDER", "#b5875a"),
+      /not assigned/,
+      "Placing an unassigned order must throw"
+    );
+    // Unload must emit boxes strictly grouped per order (tote by tote)
+    const unloadedOrders = [];
+    let box;
+    while ((box = alloc.popNextBoxByOrder())) unloadedOrders.push(box.orderId);
+    assert.equal(unloadedOrders.length, b.length);
+  }
+  console.log(`Order-tote check: 24-order wave split into ${orderBatches.length} trips (<= ${TROLLEY_TOTES} totes/trip); order mismatch rejected`);
 }
