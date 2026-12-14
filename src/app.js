@@ -1,6 +1,19 @@
 import Manager from "./core/Manager";
 
+// Which build is this? (stamped by webpack.config.js; a stale dist/ then shows an old commit or time)
+function showBuildInfo() {
+  const b = typeof __BUILD_INFO__ !== "undefined" ? __BUILD_INFO__ : null;
+  const el = document.createElement("div");
+  el.id = "BuildInfo";
+  el.textContent = b
+    ? `build ${b.commit}${b.dirty ? "+local changes" : ""}${b.branch ? " (" + b.branch + ")" : ""} · ${b.builtAt.slice(0, 16).replace("T", " ")} UTC`
+    : "build unknown";
+  document.body.appendChild(el);
+  window.__BUILD__ = b;
+}
+
 document.addEventListener("DOMContentLoaded", () => {
+  showBuildInfo();
   const app = new Manager({
     depotSelectionId: 'SceneDepotSelection',
     simulationSceneId: 'SceneSimulation',

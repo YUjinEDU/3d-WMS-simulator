@@ -1,7 +1,9 @@
 // Mock backend for the 3D warehouse simulator (original Azure API is offline).
 // Serves the built frontend (dist/) AND fake API endpoints under /api.
 const express = require("express");
+const fs = require("fs");
 const path = require("path");
+const { spawnSync } = require("child_process");
 const MAP = require("./src/maps/LAYOUT_CORRIDOR_MAP");
 
 const app = express();
@@ -272,6 +274,59 @@ api.post("/InsertReplenishment", (req, res) => res.json("success"));
 // any other upload-style POST is accepted; unknown reads are a real 404 so typos surface
 api.post("*", (req, res) => res.json("success"));
 api.use((req, res) => res.status(404).json({ error: `mock has no ${req.method} ${req.path}` }));
+
+// ---------- stale bundle guard ----------
+// dist/ is gitignored and `npm start` never builds it, so after a pull, a checkout or an edit the browser can
+// silently show code older than src/. Compare the newest source mtime with dist/app.js before serving.
+// Choice: rebuild (not refuse). The person who starts the server wants to see the current source, a rebuild is
+// ~30 s, and a refusal only moves the same `npm run build` onto them. A failed rebuild does refuse to serve.
+// NO_REBUILD=1 serves the stale bundle anyway (fast restart) with the warning repeated and an X-Build-Stale header.
+function newestMtime(entry) {
+  let st;
+  try { st = fs.statSync(entry); } catch (e) { return 0; }
+  if (!st.isDirectory()) return st.mtimeMs;
+  let newest = st.mtimeMs;
+  for (const name of fs.readdirSync(entry)) {
+    if (name === "node_modules" || name === ".git") continue;
+    newest = Math.max(newest, newestMtime(path.join(entry, name)));
+  }
+  return newest;
+}
+function bundleState() {
+  const bundle = path.join(__dirname, "dist", "app.js");
+  const built = fs.existsSync(bundle) ? fs.statSync(bundle).mtimeMs : 0;
+  const src = Math.max(...["src", "data", "webpack.config.js"].map((e) => newestMtime(path.join(__dirname, e))));
+  return { built, src, stale: built < src };
+}
+let staleServed = false;
+{
+  let state = bundleState();
+  if (state.stale) {
+    const when = (ms) => (ms ? new Date(ms).toISOString() : "never");
+    const bar = "!".repeat(78);
+    console.warn(`
+${bar}
+STALE BUNDLE: dist/app.js built ${when(state.built)}, newest file under src/ (or data/) changed ${when(state.src)}.
+The browser would show OLDER code than the source.
+${bar}`);
+    if (process.env.NO_REBUILD === "1") {
+      staleServed = true;
+      console.warn("NO_REBUILD=1: serving the stale bundle anyway (responses carry X-Build-Stale: 1).");
+    } else {
+      console.warn("Rebuilding now (set NO_REBUILD=1 to skip) ...");
+      const r = spawnSync(process.execPath, [require.resolve("webpack-cli/bin/cli.js")], {
+        cwd: __dirname, stdio: "inherit", env: { ...process.env, NODE_OPTIONS: ((process.env.NODE_OPTIONS || "") + " --openssl-legacy-provider").trim() },
+      });
+      state = bundleState();
+      if (r.status !== 0 || state.stale) {
+        console.error("Rebuild failed, refusing to serve a bundle that does not match the source. Run `npm run build` and read the error.");
+        process.exit(1);
+      }
+      console.warn("Rebuild done, serving the fresh bundle.");
+    }
+  }
+}
+if (staleServed) app.use((req, res, next) => { res.set("X-Build-Stale", "1"); next(); });
 
 app.use("/api", api);
 app.use(express.static(path.join(__dirname, "dist")));
