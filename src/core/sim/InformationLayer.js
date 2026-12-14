@@ -23,7 +23,6 @@ class InformationLayer {
     this.trueInventory = trueInventory;
     this.bus = bus;
     this.streams = streams; // rngStreams instance of the sim (named random streams)
-    this.rng = streams && typeof streams.get === "function" ? streams.get("legacy") : streams; // legacy view, unconverted sites
     this.config = config;
     this.reset(trueInventory);
   }
@@ -75,7 +74,7 @@ class InformationLayer {
         const cid = cellId(c);
         this.cellRef.set(cid, c);
         let sys = c.qty;
-        if (phantomRate > 0 && c.loc.level <= 2 && c.qty < c.max && this.rng() < phantomRate) {
+        if (phantomRate > 0 && c.loc.level <= 2 && c.qty < c.max && this.streams.get("wms.phantomInitial")() < phantomRate) {
           sys = Math.min(c.max, c.qty + 1); // system thinks +1 phantom unit exists
         }
         this.systemQty.set(cid, sys);

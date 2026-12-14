@@ -199,6 +199,12 @@ class WarehouseSim {
     };
   }
 
+  // The shared legacy stream, for scripts that draw from the sim directly. No sim code uses it; every draw
+  // names its stream. A getter, not a stored closure, so a cloned sim draws from its own streams.
+  get rng() {
+    return this.streams ? this.streams.get("legacy") : undefined;
+  }
+
   // Build + stretch-wrap time for a pallet filled to `fill` (0-1). Full pallets centre on
   // palletWrapTime; a partial pallet at cut-off wraps a shorter stack, but turntable setup,
   // film tie-on and labelling stay, so it never drops below half (scaling inferred, C).
@@ -291,7 +297,6 @@ class WarehouseSim {
     this._accum = 0;
     this.tickCount = 0;
     this.streams = createStreams(this.config.seed, { mode: this.config.rngMode || "legacy" });
-    this.rng = this.streams.get("legacy"); // legacy view for call sites not yet converted
     this.traffic.reset();
     this.traffic.motion.crowdSlowdown = crowdSlowdown(this.config); // reset() builds a fresh Movement
     this.bus.reset();
