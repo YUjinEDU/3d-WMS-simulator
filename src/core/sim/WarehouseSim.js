@@ -1186,7 +1186,7 @@ class WarehouseSim {
       }
 
       // Drain battery while actively working
-      fl.batteryPct = Math.max(5, fl.batteryPct - 0.018 * dt);
+      fl.batteryPct = Math.max(5, fl.batteryPct - ((this.config.vehicleDrainPctPerActiveHour ?? 10) / 3600) * dt);
 
       if (fl.phase === "to_pickup") {
         if (drivePath(this.traffic, fl, FORKLIFT_SPEED, dt, people)) {
@@ -1291,7 +1291,7 @@ class WarehouseSim {
           }
         }
 
-        fl.batteryPct = Math.max(5, fl.batteryPct - 2.2);
+        fl.batteryPct = Math.max(5, fl.batteryPct - (this.config.vehicleDrainPctPerTrip ?? 0.4));
         this.releaseForkliftLocks(fl);
         fl.active = false;
         fl.service = null;
