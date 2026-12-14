@@ -6,6 +6,7 @@ const base = "610cdb34e11eb34cf0fc4a8f448a443d1acc4dca";
 const inv = "footwear/inventory", route = "footwear/routing", grid = "footwear/TrafficGrid";
 const info = "sim/InformationLayer", sim = "sim/WarehouseSim";
 const movement = "sim/movement/index";
+const following = "sim/movement/following";
 const routeStep = "sim/movement/routeStep";
 const suites = {
   test_movement: [
@@ -52,6 +53,7 @@ const suites = {
     [sim,"makePrng(this.config.seed)","Math.random"],
     [sim,"makePrng(this.config.seed)","makePrng(9173)"],
     [sim,'p.postReturnPhase = needBreak ? "break" : (hasMoreWork ? "idle" : "off_shift");','p.postReturnPhase = "idle";'],
+    [following,"const followSpeed = Math.max(0, bAlong + (along - targetGap) * 0.9);","const followSpeed = 0;",true],
   ],
   // Each calibration fix reverted to the constant it replaced must be caught.
   test_calibration: [

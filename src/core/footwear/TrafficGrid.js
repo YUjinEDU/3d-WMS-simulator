@@ -358,15 +358,10 @@ class TrafficGrid {
         else want1 = next.cellKey;
       }
 
-      if (want0 !== null) {
-        const owner = this.cellOwners.get(want0);
-        if (owner && owner !== agentId) {
-          this.recordWait(agentId, x, z, dt, owner, `queued behind ${owner}`);
-          return { allowed: false, blockedBy: owner, reason: `queued behind ${owner}` };
-        }
-      }
-      if (want1 !== null) {
-        const owner = this.cellOwners.get(want1);
+      for (let wi = 0; wi < 2; wi++) {
+        const key = wi === 0 ? want0 : want1;
+        if (key === null) break;
+        const owner = this.cellOwners.get(key);
         if (owner && owner !== agentId) {
           this.recordWait(agentId, x, z, dt, owner, `queued behind ${owner}`);
           return { allowed: false, blockedBy: owner, reason: `queued behind ${owner}` };

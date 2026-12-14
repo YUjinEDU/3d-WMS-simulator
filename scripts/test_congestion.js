@@ -39,13 +39,31 @@ function runUnifiedSim({ pickerCount, duration = SIM_SECONDS, ...options }) {
   const guard = sim.traffic.detectAndResolveDeadlocks.bind(sim.traffic);
   let checks = 0, lastTrip = 0, observedTrips = 0;
   let holdStart = -1, holdPallets = 0;
+  let queuedBehindMovingEvents = 0;
+  const prevBlocked = new Map();
   sim.traffic.detectAndResolveDeadlocks = () => {
     checks++;
     return guard();
   };
   const steps = Math.floor(duration / DT);
   for (let tick = 0; tick < steps; tick++) {
+    for (let i = 0; i < pickerCount; i++) {
+      prevBlocked.set(sim.pickers[i].id, sim.pickers[i].isBlocked);
+    }
     sim.step(DT);
+    // Track stop-and-go regressions: follower entering "queued behind X" while X is moving in the same direction
+    for (let i = 0; i < pickerCount; i++) {
+      const p = sim.pickers[i];
+      if (p.isBlocked && !prevBlocked.get(p.id)) {
+        const ws = sim.traffic.waitState.get(p.id);
+        if (ws && ws.reason && ws.reason.startsWith("queued behind")) {
+          const blk = sim.pickers.find((x) => x.id === ws.blockedBy);
+          const bms = blk ? sim.traffic.motion.states.get(blk.id) : null;
+          const bv = bms ? Math.hypot(bms.vx, bms.vz) : 0;
+          if (blk && blk.phase === "travel" && bv > 0.15) queuedBehindMovingEvents++;
+        }
+      }
+    }
     // Strict safety & occupancy invariants every tick
     sim.traffic.verifyInvariants();
     assert.equal(checks, tick + 1, "deadlock check missing");
@@ -102,6 +120,11 @@ function runUnifiedSim({ pickerCount, duration = SIM_SECONDS, ...options }) {
   }
   const kpis = sim.getKpis();
   kpis.pickTimeDistribution = pickCollector.summarize();
+  kpis.stopAndGo = {
+    queuedBehindMovingEvents,
+    overtakes: sim.traffic.motion.overtakes || 0,
+    overtakesByKind: { ...(sim.traffic.overtakesByKind || { corridor: 0, open: 0, aisle: 0 }) },
+  };
   return kpis;
 }
 
@@ -210,6 +233,63 @@ for (const n of [1, 3, 6, 8]) {
 // Congestion must grow meaningfully with picker count (6P & 8P wait more than 1P)
 assert(results[2].traffic.waitPct > results[0].traffic.waitPct, "6 pickers must exhibit higher congestion wait % than 1 picker");
 assert(results[3].traffic.blockedEvents > results[1].traffic.blockedEvents, "8 pickers must have more blocked events than 3 pickers");
+
+// Stop-and-go & overtaking assertions:
+// 1. Blocked events per hour per picker must stay below pre-fix baseline (6P <= 222, 8P <= 400)
+assert(results[2].traffic.blockedEvents <= 222, `6P blocked events (${results[2].traffic.blockedEvents}) must not exceed baseline 222`);
+assert(results[3].traffic.blockedEvents <= 340, `8P blocked events (${results[3].traffic.blockedEvents}) must improve substantially below baseline 400`);
+// 2. Share of "queued behind X" stops behind a moving same-direction leader must be near zero (< 5% of blocks)
+for (const idx of [1, 2, 3]) {
+  const r = results[idx];
+  const share = r.traffic.blockedEvents > 0 ? r.stopAndGo.queuedBehindMovingEvents / r.traffic.blockedEvents : 0;
+  assert(share < 0.05, `Follower stopped behind moving leader share too high: ${(share * 100).toFixed(1)}% (${r.stopAndGo.queuedBehindMovingEvents}/${r.traffic.blockedEvents})`);
+}
+// 3. Active overtaking occurs in wide corridors/open floor, never inside 1.47 m narrow aisles
+assert(results[2].stopAndGo.overtakesByKind.corridor > 20, "6P must actively overtake in wide corridors");
+assert(results[3].stopAndGo.overtakesByKind.corridor > 40, "8P must actively overtake in wide corridors");
+assert.equal(results[2].stopAndGo.overtakesByKind.aisle, 0, "No trolley overtaking inside 1.47 m narrow aisles");
+assert.equal(results[3].stopAndGo.overtakesByKind.aisle, 0, "No trolley overtaking inside 1.47 m narrow aisles");
+
+// Unit check: narrow-aisle convoy following matches a moving leader smoothly without stopping to zero,
+// and wide-corridor overtaking steers laterally past a stopped peer without blocking.
+{
+  const { Movement } = require("../src/core/sim/movement");
+  const m = new Movement(9173);
+  // Narrow aisle: follower behind a moving leader (0.9 m/s) at 2.4 m gap must keep moving (> 0.6 m/s), never stop.
+  m.state("L1").vx = 0.9; m.state("L1").vz = 0; m.state("L1").ux = 1; m.state("L1").uz = 0; m.state("L1").heading = 0;
+  m.state("F1").vx = 1.1; m.state("F1").vz = 0; m.state("F1").ux = 1; m.state("F1").uz = 0; m.state("F1").heading = 0;
+  let lx = 2.4, fx = 0, minFollowerSpeed = Infinity;
+  for (let i = 0; i < 16; i++) {
+    const snap = m.snapshot([
+      { id: "L1", x: lx, z: 0, cart: true, narrow: true },
+      { id: "F1", x: fx, z: 0, cart: true, narrow: true },
+    ]);
+    const rl = m.step({ id: "L1", x: lx, z: 0, cart: true, narrow: true }, snap, { x: 20, z: 0 }, 0.25, 0.9);
+    const rf = m.step({ id: "F1", x: fx, z: 0, cart: true, narrow: true }, snap, { x: 20, z: 0 }, 0.25, 1.15);
+    lx = rl.nx; fx = rf.nx;
+    minFollowerSpeed = Math.min(minFollowerSpeed, rf.travel / 0.25);
+  }
+  assert(minFollowerSpeed > 0.55, `Narrow-aisle follower must glide smoothly behind moving leader, got min v=${minFollowerSpeed.toFixed(2)} m/s`);
+  assert(lx - fx >= 1.5, `Narrow-aisle follower must keep >= 1.5 m separation from leader, got ${(lx - fx).toFixed(2)} m`);
+
+  // Wide corridor: fast picker behind a stopped peer must steer laterally and overtake cleanly.
+  const m2 = new Movement(9173);
+  m2.state("F2").vx = 1.1; m2.state("F2").vz = 0; m2.state("F2").ux = 1; m2.state("F2").uz = 0; m2.state("F2").heading = 0;
+  let px = 0, pz = 0, maxLat = 0;
+  for (let i = 0; i < 24; i++) {
+    const snap = m2.snapshot([
+      { id: "S2", x: 2.5, z: 0, vx: 0, vz: 0, cart: true },
+      { id: "F2", x: px, z: pz, cart: true },
+    ]);
+    const rf = m2.step({ id: "F2", x: px, z: pz, cart: true }, snap, { x: 8, z: 0 }, 0.25, 1.15);
+    px = rf.nx; pz = rf.nz;
+    maxLat = Math.max(maxLat, Math.abs(pz));
+  }
+  assert(px > 4.0, `Corridor picker must overtake stopped peer (reached x=${px.toFixed(2)})`);
+  assert(maxLat > 0.35, `Corridor overtake must use lateral width (max |z|=${maxLat.toFixed(2)})`);
+  assert(m2.overtakes >= 1, "Corridor overtake must be counted");
+  console.log(`Stop-and-go & overtaking checks passed (convoy minV=${minFollowerSpeed.toFixed(2)} m/s, overtake maxLat=${maxLat.toFixed(2)} m)`);
+}
 
 // Verify physical Staging -> put-away & outbound trucks actually occurred on 6P 4h run
 assert(results[2].inbound.putawaysCompleted > 0, "Expected physical Staging -> rack put-away completions on 6P 4h run");

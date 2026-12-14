@@ -160,3 +160,33 @@ Five root causes drive the stop-and-go behaviour:
 4. **Limited aisle re-sequencing (`WarehouseSim.resequenceNextAisle`).** Re-sequencing is capped at once per wave (`!p.resequencedCount`) and only checks the immediately following U-turn block, so followers wait behind long picks even when an adjacent same-corridor aisle is free.
 5. **Platoon formation at dispatch (`WarehouseSim.stepDispatch`).** Idle pickers are dispatched in the same tick and pull batches strictly FIFO, so multiple pickers leave staging within seconds of each other targeting the same first Class-A aisle (8P: 14 departures within 10 s of the previous picker; 4 targeting the same first aisle within 30 s).
 
+### Fixes implemented (all new spacing/stagger constants are Grade C / synthetic assumptions)
+
+1. **Active lateral overtaking in wide spaces (`src/core/sim/movement/following.js`):** In cross-aisle corridors (`>= 2.30 m`) and open floor (`!a.narrow && !a.queue`), a picker behind a slower or stopped same-direction peer checks oncoming and passing-lane clearance, prefers passing on the left (`-RIGHT`, keep-right convention) or the open side up to `0.82 m` (cart) / `1.25 m` (unloaded), and merges back without stopping. Corridor and open-floor cells remain exempt from discrete 1.5 m cell locks.
+2. **Smooth convoy following in 1.47 m narrow aisles (`following.js`, `TrafficGrid.js`):** Inside single-file picking aisles where trolleys cannot pass, a same-direction follower matches the leader's speed with a `1.95 m + 0.35 * v` centre-to-centre headway (Grade C; exceeds 1.5 m cell width) instead of colliding with a 1-cell forward `ahead` reservation. `TrafficGrid.tryStepPicker` reserves only `cur` + `next` narrow-aisle cells, removes premature `ahead` corridor queueing, and tracks `agentAisle` cleanly across minor lateral squeezes.
+3. **Dispatch de-clustering & long-pick re-sequencing (`WarehouseSim.js`):** `stepDispatch` selects the pending batch with lowest first-aisle contention (deterministic FIFO tie-break) and staggers staging departures by `9 s` (`14 s` when targeting the same first aisle, Grade C). Look-ahead re-sequencing also triggers when a target aisle has a picker stopped with `> 15 s` remaining pick time (keeping total route deviations inside the ~5–15% empirical band).
+4. **Hot-path optimization (`TrafficGrid.js`, `WarehouseSim.js`, `movement/index.js`):** Corridor-first binary-search `classify()`, cached `stagingZone()` and `laneBiasFor()`, zero-allocation `tryStepPicker`/`holdForPick` cell updates, O(1) `agentQueuedAisle` cleanup, fast-path `detectAndResolveDeadlocks()`, and single-loop peer snapshot construction.
+
+### Before (`d8cafdb`) vs After (4 h, seed 9173, 4 PK + 2 FL)
+
+#### Fleet KPIs & travel speed
+
+| Pickers | `lines/h` (before → after) | `wait %` (before → after) | Blocked events (before → after) | Mean travel speed m/s (before → after) | Deadlocks |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 100.9 → 100.9 | 0.0% → 0.0% | 0 → 0 | 1.110 → 1.110 | 0 |
+| 3 | 88.3 → 87.8 | 5.4% → 4.5% | 60 → 60 | 1.041 → 1.042 | 0 |
+| 6 | 72.9 → 72.5 | 13.6% → 15.3% | 222 → 206 (-7.2%) | 0.961 → 0.955 | 0 |
+| 8 | 65.4 → 66.3 | 20.3% → 17.8% | 400 → 272 (-32.0%) | 0.895 → 0.897 | 0 |
+
+#### Stop/block breakdown & stops converted to overtakes by location kind
+
+| Pickers | `queued behind X` behind moving leader (before → after) | `aisle queue` (before → after) | Short `<= 2 s` stops (before → after) | All `sameDir_moving` blocks (before → after) | Corridor blocks (before → after) | Aisle blocks (before → after) | Open blocks (before → after) | Overtakes (`corridor / open / aisle`) |
+|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| 3 | 0 → 0 | 2 → 0 | 6 → 6 | 7 → 4 | 40 → 28 | 16 → 32 | 4 → 0 | **18** (`12 / 6 / 0`) |
+| 6 | 31 → 4 (-87%) | 12 → 0 | 62 → 48 | 50 → 31 | 151 → 153 | 66 → 53 | 5 → 0 | **117** (`100 / 17 / 0`) |
+| 8 | 52 → 9 (-83%) | 40 → 0 | 106 → 54 (-49%) | 84 → 33 (-61%) | 264 → 190 (-28%) | 111 → 72 (-35%) | 25 → 10 (-60%) | **189** (`172 / 17 / 0`) |
+
+- Zero trolley overtaking occurs inside 1.47 m narrow aisles (`aisle = 0`), while `18 / 117 / 189` wide-space encounters (3P / 6P / 8P) are resolved by active lateral overtaking instead of stopping behind slower/stopped peers.
+- Multi-seed stress check (6P & 8P × seeds `9173, 1, 2, 42, 100`, 4 h each): `0` deadlocks across all 10 runs.
+
+
