@@ -887,7 +887,7 @@ class WarehouseSim {
         }
         const grp = this.trueInventory.sku.get(key);
         const faceCell = grp && grp.face.length ? grp.face[0] : null;
-        const verbalOnly = this.config.enabled && Boolean(faceCell) && this.rng() < this.config.verbalReportOnlyProb;
+        const verbalOnly = this.config.enabled && Boolean(faceCell) && this.streams.get("wave.verbalShort")() < this.config.verbalReportOnlyProb;
         this.wms.recordWaveShortLine({
           waveId,
           soId: orderId,
