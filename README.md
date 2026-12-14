@@ -22,6 +22,8 @@ NODE_OPTIONS=--openssl-legacy-provider npm run build   # webpack 5 on Node >= 17
 npm start                                              # mock backend + static files on http://localhost:3001
 npm test                                               # synthetic inventory checks (add --all for all 9,707 waves)
 ```
+`npm run verify` runs build + all headless tests (`npm run verify:e2e` adds the browser checks on port 3041). Code layout and module ownership: [`docs/architecture.md`](docs/architecture.md).
+
 The browser tests are in `scripts/e2e/` (`fw2.js`, `flow.js`; they need Chrome, set with `CHROME_PATH`).
 
 ## Sources, credits and licences
