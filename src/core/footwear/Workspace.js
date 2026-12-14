@@ -12,7 +12,8 @@ export function setupWorkspace(w) {
     <section class="fw_inventory"><b>SYNTHETIC STOCK</b> &middot; 1 pair / box
       <div class="fw_clock"></div>
       <div class="fw_control"><button data-play>Play</button><button data-step>Step wave</button>
-      <select aria-label="Simulation speed">${[1,5,10,25,50,100].map(s => `<option value="${s}">${s}x</option>`).join("")}</select></div>
+      <select data-speed aria-label="Simulation speed">${[1,5,10,25,50,100].map(s => `<option value="${s}">${s}x</option>`).join("")}</select>
+      <select data-pickers aria-label="Picker count" title="Concurrent pickers (1-8)">${[1,2,3,4,5,6,7,8].map(n => `<option value="${n}"${n===3?" selected":""}>${n}P</option>`).join("")}</select></div>
       <div class="fw_stats"></div>
     </section>
     <details><summary>Dimensions (m)</summary>Bay 3.66 &times; 1.52<br>Levels 1-2 / 3-4: 1.03 / 1.79<br>Box 0.381 &times; 0.381 &times; 0.152<br>Case 0.787 &times; 0.470 &times; 0.416</details>

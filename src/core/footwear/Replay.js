@@ -15,11 +15,11 @@ import {
 } from "./inventory";
 import { CASE_CAPACITY, PICK_CAPACITY } from "./layout";
 import { makeForklift, makePallet } from "./props";
-import { TROLLEY_CAPACITY, batchStops } from "./routing";
+import { TROLLEY_CAPACITY, TROLLEY_TOTES, batchStops } from "./routing";
+import { PICKER_CSS } from "./Picking";
+import { groupStopsForDisplay } from "./PickNumbers";
 import PackingStation from "./PackingStation";
 import { cardboardTexture } from "./textures";
-
-const MAP_COLORS = ["#009e91", "#df7d1a", "#3c6be6"];
 
 function receivingTruck() {
   const group = new Group();
@@ -66,6 +66,7 @@ export default class Replay {
     this.status = status;
     this.panel = panel;
     this.speed = 1;
+    this.pickerCount = 3;
     this.mapWrapped = false;
     this.lift = makeForklift();
     this.carriage = this.lift.getObjectByName("carriage");
@@ -87,10 +88,17 @@ export default class Replay {
       else { this.running = true; this.paused = false; }
       this.display();
     };
-    panel.querySelector("select").onchange = (e) => {
+    panel.querySelector("[data-speed], select").onchange = (e) => {
       this.speed = Number(e.target.value);
       this.display();
     };
+    const pickerSelect = panel.querySelector("[data-pickers]");
+    if (pickerSelect) {
+      this.pickerCount = Number(pickerSelect.value) || 3;
+      pickerSelect.onchange = (e) => {
+        this.setPickerCount(Number(e.target.value));
+      };
+    }
     panel.querySelector("[data-step]").onclick = () => {
       this.paused = false;
       this.stepping = true;
@@ -113,10 +121,16 @@ export default class Replay {
     return this.w.picking.active || !!this.service || this.replenishQueue.length > 0 || this.pendingBetweenWaveReceipt;
   }
 
+  setPickerCount(n) {
+    this.pickerCount = Math.max(1, Math.min(8, Math.round(Number(n) || 1)));
+    const sel = this.panel.querySelector("[data-pickers]");
+    if (sel && Number(sel.value) !== this.pickerCount) sel.value = String(this.pickerCount);
+    this.display();
+  }
+
   targetPickers() {
-    if (this.stepping || this.speed <= 1) return 1;
-    if (this.speed <= 5) return 2;
-    return 3;
+    if (this.stepping) return 1;
+    return this.pickerCount;
   }
 
   pendingReplenishKeys() {
@@ -146,13 +160,14 @@ export default class Replay {
     const mx = (v) => 170 + (v - (east + west) / 2) * scale;
     const mz = (v) => 180 + (v - (north + south) / 2) * scale;
 
+    const zoomedIn = Boolean(w.camera?.isOrthographicCamera && w.nav && w.nav.topHalfH < 28);
     for (const p of w.picking.pickers) {
       if (!p.active || p.waypoints.length < 2) continue;
-      const color = MAP_COLORS[p.index % MAP_COLORS.length];
+      const color = PICKER_CSS[p.index % PICKER_CSS.length];
       ctx.save();
       ctx.strokeStyle = color;
-      ctx.globalAlpha = 0.32;
-      ctx.lineWidth = 2.5;
+      ctx.globalAlpha = 0.30;
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.moveTo(mx(p.waypoints[0].x), mz(p.waypoints[0].z));
       for (let i = 1; i < p.waypoints.length; i++) {
@@ -161,8 +176,8 @@ export default class Replay {
       ctx.stroke();
 
       const startIdx = Math.min(p.step, p.waypoints.length - 1);
-      ctx.globalAlpha = 0.95;
-      ctx.lineWidth = 3;
+      ctx.globalAlpha = 0.92;
+      ctx.lineWidth = 2.6;
       ctx.beginPath();
       ctx.moveTo(mx(p.rig.position.x), mz(p.rig.position.z));
       for (let i = startIdx; i < p.waypoints.length; i++) {
@@ -170,21 +185,37 @@ export default class Replay {
       }
       ctx.stroke();
 
-      ctx.fillStyle = color;
-      for (let i = p.stopCursor; i < p.orderedStops.length; i++) {
-        const s = p.orderedStops[i];
-        ctx.beginPath();
-        ctx.arc(mx(s.slot.x), mz(s.aisleZ), 3.2, 0, Math.PI * 2);
-        ctx.fill();
+      const groups = groupStopsForDisplay(p.orderedStops, p.stopCursor);
+      for (const g of groups) {
+        const sx = mx(g.x), sz = mz(g.z);
+        if (zoomedIn) {
+          ctx.globalAlpha = g.done ? 0.45 : 0.96;
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.arc(sx, sz, g.label.length > 2 ? 7.5 : 6.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#ffffff";
+          ctx.font = "bold 8px Segoe UI, Arial, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(g.label, sx, sz + 0.5);
+        } else if (!g.done) {
+          ctx.globalAlpha = 0.9;
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.arc(sx, sz, 3.0, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
 
-      ctx.fillStyle = "#ffffff";
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = p.isBlocked ? "#dc2626" : "#ffffff";
       ctx.beginPath();
       ctx.arc(mx(p.rig.position.x), mz(p.rig.position.z), 7.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = color;
       ctx.beginPath();
-      ctx.arc(mx(p.rig.position.x), mz(p.rig.position.z), 5.5, 0, Math.PI * 2);
+      ctx.arc(mx(p.rig.position.x), mz(p.rig.position.z), 5.2, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -218,8 +249,15 @@ export default class Replay {
     this.completedWaves = 0;
     this.totalWaveDistance = 0;
     this.lastWaveDistance = 0;
+    this.totalIdealTime = 0;
+    this.totalActualTime = 0;
+    this.lastWaveIdeal = 0;
+    this.lastWaveActual = 0;
     this.lastWaveInfo = null;
     this.service = this.manualCell = null;
+    this.liftAisleLocks = new Set();
+    this.liftBlocked = false;
+    this.liftBlockedReason = "";
     this.manualActive = false;
     this.truck.visible = this.lift.visible = false;
     if (this.door) this.door.visible = true;
@@ -378,7 +416,7 @@ export default class Replay {
       return true;
     }
 
-    const batches = batchStops(stops, TROLLEY_CAPACITY);
+    const batches = batchStops(stops, TROLLEY_CAPACITY, TROLLEY_TOTES);
     const tracker = {
       waveId,
       date,
@@ -386,6 +424,8 @@ export default class Replay {
       pickedLines: 0,
       shortLines: shortCount,
       plannedDistance: 0,
+      idealTime: 0,
+      actualTime: 0,
       pendingTrips: batches.length,
     };
     this.activeWaves.set(waveId, tracker);
@@ -416,7 +456,7 @@ export default class Replay {
           continue;
         }
       }
-      const pickerUnit = w.picking.idlePicker();
+      const pickerUnit = w.picking.idlePicker(limit);
       if (!pickerUnit) break;
       const { tracker, stops } = this.pendingBatches.shift();
       const dist = w.picking.startWave(pickerUnit, {
@@ -442,13 +482,21 @@ export default class Replay {
           this.packing.receiveBox(color, orderId);
           this.display();
         },
-        onComplete: () => {
+        onComplete: (_p, timing) => {
           tracker.pendingTrips--;
+          if (timing) {
+            tracker.idealTime += timing.ideal || 0;
+            tracker.actualTime += timing.actual || 0;
+          }
           if (tracker.pendingTrips <= 0) {
             this.activeWaves.delete(tracker.waveId);
             this.completedWaves++;
             this.totalWaveDistance += tracker.plannedDistance;
             this.lastWaveDistance = tracker.plannedDistance;
+            this.totalIdealTime += tracker.idealTime;
+            this.totalActualTime += tracker.actualTime;
+            this.lastWaveIdeal = tracker.idealTime;
+            this.lastWaveActual = tracker.actualTime;
             this.lastWaveInfo = {
               waveId: tracker.waveId,
               date: tracker.date,
@@ -456,6 +504,8 @@ export default class Replay {
               total: tracker.totalLines,
               short: tracker.shortLines,
               dist: tracker.plannedDistance,
+              ideal: tracker.idealTime,
+              actual: tracker.actualTime,
             };
           }
           this.display();
@@ -486,19 +536,29 @@ export default class Replay {
       const done = tr.pickedLines + tr.shortLines;
       const pct = tr.totalLines ? Math.round((100 * done) / tr.totalLines) : 100;
       const avg = this.completedWaves ? (this.totalWaveDistance / this.completedWaves).toFixed(0) : tr.plannedDistance.toFixed(0);
+      const timeCmp = this.completedWaves
+        ? `${this.lastWaveActual.toFixed(0)}s / ${this.lastWaveIdeal.toFixed(0)}s ideal`
+        : `${primary.actualDuration.toFixed(0)}s / ${primary.idealDuration.toFixed(0)}s ideal`;
       progHtml =
         `Wave #${tr.waveId}: <b>${done} / ${tr.totalLines}</b> lines (${primary.trolley.count} on cart)<br>` +
         `<div style="height:4px;background:#cde0de;border-radius:2px;margin:2px 0 4px;overflow:hidden"><div style="height:100%;width:${pct}%;background:#007d73"></div></div>` +
-        `Travel: <b>${primary.walkedDistance.toFixed(0)} / ${primary.plannedDistance.toFixed(0)} m</b> &middot; avg ${avg} m/wave<br>`;
+        `Travel: <b>${primary.walkedDistance.toFixed(0)} / ${primary.plannedDistance.toFixed(0)} m</b> &middot; avg ${avg} m<br>` +
+        `Wave time: <b>${timeCmp}</b><br>`;
     } else if (this.lastWaveInfo) {
       const avg = this.completedWaves ? (this.totalWaveDistance / this.completedWaves).toFixed(0) : "0";
+      const overhead = this.lastWaveIdeal > 0 ? Math.max(0, Math.round(100 * (this.lastWaveActual / this.lastWaveIdeal - 1))) : 0;
       progHtml =
         `Wave #${this.lastWaveInfo.waveId}: <b>${this.lastWaveInfo.done} / ${this.lastWaveInfo.total}</b> lines<br>` +
-        `Last wave: <b>${this.lastWaveDistance.toFixed(0)} m</b> &middot; avg ${avg} m/wave<br>`;
+        `Last wave: <b>${this.lastWaveDistance.toFixed(0)} m</b> (avg ${avg} m) &middot; ${this.lastWaveActual.toFixed(0)}s vs ${this.lastWaveIdeal.toFixed(0)}s ideal (+${overhead}%)<br>`;
     } else {
       const firstLen = nextWave ? nextWave[2].length : 0;
-      progHtml = `Wave #${shownId}: <b>0 / ${firstLen}</b> lines &middot; max ${TROLLEY_CAPACITY}/cart<br>`;
+      progHtml = `Wave #${shownId}: <b>0 / ${firstLen}</b> lines &middot; max ${TROLLEY_CAPACITY}/cart · ${TROLLEY_TOTES} totes<br>`;
     }
+
+    const fleet = this.w.traffic ? this.w.traffic.getFleetSummary() : null;
+    const congLine = fleet && (fleet.walkTime + fleet.pickTime + fleet.waitTime) > 0.1
+      ? `Traffic: ${fleet.walkPct.toFixed(0)}% walk &middot; ${fleet.pickPct.toFixed(0)}% pick &middot; <b>${fleet.waitPct.toFixed(0)}% wait</b> (${fleet.blockedEvents} blk · ${fleet.waitTime.toFixed(0)}s)<br>`
+      : "";
 
     const openRefills = this.replenishQueue.length + (this.service === "replenish" ? this.tripTasks.length : 0);
     const shortTip = "no pick face / unslotted come from the dataset's slotting, not from stock";
@@ -513,6 +573,7 @@ export default class Replay {
     const truckTip = `Inbound receipts: ${kpi.received} pairs total (${kpi.receivedToFace} direct to pick face)`;
     this.panel.querySelector(".fw_stats").innerHTML =
       progHtml +
+      congLine +
       `<b>${kpi.picked}</b> pairs &middot; ${kpi.filled} filled &middot; <strong title="${shortTip}">${kpi.short} short</strong>${shortDetail}<br>` +
       `Refill: <b>${openRefills}</b> open &middot; ${kpi.forkliftTrips} trips &middot; <span title="${truckTip}">${kpi.receipts} trucks</span><br>` +
       packLine +
@@ -624,9 +685,46 @@ export default class Replay {
     }
   }
 
+  releaseLiftLocks() {
+    if (!this.w.traffic) return;
+    for (const aisleId of this.liftAisleLocks) {
+      this.w.traffic.releaseForkliftAisle("FL", aisleId);
+    }
+    this.liftAisleLocks.clear();
+    this.liftBlocked = false;
+    this.liftBlockedReason = "";
+  }
+
   moveLift(dt) {
     const w = this.w, { source, target } = this.job;
     const inbound = this.service === "receive";
+    const traffic = w.traffic;
+
+    // Safety rule: before entering a picking aisle (src or tgt), acquire exclusive forklift aisle lock.
+    // Forklift waits cleanly at the aisle end if any picker is currently inside that aisle.
+    if (traffic && dt > 0) {
+      const destLoc = inbound ? source.loc : (this.elapsed < 3.0 ? source.loc : target.loc);
+      const cl = traffic.classify(destLoc.sx, w.T.z(destLoc.aisleY));
+      if (cl.aisleId) {
+        const res = traffic.requestForkliftAisle("FL", cl.aisleId, this.lift.position.x, this.lift.position.z, dt);
+        if (!res.allowed) {
+          this.liftBlocked = true;
+          this.liftBlockedReason = res.reason;
+          return;
+        }
+        this.liftAisleLocks.add(cl.aisleId);
+        // Release source aisle lock once we have transitioned onto target aisle
+        for (const held of [...this.liftAisleLocks]) {
+          if (held !== cl.aisleId) {
+            traffic.releaseForkliftAisle("FL", held);
+            this.liftAisleLocks.delete(held);
+          }
+        }
+      }
+      this.liftBlocked = false;
+      this.liftBlockedReason = "";
+    }
+
     const t = Math.min(1, (this.elapsed += dt) / 8);
     const [dock] = this.points;
     if (inbound) {
@@ -644,6 +742,7 @@ export default class Replay {
       (inbound ? source.loc.base : target.loc.base) * Math.max(0, (t - 0.77) / 0.23);
     if (t < 1) return;
 
+    this.releaseLiftLocks();
     source.loc.inTransit = null;
     if (inbound) {
       const batchKeys = this.pendingReceiptSkus.size ? [...this.pendingReceiptSkus] : [source.key];
@@ -707,7 +806,9 @@ export default class Replay {
       heading: this.lift.rotation.y + Math.PI / 2,
       active: !!this.service && this.lift.visible,
       visible: this.lift.visible,
-      statusText,
+      isBlocked: !!this.service && this.liftBlocked,
+      blockedReason: this.liftBlockedReason,
+      statusText: this.liftBlocked ? `${statusText} · WAIT (${this.liftBlockedReason})` : statusText,
       object: this.lift,
     };
   }
@@ -736,9 +837,12 @@ export default class Replay {
         this.dispatchWaves();
       }
 
-      // 2. Advance active pickers
+      // 2. Advance active pickers (passing active forklift as obstacle for corridor/open-area avoidance)
       if (w.picking.active) {
-        w.picking.update(step);
+        const extraObs = this.service && this.lift.visible
+          ? [{ id: "FL", active: true, x: this.lift.position.x, z: this.lift.position.z }]
+          : [];
+        w.picking.update(step, extraObs);
         if (this.manualActive && !w.picking.active) {
           this.manualActive = false;
           if (w.picking.job) this.enqueueReplenishment(w.picking.job);
