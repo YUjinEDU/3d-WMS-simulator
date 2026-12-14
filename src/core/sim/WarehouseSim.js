@@ -2504,7 +2504,12 @@ class WarehouseSim {
   releaseTruck(bay) {
     bay.truck.state = "departing";
     bay.truck.elapsed = 0;
-    bay.nextPickupAt = Math.max(bay.nextPickupAt + bay.pickupInterval, this.simTime + bay.pickupInterval);
+    // Carrier cut-offs run on a fixed schedule. An early departure (full cage, wrapped pallet) keeps the
+    // next cut-off; one at or after it moves to the next scheduled cut-off after now. (Pushing it one
+    // interval per departure ran it hours ahead, so a partial cage/pallet waited until it filled.)
+    if (this.simTime >= bay.nextPickupAt) {
+      bay.nextPickupAt += bay.pickupInterval * (Math.floor((this.simTime - bay.nextPickupAt) / bay.pickupInterval) + 1);
+    }
   }
 
   departTruck(tr, exitX, speed, dt) {
