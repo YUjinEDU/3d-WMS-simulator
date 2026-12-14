@@ -573,13 +573,16 @@ for (const [name, strategy] of Object.entries(data.strategies)) {
   w.cmdShipFulfill(actor, { orderIds: ["A"], simTime: 11 });
   assert.equal(so.status, "SHIPPED");
 
-  // Diagnostic only until the source implements the documented preconditions.
-  if (process.argv.includes("--probe-wms")) {
+  // Sentry preconditions (docs/wms-process-reference.md): complete-batch is refused while a task
+  // is PENDING, and ship-fulfill requires PACKED.
+  {
     const pending = release("B", 1);
-    w.cmdCompleteBatch(actor, pending, 12);
-    console.log("Pending task / batch:", w.nextTask(pending)?.status, w.pickBatches.get(pending).status);
+    const res = w.cmdCompleteBatch(actor, pending, 12);
+    assert.equal(res && res.code, "PENDING_TASKS", "complete-batch must refuse PENDING tasks");
+    assert.equal(w.nextTask(pending)?.status, "PENDING");
+    assert.notEqual(w.pickBatches.get(pending).status, "COMPLETED");
     release("C", 1);
     w.cmdShipFulfill(actor, { orderIds: ["C"], simTime: 13 });
-    console.log("Direct OPEN ship:", w.salesOrders.get("C").status);
+    assert.equal(w.salesOrders.get("C").status, "OPEN", "OPEN order must not ship");
   }
 }

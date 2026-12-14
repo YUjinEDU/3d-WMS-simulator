@@ -561,6 +561,25 @@ class InformationLayer {
     this.flushDelayedConfirmations(actor, simTime);
     const batch = this.pickBatches.get(batchId);
     if (!batch || batch.status === BATCH_STATUS.COMPLETED || batch.status === BATCH_STATUS.CANCELLED) return;
+    // Sentry rule: complete-batch is refused while any task is still PENDING (each must be PICKED or SHORT).
+    const pendingTasks = batch.taskIds.filter((id) => {
+      const t = this.pickTasks.get(id);
+      return t && t.status === TASK_STATUS.PENDING;
+    });
+    if (pendingTasks.length) {
+      this.bus.counters.commandErrors++;
+      this.bus.logEvent({
+        simTime,
+        type: "command.rejected",
+        layer: "info",
+        entityType: "pick_batch",
+        entityId: batchId,
+        actorId: actor.id,
+        deviceId: actor.deviceId,
+        detail: `complete-batch refused: ${pendingTasks.length} task(s) still PENDING`,
+      });
+      return { ok: false, code: "PENDING_TASKS", pending: pendingTasks.length };
+    }
     batch.status = BATCH_STATUS.COMPLETED;
     batch.completedAt = simTime;
 
@@ -815,6 +834,21 @@ class InformationLayer {
     for (const oid of orderIds) {
       const so = this.salesOrders.get(String(oid));
       if (!so || so.status === SO_STATUS.SHIPPED) continue;
+      // Sentry rule: ship-fulfill requires PACKED (OPEN/PICKED orders cannot skip packing).
+      if (so.status !== SO_STATUS.PACKED) {
+        this.bus.counters.commandErrors++;
+        this.bus.logEvent({
+          simTime,
+          type: "command.rejected",
+          layer: "info",
+          entityType: "sales_order",
+          entityId: oid,
+          actorId: shipper.id,
+          deviceId: shipper.deviceId,
+          detail: `ship refused: SO #${oid} is ${so.status}, must be PACKED`,
+        });
+        continue;
+      }
       so.status = SO_STATUS.SHIPPED;
       so.shippedAt = simTime;
       this.metrics.ordersShipped++;
