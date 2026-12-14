@@ -462,8 +462,9 @@ export default class Replay {
     }
 
     const openRefills = this.replenishQueue.length + (this.service === "replenish" ? this.tripTasks.length : 0);
+    const shortTip = "no pick face / unslotted come from the dataset's slotting, not from stock";
     const shortDetail = kpi.short
-      ? ` (${kpi.shortWaitingReplenish} wait · ${kpi.shortStockout} out)`
+      ? ` <span title="${shortTip}">(${kpi.shortWaitingReplenish} wait &middot; ${kpi.shortStockout} out &middot; ${kpi.shortNoPickFace} no pick face &middot; ${kpi.shortUnslotted} unslotted)</span>`
       : "";
     const pk = this.packing;
     const packLine = pk
@@ -472,7 +473,7 @@ export default class Replay {
 
     this.panel.querySelector(".fw_stats").innerHTML =
       progHtml +
-      `<b>${kpi.picked}</b> pairs &middot; ${kpi.filled} filled &middot; <strong>${kpi.short} short</strong>${shortDetail}<br>` +
+      `<b>${kpi.picked}</b> pairs &middot; ${kpi.filled} filled &middot; <strong title="${shortTip}">${kpi.short} short</strong>${shortDetail}<br>` +
       `Refill: <b>${openRefills}</b> open &middot; ${kpi.forkliftTrips} trips &middot; ${kpi.receipts} trucks<br>` +
       packLine +
       levels.map((l, i) => "L" + (i + 1) + " " + Math.round(100 * l.qty / l.max) + "%").join(" &nbsp;");

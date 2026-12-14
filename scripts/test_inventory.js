@@ -142,11 +142,17 @@ for (const [name, strategy] of Object.entries(data.strategies)) {
 
       const cell = chooseFace(state, key);
       const faceBefore = state.sku.has(key) ? totals(state.sku.get(key).face).qty : 0;
+      const waitBefore = state.kpi.shortWaitingReplenish;
       const task = pick(state, cell, {
         key,
         knownDemand: remAfter,
         pendingReplenishKeys: waveReplenishMap,
       });
+
+      if (state.kpi.shortWaitingReplenish > waitBefore) {
+        const grp = state.sku.get(key);
+        assert(grp && grp.face.length > 0, "shortWaitingReplenish line must always have a pick-face cell");
+      }
 
       if (task) {
         // Policy invariant: never trigger while face > 0 and face covers known demand
@@ -196,7 +202,11 @@ for (const [name, strategy] of Object.entries(data.strategies)) {
     for (const c of cells) assert(c.qty >= 0 && c.qty <= c.max);
   }
   assert.equal(state.kpi.filled + state.kpi.short, lines);
-  assert.equal(state.kpi.shortWaitingReplenish + state.kpi.shortStockout, state.kpi.short);
+  assert.equal(
+    state.kpi.shortWaitingReplenish + state.kpi.shortStockout + state.kpi.shortNoPickFace + state.kpi.shortUnslotted,
+    state.kpi.short,
+    "Four shortage kinds must add up to short"
+  );
   assert.equal(state.levels[0].max, 846 * 36);
   assert.equal(state.levels[2].max, 300 * 28 * 6);
 
@@ -208,6 +218,7 @@ for (const [name, strategy] of Object.entries(data.strategies)) {
     date || "all dates",
     count, "waves",
     lines, "lines",
+    `short=${state.kpi.short} (wait=${state.kpi.shortWaitingReplenish}, out=${state.kpi.shortStockout}, noFace=${state.kpi.shortNoPickFace}, unslotted=${state.kpi.shortUnslotted})`,
     JSON.stringify(state.kpi),
     `trips: ${legacy.trips} -> ${state.kpi.forkliftTrips} (-${reduction}%)`,
     `trucks: ${legacy.receipts} -> ${state.kpi.receipts}`,

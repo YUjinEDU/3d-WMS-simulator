@@ -15,6 +15,8 @@ function createInventory(locs, refs, demand, seed = 9173, { pickCapacity = 36, c
     short: 0,
     shortWaitingReplenish: 0,
     shortStockout: 0,
+    shortNoPickFace: 0,
+    shortUnslotted: 0,
     replenishments: 0,
     forkliftTrips: 0,
     replenishedPairs: 0,
@@ -123,10 +125,22 @@ function needsReceipt(state, key) {
 function recordShortage(state, key, pendingReplenishKeys = null) {
   state.kpi.short++;
   const group = key ? state.sku.get(key) : null;
-  const hasReserve = group && totals(group.reserve).qty > 0;
-  const pending = pendingReplenishKeys && key && pendingReplenishKeys.has(key);
-  if (hasReserve || pending) state.kpi.shortWaitingReplenish++;
-  else state.kpi.shortStockout++;
+  if (!group) {
+    state.kpi.shortUnslotted++;
+    return "unslotted";
+  }
+  if (!group.face.length) {
+    state.kpi.shortNoPickFace++;
+    return "noPickFace";
+  }
+  const hasReserve = totals(group.reserve).qty > 0;
+  const pending = Boolean(pendingReplenishKeys && key && pendingReplenishKeys.has(key));
+  if (hasReserve || pending) {
+    state.kpi.shortWaitingReplenish++;
+    return "waitingReplenish";
+  }
+  state.kpi.shortStockout++;
+  return "stockout";
 }
 
 // A line is one unit. Transactions stay pure for animation and tests.

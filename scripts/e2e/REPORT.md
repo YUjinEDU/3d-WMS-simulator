@@ -19,7 +19,7 @@ Run `node scripts/e2e/fw2.js`, `node scripts/e2e/flow.js` and `node scripts/e2e/
 | Physical model | Dimensions in metres follow the paper. The 3 × 3 × 6 arrangement yields 54 small cartons per pick compartment. Reserve levels use 4 × 3 × 4, or 48 cases. The earlier three-case display has been superseded. |
 | Synthetic inventory | Seed 9173 weights initial fill by log historical demand plus variation. One pair per shoe box is assumed. A reserve case holds up to six of a single SKU. Each face cell can hold three pairs. The first 12 reserve cells have three case positions each and six have two. Partly used cases remain until empty. |
 | Demand | All 215,192 Picking_Wave lines request one unit each. Waves are ordered by earliest linked Customer_Order creation time, then number. Exact execution timestamps are unavailable. Each strategy rematches reference and size across its own pick faces. 23,609 historical lines lack mapped coordinates and remain in the demand stream. They do not contribute to the spatial history heat map. Missing strategy IDs are 0, 49, 48 and 48 for Random, Class-Based, Dedicated and Hybrid respectively. |
-| Operations (synthetic/model) | **Wave picking**: up to 27 items per trolley trip (paper sec. 3.2) along the LC/CC/RC support-point graph via deterministic per-side 2-state DP (S-shape vs. aisle U-turn), stacking cartons visibly on the 3-shelf trolley and unloading at I/O. Higher speeds (5x / 10x+) deterministically run 2–3 concurrent pickers with stock reservation. **Replenishment**: SKU-level demand-driven policy triggers only when pick-face stock hits 0 or cannot cover remaining demand of the current/next released wave — never for a face that still covers known demand. Each task brings down 1 reserve case (up to 6 pairs), puts away across open face lanes of that SKU, and returns any opened-case remainder to reserve (exact conservation); same-aisle tasks batch up to 4 per forklift trip. **Receiving**: reserve reorder point (empty or <= min(6, 25% of reserve)) queues SKUs for batched delivery trucks (batches of 6 or urgent empty reserve). Shortages separate waiting-replenishment lag from true stock-outs. |
+| Operations (synthetic/model) | **Wave picking**: up to 27 items per trolley trip (paper sec. 3.2) along the LC/CC/RC support-point graph via deterministic per-side 2-state DP (S-shape vs. aisle U-turn), stacking cartons visibly on the 3-shelf trolley and unloading at I/O. Higher speeds (5x / 10x+) deterministically run 2–3 concurrent pickers with stock reservation. **Replenishment**: SKU-level demand-driven policy triggers only when pick-face stock hits 0 or cannot cover remaining demand of the current/next released wave — never for a face that still covers known demand. Each task brings down 1 reserve case (up to 6 pairs), puts away across open face lanes of that SKU, and returns any opened-case remainder to reserve (exact conservation); same-aisle tasks batch up to 4 per forklift trip. **Receiving**: reserve reorder point (empty or <= min(6, 25% of reserve)) queues SKUs for batched delivery trucks (batches of 6 or urgent empty reserve). **Shortages**: classified into four mutually exclusive causes adding to `short` — `wait` (pick-face cells exist and are empty, reserve > 0 or replenishment pending), `out` (true stock-out, face exists with no stock anywhere), `no pick face` (stored only on levels 3–4 in that strategy), and `unslotted` (SKU absent from that strategy's cells). |
 | Data vs Synthetic vs Illustrative | **Real dataset data**: storage locations, 4 strategy SKU assignments (`Reference;Size` cells), CAD rack/aisle/hall/dock-door geometry (`Full layout.dwg`), navigation support points (`LC/CC/RC`), chronological picking waves (`Picking_Wave.csv`) and per-wave customer order groupings (`Customer_Order.csv`). **Synthetic simulation model**: seeded initial on-hand stock quantities (seed 9173, 1 pair/shoe box, up to 6/case, CAD capacities 36 face / 28 reserve cases), simulated clock, demand-driven replenishment & batched receiving transitions. **Illustrative visual elements**: CAD has NO packing stations or equipment east of the racks; packing benches, animated packer (`human.js`), order consolidation/cartonization (6 shoe boxes/shipping carton), outbound pallet build-up/stretch-wrapping/Bay B shuttle dispatch, expanded consolidation conveyor/stretch-wrapper, northeast receiving/QC, overflow staging, pallet/carton storage, forklift battery charging, carrier consolidation, returns/totes, walkways/guard rails, procedural ~1.75 m human rig (`human.js`, no third-party assets), colors and lighting are all illustrative. |
 
 ## Layout audit
@@ -77,25 +77,25 @@ Data y maps through the CAD rack centre lines (piecewise linear, so support poin
 
 ## Inventory, replenishment, and routing results
 
-Run `npm test` (`node scripts/test_inventory.js`) for Day 1 (5 January 2023, 94 waves, 2,205 lines) and `node scripts/test_inventory.js --all` for all 9,707 waves (215,192 lines). Every line passed exact pair conservation (`stock + picked === initial + received`), CAD capacity bounds (36 face / 28 reserve cases), deterministic seeding, shortage classification (`shortWaitingReplenish + shortStockout === short`), and the strict policy invariant (never sending a forklift when pick-face stock > 0 covers known demand).
+Run `npm test` (`node scripts/test_inventory.js`) for Day 1 (5 January 2023, 94 waves, 2,205 lines) and `node scripts/test_inventory.js --all` for all 9,707 waves (215,192 lines). Every line passed exact pair conservation (`stock + picked === initial + received`), CAD capacity bounds (36 face / 28 reserve cases), deterministic seeding, four-way shortage accounting (`shortWaitingReplenish + shortStockout + shortNoPickFace + shortUnslotted === short`, with every `shortWaitingReplenish` line asserted to have a pick-face cell), and the strict policy invariant (never sending a forklift when pick-face stock > 0 covers known demand). Most Day 1 shortages in Class-Based, Random, and Dedicated are structural slotting gaps (`no pick face` / `unslotted` from the dataset's strategy CSVs), not replenishment lag.
 
 ### Day 1 sample (94 waves, 2,205 lines — CAD 36/28 capacities)
 
-| Strategy | Filled | Short (wait / stock-out) | Forklift trips (legacy -> new) | Trucks (legacy -> new) | End fill L1 / L2 / L3 / L4 (%) |
+| Strategy | Filled | Short (wait / out / no face / unslotted) | Forklift trips (legacy -> new) | Trucks (legacy -> new) | End fill L1 / L2 / L3 / L4 (%) |
 |---|---:|---|---:|---:|---|
-| Random | 2,097 | 108 (14 / 94) | 1,439 -> **19** (-98.7%) | 704 -> **0** | 68.5 / 69.5 / 56.0 / 56.3 |
-| Class-Based | 1,906 | 299 (179 / 120) | 1,283 -> **38** (-97.0%) | 633 -> **0** | 49.2 / 49.8 / 55.9 / 56.2 |
-| Dedicated | 2,137 | 68 (40 / 28) | 1,410 -> **1** (-99.9%) | 680 -> **0** | 71.1 / 71.4 / 56.0 / 56.4 |
-| Hybrid | 2,197 | 8 (0 / 8) | 1,449 -> **7** (-99.5%) | 709 -> **0** | 68.8 / 69.0 / 56.0 / 56.3 |
+| Random | 2,097 | 108 (4 / 0 / 10 / 94) | 1,439 -> **19** (-98.7%) | 704 -> **0** | 68.5 / 69.5 / 56.0 / 56.3 |
+| Class-Based | 1,906 | 299 (12 / 36 / 167 / 84) | 1,283 -> **38** (-97.0%) | 633 -> **0** | 49.2 / 49.8 / 55.9 / 56.2 |
+| Dedicated | 2,137 | 68 (0 / 0 / 40 / 28) | 1,410 -> **1** (-99.9%) | 680 -> **0** | 71.1 / 71.4 / 56.0 / 56.4 |
+| Hybrid | 2,197 | 8 (0 / 8 / 0 / 0) | 1,449 -> **7** (-99.5%) | 709 -> **0** | 68.8 / 69.0 / 56.0 / 56.3 |
 
 ### Full dataset (`--all`: 9,707 waves, 215,192 lines)
 
-| Strategy | Filled | Short (wait / stock-out) | Forklift trips (legacy -> new) | Trucks (legacy -> new) | End fill L1 / L2 / L3 / L4 (%) |
+| Strategy | Filled | Short (wait / out / no face / unslotted) | Forklift trips (legacy -> new) | Trucks (legacy -> new) | End fill L1 / L2 / L3 / L4 (%) |
 |---|---:|---|---:|---:|---|
-| Random | 134,772 | 80,420 (10,661 / 69,759) | 133,712 -> **19,400** (-85.5%) | 67,140 -> **823** | 20.0 / 18.9 / 49.0 / 49.6 |
-| Class-Based | 121,747 | 93,445 (19,232 / 74,213) | 125,781 -> **19,755** (-84.3%) | 63,515 -> **875** | 29.3 / 28.9 / 49.0 / 50.6 |
-| Dedicated | 139,898 | 75,294 (8,828 / 66,466) | 132,806 -> **16,828** (-87.3%) | 66,765 -> **862** | 14.0 / 14.0 / 50.1 / 51.5 |
-| Hybrid | 141,237 | 73,955 (7,199 / 66,756) | 134,693 -> **17,418** (-87.1%) | 67,748 -> **873** | 13.4 / 13.8 / 49.5 / 50.3 |
+| Random | 134,772 | 80,420 (9,696 / 45,404 / 965 / 24,355) | 133,712 -> **19,400** (-85.5%) | 67,140 -> **823** | 20.0 / 18.9 / 49.0 / 49.6 |
+| Class-Based | 121,747 | 93,445 (10,378 / 56,674 / 8,868 / 17,525) | 125,781 -> **19,755** (-84.3%) | 63,515 -> **875** | 29.3 / 28.9 / 49.0 / 50.6 |
+| Dedicated | 139,898 | 75,294 (7,009 / 51,985 / 1,888 / 14,412) | 132,806 -> **16,828** (-87.3%) | 66,765 -> **862** | 14.0 / 14.0 / 50.1 / 51.5 |
+| Hybrid | 141,237 | 73,955 (7,199 / 53,376 / 0 / 13,380) | 134,693 -> **17,418** (-87.1%) | 67,748 -> **873** | 13.4 / 13.8 / 49.5 / 50.3 |
 
 On the first 20 CLASS-BASED waves, optimal LC/CC/RC support-graph wave batching reduced average travel distance from **1,631.8 m** (1-pair-per-trip) to **211.4 m** (87% reduction) with zero non-orthogonal legs.
 
@@ -116,7 +116,7 @@ Timing uses Chrome SwiftShader at 700 × 450, one warmup and five synchronous re
 
 Verification highlights:
 - **Demand-driven replenishment**: manual pick of a covered SKU (`faceQty >= 2`) triggered **0** forklift trips; manual pick depleting a 1-pair pick face (`A-14-12`) triggered 1 forklift trip bringing down a reserve case and refilling `0 → 2` pairs.
-- **Wave picking & concurrency**: stepped wave `#33168` picked 22 pairs in a single 218.2 m CAD-scaled tour (`2` short waiting refill, `0` stock-out); 10x speed deterministically dispatched waves `#33168` (218 m), `#33169` (195 m), and `#33170` (154 m) across 3 pickers.
+- **Wave picking & concurrency**: stepped wave `#33168` picked 22 pairs in a single 218.2 m CAD-scaled tour (`0` wait, `0` stock-out, `2` no pick face, `0` unslotted); 10x speed deterministically dispatched waves `#33168` (218 m), `#33169` (195 m), and `#33170` (154 m) across 3 pickers.
 - **Top-View & Follow**: `T` entered orthographic Top-View (`ortho: true`, `markers: true`); Follow mode tracked `P1` in Shoulder view (`Picker P1 · Wave #33168 · Stop 3/22 · Carrying 3 boxes`), `C` cycled to Behind, and `Esc` exited cleanly.
 - **Packing & Dock Dispatch (illustrative)**: accumulated 21 shoe boxes on packing tables across real customer orders (e.g. `#89509`), packed 8 shipping cartons onto the Bay B staging pallet, stretch-wrapped it, and dispatched it via the electric pallet shuttle into open Shipping Bay B.
 
