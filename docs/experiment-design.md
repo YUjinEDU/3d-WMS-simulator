@@ -1,167 +1,240 @@
 # Experiment design: congestion-aware trip planning at dispatch
 
-Status: draft for review, 2026-12-15. Nothing here has been run. Background:
-`docs/literature-congestion-routing.md`, `docs/congestion-baseline.md`, `docs/roadmap.md`.
+Status: **version 2, 2026-12-15, revised after an independent review. Nothing here has been run.**
+Review: `docs/reviews/experiment-design-review-codex-2026-12-15.md` (Codex, GPT 6.2 Sol). Code facts:
+`docs/decision-points.md`. Background: `docs/literature-congestion-routing.md`,
+`docs/congestion-baseline.md`, `docs/roadmap.md`. What changed from version 1 is listed at the end.
 
 ## 1. Question
 
 A picker is handed a pick list and a route once, at dispatch. Nothing is changed mid-trip. If the planner
-that issues the trip knows more about the other pickers and vehicles, how much of the productivity lost
-to congestion does it recover, and does a learned predictor recover more than a hand-written rule given
-the same information?
+that issues the trip knows more about the other pickers, does it issue better trips, and does a learned
+predictor do better than a hand-written rule or an analytic projection given the same information?
 
-Two sub-questions, kept separate on purpose:
+- Q1, value of information: the method is held fixed and the information level changes.
+- Q2, value of learning: the information is held fixed and the method changes.
 
-- Q1 (value of information). With the method held fixed, how does the result change with what the
-  planner can see at dispatch time?
-- Q2 (value of learning). With the information held fixed, does a learned occupancy predictor beat a
-  rule or an analytic predictor?
+A null answer to either is a reportable outcome. Claims are about this simulator, relative between arms.
 
-A null answer to Q2 is an acceptable outcome and is reported as such. An earlier project by the same
-author found that a rule given the same information matched the "AI"; this design exists to make that
-comparison fair from the start.
+## 2. Study 1 (confirmatory) and what is deferred
 
-## 2. What is decided, and when
+Study 1 is deliberately small. It is the only confirmatory study; everything else is exploratory until
+study 1 has been run and reviewed.
 
-Exactly one decision per trip, taken at the moment of dispatch, with three components:
-
-1. Route: the order in which the trip's aisles and stops are visited. Chosen from the candidates the
-   existing router already enumerates (`planWaveRoute`: side order, sweep direction, and per aisle
-   traverse or return), so every method picks among the same feasible routes.
-2. Release delay: hold the trip at the staging area for 0, 15, 30 or 60 s.
-3. Batch choice (stage 2 of the study, only after 1 and 2 are settled): which of the pending batches of
-   the released wave this picker takes.
-
-Frozen for the experiment, in every arm including the baseline: mid-trip re-sequencing
-(`resequenceNextAisle`), and the seeded route-deviation swap is kept as picker behaviour that the planner
-cannot control (it is noise the plan must survive). Physical behaviour (give-way, following, parking)
-stays as it is.
-
-## 3. Information levels
-
-What the planner may read at dispatch time. Each level includes the ones above it.
-
-| Level | Content | Cost on a real site |
+| | Study 1 | Deferred |
 |---|---|---|
-| L0 | Own trip only | none (today's system) |
-| L1 | Other pickers' issued plans: stops, route, dispatch time | none, the system issued them |
-| L2 | + scan events: each other picker's last confirmed pick and its time | none, the WMS records it |
-| L3 | + true positions of pickers and forklifts now | real-time location hardware |
-| L1v / L2v / L3v | the same plus vehicle and stock state: forklift task queue and current task, replenishment queue, staging pallets | none, WMS data |
+| Decision | Route only (which candidate route is issued) | Release delay (study 2), batch choice (study 3) |
+| Slotting | RANDOM | CLASS-BASED, after the inbound pause is removed and verified inactive |
+| Pickers | 6 | 3, 4, 8, and 5 as a held-out count |
+| Information | L1, L2 | L3, vehicle and stock variants |
+| Methods | F0, M1, M2, M3 (section 5) | closed-loop retraining of M3 |
 
-The clairvoyant bound (section 5) is not an information level a site could have.
+Batch choice is deferred because it has almost no candidates today: 83% of waves form a single batch and
+a wave is released only when the pool is empty (`docs/decision-points.md`, R1). Studying it needs a
+deeper release pool, which is itself a change of the baseline.
 
-## 4. Methods
+## 3. The decision, exactly
 
-All methods output the same thing: a cost for each candidate (route, delay), from which the cheapest is
-taken. Cost = planned travel and pick time + predicted waiting. They differ only in how predicted
-waiting is computed.
+- **Batch**: fixed FIFO for every arm. The shipped batch choice (`aisleContentionScore`) reads true aisle
+  occupancy and forklift locks, which no information level allows, so it is not used by any arm.
+- **Candidates**: one pure, versioned generator produces an ordered list of candidate routes for a batch:
+  the deduplicated winners of the eight side and sweep configurations of `planWaveRoute`, each with its
+  full waypoint list, always including the shortest (today's choice) first. Every arm receives the
+  identical list, byte for byte, with deterministic tie-breaking. A candidate is valid only if it visits
+  every stop once, ends at the same drop-off, and passes the tote and task-map checks. The number of
+  distinct candidates per dispatch is logged; dispatches with one candidate are counted and reported.
+- **Issued plan**: the chosen candidate is frozen as an immutable `IssuedPlan` at dispatch. Mid-trip
+  re-sequencing (`resequenceNextAisle`) is switched off by a dedicated flag in every arm. Batch cancel
+  probability is set to 0. The locked-mouth slowdown and all physical behaviour stay.
+- **Route deviation**: the seeded stop swap stays as picker behaviour the planner cannot control. Today
+  the swap relabels stops without moving the walk (the picker stands at one stop and picks the other
+  cell); that is corrected first so that the walk follows the swapped order. Issued and executed routes
+  are logged separately.
+- **Departure**: no added delay in study 1. Setup time and the existing departure stagger are owned by the
+  simulator and identical across arms; the planner does not see their random remainder.
+- **Draw order**: the deviation, paper-list and setup draws are made by the simulator in the same order
+  whatever the planner chooses.
 
-| Id | Method | Predicted waiting comes from |
+Reference lines outside the comparison, reported but never used as a baseline for a claim:
+`shipped` (today's policy including its privileged batch choice and re-sequencing) and `frozen-shipped`
+(the same without re-sequencing), to show what removing live re-routing costs.
+
+## 4. Information levels
+
+Observations are deep-copied, allow-listed snapshots built by one function per level. They contain no
+simulator handles.
+
+| Level | Allowed | Explicitly forbidden |
 |---|---|---|
-| M0 | Distance only (today) | nothing |
-| M1 | Overlap rule | count of other pickers whose plan visits the same aisle, weighted by how soon; one hand-written formula, tuned on the training seeds |
-| M2 | Analytic projection | roll every other picker's plan forward with mean walk and pick times from the parameter table, from its last known state; aisle occupancy by time bin; waiting from the aisle-entry rules |
-| M3 | Learned predictor | a model trained on logged runs to predict, per aisle and time bin, the probability the aisle is blocked for this picker, from the same inputs M2 receives |
-| UB | Clairvoyant | the realised future of the other agents under the baseline plan, replayed (section 5) |
+| L1 | Every other picker's issued plan (immutable route, stops, dispatch time) and the system's own planned-duration estimate | everything below |
+| L2 | L1 plus the timestamped WMS confirmations available by dispatch time. "Scan" means the WMS confirm, so delayed and paper-list confirmations arrive late and unrecorded moves never arrive, as on a real site | live waypoints, stop cursor, phase, position, remaining setup, pick duration or retry state, sampled walking or picking speed, aisle locks, the wait graph, forklift phase or path, true stock, future waves, random state, scenario or seed ids |
 
-M1 is the "strong rule with the same information" that a learned method has to beat. M2 separates "a
-model of the process" from "a model fitted to data". M3 candidates, smallest first: gradient-boosted
-trees on hand-built per-aisle features; a small MLP; a temporal model over the occupancy grid. The
-smallest one that beats M2 on held-out prediction error is used; larger ones are tried only if it does
-not.
+A timestamp of the last confirmation per pick task is added to the simulator for L2 (none exists today).
 
-Every (level, method) cell that is meaningful is run. M0 exists only at L0. M1, M2 and M3 are run at
-L1, L2, L3 and the "v" variants.
+**Leak test.** For each level: randomise every forbidden field jointly and require the serialised
+observation, the candidate list and every candidate score to be identical; as a positive control,
+changing an allowed field must change the observation. Passing a single-field mask test is not accepted
+as evidence.
 
-Tuning budget is equal across M1, M2 and M3: the same training seeds, the same number of configurations
-tried, the same selection metric. The budget and every configuration tried are logged.
+## 5. Methods
 
-## 5. Bounds
+All arms choose `argmin` over the same candidate list of one cost:
 
-- Lower reference: M0 at the same picker count.
-- No-congestion reference: one picker working the same trips alone (per-trip ideal time), which gives the
-  total congestion loss available to recover.
-- Clairvoyant upper bound UB: for each dispatch, evaluate each candidate by simulating it forward
-  against the other agents' recorded trajectories from a baseline run. This is optimistic (the others do
-  not react) and is labelled as a bound, not a method. A second, honest bound forks the simulator at the
-  dispatch moment and runs each candidate for real (same random streams), picking the best: this is the
-  best any dispatch-time planner could do for that single decision, greedy in time.
+`cost(candidate) = planned travel time + planned pick time + expected waiting seconds`
 
-## 6. Environment
+One shared engine propagates a candidate forward in time (arrival time at each aisle entry, entry side,
+traverse or return) and asks the arm's predictor for **expected waiting seconds at that aisle entry**.
+The arms differ only in that predictor. No arm may search beyond the candidate list or use a different
+propagation.
 
-- Simulator: this repository, headless, after step 2.5 (movement defects fixed, liveness clean), the
-  inbound pause removed, and step 5 (independent random streams). No experiment is run before those,
-  because the congestion measured today contains known artefacts.
-- Layout and demand: the dataset's CAD layout and real waves. Slotting: RANDOM and CLASS-BASED.
-- Picker counts: 3, 4, 6, 8. Forklifts: 2. Pack stations: 4. Realism on.
-- Run length: 4 h. Warm-up: the first 20 minutes are excluded from metrics.
+| Id | Predictor of waiting seconds at an aisle entry |
+|---|---|
+| F0 | zero (frozen shortest route): the baseline for every claim |
+| M1 | Rule: other pickers whose issued plan uses that aisle, weighted by direction and by how close in time their planned presence is; a tuned conversion from that score to seconds |
+| M2 | Analytic projection: every other picker's plan rolled forward from its last known state using the conditional mean pick time from the parameter model (modes, interruption tail, level effect) and walking time, with residual spread; waiting from the aisle entry rules. Calibrated on the same data as M3 |
+| M2r | M2 plus a learned residual on the same inputs (exploratory: separates misspecification from learning) |
+| M3 | Learned: a model that maps the same observation and the same aisle-entry query to expected waiting seconds |
 
-## 7. Data and splits
+Controls, run with the same candidates:
 
-- Training data for M3 and tuning data for M1 and M2 come from runs under the baseline planner M0 and
-  under a randomised planner (random candidate and delay), so the predictor sees plans it would not
-  itself choose. Logged with `scripts/research/log_occupancy.js`.
-- Split by seed and by wave range, never by time within a run: training seeds 1 to 200 on waves 0 to
-  5,999; validation seeds 201 to 250; test seeds 301 to 400 on waves 6,000 onward. Test picker count 5
-  is held out entirely from training to check generalisation.
-- Distribution shift is expected: when the planner changes routes, the other pickers' behaviour changes
-  too. After the first round, M3 is retrained once on data generated under its own policy (one
-  iteration, DAgger-style), and both versions are reported.
+- `static`: predictor is the historical mean wait for that aisle and time of shift, no peer plans.
+- `shuffled`: peer plans are swapped with plans from matched dispatch contexts of other runs. M1 to M3
+  should fall to the `static` level; the reported quantity is the value of the true plans over `static`.
+- `no-conflict`: a run with pickers that cannot block each other, where every predictor's benefit must
+  vanish.
+- Two constructed cases with a known correct ranking (a two-picker crossing, a same-direction convoy)
+  that every predictor must rank correctly before any run counts.
 
-## 8. Metrics
+**Equal budget, enforced.** M1, M2 and M3 share: the same training and validation partitions and label
+store; one selection metric (validation policy performance: paired shift throughput against F0 on
+validation seeds, not prediction error); the same number of validation policy evaluations (fixed in
+advance, counting failed trials and feature or architecture changes); and the same decision-time CPU
+budget (50 ms per dispatch). Logged for every dispatch: code and data hashes, the observation, the
+candidate list with every cost component, the choice and ties, inference time, and fallbacks.
+Prediction scores (calibration of waiting seconds by horizon) are diagnostics only.
 
-Primary: lines per picker shift-hour, and the share of congestion loss recovered,
-`(metric - M0) / (no-congestion reference - M0)`.
+## 6. Labels
 
-Secondary: waiting share of shift time; mean and 95th percentile trip duration; added walking distance;
-time held at staging; orders shipped; prediction quality for M2 and M3 (Brier score and calibration of
-aisle-blocked probability, by horizon).
+The target is waiting, not occupancy: an occupied aisle can admit a same-direction picker and an empty
+aisle can be blocked by a waiting forklift.
 
-Guardrails, reported for every arm: unit conservation closure 0; no liveness finding; shorts and
-replenishment trips unchanged within noise (a planner must not win by starving another process).
+- The logger records every aisle entry attempt of every picker: time, entry side and direction, traverse
+  or return, seconds waited before entry and the blocker type, with censoring at the end of the run; and
+  the pristine issued plan with full waypoints.
+- Factual waits are labels only for the route that was taken. For routes that were not taken, labels come
+  from forked runs: at a sampled dispatch the simulator state is cloned and each candidate is run to the
+  end of the trip (section 7). Factual occupancy is never used as the wait of an unchosen route.
+- Feature store and label store are separate files; labels are joined only inside the training code.
 
-## 9. Statistics
+## 7. Bounds and diagnostics
 
-- Paired design: every arm runs the same seeds; with independent random streams the demand, pick times
-  and exception draws are identical across arms, so differences come from the plan.
-- 100 test seeds per cell. Report the mean paired difference against M0 and against M1 with a 95%
-  bootstrap confidence interval over seeds. Cells are compared within one information level (Q2) or
-  within one method (Q1), never diagonally.
-- The primary comparisons are fixed in advance: Q1 is M2 at L1, L2, L3 against M0; Q2 is M3 against M1
-  and M2 at L2. Everything else is exploratory and labelled so. Holm correction over the primary set.
-- Effect sizes are reported with intervals; "no detectable difference" is stated with the smallest
-  effect the design could detect.
+- `frozen-traffic replay`: a candidate evaluated against the other agents' recorded trajectories. Its
+  error can have either sign, because the others react. It is a diagnostic, not a bound, and no headroom
+  claim rests on it.
+- `fork oracle`: at a dispatch, clone the full simulator state, run each candidate with side effects
+  confined to its clone, the same continuation policy (F0 for later dispatches) and a fixed objective
+  (completion time of this trip plus the waiting it causes others within a fixed horizon), and take the
+  best. This is the pointwise optimum for that state, candidate list, objective and continuation policy,
+  and nothing more. A method that beats it on the identical objective indicates an implementation
+  error. A policy may exceed its shift throughput through effects on later dispatches; that is expected
+  and not a contradiction.
+- Random draws in a fork are coupled by event identity (picker and task for pick times, picker and trip
+  for setup), which requires the per-entity random streams of roadmap step 5. Checks: replaying the
+  chosen action reproduces the original run exactly, and the fork result does not depend on the order
+  in which candidates are tried.
+- No global upper bound is claimed.
 
-## 10. Threats to validity, stated in advance
+## 8. Environment gates (all must pass before any confirmatory run)
 
-- The congestion model is not validated against a real warehouse. Claims are relative, between arms, in
-  this simulator.
-- Human compliance: pickers are assumed to follow the issued route except for the modelled deviation
-  rate. A sensitivity run raises that rate.
-- Predictability ceiling: a one-shot plan cannot react to pick-time variance. If UB is close to M0, the
-  finding is that dispatch-time planning has little headroom here, whatever the method.
-- Knowledge leak: the predictor must not read simulator state beyond its information level. Enforced by
-  building observations through one function per level and testing that masking a field the level
-  should not see leaves the decision unchanged.
-- Baseline strength: M1 and M2 get the same tuning effort as M3, and the tuning log is published.
-- Researcher degrees of freedom: the primary comparisons, metrics, splits and warm-up are fixed above
-  before any result is seen. Changes after this point are listed in a changelog at the end of this file.
+1. Movement liveness: no agent without route progress for 10 minutes with work pending, over the seed
+   sweep; no unclassified stall (roadmap 2.5a).
+2. Physical integrity: the overlap classes in `scripts/audit_trolley_collisions.js` that step 2.5b
+   addresses are zero.
+3. The inbound dispatch pause is removed, and its activation count is reported as zero for every arm and
+   seed of the study.
+4. Independent random streams with per-entity sub-streams (roadmap step 5).
+5. Unit conservation closes on every tick in every arm.
+6. The decision hook reproduces today's behaviour exactly when configured as `shipped`.
+
+Stated, not fixed: exclusive aisle cells, forklift priority and the absence of passing in narrow aisles
+shape how much a route choice can matter. A sensitivity run with passing allowed where the audit
+verified room is reported next to the main result.
+
+## 9. Data and splits
+
+- The harness takes an explicit wave tape per run (a contiguous range of dataset days), instead of always
+  starting at the first wave. Splits are by day groups: training, validation and test use disjoint days
+  and disjoint seeds, with the stock and lookahead of a run never reaching past its own tape.
+- The estimand is interpolation on a fixed layout and slotting. No transfer claim is made. SKU and wave
+  identifiers are not model inputs.
+- Training data comes from runs under F0 and under a randomised choice among the candidates, so
+  predictors see routes they would not choose.
+
+## 10. Outcomes and statistics
+
+- The experimental unit is the run (one seed and tape). Arms are paired by seed; pairing does not make
+  trips, realised demand or exception draws identical across arms, and no analysis assumes it does.
+- Primary endpoint: lines per picker shift-hour over the measured window.
+- Primary contrasts (Holm-corrected, simultaneous intervals from a seed-level bootstrap that keeps the
+  joint seed vector):
+  1. M2 at L2 minus M2 at L1 (value of scan events),
+  2. M3 at L2 minus M2 at L2,
+  3. M3 at L2 minus M1 at L2.
+- Secondary: each arm against F0; M1 to M3 against `static`; waiting seconds by blocker type; trip
+  duration tails including censored trips; added walking; per-picker spread; work in progress at the
+  start and end of the window; shorts, replenishment lead time, orders shipped.
+- Guardrails carry stated margins: an arm that changes shorts, replenishment lead time or shipped orders
+  by more than 2% against F0 is flagged, whatever its throughput.
+- "Share of congestion loss recovered" is reported only as a secondary ratio of aggregate contrasts with
+  joint uncertainty, and suppressed when its denominator is not distinguishable from zero. Its
+  denominator is a replay of the same trip manifests and service draws without peer interference, not a
+  free-running single-picker run.
+- Sample size is set from a development pilot on disjoint seeds: the paired-difference standard
+  deviation is measured there, and the confirmatory seed count is fixed so that a stated practical
+  effect (to be fixed from the pilot, before the test seeds are touched) has 80% power after correction.
+  Equivalence margins are stated in advance for any claim that two arms are the same.
+- Warm-up and window length are justified from throughput and work-in-progress by time bin in the pilot;
+  trips straddling a boundary are attributed by a rule fixed before the test runs.
+- Rest breaks are excluded from liveness and idle diagnostics (a single picker shows a 15-minute gap by
+  design).
 
 ## 11. Compute
 
-- Simulation rollouts on CPU, 16 parallel processes (20 threads available); a 4 h run takes a few
-  seconds.
-- Model training and batched inference on the GPU (RTX 3090, 24 GB).
-- At decision time the planner must answer within 50 ms per dispatch on CPU, so that the result is
-  usable on a site without a GPU; this is measured and reported.
+Rollouts on CPU across 16 processes; fork labels are the expensive part and are budgeted first. Model
+training and batched inference on the GPU (RTX 3090). Decision-time inference is measured on CPU.
 
-## 12. Review
+## 12. Order of work
 
-The design, the code and the results are reviewed by an independent reviewer from a different model
-family (Codex) before any result is reported as a finding. The reviewer receives the code and data, not
-the conclusions. Its objections and what was changed in response are appended below.
+1. Environment gates 1 to 5 (in progress on separate tasks).
+2. Decision hook, candidate generator, issued-plan freeze, deviation fix, scan timestamps; gate 6.
+3. Logger for entry attempts and issued plans; fork harness with its two checks.
+4. Constructed cases and controls.
+5. Development pilot: variance, warm-up, candidate diversity (if most dispatches have one candidate, or
+   the fork oracle shows little spread between candidates, stop and report that route choice has no
+   headroom here).
+6. Confirmatory run on untouched seeds and days; independent review of code and results; report.
+
+## Review record
+
+**2026-12-15, Codex review of version 1: ten findings, five blocking.** All accepted. Responses:
+
+| # | Finding | Response |
+|---|---|---|
+| 1 | Baseline mislabelled; candidate set not actually shared | Section 3: FIFO batch, frozen plans, one versioned generator, shipped policy kept only as a reference |
+| 2 | Equal inputs are not an equal comparison | Section 5: one cost engine, one target (waiting seconds), M2 strengthened, budget defined and logged, selection by policy performance |
+| 3 | Logger and leak test do not identify the target | Sections 4 and 6: entry-attempt labels, fork labels for unchosen routes, joint-intervention leak test, allow-listed observations |
+| 4 | Assignment to departure undefined | Delay removed from study 1; departure owned by the simulator |
+| 5 | Oracles overclaimed | Section 7: replay is a diagnostic, fork is pointwise only, no global bound |
+| 6 | Unit of analysis and contrasts | Section 10: run as unit, information contrasts primary, pilot-based sample size |
+| 7 | Split not reproducible | Section 9: explicit wave tapes by day group |
+| 8 | Headroom partly from movement rules | Section 8 gates and the passing sensitivity run |
+| 9 | Missing controls | Section 5 controls, section 10 guardrail margins |
+| 10 | Minimal version | Section 2: study 1 is that version |
 
 ## Changelog
 
-- 2026-12-15: first draft.
+- 2026-12-15, v1: first draft.
+- 2026-12-15, v2: rewritten after review. Study 1 narrowed to route-only, RANDOM, 6 pickers, L1 and L2.
+  Target changed from aisle occupancy to waiting seconds at an aisle entry. Delay and batch choice
+  deferred. Bounds restated. The occupancy pilot under `research/` predicts the superseded target and is
+  kept only as a pipeline check.
