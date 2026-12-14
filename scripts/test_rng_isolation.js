@@ -25,6 +25,11 @@
 // get the same values. A keyed consumer drawn in both runs with no event in common fails, so a broken key
 // cannot pass by never matching.
 //
+// Wiring check (draw tap only): every draw must come from the stream named after the consumer that
+// received it, and a per-picker consumer must draw from a stream with a picker entity. Sequence comparison
+// alone cannot see a site that draws from a shared or another consumer's stream when it is that stream's
+// only user (the values are the same in every run, whoever draws them), so such draws fail here.
+//
 // Usage: node scripts/test_rng_isolation.js [--seed 9173] [--minutes 240] [--rng isolated|legacy] [--verbose]
 
 const fs = require("node:fs");
@@ -124,6 +129,7 @@ function run(label, { pickerCount, packStationCount, forkliftCount, realism = {}
   const tapLog = new Map();
   const legacyLog = new Map();
   const keyed = new Map(); // consumer#entity -> Map(eventKey -> values)
+  const miswired = new Map(); // "consumer <- stream" -> draws
   const push = (log, key, v) => { if (!log.has(key)) log.set(key, []); log.get(key).push(v); };
   const pushKeyed = (key, ev, v) => {
     if (!keyed.has(key)) keyed.set(key, new Map());
@@ -133,6 +139,11 @@ function run(label, { pickerCount, packStationCount, forkliftCount, realism = {}
     const hash = streamKey.indexOf("#");
     const consumer = classify();
     const key = hash >= 0 ? `${consumer}#${streamKey.slice(hash + 1)}` : consumer;
+    const streamName = hash >= 0 ? streamKey.slice(0, hash) : streamKey;
+    if (!consumer.startsWith("?") && (streamName !== consumer || (PER_PICKER.has(consumer) && hash < 0))) {
+      const w = `${consumer} <- ${streamName}${hash < 0 ? " (no entity)" : ""}`;
+      miswired.set(w, (miswired.get(w) || 0) + 1);
+    }
     if (eventKey !== undefined) pushKeyed(key, eventKey, v);
     else push(tapLog, key, v);
   });
@@ -143,19 +154,25 @@ function run(label, { pickerCount, packStationCount, forkliftCount, realism = {}
     pickerCount, packStationCount, forkliftCount,
     realism: { enabled: true, seed: SEED, ...realism, ...(RNG_MODE ? { rngMode: RNG_MODE } : {}) },
   });
-  // Wrap whatever reset() assigns to sim.rng, then reset so construction-time draws are captured too.
-  let wrapped = null;
-  Object.defineProperty(sim, "rng", {
-    configurable: true,
-    enumerable: true,
-    get() { return wrapped; },
-    set(fn) {
-      wrapped = typeof fn === "function"
-        ? (...a) => { const v = fn(...a); push(legacyLog, classify(), v); return v; }
-        : fn;
-    },
-  });
+  // Pre-stage-2 sims assign a closure to sim.rng in reset(): wrap whatever is assigned. Since stage 2,
+  // sim.rng is a prototype getter over the streams (its draws reach the tap), so it is left alone.
+  // Then reset so construction-time draws are captured once.
+  const protoRng = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(sim), "rng");
+  if (!protoRng || !protoRng.get) {
+    let wrapped = null;
+    Object.defineProperty(sim, "rng", {
+      configurable: true,
+      enumerable: true,
+      get() { return wrapped; },
+      set(fn) {
+        wrapped = typeof fn === "function"
+          ? (...a) => { const v = fn(...a); push(legacyLog, classify(), v); return v; }
+          : fn;
+      },
+    });
+  }
   tapLog.clear();
+  keyed.clear();
   sim.reset();
   if (pickupIntervals) {
     for (const [bay, s] of Object.entries(pickupIntervals)) sim.outbound[bay].pickupInterval = s;
@@ -179,7 +196,7 @@ function run(label, { pickerCount, packStationCount, forkliftCount, realism = {}
   const source = tapped ? "rngStreams draw tap" : "legacy single stream (sim.rng)";
   const draws = tapped ? tapLog : legacyLog;
   for (const [k, v] of fingerprints) draws.set(k, v);
-  return { label, source, draws, keyed };
+  return { label, source, draws, keyed, miswired };
 }
 
 // ---- comparison ----------------------------------------------------------------------------------
@@ -290,6 +307,17 @@ console.log("base run draws per consumer: " + Object.entries(consumerTotals).map
 
 let moved = 0;
 const movedByFactor = [];
+const wiring = (r) => {
+  if (!r.miswired.size) return 0;
+  console.log(`\nWIRING (${r.label}): draws taken from a stream not named after their consumer, or without a picker entity:`);
+  for (const [w, n] of r.miswired) console.log(`  MISWIRED    ${w} (${n} draws)`);
+  return r.miswired.size;
+};
+if (!LEGACY_SOURCE(base)) {
+  const w = wiring(base);
+  moved += w;
+  if (w) movedByFactor.push(["wiring", w]);
+}
 for (const f of FACTORS) {
   const variant = run(f.name, f.cfg);
   const rows = compare(base, variant, f);

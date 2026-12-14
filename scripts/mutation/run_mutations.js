@@ -81,6 +81,14 @@ const suites = {
     [route,"if (seen.has(key)) {","if (false) {"],
     ["sim/planning/propagate","const w = waitAt ? Number(waitAt(visit)) || 0 : 0;","const w = 0;"],
   ],
+  // RNG streams (stage 2). A converted site put back on the one shared stream must move an unrelated
+  // consumer's sequence; a pick-time draw that loses its task key must stop matching across runs.
+  test_rng_isolation: [
+    [sim,"this.streams.get(\"pick.damage\", p.id)()","this.rng()"],
+  ],
+  test_rng_event_keys: [
+    [sim,"samplePickComponents(this.streams.event(\"pick.time\", p.id, stop.taskKey),","samplePickComponents(this.streams.get(\"pick.time\", p.id),"],
+  ],
   sim_headless: [
     [sim,"completedTrips: this.completedTrips","completedTrips: 0"],
     [sim,"const linesPerHourPerPicker = +","const linesPerHourPerPicker = 0 * +"],
