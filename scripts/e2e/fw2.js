@@ -1,0 +1,210 @@
+const { spawn } = require("child_process");
+const fs = require("fs");
+const path = require("path");
+const dir = path.resolve(process.argv[2] || path.join(__dirname, "out"));
+fs.mkdirSync(dir, { recursive: true });
+const url = new URL(process.env.BASE_URL || "http://localhost:3001/");
+url.searchParams.set("debug", "1");
+const depot = process.argv[3] || "FOOTWEAR-CLASS-BASED";
+const chrome = spawn(process.env.CHROME_PATH || "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", [
+  "--headless=new", "--remote-debugging-port=9336", "--use-angle=swiftshader",
+  "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--window-size=1400,900", "--user-data-dir=" + dir + "/profile4", "about:blank",
+], { stdio: "ignore" });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+(async () => {
+  await sleep(3000);
+  const tabs = await (await fetch("http://127.0.0.1:9336/json")).json();
+  const ws = new WebSocket(tabs.find((t) => t.type === "page").webSocketDebuggerUrl);
+  await new Promise((r) => (ws.onopen = r));
+  let id = 0; const pending = {}; let logs = [];
+  ws.onmessage = (m) => {
+    const d = JSON.parse(m.data);
+    if (d.id && pending[d.id]) pending[d.id](d.result);
+    if (d.method === "Runtime.consoleAPICalled") {
+      const t = d.params.args.map((a) => a.value ?? a.description ?? "").join(" ");
+      if (!/Model/.test(t)) logs.push("console." + d.params.type + ": " + t.slice(0, 300));
+    }
+    if (d.method === "Runtime.exceptionThrown") logs.push("EXC: " + (d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text).slice(0, 500));
+    if (d.method === "Page.javascriptDialogOpening") { logs.push("DIALOG: " + d.params.message); send("Page.handleJavaScriptDialog", { accept: true }); }
+  };
+  const send = (method, params = {}) => new Promise((r) => { pending[++id] = r; ws.send(JSON.stringify({ id, method, params })); });
+  const ev = async (expr) => { const r = await send("Runtime.evaluate", { expression: expr, returnByValue: true }); return r.exceptionDetails ? "ERR " + JSON.stringify(r.exceptionDetails).slice(0, 300) : r.result?.value; };
+  const shot = async (name) => { const s = await send("Page.captureScreenshot", { format: "png" }); fs.writeFileSync(`${dir}/${name}.png`, Buffer.from(s.data, "base64")); };
+  const key = async (code, ms) => {
+    const k = code.replace("Key", "").replace("Digit", "").toLowerCase();
+    const vk = { KeyW: 87, KeyF: 70, KeyE: 69, Digit2: 50, Digit3: 51, Digit4: 52, Digit1: 49 }[code];
+    await send("Input.dispatchKeyEvent", { type: "keyDown", code, key: k, windowsVirtualKeyCode: vk });
+    await sleep(ms);
+    await send("Input.dispatchKeyEvent", { type: "keyUp", code, key: k, windowsVirtualKeyCode: vk });
+  };
+  const cam = () => ev("(()=>{const p=__wms.camera.position;return [p.x,p.y,p.z].map(v=>+v.toFixed(2)).join(',')})()");
+  const assert = require("node:assert/strict");
+  const tipText = () => ev("(()=>{const t=document.getElementById('Tooltip');return t&&t.style.display==='block'?t.innerText.replace(/\\n+/g,' | '):null})()");
+
+  await send("Runtime.enable"); await send("Page.enable");
+  await send("Page.navigate", { url: url.href });
+  await sleep(2500);
+  await ev(`[...document.querySelectorAll('#Depots li')].find(l=>l.textContent==='${depot}').click()`);
+  await sleep(10500);
+  console.log("counts:", await ev(`(()=>{const w=__wms;const l12=w.locs.filter(l=>l.level<=2).length,l34=w.locs.length-l12;
+    return JSON.stringify({locs:w.locs.length,...w.stock.counts(),maxSmall:l12*54,maxLarge:l34*48,
+      calls:w.renderer.info.render.calls,tris:w.renderer.info.render.triangles,colliders:w.nav.colliders.length})})()`));
+  console.log(depot, await ev("document.querySelector('.coverage').innerText"));
+  assert.equal(await ev("__wms.locs.length"),2292);
+  assert.equal(await ev(`__wms.locs.every(l=>{
+    const cells=__wms.inventory.locations.get(l.id);
+    return l.cartons.length===cells.reduce((sum,c)=>sum+Math.ceil(c.qty/(l.level<=2?1:6)),0)
+      && l.cartons.every(s=>s.y+s.size.h/2<=l.base+l.height+.01 && Math.abs(s.z-l.sz)+s.size.d/2<=.761);
+  })`),true);
+  await shot("v-overview");
+  console.log("SwiftShader 700x450:", await ev("(" + require("./perf").toString() + ")()"));
+  const search = async id => {
+    await ev(`(() => {const f=document.querySelector('.fw_tools form'); f.querySelector('input').value='${id}'; f.requestSubmit()})()`);
+    await sleep(2000);
+  };
+  await search("H-10-40");
+  console.log("upper:", await ev("__wms.focus?.id"));
+  await shot("v-upper");
+  console.log("upper render:", await ev("[__wms.renderer.info.render.calls,__wms.renderer.info.render.triangles]"));
+  await search("H-10-13");
+  await ev("document.querySelector('[data-pick]').click()");
+  const point = { x: 700, y: 450 };
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
+  for (const type of ["mousePressed","mouseReleased"])
+    await send("Input.dispatchMouseEvent", { type, button: "left", clickCount: 1, ...point });
+  console.log("manual click:", await ev("__wms.picking.last?.loc.id"));
+  // Choose a matching reserve SKU and stop the animation at repeatable checkpoints.
+  console.log("pick:", await ev(`(() => {
+    const w=__wms,p=w.picking,t=w.timeline;
+    t.reset();
+    const loc=w.locs.find(l=>l.id==="H-10-13");
+    const slot=loc.cartons.find(s=>{
+      const c=w.inventory.locations.get(loc.id)[s.cells[0]];
+      return c.qty===2 && w.inventory.sku.get(c.key).reserve.length;
+    });
+    if (!slot) return "no matching reserve";
+    t.manual({loc,slot});
+    for(let i=0;i<500 && p.phase==="outbound";i++) t.update(.1);
+    t.update(.85);
+    t.paused=true;
+    return [p.phase,p.last.loc.id,p.cell.qty,loc.pairs,w.stock.counts()];
+  })()`));
+  await sleep(2200);
+  await shot("v-picking");
+  const advance = async (until) => ev(`(() => {
+    const w=__wms,t=w.timeline;
+    t.paused=false;
+    for(let i=0;i<3000 && !(${until});i++) t.update(.1);
+    t.paused=true;
+    return [w.picking.cell?.qty,w.picking.cell?.loc.pairs,t.service,w.inventory.kpi,w.stock.counts()];
+  })()`);
+  console.log("depleted:", await advance("t.service || !t.busy"));
+  await search("H-10-13");
+  await shot("v-depleted");
+  console.log("forklift:", await advance("t.service==='receive' || !t.busy"));
+  await ev(`(()=>{const w=__wms,t=w.timeline;
+    if(t.service==="receive"){t.paused=false;t.update(1.35);t.paused=true;}
+    const pos=w.camera.position.clone(),b=w.building;
+    w.flyTo(pos.set(b.bounds.east-11,3.5,b.doorZs[0]+6),pos.clone().set(b.bounds.east-4,1.3,b.doorZs[0]));
+  })()`);
+  await sleep(2200);
+  await shot("v-receiving");
+  await search("H-10-13");
+  console.log("refilled:", await advance("!t.busy"));
+  await sleep(1500);
+  if (depot === "FOOTWEAR-CLASS-BASED") assert.equal(await ev("__wms.picking.cell.qty"), 3);
+  await shot("v-refilled");
+  console.log("replay/reset:", await ev(`(() => {
+    document.querySelector('[data-replay]').click();
+    const active=__wms.picking.active;
+    document.querySelector('[data-reset]').click();
+    document.querySelector('[data-pick]').click();
+    return [active,__wms.stock.counts()];
+  })()`));
+  console.log("wave:",await ev(`(()=>{
+    const t=__wms.timeline;
+    document.querySelector("[data-step]").click();
+    t.speed=100;
+    for(let i=0;i<500 && t.running;i++) t.update(.5);
+    const result=[t.wave,__wms.inventory.kpi];
+    t.speed=1;t.reset();
+    return result;
+  })()`));
+  assert.equal(await ev("__wms.inventory.kpi.picked"),0);
+  console.log("walk distance in 1s at 5/60 Hz:", await ev(`[5,60].map(hz=>{
+    const nav=__wms.nav;
+    const test=Object.create(nav);
+    test.mode="walk";test.keys=new Set(["KeyW"]);test.camera=nav.camera.clone();
+    test.camera.position.set(0,1.65,0);test.velocity=nav.velocity.clone().set(0,0,0);
+    test.colliders=[];test.bounds=null;test.yaw=0;
+    for(let i=0;i<hz;i++) test.update(1/hz);
+    return -test.camera.position.z;
+  })`));
+  for (const n of [2, 3, 4]) { await key("Digit" + n, 60); await sleep(4000); await shot("v-preset" + n); }
+  await key("Digit2", 60); await sleep(2500);
+  const before = await cam();
+  await key("KeyW", 800); await sleep(500);
+  console.log("orbit W move:", before, "->", await cam());
+  await key("Digit4",60); await sleep(2000);
+  // walk mode
+  await key("KeyF", 60); await sleep(800);
+  console.log("mode:", await ev("__wms.nav.mode"), "cam:", await cam(), "locked:", await ev("document.pointerLockElement!==null"));
+  const wb = await cam();
+  await key("KeyW", 1500); await sleep(400);
+  const wa = await cam();
+  console.log("walk W:", wb, "->", wa, "inCollider:", await ev("(()=>{const p=__wms.camera.position;return __wms.nav.collides(p.x,p.z)})()"));
+  // walk long into a rack to test collision: aim at the busiest aisle preset then walk sideways (into the rack)
+  await shot("v-walk");
+  console.log("walk tooltip:", await tipText());
+  await key("KeyF", 60); await sleep(500);
+  console.log("back to:", await ev("__wms.nav.mode"));
+  // aisle view hover in each mode
+  await key("Digit4", 60); await sleep(3000);
+  let tip = null;
+  for (let y = 300; y < 650 && !tip; y += 30) for (let x = 300; x < 1100 && !tip; x += 40) {
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }); await sleep(40); tip = await tipText();
+  }
+  console.log("aisle hover (boxes/real):", tip);
+  assert.match(tip || "",/SYNTHETIC/);
+  await shot("v-aisle-hover");
+  await ev("document.querySelector('.footwear_legend button[data-mode=picks]').click()"); await sleep(1500);
+  await key("Digit1", 60); await sleep(3000);
+  await shot("v-picks-overview");
+  await ev("document.querySelector('[data-mode=stock]').click()"); await sleep(1200);
+  await shot("v-stock");
+  await ev("document.querySelector('[data-mode=picks]').click()");
+  await ev("document.querySelector('.footwear_legend button[data-view=blocks]').click()"); await sleep(1500);
+  await shot("v-blocks-picks");
+  console.log("blocks calls:", await ev("__wms.renderer.info.render.calls"));
+  await ev("document.getElementById('Reload').click()"); await sleep(6000);
+  console.log("after reload:", await ev("JSON.stringify({view:__wms.viewMode,color:__wms.colorMode,small:__wms.stock.counts().small,children:__wms.scene.children.length})"));
+  await ev("document.querySelector('.footwear_legend button[data-view=boxes]').click()");
+  await ev("document.querySelector('.footwear_legend button[data-mode=real]').click()"); await sleep(1500);
+  console.log("scene children after toggles:", await ev("__wms.scene.children.length"));
+  for (const strategy of ["RANDOM", "CLASS-BASED", "DEDICATED", "HYBRID"]) {
+    const name = "FOOTWEAR-" + strategy;
+    if (name === depot) continue;
+    await send("Page.navigate", { url: url.origin + "/?debug&test=" + strategy });
+    for (let i=0;i<60;i++) {
+      if (await ev(`location.search.endsWith('${strategy}') && document.querySelectorAll('#Depots li').length>=6`) === true) break;
+      await sleep(500);
+    }
+    await ev(`[...document.querySelectorAll('#Depots li')].find(l=>l.textContent==='${name}').click()`);
+    for (let i = 0; i < 60 && await ev("!!window.__wms?.stock") !== true; i++) await sleep(500);
+    const result = await ev("[__wms.locs.length, __wms.stock.counts(), document.querySelector('.coverage').innerText]");
+    console.log(name, result);
+    require("node:assert/strict").equal(result[0], 2292);
+  }
+  await send("Page.navigate", { url: url.origin + "/?test=production" });
+  for (let i=0;i<60;i++) {
+    if (await ev("location.search.endsWith('production') && document.querySelectorAll('#Depots li').length>=6") === true) break;
+    await sleep(500);
+  }
+  await ev("[...document.querySelectorAll('#Depots li')].find(l=>l.textContent==='FOOTWEAR-RANDOM').click()");
+  await sleep(6500);
+  const production = await ev("[!!document.querySelector('.fw_tools'),typeof window.__wms]");
+  console.log("production HUD and debug:", production);
+  require("node:assert/strict").deepEqual(production, [true, "undefined"]);
+  console.log("LOGS:\n" + (logs.join("\n") || "(none)"));
+  ws.close(); chrome.kill(); process.exit(logs.some(line => /^(EXC|console.error)/.test(line)) ? 1 : 0);
+})().catch(error => { chrome.kill(); console.error(error); process.exit(1); });

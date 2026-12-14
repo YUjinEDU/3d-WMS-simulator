@@ -1,0 +1,105 @@
+﻿# Footwear warehouse verification
+
+All paths are relative to the repository root. Changes remain uncommitted. The source dataset was read only.
+
+## How to run
+
+Use the existing data/footwear.json, or run `python scripts/convert_footwear.py "<dataset>"` first. Run `python scripts/convert_waves.py "<dataset>"` to regenerate data/waves.json. In PowerShell set `$env:NODE_OPTIONS="--openssl-legacy-provider"`, run `npm run build`, then `node mock-server.js`. The default is http://localhost:3001. PORT overrides the mock port.
+
+Select a footwear depot. Search H-10-13, enable **Pick box** and click a small carton. The figure starts at CC-08 and returns after each pick. Reset restores seeded quantities. Step wave runs through the current wave, with pause and 1x–100x available. A short line means no matching pick-face stock was available. Use **Display**, **Floor map**, the menu icon and H to toggle the panels. Double-click to inspect with picking disabled.
+
+Run `node scripts/e2e/fw2.js`, `node scripts/e2e/flow.js` and `node scripts/e2e/flow.js scripts/e2e/out/depo2 DEPO-2`. Set CHROME_PATH and BASE_URL to override the Windows Chrome path and local URL. The first argument sets the screenshot directory, the second selects a depot. The reference picking scenario uses CLASS-BASED. Chrome uses SwiftShader on local DevTools ports 9336 and 9334. The footwear script enables ?debug during verification and checks a clean URL separately.
+
+## Provenance and assumptions
+
+| Topic | Basis and decision |
+|---|---|
+| Locations | Storage_Location.csv and the four level SVGs supply the rack centers. Aisle letters and columns identify locations. Physical aisles use the 17 LC support lines. The scale of 3.66 m per 48 coordinate units is derived. |
+| Source inventory | The 18 cells per record are reference and size. All four strategies matched their 41,256 cells each, including 10,800 upper-level cells per strategy. No observed on-hand balances are available. |
+| Physical model | Dimensions in metres follow the paper. The 3 × 3 × 6 arrangement yields 54 small cartons per pick compartment. Reserve levels use 4 × 3 × 4, or 48 cases. The earlier three-case display has been superseded. |
+| Synthetic inventory | Seed 9173 weights initial fill by log historical demand plus variation. One pair per shoe box is assumed. A reserve case holds up to six of a single SKU. Each face cell can hold three pairs. The first 12 reserve cells have three case positions each and six have two. Partly used cases remain until empty. |
+| Demand | All 215,192 Picking_Wave lines request one unit each. Waves are ordered by earliest linked Customer_Order creation time, then number. Exact execution timestamps are unavailable. Each strategy rematches reference and size across its own pick faces. 23,609 historical lines lack mapped coordinates and remain in the demand stream. They do not contribute to the spatial history heat map. Missing strategy IDs are 0, 49, 48 and 48 for Random, Class-Based, Dedicated and Hybrid respectively. |
+| Operations | One pair travels per trolley trip, below the 27-unit limit. Consecutive center support points connect to the relevant horizontal aisle and final shelf approach. The simulated clock is elapsed activity time. Each cell at one or zero pairs triggers a refill to three from a matching reserve cell when present. Empty reserves receive before transfer, low reserves at six pairs or fewer receive after transfer. Missing SKUs are never substituted. |
+| Interpretation | Refill travel, truck receipts through shipping A, packing props, colors, lighting and staging are illustrative. The lift uses a compressed path and does not model swept vehicle clearances. The human and vehicles are low-poly. The replay is a visual scenario, not measured warehouse productivity. |
+
+## Layout audit
+
+`python scripts/audit_footwear.py "<dataset>"` checks 2,292 records, compares all four CSV strategies and extracts rectangle centers from each SVG. It fits each plotting axis independently because the exports stretch X and Y differently. Maximum center residual is below 0.000001 source units. CSV/SVG counts are 846, 846, 301 and 299. K-23-40 and K-23-30 both occupy (102, 810, 3) in the source. The scene keeps both records and uses the suffix to put K-23-40 on inferred level 4, yielding 846, 846, 300 and 300. The tooltip and assumptions disclose this exception. The CSV and SVG agree on the overlap.
+
+No DWG converter was available. The SVG plots verify rack centers, not architectural detail. The shell follows the paper's Figure 3 schematically with offices south, docks east at approximate wall fractions 0.165, 0.255 and 0.346, and I/O at CC-08. Exact wall, annex, room, door, column and equipment geometry remains unverified. No unsupported conveyor or exact reconstruction of unlabeled rooms was added.
+
+## File map
+
+| File | Change |
+|---|---|
+| mock-server.js | Optional port and per-strategy mapping metadata. |
+| webpack.config.js | Explicit production mode and separate static wave data, requested only for footwear. |
+| scripts/convert_waves.py, data/waves.json | Chronological demand and coverage conversion. |
+| scripts/audit_footwear.py | Read-only coordinate and stock-cell checks. |
+| scripts/test_inventory.js | Determinism, capacity, conservation and line accounting tests. |
+| src/core/Manager.js | Staged loading, coverage, collapsible legend, stock mode and inference notes. |
+| src/core/FootwearSimulator.js | Lighting, presets, fly-to, raycasting, hover, debug gating and idle redraw suppression. |
+| src/core/footwear/layout.js | True three-dimensional carton and case slots. |
+| src/core/footwear/StockRacks.js | Compacted row instances, stack settling, fill bars, frustum tests and distant textured location proxies. |
+| src/core/footwear/inventory.js | Seeded quantities and pure model transitions independent of the scene. |
+| src/core/footwear/Picking.js | Animated operator, support-line travel, parcel transfer and return. |
+| src/core/footwear/Replay.js | Clock, waves, KPIs, shortages, replenishment, truck receipts and reset. |
+| src/core/footwear/Workspace.js | Selection, search, map, dimensions and simulation controls. |
+| src/core/footwear/NavigationControls.js | Bounded orbit pivot and walk, acceleration and collision substeps. |
+| src/core/footwear/building.js | Static prop batching, dock placement, parking, protected crossing, hanging signs and baked floor shading. |
+| src/core/footwear/props.js | Packing equipment, brushed metal benches and movable forklift carriage. |
+| src/core/footwear/util3d.js | Instance cleanup on reload. |
+| src/static/styles.css | Scoped responsive controls, panels, progress and tooltip styling. |
+| scripts/e2e/fw2.js, flow.js, perf.js, .gitignore | Configurable Chrome checks, controlled render timing and ignored local evidence directory. |
+
+## Inventory results
+
+On 5 January 2023, the earliest linked day, 94 waves covered 2,205 unit lines. Run `node scripts/test_inventory.js` for this sample and append `--all` for all 9,707 waves. Each line was checked for conservation including receipts. Deterministic seeding, min/max limits and line totals passed for all four strategies. The full logs are in out/inventory.txt and out/all-waves.txt.
+
+| Strategy | Pairs picked / filled | Short | Refills | Receipts | End fill L1 / L2 / L3 / L4 (%) |
+|---|---:|---:|---:|---:|---|
+| Random | 2,101 | 104 | 754 | 138 | 70.0 / 70.6 / 54.9 / 55.5 |
+| Class-Based | 1,946 | 259 | 660 | 123 | 52.4 / 52.7 / 54.9 / 55.6 |
+| Dedicated | 2,137 | 68 | 713 | 114 | 71.3 / 71.7 / 54.7 / 55.5 |
+| Hybrid | 2,201 | 4 | 752 | 136 | 69.8 / 70.0 / 54.9 / 55.5 |
+
+
+## Browser and build evidence
+
+Webpack 5.11.0 completed with three warnings, down from four. The production mode warning is fixed. The remaining asset size, entrypoint size and performance recommendation warnings concern app.js (746 KiB), waves.json (1.19 MiB fetched only by footwear) and collector_guy.obj (3.09 MiB legacy model). No warning thresholds were changed. The large footwear layout JSON remains on the API server. See out/build.txt.
+
+The supplied original overview was 803 calls and about 496k triangles for an earlier simplified 30,456/1,800-carton display. CLASS-BASED now holds 48,556 small cartons and 15,924 cases in 2,292 locations. Maximum physical counts are 91,368 and 28,800. Near rows draw exact carton dimensions. A row beyond 23 m substitutes one fill-height textured block per location. Blocks view also uses row instances. No idle redraws are needed in stationary orbit.
+
+| Measured overview | Draw calls | Triangles | Approx. FPS |
+|---|---:|---:|---:|
+| Same synthetic scene with prop batching and distance detail disabled | 962 | 914,066 | 1.40 |
+| Optimized | 228 | 167,810 | 7.13 |
+
+Timing uses Chrome SwiftShader at 700 × 450, one warmup and five synchronous renders with pixel readback. This measures a software rasterizer and forced GPU synchronization. It cannot establish ordinary laptop GPU frame rates or a historical FPS for the original build. Screenshots were recorded separately at 1400 × 900.
+
+The synthetic H-10-13 trip took a cell from 2 to 1 to 3 pairs. The location moved from 28 to 27 to 29 pairs. One case was removed in transit, the remaining contents returned and one receipt added 14 pairs. Reset restored initial instance counts. The first stepped wave (33168) picked 22 pairs with 2 short lines, 8 refills and 1 receipt. The deterministic walking test moved 1.650001 m from rest in one second at both 5 and 60 updates per second. The 0.5-second frame cap intentionally limits catch-up after a long stall.
+
+### Local screenshots
+
+| View | Path |
+|---|---|
+| Overview | scripts/e2e/out/v-overview.png |
+| I/O and packing | scripts/e2e/out/v-preset2.png |
+| Shipping | scripts/e2e/out/v-preset3.png |
+| Walk | scripts/e2e/out/v-walk.png |
+| Hover | scripts/e2e/out/v-aisle-hover.png |
+| Upper levels | scripts/e2e/out/v-upper.png |
+| Transfer | scripts/e2e/out/v-picking.png |
+| Depleted and refilled | scripts/e2e/out/v-depleted.png and scripts/e2e/out/v-refilled.png |
+| Inbound truck | scripts/e2e/out/v-receiving.png |
+| Stock colors | scripts/e2e/out/v-stock.png |
+| Pick heat and blocks | scripts/e2e/out/v-picks-overview.png and scripts/e2e/out/v-blocks-picks.png |
+| Legacy filter and routing | scripts/e2e/out/filter.png and scripts/e2e/out/routing-draw.png |
+
+### Regression runs
+
+DEPO-1 and DEPO-2 each displayed five weight options, five product options and three routing orders. The weight filter and route drawing completed without console messages. ORDER-1000 changed from 285.9 m to 252.9 m for DEPO-1, and from 262.9 m to 247.3 m for DEPO-2. Mock routes depend on server request order. See out/flow.txt and out/flow2.txt.
+
+The H-10-40 close-up used 198 calls and 327,940 triangles. Blocks plus pick history used 227 calls. Reload kept the color and view settings with 14 scene children before and after toggling. The walk test used drag fallback without pointer lock and finished outside colliders. See out/fw2.txt. The production URL was served from the original process on port 3001 with the mapping metadata fallback from waves.json. The debug-enabled test uses the same frontend bundle.
+
+All four footwear depots loaded 2,292 locations and 15,924 reserve cases each. Small cartons numbered 48,556 Class-Based, 64,761 Random, 65,989 Dedicated and 64,492 Hybrid. The final run exited successfully with no browser console errors or exceptions. The normal URL showed the simulation HUD with window.__wms undefined. The earlier mixed instanced/ordinary material binding exception did not recur after isolating the batched materials.

@@ -1,0 +1,381 @@
+// The building shell and everything around the racks.
+// Anchored to the paper's Fig. 3: building much wider than the rack blocks, Shipping Bays A/B/C on
+// the right-hand (+X) wall, rooms along the bottom (+Z) wall, open floor in the lower right, single
+// I/O point in the centre (CC-08). Dimensions of the shell, columns, lights, props are illustrative.
+import {
+  BoxGeometry, CanvasTexture, CylinderGeometry, InstancedMesh, Matrix4, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial,
+  MeshPhongMaterial, PlaneGeometry,
+} from "three";
+import { instancedBoxes, aabb } from "./util3d";
+import { RACK_DEPTH } from "./layout";
+import {
+  concreteTexture, wallPanelTexture, dockDoorTexture, hazardTexture, signTexture,
+} from "./textures";
+import {
+  makeForklift, makeTrolley, makeWrappedPallet, makePallet, makePackingTable, makeFireStation, makeBollard, makeBin,
+} from "./props";
+
+export const WALL_H = 10;
+
+const lambert = (color, extra = {}) => new MeshLambertMaterial({ color, ...extra });
+
+function texClone(tex, rx, ry) {
+  const t = tex.clone();
+  t.needsUpdate = true;
+  t.repeat.set(rx, ry);
+  return t;
+}
+
+function place(parent, obj, x, y, z, ry = 0) {
+  obj.position.set(x, y, z);
+  obj.rotation.y = ry;
+  parent.add(obj);
+  return obj;
+}
+
+// double-sided readable sign board
+function sign(parent, text, { x, y, z, ry = 0, w = 1.4, h = 0.5, bg, fg, hangTo = null }) {
+  const m = new Mesh(new BoxGeometry(w, h, 0.05), new MeshBasicMaterial({ map: signTexture(text, { bg, fg }) }));
+  m.position.set(x, y, z);
+  m.rotation.y = ry;
+  parent.add(m);
+  if (hangTo) {
+    const rod = lambert(0x555555);
+    [-w / 3, w / 3].forEach((dx) => {
+      const r = new Mesh(new BoxGeometry(0.02, hangTo - y - h / 2, 0.02), rod);
+      const cx = Math.cos(ry) * dx, cz = -Math.sin(ry) * dx;
+      r.position.set(x + cx, (hangTo + y + h / 2) / 2, z + cz);
+      parent.add(r);
+    });
+  }
+  return m;
+}
+
+// Batch opaque primitive props after placement. Keep the switchable roof,
+// transparent surfaces and existing instances separate.
+function batchProps(group, ceiling) {
+  group.updateMatrixWorld(true);
+  const batches = new Map();
+  group.children.filter(child => child !== ceiling).forEach(child => child.traverse(mesh => {
+    if (!mesh.isMesh || mesh.isInstancedMesh || mesh.material.transparent) return;
+    const geo = mesh.geometry;
+    const box = geo.type === "BoxGeometry";
+    if (!box && geo.type !== "CylinderGeometry") return;
+    const shape = box ? "box" : JSON.stringify(geo.parameters);
+    const key = [shape, mesh.material.id, mesh.castShadow, mesh.receiveShadow].join("|");
+    if (!batches.has(key)) batches.set(key, []);
+    batches.get(key).push(mesh);
+  }));
+  batches.forEach(meshes => {
+    if (meshes.length < 2) return;
+    const first = meshes[0];
+    const box = first.geometry.type === "BoxGeometry";
+    const batch = new InstancedMesh(box ? new BoxGeometry() : first.geometry, first.material.clone(), meshes.length);
+    batch.name = "static-prop-batch";
+    batch.castShadow = first.castShadow;
+    batch.receiveShadow = first.receiveShadow;
+    batch.frustumCulled = false;
+    meshes.forEach((mesh, i) => {
+      const matrix = mesh.matrixWorld.clone();
+      if (box) {
+        const { width, height, depth } = mesh.geometry.parameters;
+        matrix.multiply(new Matrix4().makeScale(width, height, depth));
+      }
+      batch.setMatrixAt(i, matrix);
+      mesh.parent.remove(mesh);
+    });
+    group.add(batch);
+  });
+}
+
+export function buildBuilding({ bounds, bays, io, aisleSigns }) {
+  const group = new Group();
+  const ceiling = new Group(); // hidden when the camera is above the roof, so the overview stays clear
+  group.add(ceiling);
+  const colliders = [];
+
+  const B = {
+    west: bounds.minX - 5,
+    east: bounds.maxX + 20,
+    north: bounds.minZ - 6,
+    south: bounds.maxZ + 12,
+  };
+  const BW = B.east - B.west, BD = B.south - B.north;
+  const cx = (B.west + B.east) / 2, cz = (B.north + B.south) / 2;
+  const H = WALL_H;
+
+  // ---------- floor ----------
+  const floorGeo = new PlaneGeometry(BW, BD);
+  floorGeo.rotateX(-Math.PI / 2);
+  const floor = new Mesh(floorGeo, lambert(0xffffff, { map: texClone(concreteTexture(), BW / 6, BD / 6) }));
+  floor.position.set(cx, 0, cz);
+  floor.receiveShadow = true;
+  group.add(floor);
+
+  // ---------- walls (single-sided, facing inwards: from outside the camera looks straight in) ----------
+  const wallTex = wallPanelTexture();
+  const walls = [
+    { len: BW, x: cx, z: B.north, ry: 0 },
+    { len: BW, x: cx, z: B.south, ry: Math.PI },
+    { len: BD, x: B.west, z: cz, ry: Math.PI / 2 },
+    { len: BD, x: B.east, z: cz, ry: -Math.PI / 2 },
+  ];
+  walls.forEach((w) => {
+    const wall = new Mesh(new PlaneGeometry(w.len, H), lambert(0xffffff, { map: texClone(wallTex, w.len / 4, H / 4) }));
+    place(group, wall, w.x, H / 2, w.z, w.ry);
+    wall.receiveShadow = true;
+    const plinth = new Mesh(new PlaneGeometry(w.len, 1.0), lambert(0x8e9296));
+    const nx = Math.sin(w.ry) * 0.02, nz = Math.cos(w.ry) * 0.02;
+    place(group, plinth, w.x + nx, 0.5, w.z + nz, w.ry);
+  });
+  colliders.push(aabb(B.west - 1, B.west + 0.4, B.north - 1, B.south + 1), aabb(B.east - 0.4, B.east + 1, B.north - 1, B.south + 1),
+    aabb(B.west - 1, B.east + 1, B.north - 1, B.north + 0.4), aabb(B.west - 1, B.east + 1, B.south - 0.4, B.south + 1));
+
+  // ---------- roof, girders, purlins, sprinkler mains, high-bay lights ----------
+  const roof = new Mesh(new PlaneGeometry(BW, BD), lambert(0xeef0f2, { map: texClone(wallTex, BW / 4, BD / 4) }));
+  roof.rotation.x = Math.PI / 2; // faces down: invisible from above
+  roof.position.set(cx, H, cz);
+  ceiling.add(roof);
+  const girders = [], purlins = [], pipes = [];
+  for (let z = B.north + 3.8; z < B.south; z += 7.6) girders.push({ x: cx, y: H - 0.55, z, sx: BW, sy: 0.7, sz: 0.22 });
+  for (let x = B.west + 1.25; x < B.east; x += 2.5) purlins.push({ x, y: H - 0.12, z: cz, sx: 0.1, sy: 0.2, sz: BD });
+  for (let z = B.north + 1.9; z < B.south; z += 7.6) pipes.push({ x: cx, y: H - 1.25, z, sx: BW, sy: 0.1, sz: 0.1 });
+  ceiling.add(instancedBoxes(lambert(0x7c868f), girders, { cast: false }));
+  ceiling.add(instancedBoxes(lambert(0x9aa3ab), purlins, { cast: false }));
+  ceiling.add(instancedBoxes(lambert(0xb3202b), pipes, { cast: false }));
+
+  const lamps = [];
+  const aisleZs = [...new Set(aisleSigns.map((s) => s.z.toFixed(2)))].map(Number);
+  aisleZs.forEach((z) => { for (let x = bounds.minX + 2; x < bounds.maxX; x += 6) lamps.push({ x, z }); });
+  for (let x = bounds.maxX + 4; x < B.east - 2; x += 6) for (let z = B.north + 4; z < B.south - 2; z += 7) lamps.push({ x, z });
+  for (let x = B.west + 4; x < bounds.maxX; x += 7) for (let z = bounds.maxZ + 3; z < B.south - 8; z += 6) lamps.push({ x, z });
+  const lampY = 8.2;
+  const housingGeo = new CylinderGeometry(0.32, 0.22, 0.25, 16);
+  const lensGeo = new CylinderGeometry(0.21, 0.21, 0.02, 16);
+  ceiling.add(instancedBoxes(lambert(0x5d646b), lamps.map((p) => ({ x: p.x, y: lampY + 0.12, z: p.z, sx: 1, sy: 1, sz: 1 })), { cast: false, geometry: housingGeo }));
+  ceiling.add(instancedBoxes(new MeshBasicMaterial({ color: 0xfffbea }), lamps.map((p) => ({ x: p.x, y: lampY - 0.01, z: p.z, sx: 1, sy: 1, sz: 1 })), { cast: false, receive: false, geometry: lensGeo }));
+  ceiling.add(instancedBoxes(lambert(0x444444), lamps.map((p) => ({ x: p.x, y: (lampY + H) / 2, z: p.z, sx: 0.02, sy: H - lampY, sz: 0.02 })), { cast: false }));
+
+  // ---------- structural columns along the walls and in the open east area ----------
+  // Approximate wall fractions from Fig. 3 (door centres 106, 133, 160 on y=57..355).
+  const doorZs = [0.165, 0.255, 0.346].map((f) => B.north + BD * f);
+  const cols = [];
+  for (let x = B.west + 7.6; x < B.east - 1; x += 7.6) { cols.push({ x, z: B.north + 0.25 }); cols.push({ x, z: B.south - 0.25 }); }
+  for (let z = B.north + 7.6; z < B.south - 1; z += 7.6) {
+    cols.push({ x: B.west + 0.25, z });
+    if (doorZs.every(dz => Math.abs(z - dz) > 2.7)) cols.push({ x: B.east - 0.25, z });
+  }
+  const colX = bounds.maxX + 6;
+  for (let z = B.north + 7.6; z < B.south - 9; z += 7.6) {
+    if (Math.abs(z - io.z) > 6) cols.push({ x: colX, z, interior: true });
+  }
+  group.add(instancedBoxes(lambert(0x6f7c88), cols.map((c) => ({ x: c.x, y: H / 2, z: c.z, sx: 0.4, sy: H, sz: 0.4 }))));
+  group.add(instancedBoxes(lambert(0xffffff, { map: texClone(hazardTexture(), 1, 2) }), cols.map((c) => ({ x: c.x, y: 0.6, z: c.z, sx: 0.55, sy: 1.2, sz: 0.55 }))));
+  cols.filter((c) => c.interior).forEach((c) => colliders.push(aabb(c.x - 0.4, c.x + 0.4, c.z - 0.4, c.z + 0.4)));
+  cols.filter((c, i) => i % 3 === 0 && !c.interior).forEach((c) => {
+    const inward = c.z === B.north + 0.25 ? 0.4 : c.z === B.south - 0.25 ? -0.4 : 0;
+    const inX = c.x === B.west + 0.25 ? 0.4 : c.x === B.east - 0.25 ? -0.4 : 0;
+    place(group, makeFireStation(), c.x + inX, 0, c.z + inward);
+  });
+
+  // ---------- floor markings ----------
+  const lines = [], white = [], green = [];
+  // yellow line along every rack face (keep-clear edge of the picking aisle)
+  const rowsByZ = {};
+  bays.filter((b) => b.minLevel === 1).forEach((b) => {
+    const k = `${b.z.toFixed(2)}`;
+    const r = rowsByZ[k] || (rowsByZ[k] = { x0: Infinity, x1: -Infinity, z: b.z, f: b.facing });
+    r.x0 = Math.min(r.x0, b.x0); r.x1 = Math.max(r.x1, b.x1);
+  });
+  Object.values(rowsByZ).forEach((r) =>
+    lines.push({ x: (r.x0 + r.x1) / 2, y: 0.005, z: r.z + r.f * (RACK_DEPTH / 2 + 0.15), sx: r.x1 - r.x0, sy: 0.004, sz: 0.07 }));
+
+  // ---------- I/O picking station (centre, CC-08) ----------
+  const rightSouth = Math.max(...bays.filter((b) => b.x0 > io.x).map((b) => b.z)) + RACK_DEPTH / 2;
+  const zone = { x0: io.x + 1.8, x1: io.x + 10.5, z0: Math.max(io.z, rightSouth) + 1.6, z1: Math.max(io.z, rightSouth) + 7.6 };
+  const hz = lambert(0xffffff, { map: texClone(hazardTexture(), 12, 1) });
+  const zx = (zone.x0 + zone.x1) / 2, zz = (zone.z0 + zone.z1) / 2, zw = zone.x1 - zone.x0, zd = zone.z1 - zone.z0;
+  group.add(instancedBoxes(hz, [
+    { x: zx, y: 0.006, z: zone.z0, sx: zw, sy: 0.004, sz: 0.15 },
+    { x: zx, y: 0.006, z: zone.z1, sx: zw, sy: 0.004, sz: 0.15 },
+    { x: zone.x0, y: 0.006, z: zz, sx: 0.15, sy: 0.004, sz: zd },
+    { x: zone.x1, y: 0.006, z: zz, sx: 0.15, sy: 0.004, sz: zd },
+  ], { cast: false }));
+  // the I/O point itself
+  group.add(instancedBoxes(lambert(0x138a8a), [{ x: io.x, y: 0.006, z: io.z, sx: 1.6, sy: 0.004, sz: 1.6 }], { cast: false }));
+  for (let i = 0; i < 3; i++) {
+    const tx = zone.x0 + 1.6 + i * 2.6;
+    place(group, makePackingTable(), tx, 0, zone.z0 + 1.2);
+    colliders.push(aabb(tx - 1.0, tx + 1.0, zone.z0 + 0.7, zone.z0 + 1.7));
+  }
+  for (let i = 0; i < 6; i++) {
+    const tx = zone.x0 + 0.9 + i * 1.25;
+    place(group, makeTrolley({ boxes: [0, 4, 9, 0, 14, 2][i], seed: i + 3 }), tx, 0, zone.z1 - 0.8, Math.PI / 2);
+  }
+  colliders.push(aabb(zone.x0 + 0.3, zone.x0 + 7.9, zone.z1 - 1.2, zone.z1 - 0.4));
+  sign(group, "I/O  PICKING STATION", { x: zx, y: 4.6, z: zone.z0 - 0.2, w: 4.2, h: 0.8, bg: "#138a8a", hangTo: H - 0.6 });
+  place(group, makeBin(0x2c5f8a), zone.x1 - 0.6, 0, zone.z0 + 0.6);
+
+  // ---------- shipping bays A/B/C on the east wall + staging lanes ----------
+
+  const doorMat = lambert(0xffffff, { map: dockDoorTexture() });
+  const pallets = [];
+  doorZs.forEach((dz, k) => {
+    const letter = "ABC"[k];
+    const door = new Mesh(new PlaneGeometry(3.2, 3.4), doorMat);
+    door.name = "dock-" + letter;
+    place(group, door, B.east - 0.08, 1.7 + 0.25, dz, -Math.PI / 2);
+    group.add(instancedBoxes(lambert(0x222222), [
+      { x: B.east - 0.1, y: 2.0, z: dz - 1.75, sx: 0.12, sy: 3.9, sz: 0.25 },
+      { x: B.east - 0.1, y: 2.0, z: dz + 1.75, sx: 0.12, sy: 3.9, sz: 0.25 },
+      { x: B.east - 0.1, y: 3.85, z: dz, sx: 0.12, sy: 0.3, sz: 3.7 },
+      { x: B.east - 0.25, y: 0.45, z: dz - 1.2, sx: 0.25, sy: 0.35, sz: 0.25 }, // dock bumpers
+      { x: B.east - 0.25, y: 0.45, z: dz + 1.2, sx: 0.25, sy: 0.35, sz: 0.25 },
+    ]));
+    group.add(instancedBoxes(lambert(0x8d949a), [{ x: B.east - 1.3, y: 0.012, z: dz, sx: 2.2, sy: 0.02, sz: 2.4 }], { cast: false })); // leveller
+    group.add(instancedBoxes(hz, [
+      { x: B.east - 1.3, y: 0.006, z: dz - 1.35, sx: 2.4, sy: 0.004, sz: 0.2 },
+      { x: B.east - 1.3, y: 0.006, z: dz + 1.35, sx: 2.4, sy: 0.004, sz: 0.2 },
+    ], { cast: false }));
+    sign(group, `SHIPPING BAY ${letter}`, { x: B.east - 0.12, y: 4.6, z: dz, ry: -Math.PI / 2, w: 3.0, h: 0.6, bg: "#0d3b66" });
+    [-2.1, 2.1].forEach((o) => place(group, makeBollard(), B.east - 0.6, 0, dz + o));
+    // staging: 2 lanes x 4 pallet positions per bay, outlined in white
+    for (let lane = 0; lane < 2; lane++) for (let j = 0; j < 4; j++) {
+      const px = B.east - 4.0 - j * 1.7, pz = dz + (lane - 0.5) * 1.6;
+      white.push({ x: px, y: 0.005, z: pz - 0.6, sx: 1.4, sy: 0.004, sz: 0.05 }, { x: px, y: 0.005, z: pz + 0.6, sx: 1.4, sy: 0.004, sz: 0.05 },
+        { x: px - 0.7, y: 0.005, z: pz, sx: 0.05, sy: 0.004, sz: 1.2 }, { x: px + 0.7, y: 0.005, z: pz, sx: 0.05, sy: 0.004, sz: 1.2 });
+      const fill = (k * 8 + lane * 4 + j) % 5;
+      if (k !== 0 && fill !== 4) { // keep A clear for the simulated receiving truck
+        const p = fill === 3 ? makePallet() : makeWrappedPallet({ layers: 1 + (fill % 3), colour: [0xb88b58, 0xa77b4f, 0xc49a6c][fill % 3] });
+        place(group, p, px, 0, pz, Math.PI / 2);
+        pallets.push(aabb(px - 0.6, px + 0.6, pz - 0.55, pz + 0.55));
+      }
+    }
+  });
+  colliders.push(...pallets);
+  sign(ceiling, "STAGING / SHIPPING", { x: B.east - 7, y: 6.4, z: doorZs[1], ry: -Math.PI / 2, w: 4.5, h: 0.8, bg: "#1f2933", hangTo: H - 0.6 });
+
+  // forklifts (levels 3-4 are served by forklifts, paper sec. 2): one in staging, one at the centre aisle
+  const f1 = place(group, makeForklift({ load: true, forkHeight: 0.15 }), B.east - 10.5, 0, doorZs[1] + 0.8, -Math.PI / 2);
+  colliders.push(aabb(f1.position.x - 1.6, f1.position.x + 1.6, f1.position.z - 0.7, f1.position.z + 0.7));
+  const ccNorth = zone.z1 + 4;
+  const f2 = place(group, makeForklift({ forkHeight: 2.3 }), zone.x1 + 1, 0, ccNorth, 0);
+  colliders.push(aabb(f2.position.x - 0.7, f2.position.x + 0.7, f2.position.z - 2.0, f2.position.z + 1.4));
+
+  // ---------- offices along the south wall (rooms in Fig. 3) ----------
+  const off = { x0: B.west + 0.3, x1: B.west + 27, z0: B.south - 7.2, z1: B.south - 0.3, h: 3.3 };
+  const ow = off.x1 - off.x0, od = off.z1 - off.z0, ox = (off.x0 + off.x1) / 2, oz = (off.z0 + off.z1) / 2;
+  const whiteWall = lambert(0xf1efe9), trim = lambert(0x9da5ad);
+  group.add(instancedBoxes(whiteWall, [
+    { x: ox, y: 0.5, z: off.z0, sx: ow, sy: 1.0, sz: 0.15 },             // front wall, below the windows
+    { x: ox, y: off.h - 0.45, z: off.z0, sx: ow, sy: 0.9, sz: 0.15 },    // above the windows
+    { x: off.x1, y: off.h / 2, z: oz, sx: 0.15, sy: off.h, sz: od },     // east end wall
+    { x: off.x0 + ow / 3, y: off.h / 2, z: oz, sx: 0.1, sy: off.h, sz: od }, // partitions
+    { x: off.x0 + (2 * ow) / 3, y: off.h / 2, z: oz, sx: 0.1, sy: off.h, sz: od },
+  ]));
+  group.add(instancedBoxes(lambert(0x5f6870), [{ x: ox, y: off.h + 0.06, z: oz, sx: ow + 0.3, sy: 0.12, sz: od + 0.3 }]));
+  const glass = new MeshPhongMaterial({ color: 0x9cc3e0, transparent: true, opacity: 0.35, shininess: 100, side: DoubleSide, depthWrite: false });
+  const g = new Mesh(new BoxGeometry(ow, 1.4, 0.04), glass);
+  g.position.set(ox, 1.7, off.z0);
+  group.add(g);
+  const mullions = [];
+  for (let x = off.x0 + 1.5; x < off.x1; x += 1.5) mullions.push({ x, y: 1.7, z: off.z0, sx: 0.06, sy: 1.4, sz: 0.08 });
+  group.add(instancedBoxes(trim, mullions));
+  const doors = [off.x0 + ow / 6, off.x0 + ow / 2, off.x0 + (5 * ow) / 6];
+  group.add(instancedBoxes(lambert(0x5b6670), doors.map((x) => ({ x, y: 1.05, z: off.z0 - 0.04, sx: 1.0, sy: 2.1, sz: 0.06 }))));
+  // desks visible through the windows
+  const desks = [], screens = [];
+  doors.forEach((dx) => [-2.6, 2.6].forEach((o) => {
+    desks.push({ x: dx + o, y: 0.74, z: oz + 0.8, sx: 1.6, sy: 0.04, sz: 0.8 });
+    screens.push({ x: dx + o, y: 1.05, z: oz + 1.05, sx: 0.55, sy: 0.33, sz: 0.03 });
+  }));
+  group.add(instancedBoxes(lambert(0xb9a789), desks));
+  group.add(instancedBoxes(lambert(0x1c1c1c), screens));
+  sign(group, "OFFICE", { x: doors[1], y: 2.75, z: off.z0 - 0.1, w: 1.6, h: 0.45, bg: "#0d3b66" });
+  colliders.push(aabb(off.x0 - 0.2, off.x1 + 0.2, off.z0 - 0.2, off.z1 + 0.5));
+  // pedestrian walkway in front of the offices with a guard rail
+  green.push({ x: ox + 3, y: 0.005, z: off.z0 - 1.1, sx: ow + 6, sy: 0.004, sz: 1.5 });
+  white.push({ x: ox + 3, y: 0.006, z: off.z0 - 1.85, sx: ow + 6, sy: 0.004, sz: 0.08 });
+  const rail = [];
+  for (let x = off.x0 + 2; x < off.x1 + 6; x += 2) {
+    if (doors.some((d) => Math.abs(d - x) < 1.2)) continue;
+    rail.push({ x, y: 0.55, z: off.z0 - 2.0, sx: 0.08, sy: 1.1, sz: 0.08 });
+  }
+  rail.push({ x: ox + 3, y: 1.05, z: off.z0 - 2.0, sx: ow + 6, sy: 0.08, sz: 0.08 });
+  group.add(instancedBoxes(lambert(0xf2c200), rail));
+  [off.x0 + 3, off.x1 - 2].forEach((x) => place(group, makeBin(x > ox ? 0x2f6f4e : 0x6b7075), x, 0, off.z0 - 2.6));
+
+  // personnel exits with illuminated EXIT signs
+  const exits = [
+    { x: B.west + 0.06, z: cz, ry: Math.PI / 2 },
+    { x: off.x1 + 6, z: B.south - 0.06, ry: Math.PI },
+  ];
+  exits.forEach((e) => {
+    const d = new Mesh(new PlaneGeometry(1.1, 2.2), lambert(0x4c5a66));
+    place(group, d, e.x, 1.1, e.z, e.ry);
+    const s = new Mesh(new PlaneGeometry(0.7, 0.25), new MeshBasicMaterial({ map: signTexture("EXIT", { bg: "#0b8a3e", font: "bold 130px Arial" }) }));
+    const nx = Math.sin(e.ry) * 0.02, nz = Math.cos(e.ry) * 0.02;
+    place(group, s, e.x + nx, 2.5, e.z + nz, e.ry);
+  });
+
+  // Empty trolley parking in the open floor south of the packing station.
+  const parkZ = (zone.z1 + off.z0) / 2;
+  for (let row = 0; row < 2; row++) {
+    const z = parkZ + row * 3.5;
+    for (let i = 0; i < 10; i++) {
+      const x = zone.x0 + 1 + i * 1.1;
+      white.push({ x: x - 0.55, y: 0.005, z, sx: 0.06, sy: 0.004, sz: 1.8 });
+      if ((row + i) % 4 === 0) continue;
+      place(group, makeTrolley(), x, 0, z, Math.PI / 2);
+      colliders.push(aabb(x - 0.3, x + 0.3, z - 0.55, z + 0.55));
+    }
+    lines.push({ x: zone.x0 + 5.95, y: 0.005, z: z + 0.9, sx: 11, sy: 0.004, sz: 0.09 });
+  }
+
+  // Illustrative pedestrian lane and crossing between offices and dispatch.
+  const laneX = B.east - 4;
+  const startZ = doorZs[2] + 4;
+  const endZ = off.z0 - 1.1;
+  green.push({ x: (off.x1 + 6 + laneX) / 2, y: 0.005, z: endZ, sx: laneX - off.x1 - 6, sy: 0.004, sz: 1.5 },
+    { x: laneX, y: 0.005, z: (startZ + endZ) / 2, sx: 1.5, sy: 0.004, sz: endZ - startZ });
+  for (let x = bounds.maxX + 1; x < colX - 1; x += 0.55)
+    white.push({ x, y: 0.01, z: endZ, sx: 0.28, sy: 0.004, sz: 1.45 });
+
+  group.add(instancedBoxes(lambert(0xf2c200), lines, { cast: false }));
+  group.add(instancedBoxes(lambert(0xf4f4f4), white, { cast: false }));
+  group.add(instancedBoxes(lambert(0x2e8b57), green, { cast: false }));
+
+  // ---------- aisle signs hanging at both ends of each picking aisle ----------
+  aisleSigns.forEach((s) =>
+    sign(ceiling, s.text, { x: s.x, y: 5.6, z: s.z, ry: Math.PI / 2, w: 1.5, h: 0.55, bg: "#f2c200", fg: "#111111", hangTo: H - 0.6 }));
+
+  // Soft contact shading and pools of light in one floor-sized texture.
+  // Bake once, without hundreds of additional lights or shadow passes.
+  const mask = document.createElement("canvas");
+  mask.width = 1024;
+  mask.height = 2048;
+  const ctx = mask.getContext("2d");
+  ctx.scale(mask.width / BW, mask.height / BD);
+  ctx.translate(-B.west, -B.north);
+  ctx.fillStyle = "#18263636";
+  ctx.fillRect(B.west, B.north, BW, BD);
+  ctx.globalCompositeOperation = "destination-out";
+  for (const { x, z } of lamps) {
+    const pool = ctx.createRadialGradient(x, z, 0, x, z, 4.4);
+    pool.addColorStop(0, "#000e");
+    pool.addColorStop(1, "#0000");
+    ctx.fillStyle = pool;
+    ctx.fillRect(x - 4.4, z - 4.4, 8.8, 8.8);
+  }
+  ctx.globalCompositeOperation = "source-over";
+  ctx.shadowBlur = 9;
+  ctx.shadowColor = "#101e2aa0";
+  ctx.fillStyle = "#101e2a55";
+  for (const b of bays) ctx.fillRect(b.x0, b.z - 0.76, b.x1 - b.x0, 1.52);
+  for (const c of colliders) ctx.fillRect(c.minX, c.minZ, c.maxX - c.minX, c.maxZ - c.minZ);
+  const shade = new Mesh(floorGeo, new MeshBasicMaterial({ map: new CanvasTexture(mask), transparent: true, depthWrite: false }));
+  shade.position.set(cx, 0.002, cz);
+  group.add(shade);
+  batchProps(group, ceiling);
+  return { group, ceiling, colliders, bounds: B, zone, doorZs, office: off };
+}

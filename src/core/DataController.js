@@ -36,7 +36,10 @@ class DataController {
       });
       return {
         fillRate: res.data.DepoDoluluk,
-        data: res.data.info
+        data: res.data.info,
+        // set only by the footwear dataset depots (explicit coordinates instead of the A-J grid)
+        layoutType: res.data.layoutType,
+        meta: res.data.meta
       }
     } catch (error) {
       console.log(error);

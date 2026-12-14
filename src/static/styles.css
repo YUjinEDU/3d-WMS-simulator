@@ -466,3 +466,183 @@ td {
 #Routing .options .list p:hover {
   background: #eee;
 }
+/* footwear dataset depots: legend + colour mode switch (replaces the fill-rate bar) */
+#DepotInfo .footwear_legend {
+  background: rgba(255, 255, 255, 0.88);
+  padding: 8px 10px;
+  border: 1px solid #ccc;
+  max-width: 300px;
+}
+#DepotInfo .footwear_legend .modes button {
+  margin-left: 4px;
+  padding: 2px 8px;
+  border: 1px solid #888;
+  background: #f4f4f4;
+  cursor: pointer;
+}
+#DepotInfo .footwear_legend .modes button.active {
+  background: #333;
+  color: #fff;
+}
+#DepotInfo .footwear_legend .items span {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 10px;
+}
+#DepotInfo .footwear_legend .items i {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 4px;
+  border: 1px solid #0002;
+}
+#DepotInfo .footwear_legend .items .ramp {
+  width: 90px;
+  height: 12px;
+  margin: 0 6px;
+  background: linear-gradient(to right, hsl(55, 90%, 78%), hsl(28, 90%, 58%), hsl(0, 90%, 38%));
+}
+#DepotInfo .footwear_legend .source {
+  font-size: 10px;
+  color: #666;
+  margin: 4px 0 0;
+}
+
+#DepotInfo .footwear_legend .coverage {
+  color: #80410c;
+  border-left: 3px solid #d99132;
+  padding-left: 7px;
+  font-size: 12px;
+  line-height: 1.35;
+}
+#DepotInfo .footwear_legend details { font-size: 12px; line-height: 1.4; }
+#DepotInfo .footwear_legend summary { cursor: pointer; color: #155878; }
+
+/* footwear: navigation HUD, crosshair, tooltip */
+.fw_hud {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 5;
+  max-width: 640px;
+  font-size: 12px;
+}
+.fw_hud .fw_buttons button {
+  margin: 0 4px 4px 0;
+  padding: 4px 9px;
+  border: 1px solid #777;
+  background: rgba(255, 255, 255, 0.92);
+  cursor: pointer;
+  font-size: 12px;
+}
+.fw_hud .fw_buttons button:hover { background: #333; color: #fff; }
+.fw_hud .fw_help {
+  display: none;
+  background: rgba(20, 24, 28, 0.78);
+  color: #f2f2f2;
+  padding: 6px 10px;
+  border-radius: 4px;
+}
+.fw_hud.show_help .fw_help { display: block; }
+.fw_hud .fw_help p { margin: 3px 0; font-size: 12px; }
+.fw_crosshair {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  pointer-events: none;
+  z-index: 5;
+  background:
+    linear-gradient(#fff, #fff) center/2px 14px no-repeat,
+    linear-gradient(#fff, #fff) center/14px 2px no-repeat;
+  filter: drop-shadow(0 0 1px #000);
+}
+.fw_walkhint {
+  display: none;
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  background: rgba(20, 24, 28, 0.75);
+  color: #fff;
+  padding: 4px 12px;
+  border-radius: 4px;
+  font-size: 12px;
+  pointer-events: none;
+}
+.fw_tooltip {
+  position: absolute;
+  display: none;
+  z-index: 6;
+  background: rgba(255, 255, 255, 0.96);
+  padding: 4px 8px 6px;
+  border: 1px solid #666;
+  pointer-events: none;
+  font-size: 12px;
+  max-width: 360px;
+}
+.fw_tooltip p { margin: 2px 0; font-size: 12px; }
+#DepotInfo .footwear_legend .items.real { font-size: 11px; color: #444; }
+
+/* Footwear workspace only */
+.footwear { --ink: #142e43; --accent: #006e68; font-family: "Segoe UI", sans-serif; }
+.footwear #Title { pointer-events: none; }
+.footwear #Title h3 { display: inline-block; border-radius: 18px; padding: 7px 16px; margin-top: 12px; background: #142e43ed; color: white; font-size: 13px; }
+.footwear #DepotInfo, .fw_tools, .fw_hud .fw_buttons, .footwear #MainOps {
+  background: #fffffff2; border-radius: 12px; color: var(--ink); box-shadow: 0 4px 20px #0d273624;
+  padding: 10px; border: 1px solid #d5e0e5;
+}
+.footwear #DepotInfo { top: 12px; left: 12px; max-height: 64vh; overflow: auto; }
+.footwear #DepotInfo > p { display: inline-block; font-weight: 600; font-size: 12px; }
+.footwear #DepotInfo .footwear_legend { padding: 8px 0 0; background: transparent; border: 0; max-width: 288px; }
+.footwear #DepotInfo .footwear_legend p { font-size: 12px; }
+.footwear #DepotInfo .footwear_legend .modes button, .footwear .fw_buttons button, .fw_tools button, .fw_legend_toggle {
+  border: 0; border-radius: 6px; background: #e9eff3; font: 600 12px "Segoe UI", sans-serif;
+  padding: 6px 8px; color: var(--ink); cursor: pointer;
+}
+.footwear #DepotInfo .footwear_legend .modes button.active, .fw_tools button[aria-pressed=true],
+.footwear .fw_buttons button:hover, .fw_tools button:hover, .fw_legend_toggle:hover { color: white; background: var(--accent); }
+.fw_legend_toggle { margin-left: 8px; }
+.fw_tools { position: absolute; top: 92px; right: 14px; width: 210px; z-index: 5; font-size: 12px; }
+.fw_tools form, .fw_tools > div { display: flex; gap: 5px; margin-bottom: 7px; }
+.fw_tools input { width: 0; flex: 1; padding: 6px; border-radius: 6px; border: 1px solid #adbdc5; }
+.fw_tools output { display: block; line-height: 1.4; color: var(--accent); overflow-wrap: anywhere; }
+.fw_tools summary { margin-top: 7px; border-top: 1px solid #dae5eb; padding-top: 6px; cursor: pointer; font-weight: 600; }
+.fw_tools canvas { display: block; width: 145px; margin: 0 auto; }
+.footwear .fw_buttons button { margin: 2px; }
+.footwear .fw_help { margin-top: 5px; border-radius: 8px; background: #142e43ed; }
+.footwear .fw_tooltip { border: 1px solid #a4b7c3; border-radius: 9px; padding: 10px; box-shadow: 0 5px 18px #08293b26; }
+.footwear .fw_tooltip p:first-child { color: var(--accent); font-weight: 600; }
+.footwear #Loading p::after { content: ""; display: block; height: 3px; background: #00bca9; transform-origin: left; animation: fw_progress 1s alternate infinite; }
+@keyframes fw_progress { from { transform: scaleX(.1); } to { transform: scaleX(1); } }
+@media (max-width: 900px), (max-height: 650px) {
+  .footwear #Title h3, .fw_tools canvas { display: none; }
+  .fw_tools details { display: none; }
+  .footwear .fw_hud { max-width: calc(100vw - 24px); }
+  .footwear #DepotInfo { max-width: 40vw; max-height: 38vh; }
+  .fw_tools { max-width: 40vw; }
+  .fw_tools > div { flex-wrap: wrap; }
+}
+.fw_tools { width: 230px; max-height: calc(100vh - 125px); overflow: auto; }
+.fw_inventory { padding: 9px; border-radius: 7px; background: #e8f3f2; line-height: 1.6; }
+.fw_inventory strong { color: #aa3623; }
+.fw_control { display: flex; gap: 5px; margin: 5px 0; }
+.fw_control button, .fw_control select { background: white; border-radius: 5px; border: 1px solid #b6d0ce; }
+.fw_tools output { margin-top: 7px; }
+.fw_clock { font-variant-numeric: tabular-nums; font-size: 11px; }
+.fw_tools canvas { width: 128px; }
+.footwear #DepotInfo .footwear_legend .modes button { padding: 5px 6px; }
+.fw_tools.compact > :not(form) { display: none; }
+.fw_tools.compact form { margin-bottom: 0; }
+.fw_tools .fw_focus { color: #0c475b; font-weight: 600; margin: 6px 0; }
+.fw_tools .fw_focus:empty { display: none; }
+@media (max-width: 700px) {
+  .fw_tools { top: 94px; max-height: calc(100vh - 220px); }
+  .fw_control, .fw_tools form { flex-wrap: wrap; }
+  .fw_tools input { min-width: 80px; }
+  .footwear #DepotInfo { left: 5px; padding: 7px; }
+}

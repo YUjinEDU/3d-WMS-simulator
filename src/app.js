@@ -7,7 +7,10 @@ document.addEventListener("DOMContentLoaded", () => {
     panelId: 'Panel',
     simulatorId: 'SimulationContainer',
     depotInfoId: 'DepotInfo',
-    remoteUrl: 'https://hc-simulaiton.azurewebsites.net/api'
+    // On localhost use the bundled mock server (mock-server.js); otherwise the original Azure API.
+    remoteUrl: ['localhost', '127.0.0.1'].includes(location.hostname)
+      ? '/api'
+      : 'https://hc-simulaiton.azurewebsites.net/api'
   })
 
   app.init();

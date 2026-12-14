@@ -1,0 +1,481 @@
+import {
+  Box3, BoxBufferGeometry, BoxGeometry, MeshBasicMaterial, Clock, Color, DirectionalLight, EdgesGeometry, Fog, Group, HemisphereLight, LineBasicMaterial,
+  LineSegments, Mesh, MeshLambertMaterial, Object3D, PCFSoftShadowMap, PerspectiveCamera, Raycaster, Vector2,
+  Vector3, WebGLRenderer,
+} from "three";
+import { setupWorkspace } from "./footwear/Workspace";
+import Simulator from "./Simulator";
+import {
+  RACK_DEPTH, createTransform, enrichLocations, computeBays, computeRows, sceneBounds,
+} from "./footwear/layout";
+import { buildRacks } from "./footwear/racks";
+import { buildBuilding, WALL_H } from "./footwear/building";
+import NavigationControls from "./footwear/NavigationControls";
+import StockRacks from "./footwear/StockRacks";
+import { createInventory, totals } from "./footwear/inventory";
+import { hashString, disposeObject } from "./footwear/util3d";
+
+export const CLASS_COLORS = {
+  A: "#d64545", B: "#e8a33d", C: "#5aa469",
+  X: "#3f6fd8", Y: "#8e5bd6", Z: "#2bb3c0",
+  "?": "#9a9a9a",
+};
+// realistic look: mostly kraft shoe boxes plus some printed brand boxes (stable per product reference)
+const SHOEBOX_COLORS = ["#b5875a", "#a87c4f", "#c79f71", "#b98d5e", "#9c7347", "#2f2f2f", "#d9792b", "#e9e4da", "#7a5a3a", "#365f8c"];
+const LARGE_COLORS = ["#b88b58", "#a77b4f", "#c49a6c", "#b0844f"];
+const KRAFT = "#b88b58";
+
+// The footwear dataset in a full warehouse: real-proportion racks (paper sec. 3.1), one shoe box per
+// "Reference;Size" cell, building interior after the paper's Fig. 3, and free keyboard/mouse navigation.
+// Reuses Simulator only for the DOM container; render loop, controls, tooltip and boxes are its own.
+class FootwearSimulator extends Simulator {
+  constructor({ containerId, data, meta }) {
+    super({ containerId, data, size: null });
+    this.renderer.dispose();
+    this.renderer = new WebGLRenderer({ antialias: true });
+    this.meta = meta;
+    this.colorMode = "real";
+    this.viewMode = "boxes";
+    this.T = createTransform(data, meta.supportPoints);
+    this.locs = enrichLocations(data, meta.supportPoints, this.T);
+    this.mouse = null;
+    this.hoverDirty = false;
+  }
+
+  init() {
+    const width = this.container.clientWidth;
+    const height = this.container.clientHeight;
+    const r = this.renderer;
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    r.setSize(width, height);
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = PCFSoftShadowMap;
+    r.shadowMap.autoUpdate = false; // the scene is static: render shadows only when it changes
+    this.container.appendChild(r.domElement);
+
+    this.camera = new PerspectiveCamera(55, width / height, 0.05, 900);
+    this.scene.background = new Color(0xdfe3e8);
+    this.scene.fog = new Fog(0xdfe3e8, 160, 520);
+
+    // layout-derived geometry
+    this.bays = computeBays(this.locs);
+    this.rows = computeRows(this.bays);
+    this.bounds = sceneBounds(this.bays);
+    const cc8 = this.meta.supportPoints.find((p) => p.label === "CC-08");
+    this.io = cc8 ? { x: this.T.x(cc8.x), z: this.T.z(cc8.y) } : { x: 0, z: 0 };
+
+    this.racks = buildRacks(this.bays, this.rows, this.locs);
+    this.building = buildBuilding({ bounds: this.bounds, bays: this.bays, io: this.io, aisleSigns: this.aisleSigns() });
+    this.scene.add(this.racks.group, this.building.group);
+
+    this.addLights();
+    this.createBoxes();
+    this.createHighlight();
+
+    this.nav = new NavigationControls(this.camera, r.domElement, {
+      bounds: this.building.bounds,
+      colliders: [...this.racks.colliders, ...this.building.colliders],
+      onModeChange: (mode, locked) => this.updateHud(mode, locked),
+    });
+    this.controls = this.nav.orbit;
+    this.presets = this.computePresets();
+    this.goPreset(1);
+
+    this.createTooltip();
+    this.createHud();
+    this.drawMap = setupWorkspace(this);
+    this.controls.addEventListener("start", () => { this.flight = null; });
+    window.addEventListener("keydown", e => {
+      if (/^(Key[WASDFQE]|Arrow)/.test(e.code)) this.flight = null;
+    });
+    this.onResize = () => {
+      const w = this.container.clientWidth, h = this.container.clientHeight;
+      this.camera.aspect = w / h;
+      this.camera.updateProjectionMatrix();
+      r.setSize(w, h);
+      this.hoverDirty = true;
+    };
+    window.addEventListener("resize", this.onResize);
+
+    r.shadowMap.needsUpdate = true;
+    if (new URLSearchParams(location.search).has("debug")) window.__wms = this; // inspection handle (used by the automated UI checks)
+    this.clock = new Clock();
+    this.animate();
+  }
+
+  addLights() {
+    const B = this.building.bounds;
+    const center = new Vector3((B.west + B.east) / 2, 0, (B.north + B.south) / 2);
+    this.scene.add(new HemisphereLight(0xf6f8ff, 0x88735e, 0.64));
+    const key = new DirectionalLight(0xfff1db, 0.78);
+    key.position.copy(center).add(new Vector3(-54, 84, 56));
+    const target = new Object3D();
+    target.position.copy(center);
+    this.scene.add(target);
+    key.target = target;
+    key.castShadow = true;
+    key.shadow.mapSize.set(4096, 4096);
+    const s = key.shadow.camera;
+    s.left = -95; s.right = 95; s.top = 95; s.bottom = -95; s.near = 1; s.far = 320;
+    key.shadow.bias = -0.0004;
+    key.shadow.normalBias = 0.02;
+    this.scene.add(key);
+    const fill = new DirectionalLight(0xd7e7ff, 0.22);
+    fill.position.copy(center).add(new Vector3(40, 50, -60));
+    this.scene.add(fill);
+  }
+
+  // one sign at each end of a picking aisle listing the zone letters of the rows facing it
+  aisleSigns() {
+    const groups = {};
+    this.locs.filter((l) => l.level <= 2).forEach((l) => {
+      const side = l.sx < this.io.x ? "L" : "R";
+      const key = `${side}|${l.aisleY}`;
+      const g = groups[key] || (groups[key] = { side, aisleY: l.aisleY, letters: new Set(), x0: Infinity, x1: -Infinity });
+      g.letters.add(l.zone);
+      g.x0 = Math.min(g.x0, l.sx - l.sw / 2);
+      g.x1 = Math.max(g.x1, l.sx + l.sw / 2);
+    });
+    return Object.values(groups).map((g) => ({
+      text: `CODES ${[...g.letters].sort().join("/")}`,
+      x: g.side === "L" ? g.x0 - 1.0 : g.x1 + 1.0,
+      z: this.T.z(g.aisleY),
+    }));
+  }
+
+  computePresets() {
+    const B = this.building.bounds;
+    const cx = (B.west + B.east) / 2, cz = (B.north + B.south) / 2;
+    const zone = this.building.zone;
+    const zx = (zone.x0 + zone.x1) / 2, zz = (zone.z0 + zone.z1) / 2;
+    const dz = this.building.doorZs[1];
+    // busiest aisle by recorded picks
+    const byAisle = {};
+    this.locs.forEach((l) => (byAisle[l.aisleY] = (byAisle[l.aisleY] || 0) + l.picks));
+    const hotY = Number(Object.entries(byAisle).sort((a, b) => b[1] - a[1])[0][0]);
+    const hz = this.T.z(hotY);
+    return {
+      1: { label: "Overview", pos: new Vector3(cx + 19, 81, B.south + 48), target: new Vector3(cx, 0, cz + 9) },
+      2: { label: "I/O station", pos: new Vector3(zx - 7, 4.5, zz + 10), target: new Vector3(zx, 1, zz - 1) },
+      3: { label: "Shipping docks", pos: new Vector3(B.east - 17, 6, dz + 12), target: new Vector3(B.east - 4, 1.5, dz) },
+      4: { label: "Busiest aisle", pos: new Vector3(this.bounds.minX - 3.5, 1.7, hz), target: new Vector3(this.bounds.minX + 8, 1.4, hz) },
+    };
+  }
+
+  goPreset(n) {
+    const p = this.presets[n];
+    if (!p) return;
+    this.focus = null;
+    if (!this.hud) this.nav.goTo(p.pos, p.target);
+    else this.flyTo(p.pos, p.target);
+  }
+
+  flyTo(pos, target) {
+    this.nav.setMode("orbit");
+    this.flight = { from: this.camera.position.clone(), pivot: this.nav.target.clone(), pos, target, start: performance.now() };
+    this.mouse = null;
+    this.hoverDirty = true;
+  }
+
+  inspectLocation(loc, picking = false) {
+    const z = this.T.z(loc.aisleY);
+    const side = loc.sx < this.io.x ? 1 : -1;
+    const y = picking ? 1.15 : loc.base + (loc.level >= 3 ? 0.28 : 0.46);
+    const pos = new Vector3(loc.sx + side * (picking ? 2.8 : 1.1), y + (picking ? 1.05 : 0.32), z);
+    this.focus = loc;
+    this.flyTo(pos, new Vector3(loc.sx, y, picking ? loc.sz + loc.facing * 1.52 : loc.sz));
+  }
+
+  hitAt(event) {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    return this.pick({ x: 2 * (event.clientX - rect.left) / rect.width - 1, y: 1 - 2 * (event.clientY - rect.top) / rect.height });
+  }
+
+  resetZoom() {
+    this.goPreset(1);
+  }
+
+  // ---------- colours ----------
+  heat(picks) {
+    if (!picks) return new Color("#e2e2e2");
+    const t = Math.log(1 + picks) / Math.log(1 + this.meta.maxPicks);
+    return new Color(`hsl(${Math.round(55 - 55 * t)}, 90%, ${Math.round(78 - 40 * t)}%)`);
+  }
+
+  locColor(loc) {
+    if (this.colorMode === "stock") return new Color().setHSL(loc.fill * 0.33, 0.8, 0.46);
+    if (this.colorMode === "picks") return this.heat(loc.picks);
+    if (this.colorMode === "class") return new Color(CLASS_COLORS[loc.code] || CLASS_COLORS["?"]);
+    return new Color(KRAFT);
+  }
+
+  cartonColor(loc, slot, k) {
+    if (this.colorMode !== "real") return this.locColor(loc);
+    if (slot.size.h > 0.3) return new Color(LARGE_COLORS[hashString(loc.id + k) % LARGE_COLORS.length]);
+    const ref = this.meta.refs[loc.cells[slot.cells[0]][0]];
+    return new Color(SHOEBOX_COLORS[hashString(ref) % SHOEBOX_COLORS.length]);
+  }
+
+  faded(loc) {
+    // pick mode: levels 3-4 (replenishment, ~no picks) are see-through so levels 1-2 stay visible
+    return this.colorMode === "picks" && loc.level >= 3;
+  }
+
+  // ---------- boxes ----------
+  createBoxes() {
+    if (this.boxGroup) {
+      this.scene.remove(this.boxGroup);
+      disposeObject(this.boxGroup.children[0]);
+    }
+    if (this.cartonGroup) { this.scene.remove(this.cartonGroup); disposeObject(this.cartonGroup); }
+
+    // Cheap shared proxies for broad-phase raycasting. Both display modes are instanced.
+    this.boxGroup = new Group();
+    this.boxGroup.visible = false;
+    const proxy = new BoxBufferGeometry();
+    const material = new MeshBasicMaterial();
+    this.locs.forEach(loc => {
+      const mesh = new Mesh(proxy, material);
+      mesh.position.set(loc.sx, loc.base + loc.height / 2, loc.sz);
+      mesh.scale.set(loc.sw, loc.height, RACK_DEPTH);
+      mesh.item = loc;
+      mesh.updateMatrixWorld();
+      this.boxGroup.add(mesh);
+    });
+
+    this.cartonGroup = new Group();
+    this.inventory = createInventory(this.locs, this.meta.refs, this.meta.replay.demand);
+    this.stock = new StockRacks(this);
+    this.scene.add(this.boxGroup, this.cartonGroup);
+    this.applyStyle();
+  }
+
+  applyStyle() {
+    this.stock.bars.visible = this.viewMode === "boxes";
+    this.stock.style();
+    this.renderer.shadowMap.needsUpdate = true;
+  }
+
+  setColorMode(mode) {
+    this.colorMode = mode;
+    this.applyStyle();
+  }
+
+  setViewMode(mode) {
+    this.viewMode = mode;
+    this.applyStyle();
+  }
+
+  // Reload: new data for the same depot; keeps the camera, view and colour mode
+  refreshLayout(data) {
+    this.timeline.reset(false);
+    this.focus = null;
+    this.locs = enrichLocations(data, this.meta.supportPoints, this.T);
+    this.createBoxes();
+    this.timeline.display();
+  }
+
+  // ---------- hover ----------
+  createHighlight() {
+    const edges = new EdgesGeometry(new BoxGeometry(1, 1, 1));
+    this.hlLoc = new LineSegments(edges, new LineBasicMaterial({ color: 0x00f4d5, depthTest: false }));
+    this.hlBox = new LineSegments(edges, new LineBasicMaterial({ color: 0x00e5ff }));
+    this.hlLoc.renderOrder = 10;
+    this.hlLoc.visible = this.hlBox.visible = false;
+    this.scene.add(this.hlLoc, this.hlBox);
+  }
+
+  createTooltip() {
+    this.tooltip = document.createElement("div");
+    this.tooltip.id = "Tooltip";
+    this.tooltip.className = "fw_tooltip";
+    this.container.appendChild(this.tooltip);
+    this.raycaster = new Raycaster();
+    const canvas = this.renderer.domElement;
+    canvas.addEventListener("mousemove", (e) => {
+      const rect = canvas.getBoundingClientRect();
+      this.mouse = { x: ((e.clientX - rect.left) / rect.width) * 2 - 1, y: -((e.clientY - rect.top) / rect.height) * 2 + 1, cx: e.clientX - rect.left, cy: e.clientY - rect.top };
+      this.hoverDirty = true;
+    });
+    canvas.addEventListener("dblclick", (event) => {
+      if (this.nav.mode !== "orbit" || this.selecting) return;
+      const hit = this.hitAt(event);
+      if (hit) this.inspectLocation(hit.loc);
+    });
+    this.controls.addEventListener("change", () => { this.hoverDirty = true; });
+    canvas.addEventListener("mouseleave", () => { this.mouse = null; this.hoverDirty = true; });
+  }
+
+  pick(ndc) {
+    this.raycaster.setFromCamera(new Vector2(ndc.x, ndc.y), this.camera);
+    this.raycaster.far = 300;
+    const candidates = this.raycaster.intersectObjects(this.boxGroup.children);
+    const bounds = new Box3(), point = new Vector3(), center = new Vector3(), size = new Vector3();
+    for (const hit of candidates) {
+      const loc = hit.object.item;
+      if (this.faded(loc)) continue;
+      if (this.viewMode === "blocks") return { loc, slot: loc.cartons[0] || loc.slots[0], k: 0 };
+      let nearest = Infinity, selected;
+      for (const slot of loc.cartons) {
+        if (slot === loc.inTransit) continue;
+        bounds.setFromCenterAndSize(center.set(slot.x, slot.y, slot.z), size.set(slot.size.w, slot.size.h, slot.size.d));
+        if (!this.raycaster.ray.intersectBox(bounds, point)) continue;
+        const distance = point.distanceToSquared(this.camera.position);
+        if (distance < nearest) { selected = slot; nearest = distance; }
+      }
+      if (selected) return { loc, slot: selected, k: selected.cells[0] };
+    }
+    return null;
+  }
+
+  updateHover() {
+    const walking = this.nav.mode === "walk";
+    const now = performance.now();
+    if (!walking && !this.hoverDirty) return;
+    if (walking && now - (this.lastWalkPick || 0) < 120) return;
+    this.lastWalkPick = now;
+    this.hoverDirty = false;
+
+    const ndc = walking ? { x: 0, y: 0 } : this.mouse;
+    const res = ndc ? this.pick(ndc) : null;
+    this.hovered = res;
+    if (!res) {
+      this.tooltip.style.display = "none";
+      this.hlLoc.visible = this.hlBox.visible = false;
+      if (this.focus && !walking) {
+        const l = this.focus;
+        this.hlLoc.position.set(l.sx, l.base + l.height / 2, l.sz);
+        this.hlLoc.scale.set(l.sw, l.height, RACK_DEPTH);
+        this.hlLoc.visible = true;
+      }
+      return;
+    }
+    const { loc, slot, k } = res;
+    const h = loc.height * 0.92;
+    this.hlLoc.position.set(loc.sx, loc.base + h / 2, loc.sz);
+    this.hlLoc.scale.set(loc.sw * 0.96, h, RACK_DEPTH * 0.92);
+    this.hlLoc.visible = true;
+    this.hlBox.visible = this.viewMode === "boxes";
+    this.hlBox.position.set(slot.x, slot.y, slot.z);
+    this.hlBox.scale.set(slot.size.w + 0.01, slot.size.h + 0.01, slot.size.d + 0.01);
+
+    const refs = this.meta.refs;
+    const cell = (i) => `${refs[loc.cells[i][0]]} · size ${loc.cells[i][1]}`;
+    const row = (a, b) => `<p><b>${a}</b> ${b}</p>`;
+    const sku = this.inventory.locations.get(loc.id)[slot.cells[0]];
+    const group = this.inventory.sku.get(sku.key);
+    const face = totals(group.face), reserve = totals(group.reserve);
+    const info = loc.level <= 2 ? "1 pair per shoe box (assumed)" :
+      Math.min(6, sku.qty - slot.ordinal * 6) + " of 6 pairs in case";
+    const boxInfo = row("SYNTHETIC", loc.pairs + (loc.level <= 2 ? " / 54 pairs" : " / 288 pairs, " + loc.cartons.length + " / 48 cases")) +
+      (this.viewMode === "blocks" ? "" : row("Cell " + (sku.index + 1), cell(sku.index)) +
+        row("Cell stock", sku.qty + " / " + sku.max + " pairs") + row("Box", info) +
+        row("SKU pick / reserve", face.qty + "/" + face.max + " and " + reserve.qty + "/" + reserve.max));
+    this.tooltip.innerHTML =
+      row("Loc Id:", loc.id) +
+      row("Aisle code / Column:", `${loc.zone} / ${loc.bay}`) +
+      row("Level / Slot:", `${loc.level} / ${loc.slot === 0 ? "full width" : loc.slot}${loc.level >= 3 ? " (replenishment)" : " (picking)"}`) +
+      (loc.id === "K-23-40" ? row("Inferred level:", "Source Z3 overlaps K-23-30") : "") +
+      row("Class:", loc.code) +
+      row("Picks (history):", loc.picks) +
+      boxInfo;
+    if (walking) {
+      this.tooltip.style.left = `${this.container.clientWidth / 2 + 24}px`;
+      this.tooltip.style.top = `${this.container.clientHeight / 2 + 24}px`;
+    } else {
+      this.tooltip.style.left = `${this.mouse.cx + 16}px`;
+      this.tooltip.style.top = `${this.mouse.cy}px`;
+    }
+    this.tooltip.style.display = "block";
+    const tip = this.tooltip;
+    tip.style.left = Math.max(0, Math.min(parseFloat(tip.style.left), this.container.clientWidth - tip.offsetWidth - 8)) + "px";
+    tip.style.top = Math.max(0, Math.min(parseFloat(tip.style.top), this.container.clientHeight - tip.offsetHeight - 8)) + "px";
+  }
+
+  // ---------- HUD: navigation buttons and help ----------
+  createHud() {
+    const hud = document.createElement("div");
+    hud.className = "fw_hud";
+    hud.innerHTML =
+      `<div class="fw_buttons">` +
+      `<button data-act="walk">Walk (F)</button>` +
+      Object.entries(this.presets).map(([n, p]) => `<button data-preset="${n}">${n} ${p.label}</button>`).join("") +
+      `<button data-act="help">? Help (H)</button></div>` +
+      `<div class="fw_help">` +
+      `<p><b>Orbit</b>: left-drag rotate · right-drag pan · wheel zoom · WASD/arrows move · Q/E down/up · Shift faster</p>` +
+      `<p><b>Walk</b> (F): mouse looks (click to capture, Esc releases; or drag) · WASD walk · Shift run · Q/E lower/raise eye · F back to orbit</p>` +
+      `<p><b>1-4</b>: viewpoints · hover for details or double-click a location to inspect it</p></div>`;
+    this.container.appendChild(hud);
+    this.hud = hud;
+    this.crosshair = document.createElement("div");
+    this.crosshair.className = "fw_crosshair";
+    this.container.appendChild(this.crosshair);
+    this.walkHint = document.createElement("div");
+    this.walkHint.className = "fw_walkhint";
+    this.container.appendChild(this.walkHint);
+
+    const toggleHelp = () => {
+      clearTimeout(this.helpTimeout);
+      hud.classList.toggle("show_help");
+    };
+    hud.addEventListener("click", (e) => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      if (b.dataset.preset) this.goPreset(Number(b.dataset.preset));
+      if (b.dataset.act === "walk") this.nav.setMode(this.nav.mode === "walk" ? "orbit" : "walk");
+      if (b.dataset.act === "help") toggleHelp();
+      b.blur(); // keep keyboard focus on the scene
+    });
+    this.onHudKey = (e) => {
+      if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+      if (/^Digit[1-4]$/.test(e.code)) this.goPreset(Number(e.code.slice(5)));
+      if (e.code === "KeyH" && !e.repeat) toggleHelp();
+    };
+    window.addEventListener("keydown", this.onHudKey);
+    if (!sessionStorage.getItem("fwHelpSeen")) {
+      hud.classList.add("show_help");
+      sessionStorage.setItem("fwHelpSeen", "1");
+      this.helpTimeout = setTimeout(() => hud.classList.remove("show_help"), 6500);
+    }
+    this.updateHud("orbit", false);
+  }
+
+  updateHud(mode, locked) {
+    if (!this.hud) return;
+    const walk = mode === "walk";
+    this.hud.querySelector('[data-act="walk"]').textContent = walk ? "Orbit (F)" : "Walk (F)";
+    this.crosshair.style.display = walk ? "block" : "none";
+    this.walkHint.style.display = walk ? "block" : "none";
+    this.walkHint.textContent = locked
+      ? "Walking · mouse looks around · Esc releases the mouse · F returns to orbit"
+      : "Walking · click (or drag) on the view to look around · WASD to move · F returns to orbit";
+    this.hoverDirty = true;
+  }
+
+  // ---------- loop ----------
+  animate() {
+    requestAnimationFrame(() => this.animate());
+    const dt = Math.min(0.5, this.clock.getDelta());
+    if (this.flight && this.nav.mode === "orbit") {
+      const f = this.flight;
+      const t = Math.min(1, (performance.now() - f.start) / 680);
+      const u = t * t * (3 - 2 * t);
+      this.camera.position.lerpVectors(f.from, f.pos, u);
+      this.nav.target.lerpVectors(f.pivot, f.target, u);
+      if (t === 1) this.flight = null;
+    }
+    this.nav.update(dt);
+    this.timeline.update(dt);
+    this.building.ceiling.visible = this.camera.position.y < WALL_H - 0.2;
+    // OrbitControls emits change on pan, rotation, presets and zoom.
+    // A stationary overview needs no continuous GPU work.
+    if (this.nav.mode === "walk" || this.hoverDirty || this.renderer.shadowMap.needsUpdate) {
+      this.stock.cull(this.camera);
+      this.drawMap();
+      this.updateHover();
+      this.renderer.render(this.scene, this.camera);
+    }
+  }
+}
+
+export default FootwearSimulator;

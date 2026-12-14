@@ -1,4 +1,5 @@
 import Simulator from "./Simulator";
+import FootwearSimulator, { CLASS_COLORS } from "./FootwearSimulator";
 import DataController from './DataController';
 const util = require("../util")
 
@@ -93,7 +94,30 @@ class Manager {
     this.simulationScene.style.display = "block";
     this.depotInfoContainer = document.getElementById(this.depotInfoId);
 
+    const loading = document.querySelector("#Loading p");
+    if (this.selectedDepotId.startsWith("FOOTWEAR-")) loading.textContent = "Loading location data...";
     const layout = await this.dataController.getLayout(this.selectedDepotId);
+    if (layout.layoutType === "footwear") {
+      this.simulationScene.classList.add("footwear");
+      loading.textContent = "Loading order waves...";
+      const response = await fetch("/waves.json");
+      if (!response.ok) {
+        loading.textContent = "Missing waves.json. Run scripts/convert_waves.py and rebuild.";
+        throw new Error(loading.textContent);
+      }
+      const replay = await response.json();
+      layout.meta.replay = replay;
+      if (!layout.meta.pickLines) {
+        layout.meta.pickLines = replay.pickLines;
+        layout.meta.unmappedLines = replay.pickLines - layout.data.reduce((total, l) => total + l.picks, 0);
+        layout.meta.unmappedIds = replay.unmappedIds[this.selectedDepotId.slice("FOOTWEAR-".length)];
+      }
+      loading.textContent = "Building racks and cartons...";
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      this.initFootwearSimulation(layout);
+      loading.textContent = "Loading...";
+      return;
+    }
     const layoutData = this.formatLayoutData(layout.data, "get");
     this.setFillRate(layout.fillRate);
 
@@ -118,6 +142,76 @@ class Manager {
 
     this.simulator.init();
     this.isLoading = false;
+  }
+
+  // Footwear dataset depots: real coordinates, read-only. The dataset has no stock quantities,
+  // weight categories or editable stock, so filters / routing / uploads are hidden for these depots.
+  initFootwearSimulation(layout) {
+    this.isFootwear = true;
+
+    ["#MainOps .filters_container", "#Routing", "#UploadLayout", "#UploadReplenisment"].forEach((sel) => {
+      const el = document.querySelector(sel);
+      if (el) el.style.display = "none";
+    });
+
+    const codes = [...new Set(layout.data.map((l) => l.code))].sort();
+    const fillRateBox = this.depotInfoContainer.querySelector(".fill_rate");
+    fillRateBox.style.display = "none";
+    const legend = document.createElement("div");
+    legend.className = "footwear_legend";
+    const toggle = document.createElement("button");
+    toggle.className = "fw_legend_toggle";
+    toggle.textContent = "Display";
+    toggle.onclick = () => { legend.hidden = !legend.hidden; };
+    this.depotInfoContainer.appendChild(toggle);
+    const { pickLines, unmappedLines, unmappedIds } = layout.meta;
+    const coverage = pickLines ? `Missing coordinates for ${unmappedLines.toLocaleString("en-US")} of ${pickLines.toLocaleString("en-US")} pick lines (${Math.round(100 * unmappedLines / pickLines)}%) and ${unmappedIds} strategy IDs.` : "Mapping coverage unavailable.";
+    legend.innerHTML =
+      `<p class="modes">View: <button data-view="boxes" class="active">Boxes</button>` +
+      `<button data-view="blocks">Locations</button></p>` +
+      `<p class="modes">Color: <button data-mode="real" class="active">Realistic</button>` +
+      `<button data-mode="class">Class</button><button data-mode="picks">Picks</button><button data-mode="stock">Stock</button></p>` +
+      `<p class="items real">Reference colors. Synthetic stock assumes 1 pair per shoe box, up to 6 per case.</p>` +
+      `<p class="items stock" style="display:none">Synthetic fill &middot; red = empty, amber = half, green = full</p>` +
+      `<p class="items class" style="display:none">` +
+      codes.map((c) => `<span><i style="background:${CLASS_COLORS[c] || CLASS_COLORS["?"]}"></i>${c}</span>`).join("") +
+      `</p>` +
+      (layout.meta.classNote ? `<p class="source items class" style="display:none">${layout.meta.classNote}</p>` : "") +
+      `<p class="items picks" style="display:none"><span><i style="background:#e2e2e2"></i>0</span>` +
+      `<span class="ramp"></span>max ${layout.meta.maxPicks} picks (log)</p>` +
+      `<p class="coverage">${coverage}</p>` +
+      `<details><summary>Data and assumptions</summary>` +
+      `<p>Each location has 18 reference/size entries. Quantities are synthetic. Inferred limits are 54 shoe boxes or 48 reserve cases. Waves use the earliest order time and match reference and size to the selected strategy.</p>` +
+      `<p>Aisle codes identify rows and may share a physical aisle. Scale is derived from 3.66 m per 48 units. Equipment and staging are illustrative. K-23-40 is shown on inferred level 4 because its source Z3 duplicates K-23-30.</p>` +
+      `<p class="source">Data: ${layout.meta.source}</p></details>`;
+    this.depotInfoContainer.appendChild(legend);
+
+    this.simulator = new FootwearSimulator({
+      data: layout.data,
+      meta: layout.meta,
+      containerId: this.simulatorId,
+    });
+
+    legend.querySelectorAll("button[data-mode]").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        const mode = btn.dataset.mode;
+        legend.querySelectorAll("button[data-mode]").forEach((b) => b.classList.toggle("active", b === btn));
+        legend.querySelectorAll(".items").forEach((el) => (el.style.display = el.classList.contains(mode) ? "" : "none"));
+        this.simulator.setColorMode(mode);
+        btn.blur();
+      })
+    );
+    legend.querySelectorAll("button[data-view]").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        legend.querySelectorAll("button[data-view]").forEach((b) => b.classList.toggle("active", b === btn));
+        this.simulator.setViewMode(btn.dataset.view);
+        btn.blur();
+      })
+    );
+
+    this.handlePanel();
+    this.handleZoomBtn();
+    this.simulator.init();
   }
 
   toggleLoading() {
@@ -565,6 +659,10 @@ class Manager {
 
   async btnRefreshLayout() {
     const layout = await this.dataController.getLayout(this.selectedDepotId);
+    if (this.isFootwear) {
+      this.simulator.refreshLayout(layout.data);
+      return;
+    }
     const layoutData = this.formatLayoutData(layout.data, "get");
     this.simulator.refreshLayout(layoutData);
     this.setFillRate(layout.fillRate);

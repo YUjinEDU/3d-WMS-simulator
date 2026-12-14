@@ -23,6 +23,11 @@ import {
   PointLight,
   Vector3,
   FileLoader,
+  PlaneGeometry,
+  InstancedMesh,
+  Matrix4,
+  Quaternion,
+  DirectionalLight,
 } from "three";
 
 import { OrbitControls } from "../lib/OrbitControls.js";
@@ -30,6 +35,7 @@ import { OBJLoader } from "../lib/OBJLoader.js";
 
 const helvetikerFont = require('../static/helvetiker.json')
 const util = require("../util");
+const LAYOUT_CORRIDOR_MAP = require("../maps/LAYOUT_CORRIDOR_MAP");
 
 
 class Simulator {
@@ -62,8 +68,13 @@ class Simulator {
       this.renderer.domElement
     );
 
-    const ambientLight = new AmbientLight(0xfefff9, 0.85);
+    const ambientLight = new AmbientLight(0xfefff9, 0.5);
     this.scene.add(ambientLight);
+
+    // a soft "sun" from one side gives the shelves and walls some depth
+    const sunLight = new DirectionalLight(0xffffff, 0.35);
+    sunLight.position.set(-20, 40, 15);
+    this.scene.add(sunLight);
 
     const pointLight = new PointLight(0xefefef, 0.20);
     this.camera.add(pointLight);
@@ -94,6 +105,7 @@ class Simulator {
 
 
 
+    this.createWarehouseEnvironment();
     this.createCorridorTexts();
     this.createRoutingTexts();
     this.initBoxes(this.data);
@@ -214,6 +226,111 @@ class Simulator {
 
       this.scene.add(textMesh)
     }
+  }
+
+  // Purely decorative: concrete floor, walls, loading-dock doors, steel racking and floor markings.
+  // None of it is added to boxGroup, so hover/click raycasting is unaffected.
+  createWarehouseEnvironment() {
+    // same world offset addToScene() uses for the stock boxes
+    const ox = -this.size.x / 2 - 0.5;
+    const oz = -this.size.y / 2 - 0.5;
+    const env = new Group();
+    env.type = "environment";
+
+    const lambert = (color) => new MeshLambertMaterial({ color });
+    const unitBox = new BoxGeometry(1, 1, 1);
+
+    // one draw call per kind of part; every item is a scaled unit box
+    const instanced = (material, items) => {
+      const mesh = new InstancedMesh(unitBox, material, items.length);
+      const matrix = new Matrix4();
+      const rotation = new Quaternion();
+      items.forEach((it, k) => {
+        matrix.compose(
+          new Vector3(it.x, it.y, it.z),
+          rotation,
+          new Vector3(it.sx, it.sy, it.sz)
+        );
+        mesh.setMatrixAt(k, matrix);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.frustumCulled = false; // instances sit far from the origin-based bounding sphere
+      env.add(mesh);
+    };
+
+    // ---- concrete floor ----
+    const floorGeometry = new PlaneGeometry(46, 60);
+    floorGeometry.rotateX(-Math.PI / 2);
+    const floor = new Mesh(floorGeometry, lambert(0x9ea3aa));
+    floor.position.set(0, -0.1, 1);
+    env.add(floor);
+
+    // ---- racks and aisle markings, derived from the corridor map ----
+    const slabs = [], posts = [], beams = [], aisleLines = [];
+    Object.keys(LAYOUT_CORRIDOR_MAP).forEach((name) => {
+      const i = name.charCodeAt(0) - "A".charCodeAt(0);
+      let aisleLen = 0;
+      let aisleZ = 0;
+
+      ["left", "right"].forEach((side) => {
+        const s = LAYOUT_CORRIDOR_MAP[name][side];
+        if (!s) return;
+
+        const slots = s.range[1] - s.range[0] + 1 + (s.blocks ? s.blocks.length : 0);
+        const z0 = 0.5 + oz;
+        const z1 = slots + 0.5 + oz;
+        const len = z1 - z0;
+        const zc = (z0 + z1) / 2;
+        const x = 4 * i + (side === "right" ? 3 : 0) + ox;
+
+        slabs.push({ x, y: -0.04, z: zc, sx: 1.1, sy: 0.08, sz: len });
+
+        [-0.52, 0.52].forEach((dx) => {
+          // kept low (1.4) so perspective doesn't make the racks lean over the stock boxes
+          beams.push({ x: x + dx, y: 1.0, z: zc, sx: 0.08, sy: 0.1, sz: len });
+          for (let p = 0; p <= len; p += 6) {
+            posts.push({ x: x + dx, y: 0.7, z: z0 + p, sx: 0.1, sy: 1.4, sz: 0.1 });
+          }
+          posts.push({ x: x + dx, y: 0.7, z: z1, sx: 0.1, sy: 1.4, sz: 0.1 });
+        });
+
+        if (len > aisleLen) { aisleLen = len; aisleZ = zc; }
+      });
+
+      // yellow safety lines on both edges of the aisle between the two rack columns
+      [4 * i + ox + 0.6, 4 * i + 3 + ox - 0.6].forEach((x) =>
+        aisleLines.push({ x, y: -0.08, z: aisleZ, sx: 0.08, sy: 0.02, sz: aisleLen })
+      );
+    });
+
+    // cross-aisles at the top (Yol 1-8) and bottom (Yol 9-19) of the racks
+    [-21, 20].forEach((z) =>
+      [-1, 1].forEach((d) => aisleLines.push({ x: 0, y: -0.08, z: z + d, sx: 44, sy: 0.02, sz: 0.1 }))
+    );
+
+    instanced(lambert(0x2a2d33), slabs);
+    instanced(lambert(0x1f4e9c), posts); // blue uprights
+    instanced(lambert(0xe8731a), beams); // orange load beams
+    instanced(lambert(0xf2c200), aisleLines);
+
+    // green pad where the pickers start (matches the "start" point of routes)
+    instanced(lambert(0x2e9e5b), [{ x: 33 + ox + 0.5, y: -0.08, z: -5 + oz + 0.5, sx: 3, sy: 0.02, sz: 3 }]);
+
+    // ---- walls ----
+    const wallColor = lambert(0x8d96a0);
+    instanced(wallColor, [
+      { x: 0, y: 1.75, z: -29.3, sx: 47, sy: 3.5, sz: 0.6 },
+      { x: 0, y: 1.75, z: 31.3, sx: 47, sy: 3.5, sz: 0.6 },
+      { x: -23.3, y: 1.75, z: 1, sx: 0.6, sy: 3.5, sz: 61 },
+      { x: 23.3, y: 1.75, z: 1, sx: 0.6, sy: 3.5, sz: 61 },
+    ]);
+
+    // ---- loading-dock doors on the north wall ----
+    const doorXs = [-18, -11, -4, 3, 10, 17];
+    instanced(lambert(0x4a6fa5), doorXs.map((x) => ({ x, y: 1.5, z: -28.9, sx: 4, sy: 3, sz: 0.2 })));
+    instanced(lambert(0xf2c200), doorXs.map((x) => ({ x, y: 0.15, z: -28.7, sx: 4.4, sy: 0.3, sz: 0.3 })));
+
+    this.scene.add(env);
   }
 
   refreshLayout(layout) {
