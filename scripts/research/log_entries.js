@@ -22,6 +22,9 @@
 //             waitByKind, blockers [{kind,id,sec}], waitAisleEmptySec, gaveUp, censored, ...
 //   exit      the picker left the aisle: side, how (walk-out | released | censored), entryT, dwell
 //   forklift  ev lock | release | waitStart | waitEnd with forklift id and task kind (replenish | putaway | charge)
+//   standin   a picker stepped into an aisle opening to let a forklift pass (rule D): aisle, forklift, toEnter (true only when that is the
+//             aisle the picker was heading to), start, end, sec. NOT an entry wait unless toEnter.
+//   forkliftWait  a forklift waited (route reserved by X | waiting for X to clear aisle | yield to X): kind, blocker, start, end, sec
 //   tripEnd   t, picker, trip, cancelled
 //   end       KPIs, unit ledger closure, censoring info, wait ledger per picker
 //
@@ -38,7 +41,7 @@ const os = require("node:os");
 const { fork, execFileSync } = require("node:child_process");
 
 const REPO = path.resolve(__dirname, "..", "..");
-const SCRIPT_VERSION = 2;
+const SCRIPT_VERSION = 3;
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf("--" + name);
@@ -70,13 +73,70 @@ const DEPENDS = [
   "sim.traffic (TrafficGrid): classify(x,z)->{kind,aisleId,cz}, aisles Map{pickers:Set, dir, mode, forklift, forkliftWaiters:Set, pickerQueue[]},",
   "    agentStats Map{waitTime}, lcX/ccX/rcX, aisleZs, rightMaxZ, packingQueueSpot(i), inferAisleEntryIntent(waypoints, step, aisleId, curX, nx)->{mode:'traverse'|'uturn',dir}",
   "    walk(id,x,z,goal,peers,dt,speed,queue,route,step,meta) [wrapped], tryStepPicker(id,x,z,nx,nz,waypoints,step,dt,{hasTrolley}) -> {allowed,blockedBy,reason} [wrapped],",
-  "    recordWait(id,x,z,dt,blockedBy,reason) [wrapped; the single wait ledger]",
-  "wait REASON STRINGS parsed (unknown string -> throw): 'forklift X in aisle', 'aisle busy (X)', 'aisle queue (X)', 'queued behind X', 'give way at aisle end',",
-  "    'clear vehicle approach', 'acknowledging yield', 'yielding (backoff)', 'packing queue'",
-  "sim.wms (InformationLayer): cmdConfirmPick(actor,{taskId,...}) -> {queued} [wrapped], _applyConfirmPick(actor,{taskId,simTime,channel}) [wrapped],",
-  "    noteUnrecordedPhysicalMove(actor,cell,delta,simTime,note) [wrapped]",
+  "    recordWait(id,x,z,dt,blockedBy,reason) [wrapped; the single wait ledger], recordMotionWait(...) [wrapped; same args, booked in agentStats.motionWaitTime],",
+  "    motion.states Map {refuge:{aisleId}} (read for the stand-in rule), forklift ids sim.forklifts[i].id (their waits become forkliftWait records)",
+  "wait REASON STRINGS: the table WAIT_RULES at the top of the file is the single list (a string with no rule -> selftest throws; data runs count it as kind 'unknown')",
   "movement/routeStep.js behaviour: walk() returns yielding:true and calls recordWait for the give-way pocket BEFORE tryStepPicker is reached",
 ];
+
+// ================================================================================================
+// WAIT REASON TABLE - the one place to edit when TrafficGrid / routeStep / WarehouseSim wording changes.
+// A wait reaches this script through one of five calls; `via` names which:
+//   step    TrafficGrid.recordWait called inside tryStepPicker (a denial at the aisle mouth or inside an aisle)
+//   walk    TrafficGrid.recordWait called inside walk()/routeStep (give-way pocket, refuge)
+//   sim     TrafficGrid.recordWait called directly by WarehouseSim (car-following stop, packing queue, forklift waits)
+//   motion  TrafficGrid.recordMotionWait (a peer capped the speed; booked in agentStats.motionWaitTime, NOT waitTime)
+//   backoff the deadlock-guard branch of tryStepPicker (adds to waitTime without recordWait; reason from its return)
+// A rule matches when `re` matches the reason, the actor kind is allowed and `via` is listed.
+//   kind(c)   blocker kind (a short snake_case name)
+//   entry(c)  true: the wait is an aisle-ENTRY wait (picker not yet inside, target aisle c.ctx.target or rule.target(c)); it
+//             goes into the picker's pending `entry` record. false/absent: it is booked under its kind in the wait ledger only.
+//   cause(c)  optional finer cause, from the aisle state at the moment of the call
+//   target(c) optional override of the aisle the wait is about
+// c = { reason, via, actor, ps, ctx, A, tg, x, z, blockedBy }: ctx = the wrapper context of this call (target aisle,
+// entryAttempt, intent, goalDir), A = state of ctx.target.
+// A reason no rule matches: --selftest throws; data runs count it as kind "unknown" and print the strings at the end.
+const lockOf = (c) => (c.A && c.A.forklift ? "forklift_lock" : c.A && c.A.forkliftWaiters.size ? "forklift_waiter" : null);
+const refugeOf = (c) => { // the refuge record kept by movement state, and whether it is in an aisle this picker is heading to
+  const st = c.tg.motion.states.get(c.ps.p.id), r = st && st.refuge;
+  if (!r) return { aisle: null, toEnter: false };
+  const p = c.ps.p, heading = new Set();
+  for (const k of [p.step, p.step + 1]) { const w = p.waypoints && p.waypoints[k]; if (w) heading.add(c.tg.classify(w.x, w.z).aisleId); }
+  return { aisle: r.aisleId, toEnter: heading.has(r.aisleId) };
+};
+const WAIT_RULES = [
+  // ---- picker waits at an aisle mouth (tryStepPicker)
+  { re: /^forklift \S+ in aisle$/, actor: "picker", via: ["step"], kind: (c) => lockOf(c) || "forklift_waiter", entry: () => true },
+  { re: /^refuge of \S+ in aisle mouth$/, actor: "picker", via: ["step"], kind: () => "refuge_in_mouth", entry: () => true },
+  { re: /^aisle busy \(/, actor: "picker", via: ["step"], needs: (c) => c.ctx.intent && c.A,
+    kind: (c) => (c.A.mode === "traverse" && c.ctx.intent.mode === "traverse" && c.A.dir !== c.ctx.intent.dir ? "opposing_direction" : "picker_in_aisle"),
+    cause: (c) => (c.A.mode === "traverse" && c.ctx.intent.mode === "traverse" && c.A.dir !== c.ctx.intent.dir ? "opposing_direction" : c.A.mode !== "traverse" ? "occupant_uturn" : "entrant_uturn"),
+    entry: () => true },
+  { re: /^aisle queue \(/, actor: "picker", via: ["step"], kind: () => "queue", entry: () => true },
+  { re: /^queued behind /, actor: "picker", via: ["step", "sim"],
+    kind: (c) => (c.via === "step" ? (c.ctx.entryAttempt ? "cell_reservation" : "aisle_follow") : c.tg.classify(c.x, c.z).kind === "aisle" ? "aisle_follow" : "corridor_follow"),
+    entry: (c) => c.via === "step" && c.ctx.entryAttempt },
+  // ---- picker waits decided in routeStep before tryStepPicker (walk() returns yielding)
+  { re: /^give way at aisle end$/, actor: "picker", via: ["walk"], kind: (c) => (c.ctx.entryAttempt ? "give_way_pocket" : "other_pocket"), entry: (c) => c.ctx.entryAttempt,
+    cause: (c) => (c.A && c.A.mode === "uturn" ? "occupant_uturn" : c.A && c.A.dir !== c.ctx.goalDir ? "opposing_direction" : "unknown") },
+  // a forklift works / waits for the target aisle: an entry wait. A forklift elsewhere that this picker stands in the way of
+  // (clearFor request, or a stretch of corridor to clear): the picker is not waiting for the aisle.
+  { re: /^clear vehicle approach$/, actor: "picker", via: ["walk"], kind: (c) => (c.ctx.entryAttempt && lockOf(c)) || "forklift_clear", entry: (c) => Boolean(c.ctx.entryAttempt && lockOf(c)) },
+  // stand-in: the picker steps into an aisle opening to let a forklift pass (rule D). It is an entry wait only when that
+  // aisle is the one the picker is heading to (current or next waypoint); otherwise it is a stand-in record only.
+  { re: /^refuge for forklift \S+$/, actor: "picker", via: ["walk"], kind: () => "forklift_refuge", entry: (c) => refugeOf(c).toEnter,
+    target: (c) => refugeOf(c).aisle, cause: (c) => (refugeOf(c).toEnter ? "to_enter_target" : "stand_in") },
+  { re: /^acknowledging yield$/, actor: "picker", via: ["step", "walk", "sim"], kind: () => "negotiate" },
+  { re: /^yielding \(backoff\)$/, actor: "picker", via: ["backoff"], kind: (c) => (c.ctx && c.ctx.entryAttempt ? "deadlock_backoff" : "other_backoff"), entry: (c) => Boolean(c.ctx && c.ctx.entryAttempt) },
+  { re: /^packing queue$/, actor: "picker", via: ["sim"], kind: () => "packing_queue" },
+  { re: /^yield to \S+$/, actor: "picker", via: ["motion"], kind: () => "motion_yield" },
+  // ---- forklift waits (logged as `forkliftWait` episodes, never as picker entries)
+  { re: /^route reserved by \S+$/, actor: "forklift", via: ["sim"], kind: () => "forklift_route_reserved" },
+  { re: /^waiting for \S+ to clear aisle$/, actor: "forklift", via: ["sim"], kind: () => "forklift_aisle_wait" },
+  { re: /^yield to \S+$/, actor: "forklift", via: ["motion"], kind: () => "forklift_yield" },
+];
+// every kind a rule above can produce, plus "unknown"; used only for documentation and the selftest
+const normReason = (s) => String(s).replace(/\b(P|FL)\d+\b/g, "$1#");
 
 // ------------------------------------------------------------------------------------------------ helpers
 const q = (arr, p) => {
@@ -126,11 +186,11 @@ function buildSim(cfg, callbacks) {
 }
 
 // ------------------------------------------------------------------------------------------------ the logger
-const ENTRY_KINDS = new Set(["picker_in_aisle", "opposing_direction", "forklift_lock", "forklift_waiter", "queue", "give_way_pocket", "cell_reservation", "deadlock_backoff"]);
-
 class EntryLogger {
-  constructor(sim, cfg, emit) {
+  constructor(sim, cfg, emit, opts = {}) {
     this.sim = sim; this.cfg = cfg; this.emit = emit;
+    this.strict = Boolean(opts.strict); // selftest: an unknown wait reason throws; data runs count it as kind "unknown"
+    this.unknown = new Map(); // normalised reason -> { count, sec, via }
     this.tg = sim.traffic;
     this.dt = require("../../src/core/sim").FIXED_DT;
     this.checkSim();
@@ -141,15 +201,21 @@ class EntryLogger {
     this.ps = new Map();
     for (const p of this.pickers) {
       this.ps.set(p.id, { p, trip: 0, wave: null, cur: null, pend: null, members: new Set(), enteredNow: new Set(), insideT: new Map(),
-        tickW: [], lastWT: 0, scanQ: [], entryCount: 0, tripEntryWait: 0 });
+        tickW: [], tickM: [], lastWT: 0, lastMT: 0, scanQ: [], entryCount: 0, tripEntryWait: 0, stand: null });
     }
+    this.flIds = new Set(sim.forklifts.map((f) => f.id));
+    this.flWait = new Map(); // forklift id -> open wait episode
+    this.flLedger = {}; // forklift id -> { simTotal, simMotion, unseen, unseenMotion, byKind }
+    this.flTick = new Map(); // forklift id -> { w, m } seconds seen by the wrappers this tick
+    this.flStat = new Map(); // forklift id -> { wt, mt } previous agentStats values
+    for (const id of this.flIds) { this.flLedger[id] = { simTotal: 0, simMotion: 0, unseen: 0, unseenMotion: 0, byKind: {} }; this.flTick.set(id, { w: 0, m: 0 }); this.flStat.set(id, { wt: 0, mt: 0 }); }
     this.fk = new Map(); // aisleId -> { lock, task, waiters:Set }
     this.fkTask = new Map(); // forklift id -> task kind at lock time
     this.logged = {}; // picker -> sum of logged entry waits
     this.ledger = {}; // picker -> { simTotal, simEntry, byKind:{}, unseen }
-    for (const p of this.pickers) { this.logged[p.id] = 0; this.ledger[p.id] = { simTotal: 0, simEntry: 0, byKind: {}, unseen: 0, mixedTicks: 0 }; }
+    for (const p of this.pickers) { this.logged[p.id] = 0; this.ledger[p.id] = { simTotal: 0, simEntry: 0, byKind: {}, entryKinds: {}, otherKinds: {}, unseen: 0, mixedTicks: 0, simMotion: 0, seenMotion: 0, unseenMotion: 0 }; }
     this.counters = { entries: 0, entriesEntered: 0, entriesGaveUp: 0, entriesCensored: 0, exits: 0, scans: 0, scansDelayed: 0, scansUnrecorded: 0, dispatches: 0,
-      resequences: 0, unexplainedEntries: 0, enteredNotMember: 0, geometryMismatch: 0, deviated: 0, mismatchRoutes: 0, notTrolleyEntries: 0 };
+      resequences: 0, standIns: 0, standInsToEnter: 0, forkliftWaits: 0, unexplainedEntries: 0, enteredNotMember: 0, geometryMismatch: 0, deviated: 0, mismatchRoutes: 0, notTrolleyEntries: 0 };
     this.inConfirm = false;
     this.aisleGeom = this.buildAisleGeom();
     this.install();
@@ -164,8 +230,10 @@ class EntryLogger {
     need(typeof s.resequenceNextAisle === "function", "sim.resequenceNextAisle()");
     need(s.wms && ["cmdConfirmPick", "_applyConfirmPick", "noteUnrecordedPhysicalMove"].every((f) => typeof s.wms[f] === "function"), "sim.wms.cmdConfirmPick/_applyConfirmPick/noteUnrecordedPhysicalMove");
     need(tg && tg.aisles instanceof Map && tg.agentStats instanceof Map && tg.waitState instanceof Map, "traffic.aisles / agentStats / waitState (Map)");
-    for (const f of ["classify", "walk", "tryStepPicker", "recordWait", "inferAisleEntryIntent", "packingQueueSpot"]) need(typeof tg[f] === "function", `traffic.${f}()`);
+    for (const f of ["classify", "walk", "tryStepPicker", "recordWait", "recordMotionWait", "inferAisleEntryIntent", "packingQueueSpot"]) need(typeof tg[f] === "function", `traffic.${f}()`);
     for (const k of ["lcX", "ccX", "rcX", "aisleZs"]) need(tg[k] !== undefined, `traffic.${k}`);
+    need(tg.motion && tg.motion.states instanceof Map, "traffic.motion.states (Map; state.refuge.aisleId is read for the refuge rule)");
+    need(s.forklifts.every((f) => typeof f.id === "string"), "sim.forklifts[i].id");
     const p = s.pickers[0];
     for (const k of ["id", "index", "x", "z", "phase", "active", "stopCursor", "orderedStops", "waypoints", "step", "waveId", "setupDuration", "idealDuration", "plannedDistance", "walkFactor", "pickFactor"]) need(k in p, `picker.${k}`);
     // a TrafficGrid aisle record must still carry these (create one without side effects: look at an existing one lazily)
@@ -222,25 +290,28 @@ class EntryLogger {
       const hasTrolley = !(opts && opts.hasTrolley === false);
       const intent = entryAttempt && hasTrolley ? tg.inferAisleEntryIntent(wps, step, next.aisleId, x, nx) : null;
       const pre = A ? { n: A.pickers.size, dir: A.dir, mode: A.mode, forklift: A.forklift, waiters: A.forkliftWaiters.size, queue: A.pickerQueue.length } : { n: 0, dir: 0, mode: "idle", forklift: null, waiters: 0, queue: 0 };
-      ps.cur = { via: "step", target: next.aisleId, entryAttempt, intent, hasTrolley };
+      const ctx = { via: "step", target: next.aisleId, entryAttempt, intent, hasTrolley };
+      ps.cur = ctx;
       let res;
       try { res = oStep(...a); } finally { ps.cur = null; }
-      if (entryAttempt) {
-        if (res.allowed) L.onEnter(ps, next.aisleId, x, nx, intent, hasTrolley, pre);
-        else if (res.reason === "yielding (backoff)") {
-          // deadlock-guard backoff: bypasses recordWait inside the grid (st.waitTime += dt directly)
-          L.addWait(ps, { kind: "deadlock_backoff", via: "backoff", target: next.aisleId, id: null, dt, t: sim.simTime });
-        }
-      } else if (!res.allowed && res.reason === "yielding (backoff)") {
-        L.addWait(ps, { kind: "other_backoff", via: "backoff", target: null, id: null, dt, t: sim.simTime });
+      if (entryAttempt && res.allowed) L.onEnter(ps, next.aisleId, x, nx, intent, hasTrolley, pre);
+      else if (!res.allowed && res.reason === "yielding (backoff)") {
+        // deadlock-guard backoff: bypasses recordWait inside the grid (st.waitTime += dt directly)
+        ps.cur = ctx;
+        try { L.onWait(id, x, z, dt, null, res.reason, "backoff"); } finally { ps.cur = null; }
       }
       return res;
     };
 
     tg.recordWait = function (id, x, z, dt, blockedBy, reason) {
       const ps = L.ps.get(id);
-      if (ps) L.onRecordWait(ps, x, z, dt, blockedBy, reason);
+      L.onWait(id, x, z, dt, blockedBy, reason, ps && ps.cur ? ps.cur.via : "sim");
       return oRec(id, x, z, dt, blockedBy, reason);
+    };
+    const oMot = tg.recordMotionWait.bind(tg);
+    tg.recordMotionWait = function (id, x, z, dt, blockedBy, reason) {
+      L.onWait(id, x, z, dt, blockedBy, reason, "motion");
+      return oMot(id, x, z, dt, blockedBy, reason);
     };
 
     const oReseq = sim.resequenceNextAisle.bind(sim);
@@ -304,46 +375,43 @@ class EntryLogger {
     return A ? A.pickers.size - (A.pickers.has(selfId) ? 1 : 0) : 0;
   }
 
-  classifyWait(ps, reason, blockedBy, x, z) {
-    const ctx = ps.cur, tg = this.tg;
-    const A = ctx && ctx.target ? tg.aisles.get(ctx.target) : null;
-    const lockKind = () => (A && A.forklift ? "forklift_lock" : "forklift_waiter");
-    const bad = () => new Error(`log_entries: wait reason "${reason}" (via ${ctx ? ctx.via : "sim"}, picker ${ps.p.id}) is not one this script knows. TrafficGrid/routeStep wording changed? Update classifyWait.`);
-    const via = ctx ? ctx.via : "sim";
-    if (/^forklift \S+ in aisle$/.test(reason)) { if (via !== "step") throw bad(); return { kind: lockKind(), via: "step" }; }
-    if (/^aisle busy \(/.test(reason)) {
-      if (via !== "step" || !ctx.intent || !A) throw bad();
-      const opposing = A.mode === "traverse" && ctx.intent.mode === "traverse" && A.dir !== ctx.intent.dir;
-      const cause = opposing ? "opposing_direction" : (A.mode !== "traverse" ? "occupant_uturn" : "entrant_uturn");
-      return { kind: opposing ? "opposing_direction" : "picker_in_aisle", via: "step", cause };
+  // Look the reason up in WAIT_RULES (top of the file). Returns the wait without dt / t.
+  classifyWait(actor, id, via, reason, blockedBy, x, z) {
+    const ps = actor === "picker" ? this.ps.get(id) : null;
+    const ctx = ps ? ps.cur : null;
+    const A = ctx && ctx.target ? this.tg.aisles.get(ctx.target) : null;
+    const c = { reason, via, actor, ps, ctx, A, tg: this.tg, x, z, blockedBy };
+    const rule = WAIT_RULES.find((r) => r.actor === actor && r.via.includes(via) && r.re.test(reason) && (!r.needs || r.needs(c)));
+    if (!rule) {
+      if (this.strict) throw new Error(`log_entries: wait reason "${reason}" (via ${via}, ${actor} ${id}) is not one this script knows. TrafficGrid/routeStep/WarehouseSim wording changed? Add a rule to WAIT_RULES at the top of the file.`);
+      // data run: an unknown reason at an aisle mouth is still an entry wait (the picker was denied entry); elsewhere it is not
+      return { kind: "unknown", via, cause: null, entry: Boolean(ctx && ctx.entryAttempt && ctx.target), target: ctx ? ctx.target : null, unknownKey: normReason(reason) };
     }
-    if (/^aisle queue \(/.test(reason)) { if (via !== "step") throw bad(); return { kind: "queue", via: "step" }; }
-    if (/^queued behind /.test(reason)) {
-      if (via === "step") return { kind: ctx.entryAttempt ? "cell_reservation" : "aisle_follow", via: "step" };
-      if (via === "sim") return { kind: tg.classify(x, z).kind === "aisle" ? "aisle_follow" : "corridor_follow", via: "follow" };
-      throw bad();
-    }
-    if (reason === "give way at aisle end") {
-      if (via !== "walk") throw bad();
-      // routeStep's own condition: occupant in U-turn mode, or its direction differs from the goal direction
-      const cause = A && A.mode === "uturn" ? "occupant_uturn" : (A && A.dir !== ctx.goalDir ? "opposing_direction" : "unknown");
-      return { kind: ctx.entryAttempt ? "give_way_pocket" : "other_pocket", via: "pocket", cause };
-    }
-    if (reason === "clear vehicle approach") { if (via !== "walk") throw bad(); return { kind: ctx.entryAttempt ? lockKind() : "other_pocket", via: "pocket" }; }
-    if (reason === "acknowledging yield") return { kind: "negotiate", via };
-    if (reason === "packing queue" && via === "sim") return { kind: "packing_queue", via: "sim" };
-    throw bad();
+    const target = rule.target ? rule.target(c) : (ctx ? ctx.target : null);
+    return { kind: rule.kind(c), via, cause: rule.cause ? rule.cause(c) : null, entry: Boolean(rule.entry && rule.entry(c)), target: target || null };
   }
 
-  onRecordWait(ps, x, z, dt, blockedBy, reason) {
-    const c = this.classifyWait(ps, reason, blockedBy, x, z);
-    this.addWait(ps, { kind: c.kind, via: c.via, cause: c.cause || null, target: ps.cur ? ps.cur.target : null, id: blockedBy || "queue", dt, t: this.sim.simTime, reason });
+  onWait(id, x, z, dt, blockedBy, reason, via) {
+    const actor = this.ps.has(id) ? "picker" : this.flIds.has(id) ? "forklift" : null;
+    if (!actor) return; // another agent kind (none today)
+    const W = this.classifyWait(actor, id, via, reason, blockedBy, x, z);
+    W.dt = dt; W.t = this.sim.simTime; W.reason = reason; W.id = blockedBy || (via === "backoff" ? null : "queue");
+    if (W.unknownKey) {
+      const u = this.unknown.get(W.unknownKey) || { count: 0, sec: 0, via };
+      u.count++; u.sec += dt; this.unknown.set(W.unknownKey, u);
+    }
+    if (actor === "picker") this.addWait(this.ps.get(id), W); else this.forkliftWait(id, W);
   }
 
   addWait(ps, W) {
+    const L = this.ledger[ps.p.id];
+    bump(L.byKind, W.kind, W.dt);
+    if (W.via === "motion") { ps.tickM.push(W); bump(L.otherKinds, W.kind, W.dt); return; } // booked in motionWaitTime, not waitTime
     ps.tickW.push(W);
-    bump(this.ledger[ps.p.id].byKind, W.kind, W.dt);
-    if (!ENTRY_KINDS.has(W.kind) || !W.target) return;
+    const entry = W.entry && W.target;
+    bump(entry ? L.entryKinds : L.otherKinds, W.kind, W.dt);
+    if (W.kind === "forklift_refuge") this.standTick(ps, W);
+    if (!entry) return;
     let pend = ps.pend;
     if (pend && pend.aisle !== W.target) { this.closePending(ps, "retargeted"); pend = null; }
     if (!pend) {
@@ -357,6 +425,41 @@ class EntryLogger {
     if (occ > pend.occMax) pend.occMax = occ;
     const key = W.kind + "|" + (W.id ?? "") + "|" + (W.cause ?? "");
     pend.blockers.set(key, (pend.blockers.get(key) || 0) + W.dt);
+  }
+
+  // A picker standing in an aisle opening for a forklift (rule D): one `standin` record per episode.
+  standTick(ps, W) {
+    const s = ps.stand;
+    if (s && s.aisle === W.target && s.forklift === W.id) { s.sec += W.dt; s.lastT = W.t; return; }
+    this.closeStand(ps);
+    ps.stand = { aisle: W.target, forklift: W.id, toEnter: W.entry, t0: W.t, lastT: W.t, sec: W.dt, trip: ps.trip };
+  }
+
+  closeStand(ps, censored = false) {
+    const s = ps.stand;
+    if (!s) return;
+    ps.stand = null;
+    this.counters.standIns++; if (s.toEnter) this.counters.standInsToEnter++;
+    this.emit({ type: "standin", picker: ps.p.id, trip: s.trip, aisle: s.aisle, forklift: s.forklift, toEnter: s.toEnter, start: s.t0, end: s.lastT, sec: s.sec, censored });
+  }
+
+  // Forklift waits (route reserved, waiting for an aisle, yielding to a person): one `forkliftWait` record per episode.
+  forkliftWait(id, W) {
+    const t = this.flTick.get(id);
+    if (W.via === "motion") t.m += W.dt; else t.w += W.dt;
+    bump(this.flLedger[id].byKind, W.kind, W.dt);
+    const e = this.flWait.get(id);
+    if (e && e.kind === W.kind && e.blocker === W.id) { e.sec += W.dt; e.lastT = W.t; return; }
+    this.closeFlWait(id);
+    this.flWait.set(id, { kind: W.kind, blocker: W.id, reason: normReason(W.reason), t0: W.t, lastT: W.t, sec: W.dt, task: this.taskOf(id) });
+  }
+
+  closeFlWait(id, censored = false) {
+    const e = this.flWait.get(id);
+    if (!e) return;
+    this.flWait.delete(id);
+    this.counters.forkliftWaits++;
+    this.emit({ type: "forkliftWait", forklift: id, kind: e.kind, blocker: e.blocker, reason: e.reason, task: e.task, start: e.t0, end: e.lastT, sec: e.sec, censored });
   }
 
   legOf(p) {
@@ -492,18 +595,37 @@ class EntryLogger {
       if (Math.abs(dWait - seen) > 1e-9) L.unseen += dWait - seen;
       if (dWait > 0 && st) {
         // independent of the wrappers' own classification: the simulator's last reason string for this picker
-        const mine = ps.tickW.length ? ps.tickW[ps.tickW.length - 1].kind : null;
-        const entryReason = /^(forklift \S+ in aisle|aisle busy|aisle queue|give way at aisle end|clear vehicle approach)/.test(st.reason);
+        const last = ps.tickW.length ? ps.tickW[ps.tickW.length - 1] : null;
+        const entryReason = /^(forklift \S+ in aisle|aisle busy|aisle queue|give way at aisle end|refuge of \S+ in aisle mouth)/.test(st.reason);
         const followReason = /^queued behind/.test(st.reason);
-        if (entryReason && !ENTRY_KINDS.has(mine) && mine !== "other_pocket") L.reasonDisagree = (L.reasonDisagree || 0) + 1;
-        if (followReason && !["cell_reservation", "aisle_follow", "corridor_follow"].includes(mine)) L.reasonDisagree = (L.reasonDisagree || 0) + 1;
+        if (entryReason && !(last && (last.entry || last.kind === "other_pocket"))) L.reasonDisagree = (L.reasonDisagree || 0) + 1;
+        if (followReason && !(last && ["cell_reservation", "aisle_follow", "corridor_follow"].includes(last.kind))) L.reasonDisagree = (L.reasonDisagree || 0) + 1;
+        if (/^refuge for forklift/.test(st.reason) && !(last && last.kind === "forklift_refuge")) L.reasonDisagree = (L.reasonDisagree || 0) + 1;
       }
+      // motion waits (recordMotionWait) are booked apart from waitTime: second comparator
+      const mt = st ? (st.motionWaitTime || 0) : 0, dM = mt - ps.lastMT; ps.lastMT = mt;
+      const seenM = sum(ps.tickM.map((w) => w.dt));
+      L.simMotion += dM; L.seenMotion += seenM;
+      if (Math.abs(dM - seenM) > 1e-9) L.unseenMotion += dM - seenM;
+      ps.tickM.length = 0;
+      if (ps.stand && ps.stand.lastT < t) this.closeStand(ps);
       if (dWait > 0 && ps.tickW.length) {
-        const ent = ps.tickW.filter((w) => ENTRY_KINDS.has(w.kind) && w.target).length;
+        const ent = ps.tickW.filter((w) => w.entry && w.target).length;
         if (ent === ps.tickW.length) L.simEntry += dWait;
         else if (ent) L.mixedTicks++;
       }
       ps.tickW.length = 0;
+    }
+    // forklift waits: the simulator's own counters vs what the wrappers saw
+    for (const id of this.flIds) {
+      const st = tg.agentStats.get(id), cur = { wt: st ? st.waitTime : 0, mt: st ? (st.motionWaitTime || 0) : 0 };
+      const prev = this.flStat.get(id), tick = this.flTick.get(id), L = this.flLedger[id];
+      L.simTotal += cur.wt - prev.wt; L.simMotion += cur.mt - prev.mt;
+      if (Math.abs(cur.wt - prev.wt - tick.w) > 1e-9) L.unseen += cur.wt - prev.wt - tick.w;
+      if (Math.abs(cur.mt - prev.mt - tick.m) > 1e-9) L.unseenMotion += cur.mt - prev.mt - tick.m;
+      this.flStat.set(id, cur); tick.w = 0; tick.m = 0;
+      const e = this.flWait.get(id);
+      if (e && e.lastT < t) this.closeFlWait(id);
     }
     // forklift aisle locks and waiters
     for (const [aid, A] of tg.aisles) {
@@ -555,19 +677,22 @@ class EntryLogger {
       }
     }
     for (const ps of this.ps.values()) for (const aid of ps.members) { inside.push({ picker: ps.p.id, aisle: aid }); this.emitExit(ps, aid, t, "censored"); }
+    for (const ps of this.ps.values()) this.closeStand(ps, true);
+    for (const id of this.flIds) this.closeFlWait(id, true);
     const k = sim.getKpis();
     const queued = sum([...this.ps.values()].map((ps) => ps.scanQ.length));
     this.emit({ type: "end", t, kpis: { picked: k.inventory.picked, completedTrips: k.completedTrips, waitPct: k.traffic.waitPct, waitTime: k.traffic.waitTime,
         blockedEvents: k.traffic.blockedEvents, deadlocksResolved: k.traffic.deadlocksResolved, maxStall: k.traffic.maxStall },
       unitLedger: k.unitLedger || null, closure: k.unitLedger ? k.unitLedger.closure : null,
       censoring: { waitingAtEnd: waiting, insideAtEnd: inside, pendingDelayedConfirms: queued },
-      counters: { ...this.counters, routeDeviationsSim: sim.routeDeviations }, waitLedger: this.ledger, loggedEntryWait: this.logged });
+      counters: { ...this.counters, routeDeviationsSim: sim.routeDeviations }, waitLedger: this.ledger, forkliftLedger: this.flLedger, loggedEntryWait: this.logged,
+      unknownReasons: Object.fromEntries([...this.unknown.entries()].map(([k, v]) => [k, { count: v.count, sec: v.sec, via: v.via }])) });
     return k;
   }
 }
 
 // ------------------------------------------------------------------------------------------------ runs
-function runInstrumented(cfgIn) {
+function runInstrumented(cfgIn, opts = {}) {
   const cfg = normCfg(cfgIn);
   const { FIXED_DT } = require("../../src/core/sim");
   let L = null;
@@ -575,7 +700,7 @@ function runInstrumented(cfgIn) {
   const emit = (o) => records.push(o);
   const callbacks = { onPickerWaveStart: (p) => L.onWaveStart(p), onPickerWaveComplete: (p, info) => L.onWaveComplete(p, info) };
   const { sim, tape } = buildSim(cfg, callbacks);
-  L = new EntryLogger(sim, cfg, emit);
+  L = new EntryLogger(sim, cfg, emit, opts);
   records.push(L.metaRecord(tape));
   const steps = Math.round((cfg.hours * 3600) / FIXED_DT);
   for (let i = 0; i < steps; i++) { sim.step(FIXED_DT); L.afterTick(); }
@@ -641,7 +766,17 @@ function summarize(records) {
   const causeSec = {};
   for (const r of E) for (const b of r.blockers) if (b.cause) bump(causeSec, b.kind + ":" + b.cause, b.sec);
   lines.push(`waited seconds by cause where the simulator state names one: ${split(causeSec, sum(Object.values(causeSec)))}`);
-  return { text: lines.join("\n"), entered: entered.length, waiting: waiting.length };
+  const SI = records.filter((r) => r.type === "standin"), FW = records.filter((r) => r.type === "forkliftWait");
+  const fwSec = {};
+  for (const r of FW) bump(fwSec, r.kind, r.sec);
+  lines.push(`forklift-caused stand-ins (picker steps into an aisle opening; NOT entry waits unless it is the aisle the picker was heading to): ${SI.length} episodes, ${sum(SI.map((r) => r.sec)).toFixed(0)} s, ${SI.filter((r) => r.toEnter).length} of them for the aisle it was heading to`);
+  lines.push(`forklift waits (${FW.length} episodes): ${split(fwSec, sum(Object.values(fwSec)))}`);
+  const end = records.find((r) => r.type === "end");
+  const motion = end ? sum(Object.values(end.waitLedger).map((l) => l.simMotion || 0)) : 0;
+  lines.push(`picker motion yields (yield to X, booked outside waitTime): ${motion.toFixed(0)} s`);
+  const unk = end && end.unknownReasons ? Object.entries(end.unknownReasons) : [];
+  lines.push(unk.length ? `UNKNOWN wait reasons (kind "unknown"): ${unk.map(([k, v]) => `"${k}" x${v.count} (${v.sec.toFixed(0)} s, via ${v.via})`).join("; ")}` : "unknown wait reasons: none");
+  return { text: lines.join("\n"), entered: entered.length, waiting: waiting.length, unknown: Object.fromEntries(unk) };
 }
 
 // ------------------------------------------------------------------------------------------------ selftest
@@ -664,7 +799,7 @@ function check2(records, run) { // accounting
     const diff = logged - L.simEntry;
     worst = Math.max(worst, Math.abs(diff));
     totalLogged += logged; totalSimEntry += L.simEntry; totalSim += L.simTotal;
-    for (const [k, v] of Object.entries(L.byKind)) bump(byKind, k, v);
+    for (const [k, v] of Object.entries(L.otherKinds)) bump(byKind, k, v);
     rows.push(`${id}: logged ${logged.toFixed(2)} s, simulator entry-reason wait ${L.simEntry.toFixed(2)} s, diff ${diff.toExponential(1)}, all waits ${L.simTotal.toFixed(1)} s, unseen ${L.unseen.toExponential(1)}, mixed ticks ${L.mixedTicks}`);
   }
   for (const e of E) if (!e.gaveUp && !e.censored) spanGap += e.spanSec - e.waited;
@@ -672,9 +807,12 @@ function check2(records, run) { // accounting
   const mixed = sum(Object.values(end.waitLedger).map((l) => l.mixedTicks));
   const kpiWait = end.kpis.waitTime;
   const disagree = sum(Object.values(end.waitLedger).map((l) => l.reasonDisagree || 0));
-  const ok = worst <= 1e-6 && unseen <= 1e-6 && mixed === 0 && disagree === 0;
-  const nonEntry = Object.entries(byKind).filter(([k]) => !ENTRY_KINDS.has(k)).map(([k, v]) => `${k} ${v.toFixed(0)} s`).join(", ") || "none";
-  return { ok, rows, worst, detail: `max |logged - simulator| per picker ${worst.toExponential(2)} s (tolerance 1e-6); all simulator waits seen by the wrappers (unseen ${unseen.toExponential(1)} s); ticks mixing entry and other reasons: ${mixed}; ticks where the simulator's own reason string (agentStats.reason) contradicts the assigned kind: ${disagree}\n` +
+  const unseenM = sum(Object.values(end.waitLedger).map((l) => Math.abs(l.unseenMotion)));
+  const flUnseen = sum(Object.values(end.forkliftLedger).map((l) => Math.abs(l.unseen) + Math.abs(l.unseenMotion)));
+  const unknown = Object.keys(end.unknownReasons || {}).length;
+  const ok = worst <= 1e-6 && unseen <= 1e-6 && unseenM <= 1e-6 && flUnseen <= 1e-6 && mixed === 0 && disagree === 0 && unknown === 0;
+  const nonEntry = Object.entries(byKind).map(([k, v]) => `${k} ${v.toFixed(0)} s`).join(", ") || "none";
+  return { ok, rows, worst, detail: `max |logged - simulator| per picker ${worst.toExponential(2)} s (tolerance 1e-6); all simulator waits seen by the wrappers (pickers: waitTime unseen ${unseen.toExponential(1)} s, motionWaitTime unseen ${unseenM.toExponential(1)} s; forklifts unseen ${flUnseen.toExponential(1)} s); unknown reasons: ${unknown}; ticks mixing entry and other reasons: ${mixed}; ticks where the simulator's own reason string (agentStats.reason) contradicts the assigned kind: ${disagree}\n` +
     `    totals: logged ${totalLogged.toFixed(1)} s = simulator entry-reason ${totalSimEntry.toFixed(1)} s of ${totalSim.toFixed(1)} s all picker wait (KPI waitTime ${kpiWait}); non-entry wait: ${nonEntry}\n` +
     `    walk-back gap: sum(spanSec - waited) over entered entries = ${spanGap.toFixed(1)} s (time between the first denial and entry that the simulator does not count as wait: leaving the pocket, turning in)\n    ` + rows.join("\n    ") };
 }
@@ -749,7 +887,7 @@ function selftest() {
   const report = (name, ok, detail) => { allOk = allOk && ok; out.push(`${ok ? "PASS" : "FAIL"}  ${name}\n    ${detail}`); };
   console.log(`selftest: RANDOM, ${cfg.pickers} pickers, seed ${cfg.seed}, ${cfg.hours} h (instrumented, then un-instrumented)`);
   let t0 = Date.now();
-  const inst = runInstrumented(cfg);
+  const inst = runInstrumented(cfg, { strict: true });
   console.log(`  instrumented run ${((Date.now() - t0) / 1000).toFixed(1)} s, ${inst.records.length} records`);
   t0 = Date.now();
   const plain = runPlain(cfg);
@@ -758,7 +896,7 @@ function selftest() {
   report("1 passive (RANDOM 6P, seed 9173)", fa === fb, `KPIs + final picker state ${fa === fb ? "IDENTICAL" : "DIFFER"} (${fa.length} bytes) between instrumented and plain run`);
   // second configuration: tape path, other strategy and more pickers
   const cfg2 = normCfg({ strategy: "CLASS-BASED", pickers: 8, seed: 301, hours: Math.min(cfg.hours, 2), tape: "test", tapeDays: 12 });
-  const i2 = runInstrumented(cfg2), p2 = runPlain(cfg2);
+  const i2 = runInstrumented(cfg2, { strict: true }), p2 = runPlain(cfg2);
   const f2a = fingerprint({ kpis: i2.kpis, sim: i2.sim }), f2b = fingerprint(p2);
   report("1b passive (CLASS-BASED 8P, test tape, seed 301)", f2a === f2b, `${f2a === f2b ? "IDENTICAL" : "DIFFER"}; second log has ${i2.records.length} records`);
   const c2 = check2(inst.records, inst), c3 = check3(inst.records, inst), c4 = check4(inst.records, inst);
@@ -777,9 +915,24 @@ function selftest() {
     const m4 = mutate(inst.records); const d = m4.find((r) => r.type === "dispatch"); d.waypoints[d.approachLen + 1].x += 0.5;
     const r4 = check4(m4, inst);
     let throwsReason = false, throwsMissing = false;
-    try { inst.logger.classifyWait({ p: { id: "P1" }, cur: null }, "mystery wait", null, 0, 0); } catch (e) { throwsReason = /not one this script knows/.test(e.message); }
+    try { inst.logger.classifyWait("picker", "P1", "sim", "mystery wait", null, 0, 0); } catch (e) { throwsReason = /not one this script knows/.test(e.message); }
     try { const fake = Object.create(inst.sim); fake.resequenceNextAisle = undefined; new EntryLogger(fake, cfg, () => {}); } catch (e) { throwsMissing = /required simulator member missing/.test(e.message); }
     report("fail loudly", throwsReason && throwsMissing, `unknown wait reason string -> ${throwsReason ? "throws" : "SILENT"}; missing simulator method -> ${throwsMissing ? "throws" : "SILENT"}`);
+    // data-run behaviour: with the refuge and give-way rules removed from the table, a NON-strict run must keep going, count
+    // the strings as kind "unknown", leave the simulator untouched and still account for every second.
+    {
+      const saved = WAIT_RULES.slice();
+      for (let i = WAIT_RULES.length - 1; i >= 0; i--) if (/refuge for|give way/.test(WAIT_RULES[i].re.source)) WAIT_RULES.splice(i, 1);
+      let u, pu = null;
+      try { u = runInstrumented(cfg); } finally { WAIT_RULES.splice(0, WAIT_RULES.length, ...saved); }
+      const ue = u.records[u.records.length - 1], uc2 = check2(u.records, u);
+      const keys = Object.keys(ue.unknownReasons);
+      const sameKpis = fingerprint({ kpis: u.kpis, sim: u.sim }) === fa;
+      const unkSec = sum(keys.map((k) => ue.unknownReasons[k].sec));
+      const accounted = uc2.worst <= 1e-6 && /unseen 0\.0e\+0 s/.test(uc2.detail);
+      report("unknown reasons in a data run (rules removed)", keys.length >= 2 && sameKpis && accounted && !uc2.ok,
+        `run completed; ${keys.length} unknown strings counted as kind "unknown" (${unkSec.toFixed(0)} s): ${keys.map((k) => `"${k}" x${ue.unknownReasons[k].count}`).join(", ")}; KPIs ${sameKpis ? "identical" : "DIFFER"}; entry accounting exact ${accounted ? "yes" : "NO"}; check 2 itself ${uc2.ok ? "passed (should fail on unknown)" : "fails on the unknown strings as intended"}`);
+    }
     report("negative controls (each tampered log must FAIL its check)", !r2.ok && !r3.ok && !r4.ok, `drop largest-wait entry -> check 2 ${r2.ok ? "missed" : "caught"}; drop one exit -> check 3 ${r3.ok ? "missed" : "caught"}; move a waypoint -> check 4 ${r4.ok ? "missed" : "caught"}`);
   }
   console.log(out.join("\n"));
@@ -805,12 +958,14 @@ async function runMatrix() {
   for (const strategy of strategies) for (const pickers of pickerCounts) for (const seed of seeds) queue.push({ ...base, strategy, pickers, seed });
   const total = queue.length;
   let done = 0, failed = 0;
+  const unknownAll = new Map();
   const t0 = Date.now();
   await new Promise((resolve) => {
     const next = () => {
       const job = queue.shift();
       if (!job) { if (done + failed === total) resolve(); return; }
       const child = fork(__filename, ["--child", JSON.stringify(job), "--out", outDir], { stdio: ["ignore", "ignore", "inherit", "ipc"] });
+      child.on("message", (m) => { for (const [k, v] of Object.entries(m.unknown || {})) { const u = unknownAll.get(k) || { count: 0, sec: 0, runs: 0 }; u.count += v.count; u.sec += v.sec; u.runs++; unknownAll.set(k, u); } });
       child.on("exit", (code) => {
         if (code === 0) done++; else { failed++; console.error("FAILED", JSON.stringify(job)); }
         if ((done + failed) % 20 === 0 || done + failed === total) console.log(`${done + failed}/${total} runs (${failed} failed) in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
@@ -820,6 +975,7 @@ async function runMatrix() {
     for (let i = 0; i < Math.min(jobs, total); i++) next();
   });
   console.log(`wrote ${done} files to ${outDir}`);
+  console.log(unknownAll.size ? `UNKNOWN wait reasons (kind "unknown") over all runs: ${[...unknownAll].map(([k, v]) => `"${k}" x${v.count} (${v.sec.toFixed(0)} s, ${v.runs} runs)`).join("; ")}` : "unknown wait reasons: none");
   process.exit(failed ? 1 : 0);
 }
 
@@ -834,6 +990,7 @@ if (flag("deps")) {
   const cfg = normCfg(JSON.parse(arg("child")));
   const run = runInstrumented(cfg);
   writeRecords(outFile(cfg, arg("out")), run.records);
+  if (process.send) process.send({ unknown: run.records[run.records.length - 1].unknownReasons });
 } else if (flag("matrix")) {
   runMatrix();
 } else {
