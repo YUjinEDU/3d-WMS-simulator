@@ -1021,6 +1021,52 @@ class WarehouseSim {
     }
   }
 
+  nearestCorridorX(x) {
+    const lc = this.traffic.lcX, cc = this.traffic.ccX, rc = this.traffic.rcX;
+    const dl = Math.abs(x - lc), dc = Math.abs(x - cc), dr = Math.abs(x - rc);
+    if (dl <= dc && dl <= dr) return lc;
+    return dc <= dr ? cc : rc;
+  }
+
+  firstAisleOfStops(stops) {
+    if (!stops || !stops.length) return null;
+    for (let i = 0; i < stops.length; i++) {
+      const s = stops[i];
+      if (!s || !s.loc) continue;
+      const cl = this.traffic.classify(s.loc.sx, s.aisleZ);
+      if (cl.aisleId) return cl.aisleId;
+    }
+    return null;
+  }
+
+  firstAisleOfWaypoints(waypoints, fromStep = 0) {
+    if (!waypoints) return null;
+    for (let i = fromStep; i < waypoints.length; i++) {
+      const cl = this.traffic.classify(waypoints[i].x, waypoints[i].z);
+      if (cl.aisleId) return cl.aisleId;
+    }
+    return null;
+  }
+
+  // Count how many active pickers are currently in or heading first to `aisleId`.
+  aisleContentionScore(aisleId, excludeId = null) {
+    if (!aisleId) return 0;
+    let score = 0;
+    const aisle = this.traffic.aisles.get(aisleId);
+    if (aisle) {
+      if (aisle.forklift || aisle.forkliftWaiters.size > 0) score += 3;
+      score += aisle.pickers.size * 2;
+    }
+    for (let i = 0; i < this.pickerCount; i++) {
+      const other = this.pickers[i];
+      if (!other.active || other.id === excludeId) continue;
+      if (other.firstAisleId === aisleId && (other.phase === "setup" || (other.phase === "travel" && other.stopCursor === 0))) {
+        score += 1;
+      }
+    }
+    return score;
+  }
+
   stepDispatch() {
     // Pause new wave dispatch ONLY while an urgent face-only receipt is unloading or awaiting face put-away,
     // or while waiting for pickers to clear before docking a between-waves inbound truck.
@@ -1065,7 +1111,22 @@ class WarehouseSim {
         break;
       }
 
-      const { waveId, totalLines, shortCount, tracker, stops } = this.pendingBatches.shift();
+      // Aisle-aware batch selection: when multiple batches are pending, prefer one whose first aisle
+      // has the lowest current contention (deterministic FIFO tie-break) to prevent platoon formation.
+      let batchIdx = 0;
+      if (this.pendingBatches.length > 1) {
+        let bestScore = Infinity;
+        for (let b = 0; b < this.pendingBatches.length; b++) {
+          const aid = this.firstAisleOfStops(this.pendingBatches[b].stops);
+          const sc = this.aisleContentionScore(aid, p.id);
+          if (sc < bestScore) {
+            bestScore = sc;
+            batchIdx = b;
+            if (sc === 0) break;
+          }
+        }
+      }
+      const { waveId, totalLines, shortCount, tracker, stops } = this.pendingBatches.splice(batchIdx, 1)[0];
       const drop = this.traffic.packingQueueSpot(p.index % this.packStationCount);
       const route = planWaveRoute(stops, this.supportPoints, this.T, this.io, { x: drop.x, z: drop.z });
 
@@ -1117,7 +1178,28 @@ class WarehouseSim {
       });
 
       const scaleFrac = Math.min(1, Math.max(0.4, route.orderedStops.length / 18));
-      const setupSec = sampleTriangular(this.rng, 60, this.config.waveSetupTime || 80, 150) * scaleFrac / p.pickFactor;
+      let setupSec = sampleTriangular(this.rng, 60, this.config.waveSetupTime || 80, 150) * scaleFrac / p.pickFactor;
+      const firstAisleId = this.firstAisleOfWaypoints(fullWaypoints, 1);
+      // Stagger staging departures when another picker in setup is scheduled to leave within 10 s,
+      // preventing 2-3 picker trains from leaving staging onto the corridor together.
+      if (this.pickerCount > 1) {
+        let departAt = this.simTime + setupSec;
+        for (let pass = 0; pass < 4; pass++) {
+          let conflict = false;
+          for (let j = 0; j < this.pickerCount; j++) {
+            const other = this.pickers[j];
+            if (!other.active || other.id === p.id || other.phase !== "setup") continue;
+            const otherDepart = this.simTime + Math.max(0, other.setupDuration - other.elapsed);
+            const minGap = other.firstAisleId === firstAisleId ? 14 : 9;
+            if (Math.abs(departAt - otherDepart) < minGap) {
+              departAt = otherDepart + minGap;
+              conflict = true;
+            }
+          }
+          if (!conflict) break;
+        }
+        setupSec = Math.min(165, Math.max(setupSec, departAt - this.simTime));
+      }
       const walkBase = (this.config.walkSpeedTrolley || WALK_SPEED) * p.walkFactor;
       const avgStopSec = ((this.config.searchTime || 7.5) + (this.config.touchTimeMid || 3.5) + (this.config.scanConfirmTime || 2.8)) / p.pickFactor;
       const distinctTotes = new Set(route.orderedStops.map((s) => s.orderId)).size;
@@ -1156,6 +1238,7 @@ class WarehouseSim {
       p.returnStep = 0;
       p.postReturnPhase = null;
       p.resequencedCount = 0;
+      p.firstAisleId = firstAisleId;
       p.routeVersion = (p.routeVersion || 0) + 1;
       // ledger sink cancelledTrolleyCleared: assignBatch resets the totes, so pairs left aboard after a
       // batch cancel (their cell was full, see the cancel block in stepPickers) vanish here.
@@ -1508,16 +1591,29 @@ class WarehouseSim {
     if (blocks.length < 2) return false;
     const b1 = blocks[0];
     if (b1.aisleId !== lockedAisleId || !b1.sameCorrUturn) return false;
-    // Only swap adjacent blocks when all waypoints between them lie on the same corridor.
-    const b2 = blocks[1];
-    if (!b2.sameCorrUturn || b2.aisleId === b1.aisleId) return false;
-    for (let k = b1.exitIdx + 1; k < b2.entryIdx; k++) {
-      if (p.waypoints[k].stopIndex >= 0 || Math.abs(p.waypoints[k].x - curX) >= 0.35) return false;
+    // Check the next 1-2 same-corridor U-turn blocks for a free aisle (preserving contiguous stop order).
+    let b2 = null;
+    for (let bi = 1; bi < Math.min(blocks.length, 3); bi++) {
+      const cand = blocks[bi];
+      if (!cand.sameCorrUturn || cand.aisleId === b1.aisleId) break;
+      const prevExit = blocks[bi - 1].exitIdx;
+      let sameCorrBetween = true;
+      for (let k = prevExit + 1; k < cand.entryIdx; k++) {
+        if (p.waypoints[k].stopIndex >= 0 || Math.abs(p.waypoints[k].x - curX) >= 0.35) {
+          sameCorrBetween = false;
+          break;
+        }
+      }
+      if (!sameCorrBetween) break;
+      const aCand = this.traffic.aisles.get(cand.aisleId);
+      const busy = aCand && (aCand.forklift || aCand.forkliftWaiters.size > 0 || aCand.pickers.size > 0 || aCand.pickerQueue.length > 0);
+      if (!busy) {
+        // Only swap adjacent block b2=blocks[1] directly to keep waypoint splicing exact and minimal.
+        if (bi === 1) b2 = cand;
+        break;
+      }
     }
-    const a2 = this.traffic.aisles.get(b2.aisleId);
-    if (a2 && (a2.forklift || a2.forkliftWaiters.size > 0 || a2.pickers.size > 0 || a2.pickerQueue.length > 0)) {
-      return false;
-    }
+    if (!b2) return false;
 
     const slice1 = p.waypoints.slice(b1.entryIdx, b1.exitIdx + 1).map((pt) => ({ ...pt }));
     const slice2 = p.waypoints.slice(b2.entryIdx, b2.exitIdx + 1).map((pt) => ({ ...pt }));
@@ -1551,28 +1647,42 @@ class WarehouseSim {
   }
 
   stepPickers(dt) {
-    const activePickers = this.pickers.slice(0, this.pickerCount);
-    const movingPeers = activePickers.concat(this.forklifts)
-      .filter(a => a.active && a.phase !== "setup" && a.phase !== "break" && a.phase !== "idle" && a.phase !== "off_shift")
-      .map(a => {
-        const st = this.traffic.motion.states.get(a.id);
-        const turning = Boolean(st && st.ux !== undefined && Math.abs(Math.atan2(
-          Math.sin(Math.atan2(st.uz, st.ux) - (st.heading ?? 0)),
-          Math.cos(Math.atan2(st.uz, st.ux) - (st.heading ?? 0))
-        )) > 0.25);
-        return {
+    const nPickers = this.pickerCount;
+    const motionStates = this.traffic.motion.states;
+    const peerList = [];
+    for (let i = 0; i < nPickers; i++) {
+      const a = this.pickers[i];
+      if (a.active && a.phase !== "setup" && a.phase !== "break" && a.phase !== "idle" && a.phase !== "off_shift") {
+        const st = motionStates.get(a.id);
+        let turning = false;
+        if (st && st.ux !== undefined) {
+          const diff = Math.atan2(st.uz, st.ux) - (st.heading ?? 0);
+          turning = Math.abs(Math.atan2(Math.sin(diff), Math.cos(diff))) > 0.25;
+        }
+        peerList.push({
           id: a.id, x: a.x, z: a.z, path: a.path,
           load: a.phase === "to_staging" ? 0 : (a.stopCursor > 0 ? 2 : 1),
           turning,
           offRoute: false,
-        };
-      });
-    const stagingPeers = activePickers
-      .filter(a => a.phase === "setup" || a.phase === "break" || a.phase === "idle")
-      .map(a => ({ id: a.id, x: a.x, z: a.z, vx: 0, vz: 0, offRoute: true }));
-    const peers = this.traffic.motion.snapshot(movingPeers.concat(stagingPeers));
+        });
+      }
+    }
+    for (let i = 0; i < this.forklifts.length; i++) {
+      const a = this.forklifts[i];
+      if (a.active && a.phase !== "setup" && a.phase !== "break" && a.phase !== "idle" && a.phase !== "off_shift") {
+        peerList.push({ id: a.id, x: a.x, z: a.z, path: a.path, load: 2, turning: false, offRoute: false });
+      }
+    }
+    for (let i = 0; i < nPickers; i++) {
+      const a = this.pickers[i];
+      if (a.phase === "setup" || a.phase === "break" || a.phase === "idle") {
+        peerList.push({ id: a.id, x: a.x, z: a.z, vx: 0, vz: 0, offRoute: true });
+      }
+    }
+    const peers = this.traffic.motion.snapshot(peerList);
 
-    for (const p of activePickers) {
+    for (let pi = 0; pi < nPickers; pi++) {
+      const p = this.pickers[pi];
       p.prevX = p.x;
       p.prevZ = p.z;
       p.prevHeading = p.heading;
@@ -1902,7 +2012,7 @@ class WarehouseSim {
       const baseSpeed = (this.config.walkSpeedTrolley || WALK_SPEED) * p.walkFactor;
       let effectiveSpeed = baseSpeed;
 
-      // Look ahead for a locked aisle: re-sequence if another same-corridor aisle is free, or ease down early.
+      // Look ahead for a locked or long-dwell aisle: re-sequence if another same-corridor aisle is free, or ease down early.
       if (curCell.kind === "corridor" && p.step < p.waypoints.length - 1) {
         const wpCell = this.traffic.classify(wp.x, wp.z);
         const nxt = p.waypoints[p.step + 1];
@@ -1912,15 +2022,23 @@ class WarehouseSim {
           const aisle = this.traffic.aisles.get(targetAisleId);
           const nextPt = wpCell.aisleId ? wp : nxt;
           const entryDir = Math.sign(nextPt.x - p.x);
+          let longPickAhead = false;
+          if (aisle && aisle.pickers.size > 0 && !aisle.pickers.has(p.id)) {
+            for (let oi = 0; oi < nPickers; oi++) {
+              const other = this.pickers[oi];
+              if (aisle.pickers.has(other.id) && other.phase === "transfer" && (other.pickDuration - other.elapsed) > 15) {
+                longPickAhead = true;
+                break;
+              }
+            }
+          }
           const locked = aisle && (aisle.forklift || aisle.forkliftWaiters.size > 0 ||
             (aisle.pickers.size > 0 && !aisle.pickers.has(p.id) && (aisle.mode === "uturn" || aisle.dir !== entryDir)));
-          if (locked) {
-            const curCorrX = [this.traffic.lcX, this.traffic.ccX, this.traffic.rcX].reduce(
-              (a, b) => Math.abs(a - p.x) < Math.abs(b - p.x) ? a : b
-            );
+          if (locked || longPickAhead) {
+            const curCorrX = this.nearestCorridorX(p.x);
             if (this.config.enabled && !p.resequencedCount && this.resequenceNextAisle(p, targetAisleId, curCorrX)) {
               wp = p.waypoints[p.step];
-            } else {
+            } else if (locked) {
               const mouthDist = Math.hypot(wp.x - p.x, wp.z - p.z);
               if (mouthDist < 2.5) {
                 effectiveSpeed = baseSpeed * Math.max(0.70, Math.min(1, mouthDist / 2.5));
@@ -1933,12 +2051,13 @@ class WarehouseSim {
       const dx = wp.x - p.x;
       const dz = wp.z - p.z;
       const dist = Math.hypot(dx, dz);
-      const stSelf = this.traffic.motion.states.get(p.id);
-      const selfTurning = Boolean(stSelf && stSelf.ux !== undefined && Math.abs(Math.atan2(
-        Math.sin(Math.atan2(stSelf.uz, stSelf.ux) - (stSelf.heading ?? 0)),
-        Math.cos(Math.atan2(stSelf.uz, stSelf.ux) - (stSelf.heading ?? 0))
-      )) > 0.25);
-      const {nx, nz, travel, heading, yielding} = this.traffic.walk(
+      const stSelf = motionStates.get(p.id);
+      let selfTurning = false;
+      if (stSelf && stSelf.ux !== undefined) {
+        const diff = Math.atan2(stSelf.uz, stSelf.ux) - (stSelf.heading ?? 0);
+        selfTurning = Math.abs(Math.atan2(Math.sin(diff), Math.cos(diff))) > 0.25;
+      }
+      const {nx, nz, travel, heading, yielding, stoppedBehind} = this.traffic.walk(
         p.id, p.x, p.z, wp, peers, dt, effectiveSpeed, false, p.waypoints, p.step,
         { load: p.stopCursor > 0 ? 2 : 1, turning: selfTurning }
       );
@@ -1952,6 +2071,17 @@ class WarehouseSim {
         p.isBlocked = travel < 1e-5;
         p.blockedReason = this.traffic.waitState.get(p.id).reason;
         this.timeSplit.wait += dt;
+        continue;
+      }
+
+      if (stoppedBehind && travel < 0.02) {
+        this.traffic.motion.stop(p.id);
+        this.traffic.recordWait(p.id, p.x, p.z, dt, stoppedBehind, `queued behind ${stoppedBehind}`);
+        p.isBlocked = true;
+        p.blockedReason = `queued behind ${stoppedBehind}`;
+        p.stalledSeconds += dt;
+        this.timeSplit.wait += dt;
+        if (p.stalledSeconds > this.maxStall) this.maxStall = p.stalledSeconds;
         continue;
       }
 

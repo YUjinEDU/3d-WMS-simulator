@@ -138,3 +138,25 @@ Baseline counts (`d8cafdb`, 4 h, seed 9173):
 Note: Lower `p5` in-aisle speed (`~0.21 m/s`) reflects genuine stationary 180° cart-pivot ticks inside narrow aisles (previously pickers drove forward at `0.55–0.68 m/s` through steel racks while turning); mid-aisle cruise (`p50 = 1.12–1.19 m/s`, `mean = 1.03–1.11 m/s`) and strictly inside-aisle travel (`mean = 0.984 m/s`, `p50 = 1.121 m/s` in `test_movement.js`) stay inside the realistic `0.8–1.15 m/s` band. Mutation testing (`node scripts/mutation/run_mutations.js --movement`) kills `10/10` movement faults, including disabling `RACK_CLEARANCE_ENABLED` (`6,785` body overlaps detected).
 
 
+## Platoons and stop-and-go
+
+### Baseline diagnosis (`d8cafdb`, 4 h, seed 9173, 4 PK + 2 FL)
+
+Instrumenting every blocked episode (`TrafficGrid.waitState`) and every unblocked slow-down tick (`phase === "travel"`, `v < 0.15 m/s`) across 3, 6 and 8 pickers shows why 3-picker platoons exhibit frequent stop-and-go despite wider corridors:
+
+| Pickers | Total blocks | Short (`<= 2 s`) | Follower stopped behind moving same-dir leader | `queued behind X` (same-dir moving) | `aisle queue` (same-dir moving) | `aisle busy` (same-dir moving) | `give way at aisle end` (same-dir moving) | Unblocked soft-stop ticks (`v < 0.15 m/s`) |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 3 | 60 | 6 (10.0%) | 7 (11.7%, 31.0 s) | 16 (0) | 2 (2) | 11 (4) | 31 (1) | 420 |
+| 6 | 222 | 62 (27.9%) | 50 (22.5%, 157.3 s) | 82 (31) | 12 (6) | 31 (7) | 93 (6) | 1,711 |
+| 8 | 400 | 106 (26.5%) | 84 (21.0%, 137.8 s) | 125 (52) | 40 (10) | 60 (11) | 169 (11) | 4,002 |
+
+Location breakdown of baseline blocks (8P): `corridor` 264 (13,936.5 s), `aisle` 111 (1,534.0 s), `open` 25 (187.8 s).
+
+Five root causes drive the stop-and-go behaviour:
+
+1. **No lateral overtaking in wide corridors / open floor (`movement/index.js`).** When a faster picker catches a slower or stopped same-direction picker in a 2.30 m cross-aisle corridor or open floor, the follower brakes to match speed or stops (`v = 0`) instead of stepping laterally into the free half of the corridor to overtake. This causes 1,711 (6P) and 4,002 (8P) unblocked `v < 0.15 m/s` ticks.
+2. **1-cell forward lookahead cell lock (`TrafficGrid.tryStepPicker`).** Every moving picker reserves both its current 1.5 m aisle cell and a 1.5 m forward `ahead` cell (3.0 m total), while `Movement.step` ignores non-parked peers inside narrow aisles (`if (a.narrow && !b.parked) continue`). A same-direction follower therefore runs at full speed into the leader's cell lock, triggers `queued behind X` + `motion.stop()` (`v = 0`), then accelerates again every 1.5 m. This produces 31/82 (6P) and 52/125 (8P) `queued behind X` stops behind a **moving** leader.
+3. **Premature `aisle.pickerQueue` locking (`TrafficGrid.tryStepPicker`).** Checking `ahead.kind === "aisle"` while still in the corridor pushes passers-by and distant entrants into `aisle.pickerQueue`, blocking another picker from entering an empty aisle (`aisle queue`) even when the queued peer is >20 m away at the opposite corridor.
+4. **Limited aisle re-sequencing (`WarehouseSim.resequenceNextAisle`).** Re-sequencing is capped at once per wave (`!p.resequencedCount`) and only checks the immediately following U-turn block, so followers wait behind long picks even when an adjacent same-corridor aisle is free.
+5. **Platoon formation at dispatch (`WarehouseSim.stepDispatch`).** Idle pickers are dispatched in the same tick and pull batches strictly FIFO, so multiple pickers leave staging within seconds of each other targeting the same first Class-A aisle (8P: 14 departures within 10 s of the previous picker; 4 targeting the same first aisle within 30 s).
+

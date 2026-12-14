@@ -1,5 +1,7 @@
 "use strict";
 
+const { evaluateFollowingAndOvertake } = require("./following");
+
 // Coordinates are metres in Three's x,z floor plane. Right of +x is +z.
 const { buildDefaultParams, crowdSlowdown } = require("../parameters");
 const RIGHT = 1;
@@ -60,6 +62,7 @@ class Movement {
     this.horns = 0;
     this.alerts = 0;
     this.crowdSlowdown = crowdSlowdown(buildDefaultParams()); // WarehouseSim sets it from its config
+    this.overtakes = 0;
   }
 
   state(id) {
@@ -105,7 +108,7 @@ class Movement {
     s.ttc = Infinity;
     if (a.junction && !s.junction) this.horns += Number(!!vehicle);
     s.junction = a.junction;
-    let lane = 0, bend = 0, spacing = 0;
+    let lane = 0, bend = 0, spacing = 0, activeOvertakeId = null, stoppedBehind = null;
     for (const b of peers) {
       if (b.id === a.id || b.active === false) continue;
       if (b.offRoute && !a.inStaging) continue;
@@ -138,7 +141,7 @@ class Movement {
         }
         continue;
       }
-      if ((a.narrow && !b.parked) || along < -.8) continue;
+      if (along < -.8) continue;
       if (b.offRoute && a.inStaging) {
         if (d < 1.5 && Math.abs(side) < .85) {
           const dir = Math.abs(side) < .1 ? RIGHT : side < 0 ? 1 : -1;
@@ -147,6 +150,17 @@ class Movement {
         continue;
       }
       const open = !a.narrow && !a.queue && !cart && !vehicle;
+      const followRes = evaluateFollowingAndOvertake(a, b, peers, {
+        along, side, ux, uz, pace, relative, open, SEPARATION, RIGHT, speed, lane, ttc: s.ttc,
+      });
+      if (followRes.handled) {
+        speed = followRes.speed;
+        lane = followRes.lane;
+        s.ttc = followRes.ttc;
+        if (followRes.overtakeId) activeOvertakeId = followRes.overtakeId;
+        if (followRes.blockedByStopped) stoppedBehind = followRes.blockedByStopped;
+        continue;
+      }
       // Close-range open-floor repulsion so unloaded walkers curve around nearby/dwelling peers.
       if (open && !b.parked && d > .01 && d < 1.55 && along > -.2) {
         const dir = Math.abs(side) < .1 ? RIGHT : side < 0 ? 1 : -1;
@@ -229,6 +243,8 @@ class Movement {
       } else continue;
       s.ttc = Math.min(s.ttc,t);
     }
+    if (activeOvertakeId && s.overtaking !== activeOvertakeId) this.overtakes++;
+    s.overtaking = activeOvertakeId;
     if (alarm && !s.alarm) this.alerts++;
     s.alarm = alarm;
     if (signal && !s.signal && !vehicle) s.pause = .65 + .1*Math.sin(s.phase);
@@ -280,7 +296,7 @@ class Movement {
     s.heading = Math.round(s.heading*1e10)/1e10;
     s.vx = Math.round(v*Math.cos(s.heading)*1e10)/1e10;
     s.vz = Math.round(v*Math.sin(s.heading)*1e10)/1e10;
-    return { nx: a.x+s.vx*dt, nz: a.z+s.vz*dt, travel: v*dt, heading:s.heading, ttc:s.ttc };
+    return { nx: a.x+s.vx*dt, nz: a.z+s.vz*dt, travel: v*dt, heading:s.heading, ttc:s.ttc, stoppedBehind };
   }
 }
 
