@@ -3,7 +3,7 @@
 // Reads external THÖR Exp_*_run_*.tsv files (NEVER committed to this repo).
 // Usage:
 //   node scripts/validate_movement.js [path-to-thor-dir-or-tsv] [--json]
-// Default data path: ~/.3d-wms-data/thor/ (or THOR_DATA_DIR env var).
+// Default data path: <repo>/external-data/thor/ (gitignored), else ~/.3d-wms-data/thor/, or THOR_DATA_DIR.
 // Exits 0 cleanly with download instructions if the external dataset is absent.
 
 const fs = require("node:fs");
@@ -12,7 +12,9 @@ const path = require("node:path");
 const { summarizeDistribution } = require("../src/core/sim/parameters");
 const { TrafficGrid } = require("../src/core/footwear/TrafficGrid");
 
-const DEFAULT_THOR_DIR = process.env.THOR_DATA_DIR || path.join(os.homedir(), ".3d-wms-data", "thor");
+const REPO_THOR_DIR = path.join(__dirname, "..", "external-data", "thor");
+const DEFAULT_THOR_DIR = process.env.THOR_DATA_DIR
+  || (fs.existsSync(REPO_THOR_DIR) ? REPO_THOR_DIR : path.join(os.homedir(), ".3d-wms-data", "thor"));
 const jsonOnly = process.argv.includes("--json");
 const cliPath = process.argv.slice(2).find((a) => !a.startsWith("--")) || DEFAULT_THOR_DIR;
 

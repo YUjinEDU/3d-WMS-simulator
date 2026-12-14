@@ -1,3 +1,6 @@
 node_modules
 dist
 .codegraph/
+
+# External datasets (THOR CC BY 4.0, Task Interleaving MIT, SmartWMS no licence): local only, never commit
+external-data/
