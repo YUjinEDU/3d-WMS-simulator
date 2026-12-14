@@ -417,6 +417,7 @@ const isLong = (c) => !QUICK && c.pickerCount === 6 && c.realism;
 const t0 = Date.now();
 const results = configs.map((c) => run(c, isLong(c) ? [4, 8] : [4]));
 const allRuns = [...results];
+const syntheticRuns = []; // S6a: printed in the audit table only (its G1/G1b are induced by the test, not flagged)
 if (QUICK) {
   // Forced batch cancels so the cancel/re-queue path is exercised by every quick (mutation) run.
   const qc = run({ strategy: "CLASS-BASED", pickerCount: 6, realism: true, seed: 9173, overrides: { batchCancelProb: 0.3 } }, [2], { name: "QUICK batchCancelProb=0.3 (2 h)" });
@@ -583,6 +584,7 @@ if (!QUICK) {
   const FROZEN = ["stepPickers", "stepForklifts", "stepPacking"];
   const freezeAt = { atSec: 1800, fn: (sim) => { for (const m of FROZEN) sim[m] = () => {}; } };
   const s6 = run(base, [2], { name: "S6a synthetic freeze from 1800 s", events: [freezeAt] });
+  syntheticRuns.push(s6);
   const s6x = s6.snaps[2];
   assert(s6.g1 && s6.stalls.length > 0, "S6a: the synthetic freeze did not trigger G1 and G1b");
   assert(s6x.over.pickerTrolleys > 0 && s6x.overPost.pickerTrolleys === 0 && s6x.excused.size > 0, "S6a: frozen trolley pairs were not excused");
@@ -650,7 +652,7 @@ for (const r of allRuns) for (const e of r.stalls || []) {
 table(`G1b agent stall: one active picker in a motion phase made no route progress for >= ${GRIDLOCK_SEC} s (owner: movement; fatal only with --strict-movement)`,
   ["run", "agent", "stalled from s", "recovered s", "blockedReason"], g1bRows.length ? g1bRows : [["(none)", "", "", "", ""]]);
 const auditRows = [];
-for (const r of allRuns) for (const [h, s] of Object.entries(r.snaps)) {
+for (const r of [...allRuns, ...syntheticRuns]) for (const [h, s] of Object.entries(r.snaps)) {
   const win = (from, to) => `${from.toFixed(0)}-${to === null ? "end" : to.toFixed(0)}`;
   for (const [k, n] of s.excused || []) {
     const [agent, kind] = k.split("|");
