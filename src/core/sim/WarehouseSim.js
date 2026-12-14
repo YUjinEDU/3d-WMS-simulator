@@ -2175,7 +2175,7 @@ class WarehouseSim {
         const taskId = p.stopTaskMap ? p.stopTaskMap.get(p.stopCursor) : null;
 
         // Seeded wrong-item scan retry delay (400 error on handheld)
-        if (!p.retryPending && this.config.enabled && p.activeChannel !== DEVICE_TYPES.PAPER_LIST && this.rng() < (this.config.wrongScanProb || 0)) {
+        if (!p.retryPending && this.config.enabled && p.activeChannel !== DEVICE_TYPES.PAPER_LIST && this.streams.get("pick.wrongScan", p.id)() < (this.config.wrongScanProb || 0)) {
           const scanRes = this.wms.cmdScan(p, { expectedSku: stop.cell.key, forceWrong: true, simTime: this.simTime });
           p.retryPending = true;
           p.pickDuration += scanRes.retryDelay;
@@ -2200,7 +2200,7 @@ class WarehouseSim {
         }
 
         // Physical vs Information layer realistic exceptions
-        const unrecorded = this.config.enabled && this.rng() < (this.config.unrecordedMoveProb || 0);
+        const unrecorded = this.config.enabled && this.streams.get("pick.unrecordedMove", p.id)() < (this.config.unrecordedMoveProb || 0);
         if (unrecorded) {
           // Physical box moved without RF scan -> creates system vs true stock drift until cycle count;
           // resolve pick task as SHORT (0 found) so batch completion satisfies Sentry's no-PENDING rule.
@@ -2216,14 +2216,14 @@ class WarehouseSim {
           }
         } else {
           this.wms.cmdScan(p, { expectedSku: stop.cell.key, forceWrong: false, simTime: this.simTime });
-          const delayed = this.config.enabled && (p.activeChannel === DEVICE_TYPES.PAPER_LIST || this.rng() < (this.config.batchConfirmProb || 0));
+          const delayed = this.config.enabled && (p.activeChannel === DEVICE_TYPES.PAPER_LIST || this.streams.get("pick.batchConfirm", p.id)() < (this.config.batchConfirmProb || 0));
           this.wms.cmdConfirmPick(p, { taskId, qty: 1, cell: stop.cell, simTime: this.simTime, delayed });
         }
 
-        if (this.config.enabled && this.rng() < (this.config.damageProb || 0)) {
+        if (this.config.enabled && this.streams.get("pick.damage", p.id)() < (this.config.damageProb || 0)) {
           this.wms.cmdDamageAdjustment(p, this.supervisor, stop.cell, this.simTime);
         }
-        if (this.config.enabled && this.rng() < (this.config.misPickProb || 0)) {
+        if (this.config.enabled && this.streams.get("pick.misPick", p.id)() < (this.config.misPickProb || 0)) {
           const so = this.wms.salesOrders.get(String(stop.orderId));
           if (so) so.misPicked = true;
         }
@@ -2250,7 +2250,7 @@ class WarehouseSim {
 
         // Rare mid-wave batch cancel/revert: the totes are cleared now (pairs back to the racks) and the
         // batch's lines are re-queued for the same wave tracker (see cancelPickTrip).
-        if (this.config.enabled && p.stopCursor === 2 && p.orderedStops.length > 4 && this.rng() < (this.config.batchCancelProb || 0)) {
+        if (this.config.enabled && p.stopCursor === 2 && p.orderedStops.length > 4 && this.streams.get("pick.batchCancel", p.id)() < (this.config.batchCancelProb || 0)) {
           this.cancelPickTrip(p);
           this.traffic.releaseAgent(p.id);
           this.trolleysInUse = Math.max(0, this.trolleysInUse - 1);
@@ -2478,7 +2478,9 @@ class WarehouseSim {
       if (Math.hypot(wp.x - p.x, wp.z - p.z) <= arriveTol || passedMid || travel >= dist - 1e-5) {
         if (wp.stopIndex >= 0) {
           const stop = p.orderedStops[wp.stopIndex];
-          const comp = samplePickComponents(this.rng, stop.slot.y, this.config, p.pickFactor);
+          // D1: interruptions get their own stream in isolated mode; legacy keeps them on the pick stream.
+          const interruptionRng = this.streams.mode === "legacy" ? null : this.streams.get("pick.interruption", p.id);
+          const comp = samplePickComponents(this.streams.get("pick.time", p.id), stop.slot.y, this.config, p.pickFactor, interruptionRng);
           p.pickComponents = comp;
           p.pickDuration = comp.total;
           p.phase = "transfer";
