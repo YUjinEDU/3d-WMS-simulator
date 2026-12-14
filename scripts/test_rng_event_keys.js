@@ -114,6 +114,19 @@ const a = run({ pickerCount: 6, packStationCount: 4 });
 const b = run({ pickerCount: 5, packStationCount: 3 });
 for (const r of [a, b]) assert.equal(r.unkeyed.size, 0, `keyed streams drawn without an event key: ${[...r.unkeyed].join(", ")}`);
 
+// One event per key: two different stops or trips sharing a key would merge into one record with too many
+// draws (pick time takes 3 per stop, an interruption 1 or 3, each dispatch draw 1 per trip).
+const DRAWS_PER_EVENT = {
+  "pick.time": [3], "pick.interruption": [1, 3],
+  "dispatch.waveSetup": [1], "dispatch.routeDeviation": [1], "dispatch.paperFallback": [1],
+};
+for (const r of [a, b]) {
+  for (const [k, rec] of r.events) {
+    const name = k.replace(/#.*$/, "");
+    assert(DRAWS_PER_EVENT[name].includes(rec.values.length), `${k}: ${rec.values.length} draws for one event (key collision?)`);
+  }
+}
+
 for (const name of KEYED) {
   const keysA = [...a.events.keys()].filter((k) => k.startsWith(name + "#"));
   assert(keysA.length > 0, `${name}: no event-keyed draws in the base run`);

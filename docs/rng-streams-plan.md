@@ -263,6 +263,6 @@ One bound fails on the new default and is left failing, by instruction not loose
 
 The 8P mean sits at the bound under either stream. Over seeds 9173 and 1-9 (CLASS-BASED, 8P/4PK/2FL, 4 h): legacy mean 60.3 (sd 3.8, 5 of 10 seeds below 60), isolated 57.6 (sd 3.0, 8 of 10 below). Paired by seed, isolated minus legacy is -2.7 (se 1.7). Seed 9173 under the legacy stream (67.4) was that stream's best of the ten. The single-seed check passed on main by seed choice, not by margin. Every other assertion in `test_congestion.js` passes on the new default.
 
-Pre-existing, identical on main (commit 0213573) and in legacy mode, not caused by stage 2:
-- `test_unit_conservation.js --strict --strict-movement`: 27 fatal findings (G1 1, G1b 26) on main; 28 on the isolated default.
-- `test_liveness.js` reduced sweep: 26 of 61 runs fail on main (G1b stalls of 600 s or more, mostly at 8P); 35 of 61 on the isolated default. Over seeds 1-50 (200 runs): 91 fail under legacy and 100 under isolated, with no G1, W, L or V finding in either.
+Pre-existing failures. They reproduce on main (commit 0213573) and in legacy mode; isolated mode has a few more, within seed noise:
+- `test_unit_conservation.js --strict --strict-movement`: 27 fatal findings on main (G1 1, G1b 26), 25 on isolated without D5, 28 on the isolated default.
+- `test_liveness.js` reduced sweep: 26 of 61 runs fail on main, 31 on isolated without D5, 35 on the isolated default. All failures are single-picker G1b stalls of 600 s or more (plus one G1f), mostly at 8P. G1, W, L and V are 0 in every mode; main's rule-D commit records its sweep result as "G1 0". Over seeds 1-50 (200 runs), 91 fail under legacy and 100 under isolated. Paired by seed, 34 runs fail only under legacy and 43 only under isolated (sign test p = 0.36). For CLASS-BASED 8P alone the split is 4 vs 10.
