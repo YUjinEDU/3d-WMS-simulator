@@ -31,6 +31,7 @@ Steps are written as invariants, not features: a step is done when its exit test
 | 3 | Exogenous clocks: wave release at dataset timestamps, inbound schedule with lead time, carrier timetable, shifts | one dataset day replays at its real times; inbound and picking run concurrently by a stated policy | |
 | 4 | Physical hand-offs: packers, receiver and loader as agents; forklifts unload and load; buffers have capacity and can block | every hand-off has a resource and a capacity | |
 | 5 | Experiment hygiene: one rng stream per subsystem, initial stock seed separate from run seed, constants moved to `parameters.js`, one implementation of WMS rules | changing one factor leaves every unrelated draw identical | |
+| 5.5 | Split `WarehouseSim.js` (about 2,700 lines) by subsystem: inbound, dispatch, picking, forklifts, packing, outbound, KPIs. Pure moves, no behaviour change | KPI JSON byte-identical before and after for a seed set; full mutation run still fully killed | after 2.5 and step 5 stage 2, which both rewrite parts of this file. It removes the main limit on parallel work: tasks that touch the sim core cannot run side by side while they share one file |
 | 6 | Real slotting and pick locations from the dataset (`skuLocs`, `locOrd`) | structural shorts explained or removed | can run in parallel |
 | 7 | Decision points as swappable policies: wave release, batching, routing, exception response, replenishment, dock assignment | a policy can be replaced without editing the sim core; observation models (true position, last-scan position, delay, noise) are explicit | needed before any policy research |
 | 8 | Pick-time shorts: a picker can find the bin empty at the shelf | short discovered in the aisle, with a response policy from step 7 | needed for exception-handling research |
@@ -53,6 +54,29 @@ Three defects, all reproducible on main 030998d and on the step 2 branch:
 Exit tests: no agent without route progress for 10 minutes while work is pending, over strategies
 CLASS-BASED and RANDOM and at least 100 seeds (`--strict-movement`); no overlap between any two bodies,
 trolleys, forklifts or racks on any tick of the full runs, including the swept path of a turn.
+
+Step 2.5 is delivered in small tasks, one defect class each, so that each can be verified and merged
+on its own:
+
+| Task | Content | Status |
+|---|---|---|
+| 2.5a | Liveness: forklift arbitration and wait registration, pickup-aisle lock, aisle-end stalls, off-shift pickers, wait decomposition | in progress |
+| render | Rendered frames never cut racks; stale bundle guard; rack-overlap gate in `verify.sh` | done, on main |
+| 2.5b-1 | In-aisle reversal: the trolley turns about its own centre and never passes through its picker | |
+| 2.5b-2 | Parked trolley and the picker's standing position are kept apart | |
+| 2.5b-3 | Follower stop gap covers the trolley's reach | |
+| 2.5b-4 | Trolley against trolley and trolley against another person as hard constraints (corridors, packing area) | |
+| 2.5b-5 | Pose continuity: no heading or position jump beyond the motion limits in one tick | |
+| 2.5c | Passing a stopped picker where the free width allows; scope set by the 2.5a wait decomposition | |
+| 2.5d | Each overlap class in `audit_trolley_collisions.js` becomes a hard assertion as its task lands; congestion loss re-measured against the literature range | |
+
+## Working rules for dispatched tasks
+
+- One defect class or one deliverable per task. If a brief needs more than about three exit tests, split it.
+- A worker runs the tests it adds and the fast checks. The full mutation run and the browser e2e run
+  once, at merge.
+- Tasks run in parallel only when their files do not overlap. Research, measurement, docs and renderer
+  work can always run beside a core task.
 
 ## Open decisions
 
