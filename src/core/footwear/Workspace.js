@@ -6,21 +6,63 @@ import Picking from "./Picking";
 export function setupWorkspace(w) {
   const tools = document.createElement("div");
   tools.className = "fw_tools";
+  // Display hooks: Replay.display() fills every [data-k] by key; the markup is built once so open
+  // sections and hover tooltips survive each refresh.
+  const row = (k, label, tip = "") => `<dt${tip ? ` title="${tip}"` : ""}>${label}</dt><dd data-k="${k}"></dd>`;
+  const tile = (k, label, tip) => `<div class="fw_tile" data-tile="${k}" title="${tip}"><b data-k="${k}">–</b><span>${label}</span></div>`;
+  const options = (values, selected, fmt) => values.map(v => `<option value="${v}"${v === selected ? " selected" : ""}>${fmt(v)}</option>`).join("");
   tools.innerHTML = `
     <form><button type="button" data-collapse aria-label="Toggle controls" aria-expanded="true">&#9776;</button><input aria-label="Location ID" placeholder="Find location · A-14-11" maxlength="32"><button>Find</button></form>
-    <div><button data-pick aria-pressed="false">Pick box</button><button data-replay>Replay</button><button data-reset>Reset</button></div>
-    <section class="fw_inventory"><b>SYNTHETIC STOCK</b> &middot; 1 pair / box
-      <div class="fw_clock"></div>
-      <div class="fw_control"><button data-play>Play</button><button data-step>Step wave</button>
-      <select data-speed aria-label="Simulation speed">${[1,5,20,60,100].map(s => `<option value="${s}">${s}x</option>`).join("")}</select>
-      <select data-pickers aria-label="Picker count" title="Concurrent pickers (1-8)">${[1,2,3,4,5,6,7,8].map(n => `<option value="${n}"${n===3?" selected":""}>${n}P</option>`).join("")}</select>
-      <select data-packers aria-label="Packing station count" title="Active packing stations (1-8; E-com + B2B split)">${[1,2,3,4,5,6,7,8].map(n => `<option value="${n}"${n===4?" selected":""}>${n}PK</option>`).join("")}</select></div>
-      <div class="fw_stats"></div>
-    </section>
-    <details><summary>Dimensions (m)</summary>Bay 3.66 &times; 1.52<br>Levels 1-2 / 3-4: 1.03 / 1.79<br>Box 0.381 &times; 0.381 &times; 0.152<br>Case 0.787 &times; 0.470 &times; 0.416</details>
-    <div class="fw_focus"></div>
     <output aria-live="polite"></output>
-    <details class="fw_supervisor"><summary>Supervisor &amp; Realism</summary>
+    <div class="fw_focus"></div>
+    <section class="fw_run">
+      <header><span class="fw_clock"></span><span class="fw_chip" title="Layout and orders come from the dataset; stock quantities are synthetic (1 pair per box).">synthetic stock</span></header>
+      <section class="fw_control">
+        <button data-play class="fw_primary">Play</button><button data-step title="Run exactly one wave">Step wave</button><button data-reset title="Restart the simulation">Reset</button>
+        <label title="Simulation speed">Speed<select data-speed aria-label="Simulation speed">${options([1, 5, 20, 60, 100], 1, s => s + "×")}</select></label>
+        <label title="Concurrent pickers (1-8)">Pickers<select data-pickers aria-label="Picker count">${options([1, 2, 3, 4, 5, 6, 7, 8], 3, String)}</select></label>
+        <label title="Active packing stations (1-8; E-com + B2B split)">Packers<select data-packers aria-label="Packing station count">${options([1, 2, 3, 4, 5, 6, 7, 8], 4, String)}</select></label>
+      </section>
+      <section class="fw_wave">
+        <p><span data-k="waveLabel"></span><b data-k="waveLines"></b></p>
+        <span class="fw_bar"><i data-k="waveBar"></i></span>
+        <small data-k="waveSub"></small>
+      </section>
+      <section class="fw_stats">
+        ${tile("picked", "pairs picked", "Pairs picked since the start of the run")}
+        ${tile("wait", "picker wait", "Share of picker time spent blocked by congestion (amber ≥15%, red ≥30%)")}
+        ${tile("short", "short lines", "Order lines that could not be filled (breakdown under Stock)")}
+        ${tile("shipped", "orders shipped", "Sales orders shipped; on-time share shown under Packing")}
+        ${tile("ira", "record accuracy", "Inventory record accuracy (IRA) per SKU-location record")}
+        ${tile("packq", "boxes to pack", "Boxes waiting at the packing stations")}
+      </section>
+    </section>
+    <details class="fw_sec" data-sec="pick"><summary>Picking &amp; traffic</summary><dl>
+      ${row("travel", "Travel", "Walked / planned distance for the current wave; average per completed wave")}
+      ${row("waveTime", "Wave time", "Actual vs ideal (no congestion, no blocking) duration")}
+      ${row("split", "Time split", "Share of picker time walking / picking / waiting")}
+      ${row("blocked", "Blocked", "Blocking events and total blocked time")}
+      ${row("carts", "Carts", "Trolleys in use / pool")}
+    </dl></details>
+    <details class="fw_sec" data-sec="stock"><summary>Stock &amp; replenishment</summary><dl>
+      ${row("shortWhy", "Short by cause", "No pick face / unslotted come from the dataset's slotting, not from stock")}
+      ${row("refill", "Refills", "Open replenishment tasks · forklift trips")}
+      ${row("inbound", "Inbound", "Trucks received · staging pallets waiting · put-aways · average dock-to-stock")}
+      ${row("mhe", "Forklifts", "Battery per forklift")}
+      ${row("fill", "Level fill", "Fill share per rack level")}
+      ${row("iraDetail", "Accuracy", "Record accuracy · bay accuracy (summed qty matches) · drifted records")}
+    </dl></details>
+    <details class="fw_sec" data-sec="ship"><summary>Packing &amp; shipping</summary><dl>
+      ${row("pack", "Stations", "Active packing stations and utilisation")}
+      ${row("packed", "Packed", "E-com parcels · B2B cartons packed")}
+      ${row("supplies", "Supplies", "Cartons / pallets left at the packing area")}
+      ${row("orders", "Orders", "Sales orders shipped / packed / picked · mean cycle time · on-time")}
+      ${row("backorders", "Backorders", "Open backorders · supervisor interventions")}
+      ${row("channels", "Channels <em>inferred</em>", "Channel split is inferred from order size, not given by the dataset")}
+      ${row("outbound", "Docks <em>illustrative</em>", "Bay A cages (parcels) · Bay B pallets (cartons/8) · trucks departed (rolled-over cartons)")}
+    </dl></details>
+    <details class="fw_sec" open><summary>Floor map</summary><canvas width="340" height="360"></canvas></details>
+    <details class="fw_sec fw_supervisor"><summary>Supervisor &amp; realism</summary>
       <div class="fw_sup_row">
         <button type="button" data-release>Release wave</button>
         <label><input type="checkbox" data-autorelease checked> Auto-release</label>
@@ -34,9 +76,12 @@ export function setupWorkspace(w) {
         <label>Loc. acc. <input type="range" data-param-acc="locationAccuracyTarget" min="98.0" max="99.5" step="0.1" value="99.0"><span data-val="locationAccuracyTarget">99.0%</span></label>
       </div>
     </details>
-    <details class="fw_params"><summary>Parameters (A/B/C)</summary><div class="fw_params_list" style="max-height:150px;overflow-y:auto;font-size:10.5px;line-height:1.35"></div></details>
-    <details class="fw_log"><summary>Event log <span data-log-count>(0)</span></summary><div class="fw_log_list" style="max-height:140px;overflow-y:auto;font-size:11px;line-height:1.35;font-family:monospace"></div></details>
-    <details open><summary>Floor map</summary><canvas width="340" height="360"></canvas></details>`;
+    <details class="fw_sec fw_log"><summary>Event log <span data-log-count>(0)</span></summary><div class="fw_log_list"></div></details>
+    <details class="fw_sec fw_more"><summary>Reference &amp; manual tools</summary>
+      <p class="fw_row"><button data-pick aria-pressed="false" title="Click a level 1-2 box to run a single manual pick">Pick box</button><button data-replay title="Replay the last manual pick">Replay</button></p>
+      <details class="fw_params"><summary>Parameters (A/B/C)</summary><div class="fw_params_list"></div></details>
+      <details><summary>Dimensions (m)</summary>Bay 3.66 &times; 1.52<br>Levels 1-2 / 3-4: 1.03 / 1.79<br>Box 0.381 &times; 0.381 &times; 0.152<br>Case 0.787 &times; 0.470 &times; 0.416</details>
+    </details>`;
   w.container.appendChild(tools);
   const collapse = tools.querySelector("[data-collapse]");
   collapse.onclick = () => collapse.setAttribute("aria-expanded", String(!tools.classList.toggle("compact")));
@@ -59,7 +104,7 @@ export function setupWorkspace(w) {
   });
   tools.querySelector("form").onsubmit = event => {
     event.preventDefault();
-    const input = tools.querySelector("input");
+    const input = tools.querySelector("form input");
     const id = input.value.trim().toUpperCase();
     const loc = w.locs.find(l => l.id === id);
     if (!loc) { status.textContent = "No mapped location for " + id; return; }

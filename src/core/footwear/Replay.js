@@ -133,7 +133,7 @@ export default class Replay {
       else { this.running = true; this.paused = false; }
       this.display();
     };
-    panel.querySelector("[data-speed], select").onchange = (e) => {
+    panel.querySelector("[data-speed]").onchange = (e) => {
       this.speed = Number(e.target.value);
       this.display();
     };
@@ -230,13 +230,12 @@ export default class Replay {
     }
     const paramsEl = panel.querySelector(".fw_params_list");
     if (paramsEl) {
-      const badgeColor = { A: "#047857", B: "#b45309", "B-": "#d97706", C: "#475569" };
+      const gradeClass = { A: "a", B: "b", "B-": "bm", C: "c" };
       paramsEl.innerHTML =
-        `<div style="color:#475569;margin-bottom:4px">Grades: <b style="color:#047857">A</b> paper · <b style="color:#b45309">B</b> vendor/dataset · <b style="color:#d97706">B-</b> small-sample obs · <b>C</b> rule of thumb</div>` +
+        `<p class="fw_legend_note">Source grade: <i class="fw_grade a">A</i> paper <i class="fw_grade b">B</i> vendor/dataset <i class="fw_grade bm">B-</i> small sample <i class="fw_grade c">C</i> rule of thumb</p>` +
         PARAMETER_SPECS.map((s) =>
-          `<div style="border-bottom:1px solid #edf2f5;padding:2px 0" title="${s.source}">` +
-          `<span style="display:inline-block;padding:0 4px;border-radius:3px;color:#fff;font-weight:700;background:${badgeColor[s.grade] || "#475569"}">${s.grade}</span> ` +
-          `<b>${s.label}</b>: ${s.value} ${s.unit} <span style="color:#64748b">[${s.range[0]}–${s.range[1]}]</span></div>`
+          `<p title="Range ${s.range[0]}–${s.range[1]} ${s.unit} · ${s.source}"><i class="fw_grade ${gradeClass[s.grade] || "c"}">${s.grade}</i>` +
+          `<span>${s.label}</span><b>${s.value} ${s.unit}</b></p>`
         ).join("");
     }
   }
@@ -430,54 +429,56 @@ export default class Replay {
     const sim = this.sim;
     const { kpi, levels } = sim.trueInventory;
     const activePickers = this.w.picking.pickers.filter((p) => p.active);
-    const primary = activePickers[0] || null;
+    // Prefer a picker that is inside an open wave; pickers[0] may be idle between its waves.
+    const primary = activePickers.find((p) => !p.manual && sim.activeWaves.has(p.waveId)) || activePickers[0] || null;
     const nextWave = this.data.waves[sim.waveCursor];
     const shownId = primary?.waveId || sim.lastWaveInfo?.waveId || (nextWave ? nextWave[0] : "Complete");
     const shownDate = (primary && sim.activeWaves.get(primary.waveId)?.date) || sim.lastWaveInfo?.date || (nextWave ? nextWave[1] : "");
     const mins = Math.floor(sim.simTime / 60);
     this.play.textContent = (this.running || this.busy) && !this.paused ? "Pause" : "Play";
-    const pickerTag = activePickers.length > 1 ? ` · ${activePickers.length} pickers` : "";
-    this.panel.querySelector(".fw_clock").textContent =
-      "#" + shownId + "  " + String(shownDate || "").replace("T", " ") +
-      "  +" + mins + ":" + String(Math.floor(sim.simTime % 60)).padStart(2, "0") + pickerTag;
+    this.setStat("clock", String(shownDate || "").replace("T", " ") +
+      "  +" + mins + ":" + String(Math.floor(sim.simTime % 60)).padStart(2, "0"));
 
-    let progHtml = "";
+    const set = (k, v) => this.setStat(k, v);
+    const avgDist = sim.completedWaves ? `avg ${(sim.totalWaveDistance / sim.completedWaves).toFixed(0)} m` : "";
     if (primary && !primary.manual && sim.activeWaves.has(primary.waveId)) {
       const tr = sim.activeWaves.get(primary.waveId);
       const done = tr.pickedLines + tr.shortLines;
-      const pct = tr.totalLines ? Math.round((100 * done) / tr.totalLines) : 100;
-      const avg = sim.completedWaves ? (sim.totalWaveDistance / sim.completedWaves).toFixed(0) : tr.plannedDistance.toFixed(0);
-      const timeCmp = sim.completedWaves
-        ? `${sim.lastWaveActual.toFixed(0)}s / ${sim.lastWaveIdeal.toFixed(0)}s ideal`
-        : `${primary.actualDuration.toFixed(0)}s / ${primary.idealDuration.toFixed(0)}s ideal`;
-      progHtml =
-        `Wave #${tr.waveId}: <b>${done} / ${tr.totalLines}</b> lines (${primary.trolley.count} on cart)<br>` +
-        `<div style="height:4px;background:#cde0de;border-radius:2px;margin:2px 0 4px;overflow:hidden"><div style="height:100%;width:${pct}%;background:#007d73"></div></div>` +
-        `Travel: <b>${primary.walkedDistance.toFixed(0)} / ${primary.plannedDistance.toFixed(0)} m</b> &middot; avg ${avg} m<br>` +
-        `Wave time: <b>${timeCmp}</b><br>`;
+      set("waveLabel", `Wave #${tr.waveId}`);
+      set("waveLines", `${done} / ${tr.totalLines} lines`);
+      set("waveBar", tr.totalLines ? Math.round((100 * done) / tr.totalLines) : 100);
+      const openWaves = sim.activeWaves.size;
+      set("waveSub", `${primary.trolley.count} on cart · ${activePickers.length} picker${activePickers.length > 1 ? "s" : ""} active` +
+        (openWaves > 1 ? ` · ${openWaves} waves open` : ""));
+      set("travel", `${primary.walkedDistance.toFixed(0)} / ${primary.plannedDistance.toFixed(0)} m${avgDist ? " · " + avgDist : ""}`);
+      set("waveTime", sim.completedWaves
+        ? `${sim.lastWaveActual.toFixed(0)} s / ${sim.lastWaveIdeal.toFixed(0)} s ideal (last)`
+        : `${primary.actualDuration.toFixed(0)} s / ${primary.idealDuration.toFixed(0)} s ideal`);
     } else if (sim.lastWaveInfo) {
-      const avg = sim.completedWaves ? (sim.totalWaveDistance / sim.completedWaves).toFixed(0) : "0";
       const overhead = sim.lastWaveIdeal > 0 ? Math.max(0, Math.round(100 * (sim.lastWaveActual / sim.lastWaveIdeal - 1))) : 0;
-      progHtml =
-        `Wave #${sim.lastWaveInfo.waveId}: <b>${sim.lastWaveInfo.done} / ${sim.lastWaveInfo.total}</b> lines<br>` +
-        `Last wave: <b>${sim.lastWaveDistance.toFixed(0)} m</b> (avg ${avg} m) &middot; ${sim.lastWaveActual.toFixed(0)}s vs ${sim.lastWaveIdeal.toFixed(0)}s ideal (+${overhead}%)<br>`;
+      set("waveLabel", `Wave #${sim.lastWaveInfo.waveId}`);
+      set("waveLines", `${sim.lastWaveInfo.done} / ${sim.lastWaveInfo.total} lines`);
+      set("waveBar", 100);
+      set("waveSub", "Between waves");
+      set("travel", `${sim.lastWaveDistance.toFixed(0)} m last wave${avgDist ? " · " + avgDist : ""}`);
+      set("waveTime", `${sim.lastWaveActual.toFixed(0)} s / ${sim.lastWaveIdeal.toFixed(0)} s ideal (+${overhead}%)`);
     } else {
-      const firstLen = nextWave ? nextWave[2].length : 0;
-      progHtml = `Wave #${shownId}: <b>0 / ${firstLen}</b> lines &middot; max ${TROLLEY_CAPACITY}/cart · ${TROLLEY_TOTES} totes<br>`;
+      set("waveLabel", `Wave #${shownId}`);
+      set("waveLines", `0 / ${nextWave ? nextWave[2].length : 0} lines`);
+      set("waveBar", 0);
+      set("waveSub", `Not started · max ${TROLLEY_CAPACITY} per cart · ${TROLLEY_TOTES} totes`);
+      set("travel", "—");
+      set("waveTime", "—");
     }
 
     const fleet = sim.traffic.getFleetSummary();
-    const waitLabel = fleet.waitTime > 0 && fleet.waitPct < 1 ? "<1%" : `${fleet.waitPct.toFixed(0)}%`;
-    const activeWaitTag = fleet.activeBlocked > 0 ? ` · <span style="color:#dc2626"><b>${fleet.activeBlocked} WAIT</b></span>` : "";
-    const congLine = (fleet.walkTime + fleet.pickTime + fleet.waitTime) > 0.05
-      ? `Traffic: ${fleet.walkPct.toFixed(0)}% walk &middot; ${fleet.pickPct.toFixed(0)}% pick &middot; <b>${waitLabel} wait</b> (${fleet.blockedEvents} blk · ${fleet.waitTime.toFixed(1)}s)${activeWaitTag}<br>`
-      : "";
+    const moving = fleet.walkTime + fleet.pickTime + fleet.waitTime > 0.05;
+    set("wait", !moving ? "—" : fleet.waitTime > 0 && fleet.waitPct < 1 ? "<1%" : `${fleet.waitPct.toFixed(0)}%`);
+    this.setTileState("wait", !moving ? "" : fleet.waitPct >= 30 ? "alert" : fleet.waitPct >= 15 ? "warn" : "");
+    set("split", moving ? `${fleet.walkPct.toFixed(0)}% walk · ${fleet.pickPct.toFixed(0)}% pick · ${fleet.waitPct.toFixed(0)}% wait` : "—");
+    set("blocked", `${fleet.blockedEvents} events · ${fleet.waitTime.toFixed(0)} s${fleet.activeBlocked > 0 ? ` · ${fleet.activeBlocked} waiting now` : ""}`);
 
     const openRefills = sim.replenishQueue.length + sim.forklifts.reduce((s, f) => s + (f.service === "replenish" ? f.tasks.length : 0), 0);
-    const shortTip = "no pick face / unslotted come from the dataset's slotting, not from stock";
-    const shortDetail = kpi.short
-      ? ` <span title="${shortTip}">(${kpi.shortWaitingReplenish} wait &middot; ${kpi.shortStockout} out &middot; ${kpi.shortNoPickFace} no pick face &middot; ${kpi.shortUnslotted} unslotted)</span>`
-      : "";
 
     const secBucket = Math.floor(sim.simTime);
     if (secBucket !== this.accTick || !this.cachedAcc) {
@@ -498,28 +499,62 @@ export default class Replay {
     const enabledPk = sim.packStations.slice(0, sim.packStationCount);
     const packUtil = sim.simTime > 0 ? Math.round((100 * enabledPk.reduce((s, x) => s + x.busyTime, 0)) / Math.max(1, sim.simTime * sim.packStationCount)) : 0;
 
-    const truckTip = `Inbound receipts: ${kpi.received} pairs (${kpi.receivedToFace} direct to face); Staging: ${sim.stagingUnits} pairs`;
-    this.panel.querySelector(".fw_stats").innerHTML =
-      progHtml +
-      congLine +
-      `<b>${kpi.picked}</b> pairs &middot; ${kpi.filled} filled &middot; <strong title="${shortTip}">${kpi.short} short</strong>${shortDetail}<br>` +
-      `Refill/Inb: <b>${openRefills}</b> open &middot; ${kpi.forkliftTrips} trips &middot; <span title="${truckTip}">${kpi.receipts} trk · ${stgWait} stg (${sim.putawaysCompleted} put, d2s ${d2s})</span><br>` +
-      `MHE: ${battStr} &middot; Carts ${sim.trolleysInUse}/${sim.config.trolleyPoolSize || 8}<br>` +
-      `Pack (${sim.packStationCount}PK, ${packUtil}%): <b>${pk.waitingBoxes}</b> wait · E:${pk.ecomPacked} B:${pk.b2bPacked} · sup ${pk.supplies.cartons}c/${pk.supplies.pallets}p<br>` +
-      `Outbound (illus.): Bay A ${ob.bayA.cagesLoaded}cg (${ob.bayA.parcelsInCage}p) · Bay B ${ob.bayB.palletsLoaded}pl (${ob.bayB.cartonsOnPallet}/8) · ${ob.trucksDeparted} dep (${ob.rolledOverCartons} roll)<br>` +
-      `WMS: <span title="Inventory record accuracy per SKU-location record (industry IRA). Bay = share of rack bays whose summed qty matches.">IRA <b>${(acc.recordAccuracyPct ?? acc.locationAccuracyPct).toFixed(2)}%</b> rec · ${acc.locationAccuracyPct.toFixed(1)}% bay (${acc.driftRecords ?? acc.driftBins} drift)</span> &middot;${wm.ordersShipped}/${wm.ordersPacked}/${wm.ordersPicked} SO (${cycleAvg}, ${onTime}) &middot; ${boOpen} BO &middot; ${sim.bus.counters.supervisorInterventions} sup<br>` +
-      `Channels (inf.): E-com ${ch.ecom.orders} SO (${ch.ecom.lines}L) &middot; B2B ${ch.b2b.orders} SO (${ch.b2b.lines}L)<br>` +
-      levels.map((l, i) => "L" + (i + 1) + " " + Math.round(100 * l.qty / l.max) + "%").join(" &nbsp;");
+    const ira = acc.recordAccuracyPct ?? acc.locationAccuracyPct;
 
-    const logCountEl = this.panel.querySelector("[data-log-count]");
-    if (logCountEl) logCountEl.textContent = `(${sim.bus.counters.eventsTotal})`;
-    const logListEl = this.panel.querySelector(".fw_log_list");
-    if (logListEl) {
+    // Headline tiles
+    set("picked", kpi.picked);
+    set("short", kpi.short);
+    this.setTileState("short", kpi.short > 0 ? "warn" : "");
+    set("shipped", wm.ordersShipped);
+    set("ira", `${ira.toFixed(1)}%`);
+    set("packq", pk.waitingBoxes);
+
+    // Picking & traffic
+    set("carts", `${sim.trolleysInUse} / ${sim.config.trolleyPoolSize || 8} in use`);
+    // Stock & replenishment
+    set("shortWhy", kpi.short
+      ? `${kpi.shortWaitingReplenish} awaiting refill · ${kpi.shortStockout} out of stock · ${kpi.shortNoPickFace} no pick face · ${kpi.shortUnslotted} unslotted`
+      : "none");
+    set("refill", `${openRefills} open · ${kpi.forkliftTrips} forklift trips`);
+    set("inbound", `${kpi.receipts} trucks · ${stgWait} pallets staged · ${sim.putawaysCompleted} put away · dock-to-stock ${d2s}`);
+    set("mhe", battStr || "—");
+    set("fill", levels.map((l, i) => `L${i + 1} ${Math.round((100 * l.qty) / l.max)}%`).join(" · "));
+    set("iraDetail", `${ira.toFixed(2)}% records · ${acc.locationAccuracyPct.toFixed(1)}% bays · ${acc.driftRecords ?? acc.driftBins} drifted`);
+    // Packing & shipping
+    set("pack", `${sim.packStationCount} active · ${packUtil}% busy`);
+    set("packed", `${pk.ecomPacked} e-com · ${pk.b2bPacked} B2B`);
+    set("supplies", `${pk.supplies.cartons} cartons · ${pk.supplies.pallets} pallets`);
+    set("orders", `${wm.ordersShipped} shipped / ${wm.ordersPacked} packed / ${wm.ordersPicked} picked · cycle ${cycleAvg} · ${onTime} on time`);
+    set("backorders", `${boOpen} open · ${sim.bus.counters.supervisorInterventions} supervisor actions`);
+    set("channels", `E-com ${ch.ecom.orders} orders (${ch.ecom.lines} lines) · B2B ${ch.b2b.orders} (${ch.b2b.lines})`);
+    set("outbound", `A: ${ob.bayA.cagesLoaded} cages (${ob.bayA.parcelsInCage} parcels) · B: ${ob.bayB.palletsLoaded} pallets (${ob.bayB.cartonsOnPallet}/8) · ${ob.trucksDeparted} departed, ${ob.rolledOverCartons} rolled over`);
+
+    set("logCount", `(${sim.bus.counters.eventsTotal})`);
+    const logList = this.panel.querySelector(".fw_log_list");
+    if (logList && logList.closest("details").open) {
       const recent = sim.bus.recentEvents(12).reverse();
-      logListEl.innerHTML = recent.length
-        ? recent.map((e) => `<div><b>+${e.simTime.toFixed(0)}s</b> [${e.type}] ${e.actorId}: ${e.detail}</div>`).join("")
-        : "<div style='color:#64748b'>No events yet</div>";
+      const html = recent.length
+        ? recent.map((e) => `<p><b>+${e.simTime.toFixed(0)}s</b> ${e.type} · ${e.actorId}: ${e.detail}</p>`).join("")
+        : "<p class='fw_empty'>No events yet</p>";
+      if (html !== this.logHtml) logList.innerHTML = this.logHtml = html;
     }
+  }
+
+  // Writes a [data-k] display hook only when its value changed (display() runs every frame).
+  setStat(k, value) {
+    if (!this.statCache) { this.statCache = new Map(); this.statEls = new Map(); }
+    if (this.statCache.get(k) === value) return;
+    this.statCache.set(k, value);
+    let el = this.statEls.get(k);
+    if (!el) this.statEls.set(k, (el = this.panel.querySelector(k === "clock" ? ".fw_clock" : k === "logCount" ? "[data-log-count]" : `[data-k="${k}"]`)));
+    if (!el) return;
+    if (k === "waveBar") el.style.width = value + "%";
+    else el.textContent = value;
+  }
+
+  setTileState(k, state) {
+    const tile = this.panel.querySelector(`[data-tile="${k}"]`);
+    if (tile && tile.dataset.state !== state) tile.dataset.state = state;
   }
 
   getForkliftAgents() {

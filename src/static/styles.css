@@ -627,14 +627,55 @@ td {
   .fw_tools { max-width: 40vw; }
   .fw_tools > div { flex-wrap: wrap; }
 }
-.fw_tools { width: 230px; max-height: calc(100vh - 125px); overflow: auto; }
-.fw_inventory { padding: 9px; border-radius: 7px; background: #e8f3f2; line-height: 1.6; }
-.fw_inventory strong { color: #aa3623; }
-.fw_control { display: flex; flex-wrap: wrap; gap: 4px; margin: 5px 0; }
-.fw_control button, .fw_control select { background: white; border-radius: 5px; border: 1px solid #b6d0ce; }
-.fw_tools output { margin-top: 7px; }
-.fw_clock { font-variant-numeric: tabular-nums; font-size: 11px; }
-.fw_tools canvas { width: 128px; }
+.fw_tools { width: 252px; max-height: calc(100vh - 125px); overflow: auto; }
+.fw_tools output { margin: 0 0 6px; }
+.fw_tools output:empty { display: none; }
+
+/* Run card: clock, controls, wave progress, headline tiles */
+.fw_run { padding: 9px; border-radius: 9px; background: #eef5f4; }
+.fw_run header { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.fw_clock { font: 600 11px "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; color: #35566b; }
+.fw_chip { padding: 1px 6px; border-radius: 9px; background: #fbe9e4; color: #9a3a26; font-size: 10px; white-space: nowrap; cursor: help; }
+.fw_control { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 7px 0; }
+.fw_control button { padding: 6px 4px; background: white; border: 1px solid #b6d0ce; }
+.fw_control .fw_primary { background: var(--accent); border-color: var(--accent); color: white; }
+.fw_control label { display: flex; flex-direction: column; gap: 1px; font-size: 10px; color: #5b7486; }
+.fw_control select { padding: 3px; font-size: 12px; border-radius: 5px; border: 1px solid #b6d0ce; background: white; color: var(--ink); }
+.fw_wave p { display: flex; justify-content: space-between; margin: 0; }
+.fw_wave span:first-child { color: #5b7486; }
+.fw_bar { display: block; height: 5px; margin: 4px 0 3px; border-radius: 3px; background: #cde0de; overflow: hidden; }
+.fw_bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+.fw_wave small { display: block; color: #5b7486; font-size: 10.5px; }
+.fw_stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 8px; }
+.fw_tile { display: flex; flex-direction: column; padding: 5px 6px; border-radius: 7px; background: white; cursor: help; min-width: 0; }
+.fw_tile b { font-size: 15px; line-height: 1.2; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
+.fw_tile span { font-size: 10px; color: #5b7486; line-height: 1.2; }
+.fw_tile[data-state=warn] b { color: #b45309; }
+.fw_tile[data-state=alert] { background: #fdecec; }
+.fw_tile[data-state=alert] b { color: #c62828; }
+
+/* Collapsible detail sections */
+.fw_sec > summary { display: flex; justify-content: space-between; list-style: none; }
+.fw_sec > summary::-webkit-details-marker { display: none; }
+.fw_sec > summary::after { content: "+"; color: #7b93a3; font-weight: 400; }
+.fw_sec[open] > summary::after { content: "–"; }
+.fw_sec dl { display: grid; grid-template-columns: 74px 1fr; gap: 3px 8px; margin: 6px 0 2px; line-height: 1.35; }
+.fw_sec dt { color: #5b7486; cursor: help; }
+.fw_sec dt em { display: block; font-style: normal; font-size: 9.5px; color: #9a3a26; }
+.fw_sec dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.fw_more .fw_row { display: flex; gap: 5px; margin: 6px 0; }
+.fw_more details summary { font-weight: 500; border-top: 0; }
+.fw_params_list, .fw_log_list { max-height: 160px; overflow-y: auto; font-size: 11px; line-height: 1.35; }
+.fw_params_list p { display: flex; align-items: baseline; gap: 5px; margin: 0; padding: 2px 0; border-bottom: 1px solid #edf2f5; cursor: help; }
+.fw_params_list p span { flex: 1; min-width: 0; }
+.fw_params_list p b { font-weight: 600; white-space: nowrap; }
+.fw_params_list .fw_legend_note { display: block; border: 0; color: #5b7486; cursor: default; }
+.fw_grade { display: inline-block; min-width: 16px; padding: 0 3px; border-radius: 3px; color: white; font: 700 10px "Segoe UI", sans-serif; text-align: center; }
+.fw_grade.a { background: #047857; } .fw_grade.b { background: #b45309; } .fw_grade.bm { background: #d97706; } .fw_grade.c { background: #475569; }
+.fw_log_list { font-family: Consolas, monospace; }
+.fw_log_list p { margin: 0; padding: 2px 0; border-bottom: 1px solid #edf2f5; overflow-wrap: anywhere; }
+.fw_log_list .fw_empty { color: #64748b; border: 0; }
+.fw_tools canvas { width: 190px; margin-top: 4px; }
 .footwear #DepotInfo .footwear_legend .modes button { padding: 5px 6px; }
 .fw_tools.compact > :not(form) { display: none; }
 .fw_tools.compact form { margin-bottom: 0; }
@@ -646,7 +687,6 @@ td {
 .fw_sup_params { display: flex; flex-direction: column; gap: 4px; margin: 4px 0; font-size: 11px; }
 .fw_sup_params label { display: flex; align-items: center; gap: 4px; }
 .fw_sup_params input[type="range"] { flex: 1; width: auto; padding: 0; }
-.fw_log_list > div { border-bottom: 1px solid #edf2f5; padding: 2px 0; overflow-wrap: anywhere; }
 @media (max-width: 700px) {
   .fw_tools { top: 94px; max-height: calc(100vh - 220px); }
   .fw_control, .fw_tools form { flex-wrap: wrap; }
