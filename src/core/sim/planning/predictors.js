@@ -190,7 +190,9 @@ function makeRulePredictor(params, tuning = {}) {
 // (speedSd * visit mean handling)^2 to the in-aisle variance (the correlation between them is dropped).
 // Each remaining visit becomes { entry E ~ N(eMean, eVar), inside duration D ~ N(dMean, dVar) }, E and D
 // independent (the stops before and inside the aisle are different draws).
-const defaultProjectionTuning = Object.freeze({ setupSd: 18, speedSd: null, gridN: 64 });
+// floorAtNow: the L2 floor above. It is a heuristic: a delayed or paper confirmation arrives only at aisle
+// exit and an unrecorded move never arrives, so "no scan" can also mean "picked, not yet confirmed".
+const defaultProjectionTuning = Object.freeze({ setupSd: 18, speedSd: null, gridN: 64, floorAtNow: true });
 // Gauss-Hermite nodes and weights for E[f(Z)], Z ~ N(0,1), 5 points.
 const GH_X = [-2.8569700138728, -1.3556261799742, 0, 1.3556261799742, 2.8569700138728];
 const GH_W = [0.0112574113277, 0.2220759220056, 0.5333333333333, 0.2220759220056, 0.0112574113277];
@@ -201,7 +203,7 @@ function projectPeer(peer, obs, params, tu) {
   const speedSd = tu.speedSd == null ? (params.pickerSpeedSd || 0) : tu.speedSd;
   const ls = L2 ? lastScan(peer) : null;
   const out = [];
-  let clock, varAcc, cumH = 0, floored = !L2, startVisit, startOrder;
+  let clock, varAcc, cumH = 0, floored = !(L2 && tu.floorAtNow), startVisit, startOrder;
   if (ls) {
     clock = ls.t; varAcc = 0; startVisit = ls.visitIdx; startOrder = ls.order + 1;
   } else {

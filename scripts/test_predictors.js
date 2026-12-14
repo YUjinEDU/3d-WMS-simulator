@@ -151,6 +151,56 @@ let conflictM1;
   console.log("monotone in the gap between planned presences (both sides, L1 and L2, return and opposing traverse)  ok");
 }
 
+// Whole sweep, overlap included: as the peer's plan slides from far past to far future of the focal
+// arrival, each predictor's wait rises to one peak and then only falls (single-peaked).
+{
+  const a = 1000;
+  const specP = [{ z: 35, dir: -1, mode: "traverse", xs: [7, 13] }];
+  const base = plan(specP, 0).visits[0];
+  for (const vf of [focal(35, "return", 1, a, 30), focal(35, "traverse", 1, a, 30)]) {
+    for (const level of ["L1", "L2"]) {
+      const seq = [[], []];
+      for (let e = a - 500; e <= a + 500; e += 2) {
+        const w = both(obsOf([peer(specP, e - base.arrivalTime)], a - 600, level), vf);
+        w.forEach(checkWait);
+        seq[0].push(w[0]); seq[1].push(w[1]);
+      }
+      seq.forEach((ws, m) => {
+        let fell = false;
+        for (let i = 1; i < ws.length; i++) {
+          if (ws[i] < ws[i - 1] - 1e-9) fell = true;
+          else if (fell && ws[i] > ws[i - 1] + 1e-9) assert.fail(`M${m + 1} ${level} not single-peaked at step ${i}`);
+        }
+        assert(Math.max(...ws) > 1, `M${m + 1} sweep never conflicts`);
+      });
+    }
+  }
+  console.log("single peak over the full sweep, overlap included (M1 and M2, L1 and L2)  ok");
+}
+
+// M2 against the closed form for one blocker with entry spread and (almost) fixed inside duration:
+// interruptions off and no speed spread, E ~ N(mu, s), D = dMean:
+// E[W] = (mu' + D)[Phi(-mu'/s) - Phi((-D - mu')/s)] + s[phi((-D - mu')/s) - phi(-mu'/s)], mu' = mu - a.
+{
+  const prm = { ...params, enabled: false };
+  const m2 = makeProjectionPredictor(prm, { speedSd: 0, setupSd: 25 });
+  const nom = (st) => expectedHandlingSec(st, prm).mean;
+  const specP = [{ z: 45, dir: 1, mode: "traverse", xs: [6, 12] }];
+  const pl = propagateCandidate(candidate(specP), { startTime: 0, setupSec: 0, speed: V, classify, handlingTime: nom });
+  const u = pl.visits[0], D = u.plannedExitTime - u.arrivalTime, s = 25;
+  const pr = { pickerId: "Q", tripId: "T", dispatchTime: 0, plannedSetupSec: 0, visits: pl.visits, stopCount: 2 };
+  const phi = (z) => Math.exp(-z * z / 2) / Math.sqrt(2 * Math.PI);
+  let worst = 0;
+  for (const off of [-40, -20, 0, 10, 25, 40]) {
+    const a = u.arrivalTime + off, mu = u.arrivalTime - a;
+    const exact = (mu + D) * (_internals.Phi(-mu / s) - _internals.Phi((-D - mu) / s)) + s * (phi((-D - mu) / s) - phi(-mu / s));
+    const got = m2(obsOf([pr], 0, "L1"))(focal(45, "return", 1, a));
+    worst = Math.max(worst, Math.abs(got - exact));
+    assert(Math.abs(got - exact) < 0.03 * D, `closed form at offset ${off}: ${got} vs ${exact}`);
+  }
+  console.log(`M2 vs closed form, one blocker with entry sd 25 s, inside ${D.toFixed(1)} s: max abs error ${worst.toFixed(2)} s  ok`);
+}
+
 // ----------------------------------------------------------------------- 6. L2 lag of 120 s
 {
   const spec = [{ z: 15, dir: 1, mode: "traverse", xs: [5, 10] }, { z: 40, dir: -1, mode: "traverse", xs: [8, 16] }];

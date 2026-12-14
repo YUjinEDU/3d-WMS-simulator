@@ -6,7 +6,8 @@ two mutants in `scripts/mutation/run_mutations.js` (suite `test_predictors`). No
 Commits on branch `YUjinEDU/predictors`:
 - `3f75fa4` Add the M1 rule and M2 projection waiting-time predictors
 - `236ebbb` Test the predictors, wire them into verify.sh, add two mutants
-- this report
+- `4185215` Report for the M1 and M2 waiting-time predictors
+- the follow-up commit: single-peak sweep, closed-form check, `floorAtNow` switch, report additions
 
 ## Interface
 
@@ -25,6 +26,7 @@ overridable; defaults are sensible and untuned:
 | M2 | `setupSd` (spread of the peer's real setup around `plannedSetupSec`) | 18 s (sd of triangular(60, 110, 150)) |
 | M2 | `speedSd` (per-picker speed factor sd) | `params.pickerSpeedSd` (0.10) |
 | M2 | `gridN` (trapezoid intervals) | 64 |
+| M2 | `floorAtNow` (L2 floor, a heuristic, see below) | true |
 
 ### Observation fields read (also in the file header)
 
@@ -76,7 +78,7 @@ Analytic vs Monte Carlo of `samplePickComponents` (400k draws per row, seeded LC
 | interruptions off | 1.75 | 1 | 16.336 | 16.339 | -0.02% | 6.78 | 6.80 | -0.24% |
 
 Test thresholds: mean within 2%, variance within 5%. The interruption tail is 5.5 s of the 20.6 s mean and
-about 98% of the variance (sd about 22 s per stop): the mode-based sum (13.3 s at mid level) understates the
+about 98% of the variance (sd about 22 s per stop): the mode-based sum (13.2 s at mid level) understates the
 mean by about 35%.
 
 ### Shared geometry: planned time of a stop inside a visit
@@ -113,9 +115,13 @@ whole plan.
 - Inside a visit: deterministic walk legs at `walkSpeed` plus each remaining stop's `expectedHandlingSec`
   mean and variance (normal approximation of the sum).
 - Between visits: the plan's own corridor time `next.arrivalTime - prev.plannedExitTime` (deterministic).
-- Floor at `now` (L2 only): the first unconfirmed stop is not done by `now`, so if its projected completion
-  is earlier, the rest of the plan is shifted to make it `now` (inside the aisle if the peer is in its anchor
-  visit, else the next entry moves).
+- Floor at `now` (L2 only, `tuning.floorAtNow`, default on): the first unconfirmed stop is taken as not done
+  by `now`, so if its projected completion is earlier, the rest of the plan is shifted to make it `now`
+  (inside the aisle if the peer is in its anchor visit, else the next entry moves). This is a heuristic:
+  delayed and paper confirmations reach the WMS only when the picker leaves the aisle, and an unrecorded
+  move never does, so "no scan" can mean "picked, not yet confirmed". A delayed-confirm peer is then pinned
+  at its first unconfirmed stop and looks late by up to its in-aisle time, which biases M2 at L2 against
+  M2 at L1; since the study compares levels, run the L2 arm with the floor both on and off or state it.
 - Speed factor: a persistent multiplier, so its spread grows linearly with handling since the anchor:
   `(speedSd · cumulative mean handling)²` is added to the entry variance and `(speedSd · visit handling)²` to
   the in-aisle variance; the correlation between those two is dropped.
@@ -139,11 +145,22 @@ Approximations, all stated: normal sums for a right-skewed handling time; 5-node
 tail of a single long interruption is coarse); independence of blockers and of `E` and `D`; `max` of
 blockers instead of a busy period (see below); peers' own waits are zero in the projection (no peer-peer
 interaction); walking at nominal speed with no crowd slowdown; absence of a scan used only through the
-floor at `now`, and not at all at L1.
+floor at `now`, and not at all at L1; **the focal arrival time is treated as exact**, although it carries
+the same handling spread as a peer's (the engine passes a single planned arrival); the drop-off leg
+(`onUnloadLeg`, classified inside R:9 for every candidate) counts as an occupancy of that aisle in both
+predictors, although whether movement really occupies R:9 there is still unverified (design doc sec. 3):
+the hook owner should confirm it or drop those visits from the peers' plans.
 
 **Behaviour that looks odd but is intended.** While a peer's planned presence overlaps the focal arrival,
-moving it earlier can raise M2's wait, because it becomes more likely to be in the aisle first. The
-monotonicity test therefore uses the gap between planned presences (non-overlapping windows), on both sides.
+moving it earlier can raise M2's wait, because it becomes more likely to be in the aisle first. So the
+monotonicity requirement is tested twice: non-increasing in the gap between planned presences (both
+sides), and over the full sweep from 500 s before to 500 s after, overlap included, each predictor's wait
+is single-peaked (rises to one peak, then only falls), at L1 and L2, for a return and a traverse focal visit.
+
+**Check of M2 with spread.** One blocker, interruptions off and no speed spread (so `D` is nearly fixed),
+entry sd 25 s: M2 is compared with the closed form
+`E[W] = (μ'+D)[Φ(-μ'/s) - Φ((-D-μ')/s)] + s[φ((-D-μ')/s) - φ(-μ'/s)]`, `μ' = E[entry] - a`, at six focal
+offsets; the largest error is 0.10 s on a 51.8 s occupancy (threshold 3%).
 
 ## Timing
 
@@ -166,6 +183,8 @@ no peers / peers in other aisles: 0 from both  ok
 certain conflicting occupant, remaining 58.9 s: M1 40.0 s, M2 59.1 s
 same-direction traverse occupant: M1 10.0 s (conflicting 40.0 s), M2 0 s
 monotone in the gap between planned presences (both sides, L1 and L2, return and opposing traverse)  ok
+single peak over the full sweep, overlap included (M1 and M2, L1 and L2)  ok
+M2 vs closed form, one blocker with entry sd 25 s, inside 51.8 s: max abs error 0.10 s  ok
 L2 scan 120 s behind plan: M1 lag 120.000 s, M2 entry shift of the next visit 120.000 s
   focal arriving 60 s after the planned exit: L1 M1 24.3 M2 2.5 | L2 M1 40.0 M2 25.1
   L1 unchanged by any scans field  ok
@@ -191,6 +210,9 @@ test_predictors 2/2
 ```
 
 1: M2 ignores the entry rule (every occupant blocks). 2: M1 ignores the L2 lag.
+
+`bash scripts/verify.sh` (no `--e2e`), with the new step "waiting-time predictors M1 and M2":
+`== RESULT: ALL PASS` (every step, including the webpack build and the collision gate).
 
 ## What the predictors cannot represent
 
