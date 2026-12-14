@@ -5,6 +5,7 @@
 //   W    an agent in a motion or wait phase stood still (no move, no turn) with no blockedReason > SILENT_SEC
 //   L    a forklift's body is inside an aisle whose lock it does not hold
 //   V    the two forklift footprints overlap
+//   O    a picker entered an aisle past a live waiter that queued for it earlier (fairness rule F)
 // Any finding fails the run; the script exits 1 if any run fails.
 //   LO   long occupancy wait (movementWatch.js): a picker or forklift queued for an aisle in which a picker is
 //        still working (picked within 120 s) for 600 s or more. Not a failure; listed with its duration and
@@ -63,6 +64,7 @@ function runOne(cfg) {
   for (const e of watch.silentEpisodes.slice(0, 5)) failures.push(`W ${e.agent} silent from ${e.at.toFixed(1)} s in ${e.phase} at (${e.x.toFixed(2)}, ${e.z.toFixed(2)})`);
   if (watch.silentEpisodes.length > 5) failures.push(`W ... ${watch.silentEpisodes.length} silent stops in all`);
   if (watch.lockViolationTicks) failures.push(`L ${watch.lockViolationTicks} ticks with a forklift in an aisle it does not lock, first: ${JSON.stringify(watch.lockViolations[0])}`);
+  if (watch.overtakes) failures.push(`O ${watch.overtakes} aisle entries past an earlier waiter, first: ${JSON.stringify(watch.overtakeExamples[0])}`);
   if (watch.gapViolationTicks) failures.push(`V ${watch.gapViolationTicks} ticks with overlapping forklifts, first: ${JSON.stringify(watch.gapViolations[0])}`);
   return {
     ...cfg, wallMs: Date.now() - t0, failures, occupancy,
@@ -122,22 +124,22 @@ if (process.argv[2] === "--worker") {
     const groups = new Map();
     for (const r of results) {
       const g = `${r.strategy}/${r.pickers}P/${r.hours}h`;
-      const e = groups.get(g) || { runs: 0, failed: 0, g1: 0, g1b: 0, g1f: 0, w: 0, l: 0, v: 0, silentMax: 0, lines: 0, wait: 0 };
+      const e = groups.get(g) || { runs: 0, failed: 0, g1: 0, g1b: 0, g1f: 0, w: 0, l: 0, v: 0, o: 0, silentMax: 0, lines: 0, wait: 0 };
       e.runs++;
       if (r.failures.length) e.failed++;
       for (const f of r.failures) {
         const id = f.split(" ")[0];
         if (id === "G1") e.g1++; else if (id === "G1b") e.g1b++; else if (id === "G1f") e.g1f++;
-        else if (id === "W") e.w++; else if (id === "L") e.l++; else if (id === "V") e.v++;
+        else if (id === "W") e.w++; else if (id === "L") e.l++; else if (id === "V") e.v++; else if (id === "O") e.o++;
       }
       e.silentMax = Math.max(e.silentMax, r.silentMax);
       e.lines += r.kpi.linesPerHour; e.wait += r.kpi.waitPct;
       groups.set(g, e);
     }
     console.log(`Liveness sweep: ${results.length} runs, ${jobs} jobs, ${((Date.now() - t0) / 1000).toFixed(0)} s wall`);
-    console.log("  config                     runs  failed   G1  G1b  G1f    W    L    V  silent max s  mean lines/h  mean wait %");
+    console.log("  config                     runs  failed   G1  G1b  G1f    W    L    V    O  silent max s  mean lines/h  mean wait %");
     for (const [g, e] of groups) {
-      console.log(`  ${g.padEnd(25)} ${String(e.runs).padStart(5)} ${String(e.failed).padStart(7)} ${[e.g1, e.g1b, e.g1f, e.w, e.l, e.v].map((v) => String(v).padStart(4)).join(" ")} ` +
+      console.log(`  ${g.padEnd(25)} ${String(e.runs).padStart(5)} ${String(e.failed).padStart(7)} ${[e.g1, e.g1b, e.g1f, e.w, e.l, e.v, e.o].map((v) => String(v).padStart(4)).join(" ")} ` +
         `${e.silentMax.toFixed(2).padStart(13)} ${(e.lines / e.runs).toFixed(1).padStart(13)} ${(e.wait / e.runs).toFixed(1).padStart(12)}`);
     }
     for (const r of failed) {
@@ -165,7 +167,7 @@ if (process.argv[2] === "--worker") {
     }
     const jsonOut = arg("json", null);
     if (jsonOut) fs.writeFileSync(jsonOut, JSON.stringify(results, null, 1));
-    console.log(failed.length ? `\n${failed.length} of ${results.length} runs failed` : `\nALL ${results.length} runs live: no G1, G1b, G1f, silent stop, unlocked aisle or forklift overlap`);
+    console.log(failed.length ? `\n${failed.length} of ${results.length} runs failed` : `\nALL ${results.length} runs live: no G1, G1b, G1f, silent stop, unlocked aisle, forklift overlap or overtake`);
     process.exitCode = failed.length ? 1 : (process.exitCode || 0);
   });
 }
