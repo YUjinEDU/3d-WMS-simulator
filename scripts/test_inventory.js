@@ -517,7 +517,16 @@ for (const [name, strategy] of Object.entries(data.strategies)) {
   assert.equal(simEnd + sim.stagingUnits + sim.trueInventory.kpi.picked, simInit + sim.trueInventory.kpi.received);
   const k = sim.getKpis();
   assert(k.completedTrips > 0 && k.wms.audit.eventsTotal > 0 && k.wms.audit.commandsTotal > 0);
-  assert(k.wms.inventoryAccuracy.locationAccuracyPct > 80 && k.wms.inventoryAccuracy.locationAccuracyPct <= 100);
+  const acc = k.wms.inventoryAccuracy;
+  assert(acc.locationAccuracyPct > 80 && acc.locationAccuracyPct <= 100);
+  // Record-level IRA (per SKU-location) must be counted per cell, independently of the bay roll-up.
+  let cells = 0, exact = 0;
+  for (const cs of sim.trueInventory.locations.values()) for (const c of cs) { cells++; if (sim.wms.getSystemQty(c) === c.qty) exact++; }
+  assert.equal(acc.totalRecords, cells, "one IRA record per SKU-location cell");
+  assert.equal(acc.driftRecords, cells - exact, "record drift counts mismatching cells");
+  assert(acc.driftRecords > 0, "realism on: phantom stock must create record-level drift");
+  assert(acc.driftRecords >= acc.driftBins, "every drifting bay contains at least one drifting record");
+  assert(acc.recordAccuracyPct > acc.locationAccuracyPct, "record IRA is finer than the bay roll-up");
   assert(k.wms.ordersPacked <= k.wms.ordersPicked, "ordersPacked must not exceed ordersPicked");
   assert(k.wms.ordersShipped <= k.wms.ordersPacked, "ordersShipped must not exceed ordersPacked");
   console.log(
