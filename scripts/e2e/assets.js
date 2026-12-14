@@ -62,6 +62,21 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     console.log("draw calls per asset (renderer.info.render.calls, asset alone, no floor):", JSON.stringify(calls));
     console.log("gallery overview draw calls:", total, await ev("JSON.stringify(__assets.renderer.info.render)"));
     console.log("order picker dims:", await ev("JSON.stringify(__assets.dims.orderPicker)"));
+    const env = await ev("__assets.measureOrderPicker()");
+    console.log("order picker measured (Box3, bare):", JSON.stringify(env));
+    assert.ok(env.width <= 1.0 + 1e-6, "order picker wider than 1.0 m");
+    assert.ok(env.forkTopRaised > 4.42, "forks do not reach the level-4 beam");
+    console.log("bare draw calls:", JSON.stringify(await ev("__assets.bareCalls()")));
+    // CAD dock positions must match the doors the real scene built (building.js names them dock-A/B/C)
+    const docks = await ev(`JSON.stringify(__assets.dockPositions.map(d => {
+      const m = __wms.scene.getObjectByName('dock-' + d.letter);
+      return { letter: d.letter, z: d.z, x: d.x, sceneZ: m && m.position.z, sceneX: m && m.position.x };
+    }))`);
+    console.log("docks:", docks);
+    for (const d of JSON.parse(docks)) {
+      assert.ok(d.sceneZ !== undefined && Math.abs(d.z - d.sceneZ) < 1e-3, "dock z mismatch " + d.letter);
+      assert.ok(Math.abs(d.x - d.sceneX) < 0.2, "dock x mismatch " + d.letter);
+    }
     console.log("errors:", errors.length ? errors : "none");
     assert.equal(errors.length, 0, "console errors");
     console.log("OK");

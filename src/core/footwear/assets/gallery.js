@@ -3,7 +3,7 @@
 // involved). Lighting copies FootwearSimulator.addLights(). Test handle: window.__assets.
 // Gallery time runs as a time-lapse (TIME_LAPSE x real time) so slow real-pace cycles are visible.
 import {
-  Color, DirectionalLight, Fog, Group, HemisphereLight, Mesh, MeshLambertMaterial, Object3D, PCFSoftShadowMap,
+  Box3, Color, DirectionalLight, Fog, Group, HemisphereLight, Mesh, MeshLambertMaterial, Object3D, PCFSoftShadowMap,
   PerspectiveCamera, PlaneBufferGeometry, Scene, Vector3, WebGLRenderer,
 } from "three";
 import { OrbitControls } from "../../../lib/OrbitControls.js";
@@ -14,7 +14,7 @@ import {
   C, Kit, makeOrderPicker, makeCaseLoad, orderPickerLiftForLevel, ORDER_PICKER, makeCounterbalanceForklift, makeElectricPalletJack,
   makeTrailer, makeRollCage, makeStagingLanes, makePalletBuild, makeStretchWrap, makeDockLeveller, dockPositions,
   alignTrailerToDock, alignLevellerToDock, makeInboundStaging, makeQcTable, makeReceivingDesk, makeLpnTag,
-  makeEcomPackStation, makeB2BCartonStation,
+  makeEcomPackStation, makeB2BCartonStation, meshCount,
 } from "./index";
 
 const TIME_LAPSE = 1; // pose functions below already compress real-pace cycles into a few seconds
@@ -155,7 +155,6 @@ function exhibits(cad) {
     g.add(desk.group);
     const inspector = createHumanPicker(2);
     qc.anchor.add(inspector.group);
-    inspector.group.rotation.y = Math.PI / 2;
     const tag = makeLpnTag("LPN4210000");
     tag.position.set(st.spotLocal(0, 0).x, 2.1, st.spotLocal(0, 0).z);
     g.add(tag);
@@ -275,7 +274,7 @@ export default function startGallery(sim) {
   function pose(dt) {
     for (const it of items) {
       it.pose(t, dt);
-      if (it.api && it.api.update) it.api.update(dt);
+      if (it.api && it.api.update) it.api.update(dt, dt);
     }
   }
   function render() {
@@ -325,6 +324,27 @@ export default function startGallery(sim) {
       return r.calls;
     },
     dims: { orderPicker: ORDER_PICKER },
+    dockPositions: dockPositions(cad),
+    // measured envelope of a bare order picker (no operator, no load), lowered and fully raised
+    measureOrderPicker() {
+      const op = makeOrderPicker({ operator: false });
+      const box = new Box3().setFromObject(op.group);
+      const lowered = { width: box.max.x - box.min.x, length: box.max.z - box.min.z, height: box.max.y };
+      op.setLift(ORDER_PICKER.maxLift);
+      const raised = new Box3().setFromObject(op.group);
+      return { ...lowered, raisedHeight: raised.max.y, forkTopRaised: ORDER_PICKER.forkTopLowered + ORDER_PICKER.maxLift };
+    },
+    // meshes (= draw calls) of each asset alone, without operator, load, mock aisle or wall
+    bareCalls() {
+      const n = (o) => meshCount(o.group || o);
+      return {
+        orderPicker: n(makeOrderPicker({ operator: false })), forklift: n(makeCounterbalanceForklift({ operator: false })),
+        palletJack: n(makeElectricPalletJack()), semiTrailer: n(makeTrailer({ type: "semi" })), boxTruck: n(makeTrailer({ type: "box" })),
+        rollCage: n(makeRollCage()), stagingLanes: n(makeStagingLanes()), palletBuild: n(makePalletBuild()),
+        stretchWrap: n(makeStretchWrap()), dockLeveller: n(makeDockLeveller()), inboundStaging: n(makeInboundStaging()),
+        qcTable: n(makeQcTable()), receivingDesk: n(makeReceivingDesk()), ecomStation: n(makeEcomPackStation()), b2bStation: n(makeB2BCartonStation()),
+      };
+    },
   };
   window.__assets = api;
   return api;

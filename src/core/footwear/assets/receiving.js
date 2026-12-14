@@ -54,7 +54,11 @@ export function makeInboundStaging({ lanes = 3, positions = 5, laneWidth = 1.5, 
   const loads = Array.from({ length: cap }, () => ({ h: 0.6 + r() * 0.9, mixed: r() < 0.35, color: [0xb88b58, 0xa77b4f, 0xc49a6c, 0xd1b089][Math.floor(r() * 4)] }));
   const counts = new Array(lanes).fill(0);
 
+  let synced = "";
   function sync() {
+    const key = counts.join(",");
+    if (key === synced) return; // tag geometry is rebuilt only when the pallet counts change
+    synced = key;
     let p = 0, c = 0;
     const q = new QuadKit();
     for (let lane = 0; lane < lanes; lane++) {
@@ -135,8 +139,9 @@ export function makeQcTable() {
   k.box(0.6, 0.3, 0.4, -0.5, 0.39, 0, C.red);
   k.box(0.6, 0.3, 0.4, 0.3, 0.39, 0, C.green);
   group.add(k.mesh());
-  const anchor = new Group(); // stand point for an inspector figure (faces -z towards the table)
+  const anchor = new Group(); // inspector stand point; pre-rotated so a human.js figure (+x forward) faces the table (-z)
   anchor.position.set(0, 0, 0.75);
+  anchor.rotation.y = Math.PI / 2;
   group.add(anchor);
   return { group, anchor, update() {} };
 }
@@ -175,8 +180,9 @@ export function makeReceivingDesk() {
   k.box(0.46, 0.07, 0.45, 0.1, 0.48, 0.6, C.charcoal);
   k.box(0.44, 0.5, 0.06, 0.1, 0.78, 0.82, C.charcoal);
   group.add(k.mesh());
-  const anchor = new Group(); // seated clerk position
+  const anchor = new Group(); // seated clerk position, pre-rotated like the other anchors (figure faces -z)
   anchor.position.set(0.1, 0, 0.55);
+  anchor.rotation.y = Math.PI / 2;
   group.add(anchor);
   return { group, anchor, update() {} };
 }

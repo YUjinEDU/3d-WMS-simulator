@@ -223,11 +223,11 @@ export function makeStretchWrap({ width = 1.22, depth = 1.02, height = 1.8, base
     setHeight(h) { height = h; api.setProgress(progress); },
     play() { t = 0; running = true; api.setProgress(0); },
     stop() { running = false; },
-    update(dt) {
+    update(dt, realDt = dt) { // progress follows sim time; the table spin is cosmetic (wall clock, no aliasing)
       if (!running) return;
       t += dt;
       api.setProgress(t / duration);
-      load.rotation.y += dt * (STRETCH_WRAP.rpm / 60) * Math.PI * 2;
+      load.rotation.y += realDt * (STRETCH_WRAP.rpm / 60) * Math.PI * 2;
       film.rotation.y = load.rotation.y;
       if (t >= duration) { running = false; load.rotation.y = film.rotation.y = 0; }
     },

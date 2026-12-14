@@ -25,9 +25,9 @@ function makeBeacon(parent, x, y, z) {
     mesh,
     set(v) { on = !!v; if (!on) material.color.setHex(0x6b4a00); },
     get on() { return on; },
-    update(dt) {
+    update(realDt) { // wall-clock dt: a strobe must not alias at 20x / 60x sim speed
       if (!on) return;
-      t += dt;
+      t += realDt;
       material.color.setHex(Math.sin(t * Math.PI * 2 * 1.6) > 0 ? 0xffb000 : 0x7a4f00); // ~1.6 Hz flash
     },
   };
@@ -71,6 +71,16 @@ function mastRails(k, { x, z, h, y0 = 0.05, w = 0.09, d = 0.13, color = C.charco
   }
 }
 
+// Illustrative speeds (typical spec-sheet class values) for pacing setLift / setForkHeight / travel in the
+// sim; setters are instantaneous, so move towards a target with approach() at simulated dt.
+export const VEHICLE_SPEEDS = {
+  orderPicker: { travel: 2.5, travelElevated: 0.7, lift: 0.35, lower: 0.45 },  // m/s
+  forklift: { travel: 3.0, travelLoaded: 2.2, lift: 0.45, lower: 0.5 },
+  palletJack: { travel: 1.5, travelLoaded: 1.3, liftTime: 2.0 },               // liftTime: s for full 12 cm
+};
+export const approach = (current, target, rate, dt) =>
+  current < target ? Math.min(target, current + rate * dt) : Math.max(target, current - rate * dt);
+
 // ---------------------------------------------------------------------------------------------
 // 1. Narrow-aisle man-up order picker / stock picker
 // ---------------------------------------------------------------------------------------------
@@ -109,15 +119,15 @@ export function makeOrderPicker({ operator = true, variant = 0 } = {}) {
   b.box(W, 0.06, 0.08, 0, 0.05, 1.3, C.rubber);                     // rear bumper strip
   for (const sx of [-1, 1]) {
     b.box(0.14, 0.11, 1.55, sx * 0.43, 0.075, -0.97, C.yellowDark); // base legs (outriggers)
-    b.box(0.15, 0.02, 1.4, sx * 0.43, 0.14, -0.93, C.black);         // leg top stripe
-    b.box(0.16, 0.06, 0.08, sx * 0.43, 0.06, -1.76, C.black);        // toe
+    b.box(0.13, 0.02, 1.4, sx * 0.43, 0.14, -0.93, C.black);         // leg top stripe
+    b.box(0.14, 0.06, 0.08, sx * 0.43, 0.06, -1.76, C.black);        // toe
     for (const z of [-1.55, -0.62]) b.wheel(0.055, 0.07, sx * 0.43, 0.055, z, 0x2b6cb0, C.galvDark); // poly load wheels
   }
   b.wheel(0.18, 0.12, 0, 0.18, 0.95, C.rubber, C.galv);             // drive wheel (under the cover)
   mastRails(b, { x: 0.39, z: 0.3, h: 3.1, color: C.charcoal });     // outer mast channel
   b.box(0.06, 2.6, 0.06, 0.3, 1.6, 0.36, C.black);                  // hose / cable track
   // floor-level hazard chevrons on the power-unit corners
-  for (const sx of [-1, 1]) b.box(0.02, 0.5, 0.3, sx * (hw + 0.005), 0.55, 1.1, C.black);
+  for (const sx of [-1, 1]) b.box(0.02, 0.5, 0.3, sx * (hw - 0.012), 0.55, 1.1, C.black); // inside the 1.0 m envelope
   const base = b.mesh();
   group.add(base);
 
@@ -202,8 +212,8 @@ export function makeOrderPicker({ operator = true, variant = 0 } = {}) {
     get load() { return load; },
     setDriving(v) { speed = v; spot.visible = Math.abs(v) > 0.05; },
     setBeacon(on) { beacon.set(on); },
-    update(dt) {
-      beacon.update(dt);
+    update(dt, realDt = dt) {
+      beacon.update(realDt);
       if (human && Math.abs(speed) < 0.05) human.updatePose({ mode: "idle" });
     },
   };
@@ -226,8 +236,8 @@ export function makeCaseLoad({ cases = 4 } = {}) {
   let n = 0;
   for (let i = 0; i < cases; i++) {
     const layer = Math.floor(i / 2), row = i % 2;
-    // cases stand 0.787 wide x 0.47 deep x 0.416 high (layout.js LARGE_BOX)
-    setInstance(box, n++, 0, 0.144 + LARGE_BOX.h * (layer + 0.5), -0.3 + row * 0.6, LARGE_BOX.w, LARGE_BOX.h, LARGE_BOX.d, [0xb88b58, 0xa77b4f, 0xc49a6c][Math.floor(r() * 3)]);
+    // LARGE_BOX: 0.787 (d) across the 0.8 m pallet, 0.47 (w) along it, 0.416 high
+    setInstance(box, n++, 0, 0.144 + LARGE_BOX.h * (layer + 0.5), -0.3 + row * 0.6, LARGE_BOX.d, LARGE_BOX.h, LARGE_BOX.w, [0xb88b58, 0xa77b4f, 0xc49a6c][Math.floor(r() * 3)]);
   }
   commit(box, n);
   g.add(box);
@@ -370,10 +380,10 @@ export function makeCounterbalanceForklift({ operator = true, variant = 1 } = {}
     },
     setDriving(v) { speed = v; spot.visible = v < -0.05; },
     setBeacon(on) { beacon.set(on); },
-    update(dt) {
-      front.rotation.x -= (speed * dt) / F.frontWheelR;
-      rear.forEach((r) => { r.spin.rotation.x -= (speed * dt) / F.rearWheelR; });
-      beacon.update(dt);
+    update(dt, realDt = dt) { // wheel spin is cosmetic: wall clock, so it does not alias at 60x
+      front.rotation.x -= (speed * realDt) / F.frontWheelR;
+      rear.forEach((r) => { r.spin.rotation.x -= (speed * realDt) / F.rearWheelR; });
+      beacon.update(realDt);
     },
   };
   api.setForkHeight(0);
@@ -429,7 +439,7 @@ export function makeElectricPalletJack() {
   const drive = dk.mesh();
   steerPivot.add(drive);
   const arm = new Group();
-  arm.position.y = J.tillerPivot.y + 0.45;
+  arm.position.y = J.tillerPivot.y; // handle head ~1.2 m above the floor
   const ak = new Kit();
   ak.box(0.06, 0.9, 0.06, 0, 0.45, 0, C.black);
   ak.box(0.3, 0.12, 0.1, 0, 0.94, 0, C.charcoal);                    // handle head with butterfly controls
@@ -459,7 +469,7 @@ export function makeElectricPalletJack() {
     setSteer(a) { steerPivot.rotation.y = Math.max(-1.4, Math.min(1.4, a)); },
     setTillerTilt(a) { arm.rotation.x = a; },
     setDriving(v) { speed = v; },
-    update(dt) { drive.rotation.x -= (speed * dt) / 0.115; },
+    update(dt, realDt = dt) { drive.rotation.x -= (speed * realDt) / 0.115; },
   };
   return api;
 }
@@ -582,7 +592,7 @@ export function makeTrailer({ type = "semi", tractor = true, seed = 5 } = {}) {
   function sync() {
     for (let i = 0; i < count; i++) {
       const p = slotLocal(i), ld = loads[i];
-      setInstance(palletMesh, i, p.x, p.y, p.z, 1, 1, 1, 0xffffff, Math.PI / 2);
+      setInstance(palletMesh, i, p.x, p.y, p.z, 1, 1, 1, 0xffffff); // 1.2 m across, 1.0 m along the slot
       setInstance(cargoMesh, i, p.x, 0.144 + ld.h / 2, p.z, 1.16, ld.h, 0.96, ld.color);
       setInstance(wrapMesh, i, p.x, 0.144 + ld.h / 2, p.z, 1.2, ld.h + 0.03, 1.0, 0xffffff);
     }
