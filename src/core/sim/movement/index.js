@@ -104,8 +104,17 @@ class Movement {
       if (vehicle || b.vehicle) {
         const safe = 1.75 + .28 + CLEARANCE;
         if (vehicle && d < safe && old > .01) alarm = true;
-        if (d < 6) speed = Math.min(speed, .72);
-        if (along > 0 && Math.abs(side) < safe && d < 7) {
+        // Fork overhang is longitudinal. Test the swept width through
+        // the current leg, including a walker entering before the rear clears.
+        const strip = .5 + .28 + CLEARANCE;
+        const lateralSpeed = b.vz*ux - b.vx*uz;
+        const look = Math.min(HORIZON, (distance+1.3)/pace, (along+1.3)/Math.max(.01,relative));
+        const enters = side*lateralSpeed < 0 && Math.abs(side)-Math.abs(lateralSpeed)*look < strip;
+        const conflict = along > 0 && (vehicle
+          ? along < distance+safe && (Math.abs(side) < strip || enters)
+          : Math.abs(side) < safe);
+        if (d < 6 && (!vehicle || conflict || d < safe)) speed = Math.min(speed, .72);
+        if (conflict && d < 7) {
           signal = true;
           if (vehicle || Math.hypot(b.vx,b.vz) > .01) speed = Math.min(speed, Math.max(0, (d-safe)*.75));
           if (!vehicle) lane = RIGHT * .52;

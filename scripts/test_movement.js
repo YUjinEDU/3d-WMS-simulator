@@ -96,6 +96,19 @@ for(let i=0;i<3;i++) motion.step({id:"FL",vehicle:true,x:0,z:0},[{id:"Q",x:2.5,z
 assert.equal(motion.alerts,1,"one beacon per incursion");
 console.log("parking, mutual exclusion, re-entry and beacon debounce passed");
 
+// Compare one cruise tick with workers inside the six-metre sensor radius.
+function cruisePast(x,z,vz=0) {
+  const id="FL-test";
+  motion.state(id).vx=2.4;
+  return motion.step({id,x:0,z:0,vehicle:true},[{id:"P",x,z,vx:0,vz}],{x:12,z:0},.25,2.4).travel;
+}
+const clear=cruisePast(10,0);
+assert.equal(cruisePast(-4,0),clear,"receding pedestrian behind the vehicle");
+assert.equal(cruisePast(3,5),clear,"stationary pedestrian clear of the path");
+assert.equal(cruisePast(4,2.15),clear,"fork length must not inflate vehicle width");
+assert(cruisePast(3,5,-1.5)<clear,"pedestrian approaching the driving lane");
+assert(cruisePast(5,0)<clear,"worker ahead in the driving lane");
+
 // Promotion must not steal an occupied table when service finishes out of order.
 grid.reset();
 for(const id of ["A","B","C","D","E"]) grid.enqueueShared("packing",id);
