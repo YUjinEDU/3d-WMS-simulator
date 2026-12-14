@@ -15,9 +15,10 @@ const suites = {
     [movement,"const RIGHT = 1","const RIGHT = -1"],
     [movement,"const PERSONAL_SPACE = .55","const PERSONAL_SPACE = .05"],
     [movement,"const PITCH = 1.18","const PITCH = 0"],
-    [routeStep,"const halfW = grid.corridorUsableHalfW || 0.87","const halfW = 0.55"],
+    ["sim/movement/rackClearance","const halfW = grid.corridorUsableHalfW || 0.87","const halfW = 0.55"],
     [movement,"if (b.offRoute && !a.inStaging) continue;","if (false) continue;"],
     [movement,"if (loadA !== loadB) return loadB > loadA;","if (false) return loadB > loadA;"],
+    ["sim/movement/rackClearance","const RACK_CLEARANCE_ENABLED = true;","const RACK_CLEARANCE_ENABLED = false;"],
   ],
   test_inventory: [
     [inv,"caseCapacity = 28","caseCapacity = 29"],

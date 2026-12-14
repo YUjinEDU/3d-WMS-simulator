@@ -208,3 +208,80 @@ console.log("table promotion and seed variation passed");
   assert(rEmpty.travel < rLoaded.travel, `Empty cart must yield to loaded cart (${rEmpty.travel.toFixed(3)} vs ${rLoaded.travel.toFixed(3)})`);
   console.log("corridor width/pocket, staging geometry, off-route isolation, and corner right-of-way passed");
 }
+
+// 4-hour, 6-picker full-warehouse rack clearance & in-aisle speed check (seed 9173).
+{
+  const { WarehouseSim, FIXED_DT, buildHeadlessLayout } = require("../src/core/sim");
+  const { buildRackFootprints, bodyRackOverlap, trolleyRackOverlap, TROLLEY_OFFSET } = require("../src/core/sim/movement/rackClearance");
+  const data = require("../data/footwear.json");
+  const { demand, waves, skus } = require("../data/waves.json");
+  const cad = require("../data/cad_layout.json");
+
+  const layout = buildHeadlessLayout(data, "CLASS-BASED", cad);
+  const racks = buildRackFootprints(layout.locs);
+  assert(racks.length >= 20, `Expected ground-level rack footprints, got ${racks.length}`);
+
+  const sim = new WarehouseSim({
+    locs: layout.locs,
+    refs: data.refs,
+    demand,
+    waves,
+    skus,
+    supportPoints: layout.supportPoints,
+    T: layout.T,
+    io: layout.io,
+    zone: layout.zone,
+    bounds: layout.bounds,
+    doorZs: layout.doorZs,
+    pickerCount: 6,
+    packStationCount: 4,
+    forkliftCount: 2,
+    realism: { enabled: true, seed: 9173 },
+  });
+
+  const steps = Math.round((4 * 3600) / FIXED_DT);
+  let bodyOverlaps = 0;
+  let trolleyOverlaps = 0;
+  const inAisleSpeeds = [];
+  const prevPhase = new Map();
+  const prevPos = new Map();
+
+  for (let t = 0; t < steps; t++) {
+    for (let i = 0; i < 6; i++) {
+      const p = sim.pickers[i];
+      prevPhase.set(p.id, p.phase);
+      prevPos.set(p.id, { x: p.x, z: p.z });
+    }
+    sim.step(FIXED_DT);
+    for (let i = 0; i < 6; i++) {
+      const p = sim.pickers[i];
+      if (!p.active) continue;
+      if (bodyRackOverlap(p.x, p.z, racks).pen > 1e-6) bodyOverlaps++;
+      const st = sim.traffic.motion.states.get(p.id);
+      const tr = st && st.trolley ? st.trolley : {
+        x: p.x + TROLLEY_OFFSET * Math.cos(-p.heading),
+        z: p.z + TROLLEY_OFFSET * Math.sin(-p.heading),
+        heading: -p.heading,
+      };
+      if (trolleyRackOverlap(tr.x, tr.z, tr.heading, racks).pen > 1e-6) trolleyOverlaps++;
+
+      if (p.phase === "travel" && prevPhase.get(p.id) === "travel" && !p.isBlocked) {
+        const cur = sim.traffic.classify(p.x, p.z);
+        if (cur.kind === "aisle") {
+          const prev = prevPos.get(p.id);
+          inAisleSpeeds.push(Math.hypot(p.x - prev.x, p.z - prev.z) / FIXED_DT);
+        }
+      }
+    }
+  }
+
+  assert.equal(bodyOverlaps, 0, `Expected 0 body-rack overlaps over 4h 6P run, got ${bodyOverlaps}`);
+  assert.equal(trolleyOverlaps, 0, `Expected 0 trolley-rack overlaps over 4h 6P run, got ${trolleyOverlaps}`);
+  assert(inAisleSpeeds.length > 1000, "Expected in-aisle travel samples");
+  inAisleSpeeds.sort((a, b) => a - b);
+  const meanAisle = inAisleSpeeds.reduce((a, b) => a + b, 0) / inAisleSpeeds.length;
+  const p50Aisle = inAisleSpeeds[Math.floor(inAisleSpeeds.length * 0.5)];
+  assert(meanAisle >= 0.80 && meanAisle <= 1.15, `Expected in-aisle mean speed in [0.80, 1.15] m/s, got ${meanAisle.toFixed(3)}`);
+  assert(p50Aisle >= 0.85 && p50Aisle <= 1.20, `Expected in-aisle p50 speed in [0.85, 1.20] m/s, got ${p50Aisle.toFixed(3)}`);
+  console.log(`4h 6P rack clearance passed (body=0, trolley=0, in-aisle mean=${meanAisle.toFixed(3)} p50=${p50Aisle.toFixed(3)} m/s)`);
+}

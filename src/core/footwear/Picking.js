@@ -450,17 +450,36 @@ export default class Picking {
       u.rig.position.set(rx, 0, rz);
       u.rig.rotation.y = rHeading;
 
-      // A short hand-carry spur leaves the trolley at a fixed world pose.
-      // Only transform the pose supplied by the simulation into rig space.
+      // Render the trolley strictly from the simulation-owned physical pose (interpolated
+      // between ticks), falling back to parked pose or nominal push offset before first step.
+      const mState = simCore.traffic && simCore.traffic.motion && simCore.traffic.motion.states
+        ? simCore.traffic.motion.states.get(sp.id)
+        : null;
+      const simTrolley = mState && mState.trolley ? mState.trolley : null;
+      const prevTrolley = mState && mState.prevTrolley ? mState.prevTrolley : null;
       const park = sp.phase === "to_staging" ? null : sp.park;
-      if (park) {
+      if (simTrolley) {
+        const interpTrolley = moving && prevTrolley && prevTrolley.parked === simTrolley.parked;
+        const tx = interpTrolley ? prevTrolley.x + (simTrolley.x - prevTrolley.x) * alpha : simTrolley.x;
+        const tz = interpTrolley ? prevTrolley.z + (simTrolley.z - prevTrolley.z) * alpha : simTrolley.z;
+        const dth = interpTrolley
+          ? Math.atan2(Math.sin(simTrolley.heading - prevTrolley.heading), Math.cos(simTrolley.heading - prevTrolley.heading))
+          : 0;
+        const th = interpTrolley ? prevTrolley.heading + dth * alpha : simTrolley.heading;
+        u.rig.updateMatrixWorld(true);
+        u.trolley.group.position.copy(u.rig.worldToLocal(tmpVec.set(tx, 0, tz)));
+        u.trolley.group.rotation.y = -th - rHeading;
+      } else if (park) {
         u.rig.updateMatrixWorld(true);
         u.trolley.group.position.copy(u.rig.worldToLocal(tmpVec.set(park.x, 0, park.z)));
         u.trolley.group.rotation.y = -park.heading - rHeading;
+      } else {
+        u.trolley.group.position.set(1.02, 0, 0);
+        u.trolley.group.rotation.y = 0;
       }
+
       if (sp.phase === "travel" || sp.phase === "queue_unload" || sp.phase === "to_staging") {
         u.human.group.position.set(0, 0, 0);
-        if (!park) u.trolley.group.position.set(1.02, 0, 0);
         u.parcel.visible = false;
         if (sp.isBlocked) {
           u.human.updatePose({ mode: "idle" });
@@ -475,7 +494,6 @@ export default class Picking {
           const side = this.shelfSideFor(u.rig, stop);
           const faceSign = side >= 0 ? -1 : 1;
           const stepCurve = Math.sin(Math.PI * Math.min(1, t / 0.85));
-          if (!park) u.trolley.group.position.set(1.02, 0, -faceSign * .36 * Math.min(1, t*4, (1-t)*4));
           u.human.group.position.z = faceSign * 0.22 * stepCurve;
           u.human.updatePose({ mode: "pick", reach: t, targetY: stop.slot.y, shelfSide: side });
           if (sp.pickedCurrent && u.grabFrom) {
@@ -490,12 +508,12 @@ export default class Picking {
         }
       } else if (sp.phase === "unload") {
         u.human.group.position.set(0, 0, 0);
-        u.trolley.group.position.set(1.02, 0, 0);
+        if (!simTrolley) u.trolley.group.position.set(1.02, 0, 0);
         u.parcel.visible = false;
         u.human.updatePose({ mode: "unload", unloadT: sp.elapsed * 0.9 });
       } else {
         u.human.group.position.set(0, 0, 0);
-        u.trolley.group.position.set(1.02, 0, 0);
+        if (!simTrolley) u.trolley.group.position.set(1.02, 0, 0);
         u.parcel.visible = false;
         u.human.updatePose({ mode: "idle" });
       }
