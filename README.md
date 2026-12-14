@@ -1,60 +1,32 @@
+# 3D WMS Simulator
 
-# VISUALISATION FOR SLOTTING IN LOGISTICS WAREHOUSES
+A browser-based 3D digital-twin style simulator of a footwear order-picking warehouse (three.js).
+The rack layout is calibrated to the CAD drawing that ships with a public order-picking dataset. Wave picking replays the real pick lines, and a synthetic inventory model drives picking, forklift replenishment and receiving.
 
+> **Data honesty.** Pick lines, waves, orders, locations and the rack layout come from the dataset.
+> Stock quantities are **synthetic**: the dataset has none, and the model assumes 1 pair per shoe box and 6 per case.
+> The packing/consolidation area, floor zones and props are **illustrative** additions that are not in the CAD drawing.
+> See `scripts/e2e/REPORT.md` for the full breakdown.
 
-## Introduction
-Three.js and pure vanilla js implementation for 3D warehouse stock management simulation
+## Features
+- Wave-batch picking with routing along the aisle graph and up to 27 items per trolley; several pickers at once.
+- Demand-driven SKU replenishment by forklift, aisle-batched trips, and batched receiving trucks.
+- Order consolidation and cartonisation at packing tables, then pallets to the shipping bays (illustrative).
+- Top view (`T`), follow camera (`V` cycles agents, `C` changes the camera), walk mode (`F`), and a mini-map.
+- Instanced rendering: tens of thousands of boxes at about 230 draw calls in the overview.
 
-![gradproj-intro](https://user-images.githubusercontent.com/15836972/149927006-438c0893-0551-406d-aa66-fe7c3391b8d4.png)
+## Run
+```bash
+npm install
+NODE_OPTIONS=--openssl-legacy-provider npm run build   # webpack 5 on Node >= 17
+npm start                                              # mock backend + static files on http://localhost:3001
+npm test                                               # synthetic inventory checks (add --all for all 9,707 waves)
+```
+The browser tests are in `scripts/e2e/` (`fw2.js`, `flow.js`; they need Chrome, set with `CHROME_PATH`).
 
-## Sample Screen
+## Data sources and credits
+- **Dataset:** R. Furlan de Assis, *Order Picking Dataset from a Warehouse of a Footwear Manufacturing Company*, Mendeley Data, V1, 2024. doi:[10.17632/pf2w725pw3.1](https://doi.org/10.17632/pf2w725pw3.1). Licensed **CC BY 4.0**. The files in `data/` are derived from it: `footwear.json` and `waves.json` come from the CSVs, `cad_layout.json` from `Full layout.dwg` via `scripts/extract_cad.py`.
+- **Original code base:** this project started as a fork of [confxsd/3d-warehouse-simulator](https://github.com/confxsd/3d-warehouse-simulator) ("Visualisation for slotting in logistics warehouses", by Serhat; `package.json` declares ISC). The original history is preserved, and its last upstream commit is tagged `upstream-confxsd`.
 
-![gradproj-sample-screen](https://user-images.githubusercontent.com/15836972/149926272-97679d9c-f9dc-4378-9ff0-323b7beac0d5.png)
-
-## Tech Stack
-
-<img width="509" alt="gradproj-stack" src="https://user-images.githubusercontent.com/15836972/149917893-0d1263c8-f4d0-4435-8bed-8fff743263aa.png">
-
-## High Level System Design
-
-![gradproj-system-design](https://user-images.githubusercontent.com/15836972/149917757-47a352ed-9380-4e9c-a85d-fa6e5cebc7a7.png)
-
-
-## Functionality list
-
-### General
-- Users can view stocks in 3D
-- Users can filter the view based on the popularity, weight, category of the products and out of stock products on the panel
-- Users can view the total amount of the product through the height of the object
-- Users can get the product information about stock items
-- Users can view the slotting and collecting activities as a heatmap for a period of time and for specified locations.
-- Users can view orders of the day after loading the stock.
-
-### Slotting
-- Users can load the stock using the panel input
-- Users can reload the stock anytime they want 
-
-### Routing
-- Users can initiate a routing on a stock view with existing items. In order to initiate the routing user can select the orders from a list shown in the panel.
-- Users can view the routing for a particular order
-- Users can also view the updated stock after collecting orders.
-
-### Replenishment
-- Users can view out of stock products (or products of which rate is below 10% ) 
-- Users can initiate a replenishment request on the existing stock view
-- Users can view the updated stock after replenishment.
-
-
-## App features
-- Communicates with another server to get information
-- Can load from DB (with the help of another server) or file
-- Can display in 3D
-- Has a panel to make requests
-- Has an info bar
-- Can display stock items as boxes
-- Can display stock items with their info
-
-### Extra Features 
-
-<img width="413" alt="gradproj-features" src="https://user-images.githubusercontent.com/15836972/149926486-7b8270b2-b649-4920-bbf9-842dd5420d4a.png">
-
+## License
+New code in this repository: ISC, following the original project's `package.json`. Derived data in `data/`: CC BY 4.0 (see above).
