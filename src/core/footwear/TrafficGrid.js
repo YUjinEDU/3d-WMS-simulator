@@ -35,6 +35,10 @@ const ROW_SECONDS = 3.0;
 const CLEAR_SECONDS = 4.0;
 // A refuge claim lapses this long after the picker last renewed it (it renews every tick it stands there).
 const REFUGE_CLAIM_SECONDS = 1.0;
+// A queued picker not seen waiting for or walking to its aisle for this long has left the queue (it was
+// re-sequenced, went on break or is stepping aside): 8 ticks, longer than any one-tick gap between the
+// give-way branch and the mouth check.
+const QUEUE_GRACE = 2.0;
 const isVehicleId = (id) => typeof id === "string" && id.startsWith("FL");
 // Deterministic per-picker lateral lane preferences in wide corridors & open zones (m)
 // so pickers spread naturally rather than riding a single centre rail.
@@ -97,6 +101,7 @@ class TrafficGrid {
     this.agentCurrentCell = new Map(); // agentId -> cellKey
     this.agentAisle = new Map(); // agentId -> { aisleId, cz }
     this.agentQueuedAisle = new Map(); // agentId -> aisleId (O(1) queue cleanup)
+    this.queueSeen = new Map(); // agentId -> sim time it last waited for / approached its queued aisle
     this.aisles = new Map(); // aisleId -> { pickers: Set, dir: -1|0|1, mode: "idle"|"traverse"|"uturn", forklift: null|id, forkliftWaiters: Set }
     this.tables = new Map();
     this.packTables = Array.from({length:3}, (_,i) => ({x:this.zone.x0+1.6+i*2.6, z:this.zone.z0+1.2}));
@@ -289,6 +294,55 @@ class TrafficGrid {
       if (qi >= 0) a.pickerQueue.splice(qi, 1);
     }
     this.agentQueuedAisle.delete(agentId);
+    this.queueSeen.delete(agentId);
+  }
+
+  // Aisle entry fairness (rule F, docs/movement-behaviour.md). Every picker waiting for an aisle, at its
+  // mouth (tryStepPicker) or in a rack-end pocket (routeStep give-way), is in that aisle's pickerQueue in
+  // arrival order. It stays a member while it keeps waiting for or walking to that aisle (noteAisleWaiter /
+  // touchAisleWaiter every tick); a member not seen for QUEUE_GRACE seconds has gone elsewhere and lapses.
+  // Only the head of the queue may enter, whether into an empty aisle or behind a same-direction platoon,
+  // so a waiter is never overtaken by a later arrival.
+  noteAisleWaiter(agentId, aisleId) {
+    if (this.agentQueuedAisle.get(agentId) !== aisleId) {
+      this._removeFromQueuedAisle(agentId);
+      this.getAisle(aisleId).pickerQueue.push(agentId);
+      this.agentQueuedAisle.set(agentId, aisleId);
+    }
+    this.queueSeen.set(agentId, this.now);
+  }
+
+  touchAisleWaiter(agentId, aisleId) {
+    if (aisleId && this.agentQueuedAisle.get(agentId) === aisleId) this.queueSeen.set(agentId, this.now);
+  }
+
+  // Head of an aisle's queue after dropping members that lapsed.
+  queueHead(aisle) {
+    const q = aisle.pickerQueue;
+    while (q.length && !(this.now - (this.queueSeen.get(q[0]) ?? -Infinity) <= QUEUE_GRACE)) {
+      const id = q.shift();
+      this.agentQueuedAisle.delete(id);
+      this.queueSeen.delete(id);
+    }
+    return q.length ? q[0] : null;
+  }
+
+  // First member of the aisle's queue ahead of agentId (everyone, when agentId is not queued), or null.
+  queuedAhead(aisleId, agentId) {
+    const aisle = this.aisles.get(aisleId);
+    if (!aisle) return null;
+    const head = this.queueHead(aisle);
+    return head && head !== agentId ? head : null;
+  }
+
+  pruneAisleQueues() {
+    for (const a of this.aisles.values()) {
+      if (!a.pickerQueue.length) continue;
+      const keep = a.pickerQueue.filter((id) => this.now - (this.queueSeen.get(id) ?? -Infinity) <= QUEUE_GRACE);
+      if (keep.length === a.pickerQueue.length) continue;
+      for (const id of a.pickerQueue) if (!keep.includes(id)) { this.agentQueuedAisle.delete(id); this.queueSeen.delete(id); }
+      a.pickerQueue = keep;
+    }
   }
 
   // Try to reserve an agent's current + next narrow-aisle cell before stepping from (x, z) toward (nx, nz).
@@ -325,7 +379,9 @@ class TrafficGrid {
     // 1. Check aisle entry & forklift safety rules ONLY when stepping into a narrow picking aisle
     // (corridor/open traffic never prematurely queues on an aisle it is merely passing).
     const checkAisle = next.kind === "aisle" ? next.aisleId : null;
-    if (this.agentQueuedAisle.get(agentId) !== checkAisle) {
+    // Waiting for another aisle now: leave the old queue. Walking along the corridor (next cell not an aisle)
+    // keeps the membership; it lapses if the picker stops approaching (queueHead / pruneAisleQueues).
+    if (checkAisle && this.agentQueuedAisle.get(agentId) && this.agentQueuedAisle.get(agentId) !== checkAisle) {
       this._removeFromQueuedAisle(agentId);
     }
     if (checkAisle) {
@@ -345,13 +401,9 @@ class TrafficGrid {
       }
       if (!alreadyIn && hasTrolley) {
         const intent = this.inferAisleEntryIntent(waypoints, step, checkAisle, x, nx);
-        // FIFO aisle entry queue prevents starvation when multiple pickers wait at the same entrance
-        if (!aisle.pickerQueue.includes(agentId)) {
-          aisle.pickerQueue.push(agentId);
-          this.agentQueuedAisle.set(agentId, checkAisle);
-        }
-        const firstInQueue = aisle.pickerQueue[0];
-        const isFirstInQueue = firstInQueue === agentId;
+        // Rule F: arrival-order queue across both entrances and the give-way pockets; only the head enters.
+        this.noteAisleWaiter(agentId, checkAisle);
+        const firstInQueue = this.queueHead(aisle);
         if (aisle.pickers.size > 0) {
           const canFollow = aisle.mode === "traverse" && intent.mode === "traverse" && aisle.dir === intent.dir;
           if (!canFollow) {
@@ -359,14 +411,10 @@ class TrafficGrid {
             this.recordWait(agentId, x, z, dt, blocker, `aisle busy (${blocker})`);
             return { allowed: false, blockedBy: blocker, reason: `aisle busy (${blocker})` };
           }
-        } else if (!isFirstInQueue) {
-          // Only defer to an earlier queued entrant if they are actually waiting at this same entrance (< 3.5 m).
-          const qWs = this.waitState.get(firstInQueue);
-          const sameEntrance = qWs && Math.hypot(qWs.x - x, qWs.z - z) < 3.5;
-          if (sameEntrance) {
-            this.recordWait(agentId, x, z, dt, firstInQueue, `aisle queue (${firstInQueue})`);
-            return { allowed: false, blockedBy: firstInQueue, reason: `aisle queue (${firstInQueue})` };
-          }
+        }
+        if (firstInQueue !== agentId) {
+          this.recordWait(agentId, x, z, dt, firstInQueue, `aisle queue (${firstInQueue})`);
+          return { allowed: false, blockedBy: firstInQueue, reason: `aisle queue (${firstInQueue})` };
         }
       }
     }
@@ -797,6 +845,7 @@ class TrafficGrid {
   // Deterministic cycle detection & resolution on the wait-for graph.
   // Returns array of agentIds that were instructed to back off this tick.
   detectAndResolveDeadlocks() {
+    this.pruneAisleQueues(); // called once per tick by the sim
     if (this._blockedCount < 2) return [];
     const resolved = [];
     const visited = new Set();

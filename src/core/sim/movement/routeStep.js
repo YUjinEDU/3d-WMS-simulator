@@ -171,12 +171,20 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
   const vehicle = aisleVehicle || clearFor;
   const opposed = aisle && aisle.pickers.size && !aisle.pickers.has(id) &&
     (aisle.mode === "uturn" || aisle.dir !== Math.sign(goal.x - x));
+  // Rule F (TrafficGrid.noteAisleWaiter): a queued picker renews its place while it walks to its aisle, and
+  // a picker with someone queued ahead for that aisle waits in a rack-end pocket instead of at the mouth.
+  const inDest = Boolean(aisle && aisle.pickers.has(id));
+  if (dest.aisleId && !inDest && !queue) grid.touchAisleWaiter(id, dest.aisleId);
+  const ahead = dest.aisleId && !inDest && !queue && cur.kind === "corridor" ? grid.queuedAhead(dest.aisleId, id) : null;
 
   // A turning picker may be just outside the corridor classifier when the
   // lock closes. Clear the approach there too or both parties wait forever.
-  if (!queue && (cur.kind === "corridor" || (vehicle && cur.kind === "open")) && (vehicle || opposed)) {
+  if (!queue && (cur.kind === "corridor" || (vehicle && cur.kind === "open")) && (vehicle || opposed || ahead)) {
     // The forklift this picker stands in the way of comes first; otherwise the one working its aisle.
-    const blocker = clearFor || vehicle || aisle.pickers.values().next().value;
+    const blocker = clearFor || vehicle || (opposed ? aisle.pickers.values().next().value : ahead);
+    // Waiting for its own aisle (not merely out of a passing truck's way): hold a place in its queue.
+    if (dest.aisleId && (aisleVehicle || opposed || ahead)) grid.noteAisleWaiter(id, dest.aisleId);
+    const waitReason = vehicle ? "clear vehicle approach" : opposed ? "give way at aisle end" : `aisle queue (${ahead})`;
     const truck = vehicle && peers.find((p) => p.id === blocker);
     // Keep the trucks' remaining corridor stretch clear: from where each is now to the end of its route (an
     // aisle turn included), plus the mouth of the aisle a forklift works. A picker inside the stretch walks
@@ -244,7 +252,7 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
     if (Math.hypot(refuge.x - x, refuge.z - z) <= 0.10) {
       grid.motion.stop(id);
       const heading = state.heading ?? (side < 0 ? Math.PI / 2 : -Math.PI / 2);
-      grid.recordWait(id, x, z, dt, blocker, vehicle ? "clear vehicle approach" : "give way at aisle end");
+      grid.recordWait(id, x, z, dt, blocker, waitReason);
       return finalizeStep(state, { nx: x, nz: z, travel: 0, heading, ttc: Infinity, yielding: true }, racks, { inAisle: false });
     }
 
@@ -252,7 +260,7 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
     if (cur.kind === "corridor") {
       m.nx = Math.max(minX, Math.min(maxX, m.nx));
     }
-    grid.recordWait(id, m.nx, m.nz, dt, blocker, vehicle ? "clear vehicle approach" : "give way at aisle end");
+    grid.recordWait(id, m.nx, m.nz, dt, blocker, waitReason);
     return finalizeStep(state, { ...m, yielding: true }, racks, { inAisle: false });
   }
 
