@@ -9,6 +9,7 @@ import { planWaveRoute } from "./routing";
 import { cardboardTexture } from "./textures";
 
 const PICKER_COLORS = [0x00b4a6, 0xe88c24, 0x4c7cf0];
+const PICKER_CSS = ["#00a396", "#e07b18", "#3c6be6"];
 const PICKER_MUTED = [0x88b8b4, 0xcab094, 0x98add8];
 const markerGeo = new CylinderGeometry(0.30, 0.30, 0.02, 12);
 const parcelGeo = new BoxGeometry(0.35, 0.145, 0.27);
@@ -155,7 +156,10 @@ function createPickerUnit(sim, index) {
     waveId: null,
     waveTotalLines: 0,
     waveShortCount: 0,
+    loadedOrderIds: [],
+    getPickOpts: null,
     onPick: null,
+    onUnloadBox: null,
     onComplete: null,
     last: null,
     cell: null,
@@ -220,7 +224,10 @@ export default class Picking {
       p.waveId = null;
       p.waveTotalLines = 0;
       p.waveShortCount = 0;
+      p.loadedOrderIds = [];
+      p.getPickOpts = null;
       p.onPick = null;
+      p.onUnloadBox = null;
       p.onComplete = null;
       p.last = null;
       p.cell = null;
@@ -280,7 +287,10 @@ export default class Picking {
     p.cell = cell;
     p.job = null;
     p.currentStop = null;
+    p.loadedOrderIds = [];
+    p.getPickOpts = null;
     p.onPick = null;
+    p.onUnloadBox = null;
     p.onComplete = null;
     p.routeVisual.setRoute(p.waypoints, p.orderedStops, 0, 0);
     this.status.textContent = "Picking " + loc.id + " · simulated";
@@ -289,7 +299,7 @@ export default class Picking {
   }
 
   // Start a realistic wave-batch picking tour (up to 27 items per trolley) on a specific picker unit.
-  startWave(pickerUnit, { waveId, totalLines, shortCount, stops, onPick, onComplete }) {
+  startWave(pickerUnit, { waveId, totalLines, shortCount, stops, getPickOpts, onPick, onUnloadBox, onComplete }) {
     const p = pickerUnit;
     const w = this.sim;
     const drop = this.unloadSlotFor(p.index);
@@ -302,6 +312,7 @@ export default class Picking {
     p.rig.visible = true;
     p.rig.position.set(w.io.x, 0, w.io.z);
     p.trolley.clear();
+    p.loadedOrderIds = [];
     p.parcel.visible = false;
     p.waypoints = route.waypoints;
     p.orderedStops = route.orderedStops;
@@ -318,7 +329,9 @@ export default class Picking {
     p.waveId = waveId;
     p.waveTotalLines = totalLines;
     p.waveShortCount = shortCount;
+    p.getPickOpts = getPickOpts || null;
     p.onPick = onPick;
+    p.onUnloadBox = onUnloadBox || null;
     p.onComplete = onComplete;
     p.last = null;
     p.cell = null;
@@ -363,7 +376,8 @@ export default class Picking {
           || stop.loc.cartons.filter((s) => s.cells[0] === stop.cell.index).sort((a, b) => b.layer - a.layer || b.column - a.column)[0]
           || stop.slot;
         stop.grabSlot = liveSlot;
-        const job = pick(w.inventory, stop.cell);
+        const pickOpts = p.getPickOpts ? p.getPickOpts(stop) : {};
+        const job = pick(w.inventory, stop.cell, pickOpts);
         p.job = job;
         w.stock.sync(stop.cell.loc, liveSlot);
         if (p.onPick) p.onPick(stop, job);
@@ -386,6 +400,7 @@ export default class Picking {
       if (t >= 1) {
         p.parcel.visible = false;
         p.trolley.pushBox(stop.color);
+        p.loadedOrderIds.push(stop.orderId || ("W" + (p.waveId || "0")));
         p.stopCursor++;
         p.routeVisual.refreshProgress(p.step, p.stopCursor);
         p.step++;
@@ -415,7 +430,11 @@ export default class Picking {
       const targetLeft = Math.max(0, Math.ceil((1 - t) * p.unloadTotal));
       while (p.trolley.count > targetLeft) {
         const c = p.trolley.popBox();
-        if (c) p.parcel.material.color.copy(c);
+        const oid = p.loadedOrderIds.pop();
+        if (c) {
+          p.parcel.material.color.copy(c);
+          if (p.onUnloadBox) p.onUnloadBox(c, oid);
+        }
       }
       if (p.unloadTotal > 0 && t < 1 && p.unloadTablePos) {
         const frac = (p.elapsed % boxTime) / boxTime;
@@ -500,6 +519,35 @@ export default class Picking {
 
     p.step++;
     p.routeVisual.refreshProgress(p.step, p.stopCursor);
+  }
+
+  getAgentList() {
+    return this.pickers.map((p) => {
+      let statusText = "Idle at I/O (CC-08)";
+      if (p.active) {
+        if (p.manual) {
+          statusText = `Manual pick ${p.last?.loc?.id || ""} · ${p.phase}`;
+        } else if (p.phase === "unload") {
+          statusText = `Wave #${p.waveId} · Unloading at packing (${p.trolley.count} left)`;
+        } else if (p.phase === "return") {
+          statusText = `Wave #${p.waveId} · Returning to packing · Carrying ${p.trolley.count} boxes`;
+        } else {
+          statusText = `Wave #${p.waveId} · Stop ${p.stopCursor}/${p.orderedStops.length} · Carrying ${p.trolley.count} boxes`;
+        }
+      }
+      return {
+        id: "P" + (p.index + 1),
+        label: "Picker P" + (p.index + 1),
+        kind: "picker",
+        color: PICKER_CSS[p.index % PICKER_CSS.length],
+        pos: p.rig.position,
+        heading: p.rig.rotation.y,
+        active: p.active,
+        visible: p.rig.visible,
+        statusText,
+        object: p.rig,
+      };
+    });
   }
 
   update(dt) {

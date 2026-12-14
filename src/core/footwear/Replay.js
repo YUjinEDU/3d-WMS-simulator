@@ -1,7 +1,19 @@
 ﻿import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshLambertMaterial, Vector3 } from "three";
-import { createInventory, pick, serviceSteps, replenish, receive } from "./inventory";
+import {
+  RECEIPT_BATCH_SIZE,
+  createInventory,
+  skuDemandAhead,
+  planReplenishment,
+  needsReceipt,
+  pick,
+  replenish,
+  batchReceive,
+  batchReplenishTasks,
+} from "./inventory";
+import { CASE_CAPACITY, PICK_CAPACITY } from "./layout";
 import { makeForklift, makePallet } from "./props";
 import { TROLLEY_CAPACITY, batchStops } from "./routing";
+import PackingStation from "./PackingStation";
 import { cardboardTexture } from "./textures";
 
 const MAP_COLORS = ["#009e91", "#df7d1a", "#3c6be6"];
@@ -29,8 +41,21 @@ function receivingTruck() {
   return group;
 }
 
-// Realistic wave-batch picking simulation (up to 27 items per trolley trip along LC/CC/RC graph).
-// Supports deterministic multi-picker concurrency at higher speeds and concurrent forklift replenishment.
+// Expand compact wave order groups [[orderId, qty], ...] into per-line orderIds.
+function expandOrderIds(waveId, lineCount, orderGroups) {
+  const ids = [];
+  if (Array.isArray(orderGroups) && orderGroups.length) {
+    for (const [oid, qty] of orderGroups) {
+      for (let i = 0; i < qty && ids.length < lineCount; i++) ids.push(String(oid));
+    }
+  }
+  while (ids.length < lineCount) ids.push("W" + waveId);
+  return ids;
+}
+
+// Realistic wave-batch picking simulation (up to 27 items per trolley trip along LC/CC/RC graph),
+// demand-driven SKU-level aisle-batched forklift replenishment, batched receiving, and illustrative
+// packing/consolidation to outbound shipping bays.
 export default class Replay {
   constructor(w, panel, status) {
     this.w = w;
@@ -50,6 +75,8 @@ export default class Replay {
     this.truck = receivingTruck();
     this.door = w.building.group.getObjectByName("dock-A");
     w.scene.add(this.truck, this.lift);
+    this.packing = new PackingStation(w);
+
     this.play = panel.querySelector("[data-play]");
     this.play.onclick = () => {
       this.stepping = false;
@@ -80,13 +107,20 @@ export default class Replay {
   }
 
   get busy() {
-    return this.w.picking.active || !!this.service || this.jobQueue.length > 0;
+    return this.w.picking.active || !!this.service || this.replenishQueue.length > 0;
   }
 
   targetPickers() {
     if (this.stepping || this.speed <= 1) return 1;
     if (this.speed <= 5) return 2;
     return 3;
+  }
+
+  pendingReplenishKeys() {
+    const keys = new Set();
+    for (const t of this.replenishQueue) keys.add(t.key);
+    if (this.tripTasks) for (const t of this.tripTasks) keys.add(t.key);
+    return keys;
   }
 
   ensureMapHook() {
@@ -113,7 +147,6 @@ export default class Replay {
       if (!p.active || p.waypoints.length < 2) continue;
       const color = MAP_COLORS[p.index % MAP_COLORS.length];
       ctx.save();
-      // Full wave route (faded)
       ctx.strokeStyle = color;
       ctx.globalAlpha = 0.32;
       ctx.lineWidth = 2.5;
@@ -124,7 +157,6 @@ export default class Replay {
       }
       ctx.stroke();
 
-      // Remaining route from picker onward (vivid)
       const startIdx = Math.min(p.step, p.waypoints.length - 1);
       ctx.globalAlpha = 0.95;
       ctx.lineWidth = 3;
@@ -135,7 +167,6 @@ export default class Replay {
       }
       ctx.stroke();
 
-      // Remaining stop pins
       ctx.fillStyle = color;
       for (let i = p.stopCursor; i < p.orderedStops.length; i++) {
         const s = p.orderedStops[i];
@@ -144,7 +175,6 @@ export default class Replay {
         ctx.fill();
       }
 
-      // Picker marker (with white halo)
       ctx.fillStyle = "#ffffff";
       ctx.beginPath();
       ctx.arc(mx(p.rig.position.x), mz(p.rig.position.z), 7.5, 0, Math.PI * 2);
@@ -155,6 +185,19 @@ export default class Replay {
       ctx.fill();
       ctx.restore();
     }
+
+    // Active replenishment forklift marker on mini-map
+    if (this.service && this.lift.visible) {
+      ctx.save();
+      ctx.fillStyle = "#f2b400";
+      ctx.strokeStyle = "#1c242b";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(mx(this.lift.position.x), mz(this.lift.position.z), 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   reset(resetInventory = true) {
@@ -162,7 +205,9 @@ export default class Replay {
     this.running = this.paused = this.stepping = this.stepDispatched = false;
     this.wave = this.line = this.seconds = 0;
     this.steps = [];
-    this.jobQueue = [];
+    this.replenishQueue = [];
+    this.pendingReceiptSkus = new Set();
+    this.tripTasks = [];
     this.pendingBatches = [];
     this.activeWaves = new Map();
     this.reserved = new Map();
@@ -177,10 +222,11 @@ export default class Replay {
     if (this.job) this.job.source.loc.inTransit = null;
     this.job = null;
     w.picking.reset();
+    if (this.packing) this.packing.reset();
     if (resetInventory) {
       w.inventory = createInventory(w.locs, w.meta.refs, this.data.demand, 9173, {
-        pickCapacity: w.inventory?.pickCapacity || 36,
-        caseCapacity: w.inventory?.caseCapacity || 28,
+        pickCapacity: PICK_CAPACITY,
+        caseCapacity: CASE_CAPACITY,
       });
       w.stock.reset();
       w.applyStyle();
@@ -219,29 +265,55 @@ export default class Replay {
     else this.reserved.set(cell, taken - 1);
   }
 
-  enqueueReplenishment(job) {
-    if (!job) return;
-    if (this.job && this.job.target === job.target) return;
-    if (this.jobQueue.some((j) => j.target === job.target)) return;
-    this.jobQueue.push(job);
+  enqueueReplenishment(task) {
+    if (!task) return;
+    if (this.tripTasks.some((t) => t.key === task.key)) return;
+    if (this.replenishQueue.some((t) => t.key === task.key)) return;
+    this.replenishQueue.push(task);
   }
 
-  // Prepare the next wave into <=27-item trolley batch(es).
+  // Demand ahead for a SKU across currently active waves + next unreleased wave.
+  knownDemandFor(key) {
+    const map = skuDemandAhead(this.data.waves, this.data.skus, this.wave, 1);
+    let need = map.get(key) || 0;
+    // Also include remaining unpicked stops in currently active pickers
+    for (const p of this.w.picking.pickers) {
+      if (!p.active || p.manual) continue;
+      for (let i = p.stopCursor; i < p.orderedStops.length; i++) {
+        if (p.orderedStops[i].cell.key === key) need++;
+      }
+    }
+    return need;
+  }
+
+  // Prepare the next wave into <=27-item trolley batch(es) with real Customer_Order.csv order IDs.
   prepareNextWave() {
     const w = this.w;
     const wave = this.data.waves[this.wave];
     if (!wave) return false;
-    const [waveId, date, lineSkuIds] = wave;
+    const [waveId, date, lineSkuIds, orderGroups] = wave;
+    const orderIds = expandOrderIds(waveId, lineSkuIds.length, orderGroups);
+    const waveNeed = skuDemandAhead(this.data.waves, this.data.skus, this.wave, 2);
     this.wave++;
 
+    // Demand-driven SKU check before releasing the wave: queue refills for SKUs that cannot cover demand
+    for (const [key, need] of waveNeed) {
+      const task = planReplenishment(w.inventory, key, need);
+      if (task) this.enqueueReplenishment(task);
+    }
+
+    const pendingKeys = this.pendingReplenishKeys();
     const stops = [];
     let shortCount = 0;
     const slotOffsets = new Map();
-    for (const skuIdx of lineSkuIds) {
-      const key = this.data.skus[skuIdx];
+    for (let i = 0; i < lineSkuIds.length; i++) {
+      const key = this.data.skus[lineSkuIds[i]];
+      const orderId = orderIds[i];
       const cell = this.reserveFace(key);
       if (!cell) {
-        pick(w.inventory, null);
+        pick(w.inventory, null, { key, pendingReplenishKeys: pendingKeys });
+        const retry = planReplenishment(w.inventory, key, waveNeed.get(key) || 1);
+        if (retry) this.enqueueReplenishment(retry);
         shortCount++;
         continue;
       }
@@ -253,7 +325,7 @@ export default class Replay {
       const slot = candidates[Math.min(used, candidates.length - 1)] || candidates[0];
       if (!slot) {
         this.releaseReservation(cell);
-        pick(w.inventory, null);
+        pick(w.inventory, null, { key, pendingReplenishKeys: pendingKeys });
         shortCount++;
         continue;
       }
@@ -261,6 +333,7 @@ export default class Replay {
         loc: cell.loc,
         slot: { ...slot, cells: [...slot.cells] },
         cell,
+        orderId,
         color: w.cartonColor(cell.loc, slot, cell.index).clone(),
       });
     }
@@ -303,7 +376,6 @@ export default class Replay {
         }
         if (this.stepping) this.stepDispatched = true;
         if (!this.pendingBatches.length) {
-          // Wave had 0 fillable stops; in stepping mode we're done with that wave
           if (this.stepping) break;
           continue;
         }
@@ -316,13 +388,22 @@ export default class Replay {
         totalLines: tracker.totalLines,
         shortCount: tracker.shortLines,
         stops,
+        getPickOpts: (stop) => ({
+          key: stop.cell.key,
+          knownDemand: this.knownDemandFor(stop.cell.key),
+          pendingReplenishKeys: this.pendingReplenishKeys(),
+        }),
         onPick: (stop, job) => {
           this.releaseReservation(stop.cell);
           tracker.pickedLines++;
           this.enqueueReplenishment(job);
           this.display();
         },
-        onComplete: (pUnit) => {
+        onUnloadBox: (color, orderId) => {
+          this.packing.receiveBox(color, orderId);
+          this.display();
+        },
+        onComplete: () => {
           tracker.pendingTrips--;
           if (tracker.pendingTrips <= 0) {
             this.activeWaves.delete(tracker.waveId);
@@ -360,7 +441,6 @@ export default class Replay {
       "#" + shownId + "  " + String(shownDate || "").replace("T", " ") +
       "  +" + mins + ":" + String(Math.floor(this.seconds % 60)).padStart(2, "0") + pickerTag;
 
-    // Wave progress & travel distance readout
     let progHtml = "";
     if (primary && !primary.manual && this.activeWaves.has(primary.waveId)) {
       const tr = this.activeWaves.get(primary.waveId);
@@ -381,11 +461,59 @@ export default class Replay {
       progHtml = `Wave #${shownId}: <b>0 / ${firstLen}</b> lines &middot; max ${TROLLEY_CAPACITY}/cart<br>`;
     }
 
+    const openRefills = this.replenishQueue.length + (this.service === "replenish" ? this.tripTasks.length : 0);
+    const shortDetail = kpi.short
+      ? ` (${kpi.shortWaitingReplenish} wait · ${kpi.shortStockout} out)`
+      : "";
+    const pk = this.packing;
+    const packLine = pk
+      ? `Packing (illus.): <b>${pk.waitingBoxes}</b> wait · ${pk.cartonsPacked} ctns · ${pk.palletsShipped} plts<br>`
+      : "";
+
     this.panel.querySelector(".fw_stats").innerHTML =
       progHtml +
-      "<b>" + kpi.picked + "</b> pairs &middot; " + kpi.filled + " filled &middot; <strong>" + kpi.short + " short</strong><br>" +
-      kpi.replenishments + " refills &middot; " + kpi.receipts + " receipts<br>" +
+      `<b>${kpi.picked}</b> pairs &middot; ${kpi.filled} filled &middot; <strong>${kpi.short} short</strong>${shortDetail}<br>` +
+      `Refill: <b>${openRefills}</b> open &middot; ${kpi.forkliftTrips} trips &middot; ${kpi.receipts} trucks<br>` +
+      packLine +
       levels.map((l, i) => "L" + (i + 1) + " " + Math.round(100 * l.qty / l.max) + "%").join(" &nbsp;");
+  }
+
+  // Dequeue the next aisle-batched forklift replenishment trip (or batched receiving truck).
+  startNextForkliftTrip() {
+    if (this.service) return;
+    if (!this.replenishQueue.length) {
+      if (this.pendingReceiptSkus.size >= RECEIPT_BATCH_SIZE) {
+        this.tripTasks = [];
+        const firstKey = [...this.pendingReceiptSkus][0];
+        const grp = this.w.inventory.sku.get(firstKey);
+        if (grp && grp.reserve.length) {
+          this.job = { key: firstKey, source: grp.reserve[0], target: grp.face[0] || grp.reserve[0], targets: grp.face };
+          this.steps = ["receive"];
+          this.beginService();
+        } else {
+          this.pendingReceiptSkus.clear();
+        }
+      }
+      return;
+    }
+
+    // Batch tasks sharing the same reserve aisle into ONE forklift trip
+    const batches = batchReplenishTasks(this.replenishQueue);
+    const chosen = batches[0];
+    const chosenSet = new Set(chosen);
+    this.replenishQueue = this.replenishQueue.filter((t) => !chosenSet.has(t));
+    this.tripTasks = chosen;
+    this.job = chosen[0];
+
+    // If any task in this trip has empty reserve, run a batched receiving truck first
+    const urgent = chosen.filter((t) => t.source.qty === 0).map((t) => t.key);
+    if (urgent.length) {
+      urgent.forEach((k) => this.pendingReceiptSkus.add(k));
+      this.steps = ["receive", "replenish"];
+    } else {
+      this.steps = ["replenish"];
+    }
+    this.beginService();
   }
 
   beginService() {
@@ -410,7 +538,10 @@ export default class Replay {
     if (inbound) this.points.splice(1, 1, new Vector3(dock.x, 0, end.z));
     this.moveLift(0);
     if (!w.picking.active) {
-      this.status.textContent = inbound ? "Inbound to " + source.loc.id : "Refill " + source.loc.id + " → " + target.loc.id;
+      const batchNote = this.tripTasks.length > 1 ? ` (+${this.tripTasks.length - 1} in aisle)` : "";
+      this.status.textContent = inbound
+        ? `Inbound truck (${Math.max(1, this.pendingReceiptSkus.size)} SKUs) → ${source.loc.id}`
+        : `Refill ${source.loc.id} → ${target.loc.id}${batchNote}`;
     }
   }
 
@@ -433,11 +564,36 @@ export default class Replay {
     this.carriage.position.y = 0.1 + (inbound ? 0.55 : source.loc.base) * Math.max(0, 1 - t / 0.22) +
       (inbound ? source.loc.base : target.loc.base) * Math.max(0, (t - 0.77) / 0.23);
     if (t < 1) return;
+
     source.loc.inTransit = null;
-    if (inbound) receive(w.inventory, source);
-    else replenish(w.inventory, this.job);
-    w.stock.sync(source.loc);
-    w.stock.sync(target.loc);
+    if (inbound) {
+      const batchKeys = this.pendingReceiptSkus.size ? [...this.pendingReceiptSkus] : [source.key];
+      batchReceive(w.inventory, batchKeys);
+      const synced = new Set();
+      for (const k of batchKeys) {
+        const g = w.inventory.sku.get(k);
+        if (!g) continue;
+        for (const r of g.reserve) {
+          if (!synced.has(r.loc)) { synced.add(r.loc); w.stock.sync(r.loc); }
+        }
+      }
+      this.pendingReceiptSkus.clear();
+    } else {
+      const tasks = this.tripTasks.length ? this.tripTasks : [this.job];
+      const synced = new Set();
+      let movedAny = false;
+      for (const task of tasks) {
+        const moved = replenish(w.inventory, task);
+        if (moved > 0) movedAny = true;
+        if (!synced.has(task.source.loc)) { synced.add(task.source.loc); w.stock.sync(task.source.loc); }
+        for (const tgt of (task.targets || [task.target])) {
+          if (!synced.has(tgt.loc)) { synced.add(tgt.loc); w.stock.sync(tgt.loc); }
+        }
+        if (needsReceipt(w.inventory, task.key)) this.pendingReceiptSkus.add(task.key);
+      }
+      if (movedAny) w.inventory.kpi.forkliftTrips++;
+    }
+
     this.truck.visible = this.lift.visible = false;
     if (this.door) this.door.visible = true;
     this.service = null;
@@ -445,17 +601,49 @@ export default class Replay {
       this.beginService();
     } else {
       this.job = null;
+      this.tripTasks = [];
       if (!w.picking.active) this.status.textContent = "Completed · " + target.loc.id;
     }
     this.display();
   }
 
+  getForkliftAgent() {
+    const taskCount = this.tripTasks.length || (this.job ? 1 : 0);
+    const statusText = this.service === "receive"
+      ? `Receiving inbound truck → ${this.job?.source?.loc?.id || ""} (${Math.max(1, this.pendingReceiptSkus.size)} SKUs)`
+      : this.service === "replenish"
+        ? `Refill ${this.job?.source?.loc?.id || ""} → ${this.job?.target?.loc?.id || ""}${taskCount > 1 ? ` (${taskCount} tasks in aisle)` : ""}`
+        : `Idle (${this.replenishQueue.length} open refill tasks)`;
+    return {
+      id: "FL",
+      label: "Forklift FL",
+      kind: "forklift",
+      color: "#eab308",
+      pos: this.lift.position,
+      // Forklift local forward is -Z; convert to +X heading convention for camera/marker
+      heading: this.lift.rotation.y + Math.PI / 2,
+      active: !!this.service && this.lift.visible,
+      visible: this.lift.visible,
+      statusText,
+      object: this.lift,
+    };
+  }
+
+  // Unified list of trackable/clickable agents for Top-View markers and Follow Camera.
+  getAgents() {
+    const list = [...this.w.picking.getAgentList(), this.getForkliftAgent()];
+    if (this.packing) {
+      list.push(this.packing.getPackerAgent(), this.packing.getDispatchAgent());
+    }
+    return list;
+  }
+
   update(dt) {
     this.ensureMapHook();
-    if (this.paused || (!this.running && !this.busy)) return;
+    if (this.paused || (!this.running && !this.busy && (!this.packing || (!this.packing.waitingBoxes && !this.packing.activeJob && !this.packing.dispatch)))) return;
     const w = this.w;
     let remaining = dt * this.speed;
-    while (remaining > 0 && (this.running || this.busy)) {
+    while (remaining > 0 && (this.running || this.busy || (this.packing && (this.packing.waitingBoxes || this.packing.activeJob || this.packing.dispatch)))) {
       const step = Math.min(0.1, remaining);
       remaining -= step;
       this.seconds += step;
@@ -466,12 +654,12 @@ export default class Replay {
       }
 
       // 2. Advance active pickers
-      const wasActive = w.picking.active;
-      if (wasActive) {
+      if (w.picking.active) {
         w.picking.update(step);
         if (this.manualActive && !w.picking.active) {
           this.manualActive = false;
           if (w.picking.job) this.enqueueReplenishment(w.picking.job);
+          else this.status.textContent = "CC-08 · Face still covers demand (no forklift needed)";
           this.display();
         }
       }
@@ -479,15 +667,17 @@ export default class Replay {
       // 3. Advance concurrent forklift replenishment & receiving
       if (this.service) {
         this.moveLift(step);
-      } else if (this.jobQueue.length) {
-        this.job = this.jobQueue.shift();
-        this.steps = serviceSteps(this.job);
-        if (this.steps.length) this.beginService();
-        else this.job = null;
+      } else {
+        this.startNextForkliftTrip();
       }
 
-      // 4. End Step-wave once the single wave & its replenishments are complete
-      if (this.stepping && this.stepDispatched && !this.pendingBatches.length && !w.picking.active && !this.service && !this.jobQueue.length) {
+      // 4. Advance illustrative packing consolidation & outbound pallet dispatch
+      if (this.packing) {
+        this.packing.update(step);
+      }
+
+      // 5. End Step-wave once the single wave & its replenishments are complete
+      if (this.stepping && this.stepDispatched && !this.pendingBatches.length && !w.picking.active && !this.service && !this.replenishQueue.length) {
         this.running = false;
         this.stepping = false;
         this.display();
