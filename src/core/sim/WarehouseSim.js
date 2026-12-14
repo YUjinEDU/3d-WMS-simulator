@@ -1329,7 +1329,7 @@ class WarehouseSim {
       const route = planWaveRoute(stops, this.supportPoints, this.T, this.io, { x: drop.x, z: drop.z });
 
       // ~5% of tours deviate slightly from planned sequence (Leroy et al. 2025, grade B)
-      if (this.config.enabled && route.orderedStops.length >= 3 && this.rng() < (this.config.routeDeviationProb || 0)) {
+      if (this.config.enabled && route.orderedStops.length >= 3 && this.streams.get("dispatch.routeDeviation", p.id)() < (this.config.routeDeviationProb || 0)) {
         let swapped = false;
         for (let k = 0; k < route.orderedStops.length - 1; k++) {
           if (route.orderedStops[k].aisleZ === route.orderedStops[k + 1].aisleZ) {
@@ -1350,7 +1350,7 @@ class WarehouseSim {
       const fullWaypoints = approach.concat(route.waypoints.slice(1));
 
       // Seeded paper-list fallback when handheld battery/signal drops
-      const paperFallback = this.config.enabled && this.rng() < (this.config.paperFallbackProb || 0);
+      const paperFallback = this.config.enabled && this.streams.get("dispatch.paperFallback", p.id)() < (this.config.paperFallbackProb || 0);
       p.activeChannel = paperFallback ? DEVICE_TYPES.PAPER_LIST : p.deviceType;
       if (paperFallback) {
         this.wms.metrics.paperFallbacks++;
@@ -1376,7 +1376,7 @@ class WarehouseSim {
       });
 
       const scaleFrac = Math.min(1, Math.max(0.4, route.orderedStops.length / 18));
-      let setupSec = sampleTriangular(this.rng, 60, this.config.waveSetupTime || 80, 150) * scaleFrac / p.pickFactor;
+      let setupSec = sampleTriangular(this.streams.get("dispatch.waveSetup", p.id), 60, this.config.waveSetupTime || 80, 150) * scaleFrac / p.pickFactor;
       const firstAisleId = this.firstAisleOfWaypoints(fullWaypoints, 1);
       // Stagger staging departures when another picker in setup is scheduled to leave within 10 s,
       // preventing 2-3 picker trains from leaving staging onto the corridor together.
