@@ -442,13 +442,25 @@ class WarehouseSim {
     });
     this.refreshPackStationTypes();
 
-    // Packing queues separated by inferred omnichannel stream + consumable supplies
+    // Handling units: every pair downstream of the pack station sits in a carton with an id, every carton
+    // in exactly one container (cage, pallet, Bay C lot, truck load) or a departed-truck manifest.
+    // The old carton/order counters are getters derived from these entities (same KPI names).
+    this.handlingSeq = 0;
+    const ordersOf = (container) => (container ? [...new Set(container.cartons.map((c) => c.orderId))] : []);
+    this.ordersOf = ordersOf;
+
+    // Packing queues (consolidation records per order) separated by omnichannel stream + consumable supplies
     this.packing = {
-      ecomQueues: new Map(), // orderId -> { orderId, count, channel: "ecom" }
+      ecomQueues: new Map(), // orderId -> { orderId, count, channel: "ecom", since }
       ecomOrder: [],
-      b2bQueues: new Map(),  // orderId -> { orderId, count, channel: "b2b" }
+      b2bQueues: new Map(),  // orderId -> { orderId, count, channel: "b2b", since }
       b2bOrder: [],
-      waitingBoxes: 0,
+      get waitingBoxes() {
+        let n = 0;
+        for (const r of this.ecomQueues.values()) n += r.count;
+        for (const r of this.b2bQueues.values()) n += r.count;
+        return n;
+      },
       ecomPacked: 0,
       b2bPacked: 0,
       cartonsPacked: 0,
@@ -465,23 +477,27 @@ class WarehouseSim {
     // Omnichannel Outbound Chain: Bay A (E-com parcel roll cages), Bay B (B2B store pallets + trailer), Bay C (overflow)
     this.outbound = {
       bayA: {
-        parcelsInCage: 0,
-        cageOrders: new Set(),
-        cagesReady: 0,
-        readyCageOrders: [], // array of Set(orderId)
+        openCage: this.newContainer("CAGE"),
+        readyCages: [],
+        get parcelsInCage() { return this.openCage.cartons.length; },
+        get cageOrders() { return new Set(ordersOf(this.openCage)); },
+        get cagesReady() { return this.readyCages.length; },
+        get readyCageOrders() { return this.readyCages.map((c) => new Set(ordersOf(c))); },
         cagesLoaded: 0,
         cartonsTotal: 0,
         nextPickupAt: 1200, // illustrative periodic carrier A pickup
         pickupInterval: 2400,
-        truck: { id: "OUT-A", state: "away", x: this.bounds.east + 16, z: this.anchors.dockA.z, elapsed: 0, loadingCount: 0, late: false },
+        truck: { id: "OUT-A", state: "away", x: this.bounds.east + 16, z: this.anchors.dockA.z, elapsed: 0, loadingCount: 0, late: false, trip: 0, load: null },
       },
       bayB: {
-        cartonsOnPallet: 0,
-        palletOrders: new Set(),
+        openPallet: this.newContainer("PALLET"), // keeps accepting cartons while it is being wrapped
+        readyPallets: [], // wrapped, waiting for the shuttle
+        get cartonsOnPallet() { return this.openPallet.cartons.length; },
+        get palletOrders() { return new Set(ordersOf(this.openPallet)); },
         wrapTimer: 0,
         wrapping: false,
-        wrappedPalletsReady: 0,
-        readyPalletOrders: [], // array of Set(orderId)
+        get wrappedPalletsReady() { return this.readyPallets.length; },
+        get readyPalletOrders() { return this.readyPallets.map((p) => new Set(ordersOf(p))); },
         palletsLoaded: 0,
         cartonsTotal: 0,
         nextPickupAt: 1500, // illustrative periodic store delivery carrier B
@@ -494,19 +510,22 @@ class WarehouseSim {
           x: this.anchors.bayBPalletBuild.x,
           z: this.anchors.bayBPalletBuild.z,
           heading: -Math.PI / 2,
-          carryingOrders: [],
+          load: null, // the wrapped pallet on the jack
+          get carryingOrders() { return ordersOf(this.load); },
         },
-        truck: { id: "OUT-B", state: "away", x: this.bounds.east + 16, z: this.anchors.dockB.z, elapsed: 0, loadedThisTrip: 0, late: false },
+        truck: { id: "OUT-B", state: "away", x: this.bounds.east + 16, z: this.anchors.dockB.z, elapsed: 0, loadedThisTrip: 0, late: false, trip: 0, load: null },
       },
       bayC: {
-        itemsWaiting: 0,
-        waitingOrders: new Set(),
+        lot: this.newContainer("LOT"), // overflow cartons waiting for the LTL carrier
+        get itemsWaiting() { return this.lot.cartons.length; },
+        get waitingOrders() { return new Set(ordersOf(this.lot)); },
         cartonsTotal: 0,
         loadsShipped: 0,
         nextPickupAt: 2100,
         pickupInterval: 3000,
-        truck: { id: "OUT-C", state: "away", x: this.bounds.east + 16, z: this.anchors.dockC.z, elapsed: 0, late: false },
+        truck: { id: "OUT-C", state: "away", x: this.bounds.east + 16, z: this.anchors.dockC.z, elapsed: 0, late: false, trip: 0, load: null },
       },
+      manifests: [], // { truckId, bay, trip, departedAt, containers[] } per departed truck
       trucksDeparted: 0,
       onTimeDepartures: 0,
       rolledOverCartons: 0,
@@ -526,36 +545,33 @@ class WarehouseSim {
     this.maxStall = 0;
     this.lastProgressTime = 0;
 
-    // Unit ledger instrumentation (observation only: no rng, no decisions read it). Pairs carried
-    // next to the carton/order counters so unitLedger.js can say where every pair is. See docs/architecture.md.
+    // Unit ledger counters for the stages upstream of the pack station (see src/core/sim/unitLedger.js).
     const slot = () => ({ units: 0, since: null });
     this.unitFlow = {
       initialStock: this.trueInventory.levels.reduce((n, l) => n + l.qty, 0),
       received: 0, // gross pairs unloaded into Receiving Staging (kpi.received is net of putaway excess)
-      shipped: 0, // pairs on outbound trucks that reached "away"
-      shippedByBay: { A: 0, B: 0, C: 0 },
       sources: { phantomPickOnEmptyCell: 0, stagingClampCreated: 0 },
       sinks: { putawayExcessDiscarded: 0, packQueueExceptionDropped: 0, cancelledTrolleyCleared: 0 },
       cancelReturnedToRack: 0, // transfer trolley -> racks (informational, not a sink)
       trolley: this.pickers.map(() => slot()),
-      cageA: slot(),
-      readyCagesA: [], // parallel to outbound.bayA.readyCageOrders
-      palletB: slot(),
-      readyPalletsB: [], // parallel to outbound.bayB.readyPalletOrders
-      shuttleB: slot(),
-      bayC: slot(),
-      trucks: { A: slot(), B: slot(), C: slot() },
     };
   }
 
-  // Unit ledger helper: move a slot's pairs into another slot (keeps the oldest entry time).
-  flowMove(from, to) {
-    if (from.units > 0) {
-      to.since = to.units > 0 && to.since !== null ? Math.min(to.since, from.since ?? this.simTime) : (from.since ?? this.simTime);
-      to.units += from.units;
-    }
-    from.units = 0;
-    from.since = null;
+  newContainer(kind) {
+    return { id: `${kind}-${++this.handlingSeq}`, kind, cartons: [], enteredAt: null };
+  }
+
+  // Put a carton into an open container (the container's stage entry time is its first carton).
+  addCarton(container, carton) {
+    if (!container.cartons.length) container.enteredAt = this.simTime;
+    container.cartons.push(carton);
+  }
+
+  // Put a full container on the truck at the dock; the load is created when the truck is called.
+  loadOnTruck(tr, container) {
+    if (!tr.load) throw Error(`truck ${tr.id} loading without a load record`);
+    if (!tr.load.containers.length) tr.load.enteredAt = this.simTime;
+    tr.load.containers.push(container);
   }
 
   flowAdd(slot, units) {
@@ -2151,7 +2167,6 @@ class WarehouseSim {
       arr.push(id);
     }
     rec.count++;
-    pk.waitingBoxes++;
   }
 
   pullNextPackingJob(channel) {
@@ -2175,7 +2190,6 @@ class WarehouseSim {
         if (so.pickedQty === 0 && this.wms.isOrderResolved(so)) {
           // ledger sink packQueueExceptionDropped: these boxes are deleted from the queue with no destination
           this.unitFlow.sinks.packQueueExceptionDropped += rec.count;
-          pk.waitingBoxes = Math.max(0, pk.waitingBoxes - rec.count);
           map.delete(id);
           arr.splice(i, 1);
           i--;
@@ -2188,7 +2202,6 @@ class WarehouseSim {
         map.delete(id);
         arr.splice(i, 1);
       }
-      pk.waitingBoxes = Math.max(0, pk.waitingBoxes - take);
 
       const rework = Boolean(so && so.misPicked);
       const duration = rework
@@ -2270,48 +2283,39 @@ class WarehouseSim {
         simTime: this.simTime,
       });
 
-      // Route packed parcel/carton to its omnichannel outbound bay (A, B, or C overflow)
-      this.sortToOutbound(job.orderId, job.channel, job.count);
+      // Route the packed parcel/carton to its omnichannel outbound bay (A, B, or C overflow)
+      const carton = { id: `CTN-${++this.handlingSeq}`, orderId: job.orderId, channel: job.channel, units: job.count, packedAt: this.simTime, station: st.id };
+      this.sortToOutbound(carton);
     }
   }
 
-  // units: pairs in this carton (the packing job's count); only the unit ledger reads it.
-  sortToOutbound(orderId, channel, units = 1) {
-    const uf = this.unitFlow;
+  sortToOutbound(carton) {
     const ob = this.outbound;
     const cageCap = this.config.parcelCageCapacity;
 
-    if (channel === "ecom") {
+    if (carton.channel === "ecom") {
       // Bay A: Parcel roll cages (overflow to Bay C when >=2 full cages already staged)
       if (ob.bayA.cagesReady >= 2) {
-        this.overflowToBayC(orderId, units);
+        this.overflowToBayC(carton);
         return;
       }
       if (ob.bayA.truck.state === "departing") ob.rolledOverCartons++;
-      ob.bayA.parcelsInCage++;
       ob.bayA.cartonsTotal++;
-      ob.bayA.cageOrders.add(orderId);
-      this.flowAdd(uf.cageA, units); // ledger: pack station -> Bay A open cage
+      this.addCarton(ob.bayA.openCage, carton);
       if (ob.bayA.parcelsInCage >= cageCap) {
-        ob.bayA.cagesReady++;
-        ob.bayA.readyCageOrders.push(new Set(ob.bayA.cageOrders));
-        const full = { units: 0, since: null };
-        this.flowMove(uf.cageA, full); // ledger: open cage -> ready cages
-        uf.readyCagesA.push(full);
-        ob.bayA.cageOrders.clear();
-        ob.bayA.parcelsInCage = 0;
+        ob.bayA.openCage.enteredAt = this.simTime; // stage entry time of the ready cage
+        ob.bayA.readyCages.push(ob.bayA.openCage);
+        ob.bayA.openCage = this.newContainer("CAGE");
       }
     } else {
       // Bay B: B2B store cartons -> pallet build (overflow to Bay C when >=2 wrapped pallets waiting)
       if (ob.bayB.wrappedPalletsReady >= 2) {
-        this.overflowToBayC(orderId, units);
+        this.overflowToBayC(carton);
         return;
       }
       if (ob.bayB.truck.state === "departing") ob.rolledOverCartons++;
-      ob.bayB.cartonsOnPallet++;
       ob.bayB.cartonsTotal++;
-      ob.bayB.palletOrders.add(orderId);
-      this.flowAdd(uf.palletB, units); // ledger: pack station -> Bay B open pallet (also while it is being wrapped)
+      this.addCarton(ob.bayB.openPallet, carton);
       if (ob.bayB.cartonsOnPallet >= CARTONS_PER_PALLET && !ob.bayB.wrapping) {
         ob.bayB.wrapping = true;
         ob.bayB.wrapTimer = this.sampleWrapTime(1);
@@ -2319,12 +2323,10 @@ class WarehouseSim {
     }
   }
 
-  overflowToBayC(orderId, units = 1) {
+  overflowToBayC(carton) {
     const c = this.outbound.bayC;
-    this.flowAdd(this.unitFlow.bayC, units); // ledger: pack station -> Bay C overflow
-    c.itemsWaiting++;
     c.cartonsTotal++;
-    c.waitingOrders.add(orderId);
+    this.addCarton(c.lot, carton);
   }
 
   // Outbound carrier truck lifecycle shared by Bays A/B/C: away -> docking -> loading -> departing -> away.
@@ -2333,6 +2335,8 @@ class WarehouseSim {
     tr.elapsed = 0;
     tr.x = this.bounds.east + 15;
     tr.late = this.config.enabled && this.rng() < 0.15;
+    tr.trip = (tr.trip || 0) + 1;
+    tr.load = { truckId: tr.id, trip: tr.trip, containers: [], enteredAt: null };
   }
 
   dockTruck(tr, dockX, dt) {
@@ -2350,13 +2354,12 @@ class WarehouseSim {
     tr.elapsed += dt;
     if (driveDock(this.traffic, tr, exitX, speed, dt)) {
       tr.state = "away";
-      // ledger: pairs aboard leave the building when the truck reaches "away" (stage shipped)
-      const uf = this.unitFlow;
+      // Everything on the load has left the building: it becomes this trip's shipped manifest.
       const bay = tr === this.outbound.bayA.truck ? "A" : tr === this.outbound.bayB.truck ? "B" : "C";
-      uf.shipped += uf.trucks[bay].units;
-      uf.shippedByBay[bay] += uf.trucks[bay].units;
-      uf.trucks[bay].units = 0;
-      uf.trucks[bay].since = null;
+      if (tr.load) {
+        this.outbound.manifests.push({ truckId: tr.id, bay, trip: tr.load.trip, departedAt: this.simTime, containers: tr.load.containers });
+        tr.load = null;
+      }
       this.outbound.trucksDeparted++;
       if (!tr.late) this.outbound.onTimeDepartures++;
     }
@@ -2382,26 +2385,24 @@ class WarehouseSim {
         tr.elapsed += dt;
         if (tr.elapsed >= 12.0) {
           tr.elapsed = 0;
-          let orders = null;
-          if (bay.readyCageOrders.length) {
-            orders = [...bay.readyCageOrders.shift()];
-            this.flowMove(this.unitFlow.readyCagesA.shift() || { units: 0, since: null }, this.unitFlow.trucks.A); // ledger: ready cage -> truck A
-            bay.cagesReady = Math.max(0, bay.cagesReady - 1);
-            bay.cagesLoaded++;
-            tr.loadingCount++;
+          let cage = null;
+          if (bay.readyCages.length) {
+            cage = bay.readyCages.shift();
           } else if (due && bay.parcelsInCage > 0) {
             // Partial cage departs at cut-off
-            orders = [...bay.cageOrders];
-            bay.cageOrders.clear();
-            bay.parcelsInCage = 0;
-            this.flowMove(this.unitFlow.cageA, this.unitFlow.trucks.A); // ledger: partial cage -> truck A
+            cage = bay.openCage;
+            bay.openCage = this.newContainer("CAGE");
+          }
+          if (cage) {
             bay.cagesLoaded++;
             tr.loadingCount++;
+            this.loadOnTruck(tr, cage);
+            const orders = this.ordersOf(cage);
+            if (orders.length) {
+              this.wms.cmdShipFulfill(this.shipper, { orderIds: orders, carrier: "PARCEL-CARRIER-A", simTime: this.simTime });
+            }
           }
-          if (orders && orders.length) {
-            this.wms.cmdShipFulfill(this.shipper, { orderIds: orders, carrier: "PARCEL-CARRIER-A", simTime: this.simTime });
-          }
-          if (!bay.readyCageOrders.length && (!due || bay.parcelsInCage === 0)) {
+          if (!bay.readyCages.length && (!due || bay.parcelsInCage === 0)) {
             this.releaseTruck(bay);
           }
         }
@@ -2426,13 +2427,9 @@ class WarehouseSim {
         bay.wrapTimer -= dt;
         if (bay.wrapTimer <= 0) {
           bay.wrapping = false;
-          bay.wrappedPalletsReady++;
-          bay.readyPalletOrders.push(new Set(bay.palletOrders));
-          bay.palletOrders.clear();
-          bay.cartonsOnPallet = 0;
-          const wrapped = { units: 0, since: null };
-          this.flowMove(this.unitFlow.palletB, wrapped); // ledger: open pallet -> wrapped/ready pallets
-          this.unitFlow.readyPalletsB.push(wrapped);
+          bay.openPallet.enteredAt = this.simTime; // stage entry time of the wrapped pallet
+          bay.readyPallets.push(bay.openPallet);
+          bay.openPallet = this.newContainer("PALLET");
           this.packing.supplies.pallets = Math.max(0, this.packing.supplies.pallets - 1);
           this.packing.supplies.filmRolls = Math.max(0, +(this.packing.supplies.filmRolls - 0.15).toFixed(2));
         }
@@ -2445,15 +2442,14 @@ class WarehouseSim {
         this.dockTruck(tr, dockX, dt);
       } else if (tr.state === "loading") {
         tr.x = dockX;
-        if (!sh.active && bay.readyPalletOrders.length) {
+        if (!sh.active && bay.readyPallets.length) {
           sh.active = true;
           sh.phase = "move";
           sh.path = [{x:sh.x, z:this.anchors.dockB.z}, this.anchors.dockB];
           sh.pathIdx = 0;
           sh.elapsed = 0;
-          sh.carryingOrders = [...bay.readyPalletOrders.shift()];
-          this.flowMove(this.unitFlow.readyPalletsB.shift() || { units: 0, since: null }, this.unitFlow.shuttleB); // ledger: ready pallet -> shuttle
-          bay.wrappedPalletsReady = Math.max(0, bay.wrappedPalletsReady - 1);
+          sh.load = bay.readyPallets.shift();
+          sh.load.enteredAt = this.simTime;
         } else if (sh.active) {
           sh.elapsed += dt;
           const build = this.anchors.bayBPalletBuild;
@@ -2470,11 +2466,12 @@ class WarehouseSim {
               bay.palletsLoaded++;
               this.packing.palletsShipped++;
               tr.loadedThisTrip++;
-              if (sh.carryingOrders.length) {
-                this.wms.cmdShipFulfill(this.shipper, { orderIds: sh.carryingOrders, carrier: "STORE-CARRIER-B", simTime: this.simTime });
+              const orders = this.ordersOf(sh.load);
+              if (sh.load) this.loadOnTruck(tr, sh.load);
+              sh.load = null;
+              if (orders.length) {
+                this.wms.cmdShipFulfill(this.shipper, { orderIds: orders, carrier: "STORE-CARRIER-B", simTime: this.simTime });
               }
-              sh.carryingOrders = [];
-              this.flowMove(this.unitFlow.shuttleB, this.unitFlow.trucks.B); // ledger: shuttle -> trailer B
               sh.phase = "return";
               sh.path = [{x:build.x, z:sh.z}, build];
               sh.pathIdx = 0;
@@ -2504,10 +2501,10 @@ class WarehouseSim {
         tr.x = dockX;
         tr.elapsed += dt;
         if (tr.elapsed >= 10.0) {
-          const orders = [...bay.waitingOrders];
-          bay.waitingOrders.clear();
-          bay.itemsWaiting = 0;
-          this.flowMove(this.unitFlow.bayC, this.unitFlow.trucks.C); // ledger: Bay C -> truck C
+          const lot = bay.lot;
+          const orders = this.ordersOf(lot);
+          bay.lot = this.newContainer("LOT");
+          if (lot.cartons.length) this.loadOnTruck(tr, lot);
           bay.loadsShipped++;
           if (orders.length) {
             this.wms.cmdShipFulfill(this.shipper, { orderIds: orders, carrier: "LTL-OVERFLOW-C", simTime: this.simTime });

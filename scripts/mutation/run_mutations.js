@@ -68,7 +68,7 @@ const suites = {
   // Unit ledger: each mutant creates or destroys pairs with no record, so closure must fail.
   test_unit_conservation: [
     [sim,"this.enqueuePackingBox(box.orderId);","if (this.totalUnloadedBoxes !== 100) this.enqueuePackingBox(box.orderId);"],
-    [sim,"this.sortToOutbound(job.orderId, job.channel, job.count);","this.sortToOutbound(job.orderId, job.channel, job.count); this.sortToOutbound(job.orderId, job.channel, job.count);"],
+    [sim,"this.sortToOutbound(carton);","this.sortToOutbound(carton); this.sortToOutbound({ ...carton, id: carton.id + \"x\" });"],
     [sim,"rec.count -= take;","rec.count -= Math.min(rec.count, take + 1);"],
   ],
   sim_headless: [

@@ -91,14 +91,44 @@ function checkTick(sim, L, prev, label, tick) {
   assert.equal(sim.totalUnloadedBoxes, s.packQueue + s.packStations + unitsPacked + L.sinks.packQueueExceptionDropped,
     `unloaded != queue + stations + unitsPacked at ${where}`);
   assert.equal(unitsPacked, outbound, `unitsPacked != outbound buffers + trucks + shipped at ${where}`);
-  assert.equal(sim.unitFlow.readyCagesA.length, sim.outbound.bayA.readyCageOrders.length, `ready cage arrays diverge at ${where}`);
-  assert.equal(sim.unitFlow.readyPalletsB.length, sim.outbound.bayB.readyPalletOrders.length, `ready pallet arrays diverge at ${where}`);
+  if (tick % CARTON_CHECK_EVERY === 0) checkCartonIdentity(sim, where);
   for (const k of LEDGER_STAGES) assert(L.stages[k] >= 0, `stage ${k} negative (${L.stages[k]}) at ${where}`);
   for (const k of LEDGER_SINKS) assert(L.sinks[k] >= 0, `sink ${k} negative at ${where}`);
   if (prev) {
     assert(L.stages.shipped >= prev.stages.shipped, `shipped decreased at ${where}`);
     for (const k of LEDGER_SINKS) assert(L.sinks[k] >= prev.sinks[k], `sink ${k} decreased at ${where}`);
   }
+}
+
+// Every carton id sits in exactly one container (open/ready cage, open/wrapped pallet, shuttle, Bay C lot,
+// truck load) or one departed-truck manifest, and every container in exactly one place.
+const CARTON_CHECK_EVERY = 40; // 10 s; the walk is O(cartons shipped so far)
+function* containersOf(sim) {
+  const ob = sim.outbound;
+  yield ["bayA.openCage", ob.bayA.openCage];
+  for (const c of ob.bayA.readyCages) yield ["bayA.readyCages", c];
+  yield ["bayB.openPallet", ob.bayB.openPallet];
+  for (const c of ob.bayB.readyPallets) yield ["bayB.readyPallets", c];
+  if (ob.bayB.shuttle.load) yield ["bayB.shuttle", ob.bayB.shuttle.load];
+  yield ["bayC.lot", ob.bayC.lot];
+  for (const bay of ["bayA", "bayB", "bayC"]) {
+    const load = ob[bay].truck.load;
+    if (load) for (const c of load.containers) yield [`${bay}.truck`, c];
+  }
+  for (const m of ob.manifests) for (const c of m.containers) yield [`manifest ${m.truckId}#${m.trip}`, c];
+}
+function checkCartonIdentity(sim, where) {
+  const seenContainer = new Map(), seenCarton = new Map();
+  for (const [place, c] of containersOf(sim)) {
+    assert(!seenContainer.has(c.id), `container ${c.id} in both ${seenContainer.get(c.id)} and ${place} at ${where}`);
+    seenContainer.set(c.id, place);
+    for (const x of c.cartons) {
+      assert(!seenCarton.has(x.id), `carton ${x.id} in both ${seenCarton.get(x.id)} and ${place} at ${where}`);
+      assert(Number.isInteger(x.units) && x.units > 0, `carton ${x.id} has ${x.units} units at ${where}`);
+      seenCarton.set(x.id, place);
+    }
+  }
+  assert.equal(seenCarton.size, sim.packing.cartonsPacked, `cartons in containers/manifests != cartonsPacked at ${where}`);
 }
 
 // Runs one config, asserting every tick; returns ledger snapshots at each requested hour.
@@ -181,17 +211,20 @@ function wmsView(sim) {
 // Pairs per stage that entered it more than DWELL_BOUND_SEC ago (read-only walk of sim state).
 function overBound(sim) {
   const cut = sim.simTime - DWELL_BOUND_SEC;
-  const uf = sim.unitFlow;
+  const uf = sim.unitFlow, ob = sim.outbound;
   const old = (slots) => slots.reduce((n, x) => n + (x.units > 0 && x.since !== null && x.since < cut ? x.units : 0), 0);
+  const unitsOf = (c) => (c ? c.cartons.reduce((n, x) => n + x.units, 0) : 0);
+  const oldC = (list) => list.reduce((n, c) => n + (c && c.cartons.length && c.enteredAt < cut ? unitsOf(c) : 0), 0);
+  const oldLoad = (tr) => (tr.load && tr.load.enteredAt !== null && tr.load.enteredAt < cut ? tr.load.containers.reduce((n, c) => n + unitsOf(c), 0) : 0);
   return {
     receivingStaging: sim.stagingPallets.reduce((n, p) => n + (p.status !== "done" && p.arrivedAt < cut ? p.totalQty : 0), 0),
     pickerTrolleys: old(uf.trolley),
     packQueue: [...sim.packing.ecomQueues.values(), ...sim.packing.b2bQueues.values()].reduce((n, r) => n + (r.count > 0 && r.since < cut ? r.count : 0), 0),
     packStations: sim.packStations.reduce((n, st) => n + (st.activeJob && st.activeJob.since < cut ? st.activeJob.count : 0), 0),
-    bayA_openCage: old([uf.cageA]), bayA_readyCages: old(uf.readyCagesA),
-    bayB_openPallet: old([uf.palletB]), bayB_readyPallets: old(uf.readyPalletsB), bayB_shuttle: old([uf.shuttleB]),
-    bayC_overflow: old([uf.bayC]),
-    truckA_loaded: old([uf.trucks.A]), truckB_loaded: old([uf.trucks.B]), truckC_loaded: old([uf.trucks.C]),
+    bayA_openCage: oldC([ob.bayA.openCage]), bayA_readyCages: oldC(ob.bayA.readyCages),
+    bayB_openPallet: oldC([ob.bayB.openPallet]), bayB_readyPallets: oldC(ob.bayB.readyPallets), bayB_shuttle: oldC([ob.bayB.shuttle.load]),
+    bayC_overflow: oldC([ob.bayC.lot]),
+    truckA_loaded: oldLoad(ob.bayA.truck), truckB_loaded: oldLoad(ob.bayB.truck), truckC_loaded: oldLoad(ob.bayC.truck),
   };
 }
 

@@ -169,7 +169,9 @@ function runUnifiedSim({ pickerCount, duration = SIM_SECONDS, ...options }) {
   const start = sim.forklifts[0];
   start.x -= 4;
   start.batteryPct = 10;
-  sim.outbound.bayC.itemsWaiting = 8;
+  // 8 real overflow cartons (itemsWaiting is derived from the Bay C lot's cartons).
+  for (let i = 0; i < 8; i++) sim.overflowToBayC({ id: `CTN-TEST-${i}`, orderId: "TEST", channel: "ecom", units: 1, packedAt: 0, station: "PK1" });
+  assert.equal(sim.outbound.bayC.itemsWaiting, 8);
   for (let i=0;i<400;i++) {
     sim.stepForklifts(DT);
     sim.stepOutbound(DT);
