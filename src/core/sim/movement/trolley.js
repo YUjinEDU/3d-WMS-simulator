@@ -41,11 +41,13 @@ const TROLLEY_YAW_RATE = 2.4; // rad/s, C: same limit as an unloaded turn (movem
 const SWING_SPEED = 1.15; // m/s, C: trolley centre swung round the picker at no more than walking pace
 const SWING_RATE = SWING_SPEED / L; // rad/s, about 1.13
 const PUSH_HOLD = 0.25; // rad, C: the body waits while the trolley bearing lags its target by more
-const CRAB_MAX = Math.PI / 2 + 0.05; // rad, C: four swivel castors: the trolley can be pushed sideways (to a corner it is already turned round)
+const CRAB_MAX = Math.PI / 2 + 0.05; // rad, C: four swivel castors: a pushed trolley can be crabbed sideways
 const BODY_TURN_RATE = 2.4; // rad/s, C: body turn in place = unloaded turn (movement/index.js)
 const REGRIP_S = 0.75; // s, C: let go of the handle, take it again behind/in front
 const REVERSE_COS = -0.5; // goal more than 120 deg from the trolley side = turn back
-const SWING_BIG = 0.6; // rad (~35 deg), C: a push swing larger than this is planned whole before it starts
+const TURN_GOAL = 1.2; // m, C: a goal at least this far off the bar axis is a new route leg (a turn), nearer is a lane shift
+const HELD_ESCAPE_S = 2.0; // s, C: held by its own trolley this long, the picker tries a turn, then the other grip
+const LANE_TRIM = 0.3; // rad: a bar within this of the lane axis is trimmed onto it while walking
 const BACK_SPEED = 0.5; // m/s, C: stepping backwards holding the handle (a slow, careful pace)
 const SWEEP_SAMPLES = 4; // sub-samples of the coupled pose between ticks checked against the racks
 
@@ -205,6 +207,28 @@ function pivotFeasible(state, x, z, delta, dt, racks) {
   return m.rest <= 1e-9;
 }
 
+const axisSnap = (a) => Math.round(a / (Math.PI / 2)) * (Math.PI / 2);
+
+// A push turn of the bar to direction D, planned whole from where the picker stands: the trolley swung about
+// its own centre with the picker walking round it (swingClear), or about the picker (pivotFeasible); each the
+// short way first. Returns the manoeuvre, or null if no turn is clear from here.
+function planTurn(state, x, z, D, pickerFirst, dt, racks) {
+  const T = state.trolley;
+  const p0 = Math.atan2(T.z - z, T.x - x);
+  const dd = wrap(D - p0);
+  if (Math.abs(dd) < 1e-6) return null;
+  const dirs = [dd, dd > 0 ? dd - 2 * Math.PI : dd + 2 * Math.PI];
+  const own = () => {
+    for (const d of dirs) if (swingClear(T.x, T.z, p0, T.heading, d, racks)) return { type: "swing", to: D, dir: Math.sign(d) };
+    return null;
+  };
+  const piv = () => {
+    for (const d of dirs) if (pivotFeasible(state, x, z, d, dt, racks)) return { type: "pivot", dir: Math.sign(d), rest: Math.abs(d) };
+    return null;
+  };
+  return pickerFirst ? piv() || own() : own() || piv();
+}
+
 // ---------------------------------------------------------------------------------------------- manoeuvres
 function tickManoeuvre(grid, state, x, z, dt, speed, racks) {
   const T = state.trolley;
@@ -293,6 +317,7 @@ function tickManoeuvre(grid, state, x, z, dt, speed, racks) {
 
 function startManoeuvre(grid, state, x, z, man, dt, speed, racks) {
   state.tc.man = man;
+  state.tc.held = 0;
   return tickManoeuvre(grid, state, x, z, dt, speed, racks);
 }
 
@@ -306,22 +331,13 @@ function beforeStep(grid, state, x, z, goal, dt, speed, racks, opts = {}) {
     if (r) return { result: r };
   }
   const T = state.trolley;
-  state.tc.aim = undefined;
   if (T.parked) return null;
   const gx = goal.x - x, gz = goal.z - z, gd = Math.hypot(gx, gz);
-  // Where the pushed trolley is steered: along the route, L ahead. Closer to the goal than that, the next
-  // waypoint (opts.next, only on a pass-through) or, with none, nowhere: the bar keeps its bearing.
-  let aimX = gx, aimZ = gz;
-  if (gd < L + 0.3) {
-    const n = opts.next;
-    if (n && Math.hypot(n.x - x, n.z - z) > L + 0.3) { aimX = n.x - x; aimZ = n.z - z; }
-    else { aimX = null; }
-  }
-  state.tc.aim = aimX === null ? null : Math.atan2(aimZ, aimX);
   const bx = T.x - x, bz = T.z - z, bd = Math.hypot(bx, bz) || 1;
   const cos = gd > 1e-9 ? (gx * bx + gz * bz) / (gd * bd) : 0;
   const inAisle = aisleAt(grid, x, z);
   const mode = state.tc.mode;
+  const stuck = (state.tc.held || 0) >= HELD_ESCAPE_S;
   if (inAisle && gd > 0.35) {
     if (mode === "push" && cos < REVERSE_COS) {
       return { result: startManoeuvre(grid, state, x, z, { type: "reverse", to: "pull", hb: Math.atan2(gz, gx), wait: REGRIP_S }, dt, speed, racks) };
@@ -330,28 +346,44 @@ function beforeStep(grid, state, x, z, goal, dt, speed, racks, opts = {}) {
       return { result: startManoeuvre(grid, state, x, z, { type: "reverse", to: "push", hb: Math.atan2(bz, bx), wait: REGRIP_S }, dt, speed, racks) };
     }
   }
-  if (mode === "push" && !inAisle && !opts.rigid && state.tc.aim !== null) {
-    // A large swing towards the aim is planned whole from where the picker stands (both directions, the
-    // short way first); with neither clear and the aim behind, the picker turns round and pulls instead.
-    const gH = state.tc.aim;
-    let target = gH;
-    const axis = laneAxis(grid, x, z);
-    if (axis !== null) {
-      const a = Math.cos(gH - axis) >= 0 ? axis : wrap(axis + Math.PI);
-      if (Math.abs(wrap(gH - a)) <= Math.PI / 4) target = a;
-    }
+  if (mode === "push" && !inAisle && !opts.rigid) {
+    // Route-driven turns (the bar never chases the body heading). The bar direction changes only here:
+    //   - a new leg: the goal lies TURN_GOAL or more off the bar axis (nearer is a lane shift: crab), or the
+    //     trolley centre has reached the corner waypoint and the next leg (opts.next) turns, or routeStep
+    //     says the picker stands at an aisle-entry pivot point (opts.entry);
+    //   - goal behind the bar: turn round and pull (as in an aisle);
+    //   - 90 deg: swing the trolley about its own centre (the picker walks round it) or about the picker,
+    //     whichever is clear (about the picker first at an aisle entry: pivotX is checked for that). Neither
+    //     clear: walk on, crabbing, and try again on the next tick.
     const p0 = Math.atan2(bz, bx);
-    const d = wrap(target - p0);
-    if (Math.abs(d) > SWING_BIG) {
-      for (const delta of [d, d > 0 ? d - 2 * Math.PI : d + 2 * Math.PI]) {
-        if (pivotFeasible(state, x, z, delta, dt, racks)) {
-          return { result: startManoeuvre(grid, state, x, z, { type: "pivot", dir: Math.sign(delta), rest: Math.abs(delta) }, dt, speed, racks) };
-        }
+    const ux = Math.cos(p0), uz = Math.sin(p0);
+    const off = Math.abs(gx * -uz + gz * ux), ahead = gx * ux + gz * uz;
+    let aim = null;
+    if (gd > 0.35 && (off >= TURN_GOAL || ahead < -TURN_GOAL || opts.entry || stuck)) aim = Math.atan2(gz, gx);
+    const n = opts.next;
+    if (n && (goal.x - T.x) * ux + (goal.z - T.z) * uz < 0.1 && Math.hypot(n.x - goal.x, n.z - goal.z) > 0.3) {
+      // A 90 deg corner turns once the trolley is on it; a U-turn leg is pushed on to its waypoint first.
+      const leg = Math.atan2(n.z - goal.z, n.x - goal.x);
+      if (Math.abs(wrap(axisSnap(leg) - p0)) < 2.4) aim = leg;
+    }
+    if (aim !== null) {
+      const D = wrap(axisSnap(aim));
+      const dd = wrap(D - p0);
+      if (Math.abs(dd) > 2.4) {
+        return { result: startManoeuvre(grid, state, x, z, { type: "reverse", to: "pull", hb: aim, wait: REGRIP_S }, dt, speed, racks) };
       }
-      if (Math.cos(gH - p0) < 0) {
-        return { result: startManoeuvre(grid, state, x, z, { type: "reverse", to: "pull", hb: gH, wait: REGRIP_S }, dt, speed, racks) };
+      if (Math.abs(dd) > 0.3) {
+        const man = planTurn(state, x, z, D, Boolean(opts.entry) || aisleAt(grid, goal.x, goal.z), dt, racks);
+        if (man) return { result: startManoeuvre(grid, state, x, z, man, dt, speed, racks) };
       }
     }
+    if (stuck && gd > 0.35) {
+      // Held for HELD_ESCAPE_S and no turn is clear: change grip, turn round and pull towards the goal.
+      return { result: startManoeuvre(grid, state, x, z, { type: "reverse", to: "pull", hb: Math.atan2(gz, gx), wait: REGRIP_S }, dt, speed, racks) };
+    }
+  }
+  if (mode === "pull" && stuck && gd > 0.35) {
+    return { result: startManoeuvre(grid, state, x, z, { type: "reverse", to: "push", hb: Math.atan2(bz, bx), wait: REGRIP_S }, dt, speed, racks) };
   }
   if (mode === "pull" && !inAisle) {
     if (!aisleAt(grid, T.x, T.z)) {
@@ -391,41 +423,28 @@ function afterStep(grid, state, x, z, result, dt, racks, opts = {}) {
   const hb = result.heading;
   const p0 = Math.atan2(T.z - z, T.x - x);
   const cands = [];
-  if (mode === "push" && (opts.rigid || state.tc.aim === null)) {
-    // Waiting (a pocket): the picker shuffles with the trolley as it is, never swings it.
-    cands.push([bp, p0]);
-    cands.push([b0, p0]);
-  } else if (mode === "push") {
-    // Bar target: the body heading, or in a corridor or aisle the lane axis when the heading is within 45 deg
-    // of it (a lane change or a step aside crabs the trolley sideways on its castors instead of turning it).
-    const want = state.tc.aim === undefined ? hb : state.tc.aim;
-    let target = want;
-    const axis = laneAxis(grid, x, z);
+  if (mode === "push") {
+    // The bar keeps its bearing (turns are manoeuvres, beforeStep); walking, it is only trimmed onto the
+    // lane axis when within LANE_TRIM of it. The trolley translates with the body on its castors, sideways
+    // too (a lane shift, a step into a pocket). Waiting (opts.rigid): no trim.
+    let p1 = p0;
+    const axis = opts.rigid ? null : laneAxis(grid, x, z);
     if (axis !== null) {
-      const a = Math.cos(want - axis) >= 0 ? axis : wrap(axis + Math.PI);
-      if (Math.abs(wrap(want - a)) <= Math.PI / 4) target = a;
+      const a = Math.cos(p0 - axis) >= 0 ? axis : wrap(axis + Math.PI);
+      const diff = wrap(a - p0);
+      if (Math.abs(diff) <= LANE_TRIM) p1 = wrap(p0 + clamp(diff, -SWING_RATE * dt, SWING_RATE * dt));
     }
-    const diff = wrap(target - p0);
-    if (Math.abs(diff) < 0.5) state.tc.alt = 0;
-    const max = SWING_RATE * dt;
-    const step = state.tc.alt ? state.tc.alt * Math.min(max, 2 * Math.PI - Math.abs(diff)) : clamp(diff, -max, max);
-    const p1 = wrap(p0 + step);
-    // Walking: the bar has (nearly) reached its target and the body is within CRAB_MAX of it.
-    if (Math.abs(wrap(target - p1)) <= PUSH_HOLD && Math.abs(wrap(hb - p1)) <= CRAB_MAX) cands.push([bp, p1]);
-    if (Math.abs(diff) <= PUSH_HOLD && Math.abs(wrap(hb - p0)) <= CRAB_MAX) cands.push([bp, p0]);
-    // The body waits while the trolley comes round (the long way round if the short way is blocked).
-    cands.push([b0, p1]);
-    if (!state.tc.alt && Math.abs(diff) > 2.0) cands.push([b0, wrap(p0 - Math.sign(diff) * max), -Math.sign(diff)]);
-    // The bar cannot come round (a rack end is in the way): push straight on along the bar by the part of the
-    // step that goes that way; the body turns back to the bar.
+    if (Math.abs(wrap(hb - p1)) <= CRAB_MAX || opts.rigid) cands.push([bp, p1]);
+    if (p1 !== p0 && (Math.abs(wrap(hb - p0)) <= CRAB_MAX || opts.rigid)) cands.push([bp, p0]);
+    // Blocked sideways: push straight on along the bar by the part of the step that goes that way, or step
+    // back holding the handle so the trolley rolls straight out along the bar (nose in an aisle mouth).
     const along = (bp.x - b0.x) * Math.cos(p0) + (bp.z - b0.z) * Math.sin(p0);
     if (along > 1e-6) cands.push([{ x: b0.x + along * Math.cos(p0), z: b0.z + along * Math.sin(p0), straight: true }, p0]);
-    // The step leads away from the trolley and it cannot come round (its nose is in an aisle mouth or against
-    // a rack end): step back holding the handle, so it rolls straight out along the bar, then swing.
     if (along < -1e-6) {
       const back = Math.min(-along, BACK_SPEED * dt);
       cands.push([{ x: b0.x - back * Math.cos(p0), z: b0.z - back * Math.sin(p0), straight: true }, p0]);
     }
+    if (p1 !== p0) cands.push([b0, p1]);
     cands.push([b0, p0]);
   } else {
     const dx = T.x - bp.x, dz = T.z - bp.z;
@@ -433,28 +452,30 @@ function afterStep(grid, state, x, z, result, dt, racks, opts = {}) {
     cands.push([b0, p0]);
   }
   let chosen = null;
-  for (const [b, p, alt] of cands) {
+  for (const [b, p] of cands) {
     const tx = b.x + L * Math.cos(p), tz = b.z + L * Math.sin(p);
     const target = headingTarget(grid, tx, tz, state.tc.end < 0 ? p + Math.PI : p);
     for (const th of [toward(T.heading, target, TROLLEY_YAW_RATE * dt), T.heading]) {
       const next = make(tx, tz, th, mode, null);
-      if (trolleyClear(tx, tz, th, racks) && sweepClear(b0, T, b, next, racks)) { chosen = { b, next, alt }; break; }
+      if (trolleyClear(tx, tz, th, racks) && sweepClear(b0, T, b, next, racks)) { chosen = { b, next }; break; }
     }
     if (chosen) break;
   }
   if (!chosen) chosen = { b: b0, next: make(T.x, T.z, T.heading, mode, null) }; // previous pose: always clear
-  if (chosen.alt) state.tc.alt = chosen.alt;
   if (chosen.b.straight) {
     const ph = Math.atan2(chosen.next.z - chosen.b.z, chosen.next.x - chosen.b.x);
     result.heading = state.heading = q(toward(result.heading, ph, BODY_TURN_RATE * dt));
     state.vx = q((chosen.b.x - x) / dt);
     state.vz = q((chosen.b.z - z) / dt);
   }
-  if (chosen.b === b0 && (bp.x !== b0.x || bp.z !== b0.z)) {
+  if (chosen.b === b0 && Math.hypot(bp.x - b0.x, bp.z - b0.z) > 1e-4) {
     state.vx = 0;
     state.vz = 0;
     result.held = true;
     result.limiter = result.limiter || "own trolley"; // a named stop (WarehouseSim.noteMotionStop)
+    state.tc.held = (state.tc.held || 0) + dt;
+  } else if (Math.hypot(chosen.b.x - x, chosen.b.z - z) > 0.01 * dt) {
+    state.tc.held = 0;
   }
   result.nx = chosen.b.x;
   result.nz = chosen.b.z;
@@ -503,7 +524,8 @@ module.exports = {
   PUSH_HOLD,
   BODY_TURN_RATE,
   REGRIP_S,
-  SWING_BIG,
+  TURN_GOAL,
+  HELD_ESCAPE_S,
   BACK_SPEED,
   HALF_DIAG,
   coupledAt,

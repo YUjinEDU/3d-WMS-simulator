@@ -424,7 +424,10 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
     id, x, z, narrow, cart: !onFoot, queue,
     passThrough: effectivePassThrough, nextGoal, inStaging, narrowTurn,
     load: meta?.load || 0, turning: meta?.turning || false,
-  }, neighbours, effectiveGoal, dt, speed, racks, clampX, { next: effectivePassThrough ? nextGoal : null });
+  }, neighbours, effectiveGoal, dt, speed, racks, clampX, {
+    next: effectivePassThrough ? nextGoal : null,
+    entry: Boolean(state.align && state.align.done && dest.kind === "aisle" && cur.kind !== "aisle"),
+  });
 }
 
 module.exports = { routeStep };
