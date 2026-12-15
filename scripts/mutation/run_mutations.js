@@ -41,6 +41,10 @@ const suites = {
     [movement,"if (b.offRoute && !a.inStaging) continue;","if (false) continue;"],
     [movement,"if (loadA !== loadB) return loadB > loadA;","if (false) return loadB > loadA;"],
     ["sim/movement/rackClearance","const RACK_CLEARANCE_ENABLED = true;","const RACK_CLEARANCE_ENABLED = false;"],
+    // Forklift aisle-wait intent set ignored at grant (RANDOM 8P seed 77 fixture), and no trunk re-plan for a
+    // waiter refused by a standing forklift (CLASS-BASED 8P seed 50 fixture), step 2.5b-1.
+    [sim,"if (o.intentAisles.size && !(","if (false && o.intentAisles.size && !("],
+    [sim,"if (fl.holdWait && fl.routeTo && options.length === 1","if (false && fl.holdWait && fl.routeTo && options.length === 1"],
   ],
   test_inventory: [
     [inv,"caseCapacity = 28","caseCapacity = 29"],
