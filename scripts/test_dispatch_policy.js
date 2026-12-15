@@ -46,9 +46,12 @@ try { cad = require("../data/cad_layout.json"); } catch (e) { /* optional */ }
 // Re-pinned again for traffic.forcedBackoffs (the same count as vehicleCycleBackoffs, under the name the study
 // harness reads, run_arm forcedBackoffsOf): one more JSON field, no behaviour change. Previous pins: 9173
 // fb44677d...341d7d, 1 f5d4cf9a...1a1f30.
+// Re-pinned for the refuge walk along the aisle axis (two-body invariant on the yield path, collision gate):
+// refuge trajectories change, and through them the KPIs slightly (seed 9173: 1434 -> 1435 lines picked; seed 1:
+// 1334 -> 1335). Previous pins: 9173 73b25b73...f72ee8, 1 83413b69...6fde78.
 const PINNED = {
-  9173: "73b25b737ba93f6b88b67dfc9b468e3de0e03e7e902732fcbfee368041f72ee8",
-  1: "83413b69c8cd1e22320f1987ae2344aaec04422c0da1e8eb72151a60cc6fde78",
+  9173: "1de4bb2011342d7bdd2046d67431c2f5feb910384e74369ba690f7fd11359158",
+  1: "e211a9386f9aeef72bfb89b38a937fb1c283448013ffc8d13c099587f98ed5e8",
 };
 
 const layouts = {};

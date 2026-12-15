@@ -22,6 +22,9 @@ function nearestCorridorX(grid, x) {
 const BODY_TURN_RATE = 2.4; // rad/s, C: the kernel's unloaded / narrow-turn-from-rest yaw limit (movement/index.js)
 const REGRIP_S = 0.75; // s, C: let go of the handle and take it again on the other side of the body
 const REVERSE_MIN_DX = 0.35; // m: a goal at least this far along the aisle decides the travel direction
+// m: a refuge walk in an aisle steers along the axis until this little of it is left (below REVERSE_MIN_DX, so the
+// first step after any reversal is on the axis), then steps to its point.
+const AXIS_FINISH = 0.2;
 
 function finalizeStep(grid, state, result, racks, opts) {
   const clearBody = resolveBodyRackClearance(result.nx, result.nz, racks);
@@ -195,14 +198,16 @@ function refugeStep(grid, id, x, z, peers, dt, speed, state, racks) {
     if (!r.out) grid.claimRefuge(r.aisleId, id);
     target = r.out ? r.back : { x: r.pivotX, z: r.z };
   }
-  // Body and trolley in one aisle with the bar on its axis: walk along the axis, as a route walk in an aisle
-  // does. The refuge spot, its pivot and the way back lie off the lane the body walks (lane bias), and a
-  // diagonal step, the first one after a reversal included, would swing a pulled trolley round the body
-  // (CLASS-BASED 8P seed 1, t=4663.5: 24.5 cm / 13.8 deg).
+  // Body and trolley in one aisle with the bar on its axis: steer along the axis while more than AXIS_FINISH
+  // of it is left, as a route walk in an aisle does, then step to the point itself. The refuge spot, its pivot
+  // and the way back lie off the lane the body walks (lane bias), and a diagonal step, the first one after a
+  // reversal included (a reversal needs REVERSE_MIN_DX > AXIS_FINISH ahead), would swing a pulled trolley round
+  // the body (CLASS-BASED 8P seed 1, t=4663.5: 24.5 cm / 13.8 deg). Arrival is judged on the point itself.
   const T = state.trolley;
   const here = grid.classify(x, z);
-  if (T && !T.parked && here.kind === "aisle" && grid.classify(T.x, T.z).aisleId === here.aisleId &&
-    Math.abs(T.z - z) <= 0.01 && Math.abs(Math.sin(T.heading)) <= 0.02) target = { x: target.x, z };
+  const aim = T && !T.parked && here.kind === "aisle" && grid.classify(T.x, T.z).aisleId === here.aisleId &&
+    Math.abs(T.z - z) <= 0.01 && Math.abs(Math.sin(T.heading)) <= 0.02 && Math.abs(target.x - x) > AXIS_FINISH
+    ? { x: target.x, z } : target;
   if (Math.hypot(target.x - x, target.z - z) <= 0.10) {
     grid.motion.stop(id);
     grid.recordWait(id, x, z, dt, r.truck, reason);
@@ -212,7 +217,7 @@ function refugeStep(grid, id, x, z, peers, dt, speed, state, racks) {
     grid.recordWait(id, x, z, dt, r.truck, reason);
     return { ...reversalTick(grid, state, x, z, dt), yielding: true };
   }
-  const m = grid.motion.step({ id, x, z, cart: true, narrow: true, narrowTurn: true }, [], target, dt, speed);
+  const m = grid.motion.step({ id, x, z, cart: true, narrow: true, narrowTurn: true }, [], aim, dt, speed);
   grid.recordWait(id, m.nx, m.nz, dt, r.truck, reason);
   return finalizeStep(grid, state, { ...m, yielding: true }, racks, { inAisle: grid.classify(m.nx, m.nz).kind === "aisle" });
 }
