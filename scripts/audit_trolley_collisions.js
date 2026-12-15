@@ -236,7 +236,8 @@ function emulateRender(r, alpha, gridRacks, legacy = false, onBackoff = null) {
     tz = interp ? r.prevTr.z + (r.tr.z - r.prevTr.z) * alpha : r.tr.z;
     th = interp ? r.prevTr.h + wrap(r.tr.h - r.prevTr.h) * alpha : r.tr.h;
     if (interp && !legacy) {
-      const q = RP.interpolateTrolley({ x: r.prevTr.x, z: r.prevTr.z, heading: r.prevTr.h, parked: r.prevTr.parked }, { x: r.tr.x, z: r.tr.z, heading: r.tr.h, parked: r.tr.parked }, alpha, gridRacks);
+      const q = RP.interpolateTrolley({ x: r.prevTr.x, z: r.prevTr.z, heading: r.prevTr.h, parked: r.prevTr.parked }, { x: r.tr.x, z: r.tr.z, heading: r.tr.h, parked: r.tr.parked }, alpha, gridRacks,
+        { x: r.prevX, z: r.prevZ }, { x: r.x, z: r.z });
       if (q.backedOff && onBackoff) onBackoff(q, tx, tz, th);
       tx = q.x; tz = q.z; th = q.h;
     }

@@ -5,7 +5,7 @@
 // so the audit measures exactly the poses the renderer draws.
 //
 // The sim approves the trolley pose at tick T-1 (`prevTrolley`) and tick T (`trolley`); both are clear of
-// the racks (computeTrolleyPose). Straight interpolation of position plus shortest-arc heading between two
+// the racks (trolley.js). Straight interpolation of position plus shortest-arc heading between two
 // clear poses is NOT clear in general: at a rack end the box sweeps through the corner. So the in-between
 // pose is only drawn if it is clear; otherwise it backs off along the same interpolation to the latest
 // alpha whose pose is clear (alpha 0 = the previous approved pose always qualifies).
@@ -16,6 +16,7 @@
 // for part of one tick, never push it somewhere the sim did not put it.
 
 const RC = require("../sim/movement/rackClearance");
+const TM = require("../sim/movement/trolley");
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const BACKOFF_STEPS = 16;
@@ -26,7 +27,14 @@ function trolleyPen(x, z, h, racks) {
   return racks && racks.length ? RC.trolleyRackOverlap(x, z, h, racks).pen : 0;
 }
 
-function lerpTrolley(prev, cur, a) {
+// Two-body model (trolley.js): a held trolley moves with the picker on a 1.02 m bar, so between two ticks it
+// follows the coupled path (body lerp, bar bearing and trolley heading along the shortest arc), the same path
+// the sim checks against the racks. A parked trolley, or a switch between parked and held, is a straight lerp.
+function lerpTrolley(prev, cur, a, b0, b1) {
+  if (b0 && b1 && !prev.parked && !cur.parked) {
+    const c = TM.coupledAt(b0, prev, b1, cur, a);
+    return { x: c.x, z: c.z, h: c.h };
+  }
   return {
     x: prev.x + (cur.x - prev.x) * a,
     z: prev.z + (cur.z - prev.z) * a,
@@ -36,18 +44,19 @@ function lerpTrolley(prev, cur, a) {
 
 // Pose of the trolley to draw. `prev`/`cur` are traffic.motion.states[id].prevTrolley / .trolley.
 // Returns { x, z, h, alphaUsed, backedOff }.
-function interpolateTrolley(prev, cur, alpha, racks) {
+// `b0`/`b1` (optional): the body centre at the two ticks; with them a held trolley follows the coupled path.
+function interpolateTrolley(prev, cur, alpha, racks, b0 = null, b1 = null) {
   if (!cur) return null;
   const canBlend = prev && prev.parked === cur.parked;
   if (!canBlend) return { x: cur.x, z: cur.z, h: cur.heading, alphaUsed: 1, backedOff: false };
   // Never allow more penetration than the approved end poses already have (0 in practice).
   const allowed = Math.max(EPS, trolleyPen(prev.x, prev.z, prev.heading, racks), trolleyPen(cur.x, cur.z, cur.heading, racks));
   const clear = (p) => trolleyPen(p.x, p.z, p.h, racks) <= allowed;
-  let p = lerpTrolley(prev, cur, alpha);
+  let p = lerpTrolley(prev, cur, alpha, b0, b1);
   if (clear(p)) return { ...p, alphaUsed: alpha, backedOff: false };
   for (let k = 1; k <= BACKOFF_STEPS; k++) {
     const a = alpha * (1 - k / BACKOFF_STEPS);
-    p = lerpTrolley(prev, cur, a);
+    p = lerpTrolley(prev, cur, a, b0, b1);
     if (clear(p)) return { ...p, alphaUsed: a, backedOff: true };
   }
   return { x: prev.x, z: prev.z, h: prev.heading, alphaUsed: 0, backedOff: true };
@@ -83,8 +92,11 @@ function renderedPose(sp, mState, alpha, racks) {
   const prev = mState && mState.prevTrolley ? mState.prevTrolley : null;
   let trolley = null;
   if (cur) {
-    const t = moving && prev ? interpolateTrolley(prev, cur, alpha, racks) : { x: cur.x, z: cur.z, h: cur.heading, alphaUsed: 1, backedOff: false };
-    trolley = { x: t.x, z: t.z, h: t.h, parked: cur.parked, backedOff: t.backedOff, alphaUsed: t.alphaUsed };
+    const t = moving && prev
+      ? interpolateTrolley(prev, cur, alpha, racks, { x: sp.prevX, z: sp.prevZ }, { x: sp.x, z: sp.z })
+      : { x: cur.x, z: cur.z, h: cur.heading, alphaUsed: 1, backedOff: false };
+    // mode: "push" (trolley ahead), "pull" (behind: the picker faces away from it) or "parked".
+    trolley = { x: t.x, z: t.z, h: t.h, parked: cur.parked, mode: cur.mode || (cur.parked ? "parked" : "push"), backedOff: t.backedOff, alphaUsed: t.alphaUsed };
   }
   return { moving, x, z, heading, trolley };
 }

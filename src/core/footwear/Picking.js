@@ -479,6 +479,15 @@ export default class Picking {
           u.human.updatePose({ mode: "walk", stride: rStride });
           if (sp.phase !== "to_staging") u.routeVisual.addTrailPoint(sp.x, sp.z, sp.step);
         }
+        // Pulling (trolley.js pull mode): the picker faces away from the trolley, hands behind on the handle.
+        if (simTrolley && simTrolley.mode === "pull") {
+          const m = u.human.map;
+          m.spine.rotation.z = -0.12;
+          m.shoulderL.rotation.z = -0.42;
+          m.shoulderR.rotation.z = -0.42;
+          m.forearmL.rotation.z = 0.18;
+          m.forearmR.rotation.z = 0.18;
+        }
       } else if (sp.phase === "transfer") {
         const stop = sp.orderedStops[sp.stopCursor];
         if (stop) {
