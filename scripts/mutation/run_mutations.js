@@ -10,6 +10,7 @@ const sub_packing = "sim/subsystems/packing";
 const sub_inbound = "sim/subsystems/inbound";
 const sub_forklifts = "sim/subsystems/forklifts";
 const sub_dispatch = "sim/subsystems/dispatch";
+const sub_picking = "sim/subsystems/picking";
 // WarehouseSim methods by subsystem (src/core/sim/subsystems/, roadmap step 5.5).
 const sub_kpis = "sim/subsystems/kpis";
 const movement = "sim/movement/index";
@@ -34,7 +35,7 @@ const suites = {
     // Stop-exclusive dispatch: no pickup next to a forklift standing there.
     [sub_forklifts,"return !this.forklifts.some((o) => o !== fl && shapesConflict(stop,","return true || !this.forklifts.some((o) => o !== fl && shapesConflict(stop,"],
     // Pickers beyond a lowered picker count must still be stepped until back at staging (defect 5).
-    [sim,"const nPickers = this.pickerLoopEnd();","const nPickers = this.pickerCount;"],
+    [sub_picking,"const nPickers = this.pickerLoopEnd();","const nPickers = this.pickerCount;"],
     // Exclusive aisle cells: a follower is refused the cell its leader holds (moved from test_congestion, which
     // no longer reaches it: following and rule F stop the follower first in every congestion run).
     [grid,"if (owner && owner !== agentId)","if (false)"],
@@ -94,10 +95,10 @@ const suites = {
     ["sim/parameters","const touch = sampleTriangular","const touch = 5 * sampleTriangular"],
     ["sim/parameters","irng() < params.interruptionProb","false"],
     [sub_forklifts,"this.config.vehicleDrainPctPerActiveHour / 3600","65 / 3600"],
-    [sim,"const baseSpeed = (this.config.walkSpeedTrolley","const baseSpeed = 1.5 * (this.config.walkSpeedTrolley"],
+    [sub_picking,"const baseSpeed = (this.config.walkSpeedTrolley","const baseSpeed = 1.5 * (this.config.walkSpeedTrolley"],
     [sim,"createStreams(this.config.seed, {","createStreams(Math.random() * 4294967296, {"],
     [sim,"createStreams(this.config.seed, {","createStreams(9173, {"],
-    [sim,'p.postReturnPhase = needBreak ? "break" : (hasMoreWork ? "idle" : "off_shift");','p.postReturnPhase = "idle";'],
+    [sub_picking,'p.postReturnPhase = needBreak ? "break" : (hasMoreWork ? "idle" : "off_shift");','p.postReturnPhase = "idle";'],
     [following,"const followSpeed = Math.max(0, bAlong + (along - targetGap) * 0.9);","const followSpeed = 0;",true],
   ],
   // Each calibration fix reverted to the constant it replaced must be caught.
@@ -106,20 +107,20 @@ const suites = {
     [sub_inbound,"3600 / Math.max(1, this.config.inboundUnloadRate)","Math.max(4.0, Math.min(18.0, 240 / Math.max(12, this.config.inboundUnloadRate)))"],
     [sub_outbound,"const w = this.config.palletWrapTime *","const w = Math.min(90, this.config.palletWrapTime) *"],
     [sub_outbound,"this.config.trailerLoadTime / TRAILER_PALLET_SLOTS","2.0"],
-    [sim,"this.simTime + this.breakIntervalSec() - BREAK_SECONDS","this.simTime + 3600"],
+    [sub_picking,"this.simTime + this.breakIntervalSec() - BREAK_SECONDS","this.simTime + 3600"],
     [sim,"this.traffic.motion.crowdSlowdown = crowdSlowdown(this.config); // reset()","// reset()"],
     [sim,"packStationCount ?? this.config.packStationsCount","packStationCount ?? 4"],
   ],
   // Unit ledger: the first three create or destroy pairs with no record, so closure must fail. The rest
   // break the order lifecycle (ship before every carton left, pack before resolved, cancel without re-queue).
   test_unit_conservation: [
-    [sim,"this.enqueuePackingBox(box.orderId);","if (this.totalUnloadedBoxes !== 100) this.enqueuePackingBox(box.orderId);"],
+    [sub_picking,"this.enqueuePackingBox(box.orderId);","if (this.totalUnloadedBoxes !== 100) this.enqueuePackingBox(box.orderId);"],
     [sub_packing,"this.sortToOutbound(carton);","this.sortToOutbound(carton); this.sortToOutbound({ ...carton, id: carton.id + \"x\" });"],
     [sub_packing,"rec.count -= take;","rec.count -= Math.min(rec.count, take + 1);"],
     [sub_outbound,"this.loadOnTruck(tr, cage);","this.loadOnTruck(tr, cage); this.wms.cmdShipFulfill(this.shipper, { orderIds: this.ordersOf(cage), simTime: this.simTime });"],
     [sub_outbound,"filter((oid) => !this.orderCartonsOpen.has(oid) &&","filter((oid) => true &&"],
     [sub_packing,"so.status === SO_STATUS.PICKED && aboard === 0;","(so.status === SO_STATUS.PICKED || so.status === SO_STATUS.OPEN);"],
-    [sim,"if (stops.length) this.pendingBatches.unshift({ ...item, stops, tripKey: `${item.tripKey}/r` });","if (stops.length) {}"],
+    [sub_picking,"if (stops.length) this.pendingBatches.unshift({ ...item, stops, tripKey: `${item.tripKey}/r` });","if (stops.length) {}"],
   ],
   // Movement liveness sweep (quick): forklift traffic rules. Each removal must show up as a stall (G1b/G1f),
   // an unlocked aisle (L) or a forklift overlap (V). (Wait registration and rule F are killed by test_movement.)
@@ -140,7 +141,7 @@ const suites = {
   ],
   // Dispatch policy hook: freezePlan must stop re-sequencing; a policy must never be handed a live route.
   test_dispatch_policy: [
-    [sim,"!this.dispatchFlags().freezePlan && ",""],
+    [sub_picking,"!this.dispatchFlags().freezePlan && ",""],
     [sub_dispatch,"picker: Object.freeze({ id: p.id, index: p.index }),","picker: Object.freeze({ id: p.id, index: p.index, waypoints: p.waypoints }),"],
   ],
   // Observation levels: L1 must not carry the WMS scan records or trip ends; shuffled must never score the
@@ -180,10 +181,10 @@ const suites = {
   // RNG streams (stage 2). A converted site put back on the one shared stream must move an unrelated
   // consumer's sequence; a pick-time draw that loses its task key must stop matching across runs.
   test_rng_isolation: [
-    [sim,"this.streams.get(\"pick.damage\", p.id)()","this.rng()"],
+    [sub_picking,"this.streams.get(\"pick.damage\", p.id)()","this.rng()"],
   ],
   test_rng_event_keys: [
-    [sim,"samplePickComponents(this.streams.event(\"pick.time\", p.id, stop.taskKey),","samplePickComponents(this.streams.get(\"pick.time\", p.id),"],
+    [sub_picking,"samplePickComponents(this.streams.event(\"pick.time\", p.id, stop.taskKey),","samplePickComponents(this.streams.get(\"pick.time\", p.id),"],
   ],
   // Picking continues during inbound: restoring the old early return in stepDispatch (an urgent face-only
   // receipt docked or in Staging pauses all dispatch) must leave pickers idle during inbound.

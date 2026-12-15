@@ -1,0 +1,701 @@
+// Picking: pick stops, trip cancel and finish, aisle re-sequencing, the picker step (walk, pick, unload, breaks).
+// Methods of WarehouseSim, moved verbatim from WarehouseSim.js (roadmap step 5.5) and attached to its prototype there
+// (subsystems/shared.js attachMethods). They run with `this` = the simulator; this class is never instantiated.
+const { skuDemandAhead, planReplenishment, isFaceOnly, needsReceipt, pick } = require("../../footwear/inventory");
+const { DEVICE_TYPES } = require("../constants");
+const { samplePickComponents } = require("../parameters");
+const { BREAK_SECONDS, WALK_SPEED } = require("./shared");
+
+class PickingMethods {
+  // taskKey: intrinsic identity of the pick line (wave and line index, "/r" per re-issue after a batch
+  // cancel), fixed before routing and dispatch. Pick-time and interruption draws are keyed by picker and
+  // taskKey (rngStreams event draws), so a forked run that routes or dispatches differently gives the same
+  // task the same pick time. Not the WMS task id: that is a counter assigned in dispatch order.
+  makeStop(cell, orderId, taskKey) {
+    return {
+      loc: cell.loc,
+      slot: { x: cell.loc.sx, y: cell.loc.level === 1 ? 0.65 : 1.75 },
+      cell,
+      orderId,
+      taskKey,
+      aisleZ: this.T.z(cell.loc.aisleY),
+    };
+  }
+
+  // A put-back target for a cancelled pair: its own cell if it has room, else another cell of the same SKU.
+  returnCellFor(cell) {
+    if (cell.qty < cell.max) return cell;
+    const group = this.trueInventory.sku.get(cell.key);
+    if (!group) return null;
+    return group.face.find((c) => c.qty < c.max) || group.reserve.find((c) => c.qty < c.max) || null;
+  }
+
+  // Batch cancel: clear the totes now (each pair back to a rack cell, or to cancelReturnHold if the SKU
+  // has no room), reverse the batch in the WMS, then re-queue every line of the batch as a new pending
+  // batch for the same wave tracker so the orders can still resolve and the wave can complete.
+  cancelPickTrip(p) {
+    const returns = [];
+    const synced = new Set();
+    let boxes = 0;
+    for (const tote of p.allocator.totes) {
+      for (const box of tote.boxes) {
+        boxes++;
+        this.aboardAdd(box.orderId, -1);
+        const cell = this.returnCellFor(box.cell);
+        if (!cell) {
+          this.hold("cancelReturnHold", { units: 1, orderId: box.orderId, skuKey: box.cell.key, phantom: Boolean(box.phantom), reason: `no rack room for ${box.cell.key} after batch cancel` });
+          continue;
+        }
+        cell.qty++;
+        this.trueInventory.levels[cell.loc.level - 1].qty++;
+        this.unitFlow.cancelReturnedToRack++;
+        if (box.phantom) this.unitFlow.cancelReturnedPhantom++;
+        else {
+          this.trueInventory.kpi.picked--;
+          this.trueInventory.kpi.filled--;
+        }
+        synced.add(cell.loc);
+        returns.push({ cell, taskId: box.taskId });
+      }
+    }
+    p.allocator.reset();
+    for (const loc of synced) if (this.callbacks.onStockSync) this.callbacks.onStockSync(loc);
+    this.wms.cmdCancelBatch(p, this.supervisor, p.batchId, returns, this.simTime);
+    for (let r = p.stopCursor; r < p.orderedStops.length; r++) this.releaseReservation(p.orderedStops[r].cell);
+
+    const item = p.pendingItem;
+    const tr = item.tracker;
+    if (tr) tr.pickedLines -= boxes;
+    const stops = [];
+    const pendingKeys = this.pendingReplenishKeys();
+    for (const s of p.orderedStops) {
+      const key = s.cell.key;
+      const cell = this.reserveFace(key);
+      if (cell) {
+        stops.push(this.makeStop(cell, s.orderId, `${s.taskKey}/r`));
+        continue;
+      }
+      // No face stock left for the re-pick: the line becomes a wave-level short (no rng draw here).
+      pick(this.trueInventory, null, { key, pendingReplenishKeys: pendingKeys });
+      const retry = planReplenishment(this.trueInventory, key, 1);
+      if (retry) this.enqueueReplenishment(retry);
+      const grp = this.trueInventory.sku.get(key);
+      this.wms.recordWaveShortLine({
+        waveId: item.waveId,
+        soId: s.orderId,
+        skuKey: key,
+        cell: grp && grp.face.length ? grp.face[0] : null,
+        actor: p,
+        supervisor: this.supervisor,
+        simTime: this.simTime,
+        verbalOnly: false,
+        channel: this.orderChannelOf(s.orderId),
+      });
+      if (tr) tr.shortLines++;
+    }
+    if (stops.length) this.pendingBatches.unshift({ ...item, stops, tripKey: `${item.tripKey}/r` });
+    else if (tr) this.finishWaveTrip(tr);
+  }
+
+  // Close out a wave tracker once its last trip is done (unloaded or cancelled with nothing to re-pick).
+  finishWaveTrip(tr) {
+    tr.pendingTrips--;
+    if (tr.pendingTrips > 0) return;
+    this.activeWaves.delete(tr.waveId);
+    this.completedWaves++;
+    this.totalWaveDistance += tr.plannedDistance;
+    this.lastWaveDistance = tr.plannedDistance;
+    this.lastWaveIdeal = tr.idealTime;
+    this.lastWaveActual = tr.actualTime;
+    this.lastWaveInfo = {
+      waveId: tr.waveId,
+      date: tr.date,
+      done: tr.pickedLines + tr.shortLines,
+      total: tr.totalLines,
+      short: tr.shortLines,
+      dist: tr.plannedDistance,
+      ideal: tr.idealTime,
+      actual: tr.actualTime,
+    };
+  }
+
+  resequenceNextAisle(p, lockedAisleId, curX) {
+    // Identify contiguous same-corridor U-turn blocks from p.step before returning to I/O.
+    const blocks = [];
+    let i = p.step;
+    while (i < p.waypoints.length - 1) {
+      const w = p.waypoints[i];
+      const next = p.waypoints[i + 1];
+      const nextCl = this.traffic.classify(next.x, next.z);
+      if (w.stopIndex < 0 && next.stopIndex >= 0 && nextCl.kind === "aisle") {
+        let j = i + 1;
+        while (j < p.waypoints.length && p.waypoints[j].stopIndex >= 0) j++;
+        if (j < p.waypoints.length) {
+          const entryX = w.x, exitX = p.waypoints[j].x;
+          blocks.push({
+            entryIdx: i,
+            exitIdx: j,
+            aisleId: nextCl.aisleId,
+            sameCorrUturn: Math.abs(entryX - curX) < 0.35 && Math.abs(exitX - curX) < 0.35,
+          });
+          i = j + 1;
+          continue;
+        }
+      }
+      i++;
+    }
+    if (blocks.length < 2) return false;
+    const b1 = blocks[0];
+    if (b1.aisleId !== lockedAisleId || !b1.sameCorrUturn) return false;
+    // Check the next 1-2 same-corridor U-turn blocks for a free aisle (preserving contiguous stop order).
+    let b2 = null;
+    for (let bi = 1; bi < Math.min(blocks.length, 3); bi++) {
+      const cand = blocks[bi];
+      if (!cand.sameCorrUturn || cand.aisleId === b1.aisleId) break;
+      const prevExit = blocks[bi - 1].exitIdx;
+      let sameCorrBetween = true;
+      for (let k = prevExit + 1; k < cand.entryIdx; k++) {
+        if (p.waypoints[k].stopIndex >= 0 || Math.abs(p.waypoints[k].x - curX) >= 0.35) {
+          sameCorrBetween = false;
+          break;
+        }
+      }
+      if (!sameCorrBetween) break;
+      const aCand = this.traffic.aisles.get(cand.aisleId);
+      const busy = aCand && (aCand.forklift || aCand.forkliftWaiters.size > 0 || aCand.pickers.size > 0 || aCand.pickerQueue.length > 0);
+      if (!busy) {
+        // Only swap adjacent block b2=blocks[1] directly to keep waypoint splicing exact and minimal.
+        if (bi === 1) b2 = cand;
+        break;
+      }
+    }
+    if (!b2) return false;
+
+    const slice1 = p.waypoints.slice(b1.entryIdx, b1.exitIdx + 1).map((pt) => ({ ...pt }));
+    const slice2 = p.waypoints.slice(b2.entryIdx, b2.exitIdx + 1).map((pt) => ({ ...pt }));
+    const stopIndices1 = slice1.filter((pt) => pt.stopIndex >= 0).map((pt) => pt.stopIndex);
+    const stopIndices2 = slice2.filter((pt) => pt.stopIndex >= 0).map((pt) => pt.stopIndex);
+    if (!stopIndices1.length || !stopIndices2.length) return false;
+    const baseStopIdx = stopIndices1[0];
+    // Ensure stop indices across b1..b2 are contiguous before swapping.
+    const allOld = stopIndices1.concat(stopIndices2);
+    for (let k = 0; k < allOld.length; k++) {
+      if (allOld[k] !== baseStopIdx + k) return false;
+    }
+
+    const reorderedStops = stopIndices2.concat(stopIndices1).map((idx) => p.orderedStops[idx]);
+    const reorderedTasks = p.stopTaskMap
+      ? stopIndices2.concat(stopIndices1).map((idx) => p.stopTaskMap.get(idx))
+      : null;
+    for (let k = 0; k < reorderedStops.length; k++) {
+      p.orderedStops[baseStopIdx + k] = reorderedStops[k];
+      if (reorderedTasks) p.stopTaskMap.set(baseStopIdx + k, reorderedTasks[k]);
+    }
+    let cursor = baseStopIdx;
+    for (const pt of slice2) if (pt.stopIndex >= 0) pt.stopIndex = cursor++;
+    for (const pt of slice1) if (pt.stopIndex >= 0) pt.stopIndex = cursor++;
+
+    p.waypoints.splice(b1.entryIdx, b2.exitIdx - b1.entryIdx + 1, ...slice2, ...slice1);
+    p.resequencedCount = (p.resequencedCount || 0) + 1;
+    p.routeVersion = (p.routeVersion || 0) + 1;
+    this.routeDeviations++;
+    return true;
+  }
+
+  // After an allowed step: a picker the motion kernel left standing (no move, no turn) because a peer capped
+  // its speed records a motion wait naming that peer (TrafficGrid.recordMotionWait); time stays booked as
+  // travel, as before, so the wait % KPI keeps its meaning. Otherwise its wait is cleared.
+  noteMotionStop(p, m, dt) {
+    const stood = Math.hypot(m.nx - p.x, m.nz - p.z) < 1e-4 && -m.heading === p.heading;
+    if (stood && m.limiter) {
+      this.traffic.recordMotionWait(p.id, p.x, p.z, dt, m.limiter, `yield to ${m.limiter}`);
+      p.isBlocked = true;
+      p.blockedReason = `yield to ${m.limiter}`;
+    } else {
+      // An in-aisle reversal (routeStep, push/pull coupling) stands while the body turns and re-grips: named for
+      // the wait decomposition; not blocked, so the renderer keeps interpolating the turn; booked as travel.
+      p.isBlocked = false;
+      p.blockedReason = m.reversing ? "turning in aisle" : "";
+    }
+  }
+
+  stepPickers(dt) {
+    const nPickers = this.pickerLoopEnd();
+    const motionStates = this.traffic.motion.states;
+    const peerList = [];
+    for (let i = 0; i < nPickers; i++) {
+      const a = this.pickers[i];
+      if (a.active && a.phase !== "setup" && a.phase !== "break" && a.phase !== "idle" && a.phase !== "off_shift") {
+        const st = motionStates.get(a.id);
+        let turning = false;
+        if (st && st.ux !== undefined) {
+          const diff = Math.atan2(st.uz, st.ux) - (st.heading ?? 0);
+          turning = Math.abs(Math.atan2(Math.sin(diff), Math.cos(diff))) > 0.25;
+        }
+        peerList.push({
+          id: a.id, x: a.x, z: a.z, path: a.path,
+          load: a.phase === "to_staging" ? 0 : (a.stopCursor > 0 ? 2 : 1),
+          turning,
+          offRoute: false,
+        });
+      }
+    }
+    // Every forklift is a peer, parked ones included (a stopped vehicle is still in the way).
+    for (let i = 0; i < this.forklifts.length; i++) {
+      const a = this.forklifts[i];
+      peerList.push({ id: a.id, x: a.x, z: a.z, path: a.path, pathIdx: a.pathIdx, load: 2, turning: false, offRoute: false });
+    }
+    for (let i = 0; i < nPickers; i++) {
+      const a = this.pickers[i];
+      if (a.phase === "setup" || a.phase === "break" || a.phase === "idle") {
+        peerList.push({ id: a.id, x: a.x, z: a.z, vx: 0, vz: 0, offRoute: true });
+      }
+    }
+    const peers = this.traffic.motion.snapshot(peerList);
+
+    for (let pi = 0; pi < nPickers; pi++) {
+      const p = this.pickers[pi];
+      p.prevX = p.x;
+      p.prevZ = p.z;
+      p.prevHeading = p.heading;
+      p.prevStride = p.stride;
+      if (p.phase === "break") {
+        p.breakRemaining -= dt;
+        this.timeSplit.breakTime += dt;
+        if (p.breakRemaining <= 0) {
+          const hasMore = this.pendingBatches.length > 0 ||
+            (this.config.autoRelease && !this.stepping && this.waveCursor < this.waves.length);
+          p.phase = hasMore ? "idle" : "off_shift";
+          p.breakCount++;
+          p.nextBreakAt = this.simTime + this.breakIntervalSec() - BREAK_SECONDS;
+        }
+        continue;
+      }
+      if (!p.active) continue;
+
+      // Return-to-staging walk (after unload/cancel -> off_shift, idle, or break)
+      if (p.phase === "to_staging") {
+        if (p.returnStep >= p.returnWaypoints.length) {
+          this.traffic.motion.stop(p.id);
+          this.traffic.releaseAgent(p.id);
+          const spot = this.traffic.stagingSpot(p.index);
+          p.heading = spot.heading;
+          p.prevHeading = spot.heading;
+          p.active = false;
+          p.isBlocked = false;
+          p.blockedReason = "";
+          if (p.postReturnPhase === "break") {
+            p.phase = "break";
+            p.breakRemaining = BREAK_SECONDS;
+          } else {
+            const hasMore = this.pendingBatches.length > 0 ||
+              (this.config.autoRelease && !this.stepping && this.waveCursor < this.waves.length);
+            p.phase = hasMore ? "idle" : "off_shift";
+          }
+          continue;
+        }
+        const rwp = p.returnWaypoints[p.returnStep];
+        const rdist = Math.hypot(rwp.x - p.x, rwp.z - p.z);
+        const returnSpeed = (this.config.walkSpeedTrolley || WALK_SPEED) * p.walkFactor;
+        const m = this.traffic.walk(p.id, p.x, p.z, rwp, peers, dt, returnSpeed, false, p.returnWaypoints, p.returnStep, { load: 0 });
+        if (m.yielding) {
+          // Stepping aside for a forklift (routeStep refuge): a named wait, as on the way out.
+          const moved = Math.hypot(m.nx - p.x, m.nz - p.z);
+          p.x = m.nx; p.z = m.nz; p.heading = -m.heading;
+          p.stride += moved; p.walkedDistance += moved;
+          p.isBlocked = moved < 1e-5;
+          p.blockedReason = this.traffic.waitState.get(p.id).reason;
+          this.timeSplit.wait += dt;
+          continue;
+        }
+        const stepRes = this.traffic.tryStepPicker(p.id, p.x, p.z, m.nx, m.nz, null, 0, dt, { hasTrolley: false });
+        if (!stepRes.allowed) {
+          this.traffic.motion.rejectStep(p.id);
+          p.isBlocked = true;
+          p.blockedReason = stepRes.reason || "waiting";
+          this.timeSplit.wait += dt;
+          continue;
+        }
+        this.noteMotionStop(p, m, dt);
+        this.timeSplit.travel += dt;
+        p.heading = -m.heading;
+        const moved = Math.hypot(m.nx - p.x, m.nz - p.z);
+        if (moved > 1e-5) {
+          p.stride += moved;
+          p.walkedDistance += moved;
+        }
+        p.x = m.nx;
+        p.z = m.nz;
+        const isLast = p.returnStep >= p.returnWaypoints.length - 1;
+        const tol = isLast ? 0.14 : 0.45;
+        const passed = !isLast && rdist < 0.75 &&
+          ((rwp.x - p.prevX) * (rwp.x - p.x) + (rwp.z - p.prevZ) * (rwp.z - p.z)) <= 0;
+        if (Math.hypot(rwp.x - p.x, rwp.z - p.z) <= tol || passed || m.travel >= rdist - 1e-5) {
+          p.returnStep++;
+        }
+        continue;
+      }
+
+      p.actualDuration += dt;
+
+      // 0. Wave setup phase at I/O
+      if (p.phase === "setup") {
+        p.elapsed += dt;
+        this.timeSplit.setup += dt;
+        this.traffic.ensureStats(p.id).pickTime += dt;
+        if (p.elapsed >= p.setupDuration) {
+          p.phase = "travel";
+          p.elapsed = 0;
+        }
+        continue;
+      }
+
+      // 1. Shelf pick transfer (Search + Touch/Reach + Scan/Confirm)
+      if (p.phase === "transfer") {
+        this.traffic.holdForPick(p.id, p.x, p.z, dt);
+        p.isBlocked = false;
+        p.blockedReason = "";
+        p.stalledSeconds = 0;
+        // Order within one pick: search the bin, then any interruption (re-search, size check),
+        // then reach + grab (touch), then scan/confirm; a wrong-scan retry extends the end.
+        p.elapsed += dt;
+        const c = p.pickComponents;
+        const lookEnd = c.search + (c.interruption || 0);
+        if (p.elapsed <= c.search) this.timeSplit.search += dt;
+        else if (p.elapsed <= lookEnd) this.timeSplit.other += dt;
+        else if (p.elapsed <= lookEnd + c.touch + c.scan) this.timeSplit.pick += dt;
+        else this.timeSplit.other += dt;
+
+        const stop = p.orderedStops[p.stopCursor];
+        if (!p.pickedCurrent && p.elapsed >= lookEnd + 0.5 * c.touch) {
+          p.pickedCurrent = true;
+          if (this.callbacks.onPickerGrab) this.callbacks.onPickerGrab(p, stop);
+        }
+        if (p.elapsed < p.pickDuration) continue;
+
+        const taskId = p.stopTaskMap ? p.stopTaskMap.get(p.stopCursor) : null;
+
+        // Seeded wrong-item scan retry delay (400 error on handheld)
+        if (!p.retryPending && this.config.enabled && p.activeChannel !== DEVICE_TYPES.PAPER_LIST && this.streams.get("pick.wrongScan", p.id)() < (this.config.wrongScanProb || 0)) {
+          const scanRes = this.wms.cmdScan(p, { expectedSku: stop.cell.key, forceWrong: true, simTime: this.simTime });
+          p.retryPending = true;
+          p.pickDuration += scanRes.retryDelay;
+          continue;
+        }
+        p.retryPending = false;
+        p.pickedCurrent = false;
+
+        this.releaseReservation(stop.cell);
+        const remDemand = skuDemandAhead(this.waves, this.skus, this.waveCursor, 1).get(stop.cell.key) || 0;
+        const qtyBeforePick = stop.cell.qty;
+        const job = pick(this.trueInventory, stop.cell, {
+          key: stop.cell.key,
+          knownDemand: remDemand,
+          pendingReplenishKeys: this.pendingReplenishKeys(),
+        });
+        if (this.callbacks.onStockSync) this.callbacks.onStockSync(stop.cell.loc);
+
+        if (job) this.enqueueReplenishment(job);
+        if (isFaceOnly(this.trueInventory, stop.cell.key) && needsReceipt(this.trueInventory, stop.cell.key, remDemand)) {
+          this.pendingReceiptSkus.add(stop.cell.key);
+        }
+
+        // Physical vs Information layer realistic exceptions
+        const unrecorded = this.config.enabled && this.streams.get("pick.unrecordedMove", p.id)() < (this.config.unrecordedMoveProb || 0);
+        if (unrecorded) {
+          // Physical box moved without RF scan -> creates system vs true stock drift until cycle count;
+          // resolve pick task as SHORT (0 found) so batch completion satisfies Sentry's no-PENDING rule.
+          this.wms.noteUnrecordedPhysicalMove(p, stop.cell, -1, this.simTime, `Picked ${stop.cell.key} without RF scan`);
+          if (taskId) {
+            this.wms.cmdReportShort(p, this.supervisor, {
+              taskId,
+              qtyFound: 0,
+              cell: stop.cell,
+              skuKey: stop.cell.key,
+              simTime: this.simTime,
+            });
+          }
+        } else {
+          this.wms.cmdScan(p, { expectedSku: stop.cell.key, forceWrong: false, simTime: this.simTime });
+          const delayed = this.config.enabled && (p.activeChannel === DEVICE_TYPES.PAPER_LIST || this.streams.get("pick.batchConfirm", p.id)() < (this.config.batchConfirmProb || 0));
+          this.wms.cmdConfirmPick(p, { taskId, qty: 1, cell: stop.cell, simTime: this.simTime, delayed });
+        }
+
+        if (this.config.enabled && this.streams.get("pick.damage", p.id)() < (this.config.damageProb || 0)) {
+          this.wms.cmdDamageAdjustment(p, this.supervisor, stop.cell, this.simTime);
+        }
+        if (this.config.enabled && this.streams.get("pick.misPick", p.id)() < (this.config.misPickProb || 0)) {
+          const so = this.wms.salesOrders.get(String(stop.orderId));
+          if (so) so.misPicked = true;
+        }
+
+        const peek = p.allocator.peekSlotFor(stop.orderId);
+        const placed = p.allocator.placeBox(stop.orderId, "#b5875a", peek.compartmentIndex);
+        // One tote box = one pair. It carries its order, pick time, source cell and task so a batch cancel
+        // can put it back and the ledger can age it. If pick() removed nothing (empty cell -> shortage),
+        // the box is still placed: that pair is created from nothing (source phantomPickOnEmptyCell).
+        const box = placed.tote.boxes[placed.slotInTote];
+        box.pickedAt = this.simTime;
+        box.cell = stop.cell;
+        box.taskId = taskId;
+        if (stop.cell.qty === qtyBeforePick) {
+          box.phantom = true;
+          this.unitFlow.sources.phantomPickOnEmptyCell++;
+        }
+        this.aboardAdd(stop.orderId, 1);
+        p.pickedCells.push(stop.cell);
+        if (p.tracker) p.tracker.pickedLines++;
+        if (this.callbacks.onPickerPickComplete) this.callbacks.onPickerPickComplete(p, stop, peek.compartmentIndex);
+        p.stopCursor++;
+        p.step++;
+
+        // Rare mid-wave batch cancel/revert: the totes are cleared now (pairs back to the racks) and the
+        // batch's lines are re-queued for the same wave tracker (see cancelPickTrip).
+        if (this.config.enabled && p.stopCursor === 2 && p.orderedStops.length > 4 && this.streams.get("pick.batchCancel", p.id)() < (this.config.batchCancelProb || 0)) {
+          this.cancelPickTrip(p);
+          this.traffic.releaseAgent(p.id);
+          this.trolleysInUse = Math.max(0, this.trolleysInUse - 1);
+          const hasMore = this.pendingBatches.length > 0 ||
+            (this.config.autoRelease && !this.stepping && this.waveCursor < this.waves.length);
+          const curAisle = this.traffic.classify(p.x, p.z);
+          const ret = this.traffic.stagingReturnWaypoints(p.index, this.io.x, curAisle.aisleId ? curAisle.cz : p.z);
+          if (curAisle.aisleId) ret.unshift({ x: this.io.x, z: curAisle.cz, stopIndex: -1 });
+          p.postReturnPhase = hasMore ? "idle" : "off_shift";
+          p.returnWaypoints = ret;
+          p.returnStep = 0;
+          p.phase = "to_staging";
+          p.active = true;
+          if (this.callbacks.onPickerWaveComplete) this.callbacks.onPickerWaveComplete(p, { ideal: p.idealDuration, actual: p.actualDuration, cancelled: true });
+          continue;
+        }
+
+        p.phase = "travel";
+        continue;
+      }
+
+      // 2. Waiting in packing unload queue
+      if (p.phase === "queue_unload") {
+        const qIdx = this.traffic.queueIndex("packing", p.id);
+        const drop = this.traffic.packingQueueSpot(Math.max(0, qIdx));
+        if (Math.hypot(drop.x-p.x, drop.z-p.z) > .08) {
+          const m = this.traffic.walk(p.id, p.x, p.z, drop, peers, dt, WALK_SPEED, true);
+          this.noteMotionStop(p, m, dt);
+          p.x = m.nx;
+          p.z = m.nz;
+          p.heading = -m.heading;
+          p.stride += m.travel;
+          p.walkedDistance += m.travel;
+          this.timeSplit.travel += dt;
+          continue;
+        }
+        this.traffic.motion.stop(p.id);
+        if (drop.isActiveSlot) {
+          p.heading = -Math.PI / 2;
+          this.traffic.clearWait(p.id);
+          p.isBlocked = false;
+          p.blockedReason = "";
+          p.phase = "unload";
+          p.elapsed = 0;
+          p.unloadDuration = Math.max(6.0, Math.max(1, p.allocator.orderOrder.length) * (this.config.unloadPerTote || 6.5));
+          p.stalledSeconds = 0;
+        } else {
+          const blocker = this.traffic.queues.get("packing")?.[0] || "packing";
+          this.traffic.recordWait(p.id, p.x, p.z, dt, blocker, "packing queue");
+          p.isBlocked = true;
+          p.blockedReason = "packing queue";
+          p.stalledSeconds += dt;
+        }
+        continue;
+      }
+
+      // 3. Unload tote-by-tote into Multi-Packer queues + complete batch in WMS
+      if (p.phase === "unload") {
+        p.isBlocked = false;
+        p.blockedReason = "";
+        p.stalledSeconds = 0;
+        p.elapsed += dt;
+        this.timeSplit.other += dt;
+        this.traffic.ensureStats(p.id).pickTime += dt;
+        const dur = p.unloadDuration || 8.0;
+        if (p.elapsed < dur) continue;
+
+        let box;
+        while ((box = p.allocator.popNextBoxByOrder())) {
+          this.aboardAdd(box.orderId, -1);
+          this.enqueuePackingBox(box.orderId);
+          this.totalUnloadedBoxes++;
+          if (this.callbacks.onPickerUnloadBox) this.callbacks.onPickerUnloadBox(p, box.orderId);
+        }
+        this.wms.cmdCompleteBatch(p, p.batchId, this.simTime);
+        this.traffic.releaseAgent(p.id);
+        this.trolleysInUse = Math.max(0, this.trolleysInUse - 1);
+        this.completedTrips++;
+        this.lastProgressTime = this.simTime;
+        this.totalIdealTime += p.idealDuration;
+        this.totalActualTime += p.actualDuration;
+
+        if (p.tracker) {
+          p.tracker.idealTime += p.idealDuration;
+          p.tracker.actualTime += p.actualDuration;
+          this.finishWaveTrip(p.tracker);
+        }
+
+        const needBreak = this.config.humanVariance && this.simTime >= p.nextBreakAt;
+        const hasMoreWork = this.pendingBatches.length > 0 ||
+          (this.config.autoRelease && !this.stepping && this.waveCursor < this.waves.length);
+        p.postReturnPhase = needBreak ? "break" : (hasMoreWork ? "idle" : "off_shift");
+        p.returnWaypoints = this.traffic.stagingReturnWaypoints(p.index, p.x, p.z);
+        p.returnStep = 0;
+        p.phase = "to_staging";
+        p.elapsed = 0;
+        p.active = true;
+        if (this.callbacks.onPickerWaveComplete) this.callbacks.onPickerWaveComplete(p, { ideal: p.idealDuration, actual: p.actualDuration });
+        continue;
+      }
+
+      // 4. Walking along support graph with TrafficGrid reservations & open-area free movement
+      if (p.step >= p.waypoints.length) {
+        this.traffic.releaseAisleCells(p.id);
+        this.traffic.enqueueShared("packing", p.id);
+        p.phase = "queue_unload";
+        p.elapsed = 0;
+        continue;
+      }
+
+      let wp = p.waypoints[p.step];
+      const curCell = this.traffic.classify(p.x, p.z);
+      const baseSpeed = (this.config.walkSpeedTrolley || WALK_SPEED) * p.walkFactor;
+      let effectiveSpeed = baseSpeed;
+
+      // Look ahead for a locked or long-dwell aisle: re-sequence if another same-corridor aisle is free, or ease down early.
+      if (curCell.kind === "corridor" && p.step < p.waypoints.length - 1) {
+        const wpCell = this.traffic.classify(wp.x, wp.z);
+        const nxt = p.waypoints[p.step + 1];
+        const nxtCell = nxt ? this.traffic.classify(nxt.x, nxt.z) : null;
+        const targetAisleId = wpCell.aisleId || (nxtCell && nxtCell.aisleId) || null;
+        if (targetAisleId) {
+          const aisle = this.traffic.aisles.get(targetAisleId);
+          const nextPt = wpCell.aisleId ? wp : nxt;
+          const entryDir = Math.sign(nextPt.x - p.x);
+          let longPickAhead = false;
+          if (aisle && aisle.pickers.size > 0 && !aisle.pickers.has(p.id)) {
+            for (let oi = 0; oi < nPickers; oi++) {
+              const other = this.pickers[oi];
+              if (aisle.pickers.has(other.id) && other.phase === "transfer" && (other.pickDuration - other.elapsed) > 15) {
+                longPickAhead = true;
+                break;
+              }
+            }
+          }
+          const locked = aisle && (aisle.forklift || aisle.forkliftWaiters.size > 0 ||
+            (aisle.pickers.size > 0 && !aisle.pickers.has(p.id) && (aisle.mode === "uturn" || aisle.dir !== entryDir)));
+          if (locked || longPickAhead) {
+            const curCorrX = this.nearestCorridorX(p.x);
+            if (this.config.enabled && !this.dispatchFlags().freezePlan && !p.resequencedCount && this.resequenceNextAisle(p, targetAisleId, curCorrX)) {
+              wp = p.waypoints[p.step];
+            } else if (locked) {
+              const mouthDist = Math.hypot(wp.x - p.x, wp.z - p.z);
+              if (mouthDist < 2.5) {
+                effectiveSpeed = baseSpeed * Math.max(0.70, Math.min(1, mouthDist / 2.5));
+              }
+            }
+          }
+        }
+      }
+
+      const dx = wp.x - p.x;
+      const dz = wp.z - p.z;
+      const dist = Math.hypot(dx, dz);
+      const stSelf = motionStates.get(p.id);
+      let selfTurning = false;
+      if (stSelf && stSelf.ux !== undefined) {
+        const diff = Math.atan2(stSelf.uz, stSelf.ux) - (stSelf.heading ?? 0);
+        selfTurning = Math.abs(Math.atan2(Math.sin(diff), Math.cos(diff))) > 0.25;
+      }
+      const walked = this.traffic.walk(
+        p.id, p.x, p.z, wp, peers, dt, effectiveSpeed, false, p.waypoints, p.step,
+        { load: p.stopCursor > 0 ? 2 : 1, turning: selfTurning }
+      );
+      const { nx, nz, travel, heading, yielding, stoppedBehind } = walked;
+      p.park = this.traffic.motion.state(p.id).park;
+      p.heading = -heading;
+      if (yielding) {
+        p.x = nx;
+        p.z = nz;
+        p.stride += travel;
+        p.walkedDistance += travel;
+        p.isBlocked = travel < 1e-5;
+        p.blockedReason = this.traffic.waitState.get(p.id).reason;
+        this.timeSplit.wait += dt;
+        continue;
+      }
+
+      if (stoppedBehind && travel < 0.02) {
+        this.traffic.motion.rejectStep(p.id);
+        this.traffic.recordWait(p.id, p.x, p.z, dt, stoppedBehind, `queued behind ${stoppedBehind}`);
+        p.isBlocked = true;
+        p.blockedReason = `queued behind ${stoppedBehind}`;
+        p.stalledSeconds += dt;
+        this.timeSplit.wait += dt;
+        if (p.stalledSeconds > this.maxStall) this.maxStall = p.stalledSeconds;
+        continue;
+      }
+
+      const stepRes = this.traffic.tryStepPicker(p.id, p.x, p.z, nx, nz, p.waypoints, p.step, dt);
+      if (!stepRes.allowed) {
+        this.traffic.motion.rejectStep(p.id);
+        p.isBlocked = true;
+        p.blockedReason = stepRes.reason || "waiting";
+        p.stalledSeconds += dt;
+        this.timeSplit.wait += dt;
+        if (p.stalledSeconds > this.maxStall) this.maxStall = p.stalledSeconds;
+        continue;
+      }
+
+      this.noteMotionStop(p, walked, dt);
+      p.stalledSeconds = 0;
+      this.timeSplit.travel += dt;
+      const moved = Math.hypot(nx - p.x, nz - p.z);
+      if (moved > 1e-5) {
+        p.stride += moved;
+        p.walkedDistance += moved;
+      }
+      const prevKind = curCell.kind;
+      p.x = nx;
+      p.z = nz;
+      if (prevKind === "aisle" && stepRes.cell && stepRes.cell.kind !== "aisle" && p.activeChannel !== DEVICE_TYPES.PAPER_LIST) {
+        this.wms.flushDelayedConfirmations(p, this.simTime);
+      }
+
+      const nextWp = p.waypoints[p.step + 1];
+      const nextIsAisle = Boolean(nextWp && this.traffic.classify(nextWp.x, nextWp.z).kind === "aisle");
+      const isCorner = wp.stopIndex < 0 && p.step < p.waypoints.length - 1 && curCell.kind !== "aisle" && !nextIsAisle;
+      const isPassThrough = wp.stopIndex < 0 && p.step < p.waypoints.length - 1;
+      const arriveTol = isCorner
+        ? (0.85 + Math.abs(this.traffic.laneBiasFor(p.id)) * 0.45)
+        : isPassThrough ? 0.30 : 0.14;
+      const passedMid = isPassThrough && Math.hypot(wp.x - p.x, wp.z - p.z) < 0.65 &&
+        ((wp.x - p.prevX) * (wp.x - p.x) + (wp.z - p.prevZ) * (wp.z - p.z)) <= 0;
+      if (Math.hypot(wp.x - p.x, wp.z - p.z) <= arriveTol || passedMid || travel >= dist - 1e-5) {
+        if (wp.stopIndex >= 0) {
+          const stop = p.orderedStops[wp.stopIndex];
+          if (p.tripLog) p.tripLog.picks.push({ stopIndex: wp.stopIndex, taskKey: stop.taskKey, locId: stop.loc.id, standX: wp.x, standZ: wp.z, cellX: stop.slot.x, cellZ: stop.aisleZ, t: this.simTime });
+          // Keyed by picker AND pick task (event draws). D1: interruptions get their own stream in isolated
+          // mode; legacy keeps them on the pick stream.
+          const interruptionRng = this.streams.mode === "legacy" ? null : this.streams.event("pick.interruption", p.id, stop.taskKey);
+          const comp = samplePickComponents(this.streams.event("pick.time", p.id, stop.taskKey), stop.slot.y, this.config, p.pickFactor, interruptionRng);
+          p.pickComponents = comp;
+          p.pickDuration = comp.total;
+          p.phase = "transfer";
+          p.elapsed = 0;
+          p.pickedCurrent = false;
+          p.retryPending = false;
+        } else {
+          p.step++;
+        }
+      }
+    }
+  }
+}
+
+module.exports = { PickingMethods };
