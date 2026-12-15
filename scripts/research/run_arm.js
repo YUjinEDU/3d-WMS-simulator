@@ -231,8 +231,9 @@ function runArm(cfgIn, hooks = {}) {
 function outName(c) { return `${c.arm}__${c.mode || "normal"}__${c.tape}__s${c.seed}.json`; }
 
 async function runMatrix(jobsList, outDir, { jobs = 16, force = false, extra = {}, quiet = false } = {}) {
-  fs.mkdirSync(outDir, { recursive: true });
-  const queue = jobsList.filter((j) => force || !fs.existsSync(path.join(outDir, outName(j))));
+  const fileOf = (j) => path.join(j.outDir || outDir, outName(j)); // a job may name its own directory
+  for (const d of new Set(jobsList.map((j) => j.outDir || outDir))) fs.mkdirSync(d, { recursive: true });
+  const queue = jobsList.filter((j) => force || !fs.existsSync(fileOf(j)));
   const total = queue.length;
   let done = 0, failed = 0;
   const t0 = Date.now();
@@ -241,7 +242,7 @@ async function runMatrix(jobsList, outDir, { jobs = 16, force = false, extra = {
     const next = () => {
       const job = queue.shift();
       if (!job) { if (done + failed === total) resolve(); return; }
-      const child = fork(__filename, ["--child", JSON.stringify({ ...extra, ...job }), "--out", path.join(outDir, outName(job))], { stdio: ["ignore", "ignore", "inherit", "ipc"] });
+      const child = fork(__filename, ["--child", JSON.stringify({ ...extra, ...job }), "--out", fileOf(job)], { stdio: ["ignore", "ignore", "inherit", "ipc"] });
       child.on("exit", (code) => {
         if (code === 0) done++; else { failed++; console.error("FAILED", JSON.stringify(job)); }
         if (!quiet && ((done + failed) % 16 === 0 || done + failed === total)) console.log(`${done + failed}/${total} runs (${failed} failed) in ${((Date.now() - t0) / 1000).toFixed(0)} s`);

@@ -209,9 +209,11 @@ function makeRulePredictor(params, tuning = {}) {
 // (speedSd * visit mean handling)^2 to the in-aisle variance (the correlation between them is dropped).
 // Each remaining visit becomes { entry E ~ N(eMean, eVar), inside duration D ~ N(dMean, dVar) }, E and D
 // independent (the stops before and inside the aisle are different draws).
+// waitScale: a multiplier on E[W] (default 1), the seconds-conversion knob tuned under the same budget as
+// M1's secPerUnit.
 // floorAtNow: the L2 floor above. It is a heuristic: a delayed or paper confirmation arrives only at aisle
 // exit and an unrecorded move never arrives, so "no scan" can also mean "picked, not yet confirmed".
-const defaultProjectionTuning = Object.freeze({ setupSd: 18, speedSd: null, gridN: 64, floorAtNow: true, staleSec: DEFAULT_STALE_SEC });
+const defaultProjectionTuning = Object.freeze({ setupSd: 18, speedSd: null, gridN: 64, floorAtNow: true, staleSec: DEFAULT_STALE_SEC, waitScale: 1 });
 // Gauss-Hermite nodes and weights for E[f(Z)], Z ~ N(0,1), 5 points.
 const GH_X = [-2.8569700138728, -1.3556261799742, 0, 1.3556261799742, 2.8569700138728];
 const GH_W = [0.0112574113277, 0.2220759220056, 0.5333333333333, 0.2220759220056, 0.0112574113277];
@@ -321,7 +323,7 @@ function makeProjectionPredictor(params, tuning = {}) {
         const f = 1 - prodFree;
         sum += i === 0 || i === n ? f / 2 : f;
       }
-      return Math.max(0, sum * h);
+      return Math.max(0, sum * h) * tu.waitScale;
     };
   };
 }
