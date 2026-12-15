@@ -1,7 +1,7 @@
 "use strict";
 
 const { sharesFloor } = require("./vehicles");
-const { parkingPlan } = require("./parking");
+const { parkingPlan, parkFits, passGoal, PARK_ASIDE } = require("./parking");
 const {
   racksForGrid,
   aisleClearBand,
@@ -323,7 +323,8 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
   if (park && park.phase === "approach" && (!route || step > park.exit)) park = state.park = null;
   if (route && !park && dest.kind === "aisle" && cur.kind === "corridor" && !state.tc.man && !state.trolley.parked) {
     const plan = parkingPlan(route, step);
-    if (plan) park = state.park = { ...plan, phase: "approach", aisleId: dest.aisleId };
+    const fit = plan && parkFits(plan, route, step, aisleClearBand(goal.x, dest.cz, racks).midZ, racks);
+    if (fit) park = state.park = { ...plan, phase: "approach", aisleId: dest.aisleId, laneZ: fit.laneZ };
   }
   const onFoot = Boolean(park && park.phase === "away");
   if (cur.aisleId) peers = peers.filter((p) => sharesFloor(grid, cur, p));
@@ -383,7 +384,7 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
       // Place the trolley: park pose centred 1.02 m into the mouth and 0.28 m aside; the picker ends at its
       // grip point behind the handle.
       const h = entryDir > 0 ? 0 : Math.PI;
-      const gz = aisleMidZ - entryDir * 0.28;
+      const gz = aisleMidZ - entryDir * PARK_ASIDE;
       return TM.startPark(grid, state, x, z, { heading: h, gx: park.x - TROLLEY_OFFSET * entryDir, gz }, dt, speed, racks);
     }
   } else if (!queue && cur.kind === "corridor" && dest.kind === "corridor") {
@@ -414,6 +415,11 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
   }
 
   const T = state.trolley;
+  if (onFoot && T.parked && !state.tc.man) {
+    // Squeeze past the parked trolley in the lane beside it (parking.js), never through it.
+    const pg = passGoal(T, park.laneZ, x, z, effectiveGoal);
+    if (pg) { effectiveGoal = pg; effectivePassThrough = false; }
+  }
   const neighbours = onFoot ? peers.concat({ x: T.x, z: T.z, heading: T.heading, parked: true, vx: 0, vz: 0 }) : peers;
   let clampX = null;
   if (cur.kind === "corridor" && dest.kind === "corridor") {
