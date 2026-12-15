@@ -116,7 +116,7 @@ class Manager {
     if (layout.layoutType === "footwear") {
       this.simulationScene.classList.add("footwear");
       loading.textContent = "Loading order waves...";
-      const response = await fetch("/waves.json");
+      const response = await fetch("waves.json");
       if (!response.ok) {
         loading.textContent = "Missing waves.json. Run scripts/convert_waves.py and rebuild.";
         throw new Error(loading.textContent);
