@@ -337,7 +337,7 @@ function beforeStep(grid, state, x, z, goal, dt, speed, racks) {
 // the trolley is held rigid on the body heading: ahead when pushing, behind when pulling (trailing).
 function ownZone(grid, state, x, z) {
   const T = state.trolley;
-  return Boolean(T.parked || state.tc.man || aisleAt(grid, x, z) || aisleAt(grid, T.x, T.z));
+  return Boolean(T.parked || state.tc.man || aisleAt(grid, x, z) || (state.tc.mode === "pull" && aisleAt(grid, T.x, T.z)));
 }
 
 // ---------------------------------------------------------------------------------------- after the kernel
@@ -421,6 +421,13 @@ function afterStep(grid, state, x, z, result, dt, racks) {
       if (trolleyClear(tx, tz, th, racks) && sweepClear(b0, T, b, next, racks)) { chosen = { b, next, alt }; break; }
     }
     if (chosen) break;
+  }
+  if (!chosen && !own) {
+    // Rigid and nothing above is clear: main's pose (rackClearance.computeTrolleyPose: articulation round a
+    // rack end, else projected clear). The body is never held by its own trolley outside the aisles.
+    const want = mode === "pull" ? wrap(hb + Math.PI) : hb;
+    const r = RC.computeTrolleyPose(bp.x, bp.z, want, T, null, racks, {});
+    chosen = { b: bp, next: make(r.x, r.z, state.tc.end < 0 ? r.heading + Math.PI : r.heading, mode, null), rigidFallback: true };
   }
   if (!chosen) chosen = { b: b0, next: make(T.x, T.z, T.heading, mode, null) }; // previous pose: always clear
   if (chosen.alt) state.tc.alt = chosen.alt;
