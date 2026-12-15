@@ -13,26 +13,24 @@ study 1은 정보 수준을 검증하지 않는다. 모든 팔이 L1(다른 피�
 | 크기 | "문헌의 손실은 지표마다 다르다"(`02` §1). | 시뮬레이션 손실 약 35%(8명)와 공개 숫자를 같은 척도처럼 비교하는 문장. |
 | 일반성 | 6명, random 보관, 1.47 m 양방향 통로, 지게차 2대 설정의 결과. | 다른 피커 수, class-based 보관(문헌에서 blocking이 더 큼: Huber, Hong 2015, Bahrami 2017), 다른 통로 폭. |
 
-## 2. 규칙(M1)과 해석 모형(M2)의 근거로 인용할 방법
+## 2. 인용할 방법
 
-- **M2 (해석적 투영).** Schrotenboer et al. 2017 [full text read]: 계획된 경로를 일정 속도로 따라가며 근접·교차 지연을 계산하는, 사람 피커용 한 번 정하는 계획. Street et al. 2020 [full text read]: 모든 계획을 확률적 점유 예측(PRT)으로 합침(로봇). Liu et al. 2021 [full text read]: 예측 교통에서 traffic heat h=M/(C−M)를 비용에 더함(로봇). Huber 2011 [full text read]: 집계 수준 손실의 대기행렬 모형.
-- **M1 (규칙)과 blocking 해소.** Hahn & Scholz 2017 [full text read]의 대기 규칙 A1, A2와 TBB(경로 고정, 대기 지시만 결정). Elbert et al. 2015 [full text read]의 우선 규칙(다음 pick까지 거리가 짧은 쪽이 우선)은 시뮬레이터의 blocking 해소 규칙을 설명할 때 인용한다.
-- **M3 (학습 예측기).** 계획 경로를 입력으로 한 학습 혼잡 예측: Yu & Wolf 2023 [abstract only], Asadi 2025 [full text read]. 시간 예측기를 의사결정에 넣은 수동 창고 사례: Bayram 2022, Gabellini 2024 [abstract only].
-- **"한 번 정하고 고정"의 이름.** 표준 이름이 없다. "non-interventionist (pick list fixed once released)"(Giannikas 2017 [abstract only]), "batches cannot be interrupted"(Vanheusden 2022 [abstract only])를 인용해 정의한다(`02` Q6).
+- **M2(해석적 투영):** Schrotenboer 2017(사람 피커, 계획 경로를 따라 근접·교차 지연 계산), Street 2020(모든 계획을 확률적 점유 예측으로 합침, 로봇), Liu 2021(예측 교통에서 h=M/(C−M), 로봇), Huber 2011(집계 손실의 대기행렬 모형). 모두 [full text read].
+- **M1(규칙)과 blocking 해소:** Hahn & Scholz 2017의 대기 규칙 A1, A2와 TBB [full text read]; 시뮬레이터의 우선 규칙은 Elbert 2015 [full text read].
+- **M3(학습 예측기):** Asadi 2025 [full text read], Yu & Wolf 2023, Bayram 2022, Gabellini 2024 [abstract only].
+- **"한 번 정하고 고정":** 표준 이름이 없다. "non-interventionist (pick list fixed once released)"(Giannikas 2017), "batches cannot be interrupted"(Vanheusden 2022) [abstract only]를 인용해 정의한다(`02` Q6).
 
-## 3. 비교할 공개 숫자와 설정이 다른 이유
+## 3. 비교할 공개 숫자
 
-로드맵의 "공개 4~10%(2~5명)"는 출처를 적지 않았다. 내가 읽은 범위에서 일치하는 것은 Huber 2011의 예시 계(random 보관, K=2에서 약 4%, K=5에서 약 10%)와 Furmans et al. 2009의 "as high as 10%"(초기 리뷰 문서 기준, [abstract only])다. 그 숫자가 이 두 개라고 확정할 수는 없다.
+로드맵의 "공개 4~10%(2~5명)"는 출처가 적혀 있지 않다. 내가 읽은 범위에서 맞는 것은 Huber 2011의 예시 계(random 보관, K=2 약 4%, K=5 약 10%)이고 Furmans et al. 2009의 "as high as 10%"가 같은 방향이다([abstract only], 초기 리뷰 문서 기준). 확정은 못 한다.
 
-| 공개 숫자 | 설정과 지표 | 우리 숫자와 어긋날 수 있는 이유 |
+| 공개 숫자 | 설정과 지표 | 어긋날 수 있는 이유 |
 |---|---|---|
-| Huber 2011: K=2 약 4%, K=5 약 10%, K=33 약 45% (random) [full text read] | 10통로 × 10세그먼트, pick density 1/20, 세그먼트당 1명. 손실 = 혼잡 무시 처리량 대비 | Huber는 K=8 값을 주지 않음. pick density와 통로 수가 다름. |
-| Schrotenboer 2017: 근접·교차 지연이 경로 시간의 0.5~3.4%(2명), 6.3~15.8%(4명); 지연 반영 계획으로 최대 14.4% 감소 [full text read] | 결정론적 시간, 동시 출발, 반품 포함 | 지표가 경로 시간 중 지연. |
-| Hahn & Scholz 2017: 기존 대기 규칙 아래 평균 대기 비율 10.9%(A1), 4.7%(A2); TBB가 대기를 43~73% 줄임 [full text read] | k=3~10, 결정론적 | 줄어든 것은 대기이지 처리량이 아님. |
-| Elbert 2015: blocking이 자기 처리 시간의 6.3~17.5%(3명) [full text read] | 3명, 경로 조합별 | 피커 수가 적음. |
-| Koreis & Klumpp 2026: blocking이 pick 시간을 6.0~9.4% 늘림 [full text read] | 실제 DC, 통로 3.85 m, 통로 안 4~6명, 트럭과 AGV 혼합 | 통로가 넓고 지표가 pick 이벤트당. |
+| Huber 2011: 처리량 손실 K=2 약 4%, K=5 약 10% [full text read] | 10통로×10세그먼트, pick density 1/20, 혼잡 무시 처리량 대비 | K=8 값 없음, pick density와 통로 수가 다름 |
+| Schrotenboer 2017: 경로 시간 중 지연 6.3~15.8%(4명); 지연 반영 계획으로 최대 14.4% 감소 [full text read] | 결정론적 시간, 동시 출발 | 지표가 경로 시간 중 지연 |
+| Koreis & Klumpp 2026: pick 시간 +6.0~9.4% [full text read] | 실제 DC, 통로 3.85 m, 통로 안 4~6명 | 통로가 넓고 지표가 pick당 |
 
-**[판단: 근거 — 위 표의 설정 차이]** 35%와 공개 숫자의 차이를 설명할 수 있는 후보는 (a) 6~8명의 피커 밀도, (b) 1.47 m 양방향 통로, (c) 지게차 2대, (d) 손실의 정의다. 문헌만으로는 어느 것이 얼마나 기여하는지 정할 수 없다. 로드맵이 이미 "calibration check owed"로 적어 둔 항목이므로, 같은 계에서 blocking을 끈 시뮬레이션 대비 감소로 K=2~5의 손실을 재서 Huber의 4~10%와 맞는지 보는 것이 비교 가능한 첫 점이다.
+**[판단: 근거 — 위 설정 차이]** 35%와의 차이 후보는 피커 밀도(6~8명), 1.47 m 양방향 통로, 지게차 2대, 손실의 정의다. 문헌만으로 기여를 나눌 수 없다. 로드맵의 "calibration check owed"가 맞는 자리이고, K=2~5에서 blocking을 끈 시뮬레이션 대비 손실을 재서 Huber의 4~10%와 대조하면 비교 가능한 첫 점이 생긴다.
 
 ## 4. 맞는 발표처와 설계가 문헌 대비 비어 있는 곳
 
