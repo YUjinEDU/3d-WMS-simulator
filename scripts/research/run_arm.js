@@ -21,6 +21,7 @@ const path = require("node:path");
 const os = require("node:os");
 const crypto = require("node:crypto");
 const { fork } = require("node:child_process");
+const assert = require("node:assert/strict");
 
 const REPO = path.resolve(__dirname, "..", "..");
 const STUDY_DIR = path.join(REPO, "research", "study1");
@@ -28,6 +29,7 @@ const DEFAULTS = Object.freeze({
   strategy: "RANDOM", pickers: 6, hours: 4, warmupMin: 20, tape: "train", tapeDays: 12, mode: "normal", binMin: 10,
   forklifts: 2, packers: 4, entries: true,
   tuningFile: path.join(STUDY_DIR, "tuned.json"),
+  matchedTuningFile: path.join(STUDY_DIR, "tuned_matched.json"),
   staticFile: path.join(STUDY_DIR, "static_table.json"),
   bankFile: path.join(STUDY_DIR, "out", "donor_bank.json"),
 });
@@ -62,8 +64,17 @@ function codeHash() {
 
 // Per-level predictor tuning for an arm: tuned.json holds { "M1-L1": {...}, "M1-L2": {...}, "M2-L1": {...}, "M2-L2": {...} }.
 // `shuffled` uses the M2-L2 tuning (same predictor, same level). Inline --tuning-json overrides it.
+// Matched arms (M1f-*, M2f-*) read ONE set per method from tuned_matched.json { selected: { M1f: {...}, M2f: {...} } },
+// the same for all four levels (tuned once at L1, scripts/research/tune.js --matched).
 function tuningFor(arm, cfg) {
   if (cfg.tuning) return { tuning: cfg.tuning, source: "inline" };
+  const pa = require("../../src/core/sim/planning/studyArms").parseArm(arm);
+  if (pa && pa.matched) {
+    if (!fs.existsSync(cfg.matchedTuningFile)) return { tuning: {}, source: "defaults" };
+    const sel = readJson(cfg.matchedTuningFile).selected[pa.method + "f"];
+    if (!sel) return { tuning: {}, source: "defaults" };
+    return { tuning: { [pa.method]: sel }, source: path.relative(REPO, cfg.matchedTuningFile) };
+  }
   if (!fs.existsSync(cfg.tuningFile)) return { tuning: {}, source: "defaults" };
   const t = readJson(cfg.tuningFile);
   const key = arm === "shuffled" ? "M2-L2" : arm;
@@ -79,36 +90,56 @@ function normCfg(o) {
   return c;
 }
 
+// ------------------------------------------------------------------------------------------------ the arm
+// The realism options every run passes to the simulator (buildSim adds enabled and seed).
+function realismFor(cfg) {
+  const realism = { batchCancelProb: 0 };
+  if (cfg.arm === "frozen-shipped") realism.freezePlan = true;
+  return realism;
+}
+
+// The parameters predictor code may read: predictorParams of the configuration the simulator will build
+// (WarehouseSim: config = buildDefaultParams(realism)), copied once and frozen. Built before the sim exists,
+// so no predictor holds a reference to the live config; runArm asserts after the build that it agrees with it.
+function armParams(cfg) {
+  const { buildDefaultParams } = require("../../src/core/sim");
+  const { predictorParams } = require("../../src/core/sim/planning/predictors");
+  return predictorParams(buildDefaultParams({ enabled: true, seed: cfg.seed, ...realismFor(cfg) }));
+}
+
+// The dispatch policy of one run, exactly as runArm builds it (scripts/test_observation_leak.js builds a second
+// copy through this function to replay decisions on a mutated clone). Returns { policy, realism, tuneInfo,
+// inputs, params }; params is null for the reference lines.
+function buildArmPolicy(cfgIn, { onDecision = null, donorBank = null } = {}) {
+  const cfg = normCfg(cfgIn);
+  const { ARM_IDS, makeArm } = require("../../src/core/sim/planning/studyArms");
+  if (!ARM_IDS.includes(cfg.arm) && !REFERENCE.includes(cfg.arm)) throw new Error(`unknown arm ${cfg.arm}`);
+  const realism = realismFor(cfg);
+  const inputs = {};
+  if (cfg.tuningFile && fs.existsSync(cfg.tuningFile)) inputs.tuningFile = fileHash(cfg.tuningFile);
+  if (REFERENCE.includes(cfg.arm)) return { policy: "shipped", realism, tuneInfo: { source: "n/a" }, inputs, params: null };
+  const t = tuningFor(cfg.arm, cfg);
+  const params = armParams(cfg);
+  const opts = { params, tuning: t.tuning, runId: `${cfg.tape}:${cfg.seed}`, onDecision };
+  if (cfg.arm === "static") { opts.staticTable = readJson(cfg.staticFile); inputs.staticTable = fileHash(cfg.staticFile); }
+  if (cfg.arm === "shuffled") { opts.donorBank = donorBank || readJson(cfg.bankFile); inputs.donorBank = fileHash(cfg.bankFile); }
+  if (t.source !== "defaults" && t.source !== "inline" && t.source.endsWith("tuned_matched.json")) inputs.matchedTuningFile = fileHash(cfg.matchedTuningFile);
+  return { policy: makeArm(cfg.arm, opts), realism, tuneInfo: { source: t.source, tuning: t.tuning }, inputs, params };
+}
+
 // ------------------------------------------------------------------------------------------------ one run
 function runArm(cfgIn, hooks = {}) {
   const cfg = normCfg(cfgIn);
-  const { ARM_IDS, makeArm } = require("../../src/core/sim/planning/studyArms");
   const { buildSim, EntryLogger, codeVersion } = require("./log_entries");
   const { installNoConflict, installWaitTally } = require("./no_conflict");
   const { FIXED_DT } = require("../../src/core/sim");
-  if (!ARM_IDS.includes(cfg.arm) && !REFERENCE.includes(cfg.arm)) throw new Error(`unknown arm ${cfg.arm}`);
   if (cfg.tape === "test" && !cfg.allowTest) throw new Error("run_arm: the test partition needs allowTest (confirmatory run only)");
 
   const decisions = [];
   const trips = [];
   let simRef = null, logger = null;
-  const runId = `${cfg.tape}:${cfg.seed}`;
-  let policy, realism = { batchCancelProb: 0 }, tuneInfo = { source: "n/a" }, inputs = {};
-  if (REFERENCE.includes(cfg.arm)) {
-    policy = "shipped";
-    if (cfg.arm === "frozen-shipped") realism.freezePlan = true;
-  } else {
-    const t = tuningFor(cfg.arm, cfg);
-    tuneInfo = { source: t.source, tuning: t.tuning };
-    const opts = { params: null, tuning: t.tuning, runId, onDecision: (d) => decisions.push(d) };
-    if (cfg.arm === "static") { opts.staticTable = readJson(cfg.staticFile); inputs.staticTable = fileHash(cfg.staticFile); }
-    if (cfg.arm === "shuffled") { opts.donorBank = hooks.donorBank || readJson(cfg.bankFile); inputs.donorBank = fileHash(cfg.bankFile); }
-    // params are the sim's own config: bound lazily (the sim is built below), the predictors read them per call.
-    const paramsProxy = new Proxy({}, { get: (_, k) => simRef.config[k], has: (_, k) => k in simRef.config });
-    opts.params = paramsProxy;
-    policy = makeArm(cfg.arm, opts);
-  }
-  if (cfg.tuningFile && fs.existsSync(cfg.tuningFile)) inputs.tuningFile = fileHash(cfg.tuningFile);
+  const built = buildArmPolicy(cfg, { onDecision: (d) => decisions.push(d), donorBank: hooks.donorBank || null });
+  const { policy, realism, tuneInfo, inputs } = built;
 
   const callbacks = {
     onPickerWaveStart: (p) => { if (logger) logger.onWaveStart(p); },
@@ -120,6 +151,10 @@ function runArm(cfgIn, hooks = {}) {
   const leCfg = { strategy: cfg.strategy, pickers: cfg.pickers, seed: cfg.seed, hours: cfg.hours, realism: true, forklifts: cfg.forklifts, packers: cfg.packers, tape: cfg.tape, tapeDays: cfg.tapeDays };
   const { sim, tape } = buildSim(leCfg, callbacks, { realism, dispatchPolicy: policy });
   simRef = sim;
+  if (built.params) {
+    const { predictorParams } = require("../../src/core/sim/planning/predictors");
+    assert.deepEqual(built.params, predictorParams(sim.config), "run_arm: the frozen predictor parameters differ from the sim's config");
+  }
   if (cfg.mode === "no-conflict") installNoConflict(sim);
   else if (cfg.mode !== "normal") throw new Error(`unknown mode ${cfg.mode}`);
   // The entry logger's aisle-membership tracking reads the shared aisle state, which the no-conflict view
@@ -258,7 +293,7 @@ function loadRuns(dir) {
   return fs.readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => readJson(path.join(dir, f)));
 }
 
-module.exports = { runArm, runMatrix, loadRuns, outName, DEFAULTS, REFERENCE, codeHash };
+module.exports = { runArm, runMatrix, loadRuns, outName, DEFAULTS, REFERENCE, codeHash, buildArmPolicy, armParams, tuningFor };
 
 // ------------------------------------------------------------------------------------------------ selftest
 // 1. Wrappers are passive: F0 with the entry logger and tally equals F0 without (KPIs and issued plans).

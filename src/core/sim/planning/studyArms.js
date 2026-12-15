@@ -5,9 +5,18 @@
 //
 //   makeArm(id, opts) -> policy { name, level, fifoBatch: true, freezePlan: true, choose(input) }
 //
-// Arm ids: F0 | random-tie | M1-L1 | M1-L2 | M2-L1 | M2-L2 | static | shuffled.
+// Arm ids: F0 | random-tie | M1-L1 | M1-L2 | M2-L1 | M2-L2 | static | shuffled          (the pilot's arms)
+//          M1f-L1 | M1f-L1E | M1f-L1S | M1f-L2 | M2f-L1 | M2f-L1E | M2f-L1S | M2f-L2    (matched information arms)
+// M1-L1 .. M2-L2 are the "best tuned package per level" (secondary estimand): each level has its own tuned
+// coefficients and the level-dependent peer filter (an observed trip end replaces the stale-plan rule).
+// M1f-* and M2f-* are the matched information contrasts (primary): ONE coefficient set per method, tuned once
+// at L1 and frozen (research/study1/tuned_matched.json), and one peer filter at every level (peerFilter
+// "fixed": stale plans dropped everywhere, ended trips dropped where ends are observed). They differ only in
+// the observation level: L1 (plans), L1E (+ trip completion / cancellation), L1S (+ scan confirmations),
+// L2 (both). See docs/study1-harness2a.md.
 // opts:
-//   params        parameter map (sim config or buildDefaultParams()), for expectedHandlingSec
+//   params        parameter map (sim config or buildDefaultParams()); only predictorParams(params), a frozen
+//                 copy of the keys the predictors read, is kept
 //   tuning        { M1: {...}, M2: {...} } predictor tuning (predictors.js defaults otherwise)
 //   staticTable   for `static`: { binSec, aisles: { aisleId: [mean wait per bin] }, fallback: [per bin] }
 //   donorBank     for `shuffled`: { entries: [{ runId, pickerCount, open, now, walkSpeed, peers }] }
@@ -15,7 +24,8 @@
 //   onDecision    optional callback(record) for the per-dispatch log (research logging only)
 //
 // What each arm reads (and nothing else): the candidate views, batch, now, planning (nominal speed, static
-// geometry, mean pick and setup time), the observation of its level, and for:
+// geometry, mean pick and setup time), and the observation of its level through predictorView (observe.js):
+// a frozen copy without self, picker ids, trip numbers or candidate ids. The `picker` input is never read. For:
 //   random-tie  draw("randomTie"): the policy stream policy.randomTie keyed by picker and trip
 //   static      its fitted table (aisle and time-of-shift bin); it ignores the peers entirely
 //   shuffled    the observation's context only (number of peers, number of open trips) to select a donor
@@ -24,9 +34,19 @@
 // No arm keeps state between calls.
 
 const { scoreCandidates, TIE_EPS } = require("./propagate");
-const { makeRulePredictor, makeProjectionPredictor } = require("./predictors");
+const { makeRulePredictor, makeProjectionPredictor, predictorParams } = require("./predictors");
+const { predictorView } = require("./observe");
 
-const ARM_IDS = ["F0", "random-tie", "M1-L1", "M1-L2", "M2-L1", "M2-L2", "static", "shuffled"];
+const PILOT_ARM_IDS = Object.freeze(["F0", "random-tie", "M1-L1", "M1-L2", "M2-L1", "M2-L2", "static", "shuffled"]);
+const MATCHED_LEVELS = Object.freeze(["L1", "L1E", "L1S", "L2"]);
+const MATCHED_ARM_IDS = Object.freeze(["M1f", "M2f"].flatMap((m) => MATCHED_LEVELS.map((l) => `${m}-${l}`)));
+const ARM_IDS = Object.freeze([...PILOT_ARM_IDS, ...MATCHED_ARM_IDS]);
+// Parsed arm id: method (M1 | M2), level, matched (true for M1f / M2f).
+function parseArm(id) {
+  const m = /^(M1|M2)(f?)-(L1|L1E|L1S|L2)$/.exec(id);
+  if (!m || !ARM_IDS.includes(id)) return null;
+  return { method: m[1], matched: m[2] === "f", level: m[3] };
+}
 const DIST_TIE_M = 1e-6; // candidates within 1e-6 m of the shortest distance are ties for random-tie
 
 const zeroWait = () => () => 0;
@@ -87,11 +107,17 @@ function shuffledObservation(obs, bank, runId, draw) {
 // ------------------------------------------------------------------------------------------- factory
 function makeArm(id, opts = {}) {
   if (!ARM_IDS.includes(id)) throw new Error(`unknown arm ${id} (${ARM_IDS.join(", ")})`);
-  const params = opts.params;
+  const usesParams = parseArm(id) || id === "shuffled";
+  const params = usesParams ? predictorParams(opts.params) : null;
   const tuning = opts.tuning || {};
   let level = "L1", forObs = zeroWait;
-  if (id === "M1-L1" || id === "M1-L2") { level = id.slice(3); forObs = makeRulePredictor(params, tuning.M1 || {}); }
-  if (id === "M2-L1" || id === "M2-L2") { level = id.slice(3); forObs = makeProjectionPredictor(params, tuning.M2 || {}); }
+  const pa = parseArm(id);
+  if (pa) {
+    level = pa.level;
+    // Matched arms: the peer filter is logic, not a coefficient, and is the same at every level.
+    const tu = { ...(tuning[pa.method] || {}), ...(pa.matched ? { peerFilter: "fixed" } : {}) };
+    forObs = (pa.method === "M1" ? makeRulePredictor : makeProjectionPredictor)(params, tu);
+  }
   if (id === "static") forObs = staticPredictor(opts.staticTable);
   let m2 = null;
   if (id === "shuffled") {
@@ -110,7 +136,8 @@ function makeArm(id, opts = {}) {
     }
     const r = scoreCandidates(candidates, {
       startTime: now, setupSec: planning.setupSecFor(batch.stops.length), speed: planning.speed,
-      classify: planning.classify, handlingTime: planning.handlingTime, waitAt: predictor(waitObs),
+      classify: planning.classify, handlingTime: planning.handlingTime,
+      waitAt: predictor === zeroWait ? predictor(null) : predictor(predictorView(waitObs)),
     });
     let choice = r.bestIndex;
     let minDist = Infinity;
@@ -134,4 +161,5 @@ function makeArm(id, opts = {}) {
   return Object.freeze({ name: "study:" + id, arm: id, level, fifoBatch: true, freezePlan: true, choose });
 }
 
-module.exports = { ARM_IDS, DIST_TIE_M, makeArm, staticPredictor, contextOf, rebasePeers, matchDonors, shuffledObservation };
+module.exports = { ARM_IDS, PILOT_ARM_IDS, MATCHED_ARM_IDS, MATCHED_LEVELS, parseArm, DIST_TIE_M, makeArm, staticPredictor,
+  contextOf, rebasePeers, matchDonors, shuffledObservation };

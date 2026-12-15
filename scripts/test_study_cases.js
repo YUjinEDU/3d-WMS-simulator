@@ -25,7 +25,7 @@ const { WarehouseSim, buildHeadlessLayout } = require("../src/core/sim");
 const { enumerateRouteCandidates } = require("../src/core/footwear/routing");
 const { candidateViews, makeIssuedPlan, peerObservation } = require("../src/core/sim/planning/observe");
 const { propagateCandidate } = require("../src/core/sim/planning/propagate");
-const { makeArm } = require("../src/core/sim/planning/studyArms");
+const { makeArm, parseArm, MATCHED_ARM_IDS } = require("../src/core/sim/planning/studyArms");
 const data = require("../data/footwear.json");
 const { demand, waves, skus } = require("../data/waves.json");
 let cad = null;
@@ -65,15 +65,21 @@ const visitIn = (visits, aisleId) => visits.find((v) => v.aisleId === aisleId);
 
 const tuningSets = [["defaults", {}]];
 const tunedFile = path.join(__dirname, "..", "research", "study1", "tuned.json");
-if (fs.existsSync(tunedFile)) {
-  const t = JSON.parse(fs.readFileSync(tunedFile, "utf8")).selected || {};
-  tuningSets.push(["tuned", t]);
+const matchedFile = path.join(__dirname, "..", "research", "study1", "tuned_matched.json");
+{
+  // The tuned packages (keys M1-L1 .. M2-L2) and the frozen matched sets (keys M1f, M2f), when present.
+  const t = {};
+  if (fs.existsSync(tunedFile)) Object.assign(t, JSON.parse(fs.readFileSync(tunedFile, "utf8")).selected || {});
+  if (fs.existsSync(matchedFile)) Object.assign(t, JSON.parse(fs.readFileSync(matchedFile, "utf8")).selected || {});
+  if (Object.keys(t).length) tuningSets.push(["tuned", t]);
 }
-const ARMS = ["M1-L1", "M1-L2", "M2-L1", "M2-L2"];
+// The tuned packages and the matched information arms (one frozen set per method at L1, L1E, L1S, L2).
+const ARMS = ["M1-L1", "M1-L2", "M2-L1", "M2-L2", ...MATCHED_ARM_IDS];
 function armFor(id, tset) {
-  const sel = tset[id];
+  const pa = parseArm(id);
+  const sel = tset[pa.matched ? pa.method + "f" : id];
   const decisions = [];
-  const arm = makeArm(id, { params: sim.config, tuning: sel ? { [id.slice(0, 2)]: sel } : {}, onDecision: (d) => decisions.push(d) });
+  const arm = makeArm(id, { params: sim.config, tuning: sel ? { [pa.method]: sel } : {}, onDecision: (d) => decisions.push(d) });
   return { arm, decisions };
 }
 const noDraw = () => { throw new Error("a predictor arm must not draw"); };
@@ -81,7 +87,7 @@ const noDraw = () => { throw new Error("a predictor arm must not draw"); };
 function checkCase(name, focal, peer, now, X, Y) {
   for (const [tname, tset] of tuningSets) {
     for (const id of ARMS) {
-      const level = id.slice(3);
+      const level = parseArm(id).level;
       const { arm, decisions } = armFor(id, tset);
       const choice = arm.choose({ candidates: focal.views.candidates, observation: obsOf(level, now, [peer]), batch: focal.views.batch, now, planning, draw: noDraw });
       const d = decisions[0];

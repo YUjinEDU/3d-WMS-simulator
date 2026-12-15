@@ -11,7 +11,14 @@
 // path and locks, true stock quantities, the wave cursor and the unreleased waves, and the random streams.
 // The candidate list and every candidate score (scoreCandidates with an M2 predictor that reads only the
 // observation) must be identical too. Positive controls: an allowed field (a peer's dispatch time) changes
-// both levels; a new WMS confirmation, trip completion or trip cancellation changes L2 and must NOT change L1.
+// every level; a new WMS confirmation changes L1S and L2 and must NOT change L1 or L1E; a trip completion or
+// cancellation changes L1E and L2 and must NOT change L1 or L1S.
+// Section 5 runs the ACTUAL runner (scripts/research/run_arm.js runArm, policy built by buildArmPolicy) for
+// every arm, and at sampled dispatches replays the decision on a clone whose forbidden state is randomised
+// jointly (true positions, the other pickers' live route progress, future waves, random-stream state, ...):
+// any arm whose decision record changes fails. Positive controls there: a scan changes a scan-reading arm and
+// no other, a trip end changes an end-reading arm and no other; and an injected leak (true picker x folded
+// into the peers' dispatch times before the arm sees them) is caught.
 const assert = require("node:assert/strict");
 const { WarehouseSim, FIXED_DT, buildHeadlessLayout, buildDefaultParams } = require("../src/core/sim");
 const { observe, candidateViews, LEVELS } = require("../src/core/sim/planning/observe");
@@ -25,7 +32,8 @@ const { demand, waves, skus } = require("../data/waves.json");
 let cad = null;
 try { cad = require("../data/cad_layout.json"); } catch (e) { /* optional */ }
 
-const LEVELS_TESTED = ["L1", "L2"];
+const LEVELS_TESTED = ["L1", "L1E", "L1S", "L2"];
+const HAS_SCANS = new Set(["L1S", "L2"]), HAS_ENDS = new Set(["L1E", "L2"]);
 assert.deepEqual(LEVELS.filter((l) => l !== "privileged"), LEVELS_TESTED, "a level without a leak test");
 
 // Paper fallback and delayed confirms raised so L2 sees late (flushed) confirmations at the snapshot.
@@ -161,7 +169,12 @@ const nPeers = JSON.parse(base.L2[ids[0]]).peers.length;
 const nScans = JSON.parse(base.L2[ids[0]]).peers.reduce((n, p) => n + p.scans.length, 0);
 console.log(`snapshot at ${T_SNAP} s: ${sim.issuedPlans.size} pickers with plans; focal ${ids[0]} sees ${nPeers} peers, ${nScans} scan records at L2`);
 assert(nScans > 0, "no scan records at the snapshot: L2 untested");
-assert(!JSON.parse(base.L1[ids[0]]).peers.some((p) => "scans" in p), "L1 carries scans");
+for (const level of LEVELS_TESTED) {
+  const peers = JSON.parse(base[level][ids[0]]).peers;
+  assert.equal(peers.every((p) => "scans" in p), HAS_SCANS.has(level), `${level}: scans present iff the level carries scans`);
+  assert.equal(peers.every((p) => "ended" in p), HAS_ENDS.has(level), `${level}: ended present iff the level carries trip ends`);
+  assert(!peers.some((p) => ("scans" in p) !== HAS_SCANS.has(level) || ("ended" in p) !== HAS_ENDS.has(level)), `${level}: field set differs between peers`);
+}
 
 // 1. Forbidden fields randomised jointly: observations, candidates and scores unchanged.
 const TRIALS = 6;
@@ -184,7 +197,7 @@ for (let t = 0; t < TRIALS; t++) {
   for (const id of ARM_IDS) assert.equal(armNow[id], armBase[id], `arm ${id}: decision record changed under forbidden-field randomisation (trial ${t})`);
 }
 console.log(`study arms (${ARM_IDS.join(", ")}): decision records identical under the same randomisation  ok`);
-console.log(`forbidden fields randomised jointly, ${TRIALS} trials: ${compared} observations identical; candidates and M2 scores identical at L1 and L2  ok`);
+console.log(`forbidden fields randomised jointly, ${TRIALS} trials: ${compared} observations identical; candidates and M2 scores identical at ${LEVELS_TESTED.join(", ")}  ok`);
 
 // 2. Positive control: an allowed field (a peer's issued dispatch time) changes both levels.
 {
@@ -197,7 +210,7 @@ console.log(`forbidden fields randomised jointly, ${TRIALS} trials: ${compared} 
   for (const level of LEVELS_TESTED) {
     assert.notEqual(ser(observe(c, level, focal)), base[level][focal], `${level}: changing a peer's dispatch time did not change the observation`);
   }
-  console.log("positive control: a peer's issued dispatch time changes L1 and L2  ok");
+  console.log("positive control: a peer's issued dispatch time changes every level  ok");
 }
 
 // 2b. shuffled never reads the true peer plans: rewrite every peer's allowed plan fields (dispatch time and
@@ -224,7 +237,7 @@ console.log(`forbidden fields randomised jointly, ${TRIALS} trials: ${compared} 
   console.log("shuffled: rewriting the true peer plans (context fixed) leaves its record identical; M2-L2's changes  ok");
 }
 
-// 3. A new WMS confirmation changes L2 and must not change L1.
+// 3. A new WMS confirmation changes L1S and L2 and must not change L1 or L1E.
 {
   const { copy: c } = cloneSim(sim);
   const focal = ids[0];
@@ -236,9 +249,11 @@ console.log(`forbidden fields randomised jointly, ${TRIALS} trials: ${compared} 
     if (tid) { c.wms.confirmTimes.set(tid, c.simTime); added = tid; break; }
   }
   assert(added, "no unconfirmed task of a peer's latest trip at the snapshot");
-  assert.notEqual(ser(observe(c, "L2", focal)), base.L2[focal], "a new WMS confirmation did not change L2");
-  assert.equal(ser(observe(c, "L1", focal)), base.L1[focal], "a new WMS confirmation changed L1");
-  console.log("WMS confirmation: changes L2, leaves L1 unchanged  ok");
+  for (const level of LEVELS_TESTED) {
+    if (HAS_SCANS.has(level)) assert.notEqual(ser(observe(c, level, focal)), base[level][focal], `a new WMS confirmation did not change ${level}`);
+    else assert.equal(ser(observe(c, level, focal)), base[level][focal], `a new WMS confirmation changed ${level}`);
+  }
+  console.log("WMS confirmation: changes L1S and L2, leaves L1 and L1E unchanged  ok");
 }
 
 // 3b. A WMS trip completion or cancellation changes L2 (peer.ended) and must not change L1.
@@ -255,13 +270,16 @@ console.log(`forbidden fields randomised jointly, ${TRIALS} trials: ${compared} 
       break;
     }
     assert(peerId, "no peer with an open trip at the snapshot");
-    const o2 = observe(c, "L2", focal);
-    assert.notEqual(ser(o2), base.L2[focal], "a WMS trip end did not change L2");
-    assert.deepEqual(o2.peers.find((p) => p.pickerId === peerId).ended, { t: c.simTime, cancelled });
-    assert.equal(ser(observe(c, "L1", focal)), base.L1[focal], "a WMS trip end changed L1");
+    for (const level of LEVELS_TESTED) {
+      const o2 = observe(c, level, focal);
+      if (HAS_ENDS.has(level)) {
+        assert.notEqual(ser(o2), base[level][focal], `a WMS trip end did not change ${level}`);
+        assert.deepEqual(o2.peers.find((p) => p.pickerId === peerId).ended, { t: c.simTime, cancelled });
+      } else assert.equal(ser(o2), base[level][focal], `a WMS trip end changed ${level}`);
+    }
   }
   const endedAtSnap = JSON.parse(base.L2[ids[0]]).peers.filter((p) => p.ended).length;
-  console.log(`WMS trip completion and cancellation: change L2 (peer.ended), leave L1 unchanged; ${endedAtSnap} peer(s) already ended at the snapshot  ok`);
+  console.log(`WMS trip completion and cancellation: change L1E and L2 (peer.ended), leave L1 and L1S unchanged; ${endedAtSnap} peer(s) already ended at the snapshot  ok`);
 }
 
 // 4. Observing never writes to the sim: observe repeatedly on one clone, then advance it and an untouched
@@ -272,6 +290,113 @@ console.log(`forbidden fields randomised jointly, ${TRIALS} trials: ${compared} 
   for (const level of [...LEVELS_TESTED, "privileged"]) for (const id of ids) for (let k = 0; k < 3; k++) observe(a, level, id);
   for (const s of [a, b]) while (s.simTime < T_SNAP + 600 - 1e-9) s.step(FIXED_DT);
   assert.equal(ser(a.getKpis()), ser(b.getKpis()), "observing changed the run");
-  console.log("observe is read-only: a clone observed 54 times runs identically to an untouched clone for 10 min  ok");
+  console.log(`observe is read-only: a clone observed ${(LEVELS_TESTED.length + 1) * ids.length * 3} times runs identically to an untouched clone for 10 min  ok`);
+}
+
+// 5. The runner path. For every arm, runArm (the code that produces the study's records) runs a short shift;
+// a wrapper around the runner's own policy samples dispatches. At each sampled dispatch a probe policy built by
+// the same buildArmPolicy decides (a) on the runner's input, (b) on a clone of the sim at that instant with
+// every forbidden field randomised jointly, the observation recomputed from the clone (and the clone's
+// planning helpers). (a) must equal the runner's own choice, and (b) must equal (a), decision record and all.
+// Positive controls on the same dispatches: (c) a peer's open trip gets a new WMS confirmation on a clone,
+// (d) a peer's open trip is marked ended on a clone. A scan must change some decision record of every arm
+// reading scans (M*-L1S, M*-L2) and none of any other arm; a trip end likewise for M*-L1E and M*-L2 (and
+// shuffled, whose donor context counts open trips). (e) an injected leak, the true x of each peer folded into
+// its dispatch time before the arm sees the observation, must change a record under randomisation.
+{
+  const { runArm, buildArmPolicy } = require("./research/run_arm");
+  const { parseArm } = require("../src/core/sim/planning/studyArms");
+  const HOURS = 1.25, EVERY = 3, MAX_SAMPLES = 6;
+  const cfgBase = { seed: 1003, tape: "train", hours: HOURS, warmupMin: 20, entries: false };
+  const stable = (rec) => { if (!rec) return null; const { inferMs, ...x } = rec; return ser(x); };
+  const failures = [];
+  const seen = { scan: {}, end: {} };
+  let leakCaught = 0, samplesTotal = 0;
+  const bankFile = require("./research/run_arm").DEFAULTS.bankFile;
+  const fs = require("node:fs");
+  const runnerArms = ARM_IDS.filter((a) => a !== "shuffled" || fs.existsSync(bankFile));
+  if (runnerArms.length < ARM_IDS.length) console.log(`runner path: shuffled skipped (no donor bank at ${bankFile}; node scripts/research/fit_controls.js builds it)`);
+  const sharedBank = runnerArms.includes("shuffled") ? JSON.parse(fs.readFileSync(bankFile, "utf8")) : null;
+  for (const arm of runnerArms) {
+    const cfg = { ...cfgBase, arm };
+    let k = 0, samples = 0;
+    let probeRec = null;
+    const probe = buildArmPolicy(cfg, { onDecision: (d) => { probeRec = d; }, donorBank: sharedBank }).policy;
+    const decide = (input) => { probeRec = null; const c = probe.choose(input); return { c, rec: stable(probeRec) }; };
+    const pa = parseArm(arm);
+    const readsScans = Boolean(pa && HAS_SCANS.has(pa.level));
+    const readsEnds = Boolean(pa && HAS_ENDS.has(pa.level)) || arm === "shuffled";
+    seen.scan[arm] = 0; seen.end[arm] = 0;
+    runArm(cfg, { donorBank: sharedBank, afterBuild: (sim) => {
+      const pol = sim.dispatchPolicy;
+      sim.dispatchPolicy = Object.freeze({ ...pol, choose: (input) => {
+        const choice = pol.choose(input);
+        if (k++ % EVERY !== 0 || samples >= MAX_SAMPLES || input.candidates.length < 2) return choice;
+        samples++;
+        const a = decide(input);
+        if (a.c !== choice) failures.push(`${arm}: probe chose ${a.c}, runner ${choice} at t=${input.now}`);
+        const withClone = (mutate, obsHook = null) => {
+          const { copy: c } = cloneSim(sim);
+          mutate(c);
+          let obs = observe(c, probe.level, input.picker.id);
+          if (obsHook) obs = obsHook(obs, c);
+          return decide({ ...input, observation: obs, planning: c.planning });
+        };
+        // (b) forbidden state randomised jointly.
+        const b = withClone(randomiseForbidden);
+        if (b.rec !== a.rec) failures.push(`${arm}: decision record changed under forbidden-state randomisation at t=${input.now}`);
+        // (c) a new WMS confirmation for every peer's open trip.
+        const c = withClone((cl) => {
+          for (const [pid, list] of cl.issuedPlans) {
+            if (pid === input.picker.id) continue;
+            const e = list[list.length - 1];
+            const tid = e.taskIds.find((x) => x && !cl.wms.confirmTimes.has(x));
+            if (tid) cl.wms.confirmTimes.set(tid, cl.simTime);
+          }
+        });
+        if (c.rec !== a.rec) seen.scan[arm]++;
+        // (d) every peer's open trip marked completed now.
+        const d = withClone((cl) => {
+          for (const [pid, list] of cl.issuedPlans) {
+            if (pid === input.picker.id) continue;
+            const e = list[list.length - 1];
+            if (!cl.wms.batchEndTimes.has(e.batchId)) cl.wms.batchEndTimes.set(e.batchId, { t: cl.simTime, cancelled: false });
+          }
+        });
+        if (d.rec !== a.rec) seen.end[arm]++;
+        // (e) injected leak: the true x of each peer folded into its dispatch time (and timetable).
+        if (pa) {
+          const leak = (obs, s2) => {
+            const o = JSON.parse(JSON.stringify(obs));
+            for (const p of o.peers) {
+              const dx = s2.pickers.find((q) => q.id === p.pickerId).x;
+              p.dispatchTime += dx;
+              for (const v of p.visits) { v.arrivalTime += dx; v.plannedExitTime += dx; }
+            }
+            return o;
+          };
+          const e0 = withClone(() => {}, leak), e1 = withClone(randomiseForbidden, leak);
+          if (e0.rec !== e1.rec) leakCaught++;
+        }
+        return choice;
+      } });
+    } });
+    samplesTotal += samples;
+    assert(samples >= 3, `${arm}: only ${samples} sampled dispatches with several candidates`);
+  }
+  assert.deepEqual(failures, [], failures.join("; "));
+  for (const arm of runnerArms) {
+    const pa = parseArm(arm);
+    const readsScans = Boolean(pa && HAS_SCANS.has(pa.level));
+    const readsEnds = Boolean(pa && HAS_ENDS.has(pa.level)) || arm === "shuffled";
+    if (readsScans) assert(seen.scan[arm] > 0, `${arm}: new WMS confirmations never changed its decision record (positive control)`);
+    else assert.equal(seen.scan[arm], 0, `${arm}: a WMS confirmation changed its decision record, but its level carries no scans`);
+    if (readsEnds) assert(seen.end[arm] > 0, `${arm}: trip ends never changed its decision record (positive control)`);
+    else assert.equal(seen.end[arm], 0, `${arm}: a trip end changed its decision record, but its level carries no trip ends`);
+  }
+  assert(leakCaught > 0, "injected leak (true x in the peers' dispatch times) was never caught");
+  console.log(`runner path (${runnerArms.length} arms, ${samplesTotal} sampled dispatches): decision records identical under joint randomisation of forbidden state; ` +
+    `scans change exactly the scan-reading arms ${JSON.stringify(Object.fromEntries(Object.entries(seen.scan).filter(([, n]) => n)))}; ` +
+    `trip ends exactly the end-reading arms ${JSON.stringify(Object.fromEntries(Object.entries(seen.end).filter(([, n]) => n)))}; injected leak caught at ${leakCaught} dispatches  ok`);
 }
 console.log("observation leak test passed");
