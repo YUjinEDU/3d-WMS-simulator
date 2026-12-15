@@ -293,3 +293,13 @@ is in the other pickers' wait.
 Artifacts: `research/study1/pilot_summary.json`, `tuning_log.json`, `tuned.json`, `static_table.json`, and the
 fork summary at `research/study1/out/fork/summary.json` (gitignored, like all per-run records under `out/`).
 Regenerate the tables with `node scripts/research/pilot.js --analyse-only`.
+
+## Review record (2026-12-15)
+
+An independent review by Codex (GPT 6.2 Sol) is in `docs/reviews/study1-pilot-review-codex-2026-12-15.md`. It verified the arithmetic of this report and found three blocking issues, so the numbers above are development diagnostics and support no causal claim yet:
+
+1. Movement failures depend on the arm (random-tie seed 1018 collapses; the stall detectors disagree). Answered by the movement tasks and by harness part 2A (both detectors on identical inputs, frozen failure rule).
+2. "L2 minus L1" compares two separately tuned information packages, not scan access alone. Answered by part 2A (matched contrasts with fixed coefficients, completion and scans separated).
+3. Seeds overstate independent demand coverage and cached results are matched by filename only. Answered by part 2B (balanced tape blocks, block bootstrap, manifests).
+
+The six major findings (negative control, oracle validation, shuffled and static controls, tuning optimism, cohort endpoints, frozen analysis) are answered by parts 2A to 2C. The pilot is rerun after those and after the movement fixes; the learned arm is not built before that.
