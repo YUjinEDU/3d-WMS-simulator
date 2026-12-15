@@ -2234,7 +2234,7 @@ class WarehouseSim {
         }
         const stepRes = this.traffic.tryStepPicker(p.id, p.x, p.z, m.nx, m.nz, null, 0, dt, { hasTrolley: false });
         if (!stepRes.allowed) {
-          this.traffic.motion.stop(p.id);
+          this.traffic.motion.rejectStep(p.id);
           p.isBlocked = true;
           p.blockedReason = stepRes.reason || "waiting";
           this.timeSplit.wait += dt;
@@ -2555,7 +2555,7 @@ class WarehouseSim {
       }
 
       if (stoppedBehind && travel < 0.02) {
-        this.traffic.motion.stop(p.id);
+        this.traffic.motion.rejectStep(p.id);
         this.traffic.recordWait(p.id, p.x, p.z, dt, stoppedBehind, `queued behind ${stoppedBehind}`);
         p.isBlocked = true;
         p.blockedReason = `queued behind ${stoppedBehind}`;
@@ -2567,7 +2567,7 @@ class WarehouseSim {
 
       const stepRes = this.traffic.tryStepPicker(p.id, p.x, p.z, nx, nz, p.waypoints, p.step, dt);
       if (!stepRes.allowed) {
-        this.traffic.motion.stop(p.id);
+        this.traffic.motion.rejectStep(p.id);
         p.isBlocked = true;
         p.blockedReason = stepRes.reason || "waiting";
         p.stalledSeconds += dt;
