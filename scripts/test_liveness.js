@@ -39,11 +39,23 @@ function runOne(cfg) {
   const { demand, waves, skus } = require("../data/waves.json");
   let cad = null;
   try { cad = require("../data/cad_layout.json"); } catch (e) { /* optional */ }
-  const layout = (runOne.layouts = runOne.layouts || {})[cfg.strategy] ||= buildHeadlessLayout(data, cfg.strategy, cad);
-  const sim = new WarehouseSim({
-    ...layout, refs: data.refs, demand, waves, skus,
-    pickerCount: cfg.pickers, packStationCount: 4, forkliftCount: 2, realism: { enabled: true, seed: cfg.seed },
-  });
+  let sim;
+  if (cfg.arm) {
+    // Study block: the sim exactly as scripts/research/run_arm.js builds it for this arm (dispatch policy,
+    // wave tape, realism), without its probes and loggers.
+    const RA = require("./research/run_arm");
+    const { buildSim } = require("./research/log_entries");
+    const acfg = { ...RA.DEFAULTS, arm: cfg.arm, seed: cfg.seed, tape: cfg.tape, hours: cfg.hours };
+    const built = RA.buildArmPolicy(acfg, {});
+    sim = buildSim({ strategy: acfg.strategy, pickers: acfg.pickers, seed: acfg.seed, hours: acfg.hours, realism: true, forklifts: acfg.forklifts,
+      packers: acfg.packers, tape: acfg.tape, tapeDays: acfg.tapeDays }, null, { realism: built.realism, dispatchPolicy: built.policy }).sim;
+  } else {
+    const layout = (runOne.layouts = runOne.layouts || {})[cfg.strategy] ||= buildHeadlessLayout(data, cfg.strategy, cad);
+    sim = new WarehouseSim({
+      ...layout, refs: data.refs, demand, waves, skus,
+      pickerCount: cfg.pickers, packStationCount: 4, forkliftCount: 2, realism: { enabled: true, seed: cfg.seed },
+    });
+  }
   const watch = createMovementWatch({ gridlockSec: GRIDLOCK_SEC, silentSec: SILENT_SEC, checkLocks: true, checkForkliftGap: true });
   const steps = Math.round((cfg.hours * 3600) / FIXED_DT);
   const t0 = Date.now();
@@ -74,6 +86,7 @@ function runOne(cfg) {
       linesPerHour: k.productivity.linesPerHourPerPicker, waitPct: k.productivity.timeSplitPct.wait,
       trips: k.completedTrips, picked: k.inventory.picked, shipped, forkliftTrips: k.forkliftTrips,
       deadlocksResolved: sim.traffic.deadlocksResolved,
+      pickerVehicleYields: sim.traffic.pickerVehicleYields, vehicleCycleBackoffs: sim.traffic.vehicleCycleBackoffs,
     },
   };
 }
@@ -92,6 +105,11 @@ function plan() {
   if (!quick && !process.argv.some((a) => a.startsWith("--seeds="))) {
     cfgs.push({ strategy: "CLASS-BASED", pickers: 6, seed: 9173, hours: 8, label: "reference" });
     if (full) for (let s = 1; s <= 10; s++) cfgs.push({ strategy: "RANDOM", pickers: 8, seed: s, hours: 8 });
+    // Study block (--full): the dispatch policies study 1 runs (scripts/research/run_arm.js defaults: RANDOM,
+    // 6 pickers, 4 h, training tape), development seeds 1001-1020.
+    if (full) for (const arm of ["random-tie", "F0"]) for (let s = 1001; s <= 1020; s++) {
+      cfgs.push({ strategy: `study:${arm}`, arm, tape: "train", pickers: 6, seed: s, hours: 4 });
+    }
   }
   return cfgs;
 }
@@ -126,7 +144,8 @@ if (process.argv[2] === "--worker") {
     const groups = new Map();
     for (const r of results) {
       const g = `${r.strategy}/${r.pickers}P/${r.hours}h`;
-      const e = groups.get(g) || { runs: 0, failed: 0, g1: 0, g1b: 0, g1f: 0, w: 0, l: 0, v: 0, o: 0, silentMax: 0, lines: 0, wait: 0 };
+      const e = groups.get(g) || { runs: 0, failed: 0, g1: 0, g1b: 0, g1f: 0, w: 0, l: 0, v: 0, o: 0, silentMax: 0, lines: 0, wait: 0, yields: 0, backstop: 0 };
+      e.yields += r.kpi.pickerVehicleYields || 0; e.backstop += r.kpi.vehicleCycleBackoffs || 0;
       e.runs++;
       if (r.failures.length) e.failed++;
       for (const f of r.failures) {
@@ -139,10 +158,10 @@ if (process.argv[2] === "--worker") {
       groups.set(g, e);
     }
     console.log(`Liveness sweep: ${results.length} runs, ${jobs} jobs, ${((Date.now() - t0) / 1000).toFixed(0)} s wall`);
-    console.log("  config                     runs  failed   G1  G1b  G1f    W    L    V    O  silent max s  mean lines/h  mean wait %");
+    console.log("  config                     runs  failed   G1  G1b  G1f    W    L    V    O  silent max s  mean lines/h  mean wait %  P-FL yields  cycle backoffs");
     for (const [g, e] of groups) {
       console.log(`  ${g.padEnd(25)} ${String(e.runs).padStart(5)} ${String(e.failed).padStart(7)} ${[e.g1, e.g1b, e.g1f, e.w, e.l, e.v, e.o].map((v) => String(v).padStart(4)).join(" ")} ` +
-        `${e.silentMax.toFixed(2).padStart(13)} ${(e.lines / e.runs).toFixed(1).padStart(13)} ${(e.wait / e.runs).toFixed(1).padStart(12)}`);
+        `${e.silentMax.toFixed(2).padStart(13)} ${(e.lines / e.runs).toFixed(1).padStart(13)} ${(e.wait / e.runs).toFixed(1).padStart(12)} ${String(e.yields).padStart(12)} ${String(e.backstop).padStart(15)}`);
     }
     for (const r of failed) {
       console.log(`FAIL ${label(r)}`);

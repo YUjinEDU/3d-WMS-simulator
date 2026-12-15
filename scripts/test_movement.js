@@ -478,6 +478,76 @@ console.log("table promotion and seed variation passed");
   console.log("forklift intent set and trunk re-plan: RANDOM 8P seed 77 and CLASS-BASED 8P seed 50 run without a forklift deadlock passed");
 }
 
+// Picker against forklift. Study arm random-tie, seed 1018, training tape (as scripts/research/run_arm.js
+// builds it), before the yield rule: P2 stood aside for FL2 from t=805 on open floor north of L:16, but its
+// yielding steps never left the aisle's picker set, so FL2 waited "for P2 to clear aisle" while P2 waited for
+// FL2 as the aisle's waiting truck: a permanent stall from t=809 (57 lines in the window). The rule: in a
+// picker-forklift wait cycle the picker yields; one whose body and trolley are out of the aisle gives the aisle
+// up (TrafficGrid.leaveAisleIfOut), so the truck may enter. (1) That state, constructed from the stall record:
+// the cycle is resolved in one detection pass and the truck is granted the aisle. (2) The seed 1018 run itself:
+// no forklift stands 600 s in the first 1800 s and the 60 s backstop is not needed.
+{
+  const { FIXED_DT } = require("../src/core/sim");
+  const RA = require("./research/run_arm");
+  const { buildSim } = require("./research/log_entries");
+  const acfg = { ...RA.DEFAULTS, arm: "random-tie", seed: 1018, tape: "train" };
+  const build = () => {
+    const built = RA.buildArmPolicy(acfg, {});
+    return buildSim({ strategy: acfg.strategy, pickers: acfg.pickers, seed: acfg.seed, hours: acfg.hours, realism: true,
+      forklifts: acfg.forklifts, packers: acfg.packers, tape: acfg.tape, tapeDays: acfg.tapeDays }, null,
+    { realism: built.realism, dispatchPolicy: built.policy }).sim;
+  };
+  {
+    const g = build().traffic;
+    const aisle = g.getAisle("L:16");
+    const at = { x: -22.03, z: 26.0 }, trolley = { x: -22.03, z: 27.0, heading: Math.PI / 2 };
+    assert.notEqual(g.classify(at.x, at.z).aisleId, "L:16", "fixture: P2 must stand outside L:16");
+    assert.notEqual(g.classify(trolley.x, trolley.z).aisleId, "L:16", "fixture: P2's trolley must stand outside L:16");
+    aisle.pickers.add("P2"); aisle.dir = 1; aisle.mode = "transit";
+    g.agentAisle.set("P2", { aisleId: "L:16", cz: g.classify(-22.03, 24.71).cz });
+    g.motion.state("P2").trolley = trolley;
+    aisle.forkliftWaiters.add("FL2");
+    g.recordWait("FL2", -14.0, 22.5, FIXED_DT, "P2", "waiting for P2 to clear aisle");
+    g.recordWait("P2", at.x, at.z, FIXED_DT, "FL2", "clear vehicle approach");
+    g.detectAndResolveDeadlocks();
+    assert(!aisle.pickers.has("P2") && !g.agentAisle.has("P2"), "seed 1018 state: P2 is out of L:16 but still holds it (yield rule)");
+    assert.equal(g.pickerVehicleYields, 1, "seed 1018 state: the picker-forklift cycle was not resolved by the picker yielding");
+    assert(g.requestForkliftAisle("FL2", "L:16", -14.0, 22.5, FIXED_DT).allowed, "seed 1018 state: FL2 still refused L:16");
+  }
+  const sim = build();
+  const since = new Map();
+  while (sim.simTime < 1800) {
+    sim.step(FIXED_DT);
+    for (const fl of sim.forklifts) {
+      if (!fl.isBlocked) { since.delete(fl.id); continue; }
+      if (!since.has(fl.id)) since.set(fl.id, sim.simTime);
+      assert(sim.simTime - since.get(fl.id) < 600, `random-tie seed 1018: ${fl.id} stands since t=${since.get(fl.id)} (${fl.blockedReason})`);
+    }
+  }
+  assert.equal(sim.traffic.vehicleCycleBackoffs, 0, "random-tie seed 1018: a picker-forklift cycle was left to the 60 s backstop");
+  console.log("picker yields to forklift: seed 1018 stall state resolved by the picker giving L:16 up; random-tie seed 1018 runs 1800 s without a stall passed");
+}
+
+// Wait-cycle backstop on a forklift: a backoff the grid requests reaches the sim and the truck actually backs off
+// (it once counted the event while reset() had nulled the sim's handler).
+{
+  const { WarehouseSim, FIXED_DT, buildHeadlessLayout } = require("../src/core/sim");
+  const data = require("../data/footwear.json");
+  const { demand, waves, skus } = require("../data/waves.json");
+  const cad = require("../data/cad_layout.json");
+  const sim = new WarehouseSim({ ...buildHeadlessLayout(data, "RANDOM", cad), refs: data.refs, demand, waves, skus, pickerCount: 6,
+    packStationCount: 4, forkliftCount: 2, realism: { enabled: true, seed: 1 } });
+  while (!sim.forklifts.some((f) => f.routeTo && f.phase.startsWith("to_"))) sim.step(FIXED_DT);
+  const fl = sim.forklifts.find((f) => f.routeTo && f.phase.startsWith("to_"));
+  sim.traffic.vehicleBackoffRequests.push(fl.id);
+  sim.step(FIXED_DT);
+  const x = fl.x, z = fl.z;
+  sim.step(FIXED_DT);
+  assert.equal(fl.blockedReason, "backing off (wait cycle)", `backstop: ${fl.id} did not back off`);
+  while (fl.backoffUntil) { sim.step(FIXED_DT); assert(fl.backoffUntil === null || Math.hypot(fl.x - x, fl.z - z) < 1e-6, "backstop: the truck moved while backing off"); }
+  console.log(`wait-cycle backstop: ${fl.id} backs off in place for 20 s, then re-plans passed`);
+}
+
 // 4-hour, 6-picker full-warehouse rack clearance & in-aisle speed check (seed 9173).
 {
   const { WarehouseSim, FIXED_DT, buildHeadlessLayout } = require("../src/core/sim");

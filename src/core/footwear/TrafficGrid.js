@@ -14,8 +14,10 @@
 // 5. Explicit ordered queues at shared points: I/O pickup, packing table unload slots, and Dock A.
 // 6. Deadlock guard: wait-for cycle detection over every recorded wait (pickers and forklifts, lock waits
 //    and motion-kernel stops alike) resolves any circular wait deterministically: a walker stopped by
-//    another walker gets right of way over it; a cycle of forklifts is handed to the sim (onVehicleDeadlock);
-//    otherwise the lowest-ID agent backs off.
+//    another walker gets right of way over it; a forklift the kernel stopped for a picker has the picker clear
+//    its route; a picker and a forklift waiting on each other: the picker yields (pickerVehicleYield);
+//    otherwise the lowest-ID agent backs off. Backstop: a cycle with a forklift that persists for
+//    VEHICLE_CYCLE_SECONDS is broken by the member that joined it last backing off (vehicleCycleBackoffs).
 // 7. Forklift route reservations (movement/forkliftTraffic.js): a forklift drives only along a route it has
 //    reserved; two reservations never overlap.
 
@@ -23,6 +25,7 @@ const CELL_SIZE = 1.5;
 const CORRIDOR_HALF_W = 1.15;
 const CORRIDOR_USABLE_HALF_W = CORRIDOR_HALF_W - 0.28; // 0.87 m usable half-width (half-width minus body radius)
 const AISLE_Z_TOL = 0.78;
+const VEHICLE_CYCLE_SECONDS = 60; // a wait-for cycle with a forklift this old is broken by its newest member
 const PERSONAL_RADIUS = 0.55;
 const MIN_SEPARATION = 1.18;
 const { routeStep } = require("../sim/movement/routeStep");
@@ -116,6 +119,13 @@ class TrafficGrid {
     this.overtakesByKind = { corridor: 0, open: 0, aisle: 0 };
     this.vehicleHolds = new Map(); // forkliftId -> reserved shape (route ahead, or footprint at rest)
     this.rightOfWayGrants = 0;
+    this.pickerVehicleYields = 0; // picker-forklift cycles resolved by the picker yielding
+    this.vehicleCycleBackoffs = 0; // backstop: cycles with a forklift broken after VEHICLE_CYCLE_SECONDS
+    this._vehicleCycles = new Map(); // sorted member ids -> { since, seen }
+    // Forklifts the backstop backs off this tick, drained by the sim right after detection (WarehouseSim
+    // .backOffForklift). Plain data, not a callback: a cloned sim (scripts/research/sim_clone.js) must not hold a
+    // closure over the original.
+    this.vehicleBackoffRequests = [];
     this._blockedCount = 0;
     this._stagingCacheTables = null;
     this._stagingCacheLen = -1;
@@ -837,6 +847,24 @@ class TrafficGrid {
   }
 
   // A forklift stopped by a standing picker asks it to clear the forklift's route (routeStep refuge).
+  // A picker whose body and trolley are both outside the aisle it is tracked in gives that aisle up (and the
+  // aisle cells it still holds). tryStepPicker keeps the membership while the body is on open floor within
+  // 1.2 m of the aisle line (a squeeze past a rack end), and a picker standing aside for a truck only takes
+  // yielding steps, which never pass tryStepPicker: without this the truck waits for a picker that has left.
+  leaveAisleIfOut(agentId, x, z, trolley) {
+    const tracked = this.agentAisle.get(agentId);
+    if (!tracked) return false;
+    const inIt = (px, pz) => { const c = this.classify(px, pz); return c.kind === "aisle" && c.aisleId === tracked.aisleId; };
+    if (inIt(x, z) || (trolley && inIt(trolley.x, trolley.z))) return false;
+    const a = this.getAisle(tracked.aisleId);
+    a.pickers.delete(agentId);
+    if (a.pickers.size === 0) { a.dir = 0; a.mode = "idle"; }
+    this.agentAisle.delete(agentId);
+    const held = this.agentCells.get(agentId);
+    if (held) for (const key of [...held]) { if (this.cellOwners.get(key) === agentId) this.cellOwners.delete(key); held.delete(key); }
+    return true;
+  }
+
   requestClear(pickerId, vehicleId) {
     this.motion.state(pickerId).clearFor = { id: vehicleId, until: this.now + CLEAR_SECONDS };
   }
@@ -879,6 +907,7 @@ class TrafficGrid {
       while (cur) {
         if (inChain.has(cur)) {
           const cycle = chain.slice(inChain.get(cur));
+          if (cycle.some(isVehicleId) && this.vehicleCycleBackstop(cycle)) { resolved.push(...cycle); break; }
           cycle.sort((a, b) => agentPriority(a) - agentPriority(b));
           // A walker the motion kernel stopped for another walker gets right of way over it (a lock waiter
           // would only wait again). Forklift-only cycles go to the sim, which owns their routes. Otherwise
@@ -909,10 +938,21 @@ class TrafficGrid {
               this.deadlocksResolved++;
               resolved.push(walker);
             }
-          } else if (cycle.every(isVehicleId) && this.onVehicleDeadlock) {
-            if (this.onVehicleDeadlock(cycle[0], cycle)) {
+          } else if (cycle.some(isVehicleId) && cycle.some((id) => !isVehicleId(id))) {
+            // A picker and a forklift waiting on each other: the picker yields. It gives up an aisle it is no
+            // longer in (leaveAisleIfOut) and clears the truck's route (requestClear: it steps aside or takes
+            // a refuge as for a truck working its aisle), then resumes. Never a backoff that only drops the
+            // picker's blocker: that hides the cycle and changes nothing.
+            const pid = cycle.find((id) => !isVehicleId(id) && isVehicleId(this.waitState.get(id).blockedBy)) ||
+              cycle.find((id) => !isVehicleId(id));
+            const fid = isVehicleId(this.waitState.get(pid).blockedBy) ? this.waitState.get(pid).blockedBy : cycle.find(isVehicleId);
+            const w = this.waitState.get(pid), st = this.motion.state(pid);
+            const left = this.leaveAisleIfOut(pid, w.x, w.z, st.trolley);
+            if (left || !(st.clearFor && st.clearFor.id === fid && this.now < st.clearFor.until)) {
+              if (!left) this.requestClear(pid, fid);
+              this.pickerVehicleYields++;
               this.deadlocksResolved++;
-              resolved.push(cycle[0]);
+              resolved.push(pid);
             }
           } else {
             const victim = cycle[0];
@@ -929,8 +969,37 @@ class TrafficGrid {
       }
       for (const id of chain) visited.add(id);
     }
+    for (const [key, c] of this._vehicleCycles) if (c.seen !== this.now) this._vehicleCycles.delete(key);
 
     return resolved;
+  }
+
+  // Backstop for a wait-for cycle that includes a forklift: still standing after VEHICLE_CYCLE_SECONDS, it is
+  // broken by the member that joined it last (shortest current wait, blockedFor; ties to the higher ID). A
+  // picker backs off by giving up an aisle it has left and clearing the truck's route; a forklift is handed to
+  // the sim (vehicleBackoffRequests), which drops its aisle wait and route and re-plans after a pause. Counted per
+  // run (vehicleCycleBackoffs). Returns true when it acted.
+  vehicleCycleBackstop(cycle) {
+    const key = [...cycle].sort().join(">");
+    const c = this._vehicleCycles.get(key) || { since: this.now, seen: this.now };
+    c.seen = this.now;
+    this._vehicleCycles.set(key, c);
+    if (this.now - c.since < VEHICLE_CYCLE_SECONDS) return false;
+    const last = [...cycle].sort((a, b) => (this.waitState.get(a).blockedFor - this.waitState.get(b).blockedFor) || (a < b ? 1 : -1))[0];
+    if (isVehicleId(last)) {
+      this.vehicleBackoffRequests.push(last);
+    } else {
+      const w = this.waitState.get(last), st = this.motion.state(last);
+      this.leaveAisleIfOut(last, w.x, w.z, st.trolley);
+      const truck = cycle.find(isVehicleId);
+      this.requestClear(last, truck);
+      this.backoffAgent(last);
+      this.deadlocksResolved--; // backoffAgent counts one; this event is counted once below
+    }
+    this._vehicleCycles.delete(key);
+    this.vehicleCycleBackoffs++;
+    this.deadlocksResolved++;
+    return true;
   }
 
   // Deterministically release forward lookahead cells of `agentId` and start a short yield backoff.
