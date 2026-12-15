@@ -72,6 +72,8 @@ const { routeShape, shapesConflict, aislesAt, aislesAhead, pointAlong, worldHead
 // plus the picker's acknowledgement pause, so a picker merely walking past is not diverted).
 const FORKLIFT_CLEAR_AFTER = 1.0;
 const FORKLIFT_BACKOFF_SECONDS = 20; // C: pause of a forklift backed off by the wait-cycle backstop
+const RETREAT_MIN_M = 3.0; // C: a retreat point at least a truck length (2.5 m) plus margin from where it stands
+const TRAIL_POINTS = 6; // path points each forklift remembers for a retreat
 const FORKLIFT_DRIVE = new Set(["to_pickup", "to_drop", "to_charger", "to_home"]);
 const { unitLedger } = require("./unitLedger");
 
@@ -348,6 +350,7 @@ class WarehouseSim {
     // Isolated named streams by default (stage 2); rngMode "legacy" reproduces the pre-stage-2 single stream.
     this.streams = createStreams(this.config.seed, { mode: this.config.rngMode || "isolated", stockSeed });
     this.traffic.reset();
+    this.forkliftRetreats = 0; // backstop back-offs against another forklift driven as a retreat (retreatForklift)
     this.traffic.motion.crowdSlowdown = crowdSlowdown(this.config); // reset() builds a fresh Movement
     // D5: gait phase hashes (motion seed, agent id); isolated mode derives the motion seed from the run seed so
     // replications differ in gait too. Set before any motion.state() call caches a phase. Legacy keeps 9173.
@@ -477,6 +480,8 @@ class WarehouseSim {
         waitSince: null, // sim time the current aisle wait began (tie-break between two waiting forklifts)
         routeGranted: false, // route to the next stop reserved (TrafficGrid.reserveVehicleRoute)
         pathOptions: null, // [primary, alternative via] until a route is granted
+        trail: [], // last TRAIL_POINTS path points reached (retreatForklift)
+        retreat: null, // { resume: job stop } while retreating from a forklift-forklift cycle
         waitingAisle: null,
         lastLimiter: null,
         x: home.x,
@@ -1043,7 +1048,7 @@ class WarehouseSim {
     // 8. Deterministic deadlock guard
     this.traffic.detectAndResolveDeadlocks();
     // Wait-cycle backstop: forklifts the grid chose to back off (TrafficGrid.vehicleBackoffRequests).
-    for (const id of this.traffic.vehicleBackoffRequests.splice(0)) this.backOffForklift(id);
+    for (const r of this.traffic.vehicleBackoffRequests.splice(0)) this.backOffForklift(r.id, r.others);
   }
 
   stepSupervisor(dt) {
@@ -1609,6 +1614,7 @@ class WarehouseSim {
     fl.intentAisles = new Set(); fl.waitSince = null;
     fl.routeVia = via; // dropped once the truck comes to rest without a granted route (driveForklift)
     fl.routeTo = { x: toX, z: toZ };
+    fl.retreat = null; // a new route ends a retreat
   }
 
   // One tick of forklift travel along fl.path (step 2.5a). Returns true on arrival at the end of the path.
@@ -1621,14 +1627,51 @@ class WarehouseSim {
   // Wait-cycle backstop (TrafficGrid.vehicleCycleBackstop): the forklift gives up its aisle wait and route,
   // stands for FORKLIFT_BACKOFF_SECONDS holding only its footprint (no aisle waiter, so pickers may pass and
   // enter), then plans its route again from where it stands.
-  backOffForklift(id) {
+  // Against another forklift the truck backs off by retreating (retreatForklift): standing and asking for the same
+  // route from the same place only meets the same refusal (study F0 seed 11035: 161 back-offs, no progress).
+  backOffForklift(id, others = []) {
     const fl = this.forklifts.find((f) => f.id === id);
     if (!fl) return;
     for (const a of this.traffic.aisles.values()) a.forkliftWaiters.delete(fl.id);
     fl.waitingAisle = null; fl.holdWait = null;
     fl.routeGranted = false; fl.routeAisles = new Set(); fl.intentAisles = new Set(); fl.waitSince = null;
-    fl.backoffUntil = this.simTime + FORKLIFT_BACKOFF_SECONDS;
     this.traffic.clearWait(fl.id);
+    if (others.length && this.retreatForklift(fl)) return;
+    fl.backoffUntil = this.simTime + FORKLIFT_BACKOFF_SECONDS;
+  }
+
+  // Retreat of a forklift backed off in a cycle with another forklift: back along its own trail (the path points
+  // it last reached, newest first) to the nearest one at least RETREAT_MIN_M away, else an older one, else home
+  // by either trunk; the first of these options its route reservation grants is driven. On arrival it plans its
+  // job route again from there (fl.retreat.resume). The other truck, the earlier waiter, keeps its place.
+  retreatForklift(fl) {
+    if (!fl.routeTo) return false;
+    const trail = fl.trail || [];
+    const opts = [];
+    for (let k = trail.length - 1; k >= 0; k--) {
+      if (Math.hypot(trail[k].x - fl.x, trail[k].z - fl.z) < RETREAT_MIN_M) continue;
+      const back = trail.slice(k).reverse().filter((q) => Math.hypot(q.x - fl.x, q.z - fl.z) > 0.5);
+      if (back.length) opts.push(back.map((q) => ({ x: q.x, z: q.z })));
+    }
+    const home = this.anchors.chargerSlots[fl.index % this.anchors.chargerSlots.length];
+    if (Math.hypot(home.x - fl.x, home.z - fl.z) >= RETREAT_MIN_M) {
+      for (const alt of [false, true]) opts.push(this.buildForkliftPath(fl.x, fl.z, home.x, home.z, alt));
+    }
+    if (!opts.length) return false;
+    fl.retreat = { resume: { x: fl.routeTo.x, z: fl.routeTo.z } };
+    fl.path = opts[0]; fl.pathOptions = opts; fl.pathIdx = 0; fl.routeVia = null;
+    const end = opts[0][opts[0].length - 1];
+    fl.routeTo = { x: end.x, z: end.z };
+    this.forkliftRetreats++;
+    return true;
+  }
+
+  // A path point reached: remembered on the trail a retreat drives back along.
+  reachPathPoint(fl) {
+    const q = fl.path[fl.pathIdx];
+    (fl.trail || (fl.trail = [])).push({ x: q.x, z: q.z });
+    if (fl.trail.length > TRAIL_POINTS) fl.trail.shift();
+    fl.pathIdx++;
   }
 
   driveForklift(fl, speed, dt, people) {
@@ -1646,7 +1689,7 @@ class WarehouseSim {
       if (fl.routeTo) this.setForkliftRoute(fl, fl.routeTo.x, fl.routeTo.z);
     }
     // Phases whose arrival turns the body in place (lift faces the rack; home and charger face west).
-    const finalPivot = fl.phase === "to_drop" || fl.phase === "to_home" || fl.phase === "to_charger";
+    const finalPivot = !fl.retreat && (fl.phase === "to_drop" || fl.phase === "to_home" || fl.phase === "to_charger");
     if (!fl.routeGranted) {
       // The via corner of a redirect (setForkliftRoute) only spares a moving truck a turn at speed. Once it
       // has come to rest without a granted route it plans both trunks again from where it stands.
@@ -1679,6 +1722,15 @@ class WarehouseSim {
             const prev = route.length > 1 ? route[route.length - 2] : fl;
             if (end) for (const aid of aislesAt(T, end.x, end.z, Math.atan2(end.z - prev.z, end.x - prev.x))) {
               if (o.intentAisles.has(aid) || o.holdWait === aid) { res = { ok: false, blockedBy: o.id }; break; }
+            }
+            // Nor may it end where it would stand in the waiter's way: its end pose (footprint, and the turn in
+            // place of a lift or a park) must keep clear of the waiter's whole remaining route, its own end
+            // turn included. Aisle ids alone miss a stand in the next row whose turn discs overlap the waiter's
+            // (study F0 seed 11035: FL1 lifted in L:16 beside FL2's drop pivot in L:15, then neither could move).
+            if (!res && end) {
+              const endStand = routeShape(end.x, end.z, Math.atan2(end.z - prev.z, end.x - prev.x), [], 0, finalPivot);
+              const oPivot = !o.retreat && (o.phase === "to_drop" || o.phase === "to_home" || o.phase === "to_charger");
+              if (shapesConflict(endStand, routeShape(o.x, o.z, worldHeading(o), o.path, o.pathIdx, oPivot))) res = { ok: false, blockedBy: o.id };
             }
           }
           if (res) break;
@@ -1751,11 +1803,11 @@ class WarehouseSim {
         const distance = Math.hypot(goal.x - fl.x, goal.z - fl.z);
         if (distance > 0.10) {
           const junction = !capped && distance < 2.5 && fl.pathIdx < fl.path.length - 1;
-          if (advanceVehicle(T, fl, goal, speed, dt, people, junction) && !capped) fl.pathIdx++;
+          if (advanceVehicle(T, fl, goal, speed, dt, people, junction) && !capped) this.reachPathPoint(fl);
           break;
         }
         if (capped) break;
-        fl.pathIdx++;
+        this.reachPathPoint(fl);
       }
     } else {
       T.motion.stop(fl.id);
@@ -1800,6 +1852,14 @@ class WarehouseSim {
     this.syncForkliftLocks(fl, ahead);
     const done = fl.pathIdx >= fl.path.length;
     if (done) { fl.routeGranted = false; fl.routeAisles = new Set(); }
+    if (done && fl.retreat) {
+      // Retreat point reached: plan the job route again from here; this is not the job's arrival.
+      const r = fl.retreat;
+      fl.retreat = null;
+      this.setForkliftRoute(fl, r.resume.x, r.resume.z);
+      T.setVehicleHold(fl.id, routeShape(fl.x, fl.z, worldHeading(fl), [], 0));
+      return false;
+    }
     else if (fl.routeAisles.size) {
       // The route claim shrinks with the route: an aisle the body has left and the rest of the path does not
       // re-enter is no longer claimed (aisle-exclusive dispatch and forkliftBound read routeAisles).
@@ -3190,7 +3250,8 @@ class WarehouseSim {
         blockedEvents: fleet.blockedEvents,
         deadlocksResolved: fleet.deadlocksResolved,
         pickerVehicleYields: this.traffic.pickerVehicleYields,
-        vehicleCycleBackoffs: this.traffic.vehicleCycleBackoffs,
+        vehicleCycleBackoffs: this.traffic.vehicleCycleBackoffs, forkliftRetreats: this.forkliftRetreats,
+        maxBackoffStreak: this.traffic.maxBackoffStreak,
         forcedBackoffs: this.traffic.vehicleCycleBackoffs, // the name the study harness reads (run_arm forcedBackoffsOf)
         avgIdeal: this.completedTrips ? +(this.totalIdealTime / this.completedTrips).toFixed(1) : 0,
         avgActual: this.completedTrips ? +(this.totalActualTime / this.completedTrips).toFixed(1) : 0,

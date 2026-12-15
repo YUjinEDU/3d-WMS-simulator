@@ -662,7 +662,7 @@ console.log("table promotion and seed variation passed");
     packStationCount: 4, forkliftCount: 2, realism: { enabled: true, seed: 1 } });
   while (!sim.forklifts.some((f) => f.routeTo && f.phase.startsWith("to_"))) sim.step(FIXED_DT);
   const fl = sim.forklifts.find((f) => f.routeTo && f.phase.startsWith("to_"));
-  sim.traffic.vehicleBackoffRequests.push(fl.id);
+  sim.traffic.vehicleBackoffRequests.push({ id: fl.id, others: [] });
   sim.step(FIXED_DT);
   const x = fl.x, z = fl.z;
   sim.step(FIXED_DT);

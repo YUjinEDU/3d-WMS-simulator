@@ -50,7 +50,7 @@ const suites = {
     // Refuge walk keeps to the aisle axis while body and trolley share the aisle (CLASS-BASED 8P seed 1 fixture).
     [routeStep,"? { x: target.x, z } : target;","? target : target;"],
     // The 60 s backstop must reach the sim (reset() once nulled the forklift backoff handler).
-    [sim,"for (const id of this.traffic.vehicleBackoffRequests.splice(0)) this.backOffForklift(id);","this.traffic.vehicleBackoffRequests.length = 0;"],
+    [sim,"for (const r of this.traffic.vehicleBackoffRequests.splice(0)) this.backOffForklift(r.id, r.others);","this.traffic.vehicleBackoffRequests.length = 0;"],
   ],
   test_inventory: [
     [inv,"caseCapacity = 28","caseCapacity = 29"],
