@@ -67,7 +67,7 @@ const CARRIER_BY_BAY = { A: "PARCEL-CARRIER-A", B: "STORE-CARRIER-B", C: "LTL-OV
 const { createStreams, deriveSeed } = require("./rngStreams");
 
 const { drivePath, driveDock, advanceVehicle } = require("./movement/vehicles");
-const { routeShape, aislesAt, aislesAhead, pointAlong, worldHeading, STOP_SHORT } = require("./movement/forkliftTraffic");
+const { routeShape, shapesConflict, aislesAt, aislesAhead, pointAlong, worldHeading, STOP_SHORT, PIVOT_R } = require("./movement/forkliftTraffic");
 // A forklift stopped this long by pickers asks the one stopping it to clear the route (C: about one reaction time
 // plus the picker's acknowledgement pause, so a picker merely walking past is not diverted).
 const FORKLIFT_CLEAR_AFTER = 1.0;
@@ -1589,6 +1589,8 @@ class WarehouseSim {
     fl.routeGranted = false;
     fl.routeAisles = new Set();
     fl.holdWait = null;
+    fl.routeVia = via; // dropped once the truck comes to rest without a granted route (driveForklift)
+    fl.routeTo = { x: toX, z: toZ };
   }
 
   // One tick of forklift travel along fl.path (step 2.5a). Returns true on arrival at the end of the path.
@@ -1603,6 +1605,13 @@ class WarehouseSim {
     // Phases whose arrival turns the body in place (lift faces the rack; home and charger face west).
     const finalPivot = fl.phase === "to_drop" || fl.phase === "to_home" || fl.phase === "to_charger";
     if (!fl.routeGranted) {
+      // The via corner of a redirect (setForkliftRoute) only spares a moving truck a turn at speed. Once it
+      // has come to rest without a granted route it plans both trunks again from where it stands.
+      const st = T.motion.states.get(fl.id);
+      if (fl.routeVia && !fl.holdWait && (!st || Math.hypot(st.vx, st.vz) <= 0.05)) {
+        const build = (alt) => this.buildForkliftPath(fl.x, fl.z, fl.routeTo.x, fl.routeTo.z, alt);
+        fl.path = build(false); fl.pathOptions = [fl.path, build(true)]; fl.pathIdx = 0; fl.routeVia = null;
+      }
       let blocker = null;
       const options = fl.pathOptions && fl.pathOptions.length ? fl.pathOptions : [fl.path];
       for (let i = 0; i < options.length; i++) {
@@ -1619,7 +1628,7 @@ class WarehouseSim {
         }
         res = res || T.reserveVehicleRoute(fl.id, routeShape(fl.x, fl.z, worldHeading(fl), options[i], 0, finalPivot));
         if (res.ok) {
-          fl.path = options[i]; fl.pathIdx = 0; fl.routeGranted = true; fl.pathOptions = null; fl.routeAisles = enters;
+          fl.path = options[i]; fl.pathIdx = 0; fl.routeGranted = true; fl.pathOptions = null; fl.routeAisles = enters; fl.routeVia = null;
           break;
         }
         blocker = blocker || res.blockedBy;
@@ -1723,6 +1732,13 @@ class WarehouseSim {
     this.syncForkliftLocks(fl, ahead);
     const done = fl.pathIdx >= fl.path.length;
     if (done) { fl.routeGranted = false; fl.routeAisles = new Set(); }
+    else if (fl.routeAisles.size) {
+      // The route claim shrinks with the route: an aisle the body has left and the rest of the path does not
+      // re-enter is no longer claimed (aisle-exclusive dispatch and forkliftBound read routeAisles).
+      const keep = aislesAhead(T, fl.x, fl.z, worldHeading(fl), fl.path, fl.pathIdx, Infinity);
+      const body = aislesAt(T, fl.x, fl.z, worldHeading(fl));
+      for (const aid of [...fl.routeAisles]) if (!keep.has(aid) && !body.has(aid)) fl.routeAisles.delete(aid);
+    }
     // On arrival the caller turns the body this same tick: keep the turn disc until the next tick's hold.
     T.setVehicleHold(fl.id, routeShape(fl.x, fl.z, worldHeading(fl), done ? [] : fl.path, fl.pathIdx, finalPivot));
     return done;
@@ -1918,7 +1934,9 @@ class WarehouseSim {
       // the aisle the other stands in, could only wait for each other.
       const busy = this.forkliftBusyAisles(fl);
       const free = (x, z) => { const a = this.traffic.classify(x, z).aisleId; return !a || !busy.has(a); };
-      const palletFree = (p) => free(p.x, p.z) && free(p.targetLoc.sx, this.T.z(p.targetLoc.aisleY));
+      // Nor a pickup whose stop meets another forklift's current hold (forkliftStopFree).
+      const stopFree = (x, z) => this.forkliftStopFree(fl, x, z);
+      const palletFree = (p) => free(p.x, p.z) && stopFree(p.x, p.z) && free(p.targetLoc.sx, this.T.z(p.targetLoc.aisleY));
 
       // Priority B: Urgent face-only put-away from Staging (interleaved first)
       const faceIdx = this.putawayQueue.findIndex((p) => p.isFaceOnly && palletFree(p));
@@ -1941,6 +1959,7 @@ class WarehouseSim {
       if (!this.replenishQueue.length) continue;
       const batches = batchReplenishTasks(this.replenishQueue);
       const batchFree = (b) => free(b[0].source.loc.sx, this.T.z(b[0].source.loc.aisleY)) &&
+        stopFree(b[0].source.loc.sx, this.T.z(b[0].source.loc.aisleY)) &&
         free(b[0].target.loc.sx, this.T.z(b[0].target.loc.aisleY));
       // A batch with an empty reserve source is taken only to call the truck for it (when the truck is free): it
       // goes to the front of the queue for after the receipt. If there is nothing to receive (its space is already
@@ -1993,6 +2012,14 @@ class WarehouseSim {
   turnForklift(fl, heading) {
     fl.heading = heading;
     this.traffic.motion.state(fl.id).heading = -heading;
+  }
+
+  // A pickup stop (the truck turns there: PIVOT_R disc) is free for `fl` when it meets no other forklift's
+  // current hold. The staging pallets are closer together than two trucks, and a truck sent next to one
+  // standing there could only wait for it (CLASS-BASED 6P seeds 56 and 63, 8P seed 96).
+  forkliftStopFree(fl, x, z) {
+    const stop = [{ ax: x, az: z, bx: x, bz: z, r: PIVOT_R }];
+    return !this.forklifts.some((o) => o !== fl && shapesConflict(stop, this.traffic.vehicleHolds.get(o.id) || []));
   }
 
   // Aisles other forklifts are in, or will pick up or drop in on their current task.

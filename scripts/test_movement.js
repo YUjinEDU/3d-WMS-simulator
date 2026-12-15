@@ -352,11 +352,22 @@ console.log("table promotion and seed variation passed");
   const sim = new WarehouseSim({ locs: layout.locs, refs: data.refs, demand, waves, skus, supportPoints: layout.supportPoints,
     T: layout.T, io: layout.io, zone: layout.zone, bounds: layout.bounds, doorZs: layout.doorZs,
     pickerCount: 8, packStationCount: 4, forkliftCount: 2, realism: { enabled: true, seed: 9173 } });
+  const ft = require("../src/core/sim/movement/forkliftTraffic");
   const still = new Map();
-  let waits = 0, pivots = 0;
+  let waits = 0, pivots = 0, dropped = 0;
+  const claimed = new Map();
   while (sim.simTime < 2 * 3600) {
     sim.step(FIXED_DT);
     for (const fl of sim.forklifts) {
+      // The route claim shrinks with the route: no aisle the body has left and the rest of the path skips.
+      if (fl.routeGranted) {
+        const h = ft.worldHeading(fl);
+        const live = ft.aislesAhead(sim.traffic, fl.x, fl.z, h, fl.path, fl.pathIdx, Infinity);
+        ft.aislesAt(sim.traffic, fl.x, fl.z, h).forEach((a) => live.set(a, 0));
+        for (const a of fl.routeAisles) assert(live.has(a), `${fl.id} at t=${sim.simTime} still claims route aisle ${a} it has left`);
+        if ((claimed.get(fl.id) || 0) > fl.routeAisles.size) dropped++;
+      }
+      claimed.set(fl.id, fl.routeGranted ? fl.routeAisles.size : 0);
       const prev = still.get(fl.id);
       const placed = Boolean(fl.waitingAisle && prev && prev.x === fl.x && prev.z === fl.z);
       const n = placed && prev.h === fl.heading ? prev.n + 1 : 0;
@@ -374,7 +385,54 @@ console.log("table promotion and seed variation passed");
   }
   assert(waits > 20, `only ${waits} forklift aisle-wait ticks in 2 h: the check did not run`);
   assert(pivots > 0, "no forklift turned in place while waiting for an aisle in 2 h: the pivot check did not run");
-  console.log(`forklift aisle wait releases its route reservation (${waits} wait ticks, ${pivots} pivot ticks) passed`);
+  assert(dropped > 10, `only ${dropped} route aisles released while driving in 2 h: the route-claim check did not run`);
+  console.log(`forklift aisle wait releases its route reservation (${waits} wait ticks, ${pivots} pivot ticks); route claim shrinks (${dropped} aisles left) passed`);
+}
+
+// A forklift redirected while driving keeps its current leg to the next corner (the via) so it does not turn at
+// speed; once at rest without a granted route it plans both trunks again from where it stands. Geometry of the
+// CLASS-BASED 8P seed 18 stand-off (G1f FL2 667 s): FL2 drives east along z 21.72 towards the east-highway
+// corner (30.85, 21.72), gets a pickup at (38.05, -21.08); FL1 is parked at its home (33.56, 21.15, facing
+// west), whose footprint lies in the pivot disc of that corner. Both options through the via are refused; from
+// rest the central trunk (x 1.86) is granted. Also: segDist is symmetric for a point against a segment.
+{
+  const { WarehouseSim, buildHeadlessLayout } = require("../src/core/sim");
+  const ft = require("../src/core/sim/movement/forkliftTraffic");
+  const data = require("../data/footwear.json");
+  const { demand, waves, skus } = require("../data/waves.json");
+  const cad = require("../data/cad_layout.json");
+  const layout = buildHeadlessLayout(data, "CLASS-BASED", cad);
+  const sim = new WarehouseSim({ locs: layout.locs, refs: data.refs, demand, waves, skus, supportPoints: layout.supportPoints,
+    T: layout.T, io: layout.io, zone: layout.zone, bounds: layout.bounds, doorZs: layout.doorZs,
+    pickerCount: 8, packStationCount: 4, forkliftCount: 2, realism: { enabled: true, seed: 18 } });
+  const T = sim.traffic, [fl1, fl2] = sim.forklifts;
+  const seg = [34.36, 21.15, 32.31, 21.15], pt = [1.86, 21.72, 1.86, 21.72];
+  assert(Math.abs(ft.segDist(...seg, ...pt) - ft.segDist(...pt, ...seg)) < 1e-9 && ft.segDist(...seg, ...pt) > 30,
+    `segDist point/segment is not symmetric: ${ft.segDist(...seg, ...pt)} vs ${ft.segDist(...pt, ...seg)}`);
+  const corner = { x: sim.anchors.eastHighwayX, z: 21.72 };
+  Object.assign(fl1, { x: 33.56, z: 21.15, heading: -Math.PI, routeGranted: false, routeAisles: new Set(), path: [], pathIdx: 0 });
+  T.setVehicleHold(fl1.id, ft.routeShape(fl1.x, fl1.z, ft.worldHeading(fl1), [], 0));
+  Object.assign(fl2, { x: -9.89, z: 21.72, heading: 0, phase: "to_pickup", path: [corner], pathIdx: 0 });
+  T.setVehicleHold(fl2.id, ft.routeShape(fl2.x, fl2.z, 0, [], 0));
+  Object.assign(T.motion.state(fl2.id), { vx: 1.5, vz: 0 });
+  sim.setForkliftRoute(fl2, 38.05, -21.08);
+  assert(fl2.routeVia && fl2.pathOptions.every((o) => o[0] === fl2.routeVia), "a redirect while driving keeps the via in both options");
+  const fl1Hold = ft.routeShape(fl1.x, fl1.z, ft.worldHeading(fl1), [], 0);
+  for (const o of fl2.pathOptions) {
+    assert(ft.shapesConflict(ft.routeShape(fl2.x, fl2.z, 0, o, 0), fl1Hold), "setup: every option through the via meets FL1's footprint");
+  }
+  T.motion.stop(fl2.id); // came to rest (a refused grant stops it)
+  sim.driveForklift(fl2, sim.config.forkliftTravelSpeed, 0.25, []);
+  assert(fl2.routeGranted, `FL2 at rest without a granted route did not re-plan from where it stands: ${fl2.blockedReason}`);
+  assert(!fl2.routeVia && Math.abs(fl2.path[0].x - sim.io.x) < 0.5, `FL2 should take the central trunk, path ${JSON.stringify(fl2.path)}`);
+  // Stop-exclusive dispatch: a staging pallet 1.6 m from FL2 standing at its own (seeds 56, 63, 96) is not a free
+  // pickup for FL1; one 10 m along is.
+  const st = { x: 37.97, z: -21.08 };
+  Object.assign(fl2, { x: st.x, z: st.z, heading: 0 });
+  T.setVehicleHold(fl2.id, ft.routeShape(st.x, st.z, 0, [], 0));
+  assert(!sim.forkliftStopFree(fl1, 36.35, -21.08), "a pickup next to a standing forklift was offered to the other one");
+  assert(sim.forkliftStopFree(fl1, 27.97, -21.08) && sim.forkliftStopFree(fl2, 36.35, -21.08), "stop-exclusive dispatch refuses a clear stop");
+  console.log("redirected forklift at rest re-plans without the via corner (seed 18 stand-off), segDist symmetric, stop-exclusive dispatch passed");
 }
 
 // 4-hour, 6-picker full-warehouse rack clearance & in-aisle speed check (seed 9173).

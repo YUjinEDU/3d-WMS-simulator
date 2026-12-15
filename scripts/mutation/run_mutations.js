@@ -18,6 +18,14 @@ const suites = {
     [sim,"if (lockWait && !moved) {","if (false) {"],
     // A truck turning in place towards the aisle it waits for is driving: it keeps its route mid-pivot.
     [sim,"if (lockWait && !moved) {","if (lockWait && Math.hypot(fl.x - x0, fl.z - z0) <= 1e-4) {"],
+    // A redirected truck at rest without a granted route re-plans from where it stands (no via corner).
+    [sim,"if (fl.routeVia && !fl.holdWait && (!st || Math.hypot(st.vx, st.vz) <= 0.05)) {","if (false) {"],
+    // The route claim shrinks as the truck leaves an aisle.
+    [sim,"for (const aid of [...fl.routeAisles]) if (!keep.has(aid) && !body.has(aid)) fl.routeAisles.delete(aid);","void 0;"],
+    // Reservation geometry: a point (pivot disc) against a segment is clamped onto the segment.
+    ["sim/movement/forkliftTraffic","sN = Math.min(Math.max(-d, 0), a); sD = a; } // point CD","sN = -d; sD = a; } // point CD"],
+    // Stop-exclusive dispatch: no pickup next to a forklift standing there.
+    [sim,"return !this.forklifts.some((o) => o !== fl && shapesConflict(stop,","return true || !this.forklifts.some((o) => o !== fl && shapesConflict(stop,"],
     // Pickers beyond a lowered picker count must still be stepped until back at staging (defect 5).
     [sim,"const nPickers = this.pickerLoopEnd();","const nPickers = this.pickerCount;"],
     // Exclusive aisle cells: a follower is refused the cell its leader holds (moved from test_congestion, which
