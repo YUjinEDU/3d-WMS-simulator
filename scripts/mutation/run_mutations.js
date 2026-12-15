@@ -8,6 +8,7 @@ const info = "sim/InformationLayer", sim = "sim/WarehouseSim";
 const sub_outbound = "sim/subsystems/outbound";
 const sub_packing = "sim/subsystems/packing";
 const sub_inbound = "sim/subsystems/inbound";
+const sub_forklifts = "sim/subsystems/forklifts";
 // WarehouseSim methods by subsystem (src/core/sim/subsystems/, roadmap step 5.5).
 const sub_kpis = "sim/subsystems/kpis";
 const movement = "sim/movement/index";
@@ -20,17 +21,17 @@ const suites = {
     // Forklift wait registration: a refused forklift must close the aisle to new pickers.
     [grid,"aisle.forkliftWaiters.add(forkliftId);","void 0;"],
     // A forklift in an aisle wait must shrink its hold to its footprint (step 2.5a-3).
-    [sim,"if (lockWait && !moved) {","if (false) {"],
+    [sub_forklifts,"if (lockWait && !moved) {","if (false) {"],
     // A truck turning in place towards the aisle it waits for is driving: it keeps its route mid-pivot.
-    [sim,"if (lockWait && !moved) {","if (lockWait && Math.hypot(fl.x - x0, fl.z - z0) <= 1e-4) {"],
+    [sub_forklifts,"if (lockWait && !moved) {","if (lockWait && Math.hypot(fl.x - x0, fl.z - z0) <= 1e-4) {"],
     // A redirected truck at rest without a granted route re-plans from where it stands (no via corner).
-    [sim,"if (fl.routeVia && !fl.holdWait && (!st || Math.hypot(st.vx, st.vz) <= 0.05)) {","if (false) {"],
+    [sub_forklifts,"if (fl.routeVia && !fl.holdWait && (!st || Math.hypot(st.vx, st.vz) <= 0.05)) {","if (false) {"],
     // The route claim shrinks as the truck leaves an aisle.
-    [sim,"for (const aid of [...fl.routeAisles]) if (!keep.has(aid) && !body.has(aid)) fl.routeAisles.delete(aid);","void 0;"],
+    [sub_forklifts,"for (const aid of [...fl.routeAisles]) if (!keep.has(aid) && !body.has(aid)) fl.routeAisles.delete(aid);","void 0;"],
     // Reservation geometry: a point (pivot disc) against a segment is clamped onto the segment.
     ["sim/movement/forkliftTraffic","sN = Math.min(Math.max(-d, 0), a); sD = a; } // point CD","sN = -d; sD = a; } // point CD"],
     // Stop-exclusive dispatch: no pickup next to a forklift standing there.
-    [sim,"return !this.forklifts.some((o) => o !== fl && shapesConflict(stop,","return true || !this.forklifts.some((o) => o !== fl && shapesConflict(stop,"],
+    [sub_forklifts,"return !this.forklifts.some((o) => o !== fl && shapesConflict(stop,","return true || !this.forklifts.some((o) => o !== fl && shapesConflict(stop,"],
     // Pickers beyond a lowered picker count must still be stepped until back at staging (defect 5).
     [sim,"const nPickers = this.pickerLoopEnd();","const nPickers = this.pickerCount;"],
     // Exclusive aisle cells: a follower is refused the cell its leader holds (moved from test_congestion, which
@@ -48,8 +49,8 @@ const suites = {
     ["sim/movement/rackClearance","const RACK_CLEARANCE_ENABLED = true;","const RACK_CLEARANCE_ENABLED = false;"],
     // Forklift aisle-wait intent set ignored at grant, and no trunk re-plan for a waiter refused by a standing
     // forklift (constructed fixtures in test_movement; seeds 77 and 50 no longer reach either stand-off).
-    [sim,"if (o.intentAisles.size && !(","if (false && o.intentAisles.size && !("],
-    [sim,"if (fl.holdWait && fl.routeTo && options.length === 1","if (false && fl.holdWait && fl.routeTo && options.length === 1"],
+    [sub_forklifts,"if (o.intentAisles.size && !(","if (false && o.intentAisles.size && !("],
+    [sub_forklifts,"if (fl.holdWait && fl.routeTo && options.length === 1","if (false && fl.holdWait && fl.routeTo && options.length === 1"],
     // Picker yields to forklift (random-tie seed 1018 fixture): a picker out of the aisle must give it up.
     [grid,"leaveAisleIfOut(agentId, x, z, trolley) {","leaveAisleIfOut(agentId, x, z, trolley) { return false;"],
     // Refuge walk keeps to the aisle axis while body and trolley share the aisle (CLASS-BASED 8P seed 1 fixture).
@@ -57,13 +58,13 @@ const suites = {
     // The 60 s backstop must reach the sim (reset() once nulled the forklift backoff handler).
     [sim,"for (const r of this.traffic.vehicleBackoffRequests.splice(0)) this.backOffForklift(r.id, r.others);","this.traffic.vehicleBackoffRequests.length = 0;"],
     // End stand of a grant past a waiting forklift kept clear of the waiter's route (F0 dev seed 11035 fixture).
-    [sim,"if (!res && end) {","if (false) {"],
+    [sub_forklifts,"if (!res && end) {","if (false) {"],
     // A forklift backed off in a forklift cycle retreats, and resumes its job from the retreat point (retreat fixture).
-    [sim,"if (others.length && this.retreatForklift(fl)) return;","if (false) return;"],
-    [sim,"this.setForkliftRoute(fl, r.resume.x, r.resume.z);",""],
+    [sub_forklifts,"if (others.length && this.retreatForklift(fl)) return;","if (false) return;"],
+    [sub_forklifts,"this.setForkliftRoute(fl, r.resume.x, r.resume.z);",""],
     // A second back-off during a retreat keeps the job stop (new retreat, and the 20 s stand).
-    [sim,"fl.retreat ? { ...fl.retreat.resume } : { x: fl.routeTo.x","false ? { ...fl.retreat.resume } : { x: fl.routeTo.x"],
-    [sim,"if (fl.retreat) { fl.routeTo = { ...fl.retreat.resume }; fl.retreat = null; }",""],
+    [sub_forklifts,"fl.retreat ? { ...fl.retreat.resume } : { x: fl.routeTo.x","false ? { ...fl.retreat.resume } : { x: fl.routeTo.x"],
+    [sub_forklifts,"if (fl.retreat) { fl.routeTo = { ...fl.retreat.resume }; fl.retreat = null; }",""],
   ],
   test_inventory: [
     [inv,"caseCapacity = 28","caseCapacity = 29"],
@@ -91,7 +92,7 @@ const suites = {
     [sim,"this.traffic.detectAndResolveDeadlocks();",""],
     ["sim/parameters","const touch = sampleTriangular","const touch = 5 * sampleTriangular"],
     ["sim/parameters","irng() < params.interruptionProb","false"],
-    [sim,"this.config.vehicleDrainPctPerActiveHour / 3600","65 / 3600"],
+    [sub_forklifts,"this.config.vehicleDrainPctPerActiveHour / 3600","65 / 3600"],
     [sim,"const baseSpeed = (this.config.walkSpeedTrolley","const baseSpeed = 1.5 * (this.config.walkSpeedTrolley"],
     [sim,"createStreams(this.config.seed, {","createStreams(Math.random() * 4294967296, {"],
     [sim,"createStreams(this.config.seed, {","createStreams(9173, {"],
@@ -100,7 +101,7 @@ const suites = {
   ],
   // Each calibration fix reverted to the constant it replaced must be caught.
   test_calibration: [
-    [sim,"const travelSpeed = this.config.forkliftTravelSpeed;","const travelSpeed = 2.4;"],
+    [sub_forklifts,"const travelSpeed = this.config.forkliftTravelSpeed;","const travelSpeed = 2.4;"],
     [sub_inbound,"3600 / Math.max(1, this.config.inboundUnloadRate)","Math.max(4.0, Math.min(18.0, 240 / Math.max(12, this.config.inboundUnloadRate)))"],
     [sub_outbound,"const w = this.config.palletWrapTime *","const w = Math.min(90, this.config.palletWrapTime) *"],
     [sub_outbound,"this.config.trailerLoadTime / TRAILER_PALLET_SLOTS","2.0"],
@@ -123,7 +124,7 @@ const suites = {
   // an unlocked aisle (L) or a forklift overlap (V). (Wait registration and rule F are killed by test_movement.)
   test_liveness: [
     [grid,"if (other !== id && shapesConflict(shape, hold)) return","if (false) return"],
-    [sim,"if (body.has(aid) || (ahead && ahead.has(aid))) continue;","if (ahead && ahead.has(aid)) continue;"],
+    [sub_forklifts,"if (body.has(aid) || (ahead && ahead.has(aid))) continue;","if (ahead && ahead.has(aid)) continue;"],
   ],
   // Route-candidate generator and shared propagation engine (dispatch-planning study).
   test_route_candidates: [
