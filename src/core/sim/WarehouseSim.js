@@ -1714,7 +1714,7 @@ class WarehouseSim {
       const mouth = pointAlong(fl.x, fl.z, fl.path, fl.pathIdx, ahead.get(fl.holdWait) || 0);
       fl.holdPath = mouth ? [...fl.path.slice(fl.pathIdx, mouth.idx), { x: mouth.x, z: mouth.z }] : [];
       fl.path = fl.path.slice(fl.pathIdx); fl.pathIdx = 0; fl.pathOptions = [fl.path];
-      fl.routeGranted = false; fl.routeAisles = new Set();
+      fl.routeGranted = false; fl.routeAisles = new Set(aislesAhead(T, fl.x, fl.z, worldHeading(fl), fl.path, 0, Infinity).keys());
       this.syncForkliftLocks(fl);
       T.setVehicleHold(fl.id, routeShape(fl.x, fl.z, worldHeading(fl), fl.holdPath, 0));
       return false;
