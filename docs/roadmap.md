@@ -32,7 +32,7 @@ Steps are written as invariants, not features: a step is done when its exit test
 | 3 | Exogenous clocks: wave release at dataset timestamps, inbound schedule with lead time, carrier timetable, shifts | one dataset day replays at its real times; inbound and picking run concurrently by a stated policy | |
 | 4 | Physical hand-offs: packers, receiver and loader as agents; forklifts unload and load; buffers have capacity and can block | every hand-off has a resource and a capacity | |
 | 5 | Experiment hygiene: one rng stream per subsystem, initial stock seed separate from run seed, constants moved to `parameters.js`, one implementation of WMS rules | changing one factor leaves every unrelated draw identical | rng stages 1 and 2 done; constants and single WMS rule implementation open |
-| 5.5 | Split `WarehouseSim.js` (about 2,700 lines) by subsystem: inbound, dispatch, picking, forklifts, packing, outbound, KPIs. Pure moves, no behaviour change | KPI JSON byte-identical before and after for a seed set; full mutation run still fully killed | done 2026-12-15 (branch `YUjinEDU/split-sim`): `WarehouseSim.js` 3,323 -> 762 lines plus seven files in `src/core/sim/subsystems/` (layout in `docs/architecture.md`); `scripts/test_golden.js` byte-identical (KPIs and strict state digest, 11 runs) |
+| 5.5 | Split `WarehouseSim.js` (about 2,700 lines) by subsystem: inbound, dispatch, picking, forklifts, packing, outbound, KPIs. Pure moves, no behaviour change | KPI JSON byte-identical before and after for a seed set; full mutation run still fully killed | done 2026-12-15 (branch `YUjinEDU/split-sim`): `WarehouseSim.js` 3,323 -> 762 lines plus seven subsystem files and `shared.js` in `src/core/sim/subsystems/` (layout in `docs/architecture.md`); `scripts/test_golden.js` byte-identical (KPIs and strict state digest, 11 runs) |
 | 6 | Real slotting and pick locations from the dataset (`skuLocs`, `locOrd`) | structural shorts explained or removed | can run in parallel |
 | 7 | Decision points as swappable policies: wave release, batching, routing, exception response, replenishment, dock assignment | a policy can be replaced without editing the sim core; observation models (true position, last-scan position, delay, noise) are explicit | dispatch (routing) seam done with observation levels L1 and L2; other decision points inventoried in `docs/sim/decision-points.md` |
 | 8 | Pick-time shorts: a picker can find the bin empty at the shelf | short discovered in the aisle, with a response policy from step 7 | needed for exception-handling research |
@@ -82,7 +82,8 @@ on its own:
 ## Order of work (owner decision, 2026-12-15)
 
 The experiment comes first: learned arm M3, retune on the final simulator, independent review, confirmatory run.
-Foundation work (2.5b-2 to 2.5d, steps 5.5, 3, 4, 6, the remaining decision points of step 7) follows. Any
+Foundation work (2.5b-2 to 2.5d, steps 3, 4, 6, the remaining decision points of step 7) follows; step 5.5 (the
+`WarehouseSim.js` split, pure moves) was done 2026-12-15. Any
 change under `src/core` or `scripts/research` invalidates the recorded study runs (the manifests hash the
 source), so the simulator stays fixed while the experiment runs. Literature basis: `docs/literature/`.
 
