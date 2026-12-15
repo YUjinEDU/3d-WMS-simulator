@@ -37,9 +37,12 @@ try { cad = require("../data/cad_layout.json"); } catch (e) { /* optional */ }
 // Re-pinned for the forklift follow-up (via re-plan at rest, route claim shrinks, segDist point clamp,
 // stop-exclusive pickups): forklift trajectories change, and through forkliftBound the pickers'. Policy omitted
 // and shipped still hash identically. Previous pins: 9173 efecee9d...85283, 1 449893fb...85292.
+// Re-pinned for the push/pull trolley coupling (step 2.5b-1): in-aisle reversals stop and turn the body instead
+// of swinging the trolley, so every picker trajectory changes. Policy omitted and shipped still hash
+// identically. Previous pins: 9173 5027bcc3...5b186, 1 0a94396a...9e4d2.
 const PINNED = {
-  9173: "5027bcc38564696abd7276fa998fb684c4ca57b53598fdaace402c0217d5b186",
-  1: "0a94396abf255b9dc379cb2fa16873c1d65ea72a794b4d2a72d96d184d99e4d2",
+  9173: "23c6dfc7d4ccbc913cbea88fb28e961be8b0bf6fc5a6ec43eb3a63c7479eef47",
+  1: "d267a362b20d9cab2ed553324d4eb33749895a2e9d0ef32955d01c43245d489e",
 };
 
 const layouts = {};
