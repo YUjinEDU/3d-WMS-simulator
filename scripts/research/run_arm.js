@@ -124,7 +124,7 @@ function runArm(cfgIn, hooks = {}) {
   else if (cfg.mode !== "normal") throw new Error(`unknown mode ${cfg.mode}`);
   // The entry logger's aisle-membership tracking reads the shared aisle state, which the no-conflict view
   // rewrites; in that mode only the blocker tally is kept.
-  if (cfg.entries && cfg.mode === "normal") logger = new EntryLogger(sim, leCfg, () => {}, {});
+  if (cfg.entries && cfg.mode === "normal") logger = new EntryLogger(sim, leCfg, hooks.emit || (() => {}), {});
   const tally = installWaitTally(sim);
   if (hooks.afterBuild) hooks.afterBuild(sim);
 
