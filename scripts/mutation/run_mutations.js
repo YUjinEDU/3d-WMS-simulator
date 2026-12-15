@@ -118,9 +118,19 @@ const suites = {
     [sim,"!this.dispatchFlags().freezePlan && ",""],
     [sim,"picker: Object.freeze({ id: p.id, index: p.index }),","picker: Object.freeze({ id: p.id, index: p.index, waypoints: p.waypoints }),"],
   ],
-  // Observation levels: L1 must not carry the WMS scan records.
+  // Observation levels: L1 must not carry the WMS scan records or trip ends; shuffled must never score the
+  // true peer plans.
   test_observation_leak: [
-    ["sim/planning/observe",'if (level !== "L1") peer.scans = ',"peer.scans = "],
+    ["sim/planning/observe",'if (level !== "L1") {',"{"],
+    ["sim/planning/studyArms","waitObs = s.swapped;","waitObs = observation;"],
+  ],
+  // Study-1 constructed cases: random-tie must never issue a strictly longer candidate.
+  test_study_cases: [
+    ["sim/planning/studyArms","if (c.totalDistance <= minDist + DIST_TIE_M) shortest.push(i);","shortest.push(i);"],
+  ],
+  // Study-1 fork oracle: the replay check must reject a tampered replay (a path under scripts/ is taken as is).
+  "research/fork_oracle": [
+    ["scripts/research/fork_oracle.js","return replayFp === originalFp;","return true;"],
   ],
   // RNG streams (stage 2). A converted site put back on the one shared stream must move an unrelated
   // consumer's sequence; a pick-time draw that loses its task key must stop matching across runs.
@@ -143,7 +153,7 @@ const suites = {
 // A timed-out run throws (it is never counted as a kill). 300 s leaves room for test_congestion (about 70 s
 // alone) when other work shares the CPU; override with MUTATION_TIMEOUT_MS.
 const RUN_TIMEOUT_MS = Number(process.env.MUTATION_TIMEOUT_MS) || 300000;
-const suiteArgs = { test_unit_conservation: ["--quick"], test_liveness: ["--quick"] }; // keep the control run short
+const suiteArgs = { test_unit_conservation: ["--quick"], test_liveness: ["--quick"], "research/fork_oracle": ["--selftest"] }; // keep the control run short
 const tmp = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "warehouse-"));
 function run(name, id) {
   const r = spawnSync(process.execPath, ["scripts/" + name + ".js", ...(suiteArgs[name] || [])], {cwd:tmp,encoding:"utf8",timeout:RUN_TIMEOUT_MS});
@@ -166,7 +176,7 @@ try {
     run(name,0);
     let killed=0;
     rows.forEach(([file,from,to,first],i)=>{
-      const p=path.join(tmp,"src/core/"+file+".js");
+      const p=path.join(tmp,file.startsWith("scripts/")?file:"src/core/"+file+".js");
       const original=fs.readFileSync(p,"utf8");
       if (!original.includes(from) || from===to || (!first && original.split(from).length!==2))
         throw Error("Check mutation target "+from);

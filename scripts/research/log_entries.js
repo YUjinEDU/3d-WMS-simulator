@@ -161,7 +161,9 @@ function normCfg(o) {
   };
 }
 
-function buildSim(cfg, callbacks) {
+// extra (optional, research harness only): { realism: {...} merged into realism, dispatchPolicy } - the default
+// (no extra) builds exactly the sim this script always built.
+function buildSim(cfg, callbacks, extra = null) {
   const { WarehouseSim, buildHeadlessLayout } = require("../../src/core/sim");
   const data = require("../../data/footwear.json");
   const wavesJson = require("../../data/waves.json");
@@ -180,7 +182,8 @@ function buildSim(cfg, callbacks) {
   const sim = new WarehouseSim({
     ...buildHeadlessLayout(data, cfg.strategy, cad), refs: data.refs, demand, waves, skus: wavesJson.skus,
     pickerCount: cfg.pickers, packStationCount: cfg.packers, forkliftCount: cfg.forklifts,
-    realism: { enabled: cfg.realism, seed: cfg.seed }, ...(callbacks ? { callbacks } : {}),
+    realism: { enabled: cfg.realism, seed: cfg.seed, ...(extra && extra.realism ? extra.realism : {}) }, ...(callbacks ? { callbacks } : {}),
+    ...(extra && extra.dispatchPolicy ? { dispatchPolicy: extra.dispatchPolicy } : {}),
   });
   return { sim, tape };
 }
@@ -979,8 +982,12 @@ async function runMatrix() {
   process.exit(failed ? 1 : 0);
 }
 
+module.exports = { EntryLogger, buildSim, normCfg, summarize, codeVersion, WAIT_RULES, DEPENDS };
+
 // ------------------------------------------------------------------------------------------------ main
-if (flag("deps")) {
+if (require.main !== module) {
+  // used as a module (scripts/research/run_arm.js): no CLI
+} else if (flag("deps")) {
   console.log(DEPENDS.join("\n"));
 } else if (flag("selftest")) {
   selftest();
