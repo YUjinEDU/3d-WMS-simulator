@@ -20,12 +20,13 @@ Branch `YUjinEDU/study-harness`, based on `main` at `2297aab`. Design: `docs/exp
 | `3ceb65c` | (7) `scripts/research/fork_oracle.js` with the replay and order checks |
 | `3ecdbc0` | (4, 6, 8) `tune.js`, `no_conflict.js`, `pilot.js`; M2 `waitScale` knob (default 1, so behaviour is unchanged) |
 | `d2f776c` | (4) Tuning results: `research/study1/tuning_log.json`, `tuned.json` |
-| `42217e4` | (8) Pilot: refuge exclusion in the no-conflict check, fork evaluator fix (section 7), this report, `pilot_summary.json` |
+| `42217e4` | (8) Pilot: refuge exclusion in the no-conflict check, fork evaluator fix (section 6), this report, `pilot_summary.json` |
 
 Default simulator behaviour is unchanged. Every new switch is off by default: the `draw` stream is created
 lazily, `batchEndTimes` is write-only bookkeeping, and `waitScale` defaults to 1. `test_dispatch_policy.js`,
 `test_observation_leak.js`, `test_predictors.js`, `test_route_candidates.js`, `test_study_cases.js`,
-`run_arm --selftest` and `fork_oracle --selftest` all pass on the final tree. `src/core/sim/movement/`,
+`run_arm --selftest` and `fork_oracle --selftest` all pass on the final tree, and `bash scripts/verify.sh` reports ALL PASS (including the headless sim smoke test and
+its movement liveness sweep, which uses its own shorter settings; the pilot stalls in section 6 come from 4 h runs). `src/core/sim/movement/`,
 `TrafficGrid.js` and the picker motion code were not edited.
 
 ## 2. How each arm is built
@@ -54,8 +55,11 @@ is dropped (`DEFAULT_STALE_SEC`, fixed, not tuned).
 No-conflict negative control (item 6): `scripts/research/no_conflict.js` gives each picker a private view of
 aisle occupancy and of the cell owners, so pickers do not see or block each other. Forklifts, the forklift
 waiters and the refuge stay shared, and `walk` drops other pickers from its peer list. Two exceptions are kept
-on purpose and reported separately: the packing queue, and the refuge in the aisle mouth (the reason "refuge of
-P# in aisle mouth"). The check requires zero picker-by-picker wait in every run once those two are excluded.
+on purpose and reported separately: the packing queue, and the aisle-mouth refuge (the wait reason "refuge of
+P# in aisle mouth"). The refuge has to stay shared so forklifts see a picker sheltering in it. A wait behind it
+is therefore **residual picker-on-picker blocking** through the shared refuge, not forklift wait. The check
+requires zero picker-by-picker wait in every run once those two are excluded. That criterion was amended after
+the first run failed on these refuge waits (section 6).
 
 Leakage: all arms are in `test_observation_leak.js`. The test randomises everything outside the observation and
 the candidates, and the scores must be identical. A separate blindness test rewrites the true peer plans with the
@@ -107,31 +111,37 @@ F0 mean 51.46 (SD across seeds 7.59).
 | shipped | 51.39 | −0.07 | [−0.77, 0.70] | 1.72 | −0.1% | – | – | – | – |
 | frozen-shipped | 51.21 | −0.25 | [−0.73, 0.26] | 1.15 | −0.5% | – | – | – | – |
 
-Contrasts and seed counts. The three primary contrasts are the first three rows. n is the number of seeds for a
+Contrasts and seed counts. The design's Holm family (`docs/experiment-design.md`, section 10) is M2-L2 − M2-L1,
+M3-L2 − M2-L2 and M3-L2 − M1-L2. Only the first can be measured here, because M3 is not built. The other rows
+are non-learned contrasts, given as stand-ins for the SD of a paired arm difference. An M3 contrast may have a
+different SD. n is the number of seeds for a
 two-sided paired test at 80% power and α = 0.05/3 (Holm's first step over 3 contrasts): the normal
 approximation plus Guenther's correction. The δ values are 2% and 5% of F0's mean, i.e. 1.03 and 2.57 lines per
 picker shift-hour. The bracketed ranges plug in the 95% chi-square interval of the SD (19 df).
 
 | Contrast | Mean | 95% CI | SD (95% range) | n for 2% | n for 5% |
 |---|---|---|---|---|---|
-| **M2-L2 − M2-L1** (information) | 0.18 | [−0.40, 0.76] | 1.35 (1.03–1.98) | 22 [14–42] | 6 [5–10] |
-| **M2-L2 − M1-L2** (method) | 1.19 | [0.24, 2.09] | 2.18 (1.66–3.19) | 51 [31–104] | 11 [8–20] |
-| **M1-L2 − M1-L1** (information, M1) | 0.53 | [−0.37, 1.40] | 2.09 (1.59–3.05) | 46 [28–95] | 10 [7–18] |
+| **M2-L2 − M2-L1** (primary contrast 1) | 0.18 | [−0.40, 0.76] | 1.35 (1.03–1.98) | 22 [14–42] | 6 [5–10] |
+| M2-L2 − M1-L2 (stand-in for contrasts 2 and 3) | 1.19 | [0.24, 2.09] | 2.18 (1.66–3.19) | 51 [31–104] | 11 [8–20] |
+| M1-L2 − M1-L1 | 0.53 | [−0.37, 1.40] | 2.09 (1.59–3.05) | 46 [28–95] | 10 [7–18] |
 | M2-L2 − F0 | 1.76 | [0.61, 2.92] | 2.69 (2.05–3.93) | 75 [45–156] | 15 [10–28] |
 | M1-L2 − F0 | 0.56 | [−0.20, 1.38] | 1.86 (1.41–2.72) | 38 [23–76] | 9 [7–15] |
 | M2-L2 − static | 2.73 | [1.66, 3.84] | 2.49 (1.89–3.64) | 65 [39–134] | 13 [9–24] |
 | M2-L2 − shuffled | 2.08 | [1.12, 3.00] | 2.18 (1.66–3.19) | 51 [31–104] | 11 [8–20] |
 | random-tie − F0 | −2.94 | [−8.53, 0.28] | 11.77 | 1372 | 222 |
 
-Sizing: the largest primary-contrast SD is 2.18. That means about **51 seeds for a 2% effect** (up to 104 at the
-upper SD bound) and about **11 seeds for 5%** (up to 20). The 200 reserved test seeds cover even the pessimistic
-2% case. These SDs come from this simulator, and the movement change may move them. The random-tie SD is
+Sizing: primary contrast 1 (SD 1.35) needs about **22 seeds for a 2% effect** (up to 42) and about **6 for
+5%**. If the M3 contrasts vary like the largest paired difference between non-learned arms (SD 2.18), they need
+about **51 seeds for 2%** (up to 104 at the upper SD bound) and **11 for 5%** (up to 20). The 200 reserved test
+seeds cover even the pessimistic 2% case, and would still cover 2% for a paired SD up to about 4.3 (twice the
+stand-in). These SDs come from this simulator, and the movement change may move them. The random-tie SD is
 dominated by one seed (section 6).
 
 ### No-conflict negative control
 
-F0 mean 61.22. The maximum picker-by-picker wait in any run is 0.0 s, with the forklift refuge excluded (refuge
-max 207.3 s, mean 5.0 s per run). **Check PASS.** Every arm's difference from F0 has a CI that contains zero:
+F0 mean 61.22. The maximum picker-by-picker wait in any run is 0.0 s, with the shared aisle-mouth refuge and the
+packing queue excluded. The excluded refuge waits are residual picker-on-picker blocking: max 207.3 s in one run,
+mean 5.0 s per run. **Check PASS.** Every arm's difference from F0 has a CI that contains zero:
 
 | Arm | vs F0 | 95% CI | SD |
 |---|---|---|---|
@@ -143,9 +153,8 @@ max 207.3 s, mean 5.0 s per run). **Check PASS.** Every arm's difference from F0
 | static | −0.21 | [−0.63, 0.16] | 0.91 |
 | shuffled | −0.34 | [−0.89, 0.23] | 1.31 |
 
-The M2 gains disappear when pickers cannot conflict: +1.76 becomes +0.02. That is what a gain made by avoiding
-congestion should do. It is also evidence that the 7% of strictly longer routes the predictors choose cost
-almost nothing.
+Description only: with pickers unable to block each other, M2-L2's difference from F0 is +0.02, against +1.76 in
+normal mode.
 
 ### Candidate diversity (F0, 1,432 dispatches after warm-up)
 
@@ -224,8 +233,8 @@ keyed to events, so a candidate changes only what its route changes.
   about 2,090 s), p90 473 s. F0 is the best candidate in 33% of dispatches. Rank histogram over 200 samples:
   {1: 66, 2: 47, 3: 22, 4: 26, 5: 11, 6: 5, 7: 8, 8: 15}.
 
-Route choice has measurable headroom over a 30-minute window. Most of it is in the other pickers' wait, which is
-the part a peer-aware predictor can see.
+Over a 30-minute window the candidates' J values differ in every sampled dispatch. The larger part of the spread
+is in the other pickers' wait.
 
 ## 6. Surprises
 
@@ -233,28 +242,33 @@ the part a peer-aware predictor can see.
    per picker shift-hour, against 54.9 for F0. The pickers sit in "clear vehicle approach" for about 13,500 s, a
    forklift–picker deadlock. The same thing happens in no-conflict mode. A rerun with V8's optimising tiers
    switched off reproduces the record exactly, so it is a simulator state, not noise. It alone explains
-   random-tie's SD of 11.8. Reported to the movement task; this task does not touch movement code.
+   random-tie's SD of 11.8. Reported to the coordinator in this task's worker_done for the movement task; this
+   task does not touch movement code.
 2. **Liveness stalls in every arm.** Every arm, F0 included, has 24–38 liveness findings per 20 runs. These are
    mostly pickers held more than 600 s at "give way at aisle end", with a maximum of 1,337 s in F0 and 2,175 s in
    shuffled. The environment's gate 1 (no stall over 600 s) fails on this simulator.
-3. **V8 JIT miscompile in the fork harness (fixed).** In the first fork run, 1 of 200 order checks failed (seed
-   1015, t = 1603.25, P4). Run in the reverse order, candidates 2–5 returned candidate 1's J (2495.5) and parts,
-   yet their state fingerprints matched the forward run. The result was deterministic, but it appeared only
-   after a long run in the same process. With `--no-maglev` or `--no-turbofan` it went away. So it was a
-   miscompile of the evaluator's loop locals on Node 26.8.1, not shared state. `evalCandidate` now steps in three
+3. **JIT-tier-dependent wrong values in the fork harness (fixed).** In the first fork run, 1 of 200 order
+   checks failed (seed 1015, t = 1603.25, P4). Run in the reverse order, candidates 2–5 returned candidate 1's J
+   (2495.5) and parts, yet their state fingerprints matched the forward run. The result was deterministic, but
+   it appeared only after a long run in the same process. With `--no-maglev` or `--no-turbofan` it went away.
+   That is consistent with a V8 miscompile of the evaluator's loop locals on Node 26.8.1, not with state shared
+   between clones. No minimal reproduction or root cause was isolated. `evalCandidate` now steps in three
    plain phases and reads every result from the clone's state. The rerun gives order 200/200, replay 200/200, and
-   all 200 forward J vectors are bit-identical to the first run. The pilot records are not affected: two of them
+   all 200 forward J vectors are bit-identical to the first run; seed 1015 rerun with both JIT tiers off gives
+   the same 10 J vectors bit for bit. The pilot records are not affected: two of them
    (M2-L2 and random-tie, seed 1018) reproduce bit-identically with the JIT tiers switched off. The order check
    is what caught this.
 4. **Tuning always beats F0 on validation, much less so on dev.** All 96 (method, level, configuration)
    evaluations beat F0 on the 8 validation seeds. On dev, M1-L1 is +0.04 and M1-L2 is +0.56. This is a winner's
    curse, or a gap between validation and training tapes, or both. The confirmatory run should not read the
    tuning scores as effect sizes.
-5. **Static is worse than F0** (−0.98, CI excludes zero). An aisle × time-bin wait table without peer
-   information moves pickers away from the shortest route for no benefit.
-6. **The information contrast is small.** M2-L2 − M2-L1 = +0.18 [−0.40, 0.76]. L1 with the stale rule recovers
-   most of what L2 gives M2. For M1, L2 adds +0.53 [−0.37, 1.40]. The method contrast M2 − M1 at L2 is clearer:
-   +1.19 [0.24, 2.09].
+5. **Static is below F0** (−0.98, CI excludes zero). It leaves rank 0 in 15.8% of dispatches and takes a strictly
+   longer route in 3.7%.
+6. **The no-conflict check failed first; the criterion was amended.** The first analysis found picker-by-picker
+   waits of up to 207 s in no-conflict mode, all with the reason "refuge of P# in aisle mouth". The refuge is
+   shared on purpose, so forklifts see a sheltering picker. The criterion was changed afterwards to exclude that
+   reason, and the excluded waits are reported (section 4). That amendment is a judgement call for review. A
+   stricter control would give the refuge a private view for pickers while keeping it visible to forklifts.
 7. **Inference cost.** The medians are 0.2–2.2 ms, but the maximum is 88 ms, in F0, which does almost nothing.
    It is probably garbage collection on the `performance.now` timer. Shuffled's maximum is 53 ms. Both exceed a
    50 ms budget.

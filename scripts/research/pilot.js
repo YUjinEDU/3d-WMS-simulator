@@ -148,8 +148,8 @@ function analyse(seeds) {
   const ncF0 = Y("no-conflict", "F0");
   out.noConflict.f0Mean = mean(ncF0);
   // A picker standing in an aisle mouth as a refuge from a forklift stays visible to everyone (scripts/research/
-  // no_conflict.js keeps the refuge shared so forklifts see it); waits behind it are forklift-induced and are
-  // reported separately. Everything else booked with another picker as blocker must be zero.
+  // no_conflict.js keeps the refuge shared so forklifts see it); waits behind it are residual picker-on-picker
+  // blocking through that shared refuge; they are excluded here and reported separately. Everything else booked with another picker as blocker must be zero.
   const REFUGE = "refuge of P# in aisle mouth";
   const ncW = ARMS.flatMap((a) => runs["no-conflict"][a].map((r) => r.secondary.waitSecByBlocker));
   out.noConflict.pickerByPickerWaitSecMax = Math.max(...ncW.map((w) => w.pickerByPicker - (w.pickerByPickerReasons[REFUGE] || 0)));
@@ -202,7 +202,7 @@ function report(o) {
     const s = o.sampleSize.byContrast[k];
     L.push(`| ${k} | ${f(c.mean)} | [${f(c.lo)}, ${f(c.hi)}] | ${f(c.sd)} (${f(s.sd95[0])}-${f(s.sd95[1])}) | ${s.n2pct} [${s.n2pctRange.join("-")}] | ${s.n5pct} [${s.n5pctRange.join("-")}] |`);
   }
-  L.push(`\nno-conflict: F0 mean ${f(o.noConflict.f0Mean)}; max picker-by-picker wait in any run ${f(o.noConflict.pickerByPickerWaitSecMax, 1)} s (forklift-refuge waits excluded: max ${f(o.noConflict.refugeWaitSec.max, 1)} s, mean ${f(o.noConflict.refugeWaitSec.meanPerRun, 1)} s per run); check ${o.noConflict.pass ? "PASS" : "FAIL (" + o.noConflict.failing.join(", ") + ")"}`);
+  L.push(`\nno-conflict: F0 mean ${f(o.noConflict.f0Mean)}; max picker-by-picker wait in any run ${f(o.noConflict.pickerByPickerWaitSecMax, 1)} s (shared aisle-mouth refuge waits excluded, residual picker-on-picker: max ${f(o.noConflict.refugeWaitSec.max, 1)} s, mean ${f(o.noConflict.refugeWaitSec.meanPerRun, 1)} s per run); check ${o.noConflict.pass ? "PASS" : "FAIL (" + o.noConflict.failing.join(", ") + ")"}`);
   L.push("| Arm (no-conflict) | vs F0 | 95% CI | sd |");
   L.push("|---|---|---|---|");
   for (const [arm, c] of Object.entries(o.noConflict.arms)) L.push(`| ${arm} | ${f(c.mean)} | [${f(c.lo)}, ${f(c.hi)}] | ${f(c.sd)} |`);
