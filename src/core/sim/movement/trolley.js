@@ -45,6 +45,7 @@ const CRAB_MAX = Math.PI / 3; // rad, C: largest angle between walking direction
 const BODY_TURN_RATE = 2.4; // rad/s, C: body turn in place = unloaded turn (movement/index.js)
 const REGRIP_S = 0.75; // s, C: let go of the handle, take it again behind/in front
 const REVERSE_COS = -0.5; // goal more than 120 deg from the trolley side = turn back
+const BACK_SPEED = 0.5; // m/s, C: stepping backwards holding the handle (a slow, careful pace)
 const SWEEP_SAMPLES = 4; // sub-samples of the coupled pose between ticks checked against the racks
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -341,6 +342,12 @@ function afterStep(grid, state, x, z, result, dt, racks) {
     // step that goes that way; the body turns back to the bar.
     const along = (bp.x - b0.x) * Math.cos(p0) + (bp.z - b0.z) * Math.sin(p0);
     if (along > 1e-6) cands.push([{ x: b0.x + along * Math.cos(p0), z: b0.z + along * Math.sin(p0), straight: true }, p0]);
+    // The step leads away from the trolley and it cannot come round (its nose is in an aisle mouth or against
+    // a rack end): step back holding the handle, so it rolls straight out along the bar, then swing.
+    if (along < -1e-6) {
+      const back = Math.min(-along, BACK_SPEED * dt);
+      cands.push([{ x: b0.x - back * Math.cos(p0), z: b0.z - back * Math.sin(p0), straight: true }, p0]);
+    }
     cands.push([b0, p0]);
   } else {
     const dx = T.x - bp.x, dz = T.z - bp.z;
@@ -360,11 +367,10 @@ function afterStep(grid, state, x, z, result, dt, racks) {
   if (!chosen) chosen = { b: b0, next: make(T.x, T.z, T.heading, mode, null) }; // previous pose: always clear
   if (chosen.alt) state.tc.alt = chosen.alt;
   if (chosen.b.straight) {
-    const v = Math.hypot(chosen.b.x - x, chosen.b.z - z) / dt;
     const ph = Math.atan2(chosen.next.z - chosen.b.z, chosen.next.x - chosen.b.x);
     result.heading = state.heading = q(toward(result.heading, ph, BODY_TURN_RATE * dt));
-    state.vx = q(v * Math.cos(state.heading));
-    state.vz = q(v * Math.sin(state.heading));
+    state.vx = q((chosen.b.x - x) / dt);
+    state.vz = q((chosen.b.z - z) / dt);
   }
   if (chosen.b === b0 && (bp.x !== b0.x || bp.z !== b0.z)) {
     state.vx = 0;

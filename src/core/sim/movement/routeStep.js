@@ -143,7 +143,13 @@ function chooseRefuge(grid, id, x, z, truck, lane) {
     const r = grid.activeRefuge(a);
     if (r && r.id !== id) continue;
     if (corners.some((p) => Math.abs(p.z - az) < PIVOT_KEEP) || crossesRow(az)) continue;
-    return { aisleId: here.aisleId, x: rx, z: az, pivotX: cx + side * REFUGE_PIVOT, truck: truck.id, back: { x, z }, out: false };
+    // Pivot point: where the pushed trolley's swing into the opening clears the rack ends (pivotX, as for an
+    // aisle entry); never closer to the lane than REFUGE_PIVOT.
+    const racks = racksForGrid(grid);
+    const { minX, maxX } = corridorSafeXBounds(grid, cx, racks);
+    const px = pivotX(grid, cx, az, side, racks, minX, maxX);
+    const pv = side * (px - cx) >= REFUGE_PIVOT ? px : cx + side * REFUGE_PIVOT;
+    return { aisleId: here.aisleId, x: rx, z: az, pivotX: pv, truck: truck.id, back: { x, z }, out: false, atPivot: false };
   }
   return null;
 }
@@ -160,7 +166,9 @@ function refugeStep(grid, id, x, z, peers, dt, speed, state, racks) {
   let target;
   if (stay) {
     grid.claimRefuge(r.aisleId, id);
-    target = Math.abs(z - r.z) > 0.12 && grid.classify(x, z).kind !== "aisle" ? { x: r.pivotX, z: r.z } : { x: r.x, z: r.z };
+    // Turn in only from the pivot point, at rest (as for an aisle entry): the trolley swings round the picker.
+    if (!r.atPivot && Math.hypot(x - r.pivotX, z - r.z) <= 0.10 && Math.hypot(state.vx || 0, state.vz || 0) < 0.15) r.atPivot = true;
+    target = !r.atPivot && grid.classify(x, z).kind !== "aisle" ? { x: r.pivotX, z: r.z } : { x: r.x, z: r.z };
   } else {
     if (!r.out && (Math.hypot(x - r.pivotX, z - r.z) <= 0.10 || grid.classify(x, z).aisleId !== r.aisleId)) {
       r.out = true;
