@@ -431,11 +431,11 @@ function auditRun(cfg, data) {
       const inRev = Boolean(st && st.rev);
       // The tick after a reversal is the first one whose trolley is recomputed in the new mode (the reversal ticks
       // hold it): the bar must keep its heading and move rigidly with the body (no jump through or round it).
-      // A reversal begun at an aisle mouth while the bar is still swinging onto the aisle axis is followed by
-      // that swing (as on main when entering an aisle); only reversals begun with the bar on the axis are checked.
+      // A reversal begins only with the bar on the aisle axis (routeStep startReversal); one that did not is
+      // counted and gated.
       if (ck.post && !inRev) {
         if (!ck.post.onAxis) coup.offAxisStarts++;
-        else if (!r.tr.parked) {
+        if (!r.tr.parked) {
           const d = Math.hypot(r.tr.x - ck.post.tr.x - (r.x - ck.post.x), r.tr.z - ck.post.tr.z - (r.z - ck.post.z)) * 100;
           const h = Math.abs(wrap(r.tr.h - ck.post.tr.h)) * 180 / Math.PI;
           coup.maxDispCm = Math.max(coup.maxDispCm, r3(d));
@@ -1011,7 +1011,7 @@ function renderText(res) {
     const selfAisle = ((res.A.sim["trolley-body:self"] || {}).byKind || {}).aisle;
     L.push("E. Coupling mode (routeStep push/pull; gated in --gate)");
     L.push(`  in-aisle reversals (mode toggles): ${E.reversals} (unfinished at a reset ${E.unfinished}), mean ${E.revSecMean} s from stop to walking on; mode not toggled: ${E.notToggled}`);
-    L.push(`  trolley pose change across a reversal and on the first tick after it (rigid with the body): max ${E.maxDispCm} cm, max ${E.maxDhDeg} deg (gate: < 1 cm, < 1 deg); begun at an aisle mouth with the bar not yet on the axis (after-tick not checked): ${E.offAxisStarts}` + (E.examples.length ? ` first: ${JSON.stringify(E.examples[0])}` : ""));
+    L.push(`  trolley pose change across a reversal and on the first tick after it (rigid with the body): max ${E.maxDispCm} cm, max ${E.maxDhDeg} deg (gate: < 1 cm, < 1 deg); begun with the bar off the aisle axis: ${E.offAxisStarts} (gate: 0)` + (E.examples.length ? ` first: ${JSON.stringify(E.examples[0])}` : ""));
     L.push(`  held trolley body-to-centre distance: off ${T_OFF} m by > 1 cm in ${E.offOver1cm} of ${E.heldTicks} ticks, max ${E.maxOffCm} cm (gate: 0)`);
     L.push(`  own-body overlap ticks with the picker in an aisle (sim pose): ${selfAisle ? selfAisle.ticks : 0} (gate: 0)`);
     L.push(`  pull share: ${E.pullShareOfHeld} of held-trolley ticks, ${E.pullShareOfMoving} of moving ticks`);
@@ -1178,6 +1178,7 @@ function runGate(results) {
     // Coupling mode (section E): reversals leave the trolley where it is, a held trolley stays at the coupling
     // length, and it never overlaps its own picker while the picker is in an aisle.
     const E = r.E;
+    if (E.offAxisStarts > 0) violations.push(`${tag}: ${E.offAxisStarts} reversals begun with the bar off the aisle axis`);
     if (E.maxDispCm >= 1 || E.maxDhDeg >= 1) violations.push(`${tag}: a reversal moved the trolley ${E.maxDispCm} cm / ${E.maxDhDeg} deg`);
     if (E.notToggled) violations.push(`${tag}: ${E.notToggled} reversals ended in the same mode`);
     if (E.offOver1cm) violations.push(`${tag}: held trolley off the coupling length by > 1 cm in ${E.offOver1cm} ticks (max ${E.maxOffCm} cm)`);

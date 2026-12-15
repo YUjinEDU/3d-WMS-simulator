@@ -49,7 +49,12 @@ function finalizeStep(grid, state, result, racks, opts) {
 // whole time, and the toggled mode with the turned heading gives the same pose afterwards (computeTrolleyPose).
 function startReversal(grid, state, x, z, goal) {
   const T = state.trolley;
-  if (state.rev || !T || T.parked || state.park || grid.classify(x, z).kind !== "aisle") return false;
+  if (state.rev || !T || T.parked || state.park) return false;
+  // Only with body and trolley in the same aisle and the bar on its axis: at a mouth the bar is still swinging
+  // in or out of the corridor, and a walk along the corridor past aisle mouths must not toggle the mode.
+  const c = grid.classify(x, z);
+  if (c.kind !== "aisle" || grid.classify(T.x, T.z).aisleId !== c.aisleId) return false;
+  if (Math.abs(T.z - z) > 0.01 || Math.abs(Math.sin(T.heading)) > 0.02) return false;
   const dx = goal.x - x;
   if (Math.abs(dx) < REVERSE_MIN_DX) return false;
   const side = Math.sign(T.x - x) || 1;
