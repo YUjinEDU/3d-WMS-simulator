@@ -39,7 +39,7 @@ function segDist(ax, az, bx, bz, cx, cz, dx, dz) {
   let sN, sD = D, tN, tD = D;
   if (a < 1e-12 && c < 1e-12) return Math.hypot(wx, wz);
   if (a < 1e-12) { sN = 0; sD = 1; tN = e; tD = c; }
-  else if (c < 1e-12) { tN = 0; tD = 1; sN = -d; sD = a; }
+  else if (c < 1e-12) { tN = 0; tD = 1; sN = Math.min(Math.max(-d, 0), a); sD = a; } // point CD: clamp onto AB
   else if (D < 1e-12) { sN = 0; sD = 1; tN = e; tD = c; }
   else {
     sN = b * e - c * d; tN = a * e - b * d;
