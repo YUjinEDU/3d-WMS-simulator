@@ -63,7 +63,7 @@ pstep "congestion test" node scripts/test_congestion.js
 pstep "picking continues during inbound: no idle picker during inbound, idle < 2% (CLASS-BASED 4P, 8P)" node scripts/test_inbound_concurrent.js
 # Reduced sweep: 61 runs (about 40 s on 16 cores): no gridlock, stall, silent stop, unlocked aisle,
 # forklift overlap or overtake; long-occupancy waits listed. The full sweep (411 runs) is --full.
-pstep "movement liveness sweep (findings in $OUT/liveness.log)" sh -c "node scripts/test_liveness.js > '$OUT/liveness.log' 2>&1; rc=\$?; head -8 '$OUT/liveness.log'; grep -A3 '^FAIL' '$OUT/liveness.log'; tail -1 '$OUT/liveness.log'; exit \$rc"
+pstep "movement liveness sweep (findings in $OUT/liveness.log)" sh -c "node scripts/test_liveness.js --jobs=$JOBS > '$OUT/liveness.log' 2>&1; rc=\$?; head -8 '$OUT/liveness.log'; grep -A3 '^FAIL' '$OUT/liveness.log'; tail -1 '$OUT/liveness.log'; exit \$rc"
 pstep "calibration wiring test" node scripts/test_calibration.js
 pstep "unit conservation ledger (findings in $OUT/unit_conservation.log)" sh -c "node scripts/test_unit_conservation.js > '$OUT/unit_conservation.log' 2>&1 || { tail -40 '$OUT/unit_conservation.log'; exit 1; }"
 [ -f scripts/test_wms_adapter.js ] && pstep "WMS adapter contract test" node scripts/test_wms_adapter.js

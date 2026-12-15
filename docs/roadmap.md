@@ -81,11 +81,16 @@ on its own:
 
 ## Order of work (owner decision, 2026-12-15)
 
-The experiment comes first: learned arm M3, retune on the final simulator, independent review, confirmatory run.
-Foundation work (2.5b-2 to 2.5d, steps 3, 4, 6, the remaining decision points of step 7) follows; step 5.5 (the
-`WarehouseSim.js` split, pure moves) was done 2026-12-15. Any
-change under `src/core` or `scripts/research` invalidates the recorded study runs (the manifests hash the
-source), so the simulator stays fixed while the experiment runs. Literature basis: `docs/literature/`.
+Engineering cleanup came first on 2026-12-15 (owner decision): docs reorganised into `sim/`, `reports/`,
+`study1/`, `archive/`; step 5.5, the `WarehouseSim.js` split into `src/core/sim/subsystems/` (pure moves,
+3,323 → 762 lines); a golden regression check (`npm run test:golden`, KPIs and strict state digest byte-identical);
+result-preserving speed work (golden 80.4 → 62.1 s CPU, verify about 4.3 → 2.7 min wall); a root `CLAUDE.md`.
+
+Next is the experiment: learned arm M3, retune on the final simulator, independent review, confirmatory run.
+The split and the speed work changed `src/core` and `scripts/research`, so the recorded fit, tune and
+environment-check runs (recorded on tag `study-env-2026-12-15`) must be rerun first; behaviour is unchanged
+(golden), only the code hashes moved. Foundation work (2.5b-2 to 2.5d, steps 3, 4, 6, the remaining decision
+points of step 7) follows the experiment. Literature basis: `docs/literature/`.
 
 ## Open decisions
 
