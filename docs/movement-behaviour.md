@@ -316,7 +316,7 @@ The mutants "intent set ignored at grant" and "no trunk re-plan for a waiter" ar
   |---|---|---|---|
   | RANDOM 8P seed 77 | fail | pass | pass |
   | CLASS-BASED 8P seed 50 | fail | pass | pass |
-  | RANDOM 8P seed 83 | fail | pass | pass |
+  | RANDOM 8P seed 83 | pass at the `main` cebdba3 merge (failed before it) | pass | pass |
   | CLASS-BASED 6P seed 29 | pass | pass | fail |
 
   Reduced sweep (61 runs): green.
