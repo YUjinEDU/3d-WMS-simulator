@@ -5,6 +5,7 @@ const root = path.resolve(__dirname, "../..");
 const base = "610cdb34e11eb34cf0fc4a8f448a443d1acc4dca";
 const inv = "footwear/inventory", route = "footwear/routing", grid = "footwear/TrafficGrid";
 const info = "sim/InformationLayer", sim = "sim/WarehouseSim";
+const sub_outbound = "sim/subsystems/outbound";
 // WarehouseSim methods by subsystem (src/core/sim/subsystems/, roadmap step 5.5).
 const sub_kpis = "sim/subsystems/kpis";
 const movement = "sim/movement/index";
@@ -99,8 +100,8 @@ const suites = {
   test_calibration: [
     [sim,"const travelSpeed = this.config.forkliftTravelSpeed;","const travelSpeed = 2.4;"],
     [sim,"3600 / Math.max(1, this.config.inboundUnloadRate)","Math.max(4.0, Math.min(18.0, 240 / Math.max(12, this.config.inboundUnloadRate)))"],
-    [sim,"const w = this.config.palletWrapTime *","const w = Math.min(90, this.config.palletWrapTime) *"],
-    [sim,"this.config.trailerLoadTime / TRAILER_PALLET_SLOTS","2.0"],
+    [sub_outbound,"const w = this.config.palletWrapTime *","const w = Math.min(90, this.config.palletWrapTime) *"],
+    [sub_outbound,"this.config.trailerLoadTime / TRAILER_PALLET_SLOTS","2.0"],
     [sim,"this.simTime + this.breakIntervalSec() - BREAK_SECONDS","this.simTime + 3600"],
     [sim,"this.traffic.motion.crowdSlowdown = crowdSlowdown(this.config); // reset()","// reset()"],
     [sim,"packStationCount ?? this.config.packStationsCount","packStationCount ?? 4"],
@@ -111,8 +112,8 @@ const suites = {
     [sim,"this.enqueuePackingBox(box.orderId);","if (this.totalUnloadedBoxes !== 100) this.enqueuePackingBox(box.orderId);"],
     [sim,"this.sortToOutbound(carton);","this.sortToOutbound(carton); this.sortToOutbound({ ...carton, id: carton.id + \"x\" });"],
     [sim,"rec.count -= take;","rec.count -= Math.min(rec.count, take + 1);"],
-    [sim,"this.loadOnTruck(tr, cage);","this.loadOnTruck(tr, cage); this.wms.cmdShipFulfill(this.shipper, { orderIds: this.ordersOf(cage), simTime: this.simTime });"],
-    [sim,"filter((oid) => !this.orderCartonsOpen.has(oid) &&","filter((oid) => true &&"],
+    [sub_outbound,"this.loadOnTruck(tr, cage);","this.loadOnTruck(tr, cage); this.wms.cmdShipFulfill(this.shipper, { orderIds: this.ordersOf(cage), simTime: this.simTime });"],
+    [sub_outbound,"filter((oid) => !this.orderCartonsOpen.has(oid) &&","filter((oid) => true &&"],
     [sim,"so.status === SO_STATUS.PICKED && aboard === 0;","(so.status === SO_STATUS.PICKED || so.status === SO_STATUS.OPEN);"],
     [sim,"if (stops.length) this.pendingBatches.unshift({ ...item, stops, tripKey: `${item.tripKey}/r` });","if (stops.length) {}"],
   ],
