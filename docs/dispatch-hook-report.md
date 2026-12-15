@@ -3,6 +3,12 @@
 Branch `YUjinEDU/dispatch-hook`, based on `main` at `54c90d4`. Design: `docs/experiment-design.md` sections 3, 4
 and 8, and `docs/decision-points.md` sections 1, 2 and 4.
 
+**Gate 6 caveat first.** The hook alone (`2d5831b`) is byte-identical to `main` for seeds 9173 and 1. The
+route deviation fix the task requires (`1aaab6b`) then changes `shipped` for seed 9173. From that commit
+on, `shipped` means today's behaviour with the corrected deviation walk, and the test pins the new hashes.
+
+The KPI table and the analyses below have had no independent (Codex) review.
+
 ## Commits
 
 | Commit | What |
@@ -10,6 +16,8 @@ and 8, and `docs/decision-points.md` sections 1, 2 and 4.
 | `2d5831b` | Policy seam in `stepDispatch`, the `shipped` / `frozen-shortest` / `scored` policies, `freezePlan` and `fifoBatch` flags, the `IssuedPlan` registry, WMS confirmation times, the observation builders (`src/core/sim/planning/observe.js`, `dispatchPolicies.js`), and `sim_headless.js --policy / --freeze-plan / --fifo-batch`. Byte-identical for `shipped`. |
 | `1aaab6b` | Route deviation fix: the walk follows the swapped stop order. Changes behaviour (below). |
 | `e0c4015` | `scripts/test_dispatch_policy.js`, `scripts/test_observation_leak.js` (both in `verify.sh`) and three mutants. |
+| `a54e9a2` | This report. |
+| `2462438` | Fix: the scored policy now runs on the issued plans' clock (nominal setup), so the focal candidate and the peers share one timetable. Before, focal visits arrived 40 to 100 s early. A zero predictor cannot show the difference, so a recording predictor tests it. Also exact key-set checks on policy input, executed picks checked against the registry plan, and `privileged` refused for any policy but `shipped`. |
 
 ## The hook
 
@@ -22,15 +30,18 @@ candidate to issue.
   - `candidates` and `batch` are allow-listed copies. One `StopView` per stop is shared by the batch and
     every candidate, so `validateCandidate` works on the copies.
   - `picker` is `{ id, index }`.
-  - `planning` is `{ speed, classify, handlingTime }`: the nominal walk speed, static aisle geometry, and
-    the mean pick time at speed factor 1.
+  - `planning` is `{ speed, classify, handlingTime, setupSecFor }`: the nominal walk speed, static aisle
+    geometry, the mean pick time at speed factor 1, and the mean setup at factor 1. Issued plans use the
+    same helpers.
   - The policy never sees the real candidates, which hold live stop objects and stock cells.
 - Policies:
   - `shipped`: candidate 0. Batch choice by `aisleContentionScore`, re-sequencing on. Its observation is
     `privileged`.
   - `frozen-shortest` (F0): candidate 0, FIFO batch, plan frozen. Observes L1.
   - `makeScoredPolicy({ level, waitAt(visit, observation) | predictor(observation) })`: FIFO batch, plan
-    frozen, `scoreCandidates(...).bestIndex`.
+    frozen, `scoreCandidates(...).bestIndex`. Candidates start at `now` plus the nominal setup, the same
+    clock as the issued plans.
+  - `resolvePolicy` refuses the `privileged` level for any policy except `shipped`.
 - Flags (off in `shipped`):
   - `config.freezePlan` gates `resequenceNextAisle`.
   - `config.fifoBatch` bypasses `aisleContentionScore`.
@@ -117,7 +128,8 @@ picked the other stop's cell. Now the two stop waypoints exchange positions as w
 The swapped pair is now the first two consecutive stops of one aisle: same `aisleZ` and the same side of
 CC. A pair that straddles the left and right sides cannot be swapped by walking. Measured over all trips
 (4 h, 6 pickers, seeds 9173, 1 and 2, both slottings), the old and new pair differ in 2 to 3 trips per run,
-about 3% of eligible trips. There is always another same-aisle pair, so the draw never becomes a no-op.
+about 3% of eligible trips. In every measured trip where the old rule found a pair, there was also a
+same-aisle pair, so the swap was never lost.
 
 Same draw, same count. Planned distance and `idealDuration` stay the issued plan's.
 
@@ -134,7 +146,7 @@ backtrack inside one aisle. After the fix:
 
 - `test_movement`, `test_liveness` (61 runs live), `test_congestion` and
   `test_unit_conservation --strict --strict-movement` pass. The last reports 6 findings that it classifies
-  itself as KNOWN OPEN, in its S3 scenario with picker count 6 to 2 to 6.
+  itself as KNOWN OPEN, in its S3 scenario with picker count 6 to 2 to 6. Baseline on `main`: MAINBASELINE
 - `test_dispatch_policy` checks every finished trip under frozen-shortest with `routeDeviationProb` 0.3:
   the picker stands at the cell it picks, and the picks follow the issued order with the logged pair
   swapped. In the run this covered 35 trips, 9 of them swapped.
@@ -198,22 +210,31 @@ with M2 this way.
 | `test_unit_conservation --strict --strict-movement` | pass |
 | `sim_headless`, `research/sim_clone`, `test_rng_isolation`, `test_rng_event_keys` | pass |
 | `test_movement`, `test_liveness` (after the deviation fix) | pass |
+| webpack build (the browser bundle now includes the planning modules) | compiles; only the existing bundle-size warnings |
 
 Mutants, all killed:
 
 | Suite | Mutant | Killed by |
 |---|---|---|
 | `test_dispatch_policy` | `freezePlan` ignored | "shipped + freezePlan: a route changed after dispatch" |
-| `test_dispatch_policy` | policy handed the live waypoints | "a live simulator object is reachable at picker.waypoints" |
+| `test_dispatch_policy` | policy handed the live waypoints | the exact key check on `picker` (before `2462438`: "a live simulator object is reachable at picker.waypoints") |
 | `test_observation_leak` | L1 carries the scan records | "L1 carries scans" |
 
-Not run (left for the coordinator at merge): the full mutation run, the webpack build and browser e2e.
+The two existing `test_inventory` mutants on `planWaveRoute`'s return still apply. The sim no longer calls
+`planWaveRoute`, but `test_inventory` calls it directly and checks stop coverage and waypoint positions.
+
+Not run (left for the coordinator at merge): the full mutation run and browser e2e.
 
 ## Notes and limits
 
 - **L1 peer selection.** L1 shows each other picker's latest issued plan, whether or not that trip has
   finished. Completion is WMS information that L1 does not include, and old plans fall into the past in
   the planned timetable.
+- **Open question for the researcher (allow-list unchanged).** At L2, M2's `floorAtNow` rolls a peer's
+  plan forward from its last scan and floors it at `now`. For a peer whose latest trip has finished, or
+  was cancelled, the stale plan is then placed at "now" and can predict phantom waits. Should L2 carry
+  trip completion and cancellation (both WMS events, `cmdCompleteBatch` and `cmdCancelBatch`), or should
+  the predictor drop plans whose planned end lies well in the past?
 - **Shared functions in clones.** `planning.classify` and `planning.handlingTime` are closures over static
   geometry and the config. `sim_clone` lists them, with `dispatchPolicy.choose`, among the functions shared
   by reference. All of them are stateless.
