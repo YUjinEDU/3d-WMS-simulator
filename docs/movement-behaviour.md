@@ -306,7 +306,38 @@ Two cases deadlocked two trucks.
 - no forklift waits on the other's reservation for 900 s;
 - no route is granted that ends in a later waiter's intent or waited aisle.
 
-The mutants "intent set ignored at grant" and "no trunk re-plan for a waiter" are both killed.
+The mutant "intent set ignored at grant" is killed. The mutant "no trunk re-plan for a waiter" was killed when the fixture was written. Since the picker-forklift yield rule (next section) it survives. That rule moved seed 50's trajectory, so the stand-off no longer arises. The branch still fires in about 1 in 8 four-hour runs, but on 8 such seeds the outcome with and without it is identical in 7. In the eighth (RANDOM 8P seed 8) the longest reservation wait is 29 s with it and 64 s without, with no deadlock either way. A stand-off it would have resolved is now also capped by the 60 s backstop.
+
+### Picker against forklift: the picker yields; wait-cycle backstop
+
+**Case.** Study arm random-tie, seed 1018, training tape (`scripts/research/run_arm.js`), 57 lines in the window with a permanent stall:
+- P2 stood aside for FL2 from t=805 ("clear vehicle approach"). It had turned out of L:16 onto open floor north of the aisle, inside the 1.2 m membership tolerance of `tryStepPicker`.
+- A step that yields (`routeStep` returns `yielding`) skips `tryStepPicker`, so P2 stayed in `aisle.pickers` of L:16.
+- FL2 waited "for P2 to clear aisle", and P2 waited for FL2 as the aisle's waiting truck.
+
+The wait-for detector did see this cycle. It fell to the generic branch, `backoffAgent`, which nulls the picker's blocker for 1.4 s and moves nobody. The cycle was therefore hidden, not resolved. CLASS-BASED 6P seed 29 on old main was the same family.
+
+**Rule** (`TrafficGrid.leaveAisleIfOut`, `detectAndResolveDeadlocks`, `routeStep`):
+1. A picker standing aside for a truck whose body and trolley are both outside the aisle it is tracked in gives that aisle up: it leaves `aisle.pickers` and releases its cells. The truck may then enter, and the picker queues to come back in (rule F).
+2. In a wait-for cycle of pickers and forklifts, the picker yields. One that has left the aisle releases it as in 1. Otherwise it is asked to clear the truck's way (`requestClear`: a refuge or the clear stretch, as for a truck working its aisle) and then resumes its route. It is never the generic backoff.
+3. **Backstop.** A wait-for cycle that includes a forklift and has stood for `VEHICLE_CYCLE_SECONDS` = 60 s is broken by the member that joined it last: the one with the shortest current wait, ties to the higher ID.
+   - A forklift drops its aisle wait, its route reservation and its intent set. It stands for `FORKLIFT_BACKOFF_SECONDS` = 20 s holding only its footprint, then plans its route again.
+   - A picker releases an aisle it has left, is asked to clear and backs off.
+4. **Counted per run** in the KPIs: `traffic.pickerVehicleYields` for rule 2 and `traffic.vehicleCycleBackoffs` for rule 3. `test_liveness` prints both per configuration.
+
+The clause "if the picker has no free way out, the forklift re-plans" is carried by the backstop alone. A primary rule was tried: the truck re-plans onto a trunk clear of a picker it has asked and that is still in its way after 10 s. It fired 33–147 times per 15-run configuration, lowered throughput and failed 4 of 61 default runs, so it was dropped.
+
+**What the backstop still meets** (default sweep, 5 events in 61 runs). Every event is the same class. A truck is stopped by the motion kernel's strip around a picker that is already standing aside for it, in a refuge or on the clear stretch. The picker's clearance geometry and the truck's stop strip disagree by a few centimetres, for example a truck that has to pivot beside a refuge chosen for a straight pass. In each case one forklift backoff ended the cycle and the run went on.
+
+**Bug found on the way.** `TrafficGrid.reset()` nulled the sim's backoff handler, so until it was fixed a forklift backstop event was counted but did not act. The handler is now set once in the constructor.
+
+**Tests.**
+- `test_movement` builds the seed 1018 stall state (P2 on open floor north of L:16, still a member; FL2 waiting for the aisle). One detection pass must release the aisle, count one yield and grant FL2 the aisle.
+- It also runs random-tie seed 1018 for 1800 s: no forklift may stand for 600 s, with no backstop event.
+- It checks that a forklift backstop backs the truck off in place for 20 s.
+- The mutants "picker never gives the aisle up" and "reset() nulls the backoff handler" are both killed.
+- `test_liveness --full` adds a study block: arms random-tie and F0, built as `run_arm.js` builds them, development seeds 1001–1020.
+
 
 ### Results (step 2.5b-1, measured at the merge with `main` cebdba3; before = `main` cebdba3. The later merge of `main` 5360804, the study harness, leaves the default run byte-identical: same reference audit output)
 
