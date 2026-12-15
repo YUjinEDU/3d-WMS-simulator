@@ -239,6 +239,8 @@ function installProbes(sim, pickers, { watch = true } = {}) {
   };
   const xyState = new Map(pickers.map((p) => [p.id, { sec: 0, x: p.x, z: p.z, ep: null }]));
   const MOVING = new Set(["travel", "queue_unload", "to_staging"]);
+  let seenEp = 0, seenFlEp = 0;
+  const newEpisode = (ep, now) => { if (!annotated.has(ep)) { Object.assign(ep, annotate(ep, ep.agent), { detected: now }); P.watchEpisodes.push(ep); } };
   const afterTick = () => {
     const now = sim.simTime;
     if (openReplen.size) {
@@ -264,7 +266,10 @@ function installProbes(sim, pickers, { watch = true } = {}) {
     }
     if (w) {
       w.tick(sim, FIXED_DT_PROBE);
-      for (const ep of [...w.episodes, ...w.forkliftEpisodes]) if (!annotated.has(ep)) { Object.assign(ep, annotate(ep, ep.agent), { detected: now }); P.watchEpisodes.push(ep); }
+      // The watch only appends to its episode lists: look at the new tail of each (picker list first, as the
+      // concatenation [...w.episodes, ...w.forkliftEpisodes] ordered them).
+      for (; seenEp < w.episodes.length; seenEp++) newEpisode(w.episodes[seenEp], now);
+      for (; seenFlEp < w.forkliftEpisodes.length; seenFlEp++) newEpisode(w.forkliftEpisodes[seenFlEp], now);
     }
     for (const [ep, ann] of annotated) {
       if (ep.end != null || ann.blockerProgressed || !ann.blocker) continue;
