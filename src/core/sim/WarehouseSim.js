@@ -2205,8 +2205,10 @@ class WarehouseSim {
       p.isBlocked = true;
       p.blockedReason = `yield to ${m.limiter}`;
     } else {
+      // An in-aisle reversal (routeStep, push/pull coupling) stands while the body turns and re-grips: named for
+      // the wait decomposition; not blocked, so the renderer keeps interpolating the turn; booked as travel.
       p.isBlocked = false;
-      p.blockedReason = "";
+      p.blockedReason = m.reversing ? "turning in aisle" : "";
     }
   }
 
