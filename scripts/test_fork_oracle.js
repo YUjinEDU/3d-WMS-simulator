@@ -30,12 +30,19 @@ const { FIXED_DT } = require("../src/core/sim");
 const quick = process.argv.includes("--quick");
 const ORACLE = path.join(__dirname, "research", "fork_oracle.js");
 const TIERS_OFF = ["--no-maglev", "--no-turbofan"];
+const key = (s) => JSON.stringify([s.J, s.completion, s.othersWait, s.othersMotionWait]);
 
 // The first fingerprint (fork_oracle.js before this change), for the comparison in check 1.
 function legacyFingerprint(sim) {
   return JSON.stringify({ t: sim.simTime, k: sim.getKpis(), counts: sim.streams.counts(),
     p: sim.pickers.map((p) => [p.id, p.x, p.z, p.phase, p.active, p.stopCursor, p.step, p.elapsed]),
     f: sim.forklifts.map((f) => [f.id, f.x, f.z, f.phase]) });
+}
+
+if (process.argv.includes("--legacy-child")) {
+  // Defined below (function declarations are hoisted); nothing else runs in this process.
+  console.log(JSON.stringify(productionOrder(Number(process.argv[process.argv.indexOf("--legacy-child") + 1]), legacyEvalCandidate)));
+  process.exit(0);
 }
 
 // ------------------------------------------------------------------------------------------------ 1
@@ -85,9 +92,19 @@ for (const [name, t] of Object.entries(tampers)) {
 
 // ------------------------------------------------------------------------------------------------ 3
 {
-  const fns = sharedFunctionPaths(sim);
-  assert.deepEqual(fns, Object.keys(FO.FUNCTION_WHITELIST).sort(), `functions shared between clones: ${fns.join(", ")}`);
-  console.log(`functions shared between clones = the whitelist (${fns.length}: ${fns.join(", ")})  ok`);
+  // At several fork bases, not once: the shared function paths stay the whitelist, and the config object the
+  // planning closures read (whitelist rationale) has the same digest from the start of the run to its end.
+  const s3 = FO.buildF0(1002, "train", 2);
+  const cfg0 = stateDigest(s3).fields.config;
+  const seen = [];
+  for (const t of [600, 2400, 4800, 7200]) {
+    while (s3.simTime < t - 1e-9) s3.step(FIXED_DT);
+    const fns = sharedFunctionPaths(cloneSim(s3).copy);
+    assert.deepEqual(fns, Object.keys(FO.FUNCTION_WHITELIST).sort(), `functions shared between clones at ${t} s: ${fns.join(", ")}`);
+    seen.push(t);
+  }
+  assert.equal(stateDigest(s3).fields.config, cfg0, "sim.config changed during the run; the planning closures' rationale fails");
+  console.log(`functions shared between clones = the whitelist (${Object.keys(FO.FUNCTION_WHITELIST).length}) at bases ${seen.join(", ")} s; sim.config digest constant 0 -> 7200 s  ok`);
 }
 
 // ------------------------------------------------------------------------------------------------ 4
@@ -120,7 +137,6 @@ function child(execArgv, job) {
   const res = JSON.parse(fs.readFileSync(out, "utf8")); fs.unlinkSync(out);
   return res;
 }
-const key = (s) => JSON.stringify([s.J, s.completion, s.othersWait, s.othersMotionWait]);
 {
   const warmed = FO.runSeed(1003, { hours: 4, perSeed: 3, reverse: false });
   const s = warmed.samples[warmed.samples.length - 1];
@@ -158,40 +174,47 @@ function legacyEvalCandidate(base, d, k) {
   const completion = (censored ? c.simTime : endT) - d.t;
   return { k, J: completion + othersWait, completion, othersWait };
 }
-{
-  // The production order: pass one, then pass two stepping one sim and forking at each sampled tick, forward then
-  // reverse. Both evaluators run on the same bases, in this process.
-  const seed = 1015;
+// Production order: pass one, then pass two stepping one sim and forking at each sampled tick, forward then reverse.
+function productionOrder(seed, evalFn) {
   const found = FO.passOne(seed, "train", 4);
   const eligible = found.filter((x) => x.cls === "eligible");
   const sample = Array.from({ length: 10 }, (_, j) => eligible[Math.floor((j + 0.5) * eligible.length / 10)]);
   const s2 = FO.buildF0(seed, "train", 4);
-  const legacyBad = [], cur = [];
+  const out = [];
   let i = 0;
   for (const d of sample) {
     while (i < d.tick - 1) { s2.step(FIXED_DT); i++; }
     const base = cloneSim(s2).copy;
-    const lf = [], lr = [];
-    for (let k = 0; k < d.nCand; k++) lf.push(legacyEvalCandidate(base, d, k));
-    for (let k = d.nCand - 1; k >= 0; k--) lr.unshift(legacyEvalCandidate(base, d, k));
-    if (lf.some((r, k) => key(r) !== key(lr[k]))) legacyBad.push({ d, fwd: lf.map((r) => r.J), rev: lr.map((r) => r.J) });
     const f = [], r = [];
-    for (let k = 0; k < d.nCand; k++) f.push(FO.evalCandidate(base, d, k, { noFingerprint: true }));
-    for (let k = d.nCand - 1; k >= 0; k--) r.unshift(FO.evalCandidate(base, d, k, { noFingerprint: true }));
-    assert(f.every((x, k) => key(x) === key(r[k])), `current evaluator: order check failed at ${d.t} ${d.picker}`);
-    cur.push({ d, J: f.map((x) => x.J), key: JSON.stringify(f.map(key)) });
+    for (let k = 0; k < d.nCand; k++) f.push(evalFn(base, d, k));
+    for (let k = d.nCand - 1; k >= 0; k--) r.unshift(evalFn(base, d, k));
+    out.push({ t: d.t, picker: d.picker, fwd: f.map((x) => x.J), rev: r.map((x) => x.J), orderOk: f.every((x, k) => key(x) === key(r[k])) });
   }
-  console.log(`seed ${seed}: legacy single-loop evaluator fails the order check at ${legacyBad.length}/10 sampled dispatches` +
-    (legacyBad.length ? ` (first: ${legacyBad[0].d.t} ${legacyBad[0].d.picker}, forward J ${legacyBad[0].fwd.map((x) => x.toFixed(2)).join("/")}, reverse ${legacyBad[0].rev.map((x) => x.toFixed(2)).join("/")})` : "") +
-    `; current evaluator passes at 10/10`);
-  // The current evaluator's values at the dispatches the legacy one got wrong equal a fresh process, tiers off.
-  const check = legacyBad.length ? legacyBad.map((b) => b.d) : [sample[sample.length - 1]];
+  return out;
+}
+{
+  // (a) the legacy evaluator alone in a fresh process (how it was run when it failed); (b) the current evaluator in
+  // this process; (c) the current evaluator, tiers off, at every dispatch where the legacy values differ from (b).
+  const seed = 1015;
+  const r = spawnSync(process.execPath, [__filename, "--legacy-child", String(seed)], { encoding: "utf8", maxBuffer: 1 << 26 });
+  assert.equal(r.status, 0, "legacy child failed: " + r.stderr);
+  const lines = r.stdout.trim().split(/\r?\n/);
+  const legacy = JSON.parse(lines[lines.length - 1]);
+  const cur = productionOrder(seed, (b, d, k) => FO.evalCandidate(b, d, k, { noFingerprint: true }));
+  assert(cur.every((x) => x.orderOk), "current evaluator: order check failed");
+  const bad = legacy.filter((x) => !x.orderOk);
+  const differ = legacy.filter((x, j) => JSON.stringify(x.fwd) !== JSON.stringify(cur[j].fwd) || JSON.stringify(x.rev) !== JSON.stringify(cur[j].fwd));
+  console.log(`seed ${seed}, legacy single-loop evaluator alone in a fresh process: order check fails at ${bad.length}/10 dispatches, ` +
+    `its values differ from the current evaluator's at ${differ.length}/10` + (differ.length ? ` (${differ.map((x) => `${x.t} ${x.picker}: fwd ${x.fwd.join("/")} rev ${x.rev.join("/")}`).join("; ")})` : "") +
+    `; current evaluator in this process: order check passes at 10/10`);
+  const check = differ.length ? differ : [legacy[legacy.length - 1]];
   const tiers = child(TIERS_OFF, { seed, tape: "train", perSeed: 10, only: check.map((d) => ({ t: d.t, picker: d.picker })), reverse: false }).samples;
+  assert.equal(tiers.length, check.length);
   for (const t of tiers) {
-    const c = cur.find((x) => Math.abs(x.d.t - t.t) < 1e-9 && x.d.picker === t.picker);
-    assert.equal(JSON.stringify(t.J), JSON.stringify(c.J), `tiers-off J differs at ${t.t} ${t.picker}`);
+    const c = cur.find((x) => Math.abs(x.t - t.t) < 1e-9 && x.picker === t.picker);
+    assert.equal(JSON.stringify(t.J), JSON.stringify(c.fwd), `tiers-off J differs at ${t.t} ${t.picker}`);
   }
-  console.log(`current evaluator at ${check.length} dispatch(es) = fresh process with tiers off  ok`);
-  if (!legacyBad.length) console.log("NOTE: the legacy failure did not reproduce in this process; the regression is then only the tiers-off equality above");
+  console.log(`current evaluator at those ${check.length} dispatch(es) = a fresh process with the optimising tiers off (J vectors)  ok`);
+  if (!differ.length) console.log("NOTE: the legacy failure did not reproduce in this run; the regression is then only the tiers-off equality above");
 }
 console.log("fork oracle tests: PASS");
