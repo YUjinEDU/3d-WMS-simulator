@@ -154,35 +154,70 @@ const suites = {
 // alone) when other work shares the CPU; override with MUTATION_TIMEOUT_MS.
 const RUN_TIMEOUT_MS = Number(process.env.MUTATION_TIMEOUT_MS) || 300000;
 const suiteArgs = { test_unit_conservation: ["--quick"], test_liveness: ["--quick"], "research/fork_oracle": ["--selftest"] }; // keep the control run short
-const tmp = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "warehouse-"));
-function run(name, id) {
-  const r = spawnSync(process.execPath, ["scripts/" + name + ".js", ...(suiteArgs[name] || [])], {cwd:tmp,encoding:"utf8",timeout:RUN_TIMEOUT_MS});
+// Jobs run in parallel, each in its own copy of src, data and scripts (about 6 MB): --jobs=N, default half the
+// cores, at most 8. A suite's control run and its mutants are independent jobs; results print in suite order.
+const os = require("node:os");
+const { spawn } = require("node:child_process");
+const jobsArg = process.argv.find((a) => a.startsWith("--jobs="));
+const JOBS = Math.max(1, jobsArg ? Number(jobsArg.slice(7)) : Math.min(8, Math.floor(os.cpus().length / 2)));
+const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "warehouse-"));
+function runAsync(dir, name) {
+  return new Promise((resolve) => {
+    const c = spawn(process.execPath, ["scripts/" + name + ".js", ...(suiteArgs[name] || [])], { cwd: dir, stdio: ["ignore", "ignore", "pipe"] });
+    let stderr = "", timedOut = false;
+    c.stderr.on("data", (d) => { stderr += d; });
+    const timer = setTimeout(() => { timedOut = true; c.kill(); }, RUN_TIMEOUT_MS);
+    c.on("error", (error) => { clearTimeout(timer); resolve({ error }); });
+    c.on("close", (status, signal) => { clearTimeout(timer); resolve({ status, signal: timedOut ? "ETIMEDOUT" : signal, stderr }); });
+  });
+}
+function verdict(name, id, r) {
   if (r.error || r.signal || (r.status && (!id || /SyntaxError|MODULE_NOT_FOUND/.test(r.stderr))))
-    throw r.error || Error(r.stderr || r.signal);
+    throw r.error || Error(name + " " + id + ": " + (r.stderr || r.signal));
   console.log(name, id, r.status ? "KILLED" : id ? "SURVIVED" : "CONTROL PASS", r.stderr.split(/\r?\n/).find(x=>/^\w*Error.*:/.test(x)) || "");
   return Number(Boolean(r.status));
 }
-try {
-  for (const dir of ["src","data","scripts"])
-    fs.cpSync(path.join(root,dir),path.join(tmp,dir),{recursive:true,filter:p=>path.basename(p)!=="out"});
-  for (const [name, rows] of Object.entries(suites)) {
-    if (process.argv.includes("--before") && name === "test_movement") continue;
-    if (process.argv.includes("--movement") && name !== "test_movement") continue;
-    const only = process.argv.find((a) => a.startsWith("--suite="));
-    if (only && name !== only.slice(8)) continue;
-    const test = "scripts/"+name+".js";
-    if (process.argv.includes("--before"))
-      fs.writeFileSync(path.join(tmp,test),execFileSync("git",["show",base+":"+test],{cwd:root}));
-    run(name,0);
-    let killed=0;
-    rows.forEach(([file,from,to,first],i)=>{
-      const p=path.join(tmp,file.startsWith("scripts/")?file:"src/core/"+file+".js");
-      const original=fs.readFileSync(p,"utf8");
-      if (!original.includes(from) || from===to || (!first && original.split(from).length!==2))
-        throw Error("Check mutation target "+from);
-      fs.writeFileSync(p,original.replace(from,to));
-      try { killed+=run(name,i+1); } finally { fs.writeFileSync(p,original); }
-    });
-    console.log(name,killed+"/"+rows.length);
-  }
-} finally { fs.rmSync(tmp,{recursive:true,force:true}); }
+(async () => {
+  let failed = null;
+  try {
+    const jobs = [];
+    for (const [name, rows] of Object.entries(suites)) {
+      if (process.argv.includes("--before") && name === "test_movement") continue;
+      if (process.argv.includes("--movement") && name !== "test_movement") continue;
+      const only = process.argv.find((a) => a.startsWith("--suite="));
+      if (only && name !== only.slice(8)) continue;
+      jobs.push({ name, id: 0 });
+      rows.forEach((row, i) => jobs.push({ name, id: i + 1, row }));
+    }
+    const dirs = [];
+    for (let k = 0; k < Math.min(JOBS, jobs.length); k++) {
+      const dir = path.join(tmpRoot, "w" + k);
+      for (const d of ["src","data","scripts"])
+        fs.cpSync(path.join(root,d),path.join(dir,d),{recursive:true,filter:p=>path.basename(p)!=="out"});
+      if (process.argv.includes("--before")) for (const name of new Set(jobs.map((j) => j.name)))
+        fs.writeFileSync(path.join(dir,"scripts/"+name+".js"),execFileSync("git",["show",base+":scripts/"+name+".js"],{cwd:root}));
+      dirs.push(dir);
+    }
+    let next = 0;
+    await Promise.all(dirs.map(async (dir) => {
+      while (next < jobs.length && !failed) {
+        const job = jobs[next++];
+        if (!job.row) { job.result = await runAsync(dir, job.name); continue; }
+        const [file,from,to,first] = job.row;
+        const p=path.join(dir,file.startsWith("scripts/")?file:"src/core/"+file+".js");
+        const original=fs.readFileSync(p,"utf8");
+        if (!original.includes(from) || from===to || (!first && original.split(from).length!==2)) {
+          failed = Error("Check mutation target "+from); return;
+        }
+        fs.writeFileSync(p,original.replace(from,to));
+        try { job.result = await runAsync(dir, job.name); } finally { fs.writeFileSync(p,original); }
+      }
+    }));
+    if (failed) throw failed;
+    for (const name of new Set(jobs.map((j) => j.name))) {
+      const mine = jobs.filter((j) => j.name === name);
+      const killed = mine.reduce((n, j) => n + (j.id ? verdict(name, j.id, j.result) : (verdict(name, 0, j.result), 0)), 0);
+      console.log(name,killed+"/"+(mine.length-1));
+    }
+  } finally { fs.rmSync(tmpRoot,{recursive:true,force:true}); }
+})().catch((e) => { console.error(e.stack || String(e)); process.exit(1); });
