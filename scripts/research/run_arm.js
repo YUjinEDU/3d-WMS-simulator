@@ -127,6 +127,140 @@ function buildArmPolicy(cfgIn, { onDecision = null, donorBank = null } = {}) {
   return { policy: makeArm(cfg.arm, opts), realism, tuneInfo: { source: t.source, tuning: t.tuning }, inputs, params };
 }
 
+
+// ------------------------------------------------------------------------------------------------ probes
+// Research probes of one run (docs/study1-harness2a.md). Observation only: two pass-through wrappers on sim
+// instance methods (releaseNextWave, enqueueReplenishment: call the original with the same arguments, return its
+// result, read counters before and after) plus reads after each tick. selftest check 4 proves the run is
+// unchanged with and without them. They record:
+//   waves     every wave release: tape index, wave id, t, lines, shorts at release by reason (the release cohort)
+//   trips     every dispatch: picker, start, end (null = open at the end: censored), cancelled, the issued plan's
+//             nominal setup and visits, the drawn setup (incl. departure stagger) and the staging approach length
+//   clock     per aisle-entry attempt matched to its issued-plan visit (needs the entry logger): planned arrival
+//             (nominal, wait-free) vs the time the picker reached the mouth (wantT), the picker's waits booked
+//             since dispatch before this attempt, and the visit's position in the trip
+//   replen    every replenishment task accepted into the queue: created, done (null = open at the end: censored)
+//   stalls    two detectors on the same run. xy: an active picker in travel / queue_unload / to_staging whose
+//             position does not change for LIVENESS_SEC (the pilot's detector, now as episodes). watch:
+//             scripts/lib/movementWatch.js (route progress; supported long-occupancy waits exempt; G1 global
+//             gridlock, G1b picker stall, G1f forklift stall). Each episode: agent, start, end (null = censored at
+//             the run end), the blocker recorded by the traffic layer (waitState.blockedBy) when the episode is
+//             detected, and whether that blocker made route progress (movementWatch.progressKey) during it.
+function installProbes(sim, pickers, { watch = true } = {}) {
+  const { createMovementWatch, progressKey } = require("../lib/movementWatch");
+  const P = { waves: [], trips: [], clock: [], replen: [], xy: [], watchEpisodes: [], g1: null };
+  const kpiShort = () => { const k = sim.trueInventory.kpi; return { short: k.short, unslotted: k.shortUnslotted, noPickFace: k.shortNoPickFace, waitingReplenish: k.shortWaitingReplenish, stockout: k.shortStockout }; };
+  const minus = (a, b) => Object.fromEntries(Object.keys(a).map((k) => [k, a[k] - b[k]]));
+  const origRelease = sim.releaseNextWave;
+  sim.releaseNextWave = function (...args) {
+    const cur = this.waveCursor, s0 = kpiShort();
+    const r = origRelease.apply(this, args);
+    if (this.waveCursor > cur) {
+      const w = this.waves[cur];
+      P.waves.push({ idx: cur, waveId: w[0], t: this.simTime, lines: w[2].length, short: minus(kpiShort(), s0) });
+    }
+    return r;
+  };
+  const openReplen = new Map();
+  const origEnq = sim.enqueueReplenishment;
+  sim.enqueueReplenishment = function (task) {
+    const r = origEnq.call(this, task);
+    if (task && !openReplen.has(task) && this.replenishQueue.includes(task)) {
+      const rec = { key: task.key, created: this.simTime, done: null };
+      openReplen.set(task, rec); P.replen.push(rec);
+    }
+    return r;
+  };
+  const byAgent = new Map([...pickers, ...sim.forklifts].map((a) => [a.id, a]));
+  const waitOf = (id) => { const st = sim.traffic.agentStats.get(id); return st ? st.waitTime : 0; };
+  const openTrip = new Map(); // picker id -> trip record with its plan-visit cursor
+  const tripStart = (p) => {
+    const list = sim.issuedPlans.get(p.id), e = list ? list[list.length - 1] : null;
+    const plan = e ? e.plan : null;
+    const ap = sim.traffic.stagingApproachWaypoints(p.index);
+    let approachM = 0;
+    for (let k = 1; k < ap.length; k++) approachM += Math.hypot(ap[k].x - ap[k - 1].x, ap[k].z - ap[k - 1].z);
+    const t = { picker: p.id, tripSeq: p.tripSeq || null, start: sim.simTime, end: null, cancelled: false, stops: p.orderedStops.length,
+      plannedSetupSec: plan ? plan.plannedSetupSec : null, setupSec: p.setupDuration, approachM, plannedEndTime: plan ? plan.plannedEndTime : null,
+      _visits: plan ? plan.visits.map((v) => ({ aisleId: v.aisleId, arrivalTime: v.arrivalTime, onUnloadLeg: v.onUnloadLeg })) : [], _cursor: 0, _w0: waitOf(p.id), _n: 0 };
+    P.trips.push(t); openTrip.set(p.id, t);
+  };
+  const tripEnd = (p, info) => {
+    const t = openTrip.get(p.id);
+    if (!t) return;
+    t.end = sim.simTime; t.cancelled = Boolean(info && info.cancelled);
+    openTrip.delete(p.id);
+  };
+  // Entry attempts from the entry logger: matched in order to the open trip's plan visits by aisle.
+  const onEntry = (r) => {
+    if (r.type !== "entry" || !r.aisle || r.wantT == null) return;
+    const t = openTrip.get(r.picker);
+    if (!t || r.wantT < t.start) return;
+    let j = t._cursor;
+    while (j < t._visits.length && t._visits[j].aisleId !== r.aisle) j++;
+    if (j >= t._visits.length) return;
+    t._cursor = j + 1;
+    const v = t._visits[j];
+    const upstream = waitOf(r.picker) - t._w0 - (r.waited || 0);
+    P.clock.push({ picker: r.picker, tripStart: t.start, visit: j, n: t._n++, aisle: r.aisle, unload: Boolean(v.onUnloadLeg), planned: v.arrivalTime, want: r.wantT,
+      waited: r.waited || 0, upstreamWait: Math.max(0, upstream), setupDiff: t.setupSec - t.plannedSetupSec, approachM: t.approachM });
+  };
+  // Stall detectors.
+  const w = watch ? createMovementWatch({ gridlockSec: LIVENESS_SEC }) : null;
+  const annotated = new Map(); // episode -> annotation
+  const blockerOf = (id) => { const ws = sim.traffic.waitState.get(id); return ws && ws.blockedBy ? ws.blockedBy : null; };
+  const annotate = (ep, agentId) => {
+    const b = blockerOf(agentId);
+    const a = byAgent.get(b);
+    const ann = { blocker: b, blockerKey: a ? progressKey(a) : null, blockerProgressed: false };
+    annotated.set(ep, ann);
+    return ann;
+  };
+  const xyState = new Map(pickers.map((p) => [p.id, { sec: 0, x: p.x, z: p.z, ep: null }]));
+  const MOVING = new Set(["travel", "queue_unload", "to_staging"]);
+  const afterTick = () => {
+    const now = sim.simTime;
+    if (openReplen.size) {
+      const live = new Set(sim.replenishQueue);
+      for (const fl of sim.forklifts) for (const tk of fl.tasks || []) live.add(tk);
+      for (const [task, rec] of openReplen) if (!live.has(task)) { rec.done = now; openReplen.delete(task); }
+    }
+    for (const p of pickers) {
+      const s = xyState.get(p.id);
+      const moved = Math.hypot(p.x - s.x, p.z - s.z) > 1e-4;
+      s.x = p.x; s.z = p.z;
+      if (p.active && MOVING.has(p.phase) && !moved) {
+        s.sec += FIXED_DT_PROBE;
+        if (!s.ep && s.sec >= LIVENESS_SEC) {
+          s.ep = { agent: p.id, start: now - s.sec, detected: now, end: null, phase: p.phase, reason: p.blockedReason || "" };
+          Object.assign(s.ep, annotate(s.ep, p.id));
+          P.xy.push(s.ep);
+        }
+      } else {
+        if (s.ep) s.ep.end = now;
+        s.sec = 0; s.ep = null;
+      }
+    }
+    if (w) {
+      w.tick(sim, FIXED_DT_PROBE);
+      for (const ep of [...w.episodes, ...w.forkliftEpisodes]) if (!annotated.has(ep)) { Object.assign(ep, annotate(ep, ep.agent), { detected: now }); P.watchEpisodes.push(ep); }
+    }
+    for (const [ep, ann] of annotated) {
+      if (ep.end != null || ann.blockerProgressed || !ann.blocker) continue;
+      const a = byAgent.get(ann.blocker);
+      if (a && progressKey(a) !== ann.blockerKey) { ann.blockerProgressed = true; ep.blockerProgressed = true; }
+    }
+  };
+  const finish = () => {
+    if (w && w.g1) P.g1 = { ...w.g1 };
+    P.watchOccupancyEpisodes = w ? w.occupancyEpisodes.length : null;
+    for (const t of P.trips) { delete t._visits; delete t._cursor; delete t._w0; delete t._n; }
+    return P;
+  };
+  return { tripStart, tripEnd, onEntry, afterTick, finish, P };
+}
+const FIXED_DT_PROBE = require("../../src/core/sim").FIXED_DT;
+
 // ------------------------------------------------------------------------------------------------ one run
 function runArm(cfgIn, hooks = {}) {
   const cfg = normCfg(cfgIn);
@@ -137,15 +271,16 @@ function runArm(cfgIn, hooks = {}) {
 
   const decisions = [];
   const trips = [];
-  let simRef = null, logger = null;
+  let simRef = null, logger = null, probes = null;
   const built = buildArmPolicy(cfg, { onDecision: (d) => decisions.push(d), donorBank: hooks.donorBank || null });
   const { policy, realism, tuneInfo, inputs } = built;
 
   const callbacks = {
-    onPickerWaveStart: (p) => { if (logger) logger.onWaveStart(p); },
+    onPickerWaveStart: (p) => { if (probes) probes.tripStart(p); if (logger) logger.onWaveStart(p); },
     onPickerWaveComplete: (p, info) => {
       trips.push({ t: simRef.simTime, picker: p.id, actual: info.actual, ideal: info.ideal, cancelled: Boolean(info.cancelled) });
       if (logger) logger.onWaveComplete(p, info);
+      if (probes) probes.tripEnd(p, info);
     },
   };
   const leCfg = { strategy: cfg.strategy, pickers: cfg.pickers, seed: cfg.seed, hours: cfg.hours, realism: true, forklifts: cfg.forklifts, packers: cfg.packers, tape: cfg.tape, tapeDays: cfg.tapeDays };
@@ -159,17 +294,31 @@ function runArm(cfgIn, hooks = {}) {
   else if (cfg.mode !== "normal") throw new Error(`unknown mode ${cfg.mode}`);
   // The entry logger's aisle-membership tracking reads the shared aisle state, which the no-conflict view
   // rewrites; in that mode only the blocker tally is kept.
-  if (cfg.entries && cfg.mode === "normal") logger = new EntryLogger(sim, leCfg, hooks.emit || (() => {}), {});
+  const pickers = sim.pickers.slice(0, sim.pickerCount);
+  if (cfg.probes !== false) probes = installProbes(sim, pickers, { watch: cfg.watch !== false });
+  const emit = (r) => { if (probes) probes.onEntry(r); if (hooks.emit) hooks.emit(r); };
+  if (cfg.entries && cfg.mode === "normal") logger = new EntryLogger(sim, leCfg, emit, {});
   const tally = installWaitTally(sim);
   if (hooks.afterBuild) hooks.afterBuild(sim);
 
-  const pickers = sim.pickers.slice(0, sim.pickerCount);
   const wip = () => {
     let pendingLines = 0, onTrip = 0, aboard = 0;
     for (const b of sim.pendingBatches) pendingLines += b.stops.length;
     for (const p of pickers) if (p.active && p.orderedStops) { onTrip += Math.max(0, p.orderedStops.length - (p.stopCursor || 0)); }
-    aboard = sim.getKpis().unitLedger.stages.pickerTrolleys;
-    return { pendingLines, onTrip, lines: pendingLines + onTrip, aboardUnits: aboard, packQueueOrders: sim.packing.ecomOrder.length + sim.packing.b2bOrder.length };
+    const stages = sim.getKpis().unitLedger.stages;
+    aboard = stages.pickerTrolleys;
+    // Units by ledger stage (racks and shipped left out: stock and output, not work in progress).
+    const unitStages = {};
+    for (const [k, v] of Object.entries(stages)) if (k !== "racks" && k !== "shipped") unitStages[k] = v;
+    return { pendingLines, onTrip, lines: pendingLines + onTrip, aboardUnits: aboard, packQueueOrders: sim.packing.ecomOrder.length + sim.packing.b2bOrder.length,
+      unitStages, wavesReleased: sim.waveCursor };
+  };
+  // Units out of picking and packing: packed = every stage downstream of the pack stations (bays, trucks, shipped).
+  const PACKED_STAGES = ["bayA_openCage", "bayA_readyCages", "bayB_openPallet", "bayB_readyPallets", "bayB_shuttle", "bayC_overflow", "truckA_loaded", "truckB_loaded", "truckC_loaded", "shipped"];
+  const flow = () => {
+    const st = sim.getKpis().unitLedger.stages, k = sim.trueInventory.kpi;
+    return { packedUnits: PACKED_STAGES.reduce((n, x) => n + (st[x] || 0), 0), shippedUnits: st.shipped || 0, confirmed: sim.wms.confirmTimes.size,
+      short: { short: k.short, unslotted: k.shortUnslotted, noPickFace: k.shortNoPickFace, waitingReplenish: k.shortWaitingReplenish, stockout: k.shortStockout } };
   };
   const counters = () => {
     const k = sim.trueInventory.kpi, m = sim.wms.metrics;
@@ -188,7 +337,7 @@ function runArm(cfgIn, hooks = {}) {
   const warmStep = Math.round(cfg.warmupMin * 60 / FIXED_DT);
   const binSteps = Math.round(cfg.binMin * 60 / FIXED_DT);
   const bins = [];
-  let atWarm = null, wipWarm = null, waitWarm = null, tallyWarm = null;
+  let atWarm = null, wipWarm = null, waitWarm = null, tallyWarm = null, flowWarm = null;
   const stuck = new Map(pickers.map((p) => [p.id, { sec: 0, max: 0, x: p.x, z: p.z }]));
   const liveness = [];
   const MOVING = new Set(["travel", "queue_unload", "to_staging"]);
@@ -197,6 +346,7 @@ function runArm(cfgIn, hooks = {}) {
   for (let i = 1; i <= steps; i++) {
     sim.step(FIXED_DT);
     if (logger) logger.afterTick();
+    if (probes) probes.afterTick();
     for (const p of pickers) {
       const s = stuck.get(p.id);
       const moved = Math.hypot(p.x - s.x, p.z - s.z) > 1e-4;
@@ -207,7 +357,7 @@ function runArm(cfgIn, hooks = {}) {
         if (s.sec >= LIVENESS_SEC && s.sec - FIXED_DT < LIVENESS_SEC) liveness.push({ t: sim.simTime, picker: p.id, phase: p.phase, reason: p.blockedReason || "" });
       } else s.sec = 0;
     }
-    if (i === warmStep) { atWarm = counters(); wipWarm = wip(); waitWarm = waitSnap(); tallyWarm = tallySnap(); }
+    if (i === warmStep) { atWarm = counters(); wipWarm = wip(); waitWarm = waitSnap(); tallyWarm = tallySnap(); flowWarm = flow(); }
     if (i % binSteps === 0) {
       const c = counters();
       closureMaxAbs = Math.max(closureMaxAbs, Math.abs(c.closure));
@@ -216,8 +366,9 @@ function runArm(cfgIn, hooks = {}) {
     if (hooks.afterTick) hooks.afterTick(sim, i);
   }
   const wallMs = Date.now() - t0;
-  const end = counters(), wipEnd = wip(), waitEnd = waitSnap(), tallyEnd = tallySnap();
+  const end = counters(), wipEnd = wip(), waitEnd = waitSnap(), tallyEnd = tallySnap(), flowEnd = flow();
   if (logger) logger.finish();
+  const probeRec = probes ? probes.finish() : null;
   const windowH = (end.t - atWarm.t) / 3600;
   const d = (k) => end[k] - atWarm[k];
   const sub = (a, b) => { const o = {}; for (const k of new Set([...Object.keys(a || {}), ...Object.keys(b || {})])) o[k] = +((a[k] || 0) - ((b || {})[k] || 0)).toFixed(2); return o; };
@@ -249,6 +400,18 @@ function runArm(cfgIn, hooks = {}) {
       unitLedger: { closureEnd: kpis.unitLedger.closure, closureMaxAbsAtBins: closureMaxAbs },
       liveness: { findings: liveness, maxStuckSec: Math.max(...[...stuck.values()].map((s) => s.max)), maxStallSim: kpis.traffic.maxStall },
     },
+    // Guardrail endpoints by cohort, lead times with censoring, both stall detectors, the clock audit
+    // (installProbes; summarised by --report). Window = (warm-up, end].
+    endpoints: probeRec ? {
+      window: { start: atWarm.t, end: end.t },
+      confirmedInWindow: [...sim.wms.confirmTimes.values()].filter((t) => t > atWarm.t && t <= end.t).length,
+      flow: { start: flowWarm, end: flowEnd },
+      waves: probeRec.waves,
+      trips: probeRec.trips,
+      replen: probeRec.replen,
+    } : undefined,
+    stalls: probeRec ? { xy: probeRec.xy, watch: probeRec.watchEpisodes, g1: probeRec.g1, watchOccupancyEpisodes: probeRec.watchOccupancyEpisodes, liveSec: LIVENESS_SEC } : undefined,
+    clock: probeRec && cfg.clockLog !== false ? probeRec.clock : undefined,
     dispatch: {
       count: allDec.length, inWindow: winDec.length,
       inferMs: { median: q(allDec.map((x) => x.inferMs), 0.5), p95: q(allDec.map((x) => x.inferMs), 0.95), max: allDec.length ? Math.max(...allDec.map((x) => x.inferMs)) : null },
@@ -308,6 +471,14 @@ function selftest() {
   const b = runArm({ ...base, arm: "F0", entries: false });
   assert.equal(fp(a), fp(b), "entry logger changed the run");
   console.log(`passive wrappers: F0 with and without the entry logger identical (${a.rec.secondary.trips.completed} trips)  ok`);
+  {
+    // 4. Probes (wave / replenishment wrappers, stall detectors incl. movementWatch, clock join) are passive too.
+    const withP = runArm({ ...base, arm: "M2-L2" });
+    const without = runArm({ ...base, arm: "M2-L2", entries: false, probes: false });
+    assert.equal(fp(withP), fp(without), "probes changed the run");
+    assert(withP.rec.endpoints.waves.length > 0 && withP.rec.clock.length > 0 && withP.rec.endpoints.trips.length > 0, "probes recorded nothing");
+    console.log(`passive probes: M2-L2 with probes + logger and with neither identical (${withP.rec.endpoints.waves.length} wave releases, ${withP.rec.clock.length} matched entries)  ok`);
+  }
   for (const mode of ["normal", "no-conflict"]) {
     const f = runArm({ ...base, arm: "F0", mode, entries: false });
     const z = runArm({ ...base, arm: "M1-L2", mode, entries: false, tuning: { M1: { secPerUnit: 0 } } });
