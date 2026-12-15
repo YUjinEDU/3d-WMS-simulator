@@ -164,36 +164,56 @@ class TrafficGrid {
       return { kind: "corridor", aisleId: null, cellKey: `C:${gx}:${gz}`, gx, gz, cx: gx * CELL_SIZE, cz: gz * CELL_SIZE };
     }
 
-    const inLeft = x > this.lcX + CORRIDOR_HALF_W && x < this.ccX - CORRIDOR_HALF_W;
-    const inRight = !inLeft && x > this.ccX + CORRIDOR_HALF_W && x < this.rcX - CORRIDOR_HALF_W && z <= this.rightMaxZ;
-    if ((inLeft || inRight) && this.aisleZs.length > 0) {
-      const zs = this.aisleZs;
-      const n = zs.length;
-      if (z >= zs[0] - AISLE_Z_TOL && z <= zs[n - 1] + AISLE_Z_TOL) {
-        let lo = 0, hi = n - 1;
-        while (lo < hi) {
-          const mid = (lo + hi) >> 1;
-          if (zs[mid] < z) lo = mid + 1;
-          else hi = mid;
-        }
-        let nearestIdx = lo;
-        let bestDz = Math.abs(z - zs[lo]);
-        if (lo > 0) {
-          const dPrev = Math.abs(z - zs[lo - 1]);
-          if (dPrev < bestDz) {
-            bestDz = dPrev;
-            nearestIdx = lo - 1;
-          }
-        }
-        if (bestDz <= AISLE_Z_TOL) {
-          const az = zs[nearestIdx];
-          const aisleId = `${inLeft ? "L" : "R"}:${nearestIdx}`;
-          return { kind: "aisle", aisleId, cellKey: `A:${aisleId}:${gx}`, gx, gz, cx: gx * CELL_SIZE, cz: az };
-        }
-      }
+    const code = this.aisleCode(x, z);
+    if (code >= 0) {
+      const aisleId = this.aisleIdOf(code);
+      return { kind: "aisle", aisleId, cellKey: `A:${aisleId}:${gx}`, gx, gz, cx: gx * CELL_SIZE, cz: this.aisleZs[code >> 1] };
     }
 
     return { kind: "open", aisleId: null, cellKey: `O:${gx}:${gz}`, gx, gz, cx: gx * CELL_SIZE, cz: gz * CELL_SIZE };
+  }
+
+  // The aisle under (x, z) as a number, without allocating: 2 * index into aisleZs, plus 1 for the right
+  // block; -1 in a corridor or on open floor. classify() and aisleIdAt() both decide through this.
+  aisleCode(x, z) {
+    if (
+      Math.abs(x - this.lcX) <= CORRIDOR_HALF_W ||
+      Math.abs(x - this.ccX) <= CORRIDOR_HALF_W ||
+      Math.abs(x - this.rcX) <= CORRIDOR_HALF_W
+    ) return -1;
+    const inLeft = x > this.lcX + CORRIDOR_HALF_W && x < this.ccX - CORRIDOR_HALF_W;
+    const inRight = !inLeft && x > this.ccX + CORRIDOR_HALF_W && x < this.rcX - CORRIDOR_HALF_W && z <= this.rightMaxZ;
+    if (!(inLeft || inRight) || this.aisleZs.length === 0) return -1;
+    const zs = this.aisleZs;
+    const n = zs.length;
+    if (!(z >= zs[0] - AISLE_Z_TOL && z <= zs[n - 1] + AISLE_Z_TOL)) return -1;
+    let lo = 0, hi = n - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (zs[mid] < z) lo = mid + 1;
+      else hi = mid;
+    }
+    let nearestIdx = lo;
+    let bestDz = Math.abs(z - zs[lo]);
+    if (lo > 0) {
+      const dPrev = Math.abs(z - zs[lo - 1]);
+      if (dPrev < bestDz) {
+        bestDz = dPrev;
+        nearestIdx = lo - 1;
+      }
+    }
+    return bestDz <= AISLE_Z_TOL ? nearestIdx * 2 + (inLeft ? 0 : 1) : -1;
+  }
+
+  aisleIdOf(code) {
+    const ids = this._aisleIds || (this._aisleIds = []);
+    return ids[code] || (ids[code] = `${code & 1 ? "R" : "L"}:${code >> 1}`);
+  }
+
+  // Id of the aisle under (x, z), or null: the hot-path form of classify(x, z).aisleId.
+  aisleIdAt(x, z) {
+    const code = this.aisleCode(x, z);
+    return code < 0 ? null : this.aisleIdOf(code);
   }
 
   // Inspect upcoming waypoints starting at `step` to determine whether entering `aisleId` is a
