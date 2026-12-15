@@ -29,9 +29,6 @@ function createSim({ pickerCount, packStationCount = 4, forkliftCount = 2, seed 
   });
 }
 
-// Docking drive + last put-away cycle on top of the unload itself (inferred, C: ~3 min dock, ~5 min put-away, margin).
-const RECEIVING_HOLD_ALLOWANCE = 900;
-
 const TAIL_SEEDS = [9173, 1, 42, 7, 3]; // fixed in advance; never pick seeds to pass
 
 // Inter-pick tail only (no per-tick invariants): used for the multi-seed tail-shape check.
@@ -48,7 +45,6 @@ function runUnifiedSim({ pickerCount, duration = SIM_SECONDS, ...options }) {
   const initialStock = sim.trueInventory.levels.reduce((n, l) => n + l.qty, 0);
   const guard = sim.traffic.detectAndResolveDeadlocks.bind(sim.traffic);
   let checks = 0, lastTrip = 0, observedTrips = 0, observedPicked = 0;
-  let holdStart = -1, holdPallets = 0;
   let queuedBehindMovingEvents = 0;
   const prevBlocked = new Map();
   sim.traffic.detectAndResolveDeadlocks = () => {
@@ -95,24 +91,15 @@ function runUnifiedSim({ pickerCount, duration = SIM_SECONDS, ...options }) {
       initialStock + sim.trueInventory.kpi.received,
       `Physical conservation violated at t=${sim.simTime}s`
     );
-    // Deliberate receiving hold: no picker out and dispatch waiting on a between-wave receipt or an
-    // urgent face-only put-away. Like an all-break period it pauses the liveness clock, but each
-    // hold must end within the calibrated unload time of its truck plus a docking/put-away allowance.
-    const receivingHold = sim.activePickerCount() === 0 && (sim.pendingBetweenWaveReceipt || sim.hasPendingUrgentFacePutaway());
-    if (receivingHold) {
-      if (holdStart < 0) { holdStart = sim.simTime; holdPallets = 0; }
-      holdPallets = Math.max(holdPallets, sim.inboundTruck.pendingPallets.length);
-      const bound = (holdPallets * 3600) / sim.config.inboundUnloadRate + RECEIVING_HOLD_ALLOWANCE;
-      assert(sim.simTime - holdStart <= bound,
-        `Receiving hold ${(sim.simTime - holdStart).toFixed(0)}s exceeds ${bound.toFixed(0)}s (${holdPallets} pallets) at t=${sim.simTime}s for ${pickerCount}P`);
-    } else holdStart = -1;
+    // Picking continues during inbound (2026-12-15): there is no receiving hold, so only an all-break period
+    // pauses the liveness clock.
     // Progress = a completed trip OR a completed pick. A trip alone is too coarse a signal: when several
     // pickers queue in arrival order for one busy aisle, trips take 15-25 min and no trip may finish for
     // 1400 s although picking never pauses for more than a few minutes (measured, CLASS-BASED 6P, five
     // seeds: longest gap without a trip 713-1459 s, without a pick 125-272 s). The 1400 s bound is
     // unchanged. Per-agent stalls are covered by scripts/test_liveness.js.
     const pickedNow = sim.trueInventory.kpi.picked;
-    if (sim.completedTrips > observedTrips || pickedNow !== observedPicked || receivingHold || sim.pickers.slice(0, pickerCount).every((p) => p.phase === "break")) {
+    if (sim.completedTrips > observedTrips || pickedNow !== observedPicked || sim.pickers.slice(0, pickerCount).every((p) => p.phase === "break")) {
       observedTrips = sim.completedTrips;
       observedPicked = pickedNow;
       lastTrip = sim.simTime;

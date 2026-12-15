@@ -119,7 +119,6 @@ export default class Replay {
       this.sim.forklifts.some((f) => f.active) ||
       this.sim.replenishQueue.length > 0 ||
       this.sim.putawayQueue.length > 0 ||
-      this.sim.pendingBetweenWaveReceipt ||
       this.sim.inboundTruck.state !== "away"
     );
   }

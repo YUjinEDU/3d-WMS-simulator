@@ -120,6 +120,11 @@ const suites = {
   test_rng_event_keys: [
     [sim,"samplePickComponents(this.streams.event(\"pick.time\", p.id, stop.taskKey),","samplePickComponents(this.streams.get(\"pick.time\", p.id),"],
   ],
+  // Picking continues during inbound: restoring the old early return in stepDispatch (an urgent face-only
+  // receipt docked or in Staging pauses all dispatch) must leave pickers idle during inbound.
+  test_inbound_concurrent: [
+    [sim,"const limit = this.stepping ? 1 : this.pickerCount;","if ((this.inboundTruck.state !== \"away\" && this.inboundTruck.urgentFace) || this.stagingPallets.some((p) => p.isFaceOnly && p.status !== \"done\")) return; const limit = this.stepping ? 1 : this.pickerCount;"],
+  ],
   sim_headless: [
     [sim,"completedTrips: this.completedTrips","completedTrips: 0"],
     [sim,"const linesPerHourPerPicker = +","const linesPerHourPerPicker = 0 * +"],

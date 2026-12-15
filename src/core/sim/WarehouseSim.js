@@ -517,7 +517,6 @@ class WarehouseSim {
     this.reserved = new Map();
     this.replenishQueue = [];
     this.pendingReceiptSkus = new Set();
-    this.pendingBetweenWaveReceipt = false;
     this.supervisorTimer = 0;
     this.stepping = false;
     this.stepDispatched = false;
@@ -869,11 +868,6 @@ class WarehouseSim {
     this.replenishQueue.push(task);
   }
 
-  hasPendingUrgentFacePutaway() {
-    if (this.inboundTruck.state !== "away" && this.inboundTruck.urgentFace) return true;
-    return this.stagingPallets.some((p) => p.isFaceOnly && p.status !== "done");
-  }
-
   checkBetweenWaveReceipt() {
     const nextWave = this.waves[this.waveCursor];
     let urgentFace = false;
@@ -1161,10 +1155,7 @@ class WarehouseSim {
     }
 
     this.pendingReceiptSkus.clear();
-    if (!pallets.length) {
-      this.pendingBetweenWaveReceipt = false;
-      return false;
-    }
+    if (!pallets.length) return false;
 
     const late = this.config.enabled && this.streams.get("inbound.truckLate")() < this.config.truckLateProb;
     if (late) this.wms.metrics.lateTrucks++;
@@ -1251,8 +1242,7 @@ class WarehouseSim {
       if (driveDock(this.traffic, tr, dockX + 14, 14/6, dt)) {
         tr.state = "away";
         tr.urgentFace = false;
-        this.pendingBetweenWaveReceipt = false;
-      }
+          }
     }
 
     // Advance QC/LPN inspection timer on pallets waiting in Receiving Staging
@@ -1326,17 +1316,8 @@ class WarehouseSim {
   }
 
   stepDispatch() {
-    // Pause new wave dispatch ONLY while an urgent face-only receipt is unloading or awaiting face put-away,
-    // or while waiting for pickers to clear before docking a between-waves inbound truck.
-    if (this.hasPendingUrgentFacePutaway()) return;
-    if (this.pendingBetweenWaveReceipt) {
-      if (this.activePickerCount() === 0 && this.inboundTruck.state === "away" && this.pendingReceiptSkus.size > 0) {
-        const chk = this.checkBetweenWaveReceipt();
-        this.startInboundTruck([...this.pendingReceiptSkus], chk.urgentFace);
-      }
-      if (this.pendingBetweenWaveReceipt || this.hasPendingUrgentFacePutaway()) return;
-    }
-
+    // Picking continues during inbound (decided 2026-12-15): wave release and trip dispatch never wait for a
+    // truck, Staging or put-away. Safety is physical: a forklift locks only the aisle it works in.
     const limit = this.stepping ? 1 : this.pickerCount;
     const poolMax = this.config.trolleyPoolSize || 8;
 
@@ -1344,13 +1325,11 @@ class WarehouseSim {
       if (!this.pendingBatches.length) {
         if (this.stepping && this.stepDispatched) break;
         if (!this.stepping && !this.config.autoRelease) break;
+        // A receipt the next wave needs calls the truck at once; the wave is released anyway, and a line whose
+        // face is empty now is short (backorder) exactly as before.
         const chk = this.checkBetweenWaveReceipt();
         if (chk.needed && this.inboundTruck.state === "away" && this.pendingReceiptSkus.size > 0) {
-          this.pendingBetweenWaveReceipt = true;
-          if (this.activePickerCount() === 0) {
-            this.startInboundTruck([...this.pendingReceiptSkus], chk.urgentFace);
-          }
-          break;
+          this.startInboundTruck([...this.pendingReceiptSkus], chk.urgentFace);
         }
         if (!this.releaseNextWave(this.supervisor)) break;
         if (this.stepping) this.stepDispatched = true;
@@ -1751,7 +1730,6 @@ class WarehouseSim {
 
   stepForklifts(dt) {
     const travelSpeed = this.config.forkliftTravelSpeed; // measured reach-truck travel speed (B-)
-    const pickingNow = this.activePickerCount() > 0;
     const lowBatt = this.config.vehicleBatteryLowPct;
     const chargePerSec = this.config.vehicleChargeRatePerMin / 60;
 
@@ -1929,12 +1907,10 @@ class WarehouseSim {
         continue;
       }
 
-      // Priority A: Trigger between-waves inbound truck if idle & batch ready (never mid-pick)
-      if (!pickingNow && this.inboundTruck.state === "away" && (this.pendingBetweenWaveReceipt || (!this.replenishQueue.length && this.pendingReceiptSkus.size >= RECEIPT_BATCH_SIZE))) {
-        if (this.pendingReceiptSkus.size > 0) {
-          const chk = this.checkBetweenWaveReceipt();
-          this.startInboundTruck([...this.pendingReceiptSkus], chk.urgentFace);
-        }
+      // Priority A: call the inbound truck as soon as the receipt batch is ready, whether or not pickers are out.
+      if (this.inboundTruck.state === "away" && !this.replenishQueue.length && this.pendingReceiptSkus.size >= RECEIPT_BATCH_SIZE) {
+        const chk = this.checkBetweenWaveReceipt();
+        this.startInboundTruck([...this.pendingReceiptSkus], chk.urgentFace);
       }
 
       // Aisle-exclusive dispatch: no task whose pickup or drop aisle another forklift is in or is bound for.
@@ -1966,16 +1942,18 @@ class WarehouseSim {
       const batches = batchReplenishTasks(this.replenishQueue);
       const batchFree = (b) => free(b[0].source.loc.sx, this.T.z(b[0].source.loc.aisleY)) &&
         free(b[0].target.loc.sx, this.T.z(b[0].target.loc.aisleY));
-      const chosen = pickingNow ? batches.find((b) => b.every((t) => t.source.qty > 0) && batchFree(b)) : batches.find(batchFree);
+      // A batch with an empty reserve source is taken only to call the truck for it (when the truck is free);
+      // it goes back on the queue and the forklift takes a stocked batch next.
+      const truckFree = this.inboundTruck.state === "away";
+      const chosen = batches.find((b) => batchFree(b) && (truckFree || b.every((t) => t.source.qty > 0)));
       if (!chosen) continue;
 
       const chosenSet = new Set(chosen);
       this.replenishQueue = this.replenishQueue.filter((t) => !chosenSet.has(t));
       const urgentEmpty = chosen.filter((t) => t.source.qty === 0).map((t) => t.key);
-      if (urgentEmpty.length && !pickingNow && this.inboundTruck.state === "away") {
+      if (urgentEmpty.length && truckFree) {
         urgentEmpty.forEach((k) => this.pendingReceiptSkus.add(k));
         this.replenishQueue.unshift(...chosen);
-        this.pendingBetweenWaveReceipt = true;
         this.startInboundTruck([...this.pendingReceiptSkus], false);
         continue;
       }
