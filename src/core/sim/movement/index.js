@@ -93,7 +93,7 @@ class Movement {
       const isVehicle = typeof id === "string" && id.charCodeAt(0) === 70 && id.charCodeAt(1) === 76;
       out[i] = {
         vx: s.vx, vz: s.vz, ux: s.ux, uz: s.uz, destination: s.destination,
-        arrival: s.arrival, vehicle: isVehicle, ...p,
+        arrival: s.arrival, vehicle: isVehicle, pull: s.tmode === "pull", ...p,
       };
     }
     return out;

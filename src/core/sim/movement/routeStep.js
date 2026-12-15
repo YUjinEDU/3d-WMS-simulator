@@ -16,7 +16,14 @@ function nearestCorridorX(grid, x) {
   return [grid.lcX, grid.ccX, grid.rcX].reduce((a, b) => (Math.abs(a - x) < Math.abs(b - x) ? a : b));
 }
 
-function finalizeStep(state, result, racks, opts) {
+// Coupling mode (docs/movement-behaviour.md): "push", the trolley TROLLEY_OFFSET ahead of the picker along its
+// heading, or "pull", the same distance behind. The pose itself is stateless (computeTrolleyPose); only the
+// mode is carried, on the motion state, and it changes only in an in-aisle reversal (below).
+const BODY_TURN_RATE = 2.4; // rad/s, C: the kernel's unloaded / narrow-turn-from-rest yaw limit (movement/index.js)
+const REGRIP_S = 0.75; // s, C: let go of the handle and take it again on the other side of the body
+const REVERSE_MIN_DX = 0.35; // m: a goal at least this far along the aisle decides the travel direction
+
+function finalizeStep(grid, state, result, racks, opts) {
   const clearBody = resolveBodyRackClearance(result.nx, result.nz, racks);
   result.nx = clearBody.x;
   result.nz = clearBody.z;
@@ -28,10 +35,44 @@ function finalizeStep(state, result, racks, opts) {
     state.prevTrolley,
     state.park || null,
     racks,
-    opts
+    { ...opts, sign: state.tmode === "pull" ? -1 : 1, bodyInAisle: grid.classify(result.nx, result.nz).kind === "aisle" }
   );
   result.trolley = state.trolley;
   return result;
+}
+
+// In-aisle reversal. With the body in a picking aisle the trolley lies on the aisle axis on one side of it.
+// A goal along the aisle on the other side than the current mode allows (push: travel towards the trolley;
+// pull: travel away from it) is a reversal: the picker stops, turns its body in place through PI at
+// BODY_TURN_RATE, re-grips for REGRIP_S and walks on in the other mode. The trolley pose is held unchanged the
+// whole time, and the toggled mode with the turned heading gives the same pose afterwards (computeTrolleyPose).
+function startReversal(grid, state, x, z, goal) {
+  const T = state.trolley;
+  if (state.rev || !T || T.parked || state.park || grid.classify(x, z).kind !== "aisle") return false;
+  const dx = goal.x - x;
+  if (Math.abs(dx) < REVERSE_MIN_DX) return false;
+  const side = Math.sign(T.x - x) || 1;
+  const want = Math.sign(dx) === side ? "push" : "pull";
+  if (want === (state.tmode || "push")) return false;
+  state.rev = { to: want, hb: dx > 0 ? 0 : Math.PI, wait: REGRIP_S };
+  return true;
+}
+function reversalTick(grid, state, x, z, dt) {
+  const r = state.rev;
+  const h0 = state.heading ?? r.hb;
+  const d = Math.atan2(Math.sin(r.hb - h0), Math.cos(r.hb - h0));
+  const step = Math.max(-BODY_TURN_RATE * dt, Math.min(BODY_TURN_RATE * dt, d));
+  const h = Math.round((h0 + step) * 1e10) / 1e10;
+  if (Math.abs(d - step) < 1e-9) r.wait -= dt;
+  if (r.wait <= 1e-9) {
+    state.tmode = r.to;
+    state.rev = null;
+  }
+  state.heading = h;
+  state.vx = 0;
+  state.vz = 0;
+  state.prevTrolley = state.trolley;
+  return { nx: x, nz: z, travel: 0, heading: h, ttc: Infinity, stoppedBehind: null, limiter: null, reversing: true, trolley: state.trolley };
 }
 
 // Half-width of the band around a waiting picker in which a forklift's route counts as "in its corridor":
@@ -57,6 +98,7 @@ const CROWD_SECONDS = 1.0;
 //   back    once the truck has passed, the picker steps out to the pivot point and walks back along the
 //           corridor to where it left its route, then carries on.
 const VEHICLE_STRIP = 0.5 + 0.28 + 1.25;
+const BODY_R = 0.28;
 // Refuge depth from the lane: the strip, plus the 0.10 m arrival tolerance of a walk, plus the truck's lateral
 // tracking error about its path (measured up to 0.09 m: forklift x 1.81-1.94 on a lane at 1.90).
 const REFUGE_OFFSET = VEHICLE_STRIP + 0.10 + 0.10;
@@ -94,7 +136,7 @@ function truckStretch(t, x) {
   return lo <= hi ? { lo, hi } : null;
 }
 
-function chooseRefuge(grid, id, x, z, truck, lane) {
+function chooseRefuge(grid, id, x, z, truck, lane, pull = false) {
   const cx = nearestCorridorX(grid, x);
   const corners = lane.pts.slice(1, -1).filter((p) => Math.abs(p.x - lane.x) < 0.3);
   const crossesRow = (az) => lane.pts.some((p, i) => i > 0 && Math.abs(p.z - az) < 0.78 && Math.abs(lane.pts[i - 1].z - az) < 0.78);
@@ -106,9 +148,11 @@ function chooseRefuge(grid, id, x, z, truck, lane) {
   rows.sort((a, b) => Math.abs(a.az - z) - Math.abs(b.az - z) || a.side - b.side);
   for (const { side, az } of rows) {
     if (Math.abs(az - z) > REFUGE_MAX_DIST) break;
-    const rx = lane.x + side * REFUGE_OFFSET;
+    // Pulling, the trolley trails towards the lane: the body goes in deeper by how much further the trolley's
+    // near end reaches back than the body (1.02 + 0.60 - 0.28 m), and the body itself must be in the aisle.
+    const rx = lane.x + side * (REFUGE_OFFSET + (pull ? TROLLEY_OFFSET + TROLLEY_HALF_L - BODY_R : 0));
     const here = grid.classify(rx, az);
-    const deep = grid.classify(rx + side * (TROLLEY_OFFSET + TROLLEY_HALF_L), az);
+    const deep = grid.classify(rx + side * (pull ? BODY_R : TROLLEY_OFFSET + TROLLEY_HALF_L), az);
     if (here.kind !== "aisle" || deep.aisleId !== here.aisleId) continue;
     const a = grid.getAisle(here.aisleId);
     if (a.forklift || a.forkliftWaiters.size || a.pickers.size || grid.forkliftBound.has(here.aisleId)) continue;
@@ -148,11 +192,15 @@ function refugeStep(grid, id, x, z, peers, dt, speed, state, racks) {
   if (Math.hypot(target.x - x, target.z - z) <= 0.10) {
     grid.motion.stop(id);
     grid.recordWait(id, x, z, dt, r.truck, reason);
-    return finalizeStep(state, { nx: x, nz: z, travel: 0, heading: state.heading ?? 0, ttc: Infinity, yielding: true }, racks, { inAisle: true });
+    return finalizeStep(grid, state, { nx: x, nz: z, travel: 0, heading: state.heading ?? 0, ttc: Infinity, yielding: true }, racks, { inAisle: true });
+  }
+  if (startReversal(grid, state, x, z, target)) {
+    grid.recordWait(id, x, z, dt, r.truck, reason);
+    return { ...reversalTick(grid, state, x, z, dt), yielding: true };
   }
   const m = grid.motion.step({ id, x, z, cart: true, narrow: true, narrowTurn: true }, [], target, dt, speed);
   grid.recordWait(id, m.nx, m.nz, dt, r.truck, reason);
-  return finalizeStep(state, { ...m, yielding: true }, racks, { inAisle: grid.classify(m.nx, m.nz).kind === "aisle" });
+  return finalizeStep(grid, state, { ...m, yielding: true }, racks, { inAisle: grid.classify(m.nx, m.nz).kind === "aisle" });
 }
 
 function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route, step, meta = null) {
@@ -164,6 +212,20 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
   if (!queue) {
     // Standing aside for a truck (rule D) is not leaving the aisle queue: renew the place (rule F).
     if (state.refuge && dest.aisleId) grid.touchAisleWaiter(id, dest.aisleId);
+  }
+  // A reversal in progress finishes first (the body turns in place, the trolley stays put). A queued picker
+  // keeps renewing its place meanwhile (rule F).
+  if (state.rev) {
+    const a = grid.aisles.get(dest.aisleId);
+    if (dest.aisleId && !queue && !(a && a.pickers.has(id))) grid.touchAisleWaiter(id, dest.aisleId);
+    if (state.refuge) {
+      // Turning round in a refuge is still standing aside for the truck (rule D).
+      grid.recordWait(id, x, z, dt, state.refuge.truck, `refuge for forklift ${state.refuge.truck}`);
+      return { ...reversalTick(grid, state, x, z, dt), yielding: true };
+    }
+    return reversalTick(grid, state, x, z, dt);
+  }
+  if (!queue) {
     const refuge = refugeStep(grid, id, x, z, peers, dt, speed, state, racks);
     if (refuge) return refuge;
   }
@@ -243,7 +305,7 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
     // Standing in the truck's corridor lane: step into an aisle opening (rule D) when one qualifies.
     const lane = truck && cur.kind === "corridor" && z >= lo - 0.5 && z <= hi + 0.5 ? truckLane(truck, x) : null;
     if (lane && Math.abs(x - lane.x) < VEHICLE_STRIP) {
-      const ref = chooseRefuge(grid, id, x, z, truck, lane);
+      const ref = chooseRefuge(grid, id, x, z, truck, lane, state.tmode === "pull");
       if (ref) {
         state.refuge = { ...ref, since: grid.now };
         const step = refugeStep(grid, id, x, z, peers, dt, speed, state, racks);
@@ -261,7 +323,7 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
       grid.motion.stop(id);
       const heading = state.heading ?? (side < 0 ? Math.PI / 2 : -Math.PI / 2);
       grid.recordWait(id, x, z, dt, blocker, waitReason);
-      return finalizeStep(state, { nx: x, nz: z, travel: 0, heading, ttc: Infinity, yielding: true }, racks, { inAisle: false });
+      return finalizeStep(grid, state, { nx: x, nz: z, travel: 0, heading, ttc: Infinity, yielding: true }, racks, { inAisle: false });
     }
 
     const m = grid.motion.step({ id, x, z, cart: true, narrow: true, narrowTurn: true }, [], refuge, dt, speed);
@@ -269,20 +331,22 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
       m.nx = Math.max(minX, Math.min(maxX, m.nx));
     }
     grid.recordWait(id, m.nx, m.nz, dt, blocker, waitReason);
-    return finalizeStep(state, { ...m, yielding: true }, racks, { inAisle: false });
+    return finalizeStep(grid, state, { ...m, yielding: true }, racks, { inAisle: false });
   }
 
   // Rejoin through the aisle mouth instead of cutting across the rack
   // between the waiting bay and the first pick.
   if (state.entry && !queue && Math.abs(z - state.entry.z) > 0.12) {
     const m = grid.motion.step({ id, x, z, cart: true, narrow: true, narrowTurn: true }, [], state.entry, dt, speed);
-    return finalizeStep(state, m, racks, { inAisle: false });
+    return finalizeStep(grid, state, m, racks, { inAisle: false });
   }
   state.entry = null;
 
   if (state.park && (!route || step > state.park.exit)) state.park = null;
   if (route && !state.park && dest.kind === "aisle" && cur.kind === "corridor") {
     state.park = parkingPlan(route, step);
+    // The trolley is set down in the mouth and taken again from its handle side: pushing afterwards.
+    if (state.park) state.tmode = "push";
   }
   const onFoot = Boolean(state.park);
   if (cur.aisleId) peers = peers.filter((p) => sharesFloor(grid, cur, p));
@@ -342,6 +406,8 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
     }
   }
 
+  if (!onFoot && startReversal(grid, state, x, z, effectiveGoal)) return reversalTick(grid, state, x, z, dt);
+
   const neighbours = onFoot ? peers.concat({ ...state.park, parked: true, vx: 0, vz: 0 }) : peers;
   const result = grid.motion.step({
     id, x, z, narrow, cart: !onFoot, queue,
@@ -355,7 +421,7 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
     result.nx = Math.max(minX, Math.min(maxX, result.nx));
   }
 
-  return finalizeStep(state, result, racks, {
+  return finalizeStep(grid, state, result, racks, {
     inAisle: cur.kind === "aisle" || dest.kind === "aisle",
     aisleMidZ,
   });

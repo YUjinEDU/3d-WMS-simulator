@@ -305,6 +305,14 @@ function pushTrolleyClear(tx, tz, th, racks, margin = CLEARANCE_MARGIN) {
 // When pushing smoothly in the clear, the trolley sits TROLLEY_OFFSET ahead along heading.
 // At tight corners or narrow-aisle pivots, the trolley articulates/swivels within clear space
 // so neither body nor trolley ever penetrates rack geometry.
+// Trolley pose from the picker's pose (stateless, recomputed every tick). The trolley centre is TROLLEY_OFFSET
+// from the body centre along the bar bearing: the heading when pushing (opts.sign +1, trolley ahead), the
+// heading + PI when pulling (opts.sign -1, trolley behind). The trolley heading is that bar bearing in both
+// modes, so a push <-> pull toggle with the body turned through PI leaves the trolley pose unchanged.
+// With the body in a picking aisle (opts.bodyInAisle) the bar lies on the aisle axis (aisles run along x) on
+// the side the bearing points to, at the body's z: the trolley heading is the aisle axis, not the body heading.
+// Clearance candidates keep the bar length: an aisle-centre-line candidate, part of the way back to the
+// previous bar, or a little either side; then a SAT projection as the last resort.
 function computeTrolleyPose(x, z, heading, prevTrolley, park, racks, opts = {}) {
   const margin = CLEARANCE_MARGIN;
   if (park) {
@@ -324,80 +332,63 @@ function computeTrolleyPose(x, z, heading, prevTrolley, park, racks, opts = {}) 
     };
   }
 
-  let tx = x + TROLLEY_OFFSET * Math.cos(heading);
-  let tz = z + TROLLEY_OFFSET * Math.sin(heading);
-  let th = heading;
-
-  if (!RACK_CLEARANCE_ENABLED || !racks.length) {
-    return {
-      x: Math.round(tx * 1e10) / 1e10,
-      z: Math.round(tz * 1e10) / 1e10,
-      heading: Math.round(th * 1e10) / 1e10,
-      parked: false,
-    };
+  const L = TROLLEY_OFFSET;
+  const bearing = (opts.sign ?? 1) < 0 ? wrapAngle(heading + Math.PI) : heading;
+  const side = Math.cos(bearing) >= 0 ? 1 : -1; // aisle side of the bar when the body is in an aisle
+  let tx, tz, th;
+  if (opts.bodyInAisle) {
+    tx = x + side * L;
+    tz = z;
+    th = side > 0 ? 0 : Math.PI;
+  } else {
+    tx = x + L * Math.cos(bearing);
+    tz = z + L * Math.sin(bearing);
+    th = bearing;
   }
+  const out = (px, pz, ph) => ({
+    x: Math.round(px * 1e10) / 1e10,
+    z: Math.round(pz * 1e10) / 1e10,
+    heading: Math.round(wrapAngle(ph) * 1e10) / 1e10,
+    parked: false,
+  });
+
+  if (!RACK_CLEARANCE_ENABLED || !racks.length) return out(tx, tz, th);
 
   const hl = TROLLEY_HALF_L + margin;
   const hw = TROLLEY_HALF_W + margin;
-  if (trolleyRackOverlap(tx, tz, th, racks, hl, hw).pen === 0) {
-    return {
-      x: Math.round(tx * 1e10) / 1e10,
-      z: Math.round(tz * 1e10) / 1e10,
-      heading: Math.round(th * 1e10) / 1e10,
-      parked: false,
-    };
-  }
+  if (trolleyRackOverlap(tx, tz, th, racks, hl, hw).pen === 0) return out(tx, tz, th);
 
-  // Try articulating the trolley heading around the picker or trailing previous heading
-  // to swing cleanly around a rack end before falling back to SAT projection.
+  // Articulate the bar round a rack end before falling back to SAT projection. Every candidate keeps the
+  // body-to-trolley distance at TROLLEY_OFFSET, so the trolley never passes through its own picker.
   const candidates = [];
   if (opts.inAisle && opts.aisleMidZ !== undefined) {
-    // In a narrow aisle, a 1.20 x 0.66 m cart fits at ANY angle when centred at aisleMidZ
-    // (diagonal 1.369 m < 1.472 m clear aisle width). Keep x near nominal and centre z.
-    candidates.push({ x: tx, z: opts.aisleMidZ, h: th });
-    const axisH = Math.cos(th) >= 0 ? 0 : Math.PI;
-    candidates.push({ x: x + TROLLEY_OFFSET * Math.cos(axisH), z: opts.aisleMidZ, h: axisH });
+    // In a narrow aisle a 1.20 x 0.66 m cart fits at any angle when centred on aisleMidZ (diagonal 1.369 m <
+    // 1.472 m clear width): trolley centre on the centre line, on the side the bar points to.
+    const dz = opts.aisleMidZ - z;
+    if (Math.abs(dz) < L) {
+      const sx = opts.bodyInAisle ? side : (Math.cos(th) >= 0 ? 1 : -1);
+      const ax = x + sx * Math.sqrt(L * L - dz * dz);
+      candidates.push({ x: ax, z: opts.aisleMidZ, h: opts.bodyInAisle ? th : Math.atan2(dz, ax - x) });
+    }
   }
   if (prevTrolley && !prevTrolley.parked) {
-    const ph = prevTrolley.heading;
+    const ph = Math.atan2(prevTrolley.z - z, prevTrolley.x - x);
     for (const frac of [0.25, 0.5, 0.75, 1.0]) {
-      const ah = wrapAngle(heading + wrapAngle(ph - heading) * frac);
-      candidates.push({ x: x + TROLLEY_OFFSET * Math.cos(ah), z: z + TROLLEY_OFFSET * Math.sin(ah), h: ah });
+      const ah = wrapAngle(bearing + wrapAngle(ph - bearing) * frac);
+      candidates.push({ x: x + L * Math.cos(ah), z: z + L * Math.sin(ah), h: ah });
     }
   }
   for (const offset of [0.2, -0.2, 0.4, -0.4, 0.65, -0.65]) {
-    const ah = wrapAngle(heading + offset);
-    candidates.push({ x: x + TROLLEY_OFFSET * Math.cos(ah), z: z + TROLLEY_OFFSET * Math.sin(ah), h: ah });
+    const ah = wrapAngle(bearing + offset);
+    candidates.push({ x: x + L * Math.cos(ah), z: z + L * Math.sin(ah), h: ah });
   }
   for (const c of candidates) {
-    if (trolleyRackOverlap(c.x, c.z, c.h, racks, hl, hw).pen === 0) {
-      return {
-        x: Math.round(c.x * 1e10) / 1e10,
-        z: Math.round(c.z * 1e10) / 1e10,
-        heading: Math.round(c.h * 1e10) / 1e10,
-        parked: false,
-      };
-    }
+    if (trolleyRackOverlap(c.x, c.z, c.h, racks, hl, hw).pen === 0) return out(c.x, c.z, c.h);
   }
 
-  // Fallback: project trolley out of the rack AABB via SAT while keeping it aligned.
+  // Fallback: project the trolley out of the rack AABB via SAT, keeping its heading.
   const pushed = pushTrolleyClear(tx, tz, th, racks, margin);
-  if (trolleyRackOverlap(pushed.x, pushed.z, th, racks, hl, hw).pen > 0 && opts.aisleMidZ !== undefined) {
-    const axisH = Math.cos(th) >= 0 ? 0 : Math.PI;
-    const p2 = pushTrolleyClear(x + TROLLEY_OFFSET * Math.cos(axisH), opts.aisleMidZ, axisH, racks, margin);
-    tx = p2.x;
-    tz = p2.z;
-    th = axisH;
-  } else {
-    tx = pushed.x;
-    tz = pushed.z;
-  }
-  return {
-    x: Math.round(tx * 1e10) / 1e10,
-    z: Math.round(tz * 1e10) / 1e10,
-    heading: Math.round(th * 1e10) / 1e10,
-    parked: false,
-  };
+  return out(pushed.x, pushed.z, th);
 }
 
 module.exports = {
