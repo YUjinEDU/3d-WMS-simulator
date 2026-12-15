@@ -532,12 +532,16 @@ Gate at 4 h: passed in all 8 runs. Every run has 209–494 reversals, 0 cm / 0 d
 | worst own-body depth during those reversals | 3.4 cm | 61.0 cm |
 | KPI, lines/h/picker | 81.2 | 83.5 |
 
-- **Defect 4 (parked own-body overlap):** all 1,021 remaining ticks are with the trolley parked: 905 at the aisle mouth, 116 in corridors.
+- **Defect 4 (parked own-body overlap):** rises from 868 to 1,021 ticks. All 1,021 remaining own-body ticks on this branch are with the trolley parked:
+  - this branch: aisle mouth 905 (travel 359, transfer 546), corridor 116;
+  - `main`: aisle mouth 757 (travel 351, transfer 406), corridor 111, plus 1,029 ticks with the trolley held (aisle 562, corridor 378, aisle mouth 89).
+
+  The 7 'reversals through own body' and the 8 own-body ticks inside in-aisle reversal turns in section B are such parked ticks: B counts park/unpark heading changes as turns. The coupling gate counts only held trolleys. It skips `fallback-nominal` ticks, where the picker has no simulated trolley and the renderer draws the nominal 1.02 m pose.
 - **Pose jumps outside aisles** (reported, not gated). Trolley heading jumps above the yaw limit:
   - this branch: 326 (corridor 148, aisle-mouth 141, packing 28, open 9; park/unpark transitions 118);
   - `main`: 172 (corridor 120, aisle-mouth 50, packing 1, open 1; park/unpark 116).
 
-  The rise is at aisle mouths and the packing area, where a pulling picker turns with its trolley trailing.
+  The rise is at aisle mouths and the packing area. Hypothesis, not measured: a pulling picker turning with its trolley trailing.
 
 **Matrix** (12 runs, 4 h), totals, this branch / `main`:
 
@@ -553,4 +557,4 @@ Gate at 4 h: passed in all 8 runs. Every run has 209–494 reversals, 0 cm / 0 d
 | swept rack overlap | 0 | 0 |
 | rack overlap | 0 | 0 |
 
-The trolley-trolley rise (+14 %) comes from pullers whose trailing trolleys meet in corridors.
+The trolley-trolley total rises 14 %. Hypothesis, not measured: trailing trolleys of pullers meeting in corridors.

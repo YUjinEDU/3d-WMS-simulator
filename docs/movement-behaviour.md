@@ -301,5 +301,9 @@ Places that read the mode:
   | RANDOM | 67.0 / 67.5 | 56.8 / 57.1 | 54.1 / 54.9 |
 
   All differences are within one standard deviation (2.0–7.2).
-- **`test_congestion` single reference run (8P):** 56.6 lines/h against the floor of 60 (`main` 60.7). This fails; the floor is not changed.
+- **`test_congestion` single reference run (8P), two failures; the bounds are not changed:**
+  - throughput 56.6 lines/h against the floor of 60 (`main` 60.7);
+  - 23.0 blocked events per 100 picks against the bound of 22 (`main` 20.4).
+
+  With those two assertions skipped in a temporary copy, the remaining checks (stop-and-go, overtaking, staging) pass.
 - **Reversal and pull share** (reference run RANDOM 3P seed 9173, 4 h): 245 in-aisle reversals, mean 1.43 s from stop to walking on. Pull is the mode in 52 % of held-trolley ticks and 42 % of moving ticks.
