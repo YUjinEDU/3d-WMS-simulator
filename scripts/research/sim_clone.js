@@ -11,9 +11,22 @@
 // not change the original's state digest; advance BOTH to 60 min, each must equal a straight 60 min run of the
 // same seed in KPIs, draw counts and whole-state digest; no function
 // may be reachable under sim.streams; done for the isolated and the legacy stream mode)
+// Keys for which `obj[k] = x` on an object with prototype `proto` would not create an own data property: an
+// accessor or a non-writable data property anywhere on the chain. deepClone memoises it per prototype for one
+// clone (prototypes do not change while a clone is made).
+function assignBlocked(proto) {
+  const out = new Set();
+  for (let p = proto; p; p = Object.getPrototypeOf(p)) {
+    const ds = Object.getOwnPropertyDescriptors(p);
+    for (const k of Reflect.ownKeys(ds)) if (!("value" in ds[k]) || !ds[k].writable) out.add(k);
+  }
+  return out;
+}
 function deepClone(root, shared = new Set()) {
   const seen = new Map();
   const functions = new Map();
+  const blockedByProto = new Map();
+  const blockedFor = (proto) => { let b = blockedByProto.get(proto); if (!b) { b = assignBlocked(proto); blockedByProto.set(proto, b); } return b; };
   function c(v, path) {
     if (v === null || typeof v !== "object") {
       if (typeof v === "function") functions.set(path, (functions.get(path) || 0) + 1);
@@ -38,12 +51,19 @@ function deepClone(root, shared = new Set()) {
       return out;
     }
     if (ArrayBuffer.isView(v)) { out = v.slice(); seen.set(v, out); return out; }
-    out = Object.create(Object.getPrototypeOf(v)); seen.set(v, out);
+    const proto = Object.getPrototypeOf(v);
+    out = Object.create(proto); seen.set(v, out);
     const ds = Object.getOwnPropertyDescriptors(v);
+    const blocked = blockedFor(proto);
     for (const k of Reflect.ownKeys(ds)) {
       const d = ds[k];
       if ("value" in d) d.value = c(d.value, path + "." + String(k));
-      Object.defineProperty(out, k, d);
+      // An ordinary data property (writable, enumerable, configurable) is created by assignment: the same
+      // property in the same key order as defineProperty makes it, much faster, and the copy stays a fast
+      // object. Not when assignment would do something else: "__proto__", or a key with a setter or a
+      // read-only property somewhere on the prototype chain (assignBlocked).
+      if (d.writable && d.enumerable && d.configurable && k !== "__proto__" && !blocked.has(k)) out[k] = d.value;
+      else Object.defineProperty(out, k, d);
     }
     return out;
   }
