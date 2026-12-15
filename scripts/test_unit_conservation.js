@@ -226,7 +226,9 @@ function run(cfg, hoursList, { name = null, events = [], onTick = null } = {}) {
       if (pending.shift().fn(sim) === "reset") { wrapPackVerify(sim); prev = null; mv.restart(sim); mv.checkpoint = null; }
     }
     const scan = i % SCAN_EVERY === 0;
-    const L = unitLedger(sim, { scanCells: scan });
+    // Per tick without the per-stage ages (oldestAgeSec): nothing here reads them; the snapshots below take the
+    // full ledger.
+    const L = unitLedger(sim, { scanCells: scan, ages: false });
     checkTick(sim, L, prev, label, i);
     if (onTick) onTick(sim, L, mv);
     if (scan) assert.equal(L.rackCellSum, L.stages.racks, `rack levels != cell scan at ${label} tick ${i}`);

@@ -106,6 +106,7 @@ function occupancyWait(sim, a, t, lastPickAt) {
   return null;
 }
 
+const samePose = (u, v) => u === v || (u !== u && v !== v);
 const watchedPickers = (sim) => sim.pickers.filter((p, i) => i < sim.pickerCount || p.active);
 
 function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLocks = false, checkForkliftGap = false } = {}) {
@@ -128,10 +129,9 @@ function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLoc
   // ticks spent in a long-occupancy wait. A stall (G1b / G1f) is gridlockSec of stall time; a wait that has
   // gone gridlockSec in all and is an occupancy wait now is listed as LO. An LO episode whose stall time
   // later reaches gridlockSec ends and becomes a stall.
-  function trackStall(sim, map, a, t, inScope, out, dt) {
+  function trackStall(sim, map, a, t, inScope, out, dt, key) {
     let st = map.get(a.id);
     if (!st) { st = { key: null, lastAt: t, stallSec: 0, current: null, episodes: [], occWith: null }; map.set(a.id, st); }
-    const key = progressKey(a);
     if (key !== st.key) {
       st.key = key; st.lastAt = t; st.stallSec = 0; st.occWith = null;
       if (st.current) { st.current.end = t; st.current = null; }
@@ -157,11 +157,13 @@ function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLoc
   }
 
   function trackSilent(a, t, inScope, dt) {
+    // Still = the pose is the one of the previous tick. Compared as numbers, not as a "x|z|heading" string:
+    // the same outcome (number strings are equal exactly when the numbers are ===, -0 and 0 alike, or both
+    // NaN), without formatting three numbers per agent per tick.
     let s = w.silent.get(a.id);
-    const pose = `${a.x}|${a.z}|${a.heading}`;
-    if (!s) { s = { pose, run: 0 }; w.silent.set(a.id, s); }
-    const still = pose === s.pose;
-    s.pose = pose;
+    if (!s) { s = { x: a.x, z: a.z, h: a.heading, run: 0 }; w.silent.set(a.id, s); }
+    const still = samePose(a.x, s.x) && samePose(a.z, s.z) && samePose(a.heading, s.h);
+    s.x = a.x; s.z = a.z; s.h = a.heading;
     if (inScope && still && !a.blockedReason) {
       s.run += dt;
       if (s.run > w.silentMax) w.silentMax = s.run;
@@ -230,9 +232,13 @@ function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLoc
     const pickers = watchedPickers(sim);
     const watchedIds = new Set(pickers.map((p) => p.id));
     const agents = [...pickers, ...sim.forklifts];
+    // progressKey once per agent per tick (nothing below changes an agent): the movement check, the pick
+    // clock and trackStall read the same key.
+    const keys = new Map();
+    const keyOf = (a) => { let k = keys.get(a); if (k === undefined) { k = progressKey(a); keys.set(a, k); } return k; };
     let moved = false, inMotion = false;
     for (const a of agents) {
-      const key = progressKey(a);
+      const key = keyOf(a);
       if (w.pos.get(a.id) !== key) { w.pos.set(a.id, key); moved = true; }
       if (MOTION_PHASES.has(a.phase)) inMotion = true;
     }
@@ -243,17 +249,17 @@ function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLoc
       w.stalls.delete(id);
     }
     for (const p of sim.pickers) {
-      const k = progressKey(p);
+      const k = keyOf(p);
       if (w.lastStop.get(p.id) !== k) { w.lastStop.set(p.id, k); w.keyAt.set(p.id, t); w.lastPickAt.set(p.id, t); }
       else if (p.phase === "transfer" && t - w.keyAt.get(p.id) <= (p.pickDuration || 0) + TRANSFER_SLACK) w.lastPickAt.set(p.id, t);
     }
     trackOvertakes(sim, t);
     for (const p of pickers) {
-      trackStall(sim, w.stalls, p, t, MOTION_PHASES.has(p.phase), w.episodes, dt);
+      trackStall(sim, w.stalls, p, t, MOTION_PHASES.has(p.phase), w.episodes, dt, keyOf(p));
       trackSilent(p, t, p.active && PICKER_MOVE.has(p.phase), dt);
     }
     for (const fl of sim.forklifts) {
-      trackStall(sim, w.flStalls, fl, t, !FORKLIFT_EXEMPT.has(fl.phase), w.forkliftEpisodes, dt);
+      trackStall(sim, w.flStalls, fl, t, !FORKLIFT_EXEMPT.has(fl.phase), w.forkliftEpisodes, dt, keyOf(fl));
       trackSilent(fl, t, FORKLIFT_WAIT.has(fl.phase), dt);
     }
     if (moved) {

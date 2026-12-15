@@ -39,7 +39,9 @@ const minSince = (list) => {
   return m;
 };
 
-function unitLedger(sim, { scanCells = false } = {}) {
+// ages: false leaves out oldestAgeSec (the entry time of the oldest pair per stage), for a caller that checks the
+// ledger every tick and never reads the ages (scripts/test_unit_conservation.js); everything else is the same.
+function unitLedger(sim, { scanCells = false, ages = true } = {}) {
   const uf = sim.unitFlow;
   const pk = sim.packing;
   const ob = sim.outbound;
@@ -85,7 +87,28 @@ function unitLedger(sim, { scanCells = false } = {}) {
   const stageTotal = STAGES.reduce((n, k) => n + stages[k], 0);
   const sinkTotal = SINKS.reduce((n, k) => n + sinks[k], 0);
 
-  // Entry time of the oldest pair still in each stage (racks and shipped have none).
+  const out = {
+    simTime: +sim.simTime.toFixed(2),
+    closure: inTotal - stageTotal - sinkTotal,
+    sources,
+    stages,
+    sinks,
+    shippedByBay,
+    cancelReturnedToRack: uf.cancelReturnedToRack,
+    cancelReturnedPhantom: uf.cancelReturnedPhantom,
+  };
+  if (ages) out.oldestAgeSec = oldestAges(sim, stages, toteBoxes, H, queueRecs, jobs, ob);
+  // O(cells) cross-check: rack levels must equal the sum over every cell.
+  if (scanCells) {
+    let cells = 0;
+    for (const list of sim.trueInventory.locations.values()) for (const c of list) cells += c.qty;
+    out.rackCellSum = cells;
+  }
+  return out;
+}
+
+// Entry time of the oldest pair still in each stage (racks and shipped have none), as its age in seconds.
+function oldestAges(sim, stages, toteBoxes, H, queueRecs, jobs, ob) {
   const stagingSince = minSince(sim.stagingPallets.filter((p) => p.status !== "done").map((p) => p.arrivedAt));
   const entered = (list) => minSince(list.filter((c) => c && c.cartons.length).map((c) => c.enteredAt));
   const since = {
@@ -108,25 +131,7 @@ function unitLedger(sim, { scanCells = false } = {}) {
   };
   const oldestAgeSec = {};
   for (const [k, t] of Object.entries(since)) oldestAgeSec[k] = t === null ? 0 : +(sim.simTime - t).toFixed(1);
-
-  const out = {
-    simTime: +sim.simTime.toFixed(2),
-    closure: inTotal - stageTotal - sinkTotal,
-    sources,
-    stages,
-    sinks,
-    shippedByBay,
-    cancelReturnedToRack: uf.cancelReturnedToRack,
-    cancelReturnedPhantom: uf.cancelReturnedPhantom,
-    oldestAgeSec,
-  };
-  // O(cells) cross-check: rack levels must equal the sum over every cell.
-  if (scanCells) {
-    let cells = 0;
-    for (const list of sim.trueInventory.locations.values()) for (const c of list) cells += c.qty;
-    out.rackCellSum = cells;
-  }
-  return out;
+  return oldestAgeSec;
 }
 
 module.exports = { unitLedger, STAGES, SOURCES, SINKS };

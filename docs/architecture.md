@@ -82,6 +82,23 @@ file (`scripts/mutation/run_mutations.js` checks every target before a run: not 
 `node scripts/test_golden.js` (11 runs, about 75 s CPU) compares the full KPI JSON and the strict state digest at
 30, 90 and 240 min with goldens recorded before the split; run it after any change meant to keep behaviour.
 
+## Performance
+
+A 4 h headless run (RANDOM, 6 pickers, realism on) takes about 3.7 s of process CPU, of which about 1.8 s is the
+step loop on the main thread and most of the rest is V8 recompiling the large per-tick functions (`stepPickers`,
+`WarehouseSim.step`, `movement/index.js` `step`, `routeStep`) after deoptimisations: agents, peers and records come
+in several object shapes, so optimised code keeps meeting a new map. Changing those shapes would change the key
+order the strict state digest compares, so it is left alone; `node --no-turbofan` lowers CPU per run by about 22%
+(wall time up about 15%) for batch runs that keep every core busy, which only a runner can choose.
+
+Rules for speed work that must not change results: keep the floating-point operations that feed state in the
+same order; keep caches off the sim graph (a module-level `WeakMap` keyed by the owning object, as
+`InformationLayer.cellId` does), or list them in `sim_clone.js` `DERIVED_KEYS` (and remember `test_golden.js`
+digests in strict mode, which includes them); do not change which aisle codes reach `TrafficGrid.aisleIdOf`.
+Gate with `node scripts/test_golden.js`. In the study harness, `scripts/research/sim_clone.js` (digest and clone)
+and the per-tick probes of `run_arm.js` / `log_entries.js` / `scripts/lib/movementWatch.js` were costs of the
+same order as the sim itself; they are gated by identical digests and identical run records.
+
 ## Known structural debts
 
 1. **Two simulation paths.** The browser still replays picking with `Replay.js` / `Picking.js` /

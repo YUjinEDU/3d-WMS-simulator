@@ -14,8 +14,17 @@ const {
   DEVICE_TYPES,
 } = require("./constants");
 
+// Memo cell -> id: getKpis (computeInventoryAccuracy) looks up every cell. A cell's loc and index are set when
+// trueInventory is built (footwear/inventory.js) and never change. Module-level WeakMap, so nothing is stored
+// on the sim (state digest, scripts/research/sim_clone.js); a cloned sim's cells are new keys and are filled anew.
+const cellIds = new WeakMap();
 function cellId(cell) {
-  return `${cell.loc.id}#${cell.index}`;
+  let id = cellIds.get(cell);
+  if (id === undefined) {
+    id = `${cell.loc.id}#${cell.index}`;
+    cellIds.set(cell, id);
+  }
+  return id;
 }
 
 class InformationLayer {

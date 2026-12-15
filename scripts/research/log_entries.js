@@ -576,11 +576,15 @@ class EntryLogger {
   // ---------------------------------------------------------------------------------- per tick (after sim.step)
   afterTick() {
     const sim = this.sim, tg = this.tg, t = sim.simTime;
+    // Aisle membership of every logged picker, in one pass over the aisles (each picker's set in aisle order,
+    // as a per-picker scan of tg.aisles would build it).
+    const memberOf = new Map();
+    for (const ps of this.ps.values()) memberOf.set(ps.p.id, new Set());
+    for (const [aid, A] of tg.aisles) for (const pid of A.pickers) { const s = memberOf.get(pid); if (s) s.add(aid); }
     for (const ps of this.ps.values()) {
       const p = ps.p;
       // membership diff: entries are already logged by the wrapper; exits and anything unexplained are found here
-      const cur = new Set();
-      for (const [aid, A] of tg.aisles) if (A.pickers.has(p.id)) cur.add(aid);
+      const cur = memberOf.get(p.id);
       for (const aid of cur) {
         if (ps.members.has(aid)) continue;
         if (!ps.enteredNow.has(aid)) this.unexplainedEntry(ps, aid, t);

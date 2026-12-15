@@ -205,6 +205,35 @@ function obbAABBPenetration(cx, cz, h, hl, hw, box) {
   return { pen: minPen, px: bestAx * minPen, pz: bestAz * minPen };
 }
 
+// True when the OBB overlaps at least one rack: the same per-axis tests as obbAABBPenetration (a rack is hit when
+// no axis has pen <= 0), so `!obbHitsAnyRack(...)` equals `trolleyRackOverlap(...).pen === 0`. Hot path of
+// computeTrolleyPose: the trig and the box-independent OBB radii are computed once per pose, not once per rack,
+// nothing is allocated, and it stops at the first hit. Axes 0 and 1 drop the `* 0` terms, which change no
+// value (x + ±0 === x, and only the sign of a zero, which Math.abs removes); axes 2 and 3 keep the expressions.
+function obbHitsAnyRack(cx, cz, h, hl, hw, racks) {
+  const ch = Math.cos(h);
+  const sh = Math.sin(h);
+  const a2x = ch, a2z = sh, a3x = -sh, a3z = ch;
+  const rObb0 = hl * Math.abs(ch) + hw * Math.abs(-sh);
+  const rObb1 = hl * Math.abs(sh) + hw * Math.abs(ch);
+  const rObb2 = hl * Math.abs(ch * a2x + sh * a2z) + hw * Math.abs(-sh * a2x + ch * a2z);
+  const rObb3 = hl * Math.abs(ch * a3x + sh * a3z) + hw * Math.abs(-sh * a3x + ch * a3z);
+  const abs2x = Math.abs(a2x), abs2z = Math.abs(a2z), abs3x = Math.abs(a3x), abs3z = Math.abs(a3z);
+  for (let i = 0; i < racks.length; i++) {
+    const box = racks[i];
+    const bhx = (box.x1 - box.x0) / 2;
+    const dx = cx - (box.x0 + box.x1) / 2;
+    if (bhx + rObb0 - Math.abs(dx) <= 0) continue;
+    const bhz = (box.z1 - box.z0) / 2;
+    const dz = cz - (box.z0 + box.z1) / 2;
+    if (bhz + rObb1 - Math.abs(dz) <= 0) continue;
+    if (bhx * abs2x + bhz * abs2z + rObb2 - Math.abs(dx * a2x + dz * a2z) <= 0) continue;
+    if (bhx * abs3x + bhz * abs3z + rObb3 - Math.abs(dx * a3x + dz * a3z) <= 0) continue;
+    return true;
+  }
+  return false;
+}
+
 function obbAABBOverlap(cx, cz, h, hl, hw, box) {
   const res = obbAABBPenetration(cx, cz, h, hl, hw, box);
   return res ? res.pen : 0;
@@ -251,6 +280,8 @@ function resolveBodyRackClearance(x, z, racks, margin = CLEARANCE_MARGIN) {
       const cz = Math.max(box.z0, Math.min(nz, box.z1));
       const dx = nx - cx;
       const dz = nz - cz;
+      // Math.hypot(dx, dz) >= max(|dx|, |dz|), so a box this far away on one axis cannot pass `d < r`.
+      if (dx >= r || dx <= -r || dz >= r || dz <= -r) continue;
       const d = Math.hypot(dx, dz);
       if (d < r) {
         any = true;
@@ -360,7 +391,7 @@ function computeTrolleyPose(x, z, heading, prevTrolley, park, racks, opts = {}) 
 
   const hl = TROLLEY_HALF_L + margin;
   const hw = TROLLEY_HALF_W + margin;
-  const clear = (c) => trolleyRackOverlap(c.x, c.z, c.h, racks, hl, hw).pen === 0;
+  const clear = (c) => !obbHitsAnyRack(c.x, c.z, c.h, hl, hw, racks);
   const onBar = (a) => ({ x: x + L * Math.cos(a), z: z + L * Math.sin(a), h: wrapAngle(a), a });
   const nominal = { x: tx, z: tz, h: th, a: Math.atan2(tz - z, tx - x) };
   // Previous bar bearing; the bar turns at most YAW_LIMIT per tick about the picker while it articulates round
@@ -386,8 +417,14 @@ function computeTrolleyPose(x, z, heading, prevTrolley, park, racks, opts = {}) 
   // Within the yaw bound of the previous bar: the clear bar closest to the wanted bearing.
   if (prevBar !== null) {
     const fan = [];
-    for (let j = -12; j <= 12; j++) fan.push(onBar(prevBar + j * 0.05));
-    fan.sort((p, q) => Math.abs(wrapAngle(p.a - nominal.a)) - Math.abs(wrapAngle(q.a - nominal.a)));
+    // Sort key computed once per candidate (the comparator returns the same values, so the stable sort gives
+    // the same order).
+    for (let j = -12; j <= 12; j++) {
+      const c = onBar(prevBar + j * 0.05);
+      c.key = Math.abs(wrapAngle(c.a - nominal.a));
+      fan.push(c);
+    }
+    fan.sort((p, q) => p.key - q.key);
     for (const c of fan) if (clear(c)) return out(c.x, c.z, c.h);
   }
   // Nothing clear within the bound: the clear bar closest to the wanted bearing anywhere round the picker.
