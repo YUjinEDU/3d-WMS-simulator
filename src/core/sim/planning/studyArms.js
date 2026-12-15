@@ -32,6 +32,17 @@
 //               dispatch from OTHER runs, draw("shuffled") to pick among the matches, then M2 at L2 on the
 //               donor's peers re-based to now. The true peer plans never reach the score.
 // No arm keeps state between calls.
+//
+// Executed-clock correction (docs/study1-harness2a.md, "clock audit"). The issued plans and the shared engine run
+// on a nominal clock: dispatch, nominal setup, then the walk from the I/O point. The simulator draws the setup
+// (with a departure stagger) and walks the trolley from its staging slot to the I/O point first
+// (WarehouseSim, stagingApproachWaypoints), which no plan contains. On the FIT seeds under F0 a picker reaches
+// its first aisle mouth CLOCK_OFFSET_SEC later than its issued plan says, net of its own waits. Every arm
+// therefore scores with that offset: the focal candidate starts at now + nominal setup + offset, and every
+// peer's nominal timetable moves by the same offset (predictorView). One constant, identical for all arms; no
+// picker identity (the per-slot approach differs by about 4.5 m, a residual SD of 7.6 s). opts.clockOffsetSec
+// overrides it (0 = the uncorrected pilot clock).
+const CLOCK_OFFSET_SEC = 25.8;
 
 const { scoreCandidates, TIE_EPS } = require("./propagate");
 const { makeRulePredictor, makeProjectionPredictor, predictorParams } = require("./predictors");
@@ -126,6 +137,8 @@ function makeArm(id, opts = {}) {
     m2 = makeProjectionPredictor(params, tuning.M2 || {});
   }
   const onDecision = typeof opts.onDecision === "function" ? opts.onDecision : null;
+  const clockOffsetSec = opts.clockOffsetSec == null ? CLOCK_OFFSET_SEC : Number(opts.clockOffsetSec);
+  if (!Number.isFinite(clockOffsetSec)) throw new Error("clockOffsetSec must be a number");
 
   function choose({ candidates, observation, batch, now, planning, draw }) {
     const t0 = performance.now();
@@ -135,9 +148,9 @@ function makeArm(id, opts = {}) {
       waitObs = s.swapped; donor = s.donor; predictor = m2;
     }
     const r = scoreCandidates(candidates, {
-      startTime: now, setupSec: planning.setupSecFor(batch.stops.length), speed: planning.speed,
+      startTime: now, setupSec: planning.setupSecFor(batch.stops.length) + clockOffsetSec, speed: planning.speed,
       classify: planning.classify, handlingTime: planning.handlingTime,
-      waitAt: predictor === zeroWait ? predictor(null) : predictor(predictorView(waitObs)),
+      waitAt: predictor === zeroWait ? predictor(null) : predictor(predictorView(waitObs, { clockOffsetSec })),
     });
     let choice = r.bestIndex;
     let minDist = Infinity;
@@ -158,8 +171,8 @@ function makeArm(id, opts = {}) {
     }
     return choice;
   }
-  return Object.freeze({ name: "study:" + id, arm: id, level, fifoBatch: true, freezePlan: true, choose });
+  return Object.freeze({ name: "study:" + id, arm: id, level, clockOffsetSec, fifoBatch: true, freezePlan: true, choose });
 }
 
-module.exports = { ARM_IDS, PILOT_ARM_IDS, MATCHED_ARM_IDS, MATCHED_LEVELS, parseArm, DIST_TIE_M, makeArm, staticPredictor,
+module.exports = { ARM_IDS, PILOT_ARM_IDS, MATCHED_ARM_IDS, MATCHED_LEVELS, parseArm, DIST_TIE_M, CLOCK_OFFSET_SEC, makeArm, staticPredictor,
   contextOf, rebasePeers, matchDonors, shuffledObservation };

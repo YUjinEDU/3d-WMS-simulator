@@ -120,7 +120,7 @@ function buildArmPolicy(cfgIn, { onDecision = null, donorBank = null } = {}) {
   if (REFERENCE.includes(cfg.arm)) return { policy: "shipped", realism, tuneInfo: { source: "n/a" }, inputs, params: null };
   const t = tuningFor(cfg.arm, cfg);
   const params = armParams(cfg);
-  const opts = { params, tuning: t.tuning, runId: `${cfg.tape}:${cfg.seed}`, onDecision };
+  const opts = { params, tuning: t.tuning, runId: `${cfg.tape}:${cfg.seed}`, onDecision, clockOffsetSec: cfg.clockOffsetSec };
   if (cfg.arm === "static") { opts.staticTable = readJson(cfg.staticFile); inputs.staticTable = fileHash(cfg.staticFile); }
   if (cfg.arm === "shuffled") { opts.donorBank = donorBank || readJson(cfg.bankFile); inputs.donorBank = fileHash(cfg.bankFile); }
   if (t.source !== "defaults" && t.source !== "inline" && t.source.endsWith("tuned_matched.json")) inputs.matchedTuningFile = fileHash(cfg.matchedTuningFile);
@@ -381,7 +381,8 @@ function runArm(cfgIn, hooks = {}) {
     type: "study1.run", version: 1,
     cfg: { arm: cfg.arm, mode: cfg.mode, strategy: cfg.strategy, pickers: cfg.pickers, seed: cfg.seed, tape: cfg.tape, tapeDays: cfg.tapeDays,
       hours: cfg.hours, warmupMin: cfg.warmupMin, binMin: cfg.binMin, batchCancelProb: 0,
-      fifoBatch: sim.dispatchFlags().fifoBatch, freezePlan: sim.dispatchFlags().freezePlan, policy: sim.dispatchPolicy.name },
+      fifoBatch: sim.dispatchFlags().fifoBatch, freezePlan: sim.dispatchFlags().freezePlan, policy: sim.dispatchPolicy.name,
+      clockOffsetSec: typeof policy === "object" && policy.clockOffsetSec != null ? policy.clockOffsetSec : null },
     tape: tape ? { part: tape.part, days: tape.days, waves: tape.waves, lines: tape.lines } : null,
     tuning: tuneInfo,
     primary: { linesPerPickerShiftHour: d("picked") / (cfg.pickers * windowH), linesInWindow: d("picked"), windowHours: windowH },
@@ -456,7 +457,197 @@ function loadRuns(dir) {
   return fs.readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => readJson(path.join(dir, f)));
 }
 
-module.exports = { runArm, runMatrix, loadRuns, outName, DEFAULTS, REFERENCE, codeHash, buildArmPolicy, armParams, tuningFor };
+module.exports = { runArm, runMatrix, loadRuns, outName, DEFAULTS, REFERENCE, codeHash, buildArmPolicy, armParams, tuningFor, report, kmQuantile };
+
+
+// ------------------------------------------------------------------------------------------------ report
+// node scripts/research/run_arm.js --report <dir> [--json out.json]: tables over the runs in <dir> (normal mode),
+// paired by seed against F0 and within the matched contrasts. Intervals: seed-level percentile bootstrap,
+// B = 10000, one resample vector of seeds shared by every arm and contrast (as pilot.js).
+function lcg(seed) { let st = seed >>> 0 || 1; return () => (st = (Math.imul(st, 1664525) + 1013904223) >>> 0) / 4294967296; }
+const sdOf = (a) => { const m = mean(a); return a.length > 1 ? Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / (a.length - 1)) : 0; };
+const qi = (a, p) => { const s = a.slice().sort((x, y) => x - y); const i = (s.length - 1) * p, lo = Math.floor(i), hi = Math.ceil(i); return s[lo] + (s[hi] - s[lo]) * (i - lo); };
+// Kaplan-Meier quantile of durations with right censoring: smallest t with S(t) <= 1 - p; null if S never falls that far.
+function kmQuantile(items, p) {
+  const s = items.slice().sort((a, b) => a.d - b.d || a.c - b.c);
+  let atRisk = s.length, S = 1;
+  for (let i = 0; i < s.length;) {
+    const t = s[i].d; let ev = 0, n = 0;
+    while (i < s.length && s[i].d === t) { if (!s[i].c) ev++; n++; i++; }
+    if (ev) { S *= 1 - ev / atRisk; if (S <= 1 - p + 1e-12) return t; }
+    atRisk -= n;
+  }
+  return null;
+}
+function runSummary(r) {
+  const e = r.endpoints, w = e ? e.window : null;
+  const out = { y: r.primary.linesPerPickerShiftHour };
+  if (!e) return out;
+  const inW = (t) => t > w.start && t <= w.end;
+  const relW = e.waves.filter((x) => inW(x.t));
+  out.linesReleased = relW.reduce((n, x) => n + x.lines, 0);
+  out.wavesReleased = relW.length;
+  for (const k of ["short", "unslotted", "noPickFace", "waitingReplenish", "stockout"]) out["shortAtRelease_" + k] = relW.reduce((n, x) => n + x.short[k], 0);
+  const sw = (k) => e.flow.end.short[k] - e.flow.start.short[k];
+  out.shortsWindow = sw("short");
+  out.shortsNotAtRelease = sw("short") - out.shortAtRelease_short;
+  out.physicalPicks = r.primary.linesInWindow;
+  out.confirmed = e.confirmedInWindow;
+  out.packedUnits = e.flow.end.packedUnits - e.flow.start.packedUnits;
+  out.shippedUnits = e.flow.end.shippedUnits - e.flow.start.shippedUnits;
+  out.wipLinesStart = r.secondary.wip.start.lines; out.wipLinesEnd = r.secondary.wip.end.lines;
+  const unitsWip = (x) => Object.values(x.unitStages || {}).reduce((n, v) => n + v, 0);
+  out.wipUnitsStart = unitsWip(r.secondary.wip.start); out.wipUnitsEnd = unitsWip(r.secondary.wip.end);
+  const trips = e.trips.filter((t) => inW(t.start));
+  const tItems = trips.map((t) => ({ d: (t.end == null ? w.end : t.end) - t.start, c: t.end == null }));
+  out.tripsDispatched = trips.length; out.tripsCensored = tItems.filter((x) => x.c).length;
+  out.tripLeadMedian = kmQuantile(tItems, 0.5); out.tripLeadP90 = kmQuantile(tItems, 0.9);
+  const rep = e.replen.filter((x) => inW(x.created));
+  const rItems = rep.map((x) => ({ d: (x.done == null ? w.end : x.done) - x.created, c: x.done == null }));
+  out.replenRequests = rep.length; out.replenCensored = rItems.filter((x) => x.c).length;
+  out.replenLeadMedian = kmQuantile(rItems, 0.5); out.replenLeadP90 = kmQuantile(rItems, 0.9);
+  return out;
+}
+function stallSummary(r) {
+  const S = r.stalls; if (!S) return null;
+  const T = r.cfg.hours * 3600;
+  const one = (eps) => {
+    const pick = eps.filter((x) => /^P/.test(x.agent));
+    return { episodes: eps.length, pickerEpisodes: pick.length, distinctAgents: new Set(eps.map((x) => x.agent)).size,
+      atRiskSec: eps.reduce((n, x) => n + ((x.end == null ? T : x.end) - (x.start != null ? x.start : x.at)), 0),
+      recovered: eps.filter((x) => x.end != null).length, censored: eps.filter((x) => x.end == null).length,
+      blockerPicker: eps.filter((x) => x.blocker && /^P/.test(x.blocker)).length, blockerForklift: eps.filter((x) => x.blocker && /^FL/i.test(x.blocker)).length,
+      blockerNone: eps.filter((x) => !x.blocker).length, blockerProgressed: eps.filter((x) => x.blockerProgressed).length,
+      maxSec: eps.length ? Math.max(...eps.map((x) => (x.end == null ? T : x.end) - (x.start != null ? x.start : x.at))) : 0 };
+  };
+  return { xy: one(S.xy), watch: one(S.watch), g1: S.g1 ? { at: S.g1.at, recoveredAt: S.g1.recoveredAt } : null };
+}
+function clockSummary(runs) {
+  // runs: records of one arm. Rows: entries matched to plan visits. delta = wantT - planned (nominal, wait-free).
+  const rows = runs.flatMap((r) => (r.clock || []).map((c) => ({ ...c, offset: r.cfg.clockOffsetSec || 0 }))).filter((c) => !c.unload);
+  const bins = [["0", (n) => n === 0], ["1", (n) => n === 1], ["2", (n) => n === 2], ["3-4", (n) => n >= 3 && n <= 4], ["5+", (n) => n >= 5]];
+  const st = (a) => (a.length ? { n: a.length, bias: mean(a), sd: sdOf(a), median: qi(a, 0.5), p10: qi(a, 0.1), p90: qi(a, 0.9) } : { n: 0 });
+  const out = {};
+  for (const [name, f] of bins) {
+    const sel = rows.filter((c) => f(c.visit));
+    out[name] = { raw: st(sel.map((c) => c.want - c.planned)), netOfWaits: st(sel.map((c) => c.want - c.planned - c.upstreamWait)),
+      // against the clock the arm scored with: the nominal plan moved by the run's clockOffsetSec
+      netOfWaitsCorrected: st(sel.map((c) => c.want - c.planned - c.upstreamWait - (c.offset || 0))) };
+  }
+  const first = rows.filter((c) => c.visit === 0);
+  out.firstVisitDecomposition = { setupDiff: st(first.map((c) => c.setupDiff)), approachM: st(first.map((c) => c.approachM)),
+    residualAfterSetupDiff: st(first.map((c) => c.want - c.planned - c.upstreamWait - c.setupDiff)) };
+  return out;
+}
+function report(dir) {
+  const runs = loadRuns(dir).filter((r) => r.cfg.mode === "normal");
+  const arms = [...new Set(runs.map((r) => r.cfg.arm))];
+  const seeds = [...new Set(runs.map((r) => r.cfg.seed))].sort((a, b) => a - b);
+  const get = (arm) => seeds.map((s) => runs.find((r) => r.cfg.arm === arm && r.cfg.seed === s) || null);
+  const B = 10000, rnd = lcg(777);
+  const idx = Array.from({ length: B }, () => seeds.map(() => Math.floor(rnd() * seeds.length)));
+  const ci = (d) => { const ms = idx.map((ix) => mean(ix.map((i) => d[i]))); return [qi(ms, 0.025), qi(ms, 0.975)]; };
+  const sums = Object.fromEntries(arms.map((a) => [a, get(a).map((r) => (r ? runSummary(r) : null))]));
+  const complete = (a) => sums[a].every(Boolean);
+  const contrast = (a, b, k = "y") => {
+    if (!sums[a] || !sums[b] || !complete(a) || !complete(b)) return null;
+    const va = sums[a].map((x) => x[k]), vb = sums[b].map((x) => x[k]);
+    if (va.some((x) => x == null) || vb.some((x) => x == null)) return { mean: null, note: "undefined in some run (KM quantile not reached)" };
+    const d = va.map((x, i) => x - vb[i]);
+    const [lo, hi] = ci(d);
+    return { mean: mean(d), lo, hi, sd: sdOf(d), base: mean(vb) };
+  };
+  const out = { dir: path.relative(REPO, dir), seeds, arms, n: runs.length, primary: {}, contrasts: {}, endpoints: {}, clock: {}, stalls: {} };
+  for (const a of arms) out.primary[a] = { mean: complete(a) ? mean(sums[a].map((x) => x.y)) : null, vsF0: a === "F0" ? null : contrast(a, "F0") };
+  const C = [];
+  for (const m of ["M1f", "M2f"]) C.push([`${m}-L1E`, `${m}-L1`, "completion only"], [`${m}-L1S`, `${m}-L1`, "scans only"], [`${m}-L2`, `${m}-L1E`, "scans given completion"],
+    [`${m}-L2`, `${m}-L1S`, "completion given scans"], [`${m}-L2`, `${m}-L1`, "both"]);
+  C.push(["M2-L2", "M2-L1", "package (separately tuned)"], ["M1-L2", "M1-L1", "package (separately tuned)"]);
+  for (const [a, b, what] of C) { const c = contrast(a, b); if (c) out.contrasts[`${a} - ${b}`] = { what, ...c }; }
+  for (const m of ["M1f", "M2f"]) {
+    const L = (l) => `${m}-${l}`;
+    if ([L("L1"), L("L1E"), L("L1S"), L("L2")].every((a) => sums[a] && complete(a))) {
+      const d = seeds.map((_, i) => sums[L("L2")][i].y - sums[L("L1E")][i].y - sums[L("L1S")][i].y + sums[L("L1")][i].y);
+      const [lo, hi] = ci(d);
+      out.contrasts[`${m} interaction`] = { what: "L2 - L1E - L1S + L1", mean: mean(d), lo, hi, sd: sdOf(d) };
+    }
+  }
+  const EK = ["linesReleased", "wavesReleased", "shortAtRelease_short", "shortAtRelease_unslotted", "shortAtRelease_noPickFace", "shortAtRelease_waitingReplenish", "shortAtRelease_stockout",
+    "shortsWindow", "shortsNotAtRelease", "physicalPicks", "confirmed", "packedUnits", "shippedUnits", "wipLinesStart", "wipLinesEnd", "wipUnitsStart", "wipUnitsEnd",
+    "tripsDispatched", "tripsCensored", "tripLeadMedian", "tripLeadP90", "replenRequests", "replenCensored", "replenLeadMedian", "replenLeadP90"];
+  for (const a of arms) {
+    if (!complete(a) || sums[a][0].linesReleased === undefined) continue;
+    out.endpoints[a] = {};
+    for (const k of EK) {
+      const v = sums[a].map((x) => x[k]);
+      out.endpoints[a][k] = { mean: v.some((x) => x == null) ? null : mean(v), nullRuns: v.filter((x) => x == null).length, vsF0: a === "F0" ? null : contrast(a, "F0", k) };
+    }
+  }
+  // Release cohorts against F0, per seed: waves released by both runs (common tape index) and by one only.
+  out.cohorts = {};
+  for (const a of arms) {
+    if (a === "F0" || !complete(a) || !complete("F0")) continue;
+    const per = seeds.map((s, i) => {
+      const ra = get(a)[i], rb = get("F0")[i];
+      if (!ra.endpoints || !rb.endpoints) return null;
+      const wa = new Map(ra.endpoints.waves.map((x) => [x.idx, x])), wb = new Map(rb.endpoints.waves.map((x) => [x.idx, x]));
+      const sum = (list, k) => list.reduce((n, x) => n + x.short[k], 0);
+      const common = [...wa.keys()].filter((k) => wb.has(k));
+      const onlyA = [...wa.keys()].filter((k) => !wb.has(k)).map((k) => wa.get(k)), onlyB = [...wb.keys()].filter((k) => !wa.has(k)).map((k) => wb.get(k));
+      const row = { seed: s, commonWaves: common.length, onlyArm: onlyA.length, onlyF0: onlyB.length,
+        linesOnlyArm: onlyA.reduce((n, x) => n + x.lines, 0), linesOnlyF0: onlyB.reduce((n, x) => n + x.lines, 0) };
+      for (const k of ["short", "unslotted", "noPickFace", "waitingReplenish", "stockout"]) {
+        row[`dCommon_${k}`] = sum(common.map((c) => wa.get(c)), k) - sum(common.map((c) => wb.get(c)), k);
+        row[`dExtra_${k}`] = sum(onlyA, k) - sum(onlyB, k);
+      }
+      row.dAllRelease_short = sum([...wa.values()], "short") - sum([...wb.values()], "short");
+      row.dAll_short = (ra.endpoints.flow.end.short.short) - (rb.endpoints.flow.end.short.short);
+      return row;
+    });
+    if (per.some((x) => !x)) continue;
+    const agg = {};
+    for (const k of Object.keys(per[0]).filter((k) => k !== "seed")) { const v = per.map((x) => x[k]); const [lo, hi] = ci(v); agg[k] = { mean: mean(v), lo, hi }; }
+    out.cohorts[a] = { perSeed: per, mean: agg };
+  }
+  for (const a of arms) out.clock[a] = clockSummary(get(a).filter(Boolean));
+  for (const a of arms) {
+    const per = get(a).map((r, i) => (r ? { seed: seeds[i], y: r.primary.linesPerPickerShiftHour, ...stallSummary(r) } : null)).filter(Boolean);
+    const tot = (det, k) => per.reduce((n, x) => n + (x[det] ? x[det][k] : 0), 0);
+    const K = ["episodes", "pickerEpisodes", "atRiskSec", "recovered", "censored", "blockerPicker", "blockerForklift", "blockerNone", "blockerProgressed"];
+    out.stalls[a] = { perSeed: per, total: Object.fromEntries(["xy", "watch"].map((det) => [det, { ...Object.fromEntries(K.map((k) => [k, tot(det, k)])),
+      seedsWithEpisode: per.filter((x) => x[det] && x[det].episodes).length, maxSec: Math.max(0, ...per.map((x) => (x[det] ? x[det].maxSec : 0))),
+      distinctAgentsSum: tot(det, "distinctAgents") }])), g1Seeds: per.filter((x) => x.g1).map((x) => ({ seed: x.seed, at: x.g1.at, recoveredAt: x.g1.recoveredAt })) };
+  }
+  return out;
+}
+function printReport(o) {
+  const f = (x, d = 2) => (x == null || !Number.isFinite(x) ? "-" : x.toFixed(d));
+  const c = (x, d = 2) => (x ? `${f(x.mean, d)} [${f(x.lo, d)}, ${f(x.hi, d)}]` : "-");
+  console.log(`# ${o.dir}: ${o.n} runs, ${o.arms.length} arms, seeds ${o.seeds[0]}-${o.seeds[o.seeds.length - 1]} (${o.seeds.length})\n`);
+  console.log("| Arm | lines/picker-h | vs F0 [95% CI] | SD diff |\n|---|---|---|---|");
+  for (const a of o.arms) console.log(`| ${a} | ${f(o.primary[a].mean)} | ${c(o.primary[a].vsF0)} | ${f(o.primary[a].vsF0 && o.primary[a].vsF0.sd)} |`);
+  console.log("\n| Contrast | what | mean [95% CI] | SD |\n|---|---|---|---|");
+  for (const [k, v] of Object.entries(o.contrasts)) console.log(`| ${k} | ${v.what} | ${c(v)} | ${f(v.sd)} |`);
+  console.log("\n| Arm | position | n | raw bias s | raw SD | net-of-waits bias | net SD | net p10 / p90 | net bias vs the arm's clock |\n|---|---|---|---|---|---|---|---|---|");
+  for (const a of o.arms) for (const [pos, v] of Object.entries(o.clock[a])) {
+    if (pos === "firstVisitDecomposition") continue;
+    console.log(`| ${a} | ${pos} | ${v.raw.n} | ${f(v.raw.bias, 1)} | ${f(v.raw.sd, 1)} | ${f(v.netOfWaits.bias, 1)} | ${f(v.netOfWaits.sd, 1)} | ${f(v.netOfWaits.p10, 1)} / ${f(v.netOfWaits.p90, 1)} | ${f(v.netOfWaitsCorrected.bias, 1)} |`);
+  }
+  console.log("\n| Arm | detector | episodes (picker) | seeds | agents (sum over seeds) | time at risk s | max s | recovered / censored | blocker picker / forklift / none | blocker progressed | G1 global |\n|---|---|---|---|---|---|---|---|---|---|---|");
+  for (const a of o.arms) for (const det of ["xy", "watch"]) {
+    const t = o.stalls[a].total[det];
+    console.log(`| ${a} | ${det} | ${t.episodes} (${t.pickerEpisodes}) | ${t.seedsWithEpisode} | ${t.distinctAgentsSum} | ${f(t.atRiskSec, 0)} | ${f(t.maxSec, 0)} | ${t.recovered} / ${t.censored} | ${t.blockerPicker} / ${t.blockerForklift} / ${t.blockerNone} | ${t.blockerProgressed} | ${det === "watch" ? o.stalls[a].g1Seeds.map((g) => `${g.seed}@${f(g.at, 0)}${g.recoveredAt == null ? " unrecovered" : ""}`).join(", ") || "none" : ""} |`);
+  }
+  const EK = ["linesReleased", "shortAtRelease_short", "shortAtRelease_unslotted", "shortAtRelease_waitingReplenish", "shortAtRelease_stockout", "shortsNotAtRelease", "physicalPicks", "confirmed", "packedUnits", "shippedUnits",
+    "wipLinesStart", "wipLinesEnd", "wipUnitsEnd", "tripsCensored", "tripLeadMedian", "tripLeadP90", "replenRequests", "replenCensored", "replenLeadMedian", "replenLeadP90"];
+  console.log(`\n| Arm | ${EK.join(" | ")} |\n|---|${EK.map(() => "---").join("|")}|`);
+  for (const a of Object.keys(o.endpoints)) console.log(`| ${a} | ${EK.map((k) => (a === "F0" ? f(o.endpoints[a][k].mean, 1) : c(o.endpoints[a][k].vsF0, 1))).join(" | ")} |`);
+  console.log("\n| Arm vs F0 | common waves | only arm / only F0 | d shorts on common waves | d shorts on extra waves | of which unslotted (common / extra) | waiting replen. (common / extra) | stockout (common / extra) | d all release shorts |\n|---|---|---|---|---|---|---|---|---|");
+  for (const [a, v] of Object.entries(o.cohorts)) {
+    const m = v.mean;
+    console.log(`| ${a} | ${f(m.commonWaves.mean, 1)} | ${f(m.onlyArm.mean, 1)} / ${f(m.onlyF0.mean, 1)} | ${c(m.dCommon_short, 1)} | ${c(m.dExtra_short, 1)} | ${f(m.dCommon_unslotted.mean, 1)} / ${f(m.dExtra_unslotted.mean, 1)} | ${f(m.dCommon_waitingReplenish.mean, 1)} / ${f(m.dExtra_waitingReplenish.mean, 1)} | ${f(m.dCommon_stockout.mean, 1)} / ${f(m.dExtra_stockout.mean, 1)} | ${c(m.dAllRelease_short, 1)} |`);
+  }
+}
 
 // ------------------------------------------------------------------------------------------------ selftest
 // 1. Wrappers are passive: F0 with the entry logger and tally equals F0 without (KPIs and issued plans).
@@ -502,6 +693,11 @@ function selftest() {
 // ------------------------------------------------------------------------------------------------ main
 if (require.main === module) {
   if (flag("selftest")) selftest();
+  else if (flag("report")) {
+    const o = report(path.resolve(arg("report")));
+    if (arg("json")) fs.writeFileSync(path.resolve(arg("json")), JSON.stringify(o, null, 1));
+    printReport(o);
+  }
   else if (flag("child")) {
     const cfg = JSON.parse(arg("child"));
     const { rec } = runArm(cfg);
@@ -515,6 +711,7 @@ if (require.main === module) {
     for (const s of seeds) assertDevelopment(s, tape);
     const base = { tape, tapeDays: Number(arg("tape-days", 12)), hours: Number(arg("hours", 4)), warmupMin: Number(arg("warmup-min", 20)), pickers: Number(arg("pickers", 6)),
       strategy: arg("strategy", "RANDOM"), entries: !flag("no-entries") };
+    if (arg("clock-offset") !== undefined) base.clockOffsetSec = Number(arg("clock-offset"));
     const jobsList = [];
     for (const arm of arms) for (const mode of modes) for (const seed of seeds) jobsList.push({ ...base, arm, mode, seed });
     runMatrix(jobsList, path.resolve(arg("out", path.join(STUDY_DIR, "out", "runs"))), { jobs: Number(arg("jobs", 16)), force: flag("force") })

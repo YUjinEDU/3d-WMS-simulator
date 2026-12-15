@@ -168,16 +168,20 @@ function peerObservation(entry, level, wms) {
 // removed (self, pickerId, tripSeq, candidateId, totalDistance, stops' locId / orderId / aisleZ, visit index /
 // z / exitSide) and only the fields the predictors read (predictors.js header) kept. Peers keep the
 // observation's order. `scans` / `ended` are copied only when present, so the level still decides them.
-function predictorView(obs) {
+// clockOffsetSec moves each peer's NOMINAL timetable (planned setup, visit times, planned end) later by that
+// many seconds: the executed-clock correction of studyArms.js, applied to the plans exactly as to the focal
+// candidate. Dispatch time, scans and trip ends are WMS times and never move.
+function predictorView(obs, { clockOffsetSec = 0 } = {}) {
+  const o = clockOffsetSec;
   const stopV = (s) => ({ stopIndex: s.stopIndex, stop: { slot: { x: s.stop.slot.x, y: s.stop.slot.y } } });
   const visitV = (v) => ({ aisleId: v.aisleId, mode: v.mode, entryDir: v.entryDir, entryX: v.entryX, exitX: v.exitX,
-    arrivalTime: v.arrivalTime, insideSec: v.insideSec, plannedExitTime: v.plannedExitTime, stops: v.stops.map(stopV) });
+    arrivalTime: v.arrivalTime + o, insideSec: v.insideSec, plannedExitTime: v.plannedExitTime + o, stops: v.stops.map(stopV) });
   return deepFreeze({
     level: obs.level,
     now: obs.now,
     walkSpeed: obs.walkSpeed,
     peers: obs.peers.map((p) => {
-      const out = { dispatchTime: p.dispatchTime, plannedSetupSec: p.plannedSetupSec, plannedEndTime: p.plannedEndTime, visits: p.visits.map(visitV) };
+      const out = { dispatchTime: p.dispatchTime, plannedSetupSec: p.plannedSetupSec + o, plannedEndTime: p.plannedEndTime + o, visits: p.visits.map(visitV) };
       if ("scans" in p) out.scans = p.scans.map((x) => ({ t: x.t, stopIndex: x.stopIndex }));
       if ("ended" in p) out.ended = p.ended ? { t: p.ended.t, cancelled: Boolean(p.ended.cancelled) } : null;
       return out;
