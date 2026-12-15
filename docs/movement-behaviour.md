@@ -338,6 +338,39 @@ The clause "if the picker has no free way out, the forklift re-plans" is carried
 - The mutants "picker never gives the aisle up" and "reset() nulls the backoff handler" are both killed.
 - `test_liveness --full` adds a study block: arms random-tie and F0, built as `run_arm.js` builds them, development seeds 1001–1020.
 
+**Results** (merged with `main` 1cea0f4, `test_liveness --full --jobs=8`, 451 runs):
+
+| config | runs | failed | P-FL yields | cycle backoffs | mean lines/h |
+|---|---|---|---|---|---|
+| RANDOM 6P 4 h | 100 | 0 | 109 | 4 | 67.0 |
+| RANDOM 8P 4 h | 100 | 0 | 119 | 4 | 62.1 |
+| CLASS-BASED 6P 4 h | 100 | 0 | 101 | 13 | 64.9 |
+| CLASS-BASED 8P 4 h | 100 | 0 | 194 | 15 | 56.9 |
+| CLASS-BASED 6P 8 h | 1 | 0 | 6 | 0 | 69.0 |
+| RANDOM 8P 8 h | 10 | 0 | 25 | 1 | 61.1 |
+| study random-tie 6P 4 h | 20 | 1 | 42 | 3 | 60.0 |
+| study F0 6P 4 h | 20 | 0 | 37 | 2 | 59.6 |
+
+- **Default sweep.** 411 of 411 runs pass, with 37 backstop events: 0.09 per run.
+- **Study block.** 39 of 40 runs pass, with 5 backstop events.
+- **Throughput** in `test_congestion`, tail seeds 9173, 1, 42, 7, 3, lines per active picker-hour:
+
+  | | 6P mean | 8P mean |
+  |---|---|---|
+  | this branch | 66.1 | 58.0 |
+  | `main` 1cea0f4 | 65.2 | 58.3 |
+
+**Open item: random-tie seed 1010.** This is the one failure, G1b: P2 waits 775 s and P1 748 s from about 11458 s, reason "clear vehicle approach". It is a chain, not a cycle:
+- FL1 stands in an aisle wait for L:1 (`to_drop`, its drop point at x=-15.8).
+- P4 works at that spot in L:1 the whole time, in repeated transfers, one of them 411 s long.
+- P1, P2, P5 and P6 keep FL1's remaining route clear at the corridor crossing.
+
+The run resumes when P4 leaves at 12180 s. The watch books a picker waiting for an aisle a picker works in as occupancy, but not this transitive case (picker, then a truck waiting on the aisle, then the picker working it). Main diverges before this time, so it has no comparable chain on this seed.
+
+Two ways forward, not done here:
+- classify the chain transitively in `movementWatch`;
+- let pickers cross behind a truck that stands in an aisle wait instead of holding its whole remaining route clear.
+
 
 ### Results (step 2.5b-1, measured at the merge with `main` cebdba3; before = `main` cebdba3. The later merge of `main` 5360804, the study harness, leaves the default run byte-identical: same reference audit output)
 
