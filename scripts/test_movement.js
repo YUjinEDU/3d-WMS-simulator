@@ -528,6 +528,46 @@ console.log("table promotion and seed variation passed");
   console.log("picker yields to forklift: seed 1018 stall state resolved by the picker giving L:16 up; random-tie seed 1018 runs 1800 s without a stall passed");
 }
 
+// Two-body invariant on the refuge path (picker yielding to a forklift). CLASS-BASED 8P seed 1: P8 reverses to
+// pull in R:7 while standing aside for FL2 and walked its first pulling step diagonally towards a point off the
+// lane it walks (the refuge pivot or its way back), so the trailing trolley swung 24.5 cm / 13.8 deg at t=4663.5.
+// Every reversal up to t=4700 s must leave the trolley in place, and on the first tick after it the trolley moves
+// rigidly with the body (as the collision gate requires: < 1 cm, < 1 deg).
+{
+  const { WarehouseSim, FIXED_DT, buildHeadlessLayout } = require("../src/core/sim");
+  const data = require("../data/footwear.json");
+  const { demand, waves, skus } = require("../data/waves.json");
+  const cad = require("../data/cad_layout.json");
+  const sim = new WarehouseSim({ ...buildHeadlessLayout(data, "CLASS-BASED", cad), refs: data.refs, demand, waves, skus, pickerCount: 8,
+    packStationCount: 4, forkliftCount: 2, realism: { enabled: true, seed: 1 } });
+  const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  const last = new Map(), ref = new Map(), post = new Map();
+  let reversals = 0, refugeReversals = 0;
+  while (sim.simTime < 4700) {
+    sim.step(FIXED_DT);
+    for (const p of sim.pickers) {
+      const st = sim.traffic.motion.states.get(p.id);
+      if (!st || !st.trolley) continue;
+      const tr = { ...st.trolley };
+      if (st.rev && !ref.has(p.id) && last.has(p.id)) ref.set(p.id, { tr: last.get(p.id), refuge: Boolean(st.refuge) });
+      if (ref.has(p.id)) {
+        const r = ref.get(p.id);
+        assert(Math.hypot(tr.x - r.tr.x, tr.z - r.tr.z) < 0.01, `${p.id} t=${sim.simTime}: the trolley moved during a reversal`);
+        if (!st.rev) { ref.delete(p.id); post.set(p.id, { tr, x: p.x, z: p.z }); reversals++; if (r.refuge) refugeReversals++; }
+      } else if (post.has(p.id)) {
+        const q = post.get(p.id);
+        post.delete(p.id);
+        const d = Math.hypot(tr.x - q.tr.x - (p.x - q.x), tr.z - q.tr.z - (p.z - q.z)) * 100;
+        const h = Math.abs(wrap(tr.heading - q.tr.heading)) * 180 / Math.PI;
+        assert(d < 1 && h < 1, `${p.id} t=${sim.simTime}: first tick after a reversal moved the trolley ${d.toFixed(1)} cm / ${h.toFixed(1)} deg (${p.blockedReason})`);
+      }
+      last.set(p.id, tr);
+    }
+  }
+  assert(refugeReversals > 0, "no reversal in a forklift refuge: the refuge case did not arise");
+  console.log(`two-body invariant on the refuge path: CLASS-BASED 8P seed 1, ${reversals} reversals (${refugeReversals} in a refuge) rigid to t=4700 s passed`);
+}
+
 // Wait-cycle backstop on a forklift: a backoff the grid requests reaches the sim and the truck actually backs off
 // (it once counted the event while reset() had nulled the sim's handler).
 {

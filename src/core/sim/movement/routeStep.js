@@ -195,6 +195,14 @@ function refugeStep(grid, id, x, z, peers, dt, speed, state, racks) {
     if (!r.out) grid.claimRefuge(r.aisleId, id);
     target = r.out ? r.back : { x: r.pivotX, z: r.z };
   }
+  // Body and trolley in one aisle with the bar on its axis: walk along the axis, as a route walk in an aisle
+  // does. The refuge spot, its pivot and the way back lie off the lane the body walks (lane bias), and a
+  // diagonal step, the first one after a reversal included, would swing a pulled trolley round the body
+  // (CLASS-BASED 8P seed 1, t=4663.5: 24.5 cm / 13.8 deg).
+  const T = state.trolley;
+  const here = grid.classify(x, z);
+  if (T && !T.parked && here.kind === "aisle" && grid.classify(T.x, T.z).aisleId === here.aisleId &&
+    Math.abs(T.z - z) <= 0.01 && Math.abs(Math.sin(T.heading)) <= 0.02) target = { x: target.x, z };
   if (Math.hypot(target.x - x, target.z - z) <= 0.10) {
     grid.motion.stop(id);
     grid.recordWait(id, x, z, dt, r.truck, reason);

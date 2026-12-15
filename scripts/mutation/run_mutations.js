@@ -47,6 +47,8 @@ const suites = {
     [sim,"if (fl.holdWait && fl.routeTo && options.length === 1","if (false && fl.holdWait && fl.routeTo && options.length === 1"],
     // Picker yields to forklift (random-tie seed 1018 fixture): a picker out of the aisle must give it up.
     [grid,"leaveAisleIfOut(agentId, x, z, trolley) {","leaveAisleIfOut(agentId, x, z, trolley) { return false;"],
+    // Refuge walk keeps to the aisle axis while body and trolley share the aisle (CLASS-BASED 8P seed 1 fixture).
+    [routeStep,"Math.abs(Math.sin(T.heading)) <= 0.02) target = { x: target.x, z };","Math.abs(Math.sin(T.heading)) <= 0.02) void 0;"],
     // The 60 s backstop must reach the sim (reset() once nulled the forklift backoff handler).
     [sim,"for (const id of this.traffic.vehicleBackoffRequests.splice(0)) this.backOffForklift(id);","this.traffic.vehicleBackoffRequests.length = 0;"],
   ],
