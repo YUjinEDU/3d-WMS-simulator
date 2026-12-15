@@ -306,7 +306,11 @@ Two cases deadlocked two trucks.
 - no forklift waits on the other's reservation for 900 s;
 - no route is granted that ends in a later waiter's intent or waited aisle.
 
-The mutant "intent set ignored at grant" is killed. The mutant "no trunk re-plan for a waiter" was killed when the fixture was written. Since the picker-forklift yield rule (next section) it survives. That rule moved seed 50's trajectory, so the stand-off no longer arises. The branch still fires in about 1 in 8 four-hour runs, but on 8 such seeds the outcome with and without it is identical in 7. In the eighth (RANDOM 8P seed 8) the longest reservation wait is 29 s with it and 64 s without, with no deadlock either way. A stand-off it would have resolved is now also capped by the 60 s backstop.
+Later movement changes moved both seeds' trajectories: the picker-forklift yield rule for seed 50, the refuge axis walk for seed 77. Neither stand-off arises any more, and both mutants survived for a while. The seed runs stay as regressions, and two constructed states now carry the mutants (`test_movement`). In each, FL1 leaves L:5 eastwards and a stand-in occupant of R:5 holds it in an aisle wait at the corridor. Before FL2's parked hold is registered, FL1 has only the rest of its east-trunk path as an option.
+- **Trunk re-plan.** FL2 parks in R:5 (its home slot moved there, so it stays idle) and the occupant leaves. A parked truck is not waiting, so there is no wait cycle and the 60 s backstop cannot act; re-planning both trunks is FL1's only way out. FL1 must be home within 300 s. Without the rule it stands "route reserved by FL2" for good.
+- **Intent set.** FL1 is bound for a spot in R:8 beyond R:5, so its intent set is {L:5, R:5, R:8}. FL2 is sent deeper into R:8 while FL1 waits. FL2 must not be granted that route, and FL1 must reach its spot within 300 s. Without the rule FL2 is granted at once and parks in R:8, so FL1 waits for ever.
+
+Both mutants are killed.
 
 ### Picker against forklift: the picker yields; wait-cycle backstop
 
@@ -328,6 +332,22 @@ The wait-for detector did see this cycle. It fell to the generic branch, `backof
 The clause "if the picker has no free way out, the forklift re-plans" is carried by the backstop alone. A primary rule was tried: the truck re-plans onto a trunk clear of a picker it has asked and that is still in its way after 10 s. It fired 33–147 times per 15-run configuration, lowered throughput and failed 4 of 61 default runs, so it was dropped.
 
 **What the backstop still meets** (default sweep, 5 events in 61 runs). Every event is the same class. A truck is stopped by the motion kernel's strip around a picker that is already standing aside for it, in a refuge or on the clear stretch. The picker's clearance geometry and the truck's stop strip disagree by a few centimetres, for example a truck that has to pivot beside a refuge chosen for a straight pass. In each case one forklift backoff ended the cycle and the run went on.
+
+**Two-body invariant on the refuge path.** The collision gate requires a reversal to leave the trolley in place, and the first tick after it to move the trolley rigidly with the body. It failed once after the yield rule (CLASS-BASED 8P seed 1, P8 at t=4663.5: 24.5 cm / 13.8 deg). P8 reversed to pull in R:7 while standing aside for FL2. Its first pulling step then went diagonally towards a refuge point off the lane the body walks (lane bias, about 7 cm), and the trailing trolley swung round the body. The route walk keeps its in-aisle goals on the axis; the refuge walk did not.
+
+Rule (`refugeStep`): with body and trolley in one aisle and the bar on its axis, the refuge walk steers along the axis while more than `AXIS_FINISH` = 0.2 m of axis distance is left, then steps to the point itself. Arrival is judged on the point, not on the axis projection. Because a reversal needs `REVERSE_MIN_DX` = 0.35 m ahead, the first step after any reversal is on the axis. A first version clamped the target itself. That stranded P2 3 cm from a way-back point inside the mouth of L:12, short of the 0.10 m arrival distance, and stalled CLASS-BASED 8P seed 8.
+
+`test_movement` checks every reversal on seed 1 up to 4700 s. The mutant "refuge walk off the axis" is killed.
+
+Measured after this rule (from `main` e3a96a7, `test_liveness --full --jobs=8`):
+- **Sweep.** 451 of 451 runs pass: default 411 with 35 backstop events, study block 40 with 3. Random-tie seed 1010's chain (open item below) no longer arises on the new trajectory. It is not fixed by a rule.
+- **Collision gate.** 8 of 8 runs, every reversal 0 cm / 0 deg.
+- **Throughput** in `test_congestion`, tail seeds:
+
+  | | 6P mean | 8P mean |
+  |---|---|---|
+  | after this rule | 65.5 | 57.2 |
+  | before | 66.1 | 58.0 |
 
 **Bug found on the way.** `TrafficGrid.reset()` nulled the sim's backoff handler, so until it was fixed a forklift backstop event was counted but did not act. The grid now queues the request as plain data (`vehicleBackoffRequests`), and the sim drains it right after detection. A cloned sim therefore holds no closure over the original (the fork oracle's function whitelist is unchanged).
 

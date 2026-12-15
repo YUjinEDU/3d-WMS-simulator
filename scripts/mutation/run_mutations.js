@@ -41,12 +41,14 @@ const suites = {
     [movement,"if (b.offRoute && !a.inStaging) continue;","if (false) continue;"],
     [movement,"if (loadA !== loadB) return loadB > loadA;","if (false) return loadB > loadA;"],
     ["sim/movement/rackClearance","const RACK_CLEARANCE_ENABLED = true;","const RACK_CLEARANCE_ENABLED = false;"],
-    // Forklift aisle-wait intent set ignored at grant (RANDOM 8P seed 77 fixture), and no trunk re-plan for a
-    // waiter refused by a standing forklift (CLASS-BASED 8P seed 50 fixture), step 2.5b-1.
+    // Forklift aisle-wait intent set ignored at grant, and no trunk re-plan for a waiter refused by a standing
+    // forklift (constructed fixtures in test_movement; seeds 77 and 50 no longer reach either stand-off).
     [sim,"if (o.intentAisles.size && !(","if (false && o.intentAisles.size && !("],
     [sim,"if (fl.holdWait && fl.routeTo && options.length === 1","if (false && fl.holdWait && fl.routeTo && options.length === 1"],
     // Picker yields to forklift (random-tie seed 1018 fixture): a picker out of the aisle must give it up.
     [grid,"leaveAisleIfOut(agentId, x, z, trolley) {","leaveAisleIfOut(agentId, x, z, trolley) { return false;"],
+    // Refuge walk keeps to the aisle axis while body and trolley share the aisle (CLASS-BASED 8P seed 1 fixture).
+    [routeStep,"? { x: target.x, z } : target;","? target : target;"],
     // The 60 s backstop must reach the sim (reset() once nulled the forklift backoff handler).
     [sim,"for (const id of this.traffic.vehicleBackoffRequests.splice(0)) this.backOffForklift(id);","this.traffic.vehicleBackoffRequests.length = 0;"],
   ],
