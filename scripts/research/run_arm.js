@@ -230,10 +230,28 @@ function runArm(cfgIn, hooks = {}) {
 // ------------------------------------------------------------------------------------------------ matrix
 function outName(c) { return `${c.arm}__${c.mode || "normal"}__${c.tape}__s${c.seed}.json`; }
 
-async function runMatrix(jobsList, outDir, { jobs = 16, force = false, extra = {}, quiet = false } = {}) {
+// Cached records are reused only when their provenance manifest matches (scripts/research/provenance.js); a record
+// whose manifest is missing or differs is refused with the file names (rerun with force to overwrite it). Every job
+// is checked against the role the matrix was started with (`role`, or the role of its seeds, which must be one).
+async function runMatrix(jobsList, outDir, { jobs = 16, force = false, extra = {}, quiet = false, role = null } = {}) {
+  const prov = require("./provenance");
   const fileOf = (j) => path.join(j.outDir || outDir, outName(j)); // a job may name its own directory
+  const roles = new Set(jobsList.map((j) => prov.assertJobRole({ ...extra, ...j }, role)));
+  if (roles.size > 1) throw new Error(`runMatrix: one role per matrix, got ${[...roles].join(", ")}`);
+  const mRole = [...roles][0];
+  const expOf = (j) => prov.expected({ ...extra, ...j }, { role: mRole });
   for (const d of new Set(jobsList.map((j) => j.outDir || outDir))) fs.mkdirSync(d, { recursive: true });
-  const queue = jobsList.filter((j) => force || !fs.existsSync(fileOf(j)));
+  const refused = [];
+  const queue = jobsList.filter((j) => {
+    if (force) return true;
+    const c = prov.check(fileOf(j), expOf(j));
+    if (c.ok) return false;
+    if (c.reason !== "missing output") refused.push(`${path.relative(REPO, fileOf(j))}: ${c.reason}${c.fields.length ? " (" + c.fields.join(", ") + ")" : ""}`);
+    return true;
+  });
+  if (refused.length) throw new Error(`runMatrix: ${refused.length} cached record(s) refused (pass force to rerun over them):
+  ${refused.slice(0, 20).join("
+  ")}`);
   const total = queue.length;
   let done = 0, failed = 0;
   const t0 = Date.now();
@@ -244,7 +262,9 @@ async function runMatrix(jobsList, outDir, { jobs = 16, force = false, extra = {
       if (!job) { if (done + failed === total) resolve(); return; }
       const child = fork(__filename, ["--child", JSON.stringify({ ...extra, ...job }), "--out", fileOf(job)], { stdio: ["ignore", "ignore", "inherit", "ipc"] });
       child.on("exit", (code) => {
-        if (code === 0) done++; else { failed++; console.error("FAILED", JSON.stringify(job)); }
+        let ok = code === 0;
+        if (ok) { try { prov.seal(fileOf(job), expOf(job)); } catch (e) { ok = false; console.error(String(e.message || e)); } }
+        if (ok) done++; else { failed++; console.error("FAILED", JSON.stringify(job)); }
         if (!quiet && ((done + failed) % 16 === 0 || done + failed === total)) console.log(`${done + failed}/${total} runs (${failed} failed) in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
         next();
       });
