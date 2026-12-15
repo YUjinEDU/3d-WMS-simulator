@@ -74,6 +74,14 @@ const FORKLIFT_CLEAR_AFTER = 1.0;
 const FORKLIFT_DRIVE = new Set(["to_pickup", "to_drop", "to_charger", "to_home"]);
 const { unitLedger } = require("./unitLedger");
 
+// Policy-owned draws (stepDispatch): an isolated, event-keyed stream under the "policy." namespace. The
+// legacy stream mode has a single shared generator, so a policy draw there would move every other draw.
+function policyDraw(streams, name, pickerId, tripKey) {
+  if (typeof name !== "string" || !/^[a-z][\w.-]*$/i.test(name)) throw new Error(`policy draw needs a stream name, got ${name}`);
+  if (streams.mode !== "isolated") throw new Error("a policy draw needs isolated random streams (rngMode isolated)");
+  return streams.event("policy." + name, pickerId, tripKey)();
+}
+
 class WarehouseSim {
   constructor({
     locs,
@@ -1401,6 +1409,10 @@ class WarehouseSim {
         batch: views.batch,
         now: this.simTime,
         planning: this.planning,
+        // A policy's own random draw: draw(name) -> [0, 1) from the named stream "policy.<name>" keyed by
+        // picker and trip. Created only when called, so a policy that never draws registers no stream and
+        // the default run is unchanged; never one of the simulator's streams.
+        draw: (name) => policyDraw(this.streams, name, p.id, tripKey),
       });
       if (!Number.isInteger(choice) || choice < 0 || choice >= candidates.length) {
         throw new Error(`dispatch policy ${policy.name} returned ${choice} for ${candidates.length} candidates`);

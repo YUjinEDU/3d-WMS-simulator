@@ -108,9 +108,9 @@ const suites = {
     [sim,"!this.dispatchFlags().freezePlan && ",""],
     [sim,"picker: Object.freeze({ id: p.id, index: p.index }),","picker: Object.freeze({ id: p.id, index: p.index, waypoints: p.waypoints }),"],
   ],
-  // Observation levels: L1 must not carry the WMS scan records.
+  // Observation levels: L1 must not carry the WMS scan records or trip ends.
   test_observation_leak: [
-    ["sim/planning/observe",'if (level !== "L1") peer.scans = ',"peer.scans = "],
+    ["sim/planning/observe",'if (level !== "L1") {',"{"],
   ],
   // RNG streams (stage 2). A converted site put back on the one shared stream must move an unrelated
   // consumer's sequence; a pick-time draw that loses its task key must stop matching across runs.
