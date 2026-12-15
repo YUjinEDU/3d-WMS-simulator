@@ -148,6 +148,18 @@ function tripEndOf(entry, batchEndTimes) {
   return e ? { t: e.t, cancelled: Boolean(e.cancelled) } : null;
 }
 
+// One peer as a level observes it: the allow-listed copy of a registry entry ({ plan, taskIds, batchId }),
+// plus at L2 its scan records and trip end from the WMS records ({ confirmTimes, batchEndTimes }).
+function peerObservation(entry, level, wms) {
+  const peer = peerPlanView(entry.plan);
+  peer.visits = copyVisits(entry.plan, peer.stops);
+  if (level !== "L1") {
+    peer.scans = scanRecordsOf(entry, wms.confirmTimes);
+    peer.ended = tripEndOf(entry, wms.batchEndTimes);
+  }
+  return peer;
+}
+
 function observe(sim, level, focalPickerId) {
   if (!LEVELS.includes(level)) throw new Error(`unknown observation level ${level}`);
   const now = sim.simTime;
@@ -164,14 +176,7 @@ function observe(sim, level, focalPickerId) {
     if (id === focalPickerId) continue;
     const list = sim.issuedPlans.get(id);
     if (!list || !list.length) continue;
-    const entry = list[list.length - 1];
-    const peer = peerPlanView(entry.plan);
-    peer.visits = copyVisits(entry.plan, peer.stops);
-    if (level !== "L1") {
-      peer.scans = scanRecordsOf(entry, sim.wms.confirmTimes);
-      peer.ended = tripEndOf(entry, sim.wms.batchEndTimes);
-    }
-    obs.peers.push(peer);
+    obs.peers.push(peerObservation(list[list.length - 1], level, sim.wms));
   }
   if (level === "privileged") obs.privileged = privilegedState(sim, focalPickerId);
   return obs;
@@ -193,5 +198,5 @@ function privilegedState(sim, focalPickerId) {
 
 module.exports = {
   LEVELS, deepFreeze, stopView, candidateViews, nominalPlanning, nominalSetupSec, makeIssuedPlan,
-  scanRecordsOf, tripEndOf, observe,
+  scanRecordsOf, tripEndOf, peerObservation, observe,
 };

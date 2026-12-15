@@ -108,9 +108,15 @@ const suites = {
     [sim,"!this.dispatchFlags().freezePlan && ",""],
     [sim,"picker: Object.freeze({ id: p.id, index: p.index }),","picker: Object.freeze({ id: p.id, index: p.index, waypoints: p.waypoints }),"],
   ],
-  // Observation levels: L1 must not carry the WMS scan records or trip ends.
+  // Observation levels: L1 must not carry the WMS scan records or trip ends; shuffled must never score the
+  // true peer plans.
   test_observation_leak: [
     ["sim/planning/observe",'if (level !== "L1") {',"{"],
+    ["sim/planning/studyArms","waitObs = s.swapped;","waitObs = observation;"],
+  ],
+  // Study-1 constructed cases: random-tie must never issue a strictly longer candidate.
+  test_study_cases: [
+    ["sim/planning/studyArms","if (c.totalDistance <= minDist + DIST_TIE_M) shortest.push(i);","shortest.push(i);"],
   ],
   // RNG streams (stage 2). A converted site put back on the one shared stream must move an unrelated
   // consumer's sequence; a pick-time draw that loses its task key must stop matching across runs.
