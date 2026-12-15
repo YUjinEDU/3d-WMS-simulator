@@ -258,6 +258,6 @@ function selftest() {
   console.log(`analysis selftest: PASS (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
 }
 
-module.exports = { sfc32, gauss, mean, sd, quant, zq, tq, tcdf, phi, groupsOf, blockMeanEstimate, bootstrap, holm, family, varianceComponents, power, powerBootstrap, seedsPerBlock, simulateFamily, coverage };
+module.exports = { selftest, sfc32, gauss, mean, sd, quant, zq, tq, tcdf, phi, groupsOf, blockMeanEstimate, bootstrap, holm, family, varianceComponents, power, powerBootstrap, seedsPerBlock, simulateFamily, coverage };
 
 if (require.main === module && process.argv.includes("--selftest")) selftest();

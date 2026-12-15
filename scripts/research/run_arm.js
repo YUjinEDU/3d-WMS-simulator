@@ -249,9 +249,7 @@ async function runMatrix(jobsList, outDir, { jobs = 16, force = false, extra = {
     if (c.reason !== "missing output") refused.push(`${path.relative(REPO, fileOf(j))}: ${c.reason}${c.fields.length ? " (" + c.fields.join(", ") + ")" : ""}`);
     return true;
   });
-  if (refused.length) throw new Error(`runMatrix: ${refused.length} cached record(s) refused (pass force to rerun over them):
-  ${refused.slice(0, 20).join("
-  ")}`);
+  if (refused.length) throw new Error(`runMatrix: ${refused.length} cached record(s) refused (pass force to rerun over them):\n  ${refused.slice(0, 20).join("\n  ")}`);
   const total = queue.length;
   let done = 0, failed = 0;
   const t0 = Date.now();
