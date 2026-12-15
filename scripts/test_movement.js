@@ -651,6 +651,87 @@ console.log("table promotion and seed variation passed");
   console.log(`two-body invariant on the refuge path: CLASS-BASED 8P seed 1, ${reversals} reversals (${refugeReversals} in a refuge) rigid to t=4700 s passed`);
 }
 
+// Forklift against forklift. Study arm F0, development unit seed 11035 (train tape block, as scripts/research/pilot.js
+// runs it), before the end-stand rule: FL2 stood in an aisle wait at (1.82, 17.34) to drop in L:15 (intent set
+// {L:15}); at t=1375 FL1 was granted a drop in L:16 because L:16 is not in that set, and lifted at (-16.86, 24.71),
+// where its body sits in FL2's drop turn disc. Then FL2's route was refused by FL1's stand and FL1's next route
+// (to L:14) by FL2's hold: a permanent forklift cycle, G1 from 2350 s, 161 back-offs of the 60 s backstop.
+// The rule (driveForklift, grant loop): a route granted past a waiting truck must end with its end stand
+// (footprint and end turn) clear of the waiter's whole remaining route shape, end turn included. Checked here on
+// every grant against a waiting truck the grant does not take priority over, and the run must need no back-off.
+{
+  const { FIXED_DT } = require("../src/core/sim");
+  const { routeShape, shapesConflict, worldHeading } = require("../src/core/sim/movement/forkliftTraffic");
+  const RA = require("./research/run_arm");
+  const { buildSim } = require("./research/log_entries");
+  const acfg = { ...RA.DEFAULTS, arm: "F0", seed: 11035, tape: "train" };
+  const built = RA.buildArmPolicy(acfg, {});
+  const sim = buildSim({ strategy: acfg.strategy, pickers: acfg.pickers, seed: acfg.seed, hours: acfg.hours, realism: true,
+    forklifts: acfg.forklifts, packers: acfg.packers, tape: acfg.tape, tapeDays: acfg.tapeDays }, null,
+  { realism: built.realism, dispatchPolicy: built.policy }).sim;
+  const pivotOf = (f) => !f.retreat && (f.phase === "to_drop" || f.phase === "to_home" || f.phase === "to_charger");
+  const granted = new Map(sim.forklifts.map((f) => [f.id, f.routeGranted]));
+  let checked = 0, mutual = null;
+  while (sim.simTime < 2400) {
+    const before = new Map(sim.forklifts.map((f) => [f.id, { wait: f.intentAisles.size ? f.waitSince : null, x: f.x, z: f.z, h: worldHeading(f), path: f.path, idx: f.pathIdx, pivot: pivotOf(f) }]));
+    sim.step(FIXED_DT);
+    for (const fl of sim.forklifts) {
+      const was = granted.get(fl.id);
+      granted.set(fl.id, fl.routeGranted);
+      if (was || !fl.routeGranted) continue;
+      for (const o of sim.forklifts) {
+        const ob = before.get(o.id);
+        if (o === fl || ob.wait === null) continue;
+        if (fl.waitSince !== null && fl.waitSince < ob.wait) continue; // the earlier waiter keeps its priority
+        const end = fl.path[fl.path.length - 1], prev = fl.path.length > 1 ? fl.path[fl.path.length - 2] : fl;
+        const stand = routeShape(end.x, end.z, Math.atan2(end.z - prev.z, end.x - prev.x), [], 0, pivotOf(fl));
+        checked++;
+        assert(!shapesConflict(stand, routeShape(ob.x, ob.z, ob.h, ob.path, ob.idx, ob.pivot)),
+          `F0 seed 11035 t=${sim.simTime}: ${fl.id} granted a route ending at (${end.x.toFixed(2)}, ${end.z.toFixed(2)}) in the way of waiting ${o.id}'s route`);
+      }
+    }
+    const [a, b] = sim.forklifts;
+    const both = a.isBlocked && b.isBlocked && /route reserved by/.test(a.blockedReason || "") && /route reserved by/.test(b.blockedReason || "");
+    mutual = both ? (mutual ?? sim.simTime) : null;
+    assert(mutual === null || sim.simTime - mutual < 60, `F0 seed 11035: FL1 and FL2 each refused by the other's route since t=${mutual}`);
+  }
+  // With the rule FL1 is refused at t=1375.25 and granted only once FL2 has left its wait, so no grant may arise
+  // here at all; without it FL1's grant at t=1375.25 fails the check above (test_movement mutant).
+  assert.equal(sim.traffic.vehicleCycleBackoffs, 0, "F0 seed 11035: a forklift cycle was left to the 60 s backstop");
+  console.log(`end stand clear of the waiter: F0 dev seed 11035, ${checked} grants past a waiting forklift (all clear of its route), no back-off to t=2400 s passed`);
+}
+
+// Backstop against a forklift-forklift cycle: the backed-off truck retreats (it does not stand and ask for the same
+// route from the same place). Pushed by hand on a truck driving to its stop with a trail: it drives back to a trail
+// point at least 3 m away (or home) at once, then re-plans its job route and still arrives at its job stop.
+{
+  const { WarehouseSim, FIXED_DT, buildHeadlessLayout } = require("../src/core/sim");
+  const data = require("../data/footwear.json");
+  const { demand, waves, skus } = require("../data/waves.json");
+  const cad = require("../data/cad_layout.json");
+  const sim = new WarehouseSim({ ...buildHeadlessLayout(data, "RANDOM", cad), refs: data.refs, demand, waves, skus, pickerCount: 6,
+    packStationCount: 4, forkliftCount: 2, realism: { enabled: true, seed: 1 } });
+  const far = (f) => (f.trail || []).some((q) => Math.hypot(q.x - f.x, q.z - f.z) >= 3);
+  const ready = (f) => f.routeTo && f.routeGranted && f.phase.startsWith("to_") && f.pathIdx >= 1 && f.path.length - f.pathIdx >= 1 && far(f);
+  while (!sim.forklifts.some(ready)) { sim.step(FIXED_DT); assert(sim.simTime < 7200, "retreat fixture: no forklift with a trail on its way"); }
+  const fl = sim.forklifts.find(ready), other = sim.forklifts.find((f) => f !== fl);
+  const job = { ...fl.routeTo }, phase = fl.phase;
+  sim.traffic.vehicleBackoffRequests.push({ id: fl.id, others: [other.id] });
+  sim.step(FIXED_DT);
+  assert(fl.retreat && !fl.backoffUntil, `retreat: ${fl.id} stood instead of retreating`);
+  assert.deepEqual(fl.retreat.resume, job, "retreat: the job stop to resume is not the one it was driving to");
+  const to = { ...fl.routeTo };
+  assert(Math.hypot(to.x - job.x, to.z - job.z) > 1e-6, "retreat: the retreat target is the job stop");
+  let t0 = sim.simTime;
+  while (fl.retreat) { sim.step(FIXED_DT); assert(sim.simTime - t0 < 300, `retreat: ${fl.id} did not reach its retreat point (${fl.blockedReason})`); }
+  assert(Math.hypot(fl.x - to.x, fl.z - to.z) < 1, `retreat: ${fl.id} left the retreat at (${fl.x.toFixed(2)}, ${fl.z.toFixed(2)}), not at its point`);
+  assert.equal(fl.phase, phase, "retreat: reaching the retreat point counted as the job's arrival");
+  assert.deepEqual(fl.routeTo, job, "retreat: the job route was not planned again from the retreat point");
+  t0 = sim.simTime;
+  while (fl.phase === phase) { sim.step(FIXED_DT); assert(sim.simTime - t0 < 600, `retreat: ${fl.id} did not reach its job stop after the retreat (${fl.blockedReason})`); }
+  console.log(`forklift-cycle backstop: ${fl.id} retreats to (${to.x.toFixed(1)}, ${to.z.toFixed(1)}) and resumes its ${phase} passed`);
+}
+
 // Wait-cycle backstop on a forklift: a backoff the grid requests reaches the sim and the truck actually backs off
 // (it once counted the event while reset() had nulled the sim's handler).
 {

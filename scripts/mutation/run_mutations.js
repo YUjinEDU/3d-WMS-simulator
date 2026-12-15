@@ -51,6 +51,11 @@ const suites = {
     [routeStep,"? { x: target.x, z } : target;","? target : target;"],
     // The 60 s backstop must reach the sim (reset() once nulled the forklift backoff handler).
     [sim,"for (const r of this.traffic.vehicleBackoffRequests.splice(0)) this.backOffForklift(r.id, r.others);","this.traffic.vehicleBackoffRequests.length = 0;"],
+    // End stand of a grant past a waiting forklift kept clear of the waiter's route (F0 dev seed 11035 fixture).
+    [sim,"if (!res && end) {","if (false) {"],
+    // A forklift backed off in a forklift cycle retreats, and resumes its job from the retreat point (retreat fixture).
+    [sim,"if (others.length && this.retreatForklift(fl)) return;","if (false) return;"],
+    [sim,"this.setForkliftRoute(fl, r.resume.x, r.resume.z);",""],
   ],
   test_inventory: [
     [inv,"caseCapacity = 28","caseCapacity = 29"],

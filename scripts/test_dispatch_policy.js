@@ -49,9 +49,13 @@ try { cad = require("../data/cad_layout.json"); } catch (e) { /* optional */ }
 // Re-pinned for the refuge walk along the aisle axis (two-body invariant on the yield path, collision gate):
 // refuge trajectories change, and through them the KPIs slightly (seed 9173: 1434 -> 1435 lines picked; seed 1:
 // 1334 -> 1335). Previous pins: 9173 73b25b73...f72ee8, 1 83413b69...6fde78.
+// Re-pinned for the forklift end-stand rule and the forklift-cycle retreat: the JSON gains traffic.forkliftRetreats
+// and traffic.maxBackoffStreak (0 and 0 for both seeds). Seed 9173 is otherwise identical to 3bd287c; seed 1 changes
+// because the end-stand rule refuses a forklift grant past a waiting truck (no back-off, no retreat in either run;
+// seed 1: 1335 -> 1362 lines picked). Previous pins: 9173 1de4bb20...359158, 1 e211a938...f5ed5e8.
 const PINNED = {
-  9173: "1de4bb2011342d7bdd2046d67431c2f5feb910384e74369ba690f7fd11359158",
-  1: "e211a9386f9aeef72bfb89b38a937fb1c283448013ffc8d13c099587f98ed5e8",
+  9173: "4a9637969cc3d698ec1b2ac6dab3791e0e70374c00e855702eaf8b805032ca4d",
+  1: "c1c4c2d2f98f707d072f042e4c100923e26d245d8a85e76197f96fb2749f52dd",
 };
 
 const layouts = {};
