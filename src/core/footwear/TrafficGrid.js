@@ -25,6 +25,9 @@ const CELL_SIZE = 1.5;
 const CORRIDOR_HALF_W = 1.15;
 const CORRIDOR_USABLE_HALF_W = CORRIDOR_HALF_W - 0.28; // 0.87 m usable half-width (half-width minus body radius)
 const AISLE_Z_TOL = 0.78;
+// A back-off of the same cycle within this long of the previous one continues its streak (two cycle periods
+// plus the 20 s stand and margin).
+const BACKOFF_STREAK_GAP = 180;
 const VEHICLE_CYCLE_SECONDS = 60; // a wait-for cycle with a forklift this old is broken by its newest member
 const PERSONAL_RADIUS = 0.55;
 const MIN_SEPARATION = 1.18;
@@ -125,7 +128,11 @@ class TrafficGrid {
     // Forklifts the backstop backs off this tick, drained by the sim right after detection (WarehouseSim
     // .backOffForklift). Plain data, not a callback: a cloned sim (scripts/research/sim_clone.js) must not hold a
     // closure over the original.
-    this.vehicleBackoffRequests = [];
+    this.vehicleBackoffRequests = []; // { id, others: the other forklifts in the cycle }
+    // Back-offs of one cycle (sorted member ids) repeated within BACKOFF_STREAK_GAP of the last: a backstop that
+    // has to fire again and again for the same members is not resolving it (liveness watch, test_liveness).
+    this._backoffStreaks = new Map();
+    this.maxBackoffStreak = 0;
     this._blockedCount = 0;
     this._stagingCacheTables = null;
     this._stagingCacheLen = -1;
@@ -986,8 +993,12 @@ class TrafficGrid {
     this._vehicleCycles.set(key, c);
     if (this.now - c.since < VEHICLE_CYCLE_SECONDS) return false;
     const last = [...cycle].sort((a, b) => (this.waitState.get(a).blockedFor - this.waitState.get(b).blockedFor) || (a < b ? 1 : -1))[0];
+    const prev = this._backoffStreaks.get(key);
+    const n = prev && this.now - prev.at <= BACKOFF_STREAK_GAP ? prev.n + 1 : 1;
+    this._backoffStreaks.set(key, { n, at: this.now });
+    this.maxBackoffStreak = Math.max(this.maxBackoffStreak, n);
     if (isVehicleId(last)) {
-      this.vehicleBackoffRequests.push(last);
+      this.vehicleBackoffRequests.push({ id: last, others: cycle.filter((id) => id !== last && isVehicleId(id)) });
     } else {
       const w = this.waitState.get(last), st = this.motion.state(last);
       this.leaveAisleIfOut(last, w.x, w.z, st.trolley);

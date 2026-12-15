@@ -50,7 +50,15 @@ const suites = {
     // Refuge walk keeps to the aisle axis while body and trolley share the aisle (CLASS-BASED 8P seed 1 fixture).
     [routeStep,"? { x: target.x, z } : target;","? target : target;"],
     // The 60 s backstop must reach the sim (reset() once nulled the forklift backoff handler).
-    [sim,"for (const id of this.traffic.vehicleBackoffRequests.splice(0)) this.backOffForklift(id);","this.traffic.vehicleBackoffRequests.length = 0;"],
+    [sim,"for (const r of this.traffic.vehicleBackoffRequests.splice(0)) this.backOffForklift(r.id, r.others);","this.traffic.vehicleBackoffRequests.length = 0;"],
+    // End stand of a grant past a waiting forklift kept clear of the waiter's route (F0 dev seed 11035 fixture).
+    [sim,"if (!res && end) {","if (false) {"],
+    // A forklift backed off in a forklift cycle retreats, and resumes its job from the retreat point (retreat fixture).
+    [sim,"if (others.length && this.retreatForklift(fl)) return;","if (false) return;"],
+    [sim,"this.setForkliftRoute(fl, r.resume.x, r.resume.z);",""],
+    // A second back-off during a retreat keeps the job stop (new retreat, and the 20 s stand).
+    [sim,"fl.retreat ? { ...fl.retreat.resume } : { x: fl.routeTo.x","false ? { ...fl.retreat.resume } : { x: fl.routeTo.x"],
+    [sim,"if (fl.retreat) { fl.routeTo = { ...fl.retreat.resume }; fl.retreat = null; }",""],
   ],
   test_inventory: [
     [inv,"caseCapacity = 28","caseCapacity = 29"],

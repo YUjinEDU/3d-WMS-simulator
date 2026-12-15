@@ -297,6 +297,7 @@ Two cases deadlocked two trucks.
 
 - **Intent set.** While forklift A stands in an aisle wait it keeps `intentAisles`: the aisles the rest of its path enters, computed when it shrinks its hold, cleared when it is granted a route again or given a new one.
 - **Grant check.** Forklift B is not granted a route whose **end point** lies in an aisle of A's intent set or in the aisle A waits for. A route that only **passes through** such an aisle is allowed. It is reserved whole against A's hold (`reserveVehicleRoute`), and the existing rule already refuses entering the aisle A waits for, so B completes and leaves without stopping in A's way.
+- **End stand.** Nor is B granted a route whose **end stand** conflicts with A's whole remaining route: B's end footprint, plus its turn in place for a lift or a park, against A's route shape from where it stands, A's own end turn included (`shapesConflict`). Aisle ids alone miss a stand in the next row whose turn disc reaches into A's aisle.
 - **Tie-break.** When both trucks wait, the one that began its wait earlier (`waitSince`, then the lower index) ignores the later waiter's intent set. Two waiters therefore never refuse each other on intent.
 - **Who reads it.** Only the forklift grant reads `intentAisles`. Pickers, `forkliftBound` and dispatch do not.
 
@@ -312,6 +313,36 @@ Later movement changes moved both seeds' trajectories: the picker-forklift yield
 
 Both mutants are killed.
 
+**Study F0 seed 11035 case (end stand).** This is a development unit of the study registry (train tape block, RANDOM 6P, 4 h). The run reached 3.0 lines per picker-hour, with G1 from 2350 s that never recovered and 161 backstop events.
+- At t=1371 FL2 stood in an aisle wait at (1.82, 17.34) to drop in L:15; its intent set was {L:15}.
+- At t=1375.25 FL1 was granted a drop in L:16, because L:16 is not in that set. It lifted at (-16.86, 24.71), where its body lies in FL2's drop turn disc.
+- FL2's route was then refused by FL1's stand. FL1's next route, a pickup in L:14, was refused by FL2's hold on both trunks. Neither truck could move, and every picker waited on FL2.
+
+The end-stand check above refuses FL1 at t=1375.25. The `test_movement` fixture runs this unit to t=2400 s and checks three things:
+- every grant past a waiting truck that does not take priority over it has its end stand clear of the waiter's route;
+- the two trucks never refuse each other's routes for 60 s;
+- no back-off is needed.
+
+The mutant that drops the check is killed. With the check, the run makes 1122 lines in the window and has no backstop event.
+
+**Results** (end-stand rule and retreat; branch YUjinEDU/fl-fl-cycle against main 3bd287c):
+- **Full liveness sweep:** 528 of 528 runs pass. This includes the new study block: 117 runs, the 39 dev units × F0, M1-L1 and M2-L1.
+- **Seed 11035:** F0 goes from 3.0 to 51.0 lines per picker shift-hour on the study metric (`run_arm`, 1122 lines in the window), with no back-off.
+- **Back-offs on the study dev units, main → branch:**
+  - F0: 166 (161 of them in seed 11035) → 6;
+  - M1-L1: 15 → 14;
+  - M2-L1: 11 → 9.
+- **Streaks:** the longest back-off streak anywhere is 2. One retreat fired in the whole sweep, at CLASS-BASED 8P seed 48.
+- **Collision gate:** passed.
+- **Mutants:** `test_movement` kills 28 of 28.
+- **Tail seeds** (`test_congestion`, seeds 9173, 1, 42, 7 and 3), main → branch:
+  - 6P: 65.5 → 65.7;
+  - 8P: 57.2 → 57.3.
+
+**Open:** the seed-11035 fixture checks 0 grants on the fixed code. It bites only while the seed still reaches the t=1375.25 state, and seed fixtures have drifted here before. A constructed state, like the intent fixture, would hold the rule independently of trajectories.
+
+**Open:** `waitSince` is cleared each time a waiter re-reserves the rest of its path and set again at its next lock wait. A truck waiting across several ticks therefore carries a fresh stamp, and the earlier-waiter tie-break compares recent times. This was not changed here.
+
 ### Picker against forklift: the picker yields; wait-cycle backstop
 
 **Case.** Study arm random-tie, seed 1018, training tape (`scripts/research/run_arm.js`), 57 lines in the window with a permanent stall:
@@ -325,9 +356,20 @@ The wait-for detector did see this cycle. It fell to the generic branch, `backof
 1. A picker standing aside for a truck whose body and trolley are both outside the aisle it is tracked in gives that aisle up: it leaves `aisle.pickers` and releases its cells. The truck may then enter, and the picker queues to come back in (rule F).
 2. In a wait-for cycle of pickers and forklifts, the picker yields. One that has left the aisle releases it as in 1. Otherwise it is asked to clear the truck's way (`requestClear`: a refuge or the clear stretch, as for a truck working its aisle) and then resumes its route. It is never the generic backoff.
 3. **Backstop.** A wait-for cycle that includes a forklift and has stood for `VEHICLE_CYCLE_SECONDS` = 60 s is broken by the member that joined it last: the one with the shortest current wait, ties to the higher ID.
-   - A forklift drops its aisle wait, its route reservation and its intent set. It stands for `FORKLIFT_BACKOFF_SECONDS` = 20 s holding only its footprint, then plans its route again.
+   - A forklift drops its aisle wait, its route reservation and its intent set.
+     - **In a cycle with another forklift it retreats** (`retreatForklift`). It does not ask for the same route again from the same place, which only meets the same refusal (161 times on study F0 seed 11035).
+     - Each truck keeps a trail of the last `TRAIL_POINTS` = 6 path points it reached. It drives back along that trail to the nearest point at least `RETREAT_MIN_M` = 3 m away. If none is free it tries older points, then home by either trunk; the first option the route reservation grants is driven.
+     - At the retreat point it plans its job route again from there (`fl.retreat.resume`). Reaching that point does not count as arriving at its stop.
+     - A second back-off during a retreat keeps the job stop: a new retreat carries the same `resume`, and a stand re-plans to the job stop. Otherwise the job's arrival would fire at a retreat point.
+     - The other truck, which has waited longer, keeps its place.
+     - With no partner forklift, or no retreat option, the truck stands for `FORKLIFT_BACKOFF_SECONDS` = 20 s holding only its footprint, then plans its route again.
    - A picker releases an aisle it has left, is asked to clear and backs off.
-4. **Counted per run** in the KPIs: `traffic.pickerVehicleYields` for rule 2 and `traffic.vehicleCycleBackoffs` for rule 3. `test_liveness` prints both per configuration.
+4. **Counted per run** in the KPIs:
+   - `traffic.pickerVehicleYields` for rule 2;
+   - `traffic.vehicleCycleBackoffs` for rule 3, with `traffic.forkliftRetreats` for the retreats among them;
+   - `traffic.maxBackoffStreak`: the longest run of back-offs of one cycle, each within 180 s of the previous one.
+
+   `test_liveness` prints these per configuration. A run whose streak exceeds 3 fails, as class **B**: a backstop that must fire again and again is not resolving the cycle. With the end-stand check disabled, study F0 seed 11035 now ends its cycle with one retreat (1085 lines).
 
 The clause "if the picker has no free way out, the forklift re-plans" is carried by the backstop alone. A primary rule was tried: the truck re-plans onto a trunk clear of a picker it has asked and that is still in its way after 10 s. It fired 33–147 times per 15-run configuration, lowered throughput and failed 4 of 61 default runs, so it was dropped.
 

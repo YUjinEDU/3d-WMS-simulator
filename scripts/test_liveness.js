@@ -6,6 +6,8 @@
 //   L    a forklift's body is inside an aisle whose lock it does not hold
 //   V    the two forklift footprints overlap
 //   O    a picker entered an aisle past a live waiter that queued for it earlier (fairness rule F)
+//   B    the wait-cycle backstop backed off the same cycle more than MAX_BACKOFF_STREAK times in a row (each within
+//        180 s of the last, TrafficGrid.maxBackoffStreak): a backstop that must fire again and again is not resolving it
 // Any finding fails the run; the script exits 1 if any run fails.
 //   LO   long occupancy wait (movementWatch.js): a picker or forklift queued for an aisle in which a picker is
 //        still working (picked within 120 s) for 600 s or more. Not a failure; listed with its duration and
@@ -16,7 +18,9 @@
 //            plus the reference configuration (CLASS-BASED 6P seed 9173) for 8 h
 //   --quick: seeds 1-4 of the four 4 h configurations, no reference run (the mutation runner, 90 s budget)
 //   --full:  seeds 1-100 for the same four configurations (4 h), the reference configuration for 8 h and
-//            RANDOM 8P for 8 h over seeds 1-10
+//            RANDOM 8P for 8 h over seeds 1-10, and the study block: the 39 development units of
+//            scripts/research/study1_registry.js (13 train tape blocks x 3 seeds, 11001-11039) for the arms F0,
+//            M1-L1 and M2-L1, built as scripts/research/pilot.js runs them (RANDOM 6P, 4 h, normal mode)
 // Realism on, 4 pack stations, 2 forklifts throughout.
 const { fork } = require("node:child_process");
 const os = require("node:os");
@@ -27,6 +31,9 @@ const GRIDLOCK_SEC = 600;
 // Longest a stationary agent may report no reason. A picker's acknowledgement pause (movement/index.js,
 // 0.55-0.75 s) and the tick a wait clears are the only legitimate silent stops; 3 s is four times the pause.
 const SILENT_SEC = 3;
+// Back-offs of one cycle in a row the backstop may need (B). A retreat frees the other truck at the first; a
+// second can follow when the retreating truck meets the same truck again on its way back.
+const MAX_BACKOFF_STREAK = 3;
 
 const arg = (name, def) => {
   const a = process.argv.find((x) => x.startsWith(`--${name}=`));
@@ -78,6 +85,7 @@ function runOne(cfg) {
   if (watch.silentEpisodes.length > 5) failures.push(`W ... ${watch.silentEpisodes.length} silent stops in all`);
   if (watch.lockViolationTicks) failures.push(`L ${watch.lockViolationTicks} ticks with a forklift in an aisle it does not lock, first: ${JSON.stringify(watch.lockViolations[0])}`);
   if (watch.overtakes) failures.push(`O ${watch.overtakes} aisle entries past an earlier waiter, first: ${JSON.stringify(watch.overtakeExamples[0])}`);
+  if (sim.traffic.maxBackoffStreak > MAX_BACKOFF_STREAK) failures.push(`B ${sim.traffic.maxBackoffStreak} back-offs in a row for one wait cycle (${sim.traffic.vehicleCycleBackoffs} in the run)`);
   if (watch.gapViolationTicks) failures.push(`V ${watch.gapViolationTicks} ticks with overlapping forklifts, first: ${JSON.stringify(watch.gapViolations[0])}`);
   return {
     ...cfg, wallMs: Date.now() - t0, failures, occupancy,
@@ -87,6 +95,7 @@ function runOne(cfg) {
       trips: k.completedTrips, picked: k.inventory.picked, shipped, forkliftTrips: k.forkliftTrips,
       deadlocksResolved: sim.traffic.deadlocksResolved,
       pickerVehicleYields: sim.traffic.pickerVehicleYields, vehicleCycleBackoffs: sim.traffic.vehicleCycleBackoffs,
+      forkliftRetreats: sim.forkliftRetreats, maxBackoffStreak: sim.traffic.maxBackoffStreak,
     },
   };
 }
@@ -105,10 +114,14 @@ function plan() {
   if (!quick && !process.argv.some((a) => a.startsWith("--seeds="))) {
     cfgs.push({ strategy: "CLASS-BASED", pickers: 6, seed: 9173, hours: 8, label: "reference" });
     if (full) for (let s = 1; s <= 10; s++) cfgs.push({ strategy: "RANDOM", pickers: 8, seed: s, hours: 8 });
-    // Study block (--full): the dispatch policies study 1 runs (scripts/research/run_arm.js defaults: RANDOM,
-    // 6 pickers, 4 h, training tape), development seeds 1001-1020.
-    if (full) for (const arm of ["random-tie", "F0"]) for (let s = 1001; s <= 1020; s++) {
-      cfgs.push({ strategy: `study:${arm}`, arm, tape: "train", pickers: 6, seed: s, hours: 4 });
+    // Study block (--full): the runs the study's development panel makes (scripts/research/pilot.js): the 39
+    // registered dev units (each seed carries its own train tape block) for F0, M1-L1 and M2-L1, normal mode.
+    // Seed 11035 under F0 is the permanent forklift-forklift gridlock found by the environment check.
+    if (full) {
+      const { ROLES } = require("./research/study1_registry");
+      for (const arm of ["F0", "M1-L1", "M2-L1"]) for (const s of ROLES.dev.seeds) {
+        cfgs.push({ strategy: `study:${arm}`, arm, tape: ROLES.dev.tape, pickers: 6, seed: s, hours: 4 });
+      }
     }
   }
   return cfgs;
@@ -144,24 +157,25 @@ if (process.argv[2] === "--worker") {
     const groups = new Map();
     for (const r of results) {
       const g = `${r.strategy}/${r.pickers}P/${r.hours}h`;
-      const e = groups.get(g) || { runs: 0, failed: 0, g1: 0, g1b: 0, g1f: 0, w: 0, l: 0, v: 0, o: 0, silentMax: 0, lines: 0, wait: 0, yields: 0, backstop: 0 };
+      const e = groups.get(g) || { runs: 0, failed: 0, g1: 0, g1b: 0, g1f: 0, w: 0, l: 0, v: 0, o: 0, b: 0, silentMax: 0, lines: 0, wait: 0, yields: 0, backstop: 0, retreats: 0, streak: 0 };
       e.yields += r.kpi.pickerVehicleYields || 0; e.backstop += r.kpi.vehicleCycleBackoffs || 0;
+      e.retreats += r.kpi.forkliftRetreats || 0; e.streak = Math.max(e.streak, r.kpi.maxBackoffStreak || 0);
       e.runs++;
       if (r.failures.length) e.failed++;
       for (const f of r.failures) {
         const id = f.split(" ")[0];
         if (id === "G1") e.g1++; else if (id === "G1b") e.g1b++; else if (id === "G1f") e.g1f++;
-        else if (id === "W") e.w++; else if (id === "L") e.l++; else if (id === "V") e.v++; else if (id === "O") e.o++;
+        else if (id === "W") e.w++; else if (id === "L") e.l++; else if (id === "V") e.v++; else if (id === "O") e.o++; else if (id === "B") e.b++;
       }
       e.silentMax = Math.max(e.silentMax, r.silentMax);
       e.lines += r.kpi.linesPerHour; e.wait += r.kpi.waitPct;
       groups.set(g, e);
     }
     console.log(`Liveness sweep: ${results.length} runs, ${jobs} jobs, ${((Date.now() - t0) / 1000).toFixed(0)} s wall`);
-    console.log("  config                     runs  failed   G1  G1b  G1f    W    L    V    O  silent max s  mean lines/h  mean wait %  P-FL yields  cycle backoffs");
+    console.log("  config                     runs  failed   G1  G1b  G1f    W    L    V    O    B  silent max s  mean lines/h  mean wait %  P-FL yields  cycle backoffs  retreats  max streak");
     for (const [g, e] of groups) {
-      console.log(`  ${g.padEnd(25)} ${String(e.runs).padStart(5)} ${String(e.failed).padStart(7)} ${[e.g1, e.g1b, e.g1f, e.w, e.l, e.v, e.o].map((v) => String(v).padStart(4)).join(" ")} ` +
-        `${e.silentMax.toFixed(2).padStart(13)} ${(e.lines / e.runs).toFixed(1).padStart(13)} ${(e.wait / e.runs).toFixed(1).padStart(12)} ${String(e.yields).padStart(12)} ${String(e.backstop).padStart(15)}`);
+      console.log(`  ${g.padEnd(25)} ${String(e.runs).padStart(5)} ${String(e.failed).padStart(7)} ${[e.g1, e.g1b, e.g1f, e.w, e.l, e.v, e.o, e.b].map((v) => String(v).padStart(4)).join(" ")} ` +
+        `${e.silentMax.toFixed(2).padStart(13)} ${(e.lines / e.runs).toFixed(1).padStart(13)} ${(e.wait / e.runs).toFixed(1).padStart(12)} ${String(e.yields).padStart(12)} ${String(e.backstop).padStart(15)} ${String(e.retreats).padStart(9)} ${String(e.streak).padStart(11)}`);
     }
     for (const r of failed) {
       console.log(`FAIL ${label(r)}`);
@@ -188,7 +202,7 @@ if (process.argv[2] === "--worker") {
     }
     const jsonOut = arg("json", null);
     if (jsonOut) fs.writeFileSync(jsonOut, JSON.stringify(results, null, 1));
-    console.log(failed.length ? `\n${failed.length} of ${results.length} runs failed` : `\nALL ${results.length} runs live: no G1, G1b, G1f, silent stop, unlocked aisle, forklift overlap or overtake`);
+    console.log(failed.length ? `\n${failed.length} of ${results.length} runs failed` : `\nALL ${results.length} runs live: no G1, G1b, G1f, silent stop, unlocked aisle, forklift overlap, overtake or repeated back-off`);
     process.exitCode = failed.length ? 1 : (process.exitCode || 0);
   });
 }
