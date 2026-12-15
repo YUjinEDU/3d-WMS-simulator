@@ -1668,6 +1668,14 @@ class WarehouseSim {
         if (!other || other.routeGranted) break;
       }
       if (!fl.routeGranted) {
+        // A forklift in an aisle wait has only the rest of its old path as an option. Refused by a forklift
+        // that is standing (parked, working or waiting) it plans both trunks again from where it stands,
+        // as the rest re-plan above does for a via corner, and tries both next tick.
+        const holder = this.forklifts.find((f) => f.id === blocker);
+        if (fl.holdWait && fl.routeTo && options.length === 1 && holder && !holder.routeGranted) {
+          const build = (alt) => this.buildForkliftPath(fl.x, fl.z, fl.routeTo.x, fl.routeTo.z, alt);
+          fl.pathOptions = [build(false), build(true)];
+        }
         T.motion.stop(fl.id);
         // A forklift that shrank its hold in an aisle wait (fl.holdWait) stays that aisle's waiter.
         fl.waitingAisle = fl.holdWait || null;
