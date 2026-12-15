@@ -28,9 +28,13 @@ try { cad = require("../data/cad_layout.json"); } catch (e) { /* optional */ }
 // say why in the commit. History: before the route deviation fix (commit 1aaab6b) seed 9173 hashed to
 // b473925cfc3457e86dcbd92a92565cefcda5a5e9297b9358839b8b3d02ff5e7b, identical to main 54c90d4; seed 1 is
 // unchanged by the fix.
+// Re-pinned at the merge with the forklift hold fix and the off-shift picker fix (step 2.5a-3), which change
+// trajectories for reasons unrelated to the hook. Checked at that merge: with routeDeviationProb = 0 the KPIs
+// and pick-time distribution with and without the hook are byte-identical (CLASS-BASED 6P seeds 9173 and 1,
+// RANDOM 8P seed 2), so the hook itself is neutral apart from the deviation fix.
 const PINNED = {
-  9173: "2f173189d3eff1b666176b8d3b4b20a9fa73d9b45a37e70272a4e9184af17b41",
-  1: "70c354582396281ac1e95e8c90d6f5d3e2eb26a927830aa3333513243d5a180e",
+  9173: "774975ec24eff6e97383fc49dd01a90ae6e124c2fec7b55e096c3234210b858e",
+  1: "2c3bc244e34f38c1bff264f192ec4b55a5c1b72379d34f54bff96dc749bd072d",
 };
 
 const layouts = {};
