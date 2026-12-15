@@ -81,6 +81,15 @@ class Movement {
     s.vx = s.vz = 0;
   }
 
+  // WarehouseSim refused the step routeStep proposed (cell lock, queue): the body stays, so the trolley pose
+  // computed for that step is undone (routeStep.finalizeStep keeps the previous one in prevTrolley).
+  rejectStep(id) {
+    const s = this.state(id);
+    s.vx = s.vz = 0;
+    if (s.prevTrolley !== undefined && s.trolleyFresh) s.trolley = s.prevTrolley;
+    s.trolleyFresh = false;
+  }
+
   // Freeze velocities before iterating the fleet so iteration order cannot confer priority.
   snapshot(peers) {
     this.epoch++;
@@ -93,7 +102,7 @@ class Movement {
       const isVehicle = typeof id === "string" && id.charCodeAt(0) === 70 && id.charCodeAt(1) === 76;
       out[i] = {
         vx: s.vx, vz: s.vz, ux: s.ux, uz: s.uz, destination: s.destination,
-        arrival: s.arrival, vehicle: isVehicle, ...p,
+        arrival: s.arrival, vehicle: isVehicle, pull: s.tmode === "pull", ...p,
       };
     }
     return out;

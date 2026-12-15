@@ -356,7 +356,8 @@ console.log("table promotion and seed variation passed");
   const still = new Map();
   let waits = 0, pivots = 0, dropped = 0;
   const claimed = new Map();
-  while (sim.simTime < 2 * 3600) {
+  // 4 h: with the push/pull coupling (step 2.5b-1) the first in-wait pivot of this run comes at 3.1 h.
+  while (sim.simTime < 4 * 3600) {
     sim.step(FIXED_DT);
     for (const fl of sim.forklifts) {
       // The route claim shrinks with the route: no aisle the body has left and the rest of the path skips.
@@ -383,9 +384,9 @@ console.log("table promotion and seed variation passed");
       assert(!fl.routeGranted, `${fl.id} waiting for ${fl.waitingAisle} at t=${sim.simTime} keeps its route reservation`);
     }
   }
-  assert(waits > 20, `only ${waits} forklift aisle-wait ticks in 2 h: the check did not run`);
-  assert(pivots > 0, "no forklift turned in place while waiting for an aisle in 2 h: the pivot check did not run");
-  assert(dropped > 10, `only ${dropped} route aisles released while driving in 2 h: the route-claim check did not run`);
+  assert(waits > 20, `only ${waits} forklift aisle-wait ticks in 4 h: the check did not run`);
+  assert(pivots > 0, "no forklift turned in place while waiting for an aisle in 4 h: the pivot check did not run");
+  assert(dropped > 10, `only ${dropped} route aisles released while driving in 4 h: the route-claim check did not run`);
   console.log(`forklift aisle wait releases its route reservation (${waits} wait ticks, ${pivots} pivot ticks); route claim shrinks (${dropped} aisles left) passed`);
 }
 
@@ -433,6 +434,48 @@ console.log("table promotion and seed variation passed");
   assert(!sim.forkliftStopFree(fl1, 36.35, -21.08), "a pickup next to a standing forklift was offered to the other one");
   assert(sim.forkliftStopFree(fl1, 27.97, -21.08) && sim.forkliftStopFree(fl2, 36.35, -21.08), "stop-exclusive dispatch refuses a clear stop");
   console.log("redirected forklift at rest re-plans without the via corner (seed 18 stand-off), segDist symmetric, stop-exclusive dispatch passed");
+}
+
+// Forklift against forklift (step 2.5b-1). RANDOM 8P seed 77: FL1 stands in an aisle wait in R:9 with its
+// destination at the L:9/R:9 junction; without its intent set FL2 is granted a route into L:9 and neither can
+// leave (G1 from 7151 s). CLASS-BASED 8P seed 50: FL2 waits in L:9 for its route home, which the idle FL1
+// blocks on one trunk; without the re-plan of both trunks it waits for ever. Neither truck may wait on the
+// other for 900 s, and no route may be granted that ends in a later waiter's intent aisle or waited aisle.
+{
+  const { WarehouseSim, FIXED_DT, buildHeadlessLayout } = require("../src/core/sim");
+  const ft = require("../src/core/sim/movement/forkliftTraffic");
+  const data = require("../data/footwear.json");
+  const { demand, waves, skus } = require("../data/waves.json");
+  const cad = require("../data/cad_layout.json");
+  for (const [strategy, seed, until] of [["RANDOM", 77, 6600], ["CLASS-BASED", 50, 6600]]) {
+    const layout = buildHeadlessLayout(data, strategy, cad);
+    const sim = new WarehouseSim({ ...layout, refs: data.refs, demand, waves, skus, pickerCount: 8, packStationCount: 4,
+      forkliftCount: 2, realism: { enabled: true, seed } });
+    const since = new Map();
+    let intents = 0;
+    while (sim.simTime < until) {
+      const before = new Map(sim.forklifts.map((f) => [f.id, f.routeGranted]));
+      const waiting = sim.forklifts.filter((f) => f.intentAisles.size).map((f) => ({ f, intent: new Set(f.intentAisles), wait: f.holdWait, t: f.waitSince }));
+      intents += waiting.length;
+      sim.step(FIXED_DT);
+      for (const fl of sim.forklifts) {
+        if (fl.routeGranted && !before.get(fl.id)) {
+          const end = fl.path[fl.path.length - 1], prev = fl.path.length > 1 ? fl.path[fl.path.length - 2] : fl;
+          const at = ft.aislesAt(sim.traffic, end.x, end.z, Math.atan2(end.z - prev.z, end.x - prev.x));
+          for (const w of waiting) {
+            if (w.f === fl || (fl.waitSince !== null && w.t !== null && fl.waitSince <= w.t)) continue;
+            for (const a of at) assert(!w.intent.has(a) && w.wait !== a, `${strategy} seed ${seed}: ${fl.id} granted a route ending in ${a} at t=${sim.simTime}, in ${w.f.id}'s aisle-wait intent`);
+          }
+        }
+        const r = /^route reserved by (FL\d+)/.exec(fl.blockedReason || "");
+        if (!r) { since.delete(fl.id); continue; }
+        if (!since.has(fl.id)) since.set(fl.id, sim.simTime);
+        assert(sim.simTime - since.get(fl.id) < 900, `${strategy} seed ${seed}: ${fl.id} waits for ${r[1]}'s route reservation since t=${since.get(fl.id)} (forklift deadlock)`);
+      }
+    }
+    assert(intents > 0, `${strategy} seed ${seed}: no forklift stood in an aisle wait: the intent check did not run`);
+  }
+  console.log("forklift intent set and trunk re-plan: RANDOM 8P seed 77 and CLASS-BASED 8P seed 50 run without a forklift deadlock passed");
 }
 
 // 4-hour, 6-picker full-warehouse rack clearance & in-aisle speed check (seed 9173).

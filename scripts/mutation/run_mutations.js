@@ -41,6 +41,10 @@ const suites = {
     [movement,"if (b.offRoute && !a.inStaging) continue;","if (false) continue;"],
     [movement,"if (loadA !== loadB) return loadB > loadA;","if (false) return loadB > loadA;"],
     ["sim/movement/rackClearance","const RACK_CLEARANCE_ENABLED = true;","const RACK_CLEARANCE_ENABLED = false;"],
+    // Forklift aisle-wait intent set ignored at grant (RANDOM 8P seed 77 fixture), and no trunk re-plan for a
+    // waiter refused by a standing forklift (CLASS-BASED 8P seed 50 fixture), step 2.5b-1.
+    [sim,"if (o.intentAisles.size && !(","if (false && o.intentAisles.size && !("],
+    [sim,"if (fl.holdWait && fl.routeTo && options.length === 1","if (false && fl.holdWait && fl.routeTo && options.length === 1"],
   ],
   test_inventory: [
     [inv,"caseCapacity = 28","caseCapacity = 29"],
@@ -145,6 +149,12 @@ const suites = {
   test_inbound_concurrent: [
     [sim,"const limit = this.stepping ? 1 : this.pickerCount;","if ((this.inboundTruck.state !== \"away\" && this.inboundTruck.urgentFace) || this.stagingPallets.some((p) => p.isFaceOnly && p.status !== \"done\")) return; const limit = this.stepping ? 1 : this.pickerCount;"],
   ],
+  // Coupling mode (step 2.5b-1, option D): a reversal must toggle the mode, and the trolley heading in an aisle
+  // must stay the aisle axis (not the body heading), or the audit's coupling gate fails.
+  audit_trolley_collisions: [
+    [routeStep,"state.tmode = r.to;","void 0;"],
+    ["sim/movement/rackClearance","th = side > 0 ? 0 : Math.PI;","th = heading;"],
+  ],
   sim_headless: [
     [sim,"completedTrips: this.completedTrips","completedTrips: 0"],
     [sim,"const linesPerHourPerPicker = +","const linesPerHourPerPicker = 0 * +"],
@@ -153,7 +163,8 @@ const suites = {
 // A timed-out run throws (it is never counted as a kill). 300 s leaves room for test_congestion (about 70 s
 // alone) when other work shares the CPU; override with MUTATION_TIMEOUT_MS.
 const RUN_TIMEOUT_MS = Number(process.env.MUTATION_TIMEOUT_MS) || 300000;
-const suiteArgs = { test_unit_conservation: ["--quick"], test_liveness: ["--quick"], "research/fork_oracle": ["--selftest"] }; // keep the control run short
+const suiteArgs = { test_unit_conservation: ["--quick"], test_liveness: ["--quick"], "research/fork_oracle": ["--selftest"],
+  audit_trolley_collisions: ["--gate", "--hours", "0.5"] }; // keep the control run short
 // Jobs run in parallel, each in its own copy of src, data and scripts (about 6 MB): --jobs=N, default half the
 // cores, at most 8. A suite's control run and its mutants are independent jobs; results print in suite order.
 const os = require("node:os");

@@ -84,7 +84,8 @@ function renderedPose(sp, mState, alpha, racks) {
   let trolley = null;
   if (cur) {
     const t = moving && prev ? interpolateTrolley(prev, cur, alpha, racks) : { x: cur.x, z: cur.z, h: cur.heading, alphaUsed: 1, backedOff: false };
-    trolley = { x: t.x, z: t.z, h: t.h, parked: cur.parked, backedOff: t.backedOff, alphaUsed: t.alphaUsed };
+    trolley = { x: t.x, z: t.z, h: t.h, parked: cur.parked, backedOff: t.backedOff, alphaUsed: t.alphaUsed,
+      mode: mState.tmode === "pull" ? "pull" : "push" };
   }
   return { moving, x, z, heading, trolley };
 }
