@@ -43,9 +43,12 @@ try { cad = require("../data/cad_layout.json"); } catch (e) { /* optional */ }
 // Re-pinned for the picker-forklift yield rule and wait-cycle backstop: the JSON gains traffic.pickerVehicleYields
 // and traffic.vehicleCycleBackoffs. Checked against main 021562e: for both seeds these two fields (0 and 0) are
 // the only difference, so behaviour is unchanged. Previous pins: 9173 23c6dfc7...9eef47, 1 d267a362...5d489e.
+// Re-pinned again for traffic.forcedBackoffs (the same count as vehicleCycleBackoffs, under the name the study
+// harness reads, run_arm forcedBackoffsOf): one more JSON field, no behaviour change. Previous pins: 9173
+// fb44677d...341d7d, 1 f5d4cf9a...1a1f30.
 const PINNED = {
-  9173: "fb44677d94b46cbaf956fa379589983b95f6e1077341d5a5f69e14d7de341d7d",
-  1: "f5d4cf9a987c24988e3181af5ed91fbf82e6e07a25ac928022d219f2081a1f30",
+  9173: "73b25b737ba93f6b88b67dfc9b468e3de0e03e7e902732fcbfee368041f72ee8",
+  1: "83413b69c8cd1e22320f1987ae2344aaec04422c0da1e8eb72151a60cc6fde78",
 };
 
 const layouts = {};

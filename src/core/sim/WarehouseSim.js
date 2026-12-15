@@ -3190,6 +3190,7 @@ class WarehouseSim {
         deadlocksResolved: fleet.deadlocksResolved,
         pickerVehicleYields: this.traffic.pickerVehicleYields,
         vehicleCycleBackoffs: this.traffic.vehicleCycleBackoffs,
+        forcedBackoffs: this.traffic.vehicleCycleBackoffs, // the name the study harness reads (run_arm forcedBackoffsOf)
         avgIdeal: this.completedTrips ? +(this.totalIdealTime / this.completedTrips).toFixed(1) : 0,
         avgActual: this.completedTrips ? +(this.totalActualTime / this.completedTrips).toFixed(1) : 0,
         maxStall: +this.maxStall.toFixed(1),
