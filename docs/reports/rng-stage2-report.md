@@ -1,6 +1,8 @@
 # RNG streams stage 2: report (2026-12-15)
 
-Branch `YUjinEDU/rng-stage2`, based on main `0213573`. Not pushed or merged. The design record is `docs/rng-streams-plan.md`, section "Stage 2 result".
+> Status (2026-12-15): merged into main; "not pushed or merged" below describes the branch when this report was written.
+
+Branch `YUjinEDU/rng-stage2`, based on main `0213573`. Not pushed or merged. The design record is `docs/sim/rng-streams-plan.md`, section "Stage 2 result".
 
 ## Read first
 

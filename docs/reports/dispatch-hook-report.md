@@ -1,7 +1,7 @@
 # Step 7b: the dispatch policy hook
 
-Branch `YUjinEDU/dispatch-hook`, based on `main` at `54c90d4`. Design: `docs/experiment-design.md` sections 3, 4
-and 8, and `docs/decision-points.md` sections 1, 2 and 4.
+Branch `YUjinEDU/dispatch-hook`, based on `main` at `54c90d4`. Design: `docs/study1/experiment-design.md` sections 3, 4
+and 8, and `docs/sim/decision-points.md` sections 1, 2 and 4.
 
 **Gate 6 caveat first.** The hook alone (`2d5831b`) is byte-identical to `main` for seeds 9173 and 1. The
 route deviation fix the task requires (`1aaab6b`) then changes `shipped` for seed 9173. From that commit
@@ -115,7 +115,7 @@ Means over the three seeds:
 - **FIFO batch choice costs nothing measurable either.** Frozen-shortest against frozen-shipped differs by
   -0.8, +5.1 and -2.5.
 - With three seeds both differences are within seed-to-seed noise. They do not show that live re-routing
-  or the privileged batch choice help. This agrees with `docs/decision-points.md` R1: batch choice rarely
+  or the privileged batch choice help. This agrees with `docs/sim/decision-points.md` R1: batch choice rarely
   has more than one candidate.
 - These are reference lines, not study arms. Study 1 also sets `batchCancelProb` to 0, which is not done
   here.

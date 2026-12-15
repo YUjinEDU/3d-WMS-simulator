@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-// Study-1 development pilot (docs/study1-pilot.md). DEVELOPMENT seeds on TRAINING tapes only
+// Study-1 development pilot (docs/study1/pilot.md). DEVELOPMENT seeds on TRAINING tapes only
 // (scripts/research/study1_registry.js); the test partition is refused.
 //
 // Runs (each paired by seed): every arm and both reference lines in normal mode; every arm in no-conflict mode;

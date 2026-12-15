@@ -1,5 +1,7 @@
 # Task 3a report: picking continues during inbound
 
+> Status (2026-12-15): merged into main; "not pushed, not merged" below describes the branch when this report was written.
+
 Branch `YUjinEDU/inbound-concurrent`, on top of `2297aab`. Not pushed, not merged.
 
 | Commit | What |

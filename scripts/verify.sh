@@ -43,6 +43,7 @@ collect() {
     if [ "$(cat "$OUT/step_$i.rc" 2>/dev/null)" = 0 ]; then echo "PASS"; else echo "FAIL"; fail=1; fi
   done
 }
+pstep "docs: every relative link and docs/ path resolves" node scripts/check_doc_links.js
 pstep "dataset invariants (findings in $OUT/dataset.log)" sh -c "node scripts/validate_dataset.js > '$OUT/dataset.log' 2>&1 || { tail -40 '$OUT/dataset.log'; exit 1; }"
 pstep "rng streams unit test" node scripts/test_rng_streams.js
 pstep "rng event-keyed draws (same picker and task, same draw)" node scripts/test_rng_event_keys.js

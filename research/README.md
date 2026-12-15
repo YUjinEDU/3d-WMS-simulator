@@ -1,6 +1,6 @@
 # research/
 
-Code for the congestion-aware dispatch planning study. Design: `docs/experiment-design.md`.
+Code for the congestion-aware dispatch planning study. Design: `docs/study1/experiment-design.md`.
 
 ## Pipeline check, 2026-12-15 (not a result)
 

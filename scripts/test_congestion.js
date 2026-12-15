@@ -220,7 +220,7 @@ for (const n of [1, 3, 6, 8]) {
   // At 8 pickers in this layout blocking is not small: on 2026-12-15 the 8P mean over TAIL_SEEDS was 58.9 on
   // main 5360804 and 58.3 with the push/pull coupling (the old single-seed check passed on main only because
   // seed 9173 gave 60.7). The 8P floor is 55 until the 8P calibration is settled (open item in
-  // docs/movement-behaviour.md); the relative check below guards against congestion regressions at 8P.
+  // docs/sim/movement-behaviour.md); the relative check below guards against congestion regressions at 8P.
   {
     const m = seedMeans.get(n);
     const lph = m ? m.lph : kpi.productivity.linesPerHourPerPicker;

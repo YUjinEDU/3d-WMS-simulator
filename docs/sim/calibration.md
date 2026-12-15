@@ -120,7 +120,7 @@ Because `src/core/sim/movement/` is not merged on `main` yet, `validate_movement
 
 ## 4. Still Grade C — Treat as Sensitivity Range
 
-The following parameters in `src/core/sim/parameters.js` have **no public event-level warehouse telemetry** in the surveyed datasets (SmartWMS, DaRA, Task Interleaving, THÖR, or peer-reviewed PDFs in `docs/dc-process-research.md`). They remain **grade `C`** and should be varied across their documented ranges in any sensitivity analysis:
+The following parameters in `src/core/sim/parameters.js` have **no public event-level warehouse telemetry** in the surveyed datasets (SmartWMS, DaRA, Task Interleaving, THÖR, or peer-reviewed PDFs in `docs/sim/dc-process-research.md`). They remain **grade `C`** and should be varied across their documented ranges in any sensitivity analysis:
 
 | Parameter | Default | Sensitivity Range | Unit | Why Still Grade C |
 |---|---:|---|---|---|

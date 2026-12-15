@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-// Secondary statistics of a fork-oracle run (docs/study1-harness2c.md sections 1.2 and 2) that summarize() does not
+// Secondary statistics of a fork-oracle run (docs/study1/harness-2c.md sections 1.2 and 2) that summarize() does not
 // compute: signs of the regret split, regret relative to J_0, the effect of adding motion waits to J, and the label
 // join counts. Reads the per-seed results and label files of a run and writes them into its summary.json under
 // `extras`.

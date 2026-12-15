@@ -1,5 +1,5 @@
 "use strict";
-// Seed and tape roles for study 1 (docs/study1-harness2b.md, docs/experiment-design.md sec. 9-10). One place,
+// Seed and tape roles for study 1 (docs/study1/harness-2b.md, docs/study1/experiment-design.md sec. 9-10). One place,
 // disjoint seeds, disjoint tape blocks, asserted on load.
 //
 // A run unit is (role, tape block, replicate). Every unit has its own seed, and the seed drives only the run's

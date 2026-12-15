@@ -1,5 +1,7 @@
 # Decision points at trip dispatch, and a proposed policy interface
 
+> Status (2026-12-15): the dispatch seam (D1 to D10 route choice at dispatch) is built and merged (`docs/reports/dispatch-hook-report.md`, `docs/reports/predictors-m1-m2.md`); inbound no longer pauses dispatch (D3). The other decision points are still open (roadmap step 7). "No code was changed" refers to this study only.
+
 Groundwork for roadmap step 7 and the working research topic (congestion-aware trip planning at dispatch,
 `docs/roadmap.md`, "Research directions"). Read-only study: no code was changed.
 
@@ -395,7 +397,7 @@ draw count and removes P1, so "realism off" is not a safe way to freeze plans.
 **R11. Other work in flight (state when I looked, not a forecast).** Local branches `YUjinEDU/liveness` (head
 `20fbea6`) and `YUjinEDU/rng-streams` (head `6c787b5`) differ from `main` only in `scripts/` plus a new unwired
 `src/core/sim/rngStreams.js`; their worktrees had no uncommitted source changes except an untracked
-`docs/rng-streams-plan.md` in `rng-streams`. The roadmap lists task 2.5a (forklift arbitration, pickup-aisle
+`docs/sim/rng-streams-plan.md` in `rng-streams`. The roadmap lists task 2.5a (forklift arbitration, pickup-aisle
 lock, aisle-end stalls, off-shift pickers) as in progress; I saw no such source change in these branches
 (inferred: it is elsewhere or not yet committed). Roadmap step 5.5 will move `WS` code by subsystem. The files
 this design touches are therefore all in flux: `WS` (D1 to D19, P1, P3, P12, P14), `movement/` (P5, P6, P10),

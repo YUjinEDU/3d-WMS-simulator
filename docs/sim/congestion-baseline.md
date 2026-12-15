@@ -1,5 +1,7 @@
 # Congestion baseline: productivity versus picker count
 
+> Status (2026-12-15): measured before the step 2.5 movement fixes and before picking was allowed to continue during inbound, so the dispatch pause described below no longer exists and the numbers are not current. The roadmap lists the re-measurement as owed.
+
 Measured on main `39801a2` (before the step 2.5 movement fixes) with
 `node scripts/measure_congestion_curve.js`: 4 h, seeds 9173, 1, 2, 3, 4, realism on, 4 pack stations,
 2 forklifts. Loss is `1 - lines per picker shift-hour at P / the same at P = 1`, paired by seed. Shift

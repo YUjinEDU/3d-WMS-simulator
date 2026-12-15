@@ -1,5 +1,7 @@
 # RNG streams plan (roadmap step 5)
 
+> Status (2026-12-15): stages 1 and 2 are done and merged (roadmap step 5); the stage 2 result is in `docs/reports/rng-stage2-report.md`. The text below was written before stage 2, so "the simulator still draws from one stream" is no longer true.
+
 Stage 1 (this document, `src/core/sim/rngStreams.js`, `scripts/test_rng_streams.js`, `scripts/test_rng_isolation.js`) is groundwork only: the simulator still draws from one stream. Stage 2 rewires the call sites listed here.
 
 **Line numbers are pinned to commit `5f8e82d`.** `WarehouseSim.js`, `InformationLayer.js`, `movement/` and `TrafficGrid.js` were being changed by another worker at the time, so match rows by function and snippet, not by line.
@@ -234,7 +236,7 @@ The 10 "same" consumers are `wms.phantomInitial` and `picker.speed` (drawn in `r
   gait as they do in everything else.
 - **D6** Mis-pick stays a picker draw whose consequence is seen at packing. Not a coupling to remove.
 - **D7** `pack.time` is per station.
-- Research need (see `docs/experiment-design.md`, section 7): pick-time and setup draws are keyed by
+- Research need (see `docs/study1/experiment-design.md`, section 7): pick-time and setup draws are keyed by
   entity AND event (picker and task, picker and trip), not only by picker, so that a forked run that
   issues a different route gives the same pick time to the same task. Stage 2 must provide
   `get(name, entity, eventKey)` or an equivalent counter-free derivation for those streams.

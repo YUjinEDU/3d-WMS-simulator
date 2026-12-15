@@ -7,7 +7,7 @@
 // index is reported.
 //
 // Draws are attributed to the CONSUMER that received them (caller frame in WarehouseSim.js or
-// InformationLayer.js, classified by function name and source text; see docs/rng-streams-plan.md), not
+// InformationLayer.js, classified by function name and source text; see docs/sim/rng-streams-plan.md), not
 // to the stream that produced them. Comparing per stream would pass by construction once streams are
 // hash-seeded, even if a call site were wired to the wrong stream.
 //

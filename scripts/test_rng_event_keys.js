@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Event-keyed random draws (docs/rng-streams-plan.md, "Decisions taken", research need; experiment design
+// Event-keyed random draws (docs/sim/rng-streams-plan.md, "Decisions taken", research need; experiment design
 // section 7). Pick-time components and interruptions are keyed by picker AND pick task, setup time, route
 // deviation and paper fallback by picker AND trip. In isolated mode the values for one key must not depend
 // on how many other draws were made before it.

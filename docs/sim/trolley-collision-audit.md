@@ -1,5 +1,7 @@
 # Trolley collision and same-direction queueing audit
 
+> Status (2026-12-15): the audit predates tasks 2.5a and 2.5b-1 (both done on main). The overlap classes are still the reference list for tasks 2.5b-2 to 2.5d, which are open; re-run `scripts/audit_trolley_collisions.js` before quoting a count.
+
 Diagnostic only. Nothing under `src/` was changed. The only new files are `scripts/audit_trolley_collisions.js` and this note.
 
 - Branch: `YUjinEDU/move-audit`, based on `main` at `030998d` (the audit was run against that source).

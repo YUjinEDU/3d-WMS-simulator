@@ -8,7 +8,7 @@ Status: passes 1 to 3 finished (2026-12-15). The summary (section S) is at the e
 - **[full text read]**: I opened the paper's own text (publisher open access, arXiv, repository copy, author page, thesis PDF) and read the passage that carries the claim or number. The ledger gives the URL, and the table, figure or section.
 - **[abstract only]**: I saw only the abstract, a search highlight or the landing page.
 - **[secondary: cited by X]**: known only from another paper's description of it.
-- Mapping from the earlier review (`docs/literature-congestion-routing.md`): its "[full text]" is not carried over; a row counts as [full text read] here only after I reopened the source in this review. Its "[abstract]", "✔/abs", "excerpt" and "snippet only" become [abstract only] unless reopened.
+- Mapping from the earlier review (`docs/archive/literature-congestion-routing.md`): its "[full text]" is not carried over; a row counts as [full text read] here only after I reopened the source in this review. Its "[abstract]", "✔/abs", "excerpt" and "snippet only" become [abstract only] unless reopened.
 
 **Privacy.** Queries and URLs contain only generic technical terms.
 

@@ -20,7 +20,7 @@ Steps are written as invariants, not features: a step is done when its exit test
 | Time and demand | low | real wave timestamps ignored; no shifts; carrier timetable is an internal fixed interval |
 | Physical hand-offs by people and equipment | low | packers, receiver, shipper are timers; forklifts fixed at 2 and absent from unloading and loading |
 | Experiment hygiene | medium to high | named rng streams per subsystem and entity, event-keyed draws, stock seed separate from run seed; constants not yet moved to `parameters.js` |
-| Decision points and study harness | medium to high | dispatch seam, shared cost engine, rule and projection predictors, validated fork oracle, balanced tape blocks, provenance manifests, frozen analysis plan (`docs/experiment-design.md` 10a); environment check on the final simulator: 234 verified records, no failed run (`research/study1/env_check_summary.json`). Not built: learned arm M3. The answers to the Codex pilot review have not been re-reviewed |
+| Decision points and study harness | medium to high | dispatch seam, shared cost engine, rule and projection predictors, validated fork oracle, balanced tape blocks, provenance manifests, frozen analysis plan (`docs/study1/experiment-design.md` 10a); environment check on the final simulator: 234 verified records, no failed run (`research/study1/env_check_summary.json`). Not built: learned arm M3. The answers to the Codex pilot review have not been re-reviewed |
 
 ## Steps
 
@@ -34,7 +34,7 @@ Steps are written as invariants, not features: a step is done when its exit test
 | 5 | Experiment hygiene: one rng stream per subsystem, initial stock seed separate from run seed, constants moved to `parameters.js`, one implementation of WMS rules | changing one factor leaves every unrelated draw identical | rng stages 1 and 2 done; constants and single WMS rule implementation open |
 | 5.5 | Split `WarehouseSim.js` (about 2,700 lines) by subsystem: inbound, dispatch, picking, forklifts, packing, outbound, KPIs. Pure moves, no behaviour change | KPI JSON byte-identical before and after for a seed set; full mutation run still fully killed | after 2.5 and step 5 stage 2, which both rewrite parts of this file. It removes the main limit on parallel work: tasks that touch the sim core cannot run side by side while they share one file |
 | 6 | Real slotting and pick locations from the dataset (`skuLocs`, `locOrd`) | structural shorts explained or removed | can run in parallel |
-| 7 | Decision points as swappable policies: wave release, batching, routing, exception response, replenishment, dock assignment | a policy can be replaced without editing the sim core; observation models (true position, last-scan position, delay, noise) are explicit | dispatch (routing) seam done with observation levels L1 and L2; other decision points inventoried in `docs/decision-points.md` |
+| 7 | Decision points as swappable policies: wave release, batching, routing, exception response, replenishment, dock assignment | a policy can be replaced without editing the sim core; observation models (true position, last-scan position, delay, noise) are explicit | dispatch (routing) seam done with observation levels L1 and L2; other decision points inventoried in `docs/sim/decision-points.md` |
 | 8 | Pick-time shorts: a picker can find the bin empty at the shelf | short discovered in the aisle, with a response policy from step 7 | needed for exception-handling research |
 
 ### Step 2.5 in detail
@@ -97,7 +97,7 @@ source), so the simulator stays fixed while the experiment runs. Literature basi
   Investigate in step 6.
 - Order ship policy is "ship complete". Partial shipment per wave is a possible alternative policy (step 7).
 - Sentry WMS integration is deferred. Step 2 chose simulator correctness where the two conflicted; the
-  differences are listed in `docs/wms-process-reference.md`.
+  differences are listed in `docs/sim/wms-process-reference.md`.
 
 ## Research directions under discussion
 
@@ -117,7 +117,7 @@ Not commitments. Each lists what it needs from the steps above.
     mid-route changes confuse pickers and that about 1 tour in 20 already deviates from the plan.
   - Limit to state up front: a one-shot plan cannot react to pick-time variance or to deviations, so its
     value is bounded by how predictable the other pickers' timing is. That bound is itself a result.
-  - Literature (`docs/literature-congestion-routing.md`): picker blocking is an established field, but no
+  - Literature (`docs/archive/literature-congestion-routing.md`): picker blocking is an established field, but no
     study was found that holds the algorithm fixed and varies position information for human pickers.
     Fair comparisons of learned against strong non-learned planners exist only for robots, where search
     is as good or better up to about 128 agents; expect a modest or null gain from learning at 2 to 8

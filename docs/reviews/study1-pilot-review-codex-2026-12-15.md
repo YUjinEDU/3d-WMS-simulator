@@ -1,7 +1,7 @@
 # Independent review of the study harness and development pilot
 
 Reviewer: Codex (GPT 6.2 Sol, medium effort), dispatched through Orca on 2026-12-15, read-only. Subject:
-`docs/study1-pilot.md` and the harness at main `7faa444`. The text below is the reviewer's report as
+`docs/study1/pilot.md` and the harness at main `7faa444`. The text below is the reviewer's report as
 received; only the heading and this note were added.
 
 The reviewer verified the five requested focused tests, recomputed the pilot and tuning summaries from the
