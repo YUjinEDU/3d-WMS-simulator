@@ -1,6 +1,7 @@
 # Experiment design: congestion-aware trip planning at dispatch
 
-Status: **version 2, 2026-12-15, revised after an independent review. Nothing here has been run.**
+Status: **version 2.2, 2026-12-15. Sections 9a and 10a added (panel, frozen analysis plan). The test partition
+has not been run.**
 Review: `docs/reviews/experiment-design-review-codex-2026-12-15.md` (Codex, GPT 6.2 Sol). Code facts:
 `docs/decision-points.md`. Background: `docs/literature-congestion-routing.md`,
 `docs/congestion-baseline.md`, `docs/roadmap.md`. What changed from version 1 is listed at the end.
@@ -242,6 +243,68 @@ verified room is reported next to the main result.
 - Rest breaks are excluded from liveness and idle diagnostics (a single picker shows a 15-minute gap by
   design).
 
+### 10a. Confirmatory analysis plan (frozen 2026-12-15, before any test-partition run)
+
+Written from development and validation data only (`docs/study1-harness2b.md`). No test seed or test tape
+has been run or read for results; the test blocks were cut from day and wave counts. Changing anything below
+after a test run is opened makes the study exploratory.
+
+1. **Arms.** F0, M1, M2 and M3, all at information level L1 (scope cut of 2026-12-15). Coefficients are those
+   selected on the `tune` role before the test is opened, under the equal-budget rule of section 5, and are
+   recorded with their hash in every run manifest.
+2. **Panel.** The 10 test blocks x 20 seeds of `scripts/research/study1_registry.js` (seeds 15001-15200),
+   every arm on every unit, 200 paired runs per arm. Not resized after any test run.
+3. **Endpoint.** Lines picked per picker shift-hour over (20 min, 4 h] of each run: physical picks counted
+   at the pick (`run_arm.js`, `primary.linesPerPickerShiftHour`), divided by 6 pickers x 3.667 h, rest breaks
+   included in the denominator. A trip straddling a boundary contributes the lines it picks inside the window.
+   Sensitivity, reported next to it and never substituted: the same with a 40-minute warm-up (computed from the
+   10-minute bins). Reason for keeping 20 min: in the development pilot (13 blocks x 3 seeds) F0 throughput is
+   52.1 and 54.8 lines per picker-hour in the first two bins and 61-63 from 30 min on, and the family's
+   estimates move by at most 0.15 when the warm-up goes to 40 min.
+4. **Estimand.** Primary: the mean paired difference over the fixed test panel, over the simulator's
+   stochastic runs (section 9a). Secondary: the same contrasts read as a demand-block population quantity.
+5. **Primary family and test.** Contrasts M2 - F0, M3 - F0, M3 - M2. For each, the paired difference per unit,
+   estimated as the mean over blocks of block means. Uncertainty from a stratified bootstrap (every test block
+   kept, seeds resampled with replacement within each block, one index draw shared by the three contrasts,
+   B = 10,000, bootstrap seed fixed in `pilot.js`/`analysis.js`), with the small-sample factor sqrt(n/(n-1)) on
+   the bootstrap standard error. **Simultaneous 95% intervals** by bootstrap max-|t| over the three contrasts.
+   Two-sided bootstrap p values, **Holm** step-down at familywise alpha 0.05. A contrast is a confirmed
+   difference only if Holm rejects it; the simultaneous interval is reported for all three.
+   Implementation: `scripts/research/analysis.js` (`bootstrap` with `fixedBlocks: true`, `family`, `holm`),
+   unit-tested in `scripts/test_study_analysis.js` (coverage 95.7% of the panel estimand at 10 x 20 with a
+   planted tape effect).
+6. **Secondary uncertainty.** The same family with the two-stage bootstrap (blocks with replacement, then
+   seeds within block); intervals and Holm p values reported as the population reading. Its coverage at 10 x 20
+   is 95.7% with a planted tape-by-arm effect and 99.5% without one (conservative).
+7. **Practical effect and power.** The smallest effect of interest is 2% of F0's development mean
+   (0.02 x 54.84 = 1.10 lines per picker shift-hour). Development pilot, paired-difference SD within a block
+   1.79-1.92 for the three stand-in contrasts. At 10 blocks the primary (panel) test reaches 80% power at alpha
+   0.05/3 with 3-4 seeds per block; 20 seeds per block give power above 0.99. For the population reading the
+   between-block SD matters: the dev panel estimates 0-0.23 (upper 80% bound 0.85), but the balanced
+   cross-check on fresh seeds measures 0.52-1.06 on train blocks and 1.89-2.08 on validation blocks; at 10 x 20
+   that gives power 0.65 (train-like) and 0.16-0.21 (validation-like) for 2%, and 0.92-1.00 for 5%. The
+   population reading is therefore powered for 5% only, and this is stated with the result.
+   M3 contrasts have no development SD; M1 - F0 and M2 - M1 stand in. Power is re-derived from a rerun of the
+   development pilot on the final simulator (after the movement update), with the formulas in `analysis.js`
+   (`powerPanel`, `powerBootstrap`); the panel stays 10 x 20 unless that rerun shows the panel test below 80%
+   at 20 seeds, in which case seeds per block are increased before the test is opened.
+8. **Equivalence.** No claim that two arms are the same is made from a non-rejection. Any such claim needs a
+   margin stated before the test run; none is stated, so none is made.
+9. **Guardrails.** As section 10: shorts, replenishment lead time and orders shipped, against F0, flagged
+   beyond 2%, each with its paired panel interval. [PLACEHOLDER: the guardrail failure rule (what a flag does
+   to a confirmed throughput difference) comes from the study-harness part 2A worker; not available when this
+   was written.]
+10. **Liveness failures.** [PLACEHOLDER: the liveness failure rule (detector, threshold, what an arm-specific
+   stall or collapse does to a unit and to the arm) comes from the part 2A worker; not available when this was
+   written. Fixed here only: no run is dropped after its result is seen, and a collapse is never removed post
+   hoc from one arm.]
+11. **Run failures.** A run that crashes or whose record fails its provenance manifest is rerun once from the
+   identical manifest. A deterministic failure is reported and is counted as a failure of that arm on that unit;
+   it is not silently dropped.
+12. **Provenance.** Every record used is verified against its manifest (`scripts/research/provenance.js`:
+   source tree, node version, data, arm and coefficients, seed, role, tape block and content hash, run shape);
+   the summary lists every manifest hash. The analysis is run once.
+
 ## 11. Compute
 
 Rollouts on CPU across 16 processes; fork labels are the expensive part and are budgeted first. Model
@@ -277,6 +340,9 @@ training and batched inference on the GPU (RTX 3090). Decision-time inference is
 
 ## Changelog
 
+- 2026-12-15, v2.2: section 9a (tape-block demand panel, estimand) and 10a (frozen confirmatory analysis plan);
+  primary contrasts moved to L1 after the owner's scope cut (M2 - F0, M3 - F0, M3 - M2). Answers review
+  findings 3, 7 and 9 of `docs/reviews/study1-pilot-review-codex-2026-12-15.md`.
 - 2026-12-15, v1: first draft.
 - 2026-12-15, v2.1: measured candidate set added to section 3; `random-tie` control added.
 - 2026-12-15, v2: rewritten after review. Study 1 narrowed to route-only, RANDOM, 6 pickers, L1 and L2.
