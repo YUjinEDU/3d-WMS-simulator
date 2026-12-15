@@ -205,7 +205,7 @@ function verdict(name, id, r) {
     const dirs = [];
     for (let k = 0; k < Math.min(JOBS, jobs.length); k++) {
       const dir = path.join(tmpRoot, "w" + k);
-      for (const d of ["src","data","scripts"])
+      for (const d of ["src","data","scripts","research"])
         fs.cpSync(path.join(root,d),path.join(dir,d),{recursive:true,filter:p=>path.basename(p)!=="out"});
       if (process.argv.includes("--before")) for (const name of new Set(jobs.map((j) => j.name)))
         fs.writeFileSync(path.join(dir,"scripts/"+name+".js"),execFileSync("git",["show",base+":scripts/"+name+".js"],{cwd:root}));
