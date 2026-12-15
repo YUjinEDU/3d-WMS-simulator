@@ -65,6 +65,14 @@ function immutableInputs(sim) {
     if (v instanceof Map) { for (const [k, x] of v) { visit(k); visit(x); } return; }
     if (v instanceof Set) { for (const x of v) visit(x); return; }
     if (ArrayBuffer.isView(v)) return;
+    // Arrays (most of the inputs by count: waves, demand, locs) by index, without turning every index into a
+    // string key and a descriptor. The inputs' arrays hold data elements only (JSON.parse and the layout
+    // builder make them), so v[i] is the element's value; a hole reads undefined, which visit ignores, as
+    // ownKeys skipped it. Non-index own properties of an array (none in the inputs) still go the general way.
+    if (Array.isArray(v)) {
+      for (let i = 0; i < v.length; i++) visit(v[i]);
+      if (Object.keys(v).length === v.length) return;
+    }
     for (const k of Reflect.ownKeys(v)) {
       const d = Object.getOwnPropertyDescriptor(v, k);
       if (d && "value" in d) visit(d.value);
@@ -102,6 +110,18 @@ function cloneSim(sim) {
 const DERIVED_KEYS = new Set([
   "_aisleIds", // TrafficGrid.aisleIdOf (src/core/footwear/TrafficGrid.js:208-211): code -> "L:n" / "R:n"
 ]);
+// The writer below makes one small update per value; a crypto update call costs far more than the bytes. This
+// collects the pieces into one string and hands it to the hash in large chunks. The hash sees the same bytes:
+// update(a); update(b) hashes the UTF-8 of a then of b, the same as update(a + b) unless a ends in a lone high
+// surrogate and b starts with a low one, which cannot happen here (every piece the writer emits ends in an
+// ASCII character: ";", ":", "{", "}", "]" or "=").
+function bufferedHash(h) {
+  let buf = "";
+  return {
+    update(s) { buf += s; if (buf.length >= 1 << 16) { h.update(buf); buf = ""; } return this; },
+    digest(enc) { if (buf) h.update(buf); buf = ""; return h.digest(enc); },
+  };
+}
 function digestWriter(shared, strict = false) {
   const crypto = require("node:crypto");
   const seen = new Map();
@@ -137,7 +157,7 @@ function digestWriter(shared, strict = false) {
     return h.update("}");
   }
   return {
-    hash(v) { const h = crypto.createHash("sha256"); w(h, v); return h.digest("hex").slice(0, 24); },
+    hash(v) { const h = bufferedHash(crypto.createHash("sha256")); w(h, v); return h.digest("hex").slice(0, 24); },
     get functions() { return fnCount; },
   };
 }
