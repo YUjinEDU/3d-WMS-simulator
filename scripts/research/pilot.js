@@ -201,15 +201,10 @@ function analyse(seeds) {
   });
   const M2 = has("M2-L1") ? "M2-L1" : "M2-L2";
   out.bins = { F0: binsOf(runs.normal.F0), [M2]: binsOf(runs.normal[M2]), "F0 no-conflict": binsOf(runs["no-conflict"].F0) };
-  // Fork oracle.
-  const fs_ = path.join(FORK, "summary.json");
-  out.forkOracle = fs.existsSync(fs_) ? JSON.parse(fs.readFileSync(fs_, "utf8")) : null;
-  if (out.forkOracle) {
-    const S = seeds.flatMap((s) => { const f = path.join(FORK, `fork_s${s}.json`); return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")).samples : []; });
-    // Split the spread by what a candidate is: J spread among the tied shortest candidates vs all.
-    out.forkOracle.details = { compPartSpreadMedian: q(S.map((s) => Math.max(...s.completion) - Math.min(...s.completion)), 0.5),
-      othersPartSpreadMedian: q(S.map((s) => Math.max(...s.othersWait) - Math.min(...s.othersWait)), 0.5) };
-  }
+  // Fork oracle: not part of this summary. fork_oracle.js does not go through runMatrix and writes no provenance
+  // manifests, so its files cannot be verified, and every input of this summary must be.
+  out.forkOracle = null;
+  out.forkOracleNote = `omitted: fork oracle records (${path.relative(REPO, FORK)}) carry no provenance manifest`;
   // Every record used was verified when read (loadRun throws otherwise, and a missing one is refused above), so the
   // summary may be written; it lists the manifest hash of every record it was computed from.
   out.manifests = { count: Object.keys(MANIFESTS).length, combined: require("node:crypto").createHash("sha256").update(prov.canon(MANIFESTS)).digest("hex").slice(0, 20), files: MANIFESTS };

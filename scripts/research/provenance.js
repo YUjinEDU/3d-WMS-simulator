@@ -4,7 +4,7 @@
 // A run record `<name>.json` is reusable only if its sidecar `<name>.json.manifest` exists and its manifest
 // equals the manifest the caller expects now, and the record's bytes still hash to what the sidecar says.
 // The manifest binds:
-//   source       sha256 over every file under src/core and scripts/research (path + bytes, sorted)
+//   source       sha256 over every file under src/core and scripts/research (path + bytes, CRLF as LF, sorted)
 //   node         process.version
 //   data         hashes of data/waves.json, data/footwear.json, data/cad_layout.json
 //   arm, mode    and the arm's coefficients exactly as run_arm resolves them (inline tuning, or the selected entry
@@ -28,7 +28,7 @@ const sha = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
 const canon = (v) => (Array.isArray(v) ? `[${v.map(canon).join(",")}]` : v && typeof v === "object"
   ? `{${Object.keys(v).filter((k) => v[k] !== undefined).sort().map((k) => JSON.stringify(k) + ":" + canon(v[k])).join(",")}}` : JSON.stringify(v));
 const fileSha = (f) => (fs.existsSync(f) ? sha(fs.readFileSync(f)).slice(0, 16) : null);
-
+const lf = (buf) => Buffer.from(buf.toString("latin1").replace(/\r\n/g, "\n"), "latin1");
 
 let _source = null;
 function sourceHash({ fresh = false, root = REPO, dirs = SOURCE_DIRS } = {}) {
@@ -37,7 +37,8 @@ function sourceHash({ fresh = false, root = REPO, dirs = SOURCE_DIRS } = {}) {
   const files = [];
   const walk = (d) => { for (const e of fs.readdirSync(path.join(root, d), { withFileTypes: true })) { const r = d + "/" + e.name; if (e.isDirectory()) walk(r); else if (e.isFile()) files.push(r); } };
   for (const d of dirs) walk(d);
-  for (const f of files.sort()) { h.update(f + "\0"); h.update(fs.readFileSync(path.join(root, f))); h.update("\0"); }
+  // Line endings are normalised (CRLF -> LF) so checkouts with other autocrlf settings hash the same.
+  for (const f of files.sort()) { h.update(f + "\0"); h.update(lf(fs.readFileSync(path.join(root, f)))); h.update("\0"); }
   const out = { hash: h.digest("hex").slice(0, 20), files: files.length };
   if (root === REPO && dirs === SOURCE_DIRS) _source = out;
   return out;
