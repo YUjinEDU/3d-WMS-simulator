@@ -24,6 +24,8 @@ const suites = {
     [sim,"for (const aid of [...fl.routeAisles]) if (!keep.has(aid) && !body.has(aid)) fl.routeAisles.delete(aid);","void 0;"],
     // Reservation geometry: a point (pivot disc) against a segment is clamped onto the segment.
     ["sim/movement/forkliftTraffic","sN = Math.min(Math.max(-d, 0), a); sD = a; } // point CD","sN = -d; sD = a; } // point CD"],
+    // Stop-exclusive dispatch: no pickup next to a forklift standing there.
+    [sim,"return !this.forklifts.some((o) => o !== fl && shapesConflict(stop,","return true || !this.forklifts.some((o) => o !== fl && shapesConflict(stop,"],
     // Pickers beyond a lowered picker count must still be stepped until back at staging (defect 5).
     [sim,"const nPickers = this.pickerLoopEnd();","const nPickers = this.pickerCount;"],
     // Exclusive aisle cells: a follower is refused the cell its leader holds (moved from test_congestion, which

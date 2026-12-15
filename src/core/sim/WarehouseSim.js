@@ -1934,11 +1934,8 @@ class WarehouseSim {
       // the aisle the other stands in, could only wait for each other.
       const busy = this.forkliftBusyAisles(fl);
       const free = (x, z) => { const a = this.traffic.classify(x, z).aisleId; return !a || !busy.has(a); };
-      // Nor a pickup whose stop (the truck turns there: PIVOT_R disc) meets another forklift's current hold: the
-      // staging pallets are closer together than two trucks, and a truck sent next to one standing there could
-      // only wait for it (CLASS-BASED 6P seeds 56 and 63, 8P seed 96).
-      const stopFree = (x, z) => !this.forklifts.some((o) => o !== fl &&
-        shapesConflict([{ ax: x, az: z, bx: x, bz: z, r: PIVOT_R }], this.traffic.vehicleHolds.get(o.id) || []));
+      // Nor a pickup whose stop meets another forklift's current hold (forkliftStopFree).
+      const stopFree = (x, z) => this.forkliftStopFree(fl, x, z);
       const palletFree = (p) => free(p.x, p.z) && stopFree(p.x, p.z) && free(p.targetLoc.sx, this.T.z(p.targetLoc.aisleY));
 
       // Priority B: Urgent face-only put-away from Staging (interleaved first)
@@ -2015,6 +2012,14 @@ class WarehouseSim {
   turnForklift(fl, heading) {
     fl.heading = heading;
     this.traffic.motion.state(fl.id).heading = -heading;
+  }
+
+  // A pickup stop (the truck turns there: PIVOT_R disc) is free for `fl` when it meets no other forklift's
+  // current hold. The staging pallets are closer together than two trucks, and a truck sent next to one
+  // standing there could only wait for it (CLASS-BASED 6P seeds 56 and 63, 8P seed 96).
+  forkliftStopFree(fl, x, z) {
+    const stop = [{ ax: x, az: z, bx: x, bz: z, r: PIVOT_R }];
+    return !this.forklifts.some((o) => o !== fl && shapesConflict(stop, this.traffic.vehicleHolds.get(o.id) || []));
   }
 
   // Aisles other forklifts are in, or will pick up or drop in on their current task.

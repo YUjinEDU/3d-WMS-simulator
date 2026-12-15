@@ -425,7 +425,14 @@ console.log("table promotion and seed variation passed");
   sim.driveForklift(fl2, sim.config.forkliftTravelSpeed, 0.25, []);
   assert(fl2.routeGranted, `FL2 at rest without a granted route did not re-plan from where it stands: ${fl2.blockedReason}`);
   assert(!fl2.routeVia && Math.abs(fl2.path[0].x - sim.io.x) < 0.5, `FL2 should take the central trunk, path ${JSON.stringify(fl2.path)}`);
-  console.log("redirected forklift at rest re-plans without the via corner (seed 18 stand-off), segDist symmetric passed");
+  // Stop-exclusive dispatch: a staging pallet 1.6 m from FL2 standing at its own (seeds 56, 63, 96) is not a free
+  // pickup for FL1; one 10 m along is.
+  const st = { x: 37.97, z: -21.08 };
+  Object.assign(fl2, { x: st.x, z: st.z, heading: 0 });
+  T.setVehicleHold(fl2.id, ft.routeShape(st.x, st.z, 0, [], 0));
+  assert(!sim.forkliftStopFree(fl1, 36.35, -21.08), "a pickup next to a standing forklift was offered to the other one");
+  assert(sim.forkliftStopFree(fl1, 27.97, -21.08) && sim.forkliftStopFree(fl2, 36.35, -21.08), "stop-exclusive dispatch refuses a clear stop");
+  console.log("redirected forklift at rest re-plans without the via corner (seed 18 stand-off), segDist symmetric, stop-exclusive dispatch passed");
 }
 
 // 4-hour, 6-picker full-warehouse rack clearance & in-aisle speed check (seed 9173).

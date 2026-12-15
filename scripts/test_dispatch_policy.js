@@ -34,9 +34,12 @@ try { cad = require("../data/cad_layout.json"); } catch (e) { /* optional */ }
 // RANDOM 8P seed 2), so the hook itself is neutral apart from the deviation fix.
 // Re-pinned for task 3a (picking continues during inbound): removing the inbound dispatch pause changes every
 // CLASS-BASED run that receives a truck. Previous pins: 9173 774975ec...b858e, 1 2c3bc244...d072d.
+// Re-pinned for the forklift follow-up (via re-plan at rest, route claim shrinks, segDist point clamp,
+// stop-exclusive pickups): forklift trajectories change, and through forkliftBound the pickers'. Policy omitted
+// and shipped still hash identically. Previous pins: 9173 efecee9d...85283, 1 449893fb...85292.
 const PINNED = {
-  9173: "efecee9d3299321dbf8b6f5d2d3844f95dd870a8e1ae9dc74099669727785283",
-  1: "449893fba3eba3987b6b345d06cd8c264017446e023cd4570bb4dae435785292",
+  9173: "5027bcc38564696abd7276fa998fb684c4ca57b53598fdaace402c0217d5b186",
+  1: "0a94396abf255b9dc379cb2fa16873c1d65ea72a794b4d2a72d96d184d99e4d2",
 };
 
 const layouts = {};
