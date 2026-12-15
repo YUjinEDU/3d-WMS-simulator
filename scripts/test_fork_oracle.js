@@ -4,7 +4,7 @@
 //
 //   1. The state digest sees what the first fingerprint did not: a tampered queue order, aisle lock, WMS map entry
 //      and random-stream word (count unchanged) each change the digest and name the field; the first fingerprint
-//      (KPIs, draw counts, positions) misses the last three.
+//      (KPIs, draw counts, positions) misses all four.
 //   2. Shared inputs: every object reachable from them is shared (a stop's loc IS the sim.locs entry in the clone),
 //      their digest is unchanged by a fork evaluation, and a write through a clone is caught.
 //   3. Functions shared between clones are exactly the documented whitelist.
@@ -13,7 +13,8 @@
 //      fresh process, and in a fresh process with V8's optimising tiers off give bit-identical J and terms.
 //   6. Regression (the case that once returned another candidate's value): the first, single-loop evaluator
 //      (commit 3ceb65c, copied below as legacyEvalCandidate) run over seed 1015 as the production run does fails the
-//      order check on this simulator; the current evaluator, over the same dispatches in the same process, passes,
+//      order check on this simulator (it runs alone in its own child process: interleaved with other code in this
+//      process its failure does not reproduce); the current evaluator, over the same dispatches in this process, passes,
 //      and its values equal a fresh process with the optimising tiers off.
 //
 //   node scripts/test_fork_oracle.js            all (about 5 min)

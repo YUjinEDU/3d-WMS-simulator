@@ -59,5 +59,38 @@
   }
  },
  "dispatchesTotal": 1694,
- "oneCandidateDispatches": 105
+ "oneCandidateDispatches": 105,
+ "extras": {
+  "regret": {
+   "samples": 200,
+   "meanCandidates": 5.33,
+   "p75Regret": 280.0625,
+   "medianJ0": 2066.625,
+   "medianRegretOverJ0": 0.038329654889700214,
+   "positiveRegret": 145,
+   "positiveWithNegativeFocal": 53,
+   "positiveWithNegativeOthers": 22,
+   "meanOthersMotionWaitPerCandidate": 7.2952626641651035,
+   "withMotionInJ": {
+    "meanRegret": 174.925,
+    "argminUnchanged": 196
+   }
+  },
+  "labels": {
+   "dispatchRows": 200,
+   "candidateRows": 1066,
+   "visitRows": 9026,
+   "entryRows": 9141,
+   "visitsMatched": 9026,
+   "entriesUnmatched": 115,
+   "entriesUnmatchedGaveUp": 1,
+   "entriesGaveUp": 1,
+   "entriesCensored": 0,
+   "entriesPositiveWait": 1622,
+   "meanWaitSec": 18.78831637676403,
+   "candidatesRealisedEqualsPlanned": 952,
+   "candidatesOffPlan": 114,
+   "unmatchedEntriesInOffPlanCandidates": 115
+  }
+ }
 }

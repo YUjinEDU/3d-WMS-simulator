@@ -71,15 +71,16 @@ The logger is passive on the clone: J, both terms and the state digest are ident
 gitignored; regenerate with the command in section 1.3):
 
 - 200 dispatch rows, 1,066 candidates, 9,026 planned visit rows and 9,141 realised entry rows.
-- All 9,026 visit keys find an entry label. 115 entry attempts (1.3%) have no planned visit: re-attempts in the
-  114 of 1,066 candidates whose realised aisle order left the plan. One of them gave up.
+- All 9,026 visit keys find an entry label. 115 entry attempts (1.3%) have no planned visit: all 115 lie in the
+  114 of 1,066 candidates whose realised aisle order differs from the planned one (computed, not assumed). One of
+  them gave up.
 - 0 entries are censored and 1 gave up; 1,622 entries waited > 0 s, and the mean wait is 18.8 s.
 - **Join rule for training code.** Join `visit` to `entry` on `key`. An entry with no visit is not a per-visit
   label. The candidate's J terms are its labels.
 
 **Provenance (read before training on these).** These are labels from dev seeds, from F0-generated states, at
 sampled *eligible* dispatches only. A training set for M3 must be generated on the fit seeds (3001–3020) with the
-same command and `--seeds 3001-3020`. Dev and fit tapes share starts (review finding 3), so dev-seed labels must
+same command and `--seeds 3001-3020`. Dev and fit tapes share starts (review finding 3; fit seeds: `study1_registry.js:13`), so dev-seed labels must
 not be used to train a model evaluated on dev seeds. In feature rows, `sampleId`, `seed`, `t` and `picker` are
 join keys, not model inputs.
 
@@ -126,9 +127,12 @@ fingerprint (KPIs, draw counts, positions) **missed all four**.
 - *Seed 1015, the regression, 10 dispatches, J vectors only.*
   - The first, single-loop evaluator (commit `3ceb65c`), run alone in a fresh process in production order on
     this simulator, **fails the order check at 2 of 10 dispatches**: 2669.5 s P6 and 3016.5 s P3.
+  - At 2669.5 s P6 the *reverse* pass is wrong: forward J = 1045.25 / 1213 (correct), reverse 1045.25 / 1045.25
+    (candidate 1 returned candidate 0's value).
   - At 3016.5 s P3 its *forward* values are also wrong: J = 1020 / 1020 / 1020 / … where the correct values are
-    1063.5 / 1270.25 / 1020 / …. Candidates 0 and 1 returned candidate 2's value. An order check alone cannot
-    catch a value that is stale in both directions; the tier comparison can.
+    1063.5 / 1270.25 / 1020 / …. Candidates 0 and 1 returned candidate 2's value; the reverse pass was
+    correct. In both cases the order check caught it, but it only says that one direction is wrong; the tier
+    comparison says which.
   - The same legacy code under `--no-maglev --no-turbofan` passes 10/10, with the correct values.
   - The current evaluator, warmed in one process, passes 10/10, and its 10 J vectors equal the legacy evaluator's
     tiers-off vectors bit for bit.
@@ -145,7 +149,11 @@ fingerprint (KPIs, draw counts, positions) **missed all four**.
 `test_fork_oracle.js` (checks 1–6) passes on this branch (full run 2026-12-15, exit 0; its check 6 compares the
 current evaluator with tiers-off at the 2 dispatches where legacy fails; the 10/10 comparison is in the
 regression JSON). `--quick` (checks 1–4) takes 43 s; `fork_oracle.js --selftest` passes. The default `--jobs`
-was lowered from 12 to 5 after the run, which changes the code hash (cached results are not reused). *Not done:* checks 5 and 6 over all 200 dispatches; an engine-level reproduction.
+was lowered from 12 to 5 after the run, which changes the code hash (cached results are not reused). The full test ran before that edit and was not timed; only `--quick`, the selftest and the
+other allowed tests ran after it. *Not done:* checks 5 and 6 over all 200 dispatches; an engine-level reproduction.
+
+The secondary numbers in sections 1.2 and 2 (signs of the split, regret/J_0, motion waits, p75, label counts) are
+in the tracked summary under `extras`, written by `node scripts/research/fork2c_extras.js` from the run's files.
 
 ## 2. What the oracle licenses: headroom with coverage
 
@@ -167,7 +175,7 @@ pre-warm-up ones, or any later dispatch's reaction beyond H and 2H.
 
 | Quantity | Value |
 |---|---|
-| Mean, median, p75, p90 | 174.1 s, 73.5 s, 286.3 s, 484.8 s (median 3.9% of J_0; median J_0 2,086 s) |
+| Mean, median, p75, p90 | 174.1 s, 73.5 s, 280.1 s (linear interpolation), 484.8 s (median 3.8% of J_0; median J_0 2,067 s) |
 | F0 is (one of) the best | 55/200 (27.5%); rank histogram {1: 55, 2: 56, 3: 32, 4: 23, 5: 11, 6: 7, 7: 9, 8: 7} |
 | Spread best to worst J | mean 398.5 s, median 336.3 s, p90 806.8 s, max 1,780 s; no sample with zero spread |
 | **Regret split** at the J-argmin, means | **focal 39.8 s + others 134.3 s** = 174.1 s (77% in the other pickers' wait) |
@@ -187,7 +195,7 @@ Most of it is in the other pickers' lock-and-queue wait. It does not license:
 - a split into picker versus forklift effects: J's others' term counts all lock-and-queue waits of the other
   pickers, forklift-caused ones included, and is not split by blocker.
 
-Since the pilot the simulator has changed (`cebdba3`). The pilot's 33% F0-best and 64.3 s median regret came from
+Since the pilot the simulator has changed (`cebdba3`). The pilot's 33% F0-best and 64.3 s median regret (`docs/study1-pilot.md:232-233`) came from
 another simulator state and evaluator; they are not a replication target.
 
 **Left open in items 1 and 2.**
