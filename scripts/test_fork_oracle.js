@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-// Fork oracle validation (docs/study1-harness2c.md sec. 1; review finding 5). Development seeds, training tapes.
+// Fork oracle validation (docs/study1/harness-2c.md sec. 1; review finding 5). Development seeds, training tapes.
 //
 //   1. The state digest sees what the first fingerprint did not: a tampered queue order, aisle lock, WMS map entry
 //      and random-stream word (count unchanged) each change the digest and name the field; the first fingerprint

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-// One run of one study-1 arm (docs/experiment-design.md sec. 3-10, docs/study1-pilot.md) -> one JSON record.
+// One run of one study-1 arm (docs/study1/experiment-design.md sec. 3-10, docs/study1/pilot.md) -> one JSON record.
 //
 //   node scripts/research/run_arm.js --arm M2-L2 --seed 1001 [--tape train --tape-days 12] [--pickers 6]
 //        [--strategy RANDOM] [--hours 4] [--warmup-min 20] [--mode normal|no-conflict] [--out file.json]
@@ -148,7 +148,7 @@ function buildArmPolicy(cfgIn, { onDecision = null, donorBank = null } = {}) {
 
 
 // ------------------------------------------------------------------------------------------------ probes
-// Research probes of one run (docs/study1-harness2a.md). Observation only: two pass-through wrappers on sim
+// Research probes of one run (docs/study1/harness-2a.md). Observation only: two pass-through wrappers on sim
 // instance methods (releaseNextWave, enqueueReplenishment: call the original with the same arguments, return its
 // result, read counters before and after) plus reads after each tick. selftest check 4 proves the run is
 // unchanged with and without them. They record:
@@ -573,7 +573,7 @@ function stallSummary(r) {
   };
   return { xy: one(S.xy), watch: one(S.watch), g1: S.g1 ? { at: S.g1.at, recoveredAt: S.g1.recoveredAt } : null };
 }
-// The frozen failure rule (docs/experiment-design.md section 10 and 10a item 10): a run fails when movementWatch's
+// The frozen failure rule (docs/study1/experiment-design.md section 10 and 10a item 10): a run fails when movementWatch's
 // global gridlock G1 is not recovered, or a picker stall is still open (censored) at the run end. The run stays in
 // the analysis with its measured throughput. The frozen text does not name the detector for the picker stall; both
 // readings are returned: `failed` reads it as movementWatch (2A's proposal that position-detector episodes are long

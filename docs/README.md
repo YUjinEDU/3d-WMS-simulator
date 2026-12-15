@@ -1,37 +1,54 @@
 # Documentation index
 
 Start with `roadmap.md` (where the project stands and what comes next) and `architecture.md` (code layout).
+Paths in this index are relative to `docs/`. `node scripts/check_doc_links.js` checks that every link and `docs/...` path in the documents resolves.
 
-## Simulator
+## Top level
 
 | Document | Content |
 |---|---|
 | `roadmap.md` | Goal, status table, steps, order of work, open decisions |
 | `architecture.md` | Code layout and module ownership |
-| `movement-behaviour.md` | Aisle access, forklift traffic, two-body picker and trolley, yielding, liveness rules, open movement items |
-| `trolley-collision-audit.md` | Overlap classes, the collision gate, what is and is not gated |
-| `calibration.md` | Timing parameters and their sources |
-| `congestion-baseline.md` | Measured congestion loss by picker count and storage strategy |
-| `wms-process-reference.md`, `dc-process-research.md` | Warehouse process reference; differences from the Sentry WMS |
-| `dataset-findings.md` | What the order dataset contains and where it disagrees with itself |
-| `decision-points.md` | Inventory of decision points that can become swappable policies |
-| `rng-streams-plan.md`, `rng-stage2-report.md` | Named random streams, event-keyed draws, the list of hard-coded constants still to move |
-| `inbound-concurrent-report.md`, `dispatch-hook-report.md`, `predictors-m1-m2.md` | Reports of the tasks that built concurrent inbound, the dispatch policy seam, and the rule and projection predictors |
+| `orchestration-notes.md` | How the work was coordinated across worker agents, what went wrong and the rules that came out of it |
 
-## Study 1 (congestion-aware routing at dispatch)
+## Simulator reference (`sim/`)
+
+| Document | Content |
+|---|---|
+| `sim/movement-behaviour.md` | Aisle access, forklift traffic, two-body picker and trolley, yielding, liveness rules, open movement items |
+| `sim/trolley-collision-audit.md` | Overlap classes, the collision gate, what is and is not gated |
+| `sim/calibration.md` | Timing parameters and their sources |
+| `sim/congestion-baseline.md` | Measured congestion loss by picker count and storage strategy (before the step 2.5 fixes) |
+| `sim/wms-process-reference.md`, `sim/dc-process-research.md` | Warehouse process reference; differences from the Sentry WMS |
+| `sim/dataset-findings.md` | What the order dataset contains and where it disagrees with itself |
+| `sim/decision-points.md` | Inventory of decision points that can become swappable policies |
+| `sim/rng-streams-plan.md` | Named random streams, event-keyed draws, the list of hard-coded constants still to move |
+
+## Task reports (`reports/`)
+
+Finished work, one report per task. Each says which branch it came from and what was merged.
+
+| Document | Content |
+|---|---|
+| `reports/inbound-concurrent-report.md` | Task 3a: picking continues during inbound; the dispatch pause is removed |
+| `reports/dispatch-hook-report.md` | Step 7b: the dispatch policy seam, observations and candidate plans |
+| `reports/predictors-m1-m2.md` | Step 7c: the rule predictor (M1) and the projection predictor (M2) |
+| `reports/rng-stage2-report.md` | RNG streams stage 2: per-subsystem and event-keyed draws |
+
+## Study 1 (`study1/`): congestion-aware routing at dispatch
 
 Read in this order.
 
 | Document | Content |
 |---|---|
-| `experiment-design.md` | The design, version 2.3. Section 10a is the frozen analysis plan; the last lines of the change log record the coordinator's decisions |
+| `study1/experiment-design.md` | The design, version 2.3. Section 10a is the frozen analysis plan; the last lines of the change log record the coordinator's decisions |
 | `reviews/experiment-design-review-codex-2026-12-15.md` | Independent review of the first design |
-| `study1-pilot.md` | First development pilot. Superseded as evidence: see its review record |
+| `study1/pilot.md` | First development pilot. Superseded as evidence: see its review record |
 | `reviews/study1-pilot-review-codex-2026-12-15.md` | Independent review of the pilot: 3 blocking and 6 major findings |
-| `study1-harness2a.md`, `study1-harness2b.md`, `study1-harness2c.md` | The answers to that review: observation seam and clock audit; tape blocks, provenance and analysis; fork oracle validation. Not yet re-reviewed |
+| `study1/harness-2a.md`, `study1/harness-2b.md`, `study1/harness-2c.md` | The answers to that review: observation seam and clock audit; tape blocks, provenance and analysis; fork oracle validation. Not yet re-reviewed |
 | `../research/study1/env_check_summary.json` | Environment check on the final simulator (development units, no failed run) |
 
-## Literature
+## Literature (`literature/`)
 
 | Document | Content |
 |---|---|
@@ -39,13 +56,19 @@ Read in this order.
 | `literature/02-evidence-review.md` | Evidence review of six questions, including the attempt to refute the gap claims (Korean) |
 | `literature/03-review-log.md` | The three passes: queries, fact checks, what could not be opened |
 | `literature/04-implications.md` | What the study can and cannot claim; what the design lacks against the literature (Korean) |
-| `literature-congestion-routing.md` | The earlier single-pass review of 2026-12-14. Superseded by `literature/`; kept as the lead list it was |
 
-## Working method
+## Archive (`archive/`)
 
 | Document | Content |
 |---|---|
-| `orchestration-notes.md` | How the work was coordinated across worker agents, what went wrong and the rules that came out of it |
+| `archive/literature-congestion-routing.md` | The earlier single-pass review of 2026-12-14. Superseded by `literature/`; kept as the lead list it was |
+
+## Other folders
+
+| Folder | Content |
+|---|---|
+| `reviews/` | Independent reviews (Codex) of the design and of the pilot, quoted as received |
+| `img/` | Images used by `sim/movement-behaviour.md` |
 
 ## Archived branches
 

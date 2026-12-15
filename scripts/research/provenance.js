@@ -1,5 +1,5 @@
 "use strict";
-// Provenance of study-1 run records (docs/study1-harness2b.md, review finding 3).
+// Provenance of study-1 run records (docs/study1/harness-2b.md, review finding 3).
 //
 // A run record `<name>.json` is reusable only if its sidecar `<name>.json.manifest` exists and its manifest
 // equals the manifest the caller expects now, and the record's bytes still hash to what the sidecar says.

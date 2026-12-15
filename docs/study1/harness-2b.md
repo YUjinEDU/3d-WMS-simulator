@@ -1,7 +1,7 @@
 # Study 1 harness, part 2B: demand panel, provenance, frozen analysis
 
 Branch `YUjinEDU/harness-h2b`, from `main` at `2b633aa`. Answers findings 3, 7 and 9 of
-`docs/reviews/study1-pilot-review-codex-2026-12-15.md`. Design changes are in `docs/experiment-design.md`,
+`docs/reviews/study1-pilot-review-codex-2026-12-15.md`. Design changes are in `docs/study1/experiment-design.md`,
 sections 9a and 10a (v2.2). Scope follows the owner's cut of 2026-12-15: the arms are F0, M1, M2 and later M3,
 all at L1. The primary contrasts are M2 − F0, M3 − F0 and M3 − M2. Item 4 is reduced to one balanced
 cross-check.
@@ -237,7 +237,7 @@ deadline; the deadline must be measured on a quiet machine (or by CPU time). The
 
 ## 6. Freeze (item 5)
 
-See `docs/experiment-design.md` section 10a:
+See `docs/study1/experiment-design.md` section 10a:
 
 - **Arms.** L1 arms only.
 - **Panel.** 10 test blocks × 20 seeds.
@@ -281,7 +281,7 @@ rule after the merge (section 8).
 Commit `111f0f1` merges main (at or after `021562e`). Later commits on this branch do the following.
 
 - **Conflicts.** I resolved `tune.js` (2A's matched-set derivation plus 2B's role, budget and diagnose paths)
-  and `docs/experiment-design.md`. `run_arm.js` merged without conflicts. **Divergence from main:** main's
+  and `docs/study1/experiment-design.md`. `run_arm.js` merged without conflicts. **Divergence from main:** main's
   design lists the primary contrasts as M3 - M2 and M3 - M1. I kept the coordinator's scope-cut family
   (M2 - F0, M3 - F0, M3 - M2), with M3 - M1 secondary. The owner should confirm this.
 - **Provenance.** `provenance.coefficientsOf` calls 2A's `run_arm.tuningFor` and binds three things:

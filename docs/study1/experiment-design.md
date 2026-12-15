@@ -1,10 +1,12 @@
 # Experiment design: congestion-aware trip planning at dispatch
 
+> Current version is 2.3 (2026-12-15); the status line below is version 2.2 and the change log at the end records 2.3. The test partition still has not been run.
+
 Status: **version 2.2, 2026-12-15, revised after an independent review and the pilot review. Sections 9a and
 10a (panel, frozen confirmatory analysis plan) added. The test partition has not been run.**
 Review: `docs/reviews/experiment-design-review-codex-2026-12-15.md` (Codex, GPT 6.2 Sol). Code facts:
-`docs/decision-points.md`. Background: `docs/literature-congestion-routing.md`,
-`docs/congestion-baseline.md`, `docs/roadmap.md`. What changed from version 1 is listed at the end.
+`docs/sim/decision-points.md`. Background: `docs/archive/literature-congestion-routing.md`,
+`docs/sim/congestion-baseline.md`, `docs/roadmap.md`. What changed from version 1 is listed at the end.
 
 ## 1. Question
 
@@ -31,7 +33,7 @@ study 1 has been run and reviewed.
 | Methods | F0, M1, M2, M3 (section 5) | closed-loop retraining of M3 |
 
 Batch choice is deferred because it has almost no candidates today: 83% of waves form a single batch and
-a wave is released only when the pool is empty (`docs/decision-points.md`, R1). Studying it needs a
+a wave is released only when the pool is empty (`docs/sim/decision-points.md`, R1). Studying it needs a
 deeper release pool, which is itself a change of the baseline.
 
 ## 3. The decision, exactly
@@ -92,7 +94,7 @@ A timestamp of the last confirmation per pick task is added to the simulator for
 **Matched information contrasts (v2.2; postponed with Q1).** L2 adds two inputs to L1, scans and ends, so `M2-L2 − M2-L1` alone
 cannot say which one carries value, and in the pilot it also compared separately tuned coefficients and two
 peer filters. The primary information contrasts therefore use the matched arms `M1f-*` and `M2f-*`
-(`docs/study1-harness2a.md`): per method one coefficient set, tuned once at L1 and frozen for all four levels
+(`docs/study1/harness-2a.md`): per method one coefficient set, tuned once at L1 and frozen for all four levels
 (tuning on the lowest level gives the added information no coefficient advantage), and one peer filter at every
 level (a plan more than 600 s past its planned end is dropped; a peer whose trip has ended is dropped where ends
 are observed). Every scan-dependent step (M1's lag, M2's anchor on the last scan and its floor at now) runs only
@@ -209,7 +211,7 @@ verified room is reported next to the main result.
 - Training data comes from runs under F0 and under a randomised choice among the candidates, so
   predictors see routes they would not choose.
 
-### 9a. Demand panel (v2.2, `docs/study1-harness2b.md`)
+### 9a. Demand panel (v2.2, `docs/study1/harness-2b.md`)
 
 - **What a run consumes.** A 4 h run releases 64 to 136 waves under F0 (median 74, 1 to 3 dataset days),
   up to 140 under M2-L2 and up to 164 under no-conflict F0, and replenishment looks 2 waves ahead. The
@@ -294,7 +296,7 @@ verified room is reported next to the main result.
 
 ### 10a. Confirmatory analysis plan (frozen 2026-12-15, before any test-partition run)
 
-Written from development and validation data only (`docs/study1-harness2b.md`). No test seed or test tape
+Written from development and validation data only (`docs/study1/harness-2b.md`). No test seed or test tape
 has been run or read for results; the test blocks were cut from day and wave counts. Changing anything below
 after a test run is opened makes the study exploratory.
 
@@ -348,7 +350,7 @@ after a test run is opened makes the study exploratory.
 9. **Guardrails.** As section 10: an arm that changes shorts, replenishment lead time or orders shipped by
    more than 2% against F0 (either direction) is flagged, whatever its throughput; each is reported as a paired
    difference against F0 with its panel interval (the item 5 bootstrap, marginal). From part 2A
-   (`docs/study1-harness2a.md` section 6): shorts are judged on the **common waves**, the waves both arms
+   (`docs/study1/harness-2a.md` section 6): shorts are judged on the **common waves**, the waves both arms
    released (same tape index); shorts on the waves only one arm released are reported beside them, since they
    follow from releasing more demand (the pilot's M2-L2 +10.7% flag compared different cohorts; on common
    waves it is -1.1 [-3.3, 0.8]). Implemented in `run_arm.js --report` (cohorts, `commonShortsFlag`, flag on
@@ -358,7 +360,7 @@ after a test run is opened makes the study exploratory.
    Not done: `pilot.js` still flags shorts on window counts, not on common waves, and the guardrail
    intervals in `--report` are seed bootstraps, not the panel bootstrap; both are to be switched before the
    test is opened.
-10. **Liveness failures.** The rule frozen in section 10 (from part 2A, `docs/study1-harness2a.md` section 5).
+10. **Liveness failures.** The rule frozen in section 10 (from part 2A, `docs/study1/harness-2a.md` section 5).
    Both stall detectors run on every confirmatory run: the position detector (an active picker in a motion
    phase that does not move for 600 s) and `scripts/lib/movementWatch.js` (no route progress for 600 s,
    supported long-occupancy waits exempt, global gridlock G1). A run is a **failed run** when its G1 is not

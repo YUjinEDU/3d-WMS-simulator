@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Constructed cases with a known correct ranking (docs/experiment-design.md sec. 5, docs/study1-pilot.md):
+// Constructed cases with a known correct ranking (docs/study1/experiment-design.md sec. 5, docs/study1/pilot.md):
 // every predictor arm must rank them correctly before any run counts.
 // Usage: node scripts/test_study_cases.js
 //

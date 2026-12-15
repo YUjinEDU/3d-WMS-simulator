@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Deep clone of a running WarehouseSim, for forked what-if runs (docs/experiment-design.md, section 7).
+// Deep clone of a running WarehouseSim, for forked what-if runs (docs/study1/experiment-design.md, section 7).
 // Prototype-preserving, cycle-safe, keeps accessor properties as accessors (the outbound bays expose
 // derived counters as getters), handles Map / Set / typed arrays. Functions are shared by reference:
 // a function that hides mutable state in a closure is NOT cloned. Random streams are safe: since stage 2

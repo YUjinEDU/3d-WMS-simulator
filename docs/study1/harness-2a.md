@@ -2,13 +2,13 @@
 
 Branch `YUjinEDU/harness-h2a`, based on main `2b633aa`. Answers the Codex review of the pilot
 (`docs/reviews/study1-pilot-review-codex-2026-12-15.md`): finding 2 (information contrasts, observation seam,
-clock), the detector half of finding 1, and finding 8 (endpoints). Design: `docs/experiment-design.md` v2.2
+clock), the detector half of finding 1, and finding 8 (endpoints). Design: `docs/study1/experiment-design.md` v2.2
 (sections 4 and 10 updated here).
 
 > **Scope cut during this task (owner decision, 2026-12-15).** Study 1 now runs at L1 only: the confirmatory
 > set is F0, M1, M2 and later M3, all at L1. Item 1 (matched information contrasts) was dropped after it was
 > built. Its code, tests and the M2f runs that had finished stay as recorded below, out of the confirmatory arm
-> list (`docs/experiment-design.md` v2.2, section 4). Items 2–4 were done in that order. Item 5 is reported only
+> list (`docs/study1/experiment-design.md` v2.2, section 4). Items 2–4 were done in that order. Item 5 is reported only
 > as shorts by reason and work in progress by stage at both window boundaries, with paired differences. The
 > probes record more (cohorts, lead times); those fields exist but are not analysed here.
 
@@ -224,7 +224,7 @@ for 690–2,258 s behind P4 from about 8,370 s, all inside long-occupancy episod
 below, but a repro for the movement worker: `node scripts/research/run_arm.js --arm F0 --seed 1008 --tape train`.
 The one unrecovered failure on the dev seeds is outside the L1 set (section 8).
 
-**Failure rule to freeze** (written into `docs/experiment-design.md` section 10): both detectors run on every
+**Failure rule to freeze** (written into `docs/study1/experiment-design.md` section 10): both detectors run on every
 confirmatory run and both are reported per arm and seed. A run with an unrecovered movementWatch G1, or a picker
 stall censored at the run end, is a failed run. It stays in the analysis with its measured throughput, never
 dropped and never imputed. Failure counts per arm are reported next to the primary result with a paired
@@ -354,7 +354,7 @@ movement. The movement rewrite should take it as a regression case.
   (`pilot.js`, `no_conflict.js`, `fit_controls.js`, `log_entries.js`); selftest check 4 shows them passive for one arm. No caller's
   own selftest was rerun. `fork_oracle.js` does not call `runArm`.
 - `test_observation_leak.js` now takes about 3 min (the runner-path section).
-- `docs/experiment-design.md` section 2's table still lists "Information: L1, L2". That section is outside this
+- `docs/study1/experiment-design.md` section 2's table still lists "Information: L1, L2". That section is outside this
   task's files; section 4 states the cut.
 - `fit_controls.js` refits `static_table.json` differently on this simulator (11,629 entries against the tracked
   11,405). The tracked file was restored and not committed; the static arm still uses the pilot's table.

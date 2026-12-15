@@ -1,5 +1,5 @@
 "use strict";
-// No-conflict run mode for the study-1 negative control (docs/experiment-design.md sec. 5, docs/study1-pilot.md).
+// No-conflict run mode for the study-1 negative control (docs/study1/experiment-design.md sec. 5, docs/study1/pilot.md).
 // Pickers cannot block each other; everything else (forklift rules both ways, pick and walk times, the
 // packing queue, the WMS) is unchanged. Research code: it edits no simulator file. It installs instance-level
 // wrappers on one running sim's TrafficGrid (the technique of scripts/research/log_entries.js):

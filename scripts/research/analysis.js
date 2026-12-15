@@ -1,11 +1,11 @@
 "use strict";
-// Confirmatory analysis for study 1 (docs/experiment-design.md sec. 10a, docs/study1-harness2b.md).
+// Confirmatory analysis for study 1 (docs/study1/experiment-design.md sec. 10a, docs/study1/harness-2b.md).
 //
 // Unit: a run (one seed on one tape block). Arms are paired within a unit (same seed, same block). For each
 // contrast a - b the paired difference d[u] = Y_a[u] - Y_b[u] is formed per unit. The estimate is the mean over
 // blocks of the block mean of d (equal reps per block make it the grand mean).
 //
-// Two estimands, two resampling schemes (docs/experiment-design.md sec. 9a, 10a):
+// Two estimands, two resampling schemes (docs/study1/experiment-design.md sec. 9a, 10a):
 //   panel (primary)       the mean difference over the FIXED test panel of blocks, over stochastic runs. Stratified
 //                         bootstrap: every block kept once, seeds resampled within each block (`fixedBlocks: true`).
 //   population (sensitivity, never primary) blocks as a sample of demand blocks: the two-stage bootstrap below.

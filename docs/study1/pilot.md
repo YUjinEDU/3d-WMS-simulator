@@ -1,6 +1,8 @@
 # Study 1: harness and development pilot (non-learned arms)
 
-Branch `YUjinEDU/study-harness`, based on `main` at `2297aab`. Design: `docs/experiment-design.md` (v2, sections
+> Status (2026-12-15): superseded as evidence by `docs/reviews/study1-pilot-review-codex-2026-12-15.md` and the harness parts `harness-2a.md`, `harness-2b.md`, `harness-2c.md`; kept as the record of the first pilot.
+
+Branch `YUjinEDU/study-harness`, based on `main` at `2297aab`. Design: `docs/study1/experiment-design.md` (v2, sections
 3 to 10) and its review, `docs/reviews/experiment-design-review-codex-2026-12-15.md`.
 
 > **Development pilot.** The movement model is still being corrected: the picker and the trolley are about to
@@ -111,7 +113,7 @@ F0 mean 51.46 (SD across seeds 7.59).
 | shipped | 51.39 | −0.07 | [−0.77, 0.70] | 1.72 | −0.1% | – | – | – | – |
 | frozen-shipped | 51.21 | −0.25 | [−0.73, 0.26] | 1.15 | −0.5% | – | – | – | – |
 
-Contrasts and seed counts. The design's Holm family (`docs/experiment-design.md`, section 10) is M2-L2 − M2-L1,
+Contrasts and seed counts. The design's Holm family (`docs/study1/experiment-design.md`, section 10) is M2-L2 − M2-L1,
 M3-L2 − M2-L2 and M3-L2 − M1-L2. Only the first can be measured here, because M3 is not built. The other rows
 are non-learned contrasts, given as stand-ins for the SD of a paired arm difference. An M3 contrast may have a
 different SD. n is the number of seeds for a

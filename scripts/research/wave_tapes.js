@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Wave tapes for the dispatch-planning study (docs/experiment-design.md, section 9).
+// Wave tapes for the dispatch-planning study (docs/study1/experiment-design.md, section 9).
 // A tape is a contiguous run of dataset days handed to WarehouseSim as its `waves`, so a run never sees
 // waves outside its partition (release, replenishment lookahead and receipts all read sim.waves only).
 // Days are assigned to train / validation / test in contiguous blocks, in dataset order, so no day is
@@ -11,9 +11,9 @@
 //   const tape = tapes.pick("test", seed, 12);      // 12 consecutive days chosen by seed inside the partition
 //   new WarehouseSim({ ..., waves: tape.waves, demand: tapes.demandTrain })
 //
-// Tape blocks (docs/study1-harness2b.md): each partition is cut, in day order, into non-overlapping blocks of
+// Tape blocks (docs/study1/harness-2b.md): each partition is cut, in day order, into non-overlapping blocks of
 // whole days holding at least BLOCK_MIN_WAVES waves (the last remainder joins the previous block). A 4 h run
-// released at most 164 waves in the probes of docs/study1-harness2b.md (no-conflict F0; M2-L2 140, F0 136),
+// released at most 164 waves in the probes of docs/study1/harness-2b.md (no-conflict F0; M2-L2 140, F0 136),
 // and replenishment looks 2 waves ahead, so a run stays inside its block with about 20% margin. Study seeds are assigned to blocks by scripts/research/study1_registry.js;
 // `pick` returns the registered block for a registered seed and refuses a seed registered to another partition.
 // Seeds the registry does not list keep the old seed-hash 12-day window (legacy tapes, diagnostics only).

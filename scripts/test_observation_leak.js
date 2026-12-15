@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Leak test for the dispatch observations (src/core/sim/planning/observe.js; docs/experiment-design.md sec. 4).
+// Leak test for the dispatch observations (src/core/sim/planning/observe.js; docs/study1/experiment-design.md sec. 4).
 // Usage: node scripts/test_observation_leak.js
 //
 // A sim is run to mid-shift. For each level (L1, L2) and each focal picker, the observation is serialised;

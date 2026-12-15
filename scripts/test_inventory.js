@@ -584,7 +584,7 @@ for (const [name, strategy] of Object.entries(data.strategies)) {
   w.cmdShipFulfill(actor, { orderIds: ["A"], simTime: 11 });
   assert.equal(so.status, "SHIPPED");
 
-  // Sentry preconditions (docs/wms-process-reference.md): complete-batch is refused while a task
+  // Sentry preconditions (docs/sim/wms-process-reference.md): complete-batch is refused while a task
   // is PENDING, and ship-fulfill requires PACKED.
   {
     const pending = release("B", 1);

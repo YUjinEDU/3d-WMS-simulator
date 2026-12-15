@@ -3,7 +3,7 @@
 // scripts/convert_waves.py now keeps: the real `locations` per line and the `operator` per wave.
 // Reads only data/waves.json, data/footwear.json and data/cad_layout.json (no dataset access, no deps).
 // Usage: node scripts/validate_dataset.js [--perms 20] [--seed 7]
-// Findings are documented in docs/dataset-findings.md; numbers printed here are the source of truth.
+// Findings are documented in docs/sim/dataset-findings.md; numbers printed here are the source of truth.
 const assert = require("node:assert/strict");
 const W = require("../data/waves.json");
 const F = require("../data/footwear.json");

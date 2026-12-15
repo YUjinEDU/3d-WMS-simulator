@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-// Equal-budget tuning of M1 and M2 for study 1 (docs/experiment-design.md sec. 5, docs/study1-pilot.md).
+// Equal-budget tuning of M1 and M2 for study 1 (docs/study1/experiment-design.md sec. 5, docs/study1/pilot.md).
 //
 // Budget (fixed in advance, identical for both predictors): BUDGET configurations each, counted including
 // failures. Configuration 0 is the predictor's defaults; 1..BUDGET-1 come from a fixed seeded sampler over the
@@ -20,7 +20,7 @@
 // logged. A failed evaluation is counted and never selected. Every evaluated configuration is logged.
 // Cached runs are reused only if their provenance manifest matches (scripts/research/provenance.js).
 //
-// Matched information arms (M1f-*, M2f-*; docs/study1-harness2a.md): ONE set per method, tuned once at L1 and
+// Matched information arms (M1f-*, M2f-*; docs/study1/harness-2a.md): ONE set per method, tuned once at L1 and
 // frozen for L1, L1E, L1S and L2 -> research/study1/tuned_matched.json { selected: { M1f, M2f } }. At L1 a
 // matched arm is the same predictor as the L1 package (its fixed peer filter is the stale rule when trip ends are
 // not observed, and floorAtNow acts only with scans), so the L1 evaluations above ARE its tuning evaluations and
@@ -33,7 +33,7 @@
 // --write-tracked are research/study1/tuning_log.json and tuned.json (read by run_arm.js) overwritten.
 //
 //   node scripts/research/tune.js [--budget 24] [--jobs 6] [--write-tracked]
-//   node scripts/research/tune.js --diagnose [--jobs 6]     tuning-optimism diagnostic (docs/study1-harness2b.md)
+//   node scripts/research/tune.js --diagnose [--jobs 6]     tuning-optimism diagnostic (docs/study1/harness-2b.md)
 //   node scripts/research/tune.js --derive-matched   (tuned_matched.json from the existing tuned.json, no tuning runs)
 const fs = require("node:fs");
 const path = require("node:path");
@@ -203,7 +203,7 @@ function verifyMatchedEquivalence(matched, seed, tape) {
 function sd(a) { const m = a.reduce((x, y) => x + y, 0) / a.length; return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / Math.max(1, a.length - 1)); }
 
 // ------------------------------------------------------------------------------------------------ diagnose
-// Tuning-optimism cross-check (docs/study1-harness2b.md; scope cut to L1 by the owner on 2026-12-15): all 96 tuning
+// Tuning-optimism cross-check (docs/study1/harness-2b.md; scope cut to L1 by the owner on 2026-12-15): all 96 tuning
 // evaluations beat F0 on validation while M1 was about zero on development. Fresh seeds on balanced train and
 // validation blocks (`diag` role: 5 dev train blocks and the 5 validation blocks, 4 seeds each), F0 against M1-L1 and
 // M2-L1 at their DEFAULT configuration (c0: no selection, so no winner's curse), with F0 per block and the blocks'

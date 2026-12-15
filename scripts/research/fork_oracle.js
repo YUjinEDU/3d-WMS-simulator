@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-// Fork oracle for study 1 (docs/experiment-design.md sec. 7; docs/study1-pilot.md sec. 5; docs/study1-harness2c.md
+// Fork oracle for study 1 (docs/study1/experiment-design.md sec. 7; docs/study1/pilot.md sec. 5; docs/study1/harness-2c.md
 // sec. 1 and 2): how much there is to gain from route choice at a dispatch, pointwise, for that state, candidate
 // list, objective and continuation.
 //
@@ -9,7 +9,7 @@
 // at this time, F0 = candidate 0 for every later dispatch, same name, level and flags as F0), run each clone on,
 // and score it.
 //
-// The objective J (precise definition, docs/study1-harness2c.md sec. 1):
+// The objective J (precise definition, docs/study1/harness-2c.md sec. 1):
 //   t0      the dispatch time (sim seconds, end of the tick in which the policy was called)
 //   H       1800 s
 //   completion = T_end - t0, where T_end is the WMS completion of the focal trip: InformationLayer.batchEndTimes
@@ -39,7 +39,7 @@
 //       reference, are exactly FUNCTION_WHITELIST.
 //
 //   node scripts/research/fork_oracle.js --seeds 1001-1020 --per-seed 10 [--jobs 5] [--out research/study1/out/fork2c]
-//        [--labels]          per-entry waiting labels and features (separate files; docs/study1-harness2c.md sec. 1)
+//        [--labels]          per-entry waiting labels and features (separate files; docs/study1/harness-2c.md sec. 1)
 //   node scripts/research/fork_oracle.js --compare-processes --seeds 1015,1003 [--out dir]
 //        J and both terms: warmed process (whole seed) vs a fresh process per dispatch vs V8 tiers restricted
 //   node scripts/research/fork_oracle.js --selftest
@@ -150,7 +150,7 @@ function evalCandidate(base, d, k, opts = {}) {
   const m0 = Object.fromEntries(others.map((id) => [id, motionWaitOf(c, id)]));
   const hEnd = d.t + H_SEC;
   // Plain stepping phases; every result is read from the clone's own state after its phase, never accumulated in
-  // loop locals (docs/study1-pilot.md sec. 6 item 3; test_fork_oracle.js keeps the original case as a regression).
+  // loop locals (docs/study1/pilot.md sec. 6 item 3; test_fork_oracle.js keeps the original case as a regression).
   while (c.simTime < d.t - 1e-9) step();
   const list = c.issuedPlans.get(d.picker);
   const e = list && list[list.length - 1];
@@ -186,7 +186,7 @@ function evalCandidate(base, d, k, opts = {}) {
 }
 
 // ------------------------------------------------------------------------------------------------ labels
-// Features and labels for a learned model (docs/experiment-design.md sec. 6: separate stores, joined only in
+// Features and labels for a learned model (docs/study1/experiment-design.md sec. 6: separate stores, joined only in
 // training code). Join key: `${sampleId}/${k}/${aisleId}#${occurrence}` (occurrence counts that aisle's visits in
 // the candidate's planned order, and that aisle's entry attempts in the realised order). Features use only the
 // allow-listed policy input (candidate views, batch) and the focal L2 observation at the dispatch; the planned

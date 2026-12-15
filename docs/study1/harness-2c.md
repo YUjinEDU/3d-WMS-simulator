@@ -202,7 +202,7 @@ Most of it is in the other pickers' lock-and-queue wait. It does not license:
 - a split into picker versus forklift effects: J's others' term counts all lock-and-queue waits of the other
   pickers, forklift-caused ones included, and is not split by blocker.
 
-Since the pilot the simulator has changed (`cebdba3`). The pilot's 33% F0-best and 64.3 s median regret (`docs/study1-pilot.md:232-233`) came from
+Since the pilot the simulator has changed (`cebdba3`). The pilot's 33% F0-best and 64.3 s median regret (`docs/study1/pilot.md:232-233`) came from
 another simulator state and evaluator; they are not a replication target.
 
 **Left open in items 1 and 2.**

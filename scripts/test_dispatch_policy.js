@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Dispatch policy hook (src/core/sim/planning/dispatchPolicies.js, stepDispatch; docs/experiment-design.md
+// Dispatch policy hook (src/core/sim/planning/dispatchPolicies.js, stepDispatch; docs/study1/experiment-design.md
 // sec. 3 and gate 6 of sec. 8).
 // Usage: node scripts/test_dispatch_policy.js
 //  1. shipped is today's behaviour: sim_headless --json (4 h, CLASS-BASED, 6 pickers) for seeds 9173 and 1,

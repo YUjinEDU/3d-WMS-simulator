@@ -59,9 +59,9 @@ Line numbers refer to 610cdb3.
 
 ## Reference checks and source defects
 
-- docs/dc-process-research.md:88,104,196 gives a 60–120 lines/h calibration target and the Tompkins split cited by de Koster of 50/20/15/10/5 percent. WarehouseSim.js:1036 uses active picker hours. At 6P travel alone was 36.3%, wait 11.5%, search 19.4%, pick 18.6%, setup 10.9%, other 3.2%. The 47.8% comparison in scripts/e2e/REPORT.md folds waiting into travel. The test checks accounting and relative magnitudes without imposing that interpretation.
+- docs/sim/dc-process-research.md:88,104,196 gives a 60–120 lines/h calibration target and the Tompkins split cited by de Koster of 50/20/15/10/5 percent. WarehouseSim.js:1036 uses active picker hours. At 6P travel alone was 36.3%, wait 11.5%, search 19.4%, pick 18.6%, setup 10.9%, other 3.2%. The 47.8% comparison in scripts/e2e/REPORT.md folds waiting into travel. The test checks accounting and relative magnitudes without imposing that interpretation.
 - src/core/footwear/layout.js:26–34 gives 3 × 6 × 2 = 36 pairs and 7 × 4 × 1 = 28 cases of six. The first ten reserve cells take two cases each. Route tests now use the CAD scale.
-- docs/wms-process-reference.md:36–40,49–51,58 requires resolved tasks, OPEN → PICKED → PACKED → SHIPPED, and debit only for units found. A controlled sequence now checks a recorded physical loss, one phantom unit through cycle count, approval exactly once and restored agreement.
+- docs/sim/wms-process-reference.md:36–40,49–51,58 requires resolved tasks, OPEN → PICKED → PACKED → SHIPPED, and debit only for units found. A controlled sequence now checks a recorded physical loss, one phantom unit through cycle count, approval exactly once and restored agreement.
 - Run `node scripts/test_inventory.js --probe-wms`. It prints `Pending task / batch: PENDING COMPLETED` after releasing one task and immediately completing its batch (InformationLayer.js:560–564). There is no silent-shortfall guard to delete. I14 targets the existing backorder branch. The probe also prints `Direct OPEN ship: SHIPPED` after shipping a newly released order (lines 814–818). Both are command-level reproductions. The normal dispatcher may avoid those calls. These diagnostics are outside the passing gate pending source fixes.
 
 ## Verification
