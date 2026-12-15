@@ -41,8 +41,8 @@ const suites = {
     [movement,"if (b.offRoute && !a.inStaging) continue;","if (false) continue;"],
     [movement,"if (loadA !== loadB) return loadB > loadA;","if (false) return loadB > loadA;"],
     ["sim/movement/rackClearance","const RACK_CLEARANCE_ENABLED = true;","const RACK_CLEARANCE_ENABLED = false;"],
-    // Forklift aisle-wait intent set ignored at grant (RANDOM 8P seed 77 fixture), and no trunk re-plan for a
-    // waiter refused by a standing forklift (constructed parked-truck fixture; seed 50 no longer reaches it).
+    // Forklift aisle-wait intent set ignored at grant, and no trunk re-plan for a waiter refused by a standing
+    // forklift (constructed fixtures in test_movement; seeds 77 and 50 no longer reach either stand-off).
     [sim,"if (o.intentAisles.size && !(","if (false && o.intentAisles.size && !("],
     [sim,"if (fl.holdWait && fl.routeTo && options.length === 1","if (false && fl.holdWait && fl.routeTo && options.length === 1"],
     // Picker yields to forklift (random-tie seed 1018 fixture): a picker out of the aisle must give it up.

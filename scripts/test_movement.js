@@ -516,6 +516,51 @@ console.log("table promotion and seed variation passed");
   console.log(`trunk re-plan: aisle waiter refused by a parked forklift re-plans both trunks and is home at t=${sim.simTime} s passed`);
 }
 
+// Intent set, constructed (the seed 77 stand-off no longer arises since the refuge walk keeps to the aisle axis).
+// FL1 leaves L:5 for a spot in R:8 at (20, -0.80) on the east trunk; a stand-in occupant of R:5 puts it in an
+// aisle wait at the corridor, so its intent set is {L:5, R:5, R:8}. FL2 is then sent to (12, -0.80), deeper in
+// R:8, and parks there (its home slot moved there). Without the intent check FL2 is granted, parks in the aisle
+// FL1 still has to enter and FL1 waits for ever (FL2 is not waiting: no cycle, no backstop). FL1 must reach its
+// spot within 300 s, and no route may be granted that ends in a waiting forklift's intent set.
+{
+  const { WarehouseSim, FIXED_DT, buildHeadlessLayout } = require("../src/core/sim");
+  const ft = require("../src/core/sim/movement/forkliftTraffic");
+  const data = require("../data/footwear.json");
+  const { demand, waves, skus } = require("../data/waves.json");
+  const cad = require("../data/cad_layout.json");
+  const sim = new WarehouseSim({ ...buildHeadlessLayout(data, "CLASS-BASED", cad), refs: data.refs, demand, waves, skus, pickerCount: 1,
+    packStationCount: 4, forkliftCount: 2, realism: { enabled: true, seed: 1 } });
+  const T = sim.traffic, [f1, f2] = sim.forklifts;
+  const spot = { x: 20, z: -0.80 };
+  f1.x = -10; f1.z = -9.80; f1.heading = 0; f1.phase = "to_home";
+  sim.setForkliftRoute(f1, spot.x, spot.z);
+  T.getAisle("R:5").pickers.add("PSTAND");
+  let at = null, reached = false;
+  while (sim.simTime < 300 && !reached) {
+    const intent = f1.intentAisles.size ? new Set(f1.intentAisles) : null;
+    const before = f2.routeGranted;
+    sim.step(FIXED_DT);
+    if (intent && f2.routeGranted && !before) {
+      const end = f2.path[f2.path.length - 1], prev = f2.path.length > 1 ? f2.path[f2.path.length - 2] : f2;
+      for (const a of ft.aislesAt(T, end.x, end.z, Math.atan2(end.z - prev.z, end.x - prev.x))) {
+        assert(!intent.has(a), `intent fixture: FL2 granted a route ending in ${a} at t=${sim.simTime}, in FL1's aisle-wait intent`);
+      }
+    }
+    if (at === null && f1.holdWait === "R:5") {
+      at = sim.simTime;
+      assert(f1.intentAisles.has("R:8"), "intent fixture: R:8 is not in FL1's intent set");
+      sim.anchors.chargerSlots[1] = { ...sim.anchors.chargerSlots[1], x: 12, z: -0.80 };
+      f2.phase = "to_home";
+      sim.setForkliftRoute(f2, 12, -0.80);
+    }
+    if (at !== null && sim.simTime >= at + 15) T.getAisle("R:5").pickers.delete("PSTAND");
+    if (Math.hypot(f1.x - spot.x, f1.z - spot.z) < 0.5) reached = true;
+  }
+  assert(at !== null, "intent fixture: FL1 never stood in the aisle wait for R:5");
+  assert(reached, `intent fixture: FL1 did not reach (20, -0.80) by 300 s (at ${f1.x.toFixed(1)}, ${f1.z.toFixed(1)}: ${f1.blockedReason})`);
+  console.log(`intent set: a route ending in an aisle the waiter still has to enter is refused; FL1 reached its spot at t=${sim.simTime} s passed`);
+}
+
 // Picker against forklift. Study arm random-tie, seed 1018, training tape (as scripts/research/run_arm.js
 // builds it), before the yield rule: P2 stood aside for FL2 from t=805 on open floor north of L:16, but its
 // yielding steps never left the aisle's picker set, so FL2 waited "for P2 to clear aisle" while P2 waited for
