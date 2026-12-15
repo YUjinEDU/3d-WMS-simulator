@@ -1,0 +1,166 @@
+{
+ "kind": "study1.fitControls",
+ "version": 2,
+ "staticTableSha": "d6f3628794f1f30e",
+ "bankSha": "a3fa5b09f2fa0ec2",
+ "entries": 11644,
+ "binCounts": [
+  {
+   "attempts": 1793,
+   "entered": 1793,
+   "gaveUp": 0,
+   "censoredEnd": 0
+  },
+  {
+   "attempts": 1598,
+   "entered": 1598,
+   "gaveUp": 0,
+   "censoredEnd": 0
+  },
+  {
+   "attempts": 1030,
+   "entered": 1030,
+   "gaveUp": 0,
+   "censoredEnd": 0
+  },
+  {
+   "attempts": 1382,
+   "entered": 1382,
+   "gaveUp": 0,
+   "censoredEnd": 0
+  },
+  {
+   "attempts": 1613,
+   "entered": 1613,
+   "gaveUp": 0,
+   "censoredEnd": 0
+  },
+  {
+   "attempts": 1651,
+   "entered": 1651,
+   "gaveUp": 0,
+   "censoredEnd": 0
+  },
+  {
+   "attempts": 1383,
+   "entered": 1383,
+   "gaveUp": 0,
+   "censoredEnd": 0
+  },
+  {
+   "attempts": 1194,
+   "entered": 1179,
+   "gaveUp": 0,
+   "censoredEnd": 15
+  }
+ ],
+ "coverageByBin": [
+  {
+   "bin": 0,
+   "cells": 27,
+   "cellsOk": 26,
+   "share": 0.9629629629629629
+  },
+  {
+   "bin": 1,
+   "cells": 27,
+   "cellsOk": 25,
+   "share": 0.9259259259259259
+  },
+  {
+   "bin": 2,
+   "cells": 27,
+   "cellsOk": 22,
+   "share": 0.8148148148148148
+  },
+  {
+   "bin": 3,
+   "cells": 27,
+   "cellsOk": 27,
+   "share": 1
+  },
+  {
+   "bin": 4,
+   "cells": 27,
+   "cellsOk": 27,
+   "share": 1
+  },
+  {
+   "bin": 5,
+   "cells": 27,
+   "cellsOk": 26,
+   "share": 0.9629629629629629
+  },
+  {
+   "bin": 6,
+   "cells": 27,
+   "cellsOk": 27,
+   "share": 1
+  },
+  {
+   "bin": 7,
+   "cells": 27,
+   "cellsOk": 26,
+   "share": 0.9629629629629629
+  }
+ ],
+ "fallbackCells": 10,
+ "totalCells": 216,
+ "byOpenCellsOk": 454,
+ "byOpenCells": 1296,
+ "binValuesKM": [
+  19.810791968767475,
+  30.135325406758497,
+  30.87548543689317,
+  18.91552098408104,
+  31.075170489770596,
+  20.819654754694138,
+  21.12997107736809,
+  18.575895300706826
+ ],
+ "binValuesUncensoredOnly": [
+  19.897796988287787,
+  32.191489361702125,
+  31.38859223300971,
+  19.086107091172213,
+  31.445443273403594,
+  20.88991520290733,
+  21.12997107736804,
+  12.874893977947414
+ ],
+ "bank": {
+  "entries": 1649,
+  "runs": 20,
+  "openHist": {
+   "0": 23,
+   "1": 34,
+   "2": 111,
+   "3": 185,
+   "4": 339,
+   "5": 957
+  },
+  "tapeStarts": 8
+ },
+ "f0FitThroughput": [
+  47.05,
+  47.86,
+  59.14,
+  55.95,
+  54.23,
+  53.77,
+  50.95,
+  52.86,
+  56.41,
+  54.82,
+  51.86,
+  53.86,
+  52.27,
+  34.95,
+  34.45,
+  55.91,
+  60.09,
+  55.55,
+  61.41,
+  55.5
+ ]
+}
