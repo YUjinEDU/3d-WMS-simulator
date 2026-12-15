@@ -207,9 +207,11 @@ verified room is reported next to the main result.
 
 - **Estimand.** The primary estimand is the mean paired difference between arms **over the fixed test panel**
   (the 10 test blocks), averaged over the simulator's stochastic runs. Blocks are not claimed to be a random
-  sample of demand days. The interval procedure (section 10a) nevertheless resamples blocks as well as seeds,
-  so it is conservative for that estimand and close to nominal for a population of demand blocks like the
-  test period; a demand-population statement is secondary and rests on 10 clusters.
+  sample of demand days. Its interval (section 10a, item 5) keeps every test block and resamples seeds within
+  blocks. A demand-population statement is secondary: it uses the two-stage bootstrap (blocks, then seeds;
+  section 10a, item 6) and rests on 10 clusters. Choosing the panel estimand as primary is a design decision
+  for the study owner to confirm; on the development pilot it is the difference between Holm p 0.047 (panel)
+  and 0.097 (two-stage) for M2 - F0.
 - **What the days support.** 106 training days give 25 blocks, 26 validation days give 5 and 46 test days
   give 10. Five validation blocks are thin for selection (a block-to-block spread of the tuning score cannot be
   estimated well), and ten test clusters bound how precisely a between-block component can be estimated:
@@ -298,10 +300,14 @@ after a test run is opened makes the study exploratory.
    stall or collapse does to a unit and to the arm) comes from the part 2A worker; not available when this was
    written. Fixed here only: no run is dropped after its result is seen, and a collapse is never removed post
    hoc from one arm.]
-11. **Run failures.** A run that crashes or whose record fails its provenance manifest is rerun once from the
+11. **Block exhaustion.** A run must stay inside its tape block. The rerun of the development pilot on the
+   final simulator records the waves released by the fastest arm and by no-conflict F0; if the maximum plus the
+   2-wave lookahead exceeds the smallest block (201 waves), `BLOCK_MIN_WAVES` is raised and the blocks are
+   re-cut before the test is opened. Today's maximum is 164 (10 seeds on the old 12-day tapes).
+12. **Run failures.** A run that crashes or whose record fails its provenance manifest is rerun once from the
    identical manifest. A deterministic failure is reported and is counted as a failure of that arm on that unit;
    it is not silently dropped.
-12. **Provenance.** Every record used is verified against its manifest (`scripts/research/provenance.js`:
+13. **Provenance.** Every record used is verified against its manifest (`scripts/research/provenance.js`:
    source tree, node version, data, arm and coefficients, seed, role, tape block and content hash, run shape);
    the summary lists every manifest hash. The analysis is run once.
 

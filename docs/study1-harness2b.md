@@ -47,7 +47,10 @@ start with fit, tune has 3 starts covering 14 of 26 validation days, and test ha
 
 **New panel.** Each partition is cut, in day order, into non-overlapping blocks of whole days holding at least
 200 waves. That is 164 + 2 lookahead waves with about 20% margin. Every unit gets its own seed, and the seed
-drives only the random streams. Every block of a role is used equally often, and no block is shared between
+drives only the random streams. `WarehouseSim` creates its streams in `isolated` mode unless `rngMode` says
+otherwise (`src/core/sim/WarehouseSim.js:348`; the harness never sets it), and each (seed, name, entity) stream
+is seeded from a hash of that key (`src/core/sim/rngStreams.js:127-141`), so consecutive seeds in a block are
+not neighbouring states of one LCG. Every block of a role is used equally often, and no block is shared between
 fit, dev, tune and test; all of this is asserted when the registry loads. `diag` reuses dev and tune blocks
 with fresh seeds, by design.
 
@@ -71,14 +74,18 @@ Seeds the registry does not list keep their old 12-day window, so the first pilo
 test seeds 5001–5200 stay refused.
 
 **Estimand and what the days support** (design 9a). The primary estimand is the mean paired difference over
-the fixed test panel, over stochastic runs. A demand-population reading is secondary and rests on 10 clusters.
+the fixed test panel, over stochastic runs. I chose it after seeing both procedures on development data: M2-L1
+− F0 has Holm p 0.047 under the panel bootstrap and 0.097 under the two-stage one. The task's item 2 names the
+two-stage procedure, which is implemented and reported as the secondary, population reading. This choice is
+for the owner to confirm. A demand-population reading is secondary and rests on 10 clusters.
 106/26/46 days give 25/5/10 blocks. Five validation blocks are thin for selection.
 
 ## 3. Provenance (item 3)
 
 `scripts/research/provenance.js` handles the manifest:
 
-- **What it binds.** A sha256 over every file under `src/core` and `scripts/research` (71 files), the node
+- **What it binds.** A sha256 over every file under `src/core` and `scripts/research` (71 files, CRLF read as
+  LF; an LF `git archive` export and this CRLF worktree give the same hash), the node
   version, the hashes of the data files, the arm and mode, and the coefficients exactly as `run_arm` resolves
   them (inline tuning, or the selected entry of the tuning file). It also binds the static table and donor bank
   hashes, the seed, the role, the tape partition, block id and content hash, and the run shape (hours, warm-up,
@@ -143,7 +150,7 @@ difference, at the study's block counts. "Joint" means all three contrasts are c
 | Procedure power vs simulation (10 blocks × 6 seeds) | 0.754 vs 0.757 |
 
 **Development pilot on the new panel** (dev role, 13 blocks × 3 seeds, F0/M1-L1/M2-L1, normal and no-conflict,
-234 runs, all verified; `research/study1/pilot2b_summary.json`, source hash `91bb874a9b354d4105b7`, combined manifest `1830f23088916b9f722b`). An earlier run of the same 234 units under the previous source gave identical numbers. F0 mean 54.84 lines per picker shift-hour (SD
+234 runs, all verified; `research/study1/pilot2b_summary.json`, source hash `a43109d6573f81a21d0e`, combined manifest `b867fc222bc7f9f386d6`). Two earlier runs of the same 234 units under previous sources gave identical numbers. F0 mean 54.84 lines per picker shift-hour (SD
 3.01; the first pilot had 51.46 and 7.59).
 
 | Contrast | estimate | primary: panel simult. 95% | Holm p | secondary: block-bootstrap simult. 95% | Holm p | SD within block | SD between blocks (upper 80%) |
@@ -171,7 +178,7 @@ Diagnostics from the same pilot, for the record:
 - No-conflict check PASS (M1-L1 −0.27, M2-L1 −0.19, both intervals contain 0).
 - Liveness findings: 36–38 per 39 runs in every arm.
 - Guardrail flags: M2-L1 shorts +7.4%, replenishments +4.0%; M1-L1 shorts +2.5%.
-- Inference maxima 9–16 ms in the final rerun; 21–87 ms in the identical earlier run on a more loaded machine.
+- Inference maxima 1.2–7.4 ms in the final rerun; 9–87 ms in identical earlier runs on a more loaded machine.
 
 ## 5. Tuning optimism (item 4, reduced)
 
@@ -202,6 +209,10 @@ M1 / M2:
 | val-b04 | +0.43 | +1.75 | 46.9 |
 
 val-b02 (2023-07-06..07-11) is the block the legacy tuning seeds sat in. F0 per train block is 53.6–57.3.
+
+Per unit, the val-b03 gain is spread over all four seeds: M1 +3.4 to +7.0 and M2 +4.5 to +8.2. F0's
+longest stall on those seeds is 386–800 s, comparable to the arms' 417–633 s. So the gain is not carried by one
+or two F0 stalls. In val-b02 it is uneven: two seeds at +3.4 to +6.4, two near 0.
 
 **What it shows.** With fresh seeds, default settings and no selection, both predictors gain more on validation
 blocks than on train blocks: M1 +1.91 against +0.17. The validation gain is concentrated in two blocks, b02 and
@@ -256,5 +267,12 @@ text yet.
 - **Merge with 2A.** `provenance.coefficientsOf` mirrors `run_arm.tuningFor`. Part 2A changes how run_arm builds
   arms (it adds `tuned_matched.json`). After merging, `seal` will refuse any record whose resolved tuning
   disagrees with the manifest. That is loud by design, but the mirror needs updating at merge.
+- **Unchecked entry points.** The single-run and `--child` paths of `run_arm.js`, and `fit_controls.js` and
+  `log_entries.js`, bypass role checks and manifests. Only `runMatrix` and its callers (`tune.js`, `pilot.js`)
+  enforce them.
+- **Deadline rule.** It has only run in a 0.4 h, budget-2 dry run, not in a full tuning.
+- **Data files.** `data/*.json` is not tracked by git. Its hashes are in every manifest, but a fresh checkout
+  must supply identical files.
+- **Review.** No Codex review of this part has been done.
 - **Development scale.** All development numbers precede the movement rewrite. Design 10a requires the dev
   pilot to be rerun on the final simulator before the test is opened.
