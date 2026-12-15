@@ -325,6 +325,20 @@ The end-stand check above refuses FL1 at t=1375.25. The `test_movement` fixture 
 
 The mutant that drops the check is killed. With the check, the run makes 1122 lines in the window and has no backstop event.
 
+**Results** (end-stand rule and retreat; branch YUjinEDU/fl-fl-cycle against main 3bd287c):
+- **Full liveness sweep:** 528 of 528 runs pass. This includes the new study block: 117 runs, the 39 dev units × F0, M1-L1 and M2-L1.
+- **Seed 11035:** F0 now makes 58.0 lines/h with no back-off.
+- **Back-offs on the study dev units, main → branch:**
+  - F0: 166 (161 of them in seed 11035) → 6;
+  - M1-L1: 15 → 14;
+  - M2-L1: 11 → 9.
+- **Streaks:** the longest back-off streak anywhere is 2. One retreat fired in the whole sweep, at CLASS-BASED 8P seed 48.
+- **Collision gate:** passed.
+- **Mutants:** `test_movement` kills 28 of 28.
+- **Tail seeds** (`test_congestion`, seeds 9173, 1, 42, 7 and 3), main → branch:
+  - 6P: 65.5 → 65.7;
+  - 8P: 57.2 → 57.3.
+
 **Open:** `waitSince` is cleared each time a waiter re-reserves the rest of its path and set again at its next lock wait. A truck waiting across several ticks therefore carries a fresh stamp, and the earlier-waiter tie-break compares recent times. This was not changed here.
 
 ### Picker against forklift: the picker yields; wait-cycle backstop
