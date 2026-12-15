@@ -5,6 +5,8 @@ const root = path.resolve(__dirname, "../..");
 const base = "610cdb34e11eb34cf0fc4a8f448a443d1acc4dca";
 const inv = "footwear/inventory", route = "footwear/routing", grid = "footwear/TrafficGrid";
 const info = "sim/InformationLayer", sim = "sim/WarehouseSim";
+// WarehouseSim methods by subsystem (src/core/sim/subsystems/, roadmap step 5.5).
+const sub_kpis = "sim/subsystems/kpis";
 const movement = "sim/movement/index";
 const following = "sim/movement/following";
 const routeStep = "sim/movement/routeStep";
@@ -190,8 +192,8 @@ const suites = {
     ["sim/movement/rackClearance","th = side > 0 ? 0 : Math.PI;","th = heading;"],
   ],
   sim_headless: [
-    [sim,"completedTrips: this.completedTrips","completedTrips: 0"],
-    [sim,"const linesPerHourPerPicker = +","const linesPerHourPerPicker = 0 * +"],
+    [sub_kpis,"completedTrips: this.completedTrips","completedTrips: 0"],
+    [sub_kpis,"const linesPerHourPerPicker = +","const linesPerHourPerPicker = 0 * +"],
   ],
 };
 // A timed-out run throws (it is never counted as a kill). 300 s leaves room for test_congestion (about 70 s
@@ -218,6 +220,23 @@ function runAsync(dir, name) {
     c.on("close", (status, signal) => { clearTimeout(timer); resolve({ status, signal: timedOut ? "ETIMEDOUT" : signal, stderr }); });
   });
 }
+// Every mutant target is checked against the repository before any job runs: the file must exist and contain the
+// string exactly once (or at least once for a row marked first-match). A target that fails is an ERROR for the
+// whole run (exit 1), never a kill. --dry-run stops after this check (used to repoint targets after code moves).
+function targetPath(base, file) { return path.join(base, file.startsWith("scripts/") ? file : "src/core/" + file + ".js"); }
+function targetErrors(rows) {
+  const out = [];
+  for (const { name, id, row: [file, from, to, first] } of rows) {
+    const p = targetPath(root, file);
+    const text = fs.existsSync(p) ? fs.readFileSync(p, "utf8") : null;
+    const n = text === null ? 0 : text.split(from).length - 1;
+    if (text === null) out.push(`${name} #${id}: file not found: ${path.relative(root, p)}`);
+    else if (from === to) out.push(`${name} #${id}: replacement equals the target in ${file}`);
+    else if (n === 0) out.push(`${name} #${id}: target not found in ${file}: ${from}`);
+    else if (n > 1 && !first) out.push(`${name} #${id}: target found ${n} times in ${file} (must be unique): ${from}`);
+  }
+  return out;
+}
 function verdict(name, id, r) {
   if (r.error || r.signal || (r.status && (!id || /SyntaxError|MODULE_NOT_FOUND/.test(r.stderr))))
     throw r.error || Error(name + " " + id + ": " + (r.signal || r.stderr));
@@ -236,6 +255,12 @@ function verdict(name, id, r) {
       jobs.push({ name, id: 0 });
       rows.forEach((row, i) => jobs.push({ name, id: i + 1, row }));
     }
+    const errs = targetErrors(jobs.filter((j) => j.row));
+    if (errs.length) {
+      for (const e of errs) console.log("ERROR mutation target: " + e);
+      throw Error(errs.length + " mutation target(s) not found or not unique (ERROR, not counted as killed)");
+    }
+    if (process.argv.includes("--dry-run")) { console.log(`dry run: ${jobs.filter((j) => j.row).length} mutation targets found, each exactly once`); return; }
     const dirs = [];
     for (let k = 0; k < Math.min(JOBS, jobs.length); k++) {
       const dir = path.join(tmpRoot, "w" + k);
@@ -253,7 +278,7 @@ function verdict(name, id, r) {
         const job = jobs[next++];
         if (!job.row) { job.result = await runAsync(dir, job.name); continue; }
         const [file,from,to,first] = job.row;
-        const p=path.join(dir,file.startsWith("scripts/")?file:"src/core/"+file+".js");
+        const p=targetPath(dir,file);
         const original=fs.readFileSync(p,"utf8");
         if (!original.includes(from) || from===to || (!first && original.split(from).length!==2)) {
           failed = Error("Check mutation target "+from); return;
