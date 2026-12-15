@@ -80,9 +80,9 @@ on its own:
 
 ## Open decisions
 
-- Inbound during picking: **decided 2026-12-15, picking continues during inbound.** Today an urgent
-  inbound truck still pauses all picker dispatch (about 20 minutes per truck at realistic unload speed);
-  remove that pause in step 3.
+- Inbound during picking: **decided 2026-12-15, picking continues during inbound.** Done (task 3a): the
+  dispatch pause is removed; a needed truck is called at once and unloads, QCs and is put away while pickers
+  pick, with only the aisle lock of the working forklift between them. Lead-time scheduling stays in step 3.
 - `exceptionHold` has no drain: pairs whose pick was never recorded wait for a supervisor forever.
   Consolidation has no capacity. Both belong to step 4.
 - 4,246 orders have a line count in the dataset that differs from the lines generated from the waves.
