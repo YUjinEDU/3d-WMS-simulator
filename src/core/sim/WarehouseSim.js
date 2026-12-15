@@ -1942,21 +1942,24 @@ class WarehouseSim {
       const batches = batchReplenishTasks(this.replenishQueue);
       const batchFree = (b) => free(b[0].source.loc.sx, this.T.z(b[0].source.loc.aisleY)) &&
         free(b[0].target.loc.sx, this.T.z(b[0].target.loc.aisleY));
-      // A batch with an empty reserve source is taken only to call the truck for it (when the truck is free);
-      // it goes back on the queue and the forklift takes a stocked batch next.
+      // A batch with an empty reserve source is taken only to call the truck for it (when the truck is free): it
+      // goes to the front of the queue for after the receipt. If there is nothing to receive (its space is already
+      // incoming), the forklift takes a stocked batch instead of choosing the same batch again every tick.
+      const stocked = (b) => b.every((t) => t.source.qty > 0);
       const truckFree = this.inboundTruck.state === "away";
-      const chosen = batches.find((b) => batchFree(b) && (truckFree || b.every((t) => t.source.qty > 0)));
+      let chosen = batches.find((b) => batchFree(b) && (truckFree || stocked(b)));
+      if (chosen && !stocked(chosen)) {
+        const chosenSet = new Set(chosen);
+        this.replenishQueue = this.replenishQueue.filter((t) => !chosenSet.has(t));
+        this.replenishQueue.unshift(...chosen);
+        chosen.filter((t) => t.source.qty === 0).forEach((t) => this.pendingReceiptSkus.add(t.key));
+        if (this.startInboundTruck([...this.pendingReceiptSkus], false)) continue;
+        chosen = batches.find((b) => batchFree(b) && stocked(b));
+      }
       if (!chosen) continue;
 
       const chosenSet = new Set(chosen);
       this.replenishQueue = this.replenishQueue.filter((t) => !chosenSet.has(t));
-      const urgentEmpty = chosen.filter((t) => t.source.qty === 0).map((t) => t.key);
-      if (urgentEmpty.length && truckFree) {
-        urgentEmpty.forEach((k) => this.pendingReceiptSkus.add(k));
-        this.replenishQueue.unshift(...chosen);
-        this.startInboundTruck([...this.pendingReceiptSkus], false);
-        continue;
-      }
 
       const srcLoc = chosen[0].source.loc;
       this.dispatchForklift(fl, "replenish", chosen[0].target.loc, {
