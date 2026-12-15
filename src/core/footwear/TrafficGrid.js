@@ -88,6 +88,7 @@ class TrafficGrid {
     this.bounds = bounds || null;
     this.doorZs = doorZs || [0];
     this.corridorUsableHalfW = CORRIDOR_USABLE_HALF_W;
+    this.onVehicleBackoff = null; // set by the sim once (reset keeps it): (forkliftId) => backs the forklift off
     this.reset();
   }
 
@@ -122,7 +123,6 @@ class TrafficGrid {
     this.pickerVehicleYields = 0; // picker-forklift cycles resolved by the picker yielding
     this.vehicleCycleBackoffs = 0; // backstop: cycles with a forklift broken after VEHICLE_CYCLE_SECONDS
     this._vehicleCycles = new Map(); // sorted member ids -> { since, seen }
-    this.onVehicleBackoff = null; // set by the sim: (forkliftId) => backs the forklift off
     this._blockedCount = 0;
     this._stagingCacheTables = null;
     this._stagingCacheLen = -1;
