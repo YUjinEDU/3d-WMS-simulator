@@ -287,12 +287,39 @@ Places that read the mode:
 - **Renderer** (`renderPose.js`, `Picking.js`): the sim trolley pose carries `mode`; in pull the rig leans back with the arms behind (spine −0.12, shoulders −0.42, forearms 0.18 rad).
 - **Refused step** (`movement.rejectStep`): when WarehouseSim refuses or does not apply a step, the trolley pose computed for it is restored, so the body-to-trolley distance stays exactly 1.02 m. This changes 3 lines in `WarehouseSim.js` (`motion.stop` → `rejectStep`); `TrafficGrid.js` is unchanged.
 
+### Forklift against forklift: intent set and trunk re-plan (step 2.5b-1)
+
+The step 2.5a-3 rule stays: a forklift standing in an aisle wait releases its route reservation (`routeAisles` empty, `routeGranted` false). It holds only its footprint and the stretch into the mouth of the aisle it waits for, so pickers get the space it is not using.
+
+Two cases deadlocked two trucks.
+
+**Seed 77 case.** A waiter's destination lay beyond the aisle it waited for. The other truck was granted a route ending in an aisle the waiter still had to enter, and neither could leave past the other (RANDOM 8P seed 77, also seed 83). Rule implemented in `driveForklift`:
+
+- **Intent set.** While forklift A stands in an aisle wait it keeps `intentAisles`: the aisles the rest of its path enters, computed when it shrinks its hold, cleared when it is granted a route again or given a new one.
+- **Grant check.** Forklift B is not granted a route whose **end point** lies in an aisle of A's intent set or in the aisle A waits for. A route that only **passes through** such an aisle is allowed. It is reserved whole against A's hold (`reserveVehicleRoute`), and the existing rule already refuses entering the aisle A waits for, so B completes and leaves without stopping in A's way.
+- **Tie-break.** When both trucks wait, the one that began its wait earlier (`waitSince`, then the lower index) ignores the later waiter's intent set. Two waiters therefore never refuse each other on intent.
+- **Who reads it.** Only the forklift grant reads `intentAisles`. Pickers, `forkliftBound` and dispatch do not.
+
+**Seed 50 case.** A waiter has a single route option, the rest of its old path. When it is refused by a forklift that is standing (parked at home, working or waiting), it now plans both trunks again from where it stands and tries both next tick. This mirrors the re-plan at rest for a via corner. Before this, a truck in L:9 waiting for its route home was blocked for ever by the idle truck parked at its home on that trunk (CLASS-BASED 8P seed 50).
+
+**Tests.** The `test_movement` fixture runs both seeds:
+- no forklift waits on the other's reservation for 900 s;
+- no route is granted that ends in a later waiter's intent or waited aisle.
+
+The mutants "intent set ignored at grant" and "no trunk re-plan for a waiter" are both killed.
+
 ### Results (step 2.5b-1, measured at the merge with `main` cebdba3; before = `main` cebdba3. The later merge of `main` 5360804, the study harness, leaves the default run byte-identical: same reference audit output)
 
-- **Liveness, full sweep (411 runs):** this branch 2 failures, `main` 1.
-  - Both failures here (RANDOM 8P seed 77, CLASS-BASED 8P seed 50) are forklift-against-forklift route-reservation deadlocks in `WarehouseSim.driveForklift`, which this step does not change. In seed 77, FL1 stands in an aisle wait in R:9. Its shrunk hold gives up its claim on L:9, which its destination at the junction (1.9, 3.0) touches. FL2 is granted L:9 and then cannot leave past the R:9 waiter. Seed 50 is a variant: a truck in L:9 waits for R:9 and then for the route home, which the idle FL1 holds.
-  - `main`'s failure (CLASS-BASED 6P seed 29) is a forklift G1 that recovers after 900 s.
-  - Reduced sweep (61 runs): green.
+- **Liveness, full sweep (411 runs), with the forklift intent set and trunk re-plan:** 0 failures. `main` 5360804 has 1, CLASS-BASED 6P seed 29, a forklift G1 that recovers after 900 s.
+
+  | Seed | This branch before the forklift rules | This branch after | `main` |
+  |---|---|---|---|
+  | RANDOM 8P seed 77 | fail | pass | pass |
+  | CLASS-BASED 8P seed 50 | fail | pass | pass |
+  | RANDOM 8P seed 83 | fail | pass | pass |
+  | CLASS-BASED 6P seed 29 | pass | pass | fail |
+
+  Reduced sweep (61 runs): green.
 - **Throughput, 4 h, 5 seeds** (`measure_congestion_curve.js`), lines per picker-hour, this branch / `main`:
 
   | Strategy | 3P | 6P | 8P |
@@ -301,9 +328,37 @@ Places that read the mode:
   | RANDOM | 67.0 / 67.5 | 56.8 / 57.1 | 54.1 / 54.9 |
 
   All differences are within one standard deviation (2.0–7.2).
-- **`test_congestion` single reference run (8P), two failures; the bounds are not changed:**
-  - throughput 56.6 lines/h against the floor of 60 (`main` 60.7);
-  - 23.0 blocked events per 100 picks against the bound of 22 (`main` 20.4).
+- **Two different throughput metrics.**
+  - `test_congestion` uses `linesPerHourPerPicker`: picks per *active* picker-hour.
+  - The table above (`measure_congestion_curve.js`) uses picks per picker-*shift*-hour, which also counts breaks, setup and idle time. At 8P that is about 50 against about 59.
+- **`test_congestion`, 6 and 8 pickers.** Both checks now use the mean over the fixed `TAIL_SEEDS` (9173, 1, 42, 7, 3), bounds unchanged (floor 60, 22 per 100 picks):
 
-  With those two assertions skipped in a temporary copy, the remaining checks (stop-and-go, overtaking, staging) pass.
+  | Pickers | Tree | Lines per active picker-hour, per seed | Mean | Blocked per 100 picks, mean |
+  |---|---|---|---:|---:|
+  | 8P | `main` | 60.7, 59.8, 56.2, 61.9, 56.0 | 58.9 | 19.0 |
+  | 8P | this branch | 56.6, 62.4, 56.7, 60.8, 55.2 | 58.3 | 18.6 |
+  | 6P | `main` | | 65.9 | 13.2 |
+  | 6P | this branch | | 65.2 | 14.3 |
+
+  The 8P floor fails on the mean for both trees: `main`'s single seed 9173 run (60.7) was above it by chance. The blocked bound passes on both.
+- **Wait decomposition, CLASS-BASED 8P, mean over the same 5 seeds, seconds per run, this branch against `main`** (`wait_decomposition.js`). Wait is 21.1 % of active time against 20.7 %.
+  - unnamed stops in aisles: +406 (1,072 against 666). This is the reversal itself, turning in place plus `REGRIP_S`: about 300 reversals of about 1.4 s. Reversal ticks carry no wait reason.
+  - `aisle queue` in the corridor: +405 (2,103 against 1,698), because occupants spend longer in the aisle;
+  - `queued behind` at aisle mouths: +232 (461 against 229), the 1.34 m longer gap behind a puller; inside aisles −104;
+  - `clear vehicle approach`: +215;
+  - `aisle busy`: −421;
+  - refuge waits: unchanged (316 against 328 standing, 320 against 299 moving), so the deeper puller refuge costs nothing measurable.
 - **Reversal and pull share** (reference run RANDOM 3P seed 9173, 4 h): 245 in-aisle reversals, mean 1.43 s from stop to walking on. Pull is the mode in 52 % of held-trolley ticks and 42 % of moving ticks.
+
+### Pose jumps outside aisles: which transitions (for step 2.5b-5)
+
+Trolley heading changes above the yaw limit (2.4 rad/s × 0.25 s) in one tick, reference run RANDOM 3P seed 9173, 4 h, classified per transition (scratch probe; the grid's cell kind; aisle cells here are the aisle entries). This branch / `main`:
+
+| Transition | This branch | `main` |
+|---|---:|---:|
+| entering an aisle while pushing: the body steps into the aisle cell and the bar is put on the aisle axis in one tick (`computeTrolleyPose`, `bodyInAisle`) | 100 | 5 |
+| pulling round a corner: the trailing bar swings faster than the yaw limit, corridor 61, open floor 35, pack queue 2 | 98 | 0 |
+| park and unpark (same as `main`) | 59 + 59 | 58 + 58 |
+| pushing in a corridor, body moving | 30 | 31 |
+| pushing in a corridor, body standing | 1 | 19 |
+| pushing on open floor | 0 | 1 |
