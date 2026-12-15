@@ -9,6 +9,7 @@ const sub_outbound = "sim/subsystems/outbound";
 const sub_packing = "sim/subsystems/packing";
 const sub_inbound = "sim/subsystems/inbound";
 const sub_forklifts = "sim/subsystems/forklifts";
+const sub_dispatch = "sim/subsystems/dispatch";
 // WarehouseSim methods by subsystem (src/core/sim/subsystems/, roadmap step 5.5).
 const sub_kpis = "sim/subsystems/kpis";
 const movement = "sim/movement/index";
@@ -140,7 +141,7 @@ const suites = {
   // Dispatch policy hook: freezePlan must stop re-sequencing; a policy must never be handed a live route.
   test_dispatch_policy: [
     [sim,"!this.dispatchFlags().freezePlan && ",""],
-    [sim,"picker: Object.freeze({ id: p.id, index: p.index }),","picker: Object.freeze({ id: p.id, index: p.index, waypoints: p.waypoints }),"],
+    [sub_dispatch,"picker: Object.freeze({ id: p.id, index: p.index }),","picker: Object.freeze({ id: p.id, index: p.index, waypoints: p.waypoints }),"],
   ],
   // Observation levels: L1 must not carry the WMS scan records or trip ends; shuffled must never score the
   // true peer plans.
@@ -187,7 +188,7 @@ const suites = {
   // Picking continues during inbound: restoring the old early return in stepDispatch (an urgent face-only
   // receipt docked or in Staging pauses all dispatch) must leave pickers idle during inbound.
   test_inbound_concurrent: [
-    [sim,"const limit = this.stepping ? 1 : this.pickerCount;","if ((this.inboundTruck.state !== \"away\" && this.inboundTruck.urgentFace) || this.stagingPallets.some((p) => p.isFaceOnly && p.status !== \"done\")) return; const limit = this.stepping ? 1 : this.pickerCount;"],
+    [sub_dispatch,"const limit = this.stepping ? 1 : this.pickerCount;","if ((this.inboundTruck.state !== \"away\" && this.inboundTruck.urgentFace) || this.stagingPallets.some((p) => p.isFaceOnly && p.status !== \"done\")) return; const limit = this.stepping ? 1 : this.pickerCount;"],
   ],
   // Coupling mode (step 2.5b-1, option D): a reversal must toggle the mode, and the trolley heading in an aisle
   // must stay the aisle axis (not the body heading), or the audit's coupling gate fails.
