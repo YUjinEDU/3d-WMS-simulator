@@ -320,6 +320,11 @@ function auditRun(cfg, data) {
   const doTrace = cfg.trace;
   const WIN = Math.round(30 / dt);
 
+  // E: coupling-mode checks (routeStep tmode / rev). A reversal is tracked from the tick the motion state shows
+  // state.rev until the tick it is gone; the trolley pose of the tick before it started is the reference.
+  const coup = { reversals: 0, unfinished: 0, maxDispCm: 0, maxDhDeg: 0, notToggled: 0, heldTicks: 0, offOver1cm: 0, maxOffCm: 0,
+    pullTicks: 0, pushTicks: 0, pullMovingTicks: 0, movingTicks: 0, revSec: 0, examples: [] };
+  const coupTk = Array.from({ length: nP }, () => ({ last: null, ref: null, mode0: null, t0: 0 }));
   const prevTrObj = new Array(nP).fill(null);
   const rev = Array.from({ length: nP }, () => ({ lastRec: null, lastH: 0, turning: false, calm: 0, accum: 0, recs: [], dhs: [], turnEnd: 0 }));
   const waitEp = new Array(nP).fill(null);
@@ -408,6 +413,37 @@ function auditRun(cfg, data) {
         if (hd > 30 * Math.PI / 180) inc(consist.head30, k);
         if (hd > Math.PI / 2) inc(consist.head90, k);
       }
+    }
+
+    // ---- E: coupling mode: reversals leave the trolley pose unchanged; held trolley at the coupling length
+    for (const r of recs) {
+      const ck = coupTk[r.i];
+      const st = r.st;
+      const mode = st && st.tmode === "pull" ? "pull" : "push";
+      if (!r.tr.parked && r.src !== "fallback-nominal") {
+        coup.heldTicks++;
+        const off = Math.abs(Math.hypot(r.tr.x - r.x, r.tr.z - r.z) - T_OFF);
+        if (off > 0.01) coup.offOver1cm++;
+        coup.maxOffCm = Math.max(coup.maxOffCm, r3(off * 100));
+        if (mode === "pull") coup.pullTicks++; else coup.pushTicks++;
+        if (r.moving && r.speed > 0.05) { coup.movingTicks++; if (mode === "pull") coup.pullMovingTicks++; }
+      }
+      const inRev = Boolean(st && st.rev);
+      if (inRev && !ck.ref && ck.last) { ck.ref = ck.last.tr; ck.mode0 = ck.last.mode; ck.t0 = r.t; }
+      if (ck.ref) {
+        const d = Math.hypot(r.tr.x - ck.ref.x, r.tr.z - ck.ref.z) * 100;
+        const h = Math.abs(wrap(r.tr.h - ck.ref.h)) * 180 / Math.PI;
+        coup.maxDispCm = Math.max(coup.maxDispCm, r3(d));
+        coup.maxDhDeg = Math.max(coup.maxDhDeg, r3(h));
+        if ((d >= 1 || h >= 1) && coup.examples.length < 10) coup.examples.push({ t: r.t, picker: r.id, dCm: r3(d), dhDeg: r3(h) });
+        if (!inRev) {
+          coup.reversals++;
+          coup.revSec += r.t - ck.t0 + dt;
+          if (mode === ck.mode0) coup.notToggled++;
+          ck.ref = null;
+        }
+      }
+      ck.last = { tr: r.tr, mode };
     }
 
     // ---- per-picker trackers: heading jumps, reversals
@@ -559,6 +595,8 @@ function auditRun(cfg, data) {
     return null;
   }
   function resetTrackers(i) {
+    if (coupTk[i].ref) coup.unfinished++;
+    coupTk[i].ref = null; coupTk[i].last = null;
     const tkr = rev[i];
     if (tkr.turning) closeTurn(tkr);
     tkr.lastRec = null; tkr.turning = false; tkr.recs = []; tkr.dhs = [];
@@ -778,6 +816,9 @@ function auditRun(cfg, data) {
     A: { sim: dumpStats(A), rendered: Object.fromEntries(ALPHAS.map((a) => [a, dumpStats(R[a])])), renderedLegacy: Object.fromEntries(ALPHAS.map((a) => [a, dumpStats(RL[a])])), renderBackoff: backoff, renderVsSim, consistency: consist, jumps },
     B: summariseReversals(reversals, otherReversals, revByKind),
     C: summariseWaits(waits, time),
+    E: { ...coup, revSecMean: coup.reversals ? r3(coup.revSec / coup.reversals) : null,
+      pullShareOfHeld: coup.heldTicks ? r3(coup.pullTicks / coup.heldTicks) : null,
+      pullShareOfMoving: coup.movingTicks ? r3(coup.pullMovingTicks / coup.movingTicks) : null },
     D: { firstSingleFile: firstTrigger.singleFile, screenshot: firstTrigger.screenshot, screenshotSingleFile: firstTrigger.screenshotSingleFile, longWait: firstTrigger.longWait, windows: openWindows.map((w) => ({ label: w.label, trigTick: w.trigTick, rows: w.rows })) },
     overtakesByKind: { ...tg.overtakesByKind },
     traffic: { deadlocksResolved: tg.deadlocksResolved, totalBlockedEvents: tg.totalBlockedEvents, totalWaitTime: r3(tg.totalWaitTime) },
@@ -949,6 +990,17 @@ function renderText(res) {
   ]));
   L.push("");
   const C = res.C;
+  if (res.E) {
+    const E = res.E;
+    const selfAisle = ((res.A.sim["trolley-body:self"] || {}).byKind || {}).aisle;
+    L.push("E. Coupling mode (routeStep push/pull; gated in --gate)");
+    L.push(`  in-aisle reversals (mode toggles): ${E.reversals} (unfinished at a reset ${E.unfinished}), mean ${E.revSecMean} s from stop to walking on; mode not toggled: ${E.notToggled}`);
+    L.push(`  trolley pose change across a reversal: max ${E.maxDispCm} cm, max ${E.maxDhDeg} deg (gate: < 1 cm, < 1 deg)` + (E.examples.length ? ` first: ${JSON.stringify(E.examples[0])}` : ""));
+    L.push(`  held trolley body-to-centre distance: off ${T_OFF} m by > 1 cm in ${E.offOver1cm} of ${E.heldTicks} ticks, max ${E.maxOffCm} cm (gate: 0)`);
+    L.push(`  own-body overlap ticks with the picker in an aisle (sim pose): ${selfAisle ? selfAisle.ticks : 0} (gate: 0)`);
+    L.push(`  pull share: ${E.pullShareOfHeld} of held-trolley ticks, ${E.pullShareOfMoving} of moving ticks`);
+    L.push("");
+  }
   L.push("C. Same-direction waiting (< 0.15 m/s, leader <= 3 m ahead heading the same way; picker-seconds)");
   L.push(`  ALL: ${C.totalSec} s = ${(C.shareOfActiveTime * 100).toFixed(2)} % of active picker time, ${(C.shareOfMovingPhaseTime * 100).toFixed(2)} % of moving-phase (travel/queue/return) time; overtakes ${JSON.stringify(res.overtakesByKind)}`);
   L.push(`  lane-blocked (following.js / cell reservation / speed limit behind leader): ${C.laneBlocked.totalSec} s = ${(C.laneBlocked.shareOfActiveTime * 100).toFixed(2)} % of active time;  lock/refuge (aisle or forklift lock, give-way pocket, backoff): ${C.lockOrRefuge.totalSec} s = ${(C.lockOrRefuge.shareOfActiveTime * 100).toFixed(2)} %`);
@@ -1096,6 +1148,7 @@ function runGate(results) {
   const frames = [["sim", (r) => r.A.sim], ...ALPHAS.map((a) => [`render a=${a}`, (r) => r.A.rendered[a]])];
   const violations = [];
   const rows = [];
+  let totalRev = 0;
   for (const r of results) {
     const tag = `${r.cfg.strategy} ${r.cfg.pickers}P seed ${r.cfg.seed}`;
     // a gate that saw nothing proves nothing
@@ -1106,10 +1159,21 @@ function runGate(results) {
       for (const k of GATED) if (st[k] && st[k].ticks > 0) violations.push(`${tag}: ${k} in ${name}: ${st[k].ticks} picker-ticks, worst ${st[k].worstCm} cm`);
       return n;
     });
-    rows.push([tag, r.time.pickerTicks, ...cells, FINDING_CLASSES.map((k) => `${k.replace("trolley-", "t-")}=${(r.A.sim[k] || { ticks: 0 }).ticks}`).join(" ")]);
+    // Coupling mode (section E): reversals leave the trolley where it is, a held trolley stays at the coupling
+    // length, and it never overlaps its own picker while the picker is in an aisle.
+    const E = r.E;
+    if (E.maxDispCm >= 1 || E.maxDhDeg >= 1) violations.push(`${tag}: a reversal moved the trolley ${E.maxDispCm} cm / ${E.maxDhDeg} deg`);
+    if (E.notToggled) violations.push(`${tag}: ${E.notToggled} reversals ended in the same mode`);
+    if (E.offOver1cm) violations.push(`${tag}: held trolley off the coupling length by > 1 cm in ${E.offOver1cm} ticks (max ${E.maxOffCm} cm)`);
+    const selfAisle = ((r.A.sim["trolley-body:self"] || {}).byKind || {}).aisle;
+    if (selfAisle && selfAisle.ticks) violations.push(`${tag}: own-body overlap in aisles: ${selfAisle.ticks} ticks, worst ${selfAisle.worstCm} cm`);
+    totalRev += E.reversals;
+    rows.push([tag, r.time.pickerTicks, ...cells, `${E.reversals} / ${E.maxDispCm} cm / ${E.maxDhDeg} deg`, E.offOver1cm, selfAisle ? selfAisle.ticks : 0, FINDING_CLASSES.map((k) => `${k.replace("trolley-", "t-")}=${(r.A.sim[k] || { ticks: 0 }).ticks}`).join(" ")]);
   }
-  console.log("Collision gate: trolley-rack and body-rack overlap ticks (locs and grid rack sets) must be 0 in the sim pose and in rendered frames");
-  console.log(table(["run", "picker-ticks", ...frames.map((f) => f[0]), "findings, not gated (sim pose ticks)"], rows));
+  if (!totalRev) violations.push("no in-aisle reversal in any run: the coupling checks saw nothing");
+  console.log("Collision gate: trolley-rack and body-rack overlap ticks (locs and grid rack sets) must be 0 in the sim pose and in rendered frames;");
+  console.log("coupling gate: every in-aisle reversal leaves the trolley within 1 cm / 1 deg, the held trolley stays at the coupling length (1 cm), no own-body overlap in aisles");
+  console.log(table(["run", "picker-ticks", ...frames.map((f) => f[0]), "reversals / max disp / max dh", "off length", "self in aisle", "findings, not gated (sim pose ticks)"], rows));
   if (violations.length) { console.log(["", "GATE FAILED:", ...violations.map((v) => "  " + v)].join("\n")); return 1; }
   console.log(`\nGATE PASSED (${results.length} runs)`);
   return 0;
