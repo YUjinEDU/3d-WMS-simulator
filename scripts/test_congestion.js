@@ -246,9 +246,16 @@ assert(results[2].traffic.waitPct > results[0].traffic.waitPct, "6 pickers must 
 assert(results[3].traffic.blockedEvents > results[1].traffic.blockedEvents, "8 pickers must have more blocked events than 3 pickers");
 
 // Stop-and-go & overtaking assertions:
-// 1. Blocked events per hour per picker must stay below pre-fix baseline (6P <= 222, 8P <= 400)
-assert(results[2].traffic.blockedEvents <= 222, `6P blocked events (${results[2].traffic.blockedEvents}) must not exceed baseline 222`);
-assert(results[3].traffic.blockedEvents <= 340, `8P blocked events (${results[3].traffic.blockedEvents}) must improve substantially below baseline 400`);
+// 1. Blocked events per 100 picks at most 22 at 6 and 8 pickers. These were absolute caps (6P <= 222, 8P <= 340,
+//    against a pre-fix baseline of 400), calibrated on runs with about 999 picks (6P) and 1286 picks (8P), that is
+//    22.2 and 26.4 per 100 picks. An absolute count moves with throughput: removing the inbound dispatch pause
+//    (task 3a) puts 33% more picks into the same 8P run, and its blocked events rose with them (233 -> 350). Per 100
+//    picks the bound tracks congestion only, and 22 is equal to or tighter than both old caps.
+for (const idx of [2, 3]) {
+  const r = results[idx];
+  const per100 = (100 * r.traffic.blockedEvents) / Math.max(1, r.inventory.picked);
+  assert(per100 <= 22, `${r.pickerCount}P blocked events per 100 picks ${per100.toFixed(1)} (${r.traffic.blockedEvents} / ${r.inventory.picked}) exceeds 22`);
+}
 // 2. Share of "queued behind X" stops behind a moving same-direction leader must be near zero (< 5% of blocks)
 for (const idx of [1, 2, 3]) {
   const r = results[idx];
