@@ -266,7 +266,7 @@ function verdict(name, id, r) {
       for (const e of errs) console.log("ERROR mutation target: " + e);
       throw Error(errs.length + " mutation target(s) not found or not unique (ERROR, not counted as killed)");
     }
-    if (process.argv.includes("--dry-run")) { console.log(`dry run: ${jobs.filter((j) => j.row).length} mutation targets found, each exactly once`); return; }
+    if (process.argv.includes("--dry-run")) { console.log(`dry run: ${jobs.filter((j) => j.row).length} mutation targets found (each exactly once, or at least once for a first-match row)`); return; }
     const dirs = [];
     for (let k = 0; k < Math.min(JOBS, jobs.length); k++) {
       const dir = path.join(tmpRoot, "w" + k);

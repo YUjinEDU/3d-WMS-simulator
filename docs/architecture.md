@@ -16,6 +16,7 @@ the in-flight branches (Phase 6C, movement) are merged. Keep this file current w
  ┌───────────────────┼──────────────────────────────────────────────────────────┐
  │ SIM (pure JS, no three.js, deterministic, runs headless and in the browser)  │
  │   src/core/sim/WarehouseSim.js   physical layer: agents, TRUE stock, time    │
+ │   src/core/sim/subsystems/       WarehouseSim methods by subsystem           │
  │   src/core/sim/InformationLayer  WMS record: SYSTEM stock, Sentry statuses   │
  │   src/core/sim/MessageBus        events, device commands, actor messages     │
  │   src/core/sim/parameters        graded (A/B/C) process parameters           │
@@ -45,13 +46,41 @@ changes stock or statuses itself. The WMS is reached only through `WmsAdapter`.
 | Entry / UI | `src/app.js`, `src/core/Manager.js`, `src/static/` | Manager is upstream code, extended for the footwear depots |
 | Legacy upstream depot | `src/core/Simulator.js`, `src/core/DataController.js`, `src/maps/`, `src/util/` | Generic A-J grid depots (DEPO-1 e2e). `FootwearSimulator` extends `Simulator` |
 | Sim core | `src/core/sim/*` | `WarehouseSim`, `InformationLayer`, `MessageBus`, `constants`, `parameters` |
+| Sim subsystems | `src/core/sim/subsystems/*` | `WarehouseSim` methods by subsystem (see below) |
 | WMS seam | `src/core/sim/wms/*` | `WmsAdapter` contract; `LocalWms` (in-memory Sentry rules); `SentryWms` (HTTP) |
 | Movement (in flight) | `src/core/sim/movement/*` | Pedestrian/vehicle behaviour model, owned by the movement branch |
 | Domain helpers | `src/core/footwear/{inventory,routing,layout,TrafficGrid}.js` | Pure; used by `WarehouseSim` |
 | Browser behaviour | `src/core/footwear/{Replay,Picking,PackingStation}.js` | Still run their own logic in the browser (see debts) |
 | Rendering | `src/core/footwear/{building,racks,props,human,zones,StockRacks,PickNumbers,AgentMarkers,CongestionOverlay,NavigationControls,textures,util3d,Workspace}.js`, `assets/*` | Instanced; ~230 draw calls in the overview |
 | Data pipeline | `scripts/convert_footwear.py`, `convert_waves.py`, `extract_cad.py`, `audit_footwear.py`, `validate_dataset.js` | Dataset folder is read-only. `waves.json` also carries the real location and operator per line; see `docs/sim/dataset-findings.md` |
-| Tests | `scripts/test_*.js`, `scripts/sim_headless.js`, `scripts/e2e/*`, `scripts/mutation/*`, `scripts/sentry/*` | `bash scripts/verify.sh [--e2e]` runs them all |
+| Tests | `scripts/test_*.js` (incl. `test_golden.js`, goldens in `scripts/golden/`), `scripts/sim_headless.js`, `scripts/e2e/*`, `scripts/mutation/*`, `scripts/sentry/*` | `bash scripts/verify.sh [--e2e]` runs them all |
+
+### WarehouseSim by subsystem
+
+Roadmap step 5.5 (2026-12-15) split `WarehouseSim.js` (3,323 lines) by subsystem, as pure moves: each method moved
+verbatim, with its comments, into a class in `src/core/sim/subsystems/` whose methods `attachMethods`
+(`subsystems/shared.js`) copies onto `WarehouseSim.prototype` with their descriptors, as if written in the class
+body. The classes are never instantiated: `this` is the simulator, and every field lives on it as before (state
+shape, `reset()` order and random draw order unchanged; no object on the sim closes over it). A subsystem file
+never requires `WarehouseSim.js`; a constant used by more than one file lives in `subsystems/shared.js`.
+
+| File | Lines | Methods |
+|---|---|---|
+| `WarehouseSim.js` | 762 | constructor, `computeAnchors`, `rng`, channel helpers, `makePlanning`, `dispatchFlags`, staffing and realism setters, `reset`, `aboardAdd`, `hold`, `advance`, `step`, `stepSupervisor`, `activePickerCount` |
+| `subsystems/inbound.js` | 242 | face reservations, replenishment queue, `checkBetweenWaveReceipt`, `startInboundTruck`, `allocateStagingSlot`, `stepInbound` |
+| `subsystems/dispatch.js` | 393 | `releaseNextWave`, corridor and aisle helpers, `aisleContentionScore`, `stepDispatch` (and `policyDraw`) |
+| `subsystems/picking.js` | 701 | `makeStop`, `returnCellFor`, `cancelPickTrip`, `finishWaveTrip`, `resequenceNextAisle`, `noteMotionStop`, `stepPickers` |
+| `subsystems/forklifts.js` | 657 | aisle locks, routes, back-off and retreat, `driveForklift`, `stepForklifts`, battery, putaway assignment |
+| `subsystems/packing.js` | 210 | pack station types, consolidation hand-back, packing queue, `stepPacking` |
+| `subsystems/outbound.js` | 273 | `sampleWrapTime`, containers and cartons, sortation, Bay C overflow, trucks, `stepOutbound` |
+| `subsystems/kpis.js` | 154 | `getKpis` |
+| `subsystems/shared.js` | 20 | `WALK_SPEED`, `BREAK_SECONDS`, `attachMethods` |
+
+Tools that name sim files: `run_arm.js` and `fork_oracle.js` `codeHash()` include `subsystems/`;
+`test_rng_isolation.js` attributes draws to frames in `subsystems/` as well; mutation targets name the subsystem
+file (`scripts/mutation/run_mutations.js` checks every target before a run: not found or not unique is an error).
+`node scripts/test_golden.js` (11 runs, about 75 s CPU) compares the full KPI JSON and the strict state digest at
+30, 90 and 240 min with goldens recorded before the split; run it after any change meant to keep behaviour.
 
 ## Known structural debts
 

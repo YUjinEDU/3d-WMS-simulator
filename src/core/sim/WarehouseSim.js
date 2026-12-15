@@ -10,6 +10,10 @@
 //   2. Information layer: WMS SYSTEM stock & Sentry-aligned entities/statuses (InformationLayer.js),
 //      device-channel commands (RF handheld, ring scanner, VMT, pack PC, supervisor desktop, paper, radio),
 //      and typed actor/supervisor messaging + audit log (MessageBus.js).
+//
+// This file keeps construction, reset(), the tick (step), staffing and realism settings, and the supervisor. The
+// subsystem methods live in src/core/sim/subsystems/ (inbound, dispatch, picking, forklifts, packing, outbound,
+// kpis) and are attached to WarehouseSim.prototype below the class (attachMethods).
 
 const {
   createInventory,
