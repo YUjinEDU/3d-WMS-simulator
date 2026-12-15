@@ -107,6 +107,25 @@ function armParams(cfg) {
   return predictorParams(buildDefaultParams({ enabled: true, seed: cfg.seed, ...realismFor(cfg) }));
 }
 
+// The fitted control inputs (static table, donor bank; scripts/research/fit_controls.js) must come from the CURRENT
+// fit role (its seeds and tape blocks, scripts/research/study1_registry.js). A study run (a registered unit) refuses
+// a stale fit; other runs (mechanics tests on legacy seeds) proceed and record the input as stale.
+// The forced back-off count, read from whichever KPI path the movement task exposes; null when absent.
+function forcedBackoffsOf(kpis) {
+  const v = [kpis && kpis.forcedBackoffs, kpis && kpis.traffic && kpis.traffic.forcedBackoffs, kpis && kpis.movement && kpis.movement.forcedBackoffs]
+    .find((x) => x != null);
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+
+function fitStale(obj, cfg, file) {
+  const reg = require("./study1_registry");
+  const f = (obj && obj.fittedOn) || {};
+  const current = JSON.stringify(f.seeds || null) === JSON.stringify(reg.ROLES.fit.seeds) && JSON.stringify(f.blocks || null) === JSON.stringify(reg.ROLES.fit.blocks);
+  if (current) return false;
+  if (reg.unitOf(cfg.seed)) throw new Error(`run_arm: ${path.relative(REPO, file)} was fitted on ${f.seeds ? `seeds ${f.seeds[0]}-${f.seeds[f.seeds.length - 1]}` : "an unknown fit"}, not the current fit role; rerun node scripts/research/fit_controls.js`);
+  return true;
+}
+
 // The dispatch policy of one run, exactly as runArm builds it (scripts/test_observation_leak.js builds a second
 // copy through this function to replay decisions on a mutated clone). Returns { policy, realism, tuneInfo,
 // inputs, params }; params is null for the reference lines.
@@ -121,8 +140,8 @@ function buildArmPolicy(cfgIn, { onDecision = null, donorBank = null } = {}) {
   const t = tuningFor(cfg.arm, cfg);
   const params = armParams(cfg);
   const opts = { params, tuning: t.tuning, runId: `${cfg.tape}:${cfg.seed}`, onDecision, clockOffsetSec: cfg.clockOffsetSec };
-  if (cfg.arm === "static") { opts.staticTable = readJson(cfg.staticFile); inputs.staticTable = fileHash(cfg.staticFile); }
-  if (cfg.arm === "shuffled") { opts.donorBank = donorBank || readJson(cfg.bankFile); inputs.donorBank = fileHash(cfg.bankFile); }
+  if (cfg.arm === "static") { opts.staticTable = readJson(cfg.staticFile); inputs.staticTable = fileHash(cfg.staticFile); inputs.staticStale = fitStale(opts.staticTable, cfg, cfg.staticFile); }
+  if (cfg.arm === "shuffled") { opts.donorBank = donorBank || readJson(cfg.bankFile); inputs.donorBank = fileHash(cfg.bankFile); inputs.donorBankStale = fitStale(opts.donorBank, cfg, cfg.bankFile); }
   if (t.source !== "defaults" && t.source !== "inline" && t.source.endsWith("tuned_matched.json")) inputs.matchedTuningFile = fileHash(cfg.matchedTuningFile);
   return { policy: makeArm(cfg.arm, opts), realism, tuneInfo: { source: t.source, tuning: t.tuning }, inputs, params };
 }
@@ -324,9 +343,10 @@ function runArm(cfgIn, hooks = {}) {
       short: { short: k.short, unslotted: k.shortUnslotted, noPickFace: k.shortNoPickFace, waitingReplenish: k.shortWaitingReplenish, stockout: k.shortStockout } };
   };
   const counters = () => {
-    const k = sim.trueInventory.kpi, m = sim.wms.metrics;
+    const k = sim.trueInventory.kpi, m = sim.wms.metrics, kp = sim.getKpis();
     return { t: sim.simTime, picked: k.picked, short: k.short, replenishments: k.replenishments, ordersShipped: m.ordersShipped,
-      completedTrips: sim.completedTrips, waitTime: sim.traffic.getFleetSummary().waitTime, closure: sim.getKpis().unitLedger.closure };
+      completedTrips: sim.completedTrips, waitTime: sim.traffic.getFleetSummary().waitTime, closure: kp.unitLedger.closure,
+      forcedBackoffs: forcedBackoffsOf(kp) };
   };
   const waitSnap = () => {
     if (!logger) return null;
@@ -390,6 +410,9 @@ function runArm(cfgIn, hooks = {}) {
     tuning: tuneInfo,
     primary: { linesPerPickerShiftHour: d("picked") / (cfg.pickers * windowH), linesInWindow: d("picked"), windowHours: windowH },
     secondary: {
+      // Forced back-offs (a movement KPI being added on main): whole-run count and the count in the window; null while
+      // the simulator does not report it.
+      forcedBackoffs: { total: end.forcedBackoffs, inWindow: end.forcedBackoffs == null || atWarm.forcedBackoffs == null ? null : end.forcedBackoffs - atWarm.forcedBackoffs },
       waitSecByKind: logger ? sub(waitEnd, waitWarm) : null,
       waitSecByBlocker: { pickerByPicker: tallyEnd.pickerBlockedByPicker - tallyWarm.pickerBlockedByPicker,
         packingQueue: tallyEnd.pickerBlockedByPickerPackingQueue - tallyWarm.pickerBlockedByPickerPackingQueue,
@@ -433,10 +456,26 @@ function runArm(cfgIn, hooks = {}) {
 // ------------------------------------------------------------------------------------------------ matrix
 function outName(c) { return `${c.arm}__${c.mode || "normal"}__${c.tape}__s${c.seed}.json`; }
 
-async function runMatrix(jobsList, outDir, { jobs = 16, force = false, extra = {}, quiet = false } = {}) {
+// Cached records are reused only when their provenance manifest matches (scripts/research/provenance.js); a record
+// whose manifest is missing or differs is refused with the file names (rerun with force to overwrite it). Every job
+// is checked against the role the matrix was started with (`role`, or the role of its seeds, which must be one).
+async function runMatrix(jobsList, outDir, { jobs = 16, force = false, extra = {}, quiet = false, role = null } = {}) {
+  const prov = require("./provenance");
   const fileOf = (j) => path.join(j.outDir || outDir, outName(j)); // a job may name its own directory
+  const roles = new Set(jobsList.map((j) => prov.assertJobRole({ ...extra, ...j }, role)));
+  if (roles.size > 1) throw new Error(`runMatrix: one role per matrix, got ${[...roles].join(", ")}`);
+  const mRole = [...roles][0];
+  const expOf = (j) => prov.expected({ ...extra, ...j }, { role: mRole });
   for (const d of new Set(jobsList.map((j) => j.outDir || outDir))) fs.mkdirSync(d, { recursive: true });
-  const queue = jobsList.filter((j) => force || !fs.existsSync(fileOf(j)));
+  const refused = [];
+  const queue = jobsList.filter((j) => {
+    if (force) return true;
+    const c = prov.check(fileOf(j), expOf(j));
+    if (c.ok) return false;
+    if (c.reason !== "missing output") refused.push(`${path.relative(REPO, fileOf(j))}: ${c.reason}${c.fields.length ? " (" + c.fields.join(", ") + ")" : ""}`);
+    return true;
+  });
+  if (refused.length) throw new Error(`runMatrix: ${refused.length} cached record(s) refused (pass force to rerun over them):\n  ${refused.slice(0, 20).join("\n  ")}`);
   const total = queue.length;
   let done = 0, failed = 0;
   const t0 = Date.now();
@@ -447,7 +486,10 @@ async function runMatrix(jobsList, outDir, { jobs = 16, force = false, extra = {
       if (!job) { if (done + failed === total) resolve(); return; }
       const child = fork(__filename, ["--child", JSON.stringify({ ...extra, ...job }), "--out", fileOf(job)], { stdio: ["ignore", "ignore", "inherit", "ipc"] });
       child.on("exit", (code) => {
-        if (code === 0) done++; else { failed++; console.error("FAILED", JSON.stringify(job)); }
+        let ok = code === 0;
+        // The child seals its own record (see --child); the parent re-checks it against the manifest it expects.
+        if (ok) { const c = prov.check(fileOf(job), expOf(job)); if (!c.ok) { ok = false; console.error(`${path.relative(REPO, fileOf(job))}: ${c.reason} ${c.fields.join(", ")}`); } }
+        if (ok) done++; else { failed++; console.error("FAILED", JSON.stringify(job)); }
         if (!quiet && ((done + failed) % 16 === 0 || done + failed === total)) console.log(`${done + failed}/${total} runs (${failed} failed) in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
         next();
       });
@@ -461,7 +503,7 @@ function loadRuns(dir) {
   return fs.readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => readJson(path.join(dir, f)));
 }
 
-module.exports = { runArm, runMatrix, loadRuns, outName, DEFAULTS, REFERENCE, codeHash, buildArmPolicy, armParams, tuningFor, report, kmQuantile };
+module.exports = { runFailure, forcedBackoffsOf, runArm, runMatrix, loadRuns, outName, DEFAULTS, REFERENCE, codeHash, buildArmPolicy, armParams, tuningFor, report, kmQuantile };
 
 
 // ------------------------------------------------------------------------------------------------ report
@@ -531,6 +573,21 @@ function stallSummary(r) {
   };
   return { xy: one(S.xy), watch: one(S.watch), g1: S.g1 ? { at: S.g1.at, recoveredAt: S.g1.recoveredAt } : null };
 }
+// The frozen failure rule (docs/experiment-design.md section 10 and 10a item 10): a run fails when movementWatch's
+// global gridlock G1 is not recovered, or a picker stall is still open (censored) at the run end. The run stays in
+// the analysis with its measured throughput. The frozen text does not name the detector for the picker stall; both
+// readings are returned: `failed` reads it as movementWatch (2A's proposal that position-detector episodes are long
+// waits, not frozen), `failedEither` as either detector. Which one is primary is for the coordinator to confirm.
+// Returns null when the record has no stall probes (it cannot be classified).
+function runFailure(r) {
+  const S = r.stalls; if (!S) return null;
+  const openPicker = (eps) => (eps || []).filter((x) => /^P/.test(x.agent) && x.end == null).length;
+  const g1Unrecovered = !!(S.g1 && S.g1.recoveredAt == null);
+  const watchCensored = openPicker(S.watch);
+  const xyCensored = openPicker(S.xy);
+  return { failed: g1Unrecovered || watchCensored > 0, failedEither: g1Unrecovered || watchCensored > 0 || xyCensored > 0, g1Unrecovered,
+    watchPickerCensored: watchCensored, xyPickerCensored: xyCensored };
+}
 function clockSummary(runs) {
   // runs: records of one arm. Rows: entries matched to plan visits. delta = wantT - planned (nominal, wait-free).
   const rows = runs.flatMap((r) => (r.clock || []).map((c) => ({ ...c, offset: r.cfg.clockOffsetSec || 0 }))).filter((c) => !c.unload);
@@ -566,7 +623,7 @@ function report(dir) {
     const [lo, hi] = ci(d);
     return { mean: mean(d), lo, hi, sd: sdOf(d), base: mean(vb) };
   };
-  const out = { dir: path.relative(REPO, dir), seeds, arms, n: runs.length, primary: {}, contrasts: {}, endpoints: {}, clock: {}, stalls: {} };
+  const out = { dir: path.relative(REPO, dir), seeds, arms, n: runs.length, primary: {}, contrasts: {}, endpoints: {}, clock: {}, stalls: {}, failures: {}, forcedBackoffs: {} };
   for (const a of arms) out.primary[a] = { mean: complete(a) ? mean(sums[a].map((x) => x.y)) : null, vsF0: a === "F0" ? null : contrast(a, "F0") };
   const C = [];
   for (const m of ["M1f", "M2f"]) C.push([`${m}-L1E`, `${m}-L1`, "completion only"], [`${m}-L1S`, `${m}-L1`, "scans only"], [`${m}-L2`, `${m}-L1E`, "scans given completion"],
@@ -617,6 +674,7 @@ function report(dir) {
         row[`dCommon_${k}`] = sum(common.map((c) => wa.get(c)), k) - sum(common.map((c) => wb.get(c)), k);
         row[`dExtra_${k}`] = sum(onlyA, k) - sum(onlyB, k);
       }
+      row.f0Common_short = sum(common.map((c) => wb.get(c)), "short");
       row.dAllRelease_short = sum([...wa.values()], "short") - sum([...wb.values()], "short");
       row.dAll_short = (ra.endpoints.flow.end.short.short) - (rb.endpoints.flow.end.short.short);
       return row;
@@ -624,7 +682,10 @@ function report(dir) {
     if (per.some((x) => !x)) continue;
     const agg = {};
     for (const k of Object.keys(per[0]).filter((k) => k !== "seed")) { const v = per.map((x) => x[k]); const [lo, hi] = ci(v); agg[k] = { mean: mean(v), lo, hi }; }
-    out.cohorts[a] = { perSeed: per, mean: agg };
+    // Design 10a item 9: the shorts guardrail is judged on the common waves, flagged when the paired change exceeds
+    // 2% of F0's common-wave shorts (either direction, as section 10).
+    const rel = agg.f0Common_short.mean ? agg.dCommon_short.mean / agg.f0Common_short.mean : null;
+    out.cohorts[a] = { perSeed: per, mean: agg, commonShortsRel: rel, commonShortsFlag: rel != null && Math.abs(rel) > 0.02 };
   }
   for (const a of arms) out.clock[a] = clockSummary(get(a).filter(Boolean));
   for (const a of arms) {
@@ -634,6 +695,35 @@ function report(dir) {
     out.stalls[a] = { perSeed: per, total: Object.fromEntries(["xy", "watch"].map((det) => [det, { ...Object.fromEntries(K.map((k) => [k, tot(det, k)])),
       seedsWithEpisode: per.filter((x) => x[det] && x[det].episodes).length, maxSec: Math.max(0, ...per.map((x) => (x[det] ? x[det].maxSec : 0))),
       distinctAgentsSum: tot(det, "distinctAgents") }])), g1Seeds: per.filter((x) => x.g1).map((x) => ({ seed: x.seed, at: x.g1.at, recoveredAt: x.g1.recoveredAt })) };
+  }
+  // Failed runs per arm (frozen rule, runFailure) with a paired comparison against F0 on the seeds both ran:
+  // the mean paired difference of the failure indicator with its bootstrap interval, and the discordant pairs.
+  const fails = Object.fromEntries(arms.map((a) => [a, get(a).map((r) => (r ? runFailure(r) : null))]));
+  for (const a of arms) {
+    const v = fails[a];
+    const known = v.filter(Boolean);
+    const row = { runs: v.filter((x, i) => get(a)[i]).length, unclassified: v.filter((x, i) => get(a)[i] && !x).length,
+      failed: known.filter((x) => x.failed).length, failedEither: known.filter((x) => x.failedEither).length, g1Unrecovered: known.filter((x) => x.g1Unrecovered).length,
+      watchPickerCensoredRuns: known.filter((x) => x.watchPickerCensored > 0).length, xyPickerCensoredRuns: known.filter((x) => x.xyPickerCensored > 0).length,
+      failedSeeds: seeds.filter((s, i) => v[i] && v[i].failed), vsF0: null };
+    if (a !== "F0" && fails.F0 && v.every(Boolean) && fails.F0.every(Boolean)) {
+      const d = v.map((x, i) => (x.failed ? 1 : 0) - (fails.F0[i].failed ? 1 : 0));
+      const [lo, hi] = ci(d);
+      row.vsF0 = { mean: mean(d), lo, hi, armOnly: d.filter((x) => x === 1).length, f0Only: d.filter((x) => x === -1).length };
+      const de = v.map((x, i) => (x.failedEither ? 1 : 0) - (fails.F0[i].failedEither ? 1 : 0));
+      const [elo, ehi] = ci(de);
+      row.eitherVsF0 = { mean: mean(de), lo: elo, hi: ehi };
+    }
+    out.failures[a] = row;
+  }
+  // Forced back-offs per run (secondary.forcedBackoffs; null while the simulator does not report the counter).
+  for (const a of arms) {
+    const rs = get(a).filter(Boolean);
+    const w = rs.map((r) => (r.secondary && r.secondary.forcedBackoffs ? r.secondary.forcedBackoffs.inWindow : null));
+    const t = rs.map((r) => (r.secondary && r.secondary.forcedBackoffs ? r.secondary.forcedBackoffs.total : null));
+    const ok = w.filter((x) => x != null);
+    out.forcedBackoffs[a] = { runs: rs.length, reported: ok.length, inWindowMean: ok.length ? mean(ok) : null, inWindowMax: ok.length ? Math.max(...ok) : null,
+      totalMean: t.some((x) => x != null) ? mean(t.filter((x) => x != null)) : null, perSeed: rs.map((r, i) => ({ seed: r.cfg.seed, inWindow: w[i], total: t[i] })) };
   }
   return out;
 }
@@ -655,6 +745,11 @@ function printReport(o) {
     const t = o.stalls[a].total[det];
     console.log(`| ${a} | ${det} | ${t.episodes} (${t.pickerEpisodes}) | ${t.seedsWithEpisode} | ${t.distinctAgentsSum} | ${f(t.atRiskSec, 0)} | ${f(t.maxSec, 0)} | ${t.recovered} / ${t.censored} | ${t.blockerPicker} / ${t.blockerForklift} / ${t.blockerNone} | ${t.blockerProgressed} | ${det === "watch" ? o.stalls[a].g1Seeds.map((g) => `${g.seed}@${f(g.at, 0)}${g.recoveredAt == null ? " unrecovered" : ""}`).join(", ") || "none" : ""} |`);
   }
+  console.log("\n| Arm | runs | failed (movementWatch reading) | failed (either detector) | unrecovered G1 | watch picker stall open at end | xy picker episode open at end (long wait) | failed minus F0 [95% CI] (arm only / F0 only) | failed (either) minus F0 | forced back-offs in window, mean (max; runs reporting) |\n|---|---|---|---|---|---|---|---|---|---|");
+  for (const a of o.arms) {
+    const F = o.failures[a], B = o.forcedBackoffs[a];
+    console.log(`| ${a} | ${F.runs}${F.unclassified ? ` (${F.unclassified} without probes)` : ""} | ${F.failed}${F.failedSeeds.length ? ` (${F.failedSeeds.join(", ")})` : ""} | ${F.failedEither} | ${F.g1Unrecovered} | ${F.watchPickerCensoredRuns} | ${F.xyPickerCensoredRuns} | ${F.vsF0 ? `${c(F.vsF0, 3)} (${F.vsF0.armOnly} / ${F.vsF0.f0Only})` : "-"} | ${F.eitherVsF0 ? c(F.eitherVsF0, 3) : "-"} | ${B.reported ? `${f(B.inWindowMean, 1)} (${f(B.inWindowMax, 0)}; ${B.reported}/${B.runs})` : `null (0/${B.runs})`} |`);
+  }
   const EK = ["linesReleased", "shortAtRelease_short", "shortAtRelease_unslotted", "shortAtRelease_waitingReplenish", "shortAtRelease_stockout", "shortsNotAtRelease", "physicalPicks", "confirmed", "packedUnits", "shippedUnits",
     "wipLinesStart", "wipLinesEnd", "wipUnitsEnd", "tripsCensored", "tripLeadMedian", "tripLeadP90", "replenRequests", "replenCensored", "replenLeadMedian", "replenLeadP90"];
   console.log(`\n| Arm | ${EK.join(" | ")} |\n|---|${EK.map(() => "---").join("|")}|`);
@@ -666,10 +761,10 @@ function printReport(o) {
     console.log(`\n| WIP stage | F0 mean | ${others.map((a) => `${a} vs F0 [95% CI]`).join(" | ")} |\n|---|---|${others.map(() => "---").join("|")}|`);
     for (const k of WK) console.log(`| ${k.replace(/^wip/, "").replace("_units_", " units ").replace("_", " ")} | ${f(o.endpoints.F0[k].mean, 1)} | ${others.map((a) => c(o.endpoints[a][k].vsF0, 1)).join(" | ")} |`);
   }
-  console.log("\n| Arm vs F0 | common waves | only arm / only F0 | d shorts on common waves | d shorts on extra waves | of which unslotted (common / extra) | waiting replen. (common / extra) | stockout (common / extra) | d all release shorts |\n|---|---|---|---|---|---|---|---|---|");
+  console.log("\n| Arm vs F0 | common waves | only arm / only F0 | d shorts on common waves | d shorts on extra waves | of which unslotted (common / extra) | waiting replen. (common / extra) | stockout (common / extra) | d all release shorts | common-wave shorts vs F0 (flag > 2%) |\n|---|---|---|---|---|---|---|---|---|---|");
   for (const [a, v] of Object.entries(o.cohorts)) {
     const m = v.mean;
-    console.log(`| ${a} | ${f(m.commonWaves.mean, 1)} | ${f(m.onlyArm.mean, 1)} / ${f(m.onlyF0.mean, 1)} | ${c(m.dCommon_short, 1)} | ${c(m.dExtra_short, 1)} | ${f(m.dCommon_unslotted.mean, 1)} / ${f(m.dExtra_unslotted.mean, 1)} | ${f(m.dCommon_waitingReplenish.mean, 1)} / ${f(m.dExtra_waitingReplenish.mean, 1)} | ${f(m.dCommon_stockout.mean, 1)} / ${f(m.dExtra_stockout.mean, 1)} | ${c(m.dAllRelease_short, 1)} |`);
+    console.log(`| ${a} | ${f(m.commonWaves.mean, 1)} | ${f(m.onlyArm.mean, 1)} / ${f(m.onlyF0.mean, 1)} | ${c(m.dCommon_short, 1)} | ${c(m.dExtra_short, 1)} | ${f(m.dCommon_unslotted.mean, 1)} / ${f(m.dExtra_unslotted.mean, 1)} | ${f(m.dCommon_waitingReplenish.mean, 1)} / ${f(m.dExtra_waitingReplenish.mean, 1)} | ${f(m.dCommon_stockout.mean, 1)} / ${f(m.dExtra_stockout.mean, 1)} | ${c(m.dAllRelease_short, 1)} | ${v.commonShortsRel == null ? "-" : `${(100 * v.commonShortsRel).toFixed(1)}%${v.commonShortsFlag ? " FLAG" : ""}`} |`);
   }
 }
 
@@ -723,33 +818,50 @@ if (require.main === module) {
     printReport(o);
   }
   else if (flag("child")) {
+    // A matrix child: the job carries its role; the manifest is computed before the run and sealed after it.
+    const prov = require("./provenance");
     const cfg = JSON.parse(arg("child"));
+    const role = prov.assertJobRole(cfg, cfg.role);
+    const exp = prov.expected(cfg, { role });
     const { rec } = runArm(cfg);
     fs.writeFileSync(arg("out"), JSON.stringify(rec));
+    prov.seal(arg("out"), exp);
   } else if (flag("matrix")) {
-    const { assertDevelopment } = require("./study1_registry");
+    // Role and seed checks happen in runMatrix (one role per matrix, inferred from the seeds or --role).
     const arms = list(arg("arms", "F0"));
     const seeds = seedList(arg("seeds", "1001-1020"));
     const modes = list(arg("modes", "normal"));
     const tape = arg("tape", "train");
-    for (const s of seeds) assertDevelopment(s, tape);
     const base = { tape, tapeDays: Number(arg("tape-days", 12)), hours: Number(arg("hours", 4)), warmupMin: Number(arg("warmup-min", 20)), pickers: Number(arg("pickers", 6)),
       strategy: arg("strategy", "RANDOM"), entries: !flag("no-entries") };
     if (arg("clock-offset") !== undefined) base.clockOffsetSec = Number(arg("clock-offset"));
     const jobsList = [];
     for (const arm of arms) for (const mode of modes) for (const seed of seeds) jobsList.push({ ...base, arm, mode, seed });
-    runMatrix(jobsList, path.resolve(arg("out", path.join(STUDY_DIR, "out", "runs"))), { jobs: Number(arg("jobs", 16)), force: flag("force") })
+    runMatrix(jobsList, path.resolve(arg("out", path.join(STUDY_DIR, "out", "runs"))), { jobs: Number(arg("jobs", 6)), force: flag("force"), role: arg("role", null) })
       .then((r) => { console.log(JSON.stringify(r)); process.exit(r.failed ? 1 : 0); });
   } else {
     const cfg = { arm: arg("arm", "F0"), seed: Number(arg("seed", 1001)), tape: arg("tape", "train"), tapeDays: Number(arg("tape-days", 12)), hours: Number(arg("hours", 4)),
       warmupMin: Number(arg("warmup-min", 20)), pickers: Number(arg("pickers", 6)), strategy: arg("strategy", "RANDOM"), mode: arg("mode", "normal"), entries: !flag("no-entries") };
     if (arg("tuning")) cfg.tuningFile = path.resolve(arg("tuning"));
     if (arg("tuning-json")) cfg.tuning = JSON.parse(arg("tuning-json"));
-    const { assertDevelopment } = require("./study1_registry");
-    assertDevelopment(cfg.seed, cfg.tape);
-    const { rec } = runArm(cfg);
-    const out = arg("out");
-    if (out) { fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true }); fs.writeFileSync(out, JSON.stringify(rec)); }
+    // Single run: role checked (--role, or the role of the seed); with --out the record is sealed with its manifest,
+    // an existing verified record is reused, and an existing record whose manifest is missing or differs is
+    // refused unless --force.
+    const prov = require("./provenance");
+    if (arg("clock-offset") !== undefined) cfg.clockOffsetSec = Number(arg("clock-offset"));
+    cfg.role = prov.assertJobRole(cfg, arg("role", null));
+    const out = arg("out") ? path.resolve(arg("out")) : null;
+    const exp = prov.expected(cfg, { role: cfg.role });
+    let rec;
+    if (out && fs.existsSync(out) && !flag("force")) {
+      const c = prov.check(out, exp);
+      if (!c.ok) throw new Error(`run_arm: refusing existing ${path.relative(REPO, out)}: ${c.reason}${c.fields.length ? " (" + c.fields.join(", ") + ")" : ""}; pass --force to overwrite`);
+      rec = readJson(out);
+      console.error(`reusing verified ${path.relative(REPO, out)} (manifest ${c.manifestHash})`);
+    } else {
+      rec = runArm(cfg).rec;
+      if (out) { fs.mkdirSync(path.dirname(out), { recursive: true }); fs.writeFileSync(out, JSON.stringify(rec)); prov.seal(out, exp); }
+    }
     const { dispatch, ...brief } = rec;
     console.log(JSON.stringify({ ...brief, bins: undefined, dispatch: { count: dispatch.count, inWindow: dispatch.inWindow, inferMs: dispatch.inferMs } }, null, 1));
   }

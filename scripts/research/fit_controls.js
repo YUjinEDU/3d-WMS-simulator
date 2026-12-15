@@ -81,7 +81,7 @@ async function main() {
     aisles[a] = bins.map((c, b) => (c.n >= MIN_N ? c.sum / c.n : (fallbackCells++, fallback[b])));
     counts[a] = bins.map((c) => c.n);
   }
-  const table = { kind: "study1.static", binSec: BIN_SEC, minN: MIN_N, fittedOn: { arm: "F0", tape: ROLES.fit.tape, seeds: ROLES.fit.seeds, hours: HOURS },
+  const table = { kind: "study1.static", binSec: BIN_SEC, minN: MIN_N, fittedOn: { arm: "F0", role: "fit", tape: ROLES.fit.tape, seeds: ROLES.fit.seeds, blocks: ROLES.fit.blocks, hours: HOURS },
     entries: files.reduce((n, f) => n + f.entries.length, 0), fallbackCells, fallback, aisles, counts };
   fs.writeFileSync(path.join(STUDY, "static_table.json"), JSON.stringify(table, null, 1));
   // donor bank
