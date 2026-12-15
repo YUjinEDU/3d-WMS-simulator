@@ -88,8 +88,8 @@ function shapesConflict(a, b) {
 function aislesAt(grid, x, z, h, out = new Set()) {
   const c = Math.cos(h), s = Math.sin(h);
   for (const k of BODY_SAMPLES) {
-    const cl = grid.classify(x + k * c, z + k * s);
-    if (cl.kind === "aisle") out.add(cl.aisleId);
+    const id = grid.aisleIdAt(x + k * c, z + k * s);
+    if (id) out.add(id);
   }
   return out;
 }

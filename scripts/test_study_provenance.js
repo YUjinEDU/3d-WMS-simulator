@@ -61,6 +61,44 @@ const rejects = async (fn, re, label) => {
   fs.writeFileSync(tf, JSON.stringify({ selected: { "M1-L2": { ...m1.M1, capSec: 100 } } }));
   await rejects(() => runMatrix([jf], tmp, { jobs: 1, quiet: true, role: "dev" }), /coefficients/, "changed coefficient in the tuning file");
 
+  // ...and so is a changed matched set (tuned_matched.json, read by M1f-*/M2f-*), and a changed clock offset.
+  const mf = path.join(tmp, "tuned_matched.json");
+  fs.writeFileSync(mf, JSON.stringify({ selected: { M2f: { waitScale: 1.5, setupSd: 57, speedSd: 0.15, floorAtNow: true } } }));
+  const jm = { ...base, arm: "M2f-L1", seed: devSeed, matchedTuningFile: mf, outDir: path.join(tmp, "mf") };
+  await runMatrix([jm], tmp, { jobs: 1, quiet: true, role: "dev" });
+  const cm = prov.check(path.join(tmp, "mf", outName(jm)), prov.expected({ ...jm, clockOffsetSec: 30 }));
+  assert(!cm.ok && cm.fields.includes("clockOffsetSec"), JSON.stringify(cm));
+  console.log("changed clock offset: refused (clockOffsetSec)  ok");
+  fs.writeFileSync(mf, JSON.stringify({ selected: { M2f: { waitScale: 0.9, setupSd: 57, speedSd: 0.15, floorAtNow: true } } }));
+  await rejects(() => runMatrix([jm], tmp, { jobs: 1, quiet: true, role: "dev" }), /coefficients/, "changed matched set in tuned_matched.json");
+
+  // Single-run CLI and --child: role checked, record sealed, an existing record with another manifest refused.
+  const RA = path.join(__dirname, "research", "run_arm.js");
+  const single = path.join(tmp, "single.json");
+  const cli = (...a) => spawnSync(process.execPath, [RA, "--arm", "F0", "--seed", String(devSeed), "--tape", "train", "--hours", "0.4", "--warmup-min", "2", "--no-entries", "--out", single, ...a], { encoding: "utf8" });
+  let q = cli();
+  assert.equal(q.status, 0, q.stderr);
+  assert(prov.check(single, prov.expected({ arm: "F0", seed: devSeed, tape: "train", tapeDays: 12, hours: 0.4, warmupMin: 2, pickers: 6, strategy: "RANDOM", mode: "normal", entries: false, role: "dev" })).ok, "single run not sealed");
+  q = cli();
+  assert(q.status === 0 && /reusing verified/.test(q.stderr), "single run did not reuse its verified record");
+  q = cli("--pickers", "5");
+  assert(q.status !== 0 && /refusing existing/.test(q.stderr), "single run overwrote a record with another manifest");
+  q = cli("--role", "tune");
+  assert(q.status !== 0 && /belongs to role dev/.test(q.stderr), "single run accepted a wrong role");
+  q = spawnSync(process.execPath, [RA, "--child", JSON.stringify({ ...f0, role: "tune" }), "--out", path.join(tmp, "child.json")], { encoding: "utf8" });
+  assert(q.status !== 0 && !fs.existsSync(path.join(tmp, "child.json")), "--child ran a job outside its role");
+  console.log("single run and --child: sealed, reused when verified, refused with another manifest or a wrong role  ok");
+
+  // Stale fit outputs: a static table fitted on other seeds is refused for a study unit, recorded as stale otherwise.
+  const st = path.join(tmp, "static.json");
+  fs.writeFileSync(st, JSON.stringify({ ...JSON.parse(fs.readFileSync(path.join(REPO, "research/study1/static_table.json"), "utf8")), fittedOn: { arm: "F0", tape: "train", seeds: reg.LEGACY.fit.seeds, hours: 4 } }));
+  const { buildArmPolicy } = require("./research/run_arm");
+  await rejects(async () => buildArmPolicy({ arm: "static", seed: devSeed, tape: "train", staticFile: st }), /not the current fit role/, "stale static table on a study unit");
+  assert.equal(buildArmPolicy({ arm: "static", seed: 1003, tape: "train", staticFile: st }).inputs.staticStale, true);
+  fs.writeFileSync(st, JSON.stringify({ ...JSON.parse(fs.readFileSync(st, "utf8")), fittedOn: { arm: "F0", role: "fit", tape: "train", seeds: reg.ROLES.fit.seeds, blocks: reg.ROLES.fit.blocks, hours: 4 } }));
+  assert.equal(buildArmPolicy({ arm: "static", seed: devSeed, tape: "train", staticFile: st }).inputs.staticStale, false);
+  console.log("stale fit: legacy-fit static table refused for a study unit, flagged stale for a legacy seed, accepted when fitted on the current fit role  ok");
+
   // 2. Changed source file: the tree hash moves with one byte of one file, and a manifest with another source hash
   //    is refused.
   const copy = path.join(tmp, "tree");

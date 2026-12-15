@@ -1,7 +1,7 @@
 # Experiment design: congestion-aware trip planning at dispatch
 
-Status: **version 2.2, 2026-12-15. Sections 9a and 10a added (panel, frozen analysis plan). The test partition
-has not been run.**
+Status: **version 2.2, 2026-12-15, revised after an independent review and the pilot review. Sections 9a and
+10a (panel, frozen confirmatory analysis plan) added. The test partition has not been run.**
 Review: `docs/reviews/experiment-design-review-codex-2026-12-15.md` (Codex, GPT 6.2 Sol). Code facts:
 `docs/decision-points.md`. Background: `docs/literature-congestion-routing.md`,
 `docs/congestion-baseline.md`, `docs/roadmap.md`. What changed from version 1 is listed at the end.
@@ -73,20 +73,47 @@ movement really occupies that aisle there is checked before the hook is wired.
 
 ## 4. Information levels
 
+**Scope (2026-12-15, owner decision): study 1 runs at L1 only.** The confirmatory set is F0, M1, M2 and M3, all
+at L1 (issued plans; no scans, no completion signal). The comparison of information levels (Q1) is postponed.
+L2 and the matched levels below stay in the code, tested, and out of the confirmatory arm list.
+
 Observations are deep-copied, allow-listed snapshots built by one function per level. They contain no
 simulator handles.
 
 | Level | Allowed | Explicitly forbidden |
 |---|---|---|
 | L1 | Every other picker's issued plan (immutable route, stops, dispatch time) and the system's own planned-duration estimate | everything below |
-| L2 | L1 plus the timestamped WMS confirmations available by dispatch time. "Scan" means the WMS confirm, so delayed and paper-list confirmations arrive late and unrecorded moves never arrive, as on a real site | live waypoints, stop cursor, phase, position, remaining setup, pick duration or retry state, sampled walking or picking speed, aisle locks, the wait graph, forklift phase or path, true stock, future waves, random state, scenario or seed ids |
+| L2 | L1 plus the timestamped WMS confirmations available by dispatch time ("scans"), and the WMS completion or cancellation of each peer's trip ("ends"). "Scan" means the WMS confirm, so delayed and paper-list confirmations arrive late and unrecorded moves never arrive, as on a real site | live waypoints, stop cursor, phase, position, remaining setup, pick duration or retry state, sampled walking or picking speed, aisle locks, the wait graph, forklift phase or path, true stock, future waves, random state, scenario or seed ids |
+| L1E | L1 plus ends only | as L2, and scans |
+| L1S | L1 plus scans only | as L2, and ends |
 
 A timestamp of the last confirmation per pick task is added to the simulator for L2 (none exists today).
+
+**Matched information contrasts (v2.2; postponed with Q1).** L2 adds two inputs to L1, scans and ends, so `M2-L2 − M2-L1` alone
+cannot say which one carries value, and in the pilot it also compared separately tuned coefficients and two
+peer filters. The primary information contrasts therefore use the matched arms `M1f-*` and `M2f-*`
+(`docs/study1-harness2a.md`): per method one coefficient set, tuned once at L1 and frozen for all four levels
+(tuning on the lowest level gives the added information no coefficient advantage), and one peer filter at every
+level (a plan more than 600 s past its planned end is dropped; a peer whose trip has ended is dropped where ends
+are observed). Every scan-dependent step (M1's lag, M2's anchor on the last scan and its floor at now) runs only
+at levels with scans. Contrasts: completion `L1E − L1`, scans `L1S − L1`, scans given completion `L2 − L1E`,
+both `L2 − L1`, and the interaction `L2 − L1E − L1S + L1`. The separately tuned packages `M1-L1`, `M1-L2`,
+`M2-L1`, `M2-L2` stay as a named secondary estimand, "best tuned package per level", reported with the matched
+ablations next to it.
+
+**Predictor input.** Predictor code receives an identity-free view of the observation (no focal or peer picker
+id, trip number or candidate id; peers in the observation's order) and an immutable parameter object built once
+per run from the configuration the simulator builds (only the handling-time and speed-spread parameters), never
+the live configuration.
 
 **Leak test.** For each level: randomise every forbidden field jointly and require the serialised
 observation, the candidate list and every candidate score to be identical; as a positive control,
 changing an allowed field must change the observation. Passing a single-field mask test is not accepted
-as evidence.
+as evidence. The test also runs through the actual runner: at sampled dispatches of every arm the decision is
+replayed on a clone whose forbidden state (true positions, other pickers' live route progress, future waves,
+random-stream state, aisle locks, stock) is randomised jointly, and the decision record must not change; a scan
+must change exactly the arms whose level carries scans, a trip end exactly those carrying ends, and an injected
+leak must be caught.
 
 ## 5. Methods
 
@@ -222,16 +249,35 @@ verified room is reported next to the main result.
 - The experimental unit is the run (one seed and tape). Arms are paired by seed; pairing does not make
   trips, realised demand or exception draws identical across arms, and no analysis assumes it does.
 - Primary endpoint: lines per picker shift-hour over the measured window.
-- Primary contrasts (scope cut of 2026-12-15: all arms at information level L1; the L1 against L2 comparison,
-  `shuffled` and `static` are postponed). Holm-corrected, with simultaneous intervals (section 10a):
-  1. M2 minus F0,
-  2. M3 minus F0,
-  3. M3 minus M2.
+- Primary contrasts (scope cut of 2026-12-15, section 4: all arms at L1), Holm-corrected, with simultaneous
+  intervals (section 10a):
+  1. M2 at L1 minus F0,
+  2. M3 at L1 minus F0,
+  3. M3 at L1 minus M2 at L1.
+  M3 at L1 minus M1 at L1 is secondary. Postponed with Q1: the information contrasts, of which the scan contrast
+  would be M2f at L1S minus M2f at L1 (matched arms, section 4), with L1E − L1, L2 − L1 and the separately tuned
+  package contrast M2-L2 − M2-L1 as secondary.
 - Secondary: each arm against F0; M1 to M3 against `static`; waiting seconds by blocker type; trip
   duration tails including censored trips; added walking; per-picker spread; work in progress at the
   start and end of the window; shorts, replenishment lead time, orders shipped.
 - Guardrails carry stated margins: an arm that changes shorts, replenishment lead time or shipped orders
   by more than 2% against F0 is flagged, whatever its throughput.
+- Guardrail endpoints are recorded per run by cohort, not only as window counts (`run_arm.js` probes,
+  `--report`): demand attempted by wave release cohort (lines released in the window) with shorts at release
+  by reason (unslotted, no pick face, waiting replenishment, stockout) and shorts outside release; physical
+  picks against WMS-confirmed picks; packed and shipped units; work in progress by ledger stage and in lines at
+  both window boundaries; trip lead time for trips dispatched in the window and replenishment lead time from
+  request to put-away, both as Kaplan-Meier quantiles with trips or requests open at the window end censored.
+  Each is reported as a paired difference against F0 with a seed-bootstrap interval. Shorts are compared on
+  the waves both arms released (same tape index) and on the waves only one released, so a change in shorts
+  from releasing more demand is told apart from a change in shorts on the same demand.
+- Movement failure rule (frozen before test): both stall detectors are run on every run, the pilot's position
+  detector (an active picker in a motion phase that does not move for 600 s) and `scripts/lib/movementWatch.js`
+  (no route progress for 600 s, supported long-occupancy waits exempt, global gridlock G1). Every episode is
+  recorded with its blocker, whether the blocker progressed, recovery and censoring at the run end. A run with
+  an unrecovered G1 or an unrecovered picker stall at the run end is a failed run; it is kept in the analysis
+  with its measured throughput (never dropped, never imputed), and the failure counts per arm are reported
+  next to the primary result with a paired comparison against F0. An arm-specific collapse is a result.
 - "Share of congestion loss recovered" is reported only as a secondary ratio of aggregate contrasts with
   joint uncertainty, and suppressed when its denominator is not distinguishable from zero. Its
   denominator is a replay of the same trip manifests and service draws without peer interference, not a
@@ -350,6 +396,11 @@ training and batched inference on the GPU (RTX 3090). Decision-time inference is
   primary contrasts moved to L1 after the owner's scope cut (M2 - F0, M3 - F0, M3 - M2). Answers review
   findings 3, 7 and 9 of `docs/reviews/study1-pilot-review-codex-2026-12-15.md`.
 - 2026-12-15, v1: first draft.
+- 2026-12-15, v2.2: scope cut to L1 (owner decision): confirmatory set F0, M1, M2, M3 at L1; Q1 and L2
+  postponed, primary contrasts M3 − M2 and M3 − M1 at L1. Matched information levels L1E and L1S and matched
+  arms defined for when Q1 returns (section 4; Codex pilot review finding 2); identity-free predictor input and
+  runner-path leak test; executed-clock correction; cohort guardrail endpoints, lead times with censoring and
+  the movement failure rule (section 10; findings 1 and 8).
 - 2026-12-15, v2.1: measured candidate set added to section 3; `random-tie` control added.
 - 2026-12-15, v2: rewritten after review. Study 1 narrowed to route-only, RANDOM, 6 pickers, L1 and L2.
   Target changed from aisle occupancy to waiting seconds at an aisle entry. Delay and batch choice

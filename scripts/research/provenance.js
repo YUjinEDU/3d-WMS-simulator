@@ -7,11 +7,12 @@
 //   source       sha256 over every file under src/core and scripts/research (path + bytes, CRLF as LF, sorted)
 //   node         process.version
 //   data         hashes of data/waves.json, data/footwear.json, data/cad_layout.json
-//   arm, mode    and the arm's coefficients exactly as run_arm resolves them (inline tuning, or the selected entry
-//                of the tuning file, or defaults), plus the hash of the static table / donor bank the arm reads
+//   arm, mode    and the arm's coefficients exactly as run_arm.tuningFor resolves them (inline tuning, the matched
+//                set of tuned_matched.json, the selected entry of tuned.json, or defaults), the hash of the file
+//                they came from, and the hash of the static table / donor bank the arm reads; clockOffsetSec
 //   seed, role   the registered role the script was started with (scripts/research/study1_registry.js)
 //   tape         partition, block id and content hash of the waves handed to the simulator
-//   run shape    hours, warm-up, pickers, strategy, forklifts, packers, bin, entries, dispatch log
+//   run shape    hours, warm-up, pickers, strategy, forklifts, packers, bin, entries, dispatch log, probes, watch
 // `seal` writes the sidecar after a run, after checking that the record itself agrees with the manifest
 // (seed, arm, mode, hours, tape days, resolved tuning). Nothing is ever reused on a filename match alone.
 const fs = require("node:fs");
@@ -55,24 +56,20 @@ function tapeOf(job) {
   return { part: t.part, id: t.blockId, hash: t.hash, days: t.days };
 }
 
-// Same resolution as run_arm.tuningFor (kept in step by `seal`, which compares against the record).
+// The arm's coefficients exactly as run_arm resolves them (run_arm.tuningFor itself: inline tuning, the matched
+// set of tuned_matched.json for M1f-*/M2f-*, or the selected entry of tuned.json), plus the hash of the file each
+// came from and of the static table / donor bank the arm reads. `seal` compares the coefficients with the record.
 function coefficientsOf(job) {
-  const { DEFAULTS, REFERENCE } = require("./run_arm");
+  const { DEFAULTS, REFERENCE, tuningFor } = require("./run_arm");
   if (REFERENCE.includes(job.arm)) return { tuning: null, inputs: {} };
   const cfg = { ...DEFAULTS, ...job };
-  let tuning;
-  if (cfg.tuning) tuning = cfg.tuning;
-  else if (!fs.existsSync(cfg.tuningFile)) tuning = {};
-  else {
-    const t = JSON.parse(fs.readFileSync(cfg.tuningFile, "utf8"));
-    const key = job.arm === "shuffled" ? "M2-L2" : job.arm;
-    const sel = t.selected && t.selected[key];
-    tuning = sel ? { [key.slice(0, 2)]: sel } : {};
-  }
+  const t = tuningFor(job.arm, cfg);
   const inputs = {};
+  if (t.source.endsWith("tuned_matched.json")) inputs.matchedTuningFile = fileSha(cfg.matchedTuningFile);
+  else if (t.source !== "inline" && t.source !== "defaults") inputs.tuningFile = fileSha(cfg.tuningFile);
   if (job.arm === "static") inputs.staticTable = fileSha(cfg.staticFile);
   if (job.arm === "shuffled") inputs.donorBank = fileSha(cfg.bankFile);
-  return { tuning, inputs };
+  return { tuning: t.tuning, source: t.source, inputs };
 }
 
 function expected(job, { role } = {}) {
@@ -89,6 +86,8 @@ function expected(job, { role } = {}) {
     hours: Number(c.hours), warmupMin: Number(c.warmupMin), pickers: Number(c.pickers), strategy: c.strategy,
     forklifts: Number(c.forklifts), packers: Number(c.packers), binMin: Number(c.binMin), entries: c.entries !== false,
     dispatchLog: c.dispatchLog !== false,
+    // harness 2A: the executed-clock correction the arm scores with, and the observation-only probes.
+    clockOffsetSec: c.clockOffsetSec == null ? null : Number(c.clockOffsetSec), probes: c.probes !== false, watch: c.watch !== false,
   };
 }
 const manifestHash = (m) => sha(canon(m)).slice(0, 20);

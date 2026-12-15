@@ -254,3 +254,125 @@ G1 gridlock, G1b picker stall, G1f forklift stall, W silent stop (`SILENT_SEC`),
 ### Proposed, not implemented: the remaining forklift overlaps
 
 The remaining forklift-trolley and forklift-body overlap ticks on the reference run (170 and 101) are mostly in the corridor (123 and 91), during picker travel, inside the truck's braking envelope: a picker steps into or along the lane after the truck has committed, and the kernel's stop for a pedestrian (strip 2.03 m) comes too late to keep 1.25 m. Rule E (proposal): a picker may not enter a corridor stretch, or start crossing it, while a moving forklift's stopping envelope covers it: from the fork tips forward, braking distance v²/2a (2.1 m at 1.65 m/s and 0.65 m/s²) plus `CLEARANCE` 1.25 m plus one tick of travel, across the vehicle strip of 2.03 m. A picker already inside that envelope takes rule D at once (on the truck's approach, not once it has stopped). The truck keeps right of way; the picker waits at the corridor mouth or crossing with reason `truck approaching (FLx)`. Cost: extra picker waits at corridor mouths and crossings while a truck is moving (of the order of the 2-3 s a truck takes to pass a mouth, per encounter), a little more rule-D walking, and one more check per picker per tick in the corridor; it must be measured with `wait_decomposition.js` and `measure_congestion_curve.js` before adoption.
+
+## Two-body coupling: push and pull (step 2.5b-1, option D)
+
+The trolley pose stays stateless (recomputed from the picker's pose every tick in `routeStep.finalizeStep`, with the rack-clearance fallback of `rackClearance.computeTrolleyPose`). What is new is a **coupling mode** on the motion state, `state.tmode`:
+
+- **push**: trolley centre `TROLLEY_OFFSET` (1.02 m) ahead of the body along its heading;
+- **pull**: 1.02 m behind it. The trolley heading is the bearing from body to trolley (heading + π when pulling), so the bar is the same object in both modes.
+
+With the body in a picking aisle, the trolley lies on the aisle axis at the body's z, on one side of the body, with heading 0 or π in both modes. The side is the side the trolley is already on: a sideways step never flips it through the picker. Every new trip starts in push (the motion state is released after unloading).
+
+**Rule: an in-aisle reversal is a mode toggle and nothing else.** A reversal starts when all of these hold:
+- the body and the trolley are in the same aisle, and the bar is on the aisle axis;
+- the trolley is not parked;
+- the goal lies more than `REVERSE_MIN_DX` along the aisle on the side the current mode does not walk towards (push walks towards the trolley, pull walks away from it).
+
+The picker then stops and turns its body in place through π at `BODY_TURN_RATE`. It re-grips for `REGRIP_S` and walks on in the other mode. The trolley pose is held during the turn and is identical afterwards. No mode change happens anywhere else: a picker that leaves an aisle pulling keeps pulling until the next in-aisle reversal or until it parks (parking sets push).
+
+| Constant | Value | Grade | Basis |
+|---|---:|---|---|
+| `BODY_TURN_RATE` | 2.4 rad/s | C | The kernel's yaw limit for an unloaded / narrow turn from rest (`movement/index.js`). |
+| `REGRIP_S` | 0.75 s | C | Let go of the handle at one end and take the other; no source. |
+| `REVERSE_MIN_DX` | 0.35 m | C | A goal closer than this along the aisle is reached by a side step, not a reversal. |
+| clearance fan | ±0.6 rad of the previous bar, 0.05 rad steps | C | One tick at the 2.4 rad/s yaw limit; candidates keep the bar length 1.02 m, so the trolley never passes through its own picker (main's sliding candidate is deleted). |
+
+Places that read the mode:
+- **Follower gap** (`following.js`): behind a pulling leader the same-direction gap grows by 1.34 m (1.02 + 0.60 − 0.28), how much further back the trailing trolley reaches than the body.
+- **Refuge** (`routeStep.chooseRefuge`): a puller goes 1.34 m deeper into the opening, so its trailing trolley is inside the aisle. The deep check is at the body edge. A reversal standing in a refuge keeps the refuge wait (`yielding`, reason `refuge for forklift FLx`), so the picker keeps its rule F queue place.
+- **Parking**: parking for nearby picks sets push. The parked pose is unchanged.
+- **Pack station**: a puller unloads from the trailing trolley. The body faces the table (heading −π/2, as on main) and the trolley stays where it stopped behind the body; it does not swing round.
+- **Staging**: the return walk to staging is on foot (no trolley), so the mode does not apply.
+- **Renderer** (`renderPose.js`, `Picking.js`): the sim trolley pose carries `mode`; in pull the rig leans back with the arms behind (spine −0.12, shoulders −0.42, forearms 0.18 rad).
+- **Refused step** (`movement.rejectStep`): when WarehouseSim refuses or does not apply a step, the trolley pose computed for it is restored, so the body-to-trolley distance stays exactly 1.02 m. This changes 3 lines in `WarehouseSim.js` (`motion.stop` → `rejectStep`); `TrafficGrid.js` is unchanged.
+
+### Forklift against forklift: intent set and trunk re-plan (step 2.5b-1)
+
+The step 2.5a-3 rule stays: a forklift standing in an aisle wait releases its route reservation (`routeAisles` empty, `routeGranted` false). It holds only its footprint and the stretch into the mouth of the aisle it waits for, so pickers get the space it is not using.
+
+Two cases deadlocked two trucks.
+
+**Seed 77 case.** A waiter's destination lay beyond the aisle it waited for. The other truck was granted a route ending in an aisle the waiter still had to enter, and neither could leave past the other (RANDOM 8P seed 77, also seed 83). Rule implemented in `driveForklift`:
+
+- **Intent set.** While forklift A stands in an aisle wait it keeps `intentAisles`: the aisles the rest of its path enters, computed when it shrinks its hold, cleared when it is granted a route again or given a new one.
+- **Grant check.** Forklift B is not granted a route whose **end point** lies in an aisle of A's intent set or in the aisle A waits for. A route that only **passes through** such an aisle is allowed. It is reserved whole against A's hold (`reserveVehicleRoute`), and the existing rule already refuses entering the aisle A waits for, so B completes and leaves without stopping in A's way.
+- **Tie-break.** When both trucks wait, the one that began its wait earlier (`waitSince`, then the lower index) ignores the later waiter's intent set. Two waiters therefore never refuse each other on intent.
+- **Who reads it.** Only the forklift grant reads `intentAisles`. Pickers, `forkliftBound` and dispatch do not.
+
+**Seed 50 case.** A waiter has a single route option, the rest of its old path. When it is refused by a forklift that is standing (parked at home, working or waiting), it now plans both trunks again from where it stands and tries both next tick. This mirrors the re-plan at rest for a via corner. Before this, a truck in L:9 waiting for its route home was blocked for ever by the idle truck parked at its home on that trunk (CLASS-BASED 8P seed 50).
+
+**Tests.** The `test_movement` fixture runs both seeds:
+- no forklift waits on the other's reservation for 900 s;
+- no route is granted that ends in a later waiter's intent or waited aisle.
+
+The mutants "intent set ignored at grant" and "no trunk re-plan for a waiter" are both killed.
+
+### Results (step 2.5b-1, measured at the merge with `main` cebdba3; before = `main` cebdba3. The later merge of `main` 5360804, the study harness, leaves the default run byte-identical: same reference audit output)
+
+- **Liveness, full sweep (411 runs), with the forklift intent set and trunk re-plan:** 0 failures. `main` 5360804 has 1, CLASS-BASED 6P seed 29, a forklift G1 that recovers after 900 s.
+
+  | Seed | This branch before the forklift rules | This branch after | `main` |
+  |---|---|---|---|
+  | RANDOM 8P seed 77 | fail | pass | pass |
+  | CLASS-BASED 8P seed 50 | fail | pass | pass |
+  | RANDOM 8P seed 83 | pass at the `main` cebdba3 merge (failed before it) | pass | pass |
+  | CLASS-BASED 6P seed 29 | pass | pass | fail |
+
+  Reduced sweep (61 runs): green.
+- **Throughput, 4 h, 5 seeds** (`measure_congestion_curve.js`), lines per picker-hour, this branch / `main`:
+
+  | Strategy | 3P | 6P | 8P |
+  |---|---|---|---|
+  | CLASS-BASED | 68.6 / 68.8 | 56.7 / 57.0 | 50.2 / 50.7 |
+  | RANDOM | 67.0 / 67.5 | 56.8 / 57.1 | 54.1 / 54.9 |
+
+  All differences are within one standard deviation (2.0–7.2).
+- **Two different throughput metrics.**
+  - `test_congestion` uses `linesPerHourPerPicker`: picks per *active* picker-hour.
+  - The table above (`measure_congestion_curve.js`) uses picks per picker-*shift*-hour, which also counts breaks, setup and idle time. At 8P that is about 50 against about 59.
+- **`test_congestion`, 6 and 8 pickers.** Both checks now use the mean over the fixed `TAIL_SEEDS` (9173, 1, 42, 7, 3), bounds unchanged (floor 60, 22 per 100 picks):
+
+  | Pickers | Tree | Lines per active picker-hour, per seed | Mean | Blocked per 100 picks, mean |
+  |---|---|---|---:|---:|
+  | 8P | `main` | 60.7, 59.8, 56.2, 61.9, 56.0 | 58.9 | 19.0 |
+  | 8P | this branch | 56.6, 62.4, 56.7, 60.8, 55.2 | 58.3 | 18.6 |
+  | 6P | `main` | | 65.9 | 13.2 |
+  | 6P | this branch | | 65.2 | 14.3 |
+
+  The 8P floor fails on the mean for both trees: `main`'s single seed 9173 run (60.7) was above it by chance. The blocked bound passes on both.
+
+  **Decision (2026-12-15).** The 6P mean keeps the literature floor of 60: 60–120 lines/h is a range for picking with little blocking. The 8P mean floor is 55, and the blocked bound stays at 22 per 100 picks. A relative check guards the congestion cost from 6 to 8 pickers: the 8P mean may be at most 3 lines/h below (6P mean − 7).
+  - **Measured drops:** 7.0 on `main` (standard error 0.8) and 6.8 on this branch (standard error 1.9).
+  - **Sensitivity:** the 3 lines/h margin is 1.6 standard errors on the noisier branch.
+  - **Coverage:** a loss shared by 6P and 8P is caught by the 6P floor instead.
+- **Reversal stops are named.** In-aisle reversal ticks now carry the reason `turning in aisle`.
+  - They are not marked blocked, so the renderer keeps interpolating the turn, and they are booked as travel.
+  - CLASS-BASED 8P seed 9173: unnamed stops in aisles fall from 1,050 s to 453 s, and `turning in aisle` takes 597 s. The rest are the kernel's own stops, as on `main`.
+  - The pinned `sim_headless` hashes are unchanged.
+
+- **Wait decomposition, CLASS-BASED 8P, mean over the same 5 seeds, seconds per run, this branch against `main`** (`wait_decomposition.js`). Wait is 21.1 % of active time against 20.7 %.
+  - unnamed stops in aisles: +406 (1,072 against 666). This is the reversal itself, turning in place plus `REGRIP_S`: about 300 reversals of about 1.4 s. Reversal ticks carry no wait reason.
+  - `aisle queue` in the corridor: +405 (2,103 against 1,698), because occupants spend longer in the aisle;
+  - `queued behind` at aisle mouths: +232 (461 against 229), the 1.34 m longer gap behind a puller; inside aisles −104;
+  - `clear vehicle approach`: +215;
+  - `aisle busy`: −421;
+  - refuge waits: unchanged (316 against 328 standing, 320 against 299 moving), so the deeper puller refuge costs nothing measurable.
+- **Reversal and pull share** (reference run RANDOM 3P seed 9173, 4 h): 245 in-aisle reversals, mean 1.43 s from stop to walking on. Pull is the mode in 52 % of held-trolley ticks and 42 % of moving ticks.
+
+### Pose jumps outside aisles: which transitions (for step 2.5b-5)
+
+Trolley heading changes above the yaw limit (2.4 rad/s × 0.25 s) in one tick, reference run RANDOM 3P seed 9173, 4 h, classified per transition (scratch probe; the grid's cell kind; aisle cells here are the aisle entries). This branch / `main`:
+
+| Transition | This branch | `main` |
+|---|---:|---:|
+| entering an aisle while pushing: the body steps into the aisle cell and the bar is put on the aisle axis in one tick (`computeTrolleyPose`, `bodyInAisle`) | 100 | 5 |
+| pulling round a corner: the trailing bar swings faster than the yaw limit, corridor 61, open floor 35, pack queue 2 | 98 | 0 |
+| park and unpark (same as `main`) | 59 + 59 | 58 + 58 |
+| pushing in a corridor, body moving | 30 | 31 |
+| pushing in a corridor, body standing | 1 | 19 |
+| pushing on open floor | 0 | 1 |
+
+### Open item: 8-picker calibration
+
+At 8 pickers in this layout the mean throughput over the fixed seeds is below the 60 lines per active picker-hour that the literature range assumes: 58.9 on `main` and 58.3 with the coupling. Blocking is not small there: 18–19 blocked events per 100 picks and about 21 % wait. Until the 8P congestion level is calibrated against a source (or the layout's 8P capacity is shown to be a real limit), `test_congestion` uses the provisional 8P floor of 55 with the relative 6P-to-8P check.

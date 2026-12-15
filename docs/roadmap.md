@@ -7,33 +7,34 @@ inbound dock to outbound dock. Correctness comes before speed.
 Steps are written as invariants, not features: a step is done when its exit test is a hard assertion in
 `scripts/verify.sh`. Numbers below are from 4 h headless runs unless stated; re-measure before quoting.
 
-## Where things stand (2026-12-14)
+## Where things stand (2026-12-15)
 
 | Area | Level | Evidence |
 |---|---|---|
 | Unit conservation, dock to dock | done | `unitLedger`, closure 0 on every tick of 32 runs + stress group |
 | Pack / ship lifecycle | done (step 2) | every picked pair is packed and shipped or sits in a named buffer; no stranded pairs |
 | Picking times | medium | calibrated to literature and public data, not to this site |
-| Movement and congestion | medium, with open defects | forklift head-on gridlocks never recover; picker stalls of 10 min or more in about half of runs; trolley collisions not checked in full runs |
+| Movement and congestion | medium, with open defects | liveness sweep: 1 of 411 runs fails (CLASS-BASED 6 pickers seed 29, forklift against picker stand-off); a study arm with random tie-breaks deadlocks on one development seed; trolley overlaps in corridors and packing not gated; picker and trolley still turn as one body (task in progress) |
 | Stock and replenishment | medium | quantities are synthetic; about 15% of lines short because the slotting table does not match demand |
-| Inbound | low | truck appears with zero lead time, manifest derived from empty cell space; barely exercised |
+| Inbound | low to medium | runs concurrently with picking (no dispatch pause); truck still appears with zero lead time, manifest derived from empty cell space |
 | Time and demand | low | real wave timestamps ignored; no shifts; carrier timetable is an internal fixed interval |
 | Physical hand-offs by people and equipment | low | packers, receiver, shipper are timers; forklifts fixed at 2 and absent from unloading and loading |
-| Experiment hygiene | medium | deterministic and fast, but one rng stream, so a change in one subsystem shifts every other draw |
+| Experiment hygiene | medium to high | named rng streams per subsystem and entity, event-keyed draws, stock seed separate from run seed; constants not yet moved to `parameters.js` |
+| Decision points and study harness | medium | dispatch policy seam, route candidates, shared cost engine, rule and projection predictors, fork oracle, development pilot; independent review found 3 blocking issues (`docs/reviews/study1-pilot-review-codex-2026-12-15.md`), being answered |
 
 ## Steps
 
 | # | Step | Exit test | Status |
 |---|---|---|---|
 | 1 | Unit conservation ledger | `initial + received == stages` every tick | done, on main |
-| 2 | Handling units with identity; order lifecycle follows the units | no pair waits for a PACKED or SHIPPED order; an order ships only when its last carton has left | done, branch `YUjinEDU/handling-units` |
-| 2.5 | Movement liveness and physical integrity | see below | next |
+| 2 | Handling units with identity; order lifecycle follows the units | no pair waits for a PACKED or SHIPPED order; an order ships only when its last carton has left | done, on main |
+| 2.5 | Movement liveness and physical integrity | see below | 2.5a done; 2.5b in progress |
 | 3 | Exogenous clocks: wave release at dataset timestamps, inbound schedule with lead time, carrier timetable, shifts | one dataset day replays at its real times; inbound and picking run concurrently by a stated policy | |
 | 4 | Physical hand-offs: packers, receiver and loader as agents; forklifts unload and load; buffers have capacity and can block | every hand-off has a resource and a capacity | |
-| 5 | Experiment hygiene: one rng stream per subsystem, initial stock seed separate from run seed, constants moved to `parameters.js`, one implementation of WMS rules | changing one factor leaves every unrelated draw identical | |
+| 5 | Experiment hygiene: one rng stream per subsystem, initial stock seed separate from run seed, constants moved to `parameters.js`, one implementation of WMS rules | changing one factor leaves every unrelated draw identical | rng stages 1 and 2 done; constants and single WMS rule implementation open |
 | 5.5 | Split `WarehouseSim.js` (about 2,700 lines) by subsystem: inbound, dispatch, picking, forklifts, packing, outbound, KPIs. Pure moves, no behaviour change | KPI JSON byte-identical before and after for a seed set; full mutation run still fully killed | after 2.5 and step 5 stage 2, which both rewrite parts of this file. It removes the main limit on parallel work: tasks that touch the sim core cannot run side by side while they share one file |
 | 6 | Real slotting and pick locations from the dataset (`skuLocs`, `locOrd`) | structural shorts explained or removed | can run in parallel |
-| 7 | Decision points as swappable policies: wave release, batching, routing, exception response, replenishment, dock assignment | a policy can be replaced without editing the sim core; observation models (true position, last-scan position, delay, noise) are explicit | needed before any policy research |
+| 7 | Decision points as swappable policies: wave release, batching, routing, exception response, replenishment, dock assignment | a policy can be replaced without editing the sim core; observation models (true position, last-scan position, delay, noise) are explicit | dispatch (routing) seam done with observation levels L1 and L2; other decision points inventoried in `docs/decision-points.md` |
 | 8 | Pick-time shorts: a picker can find the bin empty at the shelf | short discovered in the aisle, with a response policy from step 7 | needed for exception-handling research |
 
 ### Step 2.5 in detail
@@ -60,14 +61,14 @@ on its own:
 
 | Task | Content | Status |
 |---|---|---|
-| 2.5a | Liveness: forklift arbitration and wait registration, pickup-aisle lock, aisle-end stalls, off-shift pickers, wait decomposition | in progress |
+| 2.5a | Liveness: forklift arbitration and wait registration, pickup-aisle lock, aisle-end stalls, off-shift pickers, wait decomposition | done, on main (one stand-off family left, listed above) |
 | render | Rendered frames never cut racks; stale bundle guard; rack-overlap gate in `verify.sh` | done, on main |
-| 2.5b-1 | In-aisle reversal: the trolley turns about its own centre and never passes through its picker | |
+| 2.5b-1 | In-aisle reversal: the picker turns, the trolley keeps its pose and is pulled out (push and pull modes) | in progress, branch `YUjinEDU/two-body-d` |
 | 2.5b-2 | Parked trolley and the picker's standing position are kept apart | |
 | 2.5b-3 | Follower stop gap covers the trolley's reach | |
 | 2.5b-4 | Trolley against trolley and trolley against another person as hard constraints (corridors, packing area) | |
 | 2.5b-5 | Pose continuity: no heading or position jump beyond the motion limits in one tick | |
-| 2.5c | Passing a stopped picker where the free width allows; scope set by the 2.5a wait decomposition | |
+| 2.5c | Two pickers pass inside an aisle where the free width allows (the 2.95 m aisle; narrower aisles depend on trolley width, measured at 0.66 and 0.46 m); trolley dimensions become parameters | after 2.5b-1 |
 | 2.5d | Each overlap class in `audit_trolley_collisions.js` becomes a hard assertion as its task lands; congestion loss re-measured against the literature range | |
 
 ## Working rules for dispatched tasks
