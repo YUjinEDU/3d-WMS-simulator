@@ -71,6 +71,7 @@ const { routeShape, shapesConflict, aislesAt, aislesAhead, pointAlong, worldHead
 // A forklift stopped this long by pickers asks the one stopping it to clear the route (C: about one reaction time
 // plus the picker's acknowledgement pause, so a picker merely walking past is not diverted).
 const FORKLIFT_CLEAR_AFTER = 1.0;
+const FORKLIFT_BACKOFF_SECONDS = 20; // C: pause of a forklift backed off by the wait-cycle backstop
 const FORKLIFT_DRIVE = new Set(["to_pickup", "to_drop", "to_charger", "to_home"]);
 const { unitLedger } = require("./unitLedger");
 
@@ -129,6 +130,7 @@ class WarehouseSim {
     this.dispatchPolicy = resolvePolicy(dispatchPolicy || this.config.dispatchPolicy);
 
     this.traffic = new TrafficGrid({ supportPoints, T, io, zone, bounds, doorZs: this.doorZs });
+    this.traffic.onVehicleBackoff = (id) => this.backOffForklift(id);
     this.planning = this.makePlanning();
     this.bus = new MessageBus({ maxHistory: 350 });
 
@@ -1615,8 +1617,33 @@ class WarehouseSim {
   //    stop STOP_SHORT before the first pose that would enter that aisle (and stay registered as its waiter,
   //    which closes the aisle to new pickers).
   // 3. Drive one kernel step; a stop forced by a peer is recorded as a motion wait naming that peer.
+  // Wait-cycle backstop (TrafficGrid.vehicleCycleBackstop): the forklift gives up its aisle wait and route,
+  // stands for FORKLIFT_BACKOFF_SECONDS holding only its footprint (no aisle waiter, so pickers may pass and
+  // enter), then plans its route again from where it stands.
+  backOffForklift(id) {
+    const fl = this.forklifts.find((f) => f.id === id);
+    if (!fl) return;
+    for (const a of this.traffic.aisles.values()) a.forkliftWaiters.delete(fl.id);
+    fl.waitingAisle = null; fl.holdWait = null;
+    fl.routeGranted = false; fl.routeAisles = new Set(); fl.intentAisles = new Set(); fl.waitSince = null;
+    fl.backoffUntil = this.simTime + FORKLIFT_BACKOFF_SECONDS;
+    this.traffic.clearWait(fl.id);
+  }
+
   driveForklift(fl, speed, dt, people) {
     const T = this.traffic;
+    if (fl.backoffUntil) {
+      if (this.simTime < fl.backoffUntil) {
+        T.motion.stop(fl.id);
+        fl.isBlocked = true;
+        fl.blockedReason = "backing off (wait cycle)";
+        this.syncForkliftLocks(fl);
+        T.setVehicleHold(fl.id, routeShape(fl.x, fl.z, worldHeading(fl), [], 0));
+        return false;
+      }
+      fl.backoffUntil = null;
+      if (fl.routeTo) this.setForkliftRoute(fl, fl.routeTo.x, fl.routeTo.z);
+    }
     // Phases whose arrival turns the body in place (lift faces the rack; home and charger face west).
     const finalPivot = fl.phase === "to_drop" || fl.phase === "to_home" || fl.phase === "to_charger";
     if (!fl.routeGranted) {
@@ -3161,6 +3188,8 @@ class WarehouseSim {
         waitTime: +fleet.waitTime.toFixed(1),
         blockedEvents: fleet.blockedEvents,
         deadlocksResolved: fleet.deadlocksResolved,
+        pickerVehicleYields: this.traffic.pickerVehicleYields,
+        vehicleCycleBackoffs: this.traffic.vehicleCycleBackoffs,
         avgIdeal: this.completedTrips ? +(this.totalIdealTime / this.completedTrips).toFixed(1) : 0,
         avgActual: this.completedTrips ? +(this.totalActualTime / this.completedTrips).toFixed(1) : 0,
         maxStall: +this.maxStall.toFixed(1),

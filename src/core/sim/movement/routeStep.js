@@ -254,6 +254,9 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
   if (!queue && (cur.kind === "corridor" || (vehicle && cur.kind === "open")) && (vehicle || opposed || ahead)) {
     // The forklift this picker stands in the way of comes first; otherwise the one working its aisle.
     const blocker = clearFor || vehicle || (opposed ? aisle.pickers.values().next().value : ahead);
+    // Standing aside for a truck outside the aisle (body and trolley): it is out of the truck's way, so it gives
+    // the aisle up (TrafficGrid.leaveAisleIfOut) and the truck may enter; it queues to come back in.
+    if (vehicle) grid.leaveAisleIfOut(id, x, z, state.trolley);
     // Waiting for its own aisle (not merely out of a passing truck's way): hold a place in its queue.
     if (dest.aisleId && (aisleVehicle || opposed || ahead)) grid.noteAisleWaiter(id, dest.aisleId);
     const waitReason = vehicle ? "clear vehicle approach" : opposed ? "give way at aisle end" : `aisle queue (${ahead})`;
