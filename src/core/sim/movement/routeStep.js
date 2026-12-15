@@ -38,6 +38,7 @@ function finalizeStep(grid, state, result, racks, opts) {
     { ...opts, sign: state.tmode === "pull" ? -1 : 1, bodyInAisle: grid.classify(result.nx, result.nz).kind === "aisle" }
   );
   result.trolley = state.trolley;
+  state.trolleyFresh = true;
   return result;
 }
 

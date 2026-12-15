@@ -334,7 +334,11 @@ function computeTrolleyPose(x, z, heading, prevTrolley, park, racks, opts = {}) 
 
   const L = TROLLEY_OFFSET;
   const bearing = (opts.sign ?? 1) < 0 ? wrapAngle(heading + Math.PI) : heading;
-  const side = Math.cos(bearing) >= 0 ? 1 : -1; // aisle side of the bar when the body is in an aisle
+  // Aisle side of the bar when the body is in an aisle: the side the trolley is already on (it changes only by
+  // walking out of the aisle; a reversal toggles the mode instead), else the side the bearing points to. A
+  // sideways step (heading across the aisle) therefore never flips the trolley through the picker.
+  let side = Math.cos(bearing) >= 0 ? 1 : -1;
+  if (opts.bodyInAisle && prevTrolley && !prevTrolley.parked && Math.abs(prevTrolley.x - x) > 0.5) side = Math.sign(prevTrolley.x - x);
   let tx, tz, th;
   if (opts.bodyInAisle) {
     tx = x + side * L;
@@ -356,11 +360,18 @@ function computeTrolleyPose(x, z, heading, prevTrolley, park, racks, opts = {}) 
 
   const hl = TROLLEY_HALF_L + margin;
   const hw = TROLLEY_HALF_W + margin;
-  if (trolleyRackOverlap(tx, tz, th, racks, hl, hw).pen === 0) return out(tx, tz, th);
+  const clear = (c) => trolleyRackOverlap(c.x, c.z, c.h, racks, hl, hw).pen === 0;
+  const onBar = (a) => ({ x: x + L * Math.cos(a), z: z + L * Math.sin(a), h: wrapAngle(a), a });
+  const nominal = { x: tx, z: tz, h: th, a: Math.atan2(tz - z, tx - x) };
+  // Previous bar bearing; the bar turns at most YAW_LIMIT per tick about the picker while it articulates round
+  // a rack end (the kernel turns a cart body no faster, movement/index.js), so it does not jump back and forth.
+  const prevBar = prevTrolley && !prevTrolley.parked ? Math.atan2(prevTrolley.z - z, prevTrolley.x - x) : null;
+  const YAW_LIMIT = 2.4 * 0.25;
+  const near = (c) => prevBar === null || Math.abs(wrapAngle(c.a - prevBar)) <= YAW_LIMIT + 1e-9;
+  if (near(nominal) && clear(nominal)) return out(nominal.x, nominal.z, nominal.h);
 
   // Articulate the bar round a rack end before falling back to SAT projection. Every candidate keeps the
   // body-to-trolley distance at TROLLEY_OFFSET, so the trolley never passes through its own picker.
-  const candidates = [];
   if (opts.inAisle && opts.aisleMidZ !== undefined) {
     // In a narrow aisle a 1.20 x 0.66 m cart fits at any angle when centred on aisleMidZ (diagonal 1.369 m <
     // 1.472 m clear width): trolley centre on the centre line, on the side the bar points to.
@@ -368,22 +379,24 @@ function computeTrolleyPose(x, z, heading, prevTrolley, park, racks, opts = {}) 
     if (Math.abs(dz) < L) {
       const sx = opts.bodyInAisle ? side : (Math.cos(th) >= 0 ? 1 : -1);
       const ax = x + sx * Math.sqrt(L * L - dz * dz);
-      candidates.push({ x: ax, z: opts.aisleMidZ, h: opts.bodyInAisle ? th : Math.atan2(dz, ax - x) });
+      const c = { x: ax, z: opts.aisleMidZ, h: opts.bodyInAisle ? th : Math.atan2(dz, ax - x), a: Math.atan2(dz, ax - x) };
+      if (near(c) && clear(c)) return out(c.x, c.z, c.h);
     }
   }
-  if (prevTrolley && !prevTrolley.parked) {
-    const ph = Math.atan2(prevTrolley.z - z, prevTrolley.x - x);
-    for (const frac of [0.25, 0.5, 0.75, 1.0]) {
-      const ah = wrapAngle(bearing + wrapAngle(ph - bearing) * frac);
-      candidates.push({ x: x + L * Math.cos(ah), z: z + L * Math.sin(ah), h: ah });
+  // Within the yaw bound of the previous bar: the clear bar closest to the wanted bearing.
+  if (prevBar !== null) {
+    const fan = [];
+    for (let j = -12; j <= 12; j++) fan.push(onBar(prevBar + j * 0.05));
+    fan.sort((p, q) => Math.abs(wrapAngle(p.a - nominal.a)) - Math.abs(wrapAngle(q.a - nominal.a)));
+    for (const c of fan) if (clear(c)) return out(c.x, c.z, c.h);
+  }
+  // Nothing clear within the bound: the clear bar closest to the wanted bearing anywhere round the picker.
+  if (clear(nominal)) return out(nominal.x, nominal.z, nominal.h);
+  for (let j = 1; j <= 63; j++) {
+    for (const sgn of [1, -1]) {
+      const c = onBar(nominal.a + sgn * j * 0.05);
+      if (clear(c)) return out(c.x, c.z, c.h);
     }
-  }
-  for (const offset of [0.2, -0.2, 0.4, -0.4, 0.65, -0.65]) {
-    const ah = wrapAngle(bearing + offset);
-    candidates.push({ x: x + L * Math.cos(ah), z: z + L * Math.sin(ah), h: ah });
-  }
-  for (const c of candidates) {
-    if (trolleyRackOverlap(c.x, c.z, c.h, racks, hl, hw).pen === 0) return out(c.x, c.z, c.h);
   }
 
   // Fallback: project the trolley out of the rack AABB via SAT, keeping its heading.
