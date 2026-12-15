@@ -472,6 +472,8 @@ class WarehouseSim {
         aisleId: null,
         lockedAisles: new Set(),
         routeAisles: new Set(), // aisles the granted route enters (claimed against the other forklift)
+        intentAisles: new Set(), // standing in an aisle wait: aisles the rest of its path enters (forklift grants only)
+        waitSince: null, // sim time the current aisle wait began (tie-break between two waiting forklifts)
         routeGranted: false, // route to the next stop reserved (TrafficGrid.reserveVehicleRoute)
         pathOptions: null, // [primary, alternative via] until a route is granted
         waitingAisle: null,
@@ -1601,6 +1603,7 @@ class WarehouseSim {
     fl.routeGranted = false;
     fl.routeAisles = new Set();
     fl.holdWait = null;
+    fl.intentAisles = new Set(); fl.waitSince = null;
     fl.routeVia = via; // dropped once the truck comes to rest without a granted route (driveForklift)
     fl.routeTo = { x: toX, z: toZ };
   }
@@ -1637,10 +1640,25 @@ class WarehouseSim {
             if (o.lockedAisles.has(aid) || o.routeAisles.has(aid) || o.waitingAisle === aid) { res = { ok: false, blockedBy: o.id }; break; }
           }
           if (res) break;
+          // Intent of a forklift standing in an aisle wait (step 2.5b-1): no route may END in an aisle the rest
+          // of its path enters, or in the aisle it waits for (it could not leave past the waiter). A route that
+          // only passes through is reserved whole against the waiter's hold and leaves. Between two waiting
+          // forklifts the earlier waiter (waitSince, then index) ignores the later one's intent. Pickers and
+          // forkliftBound never read it.
+          if (o.intentAisles.size && !(fl.waitSince !== null && o.waitSince !== null &&
+              (fl.waitSince < o.waitSince || (fl.waitSince === o.waitSince && fl.index < o.index)))) {
+            const route = options[i], end = route[route.length - 1];
+            const prev = route.length > 1 ? route[route.length - 2] : fl;
+            if (end) for (const aid of aislesAt(T, end.x, end.z, Math.atan2(end.z - prev.z, end.x - prev.x))) {
+              if (o.intentAisles.has(aid) || o.holdWait === aid) { res = { ok: false, blockedBy: o.id }; break; }
+            }
+          }
+          if (res) break;
         }
         res = res || T.reserveVehicleRoute(fl.id, routeShape(fl.x, fl.z, worldHeading(fl), options[i], 0, finalPivot));
         if (res.ok) {
           fl.path = options[i]; fl.pathIdx = 0; fl.routeGranted = true; fl.pathOptions = null; fl.routeAisles = enters; fl.routeVia = null;
+          fl.intentAisles = new Set(); fl.waitSince = null;
           break;
         }
         blocker = blocker || res.blockedBy;
@@ -1736,6 +1754,8 @@ class WarehouseSim {
       fl.holdPath = mouth ? [...fl.path.slice(fl.pathIdx, mouth.idx), { x: mouth.x, z: mouth.z }] : [];
       fl.path = fl.path.slice(fl.pathIdx); fl.pathIdx = 0; fl.pathOptions = [fl.path];
       fl.routeGranted = false; fl.routeAisles = new Set();
+      fl.intentAisles = new Set(aislesAhead(T, fl.x, fl.z, worldHeading(fl), fl.path, 0, Infinity).keys());
+      if (fl.waitSince === null) fl.waitSince = this.simTime;
       this.syncForkliftLocks(fl);
       T.setVehicleHold(fl.id, routeShape(fl.x, fl.z, worldHeading(fl), fl.holdPath, 0));
       return false;
