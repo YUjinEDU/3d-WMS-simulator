@@ -64,25 +64,23 @@ function evalCandidate(base, d, k, opts = {}) {
   const others = c.pickers.slice(0, c.pickerCount).map((p) => p.id).filter((id) => id !== d.picker);
   const w0 = Object.fromEntries(others.map((id) => [id, waitOf(c, id)]));
   const hEnd = d.t + H_SEC;
-  let batchId = null, endT = null, othersWait = null, fp = null;
-  while (c.simTime < hEnd + H_SEC - 1e-9) {
-    c.step(FIXED_DT);
-    if (batchId === null && c.simTime >= d.t) {
-      const list = c.issuedPlans.get(d.picker);
-      const e = list && list[list.length - 1];
-      if (!e || Math.abs(e.plan.dispatchTime - d.t) > 1e-9) throw new Error(`fork: the forced dispatch of ${d.picker} at ${d.t} did not happen`);
-      batchId = e.batchId;
-      if (opts.check) opts.check(c, e);
-    }
-    if (endT === null && batchId !== null && c.wms.batchEndTimes.has(batchId)) endT = c.wms.batchEndTimes.get(batchId).t;
-    if (othersWait === null && c.simTime >= hEnd - 1e-9) {
-      othersWait = others.reduce((s, id) => s + waitOf(c, id) - w0[id], 0);
-      fp = fingerprint(c);
-    }
-    if (othersWait !== null && endT !== null) break;
-  }
-  const censored = endT === null;
-  const completion = (censored ? c.simTime : endT) - d.t;
+  // Three plain stepping phases; every result is read from the clone's own state after its phase, never
+  // accumulated in loop locals. (An earlier single loop that tracked batchId/endT/othersWait in locals gave
+  // stale values from a previous call under V8's optimising tiers on Node 26.8.1: same fingerprint, J of
+  // another candidate. With --no-maglev or --no-turbofan it was correct. See docs/study1-pilot.md.)
+  while (c.simTime < d.t - 1e-9) c.step(FIXED_DT);
+  const list = c.issuedPlans.get(d.picker);
+  const e = list && list[list.length - 1];
+  if (!e || Math.abs(e.plan.dispatchTime - d.t) > 1e-9) throw new Error(`fork: the forced dispatch of ${d.picker} at ${d.t} did not happen`);
+  const batchId = e.batchId;
+  if (opts.check) opts.check(c, e);
+  while (c.simTime < hEnd - 1e-9) c.step(FIXED_DT);
+  const othersWait = others.reduce((s, id) => s + waitOf(c, id) - w0[id], 0);
+  const fp = fingerprint(c);
+  while (!c.wms.batchEndTimes.has(batchId) && c.simTime < hEnd + H_SEC - 1e-9) c.step(FIXED_DT);
+  const end = c.wms.batchEndTimes.get(batchId);
+  const censored = !end;
+  const completion = (censored ? c.simTime : end.t) - d.t;
   return { k, J: completion + othersWait, completion, othersWait, censored, fp };
 }
 
@@ -126,7 +124,7 @@ function runSeed(seed, { tape = "train", hours = 4, perSeed = 10, warmupSec = 12
         const best = Math.min(...Js), worst = Math.max(...Js);
         const rank0 = Js.filter((x) => x < Js[0] - 1e-9).length + 1; // 1 = F0 is (one of) the best
         const rec = { seed, t: d.t, picker: d.picker, nCand: d.nCand, J: Js, completion: fwd.map((r) => r.completion), othersWait: fwd.map((r) => r.othersWait),
-          censored: fwd.map((r) => r.censored), spread: worst - best, f0Rank: rank0, f0Regret: Js[0] - best, orderOk, replayOk: null };
+          censored: fwd.map((r) => r.censored), orderMismatch: fwd.map((r, k) => (r.J === rev[k].J && r.fp === rev[k].fp ? null : { revJ: rev[k].J, revCompletion: rev[k].completion, revOthersWait: rev[k].othersWait, fpSame: r.fp === rev[k].fp })), spread: worst - best, f0Rank: rank0, f0Regret: Js[0] - best, orderOk, replayOk: null };
         out.push(rec);
         const tick = i - 1 + Math.round(H_SEC / FIXED_DT) + 0; // the original reaches d.t + H after this many ticks
         if (!pendingReplay.has(tick)) pendingReplay.set(tick, []);
