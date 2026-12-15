@@ -20,28 +20,29 @@ function nearestCorridorX(grid, x) {
 
 // The kernel proposed a body step: keep the body clear of the racks, then couple the trolley to it
 // (trolley.js). The trolley may hold the body back (it cannot follow yet).
-function finalizeStep(grid, state, x, z, result, racks, dt) {
+function finalizeStep(grid, state, x, z, result, racks, dt, opts) {
   const clearBody = resolveBodyRackClearance(result.nx, result.nz, racks);
   result.nx = clearBody.x;
   result.nz = clearBody.z;
-  return TM.afterStep(grid, state, x, z, result, dt, racks);
+  return TM.afterStep(grid, state, x, z, result, dt, racks, opts);
 }
 
 // One walking tick towards `goal`: a running manoeuvre (turn back, swing round, park) or the trolley's
 // override goal comes first, then the movement kernel, then the coupling.
-function drive(grid, state, a, peers, goal, dt, speed, racks, clampX = null) {
-  const pre = TM.beforeStep(grid, state, a.x, a.z, goal, dt, speed, racks);
+// opts.rigid: waiting (a pocket): the trolley is shuffled with the body as it is, never swung (trolley.js).
+function drive(grid, state, a, peers, goal, dt, speed, racks, clampX = null, opts = {}) {
+  const pre = TM.beforeStep(grid, state, a.x, a.z, goal, dt, speed, racks, opts);
   if (pre && pre.result) return pre.result;
   const m = grid.motion.step(a, peers, pre && pre.goal ? pre.goal : goal, dt, speed);
   if (clampX) m.nx = Math.max(clampX.minX, Math.min(clampX.maxX, m.nx));
-  return finalizeStep(grid, state, a.x, a.z, m, racks, dt);
+  return finalizeStep(grid, state, a.x, a.z, m, racks, dt, opts);
 }
 
 // Standing still this tick (waiting): a running manoeuvre still finishes, the trolley keeps its pose.
 function stand(grid, state, x, z, heading, dt, speed, racks) {
-  const pre = TM.beforeStep(grid, state, x, z, { x, z }, dt, speed, racks);
+  const pre = TM.beforeStep(grid, state, x, z, { x, z }, dt, speed, racks, { rigid: true });
   if (pre && pre.result) return pre.result;
-  return finalizeStep(grid, state, x, z, { nx: x, nz: z, travel: 0, heading, ttc: Infinity }, racks, dt);
+  return finalizeStep(grid, state, x, z, { nx: x, nz: z, travel: 0, heading, ttc: Infinity }, racks, dt, { rigid: true });
 }
 
 // Corridor x at which a picker turns its pushed trolley into an aisle: the trolley swings round the picker
@@ -304,7 +305,7 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
     }
 
     const m = drive(grid, state, { id, x, z, cart: true, narrow: true, narrowTurn: true }, [], refuge, dt, speed, racks,
-      cur.kind === "corridor" ? { minX, maxX } : null);
+      cur.kind === "corridor" ? { minX, maxX } : null, { rigid: true });
     grid.recordWait(id, m.nx, m.nz, dt, blocker, waitReason);
     return { ...m, yielding: true };
   }
@@ -423,7 +424,7 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
     id, x, z, narrow, cart: !onFoot, queue,
     passThrough: effectivePassThrough, nextGoal, inStaging, narrowTurn,
     load: meta?.load || 0, turning: meta?.turning || false,
-  }, neighbours, effectiveGoal, dt, speed, racks, clampX);
+  }, neighbours, effectiveGoal, dt, speed, racks, clampX, { next: effectivePassThrough ? nextGoal : null });
 }
 
 module.exports = { routeStep };
