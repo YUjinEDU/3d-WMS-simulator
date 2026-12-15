@@ -142,6 +142,8 @@ function analyse(seeds) {
     const ds = FAM.map(([a, b]) => Y("normal", a).map((x, i) => x - Y("normal", b)[i]));
     out.family = { note: "M2-L1 - F0 is primary contrast 1; M1-L1 - F0 and M2-L1 - M1-L1 stand in for M3 - F0 and M3 - M2", alpha: 0.05,
       contrasts: A.family(A.bootstrap(ds, groups, { B, seed: 778 }), { names: FAM.map(([a, b]) => `${a} - ${b}`) }) };
+    // Primary analysis of the frozen plan (design sec. 10a): panel estimand, stratified bootstrap (blocks fixed).
+    out.family.panel = A.family(A.bootstrap(ds, groups, { B, seed: 780, fixedBlocks: true }), { names: FAM.map(([a, b]) => `${a} - ${b}`) });
     // Warm-up sensitivity: the same family with a 40-minute warm-up, from the 10-minute bins (cumulative picks).
     const y40 = (arm) => runs.normal[arm].map((r) => { const b = r.bins.find((x) => Math.abs(x.t - 2400) < 1e-6), e = r.bins[r.bins.length - 1]; return (e.picked - b.picked) / (r.cfg.pickers * (e.t - b.t) / 3600); });
     const d40 = FAM.map(([a, b]) => y40(a).map((x, i) => x - y40(b)[i]));
@@ -165,6 +167,8 @@ function analyse(seeds) {
         seedsPerTestBlock: per(sb2, A.powerBootstrap), seedsPerTestBlockIdealT: per(sb2, A.power), seedsPerTestBlockAtSbUpper: per(sb2Hi, A.powerBootstrap),
         powerAtRegistered: A.powerBootstrap({ sb2, sw2, delta, G, n: ROLES.test.reps, alpha }),
         powerAtRegisteredSbUpper: A.powerBootstrap({ sb2: sb2Hi, sw2, delta, G, n: ROLES.test.reps, alpha }),
+        seedsPerTestBlockPanel: (() => { for (let n = 1; n <= 400; n++) if (A.powerPanel({ sw2, delta, G, n, alpha }) >= 0.8) return n; return null; })(),
+        powerPanelAtRegistered: A.powerPanel({ sw2, delta, G, n: ROLES.test.reps, alpha }),
         blocksNeededAt20Seeds: (() => { for (let g = 2; g <= 200; g++) if (A.powerBootstrap({ sb2, sw2, delta, G: g, n: 20, alpha }) >= 0.8) return g; return null; })(),
       };
     }
@@ -239,6 +243,8 @@ function report(o) {
     L.push("| Contrast | estimate | simultaneous 95% | marginal 95% | p | Holm p | reject |");
     L.push("|---|---|---|---|---|---|---|");
     for (const c of o.family.contrasts) L.push(`| ${c.name} | ${f(c.estimate)} | [${f(c.simultaneous[0])}, ${f(c.simultaneous[1])}] | [${f(c.marginal[0])}, ${f(c.marginal[1])}] | ${f(c.p, 4)} | ${f(c.pHolm, 4)} | ${c.reject} |`);
+    L.push("primary (panel estimand, stratified bootstrap, blocks fixed): " + o.family.panel.map((c) => `${c.name} ${f(c.estimate)} [${f(c.simultaneous[0])}, ${f(c.simultaneous[1])}] Holm p ${f(c.pHolm, 4)}`).join("; "));
+    L.push("panel power: " + Object.entries(o.sampleSize.byContrast).filter(([k]) => o.family.contrasts.some((c) => c.name === k)).map(([k, s]) => `${k}: seeds/block for 2% ${s["2%"].seedsPerTestBlockPanel}, power at ${o.sampleSize.testBlocks} x ${o.sampleSize.testReps} ${f(s["2%"].powerPanelAtRegistered, 3)}`).join("; "));
     L.push("warm-up 40 min (sensitivity): " + o.family.warmup40.map((c) => `${c.name} ${f(c.estimate)} [${f(c.simultaneous[0])}, ${f(c.simultaneous[1])}]`).join("; "));
   }
   L.push(`\nno-conflict: F0 mean ${f(o.noConflict.f0Mean)}; max picker-by-picker wait in any run ${f(o.noConflict.pickerByPickerWaitSecMax, 1)} s (shared aisle-mouth refuge waits excluded, residual picker-on-picker: max ${f(o.noConflict.refugeWaitSec.max, 1)} s, mean ${f(o.noConflict.refugeWaitSec.meanPerRun, 1)} s per run); check ${o.noConflict.pass ? "PASS" : "FAIL (" + o.noConflict.failing.join(", ") + ")"}`);

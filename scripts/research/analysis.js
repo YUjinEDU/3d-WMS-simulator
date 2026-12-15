@@ -5,6 +5,10 @@
 // contrast a - b the paired difference d[u] = Y_a[u] - Y_b[u] is formed per unit. The estimate is the mean over
 // blocks of the block mean of d (equal reps per block make it the grand mean).
 //
+// Two estimands, two resampling schemes (docs/experiment-design.md sec. 9a, 10a):
+//   panel (primary)       the mean difference over the FIXED test panel of blocks, over stochastic runs. Stratified
+//                         bootstrap: every block kept once, seeds resampled within each block (`fixedBlocks: true`).
+//   population (secondary) blocks as a sample of demand blocks: the two-stage bootstrap below.
 // Uncertainty: a two-stage (nested) bootstrap that resamples tape blocks with replacement, then seeds with
 // replacement within each drawn block, with ONE index draw shared by every contrast (so their joint dependence is
 // kept). Simultaneous intervals over the K primary contrasts use the bootstrap max-|t|: the 1 - alpha quantile c of
@@ -65,7 +69,7 @@ function blockMeanEstimate(d, groups) { return mean(groups.map((g) => mean(g.map
 
 // Two-stage bootstrap. diffs: K vectors over units. Returns { est: [K], draws: [B][K] } with shared indices.
 // `nested: false` gives the seed-only bootstrap (units iid, blocks ignored) used as a negative control.
-function bootstrap(diffs, groups, { B = 4000, seed = 1, nested = true, stage2 = true } = {}) {
+function bootstrap(diffs, groups, { B = 4000, seed = 1, nested = true, stage2 = true, fixedBlocks = false } = {}) {
   const r = sfc32(seed);
   const K = diffs.length, G = groups.length;
   const est = diffs.map((d) => blockMeanEstimate(d, groups));
@@ -75,7 +79,7 @@ function bootstrap(diffs, groups, { B = 4000, seed = 1, nested = true, stage2 = 
     const acc = new Float64Array(K);
     if (nested) {
       for (let j = 0; j < G; j++) {
-        const g = groups[Math.floor(r() * G)];
+        const g = fixedBlocks ? groups[j] : groups[Math.floor(r() * G)];
         const n = g.length;
         const s = new Float64Array(K);
         for (let t = 0; t < n; t++) { const i = stage2 ? g[Math.floor(r() * n)] : g[t]; for (let k = 0; k < K; k++) s[k] += diffs[k][i]; }
@@ -89,7 +93,11 @@ function bootstrap(diffs, groups, { B = 4000, seed = 1, nested = true, stage2 = 
     }
     draws[b] = acc;
   }
-  return { est, draws, G, nested, stage2 };
+  // Small-sample factor on the bootstrap se: resampling m values with replacement has variance (m - 1) / m of the
+  // usual estimate; m = blocks for the two-stage scheme, seeds per block for the stratified scheme.
+  const nBar = flat.length / G;
+  const corr = nested ? (fixedBlocks ? Math.sqrt(nBar / Math.max(1, nBar - 1)) : Math.sqrt(G / Math.max(1, G - 1))) : 1;
+  return { est, draws, G, nested, stage2, fixedBlocks, corr };
 }
 
 // Holm step-down: adjusted p values (monotone) and rejections at alpha.
@@ -111,7 +119,7 @@ function family(boot, { alpha = 0.05, names = null } = {}) {
   const { est, draws, G } = boot;
   const K = est.length, B = draws.length;
   const se = est.map((_, k) => sd(draws.map((d) => d[k])));
-  const corr = boot.nested && G > 1 ? Math.sqrt(G / (G - 1)) : 1;
+  const corr = boot.corr || 1;
   const maxT = draws.map((d) => Math.max(...est.map((e, k) => (se[k] > 0 ? Math.abs(d[k] - e) / se[k] : 0))));
   const c = quant(maxT, 1 - alpha);
   const p = est.map((e, k) => {
@@ -161,6 +169,11 @@ function powerBootstrap({ sb2, sw2, delta, G, n, alpha }) {
   const c = zq(1 - alpha / 2), s = Math.sqrt(vTrue);
   return 1 - phi((c * seBoot - Math.abs(delta)) / s) + phi((-c * seBoot - Math.abs(delta)) / s);
 }
+// Power of the panel test (stratified bootstrap, blocks fixed): only within-block variance enters.
+function powerPanel({ sw2, delta, G, n, alpha }) {
+  const v = sw2 / (G * n), c = zq(1 - alpha / 2);
+  return 1 - phi(c - Math.abs(delta) / Math.sqrt(v)) + phi(-c - Math.abs(delta) / Math.sqrt(v));
+}
 // Smallest seeds per block reaching `target` power with G blocks, or null if even n = nMax does not.
 function seedsPerBlock({ sb2, sw2, delta, G, alpha, target = 0.8, nMax = 400, fn = powerBootstrap }) {
   for (let n = 1; n <= nMax; n++) if (fn({ sb2, sw2, delta, G, n, alpha }) >= target) return n;
@@ -183,17 +196,21 @@ function simulateFamily(r, { G, n, delta, sb, sw, rho = 0.5 }) {
   const shared = Array.from({ length: G }, () => gauss(r));
   const bk = delta.map(() => Array.from({ length: G }, (_, g) => sb * (Math.sqrt(rho) * shared[g] + Math.sqrt(1 - rho) * gauss(r))));
   units.forEach((u, i) => { const e0 = gauss(r); for (let k = 0; k < K; k++) diffs[k][i] = delta[k] + bk[k][u.block] + sw * (Math.sqrt(rho) * e0 + Math.sqrt(1 - rho) * gauss(r)); });
-  return { units, diffs };
+  return { units, diffs, blockEffects: bk };
 }
 
-function coverage({ G, n, sb, sw, reps = 300, B = 800, seed = 11, nested = true, stage2 = true }) {
+// target "population": the true delta; "panel": delta plus the mean block effect of the blocks drawn (the panel
+// estimand, what a fixed set of blocks can identify).
+function coverage({ G, n, sb, sw, reps = 300, B = 800, seed = 11, nested = true, stage2 = true, fixedBlocks = false, target = "population" }) {
   const r = sfc32(seed);
   const delta = [0.5, 0, -0.3];
   let joint = 0;
   for (let s = 0; s < reps; s++) {
-    const { units, diffs } = simulateFamily(r, { G, n, delta, sb, sw });
-    const fam = family(bootstrap(diffs, groupsOf(units), { B, seed: 1000 + s, nested, stage2 }));
-    if (fam.every((f, k) => f.simultaneous[0] <= delta[k] && delta[k] <= f.simultaneous[1])) joint++;
+    const sim = simulateFamily(r, { G, n, delta, sb, sw });
+    const { units, diffs } = sim;
+    const truth = target === "panel" ? delta.map((d, k) => d + mean(sim.blockEffects[k])) : delta;
+    const fam = family(bootstrap(diffs, groupsOf(units), { B, seed: 1000 + s, nested, stage2, fixedBlocks }));
+    if (fam.every((f, k) => f.simultaneous[0] <= truth[k] && truth[k] <= f.simultaneous[1])) joint++;
   }
   return joint / reps;
 }
@@ -234,6 +251,16 @@ function selftest() {
     assert(nest >= 0.9, `nested bootstrap undercovers: ${nest}`);
     assert(naive < nest - 0.05, `seed-only bootstrap should undercover with a planted tape effect (${naive} vs ${nest})`);
   }
+  // Panel estimand: the stratified bootstrap (blocks fixed) covers delta + mean block effect of the panel at the
+  // test size, and does NOT cover the population delta when blocks differ (it is not meant to).
+  {
+    const c = { G: 10, n: 20, sb: 0.6, sw: 1.4 };
+    const panel = coverage({ ...c, fixedBlocks: true, target: "panel" });
+    const popu = coverage({ ...c, fixedBlocks: true, target: "population" });
+    console.log(`coverage of the panel estimand (10 x 20, block sd 0.6): stratified ${(panel * 100).toFixed(1)}%; same intervals against the population delta ${(popu * 100).toFixed(1)}%`);
+    assert(panel >= 0.92, `stratified bootstrap undercovers the panel estimand: ${panel}`);
+    assert(popu < panel - 0.1, "stratified intervals should not cover the population delta under a tape effect");
+  }
   // No tape effect: nested intervals should not be wildly conservative.
   {
     const cov = coverage({ G: 10, n: 20, sb: 0, sw: 1.4, reps: 200 });
@@ -258,6 +285,6 @@ function selftest() {
   console.log(`analysis selftest: PASS (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
 }
 
-module.exports = { selftest, sfc32, gauss, mean, sd, quant, zq, tq, tcdf, phi, groupsOf, blockMeanEstimate, bootstrap, holm, family, varianceComponents, power, powerBootstrap, seedsPerBlock, simulateFamily, coverage };
+module.exports = { selftest, sfc32, gauss, mean, sd, quant, zq, tq, tcdf, phi, groupsOf, blockMeanEstimate, bootstrap, holm, family, varianceComponents, power, powerBootstrap, powerPanel, seedsPerBlock, simulateFamily, coverage };
 
 if (require.main === module && process.argv.includes("--selftest")) selftest();

@@ -181,16 +181,49 @@ verified room is reported next to the main result.
 - Training data comes from runs under F0 and under a randomised choice among the candidates, so
   predictors see routes they would not choose.
 
+### 9a. Demand panel (v2.2, `docs/study1-harness2b.md`)
+
+- **What a run consumes.** A 4 h run releases 64 to 136 waves under F0 (median 74, 1 to 3 dataset days),
+  up to 140 under M2-L2 and up to 164 under no-conflict F0, and replenishment looks 2 waves ahead. The
+  12-day tapes of v2 (about 600 waves) were therefore 75 to 90% unused, and two tapes whose starts were a
+  few days apart released overlapping demand.
+- **Tape blocks.** Each partition is cut, in day order, into non-overlapping blocks of whole days holding at
+  least 200 waves (`scripts/research/wave_tapes.js`, `BLOCK_MIN_WAVES`). That gives 25 training, 5 validation
+  and 10 test blocks; a run never reaches past its block (164 + 2 < 200). The test partition was cut from day
+  and wave counts only.
+- **Units.** A unit is (role, block, replicate) with its own seed (`scripts/research/study1_registry.js`). The
+  seed drives only the random streams (each stream is derived from (seed, name, entity), so two seeds in a
+  block are independent streams on the same demand). Every block of a role is used the same number of times,
+  and no block is shared between fit, dev, tune and test:
+
+  | Role | Partition | Blocks | Seeds per block | Units |
+  |---|---|---|---|---|
+  | fit (static table, donor bank) | train, odd blocks | 12 | 2 | 24 |
+  | dev (pilot, fork oracle) | train, even blocks | 13 | 3 | 39 |
+  | tune (M1/M2 selection) | validation, all | 5 | 2 | 10 |
+  | test (confirmatory, reserved) | test, all | 10 | 20 | 200 |
+  | diag (tuning cross-check, fresh seeds on 5 dev + 5 tune blocks) | train + validation | 10 | 4 | 40 |
+
+- **Estimand.** The primary estimand is the mean paired difference between arms **over the fixed test panel**
+  (the 10 test blocks), averaged over the simulator's stochastic runs. Blocks are not claimed to be a random
+  sample of demand days. The interval procedure (section 10a) nevertheless resamples blocks as well as seeds,
+  so it is conservative for that estimand and close to nominal for a population of demand blocks like the
+  test period; a demand-population statement is secondary and rests on 10 clusters.
+- **What the days support.** 106 training days give 25 blocks, 26 validation days give 5 and 46 test days
+  give 10. Five validation blocks are thin for selection (a block-to-block spread of the tuning score cannot be
+  estimated well), and ten test clusters bound how precisely a between-block component can be estimated:
+  when the paired difference varies between blocks, more seeds per block stop helping (section 10a, power).
+
 ## 10. Outcomes and statistics
 
 - The experimental unit is the run (one seed and tape). Arms are paired by seed; pairing does not make
   trips, realised demand or exception draws identical across arms, and no analysis assumes it does.
 - Primary endpoint: lines per picker shift-hour over the measured window.
-- Primary contrasts (Holm-corrected, simultaneous intervals from a seed-level bootstrap that keeps the
-  joint seed vector):
-  1. M2 at L2 minus M2 at L1 (value of scan events),
-  2. M3 at L2 minus M2 at L2,
-  3. M3 at L2 minus M1 at L2.
+- Primary contrasts (scope cut of 2026-12-15: all arms at information level L1; the L1 against L2 comparison,
+  `shuffled` and `static` are postponed). Holm-corrected, with simultaneous intervals (section 10a):
+  1. M2 minus F0,
+  2. M3 minus F0,
+  3. M3 minus M2.
 - Secondary: each arm against F0; M1 to M3 against `static`; waiting seconds by blocker type; trip
   duration tails including censored trips; added walking; per-picker spread; work in progress at the
   start and end of the window; shorts, replenishment lead time, orders shipped.
