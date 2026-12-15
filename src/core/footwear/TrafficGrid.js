@@ -249,7 +249,9 @@ class TrafficGrid {
   // Release all cell & aisle locks held by an agent (e.g. on wave completion or reset).
   releaseAgent(agentId) {
     this.tables.delete(agentId);
+    const kept = this.motion.states.get(agentId); // the trolley's own pose goes on with the picker (trolley.js)
     this.motion.states.delete(agentId);
+    if (kept && kept.trolley) Object.assign(this.motion.state(agentId), { trolley: kept.trolley, prevTrolley: kept.prevTrolley, tc: kept.tc, park: kept.park });
     const held = this.agentCells.get(agentId);
     if (held) {
       for (const key of held) {

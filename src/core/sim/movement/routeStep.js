@@ -7,31 +7,59 @@ const {
   aisleClearBand,
   corridorSafeXBounds,
   resolveBodyRackClearance,
-  computeTrolleyPose,
   TROLLEY_OFFSET,
   TROLLEY_HALF_L,
 } = require("./rackClearance");
+const TM = require("./trolley");
+
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 function nearestCorridorX(grid, x) {
   return [grid.lcX, grid.ccX, grid.rcX].reduce((a, b) => (Math.abs(a - x) < Math.abs(b - x) ? a : b));
 }
 
-function finalizeStep(state, result, racks, opts) {
+// The kernel proposed a body step: keep the body clear of the racks, then couple the trolley to it
+// (trolley.js). The trolley may hold the body back (it cannot follow yet).
+function finalizeStep(grid, state, x, z, result, racks, dt) {
   const clearBody = resolveBodyRackClearance(result.nx, result.nz, racks);
   result.nx = clearBody.x;
   result.nz = clearBody.z;
-  state.prevTrolley = state.trolley || null;
-  state.trolley = computeTrolleyPose(
-    result.nx,
-    result.nz,
-    result.heading,
-    state.prevTrolley,
-    state.park || null,
-    racks,
-    opts
-  );
-  result.trolley = state.trolley;
-  return result;
+  return TM.afterStep(grid, state, x, z, result, dt, racks);
+}
+
+// One walking tick towards `goal`: a running manoeuvre (turn back, swing round, park) or the trolley's
+// override goal comes first, then the movement kernel, then the coupling.
+function drive(grid, state, a, peers, goal, dt, speed, racks, clampX = null) {
+  const pre = TM.beforeStep(grid, state, a.x, a.z, goal, dt, speed, racks);
+  if (pre && pre.result) return pre.result;
+  const m = grid.motion.step(a, peers, pre && pre.goal ? pre.goal : goal, dt, speed);
+  if (clampX) m.nx = Math.max(clampX.minX, Math.min(clampX.maxX, m.nx));
+  return finalizeStep(grid, state, a.x, a.z, m, racks, dt);
+}
+
+// Standing still this tick (waiting): a running manoeuvre still finishes, the trolley keeps its pose.
+function stand(grid, state, x, z, heading, dt, speed, racks) {
+  const pre = TM.beforeStep(grid, state, x, z, { x, z }, dt, speed, racks);
+  if (pre && pre.result) return pre.result;
+  return finalizeStep(grid, state, x, z, { nx: x, nz: z, travel: 0, heading, ttc: Infinity }, racks, dt);
+}
+
+// Corridor x at which a picker turns its pushed trolley into an aisle: the trolley swings round the picker
+// (bar 1.02 m, reach 1.62 m), so the picker stands far enough from the near rack end that the swing from
+// either corridor direction into the aisle is clear. At LC/RC that is about 0.6 m to the open-floor side of
+// the corridor centre; at CC the centre already clears. Cached per aisle mouth.
+function pivotX(grid, cx, mid, dir, racks, minX, maxX) {
+  const key = `${cx.toFixed(3)}|${mid.toFixed(3)}|${dir}`;
+  const cache = grid._pivotX || (grid._pivotX = new Map());
+  if (cache.has(key)) return cache.get(key);
+  let best = Math.max(minX, Math.min(maxX, cx));
+  for (let k = 0; k <= 30; k++) {
+    const px = cx - dir * 0.05 * k;
+    if (px < minX - 1e-9 || px > maxX + 1e-9) continue;
+    if (TM.pivotClear(px, mid, dir, racks)) { best = px; break; }
+  }
+  cache.set(key, best);
+  return best;
 }
 
 // Half-width of the band around a waiting picker in which a forklift's route counts as "in its corridor":
@@ -148,11 +176,11 @@ function refugeStep(grid, id, x, z, peers, dt, speed, state, racks) {
   if (Math.hypot(target.x - x, target.z - z) <= 0.10) {
     grid.motion.stop(id);
     grid.recordWait(id, x, z, dt, r.truck, reason);
-    return finalizeStep(state, { nx: x, nz: z, travel: 0, heading: state.heading ?? 0, ttc: Infinity, yielding: true }, racks, { inAisle: true });
+    return { ...stand(grid, state, x, z, state.heading ?? 0, dt, speed, racks), yielding: true };
   }
-  const m = grid.motion.step({ id, x, z, cart: true, narrow: true, narrowTurn: true }, [], target, dt, speed);
+  const m = drive(grid, state, { id, x, z, cart: true, narrow: true, narrowTurn: true }, [], target, dt, speed, racks);
   grid.recordWait(id, m.nx, m.nz, dt, r.truck, reason);
-  return finalizeStep(state, { ...m, yielding: true }, racks, { inAisle: grid.classify(m.nx, m.nz).kind === "aisle" });
+  return { ...m, yielding: true };
 }
 
 function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route, step, meta = null) {
@@ -161,6 +189,9 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
   const narrow = cur.kind === "aisle" || dest.kind === "aisle";
   const state = grid.motion.state(id);
   const racks = racksForGrid(grid);
+  // The trolley's own pose (trolley.js); rollback point if WarehouseSim refuses this step.
+  TM.ensure(state, x, z, Math.atan2(goal.z - z, goal.x - x));
+  TM.save(state);
   if (!queue) {
     // Standing aside for a truck (rule D) is not leaving the aisle queue: renew the place (rule F).
     if (state.refuge && dest.aisleId) grid.touchAisleWaiter(id, dest.aisleId);
@@ -261,30 +292,32 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
       grid.motion.stop(id);
       const heading = state.heading ?? (side < 0 ? Math.PI / 2 : -Math.PI / 2);
       grid.recordWait(id, x, z, dt, blocker, waitReason);
-      return finalizeStep(state, { nx: x, nz: z, travel: 0, heading, ttc: Infinity, yielding: true }, racks, { inAisle: false });
+      return { ...stand(grid, state, x, z, heading, dt, speed, racks), yielding: true };
     }
 
-    const m = grid.motion.step({ id, x, z, cart: true, narrow: true, narrowTurn: true }, [], refuge, dt, speed);
-    if (cur.kind === "corridor") {
-      m.nx = Math.max(minX, Math.min(maxX, m.nx));
-    }
+    const m = drive(grid, state, { id, x, z, cart: true, narrow: true, narrowTurn: true }, [], refuge, dt, speed, racks,
+      cur.kind === "corridor" ? { minX, maxX } : null);
     grid.recordWait(id, m.nx, m.nz, dt, blocker, waitReason);
-    return finalizeStep(state, { ...m, yielding: true }, racks, { inAisle: false });
+    return { ...m, yielding: true };
   }
 
   // Rejoin through the aisle mouth instead of cutting across the rack
   // between the waiting bay and the first pick.
   if (state.entry && !queue && Math.abs(z - state.entry.z) > 0.12) {
-    const m = grid.motion.step({ id, x, z, cart: true, narrow: true, narrowTurn: true }, [], state.entry, dt, speed);
-    return finalizeStep(state, m, racks, { inAisle: false });
+    return drive(grid, state, { id, x, z, cart: true, narrow: true, narrowTurn: true }, [], state.entry, dt, speed, racks);
   }
   state.entry = null;
 
-  if (state.park && (!route || step > state.park.exit)) state.park = null;
-  if (route && !state.park && dest.kind === "aisle" && cur.kind === "corridor") {
-    state.park = parkingPlan(route, step);
+  // Parking for a short spur (parking.js): approach (pushing, to the pivot point) -> place (turn the trolley
+  // into the mouth, slide it aside, let go) -> away (on foot, picking) -> regrip (back at the nearer end of
+  // the trolley, take it, push or pull it out). The plan is dropped only if it was never placed.
+  let park = state.park;
+  if (park && park.phase === "approach" && (!route || step > park.exit)) park = state.park = null;
+  if (route && !park && dest.kind === "aisle" && cur.kind === "corridor" && !state.tc.man && !state.trolley.parked) {
+    const plan = parkingPlan(route, step);
+    if (plan) park = state.park = { ...plan, phase: "approach", aisleId: dest.aisleId };
   }
-  const onFoot = Boolean(state.park);
+  const onFoot = Boolean(park && park.phase === "away");
   if (cur.aisleId) peers = peers.filter((p) => sharesFloor(grid, cur, p));
 
   const passThrough = Boolean(!queue && route && step < route.length - 1 && !(goal.stopIndex >= 0));
@@ -310,19 +343,40 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
       effectiveGoal = { ...goal, z: aisleMidZ };
     }
   } else if (!queue && cur.kind !== "aisle" && dest.kind === "aisle") {
-    // Entering a narrow aisle from a cross-aisle: align with aisleMidZ in the corridor first
-    // so neither body nor pushed trolley clips the rack corner, then pivot straight into the aisle.
+    // Entering a narrow aisle from a cross-aisle: walk to the pivot point on aisleMidZ in the corridor
+    // first (pivotX: the trolley's swing round the picker into the aisle clears the rack ends from there),
+    // then pivot straight into the aisle.
     const band = aisleClearBand(goal.x, dest.cz, racks);
     aisleMidZ = band.midZ;
     narrowTurn = true;
     const cx = nearestCorridorX(grid, x);
     const { minX, maxX } = corridorSafeXBounds(grid, cx, racks);
-    if (!onFoot && Math.abs(z - aisleMidZ) > 0.14 && Math.abs(x - cx) < 0.9) {
-      const alignX = Math.max(minX, Math.min(maxX, cx));
+    const entryDir = Math.sign(goal.x - cx) || 1;
+    const alignX = pivotX(grid, cx, aisleMidZ, entryDir, racks, minX, maxX);
+    if (!state.align || state.align.key !== dest.aisleId) state.align = { key: dest.aisleId, done: false };
+    if (state.align.done && Math.hypot(x - alignX, z - aisleMidZ) > 0.5) {
+      // Walked off (a give-way pocket, a refuge) before the trolley was turned in: align again.
+      const T0 = state.trolley;
+      const bar = Math.atan2(T0.z - z, T0.x - x);
+      if (Math.abs(wrap(bar - (entryDir > 0 ? 0 : Math.PI))) > 0.5) state.align.done = false;
+    }
+    // Done once standing at the pivot point (the turn starts from rest: braking past it would put the swing
+    // outside the clear corridor stretch).
+    if (!state.align.done && Math.hypot(x - alignX, z - aisleMidZ) <= 0.14 && Math.hypot(state.vx || 0, state.vz || 0) < 0.15) {
+      state.align.done = true;
+    }
+    if (!onFoot && !state.align.done && Math.abs(x - cx) < 0.9) {
       effectiveGoal = { x: alignX, z: aisleMidZ, stopIndex: -1 };
       effectivePassThrough = false;
     } else {
       effectiveGoal = { ...goal, z: aisleMidZ };
+    }
+    if (park && park.phase === "approach" && state.align.done && !state.tc.man) {
+      // Place the trolley: park pose centred 1.02 m into the mouth and 0.28 m aside; the picker ends at its
+      // grip point behind the handle.
+      const h = entryDir > 0 ? 0 : Math.PI;
+      const gz = aisleMidZ - entryDir * 0.28;
+      return TM.startPark(grid, state, x, z, { heading: h, gx: park.x - TROLLEY_OFFSET * entryDir, gz }, dt, speed, racks);
     }
   } else if (!queue && cur.kind === "corridor" && dest.kind === "corridor") {
     const cx = nearestCorridorX(grid, goal.x);
@@ -342,23 +396,26 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
     }
   }
 
-  const neighbours = onFoot ? peers.concat({ ...state.park, parked: true, vx: 0, vz: 0 }) : peers;
-  const result = grid.motion.step({
+  if (cur.kind === "aisle") state.align = null;
+  if (onFoot && !state.tc.man && !(goal.stopIndex >= 0 && dest.aisleId === park.aisleId)) {
+    // Back for the parked trolley: walk to the grip point at its nearer end and take it there.
+    const g = TM.gripPoint(state.trolley, x, z);
+    if (Math.hypot(g.x - x, g.z - z) <= 0.06) return TM.startRegrip(grid, state, g.x, g.z, dt, speed, racks);
+    effectiveGoal = { x: g.x, z: g.z, stopIndex: -1 };
+    effectivePassThrough = false;
+  }
+
+  const T = state.trolley;
+  const neighbours = onFoot ? peers.concat({ x: T.x, z: T.z, heading: T.heading, parked: true, vx: 0, vz: 0 }) : peers;
+  let clampX = null;
+  if (cur.kind === "corridor" && dest.kind === "corridor") {
+    clampX = corridorSafeXBounds(grid, nearestCorridorX(grid, x), racks);
+  }
+  return drive(grid, state, {
     id, x, z, narrow, cart: !onFoot, queue,
     passThrough: effectivePassThrough, nextGoal, inStaging, narrowTurn,
     load: meta?.load || 0, turning: meta?.turning || false,
-  }, neighbours, effectiveGoal, dt, speed);
-
-  if (cur.kind === "corridor" && dest.kind === "corridor") {
-    const cx = nearestCorridorX(grid, x);
-    const { minX, maxX } = corridorSafeXBounds(grid, cx, racks);
-    result.nx = Math.max(minX, Math.min(maxX, result.nx));
-  }
-
-  return finalizeStep(state, result, racks, {
-    inAisle: cur.kind === "aisle" || dest.kind === "aisle",
-    aisleMidZ,
-  });
+  }, neighbours, effectiveGoal, dt, speed, racks, clampX);
 }
 
 module.exports = { routeStep };

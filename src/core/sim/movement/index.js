@@ -1,6 +1,7 @@
 "use strict";
 
 const { evaluateFollowingAndOvertake } = require("./following");
+const TM = require("./trolley");
 
 // Coordinates are metres in Three's x,z floor plane. Right of +x is +z.
 const { buildDefaultParams, crowdSlowdown } = require("../parameters");
@@ -81,6 +82,13 @@ class Movement {
     s.vx = s.vz = 0;
   }
 
+  // The caller refused the step routeStep proposed (cell lock, queue): stop, and the trolley stays with the
+  // body (its pose, mode and any manoeuvre go back to where they were before the step).
+  rejectStep(id) {
+    this.stop(id);
+    TM.reject(this.state(id));
+  }
+
   // Freeze velocities before iterating the fleet so iteration order cannot confer priority.
   snapshot(peers) {
     this.epoch++;
@@ -93,7 +101,7 @@ class Movement {
       const isVehicle = typeof id === "string" && id.charCodeAt(0) === 70 && id.charCodeAt(1) === 76;
       out[i] = {
         vx: s.vx, vz: s.vz, ux: s.ux, uz: s.uz, destination: s.destination,
-        arrival: s.arrival, vehicle: isVehicle, ...p,
+        arrival: s.arrival, vehicle: isVehicle, pull: Boolean(s.tc && s.tc.mode === "pull"), ...p,
       };
     }
     return out;

@@ -47,7 +47,10 @@ function evaluateFollowingAndOvertake(a, b, peers, ctx) {
     }
     const sameDir = bAlong > 0.08 || (bSpeed <= 0.08 && (!hasDir || dot > 0.55));
     if (sameDir) {
-      const baseGap = a.cart ? 1.95 : 1.25;
+      // A leader pulling its trolley out (trolley.js) has it behind, between itself and this follower: add
+      // its reach behind the leader's centre (1.02 + 0.60 m) to the gap.
+      const pullGap = b.pull ? 1.62 : 0;
+      const baseGap = (a.cart ? 1.95 : 1.25) + pullGap;
       if (bAlong > 0.08) {
         // Match moving leader's speed with a smooth time-headway gap (~1.95-2.35 m, > 1.5 m cell size)
         // so the follower glides in convoy without ever hitting the leader's 1.5 m cell lock.
@@ -56,7 +59,7 @@ function evaluateFollowingAndOvertake(a, b, peers, ctx) {
         speed = Math.min(speed, followSpeed);
       } else {
         // Leader is stopped (e.g. picking): decelerate smoothly to a comfortable stop behind them.
-        const stopGap = a.cart ? 1.65 : 1.05;
+        const stopGap = (a.cart ? 1.65 : 1.05) + pullGap;
         const followSpeed = Math.max(0, (along - stopGap) * 0.85);
         speed = Math.min(speed, followSpeed);
         if (followSpeed < 0.08 && along <= stopGap + 0.25) {
