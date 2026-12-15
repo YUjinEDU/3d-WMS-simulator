@@ -190,7 +190,8 @@ function checkExecuted(sim, label) {
       choose(args) {
         calls++;
         const { candidates, batch, planning } = args;
-        assert.deepEqual(Object.keys(args).sort(), ["batch", "candidates", "now", "observation", "picker", "planning"]);
+        assert.deepEqual(Object.keys(args).sort(), ["batch", "candidates", "draw", "now", "observation", "picker", "planning"]);
+        assert.equal(typeof args.draw, "function");
         assert.deepEqual(Object.keys(planning).sort(), ["classify", "handlingTime", "setupSecFor", "speed"]);
         assert.deepEqual(Object.keys(args.picker).sort(), ["id", "index"]);
         assert.deepEqual(Object.keys(batch), ["stops"]);

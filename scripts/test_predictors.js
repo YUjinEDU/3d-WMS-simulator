@@ -243,6 +243,30 @@ let conflictM1;
   console.log("  L1 unchanged by any scans field  ok");
 }
 
+// ------------------------------------------------------------- 6b. peer selection: ended (L2), stale (L1)
+{
+  const now = 500;
+  const pr = peer([{ z: 20, dir: 1, mode: "traverse", xs: [4, 9, 14] }], 300);
+  pr.scans = [{ t: now, stopIndex: 0 }];
+  pr.plannedEndTime = now + 200;
+  const v = focal(20, "return", 1, now);
+  const open = both(obsOf([pr], now, "L2"), v);
+  assert(open[0] > 0 && open[1] > 0, "open trip must block");
+  for (const cancelled of [false, true]) {
+    const ended = both(obsOf([{ ...pr, ended: { t: now - 1, cancelled } }], now, "L2"), v);
+    assert.deepEqual(ended, [0, 0], `L2: a peer whose trip ${cancelled ? "was cancelled" : "completed"} must contribute nothing`);
+  }
+  // L1 ignores 'ended' (not an L1 field) and drops only stale plans: planned end more than staleSec ago.
+  const l1 = (plannedEndTime, t) => both(obsOf([{ ...pr, ended: { t: 0, cancelled: false }, plannedEndTime }], t, "L1"), focal(20, "return", 1, 400));
+  const fresh = l1(1000, 1000 + 599);
+  assert(fresh[0] > 0 || fresh[1] > 0, "L1: a plan that ended 599 s ago is kept");
+  assert.deepEqual(l1(1000, 1000 + 601), [0, 0], "L1: a plan whose planned end is more than staleSec in the past is dropped");
+  assert.deepEqual(both(obsOf([{ ...pr, plannedEndTime: 1000 }], 1700, "L1"), focal(20, "return", 1, 400)), [0, 0]);
+  const keepTuned = makeRulePredictor(params, { staleSec: 1e9 })(obsOf([{ ...pr, plannedEndTime: 1000 }], 1700, "L1"))(focal(20, "return", 1, 400));
+  assert(keepTuned > 0, "staleSec is a tuning parameter");
+  console.log("peer selection: an ended trip (completed or cancelled) contributes nothing at L2; L1 drops plans ended > 600 s ago  ok");
+}
+
 // ----------------------------------------------------------- 7. purity, determinism, convoy ranking, timing
 function workload(seed) {
   const rng = lcg(seed);

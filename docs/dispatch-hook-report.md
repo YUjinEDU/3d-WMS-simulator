@@ -191,7 +191,10 @@ the test fail on the first trial.
     `dispatchTime`, `plannedSetupSec`, `plannedDurationSec`, `plannedEndTime`, `candidateId`,
     `totalDistance`, `unloadWaypointIndex`, `stops [StopView]`, `waypoints`, `visits`.
 - **L2**: L1, and each peer gains `scans [{ t, stopIndex }]`. These are the WMS confirmations of that trip
-  recorded by now, in issued-plan stop indices.
+  recorded by now, in issued-plan stop indices. Each peer also gains `ended: null | { t, cancelled }`, the WMS
+  completion (`cmdCompleteBatch`) or cancellation (`cmdCancelBatch`) of that trip if it has happened by now
+  (added on branch `YUjinEDU/study-harness`; recorded in `InformationLayer.batchEndTimes`, the registry entry
+  carries the trip's `batchId`, which is not observed).
 - **privileged** (`shipped` only, not a study level): L2, plus `privileged.aisles [{ id, forklift,
   forkliftWaiters, pickers, mode, dir }]` and `privileged.pickers [{ id, active, phase, firstAisleId,
   stopCursor }]`.
@@ -230,7 +233,11 @@ Not run (left for the coordinator at merge): the full mutation run and browser e
 - **L1 peer selection.** L1 shows each other picker's latest issued plan, whether or not that trip has
   finished. Completion is WMS information that L1 does not include, and old plans fall into the past in
   the planned timetable.
-- **Open question for the researcher (allow-list unchanged).** At L2, M2's `floorAtNow` rolls a peer's
+- **Resolved on `YUjinEDU/study-harness`:** L2 carries trip completion and cancellation (`peer.ended`), and
+  both predictors drop a peer whose latest trip has ended. L1 has no trip ends, so the predictors drop an L1
+  plan whose `plannedEndTime` is more than `staleSec` (600 s, a tuning parameter) before `now`. The leak test
+  has a positive control: a completion or a cancellation changes L2 and leaves L1 unchanged.
+- **Former open question (kept for the record).** At L2, M2's `floorAtNow` rolls a peer's
   plan forward from its last scan and floors it at `now`. For a peer whose latest trip has finished, or
   was cancelled, the stale plan is then placed at "now" and can predict phantom waits. Should L2 carry
   trip completion and cancellation (both WMS events, `cmdCompleteBatch` and `cmdCancelBatch`), or should

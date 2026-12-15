@@ -11,7 +11,7 @@
 // path and locks, true stock quantities, the wave cursor and the unreleased waves, and the random streams.
 // The candidate list and every candidate score (scoreCandidates with an M2 predictor that reads only the
 // observation) must be identical too. Positive controls: an allowed field (a peer's dispatch time) changes
-// both levels; a new WMS confirmation changes L2 and must NOT change L1.
+// both levels; a new WMS confirmation, trip completion or trip cancellation changes L2 and must NOT change L1.
 const assert = require("node:assert/strict");
 const { WarehouseSim, FIXED_DT, buildHeadlessLayout, buildDefaultParams } = require("../src/core/sim");
 const { observe, candidateViews, LEVELS } = require("../src/core/sim/planning/observe");
@@ -19,6 +19,7 @@ const { scoreCandidates } = require("../src/core/sim/planning/propagate");
 const { makeProjectionPredictor } = require("../src/core/sim/planning/predictors");
 const { enumerateRouteCandidates } = require("../src/core/footwear/routing");
 const { cloneSim } = require("./research/sim_clone");
+const { ARM_IDS, makeArm } = require("../src/core/sim/planning/studyArms");
 const data = require("../data/footwear.json");
 const { demand, waves, skus } = require("../data/waves.json");
 let cad = null;
@@ -119,6 +120,29 @@ function candidatesAndScores(s, stops, obs) {
   return ser({ candidates: views.candidates, batch: views.batch, scores: sc.scores, bestIndex: sc.bestIndex });
 }
 
+// Study-1 arms (studyArms.js): every arm's full decision record (candidate scores, cost components, choice)
+// must be invariant to the forbidden fields too. static gets a small synthetic table; shuffled a donor bank of
+// L2 observations taken from the untouched sim under another run id; random-tie and shuffled a fixed draw.
+const staticTable = { binSec: 1800, fallback: [3, 9, 14, 11, 7, 5, 4, 2], aisles: { "R:3": [20, 30, 40, 25, 10, 5, 5, 5], "L:5": [1, 2, 3, 4, 5, 6, 7, 8] } };
+const donorBank = { entries: sim.pickers.slice(0, sim.pickerCount).map((p) => {
+  const o = observe(sim, "L2", p.id);
+  return { runId: "donor", pickerCount: o.peers.length + 1, open: o.peers.filter((x) => !x.ended).length, now: o.now - 900, walkSpeed: o.walkSpeed, peers: o.peers };
+}) };
+function armScores(s, stops, focalId, armIds = ARM_IDS) {
+  const drop = s.traffic.packingQueueSpot(0);
+  const cands = enumerateRouteCandidates(stops, s.supportPoints, s.T, s.io, { x: drop.x, z: drop.z });
+  const views = candidateViews(cands, stops);
+  const out = {};
+  for (const id of armIds) {
+    let rec = null;
+    const arm = makeArm(id, { params, staticTable, donorBank, runId: "test", onDecision: (d) => { rec = d; } });
+    arm.choose({ candidates: views.candidates, observation: observe(s, arm.level, focalId), batch: views.batch, now: s.simTime, planning: s.planning, draw: () => 0.37 });
+    const { inferMs, ...stable } = rec;
+    out[id] = ser(stable);
+  }
+  return out;
+}
+
 // Batch stops captured from the untouched sim (live orderedStops are randomised on the clones, so the clone
 // receives the clone's copies of the SAME stops by position before randomisation).
 const baseStops = batchOf(sim);
@@ -142,6 +166,7 @@ assert(!JSON.parse(base.L1[ids[0]]).peers.some((p) => "scans" in p), "L1 carries
 // 1. Forbidden fields randomised jointly: observations, candidates and scores unchanged.
 const TRIALS = 6;
 let compared = 0;
+const armBase = armScores(sim, baseStops, ids[0]);
 for (let t = 0; t < TRIALS; t++) {
   const { copy: c } = cloneSim(sim);
   const stops = stopPath === null ? c.pendingBatches[0].stops : c.pickers[stopPath].orderedStops.slice();
@@ -155,7 +180,10 @@ for (let t = 0; t < TRIALS; t++) {
     assert.equal(candidatesAndScores(c, stops, observe(c, level, ids[0])), candidatesAndScores(sim, baseStops, obsBase),
       `${level}: candidate list or scores changed under forbidden-field randomisation (trial ${t})`);
   }
+  const armNow = armScores(c, stops, ids[0]);
+  for (const id of ARM_IDS) assert.equal(armNow[id], armBase[id], `arm ${id}: decision record changed under forbidden-field randomisation (trial ${t})`);
 }
+console.log(`study arms (${ARM_IDS.join(", ")}): decision records identical under the same randomisation  ok`);
 console.log(`forbidden fields randomised jointly, ${TRIALS} trials: ${compared} observations identical; candidates and M2 scores identical at L1 and L2  ok`);
 
 // 2. Positive control: an allowed field (a peer's issued dispatch time) changes both levels.
@@ -170,6 +198,30 @@ console.log(`forbidden fields randomised jointly, ${TRIALS} trials: ${compared} 
     assert.notEqual(ser(observe(c, level, focal)), base[level][focal], `${level}: changing a peer's dispatch time did not change the observation`);
   }
   console.log("positive control: a peer's issued dispatch time changes L1 and L2  ok");
+}
+
+// 2b. shuffled never reads the true peer plans: rewrite every peer's allowed plan fields (dispatch time and
+// the whole timetable moved by +-200 s, the stops and visits of two peers swapped) with the context it
+// matches on held fixed (peer count, open trips). shuffled's record must be identical; M2-L2's must change.
+{
+  const { copy: c } = cloneSim(sim);
+  const focal = ids[0];
+  const lasts = [];
+  for (const [pid, list] of c.issuedPlans) if (pid !== focal) lasts.push({ list, e: list[list.length - 1] });
+  lasts.forEach(({ list, e }, k) => {
+    const dt = k % 2 ? 200 : -200;
+    const other = lasts[(k + 1) % lasts.length].e.plan;
+    const plan = JSON.parse(JSON.stringify(e.plan));
+    const src = JSON.parse(JSON.stringify(other));
+    plan.stops = src.stops; plan.waypoints = src.waypoints; plan.visits = src.visits.map((v) => ({ ...v, arrivalTime: v.arrivalTime + dt, plannedExitTime: v.plannedExitTime + dt }));
+    plan.dispatchTime += dt; plan.plannedEndTime += dt;
+    list[list.length - 1] = { ...e, plan };
+  });
+  const before = armScores(sim, baseStops, focal, ["shuffled", "M2-L2"]);
+  const after = armScores(c, c.pendingBatches.length ? c.pendingBatches[0].stops : c.pickers[stopPath].orderedStops.slice(), focal, ["shuffled", "M2-L2"]);
+  assert.notEqual(after["M2-L2"], before["M2-L2"], "positive control: rewriting the true peer plans did not change M2-L2");
+  assert.equal(after.shuffled, before.shuffled, "shuffled read the true peer plans");
+  console.log("shuffled: rewriting the true peer plans (context fixed) leaves its record identical; M2-L2's changes  ok");
 }
 
 // 3. A new WMS confirmation changes L2 and must not change L1.
@@ -187,6 +239,29 @@ console.log(`forbidden fields randomised jointly, ${TRIALS} trials: ${compared} 
   assert.notEqual(ser(observe(c, "L2", focal)), base.L2[focal], "a new WMS confirmation did not change L2");
   assert.equal(ser(observe(c, "L1", focal)), base.L1[focal], "a new WMS confirmation changed L1");
   console.log("WMS confirmation: changes L2, leaves L1 unchanged  ok");
+}
+
+// 3b. A WMS trip completion or cancellation changes L2 (peer.ended) and must not change L1.
+{
+  for (const cancelled of [false, true]) {
+    const { copy: c } = cloneSim(sim);
+    const focal = ids[0];
+    let peerId = null;
+    for (const peer of JSON.parse(base.L2[focal]).peers) {
+      if (peer.ended) continue;
+      const list = c.issuedPlans.get(peer.pickerId);
+      c.wms.batchEndTimes.set(list[list.length - 1].batchId, { t: c.simTime, cancelled });
+      peerId = peer.pickerId;
+      break;
+    }
+    assert(peerId, "no peer with an open trip at the snapshot");
+    const o2 = observe(c, "L2", focal);
+    assert.notEqual(ser(o2), base.L2[focal], "a WMS trip end did not change L2");
+    assert.deepEqual(o2.peers.find((p) => p.pickerId === peerId).ended, { t: c.simTime, cancelled });
+    assert.equal(ser(observe(c, "L1", focal)), base.L1[focal], "a WMS trip end changed L1");
+  }
+  const endedAtSnap = JSON.parse(base.L2[ids[0]]).peers.filter((p) => p.ended).length;
+  console.log(`WMS trip completion and cancellation: change L2 (peer.ended), leave L1 unchanged; ${endedAtSnap} peer(s) already ended at the snapshot  ok`);
 }
 
 // 4. Observing never writes to the sim: observe repeatedly on one clone, then advance it and an untouched

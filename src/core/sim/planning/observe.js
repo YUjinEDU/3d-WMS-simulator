@@ -15,7 +15,9 @@
 //       one per other picker: the latest plan the system issued to it (so the system's own record).
 //   L2  L1, and each PeerPlan gains scans: [{ t, stopIndex }], the WMS pick confirmations of that trip
 //       recorded by now, in issued-plan stop indices (delayed and paper confirmations carry the flush time,
-//       unrecorded moves never appear).
+//       unrecorded moves never appear), and ended: null | { t, cancelled }, the WMS completion
+//       (cmdCompleteBatch) or cancellation (cmdCancelBatch) of that trip if it has happened by now. Both are
+//       WMS events. A peer whose latest trip has ended contributes nothing to the predictors at L2.
 //   privileged  for the `shipped` policy only: L2 plus true aisle occupancy and forklift locks and the
 //       other pickers' phase and first aisle (what aisleContentionScore and the departure stagger read).
 //       It is NOT an information level of the study.
@@ -140,6 +142,24 @@ function scanRecordsOf(entry, confirmTimes) {
   return out;
 }
 
+// WMS end of one issued trip (completion or cancellation), or null while it is open.
+function tripEndOf(entry, batchEndTimes) {
+  const e = entry.batchId != null && batchEndTimes ? batchEndTimes.get(entry.batchId) : undefined;
+  return e ? { t: e.t, cancelled: Boolean(e.cancelled) } : null;
+}
+
+// One peer as a level observes it: the allow-listed copy of a registry entry ({ plan, taskIds, batchId }),
+// plus at L2 its scan records and trip end from the WMS records ({ confirmTimes, batchEndTimes }).
+function peerObservation(entry, level, wms) {
+  const peer = peerPlanView(entry.plan);
+  peer.visits = copyVisits(entry.plan, peer.stops);
+  if (level !== "L1") {
+    peer.scans = scanRecordsOf(entry, wms.confirmTimes);
+    peer.ended = tripEndOf(entry, wms.batchEndTimes);
+  }
+  return peer;
+}
+
 function observe(sim, level, focalPickerId) {
   if (!LEVELS.includes(level)) throw new Error(`unknown observation level ${level}`);
   const now = sim.simTime;
@@ -156,11 +176,7 @@ function observe(sim, level, focalPickerId) {
     if (id === focalPickerId) continue;
     const list = sim.issuedPlans.get(id);
     if (!list || !list.length) continue;
-    const entry = list[list.length - 1];
-    const peer = peerPlanView(entry.plan);
-    peer.visits = copyVisits(entry.plan, peer.stops);
-    if (level !== "L1") peer.scans = scanRecordsOf(entry, sim.wms.confirmTimes);
-    obs.peers.push(peer);
+    obs.peers.push(peerObservation(list[list.length - 1], level, sim.wms));
   }
   if (level === "privileged") obs.privileged = privilegedState(sim, focalPickerId);
   return obs;
@@ -182,5 +198,5 @@ function privilegedState(sim, focalPickerId) {
 
 module.exports = {
   LEVELS, deepFreeze, stopView, candidateViews, nominalPlanning, nominalSetupSec, makeIssuedPlan,
-  scanRecordsOf, observe,
+  scanRecordsOf, tripEndOf, peerObservation, observe,
 };

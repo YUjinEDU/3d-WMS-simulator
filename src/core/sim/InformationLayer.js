@@ -41,6 +41,7 @@ class InformationLayer {
     this.backorders = new Map();       // boId -> Backorder (-BO) record
     this.delayedConfirms = new Map();  // actorId -> queued confirmations (batch/paper lag)
     this.confirmTimes = new Map();     // taskId -> sim time the WMS applied the pick confirmation (L2 scan records)
+    this.batchEndTimes = new Map();    // batchId -> { t, cancelled }: the WMS completed or cancelled the batch (L2 trip end)
     this.verbalPending = [];           // radio/voice reports awaiting supervisor entry
 
     this.ids = { po: 0, batch: 0, task: 0, cc: 0, adj: 0, bo: 0 };
@@ -606,6 +607,7 @@ class InformationLayer {
     }
     batch.status = BATCH_STATUS.COMPLETED;
     batch.completedAt = simTime;
+    this.batchEndTimes.set(batchId, { t: simTime, cancelled: false });
 
     for (const soId of batch.orderIds) {
       const so = this.salesOrders.get(soId);
@@ -665,6 +667,7 @@ class InformationLayer {
     const batch = this.pickBatches.get(batchId);
     if (!batch || batch.status !== BATCH_STATUS.IN_PROGRESS) return;
     batch.status = BATCH_STATUS.CANCELLED;
+    this.batchEndTimes.set(batchId, { t: simTime, cancelled: true });
     this.metrics.batchCancels++;
     const taskSet = new Set(batch.taskIds);
     const queued = this.delayedConfirms.get(actor.id);
