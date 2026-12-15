@@ -7,6 +7,7 @@ const inv = "footwear/inventory", route = "footwear/routing", grid = "footwear/T
 const info = "sim/InformationLayer", sim = "sim/WarehouseSim";
 const sub_outbound = "sim/subsystems/outbound";
 const sub_packing = "sim/subsystems/packing";
+const sub_inbound = "sim/subsystems/inbound";
 // WarehouseSim methods by subsystem (src/core/sim/subsystems/, roadmap step 5.5).
 const sub_kpis = "sim/subsystems/kpis";
 const movement = "sim/movement/index";
@@ -100,7 +101,7 @@ const suites = {
   // Each calibration fix reverted to the constant it replaced must be caught.
   test_calibration: [
     [sim,"const travelSpeed = this.config.forkliftTravelSpeed;","const travelSpeed = 2.4;"],
-    [sim,"3600 / Math.max(1, this.config.inboundUnloadRate)","Math.max(4.0, Math.min(18.0, 240 / Math.max(12, this.config.inboundUnloadRate)))"],
+    [sub_inbound,"3600 / Math.max(1, this.config.inboundUnloadRate)","Math.max(4.0, Math.min(18.0, 240 / Math.max(12, this.config.inboundUnloadRate)))"],
     [sub_outbound,"const w = this.config.palletWrapTime *","const w = Math.min(90, this.config.palletWrapTime) *"],
     [sub_outbound,"this.config.trailerLoadTime / TRAILER_PALLET_SLOTS","2.0"],
     [sim,"this.simTime + this.breakIntervalSec() - BREAK_SECONDS","this.simTime + 3600"],

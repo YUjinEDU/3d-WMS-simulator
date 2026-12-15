@@ -18,7 +18,6 @@ const {
   planReplenishment,
   isFaceOnly,
   needsReceipt,
-  needsUrgentFaceReceipt,
   pick,
   replenish,
   batchReplenishTasks,
@@ -58,6 +57,7 @@ const { WALK_SPEED, BREAK_SECONDS, attachMethods } = require("./subsystems/share
 const { KpiMethods } = require("./subsystems/kpis");
 const { OutboundMethods } = require("./subsystems/outbound");
 const { PackingMethods } = require("./subsystems/packing");
+const { InboundMethods } = require("./subsystems/inbound");
 
 const FIXED_DT = 0.25; // Canonical fixed simulation tick (seconds) shared by browser & headless
 
@@ -65,7 +65,7 @@ const FIXED_DT = 0.25; // Canonical fixed simulation tick (seconds) shared by br
 // the original single LCG stream (makeLegacyPrng) whatever names are used.
 const { createStreams, deriveSeed } = require("./rngStreams");
 
-const { driveDock, advanceVehicle } = require("./movement/vehicles");
+const { advanceVehicle } = require("./movement/vehicles");
 const { routeShape, shapesConflict, aislesAt, aislesAhead, pointAlong, worldHeading, STOP_SHORT, PIVOT_R } = require("./movement/forkliftTraffic");
 // A forklift stopped this long by pickers asks the one stopping it to clear the route (C: about one reaction time
 // plus the picker's acknowledgement pause, so a picker merely walking past is not diverted).
@@ -779,68 +779,6 @@ class WarehouseSim {
     return ticks;
   }
 
-  reserveFace(key) {
-    const group = this.trueInventory.sku.get(key);
-    if (!group) return null;
-    for (const cell of group.face) {
-      const taken = this.reserved.get(cell) || 0;
-      if (cell.qty - taken > 0) {
-        this.reserved.set(cell, taken + 1);
-        return cell;
-      }
-    }
-    return null;
-  }
-
-  releaseReservation(cell) {
-    const taken = this.reserved.get(cell) || 0;
-    if (taken <= 1) this.reserved.delete(cell);
-    else this.reserved.set(cell, taken - 1);
-  }
-
-  pendingReplenishKeys() {
-    const keys = new Set();
-    for (const t of this.replenishQueue) keys.add(t.key);
-    for (const fl of this.forklifts) {
-      if (fl.service === "replenish") for (const t of fl.tasks) keys.add(t.key);
-    }
-    return keys;
-  }
-
-  enqueueReplenishment(task) {
-    if (!task) return;
-    if (this.replenishQueue.some((t) => t.key === task.key)) return;
-    for (const fl of this.forklifts) {
-      if (fl.service === "replenish" && fl.tasks.some((t) => t.key === task.key)) return;
-    }
-    this.replenishQueue.push(task);
-  }
-
-  checkBetweenWaveReceipt() {
-    const nextWave = this.waves[this.waveCursor];
-    let urgentFace = false;
-    if (nextWave) {
-      const nextNeed = skuDemandAhead(this.waves, this.skus, this.waveCursor, 1);
-      for (const [key, need] of nextNeed) {
-        if (!isFaceOnly(this.trueInventory, key)) continue;
-        // Skip if a pallet for this SKU is already on the truck or in staging
-        const inPipe = this.stagingPallets.some((p) => p.skuKey === key && p.status !== "done") ||
-          this.inboundTruck.pendingPallets.some((p) => p.skuKey === key);
-        if (inPipe) {
-          urgentFace = true;
-          continue;
-        }
-        if (needsUrgentFaceReceipt(this.trueInventory, key, need)) {
-          this.pendingReceiptSkus.add(key);
-          urgentFace = true;
-        } else if (needsReceipt(this.trueInventory, key, need)) {
-          this.pendingReceiptSkus.add(key);
-        }
-      }
-    }
-    return { needed: urgentFace || this.pendingReceiptSkus.size >= RECEIPT_BATCH_SIZE, urgentFace };
-  }
-
   // Explicit Supervisor Order Release hook (called automatically if config.autoRelease, or manually from UI).
   releaseNextWave(supervisorActor = this.supervisor) {
     if (this.waveCursor >= this.waves.length) return false;
@@ -1046,176 +984,6 @@ class WarehouseSim {
           st.reassignedTo = null;
         }
       }
-    }
-  }
-
-  // Build physical inbound pallets for a truck manifest and dock at Dock A.
-  startInboundTruck(keys, urgentFace = false) {
-    if (this.inboundTruck.state !== "away") return false;
-    const pallets = [];
-    const manifestSkuPairs = [];
-
-    // Put face-only SKUs first so urgent pick faces get stocked before reserve put-aways
-    const orderedKeys = [...keys].sort((a, b) => {
-      const fa = isFaceOnly(this.trueInventory, a) ? 0 : 1;
-      const fb = isFaceOnly(this.trueInventory, b) ? 0 : 1;
-      return fa - fb;
-    });
-
-    for (const k of orderedKeys) {
-      const g = this.trueInventory.sku.get(k);
-      if (!g) continue;
-      const faceOnly = isFaceOnly(this.trueInventory, k);
-      const targets = faceOnly ? g.face : g.reserve;
-      let cells = [];
-      let sum = 0;
-      const flushPallet = () => {
-        pallets.push({
-          id: "STG-" + (this.nextPalletId++),
-          skuKey: k,
-          cells,
-          totalQty: sum,
-          isFaceOnly: faceOnly,
-          targetLoc: cells[0].cell.loc,
-          targetLevel: cells[0].cell.loc.level,
-          status: "on_truck",
-          arrivedAt: 0,
-          qcRemaining: 0,
-          slotIdx: -1,
-          x: this.anchors.dockA.x,
-          z: this.anchors.dockA.z,
-        });
-        manifestSkuPairs.push({ skuKey: k, qty: sum });
-        cells = [];
-        sum = 0;
-      };
-      for (const c of targets) {
-        const res = this.incomingReserved.get(c) || 0;
-        const avail = c.max - c.qty - res;
-        if (avail <= 0) continue;
-        this.incomingReserved.set(c, res + avail);
-        cells.push({ cell: c, qty: avail });
-        sum += avail;
-        // Split very large receipts into <= 36-pair physical pallets
-        if (sum >= 36) {
-          flushPallet();
-        }
-      }
-      if (sum > 0) flushPallet();
-    }
-
-    this.pendingReceiptSkus.clear();
-    if (!pallets.length) return false;
-
-    const late = this.config.enabled && this.streams.get("inbound.truckLate")() < this.config.truckLateProb;
-    if (late) this.wms.metrics.lateTrucks++;
-    const varianceShort = this.config.enabled && this.streams.get("inbound.asnMismatch")() < this.config.asnMismatchProb ? 1 : 0;
-    const po = this.wms.cmdReceivePo(this.receiver, { skuPairs: manifestSkuPairs, varianceShort, simTime: this.simTime });
-    this.trueInventory.kpi.receipts++;
-
-    this.inboundTruck = {
-      id: "IN-A",
-      state: "docking",
-      x: this.bounds.east + 14,
-      z: this.anchors.dockA.z,
-      elapsed: 0,
-      unloadTimer: 0,
-      pendingPallets: pallets,
-      palletsTotal: pallets.length,
-      palletsUnloaded: 0,
-      poId: po.id,
-      late,
-      urgentFace,
-    };
-    return true;
-  }
-
-  allocateStagingSlot() {
-    const used = new Set(this.stagingPallets.filter((p) => p.status !== "done").map((p) => p.slotIdx));
-    for (let i = 0; i < this.anchors.stagingSlots.length; i++) {
-      if (!used.has(i)) return i;
-    }
-    return this.stagingPallets.length % this.anchors.stagingSlots.length;
-  }
-
-  stepInbound(dt) {
-    const tr = this.inboundTruck;
-    const dockX = this.bounds.east + 3.2;
-
-    if (tr.state === "docking") {
-      tr.elapsed += dt;
-      if ((!tr.late || tr.elapsed >= 10) && driveDock(this.traffic, tr, dockX, 2.4, dt)) {
-        tr.state = "unloading";
-        tr.elapsed = 0;
-        tr.unloadTimer = 0;
-      }
-    } else if (tr.state === "unloading") {
-      tr.x = dockX;
-      tr.unloadTimer += dt;
-      // Unload pallet by pallet into Receiving Staging at the calibrated crew rate (pallets/h).
-      const secPerPallet = 3600 / Math.max(1, this.config.inboundUnloadRate);
-      if (tr.unloadTimer >= secPerPallet && tr.pendingPallets.length) {
-        tr.unloadTimer = 0;
-        const pal = tr.pendingPallets.shift();
-        const slotIdx = this.allocateStagingSlot();
-        const slot = this.anchors.stagingSlots[slotIdx];
-        pal.slotIdx = slotIdx;
-        pal.x = slot.x;
-        pal.z = slot.z;
-        pal.arrivedAt = this.simTime;
-        pal.status = "qc";
-        pal.qcRemaining = pal.isFaceOnly ? 6.0 : sampleTriangular(this.streams.get("inbound.qc"), 10.0, 18.0, 32.0);
-
-        // Exact conservation: stock physically enters Staging (shelf qty NOT yet modified!)
-        this.trueInventory.kpi.received += pal.totalQty;
-        this.stagingUnits += pal.totalQty;
-        this.unitFlow.received += pal.totalQty; // ledger source: received
-        this.stagingPallets.push(pal);
-        tr.palletsUnloaded++;
-
-        this.bus.logEvent({
-          simTime: this.simTime,
-          type: "staging.unloaded",
-          layer: "physical",
-          entityType: "pallet",
-          entityId: pal.id,
-          actorId: this.receiver.id,
-          detail: `${pal.id} (${pal.totalQty} pairs of ${pal.skuKey}) unloaded to Staging for QC -> ${pal.targetLoc.id}`,
-        });
-      }
-      if (!tr.pendingPallets.length) {
-        tr.state = "departing";
-        tr.elapsed = 0;
-      }
-    } else if (tr.state === "departing") {
-      tr.elapsed += dt;
-      if (driveDock(this.traffic, tr, dockX + 14, 14/6, dt)) {
-        tr.state = "away";
-        tr.urgentFace = false;
-          }
-    }
-
-    // Advance QC/LPN inspection timer on pallets waiting in Receiving Staging
-    for (const pal of this.stagingPallets) {
-      if (pal.status !== "qc") continue;
-      pal.qcRemaining -= dt;
-      if (pal.qcRemaining <= 0) {
-        pal.status = "ready";
-        this.putawayQueue.push(pal);
-        this.bus.logEvent({
-          simTime: this.simTime,
-          type: "staging.qc_passed",
-          layer: "info",
-          entityType: "pallet",
-          entityId: pal.id,
-          actorId: this.receiver.id,
-          detail: `${pal.id} QC/LPN passed -> queued for put-away to ${pal.targetLoc.id} (L${pal.targetLevel})`,
-        });
-      }
-    }
-    // Prune completed pallets
-    if (this.stagingPallets.length > 16) {
-      this.stagingPallets = this.stagingPallets.filter((p) => p.status !== "done");
     }
   }
 
@@ -2713,6 +2481,6 @@ class WarehouseSim {
     }
   }
 }
-attachMethods(WarehouseSim, [KpiMethods, OutboundMethods, PackingMethods]);
+attachMethods(WarehouseSim, [KpiMethods, OutboundMethods, PackingMethods, InboundMethods]);
 
 module.exports = { WarehouseSim, WALK_SPEED, FIXED_DT };
