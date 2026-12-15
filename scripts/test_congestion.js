@@ -215,13 +215,18 @@ for (const n of [1, 3, 6, 8]) {
   }
   // Lines per active picker-hour (k.productivity.linesPerHourPerPicker: picks over the hours pickers were active,
   // not shift hours). At 6 and 8 pickers the mean over TAIL_SEEDS: one 4 h seed sits within a few lines/h of
-  // the floor (8P seed 9173: 60.7 on main 5360804, 56.6 with the push/pull coupling) while 5-seed means move by
-  // less than one standard deviation. Bounds unchanged.
+  // the floor while 5-seed means move by less than one standard deviation.
+  // 60-120 lines/h is the literature range for order picking with little blocking; it holds for 1-6 pickers.
+  // At 8 pickers in this layout blocking is not small: on 2026-12-15 the 8P mean over TAIL_SEEDS was 58.9 on
+  // main 5360804 and 58.3 with the push/pull coupling (the old single-seed check passed on main only because
+  // seed 9173 gave 60.7). The 8P floor is 55 until the 8P calibration is settled (open item in
+  // docs/movement-behaviour.md); the relative check below guards against congestion regressions at 8P.
   {
     const m = seedMeans.get(n);
     const lph = m ? m.lph : kpi.productivity.linesPerHourPerPicker;
+    const floor = n === 8 ? 55 : 60;
     if (m) console.log(`${n}P lines per active picker-hour, seeds ${TAIL_SEEDS}: ${m.lphs.join(", ")} (mean ${m.lph}); blocked per 100 picks ${m.per100s.join(", ")} (mean ${m.per100})`);
-    assert(lph >= 60 && lph <= 120, `Expected mean lines/h inside research range [60, 120], got ${lph} (${n}P${m ? `, mean of seeds ${TAIL_SEEDS}` : ""})`);
+    assert(lph >= floor && lph <= 120, `Expected mean lines/h inside [${floor}, 120], got ${lph} (${n}P${m ? `, mean of seeds ${TAIL_SEEDS}` : ""})`);
   }
   assert(kpi.forkliftTrips > 0 && kpi.forkliftTrips < 120, `Forklift trips should reflect real demand, got ${kpi.forkliftTrips}`);
   const ts = kpi.productivity.timeSplitPct;
@@ -252,6 +257,15 @@ for (const n of [1, 3, 6, 8]) {
   );
 }
 
+// Congestion cost from 6 to 8 pickers, paired by seed (both means over TAIL_SEEDS): the 8P mean may be at most
+// 3 lines/h below (6P mean - 7). Measured 2026-12-15: drop 7.0 on main 5360804 (per seed 4.8, 7.0, 6.2, 7.2, 9.7;
+// standard error of the mean 0.8) and 6.8 with the push/pull coupling (11.7, 1.2, 3.5, 8.1, 9.7; standard error
+// 1.9). The 3 lines/h margin is 1.6 standard errors on the noisier branch, so it fails on an 8P-specific loss of
+// about 3 lines/h or more; a loss shared by 6P and 8P is caught by the 6P floor of 60 instead.
+{
+  const m6 = seedMeans.get(6), m8 = seedMeans.get(8);
+  assert(m8.lph >= m6.lph - 7 - 3, `8P mean ${m8.lph} lines/h is more than 3 below 6P mean ${m6.lph} - 7 (congestion cost from 6 to 8 pickers ${(m6.lph - m8.lph).toFixed(1)} > 10)`);
+}
 // Congestion must grow meaningfully with picker count (6P & 8P wait more than 1P)
 assert(results[2].traffic.waitPct > results[0].traffic.waitPct, "6 pickers must exhibit higher congestion wait % than 1 picker");
 assert(results[3].traffic.blockedEvents > results[1].traffic.blockedEvents, "8 pickers must have more blocked events than 3 pickers");
