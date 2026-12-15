@@ -130,7 +130,6 @@ class WarehouseSim {
     this.dispatchPolicy = resolvePolicy(dispatchPolicy || this.config.dispatchPolicy);
 
     this.traffic = new TrafficGrid({ supportPoints, T, io, zone, bounds, doorZs: this.doorZs });
-    this.traffic.onVehicleBackoff = (id) => this.backOffForklift(id);
     this.planning = this.makePlanning();
     this.bus = new MessageBus({ maxHistory: 350 });
 
@@ -1043,6 +1042,8 @@ class WarehouseSim {
 
     // 8. Deterministic deadlock guard
     this.traffic.detectAndResolveDeadlocks();
+    // Wait-cycle backstop: forklifts the grid chose to back off (TrafficGrid.vehicleBackoffRequests).
+    for (const id of this.traffic.vehicleBackoffRequests.splice(0)) this.backOffForklift(id);
   }
 
   stepSupervisor(dt) {

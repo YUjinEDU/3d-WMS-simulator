@@ -88,7 +88,6 @@ class TrafficGrid {
     this.bounds = bounds || null;
     this.doorZs = doorZs || [0];
     this.corridorUsableHalfW = CORRIDOR_USABLE_HALF_W;
-    this.onVehicleBackoff = null; // set by the sim once (reset keeps it): (forkliftId) => backs the forklift off
     this.reset();
   }
 
@@ -123,6 +122,10 @@ class TrafficGrid {
     this.pickerVehicleYields = 0; // picker-forklift cycles resolved by the picker yielding
     this.vehicleCycleBackoffs = 0; // backstop: cycles with a forklift broken after VEHICLE_CYCLE_SECONDS
     this._vehicleCycles = new Map(); // sorted member ids -> { since, seen }
+    // Forklifts the backstop backs off this tick, drained by the sim right after detection (WarehouseSim
+    // .backOffForklift). Plain data, not a callback: a cloned sim (scripts/research/sim_clone.js) must not hold a
+    // closure over the original.
+    this.vehicleBackoffRequests = [];
     this._blockedCount = 0;
     this._stagingCacheTables = null;
     this._stagingCacheLen = -1;
@@ -974,7 +977,7 @@ class TrafficGrid {
   // Backstop for a wait-for cycle that includes a forklift: still standing after VEHICLE_CYCLE_SECONDS, it is
   // broken by the member that joined it last (shortest current wait, blockedFor; ties to the higher ID). A
   // picker backs off by giving up an aisle it has left and clearing the truck's route; a forklift is handed to
-  // the sim (onVehicleBackoff), which drops its aisle wait and route and re-plans after a pause. Counted per
+  // the sim (vehicleBackoffRequests), which drops its aisle wait and route and re-plans after a pause. Counted per
   // run (vehicleCycleBackoffs). Returns true when it acted.
   vehicleCycleBackstop(cycle) {
     const key = [...cycle].sort().join(">");
@@ -984,7 +987,7 @@ class TrafficGrid {
     if (this.now - c.since < VEHICLE_CYCLE_SECONDS) return false;
     const last = [...cycle].sort((a, b) => (this.waitState.get(a).blockedFor - this.waitState.get(b).blockedFor) || (a < b ? 1 : -1))[0];
     if (isVehicleId(last)) {
-      if (this.onVehicleBackoff) this.onVehicleBackoff(last);
+      this.vehicleBackoffRequests.push(last);
     } else {
       const w = this.waitState.get(last), st = this.motion.state(last);
       this.leaveAisleIfOut(last, w.x, w.z, st.trolley);

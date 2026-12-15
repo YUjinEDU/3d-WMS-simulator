@@ -329,7 +329,7 @@ The clause "if the picker has no free way out, the forklift re-plans" is carried
 
 **What the backstop still meets** (default sweep, 5 events in 61 runs). Every event is the same class. A truck is stopped by the motion kernel's strip around a picker that is already standing aside for it, in a refuge or on the clear stretch. The picker's clearance geometry and the truck's stop strip disagree by a few centimetres, for example a truck that has to pivot beside a refuge chosen for a straight pass. In each case one forklift backoff ended the cycle and the run went on.
 
-**Bug found on the way.** `TrafficGrid.reset()` nulled the sim's backoff handler, so until it was fixed a forklift backstop event was counted but did not act. The handler is now set once in the constructor.
+**Bug found on the way.** `TrafficGrid.reset()` nulled the sim's backoff handler, so until it was fixed a forklift backstop event was counted but did not act. The grid now queues the request as plain data (`vehicleBackoffRequests`), and the sim drains it right after detection. A cloned sim therefore holds no closure over the original (the fork oracle's function whitelist is unchanged).
 
 **Tests.**
 - `test_movement` builds the seed 1018 stall state (P2 on open floor north of L:16, still a member; FL2 waiting for the aisle). One detection pass must release the aisle, count one yield and grant FL2 the aisle.

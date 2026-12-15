@@ -528,8 +528,8 @@ console.log("table promotion and seed variation passed");
   console.log("picker yields to forklift: seed 1018 stall state resolved by the picker giving L:16 up; random-tie seed 1018 runs 1800 s without a stall passed");
 }
 
-// Wait-cycle backstop on a forklift: the sim's handler survives reset() and the truck actually backs off
-// (it once counted the event while the handler was null).
+// Wait-cycle backstop on a forklift: a backoff the grid requests reaches the sim and the truck actually backs off
+// (it once counted the event while reset() had nulled the sim's handler).
 {
   const { WarehouseSim, FIXED_DT, buildHeadlessLayout } = require("../src/core/sim");
   const data = require("../data/footwear.json");
@@ -539,8 +539,8 @@ console.log("table promotion and seed variation passed");
     packStationCount: 4, forkliftCount: 2, realism: { enabled: true, seed: 1 } });
   while (!sim.forklifts.some((f) => f.routeTo && f.phase.startsWith("to_"))) sim.step(FIXED_DT);
   const fl = sim.forklifts.find((f) => f.routeTo && f.phase.startsWith("to_"));
-  assert.equal(typeof sim.traffic.onVehicleBackoff, "function", "backstop: the sim's forklift backoff handler is not set after reset()");
-  sim.traffic.onVehicleBackoff(fl.id, []);
+  sim.traffic.vehicleBackoffRequests.push(fl.id);
+  sim.step(FIXED_DT);
   const x = fl.x, z = fl.z;
   sim.step(FIXED_DT);
   assert.equal(fl.blockedReason, "backing off (wait cycle)", `backstop: ${fl.id} did not back off`);
