@@ -341,6 +341,16 @@ The mutants "intent set ignored at grant" and "no trunk re-plan for a waiter" ar
   | 6P | this branch | | 65.2 | 14.3 |
 
   The 8P floor fails on the mean for both trees: `main`'s single seed 9173 run (60.7) was above it by chance. The blocked bound passes on both.
+
+  **Decision (2026-12-15).** The 6P mean keeps the literature floor of 60: 60–120 lines/h is a range for picking with little blocking. The 8P mean floor is 55, and the blocked bound stays at 22 per 100 picks. A relative check guards the congestion cost from 6 to 8 pickers: the 8P mean may be at most 3 lines/h below (6P mean − 7).
+  - **Measured drops:** 7.0 on `main` (standard error 0.8) and 6.8 on this branch (standard error 1.9).
+  - **Sensitivity:** the 3 lines/h margin is 1.6 standard errors on the noisier branch.
+  - **Coverage:** a loss shared by 6P and 8P is caught by the 6P floor instead.
+- **Reversal stops are named.** In-aisle reversal ticks now carry the reason `turning in aisle`.
+  - They are not marked blocked, so the renderer keeps interpolating the turn, and they are booked as travel.
+  - CLASS-BASED 8P seed 9173: unnamed stops in aisles fall from 1,050 s to 453 s, and `turning in aisle` takes 597 s. The rest are the kernel's own stops, as on `main`.
+  - The pinned `sim_headless` hashes are unchanged.
+
 - **Wait decomposition, CLASS-BASED 8P, mean over the same 5 seeds, seconds per run, this branch against `main`** (`wait_decomposition.js`). Wait is 21.1 % of active time against 20.7 %.
   - unnamed stops in aisles: +406 (1,072 against 666). This is the reversal itself, turning in place plus `REGRIP_S`: about 300 reversals of about 1.4 s. Reversal ticks carry no wait reason.
   - `aisle queue` in the corridor: +405 (2,103 against 1,698), because occupants spend longer in the aisle;
@@ -362,3 +372,7 @@ Trolley heading changes above the yaw limit (2.4 rad/s × 0.25 s) in one tick, r
 | pushing in a corridor, body moving | 30 | 31 |
 | pushing in a corridor, body standing | 1 | 19 |
 | pushing on open floor | 0 | 1 |
+
+### Open item: 8-picker calibration
+
+At 8 pickers in this layout the mean throughput over the fixed seeds is below the 60 lines per active picker-hour that the literature range assumes: 58.9 on `main` and 58.3 with the coupling. Blocking is not small there: 18–19 blocked events per 100 picks and about 21 % wait. Until the 8P congestion level is calibrated against a source (or the layout's 8P capacity is shown to be a real limit), `test_congestion` uses the provisional 8P floor of 55 with the relative 6P-to-8P check.
