@@ -32,9 +32,11 @@ try { cad = require("../data/cad_layout.json"); } catch (e) { /* optional */ }
 // trajectories for reasons unrelated to the hook. Checked at that merge: with routeDeviationProb = 0 the KPIs
 // and pick-time distribution with and without the hook are byte-identical (CLASS-BASED 6P seeds 9173 and 1,
 // RANDOM 8P seed 2), so the hook itself is neutral apart from the deviation fix.
+// Re-pinned for task 3a (picking continues during inbound): removing the inbound dispatch pause changes every
+// CLASS-BASED run that receives a truck. Previous pins: 9173 774975ec...b858e, 1 2c3bc244...d072d.
 const PINNED = {
-  9173: "774975ec24eff6e97383fc49dd01a90ae6e124c2fec7b55e096c3234210b858e",
-  1: "2c3bc244e34f38c1bff264f192ec4b55a5c1b72379d34f54bff96dc749bd072d",
+  9173: "efecee9d3299321dbf8b6f5d2d3844f95dd870a8e1ae9dc74099669727785283",
+  1: "449893fba3eba3987b6b345d06cd8c264017446e023cd4570bb4dae435785292",
 };
 
 const layouts = {};
