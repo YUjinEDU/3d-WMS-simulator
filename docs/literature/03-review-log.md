@@ -71,6 +71,9 @@ Q-038 "Predictive congestion externality aware online scheduling for multi-robot
 Q-039 Exa fetch tandfonline Schrotenboer 2017, characters 29000-42993 (pass 2: section 5.2 results)
 Q-040 Exa fetch doi.org/10.1016/j.swevo.2025.102109 (Pan et al. 2025): metadata and reference list only, no abstract
 Q-041 OpenAlex (api.openalex.org) cited-by lists (filter cites:, 2022-2027) for Schrotenboer 2017, Dauod 2018, Bayram 2022, Yu & Wolf 2023, Hahn & Scholz 2017, Street et al. 2020; reference list of Schrotenboer 2017 (17 references in OpenAlex).
+Q-043 curl downloads (pass 2): Barnhart arXiv 2408.16890, Clausen WSC 2013, Liu T-ASE 2021, Smit BNAIC 2023, Henn FEMM 2011/01 (OK); Koreis polimi PDF (403 by curl, read by Exa fetch), Torrealba HAL (HTML). 
+Q-044 Exa search "Yu Wolf Congestion Prediction for Large Fleets of Mobile Robots ... pdf" (no open full text; Amazon Science blog found)
+Q-045 OpenAlex referenced_works for Bayram 2022 and Yu & Wolf 2023; OpenAlex search for DOIs of Street 2024, Li/Ma/Yu 2025, Han 2024, Pan 2025
 Q-042 OpenAlex title/DOI lookups for the classics (C1-C15) and Korea works (K8), as listed in the ledger.
 
 
@@ -232,8 +235,15 @@ Method: for every row whose number a conclusion depends on, I reopened the sourc
 | Begnardi et al. 2023 | EA-GNN improves over 55% and almost 37% on the best heuristic and on Inv-FF | sec. 5.3. Correction below |
 | Mahmoudinazlou et al. 2025 | 98% vs 82% fulfilment (abstract); "420%" in the introduction | lines 24-26 and 86-87. Flagged below |
 | Cals et al. 2021 | Table 7 row 330-5-8-1-1-1: scenario A LST 0.96% vs PPO 0.54%; scenario B LST 0.22% vs PPO 2.68%; PPO vs heuristics "not significant" at 500 (sd 2.89%) | sec. 6, lines 1070-1090 |
-| Koreis & Klumpp 2026 | 490,398 pick events; pick-column blocking beta 0.090 (9.4%), within-aisle blocking beta 0.058 (6.0%); AGV interaction beta -0.035 (3.4% less) | results text via Exa fetch of the open PDF; e^0.090-1 = 9.42%, e^0.058-1 = 5.97%, e^-0.035-1 = -3.44% (recomputed) |
-| Bock et al. 2024; Street et al. 2024; Dauod 2018 Table 2; Clausen 2013 | numbers as in the ledger | not reopened (see 4.3) |
+| Koreis & Klumpp 2026 | 490,398 pick events by 205 pickers; 4 to 6 pickers in the aisle for most observations; pick-column blocking beta 0.090 (9.4%), within-aisle blocking beta 0.058 (6.0%); AGV interaction beta -0.035 (3.4% less) | the betas and 3.4% come from search highlights of the paper's results text (same PDF, polimi repository; curl returned 403). Sections 2.4-4.4 (setting, data cleaning, variables, model) were read through Exa fetch of the same PDF (characters 30000-45998, 56000-67998, 77000-85988). The results tables were not read. Recomputed e^0.090-1 = 9.42%, e^0.058-1 = 5.97%, e^-0.035-1 = -3.44% |
+| Asadi et al. 2025 | after 800 steps throughput with congestion avoidance 76%, "double" the 38% without; predictor input = planned trajectories as Gaussian-smeared occupancy | local text lines 264-272, 363-380, 456-458 |
+| Street et al. 2020 | congestion bands [0,0], [1,3], [4,5], [6,n-1]; baselines = independent robots and a MAPF baseline; success-rate Table 1 | local text lines 188, 454-469, 500-509 |
+| Krnjaic et al. 2024 | Table I pick rates (order-lines/h, mean +- 95% CI): Dematic simulator Large FM 1230.2+-5.1, CTA 1123.9+-4.9, HIAC 1263.9+-5.8 (+2.7% over FM, recomputed), Medium FM 1098.1, HIAC 1206.4; heuristics FM, PDM, CTA described in sec. IV.B | local text lines 318-345, 383-400. Rows for PDM did not survive text extraction |
+| Barnhart et al. 2024 | Table 6 (blind vs TDS-CW, planned and realised throughput) cells 189->137, 183->182, 239->194, 222->218, 287->230, 258->256, 294->243, 278->278; text "17-28% throughput loss against our congestion-aware solution" | local text lines 1481-1509 (PDF downloaded, 45 pages). Row-level check: the cells match my earlier excerpt; the text's wording compares realised with planned, as recomputed in 4.2 item 6 |
+| Clausen et al. 2013 | blocking times -57% (unloaded) and -64% (loaded); double-cycle task dispatch -24.2% unloaded run, total process time only -3.2% | local text lines 324, 351-355 |
+| Liu et al. 2021 | h_j(k) = M_j(k) / (C_j - M_j(k)), used as additional edge cost (sec. III-B, eq. 5) | local text lines 368-383 |
+| Smit et al. 2023 | efficiency improvements "up to 40%" over company method (2,800 pick locations); total picking time -23.6%; workload SD -92%; baseline = company rule-based heuristics | local text lines 51-68 (3-page extended abstract) |
+| Henn, Koch, Waescher FEMM 2011/01 | static (off-line) vs dynamic (on-line) batching defined by the availability of information about customer orders | local text lines 240-243, 1204-1210 |
 
 ### 4.2 Corrected (old -> new)
 
@@ -259,8 +269,11 @@ Method: for every row whose number a conclusion depends on, I reopened the sourc
 - Pan et al. 2025 (Swarm Evol. Comput.): title and reference list only.
 - Boysen & de Koster 2024: search highlights only; I did not open the full text.
 - Giannikas et al. 2017, Henn et al. 2012: literature-section excerpts only.
-- Koreis & Klumpp 2026: the 2.1% figure; the rest of the results section.
-- Bock et al. 2024, Street et al. 2024, Clausen 2013, Hong 2015, Torrealba-Gonzalez et al.: numbers come from search excerpts; PDFs not downloaded.
+- Koreis & Klumpp 2026: the 2.1% figure (read up to sec. 4.4; the results tables were not reached) and how the paper's two statements about AGVs (dedicated aisles; same aisles as pickers) fit together.
+- Yu & Wolf 2023: no open full text found (Amazon Science page and blog only); baseline and inputs from the abstract and the authors' blog.
+- Torrealba-Gonzalez et al. 2024: HAL download returned an HTML page, not the PDF.
+- Bock et al. 2024 and Street et al. 2024: not reopened in pass 2; numbers rest on search excerpts.
+- Hong 2015 (IEMS) and Kłodawski 2018: numbers come from search excerpts; PDFs not downloaded.
 - Parikh & Meller 2009/2010 and Gue et al. 2006: existence and titles confirmed via the reference list of Pan et al. 2025 (DOIs 10.1080/07408170802108518, 10.1080/07408170903171043, 10.1080/07408170600809341); contents not read.
 - Heath, Ciarallo, Hill 2013: known only as cited by Elbert et al. (cited as IJAMT 2013; doi given in Elbert not verified); not used.
 - Petersen 1997 routing evaluation: not found by OpenAlex title search; not used.
@@ -269,7 +282,7 @@ Method: for every row whose number a conclusion depends on, I reopened the sourc
 
 ### 4.4 Upgrades from [abstract only]
 
-Reachable full texts upgraded in pass 2: Koreis & Klumpp 2026 (open PDF), Hong et al. 2014 WSC (local text of the 3-page extended abstract). Others stayed [abstract only] because the full text was not reachable (4.3). Counts are in section S.
+Open copies tried in pass 2 and read (grep of the numbers, see 4.1): Hong et al. 2014 WSC (3-page extended abstract), Barnhart et al. 2024 (arXiv), Clausen et al. 2013 (WSC), Liu et al. 2021 (author site), Smit et al. 2023 (BNAIC, 3 pages), Henn et al. FEMM 2011/01, Koreis & Klumpp 2026 (partly). Tried and failed: Koreis by curl (403; used Exa fetch), Torrealba-Gonzalez (HAL returned HTML), Yu & Wolf (no open copy found), Bayram, Dauod, Gabellini, Vanheusden (403/503). Not tried: Hong 2015, Kłodawski 2018 (publisher pages). Counts are in section S.
 
 ## 5. Pass 3: cold review (2026-12-15)
 
@@ -284,6 +297,13 @@ Nearest five (chosen by: same decision structure, same actors, same information,
 4. Yu & Wolf 2023: 25 citations. Mostly lifelong MAPF (IJCAI 2024, AAAI 2025, SoCS), plus Asadi 2025 (GECCO), "Accurate Time-to-Target Forecasting for AMRs" (IEEE Access 2025), a congestion-aware MAPF with graph fusion (IJCNN 2026). All robots.
 5. Street et al. 2020: 19 citations. Citing papers: robot task allocation (JAIR 2024), congestion-aware DRL (RA-L 2025), a predictive congestion-externality scheduling preprint (Research Square 2026, robots, simulated rollouts as estimator, compares to a learned assignment policy under the same task streams [abstract only]).
 Dauod 2018 is cited by 2 works in OpenAlex; none after 2022.
+
+Reference lists (the other three nearest papers):
+- Bayram et al. 2022: 51 references in OpenAlex: robust optimisation, column generation, order batching classics (Gademann & van de Velde 2005 family, Henn & Waescher 2012, Matusiak 2017) and prescriptive analytics ("From predictive to prescriptive analytics", "Optimization of tree ensembles", "On-time last-mile delivery: order assignment with travel-time predictors"). No picker blocking or aisle congestion paper. This shows where its learned predictor comes from (prescriptive analytics), not a blocking model.
+- Yu & Wolf 2023: 21 references: ConvLSTM, traffic prediction, MAPF and lifelong MAPF. No human-picker paper.
+- Hahn & Scholz 2017: reference list read in the local text (lines 1144-1198): Chen et al. 2013, 2016; Gue et al. 2006; Hong, Johnson, Peters 2010; Pan & Shih 2008; Pan & Wu 2012 (COR, "Throughput analysis for order picking system with multiple pickers and aisle congestion considerations"); Parikh & Meller 2009, 2010. New leads not yet read: Pan & Wu 2012, Hong et al. 2010.
+- Street et al. 2020: reference list scanned for congestion, human, picker and learning terms: only robot and multi-human collision avoidance items; no order-picking paper.
+- Schrotenboer 2017: 17 references (see above).
 
 ### 5.2 New searches and what they returned
 
@@ -322,10 +342,10 @@ Dauod 2018 is cited by 2 works in OpenAlex; none after 2022.
 5. Street, Lacerda, Muhlig, Hawes 2020, AAMAS: analytic projection of all plans (probabilistic reservation table) for each agent's plan choice (robots) [full text read].
 Runners-up: Dauod et al. 2018, Asadi et al. 2025, Pan et al. 2025.
 
-**Counts after pass 2 (table rows, classified by the mark in the last cell).**
-- `02-evidence-review.md`: 21 rows [full text read], 46 rows [abstract only]; the secondary mark appears inside rows and text (for example Huber citing Gue 2006) but no row is classified as secondary only.
-- `01-field-orientation.md`: 4 rows [full text read], 25 rows [abstract only], plus 6 rows that carry several marks in different cells (venue-ranking sources).
-- Upgraded from abstract-only in pass 2: Koreis & Klumpp 2026, Hong et al. 2014 WSC.
+**Counts after pass 2 (table rows, classified by the first mark in the last cell).**
+- `02-evidence-review.md`: 26 rows [full text read], 39 rows [abstract only], 2 rows [secondary]. Some rows also carry a second mark inside other cells (for example Huber citing Gue 2006 [secondary]).
+- `01-field-orientation.md`: 4 rows [full text read], 25 rows [abstract only], 1 rows [secondary]; a few venue rows carry several marks in different cells.
+- Upgraded from abstract-only during pass 2 (numbers grepped in the downloaded text): Hong et al. 2014 WSC, Barnhart et al. 2024, Clausen et al. 2013, Liu et al. 2021, Smit et al. 2023, Henn et al. 2011/01, Koreis & Klumpp 2026 (partly). Downgraded: RWARE and POGEMA statements in Part A (search highlights only), Giannikas 2017 (excerpt only), Kurly 2025 (press release only).
 
 **What changed in pass 3.** No verdict flipped. Claim 2 now lists an analytic information-design paper (POM 2025) and an AMR handover paper (2026) as nearest, Q1 gained a real-data full-text row (Koreis, 6.0-9.4 percent longer pick events in a 3.85 m aisle with trucks and AGVs), Q3 gained the Kurly row and a correction (Begnardi's Inv-FF is an ablation, not a rule), Q2 gained Pan 2025 and Chen 2013, and unsupported statements in Part A were removed. See section 5.3.
 

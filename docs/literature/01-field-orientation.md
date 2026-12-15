@@ -76,7 +76,7 @@
 | IEEE CASE | ERA B, Qualis B1 [secondary: conferencelists.com] (ICORE 목록에는 못 찾음) | 자동화 |
 | ICRA, IROS, RA-L | 순위는 찾지 않음 | 로봇. Yu & Wolf 2023(ICRA), Li, Ma, Yu 2025(RA-L)가 여기에 실림 |
 
-**NeurIPS/ICML/ICLR에서의 창고 연구.** 로봇 창고 환경이 벤치마크로 쓰인다. RWARE(Papoudakis et al. 2021, NeurIPS Datasets & Benchmarks; MIT 라이선스로 코드 공개; 로봇이 선반을 작업대로 나르는 격자 환경, 에이전트 2~4개, 관측은 3×3) [full text read: 논문 PDF의 환경 설명 절]. POGEMA(Skrynnik et al. 2025, ICLR)는 MAPF와 lifelong MAPF 학습·평가 도구로 "Warehouse" 지도 유형을 포함하며 RWARE는 절차 생성 시나리오를 지원하지 않는다고 평가한다 [full text read: 논문 PDF의 환경 비교 절]. 사람 피커의 통로 blocking을 모형에 넣은 NeurIPS/ICML/ICLR 논문은 찾지 못했다.
+**NeurIPS/ICML/ICLR에서의 창고 연구.** 로봇 창고 환경이 벤치마크로 쓰인다. RWARE(Papoudakis et al. 2021, NeurIPS Datasets & Benchmarks; MIT 라이선스로 코드 공개; 로봇이 선반을 작업대로 나르는 격자 환경, 에이전트 2~4개, 관측은 3×3) [abstract only] (검색 발췌로 본 논문 본문 문장). POGEMA(Skrynnik et al. 2025, ICLR)는 MAPF와 lifelong MAPF 학습·평가 도구로 "Warehouse" 지도 유형을 포함하며 RWARE는 절차 생성 시나리오를 지원하지 않는다고 평가한다 [abstract only] (검색 발췌로 본 논문 본문 문장). 사람 피커의 통로 blocking을 모형에 넣은 NeurIPS/ICML/ICLR 논문은 찾지 못했다.
 
 ### 2.3 가장 가까운 논문들은 어디에 실렸나
 
@@ -173,8 +173,9 @@
 | 로봇과 사람이 섞인 fulfilment | Winkelhaus et al. 2022 CAIE (hybrid 시뮬레이션); Street et al. 2024 (사람+AGV 혼잡 시뮬레이터, 수동 대비 처리량 증가가 혼잡 모형에 따라 105%에서 3%로 줄어듦); Koreis & Klumpp 2026 (AGV 보조와 blocking); Boysen & de Koster 2024 (AMR 혼잡이 미래 과제); Sangani & Nof 2026 (AMR–피커 handover) | [abstract only], Koreis만 [full text read] |
 | 배치·경로·순서의 통합 | van Gils et al. 2018; Torrealba-Gonzalez et al. 2024 (혼잡 포함 JOBPRP); Pan et al. 2025 (좁은 통로 동적 배치+경로, 혼잡 고려); Scholz et al. 2017 | [abstract only] |
 | 사람 요인 | Grosse 2015·2017; De Lombaert 2022; Boysen & de Koster 2024(개인별 성과 데이터의 윤리·법적 한계를 경고); Gabellini 2024 (학습·피로) | [abstract only] |
-| 학습 방법 | DRL batching(Cals 2021, Beeks 2022 ICAPS), DRL routing(Mahmoudinazlou 2025), GNN(Begnardi 2023), 예측기(Bayram 2022, Gabellini 2024, Kurly 2025), 로봇 혼잡 예측(Yu & Wolf 2023) | `02` 표 3 |
-| digital twin | Kauke, Galka, Fottner 2021 HICSS (order picking 운영 의사결정 지원); Bélanger et al. 2023 Procedia CS (창고 digital twin 리뷰); Ashrafian & Pedersen 2023 IFAC-PapersOnLine; Guerrazzi et al. 2024 FSMJ (SBS/RS); Sipasseuth & Kuhl 2025 WSC (pick-to-light 실험실 사례); Legato et al. 2025 *Simulation Modelling Practice and Theory* (도매 DC 수동 order picking) | [abstract only] (제목·초록·참고문헌 목록) |
+| 학습 방법 | DRL batching(Cals 2021, Beeks et al. 2022 ICAPS, [doi](https://doi.org/10.1609/icaps.v32i1.19829)), DRL routing(Mahmoudinazlou 2025), GNN(Begnardi 2023), 예측기(Bayram 2022, Gabellini 2024, Kurly 2025), 로봇 혼잡 예측(Yu & Wolf 2023) | `02` 표 3 |
+| digital twin | Ashrafian & Pedersen 2023 IFAC-PapersOnLine ([doi](https://doi.org/10.1016/j.ifacol.2023.10.808), 대형 자동 order picking 시스템의 digital twin 사례); Guerrazzi et al. 2024 FSMJ ([doi](https://doi.org/10.1007/s10696-024-09554-w), SBS/RS); Sipasseuth & Kuhl 2025 WSC ([link](https://doi.org/10.5555/3712729.3712992), pick-to-light 실험실 사례); Legato et al. 2025 *Simulation Modelling Practice and Theory* ([doi](https://doi.org/10.1016/j.simpat.2025.103246), 도매 DC 수동 order picking, 제목·주제만 봄) | [abstract only] |
+| (digital twin, 2차) | Kauke, Galka, Fottner 2021, HICSS, [doi](https://doi.org/10.24251/hicss.2021.200) (order picking 운영 의사결정 지원); Bélanger, Pellerin, Lamouri 2023, Procedia CS 219, [doi](https://doi.org/10.1016/j.procs.2023.01.302) (창고 digital twin 문헌 리뷰) | [secondary: cited by Sipasseuth & Kuhl 2025, Legato et al. 2025] |
 
 **학습 방법이 어떻게 받아들여지나.** [의견: 근거 — 아래 두 관찰] (1) OR 쪽 최신 리뷰(Boysen & de Koster 2024)가 읽은 발췌 안에서 학습 방법을 방법론 흐름으로 따로 다루지 않았다. (2) 학습 논문의 비교 대상이 대부분 단순 규칙이거나 예측 없음이다(`02` 표 3). 그래서 OR 쪽 독자는 "학습이 왜 규칙이나 해석 모형보다 나은가"를 같은 정보 조건에서 보이라고 요구할 가능성이 크다. 이 의견은 내가 읽은 범위에 한정된 것이며, OR 학계 전체의 평가가 아니다.
 
