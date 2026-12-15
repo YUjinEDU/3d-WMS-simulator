@@ -127,6 +127,12 @@ const suites = {
   test_inbound_concurrent: [
     [sim,"const limit = this.stepping ? 1 : this.pickerCount;","if ((this.inboundTruck.state !== \"away\" && this.inboundTruck.urgentFace) || this.stagingPallets.some((p) => p.isFaceOnly && p.status !== \"done\")) return; const limit = this.stepping ? 1 : this.pickerCount;"],
   ],
+  // Coupling mode (step 2.5b-1, option D): a reversal must toggle the mode, and the trolley heading in an aisle
+  // must stay the aisle axis (not the body heading), or the audit's coupling gate fails.
+  audit_trolley_collisions: [
+    [routeStep,"state.tmode = r.to;","void 0;"],
+    ["sim/movement/rackClearance","th = side > 0 ? 0 : Math.PI;","th = heading;"],
+  ],
   sim_headless: [
     [sim,"completedTrips: this.completedTrips","completedTrips: 0"],
     [sim,"const linesPerHourPerPicker = +","const linesPerHourPerPicker = 0 * +"],
@@ -135,7 +141,8 @@ const suites = {
 // A timed-out run throws (it is never counted as a kill). 300 s leaves room for test_congestion (about 70 s
 // alone) when other work shares the CPU; override with MUTATION_TIMEOUT_MS.
 const RUN_TIMEOUT_MS = Number(process.env.MUTATION_TIMEOUT_MS) || 300000;
-const suiteArgs = { test_unit_conservation: ["--quick"], test_liveness: ["--quick"] }; // keep the control run short
+const suiteArgs = { test_unit_conservation: ["--quick"], test_liveness: ["--quick"],
+  audit_trolley_collisions: ["--gate", "--hours", "0.5"] }; // keep the control run short
 const tmp = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "warehouse-"));
 function run(name, id) {
   const r = spawnSync(process.execPath, ["scripts/" + name + ".js", ...(suiteArgs[name] || [])], {cwd:tmp,encoding:"utf8",timeout:RUN_TIMEOUT_MS});
