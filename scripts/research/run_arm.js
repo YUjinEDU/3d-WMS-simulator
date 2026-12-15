@@ -110,6 +110,13 @@ function armParams(cfg) {
 // The fitted control inputs (static table, donor bank; scripts/research/fit_controls.js) must come from the CURRENT
 // fit role (its seeds and tape blocks, scripts/research/study1_registry.js). A study run (a registered unit) refuses
 // a stale fit; other runs (mechanics tests on legacy seeds) proceed and record the input as stale.
+// The forced back-off count, read from whichever KPI path the movement task exposes; null when absent.
+function forcedBackoffsOf(kpis) {
+  const v = [kpis && kpis.forcedBackoffs, kpis && kpis.traffic && kpis.traffic.forcedBackoffs, kpis && kpis.movement && kpis.movement.forcedBackoffs]
+    .find((x) => x != null);
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+
 function fitStale(obj, cfg, file) {
   const reg = require("./study1_registry");
   const f = (obj && obj.fittedOn) || {};
@@ -336,9 +343,10 @@ function runArm(cfgIn, hooks = {}) {
       short: { short: k.short, unslotted: k.shortUnslotted, noPickFace: k.shortNoPickFace, waitingReplenish: k.shortWaitingReplenish, stockout: k.shortStockout } };
   };
   const counters = () => {
-    const k = sim.trueInventory.kpi, m = sim.wms.metrics;
+    const k = sim.trueInventory.kpi, m = sim.wms.metrics, kp = sim.getKpis();
     return { t: sim.simTime, picked: k.picked, short: k.short, replenishments: k.replenishments, ordersShipped: m.ordersShipped,
-      completedTrips: sim.completedTrips, waitTime: sim.traffic.getFleetSummary().waitTime, closure: sim.getKpis().unitLedger.closure };
+      completedTrips: sim.completedTrips, waitTime: sim.traffic.getFleetSummary().waitTime, closure: kp.unitLedger.closure,
+      forcedBackoffs: forcedBackoffsOf(kp) };
   };
   const waitSnap = () => {
     if (!logger) return null;
@@ -402,6 +410,9 @@ function runArm(cfgIn, hooks = {}) {
     tuning: tuneInfo,
     primary: { linesPerPickerShiftHour: d("picked") / (cfg.pickers * windowH), linesInWindow: d("picked"), windowHours: windowH },
     secondary: {
+      // Forced back-offs (a movement KPI being added on main): whole-run count and the count in the window; null while
+      // the simulator does not report it.
+      forcedBackoffs: { total: end.forcedBackoffs, inWindow: end.forcedBackoffs == null || atWarm.forcedBackoffs == null ? null : end.forcedBackoffs - atWarm.forcedBackoffs },
       waitSecByKind: logger ? sub(waitEnd, waitWarm) : null,
       waitSecByBlocker: { pickerByPicker: tallyEnd.pickerBlockedByPicker - tallyWarm.pickerBlockedByPicker,
         packingQueue: tallyEnd.pickerBlockedByPickerPackingQueue - tallyWarm.pickerBlockedByPickerPackingQueue,
@@ -492,7 +503,7 @@ function loadRuns(dir) {
   return fs.readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => readJson(path.join(dir, f)));
 }
 
-module.exports = { runArm, runMatrix, loadRuns, outName, DEFAULTS, REFERENCE, codeHash, buildArmPolicy, armParams, tuningFor, report, kmQuantile };
+module.exports = { runFailure, forcedBackoffsOf, runArm, runMatrix, loadRuns, outName, DEFAULTS, REFERENCE, codeHash, buildArmPolicy, armParams, tuningFor, report, kmQuantile };
 
 
 // ------------------------------------------------------------------------------------------------ report
@@ -562,6 +573,18 @@ function stallSummary(r) {
   };
   return { xy: one(S.xy), watch: one(S.watch), g1: S.g1 ? { at: S.g1.at, recoveredAt: S.g1.recoveredAt } : null };
 }
+// The frozen failure rule (docs/experiment-design.md section 10 and 10a item 10): a run fails when movementWatch's
+// global gridlock G1 is not recovered, or a picker's movementWatch stall is still open (censored) at the run end. The
+// run stays in the analysis with its measured throughput. xy (position-detector) episodes censored at the end are
+// counted beside it as long waits, not failures (proposed in docs/study1-harness2a.md section 5, not frozen).
+// Returns null when the record has no stall probes (it cannot be classified).
+function runFailure(r) {
+  const S = r.stalls; if (!S) return null;
+  const openPicker = (eps) => (eps || []).filter((x) => /^P/.test(x.agent) && x.end == null).length;
+  const g1Unrecovered = !!(S.g1 && S.g1.recoveredAt == null);
+  const watchCensored = openPicker(S.watch);
+  return { failed: g1Unrecovered || watchCensored > 0, g1Unrecovered, watchPickerCensored: watchCensored, xyPickerCensored: openPicker(S.xy) };
+}
 function clockSummary(runs) {
   // runs: records of one arm. Rows: entries matched to plan visits. delta = wantT - planned (nominal, wait-free).
   const rows = runs.flatMap((r) => (r.clock || []).map((c) => ({ ...c, offset: r.cfg.clockOffsetSec || 0 }))).filter((c) => !c.unload);
@@ -597,7 +620,7 @@ function report(dir) {
     const [lo, hi] = ci(d);
     return { mean: mean(d), lo, hi, sd: sdOf(d), base: mean(vb) };
   };
-  const out = { dir: path.relative(REPO, dir), seeds, arms, n: runs.length, primary: {}, contrasts: {}, endpoints: {}, clock: {}, stalls: {} };
+  const out = { dir: path.relative(REPO, dir), seeds, arms, n: runs.length, primary: {}, contrasts: {}, endpoints: {}, clock: {}, stalls: {}, failures: {}, forcedBackoffs: {} };
   for (const a of arms) out.primary[a] = { mean: complete(a) ? mean(sums[a].map((x) => x.y)) : null, vsF0: a === "F0" ? null : contrast(a, "F0") };
   const C = [];
   for (const m of ["M1f", "M2f"]) C.push([`${m}-L1E`, `${m}-L1`, "completion only"], [`${m}-L1S`, `${m}-L1`, "scans only"], [`${m}-L2`, `${m}-L1E`, "scans given completion"],
@@ -666,6 +689,32 @@ function report(dir) {
       seedsWithEpisode: per.filter((x) => x[det] && x[det].episodes).length, maxSec: Math.max(0, ...per.map((x) => (x[det] ? x[det].maxSec : 0))),
       distinctAgentsSum: tot(det, "distinctAgents") }])), g1Seeds: per.filter((x) => x.g1).map((x) => ({ seed: x.seed, at: x.g1.at, recoveredAt: x.g1.recoveredAt })) };
   }
+  // Failed runs per arm (frozen rule, runFailure) with a paired comparison against F0 on the seeds both ran:
+  // the mean paired difference of the failure indicator with its bootstrap interval, and the discordant pairs.
+  const fails = Object.fromEntries(arms.map((a) => [a, get(a).map((r) => (r ? runFailure(r) : null))]));
+  for (const a of arms) {
+    const v = fails[a];
+    const known = v.filter(Boolean);
+    const row = { runs: v.filter((x, i) => get(a)[i]).length, unclassified: v.filter((x, i) => get(a)[i] && !x).length,
+      failed: known.filter((x) => x.failed).length, g1Unrecovered: known.filter((x) => x.g1Unrecovered).length,
+      watchPickerCensoredRuns: known.filter((x) => x.watchPickerCensored > 0).length, xyPickerCensoredRuns: known.filter((x) => x.xyPickerCensored > 0).length,
+      failedSeeds: seeds.filter((s, i) => v[i] && v[i].failed), vsF0: null };
+    if (a !== "F0" && fails.F0 && v.every(Boolean) && fails.F0.every(Boolean)) {
+      const d = v.map((x, i) => (x.failed ? 1 : 0) - (fails.F0[i].failed ? 1 : 0));
+      const [lo, hi] = ci(d);
+      row.vsF0 = { mean: mean(d), lo, hi, armOnly: d.filter((x) => x === 1).length, f0Only: d.filter((x) => x === -1).length };
+    }
+    out.failures[a] = row;
+  }
+  // Forced back-offs per run (secondary.forcedBackoffs; null while the simulator does not report the counter).
+  for (const a of arms) {
+    const rs = get(a).filter(Boolean);
+    const w = rs.map((r) => (r.secondary && r.secondary.forcedBackoffs ? r.secondary.forcedBackoffs.inWindow : null));
+    const t = rs.map((r) => (r.secondary && r.secondary.forcedBackoffs ? r.secondary.forcedBackoffs.total : null));
+    const ok = w.filter((x) => x != null);
+    out.forcedBackoffs[a] = { runs: rs.length, reported: ok.length, inWindowMean: ok.length ? mean(ok) : null, inWindowMax: ok.length ? Math.max(...ok) : null,
+      totalMean: t.some((x) => x != null) ? mean(t.filter((x) => x != null)) : null, perSeed: rs.map((r, i) => ({ seed: r.cfg.seed, inWindow: w[i], total: t[i] })) };
+  }
   return out;
 }
 function printReport(o) {
@@ -685,6 +734,11 @@ function printReport(o) {
   for (const a of o.arms) for (const det of ["xy", "watch"]) {
     const t = o.stalls[a].total[det];
     console.log(`| ${a} | ${det} | ${t.episodes} (${t.pickerEpisodes}) | ${t.seedsWithEpisode} | ${t.distinctAgentsSum} | ${f(t.atRiskSec, 0)} | ${f(t.maxSec, 0)} | ${t.recovered} / ${t.censored} | ${t.blockerPicker} / ${t.blockerForklift} / ${t.blockerNone} | ${t.blockerProgressed} | ${det === "watch" ? o.stalls[a].g1Seeds.map((g) => `${g.seed}@${f(g.at, 0)}${g.recoveredAt == null ? " unrecovered" : ""}`).join(", ") || "none" : ""} |`);
+  }
+  console.log("\n| Arm | runs | failed (frozen rule) | unrecovered G1 | watch picker stall open at end | xy picker episode open at end (long wait) | failed minus F0 [95% CI] (arm only / F0 only) | forced back-offs in window, mean (max; runs reporting) |\n|---|---|---|---|---|---|---|---|");
+  for (const a of o.arms) {
+    const F = o.failures[a], B = o.forcedBackoffs[a];
+    console.log(`| ${a} | ${F.runs}${F.unclassified ? ` (${F.unclassified} without probes)` : ""} | ${F.failed}${F.failedSeeds.length ? ` (${F.failedSeeds.join(", ")})` : ""} | ${F.g1Unrecovered} | ${F.watchPickerCensoredRuns} | ${F.xyPickerCensoredRuns} | ${F.vsF0 ? `${c(F.vsF0, 3)} (${F.vsF0.armOnly} / ${F.vsF0.f0Only})` : "-"} | ${B.reported ? `${f(B.inWindowMean, 1)} (${f(B.inWindowMax, 0)}; ${B.reported}/${B.runs})` : `null (0/${B.runs})`} |`);
   }
   const EK = ["linesReleased", "shortAtRelease_short", "shortAtRelease_unslotted", "shortAtRelease_waitingReplenish", "shortAtRelease_stockout", "shortsNotAtRelease", "physicalPicks", "confirmed", "packedUnits", "shippedUnits",
     "wipLinesStart", "wipLinesEnd", "wipUnitsEnd", "tripsCensored", "tripLeadMedian", "tripLeadP90", "replenRequests", "replenCensored", "replenLeadMedian", "replenLeadP90"];

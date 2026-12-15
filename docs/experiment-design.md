@@ -235,10 +235,11 @@ verified room is reported next to the main result.
 - **Estimand.** The primary estimand is the mean paired difference between arms **over the fixed test panel**
   (the 10 test blocks), averaged over the simulator's stochastic runs. Blocks are not claimed to be a random
   sample of demand days. Its interval (section 10a, item 5) keeps every test block and resamples seeds within
-  blocks. A demand-population statement is secondary: it uses the two-stage bootstrap (blocks, then seeds;
-  section 10a, item 6) and rests on 10 clusters. Choosing the panel estimand as primary is a design decision
-  for the study owner to confirm; on the development pilot it is the difference between Holm p 0.047 (panel)
-  and 0.097 (two-stage) for M2 - F0.
+  blocks. The two-stage bootstrap (blocks, then seeds; section 10a, item 6) is reported beside it as a
+  sensitivity analysis, never as primary: 46 test days (10 clusters) cannot support a demand-day population
+  claim at a 2% effect. Provisional decision of the coordinator, to be confirmed by the study owner, made after
+  seeing both p values on development data (M2 - F0: Holm p 0.047 panel, 0.097 two-stage) and before any test
+  data was opened.
 - **What the days support.** 106 training days give 25 blocks, 26 validation days give 5 and 46 test days
   give 10. Five validation blocks are thin for selection (a block-to-block spread of the tuning score cannot be
   estimated well), and ten test clusters bound how precisely a between-block component can be estimated:
@@ -310,7 +311,12 @@ after a test run is opened makes the study exploratory.
    52.1 and 54.8 lines per picker-hour in the first two bins and 61-63 from 30 min on, and the family's
    estimates move by at most 0.15 when the warm-up goes to 40 min.
 4. **Estimand.** Primary: the mean paired difference over the fixed test panel, over the simulator's
-   stochastic runs (section 9a). Secondary: the same contrasts read as a demand-block population quantity.
+   stochastic runs conditional on that demand panel (section 9a). The two-stage block bootstrap (item 6) is
+   reported beside it as a **sensitivity analysis, never as primary**. Reason: 46 test days (10 blocks) cannot
+   support a claim about a population of demand days at a 2% effect (item 7: power 0.16-0.65 for 2% at
+   10 x 20). This is a provisional decision of the coordinator, to be confirmed by the study owner. **It was
+   made after seeing both p values on development data** (development pilot, M2 - F0: Holm p 0.047 panel,
+   0.097 two-stage) **and before any test data was opened.**
 5. **Primary family and test.** Contrasts M2 - F0, M3 - F0, M3 - M2. For each, the paired difference per unit,
    estimated as the mean over blocks of block means. Uncertainty from a stratified bootstrap (every test block
    kept, seeds resampled with replacement within each block, one index draw shared by the three contrasts,
@@ -321,8 +327,9 @@ after a test run is opened makes the study exploratory.
    Implementation: `scripts/research/analysis.js` (`bootstrap` with `fixedBlocks: true`, `family`, `holm`),
    unit-tested in `scripts/test_study_analysis.js` (coverage 95.7% of the panel estimand at 10 x 20 with a
    planted tape effect).
-6. **Secondary uncertainty.** The same family with the two-stage bootstrap (blocks with replacement, then
-   seeds within block); intervals and Holm p values reported as the population reading. Its coverage at 10 x 20
+6. **Sensitivity analysis (not primary).** The same family with the two-stage bootstrap (blocks with
+   replacement, then seeds within block); intervals and Holm p values reported beside the primary as the
+   demand-population reading. It never replaces the primary decision, whichever way it points. Its coverage at 10 x 20
    is 95.7% with a planted tape-by-arm effect and 99.5% without one (conservative).
 7. **Practical effect and power.** The smallest effect of interest is 2% of F0's development mean
    (0.02 x 54.84 = 1.10 lines per picker shift-hour). Development pilot, paired-difference SD within a block
@@ -338,14 +345,34 @@ after a test run is opened makes the study exploratory.
    at 20 seeds, in which case seeds per block are increased before the test is opened.
 8. **Equivalence.** No claim that two arms are the same is made from a non-rejection. Any such claim needs a
    margin stated before the test run; none is stated, so none is made.
-9. **Guardrails.** As section 10: shorts, replenishment lead time and orders shipped, against F0, flagged
-   beyond 2%, each with its paired panel interval. [PLACEHOLDER: the guardrail failure rule (what a flag does
-   to a confirmed throughput difference) comes from the study-harness part 2A worker; not available when this
-   was written.]
-10. **Liveness failures.** [PLACEHOLDER: the liveness failure rule (detector, threshold, what an arm-specific
-   stall or collapse does to a unit and to the arm) comes from the part 2A worker; not available when this was
-   written. Fixed here only: no run is dropped after its result is seen, and a collapse is never removed post
-   hoc from one arm.]
+9. **Guardrails.** As section 10: shorts, replenishment lead time and orders shipped, each as a paired
+   difference against F0 with its panel interval (the item 5 bootstrap, marginal). An arm is flagged on an
+   endpoint when the point estimate moves it by more than 2% of F0's mean in the harmful direction (more
+   shorts, longer replenishment lead time, fewer orders shipped). Shorts are judged on the **common waves**,
+   the waves both arms released (same tape index, `run_arm.js --report`, cohorts); shorts on the waves only one
+   arm released are reported beside them and do not flag on their own, since they follow from releasing more
+   demand (`docs/study1-harness2a.md` section 6: the pilot's M2-L2 +10.7% flag compared different cohorts;
+   on common waves it is -1.1 [-3.3, 0.8]). Replenishment lead time is the Kaplan-Meier median with requests
+   open at the window end censored. A flag does not change the Holm decision on throughput: a confirmed
+   throughput difference with a flag is reported as confirmed **together with** the flag and its interval, in
+   the same sentence, and never as an unqualified improvement.
+10. **Liveness failures.** The rule frozen by study-harness part 2A (`docs/study1-harness2a.md` section 5,
+   section 10 above). Both stall detectors run on every confirmatory run: the position detector (an active
+   picker in a motion phase that does not move for 600 s) and `scripts/lib/movementWatch.js` (no route
+   progress for 600 s, supported long-occupancy waits exempt, global gridlock G1). A run is a **failed run**
+   when its G1 is not recovered by the run end, or when a picker's movementWatch stall is still open
+   (censored) at the run end, which is the window end. A failed run stays in the analysis with its measured
+   throughput: it is never dropped, never imputed and never rerun (item 12 covers crashes, not failures).
+   Reported per arm next to the primary result: the number of failed runs and their units, unrecovered G1s,
+   open picker stalls, and a paired comparison against F0 (mean paired difference of the failure indicator
+   with its interval, and the units where only the arm or only F0 failed); per arm and seed, both detectors'
+   episodes with blocker, blocker progress, recovery and censoring. An arm-specific collapse is a result, not
+   a reason to remove the arm or its units. Position-detector episodes open at the end are reported as long
+   waits, not failures (proposed in 2A on two F0 seeds; not frozen, so they are reported beside the failure
+   count and never counted into it). Also reported per arm: the count of **forced back-offs** per run in the
+   window (`secondary.forcedBackoffs`, read from the simulator's KPIs; null while the simulator does not yet
+   report it). Implementation: `run_arm.js` (`runFailure`, `report`), unit-tested in
+   `scripts/test_study_analysis.js`.
 11. **Block exhaustion.** A run must stay inside its tape block. The rerun of the development pilot on the
    final simulator records the waves released by the fastest arm and by no-conflict F0; if the maximum plus the
    2-wave lookahead exceeds the smallest block (201 waves), `BLOCK_MIN_WAVES` is raised and the blocks are

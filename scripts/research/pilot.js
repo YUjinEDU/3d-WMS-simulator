@@ -24,7 +24,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { runMatrix, codeHash } = require("./run_arm");
+const { runMatrix, codeHash, runFailure } = require("./run_arm");
 const { ROLES, TAPE_DAYS, assertRole } = require("./study1_registry");
 const prov = require("./provenance");
 const A = require("./analysis");
@@ -117,6 +117,12 @@ function analyse(seeds) {
         shorts: sec((r) => r.secondary.shorts), replenishments: sec((r) => r.secondary.replenishments), ordersShipped: sec((r) => r.secondary.ordersShipped),
         wipStart: sec((r) => r.secondary.wip.start.lines), wipEnd: sec((r) => r.secondary.wip.end.lines),
         livenessFindings: rs.reduce((n, r) => n + r.secondary.liveness.findings.length, 0), maxStuckSec: Math.max(...rs.map((r) => r.secondary.liveness.maxStuckSec)),
+        // design 10a item 10: failed runs under the frozen rule (kept in the analysis), null = record without probes
+        failedRuns: rs.filter((r) => { const x = runFailure(r); return x && x.failed; }).length, unclassifiedRuns: rs.filter((r) => !runFailure(r)).length,
+        failedUnits: rs.filter((r) => { const x = runFailure(r); return x && x.failed; }).map((r) => `${r.cfg.tape}/s${r.cfg.seed}`),
+        // forced back-offs in the window per run; null while the simulator does not report the counter
+        forcedBackoffsPerRun: rs.some((r) => r.secondary.forcedBackoffs && r.secondary.forcedBackoffs.inWindow != null)
+          ? mean(rs.map((r) => r.secondary.forcedBackoffs && r.secondary.forcedBackoffs.inWindow).filter((x) => x != null)) : null,
         closureNonZeroRuns: rs.filter((r) => r.secondary.unitLedger.closureEnd !== 0 || r.secondary.unitLedger.closureMaxAbsAtBins !== 0).length,
         waitSecByKind: (() => { const o = {}; for (const r of rs) for (const [k, v] of Object.entries(r.secondary.waitSecByKind || {})) o[k] = (o[k] || 0) + v / rs.length; return o; })(),
       },
@@ -248,12 +254,12 @@ function report(o) {
   for (const [arm, c] of Object.entries(o.noConflict.arms)) L.push(`| ${arm} | ${f(c.mean)} | [${f(c.lo)}, ${f(c.hi)}] | ${f(c.sd)} |`);
   const d = o.diversity;
   L.push(`\ncandidate diversity (F0, ${d.dispatches} dispatches after warm-up): one candidate ${pct(d.oneCandidate)}, ties only ${pct(d.tiesOnly)}, strictly longer options ${pct(d.strictlyLongerOptions)}; mean ${f(d.meanCandidates)} candidates, ${f(d.meanShortest)} tied shortest`);
-  L.push("\n| Arm | wait s | picker-by-picker s | forklift s | trip mean s | trip p95 s | shorts | replen. | shipped | WIP start | WIP end | liveness | guardrail flags |");
-  L.push("|---|---|---|---|---|---|---|---|---|---|---|---|---|");
+  L.push("\n| Arm | wait s | picker-by-picker s | forklift s | trip mean s | trip p95 s | shorts | replen. | shipped | WIP start | WIP end | liveness | failed runs | forced back-offs / run | guardrail flags |");
+  L.push("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
   for (const [arm, r] of [...Object.entries(o.arms), ...Object.entries(o.references)]) {
     const s = r.secondary;
     const flags = Object.entries(r.guardrails).filter(([, v]) => v.flag).map(([k, v]) => `${k} ${pct(v.rel)}`).join(", ") || "none";
-    L.push(`| ${arm} | ${f(s.waitTotalSec, 0)} | ${f(s.waitPickerByPickerSec, 0)} | ${f(s.waitForkliftSec, 0)} | ${f(s.tripMean, 0)} | ${f(s.tripP95, 0)} | ${f(s.shorts, 1)} | ${f(s.replenishments, 1)} | ${f(s.ordersShipped, 1)} | ${f(s.wipStart, 1)} | ${f(s.wipEnd, 1)} | ${s.livenessFindings} | ${flags} |`);
+    L.push(`| ${arm} | ${f(s.waitTotalSec, 0)} | ${f(s.waitPickerByPickerSec, 0)} | ${f(s.waitForkliftSec, 0)} | ${f(s.tripMean, 0)} | ${f(s.tripP95, 0)} | ${f(s.shorts, 1)} | ${f(s.replenishments, 1)} | ${f(s.ordersShipped, 1)} | ${f(s.wipStart, 1)} | ${f(s.wipEnd, 1)} | ${s.livenessFindings} | ${s.failedRuns == null ? "-" : s.failedRuns}${s.unclassifiedRuns ? ` (+${s.unclassifiedRuns} without probes)` : ""} | ${s.forcedBackoffsPerRun == null ? "null" : f(s.forcedBackoffsPerRun, 1)} | ${flags} |`);
   }
   const m2 = Object.keys(o.bins).find((k) => k.startsWith("M2"));
   L.push(`\n| bin end (min) | F0 lines/picker-h | sd | F0 WIP | ${m2} lines/picker-h | no-conflict F0 |`);

@@ -8,7 +8,7 @@
 // Two estimands, two resampling schemes (docs/experiment-design.md sec. 9a, 10a):
 //   panel (primary)       the mean difference over the FIXED test panel of blocks, over stochastic runs. Stratified
 //                         bootstrap: every block kept once, seeds resampled within each block (`fixedBlocks: true`).
-//   population (secondary) blocks as a sample of demand blocks: the two-stage bootstrap below.
+//   population (sensitivity, never primary) blocks as a sample of demand blocks: the two-stage bootstrap below.
 // Uncertainty: a two-stage (nested) bootstrap that resamples tape blocks with replacement, then seeds with
 // replacement within each drawn block, with ONE index draw shared by every contrast (so their joint dependence is
 // kept). Simultaneous intervals over the K primary contrasts use the bootstrap max-|t|: the 1 - alpha quantile c of

@@ -242,7 +242,8 @@ See `docs/experiment-design.md` section 10a:
 - **Arms.** L1 arms only.
 - **Panel.** 10 test blocks × 20 seeds.
 - **Endpoint.** Lines per picker shift-hour over (20 min, 4 h], with a 40 min sensitivity.
-- **Estimand.** Panel primary, population secondary.
+- **Estimand.** Panel primary; the two-stage (population) bootstrap is a sensitivity analysis, never primary
+  (section 8).
 - **Test.** Stratified bootstrap, max-|t| simultaneous intervals, Holm at 0.05.
 - **Practical effect.** 2%.
 - **Power rules.** Stated above.
@@ -250,29 +251,86 @@ See `docs/experiment-design.md` section 10a:
 - **Run-failure rule.** Stated in 10a.
 - **Provenance.** Every record verified.
 
-Guardrail and liveness failure rules are **marked placeholders**: part 2A's branch (`156210b`) has no rule
-text yet.
+Guardrail and liveness failure rules were placeholders at the freeze; they are filled from part 2A's frozen
+rule after the merge (section 8).
 
 ## 7. Not done, open
 
 - **Fit outputs.** `fit_controls.js` was not rerun on the new fit role. `static_table.json` and the donor bank
   are still fitted on legacy fit seeds whose tapes overlap the new dev blocks. Static and shuffled are postponed
-  by the scope cut. The fit outputs are not mine to regenerate.
+  by the scope cut. Since the merge, `run_arm` refuses them for any registered study unit until they are
+  refitted (section 8).
 - **Tuning.** There is no full re-tune on the new tune role (24 × 2 × 2 × 10 runs) and no locked-vs-default
   comparison; both are out of the reduced scope. Before M3 they are needed on the final simulator, with the
   deadline measured on a quiet machine.
 - **Fork oracle.** `fork_oracle.js` is not mine and does not go through `runMatrix`, so it writes no manifests.
 - **Tape sufficiency.** It is checked by the probes above, not per run: the run record has no released-wave
   count, and `run_arm`'s record is outside my edit scope.
-- **Merge with 2A.** `provenance.coefficientsOf` mirrors `run_arm.tuningFor`. Part 2A changes how run_arm builds
-  arms (it adds `tuned_matched.json`). After merging, `seal` will refuse any record whose resolved tuning
-  disagrees with the manifest. That is loud by design, but the mirror needs updating at merge.
-- **Unchecked entry points.** The single-run and `--child` paths of `run_arm.js`, and `fit_controls.js` and
-  `log_entries.js`, bypass role checks and manifests. Only `runMatrix` and its callers (`tune.js`, `pilot.js`)
-  enforce them.
+- **Merge with 2A.** Done (section 8): `coefficientsOf` now calls 2A's `tuningFor` instead of mirroring it.
+- **Unchecked entry points.** `fit_controls.js` and `log_entries.js` still bypass role checks and manifests.
+  `run_arm` single-run and `--child` are now checked (section 8).
 - **Deadline rule.** It has only run in a 0.4 h, budget-2 dry run, not in a full tuning.
 - **Data files.** `data/*.json` is not tracked by git. Its hashes are in every manifest, but a fresh checkout
   must supply identical files.
 - **Review.** No Codex review of this part has been done.
 - **Development scale.** All development numbers precede the movement rewrite. Design 10a requires the dev
   pilot to be rerun on the final simulator before the test is opened.
+
+## 8. Merge with main (harness 2A, two-body movement), task 2
+
+Commit `111f0f1` merges main (at or after `021562e`). Later commits on this branch do the following.
+
+- **Conflicts.** I resolved `tune.js` (2A's matched-set derivation plus 2B's role, budget and diagnose paths)
+  and `docs/experiment-design.md`. `run_arm.js` merged without conflicts. **Divergence from main:** main's
+  design lists the primary contrasts as M3 - M2 and M3 - M1. I kept the coordinator's scope-cut family
+  (M2 - F0, M3 - F0, M3 - M2), with M3 - M1 secondary. The owner should confirm this.
+- **Provenance.** `provenance.coefficientsOf` calls 2A's `run_arm.tuningFor` and binds three things:
+  - the resolved coefficients and their source;
+  - the hash of `tuned_matched.json` for matched arms (or `tuned.json` otherwise);
+  - the static table or donor bank.
+
+  The manifest adds `clockOffsetSec`, `probes` and `watch`, which 2A's cache key left out.
+
+  Covered by `test_study_provenance`:
+  - a changed clock offset is refused;
+  - a changed matched set in `tuned_matched.json` is refused.
+- **Entry points.** Single-run `run_arm` (`--out`) verifies an existing record, reuses it only if its manifest
+  matches, refuses a mismatch unless `--force` is given, and seals new records. `--child` checks the role and
+  seals. The parent `runMatrix` re-checks every child record. Tested:
+  - single-run seal, reuse, and refusal with another picker count or another role;
+  - `--child` with a wrong role writes nothing.
+- **Fit role.** `fit_controls.js` records `fittedOn` as the current fit role (seeds and blocks). `run_arm`
+  refuses a static table or donor bank fitted on anything else for any registered study unit. Legacy seeds
+  still run, flagged `inputs.staticStale` / `donorBankStale`. The tracked `static_table.json` (legacy seeds
+  3001-3020) is therefore refused until it is refitted.
+- **Liveness and guardrails (design 10a items 9 and 10).**
+  - Failed-run rule: filled from 2A's frozen rule. A failed run is an unrecovered G1 or a movementWatch picker
+    stall open at the run end. It is kept, never dropped or imputed, and reported per arm with a paired
+    comparison against F0.
+  - xy episodes open at the end are reported beside the failure count as long waits, not counted as failures
+    (2A proposal).
+  - Shorts guardrail: judged on common waves, with extra-wave shorts reported beside it. A flag qualifies a
+    confirmed throughput difference; it does not change the Holm decision.
+  - Code: `run_arm.runFailure`, plus a failure and forced back-off table in `--report` and in the pilot
+    summary. Unit cases are in `test_study_analysis`.
+- **Forced back-offs.** `secondary.forcedBackoffs` gives `{ total, inWindow }`. It is read from
+  `kpis.forcedBackoffs`, `kpis.traffic.forcedBackoffs` or `kpis.movement.forcedBackoffs`. The merged simulator
+  has none of these, so every record has null today (checked on F0/1003, 0.6 h). If the movement task names
+  the counter differently, `forcedBackoffsOf` needs that path added.
+- **Estimand (design 9a and 10a item 4).** Panel primary; the two-stage bootstrap is a sensitivity analysis,
+  never primary. This is a provisional coordinator decision for the owner to confirm. The design records that
+  it was made after seeing both development p values (M2 - F0: 0.047 panel, 0.097 two-stage) and before any
+  test data was opened.
+- **Mutants.** `run_mutations.js` copies `research/` (without `out/`) into each job directory, because the
+  study tests read its tracked inputs. Both mutants are KILLED with `--suite=<name>`:
+  - `test_study_provenance`: the manifest stops binding coefficients;
+  - `test_study_analysis`: the panel bootstrap resamples blocks.
+- **Not done, by instruction.** No retune and no pilot rerun (one more simulator change is coming). The merged
+  source changes the source hash, so every record under `research/study1/out` and the inputs of
+  `pilot2b_summary.json` now fail verification; this is by design. They are regenerated after the
+  picker-forklift stand-off fix.
+- **Tests run.** All pass:
+  - `test_study_provenance`, `test_study_analysis`, `test_study_cases`;
+  - `test_dispatch_policy` (default output unchanged), `test_observation_leak`, `test_predictors`,
+    `test_route_candidates`;
+  - `run_arm --selftest`.
