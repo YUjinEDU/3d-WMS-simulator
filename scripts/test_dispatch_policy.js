@@ -40,9 +40,12 @@ try { cad = require("../data/cad_layout.json"); } catch (e) { /* optional */ }
 // Re-pinned for the push/pull trolley coupling (step 2.5b-1): in-aisle reversals stop and turn the body instead
 // of swinging the trolley, so every picker trajectory changes. Policy omitted and shipped still hash
 // identically. Previous pins: 9173 5027bcc3...5b186, 1 0a94396a...9e4d2.
+// Re-pinned for the picker-forklift yield rule and wait-cycle backstop: the JSON gains traffic.pickerVehicleYields
+// and traffic.vehicleCycleBackoffs. Checked against main 021562e: for both seeds these two fields (0 and 0) are
+// the only difference, so behaviour is unchanged. Previous pins: 9173 23c6dfc7...9eef47, 1 d267a362...5d489e.
 const PINNED = {
-  9173: "23c6dfc7d4ccbc913cbea88fb28e961be8b0bf6fc5a6ec43eb3a63c7479eef47",
-  1: "d267a362b20d9cab2ed553324d4eb33749895a2e9d0ef32955d01c43245d489e",
+  9173: "fb44677d94b46cbaf956fa379589983b95f6e1077341d5a5f69e14d7de341d7d",
+  1: "f5d4cf9a987c24988e3181af5ed91fbf82e6e07a25ac928022d219f2081a1f30",
 };
 
 const layouts = {};
