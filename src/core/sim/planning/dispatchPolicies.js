@@ -11,6 +11,10 @@
 // config.freezePlan. The sim owns every random draw at dispatch; a policy draws nothing.
 
 const { scoreCandidates } = require("./propagate");
+const { LEVEL_INFO } = require("./predictors");
+
+// The study's information levels (everything but `privileged`): L1, L1E, L1S, L2 (observe.js header).
+const STUDY_LEVELS = Object.freeze(Object.keys(LEVEL_INFO).filter((l) => l !== "privileged"));
 
 // Today's behaviour: candidate 0, the sim's contention-scored batch choice, re-sequencing on.
 const shipped = Object.freeze({
@@ -34,7 +38,7 @@ const frozenShortest = Object.freeze({
 // engine (scoreCandidates). predictor(observation) -> waitAt(visit) -> seconds, or pass waitAt(visit, observation).
 function makeScoredPolicy({ name = "scored", level = "L1", waitAt = null, predictor = null } = {}) {
   if (!waitAt && !predictor) throw new Error("makeScoredPolicy needs waitAt(visit, observation) or predictor(observation)");
-  if (level !== "L1" && level !== "L2") throw new Error(`a scored policy observes L1 or L2, not ${level}`);
+  if (!STUDY_LEVELS.includes(level)) throw new Error(`a scored policy observes ${STUDY_LEVELS.join(", ")}, not ${level}`);
   return Object.freeze({
     name,
     level,
@@ -62,8 +66,8 @@ function resolvePolicy(p) {
   }
   if (typeof p.choose !== "function" || !p.level) throw new Error("a dispatch policy needs choose() and level");
   if (p.level === "privileged" && p !== shipped) throw new Error(`only the shipped policy observes privileged state (${p.name})`);
-  if (p.level !== "L1" && p.level !== "L2" && p.level !== "privileged") throw new Error(`unknown observation level ${p.level}`);
+  if (!STUDY_LEVELS.includes(p.level) && p.level !== "privileged") throw new Error(`unknown observation level ${p.level}`);
   return p;
 }
 
-module.exports = { shipped, frozenShortest, makeScoredPolicy, resolvePolicy, BUILT_IN };
+module.exports = { shipped, frozenShortest, makeScoredPolicy, resolvePolicy, BUILT_IN, STUDY_LEVELS };

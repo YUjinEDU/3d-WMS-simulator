@@ -13,7 +13,17 @@
 // Output: research/study1/tuning_log.json (every configuration tried, its per-seed differences, its scores,
 // failures) and research/study1/tuned.json ({ selected: { "M1-L1": {...}, ... } }, read by run_arm.js).
 //
+// Matched information arms (M1f-*, M2f-*; docs/study1-harness2a.md): ONE set per method, tuned once at L1 and
+// frozen for L1, L1E, L1S and L2 -> research/study1/tuned_matched.json { selected: { M1f, M2f } }. At L1 a
+// matched arm is the same predictor as the L1 package (its fixed peer filter is the stale rule when trip ends are
+// not observed, and floorAtNow acts only with scans), so the L1 evaluations above ARE its tuning evaluations and
+// no extra run is needed: M1f = the M1-L1 selection, M2f = the M2-L1 selection with floorAtNow pinned to its
+// default (true), because L1 cannot select it. Why L1: tuning on the lowest level gives the extra information no
+// coefficient advantage, so the information contrasts are conservative. After selection a replay on one tuning
+// seed checks that M*f-L1 and M*-L1 with the selected set make identical decisions.
+//
 //   node scripts/research/tune.js [--budget 24] [--jobs 16]
+//   node scripts/research/tune.js --derive-matched   (tuned_matched.json from the existing tuned.json, no tuning runs)
 const fs = require("node:fs");
 const path = require("node:path");
 const { runMatrix, codeHash } = require("./run_arm");
@@ -56,7 +66,7 @@ function configs(method) {
 async function main() {
   const seeds = ROLES.tune.seeds, tape = ROLES.tune.tape;
   for (const s of seeds) assertDevelopment(s, tape);
-  const base = { tape, tapeDays: TAPE_DAYS, hours: 4, warmupMin: 20, pickers: 6, strategy: "RANDOM", entries: false, dispatchLog: false };
+  const base = { tape, tapeDays: TAPE_DAYS, hours: 4, warmupMin: 20, pickers: 6, strategy: "RANDOM", entries: false, dispatchLog: false, probes: false };
   const t0 = Date.now();
   const f0Dir = path.join(OUT, "F0");
   await runMatrix(seeds.map((seed) => ({ ...base, arm: "F0", seed })), f0Dir, { jobs: Number(arg("jobs", 16)), quiet: true });
@@ -108,11 +118,33 @@ async function main() {
   log.wallSec = Math.round((Date.now() - t0) / 1000);
   fs.writeFileSync(path.join(STUDY, "tuning_log.json"), JSON.stringify(log, null, 1));
   fs.writeFileSync(path.join(STUDY, "tuned.json"), JSON.stringify({ kind: "study1.tuned", from: "research/study1/tuning_log.json", selected }, null, 1));
+  const matched = matchedSelection(selected);
+  verifyMatchedEquivalence(matched, seeds[0], tape);
+  fs.writeFileSync(path.join(STUDY, "tuned_matched.json"), JSON.stringify({ kind: "study1.tunedMatched", from: "research/study1/tuning_log.json",
+    tunedAt: "L1", rule: "M1f = selected M1-L1; M2f = selected M2-L1 with floorAtNow pinned to its default (true); frozen for L1, L1E, L1S, L2",
+    code: log.code, selected: matched }, null, 1));
+  console.log(`matched sets (tuned at L1, frozen for L1, L1E, L1S, L2): ${JSON.stringify(matched)}`);
   for (const method of ["M1", "M2"]) for (const level of ["L1", "L2"]) {
     const s = log.methods[method][`selected${level}`];
     console.log(`${method}-${level}: selected config ${s.index} (score ${s.score.toFixed(2)} lines/picker-h vs F0; defaults ${s.defaultsScore.toFixed(2)}; sd across configs ${s.sdOfScoresAcrossConfigs.toFixed(2)}) ${JSON.stringify(selected[`${method}-${level}`])}`);
   }
   console.log(`tuning: ${BUDGET} configurations per method, ${jobs.length + seeds.length} runs, ${log.wallSec} s; failures M1 ${log.methods.M1.failedEvaluations}, M2 ${log.methods.M2.failedEvaluations}`);
+}
+// The matched sets from the per-level selections (see the header).
+function matchedSelection(selected) {
+  return { M1f: { ...selected["M1-L1"] }, M2f: { ...selected["M2-L1"], floorAtNow: defaultProjectionTuning.floorAtNow } };
+}
+// M*f-L1 and M*-L1 with the same set must decide identically (1 h, one tuning seed, full dispatch log).
+function verifyMatchedEquivalence(matched, seed, tape) {
+  const assert = require("node:assert/strict");
+  const { runArm } = require("./run_arm");
+  for (const m of ["M1", "M2"]) {
+    const run = (arm) => runArm({ arm, seed, tape, tapeDays: TAPE_DAYS, hours: 1, warmupMin: 20, entries: false, probes: false, tuning: { [m]: matched[m + "f"] } }).rec;
+    const a = run(`${m}f-L1`), b = run(`${m}-L1`);
+    const strip = (r) => JSON.stringify(r.dispatch.log.map(({ inferMs, arm, ...x }) => x));
+    assert.equal(strip(a), strip(b), `${m}f-L1 and ${m}-L1 decide differently with the same set`);
+    console.log(`equivalence: ${m}f-L1 and ${m}-L1 with the matched set make identical decisions on seed ${seed} (${a.dispatch.count} dispatches)  ok`);
+  }
 }
 function sd(a) { const m = a.reduce((x, y) => x + y, 0) / a.length; return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / Math.max(1, a.length - 1)); }
 function readRun(dir, arm, seed) {
@@ -120,4 +152,17 @@ function readRun(dir, arm, seed) {
   return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : null;
 }
 
-main();
+// Matched sets from an existing tuned.json (no tuning runs): the same rule as after a full tuning.
+function deriveMatched() {
+  const t = JSON.parse(fs.readFileSync(path.join(STUDY, "tuned.json"), "utf8"));
+  const log = JSON.parse(fs.readFileSync(path.join(STUDY, "tuning_log.json"), "utf8"));
+  const matched = matchedSelection(t.selected);
+  verifyMatchedEquivalence(matched, ROLES.tune.seeds[0], ROLES.tune.tape);
+  fs.writeFileSync(path.join(STUDY, "tuned_matched.json"), JSON.stringify({ kind: "study1.tunedMatched", from: "research/study1/tuned.json (derived, no new runs)",
+    tunedAt: "L1", rule: "M1f = selected M1-L1; M2f = selected M2-L1 with floorAtNow pinned to its default (true); frozen for L1, L1E, L1S, L2",
+    tuningCode: log.code, selectedIndex: { M1f: log.methods.M1.selectedL1.index, M2f: log.methods.M2.selectedL1.index }, selected: matched }, null, 1));
+  console.log(`matched sets (tuned at L1, frozen for L1, L1E, L1S, L2): ${JSON.stringify(matched)}`);
+}
+
+if (process.argv.includes("--derive-matched")) deriveMatched();
+else main();

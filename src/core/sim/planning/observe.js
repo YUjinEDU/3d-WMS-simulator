@@ -18,15 +18,18 @@
 //       unrecorded moves never appear), and ended: null | { t, cancelled }, the WMS completion
 //       (cmdCompleteBatch) or cancellation (cmdCancelBatch) of that trip if it has happened by now. Both are
 //       WMS events. A peer whose latest trip has ended contributes nothing to the predictors at L2.
+//   L1E L1 plus `ended` only (no scans).   L1S  L1 plus `scans` only (no ended).   The two intermediate levels
+//       exist so each information contrast changes one input (docs/study1-harness2a.md); which fields a level
+//       carries is LEVEL_INFO in predictors.js, and a field a level does not carry is never copied.
 //   privileged  for the `shipped` policy only: L2 plus true aisle occupancy and forklift locks and the
 //       other pickers' phase and first aisle (what aisleContentionScore and the departure stagger read).
 //       It is NOT an information level of the study.
 // StopView = { locId, orderId, aisleZ, slot: { x, y } }: never the cell (it holds true stock).
 
 const { propagateCandidate } = require("./propagate");
-const { expectedHandlingSec } = require("./predictors");
+const { expectedHandlingSec, LEVEL_INFO, levelInfo, predictorParams } = require("./predictors");
 
-const LEVELS = ["L1", "L2", "privileged"];
+const LEVELS = Object.freeze(Object.keys(LEVEL_INFO)); // L1, L1E, L1S, L2, privileged
 
 function deepFreeze(o) {
   if (o && typeof o === "object" && !Object.isFrozen(o)) {
@@ -64,13 +67,15 @@ function nominalSetupSec(config, stopCount) {
 
 // Nominal planning context shared by the issued plan and the scored policy, so a focal candidate and the
 // peers' plans run on one clock: config walk speed, mean pick time at factor 1, mean setup at factor 1.
-// classify is static geometry (aisle id at a point).
+// classify is static geometry (aisle id at a point). The handling-time parameters are copied once
+// (predictorParams), so the closure holds no live config.
 function nominalPlanning(config, classify, walkSpeedDefault) {
   const speed = config.walkSpeedTrolley || walkSpeedDefault;
+  const hp = predictorParams(config);
   return Object.freeze({
     speed,
     classify,
-    handlingTime: (stop) => expectedHandlingSec(stop, config).mean,
+    handlingTime: (stop) => expectedHandlingSec(stop, hp).mean,
     setupSecFor: (stopCount) => nominalSetupSec(config, stopCount),
   });
 }
@@ -151,13 +156,37 @@ function tripEndOf(entry, batchEndTimes) {
 // One peer as a level observes it: the allow-listed copy of a registry entry ({ plan, taskIds, batchId }),
 // plus at L2 its scan records and trip end from the WMS records ({ confirmTimes, batchEndTimes }).
 function peerObservation(entry, level, wms) {
+  const info = levelInfo(level);
   const peer = peerPlanView(entry.plan);
   peer.visits = copyVisits(entry.plan, peer.stops);
-  if (level !== "L1") {
-    peer.scans = scanRecordsOf(entry, wms.confirmTimes);
-    peer.ended = tripEndOf(entry, wms.batchEndTimes);
-  }
+  if (info.scans) peer.scans = scanRecordsOf(entry, wms.confirmTimes);
+  if (info.ends) peer.ended = tripEndOf(entry, wms.batchEndTimes);
   return peer;
+}
+
+// What predictor code receives (studyArms): a deep-frozen copy of an observation with every identity field
+// removed (self, pickerId, tripSeq, candidateId, totalDistance, stops' locId / orderId / aisleZ, visit index /
+// z / exitSide) and only the fields the predictors read (predictors.js header) kept. Peers keep the
+// observation's order. `scans` / `ended` are copied only when present, so the level still decides them.
+// clockOffsetSec moves each peer's NOMINAL timetable (planned setup, visit times, planned end) later by that
+// many seconds: the executed-clock correction of studyArms.js, applied to the plans exactly as to the focal
+// candidate. Dispatch time, scans and trip ends are WMS times and never move.
+function predictorView(obs, { clockOffsetSec = 0 } = {}) {
+  const o = clockOffsetSec;
+  const stopV = (s) => ({ stopIndex: s.stopIndex, stop: { slot: { x: s.stop.slot.x, y: s.stop.slot.y } } });
+  const visitV = (v) => ({ aisleId: v.aisleId, mode: v.mode, entryDir: v.entryDir, entryX: v.entryX, exitX: v.exitX,
+    arrivalTime: v.arrivalTime + o, insideSec: v.insideSec, plannedExitTime: v.plannedExitTime + o, stops: v.stops.map(stopV) });
+  return deepFreeze({
+    level: obs.level,
+    now: obs.now,
+    walkSpeed: obs.walkSpeed,
+    peers: obs.peers.map((p) => {
+      const out = { dispatchTime: p.dispatchTime, plannedSetupSec: p.plannedSetupSec + o, plannedEndTime: p.plannedEndTime + o, visits: p.visits.map(visitV) };
+      if ("scans" in p) out.scans = p.scans.map((x) => ({ t: x.t, stopIndex: x.stopIndex }));
+      if ("ended" in p) out.ended = p.ended ? { t: p.ended.t, cancelled: Boolean(p.ended.cancelled) } : null;
+      return out;
+    }),
+  });
 }
 
 function observe(sim, level, focalPickerId) {
@@ -198,5 +227,5 @@ function privilegedState(sim, focalPickerId) {
 
 module.exports = {
   LEVELS, deepFreeze, stopView, candidateViews, nominalPlanning, nominalSetupSec, makeIssuedPlan,
-  scanRecordsOf, tripEndOf, peerObservation, observe,
+  scanRecordsOf, tripEndOf, peerObservation, observe, predictorView,
 };
