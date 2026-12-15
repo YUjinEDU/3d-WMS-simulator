@@ -165,6 +165,29 @@ for (const level of LEVELS_TESTED) {
     base[level][id] = ser(o);
   }
 }
+// 0. What predictor code receives (studyArms): predictorView is deep-frozen and carries no identity, and the
+// parameter object carries only the whitelisted keys (no seed, no live config).
+{
+  const { predictorView } = require("../src/core/sim/planning/observe");
+  const { predictorParams, PARAM_KEYS } = require("../src/core/sim/planning/predictors");
+  const FORBIDDEN_KEYS = new Set(["self", "pickerId", "tripSeq", "candidateId", "locId", "orderId", "aisleZ", "totalDistance", "index", "z", "exitSide", "id"]);
+  const walk = (v, p) => {
+    if (v === null || typeof v !== "object") return;
+    assert(Object.isFrozen(v), `${p} is not frozen`);
+    for (const k of Object.keys(v)) { assert(!FORBIDDEN_KEYS.has(k), `predictorView carries ${p}.${k}`); walk(v[k], `${p}.${k}`); }
+  };
+  for (const level of LEVELS_TESTED) for (const id of ids) {
+    const view = predictorView(observe(sim, level, id), { clockOffsetSec: 25.8 });
+    walk(view, `view(${level})`);
+    assert.equal(view.peers.length, JSON.parse(base[level][id]).peers.length, "predictorView dropped a peer");
+  }
+  const pp = predictorParams(sim.config);
+  assert(Object.isFrozen(pp), "predictorParams is not frozen");
+  assert(Object.keys(pp).every((k) => PARAM_KEYS.includes(k)) && !("seed" in pp), `predictorParams carries ${Object.keys(pp).filter((k) => !PARAM_KEYS.includes(k))}`);
+  assert(Object.keys(sim.config).length > Object.keys(pp).length + 20, "the config is not much larger than the whitelist: test is vacuous");
+  console.log(`predictor input: predictorView deep-frozen with no identity keys at ${LEVELS_TESTED.join(", ")}; predictorParams = ${Object.keys(pp).length} whitelisted keys of ${Object.keys(sim.config).length}  ok`);
+}
+
 const nPeers = JSON.parse(base.L2[ids[0]]).peers.length;
 const nScans = JSON.parse(base.L2[ids[0]]).peers.reduce((n, p) => n + p.scans.length, 0);
 console.log(`snapshot at ${T_SNAP} s: ${sim.issuedPlans.size} pickers with plans; focal ${ids[0]} sees ${nPeers} peers, ${nScans} scan records at L2`);

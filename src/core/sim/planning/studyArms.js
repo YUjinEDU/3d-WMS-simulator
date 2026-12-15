@@ -9,7 +9,8 @@
 //          M1f-L1 | M1f-L1E | M1f-L1S | M1f-L2 | M2f-L1 | M2f-L1E | M2f-L1S | M2f-L2    (matched information arms)
 // M1-L1 .. M2-L2 are the "best tuned package per level" (secondary estimand): each level has its own tuned
 // coefficients and the level-dependent peer filter (an observed trip end replaces the stale-plan rule).
-// M1f-* and M2f-* are the matched information contrasts (primary): ONE coefficient set per method, tuned once
+// Confirmatory (study 1 runs at L1 only, design v2.2): F0, M1f-L1 (= M1-L1), M2f-L1 (= M2-L1). The other levels
+// are postponed and kept for later. M1f-* and M2f-* use ONE coefficient set per method, tuned once
 // at L1 and frozen (research/study1/tuned_matched.json), and one peer filter at every level (peerFilter
 // "fixed": stale plans dropped everywhere, ended trips dropped where ends are observed). They differ only in
 // the observation level: L1 (plans), L1E (+ trip completion / cancellation), L1S (+ scan confirmations),

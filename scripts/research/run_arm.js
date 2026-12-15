@@ -254,6 +254,9 @@ function installProbes(sim, pickers, { watch = true } = {}) {
   const finish = () => {
     if (w && w.g1) P.g1 = { ...w.g1 };
     P.watchOccupancyEpisodes = w ? w.occupancyEpisodes.length : null;
+    // movementWatch's long-occupancy waits (exempt from stall time): agent, start, end (null = open at the run end),
+    // the aisle and the working occupant it waited for.
+    P.watchOccupancy = w ? w.occupancyEpisodes.map((e) => ({ agent: e.agent, start: e.at, end: e.end, aisle: e.aisle || null, occupant: e.occupant || null, reason: e.reason })) : null;
     for (const t of P.trips) { delete t._visits; delete t._cursor; delete t._w0; delete t._n; }
     return P;
   };
@@ -411,7 +414,8 @@ function runArm(cfgIn, hooks = {}) {
       trips: probeRec.trips,
       replen: probeRec.replen,
     } : undefined,
-    stalls: probeRec ? { xy: probeRec.xy, watch: probeRec.watchEpisodes, g1: probeRec.g1, watchOccupancyEpisodes: probeRec.watchOccupancyEpisodes, liveSec: LIVENESS_SEC } : undefined,
+    stalls: probeRec ? { xy: probeRec.xy, watch: probeRec.watchEpisodes, g1: probeRec.g1, watchOccupancyEpisodes: probeRec.watchOccupancyEpisodes,
+      watchOccupancy: probeRec.watchOccupancy, liveSec: LIVENESS_SEC } : undefined,
     clock: probeRec && cfg.clockLog !== false ? probeRec.clock : undefined,
     dispatch: {
       count: allDec.length, inWindow: winDec.length,

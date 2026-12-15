@@ -25,7 +25,8 @@ clock), the detector half of finding 1, and finding 8 (endpoints). Design: `docs
 | `156210b` | (1, 2) Levels L1E and L1S, capability-gated predictors, matched arms `M1f-*` / `M2f-*`, `predictorParams`, `predictorView`, Proxy removed, runner-path leak test, matched arms in the constructed cases |
 | `f8bb9ff` | (4, 5) Research probes in `run_arm.js`: wave release cohorts, trips and replenishment with censoring, two stall detectors with blockers, clock join; selftest check that they are passive |
 | `5fcb478` | (3) Executed-clock correction; `tuned_matched.json`; `run_arm --report`; design v2.2 |
-| (this doc) | report |
+| `9cca92a` | report (this doc); design v2.2 scope note; `--report` WIP by stage |
+| (next) | detector reconciliation (`stalls.watchOccupancy`), seam pinning in the leak test, wording after review |
 
 Default simulator output is unchanged: `test_dispatch_policy.js` passes with the pinned hashes after every
 commit. The eight pilot arms reproduce bit for bit through the refactor in `156210b`: decision logs and KPIs of
@@ -49,10 +50,14 @@ What uses each input. Scans: M1's lag of a peer behind its plan, M2's anchor on 
 now (`floorAtNow`, "no scan yet means not done"). Ends: the ended-peer filter. In the pilot all three scan steps and
 the end filter were keyed on `level === "L2"`, and the stale-plan filter was replaced by the end filter at L2.
 
+After the scope cut the confirmatory set is **F0, M1-L1, M2-L1** (and later M3-L1). In the code `M1-L1` and
+`M2-L1` are run as `M1f-L1` / `M2f-L1` (same arm, section 7). Everything at L1E, L1S and L2 below is postponed
+and kept only so the code and records exist.
+
 | Arm | Level | Coefficients | Peer filter | Estimand |
 |---|---|---|---|---|
-| `M1f-L1`, `M1f-L1E`, `M1f-L1S`, `M1f-L2` | as named | ONE set: M1-L1's selection (c14 `{kernelSec 30.91, sameDirWeight 0.1223, secPerUnit 21.45, capSec 236.1}`) | fixed: stale (> 600 s past planned end) dropped at every level, ended dropped where ends are observed | matched information contrasts (primary) |
-| `M2f-L1`, `M2f-L1E`, `M2f-L1S`, `M2f-L2` | as named | ONE set: M2-L1's selection (c20 `{waitScale 1.521, setupSd 57.05, speedSd 0.156}`) with `floorAtNow` pinned to its default `true` | fixed, as above | matched information contrasts (primary) |
+| `M1f-L1`, `M1f-L1E`, `M1f-L1S`, `M1f-L2` | as named | ONE set: M1-L1's selection (c14 `{kernelSec 30.91, sameDirWeight 0.1223, secPerUnit 21.45, capSec 236.1}`) | fixed: stale (> 600 s past planned end) dropped at every level, ended dropped where ends are observed | confirmatory at L1; other levels postponed |
+| `M2f-L1`, `M2f-L1E`, `M2f-L1S`, `M2f-L2` | as named | ONE set: M2-L1's selection (c20 `{waitScale 1.521, setupSd 57.05, speedSd 0.156}`) with `floorAtNow` pinned to its default `true` | fixed, as above | confirmatory at L1; other levels postponed |
 | `M1-L1`, `M1-L2`, `M2-L1`, `M2-L2` | L1 / L2 | separately tuned per level (`tuned.json`: c14 / c14 / c20 / c0) | by level: ended replaces stale at L2 | "best tuned package per level" (secondary) |
 | `F0`, `random-tie`, `static`, `shuffled` | unchanged | unchanged | unchanged | controls |
 
@@ -69,8 +74,10 @@ invocation regenerates both files.
 
 Contrasts reported (`run_arm --report`): completion only `L1E − L1`, scans only `L1S − L1`, scans given
 completion `L2 − L1E`, completion given scans `L2 − L1S`, both `L2 − L1`, and the interaction
-`L2 − L1E − L1S + L1`, for M1f and M2f; and the package contrasts `M2-L2 − M2-L1`, `M1-L2 − M1-L1`. Design
-v2.2 proposes `M2f-L1S − M2f-L1` as primary contrast 1 (value of scans). That choice is the design owner's.
+`L2 − L1E − L1S + L1`, for M1f and M2f; and the package contrasts `M2-L2 − M2-L1`, `M1-L2 − M1-L1`. These are
+postponed with L2. After the scope cut, design v2.2 section 10 names two primary contrasts, `M3-L1 − M2-L1` and
+`M3-L1 − M1-L1`, replacing the pilot's three (the pilot's sample size assumed α/3; that sizing has to be redone
+for two).
 
 Logic choice, stated: in the matched arms the stale filter stays on at every level. So `M2f-L2` differs from the
 package `M2-L2` in coefficients AND filter, and `M2f-L1` equals `M2-L1` in decisions whenever the same
@@ -138,7 +145,8 @@ uniform slowdown. So the systematic part is the constant offset.
 and every peer's plan are on the same nominal clock, so a common offset cancels (only the 600 s stale cutoff
 moves). With scans (L1S, L2) a scanned peer is re-anchored on the real clock while the focal candidate stays
 nominal, so the focal picker is placed about 26 s early relative to the scanned peers, and M2's floor at now
-mixes the two clocks. The pilot's `M2-L2 − M2-L1` therefore also contained a clock-consistency difference. The raw
+mixes the two clocks. This is a mechanism by which the pilot's `M2-L2 − M2-L1` could contain a
+clock-consistency difference; the data below do not establish its size. The raw
 offset itself does not depend on the arm: first-visit raw bias on the dev seeds is 25.5–27.4 s in all eight pilot
 arms (n 1618–1751 each).
 
@@ -156,13 +164,17 @@ and detector counts are identical. Only cost values move: at L1 the focal plan a
 together, and the 25.8 s shift of the stale cutoff flipped no decision. So for the L1-only study the
 offset was not a confound on these seeds. It is still corrected, so that a future L1S/L2 arm or an M3 trained on
 real arrival times sees one consistent clock. First-visit bias against the clock each arm now scores with
-(net of waits): F0 −4.0 s, M1-L1 −1.0 s, M2-L1 −0.6 s (n 1685–1721). Later positions keep the mean drift:
+(net of waits): F0 −4.0 s, M1-L1 −1.0 s, M2-L1 −0.6 s (n 1685–1721). Since the L1 runs are the same before and
+after, these are the before-biases minus 25.8 s on the same runs, not an independent validation; F0's −4.0 is
+the dev-seed versus fit-seed difference. Later positions keep the mean drift:
 +7 to +9 s at the second visit, +15 to +17 at the third, +25 to +27 at the fourth and fifth, +45 to +50 from the sixth.
 That drift is the right tail described above and is not corrected (section 9).
 
 (For the record, at L2, where the offset does not cancel: on the same seeds the separately tuned package
 contrast `M2-L2 − M2-L1` is +0.85 [0.25, 1.48] lines per picker-hour without the correction and +0.23
-[−0.75, 1.24] with it.)
+[−0.75, 1.24] with it. M2-L1 is unchanged by the correction, so the paired change is M2-L2's own:
+post − pre −0.62 [−1.62, 0.39], 20 seeds, seed bootstrap. The interval contains zero, so this does not show
+that the pilot's contrast was a clock artefact; it shows only that the correction moves M2-L2.)
 
 ## 5. Stall detectors
 
@@ -193,19 +205,31 @@ Per seed (xy episodes, time at risk s): F0 1008 (8, 10,161), 1009 (9, 6,778), 10
 1013, 1020 (1); M2-L1 1009 (9), 1012 (6), 1003 (4), 1008 (3), 1010 (3), 1019 (2), 1004, 1005, 1013 (1). The
 records hold every episode.
 
-Why the two disagree. The xy episodes are long waits, not lost liveness. 21–25 per arm are "give way at aisle
+Why the two disagree. The xy episodes are consistent with long waits, not lost liveness. 21–25 per arm are "give way at aisle
 end" (a picker held at the aisle mouth by an occupant) and 8–9 "clear vehicle approach". Every one recovered,
-and in 24–28 of them the blocker made route progress during the wait. movementWatch exempts exactly these
-waits as long occupancy: it lists 75 long-occupancy episodes per L1 arm (not stalls) over the same runs. It
-finds one real picker stall in F0 (seed 1008, P5 "yield to P2", 802 s, recovered) and none in M1-L1 or M2-L1.
+and in 24–28 of them the blocker made route progress during the wait ("progressed" is weak: the blocker's
+progress key changed at least once during the episode). movementWatch lists 75 long-occupancy episodes per L1
+arm (not stalls) over the same runs. It finds one real picker stall in F0 (seed 1008, P5 "yield to P2", 802 s,
+recovered) and none in M1-L1 or M2-L1.
+
+Reconciliation, episode by episode, on F0 seeds 1008 and 1009 (17 of F0's 31 xy episodes; rerun with the
+records now storing movementWatch's long-occupancy episodes as `stalls.watchOccupancy`, results identical
+otherwise): 16 of the 17 xy episodes lie at least 90% inside a long-occupancy episode of the same picker
+(1008: 7 of 8; 1009: 9 of 9), none partially. The remaining one is F0/1008 P5 from 9,680 s, 760 s, "yield to
+P2", which is the single movementWatch stall (802 s; the watch counts from its own last progress). So on these
+seeds the two detectors partition the episodes exactly: exempt long waits, and the one stall that both see.
+The other 14 F0 episodes and the M1-L1 / M2-L1 episodes were not matched episode by episode (their records
+predate the field); for them the statement rests on the totals above. F0/1008 also has five pickers motionless
+for 690–2,258 s behind P4 from about 8,370 s, all inside long-occupancy episodes. Not a failure under the rule
+below, but a repro for the movement worker: `node scripts/research/run_arm.js --arm F0 --seed 1008 --tape train`.
 The one unrecovered failure on the dev seeds is outside the L1 set (section 8).
 
 **Failure rule to freeze** (written into `docs/experiment-design.md` section 10): both detectors run on every
 confirmatory run and both are reported per arm and seed. A run with an unrecovered movementWatch G1, or a picker
 stall censored at the run end, is a failed run. It stays in the analysis with its measured throughput, never
 dropped and never imputed. Failure counts per arm are reported next to the primary result with a paired
-comparison against F0. An arm-specific collapse is a result. xy episodes are reported as long waits, not
-failures.
+comparison against F0. An arm-specific collapse is a result. Proposed, not frozen: xy episodes are reported as
+long waits, not failures (supported episode by episode on two F0 seeds only).
 
 ## 6. Endpoints by cohort, and the M2-L2 shorts flag
 
@@ -253,8 +277,11 @@ demand. M2-L1's does not (+0.3 [−1.8, 2.5]).
 
 **The pilot's M2-L2 shorts flag (+10.7%).** Answered with the pilot's own M2-L2 definition (separately tuned
 package, no clock correction) on the current simulator, dev seeds 1001–1020. The window shorts difference is
-+4.0 [−0.9, 8.5] (+1.0%), not +10.7%: the simulator changed after the pilot, so that number cannot be
-reproduced. By cohort, M2-L2 released 3.65 more waves per run than F0 (F0 released 0.2 waves that M2-L2 did
++4.0 [−0.9, 8.5] (+1.0%), not +10.7%. The simulator changed after the pilot: six `src/` commits lie between
+the pilot (`42217e4`) and this branch's base `2b633aa` (`7f061ae` picking continues during inbound, `7a1ec83`
+priority-D fallback, `2646a9e`, `6929615`, `d9af826`, `cebdba3` forklift; `cebdba3` re-pinned the
+dispatch-policy hashes). Checked directly: F0 run with the pilot commit's own code gives 57.136, 57.000, 52.136
+on seeds 1001–1003, against 56.909, 56.591, 52.136 here. So the +10.7% cannot be reproduced on this simulator. By cohort, M2-L2 released 3.65 more waves per run than F0 (F0 released 0.2 waves that M2-L2 did
 not), carrying +77 lines of attempted demand. On the 82.9 waves both released, shorts differ by −1.1
 [−3.3, 0.8]. Unslotted shorts there differ by exactly 0, since the same lines are unslotted in both arms. On
 the extra waves, shorts are +5.5 [2.0, 9.1]: unslotted +3.25, waiting replenishment +2.15, stockout 0. So the
@@ -274,8 +301,8 @@ Primary endpoint, lines per picker shift-hour over the window, dev seeds 1001–
 
 M1-L1 and M2-L1 here are the `M1f-L1` / `M2f-L1` runs. With the frozen set they are the same arm, and the 4 h
 records of `M1-L1` and `M1f-L1`, and of `M2-L1` and `M2f-L1`, are identical on seeds 1001–1003 (6/6, full
-record and decision log). F0 mean 52.52 against the pilot's 51.46: the simulator changed (forklift follow-up)
-since the pilot.
+record and decision log). F0 mean 52.52 against the pilot's 51.46: the simulator changed since the pilot (section 6:
+six `src/` commits; F0 differs per seed between the pilot commit and here on 2 of 3 seeds checked).
 
 Postponed, recorded only (M2f, finished before the scope cut; 20 seeds each): completion only `L1E − L1`
 −0.12 [−0.61, 0.29]; scans only `L1S − L1` +0.07 [−0.82, 0.90]; scans given completion +0.19 [−0.77, 1.14];
@@ -320,6 +347,13 @@ movement. The movement rewrite should take it as a regression case.
   partition (never). The coordinator's full verification and mutation suite (not run here; the owned tests
   were: `test_dispatch_policy`, `test_observation_leak`, `test_predictors`, `test_route_candidates`,
   `test_study_cases`, `run_arm --selftest`, all passing on `5fcb478`).
+- **Not rerun at HEAD:** the default clock offset changes the static, shuffled and L1S/L2 arms; their records
+  under `pre` are without it. `clockOffsetSec` and the matched tuning are not in the cache filename, so cached
+  records from before `5fcb478` are reused silently by `--matrix`; delete the output directory when changing
+  either. Probes are on by default for every `runArm` caller except `tune.js`, which turns them off
+  (`pilot.js`, `no_conflict.js`, `fit_controls.js`, `log_entries.js`); selftest check 4 shows them passive for one arm. No caller's
+  own selftest was rerun. `fork_oracle.js` does not call `runArm`.
+- `test_observation_leak.js` now takes about 3 min (the runner-path section).
 - `docs/experiment-design.md` section 2's table still lists "Information: L1, L2". That section is outside this
   task's files; section 4 states the cut.
 - `fit_controls.js` refits `static_table.json` differently on this simulator (11,629 entries against the tracked
