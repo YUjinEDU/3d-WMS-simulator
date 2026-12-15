@@ -6,6 +6,7 @@ const base = "610cdb34e11eb34cf0fc4a8f448a443d1acc4dca";
 const inv = "footwear/inventory", route = "footwear/routing", grid = "footwear/TrafficGrid";
 const info = "sim/InformationLayer", sim = "sim/WarehouseSim";
 const sub_outbound = "sim/subsystems/outbound";
+const sub_packing = "sim/subsystems/packing";
 // WarehouseSim methods by subsystem (src/core/sim/subsystems/, roadmap step 5.5).
 const sub_kpis = "sim/subsystems/kpis";
 const movement = "sim/movement/index";
@@ -110,11 +111,11 @@ const suites = {
   // break the order lifecycle (ship before every carton left, pack before resolved, cancel without re-queue).
   test_unit_conservation: [
     [sim,"this.enqueuePackingBox(box.orderId);","if (this.totalUnloadedBoxes !== 100) this.enqueuePackingBox(box.orderId);"],
-    [sim,"this.sortToOutbound(carton);","this.sortToOutbound(carton); this.sortToOutbound({ ...carton, id: carton.id + \"x\" });"],
-    [sim,"rec.count -= take;","rec.count -= Math.min(rec.count, take + 1);"],
+    [sub_packing,"this.sortToOutbound(carton);","this.sortToOutbound(carton); this.sortToOutbound({ ...carton, id: carton.id + \"x\" });"],
+    [sub_packing,"rec.count -= take;","rec.count -= Math.min(rec.count, take + 1);"],
     [sub_outbound,"this.loadOnTruck(tr, cage);","this.loadOnTruck(tr, cage); this.wms.cmdShipFulfill(this.shipper, { orderIds: this.ordersOf(cage), simTime: this.simTime });"],
     [sub_outbound,"filter((oid) => !this.orderCartonsOpen.has(oid) &&","filter((oid) => true &&"],
-    [sim,"so.status === SO_STATUS.PICKED && aboard === 0;","(so.status === SO_STATUS.PICKED || so.status === SO_STATUS.OPEN);"],
+    [sub_packing,"so.status === SO_STATUS.PICKED && aboard === 0;","(so.status === SO_STATUS.PICKED || so.status === SO_STATUS.OPEN);"],
     [sim,"if (stops.length) this.pendingBatches.unshift({ ...item, stops, tripKey: `${item.tripKey}/r` });","if (stops.length) {}"],
   ],
   // Movement liveness sweep (quick): forklift traffic rules. Each removal must show up as a stall (G1b/G1f),
