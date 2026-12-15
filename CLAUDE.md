@@ -1,0 +1,80 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+A 3D (three.js) simulator of a footwear order-picking warehouse, driven by a public dataset (pick lines, waves, CAD rack
+layout; stock is synthetic), plus a deterministic headless core used for research on congestion-aware routing at
+dispatch. Where the project stands and what comes next: `docs/roadmap.md`. Docs index: `docs/README.md`.
+
+## Commands
+
+Webpack 5 on Node ≥ 17 needs `NODE_OPTIONS=--openssl-legacy-provider` (verify.sh sets it).
+
+```bash
+npm run build                 # webpack -> dist/
+npm start                     # mock-server.js: /api + dist/ on http://localhost:3001
+npm test                      # test:golden, then verify (build + all headless tests, parallel, ~5 min)
+npm run test:golden           # KPI JSON + strict state digest byte-identical to scripts/golden/ (11 runs, ~15 s wall)
+npm run test:e2e              # verify + browser checks (Chrome via CHROME_PATH), server on port 3041
+npm run test:liveness         # full movement liveness sweep, 528 runs (~10 min)
+npm run test:mutation         # mutation runner, every mutant must be killed (~6 min)
+npm run test:docs             # every relative link / docs/ path in the docs resolves
+node scripts/sim_headless.js --hours 4 --pickers 6 --strategy RANDOM --seed 9173 --json   # one headless run
+```
+
+A single test is one script: `node scripts/test_<name>.js` (e.g. `test_movement.js`, `test_predictors.js`,
+`test_unit_conservation.js --strict`). `VERIFY_JOBS=N` sets verify's parallelism (default 5). There is no linter.
+
+Research runs: `node scripts/research/run_arm.js --arm F0 --seed 11001 ...` (one record) or `--matrix` (header of the
+file lists flags); `pilot.js`, `tune.js`, `fork_oracle.js` build on it.
+
+## Architecture
+
+**Sim vs render.** `src/core/sim/` is pure deterministic JS: it never imports three.js or touches the DOM, and runs
+the same headless and in the browser. Render (`src/core/FootwearSimulator.js`, `src/core/footwear/*` scene files)
+only reads sim state. The browser still replays picking with its own `Replay.js`/`Picking.js`/`PackingStation.js`
+(known debt; see `docs/architecture.md`).
+
+**`WarehouseSim` and subsystems.** `WarehouseSim.js` holds the constructor, `reset()` and the tick `step(dt)`
+(0.25 s), which calls in fixed order: supervisor → inbound → dispatch → forklifts → pickers → packing → outbound →
+deadlock guard. The step methods live in `src/core/sim/subsystems/*.js` as classes whose methods `attachMethods`
+copies onto `WarehouseSim.prototype`; they are never instantiated and `this` is the sim. All state lives on the sim.
+
+**Two layers of truth.** Physical state (`trueInventory`, agents, units) vs the WMS record (`InformationLayer`, system
+stock and Sentry-style statuses); errors and phantom stock are the gap between them. The WMS is reached only through
+`wms/WmsAdapter` (`LocalWms`; `SentryWms` REST is deferred). `unitLedger.js` accounts for every pair dock to dock.
+
+**Movement.** `src/core/footwear/TrafficGrid.js` owns aisle access (aisle sets, locks, waiters, wait-for cycles,
+yield and back-off requests). `src/core/sim/movement/` holds the motion model: two-body picker + trolley
+(`routeStep.js`), forklift traffic and route reservations, following, rack clearance. Aisles are 1.47 m and
+two-way; two trolleys cannot pass in an aisle. Rules and open items: `docs/sim/movement-behaviour.md`.
+
+**Planning seam (study 1).** At dispatch a picker gets a pick list + route chosen once and never changed.
+`planning/propagate.js` enumerates route candidates, `observe.js` builds the observation (L1 = issued plans only),
+`predictors.js` estimates aisle-entry waits (M1 rule, M2 projection), `dispatchPolicies.js`/`studyArms.js` define
+the arms (F0 shortest, M1, M2; learned M3 not built). Design: `docs/study1/experiment-design.md`.
+
+**Randomness.** Named, event-keyed streams (`rngStreams.js`): the same picker and task get the same draw whatever
+else changed. `test_rng_isolation.js` checks that changing one factor moves no unrelated stream.
+
+**Test layers.** `test_golden.js` (behaviour unchanged), `scripts/lib/movementWatch.js` (per-tick liveness:
+gridlock G1, stalls, overlaps; used by `test_liveness.js` and the study harness), `audit_trolley_collisions.js
+--gate` (no trolley/body/rack overlap), `scripts/mutation/run_mutations.js` (mutant = file + exact string; a target
+that is missing or not unique is an error), `scripts/research/sim_clone.js` (clone + strict state digest; memo
+fields must be listed in `DERIVED_KEYS`).
+
+## Rules
+
+- **Behaviour-preserving changes** (refactors, optimisation) must keep `npm run test:golden` byte-identical. Do not
+  re-record goldens to make a change pass; re-record only for an intended behaviour change, and say so.
+- **Study records are tied to code.** Run manifests hash `src/core` and `scripts/research`; any change there
+  invalidates recorded fit/tune/env-check runs. The study environment as checked is tagged `study-env-2026-12-15`.
+- **Never run or read the test partition** (study seeds 15001 and up, test tapes) before the confirmatory run.
+  Development seeds 11001–11039, fit 13001–13024, tune 14001–14010.
+- **A run that deadlocks is a failed run and stays in the analysis** (movementWatch decides).
+- **CPU is shared** (20 threads): at most 5 parallel sim processes per agent; measure speed in CPU time, not wall clock.
+- **Modelling follows real warehouses and people**, kept simple: two-way aisles, pickers step aside for forklifts and
+  keep working. Do not add realism the study does not need without asking.
+- Sentry WMS REST integration is deferred; simulator correctness wins where the two conflict.
+- Push only as a separate command after reading the test results; never chain push onto a test run.
+- `data/` is derived from the dataset (CC BY 4.0); the original dataset folder is read-only and not redistributed.

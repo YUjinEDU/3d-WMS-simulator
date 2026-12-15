@@ -20,9 +20,9 @@ The rack layout is calibrated to the CAD drawing that ships with a public order-
 npm install
 NODE_OPTIONS=--openssl-legacy-provider npm run build   # webpack 5 on Node >= 17
 npm start                                              # mock backend + static files on http://localhost:3001
-npm test                                               # synthetic inventory checks (add --all for all 9,707 waves)
+npm test                                               # golden regression check, then build + all headless tests
 ```
-`npm run verify` runs build + all headless tests (`npm run verify:e2e` adds the browser checks on port 3041). Code layout and module ownership: [`docs/architecture.md`](docs/architecture.md).
+`npm test` runs `test:golden` (KPIs and state digest byte-identical to `scripts/golden/`) and `verify` (build + all headless tests). `npm run test:e2e` adds the browser checks on port 3041; `test:liveness` (528-run sweep) and `test:mutation` are the slow gates. Code layout and module ownership: [`docs/architecture.md`](docs/architecture.md); working rules for agents: [`CLAUDE.md`](CLAUDE.md).
 
 The browser tests are in `scripts/e2e/` (`fw2.js`, `flow.js`; they need Chrome, set with `CHROME_PATH`).
 
