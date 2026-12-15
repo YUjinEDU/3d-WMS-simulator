@@ -1,5 +1,7 @@
 # Literature review: congestion-aware and real-time order-picker routing (manual picker-to-parts, narrow aisles)
 
+Superseded on 2026-12-15 by the three-pass review in `docs/literature/`; kept as the lead list it was.
+
 Date of review: 2026-12-14. Scope: research only. Purpose: help choose a research topic for a headless simulator of a narrow-aisle footwear warehouse (25 aisles of 1.47 m, three 2.3 m cross-aisles, 1 to 8 pickers with trolleys, 2 forklifts). Reported there: about 35% productivity loss at 8 pickers, 17 to 24% of picker time spent waiting, routes planned once per trip (S-shape).
 
 ## 0. How this was done, and how far to trust it
