@@ -356,7 +356,8 @@ console.log("table promotion and seed variation passed");
   const still = new Map();
   let waits = 0, pivots = 0, dropped = 0;
   const claimed = new Map();
-  while (sim.simTime < 2 * 3600) {
+  // 4 h: with the push/pull coupling (step 2.5b-1) the first in-wait pivot of this run comes at 3.1 h.
+  while (sim.simTime < 4 * 3600) {
     sim.step(FIXED_DT);
     for (const fl of sim.forklifts) {
       // The route claim shrinks with the route: no aisle the body has left and the rest of the path skips.
@@ -383,9 +384,9 @@ console.log("table promotion and seed variation passed");
       assert(!fl.routeGranted, `${fl.id} waiting for ${fl.waitingAisle} at t=${sim.simTime} keeps its route reservation`);
     }
   }
-  assert(waits > 20, `only ${waits} forklift aisle-wait ticks in 2 h: the check did not run`);
-  assert(pivots > 0, "no forklift turned in place while waiting for an aisle in 2 h: the pivot check did not run");
-  assert(dropped > 10, `only ${dropped} route aisles released while driving in 2 h: the route-claim check did not run`);
+  assert(waits > 20, `only ${waits} forklift aisle-wait ticks in 4 h: the check did not run`);
+  assert(pivots > 0, "no forklift turned in place while waiting for an aisle in 4 h: the pivot check did not run");
+  assert(dropped > 10, `only ${dropped} route aisles released while driving in 4 h: the route-claim check did not run`);
   console.log(`forklift aisle wait releases its route reservation (${waits} wait ticks, ${pivots} pivot ticks); route claim shrinks (${dropped} aisles left) passed`);
 }
 
