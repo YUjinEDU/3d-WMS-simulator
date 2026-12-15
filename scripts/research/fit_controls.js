@@ -200,7 +200,7 @@ function armRunner(job) {
     tapeStart: rec.tape.days[0], waves: simRef.waves.slice(0, simRef.waveCursor).map((w) => String(w[0])),
     trips: [...sim.issuedPlans.entries()].map(([pid, l]) => [pid, l.map((e) => e.plan.tripKey)]),
     tally: t ? { window: Object.fromEntries(["pickerBlockedByPickerAll", "pickerByPickerEvents", "reasonNamesOtherPicker", "pickerBackoff", "forkliftBlockedByPicker", "pickerBlockedByForklift", "pickerOther"].map((k) => [k, win(k)])),
-      whole: { pickerBlockedByPickerAll: t.pickerBlockedByPickerAll, reasonNamesOtherPicker: t.pickerBlockedByPickerAll === 0 ? t.reasonNamesOtherPicker : t.reasonNamesOtherPicker, firstPickerByPicker: t.firstPickerByPicker },
+      whole: { pickerBlockedByPickerAll: t.pickerBlockedByPickerAll, reasonNamesOtherPicker: t.reasonNamesOtherPicker, firstPickerByPicker: t.firstPickerByPicker },
       reconcile: reconcile(sim, t) } : null,
     decisions: decisions.map((d) => ({ t: d.t, nCand: d.nCand, choice: d.choice, addedM: d.addedM, inferMs: d.inferMs, donor: d.donor, lookups: d.lookups })),
     code: require("./run_arm").codeHash(),
@@ -291,6 +291,16 @@ function analyse(outDir, arms, seeds, mode, bank) {
       row.shortsVsF0 = mean(runs[a].map((r, i) => r.secondary.shorts - runs.F0[i].secondary.shorts));
     }
     out.arms[a] = row;
+  }
+  if (mode === "no-conflict") {
+    // Predeclared (docs/study1-harness2c.md sec. 3.0): delta = 2% of the F0 mean; equivalent when the 90% bootstrap
+    // AND the 90% t interval of (arm - F0) lie inside (-delta, +delta). Family: the four predictor arms.
+    const delta = 0.02 * out.f0Mean;
+    const inside = (iv) => iv[0] > -delta && iv[1] < delta;
+    const eq = {};
+    for (const [a, row] of Object.entries(out.arms)) if (row.vsF0) eq[a] = { mean: row.vsF0.mean, boot90: row.vsF0.boot90, t90: row.vsF0.t90, equivalent: inside(row.vsF0.boot90) && inside(row.vsF0.t90) };
+    const family = ["M1-L1", "M1-L2", "M2-L1", "M2-L2"].filter((a) => eq[a]);
+    out.equivalence = { delta, rule: "90% bootstrap and 90% t interval inside (-delta, +delta)", arms: eq, family, familyClaimHolds: family.length === 4 && family.every((a) => eq[a].equivalent) };
   }
   return out;
 }
