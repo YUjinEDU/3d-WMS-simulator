@@ -72,6 +72,10 @@ movement really occupies that aisle there is checked before the hook is wired.
 
 ## 4. Information levels
 
+**Scope (2026-12-15, owner decision): study 1 runs at L1 only.** The confirmatory set is F0, M1, M2 and M3, all
+at L1 (issued plans; no scans, no completion signal). The comparison of information levels (Q1) is postponed.
+L2 and the matched levels below stay in the code, tested, and out of the confirmatory arm list.
+
 Observations are deep-copied, allow-listed snapshots built by one function per level. They contain no
 simulator handles.
 
@@ -84,7 +88,7 @@ simulator handles.
 
 A timestamp of the last confirmation per pick task is added to the simulator for L2 (none exists today).
 
-**Matched information contrasts (v2.2).** L2 adds two inputs to L1, scans and ends, so `M2-L2 − M2-L1` alone
+**Matched information contrasts (v2.2; postponed with Q1).** L2 adds two inputs to L1, scans and ends, so `M2-L2 − M2-L1` alone
 cannot say which one carries value, and in the pilot it also compared separately tuned coefficients and two
 peer filters. The primary information contrasts therefore use the matched arms `M1f-*` and `M2f-*`
 (`docs/study1-harness2a.md`): per method one coefficient set, tuned once at L1 and frozen for all four levels
@@ -210,12 +214,12 @@ verified room is reported next to the main result.
   trips, realised demand or exception draws identical across arms, and no analysis assumes it does.
 - Primary endpoint: lines per picker shift-hour over the measured window.
 - Primary contrasts (Holm-corrected, simultaneous intervals from a seed-level bootstrap that keeps the
-  joint seed vector):
-  1. M2f at L1S minus M2f at L1 (value of scan events, matched arms; section 4). The completion contrast
-     L1E − L1, the joint contrast L2 − L1 and the separately tuned package contrast M2-L2 − M2-L1 are
-     secondary,
-  2. M3 at L2 minus M2 at L2,
-  3. M3 at L2 minus M1 at L2.
+  joint seed vector), at L1 since the 2026-12-15 scope decision (section 4):
+  1. M3 at L1 minus M2 at L1,
+  2. M3 at L1 minus M1 at L1.
+  Postponed with Q1: the information contrasts, of which the scan contrast would be M2f at L1S minus M2f at
+  L1 (matched arms, section 4), with L1E − L1, L2 − L1 and the separately tuned package contrast
+  M2-L2 − M2-L1 as secondary.
 - Secondary: each arm against F0; M1 to M3 against `static`; waiting seconds by blocker type; trip
   duration tails including censored trips; added walking; per-picker spread; work in progress at the
   start and end of the window; shorts, replenishment lead time, orders shipped.
@@ -286,10 +290,11 @@ training and batched inference on the GPU (RTX 3090). Decision-time inference is
 ## Changelog
 
 - 2026-12-15, v1: first draft.
-- 2026-12-15, v2.2: matched information levels L1E and L1S and matched arms (section 4) after the Codex
-  review of the pilot (finding 2); the primary scan contrast moves to the matched arms; identity-free predictor
-  input and runner-path leak test; cohort guardrail endpoints, lead times with censoring and the movement
-  failure rule (section 10; findings 1 and 8).
+- 2026-12-15, v2.2: scope cut to L1 (owner decision): confirmatory set F0, M1, M2, M3 at L1; Q1 and L2
+  postponed, primary contrasts M3 − M2 and M3 − M1 at L1. Matched information levels L1E and L1S and matched
+  arms defined for when Q1 returns (section 4; Codex pilot review finding 2); identity-free predictor input and
+  runner-path leak test; executed-clock correction; cohort guardrail endpoints, lead times with censoring and
+  the movement failure rule (section 10; findings 1 and 8).
 - 2026-12-15, v2.1: measured candidate set added to section 3; `random-tie` control added.
 - 2026-12-15, v2: rewritten after review. Study 1 narrowed to route-only, RANDOM, 6 pickers, L1 and L2.
   Target changed from aisle occupancy to waiting seconds at an aisle entry. Delay and batch choice

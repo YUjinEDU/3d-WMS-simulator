@@ -500,6 +500,11 @@ function runSummary(r) {
   out.wipUnitsStart = unitsWip(r.secondary.wip.start); out.wipUnitsEnd = unitsWip(r.secondary.wip.end);
   const trips = e.trips.filter((t) => inW(t.start));
   const tItems = trips.map((t) => ({ d: (t.end == null ? w.end : t.end) - t.start, c: t.end == null }));
+  // Work in progress by stage at both window boundaries: lines waiting for a picker, lines on a trip, units by ledger stage.
+  for (const [tag, x] of [["Start", r.secondary.wip.start], ["End", r.secondary.wip.end]]) {
+    out[`wip${tag}_pendingLines`] = x.pendingLines; out[`wip${tag}_onTripLines`] = x.onTrip;
+    for (const [k, v] of Object.entries(x.unitStages || {})) out[`wip${tag}_units_${k}`] = v;
+  }
   out.tripsDispatched = trips.length; out.tripsCensored = tItems.filter((x) => x.c).length;
   out.tripLeadMedian = kmQuantile(tItems, 0.5); out.tripLeadP90 = kmQuantile(tItems, 0.9);
   const rep = e.replen.filter((x) => inW(x.created));
@@ -583,6 +588,14 @@ function report(dir) {
       out.endpoints[a][k] = { mean: v.some((x) => x == null) ? null : mean(v), nullRuns: v.filter((x) => x == null).length, vsF0: a === "F0" ? null : contrast(a, "F0", k) };
     }
   }
+  out.wipStageKeys = [...new Set(Object.values(sums).flatMap((v) => (v[0] ? Object.keys(v[0]).filter((k) => /^wip(Start|End)_/.test(k)) : [])))];
+  for (const a of arms) {
+    if (!complete(a) || !out.endpoints[a]) continue;
+    for (const k of out.wipStageKeys) {
+      const v = sums[a].map((x) => (x[k] == null ? 0 : x[k]));
+      out.endpoints[a][k] = { mean: mean(v), vsF0: a === "F0" ? null : contrast(a, "F0", k) };
+    }
+  }
   // Release cohorts against F0, per seed: waves released by both runs (common tape index) and by one only.
   out.cohorts = {};
   for (const a of arms) {
@@ -642,6 +655,13 @@ function printReport(o) {
     "wipLinesStart", "wipLinesEnd", "wipUnitsEnd", "tripsCensored", "tripLeadMedian", "tripLeadP90", "replenRequests", "replenCensored", "replenLeadMedian", "replenLeadP90"];
   console.log(`\n| Arm | ${EK.join(" | ")} |\n|---|${EK.map(() => "---").join("|")}|`);
   for (const a of Object.keys(o.endpoints)) console.log(`| ${a} | ${EK.map((k) => (a === "F0" ? f(o.endpoints[a][k].mean, 1) : c(o.endpoints[a][k].vsF0, 1))).join(" | ")} |`);
+  // WIP by stage at both boundaries (stages that are zero in every run of every arm are left out).
+  const others = Object.keys(o.endpoints).filter((a) => a !== "F0");
+  const WK = (o.wipStageKeys || []).filter((k) => o.endpoints.F0 && o.endpoints.F0[k] && Object.keys(o.endpoints).some((a) => o.endpoints[a][k] && o.endpoints[a][k].mean !== 0));
+  if (WK.length) {
+    console.log(`\n| WIP stage | F0 mean | ${others.map((a) => `${a} vs F0 [95% CI]`).join(" | ")} |\n|---|---|${others.map(() => "---").join("|")}|`);
+    for (const k of WK) console.log(`| ${k.replace(/^wip/, "").replace("_units_", " units ").replace("_", " ")} | ${f(o.endpoints.F0[k].mean, 1)} | ${others.map((a) => c(o.endpoints[a][k].vsF0, 1)).join(" | ")} |`);
+  }
   console.log("\n| Arm vs F0 | common waves | only arm / only F0 | d shorts on common waves | d shorts on extra waves | of which unslotted (common / extra) | waiting replen. (common / extra) | stockout (common / extra) | d all release shorts |\n|---|---|---|---|---|---|---|---|---|");
   for (const [a, v] of Object.entries(o.cohorts)) {
     const m = v.mean;
