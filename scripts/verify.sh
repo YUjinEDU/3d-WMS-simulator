@@ -47,7 +47,8 @@ pstep "dataset invariants (findings in $OUT/dataset.log)" sh -c "node scripts/va
 pstep "rng streams unit test" node scripts/test_rng_streams.js
 pstep "rng event-keyed draws (same picker and task, same draw)" node scripts/test_rng_event_keys.js
 pstep "rng isolation: changing one factor leaves unrelated streams identical" node scripts/test_rng_isolation.js
-pstep "sim clone: clone at 30 min, original and clone both reach a straight 60 min run" node scripts/research/sim_clone.js
+pstep "sim clone: clone at 30 min leaves the original untouched; original and clone both reach a straight 60 min run (state digest)" node scripts/research/sim_clone.js
+pstep "fork oracle (quick): state digest, shared inputs, function whitelist, label logger" node scripts/test_fork_oracle.js --quick
 pstep "inventory tests" node scripts/test_inventory.js $ALL
 pstep "route candidates and propagation" node scripts/test_route_candidates.js
 pstep "waiting-time predictors M1 and M2" node scripts/test_predictors.js

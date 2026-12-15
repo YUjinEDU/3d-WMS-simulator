@@ -136,6 +136,16 @@ const suites = {
   "research/fork_oracle": [
     ["scripts/research/fork_oracle.js","return replayFp === originalFp;","return true;"],
   ],
+  // Fork oracle validation (quick: digest, shared inputs, whitelist, label logger): sharing only the roots of the
+  // immutable inputs copies a stop's loc in the clone, breaking identity with sim.locs (check 2).
+  test_fork_oracle: [
+    ["scripts/research/sim_clone.js","for (const f of INPUT_FIELDS) visit(sim[f]);","for (const f of INPUT_FIELDS) out.add(sim[f]);"],
+  ],
+  // Sim clone self-check: a clone must not share sim.planning, whose classify closes over the original's grid and
+  // writes its aisle-id memo there (found on the two-body merge: the fork oracle's replay check failed).
+  "research/sim_clone": [
+    ["scripts/research/sim_clone.js","if (r.copy.planning && typeof","if (false && r.copy.planning && typeof"],
+  ],
   // RNG streams (stage 2). A converted site put back on the one shared stream must move an unrelated
   // consumer's sequence; a pick-time draw that loses its task key must stop matching across runs.
   test_rng_isolation: [
@@ -165,7 +175,7 @@ const suites = {
 const RUN_TIMEOUT_MS = Number(process.env.MUTATION_TIMEOUT_MS) || 300000;
 // The observation leak test replays 90 dispatches through 15 arms (about 3 min alone): three times the budget.
 const suiteTimeout = { test_observation_leak: 3 * RUN_TIMEOUT_MS };
-const suiteArgs = { test_unit_conservation: ["--quick"], test_liveness: ["--quick"], "research/fork_oracle": ["--selftest"],
+const suiteArgs = { test_unit_conservation: ["--quick"], test_liveness: ["--quick"], "research/fork_oracle": ["--selftest"], test_fork_oracle: ["--quick"],
   audit_trolley_collisions: ["--gate", "--hours", "0.5"] }; // keep the control run short
 // Jobs run in parallel, each in its own copy of src, data and scripts (about 6 MB): --jobs=N, default half the
 // cores, at most 8. A suite's control run and its mutants are independent jobs; results print in suite order.

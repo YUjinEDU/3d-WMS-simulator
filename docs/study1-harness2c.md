@@ -116,6 +116,13 @@ fingerprint (KPIs, draw counts, positions) **missed all four**.
   `loc` is again the very object in `sim.locs` (all 24 checked). Before, it was a copy, which broke identity
   between the two paths to it.
 - Shared-input immutability is checked by digest before and after, not assumed. A write through a clone is caught.
+- *After the two-body merge.* `sim.planning.classify` closes over the original's grid
+  (`WarehouseSim.makePlanning`, `src/core/sim/WarehouseSim.js:257-259`), and `TrafficGrid.aisleIdOf` memoises into
+  `this._aisleIds` (`src/core/footwear/TrafficGrid.js:208-211`, commit `1d1a335`). A clone's planning calls
+  therefore wrote the original's cache, and the replay check failed at seed 1001, 2135.25 s, field `traffic`.
+  `cloneSim` now rebuilds `planning` on the copy. The digest skips memo caches (`DERIVED_KEYS`) except in its
+  strict form, which `sim_clone.js`'s self-check uses to assert that advancing a clone leaves the original
+  untouched. That check fails without the rebuild; the KPI and end-state comparisons alone did not.
 
 **Fresh, warmed and tier-restricted processes** (`test_fork_oracle.js` checks 5 and 6;
 `research/study1/fork_regression_1015.json`):
