@@ -45,6 +45,10 @@ const suites = {
     // waiter refused by a standing forklift (CLASS-BASED 8P seed 50 fixture), step 2.5b-1.
     [sim,"if (o.intentAisles.size && !(","if (false && o.intentAisles.size && !("],
     [sim,"if (fl.holdWait && fl.routeTo && options.length === 1","if (false && fl.holdWait && fl.routeTo && options.length === 1"],
+    // Picker yields to forklift (random-tie seed 1018 fixture): a picker out of the aisle must give it up.
+    [grid,"leaveAisleIfOut(agentId, x, z, trolley) {","leaveAisleIfOut(agentId, x, z, trolley) { return false;"],
+    // The 60 s backstop must reach the sim: reset() once nulled the forklift backoff handler.
+    [grid,"this.now = 0; // sim time, set by the sim every tick","this.now = 0; this.onVehicleBackoff = null;"],
   ],
   test_inventory: [
     [inv,"caseCapacity = 28","caseCapacity = 29"],
