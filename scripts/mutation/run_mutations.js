@@ -56,6 +56,9 @@ const suites = {
     // A forklift backed off in a forklift cycle retreats, and resumes its job from the retreat point (retreat fixture).
     [sim,"if (others.length && this.retreatForklift(fl)) return;","if (false) return;"],
     [sim,"this.setForkliftRoute(fl, r.resume.x, r.resume.z);",""],
+    // A second back-off during a retreat keeps the job stop (new retreat, and the 20 s stand).
+    [sim,"fl.retreat ? { ...fl.retreat.resume } : { x: fl.routeTo.x","false ? { ...fl.retreat.resume } : { x: fl.routeTo.x"],
+    [sim,"if (fl.retreat) { fl.routeTo = { ...fl.retreat.resume }; fl.retreat = null; }",""],
   ],
   test_inventory: [
     [inv,"caseCapacity = 28","caseCapacity = 29"],

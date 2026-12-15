@@ -1637,6 +1637,8 @@ class WarehouseSim {
     fl.routeGranted = false; fl.routeAisles = new Set(); fl.intentAisles = new Set(); fl.waitSince = null;
     this.traffic.clearWait(fl.id);
     if (others.length && this.retreatForklift(fl)) return;
+    // Backed off again while retreating: the stand re-plans to the job stop, not to the retreat point.
+    if (fl.retreat) { fl.routeTo = { ...fl.retreat.resume }; fl.retreat = null; }
     fl.backoffUntil = this.simTime + FORKLIFT_BACKOFF_SECONDS;
   }
 
@@ -1658,7 +1660,8 @@ class WarehouseSim {
       for (const alt of [false, true]) opts.push(this.buildForkliftPath(fl.x, fl.z, home.x, home.z, alt));
     }
     if (!opts.length) return false;
-    fl.retreat = { resume: { x: fl.routeTo.x, z: fl.routeTo.z } };
+    // A truck backed off again while retreating keeps the job stop it set out for, not the retreat point.
+    fl.retreat = { resume: fl.retreat ? { ...fl.retreat.resume } : { x: fl.routeTo.x, z: fl.routeTo.z } };
     fl.path = opts[0]; fl.pathOptions = opts; fl.pathIdx = 0; fl.routeVia = null;
     const end = opts[0][opts[0].length - 1];
     fl.routeTo = { x: end.x, z: end.z };

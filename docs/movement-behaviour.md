@@ -327,7 +327,7 @@ The mutant that drops the check is killed. With the check, the run makes 1122 li
 
 **Results** (end-stand rule and retreat; branch YUjinEDU/fl-fl-cycle against main 3bd287c):
 - **Full liveness sweep:** 528 of 528 runs pass. This includes the new study block: 117 runs, the 39 dev units × F0, M1-L1 and M2-L1.
-- **Seed 11035:** F0 now makes 58.0 lines/h with no back-off.
+- **Seed 11035:** F0 goes from 3.0 to 51.0 lines per picker shift-hour on the study metric (`run_arm`, 1122 lines in the window), with no back-off.
 - **Back-offs on the study dev units, main → branch:**
   - F0: 166 (161 of them in seed 11035) → 6;
   - M1-L1: 15 → 14;
@@ -338,6 +338,8 @@ The mutant that drops the check is killed. With the check, the run makes 1122 li
 - **Tail seeds** (`test_congestion`, seeds 9173, 1, 42, 7 and 3), main → branch:
   - 6P: 65.5 → 65.7;
   - 8P: 57.2 → 57.3.
+
+**Open:** the seed-11035 fixture checks 0 grants on the fixed code. It bites only while the seed still reaches the t=1375.25 state, and seed fixtures have drifted here before. A constructed state, like the intent fixture, would hold the rule independently of trajectories.
 
 **Open:** `waitSince` is cleared each time a waiter re-reserves the rest of its path and set again at its next lock wait. A truck waiting across several ticks therefore carries a fresh stamp, and the earlier-waiter tie-break compares recent times. This was not changed here.
 
@@ -358,6 +360,7 @@ The wait-for detector did see this cycle. It fell to the generic branch, `backof
      - **In a cycle with another forklift it retreats** (`retreatForklift`). It does not ask for the same route again from the same place, which only meets the same refusal (161 times on study F0 seed 11035).
      - Each truck keeps a trail of the last `TRAIL_POINTS` = 6 path points it reached. It drives back along that trail to the nearest point at least `RETREAT_MIN_M` = 3 m away. If none is free it tries older points, then home by either trunk; the first option the route reservation grants is driven.
      - At the retreat point it plans its job route again from there (`fl.retreat.resume`). Reaching that point does not count as arriving at its stop.
+     - A second back-off during a retreat keeps the job stop: a new retreat carries the same `resume`, and a stand re-plans to the job stop. Otherwise the job's arrival would fire at a retreat point.
      - The other truck, which has waited longer, keeps its place.
      - With no partner forklift, or no retreat option, the truck stands for `FORKLIFT_BACKOFF_SECONDS` = 20 s holding only its footprint, then plans its route again.
    - A picker releases an aisle it has left, is asked to clear and backs off.

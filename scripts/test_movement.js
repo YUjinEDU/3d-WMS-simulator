@@ -703,33 +703,49 @@ console.log("table promotion and seed variation passed");
 
 // Backstop against a forklift-forklift cycle: the backed-off truck retreats (it does not stand and ask for the same
 // route from the same place). Pushed by hand on a truck driving to its stop with a trail: it drives back to a trail
-// point at least 3 m away (or home) at once, then re-plans its job route and still arrives at its job stop.
+// point at least 3 m away (or home) at once, then re-plans its job route and still arrives at its job stop. A second
+// back-off during the retreat (with a partner forklift: a new retreat; without: the 20 s stand) must keep the job
+// stop: the job's phase may change only at that stop, never at a retreat point.
 {
   const { WarehouseSim, FIXED_DT, buildHeadlessLayout } = require("../src/core/sim");
   const data = require("../data/footwear.json");
   const { demand, waves, skus } = require("../data/waves.json");
   const cad = require("../data/cad_layout.json");
-  const sim = new WarehouseSim({ ...buildHeadlessLayout(data, "RANDOM", cad), refs: data.refs, demand, waves, skus, pickerCount: 6,
-    packStationCount: 4, forkliftCount: 2, realism: { enabled: true, seed: 1 } });
-  const far = (f) => (f.trail || []).some((q) => Math.hypot(q.x - f.x, q.z - f.z) >= 3);
-  const ready = (f) => f.routeTo && f.routeGranted && f.phase.startsWith("to_") && f.pathIdx >= 1 && f.path.length - f.pathIdx >= 1 && far(f);
-  while (!sim.forklifts.some(ready)) { sim.step(FIXED_DT); assert(sim.simTime < 7200, "retreat fixture: no forklift with a trail on its way"); }
-  const fl = sim.forklifts.find(ready), other = sim.forklifts.find((f) => f !== fl);
-  const job = { ...fl.routeTo }, phase = fl.phase;
-  sim.traffic.vehicleBackoffRequests.push({ id: fl.id, others: [other.id] });
-  sim.step(FIXED_DT);
-  assert(fl.retreat && !fl.backoffUntil, `retreat: ${fl.id} stood instead of retreating`);
-  assert.deepEqual(fl.retreat.resume, job, "retreat: the job stop to resume is not the one it was driving to");
-  const to = { ...fl.routeTo };
-  assert(Math.hypot(to.x - job.x, to.z - job.z) > 1e-6, "retreat: the retreat target is the job stop");
-  let t0 = sim.simTime;
-  while (fl.retreat) { sim.step(FIXED_DT); assert(sim.simTime - t0 < 300, `retreat: ${fl.id} did not reach its retreat point (${fl.blockedReason})`); }
-  assert(Math.hypot(fl.x - to.x, fl.z - to.z) < 1, `retreat: ${fl.id} left the retreat at (${fl.x.toFixed(2)}, ${fl.z.toFixed(2)}), not at its point`);
-  assert.equal(fl.phase, phase, "retreat: reaching the retreat point counted as the job's arrival");
-  assert.deepEqual(fl.routeTo, job, "retreat: the job route was not planned again from the retreat point");
-  t0 = sim.simTime;
-  while (fl.phase === phase) { sim.step(FIXED_DT); assert(sim.simTime - t0 < 600, `retreat: ${fl.id} did not reach its job stop after the retreat (${fl.blockedReason})`); }
-  console.log(`forklift-cycle backstop: ${fl.id} retreats to (${to.x.toFixed(1)}, ${to.z.toFixed(1)}) and resumes its ${phase} passed`);
+  const layout = buildHeadlessLayout(data, "RANDOM", cad);
+  for (const second of [null, "partner", "alone"]) {
+    const sim = new WarehouseSim({ ...layout, refs: data.refs, demand, waves, skus, pickerCount: 6,
+      packStationCount: 4, forkliftCount: 2, realism: { enabled: true, seed: 1 } });
+    const far = (f) => (f.trail || []).some((q) => Math.hypot(q.x - f.x, q.z - f.z) >= 3);
+    const ready = (f) => f.routeTo && f.routeGranted && f.phase.startsWith("to_") && f.pathIdx >= 1 && f.path.length - f.pathIdx >= 1 && far(f);
+    while (!sim.forklifts.some(ready)) { sim.step(FIXED_DT); assert(sim.simTime < 7200, "retreat fixture: no forklift with a trail on its way"); }
+    const fl = sim.forklifts.find(ready), other = sim.forklifts.find((f) => f !== fl);
+    const job = { ...fl.routeTo }, phase = fl.phase, tag = `retreat${second ? ` + second back-off (${second})` : ""}`;
+    sim.traffic.vehicleBackoffRequests.push({ id: fl.id, others: [other.id] });
+    sim.step(FIXED_DT);
+    assert(fl.retreat && !fl.backoffUntil, `${tag}: ${fl.id} stood instead of retreating`);
+    assert.deepEqual(fl.retreat.resume, job, `${tag}: the job stop to resume is not the one it was driving to`);
+    const to = { ...fl.routeTo };
+    assert(Math.hypot(to.x - job.x, to.z - job.z) > 1e-6, `${tag}: the retreat target is the job stop`);
+    if (second) {
+      for (let i = 0; i < 8; i++) sim.step(FIXED_DT);
+      assert(fl.retreat, `${tag}: retreat over before the second back-off`);
+      sim.traffic.vehicleBackoffRequests.push({ id: fl.id, others: second === "partner" ? [other.id] : [] });
+      sim.step(FIXED_DT);
+      if (second === "partner") assert(fl.retreat && fl.retreat.resume.x === job.x && fl.retreat.resume.z === job.z, `${tag}: the new retreat lost the job stop`);
+      else assert(!fl.retreat && fl.backoffUntil && fl.routeTo.x === job.x && fl.routeTo.z === job.z, `${tag}: the stand does not re-plan to the job stop`);
+    } else {
+      const t0 = sim.simTime;
+      while (fl.retreat) { sim.step(FIXED_DT); assert(sim.simTime - t0 < 300, `${tag}: ${fl.id} did not reach its retreat point (${fl.blockedReason})`); }
+      assert(Math.hypot(fl.x - to.x, fl.z - to.z) < 1, `${tag}: ${fl.id} left the retreat at (${fl.x.toFixed(2)}, ${fl.z.toFixed(2)}), not at its point`);
+      assert.equal(fl.phase, phase, `${tag}: reaching the retreat point counted as the job's arrival`);
+      assert.deepEqual(fl.routeTo, job, `${tag}: the job route was not planned again from the retreat point`);
+    }
+    const t0 = sim.simTime;
+    let at = null;
+    while (fl.phase === phase) { at = { x: fl.x, z: fl.z }; sim.step(FIXED_DT); assert(sim.simTime - t0 < 900, `${tag}: ${fl.id} did not reach its job stop (${fl.blockedReason})`); }
+    assert(Math.hypot(at.x - job.x, at.z - job.z) < 1, `${tag}: ${fl.id} ended its ${phase} at (${at.x.toFixed(2)}, ${at.z.toFixed(2)}), not at its job stop (${job.x.toFixed(2)}, ${job.z.toFixed(2)})`);
+    console.log(`forklift-cycle backstop: ${tag}: ${fl.id} retreats from its ${phase} and ends it at its job stop passed`);
+  }
 }
 
 // Wait-cycle backstop on a forklift: a backoff the grid requests reaches the sim and the truck actually backs off
