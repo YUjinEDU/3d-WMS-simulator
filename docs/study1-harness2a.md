@@ -26,7 +26,7 @@ clock), the detector half of finding 1, and finding 8 (endpoints). Design: `docs
 | `f8bb9ff` | (4, 5) Research probes in `run_arm.js`: wave release cohorts, trips and replenishment with censoring, two stall detectors with blockers, clock join; selftest check that they are passive |
 | `5fcb478` | (3) Executed-clock correction; `tuned_matched.json`; `run_arm --report`; design v2.2 |
 | `9cca92a` | report (this doc); design v2.2 scope note; `--report` WIP by stage |
-| (next) | detector reconciliation (`stalls.watchOccupancy`), seam pinning in the leak test, wording after review |
+| `6da42e0` | detector reconciliation (`stalls.watchOccupancy`), seam pinning in the leak test, wording after review |
 
 Default simulator output is unchanged: `test_dispatch_policy.js` passes with the pinned hashes after every
 commit. The eight pilot arms reproduce bit for bit through the refactor in `156210b`: decision logs and KPIs of
