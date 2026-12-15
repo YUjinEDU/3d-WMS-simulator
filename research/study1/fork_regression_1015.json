@@ -1,0 +1,391 @@
+{
+ "kind": "study1.forkRegression1015",
+ "note": "seed 1015, train tape, 4 h, 10 evenly spaced eligible F0 dispatches, forward then reverse in one process (production order). legacy = the single-loop evaluator of commit 3ceb65c run against this simulator; new = fork_oracle.js at 2dfd316. Only J vectors are compared (not completion/othersWait separately).",
+ "node": "v26.8.1",
+ "simulatorCommit": "2b633aa",
+ "runs": {
+  "legacyWarmed": {
+   "execArgv": [],
+   "wallS": 436.579
+  },
+  "legacyTiersOff": {
+   "execArgv": [
+    "--no-maglev",
+    "--no-turbofan"
+   ],
+   "wallS": 1017.155
+  },
+  "newWarmed": {
+   "execArgv": [],
+   "wallS": 703.486
+  }
+ },
+ "summary": {
+  "newEqualsLegacyTiersOff": 10,
+  "legacyWarmedForwardEqualsTiersOff": 9,
+  "orderOk": {
+   "legacyWarmed": 8,
+   "legacyTiersOff": 10,
+   "newWarmed": 10
+  },
+  "of": 10
+ },
+ "rows": [
+  {
+   "t": 2011,
+   "picker": "P5",
+   "newWarmedJ": [
+    1245.5,
+    1661,
+    1220,
+    1179.75
+   ],
+   "legacyTiersOffJ": [
+    1245.5,
+    1661,
+    1220,
+    1179.75
+   ],
+   "legacyWarmedForwardJ": [
+    1245.5,
+    1661,
+    1220,
+    1179.75
+   ],
+   "newEqualsLegacyTiersOff": true,
+   "legacyWarmedForwardEqualsTiersOff": true,
+   "orderOk": {
+    "legacyWarmed": true,
+    "legacyTiersOff": true,
+    "newWarmed": true
+   }
+  },
+  {
+   "t": 2669.5,
+   "picker": "P6",
+   "newWarmedJ": [
+    1045.25,
+    1213
+   ],
+   "legacyTiersOffJ": [
+    1045.25,
+    1213
+   ],
+   "legacyWarmedForwardJ": [
+    1045.25,
+    1213
+   ],
+   "newEqualsLegacyTiersOff": true,
+   "legacyWarmedForwardEqualsTiersOff": true,
+   "orderOk": {
+    "legacyWarmed": false,
+    "legacyTiersOff": true,
+    "newWarmed": true
+   }
+  },
+  {
+   "t": 3016.5,
+   "picker": "P3",
+   "newWarmedJ": [
+    1063.5,
+    1270.25,
+    1020,
+    1192.25,
+    1190.25,
+    1195.5,
+    1199.75,
+    1198.25
+   ],
+   "legacyTiersOffJ": [
+    1063.5,
+    1270.25,
+    1020,
+    1192.25,
+    1190.25,
+    1195.5,
+    1199.75,
+    1198.25
+   ],
+   "legacyWarmedForwardJ": [
+    1020,
+    1020,
+    1020,
+    1192.25,
+    1190.25,
+    1195.5,
+    1199.75,
+    1198.25
+   ],
+   "newEqualsLegacyTiersOff": true,
+   "legacyWarmedForwardEqualsTiersOff": false,
+   "orderOk": {
+    "legacyWarmed": false,
+    "legacyTiersOff": true,
+    "newWarmed": true
+   }
+  },
+  {
+   "t": 4291.25,
+   "picker": "P6",
+   "newWarmedJ": [
+    1059.25,
+    1177.75,
+    1361.5,
+    1079,
+    1126.5,
+    1216.25,
+    1051.25,
+    1051.25
+   ],
+   "legacyTiersOffJ": [
+    1059.25,
+    1177.75,
+    1361.5,
+    1079,
+    1126.5,
+    1216.25,
+    1051.25,
+    1051.25
+   ],
+   "legacyWarmedForwardJ": [
+    1059.25,
+    1177.75,
+    1361.5,
+    1079,
+    1126.5,
+    1216.25,
+    1051.25,
+    1051.25
+   ],
+   "newEqualsLegacyTiersOff": true,
+   "legacyWarmedForwardEqualsTiersOff": true,
+   "orderOk": {
+    "legacyWarmed": true,
+    "legacyTiersOff": true,
+    "newWarmed": true
+   }
+  },
+  {
+   "t": 5679.75,
+   "picker": "P4",
+   "newWarmedJ": [
+    2232.75,
+    1965.25,
+    1956.5,
+    2231.5,
+    2411.75,
+    2412.5,
+    2744,
+    2398.5
+   ],
+   "legacyTiersOffJ": [
+    2232.75,
+    1965.25,
+    1956.5,
+    2231.5,
+    2411.75,
+    2412.5,
+    2744,
+    2398.5
+   ],
+   "legacyWarmedForwardJ": [
+    2232.75,
+    1965.25,
+    1956.5,
+    2231.5,
+    2411.75,
+    2412.5,
+    2744,
+    2398.5
+   ],
+   "newEqualsLegacyTiersOff": true,
+   "legacyWarmedForwardEqualsTiersOff": true,
+   "orderOk": {
+    "legacyWarmed": true,
+    "legacyTiersOff": true,
+    "newWarmed": true
+   }
+  },
+  {
+   "t": 6586.5,
+   "picker": "P2",
+   "newWarmedJ": [
+    1368.5,
+    1644.75,
+    1490.5,
+    1613.25
+   ],
+   "legacyTiersOffJ": [
+    1368.5,
+    1644.75,
+    1490.5,
+    1613.25
+   ],
+   "legacyWarmedForwardJ": [
+    1368.5,
+    1644.75,
+    1490.5,
+    1613.25
+   ],
+   "newEqualsLegacyTiersOff": true,
+   "legacyWarmedForwardEqualsTiersOff": true,
+   "orderOk": {
+    "legacyWarmed": true,
+    "legacyTiersOff": true,
+    "newWarmed": true
+   }
+  },
+  {
+   "t": 7241.5,
+   "picker": "P4",
+   "newWarmedJ": [
+    1772.5,
+    2158.25,
+    2166,
+    1798.25,
+    2000.5,
+    2020.5,
+    2027.25,
+    1798
+   ],
+   "legacyTiersOffJ": [
+    1772.5,
+    2158.25,
+    2166,
+    1798.25,
+    2000.5,
+    2020.5,
+    2027.25,
+    1798
+   ],
+   "legacyWarmedForwardJ": [
+    1772.5,
+    2158.25,
+    2166,
+    1798.25,
+    2000.5,
+    2020.5,
+    2027.25,
+    1798
+   ],
+   "newEqualsLegacyTiersOff": true,
+   "legacyWarmedForwardEqualsTiersOff": true,
+   "orderOk": {
+    "legacyWarmed": true,
+    "legacyTiersOff": true,
+    "newWarmed": true
+   }
+  },
+  {
+   "t": 8494.5,
+   "picker": "P4",
+   "newWarmedJ": [
+    1400.75,
+    1802.25,
+    1817,
+    1850.75
+   ],
+   "legacyTiersOffJ": [
+    1400.75,
+    1802.25,
+    1817,
+    1850.75
+   ],
+   "legacyWarmedForwardJ": [
+    1400.75,
+    1802.25,
+    1817,
+    1850.75
+   ],
+   "newEqualsLegacyTiersOff": true,
+   "legacyWarmedForwardEqualsTiersOff": true,
+   "orderOk": {
+    "legacyWarmed": true,
+    "legacyTiersOff": true,
+    "newWarmed": true
+   }
+  },
+  {
+   "t": 9117.75,
+   "picker": "P4",
+   "newWarmedJ": [
+    2636.5,
+    2913.75,
+    2750,
+    2849.25,
+    2935,
+    3006.25,
+    2602.25,
+    2486.5
+   ],
+   "legacyTiersOffJ": [
+    2636.5,
+    2913.75,
+    2750,
+    2849.25,
+    2935,
+    3006.25,
+    2602.25,
+    2486.5
+   ],
+   "legacyWarmedForwardJ": [
+    2636.5,
+    2913.75,
+    2750,
+    2849.25,
+    2935,
+    3006.25,
+    2602.25,
+    2486.5
+   ],
+   "newEqualsLegacyTiersOff": true,
+   "legacyWarmedForwardEqualsTiersOff": true,
+   "orderOk": {
+    "legacyWarmed": true,
+    "legacyTiersOff": true,
+    "newWarmed": true
+   }
+  },
+  {
+   "t": 10293.75,
+   "picker": "P6",
+   "newWarmedJ": [
+    1707,
+    1789,
+    1696.5,
+    1801.75,
+    1926.25,
+    1993,
+    1958.5,
+    1677.5
+   ],
+   "legacyTiersOffJ": [
+    1707,
+    1789,
+    1696.5,
+    1801.75,
+    1926.25,
+    1993,
+    1958.5,
+    1677.5
+   ],
+   "legacyWarmedForwardJ": [
+    1707,
+    1789,
+    1696.5,
+    1801.75,
+    1926.25,
+    1993,
+    1958.5,
+    1677.5
+   ],
+   "newEqualsLegacyTiersOff": true,
+   "legacyWarmedForwardEqualsTiersOff": true,
+   "orderOk": {
+    "legacyWarmed": true,
+    "legacyTiersOff": true,
+    "newWarmed": true
+   }
+  }
+ ]
+}

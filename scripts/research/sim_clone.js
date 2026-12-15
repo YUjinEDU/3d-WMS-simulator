@@ -50,16 +50,115 @@ function deepClone(root, shared = new Set()) {
   return { copy, objects: seen.size, functions };
 }
 
-// Inputs that never change during a run and can be shared between clones.
+// Inputs that never change during a run and can be shared between clones. Every object reachable from these
+// roots is shared, not only the roots: a stop's `loc` is the same object as the entry in sim.locs, and copying
+// it on one path but not the other would break identity comparisons in the clone. That the inputs really are
+// never written is checked, not assumed: inputsDigest() before and after a run must agree (fork_oracle.js
+// does this around every forked dispatch; test_fork_oracle.js asserts it).
+const INPUT_FIELDS = ["locs", "refs", "demand", "waves", "skus", "supportPoints", "T", "io", "zone", "bounds"];
 function immutableInputs(sim) {
-  return new Set([sim.locs, sim.refs, sim.demand, sim.waves, sim.skus, sim.supportPoints, sim.T, sim.io, sim.zone, sim.bounds].filter(Boolean));
+  const out = new Set();
+  const visit = (v) => {
+    if (v === null || typeof v !== "object" || out.has(v)) return;
+    out.add(v);
+    if (v instanceof Map) { for (const [k, x] of v) { visit(k); visit(x); } return; }
+    if (v instanceof Set) { for (const x of v) visit(x); return; }
+    if (ArrayBuffer.isView(v)) return;
+    for (const k of Reflect.ownKeys(v)) {
+      const d = Object.getOwnPropertyDescriptor(v, k);
+      if (d && "value" in d) visit(d.value);
+    }
+  };
+  for (const f of INPUT_FIELDS) visit(sim[f]);
+  return out;
 }
 
 function cloneSim(sim) {
   return deepClone(sim, immutableInputs(sim));
 }
 
-module.exports = { deepClone, cloneSim, immutableInputs };
+// ------------------------------------------------------------------------------------------ state digest
+// Canonical serialisation of a value graph, hashed: every own data property in insertion order (so Map and Set
+// iteration order, queue order and key order all count), numbers exactly (Object.is: -0 and NaN distinct),
+// typed arrays by value (the random stream words live there), prototype by constructor name, cycles and shared
+// references by first-visit index (so aliasing counts too: two paths to one object differ from two equal
+// copies). Not serialised: functions (an array element gets a marker; an object property holding a function is
+// skipped with its key; closures cannot be read, see sharedFunctionPaths) and accessor properties (a marker
+// only; they are derived). `shared` objects are written as a marker and not entered.
+function digestWriter(shared) {
+  const crypto = require("node:crypto");
+  const seen = new Map();
+  let fnCount = 0;
+  function w(h, v) {
+    if (v === null) return h.update("n;");
+    const t = typeof v;
+    if (t === "number") return h.update(Object.is(v, -0) ? "d-0;" : "d" + String(v) + ";");
+    if (t === "string") return h.update("s" + v.length + ":" + v + ";");
+    if (t === "boolean") return h.update(v ? "T;" : "F;");
+    if (t === "undefined") return h.update("u;");
+    if (t === "bigint") return h.update("b" + v + ";");
+    if (t === "symbol") return h.update("y" + String(v.description) + ";");
+    if (t === "function") { fnCount++; return h.update("f;"); }
+    if (shared && shared.has(v)) return h.update("S;");
+    if (seen.has(v)) return h.update("r" + seen.get(v) + ";");
+    seen.set(v, seen.size);
+    if (Array.isArray(v)) { h.update("[" + v.length + ":"); for (let i = 0; i < v.length; i++) w(h, v[i]); return h.update("]"); }
+    if (v instanceof Map) { h.update("M" + v.size + ":"); for (const [k, x] of v) { w(h, k); w(h, x); } return h.update("}"); }
+    if (v instanceof Set) { h.update("E" + v.size + ":"); for (const x of v) w(h, x); return h.update("}"); }
+    if (ArrayBuffer.isView(v)) return h.update("A" + v.constructor.name + ":" + Array.prototype.join.call(v, ",") + ";");
+    const proto = Object.getPrototypeOf(v);
+    h.update("O" + (proto && proto.constructor ? proto.constructor.name : "null") + "{");
+    for (const k of Reflect.ownKeys(v)) {
+      const d = Object.getOwnPropertyDescriptor(v, k);
+      // A function-valued property is skipped entirely (key included): research wrappers installed as own
+      // properties on a clone (log_entries' pass-through wrappers) must not change the digest of the state.
+      if ("value" in d && typeof d.value === "function") { fnCount++; continue; }
+      h.update(String(k) + "=");
+      if ("value" in d) w(h, d.value); else h.update("g;");
+    }
+    return h.update("}");
+  }
+  return {
+    hash(v) { const h = crypto.createHash("sha256"); w(h, v); return h.digest("hex").slice(0, 24); },
+    get functions() { return fnCount; },
+  };
+}
+
+// Per-field digest of the whole simulator state, shared inputs excluded (they are digested by inputsDigest).
+// One writer for all fields, so an object reached first under one field and again under another is written as
+// a reference the second time, in the same way for any two equal states. Returns { all, fields: {name: hash} }:
+// a mismatch names the top-level field that differs.
+function stateDigest(sim) {
+  const shared = immutableInputs(sim);
+  const wr = digestWriter(shared);
+  const fields = {};
+  for (const k of Reflect.ownKeys(sim)) {
+    if (INPUT_FIELDS.includes(k)) continue;
+    const d = Object.getOwnPropertyDescriptor(sim, k);
+    if ("value" in d && typeof d.value === "function") continue; // as inside objects: wrappers are not state
+    fields[String(k)] = "value" in d ? wr.hash(d.value) : "accessor";
+  }
+  const crypto = require("node:crypto");
+  const all = crypto.createHash("sha256").update(JSON.stringify(fields)).digest("hex").slice(0, 24);
+  return { all, fields };
+}
+
+// Digest of the shared, supposedly immutable inputs (deep).
+function inputsDigest(sim) {
+  const wr = digestWriter(null);
+  const fields = {};
+  for (const f of INPUT_FIELDS) fields[f] = wr.hash(sim[f]);
+  return JSON.stringify(fields);
+}
+
+// Function-valued properties reachable from the sim state (not the shared inputs), by path. A clone shares these
+// by reference with the original, so a closure that holds mutable state would be shared between clones. The
+// fork oracle compares this list against FUNCTION_WHITELIST below and refuses to run on anything new.
+function sharedFunctionPaths(sim) {
+  return [...deepClone(sim, immutableInputs(sim)).functions.keys()].sort();
+}
+
+module.exports = { deepClone, cloneSim, immutableInputs, stateDigest, inputsDigest, sharedFunctionPaths, INPUT_FIELDS };
 
 if (require.main === module) {
   const { WarehouseSim, FIXED_DT, buildHeadlessLayout } = require("../../src/core/sim");
