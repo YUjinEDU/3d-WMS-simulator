@@ -502,3 +502,55 @@ Evidence, real browser [measured, `scripts/e2e/render_pose.js`]: headless Chrome
 **Defect 10 (stale `dist/`).** `mock-server.js` now compares the newest mtime under `src/`, `data/` and `webpack.config.js` with `dist/app.js` on start. If the bundle is older or missing it prints a banner and rebuilds before serving; a failed rebuild refuses to serve. I chose rebuild over refuse because whoever starts the server wants the current source and a refusal only hands them the same `npm run build`; `NO_REBUILD=1` serves the stale bundle anyway with the banner and an `X-Build-Stale: 1` header. The page shows a small stamp at the bottom right (`build <commit>[+local changes] (<branch>) <UTC time>`), from a webpack `DefinePlugin` (`webpack.config.js`, `src/app.js`), also available as `window.__BUILD__`.
 
 **Regression gate.** `node scripts/audit_trolley_collisions.js --gate` runs CLASS-BASED and RANDOM, 3 and 8 pickers, seeds 9173 and 1, 4 h each (about 17 s with 4 jobs), and exits 1 if any trolley-rack or body-rack overlap tick appears in the sim pose or in the emulated rendered frames (locs and grid rack sets), or if a run sampled too few picker-ticks to mean anything. The other overlap classes are printed per run as findings, not asserted. It is wired into `scripts/verify.sh` together with `--selftest`, `--verify-passive` and, with `--e2e`, the browser check above. Mutation check: disabling the clearance test in `renderPose.js` makes the gate fail with the old overlaps.
+
+## 9. Step 2.5b-1: push/pull coupling (option D) [measured]
+
+**Coupling gate (`--gate`, section E of a single run).** The gate fails if any of these happen:
+- an in-aisle reversal moves the trolley by 1 cm or more, or turns it by 1 degree or more (during the reversal, and on the first tick after it, relative to the body);
+- a reversal does not toggle the mode;
+- a reversal begins with the bar off the aisle axis;
+- the held trolley is off the 1.02 m coupling length by more than 1 cm;
+- the picker's own trolley overlaps its body while the picker is inside an aisle;
+- the gate sees no reversal at all.
+
+Mutants in `run_mutations.js`, both killed:
+- the reversal does not toggle the mode;
+- the aisle trolley heading is tied to the body heading.
+
+Gate at 4 h: passed in all 8 runs. Every run has 209–494 reversals, 0 cm / 0 deg change, 0 ticks off the coupling length, and 0 own-body ticks in aisles.
+
+**Reference run** (RANDOM 3P seed 9173, 4 h), this branch / `main` cebdba3:
+
+| Measure | This branch | `main` |
+|---|---:|---:|
+| trolley-rack and body-rack, sim pose and rendered frames (alpha 0.25 / 0.5 / 0.75) | 0 | 0 |
+| reversals whose swept trolley area overlaps racks | 0 | 0 |
+| own-body overlap ticks | 1,021 | 1,897 |
+| own-body overlap ticks inside aisles | 0 | 562 |
+| own-body overlap, worst | 32.9 cm | 47.4 cm |
+| in-aisle reversals through the picker's own body | 7 of 170 | 150 of 172 |
+| worst own-body depth during those reversals | 3.4 cm | 61.0 cm |
+| KPI, lines/h/picker | 81.2 | 83.5 |
+
+- **Defect 4 (parked own-body overlap):** all 1,021 remaining ticks are with the trolley parked: 905 at the aisle mouth, 116 in corridors.
+- **Pose jumps outside aisles** (reported, not gated). Trolley heading jumps above the yaw limit:
+  - this branch: 326 (corridor 148, aisle-mouth 141, packing 28, open 9; park/unpark transitions 118);
+  - `main`: 172 (corridor 120, aisle-mouth 50, packing 1, open 1; park/unpark 116).
+
+  The rise is at aisle mouths and the packing area, where a pulling picker turns with its trolley trailing.
+
+**Matrix** (12 runs, 4 h), totals, this branch / `main`:
+
+| Class | This branch | `main` |
+|---|---:|---:|
+| trolley-body:self | 21,966 | 40,459 |
+| trolley-body:other | 62,692 | 113,296 |
+| trolley-trolley | 58,425 | 51,125 |
+| body-body | 3,413 | 3,608 |
+| forklift-trolley | 3,969 | 3,954 |
+| forklift-body | 1,592 | 1,759 |
+| 180-degree turns through the picker's own body | 139 | 2,633 |
+| swept rack overlap | 0 | 0 |
+| rack overlap | 0 | 0 |
+
+The trolley-trolley rise (+14 %) comes from pullers whose trailing trolleys meet in corridors.

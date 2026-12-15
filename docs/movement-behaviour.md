@@ -254,3 +254,52 @@ G1 gridlock, G1b picker stall, G1f forklift stall, W silent stop (`SILENT_SEC`),
 ### Proposed, not implemented: the remaining forklift overlaps
 
 The remaining forklift-trolley and forklift-body overlap ticks on the reference run (170 and 101) are mostly in the corridor (123 and 91), during picker travel, inside the truck's braking envelope: a picker steps into or along the lane after the truck has committed, and the kernel's stop for a pedestrian (strip 2.03 m) comes too late to keep 1.25 m. Rule E (proposal): a picker may not enter a corridor stretch, or start crossing it, while a moving forklift's stopping envelope covers it: from the fork tips forward, braking distance v²/2a (2.1 m at 1.65 m/s and 0.65 m/s²) plus `CLEARANCE` 1.25 m plus one tick of travel, across the vehicle strip of 2.03 m. A picker already inside that envelope takes rule D at once (on the truck's approach, not once it has stopped). The truck keeps right of way; the picker waits at the corridor mouth or crossing with reason `truck approaching (FLx)`. Cost: extra picker waits at corridor mouths and crossings while a truck is moving (of the order of the 2-3 s a truck takes to pass a mouth, per encounter), a little more rule-D walking, and one more check per picker per tick in the corridor; it must be measured with `wait_decomposition.js` and `measure_congestion_curve.js` before adoption.
+
+## Two-body coupling: push and pull (step 2.5b-1, option D)
+
+The trolley pose stays stateless (recomputed from the picker's pose every tick in `routeStep.finalizeStep`, with the rack-clearance fallback of `rackClearance.computeTrolleyPose`). What is new is a **coupling mode** on the motion state, `state.tmode`:
+
+- **push**: trolley centre `TROLLEY_OFFSET` (1.02 m) ahead of the body along its heading;
+- **pull**: 1.02 m behind it. The trolley heading is the bearing from body to trolley (heading + π when pulling), so the bar is the same object in both modes.
+
+With the body in a picking aisle, the trolley lies on the aisle axis at the body's z, on one side of the body, with heading 0 or π in both modes. The side is the side the trolley is already on: a sideways step never flips it through the picker. Every new trip starts in push (the motion state is released after unloading).
+
+**Rule: an in-aisle reversal is a mode toggle and nothing else.** A reversal starts when all of these hold:
+- the body and the trolley are in the same aisle, and the bar is on the aisle axis;
+- the trolley is not parked;
+- the goal lies more than `REVERSE_MIN_DX` along the aisle on the side the current mode does not walk towards (push walks towards the trolley, pull walks away from it).
+
+The picker then stops and turns its body in place through π at `BODY_TURN_RATE`. It re-grips for `REGRIP_S` and walks on in the other mode. The trolley pose is held during the turn and is identical afterwards. No mode change happens anywhere else: a picker that leaves an aisle pulling keeps pulling until the next in-aisle reversal or until it parks (parking sets push).
+
+| Constant | Value | Grade | Basis |
+|---|---:|---|---|
+| `BODY_TURN_RATE` | 2.4 rad/s | C | The kernel's yaw limit for an unloaded / narrow turn from rest (`movement/index.js`). |
+| `REGRIP_S` | 0.75 s | C | Let go of the handle at one end and take the other; no source. |
+| `REVERSE_MIN_DX` | 0.35 m | C | A goal closer than this along the aisle is reached by a side step, not a reversal. |
+| clearance fan | ±0.6 rad of the previous bar, 0.05 rad steps | C | One tick at the 2.4 rad/s yaw limit; candidates keep the bar length 1.02 m, so the trolley never passes through its own picker (main's sliding candidate is deleted). |
+
+Places that read the mode:
+- **Follower gap** (`following.js`): behind a pulling leader the same-direction gap grows by 1.34 m (1.02 + 0.60 − 0.28), how much further back the trailing trolley reaches than the body.
+- **Refuge** (`routeStep.chooseRefuge`): a puller goes 1.34 m deeper into the opening, so its trailing trolley is inside the aisle. The deep check is at the body edge. A reversal standing in a refuge keeps the refuge wait (`yielding`, reason `refuge for forklift FLx`), so the picker keeps its rule F queue place.
+- **Parking**: parking for nearby picks sets push. The parked pose is unchanged.
+- **Pack station**: a puller unloads from the trailing trolley. The body faces the table (heading −π/2, as on main) and the trolley stays where it stopped behind the body; it does not swing round.
+- **Staging**: the return walk to staging is on foot (no trolley), so the mode does not apply.
+- **Renderer** (`renderPose.js`, `Picking.js`): the sim trolley pose carries `mode`; in pull the rig leans back with the arms behind (spine −0.12, shoulders −0.42, forearms 0.18 rad).
+- **Refused step** (`movement.rejectStep`): when WarehouseSim refuses or does not apply a step, the trolley pose computed for it is restored, so the body-to-trolley distance stays exactly 1.02 m. This changes 3 lines in `WarehouseSim.js` (`motion.stop` → `rejectStep`); `TrafficGrid.js` is unchanged.
+
+### Results (step 2.5b-1, branch merged with `main` cebdba3; before = `main` cebdba3)
+
+- **Liveness, full sweep (411 runs):** this branch 2 failures, `main` 1.
+  - Both failures here (RANDOM 8P seed 77, CLASS-BASED 8P seed 50) are forklift-against-forklift route-reservation deadlocks in `WarehouseSim.driveForklift`, which this step does not change. In seed 77, FL1 stands in an aisle wait in R:9. Its shrunk hold gives up its claim on L:9, which its destination at the junction (1.9, 3.0) touches. FL2 is granted L:9 and then cannot leave past the R:9 waiter. Seed 50 is a variant: a truck in L:9 waits for R:9 and then for the route home, which the idle FL1 holds.
+  - `main`'s failure (CLASS-BASED 6P seed 29) is a forklift G1 that recovers after 900 s.
+  - Reduced sweep (61 runs): green.
+- **Throughput, 4 h, 5 seeds** (`measure_congestion_curve.js`), lines per picker-hour, this branch / `main`:
+
+  | Strategy | 3P | 6P | 8P |
+  |---|---|---|---|
+  | CLASS-BASED | 68.6 / 68.8 | 56.7 / 57.0 | 50.2 / 50.7 |
+  | RANDOM | 67.0 / 67.5 | 56.8 / 57.1 | 54.1 / 54.9 |
+
+  All differences are within one standard deviation (2.0–7.2).
+- **`test_congestion` single reference run (8P):** 56.6 lines/h against the floor of 60 (`main` 60.7). This fails; the floor is not changed.
+- **Reversal and pull share** (reference run RANDOM 3P seed 9173, 4 h): 245 in-aisle reversals, mean 1.43 s from stop to walking on. Pull is the mode in 52 % of held-trolley ticks and 42 % of moving ticks.
