@@ -98,8 +98,15 @@ function aislesAt(grid, x, z, h, out = new Set()) {
 // first entered. Pivots in place at corners are sampled every 15 degrees.
 function aislesAhead(grid, x, z, h, path, idx, reach = LOCK_LOOKAHEAD) {
   const found = new Map();
+  // aislesAt inlined (no Set per sample pose): the same lookups in the same order, and the same keys enter
+  // `found` in the same order (an aisle seen twice in one pose was skipped by the Set, here by found.has).
   const note = (px, pz, ph, s) => {
-    for (const a of aislesAt(grid, px, pz, ph)) if (!found.has(a)) found.set(a, s);
+    const c = Math.cos(ph), sn = Math.sin(ph);
+    for (let i = 0; i < BODY_SAMPLES.length; i++) {
+      const k = BODY_SAMPLES[i];
+      const id = grid.aisleIdAt(px + k * c, pz + k * sn);
+      if (id && !found.has(id)) found.set(id, s);
+    }
   };
   let px = x, pz = z, ph = h, s = 0;
   for (let i = idx; i < path.length && s <= reach; i++) {

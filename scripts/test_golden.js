@@ -189,4 +189,4 @@ if (require.main === module && process.argv[2] === "--worker") {
   }).catch((e) => { console.error(e.stack || String(e)); process.exit(1); });
 }
 
-module.exports = { RUNS, POINTS_MIN, runOne };
+module.exports = { RUNS, POINTS_MIN, runOne, buildRun };
