@@ -41,6 +41,7 @@ function legacyFingerprint(sim) {
 // ------------------------------------------------------------------------------------------------ 1
 const sim = FO.buildF0(1001, "train", 2);
 while (sim.simTime < 1800 - 1e-9) sim.step(FIXED_DT);
+while (sim.pendingBatches.length < 2 && sim.simTime < 7000) sim.step(FIXED_DT); // a queue with two entries to swap
 const d0 = stateDigest(sim);
 const tampers = {
   "queue order (pendingBatches[0] <-> [1])": { field: "pendingBatches", f: (c) => { assert(c.pendingBatches.length >= 2, "need two pending batches"); const [a, b] = c.pendingBatches; c.pendingBatches[0] = b; c.pendingBatches[1] = a; } },

@@ -135,6 +135,7 @@ function stateDigest(sim) {
   for (const k of Reflect.ownKeys(sim)) {
     if (INPUT_FIELDS.includes(k)) continue;
     const d = Object.getOwnPropertyDescriptor(sim, k);
+    if ("value" in d && typeof d.value === "function") continue; // as inside objects: wrappers are not state
     fields[String(k)] = "value" in d ? wr.hash(d.value) : "accessor";
   }
   const crypto = require("node:crypto");

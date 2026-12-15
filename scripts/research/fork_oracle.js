@@ -132,6 +132,17 @@ function evalCandidate(base, d, k, opts = {}) {
     logger = new EntryLogger(c, { labels: true }, (r) => { if (r.picker === d.picker && (r.type === "entry" || r.type === "tripEnd")) entries.push(r); }, {});
     c.callbacks.onPickerWaveStart = (p) => logger.onWaveStart(p);
     c.callbacks.onPickerWaveComplete = (p, info) => logger.onWaveComplete(p, info);
+    // The logger is attached mid-run: a delayed or paper confirmation queued before it was attached is flushed
+    // later and the logger would refuse it ("never queued"). Register such a confirmation as a trip-0 placeholder
+    // first (outermost wrapper, sim behaviour untouched); trip-0 records never reach the focal-trip labels.
+    const inner = c.wms._applyConfirmPick;
+    c.wms._applyConfirmPick = function (actor, args) {
+      const ps = logger.ps.get(actor.id);
+      if (ps && !logger.inConfirm && !ps.scanQ.some((e) => e.taskId === args.taskId)) {
+        ps.scanQ.push({ trip: 0, wave: null, stop: null, aisle: null, taskId: args.taskId, channel: actor.activeChannel || actor.deviceType, pickT: NaN, preAttach: true });
+      }
+      return inner.call(this, actor, args);
+    };
   }
   const step = () => { c.step(FIXED_DT); if (logger) logger.afterTick(); };
   const others = c.pickers.slice(0, c.pickerCount).map((p) => p.id).filter((id) => id !== d.picker);
