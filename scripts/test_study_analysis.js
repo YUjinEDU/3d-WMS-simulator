@@ -47,9 +47,26 @@ A.selftest();
   assert.equal(runFailure(R([ep("P3", 400)], [], null)).failed, false, "recovered picker stall does not");
   assert.equal(runFailure(R([ep("FL1", null)], [], null)).failed, false, "open forklift episode is not a picker stall");
   const xyOnly = runFailure(R([], [ep("P2", null)], null));
-  assert(!xyOnly.failed && xyOnly.xyPickerCensored === 1, "open xy episode is counted as a long wait, not a failure");
+  assert(!xyOnly.failed && xyOnly.failedEither && xyOnly.xyPickerCensored === 1, "open xy episode: not failed under the watch reading, failed under either-detector");
   assert.equal(forcedBackoffsOf({}), null); assert.equal(forcedBackoffsOf({ traffic: { forcedBackoffs: 7 } }), 7);
   assert.equal(forcedBackoffsOf({ forcedBackoffs: 3 }), 3); assert.equal(forcedBackoffsOf({ movement: { forcedBackoffs: "x" } }), null);
   console.log("failure rule: unrecovered G1 / open picker watch stall fail; recovered, forklift and xy-only do not; back-off counter read or null  ok");
+}
+// Pilot: paired failure comparison against F0 (panel bootstrap), and the summary table renders the new columns.
+{
+  const { failurePaired, report } = require("./research/pilot");
+  const rec = (fail) => ({ stalls: { watch: fail ? [{ agent: "P1", start: 10, end: null }] : [], xy: [], g1: null } });
+  const groups = [[0, 1], [2, 3]];
+  const none = failurePaired([0, 0, 0, 0].map(() => rec(false)), [0, 0, 0, 0].map(() => rec(false)), "failed", groups);
+  assert.deepEqual(none, { mean: 0, lo: 0, hi: 0, armOnly: 0, f0Only: 0 });
+  const some = failurePaired([true, true, false, false].map(rec), [false, false, false, true].map(rec), "failed", groups, 2000);
+  assert(some.armOnly === 2 && some.f0Only === 1 && Math.abs(some.mean - 0.25) < 1e-12 && some.lo <= some.mean && some.hi >= some.mean, JSON.stringify(some));
+  assert.equal(failurePaired([{}], [rec(false)], "failed", [[0]]), null, "unclassified record gives null");
+  const o = JSON.parse(require("node:fs").readFileSync(require("node:path").join(__dirname, "../research/study1/pilot2b_summary.json"), "utf8"));
+  const arm = Object.keys(o.arms).find((a) => a !== "F0");
+  Object.assign(o.arms[arm].secondary, { failedRuns: 2, failedEitherRuns: 3, unclassifiedRuns: 0, failedVsF0: some, forcedBackoffsPerRun: null });
+  const md = report(o);
+  assert(md.includes("| 2 / 3 |") && md.includes("(2 / 1)") && md.includes("failed runs (watch / either)"), "pilot table lacks the failure columns");
+  console.log(`failure paired vs F0: none -> 0, 2 arm-only / 1 F0-only -> mean ${some.mean.toFixed(3)} [${some.lo.toFixed(3)}, ${some.hi.toFixed(3)}]; pilot table renders  ok`);
 }
 console.log("test_study_analysis: PASS");

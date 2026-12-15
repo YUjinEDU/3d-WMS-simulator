@@ -289,6 +289,9 @@ Commit `111f0f1` merges main (at or after `021562e`). Later commits on this bran
   - the hash of `tuned_matched.json` for matched arms (or `tuned.json` otherwise);
   - the static table or donor bank.
 
+  Both stale fit outputs (static table and donor bank) are refused for study units, and both refusals are
+  tested.
+
   The manifest adds `clockOffsetSec`, `probes` and `watch`, which 2A's cache key left out.
 
   Covered by `test_study_provenance`:
@@ -304,15 +307,19 @@ Commit `111f0f1` merges main (at or after `021562e`). Later commits on this bran
   still run, flagged `inputs.staticStale` / `donorBankStale`. The tracked `static_table.json` (legacy seeds
   3001-3020) is therefore refused until it is refitted.
 - **Liveness and guardrails (design 10a items 9 and 10).**
-  - Failed-run rule: filled from 2A's frozen rule. A failed run is an unrecovered G1 or a movementWatch picker
-    stall open at the run end. It is kept, never dropped or imputed, and reported per arm with a paired
-    comparison against F0.
-  - xy episodes open at the end are reported beside the failure count as long waits, not counted as failures
-    (2A proposal).
-  - Shorts guardrail: judged on common waves, with extra-wave shorts reported beside it. A flag qualifies a
-    confirmed throughput difference; it does not change the Holm decision.
-  - Code: `run_arm.runFailure`, plus a failure and forced back-off table in `--report` and in the pilot
-    summary. Unit cases are in `test_study_analysis`.
+  - Failed-run rule: filled from section 10 and 2A. A failed run is an unrecovered G1 or a picker stall open
+    at the run end. It is kept, never dropped or imputed, and reported per arm with a paired comparison against
+    F0 (`pilot.js` `failurePaired`, panel bootstrap; `--report`, seed bootstrap).
+  - **Open for the coordinator:** the frozen text does not name the detector for the open picker stall.
+    `runFailure` gives both readings: movementWatch only (`failed`, 2A's unfrozen proposal) and either
+    detector (`failedEither`). Both are reported and neither is chosen.
+  - Guardrails: section 10's two-sided 2% flag, with shorts judged on common waves (2A) and a
+    `commonShortsFlag` in `--report`. My proposal for the owner, labelled as such in the design: a flag
+    qualifies a confirmed throughput difference but does not change the Holm decision.
+  - Not done: `pilot.js` still flags window shorts, and the `--report` guardrail intervals are seed
+    bootstraps.
+  - Smoke-tested: `--report` on F0 and M1-L1, legacy seeds 1003-1004, 0.6 h, in the scratchpad (not a pilot
+    rerun). The pilot failure comparison and table are covered by unit cases in `test_study_analysis`.
 - **Forced back-offs.** `secondary.forcedBackoffs` gives `{ total, inWindow }`. It is read from
   `kpis.forcedBackoffs`, `kpis.traffic.forcedBackoffs` or `kpis.movement.forcedBackoffs`. The merged simulator
   has none of these, so every record has null today (checked on F0/1003, 0.6 h). If the movement task names
@@ -322,7 +329,8 @@ Commit `111f0f1` merges main (at or after `021562e`). Later commits on this bran
   it was made after seeing both development p values (M2 - F0: 0.047 panel, 0.097 two-stage) and before any
   test data was opened.
 - **Mutants.** `run_mutations.js` copies `research/` (without `out/`) into each job directory, because the
-  study tests read its tracked inputs. Both mutants are KILLED with `--suite=<name>`:
+  study tests read its tracked inputs. Both mutants are KILLED with `--suite=<name> --jobs=5` (5 s and 9 s
+  wall, far below the 300 s per-run timeout):
   - `test_study_provenance`: the manifest stops binding coefficients;
   - `test_study_analysis`: the panel bootstrap resamples blocks.
 - **Not done, by instruction.** No retune and no pilot rerun (one more simulator change is coming). The merged

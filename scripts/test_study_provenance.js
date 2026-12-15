@@ -97,7 +97,11 @@ const rejects = async (fn, re, label) => {
   assert.equal(buildArmPolicy({ arm: "static", seed: 1003, tape: "train", staticFile: st }).inputs.staticStale, true);
   fs.writeFileSync(st, JSON.stringify({ ...JSON.parse(fs.readFileSync(st, "utf8")), fittedOn: { arm: "F0", role: "fit", tape: "train", seeds: reg.ROLES.fit.seeds, blocks: reg.ROLES.fit.blocks, hours: 4 } }));
   assert.equal(buildArmPolicy({ arm: "static", seed: devSeed, tape: "train", staticFile: st }).inputs.staticStale, false);
-  console.log("stale fit: legacy-fit static table refused for a study unit, flagged stale for a legacy seed, accepted when fitted on the current fit role  ok");
+  // The donor bank goes through the same check (refusal only; a bank that passes needs a real fit to build a policy).
+  const bank = path.join(tmp, "bank.json");
+  fs.writeFileSync(bank, JSON.stringify({ fittedOn: { arm: "F0", tape: "train", seeds: reg.LEGACY.fit.seeds, hours: 4 }, donors: [] }));
+  await rejects(async () => buildArmPolicy({ arm: "shuffled", seed: devSeed, tape: "train", bankFile: bank }), /bank\.json was fitted on .*not the current fit role/, "stale donor bank on a study unit");
+  console.log("stale fit: legacy-fit static table and donor bank refused for a study unit, static flagged stale for a legacy seed, accepted when fitted on the current fit role  ok");
 
   // 2. Changed source file: the tree hash moves with one byte of one file, and a manifest with another source hash
   //    is refused.

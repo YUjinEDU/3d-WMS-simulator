@@ -574,16 +574,19 @@ function stallSummary(r) {
   return { xy: one(S.xy), watch: one(S.watch), g1: S.g1 ? { at: S.g1.at, recoveredAt: S.g1.recoveredAt } : null };
 }
 // The frozen failure rule (docs/experiment-design.md section 10 and 10a item 10): a run fails when movementWatch's
-// global gridlock G1 is not recovered, or a picker's movementWatch stall is still open (censored) at the run end. The
-// run stays in the analysis with its measured throughput. xy (position-detector) episodes censored at the end are
-// counted beside it as long waits, not failures (proposed in docs/study1-harness2a.md section 5, not frozen).
+// global gridlock G1 is not recovered, or a picker stall is still open (censored) at the run end. The run stays in
+// the analysis with its measured throughput. The frozen text does not name the detector for the picker stall; both
+// readings are returned: `failed` reads it as movementWatch (2A's proposal that position-detector episodes are long
+// waits, not frozen), `failedEither` as either detector. Which one is primary is for the coordinator to confirm.
 // Returns null when the record has no stall probes (it cannot be classified).
 function runFailure(r) {
   const S = r.stalls; if (!S) return null;
   const openPicker = (eps) => (eps || []).filter((x) => /^P/.test(x.agent) && x.end == null).length;
   const g1Unrecovered = !!(S.g1 && S.g1.recoveredAt == null);
   const watchCensored = openPicker(S.watch);
-  return { failed: g1Unrecovered || watchCensored > 0, g1Unrecovered, watchPickerCensored: watchCensored, xyPickerCensored: openPicker(S.xy) };
+  const xyCensored = openPicker(S.xy);
+  return { failed: g1Unrecovered || watchCensored > 0, failedEither: g1Unrecovered || watchCensored > 0 || xyCensored > 0, g1Unrecovered,
+    watchPickerCensored: watchCensored, xyPickerCensored: xyCensored };
 }
 function clockSummary(runs) {
   // runs: records of one arm. Rows: entries matched to plan visits. delta = wantT - planned (nominal, wait-free).
@@ -671,6 +674,7 @@ function report(dir) {
         row[`dCommon_${k}`] = sum(common.map((c) => wa.get(c)), k) - sum(common.map((c) => wb.get(c)), k);
         row[`dExtra_${k}`] = sum(onlyA, k) - sum(onlyB, k);
       }
+      row.f0Common_short = sum(common.map((c) => wb.get(c)), "short");
       row.dAllRelease_short = sum([...wa.values()], "short") - sum([...wb.values()], "short");
       row.dAll_short = (ra.endpoints.flow.end.short.short) - (rb.endpoints.flow.end.short.short);
       return row;
@@ -678,7 +682,10 @@ function report(dir) {
     if (per.some((x) => !x)) continue;
     const agg = {};
     for (const k of Object.keys(per[0]).filter((k) => k !== "seed")) { const v = per.map((x) => x[k]); const [lo, hi] = ci(v); agg[k] = { mean: mean(v), lo, hi }; }
-    out.cohorts[a] = { perSeed: per, mean: agg };
+    // Design 10a item 9: the shorts guardrail is judged on the common waves, flagged when the paired change exceeds
+    // 2% of F0's common-wave shorts (either direction, as section 10).
+    const rel = agg.f0Common_short.mean ? agg.dCommon_short.mean / agg.f0Common_short.mean : null;
+    out.cohorts[a] = { perSeed: per, mean: agg, commonShortsRel: rel, commonShortsFlag: rel != null && Math.abs(rel) > 0.02 };
   }
   for (const a of arms) out.clock[a] = clockSummary(get(a).filter(Boolean));
   for (const a of arms) {
@@ -696,13 +703,16 @@ function report(dir) {
     const v = fails[a];
     const known = v.filter(Boolean);
     const row = { runs: v.filter((x, i) => get(a)[i]).length, unclassified: v.filter((x, i) => get(a)[i] && !x).length,
-      failed: known.filter((x) => x.failed).length, g1Unrecovered: known.filter((x) => x.g1Unrecovered).length,
+      failed: known.filter((x) => x.failed).length, failedEither: known.filter((x) => x.failedEither).length, g1Unrecovered: known.filter((x) => x.g1Unrecovered).length,
       watchPickerCensoredRuns: known.filter((x) => x.watchPickerCensored > 0).length, xyPickerCensoredRuns: known.filter((x) => x.xyPickerCensored > 0).length,
       failedSeeds: seeds.filter((s, i) => v[i] && v[i].failed), vsF0: null };
     if (a !== "F0" && fails.F0 && v.every(Boolean) && fails.F0.every(Boolean)) {
       const d = v.map((x, i) => (x.failed ? 1 : 0) - (fails.F0[i].failed ? 1 : 0));
       const [lo, hi] = ci(d);
       row.vsF0 = { mean: mean(d), lo, hi, armOnly: d.filter((x) => x === 1).length, f0Only: d.filter((x) => x === -1).length };
+      const de = v.map((x, i) => (x.failedEither ? 1 : 0) - (fails.F0[i].failedEither ? 1 : 0));
+      const [elo, ehi] = ci(de);
+      row.eitherVsF0 = { mean: mean(de), lo: elo, hi: ehi };
     }
     out.failures[a] = row;
   }
@@ -735,10 +745,10 @@ function printReport(o) {
     const t = o.stalls[a].total[det];
     console.log(`| ${a} | ${det} | ${t.episodes} (${t.pickerEpisodes}) | ${t.seedsWithEpisode} | ${t.distinctAgentsSum} | ${f(t.atRiskSec, 0)} | ${f(t.maxSec, 0)} | ${t.recovered} / ${t.censored} | ${t.blockerPicker} / ${t.blockerForklift} / ${t.blockerNone} | ${t.blockerProgressed} | ${det === "watch" ? o.stalls[a].g1Seeds.map((g) => `${g.seed}@${f(g.at, 0)}${g.recoveredAt == null ? " unrecovered" : ""}`).join(", ") || "none" : ""} |`);
   }
-  console.log("\n| Arm | runs | failed (frozen rule) | unrecovered G1 | watch picker stall open at end | xy picker episode open at end (long wait) | failed minus F0 [95% CI] (arm only / F0 only) | forced back-offs in window, mean (max; runs reporting) |\n|---|---|---|---|---|---|---|---|");
+  console.log("\n| Arm | runs | failed (movementWatch reading) | failed (either detector) | unrecovered G1 | watch picker stall open at end | xy picker episode open at end (long wait) | failed minus F0 [95% CI] (arm only / F0 only) | failed (either) minus F0 | forced back-offs in window, mean (max; runs reporting) |\n|---|---|---|---|---|---|---|---|---|---|");
   for (const a of o.arms) {
     const F = o.failures[a], B = o.forcedBackoffs[a];
-    console.log(`| ${a} | ${F.runs}${F.unclassified ? ` (${F.unclassified} without probes)` : ""} | ${F.failed}${F.failedSeeds.length ? ` (${F.failedSeeds.join(", ")})` : ""} | ${F.g1Unrecovered} | ${F.watchPickerCensoredRuns} | ${F.xyPickerCensoredRuns} | ${F.vsF0 ? `${c(F.vsF0, 3)} (${F.vsF0.armOnly} / ${F.vsF0.f0Only})` : "-"} | ${B.reported ? `${f(B.inWindowMean, 1)} (${f(B.inWindowMax, 0)}; ${B.reported}/${B.runs})` : `null (0/${B.runs})`} |`);
+    console.log(`| ${a} | ${F.runs}${F.unclassified ? ` (${F.unclassified} without probes)` : ""} | ${F.failed}${F.failedSeeds.length ? ` (${F.failedSeeds.join(", ")})` : ""} | ${F.failedEither} | ${F.g1Unrecovered} | ${F.watchPickerCensoredRuns} | ${F.xyPickerCensoredRuns} | ${F.vsF0 ? `${c(F.vsF0, 3)} (${F.vsF0.armOnly} / ${F.vsF0.f0Only})` : "-"} | ${F.eitherVsF0 ? c(F.eitherVsF0, 3) : "-"} | ${B.reported ? `${f(B.inWindowMean, 1)} (${f(B.inWindowMax, 0)}; ${B.reported}/${B.runs})` : `null (0/${B.runs})`} |`);
   }
   const EK = ["linesReleased", "shortAtRelease_short", "shortAtRelease_unslotted", "shortAtRelease_waitingReplenish", "shortAtRelease_stockout", "shortsNotAtRelease", "physicalPicks", "confirmed", "packedUnits", "shippedUnits",
     "wipLinesStart", "wipLinesEnd", "wipUnitsEnd", "tripsCensored", "tripLeadMedian", "tripLeadP90", "replenRequests", "replenCensored", "replenLeadMedian", "replenLeadP90"];
@@ -751,10 +761,10 @@ function printReport(o) {
     console.log(`\n| WIP stage | F0 mean | ${others.map((a) => `${a} vs F0 [95% CI]`).join(" | ")} |\n|---|---|${others.map(() => "---").join("|")}|`);
     for (const k of WK) console.log(`| ${k.replace(/^wip/, "").replace("_units_", " units ").replace("_", " ")} | ${f(o.endpoints.F0[k].mean, 1)} | ${others.map((a) => c(o.endpoints[a][k].vsF0, 1)).join(" | ")} |`);
   }
-  console.log("\n| Arm vs F0 | common waves | only arm / only F0 | d shorts on common waves | d shorts on extra waves | of which unslotted (common / extra) | waiting replen. (common / extra) | stockout (common / extra) | d all release shorts |\n|---|---|---|---|---|---|---|---|---|");
+  console.log("\n| Arm vs F0 | common waves | only arm / only F0 | d shorts on common waves | d shorts on extra waves | of which unslotted (common / extra) | waiting replen. (common / extra) | stockout (common / extra) | d all release shorts | common-wave shorts vs F0 (flag > 2%) |\n|---|---|---|---|---|---|---|---|---|---|");
   for (const [a, v] of Object.entries(o.cohorts)) {
     const m = v.mean;
-    console.log(`| ${a} | ${f(m.commonWaves.mean, 1)} | ${f(m.onlyArm.mean, 1)} / ${f(m.onlyF0.mean, 1)} | ${c(m.dCommon_short, 1)} | ${c(m.dExtra_short, 1)} | ${f(m.dCommon_unslotted.mean, 1)} / ${f(m.dExtra_unslotted.mean, 1)} | ${f(m.dCommon_waitingReplenish.mean, 1)} / ${f(m.dExtra_waitingReplenish.mean, 1)} | ${f(m.dCommon_stockout.mean, 1)} / ${f(m.dExtra_stockout.mean, 1)} | ${c(m.dAllRelease_short, 1)} |`);
+    console.log(`| ${a} | ${f(m.commonWaves.mean, 1)} | ${f(m.onlyArm.mean, 1)} / ${f(m.onlyF0.mean, 1)} | ${c(m.dCommon_short, 1)} | ${c(m.dExtra_short, 1)} | ${f(m.dCommon_unslotted.mean, 1)} / ${f(m.dExtra_unslotted.mean, 1)} | ${f(m.dCommon_waitingReplenish.mean, 1)} / ${f(m.dExtra_waitingReplenish.mean, 1)} | ${f(m.dCommon_stockout.mean, 1)} / ${f(m.dExtra_stockout.mean, 1)} | ${c(m.dAllRelease_short, 1)} | ${v.commonShortsRel == null ? "-" : `${(100 * v.commonShortsRel).toFixed(1)}%${v.commonShortsFlag ? " FLAG" : ""}`} |`);
   }
 }
 

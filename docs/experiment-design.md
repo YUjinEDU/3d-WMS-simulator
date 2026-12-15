@@ -345,34 +345,38 @@ after a test run is opened makes the study exploratory.
    at 20 seeds, in which case seeds per block are increased before the test is opened.
 8. **Equivalence.** No claim that two arms are the same is made from a non-rejection. Any such claim needs a
    margin stated before the test run; none is stated, so none is made.
-9. **Guardrails.** As section 10: shorts, replenishment lead time and orders shipped, each as a paired
-   difference against F0 with its panel interval (the item 5 bootstrap, marginal). An arm is flagged on an
-   endpoint when the point estimate moves it by more than 2% of F0's mean in the harmful direction (more
-   shorts, longer replenishment lead time, fewer orders shipped). Shorts are judged on the **common waves**,
-   the waves both arms released (same tape index, `run_arm.js --report`, cohorts); shorts on the waves only one
-   arm released are reported beside them and do not flag on their own, since they follow from releasing more
-   demand (`docs/study1-harness2a.md` section 6: the pilot's M2-L2 +10.7% flag compared different cohorts;
-   on common waves it is -1.1 [-3.3, 0.8]). Replenishment lead time is the Kaplan-Meier median with requests
-   open at the window end censored. A flag does not change the Holm decision on throughput: a confirmed
-   throughput difference with a flag is reported as confirmed **together with** the flag and its interval, in
-   the same sentence, and never as an unqualified improvement.
-10. **Liveness failures.** The rule frozen by study-harness part 2A (`docs/study1-harness2a.md` section 5,
-   section 10 above). Both stall detectors run on every confirmatory run: the position detector (an active
-   picker in a motion phase that does not move for 600 s) and `scripts/lib/movementWatch.js` (no route
-   progress for 600 s, supported long-occupancy waits exempt, global gridlock G1). A run is a **failed run**
-   when its G1 is not recovered by the run end, or when a picker's movementWatch stall is still open
-   (censored) at the run end, which is the window end. A failed run stays in the analysis with its measured
-   throughput: it is never dropped, never imputed and never rerun (item 12 covers crashes, not failures).
-   Reported per arm next to the primary result: the number of failed runs and their units, unrecovered G1s,
-   open picker stalls, and a paired comparison against F0 (mean paired difference of the failure indicator
-   with its interval, and the units where only the arm or only F0 failed); per arm and seed, both detectors'
-   episodes with blocker, blocker progress, recovery and censoring. An arm-specific collapse is a result, not
-   a reason to remove the arm or its units. Position-detector episodes open at the end are reported as long
-   waits, not failures (proposed in 2A on two F0 seeds; not frozen, so they are reported beside the failure
-   count and never counted into it). Also reported per arm: the count of **forced back-offs** per run in the
-   window (`secondary.forcedBackoffs`, read from the simulator's KPIs; null while the simulator does not yet
-   report it). Implementation: `run_arm.js` (`runFailure`, `report`), unit-tested in
-   `scripts/test_study_analysis.js`.
+9. **Guardrails.** As section 10: an arm that changes shorts, replenishment lead time or orders shipped by
+   more than 2% against F0 (either direction) is flagged, whatever its throughput; each is reported as a paired
+   difference against F0 with its panel interval (the item 5 bootstrap, marginal). From part 2A
+   (`docs/study1-harness2a.md` section 6): shorts are judged on the **common waves**, the waves both arms
+   released (same tape index); shorts on the waves only one arm released are reported beside them, since they
+   follow from releasing more demand (the pilot's M2-L2 +10.7% flag compared different cohorts; on common
+   waves it is -1.1 [-3.3, 0.8]). Implemented in `run_arm.js --report` (cohorts, `commonShortsFlag`, flag on
+   the point estimate). **Proposed by the 2B worker, not from 2A or section 10, for the owner to confirm:** a
+   flag does not change the Holm decision on throughput; a confirmed throughput difference with a flag is
+   reported as confirmed together with the flag and its interval, never as an unqualified improvement.
+   Not done: `pilot.js` still flags shorts on window counts, not on common waves, and the guardrail
+   intervals in `--report` are seed bootstraps, not the panel bootstrap; both are to be switched before the
+   test is opened.
+10. **Liveness failures.** The rule frozen in section 10 (from part 2A, `docs/study1-harness2a.md` section 5).
+   Both stall detectors run on every confirmatory run: the position detector (an active picker in a motion
+   phase that does not move for 600 s) and `scripts/lib/movementWatch.js` (no route progress for 600 s,
+   supported long-occupancy waits exempt, global gridlock G1). A run is a **failed run** when its G1 is not
+   recovered by the run end, or when a picker stall is still open (censored) at the run end, which is the
+   window end. A failed run stays in the analysis with its measured throughput: it is never dropped, never
+   imputed and never rerun (item 12 covers crashes, not failures). **Open, for the coordinator to confirm:**
+   the frozen text does not say which detector's open picker stall counts. 2A proposes, without freezing,
+   that position-detector episodes are long waits, not failures. Both readings are therefore computed and
+   reported: movementWatch only (`runFailure().failed`) and either detector (`failedEither`); neither is
+   chosen here. Reported per arm next to the primary result: failed runs under both readings and their units,
+   unrecovered G1s, open picker stalls per detector, and a paired comparison against F0 (mean paired
+   difference of the failure indicator with its panel interval, and the units where only the arm or only F0
+   failed: `pilot.js` `failurePaired`; `run_arm.js --report` gives the same with a seed bootstrap); per arm
+   and seed, both detectors' episodes with blocker, blocker progress, recovery and censoring. An
+   arm-specific collapse is a result, not a reason to remove the arm or its units. Also reported per arm:
+   the count of **forced back-offs** per run in the window (`secondary.forcedBackoffs`, read from the
+   simulator's KPIs at `forcedBackoffs`, `traffic.forcedBackoffs` or `movement.forcedBackoffs`; null while
+   the simulator does not report it). Unit-tested in `scripts/test_study_analysis.js`.
 11. **Block exhaustion.** A run must stay inside its tape block. The rerun of the development pilot on the
    final simulator records the waves released by the fastest arm and by no-conflict F0; if the maximum plus the
    2-wave lookahead exceeds the smallest block (201 waves), `BLOCK_MIN_WAVES` is raised and the blocks are
