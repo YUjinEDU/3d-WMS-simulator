@@ -40,6 +40,7 @@ class InformationLayer {
     this.adjustments = new Map();      // adjId -> Adjustment record
     this.backorders = new Map();       // boId -> Backorder (-BO) record
     this.delayedConfirms = new Map();  // actorId -> queued confirmations (batch/paper lag)
+    this.confirmTimes = new Map();     // taskId -> sim time the WMS applied the pick confirmation (L2 scan records)
     this.verbalPending = [];           // radio/voice reports awaiting supervisor entry
 
     this.ids = { po: 0, batch: 0, task: 0, cc: 0, adj: 0, bo: 0 };
@@ -340,6 +341,8 @@ class InformationLayer {
   }
 
   _applyConfirmPick(actor, { taskId, qty, cell, simTime, channel }) {
+    // Arrival time as the WMS sees it: immediate RF confirms now, delayed and paper confirms at their flush.
+    if (taskId && !this.confirmTimes.has(taskId)) this.confirmTimes.set(taskId, simTime);
     const task = this.pickTasks.get(taskId);
     if (task && task.status === TASK_STATUS.PENDING) {
       task.qtyPicked = qty;
