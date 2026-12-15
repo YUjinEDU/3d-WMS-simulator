@@ -123,8 +123,17 @@ for (const [name, t] of Object.entries(tampers)) {
   const rows = FO.labelRows("x", { ...dd, seed: 1001 }, [FO.evalCandidate(base, dd, 0, { labels: true }), lab].map((r, i) => ({ ...r, k: i })), s.planning);
   assert(rows.features.every((r) => !("waitedSec" in r) && !("J" in r)), "a label leaked into the features file");
   assert(rows.labels.every((r) => !("observation" in r)), "features in the labels file");
+  // The keys meet: every key unique on its side, and a planned visit finds its realised entry attempt (the rule for
+  // training code: join visit rows to entry rows on `key`; an entry attempt with no planned visit, a re-attempt after
+  // the realised aisle order left the plan, has no feature row and is not a per-visit label).
+  const vkeys = rows.features.filter((r) => r.type === "visit").map((r) => r.key);
+  const ekeys = rows.labels.filter((r) => r.type === "entry").map((r) => r.key);
+  assert.equal(new Set(vkeys).size, vkeys.length, "duplicate visit keys"); assert.equal(new Set(ekeys).size, ekeys.length, "duplicate entry keys");
+  const eset = new Set(ekeys);
+  const matched = vkeys.filter((k) => eset.has(k)).length;
+  assert(vkeys.length > 0 && matched / vkeys.length >= 0.9, `only ${matched}/${vkeys.length} planned visits find their entry label`);
   console.log(`entry labels: logger passive on the clone (J ${plain.J.toFixed(2)}, digest identical); ${lab.labels.entries.length} focal entry attempts; ` +
-    `${rows.features.length} feature rows, ${rows.labels.length} label rows, disjoint  ok`);
+    `${rows.features.length} feature rows, ${rows.labels.length} label rows, disjoint; ${matched}/${vkeys.length} planned visits join their entry label  ok`);
 }
 
 if (quick) { console.log("fork oracle tests (quick): PASS"); process.exit(0); }

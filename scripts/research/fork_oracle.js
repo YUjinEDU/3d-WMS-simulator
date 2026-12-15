@@ -38,7 +38,7 @@
 //   (5) functions: the function-valued properties reachable from the sim state, which clones share by
 //       reference, are exactly FUNCTION_WHITELIST.
 //
-//   node scripts/research/fork_oracle.js --seeds 1001-1020 --per-seed 10 [--jobs 12] [--out research/study1/out/fork2c]
+//   node scripts/research/fork_oracle.js --seeds 1001-1020 --per-seed 10 [--jobs 5] [--out research/study1/out/fork2c]
 //        [--labels]          per-entry waiting labels and features (separate files; docs/study1-harness2c.md sec. 1)
 //   node scripts/research/fork_oracle.js --compare-processes --seeds 1015,1003 [--out dir]
 //        J and both terms: warmed process (whole seed) vs a fresh process per dispatch vs V8 tiers restricted
@@ -431,7 +431,7 @@ if (require.main === module) {
     for (const s of seeds) assertDevelopment(s, tape);
     const outDir = path.resolve(arg("out", path.join(REPO, "research", "study1", "out", "fork2c")));
     fs.mkdirSync(outDir, { recursive: true });
-    const perSeed = Number(arg("per-seed", 10)), jobs = Number(arg("jobs", 12));
+    const perSeed = Number(arg("per-seed", 10)), jobs = Number(arg("jobs", 5));
     if (argv.includes("--compare-processes")) {
       const res = compareProcesses(seeds, outDir, Number(arg("per-seed", 4)));
       fs.writeFileSync(path.join(outDir, "compare_processes.json"), JSON.stringify(res, null, 1));
