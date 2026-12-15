@@ -28,6 +28,7 @@ const { runMatrix, codeHash } = require("./run_arm");
 const { ROLES, TAPE_DAYS, assertRole } = require("./study1_registry");
 const prov = require("./provenance");
 const A = require("./analysis");
+const { mean, sd, quant: q } = A;
 const ROLE = "dev";
 
 const REPO = path.resolve(__dirname, "..", "..");
@@ -131,16 +132,20 @@ function analyse(seeds) {
   // Contrasts standing in for the primary family (M3 does not exist yet: M1-L2 and M2-L2 against each other and
   // against F0 give the spread of a predictor-vs-predictor and a predictor-vs-baseline difference).
   const has = (a) => [...ARMS, ...REF].includes(a);
-  for (const [a, b] of [["M2-L2", "M2-L1"], ["M2-L2", "M1-L2"], ["M1-L2", "M1-L1"], ["M2-L2", "F0"], ["M1-L2", "F0"], ["random-tie", "F0"], ["M2-L2", "static"], ["M2-L2", "shuffled"]]) {
+  for (const [a, b] of [["M2-L1", "F0"], ["M1-L1", "F0"], ["M2-L1", "M1-L1"], ["M2-L2", "M2-L1"], ["M2-L2", "M1-L2"], ["M1-L2", "M1-L1"], ["M2-L2", "F0"], ["M1-L2", "F0"], ["random-tie", "F0"], ["M2-L2", "static"], ["M2-L2", "shuffled"]]) {
     if (has(a) && has(b)) out.contrasts[`${a} - ${b}`] = contrast("normal", a, b);
   }
-  // Stand-in primary family (M3 is not built): M2-L2 - M2-L1 (contrast 1 itself), M2-L2 - M1-L2 and M1-L2 - M1-L1
-  // stand in for the two M3 contrasts. Simultaneous max-|t| intervals and Holm over the three, one joint draw.
-  const FAM = [["M2-L2", "M2-L1"], ["M2-L2", "M1-L2"], ["M1-L2", "M1-L1"]].filter(([a, b]) => has(a) && has(b));
+  // Primary family (design sec. 10a, all at L1): M2 - F0, M3 - F0, M3 - M2. M3 is not built, so M1-L1 - F0 and
+  // M2-L1 - M1-L1 stand in for the two M3 contrasts. Simultaneous max-|t| intervals and Holm, one joint draw.
+  const FAM = [["M2-L1", "F0"], ["M1-L1", "F0"], ["M2-L1", "M1-L1"]].filter(([a, b]) => has(a) && has(b));
   if (FAM.length) {
     const ds = FAM.map(([a, b]) => Y("normal", a).map((x, i) => x - Y("normal", b)[i]));
-    out.family = { note: "stand-in family: contrast 1 is real; the other two stand in for the M3 contrasts", alpha: 0.05,
+    out.family = { note: "M2-L1 - F0 is primary contrast 1; M1-L1 - F0 and M2-L1 - M1-L1 stand in for M3 - F0 and M3 - M2", alpha: 0.05,
       contrasts: A.family(A.bootstrap(ds, groups, { B, seed: 778 }), { names: FAM.map(([a, b]) => `${a} - ${b}`) }) };
+    // Warm-up sensitivity: the same family with a 40-minute warm-up, from the 10-minute bins (cumulative picks).
+    const y40 = (arm) => runs.normal[arm].map((r) => { const b = r.bins.find((x) => Math.abs(x.t - 2400) < 1e-6), e = r.bins[r.bins.length - 1]; return (e.picked - b.picked) / (r.cfg.pickers * (e.t - b.t) / 3600); });
+    const d40 = FAM.map(([a, b]) => y40(a).map((x, i) => x - y40(b)[i]));
+    out.family.warmup40 = A.family(A.bootstrap(d40, groups, { B, seed: 779 }), { names: FAM.map(([a, b]) => `${a} - ${b}`) });
   }
   // Sample size under the block structure: blocks x seeds per block for 80% power at alpha/3 (Holm first step),
   // for the procedure actually used (two-stage bootstrap) and for an ideal t test, at the point estimates of the
@@ -190,7 +195,8 @@ function analyse(seeds) {
     const lph = rs.map((r) => (r.bins[b].picked - (b ? r.bins[b - 1].picked : 0)) / (r.cfg.pickers * r.cfg.binMin / 60));
     return { tEnd: rs[0].bins[b].t, linesPerPickerHour: mean(lph), sd: sd(lph), wipLines: mean(rs.map((r) => r.bins[b].wip)) };
   });
-  out.bins = { F0: binsOf(runs.normal.F0), "M2-L2": binsOf(runs.normal["M2-L2"]), "F0 no-conflict": binsOf(runs["no-conflict"].F0) };
+  const M2 = has("M2-L1") ? "M2-L1" : "M2-L2";
+  out.bins = { F0: binsOf(runs.normal.F0), [M2]: binsOf(runs.normal[M2]), "F0 no-conflict": binsOf(runs["no-conflict"].F0) };
   // Fork oracle.
   const fs_ = path.join(FORK, "summary.json");
   out.forkOracle = fs.existsSync(fs_) ? JSON.parse(fs.readFileSync(fs_, "utf8")) : null;
@@ -233,6 +239,7 @@ function report(o) {
     L.push("| Contrast | estimate | simultaneous 95% | marginal 95% | p | Holm p | reject |");
     L.push("|---|---|---|---|---|---|---|");
     for (const c of o.family.contrasts) L.push(`| ${c.name} | ${f(c.estimate)} | [${f(c.simultaneous[0])}, ${f(c.simultaneous[1])}] | [${f(c.marginal[0])}, ${f(c.marginal[1])}] | ${f(c.p, 4)} | ${f(c.pHolm, 4)} | ${c.reject} |`);
+    L.push("warm-up 40 min (sensitivity): " + o.family.warmup40.map((c) => `${c.name} ${f(c.estimate)} [${f(c.simultaneous[0])}, ${f(c.simultaneous[1])}]`).join("; "));
   }
   L.push(`\nno-conflict: F0 mean ${f(o.noConflict.f0Mean)}; max picker-by-picker wait in any run ${f(o.noConflict.pickerByPickerWaitSecMax, 1)} s (shared aisle-mouth refuge waits excluded, residual picker-on-picker: max ${f(o.noConflict.refugeWaitSec.max, 1)} s, mean ${f(o.noConflict.refugeWaitSec.meanPerRun, 1)} s per run); check ${o.noConflict.pass ? "PASS" : "FAIL (" + o.noConflict.failing.join(", ") + ")"}`);
   L.push("| Arm (no-conflict) | vs F0 | 95% CI | sd |");
@@ -247,9 +254,10 @@ function report(o) {
     const flags = Object.entries(r.guardrails).filter(([, v]) => v.flag).map(([k, v]) => `${k} ${pct(v.rel)}`).join(", ") || "none";
     L.push(`| ${arm} | ${f(s.waitTotalSec, 0)} | ${f(s.waitPickerByPickerSec, 0)} | ${f(s.waitForkliftSec, 0)} | ${f(s.tripMean, 0)} | ${f(s.tripP95, 0)} | ${f(s.shorts, 1)} | ${f(s.replenishments, 1)} | ${f(s.ordersShipped, 1)} | ${f(s.wipStart, 1)} | ${f(s.wipEnd, 1)} | ${s.livenessFindings} | ${flags} |`);
   }
-  L.push("\n| bin end (min) | F0 lines/picker-h | sd | F0 WIP | M2-L2 lines/picker-h | no-conflict F0 |");
+  const m2 = Object.keys(o.bins).find((k) => k.startsWith("M2"));
+  L.push(`\n| bin end (min) | F0 lines/picker-h | sd | F0 WIP | ${m2} lines/picker-h | no-conflict F0 |`);
   L.push("|---|---|---|---|---|---|");
-  o.bins.F0.forEach((b, i) => L.push(`| ${f(b.tEnd / 60, 0)} | ${f(b.linesPerPickerHour, 1)} | ${f(b.sd, 1)} | ${f(b.wipLines, 1)} | ${f(o.bins["M2-L2"][i].linesPerPickerHour, 1)} | ${f(o.bins["F0 no-conflict"][i].linesPerPickerHour, 1)} |`));
+  o.bins.F0.forEach((b, i) => L.push(`| ${f(b.tEnd / 60, 0)} | ${f(b.linesPerPickerHour, 1)} | ${f(b.sd, 1)} | ${f(b.wipLines, 1)} | ${f(o.bins[m2][i].linesPerPickerHour, 1)} | ${f(o.bins["F0 no-conflict"][i].linesPerPickerHour, 1)} |`));
   if (o.forkOracle) {
     const k = o.forkOracle;
     L.push(`\nfork oracle: ${k.samples} sampled dispatches (${k.seeds} seeds, horizon ${k.horizonSec} s); replay ok ${k.replayOk}/${k.samples}, order ok ${k.orderOk}/${k.samples}; censored candidates ${k.censoredCandidates}`);

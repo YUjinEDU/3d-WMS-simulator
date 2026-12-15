@@ -13,9 +13,11 @@
 // Units: the registered `tune` role (scripts/research/study1_registry.js): every validation tape block, the same
 // number of fresh seeds per block. Score = mean over blocks of the block-mean paired difference.
 // Decision deadline (design sec. 5, 50 ms per dispatch): every run logs its dispatches; an evaluation (method,
-// level, configuration) FAILS the deadline when more than DEADLINE_SHARE of its dispatches take longer than
-// DEADLINE_MS. F0's own share is logged as the timer's noise floor (F0 does almost no work, yet hit 88 ms in the
-// first pilot). A failed evaluation is counted and is never selected. Every evaluated configuration is logged.
+// level, configuration) FAILS the deadline when the 95th percentile of its dispatch times exceeds DEADLINE_MS.
+// Not the maximum: times are wall clock (performance.now) and single dispatches spike under load and garbage
+// collection (F0, which does almost nothing, hit 88 ms in the first pilot; under a fully loaded machine single
+// dispatches of every arm reach 50-113 ms). The count over DEADLINE_MS and F0's own count (the noise floor) are
+// logged. A failed evaluation is counted and never selected. Every evaluated configuration is logged.
 // Cached runs are reused only if their provenance manifest matches (scripts/research/provenance.js).
 //
 // Output: <out>/tuning_log.json and <out>/tuned.json (default out: research/study1/out/tune). Only with
@@ -26,7 +28,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { runMatrix, codeHash, outName } = require("./run_arm");
-const { ROLES, LEGACY, TAPE_DAYS, unitOf, assertRole } = require("./study1_registry");
+const { ROLES, TAPE_DAYS, assertRole } = require("./study1_registry");
 const prov = require("./provenance");
 const A = require("./analysis");
 const { defaultRuleTuning, defaultProjectionTuning } = require("../../src/core/sim/planning/predictors");
@@ -38,7 +40,7 @@ const arg = (n, d) => { const i = process.argv.indexOf("--" + n); return i >= 0 
 const BUDGET = Number(arg("budget", 24));
 const SAMPLER_SEED = 20261215;
 const JOBS = Number(arg("jobs", 12));
-const DEADLINE_MS = 50, DEADLINE_SHARE = 0.01;
+const DEADLINE_MS = 50, DEADLINE_Q = 0.95;
 
 // Search spaces. M1.sameDirWeight stays below 1 so a same-direction follower always scores below a conflict
 // (the convoy case of test_study_cases.js). staleSec (600) and gridN (64) are fixed, not tuned.
@@ -70,7 +72,8 @@ function configs(method) {
 function deadline(recs) {
   const ms = recs.flatMap((r) => (r.dispatch.log || []).map((x) => x.inferMs));
   const over = ms.filter((x) => x > DEADLINE_MS).length;
-  return { dispatches: ms.length, over, share: ms.length ? over / ms.length : 0, max: ms.length ? Math.max(...ms) : null, fail: ms.length ? over / ms.length > DEADLINE_SHARE : false };
+  const p95 = ms.length ? A.quant(ms, DEADLINE_Q) : null;
+  return { dispatches: ms.length, over, share: ms.length ? over / ms.length : 0, p95, max: ms.length ? Math.max(...ms) : null, fail: ms.length ? p95 > DEADLINE_MS : false };
 }
 // Verified record or null (missing); a present record that fails verification throws.
 function readVerified(dir, job, role) {
@@ -108,7 +111,7 @@ async function main() {
   const groups = A.groupsOf(units);
   const log = { kind: "study1.tuningLog", version: 2, budgetPerMethod: BUDGET, samplerSeed: SAMPLER_SEED, space: SPACE, fixed: { staleSec: 600, gridN: 64 },
     selection: "per method and level: max over configurations passing the deadline rule of the block-mean paired difference (arm - F0) in lines per picker shift-hour, tune units on validation blocks",
-    deadlineRule: { ms: DEADLINE_MS, maxShareOver: DEADLINE_SHARE },
+    deadlineRule: { ms: DEADLINE_MS, quantile: DEADLINE_Q, clock: "wall (performance.now) per dispatch" },
     role, units: units.map((u) => ({ seed: u.seed, block: u.blockId, rep: u.rep })), tape, source: prov.sourceHash().hash, code: codeHash(),
     f0: Object.fromEntries([...f0].map(([s, x]) => [s, x ? x.primary.linesPerPickerShiftHour : null])),
     f0Deadline: deadline([...f0.values()].filter(Boolean)), methods: {} };
@@ -142,7 +145,7 @@ async function main() {
     for (const level of ["L1", "L2"]) {
       const ok = rows.filter((x) => x.score[level] !== null && !x.deadlineFail[level]);
       const best = ok.reduce((a, x) => (!a || x.score[level] > a.score[level] ? x : a), null);
-      if (!best) throw new Error(`${method}-${level}: no configuration passed`);
+      if (!best) { log.methods[method][`selected${level}`] = null; console.log(`${method}-${level}: no configuration passed; none selected`); continue; }
       selected[`${method}-${level}`] = best.config;
       log.methods[method][`selected${level}`] = { index: best.index, score: best.score[level], defaultsScore: rows[0].score[level],
         sdOfScoresAcrossConfigs: sd(ok.map((x) => x.score[level])), positive: ok.filter((x) => x.score[level] > 0).length, of: ok.length };
@@ -157,6 +160,7 @@ async function main() {
   fs.writeFileSync(path.join(dest, "tuned.json"), JSON.stringify({ kind: "study1.tuned", from: path.relative(REPO, path.join(dest, "tuning_log.json")), selected }, null, 1));
   for (const method of ["M1", "M2"]) for (const level of ["L1", "L2"]) {
     const s = log.methods[method][`selected${level}`];
+    if (!s) continue;
     console.log(`${method}-${level}: selected config ${s.index} (score ${s.score.toFixed(2)} vs F0; defaults ${s.defaultsScore.toFixed(2)}; sd across configs ${s.sdOfScoresAcrossConfigs.toFixed(2)}; ${s.positive}/${s.of} configs > F0) ${JSON.stringify(selected[`${method}-${level}`])}`);
   }
   console.log(`tuning: ${BUDGET} configurations per method, ${jobs.length + seeds.length} runs, ${log.wallSec} s; failures M1 ${log.methods.M1.failedEvaluations}, M2 ${log.methods.M2.failedEvaluations}; deadline failures ${JSON.stringify({ M1: log.methods.M1.deadlineFailures, M2: log.methods.M2.deadlineFailures })}, F0 share over ${DEADLINE_MS} ms ${log.f0Deadline.share.toFixed(4)}; written to ${path.relative(REPO, dest)}`);
@@ -164,32 +168,25 @@ async function main() {
 function sd(a) { const m = a.reduce((x, y) => x + y, 0) / a.length; return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / Math.max(1, a.length - 1)); }
 
 // ------------------------------------------------------------------------------------------------ diagnose
-// Why did all 96 tuning evaluations beat F0 on validation while M1 was about zero on development? Runs F0 and
-// each method-level at its DEFAULT configuration (c0, no selection) and at the LOCKED configuration
-// (research/study1/tuned.json, selected on legacy tune seeds) on four unit sets:
-//   diag-train   fresh seeds on 5 dev train blocks (4 per block)          } balanced: same blocks count, same reps
-//   diag-val     fresh seeds on all 5 validation blocks (4 per block)     }
-//   legacy-tune  the 8 tuning seeds on their legacy 12-day validation tapes (3 starts) - the original tuning runs
-//   legacy-dev   the 20 dev seeds on their legacy train tapes - the original pilot
-// Writes research/study1/tuning_diag.json.
+// Tuning-optimism cross-check (docs/study1-harness2b.md; scope cut to L1 by the owner on 2026-12-15): all 96 tuning
+// evaluations beat F0 on validation while M1 was about zero on development. Fresh seeds on balanced train and
+// validation blocks (`diag` role: 5 dev train blocks and the 5 validation blocks, 4 seeds each), F0 against M1-L1 and
+// M2-L1 at their DEFAULT configuration (c0: no selection, so no winner's curse), with F0 per block and the blocks'
+// tape summaries. Writes research/study1/tuning_diag.json.
 async function diagnose() {
-  const locked = JSON.parse(fs.readFileSync(path.join(STUDY, "tuned.json"), "utf8")).selected;
-  const settings = [];
-  for (const m of ["M1", "M2"]) for (const L of ["L1", "L2"]) {
-    settings.push({ key: `${m}-${L} default`, arm: `${m}-${L}`, tuning: { [m]: DEFAULTS[m] } });
-    settings.push({ key: `${m}-${L} locked`, arm: `${m}-${L}`, tuning: { [m]: locked[`${m}-${L}`] } });
-  }
+  const settings = [
+    { key: "M1-L1 default", arm: "M1-L1", tuning: { M1: DEFAULTS.M1 } },
+    { key: "M2-L1 default", arm: "M2-L1", tuning: { M2: DEFAULTS.M2 } },
+  ];
   const { buildTapes, blockSummary } = require("./wave_tapes");
   const tapes = buildTapes(require("../../data/waves.json"));
   const sets = {
     "diag-train": { role: "diag", units: ROLES.diag.units.filter((u) => u.part === "train") },
     "diag-val": { role: "diag", units: ROLES.diag.units.filter((u) => u.part === "val") },
-    "legacy-tune": { role: "legacy-tune", units: LEGACY.tune.seeds.map((s) => ({ seed: s, part: "val", blockId: tapes.pick("val", s, TAPE_DAYS).days[0] })) },
-    "legacy-dev": { role: "legacy-dev", units: LEGACY.dev.seeds.map((s) => ({ seed: s, part: "train", blockId: tapes.pick("train", s, TAPE_DAYS).days[0] })) },
   };
   const OUTD = path.join(STUDY, "out", "diag");
   const base = { tapeDays: TAPE_DAYS, hours: 4, warmupMin: 20, pickers: 6, strategy: "RANDOM", entries: false, dispatchLog: true };
-  for (const role of ["diag", "legacy-tune", "legacy-dev"]) {
+  for (const role of ["diag"]) {
     const us = Object.values(sets).filter((x) => x.role === role).flatMap((x) => x.units);
     const jobs = [];
     for (const u of us) {
@@ -198,7 +195,7 @@ async function diagnose() {
     }
     console.log(`${role}: ${JSON.stringify(await runMatrix(jobs, OUTD, { jobs: JOBS, role, quiet: true }))}`);
   }
-  const out = { kind: "study1.tuningDiag", source: prov.sourceHash().hash, lockedFrom: "research/study1/tuned.json", defaults: DEFAULTS, locked, sets: {}, manifests: {} };
+  const out = { kind: "study1.tuningDiag", source: prov.sourceHash().hash, defaults: DEFAULTS, sets: {}, manifests: {} };
   const read = (role, job, dir) => {
     const j = { ...base, role, ...job };
     const f = path.join(dir, outName(j));
@@ -224,17 +221,17 @@ async function diagnose() {
     }
     const fam = A.family(A.bootstrap(diffsAll, groups, { B: 4000, seed: 31 }), { names: settings.map((s) => s.key) });
     for (const f of fam) Object.assign(rec.settings[f.name], { estimate: f.estimate, marginal95: f.marginal, simultaneous95: f.simultaneous, positiveUnits: rec.settings[f.name].diffs.filter((x) => x > 0).length });
-    // Mean over all eight settings per unit: the common shift every configuration shares (the F0 side of the pair).
+    // Mean over the settings per unit: the common shift every configuration shares (the F0 side of the pair).
     rec.commonShiftPerUnit = units.map((_, i) => +A.mean(diffsAll.map((d) => d[i])).toFixed(3));
     rec.corrF0VsCommonShift = corr(y0, rec.commonShiftPerUnit);
     out.sets[name] = rec;
   }
-  // Tape summaries of the blocks / legacy starts (train and validation only).
+  // Tape summaries of the blocks (train and validation only).
   const sim = require("./log_entries").buildSim({ strategy: "RANDOM", pickers: 6, seed: 1, hours: 4, realism: true, forklifts: 2, packers: 4 }, null).sim;
   out.tapeSummaries = {};
   for (const [name, set] of Object.entries(sets)) for (const u of set.units) {
     if (out.tapeSummaries[u.blockId]) continue;
-    const b = name.startsWith("legacy") ? (() => { const t = tapes.pick(u.part, u.seed, TAPE_DAYS); return { id: u.blockId, days: t.days, waves: t.waves.length }; })() : tapes.blocks[u.part].find((x) => x.id === u.blockId);
+    const b = tapes.blocks[u.part].find((x) => x.id === u.blockId);
     out.tapeSummaries[u.blockId] = blockSummary(tapes, b, sim);
   }
   fs.writeFileSync(path.join(STUDY, "tuning_diag.json"), JSON.stringify(out, null, 1));
