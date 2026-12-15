@@ -10,17 +10,23 @@
 // (buildDefaultParams() or the simulator config); `tuning` overrides the defaults below.
 //
 // Observation fields read (nothing else is touched; the object is never written):
-//   M1: level; walkSpeed (L2 only, to locate a scanned stop inside its plan);
+//   M1: level; now (peer selection); walkSpeed (L2 only, to locate a scanned stop inside its plan);
 //       peers[].visits[].{aisleId, mode, entryDir, arrivalTime, plannedExitTime}
 //       and, at L2 only, peers[].scans[].{t, stopIndex} plus, for the visit holding the scanned stop,
 //       visits[].{entryX, exitX, insideSec, stops[].stopIndex, stops[].stop.slot.{x,y}}.
-//   M2: now (L2 only), level, walkSpeed;
+//   M2: now, level, walkSpeed;
 //       peers[].{dispatchTime, plannedSetupSec}  (anchor when no scan is used);
 //       peers[].visits[].{aisleId, mode, entryDir, arrivalTime, plannedExitTime, entryX, exitX, insideSec,
 //         stops[].stopIndex, stops[].stop.slot.{x,y}};  peers[].scans[].{t, stopIndex} at L2 only.
 //   Neither reads pickerId, tripId, stopCount, or any visit field not listed (index, z, exitSide, ...).
 //   From a stop only slot.x and slot.y are read (stop.cell carries inventory state and is never read).
 //   At L1 `scans` is ignored even if present: L2 behaviour is gated on observation.level, not on the field.
+//   Peer selection (both predictors, applied before anything else; reads now, level, peers[].ended,
+//   peers[].plannedEndTime):
+//     L2: a peer whose latest trip has ended (peers[].ended set: WMS completion or cancellation) is dropped.
+//     L1: trip ends are not observed, so a peer is dropped when its plan is stale: plannedEndTime < now -
+//         tuning.staleSec (default 600 s, about twice the mean lateness of a trip against its plan). A plan
+//         without plannedEndTime is kept.
 //
 // Focal visit fields read by waitAt: aisleId, mode, entryDir, arrivalTime, plannedExitTime.
 //
@@ -129,6 +135,19 @@ function conflicts(v, u) {
   return !(v.mode === "traverse" && u.mode === "traverse" && v.entryDir === u.entryDir);
 }
 
+const DEFAULT_STALE_SEC = 600;
+
+// Peers that can still be on the floor (see the header): ended trips dropped at L2, stale plans at L1.
+function livePeers(obs, staleSec = DEFAULT_STALE_SEC) {
+  const out = [];
+  for (const peer of obs.peers || []) {
+    if (obs.level === "L2") { if (peer.ended) continue; }
+    else if (Number.isFinite(peer.plannedEndTime) && Number.isFinite(obs.now) && peer.plannedEndTime < obs.now - staleSec) continue;
+    out.push(peer);
+  }
+  return out;
+}
+
 function byAisle(peers, fn) {
   const m = new Map();
   for (const peer of peers || []) {
@@ -146,7 +165,7 @@ function byAisle(peers, fn) {
 // overlap), K(gap) = exp(-gap^2 / (2 kernelSec^2)), D = 1 for a conflicting visit and sameDirWeight for a
 // same-direction traverse. At L2 the peer's planned times are shifted by its lag = last scan t minus the
 // planned completion time of that stop. wait = min(capSec, secPerUnit * score).
-const defaultRuleTuning = Object.freeze({ kernelSec: 60, sameDirWeight: 0.25, secPerUnit: 40, capSec: 240 });
+const defaultRuleTuning = Object.freeze({ kernelSec: 60, sameDirWeight: 0.25, secPerUnit: 40, capSec: 240, staleSec: DEFAULT_STALE_SEC });
 
 function peerLag(peer, walkSpeed, params) {
   const ls = lastScan(peer);
@@ -158,7 +177,7 @@ function makeRulePredictor(params, tuning = {}) {
   const tu = { ...defaultRuleTuning, ...tuning };
   return function forObservation(obs) {
     const level = obs.level;
-    const index = byAisle(obs.peers, (peer) => {
+    const index = byAisle(livePeers(obs, tu.staleSec), (peer) => {
       const lag = level === "L2" ? peerLag(peer, obs.walkSpeed, params) : 0;
       return peer.visits.map((u) => ({ aisleId: u.aisleId, mode: u.mode, entryDir: u.entryDir,
         start: u.arrivalTime + lag, end: u.plannedExitTime + lag }));
@@ -192,7 +211,7 @@ function makeRulePredictor(params, tuning = {}) {
 // independent (the stops before and inside the aisle are different draws).
 // floorAtNow: the L2 floor above. It is a heuristic: a delayed or paper confirmation arrives only at aisle
 // exit and an unrecorded move never arrives, so "no scan" can also mean "picked, not yet confirmed".
-const defaultProjectionTuning = Object.freeze({ setupSd: 18, speedSd: null, gridN: 64, floorAtNow: true });
+const defaultProjectionTuning = Object.freeze({ setupSd: 18, speedSd: null, gridN: 64, floorAtNow: true, staleSec: DEFAULT_STALE_SEC });
 // Gauss-Hermite nodes and weights for E[f(Z)], Z ~ N(0,1), 5 points.
 const GH_X = [-2.8569700138728, -1.3556261799742, 0, 1.3556261799742, 2.8569700138728];
 const GH_W = [0.0112574113277, 0.2220759220056, 0.5333333333333, 0.2220759220056, 0.0112574113277];
@@ -264,7 +283,7 @@ function projectPeer(peer, obs, params, tu) {
 function makeProjectionPredictor(params, tuning = {}) {
   const tu = { ...defaultProjectionTuning, ...tuning };
   return function forObservation(obs) {
-    const index = byAisle(obs.peers, (peer) => projectPeer(peer, obs, params, tu));
+    const index = byAisle(livePeers(obs, tu.staleSec), (peer) => projectPeer(peer, obs, params, tu));
     return function waitAt(v) {
       const list = index.get(v.aisleId);
       if (!list) return 0;
@@ -313,5 +332,5 @@ module.exports = {
   makeProjectionPredictor,
   defaultRuleTuning,
   defaultProjectionTuning,
-  _internals: { Phi, clippedLognormalMoments, visitWalk, plannedStopTime, lastScan, peerLag, projectPeer, conflicts },
+  _internals: { livePeers, Phi, clippedLognormalMoments, visitWalk, plannedStopTime, lastScan, peerLag, projectPeer, conflicts },
 };

@@ -11,7 +11,7 @@
 // path and locks, true stock quantities, the wave cursor and the unreleased waves, and the random streams.
 // The candidate list and every candidate score (scoreCandidates with an M2 predictor that reads only the
 // observation) must be identical too. Positive controls: an allowed field (a peer's dispatch time) changes
-// both levels; a new WMS confirmation changes L2 and must NOT change L1.
+// both levels; a new WMS confirmation, trip completion or trip cancellation changes L2 and must NOT change L1.
 const assert = require("node:assert/strict");
 const { WarehouseSim, FIXED_DT, buildHeadlessLayout, buildDefaultParams } = require("../src/core/sim");
 const { observe, candidateViews, LEVELS } = require("../src/core/sim/planning/observe");
@@ -187,6 +187,29 @@ console.log(`forbidden fields randomised jointly, ${TRIALS} trials: ${compared} 
   assert.notEqual(ser(observe(c, "L2", focal)), base.L2[focal], "a new WMS confirmation did not change L2");
   assert.equal(ser(observe(c, "L1", focal)), base.L1[focal], "a new WMS confirmation changed L1");
   console.log("WMS confirmation: changes L2, leaves L1 unchanged  ok");
+}
+
+// 3b. A WMS trip completion or cancellation changes L2 (peer.ended) and must not change L1.
+{
+  for (const cancelled of [false, true]) {
+    const { copy: c } = cloneSim(sim);
+    const focal = ids[0];
+    let peerId = null;
+    for (const peer of JSON.parse(base.L2[focal]).peers) {
+      if (peer.ended) continue;
+      const list = c.issuedPlans.get(peer.pickerId);
+      c.wms.batchEndTimes.set(list[list.length - 1].batchId, { t: c.simTime, cancelled });
+      peerId = peer.pickerId;
+      break;
+    }
+    assert(peerId, "no peer with an open trip at the snapshot");
+    const o2 = observe(c, "L2", focal);
+    assert.notEqual(ser(o2), base.L2[focal], "a WMS trip end did not change L2");
+    assert.deepEqual(o2.peers.find((p) => p.pickerId === peerId).ended, { t: c.simTime, cancelled });
+    assert.equal(ser(observe(c, "L1", focal)), base.L1[focal], "a WMS trip end changed L1");
+  }
+  const endedAtSnap = JSON.parse(base.L2[ids[0]]).peers.filter((p) => p.ended).length;
+  console.log(`WMS trip completion and cancellation: change L2 (peer.ended), leave L1 unchanged; ${endedAtSnap} peer(s) already ended at the snapshot  ok`);
 }
 
 // 4. Observing never writes to the sim: observe repeatedly on one clone, then advance it and an untouched

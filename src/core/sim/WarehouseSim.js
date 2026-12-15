@@ -1477,7 +1477,7 @@ class WarehouseSim {
       const execIndex = new Map(route.orderedStops.map((st, j) => [st, j]));
       const taskIds = Object.freeze(chosen.orderedStops.map((st) => stopTaskMap.get(execIndex.get(st)) || null));
       if (!this.issuedPlans.has(p.id)) this.issuedPlans.set(p.id, []);
-      this.issuedPlans.get(p.id).push({ plan: issuedPlan, taskIds });
+      this.issuedPlans.get(p.id).push({ plan: issuedPlan, taskIds, batchId });
       p.tripSeq = tripSeq;
       p.tripLog = {
         pickerId: p.id, tripSeq, tripKey, dispatchTime: this.simTime, policy: policy.name, choice,

@@ -15,7 +15,9 @@
 //       one per other picker: the latest plan the system issued to it (so the system's own record).
 //   L2  L1, and each PeerPlan gains scans: [{ t, stopIndex }], the WMS pick confirmations of that trip
 //       recorded by now, in issued-plan stop indices (delayed and paper confirmations carry the flush time,
-//       unrecorded moves never appear).
+//       unrecorded moves never appear), and ended: null | { t, cancelled }, the WMS completion
+//       (cmdCompleteBatch) or cancellation (cmdCancelBatch) of that trip if it has happened by now. Both are
+//       WMS events. A peer whose latest trip has ended contributes nothing to the predictors at L2.
 //   privileged  for the `shipped` policy only: L2 plus true aisle occupancy and forklift locks and the
 //       other pickers' phase and first aisle (what aisleContentionScore and the departure stagger read).
 //       It is NOT an information level of the study.
@@ -140,6 +142,12 @@ function scanRecordsOf(entry, confirmTimes) {
   return out;
 }
 
+// WMS end of one issued trip (completion or cancellation), or null while it is open.
+function tripEndOf(entry, batchEndTimes) {
+  const e = entry.batchId != null && batchEndTimes ? batchEndTimes.get(entry.batchId) : undefined;
+  return e ? { t: e.t, cancelled: Boolean(e.cancelled) } : null;
+}
+
 function observe(sim, level, focalPickerId) {
   if (!LEVELS.includes(level)) throw new Error(`unknown observation level ${level}`);
   const now = sim.simTime;
@@ -159,7 +167,10 @@ function observe(sim, level, focalPickerId) {
     const entry = list[list.length - 1];
     const peer = peerPlanView(entry.plan);
     peer.visits = copyVisits(entry.plan, peer.stops);
-    if (level !== "L1") peer.scans = scanRecordsOf(entry, sim.wms.confirmTimes);
+    if (level !== "L1") {
+      peer.scans = scanRecordsOf(entry, sim.wms.confirmTimes);
+      peer.ended = tripEndOf(entry, sim.wms.batchEndTimes);
+    }
     obs.peers.push(peer);
   }
   if (level === "privileged") obs.privileged = privilegedState(sim, focalPickerId);
@@ -182,5 +193,5 @@ function privilegedState(sim, focalPickerId) {
 
 module.exports = {
   LEVELS, deepFreeze, stopView, candidateViews, nominalPlanning, nominalSetupSec, makeIssuedPlan,
-  scanRecordsOf, observe,
+  scanRecordsOf, tripEndOf, observe,
 };
