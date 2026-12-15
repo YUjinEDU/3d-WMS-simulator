@@ -1,0 +1,96 @@
+{
+ "samples": 200,
+ "seeds": 20,
+ "horizonSec": 1800,
+ "code": [
+  "6590a2c50fa00554"
+ ],
+ "replayOk": 200,
+ "orderOk": 200,
+ "baseUnchanged": 200,
+ "inputsOkSeeds": 20,
+ "censoredCandidates": 0,
+ "boundOnlySamples": 0,
+ "endCancelledCandidates": 0,
+ "linesConfirmedDifferSamples": 0,
+ "spreadSec": {
+  "mean": 398.48625,
+  "median": 336.25,
+  "p90": 806.75,
+  "max": 1780,
+  "zeroShare": 0
+ },
+ "f0RegretSec": {
+  "mean": 174.10625,
+  "median": 73.5,
+  "p90": 484.75,
+  "meanFocalPart": 39.83375,
+  "meanOthersPart": 134.2725,
+  "weightedEligibleMean": 173.56854518371406,
+  "weightedFocalPart": 39.93741310824234,
+  "weightedOthersPart": 133.63113207547178,
+  "meanOverKnownPostWarmup": 157.17942895683458
+ },
+ "f0BestShare": 0.275,
+ "f0RankHist": {
+  "1": 55,
+  "2": 56,
+  "3": 32,
+  "4": 23,
+  "5": 11,
+  "6": 7,
+  "7": 9,
+  "8": 7
+ },
+ "accounting": {
+  "total": 1694,
+  "preWarmup": 240,
+  "single": 105,
+  "boundary": 342,
+  "eligible": 1007,
+  "sampled": 200,
+  "postWarmup": 1454,
+  "share": {
+   "single": 0.07221458046767538,
+   "boundary": 0.23521320495185694,
+   "eligible": 0.6925722145804677,
+   "sampledOfEligible": 0.19860973187686196,
+   "regretKnown": 0.7647867950481431
+  }
+ },
+ "dispatchesTotal": 1694,
+ "oneCandidateDispatches": 105,
+ "extras": {
+  "regret": {
+   "samples": 200,
+   "meanCandidates": 5.33,
+   "p75Regret": 280.0625,
+   "medianJ0": 2066.625,
+   "medianRegretOverJ0": 0.038329654889700214,
+   "positiveRegret": 145,
+   "positiveWithNegativeFocal": 53,
+   "positiveWithNegativeOthers": 22,
+   "meanOthersMotionWaitPerCandidate": 7.2952626641651035,
+   "withMotionInJ": {
+    "meanRegret": 174.925,
+    "argminUnchanged": 196
+   }
+  },
+  "labels": {
+   "dispatchRows": 200,
+   "candidateRows": 1066,
+   "visitRows": 9026,
+   "entryRows": 9141,
+   "visitsMatched": 9026,
+   "entriesUnmatched": 115,
+   "entriesUnmatchedGaveUp": 1,
+   "entriesGaveUp": 1,
+   "entriesCensored": 0,
+   "entriesPositiveWait": 1622,
+   "meanWaitSec": 18.78831637676403,
+   "candidatesRealisedEqualsPlanned": 952,
+   "candidatesOffPlan": 114,
+   "unmatchedEntriesInOffPlanCandidates": 115
+  }
+ }
+}

@@ -7,8 +7,9 @@
 // LCG word in an object, prototype methods), and sim.rng is a prototype getter, so original and clone
 // each draw from their own copy and both can be advanced.
 //
-// CLI self-check (in verify.sh): node scripts/research/sim_clone.js   (clone at 30 min, advance BOTH the
-// original and the clone to 60 min, each must equal a straight 60 min run of the same seed; no function
+// CLI self-check (in verify.sh): node scripts/research/sim_clone.js   (clone at 30 min; advancing the clone must
+// not change the original's state digest; advance BOTH to 60 min, each must equal a straight 60 min run of the
+// same seed in KPIs, draw counts and whole-state digest; no function
 // may be reachable under sim.streams; done for the isolated and the legacy stream mode)
 function deepClone(root, shared = new Set()) {
   const seen = new Map();
@@ -50,16 +51,132 @@ function deepClone(root, shared = new Set()) {
   return { copy, objects: seen.size, functions };
 }
 
-// Inputs that never change during a run and can be shared between clones.
+// Inputs that never change during a run and can be shared between clones. Every object reachable from these
+// roots is shared, not only the roots: a stop's `loc` is the same object as the entry in sim.locs, and copying
+// it on one path but not the other would break identity comparisons in the clone. That the inputs really are
+// never written is checked, not assumed: inputsDigest() before and after a run must agree (fork_oracle.js
+// does this around every forked dispatch; test_fork_oracle.js asserts it).
+const INPUT_FIELDS = ["locs", "refs", "demand", "waves", "skus", "supportPoints", "T", "io", "zone", "bounds"];
 function immutableInputs(sim) {
-  return new Set([sim.locs, sim.refs, sim.demand, sim.waves, sim.skus, sim.supportPoints, sim.T, sim.io, sim.zone, sim.bounds].filter(Boolean));
+  const out = new Set();
+  const visit = (v) => {
+    if (v === null || typeof v !== "object" || out.has(v)) return;
+    out.add(v);
+    if (v instanceof Map) { for (const [k, x] of v) { visit(k); visit(x); } return; }
+    if (v instanceof Set) { for (const x of v) visit(x); return; }
+    if (ArrayBuffer.isView(v)) return;
+    for (const k of Reflect.ownKeys(v)) {
+      const d = Object.getOwnPropertyDescriptor(v, k);
+      if (d && "value" in d) visit(d.value);
+    }
+  };
+  for (const f of INPUT_FIELDS) visit(sim[f]);
+  return out;
 }
 
+// Closures that capture a part of the original's state are rebuilt on the copy. `sim.planning.classify` is
+// `(x, z) => traffic.classify(x, z).aisleId` over the ORIGINAL's grid (WarehouseSim.makePlanning), and
+// TrafficGrid.aisleIdOf memoises into `this._aisleIds`: shared, a clone's planning calls wrote that cache on the
+// original's grid (and not the clone's), so the clone's state digest left a straight run's and the original was
+// written by its clones. makePlanning is pure in the config and the grid, so the rebuilt object is equivalent.
 function cloneSim(sim) {
-  return deepClone(sim, immutableInputs(sim));
+  const r = deepClone(sim, immutableInputs(sim));
+  if (r.copy.planning && typeof r.copy.makePlanning === "function") r.copy.planning = r.copy.makePlanning();
+  return r;
 }
 
-module.exports = { deepClone, cloneSim, immutableInputs };
+// ------------------------------------------------------------------------------------------ state digest
+// Canonical serialisation of a value graph, hashed: every own data property in insertion order (so Map and Set
+// iteration order, queue order and key order all count), numbers exactly (Object.is: -0 and NaN distinct),
+// typed arrays by value (the random stream words live there), prototype by constructor name, cycles and shared
+// references by first-visit index (so aliasing counts too: two paths to one object differ from two equal
+// copies). Not serialised: functions (an array element gets a marker; an object property holding a function is
+// skipped with its key; closures cannot be read, see sharedFunctionPaths) and accessor properties (a marker
+// only; they are derived). `shared` objects are written as a marker and not entered.
+//
+// Memo caches (DERIVED_KEYS) are skipped with their key unless `strict`: each entry is a pure function of its
+// index, so which entries are filled says only which lookups were made, and a passive reader (the entry logger,
+// feature extraction through sim.planning.classify) fills them. Replay and passivity compare without them. The
+// strict form is for "did anything write this sim at all": sim_clone's self-check uses it to see that advancing
+// a clone leaves the original untouched, which is how a closure shared with the original shows up.
+const DERIVED_KEYS = new Set([
+  "_aisleIds", // TrafficGrid.aisleIdOf (src/core/footwear/TrafficGrid.js:208-211): code -> "L:n" / "R:n"
+]);
+function digestWriter(shared, strict = false) {
+  const crypto = require("node:crypto");
+  const seen = new Map();
+  let fnCount = 0;
+  function w(h, v) {
+    if (v === null) return h.update("n;");
+    const t = typeof v;
+    if (t === "number") return h.update(Object.is(v, -0) ? "d-0;" : "d" + String(v) + ";");
+    if (t === "string") return h.update("s" + v.length + ":" + v + ";");
+    if (t === "boolean") return h.update(v ? "T;" : "F;");
+    if (t === "undefined") return h.update("u;");
+    if (t === "bigint") return h.update("b" + v + ";");
+    if (t === "symbol") return h.update("y" + String(v.description) + ";");
+    if (t === "function") { fnCount++; return h.update("f;"); }
+    if (shared && shared.has(v)) return h.update("S;");
+    if (seen.has(v)) return h.update("r" + seen.get(v) + ";");
+    seen.set(v, seen.size);
+    if (Array.isArray(v)) { h.update("[" + v.length + ":"); for (let i = 0; i < v.length; i++) w(h, v[i]); return h.update("]"); }
+    if (v instanceof Map) { h.update("M" + v.size + ":"); for (const [k, x] of v) { w(h, k); w(h, x); } return h.update("}"); }
+    if (v instanceof Set) { h.update("E" + v.size + ":"); for (const x of v) w(h, x); return h.update("}"); }
+    if (ArrayBuffer.isView(v)) return h.update("A" + v.constructor.name + ":" + Array.prototype.join.call(v, ",") + ";");
+    const proto = Object.getPrototypeOf(v);
+    h.update("O" + (proto && proto.constructor ? proto.constructor.name : "null") + "{");
+    for (const k of Reflect.ownKeys(v)) {
+      const d = Object.getOwnPropertyDescriptor(v, k);
+      // A function-valued property is skipped entirely (key included): research wrappers installed as own
+      // properties on a clone (log_entries' pass-through wrappers) must not change the digest of the state.
+      if ("value" in d && typeof d.value === "function") { fnCount++; continue; }
+      if (!strict && DERIVED_KEYS.has(k)) continue;
+      h.update(String(k) + "=");
+      if ("value" in d) w(h, d.value); else h.update("g;");
+    }
+    return h.update("}");
+  }
+  return {
+    hash(v) { const h = crypto.createHash("sha256"); w(h, v); return h.digest("hex").slice(0, 24); },
+    get functions() { return fnCount; },
+  };
+}
+
+// Per-field digest of the whole simulator state, shared inputs excluded (they are digested by inputsDigest).
+// One writer for all fields, so an object reached first under one field and again under another is written as
+// a reference the second time, in the same way for any two equal states. Returns { all, fields: {name: hash} }:
+// a mismatch names the top-level field that differs. `strict` includes the memo caches (DERIVED_KEYS).
+function stateDigest(sim, { strict = false } = {}) {
+  const shared = immutableInputs(sim);
+  const wr = digestWriter(shared, strict);
+  const fields = {};
+  for (const k of Reflect.ownKeys(sim)) {
+    if (INPUT_FIELDS.includes(k)) continue;
+    const d = Object.getOwnPropertyDescriptor(sim, k);
+    if ("value" in d && typeof d.value === "function") continue; // as inside objects: wrappers are not state
+    fields[String(k)] = "value" in d ? wr.hash(d.value) : "accessor";
+  }
+  const crypto = require("node:crypto");
+  const all = crypto.createHash("sha256").update(JSON.stringify(fields)).digest("hex").slice(0, 24);
+  return { all, fields };
+}
+
+// Digest of the shared, supposedly immutable inputs (deep).
+function inputsDigest(sim) {
+  const wr = digestWriter(null);
+  const fields = {};
+  for (const f of INPUT_FIELDS) fields[f] = wr.hash(sim[f]);
+  return JSON.stringify(fields);
+}
+
+// Function-valued properties reachable from the sim state (not the shared inputs), by path. A clone shares these
+// by reference with the original, so a closure that holds mutable state would be shared between clones. The
+// fork oracle compares this list against FUNCTION_WHITELIST below and refuses to run on anything new.
+function sharedFunctionPaths(sim) {
+  return [...deepClone(sim, immutableInputs(sim)).functions.keys()].sort();
+}
+
+module.exports = { deepClone, cloneSim, immutableInputs, stateDigest, inputsDigest, sharedFunctionPaths, INPUT_FIELDS, DERIVED_KEYS };
 
 if (require.main === module) {
   const { WarehouseSim, FIXED_DT, buildHeadlessLayout } = require("../../src/core/sim");
@@ -80,15 +197,21 @@ if (require.main === module) {
     const ms = Date.now() - t0;
     const streamFns = [...functions.keys()].filter((p) => p.startsWith("sim.streams") || p.startsWith("sim.wms.streams"));
     // Advance the clone first, then the original: if they shared any stream state, the original would
-    // see the clone's draws and diverge.
+    // see the clone's draws and diverge. The whole-state digest is compared too, not only KPIs and draw
+    // counts: a shared closure that writes the original's state (sim.planning.classify filling the memo
+    // cache TrafficGrid._aisleIds on the original's grid) changes neither, but changes the digest.
+    const origBefore = stateDigest(a, { strict: true }).all;
     run(copy, 3600);
+    const origUntouched = stateDigest(a, { strict: true }).all === origBefore;
     run(a, 3600);
-    const cloneSame = key(copy) === key(ref);
-    const origSame = key(a) === key(ref);
+    const refDigest = stateDigest(ref).all;
+    const cloneSame = key(copy) === key(ref) && stateDigest(copy).all === refDigest;
+    const origSame = key(a) === key(ref) && stateDigest(a).all === refDigest;
     console.log(`[${mode}] cloned ${objects} objects in ${ms} ms; functions shared by reference: ${[...functions.keys()].join(", ") || "none"}`);
-    console.log(`[${mode}] clone advanced 30 -> 60 min equals a straight run: ${cloneSame}; original advanced 30 -> 60 min after it: ${origSame}; ` +
+    console.log(`[${mode}] advancing the clone leaves the original's state digest unchanged: ${origUntouched}`);
+    console.log(`[${mode}] clone advanced 30 -> 60 min equals a straight run (KPIs, draw counts, state digest): ${cloneSame}; original advanced 30 -> 60 min after it: ${origSame}; ` +
       `functions under sim.streams: ${streamFns.length ? streamFns.join(", ") : "none"}`);
-    ok = ok && cloneSame && origSame && !streamFns.length && copy.streams !== a.streams && copy.wms.streams === copy.streams;
+    ok = ok && origUntouched && cloneSame && origSame && !streamFns.length && copy.streams !== a.streams && copy.wms.streams === copy.streams;
   }
   if (!ok) { console.log("sim clone: FAIL"); process.exit(1); }
   console.log("sim clone: PASS");

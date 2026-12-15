@@ -136,9 +136,29 @@ const suites = {
   test_study_cases: [
     ["sim/planning/studyArms","if (c.totalDistance <= minDist + DIST_TIE_M) shortest.push(i);","shortest.push(i);"],
   ],
+  // Study-1 provenance: a manifest that stops binding the arm's coefficients must let a record produced with
+  // other coefficients through, which the test refuses.
+  test_study_provenance: [
+    ["scripts/research/provenance.js","coefficients: co.tuning, inputs: co.inputs,","coefficients: null, inputs: co.inputs,"],
+  ],
+  // Study-1 analysis: the panel (primary) bootstrap must keep every block; resampling blocks instead turns it
+  // into the two-stage bootstrap, which the panel coverage check rejects.
+  test_study_analysis: [
+    ["scripts/research/analysis.js","const g = fixedBlocks ? groups[j] : groups[Math.floor(r() * G)];","const g = groups[Math.floor(r() * G)];"],
+  ],
   // Study-1 fork oracle: the replay check must reject a tampered replay (a path under scripts/ is taken as is).
   "research/fork_oracle": [
     ["scripts/research/fork_oracle.js","return replayFp === originalFp;","return true;"],
+  ],
+  // Fork oracle validation (quick: digest, shared inputs, whitelist, label logger): sharing only the roots of the
+  // immutable inputs copies a stop's loc in the clone, breaking identity with sim.locs (check 2).
+  test_fork_oracle: [
+    ["scripts/research/sim_clone.js","for (const f of INPUT_FIELDS) visit(sim[f]);","for (const f of INPUT_FIELDS) out.add(sim[f]);"],
+  ],
+  // Sim clone self-check: a clone must not share sim.planning, whose classify closes over the original's grid and
+  // writes its aisle-id memo there (found on the two-body merge: the fork oracle's replay check failed).
+  "research/sim_clone": [
+    ["scripts/research/sim_clone.js","if (r.copy.planning && typeof","if (false && r.copy.planning && typeof"],
   ],
   // RNG streams (stage 2). A converted site put back on the one shared stream must move an unrelated
   // consumer's sequence; a pick-time draw that loses its task key must stop matching across runs.
@@ -169,9 +189,9 @@ const suites = {
 const RUN_TIMEOUT_MS = Number(process.env.MUTATION_TIMEOUT_MS) || 300000;
 // The observation leak test replays 90 dispatches through 15 arms (about 3 min alone): three times the budget.
 const suiteTimeout = { test_observation_leak: 3 * RUN_TIMEOUT_MS };
-const suiteArgs = { test_unit_conservation: ["--quick"], test_liveness: ["--quick"], "research/fork_oracle": ["--selftest"],
+const suiteArgs = { test_unit_conservation: ["--quick"], test_liveness: ["--quick"], "research/fork_oracle": ["--selftest"], test_fork_oracle: ["--quick"],
   audit_trolley_collisions: ["--gate", "--hours", "0.5"] }; // keep the control run short
-// Jobs run in parallel, each in its own copy of src, data and scripts (about 6 MB): --jobs=N, default half the
+// Jobs run in parallel, each in its own copy of src, data, scripts and research (about 6 MB): --jobs=N, default half the
 // cores, at most 8. A suite's control run and its mutants are independent jobs; results print in suite order.
 const os = require("node:os");
 const { spawn } = require("node:child_process");
@@ -209,7 +229,9 @@ function verdict(name, id, r) {
     const dirs = [];
     for (let k = 0; k < Math.min(JOBS, jobs.length); k++) {
       const dir = path.join(tmpRoot, "w" + k);
-      for (const d of ["src","data","scripts"])
+      // research/ holds the study's tracked inputs (tuning, static table; about 0.2 MB without out/), read by
+      // the study tests.
+      for (const d of ["src","data","scripts","research"])
         fs.cpSync(path.join(root,d),path.join(dir,d),{recursive:true,filter:p=>path.basename(p)!=="out"});
       if (process.argv.includes("--before")) for (const name of new Set(jobs.map((j) => j.name)))
         fs.writeFileSync(path.join(dir,"scripts/"+name+".js"),execFileSync("git",["show",base+":scripts/"+name+".js"],{cwd:root}));
