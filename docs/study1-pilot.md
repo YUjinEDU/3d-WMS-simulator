@@ -20,7 +20,7 @@ Branch `YUjinEDU/study-harness`, based on `main` at `2297aab`. Design: `docs/exp
 | `3ceb65c` | (7) `scripts/research/fork_oracle.js` with the replay and order checks |
 | `3ecdbc0` | (4, 6, 8) `tune.js`, `no_conflict.js`, `pilot.js`; M2 `waitScale` knob (default 1, so behaviour is unchanged) |
 | `d2f776c` | (4) Tuning results: `research/study1/tuning_log.json`, `tuned.json` |
-| last commit | (8) Pilot: refuge exclusion in the no-conflict check, fork evaluator fix (section 7), this report, `pilot_summary.json` |
+| `42217e4` | (8) Pilot: refuge exclusion in the no-conflict check, fork evaluator fix (section 7), this report, `pilot_summary.json` |
 
 Default simulator behaviour is unchanged. Every new switch is off by default: the `draw` stream is created
 lazily, `batchEndTimes` is write-only bookkeeping, and `waitScale` defaults to 1. `test_dispatch_policy.js`,
