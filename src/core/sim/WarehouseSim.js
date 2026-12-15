@@ -67,7 +67,7 @@ const CARRIER_BY_BAY = { A: "PARCEL-CARRIER-A", B: "STORE-CARRIER-B", C: "LTL-OV
 const { createStreams, deriveSeed } = require("./rngStreams");
 
 const { drivePath, driveDock, advanceVehicle } = require("./movement/vehicles");
-const { routeShape, aislesAt, aislesAhead, pointAlong, worldHeading, STOP_SHORT } = require("./movement/forkliftTraffic");
+const { routeShape, shapesConflict, aislesAt, aislesAhead, pointAlong, worldHeading, STOP_SHORT, PIVOT_R } = require("./movement/forkliftTraffic");
 // A forklift stopped this long by pickers asks the one stopping it to clear the route (C: about one reaction time
 // plus the picker's acknowledgement pause, so a picker merely walking past is not diverted).
 const FORKLIFT_CLEAR_AFTER = 1.0;
@@ -1934,7 +1934,12 @@ class WarehouseSim {
       // the aisle the other stands in, could only wait for each other.
       const busy = this.forkliftBusyAisles(fl);
       const free = (x, z) => { const a = this.traffic.classify(x, z).aisleId; return !a || !busy.has(a); };
-      const palletFree = (p) => free(p.x, p.z) && free(p.targetLoc.sx, this.T.z(p.targetLoc.aisleY));
+      // Nor a pickup whose stop (the truck turns there: PIVOT_R disc) meets another forklift's current hold: the
+      // staging pallets are closer together than two trucks, and a truck sent next to one standing there could
+      // only wait for it (CLASS-BASED 6P seeds 56 and 63, 8P seed 96).
+      const stopFree = (x, z) => !this.forklifts.some((o) => o !== fl &&
+        shapesConflict([{ ax: x, az: z, bx: x, bz: z, r: PIVOT_R }], this.traffic.vehicleHolds.get(o.id) || []));
+      const palletFree = (p) => free(p.x, p.z) && stopFree(p.x, p.z) && free(p.targetLoc.sx, this.T.z(p.targetLoc.aisleY));
 
       // Priority B: Urgent face-only put-away from Staging (interleaved first)
       const faceIdx = this.putawayQueue.findIndex((p) => p.isFaceOnly && palletFree(p));
@@ -1957,6 +1962,7 @@ class WarehouseSim {
       if (!this.replenishQueue.length) continue;
       const batches = batchReplenishTasks(this.replenishQueue);
       const batchFree = (b) => free(b[0].source.loc.sx, this.T.z(b[0].source.loc.aisleY)) &&
+        stopFree(b[0].source.loc.sx, this.T.z(b[0].source.loc.aisleY)) &&
         free(b[0].target.loc.sx, this.T.z(b[0].target.loc.aisleY));
       // A batch with an empty reserve source is taken only to call the truck for it (when the truck is free): it
       // goes to the front of the queue for after the receipt. If there is nothing to receive (its space is already
