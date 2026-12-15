@@ -340,7 +340,9 @@ console.log("table promotion and seed variation passed");
 }
 
 // A forklift standing in an aisle wait gives up its route reservation (no route aisles, not granted) and holds
-// only its footprint and the stretch into the mouth of the aisle it waits for (step 2.5a-3).
+// only its footprint and the stretch into the mouth of the aisle it waits for (step 2.5a-3). Standing means no
+// translation and no rotation: from its first still tick. A truck turning in place towards the aisle it waits
+// for is still driving (it sweeps its pivot disc, not just its footprint) and keeps its granted route.
 {
   const { WarehouseSim, FIXED_DT, buildHeadlessLayout } = require("../src/core/sim");
   const data = require("../data/footwear.json");
@@ -351,21 +353,28 @@ console.log("table promotion and seed variation passed");
     T: layout.T, io: layout.io, zone: layout.zone, bounds: layout.bounds, doorZs: layout.doorZs,
     pickerCount: 8, packStationCount: 4, forkliftCount: 2, realism: { enabled: true, seed: 9173 } });
   const still = new Map();
-  let waits = 0;
+  let waits = 0, pivots = 0;
   while (sim.simTime < 2 * 3600) {
     sim.step(FIXED_DT);
     for (const fl of sim.forklifts) {
       const prev = still.get(fl.id);
-      const n = fl.waitingAisle && prev && prev.x === fl.x && prev.z === fl.z ? prev.n + 1 : 0;
-      still.set(fl.id, { x: fl.x, z: fl.z, n });
-      if (n < 2) continue;
+      const placed = Boolean(fl.waitingAisle && prev && prev.x === fl.x && prev.z === fl.z);
+      const n = placed && prev.h === fl.heading ? prev.n + 1 : 0;
+      still.set(fl.id, { x: fl.x, z: fl.z, h: fl.heading, n });
+      if (placed && prev.h !== fl.heading) {
+        pivots++;
+        assert(fl.routeGranted, `${fl.id} turning in place towards ${fl.waitingAisle} at t=${sim.simTime} dropped its route reservation mid-pivot`);
+        continue;
+      }
+      if (n < 1) continue;
       waits++;
       assert.equal(fl.routeAisles.size, 0, `${fl.id} waiting for ${fl.waitingAisle} at t=${sim.simTime} still claims route aisles ${[...fl.routeAisles]}`);
       assert(!fl.routeGranted, `${fl.id} waiting for ${fl.waitingAisle} at t=${sim.simTime} keeps its route reservation`);
     }
   }
   assert(waits > 20, `only ${waits} forklift aisle-wait ticks in 2 h: the check did not run`);
-  console.log(`forklift aisle wait releases its route reservation (${waits} wait ticks) passed`);
+  assert(pivots > 0, "no forklift turned in place while waiting for an aisle in 2 h: the pivot check did not run");
+  console.log(`forklift aisle wait releases its route reservation (${waits} wait ticks, ${pivots} pivot ticks) passed`);
 }
 
 // 4-hour, 6-picker full-warehouse rack clearance & in-aisle speed check (seed 9173).

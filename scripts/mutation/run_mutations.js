@@ -16,6 +16,8 @@ const suites = {
     [grid,"aisle.forkliftWaiters.add(forkliftId);","void 0;"],
     // A forklift in an aisle wait must shrink its hold to its footprint (step 2.5a-3).
     [sim,"if (lockWait && !moved) {","if (false) {"],
+    // A truck turning in place towards the aisle it waits for is driving: it keeps its route mid-pivot.
+    [sim,"const moved = Math.hypot(fl.x - x0, fl.z - z0) > 1e-4 || fl.heading !== h0;","const moved = Math.hypot(fl.x - x0, fl.z - z0) > 1e-4;"],
     // Pickers beyond a lowered picker count must still be stepped until back at staging (defect 5).
     [sim,"const nPickers = this.pickerLoopEnd();","const nPickers = this.pickerCount;"],
     // Exclusive aisle cells: a follower is refused the cell its leader holds (moved from test_congestion, which
