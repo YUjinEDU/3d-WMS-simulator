@@ -478,6 +478,44 @@ console.log("table promotion and seed variation passed");
   console.log("forklift intent set and trunk re-plan: RANDOM 8P seed 77 and CLASS-BASED 8P seed 50 run without a forklift deadlock passed");
 }
 
+// Trunk re-plan, constructed (the seed 50 stand-off no longer arises since the picker-forklift yield rule moved
+// its trajectory). FL1 leaves L:5 eastwards for its home (33.6, 21.2) on the east trunk; a stand-in occupant of
+// R:5 puts it in an aisle wait at the corridor with the rest of that path as its only option. FL2 then parks in
+// R:5 (its home slot moved there, so it stays idle) and the occupant leaves. The parked truck is not waiting, so
+// there is no wait cycle and the 60 s backstop cannot help: re-planning both trunks from where it stands is FL1's
+// only way out (via the centre corridor). FL1 must be home within 300 s.
+{
+  const { WarehouseSim, FIXED_DT, buildHeadlessLayout } = require("../src/core/sim");
+  const data = require("../data/footwear.json");
+  const { demand, waves, skus } = require("../data/waves.json");
+  const cad = require("../data/cad_layout.json");
+  const sim = new WarehouseSim({ ...buildHeadlessLayout(data, "CLASS-BASED", cad), refs: data.refs, demand, waves, skus, pickerCount: 1,
+    packStationCount: 4, forkliftCount: 2, realism: { enabled: true, seed: 1 } });
+  const T = sim.traffic, [f1, f2] = sim.forklifts;
+  const home = sim.anchors.chargerSlots[0];
+  f1.x = -10; f1.z = -9.80; f1.heading = 0; f1.phase = "to_home";
+  sim.setForkliftRoute(f1, home.x, home.z);
+  assert.equal(f1.path[0].x, sim.anchors.eastHighwayX, "trunk fixture: FL1's first route must take the east trunk");
+  T.getAisle("R:5").pickers.add("PSTAND");
+  let parkedAt = null, replanned = false;
+  while (sim.simTime < 300 && !(f1.phase === "idle" && Math.hypot(f1.x - home.x, f1.z - home.z) < 0.5)) {
+    sim.step(FIXED_DT);
+    if (parkedAt === null && f1.holdWait === "R:5") {
+      parkedAt = sim.simTime;
+      assert.equal(f1.pathOptions.length, 1, "trunk fixture: an aisle waiter keeps only the rest of its path");
+      f2.x = 15; f2.z = -9.80;
+      sim.anchors.chargerSlots[1] = { ...sim.anchors.chargerSlots[1], x: 15, z: -9.80 };
+    }
+    if (parkedAt !== null && sim.simTime >= parkedAt + 0.75 && T.getAisle("R:5").pickers.delete("PSTAND")) void 0;
+    if (f1.pathOptions && f1.pathOptions.length === 2 && f1.holdWait) replanned = true;
+    assert.equal(f2.phase, "idle", "trunk fixture: FL2 must stay parked");
+  }
+  assert(parkedAt !== null, "trunk fixture: FL1 never stood in the aisle wait for R:5");
+  assert(f1.phase === "idle" && Math.hypot(f1.x - home.x, f1.z - home.z) < 0.5, `trunk fixture: FL1 not home by 300 s (at ${f1.x.toFixed(1)}, ${f1.z.toFixed(1)}: ${f1.blockedReason})`);
+  assert(replanned, "trunk fixture: FL1 did not re-plan both trunks");
+  console.log(`trunk re-plan: aisle waiter refused by a parked forklift re-plans both trunks and is home at t=${sim.simTime} s passed`);
+}
+
 // Picker against forklift. Study arm random-tie, seed 1018, training tape (as scripts/research/run_arm.js
 // builds it), before the yield rule: P2 stood aside for FL2 from t=805 on open floor north of L:16, but its
 // yielding steps never left the aisle's picker set, so FL2 waited "for P2 to clear aisle" while P2 waited for
