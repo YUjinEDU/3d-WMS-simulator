@@ -148,7 +148,7 @@ const sum = (a) => a.reduce((x, y) => x + y, 0);
 const bump = (o, k, v) => { o[k] = (o[k] || 0) + v; };
 
 function codeVersion() {
-  const git = (...a) => { try { return execFileSync("git", a, { cwd: REPO, encoding: "utf8" }).trim(); } catch (e) { return null; } };
+  const git = (...a) => { try { return execFileSync("git", a, { cwd: REPO, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch (e) { return null; } };
   const status = git("status", "--porcelain", "--", "src", "scripts", "data");
   return { commit: git("rev-parse", "HEAD") || "unknown", branch: git("rev-parse", "--abbrev-ref", "HEAD"), dirty: status === null ? null : status.length > 0, node: process.version, script: SCRIPT_VERSION };
 }

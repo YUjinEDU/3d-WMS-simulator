@@ -115,7 +115,7 @@ const suites = {
   // M1 must use the L2 lag.
   test_predictors: [
     ["sim/planning/predictors","if (!conflicts(v, u)) continue;","if (false) continue;"],
-    ["sim/planning/predictors",'const lag = level === "L2" ? peerLag(peer, obs.walkSpeed, params) : 0;',"const lag = 0;"],
+    ["sim/planning/predictors",'const lag = scans ? peerLag(peer, obs.walkSpeed, params) : 0;',"const lag = 0;"],
   ],
   // Dispatch policy hook: freezePlan must stop re-sequencing; a policy must never be handed a live route.
   test_dispatch_policy: [
@@ -125,7 +125,7 @@ const suites = {
   // Observation levels: L1 must not carry the WMS scan records or trip ends; shuffled must never score the
   // true peer plans.
   test_observation_leak: [
-    ["sim/planning/observe",'if (level !== "L1") {',"{"],
+    ["sim/planning/observe","if (info.scans) peer.scans =","peer.scans ="],
     ["sim/planning/studyArms","waitObs = s.swapped;","waitObs = observation;"],
   ],
   // Study-1 constructed cases: random-tie must never issue a strictly longer candidate.
@@ -163,6 +163,8 @@ const suites = {
 // A timed-out run throws (it is never counted as a kill). 300 s leaves room for test_congestion (about 70 s
 // alone) when other work shares the CPU; override with MUTATION_TIMEOUT_MS.
 const RUN_TIMEOUT_MS = Number(process.env.MUTATION_TIMEOUT_MS) || 300000;
+// The observation leak test replays 90 dispatches through 15 arms (about 3 min alone): three times the budget.
+const suiteTimeout = { test_observation_leak: 3 * RUN_TIMEOUT_MS };
 const suiteArgs = { test_unit_conservation: ["--quick"], test_liveness: ["--quick"], "research/fork_oracle": ["--selftest"],
   audit_trolley_collisions: ["--gate", "--hours", "0.5"] }; // keep the control run short
 // Jobs run in parallel, each in its own copy of src, data and scripts (about 6 MB): --jobs=N, default half the
@@ -177,14 +179,14 @@ function runAsync(dir, name) {
     const c = spawn(process.execPath, ["scripts/" + name + ".js", ...(suiteArgs[name] || [])], { cwd: dir, stdio: ["ignore", "ignore", "pipe"] });
     let stderr = "", timedOut = false;
     c.stderr.on("data", (d) => { stderr += d; });
-    const timer = setTimeout(() => { timedOut = true; c.kill(); }, RUN_TIMEOUT_MS);
+    const timer = setTimeout(() => { timedOut = true; c.kill(); }, suiteTimeout[name] || RUN_TIMEOUT_MS);
     c.on("error", (error) => { clearTimeout(timer); resolve({ error }); });
     c.on("close", (status, signal) => { clearTimeout(timer); resolve({ status, signal: timedOut ? "ETIMEDOUT" : signal, stderr }); });
   });
 }
 function verdict(name, id, r) {
   if (r.error || r.signal || (r.status && (!id || /SyntaxError|MODULE_NOT_FOUND/.test(r.stderr))))
-    throw r.error || Error(name + " " + id + ": " + (r.stderr || r.signal));
+    throw r.error || Error(name + " " + id + ": " + (r.signal || r.stderr));
   console.log(name, id, r.status ? "KILLED" : id ? "SURVIVED" : "CONTROL PASS", r.stderr.split(/\r?\n/).find(x=>/^\w*Error.*:/.test(x)) || "");
   return Number(Boolean(r.status));
 }
