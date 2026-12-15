@@ -53,11 +53,12 @@ const {
 const { MessageBus } = require("./MessageBus");
 const { InformationLayer } = require("./InformationLayer");
 const { expandWaveOrders } = require("./wms/mapping");
+// Methods by subsystem (src/core/sim/subsystems/): moved verbatim from this class (roadmap step 5.5) and attached to
+// its prototype after it (attachMethods).
+const { WALK_SPEED, BREAK_SECONDS, attachMethods } = require("./subsystems/shared");
 
 const FIXED_DT = 0.25; // Canonical fixed simulation tick (seconds) shared by browser & headless
-const WALK_SPEED = 1.15; // DC research (B): 1.0-1.4 m/s with trolley
 const TRAILER_PALLET_SLOTS = 26; // 53 ft dry van, single-stacked 48x40 pallets (standard floor count)
-const BREAK_SECONDS = 900; // one rest break; how often it recurs follows legalBreakPer4h
 const CARTONS_PER_PALLET = 8; // 2 layers x 4 shipping cartons per B2B store pallet
 const SMALL_PER_LARGE = 6; // 6 shoe boxes per B2B master carton
 const CARRIER_BY_BAY = { A: "PARCEL-CARRIER-A", B: "STORE-CARRIER-B", C: "LTL-OVERFLOW-C" };
@@ -3319,5 +3320,6 @@ class WarehouseSim {
     };
   }
 }
+attachMethods(WarehouseSim, []);
 
 module.exports = { WarehouseSim, WALK_SPEED, FIXED_DT };

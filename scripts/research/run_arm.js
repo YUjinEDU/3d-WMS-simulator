@@ -54,6 +54,8 @@ const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
 function codeHash() {
   const files = [
     ...fs.readdirSync(path.join(REPO, "src/core/sim/planning")).filter((f) => f.endsWith(".js")).map((f) => "src/core/sim/planning/" + f),
+    // The simulator's methods by subsystem (moved out of WarehouseSim.js in roadmap step 5.5).
+    ...fs.readdirSync(path.join(REPO, "src/core/sim/subsystems")).filter((f) => f.endsWith(".js")).map((f) => "src/core/sim/subsystems/" + f),
     "src/core/sim/WarehouseSim.js", "src/core/sim/InformationLayer.js", "src/core/footwear/TrafficGrid.js", "src/core/footwear/routing.js",
     "scripts/research/run_arm.js", "scripts/research/no_conflict.js", "scripts/research/log_entries.js", "scripts/research/wave_tapes.js",
   ];

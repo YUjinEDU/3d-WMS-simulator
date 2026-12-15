@@ -70,7 +70,7 @@ function codeHash() {
   const h = crypto.createHash("sha256");
   for (const f of ["scripts/research/fork_oracle.js", "scripts/research/sim_clone.js", "scripts/research/log_entries.js",
     "src/core/sim/WarehouseSim.js", "src/core/sim/InformationLayer.js", "src/core/footwear/TrafficGrid.js"]) h.update(f + "\0" + fs.readFileSync(path.join(REPO, f)));
-  for (const d of ["src/core/sim/movement", "src/core/sim/planning"]) for (const f of fs.readdirSync(path.join(REPO, d)).sort()) h.update(f + "\0" + fs.readFileSync(path.join(REPO, d, f)));
+  for (const d of ["src/core/sim/movement", "src/core/sim/planning", "src/core/sim/subsystems"]) for (const f of fs.readdirSync(path.join(REPO, d)).sort()) h.update(f + "\0" + fs.readFileSync(path.join(REPO, d, f)));
   return h.digest("hex").slice(0, 16);
 }
 

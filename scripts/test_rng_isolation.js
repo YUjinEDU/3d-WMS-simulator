@@ -6,7 +6,7 @@
 // in a fixed horizon), so each consumer's sequence is compared on the common prefix; the first diverging
 // index is reported.
 //
-// Draws are attributed to the CONSUMER that received them (caller frame in WarehouseSim.js or
+// Draws are attributed to the CONSUMER that received them (caller frame in WarehouseSim.js, src/core/sim/subsystems/ or
 // InformationLayer.js, classified by function name and source text; see docs/sim/rng-streams-plan.md), not
 // to the stream that produced them. Comparing per stream would pass by construction once streams are
 // hash-seeded, even if a call site were wired to the wrong stream.
@@ -82,6 +82,8 @@ PER_PICKER.add("pick.interruption");
 
 const SIM_DIR = path.join(__dirname, "..", "src", "core", "sim");
 const CONSUMER_FILES = new Set(["WarehouseSim.js", "InformationLayer.js"]);
+// The simulator's methods by subsystem (roadmap step 5.5): every file there is a consumer file too.
+const SUBSYSTEM_DIR = path.join(SIM_DIR, "subsystems");
 const srcCache = new Map();
 function sourceLine(file, line) {
   if (!srcCache.has(file)) {
@@ -105,7 +107,7 @@ function parseStack(stack) {
 const classifyCache = new Map();
 function classify() {
   const frames = parseStack(new Error().stack);
-  const ci = frames.findIndex((f) => CONSUMER_FILES.has(path.basename(f.file)) && path.dirname(f.file) === SIM_DIR);
+  const ci = frames.findIndex((f) => (CONSUMER_FILES.has(path.basename(f.file)) && path.dirname(f.file) === SIM_DIR) || path.dirname(f.file) === SUBSYSTEM_DIR);
   if (ci < 0) return "?outside-sim";
   const c = frames[ci];
   // Interruption tail inside samplePickComponents (its own decision: whether and how long).
