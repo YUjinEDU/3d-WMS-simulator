@@ -46,6 +46,10 @@ const BODY_TURN_RATE = 2.4; // rad/s, C: body turn in place = unloaded turn (mov
 const REGRIP_S = 0.75; // s, C: let go of the handle, take it again behind/in front
 const REVERSE_COS = -0.5; // goal more than 120 deg from the trolley side = turn back
 const BACK_SPEED = 0.5; // m/s, C: stepping backwards holding the handle (a slow, careful pace)
+const CRAB_SPEED = 0.5; // m/s, C: side-step with the trolley on its castors (as BACK_SPEED)
+const CRAB_REACH = 0.8; // m, C: side-steps only for the last stretch to the aisle-entry pivot point
+const WEDGE_S = 3; // s, C: no headway (0.3 m) for this long while trying to walk = the trolley is wedged
+const BACKOUT_S = 2; // s, C: then roll it back along the bar this long before trying to come round again
 const SWEEP_SAMPLES = 4; // sub-samples of the coupled pose between ticks checked against the racks
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -214,6 +218,30 @@ function tickManoeuvre(grid, state, x, z, dt, speed, racks) {
     if (rest - Math.abs(d) < 1e-9) state.tc.man = null;
     return scripted(state, bx, bz, p, make(T.x, T.z, th, "push", "swing"));
   }
+  if (m.type === "turnin") {
+    // Aisle entry from the pivot point: first the trolley pivots on its own centre until it lies along the bar,
+    // then the body turns in place and the bar turns with it (rigid, as main) until it points into the aisle
+    // (pushing) or out of it (trailing). Each tick is clearance-checked; blocked = wait this tick.
+    const p0 = Math.atan2(T.z - z, T.x - x);
+    const mode = state.tc.mode;
+    const hOf = (p) => wrap(state.tc.end < 0 ? p + Math.PI : p);
+    const barTo = mode === "pull" ? wrap(m.to + Math.PI) : m.to;
+    if (Math.abs(wrap(hOf(p0) - T.heading)) > 1e-9) {
+      const th = toward(T.heading, hOf(p0), TROLLEY_YAW_RATE * dt);
+      if (!trolleyClear(T.x, T.z, th, racks)) { m.blocked = (m.blocked || 0) + 1; if (m.blocked > 40) state.tc.man = null; return scripted(state, x, z, bodyH, make(T.x, T.z, T.heading, mode, "turnin")); }
+      return scripted(state, x, z, bodyH, make(T.x, T.z, th, mode, "turnin"));
+    }
+    const p = toward(p0, barTo, BODY_TURN_RATE * dt);
+    const next = make(x + L * Math.cos(p), z + L * Math.sin(p), hOf(p), mode, "turnin");
+    const hb = mode === "pull" ? wrap(p + Math.PI) : p;
+    if (!trolleyClear(next.x, next.z, next.heading, racks) || !sweepClear({ x, z }, T, { x, z }, next, racks)) {
+      m.blocked = (m.blocked || 0) + 1;
+      if (m.blocked > 40) state.tc.man = null; // 10 s: give the tick back to the general rules
+      return scripted(state, x, z, bodyH, make(T.x, T.z, T.heading, mode, "turnin"));
+    }
+    if (Math.abs(wrap(barTo - p)) < 1e-9) state.tc.man = null;
+    return scripted(state, x, z, toward(bodyH, hb, BODY_TURN_RATE * dt), next);
+  }
   if (m.type === "place") {
     // Parking: turn the trolley into the aisle about the picker, then step sideways with it to the park
     // pose (swivel castors), then let go. m.h is the bar bearing into the aisle; the trolley heading is that
@@ -296,10 +324,20 @@ function beforeStep(grid, state, x, z, goal, dt, speed, racks) {
         }
       }
     }
-    // Not clear yet: keep walking straight on, away from the trolley.
-    return { goal: { x: x - (bx / bd) * 1.0, z: z - (bz / bd) * 1.0, stopIndex: -1 }, straight: true };
+    // Trolley still in the aisle: keep walking straight on, away from it, until it is out. Once it is out
+    // and no swing fits, the picker walks its route with the trolley rigid behind it (afterStep, rigid
+    // trailing) and the swing is tried again every tick.
+    if (aisleAt(grid, T.x, T.z)) return { goal: { x: x - (bx / bd) * 1.0, z: z - (bz / bd) * 1.0, stopIndex: -1 }, straight: true };
   }
   return null;
+}
+
+// Where the two-body model applies (option B): the body or the trolley centre in a picking aisle cell (the
+// aisle and its mouth), a manoeuvre running, or the trolley parked. Everywhere else (corridors, open floor)
+// the trolley is held rigid on the body heading: ahead when pushing, behind when pulling (trailing).
+function ownZone(grid, state, x, z) {
+  const T = state.trolley;
+  return Boolean(T.parked || state.tc.man || aisleAt(grid, x, z) || aisleAt(grid, T.x, T.z));
 }
 
 // ---------------------------------------------------------------------------------------- after the kernel
@@ -318,6 +356,20 @@ function afterStep(grid, state, x, z, result, dt, racks) {
   const hb = result.heading;
   const p0 = Math.atan2(T.z - z, T.x - x);
   const cands = [];
+  const own = ownZone(grid, state, x, z) || ownZone(grid, state, bp.x, bp.z);
+  state.tc.model = own ? "own" : "rigid";
+  if (!own) {
+    // Rigid (main's push, and trailing when pulling): the bar lies on the body heading (behind it when
+    // pulling). The kernel turns a cart body at most 2.4 rad/s, so this is the bar's bound too; if the rigid
+    // pose or its sweep is not clear, the two-body candidates below decide this tick instead.
+    const want = mode === "pull" ? wrap(hb + Math.PI) : hb;
+    const lim = TROLLEY_YAW_RATE * dt;
+    cands.push([bp, toward(p0, want, lim)]);
+    // Main's articulation round a rack end (rackClearance.computeTrolleyPose): part of the way from the
+    // previous bar, or a little either side of the heading; same bar length, within the yaw bound.
+    for (const f of [0.25, 0.5, 0.75, 1.0]) cands.push([bp, toward(p0, wrap(want + wrap(p0 - want) * f), lim)]);
+    for (const o of [0.2, -0.2, 0.4, -0.4]) cands.push([bp, toward(p0, wrap(want + o), lim)]);
+  }
   if (mode === "push") {
     // Bar target: the body heading, or in a corridor or aisle the lane axis when the heading is within 45 deg
     // of it (a lane change or a step aside crabs the trolley sideways on its castors instead of turning it).
@@ -341,10 +393,16 @@ function afterStep(grid, state, x, z, result, dt, racks) {
     // The bar cannot come round (a rack end is in the way): push straight on along the bar by the part of the
     // step that goes that way; the body turns back to the bar.
     const along = (bp.x - b0.x) * Math.cos(p0) + (bp.z - b0.z) * Math.sin(p0);
+    // Its nose is in an aisle mouth the picker is not in, and it cannot come round: roll it back out of the
+    // mouth along the bar first (pushing it further in would only wedge it deeper).
+    // Or the picker has made no headway for WEDGE_S although the kernel wants to walk: back out for BACKOUT_S.
+    if ((state.tc.backT || 0) > 0) state.tc.backT -= dt;
+    const mouth = Math.abs(diff) > PUSH_HOLD && ((aisleAt(grid, T.x, T.z) && !aisleAt(grid, x, z)) || state.tc.backT > 0);
+    if (mouth) cands.push([{ x: b0.x - BACK_SPEED * dt * Math.cos(p0), z: b0.z - BACK_SPEED * dt * Math.sin(p0), straight: true }, p0]);
     if (along > 1e-6) cands.push([{ x: b0.x + along * Math.cos(p0), z: b0.z + along * Math.sin(p0), straight: true }, p0]);
     // The step leads away from the trolley and it cannot come round (its nose is in an aisle mouth or against
     // a rack end): step back holding the handle, so it rolls straight out along the bar, then swing.
-    if (along < -1e-6) {
+    if (along < -1e-6 && !mouth) {
       const back = Math.min(-along, BACK_SPEED * dt);
       cands.push([{ x: b0.x - back * Math.cos(p0), z: b0.z - back * Math.sin(p0), straight: true }, p0]);
     }
@@ -372,6 +430,13 @@ function afterStep(grid, state, x, z, result, dt, racks) {
     state.vx = q((chosen.b.x - x) / dt);
     state.vz = q((chosen.b.z - z) / dt);
   }
+  const wants = Math.hypot(bp.x - b0.x, bp.z - b0.z) > 0.02;
+  const went = Math.hypot(chosen.b.x - (state.tc.anchor ? state.tc.anchor.x : x), chosen.b.z - (state.tc.anchor ? state.tc.anchor.z : z));
+  if (!wants || went > 0.3) { state.tc.anchor = { x: chosen.b.x, z: chosen.b.z }; state.tc.noprog = 0; }
+  else if ((state.tc.noprog = (state.tc.noprog || 0) + dt) >= WEDGE_S && mode === "push") {
+    state.tc.backT = BACKOUT_S;
+    state.tc.noprog = 0;
+  }
   if (chosen.b === b0 && (bp.x !== b0.x || bp.z !== b0.z)) {
     state.vx = 0;
     state.vz = 0;
@@ -392,6 +457,11 @@ function startPark(grid, state, x, z, park, dt, speed, racks) {
   ensure(state, x, z);
   return startManoeuvre(grid, state, x, z, { type: "place", stage: 0, h: park.heading, gx: park.gx, gz: park.gz }, dt, speed, racks);
 }
+// Aisle entry: at the pivot point, turn the trolley into the aisle (heading `to` is the aisle direction).
+function startTurnIn(grid, state, x, z, to, dt, speed, racks) {
+  ensure(state, x, z);
+  return startManoeuvre(grid, state, x, z, { type: "turnin", to }, dt, speed, racks);
+}
 // Grip point to take the parked trolley again: the end nearer the picker, on the trolley axis, 1.02 m from its
 // centre. Returns { x, z, end } (end +1 = handle end, -1 = nose end).
 function gripPoint(T, x, z) {
@@ -409,6 +479,21 @@ function startRegrip(grid, state, x, z, dt, speed, racks) {
   const pull = g.end > 0;
   state.tc.mode = "parked";
   return startManoeuvre(grid, state, x, z, { type: "regrip", to: pull ? "pull" : "push", end: g.end, hb: pull ? toT + Math.PI : toT, wait: REGRIP_S }, dt, speed, racks);
+}
+
+// Side-step to (gx, gz) at CRAB_SPEED: body and trolley translate together, neither turns. Returns the
+// scripted result, or null if the translated trolley or body would touch a rack.
+function crabTo(grid, state, x, z, gx, gz, dt, racks) {
+  ensure(state, x, z);
+  const T = state.trolley;
+  if (T.parked || state.tc.man) return null;
+  const dx = gx - x, dz = gz - z, d = Math.hypot(dx, dz);
+  const st = Math.min(d, CRAB_SPEED * dt);
+  const ux = d > 1e-9 ? dx / d : 0, uz = d > 1e-9 ? dz / d : 0;
+  const nx = x + ux * st, nz = z + uz * st;
+  const next = make(T.x + ux * st, T.z + uz * st, T.heading, state.tc.mode, null);
+  if (!bodyClear(nx, nz, racks) || !trolleyClear(next.x, next.z, next.heading, racks) || !sweepClear({ x, z }, T, { x: nx, z: nz }, next, racks)) return null;
+  return scripted(state, nx, nz, state.heading ?? 0, next);
 }
 
 // WarehouseSim refused the body step (cell lock, queue): the trolley stays with the body.
@@ -438,4 +523,8 @@ module.exports = {
   bodyClear,
   swingClear,
   pivotClear,
+  ownZone,
+  crabTo,
+  startTurnIn,
+  CRAB_REACH,
 };

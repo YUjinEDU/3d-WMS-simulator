@@ -362,15 +362,24 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
     const entryDir = Math.sign(goal.x - cx) || 1;
     const alignX = pivotX(grid, cx, aisleMidZ, entryDir, racks, minX, maxX);
     if (!state.align || state.align.key !== dest.aisleId) state.align = { key: dest.aisleId, done: false };
+    state.align.x = alignX;
+    state.align.z = aisleMidZ;
     if (state.align.done && Math.hypot(x - alignX, z - aisleMidZ) > 0.5) {
       // Walked off (a give-way pocket, a refuge) before the trolley was turned in: align again.
       const T0 = state.trolley;
       const bar = Math.atan2(T0.z - z, T0.x - x);
       if (Math.abs(wrap(bar - (entryDir > 0 ? 0 : Math.PI))) > 0.5) state.align.done = false;
     }
+    // The last few decimetres to the pivot point: step sideways with the trolley on its castors (no turn), so
+    // the picker does not orbit the point at walking speed swinging the trolley round with it.
+    const toPivot = Math.hypot(x - alignX, z - aisleMidZ);
+    if (!onFoot && !state.align.done && !state.tc.man && !state.trolley.parked && toPivot > 0.01 && toPivot <= TM.CRAB_REACH) {
+      const c = TM.crabTo(grid, state, x, z, alignX, aisleMidZ, dt, racks);
+      if (c) return c;
+    }
     // Done once standing at the pivot point (the turn starts from rest: braking past it would put the swing
     // outside the clear corridor stretch).
-    if (!state.align.done && Math.hypot(x - alignX, z - aisleMidZ) <= 0.14 && Math.hypot(state.vx || 0, state.vz || 0) < 0.15) {
+    if (!state.align.done && toPivot <= 0.14 && Math.hypot(state.vx || 0, state.vz || 0) < 0.15) {
       state.align.done = true;
     }
     if (!onFoot && !state.align.done && Math.abs(x - cx) < 0.9) {
@@ -385,6 +394,12 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
       const h = entryDir > 0 ? 0 : Math.PI;
       const gz = aisleMidZ - entryDir * 0.28;
       return TM.startPark(grid, state, x, z, { heading: h, gx: park.x - TROLLEY_OFFSET * entryDir, gz }, dt, speed, racks);
+    }
+    if (!onFoot && state.align.done && !state.align.turned && !state.tc.man && !state.trolley.parked && !(park && park.phase === "approach")) {
+      // Turn the trolley in: the body turns in place at the pivot point, the bar with it (trolley.js turnIn).
+      state.align.turned = true;
+      const r = TM.startTurnIn(grid, state, x, z, entryDir > 0 ? 0 : Math.PI, dt, speed, racks);
+      if (r) return r;
     }
   } else if (!queue && cur.kind === "corridor" && dest.kind === "corridor") {
     const cx = nearestCorridorX(grid, goal.x);
