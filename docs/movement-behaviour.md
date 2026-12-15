@@ -287,7 +287,7 @@ Places that read the mode:
 - **Renderer** (`renderPose.js`, `Picking.js`): the sim trolley pose carries `mode`; in pull the rig leans back with the arms behind (spine −0.12, shoulders −0.42, forearms 0.18 rad).
 - **Refused step** (`movement.rejectStep`): when WarehouseSim refuses or does not apply a step, the trolley pose computed for it is restored, so the body-to-trolley distance stays exactly 1.02 m. This changes 3 lines in `WarehouseSim.js` (`motion.stop` → `rejectStep`); `TrafficGrid.js` is unchanged.
 
-### Results (step 2.5b-1, branch merged with `main` cebdba3; before = `main` cebdba3)
+### Results (step 2.5b-1, measured at the merge with `main` cebdba3; before = `main` cebdba3. The later merge of `main` 5360804, the study harness, leaves the default run byte-identical: same reference audit output)
 
 - **Liveness, full sweep (411 runs):** this branch 2 failures, `main` 1.
   - Both failures here (RANDOM 8P seed 77, CLASS-BASED 8P seed 50) are forklift-against-forklift route-reservation deadlocks in `WarehouseSim.driveForklift`, which this step does not change. In seed 77, FL1 stands in an aisle wait in R:9. Its shrunk hold gives up its claim on L:9, which its destination at the junction (1.9, 3.0) touches. FL2 is granted L:9 and then cannot leave past the R:9 waiter. Seed 50 is a variant: a truck in L:9 waits for R:9 and then for the route home, which the idle FL1 holds.
