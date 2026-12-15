@@ -437,3 +437,12 @@ training and batched inference on the GPU (RTX 3090). Decision-time inference is
   Target changed from aisle occupancy to waiting seconds at an aisle entry. Delay and batch choice
   deferred. Bounds restated. The occupancy pilot under `research/` predicts the superseded target and is
   kept only as a pipeline check.
+- 2026-12-15, v2.3: coordinator decisions closing the open items of section 10a, made on development data
+  only and before any test data was opened. (a) Liveness failure is judged by `movementWatch` (route
+  progress): a run with an unrecovered G1 or a picker or forklift stall still open at the window end is a
+  failed run; it stays in the analysis with the throughput it produced and is never dropped. The xy detector
+  of `run_arm.js` is reported beside it and decides nothing. (b) A guardrail flag does not change the Holm
+  decision; it is reported with the contrast, and a contrast whose arm carries a flag is described as
+  "higher throughput with a guardrail flag", not as "better". (c) The primary family is M2 − F0, M3 − F0 and
+  M3 − M2 at L1 (section 10a item 5); the v2.2 line naming M3 − M1 is superseded, and M3 − M1 is reported as
+  secondary.
