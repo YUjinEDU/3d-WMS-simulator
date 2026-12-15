@@ -1589,6 +1589,8 @@ class WarehouseSim {
     fl.routeGranted = false;
     fl.routeAisles = new Set();
     fl.holdWait = null;
+    fl.routeVia = via; // dropped once the truck comes to rest without a granted route (driveForklift)
+    fl.routeTo = { x: toX, z: toZ };
   }
 
   // One tick of forklift travel along fl.path (step 2.5a). Returns true on arrival at the end of the path.
@@ -1603,6 +1605,13 @@ class WarehouseSim {
     // Phases whose arrival turns the body in place (lift faces the rack; home and charger face west).
     const finalPivot = fl.phase === "to_drop" || fl.phase === "to_home" || fl.phase === "to_charger";
     if (!fl.routeGranted) {
+      // The via corner of a redirect (setForkliftRoute) only spares a moving truck a turn at speed. Once it
+      // has come to rest without a granted route it plans both trunks again from where it stands.
+      const st = T.motion.states.get(fl.id);
+      if (fl.routeVia && !fl.holdWait && (!st || Math.hypot(st.vx, st.vz) <= 0.05)) {
+        const build = (alt) => this.buildForkliftPath(fl.x, fl.z, fl.routeTo.x, fl.routeTo.z, alt);
+        fl.path = build(false); fl.pathOptions = [fl.path, build(true)]; fl.pathIdx = 0; fl.routeVia = null;
+      }
       let blocker = null;
       const options = fl.pathOptions && fl.pathOptions.length ? fl.pathOptions : [fl.path];
       for (let i = 0; i < options.length; i++) {
@@ -1619,7 +1628,7 @@ class WarehouseSim {
         }
         res = res || T.reserveVehicleRoute(fl.id, routeShape(fl.x, fl.z, worldHeading(fl), options[i], 0, finalPivot));
         if (res.ok) {
-          fl.path = options[i]; fl.pathIdx = 0; fl.routeGranted = true; fl.pathOptions = null; fl.routeAisles = enters;
+          fl.path = options[i]; fl.pathIdx = 0; fl.routeGranted = true; fl.pathOptions = null; fl.routeAisles = enters; fl.routeVia = null;
           break;
         }
         blocker = blocker || res.blockedBy;
@@ -1723,6 +1732,13 @@ class WarehouseSim {
     this.syncForkliftLocks(fl, ahead);
     const done = fl.pathIdx >= fl.path.length;
     if (done) { fl.routeGranted = false; fl.routeAisles = new Set(); }
+    else if (fl.routeAisles.size) {
+      // The route claim shrinks with the route: an aisle the body has left and the rest of the path does not
+      // re-enter is no longer claimed (aisle-exclusive dispatch and forkliftBound read routeAisles).
+      const keep = aislesAhead(T, fl.x, fl.z, worldHeading(fl), fl.path, fl.pathIdx, Infinity);
+      const body = aislesAt(T, fl.x, fl.z, worldHeading(fl));
+      for (const aid of [...fl.routeAisles]) if (!keep.has(aid) && !body.has(aid)) fl.routeAisles.delete(aid);
+    }
     // On arrival the caller turns the body this same tick: keep the turn disc until the next tick's hold.
     T.setVehicleHold(fl.id, routeShape(fl.x, fl.z, worldHeading(fl), done ? [] : fl.path, fl.pathIdx, finalPivot));
     return done;
