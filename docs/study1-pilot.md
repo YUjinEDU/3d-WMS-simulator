@@ -26,7 +26,7 @@ Default simulator behaviour is unchanged. Every new switch is off by default: th
 lazily, `batchEndTimes` is write-only bookkeeping, and `waitScale` defaults to 1. `test_dispatch_policy.js`,
 `test_observation_leak.js`, `test_predictors.js`, `test_route_candidates.js`, `test_study_cases.js`,
 `run_arm --selftest` and `fork_oracle --selftest` all pass on the final tree, and `bash scripts/verify.sh` reports ALL PASS (including the headless sim smoke test and
-its movement liveness sweep, which uses its own shorter settings; the pilot stalls in section 6 come from 4 h runs). `src/core/sim/movement/`,
+its movement liveness sweep; see section 6, item 2, for how that sweep differs from the pilot's stall count). `src/core/sim/movement/`,
 `TrafficGrid.js` and the picker motion code were not edited.
 
 ## 2. How each arm is built
@@ -244,9 +244,13 @@ is in the other pickers' wait.
    switched off reproduces the record exactly, so it is a simulator state, not noise. It alone explains
    random-tie's SD of 11.8. Reported to the coordinator in this task's worker_done for the movement task; this
    task does not touch movement code.
-2. **Liveness stalls in every arm.** Every arm, F0 included, has 24–38 liveness findings per 20 runs. These are
-   mostly pickers held more than 600 s at "give way at aisle end", with a maximum of 1,337 s in F0 and 2,175 s in
-   shuffled. The environment's gate 1 (no stall over 600 s) fails on this simulator.
+2. **Liveness stalls in every arm.** By `run_arm`'s detector (a picker in travel, queue_unload or to_staging
+   that does not move for 600 s or more), every arm, F0 included, has 24–38 findings per 20 runs. They are
+   mostly pickers held at "give way at aisle end", with a maximum of 1,337 s in F0 and 2,175 s in shuffled.
+   `verify.sh`'s liveness sweep (`test_liveness.js`, including RANDOM/6P/4h) reports no G1 stalls. It runs the
+   shipped policy without the study's wave tapes and has its own gate definitions. The two have not been
+   reconciled: either the tapes cause the stalls, or the detectors count different things. To be settled with
+   the movement task before the confirmatory run.
 3. **JIT-tier-dependent wrong values in the fork harness (fixed).** In the first fork run, 1 of 200 order
    checks failed (seed 1015, t = 1603.25, P4). Run in the reverse order, candidates 2–5 returned candidate 1's J
    (2495.5) and parts, yet their state fingerprints matched the forward run. The result was deterministic, but
