@@ -186,6 +186,8 @@ function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLoc
   // waiter that lost its place (lapsed) and was passed counts too. Rule F makes this impossible for
   // trolley pickers. Exempt: the foot-only return walk to staging (WarehouseSim, tryStepPicker with
   // hasTrolley false), which enters aisle cells without the rule F check: a known gap outside movement/.
+  // w.queueJoin: aisle id -> (picker id -> sim time it joined that aisle's queue), each inner map in insertion
+  // order (the order the checks below and the examples list see, as one flat map filtered by aisle would give).
   function trackOvertakes(sim, t) {
     const T = sim.traffic;
     const byId = new Map(sim.pickers.map((p) => [p.id, p]));
@@ -195,31 +197,37 @@ function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLoc
     };
     const nowIn = new Map();
     for (const [aid, aisle] of T.aisles) {
+      if (!aisle.pickers.size) continue;
+      const joins = w.queueJoin.get(aid);
       for (const pid of aisle.pickers) {
         nowIn.set(pid, aid);
         const p = byId.get(pid);
         if (w.inAisle.get(pid) === aid || (p && p.phase === "to_staging")) continue;
-        const joinedAt = w.queueJoin.get(`${aid}|${pid}`) ?? t;
-        for (const [k, mj] of w.queueJoin) {
-          const [kaid, m] = k.split("|");
-          if (kaid !== aid || m === pid || aisle.pickers.has(m) || !(mj < joinedAt)) continue;
+        if (!joins) continue;
+        const joinedAt = joins.get(pid) ?? t;
+        for (const [m, mj] of joins) {
+          if (m === pid || aisle.pickers.has(m) || !(mj < joinedAt)) continue;
           w.overtakes++;
           if (w.overtakeExamples.length < 20) w.overtakeExamples.push({ t, aisle: aid, entrant: pid, overtaken: m, waitingSince: mj, queued: aisle.pickerQueue.includes(m) });
         }
       }
     }
     w.inAisle = nowIn;
-    for (const [aid, aisle] of T.aisles) for (const m of aisle.pickerQueue) {
-      const k = `${aid}|${m}`;
-      if (!w.queueJoin.has(k)) w.queueJoin.set(k, t);
+    for (const [aid, aisle] of T.aisles) {
+      if (!aisle.pickerQueue.length) continue;
+      let joins = w.queueJoin.get(aid);
+      if (!joins) { joins = new Map(); w.queueJoin.set(aid, joins); }
+      for (const m of aisle.pickerQueue) if (!joins.has(m)) joins.set(m, t);
     }
-    for (const k of [...w.queueJoin.keys()]) {
-      const [aid, m] = k.split("|");
+    for (const [aid, joins] of w.queueJoin) {
       const aisle = T.aisles.get(aid);
-      if (!aisle) { w.queueJoin.delete(k); continue; } // aisle records are rebuilt on demand after a reset
-      if (aisle.pickerQueue.includes(m)) continue;
-      if (!aisle.pickers.has(m) && headingFor(byId.get(m)) === aid) continue;
-      w.queueJoin.delete(k);
+      if (!aisle) { w.queueJoin.delete(aid); continue; } // aisle records are rebuilt on demand after a reset
+      for (const m of [...joins.keys()]) {
+        if (aisle.pickerQueue.includes(m)) continue;
+        if (!aisle.pickers.has(m) && headingFor(byId.get(m)) === aid) continue;
+        joins.delete(m);
+      }
+      if (!joins.size) w.queueJoin.delete(aid);
     }
   }
 
