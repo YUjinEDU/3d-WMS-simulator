@@ -114,8 +114,11 @@ function cloneSim(sim) {
 }
 
 // ------------------------------------------------------------------------------------------ state digest
-// Canonical serialisation of a value graph, hashed: every own data property in insertion order (so Map and Set
-// iteration order, queue order and key order all count), numbers exactly (Object.is: -0 and NaN distinct),
+// Canonical serialisation of a value graph, hashed. Order that is behaviour counts: Map and Set iteration order,
+// array (queue) order. Order that is only layout does not: an object's own properties are written sorted by key
+// (string keys by code unit, then symbol keys in their own order), and an own property whose value is undefined is
+// written as if it were absent, so an object that declares every field up front (one hidden class, no deopts)
+// digests the same as one that gains its fields as it goes. Numbers exactly (Object.is: -0 and NaN distinct),
 // typed arrays by value (the random stream words live there), prototype by constructor name, cycles and shared
 // references by first-visit index (so aliasing counts too: two paths to one object differ from two equal
 // copies). Not serialised: functions (an array element gets a marker; an object property holding a function is
@@ -142,6 +145,15 @@ function bufferedHash(h) {
     digest(enc) { if (buf) h.update(buf); buf = ""; return h.digest(enc); },
   };
 }
+// Own keys in canonical order: string keys sorted by code unit (integer-like keys included, as strings), then
+// symbol keys in their own order (none in the sim state).
+function canonicalKeys(v) {
+  const keys = Reflect.ownKeys(v);
+  const strs = [], syms = [];
+  for (const k of keys) (typeof k === "string" ? strs : syms).push(k);
+  strs.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  return syms.length ? strs.concat(syms) : strs;
+}
 function digestWriter(shared, strict = false) {
   const crypto = require("node:crypto");
   const seen = new Map();
@@ -165,11 +177,12 @@ function digestWriter(shared, strict = false) {
     if (ArrayBuffer.isView(v)) return h.update("A" + v.constructor.name + ":" + Array.prototype.join.call(v, ",") + ";");
     const proto = Object.getPrototypeOf(v);
     h.update("O" + (proto && proto.constructor ? proto.constructor.name : "null") + "{");
-    for (const k of Reflect.ownKeys(v)) {
+    for (const k of canonicalKeys(v)) {
       const d = Object.getOwnPropertyDescriptor(v, k);
       // A function-valued property is skipped entirely (key included): research wrappers installed as own
       // properties on a clone (log_entries' pass-through wrappers) must not change the digest of the state.
       if ("value" in d && typeof d.value === "function") { fnCount++; continue; }
+      if ("value" in d && d.value === undefined) continue; // absent and undefined are one state
       if (!strict && DERIVED_KEYS.has(k)) continue;
       h.update(String(k) + "=");
       if ("value" in d) w(h, d.value); else h.update("g;");
@@ -183,17 +196,18 @@ function digestWriter(shared, strict = false) {
 }
 
 // Per-field digest of the whole simulator state, shared inputs excluded (they are digested by inputsDigest).
-// One writer for all fields, so an object reached first under one field and again under another is written as
+// Fields in canonical key order (canonicalKeys). One writer for all fields, so an object reached first under one field and again under another is written as
 // a reference the second time, in the same way for any two equal states. Returns { all, fields: {name: hash} }:
 // a mismatch names the top-level field that differs. `strict` includes the memo caches (DERIVED_KEYS).
 function stateDigest(sim, { strict = false } = {}) {
   const shared = immutableInputs(sim);
   const wr = digestWriter(shared, strict);
   const fields = {};
-  for (const k of Reflect.ownKeys(sim)) {
+  for (const k of canonicalKeys(sim)) {
     if (INPUT_FIELDS.includes(k)) continue;
     const d = Object.getOwnPropertyDescriptor(sim, k);
     if ("value" in d && typeof d.value === "function") continue; // as inside objects: wrappers are not state
+    if ("value" in d && d.value === undefined) continue; // as inside objects: absent and undefined are one state
     fields[String(k)] = "value" in d ? wr.hash(d.value) : "accessor";
   }
   const crypto = require("node:crypto");
@@ -229,6 +243,24 @@ if (require.main === module) {
   const run = (sim, until) => { while (sim.simTime < until - 1e-9) sim.step(FIXED_DT); };
   const key = (sim) => JSON.stringify(sim.getKpis()) + JSON.stringify(sim.streams.counts());
   let ok = true;
+  // Canonical form: own-key order and an own undefined property do not count; Map, Set and array order do.
+  {
+    const wr = () => digestWriter(null);
+    const same = (a, b) => wr().hash(a) === wr().hash(b);
+    const checks = [
+      ["key order", same({ a: 1, b: { c: 2, d: [3] } }, { b: { d: [3], c: 2 }, a: 1 }), true],
+      ["undefined property", same({ a: 1, u: undefined }, { a: 1 }), true],
+      ["null property", same({ a: 1, u: null }, { a: 1 }), false],
+      ["array order", same([1, 2], [2, 1]), false],
+      ["Map order", same(new Map([[1, 1], [2, 2]]), new Map([[2, 2], [1, 1]])), false],
+      ["Set order", same(new Set([1, 2]), new Set([2, 1])), false],
+      ["value", same({ a: 1 }, { a: 2 }), false],
+    ];
+    for (const [name, got, want] of checks) {
+      console.log(`canonical digest: ${name} ${want ? "ignored" : "counts"}: ${got === want}`);
+      ok = ok && got === want;
+    }
+  }
   for (const mode of ["isolated", "legacy"]) {
     const ref = make(mode); run(ref, 3600);
     const a = make(mode); run(a, 1800);
