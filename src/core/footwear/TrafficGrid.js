@@ -72,6 +72,10 @@ class TrafficGrid {
     const lc = supportPoints.find((p) => p.label.startsWith("LC-"));
     const cc = supportPoints.find((p) => p.label.startsWith("CC-"));
     const rc = supportPoints.find((p) => p.label.startsWith("RC-"));
+    // Memo caches filled on first use (aisleIdOf, rackClearance.racksForGrid); declared so the grid keeps its
+    // hidden class when they appear.
+    this._aisleIds = undefined;
+    this._derivedRacks = undefined;
     this.lcX = T.x(lc.x);
     this.ccX = T.x(cc.x);
     this.rcX = T.x(rc.x);
