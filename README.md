@@ -56,6 +56,16 @@ Pickers are not dots on a graph. Each one is a person pushing a trolley through 
 
 <sub>Top view (<kbd>T</kbd>): every picker's issued route in its own colour, its pick stops numbered in order, and a <b>WAIT</b> badge on a picker held at an aisle mouth (P3). PK1–PK4 are the packers.</sub>
 
+### Avoiding and waiting, step by step
+
+Three test scenes from `scripts/movement_scenes.js`, run by the simulator's own movement code (`src/core/sim/movement`, `TrafficGrid`) on a small test floor. Each GIF shows the eye view and the top view with every agent's trail; time runs about 3× faster.
+
+| | |
+|---|---|
+| <img src="docs/img/intro/move-aisle.gif" alt="Two pickers with trolleys meet at a 1.47 m aisle: one waits at the aisle end until the other has come out, then goes in"> | **Two trolleys, one aisle.** Two carts cannot pass in a 1.47 m aisle. The second picker stops in the waiting bay beside the aisle end for about 8 s until the first has come out, then enters. Closest approach 0.69 m. |
+| <img src="docs/img/intro/move-lift.gif" alt="An order-picker truck slows and stops short of a person in its lane, then drives on once the person has stepped out"> | **Truck and walker.** An order-picker truck approaching a person in its lane slows down and stops about 3 m short; once the person has walked out of the lane it drives on. Closest gap 1.29 m. In the full simulation the picker is the one who gives way: a picker in a forklift's lane steps into a free aisle opening (`refuge for forklift FL1`) and returns to its route afterwards. |
+| <img src="docs/img/intro/move-lanes.gif" alt="Ten walkers in two opposing groups pass each other, every encounter on the right"> | **Keep right.** Ten walkers in two opposing groups pass each other; all 25 encounters are on the right, closest 0.57 m. Each walker starts steering more than 3.4 s before a predicted contact (a test requirement). |
+
 <table>
   <tr>
     <td width="50%"><img src="docs/img/movement/corner-encounter.png" alt="Three pickers with trolleys meeting at a corridor corner"></td>
@@ -82,6 +92,21 @@ Pickers are not dots on a graph. Each one is a person pushing a trolley through 
 | **Pickers yield to forklifts** | A forklift locks the aisle its body is in. A picker standing in a truck's lane steps into the nearest free aisle opening, waits for it to pass, then walks back and continues its route. |
 | **Deadlocks are detected and broken** | A wait-for graph over pickers and forklifts finds cycles; the picker yields, and a cycle with a forklift that stands for 60 s is broken by the member that joined last (a forklift retreats). |
 | **Checked on every tick** | The liveness watch flags gridlock, stalls, silent stops and overtakes over 528 runs; the collision gate checks that no trolley, body or rack overlaps. |
+
+### Why is a picker waiting?
+
+A blocked agent gets a **WAIT** badge above its head, and the follow camera (<kbd>V</kbd>) shows the reason in its status line, e.g. `… · WAIT (aisle queue (P5))`. The heat map (<kbd>M</kbd>) shows where waiting time builds up on the floor, and the panel shows the share of picker time spent waiting.
+
+| Status text | Meaning |
+|---|---|
+| `aisle queue (P5)` | Waiting its turn: P5 queued for this aisle first (entry is in arrival order) |
+| `aisle busy (P2)` | P2 is working in the aisle in a way that cannot be followed (opposite direction, or picking) |
+| `queued behind P4` | Following P4 in single file; the cell ahead is taken |
+| `forklift FL1 in aisle` | A forklift is in, or waiting for, the aisle; pickers never enter then, not even on foot |
+| `refuge for forklift FL1` | Stepped into an aisle opening to let a forklift pass; returns to its route afterwards |
+| `refuge of P1 in aisle mouth` | P1 is standing in this aisle mouth to let a forklift pass; wait until it steps out |
+| `waiting for P2 to clear aisle` | (forklift) A picker is still in the aisle the truck needs |
+| `acknowledging yield`, `yielding (backoff)` | Short pauses while two agents agree who goes first, or after a wait-for cycle was broken |
 
 Rules, constants and their evidence: [`docs/sim/movement-behaviour.md`](docs/sim/movement-behaviour.md). The collision audit: [`docs/sim/trolley-collision-audit.md`](docs/sim/trolley-collision-audit.md).
 
