@@ -216,13 +216,21 @@ const { spawn } = require("node:child_process");
 const jobsArg = process.argv.find((a) => a.startsWith("--jobs="));
 const JOBS = Math.max(1, jobsArg ? Number(jobsArg.slice(7)) : Math.min(8, Math.floor(os.cpus().length / 2)));
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "warehouse-"));
+// --kill-with=<script> [--kill-args=a,b,...]: run the selected suites' mutants against that script (a path under
+// scripts/ without .js) instead of their own suite, to see whether another or a shrunk test kills them
+// (docs/testing.md). Its control run is the script itself; --suite= takes a comma-separated list.
+const argOf = (n) => { const a = process.argv.find((x) => x.startsWith(`--${n}=`)); return a ? a.slice(n.length + 3) : null; };
+const KILL_WITH = argOf("kill-with");
+const KILL_ARGS = argOf("kill-args") !== null ? argOf("kill-args").split(",").filter(Boolean) : null;
 function runAsync(dir, name) {
   return new Promise((resolve) => {
     const t0 = Date.now();
-    const c = spawn(process.execPath, ["scripts/" + name + ".js", ...(suiteArgs[name] || [])], { cwd: dir, stdio: ["ignore", "ignore", "pipe"] });
+    const script = KILL_WITH || name;
+    const args = KILL_WITH ? (KILL_ARGS || suiteArgs[KILL_WITH] || []) : (suiteArgs[name] || []);
+    const c = spawn(process.execPath, ["scripts/" + script + ".js", ...args], { cwd: dir, stdio: ["ignore", "ignore", "pipe"] });
     let stderr = "", timedOut = false;
     c.stderr.on("data", (d) => { stderr += d; });
-    const timer = setTimeout(() => { timedOut = true; c.kill(); }, suiteTimeout[name] || RUN_TIMEOUT_MS);
+    const timer = setTimeout(() => { timedOut = true; c.kill(); }, suiteTimeout[script] || RUN_TIMEOUT_MS);
     c.on("error", (error) => { clearTimeout(timer); resolve({ error }); });
     c.on("close", (status, signal) => { clearTimeout(timer); resolve({ status, signal: timedOut ? "ETIMEDOUT" : signal, stderr, sec: (Date.now() - t0) / 1000 }); });
   });
@@ -257,11 +265,12 @@ function verdict(name, id, r) {
     for (const [name, rows] of Object.entries(suites)) {
       if (process.argv.includes("--before") && name === "test_movement") continue;
       if (process.argv.includes("--movement") && name !== "test_movement") continue;
-      const only = process.argv.find((a) => a.startsWith("--suite="));
-      if (only && name !== only.slice(8)) continue;
-      jobs.push({ name, id: 0 });
+      const only = argOf("suite");
+      if (only && !only.split(",").includes(name)) continue;
+      if (!KILL_WITH) jobs.push({ name, id: 0 });
       rows.forEach((row, i) => jobs.push({ name, id: i + 1, row }));
     }
+    if (KILL_WITH) jobs.unshift({ name: "control", id: 0 });
     const errs = targetErrors(jobs.filter((j) => j.row));
     if (errs.length) {
       for (const e of errs) console.log("ERROR mutation target: " + e);
@@ -295,11 +304,14 @@ function verdict(name, id, r) {
       }
     }));
     if (failed) throw failed;
+    if (KILL_WITH) verdict(`control ${KILL_WITH}`, 0, jobs[0].result);
     for (const name of new Set(jobs.map((j) => j.name))) {
+      if (KILL_WITH && name === "control") continue;
       const mine = jobs.filter((j) => j.name === name);
       const killed = mine.reduce((n, j) => n + (j.id ? verdict(name, j.id, j.result) : (verdict(name, 0, j.result), 0)), 0);
       const sec = mine.reduce((n, j) => n + (j.result.sec || 0), 0);
-      console.log(name,killed+"/"+(mine.length-1),`(${sec.toFixed(0)} s of job time, control ${(mine[0].result.sec || 0).toFixed(0)} s)`);
+      const nm = mine.filter((j) => j.id).length;
+      console.log(name, killed + "/" + nm, KILL_WITH ? `(run against ${KILL_WITH} ${(KILL_ARGS || suiteArgs[KILL_WITH] || []).join(" ")})` : `(${sec.toFixed(0)} s of job time, control ${(mine[0].result.sec || 0).toFixed(0)} s)`);
     }
   } finally { fs.rmSync(tmpRoot,{recursive:true,force:true}); }
 })().catch((e) => { console.error(e.stack || String(e)); process.exit(1); });
