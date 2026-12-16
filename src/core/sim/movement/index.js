@@ -56,6 +56,19 @@ function shouldYield(a, state, b) {
   return b.id < a.id;
 }
 
+// Every field of a motion state, in one fixed order, so all states share one hidden class (the per-tick code
+// that reads them stays optimised). A field that is not set yet is undefined, which reads, tests (== null,
+// ??, ||) and digests (scripts/research/sim_clone.js) the same as an absent one.
+function newMotionState(phase) {
+  return {
+    vx: 0, vz: 0, clock: 0, phase,
+    ux: undefined, uz: undefined, destination: undefined, ttc: undefined, junction: undefined, heading: undefined,
+    overtaking: undefined, alarm: undefined, signal: undefined, pause: undefined, arrival: undefined, row: undefined,
+    entry: undefined, refuge: undefined, clearFor: undefined, rev: undefined, tmode: undefined, park: undefined,
+    trolley: undefined, prevTrolley: undefined, trolleyFresh: undefined,
+  };
+}
+
 class Movement {
   constructor(seed = 9173) {
     this.seed = seed;
@@ -71,7 +84,7 @@ class Movement {
     if (!this.states.has(id)) {
       let h = this.seed;
       for (const c of String(id)) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
-      this.states.set(id, { vx: 0, vz: 0, clock: 0, phase: (h >>> 0) / 4294967296 * 6.28 });
+      this.states.set(id, newMotionState((h >>> 0) / 4294967296 * 6.28));
     }
     return this.states.get(id);
   }
