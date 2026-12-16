@@ -163,6 +163,7 @@ class TrafficGrid {
         blockedEvents: 0,
         isBlocked: false,
         reason: "",
+        motionWaitTime: undefined, // first booked by recordMotionWait; declared for one hidden class
       });
     }
     return this.agentStats.get(agentId);
@@ -388,7 +389,7 @@ class TrafficGrid {
   tryStepPicker(agentId, x, z, nx, nz, waypoints, step, dt, { hasTrolley = true } = {}) {
     let ws = this.waitState.get(agentId);
     if (!ws) {
-      ws = { blockedBy: null, blockedFor: 0, reason: "", backoffTimer: 0, x, z, isPicking: false };
+      ws = { blockedBy: null, blockedFor: 0, reason: "", backoffTimer: 0, x, z, isPicking: false, kind: undefined };
       this.waitState.set(agentId, ws);
     }
     ws.x = x;
@@ -562,7 +563,7 @@ class TrafficGrid {
       this.agentAisle.set(agentId, { aisleId: cur.aisleId, cz: cur.cz });
     }
     this.agentCurrentCell.set(agentId, cur.cellKey);
-    const ws = this.waitState.get(agentId) || { blockedBy: null, blockedFor: 0, reason: "", backoffTimer: 0, x, z, isPicking: true };
+    const ws = this.waitState.get(agentId) || { blockedBy: null, blockedFor: 0, reason: "", backoffTimer: 0, x, z, isPicking: true, kind: undefined };
     if (ws.blockedBy) this._blockedCount = Math.max(0, this._blockedCount - 1);
     ws.blockedBy = null;
     ws.blockedFor = 0;
@@ -786,7 +787,7 @@ class TrafficGrid {
   recordWait(agentId, x, z, dt, blockedBy, reason) {
     let ws = this.waitState.get(agentId);
     if (!ws) {
-      ws = { blockedBy: null, blockedFor: 0, reason: "", backoffTimer: 0, x, z, isPicking: false };
+      ws = { blockedBy: null, blockedFor: 0, reason: "", backoffTimer: 0, x, z, isPicking: false, kind: undefined };
       this.waitState.set(agentId, ws);
     }
     const wasBlocked = Boolean(ws.blockedBy);
@@ -824,7 +825,7 @@ class TrafficGrid {
   recordMotionWait(agentId, x, z, dt, blockedBy, reason) {
     let ws = this.waitState.get(agentId);
     if (!ws) {
-      ws = { blockedBy: null, blockedFor: 0, reason: "", backoffTimer: 0, x, z, isPicking: false };
+      ws = { blockedBy: null, blockedFor: 0, reason: "", backoffTimer: 0, x, z, isPicking: false, kind: undefined };
       this.waitState.set(agentId, ws);
     }
     if (!ws.blockedBy) this._blockedCount++;

@@ -26,6 +26,14 @@ const REVERSE_MIN_DX = 0.35; // m: a goal at least this far along the aisle deci
 // first step after any reversal is on the axis), then steps to its point.
 const AXIS_FINISH = 0.2;
 
+// The agent a motion kernel step sees (movement/index.js step). Every call site builds it with the same keys in the
+// same order (this one, the route walk below, vehicles.js advance), so the kernel sees one hidden class; a key a
+// site does not use is undefined, which the kernel reads as it read an absent one.
+function stepAgent(id, x, z) {
+  return { id, x, z, vehicle: undefined, junction: undefined, cart: true, narrow: true, narrowTurn: true, queue: undefined,
+    passThrough: undefined, nextGoal: undefined, inStaging: undefined, load: undefined, turning: undefined };
+}
+
 function finalizeStep(grid, state, result, racks, opts) {
   const clearBody = resolveBodyRackClearance(result.nx, result.nz, racks);
   result.nx = clearBody.x;
@@ -217,7 +225,7 @@ function refugeStep(grid, id, x, z, peers, dt, speed, state, racks) {
     grid.recordWait(id, x, z, dt, r.truck, reason);
     return { ...reversalTick(grid, state, x, z, dt), yielding: true };
   }
-  const m = grid.motion.step({ id, x, z, cart: true, narrow: true, narrowTurn: true }, [], aim, dt, speed);
+  const m = grid.motion.step(stepAgent(id, x, z), [], aim, dt, speed);
   grid.recordWait(id, m.nx, m.nz, dt, r.truck, reason);
   return finalizeStep(grid, state, { ...m, yielding: true }, racks, { inAisle: grid.classify(m.nx, m.nz).kind === "aisle" });
 }
@@ -348,7 +356,7 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
       return finalizeStep(grid, state, { nx: x, nz: z, travel: 0, heading, ttc: Infinity, yielding: true }, racks, { inAisle: false });
     }
 
-    const m = grid.motion.step({ id, x, z, cart: true, narrow: true, narrowTurn: true }, [], refuge, dt, speed);
+    const m = grid.motion.step(stepAgent(id, x, z), [], refuge, dt, speed);
     if (cur.kind === "corridor") {
       m.nx = Math.max(minX, Math.min(maxX, m.nx));
     }
@@ -359,7 +367,7 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
   // Rejoin through the aisle mouth instead of cutting across the rack
   // between the waiting bay and the first pick.
   if (state.entry && !queue && Math.abs(z - state.entry.z) > 0.12) {
-    const m = grid.motion.step({ id, x, z, cart: true, narrow: true, narrowTurn: true }, [], state.entry, dt, speed);
+    const m = grid.motion.step(stepAgent(id, x, z), [], state.entry, dt, speed);
     return finalizeStep(grid, state, m, racks, { inAisle: false });
   }
   state.entry = null;
@@ -432,8 +440,8 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
 
   const neighbours = onFoot ? peers.concat({ ...state.park, parked: true, vx: 0, vz: 0 }) : peers;
   const result = grid.motion.step({
-    id, x, z, narrow, cart: !onFoot, queue,
-    passThrough: effectivePassThrough, nextGoal, inStaging, narrowTurn,
+    id, x, z, vehicle: undefined, junction: undefined, cart: !onFoot, narrow, narrowTurn, queue,
+    passThrough: effectivePassThrough, nextGoal, inStaging,
     load: meta?.load || 0, turning: meta?.turning || false,
   }, neighbours, effectiveGoal, dt, speed);
 

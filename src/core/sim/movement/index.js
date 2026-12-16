@@ -104,7 +104,9 @@ class Movement {
   }
 
   // Freeze velocities before iterating the fleet so iteration order cannot confer priority.
-  snapshot(peers) {
+  // `fixed`: every peer is a simPeer() (below); the copy then has one hidden class and the same values as the
+  // general form, whose spread lets any own key of the peer override (the movement scenes pass whole agents).
+  snapshot(peers, fixed = false) {
     this.epoch++;
     const n = peers.length;
     const out = new Array(n);
@@ -113,6 +115,15 @@ class Movement {
       const s = this.state(p.id);
       const id = p.id;
       const isVehicle = typeof id === "string" && id.charCodeAt(0) === 70 && id.charCodeAt(1) === 76;
+      if (fixed) {
+        // A simPeer's undefined vx / vz is a key the spread would not have copied: the state's velocity stands.
+        out[i] = {
+          vx: p.vx === undefined ? s.vx : p.vx, vz: p.vz === undefined ? s.vz : p.vz, ux: s.ux, uz: s.uz,
+          destination: s.destination, arrival: s.arrival, vehicle: isVehicle, pull: s.tmode === "pull",
+          id, x: p.x, z: p.z, path: p.path, pathIdx: p.pathIdx, load: p.load, turning: p.turning, offRoute: p.offRoute,
+        };
+        continue;
+      }
       out[i] = {
         vx: s.vx, vz: s.vz, ux: s.ux, uz: s.uz, destination: s.destination,
         arrival: s.arrival, vehicle: isVehicle, pull: s.tmode === "pull", ...p,
@@ -344,4 +355,10 @@ class Movement {
   }
 }
 
-module.exports = { Movement, queueSpot };
+// A peer as the simulator hands it to snapshot(..., true): every key, in one order (undefined where a kind of
+// peer has none).
+function simPeer(id, x, z, path, pathIdx, load, turning, offRoute, vx, vz) {
+  return { id, x, z, path, pathIdx, load, turning, offRoute, vx, vz };
+}
+
+module.exports = { Movement, queueSpot, simPeer };

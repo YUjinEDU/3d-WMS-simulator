@@ -4,6 +4,7 @@
 const { RECEIPT_BATCH_SIZE, needsReceipt, replenish, batchReplenishTasks } = require("../../footwear/inventory");
 const { DEVICE_TYPES } = require("../constants");
 const { advanceVehicle } = require("../movement/vehicles");
+const { simPeer } = require("../movement");
 const { routeShape, shapesConflict, aislesAt, aislesAhead, pointAlong, worldHeading, STOP_SHORT, PIVOT_R } = require("../movement/forkliftTraffic");
 
 // A forklift stopped this long by pickers asks the one stopping it to clear the route (C: about one reaction time
@@ -333,9 +334,9 @@ class ForkliftMethods {
     // Forklifts brake for the active pickers. Not for each other: two forklifts are kept apart by their
     // route reservations (rule 2, forkliftTraffic.js), whose shapes contain the moving body at every tick; the
     // pedestrian braking envelope (3.28 m ahead) would stop a granted route short of a truck it clears.
-    const people = this.traffic.motion.snapshot(
-      this.pickers.filter((p) => p.active).map(({ id, x, z }) => ({ id, x, z })),
-    );
+    const active = [];
+    for (const p of this.pickers) if (p.active) active.push(simPeer(p.id, p.x, p.z, undefined, undefined, undefined, undefined, undefined, undefined, undefined));
+    const people = this.traffic.motion.snapshot(active, true);
     // 1. Advance forklifts
     for (const fl of this.forklifts) {
       if (fl.phase === "charging") {

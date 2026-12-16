@@ -5,6 +5,7 @@ const { skuDemandAhead, planReplenishment, isFaceOnly, needsReceipt, pick } = re
 const { DEVICE_TYPES } = require("../constants");
 const { samplePickComponents } = require("../parameters");
 const { BREAK_SECONDS, WALK_SPEED } = require("./shared");
+const { simPeer } = require("../movement");
 
 class PickingMethods {
   // taskKey: intrinsic identity of the pick line (wave and line index, "/r" per re-issue after a batch
@@ -232,26 +233,22 @@ class PickingMethods {
           const diff = Math.atan2(st.uz, st.ux) - (st.heading ?? 0);
           turning = Math.abs(Math.atan2(Math.sin(diff), Math.cos(diff))) > 0.25;
         }
-        peerList.push({
-          id: a.id, x: a.x, z: a.z, path: a.path,
-          load: a.phase === "to_staging" ? 0 : (a.stopCursor > 0 ? 2 : 1),
-          turning,
-          offRoute: false,
-        });
+        peerList.push(simPeer(a.id, a.x, a.z, a.path, undefined, a.phase === "to_staging" ? 0 : (a.stopCursor > 0 ? 2 : 1),
+          turning, false, undefined, undefined));
       }
     }
     // Every forklift is a peer, parked ones included (a stopped vehicle is still in the way).
     for (let i = 0; i < this.forklifts.length; i++) {
       const a = this.forklifts[i];
-      peerList.push({ id: a.id, x: a.x, z: a.z, path: a.path, pathIdx: a.pathIdx, load: 2, turning: false, offRoute: false });
+      peerList.push(simPeer(a.id, a.x, a.z, a.path, a.pathIdx, 2, false, false, undefined, undefined));
     }
     for (let i = 0; i < nPickers; i++) {
       const a = this.pickers[i];
       if (a.phase === "setup" || a.phase === "break" || a.phase === "idle") {
-        peerList.push({ id: a.id, x: a.x, z: a.z, vx: 0, vz: 0, offRoute: true });
+        peerList.push(simPeer(a.id, a.x, a.z, undefined, undefined, undefined, undefined, true, 0, 0));
       }
     }
-    const peers = this.traffic.motion.snapshot(peerList);
+    const peers = this.traffic.motion.snapshot(peerList, true);
 
     for (let pi = 0; pi < nPickers; pi++) {
       const p = this.pickers[pi];

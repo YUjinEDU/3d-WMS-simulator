@@ -52,6 +52,13 @@ const { ForkliftMethods } = require("./subsystems/forklifts");
 const { DispatchMethods } = require("./subsystems/dispatch");
 const { PickingMethods } = require("./subsystems/picking");
 
+// An outbound truck, every field declared in one order so the three bays' trucks share one hidden class. Bay A
+// counts cages (loadingCount), Bay B pallets (loadedThisTrip); the other's counter stays undefined (digests as
+// absent). heading and lastLimiter are set by movement/vehicles.js advance.
+function newOutboundTruck(id, x, z, loadingCount, loadedThisTrip) {
+  return { id, state: "away", x, z, elapsed: 0, loadingCount, loadedThisTrip, late: false, trip: 0, load: null, heading: undefined, lastLimiter: undefined };
+}
+
 const FIXED_DT = 0.25; // Canonical fixed simulation tick (seconds) shared by browser & headless
 
 // Random draws come from named streams (rngStreams.js, docs/rng-streams-plan.md). Legacy mode reproduces
@@ -364,6 +371,14 @@ class WarehouseSim {
         actualDuration: 0,
         stalledSeconds: 0,
         allocator: new OrderToteAllocator(),
+        // Set at dispatch (stepDispatch) and by the trolley parking plan; declared here so every picker keeps one
+        // hidden class (undefined reads and digests as absent).
+        tripSeq: undefined,
+        tripLog: undefined,
+        tracker: undefined,
+        firstAisleId: undefined,
+        pendingItem: undefined,
+        park: undefined,
       };
     });
 
@@ -425,6 +440,18 @@ class WarehouseSim {
         tripsDone: 0,
         putawaysDone: 0,
         chargingEvents: 0,
+        // Set by job assignment, routing and back-off (subsystems/forklifts.js); declared here so both forklifts
+        // keep one hidden class (undefined reads and digests as absent).
+        pickupAisleId: undefined,
+        destX: undefined,
+        destZ: undefined,
+        destFacing: undefined,
+        holdWait: undefined,
+        holdPath: undefined,
+        routeVia: undefined,
+        routeTo: undefined,
+        yieldTime: undefined,
+        backoffUntil: undefined,
       };
     });
 
@@ -529,7 +556,7 @@ class WarehouseSim {
         cartonsTotal: 0,
         nextPickupAt: 1200, // illustrative periodic carrier A pickup
         pickupInterval: 2400,
-        truck: { id: "OUT-A", state: "away", x: this.bounds.east + 16, z: this.anchors.dockA.z, elapsed: 0, loadingCount: 0, late: false, trip: 0, load: null },
+        truck: newOutboundTruck("OUT-A", this.bounds.east + 16, this.anchors.dockA.z, 0, undefined),
       },
       bayB: {
         openPallet: this.newContainer("PALLET"), // keeps accepting cartons while it is being wrapped
@@ -553,9 +580,12 @@ class WarehouseSim {
           z: this.anchors.bayBPalletBuild.z,
           heading: -Math.PI / 2,
           load: null, // the wrapped pallet on the jack
+          path: undefined, // set when it moves (stepOutbound); declared for one hidden class
+          pathIdx: undefined,
+          lastLimiter: undefined, // set by movement/vehicles.js advance
           get carryingOrders() { return ordersOf(this.load); },
         },
-        truck: { id: "OUT-B", state: "away", x: this.bounds.east + 16, z: this.anchors.dockB.z, elapsed: 0, loadedThisTrip: 0, late: false, trip: 0, load: null },
+        truck: newOutboundTruck("OUT-B", this.bounds.east + 16, this.anchors.dockB.z, undefined, 0),
       },
       bayC: {
         lot: this.newContainer("LOT"), // overflow cartons waiting for the LTL carrier
@@ -565,7 +595,7 @@ class WarehouseSim {
         loadsShipped: 0,
         nextPickupAt: 2100,
         pickupInterval: 3000,
-        truck: { id: "OUT-C", state: "away", x: this.bounds.east + 16, z: this.anchors.dockC.z, elapsed: 0, late: false, trip: 0, load: null },
+        truck: newOutboundTruck("OUT-C", this.bounds.east + 16, this.anchors.dockC.z, undefined, undefined),
       },
       manifests: [], // { truckId, bay, trip, departedAt, containers[] } per departed truck
       trucksDeparted: 0,

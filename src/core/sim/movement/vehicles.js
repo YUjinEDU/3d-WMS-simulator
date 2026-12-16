@@ -11,7 +11,9 @@ function sharesFloor(grid, cell, other) {
 function advance(grid, agent, goal, speed, dt, people, junction) {
   const motion = grid.motion;
   const cell = grid.classify(agent.x, agent.z);
-  const m = motion.step({id:agent.id, x:agent.x, z:agent.z, vehicle:true, junction},
+  const m = motion.step({id:agent.id, x:agent.x, z:agent.z, vehicle:true, junction, cart:undefined, narrow:undefined,
+    narrowTurn:undefined, queue:undefined, passThrough:undefined, nextGoal:undefined, inStaging:undefined, load:undefined,
+    turning:undefined}, // same keys and order as routeStep.js stepAgent: one hidden class in the kernel
     people.filter(p => sharesFloor(grid, cell, p)), goal, dt, speed);
   agent.x = m.nx;
   agent.z = m.nz;
