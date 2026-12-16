@@ -218,12 +218,13 @@ const JOBS = Math.max(1, jobsArg ? Number(jobsArg.slice(7)) : Math.min(8, Math.f
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "warehouse-"));
 function runAsync(dir, name) {
   return new Promise((resolve) => {
+    const t0 = Date.now();
     const c = spawn(process.execPath, ["scripts/" + name + ".js", ...(suiteArgs[name] || [])], { cwd: dir, stdio: ["ignore", "ignore", "pipe"] });
     let stderr = "", timedOut = false;
     c.stderr.on("data", (d) => { stderr += d; });
     const timer = setTimeout(() => { timedOut = true; c.kill(); }, suiteTimeout[name] || RUN_TIMEOUT_MS);
     c.on("error", (error) => { clearTimeout(timer); resolve({ error }); });
-    c.on("close", (status, signal) => { clearTimeout(timer); resolve({ status, signal: timedOut ? "ETIMEDOUT" : signal, stderr }); });
+    c.on("close", (status, signal) => { clearTimeout(timer); resolve({ status, signal: timedOut ? "ETIMEDOUT" : signal, stderr, sec: (Date.now() - t0) / 1000 }); });
   });
 }
 // Every mutant target is checked against the repository before any job runs: the file must exist and contain the
@@ -297,7 +298,8 @@ function verdict(name, id, r) {
     for (const name of new Set(jobs.map((j) => j.name))) {
       const mine = jobs.filter((j) => j.name === name);
       const killed = mine.reduce((n, j) => n + (j.id ? verdict(name, j.id, j.result) : (verdict(name, 0, j.result), 0)), 0);
-      console.log(name,killed+"/"+(mine.length-1));
+      const sec = mine.reduce((n, j) => n + (j.result.sec || 0), 0);
+      console.log(name,killed+"/"+(mine.length-1),`(${sec.toFixed(0)} s of job time, control ${(mine[0].result.sec || 0).toFixed(0)} s)`);
     }
   } finally { fs.rmSync(tmpRoot,{recursive:true,force:true}); }
 })().catch((e) => { console.error(e.stack || String(e)); process.exit(1); });

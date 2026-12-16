@@ -128,7 +128,8 @@ function plan() {
 }
 
 if (process.argv[2] === "--worker") {
-  process.on("message", (cfg) => process.send(runOne(cfg)));
+  // Each result carries the worker's CPU seconds for that run (workers are ended with kill, so no exit hook).
+  process.on("message", (cfg) => { const c0 = process.cpuUsage(); const r = runOne(cfg); const c = process.cpuUsage(c0); r.cpuSec = (c.user + c.system) / 1e6; process.send(r); });
 } else {
   const cfgs = plan();
   const jobs = Math.max(1, Math.min(cfgs.length, Number(arg("jobs", String(Math.max(1, os.cpus().length - 2))))));
@@ -171,7 +172,7 @@ if (process.argv[2] === "--worker") {
       e.lines += r.kpi.linesPerHour; e.wait += r.kpi.waitPct;
       groups.set(g, e);
     }
-    console.log(`Liveness sweep: ${results.length} runs, ${jobs} jobs, ${((Date.now() - t0) / 1000).toFixed(0)} s wall`);
+    console.log(`Liveness sweep: ${results.length} runs, ${jobs} jobs, ${((Date.now() - t0) / 1000).toFixed(0)} s wall, ${results.reduce((n, r) => n + (r.cpuSec || 0), 0).toFixed(0)} s CPU in the runs`);
     console.log("  config                     runs  failed   G1  G1b  G1f    W    L    V    O    B  silent max s  mean lines/h  mean wait %  P-FL yields  cycle backoffs  retreats  max streak");
     for (const [g, e] of groups) {
       console.log(`  ${g.padEnd(25)} ${String(e.runs).padStart(5)} ${String(e.failed).padStart(7)} ${[e.g1, e.g1b, e.g1f, e.w, e.l, e.v, e.o, e.b].map((v) => String(v).padStart(4)).join(" ")} ` +
