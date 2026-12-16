@@ -9,6 +9,7 @@ Paths in this index are relative to `docs/`. `node scripts/check_doc_links.js` c
 |---|---|
 | `roadmap.md` | Goal, status table, steps, order of work, open decisions |
 | `architecture.md` | Code layout and module ownership |
+| `testing.md` | The test suite: fast gate and slow gate, what each test catches (mutants, defect classes), its cost |
 | `orchestration-notes.md` | How the work was coordinated across worker agents, what went wrong and the rules that came out of it |
 
 ## Simulator reference (`sim/`)

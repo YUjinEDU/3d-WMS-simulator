@@ -53,7 +53,7 @@ changes stock or statuses itself. The WMS is reached only through `WmsAdapter`.
 | Browser behaviour | `src/core/footwear/{Replay,Picking,PackingStation}.js` | Still run their own logic in the browser (see debts) |
 | Rendering | `src/core/footwear/{building,racks,props,human,zones,StockRacks,PickNumbers,AgentMarkers,CongestionOverlay,NavigationControls,textures,util3d,Workspace}.js`, `assets/*` | Instanced; ~230 draw calls in the overview |
 | Data pipeline | `scripts/convert_footwear.py`, `convert_waves.py`, `extract_cad.py`, `audit_footwear.py`, `validate_dataset.js` | Dataset folder is read-only. `waves.json` also carries the real location and operator per line; see `docs/sim/dataset-findings.md` |
-| Tests | `scripts/test_*.js` (incl. `test_golden.js`, goldens in `scripts/golden/`), `scripts/sim_headless.js`, `scripts/e2e/*`, `scripts/mutation/*`, `scripts/sentry/*` | `bash scripts/verify.sh [--e2e]` runs them all |
+| Tests | `scripts/test_*.js` (incl. `test_golden.js`, goldens in `scripts/golden/`), `scripts/sim_headless.js`, `scripts/e2e/*`, `scripts/mutation/*`, `scripts/sentry/*` | `bash scripts/verify.sh [--full] [--e2e]` runs them (fast gate; `--full` the slow pre-merge gate); `docs/testing.md` |
 
 ### WarehouseSim by subsystem
 
@@ -84,20 +84,25 @@ file (`scripts/mutation/run_mutations.js` checks every target before a run: not 
 
 ## Performance
 
-A 4 h headless run (RANDOM, 6 pickers, realism on) takes about 3.7 s of process CPU, of which about 1.8 s is the
-step loop on the main thread and most of the rest is V8 recompiling the large per-tick functions (`stepPickers`,
-`WarehouseSim.step`, `movement/index.js` `step`, `routeStep`) after deoptimisations: agents, peers and records come
-in several object shapes, so optimised code keeps meeting a new map. Changing those shapes would change the key
-order the strict state digest compares, so it is left alone; `node --no-turbofan` lowers CPU per run by about 22%
-(wall time up about 15%) for batch runs that keep every core busy, which only a runner can choose.
+A 4 h headless run (RANDOM, 6 pickers, realism on, seed 9173) takes about 3.2 s of process CPU (3.9 s before the
+object-shape work of 2026-12-16), of which about 1.7 s is the step loop on the main thread and most of the rest is V8
+compiling the large per-tick functions (`stepPickers`, `WarehouseSim.step`, `movement/index.js` `step`, `routeStep`)
+off the main thread. Objects the per-tick code reads keep one hidden class each: motion states, pickers, forklifts,
+outbound trucks, the pallet jack, wait states, agent stats, kernel peers (`snapshot(peers, true)` with `simPeer()`
+inputs), kernel agents (`routeStep.js` `stepAgent`) and kernel results declare every field up front, a field not set
+yet being `undefined` (it reads, tests and digests as absent: `scripts/research/sim_clone.js` `stateDigest` sorts keys
+and skips undefined properties). A new field on one of these objects belongs in its literal or factory, not added
+later; `delete` is not used on them. The remaining recompilation comes from branches first reached late in a run
+("insufficient type feedback"), not from object shapes; `node --no-turbofan` is not used.
 
-Rules for speed work that must not change results: keep the floating-point operations that feed state in the
-same order; keep caches off the sim graph (a module-level `WeakMap` keyed by the owning object, as
-`InformationLayer.cellId` does), or list them in `sim_clone.js` `DERIVED_KEYS` (and remember `test_golden.js`
-digests in strict mode, which includes them); do not change which aisle codes reach `TrafficGrid.aisleIdOf`.
-Gate with `node scripts/test_golden.js`. In the study harness, `scripts/research/sim_clone.js` (digest and clone)
-and the per-tick probes of `run_arm.js` / `log_entries.js` / `scripts/lib/movementWatch.js` were costs of the
-same order as the sim itself; they are gated by identical digests and identical run records.
+Rules for speed work that must not change results: keep the floating-point operations that feed state in the same
+order, the iteration order over agents and the random draw order; keep caches off the sim graph (a module-level
+`WeakMap` keyed by the owning object, as `InformationLayer.cellId` does), or list them in `sim_clone.js`
+`DERIVED_KEYS` (and remember `test_golden.js` digests in strict mode, which includes them); do not change which
+aisle codes reach `TrafficGrid.aisleIdOf`. Gate with `node scripts/test_golden.js`. In the study harness,
+`scripts/research/sim_clone.js` (digest and clone) and the per-tick probes of `run_arm.js` / `log_entries.js` /
+`scripts/lib/movementWatch.js` were costs of the same order as the sim itself; they are gated by identical digests
+and identical run records.
 
 ## Known structural debts
 

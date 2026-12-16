@@ -1,0 +1,95 @@
+# Testing
+
+Two gates (2026-12-16, branch `YUjinEDU/sim-perf2`):
+
+- **Fast gate**, `npm test`: `test_golden.js`, then `scripts/verify.sh` (build and every headless check, each costly one
+  in its reduced form). About 90 s wall at `VERIFY_JOBS=5` (193 s before). Run it on every change.
+- **Slow gate**, `npm run test:full`: `test_golden.js`, then `verify.sh --full --e2e`: the full forms of the costly checks,
+  the full fork oracle, the mutation runner and the browser checks. About 17 min wall. Run it before a merge.
+
+Each costly check's reduced form is the form the mutation runner runs (`suiteArgs` in
+`scripts/mutation/run_mutations.js`), so "every mutant killed" is a statement about the fast gate. The full forms
+add coverage no mutant measures: more seeds, longer runs, the stress group, rare-event classes. That is why they
+stay, in the slow gate.
+
+Process cap: single-process checks run `VERIFY_JOBS` at a time; checks that fork workers (dispatch policy, collision
+gate, liveness sweep, mutation runner) run afterwards one at a time with `VERIFY_JOBS` workers, so no more than
+`VERIFY_JOBS` sim processes run at once.
+
+## How "what a test catches" was measured
+
+- **Own mutants.** The mutation runner (`node scripts/mutation/run_mutations.js --jobs=5`): 95 mutants, each a
+  file + exact string; every one must be killed by its suite, in the fast-gate form. All 95 killed, no target error,
+  before (40aa3a1) and after.
+- **Shrunk forms.** `run_mutations.js --suite=<s> --kill-with=<script> --kill-args=...` runs a suite's mutants against
+  another script or another form of the same one. It was used to show that `test_observation_leak --quick` and the
+  collision gate at 0.5 h and 1 h still kill their suites' mutants (2/2 each). The runner already ran
+  `test_unit_conservation --quick`, `test_liveness --quick`, `test_fork_oracle --quick` and the gate at 0.5 h.
+- **Overlap.** All 95 mutants were run against the four broad simulation tests. A mutant another test also kills is
+  not unique to its own suite:
+
+  | Mutants of \ run against | test_movement | test_congestion | test_unit_conservation --quick | sim_headless |
+  |---|---|---|---|---|
+  | test_movement (30) | 30 | 2 | 1 | 0 |
+  | test_inventory (17) | 2 | 3 | 3 | 1 |
+  | test_congestion (11) | 5 | 11 | 0 | 1 |
+  | test_calibration (7) | 1 | 0 | 0 | 0 |
+  | test_unit_conservation (7) | 0 | 0 | 7 | 0 |
+  | test_liveness (2) | 1 | 0 | 0 | 0 |
+  | audit_trolley_collisions (2) | 2 | 1 | 1 | 1 |
+  | sim_headless (2) | 0 | 1 | 0 | 2 |
+  | the 13 study, rng, clone and dispatch suites (17) | 0 | 0 | 0 | 0 |
+
+  The overlap is small. Every suite kills mutants no broad test kills, so no suite is redundant: the gain is in
+  shrinking the costly ones, not in deleting. `test_golden.js` is not counted as a killer. It fails on any behaviour
+  change at all, intended or not, so it says nothing about whether a property holds.
+- **Defect classes** are the documented failures each test was written for or has caught
+  (`docs/sim/movement-behaviour.md`, `docs/sim/trolley-collision-audit.md`, `docs/reports/*`, `docs/study1/*`).
+
+## The table
+
+Times are for the test alone (no other load), base 40aa3a1 ("before", full form as verify.sh ran it) and this branch
+("after", fast-gate form; slow-gate form in brackets). CPU is the sum over the test's node processes. The simulator
+itself is about 18% cheaper after the object-shape work (`docs/architecture.md`, Performance), so part of every
+"after" is that.
+
+| Test | Before CPU / wall s | After CPU / wall s | Own mutants (unique) | Defect classes it guards | Decision |
+|---|---|---|---|---|---|
+| `test_golden.js` (11 runs) | 65 / 10 | 57 / 9 | not in runner | Any behaviour change: KPIs, draw counts, canonical state digest; stress run (staffing, profile switch, forced forklift back-offs, retreat), study seeds 11035 (forklift retreat), 1018 (picker yields) | Keep; runs before verify |
+| webpack build | 29 / 7 | 28 / 7 | – | Browser bundle builds | Keep |
+| `check_doc_links.js` | 0.1 / 0.1 | 0.1 / 0.1 | – | Broken doc links and paths | Keep |
+| `validate_dataset.js` | 2.8 / 2.7 | 2.8 / 2.6 | – | Dataset invariants (`sim/dataset-findings.md`) | Keep |
+| `test_rng_streams.js` | 0.1 / 0.2 | 0.1 / 0.2 | – | Stream algebra | Keep |
+| `test_rng_event_keys.js` | 4.3 / 2.2 | 3.6 / 1.9 | 1 (unique) | Event-keyed draws lose their task key (`sim/rng-streams-plan.md`) | Keep |
+| `test_rng_isolation.js` | 28.5 / 25 | 26 / 23 | 1 (unique) | A draw site wired to a shared or wrong stream (`reports/rng-stage2-report.md`) | Keep as is: one 4 h base and its variants are the test |
+| `research/sim_clone.js` | 9.7 / 6.3 | 8.7 / 5.7 | 1 (unique) | Clone shares state with the original (`sim.planning.classify`, found on the two-body merge); canonical digest self-check | Keep |
+| `test_fork_oracle.js --quick` [full] | 15 / 10 [full: 236 s wall] | 14 / 9 [full in slow gate] | 1 (unique) | Shared-input identity, digest coverage, label logger passivity (`study1/harness-2c.md`) | Quick in fast gate, full in slow gate (was in neither) |
+| `test_inventory.js` | 1.7 / 1.0 | 1.6 / 1.0 | 17 (11 unique to it among the broad tests) | Stock, replenishment, shorts, routing | Keep |
+| `test_route_candidates.js` | 0.9 / 0.8 | 1.0 / 0.8 | 2 (unique) | Candidate dedupe, wait propagation | Keep |
+| `test_predictors.js` | 1.0 / 0.8 | 0.9 / 0.8 | 2 (unique) | M1/M2 entry rule and lag (`reports/predictors-m1-m2.md`) | Keep |
+| `test_dispatch_policy.js` | 28 / 8.2 | 24 / 6.5 | 2 (unique) | Frozen plans re-sequenced; a policy handed a live route (`reports/dispatch-hook-report.md`) | Keep; runs after the pool (forks 4 headless runs) |
+| `test_observation_leak.js` | 92 / 78 | 44 / 36 (`--quick`) [full 67 / 55] | 2 (unique; both killed by the early sections) | Forbidden fields in observations; shuffled reading true plans; runner-path leaks and positive controls for scans, trip ends, an injected leak (`study1/harness-2a.md`, `study1/harness-2b.md`) | `--quick`: 3 trials and at most 3 sampled dispatches per arm instead of 6 and 6; every positive control and the injected leak still fire. Full in slow gate. Clones in its section 5 share one input set per dispatch |
+| `test_study_cases.js` | 0.4 / 0.3 | 0.4 / 0.3 | 1 (unique) | Random-tie issues a longer candidate | Keep |
+| `test_movement.js` | 17 / 13 | 14 / 11 | 30 (28 unique) | Rule F, forklift waits and reservations, refuge, retreat, kernel constants; fixtures for seeds 77, 50, 1018, 11035, CLASS-BASED 8P seed 1 (`sim/movement-behaviour.md`) | Keep |
+| audit `--selftest`, `--verify-passive` | 1.9 / 1.3 | 2.0 / 1.2 | – | The audit's own detectors; the audit does not change the sim | Keep |
+| Collision gate `--gate` (8 runs) | 103 / 26 (4 h) | 25 / 4.5 (0.5 h) [4 h: 91 / 24] | 2 (also killed by test_movement) | Trolley or body in a rack, sim pose and rendered frames; reversal coupling (`sim/trolley-collision-audit.md`) | 0.5 h in fast gate (the runner's form); 4 h in slow gate, since overlaps are a whole-run property |
+| `test_congestion.js` | 35 / 29 | 28 / 22 | 11 (6 unique) | Calibrated congestion: inter-pick tails, lines/h band, blocked per 100 picks over fixed seeds (`sim/calibration.md`) | Keep as is: its thresholds are means over fixed seeds, and fewer seeds would change what they mean |
+| `test_inbound_concurrent.js` | 7.0 / 4.2 | 5.7 / 3.4 | 1 (unique) | Dispatch paused during inbound (`reports/inbound-concurrent-report.md`) | Keep |
+| `test_liveness.js` | about 270 / 54 (61 runs) | 74 / 12 (`--quick`, 16 runs) [`--full` 528 runs: 1847 / 341, before 2245 / 419] | 2 (1 unique) | G1, G1b, G1f, W, L, V, O, B (`sim/movement-behaviour.md`). The reduced sweep caught 26 of 61 failing runs on an earlier `main` (`reports/rng-stage2-report.md`); single rare failures (1 in 411: CLASS-BASED 6P seed 29) need the full sweep | `--quick` in fast gate (the runner's form; a broad regression fails many seeds and shows there too); `--full` in slow gate |
+| `test_calibration.js` | 3.0 / 1.8 | 2.8 / 1.5 | 7 (6 unique) | Calibration constants reverted | Keep |
+| `test_unit_conservation.js` | 119 / 108 | 8.7 / 5.8 (`--quick`, 3 runs) [full 91 / 82] | 7 (unique; no other test kills any) | Dock-to-dock closure, identities I1–I3, order lifecycle F1–F6. Full adds the 32-config matrix, 8 h growth (F4) and the stress group S1–S6 (cancels, Bay C overflow, picker count lowered mid-trip (the S3 freeze in `sim/movement-behaviour.md`), stations closed while busy, profile switch, reset, synthetic freeze) | `--quick` in fast gate (the runner's form, all 7 killed); full in slow gate |
+| `test_wms_adapter.js` | 7.1 / 10 | 7.1 / 9.7 | – | LocalWms / Sentry adapter contract | Keep |
+| `sim_headless.js` (smoke) | 3.9 / 2.3 | 3.2 / 1.8 | 2 (1 unique) | KPI fields; invariants every tick; validation quantiles | Keep |
+| Mutation runner | 236 s wall | 175 s wall | 95 | – | Slow gate; suites in fast-gate form, one worker each |
+| `test_fork_oracle.js` (full) | 236 s wall | in slow gate | – | Replay reproduces the whole-state digest; reversed order identical | Slow gate |
+| `test_study_provenance.js`, `test_study_analysis.js`, `fork_oracle.js --selftest` | – | 6.7 / 4.0, 7.8 / 7.6, 22 / 17 | 1 each (unique) | Manifest binding, panel bootstrap, replay check | Mutation runner only (slow gate), as before |
+| `scripts/measure_speed.js`, `scripts/trace_putaway.js` | – | deleted | – | – | Dead: nothing runs them, no document names them |
+
+## Not changed, and why
+
+- **Merging tests that run the same simulation.** `sim_headless.js`, `sim_clone.js`, `test_rng_isolation.js` and the
+  golden runs all run RANDOM or CLASS-BASED 6P at seed 9173, but each checks something on its own schedule: every
+  tick, a clone at 30 min, a base run against factor variants. Merging them would save under 10 s of CPU and couple
+  unrelated failures, so they stay separate.
+- **`test_congestion.js` and `test_rng_isolation.js`** are the longest fast-gate checks after the observation leak
+  test (about 22 s each). Their seeds and horizon are part of what they assert, so they were not shrunk.

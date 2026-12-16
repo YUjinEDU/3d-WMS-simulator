@@ -13,17 +13,20 @@ Webpack 5 on Node ≥ 17 needs `NODE_OPTIONS=--openssl-legacy-provider` (verify.
 ```bash
 npm run build                 # webpack -> dist/
 npm start                     # mock-server.js: /api + dist/ on http://localhost:3001
-npm test                      # test:golden, then verify (build + all headless tests, parallel, ~3 min)
-npm run test:golden           # KPI JSON + strict state digest byte-identical to scripts/golden/ (11 runs, ~15 s wall)
-npm run test:e2e              # verify + browser checks (Chrome via CHROME_PATH), server on port 3041
-npm run test:liveness         # full movement liveness sweep, 528 runs (~10 min)
-npm run test:mutation         # mutation runner, every mutant must be killed (~6 min)
+npm test                      # fast gate: test:golden, then verify (build + headless tests in reduced form, ~90 s)
+npm run test:full             # slow pre-merge gate: golden, verify --full --e2e (full forms, mutation runner; ~17 min)
+npm run test:golden           # KPI JSON + canonical state digest byte-identical to scripts/golden/ (11 runs, ~10 s wall)
+npm run test:e2e              # fast gate + browser checks (Chrome via CHROME_PATH), server on port 3041
+npm run test:liveness         # full movement liveness sweep, 528 runs, 5 jobs (~6 min)
+npm run test:mutation         # mutation runner, every mutant must be killed (~3 min)
 npm run test:docs             # every relative link / docs/ path in the docs resolves
 node scripts/sim_headless.js --hours 4 --pickers 6 --strategy RANDOM --seed 9173 --json   # one headless run
 ```
 
 A single test is one script: `node scripts/test_<name>.js` (e.g. `test_movement.js`, `test_predictors.js`,
-`test_unit_conservation.js --strict`). `VERIFY_JOBS=N` sets verify's parallelism (default 5). There is no linter.
+`test_unit_conservation.js --strict`). `VERIFY_JOBS=N` sets verify's parallelism (default 5; never more than N sim
+processes at once). What each test catches and why it is in the fast or the slow gate: `docs/testing.md`.
+`run_mutations.js --kill-with=<script>` runs mutants against another test. There is no linter.
 
 Research runs: `node scripts/research/run_arm.js --arm F0 --seed 11001 ...` (one record) or `--matrix` (header of the
 file lists flags); `pilot.js`, `tune.js`, `fork_oracle.js` build on it.
@@ -57,16 +60,19 @@ the arms (F0 shortest, M1, M2; learned M3 not built). Design: `docs/study1/exper
 **Randomness.** Named, event-keyed streams (`rngStreams.js`): the same picker and task get the same draw whatever
 else changed. `test_rng_isolation.js` checks that changing one factor moves no unrelated stream.
 
-**Test layers.** `test_golden.js` (behaviour unchanged), `scripts/lib/movementWatch.js` (per-tick liveness:
+**Test layers.** Fast gate (`npm test`) and slow gate (`npm run test:full`), table in `docs/testing.md`.
+`test_golden.js` (behaviour unchanged), `scripts/lib/movementWatch.js` (per-tick liveness:
 gridlock G1, stalls, overlaps; used by `test_liveness.js` and the study harness), `audit_trolley_collisions.js
 --gate` (no trolley/body/rack overlap), `scripts/mutation/run_mutations.js` (mutant = file + exact string; a target
-that is missing or not unique is an error), `scripts/research/sim_clone.js` (clone + strict state digest; memo
-fields must be listed in `DERIVED_KEYS`).
+that is missing or not unique is an error), `scripts/research/sim_clone.js` (clone + state digest, canonical:
+keys sorted, an undefined property counts as absent; memo fields must be listed in `DERIVED_KEYS`).
 
 ## Rules
 
 - **Behaviour-preserving changes** (refactors, optimisation) must keep `npm run test:golden` byte-identical. Do not
   re-record goldens to make a change pass; re-record only for an intended behaviour change, and say so.
+- **Per-tick objects keep one hidden class**: agents, motion states, peers and records declare every field in their
+  literal or factory (`undefined` until set); no fields added later, no `delete` (`docs/architecture.md` Performance).
 - **Study records are tied to code.** Run manifests hash `src/core` and `scripts/research`; any change there
   invalidates recorded fit/tune/env-check runs. The study environment as checked is tagged `study-env-2026-12-15`.
 - **Never run or read the test partition** (study seeds 15001 and up, test tapes) before the confirmatory run.
