@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Leak test for the dispatch observations (src/core/sim/planning/observe.js; docs/study1/experiment-design.md sec. 4).
-// Usage: node scripts/test_observation_leak.js
+// Usage: node scripts/test_observation_leak.js [--quick]
+//   --quick (verify.sh, the default gate): 3 randomisation trials in section 1 and at most 3 sampled dispatches per arm in
+//   section 5, instead of 6 and 6; every positive control and the injected leak must still fire (docs/testing.md).
 //
 // A sim is run to mid-shift. For each level (L1, L2) and each focal picker, the observation is serialised;
 // then, on clones, EVERY forbidden field is randomised jointly and the serialised observation must be
@@ -200,7 +202,8 @@ for (const level of LEVELS_TESTED) {
 }
 
 // 1. Forbidden fields randomised jointly: observations, candidates and scores unchanged.
-const TRIALS = 6;
+const QUICK = process.argv.includes("--quick");
+const TRIALS = QUICK ? 3 : 6;
 let compared = 0;
 const armBase = armScores(sim, baseStops, ids[0]);
 for (let t = 0; t < TRIALS; t++) {
@@ -329,7 +332,7 @@ console.log(`forbidden fields randomised jointly, ${TRIALS} trials: ${compared} 
 {
   const { runArm, buildArmPolicy } = require("./research/run_arm");
   const { parseArm } = require("../src/core/sim/planning/studyArms");
-  const HOURS = 1.25, EVERY = 3, MAX_SAMPLES = 6;
+  const HOURS = 1.25, EVERY = 3, MAX_SAMPLES = QUICK ? 3 : 6;
   const cfgBase = { seed: 1003, tape: "train", hours: HOURS, warmupMin: 20, entries: false };
   const stable = (rec) => { if (!rec) return null; const { inferMs, ...x } = rec; return ser(x); };
   const failures = [];
