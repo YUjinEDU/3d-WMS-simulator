@@ -127,8 +127,9 @@ function immutableInputs(sim) {
 // TrafficGrid.aisleIdOf memoises into `this._aisleIds`: shared, a clone's planning calls wrote that cache on the
 // original's grid (and not the clone's), so the clone's state digest left a straight run's and the original was
 // written by its clones. makePlanning is pure in the config and the grid, so the rebuilt object is equivalent.
-function cloneSim(sim) {
-  const r = deepClone(sim, immutableInputs(sim));
+// `inputs`: immutableInputs(sim) computed once by a caller that makes several clones of the same sim at the same instant.
+function cloneSim(sim, inputs = immutableInputs(sim)) {
+  const r = deepClone(sim, inputs);
   if (r.copy.planning && typeof r.copy.makePlanning === "function") r.copy.planning = r.copy.makePlanning();
   return r;
 }

@@ -207,8 +207,10 @@ const suites = {
 const RUN_TIMEOUT_MS = Number(process.env.MUTATION_TIMEOUT_MS) || 300000;
 // The observation leak test replays 90 dispatches through 15 arms (about 3 min alone): three times the budget.
 const suiteTimeout = { test_observation_leak: 3 * RUN_TIMEOUT_MS };
-const suiteArgs = { test_unit_conservation: ["--quick"], test_liveness: ["--quick"], "research/fork_oracle": ["--selftest"], test_fork_oracle: ["--quick"],
-  audit_trolley_collisions: ["--gate", "--hours", "0.5"] }; // keep the control run short
+// Each suite runs in the form the fast gate (verify.sh without --full) runs it, so a kill here is a kill by the fast
+// gate. Suites that fork workers get one worker: the runner's own jobs are the parallelism.
+const suiteArgs = { test_unit_conservation: ["--quick"], test_liveness: ["--quick", "--jobs=1"], "research/fork_oracle": ["--selftest"], test_fork_oracle: ["--quick"],
+  test_observation_leak: ["--quick"], audit_trolley_collisions: ["--gate", "--hours", "0.5", "--jobs", "1"] };
 // Jobs run in parallel, each in its own copy of src, data, scripts and research (about 6 MB): --jobs=N, default half the
 // cores, at most 8. A suite's control run and its mutants are independent jobs; results print in suite order.
 const os = require("node:os");

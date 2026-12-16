@@ -27,7 +27,7 @@ const { observe, candidateViews, LEVELS } = require("../src/core/sim/planning/ob
 const { scoreCandidates } = require("../src/core/sim/planning/propagate");
 const { makeProjectionPredictor } = require("../src/core/sim/planning/predictors");
 const { enumerateRouteCandidates } = require("../src/core/footwear/routing");
-const { cloneSim } = require("./research/sim_clone");
+const { cloneSim, immutableInputs } = require("./research/sim_clone");
 const { ARM_IDS, makeArm } = require("../src/core/sim/planning/studyArms");
 const data = require("../data/footwear.json");
 const { demand, waves, skus } = require("../data/waves.json");
@@ -361,8 +361,9 @@ console.log(`forbidden fields randomised jointly, ${TRIALS} trials: ${compared} 
         samples++;
         const a = decide(input);
         if (a.c !== choice) failures.push(`${arm}: probe chose ${a.c}, runner ${choice} at t=${input.now}`);
+        const inputs = immutableInputs(sim); // the same for every clone of this dispatch
         const withClone = (mutate, obsHook = null) => {
-          const { copy: c } = cloneSim(sim);
+          const { copy: c } = cloneSim(sim, inputs);
           mutate(c);
           let obs = observe(c, probe.level, input.picker.id);
           if (obsHook) obs = obsHook(obs, c);
