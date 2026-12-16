@@ -351,7 +351,9 @@ class Movement {
     s.heading = Math.round(s.heading*1e10)/1e10;
     s.vx = Math.round(v*Math.cos(s.heading)*1e10)/1e10;
     s.vz = Math.round(v*Math.sin(s.heading)*1e10)/1e10;
-    return { nx: a.x+s.vx*dt, nz: a.z+s.vz*dt, travel: v*dt, heading:s.heading, ttc:s.ttc, stoppedBehind, limiter };
+    // Same keys and order as every result routeStep.js returns (one hidden class for the callers).
+    return { nx: a.x+s.vx*dt, nz: a.z+s.vz*dt, travel: v*dt, heading:s.heading, ttc:s.ttc, stoppedBehind, limiter,
+      trolley: undefined, yielding: undefined, reversing: undefined };
   }
 }
 

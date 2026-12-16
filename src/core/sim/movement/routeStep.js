@@ -89,7 +89,7 @@ function reversalTick(grid, state, x, z, dt) {
   state.vx = 0;
   state.vz = 0;
   state.prevTrolley = state.trolley;
-  return { nx: x, nz: z, travel: 0, heading: h, ttc: Infinity, stoppedBehind: null, limiter: null, reversing: true, trolley: state.trolley };
+  return { nx: x, nz: z, travel: 0, heading: h, ttc: Infinity, stoppedBehind: null, limiter: null, trolley: state.trolley, yielding: undefined, reversing: true };
 }
 
 // Half-width of the band around a waiting picker in which a forklift's route counts as "in its corridor":
@@ -219,7 +219,7 @@ function refugeStep(grid, id, x, z, peers, dt, speed, state, racks) {
   if (Math.hypot(target.x - x, target.z - z) <= 0.10) {
     grid.motion.stop(id);
     grid.recordWait(id, x, z, dt, r.truck, reason);
-    return finalizeStep(grid, state, { nx: x, nz: z, travel: 0, heading: state.heading ?? 0, ttc: Infinity, yielding: true }, racks, { inAisle: true });
+    return finalizeStep(grid, state, { nx: x, nz: z, travel: 0, heading: state.heading ?? 0, ttc: Infinity, stoppedBehind: undefined, limiter: undefined, trolley: undefined, yielding: true, reversing: undefined }, racks, { inAisle: true });
   }
   if (startReversal(grid, state, x, z, target)) {
     grid.recordWait(id, x, z, dt, r.truck, reason);
@@ -353,7 +353,7 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
       grid.motion.stop(id);
       const heading = state.heading ?? (side < 0 ? Math.PI / 2 : -Math.PI / 2);
       grid.recordWait(id, x, z, dt, blocker, waitReason);
-      return finalizeStep(grid, state, { nx: x, nz: z, travel: 0, heading, ttc: Infinity, yielding: true }, racks, { inAisle: false });
+      return finalizeStep(grid, state, { nx: x, nz: z, travel: 0, heading, ttc: Infinity, stoppedBehind: undefined, limiter: undefined, trolley: undefined, yielding: true, reversing: undefined }, racks, { inAisle: false });
     }
 
     const m = grid.motion.step(stepAgent(id, x, z), [], refuge, dt, speed);
