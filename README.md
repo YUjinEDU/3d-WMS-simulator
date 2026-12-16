@@ -12,7 +12,7 @@
 
 <img src="docs/img/intro/overview.jpg" alt="Overview of the simulated warehouse: rack block, I/O picking station, packing and consolidation, receiving and shipping docks" width="100%">
 
-[Quick start](#quick-start) · [Features](#features) · [How it works](#how-it-works) · [Project layout](#project-layout) · [Testing](#testing) · [New here?](#new-here-start-here) · [Docs](docs/README.md)
+[Demo](#demo) · [Movement](#picker-movement-and-interaction) · [Quick start](#quick-start) · [Features](#features) · [How it works](#how-it-works) · [Project layout](#project-layout) · [Testing](#testing) · [New here?](#new-here-start-here) · [Docs](docs/README.md)
 
 </div>
 
@@ -25,6 +25,13 @@ The rack layout is calibrated to the CAD drawing of a **public order-picking dat
 > Stock quantities are **synthetic**: the dataset has none, and the model assumes 1 pair per shoe box and 6 per case.
 > The packing/consolidation area, floor zones and props are **illustrative** additions that are not in the CAD drawing.
 > See [`scripts/e2e/REPORT.md`](scripts/e2e/REPORT.md) for the full breakdown.
+
+## Demo
+
+<div align="center">
+  <a href="docs/img/intro/demo.mp4"><img src="docs/img/intro/demo-teaser.gif" alt="16-second preview: top view with picker routes, then the follow camera behind a picker" width="90%"></a>
+  <br><sub>16-second preview. <a href="docs/img/intro/demo.mp4"><b>Full 3-minute video (MP4, 720p)</b></a>: top view with routes, follow camera, packing, aisles.</sub>
+</div>
 
 ## Screenshots
 
@@ -40,6 +47,43 @@ The rack layout is calibrated to the CAD drawing of a **public order-picking dat
     <td align="center"><sub>Aisle view with a location tooltip</sub></td>
   </tr>
 </table>
+
+## Picker movement and interaction
+
+Pickers are not dots on a graph. Each one is a person pushing a trolley through 1.47 m two-way aisles shared with other pickers and two forklifts, and the simulation decides, every 0.25 s, who moves, who waits and who steps aside.
+
+<img src="docs/img/intro/topview-routes.jpg" alt="Top view: each picker's route drawn in its colour with numbered pick stops; P3 shows a WAIT badge at an aisle mouth; packers PK1-PK4 at the packing tables" width="100%">
+
+<sub>Top view (<kbd>T</kbd>): every picker's issued route in its own colour, its pick stops numbered in order, and a <b>WAIT</b> badge on a picker held at an aisle mouth (P3). PK1–PK4 are the packers.</sub>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/img/movement/corner-encounter.png" alt="Three pickers with trolleys meeting at a corridor corner"></td>
+    <td width="50%"><img src="docs/img/movement/picker-staging.png" alt="Six pickers lined up with their trolleys at the staging area before a wave"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Corridor encounter: pickers pass and give way around each other's trolleys</sub></td>
+    <td align="center"><sub>Staging: pickers collect trolleys and totes before the wave starts</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/img/movement/turn-clearance.png" alt="Follow camera: a picker turning out of an aisle with the trolley clear of the racks"></td>
+    <td width="50%"><img src="docs/img/movement/movement-squeeze-eye.png" alt="Test fixture: a picker squeezing past a parked trolley in a narrow aisle"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Aisle-mouth turn: the trolley is swung out without touching the racks</sub></td>
+    <td align="center"><sub>Test fixture: passing a parked trolley with 0.097 m to spare</sub></td>
+  </tr>
+</table>
+
+| Behaviour | What the simulation does |
+|---|---|
+| **Picker + trolley as two bodies** | The trolley is pushed 1.02 m ahead (or pulled behind). To reverse inside an aisle the picker stops, turns in place and switches from push to pull; the trolley never flips through the picker or clips a rack. |
+| **Aisle queues in arrival order** | Two trolleys cannot pass in an aisle. Pickers wanting the same aisle queue at the mouth or in a rack-end pocket and enter in the order they arrived; nobody overtakes a waiter. Same-direction pickers follow in a convoy with a speed-dependent gap. |
+| **Pickers yield to forklifts** | A forklift locks the aisle its body is in. A picker standing in a truck's lane steps into the nearest free aisle opening, waits for it to pass, then walks back and continues its route. |
+| **Deadlocks are detected and broken** | A wait-for graph over pickers and forklifts finds cycles; the picker yields, and a cycle with a forklift that stands for 60 s is broken by the member that joined last (a forklift retreats). |
+| **Checked on every tick** | The liveness watch flags gridlock, stalls, silent stops and overtakes over 528 runs; the collision gate checks that no trolley, body or rack overlaps. |
+
+Rules, constants and their evidence: [`docs/sim/movement-behaviour.md`](docs/sim/movement-behaviour.md). The collision audit: [`docs/sim/trolley-collision-audit.md`](docs/sim/trolley-collision-audit.md).
 
 ## Quick start
 

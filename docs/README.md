@@ -65,7 +65,7 @@ Read in this order.
 
 | Folder | Content |
 |---|---|
-| `img/` | `img/movement/`: images used by `sim/movement-behaviour.md`; `img/intro/`: screenshots for the root README |
+| `img/` | `img/movement/`: images used by `sim/movement-behaviour.md`; `img/intro/`: screenshots, the demo video and its GIF preview for the root README |
 
 ## Archived branches
 
