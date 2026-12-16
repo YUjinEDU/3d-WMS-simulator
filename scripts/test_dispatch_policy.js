@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Dispatch policy hook (src/core/sim/planning/dispatchPolicies.js, stepDispatch; docs/study1/experiment-design.md
 // sec. 3 and gate 6 of sec. 8).
-// Usage: node scripts/test_dispatch_policy.js
+// Usage: node scripts/test_dispatch_policy.js [--jobs=N]   (N headless children at a time, default 4; the
+//        mutation runner passes 1, since its own jobs are the parallelism)
 //  1. shipped is today's behaviour: sim_headless --json (4 h, CLASS-BASED, 6 pickers) for seeds 9173 and 1,
 //     with the policy omitted and with --policy shipped, hashes to the pinned values.
 //  2. Frozen plans: under frozen-shortest and under shipped + freezePlan no picker's route version or
@@ -131,12 +132,17 @@ function checkExecuted(sim, label) {
 
 (async () => {
   // ---------------------------------------------------------------- 1. shipped byte identity (gate 6)
-  const jobs = [];
+  const tasks = [];
   for (const seed of Object.keys(PINNED)) {
-    jobs.push(headless(["--seed", seed]).then((h) => [seed, "omitted", h]));
-    jobs.push(headless(["--seed", seed, "--policy", "shipped"]).then((h) => [seed, "shipped", h]));
+    tasks.push(() => headless(["--seed", seed]).then((h) => [seed, "omitted", h]));
+    tasks.push(() => headless(["--seed", seed, "--policy", "shipped"]).then((h) => [seed, "shipped", h]));
   }
-  for (const [seed, how, h] of await Promise.all(jobs)) {
+  const jobsArg = process.argv.find((a) => a.startsWith("--jobs="));
+  const width = Math.max(1, Math.min(4, jobsArg ? Number(jobsArg.slice(7)) : 4));
+  const results = new Array(tasks.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: width }, async () => { while (next < tasks.length) { const i = next++; results[i] = await tasks[i](); } }));
+  for (const [seed, how, h] of results) {
     assert.equal(h, PINNED[seed], `shipped (policy ${how}) seed ${seed}: sim_headless --json changed`);
   }
   console.log("shipped: sim_headless --json for seeds 9173 and 1 matches the pinned hashes, policy omitted and explicit  ok");

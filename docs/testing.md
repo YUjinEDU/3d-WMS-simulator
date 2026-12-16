@@ -1,6 +1,6 @@
 # Testing
 
-Two gates (2026-12-16, branch `YUjinEDU/sim-perf2`):
+Two gates (2026-12-16):
 
 - **Fast gate**, `npm test`: `test_golden.js`, then `scripts/verify.sh` (build and every headless check, each costly one
   in its reduced form). About 90 s wall at `VERIFY_JOBS=5` (193 s before). Run it on every change.
@@ -14,7 +14,9 @@ stay, in the slow gate.
 
 Process cap: single-process checks run `VERIFY_JOBS` at a time; checks that fork workers (dispatch policy, collision
 gate, liveness sweep, mutation runner) run afterwards one at a time with `VERIFY_JOBS` workers, so no more than
-`VERIFY_JOBS` sim processes run at once.
+`VERIFY_JOBS` sim processes run at once. `test_golden.js` runs at most 5 children; `test_dispatch_policy.js` runs 4
+(`--jobs=N` lowers it). The mutation runner gives every forking suite one child (`suiteArgs`), so its own `--jobs`
+bounds the processes.
 
 ## How "what a test catches" was measured
 
@@ -75,15 +77,42 @@ itself is about 18% cheaper after the object-shape work (`docs/architecture.md`,
 | Collision gate `--gate` (8 runs) | 103 / 26 (4 h) | 25 / 4.5 (0.5 h) [4 h: 91 / 24] | 2 (also killed by test_movement) | Trolley or body in a rack, sim pose and rendered frames; reversal coupling (`sim/trolley-collision-audit.md`) | 0.5 h in fast gate (the runner's form); 4 h in slow gate, since overlaps are a whole-run property |
 | `test_congestion.js` | 35 / 29 | 28 / 22 | 11 (6 unique) | Calibrated congestion: inter-pick tails, lines/h band, blocked per 100 picks over fixed seeds (`sim/calibration.md`) | Keep as is: its thresholds are means over fixed seeds, and fewer seeds would change what they mean |
 | `test_inbound_concurrent.js` | 7.0 / 4.2 | 5.7 / 3.4 | 1 (unique) | Dispatch paused during inbound (`reports/inbound-concurrent-report.md`) | Keep |
-| `test_liveness.js` | about 270 / 54 (61 runs) | 74 / 12 (`--quick`, 16 runs) [`--full` 528 runs: 1847 / 341, before 2245 / 419] | 2 (1 unique) | G1, G1b, G1f, W, L, V, O, B (`sim/movement-behaviour.md`). The reduced sweep caught 26 of 61 failing runs on an earlier `main` (`reports/rng-stage2-report.md`); single rare failures (1 in 411: CLASS-BASED 6P seed 29) need the full sweep | `--quick` in fast gate (the runner's form; a broad regression fails many seeds and shows there too); `--full` in slow gate |
+| `test_liveness.js` | not measured (workers were killed before reporting CPU) / 54 (61 runs) | 74 / 12 (`--quick`, 16 runs) [`--full` 528 runs: 1847 / 341, before 2245 / 419] | 2 (1 unique) | G1, G1b, G1f, W, L, V, O, B (`sim/movement-behaviour.md`). The reduced sweep caught 26 of 61 failing runs on an earlier `main` (`reports/rng-stage2-report.md`); single rare failures (1 in 411: CLASS-BASED 6P seed 29) need the full sweep | `--quick` in fast gate (the runner's form; a broad regression fails many seeds and shows there too); `--full` in slow gate |
 | `test_calibration.js` | 3.0 / 1.8 | 2.8 / 1.5 | 7 (6 unique) | Calibration constants reverted | Keep |
 | `test_unit_conservation.js` | 119 / 108 | 8.7 / 5.8 (`--quick`, 3 runs) [full 91 / 82] | 7 (unique; no other test kills any) | Dock-to-dock closure, identities I1–I3, order lifecycle F1–F6. Full adds the 32-config matrix, 8 h growth (F4) and the stress group S1–S6 (cancels, Bay C overflow, picker count lowered mid-trip (the S3 freeze in `sim/movement-behaviour.md`), stations closed while busy, profile switch, reset, synthetic freeze) | `--quick` in fast gate (the runner's form, all 7 killed); full in slow gate |
 | `test_wms_adapter.js` | 7.1 / 10 | 7.1 / 9.7 | – | LocalWms / Sentry adapter contract | Keep |
 | `sim_headless.js` (smoke) | 3.9 / 2.3 | 3.2 / 1.8 | 2 (1 unique) | KPI fields; invariants every tick; validation quantiles | Keep |
 | Mutation runner | 236 s wall | 175 s wall | 95 | – | Slow gate; suites in fast-gate form, one worker each |
+| e2e: movement screenshots and browser parity | – | 4 s wall | – | Browser motion matches the sim | Slow gate (`--e2e`) |
+| e2e: rendered trolley poses | – | 5 s wall | – | Rendered trolley vs emulation, no rack overlap (`sim/trolley-collision-audit.md`) | Slow gate |
+| e2e: fw2, zero console errors | – | 114 s wall | – | Browser scene loads and runs without errors | Slow gate |
+| e2e: flow DEPO-1 | – | 15 s wall | – | Dock-to-dock flow in the browser | Slow gate |
+| e2e: asset gallery | – | 28 s wall | – | Asset models load | Slow gate |
 | `test_fork_oracle.js` (full) | 236 s wall | in slow gate | – | Replay reproduces the whole-state digest; reversed order identical | Slow gate |
 | `test_study_provenance.js`, `test_study_analysis.js`, `fork_oracle.js --selftest` | – | 6.7 / 4.0, 7.8 / 7.6, 22 / 17 | 1 each (unique) | Manifest binding, panel bootstrap, replay check | Mutation runner only (slow gate), as before |
 | `scripts/measure_speed.js`, `scripts/trace_putaway.js` | – | deleted | – | – | Dead: nothing runs them, no document names them |
+
+## Mutation runner per suite
+
+Job time (control plus mutants, seconds summed over jobs) at `--jobs=5`, before (40aa3a1) and after:
+
+| Suite | Before | After | | Suite | Before | After |
+|---|---|---|---|---|---|---|
+| test_movement | 191 | 165 | | test_study_provenance | 6 | 6 |
+| test_inventory | 11 | 11 | | test_study_analysis | 18 | 16 |
+| test_congestion | 291 | 193 | | research/fork_oracle | 47 | 46 |
+| test_calibration | 14 | 12 | | test_fork_oracle | 17 | 16 |
+| test_unit_conservation | 53 | 18 | | research/sim_clone | 16 | 14 |
+| test_liveness | 69 | 155 | | test_rng_isolation | 68 | 58 |
+| test_route_candidates | 8 | 1 | | test_rng_event_keys | 5 | 4 |
+| test_predictors | 8 | 2 | | test_inbound_concurrent | 7 | 6 |
+| test_dispatch_policy | 52 | 24 | | audit_trolley_collisions | 22 | 40 |
+| test_observation_leak | 105 | 57 | | sim_headless | 7 | 6 |
+| test_study_cases | 1 | 1 | | | | |
+
+Job times depend on what else ran at the same moment, so small differences are noise. `test_liveness` and the audit
+rise because the base runner let each job fork its default worker count (above the process cap); now each job gets
+one worker (`--jobs=1`), so the same work takes longer per job and the runner's `--jobs` bounds the processes.
 
 ## Not changed, and why
 
