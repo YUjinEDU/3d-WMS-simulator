@@ -22,6 +22,7 @@ function assignBlocked(proto) {
   }
   return out;
 }
+const lookupGetter = Object.prototype.__lookupGetter__, lookupSetter = Object.prototype.__lookupSetter__;
 function deepClone(root, shared = new Set()) {
   const seen = new Map();
   const functions = new Map();
@@ -53,8 +54,27 @@ function deepClone(root, shared = new Set()) {
     if (ArrayBuffer.isView(v)) { out = v.slice(); seen.set(v, out); return out; }
     const proto = Object.getPrototypeOf(v);
     out = Object.create(proto); seen.set(v, out);
-    const ds = Object.getOwnPropertyDescriptors(v);
     const blocked = blockedFor(proto);
+    // Fast path, most objects: extensible (not frozen or sealed: those may hold read-only properties), every own
+    // key an enumerable string (Object.keys sees them all) and none an accessor (__lookupGetter__ / Setter return
+    // undefined for an own data property without walking the chain). Such a property is an ordinary data
+    // property unless defineProperty made it read-only on an extensible object, which nothing in the sim does.
+    // The copy gets the same keys in the same order with the same values as the descriptor path below.
+    if (Object.isExtensible(v)) {
+      const keys = Object.keys(v);
+      if (keys.length === Reflect.ownKeys(v).length) {
+        let plain = true;
+        for (let i = 0; i < keys.length; i++) {
+          const k = keys[i];
+          if (lookupGetter.call(v, k) !== undefined || lookupSetter.call(v, k) !== undefined || k === "__proto__" || blocked.has(k)) { plain = false; break; }
+        }
+        if (plain) {
+          for (let i = 0; i < keys.length; i++) { const k = keys[i]; out[k] = c(v[k], path + "." + k); }
+          return out;
+        }
+      }
+    }
+    const ds = Object.getOwnPropertyDescriptors(v);
     for (const k of Reflect.ownKeys(ds)) {
       const d = ds[k];
       if ("value" in d) d.value = c(d.value, path + "." + String(k));
