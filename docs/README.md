@@ -1,6 +1,6 @@
 # Documentation index
 
-Start with `roadmap.md` (where the project stands and what comes next) and `architecture.md` (code layout).
+New to the project? Start with the root `README.md` (setup, layout, first tasks), then `roadmap.md` (where the project stands and what comes next) and `architecture.md` (code layout).
 Paths in this index are relative to `docs/`. `node scripts/check_doc_links.js` checks that every link and `docs/...` path in the documents resolves.
 
 ## Top level
@@ -10,7 +10,6 @@ Paths in this index are relative to `docs/`. `node scripts/check_doc_links.js` c
 | `roadmap.md` | Goal, status table, steps, order of work, open decisions |
 | `architecture.md` | Code layout and module ownership |
 | `testing.md` | The test suite: fast gate and slow gate, what each test catches (mutants, defect classes), its cost |
-| `orchestration-notes.md` | How the work was coordinated across worker agents, what went wrong and the rules that came out of it |
 
 ## Simulator reference (`sim/`)
 
@@ -43,9 +42,7 @@ Read in this order.
 | Document | Content |
 |---|---|
 | `study1/experiment-design.md` | The design, version 2.3. Section 10a is the frozen analysis plan; the last lines of the change log record the coordinator's decisions |
-| `reviews/experiment-design-review-codex-2026-12-15.md` | Independent review of the first design |
-| `study1/pilot.md` | First development pilot. Superseded as evidence: see its review record |
-| `reviews/study1-pilot-review-codex-2026-12-15.md` | Independent review of the pilot: 3 blocking and 6 major findings |
+| `study1/pilot.md` | First development pilot. Superseded as evidence by an independent review (3 blocking, 6 major findings; the review text is kept outside the repository) |
 | `study1/harness-2a.md`, `study1/harness-2b.md`, `study1/harness-2c.md` | The answers to that review: observation seam and clock audit; tape blocks, provenance and analysis; fork oracle validation. Not yet re-reviewed |
 | `../research/study1/env_check_summary.json` | Environment check on the final simulator (development units, no failed run) |
 
@@ -68,8 +65,7 @@ Read in this order.
 
 | Folder | Content |
 |---|---|
-| `reviews/` | Independent reviews (Codex) of the design and of the pilot, quoted as received |
-| `img/` | Images used by `sim/movement-behaviour.md` |
+| `img/` | `img/movement/`: images used by `sim/movement-behaviour.md`; `img/intro/`: screenshots for the root README |
 
 ## Archived branches
 

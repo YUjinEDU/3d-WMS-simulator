@@ -1,30 +1,180 @@
+<div align="center">
+
 # 3D WMS Simulator
 
-A browser-based 3D digital-twin style simulator of a footwear order-picking warehouse (three.js).
-The rack layout is calibrated to the CAD drawing that ships with a public order-picking dataset. Wave picking replays the real pick lines, and a synthetic inventory model drives picking, forklift replenishment and receiving.
+**A browser-based 3D digital twin of a footwear order-picking warehouse, with a deterministic headless core for warehouse research.**
 
+[![Node](https://img.shields.io/badge/node-%E2%89%A517-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![three.js](https://img.shields.io/badge/three.js-r124-000000?logo=three.js&logoColor=white)](https://threejs.org/)
+[![Code licence](https://img.shields.io/badge/code-ISC-blue)](#license)
+[![Data licence](https://img.shields.io/badge/data-CC%20BY%204.0-lightgrey)](#dataset-the-data-behind-the-simulation)
+[![Tests](https://img.shields.io/badge/tests-npm%20test-brightgreen)](docs/testing.md)
+
+<img src="docs/img/intro/overview.jpg" alt="Overview of the simulated warehouse: rack block, I/O picking station, packing and consolidation, receiving and shipping docks" width="100%">
+
+[Quick start](#quick-start) · [Features](#features) · [How it works](#how-it-works) · [Project layout](#project-layout) · [Testing](#testing) · [New here?](#new-here-start-here) · [Docs](docs/README.md)
+
+</div>
+
+---
+
+The rack layout is calibrated to the CAD drawing of a **public order-picking dataset**. Wave picking replays the real pick lines, and a synthetic inventory model drives picking, forklift replenishment, receiving, packing and shipping, dock to dock. The same simulation core runs in the browser (for watching) and headless in Node (for experiments), and gives identical results for the same seed.
+
+> [!NOTE]
 > **Data honesty.** Pick lines, waves, orders, locations and the rack layout come from the dataset.
 > Stock quantities are **synthetic**: the dataset has none, and the model assumes 1 pair per shoe box and 6 per case.
 > The packing/consolidation area, floor zones and props are **illustrative** additions that are not in the CAD drawing.
-> See `scripts/e2e/REPORT.md` for the full breakdown.
+> See [`scripts/e2e/REPORT.md`](scripts/e2e/REPORT.md) for the full breakdown.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/img/intro/floor.jpg" alt="Floor view with forklift, trolleys and the packing area"></td>
+    <td width="33%"><img src="docs/img/intro/picker-follow.jpg" alt="Follow camera behind a picker with a trolley at the staging area"></td>
+    <td width="33%"><img src="docs/img/intro/aisle-inspect.jpg" alt="Inside an aisle with a location tooltip: class, pick history, synthetic stock"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Floor: forklifts, trolleys, I/O station, packing</sub></td>
+    <td align="center"><sub>Follow camera (<kbd>V</kbd>) behind a picker</sub></td>
+    <td align="center"><sub>Aisle view with a location tooltip</sub></td>
+  </tr>
+</table>
+
+## Quick start
+
+```bash
+git clone https://github.com/YUjinEDU/3d-WMS-simulator.git
+cd 3d-WMS-simulator
+npm ci
+
+# Build the browser bundle (webpack 5 on Node >= 17 needs the legacy OpenSSL provider)
+NODE_OPTIONS=--openssl-legacy-provider npm run build
+npm start                      # mock backend + static files on http://localhost:3001
+
+npm test                       # fast gate: golden regression + headless tests (~90 s)
+```
+
+Everything needed to build, run and test is in the repository: the derived data in `data/` is committed, and no external dataset is required. A fresh clone passes `npm test` as is.
+
+<details>
+<summary>Run one headless simulation (no browser)</summary>
+
+```bash
+node scripts/sim_headless.js --hours 4 --pickers 6 --strategy RANDOM --seed 9173 --json
+```
+
+Prints the KPIs of a 4-hour run (lines per hour, picker wait share, short lines, shipped orders, ...).
+The same seed always gives the same result.
+</details>
 
 ## Features
-- Wave-batch picking with routing along the aisle graph and up to 27 items per trolley; several pickers at once.
-- Demand-driven SKU replenishment by forklift, aisle-batched trips, and batched receiving trucks.
-- Order consolidation and cartonisation at packing tables, then pallets to the shipping bays (illustrative).
-- Top view (`T`), follow camera (`V` cycles agents, `C` changes the camera), walk mode (`F`), and a mini-map.
-- Instanced rendering: tens of thousands of boxes at about 230 draw calls in the overview.
 
-## Run
-```bash
-npm install
-NODE_OPTIONS=--openssl-legacy-provider npm run build   # webpack 5 on Node >= 17
-npm start                                              # mock backend + static files on http://localhost:3001
-npm test                                               # golden regression check, then build + all headless tests
+| | |
+|---|---|
+| **Picking** | Wave-batch picking with routing along the aisle graph, up to 27 items per trolley, several pickers at once. Picker and trolley move as two bodies (the picker turns, the trolley is pulled out of the aisle). |
+| **Traffic** | 1.47 m two-way aisles that two trolleys cannot pass in; aisle locks, wait-for cycle detection, pickers step aside for forklifts. Liveness is checked on every tick in tests. |
+| **Stock** | Demand-driven SKU replenishment by forklift with aisle-batched trips; batched receiving trucks; a WMS record (system stock, statuses) kept separate from physical stock, so record errors are the gap between them. |
+| **Packing and shipping** | Order consolidation and cartonisation at packing tables, then pallets to the shipping bays. Every pair is accounted for from inbound dock to outbound dock. |
+| **Rendering** | Instanced rendering: tens of thousands of boxes at about 230 draw calls in the overview. Top view, follow camera, walk mode, heat map, mini-map. |
+| **Research harness** | A dispatch-time routing seam with route candidates, observation levels and wait predictors, used for a congestion-aware routing study (see [Research](#research-study-1)). |
+
+### Controls
+
+| Key | Action | Key | Action |
+|---|---|---|---|
+| <kbd>T</kbd> | Top view (again: back to orbit) | <kbd>1</kbd>–<kbd>4</kbd> | Overview, I/O station, shipping docks, busiest aisle |
+| <kbd>V</kbd> | Follow camera, cycle agents | <kbd>C</kbd> | Change follow camera |
+| <kbd>F</kbd> | Walk mode (<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>, <kbd>Q</kbd>/<kbd>E</kbd>) | <kbd>M</kbd> | Congestion heat map |
+| <kbd>H</kbd> | Help | <kbd>Esc</kbd> | Leave the follow camera |
+
+## How it works
+
+```mermaid
+flowchart LR
+    data[("data/<br/>footwear.json · waves.json · cad_layout.json")] --> sim
+    subgraph sim["src/core/sim — deterministic core (no three.js, no DOM)"]
+        direction TB
+        step["step(dt = 0.25 s)"] --> sup[supervisor] --> inb[inbound] --> dis[dispatch] --> fl[forklifts] --> pk[pickers] --> pack[packing] --> out[outbound] --> guard[deadlock guard]
+    end
+    sim --> render["Browser: src/core/FootwearSimulator.js<br/>three.js scene, reads sim state only"]
+    sim --> headless["Node: scripts/sim_headless.js<br/>tests and research runs"]
 ```
-`npm test` runs `test:golden` (KPIs and state digest byte-identical to `scripts/golden/`) and `verify` (build + all headless tests). `npm run test:e2e` adds the browser checks on port 3041; `test:liveness` (528-run sweep) and `test:mutation` are the slow gates. Code layout and module ownership: [`docs/architecture.md`](docs/architecture.md); working rules for agents: [`CLAUDE.md`](CLAUDE.md).
 
-The browser tests are in `scripts/e2e/` (`fw2.js`, `flow.js`; they need Chrome, set with `CHROME_PATH`).
+- **Sim vs render.** `src/core/sim/` is pure, deterministic JavaScript. The renderer only reads its state, so the browser and the headless runner run the same code.
+- **Subsystems.** `WarehouseSim.js` holds the constructor, `reset()` and the tick. The step methods live in `src/core/sim/subsystems/*.js` (inbound, dispatch, forklifts, picking, packing, outbound, KPIs).
+- **Two layers of truth.** Physical state (true inventory, agents, units) vs the WMS record (`InformationLayer`); all WMS access goes through `wms/WmsAdapter` (`LocalWms`).
+- **Randomness.** Named, event-keyed random streams (`rngStreams.js`): changing one factor moves no unrelated draw.
+
+Full module map: [`docs/architecture.md`](docs/architecture.md). Movement rules: [`docs/sim/movement-behaviour.md`](docs/sim/movement-behaviour.md).
+
+## Project layout
+
+```text
+├── data/                  Derived dataset files (CC BY 4.0): layout, locations, waves
+├── src/
+│   ├── app.js             Browser entry
+│   ├── static/            index.html, styles, font
+│   └── core/
+│       ├── FootwearSimulator.js   Browser app: scene, HUD, cameras
+│       ├── footwear/      three.js scene parts, TrafficGrid (aisle access), routing
+│       └── sim/           Deterministic simulation core
+│           ├── WarehouseSim.js    Constructor, reset, tick order
+│           ├── subsystems/        inbound, dispatch, forklifts, picking, packing, outbound, kpis
+│           ├── movement/          two-body picker + trolley, forklift traffic, rack clearance
+│           ├── planning/          route candidates, observations, predictors, study arms
+│           └── wms/               WmsAdapter, LocalWms (SentryWms REST: deferred)
+├── scripts/
+│   ├── verify.sh          The test runner (fast and full gates)
+│   ├── test_*.js          Headless tests;  golden/  recorded regression outputs
+│   ├── mutation/          Mutation runner (every mutant must be killed)
+│   ├── e2e/               Browser checks via Chrome DevTools Protocol
+│   ├── research/          Study harness: run_arm, pilot, tune, fork oracle
+│   └── convert_*.py, extract_cad.py   Rebuild data/ from the original dataset
+├── research/              Study 1 recorded summaries and the occupancy pipeline sketch
+├── docs/                  Design notes, reports, study design, literature
+└── CLAUDE.md              Working rules for coding agents (also a good summary for humans)
+```
+
+## Testing
+
+| Command | What it checks | Time |
+|---|---|---|
+| `npm test` | Golden regression (KPIs + state digest byte-identical), then build and all headless tests in reduced form | ~90 s |
+| `npm run test:full` | Slow pre-merge gate: full liveness sweep (528 runs), 4 h collision gate, mutation runner, browser e2e | ~17 min |
+| `npm run test:e2e` | Fast gate + browser checks (needs Chrome; set `CHROME_PATH`) | ~3 min |
+| `npm run test:docs` | Every relative link and `docs/` path in the docs resolves | < 1 s |
+
+`VERIFY_JOBS=N` sets the parallelism (default 5). What each test catches, and why it sits in the fast or the slow gate: [`docs/testing.md`](docs/testing.md).
+
+> [!IMPORTANT]
+> A behaviour-preserving change (refactor, optimisation) must keep `npm run test:golden` byte-identical. Re-record the goldens (`node scripts/test_golden.js --record`) only for an intended behaviour change, and say so in the commit.
+
+## Research: study 1
+
+Congestion-aware routing decided once at dispatch: when a picker is sent out, choose the pick route using what the WMS knows about the routes already issued, and never change it afterwards. Arms: F0 (shortest route), M1 (rule predictor), M2 (projection predictor); a learned arm M3 is not built yet.
+
+- Design and frozen analysis plan: [`docs/study1/experiment-design.md`](docs/study1/experiment-design.md)
+- Status and next steps: [`docs/roadmap.md`](docs/roadmap.md)
+- Seed partitions: development 11001–11039, fit 13001–13024, tune 14001–14010. **Seeds 15001 and up are the reserved test partition: do not run or read them before the confirmatory run.**
+- Recorded study runs are tied to a hash of `src/core` and `scripts/research`. The code was refactored after the last recorded runs (tag `study-env-2026-12-15`), so the environment check, fit and tune runs must be re-run before the experiment.
+
+## New here? Start here
+
+1. **Run it.** Quick start above, then open http://localhost:3001, press **Play**, and try <kbd>T</kbd>, <kbd>V</kbd> and <kbd>1</kbd>–<kbd>4</kbd>.
+2. **Read in this order.** [`docs/roadmap.md`](docs/roadmap.md) (where things stand) → [`docs/architecture.md`](docs/architecture.md) (code map) → [`docs/testing.md`](docs/testing.md) (test layers) → [`CLAUDE.md`](CLAUDE.md) (project rules in one page). The full index is [`docs/README.md`](docs/README.md).
+3. **Make a change safely.** Work on a branch, run `npm test` before every commit and `npm run test:full` before merging. Do not push in the same command as a test run; read the result first.
+4. **Pick up the next work.** The "Order of work" and "Steps" sections of the roadmap list what is open: re-running the study environment records, then the study 1 experiment; open movement items 2.5b–2.5d; exogenous clocks (step 3) and physical hand-offs (step 4).
+
+> [!TIP]
+> If you use a coding agent (e.g. Claude Code), it reads [`CLAUDE.md`](CLAUDE.md) automatically: commands, architecture and the rules above in one place.
+
+### Known limitations
+
+- Stock quantities, pick and travel times are model assumptions, calibrated to literature, not to this site ([`docs/sim/calibration.md`](docs/sim/calibration.md)).
+- About 15% of lines are short because the dataset's slotting table does not match its demand ([`docs/sim/dataset-findings.md`](docs/sim/dataset-findings.md)).
+- Packers, the receiver and the shipper are timers, not agents; real wave timestamps are not used yet.
+- The browser still replays picking with its own `Replay.js` / `Picking.js` (known debt, see `docs/architecture.md`).
 
 ## Sources, credits and licences
 
@@ -35,7 +185,7 @@ Files in `data/` are **derived** from it, with changes:
 - `footwear.json` and `waves.json` are built by `scripts/convert_footwear.py` (from `Storage_Location.csv`, the four `*_Storage.csv` strategies, `Support_Points_Navigation.csv` and `Product.csv`) and `scripts/convert_waves.py` (from `Picking_Wave.csv` and `Customer_Order.csv`).
 - `cad_layout.json` is extracted from `Full layout.dwg` by `scripts/extract_cad.py`. The DWG is first converted to DXF with LibreDWG; LibreDWG is used as an external tool only and is not distributed.
 
-The original dataset files are not redistributed here. Download them from the DOI above.
+The original dataset files are not redistributed here. Download them from the DOI above (needed only to rebuild `data/`).
 
 ### Data article (process description, rack and box dimensions)
 > Furlan de Assis, R., de Paula Ferreira, W., & Ouhimmou, M. (2025). Order picking dataset from a warehouse of a footwear manufacturing company. *Data in Brief*, 61, 111837. https://doi.org/10.1016/j.dib.2025.111837 — article licence **CC BY-NC 4.0** (per Crossref), unlike the dataset (CC BY 4.0). We only cite facts from it (process description, dimensions); no article text or figures are reproduced.
@@ -48,7 +198,7 @@ This project started as a fork of **[confxsd/3d-warehouse-simulator](https://git
 
 ### Referenced software
 - [three.js](https://threejs.org/) r124 — MIT. [Express](https://expressjs.com/) — MIT. webpack — MIT.
-- [Sentry WMS](https://github.com/hightower-systems/sentry-wms) — Apache-2.0, © hightower-systems. Planned optional WMS backend. It runs as a separate service through its REST API, and none of its code is copied into this repository. Its receiving, put-away, picking, packing and shipping process is used as the reference for the simulated workflow.
+- [Sentry WMS](https://github.com/hightower-systems/sentry-wms) — Apache-2.0, © hightower-systems. Planned optional WMS backend (integration deferred). It runs as a separate service through its REST API, and none of its code is copied into this repository. Its receiving, put-away, picking, packing and shipping process is used as the reference for the simulated workflow.
 
 ### What is real, synthetic or illustrative
 - **Real (dataset):** locations, slotting strategies, waves, customer orders, the navigation graph, and the CAD rack/hall geometry.

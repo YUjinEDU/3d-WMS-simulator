@@ -1,9 +1,9 @@
 # Study 1: harness and development pilot (non-learned arms)
 
-> Status (2026-12-15): superseded as evidence by `docs/reviews/study1-pilot-review-codex-2026-12-15.md` and the harness parts `harness-2a.md`, `harness-2b.md`, `harness-2c.md`; kept as the record of the first pilot.
+> Status (2026-12-15): superseded as evidence by the independent pilot review of 2026-12-15 (kept outside the repository) and the harness parts `harness-2a.md`, `harness-2b.md`, `harness-2c.md`; kept as the record of the first pilot.
 
 Branch `YUjinEDU/study-harness`, based on `main` at `2297aab`. Design: `docs/study1/experiment-design.md` (v2, sections
-3 to 10) and its review, `docs/reviews/experiment-design-review-codex-2026-12-15.md`.
+3 to 10) and its review, the independent design review of 2026-12-15 (kept outside the repository).
 
 > **Development pilot.** The movement model is still being corrected: the picker and the trolley are about to
 > become two bodies. These numbers come from that simulator. They make **no claim about the research question.**
@@ -298,7 +298,7 @@ Regenerate the tables with `node scripts/research/pilot.js --analyse-only`.
 
 ## Review record (2026-12-15)
 
-An independent review by Codex (GPT 6.2 Sol) is in `docs/reviews/study1-pilot-review-codex-2026-12-15.md`. It verified the arithmetic of this report and found three blocking issues, so the numbers above are development diagnostics and support no causal claim yet:
+An independent review by Codex (GPT 6.2 Sol), kept outside the repository, verified the arithmetic of this report and found three blocking issues, so the numbers above are development diagnostics and support no causal claim yet:
 
 1. Movement failures depend on the arm (random-tie seed 1018 collapses; the stall detectors disagree). Answered by the movement tasks and by harness part 2A (both detectors on identical inputs, frozen failure rule).
 2. "L2 minus L1" compares two separately tuned information packages, not scan access alone. Answered by part 2A (matched contrasts with fixed coefficients, completion and scans separated).

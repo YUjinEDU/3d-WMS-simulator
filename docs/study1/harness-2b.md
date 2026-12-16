@@ -1,7 +1,7 @@
 # Study 1 harness, part 2B: demand panel, provenance, frozen analysis
 
 Branch `YUjinEDU/harness-h2b`, from `main` at `2b633aa`. Answers findings 3, 7 and 9 of
-`docs/reviews/study1-pilot-review-codex-2026-12-15.md`. Design changes are in `docs/study1/experiment-design.md`,
+the independent pilot review of 2026-12-15 (kept outside the repository). Design changes are in `docs/study1/experiment-design.md`,
 sections 9a and 10a (v2.2). Scope follows the owner's cut of 2026-12-15: the arms are F0, M1, M2 and later M3,
 all at L1. The primary contrasts are M2 − F0, M3 − F0 and M3 − M2. Item 4 is reduced to one balanced
 cross-check.

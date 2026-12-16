@@ -276,7 +276,7 @@ To allow a pass in a corridor:
 
 Yes. `npm start` runs `node mock-server.js` (`package.json:7`), which serves `dist/` as static files (`mock-server.js:277-278`). `dist/` is ignored by git (`.gitignore:2`) and is produced only by `npm run build` (webpack, `package.json:6`, output `dist/app.js`, `webpack.config.js:7-9`) or `npm run dev` (`package.json:9`, build then start). Neither `npm start` nor a commit or checkout rebuilds it. A fresh worktree has no `dist/` at all (this one has none).
 
-How to tell [measured in the main checkout, `C:/Users/sdlab/Drive/codebase/WMS/3d-warehouse-simulator`]:
+How to tell [measured in the main checkout]:
 - Compare times: `dist/app.js` was last built 2026-12-14 21:12:24, the movement commits `5f6944b` and `64ff8c5` are dated 22:28:43 and 22:28:44.
 - Look for names that webpack keeps (property names are not mangled): `grep -o overtakeId dist/app.js | wc -l` and `grep -o blockedByStopped dist/app.js | wc -l` both return 0, while `src/core/sim/movement/following.js` contains them. `narrowTurn`, `aisleMidZ`, `corridorSafeXBounds` and `holdForPick` are present, so the bundle is the movement code from before the convoy and overtake commit.
 - Rebuild with `npm run build` (or use `npm run dev`) and re-check.

@@ -6,3 +6,7 @@ dist
 external-data/
 research/__pycache__/
 research/study1/out/
+
+# Internal working notes (agent orchestration, review transcripts): local only
+docs/orchestration-notes.md
+docs/reviews/

@@ -1,7 +1,7 @@
 # Study 1 harness, part 2C: the fork oracle and its labels
 
 Answers review finding 5, and records findings 4 and 6, of
-`docs/reviews/study1-pilot-review-codex-2026-12-15.md`. Development seeds on training tapes only. The reserved
+the independent pilot review of 2026-12-15 (kept outside the repository). Development seeds on training tapes only. The reserved
 test partition was neither run nor read.
 
 **Scope (owner decision, 2026-12-15).** This delivery covers only item 1 (validating the fork oracle, the

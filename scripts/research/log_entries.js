@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 "use strict";
 // Research logger v2: aisle ENTRY ATTEMPTS and WAITS (not occupancy). Script-level only, nothing under src/ changes.
-// Motivation: docs/reviews/experiment-design-review-codex-2026-12-15.md finding 3 and docs/study1/experiment-design.md sec. 6.
+// Motivation: finding 3 of the independent design review of 2026-12-15 and docs/study1/experiment-design.md sec. 6.
 // An occupied aisle can admit a same-direction picker and an empty aisle can be blocked by a waiting forklift,
 // so the label is "how long did this picker wait to get in, and what blocked it".
 //

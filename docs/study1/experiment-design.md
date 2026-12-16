@@ -4,7 +4,7 @@
 
 Status: **version 2.2, 2026-12-15, revised after an independent review and the pilot review. Sections 9a and
 10a (panel, frozen confirmatory analysis plan) added. The test partition has not been run.**
-Review: `docs/reviews/experiment-design-review-codex-2026-12-15.md` (Codex, GPT 6.2 Sol). Code facts:
+Review: the independent design review of 2026-12-15 (kept outside the repository) (Codex, GPT 6.2 Sol). Code facts:
 `docs/sim/decision-points.md`. Background: `docs/archive/literature-congestion-routing.md`,
 `docs/sim/congestion-baseline.md`, `docs/roadmap.md`. What changed from version 1 is listed at the end.
 
@@ -427,7 +427,7 @@ training and batched inference on the GPU (RTX 3090). Decision-time inference is
 
 - 2026-12-15, v2.2: section 9a (tape-block demand panel, estimand) and 10a (frozen confirmatory analysis plan);
   primary contrasts moved to L1 after the owner's scope cut (M2 - F0, M3 - F0, M3 - M2). Answers review
-  findings 3, 7 and 9 of `docs/reviews/study1-pilot-review-codex-2026-12-15.md`.
+  findings 3, 7 and 9 of the independent pilot review of 2026-12-15 (kept outside the repository).
 - 2026-12-15, v1: first draft.
 - 2026-12-15, v2.2: scope cut to L1 (owner decision): confirmatory set F0, M1, M2, M3 at L1; Q1 and L2
   postponed, primary contrasts M3 − M2 and M3 − M1 at L1. Matched information levels L1E and L1S and matched

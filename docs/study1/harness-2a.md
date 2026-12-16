@@ -1,7 +1,7 @@
 # Study 1 harness, part 2A: matched information contrasts, observation seam, clock, detectors, endpoints
 
 Branch `YUjinEDU/harness-h2a`, based on main `2b633aa`. Answers the Codex review of the pilot
-(`docs/reviews/study1-pilot-review-codex-2026-12-15.md`): finding 2 (information contrasts, observation seam,
+(the independent pilot review of 2026-12-15 (kept outside the repository)): finding 2 (information contrasts, observation seam,
 clock), the detector half of finding 1, and finding 8 (endpoints). Design: `docs/study1/experiment-design.md` v2.2
 (sections 4 and 10 updated here).
 

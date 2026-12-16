@@ -9,7 +9,7 @@ Compares, on held-out seeds, for every information level L1 / L2 / L3:
 Prediction quality only (Brier score, log loss, AUC by horizon). It says nothing yet about whether a
 planner using the prediction saves time; that needs the dispatch policy hook in the simulator.
 
-Usage: python research/train_occupancy.py --data C:/Users/sdlab/wms-research/occupancy-pilot --train 1-50 --val 51-60 --test 61-80
+Usage: python research/train_occupancy.py --data <occupancy-log-dir> --train 1-50 --val 51-60 --test 61-80
 """
 from __future__ import annotations
 
