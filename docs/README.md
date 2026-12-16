@@ -7,6 +7,7 @@ Paths in this index are relative to `docs/`. `node scripts/check_doc_links.js` c
 
 | Document | Content |
 |---|---|
+| `handoff.md` | 인수인계 안내 (Korean): status, setup, code map, rules, next work, what is not in git |
 | `roadmap.md` | Goal, status table, steps, order of work, open decisions |
 | `architecture.md` | Code layout and module ownership |
 | `testing.md` | The test suite: fast gate and slow gate, what each test catches (mutants, defect classes), its cost |

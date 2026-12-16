@@ -12,6 +12,8 @@
 
 <img src="docs/img/intro/overview.jpg" alt="Overview of the simulated warehouse: rack block, I/O picking station, packing and consolidation, receiving and shipping docks" width="100%">
 
+**한국어 인수인계 안내: [`docs/handoff.md`](docs/handoff.md)**
+
 [Demo](#demo) · [Movement](#picker-movement-and-interaction) · [Quick start](#quick-start) · [Features](#features) · [How it works](#how-it-works) · [Project layout](#project-layout) · [Testing](#testing) · [New here?](#new-here-start-here) · [Docs](docs/README.md)
 
 </div>
@@ -230,6 +232,7 @@ Congestion-aware routing decided once at dispatch: when a picker is sent out, ch
 
 ## New here? Start here
 
+0. **Korean speakers:** read [`docs/handoff.md`](docs/handoff.md) first (한국어 인수인계 안내).
 1. **Run it.** Quick start above, then open http://localhost:3001, press **Play**, and try <kbd>T</kbd>, <kbd>V</kbd> and <kbd>1</kbd>–<kbd>4</kbd>.
 2. **Read in this order.** [`docs/roadmap.md`](docs/roadmap.md) (where things stand) → [`docs/architecture.md`](docs/architecture.md) (code map) → [`docs/testing.md`](docs/testing.md) (test layers) → [`CLAUDE.md`](CLAUDE.md) (project rules in one page). The full index is [`docs/README.md`](docs/README.md).
 3. **Make a change safely.** Work on a branch, run `npm test` before every commit and `npm run test:full` before merging. Do not push in the same command as a test run; read the result first.
