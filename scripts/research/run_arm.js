@@ -9,7 +9,8 @@
 //        [--modes normal,no-conflict] [--jobs 16] --out <dir> [--force]
 //   node scripts/research/run_arm.js --selftest
 //
-// Arms: F0, random-tie, M1-L1, M1-L2, M2-L1, M2-L2, static, shuffled (src/core/sim/planning/studyArms.js);
+// Arms: F0, random-tie, M1-L1, M1-L2, M2-L1, M2-L2, static, shuffled, M3-L1 (--m3-model <file>, default
+// research/study1/m3_model.json) (src/core/sim/planning/studyArms.js); random-cand is the M3 data behaviour policy;
 // reference lines (not arms): shipped, frozen-shipped (shipped with freezePlan).
 // Every run: batchCancelProb 0; arms run with fifoBatch and freezePlan (declared by the policy).
 //
@@ -32,6 +33,7 @@ const DEFAULTS = Object.freeze({
   matchedTuningFile: path.join(STUDY_DIR, "tuned_matched.json"),
   staticFile: path.join(STUDY_DIR, "static_table.json"),
   bankFile: path.join(STUDY_DIR, "out", "donor_bank.json"),
+  m3File: path.join(STUDY_DIR, "m3_model.json"), // M3-L1 weights (research/m3/train_m3.py); a job may name another
 });
 const REFERENCE = ["shipped", "frozen-shipped"];
 const LIVENESS_SEC = 600;
@@ -144,6 +146,7 @@ function buildArmPolicy(cfgIn, { onDecision = null, donorBank = null } = {}) {
   const opts = { params, tuning: t.tuning, runId: `${cfg.tape}:${cfg.seed}`, onDecision, clockOffsetSec: cfg.clockOffsetSec };
   if (cfg.arm === "static") { opts.staticTable = readJson(cfg.staticFile); inputs.staticTable = fileHash(cfg.staticFile); inputs.staticStale = fitStale(opts.staticTable, cfg, cfg.staticFile); }
   if (cfg.arm === "shuffled") { opts.donorBank = donorBank || readJson(cfg.bankFile); inputs.donorBank = fileHash(cfg.bankFile); inputs.donorBankStale = fitStale(opts.donorBank, cfg, cfg.bankFile); }
+  if (cfg.arm === "M3-L1") { opts.m3Model = readJson(cfg.m3File); inputs.m3Model = fileHash(cfg.m3File); inputs.m3ModelStale = fitStale(opts.m3Model, cfg, cfg.m3File); }
   if (t.source !== "defaults" && t.source !== "inline" && t.source.endsWith("tuned_matched.json")) inputs.matchedTuningFile = fileHash(cfg.matchedTuningFile);
   return { policy: makeArm(cfg.arm, opts), realism, tuneInfo: { source: t.source, tuning: t.tuning }, inputs, params };
 }
@@ -510,7 +513,7 @@ function loadRuns(dir) {
   return fs.readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => readJson(path.join(dir, f)));
 }
 
-module.exports = { runFailure, forcedBackoffsOf, runArm, runMatrix, loadRuns, outName, DEFAULTS, REFERENCE, codeHash, buildArmPolicy, armParams, tuningFor, report, kmQuantile };
+module.exports = { runFailure, forcedBackoffsOf, runArm, runMatrix, loadRuns, outName, DEFAULTS, REFERENCE, codeHash, buildArmPolicy, armParams, tuningFor, report, kmQuantile, cohortDiff, runSummary };
 
 
 // ------------------------------------------------------------------------------------------------ report
@@ -612,6 +615,26 @@ function clockSummary(runs) {
     residualAfterSetupDiff: st(first.map((c) => c.want - c.planned - c.upstreamWait - c.setupDiff)) };
   return out;
 }
+// Release cohorts of one paired unit (arm run ra against F0 run rb): waves both released (same tape index) and waves
+// only one released, with the shorts at release by reason on each. null when a record has no probes.
+function cohortDiff(ra, rb) {
+  if (!ra.endpoints || !rb.endpoints) return null;
+  const wa = new Map(ra.endpoints.waves.map((x) => [x.idx, x])), wb = new Map(rb.endpoints.waves.map((x) => [x.idx, x]));
+  const sum = (list, k) => list.reduce((n, x) => n + x.short[k], 0);
+  const common = [...wa.keys()].filter((k) => wb.has(k));
+  const onlyA = [...wa.keys()].filter((k) => !wb.has(k)).map((k) => wa.get(k)), onlyB = [...wb.keys()].filter((k) => !wa.has(k)).map((k) => wb.get(k));
+  const row = { commonWaves: common.length, onlyArm: onlyA.length, onlyF0: onlyB.length,
+    linesOnlyArm: onlyA.reduce((n, x) => n + x.lines, 0), linesOnlyF0: onlyB.reduce((n, x) => n + x.lines, 0) };
+  for (const k of ["short", "unslotted", "noPickFace", "waitingReplenish", "stockout"]) {
+    row[`dCommon_${k}`] = sum(common.map((c) => wa.get(c)), k) - sum(common.map((c) => wb.get(c)), k);
+    row[`dExtra_${k}`] = sum(onlyA, k) - sum(onlyB, k);
+  }
+  row.f0Common_short = sum(common.map((c) => wb.get(c)), "short");
+  row.dAllRelease_short = sum([...wa.values()], "short") - sum([...wb.values()], "short");
+  row.dAll_short = (ra.endpoints.flow.end.short.short) - (rb.endpoints.flow.end.short.short);
+  return row;
+}
+
 function report(dir) {
   const runs = loadRuns(dir).filter((r) => r.cfg.mode === "normal");
   const arms = [...new Set(runs.map((r) => r.cfg.arm))];
@@ -668,24 +691,7 @@ function report(dir) {
   out.cohorts = {};
   for (const a of arms) {
     if (a === "F0" || !complete(a) || !complete("F0")) continue;
-    const per = seeds.map((s, i) => {
-      const ra = get(a)[i], rb = get("F0")[i];
-      if (!ra.endpoints || !rb.endpoints) return null;
-      const wa = new Map(ra.endpoints.waves.map((x) => [x.idx, x])), wb = new Map(rb.endpoints.waves.map((x) => [x.idx, x]));
-      const sum = (list, k) => list.reduce((n, x) => n + x.short[k], 0);
-      const common = [...wa.keys()].filter((k) => wb.has(k));
-      const onlyA = [...wa.keys()].filter((k) => !wb.has(k)).map((k) => wa.get(k)), onlyB = [...wb.keys()].filter((k) => !wa.has(k)).map((k) => wb.get(k));
-      const row = { seed: s, commonWaves: common.length, onlyArm: onlyA.length, onlyF0: onlyB.length,
-        linesOnlyArm: onlyA.reduce((n, x) => n + x.lines, 0), linesOnlyF0: onlyB.reduce((n, x) => n + x.lines, 0) };
-      for (const k of ["short", "unslotted", "noPickFace", "waitingReplenish", "stockout"]) {
-        row[`dCommon_${k}`] = sum(common.map((c) => wa.get(c)), k) - sum(common.map((c) => wb.get(c)), k);
-        row[`dExtra_${k}`] = sum(onlyA, k) - sum(onlyB, k);
-      }
-      row.f0Common_short = sum(common.map((c) => wb.get(c)), "short");
-      row.dAllRelease_short = sum([...wa.values()], "short") - sum([...wb.values()], "short");
-      row.dAll_short = (ra.endpoints.flow.end.short.short) - (rb.endpoints.flow.end.short.short);
-      return row;
-    });
+    const per = seeds.map((s, i) => { const row = cohortDiff(get(a)[i], get("F0")[i]); return row ? { seed: s, ...row } : null; });
     if (per.some((x) => !x)) continue;
     const agg = {};
     for (const k of Object.keys(per[0]).filter((k) => k !== "seed")) { const v = per.map((x) => x[k]); const [lo, hi] = ci(v); agg[k] = { mean: mean(v), lo, hi }; }
@@ -842,6 +848,7 @@ if (require.main === module) {
     const base = { tape, tapeDays: Number(arg("tape-days", 12)), hours: Number(arg("hours", 4)), warmupMin: Number(arg("warmup-min", 20)), pickers: Number(arg("pickers", 6)),
       strategy: arg("strategy", "RANDOM"), entries: !flag("no-entries") };
     if (arg("clock-offset") !== undefined) base.clockOffsetSec = Number(arg("clock-offset"));
+    if (arg("m3-model")) base.m3File = path.resolve(arg("m3-model"));
     const jobsList = [];
     for (const arm of arms) for (const mode of modes) for (const seed of seeds) jobsList.push({ ...base, arm, mode, seed });
     runMatrix(jobsList, path.resolve(arg("out", path.join(STUDY_DIR, "out", "runs"))), { jobs: Number(arg("jobs", 6)), force: flag("force"), role: arg("role", null) })
@@ -851,6 +858,7 @@ if (require.main === module) {
       warmupMin: Number(arg("warmup-min", 20)), pickers: Number(arg("pickers", 6)), strategy: arg("strategy", "RANDOM"), mode: arg("mode", "normal"), entries: !flag("no-entries") };
     if (arg("tuning")) cfg.tuningFile = path.resolve(arg("tuning"));
     if (arg("tuning-json")) cfg.tuning = JSON.parse(arg("tuning-json"));
+    if (arg("m3-model")) cfg.m3File = path.resolve(arg("m3-model"));
     // Single run: role checked (--role, or the role of the seed); with --out the record is sealed with its manifest,
     // an existing verified record is reused, and an existing record whose manifest is missing or differs is
     // refused unless --force.

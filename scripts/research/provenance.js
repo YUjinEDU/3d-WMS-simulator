@@ -69,6 +69,7 @@ function coefficientsOf(job) {
   else if (t.source !== "inline" && t.source !== "defaults") inputs.tuningFile = fileSha(cfg.tuningFile);
   if (job.arm === "static") inputs.staticTable = fileSha(cfg.staticFile);
   if (job.arm === "shuffled") inputs.donorBank = fileSha(cfg.bankFile);
+  if (job.arm === "M3-L1") inputs.m3Model = fileSha(cfg.m3File);
   return { tuning: t.tuning, source: t.source, inputs };
 }
 

@@ -7,7 +7,8 @@
 // independent streams on the same demand). The tape is the block the registry assigns to the seed; the seed
 // no longer chooses days (wave_tapes.pick looks the seed up here).
 //
-//   fit     F0 runs that fit the `static` table and fill the `shuffled` donor bank       train blocks, odd index
+//   fit     F0 runs that fit the `static` table and fill the `shuffled` donor bank, and the  train blocks, odd index
+//           M3 label store (scripts/research/m3_data.js: F0, random-cand, random-tie runs)
 //   dev     development pilot and fork oracle                                             train blocks, even index
 //   tune    M1 / M2 tuning (selection on paired throughput against F0)                    all validation blocks
 //   diag    tuning-optimism diagnostic: fresh seeds on DEV and TUNE blocks, balanced       5 dev + 5 val blocks

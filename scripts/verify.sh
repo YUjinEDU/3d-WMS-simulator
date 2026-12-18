@@ -76,6 +76,7 @@ pstep "inventory tests" node scripts/test_inventory.js $ALL
 pstep "route candidates and propagation" node scripts/test_route_candidates.js
 pstep "waiting-time predictors M1 and M2" node scripts/test_predictors.js
 pstep "study-1 constructed cases: crossing and convoy ranked correctly by every predictor arm" node scripts/test_study_cases.js
+pstep "M3 learned predictor: parity with the trainer, L1 only, determinism" node scripts/test_m3.js
 pstep "audit selftest and passivity" sh -c "node scripts/audit_trolley_collisions.js --selftest > /dev/null && node scripts/audit_trolley_collisions.js --verify-passive"
 pstep "picking continues during inbound: no idle picker during inbound, idle < 2% (CLASS-BASED 4P, 8P)" node scripts/test_inbound_concurrent.js
 pstep "calibration wiring test" node scripts/test_calibration.js

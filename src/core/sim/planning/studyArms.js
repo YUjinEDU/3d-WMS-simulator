@@ -7,6 +7,10 @@
 //
 // Arm ids: F0 | random-tie | M1-L1 | M1-L2 | M2-L1 | M2-L2 | static | shuffled          (the pilot's arms)
 //          M1f-L1 | M1f-L1E | M1f-L1S | M1f-L2 | M2f-L1 | M2f-L1E | M2f-L1S | M2f-L2    (matched information arms)
+//          M3-L1        the learned predictor (planning/m3.js), L1 only; needs opts.m3Model
+//          random-cand  research behaviour policy, NOT an arm of any contrast: a uniform draw among ALL candidates
+//                       (draw("randomCand")), so the M3 training data contains routes no predictor would choose
+//                       (design sec. 9: training data from F0 and from a randomised choice among the candidates)
 // M1-L1 .. M2-L2 are the "best tuned package per level" (secondary estimand): each level has its own tuned
 // coefficients and the level-dependent peer filter (an observed trip end replaces the stale-plan rule).
 // Confirmatory (study 1 runs at L1 only, design v2.2): F0, M1f-L1 (= M1-L1), M2f-L1 (= M2-L1). The other levels
@@ -21,6 +25,7 @@
 //   tuning        { M1: {...}, M2: {...} } predictor tuning (predictors.js defaults otherwise)
 //   staticTable   for `static`: { binSec, aisles: { aisleId: [mean wait per bin] }, fallback: [per bin] }
 //   donorBank     for `shuffled`: { entries: [{ runId, pickerCount, open, now, walkSpeed, peers }] }
+//   m3Model       for `M3-L1`: the model object of research/m3/train_m3.py (kind study1.m3)
 //   runId         for `shuffled`: this run's id; donor entries from the same run are refused
 //   onDecision    optional callback(record) for the per-dispatch log (research logging only)
 //
@@ -48,11 +53,14 @@ const CLOCK_OFFSET_SEC = 25.8;
 const { scoreCandidates, TIE_EPS } = require("./propagate");
 const { makeRulePredictor, makeProjectionPredictor, predictorParams } = require("./predictors");
 const { predictorView } = require("./observe");
+const { makeLearnedPredictor } = require("./m3");
 
 const PILOT_ARM_IDS = Object.freeze(["F0", "random-tie", "M1-L1", "M1-L2", "M2-L1", "M2-L2", "static", "shuffled"]);
 const MATCHED_LEVELS = Object.freeze(["L1", "L1E", "L1S", "L2"]);
 const MATCHED_ARM_IDS = Object.freeze(["M1f", "M2f"].flatMap((m) => MATCHED_LEVELS.map((l) => `${m}-${l}`)));
-const ARM_IDS = Object.freeze([...PILOT_ARM_IDS, ...MATCHED_ARM_IDS]);
+const LEARNED_ARM_IDS = Object.freeze(["M3-L1"]);
+const RESEARCH_POLICY_IDS = Object.freeze(["random-cand"]);
+const ARM_IDS = Object.freeze([...PILOT_ARM_IDS, ...MATCHED_ARM_IDS, ...LEARNED_ARM_IDS, ...RESEARCH_POLICY_IDS]);
 // Parsed arm id: method (M1 | M2), level, matched (true for M1f / M2f).
 function parseArm(id) {
   const m = /^(M1|M2)(f?)-(L1|L1E|L1S|L2)$/.exec(id);
@@ -119,7 +127,7 @@ function shuffledObservation(obs, bank, runId, draw) {
 // ------------------------------------------------------------------------------------------- factory
 function makeArm(id, opts = {}) {
   if (!ARM_IDS.includes(id)) throw new Error(`unknown arm ${id} (${ARM_IDS.join(", ")})`);
-  const usesParams = parseArm(id) || id === "shuffled";
+  const usesParams = parseArm(id) || id === "shuffled" || LEARNED_ARM_IDS.includes(id);
   const params = usesParams ? predictorParams(opts.params) : null;
   const tuning = opts.tuning || {};
   let level = "L1", forObs = zeroWait;
@@ -131,6 +139,10 @@ function makeArm(id, opts = {}) {
     forObs = (pa.method === "M1" ? makeRulePredictor : makeProjectionPredictor)(params, tu);
   }
   if (id === "static") forObs = staticPredictor(opts.staticTable);
+  if (id === "M3-L1") {
+    if (!opts.m3Model) throw new Error("M3-L1 needs opts.m3Model");
+    forObs = makeLearnedPredictor(params, opts.m3Model);
+  }
   let m2 = null;
   if (id === "shuffled") {
     level = "L2";
@@ -159,6 +171,7 @@ function makeArm(id, opts = {}) {
     const shortest = [];
     candidates.forEach((c, i) => { if (c.totalDistance <= minDist + DIST_TIE_M) shortest.push(i); });
     if (id === "random-tie" && shortest.length > 1) choice = shortest[Math.min(shortest.length - 1, Math.floor(draw("randomTie") * shortest.length))];
+    if (id === "random-cand" && candidates.length > 1) choice = Math.min(candidates.length - 1, Math.floor(draw("randomCand") * candidates.length));
     const inferMs = performance.now() - t0;
     if (onDecision) {
       const best = r.scores[r.bestIndex].totalSec;
@@ -175,5 +188,5 @@ function makeArm(id, opts = {}) {
   return Object.freeze({ name: "study:" + id, arm: id, level, clockOffsetSec, fifoBatch: true, freezePlan: true, choose });
 }
 
-module.exports = { ARM_IDS, PILOT_ARM_IDS, MATCHED_ARM_IDS, MATCHED_LEVELS, parseArm, DIST_TIE_M, CLOCK_OFFSET_SEC, makeArm, staticPredictor,
+module.exports = { ARM_IDS, PILOT_ARM_IDS, MATCHED_ARM_IDS, LEARNED_ARM_IDS, RESEARCH_POLICY_IDS, MATCHED_LEVELS, parseArm, DIST_TIE_M, CLOCK_OFFSET_SEC, makeArm, staticPredictor,
   contextOf, rebasePeers, matchDonors, shuffledObservation };

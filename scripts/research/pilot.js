@@ -24,7 +24,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { runMatrix, codeHash, runFailure } = require("./run_arm");
+const { runMatrix, codeHash, runFailure, cohortDiff, runSummary } = require("./run_arm");
 const { ROLES, TAPE_DAYS, assertRole } = require("./study1_registry");
 const prov = require("./provenance");
 const A = require("./analysis");
@@ -35,7 +35,7 @@ const REPO = path.resolve(__dirname, "..", "..");
 const STUDY = path.join(REPO, "research", "study1");
 const RUNS = path.join(STUDY, "out", "pilot");
 const FORK = path.join(STUDY, "out", "fork");
-const ALL_ARMS = ["F0", "random-tie", "M1-L1", "M1-L2", "M2-L1", "M2-L2", "static", "shuffled"];
+const ALL_ARMS = ["F0", "random-tie", "M1-L1", "M1-L2", "M2-L1", "M2-L2", "static", "shuffled", "M3-L1"];
 const argv = process.argv;
 const arg = (n, d) => { const i = argv.indexOf("--" + n); return i >= 0 ? argv[i + 1] : d; };
 // --arms restricts the arm set (shuffled needs the donor bank of fit_controls.js, which may be absent).
@@ -146,24 +146,53 @@ function analyse(seeds) {
     };
     (REF.includes(arm) ? out.references : out.arms)[arm] = row;
   }
-  // Guardrails: > 2% change in shorts, replenishments or shipped orders against F0 (means over seeds).
+  // Guardrails (design sec. 10 and 10a item 9): an arm that changes shorts, replenishment lead time or shipped orders
+  // by more than 2% against F0 (either direction, on the point estimate) is flagged. Shorts are judged on the COMMON
+  // waves (released by both runs of a unit, same tape index); shorts on the waves only one run released are reported
+  // beside them. Replenishment lead time is the Kaplan-Meier median (requests open at the end censored). Each is a
+  // paired difference per unit with its panel interval (stratified bootstrap, blocks fixed, as item 5). A flag does
+  // not change the Holm decision (v2.3 (b)). The old window counts stay as guardrailsWindowCounts, flagging nothing.
   const g = out.arms.F0.secondary;
-  for (const row of [...Object.values(out.arms), ...Object.values(out.references)]) {
+  const panelCi = (d) => { const f = A.family(A.bootstrap([d], groups, { B, seed: 781, fixedBlocks: true }))[0]; return [f.marginal[0], f.marginal[1]]; };
+  const sumOf = (arm) => runs.normal[arm].map(runSummary);
+  const f0Sum = sumOf("F0");
+  for (const [arm, row] of [...Object.entries(out.arms), ...Object.entries(out.references)]) {
     const s = row.secondary;
-    row.guardrails = Object.fromEntries(["shorts", "replenishments", "ordersShipped"].map((k) => [k, { rel: (s[k] - g[k]) / g[k], flag: Math.abs((s[k] - g[k]) / g[k]) > 0.02 }]));
+    row.guardrailsWindowCounts = Object.fromEntries(["shorts", "replenishments", "ordersShipped"].map((k) => [k, { rel: (s[k] - g[k]) / g[k] }]));
+    if (arm === "F0") { row.guardrails = {}; continue; }
+    const coh = runs.normal[arm].map((r, i) => cohortDiff(r, runs.normal.F0[i]));
+    const gr = {};
+    if (coh.every(Boolean)) {
+      const d = coh.map((x) => x.dCommon_short), base = mean(coh.map((x) => x.f0Common_short));
+      gr.shortsCommonWaves = { mean: mean(d), ci: panelCi(d), f0: base, rel: base ? mean(d) / base : null };
+      const de = coh.map((x) => x.dExtra_short);
+      gr.shortsExtraWaves = { mean: mean(de), ci: panelCi(de), note: "reported, not flagged: follows from releasing more or less demand" };
+    }
+    const sa = sumOf(arm);
+    const lead = sa.map((x, i) => (x.replenLeadMedian == null || f0Sum[i].replenLeadMedian == null ? null : x.replenLeadMedian - f0Sum[i].replenLeadMedian));
+    if (lead.every((x) => x != null)) {
+      const base = mean(f0Sum.map((x) => x.replenLeadMedian));
+      gr.replenLeadMedian = { mean: mean(lead), ci: panelCi(lead), f0: base, rel: mean(lead) / base };
+    } else gr.replenLeadMedian = { mean: null, note: `KM median undefined in ${lead.filter((x) => x == null).length} unit(s)` };
+    const ds = runs.normal[arm].map((r, i) => r.secondary.ordersShipped - runs.normal.F0[i].secondary.ordersShipped);
+    gr.ordersShipped = { mean: mean(ds), ci: panelCi(ds), f0: g.ordersShipped, rel: mean(ds) / g.ordersShipped };
+    for (const k of ["shortsCommonWaves", "replenLeadMedian", "ordersShipped"]) if (gr[k] && gr[k].rel != null) gr[k].flag = Math.abs(gr[k].rel) > 0.02;
+    row.guardrails = gr;
   }
   // Contrasts standing in for the primary family (M3 does not exist yet: M1-L2 and M2-L2 against each other and
   // against F0 give the spread of a predictor-vs-predictor and a predictor-vs-baseline difference).
   const has = (a) => [...ARMS, ...REF].includes(a);
-  for (const [a, b] of [["M2-L1", "F0"], ["M1-L1", "F0"], ["M2-L1", "M1-L1"], ["M2-L2", "M2-L1"], ["M2-L2", "M1-L2"], ["M1-L2", "M1-L1"], ["M2-L2", "F0"], ["M1-L2", "F0"], ["random-tie", "F0"], ["M2-L2", "static"], ["M2-L2", "shuffled"]]) {
+  for (const [a, b] of [["M2-L1", "F0"], ["M1-L1", "F0"], ["M2-L1", "M1-L1"], ["M3-L1", "F0"], ["M3-L1", "M2-L1"], ["M3-L1", "M1-L1"], ["M2-L2", "M2-L1"], ["M2-L2", "M1-L2"], ["M1-L2", "M1-L1"], ["M2-L2", "F0"], ["M1-L2", "F0"], ["random-tie", "F0"], ["M2-L2", "static"], ["M2-L2", "shuffled"]]) {
     if (has(a) && has(b)) out.contrasts[`${a} - ${b}`] = contrast("normal", a, b);
   }
-  // Primary family (design sec. 10a, all at L1): M2 - F0, M3 - F0, M3 - M2. M3 is not built, so M1-L1 - F0 and
-  // M2-L1 - M1-L1 stand in for the two M3 contrasts. Simultaneous max-|t| intervals and Holm, one joint draw.
-  const FAM = [["M2-L1", "F0"], ["M1-L1", "F0"], ["M2-L1", "M1-L1"]].filter(([a, b]) => has(a) && has(b));
+  // Primary family (design sec. 10a item 5, all at L1): M2 - F0, M3 - F0, M3 - M2. Without an M3-L1 run set the old
+  // stand-ins (M1-L1 - F0, M2-L1 - M1-L1) are used. Simultaneous max-|t| intervals and Holm, one joint draw.
+  const withM3 = has("M3-L1");
+  const FAM = (withM3 ? [["M2-L1", "F0"], ["M3-L1", "F0"], ["M3-L1", "M2-L1"]] : [["M2-L1", "F0"], ["M1-L1", "F0"], ["M2-L1", "M1-L1"]]).filter(([a, b]) => has(a) && has(b));
   if (FAM.length) {
     const ds = FAM.map(([a, b]) => Y("normal", a).map((x, i) => x - Y("normal", b)[i]));
-    out.family = { note: "M2-L1 - F0 is primary contrast 1; M1-L1 - F0 and M2-L1 - M1-L1 stand in for M3 - F0 and M3 - M2", alpha: 0.05,
+    out.family = { note: withM3 ? "the primary family of design 10a item 5 (M2-L1 - F0, M3-L1 - F0, M3-L1 - M2-L1), on development units"
+      : "M2-L1 - F0 is primary contrast 1; M1-L1 - F0 and M2-L1 - M1-L1 stand in for M3 - F0 and M3 - M2", alpha: 0.05,
       contrasts: A.family(A.bootstrap(ds, groups, { B, seed: 778 }), { names: FAM.map(([a, b]) => `${a} - ${b}`) }) };
     // Primary analysis of the frozen plan (design sec. 10a): panel estimand, stratified bootstrap (blocks fixed).
     out.family.panel = A.family(A.bootstrap(ds, groups, { B, seed: 780, fixedBlocks: true }), { names: FAM.map(([a, b]) => `${a} - ${b}`) });
@@ -257,7 +286,7 @@ function report(o) {
     L.push(`| ${k} | ${f(c.mean)} | [${f(c.lo)}, ${f(c.hi)}] | ${f(c.sd)} | ${f(s.sdBlock)} (${f(s.sdBlockUpper80)}) | ${f(s.sdWithin)} | ${n(s["2%"].seedsPerTestBlock)} (${n(s["2%"].seedsPerTestBlockIdealT)}; ${n(s["2%"].seedsPerTestBlockAtSbUpper)}) | ${f(s["2%"].powerAtRegistered)} | ${n(s["5%"].seedsPerTestBlock)} (${n(s["5%"].seedsPerTestBlockIdealT)}; ${n(s["5%"].seedsPerTestBlockAtSbUpper)}) | ${f(s["5%"].powerAtRegistered)} | ${n(s["2%"].blocksNeededAt20Seeds)} / ${n(s["5%"].blocksNeededAt20Seeds)} |`);
   }
   if (o.family) {
-    L.push(`\nstand-in primary family (${o.family.note}): simultaneous 95% intervals (max-|t|, block bootstrap) and Holm`);
+    L.push(`\nprimary family (${o.family.note}): simultaneous 95% intervals (max-|t|, two-stage block bootstrap) and Holm`);
     L.push("| Contrast | estimate | simultaneous 95% | marginal 95% | p | Holm p | reject |");
     L.push("|---|---|---|---|---|---|---|");
     for (const c of o.family.contrasts) L.push(`| ${c.name} | ${f(c.estimate)} | [${f(c.simultaneous[0])}, ${f(c.simultaneous[1])}] | [${f(c.marginal[0])}, ${f(c.marginal[1])}] | ${f(c.p, 4)} | ${f(c.pHolm, 4)} | ${c.reject} |`);
@@ -275,7 +304,7 @@ function report(o) {
   L.push("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
   for (const [arm, r] of [...Object.entries(o.arms), ...Object.entries(o.references)]) {
     const s = r.secondary;
-    const flags = Object.entries(r.guardrails).filter(([, v]) => v.flag).map(([k, v]) => `${k} ${pct(v.rel)}`).join(", ") || "none";
+    const flags = Object.entries(r.guardrails || {}).filter(([, v]) => v.flag).map(([k, v]) => `${k} ${pct(v.rel)} [${f(v.ci[0], 1)}, ${f(v.ci[1], 1)}]`).join(", ") || "none";
     L.push(`| ${arm} | ${f(s.waitTotalSec, 0)} | ${f(s.waitPickerByPickerSec, 0)} | ${f(s.waitForkliftSec, 0)} | ${f(s.tripMean, 0)} | ${f(s.tripP95, 0)} | ${f(s.shorts, 1)} | ${f(s.replenishments, 1)} | ${f(s.ordersShipped, 1)} | ${f(s.wipStart, 1)} | ${f(s.wipEnd, 1)} | ${s.livenessFindings} | ${s.failedRuns == null ? "-" : s.failedRuns} / ${s.failedEitherRuns == null ? "-" : s.failedEitherRuns}${s.unclassifiedRuns ? ` (+${s.unclassifiedRuns} without probes)` : ""} | ${s.failedVsF0 ? `${f(s.failedVsF0.mean, 3)} [${f(s.failedVsF0.lo, 3)}, ${f(s.failedVsF0.hi, 3)}] (${s.failedVsF0.armOnly} / ${s.failedVsF0.f0Only})` : "-"} | ${s.forcedBackoffsPerRun == null ? "null" : f(s.forcedBackoffsPerRun, 1)} | ${flags} |`);
   }
   const m2 = Object.keys(o.bins).find((k) => k.startsWith("M2"));
