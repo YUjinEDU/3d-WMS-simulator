@@ -42,10 +42,13 @@ Read in this order.
 
 | Document | Content |
 |---|---|
-| `study1/experiment-design.md` | The design, version 2.3. Section 10a is the frozen analysis plan; the last lines of the change log record the coordinator's decisions |
+| `study1/experiment-design.md` | The design, version 2.4. Section 10a is the frozen analysis plan; the last lines of the change log record the coordinator's decisions |
 | `study1/pilot.md` | First development pilot. Superseded as evidence by an independent review (3 blocking, 6 major findings; the review text is kept outside the repository) |
 | `study1/harness-2a.md`, `study1/harness-2b.md`, `study1/harness-2c.md` | The answers to that review: observation seam and clock audit; tape blocks, provenance and analysis; fork oracle validation. Not yet re-reviewed |
-| `../research/study1/env_check_summary.json` | Environment check on the final simulator (development units, no failed run) |
+| `study1/m3.md` | The learned arm M3: features, labels, training, the pre-registered equal-budget search |
+| `study1/review-2026-12-18.md` | Review of the design against the code, open owner decisions before the test, and the development pilot with M3 (not independently reviewed) |
+| `../research/study1/pilot_summary.json` | Development pilot of 2026-12-18 on the final code, all arms incl. M3-L1 (780 verified records) |
+| `../research/study1/env_check_summary.json` | Older environment check of 2026-12-15 (run with coefficients tuned on legacy seeds; superseded by the pilot above) |
 
 ## Literature (`literature/`)
 

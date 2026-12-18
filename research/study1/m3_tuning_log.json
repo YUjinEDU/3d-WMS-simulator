@@ -1,0 +1,1994 @@
+{
+ "kind": "study1.m3TuningLog",
+ "version": 1,
+ "budget": 24,
+ "samplerSeed": 20261218,
+ "space": {
+  "hidden": [
+   "choice",
+   [
+    16,
+    32,
+    64,
+    128
+   ]
+  ],
+  "rhoDepth": [
+   "choice",
+   [
+    1,
+    2,
+    3
+   ]
+  ],
+  "lr": [
+   "log",
+   0.0003,
+   0.003
+  ],
+  "weightDecay": [
+   "log",
+   0.000001,
+   0.01
+  ],
+  "yClip": [
+   "log",
+   60,
+   3600
+  ],
+  "waitScale": [
+   "log",
+   0.25,
+   3
+  ]
+ },
+ "defaults": {
+  "hidden": 64,
+  "rhoDepth": 2,
+  "lr": 0.001,
+  "weightDecay": 0.0001,
+  "yClip": 600,
+  "waitScale": 1
+ },
+ "selection": "max over configurations passing the deadline rule of the block-mean paired difference (M3-L1 - F0) in lines per picker shift-hour, tune units on validation blocks",
+ "deadlineRule": {
+  "ms": 50,
+  "quantile": 0.95,
+  "clock": "wall (performance.now) per dispatch"
+ },
+ "role": "tune",
+ "units": [
+  {
+   "seed": 14001,
+   "block": "val-b00",
+   "rep": 0
+  },
+  {
+   "seed": 14002,
+   "block": "val-b00",
+   "rep": 1
+  },
+  {
+   "seed": 14003,
+   "block": "val-b01",
+   "rep": 0
+  },
+  {
+   "seed": 14004,
+   "block": "val-b01",
+   "rep": 1
+  },
+  {
+   "seed": 14005,
+   "block": "val-b02",
+   "rep": 0
+  },
+  {
+   "seed": 14006,
+   "block": "val-b02",
+   "rep": 1
+  },
+  {
+   "seed": 14007,
+   "block": "val-b03",
+   "rep": 0
+  },
+  {
+   "seed": 14008,
+   "block": "val-b03",
+   "rep": 1
+  },
+  {
+   "seed": 14009,
+   "block": "val-b04",
+   "rep": 0
+  },
+  {
+   "seed": 14010,
+   "block": "val-b04",
+   "rep": 1
+  }
+ ],
+ "tape": "val",
+ "source": "ef3403cfbfeae5ba6c65",
+ "code": "cbcd0f34059befed",
+ "data": {
+  "dir": "research\\study1\\out\\m3data",
+  "storeHash": "5c510461786a4e7f7085",
+  "rows": 40762,
+  "policies": [
+   "F0",
+   "random-cand",
+   "random-tie"
+  ],
+  "fittedOn": {
+   "role": "fit",
+   "seeds": [
+    13001,
+    13002,
+    13003,
+    13004,
+    13005,
+    13006,
+    13007,
+    13008,
+    13009,
+    13010,
+    13011,
+    13012,
+    13013,
+    13014,
+    13015,
+    13016,
+    13017,
+    13018,
+    13019,
+    13020,
+    13021,
+    13022,
+    13023,
+    13024
+   ],
+   "blocks": [
+    "train-b01",
+    "train-b03",
+    "train-b05",
+    "train-b07",
+    "train-b09",
+    "train-b11",
+    "train-b13",
+    "train-b15",
+    "train-b17",
+    "train-b19",
+    "train-b21",
+    "train-b23"
+   ]
+  }
+ },
+ "trainer": {
+  "sha": "ff8c59bdeb319f77",
+  "torch": "2.11.0+cu128",
+  "device": "cuda",
+  "seconds": 12.3
+ },
+ "f0": {
+  "14001": 55.09090909090909,
+  "14002": 52.68181818181818,
+  "14003": 39.59090909090909,
+  "14004": 41.77272727272727,
+  "14005": 54.63636363636363,
+  "14006": 54.5,
+  "14007": 48.54545454545455,
+  "14008": 54.95454545454545,
+  "14009": 43.77272727272727,
+  "14010": 49.18181818181818
+ },
+ "evaluations": 24,
+ "failedEvaluations": 0,
+ "deadlineFailures": 0,
+ "rows": [
+  {
+   "index": 0,
+   "config": {
+    "hidden": 64,
+    "rhoDepth": 2,
+    "lr": 0.001,
+    "weightDecay": 0.0001,
+    "yClip": 600,
+    "waitScale": 1,
+    "seed": 0
+   },
+   "trained": true,
+   "failed": 0,
+   "model": {
+    "file": "research\\study1\\out\\m3tune\\M3_c00\\m3_model.json",
+    "hash": "b889606afdd6ec69",
+    "bestEpoch": 1,
+    "holdout": {
+     "rows": 8161,
+     "meanY": 11.382489910295842,
+     "meanPred": 11.801342392027504,
+     "mse": 1452.8154209479176,
+     "mae": 17.004419943188704,
+     "r2": 0.2417797234473018
+    },
+    "holdoutUnclipped": {
+     "rows": 8161,
+     "meanY": 11.45472370377163,
+     "meanPred": 11.801342392027504,
+     "mse": 1518.2366267775642,
+     "mae": 17.07665373666449,
+     "r2": 0.24747111734438876
+    }
+   },
+   "diffs": [
+    2.3182,
+    0.8636,
+    4.3182,
+    0.5455,
+    4.0455,
+    3.9545,
+    6.0909,
+    -2.3636,
+    -2.5455,
+    -1.8182
+   ],
+   "deadline": {
+    "dispatches": 802,
+    "over": 0,
+    "share": 0,
+    "p95": 4.004319999999904,
+    "max": 9.317199999999957,
+    "fail": false
+   },
+   "score": 1.54091,
+   "byBlock": {
+    "val-b00": 1.5909,
+    "val-b01": 2.4318,
+    "val-b02": 4,
+    "val-b03": 1.8637,
+    "val-b04": -2.1818
+   }
+  },
+  {
+   "index": 1,
+   "config": {
+    "hidden": 64,
+    "rhoDepth": 1,
+    "lr": 0.00278,
+    "weightDecay": 0.000001095,
+    "yClip": 442.5,
+    "waitScale": 0.881,
+    "seed": 1
+   },
+   "trained": true,
+   "failed": 0,
+   "model": {
+    "file": "research\\study1\\out\\m3tune\\M3_c01\\m3_model.json",
+    "hash": "854665115920ea50",
+    "bestEpoch": 10,
+    "holdout": {
+     "rows": 8161,
+     "meanY": 11.247855677801079,
+     "meanPred": 7.577330671344784,
+     "mse": 1412.3771506062044,
+     "mae": 13.934928515784849,
+     "r2": 0.20860055069887395
+    },
+    "holdoutUnclipped": {
+     "rows": 8161,
+     "meanY": 11.45472370377163,
+     "meanPred": 7.577330671344784,
+     "mse": 1570.5909246570213,
+     "mae": 14.141796541755403,
+     "r2": 0.22152119584297647
+    }
+   },
+   "diffs": [
+    0.5455,
+    -0.4091,
+    0.2727,
+    2.3182,
+    4.6364,
+    3.4545,
+    2.9091,
+    -1,
+    0.1364,
+    -3.1364
+   ],
+   "deadline": {
+    "dispatches": 796,
+    "over": 0,
+    "share": 0,
+    "p95": 3.716700000000202,
+    "max": 11.310600000000022,
+    "fail": false
+   },
+   "score": 0.97273,
+   "byBlock": {
+    "val-b00": 0.0682,
+    "val-b01": 1.2954,
+    "val-b02": 4.0454,
+    "val-b03": 0.9546,
+    "val-b04": -1.5
+   }
+  },
+  {
+   "index": 2,
+   "config": {
+    "hidden": 16,
+    "rhoDepth": 2,
+    "lr": 0.001222,
+    "weightDecay": 0.008242,
+    "yClip": 1878,
+    "waitScale": 1.147,
+    "seed": 2
+   },
+   "trained": true,
+   "failed": 0,
+   "model": {
+    "file": "research\\study1\\out\\m3tune\\M3_c02\\m3_model.json",
+    "hash": "c2dc4c4d6fa37919",
+    "bestEpoch": 1,
+    "holdout": {
+     "rows": 8161,
+     "meanY": 11.45472370377163,
+     "meanPred": 10.321991839903458,
+     "mse": 1560.6860660175591,
+     "mae": 16.81778759677245,
+     "r2": 0.22643063622489934
+    },
+    "holdoutUnclipped": {
+     "rows": 8161,
+     "meanY": 11.45472370377163,
+     "meanPred": 10.321991839903458,
+     "mse": 1560.6860660175591,
+     "mae": 16.81778759677245,
+     "r2": 0.22643063622489934
+    }
+   },
+   "diffs": [
+    0.2273,
+    -1.3182,
+    3.5909,
+    1.4545,
+    2.7273,
+    3.0909,
+    5.1818,
+    1.8636,
+    1.1364,
+    -3.4545
+   ],
+   "deadline": {
+    "dispatches": 796,
+    "over": 0,
+    "share": 0,
+    "p95": 1.408824999999993,
+    "max": 9.677900000000022,
+    "fail": false
+   },
+   "score": 1.4500000000000002,
+   "byBlock": {
+    "val-b00": -0.5454,
+    "val-b01": 2.5227,
+    "val-b02": 2.9091,
+    "val-b03": 3.5227,
+    "val-b04": -1.159
+   }
+  },
+  {
+   "index": 3,
+   "config": {
+    "hidden": 64,
+    "rhoDepth": 2,
+    "lr": 0.0006826,
+    "weightDecay": 0.00002866,
+    "yClip": 1792,
+    "waitScale": 1.049,
+    "seed": 3
+   },
+   "trained": true,
+   "failed": 0,
+   "model": {
+    "file": "research\\study1\\out\\m3tune\\M3_c03\\m3_model.json",
+    "hash": "35adead99c21bb82",
+    "bestEpoch": 6,
+    "holdout": {
+     "rows": 8161,
+     "meanY": 11.45472370377163,
+     "meanPred": 10.848025021238348,
+     "mse": 1511.125695950542,
+     "mae": 16.29926565313397,
+     "r2": 0.2509957199890096
+    },
+    "holdoutUnclipped": {
+     "rows": 8161,
+     "meanY": 11.45472370377163,
+     "meanPred": 10.848025021238348,
+     "mse": 1511.125695950542,
+     "mae": 16.29926565313397,
+     "r2": 0.2509957199890096
+    }
+   },
+   "diffs": [
+    1,
+    2.6818,
+    5.1364,
+    1.4545,
+    4.9091,
+    2.5909,
+    8.7727,
+    -1.4091,
+    0,
+    0.4545
+   ],
+   "deadline": {
+    "dispatches": 814,
+    "over": 0,
+    "share": 0,
+    "p95": 4.246395000000072,
+    "max": 10.528300000000002,
+    "fail": false
+   },
+   "score": 2.55908,
+   "byBlock": {
+    "val-b00": 1.8409,
+    "val-b01": 3.2954,
+    "val-b02": 3.75,
+    "val-b03": 3.6818,
+    "val-b04": 0.2273
+   }
+  },
+  {
+   "index": 4,
+   "config": {
+    "hidden": 128,
+    "rhoDepth": 1,
+    "lr": 0.001249,
+    "weightDecay": 0.000026,
+    "yClip": 114.4,
+    "waitScale": 0.8255,
+    "seed": 4
+   },
+   "trained": true,
+   "failed": 0,
+   "model": {
+    "file": "research\\study1\\out\\m3tune\\M3_c04\\m3_model.json",
+    "hash": "d33cf68ea96ccbbd",
+    "bestEpoch": 6,
+    "holdout": {
+     "rows": 8161,
+     "meanY": 8.354803281308413,
+     "meanPred": 8.625924900661172,
+     "mse": 529.4877363683861,
+     "mae": 12.428726439640052,
+     "r2": 0.14398185867982427
+    },
+    "holdoutUnclipped": {
+     "rows": 8161,
+     "meanY": 11.45472370377163,
+     "meanPred": 8.625924900661172,
+     "mse": 1745.1401587155472,
+     "mae": 15.528646862103269,
+     "r2": 0.13500415511444996
+    }
+   },
+   "diffs": [
+    2.4545,
+    2.8182,
+    3.7727,
+    1.5,
+    3.8636,
+    1.9545,
+    7.0909,
+    -2.2273,
+    0.5455,
+    -0.1364
+   ],
+   "deadline": {
+    "dispatches": 812,
+    "over": 0,
+    "share": 0,
+    "p95": 12.916444999999953,
+    "max": 22.009099999999762,
+    "fail": false
+   },
+   "score": 2.16362,
+   "byBlock": {
+    "val-b00": 2.6364,
+    "val-b01": 2.6364,
+    "val-b02": 2.909,
+    "val-b03": 2.4318,
+    "val-b04": 0.2046
+   }
+  },
+  {
+   "index": 5,
+   "config": {
+    "hidden": 32,
+    "rhoDepth": 1,
+    "lr": 0.0003176,
+    "weightDecay": 0.0008258,
+    "yClip": 105.1,
+    "waitScale": 0.3815,
+    "seed": 5
+   },
+   "trained": true,
+   "failed": 0,
+   "model": {
+    "file": "research\\study1\\out\\m3tune\\M3_c05\\m3_model.json",
+    "hash": "f5c5c91c9db60994",
+    "bestEpoch": 64,
+    "holdout": {
+     "rows": 8161,
+     "meanY": 8.072086753407666,
+     "meanPred": 7.063022083812824,
+     "mse": 482.3171863092211,
+     "mae": 11.148846932913848,
+     "r2": 0.14052739184781615
+    },
+    "holdoutUnclipped": {
+     "rows": 8161,
+     "meanY": 11.45472370377163,
+     "meanPred": 7.063022083812824,
+     "mse": 1742.2714749350503,
+     "mae": 14.526743524783287,
+     "r2": 0.1364260463809066
+    }
+   },
+   "diffs": [
+    2.1364,
+    -0.4545,
+    3.5,
+    1.7727,
+    4.1364,
+    1.0455,
+    6.5455,
+    -0.7273,
+    -0.9545,
+    1.5909
+   ],
+   "deadline": {
+    "dispatches": 801,
+    "over": 0,
+    "share": 0,
+    "p95": 1.8811000000000604,
+    "max": 10.788699999999949,
+    "fail": false
+   },
+   "score": 1.85911,
+   "byBlock": {
+    "val-b00": 0.841,
+    "val-b01": 2.6364,
+    "val-b02": 2.591,
+    "val-b03": 2.9091,
+    "val-b04": 0.3182
+   }
+  },
+  {
+   "index": 6,
+   "config": {
+    "hidden": 32,
+    "rhoDepth": 2,
+    "lr": 0.0005545,
+    "weightDecay": 0.008334,
+    "yClip": 106.7,
+    "waitScale": 0.3428,
+    "seed": 6
+   },
+   "trained": true,
+   "failed": 0,
+   "model": {
+    "file": "research\\study1\\out\\m3tune\\M3_c06\\m3_model.json",
+    "hash": "92469e834981b70e",
+    "bestEpoch": 33,
+    "holdout": {
+     "rows": 8161,
+     "meanY": 8.122858670522465,
+     "meanPred": 7.025858404250016,
+     "mse": 487.7547580073092,
+     "mae": 11.108078684278595,
+     "r2": 0.1459515617787398
+    },
+    "holdoutUnclipped": {
+     "rows": 8161,
+     "meanY": 11.45472370377163,
+     "meanPred": 7.025858404250016,
+     "mse": 1722.2850912841845,
+     "mae": 14.43754118393569,
+     "r2": 0.14633249356564826
+    }
+   },
+   "diffs": [
+    0.5909,
+    0.3182,
+    1.7727,
+    1.4091,
+    3.3636,
+    0.0909,
+    4.8636,
+    -3.9091,
+    2.1364,
+    -2.0455
+   ],
+   "deadline": {
+    "dispatches": 789,
+    "over": 0,
+    "share": 0,
+    "p95": 1.8664399999998744,
+    "max": 11.35020000000003,
+    "fail": false
+   },
+   "score": 0.8590799999999998,
+   "byBlock": {
+    "val-b00": 0.4546,
+    "val-b01": 1.5909,
+    "val-b02": 1.7272,
+    "val-b03": 0.4772,
+    "val-b04": 0.0454
+   }
+  },
+  {
+   "index": 7,
+   "config": {
+    "hidden": 32,
+    "rhoDepth": 1,
+    "lr": 0.000864,
+    "weightDecay": 0.004207,
+    "yClip": 100.5,
+    "waitScale": 1.732,
+    "seed": 7
+   },
+   "trained": true,
+   "failed": 0,
+   "model": {
+    "file": "research\\study1\\out\\m3tune\\M3_c07\\m3_model.json",
+    "hash": "40f9cba4e6b442a9",
+    "bestEpoch": 29,
+    "holdout": {
+     "rows": 8161,
+     "meanY": 7.918239090094796,
+     "meanPred": 6.834770522318927,
+     "mse": 452.087826159626,
+     "mae": 10.849911361290438,
+     "r2": 0.15023575624523566
+    },
+    "holdoutUnclipped": {
+     "rows": 8161,
+     "meanY": 11.45472370377163,
+     "meanPred": 6.834770522318927,
+     "mse": 1761.914136237979,
+     "mae": 14.386395974967272,
+     "r2": 0.1266899685508983
+    }
+   },
+   "diffs": [
+    2.4545,
+    2.7727,
+    2.2273,
+    2.5909,
+    6.4545,
+    3.8636,
+    6.7273,
+    -1.9545,
+    -0.2273,
+    2.7727
+   ],
+   "deadline": {
+    "dispatches": 812,
+    "over": 0,
+    "share": 0,
+    "p95": 1.8931799999999839,
+    "max": 5.976999999999975,
+    "fail": false
+   },
+   "score": 2.7681700000000005,
+   "byBlock": {
+    "val-b00": 2.6136,
+    "val-b01": 2.4091,
+    "val-b02": 5.1591,
+    "val-b03": 2.3864,
+    "val-b04": 1.2727
+   }
+  },
+  {
+   "index": 8,
+   "config": {
+    "hidden": 128,
+    "rhoDepth": 1,
+    "lr": 0.0009695,
+    "weightDecay": 0.0006031,
+    "yClip": 443.4,
+    "waitScale": 0.8123,
+    "seed": 8
+   },
+   "trained": true,
+   "failed": 0,
+   "model": {
+    "file": "research\\study1\\out\\m3tune\\M3_c08\\m3_model.json",
+    "hash": "875dacd245567d5a",
+    "bestEpoch": 7,
+    "holdout": {
+     "rows": 8161,
+     "meanY": 11.249399592498774,
+     "meanPred": 10.852851391702943,
+     "mse": 1397.9736268188612,
+     "mae": 15.844189718184662,
+     "r2": 0.2172559567551341
+    },
+    "holdoutUnclipped": {
+     "rows": 8161,
+     "meanY": 11.45472370377163,
+     "meanPred": 10.852851391702943,
+     "mse": 1553.9966102905566,
+     "mae": 16.04951382945752,
+     "r2": 0.2297463306002221
+    }
+   },
+   "diffs": [
+    1.5455,
+    2.0909,
+    4.8636,
+    2.5909,
+    3.5,
+    1.2273,
+    7.0455,
+    -1.6364,
+    -2.9091,
+    1.7727
+   ],
+   "deadline": {
+    "dispatches": 806,
+    "over": 0,
+    "share": 0,
+    "p95": 14.161799999999971,
+    "max": 27.796700000000328,
+    "fail": false
+   },
+   "score": 2.0090899999999996,
+   "byBlock": {
+    "val-b00": 1.8182,
+    "val-b01": 3.7272,
+    "val-b02": 2.3636,
+    "val-b03": 2.7045,
+    "val-b04": -0.5682
+   }
+  },
+  {
+   "index": 9,
+   "config": {
+    "hidden": 32,
+    "rhoDepth": 3,
+    "lr": 0.002946,
+    "weightDecay": 0.000001731,
+    "yClip": 281,
+    "waitScale": 0.7203,
+    "seed": 9
+   },
+   "trained": true,
+   "failed": 0,
+   "model": {
+    "file": "research\\study1\\out\\m3tune\\M3_c09\\m3_model.json",
+    "hash": "5e0aa69c34ccd600",
+    "bestEpoch": 7,
+    "holdout": {
+     "rows": 8161,
+     "meanY": 10.668698725064756,
+     "meanPred": 8.377702027119952,
+     "mse": 1125.1288738139529,
+     "mae": 14.081620330207038,
+     "r2": 0.1934267576413895
+    },
+    "holdoutUnclipped": {
+     "rows": 8161,
+     "meanY": 11.45472370377163,
+     "meanPred": 8.377702027119952,
+     "mse": 1602.8505039120425,
+     "mae": 14.867645308913913,
+     "r2": 0.20553141881905668
+    }
+   },
+   "diffs": [
+    3.5909,
+    1.9545,
+    1.5,
+    1.9091,
+    1.9091,
+    3.2273,
+    6.8182,
+    -3.4091,
+    0.6364,
+    0.6818
+   ],
+   "deadline": {
+    "dispatches": 799,
+    "over": 0,
+    "share": 0,
+    "p95": 2.1846199999999714,
+    "max": 11.759299999999996,
+    "fail": false
+   },
+   "score": 1.88182,
+   "byBlock": {
+    "val-b00": 2.7727,
+    "val-b01": 1.7046,
+    "val-b02": 2.5682,
+    "val-b03": 1.7046,
+    "val-b04": 0.6591
+   }
+  },
+  {
+   "index": 10,
+   "config": {
+    "hidden": 32,
+    "rhoDepth": 2,
+    "lr": 0.002983,
+    "weightDecay": 0.002833,
+    "yClip": 2379,
+    "waitScale": 0.5024,
+    "seed": 10
+   },
+   "trained": true,
+   "failed": 0,
+   "model": {
+    "file": "research\\study1\\out\\m3tune\\M3_c10\\m3_model.json",
+    "hash": "acba6bc416e128d1",
+    "bestEpoch": 34,
+    "holdout": {
+     "rows": 8161,
+     "meanY": 11.45472370377163,
+     "meanPred": 8.003783044971556,
+     "mse": 1566.7440344850486,
+     "mae": 14.231819565086687,
+     "r2": 0.22342794470659588
+    },
+    "holdoutUnclipped": {
+     "rows": 8161,
+     "meanY": 11.45472370377163,
+     "meanPred": 8.003783044971556,
+     "mse": 1566.7440344850486,
+     "mae": 14.231819565086687,
+     "r2": 0.22342794470659588
+    }
+   },
+   "diffs": [
+    1.3636,
+    -0.0909,
+    2.9091,
+    1.9091,
+    5.5,
+    1.1364,
+    7.1818,
+    -2.9091,
+    -0.6818,
+    0.7727
+   ],
+   "deadline": {
+    "dispatches": 799,
+    "over": 0,
+    "share": 0,
+    "p95": 2.080390000000021,
+    "max": 4.6854000000000156,
+    "fail": false
+   },
+   "score": 1.7090900000000002,
+   "byBlock": {
+    "val-b00": 0.6363,
+    "val-b01": 2.4091,
+    "val-b02": 3.3182,
+    "val-b03": 2.1364,
+    "val-b04": 0.0455
+   }
+  },
+  {
+   "index": 11,
+   "config": {
+    "hidden": 16,
+    "rhoDepth": 1,
+    "lr": 0.0004099,
+    "weightDecay": 0.001553,
+    "yClip": 1836,
+    "waitScale": 1.623,
+    "seed": 11
+   },
+   "trained": true,
+   "failed": 0,
+   "model": {
+    "file": "research\\study1\\out\\m3tune\\M3_c11\\m3_model.json",
+    "hash": "df01612a91fa6911",
+    "bestEpoch": 10,
+    "holdout": {
+     "rows": 8161,
+     "meanY": 11.45472370377163,
+     "meanPred": 9.634768065536754,
+     "mse": 1573.0952445703167,
+     "mae": 16.097438807992337,
+     "r2": 0.2202799051028338
+    },
+    "holdoutUnclipped": {
+     "rows": 8161,
+     "meanY": 11.45472370377163,
+     "meanPred": 9.634768065536754,
+     "mse": 1573.0952445703167,
+     "mae": 16.097438807992337,
+     "r2": 0.2202799051028338
+    }
+   },
+   "diffs": [
+    1.3636,
+    2.1364,
+    3.9091,
+    2.3182,
+    4.7273,
+    3.7727,
+    6.9545,
+    1.2273,
+    -0.5,
+    -3.3636
+   ],
+   "deadline": {
+    "dispatches": 810,
+    "over": 0,
+    "share": 0,
+    "p95": 1.3941950000000127,
+    "max": 9.994599999999991,
+    "fail": false
+   },
+   "score": 2.2545500000000005,
+   "byBlock": {
+    "val-b00": 1.75,
+    "val-b01": 3.1136,
+    "val-b02": 4.25,
+    "val-b03": 4.0909,
+    "val-b04": -1.9318
+   }
+  },
+  {
+   "index": 12,
+   "config": {
+    "hidden": 16,
+    "rhoDepth": 2,
+    "lr": 0.0004081,
+    "weightDecay": 0.00006012,
+    "yClip": 872.3,
+    "waitScale": 1.281,
+    "seed": 12
+   },
+   "trained": true,
+   "failed": 0,
+   "model": {
+    "file": "research\\study1\\out\\m3tune\\M3_c12\\m3_model.json",
+    "hash": "a82040249ca12f3b",
+    "bestEpoch": 6,
+    "holdout": {
+     "rows": 8161,
+     "meanY": 11.45472370377163,
+     "meanPred": 11.467394189429346,
+     "mse": 1572.268641894297,
+     "mae": 17.665697383085984,
+     "r2": 0.2206896188307298
+    },
+    "holdoutUnclipped": {
+     "rows": 8161,
+     "meanY": 11.45472370377163,
+     "meanPred": 11.467394189429346,
+     "mse": 1572.268641894297,
+     "mae": 17.665697383085984,
+     "r2": 0.2206896188307298
+    }
+   },
+   "diffs": [
+    1.9545,
+    2.5455,
+    7.1818,
+    1.0909,
+    4.0455,
+    1.8182,
+    5.7273,
+    0.3182,
+    2,
+    -1.3182
+   ],
+   "deadline": {
+    "dispatches": 810,
+    "over": 0,
+    "share": 0,
+    "p95": 1.4798849999999446,
+    "max": 11.192000000000007,
+    "fail": false
+   },
+   "score": 2.5363700000000002,
+   "byBlock": {
+    "val-b00": 2.25,
+    "val-b01": 4.1364,
+    "val-b02": 2.9318,
+    "val-b03": 3.0227,
+    "val-b04": 0.3409
+   }
+  },
+  {
+   "index": 13,
+   "config": {
+    "hidden": 32,
+    "rhoDepth": 2,
+    "lr": 0.002298,
+    "weightDecay": 0.0009335,
+    "yClip": 302,
+    "waitScale": 0.263,
+    "seed": 13
+   },
+   "trained": true,
+   "failed": 0,
+   "model": {
+    "file": "research\\study1\\out\\m3tune\\M3_c13\\m3_model.json",
+    "hash": "6f4cb997fa688719",
+    "bestEpoch": 7,
+    "holdout": {
+     "rows": 8161,
+     "meanY": 10.781491247185269,
+     "meanPred": 8.899618588716942,
+     "mse": 1173.546813775921,
+     "mae": 14.647178085106013,
+     "r2": 0.19521852561456998
+    },
+    "holdoutUnclipped": {
+     "rows": 8161,
+     "meanY": 11.45472370377163,
+     "meanPred": 8.899618588716942,
+     "mse": 1610.13880532205,
+     "mae": 15.320410541692375,
+     "r2": 0.20191890070442564
+    }
+   },
+   "diffs": [
+    3.2727,
+    1.4091,
+    3.1364,
+    1.5455,
+    4.6364,
+    -0.3182,
+    5.6364,
+    1.7273,
+    2.5,
+    -0.2273
+   ],
+   "deadline": {
+    "dispatches": 806,
+    "over": 0,
+    "share": 0,
+    "p95": 1.7758000000000038,
+    "max": 8.846099999999979,
+    "fail": false
+   },
+   "score": 2.33183,
+   "byBlock": {
+    "val-b00": 2.3409,
+    "val-b01": 2.341,
+    "val-b02": 2.1591,
+    "val-b03": 3.6818,
+    "val-b04": 1.1363
+   }
+  },
+  {
+   "index": 14,
+   "config": {
+    "hidden": 32,
+    "rhoDepth": 3,
+    "lr": 0.002577,
+    "weightDecay": 0.00005865,
+    "yClip": 286.5,
+    "waitScale": 0.8373,
+    "seed": 14
+   },
+   "trained": true,
+   "failed": 0,
+   "model": {
+    "file": "research\\study1\\out\\m3tune\\M3_c14\\m3_model.json",
+    "hash": "94de3973f4f11e0c",
+    "bestEpoch": 11,
+    "holdout": {
+     "rows": 8161,
+     "meanY": 10.699914273360967,
+     "meanPred": 8.73481546770365,
+     "mse": 1118.4087708232078,
+     "mae": 14.30804501106614,
+     "r2": 0.20792378213902218
+    },
+    "holdoutUnclipped": {
+     "rows": 8161,
+     "meanY": 11.45472370377163,
+     "meanPred": 8.73481546770365,
+     "mse": 1566.5549155838496,
+     "mae": 15.062854441476802,
+     "r2": 0.223521683345816
+    }
+   },
+   "diffs": [
+    0.9091,
+    1,
+    2.4091,
+    0.3182,
+    3.2727,
+    -0.9545,
+    1.9545,
+    -0.9091,
+    0.8636,
+    0.7273
+   ],
+   "deadline": {
+    "dispatches": 788,
+    "over": 0,
+    "share": 0,
+    "p95": 2.0835050000000246,
+    "max": 7.638000000000034,
+    "fail": false
+   },
+   "score": 0.95909,
+   "byBlock": {
+    "val-b00": 0.9546,
+    "val-b01": 1.3637,
+    "val-b02": 1.1591,
+    "val-b03": 0.5227,
+    "val-b04": 0.7954
+   }
+  },
+  {
+   "index": 15,
+   "config": {
+    "hidden": 16,
+    "rhoDepth": 1,
+    "lr": 0.0005522,
+    "weightDecay": 0.0001196,
+    "yClip": 1553,
+    "waitScale": 0.6165,
+    "seed": 15
+   },
+   "trained": true,
+   "failed": 0,
+   "model": {
+    "file": "research\\study1\\out\\m3tune\\M3_c15\\m3_model.json",
+    "hash": "aaa01c63a819ff44",
+    "bestEpoch": 44,
+    "holdout": {
+     "rows": 8161,
+     "meanY": 11.45472370377163,
+     "meanPred": 9.152593654670854,
+     "mse": 1591.5298164494218,
+     "mae": 15.640879907357307,
+     "r2": 0.21114262865083455
+    },
+    "holdoutUnclipped": {
+     "rows": 8161,
+     "meanY": 11.45472370377163,
+     "meanPred": 9.152593654670854,
+     "mse": 1591.5298164494218,
+     "mae": 15.640879907357307,
+     "r2": 0.21114262865083455
+    }
+   },
+   "diffs": [
+    2.1364,
+    1.8182,
+    5.4091,
+    2.4545,
+    5.4091,
+    1.7727,
+    1.8182,
+    1.0909,
+    3.0455,
+    0
+   ],
+   "deadline": {
+    "dispatches": 806,
+    "over": 0,
+    "share": 0,
+    "p95": 1.3832750000000118,
+    "max": 10.143500000000017,
+    "fail": false
+   },
+   "score": 2.49546,
+   "byBlock": {
+    "val-b00": 1.9773,
+    "val-b01": 3.9318,
+    "val-b02": 3.5909,
+    "val-b03": 1.4546,
+    "val-b04": 1.5228
+   }
+  },
+  {
+   "index": 16,
+   "config": {
+    "hidden": 128,
+    "rhoDepth": 1,
+    "lr": 0.0006534,
+    "weightDecay": 0.00006514,
+    "yClip": 1674,
+    "waitScale": 0.3214,
+    "seed": 16
+   },
+   "trained": true,
+   "failed": 0,
+   "model": {
+    "file": "research\\study1\\out\\m3tune\\M3_c16\\m3_model.json",
+    "hash": "4a39a7eb61e42dbe",
+    "bestEpoch": 13,
+    "holdout": {
+     "rows": 8161,
+     "meanY": 11.45472370377163,
+     "meanPred": 8.056832672373881,
+     "mse": 1537.3915142339304,
+     "mae": 14.37742619987303,
+     "r2": 0.23797680940799815
+    },
+    "holdoutUnclipped": {
+     "rows": 8161,
+     "meanY": 11.45472370377163,
+     "meanPred": 8.056832672373881,
+     "mse": 1537.3915142339304,
+     "mae": 14.37742619987303,
+     "r2": 0.23797680940799815
+    }
+   },
+   "diffs": [
+    0.5909,
+    3.1364,
+    7.5455,
+    1.1364,
+    4.1364,
+    1.0455,
+    5.4091,
+    -4.2727,
+    -2.8182,
+    -1.6818
+   ],
+   "deadline": {
+    "dispatches": 802,
+    "over": 0,
+    "share": 0,
+    "p95": 13.789165000000066,
+    "max": 25.41359999999986,
+    "fail": false
+   },
+   "score": 1.4227499999999995,
+   "byBlock": {
+    "val-b00": 1.8637,
+    "val-b01": 4.3409,
+    "val-b02": 2.591,
+    "val-b03": 0.5682,
+    "val-b04": -2.25
+   }
+  },
+  {
+   "index": 17,
+   "config": {
+    "hidden": 32,
+    "rhoDepth": 3,
+    "lr": 0.002955,
+    "weightDecay": 0.00000104,
+    "yClip": 541.6,
+    "waitScale": 0.3998,
+    "seed": 17
+   },
+   "trained": true,
+   "failed": 0,
+   "model": {
+    "file": "research\\study1\\out\\m3tune\\M3_c17\\m3_model.json",
+    "hash": "0562061a320898d3",
+    "bestEpoch": 5,
+    "holdout": {
+     "rows": 8161,
+     "meanY": 11.357829939817533,
+     "meanPred": 10.557456294400692,
+     "mse": 1414.6914275467711,
+     "mae": 15.771601455134482,
+     "r2": 0.25093604626908417
+    },
+    "holdoutUnclipped": {
+     "rows": 8161,
+     "meanY": 11.45472370377163,
+     "meanPred": 10.557456294400692,
+     "mse": 1494.8165824818336,
+     "mae": 15.86849521908858,
+     "r2": 0.2590794921225802
+    }
+   },
+   "diffs": [
+    0.9545,
+    -0.0455,
+    3.6364,
+    1.9545,
+    5.9545,
+    4.9545,
+    4.0909,
+    1.2273,
+    0.1364,
+    -3.2273
+   ],
+   "deadline": {
+    "dispatches": 807,
+    "over": 0,
+    "share": 0,
+    "p95": 2.2477699999998535,
+    "max": 6.930399999999963,
+    "fail": false
+   },
+   "score": 1.96362,
+   "byBlock": {
+    "val-b00": 0.4545,
+    "val-b01": 2.7954,
+    "val-b02": 5.4545,
+    "val-b03": 2.6591,
+    "val-b04": -1.5454
+   }
+  },
+  {
+   "index": 18,
+   "config": {
+    "hidden": 64,
+    "rhoDepth": 2,
+    "lr": 0.0003584,
+    "weightDecay": 0.00004948,
+    "yClip": 61.37,
+    "waitScale": 0.3358,
+    "seed": 18
+   },
+   "trained": true,
+   "failed": 0,
+   "model": {
+    "file": "research\\study1\\out\\m3tune\\M3_c18\\m3_model.json",
+    "hash": "11e58c14348b55e4",
+    "bestEpoch": 13,
+    "holdout": {
+     "rows": 8161,
+     "meanY": 6.154128222131384,
+     "meanPred": 5.400517128820266,
+     "mse": 240.9057115224021,
+     "mae": 8.594329520027102,
+     "r2": 0.1310545917307594
+    },
+    "holdoutUnclipped": {
+     "rows": 8161,
+     "meanY": 11.45472370377163,
+     "meanPred": 5.400517128820266,
+     "mse": 1865.14375447012,
+     "mae": 13.894925001667348,
+     "r2": 0.07552319527255891
+    }
+   },
+   "diffs": [
+    1.2727,
+    1.7273,
+    7.7727,
+    1.3636,
+    3.2273,
+    4.2273,
+    6.1364,
+    -3.0909,
+    -0.8182,
+    -0.1364
+   ],
+   "deadline": {
+    "dispatches": 814,
+    "over": 0,
+    "share": 0,
+    "p95": 4.553840000000034,
+    "max": 9.442499999999995,
+    "fail": false
+   },
+   "score": 2.16818,
+   "byBlock": {
+    "val-b00": 1.5,
+    "val-b01": 4.5682,
+    "val-b02": 3.7273,
+    "val-b03": 1.5228,
+    "val-b04": -0.4773
+   }
+  },
+  {
+   "index": 19,
+   "config": {
+    "hidden": 64,
+    "rhoDepth": 3,
+    "lr": 0.001698,
+    "weightDecay": 0.001089,
+    "yClip": 99.02,
+    "waitScale": 0.677,
+    "seed": 19
+   },
+   "trained": true,
+   "failed": 0,
+   "model": {
+    "file": "research\\study1\\out\\m3tune\\M3_c19\\m3_model.json",
+    "hash": "9fa67abb6564f45b",
+    "bestEpoch": 10,
+    "holdout": {
+     "rows": 8161,
+     "meanY": 7.866801763407136,
+     "meanPred": 7.506610483605493,
+     "mse": 452.59279426475234,
+     "mae": 11.355216459503328,
+     "r2": 0.1339014269788419
+    },
+    "holdoutUnclipped": {
+     "rows": 8161,
+     "meanY": 11.45472370377163,
+     "meanPred": 7.506610483605493,
+     "mse": 1754.4859244096858,
+     "mae": 14.943138399867822,
+     "r2": 0.13037183463730617
+    }
+   },
+   "diffs": [
+    -0.0909,
+    2,
+    4.0455,
+    1.7273,
+    3.1364,
+    1.9545,
+    7.1818,
+    -0.7273,
+    -3.6818,
+    -1.9545
+   ],
+   "deadline": {
+    "dispatches": 793,
+    "over": 0,
+    "share": 0,
+    "p95": 5.278700000000026,
+    "max": 13.471299999999985,
+    "fail": false
+   },
+   "score": 1.3591,
+   "byBlock": {
+    "val-b00": 0.9546,
+    "val-b01": 2.8864,
+    "val-b02": 2.5454,
+    "val-b03": 3.2273,
+    "val-b04": -2.8182
+   }
+  },
+  {
+   "index": 20,
+   "config": {
+    "hidden": 32,
+    "rhoDepth": 1,
+    "lr": 0.0006008,
+    "weightDecay": 0.0009853,
+    "yClip": 208.1,
+    "waitScale": 2.871,
+    "seed": 20
+   },
+   "trained": true,
+   "failed": 0,
+   "model": {
+    "file": "research\\study1\\out\\m3tune\\M3_c20\\m3_model.json",
+    "hash": "72d56737f8ec8ce2",
+    "bestEpoch": 13,
+    "holdout": {
+     "rows": 8161,
+     "meanY": 10.045270136339667,
+     "meanPred": 10.528538077062732,
+     "mse": 921.0110805792549,
+     "mae": 15.109058514047767,
+     "r2": 0.16843744237696145
+    },
+    "holdoutUnclipped": {
+     "rows": 8161,
+     "meanY": 11.45472370377163,
+     "meanPred": 10.528538077062732,
+     "mse": 1646.6888237045137,
+     "mae": 16.51851208147973,
+     "r2": 0.18380252542452202
+    }
+   },
+   "diffs": [
+    1.1364,
+    -1.9091,
+    0.8182,
+    0.9091,
+    2.4545,
+    4.7273,
+    2.5455,
+    -1.6364,
+    -2.0455,
+    -0.3182
+   ],
+   "deadline": {
+    "dispatches": 786,
+    "over": 0,
+    "share": 0,
+    "p95": 1.8826499999998987,
+    "max": 5.3770000000000095,
+    "fail": false
+   },
+   "score": 0.6681799999999999,
+   "byBlock": {
+    "val-b00": -0.3863,
+    "val-b01": 0.8637,
+    "val-b02": 3.5909,
+    "val-b03": 0.4546,
+    "val-b04": -1.1819
+   }
+  },
+  {
+   "index": 21,
+   "config": {
+    "hidden": 128,
+    "rhoDepth": 2,
+    "lr": 0.002202,
+    "weightDecay": 0.000005116,
+    "yClip": 189.6,
+    "waitScale": 0.8647,
+    "seed": 21
+   },
+   "trained": true,
+   "failed": 0,
+   "model": {
+    "file": "research\\study1\\out\\m3tune\\M3_c21\\m3_model.json",
+    "hash": "a1422c3fe13e9bec",
+    "bestEpoch": 14,
+    "holdout": {
+     "rows": 8161,
+     "meanY": 9.817350893869682,
+     "meanPred": 8.915143144514568,
+     "mse": 851.0162314654193,
+     "mae": 13.66043031203999,
+     "r2": 0.16696318064770732
+    },
+    "holdoutUnclipped": {
+     "rows": 8161,
+     "meanY": 11.45472370377163,
+     "meanPred": 8.915143144514568,
+     "mse": 1652.4853639472456,
+     "mae": 15.29780312194194,
+     "r2": 0.18092941337123836
+    }
+   },
+   "diffs": [
+    2.5,
+    0.5,
+    6.5455,
+    2.3636,
+    2.5,
+    0.2727,
+    4,
+    -0.5909,
+    -0.5455,
+    1.2273
+   ],
+   "deadline": {
+    "dispatches": 799,
+    "over": 0,
+    "share": 0,
+    "p95": 14.800470000000038,
+    "max": 24.497799999999643,
+    "fail": false
+   },
+   "score": 1.8772699999999998,
+   "byBlock": {
+    "val-b00": 1.5,
+    "val-b01": 4.4545,
+    "val-b02": 1.3863,
+    "val-b03": 1.7046,
+    "val-b04": 0.3409
+   }
+  },
+  {
+   "index": 22,
+   "config": {
+    "hidden": 32,
+    "rhoDepth": 1,
+    "lr": 0.001005,
+    "weightDecay": 0.0002185,
+    "yClip": 576.9,
+    "waitScale": 0.7311,
+    "seed": 22
+   },
+   "trained": true,
+   "failed": 0,
+   "model": {
+    "file": "research\\study1\\out\\m3tune\\M3_c22\\m3_model.json",
+    "hash": "1740afab792d0f0d",
+    "bestEpoch": 4,
+    "holdout": {
+     "rows": 8161,
+     "meanY": 11.373998298826816,
+     "meanPred": 11.105636988569408,
+     "mse": 1460.3985522132102,
+     "mae": 16.71335254641675,
+     "r2": 0.2339036227169471
+    },
+    "holdoutUnclipped": {
+     "rows": 8161,
+     "meanY": 11.45472370377163,
+     "meanPred": 11.105636988569408,
+     "mse": 1533.4974341847737,
+     "mae": 16.794077951361565,
+     "r2": 0.2399069483973223
+    }
+   },
+   "diffs": [
+    0.6364,
+    -0.0909,
+    5.2727,
+    1.8636,
+    2.8182,
+    0.4545,
+    3.5909,
+    -2.5,
+    -3.5455,
+    0.7273
+   ],
+   "deadline": {
+    "dispatches": 790,
+    "over": 0,
+    "share": 0,
+    "p95": 1.9960349999999818,
+    "max": 13.653099999999995,
+    "fail": false
+   },
+   "score": 0.92272,
+   "byBlock": {
+    "val-b00": 0.2727,
+    "val-b01": 3.5682,
+    "val-b02": 1.6363,
+    "val-b03": 0.5454,
+    "val-b04": -1.4091
+   }
+  },
+  {
+   "index": 23,
+   "config": {
+    "hidden": 16,
+    "rhoDepth": 1,
+    "lr": 0.0003908,
+    "weightDecay": 0.001259,
+    "yClip": 1775,
+    "waitScale": 0.5383,
+    "seed": 23
+   },
+   "trained": true,
+   "failed": 0,
+   "model": {
+    "file": "research\\study1\\out\\m3tune\\M3_c23\\m3_model.json",
+    "hash": "378aaf631d4d308e",
+    "bestEpoch": 5,
+    "holdout": {
+     "rows": 8161,
+     "meanY": 11.45472370377163,
+     "meanPred": 11.51080553603374,
+     "mse": 1587.0823049654996,
+     "mae": 17.66734057831898,
+     "r2": 0.2133470813616729
+    },
+    "holdoutUnclipped": {
+     "rows": 8161,
+     "meanY": 11.45472370377163,
+     "meanPred": 11.51080553603374,
+     "mse": 1587.0823049654996,
+     "mae": 17.66734057831898,
+     "r2": 0.2133470813616729
+    }
+   },
+   "diffs": [
+    0,
+    -0.4091,
+    4.8182,
+    2.1818,
+    2.9545,
+    3.0455,
+    4.9545,
+    0,
+    2.9091,
+    -0.2273
+   ],
+   "deadline": {
+    "dispatches": 805,
+    "over": 0,
+    "share": 0,
+    "p95": 1.3576399999999011,
+    "max": 10.583500000000015,
+    "fail": false
+   },
+   "score": 2.02272,
+   "byBlock": {
+    "val-b00": -0.2046,
+    "val-b01": 3.5,
+    "val-b02": 3,
+    "val-b03": 2.4773,
+    "val-b04": 1.3409
+   }
+  }
+ ],
+ "selected": {
+  "index": 7,
+  "score": 2.7681700000000005,
+  "defaultsScore": 1.54091,
+  "sdOfScoresAcrossConfigs": 0.6002447435035339,
+  "positive": 24,
+  "of": 24,
+  "config": {
+   "hidden": 32,
+   "rhoDepth": 1,
+   "lr": 0.000864,
+   "weightDecay": 0.004207,
+   "yClip": 100.5,
+   "waitScale": 1.732,
+   "seed": 7
+  },
+  "model": {
+   "file": "research\\study1\\out\\m3tune\\M3_c07\\m3_model.json",
+   "hash": "40f9cba4e6b442a9",
+   "bestEpoch": 29,
+   "holdout": {
+    "rows": 8161,
+    "meanY": 7.918239090094796,
+    "meanPred": 6.834770522318927,
+    "mse": 452.087826159626,
+    "mae": 10.849911361290438,
+    "r2": 0.15023575624523566
+   },
+   "holdoutUnclipped": {
+    "rows": 8161,
+    "meanY": 11.45472370377163,
+    "meanPred": 6.834770522318927,
+    "mse": 1761.914136237979,
+    "mae": 14.386395974967272,
+    "r2": 0.1266899685508983
+   }
+  }
+ },
+ "manifests": {
+  "research\\study1\\out\\m3tune\\F0\\F0__normal__val__s14001.json": "794ea4fd045c69699bb3",
+  "research\\study1\\out\\m3tune\\F0\\F0__normal__val__s14002.json": "10839eebdbfddd17ae6e",
+  "research\\study1\\out\\m3tune\\F0\\F0__normal__val__s14003.json": "2155f598ab4875e4f4e8",
+  "research\\study1\\out\\m3tune\\F0\\F0__normal__val__s14004.json": "cbeab02ea6cca817904c",
+  "research\\study1\\out\\m3tune\\F0\\F0__normal__val__s14005.json": "57f1428786c37d334fb5",
+  "research\\study1\\out\\m3tune\\F0\\F0__normal__val__s14006.json": "46136103ed2ce77fe836",
+  "research\\study1\\out\\m3tune\\F0\\F0__normal__val__s14007.json": "3cd6a8a42caaa879baa1",
+  "research\\study1\\out\\m3tune\\F0\\F0__normal__val__s14008.json": "0eaf9b170c597c7d0ff4",
+  "research\\study1\\out\\m3tune\\F0\\F0__normal__val__s14009.json": "af22915f6ce4e498e516",
+  "research\\study1\\out\\m3tune\\F0\\F0__normal__val__s14010.json": "ff150293193ac6399331",
+  "research\\study1\\out\\m3tune\\M3_c00\\M3-L1__normal__val__s14001.json": "9675b8241a90e1d88432",
+  "research\\study1\\out\\m3tune\\M3_c00\\M3-L1__normal__val__s14002.json": "6e4afbd77e3ddc6cf95c",
+  "research\\study1\\out\\m3tune\\M3_c00\\M3-L1__normal__val__s14003.json": "ea0b70a256528fb44d74",
+  "research\\study1\\out\\m3tune\\M3_c00\\M3-L1__normal__val__s14004.json": "0128d5c6b30fd7f50c62",
+  "research\\study1\\out\\m3tune\\M3_c00\\M3-L1__normal__val__s14005.json": "22ada17b1859497c7144",
+  "research\\study1\\out\\m3tune\\M3_c00\\M3-L1__normal__val__s14006.json": "efb367391757d2a6bf97",
+  "research\\study1\\out\\m3tune\\M3_c00\\M3-L1__normal__val__s14007.json": "ea9d099de96d71fd1e23",
+  "research\\study1\\out\\m3tune\\M3_c00\\M3-L1__normal__val__s14008.json": "7ff36385645892175616",
+  "research\\study1\\out\\m3tune\\M3_c00\\M3-L1__normal__val__s14009.json": "9e534f86cb31da35590d",
+  "research\\study1\\out\\m3tune\\M3_c00\\M3-L1__normal__val__s14010.json": "c097ffd7eb4ee79b5820",
+  "research\\study1\\out\\m3tune\\M3_c01\\M3-L1__normal__val__s14001.json": "dc65dda6f8777853a8ac",
+  "research\\study1\\out\\m3tune\\M3_c01\\M3-L1__normal__val__s14002.json": "a61cd6fa04e3aad93d8b",
+  "research\\study1\\out\\m3tune\\M3_c01\\M3-L1__normal__val__s14003.json": "e831af2ec85ffc540b82",
+  "research\\study1\\out\\m3tune\\M3_c01\\M3-L1__normal__val__s14004.json": "bc1826fbabf600d70461",
+  "research\\study1\\out\\m3tune\\M3_c01\\M3-L1__normal__val__s14005.json": "27d90dd1414a153ee697",
+  "research\\study1\\out\\m3tune\\M3_c01\\M3-L1__normal__val__s14006.json": "d49ac2bdcfa0e6a14866",
+  "research\\study1\\out\\m3tune\\M3_c01\\M3-L1__normal__val__s14007.json": "d4ec07eeafc088daf849",
+  "research\\study1\\out\\m3tune\\M3_c01\\M3-L1__normal__val__s14008.json": "a7aae604c2d236474560",
+  "research\\study1\\out\\m3tune\\M3_c01\\M3-L1__normal__val__s14009.json": "79595435682200e8458b",
+  "research\\study1\\out\\m3tune\\M3_c01\\M3-L1__normal__val__s14010.json": "54fe23ade88df2ac48e4",
+  "research\\study1\\out\\m3tune\\M3_c02\\M3-L1__normal__val__s14001.json": "6618ef3de15d07dae135",
+  "research\\study1\\out\\m3tune\\M3_c02\\M3-L1__normal__val__s14002.json": "0d0fa6d8710ce706cd93",
+  "research\\study1\\out\\m3tune\\M3_c02\\M3-L1__normal__val__s14003.json": "83669ef64095c98b435b",
+  "research\\study1\\out\\m3tune\\M3_c02\\M3-L1__normal__val__s14004.json": "eea8acd741f2d245ebc2",
+  "research\\study1\\out\\m3tune\\M3_c02\\M3-L1__normal__val__s14005.json": "ac950fc349ce72a50d92",
+  "research\\study1\\out\\m3tune\\M3_c02\\M3-L1__normal__val__s14006.json": "72b016200ee1a447ac38",
+  "research\\study1\\out\\m3tune\\M3_c02\\M3-L1__normal__val__s14007.json": "6ee567d1987b07605e7a",
+  "research\\study1\\out\\m3tune\\M3_c02\\M3-L1__normal__val__s14008.json": "647ab1d4e474c175da12",
+  "research\\study1\\out\\m3tune\\M3_c02\\M3-L1__normal__val__s14009.json": "82bb61b1db6a5fbdec6e",
+  "research\\study1\\out\\m3tune\\M3_c02\\M3-L1__normal__val__s14010.json": "24fe17d5c8f4815cc684",
+  "research\\study1\\out\\m3tune\\M3_c03\\M3-L1__normal__val__s14001.json": "ecb62d61cbee2a61c42a",
+  "research\\study1\\out\\m3tune\\M3_c03\\M3-L1__normal__val__s14002.json": "5e64c7f68fb1e24261b1",
+  "research\\study1\\out\\m3tune\\M3_c03\\M3-L1__normal__val__s14003.json": "09cb9228394339916a11",
+  "research\\study1\\out\\m3tune\\M3_c03\\M3-L1__normal__val__s14004.json": "514d44171116fe7efbe6",
+  "research\\study1\\out\\m3tune\\M3_c03\\M3-L1__normal__val__s14005.json": "9d052cd7ac1a52bac51f",
+  "research\\study1\\out\\m3tune\\M3_c03\\M3-L1__normal__val__s14006.json": "0d7287c9795fc54407c0",
+  "research\\study1\\out\\m3tune\\M3_c03\\M3-L1__normal__val__s14007.json": "ec8c287d1e358a02f4f0",
+  "research\\study1\\out\\m3tune\\M3_c03\\M3-L1__normal__val__s14008.json": "22ef0981524e557776eb",
+  "research\\study1\\out\\m3tune\\M3_c03\\M3-L1__normal__val__s14009.json": "a193f6991f954b7e0555",
+  "research\\study1\\out\\m3tune\\M3_c03\\M3-L1__normal__val__s14010.json": "fb268f555b75fa60845a",
+  "research\\study1\\out\\m3tune\\M3_c04\\M3-L1__normal__val__s14001.json": "587845148b244267ae80",
+  "research\\study1\\out\\m3tune\\M3_c04\\M3-L1__normal__val__s14002.json": "345a84fb6a46e88c81ef",
+  "research\\study1\\out\\m3tune\\M3_c04\\M3-L1__normal__val__s14003.json": "74f7532d54cb3fbf5865",
+  "research\\study1\\out\\m3tune\\M3_c04\\M3-L1__normal__val__s14004.json": "d065a68ddfcd1e9b25a6",
+  "research\\study1\\out\\m3tune\\M3_c04\\M3-L1__normal__val__s14005.json": "9adba552e6269ccb6fc5",
+  "research\\study1\\out\\m3tune\\M3_c04\\M3-L1__normal__val__s14006.json": "31a72bb7b01b9b4d92a8",
+  "research\\study1\\out\\m3tune\\M3_c04\\M3-L1__normal__val__s14007.json": "97c07820d6e52ff382b8",
+  "research\\study1\\out\\m3tune\\M3_c04\\M3-L1__normal__val__s14008.json": "ae3bc45e6f3f321ec114",
+  "research\\study1\\out\\m3tune\\M3_c04\\M3-L1__normal__val__s14009.json": "cc1c43a04cc1b797a3e4",
+  "research\\study1\\out\\m3tune\\M3_c04\\M3-L1__normal__val__s14010.json": "9e929b5ddd38837db619",
+  "research\\study1\\out\\m3tune\\M3_c05\\M3-L1__normal__val__s14001.json": "ebcf5df0ff6bd49fc2d4",
+  "research\\study1\\out\\m3tune\\M3_c05\\M3-L1__normal__val__s14002.json": "b6022ad261fd58443efc",
+  "research\\study1\\out\\m3tune\\M3_c05\\M3-L1__normal__val__s14003.json": "8881ba6acf9b17fe7f0c",
+  "research\\study1\\out\\m3tune\\M3_c05\\M3-L1__normal__val__s14004.json": "335ffd21890831b2f44e",
+  "research\\study1\\out\\m3tune\\M3_c05\\M3-L1__normal__val__s14005.json": "b9c218c0e4650d70db26",
+  "research\\study1\\out\\m3tune\\M3_c05\\M3-L1__normal__val__s14006.json": "c30a1a12dfe5bf17d498",
+  "research\\study1\\out\\m3tune\\M3_c05\\M3-L1__normal__val__s14007.json": "1650185b3f286b261c83",
+  "research\\study1\\out\\m3tune\\M3_c05\\M3-L1__normal__val__s14008.json": "17356bfdc3327df51d82",
+  "research\\study1\\out\\m3tune\\M3_c05\\M3-L1__normal__val__s14009.json": "c8437994096b27f8eca3",
+  "research\\study1\\out\\m3tune\\M3_c05\\M3-L1__normal__val__s14010.json": "ec42e7e3228afa191738",
+  "research\\study1\\out\\m3tune\\M3_c06\\M3-L1__normal__val__s14001.json": "fc7846bcb3fa84e78a28",
+  "research\\study1\\out\\m3tune\\M3_c06\\M3-L1__normal__val__s14002.json": "a9ed7b15d1a7fecd2105",
+  "research\\study1\\out\\m3tune\\M3_c06\\M3-L1__normal__val__s14003.json": "9c0d21d370e2fca729fd",
+  "research\\study1\\out\\m3tune\\M3_c06\\M3-L1__normal__val__s14004.json": "06a93201866578a6d770",
+  "research\\study1\\out\\m3tune\\M3_c06\\M3-L1__normal__val__s14005.json": "51629bfe1e689fbf07ec",
+  "research\\study1\\out\\m3tune\\M3_c06\\M3-L1__normal__val__s14006.json": "05b16382df1fb53dbc6e",
+  "research\\study1\\out\\m3tune\\M3_c06\\M3-L1__normal__val__s14007.json": "9ddf54ae3796e48babb9",
+  "research\\study1\\out\\m3tune\\M3_c06\\M3-L1__normal__val__s14008.json": "cb9089347e57b82b13e0",
+  "research\\study1\\out\\m3tune\\M3_c06\\M3-L1__normal__val__s14009.json": "a763c3f75b7907d18e79",
+  "research\\study1\\out\\m3tune\\M3_c06\\M3-L1__normal__val__s14010.json": "56069b1c5325fe52db59",
+  "research\\study1\\out\\m3tune\\M3_c07\\M3-L1__normal__val__s14001.json": "4d74702a05feb4a07259",
+  "research\\study1\\out\\m3tune\\M3_c07\\M3-L1__normal__val__s14002.json": "3b00202a5ad55b447336",
+  "research\\study1\\out\\m3tune\\M3_c07\\M3-L1__normal__val__s14003.json": "764f624b806b1b8c598b",
+  "research\\study1\\out\\m3tune\\M3_c07\\M3-L1__normal__val__s14004.json": "6d3afc39b09ae819ee20",
+  "research\\study1\\out\\m3tune\\M3_c07\\M3-L1__normal__val__s14005.json": "ec3921ec3c20f2cfc22e",
+  "research\\study1\\out\\m3tune\\M3_c07\\M3-L1__normal__val__s14006.json": "2fe751e8a574df8fbe43",
+  "research\\study1\\out\\m3tune\\M3_c07\\M3-L1__normal__val__s14007.json": "399b43ad69417818aa4c",
+  "research\\study1\\out\\m3tune\\M3_c07\\M3-L1__normal__val__s14008.json": "15f767b0aae179afbda4",
+  "research\\study1\\out\\m3tune\\M3_c07\\M3-L1__normal__val__s14009.json": "a58d5a4658c81dbf08e2",
+  "research\\study1\\out\\m3tune\\M3_c07\\M3-L1__normal__val__s14010.json": "c608974d7d7e06d6aaa0",
+  "research\\study1\\out\\m3tune\\M3_c08\\M3-L1__normal__val__s14001.json": "aaa258c5e0b4d2099a66",
+  "research\\study1\\out\\m3tune\\M3_c08\\M3-L1__normal__val__s14002.json": "ac5a0239e006051189e2",
+  "research\\study1\\out\\m3tune\\M3_c08\\M3-L1__normal__val__s14003.json": "14aeba974ddefff850a8",
+  "research\\study1\\out\\m3tune\\M3_c08\\M3-L1__normal__val__s14004.json": "12d9720007532a5dd8f6",
+  "research\\study1\\out\\m3tune\\M3_c08\\M3-L1__normal__val__s14005.json": "72f44c6d15af3af03f48",
+  "research\\study1\\out\\m3tune\\M3_c08\\M3-L1__normal__val__s14006.json": "5230786e67164707b851",
+  "research\\study1\\out\\m3tune\\M3_c08\\M3-L1__normal__val__s14007.json": "371d9b862905ba4b056b",
+  "research\\study1\\out\\m3tune\\M3_c08\\M3-L1__normal__val__s14008.json": "34a2f1c1d968311a9a84",
+  "research\\study1\\out\\m3tune\\M3_c08\\M3-L1__normal__val__s14009.json": "95373b4649170e95b784",
+  "research\\study1\\out\\m3tune\\M3_c08\\M3-L1__normal__val__s14010.json": "b0eb7abcc15a8df57860",
+  "research\\study1\\out\\m3tune\\M3_c09\\M3-L1__normal__val__s14001.json": "8b76196905927b7cea62",
+  "research\\study1\\out\\m3tune\\M3_c09\\M3-L1__normal__val__s14002.json": "d8bf22cf490bdced8867",
+  "research\\study1\\out\\m3tune\\M3_c09\\M3-L1__normal__val__s14003.json": "3854d2353363d16c17fe",
+  "research\\study1\\out\\m3tune\\M3_c09\\M3-L1__normal__val__s14004.json": "b848998dc894f1c361aa",
+  "research\\study1\\out\\m3tune\\M3_c09\\M3-L1__normal__val__s14005.json": "bda4cf07cc5d96b9a45c",
+  "research\\study1\\out\\m3tune\\M3_c09\\M3-L1__normal__val__s14006.json": "582cb8f1f2cdcdfd8b0d",
+  "research\\study1\\out\\m3tune\\M3_c09\\M3-L1__normal__val__s14007.json": "a2fa2165d20e1cf8df7f",
+  "research\\study1\\out\\m3tune\\M3_c09\\M3-L1__normal__val__s14008.json": "39fc09c0a0b3c28c0ed2",
+  "research\\study1\\out\\m3tune\\M3_c09\\M3-L1__normal__val__s14009.json": "72d536d386990662e98e",
+  "research\\study1\\out\\m3tune\\M3_c09\\M3-L1__normal__val__s14010.json": "6672a0c90c366915d4db",
+  "research\\study1\\out\\m3tune\\M3_c10\\M3-L1__normal__val__s14001.json": "f3d6b3322400d126f9dd",
+  "research\\study1\\out\\m3tune\\M3_c10\\M3-L1__normal__val__s14002.json": "6dbab655f3178a30dfd7",
+  "research\\study1\\out\\m3tune\\M3_c10\\M3-L1__normal__val__s14003.json": "235220915d72160153d4",
+  "research\\study1\\out\\m3tune\\M3_c10\\M3-L1__normal__val__s14004.json": "d39c1315ef50127b872e",
+  "research\\study1\\out\\m3tune\\M3_c10\\M3-L1__normal__val__s14005.json": "e38b64d354b78d43e43d",
+  "research\\study1\\out\\m3tune\\M3_c10\\M3-L1__normal__val__s14006.json": "602eafe6f0747581b40a",
+  "research\\study1\\out\\m3tune\\M3_c10\\M3-L1__normal__val__s14007.json": "99c1914f8316353d8795",
+  "research\\study1\\out\\m3tune\\M3_c10\\M3-L1__normal__val__s14008.json": "b2f76a062357b68ab5c1",
+  "research\\study1\\out\\m3tune\\M3_c10\\M3-L1__normal__val__s14009.json": "7906cb0a90d7f6c0bda0",
+  "research\\study1\\out\\m3tune\\M3_c10\\M3-L1__normal__val__s14010.json": "794b3e625f583ce82f40",
+  "research\\study1\\out\\m3tune\\M3_c11\\M3-L1__normal__val__s14001.json": "fc4554183ed33d23f248",
+  "research\\study1\\out\\m3tune\\M3_c11\\M3-L1__normal__val__s14002.json": "91148e672c1136c59355",
+  "research\\study1\\out\\m3tune\\M3_c11\\M3-L1__normal__val__s14003.json": "2aaa0438f8a5e6d5a45d",
+  "research\\study1\\out\\m3tune\\M3_c11\\M3-L1__normal__val__s14004.json": "e89ac60cfd96165a9936",
+  "research\\study1\\out\\m3tune\\M3_c11\\M3-L1__normal__val__s14005.json": "b9141d2df7d445d77e19",
+  "research\\study1\\out\\m3tune\\M3_c11\\M3-L1__normal__val__s14006.json": "463a8ecc9a7bdb865c68",
+  "research\\study1\\out\\m3tune\\M3_c11\\M3-L1__normal__val__s14007.json": "97d90e5b19f87256998f",
+  "research\\study1\\out\\m3tune\\M3_c11\\M3-L1__normal__val__s14008.json": "358e2c06b89082ccaf31",
+  "research\\study1\\out\\m3tune\\M3_c11\\M3-L1__normal__val__s14009.json": "7477a5cb70e2f6fa3e05",
+  "research\\study1\\out\\m3tune\\M3_c11\\M3-L1__normal__val__s14010.json": "581d6c0b3d32c0b52782",
+  "research\\study1\\out\\m3tune\\M3_c12\\M3-L1__normal__val__s14001.json": "78270547c780079f1ac7",
+  "research\\study1\\out\\m3tune\\M3_c12\\M3-L1__normal__val__s14002.json": "a027b5fafa4aa3300032",
+  "research\\study1\\out\\m3tune\\M3_c12\\M3-L1__normal__val__s14003.json": "ea918417aa1f8591bf84",
+  "research\\study1\\out\\m3tune\\M3_c12\\M3-L1__normal__val__s14004.json": "e2be389a95852cd4fb82",
+  "research\\study1\\out\\m3tune\\M3_c12\\M3-L1__normal__val__s14005.json": "8d2599c91794b8bb285f",
+  "research\\study1\\out\\m3tune\\M3_c12\\M3-L1__normal__val__s14006.json": "9d2748927f0b850107df",
+  "research\\study1\\out\\m3tune\\M3_c12\\M3-L1__normal__val__s14007.json": "abbd490c77bafd713ba4",
+  "research\\study1\\out\\m3tune\\M3_c12\\M3-L1__normal__val__s14008.json": "32e43fe142a89a299f96",
+  "research\\study1\\out\\m3tune\\M3_c12\\M3-L1__normal__val__s14009.json": "acb4bc993cd94a6d7301",
+  "research\\study1\\out\\m3tune\\M3_c12\\M3-L1__normal__val__s14010.json": "49bca4a43257fbde1b33",
+  "research\\study1\\out\\m3tune\\M3_c13\\M3-L1__normal__val__s14001.json": "2d3685e248a86176e200",
+  "research\\study1\\out\\m3tune\\M3_c13\\M3-L1__normal__val__s14002.json": "9a5864752c1a4e3437a4",
+  "research\\study1\\out\\m3tune\\M3_c13\\M3-L1__normal__val__s14003.json": "4de8e9ab6c328253d5a4",
+  "research\\study1\\out\\m3tune\\M3_c13\\M3-L1__normal__val__s14004.json": "8717d002afc68e3c9bab",
+  "research\\study1\\out\\m3tune\\M3_c13\\M3-L1__normal__val__s14005.json": "c9decfa9f1bc1cb9abd5",
+  "research\\study1\\out\\m3tune\\M3_c13\\M3-L1__normal__val__s14006.json": "cba1c3be28b349cb1870",
+  "research\\study1\\out\\m3tune\\M3_c13\\M3-L1__normal__val__s14007.json": "64988b154f7ba8801cdc",
+  "research\\study1\\out\\m3tune\\M3_c13\\M3-L1__normal__val__s14008.json": "73dc17b9e66c3c7e78b5",
+  "research\\study1\\out\\m3tune\\M3_c13\\M3-L1__normal__val__s14009.json": "c6a3672d70bb8744a474",
+  "research\\study1\\out\\m3tune\\M3_c13\\M3-L1__normal__val__s14010.json": "39963035bb0c6f0ef646",
+  "research\\study1\\out\\m3tune\\M3_c14\\M3-L1__normal__val__s14001.json": "75ed09f1743758bb5f75",
+  "research\\study1\\out\\m3tune\\M3_c14\\M3-L1__normal__val__s14002.json": "e39d6d1cfc9fa75912d7",
+  "research\\study1\\out\\m3tune\\M3_c14\\M3-L1__normal__val__s14003.json": "ddfed00eaea37a989c5e",
+  "research\\study1\\out\\m3tune\\M3_c14\\M3-L1__normal__val__s14004.json": "215268e5fe17b676c2bc",
+  "research\\study1\\out\\m3tune\\M3_c14\\M3-L1__normal__val__s14005.json": "793452122803f9c2a7c4",
+  "research\\study1\\out\\m3tune\\M3_c14\\M3-L1__normal__val__s14006.json": "3736c58e1f35cc0c4cda",
+  "research\\study1\\out\\m3tune\\M3_c14\\M3-L1__normal__val__s14007.json": "9cd5bab1b8f563f5feaa",
+  "research\\study1\\out\\m3tune\\M3_c14\\M3-L1__normal__val__s14008.json": "dbfbcfdf789f9c89c487",
+  "research\\study1\\out\\m3tune\\M3_c14\\M3-L1__normal__val__s14009.json": "54ceb0712e8f2f8d6511",
+  "research\\study1\\out\\m3tune\\M3_c14\\M3-L1__normal__val__s14010.json": "04825c25ddc5bfdbebf4",
+  "research\\study1\\out\\m3tune\\M3_c15\\M3-L1__normal__val__s14001.json": "eeb9bb6741ffe6a04831",
+  "research\\study1\\out\\m3tune\\M3_c15\\M3-L1__normal__val__s14002.json": "5200656eaf8426fbdf46",
+  "research\\study1\\out\\m3tune\\M3_c15\\M3-L1__normal__val__s14003.json": "2c37489205aaf2590c03",
+  "research\\study1\\out\\m3tune\\M3_c15\\M3-L1__normal__val__s14004.json": "d1039efe4dabdb4a9493",
+  "research\\study1\\out\\m3tune\\M3_c15\\M3-L1__normal__val__s14005.json": "47f0a95e1baa381dd5f9",
+  "research\\study1\\out\\m3tune\\M3_c15\\M3-L1__normal__val__s14006.json": "7042356f2e08cad9734a",
+  "research\\study1\\out\\m3tune\\M3_c15\\M3-L1__normal__val__s14007.json": "23a97d84ded0dcc4e820",
+  "research\\study1\\out\\m3tune\\M3_c15\\M3-L1__normal__val__s14008.json": "940b1aec14ec78b9af19",
+  "research\\study1\\out\\m3tune\\M3_c15\\M3-L1__normal__val__s14009.json": "3e87d6994d0da20b5608",
+  "research\\study1\\out\\m3tune\\M3_c15\\M3-L1__normal__val__s14010.json": "369449d9cdc758bdb3c6",
+  "research\\study1\\out\\m3tune\\M3_c16\\M3-L1__normal__val__s14001.json": "0bda9921411074e44811",
+  "research\\study1\\out\\m3tune\\M3_c16\\M3-L1__normal__val__s14002.json": "64e40169de14579acfd7",
+  "research\\study1\\out\\m3tune\\M3_c16\\M3-L1__normal__val__s14003.json": "eb047fea906b9a0078d1",
+  "research\\study1\\out\\m3tune\\M3_c16\\M3-L1__normal__val__s14004.json": "a4230cd7bdf38128194e",
+  "research\\study1\\out\\m3tune\\M3_c16\\M3-L1__normal__val__s14005.json": "b4c87e6c7380c93b3109",
+  "research\\study1\\out\\m3tune\\M3_c16\\M3-L1__normal__val__s14006.json": "3907d21983a63ddb078f",
+  "research\\study1\\out\\m3tune\\M3_c16\\M3-L1__normal__val__s14007.json": "f30bd77daa537fd4cd20",
+  "research\\study1\\out\\m3tune\\M3_c16\\M3-L1__normal__val__s14008.json": "dd8309c0a2596cfd3680",
+  "research\\study1\\out\\m3tune\\M3_c16\\M3-L1__normal__val__s14009.json": "b62636902b15bdc6247c",
+  "research\\study1\\out\\m3tune\\M3_c16\\M3-L1__normal__val__s14010.json": "17c674bd5fefe40cebe7",
+  "research\\study1\\out\\m3tune\\M3_c17\\M3-L1__normal__val__s14001.json": "7b17efdaa1ce8d94d339",
+  "research\\study1\\out\\m3tune\\M3_c17\\M3-L1__normal__val__s14002.json": "3ac727d747e0a70abed9",
+  "research\\study1\\out\\m3tune\\M3_c17\\M3-L1__normal__val__s14003.json": "274ffa001a840f42daa5",
+  "research\\study1\\out\\m3tune\\M3_c17\\M3-L1__normal__val__s14004.json": "4fbcb7cd11014ac95ae5",
+  "research\\study1\\out\\m3tune\\M3_c17\\M3-L1__normal__val__s14005.json": "a1837bb1613d846081c1",
+  "research\\study1\\out\\m3tune\\M3_c17\\M3-L1__normal__val__s14006.json": "6e9944ae83a8c1dc7cb4",
+  "research\\study1\\out\\m3tune\\M3_c17\\M3-L1__normal__val__s14007.json": "d614fea11c7751f95f7e",
+  "research\\study1\\out\\m3tune\\M3_c17\\M3-L1__normal__val__s14008.json": "384cdff30316da014781",
+  "research\\study1\\out\\m3tune\\M3_c17\\M3-L1__normal__val__s14009.json": "f8d5066a1f8d249231c0",
+  "research\\study1\\out\\m3tune\\M3_c17\\M3-L1__normal__val__s14010.json": "e2e96239ab411a6ec691",
+  "research\\study1\\out\\m3tune\\M3_c18\\M3-L1__normal__val__s14001.json": "767e3f758275cf38bfd0",
+  "research\\study1\\out\\m3tune\\M3_c18\\M3-L1__normal__val__s14002.json": "1c9536eac6597864689e",
+  "research\\study1\\out\\m3tune\\M3_c18\\M3-L1__normal__val__s14003.json": "6e56e8c4450f140fbeb7",
+  "research\\study1\\out\\m3tune\\M3_c18\\M3-L1__normal__val__s14004.json": "4fc3787e85ab5034ec75",
+  "research\\study1\\out\\m3tune\\M3_c18\\M3-L1__normal__val__s14005.json": "fdf1587e6b84c6253182",
+  "research\\study1\\out\\m3tune\\M3_c18\\M3-L1__normal__val__s14006.json": "5c75e25d3ac76cf4e688",
+  "research\\study1\\out\\m3tune\\M3_c18\\M3-L1__normal__val__s14007.json": "27ad2407a93483b3e566",
+  "research\\study1\\out\\m3tune\\M3_c18\\M3-L1__normal__val__s14008.json": "d8327dbf973bce6a1302",
+  "research\\study1\\out\\m3tune\\M3_c18\\M3-L1__normal__val__s14009.json": "f47795154f3dcdfd445e",
+  "research\\study1\\out\\m3tune\\M3_c18\\M3-L1__normal__val__s14010.json": "bf7eec1191f537af8525",
+  "research\\study1\\out\\m3tune\\M3_c19\\M3-L1__normal__val__s14001.json": "4fc5bec5afea98255e32",
+  "research\\study1\\out\\m3tune\\M3_c19\\M3-L1__normal__val__s14002.json": "ad46c73a53cb609680f3",
+  "research\\study1\\out\\m3tune\\M3_c19\\M3-L1__normal__val__s14003.json": "6f8ed84689e9efe87cfd",
+  "research\\study1\\out\\m3tune\\M3_c19\\M3-L1__normal__val__s14004.json": "a1a3fc535fb1ac720fd4",
+  "research\\study1\\out\\m3tune\\M3_c19\\M3-L1__normal__val__s14005.json": "ca99a09b98e175b1e4b0",
+  "research\\study1\\out\\m3tune\\M3_c19\\M3-L1__normal__val__s14006.json": "6b1ec2ba5b4115099359",
+  "research\\study1\\out\\m3tune\\M3_c19\\M3-L1__normal__val__s14007.json": "a378e5c2a0672283c465",
+  "research\\study1\\out\\m3tune\\M3_c19\\M3-L1__normal__val__s14008.json": "6d0728fc674b40ffd533",
+  "research\\study1\\out\\m3tune\\M3_c19\\M3-L1__normal__val__s14009.json": "85ef337cad0ab5b21316",
+  "research\\study1\\out\\m3tune\\M3_c19\\M3-L1__normal__val__s14010.json": "6ce7df7348dd8d84e30f",
+  "research\\study1\\out\\m3tune\\M3_c20\\M3-L1__normal__val__s14001.json": "d1918f2ce14a59fded64",
+  "research\\study1\\out\\m3tune\\M3_c20\\M3-L1__normal__val__s14002.json": "a016e1d48aa64b08b0f0",
+  "research\\study1\\out\\m3tune\\M3_c20\\M3-L1__normal__val__s14003.json": "8f478a4838b6aebaa892",
+  "research\\study1\\out\\m3tune\\M3_c20\\M3-L1__normal__val__s14004.json": "2d59ba1e86a0e9784fe6",
+  "research\\study1\\out\\m3tune\\M3_c20\\M3-L1__normal__val__s14005.json": "eec1343c352e1843c1a5",
+  "research\\study1\\out\\m3tune\\M3_c20\\M3-L1__normal__val__s14006.json": "6762fdec407bc1448cd9",
+  "research\\study1\\out\\m3tune\\M3_c20\\M3-L1__normal__val__s14007.json": "3a4d14e609204f7c077d",
+  "research\\study1\\out\\m3tune\\M3_c20\\M3-L1__normal__val__s14008.json": "7072dcc57bc262c91efd",
+  "research\\study1\\out\\m3tune\\M3_c20\\M3-L1__normal__val__s14009.json": "816081edeb8a029e54bf",
+  "research\\study1\\out\\m3tune\\M3_c20\\M3-L1__normal__val__s14010.json": "a9cb89df0e22557ccff4",
+  "research\\study1\\out\\m3tune\\M3_c21\\M3-L1__normal__val__s14001.json": "cb0f9251b399676be98a",
+  "research\\study1\\out\\m3tune\\M3_c21\\M3-L1__normal__val__s14002.json": "4abd58e32a38d0c8e7f2",
+  "research\\study1\\out\\m3tune\\M3_c21\\M3-L1__normal__val__s14003.json": "acf5512586e91a257651",
+  "research\\study1\\out\\m3tune\\M3_c21\\M3-L1__normal__val__s14004.json": "4cc586e1d6c9f395aed6",
+  "research\\study1\\out\\m3tune\\M3_c21\\M3-L1__normal__val__s14005.json": "919e262f817f6913d6ce",
+  "research\\study1\\out\\m3tune\\M3_c21\\M3-L1__normal__val__s14006.json": "4ecb78a37cbebc865bbb",
+  "research\\study1\\out\\m3tune\\M3_c21\\M3-L1__normal__val__s14007.json": "bf2b82987b0deac50226",
+  "research\\study1\\out\\m3tune\\M3_c21\\M3-L1__normal__val__s14008.json": "23cacc908ce20e517487",
+  "research\\study1\\out\\m3tune\\M3_c21\\M3-L1__normal__val__s14009.json": "568b18da62e93ccbd575",
+  "research\\study1\\out\\m3tune\\M3_c21\\M3-L1__normal__val__s14010.json": "fb9f608e9eb8a2ca94c8",
+  "research\\study1\\out\\m3tune\\M3_c22\\M3-L1__normal__val__s14001.json": "cf49a3fd9732afb290b9",
+  "research\\study1\\out\\m3tune\\M3_c22\\M3-L1__normal__val__s14002.json": "df89c26412b0174423dc",
+  "research\\study1\\out\\m3tune\\M3_c22\\M3-L1__normal__val__s14003.json": "c1aee356a5808f9fa89b",
+  "research\\study1\\out\\m3tune\\M3_c22\\M3-L1__normal__val__s14004.json": "3876f0af583cfc82e90e",
+  "research\\study1\\out\\m3tune\\M3_c22\\M3-L1__normal__val__s14005.json": "2923491290c91cbb425f",
+  "research\\study1\\out\\m3tune\\M3_c22\\M3-L1__normal__val__s14006.json": "fb74a5c640fd0b12dd77",
+  "research\\study1\\out\\m3tune\\M3_c22\\M3-L1__normal__val__s14007.json": "5d8664851e64bb466193",
+  "research\\study1\\out\\m3tune\\M3_c22\\M3-L1__normal__val__s14008.json": "5ff10926c3e081aa33f7",
+  "research\\study1\\out\\m3tune\\M3_c22\\M3-L1__normal__val__s14009.json": "ecfb87f4eba8005cf220",
+  "research\\study1\\out\\m3tune\\M3_c22\\M3-L1__normal__val__s14010.json": "6fd6f90491c4eebb5d87",
+  "research\\study1\\out\\m3tune\\M3_c23\\M3-L1__normal__val__s14001.json": "fe8851ee5e0b1ce3e2a8",
+  "research\\study1\\out\\m3tune\\M3_c23\\M3-L1__normal__val__s14002.json": "d21f2744195dc0b5209d",
+  "research\\study1\\out\\m3tune\\M3_c23\\M3-L1__normal__val__s14003.json": "ad56757c0dca4fbdbb74",
+  "research\\study1\\out\\m3tune\\M3_c23\\M3-L1__normal__val__s14004.json": "eb0dc2137ccaa6c098e0",
+  "research\\study1\\out\\m3tune\\M3_c23\\M3-L1__normal__val__s14005.json": "e1ac97a8844fdde04e75",
+  "research\\study1\\out\\m3tune\\M3_c23\\M3-L1__normal__val__s14006.json": "acf68ecdfe830bded1d3",
+  "research\\study1\\out\\m3tune\\M3_c23\\M3-L1__normal__val__s14007.json": "b59bdb84bab9033e6902",
+  "research\\study1\\out\\m3tune\\M3_c23\\M3-L1__normal__val__s14008.json": "ce20a8d48614c887bb54",
+  "research\\study1\\out\\m3tune\\M3_c23\\M3-L1__normal__val__s14009.json": "2f3b28f24acddd649016",
+  "research\\study1\\out\\m3tune\\M3_c23\\M3-L1__normal__val__s14010.json": "31efd21ce4df64829abc"
+ },
+ "wallSec": 596
+}

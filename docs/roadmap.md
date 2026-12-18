@@ -20,7 +20,7 @@ Steps are written as invariants, not features: a step is done when its exit test
 | Time and demand | low | real wave timestamps ignored; no shifts; carrier timetable is an internal fixed interval |
 | Physical hand-offs by people and equipment | low | packers, receiver, shipper are timers; forklifts fixed at 2 and absent from unloading and loading |
 | Experiment hygiene | medium to high | named rng streams per subsystem and entity, event-keyed draws, stock seed separate from run seed; constants not yet moved to `parameters.js` |
-| Decision points and study harness | medium to high | dispatch seam, shared cost engine, rule and projection predictors, validated fork oracle, balanced tape blocks, provenance manifests, frozen analysis plan (`docs/study1/experiment-design.md` 10a); environment check on the final simulator: 234 verified records, no failed run (`research/study1/env_check_summary.json`). Not built: learned arm M3. The answers to the Codex pilot review have not been re-reviewed |
+| Decision points and study harness | medium to high | dispatch seam, shared cost engine, rule and projection predictors, validated fork oracle, balanced tape blocks, provenance manifests, frozen analysis plan (`docs/study1/experiment-design.md` 10a); learned arm M3 built and tuned under the equal budget (`docs/study1/m3.md`); development pilot on the final code with M3, 780 verified records, no failed run (`docs/study1/review-2026-12-18.md`). Before the test: owner decisions on gate 2, the passing sensitivity, the estimand and the negative control; a confirmatory runner; an independent review |
 
 ## Steps
 
