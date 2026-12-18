@@ -223,7 +223,7 @@ Full module map: [`docs/architecture.md`](docs/architecture.md). Movement rules:
 
 ## Research: study 1
 
-Congestion-aware routing decided once at dispatch: when a picker is sent out, choose the pick route using what the WMS knows about the routes already issued, and never change it afterwards. Arms: F0 (shortest route), M1 (rule predictor), M2 (projection predictor); a learned arm M3 is not built yet.
+Congestion-aware routing decided once at dispatch: when a picker is sent out, choose the pick route using what the WMS knows about the routes already issued, and never change it afterwards. Arms: F0 (shortest route), M1 (rule predictor), M2 (projection predictor), M3 (learned predictor, `docs/study1/m3.md`). Development pilot and open decisions before the confirmatory test: `docs/study1/review-2026-12-18.md`.
 
 - Design and frozen analysis plan: [`docs/study1/experiment-design.md`](docs/study1/experiment-design.md)
 - Status and next steps: [`docs/roadmap.md`](docs/roadmap.md)

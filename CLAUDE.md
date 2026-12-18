@@ -55,7 +55,9 @@ two-way; two trolleys cannot pass in an aisle. Rules and open items: `docs/sim/m
 **Planning seam (study 1).** At dispatch a picker gets a pick list + route chosen once and never changed.
 `planning/propagate.js` enumerates route candidates, `observe.js` builds the observation (L1 = issued plans only),
 `predictors.js` estimates aisle-entry waits (M1 rule, M2 projection), `dispatchPolicies.js`/`studyArms.js` define
-the arms (F0 shortest, M1, M2; learned M3 not built). Design: `docs/study1/experiment-design.md`.
+the arms (F0 shortest, M1, M2, and the learned M3 in `planning/m3.js`, trained by `research/m3/train_m3.py`).
+Design: `docs/study1/experiment-design.md`; M3: `docs/study1/m3.md`; open decisions before the test:
+`docs/study1/review-2026-12-18.md`.
 
 **Randomness.** Named, event-keyed streams (`rngStreams.js`): the same picker and task get the same draw whatever
 else changed. `test_rng_isolation.js` checks that changing one factor moves no unrelated stream.

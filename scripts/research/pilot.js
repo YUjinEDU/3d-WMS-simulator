@@ -304,7 +304,7 @@ function report(o) {
   L.push("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
   for (const [arm, r] of [...Object.entries(o.arms), ...Object.entries(o.references)]) {
     const s = r.secondary;
-    const flags = Object.entries(r.guardrails || {}).filter(([, v]) => v.flag).map(([k, v]) => `${k} ${pct(v.rel)} [${f(v.ci[0], 1)}, ${f(v.ci[1], 1)}]`).join(", ") || "none";
+    const flags = Object.entries(r.guardrails || {}).filter(([, v]) => v.flag).map(([k, v]) => `${k} ${pct(v.rel)}${v.ci ? ` [${f(v.ci[0], 1)}, ${f(v.ci[1], 1)}]` : ""}`).join(", ") || "none";
     L.push(`| ${arm} | ${f(s.waitTotalSec, 0)} | ${f(s.waitPickerByPickerSec, 0)} | ${f(s.waitForkliftSec, 0)} | ${f(s.tripMean, 0)} | ${f(s.tripP95, 0)} | ${f(s.shorts, 1)} | ${f(s.replenishments, 1)} | ${f(s.ordersShipped, 1)} | ${f(s.wipStart, 1)} | ${f(s.wipEnd, 1)} | ${s.livenessFindings} | ${s.failedRuns == null ? "-" : s.failedRuns} / ${s.failedEitherRuns == null ? "-" : s.failedEitherRuns}${s.unclassifiedRuns ? ` (+${s.unclassifiedRuns} without probes)` : ""} | ${s.failedVsF0 ? `${f(s.failedVsF0.mean, 3)} [${f(s.failedVsF0.lo, 3)}, ${f(s.failedVsF0.hi, 3)}] (${s.failedVsF0.armOnly} / ${s.failedVsF0.f0Only})` : "-"} | ${s.forcedBackoffsPerRun == null ? "null" : f(s.forcedBackoffsPerRun, 1)} | ${flags} |`);
   }
   const m2 = Object.keys(o.bins).find((k) => k.startsWith("M2"));
