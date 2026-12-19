@@ -20,7 +20,7 @@ Steps are written as invariants, not features: a step is done when its exit test
 | Time and demand | low | real wave timestamps ignored; no shifts; carrier timetable is an internal fixed interval |
 | Physical hand-offs by people and equipment | low | packers, receiver, shipper are timers; forklifts fixed at 2 and absent from unloading and loading |
 | Experiment hygiene | medium to high | named rng streams per subsystem and entity, event-keyed draws, stock seed separate from run seed; constants not yet moved to `parameters.js` |
-| Decision points and study harness | medium to high | dispatch seam, shared cost engine, rule and projection predictors, validated fork oracle, balanced tape blocks, provenance manifests, frozen analysis plan (`docs/study1/experiment-design.md` 10a); learned arm M3 built and tuned under the equal budget (`docs/study1/m3.md`); development pilot on the final code with M3, 780 verified records, no failed run (`docs/study1/review-2026-12-18.md`). Confirmatory run done 2026-12-19 (`docs/study1/results-2026-12-19.md`): M2 and M3 each +3% over F0, M3 vs M2 not distinguishable; gates 1 and 2 not met as written (declared before the test). Open: independent review; the movement fixes behind the two gate deviations |
+| Decision points and study harness | medium to high | dispatch seam, shared cost engine, rule and projection predictors, validated fork oracle, balanced tape blocks, provenance manifests, frozen analysis plan (`docs/study1/experiment-design.md` 10a); learned arm M3 built and tuned under the equal budget (`docs/study1/m3.md`); development pilot on the final code with M3, 780 verified records, no failed run (`docs/study1/review-2026-12-18.md`). Confirmatory run done 2026-12-19 (`docs/study1/results-2026-12-19.md`): M2 and M3 each +3% over F0, M3 vs M2 not distinguishable; gates 1 and 2 not met as written (declared before the test). Open: independent review; the movement fixes behind the two gate deviations; a forklift-forklift route-reservation deadlock seen in 2 M3 test runs (not counted by the frozen rule) |
 
 ## Steps
 
@@ -86,7 +86,7 @@ Engineering cleanup came first on 2026-12-15 (owner decision): docs reorganised 
 3,323 → 762 lines); a golden regression check (`npm run test:golden`, KPIs and strict state digest byte-identical);
 result-preserving speed work (golden 80.4 → 62.1 s CPU, verify about 4.3 → 2.7 min wall); a root `CLAUDE.md`.
 
-Next is the experiment: learned arm M3, retune on the final simulator, independent review, confirmatory run.
+Study 1 is run (`docs/study1/results-2026-12-19.md`, unreviewed). Next: independent review, then the deferred movement work (2.5b-2 to 2.5d) and the forklift reservation deadlock.
 The split and the speed work changed `src/core` and `scripts/research`, so the recorded fit, tune and
 environment-check runs (recorded on tag `study-env-2026-12-15`) must be rerun first; behaviour is unchanged
 (golden), only the code hashes moved. Foundation work (2.5b-2 to 2.5d, steps 3, 4, 6, the remaining decision
