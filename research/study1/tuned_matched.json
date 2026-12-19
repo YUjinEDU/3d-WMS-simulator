@@ -3,7 +3,7 @@
  "from": "research\\study1\\tuning_log.json",
  "tunedAt": "L1",
  "rule": "M1f = selected M1-L1; M2f = selected M2-L1 with floorAtNow pinned to its default (true); frozen for L1, L1E, L1S, L2",
- "code": "cbcd0f34059befed",
+ "code": "79e4520eb5e4669d",
  "selected": {
   "M1f": {
    "kernelSec": 72.72,

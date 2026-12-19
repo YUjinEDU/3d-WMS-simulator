@@ -63,6 +63,27 @@ owner asked for no orchestration, so none was dispatched. The confirmatory resul
 - **Item 11, block exhaustion.** Checked on the final development pilot: at most 151 waves released (no-conflict
   F0), plus a 2-wave lookahead gives 153, below the smallest block (201). The blocks stay as cut.
 
+## Addendum before the test: gate 2 is not met at 6 pickers (deviation, recorded before any test run)
+
+The per-arm audit (item 1) found the gated rack class **not zero** in the study's configuration.
+- *Where it appears:* `audit_trolley_collisions.js --arm <id> --pickers 6 --hours 4`, seed 1.
+- *How much:* F0, M1-L1 and M3-L1 each show one picker-tick of trolley-rack overlap. The worst is 8.5–10.3 cm, in
+  an aisle, phase `to_staging`, pose source `fallback-nominal`.
+- *Where it does not appear:* seed 9173, and M2-L1 on both seeds. Body-rack overlap is zero everywhere.
+- *Why the gate missed it:* the `npm test` gate differs in two ways.
+  - It uses the shipped dispatch policy, not a study arm. With the shipped policy, 6 pickers and seed 1, the class
+    is zero.
+  - It runs 3 and 8 pickers only.
+
+  So the overlap appears with the study dispatch (fifo batches, frozen plans) at 6 pickers.
+
+Rate: 1 picker-tick in about 300,000 per run where it occurs. It is not specific to one arm: study F0 shows it too.
+It is one tick of the trolley pose fallback, not a lasting overlap.
+
+**Decision (coordinator default):** proceed with the test on the unchanged simulator, and report this as a deviation
+from the amended gate 2. Fixing it changes behaviour, which re-records the goldens and reruns every record, and the
+fix belongs with the deferred 2.5b work. The per-arm table of all overlap classes is reported with the result.
+
 ## Remaining environment gates (design section 8)
 
 - **Gate 3.** The inbound dispatch pause has been removed from the code: inbound runs concurrently with picking
@@ -70,5 +91,41 @@ owner asked for no orchestration, so none was dispatched. The confirmatory resul
   counter to report.
 - **Gate 5.** Unit-ledger closure is reported per arm: runs with a non-zero closure at the end or at any bin
   (`secondary.closureNonZeroRuns`).
-- **Gates 1, 4 and 6.** Checked by `npm test`, `npm run test:liveness` and `npm run test:mutation` on the commit
-  that runs the test.
+- **Gates 4 and 6.** Checked on the commit that runs the test (`8f14a3c`): `npm test` all pass with the golden
+  byte-identical, and `npm run test:mutation` has every mutant killed.
+- **Gate 1: not met for the study arms (deviation, recorded before any test run).** See the addendum below.
+
+## Addendum before the test: gate 1 (liveness) is not met for the study arms
+
+`npm run test:liveness` on `8f14a3c` fails 4 of its 528 runs, all in its study rows. Those rows use dev seeds and the
+tracked coefficients (`tuned.json`, read through `run_arm.buildArmPolicy`).
+- **Simulator configurations:** 0 failures. These are RANDOM and CLASS-BASED at 6 and 8 pickers, 4 h and 8 h,
+  421 runs.
+- **Study rows (39 runs each):**
+  - F0: none.
+  - M1-L1: 2 runs. One picker yields to another at an aisle end for 829 s (s11017) and 653 s (s11026), then
+    recovers.
+  - M2-L1: 2 runs. One yields for 1147 s (s11016), then recovers. The other (s11024) has 5 consecutive back-offs
+    for one wait cycle.
+  - M3-L1 has no row in the sweep. Its 39 dev pilot records show recovered stalls over 600 s in 2 runs, the
+    longest 865 s.
+- **Under the study's failure rule** (10a item 10: an unrecovered G1 or a stall still open at the run end), none of
+  these runs is a failed run: every episode recovered. The dev pilot counts 0 failed runs for F0, M1-L1, M2-L1 and
+  M3-L1. It counts 1 run as "failed, either detector" for M1-L1 and for M2-L1.
+- **Likely cause:** the retuned coefficients of 2026-12-18. The full sweep was not rerun after the retune, and no
+  movement code has changed since. A plausible mechanism, not verified: the study arms send pickers down other
+  routes than F0, and the yield protocol then occasionally holds a picker for more than 10 minutes before the
+  standoff resolves.
+
+**Decision (coordinator default):** proceed. Fixing it is a movement behaviour change, which re-records the goldens
+and reruns every record. That is outside the defaults delegated here. The long episodes stay in the analysis: they
+cost the arm that causes them throughput, and they are reported per arm under both failure readings (10a item 10).
+The result is reported with gate 1 stated as not met for the study arms.
+
+## Crash rule for the test (10a item 12, made concrete)
+
+- **First crash:** a test run that crashes, or whose record fails its manifest, is rerun once from the identical
+  manifest (`confirm.js` does this).
+- **Second failure:** if the run fails again, the analysis refuses because a run is missing. The study then
+  **stops**: no analysis is run, no code is patched (patching would void every record), and the failure is
+  reported as the result.
