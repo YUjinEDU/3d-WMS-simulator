@@ -47,6 +47,8 @@ Read in this order.
 | `study1/harness-2a.md`, `study1/harness-2b.md`, `study1/harness-2c.md` | The answers to that review: observation seam and clock audit; tape blocks, provenance and analysis; fork oracle validation. Not yet re-reviewed |
 | `study1/m3.md` | The learned arm M3: features, labels, training, the pre-registered equal-budget search |
 | `study1/review-2026-12-18.md` | Review of the design against the code, open owner decisions before the test, and the development pilot with M3 (not independently reviewed) |
+| `study1/decisions-2026-12-19.md` | Decisions taken before the test was opened (coordinator defaults under owner delegation), gate deviations declared before the test |
+| `study1/results-2026-12-19.md` | Confirmatory result of study 1 (test partition, run and analysed once; unreviewed) |
 | `../research/study1/pilot_summary.json` | Development pilot of 2026-12-18 on the final code, all arms incl. M3-L1 (780 verified records) |
 | `../research/study1/env_check_summary.json` | Older environment check of 2026-12-15 (run with coefficients tuned on legacy seeds; superseded by the pilot above) |
 
