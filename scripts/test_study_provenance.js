@@ -124,6 +124,19 @@ const rejects = async (fn, re, label) => {
   await rejects(() => runMatrix([{ ...base, role: undefined, arm: "F0", seed: tuneSeed, tape: "train" }], tmp, { jobs: 1, quiet: true }), /val unit|not train/, "tune seed on the train partition");
   await rejects(() => runMatrix([{ ...base, role: undefined, tape: "test", arm: "F0", seed: reg.ROLES.test.seeds[0] }], tmp, { jobs: 1, quiet: true }), /test/, "test unit seed");
   await rejects(() => runMatrix([{ ...base, role: undefined, tape: "train", arm: "F0", seed: 5001 }], tmp, { jobs: 1, quiet: true }), /reserved/, "legacy test seed");
+  // The test role opens only through confirm.js's token (study1_registry.assertConfirmatory), and then only for
+  // registered test units on the test partition; development roles still refuse the test partition.
+  assert.throws(() => reg.assertRole("test", reg.ROLES.test.seeds[0], "test"), /not runnable from development scripts/, "test role without the token");
+  process.env.STUDY1_CONFIRMATORY = reg.CONFIRM_TOKEN;
+  try {
+    assert.equal(reg.assertRole("test", reg.ROLES.test.seeds[0], "test").role, "test");
+    assert.throws(() => reg.assertRole("test", reg.ROLES.dev.seeds[0], "test"), /not a registered test unit/, "dev seed as a test unit");
+    assert.throws(() => reg.assertRole("test", reg.ROLES.test.seeds[0], "train"), /test partition/, "test unit on the train partition");
+    assert.throws(() => reg.assertRole("dev", reg.ROLES.test.seeds[0], "test"), /never use the test partition/, "dev role on the test partition");
+    assert.throws(() => reg.assertRole("legacy-test", 5001, "test"), /never use the test partition|reserved/, "legacy test seed with the token");
+  } finally { delete process.env.STUDY1_CONFIRMATORY; }
+  assert.throws(() => reg.assertRole("test", reg.ROLES.test.seeds[0], "test"), /not runnable/, "token removed");
+  console.log("test role: refused without the confirm.js token; with it only registered test units on the test partition  ok");
   await rejects(async () => tapes.pick("val", devSeed, 12), /registered to a train block/, "dev seed asked for a validation tape");
   await rejects(() => runMatrix([f0, { ...base, role: undefined, tape: "val", arm: "F0", seed: tuneSeed }], tmp, { jobs: 1, quiet: true }), /one role per matrix/, "mixed roles in one matrix");
   // A sealed record checked under another role is refused (the role is in the manifest).

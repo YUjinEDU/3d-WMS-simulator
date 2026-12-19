@@ -1,4 +1,4 @@
-// Shared candidate-propagation engine for the dispatch-planning study (docs/experiment-design.md sec. 5).
+// Shared candidate-propagation engine for the dispatch-planning study (docs/study1/experiment-design.md sec. 5).
 // Turns one route candidate (enumerateRouteCandidates in footwear/routing.js) into a timed plan of aisle
 // visits; every arm uses this same engine and differs only in the waitAt predictor it passes.
 // Pure: no simulator or TrafficGrid import, no random draws, no clock. The caller supplies classify.

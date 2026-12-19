@@ -261,7 +261,7 @@ function planWaveRoute(stops, supportPoints, T, io, unloadPoint = null) {
   };
 }
 
-// Explicit candidate list for the dispatch-planning study (docs/experiment-design.md sec. 3).
+// Explicit candidate list for the dispatch-planning study (docs/study1/experiment-design.md sec. 3).
 // Same groups, same side and sweep configurations and same per-side DP as planWaveRoute, but every
 // configuration is kept. planWaveRoute is deliberately left untouched so it stays an independent oracle:
 // the test asserts candidate 0 deep-equals it.

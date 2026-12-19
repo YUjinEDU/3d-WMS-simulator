@@ -1,5 +1,5 @@
 "use strict";
-// Two non-learned waiting-time predictors for the dispatch-planning study (docs/experiment-design.md sec. 5):
+// Two non-learned waiting-time predictors for the dispatch-planning study (docs/study1/experiment-design.md sec. 5):
 // M1 (rule) and M2 (analytic projection). Each plugs a waitAt(visit) into the shared engine
 // (scoreCandidates / propagateCandidate in ./propagate.js). Pure: no simulator import, no random draws,
 // no clock, no state kept between observations.
@@ -10,7 +10,7 @@
 // predictorParams(config) (an immutable copy of the PARAM_KEYS below, built once); `tuning` overrides the
 // defaults below.
 //
-// Information levels (docs/experiment-design.md sec. 4, docs/study1-harness2a.md). LEVEL_INFO maps a level to
+// Information levels (docs/study1/experiment-design.md sec. 4, docs/study1/harness-2a.md). LEVEL_INFO maps a level to
 // what its observation carries on top of the issued plans: scans (WMS pick confirmations) and ends (WMS trip
 // completion or cancellation). L1 has neither, L2 both; L1E and L1S each add one, so the information contrasts
 // change one input at a time. Every scan-dependent step (M1's lag, M2's anchor on the last scan and its floor

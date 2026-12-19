@@ -15,6 +15,7 @@
 // Usage
 //   node scripts/audit_trolley_collisions.js [--strategy RANDOM] [--pickers 3] [--seed 9173] [--hours 4]
 //        [--packers 4] [--forklifts 2] [--realism on|off] [--trace] [--trace-file out.txt] [--trace-stride 4] [--json] [--out file.json]
+//        [--arm F0|M1-L1|M2-L1|M3-L1]   (dispatch with a study-1 arm instead of the shipped policy)
 //   node scripts/audit_trolley_collisions.js --matrix [--jobs 4] [--trace-stride 4] [--json]   (2 seeds x 2 strategies x 3/6/8 pickers)
 //   (--trace-stride thins the non-screenshot trace windows; the screenshot window is always tick-by-tick)
 //   node scripts/audit_trolley_collisions.js --gate [--hours 4] [--jobs 4]   (reduced matrix; exits 1 if any trolley-rack or body-rack overlap, sim pose or rendered)
@@ -248,8 +249,19 @@ function emulateRender(r, alpha, gridRacks, legacy = false, onBackoff = null) {
   return { r, body: { x: rx, z: rz }, bodyH, tr: { x: tx, z: tz, h: th, parked } };
 }
 
+// --arm <id>: the run dispatches with a study-1 arm (scripts/research/run_arm.js buildArmPolicy, tracked coefficients)
+// instead of the shipped policy, to measure the overlap classes per arm (docs/study1/decisions-2026-12-19.md item 1).
+function armPolicy(cfg) {
+  const built = require("./research/run_arm").buildArmPolicy({ arm: cfg.arm, seed: cfg.seed });
+  return built;
+}
 function auditRun(cfg, data) {
-  const sim = buildSim(cfg, data);
+  const built = cfg.arm ? armPolicy(cfg) : null;
+  const sim = buildSim(cfg, data, built ? { dispatchPolicy: built.policy } : undefined);
+  if (built && built.params) {
+    const { predictorParams } = require("../src/core/sim/planning/predictors");
+    require("node:assert/strict").deepEqual(built.params, predictorParams(sim.config), "audit --arm: predictor parameters differ from the sim's config");
+  }
   checkSim(sim);
   const tg = sim.traffic;
   const motion = tg.motion;
@@ -1221,6 +1233,7 @@ if (require.main === module) (async function main() {
   const cfg = {
     strategy, pickers: clamp(Number(arg("pickers", 3)), 1, 8), packers: clamp(Number(arg("packers", 4)), 1, 8), forklifts: clamp(Number(arg("forklifts", 2)), 1, 2),
     seed: Number(arg("seed", 9173)), hours, realism: String(arg("realism", "on")).toLowerCase() !== "off", trace: flag("trace"),
+    arm: arg("arm", null),
   };
   const t0 = Date.now();
   const res = auditRun(cfg, data);

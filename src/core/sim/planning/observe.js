@@ -1,5 +1,5 @@
 "use strict";
-// Issued plans and observations for the dispatch policy hook (docs/experiment-design.md sec. 3 and 4,
+// Issued plans and observations for the dispatch policy hook (docs/study1/experiment-design.md sec. 3 and 4,
 // docs/decision-points.md sec. 4). Pure: no simulator import, no random draws, never writes to the sim.
 //
 // IssuedPlan: an immutable (deep-frozen) deep copy of the candidate a policy chose, taken at dispatch and
@@ -19,7 +19,7 @@
 //       (cmdCompleteBatch) or cancellation (cmdCancelBatch) of that trip if it has happened by now. Both are
 //       WMS events. A peer whose latest trip has ended contributes nothing to the predictors at L2.
 //   L1E L1 plus `ended` only (no scans).   L1S  L1 plus `scans` only (no ended).   The two intermediate levels
-//       exist so each information contrast changes one input (docs/study1-harness2a.md); which fields a level
+//       exist so each information contrast changes one input (docs/study1/harness-2a.md); which fields a level
 //       carries is LEVEL_INFO in predictors.js, and a field a level does not carry is never copied.
 //   privileged  for the `shipped` policy only: L2 plus true aisle occupancy and forklift locks and the
 //       other pickers' phase and first aisle (what aisleContentionScore and the departure stagger read).

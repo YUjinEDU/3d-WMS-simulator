@@ -1,5 +1,5 @@
 "use strict";
-// Study 1 arms (docs/experiment-design.md sec. 5, docs/study1-pilot.md). Every arm is a dispatch policy that
+// Study 1 arms (docs/study1/experiment-design.md sec. 5, docs/study1/pilot.md). Every arm is a dispatch policy that
 // chooses among the identical candidate list through the shared engine (scoreCandidates); arms differ only
 // in the waiting-time predictor, except random-tie, which draws among the shortest candidates.
 //
@@ -18,7 +18,7 @@
 // at L1 and frozen (research/study1/tuned_matched.json), and one peer filter at every level (peerFilter
 // "fixed": stale plans dropped everywhere, ended trips dropped where ends are observed). They differ only in
 // the observation level: L1 (plans), L1E (+ trip completion / cancellation), L1S (+ scan confirmations),
-// L2 (both). See docs/study1-harness2a.md.
+// L2 (both). See docs/study1/harness-2a.md.
 // opts:
 //   params        parameter map (sim config or buildDefaultParams()); only predictorParams(params), a frozen
 //                 copy of the keys the predictors read, is kept
@@ -39,7 +39,7 @@
 //               donor's peers re-based to now. The true peer plans never reach the score.
 // No arm keeps state between calls.
 //
-// Executed-clock correction (docs/study1-harness2a.md, "clock audit"). The issued plans and the shared engine run
+// Executed-clock correction (docs/study1/harness-2a.md, "clock audit"). The issued plans and the shared engine run
 // on a nominal clock: dispatch, nominal setup, then the walk from the I/O point. The simulator draws the setup
 // (with a departure stagger) and walks the trolley from its staging slot to the I/O point first
 // (WarehouseSim, stagingApproachWaypoints), which no plan contains. On the FIT seeds under F0 a picker reaches
