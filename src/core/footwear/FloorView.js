@@ -185,7 +185,7 @@ export function bindFloor(w, pane, {count, track, location, order, wait}) {
     const held = shown.filter(a=>a.wait), waiting = held.filter(a=>a.wait.stopped).length;
     count.textContent = "+"+Math.floor(sim.simTime)+"초 · 작업 중 "+shown.filter(a=>a.active).length+" · 교통 대기 "+waiting+
       (held.length > waiting ? " · 양보 이동 "+(held.length-waiting) : "")+(cycle.size ? " · 순환 "+cycle.size : "")+
-      (sim.disruptions?.out.size ? " · 장애 진행 "+sim.disruptions.out.size : "");
+      (sim.disruptions?.list.some(e=>e.state === "active") ? " · 장애 진행 "+sim.disruptions.list.filter(e=>e.state === "active").length : "");
   }
   return {update};
 }

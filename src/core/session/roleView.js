@@ -17,11 +17,11 @@ function pickerTables(sim, id) {
   const {wms} = sim, p = sim.pickers.find(p=>p.id === id);
   const batch = p.active ? wms.pickBatches.get(p.batchId) : null;
   const onTrip = batch && p.phase !== "to_staging";
-  const queued = new Set((wms.delayedConfirms.get(id) || []).map(d=>d.taskId));
+  const queued = new Map((wms.delayedConfirms.get(id) || []).map(d=>[d.taskId,d.due === undefined ? "집품, 전송 대기" : "집품, WMS 반영 대기"]));
   const list = !onTrip ? [] : p.orderedStops.map((s,i)=>{
     const t = wms.pickTasks.get(p.stopTaskMap.get(i));
     const state = i > p.stopCursor || (i === p.stopCursor && p.phase !== "transfer") ? (i === p.stopCursor ? "다음 위치" : "남음") :
-      i === p.stopCursor ? "작업 중" : queued.has(t.id) ? "집품, 전송 대기" : t.status === "SHORT" ? "부족 보고" : "확정";
+      i === p.stopCursor ? "작업 중" : queued.has(t.id) ? queued.get(t.id) : t.status === "SHORT" ? "부족 보고" : "확정";
     return row([i+1,t.locId,t.skuKey,t.qtyRequired,t.soId,state],t.id);
   });
   const sent = {"pick.confirmed":"피킹 확정", "pick.short":"부족 보고", "task.completed":"배치 완료"};

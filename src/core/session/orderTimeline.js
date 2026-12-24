@@ -60,7 +60,7 @@ function orderTimeline(sim, soId, log) {
     add("배정", batch ? "done" : "missing", batch?.createdAt, (actor || "담당 기록 없음")+"에게 "+tasks.length+"라인",
       {actor, ref:batchId, event:event("task.created", batchId)});
     const end = wms.batchEndTimes.get(batchId);
-    const queued = new Set((wms.delayedConfirms.get(actor) || []).map(d=>d.taskId));
+    const queued = new Map((wms.delayedConfirms.get(actor) || []).map(d=>[d.taskId,d.due === undefined ? " · 집품 후 확정 전송 대기" : " · 집품 후 WMS 반영 대기"]));
     for (const task of tasks) {
       const at = arrivals.get(task.id), info = {actor, loc:task.locId, ref:task.id, arrived:at ?? null};
       if (task.status === "SHORT") {
@@ -69,7 +69,7 @@ function orderTimeline(sim, soId, log) {
       } else if (task.status === "PICKED") {
         add("피킹", "done", wms.confirmTimes.get(task.id), task.skuKey+" · WMS 확정", {...info, event:event("pick.confirmed", task.id)});
       } else if (task.status === "PENDING") {
-        add("피킹", queued.has(task.id) || at != null ? "now" : "wait", null, task.skuKey+(queued.has(task.id) ? " · 집품 후 확정 전송 대기" :
+        add("피킹", queued.has(task.id) || at != null ? "now" : "wait", null, task.skuKey+(queued.has(task.id) ? queued.get(task.id) :
           at != null ? " · 위치 도착, 확정 전" : " · 미처리"), info);
       } else {
         add("취소", "done", end?.t, task.skuKey+(task.status === "RELEASED" ? " · 집품 후 랙으로 반환" : " · 집품 전 취소"), info);

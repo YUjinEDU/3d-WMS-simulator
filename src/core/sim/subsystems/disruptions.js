@@ -12,7 +12,8 @@ const KINDS = Object.freeze({
   station: { target: "station" },
   stock: { target: "sku", amount: [1, 36] }, // pairs moved away without a record
   burst: { amount: [1, 5], instant: true }, // waves released at once
-  wms: {},
+  wms: {}, // no answer at all
+  lag: { amount: [5, 900] }, // the WMS answers, but each pick confirmation takes effect this many seconds after it was sent
 });
 
 const whole = (name, x, min, max) => {
@@ -58,7 +59,7 @@ class DisruptionMethods {
       id: "X" + (this.disruptions.list.length + 1), kind: v.kind, target: v.target, amount: v.amount,
       start: v.start, end: v.end, state: "scheduled", // scheduled | active | recovering | recovered | cancelled
       startedAt: null, endedAt: null, recoveredAt: null, // ticks
-      affected: 0, // lines handed over, pairs moved, waves released: see docs/disruptions-ko.md
+      affected: 0, // lines handed over, pairs moved, waves released, confirmations delayed: see docs/disruptions-ko.md
       trips: [], // trip keys split off by this event
       held: [], // batches waiting for a closed aisle
       moved: [], // stock: { cell, qty } still away from its cell
@@ -85,8 +86,13 @@ class DisruptionMethods {
 
   stepDisruptions() {
     const D = this.disruptions, done = this.tickCount - 1; // ticks completed before this one
+    // Before the loops: what an ending outage sends in this tick is late if a lag is in force, in whatever order they are listed.
+    this.wms.confirmLag = D.list.find((ev) => ev.kind === "lag" && (ev.state === "scheduled" || ev.state === "active") &&
+      ev.start <= done && done < ev.end);
     for (const ev of D.list) if (ev.state === "active" && done >= ev.end) this.stopDisruption(ev);
     for (const ev of D.list) if (ev.state === "scheduled" && done >= ev.start) this.startDisruption(ev);
+    // An outage also holds what is under way. It lands when the WMS answers again, or later if not yet due.
+    if (!this.isOut("WMS")) for (const p of this.pickers) this.wms.landConfirmations(p, this.simTime);
     for (const ev of D.list) {
       if (ev.state !== "recovering") continue;
       if (ev.kind === "stock") this.returnMovedStock(ev);
@@ -118,7 +124,7 @@ class DisruptionMethods {
       ev.state = "recovering";
       ev.endedAt = ev.startedAt;
     } else if (ev.kind === "stock") this.moveStockAway(ev);
-    else {
+    else if (ev.kind !== "lag") {
       D.out.add(ev.kind === "wms" ? "WMS" : ev.target);
       if (ev.kind === "aisle") this.traffic.closed = new Set([...(this.traffic.closed || []), ev.target]);
       if (ev.kind === "station") {
@@ -131,7 +137,7 @@ class DisruptionMethods {
         if (fl.active && fl.service !== "charge") { ev.resume = fl.tripsDone; ev.affected = 1; }
       }
     }
-    this.noteDisruption(ev, "started", ev.amount ? `${ev.affected}/${ev.amount}` : "");
+    this.noteDisruption(ev, "started", ev.kind === "lag" ? `${ev.amount} s` : ev.amount ? `${ev.affected}/${ev.amount}` : "");
   }
 
   stopDisruption(ev) {
@@ -154,6 +160,7 @@ class DisruptionMethods {
   // Work this event interrupted that is still open. Recovery is the first tick after the end with none left.
   disruptionBacklog(ev) {
     if (ev.kind === "burst") return ev.waves.filter((id) => this.activeWaves.has(id)).length;
+    if (ev.kind === "lag") return this.wms.confirmationsUnderWay((c) => c.lagId === ev.id);
     if (ev.kind === "stock") return ev.moved.reduce((n, m) => n + m.qty, 0) +
       ev.cells.filter((c) => c.count && c.count.status === CYCLE_COUNT_STATUS.PENDING).length;
     if (ev.kind === "forklift") return ev.resume !== null && this.forklifts.find((f) => f.id === ev.target).tripsDone === ev.resume ? 1 : 0;

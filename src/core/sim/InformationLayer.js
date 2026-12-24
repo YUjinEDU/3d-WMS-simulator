@@ -49,6 +49,7 @@ class InformationLayer {
     this.adjustments = new Map();      // adjId -> Adjustment record
     this.backorders = new Map();       // boId -> Backorder (-BO) record
     this.delayedConfirms = new Map();  // actorId -> queued confirmations (batch/paper lag)
+    this.confirmLag = undefined;       // the "lag" disturbance in force: confirmations arrive ev.amount s late
     this.confirmTimes = new Map();     // taskId -> sim time the WMS applied the pick confirmation (L2 scan records)
     this.batchEndTimes = new Map();    // batchId -> { t, cancelled }: the WMS completed or cancelled the batch (L2 trip end)
     this.verbalPending = [];           // radio/voice reports awaiting supervisor entry
@@ -341,10 +342,12 @@ class InformationLayer {
   // Device command: confirm(taskId, qty). Supports immediate RF confirmation OR delayed/paper batching.
   cmdConfirmPick(actor, { taskId, qty = 1, cell, simTime, delayed = false }) {
     const channel = actor.activeChannel || actor.deviceType;
-    if (delayed || channel === DEVICE_TYPES.PAPER_LIST) {
-      this.metrics.delayedConfirmations++;
+    const hold = delayed || channel === DEVICE_TYPES.PAPER_LIST;
+    if (hold || this.confirmLag) {
+      if (hold) this.metrics.delayedConfirmations++;
       if (!this.delayedConfirms.has(actor.id)) this.delayedConfirms.set(actor.id, []);
-      this.delayedConfirms.get(actor.id).push({ taskId, qty, cell, channel });
+      const item = { taskId, qty, cell, channel, due: undefined, lagId: undefined }; // due: set once sent into a lag
+      this.delayedConfirms.get(actor.id).push(hold ? item : this._sendLate(item, simTime));
       return { ok: true, queued: true };
     }
     return this._applyConfirmPick(actor, { taskId, qty, cell, simTime, channel });
@@ -388,15 +391,52 @@ class InformationLayer {
     return { ok: true };
   }
 
-  // Flush delayed aisle-end RF confirmations or paper-fallback entries into the WMS.
+  // Send the delayed aisle-end RF confirmations or paper-fallback entries. During a lag they are only under way after
+  // this; those already under way keep their arrival time. Returns the number sent.
   flushDelayedConfirmations(actor, simTime) {
     const list = this.delayedConfirms.get(actor.id);
     if (!list || !list.length) return 0;
-    const items = list.splice(0, list.length);
-    for (const item of items) {
-      this._applyConfirmPick(actor, { ...item, simTime });
+    let sent = 0;
+    for (const item of list.splice(0, list.length)) {
+      if (item.due !== undefined) { list.push(item); continue; }
+      sent++;
+      if (this.confirmLag) list.push(this._sendLate(item, simTime));
+      else this._applyConfirmPick(actor, { ...item, simTime });
     }
-    return items.length;
+    return sent;
+  }
+
+  _sendLate(item, simTime) {
+    item.due = simTime + this.confirmLag.amount;
+    item.lagId = this.confirmLag.id;
+    this.confirmLag.affected++;
+    return item;
+  }
+
+  // Apply the confirmations of this actor whose arrival time has come.
+  landConfirmations(actor, simTime) {
+    const list = this.delayedConfirms.get(actor.id);
+    if (!list || !list.some((c) => c.due <= simTime)) return;
+    for (const item of list.splice(0, list.length)) {
+      if (item.due <= simTime) this._applyConfirmPick(actor, { ...item, simTime });
+      else list.push(item);
+    }
+  }
+
+  // complete-batch is refused while a line is unconfirmed, so with confirmations under way the picker sends the rest
+  // and waits for all of them. Always false without a lag.
+  awaitingConfirmations(actor, simTime) {
+    const list = this.delayedConfirms.get(actor.id);
+    if (!list || !list.length || !(this.confirmLag || list.some((c) => c.due !== undefined))) return false;
+    this.flushDelayedConfirmations(actor, simTime);
+    return list.length > 0;
+  }
+
+  // Confirmations under way that pass the test. The WMS has them in its intake queue but has not processed them.
+  confirmationsUnderWay(test) {
+    let n = 0;
+    for (const list of this.delayedConfirms.values()) for (const c of list) if (c.due !== undefined && test(c)) n++;
+    return n;
   }
 
   // Device command: short(taskId, qtyFound).

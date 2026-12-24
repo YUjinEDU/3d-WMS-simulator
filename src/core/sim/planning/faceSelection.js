@@ -9,7 +9,9 @@ function rankByAvailable(rows) {
 function orderedFaces(sim, cells) {
   if (sim.config.facePolicy !== "recorded-first" || cells.length < 2) return cells;
   const rows = cells.map((cell,index) => ({
-    index, recorded: sim.wms.getSystemQty(cell), assigned: sim.reserved.get(cell) || 0
+    // A pick whose confirmation is under way is still an open task in the WMS, so its pair stays assigned.
+    index, recorded: sim.wms.getSystemQty(cell),
+    assigned: (sim.reserved.get(cell) || 0) + sim.wms.confirmationsUnderWay((c) => c.cell === cell)
   }));
   return rankByAvailable(rows).map(index=>cells[index]);
 }

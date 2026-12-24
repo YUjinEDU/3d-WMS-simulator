@@ -14,13 +14,13 @@ const START = 20*M, END = 35*M, LAST = 75*M;
 
 function run(value, each = ()=>{}) {
   const sim = create(initial), tape = new Recording(sim,"RANDOM");
-  if (value) tape.issue(sim,"disrupt",value);
+  for (const v of [value || []].flat()) tape.issue(sim,"disrupt",v);
   const watch = createMovementWatch({gridlockSec:300,silentSec:30,checkLocks:true,checkForkliftGap:true});
   let ev = sim.disruptions?.list[0];
   while (sim.tickCount < LAST) {
     tape.advance(sim,FIXED_DT,false);
     watch.tick(sim,FIXED_DT);
-    each(sim,ev);
+    each(sim,ev,tape);
     if (sim.tickCount % 40 === 0) {
       assert.equal(unitLedger(sim,{ages:false}).closure,0);
       for (const [cell,qty] of sim.reserved) assert.ok(qty <= cell.qty, "a reservation without stock at "+cell.loc.id);
@@ -155,8 +155,76 @@ const cases = {
     assert.ok(ev.affected > 0);
     assert.equal(ev.state,"recovered");
     return ev;
+  },
+  // Confirmations keep arriving, each exactly LATE after it was sent, through an outage inside the lag and an early end.
+  lag() {
+    const LATE = 120, OUT = START+5*M, BACK = OUT+3*M, EARLY = START+12*M;
+    const sent = new Map(), landed = new Map();
+    let watched, before, inLag, ended, held = 0, early = 0, counted = 0;
+    const {sim,ev} = run([{kind:"lag",amount:LATE,start:START,end:END},{kind:"wms",start:OUT,end:BACK},
+      {kind:"lag",amount:LATE,start:END+M,end:END+2*M}],(sim,ev,tape)=>{
+      const {wms} = sim, tick = sim.tickCount;
+      if (!watched) {
+        watched = true;
+        const apply = wms._applyConfirmPick, count = wms.cmdCycleCount;
+        wms._applyConfirmPick = function(actor,a) { landed.set(a.taskId,(landed.get(a.taskId) || 0)+1); return apply.call(this,actor,a); };
+        wms.cmdCycleCount = function(actor,id,at) {
+          counted++;
+          assert.equal(this.confirmationsUnderWay(c=>c.cell === this.cycleCounts.get(id).cell),0);
+          return count.call(this,actor,id,at);
+        };
+      }
+      for (const list of wms.delayedConfirms.values()) for (const c of list) if (c.due !== undefined && !sent.has(c.taskId)) {
+        sent.set(c.taskId,c.due);
+        assert.equal(c.due,sim.simTime+LATE);
+        assert.equal(wms.pickTasks.get(c.taskId).status,"PENDING"); // the record does not know the pick yet
+      }
+      const now = [wms.confirmTimes.size,sim.completedTrips,wms.ids.batch,wms.metrics.ordersPacked];
+      if (tick === START) before = now;
+      if (tick === OUT) inLag = now;
+      if (tick > OUT && tick <= BACK) assert.equal(now[0],inLag[0]); // the outage holds them all
+      if (tick === EARLY) { tape.issue(sim,"restore","X1"); ended = sim.disruptionBacklog(ev); }
+      if (tick === EARLY+1) assert.equal(sim.disruptionBacklog(ev),ended); // no burst at the end
+    });
+    inLag.forEach((n,i)=>assert.ok(n > before[i],"work stopped during the lag"));
+    for (const [task,due] of sent) {
+      const at = sim.wms.confirmTimes.get(task), status = sim.wms.pickTasks.get(task).status;
+      if (at === undefined) { assert.ok(["SKIPPED","RELEASED"].includes(status),"lost "+task); continue; }
+      if (due > OUT*FIXED_DT && due <= BACK*FIXED_DT) { held++; assert.equal(at,BACK*FIXED_DT+FIXED_DT); }
+      else assert.equal(at,due);
+      if (due > EARLY*FIXED_DT && due <= END*FIXED_DT) early++;
+    }
+    assert.ok([...landed.values()].every(n=>n === 1),"a confirmation applied twice");
+    assert.equal(sim.wms.confirmationsUnderWay(()=>true),0);
+    assert.ok(ended > 0 && held > 0 && early > 0 && counted > 0);
+    assert.equal(ev.endedAt,EARLY);
+    assert.ok(ev.recoveredAt > EARLY && ev.recoveredAt <= EARLY+LATE/FIXED_DT);
+    assert.equal(sim.disruptions.list.reduce((n,e)=>n+(e.kind === "lag" ? e.affected : 0),0),sent.size);
+    linesClose(sim);
+    console.log("  late",sent.size,"· held by the outage",held,"· under way at the early end",ended,"· counts",counted);
+
+    // Withdrawn before the start it leaves the run as it was; a second lag may not overlap; A has none, B recovers.
+    const plain = create(initial), off = create(initial);
+    const x = off.scheduleDisruption({kind:"lag",amount:LATE,start:START,end:END});
+    assert.throws(()=>off.scheduleDisruption({kind:"lag",amount:5,start:END-1,end:END+M}));
+    assert.throws(()=>off.scheduleDisruption({kind:"lag",amount:4,start:END,end:END+M}));
+    off.endDisruption(x.id);
+    while (plain.tickCount < END) { plain.step(FIXED_DT); off.step(FIXED_DT); }
+    assert.equal(x.state,"cancelled");
+    assert.deepEqual(off.getKpis(),plain.getKpis());
+    assert.deepEqual([...off.wms.confirmTimes],[...plain.wms.confirmTimes]);
+    const pair = compareFrom(clean(),version,{key:"disrupt",value:{kind:"lag",amount:LATE,start:START,end:START+5*M}},15,create);
+    assert.deepEqual([pair.a.disruptions.length,pair.b.disruptions[0].state,pair.a.closure,pair.b.closure],[0,"recovered",0,0]);
+    assert.equal(reproduce(pair.b.file).matched,true);
+    return ev;
   }
 };
+// A run without commands up to START, as the source of a comparison.
+function clean() {
+  const sim = create(initial), tape = new Recording(sim,"RANDOM");
+  tape.advance(sim,START*FIXED_DT,false);
+  return JSON.parse(JSON.stringify(tape.file(sim,version)));
+}
 const only = process.argv.slice(2);
 for (const [name,test] of Object.entries(cases)) if (!only.length || only.includes(name)) {
   const r = test();

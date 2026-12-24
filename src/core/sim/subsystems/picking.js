@@ -518,7 +518,7 @@ class PickingMethods {
         this.timeSplit.other += dt;
         this.traffic.ensureStats(p.id).pickTime += dt;
         const dur = p.unloadDuration || 8.0;
-        if (p.elapsed < dur || this.isOut("WMS")) continue; // complete-batch needs an answer
+        if (p.elapsed < dur || this.isOut("WMS") || this.wms.awaitingConfirmations(p, this.simTime)) continue; // complete-batch needs an answer
 
         const table = this.traffic.packLine ? this.unloadTable(p) : undefined;
         let box;

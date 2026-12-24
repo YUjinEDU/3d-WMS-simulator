@@ -47,11 +47,11 @@ export function bindDisruptions(dialog, t, {note, changed, compare}) {
     q("[data-sku-label]").hidden = k !== "stock";
     q("[data-sku]").required = k === "stock";
     q("[data-length-label]").hidden = k === "burst";
-    const range = {stock:[1,36,12],burst:[1,5,2]}[k];
+    const range = {stock:[1,36,12],burst:[1,5,2],lag:[5,900,60]}[k];
     q("[data-amount-label]").hidden = !range;
     amount.disabled = !range;
     if (range) [amount.min,amount.max,amount.value] = range;
-    q("[data-amount-label] span").textContent = {stock:"켤레",burst:"웨이브"}[k] || "";
+    q("[data-amount-label] span").textContent = {stock:"켤레",burst:"웨이브",lag:"확정마다 늦는 시간 (초)"}[k] || "";
     q("[data-effect]").textContent = kinds[k].rule;
   }
   kind.onchange = choices;
@@ -59,7 +59,7 @@ export function bindDisruptions(dialog, t, {note, changed, compare}) {
     const k = kind.value, start = t.sim.tickCount+Math.round(q("[data-after]").valueAsNumber*TICKS);
     const v = {kind:k,start};
     if (k !== "burst") v.end = start+Math.round(q("[data-length]").valueAsNumber*TICKS);
-    if (k === "stock") v.target = q("[data-sku]").value.trim(); else if (k !== "burst" && k !== "wms") v.target = target.value;
+    if (k === "stock") v.target = q("[data-sku]").value.trim(); else if (!q("[data-target-label]").hidden) v.target = target.value;
     if (!amount.disabled) v.amount = amount.valueAsNumber;
     return v;
   }

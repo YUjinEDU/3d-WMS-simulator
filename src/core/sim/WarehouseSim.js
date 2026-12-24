@@ -759,7 +759,9 @@ class WarehouseSim {
     }
 
     let countsDone = 0;
-    const requested = [...this.wms.cycleCounts.values()].filter((cc) => cc.status === CYCLE_COUNT_STATUS.PENDING);
+    // A location with confirmations under way is counted after they land, or they would lower the corrected record again.
+    const requested = [...this.wms.cycleCounts.values()].filter((cc) => cc.status === CYCLE_COUNT_STATUS.PENDING &&
+      !this.wms.confirmationsUnderWay((c) => c.cell === cc.cell));
     for (const cc of ruled(this, "countRule", requested, (cc) => {
       let openLines = 0;
       for (const t of this.wms.pickTasks.values()) if (t.status === TASK_STATUS.PENDING && t.locId === cc.locId) openLines++;
