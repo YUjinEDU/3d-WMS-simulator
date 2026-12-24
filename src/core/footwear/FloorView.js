@@ -24,7 +24,7 @@ export function bindFloor(w, pane, {count, track, location, order, wait}) {
     <div class="plan_side">
       <section class="plan_detail" aria-label="선택한 작업자"><h3></h3><p data-trace></p><dl></dl><div data-actions></div></section>
       <div class="plan_list" role="group" aria-label="작업자·장비 목록"></div>
-      <p class="plan_key">○ 피커 · □ 지게차 · ▢ 포장대. 붉은색은 대기나 양보 이동, 점선은 기록된 차단 대상 방향. 겹치는 표식은 벌려 그리고 가는 선으로 실제 위치를 잇습니다.</p>
+      <p class="plan_key">○ 피커 · □ 지게차 · ▢ 포장 작업자. 붉은색은 대기나 양보 이동, 점선은 기록된 차단 대상 방향. 겹치는 표식은 벌려 그리고 가는 선으로 실제 위치를 잇습니다.</p>
     </div>`;
   const q = s=>pane.querySelector(s);
   const map = q("svg"), base = q(".plan_base"), links = q(".plan_waits"), layer = q(".plan_actors"), list = q(".plan_list");
@@ -87,14 +87,14 @@ export function bindFloor(w, pane, {count, track, location, order, wait}) {
   function actors() {
     const rows = new Map(views.workers.rows(w).map(r=>[r.key,r])), {log} = w.timeline;
     // Engine positions at this tick: the 3D model of a parked forklift is hidden and keeps its last working position.
-    const bodies = new Map([...w.sim.pickers,...w.sim.forklifts].map(b=>[b.id,b]));
+    const bodies = new Map([...w.sim.pickers,...w.sim.forklifts,...w.sim.packStations.filter(s=>s.packer).map(s=>({id:s.id,...s.packer}))].map(b=>[b.id,b]));
     // The dock shuttle appears only while it is working; everyone else stays listed.
     return w.timeline.getAgents().filter(a=>a.id === "DS" ? a.active : a.kind === "packer" || rows.has(a.id) || a.kind === "forklift")
       .map(a=>{
         const [,name,state,wave,so,loc,info] = rows.get(a.id)?.values || [a.id,a.kind === "forklift" ? "지게차" : "","대기",null,null,null,""];
         const wait = log.current.get(a.id), at = bodies.get(a.id) || a.pos;
         return {id:a.id, kind:a.kind in badge ? a.kind : "forklift", name, state:wait && !wait.stopped ? "양보 이동" : state,
-          wave, so, loc, info:wait ? waitReason(wait) : info, wait, active:a.active,
+          walking:!!at.path && at.pathIdx < at.path.length, wave, so, loc, info:wait ? waitReason(wait) : info, wait, active:a.active,
           x:view.x(at.x), y:view.z(at.z), turn:-(at.heading ?? a.heading)*180/Math.PI};
       });
   }
@@ -152,7 +152,7 @@ export function bindFloor(w, pane, {count, track, location, order, wait}) {
       if (list.children[i] !== n.btn) list.insertBefore(n.btn,list.children[i] || null);
       n.mark.setAttribute("transform","translate("+p.x+" "+p.y+")");
       n.nose.setAttribute("transform","rotate("+a.turn+")");
-      n.nose.style.display = a.kind !== "packer" && a.active ? "" : "none";
+      n.nose.style.display = a.active && (a.kind !== "packer" || a.walking) ? "" : "none";
       for (const [k,v] of Object.entries({x1:a.x,y1:a.y,x2:p.x,y2:p.y})) n.lead.setAttribute(k,v);
       n.dot.setAttribute("cx",a.x); n.dot.setAttribute("cy",a.y);
       n.lead.style.display = n.dot.style.display = away ? "" : "none";

@@ -1,12 +1,13 @@
 import { locationRows } from "./Inspector";
 import { representative } from "../session/runLog";
+import { packerWork, tableNote } from "../session/packerText";
 import { orderTimeline } from "../session/orderTimeline";
 import { explore, staffing, agreement, sameSetting, definitions } from "../session/findings";
 import { initialOf } from "../session/recording";
 import { stateOf, time, secs, phase, waitLabel } from "../session/labels";
 
 // Render text nodes only, including order IDs, SKU and event descriptions.
-const kinds = {picker:"피커", forklift:"지게차", packer:"포장대", shuttle:"출고 장비"};
+const kinds = {picker:"피커", forklift:"지게차", packer:"포장 작업자", shuttle:"출고 장비"};
 export { time, phase, stateOf, secs, waitLabel };
 function row(key, values, detail, search="") {
   return {key:String(key), values, detail, search};
@@ -42,14 +43,15 @@ function workers(w) {
     const f = sim.forklifts.find(f=>f.id===a.id);
     const station = sim.packStations.find(s=>s.id===a.id);
     const stop = picker?.active ? picker.orderedStops[picker.stopCursor] : null;
-    const order = stop?.orderId ?? station?.activeJob?.orderId;
+    const work = station && packerWork(sim,station);
+    const order = stop?.orderId ?? work?.order;
     const loc = stop?.loc?.id || f?.tasks?.[0]?.target?.loc?.id || f?.pallet?.targetLoc?.id;
     const blocked = a.isBlocked || f?.isBlocked;
     const reason = blocked ? a.blockedReason || f?.blockedReason || "원인 미확인" : "";
     const blocker = blocked ? w.timeline.log.current.get(a.id)?.blockedBy : null;
-    const state = blocked ? "교통 대기" : !a.active ? "대기" : phase[picker?.phase] || "작업 중";
+    const state = blocked ? "교통 대기" : work ? work.state : !a.active ? "대기" : phase[picker?.phase] || "작업 중";
     return row(a.id,[a.id,kinds[a.kind] || "출고 장비",state,picker?.active ? picker.waveId : null,order,loc,
-      waitLabel(reason) || (picker?.active ? picker.stopCursor+" / "+picker.orderedStops.length+" 지점" : f ? Math.round(f.batteryPct)+"%" : "")],
+      waitLabel(reason) || (work ? work.detail : picker?.active ? tableNote(sim,sim.pickers.find(p=>p.id===a.id)) || picker.stopCursor+" / "+picker.orderedStops.length+" 지점" : f ? Math.round(f.batteryPct)+"%" : "")],
       {actor:a.id,order,loc,blocker,summary:a.statusText});
   });
 }

@@ -4,7 +4,7 @@
 const {names} = require("../sim/planning/workRules");
 // This boundary contains only serializable settings. Study arms/tapes stay in their runner.
 const profiles = Object.freeze({
-  browser: Object.freeze({pickers: 3, packers: 4, forklifts: 2}),
+  browser: Object.freeze({pickers: 3, packers: 4, forklifts: 2, packFlow: "handled"}),
   headless: Object.freeze({pickers: 6, packers: 4, forklifts: 2, strategy: "CLASS-BASED", hours: 4, warmupMin: 0}),
   study1: Object.freeze({pickers: 6, packers: 4, forklifts: 2, strategy: "RANDOM", hours: 4, warmupMin: 20})
 });

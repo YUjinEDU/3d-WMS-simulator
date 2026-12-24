@@ -3,6 +3,7 @@
 // One order's history, joined only by recorded keys: order -> task -> batch, order -> "-BO", order -> carton ->
 // container -> truck. Never by SKU or by time alone. state: done | now | wait (not reached yet) |
 // missing (it happened, but the record or its time is gone) | none (this model has no such step for the order).
+const {packerWork} = require("./packerText");
 const finite = v => typeof v === "number" && Number.isFinite(v);
 
 function cartonsOf(sim, id) {
@@ -11,6 +12,10 @@ function cartonsOf(sim, id) {
   const add = (c, place, truck) => {
     for (const ctn of c?.cartons || []) if (String(ctn.orderId) === id) list.push({...ctn, container:c.id, place, truck});
   };
+  for (const s of sim.packStations) if (s.packer) {
+    add({id:s.id+" 선반", cartons:s.outgoing}, "운반 대기");
+    add({id:s.id+" 카트", cartons:s.packer.load}, "출고장으로 운반 중");
+  }
   add(bayA.openCage, "A 적재 중");
   for (const c of bayA.readyCages) add(c, "A 상차 대기");
   add(bayB.openPallet, "B 적재 중");
@@ -99,7 +104,7 @@ function orderTimeline(sim, soId, log) {
     event:event("pack.confirmed", id, e=>e.actorId === c.station && Math.abs(e.simTime-c.packedAt) < .01)});
   if (packed && !cartons.length) add("포장", "missing", so.packedAt, "포장 완료 · 상자 기록 없음", {ref:id});
   if (queue) add("포장", "now", queue.since, queue.count+"켤레 포장장 집결 · "+(resolved ? "포장 순서 대기" : "남은 라인 대기"), {ref:id});
-  for (const s of jobs) add("포장", "now", s.activeJob.since, s.activeJob.count+"켤레 포장 중", {actor:s.id, ref:id});
+  for (const s of jobs) add("포장", "now", s.activeJob.since, s.activeJob.count+"켤레 · "+packerWork(sim,s).state, {actor:s.id, ref:id});
   for (const h of sim.holds.exceptionHold) if (String(h.orderId) === id) add("예외 보류", "now", h.since, h.units+"켤레 · "+h.reason, {ref:h.cartonId || id});
   if (!packed && !queue && !jobs.length) add("포장", nothing ? "none" : "wait", null, nothing ? "피킹 기록이 0켤레라 포장 대상 없음" : "인계 후 진행", {ref:id});
 

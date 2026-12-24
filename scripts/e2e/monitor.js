@@ -88,7 +88,7 @@ async function run() {
     assert.equal(await ev("t.paused && w.sim.tickCount"),743);
     assert.match(await ev("t.watchNote.textContent"),/P2/);
     await ev("t.watch.value='short';t.paused=false;t.update(14400)");
-    assert.equal(await ev("t.paused && w.sim.tickCount"),3293);
+    assert.equal(await ev("t.paused && w.sim.tickCount"),3265);
     assert.match(await ev("t.watchNote.textContent"),/부족/);
     assert.equal(reproduce(await ev("t.recording.file(w.sim,window.__BUILD__)")).matched,true);
     const snapshot=await ev("t.recording.file(w.sim,window.__BUILD__)");
@@ -110,7 +110,7 @@ async function run() {
     assert.equal(reproduce(branch).matched,true);
     await click("[data-arms]>div:first-child button:first-of-type");
     await click("[data-jump]");
-    assert(await ev("w.sim.tickCount>3293 && !!w.nav.followAgent?.id"));
+    assert(await ev("w.sim.tickCount>3265 && !!w.nav.followAgent?.id"));
     await click("[data-restore]");
     assert.deepEqual(await ev("t.recording.file(w.sim,window.__BUILD__)"),snapshot);
     await click(".wh_session [data-close]");

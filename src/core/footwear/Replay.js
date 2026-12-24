@@ -31,7 +31,7 @@ export default class Replay {
     this.packStationCount = profiles.browser.packers;
     this.forkliftCount = profiles.browser.forklifts;
     this.mapWrapped = false;
-    this.realismConfig = buildDefaultParams();
+    this.realismConfig = buildDefaultParams({packFlow:profiles.browser.packFlow});
 
     // Two narrow-aisle man-up order pickers (1.00 m wide: fit 1.47 m CAD aisles & lift to Level 4)
     this.orderPickers = [0, 1].map((idx) => {
@@ -690,7 +690,7 @@ export default class Replay {
     }
 
     const hasBackgroundWork = this.running || this.busy || this.sim.packing.waitingBoxes > 0 ||
-      this.sim.packStations.some((s) => s.activeJob) ||
+      this.sim.packStations.some((s) => s.activeJob) || this.sim.packersBusy() ||
       this.sim.outbound.bayA.truck.state !== "away" ||
       this.sim.outbound.bayB.truck.state !== "away" ||
       this.sim.outbound.bayB.shuttle.active ||
