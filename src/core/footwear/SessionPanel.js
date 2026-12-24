@@ -1,6 +1,10 @@
 import { bindComparison } from "./ComparisonPanel";
+import { bindDisruptions } from "./DisruptionPanel";
+import { bindRepeat } from "./RepeatPanel";
+import { FORMAT } from "../session/findings";
 import { validate, initialOf } from "../session/recording";
 import { normalize } from "../session/scenario";
+import { rules } from "../session/ruleText";
 import { metrics } from "../session/metrics";
 import { FIXED_DT } from "../sim";
 
@@ -47,7 +51,7 @@ export function bindSession(panel,t) {
         <h3>시간 탐색 <span data-time></span></h3>
         <input data-seek type="range" min="0" step="1" aria-label="재현할 시점">
         <div class="wh_actions"><button data-back>−30초</button><button data-forward>+30초</button>
-        <button data-jump>여기서 다시 보기</button><button data-restore hidden>비교 전으로 복귀</button></div>
+        <button data-jump>여기서 다시 보기</button><button data-restore hidden>원본 실행으로 복귀</button></div>
         <p data-source></p>
         <details><summary>조작 이력</summary><ol data-history></ol></details>
         <h3>새 실행 설정</h3>
@@ -55,13 +59,15 @@ export function bindSession(panel,t) {
           <label>실행 시드<input data-seed type="number" min="0" max="4294967295" required></label>
           <label>재고 시드<input data-stock type="number" min="0" max="4294967295" required></label>
           <label>지게차 수<select data-lifts><option>1</option><option>2</option></select></label>
-          <label>피킹 위치 순서<select data-face><option value="original">기존 위치 순서</option><option value="recorded-first">전산 가용량 우선</option></select></label>
           <label>경로 선택<select data-policy><option value="shipped">기본 경로</option><option value="frozen-shortest">최단 후보 고정</option></select></label>
         </div>
-        <p>전산 가용량은 WMS 수량에서 피킹 예약을 뺀 값입니다. 실제로 예약 가능한 첫 위치를 사용합니다. 초기화 전 필요한 기록을 저장하세요.</p>
+        <details data-rules><summary>업무 규칙</summary><div class="wh_fields">${Object.entries(rules).map(([k,r])=>'<label title="'+r.text+'">'+r.name+
+          '<select data-rule="'+k+'">'+Object.entries(r.options).map(([v,name])=>'<option value="'+v+'">'+name+'</option>').join("")+'</select></label>').join("")}</div>
+          <dl>${Object.values(rules).map(r=>"<dt>"+r.name+"</dt><dd>"+r.text+"</dd>").join("")}</dl></details>
+        <p>실행 중인 상태에서 규칙 하나만 바꿔 보려면 오른쪽의 조건 비교를 쓰세요. 초기화 전 필요한 기록을 저장하세요.</p>
         <button data-new>새 조건으로 초기화</button>
       </main>
-      <aside><button data-compare class="accent">현재 시점에서 두 조건 비교</button><h3>현재 실행 지표</h3><div data-metrics></div>
+      <aside><button data-compare class="accent">현재 시점에서 두 조건 비교</button><button data-last hidden>마지막 비교 결과</button><button data-disrupt>장애 실험</button><button data-repeat>여러 시드로 반복</button><h3>현재 실행 지표</h3><div data-metrics></div>
         <p>지표를 눌러 계산 기준을 확인하세요. 분모가 0이면 —로 표시합니다.</p>
         <button data-pin>현재 값 비교 기준으로 고정</button>
         <p data-pin-note></p>
@@ -76,7 +82,13 @@ export function bindSession(panel,t) {
   const current = () => validate(t.recording.file(t.sim,window.__BUILD__),window.__BUILD__);
   const now = () => initialOf(t.sim,t.w.meta.strategy);
   const time = tick => (tick*FIXED_DT).toLocaleString("ko-KR")+"초";
-  let file, pinned, resume = false, original, targetPicker;
+  let file, pinned, resume = false, target;
+  // The run on screen before the first jump. Later jumps from that preview (explored) must not replace it.
+  let original, explored;
+  function keepOriginal() {
+    if (t.recording === explored) return;
+    try { original = current(); } catch { original = null; }
+  }
   const slider = q("[data-seek]");
   const seek = tick => {
     slider.value = tick;
@@ -84,7 +96,7 @@ export function bindSession(panel,t) {
   };
   function select(input, title) {
     file = input;
-    targetPicker = null;
+    target = null;
     slider.max = input?.endTick || 0;
     seek(slider.max);
     for (const el of dialog.querySelectorAll("[data-seek],[data-back],[data-forward],[data-jump]")) el.disabled = !input;
@@ -128,11 +140,12 @@ export function bindSession(panel,t) {
     q("[data-seed]").value = s.seed;
     q("[data-stock]").value = s.stockSeed;
     q("[data-lifts]").value = s.forklifts;
-    q("[data-face]").value = s.settings.facePolicy;
+    for (const el of dialog.querySelectorAll("[data-rule]")) el.value = s.settings[el.dataset.rule];
     q("[data-policy]").value = s.dispatchPolicy;
     showMetrics();
   }
   panel.querySelector("[data-session]").onclick = () => {
+    if (dialog.open) return;
     resume = !t.paused;
     t.paused = true;
     refresh();
@@ -162,7 +175,7 @@ export function bindSession(panel,t) {
     if (!blob) return;
     el.value = "";
     if (blob.size > 8*1024*1024) throw Error("8MB 이하의 파일을 선택하세요.");
-    const input = validate(JSON.parse(await blob.text()),window.__BUILD__);
+    const json = JSON.parse(await blob.text()), input = validate(json.format === FORMAT ? json.run : json,window.__BUILD__);
     if (input.initial.strategy !== t.w.meta.strategy) throw Error("FOOTWEAR-"+input.initial.strategy+"에서 열어 주세요.");
     select(input,blob.name + " · 피커 " + input.initial.pickers + "명 · seed " + input.initial.seed);
     note("파일을 확인했습니다. 시점을 선택한 후 ‘여기서 다시 보기’를 누르세요.");
@@ -182,35 +195,60 @@ export function bindSession(panel,t) {
     note(result?.matched === false ? "경고 · 저장한 결과와 다릅니다. 연구에 사용하지 마세요." :
       result?.matched ? "저장된 종료 지표와 일치합니다. 닫은 후 재생 버튼으로 이어 가세요." : "준비되었습니다. 닫은 후 재생 버튼으로 시작하세요.");
   }
-  q("[data-jump]").onclick = guard(() => {
+  function jump() {
+    keepOriginal();
+    q("[data-restore]").hidden = !original;
     load(file.initial,file,+slider.value);
-    if (targetPicker) {
-      t.w.container.parentElement.querySelector("[data-scene]").click();
-      t.w.followAgent(targetPicker,"top");
-    }
-  });
-  q("[data-restore]").onclick = guard(() => {
+    explored = t.recording;
+  }
+  function restore() {
     if (!original) return;
-    select(original,"비교 전 실행");
+    select(original,"원본 실행");
     load(original.initial,original,original.endTick);
     original=null;
     q("[data-restore]").hidden=true;
-    note("비교를 시작한 시점으로 복귀했습니다.");
-  });
-  t.openSessionAt = seconds => {
-    panel.querySelector("[data-session]").click();
-    if (file) seek(Math.round(seconds/FIXED_DT));
+    note("다른 시점을 보기 전의 원본 실행으로 복귀했습니다.");
+  }
+  q("[data-jump]").onclick = guard(() => { jump(); if (target) t.showTarget(target); });
+  q("[data-restore]").onclick = guard(restore);
+  t.session = {
+    canRestore:()=>!!original, restore,
+    back(seconds) {
+      select(current(),"현재 실행");
+      seek(Math.max(0,t.sim.tickCount-seconds/FIXED_DT));
+      jump();
+    }
   };
-  bindComparison(dialog,now,current,download,(input,tick,label,actor)=>{
-    original=current();
-    q("[data-restore]").hidden=false;
+  t.openSessionAt = (seconds, from) => {
+    panel.querySelector("[data-session]").click();
+    if (!file) return;
+    target = from || null;
+    seek(Math.round(seconds/FIXED_DT));
+    note("‘여기서 다시 보기’를 누르면 처음부터 계산해 이 시점으로 이동합니다. 원본 실행으로 복귀할 수 있습니다.");
+  };
+  bindRepeat(dialog,t,{note,now});
+  t.openRepeat = () => {
+    panel.querySelector("[data-session]").click();
+    q("[data-repeat]").click();
+  };
+  t.saveEvidence = build => {
+    try { download("findings-"+t.sim.tickCount+".json",JSON.stringify(build(current()),null,1),"application/json"); }
+    catch (err) { alert(err.message); }
+  };
+  bindComparison(dialog,t,now,current,download,(input,tick,label,from)=>{
     select(input,label);
-    targetPicker=actor;
+    target = from;
     seek(tick);
-    note("‘여기서 다시 보기’를 누르면 해당 피커를 추적합니다. 비교 전으로 복귀하면 이후 변경은 사라집니다.");
+    note("‘여기서 다시 보기’를 누르면 이 조건의 결과로 이동합니다. 원본 실행으로 복귀하면 이후 변경은 사라집니다.");
   });
+  bindDisruptions(dialog,t,{note,changed:()=>{ select(current(),"현재 실행"); refresh(); },
+    compare:(value,label)=>t.openComparison(null,{value,label})});
+  t.openDisruptions = () => {
+    panel.querySelector("[data-session]").click();
+    q("[data-disrupt]").click();
+  };
   dialog.addEventListener("keydown",event=>event.stopPropagation());
   q("[data-new]").onclick = guard(() => load(normalize({...now(),seed:q("[data-seed]").valueAsNumber,
     stockSeed:q("[data-stock]").valueAsNumber,forklifts:+q("[data-lifts]").value,
-    settings:{...now().settings,facePolicy:q("[data-face]").value},dispatchPolicy:q("[data-policy]").value})));
+    settings:{...now().settings,...Object.fromEntries([...dialog.querySelectorAll("[data-rule]")].map(el=>[el.dataset.rule,el.value]))},dispatchPolicy:q("[data-policy]").value})));
 }

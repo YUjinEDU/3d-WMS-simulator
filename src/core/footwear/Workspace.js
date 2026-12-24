@@ -6,6 +6,7 @@ import { bindObservation } from "./Observation";
 import { bindInspector } from "./Inspector";
 import { bindSession } from "./SessionPanel";
 import { bindMonitor } from "./Monitor";
+import { planView, zoneNames } from "../session/floorPlan";
 
 export function setupWorkspace(w) {
   const tools = document.createElement("div");
@@ -130,6 +131,7 @@ export function setupWorkspace(w) {
     if (w.selecting && w.viewMode !== "boxes") document.querySelector(".footwear_legend [data-view=boxes]").click();
   };
   const timeline = w.timeline = new Replay(w, tools, status);
+  w.zoneName = zoneNames(w.sim);
   bindObservation(tools, timeline, w.nav);
   bindSession(tools, timeline);
   const inspect = bindInspector(tools, w);
@@ -156,9 +158,7 @@ export function setupWorkspace(w) {
   const map = tools.querySelector("canvas");
   const ctx = map.getContext("2d");
   const { west, east, north, south } = w.building.bounds;
-  const scale = Math.min(310 / (east - west), 330 / (south - north));
-  const x = v => 170 + (v - (east + west) / 2) * scale;
-  const z = v => 180 + (v - (north + south) / 2) * scale;
+  const { scale, x, z } = w.mapView = planView(w.building.bounds, 340, 360);
   const direction = new Vector3();
   return () => {
     const f = w.focus;

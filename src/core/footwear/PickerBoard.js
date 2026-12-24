@@ -78,8 +78,7 @@ export function bindPickerBoard(w, monitor, panel, expand) {
       const wait=p.active && p.isBlocked;
       const reason=wait ? waitLabel(p.blockedReason || "원인 미확인") : "";
       if(wait) blocked.push(id);
-      const ws=sim.traffic.waitState.get(id);
-      const seconds=wait && ws?.reason===p.blockedReason && ws.blockedFor>0 ? Math.floor(ws.blockedFor) : 0;
+      const seconds=wait ? Math.floor(w.timeline.log.current.get(id)?.seconds || 0) : 0;
       btn.classList.toggle("waiting",!!wait);
       status.textContent=wait ? "교통 대기" : p.manual ? "수동" : phase[p.phase] || (p.active ? "작업 중" : "대기");
       detail.textContent=reason ? reason+(seconds ? " "+seconds+"초" : "") : target?.loc?.id || "—";

@@ -8,6 +8,7 @@ import { groupStopsForDisplay } from "./PickNumbers";
 import PackingStation from "./PackingStation";
 import { Recording, playTo } from "../session/recording";
 import { engineOptions, profiles } from "../session/scenario";
+import { RunLog } from "../session/runLog";
 import { makeOrderPicker, makeCaseLoad } from "./assets";
 import {
   FIXED_DT,
@@ -105,6 +106,7 @@ export default class Replay {
     w.bus = this.sim.bus;
     w.wms = this.sim.wms;
     w.picking.attachSim(this.sim);
+    this.log = new RunLog(this.sim);
   }
 
   // Backward-compatible getters delegating directly to the single WarehouseSim engine
@@ -278,10 +280,7 @@ export default class Replay {
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     const w = this.w;
-    const { west, east, north, south } = w.building.bounds;
-    const scale = Math.min(310 / (east - west), 330 / (south - north));
-    const mx = (v) => 170 + (v - (east + west) / 2) * scale;
-    const mz = (v) => 180 + (v - (north + south) / 2) * scale;
+    const { x: mx, z: mz } = w.mapView;
 
     const zoomedIn = Boolean(w.camera?.isOrthographicCamera && w.nav && w.nav.topHalfH < 28);
     for (const p of w.picking.pickers) {
@@ -404,7 +403,7 @@ export default class Replay {
     this.realismConfig = buildDefaultParams(options.realism);
     this.sim = null;
     this.reset(true);
-    const result = file ? playTo(this.sim,file,tick) : null;
+    const result = file ? playTo(this.sim,file,tick,sim=>this.log.observe(sim)) : null;
     if (result) {
       this.recording.commands = result.commands;
       this.recording.background = result.background;
@@ -633,19 +632,18 @@ export default class Replay {
   // The observer never issues commands. Reproduction ends at the recorded tick.
   advanceObserved(seconds) {
     const sim = this.sim, mode = this.watch.value;
-    if (!mode) {
-      this.recording.advance(sim,seconds,!this.running);
-      return seconds;
-    }
     const initialShort = sim.trueInventory.kpi.short;
-    const wait = p => p.active && p.isBlocked ? sim.traffic.waitState.get(p.id)?.blockedFor || 0 : 0;
+    // Same clock as the seconds on screen. The engine's own counter restarts every tick of some stops.
+    const wait = p => this.log.current.get(p.id)?.seconds || 0;
     const limit = Number(mode);
-    const prior = mode==="short" ? null : sim.pickers.map(wait);
+    const prior = !mode || mode==="short" ? null : sim.pickers.map(wait);
     let elapsed=0;
     while (elapsed < seconds) {
       const step=Math.min(seconds-elapsed,FIXED_DT);
       elapsed+=step;
       if (!this.recording.advance(sim,step,!this.running)) continue;
+      this.log.observe(sim);
+      if (!mode) continue;
       let reason="";
       if (!prior) {
         if (sim.trueInventory.kpi.short > initialShort) reason="피킹 부족 발생";
