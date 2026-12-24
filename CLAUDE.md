@@ -57,6 +57,9 @@ two-way; two trolleys cannot pass in an aisle. Rules and open items: `docs/sim/m
 `predictors.js` estimates aisle-entry waits (M1 rule, M2 projection), `dispatchPolicies.js`/`studyArms.js` define
 the arms (F0 shortest, M1, M2; learned M3 not built). Design: `docs/study1/experiment-design.md`.
 
+**Packing flow.** `packFlow` is fixed at `reset()`: `direct` (default; study, headless, goldens) or `handled` (browser
+default: reserved tables, packers who fetch, pack in steps and cart cartons to the bay). `docs/sim/packing-flow.md`.
+
 **Randomness.** Named, event-keyed streams (`rngStreams.js`): the same picker and task get the same draw whatever
 else changed. `test_rng_isolation.js` checks that changing one factor moves no unrelated stream.
 
