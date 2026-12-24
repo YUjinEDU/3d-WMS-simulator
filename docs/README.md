@@ -2,7 +2,7 @@
 
 [동료용 시작 안내](start-ko.md) · [업무 화면과 재현](monitor-ko.md) · [개발 로드맵과 검증 기준](development-ko.md)
 
-[피킹 재고 부족과 전산 불일치](shortage-ko.md)
+[피킹 재고 부족과 전산 불일치](shortage-ko.md) · [장애 실험](disruptions-ko.md) · [업무 규칙 바꾸기](work-rules-ko.md) · [이상 탐색](findings-ko.md)
 
 New to the project? Start with the root `README.md` (setup, layout, first tasks), then `roadmap.md` (where the project stands and what comes next) and `architecture.md` (code layout).
 Paths in this index are relative to `docs/`. `node scripts/check_doc_links.js` checks that every link and `docs/...` path in the documents resolves.
@@ -38,6 +38,7 @@ Finished work, one report per task. Each says which branch it came from and what
 | `reports/inbound-concurrent-report.md` | Task 3a: picking continues during inbound; the dispatch pause is removed |
 | `reports/dispatch-hook-report.md` | Step 7b: the dispatch policy seam, observations and candidate plans |
 | `reports/predictors-m1-m2.md` | Step 7c: the rule predictor (M1) and the projection predictor (M2) |
+| `reports/phase5-9-ko.md` | Phases 5–9 of the Korean development plan: results, checks run, known gaps (Korean) |
 | `reports/rng-stage2-report.md` | RNG streams stage 2: per-subsystem and event-keyed draws |
 
 ## Study 1 (`study1/`): congestion-aware routing at dispatch
