@@ -22,7 +22,7 @@ const {recompute} = require("../findings");
       window.row=()=>[...q('.wm_disrupt tbody tr').cells].map(c=>c.textContent);
       q('[data-disruptions]').click()`);
     // Each kind offers only targets that exist, and a refused one changes nothing.
-    assert.deepEqual(await ev("[...q('.wm_disrupt [data-kind]').options].map(o=>{set('[data-kind]',o.value);return q('.wm_disrupt [data-target]').options.length})"),[25,6,2,4,0,0,0]);
+    assert.deepEqual(await ev("[...q('.wm_disrupt [data-kind]').options].map(o=>{set('[data-kind]',o.value);return q('.wm_disrupt [data-target]').options.length})"),[25,6,2,4,0,0,0,0]);
     await ev("set('[data-kind]','stock');set('[data-sku]','없는 SKU');q('[data-apply]').click()");
     assert.match(await ev("q('.wh_session footer').textContent"),/대상이 아닙니다/);
     assert.equal(await ev("t.recording.commands.some(c=>c.type==='disrupt')"),false);

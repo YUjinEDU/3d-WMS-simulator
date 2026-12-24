@@ -199,7 +199,7 @@ async function run() {
     assert(await ev("q('[data-zone-row=\"'+z+'\"]').getAttribute('aria-pressed')==='true' && q('.heat_side h3').textContent===w.zoneName(z)"));
     await shot("floor-heat");
     await ev("q('.plan_mode select').value='10';q('.plan_mode select').onchange()");
-    assert(await ev("q('.wm_head [data-count]').textContent.startsWith('+20:00')"));
+    assert(await ev("q('.wm_head [data-count]').textContent.startsWith('+'+(Math.floor(w.sim.simTime/60)-10)+':00')"));
     await click("[data-mode=workers]");
     assert(await ev("getComputedStyle(q('.plan_heat')).display==='none' && document.querySelectorAll('.plan_actor.picker').length===8"));
     // 6. Narrow window: reachable from the menu, stacked, no sideways scrolling.

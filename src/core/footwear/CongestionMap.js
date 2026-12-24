@@ -17,7 +17,7 @@ export function bindCongestion(w, pane, layer, svg) {
       .map((t,i)=>'<span><i data-level="'+i+'"></i>'+t+"</span>").join("")}</div>
       기다린 사람과 지게차의 시간을 모두 더한 값입니다. 통로에 들어가려고 입구에서 기다린 시간은 그 통로에 넣습니다.</div>`;
   const q = s=>side.querySelector(s), list = q(".heat_list"), shapes = new Map(), rows = new Map();
-  let zone = null, drawn, last = 0;
+  let zone = null, drawn, last = 0, labelled = true;
 
   // One shape per aisle and corridor, made again whenever the plan is.
   function base(view) {
@@ -25,6 +25,7 @@ export function bindCongestion(w, pane, layer, svg) {
     aisleZs.forEach((z,i)=>all.push(["L:"+i,lcX+C,ccX-C,z-A,z+A],["R:"+i,ccX+C,rcX-C,z-A,z+A]));
     for (const [id,x] of [["LC",lcX],["CC",ccX],["RC",rcX]]) all.push([id,x-C,x+C,Math.min(...aisleZs)-A,Math.max(...aisleZs)+A]);
     shapes.clear();
+    labelled = 2*A*view.scale >= 10; // below that a number no longer fits in an aisle; the list has them all
     for (const [id,x0,x1,z0,z1] of all) {
       if (w.zoneName(id).startsWith("통로")) continue; // no locations: not an aisle of this building
       const g = svg("g",{"data-zone":id}), tip = svg("title");
@@ -50,7 +51,7 @@ export function bindCongestion(w, pane, layer, svg) {
   function detail(c, r) {
     const waits = r ? longest(w.timeline.log,r.zone,c.from) : [];
     const facts = !r ? [] : [["1시간당 대기",one(r.perHour)+"분"],["대기 합계",secs(r.seconds)+" (전체의 "+Math.round(r.seconds/(c.total || 1)*100)+"%)"],
-      ["나누면","피커 "+secs(r.picker)+(r.forklift ? ", 지게차 "+secs(r.forklift) : "")],
+      ["기다린 쪽","피커 "+secs(r.picker)+(r.forklift ? ", 지게차 "+secs(r.forklift) : "")],
       ["피커 방문",r.visits ? r.visits+"회, 한 번에 평균 "+secs(r.picker/r.visits)+" 대기" : null],
       ["주된 사유",r.causes.slice(0,3).map(([k,s])=>(waitLabel(k) || "기록 없음")+" "+Math.round(s/r.seconds*100)+"%").join(", ")]].filter(f=>f[1]);
     const next = JSON.stringify([zone,facts,waits.map(e=>[e.key,Math.floor(e.seconds)]),c.seconds < 300]);
@@ -81,7 +82,7 @@ export function bindCongestion(w, pane, layer, svg) {
       const r = by.get(id), text = w.zoneName(id)+" · 1시간당 대기 "+one(r?.perHour || 0)+"분";
       s.g.dataset.level = r?.level || 0;
       s.g.classList.toggle("on",id === zone);
-      s.text.textContent = r?.level ? one(r.perHour) : "";
+      s.text.textContent = labelled && r?.level ? one(r.perHour) : "";
       if (s.tip.textContent !== text) s.tip.textContent = text;
     }
     const busy = c.rows.filter(r=>r.seconds);
