@@ -1,5 +1,7 @@
 # Roadmap
 
+[Current plan for phases 10–32 (한국어)](plan-ko.md) covers picker movement, open-source research tools and PDA-controlled handling.
+
 Goal: a simulation that can serve as the base for research whose topic is not yet chosen. Every object
 (racks, trolleys, pack stations, forklifts, trucks, people) interacts through physical hand-offs, from
 inbound dock to outbound dock. Correctness comes before speed.

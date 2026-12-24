@@ -1,5 +1,7 @@
 # Documentation index
 
+[Phase 10~32 개발 계획 · 자율 이동, 연구 도구, PDA와 피킹 동작](plan-ko.md)
+
 [동료용 시작 안내](start-ko.md) · [업무 화면과 재현](monitor-ko.md) · [개발 로드맵과 검증 기준](development-ko.md)
 
 [피킹 재고 부족과 전산 불일치](shortage-ko.md) · [장애 실험](disruptions-ko.md) · [업무 규칙 바꾸기](work-rules-ko.md) · [이상 탐색](findings-ko.md) · [피커 이동 설계안](picker-navigation-ko.md)
