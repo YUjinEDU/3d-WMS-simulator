@@ -21,7 +21,9 @@ async function run() {
   const shot=name=>process.env.SHOT_DIR ? b.shot(name) : null;
   const tape=()=>ev("t.recording.file(w.sim,window.__BUILD__)");
   // The plan may show a wait only if the log has it at the same tick.
-  const planMatchesLog=()=>waitFor(`JSON.stringify([...document.querySelectorAll('.plan_actor.waiting')].map(n=>n.dataset.actor).sort())===
+  // The clock rounds to seconds, so it can match before the paused frame has drawn.
+  const planMatchesLog=()=>waitFor(`q('.plan_map svg').dataset.actorTick===String(w.sim.tickCount) &&
+    JSON.stringify([...document.querySelectorAll('.plan_actor.waiting')].map(n=>n.dataset.actor).sort())===
     JSON.stringify([...t.log.current.keys()].sort()) && t.log.tick===w.sim.tickCount && q('.wm_head [data-count]').textContent.startsWith('+'+Math.floor(w.sim.simTime)+'초')`);
   try {
     await size(1280,800);

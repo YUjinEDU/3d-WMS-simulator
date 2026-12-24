@@ -208,6 +208,7 @@ export function bindFloor(w, pane, {count, track, location, order, wait}) {
     const picker = selected && sim.pickers.find(p=>p.id === follow && p.active && p.phase !== "to_staging");
     q(".plan_route").setAttribute("d",picker ? "M"+[picker,...picker.waypoints.slice(picker.step)].map(p=>view.x(p.x).toFixed(1)+" "+view.z(p.z).toFixed(1)).join("L") : "");
     drawDetail(selected);
+    map.dataset.actorTick = String(sim.tickCount);
     const held = shown.filter(a=>a.wait), waiting = held.filter(a=>a.wait.stopped).length;
     count.textContent = "+"+Math.floor(sim.simTime)+"초 · 작업 중 "+shown.filter(a=>a.active).length+" · 교통 대기 "+waiting+
       (held.length > waiting ? " · 양보 이동 "+(held.length-waiting) : "")+(cycle.size ? " · 순환 "+cycle.size : "")+
