@@ -26,7 +26,7 @@ export function bindPickerBoard(w, monitor, panel, expand) {
     root.classList.toggle("crew_right", side);
     dock.hidden = !desktop.matches;
     dock.textContent = side ? "하단" : "오른쪽";
-    if (side) panel.insertBefore(board,panel.querySelector(".studio_strip"));
+    if (side) panel.querySelector(".fw_wave").parentElement.before(board);
     else monitor.append(board);
     if(w.onResize) w.onResize();
   }

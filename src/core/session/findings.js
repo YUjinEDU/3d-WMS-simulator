@@ -3,6 +3,7 @@
 // denominator, threshold, evidence, and what speaks against it. None of them says why something happened.
 const {zoneNames} = require("./floorPlan");
 const {secs} = require("./labels");
+const {RULES} = require("../sim/planning/workRules");
 
 const LONG_WAIT = 30;      // s: a continuous picker wait worth listing
 const FORMAT = "warehouse-findings/1";
@@ -171,36 +172,45 @@ function bundle(run, sim, log, minutes, repeat = null) {
     result:explore(sim,log,minutes), raw:{waits:[...log.long,...log.current.values()], exposure:log.exposure.minutes, notes:[...log.notes.values()]}, repeat};
 }
 // Other picker counts and seeds are what a repeat varies; anything else makes it a different setting.
+const factorNames = ["packers","facePolicy",...Object.keys(RULES)];
 const setting = ({pickers, seed, stockSeed, settings, ...rest}) => JSON.stringify({...rest, settings:{...settings,autoRelease:true}});
 const sameSetting = (a, b) => setting(a) === setting(b);
 
-// Fresh runs with the same settings and other seeds, optionally at other picker counts. No commands of the open run.
+// Fresh runs with the same settings and other seeds, optionally at other picker counts and with one more setting
+// varied (spec.factor = {key, values}, session/experiment.js reads the result). No commands of the open run.
 function repeat(initial, spec, create, RunLog, progress = ()=>{}) {
-  const pickers = [...new Set(spec.pickers)].sort((a,b)=>a-b), {seeds, minutes} = spec;
+  const pickers = [...new Set(spec.pickers)].sort((a,b)=>a-b), {seeds, minutes, factor} = spec;
   const whole = (x,min,max) => Number.isInteger(x) && x >= min && x <= max;
-  if (!pickers.length || pickers.length > 3 || !pickers.every(n=>whole(n,1,8))) throw Error("피커 수는 1~8명 중 세 가지까지 선택하세요.");
+  if (!pickers.length || pickers.length > 4 || !pickers.every(n=>whole(n,1,8))) throw Error("피커 수는 1~8명 중 네 가지까지 선택하세요.");
+  if (factor && (!factorNames.includes(factor.key) || !Array.isArray(factor.values) || !factor.values.length || factor.values.length > 4 ||
+    new Set(factor.values).size !== factor.values.length)) throw Error("바꿀 항목의 값을 네 가지까지 선택하세요.");
   if (!Array.isArray(seeds) || seeds.length < 2 || seeds.length > 5 || new Set(seeds).size !== seeds.length || !seeds.every(s=>whole(s,0,4294967295)))
     throw Error("서로 다른 시드 2~5개가 필요합니다.");
   if (![30,60,120].includes(minutes)) throw Error("반복 시간은 30, 60, 120분 중에서 선택하세요.");
-  const runs = [], steps = minutes*240, count = pickers.length*seeds.length;
-  for (const n of pickers) for (const seed of seeds) {
-    const sim = create({...initial,pickers:n,seed,stockSeed:seed,settings:{...initial.settings,autoRelease:true}}), log = new RunLog(sim);
+  const runs = [], steps = minutes*240, levels = factor ? factor.values : [undefined], count = pickers.length*seeds.length*levels.length;
+  for (const n of pickers) for (const level of levels) for (const seed of seeds) {
+    const start = {...initial,pickers:n,seed,stockSeed:seed,settings:{...initial.settings,autoRelease:true}};
+    if (factor) (factor.key === "packers" ? start : start.settings)[factor.key] = level;
+    const sim = create(start), log = new RunLog(sim);
     for (let i = 1; i <= steps; i++) {
       sim.step(.25);
       log.observe(sim);
       if (i%2400 === 0) progress((runs.length+i/steps)/count);
     }
     const t = sim.timeSplit, busy = t.travel+t.search+t.pick+t.setup+t.other+t.wait;
-    runs.push({pickers:n, seed, picked:sim.trueInventory.kpi.picked, short:sim.trueInventory.kpi.short, shipped:sim.wms.metrics.ordersShipped,
+    runs.push({pickers:n, ...(factor && {level}), seed, picked:sim.trueInventory.kpi.picked, short:sim.trueInventory.kpi.short, shipped:sim.wms.metrics.ordersShipped,
       wait:+(t.wait/busy).toFixed(3), findings:explore(sim,log).findings.map(({id,subject,status,value})=>({id,subject,status,value}))});
   }
-  return {initial, spec:{pickers,seeds,minutes}, runs};
+  return {initial, spec:{pickers,seeds,minutes,...(factor && {factor:{key:factor.key,values:factor.values.slice()}})}, runs};
 }
 
+// The runs that kept the setting of the open run; the findings screen speaks only about those.
+const levelOf = (initial, key) => key === "packers" ? initial.packers : initial.settings[key] ?? "original";
+const asSet = result => result.spec.factor ? result.runs.filter(r=>r.level === levelOf(result.initial,result.spec.factor.key)) : result.runs;
 // Same seed on both sides, so each seed is its own comparison.
 function staffing(result) {
-  if (!result || result.spec.pickers.length < 2) return [finding("staffing","—","insufficient","시드 반복에서 피커 수를 두 가지 이상 선택",0,0)];
-  const {pickers, seeds, minutes} = result.spec, get = (n,s)=>result.runs.find(r=>r.pickers === n && r.seed === s);
+  if (!result || result.spec.pickers.length < 2 || !asSet(result).length) return [finding("staffing","—","insufficient","시드 반복에서 피커 수를 두 가지 이상 선택",0,0)];
+  const {pickers, seeds, minutes} = result.spec, own = asSet(result), get = (n,s)=>own.find(r=>r.pickers === n && r.seed === s);
   const mean = (n,k)=>seeds.reduce((x,s)=>x+get(n,s)[k],0)/seeds.length;
   return pickers.slice(1).map((n,i)=>{
     const m = pickers[i], rows = seeds.map(s=>{
@@ -217,9 +227,9 @@ function staffing(result) {
 }
 // How many of the repeated runs, at this picker count, went over the threshold of a detector, and with which subject.
 function agreement(result, id, subject, pickers) {
-  const runs = result?.runs.filter(r=>r.pickers === pickers) || [];
+  const runs = result ? asSet(result).filter(r=>r.pickers === pickers) : [];
   if (!runs.length) return null;
   const over = runs.filter(r=>r.findings.some(f=>f.id === id && f.status === "found"));
   return {runs:runs.length, over:over.length, same:over.filter(r=>r.findings.some(f=>f.id === id && f.status === "found" && f.subject === subject)).length};
 }
-module.exports = {Exposure, explore, bundle, repeat, sameSetting, staffing, agreement, definitions, LIMITS, LONG_WAIT, FORMAT};
+module.exports = {Exposure, explore, bundle, repeat, levelOf, sameSetting, staffing, agreement, definitions, LIMITS, LONG_WAIT, FORMAT};

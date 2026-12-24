@@ -29,7 +29,7 @@ async function run() {
     await ev("el('[data-capture]').click()");
     const report = await ev("readReport()");
     assert.match(report, /tick [1-9]/);
-    assert.match(report, /추적 대상 Picker/);
+    assert.match(report, /추적 대상 피커/);
     assert.match(report, /#\d+ · 피킹/);
     assert.doesNotMatch(report, /undefined|NaN/);
     await ev(`Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copied=text}}});

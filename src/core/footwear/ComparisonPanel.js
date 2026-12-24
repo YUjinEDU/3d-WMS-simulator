@@ -44,7 +44,7 @@ export function bindComparison(dialog,t,now,current,download,loadPreview) {
       <div class="wh_actions"><button data-export>분 단위 결과 CSV</button><button data-copy-result>비교 요약 복사</button></div>
       <textarea data-summary hidden readonly rows="7" aria-label="비교 요약"></textarea>
     </div>
-    <button data-return>실행 기록으로 돌아가기</button>`;
+    <button data-return>실험 목록으로</button>`;
   const body=dialog.querySelector(".wh_session_body");
   body.after(pane);
   const q=s=>pane.querySelector(s);
@@ -66,7 +66,7 @@ export function bindComparison(dialog,t,now,current,download,loadPreview) {
   }
   q("[data-return]").onclick=back;
   q("[data-cancel]").onclick=()=>{stop();note("계산을 중지했습니다.");};
-  dialog.addEventListener("close",back);
+  dialog.addEventListener("close",()=>{ if(!dialog.open) back(); });
   function reset() {
     result=null;
     q("[data-output]").hidden=q("[data-summary]").hidden=true;

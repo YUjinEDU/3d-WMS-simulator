@@ -2,6 +2,7 @@
 // Wave picking, inventory updates, traffic reservations, and timing live strictly in WarehouseSim;
 // this module renders picker rigs, trolleys, flying shoe boxes, walked floor trails, and pick numbers,
 // plus handles single-box manual click inspection ("Pick box").
+import { phase, waitLabel } from "../session/labels";
 import {
   BoxGeometry, BufferGeometry, Color, DoubleSide, Float32BufferAttribute,
   Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, Vector3,
@@ -666,34 +667,34 @@ export default class Picking {
 
   getAgentList() {
     return this.pickers.map((p) => {
-      let statusText = p.phase === "off_shift" ? "Off shift" : p.phase === "break" ? "On scheduled shift rest break" : "Idle at staging";
+      let statusText = p.phase === "off_shift" ? "근무 종료" : p.phase === "break" ? "휴식" : "대기";
       if (p.active) {
         if (p.manual) {
-          statusText = `Manual pick ${p.last?.loc?.id || ""} · ${p.phase}`;
+          statusText = `수동 피킹 ${p.last?.loc?.id || ""} · ${phase[p.phase] || p.phase}`;
         } else if (p.phase === "setup") {
-          statusText = `Wave #${p.waveId} · Wave setup at staging (pick list & PDA)`;
+          statusText = `웨이브 #${p.waveId} · 작업 준비`;
         } else if (p.phase === "to_staging") {
-          statusText = "Returning to staging";
+          statusText = "대기 장소로 복귀";
         } else if (p.phase === "unload") {
-          statusText = `Wave #${p.waveId} · Unloading by order (${p.trolley.count} left)`;
+          statusText = `웨이브 #${p.waveId} · 포장대에 내리는 중 · ${p.trolley.count}켤레 남음`;
         } else if (p.phase === "queue_unload") {
-          statusText = `Wave #${p.waveId} · Waiting for packing table · Carrying ${p.trolley.count} boxes`;
+          statusText = `웨이브 #${p.waveId} · 포장대 자리 대기 · ${p.trolley.count}켤레`;
         } else if (p.phase === "break") {
-          statusText = "On scheduled shift rest break";
+          statusText = "휴식";
         } else {
           const curStop = p.orderedStops[p.stopCursor];
           const meta = curStop ? p.trolley.getOrderMeta(curStop.orderId) : null;
-          const orderTag = meta ? ` · Order ${meta.orderOrdinal}/${meta.orderTotal} · tote ${meta.toteLabel}` : "";
-          statusText = `Wave #${p.waveId} · Stop ${p.stopCursor}/${p.orderedStops.length}${orderTag} · Carrying ${p.trolley.count} boxes`;
+          const orderTag = meta ? ` · 주문 ${meta.orderOrdinal}/${meta.orderTotal} · 토트 ${meta.toteLabel}` : "";
+          statusText = `웨이브 #${p.waveId} · 피킹 ${p.stopCursor}/${p.orderedStops.length}곳${orderTag} · ${p.trolley.count}켤레`;
         }
         if (p.isBlocked && p.blockedReason) {
-          statusText += ` · WAIT (${p.blockedReason})`;
+          statusText += ` · ${waitLabel(p.blockedReason)}`;
         }
       }
       const st = this.traffic.agentStats.get(p.agentId);
       return {
         id: p.agentId,
-        label: "Picker " + p.agentId,
+        label: "피커 " + p.agentId,
         kind: "picker",
         color: PICKER_CSS[p.index % PICKER_CSS.length],
         pos: p.rig.position,

@@ -8,6 +8,7 @@ const {RunLog} = require("../src/core/session/runLog");
 const {FIXED_DT} = require("../src/core/sim");
 const {stateDigest} = require("./research/sim_clone");
 const {explore, bundle, repeat, staffing, agreement, sameSetting} = require("../src/core/session/findings");
+const {experiment, verdict, MEASURES} = require("../src/core/session/experiment");
 const version = require("./model_version");
 const initial = {strategy:"RANDOM",pickers:8,packers:4,forklifts:2,seed:21,stockSeed:21,
   rngMode:"isolated",dispatchPolicy:"shipped",freezePlan:false,fifoBatch:false,settings:{}};
@@ -94,6 +95,34 @@ assert.equal(agreement(again,"workload","P1 / P2",8),null);
 assert.equal(agreement(again,"workload","P1 / P2",6).runs,2);
 assert.ok(sameSetting(initial,{...initial,pickers:3,seed:1,stockSeed:1}) && !sameSetting(initial,{...initial,packers:3}));
 for (const spec of [{pickers:[9],seeds:[1,2],minutes:30},{pickers:[4],seeds:[1],minutes:30},{pickers:[4],seeds:[1,2],minutes:45}]) assert.throws(()=>repeat(initial,spec,create,RunLog));
+// Conditions: one more setting varied. The findings speak only about the runs that kept the current setting, the
+// table compares seed by seed with the current condition, and an evidence file holding it is recomputed whole.
+{
+  const spec = {pickers:[4,6],seeds:[101,102],minutes:30,factor:{key:"packers",values:[2,4]}}, own = {...initial,packers:4};
+  const wide = repeat(own,spec,create,RunLog), plain = repeat(own,{pickers:[4,6],seeds:[101,102],minutes:30},create,RunLog);
+  assert.equal(wide.runs.length,8);
+  assert.deepEqual(wide.runs.filter(r=>r.level === 4).map(({level,...r})=>r),plain.runs);
+  assert.deepEqual(staffing(wide),staffing(plain));
+  assert.equal(agreement(wide,"workload","P1 / P2",6).runs,2);
+  const table = experiment(wide);
+  assert.deepEqual(table.rows.map(r=>[r.pickers,r.level,r.base]),[[4,2,false],[4,4,true],[6,2,false],[6,4,false]]);
+  const other = repeat(own,{...spec,factor:{key:"packers",values:[2]}},create,RunLog);
+  assert.equal(staffing(other)[0].status,"insufficient"); // the current number of stations was not tried
+  assert.equal(repeat(own,{...spec,pickers:[4],factor:{key:"packRule",values:["original","due-first"]}},create,RunLog).runs.length,4);
+  for (const factor of [{key:"seed",values:[1]},{key:"packers",values:[]},{key:"packers",values:[2,2]},{key:"packRule",values:["nearest"]}])
+    assert.throws(()=>repeat(own,{...spec,factor},create,RunLog));
+  const saved = JSON.parse(JSON.stringify(bundle(tape.file(sim,version),sim,log,0,wide)));
+  assert.deepEqual([recompute(saved,{again:true})].map(r=>[r.matched,r.same]),[[true,true]]);
+}
+// Hand-made runs: a better mean with seeds that disagree stays open, and fewer short lines count as better.
+{
+  const rows = [[1,100,5],[2,100,5],[3,100,5]].flatMap(([seed,picked,short],i)=>[{pickers:4,seed,picked,short,shipped:1,wait:.1,findings:[]},
+    {pickers:6,seed,picked:picked+[50,60,-10][i],short:short-1,shipped:1,wait:.2,findings:[]}]);
+  const [base,more] = experiment({initial:{pickers:4,settings:{}},spec:{pickers:[4,6],seeds:[1,2,3]},runs:rows}).rows;
+  assert.ok(base.base && base.cells.picked.diff === null);
+  assert.deepEqual(MEASURES.map(([k])=>verdict(more.cells[k].diff,3)),["mixed","same","better","worse"]);
+  assert.equal(Math.round(more.cells.picked.diff.mean),33);
+}
 for (const minutes of [0,30]) {
   const saved = JSON.parse(JSON.stringify(bundle(tape.file(sim,version),sim,log,minutes,again)));
   assert.equal(saved.result.window.from,minutes ? 3600 : 0);

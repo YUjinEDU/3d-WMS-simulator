@@ -24,7 +24,7 @@ export function bindDisruptions(dialog, t, {note, changed, compare}) {
     <h3>이 실행의 장애</h3>
     <div data-list><table><thead><tr><th>번호</th><th>장애</th><th>시작</th><th>해제</th><th>상태</th><th>영향</th><th>남은 작업</th><th>회복까지</th><th></th></tr></thead><tbody></tbody></table></div>
     <p>회복까지는 해제 시점부터 이 장애로 끊긴 작업이 모두 끝날 때까지의 시간입니다. 전체 대기나 처리량이 예전 수준으로 돌아왔다는 뜻은 아닙니다. 넣지 않으면 어떤 실행에도 장애가 생기지 않습니다.</p>
-    <button data-return>실행 기록으로 돌아가기</button>`;
+    <button data-return>실험 목록으로</button>`;
   const body = dialog.querySelector(".wh_session_body");
   body.after(pane);
   const q = s=>pane.querySelector(s), kind = q("[data-kind]"), target = q("[data-target]"), amount = q("[data-amount]");
@@ -106,7 +106,7 @@ export function bindDisruptions(dialog, t, {note, changed, compare}) {
   };
   function back() { pane.hidden = true; body.hidden = false; }
   q("[data-return]").onclick = back;
-  dialog.addEventListener("close",back);
+  dialog.addEventListener("close",()=>{ if (!dialog.open) back(); });
   function show() {
     if (!q("datalist").childElementCount) q("datalist").append(...[...t.sim.trueInventory.sku.keys()].sort().map(k=>new Option(k)));
     body.hidden = true;

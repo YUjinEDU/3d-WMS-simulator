@@ -460,14 +460,14 @@ export default class PackingStation {
     const sh = simCore ? simCore.outbound.bayB.shuttle : null;
     return {
       id: "DS",
-      label: "Dispatch Pallet Jack DS",
+      label: "팔레트 운반 DS",
       kind: "forklift",
       color: "#e67618",
       pos: this.shuttle.group.position,
       heading: this.shuttle.group.rotation.y + Math.PI / 2,
       active: Boolean(sh && sh.active),
       visible: this.shuttle.group.visible,
-      statusText: `Loading wrapped store pallet into Bay B trailer · ${simCore ? simCore.packing.palletsShipped : 0} shipped`,
+      statusText: `도크 B 트럭에 팔레트 싣는 중 · ${simCore ? simCore.packing.palletsShipped : 0}개 실음`,
       object: this.shuttle.group,
     };
   }

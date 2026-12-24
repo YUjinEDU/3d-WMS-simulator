@@ -73,15 +73,17 @@ const {recompute} = require("../findings");
     assert((await ev("state()")).includes("후보"));
     assert.equal(await ev("document.documentElement.scrollWidth<=innerWidth && q('.wm_header').scrollWidth<=q('.wm_header').clientWidth+1"),true);
     await ev("[...document.querySelectorAll('.wm_rows tbody tr')].find(r=>r.cells[2].textContent==='후보').click()");
-    assert.match(await ev("q('.wm_lines p').textContent"),/계산 · .*관측 · .*반례와 한계 · .*원인을 뜻하지 않습니다/s);
+    assert.match(await ev("q('.wm_lines').textContent"),/원인이라는 뜻은 아닙니다.*계산 · .*관측 · .*반례와 한계 · /s);
     await shot("findings");
     await ev("link('최근 30분').click()");
     assert.equal(await ev("link('최근 30분').getAttribute('aria-pressed')+document.activeElement.textContent"),"true최근 30분");
     // Repeat with other seeds; the view then says how often each candidate came back and answers the staffing question.
-    await ev("link('여러 시드로 확인').click();window.r=s=>q('.wm_repeat '+s);r('[data-minutes]').value='30';r('[data-run]').click()");
+    await ev("link('여러 시드로 확인').click();window.r=s=>q('.wm_repeat '+s);r('[data-minutes]').value='30';r('[data-factor]').value='packers';r('[data-factor]').onchange();r('[data-run]').click()");
     assert.equal(await ev("r('[data-run]').disabled && !r('[data-stop]').hidden"),true);
     await waitFor("!r('[data-result]').hidden",120000);
-    assert.equal(await ev("r('tbody').rows.length"),6);
+    // pickers 6 and 8 by 3 and 4 stations by three seeds; the current setting is the base row.
+    assert.deepEqual(await ev("[r('[data-table] tbody').rows.length,r('[data-runs] tbody').rows.length,r('tr.base').cells[0].textContent,r('tr.base').cells[1].textContent]"),[4,12,"8명 · 기준","4개"]);
+    assert.match(await ev("r('[data-table] tbody').rows[0].textContent"),/모두|좋아짐|차이 없음/);
     await shot("repeat");
     await ev("r('[data-open]').click()");
     assert(await ev("[...document.querySelectorAll('.wm_rows tbody tr')].every(r=>/회 중 |개 시드로 계산/.test(r.cells[5].textContent))"));

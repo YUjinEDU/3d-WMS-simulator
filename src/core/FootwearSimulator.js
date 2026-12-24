@@ -579,7 +579,7 @@ class FootwearSimulator extends Simulator {
     if (!this.hud) return;
     const fBtn = this.hud.querySelector('[data-act="follow"]');
     const sBtn = this.hud.querySelector('[data-act="follow-style"]');
-    const labelMap = { shoulder: "Shoulder", behind: "Behind", top: "Top" };
+    const labelMap = { shoulder: "어깨 시점", behind: "뒤에서", top: "위에서" };
     if (agent) {
       fBtn.textContent = `추적 ${agent.id} V`;
       fBtn.style.background = "#42433f";
@@ -587,7 +587,7 @@ class FootwearSimulator extends Simulator {
       sBtn.style.display = "";
       sBtn.textContent = `${labelMap[style] || style} C`;
       this.followHint.style.display = "block";
-      this.followHint.textContent = `${agent.label} · ${agent.statusText} · [${labelMap[style] || style}] (V 다음 · C 시점 · Esc 종료)`;
+      this.followHint.textContent = `${agent.label} · ${agent.statusText} 　V 다음 · C 시점 · Esc 종료`;
     } else {
       fBtn.textContent = "추적 V";
       fBtn.style.background = "";
@@ -630,8 +630,7 @@ class FootwearSimulator extends Simulator {
       const fresh = agents.find((a) => a.id === this.nav.followAgent.id);
       if (fresh) {
         this.nav.updateFollow(dt, fresh);
-        const labelMap = { shoulder: "Shoulder", behind: "Behind", top: "Top" };
-        this.followHint.textContent = `${fresh.label} · ${fresh.statusText} · [${labelMap[this.nav.followStyle] || this.nav.followStyle}] (V 다음 · C 시점 · Esc 종료)`;
+        this.followHint.textContent = `${fresh.label} · ${fresh.statusText} 　V 다음 · C 시점 · Esc 종료`;
       }
     }
 

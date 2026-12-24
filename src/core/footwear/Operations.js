@@ -144,19 +144,20 @@ export function detailRows(view,record,w,history) {
     const trip=picker ? new Set(picker.orderedStops.slice(picker.stopCursor).map(s=>s.orderId)).size : 0;
     return {heading:e.open ? traceText(w,e.id)+(trip ? " · 남은 배정 주문 "+trip+"건(지연 확정 아님)" : "") :
       "차단 대상별 "+Object.entries(e.blockers).map(([k,v])=>(k || "기록 없음")+" "+secs(v)).join(", "),
-      note:"관측 "+time(log.startTick*.25)+"~"+time(log.time)+" · 작업자별 대기 시간의 합 "+secs(log.total)+
-        ". 동시에 기다린 시간은 각각 더하며, 세 집계는 같은 합을 다르게 나눈 값이라 서로 더하지 않음"+
+      note:"작업자별 대기 시간을 모두 더하면 "+secs(log.total)+"입니다. 아래는 같은 합을 구역, 차단 대상, 대기 주체로 나눠 본 것입니다.",
+      more:"관측 "+time(log.startTick*.25)+"~"+time(log.time)+". 동시에 기다린 시간은 각각 더하며, 세 집계는 같은 합을 다르게 나눈 값이라 서로 더하지 않음"+
         (log.dropped ? " · 오래된 종료 이력 "+log.dropped+"건은 목록에서 제외, 합계에는 포함" : "")+(log.missed ? " · 관측하지 못한 구간 있음" : ""),
       columns:["집계","상위 5개","누적 대기","비중","건수"],rows:waitTotals(w)};
   }
   if(view==="findings") {
     const {finding:f,view:{window,missing}}=d, def=definitions[f.id];
     return {heading:def.name+" · "+f.subject+" · "+found[f.status]+" · "+f.value,
-      note:["계산 · "+def.numerator+" "+f.numerator+" ÷ "+def.denominator+" "+f.denominator+". 후보 기준은 "+def.threshold,
+      note:f.status==="insufficient" ? "자료가 아직 부족해 판단하지 않았습니다." : f.status==="found" ?
+        "기준("+def.threshold+")을 넘어 살펴볼 후보로 골랐습니다. 원인이라는 뜻은 아닙니다." : "기준("+def.threshold+")에 못 미칩니다.",
+      more:["계산 · "+def.numerator+" "+f.numerator+" ÷ "+def.denominator+" "+f.denominator+"",
         f.id==="staffing" ? "관측 · 별도로 반복한 실행. 화면의 실행과 장애, 도중 조작은 포함하지 않음" :
           "관측 · "+time(window.from)+"~"+time(window.to)+", "+Math.round(window.seconds/60)+"분"+(missing.length ? ". 주의 "+missing.join(", ") : ""),
-        ...(f.counter.length ? ["반례와 한계 · "+f.counter.join(" / ")] : []),
-        "살펴볼 후보를 고른 것이며 원인을 뜻하지 않습니다."].join("\n"),
+        ...(f.counter.length ? ["반례와 한계 · "+f.counter.join(" / ")] : [])].join("\n"),
       columns:f.evidence.length ? ["시각","근거","주문","담당","위치"] : null,
       rows:f.evidence.map(e=>({values:[time(e.time),e.text,e.order,e.actor,e.loc],time:e.time,actor:e.actor,loc:e.loc,
         target:e.actor ? {actor:e.actor} : e.order ? {order:e.order} : null}))};

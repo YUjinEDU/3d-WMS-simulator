@@ -17,6 +17,9 @@ function button(label,action) {
   return b;
 }
 const compare = new Intl.Collator("ko",{numeric:true});
+// Header groups. The screens of a group are picked in the title row of the screen itself.
+const groups = {work:["작업","workers","tasks","refill"], goods:["주문 · 재고","orders","stock"], study:["분석","waits","findings","log"]};
+const groupOf = key=>Object.keys(groups).find(g=>groups[g].includes(key,1));
 const group = (title,items)=>'<h3>'+title+'</h3>'+items.map(k=>'<button data-module="'+k+'">'+views[k].name+'</button>').join("");
 
 export function bindMonitor(w,panel) {
@@ -29,12 +32,12 @@ export function bindMonitor(w,panel) {
       <b>WMS</b>
       <div class="wm_tabs" role="navigation" aria-label="바로가기">
         <button data-tab="scene">3D 현장</button><button data-tab="floor">평면도</button>
-        ${Object.keys(views).map(k=>'<button data-tab="'+k+'">'+views[k].name+'</button>').join("")}
+        ${Object.entries(groups).map(([k,[name]])=>'<button data-group="'+k+'">'+name+'</button>').join("")}
       </div>
       <span data-depot></span>
       <button data-mobile>조작</button>
       <button data-home>센터 변경</button>
-      <button data-sessions>실행 기록 · 비교</button>
+      <button data-sessions>기록 · 실험</button>
       <button data-view-all>화면 확대</button>
     </header>
     <nav aria-label="업무 메뉴">
@@ -47,7 +50,8 @@ export function bindMonitor(w,panel) {
       <details class="wm_legend"><summary>표시 설정 · 데이터</summary></details>
     </nav>
     <div class="wm_sheet">
-      <div class="wm_head"><strong data-name></strong><span data-count></span><span role="status" data-watch-alert></span>
+      <div class="wm_head"><strong data-name></strong>
+        <div class="wm_sub" role="navigation" aria-label="세부 화면">${Object.values(groups).flatMap(g=>g.slice(1)).map(k=>'<button data-tab="'+k+'">'+views[k].name+'</button>').join("")}</div><span data-count></span><span role="status" data-watch-alert></span>
         <button data-toggle-run></button><button data-enlarge>목록 확대</button><button data-download>CSV 저장</button>
       </div>
       <div class="wm_plan"></div>
@@ -61,7 +65,7 @@ export function bindMonitor(w,panel) {
       <div class="wm_pages"><span data-stamp></span><button data-prev>이전</button><span data-page></span><button data-next>다음</button></div>
       <section class="wm_detail"><div class="wm_links"></div><div class="wm_lines"></div></section>
     </div>
-    <footer><span>연구용 시뮬레이션 · 합성 초기 재고</span><span data-tip>행 선택 후 하단에서 관련 업무를 열 수 있습니다.</span></footer>`;
+    <footer><span>연구용 시뮬레이션 · 재고는 합성값</span><span data-tip></span></footer>`;
   root.appendChild(el);
   const q = s=>el.querySelector(s);
   const legend=document.getElementById("DepotInfo");
@@ -71,7 +75,7 @@ export function bindMonitor(w,panel) {
       document.getElementById("Reload").click();
     }
   }));
-  q("[data-depot]").textContent="신발 물류센터   /   "+w.meta.strategy;
+  q("[data-depot]").textContent=w.meta.strategy+" 배치";
   q("[data-home]").onclick=()=>legend.querySelector("button").click();
   q("[data-sessions]").onclick=()=>panel.querySelector("[data-session]").click();
   const input=q("input[type=search]"), filter=q("select"), live=q("[data-live]");
@@ -80,7 +84,7 @@ export function bindMonitor(w,panel) {
   q("[data-tree]").setAttribute("aria-expanded","false");
   q("[data-mobile]").onclick=()=>{scene();root.classList.toggle("wm_mobile_panel");};
   const states = Object.fromEntries(Object.keys(views).map(key=>[key,{term:"",state:"",sort:-1,dir:1,page:0,key:null}]));
-  let lastDraw=0, planning=false, history=false, drawn, view="workers", grid=states[view], rows=[], lastSim, lastTick=-1, selected=null;
+  let moreOpen=false, lastDraw=0, planning=false, history=false, drawn, view="workers", grid=states[view], rows=[], lastSim, lastTick=-1, selected=null;
   const pageSize=25;
   function closeMobileMenu() {
     if (!root.classList.contains("wm_closed")) {
@@ -94,7 +98,14 @@ export function bindMonitor(w,panel) {
         w.renderer.domElement.clientHeight!==w.container.clientHeight)) w.onResize();
     const expanded=root.classList.contains("wm_full"), shown=!expanded ? "scene" : planning ? "floor" : view;
     q("[data-enlarge]").textContent=expanded?"3D와 함께 보기":"목록 확대";
-    for (const b of el.querySelectorAll("[data-tab]")) b.setAttribute("aria-current",String(b.dataset.tab===shown));
+    const group=groupOf(view);
+    for (const b of el.querySelectorAll(".wm_tabs [data-tab]")) b.setAttribute("aria-current",String(b.dataset.tab===shown));
+    for (const b of el.querySelectorAll("[data-group]")) b.setAttribute("aria-current",String(b.dataset.group===groupOf(shown)));
+    for (const b of el.querySelectorAll(".wm_sub [data-tab]")) {
+      b.hidden=planning || !groups[group].includes(b.dataset.tab);
+      b.setAttribute("aria-current",String(b.dataset.tab===view));
+    }
+    q("[data-name]").hidden=!planning;
     q("[data-scene]").setAttribute("aria-current", String(!expanded));
     q("[data-floor]").setAttribute("aria-current", String(shown==="floor"));
     for (const b of nav.querySelectorAll("[data-module]")) b.setAttribute("aria-current",String(b.dataset.module===shown));
@@ -156,6 +167,8 @@ export function bindMonitor(w,panel) {
   q("[data-scene]").onclick=scene;
   q("[data-floor]").onclick=()=>floor();
   for(const b of el.querySelectorAll("[data-tab]")) b.onclick=()=>({scene,floor:()=>floor()}[b.dataset.tab] || (()=>open(b.dataset.tab)))();
+  const lastOf=Object.fromEntries(Object.entries(groups).map(([k,g])=>[k,g[1]]));
+  for(const b of el.querySelectorAll("[data-group]")) b.onclick=()=>open(lastOf[b.dataset.group]);
   q("[data-toggle-run]").onclick=()=>panel.querySelector("[data-play]").click();
   const syncPlay=()=>{
     const btn=q("[data-toggle-run]"), text=panel.querySelector("[data-play]").textContent;
@@ -168,7 +181,7 @@ export function bindMonitor(w,panel) {
     if (innerWidth<=720) root.classList.add("wm_mobile_panel");
     panel.querySelector("form input").value=id;
     panel.querySelector("form").requestSubmit();
-    panel.scrollTop=panel.querySelector(".studio_strip").offsetTop;
+    panel.scrollTop=panel.querySelector("form").offsetTop-10;
   }
   function track(id) {
     if (!w.timeline.getAgents().some(a=>a.id===id && a.visible!==false)) {
@@ -227,6 +240,13 @@ export function bindMonitor(w,panel) {
     if(d.event) links.append(button("이 시점 보기",()=>w.timeline.openSessionAt(d.event.simTime)));
     links.append(element("span",info.heading));
     if(info.note) lines.append(element("p",info.note));
+    if(info.more) {
+      const more=document.createElement("details");
+      more.open=moreOpen;
+      more.ontoggle=()=>{moreOpen=more.open;};
+      more.append(element("summary","근거와 한계"),element("p",info.more));
+      lines.append(more);
+    }
     if (!info.columns) return;
     const table=document.createElement("table");
     const header=table.createTHead().insertRow();
@@ -358,11 +378,12 @@ export function bindMonitor(w,panel) {
     root.classList.remove("wm_mobile_panel");
     closeMobileMenu();
     view=key;
+    lastOf[groupOf(key)]=key;
     grid=states[key];
     if(id!=null) Object.assign(grid,{key:id,term:id,state:"",page:0});
     input.value=grid.term;
     const choices={
-      workers:["교통 대기","이동","대기","피킹","작업 중","준비","복귀","하역","이송","휴식","하역 대기"],
+      workers:["교통 대기","이동","대기","피킹","작업 중","준비","복귀","하역","휴식","하역 대기"],
       waits:["대기 중","순환 대기","근거 부족","관측 종료"], orders:["처리 중","피킹 마감","포장 완료","출고 완료"], tasks:["피킹 마감","대기","부족","건너뜀","취소"],
       stock:["불일치","일치"],refill:["대기","진행"],log:["info","physical","comm"],findings:["후보","기준 미달","자료 부족"]
     };
@@ -370,7 +391,7 @@ export function bindMonitor(w,panel) {
     filter.value=grid.state;
     q("[data-filter-label]").firstChild.nodeValue=key==="log"?"계층 ":"상태 ";
     q("[data-name]").textContent=views[key].name;
-    q("[data-tip]").textContent=key==="findings"?"기준을 넘은 것은 살펴볼 후보이며 원인이 아닙니다.":key==="log"?"최근 350건에서 조회 · 행 선택 후 해당 시점으로 이동": "행을 선택하면 아래에 상세 정보가 표시됩니다.";
+    q("[data-tip]").textContent=key==="log"?"최근 350건에서 조회합니다.":"행을 선택하면 아래에 상세 정보가 나옵니다.";
     root.classList.toggle("crew_active",!expanded && key==="workers");
     root.classList.toggle("wm_full",expanded);
     root.classList.remove("wm_wide");

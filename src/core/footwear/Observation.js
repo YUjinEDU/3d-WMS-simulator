@@ -9,7 +9,7 @@ export function captureObservation(timeline, depot, build, followId) {
   const focus = agents.find(a => a.id === followId);
   const lines = [
     "WMS 현장 관찰 기록 v1 · 수동 조작 이력과 전체 상태는 포함되지 않습니다.",
-    "창고 " + depot + " | 빌드 " + (build || "unknown"),
+    "창고 " + depot + " | " + (build || "빌드 정보 없음"),
     "경과 " + sim.simTime + "초 | tick " + sim.tickCount + " | " + timeline.speed + "×",
     "피커 " + sim.pickerCount + "명 | 포장대 " + sim.packStationCount + "개 | 지게차 " + sim.forklifts.length + "대",
     "seed " + config.seed + " | stockSeed " + stockSeedOf(config) + " | RNG " + (config.rngMode || "isolated"),
