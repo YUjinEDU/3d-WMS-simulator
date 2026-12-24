@@ -7,6 +7,7 @@ import {
   BoxGeometry, BufferGeometry, Color, DoubleSide, Float32BufferAttribute,
   Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, Vector3,
 } from "three";
+import { clearHandling, handheld, maskSlot, renderHandling } from "./handling";
 import { pick } from "./inventory";
 import { createHumanPicker } from "./human";
 import { makePickingTrolley } from "./props";
@@ -36,6 +37,15 @@ export const PICKER_MUTED = [
 
 const parcelGeo = new BoxGeometry(0.35, 0.145, 0.27);
 const tmpVec = new Vector3();
+
+function visibleSlot(stop) {
+  let top;
+  for (const slot of stop.loc.cartons || []) {
+    if (slot.cells[0] !== stop.cell.index || stop.loc.heldSlots?.has(slot)) continue;
+    if (!top || slot.layer>top.layer || (slot.layer===top.layer && slot.column>top.column)) top=slot;
+  }
+  return top;
+}
 
 // Flat floor ribbon showing BOTH planned route (muted guide) and actual walked path (bright trail)
 // in 1 single draw call per active picker.
@@ -166,6 +176,7 @@ function createPickerUnit(sim, index) {
     human,
     trolley,
     parcel,
+    device: handheld(rig,parcel),
     routeVisual,
     active: false,
     manual: false,
@@ -252,7 +263,7 @@ export default class Picking {
       p.active = false;
       p.manual = false;
       p.phase = "idle";
-      p.parcel.visible = false;
+      clearHandling(p);
       p.trolley.clear();
       p.routeVisual.clear();
       p.waypoints = [];
@@ -309,7 +320,7 @@ export default class Picking {
     u.walkedDistance = 0;
     u.trolley.clear();
     u.trolley.assignOrders(sp.orderedStops);
-    u.parcel.visible = false;
+    clearHandling(u);
     u.grabFrom = null;
     u.rig.visible = true;
     u.rig.position.set(sp.x, 0, sp.z);
@@ -323,16 +334,15 @@ export default class Picking {
     const u = this.pickers[sp.index];
     if (!u || !stop) return;
     const w = this.sim;
-    const liveSlot = stop.loc.cartons && stop.loc.cartons
-      .filter((s) => s.cells[0] === stop.cell.index)
-      .sort((a, b) => b.layer - a.layer || b.column - a.column)[0];
+    const liveSlot = visibleSlot(stop);
     const col = liveSlot
       ? w.cartonColor(stop.loc, liveSlot, stop.cell.index).clone()
       : new Color(0xb5875a);
+    maskSlot(u,w.stock,stop.loc,liveSlot);
     u.grabColor = col;
     u.grabFrom = liveSlot
       ? { x: liveSlot.x, y: liveSlot.y, z: liveSlot.z }
-      : { x: stop.loc.sx, y: stop.slot.y, z: stop.loc.sz };
+      : { x: stop.slot.x, y: stop.slot.y, z: stop.slot.z ?? stop.loc.sz };
     u.parcel.material.color.copy(col);
     u.parcel.visible = true;
     u.parcel.position.set(u.grabFrom.x, u.grabFrom.y, u.grabFrom.z);
@@ -342,10 +352,8 @@ export default class Picking {
     const u = this.pickers[sp.index];
     if (!u || !stop) return;
     const col = u.grabColor || new Color(0xb5875a);
-    u.parcel.visible = false;
+    clearHandling(u);
     u.grabFrom = null;
-    u.human.group.position.set(0, 0, 0);
-    u.trolley.group.position.set(1.02, 0, 0);
     u.trolley.placeOrderBox(stop.orderId || "ORD", col, compIdx);
     u.routeVisual.refreshProgress(sp.step);
     this.sim.hoverDirty = true;
@@ -361,7 +369,7 @@ export default class Picking {
     const u = this.pickers[sp.index];
     if (!u) return;
     u.trolley.clear();
-    u.parcel.visible = false;
+    clearHandling(u);
     u.grabFrom = null;
     u.routeVisual.clear();
     u.active = sp.active;
@@ -403,6 +411,7 @@ export default class Picking {
 
       u.trolley.group.rotation.y = 0;
       u.active = sp.active;
+      if (u.phase === "transfer" && sp.phase !== "transfer") clearHandling(u);
       u.phase = sp.phase;
       u.step = sp.step;
       u.stopCursor = sp.stopCursor;
@@ -498,20 +507,18 @@ export default class Picking {
           const lookEnd = c.search + (c.interruption || 0);
           const t = Math.min(1, Math.max(0, (elapsed - lookEnd) / Math.max(0.5, c.touch)));
           const side = this.shelfSideFor(u.rig, stop);
-          const faceSign = side >= 0 ? -1 : 1;
-          const stepCurve = Math.sin(Math.PI * Math.min(1, t / 0.85));
-          u.human.group.position.z = faceSign * 0.22 * stepCurve;
-          if (elapsed < lookEnd) u.human.updatePose({ mode: "search", reach: elapsed, targetY: stop.slot.y, shelfSide: side });
-          else if (t < 1) u.human.updatePose({ mode: "pick", reach: t, targetY: stop.slot.y, shelfSide: side });
-          else u.human.updatePose({ mode: "scan" });
-          if (sp.pickedCurrent && u.grabFrom) {
-            const frac = Math.min(1, Math.max(0, (t - 0.55) / 0.45));
-            const localDest = u.trolley.nextSlotForOrder(stop.orderId || "ORD");
-            const dest = u.trolley.group.localToWorld(tmpVec.set(localDest.x, localDest.y, localDest.z));
-            u.parcel.visible = true;
-            u.parcel.position.set(u.grabFrom.x, u.grabFrom.y, u.grabFrom.z).lerp(dest, frac);
-            u.parcel.position.y += Math.sin(Math.PI * frac) * 0.28;
-            u.parcel.rotation.y = u.rig.rotation.y;
+          if (elapsed < lookEnd && !sp.pickedCurrent) {
+            clearHandling(u);
+            u.human.updatePose({mode:"search",reach:elapsed,targetY:stop.slot.y,shelfSide:side});
+          } else {
+            const {stage,progress=0,code} = sp.pda || {};
+            const source = u.grabFrom || visibleSlot(stop) || { ...stop.slot, z: stop.loc.sz };
+            const scan = Math.max(0,(elapsed-lookEnd-c.touch)/Math.max(.25,sp.pickDuration-lookEnd-c.touch));
+            const reach = sp.pickedCurrent ? 1 : Math.min(.999,stage==="approach" ? progress : 2*t);
+            const pull = stage==="held" ? progress : sp.pickedCurrent && stage ? 1 : Math.max(0,2*t-1);
+            const place = stage ? (stage==="place" ? progress : 0) : sp.retryPending ? 0 : Math.max(0,(scan-.42)/.58);
+            renderHandling(u,source,stop.orderId || "ORD",code || stop.cell.key,reach,pull,place,
+              stage ? stage==="scan" : scan>0 && !place,stage==="retry" || sp.retryPending,sp.activeChannel==="paper_list");
           }
         }
       } else if (sp.phase === "unload") {
@@ -588,13 +595,6 @@ export default class Picking {
       const stop = p.currentStop;
       p.elapsed += dt;
       const t = Math.min(1, p.elapsed / 2.0);
-      const side = this.shelfSideFor(p.rig, stop);
-      const faceSign = side >= 0 ? -1 : 1;
-      const stepCurve = Math.sin(Math.PI * Math.min(1, t / 0.85));
-      p.trolley.group.position.z = -faceSign * 0.24 * Math.min(1, t * 4);
-      p.human.group.position.z = faceSign * 0.22 * stepCurve;
-      p.human.updatePose({ mode: "pick", reach: t, targetY: stop.slot.y, shelfSide: side });
-
       if (!p.pickedCurrent && t >= 0.28) {
         p.pickedCurrent = true;
         const job = pick(w.inventory, stop.cell, {});
@@ -605,14 +605,10 @@ export default class Picking {
         p.parcel.position.set(stop.slot.x, stop.slot.y, stop.slot.z);
         w.hoverDirty = true;
       }
-      if (p.pickedCurrent) {
-        const u = Math.min(1, (t - 0.28) / 0.72);
-        const localDest = p.trolley.nextSlotForOrder("MANUAL");
-        const dest = p.trolley.group.localToWorld(tmpVec.set(localDest.x, localDest.y, localDest.z));
-        p.parcel.position.set(stop.slot.x, stop.slot.y, stop.slot.z).lerp(dest, u);
-        p.parcel.position.y += Math.sin(Math.PI * u) * 0.30;
-      }
+      renderHandling(p,stop.slot,"MANUAL",stop.cell.key,Math.min(1,t/.28),Math.max(0,(t-.28)/.25),
+        Math.max(0,(t-.7)/.3),t>=.53 && t<.7,false);
       if (t >= 1) {
+        clearHandling(p);
         p.human.group.position.set(0, 0, 0);
         p.trolley.group.position.set(1.02, 0, 0);
         p.parcel.visible = false;

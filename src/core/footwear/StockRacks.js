@@ -115,13 +115,13 @@ export default class StockRacks {
     let n = 0;
     row.locs.forEach((l, i) => {
       for (const slot of l.cartons) {
-        if (slot === l.inTransit) continue;
+        if (slot === l.inTransit || l.heldSlots?.has(slot)) continue;
         const { x, y, z, size } = slot;
         put(row.near, n++, x, y, z, size.w, size.h, size.d, w.cartonColor(l, slot, slot.cells[0]));
       }
       const blocks = w.viewMode === "blocks";
       const full = row.small ? SMALL_GRID.high * SMALL_BOX.h : CASE_GRID.high * LARGE_BOX.h;
-      const height = blocks ? l.height * 0.92 : full * (l.cartons.length - (l.inTransit ? 1 : 0)) / (row.small ? PICK_CAPACITY : CASE_CAPACITY);
+      const height = blocks ? l.height * 0.92 : full * (Math.max(0, l.cartons.length - (l.inTransit ? 1 : 0) - (l.heldSlots?.size || 0))) / (row.small ? PICK_CAPACITY : CASE_CAPACITY);
       const color = !blocks && w.colorMode === "real" && l.cartons.length ? w.cartonColor(l, l.cartons[0], i) : w.locColor(l);
       put(row.far, i, l.sx, l.base + height / 2, l.sz, l.sw * 0.95, height, l.depth * 0.96, color);
     });

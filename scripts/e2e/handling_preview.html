@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>피킹 동작 검토</title>
+<style>
+body{font:14px system-ui;color:#272c2e;background:#e7ebed}
+section{display:flex;gap:14px;flex-wrap:wrap;align-items:center;padding:14px 18px;background:#fff;border-bottom:1px solid #bbc1c3}
+canvas{display:block;max-width:100%;height:auto!important;margin:auto}
+button,select{font:inherit;border:1px solid #bcc2c4;border-radius:3px;padding:6px;background:white}
+button{background:#ff853b;border-color:#ef772c;min-width:84px;color:#242424;cursor:pointer}
+input{flex:1;accent-color:#e46c18}output{min-width:82px}
+</style>
+<body><section>
+<strong>피킹 동작 검토</strong>
+<select id="height" aria-label="선반 높이"><option value=".335">하단</option><option value="1.15" selected>중단</option><option value="2.24">상단</option></select>
+<select id="side" aria-label="랙 방향"><option value="1">오른쪽 랙</option><option value="-1">왼쪽 랙</option></select>
+<select id="slot" aria-label="카트 높이"><option value="0">카트 위</option><option value="12">카트 중간</option><option value="24">카트 아래</option></select>
+<button id="play">재생</button><input type="range" min="0" max="100" step=".01" value="0" id="time" aria-label="동작 진행률"><output id="stage"></output>
+</section><script src="view.js"></script>
+<script>
+const el=id=>document.getElementById(id);
+function draw(){
+  const time=Number(el("time").value);
+  const portion=(start,n)=>Math.max(0,Math.min(1,(time-start)/n));
+  el("stage").textContent=time<28?"접근":time<52?"꺼내기":time<69?"바코드 확인":time<96?"적재":"손 회수";
+  window.frame(+el("height").value,+el("side").value,portion(28,24),portion(69,31),+el("slot").value,0,portion(0,28));
+}
+let previous, next;
+function play(now){
+  el("time").value=+el("time").value+(now-previous)/80;
+  previous=now;
+  draw();
+  if (+el("time").value<100) next=requestAnimationFrame(play);
+  else { next=null; el("play").textContent="다시 재생"; }
+}
+el("play").onclick=()=>{
+  if (next) {cancelAnimationFrame(next);next=null;el("play").textContent="재생";return;}
+  if (+el("time").value>=100) el("time").value=0;
+  el("play").textContent="일시정지";
+  previous=performance.now();
+  next=requestAnimationFrame(play);
+};
+document.querySelector("section").oninput=draw;
+draw();
+</script></body></html>

@@ -26,6 +26,7 @@
     "test:session": "node scripts/test_session.js && node scripts/test_run_log.js && node scripts/test_role_view.js && node scripts/test_disruptions.js && node scripts/test_work_rules.js && node scripts/test_findings.js && node scripts/test_packing_flow.js",
     "test:mix": "node scripts/test_disruption_mix.js",
     "test:operations": "node scripts/e2e/operations.js",
+    "test:handling": "node --openssl-legacy-provider scripts/e2e/handling.js",
     "test:roles": "node scripts/e2e/roles.js",
     "test:experiments": "node scripts/e2e/experiments.js",
     "test:replay": "node scripts/e2e/session.js",

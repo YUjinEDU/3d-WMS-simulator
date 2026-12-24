@@ -186,24 +186,27 @@ function buildHumanGeometry(pal) {
     { y: 0.97, rx: 0.116, rz: 0.168, color: pal.pants, weights: [[0, 0.65], [1, 0.35]] },
     { y: 1.00, rx: 0.115, rz: 0.164, color: BELT, weights: [[0, 0.35], [1, 0.65]] },
     { y: 1.03, rx: 0.114, rz: 0.162, color: pal.vest, weights: [[1, 0.9], [0, 0.1]] },
+    { y: 1.077, rx: 0.116, rz: 0.165, color: vestColor(1.067), weights: [[1, 0.85], [2, 0.15]] },
     { y: 1.08, rx: 0.116, rz: 0.165, color: vestColor(1.09), weights: [[1, 0.85], [2, 0.15]] },
     { y: 1.12, rx: 0.120, rz: 0.170, color: vestColor(1.11), weights: [[1, 0.65], [2, 0.35]] },
+    { y: 1.123, rx: 0.120, rz: 0.170, color: vestColor(1.14), weights: [[1, 0.65], [2, 0.35]] },
     { y: 1.17, rx: 0.125, rz: 0.180, color: vestColor(1.17), weights: [[1, 0.4], [2, 0.6]] },
+    { y: 1.227, rx: 0.130, rz: 0.192, color: vestColor(1.21), weights: [[1, 0.15], [2, 0.85]] },
     { y: 1.23, rx: 0.130, rz: 0.192, color: vestColor(1.24), weights: [[1, 0.15], [2, 0.85]] },
     { y: 1.27, rx: 0.132, rz: 0.200, color: vestColor(1.26), weights: [[2, 1]] },
+    { y: 1.273, rx: 0.132, rz: 0.200, color: vestColor(1.29), weights: [[2, 1]] },
     { y: 1.34, rx: 0.126, rz: 0.212, cx: 0.005, color: vestColor(1.34), weights: [[2, 1]] },
     { y: 1.40, rx: 0.108, rz: 0.200, cx: 0.004, color: vestColor(1.40), weights: [[2, 0.9], [3, 0.1]] },
     { y: 1.44, rx: 0.072, rz: 0.108, cx: 0.005, color: pal.shirt, weights: [[2, 0.4], [3, 0.6]] },
     { y: 1.47, rx: 0.056, rz: 0.060, cx: 0.008, color: pal.skin, weights: [[3, 0.85], [4, 0.15]] },
     { y: 1.53, rx: 0.052, rz: 0.054, cx: 0.010, color: pal.skin, weights: [[3, 0.3], [4, 0.7]] },
-  ], 20, true, true);
+  ], 36, true, true);
 
   // ---------- 2. Head, Hair & Safety Cap ----------
   const headColor = (y) => (a, ca, sa) => {
     if (y >= 1.655) return pal.cap;
     if (y >= 1.635 && ca > -0.25) return pal.cap;
     if (ca < -0.18 && y >= 1.565) return pal.hair; // hair at back/sides
-    if (ca > 0.72 && y >= 1.615 && y <= 1.638 && Math.abs(sa) > 0.15 && Math.abs(sa) < 0.48) return 0x2a2420; // eyebrows/eyes cue
     return pal.skin;
   };
   b.addLoft([
@@ -216,6 +219,12 @@ function buildHumanGeometry(pal) {
     { y: 1.735, rx: 0.064, rz: 0.056, cx: 0.006, color: pal.cap, weights: [[4, 1]] },
     { y: 1.752, rx: 0.024, rz: 0.022, cx: 0.005, color: pal.cap, weights: [[4, 1]] },
   ], 18, true, true);
+  // Face details stay on the head bone, including at close camera distances.
+  for (const side of [-1,1]) {
+    b.addEllipsoid(.103,1.615,.029*side,.004,.005,.007,0x302620,[[4,1]],8,4);
+    b.addEllipsoid(.102,1.629,.031*side,.003,.003,.014,pal.hair,[[4,1]],8,4);
+  }
+  b.addEllipsoid(.105,1.566,0,.003,.002,.017,0x794737,[[4,1]],8,4);
   // Subtle nose & ears
   b.addEllipsoid(0.108, 1.602, 0, 0.020, 0.022, 0.013, pal.skin, [[4, 1]], 8, 5);
   b.addEllipsoid(0.004, 1.608, -0.079, 0.014, 0.026, 0.010, SKIN_DARK, [[4, 1]], 8, 5);
