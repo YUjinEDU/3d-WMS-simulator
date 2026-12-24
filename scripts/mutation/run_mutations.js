@@ -7,6 +7,7 @@ const inv = "footwear/inventory", route = "footwear/routing", grid = "footwear/T
 const info = "sim/InformationLayer", sim = "sim/WarehouseSim";
 const sub_outbound = "sim/subsystems/outbound";
 const sub_packing = "sim/subsystems/packing";
+const sub_packers = "sim/subsystems/packers";
 const sub_inbound = "sim/subsystems/inbound";
 const sub_forklifts = "sim/subsystems/forklifts";
 const sub_dispatch = "sim/subsystems/dispatch";
@@ -117,13 +118,21 @@ const suites = {
   // Unit ledger: the first three create or destroy pairs with no record, so closure must fail. The rest
   // break the order lifecycle (ship before every carton left, pack before resolved, cancel without re-queue).
   test_unit_conservation: [
-    [sub_picking,"this.enqueuePackingBox(box.orderId);","if (this.totalUnloadedBoxes !== 100) this.enqueuePackingBox(box.orderId);"],
+    [sub_picking,"this.enqueuePackingBox(box.orderId, table);","if (this.totalUnloadedBoxes !== 100) this.enqueuePackingBox(box.orderId, table);"],
     [sub_packing,"this.sortToOutbound(carton);","this.sortToOutbound(carton); this.sortToOutbound({ ...carton, id: carton.id + \"x\" });"],
     [sub_packing,"rec.count -= take;","rec.count -= Math.min(rec.count, take + 1);"],
     [sub_outbound,"this.loadOnTruck(tr, cage);","this.loadOnTruck(tr, cage); this.wms.cmdShipFulfill(this.shipper, { orderIds: this.ordersOf(cage), simTime: this.simTime });"],
     [sub_outbound,"filter((oid) => !this.orderCartonsOpen.has(oid) &&","filter((oid) => true &&"],
     [sub_packing,"so.status === SO_STATUS.PICKED && aboard === 0;","(so.status === SO_STATUS.PICKED || so.status === SO_STATUS.OPEN);"],
     [sub_picking,"if (stops.length) this.pendingBatches.unshift({ ...item, stops, tripKey: `${item.tripKey}/r` });","if (stops.length) {}"],
+  ],
+  // Handled packing flow: a table reserved twice, a carton in the bay without the walk, packing before the pairs are
+  // fetched, a truck walked through.
+  test_packing_flow: [
+    [sub_packers,"if (taken.has(i)) continue;","if (false) continue;"],
+    [sub_packing,"if (st.outgoing) st.outgoing.push(carton);","if (false) st.outgoing.push(carton);"],
+    [sub_packers,"const part = st.activeJob.from.find((f) => !f.got);","const part = st.activeJob.from.length > 1 ? undefined : st.activeJob.from.find((f) => !f.got);"],
+    [sub_packers,"if (pa <= 0 || pb <= 0) continue;","continue;"],
   ],
   // Movement liveness sweep (quick): forklift traffic rules. Each removal must show up as a stall (G1b/G1f),
   // an unlocked aisle (L) or a forklift overlap (V). (Wait registration and rule F are killed by test_movement.)

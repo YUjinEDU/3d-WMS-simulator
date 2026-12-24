@@ -20,7 +20,7 @@ bounds the processes.
 
 ## How "what a test catches" was measured
 
-- **Own mutants.** The mutation runner (`node scripts/mutation/run_mutations.js --jobs=5`): 97 mutants, each a
+- **Own mutants.** The mutation runner (`node scripts/mutation/run_mutations.js --jobs=5`): 101 mutants, each a
   file + exact string; every one must be killed by its suite, in the fast-gate form. All 95 killed, no target error,
   before (40aa3a1) and after.
 - **Shrunk forms.** `run_mutations.js --suite=<s> --kill-with=<script> --kill-args=...` runs a suite's mutants against

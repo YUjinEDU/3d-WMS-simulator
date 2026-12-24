@@ -21,6 +21,7 @@ Paths in this index are relative to `docs/`. `node scripts/check_doc_links.js` c
 | Document | Content |
 |---|---|
 | `sim/movement-behaviour.md` | Aisle access, forklift traffic, two-body picker and trolley, yielding, liveness rules, open movement items |
+| `sim/packing-flow.md` | Packing with reserved tables and packers who fetch, pack in steps and carry cartons to the bay |
 | `sim/trolley-collision-audit.md` | Overlap classes, the collision gate, what is and is not gated |
 | `sim/calibration.md` | Timing parameters and their sources |
 | `sim/congestion-baseline.md` | Measured congestion loss by picker count and storage strategy (before the step 2.5 fixes) |

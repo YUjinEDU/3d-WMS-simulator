@@ -49,7 +49,7 @@ class ForkliftMethods {
     pts.push({ x: viaX, z: fromZ });
     pts.push({ x: viaX, z: toZ });
     pts.push({ x: toX, z: toZ });
-    return pts;
+    return this.traffic.packLine ? this.aroundPackers(fromX, fromZ, pts) : pts;
   }
 
   setForkliftRoute(fl, toX, toZ) {
@@ -422,6 +422,7 @@ class ForkliftMethods {
     // pedestrian braking envelope (3.28 m ahead) would stop a granted route short of a truck it clears.
     const active = [];
     for (const p of this.pickers) if (p.active) active.push(simPeer(p.id, p.x, p.z, undefined, undefined, undefined, undefined, undefined, undefined, undefined));
+    for (const w of this.walkingPackers()) active.push(w);
     const people = this.traffic.motion.snapshot(active, true);
     // 1. Advance forklifts
     for (const fl of this.forklifts) {

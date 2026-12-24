@@ -29,6 +29,8 @@ const STAGES = [
   "shipped", // left the building (manifests of departed trucks)
   "receivingHold", // putaway excess that did not fit its cell (sim.holds)
 ];
+// Only in the handled packing flow (subsystems/packers.js), so the ledger of the default flow keeps its keys.
+const HANDLED_STAGES = ["packedAtStation", "packerCarts"];
 const SOURCES = ["initialStock", "received", "phantomPickOnEmptyCell"];
 const SINKS = [];
 
@@ -76,6 +78,11 @@ function unitLedger(sim, { scanCells = false, ages = true } = {}) {
     shipped: shippedByBay.A + shippedByBay.B + shippedByBay.C,
     receivingHold: sumUnits(H.receivingHold),
   };
+  const handled = sim.traffic.packLine !== undefined;
+  if (handled) {
+    stages.packedAtStation = sim.packStations.reduce((n, s) => n + sumUnits(s.outgoing), 0);
+    stages.packerCarts = sim.packStations.reduce((n, s) => n + sumUnits(s.packer.load), 0);
+  }
   const sources = {
     initialStock: uf.initialStock,
     received: uf.received,
@@ -84,7 +91,7 @@ function unitLedger(sim, { scanCells = false, ages = true } = {}) {
   const sinks = {};
 
   const inTotal = SOURCES.reduce((n, k) => n + sources[k], 0);
-  const stageTotal = STAGES.reduce((n, k) => n + stages[k], 0);
+  const stageTotal = STAGES.reduce((n, k) => n + stages[k], 0) + (handled ? HANDLED_STAGES.reduce((n, k) => n + stages[k], 0) : 0);
   const sinkTotal = SINKS.reduce((n, k) => n + sinks[k], 0);
 
   const out = {
@@ -129,6 +136,10 @@ function oldestAges(sim, stages, toteBoxes, H, queueRecs, jobs, ob) {
     truckB_loaded: stages.truckB_loaded > 0 ? ob.bayB.truck.load.enteredAt : null,
     truckC_loaded: stages.truckC_loaded > 0 ? ob.bayC.truck.load.enteredAt : null,
   };
+  if (stages.packerCarts !== undefined) {
+    since.packedAtStation = minSince(sim.packStations.flatMap((s) => s.outgoing.map((c) => c.packedAt)));
+    since.packerCarts = minSince(sim.packStations.flatMap((s) => s.packer.load.map((c) => c.packedAt)));
+  }
   const oldestAgeSec = {};
   for (const [k, t] of Object.entries(since)) oldestAgeSec[k] = t === null ? 0 : +(sim.simTime - t).toFixed(1);
   return oldestAgeSec;

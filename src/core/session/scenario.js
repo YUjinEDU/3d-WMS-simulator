@@ -39,6 +39,8 @@ const live = {
   packRule: x => one("packRule", x, names("packRule")),
   /** @param {unknown} x */
   countRule: x => one("countRule", x, names("countRule")),
+  /** Fixed for the run (WarehouseSim.reset); recording.js refuses it as a change. Absent = direct. @param {unknown} x */
+  packFlow: x => one("packFlow", x, ["direct","handled"]),
   autoRelease: flag, enabled: flag,
   /** @param {unknown} x */
   orderProfile: x => one("orderProfile", x, ["omnichannel","b2b_store","ecom"]),

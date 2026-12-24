@@ -10,7 +10,7 @@ function initialOf(sim, strategy) {
     strategy, pickers:sim.pickerCount, packers:sim.packStationCount, forklifts:sim.forkliftCount,
     seed:c.seed, stockSeed:c.stockSeed ?? c.seed, rngMode:c.rngMode ?? "isolated",
     dispatchPolicy:c.dispatchPolicy ?? "shipped", freezePlan:!!c.freezePlan, fifoBatch:!!c.fifoBatch,
-    settings:Object.fromEntries(Object.keys(live).map(k=>[k,/^facePolicy$|Rule$/.test(k) ? c[k] ?? "original" : c[k]]))
+    settings:Object.fromEntries(Object.keys(live).map(k=>[k,c[k] ?? (k === "packFlow" ? "direct" : /^facePolicy$|Rule$/.test(k) ? "original" : undefined)]))
   });
 }
 function action(type, value, tick) {
@@ -31,6 +31,7 @@ function action(type, value, tick) {
 }
 function normalizePatch(patch) {
   const result = settings(patch);
+  if (Object.hasOwn(result,"packFlow")) throw Error("포장 방식은 실행 중에 바꿀 수 없습니다.");
   delete result.phantomInitialRate;
   return result;
 }

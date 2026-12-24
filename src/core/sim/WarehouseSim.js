@@ -54,6 +54,7 @@ const { ForkliftMethods } = require("./subsystems/forklifts");
 const { DispatchMethods } = require("./subsystems/dispatch");
 const { PickingMethods } = require("./subsystems/picking");
 const { DisruptionMethods } = require("./subsystems/disruptions");
+const { PackerMethods } = require("./subsystems/packers");
 
 // An outbound truck, every field declared in one order so the three bays' trucks share one hidden class. Bay A
 // counts cages (loadingCount), Bay B pallets (loadedThisTrip); the other's counter stays undefined (digests as
@@ -511,8 +512,11 @@ class WarehouseSim {
         busyTime: 0,
         ordersPacked: 0,
         unitsPacked: 0,
+        packer: undefined, // handled flow only (packers.js): the person, and the cartons waiting to be carried
+        outgoing: undefined,
       };
     });
+    this.setupPackers();
     this.refreshPackStationTypes();
 
     // Handling units: every pair downstream of the pack station sits in a carton with an id, every carton
@@ -802,6 +806,6 @@ class WarehouseSim {
     }
   }
 }
-attachMethods(WarehouseSim, [KpiMethods, OutboundMethods, PackingMethods, InboundMethods, ForkliftMethods, DispatchMethods, PickingMethods, DisruptionMethods]);
+attachMethods(WarehouseSim, [KpiMethods, OutboundMethods, PackingMethods, InboundMethods, ForkliftMethods, DispatchMethods, PickingMethods, DisruptionMethods, PackerMethods]);
 
 module.exports = { WarehouseSim, WALK_SPEED, FIXED_DT };

@@ -214,7 +214,7 @@ class OutboundMethods {
           sh.elapsed += dt;
           const build = this.anchors.bayBPalletBuild;
           if (sh.phase === "move" || sh.phase === "return") {
-            const arrived = drivePath(this.traffic, sh, 1.3, dt, []);
+            const arrived = drivePath(this.traffic, sh, 1.3, dt, this.traffic.packLine ? this.traffic.motion.snapshot(this.walkingPackers(), true) : []);
             sh.heading -= Math.PI/2; // jack mesh faces -Z
             if (arrived) {
               sh.active = sh.phase === "move";

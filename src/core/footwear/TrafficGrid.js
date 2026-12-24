@@ -115,6 +115,9 @@ class TrafficGrid {
     this.queueSeen = new Map(); // agentId -> sim time it last waited for / approached its queued aisle
     this.aisles = new Map(); // aisleId -> { pickers: Set, dir: -1|0|1, mode: "idle"|"traverse"|"uturn", forklift: null|id, forkliftWaiters: Set }
     this.tables = new Map();
+    // Handled packing flow only (sim/subsystems/packers.js): agents that asked for a table and have none yet, in order.
+    // Tables are then given by the sim, before arrival; undefined = given on arrival (queueIndex).
+    this.packLine = undefined;
     this.packTables = Array.from({length:3}, (_,i) => ({x:this.zone.x0+1.6+i*2.6, z:this.zone.z0+1.2}));
     this.queues = new Map(); // queueName -> agentId[]
     this.waitState = new Map(); // agentId -> { blockedBy, blockedFor, reason, backoffTimer, x, z, isPicking }
@@ -292,6 +295,7 @@ class TrafficGrid {
   // Release all cell & aisle locks held by an agent (e.g. on wave completion or reset).
   releaseAgent(agentId) {
     this.tables.delete(agentId);
+    if (this.packLine && this.packLine.includes(agentId)) this.packLine.splice(this.packLine.indexOf(agentId), 1);
     this.motion.states.delete(agentId);
     const held = this.agentCells.get(agentId);
     if (held) {
@@ -652,6 +656,9 @@ class TrafficGrid {
 
   queueIndex(queueName, agentId) {
     const q = this.queues.get(queueName);
+    if (this.packLine && queueName === "packing") {
+      return this.tables.get(agentId) ?? this.packTables.length + Math.max(0, this.packLine.indexOf(agentId));
+    }
     const i = q ? q.indexOf(agentId) : -1;
     if (queueName !== "packing" || i < 0 || i >= this.packTables.length) return i;
     if (!this.tables.has(agentId)) {

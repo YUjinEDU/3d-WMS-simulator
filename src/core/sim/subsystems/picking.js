@@ -221,6 +221,7 @@ class PickingMethods {
   }
 
   stepPickers(dt) {
+    if (this.traffic.packLine) this.stepReservations();
     const nPickers = this.pickerLoopEnd();
     const motionStates = this.traffic.motion.states;
     const peerList = [];
@@ -248,6 +249,7 @@ class PickingMethods {
         peerList.push(simPeer(a.id, a.x, a.z, undefined, undefined, undefined, undefined, true, 0, 0));
       }
     }
+    for (const w of this.walkingPackers()) peerList.push(w);
     const peers = this.traffic.motion.snapshot(peerList, true);
 
     for (let pi = 0; pi < nPickers; pi++) {
@@ -473,7 +475,9 @@ class PickingMethods {
       // 2. Waiting in packing unload queue
       if (p.phase === "queue_unload") {
         const qIdx = this.traffic.queueIndex("packing", p.id);
-        const drop = this.traffic.packingQueueSpot(Math.max(0, qIdx));
+        let drop = this.traffic.packingQueueSpot(Math.max(0, qIdx));
+        // Called from the waiting line: along the aisle to the table, not across the people unloading.
+        if (this.traffic.packLine && drop.isActiveSlot && p.z < this.io.z + 0.4 && Math.abs(drop.x - p.x) > 0.5) drop = { x: drop.x, z: this.io.z };
         if (Math.hypot(drop.x-p.x, drop.z-p.z) > .08) {
           const m = this.traffic.walk(p.id, p.x, p.z, drop, peers, dt, WALK_SPEED, true);
           this.noteMotionStop(p, m, dt);
@@ -496,7 +500,7 @@ class PickingMethods {
           p.unloadDuration = Math.max(6.0, Math.max(1, p.allocator.orderOrder.length) * (this.config.unloadPerTote || 6.5));
           p.stalledSeconds = 0;
         } else {
-          const blocker = this.traffic.queues.get("packing")?.[0] || "packing";
+          const blocker = (this.traffic.packLine ? this.traffic.tables.keys().next().value : this.traffic.queues.get("packing")?.[0]) || "packing";
           this.traffic.recordWait(p.id, p.x, p.z, dt, blocker, "packing queue");
           p.isBlocked = true;
           p.blockedReason = "packing queue";
@@ -516,10 +520,11 @@ class PickingMethods {
         const dur = p.unloadDuration || 8.0;
         if (p.elapsed < dur || this.isOut("WMS")) continue; // complete-batch needs an answer
 
+        const table = this.traffic.packLine ? this.unloadTable(p) : undefined;
         let box;
         while ((box = p.allocator.popNextBoxByOrder())) {
           this.aboardAdd(box.orderId, -1);
-          this.enqueuePackingBox(box.orderId);
+          this.enqueuePackingBox(box.orderId, table);
           this.totalUnloadedBoxes++;
           if (this.callbacks.onPickerUnloadBox) this.callbacks.onPickerUnloadBox(p, box.orderId);
         }

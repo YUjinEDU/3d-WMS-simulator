@@ -14,7 +14,7 @@ class PackingMethods {
     this.traffic.packTables = this.anchors.packTables.slice(0, n);
     const queue = this.traffic.queues.get("packing") || [];
     for (const [id, index] of this.traffic.tables) {
-      if (index >= n || queue.indexOf(id) >= n) this.traffic.tables.delete(id);
+      if (index >= n || (!this.traffic.packLine && queue.indexOf(id) >= n)) this.traffic.tables.delete(id);
     }
     const mode = this.config.orderProfile;
     const ecomCount = mode === "ecom" ? n : mode === "b2b_store" ? 0 : (n === 1 ? 0 : Math.ceil(n / 2));
@@ -42,14 +42,20 @@ class PackingMethods {
     const arr = job.channel === "ecom" ? pk.ecomOrder : pk.b2bOrder;
     let rec = map.get(job.orderId);
     if (!rec) {
-      rec = { orderId: job.orderId, count: 0, channel: job.channel, since: job.since };
+      rec = { orderId: job.orderId, count: 0, channel: job.channel, since: job.since, at: job.from ? {} : undefined };
       map.set(job.orderId, rec);
       arr.unshift(job.orderId);
     }
     rec.count += job.count;
+    // Handled flow: what was fetched stays at this station's shelf, the rest never left its own.
+    if (job.from) for (const f of job.from) {
+      const i = f.got ? job.table : f.table;
+      rec.at[i] = (rec.at[i] || 0) + f.count;
+    }
   }
 
-  enqueuePackingBox(orderId) {
+  // `table`: where it was unloaded (handled flow only, see packers.js).
+  enqueuePackingBox(orderId, table) {
     const id = String(orderId || "ORD");
     const ch = this.orderChannelOf(id);
     const pk = this.packing;
@@ -57,11 +63,12 @@ class PackingMethods {
     const arr = ch === "ecom" ? pk.ecomOrder : pk.b2bOrder;
     let rec = map.get(id);
     if (!rec) {
-      rec = { orderId: id, count: 0, channel: ch, since: this.simTime }; // since: ledger dwell only
+      rec = { orderId: id, count: 0, channel: ch, since: this.simTime, at: table === undefined ? undefined : {} }; // since: ledger dwell only
       map.set(id, rec);
       arr.push(id);
     }
     rec.count++;
+    if (rec.at) rec.at[table] = (rec.at[table] || 0) + 1;
   }
 
   // `st` is the station that takes the job; its pack time draws from that station's stream (D7).
@@ -105,6 +112,7 @@ class PackingMethods {
       }
       const take = Math.min(channel === "ecom" ? 3 : SMALL_PER_LARGE, rec.count);
       rec.count -= take;
+      const from = rec.at ? this.takeFromShelves(rec, take, st) : undefined;
       if (rec.count <= 0) {
         map.delete(id);
         arr.splice(i, 1);
@@ -117,7 +125,8 @@ class PackingMethods {
         : (channel === "ecom"
           ? sampleTriangular(packRng, 45, this.config.packTimeSimple, 90)
           : sampleTriangular(packRng, 40, 58, 82) + take * 4.5);
-      return { orderId: id, channel, count: take, elapsed: 0, duration, rework, since: this.simTime };
+      return { orderId: id, channel, count: take, elapsed: 0, duration, rework, since: this.simTime,
+        from, table: from ? st.index : undefined };
     }
     return null;
   }
@@ -148,27 +157,15 @@ class PackingMethods {
       sup.refillTimer = 24.0;
     }
 
+    if (this.traffic.packLine) { this.stepPackers(dt, (st) => this.takePackingJob(st)); return; }
+
     // Advance all active packing stations (2 types: E-com parcel vs B2B store carton)
     for (const st of this.packStations) {
       if (!st.enabled) continue;
 
       if (!st.activeJob) {
-        if (sup.cartons <= 0) continue; // wait for carton/mailer supply refill
-        let job = null;
-        if (st.stationType === "mixed") {
-          job = this.pullNextPackingJob("ecom", st) || this.pullNextPackingJob("b2b", st);
-        } else {
-          const targetCh = st.reassignedTo || st.stationType;
-          job = this.pullNextPackingJob(targetCh, st);
-          // A channel with no station of its own (e.g. after a mid-run orderProfile switch) is drained by
-          // any idle enabled station, so its queued pairs are not stranded.
-          const otherCh = targetCh === "ecom" ? "b2b" : "ecom";
-          if (!job && !this.channelHasStation(otherCh)) job = this.pullNextPackingJob(otherCh, st);
-        }
-        if (job) {
-          st.activeJob = job;
-          sup.cartons = Math.max(0, sup.cartons - 1);
-        }
+        const job = this.takePackingJob(st);
+        if (job) st.activeJob = job;
         continue;
       }
 
@@ -177,41 +174,66 @@ class PackingMethods {
       st.busyTime += dt;
       st.activeJob.elapsed += dt;
       if (st.activeJob.elapsed < st.activeJob.duration) continue;
-
-      const job = st.activeJob;
-      st.activeJob = null;
-      st.idleSince = this.simTime;
-      st.ordersPacked++;
-      st.unitsPacked += job.count;
-      pk.cartonsPacked++;
-      if (job.channel === "ecom") pk.ecomPacked++;
-      else pk.b2bPacked++;
-
-      const so = this.wms.salesOrders.get(job.orderId);
-      const misPicked = Boolean(so && so.misPicked);
-      if (so) so.misPicked = false;
-      // The physical side decides the final carton: no pairs of the order left in consolidation and no
-      // other station still cartonising it (stations of one order may work in parallel).
-      const final = !pk.ecomQueues.has(job.orderId) && !pk.b2bQueues.has(job.orderId) &&
-        !this.packStations.some((o) => o.activeJob && o.activeJob.orderId === job.orderId);
-      const verify = this.wms.cmdPackVerify(st, this.supervisor, {
-        soId: job.orderId,
-        count: job.count,
-        misPicked,
-        simTime: this.simTime,
-        final,
-      });
-
-      const carton = { id: `CTN-${++this.handlingSeq}`, orderId: job.orderId, channel: job.channel, units: job.count, packedAt: this.simTime, station: st.id };
-      if (!verify.ok) {
-        // A carton the WMS refuses is stopped at the station: it is never loaded.
-        this.hold("exceptionHold", { units: carton.units, orderId: carton.orderId, cartonId: carton.id, reason: `pack-verify refused (${verify.code})` });
-        continue;
-      }
-      // Route the packed parcel/carton to its omnichannel outbound bay (A, B, or C overflow)
-      this.orderCartonsOpen.set(carton.orderId, (this.orderCartonsOpen.get(carton.orderId) || 0) + 1);
-      this.sortToOutbound(carton);
+      this.finishPacking(st);
     }
+  }
+
+  // The next job this station would do, with the carton it needs, or null.
+  takePackingJob(st) {
+    const sup = this.packing.supplies;
+    if (sup.cartons <= 0) return null; // wait for carton/mailer supply refill
+    let job = null;
+    if (st.stationType === "mixed") {
+      job = this.pullNextPackingJob("ecom", st) || this.pullNextPackingJob("b2b", st);
+    } else {
+      const targetCh = st.reassignedTo || st.stationType;
+      job = this.pullNextPackingJob(targetCh, st);
+      // A channel with no station of its own (e.g. after a mid-run orderProfile switch) is drained by
+      // any idle enabled station, so its queued pairs are not stranded.
+      const otherCh = targetCh === "ecom" ? "b2b" : "ecom";
+      if (!job && !this.channelHasStation(otherCh)) job = this.pullNextPackingJob(otherCh, st);
+    }
+    if (job) sup.cartons = Math.max(0, sup.cartons - 1);
+    return job;
+  }
+
+  // The job is done: one carton, confirmed with the WMS, then on its way to a bay.
+  finishPacking(st) {
+    const pk = this.packing;
+    const job = st.activeJob;
+    st.activeJob = null;
+    st.idleSince = this.simTime;
+    st.ordersPacked++;
+    st.unitsPacked += job.count;
+    pk.cartonsPacked++;
+    if (job.channel === "ecom") pk.ecomPacked++;
+    else pk.b2bPacked++;
+
+    const so = this.wms.salesOrders.get(job.orderId);
+    const misPicked = Boolean(so && so.misPicked);
+    if (so) so.misPicked = false;
+    // The physical side decides the final carton: no pairs of the order left in consolidation and no
+    // other station still cartonising it (stations of one order may work in parallel).
+    const final = !pk.ecomQueues.has(job.orderId) && !pk.b2bQueues.has(job.orderId) &&
+      !this.packStations.some((o) => o.activeJob && o.activeJob.orderId === job.orderId);
+    const verify = this.wms.cmdPackVerify(st, this.supervisor, {
+      soId: job.orderId,
+      count: job.count,
+      misPicked,
+      simTime: this.simTime,
+      final,
+    });
+
+    const carton = { id: `CTN-${++this.handlingSeq}`, orderId: job.orderId, channel: job.channel, units: job.count, packedAt: this.simTime, station: st.id };
+    if (!verify.ok) {
+      // A carton the WMS refuses is stopped at the station: it is never loaded.
+      this.hold("exceptionHold", { units: carton.units, orderId: carton.orderId, cartonId: carton.id, reason: `pack-verify refused (${verify.code})` });
+      return;
+    }
+    // Route the packed parcel/carton to its omnichannel outbound bay (A, B, or C overflow)
+    this.orderCartonsOpen.set(carton.orderId, (this.orderCartonsOpen.get(carton.orderId) || 0) + 1);
+    if (st.outgoing) st.outgoing.push(carton); // handled flow: the packer carries it (packers.js)
+    else this.sortToOutbound(carton);
   }
 }
 

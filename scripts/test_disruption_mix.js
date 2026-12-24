@@ -31,7 +31,7 @@ function events(sim, r, pick) {
   });
 }
 function run(n, disturbed) {
-  const r = random(n*7919), pick = a=>a[Math.floor(r()*a.length)], settings = {};
+  const r = random(n*7919), pick = a=>a[Math.floor(r()*a.length)], settings = {packFlow:n%3 ? "handled" : "direct"};
   const initial = {strategy:pick(["RANDOM","CLASS-BASED"]),pickers:pick([4,6,8]),packers:pick([2,4]),forklifts:2,seed:3000+n,stockSeed:3000+n,
     rngMode:"isolated",dispatchPolicy:"shipped",freezePlan:false,fifoBatch:false,settings};
   for (const [key,options] of Object.entries(RULES)) if (r() < .5) settings[key] = Object.keys(options)[1];

@@ -38,7 +38,7 @@ class Exposure {
       add(b.active,p.id);
       if (log.current.get(p.id)?.stopped) waiting++;
     }
-    const idle = sim.packStations.some(s=>s.enabled && !s.activeJob);
+    const idle = sim.packStations.some(s=>s.enabled && !s.activeJob && (!s.packer || s.packer.phase === "idle"));
     if (idle) b.idle++;
     if (waiting >= 2) b.wait++;
     if (idle && waiting >= 2) { b.both++; if (sim.packing.waitingBoxes) b.queued++; }
