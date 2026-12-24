@@ -24,11 +24,13 @@ const {
 } = require("../footwear/routing");
 const { nominalPlanning } = require("./planning/observe");
 const { resolvePolicy } = require("./planning/dispatchPolicies");
+const { ruled } = require("./planning/workRules");
 const { TrafficGrid } = require("../footwear/TrafficGrid");
 const {
   ROLES,
   DEVICE_TYPES,
   CYCLE_COUNT_STATUS,
+  TASK_STATUS,
   ADJUSTMENT_STATUS,
 } = require("./constants");
 const {
@@ -51,6 +53,7 @@ const { InboundMethods } = require("./subsystems/inbound");
 const { ForkliftMethods } = require("./subsystems/forklifts");
 const { DispatchMethods } = require("./subsystems/dispatch");
 const { PickingMethods } = require("./subsystems/picking");
+const { DisruptionMethods } = require("./subsystems/disruptions");
 
 // An outbound truck, every field declared in one order so the three bays' trucks share one hidden class. Bay A
 // counts cages (loadingCount), Bay B pallets (loadedThisTrip); the other's counter stays undefined (digests as
@@ -452,6 +455,7 @@ class WarehouseSim {
         routeTo: undefined,
         yieldTime: undefined,
         backoffUntil: undefined,
+        reversing: undefined, // { x, z } while it backs out without turning (reverseForklift)
       };
     });
 
@@ -617,6 +621,9 @@ class WarehouseSim {
     this.maxStall = 0;
     this.lastProgressTime = 0;
 
+    this.ruleUse = undefined; // per setting, once a work rule is set (planning/workRules.js)
+    this.disruptions = undefined; // set by the first scheduled disturbance (subsystems/disruptions.js)
+
     // Order lifecycle bookkeeping (physical side): whole-order registration once, the channel pinned at
     // registration, pairs still aboard a trolley per order, and cartons per order not yet departed.
     this.registeredOrders = new Set();
@@ -694,14 +701,18 @@ class WarehouseSim {
       if (fl.active && fl.pickupAisleId) this.traffic.forkliftBound.add(fl.pickupAisleId);
     }
 
+    // 0. Scheduled disturbances (none by default). While the WMS does not answer, nothing is approved or dispatched.
+    if (this.disruptions) this.stepDisruptions();
+    const online = !this.isOut("WMS");
+
     // 1. Supervisor loop: acks, verbal radio entry, cycle counts, adjustments & dynamic packer rebalancing
-    this.stepSupervisor(dt);
+    if (online) this.stepSupervisor(dt);
 
     // 2. Inbound truck docking & pallet-by-pallet unloading onto Receiving Staging + QC timer
     this.stepInbound(dt);
 
     // 3. Dispatch released wave batches to idle pickers (finite trolley pool + urgent face-receipt guard)
-    this.stepDispatch();
+    if (online) this.stepDispatch();
 
     // 4. Narrow-aisle vehicles: interleaved Staging put-away, demand-driven replenishment & battery charging
     this.stepForklifts(dt);
@@ -718,7 +729,7 @@ class WarehouseSim {
     // 8. Deterministic deadlock guard
     this.traffic.detectAndResolveDeadlocks();
     // Wait-cycle backstop: forklifts the grid chose to back off (TrafficGrid.vehicleBackoffRequests).
-    for (const r of this.traffic.vehicleBackoffRequests.splice(0)) this.backOffForklift(r.id, r.others);
+    for (const r of this.traffic.vehicleBackoffRequests.splice(0)) this.backOffForklift(r.id, r.others, r.streak);
   }
 
   stepSupervisor(dt) {
@@ -744,8 +755,12 @@ class WarehouseSim {
     }
 
     let countsDone = 0;
-    for (const cc of this.wms.cycleCounts.values()) {
-      if (cc.status !== CYCLE_COUNT_STATUS.PENDING) continue;
+    const requested = [...this.wms.cycleCounts.values()].filter((cc) => cc.status === CYCLE_COUNT_STATUS.PENDING);
+    for (const cc of ruled(this, "countRule", requested, (cc) => {
+      let openLines = 0;
+      for (const t of this.wms.pickTasks.values()) if (t.status === TASK_STATUS.PENDING && t.locId === cc.locId) openLines++;
+      return { count: cc.id, location: cc.locId, recorded: this.wms.getSystemQty(cc.cell), openLines, waitedSec: this.simTime - cc.createdAt };
+    })) {
       this.wms.cmdCycleCount(this.supervisor, cc.id, this.simTime);
       if (++countsDone >= 2) break;
     }
@@ -787,6 +802,6 @@ class WarehouseSim {
     }
   }
 }
-attachMethods(WarehouseSim, [KpiMethods, OutboundMethods, PackingMethods, InboundMethods, ForkliftMethods, DispatchMethods, PickingMethods]);
+attachMethods(WarehouseSim, [KpiMethods, OutboundMethods, PackingMethods, InboundMethods, ForkliftMethods, DispatchMethods, PickingMethods, DisruptionMethods]);
 
 module.exports = { WarehouseSim, WALK_SPEED, FIXED_DT };

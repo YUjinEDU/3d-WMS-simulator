@@ -2,6 +2,8 @@
 const {WarehouseSim,buildHeadlessLayout}=require("../sim");
 const {engineOptions}=require("./scenario");
 const {compareFrom}=require("./comparison");
+const {repeat}=require("./findings");
+const {RunLog}=require("./runLog");
 
 async function read(name) {
   const response=await fetch(name+".json",{cache:"no-store"});
@@ -9,13 +11,14 @@ async function read(name) {
   return response.json();
 }
 
-self.onmessage=async ({data:{source,change,minutes}})=>{
+self.onmessage=async ({data:{source,change,minutes,again}})=>{
   try {
     const [data,cad,{waves,skus,demand}]=await Promise.all(["footwear","cad_layout","waves"].map(read));
     const create=initial=>new WarehouseSim({...buildHeadlessLayout(data,initial.strategy,cad),
       refs:data.refs,waves,skus,demand,...engineOptions(initial)});
-    const result=compareFrom(source,__BUILD_INFO__,change,minutes,create,
-      progress=>self.postMessage({progress}));
+    const progress=progress=>self.postMessage({progress});
+    const result=again ? repeat(again.initial,again.spec,create,RunLog,progress) :
+      compareFrom(source,__BUILD_INFO__,change,minutes,create,progress);
     self.postMessage({result});
   } catch(err) { self.postMessage({error:err.message}); }
 };

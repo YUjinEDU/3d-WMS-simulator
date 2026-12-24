@@ -666,6 +666,20 @@ class InformationLayer {
     });
   }
 
+  // Take unpicked tasks out of a running batch so they can be issued again in another one. Same task and order
+  // bookkeeping as a batch cancel, for lines whose stock was never touched.
+  cmdDeferTasks(supervisor, batchId, taskIds, simTime) {
+    for (const id of taskIds) {
+      const t = this.pickTasks.get(id);
+      if (!t || t.status !== TASK_STATUS.PENDING) throw Error(`task ${id} cannot be deferred`);
+      const so = this.salesOrders.get(t.soId);
+      so.orderedQty--;
+      Object.assign(so.lines[t.lineIndex], { cancelled: true, qtyOrdered: 0 });
+      t.status = TASK_STATUS.SKIPPED;
+    }
+    this.bus.recordSupervisorIntervention(simTime, supervisor.id, "defer_tasks", `${taskIds.length} task(s) of ${batchId} handed back`);
+  }
+
   // Cancel / revert a pick batch: tasks -> SKIPPED / RELEASED and every SO contribution of the batch is
   // reversed (orderedQty, pickedQty, shortQty, line quantities), because the simulator re-queues the
   // cancelled lines as a new batch whose release adds them again. Queued delayed confirmations of the

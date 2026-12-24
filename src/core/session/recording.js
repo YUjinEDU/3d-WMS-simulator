@@ -1,6 +1,7 @@
 "use strict";
 const {normalize, live, settings, range} = require("./scenario");
 const {FIXED_DT} = require("../sim/WarehouseSim");
+const {normalizeDisruption} = require("../sim/subsystems/disruptions");
 const FORMAT = "warehouse-run/1";
 
 function initialOf(sim, strategy) {
@@ -9,14 +10,22 @@ function initialOf(sim, strategy) {
     strategy, pickers:sim.pickerCount, packers:sim.packStationCount, forklifts:sim.forkliftCount,
     seed:c.seed, stockSeed:c.stockSeed ?? c.seed, rngMode:c.rngMode ?? "isolated",
     dispatchPolicy:c.dispatchPolicy ?? "shipped", freezePlan:!!c.freezePlan, fifoBatch:!!c.fifoBatch,
-    settings:Object.fromEntries(Object.keys(live).map(k=>[k,k === "facePolicy" ? c[k] ?? "original" : c[k]]))
+    settings:Object.fromEntries(Object.keys(live).map(k=>[k,/^facePolicy$|Rule$/.test(k) ? c[k] ?? "original" : c[k]]))
   });
 }
-function action(type, value) {
+function action(type, value, tick) {
   switch(type) {
     case "pickers": case "packers": return {type,value:range(type,value,1,8)};
     case "settings": return {type,value:normalizePatch(value)};
     case "step": case "continuous": case "release": case "background": case "foreground": return {type};
+    case "disrupt": {
+      const spec = normalizeDisruption(value);
+      range("장애 시작 tick",spec.start,tick,7*86400/FIXED_DT);
+      return {type,value:spec};
+    }
+    case "restore":
+      if (!/^X[1-9]\d{0,4}$/.test(value)) throw Error("장애 번호 오류");
+      return {type,value};
     default: throw Error("지원하지 않는 조작 " + type);
   }
 }
@@ -33,6 +42,8 @@ function apply(sim, a) {
     case "step": sim.stepping = true; sim.stepDispatched = false; break;
     case "continuous": sim.stepping = false; break;
     case "release": sim.releaseNextWave(sim.supervisor); break;
+    case "disrupt": sim.scheduleDisruption(a.value); break;
+    case "restore": sim.endDisruption(a.value); break;
     case "background": case "foreground": break;
     default: throw Error("알 수 없는 작업");
   }
@@ -50,7 +61,9 @@ function checkpoint(sim) {
   return {tick:sim.tickCount, actual, recorded, reserved, weight,
     picked:k.inventory.picked, short:k.inventory.short, waves:k.wavesReleased, trips:k.completedTrips,
     packed:sim.wms.metrics.ordersPacked, shipped:sim.wms.metrics.ordersShipped,
-    orders:sim.wms.salesOrders.size, draws:sim.streams.counts?.() ?? null};
+    orders:sim.wms.salesOrders.size, draws:sim.streams.counts?.() ?? null,
+    // Absent without disturbances, so the record of an ordinary run keeps its form.
+    ...(sim.disruptions && {disruptions:sim.disruptions.list.map(e=>[e.id,e.state,e.startedAt,e.endedAt,e.recoveredAt,e.affected])})};
 }
 
 class Recording {
@@ -61,7 +74,7 @@ class Recording {
     this.unsupported = "";
   }
   issue(sim,type,value) {
-    const a = action(type,value);
+    const a = action(type,value,sim.tickCount);
     apply(sim,a);
     this.commands.push({tick:sim.tickCount, ...a});
   }
@@ -89,7 +102,7 @@ function validate(file, version) {
   let last = 0;
   const commands = file.commands.map(a => {
     last = range("tick",a.tick,last,endTick);
-    return {tick:last, ...action(a.type,a.value)};
+    return {tick:last, ...action(a.type,a.value,last)};
   });
   if (file.result?.tick !== endTick) throw Error("결과 시점이 없습니다.");
   return {...file, initial, endTick, commands};

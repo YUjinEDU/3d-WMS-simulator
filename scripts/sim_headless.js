@@ -3,6 +3,7 @@
 // Uses CAD-calibrated layoutData.js matching the browser 3D view bit-for-bit.
 // Usage: node scripts/sim_headless.js [--hours 4 | --minutes 15] [--pickers 6] [--packers 4] [--forklifts 2] [--strategy CLASS-BASED] [--realism on|off] [--seed 9173] [--rng legacy|isolated] [--stock-seed N] [--json]
 //        [--policy shipped|frozen-shortest] [--freeze-plan] [--fifo-batch]   (dispatch policy hook; omitted = shipped)
+//        [--rule packRule=due-first,...]   (work rules, docs/work-rules-ko.md)
 
 const { WarehouseSim, FIXED_DT, buildHeadlessLayout, attachPickTimeCollector } = require("../src/core/sim");
 const { profiles, engineOptions, range } = require("../src/core/session/scenario");
@@ -37,6 +38,8 @@ const dispatch = {};
 if (arg("policy", null) !== null) dispatch.dispatchPolicy = String(arg("policy"));
 if (hasFlag("freeze-plan")) dispatch.freezePlan = true;
 if (hasFlag("fifo-batch")) dispatch.fifoBatch = true;
+// --rule packRule=due-first,countRule=busy-first (docs/work-rules-ko.md)
+const workRules = Object.fromEntries(String(arg("rule", "")).split(",").filter(Boolean).map((r) => r.split("=")));
 const dt = FIXED_DT;
 
 if (!data.strategies[strategy]) {
@@ -56,7 +59,7 @@ const sim = new WarehouseSim({
   ...engineOptions({strategy, pickers:pickerCount, packers:packStationCount, forklifts:forkliftCount,
     seed, stockSeed:stockSeed === null ? seed : Number(stockSeed), rngMode:rngMode ?? "isolated",
     dispatchPolicy: dispatch.dispatchPolicy ?? "shipped", freezePlan: !!dispatch.freezePlan,
-    fifoBatch: !!dispatch.fifoBatch, settings: {enabled:realismEnabled, facePolicy:arg("face-policy","original")}}),
+    fifoBatch: !!dispatch.fifoBatch, settings: {enabled:realismEnabled, facePolicy:arg("face-policy","original"), ...workRules}}),
 });
 
 const pickCollector = attachPickTimeCollector(sim);

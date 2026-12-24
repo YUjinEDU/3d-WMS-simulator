@@ -3,6 +3,7 @@
 // (subsystems/shared.js attachMethods). They run with `this` = the simulator; this class is never instantiated.
 const { SO_STATUS } = require("../constants");
 const { sampleTriangular } = require("../parameters");
+const { ruled } = require("../planning/workRules");
 
 const SMALL_PER_LARGE = 6; // 6 shoe boxes per B2B master carton
 
@@ -19,7 +20,7 @@ class PackingMethods {
     const ecomCount = mode === "ecom" ? n : mode === "b2b_store" ? 0 : (n === 1 ? 0 : Math.ceil(n / 2));
     for (let i = 0; i < this.packStations.length; i++) {
       const st = this.packStations[i];
-      st.enabled = i < n;
+      st.enabled = i < n && !this.isOut(st.id);
       if (mode === "ecom") st.stationType = "ecom";
       else if (mode === "b2b_store") st.stationType = "b2b";
       else if (n === 1) st.stationType = "mixed";
@@ -68,6 +69,11 @@ class PackingMethods {
     const pk = this.packing;
     const map = channel === "ecom" ? pk.ecomQueues : pk.b2bQueues;
     const arr = channel === "ecom" ? pk.ecomOrder : pk.b2bOrder;
+    const sorted = ruled(this, "packRule", arr, (id) => {
+      const so = this.wms.salesOrders.get(id), rec = map.get(id);
+      return { order: id, dueAt: so ? so.dueAt : Infinity, pairs: rec ? rec.count : 0, waitedSec: rec ? this.simTime - rec.since : 0 };
+    });
+    if (sorted !== arr) arr.splice(0, arr.length, ...sorted);
     for (let i = 0; i < arr.length; i++) {
       const id = arr[i];
       const rec = map.get(id);
@@ -165,6 +171,8 @@ class PackingMethods {
         }
         continue;
       }
+
+      if (this.isOut("WMS") && st.activeJob.elapsed >= st.activeJob.duration) continue; // pack-verify needs an answer
 
       st.busyTime += dt;
       st.activeJob.elapsed += dt;

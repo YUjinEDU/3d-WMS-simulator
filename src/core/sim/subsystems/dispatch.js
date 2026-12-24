@@ -7,6 +7,7 @@ const { candidateViews, makeIssuedPlan, observe } = require("../planning/observe
 const { DEVICE_TYPES } = require("../constants");
 const { sampleTriangular } = require("../parameters");
 const { expandWaveOrders } = require("../wms/mapping");
+const { ruled } = require("../planning/workRules");
 const { WALK_SPEED } = require("./shared");
 
 // Policy-owned draws (stepDispatch): an isolated, event-keyed stream under the "policy." namespace. The
@@ -90,7 +91,7 @@ class DispatchMethods {
       return true;
     }
 
-    const batches = batchStops(stops, TROLLEY_CAPACITY, TROLLEY_TOTES);
+    const batches = batchStops(this.stopsByRule(stops), TROLLEY_CAPACITY, TROLLEY_TOTES);
     const tracker = {
       waveId,
       date,
@@ -109,6 +110,34 @@ class DispatchMethods {
       this.pendingBatches.push({ waveId, date, totalLines, shortCount, tracker, stops: batch, tripKey: `W${waveId}.B${b}` });
     });
     return true;
+  }
+
+  // batchRule orders the wave's orders; the lines of one order stay together and in their order.
+  stopsByRule(stops) {
+    const orders = new Map();
+    for (const s of stops) {
+      const id = String(s.orderId);
+      if (!orders.has(id)) orders.set(id, []);
+      orders.get(id).push(s);
+    }
+    const lists = [...orders.values()], sorted = ruled(this, "batchRule", lists, (list) => {
+      const rows = list.map((s) => s.loc.aisleY);
+      return { order: String(list[0].orderId), lines: list.length, side: list[0].loc.sx < this.traffic.ccX ? 0 : 1,
+        firstRow: Math.min(...rows), lastRow: Math.max(...rows) };
+    });
+    return sorted === lists ? stops : sorted.flat();
+  }
+
+  // assignRule sees only what the WMS confirmed for each free picker.
+  freePicker(limit) {
+    const free = this.pickers.slice(0, limit).filter((x) => !x.active && (x.phase === "idle" || x.phase === "off_shift") && !this.isOut(x.id));
+    return ruled(this, "assignRule", free, (p) => {
+      let confirmedLines = 0;
+      for (const b of this.wms.pickBatches.values()) {
+        if (b.actorId === p.id) for (const id of b.taskIds) if (this.wms.pickTasks.get(id).qtyPicked > 0) confirmedLines++;
+      }
+      return { picker: p.id, confirmedLines };
+    })[0];
   }
 
   nearestCorridorX(x) {
@@ -164,6 +193,8 @@ class DispatchMethods {
     const poolMax = this.config.trolleyPoolSize || 8;
 
     while (this.activePickerCount() < limit) {
+      // Everyone who could take a batch has been called away: release nothing for them.
+      if (this.disruptions && !this.pickers.slice(0, limit).some((x) => !x.active && !this.isOut(x.id))) break;
       if (!this.pendingBatches.length) {
         if (this.stepping && this.stepDispatched) break;
         if (!this.stepping && !this.config.autoRelease) break;
@@ -181,7 +212,7 @@ class DispatchMethods {
         }
       }
 
-      const p = this.pickers.slice(0, limit).find((x) => !x.active && (x.phase === "idle" || x.phase === "off_shift"));
+      const p = this.freePicker(limit);
       if (!p) break;
 
       // Finite trolley pool check at staging/I/O
@@ -207,7 +238,9 @@ class DispatchMethods {
           }
         }
       }
-      const pendingItem = this.pendingBatches.splice(batchIdx, 1)[0];
+      let pendingItem = this.pendingBatches.splice(batchIdx, 1)[0];
+      if (this.disruptions) pendingItem = this.withoutClosedAisles(pendingItem);
+      if (!pendingItem) continue;
       const { waveId, totalLines, shortCount, tracker, stops, tripKey } = pendingItem;
       const drop = this.traffic.packingQueueSpot(p.index % this.packStationCount);
       // Route decision (policy seam): candidate 0 is planWaveRoute's route. The policy sees allow-listed

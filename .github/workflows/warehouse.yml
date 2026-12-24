@@ -46,6 +46,9 @@ jobs:
           npm run test:observation
           npm run test:replay
           npm run test:monitor
+          npm run test:operations
+          npm run test:roles
+          npm run test:experiments
           if compgen -G "$TMPDIR/cdp-*" >/dev/null; then
             echo "::error::A test Chrome profile remained after browser shutdown"
             exit 1

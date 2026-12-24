@@ -748,6 +748,32 @@ console.log("table promotion and seed variation passed");
   }
 }
 
+// Two forklifts side by side in neighbouring aisle mouths, each inside the other's turn disc: no retreat can be
+// reserved, because each starts with a turn. The third back-off in a row reverses one truck out and both go on.
+// Found on CLASS-BASED 8P seed 3009 with batchRule near-aisles, stuck for good from t=4694 s.
+{
+  const { WarehouseSim, FIXED_DT, buildHeadlessLayout } = require("../src/core/sim");
+  const data = require("../data/footwear.json");
+  const { demand, waves, skus } = require("../data/waves.json");
+  const cad = require("../data/cad_layout.json");
+  const sim = new WarehouseSim({ ...buildHeadlessLayout(data, "CLASS-BASED", cad), refs: data.refs, demand, waves, skus, pickerCount: 8,
+    packStationCount: 4, forkliftCount: 2, realism: { enabled: true, seed: 3009, batchRule: "near-aisles" } });
+  while (!sim.forklifts.some((f) => f.reversing)) { sim.step(FIXED_DT); assert(sim.simTime < 5400, "reverse: the side-by-side cycle was never broken by reversing"); }
+  const fl = sim.forklifts.find((f) => f.reversing), h = fl.heading, x = fl.x, z = fl.z, goal = { ...fl.reversing };
+  const p = sim.pickers.find((q) => q.active), at = { x: p.x, z: p.z };
+  // Someone behind it: it stands and says for whom.
+  p.x = fl.x - 2 * Math.cos(-h); p.z = fl.z - 2 * Math.sin(-h);
+  sim.reverseStep(fl, FIXED_DT);
+  assert(fl.x === x && fl.z === z && fl.blockedReason === `yield to ${p.id}`, "reverse: drove towards a picker behind it");
+  Object.assign(p, at);
+  while (fl.reversing) { sim.step(FIXED_DT); assert.equal(fl.reversing ? fl.heading : h, h, "reverse: the truck turned"); assert(sim.simTime < 5400, "reverse: never finished"); }
+  assert(Math.hypot(fl.x - goal.x, fl.z - goal.z) < 0.5, "reverse: did not back out along its own line");
+  const trips = sim.forklifts.map((f) => f.tripsDone), t0 = sim.simTime;
+  while (sim.forklifts.some((f, i) => f.tripsDone === trips[i])) { sim.step(FIXED_DT); assert(sim.simTime - t0 < 1500, "reverse: the two trucks did not finish their jobs"); }
+  assert(sim.traffic.maxBackoffStreak <= 3, "reverse: the cycle came back");
+  console.log(`forklifts in each other's turn disc: ${fl.id} reverses ${Math.hypot(goal.x - x, goal.z - z).toFixed(1)} m out and both finish their jobs passed`);
+}
+
 // Wait-cycle backstop on a forklift: a backoff the grid requests reaches the sim and the truck actually backs off
 // (it once counted the event while reset() had nulled the sim's handler).
 {

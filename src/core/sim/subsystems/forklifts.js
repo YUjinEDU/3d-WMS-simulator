@@ -3,15 +3,19 @@
 // (subsystems/shared.js attachMethods). They run with `this` = the simulator; this class is never instantiated.
 const { RECEIPT_BATCH_SIZE, needsReceipt, replenish, batchReplenishTasks } = require("../../footwear/inventory");
 const { DEVICE_TYPES } = require("../constants");
+const { ruled } = require("../planning/workRules");
 const { advanceVehicle } = require("../movement/vehicles");
 const { simPeer } = require("../movement");
-const { routeShape, shapesConflict, aislesAt, aislesAhead, pointAlong, worldHeading, STOP_SHORT, PIVOT_R } = require("../movement/forkliftTraffic");
+const { routeShape, shapesConflict, aislesAt, aislesAhead, pointAlong, worldHeading, STOP_SHORT, PIVOT_R, ROUTE_R } = require("../movement/forkliftTraffic");
 
 // A forklift stopped this long by pickers asks the one stopping it to clear the route (C: about one reaction time
 // plus the picker's acknowledgement pause, so a picker merely walking past is not diverted).
 const FORKLIFT_CLEAR_AFTER = 1.0;
 const FORKLIFT_BACKOFF_SECONDS = 20; // C: pause of a forklift backed off by the wait-cycle backstop
 const RETREAT_MIN_M = 3.0; // C: a retreat point at least a truck length (2.5 m) plus margin from where it stands
+const REVERSE_STREAK = 3; // back-offs of one cycle in a row before a truck reverses; two is the most any checked run needs
+const REVERSE_M = 4.0; // C: enough for both turn discs in rows 2.4 m apart (2 x 1.96 m + gap)
+const REVERSE_SPEED = 0.5; // C: m/s, a truck backing up beside another
 const TRAIL_POINTS = 6; // path points each forklift remembers for a retreat
 const FORKLIFT_DRIVE = new Set(["to_pickup", "to_drop", "to_charger", "to_home"]);
 
@@ -66,6 +70,7 @@ class ForkliftMethods {
     fl.routeVia = via; // dropped once the truck comes to rest without a granted route (driveForklift)
     fl.routeTo = { x: toX, z: toZ };
     fl.retreat = null; // a new route ends a retreat
+    fl.reversing = undefined;
   }
 
   // One tick of forklift travel along fl.path (step 2.5a). Returns true on arrival at the end of the path.
@@ -80,13 +85,15 @@ class ForkliftMethods {
   // enter), then plans its route again from where it stands.
   // Against another forklift the truck backs off by retreating (retreatForklift): standing and asking for the same
   // route from the same place only meets the same refusal (study F0 seed 11035: 161 back-offs, no progress).
-  backOffForklift(id, others = []) {
+  backOffForklift(id, others = [], streak = 0) {
     const fl = this.forklifts.find((f) => f.id === id);
     if (!fl) return;
     for (const a of this.traffic.aisles.values()) a.forkliftWaiters.delete(fl.id);
     fl.waitingAisle = null; fl.holdWait = null;
     fl.routeGranted = false; fl.routeAisles = new Set(); fl.intentAisles = new Set(); fl.waitSince = null;
     this.traffic.clearWait(fl.id);
+    fl.reversing = undefined;
+    if (others.length && streak >= REVERSE_STREAK && this.reverseForklift(fl)) return;
     if (others.length && this.retreatForklift(fl)) return;
     // Backed off again while retreating: the stand re-plans to the job stop, not to the retreat point.
     if (fl.retreat) { fl.routeTo = { ...fl.retreat.resume }; fl.retreat = null; }
@@ -111,13 +118,91 @@ class ForkliftMethods {
       for (const alt of [false, true]) opts.push(this.buildForkliftPath(fl.x, fl.z, home.x, home.z, alt));
     }
     if (!opts.length) return false;
-    // A truck backed off again while retreating keeps the job stop it set out for, not the retreat point.
-    fl.retreat = { resume: fl.retreat ? { ...fl.retreat.resume } : { x: fl.routeTo.x, z: fl.routeTo.z } };
+    this.keepJobStop(fl);
     fl.path = opts[0]; fl.pathOptions = opts; fl.pathIdx = 0; fl.routeVia = null;
     const end = opts[0][opts[0].length - 1];
     fl.routeTo = { x: end.x, z: end.z };
     this.forkliftRetreats++;
     return true;
+  }
+
+  // A truck backed off again while retreating keeps the job stop it set out for, not the retreat point.
+  keepJobStop(fl) {
+    fl.retreat = { resume: fl.retreat ? { ...fl.retreat.resume } : { x: fl.routeTo.x, z: fl.routeTo.z } };
+  }
+
+  // Two trucks side by side in neighbouring aisle mouths can both be unable to turn: each stands in the other's turn
+  // disc, so every retreat, which starts with a turn, is refused for ever. This one backs straight out the way it came
+  // in, which needs no more room than its body, and plans its job route again from there. Only along the leg it last
+  // drove (known floor), and only when route and aisles behind it are free now.
+  reverseForklift(fl) {
+    const T = this.traffic, h = worldHeading(fl), c = Math.cos(h), s = Math.sin(h);
+    const from = fl.trail && fl.trail[fl.trail.length - 1];
+    if (!fl.routeTo || !from) return false;
+    const back = (fl.x - from.x) * c + (fl.z - from.z) * s, side = Math.abs((fl.z - from.z) * c - (fl.x - from.x) * s);
+    if (back < REVERSE_M || side > 0.3) return false;
+    const goal = { x: fl.x - REVERSE_M * c, z: fl.z - REVERSE_M * s }, enters = new Set();
+    for (let d = 0; d <= REVERSE_M; d += 0.5) aislesAt(T, fl.x - d * c, fl.z - d * s, h, enters);
+    for (const o of this.forklifts) {
+      if (o !== fl && [...enters].some((a) => o.lockedAisles.has(a) || o.routeAisles.has(a) || o.waitingAisle === a)) return false;
+    }
+    if (!T.reserveVehicleRoute(fl.id, this.reverseShape(fl, goal)).ok) return false;
+    for (const a of enters) {
+      if (fl.lockedAisles.has(a)) continue;
+      const res = T.requestForkliftAisle(fl.id, a, fl.x, fl.z, 0);
+      if (res.allowed) { fl.lockedAisles.add(a); continue; }
+      T.getAisle(a).forkliftWaiters.delete(fl.id);
+      T.clearWait(fl.id);
+      this.syncForkliftLocks(fl);
+      T.setVehicleHold(fl.id, routeShape(fl.x, fl.z, h, [], 0));
+      return false;
+    }
+    this.keepJobStop(fl);
+    fl.reversing = goal;
+    fl.path = [goal]; fl.pathOptions = null; fl.pathIdx = 0; fl.routeVia = null;
+    fl.routeTo = { ...goal };
+    fl.routeGranted = true; fl.routeAisles = enters;
+    this.forkliftRetreats++;
+    return true;
+  }
+
+  // The body where it is, where it will be, and the strip between.
+  reverseShape(fl, goal) {
+    const h = worldHeading(fl);
+    return [...routeShape(fl.x, fl.z, h, [], 0), ...routeShape(goal.x, goal.z, h, [], 0), { ax: fl.x, az: fl.z, bx: goal.x, bz: goal.z, r: ROUTE_R }];
+  }
+
+  // One tick of reversing. The motion kernel only drives forwards, so the step is made here; the truck stops for any
+  // picker or trolley in the strip behind it and asks that picker to clear.
+  reverseStep(fl, dt) {
+    const T = this.traffic, goal = fl.reversing, h = worldHeading(fl), c = Math.cos(h), s = Math.sin(h);
+    T.motion.stop(fl.id);
+    const strip = [{ ax: fl.x - 1.3 * c, az: fl.z - 1.3 * s, bx: fl.x - 2.2 * c, bz: fl.z - 2.2 * s, r: 0.6 }];
+    const inWay = this.pickers.find((p) => p.active && [p, T.motion.state(p.id).trolley].some((b) => b &&
+      shapesConflict(strip, [{ ax: b.x, az: b.z, bx: b.x, bz: b.z, r: 0.3 }])));
+    if (inWay) {
+      T.recordMotionWait(fl.id, fl.x, fl.z, dt, inWay.id, `yield to ${inWay.id}`);
+      T.requestClear(inWay.id, fl.id);
+      fl.isBlocked = true;
+      fl.blockedReason = `yield to ${inWay.id}`;
+      return false;
+    }
+    const left = Math.hypot(goal.x - fl.x, goal.z - fl.z), d = Math.min(left, REVERSE_SPEED * dt);
+    fl.x -= d * c;
+    fl.z -= d * s;
+    T.clearWait(fl.id);
+    fl.isBlocked = false;
+    fl.blockedReason = "";
+    if (left - d > 1e-6) {
+      this.syncForkliftLocks(fl, fl.routeAisles);
+      T.setVehicleHold(fl.id, this.reverseShape(fl, goal));
+      return false;
+    }
+    const { resume } = fl.retreat;
+    this.setForkliftRoute(fl, resume.x, resume.z);
+    this.syncForkliftLocks(fl);
+    T.setVehicleHold(fl.id, routeShape(fl.x, fl.z, h, [], 0));
+    return false;
   }
 
   // A path point reached: remembered on the trail a retreat drives back along.
@@ -142,6 +227,7 @@ class ForkliftMethods {
       fl.backoffUntil = null;
       if (fl.routeTo) this.setForkliftRoute(fl, fl.routeTo.x, fl.routeTo.z);
     }
+    if (fl.reversing) return this.reverseStep(fl, dt);
     // Phases whose arrival turns the body in place (lift faces the rack; home and charger face west).
     const finalPivot = !fl.retreat && (fl.phase === "to_drop" || fl.phase === "to_home" || fl.phase === "to_charger");
     if (!fl.routeGranted) {
@@ -339,6 +425,16 @@ class ForkliftMethods {
     const people = this.traffic.motion.snapshot(active, true);
     // 1. Advance forklifts
     for (const fl of this.forklifts) {
+      // Broken down: it stands where it is and keeps its route reservation and aisle locks, so nobody is sent
+      // through it, and carries on with the same job afterwards. It only stops waiting for an aisle it is not in.
+      if (this.isOut(fl.id)) {
+        this.traffic.motion.stop(fl.id);
+        this.traffic.clearWait(fl.id);
+        if (!fl.routeGranted) { fl.waitingAisle = null; this.syncForkliftLocks(fl); }
+        fl.isBlocked = true;
+        fl.blockedReason = "out of service";
+        continue;
+      }
       if (fl.phase === "charging") {
         fl.batteryPct = Math.min(95, fl.batteryPct + chargePerSec * dt);
         if (fl.batteryPct >= 95) {
@@ -484,7 +580,7 @@ class ForkliftMethods {
 
     // 2. Assign work to idle forklifts (battery check -> urgent face put-away -> ready Staging put-away -> demand replenish)
     for (const fl of this.forklifts) {
-      if (fl.active) continue;
+      if (fl.active || this.isOut(fl.id)) continue;
 
       // Priority 0: Low battery -> supervisor instructs vehicle to go to east charger bay
       if (fl.batteryPct <= lowBatt) {
@@ -539,7 +635,12 @@ class ForkliftMethods {
 
       // Priority D: Real demand-driven aisle-batched replenishment trips
       if (!this.replenishQueue.length) continue;
-      const batches = batchReplenishTasks(this.replenishQueue);
+      const batches = ruled(this, "refillRule", batchReplenishTasks(this.replenishQueue), (b) => {
+        const keys = new Set(b.map((t) => t.key));
+        let shortPairs = 0; // reported short so far, in any order
+        for (const so of this.wms.salesOrders.values()) for (const l of so.lines) if (l.qtyShort && keys.has(l.skuKey)) shortPairs += l.qtyShort;
+        return { aisle: b[0].source.loc.aisleY, tasks: b.length, shortPairs, faceRecorded: Math.min(...b.map((t) => this.wms.getSystemQty(t.target))) };
+      });
       const batchFree = (b) => free(b[0].source.loc.sx, this.T.z(b[0].source.loc.aisleY)) &&
         stopFree(b[0].source.loc.sx, this.T.z(b[0].source.loc.aisleY)) &&
         free(b[0].target.loc.sx, this.T.z(b[0].target.loc.aisleY));
@@ -575,7 +676,7 @@ class ForkliftMethods {
     // 3. A forklift with no work parks at its home bay (the charger slot it started from) instead of standing
     //    in the aisle of its last drop, where it would keep that aisle locked. New work redirects it at once.
     for (const fl of this.forklifts) {
-      if (fl.active || fl.phase !== "idle") continue;
+      if (fl.active || fl.phase !== "idle" || this.isOut(fl.id)) continue;
       const home = this.anchors.chargerSlots[fl.index % this.anchors.chargerSlots.length];
       if (Math.hypot(home.x - fl.x, home.z - fl.z) < 0.2) continue;
       fl.phase = "to_home";
@@ -606,7 +707,7 @@ class ForkliftMethods {
 
   // Aisles other forklifts are in, or will pick up or drop in on their current task.
   forkliftBusyAisles(fl) {
-    const busy = new Set();
+    const busy = new Set(this.traffic.closed); // a closed aisle takes no new work; a truck already sent there finishes
     for (const o of this.forklifts) {
       if (o === fl) continue;
       for (const a of o.lockedAisles) busy.add(a);

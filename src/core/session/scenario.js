@@ -1,6 +1,7 @@
 // @ts-check
 "use strict";
 
+const {names} = require("../sim/planning/workRules");
 // This boundary contains only serializable settings. Study arms/tapes stay in their runner.
 const profiles = Object.freeze({
   browser: Object.freeze({pickers: 3, packers: 4, forklifts: 2}),
@@ -28,6 +29,16 @@ function seed(value) { return range("seed", value, 0, 4294967295); }
 const live = {
   /** @param {unknown} x */
   facePolicy: x => one("facePolicy", x, ["original","recorded-first"]),
+  /** @param {unknown} x */
+  batchRule: x => one("batchRule", x, names("batchRule")),
+  /** @param {unknown} x */
+  assignRule: x => one("assignRule", x, names("assignRule")),
+  /** @param {unknown} x */
+  refillRule: x => one("refillRule", x, names("refillRule")),
+  /** @param {unknown} x */
+  packRule: x => one("packRule", x, names("packRule")),
+  /** @param {unknown} x */
+  countRule: x => one("countRule", x, names("countRule")),
   autoRelease: flag, enabled: flag,
   /** @param {unknown} x */
   orderProfile: x => one("orderProfile", x, ["omnichannel","b2b_store","ecom"]),

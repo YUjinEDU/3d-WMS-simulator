@@ -415,7 +415,7 @@ class PickingMethods {
         } else {
           this.wms.cmdScan(p, { expectedSku: stop.cell.key, forceWrong: false, simTime: this.simTime });
           const delayed = this.config.enabled && (p.activeChannel === DEVICE_TYPES.PAPER_LIST || this.streams.get("pick.batchConfirm", p.id)() < (this.config.batchConfirmProb || 0));
-          this.wms.cmdConfirmPick(p, { taskId, qty: 1, cell: stop.cell, simTime: this.simTime, delayed });
+          this.wms.cmdConfirmPick(p, { taskId, qty: 1, cell: stop.cell, simTime: this.simTime, delayed: delayed || this.isOut("WMS") });
         }
 
         if (this.config.enabled && this.streams.get("pick.damage", p.id)() < (this.config.damageProb || 0)) {
@@ -514,7 +514,7 @@ class PickingMethods {
         this.timeSplit.other += dt;
         this.traffic.ensureStats(p.id).pickTime += dt;
         const dur = p.unloadDuration || 8.0;
-        if (p.elapsed < dur) continue;
+        if (p.elapsed < dur || this.isOut("WMS")) continue; // complete-batch needs an answer
 
         let box;
         while ((box = p.allocator.popNextBoxByOrder())) {
@@ -660,7 +660,7 @@ class PickingMethods {
       const prevKind = curCell.kind;
       p.x = nx;
       p.z = nz;
-      if (prevKind === "aisle" && stepRes.cell && stepRes.cell.kind !== "aisle" && p.activeChannel !== DEVICE_TYPES.PAPER_LIST) {
+      if (prevKind === "aisle" && stepRes.cell && stepRes.cell.kind !== "aisle" && p.activeChannel !== DEVICE_TYPES.PAPER_LIST && !this.isOut("WMS")) {
         this.wms.flushDelayedConfirmations(p, this.simTime);
       }
 

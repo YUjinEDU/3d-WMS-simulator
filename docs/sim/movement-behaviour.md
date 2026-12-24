@@ -362,6 +362,7 @@ The wait-for detector did see this cycle. It fell to the generic branch, `backof
      - At the retreat point it plans its job route again from there (`fl.retreat.resume`). Reaching that point does not count as arriving at its stop.
      - A second back-off during a retreat keeps the job stop: a new retreat carries the same `resume`, and a stand re-plans to the job stop. Otherwise the job's arrival would fire at a retreat point.
      - The other truck, which has waited longer, keeps its place.
+     - **The third back-off of one cycle in a row reverses the truck** (`reverseForklift`, `REVERSE_STREAK` = 3). Two trucks waiting in neighbouring aisle mouths can each stand inside the other's turn disc. Every retreat starts with a turn, so all of them are refused for ever (CLASS-BASED 8P seed 3009 with the work rule `batchRule: near-aisles`: 10 back-offs, both stuck for good). The truck backs 4 m straight out along the leg it last drove, at 0.5 m/s, without turning. That needs only its body width. It stops for any picker or trolley behind it. No run of the checked sweeps had more than two back-offs in a row, so their results do not change.
      - With no partner forklift, or no retreat option, the truck stands for `FORKLIFT_BACKOFF_SECONDS` = 20 s holding only its footprint, then plans its route again.
    - A picker releases an aisle it has left, is asked to clear and backs off.
 4. **Counted per run** in the KPIs:
