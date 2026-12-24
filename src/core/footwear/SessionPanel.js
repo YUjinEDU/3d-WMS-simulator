@@ -1,3 +1,4 @@
+import { bindComparison } from "./ComparisonPanel";
 import { validate, initialOf } from "../session/recording";
 import { normalize } from "../session/scenario";
 import { metrics } from "../session/metrics";
@@ -46,7 +47,7 @@ export function bindSession(panel,t) {
         <h3>시간 탐색 <span data-time></span></h3>
         <input data-seek type="range" min="0" step="1" aria-label="재현할 시점">
         <div class="wh_actions"><button data-back>−30초</button><button data-forward>+30초</button>
-        <button data-jump>여기서 다시 보기</button></div>
+        <button data-jump>여기서 다시 보기</button><button data-restore hidden>비교 전으로 복귀</button></div>
         <p data-source></p>
         <details><summary>조작 이력</summary><ol data-history></ol></details>
         <h3>새 실행 설정</h3>
@@ -60,7 +61,7 @@ export function bindSession(panel,t) {
         <p>전산 가용량은 WMS 수량에서 피킹 예약을 뺀 값입니다. 실제로 예약 가능한 첫 위치를 사용합니다. 초기화 전 필요한 기록을 저장하세요.</p>
         <button data-new>새 조건으로 초기화</button>
       </main>
-      <aside><h3>현재 실행 지표</h3><div data-metrics></div>
+      <aside><button data-compare class="accent">현재 시점에서 두 조건 비교</button><h3>현재 실행 지표</h3><div data-metrics></div>
         <p>지표를 눌러 계산 기준을 확인하세요. 분모가 0이면 —로 표시합니다.</p>
         <button data-pin>현재 값 비교 기준으로 고정</button>
         <p data-pin-note></p>
@@ -75,7 +76,7 @@ export function bindSession(panel,t) {
   const current = () => validate(t.recording.file(t.sim,window.__BUILD__),window.__BUILD__);
   const now = () => initialOf(t.sim,t.w.meta.strategy);
   const time = tick => (tick*FIXED_DT).toLocaleString("ko-KR")+"초";
-  let file, pinned, resume = false;
+  let file, pinned, resume = false, original, targetPicker;
   const slider = q("[data-seek]");
   const seek = tick => {
     slider.value = tick;
@@ -83,6 +84,7 @@ export function bindSession(panel,t) {
   };
   function select(input, title) {
     file = input;
+    targetPicker = null;
     slider.max = input?.endTick || 0;
     seek(slider.max);
     for (const el of dialog.querySelectorAll("[data-seek],[data-back],[data-forward],[data-jump]")) el.disabled = !input;
@@ -180,11 +182,33 @@ export function bindSession(panel,t) {
     note(result?.matched === false ? "경고 · 저장한 결과와 다릅니다. 연구에 사용하지 마세요." :
       result?.matched ? "저장된 종료 지표와 일치합니다. 닫은 후 재생 버튼으로 이어 가세요." : "준비되었습니다. 닫은 후 재생 버튼으로 시작하세요.");
   }
-  q("[data-jump]").onclick = guard(() => load(file.initial,file,+slider.value));
+  q("[data-jump]").onclick = guard(() => {
+    load(file.initial,file,+slider.value);
+    if (targetPicker) {
+      t.w.container.parentElement.querySelector("[data-scene]").click();
+      t.w.followAgent(targetPicker,"top");
+    }
+  });
+  q("[data-restore]").onclick = guard(() => {
+    if (!original) return;
+    select(original,"비교 전 실행");
+    load(original.initial,original,original.endTick);
+    original=null;
+    q("[data-restore]").hidden=true;
+    note("비교를 시작한 시점으로 복귀했습니다.");
+  });
   t.openSessionAt = seconds => {
     panel.querySelector("[data-session]").click();
     if (file) seek(Math.round(seconds/FIXED_DT));
   };
+  bindComparison(dialog,now,current,download,(input,tick,label,actor)=>{
+    original=current();
+    q("[data-restore]").hidden=false;
+    select(input,label);
+    targetPicker=actor;
+    seek(tick);
+    note("‘여기서 다시 보기’를 누르면 해당 피커를 추적합니다. 비교 전으로 복귀하면 이후 변경은 사라집니다.");
+  });
   dialog.addEventListener("keydown",event=>event.stopPropagation());
   q("[data-new]").onclick = guard(() => load(normalize({...now(),seed:q("[data-seed]").valueAsNumber,
     stockSeed:q("[data-stock]").valueAsNumber,forklifts:+q("[data-lifts]").value,

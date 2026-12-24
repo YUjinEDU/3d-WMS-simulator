@@ -275,3 +275,25 @@ body:has(.wm_monitor) #BuildInfo { bottom:4px; right:7px; color:#666663; backgro
 .wm_monitor [data-watch-alert]:empty { display:none; }
 .footwear .fw_tools .fw_tile[data-jump-view] { cursor:pointer; }
 .fw_tile[data-jump-view] span { text-decoration:underline; text-underline-offset:2px; }
+
+.wh_session [hidden] { display:none !important; }
+.wh_session [data-compare] { margin-bottom:14px; width:100%; }
+.wm_compare { overflow:auto; padding:16px 24px; font-size:14px; }
+.wm_compare form,.wm_compare [data-arms]>div { display:flex; flex-wrap:wrap; align-items:end; gap:12px; padding:10px; background:#f6f6f4; border:1px solid var(--edge); }
+.wm_compare label { display:grid; gap:3px; font-size:12px; }
+.wm_compare select,.wm_compare label strong { padding:6px; border-radius:2px; }
+.wm_compare table { border-collapse:collapse; width:100%; text-align:right; font-variant-numeric:tabular-nums; }
+.wm_compare :is(th,td) { text-align:right; padding:5px 12px; border-bottom:1px solid var(--edge); }
+.wm_compare :is(th,td):first-child { text-align:left; }
+.wm_compare th { background:#f3f3f0; }
+.wm_compare details { margin-top:12px; }
+.wm_compare [data-series]>div { display:grid; grid-template-columns:45px 1fr 115px; align-items:center; gap:10px; font-size:12px; margin:4px 0; }
+.wm_compare [data-series] i { display:block; background:#373833; height:5px; margin:2px 0; }
+.wm_compare [data-series] i+i { background:repeating-linear-gradient(120deg,#777870 0 3px,#cacac4 3px 5px); }
+.wm_compare [data-arms]>div { padding:6px; align-items:center; margin-bottom:5px; }
+.wm_compare [data-arms] strong { margin-right:auto; }
+.wm_compare [data-return],.wm_compare [data-export] { margin-top:10px; }
+@media(max-width:600px) {
+  .wm_compare { padding:10px; font-size:12px; }
+  .wm_compare :is(th,td) { padding:4px; }
+}

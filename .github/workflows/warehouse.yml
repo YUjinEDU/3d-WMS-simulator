@@ -29,8 +29,24 @@ jobs:
           node mock-server.js &
           server=$!
           trap 'kill "$server"' EXIT
-          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://localhost:3001/ >/dev/null
+          for attempt in {1..30}; do
+            if curl -fs --max-time 2 http://localhost:3001/ >/dev/null; then break; fi
+            if ! kill -0 "$server" 2>/dev/null; then
+              echo "::error::Mock server exited before it was ready"
+              exit 1
+            fi
+            if [ "$attempt" = 30 ]; then
+              echo "::error::Mock server did not become ready on port 3001"
+              exit 1
+            fi
+            sleep 1
+          done
+          export TMPDIR="$(mktemp -d)"
           export CHROME_PATH="$(which google-chrome)"
           npm run test:observation
           npm run test:replay
           npm run test:monitor
+          if compgen -G "$TMPDIR/cdp-*" >/dev/null; then
+            echo "::error::A test Chrome profile remained after browser shutdown"
+            exit 1
+          fi

@@ -31,6 +31,21 @@ const file = JSON.parse(JSON.stringify(tape.file(sim,version)));
 assert.equal(reproduce(file).matched,true);
 assert.equal(reproduce(file,0).matched,null);
 assert.equal(metrics(sim,tape).find(m=>m[0]==="staffed_rate_v1")[2],+(sim.trueInventory.kpi.picked*3600/(3*15+5*220)).toFixed(2));
+const {compareFrom}=require("../src/core/session/comparison");
+const snapshot=JSON.stringify(file);
+for(const [key,value] of [["pickers",6],["packers",7],["facePolicy","recorded-first"]]) {
+  const pair=compareFrom(file,version,{key,value},5,create);
+  for (const arm of [pair.a,pair.b]) {
+    assert.equal(arm.series.length,5);
+    assert.equal(arm.file.endTick,file.endTick+1200);
+    assert.equal(arm.summary.picked,arm.file.result.picked-file.result.picked);
+    assert.deepEqual(arm.series.at(-1),arm.summary);
+    assert.equal(reproduce(arm.file).matched,true);
+  }
+  assert.equal(JSON.stringify(file),snapshot);
+}
+assert.throws(()=>compareFrom(file,version,{key:"pickers",value:5},5,create));
+assert.throws(()=>compareFrom({...file,result:{...file.result,short:-1}},version,{key:"pickers",value:6},5,create));
 assert.throws(()=>validate({...file,model:"other"},version));
 assert.throws(()=>validate({...file,data:"other"},version));
 assert.throws(()=>validate({...file,commands:[...file.commands,{tick:1,type:"release"}]},version));

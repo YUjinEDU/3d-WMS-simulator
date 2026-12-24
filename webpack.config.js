@@ -20,9 +20,9 @@ function buildInfo() {
 
 module.exports = {
   mode: "production",
-  entry: "./src/app.js",
+  entry: {app:"./src/app.js", comparison:"./src/core/session/comparison.worker.js"},
   output: {
-    filename: 'app.js',
+    filename: '[name].js',
     path: path.resolve(__dirname, 'dist'),
   },
   plugins: [
@@ -34,6 +34,8 @@ module.exports = {
         { from: "./node_modules/pretendard/dist/LICENSE.txt", to: "type/LICENSE.txt" },
         { from: "./src/static/studio.css", to: "studio.css" },
         { from: "./src/static/warehouse.jpg", to: "warehouse.jpg" },
+        { from: "./data/footwear.json", to: "footwear.json" },
+        { from: "./data/cad_layout.json", to: "cad_layout.json" },
         { from: "./data/waves.json", to: "waves.json", noErrorOnMissing: true },
         {
           from: "./src/static/index.html", to: "index.html"
