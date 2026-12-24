@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 5 | 평면도, 대기 분석, 주문 처리 과정, 비교 결과의 근거 이동 | `src/core/session/runLog.js`, `src/core/session/orderTimeline.js`, `src/core/footwear/FloorView.js` |
 | 6 | 피커·WMS 담당·관리자·연구자별로 볼 수 있는 기록만 표시 | `src/core/session/roleView.js`, `src/core/footwear/RolePanel.js` |
-| 7 | 장애 여덟 종류 예약·해제·재현, 장애 없는 경우와 비교. 여덟 번째인 WMS 확정 지연은 검토 후 추가했고 아직 커밋하지 않음 | `src/core/sim/subsystems/disruptions.js`, `src/core/footwear/DisruptionPanel.js` |
+| 7 | 장애 여덟 종류 예약·해제·재현, 장애 없는 경우와 비교. 여덟 번째인 WMS 확정 지연은 검토 후 추가함 | `src/core/sim/subsystems/disruptions.js`, `src/core/footwear/DisruptionPanel.js` |
 | 8 | 여섯 결정의 규칙 선택과 비교, 현장 규칙 추가 방법 | `src/core/sim/planning/workRules.js`, `src/core/session/ruleText.js` |
 | 9 | 다섯 가지 이상 후보, 시드 반복, 근거 파일 저장과 재계산 | `src/core/session/findings.js`, `src/core/footwear/RepeatPanel.js`, `scripts/findings.js` |
 

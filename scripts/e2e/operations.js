@@ -187,6 +187,21 @@ async function run() {
     assert(reasons.length>100);
     assert.deepEqual(reasons.filter(s=>/[a-z]{3}/.test(s)),[]);
 
+    // 5b. Congestion map: same totals as the wait record, one selection between map and list, a worker link returns.
+    await size(1280,800);
+    await ev("t.setPickerCount(8);t.reset(true);q('[data-play]').click();t.update(1800);t.paused=true;t.display()");
+    await click("[data-tab=floor]");
+    await click("[data-mode=heat]");
+    assert(await ev(`[...document.querySelectorAll('.heat_list button')].length===t.log.by.zone.size && q('.wm_head [data-count]').textContent.includes('대기 합계 '+Math.floor(t.log.total).toLocaleString('ko-KR')+'초')`));
+    assert(await ev("getComputedStyle(q('.plan_actors')).display==='none' && rect('.plan_side').bottom<=innerHeight && rect('.heat_list').height>100"));
+    assert(await ev("document.querySelectorAll('.plan_heat g:not([data-level=\"0\"])').length>0"));
+    await ev("window.z=[...document.querySelectorAll('.heat_list button')].map(b=>b.dataset.zoneRow).find(z=>z!=='OPEN');q('.plan_heat [data-zone=\"'+z+'\"]').dispatchEvent(new MouseEvent('click',{bubbles:true}))");
+    assert(await ev("q('[data-zone-row=\"'+z+'\"]').getAttribute('aria-pressed')==='true' && q('.heat_side h3').textContent===w.zoneName(z)"));
+    await shot("floor-heat");
+    await ev("q('.plan_mode select').value='10';q('.plan_mode select').onchange()");
+    assert(await ev("q('.wm_head [data-count]').textContent.startsWith('+20:00')"));
+    await click("[data-mode=workers]");
+    assert(await ev("getComputedStyle(q('.plan_heat')).display==='none' && document.querySelectorAll('.plan_actor.picker').length===8"));
     // 6. Narrow window: reachable from the menu, stacked, no sideways scrolling.
     await ev("t.setPickerCount(8);t.reset(true);q('[data-play]').click();t.update(900);t.paused=true;t.display()");
     await click("[data-tab=scene]");

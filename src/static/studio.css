@@ -329,7 +329,7 @@ body:has(.wm_monitor) #BuildInfo { bottom:4px; right:7px; color:#666663; backgro
 .plan_actor:hover g :is(circle,rect) { stroke:#73736e; stroke-width:3; }
 .plan_actor[aria-pressed=true] g :is(circle,rect) { stroke:#e4551a; stroke-width:4; }
 .plan_actor:focus-visible g :is(circle,rect) { stroke:#181915; stroke-width:4; }
-.plan_side { display:grid; grid-template-rows:auto minmax(0,1fr) auto; gap:10px; min-height:0; font-size:13px; }
+.plan_side { display:grid; grid-template-rows:auto auto minmax(0,1fr) auto; gap:10px; min-height:0; font-size:13px; }
 .plan_detail { min-height:212px; border:1px solid var(--edge); padding:10px 12px; }
 .plan_detail h3 { margin:0 0 6px; font-size:15px; }
 .plan_detail p { margin:0 0 6px; color:#7d2327; }
@@ -344,6 +344,30 @@ body:has(.wm_monitor) #BuildInfo { bottom:4px; right:7px; color:#666663; backgro
 .plan_list span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .wm_monitor .plan_list button.waiting span { color:#932c30; }
 .wm_monitor .plan_list button[aria-pressed=true] { background:#fff0e4; box-shadow:inset 3px 0 #e4551a; }
+.plan_mode { display:flex; gap:4px; }
+.plan_mode button[aria-pressed=true] { font-weight:700; border-color:#373834; background:#eeeeea; }
+.plan_mode select { margin-left:auto; }
+.heat_side { display:none; }
+.heated :is(.plan_route,.plan_waits,.plan_actors),.heated .plan_side>:not(.plan_mode,.heat_side),.wm_plan:not(.heated) .plan_heat { display:none; }
+.heated .plan_side { grid-template-rows:auto minmax(0,1fr); }
+.heated .heat_side { display:grid; grid-template-rows:auto minmax(0,1fr) auto; gap:10px; min-height:0; }
+.wm_monitor .heat_list button { grid-template-columns:12px minmax(0,1fr) 52px 40px; align-items:center; }
+.heat_list b { font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.heat_list span { text-align:right; font-variant-numeric:tabular-nums; }
+.plan_heat g { cursor:pointer; --heat:#fbfbf9; }
+:is(.plan_heat g,.plan_side i)[data-level="0"] { --heat:#fbfbf9; }
+:is(.plan_heat g,.plan_side i)[data-level="1"] { --heat:#f2d6d2; }
+:is(.plan_heat g,.plan_side i)[data-level="2"] { --heat:#dfa09b; }
+:is(.plan_heat g,.plan_side i)[data-level="3"] { --heat:#c06562; }
+:is(.plan_heat g,.plan_side i)[data-level="4"] { --heat:#862529; }
+.plan_heat rect { fill:var(--heat); stroke:#d9d9d3; stroke-width:.5; }
+.plan_heat g:hover rect { stroke:#73736e; stroke-width:2; }
+.plan_heat g.on rect { stroke:#e4551a; stroke-width:3; }
+.plan_heat text { font-size:11px; fill:#262724; pointer-events:none; }
+.plan_heat :is([data-level="3"],[data-level="4"]) text { fill:#fff; }
+.plan_side i { display:inline-block; width:12px; height:12px; border:1px solid #c4c4bd; background:var(--heat); }
+.heat_scale { display:flex; flex-wrap:wrap; gap:4px 9px; margin-bottom:5px; color:#373834; }
+.heat_scale i { margin-right:3px; vertical-align:-2px; }
 .plan_key { margin:0; font-size:11px; line-height:1.5; color:#62625e; }
 
 /* Record drill-downs */
@@ -366,7 +390,7 @@ body:has(.wm_monitor) #BuildInfo { bottom:4px; right:7px; color:#666663; backgro
   .wm_planning.wm_full .wm_sheet { grid-template-rows:auto auto; align-content:start; }
   .wm_planning .wm_plan { grid-template-columns:minmax(0,1fr); grid-template-rows:min(92vw,52vh) auto; }
   .wm_planning .wm_plan,.plan_side { min-height:auto; }
-  .plan_side { grid-template-rows:auto auto auto; }
+  .plan_side,.heated .heat_side { grid-template-rows:auto auto auto auto; }
   .plan_list { overflow:visible; }
 }
 

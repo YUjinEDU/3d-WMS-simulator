@@ -1,5 +1,6 @@
 import { views, traceText, waitReason, secs } from "./Operations";
 import { planView, spread } from "../session/floorPlan";
+import { bindCongestion } from "./CongestionMap";
 import { RACK_DEPTH } from "./layout";
 
 const NS = "http://www.w3.org/2000/svg";
@@ -20,8 +21,9 @@ export function bindFloor(w, pane, {count, track, location, order, wait}) {
   pane.innerHTML = `
     <div class="plan_map"><svg role="group" aria-label="창고 평면도. 화살표 키로 작업자를 옮겨 선택합니다.">
       <defs><marker id="plan_arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 8 4 0 8z"/></marker></defs>
-      <g class="plan_base"></g><g class="plan_closed"></g><path class="plan_route"/><g class="plan_waits"></g><g class="plan_actors"></g></svg></div>
+      <g class="plan_base"></g><g class="plan_heat"></g><g class="plan_closed"></g><path class="plan_route"/><g class="plan_waits"></g><g class="plan_actors"></g></svg></div>
     <div class="plan_side">
+      <div class="plan_mode" role="group" aria-label="평면도 표시"><button type="button" data-mode="workers">작업자 위치</button><button type="button" data-mode="heat">혼잡 지도</button></div>
       <section class="plan_detail" aria-label="선택한 작업자"><h3></h3><p data-trace></p><dl></dl><div data-actions></div></section>
       <div class="plan_list" role="group" aria-label="작업자·장비 목록"></div>
       <p class="plan_key">○ 피커 · □ 지게차 · ▢ 포장 작업자. 붉은색은 대기나 양보 이동, 점선은 기록된 차단 대상 방향. 겹치는 표식은 벌려 그리고 가는 선으로 실제 위치를 잇습니다.</p>
@@ -29,6 +31,19 @@ export function bindFloor(w, pane, {count, track, location, order, wait}) {
   const q = s=>pane.querySelector(s);
   const map = q("svg"), base = q(".plan_base"), links = q(".plan_waits"), layer = q(".plan_actors"), list = q(".plan_list");
   const nodes = new Map();
+  const heat = bindCongestion(w,pane,q(".plan_heat"),svg);
+  let heated = false;
+  q(".plan_mode").append(heat.period);
+  q(".plan_side").append(heat.side);
+  function mode(on) {
+    heated = on;
+    pane.classList.toggle("heated",on);
+    heat.period.hidden = !on;
+    for (const b of pane.querySelectorAll("[data-mode]")) b.setAttribute("aria-pressed",String((b.dataset.mode === "heat") === on));
+  }
+  for (const b of pane.querySelectorAll("[data-mode]")) b.onclick = ()=>{ mode(b.dataset.mode === "heat"); update(true); };
+  heat.period.onchange = ()=>update(true);
+  mode(false);
   let view, width = 0, height = 0, shown = [], lastTick, lastSim, lastFollow, tables, lastDraw = 0;
 
   function drawBase() {
@@ -52,6 +67,7 @@ export function bindFloor(w, pane, {count, track, location, order, wait}) {
       if (!name.startsWith("통로")) items.push(text(at,az,name.split(" ")[0]));
     });
     base.replaceChildren(...items);
+    heat.base(view);
   }
 
   function node(id, kind) {
@@ -133,6 +149,15 @@ export function bindFloor(w, pane, {count, track, location, order, wait}) {
     if (focused) [...actions.children].find(b=>b.textContent === focused)?.focus();
   }
 
+  // Closed aisles come from the engine's own list, so the plan cannot show one that is open again.
+  function drawClosed() {
+    const shut = [...(w.sim.traffic.closed || [])], {lcX,ccX,rcX,aisleZs} = w.sim.traffic;
+    q(".plan_closed").replaceChildren(...shut.flatMap(id=>{
+      const z = view.z(aisleZs[+id.slice(2)]), [x0,x1] = (id[0] === "L" ? [lcX,ccX] : [ccX,rcX]).map(view.x);
+      return [svg("line",{x1:x0+8,y1:z,x2:x1-8,y2:z}),svg("text",{x:(x0+x1)/2,y:z+4,"text-anchor":"middle"},"폐쇄")];
+    }));
+  }
+
   function update(force) {
     const follow = w.nav.followAgent?.id, {sim} = w, now = performance.now();
     const cw = q(".plan_map").clientWidth, ch = q(".plan_map").clientHeight;
@@ -142,7 +167,14 @@ export function bindFloor(w, pane, {count, track, location, order, wait}) {
       (lastTick === sim.tickCount || (!w.timeline.paused && now-lastDraw < 250))) return;
     if (resized) { width = cw; height = ch; map.setAttribute("viewBox","0 0 "+cw+" "+ch); }
     if (resized || lastSim !== sim || tables !== sim.packStationCount) { drawBase(); tables = sim.packStationCount; }
+    const jumped = lastSim !== sim || sim.tickCount < lastTick;
     lastSim = sim; lastTick = sim.tickCount; lastFollow = follow; lastDraw = now;
+    drawClosed();
+    if (heated) {
+      const heading = heat.draw(force || resized || jumped);
+      if (heading) count.textContent = heading;
+      return;
+    }
     shown = actors();
     const places = spread(shown,25,width,height), at = new Map(shown.map((a,i)=>[a.id,places[i]]));
     const selected = shown.find(a=>a.id === follow), cycle = new Set(shown.flatMap(a=>a.wait ? w.timeline.log.trace(a.id).cycle : []));
@@ -173,12 +205,6 @@ export function bindFloor(w, pane, {count, track, location, order, wait}) {
       const p = at.get(a.id), t = at.get(a.wait.blockedBy), d = Math.hypot(t.x-p.x,t.y-p.y) || 1, ux = (t.x-p.x)/d, uy = (t.y-p.y)/d;
       return svg("line",{class:cycle.has(a.id) ? "cycle" : "",x1:p.x+ux*12,y1:p.y+uy*12,x2:t.x-ux*14,y2:t.y-uy*14,"marker-end":"url(#plan_arrow)"});
     }));
-    // Closed aisles come from the engine's own list, so the plan cannot show one that is open again.
-    const shut = [...(sim.traffic.closed || [])], {lcX,ccX,rcX,aisleZs} = sim.traffic;
-    q(".plan_closed").replaceChildren(...shut.flatMap(id=>{
-      const z = view.z(aisleZs[+id.slice(2)]), [x0,x1] = (id[0] === "L" ? [lcX,ccX] : [ccX,rcX]).map(view.x);
-      return [svg("line",{x1:x0+8,y1:z,x2:x1-8,y2:z}),svg("text",{x:(x0+x1)/2,y:z+4,"text-anchor":"middle"},"폐쇄")];
-    }));
     const picker = selected && sim.pickers.find(p=>p.id === follow && p.active && p.phase !== "to_staging");
     q(".plan_route").setAttribute("d",picker ? "M"+[picker,...picker.waypoints.slice(picker.step)].map(p=>view.x(p.x).toFixed(1)+" "+view.z(p.z).toFixed(1)).join("L") : "");
     drawDetail(selected);
@@ -187,5 +213,6 @@ export function bindFloor(w, pane, {count, track, location, order, wait}) {
       (held.length > waiting ? " · 양보 이동 "+(held.length-waiting) : "")+(cycle.size ? " · 순환 "+cycle.size : "")+
       (sim.disruptions?.list.some(e=>e.state === "active") ? " · 장애 진행 "+sim.disruptions.list.filter(e=>e.state === "active").length : "");
   }
-  return {update};
+  // Asking for a worker means the worker view.
+  return {update(force, id) { if (id && heated) mode(false); update(force); }};
 }

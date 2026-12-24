@@ -120,10 +120,10 @@ export function bindMonitor(w,panel) {
     root.classList.add("wm_full");
     plan(true);
     q("[data-name]").textContent="평면도";
-    q("[data-tip]").textContent="작업자를 선택하면 오른쪽에 상세 정보가 표시됩니다.";
+    q("[data-tip]").textContent="표식이나 구역을 선택하면 상세 정보가 표시됩니다.";
     layout();
     if(id) w.followAgent(id);
-    floorView.update(true);
+    floorView.update(true,id);
   }
   function scene() {
     closeMobileMenu();

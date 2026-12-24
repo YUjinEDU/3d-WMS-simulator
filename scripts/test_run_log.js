@@ -6,6 +6,7 @@ const {FIXED_DT} = require("../src/core/sim");
 const {RunLog, representative} = require("../src/core/session/runLog");
 const {orderTimeline} = require("../src/core/session/orderTimeline");
 const {orderDifferences} = require("../src/core/session/comparison");
+const {congestion, longest, cause, level} = require("../src/core/session/congestion");
 const {planView, spread, zoneNames} = require("../src/core/session/floorPlan");
 const {playTo, Recording} = require("../src/core/session/recording");
 const {stateDigest} = require("./research/sim_clone");
@@ -87,12 +88,32 @@ assert.ok(log.total>1000 && log.missed===0);
 const names=zoneNames(watched);
 for(const zone of log.by.zone.keys()) assert.doesNotMatch(names(zone),/undefined|^통로 /);
 
+// 2b. The congestion map is the same record: every zone agrees over the whole run, and windows are parts of it.
+{
+  const all=congestion(watched,log), part=congestion(watched,log,30);
+  near(all.total,log.total); assert.equal(all.seconds,watched.simTime);
+  for(const r of all.rows) {
+    near(r.seconds,log.by.zone.get(r.zone)?.seconds || 0); near(r.picker+r.forklift,r.seconds);
+    near(r.causes.reduce((n,c)=>n+c[1],0),r.seconds); near(r.perHour,r.seconds/watched.simTime*60);
+    for(const [k] of r.causes) assert.doesNotMatch(k,/\b(P|FL)\d/);
+  }
+  assert.ok(all.rows.some(r=>r.level) && part.total>0 && part.total<all.total && part.seconds>=1800 && part.seconds<1860);
+  const long=longest(log,all.rows[0].zone,0);
+  assert.ok(long.every(e=>e.id[0]==="P" && e.seconds>=30));
+  assert.equal(cause("aisle queue (P6)"),"aisle queue (피커)");
+  assert.deepEqual([0,.9,1,3,6,14.9,15].map(level),[0,0,1,2,3,3,4]);
+  // Started in the middle of a run, only the watched time counts.
+  const late=new RunLog(watched);
+  assert.equal(congestion(watched,late).seconds,0); assert.equal(congestion(watched,late).total,0);
+}
+
 // 3. A seek rebuilds the same log.
 {
   const again=create(initial), l=new RunLog(again);
   playTo(again,tape.file(watched,version),undefined,s=>l.observe(s));
   assert.deepEqual([...l.current.values()],[...log.current.values()]);
   assert.deepEqual(l.by,log.by);
+  assert.deepEqual(congestion(again,l,30),congestion(watched,log,30));
   assert.deepEqual([...l.notes],[...log.notes]);
 }
 

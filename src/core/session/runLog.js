@@ -87,6 +87,7 @@ class RunLog {
     w.zone = zoneOf(sim,a);
     const blocker = w.blockedBy ?? "", isNew = w.seconds === dt;
     this.total += dt;
+    this.exposure.waited(sim.simTime, w.zone, a.id, w.reason, dt);
     tally(this.by.actor, a.id, dt, isNew);
     tally(this.by.zone, w.zone, dt, !(w.zone in w.zones));
     tally(this.by.blocker, blocker, dt, !(blocker in w.blockers));

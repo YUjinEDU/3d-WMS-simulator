@@ -3,6 +3,7 @@
 // denominator, threshold, evidence, and what speaks against it. None of them says why something happened.
 const {zoneNames} = require("./floorPlan");
 const {secs} = require("./labels");
+const {cause} = require("./congestion");
 const {RULES} = require("../sim/planning/workRules");
 
 const LONG_WAIT = 30;      // s: a continuous picker wait worth listing
@@ -20,14 +21,24 @@ const LIMITS = Object.freeze({
 // What could have happened: one sample a second, summed per minute. Counts without this say nothing about frequency.
 class Exposure {
   constructor() { this.minutes = []; this.aisle = new Map(); this.dropped = 0; }
-  observe(sim, log) {
-    if (sim.tickCount%4) return;
-    const from = Math.ceil(sim.simTime/60)*60-60;
+  minute(simTime) {
+    const from = Math.ceil(simTime/60)*60-60;
     let b = this.minutes[this.minutes.length-1];
     if (b?.from !== from) {
-      this.minutes.push(b = {from, seconds:0, active:{}, visits:{}, idle:0, wait:0, both:0, queued:0});
+      this.minutes.push(b = {from, seconds:0, active:{}, visits:{}, waits:{}, idle:0, wait:0, both:0, queued:0});
       if (this.minutes.length > KEEP_MINUTES) { this.minutes.shift(); this.dropped++; }
     }
+    return b;
+  }
+  // Every waited tick, not a sample: over the whole run this adds up to the totals of runLog.js.
+  waited(simTime, zone, id, reason, dt) {
+    const {waits} = this.minute(simTime), w = waits[zone] ||= {picker:0, forklift:0, causes:{}}, why = cause(reason);
+    w[id[0] === "P" ? "picker" : "forklift"] += dt;
+    w.causes[why] = (w.causes[why] || 0)+dt;
+  }
+  observe(sim, log) {
+    if (sim.tickCount%4) return;
+    const b = this.minute(sim.simTime);
     const add = (o,k) => { o[k] = (o[k] || 0)+1; };
     let waiting = 0;
     b.seconds++;
