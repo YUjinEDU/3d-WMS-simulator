@@ -47,6 +47,18 @@ for(const [key,value] of [["pickers",6],["packers",7],["facePolicy","recorded-fi
 assert.throws(()=>compareFrom(file,version,{key:"pickers",value:5},5,create));
 assert.throws(()=>compareFrom({...file,result:{...file.result,short:-1}},version,{key:"pickers",value:6},5,create));
 assert.throws(()=>validate({...file,model:"other"},version));
+// The model hash follows what the simulation loads: in a fresh process, every source file a run brings in is hashed,
+// and no screen, text or analysis file is, so changing those keeps saved runs readable.
+{
+  const code = `const {create} = require("./scripts/session"), v = require("./scripts/model_version"), path = require("path");
+    create(${JSON.stringify(initial)}).step(.25);
+    const name = f=>path.relative(process.cwd(),f).replaceAll("\\\\","/");
+    console.log(JSON.stringify([Object.keys(require.cache).map(name).filter(f=>f.startsWith("src/")).sort(),v.modelFiles().map(name).sort()]))`;
+  const [loaded,hashed] = JSON.parse(require("node:child_process").execFileSync(process.execPath,["-e",code],{cwd:require("node:path").join(__dirname,".."),encoding:"utf8"}));
+  assert.deepEqual(loaded,hashed);
+  assert.deepEqual(hashed.filter(f=>!f.startsWith("src/core/sim/")),["src/core/footwear/TrafficGrid.js","src/core/footwear/inventory.js",
+    "src/core/footwear/routing.js","src/core/session/recording.js","src/core/session/scenario.js"]);
+}
 assert.throws(()=>validate({...file,data:"other"},version));
 assert.throws(()=>validate({...file,commands:[...file.commands,{tick:1,type:"release"}]},version));
 assert.throws(()=>validate({...file,commands:[{tick:0,type:"unknown"}]},version));
