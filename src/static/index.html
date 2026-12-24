@@ -1,10 +1,14 @@
 <!DOCTYPE html>
 
-<html lang="en">
+<html lang="ko">
 
 <head>
-    <title>Warehouse Simulation</title>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>WMS · 창고 운영 모니터</title>
     <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="type/pretendard.css">
+    <link rel="stylesheet" href="studio.css">
 </head>
 
 <body>
@@ -18,12 +22,23 @@
         </div>
     </div>
     <div id="SceneDepotSelection">
-        <div>
-            <h2>Please select the depot</h2>
-            <ul id="Depots">
-
-            </ul>
-        </div>
+        <main class="studio_home">
+            <header class="wm_header"><b>WMS</b><strong>물류센터 시뮬레이터</strong><span>연구용 시뮬레이션</span></header>
+            <section class="studio_intro">
+                <h1>물류센터 선택</h1>
+                <div class="depot_filter"><label>센터 구분 <select id="DepotGroup"><option value="all">전체</option><option value="research">신발 물류센터</option><option value="demo">기존 데모</option></select></label>
+                  <label>검색어 <input type="search" id="DepotSearch" placeholder="센터 코드 또는 배치 방식"></label>
+                  <button id="DepotClear">초기화</button>
+                </div>
+                <div class="depot_columns"><span>센터 코드</span><span>배치 방식</span><span>구분</span></div>
+                <ul id="Depots" aria-label="창고 선택"></ul>
+                <p id="DepotNotice" role="status">창고 목록을 불러오는 중…</p>
+            </section>
+            <figure class="studio_preview">
+              <img src="warehouse.jpg" alt="랙과 피킹 통로, 포장대 및 도크가 보이는 시뮬레이터 전경">
+              <figcaption><strong>신발 물류센터</strong>공개 주문·배치 데이터와 합성 재고를 사용합니다. 목록에서 배치 방식을 선택하면 해당 창고가 열립니다.</figcaption>
+            </figure>
+        </main>
     </div>
     <div id="SceneSimulation">
         <div id="Loading" class="closed">
@@ -56,7 +71,7 @@
             </div>
         </div>
         <div id="DepotInfo">
-            <p>Depot Id: <span class="depot_id"></span></p>
+            <p>센터 코드 <span class="depot_id"></span></p>
             <p class="fill_rate"><span>0%</span></p>
         </div>
         <div id="ResetZoom">

@@ -38,20 +38,49 @@ class Manager {
       depotIds = await this.dataController.getDepots();
     } catch (error) {
       console.log(error);
-      alert("Network request error.");
+      document.getElementById("DepotNotice").textContent = "창고 목록을 가져오지 못했습니다. npm run dev 실행 후 새로고침하세요.";
       return;
     }
 
     const depotSelectionList = document.querySelector(`#${this.depotSelectionId} ul`);
 
-    depotIds.forEach(item => {
+    document.getElementById("DepotNotice").textContent = depotIds.length ? "기존 데모에는 WMS 연구 기능이 없습니다." : "등록된 창고가 없습니다.";
+    const names = new Map([
+      ["FOOTWEAR-RANDOM","무작위 배치"],
+      ["FOOTWEAR-CLASS-BASED","등급별 배치"],
+      ["FOOTWEAR-DEDICATED","상품별 고정 배치"],
+      ["FOOTWEAR-HYBRID","혼합 배치"]
+    ]);
+    const group = document.getElementById("DepotGroup");
+    const search = document.getElementById("DepotSearch");
+    const filter = () => {
+      let count = 0;
+      for (const li of depotSelectionList.children) {
+        const b = li.firstElementChild;
+        const match = (group.value === "all" || group.value === li.dataset.group) &&
+          (b.dataset.label + " " + b.textContent).toLowerCase().includes(search.value.trim().toLowerCase());
+        li.hidden = !match;
+        if (match) count++;
+      }
+      document.getElementById("DepotNotice").textContent = count + "건 조회  /  기존 데모는 WMS 연구 기능을 지원하지 않습니다.";
+    };
+    group.onchange = search.oninput = filter;
+    document.getElementById("DepotClear").onclick = () => { group.value="all"; search.value=""; filter(); };
+    depotIds.sort((a,b)=>Number(names.has(b.DepoId))-Number(names.has(a.DepoId))).forEach(item => {
       let depot = document.createElement("li");
-      depot.textContent = item.DepoId;
-      depot.addEventListener('click', (e) => {
-        this.goToSimulationScene(e.target.textContent);
-      })
+      const button = document.createElement("button");
+      const name = names.get(item.DepoId);
+      button.dataset.label = name || "기존 데모";
+      depot.dataset.group = name ? "research" : "demo";
+      button.dataset.type = name ? "연구" : "데모";
+      button.setAttribute("aria-label",button.dataset.label + " " + item.DepoId);
+      button.textContent = item.DepoId;
+      if (name) depot.className = "research_depot";
+      depot.append(button);
+      depot.addEventListener('click', () => this.goToSimulationScene(item.DepoId));
       depotSelectionList.appendChild(depot);
     });
+    filter();
   }
 
   async goToSimulationScene(selectedDepotId) {
@@ -163,6 +192,14 @@ class Manager {
   // Footwear dataset depots: real coordinates, read-only. The dataset has no stock quantities,
   // weight categories or editable stock, so filters / routing / uploads are hidden for these depots.
   initFootwearSimulation(layout) {
+    document.querySelector("#Title h3").textContent = "WMS Studio";
+    const home = document.createElement("button");
+    home.className = "fw_legend_toggle";
+    home.textContent = "창고 선택";
+    home.onclick = () => {
+      if (!this.simulator?.sim?.tickCount || confirm("현재 실행을 종료하고 창고 선택으로 돌아갈까요? 저장하지 않은 실행 기록은 사라집니다.")) location.reload();
+    };
+    this.depotInfoContainer.appendChild(home);
     this.isFootwear = true;
 
     ["#MainOps .filters_container", "#Routing", "#UploadLayout", "#UploadReplenisment"].forEach((sel) => {
@@ -181,30 +218,30 @@ class Manager {
     toggle.onclick = () => { legend.hidden = !legend.hidden; };
     this.depotInfoContainer.appendChild(toggle);
     const { pickLines, unmappedLines, unmappedIds } = layout.meta;
-    const coverage = pickLines ? `Missing coordinates for ${unmappedLines.toLocaleString("en-US")} of ${pickLines.toLocaleString("en-US")} pick lines (${Math.round(100 * unmappedLines / pickLines)}%) and ${unmappedIds} strategy IDs.` : "Mapping coverage unavailable.";
+    const coverage = pickLines ? `전체 ${pickLines.toLocaleString()}라인 중 ${unmappedLines.toLocaleString()}라인(${Math.round(100 * unmappedLines / pickLines)}%)과 배치 ID ${unmappedIds}건에 좌표가 없습니다.` : "좌표 누락 정보 없음";
     legend.innerHTML =
-      `<p class="modes">View: <button data-view="boxes" class="active">Boxes</button>` +
-      `<button data-view="blocks">Locations</button></p>` +
-      `<p class="modes">Color: <button data-mode="real" class="active">Realistic</button>` +
-      `<button data-mode="class">Class</button><button data-mode="picks">Picks</button><button data-mode="stock">Stock</button></p>` +
-      `<p class="items real">Reference colors. Synthetic stock assumes 1 pair per shoe box, up to 6 per case.</p>` +
-      `<p class="items stock" style="display:none">Synthetic fill &middot; red = empty, amber = half, green = full</p>` +
+      `<p class="modes">표시 <button data-view="boxes" class="active">상자</button>` +
+      `<button data-view="blocks">위치</button></p>` +
+      `<p class="modes">색상 <button data-mode="real" class="active">기본</button>` +
+      `<button data-mode="class">등급</button><button data-mode="picks">피킹</button><button data-mode="stock">재고</button></p>` +
+      `<p class="items real">품번별 색상입니다. 한 상자에 한 켤레, 한 케이스에 최대 여섯 켤레로 가정합니다.</p>` +
+      `<p class="items stock" style="display:none">합성 재고 · 빨강은 비어 있음, 주황은 절반, 초록은 가득 참</p>` +
       `<p class="items class" style="display:none">` +
       codes.map((c) => `<span><i style="background:${CLASS_COLORS[c] || CLASS_COLORS["?"]}"></i>${c}</span>`).join("") +
       `</p>` +
       (layout.meta.classNote ? `<p class="source items class" style="display:none">${layout.meta.classNote}</p>` : "") +
       `<p class="items picks" style="display:none"><span><i style="background:#e2e2e2"></i>0</span>` +
-      `<span class="ramp"></span>max ${layout.meta.maxPicks} picks (log)</p>` +
+      `<span class="ramp"></span>최대 ${layout.meta.maxPicks}회 (로그 눈금)</p>` +
       `<p class="coverage">${coverage}</p>` +
-      `<details><summary>Data and assumptions</summary>` +
-      `<p>Each location has 18 reference/size entries. Quantities are synthetic. Physical limits follow the CAD rack elevation: 36 shoe boxes (3 across, 6 high, 2 deep) per pick location and 28 cases (7 across, 4 high) per reserve face. Waves use the earliest order time and match reference and size to the selected strategy.</p>` +
-      `<p>Aisle codes identify rows and may share a physical aisle. Positions are calibrated to the dataset CAD drawing (Full layout.dwg): double-faced racks 1.52 m deep, 3.0 m pitch, 1.47 m aisles. Packing benches, consolidation/cartonization, equipment and staging are illustrative (the CAD hall is open east of the racks; order groupings use Customer_Order.csv). K-23-40 is shown on inferred level 4 because its source Z3 duplicates K-23-30.</p>` +
+      `<details><summary>데이터와 가정</summary>` +
+      `<p>위치마다 품번·사이즈 조합이 18개입니다. 수량은 합성값입니다. 도면 기준 피킹 위치는 36상자(3×6×2), 예비 위치는 28케이스(7×4)까지 적재합니다. 웨이브에는 가장 이른 주문 시각을 적용하고 선택한 배치 방식으로 품번과 사이즈를 찾습니다.</p>` +
+      `<p>여러 랙 행이 한 통로를 공유합니다. 도면 기준 양면 랙 깊이 1.52m, 간격 3m, 통로 폭 1.47m입니다. 도면의 랙 동쪽은 빈 공간으로 포장대·합포장·장비·대기장 배치는 예시입니다. 주문은 Customer_Order.csv를 따릅니다. K-23-40은 원본 높이가 K-23-30과 중복돼 4단으로 추정했습니다.</p>` +
       `<p class="source">Data: ${layout.meta.source}</p></details>`;
     this.depotInfoContainer.appendChild(legend);
 
     this.simulator = new FootwearSimulator({
       data: layout.data,
-      meta: layout.meta,
+      meta: { ...layout.meta, strategy: this.selectedDepotId.slice("FOOTWEAR-".length) },
       containerId: this.simulatorId,
     });
 

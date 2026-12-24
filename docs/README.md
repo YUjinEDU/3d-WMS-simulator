@@ -1,5 +1,9 @@
 # Documentation index
 
+[동료용 시작 안내](start-ko.md) · [업무 화면과 재현](monitor-ko.md) · [개발 로드맵과 검증 기준](development-ko.md)
+
+[피킹 재고 부족과 전산 불일치](shortage-ko.md)
+
 New to the project? Start with the root `README.md` (setup, layout, first tasks), then `roadmap.md` (where the project stands and what comes next) and `architecture.md` (code layout).
 Paths in this index are relative to `docs/`. `node scripts/check_doc_links.js` checks that every link and `docs/...` path in the documents resolves.
 

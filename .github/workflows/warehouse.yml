@@ -1,0 +1,36 @@
+name: Warehouse checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  quick:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run doctor
+      - run: npm run check
+      - run: npm run test:session
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run build
+      - name: Observe the warehouse in Chrome
+        run: |
+          node mock-server.js &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://localhost:3001/ >/dev/null
+          export CHROME_PATH="$(which google-chrome)"
+          npm run test:observation
+          npm run test:replay
+          npm run test:monitor

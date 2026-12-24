@@ -11,6 +11,7 @@ function buildInfo() {
   };
   return {
     commit: git("rev-parse", "--short", "HEAD") || "unknown",
+    ...require("./scripts/model_version"),
     branch: git("rev-parse", "--abbrev-ref", "HEAD") || "",
     dirty: git("status", "--porcelain", "--", "src", "data", "webpack.config.js") !== "",
     builtAt: new Date().toISOString(),
@@ -28,6 +29,11 @@ module.exports = {
     new webpack.DefinePlugin({ __BUILD_INFO__: JSON.stringify(buildInfo()) }),
     new CopyPlugin({
       patterns: [
+        { from: "./node_modules/pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css", to: "type/pretendard.css" },
+        { from: "./node_modules/pretendard/dist/web/variable/woff2-dynamic-subset", to: "type/woff2-dynamic-subset" },
+        { from: "./node_modules/pretendard/dist/LICENSE.txt", to: "type/LICENSE.txt" },
+        { from: "./src/static/studio.css", to: "studio.css" },
+        { from: "./src/static/warehouse.jpg", to: "warehouse.jpg" },
         { from: "./data/waves.json", to: "waves.json", noErrorOnMissing: true },
         {
           from: "./src/static/index.html", to: "index.html"

@@ -4,12 +4,13 @@
 const { RECEIPT_BATCH_SIZE, skuDemandAhead, isFaceOnly, needsReceipt, needsUrgentFaceReceipt } = require("../../footwear/inventory");
 const { sampleTriangular } = require("../parameters");
 const { driveDock } = require("../movement/vehicles");
+const { orderedFaces } = require("../planning/faceSelection");
 
 class InboundMethods {
   reserveFace(key) {
     const group = this.trueInventory.sku.get(key);
     if (!group) return null;
-    for (const cell of group.face) {
+    for (const cell of orderedFaces(this, group.face)) {
       const taken = this.reserved.get(cell) || 0;
       if (cell.qty - taken > 0) {
         this.reserved.set(cell, taken + 1);

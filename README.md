@@ -2,7 +2,9 @@
 
 # 3D WMS Simulator
 
-**A browser-based 3D digital twin of a footwear order-picking warehouse, with a deterministic headless core for warehouse research.**
+**A browser-based 3D warehouse research simulator with a deterministic headless core.**
+
+[한국어로 시작하기](docs/start-ko.md) · [업무 화면과 재현](docs/monitor-ko.md) · [개발 로드맵](docs/development-ko.md) · [에이전트 작업 지침](AGENTS.md)
 
 [![Node](https://img.shields.io/badge/node-%E2%89%A517-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![three.js](https://img.shields.io/badge/three.js-r124-000000?logo=three.js&logoColor=white)](https://threejs.org/)
@@ -119,8 +121,8 @@ git clone https://github.com/YUjinEDU/3d-WMS-simulator.git
 cd 3d-WMS-simulator
 npm ci
 
-# Build the browser bundle (webpack 5 on Node >= 17 needs the legacy OpenSSL provider)
-NODE_OPTIONS=--openssl-legacy-provider npm run build
+# The build script scopes the legacy OpenSSL provider to the webpack process.
+npm run build
 npm start                      # mock backend + static files on http://localhost:3001
 
 npm test                       # fast gate: golden regression + headless tests (~90 s)

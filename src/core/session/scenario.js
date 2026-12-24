@@ -1,0 +1,83 @@
+// @ts-check
+"use strict";
+
+// This boundary contains only serializable settings. Study arms/tapes stay in their runner.
+const profiles = Object.freeze({
+  browser: Object.freeze({pickers: 3, packers: 4, forklifts: 2}),
+  headless: Object.freeze({pickers: 6, packers: 4, forklifts: 2, strategy: "CLASS-BASED", hours: 4, warmupMin: 0}),
+  study1: Object.freeze({pickers: 6, packers: 4, forklifts: 2, strategy: "RANDOM", hours: 4, warmupMin: 20})
+});
+/** @param {string} key @param {unknown} x @param {number} min @param {number} max @param {boolean} [integer] */
+function range(key, x, min, max, integer = true) {
+  if (typeof x !== "number" || !Number.isFinite(x) || (integer && !Number.isInteger(x)) || x < min || x > max)
+    throw Error(key + " 허용 범위 " + min + " ~ " + max + (integer ? " (정수)" : ""));
+  return x;
+}
+/** @param {string} key @param {unknown} value @param {string[]} options */
+function one(key, value, options) {
+  if (typeof value !== "string" || !options.includes(value)) throw Error(key + " 선택 오류");
+  return value;
+}
+/** @param {unknown} value */
+function flag(value) {
+  if (typeof value !== "boolean") throw Error("true 또는 false를 입력하세요.");
+  return value;
+}
+/** @param {unknown} value */
+function seed(value) { return range("seed", value, 0, 4294967295); }
+const live = {
+  /** @param {unknown} x */
+  facePolicy: x => one("facePolicy", x, ["original","recorded-first"]),
+  autoRelease: flag, enabled: flag,
+  /** @param {unknown} x */
+  orderProfile: x => one("orderProfile", x, ["omnichannel","b2b_store","ecom"]),
+  /** @param {unknown} x */
+  ecomMaxLines: x => range("ecomMaxLines", x, 1, 6),
+  /** @param {unknown} x */
+  wrongScanProb: x => range("wrongScanProb", x, 0, .15, false),
+  /** @param {unknown} x */
+  unrecordedMoveProb: x => range("unrecordedMoveProb", x, 0, .1, false),
+  /** @param {unknown} x */
+  locationAccuracyTarget: x => range("locationAccuracyTarget", x, .98, .995, false)
+};
+/** @param {unknown} input */
+function settings(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) throw Error("설정 형식 오류");
+  /** @type {Record<string, boolean|string|number>} */
+  const result = {};
+  for (const [k,v] of Object.entries(input)) {
+    if (!Object.hasOwn(live,k)) throw Error("지원하지 않는 설정 " + k);
+    result[k] = live[/** @type {keyof typeof live} */ (k)](v);
+    if (k === "locationAccuracyTarget") result.phantomInitialRate = +(1 - Number(v)).toFixed(4);
+  }
+  return result;
+}
+/** @typedef {{strategy:string, pickers:number, packers:number, forklifts:number, seed:number, stockSeed:number, rngMode:string, dispatchPolicy:string, freezePlan:boolean, fifoBatch:boolean, settings:Record<string,unknown>}} Scenario */
+/** @param {Scenario} s */
+function normalize(s) {
+  if (!s || typeof s !== "object") throw Error("초기 설정이 없습니다.");
+  const options = {
+    strategy: one("strategy", s.strategy, ["RANDOM","CLASS-BASED","DEDICATED","HYBRID"]),
+    pickers: range("pickers", s.pickers, 1, 8),
+    packers: range("packers", s.packers, 1, 8),
+    forklifts: range("forklifts", s.forklifts, 1, 2),
+    seed: seed(s.seed), stockSeed: seed(s.stockSeed),
+    rngMode: one("rngMode", s.rngMode, ["isolated","legacy"]),
+    dispatchPolicy: one("dispatchPolicy", s.dispatchPolicy, ["shipped","frozen-shortest"]),
+    freezePlan: flag(s.freezePlan), fifoBatch: flag(s.fifoBatch),
+    settings: settings(s.settings)
+  };
+  for (const key of Object.keys(s)) if (!Object.hasOwn(options,key)) throw Error("알 수 없는 항목 " + key);
+  delete options.settings.phantomInitialRate;
+  return options;
+}
+/** @param {Scenario} input */
+function engineOptions(input) {
+  const s = normalize(input);
+  const {seed, stockSeed, rngMode, dispatchPolicy, fifoBatch, freezePlan} = s;
+  return {
+    pickerCount:s.pickers, packStationCount:s.packers, forkliftCount:s.forklifts,
+    realism:{...settings(s.settings), seed, stockSeed, rngMode, dispatchPolicy, fifoBatch, freezePlan}
+  };
+}
+module.exports = { profiles, normalize, engineOptions, settings, range, live };

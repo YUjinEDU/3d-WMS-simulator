@@ -20,12 +20,13 @@ async function verifyBundle(origin) {
 
 // Options: dir (screenshot folder), windowSize ("W,H"), bundleOrigin (verify dist/app.js
 // served there), onEvent(d, cdp) (called for every CDP message, after pending replies).
-async function launch({ dir, windowSize = "1400,900", bundleOrigin, onEvent } = {}) {
+async function launch({ dir, windowSize = "1400,900", bundleOrigin, onEvent, hardware = false } = {}) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "cdp-"));
   const requestedPort = Number(process.env.CDP_PORT || 0);
   const chrome = spawn(process.env.CHROME_PATH || "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", [
-    "--headless=new", "--remote-debugging-port=" + requestedPort, "--use-angle=swiftshader",
-    "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--window-size=" + windowSize, "--user-data-dir=" + profile, "about:blank",
+    "--headless=new", "--remote-debugging-port=" + requestedPort,
+    ...(hardware ? ["--enable-gpu"] : ["--use-angle=swiftshader","--enable-unsafe-swiftshader","--ignore-gpu-blocklist"]),
+    "--window-size=" + windowSize, "--user-data-dir=" + profile, "about:blank",
   ], { stdio: ["ignore", "ignore", "pipe"] });
   const endpoint = new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(Error("Chrome did not publish its CDP endpoint")), 20000);

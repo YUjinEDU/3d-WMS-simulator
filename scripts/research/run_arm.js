@@ -26,8 +26,8 @@ const assert = require("node:assert/strict");
 const REPO = path.resolve(__dirname, "..", "..");
 const STUDY_DIR = path.join(REPO, "research", "study1");
 const DEFAULTS = Object.freeze({
-  strategy: "RANDOM", pickers: 6, hours: 4, warmupMin: 20, tape: "train", tapeDays: 12, mode: "normal", binMin: 10,
-  forklifts: 2, packers: 4, entries: true,
+  ...require("../../src/core/session/scenario").profiles.study1, tape: "train", tapeDays: 12, mode: "normal", binMin: 10,
+  entries: true,
   tuningFile: path.join(STUDY_DIR, "tuned.json"),
   matchedTuningFile: path.join(STUDY_DIR, "tuned_matched.json"),
   staticFile: path.join(STUDY_DIR, "static_table.json"),
@@ -365,6 +365,10 @@ function runArm(cfgIn, hooks = {}) {
 
   const steps = Math.round(cfg.hours * 3600 / FIXED_DT);
   const warmStep = Math.round(cfg.warmupMin * 60 / FIXED_DT);
+  if (!Number.isSafeInteger(steps) || !Number.isSafeInteger(warmStep) || warmStep < 0 ||
+      steps <= warmStep || !Number.isSafeInteger(cfg.pickers) || cfg.pickers < 1) {
+    throw Error("Study 1 requires positive staffing and 0 <= warmup < duration in ticks");
+  }
   const binSteps = Math.round(cfg.binMin * 60 / FIXED_DT);
   const bins = [];
   let atWarm = null, wipWarm = null, waitWarm = null, tallyWarm = null, flowWarm = null;
@@ -415,6 +419,7 @@ function runArm(cfgIn, hooks = {}) {
       clockOffsetSec: typeof policy === "object" && policy.clockOffsetSec != null ? policy.clockOffsetSec : null },
     tape: tape ? { part: tape.part, days: tape.days, waves: tape.waves, lines: tape.lines } : null,
     tuning: tuneInfo,
+    // study1_window_rate_v1 (preserve the published field name)
     primary: { linesPerPickerShiftHour: d("picked") / (cfg.pickers * windowH), linesInWindow: d("picked"), windowHours: windowH },
     secondary: {
       // Forced back-offs (a movement KPI being added on main): whole-run count and the count in the window; null while
@@ -839,16 +844,16 @@ if (require.main === module) {
     const seeds = seedList(arg("seeds", "1001-1020"));
     const modes = list(arg("modes", "normal"));
     const tape = arg("tape", "train");
-    const base = { tape, tapeDays: Number(arg("tape-days", 12)), hours: Number(arg("hours", 4)), warmupMin: Number(arg("warmup-min", 20)), pickers: Number(arg("pickers", 6)),
-      strategy: arg("strategy", "RANDOM"), entries: !flag("no-entries") };
+    const base = { tape, tapeDays: Number(arg("tape-days", 12)), hours: Number(arg("hours", DEFAULTS.hours)), warmupMin: Number(arg("warmup-min", DEFAULTS.warmupMin)), pickers: Number(arg("pickers", DEFAULTS.pickers)),
+      strategy: arg("strategy", DEFAULTS.strategy), entries: !flag("no-entries") };
     if (arg("clock-offset") !== undefined) base.clockOffsetSec = Number(arg("clock-offset"));
     const jobsList = [];
     for (const arm of arms) for (const mode of modes) for (const seed of seeds) jobsList.push({ ...base, arm, mode, seed });
     runMatrix(jobsList, path.resolve(arg("out", path.join(STUDY_DIR, "out", "runs"))), { jobs: Number(arg("jobs", 6)), force: flag("force"), role: arg("role", null) })
       .then((r) => { console.log(JSON.stringify(r)); process.exit(r.failed ? 1 : 0); });
   } else {
-    const cfg = { arm: arg("arm", "F0"), seed: Number(arg("seed", 1001)), tape: arg("tape", "train"), tapeDays: Number(arg("tape-days", 12)), hours: Number(arg("hours", 4)),
-      warmupMin: Number(arg("warmup-min", 20)), pickers: Number(arg("pickers", 6)), strategy: arg("strategy", "RANDOM"), mode: arg("mode", "normal"), entries: !flag("no-entries") };
+    const cfg = { arm: arg("arm", "F0"), seed: Number(arg("seed", 1001)), tape: arg("tape", "train"), tapeDays: Number(arg("tape-days", 12)), hours: Number(arg("hours", DEFAULTS.hours)),
+      warmupMin: Number(arg("warmup-min", DEFAULTS.warmupMin)), pickers: Number(arg("pickers", DEFAULTS.pickers)), strategy: arg("strategy", DEFAULTS.strategy), mode: arg("mode", "normal"), entries: !flag("no-entries") };
     if (arg("tuning")) cfg.tuningFile = path.resolve(arg("tuning"));
     if (arg("tuning-json")) cfg.tuning = JSON.parse(arg("tuning-json"));
     // Single run: role checked (--role, or the role of the seed); with --out the record is sealed with its manifest,

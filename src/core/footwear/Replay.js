@@ -6,6 +6,8 @@ import { TROLLEY_CAPACITY, TROLLEY_TOTES } from "./routing";
 import { PICKER_CSS } from "./Picking";
 import { groupStopsForDisplay } from "./PickNumbers";
 import PackingStation from "./PackingStation";
+import { Recording, playTo } from "../session/recording";
+import { engineOptions, profiles } from "../session/scenario";
 import { makeOrderPicker, makeCaseLoad } from "./assets";
 import {
   PARAMETER_SPECS,
@@ -20,8 +22,9 @@ export default class Replay {
     this.status = status;
     this.panel = panel;
     this.speed = 1;
-    this.pickerCount = 3;
-    this.packStationCount = 4;
+    this.pickerCount = profiles.browser.pickers;
+    this.packStationCount = profiles.browser.packers;
+    this.forkliftCount = profiles.browser.forklifts;
     this.mapWrapped = false;
     this.realismConfig = buildDefaultParams();
 
@@ -71,7 +74,7 @@ export default class Replay {
       caseCapacity: CASE_CAPACITY,
       pickerCount: this.pickerCount,
       packStationCount: this.packStationCount,
-      forkliftCount: 2,
+      forkliftCount: this.forkliftCount,
       realism: this.realismConfig,
       callbacks: {
         onStockSync: (loc) => {
@@ -127,7 +130,7 @@ export default class Replay {
     const panel = this.panel;
     this.play = panel.querySelector("[data-play]");
     this.play.onclick = () => {
-      this.sim.stepping = false;
+      if (this.sim.stepping) this.recording.issue(this.sim,"continuous");
       if (this.busy || this.running) this.paused = !this.paused;
       else { this.running = true; this.paused = false; }
       this.display();
@@ -148,8 +151,7 @@ export default class Replay {
     }
     panel.querySelector("[data-step]").onclick = () => {
       this.paused = false;
-      this.sim.stepping = true;
-      this.sim.stepDispatched = false;
+      this.recording.issue(this.sim,"step");
       this.running = true;
       this.display();
     };
@@ -166,7 +168,7 @@ export default class Replay {
       relBtn.onclick = () => {
         this.paused = false;
         this.running = true;
-        this.sim.releaseNextWave(this.sim.supervisor);
+        this.recording.issue(this.sim,"release");
         this.display();
       };
     }
@@ -174,7 +176,7 @@ export default class Replay {
     if (autoBox) {
       autoBox.onchange = (e) => {
         this.realismConfig.autoRelease = e.target.checked;
-        this.sim.setRealismConfig({ autoRelease: e.target.checked });
+        this.recording.issue(this.sim,"settings",{ autoRelease: e.target.checked });
         this.display();
       };
     }
@@ -182,7 +184,7 @@ export default class Replay {
     if (realBox) {
       realBox.onchange = (e) => {
         this.realismConfig.enabled = e.target.checked;
-        this.sim.setRealismConfig({ enabled: e.target.checked });
+        this.recording.issue(this.sim,"settings",{ enabled: e.target.checked });
         this.display();
       };
     }
@@ -191,7 +193,7 @@ export default class Replay {
         const key = e.target.dataset.param;
         const pct = Number(e.target.value);
         this.realismConfig[key] = pct / 100;
-        this.sim.setRealismConfig({ [key]: pct / 100 });
+        this.recording.issue(this.sim,"settings",{ [key]: pct / 100 });
         const label = panel.querySelector(`[data-val="${key}"]`);
         if (label) label.textContent = pct.toFixed(1) + "%";
       };
@@ -200,7 +202,7 @@ export default class Replay {
     if (profSel) {
       profSel.onchange = (e) => {
         this.realismConfig.orderProfile = e.target.value;
-        this.sim.setRealismConfig({ orderProfile: e.target.value });
+        this.recording.issue(this.sim,"settings",{ orderProfile: e.target.value });
         this.packing.syncFromSim(this.sim, 0, 0);
         this.display();
       };
@@ -210,7 +212,7 @@ export default class Replay {
       ecomSlider.oninput = (e) => {
         const v = Math.round(Number(e.target.value));
         this.realismConfig.ecomMaxLines = v;
-        this.sim.setRealismConfig({ ecomMaxLines: v });
+        this.recording.issue(this.sim,"settings",{ ecomMaxLines: v });
         const lbl = panel.querySelector("[data-val='ecomMaxLines']");
         if (lbl) lbl.textContent = v + "L";
       };
@@ -222,7 +224,7 @@ export default class Replay {
         const phantomInitialRate = +(1 - pct / 100).toFixed(4);
         this.realismConfig.locationAccuracyTarget = pct / 100;
         this.realismConfig.phantomInitialRate = phantomInitialRate;
-        this.sim.setRealismConfig({ locationAccuracyTarget: pct / 100, phantomInitialRate });
+        this.recording.issue(this.sim,"settings",{ locationAccuracyTarget: pct / 100 });
         const lbl = panel.querySelector("[data-val='locationAccuracyTarget']");
         if (lbl) lbl.textContent = pct.toFixed(1) + "%";
       };
@@ -241,7 +243,7 @@ export default class Replay {
 
   setPickerCount(n) {
     this.pickerCount = Math.max(1, Math.min(8, Math.round(Number(n) || 1)));
-    if (this.sim) this.sim.setPickerCount(this.pickerCount);
+    if (this.sim) this.recording.issue(this.sim,"pickers",this.pickerCount);
     const sel = this.panel.querySelector("[data-pickers]");
     if (sel && Number(sel.value) !== this.pickerCount) sel.value = String(this.pickerCount);
     this.display();
@@ -249,7 +251,7 @@ export default class Replay {
 
   setPackStationCount(n) {
     this.packStationCount = Math.max(1, Math.min(8, Math.round(Number(n) || 1)));
-    if (this.sim) this.sim.setPackStationCount(this.packStationCount);
+    if (this.sim) this.recording.issue(this.sim,"packers",this.packStationCount);
     const sel = this.panel.querySelector("[data-packers]");
     if (sel && Number(sel.value) !== this.packStationCount) sel.value = String(this.packStationCount);
     this.packing.syncFromSim(this.sim, 0, 0);
@@ -365,6 +367,7 @@ export default class Replay {
       this.bindSimToWorkspace();
     }
 
+    this.recording = new Recording(this.sim,w.meta.strategy);
     w.picking.reset();
     for (const op of this.orderPickers) {
       op.asset.group.visible = false;
@@ -386,13 +389,45 @@ export default class Replay {
     this.display();
   }
 
+  loadScenario(initial, file, tick) {
+    if (initial.strategy !== this.w.meta.strategy) throw Error("FOOTWEAR-" + initial.strategy + " 창고에서 열어 주세요.");
+    const options = engineOptions(initial);
+    this.w.nav.clearFollow();
+    this.pickerCount = options.pickerCount;
+    this.packStationCount = options.packStationCount;
+    this.forkliftCount = options.forkliftCount;
+    this.realismConfig = buildDefaultParams(options.realism);
+    this.sim = null;
+    this.reset(true);
+    const result = file ? playTo(this.sim,file,tick) : null;
+    if (result) {
+      this.recording.commands = result.commands;
+      this.recording.background = result.background;
+    }
+    this.realismConfig = {...this.sim.config};
+    this.pickerCount = this.sim.pickerCount;
+    this.packStationCount = this.sim.packStationCount;
+    this.running = !!file;
+    this.paused = true;
+    this.w.picking.syncFromSim(this.sim);
+    this.syncForklifts(0,0);
+    this.packing.syncFromSim(this.sim,0,0);
+    this.w.hoverDirty = true;
+    this.accTick = -1;
+    this.display();
+    return result;
+  }
+
   manual(hit) {
     if (this.running || this.busy) { this.status.textContent = "Finish or reset the current trip first"; return; }
     this.ensureMapHook();
     this.paused = false;
     this.manualActive = true;
     this.w.picking.start(hit);
-    if (this.w.picking.active) this.manualCell = this.w.picking.cell;
+    if (this.w.picking.active) {
+      this.manualCell = this.w.picking.cell;
+      this.recording.unsupported = "수동 상자 피킹은 재현할 수 없습니다. 관찰 기록을 사용하세요.";
+    }
     else this.manualActive = false;
     this.display();
   }
@@ -429,12 +464,17 @@ export default class Replay {
     const { kpi, levels } = sim.trueInventory;
     const activePickers = this.w.picking.pickers.filter((p) => p.active);
     // Prefer a picker that is inside an open wave; pickers[0] may be idle between its waves.
-    const primary = activePickers.find((p) => !p.manual && sim.activeWaves.has(p.waveId)) || activePickers[0] || null;
+    const tracked = this.w.picking.pickers.find(p => p.agentId === this.w.nav.followAgent?.id);
+    const primary = (tracked?.active && sim.activeWaves.has(tracked.waveId) && tracked) ||
+      activePickers.find((p) => !p.manual && sim.activeWaves.has(p.waveId)) || activePickers[0] || null;
     const nextWave = this.data.waves[sim.waveCursor];
     const shownId = primary?.waveId || sim.lastWaveInfo?.waveId || (nextWave ? nextWave[0] : "Complete");
     const shownDate = (primary && sim.activeWaves.get(primary.waveId)?.date) || sim.lastWaveInfo?.date || (nextWave ? nextWave[1] : "");
     const mins = Math.floor(sim.simTime / 60);
-    this.play.textContent = (this.running || this.busy) && !this.paused ? "Pause" : "Play";
+    this.play.textContent = (this.running || this.busy) && !this.paused ? "일시 정지" : "재생";
+    const runState = this.panel.querySelector("[data-run-state]");
+    const state = this.paused ? "일시 정지" : (this.running || this.busy) ? "재생 중" : "준비";
+    if (runState && runState.textContent !== state) runState.textContent = state;
     this.setStat("clock", String(shownDate || "").replace("T", " ") +
       "  +" + mins + ":" + String(Math.floor(sim.simTime % 60)).padStart(2, "0"));
 
@@ -443,29 +483,29 @@ export default class Replay {
     if (primary && !primary.manual && sim.activeWaves.has(primary.waveId)) {
       const tr = sim.activeWaves.get(primary.waveId);
       const done = tr.pickedLines + tr.shortLines;
-      set("waveLabel", `Wave #${tr.waveId}`);
-      set("waveLines", `${done} / ${tr.totalLines} lines`);
+      set("waveLabel", `웨이브 #${tr.waveId}`);
+      set("waveLines", `${done} / ${tr.totalLines} 라인`);
       set("waveBar", tr.totalLines ? Math.round((100 * done) / tr.totalLines) : 100);
       const openWaves = sim.activeWaves.size;
-      set("waveSub", `${primary.trolley.count} on cart · ${activePickers.length} picker${activePickers.length > 1 ? "s" : ""} active` +
-        (openWaves > 1 ? ` · ${openWaves} waves open` : ""));
-      set("travel", `${primary.walkedDistance.toFixed(0)} / ${primary.plannedDistance.toFixed(0)} m${avgDist ? " · " + avgDist : ""}`);
+      set("waveSub", `피킹 ${tr.pickedLines} · 부족 ${tr.shortLines} · 작업 중 ${activePickers.length}명` +
+        (openWaves > 1 ? ` · ${openWaves}개 웨이브 진행 중` : ""));
+      set("travel", `${primary.agentId} · ${primary.walkedDistance.toFixed(0)} / ${primary.plannedDistance.toFixed(0)} m${avgDist ? " · " + avgDist : ""}`);
       set("waveTime", sim.completedWaves
         ? `${sim.lastWaveActual.toFixed(0)} s / ${sim.lastWaveIdeal.toFixed(0)} s ideal (last)`
         : `${primary.actualDuration.toFixed(0)} s / ${primary.idealDuration.toFixed(0)} s ideal`);
     } else if (sim.lastWaveInfo) {
       const overhead = sim.lastWaveIdeal > 0 ? Math.max(0, Math.round(100 * (sim.lastWaveActual / sim.lastWaveIdeal - 1))) : 0;
-      set("waveLabel", `Wave #${sim.lastWaveInfo.waveId}`);
-      set("waveLines", `${sim.lastWaveInfo.done} / ${sim.lastWaveInfo.total} lines`);
+      set("waveLabel", `웨이브 #${sim.lastWaveInfo.waveId}`);
+      set("waveLines", `${sim.lastWaveInfo.done} / ${sim.lastWaveInfo.total} 라인`);
       set("waveBar", 100);
-      set("waveSub", "Between waves");
+      set("waveSub", `피킹 ${sim.lastWaveInfo.done - sim.lastWaveInfo.short} · 부족 ${sim.lastWaveInfo.short} · 완료`);
       set("travel", `${sim.lastWaveDistance.toFixed(0)} m last wave${avgDist ? " · " + avgDist : ""}`);
       set("waveTime", `${sim.lastWaveActual.toFixed(0)} s / ${sim.lastWaveIdeal.toFixed(0)} s ideal (+${overhead}%)`);
     } else {
-      set("waveLabel", `Wave #${shownId}`);
-      set("waveLines", `0 / ${nextWave ? nextWave[2].length : 0} lines`);
+      set("waveLabel", `웨이브 #${shownId}`);
+      set("waveLines", `0 / ${nextWave ? nextWave[2].length : 0} 라인`);
       set("waveBar", 0);
-      set("waveSub", `Not started · max ${TROLLEY_CAPACITY} per cart · ${TROLLEY_TOTES} totes`);
+      set("waveSub", `시작 전 · 카트당 최대 ${TROLLEY_CAPACITY}켤레 · 토트 ${TROLLEY_TOTES}개`);
       set("travel", "—");
       set("waveTime", "—");
     }
@@ -474,8 +514,8 @@ export default class Replay {
     const moving = fleet.walkTime + fleet.pickTime + fleet.waitTime > 0.05;
     set("wait", !moving ? "—" : fleet.waitTime > 0 && fleet.waitPct < 1 ? "<1%" : `${fleet.waitPct.toFixed(0)}%`);
     this.setTileState("wait", !moving ? "" : fleet.waitPct >= 30 ? "alert" : fleet.waitPct >= 15 ? "warn" : "");
-    set("split", moving ? `${fleet.walkPct.toFixed(0)}% walk · ${fleet.pickPct.toFixed(0)}% pick · ${fleet.waitPct.toFixed(0)}% wait` : "—");
-    set("blocked", `${fleet.blockedEvents} events · ${fleet.waitTime.toFixed(0)} s${fleet.activeBlocked > 0 ? ` · ${fleet.activeBlocked} waiting now` : ""}`);
+    set("split", moving ? `${fleet.walkPct.toFixed(0)}% 이동 · ${fleet.pickPct.toFixed(0)}% 피킹 · ${fleet.waitPct.toFixed(0)}% 대기` : "—");
+    set("blocked", `${fleet.blockedEvents}건 · ${fleet.waitTime.toFixed(0)} s${fleet.activeBlocked > 0 ? ` · ${fleet.activeBlocked}명 대기 중` : ""}`);
 
     const openRefills = sim.replenishQueue.length + sim.forklifts.reduce((s, f) => s + (f.service === "replenish" ? f.tasks.length : 0), 0);
 
@@ -509,34 +549,26 @@ export default class Replay {
     set("packq", pk.waitingBoxes);
 
     // Picking & traffic
-    set("carts", `${sim.trolleysInUse} / ${sim.config.trolleyPoolSize || 8} in use`);
+    set("carts", `${sim.trolleysInUse} / ${sim.config.trolleyPoolSize || 8} 사용 중`);
     // Stock & replenishment
     set("shortWhy", kpi.short
-      ? `${kpi.shortWaitingReplenish} awaiting refill · ${kpi.shortStockout} out of stock · ${kpi.shortNoPickFace} no pick face · ${kpi.shortUnslotted} unslotted`
+      ? `${kpi.shortWaitingReplenish} 보충 대기 · ${kpi.shortStockout} 품절 · ${kpi.shortNoPickFace} 피킹 위치 없음 · ${kpi.shortUnslotted} 미배치`
       : "none");
-    set("refill", `${openRefills} open · ${kpi.forkliftTrips} forklift trips`);
-    set("inbound", `${kpi.receipts} trucks · ${stgWait} pallets staged · ${sim.putawaysCompleted} put away · dock-to-stock ${d2s}`);
+    set("refill", `${openRefills}건 · 지게차 ${kpi.forkliftTrips}회`);
+    set("inbound", `${kpi.receipts}대 · ${stgWait} 팔레트 대기 · ${sim.putawaysCompleted} 적치 완료 · 입고→적치 ${d2s}`);
     set("mhe", battStr || "—");
     set("fill", levels.map((l, i) => `L${i + 1} ${Math.round((100 * l.qty) / l.max)}%`).join(" · "));
     set("iraDetail", `${ira.toFixed(2)}% records · ${acc.locationAccuracyPct.toFixed(1)}% bays · ${acc.driftRecords ?? acc.driftBins} drifted`);
     // Packing & shipping
-    set("pack", `${sim.packStationCount} active · ${packUtil}% busy`);
+    set("pack", `${sim.packStationCount}대 · 가동률 ${packUtil}%`);
     set("packed", `${pk.ecomPacked} e-com · ${pk.b2bPacked} B2B`);
-    set("supplies", `${pk.supplies.cartons} cartons · ${pk.supplies.pallets} pallets`);
-    set("orders", `${wm.ordersShipped} shipped / ${wm.ordersPacked} packed / ${wm.ordersPicked} picked · cycle ${cycleAvg} · ${onTime} on time`);
-    set("backorders", `${boOpen} open · ${sim.bus.counters.supervisorInterventions} supervisor actions`);
+    set("supplies", `${pk.supplies.cartons} 상자 · 팔레트 ${pk.supplies.pallets}개`);
+    set("orders", `${wm.ordersShipped} 출고 / ${wm.ordersPacked} 포장 / ${wm.ordersPicked} 피킹 · 소요 ${cycleAvg} · ${onTime} on time`);
+    set("backorders", `${boOpen}건 · 관리자 조치 ${sim.bus.counters.supervisorInterventions}건`);
     set("channels", `E-com ${ch.ecom.orders} orders (${ch.ecom.lines} lines) · B2B ${ch.b2b.orders} (${ch.b2b.lines})`);
     set("outbound", `A: ${ob.bayA.cagesLoaded} cages (${ob.bayA.parcelsInCage} parcels) · B: ${ob.bayB.palletsLoaded} pallets (${ob.bayB.cartonsOnPallet}/8) · ${ob.trucksDeparted} departed, ${ob.rolledOverCartons} rolled over`);
 
     set("logCount", `(${sim.bus.counters.eventsTotal})`);
-    const logList = this.panel.querySelector(".fw_log_list");
-    if (logList && logList.closest("details").open) {
-      const recent = sim.bus.recentEvents(12).reverse();
-      const html = recent.length
-        ? recent.map((e) => `<p><b>+${e.simTime.toFixed(0)}s</b> ${e.type} · ${e.actorId}: ${e.detail}</p>`).join("")
-        : "<p class='fw_empty'>No events yet</p>";
-      if (html !== this.logHtml) logList.innerHTML = this.logHtml = html;
-    }
   }
 
   // Writes a [data-k] display hook only when its value changed (display() runs every frame).
@@ -623,15 +655,7 @@ export default class Replay {
     if (!hasBackgroundWork) return;
 
     const simDt = dt * this.speed;
-    if (this.running) {
-      this.sim.advance(simDt);
-    } else {
-      // Finish active forklifts/manual replenish/packing even when `running` is false
-      const prevAuto = this.sim.config.autoRelease;
-      this.sim.config.autoRelease = false;
-      this.sim.advance(simDt);
-      this.sim.config.autoRelease = prevAuto;
-    }
+    this.recording.advance(this.sim,simDt,!this.running);
 
     // End Step-wave cleanly once the single wave & its replenishments are complete
     if (
@@ -643,7 +667,7 @@ export default class Replay {
       !this.sim.forklifts.some((f) => f.active)
     ) {
       this.running = false;
-      this.sim.stepping = false;
+      this.recording.issue(this.sim,"continuous");
       this.display();
     }
 
@@ -653,8 +677,8 @@ export default class Replay {
     this.packing.syncFromSim(this.sim, simDt, dt);
 
     const curBlocked = this.sim.traffic.getFleetSummary().activeBlocked;
-    if (this.tick !== Math.floor(this.sim.simTime) || curBlocked !== this.lastBlockedCount) {
-      this.tick = Math.floor(this.sim.simTime);
+    if (this.tick !== this.sim.tickCount || curBlocked !== this.lastBlockedCount) {
+      this.tick = this.sim.tickCount;
       this.lastBlockedCount = curBlocked;
       this.display();
     }

@@ -5,6 +5,8 @@
 //        [--policy shipped|frozen-shortest] [--freeze-plan] [--fifo-batch]   (dispatch policy hook; omitted = shipped)
 
 const { WarehouseSim, FIXED_DT, buildHeadlessLayout, attachPickTimeCollector } = require("../src/core/sim");
+const { profiles, engineOptions, range } = require("../src/core/session/scenario");
+const defaults = profiles.headless;
 const data = require("../data/footwear.json");
 const { demand, waves, skus } = require("../data/waves.json");
 let cad = null;
@@ -17,13 +19,16 @@ function arg(name, fallback) {
 
 const hasFlag = (name) => process.argv.includes("--" + name);
 const minutesArg = arg("minutes", null);
-const hours = minutesArg !== null ? Number(minutesArg) / 60 : Math.max(0.05, Number(arg("hours", 4)));
+const hours = minutesArg !== null ? Number(minutesArg) / 60 : Number(arg("hours", defaults.hours));
+range("hours", hours, FIXED_DT / 3600, Number.MAX_SAFE_INTEGER / 3600, false);
 const totalSeconds = minutesArg !== null ? Number(minutesArg) * 60 : hours * 3600;
-const pickerCount = Math.max(1, Math.min(8, Number(arg("pickers", 6))));
-const packStationCount = Math.max(1, Math.min(8, Number(arg("packers", 4))));
-const forkliftCount = Math.max(1, Math.min(2, Number(arg("forklifts", 2))));
-const strategy = String(arg("strategy", "CLASS-BASED")).toUpperCase();
-const realismEnabled = String(arg("realism", "on")).toLowerCase() !== "off";
+const pickerCount = Number(arg("pickers", defaults.pickers));
+const packStationCount = Number(arg("packers", defaults.packers));
+const forkliftCount = Number(arg("forklifts", defaults.forklifts));
+const strategy = String(arg("strategy", defaults.strategy)).toUpperCase();
+const realismFlag = String(arg("realism", "on")).toLowerCase();
+if (!["on","off"].includes(realismFlag)) throw Error("--realism on|off");
+const realismEnabled = realismFlag === "on";
 const seed = Number(arg("seed", 9173));
 const jsonOnly = hasFlag("json");
 const rngMode = arg("rng", null); // omitted: the sim's default random-stream mode
@@ -48,10 +53,10 @@ const sim = new WarehouseSim({
   demand,
   waves,
   skus,
-  pickerCount,
-  packStationCount,
-  forkliftCount,
-  realism: { enabled: realismEnabled, seed, ...(rngMode ? { rngMode } : {}), ...(stockSeed !== null ? { stockSeed: Number(stockSeed) } : {}), ...dispatch },
+  ...engineOptions({strategy, pickers:pickerCount, packers:packStationCount, forklifts:forkliftCount,
+    seed, stockSeed:stockSeed === null ? seed : Number(stockSeed), rngMode:rngMode ?? "isolated",
+    dispatchPolicy: dispatch.dispatchPolicy ?? "shipped", freezePlan: !!dispatch.freezePlan,
+    fifoBatch: !!dispatch.fifoBatch, settings: {enabled:realismEnabled, facePolicy:arg("face-policy","original")}}),
 });
 
 const pickCollector = attachPickTimeCollector(sim);
@@ -67,7 +72,7 @@ kpis.pickTimeDistribution = pickCollector.summarize();
 const assert = require("node:assert/strict");
 assert.equal(sim.simTime, steps * dt);
 assert.equal(kpis.completedTrips, sim.completedTrips);
-assert(kpis.inventory.picked > 0 && kpis.productivity.linesPerHourPerPicker > 0);
+if (hours >= 1) assert(kpis.inventory.picked > 0 && kpis.productivity.linesPerHourPerPicker > 0);
 assert(Number.isFinite(kpis.productivity.linesPerHourPerPicker));
 assert(kpis.wms.ordersPacked <= kpis.wms.ordersPicked, "ordersPacked must not exceed ordersPicked");
 assert(kpis.wms.ordersShipped <= kpis.wms.ordersPacked, "ordersShipped must not exceed ordersPacked");

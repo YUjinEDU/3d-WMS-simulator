@@ -1,0 +1,59 @@
+{
+  "model": "2bf3a469bc708ec538c994a7449795d8a8ba8fa3f7f85b893db9cfb5f81936c6",
+  "data": "cf7bba51f8804c652c26bc9f8be6f06afe72f1b71ca51f2ff8c99b364da897d7",
+  "node": "v26.8.1",
+  "cpu": "Intel(R) Core(TM) i9-10900K CPU @ 3.70GHz",
+  "os": "win32",
+  "hours": 4,
+  "seed": 9173,
+  "measurements": [
+    {
+      "pickers": 3,
+      "samples": 5,
+      "engineMs": {
+        "min": 1007.6015,
+        "median": 1014.4948,
+        "max": 1059.0052999999998
+      },
+      "wallMs": {
+        "min": 1250.8877000000002,
+        "median": 1263.0818,
+        "max": 1339.5251000000007
+      },
+      "peakMiB": 206.6796875,
+      "hash": "c6ba70370fcd3e52d7d86050605afa8abc13c9fd1502425dcdb1168fa114294f"
+    },
+    {
+      "pickers": 6,
+      "samples": 5,
+      "engineMs": {
+        "min": 1567.8159999999998,
+        "median": 1586.7807,
+        "max": 1605.2006999999999
+      },
+      "wallMs": {
+        "min": 1821.9354000000021,
+        "median": 1860.6531000000032,
+        "max": 1889.0635000000002
+      },
+      "peakMiB": 211.8203125,
+      "hash": "d9a6356a8a5b625cbd990cc9542e5584072ce8089640eab1841fb518672aaace"
+    },
+    {
+      "pickers": 8,
+      "samples": 5,
+      "engineMs": {
+        "min": 2165.4417,
+        "median": 2252.6801,
+        "max": 2351.9585
+      },
+      "wallMs": {
+        "min": 2429.8863999999994,
+        "median": 2521.168700000002,
+        "max": 2640.741299999998
+      },
+      "peakMiB": 217.125,
+      "hash": "d220d1fd9ee8dcce47e39b0f85df8f5857cd344afb2c73b7323bd9131a174aaf"
+    }
+  ]
+}

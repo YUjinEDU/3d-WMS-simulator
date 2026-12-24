@@ -286,7 +286,7 @@ export default class Picking {
       p.human.updatePose({ mode: "idle" });
     });
     this.pickNumbers.update(this.pickers, false, 26);
-    this.status.textContent = "Pick a box on level 1 or 2, or press Play / Step wave";
+    this.status.textContent = "";
     this.sim.hoverDirty = true;
   }
 
@@ -315,7 +315,6 @@ export default class Picking {
     u.rig.rotation.y = sp.heading;
     u.routeVersion = sp.routeVersion || 0;
     u.routeVisual.setRoute(sp.waypoints, 0);
-    this.status.textContent = `Wave #${sp.waveId} · 0/${sp.orderedStops.length} picks (${sp.plannedDistance.toFixed(0)} m)`;
     this.sim.hoverDirty = true;
   }
 
@@ -348,7 +347,6 @@ export default class Picking {
     u.trolley.group.position.set(1.02, 0, 0);
     u.trolley.placeOrderBox(stop.orderId || "ORD", col, compIdx);
     u.routeVisual.refreshProgress(sp.step);
-    this.status.textContent = `Wave #${sp.waveId} · ${sp.stopCursor + 1}/${sp.orderedStops.length} picks (${sp.walkedDistance.toFixed(0)}/${sp.plannedDistance.toFixed(0)} m)`;
     this.sim.hoverDirty = true;
   }
 

@@ -1,0 +1,4 @@
+{"model":"2bf3a469bc708ec538c994a7449795d8a8ba8fa3f7f85b893db9cfb5f81936c6","gpu":"ANGLE (NVIDIA, NVIDIA GeForce RTX 3090 (0x00002204) Direct3D11 vs_5_0 ps_5_0, D3D11)","width":1384,"height":805,"pixelRatio":1}
+{"mode":"overview","elapsed_s":6.014,"frames":977,"p95_ms":6.900000002235174,"calls":267,"tick":30,"heapObjects":{"geometries":123,"textures":29},"actual":"orbit","heap_MiB":62.59,"pointerToFrameP95_ms":15.76}
+{"mode":"shoulder","elapsed_s":12.081,"frames":978,"p95_ms":7.099999997764826,"calls":222,"tick":54,"heapObjects":{"geometries":165,"textures":43},"actual":"shoulder","heap_MiB":76.43,"pointerToFrameP95_ms":14.99}
+{"mode":"top","elapsed_s":18.02,"frames":963,"p95_ms":6.899999998509884,"calls":194,"tick":78,"heapObjects":{"geometries":166,"textures":57},"actual":"top","heap_MiB":61.93,"pointerToFrameP95_ms":15.6}

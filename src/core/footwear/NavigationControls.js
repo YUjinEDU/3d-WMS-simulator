@@ -8,12 +8,13 @@
 //                      style; mouse orbits/zooms freely around the agent; Esc or WASD exits follow.
 import { Euler, OrthographicCamera, Vector3 } from "three";
 import { OrbitControls } from "../../lib/OrbitControls.js";
+import { buildClearance } from "./followClearance";
 
 const EYE = 1.65;
 const RADIUS = 0.3;
 
 export default class NavigationControls {
-  constructor(camera, dom, { colliders = [], bounds, onModeChange = () => {}, onFollowChange = () => {} } = {}) {
+  constructor(camera, dom, { colliders = [], racks = [], bounds, onModeChange = () => {}, onFollowChange = () => {} } = {}) {
     this.camera = camera; // perspective camera (orbit / walk / shoulder / behind)
     this.dom = dom;
     this.colliders = colliders;
@@ -46,7 +47,8 @@ export default class NavigationControls {
     this.followAgent = null;
     this.followStyle = "shoulder"; // "shoulder" | "behind" | "top"
     this.followAnchor = new Vector3();
-    this.followDesiredCam = new Vector3();
+    this.clearance = buildClearance(racks);
+    this.followView = camera.clone();
     this.followUserOrbiting = false;
     this.followHasMoved = false;
 
@@ -151,7 +153,8 @@ export default class NavigationControls {
   }
 
   get activeCamera() {
-    return this.mode === "top" ? this.ortho : this.camera;
+    if (this.mode === "top") return this.ortho;
+    return this.followAgent && this.mode === "orbit" ? this.followView : this.camera;
   }
 
   clampTop() {
@@ -272,6 +275,7 @@ export default class NavigationControls {
       this.orbit.update();
     }
     this.dirty = true;
+    if (style !== "top") this.correctFollowView();
     this.onFollowChange(this.followAgent, this.followStyle);
   }
 
@@ -323,6 +327,30 @@ export default class NavigationControls {
     return { f, r, u, fast };
   }
 
+  // Preserve the user's zoom and orbit. Only the rendered camera is pulled in.
+  correctFollowView() {
+    const { x, z } = this.followAgent.pos;
+    const view = this.followView.copy(this.camera, false);
+    const dx = view.position.x - x, dz = view.position.z - z;
+    const scale = this.clearance(x, z, dx, dz);
+    this.followAnchor.set(x, 1.25, z);
+    if (scale < 1) {
+      view.position.x = x + dx * scale;
+      view.position.z = z + dz * scale;
+      // When shoulder view faces a shelf, look down the aisle instead.
+      if (Math.hypot(dx, dz) * scale < 1.25) {
+        const along = dx < 0 ? -2 : 2;
+        const forward = this.clearance(x, z, along, 0);
+        const back = this.clearance(x, z, -along, 0);
+        view.position.x = x + along * (forward >= 0.65 || forward >= back ? forward : -back);
+        view.position.z = z;
+        view.position.y = 2.35;
+      }
+    }
+    view.lookAt(this.followAnchor);
+    view.updateMatrixWorld();
+  }
+
   updateFollow(dt, freshAgent) {
     if (!this.followAgent) return;
     if (freshAgent) this.followAgent = freshAgent;
@@ -363,6 +391,7 @@ export default class NavigationControls {
     }
 
     this.orbit.update();
+    this.correctFollowView();
     this.dirty = true;
   }
 

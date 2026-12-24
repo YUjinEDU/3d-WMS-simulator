@@ -659,6 +659,9 @@ td {
 .fw_sec > summary::-webkit-details-marker { display: none; }
 .fw_sec > summary::after { content: "+"; color: #7b93a3; font-weight: 400; }
 .fw_sec[open] > summary::after { content: "–"; }
+.fw_observe small { display: block; margin: 6px 0; line-height: 1.5; }
+.fw_observe textarea { box-sizing: border-box; width: 100%; resize: vertical; font: 12px/1.5 monospace; }
+.fw_observe button:disabled { opacity: .55; cursor: default; }
 .fw_sec dl { display: grid; grid-template-columns: 74px 1fr; gap: 3px 8px; margin: 6px 0 2px; line-height: 1.35; }
 .fw_sec dt { color: #5b7486; cursor: help; }
 .fw_sec dt em { display: block; font-style: normal; font-size: 9.5px; color: #9a3a26; }
@@ -682,6 +685,49 @@ td {
 .fw_tools.compact form { margin-bottom: 0; }
 .fw_tools .fw_focus { color: #0c475b; font-weight: 600; margin: 6px 0; }
 .fw_tools .fw_focus:empty { display: none; }
+.fw_cells[hidden] { display: none; }
+.fw_cells.only-drift tbody tr:not(.drift) { display: none; }
+.fw_cells small { display: block; margin: 5px 0; line-height: 1.5; }
+.fw_cells button, .fw_tools [data-find-drift] { margin: 3px 0 6px; }
+.fw_cells > div { max-height: 180px; overflow: auto; }
+.fw_cells table { width: 100%; border-collapse: collapse; font-size: 11px; text-align: right; }
+.fw_cells th { position: sticky; top: 0; background: #e4efef; }
+.fw_cells th, .fw_cells td { padding: 4px 3px; white-space: nowrap; }
+.fw_cells :is(th,td):first-child { text-align: left; }
+.fw_cells tr.drift { background: #ffebce; color: #833700; font-weight: 600; }
+.fw_wave [data-picker-progress] { color: #006560; margin-top: 3px; }
+.fw_follow_row { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
+.fw_follow_row select { border: 1px solid #b6d0ce; border-radius: 5px; padding: 3px; }
+.fw_follow_row button:disabled { opacity: .5; cursor: default; }
+.wh_session { width: min(800px, 92vw); max-height: 88vh; padding: 0; border: 0; color: #17374a; background: #fff; border-radius: 16px; box-shadow: 0 16px 65px #0d273550; font: 13px/1.55 "Segoe UI", sans-serif; }
+.wh_session::backdrop { background: #10253688; }
+.wh_session[open] { display: grid; grid-template-rows: auto minmax(0,1fr) auto; overflow: hidden; }
+.wh_session_body { overflow: auto; }
+.wh_session footer { font-size: 12px; }
+.wh_session header, .wh_session footer { padding: 14px 24px; background: #143649; color: white; }
+.wh_session header { display: flex; justify-content: space-between; align-items: center; }
+.wh_session header small { color: #8bdaca; font-weight: 700; letter-spacing: 2px; }
+.wh_session h2, .wh_session h3 { margin: 0; }
+.wh_session h3 { font-size: 15px; margin-bottom: 6px; }
+.wh_session h3:not(:first-child) { margin-top: 20px; }
+.wh_session p { margin: 6px 0 12px; color: #516779; overflow-wrap: anywhere; }
+.wh_session_body { display: grid; grid-template-columns: 1.15fr 1fr; }
+.wh_session main, .wh_session aside { padding: 20px 24px; min-width: 0; }
+.wh_session aside { background: #f0f6f6; }
+.wh_session button { cursor: pointer; border: 0; font: inherit; font-weight: 600; border-radius: 7px; color: #1a4559; background: #e3eeef; padding: 7px 12px; }
+.wh_session button:disabled { opacity: .5; cursor: default; }
+.wh_session button.accent, .wh_session button:hover:not(:disabled) { background: #00756d; color: white; }
+.wh_session [data-seek] { width: 100%; accent-color: #00756d; }
+.wh_session [data-time] { float: right; font-size: 12px; color: #006760; }
+.wh_actions { display: flex; gap: 5px; flex-wrap: wrap; }
+.wh_fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.wh_fields input, .wh_fields select { display: block; width: 100%; box-sizing: border-box; padding: 6px; border-radius: 6px; border: 1px solid #bdd0d4; background: white; color: inherit; }
+.wh_session summary { cursor: pointer; font-weight: 600; }
+.wh_session aside details { border-bottom: 1px solid #d2e1e4; padding: 9px 0; }
+.wh_session aside summary b { float: right; color: #036960; font-variant-numeric: tabular-nums; }
+.wh_session ol { max-height: 130px; overflow: auto; padding-left: 22px; }
+.wh_session ol button { overflow-wrap: anywhere; text-align: left; margin-bottom: 2px; }
+@media (max-width: 710px) { .wh_session_body { grid-template-columns: 1fr; } }
 .fw_sup_row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
 .fw_sup_row label { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; cursor: pointer; }
 .fw_sup_row input[type="checkbox"] { width: auto; flex: 0 0 auto; padding: 0; }
