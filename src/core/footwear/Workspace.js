@@ -36,6 +36,15 @@ export function setupWorkspace(w) {
         <label title="Concurrent pickers (1-8)">피커 수<select data-pickers aria-label="Picker count">${options([1, 2, 3, 4, 5, 6, 7, 8], 3, String)}</select></label>
         <label title="Active packing stations (1-8; E-com + B2B split)">포장대 수<select data-packers aria-label="Packing station count">${options([1, 2, 3, 4, 5, 6, 7, 8], 4, String)}</select></label>
       </section>
+      <label class="wm_watch">자동 정지
+        <select data-watch>
+          <option value="">사용 안 함</option>
+          <option value="short">다음 피킹 부족</option>
+          <option value="10">피커 교통 대기 10초</option>
+          <option value="30">피커 교통 대기 30초</option>
+        </select>
+      </label>
+      <div role="status" data-watch-note></div>
       <section class="fw_wave">
         <p><span data-k="waveLabel"></span><b data-k="waveLines"></b></p>
         <span class="fw_bar"><i data-k="waveBar"></i></span>

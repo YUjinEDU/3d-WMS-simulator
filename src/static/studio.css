@@ -33,6 +33,7 @@ body { font:14px/1.45 "Pretendard Variable","Segoe UI","Malgun Gothic",sans-seri
 .studio_preview figcaption { padding:18px 24px; word-break:keep-all; color:#60605d; }
 .studio_preview strong { display:block; margin-bottom:8px; font-size:16px; color:#333330; }
 
+body:has(#SceneSimulation.footwear) { overflow:hidden; }
 /* Fixed shell, real viewport for pointer picking and orthographic projection. */
 #SceneSimulation.footwear { --left:0px; --right:310px; --sheet:clamp(185px,29vh,290px); --foot:24px; --top:52px; background:#efefec; overflow:hidden; }
 #SceneSimulation.footwear.wm_closed { --left:0px; }
@@ -232,3 +233,45 @@ body:has(.wm_monitor) #BuildInfo { bottom:4px; right:7px; color:#666663; backgro
 [data-download] { --symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v12 M7 10l5 5 5-5 M3 15v5h18v-5'/%3E%3C/svg%3E"); }
 [data-sessions] { --symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 5v5h5 M4 10a9 9 0 1 1 1 7 M12 7v6l4 2'/%3E%3C/svg%3E"); }
 [data-view-all] { --symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 9V3h6 M15 3h6v6 M3 15v6h6 M15 21h6v-6'/%3E%3C/svg%3E"); }
+
+/* Picker positions stay fixed when their status changes. */
+.wm_crew,.crew_active .wm_sheet,.wm_wide .wm_crew { display:none; }
+.crew_active:not(.wm_wide) .wm_crew { display:grid; grid-template-rows:36px minmax(0,1fr); background:white; }
+.crew_active:not(.crew_right) .wm_crew { position:fixed; bottom:var(--foot); left:0; right:var(--right); height:var(--sheet); border-top:1px solid #aaa; }
+#SceneSimulation.footwear.crew_active.crew_right { --sheet:0px; }
+.crew_right .wm_crew { margin:0 -16px; border-bottom:1px solid var(--edge); }
+.wm_crew header { display:flex; align-items:center; padding:0 12px; gap:8px; border-bottom:1px solid var(--edge); font-size:13px; }
+.wm_crew [data-size] { margin-right:auto; color:#62625e; }
+.footwear .wm_crew header button { font-size:12px; padding:3px 7px; min-height:23px; background:white; font-weight:500; border:1px solid var(--edge); border-radius:3px; cursor:pointer; }
+.footwear .wm_crew [data-waiting] { border:0; color:#942f31; font-weight:650; }
+.footwear .wm_crew [data-waiting]:disabled { color:#545450; cursor:default; }
+.crew_list { display:grid; grid-template-rows:repeat(var(--lanes),minmax(30px,1fr)); grid-template-columns:repeat(2,minmax(0,1fr)); grid-auto-flow:column; overflow:auto; align-content:start; }
+.footwear .wm_crew .crew_list button { display:grid; grid-template-columns:32px 65px 1fr 50px minmax(40px,22%); gap:8px; align-items:center; padding:0 16px; text-align:left; min-width:0; border:0; border-right:1px solid var(--edge); border-bottom:1px solid #ecece8; border-radius:0; background:white; color:#31322e; font-size:13px; font-weight:450; cursor:pointer; }
+.footwear .wm_crew .crew_list [hidden] { display:none; }
+.crew_list span { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.crew_list span:last-of-type { text-align:right; }
+.crew_list progress { appearance:none; height:4px; width:100%; accent-color:#575952; }
+.crew_list progress::-webkit-progress-bar { background:#e6e6e1; }
+.crew_list progress::-webkit-progress-value { background:#575952; }
+.crew_list .waiting span:first-of-type { color:#972729; font-weight:650; }
+.footwear .wm_crew .crew_list button:hover { background:#f4f4f1; color:var(--ink); }
+.footwear .wm_crew .crew_list button[aria-pressed=true] { background:#fff0e4; box-shadow:inset 3px 0 #e4551a; color:#943402; }
+.crew_right .wm_crew header { padding:0 8px; gap:4px; }
+.crew_right .wm_crew header button { padding:3px 5px; }
+.crew_right .crew_list { grid-template-columns:1fr; grid-template-rows:none; grid-auto-flow:row; grid-auto-rows:32px; }
+.crew_right .wm_crew .crew_list button { grid-template-columns:26px 54px 1fr 38px 36px; padding:0 9px; gap:5px; font-size:12px; }
+@media(max-width:1000px) {
+  .footwear .wm_crew .crew_list button { grid-template-columns:26px 53px 1fr 38px; padding:0 8px; gap:4px; font-size:12px; }
+  .crew_list progress { display:none; }
+}
+@media(max-width:720px) {
+  .crew_list { grid-template-columns:1fr; grid-template-rows:none; grid-auto-flow:row; grid-auto-rows:32px; }
+}
+
+.wm_watch { display:flex; align-items:center; gap:12px; font-size:12px; color:#575752; }
+.wm_watch select { flex:1; min-width:0; border:1px solid var(--edge); background:white; padding:4px; }
+[data-watch-note]:not(:empty) { color:#932c30; margin:6px 0; font-weight:600; }
+.wm_monitor [data-watch-alert] { color:#932c30; font-weight:600; }
+.wm_monitor [data-watch-alert]:empty { display:none; }
+.footwear .fw_tools .fw_tile[data-jump-view] { cursor:pointer; }
+.fw_tile[data-jump-view] span { text-decoration:underline; text-underline-offset:2px; }

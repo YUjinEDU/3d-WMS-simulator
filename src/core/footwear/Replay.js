@@ -10,6 +10,7 @@ import { Recording, playTo } from "../session/recording";
 import { engineOptions, profiles } from "../session/scenario";
 import { makeOrderPicker, makeCaseLoad } from "./assets";
 import {
+  FIXED_DT,
   PARAMETER_SPECS,
   buildDefaultParams,
   WarehouseSim,
@@ -21,6 +22,9 @@ export default class Replay {
     this.data = w.meta.replay;
     this.status = status;
     this.panel = panel;
+    this.watch = panel.querySelector("[data-watch]");
+    this.watchNote = panel.querySelector("[data-watch-note]");
+    this.watch.onchange = () => { this.watchNote.textContent = ""; };
     this.speed = 1;
     this.pickerCount = profiles.browser.pickers;
     this.packStationCount = profiles.browser.packers;
@@ -351,6 +355,7 @@ export default class Replay {
   }
 
   reset(resetInventory = true) {
+    this.watchNote.textContent = "";
     const w = this.w;
     this.running = false;
     this.paused = false;
@@ -624,9 +629,49 @@ export default class Replay {
     ];
   }
 
+  // Watch at fixed-step boundaries even when a fast frame contains several ticks.
+  // The observer never issues commands. Reproduction ends at the recorded tick.
+  advanceObserved(seconds) {
+    const sim = this.sim, mode = this.watch.value;
+    if (!mode) {
+      this.recording.advance(sim,seconds,!this.running);
+      return seconds;
+    }
+    const initialShort = sim.trueInventory.kpi.short;
+    const wait = p => p.active && p.isBlocked ? sim.traffic.waitState.get(p.id)?.blockedFor || 0 : 0;
+    const limit = Number(mode);
+    const prior = mode==="short" ? null : sim.pickers.map(wait);
+    let elapsed=0;
+    while (elapsed < seconds) {
+      const step=Math.min(seconds-elapsed,FIXED_DT);
+      elapsed+=step;
+      if (!this.recording.advance(sim,step,!this.running)) continue;
+      let reason="";
+      if (!prior) {
+        if (sim.trueInventory.kpi.short > initialShort) reason="피킹 부족 발생";
+      } else {
+        for (let i=0;i<sim.pickers.length;i++) {
+          const duration=wait(sim.pickers[i]);
+          if (prior[i]<limit && duration>=limit) {
+            reason=sim.pickers[i].id+" 교통 대기 "+limit+"초";
+            break;
+          }
+          prior[i]=duration;
+        }
+      }
+      if (reason) {
+        this.paused=true;
+        this.watchNote.textContent=reason+" · "+sim.simTime+"초에 자동 정지";
+        break;
+      }
+    }
+    return elapsed;
+  }
+
   update(dt) {
     this.ensureMapHook();
     if (this.paused) return;
+    if (this.watchNote.textContent) this.watchNote.textContent="";
     const w = this.w;
 
     // 1. Lightweight manual 1-box click pick ("Pick box")
@@ -654,8 +699,7 @@ export default class Replay {
       this.sim.outbound.bayC.truck.state !== "away";
     if (!hasBackgroundWork) return;
 
-    const simDt = dt * this.speed;
-    this.recording.advance(this.sim,simDt,!this.running);
+    const simDt = this.advanceObserved(dt * this.speed);
 
     // End Step-wave cleanly once the single wave & its replenishments are complete
     if (

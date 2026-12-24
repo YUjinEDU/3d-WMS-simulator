@@ -5,7 +5,7 @@ const status = {OPEN:"처리 중", PICKED:"피킹 마감", PACKED:"포장 완료
   PENDING:"대기", SHORT:"부족", SKIPPED:"건너뜀", CANCELLED:"취소", WAITING_STOCK:"재고 대기"};
 const time = s => s == null ? "—" : Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0");
 const kinds = {picker:"피커", forklift:"지게차", packer:"포장대", shuttle:"출고 장비"};
-const phase = {setup:"준비",travel:"이동",pick:"피킹",picking:"피킹",transfer:"이송",unload:"하역",
+export const phase = {setup:"준비",travel:"이동",pick:"피킹",picking:"피킹",transfer:"이송",unload:"하역",
   queue_unload:"하역 대기",to_staging:"복귀",break:"휴식",off_shift:"근무 종료",idle:"대기"};
 const stateOf = s => status[s] || s;
 function row(key, values, detail, search="") {
@@ -16,7 +16,7 @@ const waiting = {
   "turning in aisle":"통로 내 방향 전환", "packing queue":"포장 대기", waiting:"대기",
   "backing off (wait cycle)":"교착 해소를 위한 후진"
 };
-function waitLabel(reason) {
+export function waitLabel(reason) {
   return waiting[reason] || reason.replace(/^yield to (.+)$/, "$1에 양보")
     .replace(/^queued behind (.+)$/, "$1 뒤에서 대기")
     .replace(/^aisle queue /, "통로 진입 대기 ").replace(/^route reserved by (.+)$/, "$1 경로 예약");

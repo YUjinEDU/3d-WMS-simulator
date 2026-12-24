@@ -1,5 +1,6 @@
 "use strict";
 const assert = require("node:assert/strict");
+const {reproduce} = require("../session");
 const {launch} = require("./cdp");
 
 async function run() {
@@ -27,7 +28,7 @@ async function run() {
       window.rect=s=>q(s).getBoundingClientRect();`);
     for(const [width,height] of [[1280,800],[1366,768]]) {
       await size(width,height);
-      assert(await ev("rect('.wm_sheet').top>=rect('#SimulationContainer').bottom-1 && rect('.fw_tools').left>=rect('.wm_sheet').right-1"));
+      assert(await ev("rect('.wm_crew').height>0 && rect('.fw_tools').left>=rect('#SimulationContainer').right-1"));
     }
     await click("[data-tab=orders]");
     await waitFor("w.mapTick===720");
@@ -66,6 +67,35 @@ async function run() {
     await click("[data-module=orders]");
     assert(await ev("rect('.wm_sheet').width>=350 && rect('.wm_header [data-sessions]').right<=innerWidth"));
     assert.equal(await ev("w.sim.tickCount"),720);
+    await size(1280,800);
+    await click("[data-tab=scene]");
+    await ev(`t.setPickerCount(8); t.reset(true); q('[data-play]').click();
+      t.update(180); t.paused=true; t.display(); w.hoverDirty=true;`);
+    await waitFor("document.querySelectorAll('.crew_list button:not([hidden])').length===8");
+    for(const [width,height] of [[1280,800],[1366,768]]) {
+      await size(width,height);
+      for(const side of [true,false]) {
+        assert.equal(await ev("!!q('.crew_right')"),side);
+        assert(await ev("q('.crew_list').scrollHeight<=q('.crew_list').clientHeight+1 && rect('[data-picker=P8]').bottom<innerHeight"));
+        await click("[data-dock]");
+      }
+    }
+    await click("[data-picker=P8]");
+    assert.equal(await ev("w.nav.followAgent.id"),"P8");
+    await click("[data-waiting]");
+    assert.equal(await ev("w.nav.followAgent.id"),"P2");
+    await ev("t.watch.value='10';t.paused=false;t.update(3600)");
+    assert.equal(await ev("t.paused && w.sim.tickCount"),743);
+    assert.match(await ev("t.watchNote.textContent"),/P2/);
+    await ev("t.watch.value='short';t.paused=false;t.update(14400)");
+    assert.equal(await ev("t.paused && w.sim.tickCount"),3293);
+    assert.match(await ev("t.watchNote.textContent"),/부족/);
+    assert.equal(reproduce(await ev("t.recording.file(w.sim,window.__BUILD__)")).matched,true);
+    await click("[data-tile=short]");
+    assert.equal(await ev("q('.wm_query select').value"),"부족");
+    await click("[data-tab=scene]");
+    await click("[data-tile=ira]");
+    assert.equal(await ev("q('.wm_query select').value"),"불일치");
     assert.deepEqual(errors,[]);
     console.log("Monitor navigation, order detail, paging, search, 3D links, log and viewport checks passed");
   } finally {await b.close();}

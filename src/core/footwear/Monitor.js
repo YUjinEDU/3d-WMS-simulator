@@ -1,3 +1,4 @@
+import { bindPickerBoard } from "./PickerBoard";
 import { views, detailRows } from "./Operations";
 
 function element(tag,label) {
@@ -54,7 +55,7 @@ export function bindMonitor(w,panel) {
       <details class="wm_legend"><summary>표시 설정 · 데이터</summary></details>
     </nav>
     <div class="wm_sheet">
-      <div class="wm_head"><strong data-name></strong><span data-count></span>
+      <div class="wm_head"><strong data-name></strong><span data-count></span><span role="status" data-watch-alert></span>
         <button data-toggle-run></button><button data-enlarge>목록 확대</button><button data-download>CSV 저장</button>
       </div>
       <form class="wm_query">
@@ -107,6 +108,7 @@ export function bindMonitor(w,panel) {
   function scene() {
     closeMobileMenu();
     root.classList.remove("wm_full","wm_wide");
+    root.classList.add("crew_active");
     q("[data-view-all]").textContent="화면 확대";
     layout();
   }
@@ -134,6 +136,7 @@ export function bindMonitor(w,panel) {
   });
   q("[data-view-all]").onclick=()=>{
     root.classList.remove("wm_full");
+    root.classList.add("crew_active");
     const wide=root.classList.toggle("wm_wide");
     q("[data-view-all]").textContent=wide?"기본 화면":"화면 확대";
     layout();
@@ -152,7 +155,7 @@ export function bindMonitor(w,panel) {
     if (innerWidth<=720) root.classList.add("wm_mobile_panel");
     panel.querySelector("form input").value=id;
     panel.querySelector("form").requestSubmit();
-    panel.scrollTop=0;
+    panel.scrollTop=panel.querySelector(".studio_strip").offsetTop;
   }
   function track(id) {
     if (!w.timeline.getAgents().some(a=>a.id===id && a.visible!==false)) {
@@ -313,6 +316,7 @@ export function bindMonitor(w,panel) {
     q("[data-filter-label]").firstChild.nodeValue=key==="log"?"계층 ":"상태 ";
     q("[data-name]").textContent=views[key].name;
     q("[data-tip]").textContent=key==="log"?"최근 350건에서 조회 · 행 선택 후 해당 시점으로 이동": "행을 선택하면 아래에 상세 정보가 표시됩니다.";
+    root.classList.toggle("crew_active",!expanded && key==="workers");
     root.classList.toggle("wm_full",expanded);
     root.classList.remove("wm_wide");
     q("[data-view-all]").textContent="화면 확대";
@@ -344,8 +348,27 @@ export function bindMonitor(w,panel) {
   };
   panel.querySelector("[data-events]").onclick=()=>open("log");
   panel.addEventListener("submit",scene);
+  for(const [tile,key,state] of [["short","tasks","부족"],["ira","stock","불일치"]]) {
+    const node=panel.querySelector('[data-tile="'+tile+'"]');
+    node.dataset.jumpView=key;
+    node.tabIndex=0;
+    node.setAttribute("role","button");
+    node.title=state+" 목록 조회";
+    node.onclick=()=>{
+      Object.assign(states[key],{term:"",state,key:null,page:0});
+      open(key);
+    };
+    node.onkeydown=e=>{
+      if(e.key==="Enter" || e.key===" ") { e.preventDefault(); node.click(); }
+    };
+  }
+  const alert=q("[data-watch-alert]");
+  const crew=bindPickerBoard(w,el,panel,()=>open("workers"));
   open("workers",null,false);
   return ()=>{
+    crew();
+    if(alert.textContent!==w.timeline.watchNote.textContent) alert.textContent=w.timeline.watchNote.textContent;
+    if(root.classList.contains("crew_active")) return;
     if(lastSim!==w.sim || lastTick>w.sim.tickCount) refresh();
     else if(live.checked && !root.classList.contains("wm_wide") && lastTick!==w.sim.tickCount &&
       (w.timeline.paused || performance.now()-lastDraw>=750)) {refresh();lastDraw=performance.now();}

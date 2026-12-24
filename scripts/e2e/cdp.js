@@ -48,13 +48,18 @@ async function launch({ dir, windowSize = "1400,900", bundleOrigin, onEvent, har
   const close = async () => {
     if (closed) return;
     closed = true;
-    if (ws && ws.readyState <= 1) ws.close();
-    if (chrome.exitCode === null && chrome.pid) {
+    // Allow Chrome to flush its profile before removing the private test directory.
+    if (chrome.exitCode === null && chrome.signalCode === null && chrome.pid) {
       const exited = new Promise(resolve => chrome.once("exit", resolve));
-      chrome.kill();
-      await exited;
+      const fallback = setTimeout(() => chrome.kill("SIGKILL"), 5000);
+      try {
+        if (ws?.readyState === 1) ws.send(JSON.stringify({id:-1,method:"Browser.close"}));
+        else chrome.kill();
+        await exited;
+      } finally { clearTimeout(fallback); }
     }
-    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 });
+    if (ws && ws.readyState <= 1) ws.close();
+    await fs.promises.rm(profile, { recursive:true, force:true, maxRetries:8, retryDelay:200 });
   };
 
   try {
