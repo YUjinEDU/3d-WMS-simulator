@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 
 // Commands apply at a tick boundary. A count changed at tick n affects tick n+1.

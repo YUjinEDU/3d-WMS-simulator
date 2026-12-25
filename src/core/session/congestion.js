@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 // Where workers waited, by aisle and corridor, over a chosen window. Sums the per-minute record of runLog.js.
 const LEVELS = Object.freeze([1, 3, 6, 15]); // minutes waited per hour observed: fixed, so two runs or windows compare

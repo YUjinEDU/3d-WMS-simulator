@@ -1,61 +1,72 @@
-# 인수인계 안내 (2026-12-16)
+# 인수인계 안내 (2026-12-25 갱신)
 
-이 프로젝트를 처음 받는 사람이 첫 주에 읽을 문서입니다. 더 자세한 내용은 영어 문서에 있고, 필요한 곳마다 링크를 달았습니다.
+이 프로젝트를 처음 받는 사람이 첫 주에 읽을 문서입니다. 더 자세한 내용은 영어 문서와 한국어 운영 문서에 있고, 필요한 곳마다 링크를 달았습니다.
 
 ## 1. 이 프로젝트는
 
 - 신발 물류센터의 피킹 작업을 3D로 보여 주는 시뮬레이터입니다(three.js). 공개 데이터셋의 CAD 도면, 랙 배치, 실제 피킹 웨이브를 씁니다. 재고 수량은 데이터에 없어서 합성했습니다.
-- 시뮬레이션 핵심(`src/core/sim/`)은 브라우저와 Node에서 똑같이 돕니다. 같은 시드를 넣으면 결과가 항상 같습니다. 연구 실험은 Node에서 화면 없이 돌립니다.
+- 시뮬레이션 핵심(`src/core/sim/`)과 세션 계층(`src/core/session/`)은 브라우저와 Node에서 똑같이 돕니다. 같은 시드를 넣으면 결과가 항상 같습니다. 연구 실험은 Node에서 화면 없이 돌립니다.
 - 연구 주제(study 1): 피커에게 작업을 내줄 때 **한 번만** 경로를 정하면서, 다른 피커들이 이미 받은 경로를 보고 혼잡을 피할 수 있는지 봅니다. 비교 대상은 F0(최단 경로), M1(규칙 기반 예측), M2(투영 예측)이고, 학습 기반 M3는 아직 만들지 않았습니다.
+- 현장 관찰·실험 도구: 운영 화면(평면도, 역할별 보기, 장애 실험, 업무 규칙 교체, 이상 탐색, 비교표), 선택형 현장 동작(자율 이동, 실물 PDA 판독, 상단 랙 보충, 관리자 사무실, 피킹~출고 개별 켤레 추적), 그리고 로컬 연구 랩(`lab/`: CLI·Python·MCP)이 함께 들어 있습니다.
 
 ## 2. 지금 상태
 
 | 항목 | 상태 |
 |---|---|
-| 시뮬레이터 기본 흐름 | 입고 → 보충 → 피킹 → 포장 → 출고까지 연결됨. 모든 신발 한 켤레가 어디에 있는지 매 틱 맞아떨어짐 |
-| 피커 움직임 | 사람과 카트를 따로 계산하고, 통로 대기열, 지게차에게 비켜서기, 교착 상태 풀기까지 들어감. 528회 시뮬레이션에서 멈춤 없음 |
-| 코드 정리 | `WarehouseSim.js`를 하위 시스템 파일로 나눴고(3,323 → 762줄), 속도를 높였고, 테스트를 빠른 것과 느린 것으로 나눔 (2026-12-15~16) |
-| 실험 준비 | 실험 장치(경로 후보, 관측, 예측기, 분석 계획)는 다 만들어짐. **단, 코드 정리 때문에 기존 기록(fit, tune, 환경 점검)을 다시 돌려야 함** |
+| 시뮬레이터 기본 흐름 | 입고 → 보충 → 피킹 → 포장 → 출고까지 단일 `WarehouseSim` 엔진으로 브라우저·Node 통합. 모든 신발 한 켤레가 어디에 있는지 매 틱 맞아떨어짐 |
+| 피커 움직임 | 사람과 카트를 따로 계산하고 통로 대기열, 지게차에게 비켜서기, 교착 풀기 지원. 선택형 자율 이동(`moveRule: autonomous`) 1차 완료(다중 시드 안정화 진행 중) |
+| 운영 화면 & 재현 (Phase 5~9) | 평면도, 대기·주문 이력, 역할별 화면, 8종 장애 실험, 업무 규칙 교체, 이상 탐색, 실행 저장·재현·비교표 완료 (`docs/monitor-ko.md`) |
+| 현장 동작 & 3D (Phase 29~32) | 실물 PDA 판독(`scanRule: physical`)과 PDA 창, 양팔 IK 피킹·하역·포장, 상단 랙 두 번 승강(`liftRule: two-stop`), 관리자 사무실(`5`), 피킹~출고 개별 켤레 추적 1차 완료 (`docs/field-ko.md`) |
+| 로컬 연구 랩 (Phase 17~28) | `lab/`에서 주문 CSV 실행·비교·분기·최적화·외부 WMS 등 17개 도구와 Python API, MCP 서버 제공 (`lab/README.md`) |
+| Study 1 실험 준비 | 실험 장치(경로 후보, 관측, 예측기, 분석 계획)는 완료. **단, 이후 `src/core` 변경으로 기존 기록(fit, tune, 환경 점검)을 새 엔진으로 다시 돌려야 함** |
 | 다음 할 일 | 아래 7절 |
 
-전체 상태표: [`roadmap.md`](roadmap.md)의 "Where things stand".
+전체 상태표: [`roadmap.md`](roadmap.md)의 "Where things stand", 한국어 계획: [`development-ko.md`](development-ko.md), [`plan-ko.md`](plan-ko.md).
 
 ## 3. 첫날: 설치, 실행, 테스트
 
 필요한 것:
 - Node 17 이상(지금까지 Node 26으로 확인함)
-- bash: 테스트 스크립트 `scripts/verify.sh`가 bash로 돕니다. Windows라면 Git Bash를 쓰세요.
+- bash: 전체 테스트 스크립트 `scripts/verify.sh`가 bash로 돕니다. Windows에서 빠른 검사는 `npm run check`, `npm run test:session`, `npm run test:lab`으로 bash 없이 실행할 수 있습니다.
 - Chrome: 브라우저 테스트(e2e)에만 필요합니다. 기본 경로에 없으면 `CHROME_PATH`로 위치를 알려 주세요.
 
 ```bash
 npm ci
 
-# 브라우저 화면 보기
-NODE_OPTIONS=--openssl-legacy-provider npm run build   # PowerShell: $env:NODE_OPTIONS="--openssl-legacy-provider"; npm run build
-npm start                                              # http://localhost:3001 → Play
+# 환경 진단 (Node, 패키지, 데이터, Chrome, 포트 확인)
+npm run doctor
+
+# 브라우저 화면 보기 (`build` 스크립트가 --openssl-legacy-provider를 자동 적용함)
+npm run dev              # npm run build && npm start → http://localhost:3001
 
 # 테스트
-npm test                 # 빠른 검사, 약 90초. 커밋 전에 매번
-npm run test:full        # 느린 검사, 약 17분. 큰 변경 후에
+npm run check            # 빠른 Windows 호환 검사 (타입, 문서 링크, 시야, 대표 golden 2건, 빌드)
+npm test                 # 빠른 게이트 (golden 11건 + 헤드리스 검사, 약 90초)
+npm run test:session     # 세션·재현·역할·장애·규칙·포장·출고추적·자율이동·PDA 검사
+npm run test:lab         # 로컬 연구 랩(CLI·Python·MCP) 검사
+npm run test:full        # 느린 사전 병합 게이트 (약 17분)
 
 # 화면 없이 시뮬레이션 한 번 돌리기 (4시간 분량, 몇 초면 끝남)
 node scripts/sim_headless.js --hours 4 --pickers 6 --strategy RANDOM --seed 9173 --json
 ```
 
-화면에서 해 볼 것: <kbd>T</kbd> 위에서 보기, <kbd>V</kbd> 피커 따라가기, <kbd>M</kbd> 혼잡 히트맵, <kbd>1</kbd>–<kbd>4</kbd> 시점 이동, <kbd>H</kbd> 도움말.
+화면에서 해 볼 것: <kbd>T</kbd> 위에서 보기, <kbd>V</kbd> 피커 따라가기, <kbd>M</kbd> 혼잡 히트맵, <kbd>1</kbd>–<kbd>5</kbd> 시점 이동(5번: 관리자 사무실), <kbd>H</kbd> 도움말. 현장 동작 관찰 순서는 [`field-ko.md`](field-ko.md)를 참고하세요.
 
 ## 4. 어디를 고치면 되나
 
 | 하고 싶은 것 | 볼 곳 |
 |---|---|
 | 한 틱(0.25초)에 무슨 일이 어떤 순서로 일어나는지 | `src/core/sim/WarehouseSim.js`의 `step()` |
-| 입고, 작업 배정, 지게차, 피킹, 포장, 출고 로직 | `src/core/sim/subsystems/` (파일 이름이 곧 하위 시스템) |
-| 피커와 카트의 움직임, 충돌 회피 | `src/core/sim/movement/` |
+| 입고, 배정, 지게차, 피킹, 스캔, 포장, 출고, 장애, KPI 로직 | `src/core/sim/subsystems/` (10개 하위 시스템 파일) |
+| 피커와 카트의 움직임, 충돌 회피, 자율 이동·코너 | `src/core/sim/movement/` |
 | 통로 출입, 대기열, 교착 상태 감지 | `src/core/footwear/TrafficGrid.js` |
+| PDA 기하·바코드, 상단 랙 승강, 수량 보존 | `src/core/sim/{pda,rackLift,unitLedger}.js` |
 | 시간, 속도 같은 수치 | `src/core/sim/parameters.js` (근거: [`sim/calibration.md`](sim/calibration.md)) |
-| 작업을 내줄 때 경로 고르기(연구 부분) | `src/core/sim/planning/` |
-| 3D 화면, 패널, 카메라 | `src/core/FootwearSimulator.js`, `src/core/footwear/` |
-| 실험 실행과 분석 | `scripts/research/` (`run_arm.js`가 시작점) |
+| 작업을 내줄 때 경로·업무 규칙 고르기 | `src/core/sim/planning/` |
+| 시나리오 계약, 재현 기록, 역할별 보기, 출고 추적, 이상 탐색 | `src/core/session/` |
+| 3D 화면, 패널, PDA 창, 양팔 IK, 관리자 사무실 | `src/core/FootwearSimulator.js`, `src/core/footwear/` |
+| 로컬 연구 랩(CLI, Python, MCP) | `lab/` (`lab/README.md`) |
+| Study 1 실험 실행과 분석 | `scripts/research/` (`run_arm.js`가 시작점) |
 
 전체 코드 지도: [`architecture.md`](architecture.md). 움직임 규칙: [`sim/movement-behaviour.md`](sim/movement-behaviour.md).
 
@@ -97,7 +108,7 @@ node scripts/sim_headless.js --hours 4 --pickers 6 --strategy RANDOM --seed 9173
 
 ## 9. 자주 막히는 곳
 
-- **빌드가 OpenSSL 오류로 실패**: `NODE_OPTIONS=--openssl-legacy-provider`를 붙이세요(webpack 5 + Node 17 이상에서 생기는 문제). `npm test`는 알아서 붙입니다.
+- **빌드가 OpenSSL 오류로 실패**: `npm run build`와 `npm test`는 `--openssl-legacy-provider`를 자동으로 붙입니다. webpack을 직접 실행할 때만 `NODE_OPTIONS=--openssl-legacy-provider`가 필요합니다.
 - **코드를 고쳤는데 화면이 그대로**: `npm start`는 빌드를 다시 하지 않습니다. `npm run build`를 먼저 하세요.
 - **golden이 다르다고 나옴**: 동작이 바뀐 것입니다. 의도한 변경이 아니라면 실행 순서, 난수를 뽑는 순서, 소수 계산 순서가 바뀌지 않았는지 보세요.
 - **e2e가 Chrome을 못 찾음**: `CHROME_PATH`에 Chrome 실행 파일 경로를 넣으세요.

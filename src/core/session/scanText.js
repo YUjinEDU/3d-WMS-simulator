@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 // What the terminal of one picker shows at this tick, in words: for the PDA window, the picker's own screen and the
 // experiment table. Reads the sim, never changes it. Only what the terminal, the paper list and the WMS's answers tell

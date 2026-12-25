@@ -2,7 +2,7 @@
 
 # 3D WMS Simulator
 
-[Run your own orders](lab/README.md) · [연구 도구 사용 예시](lab/recipes/ko.md) · [3D 피킹 동작 검토](docs/handling-ko.md)
+[Run your own orders](lab/README.md) · [연구 도구 사용 예시](lab/recipes/ko.md) · [현장 동작 관찰](docs/field-ko.md) · [3D 피킹 동작 검토](docs/handling-ko.md)
 
 **A browser-based 3D warehouse research simulator with a deterministic headless core.**
 
@@ -147,18 +147,18 @@ The same seed always gives the same result.
 
 | | |
 |---|---|
-| **Picking** | Wave-batch picking with routing along the aisle graph, up to 27 items per trolley, several pickers at once. Picker and trolley move as two bodies (the picker turns, the trolley is pulled out of the aisle). |
-| **Traffic** | 1.47 m two-way aisles that two trolleys cannot pass in; aisle locks, wait-for cycle detection, pickers step aside for forklifts. Liveness is checked on every tick in tests. |
-| **Stock** | Demand-driven SKU replenishment by forklift with aisle-batched trips; batched receiving trucks; a WMS record (system stock, statuses) kept separate from physical stock, so record errors are the gap between them. |
-| **Packing and shipping** | Order consolidation and cartonisation at packing tables, then pallets to the shipping bays. Every pair is accounted for from inbound dock to outbound dock. |
-| **Rendering** | Instanced rendering: tens of thousands of boxes at about 230 draw calls in the overview. Top view, follow camera, walk mode, heat map, mini-map. |
-| **Research harness** | A dispatch-time routing seam with route candidates, observation levels and wait predictors, used for a congestion-aware routing study (see [Research](#research-study-1)). |
+| **Picking & PDA** | Wave-batch picking with routing along the aisle graph, up to 27 items per trolley, several pickers at once. Opt-in physical PDA scanning (`scanRule: physical`) gates each box with barcode verification, faults and retries, plus arm-IK hand-to-cart picking and unloading. |
+| **Traffic** | 1.47 m two-way aisles that two trolleys cannot pass in; aisle locks, wait-for cycle detection, pickers step aside for forklifts. Opt-in autonomous movement (`moveRule: autonomous`) adds passing, overtaking, curved corners and per-picker styles. Liveness is checked on every tick in tests. |
+| **Stock & lifts** | Demand-driven SKU replenishment by forklift (with opt-in two-stop upper-rack lifting, `liftRule: two-stop`); batched receiving trucks; a WMS record (system stock, statuses) kept separate from physical stock, so record errors are the gap between them. |
+| **Packing and shipping** | Order consolidation and cartonisation at packing tables, then cages/pallets to the shipping bays. In the browser default (`packFlow: handled`), packers reserve tables, pack in steps and cart cartons to the bay, and every individual pair is traced from tote to departed truck. |
+| **Rendering & operations** | Instanced rendering (~230 draw calls in the overview), top view, follow camera, walk mode, heat map, 2D floor plan, per-picker PDA window, role-scoped views, operations office (<kbd>5</kbd>), and reproducible recordings/comparisons. |
+| **Research lab & harness** | Standalone local research lab (`lab/`: CLI, Python API, MCP server, 17 tools) for custom orders, comparisons and policy benchmarks, alongside the Study 1 dispatch-routing harness (see [Research](#research-study-1)). |
 
 ### Controls
 
 | Key | Action | Key | Action |
 |---|---|---|---|
-| <kbd>T</kbd> | Top view (again: back to orbit) | <kbd>1</kbd>–<kbd>4</kbd> | Overview, I/O station, shipping docks, busiest aisle |
+| <kbd>T</kbd> | Top view (again: back to orbit) | <kbd>1</kbd>–<kbd>5</kbd> | Overview, I/O station, shipping docks, busiest aisle, operations office |
 | <kbd>V</kbd> | Follow camera, cycle agents | <kbd>C</kbd> | Change follow camera |
 | <kbd>F</kbd> | Walk mode (<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>, <kbd>Q</kbd>/<kbd>E</kbd>) | <kbd>M</kbd> | Congestion heat map |
 | <kbd>H</kbd> | Help | <kbd>Esc</kbd> | Leave the follow camera |
@@ -177,7 +177,7 @@ flowchart LR
 ```
 
 - **Sim vs render.** `src/core/sim/` is pure, deterministic JavaScript. The renderer only reads its state, so the browser and the headless runner run the same code.
-- **Subsystems.** `WarehouseSim.js` holds the constructor, `reset()` and the tick. The step methods live in `src/core/sim/subsystems/*.js` (inbound, dispatch, forklifts, picking, packing, outbound, KPIs).
+- **Subsystems.** `WarehouseSim.js` holds the constructor, `reset()` and the tick. The step methods live in `src/core/sim/subsystems/*.js` (inbound, dispatch, forklifts, picking, scanning, packing, packers, outbound, disruptions, KPIs).
 - **Two layers of truth.** Physical state (true inventory, agents, units) vs the WMS record (`InformationLayer`); all WMS access goes through `wms/WmsAdapter` (`LocalWms`).
 - **Randomness.** Named, event-keyed random streams (`rngStreams.js`): changing one factor moves no unrelated draw.
 
@@ -192,13 +192,15 @@ Full module map: [`docs/architecture.md`](docs/architecture.md). Movement rules:
 │   ├── static/            index.html, styles, font
 │   └── core/
 │       ├── FootwearSimulator.js   Browser app: scene, HUD, cameras
-│       ├── footwear/      three.js scene parts, TrafficGrid (aisle access), routing
+│       ├── footwear/      three.js scene parts, panels, arm IK handling, TrafficGrid, routing
+│       ├── session/       Scenario contract, recordings, role views, shipment trace, findings
 │       └── sim/           Deterministic simulation core
 │           ├── WarehouseSim.js    Constructor, reset, tick order
-│           ├── subsystems/        inbound, dispatch, forklifts, picking, packing, outbound, kpis
-│           ├── movement/          two-body picker + trolley, forklift traffic, rack clearance
-│           ├── planning/          route candidates, observations, predictors, study arms
+│           ├── subsystems/        inbound, dispatch, forklifts, picking, scanning, packing, packers, outbound, disruptions, kpis
+│           ├── movement/          two-body picker + trolley, forklift traffic, rack clearance, opt-in autonomy/corners
+│           ├── planning/          route candidates, observations, predictors, study arms, swappable workRules
 │           └── wms/               WmsAdapter, LocalWms (SentryWms REST: deferred)
+├── lab/                   Local research lab: CLI, Python API, MCP server, custom orders & benchmarks
 ├── scripts/
 │   ├── verify.sh          The test runner (fast and full gates)
 │   ├── test_*.js          Headless tests;  golden/  recorded regression outputs
@@ -249,8 +251,8 @@ Congestion-aware routing decided once at dispatch: when a picker is sent out, ch
 
 - Stock quantities, pick and travel times are model assumptions, calibrated to literature, not to this site ([`docs/sim/calibration.md`](docs/sim/calibration.md)).
 - About 15% of lines are short because the dataset's slotting table does not match its demand ([`docs/sim/dataset-findings.md`](docs/sim/dataset-findings.md)).
-- Packers, the receiver and the shipper are timers, not agents; real wave timestamps are not used yet.
-- The browser still replays picking with its own `Replay.js` / `Picking.js` (known debt, see `docs/architecture.md`).
+- Real wave timestamps are not used yet; in the headless default (`packFlow: direct`) packing is a timer, while in the browser default (`packFlow: handled`) packers are modelled as workers with tables and carts (receiving and shipping clerks remain timers, and cage/Bay C pushers do not block traffic).
+- Hand/box contact and upper-rack side transfer are visual approximations; physical contact forces are not simulated.
 
 ## Sources, credits and licences
 

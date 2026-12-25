@@ -12,6 +12,16 @@
 // - cancel: full revert, including Sentry's quirk of unwinding only the task's first SO line.
 
 const { WmsAdapter, ERROR_CODES: E, ok, fail, SO_STATUS, BATCH_STATUS, TASK_STATUS, PO_STATUS, stockKey, cmp } = require("./WmsAdapter");
+const {
+  isActiveBatchStatus,
+  isPendingTask,
+  hasRecordedPick,
+  cancelledTaskStatus,
+  canPackOrderStatus,
+  canShipOrderStatus,
+  canReceivePoStatus,
+  nextPoStatus,
+} = require("./rules");
 
 const PICKABLE = new Set(["Pickable", "PickableStaging"]);
 const taskOrder = (a, b) => a.pickSequence - b.pickSequence || cmp(a.bin, b.bin) || cmp(a.sku, b.sku) || a.n - b.n;
@@ -271,8 +281,8 @@ class LocalWms extends WmsAdapter {
     if (!b) return fail(ctx, E.NOT_FOUND, "Batch not found");
     // Adapter guard: Sentry does not check batch status here and would flip PACKED/SHIPPED orders
     // back to PICKED on a repeated call.
-    if (b.status !== BATCH_STATUS.OPEN) return fail(ctx, E.INVALID_STATE, `Batch is ${b.status}`);
-    const pending = b.taskIds.filter((id) => this.tasks.get(id).status === TASK_STATUS.PENDING).length;
+    if (!isActiveBatchStatus(b.status)) return fail(ctx, E.INVALID_STATE, `Batch is ${b.status}`);
+    const pending = b.taskIds.filter((id) => isPendingTask(this.tasks.get(id))).length;
     if (pending) return fail(ctx, E.PENDING_TASKS, `Cannot complete batch - ${pending} tasks still pending`);
     const silent = b.orderIds.flatMap((id) => this._silentShort(this.orders.get(id)).map((l) => ({ orderId: id, sku: l.sku, ordered: l.ordered, picked: l.picked })));
     if (silent.length) return fail(ctx, E.SILENT_SHORTFALL, "Cannot complete batch - lines under-picked with no short-close marker", { lines: silent });
@@ -292,13 +302,13 @@ class LocalWms extends WmsAdapter {
     let released = 0;
     for (const id of b.taskIds) {
       const t = this.tasks.get(id);
-      if (t.status === TASK_STATUS.PENDING) {
+      if (isPendingTask(t)) {
         const r = this._row(t.bin, t.sku);
         if (r) { r.allocated = Math.max(0, r.allocated - t.qty); this._touch(r); }
-        t.status = TASK_STATUS.SKIPPED;
-      } else if (t.status === TASK_STATUS.PICKED || t.status === TASK_STATUS.SHORT) {
+        t.status = cancelledTaskStatus(t.status);
+      } else if (hasRecordedPick(t.status)) {
         if (t.qtyPicked > 0) this._add(t.bin, t.sku, t.qtyPicked);
-        t.status = t.status === TASK_STATUS.PICKED ? TASK_STATUS.RELEASED : TASK_STATUS.SKIPPED;
+        t.status = cancelledTaskStatus(t.status);
       } else continue;
       // Sentry unwinds only the task's first contributing SO line (pick_tasks.so_line_id).
       const line = this._line(t.firstOrderId, t.firstLineId);
@@ -314,7 +324,7 @@ class LocalWms extends WmsAdapter {
   batchCancel(batchId, ctx = {}) {
     const b = this.batches.get(String(batchId));
     if (!b) return fail(ctx, E.NOT_FOUND, "Batch not found");
-    if (b.status !== BATCH_STATUS.OPEN) return ok(ctx, { releasedTasks: 0, noop: true });
+    if (!isActiveBatchStatus(b.status)) return ok(ctx, { releasedTasks: 0, noop: true });
     return ok(ctx, { releasedTasks: this._revert(b, ctx) });
   }
 
@@ -348,7 +358,7 @@ class LocalWms extends WmsAdapter {
       }
       this.pos.set(poId, po);
     }
-    if (po.status !== PO_STATUS.OPEN && po.status !== PO_STATUS.PARTIAL) return fail(ctx, E.INVALID_STATE, `Purchase order status is ${po.status}, cannot receive`);
+    if (!canReceivePoStatus(po.status)) return fail(ctx, E.INVALID_STATE, `Purchase order status is ${po.status}, cannot receive`);
     for (const l of lines) {
       const pl = po.lines.find((x) => x.sku === l.sku);
       if (!pl) return fail(ctx, E.VALIDATION, `Item ${l.sku} is not on PO ${poId}`);
@@ -361,7 +371,7 @@ class LocalWms extends WmsAdapter {
       po.lines.find((x) => x.sku === l.sku).received += l.qty;
       this._add(stagingBin, l.sku, l.qty);
     }
-    po.status = po.lines.every((x) => x.received >= x.ordered) ? PO_STATUS.RECEIVED : PO_STATUS.PARTIAL;
+    po.status = nextPoStatus(po.lines);
     this._log(ctx, "receive", { poId, units: lines.reduce((s, l) => s + l.qty, 0), status: po.status });
     return ok(ctx, { poId, poStatus: po.status });
   }
@@ -369,7 +379,7 @@ class LocalWms extends WmsAdapter {
   _packable(orderId, ctx) {
     const o = this.orders.get(orderId);
     if (!o) return [null, fail(ctx, E.NOT_FOUND, "Order not found")];
-    if (o.status !== SO_STATUS.PICKED) return [null, fail(ctx, E.INVALID_STATE, `Order is not ready for packing. Current status: ${o.status}`)];
+    if (!canPackOrderStatus(o.status)) return [null, fail(ctx, E.INVALID_STATE, `Order is not ready for packing. Current status: ${o.status}`)];
     return [o, null];
   }
 
@@ -405,8 +415,7 @@ class LocalWms extends WmsAdapter {
     const o = this.orders.get(orderId);
     if (!o) return fail(ctx, E.NOT_FOUND, "Order not found");
     if (!carrier || !tracking) return fail(ctx, E.VALIDATION, "carrier and tracking_number are required");
-    const allowed = this.settings.requirePacking ? [SO_STATUS.PACKED] : [SO_STATUS.PICKED, SO_STATUS.PACKED];
-    if (!allowed.includes(o.status)) return fail(ctx, E.INVALID_STATE, `Order must be packed before shipping. Current status: ${o.status}`);
+    if (!canShipOrderStatus(o.status, this.settings.requirePacking)) return fail(ctx, E.INVALID_STATE, `Order must be packed before shipping. Current status: ${o.status}`);
     if (this._silentShort(o).length) return fail(ctx, E.SILENT_SHORTFALL, "Cannot ship - line under-picked with no short-close marker");
     o.status = SO_STATUS.SHIPPED;
     const shipped = o.lines.filter((l) => l.picked > 0);

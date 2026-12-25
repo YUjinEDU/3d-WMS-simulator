@@ -11,9 +11,12 @@ dispatch. Where the project stands and what comes next: `docs/roadmap.md`. Docs 
 Webpack 5 on Node ≥ 17 needs `NODE_OPTIONS=--openssl-legacy-provider` (verify.sh sets it).
 
 ```bash
-npm run build                 # webpack -> dist/
+npm run build                 # webpack -> dist/ (scopes --openssl-legacy-provider)
 npm start                     # mock-server.js: /api + dist/ on http://localhost:3001
+npm run check                 # fast Windows-safe check: check:types, doc links, clearance, 2 goldens, build
 npm test                      # fast gate: test:golden, then verify (build + headless tests in reduced form, ~90 s)
+npm run test:session          # session, recording, roleView, disruptions, workRules, findings, packing, shipment, autonomous, pda
+npm run test:lab              # local warehouse research lab CLI/Python/MCP suite
 npm run test:full             # slow pre-merge gate: golden, verify --full --e2e (full forms, mutation runner; ~17 min)
 npm run test:golden           # KPI JSON + canonical state digest byte-identical to scripts/golden/ (11 runs, ~10 s wall)
 npm run test:e2e              # fast gate + browser checks (Chrome via CHROME_PATH), server on port 3041
@@ -33,15 +36,22 @@ file lists flags); `pilot.js`, `tune.js`, `fork_oracle.js` build on it.
 
 ## Architecture
 
-**Sim vs render.** `src/core/sim/` is pure deterministic JS: it never imports three.js or touches the DOM, and runs
-the same headless and in the browser. Render (`src/core/FootwearSimulator.js`, `src/core/footwear/*` scene files)
-only reads sim state. The browser still replays picking with its own `Replay.js`/`Picking.js`/`PackingStation.js`
-(known debt; see `docs/architecture.md`).
+**Sim vs render.** `src/core/sim/` and `src/core/session/` are pure deterministic JS: they never import three.js
+or touch the DOM, and run the same headless and in the browser. Render (`src/core/FootwearSimulator.js`,
+`src/core/footwear/*` scene files, `Replay.js`/`Picking.js`/`PackingStation.js`) binds to and reads `WarehouseSim`
+state without recomputing stock or task completions.
 
 **`WarehouseSim` and subsystems.** `WarehouseSim.js` holds the constructor, `reset()` and the tick `step(dt)`
 (0.25 s), which calls in fixed order: supervisor → inbound → dispatch → forklifts → pickers → packing → outbound →
-deadlock guard. The step methods live in `src/core/sim/subsystems/*.js` as classes whose methods `attachMethods`
-copies onto `WarehouseSim.prototype`; they are never instantiated and `this` is the sim. All state lives on the sim.
+deadlock guard. The step methods live in `src/core/sim/subsystems/*.js` (10 modules: `inbound`, `dispatch`,
+`picking`, `scanning`, `forklifts`, `packing`, `packers`, `outbound`, `disruptions`, `kpis`) as classes whose
+methods `attachMethods` copies onto `WarehouseSim.prototype`; they are never instantiated and `this` is the sim.
+All state lives on the sim.
+
+**Session & research lab.** `src/core/session/` holds the shared scenario contract (`scenario.js`), reproducible
+recordings (`recording.js`), role-scoped views (`roleView.js`), pick-to-ship pair tracing (`shipment.js`),
+order timelines (`orderTimeline.js`) and anomaly detection (`findings.js`). `lab/` provides a standalone local
+research lab (`node lab/cli.js`, `lab/python/warehouse_lab.py`, `node lab/cli.js mcp`) over the same engine.
 
 **Two layers of truth.** Physical state (`trueInventory`, agents, units) vs the WMS record (`InformationLayer`, system
 stock and Sentry-style statuses); errors and phantom stock are the gap between them. The WMS is reached only through

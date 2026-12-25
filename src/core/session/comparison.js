@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 const {Recording, playTo, validate} = require("./recording");
 const {FIXED_DT} = require("../sim/WarehouseSim");
@@ -19,7 +20,7 @@ function orderDifferences(a, b, limit = 50) {
 }
 
 // Reconstruct both arms independently. No scene references or renderer callbacks.
-function compareFrom(input, version, change, minutes, create, progress=()=>{}) {
+function compareFrom(input, version, change, minutes, create, progress=(/** @type {number} */ _p)=>{}) {
   const source=validate(input,version);
   if (![5,15,30,60].includes(minutes)) throw Error("지원하지 않는 비교 시간");
   const rule=change?.key==="facePolicy" || Object.hasOwn(RULES,change?.key);

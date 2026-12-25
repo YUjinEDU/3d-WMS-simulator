@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 const {CORRIDOR_HALF_W} = require("../footwear/TrafficGrid");
 const {Exposure, LONG_WAIT} = require("./findings");
@@ -23,7 +24,10 @@ function tally(map, key, seconds, isNew) {
 
 class RunLog {
   constructor(sim, {maxWaits = 500, maxNotes = 3000, maxLong = 1000} = {}) {
-    Object.assign(this, {sim, maxWaits, maxNotes, maxLong});
+    this.sim = sim;
+    this.maxWaits = maxWaits;
+    this.maxNotes = maxNotes;
+    this.maxLong = maxLong;
     this.startTick = this.tick = sim.tickCount;
     this.time = sim.simTime;
     this.current = new Map(); // worker id -> open wait

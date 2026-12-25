@@ -1,0 +1,19 @@
+{
+  "name": "field modes comparison",
+  "seeds": [201, 202],
+  "trial": {
+    "name": "original",
+    "strategy": "RANDOM",
+    "pickers": 6,
+    "packers": 4,
+    "hours": 1,
+    "warmupMin": 0,
+    "rules": { "packFlow": "handled" }
+  },
+  "variants": [
+    { "name": "autonomous", "rules": { "moveRule": "autonomous" } },
+    { "name": "physical-pda", "rules": { "scanRule": "physical" } },
+    { "name": "two-stop-lift", "rules": { "liftRule": "two-stop" } },
+    { "name": "all-field", "rules": { "moveRule": "autonomous", "scanRule": "physical", "liftRule": "two-stop" } }
+  ]
+}

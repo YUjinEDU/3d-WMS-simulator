@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 // Wording for the replaceable work rules: planning/workRules.js, and faceSelection.js for facePolicy.
 // fixed: chosen when a run starts and never changed in it.

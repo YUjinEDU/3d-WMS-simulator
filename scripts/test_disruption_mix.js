@@ -25,13 +25,18 @@ function events(sim, r, pick) {
   const targets = {aisle:aisles, picker:sim.pickers.slice(0,sim.pickerCount).map(p=>p.id), forklift:sim.forklifts.map(f=>f.id),
     station:sim.packStations.slice(0,sim.packStationCount).map(s=>s.id), stock:[...sim.trueInventory.sku.keys()]};
   return Array.from({length:7},()=>{
-    const kind = pick(["aisle","aisle","picker","picker","forklift","station","stock","burst","wms"]), start = Math.floor((8+r()*37)*MIN);
+    const kind = pick(["aisle","aisle","picker","picker","forklift","station","stock","burst","wms","lag"]), start = Math.floor((8+r()*37)*MIN);
     return {kind, start, ...(kind !== "burst" && {end:start+Math.floor((2+r()*18)*MIN)}), ...(targets[kind] && {target:pick(targets[kind])}),
-      ...(kind === "stock" && {amount:1+Math.floor(r()*30)}), ...(kind === "burst" && {amount:1+Math.floor(r()*3)})};
+      ...(kind === "stock" && {amount:1+Math.floor(r()*30)}), ...(kind === "burst" && {amount:1+Math.floor(r()*3)}),
+      ...(kind === "lag" && {amount:30+Math.floor(r()*150)})};
   });
 }
 function run(n, disturbed) {
-  const r = random(n*7919), pick = a=>a[Math.floor(r()*a.length)], settings = {packFlow:n%3 ? "handled" : "direct"};
+  const r = random(n*7919), pick = a=>a[Math.floor(r()*a.length)], settings = {
+    packFlow:n%3 ? "handled" : "direct",
+    ...(n%3 === 1 && {scanRule:"physical"}),
+    ...(n%4 === 2 && {liftRule:"two-stop"}),
+  };
   const initial = {strategy:pick(["RANDOM","CLASS-BASED"]),pickers:pick([4,6,8]),packers:pick([2,4]),forklifts:2,seed:3000+n,stockSeed:3000+n,
     rngMode:"isolated",dispatchPolicy:"shipped",freezePlan:false,fifoBatch:false,settings};
   for (const [key,options] of Object.entries(RULES)) if (r() < .5) settings[key] = Object.keys(options)[1];

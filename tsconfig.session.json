@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "target": "es2022",
+    "module": "commonjs"
+  },
+  "include": [
+    "src/core/session/*.js",
+    "src/core/sim/wms/rules.js"
+  ],
+  "exclude": [
+    "src/core/session/comparison.worker.js"
+  ]
+}

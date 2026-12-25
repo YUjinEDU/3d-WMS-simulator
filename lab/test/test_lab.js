@@ -189,6 +189,18 @@ test("mcp: both protocol eras, errors, progress, cancelling", async () => {
   assert.equal(await gone, 0);
 });
 
+test("training mode hides disturbances until evaluation and enforces budget", async () => {
+  const list = await call("training", {});
+  assert.equal(list.scenarios.length, 3);
+  assert.ok(list.scenarios.every((s) => !("hidden" in s) && !("commands" in s) && !("seeds" in s)));
+  await assert.rejects(() => call("training", { scenario: "aisle-block", decision: { pickers: 6, packers: 4 } }), /exceeds budget/);
+  const evalRes = await call("training", { scenario: "aisle-block", decision: { pickers: 5, packers: 3, rules: { assignRule: "least-lines" } } }, { jobs: 2 });
+  assert.equal(evalRes.comparison.length, 2);
+  assert.ok(["pass", "partial", "fail"].includes(evalRes.evaluation.grade));
+  assert.equal(evalRes.decision.cost, 740);
+  assert.ok(evalRes.debrief.commands.length >= 1 && evalRes.debrief.seeds.length === 2);
+});
+
 test("python and the command line reach the same tools", async () => {
   const script = file("t.py", `import sys\nsys.path.insert(0, sys.argv[1])\nfrom warehouse_lab import Lab, LabError\nlab = Lab()\nassert lab.run(trial={"hours": 0.5, "pickers": 3, "strategy": "RANDOM"}, seeds=[1], name="한글")["settings"]\nassert lab.schema("run")["type"] == "object"\ntry:\n    lab.run(nope=1)\n    sys.exit("not refused")\nexcept LabError as e:\n    assert "nope" in str(e)\n`);
   const python = ["python", "python3"].find((p) => spawnSync(p, ["--version"]).status === 0);

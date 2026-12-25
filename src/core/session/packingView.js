@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 // What may be drawn from the unload shelf to the truck: every item carries the id of the engine object it stands for,
 // and nothing else is drawn. Pure (no three.js); PackingStation.js only turns it into meshes. World metres.

@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 // Wording for disturbances. What the engine does with each is in sim/subsystems/disruptions.js.
 const kinds = {

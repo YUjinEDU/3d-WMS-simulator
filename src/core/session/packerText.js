@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 // What the person at a pack station is doing, in Korean. Works for both packing flows (docs/sim/packing-flow.md).
 const {packStepOf} = require("../sim/subsystems/packers");
