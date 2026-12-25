@@ -203,7 +203,7 @@ export default class PackingStation {
     goods.begin();
     simCore.packStations.forEach((st, i) => {
       if (this.stationViews[i]) this.syncPacker(simCore, st, this.stationViews[i], view.stations[i], f);
-      goods.station(st, view.stations[i], i);
+      goods.station(st, view.stations[i], i, st.packer && this.stationViews[i]);
     });
 
     // 2. Sync physical Receiving Staging pallets (visible while in QC or ready for FL put-away)

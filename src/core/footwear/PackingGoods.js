@@ -1,7 +1,8 @@
 // Draws what packingView (session/packingView.js) lists between the unload shelf and the trucks: pairs, cartons, cages,
 // pallets, film, tape and labels. Every instance stands for one engine object; there is no filler and no cap. A few
 // growing instanced meshes in world coordinates, so an idle area costs no draw calls.
-import { CanvasTexture, Group, MeshLambertMaterial, Sprite, SpriteMaterial } from "three";
+import { CanvasTexture, Group, MeshLambertMaterial, Sprite, SpriteMaterial, Vector3 } from "three";
+import { reachPalm } from "./handling";
 import { cardboardTexture } from "./textures";
 import { cartonSize, pairInCarton, stack, FLOOR } from "../session/packingView";
 import { SHELF, PAIR } from "../sim/shelfLayout";
@@ -96,20 +97,44 @@ export default class PackingGoods {
     for (const p of stack(cartons, ...floor)) this.carton(p, at, ry, y0);
   }
 
-  station(st, v, i) {
+  station(st, v, i, packer) {
     for (const b of v.shelf.items) this.pair(b, b.x, b.y, b.z);
     const sign = this.signs[i] || (this.signs[i] = textSprite());
     if (!sign.sprite.parent) this.group.add(sign.sprite);
     sign.sprite.position.set(st.x + SHELF.x, SHELF.top + 0.35, st.z + SHELF.z);
     sign.set(v.shelf.over ? `선반 밖 +${v.shelf.over}켤레` : "");
     this.pile(v.outgoing, FLOOR.PALLET, { x: st.x + OUT_SPOT.x, z: st.z + OUT_SPOT.z }, PALLET_TOP);
-    if (v.bench) this.bench(st, v.bench);
+    if (v.bench) this.bench(st, v.bench, packer);
   }
 
   // The job on the bench: unchecked pairs on the left, the open carton filling up, then flaps, tape and label.
-  bench(st, b) {
-    b.waiting.forEach((q, i) => this.pair(q, st.x + WAIT_X[i % 2], BENCH_TOP + PAIR.h * (Math.floor(i / 2) + 0.5), st.z + CARTON_Z));
+  bench(st, b, packer) {
     const { w, h, d } = cartonSize(b.channel, b.count), x = st.x + CARTON_X, z = st.z + CARTON_Z, y = BENCH_TOP, flat = this.pools.flat;
+    // The first pair to verify is on top. Keep drawing that same unit until the engine
+    // moves it into inside. The hands follow its path, then the tape and waybill.
+    const hands = (cx,cy,cz,spread) => {
+      if (!packer) return;
+      const {human,walker}=packer;
+      walker.position.x += Math.max(-.61,Math.min(.62,cx-walker.position.x));
+      human.map.spine.rotation.z=-.24;
+      human.map.head.rotation.z=-.25;
+      human.map.chest.rotation.y=0;
+      reachPalm(human,"L",new Vector3(cx-spread,cy,cz));
+      reachPalm(human,"R",new Vector3(cx+spread,cy,cz));
+    };
+    b.waiting.forEach((q, n) => {
+      const i=b.waiting.length-1-n, sx=st.x+WAIT_X[i%2], sy=y+PAIR.h*(Math.floor(i/2)+.5);
+      if (!packer || n || b.step!=="fill") return this.pair(q,sx,sy,z);
+      const phase=b.share*b.count-b.inside.length;
+      const ramp=t=>{const a=Math.max(0,Math.min(1,t));return a*a*(3-2*a);};
+      const take=ramp((phase-.16)/.2), across=ramp((phase-.36)/.38), drop=ramp((phase-.74)/.23);
+      const p=pairInCarton(b.channel,b.inside.length);
+      const high=Math.max(sy+.09,y+h+.09);
+      const cx=sx+(x+p.x-sx)*across, cy=sy+(high-sy)*take+(y+p.y-high)*drop;
+      this.pair(q,cx,cy,z,PAIR.w,PAIR.h,PAIR.d,b.channel==="ecom"?0:across*Math.PI/2);
+      const approach=ramp(phase/.16);
+      hands(x+(sx-x)*approach+(cx-sx),cy+.12*(1-approach),z+.04,.15+(p.w/2-.15)*across);
+    });
     b.inside.forEach((q, i) => { const p = pairInCarton(b.channel, i); this.pair(q, x + p.x, y + p.y, z + p.z, p.w, p.h, p.d); });
     const up = b.step === "box" ? Math.max(0.03, b.share) : 1, shut = b.step === "seal" ? Math.min(1, b.share * 2) : b.step === "label" ? 1 : 0;
     for (const s of [-1, 1]) {
@@ -122,9 +147,12 @@ export default class PackingGoods {
       }
     }
     const taped = b.step === "seal" ? Math.max(0, b.share * 2 - 1) : b.step === "label" ? 1 : 0;
+    if (b.step==="box") hands(x,y+h*up,z+.08,w/2);
+    if (b.step==="seal") hands(taped ? x+w*(taped-.5) : x,y+h+.04,z,taped ? .06 : w*.35);
     if (taped > 0) flat.put(x - w / 2 * (1 - taped), y + h + 0.009, z, w * taped, 0.003, 0.045, TAPE, 0);
     if (b.step === "label") { // from the printer onto the carton
       const t = Math.min(1, b.share * 1.5), lx = st.x + 0.62 + (x + w * 0.25 - st.x - 0.62) * t, lz = st.z - 0.04 + 0.19 * t, ly = 1.14 + (y + h + 0.012 - 1.14) * t;
+      hands(lx,ly+.025,lz+.04,.055);
       flat.put(lx, ly, lz, 0.1, 0.004, 0.13, PAPER, 0);
       flat.put(lx, ly + 0.003, lz + 0.02, 0.07, 0.003, 0.03, INK, 0);
     }

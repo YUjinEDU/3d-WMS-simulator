@@ -450,11 +450,15 @@ export function bindMonitor(w,panel) {
     else { scene(); w.followAgent(actor,"top"); }
   };
   open("workers",null,false);
-  const role=bindRoles(w,root,el,()=>{ w.hoverDirty=true; layout(); if(planning) floorView.update(true); else refresh(); });
+  const role=bindRoles(w,root,el,()=>{ w.hoverDirty=true; layout(); if(planning) floorView.update(true); else refresh(); },syncAccess);
   const terminal=bindTerminal(w,el,role.current);
+  function syncAccess() {
+    w.officeAccess=["researcher","supervisor"].includes(role.current().role);
+    terminal.update(true);
+  }
+  syncAccess();
   return ()=>{
     terminal.update();
-    w.officeAccess=["researcher","supervisor"].includes(role.current().role);
     if(role.update()) return;
     crew();
     if(alert.textContent!==w.timeline.watchNote.textContent) alert.textContent=w.timeline.watchNote.textContent;

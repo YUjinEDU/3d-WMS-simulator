@@ -51,6 +51,13 @@ function evaluateFollowingAndOvertake(a, b, peers, ctx) {
       // grows by how much further back its trolley reaches than its body (1.02 + 0.60 - 0.28 = 1.34 m).
       const pullGap = b.pull ? 1.34 : 0;
       const baseGap = (a.cart ? 1.95 : 1.25) + pullGap;
+      // The leader can stop at a pick face on the very next tick. Reserve room
+      // for the follower to brake under the integrator's acceleration limit.
+      if (ctx.nose && a.cart && ctx.dt > 0) {
+        const room = Math.max(0, along - ctx.nose - pullGap);
+        const halfStep = ctx.accel * ctx.dt / 2;
+        speed = Math.min(speed, Math.sqrt(2 * ctx.accel * room + halfStep ** 2) - halfStep);
+      }
       if (bAlong > 0.08) {
         // Match moving leader's speed with a smooth time-headway gap (~1.95-2.35 m, > 1.5 m cell size)
         // so the follower glides in convoy without ever hitting the leader's 1.5 m cell lock.

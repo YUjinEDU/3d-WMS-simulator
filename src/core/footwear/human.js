@@ -90,6 +90,12 @@ function builder() {
   // Each ring: { y, rx, rz, cx=0, cz=0, color: hex | fn(angle, cosA, sinA), weights, capBottom?, capTop? }
   // Angle a=0 is +X (front), a=PI/2 is +Z (right), a=PI is -X (back), a=-PI/2 is -Z (left).
   function addLoft(rings, segs = 16, capBottom = true, capTop = true) {
+    // Arms and legs are authored from the joint down. Generate triangles from
+    // bottom to top for both so front-face culling never cuts away the boots.
+    if (rings[0].y > rings[rings.length-1].y) {
+      rings = rings.slice().reverse();
+      [capBottom,capTop] = [capTop,capBottom];
+    }
     const startIdx = pos.length / 3;
     for (const r of rings) {
       const cx = r.cx || 0, cz = r.cz || 0;
@@ -107,7 +113,7 @@ function builder() {
       const b0 = startIdx + (i + 1) * segs;
       for (let s = 0; s < segs; s++) {
         const sn = (s + 1) % segs;
-        // Outward winding: +X is a=0, +Z is a=PI/2, +Y is up -> cross((s+1 - s), (up)) points outward
+        // At angle zero, up crossed with the ring tangent (+Z) points out (+X).
         idx.push(a0 + s, b0 + s, b0 + sn);
         idx.push(a0 + s, b0 + sn, a0 + sn);
       }

@@ -208,7 +208,7 @@ class Movement {
       const open = !a.narrow && !a.queue && !cart && !vehicle;
       const followRes = evaluateFollowingAndOvertake(a, b, peers, {
         along, side, ux, uz, pace, relative, open, SEPARATION, RIGHT, speed, lane, ttc: s.ttc,
-        keep: passing && passing.who === b.id ? passing.dir : 0, nose: this.passing ? NOSE : 0,
+        keep: passing && passing.who === b.id ? passing.dir : 0, nose: this.passing ? NOSE : 0, accel, dt,
       });
       if (followRes.handled) {
         speed = followRes.speed;

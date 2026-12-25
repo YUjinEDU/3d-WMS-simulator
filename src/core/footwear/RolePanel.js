@@ -4,7 +4,7 @@ import { exportRows } from "./csv";
 // A separate workspace drawn only from roleView(). While it is open the researcher screens are not shown or updated,
 // so nothing here depends on hiding single fields.
 const LIMIT = 200;
-export function bindRoles(w, root, el, reopen) {
+export function bindRoles(w, root, el, reopen, onRoleChange) {
   const select = document.createElement("select");
   select.dataset.role = "";
   select.setAttribute("aria-label","보기 역할");
@@ -72,6 +72,7 @@ export function bindRoles(w, root, el, reopen) {
     role = select.value = next;
     const on = role !== "researcher";
     root.classList.toggle("role_view",on);
+    onRoleChange();
     for (const child of root.children) if (child !== el) child.inert = on;
     drawn = null;
     find.value = "";
@@ -79,7 +80,7 @@ export function bindRoles(w, root, el, reopen) {
     else { focus = null; reopen(); }
   }
   select.onchange = ()=>open(select.value);
-  who.onchange = ()=>{ subject = who.value; draw(); };
+  who.onchange = ()=>{ subject = who.value; onRoleChange(); draw(); };
   find.oninput = draw;
   const play = w.timeline.panel.querySelector("[data-play]");
   q("[data-role-run]").onclick = ()=>play.click();
