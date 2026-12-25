@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 // Candidate patterns worth a look, computed from what the run log measured. Each one carries its window, numerator,
 // denominator, threshold, evidence, and what speaks against it. None of them says why something happened.
@@ -101,7 +102,7 @@ function aisleWaits(sim, log, w, name) {
       counter:["피커 "+who+"명, 긴 대기 합계 "+secs(list.reduce((s,e)=>s+e.seconds,0)),
         same.length ? "방문이 같거나 더 많은데 긴 대기가 없던 통로 "+same.length+"곳 · "+same.slice(0,3).map(name).join(", ") : "방문이 이만큼 많으면서 긴 대기가 없던 통로는 없음",
         "대기를 끝낸 통로 기준입니다. 막은 사람이 왜 거기 있었는지는 알 수 없습니다."]});
-  }).sort((a,b)=>(b.status === "found")-(a.status === "found") || b.sum-a.sum),"aisle-wait");
+  }).sort((a,b)=>Number(b.status === "found")-Number(a.status === "found") || (/** @type {any} */ (b).sum - /** @type {any} */ (a).sum)),"aisle-wait");
 }
 
 function skuShort(sim, log, w) {
@@ -189,7 +190,7 @@ const sameSetting = (a, b) => setting(a) === setting(b);
 
 // Fresh runs with the same settings and other seeds, optionally at other picker counts and with one more setting
 // varied (spec.factor = {key, values}, session/experiment.js reads the result). No commands of the open run.
-function repeat(initial, spec, create, RunLog, progress = ()=>{}) {
+function repeat(initial, spec, create, RunLog, progress = (/** @type {number} */ _p)=>{}) {
   const pickers = [...new Set(spec.pickers)].sort((a,b)=>a-b), {seeds, minutes, factor} = spec;
   const whole = (x,min,max) => Number.isInteger(x) && x >= min && x <= max;
   if (!pickers.length || pickers.length > 4 || !pickers.every(n=>whole(n,1,8))) throw Error("피커 수는 1~8명 중 네 가지까지 선택하세요.");

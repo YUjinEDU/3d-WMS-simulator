@@ -13,6 +13,8 @@ Tested with Node 26 and Python 3.14. No install step. Run from the repository fo
 ```bash
 node lab/cli.js                                 # list of tools
 node lab/cli.js run lab/samples/study.json      # synthetic orders: 4 pickers, 5 pickers, another packing rule
+node lab/cli.js run lab/samples/field_modes.json # compare autonomous movement, physical PDA and two-stop rack lift
+node lab/cli.js training                        # list training scenarios (hidden disturbances sealed until evaluated)
 node lab/cli.js report                          # a page listing all saved results
 node lab/cli.js run --help                      # everything the run tool accepts
 ```
@@ -33,6 +35,7 @@ JSON text. Files named inside a JSON file are looked up beside that file.
 | Which SKUs are ordered together, and does moving them help? | `affinity` |
 | Can my WMS drive the simulated floor? | `wms`, `wms-connect` |
 | Does the model's pace match my pick log? | `observed`, `export_log` |
+| How do I practice responding to disruptions under a staffing budget? | `training` |
 | What can be changed at all? | `describe` |
 
 ## Your orders

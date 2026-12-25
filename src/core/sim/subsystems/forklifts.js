@@ -489,7 +489,7 @@ class ForkliftMethods {
           this.turnForklift(fl, Math.PI);
         } else if (fl.phase === "to_pickup") {
           if (fl.service === "replenish" && this.config.liftRule === "two-stop") {
-            startVisit(this,fl,true);
+            startVisit(this,fl,true,dt);
             continue;
           }
           fl.carrying = fl.service === "putaway" ? "pallet" : "case";
@@ -500,7 +500,7 @@ class ForkliftMethods {
           this.setForkliftRoute(fl, fl.destX, fl.destZ);
         } else if (fl.phase === "to_drop") {
           if (fl.rackCargo) {
-            startVisit(this,fl,false);
+            startVisit(this,fl,false,dt);
             continue;
           }
           fl.phase = "lift";

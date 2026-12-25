@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 
 // The one floor transform: metres (x east, z south) -> pixels. Shared by the panel mini map and the floor plan tab.

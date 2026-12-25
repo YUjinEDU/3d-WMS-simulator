@@ -128,19 +128,17 @@ and identical run records.
 
 ## Known structural debts
 
-1. **Two implementations of the Sentry rules.** `InformationLayer` (used by the sim) and
-   `wms/LocalWms` (used by the adapter tests) both encode Sentry v1.37 statuses and guards.
-   Target: `InformationLayer` uses `WmsAdapter` (LocalWms by default, SentryWms optionally) and keeps
-   only the parts Sentry lacks (phantom stock bookkeeping, device channels, exceptions). Until then a
-   rule change must be made in both places; `scripts/test_wms_adapter.js` and
-   `scripts/test_inventory.js` cover each side.
+1. **Partial WMS rule duplication (transition guards unified).** Sentry v1.37 status guards and
+   transitions now live in a single canonical module (`src/core/sim/wms/rules.js`) imported by both
+   `InformationLayer` and `wms/LocalWms`. Full delegation of `InformationLayer` through `WmsAdapter`
+   (keeping only phantom stock, device channels and exceptions on top) remains the final step.
 2. **Domain code under `footwear/`.** `inventory`, `routing`, `layout` and `TrafficGrid` are pure
    simulation code but sit next to three.js files.
 3. **Legacy generic depot coupling.** `Simulator`/`Manager` still mix upstream generic-depot concerns
    with footwear concerns (`package.json` is already renamed to `3d-wms-simulator`).
-4. **Narrow static type-check coverage.** `npm run check:types` currently type-checks only
-   `src/core/session/scenario.js`; expanding JSDoc/`checkJs` coverage across `src/core/session/`
-   and `src/core/sim/` remains open.
+4. **Static type-check coverage.** `npm run check:types` now checks `src/core/session/scenario.js`
+   in `--strict` mode plus all 20 session modules and `src/core/sim/wms/rules.js` via
+   `tsconfig.session.json`; expanding `checkJs` across `src/core/sim/` remains open.
 
 *(Resolved: **Single simulation path.** The browser now drives and synchronises strictly from
 `WarehouseSim` via `Replay.js`, `Picking.js` and `PackingStation.js`; browser and headless produce

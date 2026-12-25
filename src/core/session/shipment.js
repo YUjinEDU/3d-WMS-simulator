@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 // Where every pair of an order is, from the tote to the truck, and whether the counts agree. Read from the physical
 // lists (tote boxes, shelf, pack job, cartons, holds) joined to the WMS record by task number, never by SKU or time.

@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 const {stateOf, time, phase, waitLabel} = require("./labels");
 const {verdict} = require("./scanText");

@@ -2,11 +2,24 @@
 // Optional case-at-a-time model. Height is the fork top, in metres. Keep the
 // traffic reservation during both shelf visits, including the empty descent.
 const { change } = require("../footwear/inventory");
+const { aislesAt } = require("./movement/forkliftTraffic");
 const TRAVEL = .25;
 const clamp = t => Math.min(1,Math.max(0,t));
 const smooth = t => { const s=clamp(t); return s*s*(3-2*s); };
 
-function startVisit(sim, fl, pickup) {
+function startVisit(sim, fl, pickup, dt = 0.25) {
+  // A 3.05 m truck cannot point across a 1.47 m aisle. Side transfer,
+  // aligned with the aisle in whichever direction it approached.
+  const heading = Math.cos(fl.heading) < 0 ? Math.PI : 0;
+  for (const aid of aislesAt(sim.traffic, fl.x, fl.z, -heading)) {
+    if (fl.lockedAisles.has(aid)) continue;
+    const res = sim.traffic.requestForkliftAisle(fl.id, aid, fl.x, fl.z, dt);
+    if (res.allowed) { fl.lockedAisles.add(aid); continue; }
+    fl.waitingAisle = aid;
+    fl.isBlocked = true;
+    fl.blockedReason = res.reason || `waiting for aisle ${aid}`;
+    return false;
+  }
   const {source,target} = fl.tasks[0];
   const loc = (pickup ? source : target).loc;
   const height = Math.max(TRAVEL,loc.base || TRAVEL);
@@ -20,9 +33,8 @@ function startVisit(sim, fl, pickup) {
   fl.liftY=TRAVEL;
   fl.duration=up+down+fl.rackVisit.transfer;
   fl.targetLiftY=height;
-  // A 3.05 m truck cannot point across a 1.47 m aisle. Side transfer,
-  // aligned with the aisle in whichever direction it approached.
-  sim.turnForklift(fl,Math.cos(fl.heading)<0 ? Math.PI : 0);
+  sim.turnForklift(fl,heading);
+  return true;
 }
 
 function handoff(sim,fl,pickup) {

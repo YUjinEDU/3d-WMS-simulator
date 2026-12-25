@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 const {normalize, live, settings, range} = require("./scenario");
 const {FIXED_DT} = require("../sim/WarehouseSim");

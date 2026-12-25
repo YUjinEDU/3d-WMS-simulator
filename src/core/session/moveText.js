@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 // What the autonomous move rule (sim/movement/autonomy.js) decided and did, in words, for the floor plan and the
 // experiment table. Reads the sim, never changes it.

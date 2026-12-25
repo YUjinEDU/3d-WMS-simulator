@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 
 // One order's history, joined only by recorded keys: order -> task -> batch, order -> "-BO", order -> carton ->

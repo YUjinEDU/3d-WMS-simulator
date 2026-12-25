@@ -13,6 +13,16 @@ const {
   ADJUSTMENT_REASON,
   DEVICE_TYPES,
 } = require("./constants");
+const {
+  isActiveBatchStatus,
+  isClosedBatchStatus,
+  isPendingTask,
+  hasRecordedPick,
+  cancelledTaskStatus,
+  canMarkOrderPicked,
+  canPackOrderStatus,
+  canShipOrderStatus,
+} = require("./wms/rules");
 
 // Memo cell -> id: getKpis (computeInventoryAccuracy) looks up every cell. A cell's loc and index are set when
 // trueInventory is built (footwear/inventory.js) and never change. Module-level WeakMap, so nothing is stored
@@ -168,7 +178,7 @@ class InformationLayer {
   // one unit was picked. Called from every site that can resolve a line (complete-batch, short report,
   // wave-level short) so an order whose last line resolves outside a batch completion is not left OPEN.
   _maybePicked(so, simTime) {
-    if (!so || so.status !== SO_STATUS.OPEN || so.pickedQty <= 0 || !this.isOrderResolved(so)) return false;
+    if (!canMarkOrderPicked(so, this.isOrderResolved(so))) return false;
     so.status = SO_STATUS.PICKED;
     so.pickedAt = simTime;
     this.metrics.ordersPicked++;
@@ -388,7 +398,7 @@ class InformationLayer {
     // Arrival time as the WMS sees it: immediate RF confirms now, delayed and paper confirms at their flush.
     if (taskId && !this.confirmTimes.has(taskId)) this.confirmTimes.set(taskId, simTime);
     const task = this.pickTasks.get(taskId);
-    if (task && task.status === TASK_STATUS.PENDING) {
+    if (isPendingTask(task)) {
       task.qtyPicked = qty;
       task.status = TASK_STATUS.PICKED;
       const so = this.salesOrders.get(task.soId);
@@ -665,7 +675,7 @@ class InformationLayer {
   cmdCompleteBatch(actor, batchId, simTime) {
     this.flushDelayedConfirmations(actor, simTime);
     const batch = this.pickBatches.get(batchId);
-    if (!batch || batch.status === BATCH_STATUS.COMPLETED || batch.status === BATCH_STATUS.CANCELLED) return;
+    if (!batch || isClosedBatchStatus(batch.status)) return;
     // Sentry rule: complete-batch is refused while any task is still PENDING (each must be PICKED or SHORT).
     const pendingTasks = batch.taskIds.filter((id) => {
       const t = this.pickTasks.get(id);
@@ -759,7 +769,7 @@ class InformationLayer {
   // whose pick confirmation had been applied.
   cmdCancelBatch(actor, supervisor, batchId, returns, simTime) {
     const batch = this.pickBatches.get(batchId);
-    if (!batch || batch.status !== BATCH_STATUS.IN_PROGRESS) return;
+    if (!batch || !isActiveBatchStatus(batch.status)) return;
     batch.status = BATCH_STATUS.CANCELLED;
     this.batchEndTimes.set(batchId, { t: simTime, cancelled: true });
     this.metrics.batchCancels++;
@@ -773,13 +783,13 @@ class InformationLayer {
       const so = this.salesOrders.get(t.soId);
       if (so) {
         so.orderedQty--;
-        if (t.status === TASK_STATUS.PICKED || t.status === TASK_STATUS.SHORT) so.pickedQty -= t.qtyPicked;
+        if (hasRecordedPick(t.status)) so.pickedQty -= t.qtyPicked;
         if (t.status === TASK_STATUS.SHORT) so.shortQty -= Math.max(0, t.qtyRequired - t.qtyPicked);
         const line = so.lines[t.lineIndex];
         if (line) { line.cancelled = true; line.qtyOrdered = 0; line.qtyPicked = 0; line.qtyShort = 0; }
       }
       if (t.status === TASK_STATUS.PICKED && t.qtyPicked > 0) appliedPick.add(tid);
-      t.status = t.status === TASK_STATUS.PICKED ? TASK_STATUS.RELEASED : TASK_STATUS.SKIPPED;
+      t.status = cancelledTaskStatus(t.status);
     }
     for (const r of returns) {
       if (appliedPick.has(r.taskId)) this.adjustSystemQty(r.cell, 1);
@@ -952,7 +962,7 @@ class InformationLayer {
     if (so) {
       // Sentry rule: pack-verify requires SO to be PICKED. Simulator addition: an order is cartonised in
       // several cartons while it stays PICKED; the final carton moves it to PACKED (docs/wms-process-reference.md).
-      if (so.status !== SO_STATUS.PICKED) {
+      if (!canPackOrderStatus(so.status)) {
         this.bus.counters.commandErrors++;
         this.bus.logEvent({
           simTime,
@@ -992,7 +1002,7 @@ class InformationLayer {
       const so = this.salesOrders.get(String(oid));
       if (!so || so.status === SO_STATUS.SHIPPED) continue;
       // Sentry rule: ship-fulfill requires PACKED (OPEN/PICKED orders cannot skip packing).
-      if (so.status !== SO_STATUS.PACKED) {
+      if (!canShipOrderStatus(so.status, true)) {
         this.bus.counters.commandErrors++;
         this.bus.logEvent({
           simTime,

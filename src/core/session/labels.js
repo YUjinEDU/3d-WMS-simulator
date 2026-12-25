@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 // Korean labels for recorded values, shared by the browser views and the Node-tested projections.
 const status = {OPEN:"처리 중", PICKED:"피킹 마감", PACKED:"포장 완료", SHIPPED:"출고 완료",

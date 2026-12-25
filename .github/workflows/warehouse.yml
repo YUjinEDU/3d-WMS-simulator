@@ -15,7 +15,7 @@ jobs:
       - run: npm run check
       - run: npm run test:session
       - run: node scripts/test_rack_lift.js
-      - run: node lab/test/test_lab.js "movement and PDA"
+      - run: npm run test:lab
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 10

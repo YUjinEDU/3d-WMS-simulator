@@ -4,7 +4,7 @@
 
 **진행 상태 (2026-12-25 반영)** — 아래 4개 축의 **1차 구현이 완료**되어 기본 동작을 유지한 채 선택 기능 및 별도 도구로 사용할 수 있다.
 - **A. 피커 자율 이동 (Phase 10~16)**: 선택 옵션 `moveRule` (`autonomous`, `autonomous-styles`) 구현 완료 (`src/core/sim/movement/{autonomy,corners,space,styles}.js`, [자율 이동](sim/autonomous-movement-ko.md)). 다중 시드 안정화 등 고도화는 별도 진행 중이다.
-- **B~D. 연구 도구 (Phase 17~28)**: 로컬 연구 도구 `lab/`(CLI 17개 도구, Python API `lab/python/warehouse_lab.py`, MCP 서버 `lab/mcp.js`, [lab/README.md](../lab/README.md)) 1차 구현 완료. 교육 모드와 임의 CAD 지원은 미구현이다.
+- **B~D. 연구 도구 (Phase 17~28)**: 로컬 연구 도구 `lab/`(CLI 18개 도구 — 교육 모드 `training` 포함, 현장 동작 비교 샘플 `field_modes.json`, Python API `lab/python/warehouse_lab.py`, MCP 서버 `lab/mcp.js`, [lab/README.md](../lab/README.md)) 1차 구현 완료. 임의 CAD 지원은 미구현이다.
 - **E. PDA 판독·3D 동작 (Phase 29~32)**: 선택 옵션 `scanRule: physical`(`src/core/sim/pda.js`, `subsystems/scanning.js`, `TerminalWindow.js`, [PDA 판독](sim/pda-scan-ko.md)), 양팔 IK 피킹·하역([3D 동작 검토](handling-ko.md)), 상단 랙 두 번 승강(`liftRule: two-stop`, `rackLift.js`), 관리자 사무실(`controlRoom.js`), 피킹~출고 개별 켤레 추적([출고 추적](sim/shipment-trace-ko.md)) 1차 구현 완료. 빠른 사용법은 [현장 동작 관찰하기](field-ko.md)를 참고한다.
 
 ## 개발 순서와 분리 원칙
