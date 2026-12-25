@@ -199,6 +199,7 @@ export function renderHandling(u, source, order, code, reach, pull, place, scann
     m["shin"+side].rotation.z = -2*(knee+lift);
     m["foot"+side].rotation.z = knee-swing+lift;
   }
+  if (human.groundFeet) human.groundFeet(rise);
   m.spine.rotation.z = -.05-grip*(1-release)*Math.min(1.12,pitch*1.1+clearance*1.9);
   m.head.rotation.z = grip*(1-release)*(box.y>1.55 ? .42 : -.22+.35*pitch);
   const offset = local(-.075,-.088,-.055);

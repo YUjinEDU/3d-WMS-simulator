@@ -2,6 +2,7 @@
 
 const { sharesFloor } = require("./vehicles");
 const { parkingPlan } = require("./parking");
+const { room: pickerRoom } = require("./corners");
 const {
   racksForGrid,
   aisleClearBand,
@@ -51,6 +52,47 @@ function finalizeStep(grid, state, result, racks, opts) {
     racks,
     { ...opts, sign: state.tmode === "pull" ? -1 : 1, bodyInAisle: grid.classify(result.nx, result.nz).kind === "aisle" }
   );
+  // In autonomous mode, never step a trolley or body into another aisle picker's space
+  // (e.g. a trailing cart entering R:9 while the leader turns out, or two carts meeting across L:k/R:k).
+  if (opts && opts.nav && opts.allPeers && result.travel > 0 && !state.refuge) {
+    const ox = opts.ox, oz = opts.oz, id = opts.id;
+    if (grid.classify(result.nx, result.nz).kind === "aisle") {
+      const states = grid.motion.states;
+      const mvx = result.nx - ox, mvz = result.nz - oz;
+      let blocker = null;
+      let worstOverlap = -Infinity;
+      for (let i = 0; i < opts.allPeers.length; i++) {
+        const p = opts.allPeers[i];
+        if (!p || p.id === id || p.vehicle || p.offRoute || p.load === 0 || p.active === false) continue;
+        if (grid.classify(p.x, p.z).kind !== "aisle") continue;
+        const ps = states.get(p.id);
+        if (ps && ps.refuge) continue;
+        const pt = ps ? ps.trolley : null;
+        // Only hold when moving toward the peer (prevents mutual deadlock when the leader turns/leaves).
+        const approaching = mvx * (p.x - ox) + mvz * (p.z - oz) > 1e-6;
+        if (!approaching) continue;
+        const nextGap = pickerRoom({ x: result.nx, z: result.nz }, state.trolley, p, pt);
+        if (nextGap < 0.06) {
+          const curGap = pickerRoom({ x: ox, z: oz }, state.prevTrolley, p, pt);
+          if (nextGap < curGap - 1e-6 && -nextGap > worstOverlap) {
+            worstOverlap = -nextGap;
+            blocker = p.id;
+          }
+        }
+      }
+      if (blocker) {
+        result.nx = ox;
+        result.nz = oz;
+        result.travel = 0;
+        state.vx = 0;
+        state.vz = 0;
+        state.trolley = state.prevTrolley;
+        result.yielding = true;
+        result.limiter = blocker;
+        if (opts.dt) grid.recordWait(id, ox, oz, opts.dt, blocker, `yield to ${blocker}`);
+      }
+    }
+  }
   result.trolley = state.trolley;
   state.trolleyFresh = true;
   return result;
@@ -307,7 +349,7 @@ function cornerStep(grid, id, x, z, goal, route, step, cur, meeting, peers, dt, 
   const m = corners.step(id, x, z, agent, peers, dt);
   if (!m) return null;
   m.arrived = arrived;
-  return finalizeStep(grid, state, m, racks, { inAisle: false });
+  return finalizeStep(grid, state, m, racks, { inAisle: false, nav: true, allPeers: peers, id, ox: x, oz: z, dt });
 }
 
 // From the corridor into an aisle people meet in, which is only done on a curve: a trolley turned on the spot would
@@ -321,15 +363,30 @@ function enterTurn(grid, id, x, z, goal, meeting, u, agent, peers, dt, speed, st
   const d1 = { x: 0, z: Math.sign(u.turnZ - z) || 1 };
   const found = corners.look(id, { x, z, heading: state.heading, pull }, d1, d2, u.turnZ, { deep: true, blind: false, corridorX: cx }, peers, speed, racks);
   if (found) {
+    u.enterHeld = 0;
     const m = corners.step(id, x, z, agent, peers, dt);
-    return m && finalizeStep(grid, state, m, racks, { inAisle: false });
+    return m && finalizeStep(grid, state, m, racks, { inAisle: false, nav: true, allPeers: peers, id, ox: x, oz: z, dt });
   }
   // Where the smallest curve begins, a little early and on the far side of the corridor.
   const { minX, maxX } = corridorSafeXBounds(grid, cx, racks), start = { x: Math.max(minX, Math.min(maxX, cx - dir * 0.25)), z: u.turnZ - d1.z * (corners.smallest(id) + 0.12) };
   if (Math.hypot(start.x - x, start.z - z) > 0.1) {
+    u.enterHeld = 0;
     const m = grid.motion.step({ ...agent, passThrough: undefined }, peers, start, dt, speed);
     m.nx = Math.max(minX, Math.min(maxX, m.nx)); // turning round it must not swerve into the aisle beside it
-    return finalizeStep(grid, state, m, racks, { inAisle: false });
+    return finalizeStep(grid, state, m, racks, { inAisle: false, nav: true, allPeers: peers, id, ox: x, oz: z, dt });
+  }
+  // If held at the curve start too long (e.g. a peer queued behind this picker blocks the curve),
+  // walk straight to the aisle mouth at u.turnZ and turn in on the spot instead of deadlocking.
+  if ((u.enterHeld = (u.enterHeld || 0) + dt) > 5) {
+    const mouth = { x: Math.max(minX, Math.min(maxX, cx)), z: u.turnZ };
+    if (Math.hypot(mouth.x - x, mouth.z - z) > 0.15) {
+      const m = grid.motion.step({ ...agent, passThrough: undefined }, peers, mouth, dt, speed);
+      m.nx = Math.max(minX, Math.min(maxX, m.nx));
+      return finalizeStep(grid, state, m, racks, { inAisle: false, nav: true, allPeers: peers, id, ox: x, oz: z, dt });
+    }
+    u.turned = true;
+    u.enterHeld = 0;
+    return null;
   }
   const off = turn(Math.atan2(d1.z, 0) - state.heading), who = grid.nav.views.get(id)?.options.find((o) => o.who)?.who ?? null;
   grid.motion.stop(id);
@@ -351,6 +408,7 @@ function aisleFree(grid, id, aisleId, corner, peers) {
 }
 
 function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route, step, meta = null) {
+  const allPeers = peers;
   const cur = grid.classify(x, z);
   const nav = queue ? undefined : grid.nav;
   let dest = grid.classify(goal.x, goal.z);
@@ -595,6 +653,12 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
   return finalizeStep(grid, state, result, racks, {
     inAisle: cur.kind === "aisle" || dest.kind === "aisle",
     aisleMidZ,
+    nav: Boolean(nav),
+    allPeers,
+    id,
+    ox: x,
+    oz: z,
+    dt,
   });
 }
 

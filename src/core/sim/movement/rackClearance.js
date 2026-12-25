@@ -7,6 +7,9 @@ const RACK_DEPTH = 60 * 0.0254; // 1.524 m (CAD selective pallet shelving depth)
 const HALF_RACK_DEPTH = RACK_DEPTH / 2; // 0.762 m
 const BODY_RADIUS = 0.28; // m
 const TROLLEY_OFFSET = 1.02; // m nominal push distance from picker centre to trolley centre
+const TROLLEY_ARM_REACH = 0.46; // m picker centre to trolley handle bar (pivot hinge)
+const TROLLEY_HANDLE_LEN = TROLLEY_OFFSET - TROLLEY_ARM_REACH; // 0.56 m handle bar to trolley centre
+const TROLLEY_MAX_ARTIC = 0.52; // rad (~30 deg) max articulation between picker heading and trolley heading
 const TROLLEY_HALF_L = 0.60; // m (1.20 m trolley length)
 const TROLLEY_HALF_W = 0.33; // m (0.66 m trolley width)
 const CLEARANCE_MARGIN = 0.015; // m safety buffer against rack faces
@@ -370,11 +373,36 @@ function computeTrolleyPose(x, z, heading, prevTrolley, park, racks, opts = {}) 
   // sideways step (heading across the aisle) therefore never flips the trolley through the picker.
   let side = Math.cos(bearing) >= 0 ? 1 : -1;
   if (opts.bodyInAisle && prevTrolley && !prevTrolley.parked && Math.abs(prevTrolley.x - x) > 0.5) side = Math.sign(prevTrolley.x - x);
+  const YAW_LIMIT = 2.4 * 0.25;
   let tx, tz, th;
   if (opts.bodyInAisle) {
     tx = x + side * L;
     tz = z;
     th = side > 0 ? 0 : Math.PI;
+  } else if (prevTrolley && !prevTrolley.parked) {
+    // Separated pivot centres: the picker holds the handle bar at TROLLEY_ARM_REACH,
+    // and the cart pivots around its own wheel axle as the handle translates and steers.
+    const hx = x + TROLLEY_ARM_REACH * Math.cos(bearing);
+    const hz = z + TROLLEY_ARM_REACH * Math.sin(bearing);
+    const pc = Math.cos(prevTrolley.heading);
+    const ps = Math.sin(prevTrolley.heading);
+    const phx = prevTrolley.x - TROLLEY_HANDLE_LEN * pc;
+    const phz = prevTrolley.z - TROLLEY_HANDLE_LEN * ps;
+    const dhx = hx - phx;
+    const dhz = hz - phz;
+    const stepDist = Math.hypot(dhx, dhz);
+    const vLat = -dhx * ps + dhz * pc;
+    const alignRate = stepDist > 0.01 ? Math.min(0.42, 0.14 + stepDist * 0.65) : 0.28;
+    const diff = wrapAngle(bearing - prevTrolley.heading);
+    const casterSteer = Math.max(-0.22, Math.min(0.22, -vLat * 0.45));
+    const delta = Math.max(-YAW_LIMIT, Math.min(YAW_LIMIT, diff * alignRate + casterSteer * 0.5));
+    th = wrapAngle(prevTrolley.heading + delta);
+    const artic = wrapAngle(th - bearing);
+    if (Math.abs(artic) > TROLLEY_MAX_ARTIC) {
+      th = wrapAngle(bearing + Math.sign(artic) * TROLLEY_MAX_ARTIC);
+    }
+    tx = hx + TROLLEY_HANDLE_LEN * Math.cos(th);
+    tz = hz + TROLLEY_HANDLE_LEN * Math.sin(th);
   } else {
     tx = x + L * Math.cos(bearing);
     tz = z + L * Math.sin(bearing);
@@ -397,7 +425,6 @@ function computeTrolleyPose(x, z, heading, prevTrolley, park, racks, opts = {}) 
   // Previous bar bearing; the bar turns at most YAW_LIMIT per tick about the picker while it articulates round
   // a rack end (the kernel turns a cart body no faster, movement/index.js), so it does not jump back and forth.
   const prevBar = prevTrolley && !prevTrolley.parked ? Math.atan2(prevTrolley.z - z, prevTrolley.x - x) : null;
-  const YAW_LIMIT = 2.4 * 0.25;
   const near = (c) => prevBar === null || Math.abs(wrapAngle(c.a - prevBar)) <= YAW_LIMIT + 1e-9;
   if (near(nominal) && clear(nominal)) return out(nominal.x, nominal.z, nominal.h);
 

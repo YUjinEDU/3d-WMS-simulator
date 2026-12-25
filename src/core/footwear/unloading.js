@@ -47,6 +47,7 @@ export function renderUnload(u,state,table) {
     m["shin"+s].rotation.z-=2*knee;
     m["foot"+s].rotation.z+=knee;
   }
+  if (human.groundFeet) human.groundFeet(0);
   m.spine.rotation.z=-.09-.75*low-.26*insert;
   m.head.rotation.z=.28*(box.y-1.18);
   const rest=pos.clone().addScaledVector(forward,.34);

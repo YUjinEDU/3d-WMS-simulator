@@ -8,7 +8,7 @@ import {
   Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, Vector3,
 } from "three";
 import { renderUnload } from "./unloading";
-import { clearHandling, handheld, maskSlot, renderHandling } from "./handling";
+import { clearHandling, handheld, maskSlot, reachPalm, renderHandling } from "./handling";
 import { pick } from "./inventory";
 import { createHumanPicker } from "./human";
 import { makePickingTrolley } from "./props";
@@ -38,6 +38,8 @@ export const PICKER_MUTED = [
 
 const parcelGeo = new BoxGeometry(0.35, 0.145, 0.27);
 const tmpVec = new Vector3();
+const tmpHandleL = new Vector3();
+const tmpHandleR = new Vector3();
 
 function visibleSlot(stop) {
   let top;
@@ -491,20 +493,37 @@ export default class Picking {
       if (sp.phase === "travel" || sp.phase === "queue_unload" || sp.phase === "to_staging") {
         u.human.group.position.set(0, 0, 0);
         u.parcel.visible = false;
+        const dh = sp.prevHeading !== undefined
+          ? Math.atan2(Math.sin(sp.heading - sp.prevHeading), Math.cos(sp.heading - sp.prevHeading))
+          : 0;
+        const rawTurn = moving ? dh / FIXED_DT : 0;
+        u.smoothTurn = (u.smoothTurn || 0) * 0.72 + rawTurn * 0.28;
         if (sp.isBlocked) {
-          u.human.updatePose({ mode: "idle" });
+          u.human.updatePose({ mode: "idle", blend: 0.28 });
         } else {
-          u.human.updatePose({ mode: "walk", stride: rStride });
+          u.human.updatePose({ mode: "walk", stride: rStride, turnRate: u.smoothTurn, blend: 0.42 });
           if (sp.phase !== "to_staging") u.routeVisual.addTrailPoint(sp.x, sp.z, sp.step);
         }
-        // Pulling (routeStep coupling mode): the picker walks ahead of the trolley, hands behind on the handle.
-        if (simTrolley && simTrolley.mode === "pull" && !simTrolley.parked) {
-          const m = u.human.map;
-          m.spine.rotation.z = -0.12;
-          m.shoulderL.rotation.z = -0.42;
-          m.shoulderR.rotation.z = -0.42;
-          m.forearmL.rotation.z = 0.18;
-          m.forearmR.rotation.z = 0.18;
+        // Couple both hands onto the real trolley push-bar via two-link arm IK so the picker's arms
+        // naturally steer the cart even when picker and cart pivot around separate centres at corners.
+        const holdingCart = !park && !(simTrolley && simTrolley.parked);
+        if (holdingCart) {
+          const pulling = Boolean(simTrolley && simTrolley.mode === "pull");
+          if (pulling) {
+            u.human.map.spine.rotation.z = -0.10;
+            u.human.map.head.rotation.z = 0.05;
+          }
+          u.rig.updateMatrixWorld(true);
+          u.trolley.group.updateMatrixWorld(true);
+          const zL = pulling ? 0.19 : -0.19;
+          const zR = pulling ? -0.19 : 0.19;
+          tmpHandleL.set(-0.59, 1.02, zL).applyMatrix4(u.trolley.group.matrixWorld);
+          tmpHandleR.set(-0.59, 1.02, zR).applyMatrix4(u.trolley.group.matrixWorld);
+          const distH = tmpHandleL.distanceTo(u.rig.position);
+          if (distH < 1.35) {
+            reachPalm(u.human, "L", tmpHandleL);
+            reachPalm(u.human, "R", tmpHandleR);
+          }
         }
       } else if (sp.phase === "transfer") {
         const stop = sp.orderedStops[sp.stopCursor];

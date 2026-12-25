@@ -34,10 +34,14 @@ function boxGap(a, b) {
   const dot = (u, v) => Math.abs(u[0] * v[0] + u[1] * v[1]), side = (u) => [-u[1], u[0]];
   return Math.max(...[ax, side(ax), bx, side(bx)].map((n) => dot(d, n) - TROLLEY_HALF_L * (dot(ax, n) + dot(bx, n)) - TROLLEY_HALF_W * (dot(side(ax), n) + dot(side(bx), n))));
 }
-// Room between two pickers with their trolleys (null: none).
+// Room between two pickers with their trolleys (negative = overlap depth).
 function room(body, cart, other, theirs) {
-  return Math.min(Math.hypot(body.x - other.x, body.z - other.z) - 2 * BODY_RADIUS, toBox(other.x, other.z, cart) - BODY_RADIUS,
-    theirs ? toBox(body.x, body.z, theirs) - BODY_RADIUS : Infinity, theirs ? boxGap(cart, theirs) : Infinity);
+  return Math.min(
+    Math.hypot(body.x - other.x, body.z - other.z) - 2 * BODY_RADIUS,
+    cart ? toBox(other.x, other.z, cart) - BODY_RADIUS : Infinity,
+    theirs ? toBox(body.x, body.z, theirs) - BODY_RADIUS : Infinity,
+    cart && theirs ? boxGap(cart, theirs) : Infinity
+  );
 }
 
 // Place and heading s metres along a curve: lead, quarter circle, straight on.
@@ -159,4 +163,4 @@ class Corners {
   }
 }
 
-module.exports = { Corners };
+module.exports = { Corners, room };

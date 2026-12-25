@@ -285,22 +285,39 @@ export function makePickingTrolley() {
     frameItems.push({ x, y: 0.56, z, sx: 0.032, sy: 0.98, sz: 0.032 });
   }
   // Push-handle at -X end (height 1.02 m, right at picker hand height)
-  frameItems.push({ x: -0.59, y: 1.02, z: 0, sx: 0.034, sy: 0.034, sz: 0.57 });
+  frameItems.push({ x: -0.59, y: 1.02, z: 0, sx: 0.032, sy: 0.032, sz: 0.57 });
   for (const z of [-0.27, 0.27]) {
-    frameItems.push({ x: -0.565, y: 1.02, z, sx: 0.07, sy: 0.032, sz: 0.032 });
+    frameItems.push({ x: -0.565, y: 1.02, z, sx: 0.07, sy: 0.030, sz: 0.030 });
     frameItems.push({ x: -0.54, y: 0.98, z, sx: 0.032, sy: 0.09, sz: 0.032 });
   }
-  // Dedicated materials (never shared with non-instanced Meshes — avoids Three.js r124 shader cache conflict)
-  g.add(instancedBoxes(new MeshLambertMaterial({ color: 0x9aa1a8 }), frameItems));
+  // Caster mounting brackets & side rails
+  for (const x of [-0.46, 0.46]) for (const z of [-0.26, 0.26]) {
+    frameItems.push({ x, y: 0.135, z, sx: 0.055, sy: 0.09, sz: 0.048 });
+  }
+  // Dedicated PBR materials (never shared with non-instanced Meshes — avoids Three.js r124 shader cache conflict)
+  g.add(instancedBoxes(new MeshStandardMaterial({ color: 0xb2bac2, roughness: 0.36, metalness: 0.48 }), frameItems));
+
+  // Rubberized dark grip sleeves on the handle bar & corner rubber bumpers
+  const rubberItems = [
+    { x: -0.59, y: 1.02, z: -0.18, sx: 0.040, sy: 0.040, sz: 0.16 },
+    { x: -0.59, y: 1.02, z: 0.18, sx: 0.040, sy: 0.040, sz: 0.16 },
+  ];
+  for (const x of [-0.56, 0.56]) for (const z of [-0.29, 0.29]) {
+    rubberItems.push({ x, y: 0.20, z, sx: 0.045, sy: 0.042, sz: 0.045 });
+  }
+  g.add(instancedBoxes(new MeshStandardMaterial({ color: 0x22262a, roughness: 0.85, metalness: 0.05 }), rubberItems));
 
   const shelfItems = TROLLEY_SHELF_YS.map((y) => ({ x: 0, y, z: 0, sx: 1.12, sy: 0.024, sz: 0.58 }));
-  g.add(instancedBoxes(new MeshLambertMaterial({ color: 0x4d545b }), shelfItems));
+  g.add(instancedBoxes(new MeshStandardMaterial({ color: 0x454d55, roughness: 0.52, metalness: 0.28 }), shelfItems));
 
   const wheels = [];
+  const hubs = [];
   for (const x of [-0.46, 0.46]) for (const z of [-0.26, 0.26]) {
     wheels.push({ x, y: 0.06, z, sx: 1, sy: 1, sz: 1 });
+    hubs.push({ x, y: 0.06, z, sx: 0.45, sy: 0.45, sz: 1.12 });
   }
-  g.add(instancedBoxes(new MeshLambertMaterial({ color: 0x161616 }), wheels, { geometry: trolleyWheelGeo }));
+  g.add(instancedBoxes(new MeshStandardMaterial({ color: 0x181a1c, roughness: 0.82, metalness: 0.08 }), wheels, { geometry: trolleyWheelGeo }));
+  g.add(instancedBoxes(new MeshStandardMaterial({ color: 0x8e969e, roughness: 0.35, metalness: 0.65 }), hubs, { geometry: trolleyWheelGeo }));
 
   // 4-walled color-coded open-top order tote bins (5 parts x 9 totes = 45 instances in 1 draw call)
   const toteMat = new MeshLambertMaterial({ color: 0xffffff });
