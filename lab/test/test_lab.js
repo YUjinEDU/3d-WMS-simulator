@@ -1,0 +1,211 @@
+"use strict";
+// End to end checks of the lab, about two minutes: node lab/test/test_lab.js [part of a test name]
+// They check properties (repeats exactly, starts from the same state, hides true stock), never KPI values, so an
+// intended engine change does not break them.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawn, spawnSync } = require("node:child_process");
+const home = fs.mkdtempSync(path.join(os.tmpdir(), "warehouse-lab-"));
+process.env.WAREHOUSE_LAB_OUT = path.join(home, "out");
+const { call } = require("../lib/tools");
+const { WmsSession } = require("../lib/wms");
+const { patch } = require("../lib/experiment");
+const lab = path.join(__dirname, ".."), CLI = path.join(lab, "cli.js"), ORDERS = path.join(lab, "samples/orders.csv");
+const ctx = { baseDir: home, jobs: 4 }, use = (name, input) => call(name, input, ctx), file = (name, text) => { fs.writeFileSync(path.join(home, name), text); return name; };
+const refuses = (promise, pattern) => assert.rejects(promise, pattern), trialOf = async (id) => use("history", { trial: id });
+const SHORT = { hours: 0.5, pickers: 3, strategy: "RANDOM" };
+const tests = [], test = (name, run) => tests.push([name, run]);
+
+test("orders: a good file is read, a bad one is refused by line", async () => {
+  const good = await use("check_orders", { orders: { file: ORDERS } });
+  assert.equal(good.ok, true);
+  assert.ok(good.assumptions.length);
+  const bad = await use("check_orders", { orders: { file: file("bad.csv", "\uFEFF주문번호;상품코드;수량\nO1;8N10W9|9;2\nO2;8N10W9|9;x\nO3;NOPE;1\n") } });
+  assert.equal(bad.ok, false);
+  assert.ok(bad.errors.some((e) => e.startsWith("line 3")) && bad.errors.some((e) => e.includes("NOPE")));
+  await refuses(use("run", { trial: { orders: { file: "bad.csv" } }, seeds: [1] }), /line 3/);
+  const mapped = await use("check_orders", { orders: { file: file("own.csv", "order,sku,qty\nO1,AAA,2\nO2,BBB,1\n"), skuMapping: "by-demand" } });
+  assert.deepEqual([mapped.ok, Object.keys(mapped.mapping)], [true, ["AAA", "BBB"]]);
+});
+
+test("run: own orders all accounted for, resumed from disk, repeats exactly", async () => {
+  const input = { trial: { orders: { file: ORDERS }, pickers: 4 }, seeds: [1, 2], variants: [{ name: "five", pickers: 5 }] };
+  const first = await use("run", input), again = await use("run", input);
+  assert.deepEqual([first.ran, again.ran, again.reused], [4, 0, 4]);
+  const id = first.settings[0].trials[0].id, t = await trialOf(id);
+  assert.equal(t.ledgerClosure, 0);
+  assert.equal((await use("replay", { trial: id })).same, true);
+  assert.equal((await use("history", { id: first.id })).sameEngineNow, true);
+  const page = fs.readFileSync((await use("report", { id: first.id })).page, "utf8");
+  assert.ok(page.includes(first.id) && !/<script/i.test(page));
+});
+
+test("movement and PDA: preserve both rules through replay and browser export", async () => {
+  const rules = { moveRule: "autonomous-styles", scanRule: "physical" };
+  const run = await use("run", { trial: { ...SHORT, rules }, seeds: [17] });
+  const trial = run.settings[0].trials[0].id;
+  assert.equal((await trialOf(trial)).ledgerClosure, 0);
+  const replay = await use("replay", { trial });
+  assert.equal(replay.same, true);
+  const saved = JSON.parse(fs.readFileSync(replay.browserFile, "utf8"));
+  for (const key of Object.keys(rules)) assert.equal(saved.initial.settings[key], rules[key]);
+});
+
+test("run: an interrupted study continues from what is saved", async () => {
+  const stop = new AbortController(), input = { trial: SHORT, seeds: [1, 2, 3, 4] };
+  await refuses(call("run", input, { ...ctx, jobs: 1, signal: stop.signal, onProgress: (done) => { if (done === 2) stop.abort(); } }), /cancelled/);
+  const rest = await use("run", input);
+  assert.deepEqual([rest.reused, rest.ran], [2, 2]);
+});
+
+test("inputs: study 1 test seeds, hidden effects and unknown fields are refused", async () => {
+  await refuses(use("run", { seeds: [15001] }), /15000/);
+  await refuses(use("run", { seeds: [5001] }), /reserved/);
+  await refuses(use("run", { trial: { orders: { from: 3000 } }, seeds: [1] }), /waves 0 to 2999/); // later days belong to study 1
+  assert.equal((await use("run", { trial: { ...SHORT, orders: { from: 2995, count: 20 } }, seeds: [1] })).orders.summary.waves, 5);
+  await refuses(use("run", { trial: { pickerz: 3 } }), /unknown/);
+  await refuses(use("run", { trial: { parameters: { searchTime: 99 } } }), /must be from/);
+  await refuses(use("history", { trial: "../../package" }), /not a result id/);
+});
+
+test("policy: decides from restricted input; clocks, luck and bad answers are refused", async () => {
+  const policy = (body) => file("p.js", `module.exports = { name: "p", observation: "L1", choose({ candidates, observation, now }) { ${body} } };`);
+  assert.equal((await use("check_policy", { file: path.join(lab, "samples/avoid_busy_aisles.js") })).status, "ok");
+  const seen = await use("check_policy", { file: policy('if (/qty|onhand|stock|blocked|phase|actual/i.test(JSON.stringify([candidates, observation])) || observation.peers.some((p) => "x" in p)) throw Error("LEAK"); return candidates.length - 1;') });
+  assert.ok(seen.decisions > 0 && seen.notShortest > 0);
+  for (const body of ["return Math.random() < 2 ? 0 : 0;", "return Date.now() ? 0 : 0;", "return require('fs') ? 0 : 0;", "return 99;", "for (;;);"]) await refuses(use("check_policy", { file: policy(body) }), /./, body);
+});
+
+test("benchmark: the reference scores itself 100", async () => {
+  const r = await use("benchmark", { cases: ["timed-orders"], entry: { name: "same", policy: "frozen-shortest" } });
+  assert.equal(r.score, 100);
+});
+
+test("futures: every branch starts from the recorded state and only then differs", async () => {
+  const run = await use("run", { trial: SHORT, seeds: [1] }), trial = run.settings[0].trials[0].id;
+  const r = await use("futures", { trial, atMin: 20, minutes: 20, futures: [{ name: "one more", commands: [{ type: "pickers", value: 4 }] }], luck: [7, 8] });
+  assert.ok(r.sharedState);
+  const ends = await Promise.all(r.settings.flatMap((s) => s.trials.map(async (t) => trialOf(t.id))));
+  assert.equal(new Set(ends.map((t) => t.fork.state)).size, 1);
+  assert.equal(new Set(ends.map((t) => t.state)).size, 4);
+  await use("futures", { trial, minutes: 10, futures: [{ name: "two packers", commands: [{ type: "packers", value: 2 }] }] }); // from the end: held against the saved run
+  const { browserFile } = await use("replay", { trial });
+  for (const at of [{}, { atMin: 15 }]) assert.ok((await use("futures", { browserFile, ...at, minutes: 5, futures: [{ name: "same" }] })).sharedState);
+  const plain = await use("run", { trial: { ...SHORT, hours: 40 / 60 }, seeds: [1] }), on = await use("futures", { trial, atMin: 20, minutes: 20, futures: [{ name: "same", commands: [] }] });
+  assert.deepEqual((await trialOf(on.settings[0].trials[0].id)).checkpoint, (await trialOf(plain.settings[0].trials[0].id)).checkpoint, "an untouched future is the run itself");
+});
+
+test("explain and capacity: evidence comes from the trial", async () => {
+  const run = await use("run", { trial: { ...SHORT, pickers: 6 }, seeds: [1] }), e = await use("explain", { trial: run.settings[0].trials[0].id });
+  assert.ok(JSON.stringify(e).includes("P1"));
+  const c = await use("capacity", { trial: { strategy: "RANDOM", pickers: 3, hours: 1.5 }, linesPerHour: [60, 900], seeds: [1] });
+  assert.ok(/900/.test(JSON.stringify(c)));
+});
+
+test("optimize: search and judging use different seeds, assumptions are not decisions", async () => {
+  const base = { trial: { strategy: "RANDOM", hours: 0.5 }, objectives: ["linesPerPickerHour", "waitPct"], space: { pickers: [2, 4] }, budget: 2, trainSeeds: [1], heldOutSeeds: [101], stress: [] };
+  assert.ok(JSON.stringify(await use("optimize", base)).includes("101"));
+  await refuses(use("optimize", { ...base, heldOutSeeds: [1] }), /training seed/);
+  await refuses(use("optimize", { ...base, space: { "parameters.searchTime": [3, 5] } }), /assumption/);
+});
+
+test("layout: the CAD plan is unchanged, edits survive export, impossible plans are refused", async () => {
+  const state = async (layout) => { const r = await use("run", { trial: { ...SHORT, ...(layout && { layout }) }, seeds: [1] }); return (await trialOf(r.settings[0].trials[0].id)).state; };
+  assert.equal(await state({}), await state(null));
+  const made = await use("layout", { layout: { northAisles: 7, swaps: [["H-10-22", "A-14-11"]] }, strategy: "RANDOM", seeds: [1] });
+  assert.equal(made.supported, true, JSON.stringify(made.problems));
+  assert.equal(await state({ northAisles: 7, slotting: made.files.slotting }), await state({ northAisles: 7, swaps: [["H-10-22", "A-14-11"]] }));
+  for (const [layout, why] of [[{ aisleWidthM: 3 }, /not supported/], [{ eastBays: 2 }, /whole number/], [{ swaps: "all" }, /must be a list/]]) await refuses(use("layout", { layout }), why);
+  const wrong = await use("layout", { layout: { swaps: [["H-10-22", "NOPE"]] } });
+  assert.ok(!wrong.supported && /does not exist/.test(wrong.reason));
+});
+
+test("affinity: learns on earlier waves, tests on later ones", async () => {
+  const r = await use("affinity", { trial: { pickers: 3 }, seeds: [1], top: 10 });
+  assert.equal(r.settings.length, 3);
+  assert.ok(r.files.every((f) => fs.existsSync(f)));
+});
+
+test("wms: orders in, only recorded facts out, safe to resend, continues after a restart", async () => {
+  const say = (id, type, data) => ({ id, type, data }), orders = [say("1", "order.create", { orderId: "A1", lines: [{ sku: "8N10W9|9", qty: 2 }] }), say("2", "wave.release", { waveId: "W1", orderIds: ["A1"] }), say("3", "time.advance", { seconds: 900 })];
+  const config = { pickers: 2, strategy: "RANDOM" }, first = await use("wms", { session: "s", config, messages: orders });
+  assert.ok(first.answers.every((a) => a.ok), JSON.stringify(first));
+  const more = await use("wms", { session: "s", messages: [orders[2], say("3", "time.advance", { seconds: 1 }), say("4", "nope", {}), say("5", "order.get", { orderId: "A1" }), say("6", "stock.get", { sku: "8N10W9|9" })], saveTrial: true });
+  assert.deepEqual(more.answers.map((a) => a.ok), [true, false, false, true, true]);
+  assert.deepEqual([more.answers[0], more.time], [first.answers[2], 900], "a repeated message has no second effect");
+  // The same saved messages in a new process give the same answers.
+  const input = file("wms.json", JSON.stringify({ session: "s", messages: [say("5", "order.get", { orderId: "A1" }), say("7", "time.advance", { seconds: 60 })] }));
+  const later = JSON.parse(spawnSync(process.execPath, [CLI, "wms", path.join(home, input)], { encoding: "utf8" }).stdout);
+  assert.deepEqual([later.answers[0], later.time], [more.answers[3], 960]);
+  assert.equal((await use("replay", { trial: more.trial })).same, true);
+  assert.ok(await use("explain", { trial: more.trial }));
+  // Recorded stock stays recorded when the true stock is changed behind the WMS's back.
+  const session = new WmsSession(config), ask = (id) => JSON.stringify(session.handle(say(id, "stock.get", { sku: "8N10W9|9" })).data), before = ask("a");
+  for (const c of session.world.sim.trueInventory.sku.get("8N10W9|9").face) c.qty = 0;
+  assert.equal(ask("b"), before);
+});
+
+test("observed: finds a known value again on shifts it was not fitted on", async () => {
+  const trial = { hours: 2, pickers: 4, strategy: "RANDOM" }, run = await use("run", { trial: patch(trial, { parameters: { interruptionProb: 0.18 } }), seeds: [31, 32, 33, 34, 35, 36] });
+  const log = await use("export_log", { trials: run.settings[0].trials.map((t) => t.id) });
+  const r = await use("observed", { file: log.file, trial: { strategy: "RANDOM" }, parameter: "interruptionProb", values: [0.05, 0.095, 0.18], seeds: [1, 2] });
+  assert.deepEqual(r.testedOn, ["S5", "S6"]);
+  assert.ok(r.fitted === 0.18 && r.equallyGood[0] > 0.05, JSON.stringify([r.fitted, r.equallyGood, r.curve]));
+  assert.ok(r.holdout.distanceFittedSec < r.holdout.distanceDefaultSec);
+  await refuses(use("observed", { file: file("log.csv", "time_s,worker,order_id\n1,a,b\n") }), /no sku column/);
+});
+
+test("mcp: both protocol eras, errors, progress, cancelling", async () => {
+  const child = spawn(process.execPath, [CLI, "mcp"], { cwd: home, stdio: ["pipe", "pipe", "ignore"] }), got = [], waiting = [];
+  require("node:readline").createInterface({ input: child.stdout }).on("line", (l) => { got.push(JSON.parse(l)); waiting.splice(0).forEach((f) => f()); });
+  const until = async (f) => { for (;;) { const m = got.find(f); if (m) return m; await new Promise((r) => waiting.push(r)); } };
+  const K = "io.modelcontextprotocol/", _meta = { [K + "protocolVersion"]: "2026-07-28", [K + "clientCapabilities"]: {} };
+  const send = (m) => child.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...m }) + "\n"), ask = (id, method, params) => { send({ id, method, params }); return until((m) => m.id === id); };
+  assert.deepEqual((await ask("d", "server/discover", { _meta })).result.supportedVersions, ["2026-07-28"]);
+  assert.equal((await ask("v", "tools/list", { _meta: { ..._meta, [K + "protocolVersion"]: "1900-01-01" } })).error.code, -32022);
+  const list = (await ask("l", "tools/list", { _meta })).result;
+  assert.ok(list.resultType === "complete" && list.tools.every((t) => t.inputSchema.type === "object"));
+  const ran = (await ask("r", "tools/call", { name: "run", arguments: { trial: SHORT, seeds: [21] }, _meta: { ..._meta, progressToken: "p" } })).result;
+  assert.equal(JSON.parse(ran.content[0].text).ran, 1);
+  assert.ok(got.some((m) => m.method === "notifications/progress" && m.params.progressToken === "p"));
+  send({ id: "c", method: "tools/call", params: { name: "run", arguments: { trial: { hours: 8 }, seeds: [22, 23] }, _meta } });
+  send({ method: "notifications/cancelled", params: { requestId: "c" } });
+  assert.equal((await ask(1, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } })).result.protocolVersion, "2025-06-18");
+  send({ method: "notifications/initialized" });
+  assert.deepEqual((await ask(2, "ping")).result, {});
+  const outside = await ask("outside", "tools/call", {name: "check_orders", arguments: {orders: {file: "../outside.csv"}}});
+  assert.equal(outside.result.isError, true);
+  assert.match(outside.result.content[0].text, /inside the server working directory/);
+  assert.equal((await ask(3, "tools/call", { name: "run", arguments: { nope: 1 } })).result.isError, true);
+  assert.equal((await ask(4, "tools/call", { name: "nope" })).error.code, -32602);
+  assert.equal((await ask(5, "resources/list")).error.code, -32601);
+  child.stdin.write("{broken\n");
+  assert.equal((await until((m) => m.id === null)).error.code, -32700);
+  assert.ok(!got.some((m) => m.id === "c"), "a cancelled call is not answered");
+  const gone = new Promise((r) => child.on("exit", r));
+  child.stdin.end();
+  assert.equal(await gone, 0);
+});
+
+test("python and the command line reach the same tools", async () => {
+  const script = file("t.py", `import sys\nsys.path.insert(0, sys.argv[1])\nfrom warehouse_lab import Lab, LabError\nlab = Lab()\nassert lab.run(trial={"hours": 0.5, "pickers": 3, "strategy": "RANDOM"}, seeds=[1], name="한글")["settings"]\nassert lab.schema("run")["type"] == "object"\ntry:\n    lab.run(nope=1)\n    sys.exit("not refused")\nexcept LabError as e:\n    assert "nope" in str(e)\n`);
+  const python = ["python", "python3"].find((p) => spawnSync(p, ["--version"]).status === 0);
+  assert.ok(python, "Python is needed for this test");
+  const done = spawnSync(python, [script, path.join(lab, "python")], { cwd: home, encoding: "utf8", env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
+  assert.equal(done.status, 0, done.stderr);
+  const pipe = spawnSync(process.execPath, [CLI, "wms-connect", "line"], { cwd: home, encoding: "utf8", input: '{"id":"1","type":"time.advance","data":{"seconds":5}}\nbroken\n' });
+  assert.deepEqual(pipe.stdout.trim().split("\n").map((l) => JSON.parse(l).ok), [true, false]);
+});
+
+(async () => {
+  let failed = 0;
+  for (const [name, run] of tests.filter(([n]) => n.includes(process.argv[2] ?? ""))) {
+    const t = Date.now();
+    try { await run(); console.log(`ok    ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`); }
+    catch (e) { failed++; console.log(`FAIL  ${name}\n${e.stack}`); }
+  }
+  fs.rmSync(home, { recursive: true, force: true });
+  process.exitCode = failed ? 1 : 0;
+})();

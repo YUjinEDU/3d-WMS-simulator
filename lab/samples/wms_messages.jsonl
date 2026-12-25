@@ -1,0 +1,5 @@
+{"id":"1","type":"order.create","data":{"orderId":"SO-1","lines":[{"sku":"8N10W9|9","qty":2},{"sku":"TNAHD4|10","qty":1}]}}
+{"id":"2","type":"wave.release","data":{"waveId":"W-1","orderIds":["SO-1"]}}
+{"id":"3","type":"time.advance","data":{"seconds":600}}
+{"id":"4","type":"order.get","data":{"orderId":"SO-1"}}
+{"id":"5","type":"stock.get","data":{"sku":"8N10W9|9"}}

@@ -1,0 +1,147 @@
+# Warehouse lab
+
+Ask "what if" about a picking warehouse, on your own computer: run your orders, compare settings, see why pickers
+waited, and keep every result so it can be repeated. It drives the simulator in this repository; nothing is sent
+anywhere.
+
+Not a programmer? Give an AI agent a sentence from the recipes: [English](recipes/en.md) · [한국어](recipes/ko.md).
+
+## Start
+
+Tested with Node 26 and Python 3.14. No install step. Run from the repository folder.
+
+```bash
+node lab/cli.js                                 # list of tools
+node lab/cli.js run lab/samples/study.json      # synthetic orders: 4 pickers, 5 pickers, another packing rule
+node lab/cli.js report                          # a page listing all saved results
+node lab/cli.js run --help                      # everything the run tool accepts
+```
+
+Input is a JSON file, `-` for standard input, or JSON text. Prefer a file: Windows PowerShell changes quotes in
+JSON text. Files named inside a JSON file are looked up beside that file.
+
+| Question | Tool |
+|---|---|
+| Is my order file readable, and how will it be understood? | `check_orders` |
+| What happens with these settings, and compared with others? | `run`, `history`, `report`, `replay` |
+| Why did pickers wait, who held up whom, was the work even? | `explain` |
+| How many order lines per hour can this crew take? | `capacity` |
+| It is 10:30. What if two more pickers start now? | `futures` |
+| Which staffing and rules are the best trade-off within my limits? | `optimize` |
+| Does my own route rule help? | `check_policy`, `benchmark` |
+| What if there were fewer aisles, or these SKUs swapped places? | `layout` |
+| Which SKUs are ordered together, and does moving them help? | `affinity` |
+| Can my WMS drive the simulated floor? | `wms`, `wms-connect` |
+| Does the model's pace match my pick log? | `observed`, `export_log` |
+| What can be changed at all? | `describe` |
+
+## Your orders
+
+A CSV with an order number and a SKU; quantity, time, wave and size are optional. English and Korean headers are
+recognised, others through `orders.columns`. `check_orders` lists errors by line and every assumption.
+
+SKUs must exist in this warehouse's racks. If yours do not, `"skuMapping": "by-demand"` lets your best seller stand
+where this warehouse's best seller stands, and so on down the list; the answer then says something about your order
+pattern, not about your slotting. `samples/orders.csv` is synthetic (made by `samples/make_orders.js`).
+
+## From Python
+
+```python
+from warehouse_lab import Lab           # lab/python/warehouse_lab.py, standard library only
+answer = Lab().run(trial={"pickers": 4}, variants=[{"name": "five", "pickers": 5}])
+```
+
+Complete example: `python lab/python/example.py`. Every tool is a method with the same input.
+
+## From an AI agent (MCP)
+
+`node lab/cli.js mcp` is a local MCP server with the same tools. For Claude Code, in the repository folder:
+
+```bash
+claude mcp add warehouse-lab -- node lab/cli.js mcp
+```
+
+Other clients: command `node`, arguments `["<repository>/lab/cli.js", "mcp"]`. File paths in requests are relative to
+the folder the server starts in. MCP input files must stay inside that folder, including symlink targets.
+Use a trusted working directory and review any JavaScript policy you allow the client to run.
+The server implements the 2026-07-28 protocol path and the older `initialize` handshakes, tools only.
+
+## Your own route rule
+
+Copy `samples/avoid_busy_aisles.js` and change `choose()`. At dispatch it gets the possible routes and the plans already
+issued to others, and returns the index of one route. It cannot see stock, true positions or who is in an aisle, and has
+no clock or uncontrolled random numbers. That keeps a comparison fair; **it is not a security sandbox**, so run only
+files you trust.
+
+`benchmark` compares it with the shortest route on fixed cases and seeds (`benchmarks/v1.json`; 100 = reference). Changing
+a case means a new version file. If a run gets stuck, that case has no score.
+
+```json
+{ "entry": { "name": "my rule", "policy": { "file": "my_rule.js" } } }
+```
+
+## An outside WMS
+
+`node lab/cli.js wms` prints the protocol (`warehouse-lab-wms/1`). A message has an `id`, a `type` and `data`:
+
+```bash
+node lab/cli.js wms-connect demo < lab/samples/wms_messages.jsonl
+```
+
+One line in, one answer out, until the program closes the input. In PowerShell use
+`Get-Content lab/samples/wms_messages.jsonl | node lab/cli.js wms-connect demo`. The session is saved under its name and
+continues next time. Simulated time moves only with `time.advance`. Sending a message again with the same `id` returns
+the first answer and changes nothing.
+
+The WMS sees what a real one would: confirmations, order states, recorded stock. Recorded facts can disagree, as on a
+real floor: a picker who takes a pair without scanning leaves a recorded short, and packing later counts one pair more.
+True stock and positions are never sent.
+
+## What is kept
+
+Everything is under `lab/out/` (or the folder in `WAREHOUSE_LAB_OUT`); delete it to start over.
+
+- `results/` one answer each: input, output, the trials used, hashes of the engine, data and lab.
+- `trials/` one simulated shift each, named by the hash of its settings and code. The same question is not computed
+  twice, and an interrupted study continues where it stopped.
+- `inputs/` your order, slotting and policy files, by content. **They stay readable there**: mind what you share.
+
+A trial made before an engine change stays readable, but `replay` and `futures` refuse it: it can no longer be rebuilt.
+
+At most 5 simulator processes run at once (`--jobs`, normally 3). Do not run several lab commands side by side on a
+shared computer.
+
+## How far to trust it
+
+- **Compare settings; do not read off absolute numbers.** Layout and order pattern come from one public footwear dataset.
+  Stock, people's pace and handling times are model values, not measurements of your site.
+- Three seeds show a direction. "Better on 2 of 3 seeds" is not a result. `optimize` judges its choices on seeds and
+  disturbances the search did not see.
+- One order line is one pair. There are at most 8 pickers, 8 packers and 2 reach trucks.
+- **Layout.** Can change: aisle rows (north 2 to 14, south 1 to 7), rack bays (west 2 to 10, east 5 to 10), reserve levels (1 or 2),
+  and what stands where. Cannot change: aisle width, cross aisles, I/O, dock doors, obstacles; the engine assumes them, so
+  the tool refuses. With 2 to 4 east bays pickers got stuck in both test shifts, so 5 is the lowest offered; the cause
+  was not investigated. `layout` runs two test shifts with 6 pickers
+  before it says "supported"; that is not proof for every load.
+- **Slotting.** `affinity` does not count the work of moving stock.
+- **Capacity** is the range between the last rate that keeps up and the first that does not, in this model.
+- **Futures** replay the run from its start and check that every branch begins in the same state. They cannot start from
+  the live state of a real warehouse.
+- **Fitting.** `observed` compares the time between picks. Only search time and interruptions (how often, how long) can be
+  fitted, since other times barely change that pace in this engine. It has been tested by finding known values again in
+  *simulated* logs: interruptions were found; search time was not, and the tool said to keep the default.
+  It took six 2-hour shifts of 4 pickers; four 1-hour shifts of 3 pickers were too few.
+  No real pick log has been used yet.
+- `touchTimeMid` changes no picking time: every pick shelf is below or above waist height.
+- **WMS.** Local lines of JSON, not a network service, and not a connector for a named WMS product.
+- The browser can open a trial only if it uses no own orders, layout, parameters or policy; `replay` writes that file.
+- Seeds 5001 to 5200 and above 15000 are refused: they belong to this repository's own study.
+
+## Files
+
+`cli.js` entry point · `mcp.js` MCP server · `tools/` the tools · `lib/spec.js` turns a question into a frozen job ·
+`lib/engine.js` the only file that runs the simulator · `lib/store.js` what is kept · `python/` · `samples/` ·
+`benchmarks/` · `test/`
+
+Tests, about a minute: `node lab/test/test_lab.js`. A new tool is one object in `tools/`; the command line, Python and MCP
+pick it up from there.

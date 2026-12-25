@@ -1,5 +1,7 @@
 # Roadmap
 
+The [local research tools](../lab/README.md) implement the first usable scope of phases 17–28. Start with [Korean examples](../lab/recipes/ko.md) or the [four-condition picking example](../lab/samples/picking.json). See the lab guide for limits on layouts, calibration and external WMS integration.
+
 [Current plan for phases 10–32 (한국어)](plan-ko.md) covers picker movement, open-source research tools and PDA-controlled handling.
 
 Goal: a simulation that can serve as the base for research whose topic is not yet chosen. Every object

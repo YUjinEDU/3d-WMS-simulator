@@ -1,0 +1,119 @@
+"use strict";
+// The trial: one simulated shift, fully described. Everything the lab does (futures, benchmarks, tuning, fitting,
+// layouts, external WMS sessions) is a set of these. freeze() turns what a person writes into a job that holds
+// the content of every input file, so the same job always means the same run.
+const fs = require("node:fs");
+const path = require("node:path");
+const { createHash } = require("node:crypto");
+const { PARAMETER_SPECS } = require("../../src/core/sim/parameters");
+const { settings, live } = require("../../src/core/session/scenario");
+const { normalizeLayout } = require("./layout");
+const { BUILT_IN } = require("./policy");
+const { check } = require("./schema");
+
+const FORMAT = "warehouse-lab-trial/1";
+const TICKS_PER_MIN = 240, MAX_HOURS = 24;
+// In the engine's table but read by no simulation code: setting them would silently change nothing.
+const NOT_USED = new Set(["shortHandlingDelay", "radioResponseDelay", "narrowAisleAdjustFactor", "putawayCycleTime", "packStationsCount"]);
+const PARAMETERS = Object.freeze(Object.fromEntries(PARAMETER_SPECS
+  .filter((s) => s.role !== "benchmark" && !NOT_USED.has(s.key) && !Object.hasOwn(live, s.key))
+  .map((s) => [s.key, { default: s.value, min: s.range[0], max: s.range[1], unit: s.unit, label: s.label, evidence: s.grade }])));
+const RULES = Object.freeze(Object.keys(live).filter((k) => k !== "autoRelease"));
+
+const whole = (minimum, maximum, description) => ({ type: "integer", minimum, maximum, description });
+const TRIAL_SCHEMA = {
+  type: "object", additionalProperties: false, description: "One simulated shift. Everything has a default; {} runs the public dataset for one hour.",
+  properties: {
+    name: { type: "string", maxLength: 80, description: "Your label for this setting" },
+    orders: { type: "object", additionalProperties: false, description: "Leave out for the public dataset's waves; give file for your own CSV", properties: {
+      file: { type: "string", description: "CSV with an order and a sku column; quantity, time, wave and size are optional" },
+      columns: { type: "object", description: 'Your header names, e.g. {"order": "Order No"}' },
+      skuMapping: { enum: ["strict", "by-demand"], description: "strict: SKUs must exist in the racks. by-demand: your SKUs take the place of warehouse SKUs of equal demand rank" },
+      linesPerWave: whole(1, 500, "Close a wave at this many lines (24)"), waveWindowMin: { type: "number", minimum: 0, maximum: 1440, description: "or this long after its first order (30)" },
+      from: whole(0, 1e6, "First wave to use (0)"), count: whole(1, 1e6, "How many waves to use (all)") } },
+    release: { type: "object", additionalProperties: false, description: "asap: next wave whenever a picker is free. recorded: at your file's times. rate: evenly at linesPerHour", properties: {
+      mode: { enum: ["asap", "recorded", "rate"] }, linesPerHour: { type: "number", minimum: 1, maximum: 5000 } } },
+    strategy: { enum: ["RANDOM", "CLASS-BASED", "DEDICATED", "HYBRID"], description: "Slotting of the public dataset (CLASS-BASED)" },
+    pickers: whole(1, 8, "Pickers (6)"), packers: whole(1, 8, "Packing stations with a packer (4)"), forklifts: whole(1, 2, "Reach trucks (2)"),
+    rules: { type: "object", description: "Named work rules and settings: " + RULES.join(", ") },
+    parameters: { type: "object", description: "Model parameters, within their evidence range. See the describe tool" },
+    policy: { type: ["string", "object"], description: 'Route decision at dispatch: a built-in name or {"file": "my-policy.js"}' },
+    layout: { type: "object", description: "Rack rows, bays and slotting edits. See the layout tool" },
+    seed: whole(0, 15000, "Random seed (1)"), stockSeed: whole(0, 15000, "Seed of the starting stock (follows seed)"),
+    hours: { type: "number", minimum: 0.1, maximum: MAX_HOURS, description: "Longest simulated time (1; with your own orders 8)" },
+    warmupMin: { type: "number", minimum: 0, maximum: 600, description: "Leave the first minutes out of the metrics (0)" },
+    stopWhenDone: { type: "boolean", description: "End once every order is packed (true with your own orders)" },
+    commands: { type: "array", maxItems: 5000, description: "Changes during the shift", items: { type: "object", additionalProperties: false, required: ["atMin", "type"], properties: {
+      atMin: { type: "number", minimum: 0, maximum: MAX_HOURS * 60 }, type: { enum: ["pickers", "packers", "settings", "disrupt", "release"] }, value: {} } } },
+  },
+};
+
+// Study 1 keeps these for its confirmatory run (CLAUDE.md, scripts/research/study1_registry.js).
+function checkSeed(name, s) {
+  if ((s >= 5001 && s <= 5200) || s >= 15001) throw Error(`${name} ${s} is reserved for study 1's untouched test set; use a seed below 5001`);
+  return s;
+}
+const sha = (text) => createHash("sha256").update(text).digest("hex");
+const readText = (file, baseDir) => {
+  const full = path.resolve(baseDir, file);
+  if (!fs.existsSync(full)) throw Error(`file not found: ${full}`);
+  return fs.readFileSync(full, "utf8").replace(/\r\n/g, "\n");
+};
+
+// A disturbance is written in minutes: {kind, target, amount, minutes}. The engine wants start and end ticks.
+function engineCommand({ atMin, type, value }) {
+  const tick = Math.round(atMin * TICKS_PER_MIN);
+  if (type === "settings") { settings(value); return { tick, type, value }; }
+  if (type !== "disrupt") return value === undefined ? { tick, type } : { tick, type, value };
+  const { minutes, ...rest } = value || {};
+  const spec = { ...rest, start: tick };
+  if (rest.kind !== "burst") {
+    if (!(minutes > 0)) throw Error("disrupt needs minutes: how long it lasts");
+    spec.end = tick + Math.round(minutes * TICKS_PER_MIN);
+  }
+  return { tick, type, value: spec };
+}
+
+/** Returns { job, inputs }: job is plain data naming inputs by hash; inputs is { hash: text }. */
+function freeze(spec, baseDir = process.cwd()) {
+  check(TRIAL_SCHEMA, spec, "trial");
+  const inputs = {};
+  const keep = (text) => { const h = sha(text); inputs[h] = text; return h; };
+  const own = spec.orders?.file !== undefined, { file, ...orderOptions } = spec.orders || {};
+  if (!own && Object.keys(orderOptions).some((k) => k !== "count" && k !== "from")) throw Error("orders: columns, skuMapping, linesPerWave and waveWindowMin need a file");
+  const release = { mode: "asap", ...spec.release };
+  if (release.mode === "recorded" && !own) throw Error('release "recorded" needs your own orders with a time column');
+  if ((release.mode === "rate") !== (release.linesPerHour !== undefined)) throw Error('release "rate" needs linesPerHour, and only "rate" takes it');
+  const parameters = {};
+  for (const [k, v] of Object.entries(spec.parameters || {})) {
+    const p = PARAMETERS[k];
+    if (!p) throw Error(NOT_USED.has(k) ? `parameter ${k} is listed by the engine but read by no simulation code, so changing it would do nothing` :
+      RULES.includes(k) ? `${k} belongs under rules` : `unknown parameter ${k}`);
+    if (typeof v !== "number" || !(v >= p.min && v <= p.max)) throw Error(`parameter ${k} must be from ${p.min} to ${p.max} ${p.unit}`);
+    parameters[k] = v;
+  }
+  const rules = settings(spec.rules || {});
+  delete rules.phantomInitialRate;
+  if ("autoRelease" in rules) throw Error("autoRelease is set by release.mode");
+  let policy = spec.policy ?? "shipped";
+  if (typeof policy === "object") {
+    if (typeof policy.file !== "string" || Object.keys(policy).length !== 1) throw Error('policy takes a name or {"file": "my-policy.js"}');
+    policy = { source: keep(readText(policy.file, baseDir)), file: path.basename(policy.file) };
+  } else if (!Object.hasOwn(BUILT_IN, policy)) throw Error(`policy "${policy}" is unknown. Built in: ${Object.keys(BUILT_IN).join(", ")}; or {"file": "my-policy.js"}`);
+  let layout = null;
+  if (spec.layout) {
+    layout = { ...spec.layout };
+    if (layout.slotting) layout.slotting = keep(readText(layout.slotting, baseDir));
+    normalizeLayout(layout);
+  }
+  const hours = spec.hours ?? (own ? 8 : 1), seed = checkSeed("seed", spec.seed ?? 1), warmupMin = spec.warmupMin ?? 0;
+  if (warmupMin >= hours * 60) throw Error("warmupMin must be shorter than the run");
+  const commands = (spec.commands || []).map(engineCommand).sort((a, b) => a.tick - b.tick), endTick = Math.round(hours * 60 * TICKS_PER_MIN);
+  if (commands.some((c) => c.tick >= endTick)) throw Error("a command lies after the end of the run");
+  return { inputs, job: {
+    format: FORMAT, orders: own ? { source: "csv", file: keep(readText(file, baseDir)), ...orderOptions } : { source: "dataset", ...orderOptions },
+    release, strategy: spec.strategy ?? "CLASS-BASED", pickers: spec.pickers ?? 6, packers: spec.packers ?? 4, forklifts: spec.forklifts ?? 2,
+    rules, parameters, policy, layout, seed, stockSeed: checkSeed("stockSeed", spec.stockSeed ?? seed), endTick, warmupTick: Math.round(warmupMin * TICKS_PER_MIN),
+    stopWhenDone: spec.stopWhenDone ?? own, commands, fork: null } };
+}
+module.exports = { freeze, engineCommand, checkSeed, readText, sha, TRIAL_SCHEMA, PARAMETERS, NOT_USED, RULES, FORMAT, TICKS_PER_MIN };

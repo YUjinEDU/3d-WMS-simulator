@@ -1,0 +1,19 @@
+{
+  "format": "warehouse-lab-benchmark/1",
+  "name": "footwear dispatch",
+  "version": "1.0.0",
+  "about": "Reference: shortest route, frozen plans (study arm F0). Seeds are fixed. Change a case only under a new version file.",
+  "alsoReport": ["linesPerPickerHour", "orderLeadP90Min", "waitPct", "shortPct", "ordersShipped"],
+  "cases": [
+    { "id": "steady", "question": "Six pickers on the public orders", "primary": "linesPerPickerHour", "seeds": [201, 202, 203],
+      "trial": { "strategy": "RANDOM", "pickers": 6, "policy": "frozen-shortest", "hours": 2, "warmupMin": 20 } },
+    { "id": "crowded", "question": "Eight pickers in the same aisles", "primary": "linesPerPickerHour", "seeds": [204, 205, 206],
+      "trial": { "strategy": "RANDOM", "pickers": 8, "policy": "frozen-shortest", "hours": 2, "warmupMin": 20 } },
+    { "id": "timed-orders", "question": "Small orders arriving over 70 minutes", "primary": "orderLeadP90Min", "seeds": [207, 208, 209],
+      "trial": { "orders": { "file": "../samples/orders.csv" }, "release": { "mode": "recorded" }, "pickers": 4, "policy": "frozen-shortest", "hours": 4 } },
+    { "id": "disturbed", "question": "An aisle closes, then confirmations arrive late", "primary": "linesPerPickerHour", "seeds": [210, 211, 212],
+      "trial": { "strategy": "RANDOM", "pickers": 6, "policy": "frozen-shortest", "hours": 2, "warmupMin": 20, "commands": [
+        { "atMin": 30, "type": "disrupt", "value": { "kind": "aisle", "target": "L:12", "minutes": 20 } },
+        { "atMin": 60, "type": "disrupt", "value": { "kind": "lag", "amount": 120, "minutes": 30 } } ] } }
+  ]
+}

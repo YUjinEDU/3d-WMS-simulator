@@ -1,0 +1,15 @@
+{
+  "name": "Picker movement and PDA",
+  "trial": {
+    "strategy": "RANDOM",
+    "hours": 0.5,
+    "pickers": 6,
+    "rules": { "moveRule": "original", "scanRule": "original" }
+  },
+  "variants": [
+    { "name": "movement only", "rules": { "moveRule": "autonomous", "scanRule": "original" } },
+    { "name": "PDA only", "rules": { "moveRule": "original", "scanRule": "physical" } },
+    { "name": "both", "rules": { "moveRule": "autonomous", "scanRule": "physical" } }
+  ],
+  "seeds": [17]
+}

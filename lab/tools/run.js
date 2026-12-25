@@ -1,0 +1,71 @@
+"use strict";
+// P17 and P18: check your orders, run trials, look back at them, prove that a saved one still repeats.
+const { freeze, TRIAL_SCHEMA, PARAMETERS, NOT_USED, RULES } = require("../lib/spec");
+const { readOrders } = require("../lib/orders");
+const { runJob, versions, floor } = require("../lib/engine");
+const { compare, verdict, GOOD, MEANING } = require("../lib/compare");
+const { patch, runArms, finish, oneSeed, SEEDS } = require("../lib/experiment");
+const { BUILT_IN, STUDY_LEVELS } = require("../lib/policy");
+const { RANGE, CAD, UNSUPPORTED } = require("../lib/layout");
+const { RULES: WORK_RULES } = require("../../src/core/sim/planning/workRules");
+const { KINDS } = require("../../src/core/sim/subsystems/disruptions");
+const store = require("../lib/store");
+const { report } = require("../lib/report");
+
+const LIMITS = ["Starting stock, worker speeds and handling times are model values, not measurements of your warehouse.",
+  "Differences between settings mean more than absolute numbers. A few seeds show a direction, not a guarantee."];
+const readTrial = (id) => { const r = store.load(store.trialFile(id)); if (!r) throw Error(`no saved trial ${id}; see the history tool`); return r; };
+
+module.exports = [{
+  name: "describe", description: "What the lab can vary: model parameters with ranges and evidence grade, work rules, policies, layout parameters, disturbances, metrics.",
+  schema: { type: "object", additionalProperties: false, properties: {} }, readOnly: true,
+  run: () => ({ parameters: PARAMETERS, parametersWithoutEffect: [...NOT_USED], rules: { ...Object.fromEntries(Object.entries(WORK_RULES).map(([k, v]) => [k, Object.keys(v)])),
+    facePolicy: ["original", "recorded-first"], packFlow: ["direct", "handled"], other: RULES.filter((k) => !(k in WORK_RULES) && k !== "facePolicy" && k !== "packFlow") },
+    policies: BUILT_IN, policyObservationLevels: STUDY_LEVELS, layout: { range: RANGE, cad: CAD, unsupported: UNSUPPORTED },
+    disturbances: Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, { target: v.target ?? null, amount: v.amount ?? null, needsMinutes: !v.instant }])),
+    metrics: Object.fromEntries(Object.entries(GOOD).map(([k, v]) => [k, (v > 0 ? "more is better" : "less is better") + (MEANING[k] ? ": " + MEANING[k] : "")])), versions: versions(), limits: LIMITS }),
+}, {
+  name: "check_orders", description: "Read an order CSV without simulating: errors by line, how it will be interpreted, which SKUs the racks do not hold.", readOnly: true,
+  schema: { type: "object", additionalProperties: false, required: ["orders"], properties: { orders: TRIAL_SCHEMA.properties.orders, strategy: TRIAL_SCHEMA.properties.strategy, layout: TRIAL_SCHEMA.properties.layout } },
+  run({ orders, strategy, layout }, ctx) {
+    if (!orders.file) throw Error("orders.file is required");
+    const { job, inputs } = freeze({ orders, ...(strategy && { strategy }), ...(layout && { layout }) }, ctx.baseDir), { source, file, from, count, ...options } = job.orders;
+    const { waves, ...result } = readOrders(inputs[file], floor(job, inputs).warehouse, options);
+    return { ...result, waves: waves.slice(0, 5).map((w) => ({ id: w.id, atMin: w.atMin, orders: w.orders.length, lines: w.orders.reduce((n, o) => n + o.lines.length, 0) })) };
+  },
+}, {
+  name: "run", description: "Simulate a shift, on several seeds, optionally against variants. Results are saved; asking again reuses finished trials.",
+  schema: { type: "object", additionalProperties: false, properties: { name: { type: "string", maxLength: 80 }, trial: TRIAL_SCHEMA, seeds: SEEDS,
+    variants: { type: "array", maxItems: 20, description: "Settings to compare with the trial: each a name and the trial fields it changes", items: { ...TRIAL_SCHEMA, required: ["name"] } } } },
+  async run(input, ctx) {
+    const trial = oneSeed(input.trial), seeds = input.seeds ?? [1, 2, 3], arms = [{ name: trial.name ?? "base", trial }, ...(input.variants || []).map((v) => ({ name: v.name, trial: patch(trial, oneSeed(v)) }))];
+    if (new Set(seeds).size !== seeds.length) throw Error("seeds must differ");
+    const { version, records, arms: ran } = await runArms(arms, seeds, ctx), rows = compare(ran, seeds), first = records.find((r) => r.status !== "error");
+    return finish("run", input, { settings: rows, reading: rows.slice(1).map((r) => `${r.name}: ` + ["linesPerPickerHour", "orderLeadP90Min", "waitPct"].map((m) => `${m} ${verdict(r.metrics[m]?.change ?? { better: 0, worse: 0 })}`).join(", ")),
+      orders: first?.orders ?? null, layout: first?.layout ?? null, limits: LIMITS }, records, version);
+  },
+}, {
+  name: "history", description: "Saved results, newest first, or one of them in full (id), or one trial with its evidence (trial).", readOnly: true,
+  schema: { type: "object", additionalProperties: false, properties: { id: { type: "string" }, trial: { type: "string" }, tool: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 500 } } },
+  run({ id, trial, tool, limit = 20 }) {
+    if (trial) { const { intervals, backlog, ...r } = readTrial(trial); return r; }
+    if (id) { const r = store.readResult(id); if (!r) throw Error(`no saved result ${id}`); return { ...r, sameEngineNow: JSON.stringify(r.versions) === JSON.stringify(versions()) }; }
+    const all = store.listResults().filter((r) => !tool || r.tool === tool);
+    return { total: all.length, results: all.slice(0, limit), folder: store.home() };
+  },
+}, {
+  name: "replay", description: "Run a saved trial again and check that it ends in exactly the same state. Also writes the file the browser can open, when the trial has no lab-only settings.",
+  schema: { type: "object", additionalProperties: false, required: ["trial"], properties: { trial: { type: "string" } } },
+  run({ trial }) {
+    const saved = readTrial(trial), now = versions();
+    if (JSON.stringify(saved.versions) !== JSON.stringify(now)) throw Error("this trial was made by another version of the engine or lab, so it cannot be repeated here; its saved numbers stay readable");
+    const again = runJob(saved.job, store.readInputs(saved.job)), same = again.state === saved.state && JSON.stringify(again.checkpoint) === JSON.stringify(saved.checkpoint);
+    const file = again.browserFile && store.save(store.at("browser", trial + ".json"), JSON.stringify({ ...again.browserFile, model: now.model, data: now.data, commit: "" }));
+    return { trial, same, state: again.state, browserFile: file || null, ...(file ? { openWith: "실행 기록 · 비교 in the browser, or npm run reproduce -- <file>" } : { note: "The browser cannot show this trial: it uses lab-only settings (own orders, layout, parameters, policy or a fork)." }) };
+  },
+}, {
+  name: "report", description: "Write a saved result, or the list of all results, as a page to open in a browser.",
+  schema: { type: "object", additionalProperties: false, properties: { id: { type: "string" } } },
+  run: ({ id }) => ({ page: report(id) }),
+}];
+module.exports.readTrial = readTrial;

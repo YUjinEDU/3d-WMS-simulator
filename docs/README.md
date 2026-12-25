@@ -1,5 +1,7 @@
 # Documentation index
 
+[내 주문으로 실험하기](../lab/recipes/ko.md) · [연구 도구와 Python API](../lab/README.md) · [피커와 PDA 동작 확인](handling-ko.md)
+
 [Phase 10~32 개발 계획 · 자율 이동, 연구 도구, PDA와 피킹 동작](plan-ko.md)
 
 [동료용 시작 안내](start-ko.md) · [업무 화면과 재현](monitor-ko.md) · [개발 로드맵과 검증 기준](development-ko.md)

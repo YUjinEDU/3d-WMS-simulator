@@ -2,6 +2,8 @@
 
 # 3D WMS Simulator
 
+[Run your own orders](lab/README.md) · [연구 도구 사용 예시](lab/recipes/ko.md) · [3D 피킹 동작 검토](docs/handling-ko.md)
+
 **A browser-based 3D warehouse research simulator with a deterministic headless core.**
 
 [한국어로 시작하기](docs/start-ko.md) · [업무 화면과 재현](docs/monitor-ko.md) · [개발 로드맵](docs/development-ko.md) · [에이전트 작업 지침](AGENTS.md)

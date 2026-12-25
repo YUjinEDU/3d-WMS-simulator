@@ -1,0 +1,9 @@
+{
+  "name": "one more picker",
+  "trial": { "orders": { "file": "orders.csv" }, "pickers": 4 },
+  "variants": [
+    { "name": "five pickers", "pickers": 5 },
+    { "name": "due orders packed first", "rules": { "packRule": "due-first" } }
+  ],
+  "seeds": [1, 2, 3]
+}
