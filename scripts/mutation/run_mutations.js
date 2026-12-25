@@ -17,6 +17,8 @@ const sub_kpis = "sim/subsystems/kpis";
 const movement = "sim/movement/index";
 const following = "sim/movement/following";
 const routeStep = "sim/movement/routeStep";
+const autonomy = "sim/movement/autonomy";
+const scanning = "sim/subsystems/scanning";
 const suites = {
   test_movement: [
     // Rule F: only the head of an aisle's arrival-order queue enters.
@@ -133,6 +135,32 @@ const suites = {
     [sub_packing,"if (st.outgoing) st.outgoing.push(carton);","if (false) st.outgoing.push(carton);"],
     [sub_packers,"const part = st.activeJob.from.find((f) => !f.got);","const part = st.activeJob.from.length > 1 ? undefined : st.activeJob.from.find((f) => !f.got);"],
     [sub_packers,"if (pa <= 0 || pb <= 0) continue;","continue;"],
+  ],
+  // Autonomous move rule: walked into somebody's lane, a one-lane aisle treated as two, the trolley against the legs
+  // of the picker ahead.
+  test_autonomous_movement: [
+    [autonomy,"out[c.lane].push({ a: x0 - hi - gap, b: x1 - lo + gap, o });","void 0;"],
+    ["sim/movement/space","const TWO_LANES = 4 * TROLLEY_HALF_W + 0.88;","const TWO_LANES = 1.4;"],
+    [movement,"const NOSE = 1.95;","const NOSE = 0;"],
+  ],
+  // Picks decided by the scan: any box accepted, a label read from behind, a box both on the shelf and in the hand, one
+  // left in the hand of a cancelled trip, a repeated confirmation booked twice.
+  test_pda_scan: [
+    [scanning,"if (answer.ok) {","if (true) {"],
+    ["sim/pda","if (-dot(to, normal) / d < Math.cos(MAX_ANGLE)) return \"facing\";",""],
+    [scanning,"change(this.trueInventory, cell, -1);","void 0;"],
+    [sub_picking,"if (p.held) this.putBack(p);","p.held = undefined;"],
+    [info,"if (box !== undefined && this.pickTasks.get(taskId)?.status !== TASK_STATUS.PENDING) {","if (false) {"],
+  ],
+  // Handled flow: a pair keeps its identity and its place; cages, pallets and trucks keep theirs.
+  test_shipment_trace: [
+    [sub_packers,"while (i >= 0 && rec.pairs[i].table !== part.table) i--;",""],
+    [sub_packers,"if (job.pairs[i].verifiedAt === undefined) job.pairs[i].verifiedAt = this.simTime;",""],
+    [sub_packers,"const left = share >= 1 ? 0 :","const left ="],
+    [sub_packers,"rec.pairs.push(...job.pairs);","void 0;"],
+    [sub_outbound,"!standing.some((c) => c && c.slot === i)","true"],
+    [sub_outbound," && !taken.some((c) => c && c.cartons.length < CARTONS_PER_PALLET)",""],
+    ["session/packingView","{x:from.x, z:dock.z},",""],
   ],
   // Movement liveness sweep (quick): forklift traffic rules. Each removal must show up as a stall (G1b/G1f),
   // an unlocked aisle (L) or a forklift overlap (V). (Wait registration and rule F are killed by test_movement.)

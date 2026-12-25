@@ -22,6 +22,9 @@ function nearestCorridorX(grid, x) {
 const BODY_TURN_RATE = 2.4; // rad/s, C: the kernel's unloaded / narrow-turn-from-rest yaw limit (movement/index.js)
 const REGRIP_S = 0.75; // s, C: let go of the handle and take it again on the other side of the body
 const REVERSE_MIN_DX = 0.35; // m: a goal at least this far along the aisle decides the travel direction
+// m from the aisle line to the first waiting place at an aisle people may meet in: clear of both lanes and of the
+// trolley of whoever waits there facing it.
+const MEETING_POCKET = 2.9;
 // m: a refuge walk in an aisle steers along the axis until this little of it is left (below REVERSE_MIN_DX, so the
 // first step after any reversal is on the axis), then steps to its point.
 const AXIS_FINISH = 0.2;
@@ -230,9 +233,130 @@ function refugeStep(grid, id, x, z, peers, dt, speed, state, racks) {
   return finalizeStep(grid, state, { ...m, yielding: true }, racks, { inAisle: grid.classify(m.nx, m.nz).kind === "aisle" });
 }
 
+// One step inside an aisle where pickers may meet (autonomy.js, move rule "autonomous"): autonomy.js says where to walk
+// or whom to wait for, the motion kernel does the walking.
+function sharedStep(grid, id, x, z, goal, dest, aisle, peers, dt, speed, state, racks, meta) {
+  const nav = grid.nav, exit = dest.aisleId === aisle.id ? 0 : goal.x < (aisle.west + aisle.east) / 2 ? -1 : 1;
+  const foot = Boolean(meta && meta.load === 0); // the walk back after a cancelled batch, without a trolley
+  let u = nav.units.get(id);
+  nav.corners.end(id, true); // straight in the lane now
+  if (u && (u.aisle !== aisle || u.state === "out")) { nav.release(id); u = undefined; }
+  if (!u) u = nav.join(id, aisle, x, z, state.trolley, foot, Math.sign(goal.x - x) || 1);
+  const way = nav.drive(u, { x, z, trolley: state.trolley, foot }, { x: goal.x, lane: meta && meta.side > 0 ? 1 : 0, exit }, dt, speed);
+  if (way.hold || way.arrived) {
+    grid.motion.stop(id);
+    if (way.hold) grid.recordWait(id, x, z, dt, way.who, `two-lane aisle: ${way.why} (${way.who})`);
+    return finalizeStep(grid, state, { nx: x, nz: z, travel: 0, heading: state.heading ?? 0, ttc: Infinity, stoppedBehind: undefined,
+      limiter: undefined, trolley: undefined, yielding: way.hold, reversing: undefined, arrived: way.arrived || false }, racks, { inAisle: true });
+  }
+  if (!foot && startReversal(grid, state, x, z, way)) return { ...reversalTick(grid, state, x, z, dt), arrived: false };
+  // The claims keep the others in the aisle apart; on the way out the people in the corridor count as well.
+  const near = way.leaving ? peers.filter((p) => nav.units.get(p.id)?.aisle !== aisle && sharesFloor(grid, { aisleId: aisle.id }, p)) : [];
+  const m = grid.motion.step(stepAgent(id, x, z), near, way, dt, speed);
+  return finalizeStep(grid, state, { ...m, arrived: false }, racks, { inAisle: true });
+}
+
+// Asks for a place in an aisle people may meet in. Null when this picker holds one, else { who, text }.
+function askIn(grid, id, x, z, goal, dest, meeting, state, meta) {
+  const nav = grid.nav, u = nav.units.get(id);
+  if (u && u.state === "entering" && u.aisle === meeting) return null;
+  nav.release(id);
+  if (grid.closed && grid.closed.has(meeting.id)) return { who: null, text: "aisle closed" };
+  const refuge = grid.aisles.has(meeting.id) && grid.activeRefuge(grid.aisles.get(meeting.id));
+  if (refuge && refuge.id !== id) return { who: refuge.id, text: `refuge of ${refuge.id} in aisle mouth` };
+  const no = nav.enter(id, meeting, x, z, Math.sign(goal.x - x) || 1, grid.classify(goal.x, goal.z).aisleId ? goal.x : null,
+    Boolean(meta && meta.load === 0), state.tmode === "pull");
+  return no && { who: no.who, text: `two-lane aisle: ${no.why} (${no.who})` };
+}
+
+// The corner this picker comes to, walked as a curve when there is room (corners.js). Null: none, or not now.
+function cornerStep(grid, id, x, z, goal, route, step, cur, meeting, peers, dt, speed, state, racks, meta) {
+  const { corners, units } = grid.nav;
+  const agent = { ...stepAgent(id, x, z), narrow: false, narrowTurn: false, passThrough: true, load: meta?.load, turning: true };
+  let arrived;
+  if (!corners.curves.has(id)) {
+    if (cur.kind === "aisle" || !route || state.park || state.rev || state.heading == null || !(meta && meta.load)) return null;
+    const u = units.get(id), out = u && u.state === "out";
+    if (meeting && u && u.state === "entering") return enterTurn(grid, id, x, z, goal, meeting, u, agent, peers, dt, speed, state, racks);
+    // Coming out of an aisle people meet in: its end point is behind this picker already (autonomy.js passed).
+    const at = out ? step - 1 : step, corner = route[at], next = route[at + 1];
+    if (!corner || !next || corner.stopIndex >= 0) return null;
+    const alongX = Math.abs(next.x - corner.x) > Math.abs(next.z - corner.z), leg = alongX ? next.x - corner.x : next.z - corner.z;
+    const before = alongX ? corner.z - z : corner.x - x;
+    if (Math.abs(leg) < 2.5 || Math.abs(alongX ? next.z - corner.z : next.x - corner.x) > 0.3) return null;
+    if (!out && (Math.abs(before) > 3 || Math.abs(alongX ? corner.x - x : corner.z - z) > 1.2)) return null;
+    const cx = nearestCorridorX(grid, corner.x), inside = alongX ? grid.classify(corner.x + Math.sign(leg) * 2.5, next.z).aisleId : null;
+    let line;
+    if (!alongX) {
+      const { minX, maxX } = corridorSafeXBounds(grid, cx, racks);
+      line = Math.max(minX, Math.min(maxX, cx + Math.max(-0.78, Math.min(0.78, grid.laneBiasFor(id) * 0.65 - Math.sign(leg) * 0.22))));
+    } else if (!inside) line = corner.z;
+    else {
+      if (grid.nav.shared(inside) || !aisleFree(grid, id, inside, corner, peers) || parkingPlan(route, at + 1)) return null;
+      line = aisleClearBand(corner.x + Math.sign(leg) * 2.5, grid.classify(corner.x + Math.sign(leg) * 2.5, next.z).cz, racks).midZ;
+    }
+    const way = Math.sign(alongX ? line - z : line - x);
+    if (!way) return null;
+    const d1 = alongX ? { x: 0, z: way } : { x: way, z: 0 }, d2 = alongX ? { x: Math.sign(leg), z: 0 } : { x: 0, z: Math.sign(leg) };
+    const from = alongX ? null : grid.aisleIdAt(corner.x - way * 1.5, z);
+    if (!corners.look(id, { x, z, heading: state.heading, pull: state.tmode === "pull" }, d1, d2, line,
+      { deep: Boolean(inside), blind: Boolean(from) && !grid.nav.shared(from), corridorX: cx }, peers, speed, racks)) return null;
+    if (inside) grid.noteAisleWaiter(id, inside); // its turn: later pickers queue behind it
+    arrived = !out || undefined;
+  }
+  const m = corners.step(id, x, z, agent, peers, dt);
+  if (!m) return null;
+  m.arrived = arrived;
+  return finalizeStep(grid, state, m, racks, { inAisle: false });
+}
+
+// From the corridor into an aisle people meet in, which is only done on a curve: a trolley turned on the spot would
+// swing through the other lane or into a rack end. Until there is room for one the picker walks up to where the
+// smallest begins and waits there.
+function enterTurn(grid, id, x, z, goal, meeting, u, agent, peers, dt, speed, state, racks) {
+  const { corners } = grid.nav, dir = Math.sign(goal.x - x) || 1, turn = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  // Turned in already, or straight across from the aisle opposite.
+  if (u.turned || ((Math.abs(z - meeting.lanes[u.lane]) < 0.2 || Math.abs(z - meeting.mid) < 0.2) && Math.abs(turn(state.heading - (dir > 0 ? 0 : Math.PI))) < 0.3)) { u.turned = true; return null; }
+  const cx = nearestCorridorX(grid, x), pull = state.tmode === "pull", d2 = { x: dir, z: 0 };
+  const d1 = { x: 0, z: Math.sign(u.turnZ - z) || 1 };
+  const found = corners.look(id, { x, z, heading: state.heading, pull }, d1, d2, u.turnZ, { deep: true, blind: false, corridorX: cx }, peers, speed, racks);
+  if (found) {
+    const m = corners.step(id, x, z, agent, peers, dt);
+    return m && finalizeStep(grid, state, m, racks, { inAisle: false });
+  }
+  // Where the smallest curve begins, a little early and on the far side of the corridor.
+  const { minX, maxX } = corridorSafeXBounds(grid, cx, racks), start = { x: Math.max(minX, Math.min(maxX, cx - dir * 0.25)), z: u.turnZ - d1.z * (corners.smallest(id) + 0.12) };
+  if (Math.hypot(start.x - x, start.z - z) > 0.1) {
+    const m = grid.motion.step({ ...agent, passThrough: undefined }, peers, start, dt, speed);
+    m.nx = Math.max(minX, Math.min(maxX, m.nx)); // turning round it must not swerve into the aisle beside it
+    return finalizeStep(grid, state, m, racks, { inAisle: false });
+  }
+  const off = turn(Math.atan2(d1.z, 0) - state.heading), who = grid.nav.views.get(id)?.options.find((o) => o.who)?.who ?? null;
+  grid.motion.stop(id);
+  grid.recordWait(id, x, z, dt, who, `corner: ${who}`);
+  const heading = Math.round((state.heading + Math.max(-BODY_TURN_RATE * dt, Math.min(BODY_TURN_RATE * dt, off))) * 1e10) / 1e10;
+  state.heading = heading;
+  return finalizeStep(grid, state, { nx: x, nz: z, travel: 0, heading, ttc: Infinity, stoppedBehind: null, limiter: who,
+    trolley: undefined, yielding: true, reversing: undefined, arrived: undefined }, racks, { inAisle: false });
+}
+
+// Nobody in the aisle, waiting for it or turning to it at its end: only then is a curve into it begun, because whoever
+// has to wait on one is in the way.
+function aisleFree(grid, id, aisleId, corner, peers) {
+  const a = grid.getAisle(aisleId);
+  if (peers.some((p) => p.id !== id && p.destination && Math.hypot(p.x - corner.x, p.z - corner.z) < 3.5 &&
+    grid.aisleIdAt(p.destination.x, p.destination.z) === aisleId)) return false;
+  return !a.pickers.size && !a.forklift && !a.forkliftWaiters.size && !grid.activeRefuge(a) && !grid.forkliftBound.has(aisleId) &&
+    !(grid.closed && grid.closed.has(aisleId)) && !grid.queuedAhead(aisleId, id);
+}
+
 function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route, step, meta = null) {
   const cur = grid.classify(x, z);
-  const dest = grid.classify(goal.x, goal.z);
+  const nav = queue ? undefined : grid.nav;
+  let dest = grid.classify(goal.x, goal.z);
+  // A leg from one corridor to the next runs through an aisle.
+  if (nav && cur.kind === "corridor" && dest.kind === "corridor" && Math.abs(goal.x - x) > 3) dest = grid.classify((x + goal.x) / 2, goal.z);
+  const meeting = nav && nav.shared(dest.aisleId);
   const narrow = cur.kind === "aisle" || dest.kind === "aisle";
   const state = grid.motion.state(id);
   const racks = racksForGrid(grid);
@@ -256,13 +380,14 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
     const refuge = refugeStep(grid, id, x, z, peers, dt, speed, state, racks);
     if (refuge) return refuge;
   }
+  if (nav && cur.aisleId && nav.shared(cur.aisleId)) return sharedStep(grid, id, x, z, goal, dest, nav.shared(cur.aisleId), peers, dt, speed, state, racks, meta);
   const aisle = grid.aisles.get(dest.aisleId);
   // A forklift stopped by this picker while it stands waiting asks it to clear the way (clearFor, set by
   // TrafficGrid.requestClear); the picker then treats that forklift like one working its own aisle.
   const clearFor = state.clearFor && grid.now < state.clearFor.until ? state.clearFor.id : null;
   const aisleVehicle = aisle && (aisle.forklift || aisle.forkliftWaiters.values().next().value);
   const vehicle = aisleVehicle || clearFor;
-  const opposed = aisle && aisle.pickers.size && !aisle.pickers.has(id) &&
+  let opposed = !meeting && aisle && aisle.pickers.size && !aisle.pickers.has(id) &&
     (aisle.mode === "uturn" || aisle.dir !== Math.sign(goal.x - x));
   // Rule F (TrafficGrid.noteAisleWaiter): a queued picker renews its place while it walks to its aisle, and
   // a picker with someone queued ahead for that aisle waits in a rack-end pocket instead of at the mouth.
@@ -270,17 +395,26 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
   if (dest.aisleId && !inDest && !queue) grid.touchAisleWaiter(id, dest.aisleId);
   const ahead = dest.aisleId && !inDest && !queue && cur.kind === "corridor" ? grid.queuedAhead(dest.aisleId, id) : null;
 
+  // An aisle people may meet in is entered one by one, when there is a free place inside (autonomy.js enter).
+  let refused = null;
+  if (meeting && !vehicle && !ahead) {
+    refused = askIn(grid, id, x, z, goal, dest, meeting, state, meta);
+    opposed = Boolean(refused);
+    if (!refused) state.entry = null;
+  } else if (meeting) nav.release(id);
+
   // A turning picker may be just outside the corridor classifier when the
   // lock closes. Clear the approach there too or both parties wait forever.
   if (!queue && (cur.kind === "corridor" || (vehicle && cur.kind === "open")) && (vehicle || opposed || ahead)) {
     // The forklift this picker stands in the way of comes first; otherwise the one working its aisle.
-    const blocker = clearFor || vehicle || (opposed ? aisle.pickers.values().next().value : ahead);
+    if (nav) nav.corners.end(id, false);
+    const blocker = clearFor || vehicle || (refused ? refused.who : opposed ? aisle.pickers.values().next().value : ahead);
     // Standing aside for a truck outside the aisle (body and trolley): it is out of the truck's way, so it gives
     // the aisle up (TrafficGrid.leaveAisleIfOut) and the truck may enter; it queues to come back in.
     if (vehicle) grid.leaveAisleIfOut(id, x, z, state.trolley);
     // Waiting for its own aisle (not merely out of a passing truck's way): hold a place in its queue.
     if (dest.aisleId && (aisleVehicle || opposed || ahead)) grid.noteAisleWaiter(id, dest.aisleId);
-    const waitReason = vehicle ? "clear vehicle approach" : opposed ? "give way at aisle end" : `aisle queue (${ahead})`;
+    const waitReason = vehicle ? "clear vehicle approach" : refused ? refused.text : opposed ? "give way at aisle end" : `aisle queue (${ahead})`;
     const truck = vehicle && peers.find((p) => p.id === blocker);
     // Keep the trucks' remaining corridor stretch clear: from where each is now to the end of its route (an
     // aisle turn included), plus the mouth of the aisle a forklift works. A picker inside the stretch walks
@@ -345,8 +479,8 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
     // A picker the kernel has held behind this waiter for over CROWD_SECONDS (its turn into an aisle across
     // the corridor sweeps the pocket) gets one more pocket slot of room: this waiter backs off by 1.18 m.
     const crowded = [...grid.waitState].some(([pid, w]) => pid !== id && w.blockedBy === id && w.blockedFor > CROWD_SECONDS &&
-      w.reason === `queued behind ${id}`);
-    const refuge = { x: pocketX, z: edge + side * ((vehicle ? 3.55 : 1.35) + (rank + (crowded ? 1 : 0)) * 1.18) };
+      (w.reason === `queued behind ${id}` || w.reason === `corner: ${id}`));
+    const refuge = { x: pocketX, z: edge + side * ((vehicle ? 3.55 : meeting ? MEETING_POCKET : 1.35) + (rank + (crowded ? 1 : 0)) * 1.18) };
 
     // Once settled at the refuge pocket, hold cleanly instead of orbiting at 0.002 m/s.
     if (Math.hypot(refuge.x - x, refuge.z - z) <= 0.10) {
@@ -372,8 +506,13 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
   }
   state.entry = null;
 
+  if (nav) {
+    const curve = cornerStep(grid, id, x, z, goal, route, step, cur, meeting, peers, dt, speed, state, racks, meta);
+    if (curve) return curve;
+  }
+
   if (state.park && (!route || step > state.park.exit)) state.park = null;
-  if (route && !state.park && dest.kind === "aisle" && cur.kind === "corridor") {
+  if (route && !state.park && !meeting && dest.kind === "aisle" && cur.kind === "corridor") {
     state.park = parkingPlan(route, step);
     // The trolley is set down in the mouth and taken again from its handle side: pushing afterwards.
     if (state.park) state.tmode = "push";
@@ -406,12 +545,14 @@ function routeStep(grid, id, x, z, goal, peers, dt, speed, queue = false, route,
   } else if (!queue && cur.kind !== "aisle" && dest.kind === "aisle") {
     // Entering a narrow aisle from a cross-aisle: align with aisleMidZ in the corridor first
     // so neither body nor pushed trolley clips the rack corner, then pivot straight into the aisle.
-    const band = aisleClearBand(goal.x, dest.cz, racks);
-    aisleMidZ = band.midZ;
+    const inside = meeting && nav.units.get(id);
+    aisleMidZ = inside ? meeting.lanes[inside.lane] : aisleClearBand(goal.x, dest.cz, racks).midZ;
     narrowTurn = true;
     const cx = nearestCorridorX(grid, x);
     const { minX, maxX } = corridorSafeXBounds(grid, cx, racks);
-    if (!onFoot && Math.abs(z - aisleMidZ) > 0.14 && Math.abs(x - cx) < 0.9) {
+    if (inside) {
+      effectiveGoal = { x: x + Math.sign(goal.x - x) * 1.2, z }; // turned in already (enterTurn): over to its lane inside
+    } else if (!onFoot && Math.abs(z - aisleMidZ) > 0.14 && Math.abs(x - cx) < 0.9) {
       const alignX = Math.max(minX, Math.min(maxX, cx));
       effectiveGoal = { x: alignX, z: aisleMidZ, stopIndex: -1 };
       effectivePassThrough = false;

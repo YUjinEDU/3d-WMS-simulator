@@ -163,11 +163,13 @@ class FootwearSimulator extends Simulator {
     this.locs.forEach((l) => (byAisle[l.aisleY] = (byAisle[l.aisleY] || 0) + l.picks));
     const hotY = Number(Object.entries(byAisle).sort((a, b) => b[1] - a[1])[0][0]);
     const hz = this.T.z(hotY);
+    const off = this.building.office, deskX = (off.x0+off.x1)/2;
     return {
       1: { label: "전체", pos: new Vector3(cx + 14, 57, B.south + 29), target: new Vector3(cx + 4, 0, cz + 6) },
       2: { label: "인계장", pos: new Vector3(zx - 7, 4.5, zz + 10), target: new Vector3(zx, 1, zz - 1) },
       3: { label: "출고장", pos: new Vector3(B.east - 17, 6, dz + 12), target: new Vector3(B.east - 4, 1.5, dz) },
       4: { label: "다빈도 통로", pos: new Vector3(this.bounds.minX - 3.5, 1.7, hz), target: new Vector3(this.bounds.minX + 8, 1.4, hz) },
+      5: { label: "관리자 사무실", pos: new Vector3(deskX,1.95,off.z0+.7), target: new Vector3(deskX,1.49,off.z1-.2) },
     };
   }
 
@@ -531,7 +533,7 @@ class FootwearSimulator extends Simulator {
     });
     this.onHudKey = (e) => {
       if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
-      if (/^Digit[1-4]$/.test(e.code)) this.goPreset(Number(e.code.slice(5)));
+      if (/^Digit[1-5]$/.test(e.code)) this.goPreset(Number(e.code.slice(5)));
       if (e.code === "KeyV" && !e.repeat) this.cycleFollowAgent();
       if (e.code === "KeyC" && !e.repeat && this.nav.followAgent) this.cycleFollowStyle();
       if (e.code === "KeyM" && !e.repeat) this.toggleCongestionHeatmap();
@@ -636,6 +638,7 @@ class FootwearSimulator extends Simulator {
 
     this.camera = this.nav.activeCamera;
     const isTop = this.nav.mode === "top";
+    this.building.officeView.update(this.sim,this.camera,this.officeAccess);
     this.building.ceiling.visible = !isTop && this.camera.position.y < WALL_H - 0.2;
 
     if (this.agentMarkers) {

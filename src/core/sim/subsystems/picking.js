@@ -25,16 +25,94 @@ class PickingMethods {
 
   // A put-back target for a cancelled pair: its own cell if it has room, else another cell of the same SKU.
   returnCellFor(cell) {
-    if (cell.qty < cell.max) return cell;
+    const room = c => c.qty + (this.config.liftRule === "two-stop" ? this.incomingReserved.get(c) || 0 : 0) < c.max;
+    if (room(cell)) return cell;
     const group = this.trueInventory.sku.get(cell.key);
     if (!group) return null;
-    return group.face.find((c) => c.qty < c.max) || group.reserve.find((c) => c.qty < c.max) || null;
+    return group.face.find(room) || group.reserve.find(room) || null;
+  }
+
+  demandAhead(key) { return skuDemandAhead(this.waves, this.skus, this.waveCursor, 1).get(key) || 0; }
+
+  // A pair has left the cell for good: show it, and refill or reorder. job: from planReplenishment.
+  restockAfterPick(cell, job, demand) {
+    if (this.callbacks.onStockSync) this.callbacks.onStockSync(cell.loc);
+    if (job) this.enqueueReplenishment(job);
+    if (isFaceOnly(this.trueInventory, cell.key) && needsReceipt(this.trueInventory, cell.key, demand)) this.pendingReceiptSkus.add(cell.key);
+  }
+
+  // Physical box moved without RF scan -> creates system vs true stock drift until cycle count;
+  // resolve pick task as SHORT (0 found) so batch completion satisfies Sentry's no-PENDING rule.
+  unrecordedPick(p, stop, taskId) {
+    this.wms.noteUnrecordedPhysicalMove(p, stop.cell, -1, this.simTime, `Picked ${stop.cell.key} without RF scan`);
+    if (taskId) this.wms.cmdReportShort(p, this.supervisor, { taskId, qtyFound: 0, cell: stop.cell, skuKey: stop.cell.key, simTime: this.simTime });
+  }
+
+  // box: number of the box, with which the WMS takes a repeated message only once (scanRule "physical").
+  confirmPick(p, stop, taskId, box) {
+    const delayed = this.config.enabled && (p.activeChannel === DEVICE_TYPES.PAPER_LIST || this.streams.get("pick.batchConfirm", p.id)() < (this.config.batchConfirmProb || 0));
+    this.wms.cmdConfirmPick(p, { taskId, qty: 1, cell: stop.cell, simTime: this.simTime, delayed: delayed || this.isOut("WMS"), box });
+  }
+
+  // checked: the code of this very box was compared with the task, so it cannot be a wrong one.
+  slipsAtPick(p, stop, checked) {
+    if (this.config.enabled && this.streams.get("pick.damage", p.id)() < (this.config.damageProb || 0)) {
+      this.wms.cmdDamageAdjustment(p, this.supervisor, stop.cell, this.simTime);
+    }
+    if (this.config.enabled && this.streams.get("pick.misPick", p.id)() < (this.config.misPickProb || 0)) {
+      const so = this.wms.salesOrders.get(String(stop.orderId));
+      if (so && !checked) so.misPicked = true;
+    }
+  }
+
+  // One tote box = one pair. It carries its order, pick time, source cell and task so a batch cancel
+  // can put it back and the ledger can age it.
+  toteBox(p, stop, taskId) {
+    const peek = p.allocator.peekSlotFor(stop.orderId);
+    const placed = p.allocator.placeBox(stop.orderId, "#b5875a", peek.compartmentIndex);
+    const box = placed.tote.boxes[placed.slotInTote];
+    box.pickedAt = this.simTime;
+    box.cell = stop.cell;
+    box.taskId = taskId;
+    box.unit = undefined; // number of the scanned box (scanRule "physical", placeHeld)
+    this.aboardAdd(stop.orderId, 1);
+    p.pickedCells.push(stop.cell);
+    if (p.tracker) p.tracker.pickedLines++;
+    if (this.callbacks.onPickerPickComplete) this.callbacks.onPickerPickComplete(p, stop, peek.compartmentIndex);
+    return box;
+  }
+
+  // The line is done: on to the next one.
+  nextStop(p) {
+    p.stopCursor++;
+    p.step++;
+    p.phase = "travel";
+
+    // Rare mid-wave batch cancel/revert: the totes are cleared now (pairs back to the racks) and the
+    // batch's lines are re-queued for the same wave tracker (see cancelPickTrip).
+    if (this.config.enabled && p.stopCursor === 2 && p.orderedStops.length > 4 && this.streams.get("pick.batchCancel", p.id)() < (this.config.batchCancelProb || 0)) {
+      this.cancelPickTrip(p);
+      this.traffic.releaseAgent(p.id);
+      this.trolleysInUse = Math.max(0, this.trolleysInUse - 1);
+      const hasMore = this.pendingBatches.length > 0 ||
+        (this.config.autoRelease && !this.stepping && this.waveCursor < this.waves.length);
+      const curAisle = this.traffic.classify(p.x, p.z);
+      const ret = this.traffic.stagingReturnWaypoints(p.index, this.io.x, curAisle.aisleId ? curAisle.cz : p.z);
+      if (curAisle.aisleId) ret.unshift({ x: this.io.x, z: curAisle.cz, stopIndex: -1 });
+      p.postReturnPhase = hasMore ? "idle" : "off_shift";
+      p.returnWaypoints = ret;
+      p.returnStep = 0;
+      p.phase = "to_staging";
+      p.active = true;
+      if (this.callbacks.onPickerWaveComplete) this.callbacks.onPickerWaveComplete(p, { ideal: p.idealDuration, actual: p.actualDuration, cancelled: true });
+    }
   }
 
   // Batch cancel: clear the totes now (each pair back to a rack cell, or to cancelReturnHold if the SKU
   // has no room), reverse the batch in the WMS, then re-queue every line of the batch as a new pending
   // batch for the same wave tracker so the orders can still resolve and the wave can complete.
   cancelPickTrip(p) {
+    if (p.held) this.putBack(p); // scanRule "physical": the box in the hand first
     const returns = [];
     const synced = new Set();
     let boxes = 0;
@@ -251,6 +329,8 @@ class PickingMethods {
     }
     for (const w of this.walkingPackers()) peerList.push(w);
     const peers = this.traffic.motion.snapshot(peerList, true);
+    const nav = this.traffic.nav;
+    if (nav) nav.begin(this.pickers, dt);
 
     for (let pi = 0; pi < nPickers; pi++) {
       const p = this.pickers[pi];
@@ -293,6 +373,7 @@ class PickingMethods {
           }
           continue;
         }
+        if (nav && nav.passed(p.id, p.x, p.z, p.returnWaypoints, p.returnStep)) p.returnStep++;
         const rwp = p.returnWaypoints[p.returnStep];
         const rdist = Math.hypot(rwp.x - p.x, rwp.z - p.z);
         const returnSpeed = (this.config.walkSpeedTrolley || WALK_SPEED) * p.walkFactor;
@@ -366,6 +447,10 @@ class PickingMethods {
         else this.timeSplit.other += dt;
 
         const stop = p.orderedStops[p.stopCursor];
+        if (this.pda !== undefined) { // setting scanRule "physical": the scan decides (scanning.js)
+          if (this.scanPick(p, stop)) this.nextStop(p);
+          continue;
+        }
         if (!p.pickedCurrent && p.elapsed >= lookEnd + 0.5 * c.touch) {
           p.pickedCurrent = true;
           if (this.callbacks.onPickerGrab) this.callbacks.onPickerGrab(p, stop);
@@ -385,90 +470,33 @@ class PickingMethods {
         p.pickedCurrent = false;
 
         this.releaseReservation(stop.cell);
-        const remDemand = skuDemandAhead(this.waves, this.skus, this.waveCursor, 1).get(stop.cell.key) || 0;
+        const remDemand = this.demandAhead(stop.cell.key);
         const qtyBeforePick = stop.cell.qty;
         const job = pick(this.trueInventory, stop.cell, {
           key: stop.cell.key,
           knownDemand: remDemand,
           pendingReplenishKeys: this.pendingReplenishKeys(),
         });
-        if (this.callbacks.onStockSync) this.callbacks.onStockSync(stop.cell.loc);
-
-        if (job) this.enqueueReplenishment(job);
-        if (isFaceOnly(this.trueInventory, stop.cell.key) && needsReceipt(this.trueInventory, stop.cell.key, remDemand)) {
-          this.pendingReceiptSkus.add(stop.cell.key);
-        }
+        this.restockAfterPick(stop.cell, job, remDemand);
 
         // Physical vs Information layer realistic exceptions
         const unrecorded = this.config.enabled && this.streams.get("pick.unrecordedMove", p.id)() < (this.config.unrecordedMoveProb || 0);
         if (unrecorded) {
-          // Physical box moved without RF scan -> creates system vs true stock drift until cycle count;
-          // resolve pick task as SHORT (0 found) so batch completion satisfies Sentry's no-PENDING rule.
-          this.wms.noteUnrecordedPhysicalMove(p, stop.cell, -1, this.simTime, `Picked ${stop.cell.key} without RF scan`);
-          if (taskId) {
-            this.wms.cmdReportShort(p, this.supervisor, {
-              taskId,
-              qtyFound: 0,
-              cell: stop.cell,
-              skuKey: stop.cell.key,
-              simTime: this.simTime,
-            });
-          }
+          this.unrecordedPick(p, stop, taskId);
         } else {
           this.wms.cmdScan(p, { expectedSku: stop.cell.key, forceWrong: false, simTime: this.simTime });
-          const delayed = this.config.enabled && (p.activeChannel === DEVICE_TYPES.PAPER_LIST || this.streams.get("pick.batchConfirm", p.id)() < (this.config.batchConfirmProb || 0));
-          this.wms.cmdConfirmPick(p, { taskId, qty: 1, cell: stop.cell, simTime: this.simTime, delayed: delayed || this.isOut("WMS") });
+          this.confirmPick(p, stop, taskId);
         }
+        this.slipsAtPick(p, stop, false);
 
-        if (this.config.enabled && this.streams.get("pick.damage", p.id)() < (this.config.damageProb || 0)) {
-          this.wms.cmdDamageAdjustment(p, this.supervisor, stop.cell, this.simTime);
-        }
-        if (this.config.enabled && this.streams.get("pick.misPick", p.id)() < (this.config.misPickProb || 0)) {
-          const so = this.wms.salesOrders.get(String(stop.orderId));
-          if (so) so.misPicked = true;
-        }
-
-        const peek = p.allocator.peekSlotFor(stop.orderId);
-        const placed = p.allocator.placeBox(stop.orderId, "#b5875a", peek.compartmentIndex);
-        // One tote box = one pair. It carries its order, pick time, source cell and task so a batch cancel
-        // can put it back and the ledger can age it. If pick() removed nothing (empty cell -> shortage),
-        // the box is still placed: that pair is created from nothing (source phantomPickOnEmptyCell).
-        const box = placed.tote.boxes[placed.slotInTote];
-        box.pickedAt = this.simTime;
-        box.cell = stop.cell;
-        box.taskId = taskId;
+        const box = this.toteBox(p, stop, taskId);
+        // If pick() removed nothing (empty cell -> shortage), the box is still placed: that pair is created from
+        // nothing (source phantomPickOnEmptyCell).
         if (stop.cell.qty === qtyBeforePick) {
           box.phantom = true;
           this.unitFlow.sources.phantomPickOnEmptyCell++;
         }
-        this.aboardAdd(stop.orderId, 1);
-        p.pickedCells.push(stop.cell);
-        if (p.tracker) p.tracker.pickedLines++;
-        if (this.callbacks.onPickerPickComplete) this.callbacks.onPickerPickComplete(p, stop, peek.compartmentIndex);
-        p.stopCursor++;
-        p.step++;
-
-        // Rare mid-wave batch cancel/revert: the totes are cleared now (pairs back to the racks) and the
-        // batch's lines are re-queued for the same wave tracker (see cancelPickTrip).
-        if (this.config.enabled && p.stopCursor === 2 && p.orderedStops.length > 4 && this.streams.get("pick.batchCancel", p.id)() < (this.config.batchCancelProb || 0)) {
-          this.cancelPickTrip(p);
-          this.traffic.releaseAgent(p.id);
-          this.trolleysInUse = Math.max(0, this.trolleysInUse - 1);
-          const hasMore = this.pendingBatches.length > 0 ||
-            (this.config.autoRelease && !this.stepping && this.waveCursor < this.waves.length);
-          const curAisle = this.traffic.classify(p.x, p.z);
-          const ret = this.traffic.stagingReturnWaypoints(p.index, this.io.x, curAisle.aisleId ? curAisle.cz : p.z);
-          if (curAisle.aisleId) ret.unshift({ x: this.io.x, z: curAisle.cz, stopIndex: -1 });
-          p.postReturnPhase = hasMore ? "idle" : "off_shift";
-          p.returnWaypoints = ret;
-          p.returnStep = 0;
-          p.phase = "to_staging";
-          p.active = true;
-          if (this.callbacks.onPickerWaveComplete) this.callbacks.onPickerWaveComplete(p, { ideal: p.idealDuration, actual: p.actualDuration, cancelled: true });
-          continue;
-        }
-
-        p.phase = "travel";
+        this.nextStop(p);
         continue;
       }
 
@@ -518,6 +546,7 @@ class PickingMethods {
         this.timeSplit.other += dt;
         this.traffic.ensureStats(p.id).pickTime += dt;
         const dur = p.unloadDuration || 8.0;
+        if (this.traffic.packLine) this.unloadPairs(p); // one pair at a time (packers.js); the loop below then finds none
         if (p.elapsed < dur || this.isOut("WMS") || this.wms.awaitingConfirmations(p, this.simTime)) continue; // complete-batch needs an answer
 
         const table = this.traffic.packLine ? this.unloadTable(p) : undefined;
@@ -564,6 +593,7 @@ class PickingMethods {
         continue;
       }
 
+      if (nav && nav.passed(p.id, p.x, p.z, p.waypoints, p.step)) p.step++;
       let wp = p.waypoints[p.step];
       const curCell = this.traffic.classify(p.x, p.z);
       const baseSpeed = (this.config.walkSpeedTrolley || WALK_SPEED) * p.walkFactor;
@@ -575,7 +605,7 @@ class PickingMethods {
         const nxt = p.waypoints[p.step + 1];
         const nxtCell = nxt ? this.traffic.classify(nxt.x, nxt.z) : null;
         const targetAisleId = wpCell.aisleId || (nxtCell && nxtCell.aisleId) || null;
-        if (targetAisleId) {
+        if (targetAisleId && !this.traffic.claimed(targetAisleId)) {
           const aisle = this.traffic.aisles.get(targetAisleId);
           const nextPt = wpCell.aisleId ? wp : nxt;
           const entryDir = Math.sign(nextPt.x - p.x);
@@ -616,7 +646,8 @@ class PickingMethods {
       }
       const walked = this.traffic.walk(
         p.id, p.x, p.z, wp, peers, dt, effectiveSpeed, false, p.waypoints, p.step,
-        { load: p.stopCursor > 0 ? 2 : 1, turning: selfTurning }
+        { load: p.stopCursor > 0 ? 2 : 1, turning: selfTurning,
+          side: nav && wp.stopIndex >= 0 ? p.orderedStops[wp.stopIndex].loc.rackZ - wp.z : undefined }
       );
       const { nx, nz, travel, heading, yielding, stoppedBehind } = walked;
       p.park = this.traffic.motion.state(p.id).park;
@@ -678,7 +709,8 @@ class PickingMethods {
         : isPassThrough ? 0.30 : 0.14;
       const passedMid = isPassThrough && Math.hypot(wp.x - p.x, wp.z - p.z) < 0.65 &&
         ((wp.x - p.prevX) * (wp.x - p.x) + (wp.z - p.prevZ) * (wp.z - p.z)) <= 0;
-      if (Math.hypot(wp.x - p.x, wp.z - p.z) <= arriveTol || passedMid || travel >= dist - 1e-5) {
+      // In a two-lane aisle the picker stands beside its rack, off the aisle line: autonomy.js says when it is there.
+      if (walked.arrived ?? (Math.hypot(wp.x - p.x, wp.z - p.z) <= arriveTol || passedMid || travel >= dist - 1e-5)) {
         if (wp.stopIndex >= 0) {
           const stop = p.orderedStops[wp.stopIndex];
           if (p.tripLog) p.tripLog.picks.push({ stopIndex: wp.stopIndex, taskKey: stop.taskKey, locId: stop.loc.id, standX: wp.x, standZ: wp.z, cellX: stop.slot.x, cellZ: stop.aisleZ, t: this.simTime });

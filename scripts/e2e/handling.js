@@ -24,10 +24,14 @@ async function run(){
         if (!pull) assert(result.grab<.001,note);
         if (place>=.84) assert(result.placed<.001,note);
         if (pull===1 && !place) {
+          assert(result.physical && result.opticalError<.001,note);
           assert(result.aim<.001,note);
           assert(Math.abs(result.range-Math.hypot(.1,.18,.2))<.001,note);
         }
       }
+    }
+    for (const fault of ["turned","shelf"]) {
+      assert.equal(await ev("frame(1,1,1,0,0,0,1,'"+fault+"').physical"),false,fault);
     }
     for(const [name,[height,time]] of Object.entries({low:[.335,28],high:[2.24,28],scan:[1.15,60],place:[1.15,95]})) {
       await ev("el('height').value='"+height+"';el('time').value='"+time+"';draw()");

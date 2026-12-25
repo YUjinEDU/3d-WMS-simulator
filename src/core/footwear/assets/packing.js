@@ -6,7 +6,8 @@
 import { Group, MeshLambertMaterial } from "three";
 import { cardboardTexture } from "../textures";
 import { C, Kit, instanced, setInstance, commit, rng } from "./kit";
-import { makePalletBuild } from "./outbound";
+import { SHELF } from "../../sim/shelfLayout";
+import { makePalletBuild, palletParts } from "./outbound";
 
 const TOTE = { w: 0.6, d: 0.4, h: 0.24 };
 
@@ -53,12 +54,8 @@ function bench(k, { w = 1.8, d = 0.8, top = 0x9aa1a8 } = {}) {
   k.box(w - 0.2, 0.04, 0.06, 0, 1.88, -d / 2 + 0.1, 0xfff6d0);
 }
 
-// ---------------------------------------------------------------------------------------------
-// E-commerce pack station
-// ---------------------------------------------------------------------------------------------
-export function makeEcomPackStation({ seed = 9 } = {}) {
-  const group = new Group();
-  const k = new Kit();
+// The fixed equipment of each bench, without anything that stands for goods.
+function ecomFurniture(k) {
   bench(k);
   // monitor + scanner on stand, label printer, tape dispenser, scale
   k.box(0.05, 0.28, 0.05, -0.45, 1.06, -0.25, C.black);
@@ -79,6 +76,46 @@ export function makeEcomPackStation({ seed = 9 } = {}) {
   for (let i = 0; i < 6; i++) k.box(0.32, 0.03, 0.22, -0.6, 0.3 + i * 0.03, 0, C.kraftLight);  // flat mailers under bench
   for (let i = 0; i < 4; i++) k.box(0.3, 0.012, 0.24, 0.25, 1.575 + i * 0.012, -0.24, 0x7f8c99);  // grey polybags
   for (let i = 0; i < 3; i++) k.box(0.28, 0.12, 0.2, -0.3 + i * 0.3 - 0.4, 1.63, -0.24, C.kraft);
+}
+function storeFurniture(k) {
+  bench(k, { w: 2.0, top: 0xc8b38e });
+  k.box(0.05, 0.28, 0.05, -0.6, 1.06, -0.25, C.black);
+  k.box(0.5, 0.3, 0.03, -0.6, 1.25, -0.24, C.black);
+  k.box(0.46, 0.26, 0.005, -0.6, 1.25, -0.224, C.screen);
+  k.box(0.28, 0.2, 0.3, 0.75, 1.02, -0.2, 0xe8e8e8);                            // label printer
+  k.box(0.32, 0.24, 0.28, -0.15, 1.04, -0.22, 0x3a3a3a);                        // A4 laser printer (packing lists)
+  k.box(0.21, 0.005, 0.28, -0.15, 1.165, -0.12, C.paper);
+  k.box(0.24, 0.06, 0.13, 0.4, 0.95, -0.25, 0x23647b);                          // tape dispenser
+  k.cyl(0.07, 0.09, 0.44, 1.04, -0.25, 0xd6aa59, "z", 12);
+  for (let i = 0; i < 10; i++) k.box(0.82, 0.02, 0.6, 0, 0.29 + i * 0.022, 0, C.kraftLight); // flat carton blanks
+}
+
+// What a running station consists of besides the goods, which PackingStation.js draws from the engine: the bench, the
+// shelf the pickers fill (sim/shelfLayout.js) and the pallet for finished cartons at OUT_SPOT.
+export const OUT_SPOT = { x: 1.85, z: 0.1 };
+export function makePackBench(type) {
+  const group = new Group(), k = new Kit();
+  if (type === "ecom") ecomFurniture(k); else storeFurniture(k);
+  const { width, depth, decks, top } = SHELF;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(0.03, top, 0.03, SHELF.x + sx * (width / 2 + 0.015), top / 2, SHELF.z + sz * (depth / 2 - 0.015), C.blue);
+  for (const y of [...decks, top]) k.box(width, 0.025, depth, SHELF.x, y - 0.013, SHELF.z, C.galv);
+  group.add(k.mesh());
+  const p = new Kit();
+  palletParts(p);
+  const pallet = p.mesh();
+  pallet.position.set(OUT_SPOT.x, 0, OUT_SPOT.z);
+  pallet.rotation.y = Math.PI / 2;
+  group.add(pallet);
+  return group;
+}
+
+// ---------------------------------------------------------------------------------------------
+// E-commerce pack station
+// ---------------------------------------------------------------------------------------------
+export function makeEcomPackStation({ seed = 9 } = {}) {
+  const group = new Group();
+  const k = new Kit();
+  ecomFurniture(k);
   // outgoing parcel chute: sloped chute at the front-right into an outgoing tote / cage
   k.box(0.45, 0.03, 0.8, 1.25, 0.72, 0.1, C.galv, { rx: 0.0, rz: -0.35 });
   for (const sz of [-1, 1]) k.box(0.45, 0.08, 0.02, 1.25, 0.77, 0.1 + sz * 0.4, C.galv, { rz: -0.35 });
@@ -145,16 +182,7 @@ export const B2B_CARTON = { w: 0.6, d: 0.4, h: 0.32, shoeBoxes: 6, shoeBox: { w:
 export function makeB2BCartonStation({ seed = 12 } = {}) {
   const group = new Group();
   const k = new Kit();
-  bench(k, { w: 2.0, top: 0xc8b38e });
-  k.box(0.05, 0.28, 0.05, -0.6, 1.06, -0.25, C.black);
-  k.box(0.5, 0.3, 0.03, -0.6, 1.25, -0.24, C.black);
-  k.box(0.46, 0.26, 0.005, -0.6, 1.25, -0.224, C.screen);
-  k.box(0.28, 0.2, 0.3, 0.75, 1.02, -0.2, 0xe8e8e8);                            // label printer
-  k.box(0.32, 0.24, 0.28, -0.15, 1.04, -0.22, 0x3a3a3a);                        // A4 laser printer (packing lists)
-  k.box(0.21, 0.005, 0.28, -0.15, 1.165, -0.12, C.paper);
-  k.box(0.24, 0.06, 0.13, 0.4, 0.95, -0.25, 0x23647b);                          // tape dispenser
-  k.cyl(0.07, 0.09, 0.44, 1.04, -0.25, 0xd6aa59, "z", 12);
-  for (let i = 0; i < 10; i++) k.box(0.82, 0.02, 0.6, 0, 0.29 + i * 0.022, 0, C.kraftLight); // flat carton blanks
+  storeFurniture(k);
   // open shipping carton on the bench (walls + open flaps)
   const W = B2B_CARTON.w, D = B2B_CARTON.d, H = B2B_CARTON.h, cx = 0.15, cz = 0.12, by = 0.92;
   k.box(W, 0.01, D, cx, by + 0.005, cz, C.kraft);

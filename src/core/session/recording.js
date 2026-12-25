@@ -32,6 +32,9 @@ function action(type, value, tick) {
 function normalizePatch(patch) {
   const result = settings(patch);
   if (Object.hasOwn(result,"packFlow")) throw Error("포장 방식은 실행 중에 바꿀 수 없습니다.");
+  if (Object.hasOwn(result,"moveRule")) throw Error("이동 방식은 실행 중에 바꿀 수 없습니다.");
+  if (Object.hasOwn(result,"scanRule")) throw Error("스캔 방식은 실행 중에 바꿀 수 없습니다.");
+  if (Object.hasOwn(result,"liftRule")) throw Error("지게차 보충 방식은 실행 중에 바꿀 수 없습니다.");
   delete result.phantomInitialRate;
   return result;
 }

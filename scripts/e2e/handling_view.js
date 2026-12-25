@@ -2,6 +2,7 @@ import * as T from "three";
 import { createHumanPicker } from "../../src/core/footwear/human";
 import { handheld, renderHandling, clearHandling } from "../../src/core/footwear/handling";
 import { makePickingTrolley } from "../../src/core/footwear/props";
+import { readable, scanPose } from "../../src/core/sim/pda";
 
 const renderer = new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
 renderer.setSize(960,540);
@@ -32,7 +33,7 @@ const posts = [-.415,.415].map(x=>{
   rig.add(post);
   return post;
 });
-window.frame = (height,side,pull,place,index=0,angle=0,reach=1) => {
+window.frame = (height,side,pull,place,index=0,angle=0,reach=1,fault=null) => {
   stored.position.set(0,height,side*.92);
   stored.visible=reach<1;
   shelf.position.set(0,height-.094,side*.92);
@@ -43,12 +44,17 @@ window.frame = (height,side,pull,place,index=0,angle=0,reach=1) => {
   const source=rig.localToWorld(v(0,height,side*.92));
   trolley.clear();
   for(let i=0;i<index;i++) trolley.placeOrderBox("TEST",new T.Color(0xab7546));
-  renderHandling(u,source,"TEST","SKU-1054",reach,pull,place,pull===1 && !place,false);
+  renderHandling(u,source,"TEST","2000000000015",reach,pull,place,pull===1 && !place,false,false,0,fault);
   scene.updateMatrixWorld(true);
   const palm=human.map.handL.localToWorld(v(0,-.055,0));
   const lens=device.group.localToWorld(v(0,0,-.085));
   const end=device.group.localToWorld(v(0,0,-.085-device.beam.scale.z));
   const aim=parcel.localToWorld(v(0,.074,0));
+  const label = parcel.getObjectByName("Product label");
+  const normal=v(0,1,0).transformDirection(label.matrixWorld);
+  const physical=readable({lens,aim:end,label:label.getWorldPosition(v(0,0,0)),normal});
+  const expected=scanPose().lens;
+  const localLens=human.group.worldToLocal(lens.clone());
   const slot=trolley.nextSlotForOrder("TEST");
   const dest=trolley.group.localToWorld(v(slot.x,slot.y,slot.z));
   const c=rig.position;
@@ -56,6 +62,7 @@ window.frame = (height,side,pull,place,index=0,angle=0,reach=1) => {
   camera.lookAt(c.x+.25,1.14,c.z+side*.32);
   renderer.render(scene,camera);
   return {
+    physical, opticalError:localLens.distanceTo(expected),
     contact:palm.distanceTo(parcel.localToWorld(v(-.075,-.088,-.055))),
     grab:parcel.position.distanceTo(source), placed:parcel.position.distanceTo(dest),
     aim:end.distanceTo(aim), range:lens.distanceTo(aim)

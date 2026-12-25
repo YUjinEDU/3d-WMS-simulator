@@ -1,6 +1,8 @@
 // All transforms below are observational. The simulation owns the grab, read and placement.
 import { BoxGeometry, CanvasTexture, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial,
   Quaternion, Vector3 } from "three";
+import { SCANNER_FROM_LABEL } from "../sim/pdaGeometry";
+import { terminalView } from "../session/scanText";
 
 const v = (x,y,z) => new Vector3(x,y,z);
 const down = v(0,-1,0), up = v(0,1,0);
@@ -18,7 +20,16 @@ function part(parent, name, color, size, at, lit = false) {
   return m;
 }
 
-// A printed visual identifier. The engine reads the product identifier, not pixels.
+// The engine reads identifiers. Use their EAN-13 modules on the printed label as well.
+const odd = ["0001101","0011001","0010011","0111101","0100011","0110001","0101111","0111011","0110111","0001011"];
+const parity = ["LLLLLL","LLGLGG","LLGGLG","LLGGGL","LGLLGG","LGGLLG","LGGGLL","LGLGLG","LGLGGL","LGGLGL"];
+export function labelBars(code) {
+  if (!/^\d{13}$/.test(code)) return "";
+  const right = digit => odd[digit].replace(/[01]/g,b=>b==="1"?"0":"1");
+  const left = [...code.slice(1,7)].map((d,i)=>parity[code[0]][i]==="L" ? odd[d] : [...right(d)].reverse().join(""));
+  return "101"+left.join("")+"01010"+[...code.slice(7)].map(right).join("")+"101";
+}
+
 function makeLabel(parcel) {
   const canvas = document.createElement("canvas");
   canvas.width = 256; canvas.height = 96;
@@ -32,16 +43,34 @@ function makeLabel(parcel) {
     previous = code;
     ctx.fillStyle = "#fff"; ctx.fillRect(0,0,256,96);
     ctx.fillStyle = "#101418";
-    let x = 10;
-    for (const ch of String(code || "SKU").repeat(12)) {
-      if (x >= 240) break;
-      const bits = ch.charCodeAt(0);
-      ctx.fillRect(x,8,2+(bits&3),53);
-      x += 5+(bits&3)+((bits>>2)&3);
-    }
+    const bars = labelBars(String(code));
+    for (let i=0;i<bars.length;i++) if (bars[i]==="1") ctx.fillRect(33+2*i,8,2,53);
     ctx.font = "bold 22px monospace";
-    ctx.fillText(String(code),10,85,233);
+    ctx.textAlign = "center";
+    ctx.fillText(String(code),128,bars?85:56,233);
     texture.needsUpdate = true;
+  };
+}
+
+function displayScreen(surface) {
+  const canvas=document.createElement("canvas");
+  canvas.width=192; canvas.height=256;
+  const ctx=canvas.getContext("2d"), map=new CanvasTexture(canvas);
+  surface.material.map=map;
+  let last;
+  return (sim,p) => {
+    const d=p.pda;
+    const key=[p.id,p.batchId,p.stopCursor,d?.stage,d?.attempt,d?.code].join("/");
+    if(last===key) return;
+    last=key;
+    const view=terminalView(sim,p.id);
+    ctx.fillStyle="#edf1f0";ctx.fillRect(0,0,192,256);
+    ctx.fillStyle="#253139";ctx.fillRect(0,0,192,48);
+    ctx.font="bold 23px sans-serif";ctx.fillStyle="#fff";ctx.fillText(view.id+"   "+view.done+"/"+view.total,10,33);
+    ctx.fillStyle=view.tone==="bad"?"#ae2a22":"#293336";
+    ctx.fillText(view.state,10,83,170);
+    for (const [i,[,value]] of view.rows.slice(0,4).entries()) ctx.fillText(String(value),10,119+i*34,170);
+    map.needsUpdate=true;
   };
 }
 
@@ -53,7 +82,7 @@ export function handheld(rig,parcel) {
   part(group,"Rubber shell",0x242c32,[.085,.036,.16],[0,0,0]);
   part(group,"Bumper",0xe67926,[.09,.041,.026],[0,0,-.07]);
   part(group,"Reader",0x101b21,[.063,.021,.009],[0,0,-.085]);
-  part(group,"Display",0xcce6e8,[.069,.004,.092],[0,.019,-.012],true);
+  const display=displayScreen(part(group,"Display",0xffffff,[.069,.004,.092],[0,.019,-.012],true));
   part(group,"Keys",0x71818a,[.062,.004,.017],[0,.019,.056]);
   const light = part(group,"Read status",0xff8833,[.053,.005,.012],[0,.021,.02],true);
   const beam = part(group,"Scan line",0xff4025,[.0015,.0015,1],[0,0,0],true);
@@ -64,7 +93,7 @@ export function handheld(rig,parcel) {
   rig.add(step);
   part(step,"Deck",0x4a5660,[.37,.045,.41],[0,.2375,0]);
   for (const z of [-.17,.17]) part(step,"Support",0xe19335,[.34,.215,.045],[0,.1075,z]);
-  return {group,light,beam,step,print:makeLabel(parcel)};
+  return {group,light,beam,step,display,print:makeLabel(parcel)};
 }
 
 // Analytic two-link IK. Solve in the shoulder parent frame, keep the elbow below
@@ -112,7 +141,7 @@ export function maskSlot(u, stock, loc, slot) {
   };
 }
 
-export function renderHandling(u, source, order, code, reach, pull, place, scanning, retry, paper=false) {
+export function renderHandling(u, source, order, code, reach, pull, place, scanning, retry, paper=false, reaim=0, fault=null) {
   const {rig,human,parcel,device,trolley} = u;
   const m = human.map;
   rig.updateWorldMatrix(true,false);
@@ -137,7 +166,7 @@ export function renderHandling(u, source, order, code, reach, pull, place, scann
   const world = a => rig.localToWorld(a.clone());
 
   // Withdraw horizontally before lifting. Move above the tote rim before lowering.
-  const box = from.clone().lerp(local(.43,1.14,-.09),take);
+  const box = from.clone().lerp(local(.43,1.136,-.09),take);
   box.addScaledVector(local(-.14,0,0),Math.sin(Math.PI*take));
   const outside = to.clone().addScaledVector(nearSide,sign*.55-slot.z);
   outside.y += .05;
@@ -149,9 +178,9 @@ export function renderHandling(u, source, order, code, reach, pull, place, scann
   human.updatePose({mode:"idle"});
   human.group.rotation.y = arc(yaw,0,release);
   // A step towards the actual slot allows the arm to stay at its anatomical length.
-  const reachDistance = .44+.16*pitch-.22*smooth((box.y-rise-1.65)/.4);
+  const reachDistance = .43+.16*pitch-.22*smooth((box.y-rise-1.65)/.4);
   const clearance = Math.max(0,.55-sign*slot.z-reachDistance)*insert;
-  const stance = box.clone().sub(local(reachDistance+clearance,0,-.08));
+  const stance = box.clone().sub(local(reachDistance+clearance,0,-.09));
   stance.y = 0;
   human.group.position.copy(stance.multiplyScalar(grip*(1-release)));
   device.step.visible = high && place===0;
@@ -180,12 +209,21 @@ export function renderHandling(u, source, order, code, reach, pull, place, scann
   parcel.visible = reach>=1;
   parcel.position.copy(world(held));
   parcel.quaternion.copy(rig.quaternion).multiply(turn);
+  // Turn the whole box in the palm. The label is fixed to the cardboard.
+  if (fault==="turned") {
+    const flip = Math.PI*(1-smooth(reaim));
+    const base = .0725*Math.abs(Math.cos(flip))+.135*Math.abs(Math.sin(flip));
+    parcel.position.y += base-.0725;
+    parcel.rotateX(flip);
+  }
   device.print(code);
   device.group.visible = !paper;
   const aim = held.clone().add(local(0,.074,0));
-  const lens = aim.clone().add(local(-.10,.18,.20));
-  const direction = aim.clone().sub(lens).normalize();
-  const read = smooth((pull-.3)/.7)*(1-smooth(place/.42));
+  const {x,y,z} = SCANNER_FROM_LABEL;
+  const lens = aim.clone().add(local(x,y,z));
+  const targetLabel = fault==="shelf" ? aim.clone().add(local(.34,0,0)) : aim;
+  const direction = targetLabel.clone().sub(lens).normalize();
+  const read = smooth((pull-.3)/.7)*(1-smooth(place/.42))*(1-.48*Math.sin(Math.PI*reaim));
   const gripR = local(.29+.21*pitch-.22*insert,1.02-.6*pitch+rise,.27).add(human.group.position);
   const handle = gripR.lerp(lens.clone().addScaledVector(direction,-.085),read);
   const palmR = reachPalm(human,"R",world(handle.lerp(v(.4,1.05,.2),release)));
@@ -193,7 +231,7 @@ export function renderHandling(u, source, order, code, reach, pull, place, scann
   device.group.quaternion.setFromUnitVectors(v(0,0,-1),direction);
   device.light.material.color.setHex(retry ? 0xe04427 : scanning ? 0x25b884 : 0xffa132);
   device.beam.visible = scanning && read>.98;
-  const length = device.group.position.distanceTo(aim)-.085;
+  const length = device.group.position.distanceTo(targetLabel)-.085;
   device.beam.scale.z = Math.max(0,length);
   device.beam.position.z = -.085-length/2;
 }

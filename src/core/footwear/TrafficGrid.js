@@ -107,6 +107,9 @@ class TrafficGrid {
     this.closed = undefined; // Set of closed aisle ids while a disturbance closes any (sim/subsystems/disruptions.js)
     this.forkliftBound = new Set(); // aisles a forklift is in, has a route through, or works next (set by the sim)
     this.motion = new Movement();
+    // Move rule "autonomous" (sim/movement/autonomy.js), made by the sim at reset. undefined: every aisle is one lane
+    // wide, the rules above.
+    this.nav = undefined;
     this.cellOwners = new Map(); // cellKey -> agentId (strict single occupancy for narrow aisle cells)
     this.agentCells = new Map(); // agentId -> Set<cellKey>
     this.agentCurrentCell = new Map(); // agentId -> cellKey
@@ -162,6 +165,9 @@ class TrafficGrid {
     return this.aisles.get(aisleId);
   }
 
+  // An aisle whose floor is given out by stretches of lane (nav) instead of 1.5 m cells.
+  claimed(aisleId) { return this.nav !== undefined && Boolean(this.nav.shared(aisleId)); }
+
   ensureStats(agentId) {
     if (!this.agentStats.has(agentId)) {
       this.agentStats.set(agentId, {
@@ -210,6 +216,7 @@ class TrafficGrid {
     const inLeft = x > this.lcX + CORRIDOR_HALF_W && x < this.ccX - CORRIDOR_HALF_W;
     const inRight = !inLeft && x > this.ccX + CORRIDOR_HALF_W && x < this.rcX - CORRIDOR_HALF_W && z <= this.rightMaxZ;
     if (!(inLeft || inRight) || this.aisleZs.length === 0) return -1;
+    if (this.nav) for (const w of this.nav.wide) if ((w.code & 1) === (inLeft ? 0 : 1) && z > w.z0 && z < w.z1) return w.code;
     const zs = this.aisleZs;
     const n = zs.length;
     if (!(z >= zs[0] - AISLE_Z_TOL && z <= zs[n - 1] + AISLE_Z_TOL)) return -1;
@@ -281,6 +288,7 @@ class TrafficGrid {
     this.agentCurrentCell.delete(agentId);
     this.agentAisle.delete(agentId);
     this._removeFromQueuedAisle(agentId);
+    if (this.nav) this.nav.release(agentId);
     for (const a of this.aisles.values()) {
       a.pickers.delete(agentId);
       const qi = a.pickerQueue.indexOf(agentId);
@@ -297,6 +305,7 @@ class TrafficGrid {
     this.tables.delete(agentId);
     if (this.packLine && this.packLine.includes(agentId)) this.packLine.splice(this.packLine.indexOf(agentId), 1);
     this.motion.states.delete(agentId);
+    if (this.nav) this.nav.release(agentId);
     const held = this.agentCells.get(agentId);
     if (held) {
       for (const key of held) {
@@ -434,6 +443,7 @@ class TrafficGrid {
     if (checkAisle) {
       const aisle = this.getAisle(checkAisle);
       const alreadyIn = aisle.pickers.has(agentId);
+      const meeting = this.nav !== undefined && this.nav.shared(checkAisle);
       if (this.closed && !alreadyIn && this.closed.has(checkAisle)) {
         this.recordWait(agentId, x, z, dt, null, "aisle closed");
         return { allowed: false, blockedBy: null, reason: "aisle closed" };
@@ -455,7 +465,13 @@ class TrafficGrid {
         // Rule F: arrival-order queue across both entrances and the give-way pockets; only the head enters.
         this.noteAisleWaiter(agentId, checkAisle);
         const firstInQueue = this.queueHead(aisle);
-        if (aisle.pickers.size > 0) {
+        if (meeting) {
+          if (!this.nav.units.has(agentId)) {
+            const blocker = aisle.pickers.values().next().value ?? firstInQueue;
+            this.recordWait(agentId, x, z, dt, blocker, `aisle busy (${blocker})`);
+            return { allowed: false, blockedBy: blocker, reason: `aisle busy (${blocker})` };
+          }
+        } else if (aisle.pickers.size > 0) {
           const canFollow = aisle.mode === "traverse" && intent.mode === "traverse" && aisle.dir === intent.dir;
           if (!canFollow) {
             const blocker = aisle.pickers.values().next().value;
@@ -475,8 +491,8 @@ class TrafficGrid {
     // Corridor and open cells are exempt so continuous overtaking uses the full floor width.
     let want0 = null, want1 = null;
     if (hasTrolley) {
-      if (cur.kind === "aisle") want0 = cur.cellKey;
-      if (next.kind === "aisle" && next.cellKey !== want0) {
+      if (cur.kind === "aisle" && !this.claimed(cur.aisleId)) want0 = cur.cellKey;
+      if (next.kind === "aisle" && next.cellKey !== want0 && !this.claimed(next.aisleId)) {
         if (want0 === null) want0 = next.cellKey;
         else want1 = next.cellKey;
       }
@@ -516,7 +532,7 @@ class TrafficGrid {
         held.add(want1);
       }
     }
-    if (hasTrolley) this.agentCurrentCell.set(agentId, next.cellKey);
+    if (hasTrolley && !this.claimed(next.aisleId)) this.agentCurrentCell.set(agentId, next.cellKey);
     else this.agentCurrentCell.delete(agentId);
 
     // 4. Update aisle membership (enter / exit) using tracked agentAisle so a 1 cm mid-aisle
@@ -539,8 +555,8 @@ class TrafficGrid {
       if (!aisle.pickers.has(agentId)) {
         const intent = this.inferAisleEntryIntent(waypoints, step, next.aisleId, x, nx);
         if (aisle.pickers.size === 0 && hasTrolley) {
-          aisle.dir = intent.dir;
-          aisle.mode = intent.mode;
+          aisle.dir = this.claimed(next.aisleId) ? 0 : intent.dir;
+          aisle.mode = this.claimed(next.aisleId) ? "shared" : intent.mode;
         }
         aisle.pickers.add(agentId);
       }
@@ -569,13 +585,17 @@ class TrafficGrid {
         }
       }
     }
+    const claimed = this.claimed(cur.aisleId);
     if (cur.kind === "aisle") {
-      this.cellOwners.set(cur.cellKey, agentId);
-      held.add(cur.cellKey);
+      if (!claimed) {
+        this.cellOwners.set(cur.cellKey, agentId);
+        held.add(cur.cellKey);
+      }
       this.getAisle(cur.aisleId).pickers.add(agentId);
       this.agentAisle.set(agentId, { aisleId: cur.aisleId, cz: cur.cz });
     }
-    this.agentCurrentCell.set(agentId, cur.cellKey);
+    if (claimed) this.agentCurrentCell.delete(agentId);
+    else this.agentCurrentCell.set(agentId, cur.cellKey);
     const ws = this.waitState.get(agentId) || { blockedBy: null, blockedFor: 0, reason: "", backoffTimer: 0, x, z, isPicking: true, kind: undefined };
     if (ws.blockedBy) this._blockedCount = Math.max(0, this._blockedCount - 1);
     ws.blockedBy = null;
@@ -601,13 +621,14 @@ class TrafficGrid {
     }
     aisle.forkliftWaiters.add(forkliftId);
     const refuge = this.activeRefuge(aisle);
-    if (aisle.pickers.size === 0 && !aisle.forklift && !refuge) {
+    const entering = this.nav !== undefined && this.nav.crew(aisleId)[0]; // let in, its trolley may be inside already
+    if (aisle.pickers.size === 0 && !aisle.forklift && !refuge && !entering) {
       aisle.forklift = forkliftId;
       aisle.forkliftWaiters.delete(forkliftId);
       this.clearWait(forkliftId);
       return { allowed: true, blockedBy: null, reason: "" };
     }
-    const blocker = aisle.forklift || [...aisle.pickers][0] || refuge.id;
+    const blocker = aisle.forklift || [...aisle.pickers][0] || (refuge || entering).id;
     this.recordWait(forkliftId, x, z, dt, blocker, `waiting for ${blocker} to clear aisle`);
     return { allowed: false, blockedBy: blocker, reason: `waiting for ${blocker} to clear aisle` };
   }
@@ -884,6 +905,7 @@ class TrafficGrid {
     a.pickers.delete(agentId);
     if (a.pickers.size === 0) { a.dir = 0; a.mode = "idle"; }
     this.agentAisle.delete(agentId);
+    if (this.nav) this.nav.release(agentId);
     const held = this.agentCells.get(agentId);
     if (held) for (const key of [...held]) { if (this.cellOwners.get(key) === agentId) this.cellOwners.delete(key); held.delete(key); }
     return true;

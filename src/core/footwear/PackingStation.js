@@ -1,63 +1,27 @@
-// 3D View for Phase 6C multi-packer stations (E-com parcel + B2B store carton),
-// physical Receiving Staging pallets, Bay A parcel roll cages, Bay B store pallet build/wrap/shuttle,
-// and Bay A/B/C carrier trucks & trailers. Pure renderer driven strictly by WarehouseSim state;
-// all equipment models come from src/core/footwear/assets/ (all illustrative except CAD dock positions).
+// 3D view of the packing and shipping area: pack stations with their packers, the pallets on Receiving Staging, the pallet
+// jack, the people pushing cages, and the dock trailers. Goods come only from packingView (session/packingView.js) and are
+// drawn by PackingGoods.js. A pure observer of WarehouseSim; equipment models are illustrative (assets/).
 import { BoxGeometry, Color, Group, InstancedMesh, Matrix4, MeshLambertMaterial, Vector3 } from "three";
 import { createHumanPicker } from "./human";
 import { cardboardTexture } from "./textures";
 import { packerWork } from "../session/packerText";
-import { packStepOf } from "../sim/subsystems/packers";
+import { packingView } from "../session/packingView";
+import PackingGoods from "./PackingGoods";
 import { FIXED_DT } from "../sim/WarehouseSim";
-import {
-  makeEcomPackStation,
-  makeB2BCartonStation,
-  makeRollCage,
-  makePalletBuild,
-  makeStretchWrap,
-  makeElectricPalletJack,
-  makeTrailer,
-  dockPositions,
-  alignTrailerToDock,
-  palletParts,
-  Kit,
-} from "./assets";
+import { makePackBench, makeElectricPalletJack, makeTrailer, dockPositions, alignTrailerToDock, palletParts, Kit } from "./assets";
 
 const MAX_STAGING_VISUAL = 12;
-// Hand cart of a packer on the way to the bay, and the pairs carried back from a shelf. Local +x = walking direction.
+// Hand cart of a packer on the way to the bay. Local +x = walking direction.
 function makeCart() {
-  const group = new Group(), k = new Kit();
+  const k = new Kit();
   k.box(0.95, 0.05, 0.6, 0.85, 0.2, 0, 0x5b6470);
   for (const sx of [0.45, 1.25]) for (const sz of [-0.24, 0.24]) k.cyl(0.07, 0.04, sx, 0.08, sz, 0x22262b, "z", 12);
   for (const sz of [-0.26, 0.26]) k.box(0.04, 0.85, 0.04, 0.4, 0.62, sz, 0x8d97a3);
   k.box(0.04, 0.04, 0.56, 0.4, 1.04, 0, 0x8d97a3);
-  group.add(k.mesh());
-  const boxes = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshLambertMaterial({ map: cardboardTexture() }), 8);
-  boxes.castShadow = true;
-  boxes.frustumCulled = false;
-  const api = {
-    group, boxes,
-    // B2B cartons are 0.6 x 0.32 x 0.4 m, parcels about half of that.
-    setLoad(key) {
-      const [kind, n] = key.split(":"), store = kind === "b2b", w = store ? 0.42 : 0.3, h = store ? 0.32 : 0.16, d = store ? 0.56 : 0.27;
-      const across = store ? 1 : 2, row = 2 * across;
-      for (let i = 0; i < Number(n); i++) {
-        tmpMat.makeScale(w, h, d).setPosition(0.62 + (i % 2) * 0.46, 0.23 + h * (Math.floor(i / row) + 0.5), across === 1 ? 0 : (Math.floor(i / 2) % 2 - 0.5) * 0.29);
-        boxes.setMatrixAt(i, tmpMat);
-      }
-      boxes.count = Number(n);
-      boxes.instanceMatrix.needsUpdate = true;
-    },
-    setArms(n) {
-      for (let i = 0; i < n; i++) boxes.setMatrixAt(i, tmpMat.makeScale(0.19, 0.12, 0.33).setPosition(0.42, 1.0 + i * 0.125, 0));
-      boxes.count = n;
-      boxes.instanceMatrix.needsUpdate = true;
-    },
-  };
-  group.children[0].visible = false;
-  boxes.count = 0;
-  group.add(boxes);
-  return api;
+  return k.mesh();
 }
+const mix = (a, b, f) => a + (b - a) * f;
+const turn = (a, b, f) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * f;
 
 const tmpMat = new Matrix4();
 const tmpCol = new Color();
@@ -86,10 +50,12 @@ export default class PackingStation {
     this.doorB = w.building.group.getObjectByName("dock-B");
     this.doorC = w.building.group.getObjectByName("dock-C");
 
-    this.palletBuildPos = new Vector3(B.east - 5.7, 0, this.dockB.z - 0.8);
+    this.goods = new PackingGoods(this.group);
+    this.view = this.before = null; // packingView of the last two ticks
+    this.pushers = {}; // bay -> the person who pushes its cages or its lot
 
     // 1. Multi-packer stations (lazily populated; default 4: 2 E-com + 2 B2B)
-    this.stationViews = []; // { index, type, asset, human, group }
+    this.stationViews = []; // { index, type, bench, human, walker, cart, pos, heading }
 
     // 2. Receiving Staging dynamic pallets (2 shared instanced meshes -> 0 draw calls when empty!)
     const palGeo = palletParts(new Kit()).geometry();
@@ -114,32 +80,12 @@ export default class PackingStation {
     this.stagingCargoMesh.frustumCulled = false;
     this.group.add(this.stagingPalletMesh, this.stagingCargoMesh);
 
-    // 3. Bay A Parcel Roll Cages (2x assets/outbound.makeRollCage, synced live to outbound.bayA)
-    this.cagesA = [0, 1].map((idx) => {
-      const cage = makeRollCage({ seed: 3 + idx * 7 });
-      cage.setCount(0);
-      cage.group.position.set(B.east - 4.0 - idx * 1.7, 0, this.dockA.z + 0.85);
-      cage.group.rotation.y = Math.PI / 2; // open front facing west toward packers
-      this.group.add(cage.group);
-      return cage;
-    });
-
-    // 4. Bay B Store Pallet Build + Stretch Wrap + Electric Pallet Jack Shuttle
-    this.palletGroup = new Group();
-    this.palletGroup.position.copy(this.palletBuildPos);
-    this.palletGroup.rotation.y = Math.PI / 2;
-    this.palletBuild = makePalletBuild({ layers: 2, seed: 7 });
-    show(this.palletBuild, "setCount", 0);
-    this.stretchWrap = makeStretchWrap({ machine: false, height: 0.72 });
-    show(this.stretchWrap, "setProgress", 0);
-    this.palletGroup.add(this.palletBuild.group, this.stretchWrap.group);
-    this.group.add(this.palletGroup);
-
+    // 3. Electric pallet jack of Bay B
     this.shuttle = makeElectricPalletJack();
     this.shuttle.group.visible = false;
     this.group.add(this.shuttle.group);
 
-    // 5. Dock Trailers / Trucks (hidden when state === "away" -> 0 draw calls at idle overview!)
+    // 4. Dock Trailers / Trucks (hidden when state === "away" -> 0 draw calls at idle overview!)
     this.truckA = makeTrailer({ type: "box", tractor: true, seed: 11 });
     alignTrailerToDock(this.truckA, this.dockA, { gap: 0.15 });
     this.truckA.group.visible = false;
@@ -167,35 +113,22 @@ export default class PackingStation {
       let view = this.stationViews[i];
       if (!view || view.type !== wantType) {
         if (view) this.group.remove(view.group, view.walker);
-        const asset = wantType === "ecom"
-          ? makeEcomPackStation({ seed: 9 + i * 3 })
-          : makeB2BCartonStation({ seed: 12 + i * 5 });
-        // Start clean with 0 queued/packed items at t=0 so empty instanced meshes cost 0 draw calls
-        show(asset, "setQueue", 0);
-        if (wantType === "ecom") {
-          show(asset, "setOnBench", false);
-          show(asset, "setOutgoing", 0);
-        } else {
-          show(asset, "setCartonFill", 0);
-          show(asset, "setPalletCount", 0);
-        }
-        const human = createHumanPicker(i + 2);
+        const bench = makePackBench(wantType), human = createHumanPicker(i + 2), walker = new Group(), cart = makeCart();
         human.updatePose({ mode: "idle" });
-        const walker = new Group(), cart = makeCart();
-        asset.group.position.set(st.x, 0, st.z);
-        this.group.add(asset.group);
-        view = { walker, cart, heading: Math.PI / 2, index: i, type: wantType, asset, human, group: asset.group, pos: new Vector3(st.x, 0, st.z + 0.7) };
+        cart.visible = false;
+        walker.add(cart, human.group);
+        this.group.add(bench, walker);
+        view = { walker, cart, heading: Math.PI / 2, index: i, type: wantType, human, group: bench, pos: new Vector3(st.x, 0, st.z + 0.7) };
         this.stationViews[i] = view;
-        this.group.add(walker);
-        walker.add(cart.group);
       }
-      // Handled flow: the person walks the floor. Direct flow: it stands at the bench for good.
-      const home = st.packer ? view.walker : view.asset.packerAnchor;
-      if (view.human.group.parent !== home) home.add(view.human.group);
-      view.walker.visible = Boolean(st.packer);
-      view.group.visible = true;
+      view.walker.visible = view.group.visible = true;
       view.group.position.set(st.x, 0, st.z);
-      if (!st.packer) { view.pos.set(st.x, 0, st.z + 0.7); view.heading = Math.PI / 2; }
+      if (!st.packer) { // direct flow: at the bench for good
+        view.pos.set(st.x, 0, st.z + 0.7);
+        view.heading = Math.PI / 2;
+        view.walker.position.copy(view.pos);
+        view.walker.rotation.y = view.heading;
+      }
     }
     for (let i = count; i < this.stationViews.length; i++) {
       // A closed station's packer may still be on the way back.
@@ -213,12 +146,11 @@ export default class PackingStation {
     this.stagingCargoMesh.count = 0;
     this.stagingCargoMesh.instanceMatrix.needsUpdate = true;
 
-    this.cagesA.forEach((c) => show(c, "setCount", 0));
-    show(this.palletBuild, "setCount", 0);
-    show(this.stretchWrap, "setProgress", 0);
-    this.palletGroup.position.copy(this.palletBuildPos);
-    this.palletGroup.rotation.y = Math.PI / 2;
+    this.view = this.before = null;
+    this.goods.begin();
+    this.goods.end();
     this.shuttle.group.visible = false;
+    for (const p of Object.values(this.pushers)) p.group.visible = false;
 
     this.truckA.group.visible = false;
     this.truckB.group.visible = false;
@@ -258,48 +190,20 @@ export default class PackingStation {
     if (!simCore) return;
     this.ensureStations(simCore);
 
-    const pk = simCore.packing;
-    const ob = simCore.outbound;
-
-    // 1. Update multi-packer stations & human packers
-    const ecomWait = pk.ecomOrder.length;
-    const b2bWait = pk.b2bOrder.length;
-    for (let i = 0; i < simCore.packStationCount; i++) {
-      const st = simCore.packStations[i];
-      const view = this.stationViews[i];
-      if (!view) continue;
-      const job = st.activeJob;
-      if (st.packer) this.syncHandled(simCore, st, view, job);
-      else if (job) {
-        const frac = Math.min(1, job.elapsed / Math.max(1, job.duration));
-        view.human.updatePose({ mode: "unload", unloadT: job.elapsed * 0.85 });
-        if (view.type === "ecom") {
-          show(view.asset, "setQueue", Math.min(6, Math.max(1, ecomWait)));
-          show(view.asset, "setOnBench", true);
-          show(view.asset, "setOutgoing", Math.min(10, st.ordersPacked % 11));
-        } else {
-          show(view.asset, "setQueue", Math.min(6, Math.max(1, b2bWait)));
-          show(view.asset, "setCartonFill", Math.max(1, Math.min(6, Math.ceil(frac * job.count))));
-          show(view.asset, "setPalletCount", Math.min(12, ob.bayB.cartonsOnPallet + ob.bayB.wrappedPalletsReady * 8));
-        }
-      } else {
-        view.human.updatePose({ mode: "idle" });
-        if (view.type === "ecom") {
-          show(view.asset, "setQueue", Math.min(6, ecomWait));
-          show(view.asset, "setOnBench", false);
-          show(view.asset, "setOutgoing", Math.min(10, st.ordersPacked % 11));
-        } else {
-          show(view.asset, "setQueue", Math.min(6, b2bWait));
-          show(view.asset, "setCartonFill", 0);
-          show(view.asset, "setPalletCount", Math.min(12, ob.bayB.cartonsOnPallet));
-        }
-      }
-      view.asset.update(simDt);
+    // Goods and people move between the last two ticks.
+    if (!this.view || this.tick !== simCore.tickCount || this.core !== simCore) {
+      this.before = this.core === simCore && simCore.tickCount - this.tick === 1 ? this.view : null;
+      this.view = packingView(simCore);
+      this.tick = simCore.tickCount;
+      this.core = simCore;
     }
+    const f = Math.max(0, Math.min(1, (simCore._accum || 0) / FIXED_DT)), { goods, view } = this;
 
-    // The packer of a station closed since may still be walking.
-    this.stationViews.forEach((view, i) => {
-      if (simCore.packStations[i].packer) this.syncPacker(simCore, simCore.packStations[i], view, simCore.packStations[i].activeJob);
+    // 1. Pack stations and their packers. The packer of a station closed since may still be walking.
+    goods.begin();
+    simCore.packStations.forEach((st, i) => {
+      if (this.stationViews[i]) this.syncPacker(simCore, st, this.stationViews[i], view.stations[i], f);
+      goods.station(st, view.stations[i], i);
     });
 
     // 2. Sync physical Receiving Staging pallets (visible while in QC or ready for FL put-away)
@@ -310,95 +214,64 @@ export default class PackingStation {
       this.syncStaging(visibleStaging);
     }
 
-
-    // 3. Sync Bay A Parcel Roll Cages (12 parcels per cage -> map visually across 48 cage slots)
-    const cageCap = simCore.config.parcelCageCapacity;
-    const readyA = ob.bayA.cagesReady;
-    const curA = ob.bayA.parcelsInCage;
-    // Cage 0 shows first full ready cage (or current filling cage); Cage 1 shows second cage
-    if (readyA >= 1) {
-      show(this.cagesA[0], "setCount", Math.min(this.cagesA[0].capacity, 32));
-      show(this.cagesA[1], "setCount", readyA >= 2 ? 32 : Math.round((curA / cageCap) * 32));
-    } else {
-      show(this.cagesA[0], "setCount", Math.round((curA / cageCap) * 32));
-      show(this.cagesA[1], "setCount", 0);
+    // 3. Cages, pallets and the lot: in their bay, on the way, in the truck
+    const was = new Map(this.before ? this.before.containers.map((c) => [c.id, c]) : []);
+    for (const c of view.containers) {
+      const p = was.get(c.id) || c;
+      goods.container(c, mix(p.x, c.x, f), mix(p.z, c.z, f));
     }
+    goods.end();
+    this.syncPushers(view, f);
+    this.syncJack(simCore, simDt, realDt, f);
 
-    // 4. Sync Bay B Store Pallet Build, Stretch Wrap, and Electric Pallet Jack Shuttle
-    const bayB = ob.bayB;
-    const sh = bayB.shuttle;
-    if (sh.active) {
-      const loaded = sh.phase !== "return";
-      show(this.palletBuild, "setCount", loaded ? 8 : 0);
-      show(this.stretchWrap, "setProgress", loaded ? 1 : 0);
-      this.palletGroup.position.set(sh.x, 0.10, sh.z);
-      this.palletGroup.rotation.y = Math.PI / 2;
-      this.shuttle.group.visible = true;
-      this.shuttle.group.position.set(
-        sh.x + Math.sin(sh.heading) * 0.45,
-        0,
-        sh.z + Math.cos(sh.heading) * 0.45
-      );
-      this.shuttle.group.rotation.y = sh.heading;
-      this.shuttle.setLift(loaded ? 1 : 0);
-      this.shuttle.setDriving(sh.phase === "load" ? 0 : 1.3);
-      this.shuttle.update(simDt, realDt);
-    } else {
-      this.shuttle.group.visible = false;
-      this.palletGroup.position.copy(this.palletBuildPos);
-      this.palletGroup.rotation.y = Math.PI / 2;
-      const shownCartons = bayB.wrappedPalletsReady > 0 ? 8 : bayB.cartonsOnPallet;
-      show(this.palletBuild, "setCount", shownCartons);
-      if (bayB.wrappedPalletsReady > 0) {
-        show(this.stretchWrap, "setProgress", 1);
-      } else if (bayB.wrapping) {
-        const p = Math.max(0.15, Math.min(1, 1 - bayB.wrapTimer / 90));
-        show(this.stretchWrap, "setProgress", p);
-      } else {
-        show(this.stretchWrap, "setProgress", 0);
-      }
-    }
-
-    // 5. Sync Dock A, B, C Trailers (aligned to CAD docks; doors open during load/unload; drive +X on departure)
-    this.syncDockTruck(this.truckA, this.dockA, this.doorA, simCore.inboundTruck, ob.bayA.truck, ob.bayA.cagesLoaded);
-    this.syncDockTruck(this.truckB, this.dockB, this.doorB, null, ob.bayB.truck, Math.max(1, ob.bayB.truck.loadedThisTrip));
-    this.syncDockTruck(this.truckC, this.dockC, this.doorC, null, ob.bayC.truck, Math.max(1, ob.bayC.loadsShipped));
+    // 4. Sync Dock A, B, C Trailers (aligned to CAD docks; doors open during load/unload; drive +X on departure)
+    this.syncDockTruck(this.truckA, this.dockA, this.doorA, simCore.inboundTruck, simCore.outbound.bayA.truck);
+    this.syncDockTruck(this.truckB, this.dockB, this.doorB, null, simCore.outbound.bayB.truck);
+    this.syncDockTruck(this.truckC, this.dockC, this.doorC, null, simCore.outbound.bayC.truck);
   }
 
-  // Handled flow: the person at its engine position between the last two ticks, what it carries, and the real contents
-  // of the two shelves beside the bench.
-  syncHandled(simCore, st, view, job) {
-    const pairs = simCore.shelfPairs(st.index), step = job && st.packer.phase === "pack" ? packStepOf(job) : null;
-    show(view.asset, "setQueue", Math.min(6, Math.ceil(pairs / 3)));
-    if (view.type === "ecom") {
-      show(view.asset, "setOnBench", Boolean(step));
-      show(view.asset, "setOutgoing", Math.min(10, st.outgoing.length));
-    } else {
-      show(view.asset, "setCartonFill", !step || step.key === "box" ? 0 : step.key === "fill" ? Math.ceil(step.share * job.count) : job.count);
-      show(view.asset, "setPalletCount", Math.min(12, st.outgoing.length));
-    }
-  }
-
-  syncPacker(simCore, st, view, job) {
-    const w = st.packer, f = Math.max(0, Math.min(1, (simCore._accum || 0) / FIXED_DT));
-    const turn = Math.atan2(Math.sin(w.heading - w.prevHeading), Math.cos(w.heading - w.prevHeading));
-    view.heading = w.prevHeading + turn * f;
-    view.pos.set(w.prevX + (w.x - w.prevX) * f, 0, w.prevZ + (w.z - w.prevZ) * f);
+  // The person at its engine position between the last two ticks, with what it carries.
+  syncPacker(simCore, st, view, goods, f) {
+    const w = st.packer, job = st.activeJob;
+    if (!w) return view.human.updatePose(job ? { mode: "unload", unloadT: job.elapsed * 0.85 } : { mode: "idle" });
+    view.heading = turn(w.prevHeading, w.heading, f);
+    view.pos.set(mix(w.prevX, w.x, f), 0, mix(w.prevZ, w.z, f));
     view.walker.position.copy(view.pos);
     view.walker.rotation.y = view.heading;
     const cart = w.phase === "carry" || w.phase === "place" || w.phase === "back" && w.path.length > 1 || w.phase === "load" && w.path.length <= w.pathIdx;
-    const arms = !cart && job && (w.phase === "return" || w.phase === "fetch" || w.phase === "grab") ?
-      Math.min(6, job.from.reduce((n, part) => n + (part.got ? part.count : 0), 0)) : 0;
-    view.cart.group.children[0].visible = cart;
-    if (view.held !== cart) { view.held = cart; view.cart.__shown = {}; }
-    show(view.cart, cart ? "setLoad" : "setArms", cart ? (w.load[0] ? w.load[0].channel : "ecom") + ":" + w.load.length : arms);
-    if (w.pathIdx < w.path.length && Math.abs(w.stride - w.prevStride) > 1e-4) view.human.updatePose({ mode: "walk", stride: w.prevStride + (w.stride - w.prevStride) * f });
+    view.cart.visible = cart;
+    this.goods.carried(goods, view.pos, view.heading, cart);
+    if (w.pathIdx < w.path.length && Math.abs(w.stride - w.prevStride) > 1e-4) view.human.updatePose({ mode: "walk", stride: mix(w.prevStride, w.stride, f) });
     else if (w.phase === "pack" && job) view.human.updatePose({ mode: "unload", unloadT: job.elapsed * 0.85 });
     else if (w.phase === "grab" || w.phase === "load" || w.phase === "place") view.human.updatePose({ mode: "unload", unloadT: w.timer * 0.9 });
     else view.human.updatePose({ mode: "idle" });
   }
 
-  syncDockTruck(trailer, dock, doorMesh, inboundTr, outboundTr, cargoCount) {
+  // Bay A cages and the Bay C lot are pushed by hand, for as long as the engine loads them.
+  syncPushers(view, f) {
+    for (const p of Object.values(this.pushers)) p.group.visible = false;
+    view.people.forEach((now, i) => {
+      const p = this.pushers[now.bay] || (this.pushers[now.bay] = createHumanPicker(i + 1));
+      if (!p.group.parent) this.group.add(p.group);
+      const was = this.before && this.before.people.find((q) => q.bay === now.bay) || now;
+      p.group.visible = true;
+      p.group.position.set(mix(was.x, now.x, f), 0, mix(was.z, now.z, f));
+      p.group.rotation.y = now.heading;
+      p.updatePose({ mode: "walk", stride: p.group.position.x * (now.pushing ? 1 : -1) });
+    });
+  }
+
+  syncJack(simCore, simDt, realDt, f) {
+    const now = this.view.jack, was = this.before ? this.before.jack : now, h = turn(was.heading, now.heading, f), body = 0.45;
+    this.shuttle.group.visible = now.active || Boolean(simCore.traffic.packLine);
+    this.shuttle.group.position.set(mix(was.x, now.x, f) + Math.sin(h) * body, 0, mix(was.z, now.z, f) + Math.cos(h) * body);
+    this.shuttle.group.rotation.y = h;
+    this.shuttle.setLift(now.loaded ? 1 : 0);
+    this.shuttle.setDriving(now.moving ? 1.3 : 0);
+    this.shuttle.update(simDt, realDt);
+  }
+
+  syncDockTruck(trailer, dock, doorMesh, inboundTr, outboundTr) {
     // At Dock A, show whichever truck is active (inbound receiving truck OR outbound parcel truck)
     const activeTr = inboundTr && inboundTr.state !== "away"
       ? { mode: "inbound", tr: inboundTr }
@@ -422,12 +295,9 @@ export default class PackingStation {
     show(trailer, "setDoors", isAtDock ? 1 : 0);
     if (doorMesh) doorMesh.visible = !isAtDock;
 
-    if (activeTr.mode === "inbound") {
-      const remaining = tr.pendingPallets ? tr.pendingPallets.length : 0;
-      show(trailer, "setPalletCount", Math.min(trailer.capacity, Math.max(0, remaining * 2)));
-    } else {
-      show(trailer, "setPalletCount", Math.min(trailer.capacity, Math.max(0, cargoCount)));
-    }
+    // What leaves is drawn carton by carton (PackingGoods); this is only the pallets still to be unloaded.
+    const remaining = activeTr.mode === "inbound" && tr.pendingPallets ? tr.pendingPallets.length : 0;
+    show(trailer, "setPalletCount", Math.min(trailer.capacity, remaining));
   }
 
   getPackerAgents(simCore) {

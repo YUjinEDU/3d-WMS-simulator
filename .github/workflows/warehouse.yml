@@ -14,6 +14,8 @@ jobs:
       - run: npm run doctor
       - run: npm run check
       - run: npm run test:session
+      - run: node scripts/test_rack_lift.js
+      - run: node lab/test/test_lab.js "movement and PDA"
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -49,6 +51,10 @@ jobs:
           npm run test:operations
           npm run test:roles
           npm run test:experiments
+          npm run test:autonomous
+          npm run test:scanning
+          npm run test:shipment:screen
+          npm run test:handling
           if compgen -G "$TMPDIR/cdp-*" >/dev/null; then
             echo "::error::A test Chrome profile remained after browser shutdown"
             exit 1

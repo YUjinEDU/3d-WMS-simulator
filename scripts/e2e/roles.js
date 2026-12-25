@@ -33,8 +33,10 @@ const {playTo} = require("../../src/core/session/recording");
         await ev("q('[data-role-csv]').click()");
         assert.equal(await ev("saved.text().then(s=>s.split('\\r\\n').length)"),t.rows.length+1);
       }
-      // Nothing outside the role workspace is visible or reachable by keyboard.
-      assert.deepEqual(await ev(`[...document.querySelectorAll('.footwear *')].filter(n=>!n.closest('.wm_role') && !n.closest('[data-role]') && !n.closest('.wm_header>b') &&
+      // Nothing outside the role workspace is visible or reachable by keyboard. The picker may open its own PDA
+      // (scripts/e2e/scanning.js), nobody else has even the button.
+      assert.equal(await ev("q('[data-terminal]').checkVisibility()"),role === "picker");
+      assert.deepEqual(await ev(`[...document.querySelectorAll('.footwear *')].filter(n=>!n.closest('.wm_role') && !n.closest('[data-role]') && !n.closest('.wm_header>b') && !(${role === "picker"} && n.matches('[data-terminal]')) &&
         !n.matches('.wm_monitor,.wm_header') && n.checkVisibility({visibilityProperty:true}) && n.getClientRects().length).map(n=>n.outerHTML.slice(0,80))`),[]);
       if (process.env.SHOT_DIR) await b.shot("role-"+role);
     }

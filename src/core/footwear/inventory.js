@@ -298,6 +298,7 @@ module.exports = {
   needsReceipt,
   needsUrgentFaceReceipt,
   recordShortage,
+  change,
   pick,
   replenish,
   receive,

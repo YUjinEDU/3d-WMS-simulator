@@ -241,6 +241,7 @@ export function makeCaseLoad({ cases = 4 } = {}) {
   }
   commit(box, n);
   g.add(box);
+  g.userData.setCases = count => { box.count = Math.min(n,Math.max(0,count)); };
   return g;
 }
 

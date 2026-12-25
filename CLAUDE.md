@@ -51,6 +51,11 @@ stock and Sentry-style statuses); errors and phantom stock are the gap between t
 yield and back-off requests). `src/core/sim/movement/` holds the motion model: two-body picker + trolley
 (`routeStep.js`), forklift traffic and route reservations, following, rack clearance. Aisles are 1.47 m and
 two-way; two trolleys cannot pass in an aisle. Rules and open items: `docs/sim/movement-behaviour.md`.
+Opt-in (`moveRule`, default `original`): passing in the one two-lane aisle and curved corners, `autonomy.js`, `corners.js`;
+`docs/sim/autonomous-movement-ko.md`.
+
+**Picking.** `subsystems/picking.js`. Opt-in (`scanRule: physical`, default `original`): the scan decides whether a box
+enters the tote, `subsystems/scanning.js`; `docs/sim/pda-scan-ko.md`. Both settings are fixed at `reset()`.
 
 **Planning seam (study 1).** At dispatch a picker gets a pick list + route chosen once and never changed.
 `planning/propagate.js` enumerates route candidates, `observe.js` builds the observation (L1 = issued plans only),

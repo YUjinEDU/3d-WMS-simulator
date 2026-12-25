@@ -26,6 +26,7 @@ const { nominalPlanning } = require("./planning/observe");
 const { resolvePolicy } = require("./planning/dispatchPolicies");
 const { ruled } = require("./planning/workRules");
 const { TrafficGrid } = require("../footwear/TrafficGrid");
+const { Autonomy } = require("./movement/autonomy");
 const {
   ROLES,
   DEVICE_TYPES,
@@ -55,6 +56,7 @@ const { DispatchMethods } = require("./subsystems/dispatch");
 const { PickingMethods } = require("./subsystems/picking");
 const { DisruptionMethods } = require("./subsystems/disruptions");
 const { PackerMethods } = require("./subsystems/packers");
+const { ScanningMethods } = require("./subsystems/scanning");
 
 // An outbound truck, every field declared in one order so the three bays' trucks share one hidden class. Bay A
 // counts cages (loadingCount), Bay B pallets (loadedThisTrip); the other's counter stays undefined (digests as
@@ -203,6 +205,17 @@ class WarehouseSim {
     };
   }
 
+  // The floor the packing area takes north of its tables: the row of unload spots, and the waiting line (as long as the
+  // pickers who could stand in it). TrafficGrid.packingQueueSpot.
+  packingFront() {
+    const T = this.traffic, tables = this.anchors.packTables.slice(0, 4), spot = T.packingQueueSpot(0), line = [0, 1, 2, 3, 4, 5, 6].map((i) => T.packingQueueSpot(T.packTables.length + i));
+    const half = 0.33, xs = line.map((p) => p.x), zs = line.map((p) => p.z);
+    return {
+      front: { x0: this.zone.x0, x1: tables[3].x + 1.7, z: tables[0].z - (T.packTables[0].z - spot.z) - half },
+      line: { x0: Math.min(...xs) - half, x1: Math.max(...xs) + half, z0: Math.min(...zs) - half, z1: Math.max(...zs) + half },
+    };
+  }
+
   // The shared legacy stream, for scripts that draw from the sim directly. No sim code uses it; every draw
   // names its stream. A getter, not a stored closure, so a cloned sim draws from its own streams.
   get rng() {
@@ -290,6 +303,9 @@ class WarehouseSim {
     // D5: gait phase hashes (motion seed, agent id); isolated mode derives the motion seed from the run seed so
     // replications differ in gait too. Set before any motion.state() call caches a phase. Legacy keeps 9173.
     if (this.streams.mode === "isolated") this.traffic.motion.seed = deriveSeed(this.config.seed, "motion.phase");
+    if (["autonomous", "autonomous-styles"].includes(this.config.moveRule)) this.traffic.nav = new Autonomy(this.traffic, {
+      seed: this.config.seed, styled: this.config.moveRule === "autonomous-styles", work: this.packingFront(), ids: Array.from({ length: 8 }, (_, i) => "P" + (i + 1)),
+    });
     this.bus.reset();
 
     // Physical Layer TRUE stock (racks + physical Staging bin)
@@ -383,6 +399,8 @@ class WarehouseSim {
         firstAisleId: undefined,
         pendingItem: undefined,
         park: undefined,
+        pda: undefined, // the terminal's screen and
+        held: undefined, // the box in the hand, both only with scanRule "physical" (subsystems/scanning.js)
       };
     });
 
@@ -573,6 +591,7 @@ class WarehouseSim {
         get palletOrders() { return new Set(ordersOf(this.openPallet)); },
         wrapTimer: 0,
         wrapping: false,
+        wrapPallet: undefined, // handled flow: the closed pallet in the film, while openPallet takes the next cartons
         get wrappedPalletsReady() { return this.readyPallets.length; },
         get readyPalletOrders() { return this.readyPallets.map((p) => new Set(ordersOf(p))); },
         palletsLoaded: 0,
@@ -625,6 +644,7 @@ class WarehouseSim {
     this.maxStall = 0;
     this.lastProgressTime = 0;
 
+    this.pda = this.config.scanRule === "physical" ? this.startScanning() : undefined;
     this.ruleUse = undefined; // per setting, once a work rule is set (planning/workRules.js)
     this.disruptions = undefined; // set by the first scheduled disturbance (subsystems/disruptions.js)
 
@@ -761,7 +781,8 @@ class WarehouseSim {
     let countsDone = 0;
     // A location with confirmations under way is counted after they land, or they would lower the corrected record again.
     const requested = [...this.wms.cycleCounts.values()].filter((cc) => cc.status === CYCLE_COUNT_STATUS.PENDING &&
-      !this.wms.confirmationsUnderWay((c) => c.cell === cc.cell));
+      !this.wms.confirmationsUnderWay((c) => c.cell === cc.cell) &&
+      !(this.pda && this.pickers.some((p) => p.held && p.held.cell === cc.cell))); // the box in somebody's hand is still on record
     for (const cc of ruled(this, "countRule", requested, (cc) => {
       let openLines = 0;
       for (const t of this.wms.pickTasks.values()) if (t.status === TASK_STATUS.PENDING && t.locId === cc.locId) openLines++;
@@ -808,6 +829,6 @@ class WarehouseSim {
     }
   }
 }
-attachMethods(WarehouseSim, [KpiMethods, OutboundMethods, PackingMethods, InboundMethods, ForkliftMethods, DispatchMethods, PickingMethods, DisruptionMethods, PackerMethods]);
+attachMethods(WarehouseSim, [KpiMethods, OutboundMethods, PackingMethods, InboundMethods, ForkliftMethods, DispatchMethods, PickingMethods, DisruptionMethods, PackerMethods, ScanningMethods]);
 
 module.exports = { WarehouseSim, WALK_SPEED, FIXED_DT };

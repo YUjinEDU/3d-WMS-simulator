@@ -42,7 +42,7 @@ class PackingMethods {
     const arr = job.channel === "ecom" ? pk.ecomOrder : pk.b2bOrder;
     let rec = map.get(job.orderId);
     if (!rec) {
-      rec = { orderId: job.orderId, count: 0, channel: job.channel, since: job.since, at: job.from ? {} : undefined };
+      rec = { orderId: job.orderId, count: 0, channel: job.channel, since: job.since, at: job.from ? {} : undefined, pairs: job.from ? [] : undefined };
       map.set(job.orderId, rec);
       arr.unshift(job.orderId);
     }
@@ -52,10 +52,11 @@ class PackingMethods {
       const i = f.got ? job.table : f.table;
       rec.at[i] = (rec.at[i] || 0) + f.count;
     }
+    if (job.pairs) this.putPairsBack(rec, job);
   }
 
-  // `table`: where it was unloaded (handled flow only, see packers.js).
-  enqueuePackingBox(orderId, table) {
+  // `table`: where it was unloaded, `pair`: which pair it is (handled flow only, see packers.js).
+  enqueuePackingBox(orderId, table, pair) {
     const id = String(orderId || "ORD");
     const ch = this.orderChannelOf(id);
     const pk = this.packing;
@@ -63,12 +64,15 @@ class PackingMethods {
     const arr = ch === "ecom" ? pk.ecomOrder : pk.b2bOrder;
     let rec = map.get(id);
     if (!rec) {
-      rec = { orderId: id, count: 0, channel: ch, since: this.simTime, at: table === undefined ? undefined : {} }; // since: ledger dwell only
+      rec = { orderId: id, count: 0, channel: ch, since: this.simTime, at: table === undefined ? undefined : {}, pairs: table === undefined ? undefined : [] }; // since: ledger dwell only
       map.set(id, rec);
       arr.push(id);
     }
     rec.count++;
-    if (rec.at) rec.at[table] = (rec.at[table] || 0) + 1;
+    if (!rec.at) return;
+    if (!pair) throw Error(`order ${id}: a pair without an identity reached table ${table}`);
+    rec.at[table] = (rec.at[table] || 0) + 1;
+    rec.pairs.push(pair);
   }
 
   // `st` is the station that takes the job; its pack time draws from that station's stream (D7).
@@ -103,7 +107,7 @@ class PackingMethods {
           if (aboard === 0 && so.pickedQty === 0 && this.wms.isOrderResolved(so)) reason = "no recorded pick";
         } else if (so.status !== SO_STATUS.PICKED) reason = `SO is ${so.status}`;
         if (reason) {
-          this.hold("exceptionHold", { units: rec.count, orderId: id, reason: `pack queue: ${reason}` });
+          this.hold("exceptionHold", { units: rec.count, orderId: id, reason: `pack queue: ${reason}`, pairs: rec.pairs });
           map.delete(id);
           arr.splice(i, 1);
           i--;
@@ -113,6 +117,7 @@ class PackingMethods {
       const take = Math.min(channel === "ecom" ? 3 : SMALL_PER_LARGE, rec.count);
       rec.count -= take;
       const from = rec.at ? this.takeFromShelves(rec, take, st) : undefined;
+      const pairs = from ? this.pairsFor(rec, from) : undefined;
       if (rec.count <= 0) {
         map.delete(id);
         arr.splice(i, 1);
@@ -126,7 +131,7 @@ class PackingMethods {
           ? sampleTriangular(packRng, 45, this.config.packTimeSimple, 90)
           : sampleTriangular(packRng, 40, 58, 82) + take * 4.5);
       return { orderId: id, channel, count: take, elapsed: 0, duration, rework, since: this.simTime,
-        from, table: from ? st.index : undefined };
+        from, table: from ? st.index : undefined, pairs };
     }
     return null;
   }
@@ -224,10 +229,11 @@ class PackingMethods {
       final,
     });
 
-    const carton = { id: `CTN-${++this.handlingSeq}`, orderId: job.orderId, channel: job.channel, units: job.count, packedAt: this.simTime, station: st.id };
+    const carton = { id: `CTN-${++this.handlingSeq}`, orderId: job.orderId, channel: job.channel, units: job.count, packedAt: this.simTime, station: st.id,
+      pairs: job.pairs, rework: job.pairs ? job.rework : undefined };
     if (!verify.ok) {
       // A carton the WMS refuses is stopped at the station: it is never loaded.
-      this.hold("exceptionHold", { units: carton.units, orderId: carton.orderId, cartonId: carton.id, reason: `pack-verify refused (${verify.code})` });
+      this.hold("exceptionHold", { units: carton.units, orderId: carton.orderId, cartonId: carton.id, reason: `pack-verify refused (${verify.code})`, pairs: carton.pairs });
       return;
     }
     // Route the packed parcel/carton to its omnichannel outbound bay (A, B, or C overflow)

@@ -33,8 +33,9 @@ function run(initial, hours, act) {
         seen.reservedOnTheWay++;
         asked.set(p.id,T.tables.get(p.id));
       } else if (p.phase === "unload") {
-        const spot = T.packingQueueSpot(sim.unloadTable(p));
-        assert.ok(Math.hypot(p.x-spot.x,p.z-spot.z) < .3,"unloads beside the table it was given");
+        // Also when the operator has just closed that station: the person there finishes unloading.
+        const table = sim.anchors.packTables[sim.unloadTable(p)];
+        assert.ok(Math.abs(p.x-table.x) < .3 && table.z-p.z > 1 && table.z-p.z < 2.2,"unloads beside the table it was given");
       }
       if (T.packLine.includes(p.id)) seen.waited++;
     }
@@ -120,7 +121,22 @@ if (sweep) {
   assert.deepEqual(Object.keys(done).sort(),["carry","fetch","shelf"]);
   assert.ok(sim.packing.cartonsPacked > 50);
 }
-// 4. Without the setting nothing of this exists.
+// 4. A truck stands across the way: the packer walks round it, not through.
+{
+  const sim = create(start()), st = sim.packStations[0], w = st.packer, f = sim.forklifts[0], z = st.z+3;
+  const goal = {x:st.x+8, z};
+  Object.assign(f,{x:st.x+4, z, heading:Math.PI/2});
+  Object.assign(w,{x:st.x, z, prevX:st.x, prevZ:z});
+  sim.send(w,"fetch",[goal]);
+  let there = false;
+  for (let i = 0; i < 240 && !there; i++) {
+    w.prevX = w.x; w.prevZ = w.z;
+    there = sim.walkPacker(st,w,[],FIXED_DT);
+    assert.ok(Math.abs(w.x-f.x) > .5 || Math.abs(w.z-f.z) > 1.3,"walks through a standing truck");
+  }
+  assert.ok(there,"gets round the truck");
+}
+// 5. Without the setting nothing of this exists.
 {
   const sim = create(start({},{packFlow:"direct"}));
   for (let i = 0; i < 400; i++) sim.step(FIXED_DT);

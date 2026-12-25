@@ -59,7 +59,8 @@ function evaluateFollowingAndOvertake(a, b, peers, ctx) {
         speed = Math.min(speed, followSpeed);
       } else {
         // Leader is stopped (e.g. picking): decelerate smoothly to a comfortable stop behind them.
-        const stopGap = (a.cart ? 1.65 : 1.05) + pullGap;
+        // nose (move rule "autonomous"): far enough that the trolley in front does not touch the leader's legs.
+        const stopGap = (a.cart ? ctx.nose || 1.65 : 1.05) + pullGap;
         const followSpeed = Math.max(0, (along - stopGap) * 0.85);
         speed = Math.min(speed, followSpeed);
         if (followSpeed < 0.08 && along <= stopGap + 0.25) {
@@ -77,14 +78,15 @@ function evaluateFollowingAndOvertake(a, b, peers, ctx) {
     const isOpposing = hasDir && dot < -0.35;
     const sameDirOrStopped = !isOpposing && (bSpeed < 0.15 || (dot > 0.55 && crossing <= 0.65));
     const slower = bSpeed < 0.15 || (a.cart
-      ? (bAlong < pace * 0.92 && relative > 0.06)
+      ? (bAlong < pace * (ctx.keep ? 0.98 : 0.92) && relative > (ctx.keep ? 0 : 0.06))
       : (bAlong < pace * 0.65 && relative > 0.15));
 
     if (sameDirOrStopped && slower) {
       const maxLane = open ? 1.25 : 0.82;
       const passClearance = (open ? 1.15 : 1.08) * SEPARATION;
       // Under keep-right convention, prefer passing on the left (-RIGHT) unless leader is already far left.
-      const preferredDir = (side * RIGHT >= -0.15) ? -RIGHT : RIGHT;
+      // keep (move rule "autonomous"): the side it is passing this peer on already. It is not changed beside the peer.
+      const preferredDir = ctx.keep || ((side * RIGHT >= -0.15) ? -RIGHT : RIGHT);
       const altDir = -preferredDir;
 
       const prefNeeded = Math.min(maxLane, Math.max(0.38, passClearance + preferredDir * side));
@@ -95,7 +97,7 @@ function evaluateFollowingAndOvertake(a, b, peers, ctx) {
       if (isPassingSideClear(a, b.id, peers, ux, uz, preferredDir, prefNeeded)) {
         chosenDir = preferredDir;
         chosenMag = prefNeeded;
-      } else if (isPassingSideClear(a, b.id, peers, ux, uz, altDir, altNeeded)) {
+      } else if (!(ctx.keep && along < 1.6) && isPassingSideClear(a, b.id, peers, ux, uz, altDir, altNeeded)) {
         chosenDir = altDir;
         chosenMag = altNeeded;
       }
@@ -113,6 +115,7 @@ function evaluateFollowingAndOvertake(a, b, peers, ctx) {
           lane,
           ttc,
           overtakeId: along < 3.8 ? b.id : null,
+          passDir: chosenDir,
         };
       }
 

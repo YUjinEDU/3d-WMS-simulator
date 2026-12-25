@@ -1,12 +1,14 @@
 # Documentation index
 
+[현장 동작 빠른 안내 · PDA, 인계, 상단 보충, 사무실](field-ko.md)
+
 [내 주문으로 실험하기](../lab/recipes/ko.md) · [연구 도구와 Python API](../lab/README.md) · [피커와 PDA 동작 확인](handling-ko.md)
 
 [Phase 10~32 개발 계획 · 자율 이동, 연구 도구, PDA와 피킹 동작](plan-ko.md)
 
 [동료용 시작 안내](start-ko.md) · [업무 화면과 재현](monitor-ko.md) · [개발 로드맵과 검증 기준](development-ko.md)
 
-[피킹 재고 부족과 전산 불일치](shortage-ko.md) · [장애 실험](disruptions-ko.md) · [업무 규칙 바꾸기](work-rules-ko.md) · [이상 탐색](findings-ko.md) · [피커 이동 설계안](picker-navigation-ko.md)
+[피킹 재고 부족과 전산 불일치](shortage-ko.md) · [장애 실험](disruptions-ko.md) · [업무 규칙 바꾸기](work-rules-ko.md) · [이상 탐색](findings-ko.md) · [피커 이동 설계안](picker-navigation-ko.md) · [자율 이동](sim/autonomous-movement-ko.md) · [PDA로 상자 확인](sim/pda-scan-ko.md) · [피킹부터 출발까지 추적](sim/shipment-trace-ko.md)
 
 New to the project? Start with the root `README.md` (setup, layout, first tasks), then `roadmap.md` (where the project stands and what comes next) and `architecture.md` (code layout).
 Paths in this index are relative to `docs/`. `node scripts/check_doc_links.js` checks that every link and `docs/...` path in the documents resolves.
@@ -26,6 +28,9 @@ Paths in this index are relative to `docs/`. `node scripts/check_doc_links.js` c
 |---|---|
 | `sim/movement-behaviour.md` | Aisle access, forklift traffic, two-body picker and trolley, yielding, liveness rules, open movement items |
 | `sim/packing-flow.md` | Packing with reserved tables and packers who fetch, pack in steps and carry cartons to the bay |
+| `sim/shipment-trace-ko.md` | Every pair from the tote to the departed truck: what the screen shows, count checks per order, exceptions, limits (Korean) |
+| `sim/autonomous-movement-ko.md` | The opt-in move rule: passing and meeting in the two-lane aisle, curved corners, per-picker styles; results and limits (Korean) |
+| `sim/pda-scan-ko.md` | The opt-in scan rule: a box enters the tote only after its code was read and accepted; stages, faults, results and limits (Korean) |
 | `sim/trolley-collision-audit.md` | Overlap classes, the collision gate, what is and is not gated |
 | `sim/calibration.md` | Timing parameters and their sources |
 | `sim/congestion-baseline.md` | Measured congestion loss by picker count and storage strategy (before the step 2.5 fixes) |

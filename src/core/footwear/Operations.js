@@ -2,6 +2,7 @@ import { locationRows } from "./Inspector";
 import { representative } from "../session/runLog";
 import { packerWork, tableNote } from "../session/packerText";
 import { orderTimeline } from "../session/orderTimeline";
+import { orderTrace, destinationText, countText, noteText, recordText } from "../session/shipment";
 import { explore, staffing, agreement, sameSetting, definitions } from "../session/findings";
 import { initialOf } from "../session/recording";
 import { stateOf, time, secs, phase, waitLabel } from "../session/labels";
@@ -175,14 +176,21 @@ export function detailRows(view,record,w,history) {
   }
   if(view==="orders") {
     const so=d.so, bo=sim.wms.backorders.get(so.id+"-BO");
+    const trace = orderTrace(sim,so.id), pairOf = new Map(trace.pairs.map(p=>[p.taskId,p]));
     const rows = so.lines.map(line=>{
       const t = sim.wms.pickTasks.get(line.taskId);
       const actor = t && sim.wms.pickBatches.get(t.batchId)?.actorId;
-      return {values:[line.skuKey,t?.id,t?stateOf(t.status):"배정 전 부족",actor,t?.locId,line.qtyPicked,line.qtyShort],loc:t?.locId,actor};
+      const p = pairOf.get(line.taskId);
+      return {values:[line.skuKey,t?.id,t?stateOf(t.status):"배정 전 부족",actor,t?.locId,line.qtyPicked,line.qtyShort,
+        p && p.id+(p.record.wrongSku ? " ("+p.sku+")" : ""),p && p.picker+" · "+p.tote,p?.carton,p && [p.place,p.container].filter(Boolean).join(" · "),p && recordText[p.record.state]],
+        loc:t?.locId,actor,drift:Boolean(p) && (p.record.wrongSku || p.record.state === "short" || p.record.state === "phantom")};
     });
     return {heading:"주문 "+so.id+"  /  방출 "+time(so.releasedAt)+"  →  피킹 "+time(so.pickedAt)+"  →  포장 "+time(so.packedAt)+"  →  출고 "+time(so.shippedAt)+
       (bo ? "  |  "+bo.id+" "+stateOf(bo.status)+" "+bo.qty+"켤레":""),
-      columns:["SKU","작업번호","처리 상태","담당","피킹 위치","피킹","부족"],rows};
+      note:"배송 "+destinationText(trace.destination)+"\n"+countText(trace)+(trace.detailed ? "\n"+noteText(trace) : ""),
+      more:"실물 상자번호는 피킹 때 스캔한 번호이고, 스캔 방식이 아니면 피킹 작업번호로 만든 번호입니다. 작업번호로만 연결하며 SKU나 시각으로 짐작하지 않습니다. "+
+        "데이터에 고객과 배송지가 없어 도크, 운송사, 트럭 회차까지만 표시합니다. 실물은 연구용 정보이고 역할별 화면에는 나오지 않습니다.",
+      columns:["SKU","작업번호","처리 상태","담당","피킹 위치","전산 피킹","전산 부족","실물 상자","피커 · 토트","포장 상자","지금 위치","실물의 전산 기록"],rows};
   }
   if(view==="stock") return {heading:"위치 "+d.loc+"  /  보충은 SKU 전체 기준 · 단위 켤레",
     columns:["SKU","실제 수량","WMS 수량","예약","보충"],rows:locationRows(sim,d.loc).map(r=>({

@@ -2,6 +2,7 @@ import { bindPickerBoard } from "./PickerBoard";
 import { views, detailRows, currentRepeat } from "./Operations";
 import { bindFloor } from "./FloorView";
 import { bindRoles } from "./RolePanel";
+import { bindTerminal } from "./TerminalWindow";
 import { exportRows } from "./csv";
 import { bundle } from "../session/findings";
 
@@ -37,11 +38,12 @@ export function bindMonitor(w,panel) {
       <span data-depot></span>
       <button data-mobile>조작</button>
       <button data-home>센터 변경</button>
+      <button data-terminal title="피커 한 명의 PDA 화면을 띄워 둡니다">PDA</button>
       <button data-sessions>기록 · 실험</button>
       <button data-view-all>화면 확대</button>
     </header>
     <nav aria-label="업무 메뉴">
-      <h3>창고 현황</h3><button data-scene>3D 현장</button><button data-floor>평면도</button>
+      <h3>창고 현황</h3><button data-scene>3D 현장</button><button data-floor>평면도</button><button data-office>관리자 사무실</button>
       ${group("현장 운영",["workers","waits","orders","tasks"])}
       ${group("재고 관리",["stock","refill"])}
       ${group("이력 조회",["log","findings"])}
@@ -165,6 +167,7 @@ export function bindMonitor(w,panel) {
     layout();
   };
   q("[data-scene]").onclick=scene;
+  q("[data-office]").onclick=()=>{scene();w.goPreset(5);};
   q("[data-floor]").onclick=()=>floor();
   for(const b of el.querySelectorAll("[data-tab]")) b.onclick=()=>({scene,floor:()=>floor()}[b.dataset.tab] || (()=>open(b.dataset.tab)))();
   const lastOf=Object.fromEntries(Object.entries(groups).map(([k,g])=>[k,g[1]]));
@@ -440,7 +443,7 @@ export function bindMonitor(w,panel) {
   }
   const alert=q("[data-watch-alert]");
   const crew=bindPickerBoard(w,el,panel,()=>open("workers"));
-  const floorView=bindFloor(w,q(".wm_plan"),{count:q("[data-count]"),track,location,order:showOrder,wait:showWait});
+  const floorView=bindFloor(w,q(".wm_plan"),{count:q("[data-count]"),track,location,order:showOrder,wait:showWait,terminal:id=>terminal.show(true,id)});
   // After a jump in the run dialog, return to whatever the jump was made from.
   w.timeline.showTarget=({actor,order})=>{
     if(order!=null) showOrder(order);
@@ -448,7 +451,10 @@ export function bindMonitor(w,panel) {
   };
   open("workers",null,false);
   const role=bindRoles(w,root,el,()=>{ w.hoverDirty=true; layout(); if(planning) floorView.update(true); else refresh(); });
+  const terminal=bindTerminal(w,el,role.current);
   return ()=>{
+    terminal.update();
+    w.officeAccess=["researcher","supervisor"].includes(role.current().role);
     if(role.update()) return;
     crew();
     if(alert.textContent!==w.timeline.watchNote.textContent) alert.textContent=w.timeline.watchNote.textContent;

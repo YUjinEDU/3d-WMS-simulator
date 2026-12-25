@@ -18,7 +18,7 @@ Steps are written as invariants, not features: a step is done when its exit test
 | Unit conservation, dock to dock | done | `unitLedger`, closure 0 on every tick of 32 runs + stress group |
 | Pack / ship lifecycle | done (step 2) | every picked pair is packed and shipped or sits in a named buffer; no stranded pairs |
 | Picking times | medium | calibrated to literature and public data, not to this site |
-| Movement and congestion | medium to high | full liveness sweep 528 of 528 (411 default runs plus the 117 development units of the study); picker and trolley are two bodies (the picker turns, the trolley is pulled out); pickers yield to forklifts, forklift cycles are broken by a retreat (counted per run). Open: pose jumps outside aisles (2.5b-5), trolley overlaps in corridors and packing not gated, no passing inside an aisle (2.5c), 8-picker throughput calibration |
+| Movement and congestion | medium to high | full liveness sweep 528 of 528 (411 default runs plus the 117 development units of the study); picker and trolley are two bodies (the picker turns, the trolley is pulled out); pickers yield to forklifts, forklift cycles are broken by a retreat (counted per run). Open: pose jumps outside aisles (2.5b-5), trolley overlaps in corridors and packing not gated, passing inside an aisle only with the opt-in move rule (2.5c), 8-picker throughput calibration |
 | Stock and replenishment | medium | quantities are synthetic; about 15% of lines short because the slotting table does not match demand |
 | Inbound | low to medium | runs concurrently with picking (no dispatch pause); truck still appears with zero lead time, manifest derived from empty cell space |
 | Time and demand | low | real wave timestamps ignored; no shifts; carrier timetable is an internal fixed interval |
@@ -39,7 +39,7 @@ Steps are written as invariants, not features: a step is done when its exit test
 | 5.5 | Split `WarehouseSim.js` (about 2,700 lines) by subsystem: inbound, dispatch, picking, forklifts, packing, outbound, KPIs. Pure moves, no behaviour change | KPI JSON byte-identical before and after for a seed set; full mutation run still fully killed | done 2026-12-15 (branch `YUjinEDU/split-sim`): `WarehouseSim.js` 3,323 -> 762 lines plus seven subsystem files and `shared.js` in `src/core/sim/subsystems/` (layout in `docs/architecture.md`); `scripts/test_golden.js` byte-identical (KPIs and strict state digest, 11 runs) |
 | 6 | Real slotting and pick locations from the dataset (`skuLocs`, `locOrd`) | structural shorts explained or removed | can run in parallel |
 | 7 | Decision points as swappable policies: wave release, batching, routing, exception response, replenishment, dock assignment | a policy can be replaced without editing the sim core; observation models (true position, last-scan position, delay, noise) are explicit | dispatch (routing) seam done with observation levels L1 and L2; other decision points inventoried in `docs/sim/decision-points.md` |
-| 8 | Pick-time shorts: a picker can find the bin empty at the shelf | short discovered in the aisle, with a response policy from step 7 | needed for exception-handling research |
+| 8 | Pick-time shorts: a picker can find the bin empty at the shelf | short discovered in the aisle, with a response policy from step 7 | the mechanism exists with the opt-in setting `scanRule: physical` (`docs/sim/pda-scan-ko.md`); shelves are never found empty in ordinary runs, because dispatch reserves physical stock. A response policy is open |
 
 ### Step 2.5 in detail
 
@@ -72,7 +72,7 @@ on its own:
 | 2.5b-3 | Follower stop gap covers the trolley's reach | |
 | 2.5b-4 | Trolley against trolley and trolley against another person as hard constraints (corridors, packing area) | |
 | 2.5b-5 | Pose continuity: no heading or position jump beyond the motion limits in one tick | |
-| 2.5c | Two pickers pass inside an aisle where the free width allows (the 2.95 m aisle; narrower aisles depend on trolley width, measured at 0.66 and 0.46 m); trolley dimensions become parameters | deferred until after study 1 (owner decision 2026-12-15) |
+| 2.5c | Two pickers pass inside an aisle where the free width allows (the 2.95 m aisle; narrower aisles depend on trolley width, measured at 0.66 and 0.46 m); trolley dimensions become parameters | passing done 2026-12-25 as the opt-in setting `moveRule` (`docs/sim/autonomous-movement-ko.md`); only `L:9` is wide enough, throughput unchanged within seed noise. Open: trolley dimensions as parameters, `R:9` in front of packing (needs a site check) |
 | 2.5d | Each overlap class in `audit_trolley_collisions.js` becomes a hard assertion as its task lands; congestion loss re-measured against the literature range | |
 
 ## Working rules for dispatched tasks

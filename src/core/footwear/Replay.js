@@ -11,6 +11,7 @@ import { Recording, playTo } from "../session/recording";
 import { engineOptions, profiles } from "../session/scenario";
 import { RunLog } from "../session/runLog";
 import { makeOrderPicker, makeCaseLoad } from "./assets";
+import { makeSideTransfer, syncLift, liftText } from "./sideTransfer";
 import {
   FIXED_DT,
   PARAMETER_SPECS,
@@ -42,7 +43,7 @@ export default class Replay {
       load.visible = false;
       op.group.visible = false; // hidden when idle at t=0 -> 0 extra overview draw calls
       w.scene.add(op.group);
-      return { asset: op, load };
+      return { asset: op, load, side: makeSideTransfer(op) };
     });
     this.lift = this.orderPickers[0].asset.group; // backward-compatible handle
 
@@ -91,6 +92,7 @@ export default class Replay {
         },
         onPickerWaveStart: (sp) => w.picking.handleWaveStart(sp),
         onPickerGrab: (sp, stop) => w.picking.handleGrab(sp, stop),
+        onPickerReturn: (sp) => w.picking.handleReturn(sp),
         onPickerPickComplete: (sp, stop, compIdx) => w.picking.handlePickComplete(sp, stop, compIdx),
         onPickerUnloadBox: (sp, orderId) => w.picking.handleUnloadBox(sp, orderId),
         onPickerWaveComplete: (sp) => w.picking.handleWaveComplete(sp),
@@ -451,11 +453,7 @@ export default class Replay {
       view.asset.group.position.set(fl.x, 0, fl.z);
       // OrderPicker local forward is -Z; sim heading 0 = +X -> rotation.y = heading - Math.PI/2
       view.asset.group.rotation.y = fl.heading - Math.PI / 2;
-      view.asset.setLift(Math.max(0, fl.liftY - 0.25));
-      view.load.visible = Boolean(fl.carrying);
-      view.asset.setDriving(fl.phase === "to_pickup" || fl.phase === "to_drop" || fl.phase === "to_charger" ? 2.2 : 0);
-      view.asset.setBeacon(true);
-      view.asset.update(simDt, realDt);
+      syncLift(view,fl,this.sim,simDt,realDt);
     }
   }
 
@@ -467,6 +465,12 @@ export default class Replay {
     }
     const sim = this.sim;
     const { kpi, levels } = sim.trueInventory;
+    if (this.watchConfig !== sim.config) {
+      this.watchConfig = sim.config;
+      this.watch.querySelector('[value="rack"]').disabled = sim.config.liftRule !== "two-stop";
+      this.watch.querySelector('[value="handoff"]').disabled = !sim.traffic.packLine;
+      if (this.watch.selectedOptions[0]?.disabled) this.watch.value = "";
+    }
     const activePickers = this.w.picking.pickers.filter((p) => p.active);
     // Prefer a picker that is inside an open wave; pickers[0] may be idle between its waves.
     const tracked = this.w.picking.pickers.find(p => p.agentId === this.w.nav.followAgent?.id);
@@ -599,7 +603,7 @@ export default class Replay {
       const statusText = fl.service === "putaway" && fl.pallet
         ? `입고 적치 ${fl.pallet.id} → ${fl.pallet.targetLoc.id}`
         : fl.service === "replenish" && fl.tasks.length
-          ? `보충 ${fl.tasks[0].source.loc.id} → ${fl.tasks[0].target.loc.id}`
+          ? liftText(fl)
           : fl.service === "charge"
             ? `충전 ${Math.round(fl.batteryPct)}%`
             : `대기 · 보충 ${this.sim.replenishQueue.length}건, 적치 ${this.sim.putawayQueue.length}건 남음`;
@@ -637,7 +641,7 @@ export default class Replay {
     // Same clock as the seconds on screen. The engine's own counter restarts every tick of some stops.
     const wait = p => this.log.current.get(p.id)?.seconds || 0;
     const limit = Number(mode);
-    const prior = !mode || mode==="short" ? null : sim.pickers.map(wait);
+    const prior = limit>0 ? sim.pickers.map(wait) : null;
     let elapsed=0;
     while (elapsed < seconds) {
       const step=Math.min(seconds-elapsed,FIXED_DT);
@@ -646,7 +650,9 @@ export default class Replay {
       this.log.observe(sim);
       if (!mode) continue;
       let reason="";
-      if (!prior) {
+      if (mode==="handoff" || mode==="rack") {
+        reason=this.observeTransfer(mode);
+      } else if (!prior) {
         if (sim.trueInventory.kpi.short > initialShort) reason="피킹 부족 발생";
       } else {
         for (let i=0;i<sim.pickers.length;i++) {
@@ -665,6 +671,49 @@ export default class Replay {
       }
     }
     return elapsed;
+  }
+
+  // Stop once per visit. A resumed run must not stop again on the same box.
+  observeTransfer(mode) {
+    const sim=this.sim, w=this.w;
+    const point=(x,y,z)=>w.camera.position.clone().set(x,y,z);
+    if (mode==="handoff") {
+      const p=sim.pickers.find(p=>p.phase==="unload" && p.elapsed===0 && p.allocator.totalBoxes);
+      const state=p && sim.unloadState(p);
+      if (!state) return "";
+      const {x,z}=sim.packStations[state.table];
+      w.flyTo(point(x-3.6,2.6,z-2.6),point(x-1,.9,z-1));
+      return p.id+" → 포장대 "+(state.table+1)+" · "+state.total+"켤레";
+    }
+    const fl=sim.forklifts.find(f=>f.rackVisit?.pickup && f.rackVisit.level>=3 && f.elapsed===0);
+    if (!fl) return "";
+    const r=fl.rackVisit;
+    const dir=Math.cos(fl.heading)<0 ? -1 : 1;
+    w.flyTo(point(fl.x+dir*3.4,r.height+.85,fl.z),point(fl.x,r.height,fl.z));
+    return fl.id+" · "+r.locId+" 상단 인출";
+  }
+
+  // Pause, then run tick by tick until test(sim) holds, at most `limit` seconds. False when it never did. An automatic
+  // stop chosen under the settings ends it too.
+  runUntil(test, limit) {
+    let met = false;
+    this.paused = false;
+    for (let s = 0; s < limit && !met && !this.paused; s += FIXED_DT) {
+      this.advanceObserved(FIXED_DT);
+      met = test(this.sim);
+    }
+    this.paused = true;
+    this.syncViews(FIXED_DT, FIXED_DT);
+    this.display();
+    return met;
+  }
+
+  // Synchronise ALL 3D views strictly from WarehouseSim state
+  syncViews(simDt, dt) {
+    this.w.picking.syncFromSim(this.sim);
+    this.syncForklifts(simDt, dt);
+    this.packing.syncFromSim(this.sim, simDt, dt);
+    this.w.hoverDirty = true;
   }
 
   update(dt) {
@@ -714,10 +763,7 @@ export default class Replay {
       this.display();
     }
 
-    // Synchronise ALL 3D views strictly from WarehouseSim state
-    w.picking.syncFromSim(this.sim);
-    this.syncForklifts(simDt, dt);
-    this.packing.syncFromSim(this.sim, simDt, dt);
+    this.syncViews(simDt, dt);
 
     const curBlocked = this.sim.traffic.getFleetSummary().activeBlocked;
     if (this.tick !== this.sim.tickCount || curBlocked !== this.lastBlockedCount) {
@@ -725,6 +771,5 @@ export default class Replay {
       this.lastBlockedCount = curBlocked;
       this.display();
     }
-    w.hoverDirty = true;
   }
 }

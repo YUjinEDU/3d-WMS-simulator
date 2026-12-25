@@ -6,6 +6,7 @@
 const { WALK_SPEED } = require("./shared");
 const { simPeer } = require("../movement");
 const { bodyRackOverlap, racksForGrid } = require("../movement/rackClearance");
+const { columnFor, shelfPlace } = require("../shelfLayout");
 
 // Shares of the drawn pack time. Order from docs/dc-process-research.md sec. 5; the shares are an assumption (C).
 const PACK_STEPS = [["box", 0.15], ["fill", 0.55], ["seal", 0.15], ["label", 0.15]];
@@ -20,7 +21,9 @@ const SQUEEZE_SEC = 6; // s stood behind a person before creeping past (motion r
 const TRUCK_L = 1.525, TRUCK_W = 0.5, TRUCK_CENTRE = 0.225, BODY_GAP = 0.3; // half sizes of an order picker truck
 const CROSS_HALF = 1.3, CROSS_LOOK = 9, CROSS_WAIT = 20; // m, m, s: crossing the forklift highway on foot
 
-const ROW_LANE = 0.9; // the packers' lane, south of the bench line
+const REACH_Z = 0.9; // where a packer stands at a shelf or the outgoing cartons, south of the bench line
+// The packers' lane: behind whoever works at a bench. South of the second row (stations 5-8) the trucks drive, so it is closer there.
+const rowLane = (st) => st.z + (st.index < 4 ? 1.3 : REACH_Z);
 const BENCH_X = -0.1, BENCH_Z = 0.7, INTAKE_X = -1.4, OUT_X = 1.5, GAP_X = 2.65; // from the table centre
 
 function newPacker(table) {
@@ -33,6 +36,20 @@ function newPacker(table) {
     load: [], // cartons on the cart
     bay: null, // "A" | "B" | "C"
     stood: 0, blocker: null, walked: 0, trips: 0, carried: 0,
+  };
+}
+
+// One physical pair from the tote to the truck. It is one object in exactly one list: the order's shelf record, a pack
+// job, a carton, or a hold. Counts beside these lists (count, units) must always equal their length.
+function newPair(p, box, no, now, table, column) {
+  return {
+    id: box.unit || `BOX-${box.taskId ?? `${p.batchId}-${no}`}`, // the scanned box number, else the one pick task it answers
+    no, // order of unloading in this run
+    sku: box.cell.key, loc: box.cell.loc.id, orderId: String(box.orderId), taskId: box.taskId, batchId: p.batchId,
+    picker: p.id, tote: box.toteLabel, pickedAt: box.pickedAt, unloadedAt: now,
+    phantom: Boolean(box.phantom), // the model placed a box although the cell was empty (picking.js)
+    table, column, // where it stands on a shelf; null once a packer has taken it
+    verifiedAt: undefined, // checked and put into the carton
   };
 }
 
@@ -105,6 +122,38 @@ class PackerMethods {
     return best;
   }
 
+  // The pairs standing on the shelf of table `i`, also those a job has claimed but nobody has fetched yet.
+  pairsOnShelf(i) {
+    const pk = this.packing, list = [];
+    for (const map of [pk.ecomQueues, pk.b2bQueues]) for (const rec of map.values()) for (const q of rec.pairs) if (q.table === i) list.push(q);
+    for (const st of this.packStations) if (st.activeJob) for (const q of st.activeJob.pairs) if (q.table === i) list.push(q);
+    return list;
+  }
+
+  // Unloading takes p.unloadDuration in all, shared equally by the pairs of the trip. At its end none may be left on
+  // the trolley, however short it is.
+  unloadPairs(p) {
+    const total = p.pickedCells.length, share = p.elapsed / p.unloadDuration, table = this.unloadTable(p);
+    const left = share >= 1 ? 0 : total - Math.floor(total * share + 1e-9);
+    while (p.allocator.totalBoxes > left) {
+      const box = p.allocator.popNextBoxByOrder(), orderId = String(box.orderId);
+      const pair = newPair(p, box, ++this.totalUnloadedBoxes, this.simTime, table, columnFor(this.pairsOnShelf(table), orderId).column);
+      this.aboardAdd(orderId, -1);
+      this.enqueuePackingBox(orderId, table, pair);
+      if (this.callbacks.onPickerUnloadBox) this.callbacks.onPickerUnloadBox(p, box.orderId, pair);
+    }
+  }
+
+  // The hand-over under way, for the screen: which box, how far (t 0..1) and where on the shelf it goes. null: none.
+  unloadState(p) {
+    if (!this.traffic.packLine || p.phase !== "unload" || !p.allocator.totalBoxes) return null;
+    const total = p.pickedCells.length, index = total - p.allocator.totalBoxes, table = this.unloadTable(p);
+    const tote = p.allocator.totes.find((t) => t.boxes.length), box = tote.boxes[tote.boxes.length - 1];
+    const { column, rank } = columnFor(this.pairsOnShelf(table), String(box.orderId));
+    return { table, index, total, t: Math.max(0, Math.min(1, total * p.elapsed / p.unloadDuration - index)), box,
+      compartmentIndex: tote.index, slot: shelfPlace(this.packStations[table], column, rank) };
+  }
+
   shelfPairs(i) {
     const pk = this.packing;
     let n = 0;
@@ -132,6 +181,31 @@ class PackerMethods {
     return from;
   }
 
+  // Which pairs those are: per shelf the ones unloaded last, which stand on top.
+  pairsFor(rec, from) {
+    const taken = [];
+    for (const part of from) for (let n = part.count; n > 0; n--) {
+      let i = rec.pairs.length - 1;
+      while (i >= 0 && rec.pairs[i].table !== part.table) i--;
+      if (i < 0) throw Error(`order ${rec.orderId}: shelf ${part.table} has fewer pairs than its count`);
+      taken.push(rec.pairs.splice(i, 1)[0]);
+    }
+    return taken;
+  }
+
+  // A job given up while it is still the station's activeJob: fetched pairs go onto this station's shelf, the rest
+  // never left theirs.
+  putPairsBack(rec, job) {
+    for (const q of job.pairs) {
+      q.verifiedAt = undefined;
+      if (q.table !== null) continue;
+      const { column } = columnFor(this.pairsOnShelf(job.table), q.orderId);
+      q.table = job.table;
+      q.column = column;
+    }
+    rec.pairs.push(...job.pairs);
+  }
+
   // --- Packers -------------------------------------------------------------------------------------------------
 
   // People on foot in the open: also the packers' peers. A packer at the bench or a shelf is out of the way.
@@ -149,25 +223,21 @@ class PackerMethods {
   bayFor(channel) {
     const ob = this.outbound;
     if (channel === "ecom") return ob.bayA.cagesReady >= 2 ? "C" : "A";
-    return ob.bayB.wrappedPalletsReady >= 2 ? "C" : "B";
+    return this.bayBFull() ? "C" : "B";
   }
 
-  // Where the packer stands to hand cartons over: beside the open cage, south of the pallet build, at the Bay C lot.
+  // Where the packer stands to hand cartons over: south of the container that takes the next one.
   bayStand(bay) {
-    const a = this.anchors, lane = this.bounds.east - 4; // the marked pedestrian lane (footwear/zones.js)
-    if (bay === "A") return { x: a.bayACageSlots[1].x + 0.85, z: a.bayACageSlots[1].z + 1.25 };
-    if (bay === "B") return { x: a.bayBPalletBuild.x, z: a.bayBPalletBuild.z + 1.3 };
-    return { x: lane, z: a.dockC.z };
+    const ob = this.outbound;
+    const at = this.floorSpot(bay === "A" ? ob.bayA.openCage : bay === "B" ? ob.bayB.openPallet : ob.bayC.lot);
+    return { x: at.x, z: at.z + (bay === "A" ? 1.0 : 1.3) };
   }
 
   // Bench to bay: south of the tables to the end of the row, across the forklift highway beside the main aisle, then
   // the pedestrian lane. The aisle north of the tables stays free for the pickers.
   bayPath(st, bay) {
     const lane = this.bounds.east - 4, end = this.anchors.packTables[3].x + 4.5, spot = this.bayStand(bay), cross = this.io.z + 1.5;
-    const pts = [{ x: end, z: st.z + ROW_LANE }, { x: end, z: cross }, { x: lane, z: cross }];
-    if (bay !== "C") pts.push({ x: lane, z: spot.z });
-    pts.push(spot);
-    return pts;
+    return [{ x: st.x + OUT_X, z: rowLane(st) }, { x: end, z: rowLane(st) }, { x: end, z: cross }, { x: lane, z: cross }, { x: lane, z: spot.z }, spot];
   }
 
   // The straight way between the east highway and an aisle west of the central corridor runs through the benches or
@@ -189,7 +259,7 @@ class PackerMethods {
     return out.filter((p, i) => !i || p.x !== out[i - 1].x || p.z !== out[i - 1].z);
   }
 
-  // A packer never walks through a truck: touching one, it slides along the side of the truck round the near corner.
+  // A packer never walks through a truck: touching one, it slides along the side of the truck round an end.
   roundTruck(w, x, z, goal, step) {
     for (const f of this.forklifts) {
       const c = Math.cos(-f.heading), s = Math.sin(-f.heading), dx = x - f.x, dz = z - f.z;
@@ -197,12 +267,13 @@ class PackerMethods {
       const pa = TRUCK_L + BODY_GAP - Math.abs(a), pb = TRUCK_W + BODY_GAP - Math.abs(b);
       if (pa <= 0 || pb <= 0) continue;
       const ga = (goal.x - x) * c + (goal.z - z) * s, gb = (goal.z - z) * c - (goal.x - x) * s;
-      // Along the side it touches: towards the goal when that is on the same side of the truck, else to the near end.
-      const along = (g, own, across, face) => (across * Math.sign(face) > 0.25 ? Math.max(-step, Math.min(step, g)) :
-        step * Math.sign(Math.abs(g) > 1 ? g : own || 1));
+      // Along the side it touches: towards the goal when that is on the same side of the truck, else the shorter way
+      // round an end (`half` from the middle). A step that way makes it shorter still, so nobody turns back halfway.
+      const along = (g, own, across, face, half) => (across * Math.sign(face) > 0.25 ? Math.max(-step, Math.min(step, g)) :
+        Math.abs(half - own - g) - Math.abs(half + own + g) <= 2 * own ? step : -step);
       let na = a, nb = b;
-      if (pb <= pa) { nb = Math.sign(b || 1) * (TRUCK_W + BODY_GAP); na += along(ga, a, b + gb, b || 1); }
-      else { na = Math.sign(a) * (TRUCK_L + BODY_GAP); nb += along(gb, b, a + ga, a); }
+      if (pb <= pa) { nb = Math.sign(b || 1) * (TRUCK_W + BODY_GAP); na += along(ga, a, b + gb, b || 1, TRUCK_L + BODY_GAP); }
+      else { na = Math.sign(a) * (TRUCK_L + BODY_GAP); nb += along(gb, b, a + ga, a, TRUCK_W + BODY_GAP); }
       na += TRUCK_CENTRE;
       return { x: f.x + na * c - nb * s, z: f.z + na * s + nb * c };
     }
@@ -211,9 +282,9 @@ class PackerMethods {
 
   // From where the packer stands beside a table to a point (dx from the table centre) beside another.
   tablePath(w, i, dx) {
-    const to = this.packStations[i], z = to.z + ROW_LANE, goal = { x: to.x + dx, z };
+    const to = this.packStations[i], z = rowLane(to), goal = { x: to.x + dx, z: to.z + REACH_Z };
     const rowChange = Math.abs(w.z - z) > 1.5;
-    if (!rowChange) return Math.abs(goal.x - w.x) > 3 ? [{ x: w.x + Math.sign(goal.x - w.x) * 0.6, z }, goal] : [goal];
+    if (!rowChange) return Math.abs(goal.x - w.x) > 3 ? [{ x: w.x + Math.sign(goal.x - w.x) * 0.6, z }, { x: goal.x - Math.sign(goal.x - w.x) * 0.6, z }, goal] : [goal];
     return [{ x: to.x + GAP_X, z: w.z }, { x: to.x + GAP_X, z }, goal];
   }
 
@@ -227,7 +298,7 @@ class PackerMethods {
 
   sendHome(st, w, from) {
     const home = { x: st.x + BENCH_X, z: st.z + BENCH_Z };
-    this.send(w, "back", from ? [...this.bayPath(st, from).reverse().slice(1), { x: st.x + OUT_X, z: st.z + ROW_LANE }, home] : [home]);
+    this.send(w, "back", from ? [...this.bayPath(st, from).reverse().slice(1), home] : [home]);
   }
 
   // The truck a person at the edge of the forklift highway lets pass: close to the crossing and under way, or
@@ -362,6 +433,7 @@ class PackerMethods {
       const part = job.from.find((f) => !f.got);
       if (w.timer < part.count * GRAB_SEC) return;
       part.got = true;
+      for (const q of job.pairs) if (q.table === part.table) { q.table = null; q.column = null; }
       this.nextShelf(st, w);
     } else if (w.phase === "load") {
       const shelf = this.packStations[w.source].outgoing, first = w.load[0] || shelf[0];
@@ -386,9 +458,12 @@ class PackerMethods {
       if (w.bay !== "C" && this.bayFor(carton.channel) !== w.bay) { // the bay filled up on the way
         const from = this.bayStand(w.bay), lane = this.bounds.east - 4;
         w.bay = "C";
-        this.send(w, "carry", [{ x: lane, z: from.z }, this.bayStand("C")]);
+        const to = this.bayStand("C");
+        this.send(w, "carry", [{ x: lane, z: from.z }, { x: lane, z: to.z }, to]);
         return;
       }
+      const spot = this.bayStand(w.bay);
+      if (Math.hypot(spot.x - w.x, spot.z - w.z) > 0.3) { this.send(w, "carry", [spot]); return; } // the next container stands elsewhere
       if (w.timer < PLACE_SEC[carton.channel]) return;
       w.load.shift();
       w.timer = 0;
@@ -407,6 +482,8 @@ class PackerMethods {
   packStep(st, job, dt) {
     if (this.isOut("WMS") && job.elapsed >= job.duration) return; // pack-verify needs an answer
     job.elapsed += dt;
+    const checked = Math.floor(filledShare(job) * job.count + 1e-9);
+    for (let i = 0; i < checked; i++) if (job.pairs[i].verifiedAt === undefined) job.pairs[i].verifiedAt = this.simTime;
     if (job.elapsed < job.duration) return;
     this.finishPacking(st);
     st.packer.phase = "idle";
@@ -426,6 +503,12 @@ function packStepOf(job) {
     f -= part;
   }
   return { key: PACK_STEPS[PACK_STEPS.length - 1][0], share: 1 };
+}
+
+// How much of the carton is filled, 0 to 1: a pair is in it once it has been checked.
+function filledShare(job) {
+  const box = PACK_STEPS[0][1], fill = PACK_STEPS[1][1];
+  return Math.max(0, Math.min(1, (job.elapsed / Math.max(1, job.duration) - box) / fill));
 }
 
 module.exports = { PackerMethods, packStepOf, PACK_STEPS, CART_CARTONS };

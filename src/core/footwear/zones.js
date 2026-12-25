@@ -7,7 +7,7 @@ import { aabb, instancedBoxes } from "./util3d";
 import {
   sharedLambert, sharedCardboard, makePallet, makePackingTable, makeForklift, makeBollard, makeBin, makeFireStation,
   makeEmptyPalletStack, makeCartonMaterialStack, makeBatteryCharger, makePalletJack,
-  makeStretchWrapper, makeConveyorSection, makeToteStack, makeSupervisorStand,
+  makeToteStack, makeSupervisorStand,
 } from "./props";
 
 const BOX_COLORS = [0xb88b58, 0xa77b4f, 0xc49a6c];
@@ -109,23 +109,6 @@ export function populateZones({ group, ceiling, colliders, bounds, B, io, zone, 
     // Live B2B packing stations occupy the north row of this bay (placed by PackingStation.js).
     colliders.push(aabb(packX0 + 0.5, packX1 - 2.4, packZ0 + 0.7, packZ0 + 2.0));
 
-    // Gravity roller conveyor line feeding sealed cartons into a turntable stretch-wrapper
-    const convZ = packZ0 + 4.1;
-    const wrapperX = packX1 - 1.7;
-    const convSpan = wrapperX - 1.5 - (packX0 + 0.8);
-    const sections = Math.max(1, Math.min(3, Math.floor(convSpan / 2.45)));
-    for (let i = 0; i < sections; i++) {
-      const cx = packX0 + 1.9 + i * 2.45;
-      place(group, makeConveyorSection({ length: 2.4, withBoxes: true }), cx, 0, convZ);
-      colliders.push(aabb(cx - 1.2, cx + 1.2, convZ - 0.36, convZ + 0.36));
-    }
-    place(group, makeStretchWrapper(), wrapperX, 0, convZ, 0);
-    colliders.push(aabb(wrapperX - 1.3, wrapperX + 1.0, convZ - 1.0, convZ + 1.0));
-
-    // Ready-to-dispatch wrapped pallets beside the wrapper
-    if (packX1 - packX0 >= 8.5) {
-      placeWrappedPallet(group, wraps, colliders, wrapperX, packZ0 + 1.4, { layers: 2, colour: BOX_COLORS[0] });
-    }
     place(group, makeSupervisorStand(), packX0 + 0.7, 0, packZ1 - 0.8, Math.PI);
     colliders.push(aabb(packX0 + 0.1, packX0 + 1.3, packZ1 - 1.2, packZ1 - 0.3));
     sign(ceiling, "PACKING & CONSOLIDATION", {
@@ -205,12 +188,7 @@ export function populateZones({ group, ceiling, colliders, bounds, B, io, zone, 
       for (let c = 0; c < cols; c++) {
         const px = eastBayX1 - 1.1 - c * 1.75;
         palletBayOutline(white, px, lz);
-        if ((l * 5 + c) % 5 !== 4) {
-          placeWrappedPallet(group, wraps, colliders, px, lz, {
-            layers: 1 + ((l + c) % 3),
-            colour: BOX_COLORS[(l + c) % 3],
-          });
-        }
+        // Marked but empty: goods here would be stock the simulation does not have.
       }
     }
     place(group, makeSupervisorStand(), eastBayX0 + 0.6, 0, ovZ1 - 0.9, Math.PI / 2);
@@ -336,11 +314,6 @@ export function populateZones({ group, ceiling, colliders, bounds, B, io, zone, 
         for (let c = 0; c < cols; c++) {
           const px = scX0 + 1.2 + c * 1.9;
           palletBayOutline(white, px, pz);
-          if ((r * 3 + c) % 4 === 3) continue;
-          placeWrappedPallet(group, wraps, colliders, px, pz, {
-            layers: 1 + ((r + c) % 2),
-            colour: BOX_COLORS[(r + c) % 3],
-          });
         }
       }
       sign(ceiling, "CARRIER CONSOLIDATION", {

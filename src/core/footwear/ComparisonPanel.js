@@ -50,7 +50,8 @@ export function bindComparison(dialog,t,now,current,download,loadPreview) {
   const q=s=>pane.querySelector(s);
   const note=text=>{dialog.querySelector("footer").textContent=text;};
   const field=q("[data-field]"), value=q("[data-value]"), duration=q("[data-duration]");
-  for(const [key,title] of Object.entries(fields)) field.add(new Option(title,key));
+  // A rule fixed at the start cannot change from here on: the table of repeated runs compares it.
+  for(const [key,title] of Object.entries(fields)) if(!rules[key]?.fixed) field.add(new Option(title,key));
   let worker,source,scenario,result,last,disturbance;
   function stop() {
     worker?.terminate();

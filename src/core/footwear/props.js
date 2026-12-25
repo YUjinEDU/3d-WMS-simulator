@@ -166,7 +166,7 @@ export function makeBin(color = 0x2f6f4e) {
 // ---------- Dynamic wave-picking trolley (3 shelves, 8 color-coded labeled order totes A-H + spill I) ----------
 // Local origin on the floor at trolley center; push handle is on the -X end so the picker at x=0 grips it.
 const TROLLEY_SHELF_YS = [0.20, 0.57, 0.94];
-const TROLLEY_BOX = { w: 0.285, h: 0.135, d: 0.232 };
+export const TROLLEY_BOX = { w: 0.285, h: 0.135, d: 0.232 };
 // Compartment index 0..8 -> [shelfIdx, col] (top shelf 0..2, mid shelf 3..5, bottom shelf 6..8)
 const COMPARTMENT_LAYOUT = [
   [2, 0], [2, 1], [2, 2],

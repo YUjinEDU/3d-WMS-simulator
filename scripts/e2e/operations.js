@@ -32,12 +32,18 @@ async function run() {
     await ev("[...document.querySelectorAll('#Depots li')].find(l=>l.textContent==='FOOTWEAR-RANDOM').click()");
     await waitFor("!!window.__wms?.timeline");
     await ev(`window.q=s=>document.querySelector(s);window.w=__wms;window.t=w.timeline;window.rect=s=>q(s).getBoundingClientRect();
-      t.setPickerCount(8);q('[data-play]').click();t.update(900);t.paused=true;t.display();`);
+      // A truck and a picker K in each other's way (K stepping aside), a picker W with an order held up in an aisle by B,
+      // who is not waiting, and a parked truck. Which second that is depends on the day, so it is looked for.
+      window.toWait=()=>{for(let i=0;i<14400;i++){t.update(.25);const m=t.log.current, c=[...m.keys()].map(k=>t.log.trace(k).cycle).find(c=>c.length===2 && c.some(k=>k[0]==='F'));
+        const F=c?.find(k=>k[0]==='F'), K=c?.find(k=>k[0]==='P'), idle=c && t.getAgents().find(a=>/^FL/.test(a.id) && a.visible===false)?.id;
+        const W=c && [...m.values()].find(e=>e.id[0]==='P' && e.order && /^P/.test(e.blockedBy) && /^[LR]:/.test(e.zone) && t.log.trace(e.id).end==='free' && t.log.trace(e.id).path.length===2);
+        if(W && K && idle && !m.get(K).stopped){t.paused=true;t.display();return {F,K,W:W.id,B:W.blockedBy,idle,zone:w.zoneName(W.zone),waits:m.size}}} throw Error('no such moment in an hour')};
+      t.setPickerCount(8);q('[data-play]').click();`);
+    const {F,K,W,B,idle,zone,waits} = await ev("toWait()");
 
     // 1. Floor plan: every worker, readable IDs, one selection shared with the 3D view.
     await click("[data-tab=floor]");
     await planMatchesLog();
-    assert.equal(await ev("t.log.current.size"),3);
     assert.equal(await ev("document.querySelectorAll('.plan_actor.picker').length"),8);
     for(const [width,height] of [[1366,768],[1280,800]]) {
       await size(width,height);
@@ -45,61 +51,63 @@ async function run() {
       assert(await ev(`(()=>{const c=[...document.querySelectorAll('.plan_actor.picker>g>circle')].map(n=>n.getBoundingClientRect()).map(r=>[r.x+r.width/2,r.y+r.height/2]);
         return c.every((a,i)=>c.every((b,j)=>i===j || Math.hypot(a[0]-b[0],a[1]-b[1])>=20));})()`),"picker badges overlap at "+width);
     }
-    await click("[data-row=FL1]");
-    assert.equal(await ev("w.nav.followAgent.id"),"FL1");
-    assert.match(await ev("q('.plan_detail').textContent"),/FL1 → P8 → FL1 순환. P8 양보 이동 중/);
+    await click("[data-row="+F+"]");
+    assert.equal(await ev("w.nav.followAgent.id"),F);
+    assert.match(await ev("q('.plan_detail').textContent"),new RegExp(`(${F} → ${K} → ${F}|${K} → ${F} → ${K}) 순환. ${K} 양보 이동 중`));
     await shot("floor");
-    await ev("q('[data-actor=FL1]').focus();q('[data-actor=FL1]').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true}))");
+    await ev("q('[data-actor="+F+"]').focus();q('[data-actor="+F+"]').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true}))");
     assert.equal(await ev("w.nav.followAgent.id+document.activeElement.dataset.actor"),"P8P8");
+    await click("[data-row="+K+"]");
     await press(".plan_detail","3D로 추적");
-    assert(await ev("!q('.wm_full') && w.nav.followAgent.id==='P8' && q('[data-picker=P8]').getAttribute('aria-pressed')==='true' && rect('canvas').height>200"));
-    await click("[data-picker=P2]");
+    assert(await ev("!q('.wm_full') && w.nav.followAgent.id==='"+K+"' && q('[data-picker="+K+"]').getAttribute('aria-pressed')==='true' && rect('canvas').height>200"));
+    await click("[data-picker="+W+"]");
     await click("[data-tab=floor]");
-    assert.equal(await ev("q('.plan_actor[aria-pressed=true]').dataset.actor"),"P2");
+    assert.equal(await ev("q('.plan_actor[aria-pressed=true]').dataset.actor"),W);
 
     // A parked forklift has no 3D model on screen: it stays selectable here and says so instead of jumping away.
-    await click("[data-row=FL2]");
+    await click("[data-row="+idle+"]");
     await press(".plan_detail","3D로 추적");
     assert(await ev("!!q('.wm_planning') && /3D 화면에 없습니다/.test(q('[data-tip]').textContent)"));
-    await click("[data-row=P2]");
+    await click("[data-row="+W+"]");
     // Every way out of the plan lands where it says.
     await press(".plan_detail","주문 처리 과정");
-    assert(await ev("q('.wm_rows tr[aria-selected=true]').dataset.id===String(t.log.current.get('P2').order) && q('.wm_links [aria-pressed=true]').textContent==='처리 과정'"));
+    assert(await ev("q('.wm_rows tr[aria-selected=true]').dataset.id===String(t.log.current.get('"+W+"').order) && q('.wm_links [aria-pressed=true]').textContent==='처리 과정'"));
     await click("[data-tab=floor]");
     const target=await ev("[...document.querySelectorAll('.plan_detail dt')].find(n=>n.textContent==='지시 위치').nextSibling.textContent");
     await press(".plan_detail","위치 재고");
     assert.equal(await ev("w.focus?.id"),target);
     await click("[data-tab=floor]");
-    await click("[data-row=P2]");
+    await click("[data-row="+W+"]");
     await press(".plan_detail","선택 해제");
     assert(await ev("!w.nav.followAgent && !q('.plan_actor[aria-pressed=true]') && q('.plan_detail h3').textContent==='작업자를 선택하세요'"));
-    await click("[data-row=P2]");
+    await click("[data-row="+W+"]");
 
     // 2. Wait analysis: states come from the record, and each breakdown adds up to the same total.
     await press(".plan_detail","대기 분석");
-    assert.equal(await ev("q('.wm_rows tr[aria-selected=true]').dataset.id"),await ev("t.log.current.get('P2').key"));
-    assert.match(await ev("q('.wm_links').textContent"),/P2 → P5 .*지연 확정 아님/);
+    assert.equal(await ev("q('.wm_rows tr[aria-selected=true]').dataset.id"),await ev("t.log.current.get('"+W+"').key"));
+    assert.match(await ev("q('.wm_links').textContent"),new RegExp(`${W} → ${B} .*지연 확정 아님`));
     await click("[data-clear]");
-    assert.deepEqual(await ev("[...document.querySelectorAll('.wm_rows tbody tr')].slice(0,3).map(r=>r.cells[0].textContent+r.cells[2].textContent).sort()"),["FL1순환 대기","P2대기 중","P8순환 대기"]);
+    assert.deepEqual(await ev("[...document.querySelectorAll('.wm_rows tbody tr')].slice(0,"+waits+").map(r=>r.cells[0].textContent+r.cells[2].textContent).filter(s=>['"+F+"','"+K+"','"+W+"'].includes(s.match(/^[A-Z]+\\d+/)[0])).sort()"),[F+"순환 대기",K+"순환 대기",W+"대기 중"].sort());
     assert.equal(await ev("[...document.querySelectorAll('.wm_rows tbody tr')].map(r=>r.cells[8].textContent).find(s=>/[a-z]{3}/.test(s)) ?? null"),null);
     assert(await ev("Object.values(t.log.by).every(m=>Math.abs([...m.values()].reduce((n,r)=>n+r.seconds,0)-t.log.total)<1e-6)"));
     await shot("waits");
+    await ev("q('[data-id=\"'+t.log.current.get('"+W+"').key+'\"]').click()"); // clearing selected the longest wait
     await press(".wm_links","평면도에서 보기");
-    assert(await ev("!!q('.wm_planning') && w.nav.followAgent.id==='P2'"));
+    assert(await ev("!!q('.wm_planning') && w.nav.followAgent.id==='"+W+"'"));
     await press(".plan_detail","대기 분석");
-    await press(".wm_links","차단 대상 P5");
-    assert(await ev("!q('.wm_full') && w.nav.followAgent.id==='P5'"));
+    await press(".wm_links","차단 대상 "+B);
+    assert(await ev("!q('.wm_full') && w.nav.followAgent.id==='"+B+"'"));
     await click("[data-tab=waits]");
     await press(".wm_links","조건 비교");
-    assert.match(await ev("q('[data-focus]').textContent"),/P2 .*P5/);
+    assert.match(await ev("q('[data-focus]').textContent"),new RegExp(W+" .*"+B));
     await click(".wh_session [data-close]");
     const original=await tape();
-    const wait=await ev("(()=>{const e=t.log.current.get('P2');return {start:e.start,key:e.key,log:[...t.log.current.values()],total:t.log.total}})()");
-    await ev("q('[data-id=\"'+t.log.current.get('P2').key+'\"]').click()");
+    const wait=await ev("(()=>{const e=t.log.current.get('"+W+"');return {start:e.start,key:e.key,log:[...t.log.current.values()],total:t.log.total}})()");
+    await ev("q('[data-id=\"'+t.log.current.get('"+W+"').key+'\"]').click()");
     await press(".wm_links","대기 시작 시점 보기");
     await click("[data-jump]");
     assert.equal(await ev("w.sim.simTime"),wait.start+.25);
-    assert.equal(await ev("t.log.current.get('P2').key"),wait.key);
+    assert.equal(await ev("t.log.current.get('"+W+"').key"),wait.key);
     // A second jump from the preview must still lead back to the original run.
     await click("[data-back]");
     await click("[data-jump]");
@@ -130,13 +138,13 @@ async function run() {
 
     // 4. Compare from a wait, follow an order in one arm, reopen the result, return to the untouched original.
     await click("[data-tab=floor]");
-    await click("[data-row=P2]");
+    await click("[data-row="+W+"]");
     await press(".plan_detail","조건 비교");
-    assert.match(await ev("q('[data-focus]').textContent"),/P2 .*B 통로 서편/);
+    assert.match(await ev("q('[data-focus]').textContent"),new RegExp(W+" .*"+zone));
     await ev("q('[data-duration]').value='5'");
     await click("[data-calc]");
     await waitFor("!q('[data-output]').hidden || !q('[data-calc]').disabled");
-    assert.match(await ev("q('[data-check]').textContent"),/tick 3600.*8명 → 7명.*종료 tick 4800/);
+    assert.match(await ev("q('[data-check]').textContent"),new RegExp(`tick ${original.endTick}.*8명 → 7명.*종료 tick ${original.endTick+1200}`));
     assert.deepEqual(await tape(),original);
     await shot("compare");
     await ev("Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async s=>{window.copied=s}}})");
@@ -146,10 +154,10 @@ async function run() {
     assert(changed);
     await click("[data-orders] tbody button:last-child");
     await click("[data-jump]");
-    assert.equal(await ev("w.sim.tickCount"),4800);
+    assert.equal(await ev("w.sim.tickCount"),original.endTick+1200);
     assert.equal(await ev("q('.wm_rows tr[aria-selected=true]').dataset.id"),changed);
     await click("[data-last]");
-    assert(await ev("!q('[data-output]').hidden && q('[data-check]').textContent.includes('종료 tick 4800')"));
+    assert(await ev("!q('[data-output]').hidden && q('[data-check]').textContent.includes('종료 tick "+(original.endTick+1200)+"')"));
     await click("[data-return]");
     await click("[data-restore]");
     await click(".wh_session [data-close]");
@@ -172,7 +180,7 @@ async function run() {
       return Math.hypot(+n.getAttribute('x1')-(s.width/2+(p.x-(b.east+b.west)/2)*k),+n.getAttribute('y1')-(s.height/2+(p.z-(b.north+b.south)/2)*k))>.01;}).length`),0);
     for(const tab of ["waits","orders","floor"]) { await click("[data-tab="+tab+"]"); await ev("t.paused=false;t.update(60);t.paused=true;t.display()"); }
     assert.equal(reproduce(await tape()).matched,true);
-    await click("[data-row=P8]");
+    await click("[data-row="+K+"]");
     await ev("t.setPickerCount(4);t.reset(true)");
     await planMatchesLog();
     assert.deepEqual(await ev("[t.log.total,t.log.current.size,t.log.ended.length,document.querySelectorAll('.plan_waits line').length]"),[0,0,0,0]);
@@ -205,7 +213,7 @@ async function run() {
     await click("[data-mode=workers]");
     assert(await ev("getComputedStyle(q('.plan_heat')).display==='none' && document.querySelectorAll('.plan_actor.picker').length===8"));
     // 6. Narrow window: reachable from the menu, stacked, no sideways scrolling.
-    await ev("t.setPickerCount(8);t.reset(true);q('[data-play]').click();t.update(900);t.paused=true;t.display()");
+    await ev("t.setPickerCount(8);t.reset(true);q('[data-play]').click();toWait()");
     await click("[data-tab=scene]");
     await size(390,844);
     await click("[data-tree]");

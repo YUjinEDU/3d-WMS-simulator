@@ -5,6 +5,7 @@ const { RECEIPT_BATCH_SIZE, needsReceipt, replenish, batchReplenishTasks } = req
 const { DEVICE_TYPES } = require("../constants");
 const { ruled } = require("../planning/workRules");
 const { advanceVehicle } = require("../movement/vehicles");
+const { startVisit, stepVisit } = require("../rackLift");
 const { simPeer } = require("../movement");
 const { routeShape, shapesConflict, aislesAt, aislesAhead, pointAlong, worldHeading, STOP_SHORT, PIVOT_R, ROUTE_R } = require("../movement/forkliftTraffic");
 
@@ -229,7 +230,8 @@ class ForkliftMethods {
     }
     if (fl.reversing) return this.reverseStep(fl, dt);
     // Phases whose arrival turns the body in place (lift faces the rack; home and charger face west).
-    const finalPivot = !fl.retreat && (fl.phase === "to_drop" || fl.phase === "to_home" || fl.phase === "to_charger");
+    const finalPivot = !fl.retreat && (fl.phase === "to_drop" || fl.phase === "to_home" || fl.phase === "to_charger" ||
+      (fl.phase === "to_pickup" && fl.service === "replenish" && this.config.liftRule === "two-stop"));
     if (!fl.routeGranted) {
       // The via corner of a redirect (setForkliftRoute) only spares a moving truck a turn at speed. Once it
       // has come to rest without a granted route it plans both trunks again from where it stands.
@@ -486,6 +488,10 @@ class ForkliftMethods {
           fl.phase = "idle";
           this.turnForklift(fl, Math.PI);
         } else if (fl.phase === "to_pickup") {
+          if (fl.service === "replenish" && this.config.liftRule === "two-stop") {
+            startVisit(this,fl,true);
+            continue;
+          }
           fl.carrying = fl.service === "putaway" ? "pallet" : "case";
           if (fl.pallet) fl.pallet.status = "in_transit";
           fl.phase = "to_drop";
@@ -493,6 +499,10 @@ class ForkliftMethods {
           fl.elapsed = 0;
           this.setForkliftRoute(fl, fl.destX, fl.destZ);
         } else if (fl.phase === "to_drop") {
+          if (fl.rackCargo) {
+            startVisit(this,fl,false);
+            continue;
+          }
           fl.phase = "lift";
           fl.elapsed = 0;
           this.turnForklift(fl, fl.destFacing < 0 ? Math.PI / 2 : -Math.PI / 2);
@@ -504,12 +514,25 @@ class ForkliftMethods {
         // Facing the rack; it turns back out on this spot, so it keeps its turn disc.
         this.traffic.setVehicleHold(fl.id, routeShape(fl.x, fl.z, worldHeading(fl), [], 0, true));
         fl.elapsed += dt;
-        const t = Math.min(1, fl.elapsed / fl.duration);
-        const liftPeak = fl.targetLiftY;
-        fl.liftY = t < 0.55
-          ? 0.12 + (liftPeak - 0.12) * Math.min(1, t / 0.45)
-          : liftPeak - (liftPeak - 0.12) * Math.min(1, (t - 0.55) / 0.45);
-        if (t < 1) continue;
+        const twoStop = !!fl.rackVisit;
+        if (twoStop) {
+          if (!stepVisit(this,fl)) continue;
+          fl.rackVisit = null;
+          if (fl.rackCargo) {
+            fl.pickupAisleId = null;
+            fl.phase = "to_drop";
+            fl.elapsed = 0;
+            this.setForkliftRoute(fl,fl.destX,fl.destZ);
+            continue;
+          }
+        } else {
+          const t = Math.min(1, fl.elapsed / fl.duration);
+          const liftPeak = fl.targetLiftY;
+          fl.liftY = t < 0.55
+            ? 0.12 + (liftPeak - 0.12) * Math.min(1, t / 0.45)
+            : liftPeak - (liftPeak - 0.12) * Math.min(1, (t - 0.55) / 0.45);
+          if (t < 1) continue;
+        }
 
         // Complete physical placement and update BOTH trueInventory & InformationLayer WMS!
         const syncedLocs = new Set();
@@ -546,7 +569,7 @@ class ForkliftMethods {
           this.putawaysCompleted++;
           this.dockToStockSum += Math.max(0, this.simTime - pal.arrivedAt);
           fl.putawaysDone++;
-        } else if (fl.service === "replenish") {
+        } else if (fl.service === "replenish" && !twoStop) {
           let movedAny = false;
           for (const task of fl.tasks) {
             const targets = task.targets && task.targets.length ? task.targets : [task.target];
@@ -636,7 +659,8 @@ class ForkliftMethods {
 
       // Priority D: Real demand-driven aisle-batched replenishment trips
       if (!this.replenishQueue.length) continue;
-      const batches = ruled(this, "refillRule", batchReplenishTasks(this.replenishQueue), (b) => {
+      const maxTasks = this.config.liftRule === "two-stop" ? 1 : undefined;
+      const batches = ruled(this, "refillRule", batchReplenishTasks(this.replenishQueue,maxTasks), (b) => {
         const keys = new Set(b.map((t) => t.key));
         let shortPairs = 0; // reported short so far, in any order
         for (const so of this.wms.salesOrders.values()) for (const l of so.lines) if (l.qtyShort && keys.has(l.skuKey)) shortPairs += l.qtyShort;

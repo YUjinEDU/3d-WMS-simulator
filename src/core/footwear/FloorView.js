@@ -1,5 +1,6 @@
 import { views, traceText, waitReason, secs } from "./Operations";
 import { planView, spread } from "../session/floorPlan";
+import { moveView, moveCounts } from "../session/moveText";
 import { bindCongestion } from "./CongestionMap";
 import { RACK_DEPTH } from "./layout";
 
@@ -17,14 +18,14 @@ const badge = {
 };
 
 // Selection is the followed worker: the picker board, this plan and the 3D camera always point at the same one.
-export function bindFloor(w, pane, {count, track, location, order, wait}) {
+export function bindFloor(w, pane, {count, track, location, order, wait, terminal}) {
   pane.innerHTML = `
     <div class="plan_map"><svg role="group" aria-label="창고 평면도. 화살표 키로 작업자를 옮겨 선택합니다.">
       <defs><marker id="plan_arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 8 4 0 8z"/></marker></defs>
-      <g class="plan_base"></g><g class="plan_heat"></g><g class="plan_closed"></g><path class="plan_route"/><g class="plan_waits"></g><g class="plan_actors"></g></svg></div>
+      <g class="plan_base"></g><g class="plan_heat"></g><g class="plan_closed"></g><path class="plan_route"/><path class="plan_way"/><g class="plan_waits"></g><g class="plan_actors"></g></svg></div>
     <div class="plan_side">
       <div class="plan_mode" role="group" aria-label="평면도 표시"><button type="button" data-mode="workers">작업자 위치</button><button type="button" data-mode="heat">혼잡 지도</button></div>
-      <section class="plan_detail" aria-label="선택한 작업자"><h3></h3><p data-trace></p><dl></dl><div data-actions></div></section>
+      <section class="plan_detail" aria-label="선택한 작업자"><h3></h3><p data-trace></p><dl></dl><div class="plan_move" hidden><h4></h4><ul></ul><details><summary>이 피커의 이동 결과</summary><div class="plan_counts"></div><p></p></details></div><div data-actions></div></section>
       <div class="plan_list" role="group" aria-label="작업자·장비 목록"></div>
       <p class="plan_key">○ 피커 · □ 지게차 · ▢ 포장 작업자. 붉은색은 대기나 양보 이동, 점선은 기록된 차단 대상 방향. 겹치는 표식은 벌려 그리고 가는 선으로 실제 위치를 잇습니다.</p>
     </div>`;
@@ -137,7 +138,7 @@ export function bindFloor(w, pane, {count, track, location, order, wait}) {
       dt.textContent = k; dd.textContent = v;
       return [dt,dd];
     }));
-    const list = !a ? [] : [["3D로 추적",()=>track(a.id)], a.wait && ["대기 분석",()=>wait(a.id)],
+    const list = !a ? [] : [["3D로 추적",()=>track(a.id)], picker && ["PDA 화면",()=>terminal(a.id)], a.wait && ["대기 분석",()=>wait(a.id)],
       a.wait && ["조건 비교",()=>w.timeline.openComparison(a.id+" "+Math.floor(a.wait.seconds)+"초 · "+w.zoneName(a.wait.zone)+" · "+waitReason(a.wait))],
       a.so && ["주문 처리 과정",()=>order(a.so)], a.loc && ["위치 재고",()=>location(a.loc)],
       ["선택 해제",()=>{w.nav.clearFollow();update(true);}]].filter(Boolean);
@@ -147,6 +148,30 @@ export function bindFloor(w, pane, {count, track, location, order, wait}) {
       return b;
     }));
     if (focused) [...actions.children].find(b=>b.textContent === focused)?.focus();
+  }
+
+  // Only under the autonomous move rule: the ways the picker compared last, why the others were left, and how often
+  // what it began worked out. The way it chose is drawn on the plan.
+  function drawMove(id) {
+    const {nav} = w.sim.traffic, tally = nav && id && nav.tallies.get(id), box = q(".plan_move"), decision = tally && moveView(w.sim,id), {x,z} = view;
+    box.hidden = !tally;
+    q(".plan_way").setAttribute("d",decision ? "M"+decision.path.map(p=>x(p.x).toFixed(1)+" "+z(p.z).toFixed(1)).join("L") : "");
+    if (!tally) return;
+    box.querySelector("h4").textContent = decision ? "최근 판단 · "+(decision.aisle ? w.zoneName(decision.aisle) : "모퉁이")+" · "+(decision.age < 1 ? "지금" : Math.floor(decision.age)+"초 전") : "최근 20초 안에 고른 길 없음";
+    box.querySelector("ul").replaceChildren(...(decision ? decision.options : []).map(o=>{
+      const li = document.createElement("li"), name = document.createElement("b");
+      name.textContent = o.name;
+      li.append(name,[o.chosen && "선택",o.why || (!o.chosen && "가능")].filter(Boolean).join(" · "));
+      if (o.chosen) li.setAttribute("aria-current","true");
+      return li;
+    }));
+    const {rows,held,across} = moveCounts(tally);
+    box.querySelector(".plan_counts").replaceChildren(...[["","시작","완료","중단"],...rows].flat().map(v=>{
+      const cell = document.createElement("span");
+      cell.textContent = v;
+      return cell;
+    }));
+    box.querySelector("details p").textContent = "넓은 통로에서 기다림 "+held+(across ? " · 자리가 차서 맞은편 줄에서 피킹 "+across+"회" : "");
   }
 
   // Closed aisles come from the engine's own list, so the plan cannot show one that is open again.
@@ -207,6 +232,7 @@ export function bindFloor(w, pane, {count, track, location, order, wait}) {
     }));
     const picker = selected && sim.pickers.find(p=>p.id === follow && p.active && p.phase !== "to_staging");
     q(".plan_route").setAttribute("d",picker ? "M"+[picker,...picker.waypoints.slice(picker.step)].map(p=>view.x(p.x).toFixed(1)+" "+view.z(p.z).toFixed(1)).join("L") : "");
+    drawMove(selected?.kind === "picker" && follow);
     drawDetail(selected);
     map.dataset.actorTick = String(sim.tickCount);
     const held = shown.filter(a=>a.wait), waiting = held.filter(a=>a.wait.stopped).length;

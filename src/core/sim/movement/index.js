@@ -14,6 +14,9 @@ const CLEARANCE = 1.25;
 const PITCH = 1.18;
 // Speed floor a right-of-way grant leaves against the named peer (step 2.5a, C: a slow creep).
 const ROW_CRAWL = .35;
+// m from a picker to one standing ahead of it in a narrow aisle under the move rule "autonomous": the trolley reaches
+// 1.62 m, a body 0.28 m. The original 1.65 m lets the trolley touch the other's legs.
+const NOSE = 1.95;
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 const angle = a => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -78,6 +81,8 @@ class Movement {
     this.alerts = 0;
     this.crowdSlowdown = crowdSlowdown(buildDefaultParams()); // WarehouseSim sets it from its config
     this.overtakes = 0;
+    // Move rule "autonomous": picker id -> { who, dir, seen }, whom it is overtaking in a corridor and on which side.
+    this.passing = undefined;
   }
 
   state(id) {
@@ -149,6 +154,8 @@ class Movement {
     s.ttc = Infinity;
     if (a.junction && !s.junction) this.horns += Number(!!vehicle);
     s.junction = a.junction;
+    const passing = this.passing && cart ? this.passing.get(a.id) : undefined;
+    let passDir = 0;
     let lane = 0, bend = 0, spacing = 0, activeOvertakeId = null, stoppedBehind = null;
     // limiter: the peer that last lowered the speed cap, i.e. the binding one; reported when the agent
     // ends up standing so every stop names what it waits for. A right-of-way grant from the deadlock
@@ -201,12 +208,13 @@ class Movement {
       const open = !a.narrow && !a.queue && !cart && !vehicle;
       const followRes = evaluateFollowingAndOvertake(a, b, peers, {
         along, side, ux, uz, pace, relative, open, SEPARATION, RIGHT, speed, lane, ttc: s.ttc,
+        keep: passing && passing.who === b.id ? passing.dir : 0, nose: this.passing ? NOSE : 0,
       });
       if (followRes.handled) {
         speed = followRes.speed;
         lane = followRes.lane;
         s.ttc = followRes.ttc;
-        if (followRes.overtakeId) activeOvertakeId = followRes.overtakeId;
+        if (followRes.overtakeId) { activeOvertakeId = followRes.overtakeId; passDir = followRes.passDir; }
         if (followRes.blockedByStopped) stoppedBehind = followRes.blockedByStopped;
         continue;
       }
@@ -300,6 +308,10 @@ class Movement {
     }
     if (activeOvertakeId && s.overtaking !== activeOvertakeId) this.overtakes++;
     s.overtaking = activeOvertakeId;
+    if (this.passing && cart && activeOvertakeId) {
+      if (!passing) this.passing.set(a.id, { who: activeOvertakeId, dir: passDir, seen: s.clock, began: false });
+      else if (passing.who === activeOvertakeId) { passing.dir = passDir; passing.seen = s.clock; }
+    }
     if (alarm && !s.alarm) this.alerts++;
     s.alarm = alarm;
     if (signal && !s.signal && !vehicle) s.pause = .65 + .1*Math.sin(s.phase);
@@ -353,7 +365,7 @@ class Movement {
     s.vz = Math.round(v*Math.sin(s.heading)*1e10)/1e10;
     // Same keys and order as every result routeStep.js returns (one hidden class for the callers).
     return { nx: a.x+s.vx*dt, nz: a.z+s.vz*dt, travel: v*dt, heading:s.heading, ttc:s.ttc, stoppedBehind, limiter,
-      trolley: undefined, yielding: undefined, reversing: undefined };
+      trolley: undefined, yielding: undefined, reversing: undefined, arrived: undefined };
   }
 }
 

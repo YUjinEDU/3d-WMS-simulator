@@ -20,7 +20,7 @@ export function setupWorkspace(w) {
     <header class="studio_strip"><span data-run-state>준비</span><span class="fw_clock"></span></header>
     <section class="fw_control">
       <button data-play class="fw_primary">재생</button><button data-reset title="현재 설정으로 다시 시작">초기화</button>
-      <label>배속<select data-speed aria-label="배속">${options([1, 5, 20, 60, 100], 1, s => s + "×")}</select></label>
+      <label>배속<select data-speed aria-label="배속">${options([0.25, 1, 5, 20, 60, 100], 1, s => s + "×")}</select></label>
       <label>피커 수<select data-pickers aria-label="피커 수">${options([1, 2, 3, 4, 5, 6, 7, 8], 3, String)}</select></label>
       <label>포장대 수<select data-packers aria-label="포장대 수">${options([1, 2, 3, 4, 5, 6, 7, 8], 4, String)}</select></label>
     </section>
@@ -96,6 +96,8 @@ export function setupWorkspace(w) {
         <select data-watch>
           <option value="">사용 안 함</option>
           <option value="short">다음 피킹 부족</option>
+          <option value="handoff">다음 포장대 인계 · 근접 보기</option>
+          <option value="rack">다음 상단 인출 · 근접 보기</option>
           <option value="10">피커 교통 대기 10초</option>
           <option value="30">피커 교통 대기 30초</option>
         </select>

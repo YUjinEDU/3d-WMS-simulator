@@ -7,6 +7,7 @@ import {
   BoxGeometry, BufferGeometry, Color, DoubleSide, Float32BufferAttribute,
   Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, Vector3,
 } from "three";
+import { renderUnload } from "./unloading";
 import { clearHandling, handheld, maskSlot, renderHandling } from "./handling";
 import { pick } from "./inventory";
 import { createHumanPicker } from "./human";
@@ -348,6 +349,14 @@ export default class Picking {
     u.parcel.position.set(u.grabFrom.x, u.grabFrom.y, u.grabFrom.z);
   }
 
+  handleReturn(sp) {
+    const u = this.pickers[sp.index];
+    if (!u) return;
+    clearHandling(u);
+    u.grabFrom = u.grabColor = null;
+    this.sim.hoverDirty = true;
+  }
+
   handlePickComplete(sp, stop, compIdx) {
     const u = this.pickers[sp.index];
     if (!u || !stop) return;
@@ -410,8 +419,9 @@ export default class Picking {
       if (!sp) continue;
 
       u.trolley.group.rotation.y = 0;
+      if (u.phase === "unload") u.human.group.rotation.y = 0;
       u.active = sp.active;
-      if (u.phase === "transfer" && sp.phase !== "transfer") clearHandling(u);
+      if (u.phase === "transfer" && (sp.phase !== "transfer" || !sp.active)) this.handleReturn(sp);
       u.phase = sp.phase;
       u.step = sp.step;
       u.stopCursor = sp.stopCursor;
@@ -507,25 +517,36 @@ export default class Picking {
           const lookEnd = c.search + (c.interruption || 0);
           const t = Math.min(1, Math.max(0, (elapsed - lookEnd) / Math.max(0.5, c.touch)));
           const side = this.shelfSideFor(u.rig, stop);
-          if (elapsed < lookEnd && !sp.pickedCurrent) {
+          if (sp.pda?.stage === "done" || (elapsed < lookEnd && !sp.pickedCurrent)) {
             clearHandling(u);
             u.human.updatePose({mode:"search",reach:elapsed,targetY:stop.slot.y,shelfSide:side});
           } else {
-            const {stage,progress=0,code} = sp.pda || {};
+            const {stage,since,span,why} = sp.pda || {};
+            if (sp.activeChannel!=="paper_list") u.device.display(simCore,sp);
+            const progress = span>0 ? Math.max(0,Math.min(1,(elapsed-since)/span)) : sp.pda?.progress || 0;
             const source = u.grabFrom || visibleSlot(stop) || { ...stop.slot, z: stop.loc.sz };
             const scan = Math.max(0,(elapsed-lookEnd-c.touch)/Math.max(.25,sp.pickDuration-lookEnd-c.touch));
             const reach = sp.pickedCurrent ? 1 : Math.min(.999,stage==="approach" ? progress : 2*t);
-            const pull = stage==="held" ? progress : sp.pickedCurrent && stage ? 1 : Math.max(0,2*t-1);
+            const returning = stage==="retry" && why==="sku";
+            const pull = returning ? 1-progress : stage==="held" ? progress : sp.pickedCurrent && stage ? 1 : Math.max(0,2*t-1);
             const place = stage ? (stage==="place" ? progress : 0) : sp.retryPending ? 0 : Math.max(0,(scan-.42)/.58);
-            renderHandling(u,source,stop.orderId || "ORD",code || stop.cell.key,reach,pull,place,
-              stage ? stage==="scan" : scan>0 && !place,stage==="retry" || sp.retryPending,sp.activeChannel==="paper_list");
+            // Reading a shelf tag must never change what is printed on the box.
+            renderHandling(u,source,stop.orderId || "ORD",sp.held?.code || stop.cell.key,reach,pull,place,
+              stage ? stage==="scan" : scan>0 && !place,stage==="retry" || sp.retryPending,
+              sp.activeChannel==="paper_list",stage==="retry" && !returning ? progress : 0,
+              stage==="retry" ? why : sp.pda?.fault);
           }
         }
       } else if (sp.phase === "unload") {
         u.human.group.position.set(0, 0, 0);
         if (!simTrolley) u.trolley.group.position.set(1.02, 0, 0);
         u.parcel.visible = false;
-        u.human.updatePose({ mode: "unload", unloadT: sp.elapsed * 0.9 });
+        const state = simCore.unloadState?.(sp);
+        if (state) {
+          const t = Math.min(1,state.t + alpha * FIXED_DT * state.total / sp.unloadDuration);
+          renderUnload(u,{...state,t},simCore.packStations[state.table]);
+        }
+        else u.human.updatePose({mode: simCore.traffic.packLine ? "idle" : "unload", unloadT:sp.elapsed*.9});
       } else {
         u.human.group.position.set(0, 0, 0);
         if (!simTrolley) u.trolley.group.position.set(1.02, 0, 0);

@@ -52,6 +52,7 @@ class InformationLayer {
     this.confirmLag = undefined;       // the "lag" disturbance in force: confirmations arrive ev.amount s late
     this.confirmTimes = new Map();     // taskId -> sim time the WMS applied the pick confirmation (L2 scan records)
     this.batchEndTimes = new Map();    // batchId -> { t, cancelled }: the WMS completed or cancelled the batch (L2 trip end)
+    this.repeatedConfirms = undefined; // confirmations ignored because their task was no longer open (scanRule "physical")
     this.verbalPending = [];           // radio/voice reports awaiting supervisor entry
 
     this.ids = { po: 0, batch: 0, task: 0, cc: 0, adj: 0, bo: 0 };
@@ -339,21 +340,51 @@ class InformationLayer {
     return { ok: true, retryDelay: 0 };
   }
 
+  // Device command under scanRule "physical": is this the box the task asks for? Compares what the scanner read (code,
+  // and the sku the code stands for, undefined for anything that is not a product) with the WMS's own task.
+  // reserved: the box is one set aside for this line.
+  cmdVerifyScan(actor, { taskId, deviceId, code, sku, reserved, simTime }) {
+    const task = this.pickTasks.get(taskId), batch = task && this.pickBatches.get(task.batchId);
+    const why = !task || task.status !== TASK_STATUS.PENDING ? "task" :
+      batch.actorId !== actor.id || deviceId !== actor.deviceId ? "device" :
+      sku === undefined ? "shelf" : sku !== task.skuKey ? "sku" :
+      task.qtyRequired - task.qtyPicked < 1 ? "quantity" : !reserved ? "reservation" : "";
+    if (why) this.metrics.wrongScans++;
+    this.bus.logCommand({
+      simTime,
+      actorId: actor.id,
+      role: actor.role,
+      deviceId,
+      channel: actor.activeChannel || actor.deviceType,
+      command: "scan",
+      payload: { taskId, code },
+      ok: !why,
+      error: why ? "400 " + why : "",
+    });
+    return { ok: !why, why };
+  }
+
   // Device command: confirm(taskId, qty). Supports immediate RF confirmation OR delayed/paper batching.
-  cmdConfirmPick(actor, { taskId, qty = 1, cell, simTime, delayed = false }) {
+  // box: the number of the box that was scanned (scanRule "physical"), undefined otherwise.
+  cmdConfirmPick(actor, { taskId, qty = 1, cell, simTime, delayed = false, box }) {
     const channel = actor.activeChannel || actor.deviceType;
     const hold = delayed || channel === DEVICE_TYPES.PAPER_LIST;
     if (hold || this.confirmLag) {
       if (hold) this.metrics.delayedConfirmations++;
       if (!this.delayedConfirms.has(actor.id)) this.delayedConfirms.set(actor.id, []);
-      const item = { taskId, qty, cell, channel, due: undefined, lagId: undefined }; // due: set once sent into a lag
+      const item = { taskId, qty, cell, channel, due: undefined, lagId: undefined, box }; // due: set once sent into a lag
       this.delayedConfirms.get(actor.id).push(hold ? item : this._sendLate(item, simTime));
       return { ok: true, queued: true };
     }
-    return this._applyConfirmPick(actor, { taskId, qty, cell, simTime, channel });
+    return this._applyConfirmPick(actor, { taskId, qty, cell, simTime, channel, box });
   }
 
-  _applyConfirmPick(actor, { taskId, qty, cell, simTime, channel }) {
+  _applyConfirmPick(actor, { taskId, qty, cell, simTime, channel, box }) {
+    // The same message again, or one that comes after its task was cancelled: answered, and nothing is booked.
+    if (box !== undefined && this.pickTasks.get(taskId)?.status !== TASK_STATUS.PENDING) {
+      this.repeatedConfirms = (this.repeatedConfirms || 0) + 1;
+      return { ok: true, repeated: true };
+    }
     // Arrival time as the WMS sees it: immediate RF confirms now, delayed and paper confirms at their flush.
     if (taskId && !this.confirmTimes.has(taskId)) this.confirmTimes.set(taskId, simTime);
     const task = this.pickTasks.get(taskId);
@@ -851,11 +882,11 @@ class InformationLayer {
   }
 
   // Reserve -> Pick-face bin transfer (mapped to /api/transfers/move in Phase 6B).
-  cmdReplenishTransfer(actor, { source, targetDeltas, simTime }) {
+  cmdReplenishTransfer(actor, { source, targetDeltas, simTime, sourceDebited = false }) {
     let total = 0;
     for (const { target, pairs } of targetDeltas) {
       if (pairs <= 0) continue;
-      this.adjustSystemQty(source, -pairs);
+      if (!sourceDebited) this.adjustSystemQty(source, -pairs);
       this.adjustSystemQty(target, pairs);
       total += pairs;
     }

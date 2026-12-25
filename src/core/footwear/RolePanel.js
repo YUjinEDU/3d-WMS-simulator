@@ -88,7 +88,7 @@ export function bindRoles(w, root, el, reopen) {
   q("[data-role-restore]").onclick = jump(()=>session.restore());
   q("[data-role-csv]").onclick = ()=>exportRows(role+"-"+shown.id+"-"+lastTick,[shown.columns,...shown.rows.map(r=>r.values)]);
   // Returns true while a role view is open: the caller must not update anything else.
-  return {open, update() {
+  return {open, current:()=>({role,subject}), update() {
     if (role === "researcher") return false;
     if (q("[data-role-run]").textContent !== play.textContent) q("[data-role-run]").textContent = play.textContent;
     if (lastSim !== w.sim || (lastTick !== w.sim.tickCount && (w.timeline.paused || performance.now()-lastDraw > 750))) draw();

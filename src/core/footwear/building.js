@@ -14,9 +14,10 @@ import {
   concreteTexture, wallPanelTexture, dockDoorTexture, hazardTexture, signTexture,
 } from "./textures";
 import {
-  makeForklift, makeTrolley, makeWrappedPallet, makePallet, makePackingTable, makeFireStation, makeBollard, makeBin,
+  makeForklift, makeTrolley, makePackingTable, makeFireStation, makeBollard, makeBin,
 } from "./props";
 import { populateZones } from "./zones";
+import { controlRoom } from "./controlRoom";
 
 export const WALL_H = 10;
 
@@ -215,7 +216,9 @@ export function buildBuilding({ bounds, bays, io, aisleSigns, cad }) {
   cols.filter((c, i) => i % 3 === 0 && !c.interior).forEach((c) => {
     const inward = c.z === B.north + 0.25 ? 0.4 : c.z === B.south - 0.25 ? -0.4 : 0;
     const inX = c.x === B.west + 0.25 ? 0.4 : c.x === B.east - 0.25 ? -0.4 : 0;
-    place(group, makeFireStation(), c.x + inX, 0, c.z + inward);
+    // Keep the centre of the office display wall clear.
+    const officeColumn = c.z === B.south-.25 && Math.abs(c.x-(B.west+13.65))<2.5;
+    place(group, makeFireStation(), officeColumn? B.west+17.69 : c.x + inX, 0, c.z + inward);
   });
 
   // ---------- floor markings ----------
@@ -258,7 +261,6 @@ export function buildBuilding({ bounds, bays, io, aisleSigns, cad }) {
   // ---------- shipping bays A/B/C on the east wall + staging lanes ----------
 
   const doorMat = lambert(0xffffff, { map: dockDoorTexture() });
-  const pallets = [];
   doorZs.forEach((dz, k) => {
     const letter = "ABC"[k];
     const door = new Mesh(new PlaneGeometry(3.2, 3.4), doorMat);
@@ -283,19 +285,13 @@ export function buildBuilding({ bounds, bays, io, aisleSigns, cad }) {
       const px = B.east - 4.0 - j * 1.7, pz = dz + (lane - 0.5) * 1.6;
       white.push({ x: px, y: 0.005, z: pz - 0.6, sx: 1.4, sy: 0.004, sz: 0.05 }, { x: px, y: 0.005, z: pz + 0.6, sx: 1.4, sy: 0.004, sz: 0.05 },
         { x: px - 0.7, y: 0.005, z: pz, sx: 0.05, sy: 0.004, sz: 1.2 }, { x: px + 0.7, y: 0.005, z: pz, sx: 0.05, sy: 0.004, sz: 1.2 });
-      const fill = (k * 8 + lane * 4 + j) % 5;
-      if (k !== 0 && fill !== 4) { // keep A clear for the simulated receiving truck
-        const p = fill === 3 ? makePallet() : makeWrappedPallet({ layers: 1 + (fill % 3), colour: [0xb88b58, 0xa77b4f, 0xc49a6c][fill % 3] });
-        place(group, p, px, 0, pz, Math.PI / 2);
-        pallets.push(aabb(px - 0.6, px + 0.6, pz - 0.55, pz + 0.55));
-      }
+      // Empty: the pallets here are the simulation's own (PackingGoods.js).
     }
   });
-  colliders.push(...pallets);
   sign(ceiling, "STAGING / SHIPPING", { x: B.east - 7, y: 6.4, z: doorZs[1], ry: -Math.PI / 2, w: 4.5, h: 0.8, bg: "#1f2933", hangTo: H - 0.6 });
 
   // forklifts (levels 3-4 are served by forklifts, paper sec. 2): one in staging, one at the centre aisle
-  const f1 = place(group, makeForklift({ load: true, forkHeight: 0.15 }), B.east - 10.5, 0, doorZs[1] + 0.8, -Math.PI / 2);
+  const f1 = place(group, makeForklift({ forkHeight: 0.15 }), B.east - 10.5, 0, doorZs[1] + 0.8, -Math.PI / 2);
   colliders.push(aabb(f1.position.x - 1.6, f1.position.x + 1.6, f1.position.z - 0.7, f1.position.z + 0.7));
   const ccNorth = zone.z1 + 4;
   const f2 = place(group, makeForklift({ forkHeight: 2.3 }), zone.x1 + 1, 0, ccNorth, 0);
@@ -325,7 +321,8 @@ export function buildBuilding({ bounds, bays, io, aisleSigns, cad }) {
   group.add(instancedBoxes(lambert(0x5b6670), doors.map((x) => ({ x, y: 1.05, z: off.z0 - 0.04, sx: 1.0, sy: 2.1, sz: 0.06 }))));
   // desks visible through the windows
   const desks = [], screens = [];
-  doors.forEach((dx) => [-2.6, 2.6].forEach((o) => {
+  const officeView = controlRoom(group,off);
+  doors.filter(dx=>dx!==doors[1]).forEach((dx) => [-2.6, 2.6].forEach((o) => {
     desks.push({ x: dx + o, y: 0.74, z: oz + 0.8, sx: 1.6, sy: 0.04, sz: 0.8 });
     screens.push({ x: dx + o, y: 1.05, z: oz + 1.05, sx: 0.55, sy: 0.33, sz: 0.03 });
   }));
@@ -419,5 +416,5 @@ export function buildBuilding({ bounds, bays, io, aisleSigns, cad }) {
   shade.position.set(cx, 0.002, cz);
   group.add(shade);
   batchProps(group, ceiling);
-  return { group, ceiling, colliders, bounds: B, zone, doorZs, office: off };
+  return { group, ceiling, colliders, bounds: B, zone, doorZs, office: off, officeView };
 }

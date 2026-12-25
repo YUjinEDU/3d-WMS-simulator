@@ -4,28 +4,8 @@
 // container -> truck. Never by SKU or by time alone. state: done | now | wait (not reached yet) |
 // missing (it happened, but the record or its time is gone) | none (this model has no such step for the order).
 const {packerWork} = require("./packerText");
+const {cartonsOf} = require("./shipment");
 const finite = v => typeof v === "number" && Number.isFinite(v);
-
-function cartonsOf(sim, id) {
-  const {bayA, bayB, bayC, manifests} = sim.outbound;
-  const list = [];
-  const add = (c, place, truck) => {
-    for (const ctn of c?.cartons || []) if (String(ctn.orderId) === id) list.push({...ctn, container:c.id, place, truck});
-  };
-  for (const s of sim.packStations) if (s.packer) {
-    add({id:s.id+" 선반", cartons:s.outgoing}, "운반 대기");
-    add({id:s.id+" 카트", cartons:s.packer.load}, "출고장으로 운반 중");
-  }
-  add(bayA.openCage, "A 적재 중");
-  for (const c of bayA.readyCages) add(c, "A 상차 대기");
-  add(bayB.openPallet, "B 적재 중");
-  for (const c of bayB.readyPallets) add(c, "B 상차 대기");
-  add(bayB.shuttle.load, "B 이송 중");
-  add(bayC.lot, "C 상차 대기");
-  for (const [bay,b] of [["A",bayA],["B",bayB],["C",bayC]]) for (const c of b.truck.load?.containers || []) add(c, bay+" 상차됨");
-  for (const m of manifests) for (const c of m.containers) add(c, m.bay+" 출발", m);
-  return list.sort((a,b)=>a.packedAt-b.packedAt);
-}
 
 function orderTimeline(sim, soId, log) {
   const id = String(soId), {wms} = sim;

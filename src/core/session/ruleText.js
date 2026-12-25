@@ -1,5 +1,6 @@
 "use strict";
 // Wording for the replaceable work rules: planning/workRules.js, and faceSelection.js for facePolicy.
+// fixed: chosen when a run starts and never changed in it.
 const original = "original";
 const rules = {
   facePolicy:{name:"피킹 위치", options:{[original]:"기존 위치 순서","recorded-first":"전산 가용량 우선"},
@@ -13,7 +14,13 @@ const rules = {
   packRule:{name:"포장 순서", options:{[original]:"도착 순서","due-first":"납기 빠른 순"},
     text:"포장장에 모인 주문 중 무엇부터 포장할지. 아직 다 모이지 않은 주문은 건너뜁니다."},
   countRule:{name:"재고 실사 순서", options:{[original]:"요청 순서","busy-first":"피킹 지시가 많은 위치 먼저"},
-    text:"실사 요청이 밀렸을 때 어느 위치부터 셀지. 12초마다 최대 두 곳을 셉니다."}
+    text:"실사 요청이 밀렸을 때 어느 위치부터 셀지. 12초마다 최대 두 곳을 셉니다."},
+  moveRule:{name:"피커 이동 방식", fixed:true, options:{[original]:"기존 이동",autonomous:"자율 이동","autonomous-styles":"자율 이동 + 개인차"},
+    text:"자율 이동은 폭이 충분한 통로(I 통로 서편)에서 멈춘 피커를 지나가고, 마주 보고 비켜 가고, 모퉁이를 곡선으로 돕니다. 개인차는 기다리는 시간, 간격, 회전 반경만 피커마다 다르게 합니다. 실행 도중에는 바꿀 수 없습니다."},
+  liftRule:{name:"지게차 보충", fixed:true, options:{[original]:"기존 일괄 보충","two-stop":"상단 인출 후 하단 적재"},
+    text:"출발 랙에서 한 번에 한 케이스(최대 6켤레)를 인출하고, 하강 후 운반해 목적지에 내려놓습니다. 운반 중인 수량과 승강 시간이 반영됩니다."},
+  scanRule:{name:"피킹 스캔", fixed:true, options:{[original]:"기존 방식",physical:"PDA로 상자 확인"},
+    text:"PDA로 상자 확인은 손에 든 상자의 바코드를 읽어 작업 지시와 맞을 때만 카트에 담습니다. 다른 상품이면 선반에 돌려놓고, 선반이 비었으면 부족으로 보고합니다. 실행 도중에는 바꿀 수 없습니다."}
 };
 const isRule = key => Object.hasOwn(rules,key);
 // How often the rule mattered in the measured arm. A rule that never had two candidates cannot make a difference.

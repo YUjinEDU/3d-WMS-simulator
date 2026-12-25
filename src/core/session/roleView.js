@@ -1,5 +1,6 @@
 "use strict";
 const {stateOf, time, phase, waitLabel} = require("./labels");
+const {verdict} = require("./scanText");
 
 // What each role can know at this tick, as plain copied text. Allow-listed: every value is named here, so a new
 // engine field never appears by itself. Physical stock, unnoticed mis-picks, true positions of others and engine
@@ -24,13 +25,15 @@ function pickerTables(sim, id) {
       i === p.stopCursor ? "작업 중" : queued.has(t.id) ? queued.get(t.id) : t.status === "SHORT" ? "부족 보고" : "확정";
     return row([i+1,t.locId,t.skuKey,t.qtyRequired,t.soId,state],t.id);
   });
+  const read = onTrip && p.pda && p.pda.reads[p.pda.reads.length-1]; // the terminal's own screen, with scanRule "physical"
   const sent = {"pick.confirmed":"피킹 확정", "pick.short":"부족 보고", "task.completed":"배치 완료"};
   return [
     table("me","내 상태",["항목","내용"],[
       row(["작업자",id]), row(["하는 일",p.active ? phase[p.phase] : phase[p.phase] || "대기"]),
       row(["배치",onTrip ? batch.id : null]), row(["웨이브",onTrip ? batch.waveId : null]),
       row(["처리한 위치",onTrip ? p.stopCursor+" / "+list.length : null]),
-      row(["멈춘 이유",p.active && p.isBlocked ? waitLabel(p.blockedReason) : null])
+      row(["멈춘 이유",p.active && p.isBlocked ? waitLabel(p.blockedReason) : null]),
+      ...(sim.pda ? [row(["마지막 스캔",read && time(read.t)+" · "+(read.code || "읽지 못함")+" · "+verdict(read)])] : [])
     ],"멈춘 이유는 바로 앞에서 보이는 상황만 표시합니다."),
     table("list","내 피킹 지시",["순서","위치","SKU","수량","주문","처리"],list,"다른 피커의 지시와 전산 재고는 단말에 나오지 않습니다."),
     table("sent","내가 보낸 기록",["시각","기록","대상"],sim.bus.events.filter(e=>e.actorId === id && Object.hasOwn(sent,e.type)).slice(-50).reverse()

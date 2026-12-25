@@ -183,7 +183,7 @@ function bundle(run, sim, log, minutes, repeat = null) {
     result:explore(sim,log,minutes), raw:{waits:[...log.long,...log.current.values()], exposure:log.exposure.minutes, notes:[...log.notes.values()]}, repeat};
 }
 // Other picker counts and seeds are what a repeat varies; anything else makes it a different setting.
-const factorNames = ["packers","facePolicy",...Object.keys(RULES)];
+const factorNames = ["packers","facePolicy","moveRule","scanRule","liftRule",...Object.keys(RULES)];
 const setting = ({pickers, seed, stockSeed, settings, ...rest}) => JSON.stringify({...rest, settings:{...settings,autoRelease:true}});
 const sameSetting = (a, b) => setting(a) === setting(b);
 
@@ -210,7 +210,7 @@ function repeat(initial, spec, create, RunLog, progress = ()=>{}) {
     }
     const t = sim.timeSplit, busy = t.travel+t.search+t.pick+t.setup+t.other+t.wait;
     runs.push({pickers:n, ...(factor && {level}), seed, picked:sim.trueInventory.kpi.picked, short:sim.trueInventory.kpi.short, shipped:sim.wms.metrics.ordersShipped,
-      wait:+(t.wait/busy).toFixed(3), findings:explore(sim,log).findings.map(({id,subject,status,value})=>({id,subject,status,value}))});
+      wait:+(t.wait/busy).toFixed(3), ...(sim.traffic.nav && {moves:sim.traffic.nav.stats}), ...(sim.pda && {scans:{...sim.pda.stats}}), findings:explore(sim,log).findings.map(({id,subject,status,value})=>({id,subject,status,value}))});
   }
   return {initial, spec:{pickers,seeds,minutes,...(factor && {factor:{key:factor.key,values:factor.values.slice()}})}, runs};
 }

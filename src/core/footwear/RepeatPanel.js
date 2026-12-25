@@ -1,6 +1,8 @@
 import { staffing, definitions, levelOf } from "../session/findings";
 import { experiment, verdict, MEASURES } from "../session/experiment";
 import { rules, isRule } from "../session/ruleText";
+import { moveLine } from "../session/moveText";
+import { scanLine } from "../session/scanText";
 import { exportRows } from "./csv";
 
 const SEEDS = [101,102,103,104,105];
@@ -32,7 +34,7 @@ export function bindRepeat(dialog, t, {note, now}) {
       <div data-table><table><thead></thead><tbody></tbody></table></div>
       <p>큰 숫자는 평균, 괄호는 가장 작은 값과 큰 값입니다. 아래 줄은 기준과의 차이를 같은 시드끼리 비교한 것입니다. 시드마다 방향이 다르면 이 실험만으로는 판단하지 마세요. 부족과 대기는 처리량이 줄어도 함께 줄 수 있으니 피킹, 출고와 같이 보세요.</p>
       <p data-staffing></p>
-      <details data-runs><summary>시드별 결과</summary><div><table><thead><tr><th>피커</th><th data-level-name></th><th>시드</th><th>피킹(켤레)</th><th>부족(라인)</th><th>출고(건)</th><th>대기 비중</th><th>기준을 넘은 항목</th></tr></thead><tbody></tbody></table></div></details>
+      <details data-runs><summary>시드별 결과</summary><div><table><thead><tr><th>피커</th><th data-level-name></th><th>시드</th><th>피킹(켤레)</th><th>부족(라인)</th><th>출고(건)</th><th>대기 비중</th><th>기준을 넘은 항목</th><th data-moves>자율 이동 (완료/시작)</th><th data-scans>PDA 스캔</th></tr></thead><tbody></tbody></table></div></details>
       <div class="wh_actions"><button data-export>표 CSV</button><button data-open>이상 탐색에서 보기</button></div>
     </div>
     <button data-return>실험 목록으로</button>`;
@@ -105,10 +107,15 @@ export function bindRepeat(dialog, t, {note, now}) {
     const gain = staffing(result).filter(x=>x.status !== "insufficient");
     q("[data-staffing]").textContent = gain.length ? "증원 효과 · "+gain.map(x=>x.subject+" "+x.value).join(", ") : "";
     q("[data-level-name]").textContent = f ? head[1] : "항목";
+    const more = [["moves",moveLine],["scans",scanLine]].filter(([key])=>{
+      const any = result.runs.some(r=>r[key]);
+      q("[data-"+key+"]").hidden = !any;
+      return any;
+    });
     q("[data-runs] tbody").replaceChildren(...result.runs.map(r=>{
       const tr = document.createElement("tr");
       const over = [...new Set(r.findings.filter(x=>x.status === "found").map(x=>definitions[x.id].name))].join(", ") || "없음";
-      for (const v of [r.pickers+"명",f ? levelText(f.key,r.level) : "—",r.seed,r.picked,r.short,r.shipped,Math.round(r.wait*100)+"%",over]) tr.insertCell().textContent = v;
+      for (const v of [r.pickers+"명",f ? levelText(f.key,r.level) : "—",r.seed,r.picked,r.short,r.shipped,Math.round(r.wait*100)+"%",over,...more.map(([key,line])=>r[key] ? line(r[key]) : "—")]) tr.insertCell().textContent = v;
       return tr;
     }));
     q("[data-result]").hidden = false;
