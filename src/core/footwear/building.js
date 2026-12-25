@@ -6,12 +6,12 @@
 // I/O point in the centre (CC-08). Dimensions of the shell, columns, lights, props are illustrative.
 import {
   BoxGeometry, CanvasTexture, CylinderGeometry, InstancedMesh, Matrix4, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial,
-  MeshPhongMaterial, PlaneGeometry,
+  MeshPhongMaterial, MeshStandardMaterial, PlaneGeometry,
 } from "three";
 import { instancedBoxes, aabb } from "./util3d";
 import { RACK_DEPTH } from "./layout";
 import {
-  concreteTexture, wallPanelTexture, dockDoorTexture, hazardTexture, signTexture,
+  concreteTexture, concreteRoughnessTexture, wallPanelTexture, dockDoorTexture, hazardTexture, signTexture,
 } from "./textures";
 import {
   makeForklift, makeTrolley, makePackingTable, makeFireStation, makeBollard, makeBin,
@@ -110,7 +110,13 @@ export function buildBuilding({ bounds, bays, io, aisleSigns, cad }) {
   // ---------- floor ----------
   const floorGeo = new PlaneGeometry(BW, BD);
   floorGeo.rotateX(-Math.PI / 2);
-  const floor = new Mesh(floorGeo, lambert(0xffffff, { map: texClone(concreteTexture(), BW / 6, BD / 6) }));
+  const floor = new Mesh(floorGeo, new MeshStandardMaterial({
+    color: 0xffffff,
+    map: texClone(concreteTexture(), BW / 6, BD / 6),
+    roughnessMap: texClone(concreteRoughnessTexture(), BW / 6, BD / 6),
+    roughness: 0.68,
+    metalness: 0.08,
+  }));
   floor.position.set(cx, 0, cz);
   floor.receiveShadow = true;
   group.add(floor);
@@ -183,9 +189,9 @@ export function buildBuilding({ bounds, bays, io, aisleSigns, cad }) {
   for (let z = B.north + 3.8; z < B.south; z += 7.6) girders.push({ x: cx, y: H - 0.55, z, sx: BW, sy: 0.7, sz: 0.22 });
   for (let x = B.west + 1.25; x < B.east; x += 2.5) purlins.push({ x, y: H - 0.12, z: cz, sx: 0.1, sy: 0.2, sz: BD });
   for (let z = B.north + 1.9; z < B.south; z += 7.6) pipes.push({ x: cx, y: H - 1.25, z, sx: BW, sy: 0.1, sz: 0.1 });
-  ceiling.add(instancedBoxes(lambert(0x7c868f), girders, { cast: false }));
-  ceiling.add(instancedBoxes(lambert(0x9aa3ab), purlins, { cast: false }));
-  ceiling.add(instancedBoxes(lambert(0xb3202b), pipes, { cast: false }));
+  ceiling.add(instancedBoxes(new MeshStandardMaterial({ color: 0x76828d, roughness: 0.48, metalness: 0.35 }), girders, { cast: false }));
+  ceiling.add(instancedBoxes(new MeshStandardMaterial({ color: 0x9aa3ab, roughness: 0.50, metalness: 0.30 }), purlins, { cast: false }));
+  ceiling.add(instancedBoxes(new MeshStandardMaterial({ color: 0xb8222d, roughness: 0.40, metalness: 0.25 }), pipes, { cast: false }));
 
   const lamps = [];
   const aisleZs = [...new Set(aisleSigns.map((s) => s.z.toFixed(2)))].map(Number);
@@ -210,7 +216,7 @@ export function buildBuilding({ bounds, bays, io, aisleSigns, cad }) {
   for (let z = B.north + 7.6; z < B.south - 9; z += 7.6) {
     if (Math.abs(z - io.z) > 6) cols.push({ x: colX, z, interior: true });
   }
-  group.add(instancedBoxes(lambert(0x6f7c88), cols.map((c) => ({ x: c.x, y: H / 2, z: c.z, sx: 0.4, sy: H, sz: 0.4 }))));
+  group.add(instancedBoxes(new MeshStandardMaterial({ color: 0x6b7986, roughness: 0.46, metalness: 0.38 }), cols.map((c) => ({ x: c.x, y: H / 2, z: c.z, sx: 0.4, sy: H, sz: 0.4 }))));
   group.add(instancedBoxes(lambert(0xffffff, { map: texClone(hazardTexture(), 1, 2) }), cols.map((c) => ({ x: c.x, y: 0.6, z: c.z, sx: 0.55, sy: 1.2, sz: 0.55 }))));
   cols.filter((c) => c.interior).forEach((c) => colliders.push(aabb(c.x - 0.4, c.x + 0.4, c.z - 0.4, c.z + 0.4)));
   cols.filter((c, i) => i % 3 === 0 && !c.interior).forEach((c) => {

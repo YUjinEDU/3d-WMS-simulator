@@ -1,5 +1,5 @@
 // All transforms below are observational. The simulation owns the grab, read and placement.
-import { BoxGeometry, CanvasTexture, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial,
+import { BoxGeometry, BufferGeometry, CanvasTexture, DoubleSide, Float32BufferAttribute, Group, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial,
   Quaternion, Vector3 } from "three";
 import { SCANNER_FROM_LABEL } from "../sim/pdaGeometry";
 import { terminalView } from "../session/scanText";
@@ -57,6 +57,23 @@ function displayScreen(surface) {
   canvas.width=192; canvas.height=256;
   const ctx=canvas.getContext("2d"), map=new CanvasTexture(canvas);
   surface.material.map=map;
+  // Render a default crisp WMS terminal screen immediately so standalone previews also show a live display.
+  function drawDefault(code) {
+    ctx.fillStyle="#eef3f5"; ctx.fillRect(0,0,192,256);
+    ctx.fillStyle="#1b3244"; ctx.fillRect(0,0,192,50);
+    ctx.font="bold 22px sans-serif"; ctx.fillStyle="#ffffff"; ctx.fillText("P1   08/24",12,33);
+    ctx.fillStyle="#178556"; ctx.fillRect(10,62,172,36);
+    ctx.fillStyle="#ffffff"; ctx.font="bold 20px sans-serif"; ctx.fillText("SCAN READY",24,87);
+    ctx.fillStyle="#1e2932"; ctx.font="bold 18px monospace";
+    ctx.fillText("LOC: P-01-12",12,128);
+    ctx.fillText("TOTE: A  QTY:1",12,158);
+    ctx.fillStyle="#455562"; ctx.font="bold 16px monospace";
+    ctx.fillText(code || "2000000000015",12,192);
+    ctx.fillStyle="#d8e3e8"; ctx.fillRect(12,210,168,30);
+    ctx.fillStyle="#1b3244"; ctx.font="bold 16px sans-serif"; ctx.fillText("WMS RF LINK OK",28,231);
+    map.needsUpdate=true;
+  }
+  drawDefault();
   let last;
   return (sim,p) => {
     const d=p.pda;
@@ -64,14 +81,29 @@ function displayScreen(surface) {
     if(last===key) return;
     last=key;
     const view=terminalView(sim,p.id);
-    ctx.fillStyle="#edf1f0";ctx.fillRect(0,0,192,256);
-    ctx.fillStyle="#253139";ctx.fillRect(0,0,192,48);
+    ctx.fillStyle="#eef3f5";ctx.fillRect(0,0,192,256);
+    ctx.fillStyle="#1b3244";ctx.fillRect(0,0,192,48);
     ctx.font="bold 23px sans-serif";ctx.fillStyle="#fff";ctx.fillText(view.id+"   "+view.done+"/"+view.total,10,33);
-    ctx.fillStyle=view.tone==="bad"?"#ae2a22":"#293336";
-    ctx.fillText(view.state,10,83,170);
-    for (const [i,[,value]] of view.rows.slice(0,4).entries()) ctx.fillText(String(value),10,119+i*34,170);
+    ctx.fillStyle=view.tone==="bad"?"#b82920":"#178556";
+    ctx.fillRect(10,56,172,34);
+    ctx.fillStyle="#fff";ctx.font="bold 19px sans-serif";ctx.fillText(view.state,16,80,160);
+    ctx.fillStyle="#22303a";ctx.font="bold 19px sans-serif";
+    for (const [i,[,value]] of view.rows.slice(0,4).entries()) ctx.fillText(String(value),10,122+i*32,170);
     map.needsUpdate=true;
   };
+}
+
+// Triangular laser scan fan spreading from the front imager window (z=0) to the barcode (z=-1).
+function makeScanFan() {
+  const geo = new BufferGeometry();
+  geo.setAttribute("position", new Float32BufferAttribute([
+    -0.014, 0, 0,   0.014, 0, 0,   0.056, 0, -1,
+    -0.014, 0, 0,   0.056, 0, -1, -0.056, 0, -1,
+  ], 3));
+  const mat = new MeshBasicMaterial({ color: 0xff2416, transparent: true, opacity: 0.24, side: DoubleSide, depthWrite: false });
+  const m = new Mesh(geo, mat);
+  m.name = "Scan fan";
+  return m;
 }
 
 export function handheld(rig,parcel) {
@@ -79,13 +111,37 @@ export function handheld(rig,parcel) {
   group.visible = false;
   group.name = "RF terminal";
   rig.add(group);
-  part(group,"Rubber shell",0x242c32,[.085,.036,.16],[0,0,0]);
-  part(group,"Bumper",0xe67926,[.09,.041,.026],[0,0,-.07]);
-  part(group,"Reader",0x101b21,[.063,.021,.009],[0,0,-.085]);
-  const display=displayScreen(part(group,"Display",0xffffff,[.069,.004,.092],[0,.019,-.012],true));
-  part(group,"Keys",0x71818a,[.062,.004,.017],[0,.019,.056]);
-  const light = part(group,"Read status",0xff8833,[.053,.005,.012],[0,.021,.02],true);
-  const beam = part(group,"Scan line",0xff4025,[.0015,.0015,1],[0,0,0],true);
+  // Rugged industrial gun-grip RF terminal (Zebra MC9300 / Honeywell CK65 style)
+  part(group,"Rubber shell",0x20262b,[.082,.034,.175],[0,0,.008]);
+  // Protective orange rubber drop bumpers (front head + rear tail)
+  part(group,"Head bumper",0xe86d1c,[.090,.042,.034],[0,.002,-.064]);
+  part(group,"Tail bumper",0xe86d1c,[.086,.038,.018],[0,0,.092]);
+  // Recessed dark glass 1D/2D imager scan window at z = -0.085 (exact lens reference)
+  part(group,"Reader bezel",0x12171b,[.068,.028,.012],[0,.002,-.081]);
+  part(group,"Reader",0x0a1116,[.056,.018,.006],[0,.002,-.085]);
+  // Ergonomic angled pistol grip + yellow trigger button underneath
+  const grip = part(group,"Pistol grip",0x1b2025,[.038,.092,.042],[0,-.054,.024]);
+  grip.rotation.x = 0.24;
+  const trigger = part(group,"Scan trigger",0xf2b400,[.024,.028,.018],[0,-.038,-.002]);
+  trigger.rotation.x = 0.24;
+  // Bright backlit 4.3" LCD screen framed by a dark bezel on the top (+Y) face
+  part(group,"Screen bezel",0x111518,[.074,.005,.096],[0,.017,-.014]);
+  const display=displayScreen(part(group,"Display",0xffffff,[.066,.004,.086],[0,.0195,-.014],true));
+  // Tactile physical numeric keypad + prominent yellow scan key below the display
+  part(group,"Keypad plate",0x2e363d,[.068,.004,.054],[0,.018,.060]);
+  part(group,"Scan key",0xf2b400,[.026,.005,.014],[0,.020,.041],true);
+  for (let r = 0; r < 3; r++) {
+    for (let c = -1; c <= 1; c++) {
+      part(group,"Key",0x66737d,[.014,.004,.009],[c*.020,.020,.056+r*.012]);
+    }
+  }
+  const light = part(group,"Read status",0x25b884,[.052,.005,.008],[0,.021,-.062],true);
+  // Crisp red laser beam core + wide fan cone + horizontal laser line on the barcode
+  const beam = part(group,"Scan line",0xff1f14,[.0035,.0035,1],[0,0,0],true);
+  const fan = makeScanFan();
+  fan.position.set(0, 0, -.085);
+  group.add(fan);
+  const spot = part(group,"Scan spot",0xff160e,[.105,.004,.007],[0,0,0],true);
   // A visible support for the uppermost boxes beyond standing reach.
   const step = new Group();
   step.name = "High shelf step";
@@ -93,7 +149,7 @@ export function handheld(rig,parcel) {
   rig.add(step);
   part(step,"Deck",0x4a5660,[.37,.045,.41],[0,.2375,0]);
   for (const z of [-.17,.17]) part(step,"Support",0xe19335,[.34,.215,.045],[0,.1075,z]);
-  return {group,light,beam,step,display,print:makeLabel(parcel)};
+  return {group,light,beam,fan,spot,step,display,print:makeLabel(parcel)};
 }
 
 // Analytic two-link IK. Solve in the shoulder parent frame, keep the elbow below
@@ -229,10 +285,20 @@ export function renderHandling(u, source, order, code, reach, pull, place, scann
   const handle = gripR.lerp(lens.clone().addScaledVector(direction,-.085),read);
   const palmR = reachPalm(human,"R",world(handle.lerp(v(.4,1.05,.2),release)));
   device.group.position.copy(rig.worldToLocal(palmR));
-  device.group.quaternion.setFromUnitVectors(v(0,0,-1),direction);
+  // Orient -Z strictly along the scan direction while keeping the LCD display (+Y) facing upward toward operator/camera.
+  const lookM = new Matrix4().lookAt(v(0,0,0), direction, up);
+  device.group.quaternion.setFromRotationMatrix(lookM);
   device.light.material.color.setHex(retry ? 0xe04427 : scanning ? 0x25b884 : 0xffa132);
   device.beam.visible = scanning && read>.98;
   const length = device.group.position.distanceTo(targetLabel)-.085;
   device.beam.scale.z = Math.max(0,length);
   device.beam.position.z = -.085-length/2;
+  if (device.fan) {
+    device.fan.visible = device.beam.visible;
+    device.fan.scale.z = Math.max(0, length);
+  }
+  if (device.spot) {
+    device.spot.visible = device.beam.visible;
+    device.spot.position.z = -.085 - Math.max(0, length);
+  }
 }

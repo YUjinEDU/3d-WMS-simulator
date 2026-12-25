@@ -1,6 +1,6 @@
 import {
-  Box3, BoxBufferGeometry, BoxGeometry, MeshBasicMaterial, Clock, Color, DirectionalLight, EdgesGeometry, Fog, Group, HemisphereLight, LineBasicMaterial,
-  LineSegments, Mesh, MeshLambertMaterial, Object3D, PCFSoftShadowMap, PerspectiveCamera, Raycaster, Vector2,
+  ACESFilmicToneMapping, BackSide, Box3, BoxBufferGeometry, BoxGeometry, MeshBasicMaterial, Clock, Color, DirectionalLight, EdgesGeometry, Fog, Group, HemisphereLight, LineBasicMaterial,
+  LineSegments, Mesh, MeshLambertMaterial, Object3D, PCFSoftShadowMap, PerspectiveCamera, PMREMGenerator, Raycaster, Scene, Vector2,
   Vector3, WebGLRenderer,
 } from "three";
 import { setupWorkspace } from "./footwear/Workspace";
@@ -54,7 +54,26 @@ class FootwearSimulator extends Simulator {
     r.shadowMap.enabled = true;
     r.shadowMap.type = PCFSoftShadowMap;
     r.shadowMap.autoUpdate = false; // the scene is static: render shadows only when it changes
+    r.toneMapping = ACESFilmicToneMapping;
+    r.toneMappingExposure = 1.06;
     this.container.appendChild(r.domElement);
+
+    // Lightweight procedural warehouse IBL so PBR racks, trolleys, vehicles & polished floor pick up overhead light reflections.
+    const pmrem = new PMREMGenerator(r);
+    const envScene = new Scene();
+    envScene.add(new Mesh(new BoxGeometry(20, 10, 20), new MeshBasicMaterial({ color: 0xbec7d2, side: BackSide })));
+    const stripGeo = new BoxGeometry(16, 0.15, 0.7);
+    const stripMat = new MeshBasicMaterial({ color: 0xfffaf0 });
+    for (const z of [-6, -2, 2, 6]) {
+      const st = new Mesh(stripGeo, stripMat);
+      st.position.set(0, 4.85, z);
+      envScene.add(st);
+    }
+    const envFloor = new Mesh(new BoxGeometry(20, 0.1, 20), new MeshBasicMaterial({ color: 0x7e807d }));
+    envFloor.position.set(0, -4.95, 0);
+    envScene.add(envFloor);
+    this.scene.environment = pmrem.fromScene(envScene, 0.04).texture;
+    pmrem.dispose();
 
     this.camera = new PerspectiveCamera(55, width / height, 0.05, 900);
     this.scene.background = new Color(0xdfe3e8);
@@ -115,8 +134,8 @@ class FootwearSimulator extends Simulator {
   addLights() {
     const B = this.building.bounds;
     const center = new Vector3((B.west + B.east) / 2, 0, (B.north + B.south) / 2);
-    this.scene.add(new HemisphereLight(0xf6f8ff, 0x88735e, 0.64));
-    const key = new DirectionalLight(0xfff1db, 0.78);
+    this.scene.add(new HemisphereLight(0xf2f6ff, 0x7c7468, 0.68));
+    const key = new DirectionalLight(0xfff4e0, 0.88);
     key.position.copy(center).add(new Vector3(-54, 84, 56));
     const target = new Object3D();
     target.position.copy(center);
@@ -129,7 +148,7 @@ class FootwearSimulator extends Simulator {
     key.shadow.bias = -0.0004;
     key.shadow.normalBias = 0.02;
     this.scene.add(key);
-    const fill = new DirectionalLight(0xd7e7ff, 0.22);
+    const fill = new DirectionalLight(0xd0e4ff, 0.28);
     fill.position.copy(center).add(new Vector3(40, 50, -60));
     this.scene.add(fill);
   }

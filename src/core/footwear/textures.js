@@ -57,6 +57,29 @@ export function concreteTexture() {
     g.fillStyle = "rgba(60,60,60,0.55)";
     g.fillRect(0, 0, w, 2);
     g.fillRect(0, 0, 2, h);
+    // Subtle joint bevel highlight
+    g.fillStyle = "rgba(255,255,255,0.14)";
+    g.fillRect(0, 2, w, 1.5);
+    g.fillRect(2, 0, 1.5, h);
+  }, true);
+}
+
+// Matching roughness map for polished industrial concrete (smoother sheen in patches, matte saw-cut joints)
+export function concreteRoughnessTexture() {
+  return make("concrete_rough", 256, 256, (g, w, h) => {
+    const r = rng(19);
+    g.fillStyle = "#b8b8b8";
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 45; i++) {
+      const v = r() > 0.45 ? 145 : 215;
+      g.fillStyle = `rgba(${v},${v},${v},${0.16 + r() * 0.14})`;
+      g.beginPath();
+      g.arc(r() * w, r() * h, 14 + r() * 52, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.fillStyle = "#f0f0f0"; // matte saw-cut joints
+    g.fillRect(0, 0, w, 2);
+    g.fillRect(0, 0, 2, h);
   }, true);
 }
 

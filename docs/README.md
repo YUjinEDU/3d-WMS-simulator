@@ -1,96 +1,106 @@
-# Documentation index
+# Documentation Hub · 문서 안내
 
-[현장 동작 빠른 안내 · PDA, 인계, 상단 보충, 사무실](field-ko.md)
+[← English README](../README.md) · [← 한국어 README](../README.ko.md) · [Local Research Lab](../lab/README.md) · [한국어 연구 레시피](../lab/recipes/ko.md)
 
-[내 주문으로 실험하기](../lab/recipes/ko.md) · [연구 도구와 Python API](../lab/README.md) · [피커와 PDA 동작 확인](handling-ko.md)
+Every document in `docs/` is indexed below by role and topic. Paths are relative to `docs/`, and `npm run test:docs` (`node scripts/check_doc_links.js`) verifies that every link resolves.
 
-[Phase 10~32 개발 계획 · 자율 이동, 연구 도구, PDA와 피킹 동작](plan-ko.md)
+---
 
-[동료용 시작 안내](start-ko.md) · [업무 화면과 재현](monitor-ko.md) · [개발 로드맵과 검증 기준](development-ko.md)
+## 1. Getting Started · 시작하기
 
-[피킹 재고 부족과 전산 불일치](shortage-ko.md) · [장애 실험](disruptions-ko.md) · [업무 규칙 바꾸기](work-rules-ko.md) · [이상 탐색](findings-ko.md) · [피커 이동 설계안](picker-navigation-ko.md) · [자율 이동](sim/autonomous-movement-ko.md) · [PDA로 상자 확인](sim/pda-scan-ko.md) · [피킹부터 출발까지 추적](sim/shipment-trace-ko.md)
+| Document | Audience | Summary |
+|---|---|---|
+| [`start-ko.md`](start-ko.md) | Operators & collaborators (KO) | 설치, 실행, 기본 관찰 흐름을 빠르게 익히는 한국어 시작 안내 |
+| [`field-ko.md`](field-ko.md) | Operators (KO) | 현장 동작 모드(자율 이동 · 실물 PDA · 상단 랙 인출 · 3D 운영실) 빠른 안내 |
+| [`handoff.md`](handoff.md) | New developers (KO) | 프로젝트 구조, 실행·테스트 방법, 연구 규칙, 인수인계 안내 |
+| [`../CLAUDE.md`](../CLAUDE.md) / [`../AGENTS.md`](../AGENTS.md) | Developers & AI agents | 저장소 작업 규칙, 코드 경계, 검증 명령어 요약 |
 
-New to the project? Start with the root `README.md` (setup, layout, first tasks), then `roadmap.md` (where the project stands and what comes next) and `architecture.md` (code layout).
-Paths in this index are relative to `docs/`. `node scripts/check_doc_links.js` checks that every link and `docs/...` path in the documents resolves.
+---
 
-## Top level
+## 2. Operations & Field Guides · 현장 운영 및 관찰 가이드
 
-| Document | Content |
+| Document | Summary |
 |---|---|
-| `handoff.md` | 인수인계 안내 (Korean): status, setup, code map, rules, next work, what is not in git |
-| `roadmap.md` | Goal, status table, steps, order of work, open decisions |
-| `architecture.md` | Code layout and module ownership |
-| `testing.md` | The test suite: fast gate and slow gate, what each test catches (mutants, defect classes), its cost |
+| [`monitor-ko.md`](monitor-ko.md) | 업무 화면(3D 현장 · 2D 평면도 · 대기 분석 · 혼잡 지도 · 역할별 화면 · 실행 재현·비교) |
+| [`handling-ko.md`](handling-ko.md) | 23관절 피커의 양팔 IK 피킹, PDA 레이저 바코드 스캔 및 단독 3D 동작 검토기(`test:handling`) |
+| [`shortage-ko.md`](shortage-ko.md) | 피킹 중 재고 부족 발생 시 실물과 WMS 전산 기록의 차이 및 처리 흐름 |
+| [`disruptions-ko.md`](disruptions-ko.md) | 8종 장애(통로 폐쇄, 피커 이탈, 지게차 고장, 포장대 중지, 재고 차이, 주문 급증, WMS 중단·지연) 실험 |
+| [`work-rules-ko.md`](work-rules-ko.md) | 6가지 업무 의사결정(배치·배정·보충·포장·실사·경로) 규칙 교체 및 계약 검증 |
+| [`findings-ko.md`](findings-ko.md) | 반복 통로 대기, SKU 부족 집중, 작업량 편차 등 5종 이상 현상 자동 탐색과 근거 내보내기 |
 
-## Simulator reference (`sim/`)
+---
 
-| Document | Content |
+## 3. Simulation & Physics Reference · 시뮬레이션 모델 명세 (`sim/`)
+
+| Document | Summary |
 |---|---|
-| `sim/movement-behaviour.md` | Aisle access, forklift traffic, two-body picker and trolley, yielding, liveness rules, open movement items |
-| `sim/packing-flow.md` | Packing with reserved tables and packers who fetch, pack in steps and carry cartons to the bay |
-| `sim/shipment-trace-ko.md` | Every pair from the tote to the departed truck: what the screen shows, count checks per order, exceptions, limits (Korean) |
-| `sim/autonomous-movement-ko.md` | The opt-in move rule: passing and meeting in the two-lane aisle, curved corners, per-picker styles; results and limits (Korean) |
-| `sim/pda-scan-ko.md` | The opt-in scan rule: a box enters the tote only after its code was read and accepted; stages, faults, results and limits (Korean) |
-| `sim/trolley-collision-audit.md` | Overlap classes, the collision gate, what is and is not gated |
-| `sim/calibration.md` | Timing parameters and their sources |
-| `sim/congestion-baseline.md` | Measured congestion loss by picker count and storage strategy (before the step 2.5 fixes) |
-| `sim/wms-process-reference.md`, `sim/dc-process-research.md` | Warehouse process reference; differences from the Sentry WMS |
-| `sim/dataset-findings.md` | What the order dataset contains and where it disagrees with itself |
-| `sim/decision-points.md` | Inventory of decision points that can become swappable policies |
-| `sim/rng-streams-plan.md` | Named random streams, event-keyed draws, the list of hard-coded constants still to move |
+| [`sim/movement-behaviour.md`](sim/movement-behaviour.md) | 통로 출입 규칙, 지게차 양보, 사람·카트 분리 회전 및 물리 제약, 교착 해소 |
+| [`sim/autonomous-movement-ko.md`](sim/autonomous-movement-ko.md) | 선택형 자율 이동(`moveRule`): 2차선 교행(`L:9`), 추월, 곡선 코너링, 개인별 성향 |
+| [`picker-navigation-ko.md`](picker-navigation-ko.md) | 피커 이동 정체 사례 분석 및 자율 이동 설계 배경 |
+| [`sim/pda-scan-ko.md`](sim/pda-scan-ko.md) | 실물 PDA 바코드 판독(`scanRule: physical`): 판독 단계, 오스캔·재시도, 취소·지연 처리 |
+| [`sim/packing-flow.md`](sim/packing-flow.md) | 포장대 예약, 포장 작업자 단계별 작업(검수·포장·봉함·송장) 및 출고장 이송 |
+| [`sim/shipment-trace-ko.md`](sim/shipment-trace-ko.md) | 개별 상품 1켤레 추적(`피킹 → PDA → 토트 → 선반 → 포장 상자 → 출고장 → 트럭`)과 전산 대조 |
+| [`sim/trolley-collision-audit.md`](sim/trolley-collision-audit.md) | 카트·작업자·랙 겹침 유형 분류 및 충돌 검증 게이트 |
+| [`sim/calibration.md`](sim/calibration.md) | 보행 속도·피킹·포장·승강 시간 파라미터 및 문헌 근거 |
+| [`sim/congestion-baseline.md`](sim/congestion-baseline.md) | 피커 수·배치 전략별 혼잡 손실 기준 측정치 (Step 2.5 이전 기준선) |
+| [`sim/wms-process-reference.md`](sim/wms-process-reference.md), [`sim/dc-process-research.md`](sim/dc-process-research.md) | 물류센터 표준 업무 참조 및 Sentry WMS와의 차이 |
+| [`sim/dataset-findings.md`](sim/dataset-findings.md) | 공개 신발 물류 데이터셋 분석 및 데이터 내 불일치 사항 |
+| [`sim/decision-points.md`](sim/decision-points.md) | 교체 가능한 운영 의사결정 지점 목록 |
+| [`sim/rng-streams-plan.md`](sim/rng-streams-plan.md) | 하위 시스템·개체별 독립 난수 스트림 설계 |
 
-## Task reports (`reports/`)
+---
 
-Finished work, one report per task. Each says which branch it came from and what was merged.
+## 4. Architecture, Roadmap & Testing · 아키텍처 · 로드맵 · 검증
 
-| Document | Content |
+| Document | Summary |
 |---|---|
-| `reports/inbound-concurrent-report.md` | Task 3a: picking continues during inbound; the dispatch pause is removed |
-| `reports/dispatch-hook-report.md` | Step 7b: the dispatch policy seam, observations and candidate plans |
-| `reports/predictors-m1-m2.md` | Step 7c: the rule predictor (M1) and the projection predictor (M2) |
-| `reports/phase5-9-ko.md` | Phases 5–9 of the Korean development plan: results, checks run, known gaps (Korean) |
-| `reports/rng-stage2-report.md` | RNG streams stage 2: per-subsystem and event-keyed draws |
+| [`architecture.md`](architecture.md) | 전체 모듈 지도, 엔진(`src/core/sim`)과 렌더러(`src/core/footwear`) 경계 |
+| [`testing.md`](testing.md) | 빠른 게이트·느린 게이트·브라우저 E2E·변이 테스트 구성 및 소요 시간 |
+| [`roadmap.md`](roadmap.md) | 전체 마일스톤(Steps 1–8), 현재 수준, 남은 기반 과제 및 미결 결정사항 |
+| [`development-ko.md`](development-ko.md) | Phase 0~9 개발 완료 기록, 검증 근거 및 남은 한계 |
+| [`plan-ko.md`](plan-ko.md) | Phase 10~32(자율 이동 · 로컬 연구 도구 · PDA · 양팔 IK) 설계 및 인수 기준 |
 
-## Study 1 (`study1/`): congestion-aware routing at dispatch
+---
 
-Read in this order.
+## 5. Task Reports · 작업 완료 보고서 (`reports/`)
 
-| Document | Content |
+| Document | Summary |
 |---|---|
-| `study1/experiment-design.md` | The design, version 2.3. Section 10a is the frozen analysis plan; the last lines of the change log record the coordinator's decisions |
-| `study1/pilot.md` | First development pilot. Superseded as evidence by an independent review (3 blocking, 6 major findings; the review text is kept outside the repository) |
-| `study1/harness-2a.md`, `study1/harness-2b.md`, `study1/harness-2c.md` | The answers to that review: observation seam and clock audit; tape blocks, provenance and analysis; fork oracle validation. Not yet re-reviewed |
-| `../research/study1/env_check_summary.json` | Environment check on the final simulator (development units, no failed run) |
+| [`reports/phase5-9-ko.md`](reports/phase5-9-ko.md) | Phase 5~9 구현 결과, 검증 범위 및 알려진 한계 |
+| [`reports/front-aisle-ko.md`](reports/front-aisle-ko.md) | 포장장 앞 통로(`R:9`) 정체 원인 분석 및 현장 확인 필요 항목 |
+| [`reports/inbound-concurrent-report.md`](reports/inbound-concurrent-report.md) | Task 3a: 입고·보충과 피킹 동시 수행 전환 보고 |
+| [`reports/dispatch-hook-report.md`](reports/dispatch-hook-report.md) | Step 7b: 배정 경로 정책 훅, 관측 모델 및 후보 경로 |
+| [`reports/predictors-m1-m2.md`](reports/predictors-m1-m2.md) | Step 7c: 규칙 기반(M1) 및 투영 기반(M2) 혼잡 예측기 |
+| [`reports/rng-stage2-report.md`](reports/rng-stage2-report.md) | 독립 난수 스트림 2단계 적용 보고 |
 
-## Literature (`literature/`)
+---
 
-| Document | Content |
+## 6. Research: Study 1 & Literature · 연구 설계 및 문헌
+
+| Document | Summary |
 |---|---|
-| `literature/01-field-orientation.md` | The field for a reader from AI and vision: disciplines, venues, classics, research culture (Korean) |
-| `literature/02-evidence-review.md` | Evidence review of six questions, including the attempt to refute the gap claims (Korean) |
-| `literature/03-review-log.md` | The three passes: queries, fact checks, what could not be opened |
-| `literature/04-implications.md` | What the study can and cannot claim; what the design lacks against the literature (Korean) |
+| [`study1/experiment-design.md`](study1/experiment-design.md) | Study 1 실험 설계 (v2.3) 및 사전 고정 분석 계획 (Section 10a) |
+| [`study1/harness-2a.md`](study1/harness-2a.md), [`study1/harness-2b.md`](study1/harness-2b.md), [`study1/harness-2c.md`](study1/harness-2c.md) | 관측 경계·시계 감사, 웨이브 테이프·출처 매니페스트, 포크 오라클 검증 |
+| [`study1/pilot.md`](study1/pilot.md) | *(Legacy)* 초기 파일럿 기록 — 후속 독립 검토 및 `harness-2a~2c`로 대체됨 |
+| [`../research/study1/env_check_summary.json`](../research/study1/env_check_summary.json) | 최종 시뮬레이터 환경 점검 결과 |
+| [`literature/01-field-orientation.md`](literature/01-field-orientation.md) ~ [`literature/04-implications.md`](literature/04-implications.md) | 피킹 혼잡·경로 최적화 분야 문헌 조사 4부작 (한국어) |
 
-## Archive (`archive/`)
+---
 
-| Document | Content |
+## 7. Archive & Assets · 아카이브 및 리소스
+
+| Path | Summary |
 |---|---|
-| `archive/literature-congestion-routing.md` | The earlier single-pass review of 2026-12-14. Superseded by `literature/`; kept as the lead list it was |
+| [`archive/literature-congestion-routing.md`](archive/literature-congestion-routing.md) | *(Superseded)* 2026-12-14 1차 문헌 조사 초안 — `literature/` 4부작으로 대체됨 |
+| `img/intro/`, `img/movement/`, `img/monitor/` | README 쇼케이스 GIF·스크린샷 및 이동·업무 화면 문서 이미지 |
+| `measurements/` | 기준선 측정 로그(`baseline.jsonl`, `engine.json`, `monitor.jsonl`) |
 
-## Other folders
-
-| Folder | Content |
-|---|---|
-| `img/` | `img/movement/`: images used by `sim/movement-behaviour.md`; `img/intro/`: screenshots, the demo video and its GIF preview for the root README |
-
-## Archived branches
-
-Work that was not merged is kept as tags on the remote, not as branches:
+### Archived Git Tags (미병합 실험 브랜치 보관)
 
 | Tag | Content |
 |---|---|
-| `archive/harness-h2c-controls` | Strict no-conflict control, context-conditioned shuffle, censored refit of the static arm. Unreviewed; postponed with the scope cut of 2026-12-15 |
-| `archive/two-body`, `archive/two-body-wip`, `archive/two-body-b-bodykey`, `archive/two-body-parkfit` | Earlier attempts at the two-body trolley model (stateful trolley, aisle-only variant) that failed the liveness sweep; option D on main replaced them |
-| `archive/two-body-d-flclaim` | A forklift that keeps its route claim while waiting. Rejected in favour of the separate intent set on main |
+| `archive/harness-h2c-controls` | Strict no-conflict control, context-conditioned shuffle, censored refit of the static arm |
+| `archive/two-body`, `archive/two-body-wip`, `archive/two-body-b-bodykey`, `archive/two-body-parkfit` | Earlier two-body trolley prototypes replaced by the current kinematics on main |
+| `archive/two-body-d-flclaim` | Forklift route-claim retention experiment replaced by the separate intent set |
 
-`git checkout -b <name> archive/<name>` restores one.
+`git checkout -b <name> archive/<name>` restores any archived tag.

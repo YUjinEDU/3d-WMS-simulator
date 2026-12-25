@@ -504,26 +504,60 @@ export default class Picking {
           u.human.updatePose({ mode: "walk", stride: rStride, turnRate: u.smoothTurn, blend: 0.42 });
           if (sp.phase !== "to_staging") u.routeVisual.addTrailPoint(sp.x, sp.z, sp.step);
         }
-        // Couple both hands onto the real trolley push-bar via two-link arm IK so the picker's arms
-        // naturally steer the cart even when picker and cart pivot around separate centres at corners.
+        // Couple hands onto the trolley push-bar naturally — NEVER bend arms behind the back!
         const holdingCart = !park && !(simTrolley && simTrolley.parked);
+        let wantBodyYaw = 0;
         if (holdingCart) {
           const pulling = Boolean(simTrolley && simTrolley.mode === "pull");
-          if (pulling) {
-            u.human.map.spine.rotation.z = -0.10;
-            u.human.map.head.rotation.z = 0.05;
-          }
           u.rig.updateMatrixWorld(true);
           u.trolley.group.updateMatrixWorld(true);
-          const zL = pulling ? 0.19 : -0.19;
-          const zR = pulling ? -0.19 : 0.19;
-          tmpHandleL.set(-0.59, 1.02, zL).applyMatrix4(u.trolley.group.matrixWorld);
-          tmpHandleR.set(-0.59, 1.02, zR).applyMatrix4(u.trolley.group.matrixWorld);
-          const distH = tmpHandleL.distanceTo(u.rig.position);
-          if (distH < 1.35) {
-            reachPalm(u.human, "L", tmpHandleL);
-            reachPalm(u.human, "R", tmpHandleR);
+          if (!pulling) {
+            // Pushing: naturally turn the picker's body toward the cart handle during turns/U-turns
+            // so the picker steers facing the cart with both hands comfortably in front of the chest.
+            tmpVec.set(-0.59, 0, 0).applyMatrix4(u.trolley.group.matrixWorld);
+            const dxH = tmpVec.x - rx, dzH = tmpVec.z - rz;
+            if (Math.hypot(dxH, dzH) > 0.12) {
+              const handleYaw = Math.atan2(-dzH, dxH);
+              const rel = Math.atan2(Math.sin(handleYaw - rHeading), Math.cos(handleYaw - rHeading));
+              wantBodyYaw = Math.max(-0.85, Math.min(0.85, rel));
+            }
+            u.smoothBodyYaw = (u.smoothBodyYaw || 0) * 0.65 + wantBodyYaw * 0.35;
+            u.human.group.rotation.y = u.smoothBodyYaw;
+            u.human.group.updateMatrixWorld(true);
+
+            tmpHandleL.set(-0.59, 1.02, -0.19).applyMatrix4(u.trolley.group.matrixWorld);
+            tmpHandleR.set(-0.59, 1.02, 0.19).applyMatrix4(u.trolley.group.matrixWorld);
+            const locL = u.human.group.worldToLocal(tmpHandleL.clone());
+            const locR = u.human.group.worldToLocal(tmpHandleR.clone());
+            const inFront = locL.x > 0.22 && locL.x < 0.70 && locR.x > 0.22 && locR.x < 0.70
+              && Math.abs(locL.z) < 0.38 && Math.abs(locR.z) < 0.38 && locL.z < locR.z;
+            if (inFront) {
+              reachPalm(u.human, "L", tmpHandleL);
+              reachPalm(u.human, "R", tmpHandleR);
+            }
+          } else {
+            // Pulling: real warehouse posture — face forward with torso turned slightly (~30 deg)
+            // so the trailing right hand pulls from the side (never behind the back) while the left arm swings freely.
+            u.smoothBodyYaw = (u.smoothBodyYaw || 0) * 0.7;
+            u.human.group.rotation.y = u.smoothBodyYaw;
+            const m = u.human.map;
+            const swing = Math.sin(rStride * 3.85);
+            m.spine.rotation.z = -0.06;
+            m.spine.rotation.y = -0.16;
+            m.chest.rotation.y = -0.24;
+            m.neck.rotation.y = 0.18;
+            m.head.rotation.y = 0.22;
+            m.shoulderL.rotation.z = -swing * 0.28;
+            m.forearmL.rotation.z = 0.22 + Math.max(0, swing) * 0.16;
+            m.fingersL.rotation.z = 0.25;
+            m.shoulderR.rotation.z = -0.18;
+            m.shoulderR.rotation.x = -0.12;
+            m.forearmR.rotation.z = 0.20;
+            m.fingersR.rotation.z = 0.58;
           }
+        } else {
+          u.smoothBodyYaw = (u.smoothBodyYaw || 0) * 0.7;
+          u.human.group.rotation.y = u.smoothBodyYaw;
         }
       } else if (sp.phase === "transfer") {
         const stop = sp.orderedStops[sp.stopCursor];
