@@ -78,6 +78,16 @@
 - [x] **혼잡 지도**. 평면도에서 통로와 복도별 대기를 기간을 골라 본다. 대기 분석과 같은 기록을 1분 단위로 모은 것이며 엔진은 바꾸지 않았다. 사용법은 [업무 화면](monitor-ko.md#혼잡-지도)에 있다.
 - [ ] **포장장 앞 통로의 정체**. 분석은 끝났다. 순서 규칙으로는 줄지 않았고, 서로 비켜 가는 통로로 바꿀지 현장 확인이 필요하다. [분석 결과](reports/front-aisle-ko.md)
 
+### Phase 10~32 · 자율 이동, 연구 도구, PDA·3D 동작 및 출고 추적 (2026-12-25)
+
+기존 연구 기준선(Golden)을 보존하기 위해 자율 이동·실물 PDA 스캔·상단 랙 승강은 모두 실행 시작 시 고르는 선택 옵션으로 추가했다. 빠른 사용법은 [현장 동작 관찰하기](field-ko.md), 전체 계획과 기준은 [Phase 10~32 계획](plan-ko.md)에 있다.
+
+- [x] **자율 이동 (Phase 10~16, 1차)**. 선택 옵션 `moveRule` (`autonomous`, `autonomous-styles`)로 정지·보행 작업자 우회, 교행, 추월, 곡선 코너, 개인별 성향을 추가했다. `scripts/test_autonomous_movement.js`, `npm run test:autonomous`로 검증한다. [자율 이동](sim/autonomous-movement-ko.md) *(다중 시드 확장 안정화는 후속 진행 중)*
+- [x] **로컬 연구 도구 (Phase 17~28, 1차)**. 별도 `lab/` 진입점에서 주문 CSV 검증·실행·비교·분기·최적화·외부 WMS 연결 등 17개 도구와 Python API, MCP 서버를 제공한다. `npm run test:lab`으로 검증한다. [lab/README.md](../lab/README.md)
+- [x] **PDA 실물 판독과 피커별 단말 창 (Phase 29~30, 32)**. 선택 옵션 `scanRule: physical`로 바코드 판독·오스캔·재시도·반납 절차를 모델링하고, 브라우저에 피커별 PDA 창(`TerminalWindow.js`)을 추가했다. `scripts/test_pda_scan.js`, `npm run test:scanning`으로 검증한다. [PDA 판독](sim/pda-scan-ko.md)
+- [x] **양팔 IK 동작·상단 랙 보충·관리자 사무실 (Phase 31~32)**. 피킹·하역·포장 손 동작(`handling.js`, `unloading.js`, `PackingGoods.js`), 지게차 상단 랙 두 번 승강(`liftRule: two-stop`, `rackLift.js`), 실시간 전산 현황판이 있는 3D 관리자 사무실(`controlRoom.js`, 단축키 `5`)을 추가했다. `npm run test:handling`, `scripts/test_rack_lift.js`로 검증한다. [3D 동작 검토](handling-ko.md)
+- [x] **피킹~출고 개별 켤레 추적**. `packFlow: handled`에서 피킹 → PDA → 토트 → 인계 선반 → 포장 상자 → 케이지·팔레트 → 출고 트럭까지 개별 켤레를 추적하고 주문별 실물·전산 수량을 대조한다. `npm run test:shipment`, `npm run test:shipment:screen`으로 검증한다. [출고 추적](sim/shipment-trace-ko.md)
+
 [기존 모델 로드맵](roadmap.md)은 물류 모델과 검증 이력을 다룬다. 이 문서는 인수인계와 구조 개선의 우선순위를 다룬다. 각 번호를 독립적으로 검토하고 되돌릴 수 있는 PR 단위로 진행한다. 각 단계의 완료 조건을 확인한 후 다음 의존 작업으로 넘어간다.
 
 ## 0. 인수인계와 기준선 확보
