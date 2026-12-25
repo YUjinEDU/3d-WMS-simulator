@@ -90,6 +90,9 @@ if [ "$FULL" = 1 ]; then GATE_H=4; LIVE="--full"; else GATE_H=0.5; LIVE="--quick
 step "collision gate ($GATE_H h): no trolley/body-rack overlap, sim pose and rendered frames (findings printed)" sh -c "node scripts/audit_trolley_collisions.js --gate --hours $GATE_H --jobs $((JOBS > 1 ? JOBS - 1 : 1)) > '$OUT/collision_gate.log' 2>&1; rc=\$?; cat '$OUT/collision_gate.log'; exit \$rc"
 # Quick: seeds 1-4 of the four 4 h configurations (16 runs, the mutation runner's form). Full: 528 runs.
 step "movement liveness sweep ($LIVE) (findings in $OUT/liveness.log)" sh -c "node scripts/test_liveness.js $LIVE --jobs=$JOBS > '$OUT/liveness.log' 2>&1; rc=\$?; head -8 '$OUT/liveness.log'; grep -A3 '^FAIL' '$OUT/liveness.log'; tail -1 '$OUT/liveness.log'; exit \$rc"
+# The settings the browser offers (field mode, two-stop lift) under the same watch. Seeds 3 and 5 of 8 pickers stood still
+# for good before 2026-12-25; the default sweep above never turns these settings on.
+step "movement liveness, field mode (seeds 1-6) (findings in $OUT/liveness_field.log)" sh -c "node scripts/test_liveness.js --seeds=1-6 --jobs=$JOBS --rule=moveRule=autonomous-styles,packFlow=handled,scanRule=physical,liftRule=two-stop > '$OUT/liveness_field.log' 2>&1; rc=\$?; head -6 '$OUT/liveness_field.log'; grep -A3 '^FAIL' '$OUT/liveness_field.log'; tail -1 '$OUT/liveness_field.log'; exit \$rc"
 [ "$FULL" = 1 ] && step "mutation runner: every mutant killed, no target error" node scripts/mutation/run_mutations.js --jobs=$JOBS
 
 if [ "$E2E" = 1 ]; then

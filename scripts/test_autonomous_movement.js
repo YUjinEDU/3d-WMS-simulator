@@ -213,12 +213,20 @@ function run(initial, minutes) {
   const sim = create(initial), tape = new Recording(sim,initial.strategy), name = JSON.stringify(initial);
   const watch = createMovementWatch({gridlockSec:600,silentSec:30,checkLocks:true,checkForkliftGap:true}), {nav} = sim.traffic;
   for (const p of sim.pickers) p.tripLog = {picks:[]};
+  let touching = 0; // ticks
   for (let i = 0; i < minutes*240; i++) {
     tape.advance(sim,FIXED_DT,false);
     watch.tick(sim,FIXED_DT);
     assert.deepEqual(nav.conflicts(),[],name);
     const inside = sim.pickers.filter(p=>p.active && ["travel","transfer"].includes(p.phase) && sim.traffic.aisleIdAt(p.x,p.z) && !sim.traffic.motion.state(p.id).refuge);
-    for (const [k,p] of inside.entries()) for (const q of inside.slice(k+1)) assert.ok(depth(sim,p,q) <= 1e-3,p.id+" "+q.id+" overlap at "+sim.simTime+" "+name);
+    for (const [k,p] of inside.entries()) for (const q of inside.slice(k+1)) {
+      if (depth(sim,p,q) <= 1e-3) continue;
+      // Two that came out of L:k and R:k nose to nose, once the other has stood for this one for 4 s (routeStep.js
+      // MUTUAL_HOLD_S): touching, briefly.
+      const stood = [[p,q],[q,p]].some(([a,b])=>{ const w = sim.traffic.waitState.get(a.id); return w && w.blockedBy === b.id && w.blockedFor > 4; });
+      const mouths = [p,q].map(a=>sim.traffic.aisleIdAt(a.x,a.z)), across = mouths[0] !== mouths[1] && mouths[0].slice(2) === mouths[1].slice(2);
+      assert.ok(across && stood && ++touching <= 1/FIXED_DT,p.id+" "+q.id+" overlap at "+sim.simTime+" "+name);
+    }
     if (i%400 === 0) assert.equal(unitLedger(sim,{ages:false}).closure,0,name);
   }
   assert.ok(!watch.g1,"gridlock: "+name);
@@ -230,15 +238,19 @@ function run(initial, minutes) {
 const only = process.argv.includes("--scenes");
 for (const [name,scene] of Object.entries(scenes)) { try { scene(); } catch (e) { if (!process.env.ALL) throw e; console.log("FAIL",name,e.message.slice(0,700)); continue; } console.log("ok",name); }
 if (!only) {
-  const cases = [["DEDICATED",8,11003,"direct"],["RANDOM",8,9173,"handled"],["HYBRID",6,11007,"direct"]];
+  const cases = [["DEDICATED",8,11003,"direct"],["RANDOM",8,9173,"handled"],["HYBRID",6,11007,"direct"],
+    // Seed 5: one turning out of R:9 and one walking up behind it held for each other, and every picker queued behind them.
+    ["RANDOM",8,5,"handled",{scanRule:"physical",liftRule:"two-stop"}],
+    // Seed 29: two left L:3 and R:3 at the same moment and stood nose to nose in the corridor.
+    ["DEDICATED",6,29,"handled",{scanRule:"physical",liftRule:"two-stop",moveRule:"autonomous"}]];
   const total = {standing:0,walking:0,past:0,met:0,curves:0};
-  for (const [strategy,pickers,seed,packFlow] of cases) {
-    const {sim,file,stats,nav} = run(start(seed === 9173 ? "autonomous-styles" : "autonomous",{strategy,pickers,seed,stockSeed:seed},{packFlow}),60);
+  for (const [strategy,pickers,seed,packFlow,more] of cases) {
+    const {sim,file,stats,nav} = run(start(seed === 9173 || more ? "autonomous-styles" : "autonomous",{strategy,pickers,seed,stockSeed:seed},{packFlow,...more}),60);
     assert.ok(sim.trueInventory.kpi.picked > 100);
     for (const c of [stats.passes.standing,stats.passes.walking,stats.curves,stats.corridor]) assert.ok(c.tried-c.done-c.stopped >= 0 && c.tried-c.done-c.stopped <= pickers);
     for (const t of nav.tallies.values()) assert.ok(moveCounts(t).rows.length === 4 && !/undefined|NaN/.test(JSON.stringify(moveCounts(t))+moveLine(stats)));
     total.standing += stats.passes.standing.done; total.walking += stats.passes.walking.done; total.past += stats.past; total.met += stats.met; total.curves += stats.curves.done;
-    if (strategy === "DEDICATED") {
+    if (strategy === "DEDICATED" && !more) {
       assert.equal(reproduce(file).matched,true);
       const {copy} = cloneSim(sim);
       for (let i = 0; i < 400; i++) { sim.step(FIXED_DT); copy.step(FIXED_DT); }

@@ -139,6 +139,9 @@ const suites = {
   // Autonomous move rule: walked into somebody's lane, a one-lane aisle treated as two, the trolley against the legs
   // of the picker ahead.
   test_autonomous_movement: [
+    // Two pickers that hold for each other: the one turning out goes on, or after a while the first of the two.
+    [routeStep,"if (held && held.blockedBy === id && (toward < 0.5","if (held && held.blockedBy === id && (false && toward < 0.5"],
+    [routeStep,"(held.blockedFor > MUTUAL_HOLD_S && id < p.id)","false"],
     [autonomy,"out[c.lane].push({ a: x0 - hi - gap, b: x1 - lo + gap, o });","void 0;"],
     ["sim/movement/space","const TWO_LANES = 4 * TROLLEY_HALF_W + 0.88;","const TWO_LANES = 1.4;"],
     [movement,"const NOSE = 1.95;","const NOSE = 0;"],
@@ -231,11 +234,18 @@ const suites = {
   test_inbound_concurrent: [
     [sub_dispatch,"const limit = this.stepping ? 1 : this.pickerCount;","if ((this.inboundTruck.state !== \"away\" && this.inboundTruck.urgentFace) || this.stagingPallets.some((p) => p.isFaceOnly && p.status !== \"done\")) return; const limit = this.stepping ? 1 : this.pickerCount;"],
   ],
+  // Two-stop lift: a truck sent to a bay over the corridor while the other works in the aisle beside it.
+  test_rack_lift: [
+    [sub_forklifts,"[...this.visitAisles(b[0].source.loc)].every((a) => !busy.has(a)) &&","true &&"],
+  ],
   // Coupling mode (step 2.5b-1, option D): a reversal must toggle the mode, and the trolley heading in an aisle
   // must stay the aisle axis (not the body heading), or the audit's coupling gate fails.
   audit_trolley_collisions: [
     [routeStep,"state.tmode = r.to;","void 0;"],
     ["sim/movement/rackClearance","th = side > 0 ? 0 : Math.PI;","th = heading;"],
+    // The hinge in corridors: the bar at arm's length, and a bounded turn of the trolley about it.
+    ["sim/movement/rackClearance","const TROLLEY_ARM_REACH = 0.46;","const TROLLEY_ARM_REACH = 0.60;"],
+    ["sim/movement/rackClearance","if (Math.abs(artic) > TROLLEY_MAX_ARTIC) {","if (false) {"],
   ],
   sim_headless: [
     [sub_kpis,"completedTrips: this.completedTrips","completedTrips: 0"],
@@ -346,6 +356,7 @@ function verdict(name, id, r) {
       }
     }));
     if (failed) throw failed;
+    let alive = 0;
     if (KILL_WITH) verdict(`control ${KILL_WITH}`, 0, jobs[0].result);
     for (const name of new Set(jobs.map((j) => j.name))) {
       if (KILL_WITH && name === "control") continue;
@@ -353,7 +364,10 @@ function verdict(name, id, r) {
       const killed = mine.reduce((n, j) => n + (j.id ? verdict(name, j.id, j.result) : (verdict(name, 0, j.result), 0)), 0);
       const sec = mine.reduce((n, j) => n + (j.result.sec || 0), 0);
       const nm = mine.filter((j) => j.id).length;
+      alive += nm - killed;
       console.log(name, killed + "/" + nm, KILL_WITH ? `(run against ${KILL_WITH} ${(KILL_ARGS || suiteArgs[KILL_WITH] || []).join(" ")})` : `(${sec.toFixed(0)} s of job time, control ${(mine[0].result.sec || 0).toFixed(0)} s)`);
     }
+    // A survivor fails the run; with --kill-with survivors are the answer to the question asked.
+    if (alive && !KILL_WITH) throw Error(alive + " mutant(s) SURVIVED");
   } finally { fs.rmSync(tmpRoot,{recursive:true,force:true}); }
 })().catch((e) => { console.error(e.stack || String(e)); process.exit(1); });

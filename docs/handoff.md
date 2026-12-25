@@ -41,8 +41,10 @@ npm run dev              # npm run build && npm start → http://localhost:3001
 
 # 테스트
 npm run check            # 빠른 Windows 호환 검사 (타입, 문서 링크, 시야, 대표 golden 2건, 빌드)
-npm test                 # 빠른 게이트 (golden 11건 + 헤드리스 검사, 약 90초)
+npm test                 # 빠른 게이트 (golden 11건 + 헤드리스 검사, 약 110초)
 npm run test:session     # 세션·재현·역할·장애·규칙·포장·출고추적·자율이동·PDA 검사
+npm run test:gates       # 배차 정책·충돌·정체 검사 (bash 없이, CI에서도 실행)
+npm run test:field       # 현장 동작 조건의 지게차 승강·정체 검사
 npm run test:lab         # 로컬 연구 랩(CLI·Python·MCP) 검사
 npm run test:full        # 느린 사전 병합 게이트 (약 17분)
 

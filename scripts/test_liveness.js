@@ -21,11 +21,16 @@
 //            RANDOM 8P for 8 h over seeds 1-10, and the study block: the 39 development units of
 //            scripts/research/study1_registry.js (13 train tape blocks x 3 seeds, 11001-11039) for the arms F0,
 //            M1-L1 and M2-L1, built as scripts/research/pilot.js runs them (RANDOM 6P, 4 h, normal mode)
+//   --rule moveRule=autonomous,packFlow=handled,...: the same runs under these settings (session/scenario.js names and
+//            checks them); without it the engine's defaults, which are neither the browser's (packFlow handled) nor any
+//            opt-in setting. Not with --full, whose study block fixes its own settings.
+//   --strategies=A,B: instead of RANDOM,CLASS-BASED
 // Realism on, 4 pack stations, 2 forklifts throughout.
 const { fork } = require("node:child_process");
 const os = require("node:os");
 const fs = require("node:fs");
 const { createMovementWatch } = require("./lib/movementWatch");
+const { settings } = require("../src/core/session/scenario");
 
 const GRIDLOCK_SEC = 600;
 // Longest a stationary agent may report no reason. A picker's acknowledgement pause (movement/index.js,
@@ -60,7 +65,7 @@ function runOne(cfg) {
     const layout = (runOne.layouts = runOne.layouts || {})[cfg.strategy] ||= buildHeadlessLayout(data, cfg.strategy, cad);
     sim = new WarehouseSim({
       ...layout, refs: data.refs, demand, waves, skus,
-      pickerCount: cfg.pickers, packStationCount: 4, forkliftCount: 2, realism: { enabled: true, seed: cfg.seed },
+      pickerCount: cfg.pickers, packStationCount: 4, forkliftCount: 2, realism: { enabled: true, seed: cfg.seed, ...cfg.rules },
     });
   }
   const watch = createMovementWatch({ gridlockSec: GRIDLOCK_SEC, silentSec: SILENT_SEC, checkLocks: true, checkForkliftGap: true });
@@ -108,11 +113,13 @@ function plan() {
   for (let s = range[0]; s <= (range[1] || range[0]); s++) seeds.push(s);
   const hours = Number(arg("hours", "4"));
   const cfgs = [];
-  for (const strategy of ["RANDOM", "CLASS-BASED"]) for (const pickers of [6, 8]) for (const seed of seeds) {
-    cfgs.push({ strategy, pickers, seed, hours });
+  const rule = arg("rule", ""), rules = rule ? settings(Object.fromEntries(rule.split(",").map((r) => r.split("=")))) : undefined;
+  if (rules && full) throw Error("--rule does not go with --full: the study block fixes its own settings");
+  for (const strategy of arg("strategies", "RANDOM,CLASS-BASED").split(",")) for (const pickers of [6, 8]) for (const seed of seeds) {
+    cfgs.push({ strategy, pickers, seed, hours, rules });
   }
   if (!quick && !process.argv.some((a) => a.startsWith("--seeds="))) {
-    cfgs.push({ strategy: "CLASS-BASED", pickers: 6, seed: 9173, hours: 8, label: "reference" });
+    cfgs.push({ strategy: "CLASS-BASED", pickers: 6, seed: 9173, hours: 8, label: "reference", rules });
     if (full) for (let s = 1; s <= 10; s++) cfgs.push({ strategy: "RANDOM", pickers: 8, seed: s, hours: 8 });
     // Study block (--full): the runs the study's development panel makes (scripts/research/pilot.js): the 39
     // registered dev units (each seed carries its own train tape block) for F0, M1-L1 and M2-L1, normal mode.
@@ -172,7 +179,7 @@ if (process.argv[2] === "--worker") {
       e.lines += r.kpi.linesPerHour; e.wait += r.kpi.waitPct;
       groups.set(g, e);
     }
-    console.log(`Liveness sweep: ${results.length} runs, ${jobs} jobs, ${((Date.now() - t0) / 1000).toFixed(0)} s wall, ${results.reduce((n, r) => n + (r.cpuSec || 0), 0).toFixed(0)} s CPU in the runs`);
+    console.log(`Liveness sweep${arg("rule", "") ? " (" + arg("rule", "") + ")" : ""}: ${results.length} runs, ${jobs} jobs, ${((Date.now() - t0) / 1000).toFixed(0)} s wall, ${results.reduce((n, r) => n + (r.cpuSec || 0), 0).toFixed(0)} s CPU in the runs`);
     console.log("  config                     runs  failed   G1  G1b  G1f    W    L    V    O    B  silent max s  mean lines/h  mean wait %  P-FL yields  cycle backoffs  retreats  max streak");
     for (const [g, e] of groups) {
       console.log(`  ${g.padEnd(25)} ${String(e.runs).padStart(5)} ${String(e.failed).padStart(7)} ${[e.g1, e.g1b, e.g1f, e.w, e.l, e.v, e.o, e.b].map((v) => String(v).padStart(4)).join(" ")} ` +

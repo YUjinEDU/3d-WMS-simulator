@@ -51,4 +51,32 @@ assert.equal(visits.size,3);
 assert(delivered>0);
 assert.equal(sim.trueInventory.kpi.replenishedPairs,delivered);
 assert(reproduce(tape.file(sim,version)).matched);
+
+// The reserve bays that bridge the central corridor: a truck there stands along the aisle and reaches into the one beside
+// it. Sent there while the other truck worked in that aisle, it stood on the only way out and both waited for ever.
+{
+  const {aislesAt} = require("../src/core/sim/movement/forkliftTraffic");
+  const s=create({strategy:"RANDOM",pickers:8,packers:4,forklifts:2,seed:12,stockSeed:12,rngMode:"isolated",dispatchPolicy:"shipped",
+    freezePlan:false,fifoBatch:false,settings:{liftRule:"two-stop",packFlow:"handled"}});
+  const sent=new Map();
+  let bridges=0;
+  while(s.simTime<6600) {
+    s.step(FIXED_DT);
+    for(const fl of s.forklifts) {
+      const task=fl.phase==="to_pickup" && fl.service==="replenish" ? fl.tasks[0] : null;
+      if(sent.get(fl.id)===task) continue;
+      sent.set(fl.id,task);
+      if(!task) continue;
+      const {sx,aisleY}=task.source.loc, z=s.T.z(aisleY);
+      if(s.traffic.classify(sx,z).aisleId) continue;
+      bridges++;
+      const needs=[0,Math.PI].flatMap(h=>[...aislesAt(s.traffic,sx,z,h)]);
+      assert(needs.length);
+      for(const o of s.forklifts) if(o!==fl) assert(!needs.some(a=>o.lockedAisles.has(a) || (o.active && o.aisleId===a)),
+        fl.id+" sent to "+task.source.loc.id+" at "+s.simTime+" while "+o.id+" works in "+needs);
+    }
+  }
+  assert(bridges>0,"no truck went to a bridging bay: the check saw nothing");
+  assert(s.traffic.maxBackoffStreak<=3,"trucks backed off "+s.traffic.maxBackoffStreak+" times in a row");
+}
 console.log("Two-stop replenishment passed: empty ascent, loaded descent, low transport, stock ledger and exact replay");

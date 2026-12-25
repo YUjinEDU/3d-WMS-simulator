@@ -54,9 +54,13 @@ try { cad = require("../data/cad_layout.json"); } catch (e) { /* optional */ }
 // and traffic.maxBackoffStreak (0 and 0 for both seeds). Seed 9173 is otherwise identical to 3bd287c; seed 1 changes
 // because the end-stand rule refuses a forklift grant past a waiting truck (no back-off, no retreat in either run;
 // seed 1: 1335 -> 1362 lines picked). Previous pins: 9173 1de4bb20...359158, 1 e211a938...f5ed5e8.
+// Re-pinned for the trolley that turns about its own axle in corridors (commit bfb32d5, which re-recorded the goldens but
+// not these pins): every corridor turn changes. Checked: bfb32d5 and the commit of this pin hash identically, policy omitted
+// and shipped too (seed 9173: 1435 -> 1426 lines picked; seed 1: 1362 -> 1408). Previous pins: 9173 4a963796...32ca4d,
+// 1 c1c4c2d2...9f52dd.
 const PINNED = {
-  9173: "4a9637969cc3d698ec1b2ac6dab3791e0e70374c00e855702eaf8b805032ca4d",
-  1: "c1c4c2d2f98f707d072f042e4c100923e26d245d8a85e76197f96fb2749f52dd",
+  9173: "f5016d51088eb65f422e47ad79031c3f1992f5e95c175df9fe5bde3aa70a8d3a",
+  1: "f202bea927b4fe1f6d94d1b1a2c983fd81b49ea141380c216d22d53522a6aa6a",
 };
 
 const layouts = {};

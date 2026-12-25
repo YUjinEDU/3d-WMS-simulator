@@ -262,6 +262,8 @@ The trolley pose stays stateless (recomputed from the picker's pose every tick i
 - **push**: trolley centre `TROLLEY_OFFSET` (1.02 m) ahead of the body along its heading;
 - **pull**: 1.02 m behind it. The trolley heading is the bearing from body to trolley (heading + π when pulling), so the bar is the same object in both modes.
 
+**Outside picking aisles the bar is a hinge** (since `bfb32d5`, 2026-12-25; `rackClearance.js`). The bar stays 0.46 m from the body (`TROLLEY_ARM_REACH`) and the trolley centre 0.56 m from the bar. The trolley may turn at most 0.52 rad (about 30°) against the body (`TROLLEY_MAX_ARTIC`), so the distance from body to trolley centre is 1.02 m when straight and 0.986 m at full turn. Inside a picking aisle the two are in line and the distance is 1.02 m. The collision gate (`audit_trolley_collisions.js --gate`) checks the bar distance to 1 cm and the turn limit on every tick; its two numbers are written out in the script, so a changed constant in the engine fails it.
+
 With the body in a picking aisle, the trolley lies on the aisle axis at the body's z, on one side of the body, with heading 0 or π in both modes. The side is the side the trolley is already on: a sideways step never flips it through the picker. Every new trip starts in push (the motion state is released after unloading).
 
 **Rule: an in-aisle reversal is a mode toggle and nothing else.** A reversal starts when all of these hold:
@@ -276,7 +278,7 @@ The picker then stops and turns its body in place through π at `BODY_TURN_RATE`
 | `BODY_TURN_RATE` | 2.4 rad/s | C | The kernel's yaw limit for an unloaded / narrow turn from rest (`movement/index.js`). |
 | `REGRIP_S` | 0.75 s | C | Let go of the handle at one end and take the other; no source. |
 | `REVERSE_MIN_DX` | 0.35 m | C | A goal closer than this along the aisle is reached by a side step, not a reversal. |
-| clearance fan | ±0.6 rad of the previous bar, 0.05 rad steps | C | One tick at the 2.4 rad/s yaw limit; candidates keep the bar length 1.02 m, so the trolley never passes through its own picker (main's sliding candidate is deleted). |
+| clearance fan | ±0.6 rad of the previous bar, 0.05 rad steps | C | One tick at the 2.4 rad/s yaw limit; candidates keep the bar 0.46 m from the body, so the trolley never passes through its own picker (main's sliding candidate is deleted). |
 
 Places that read the mode:
 - **Follower gap** (`following.js`): behind a pulling leader the same-direction gap grows by 1.34 m (1.02 + 0.60 − 0.28), how much further back the trailing trolley reaches than the body.
@@ -285,7 +287,7 @@ Places that read the mode:
 - **Pack station**: a puller unloads from the trailing trolley. The body faces the table (heading −π/2, as on main) and the trolley stays where it stopped behind the body; it does not swing round.
 - **Staging**: the return walk to staging is on foot (no trolley), so the mode does not apply.
 - **Renderer** (`renderPose.js`, `Picking.js`): the sim trolley pose carries `mode`; in pull the rig leans back with the arms behind (spine −0.12, shoulders −0.42, forearms 0.18 rad).
-- **Refused step** (`movement.rejectStep`): when WarehouseSim refuses or does not apply a step, the trolley pose computed for it is restored, so the body-to-trolley distance stays exactly 1.02 m. This changes 3 lines in `WarehouseSim.js` (`motion.stop` → `rejectStep`); `TrafficGrid.js` is unchanged.
+- **Refused step** (`movement.rejectStep`): when WarehouseSim refuses or does not apply a step, the trolley pose computed for it is restored, so body and trolley stay coupled. This changes 3 lines in `WarehouseSim.js` (`motion.stop` → `rejectStep`); `TrafficGrid.js` is unchanged.
 
 ### Forklift against forklift: intent set and trunk re-plan (step 2.5b-1)
 
@@ -326,7 +328,7 @@ The end-stand check above refuses FL1 at t=1375.25. The `test_movement` fixture 
 The mutant that drops the check is killed. With the check, the run makes 1122 lines in the window and has no backstop event.
 
 **Results** (end-stand rule and retreat; branch YUjinEDU/fl-fl-cycle against main 3bd287c):
-- **Full liveness sweep:** 528 of 528 runs pass. This includes the new study block: 117 runs, the 39 dev units × F0, M1-L1 and M2-L1.
+- **Full liveness sweep:** 528 of 528 runs pass on that branch (newer figures: Full sweep 2026-12-25, below). This includes the new study block: 117 runs, the 39 dev units × F0, M1-L1 and M2-L1.
 - **Seed 11035:** F0 goes from 3.0 to 51.0 lines per picker shift-hour on the study metric (`run_arm`, 1122 lines in the window), with no back-off.
 - **Back-offs on the study dev units, main → branch:**
   - F0: 166 (161 of them in seed 11035) → 6;
@@ -503,3 +505,14 @@ Trolley heading changes above the yaw limit (2.4 rad/s × 0.25 s) in one tick, r
 ### Open item: 8-picker calibration
 
 At 8 pickers in this layout the mean throughput over the fixed seeds is below the 60 lines per active picker-hour that the literature range assumes: 58.9 on `main` and 58.3 with the coupling. Blocking is not small there: 18–19 blocked events per 100 picks and about 21 % wait. Until the 8P congestion level is calibrated against a source (or the layout's 8P capacity is shown to be a real limit), `test_congestion` uses the provisional 8P floor of 55 with the relative 6P-to-8P check.
+
+### Full sweep 2026-12-25
+
+`node scripts/test_liveness.js --full` (default rules, 528 runs), on the commit before the hinge and on the one that shipped it:
+
+| Engine | Failed | Runs (class) |
+|---|---:|---|
+| `868efba`, before the hinge | 2 | study M2-L1 seed 11010 (B), 11016 (G1b) |
+| `c9f346d`, with the hinge | 6 | CLASS-BASED 6P seed 38 (B), 8P seed 48 (B); RANDOM 8P seed 4, 8 h (G1b); study F0 seed 11029, M2-L1 seeds 11013 and 11018 |
+
+Every one of these runs recovered; none ended in a permanent gridlock. The slow gate therefore fails on the current default engine, and it already failed before the hinge. Two against six out of 528 does not show that the hinge made it worse. **Open:** the cause is not fixed, because a fix changes the default movement and so the goldens and the study environment.

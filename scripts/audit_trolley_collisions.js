@@ -40,6 +40,9 @@ const flag = (n) => process.argv.includes("--" + n);
 const BODY_R = RC.BODY_RADIUS; // 0.28
 const T_OFF = RC.TROLLEY_OFFSET; // 1.02
 const T_HL = RC.TROLLEY_HALF_L; // 0.60
+// The hinge of a held trolley (computeTrolleyPose): the bar is T_ARM from the picker and the trolley turns about it by
+// up to T_ARTIC. Written out here, not read from the engine, so that a change of the coupling fails the gate.
+const T_ARM = 0.46, T_ARTIC = 0.52;
 const T_HW = RC.TROLLEY_HALF_W; // 0.33
 // ORDER_PICKER (src/core/footwear/assets/vehicles.js:89-91): width 1.0, power-unit rear +1.30, fork tips -1.75 along local -Z.
 // Replay.syncForklifts: rotation.y = fl.heading - PI/2, so world forward = (cos(-fl.heading), sin(-fl.heading)).
@@ -322,7 +325,7 @@ function auditRun(cfg, data) {
 
   // E: coupling-mode checks (routeStep tmode / rev). A reversal is tracked from the tick the motion state shows
   // state.rev until the tick it is gone; the trolley pose of the tick before it started is the reference.
-  const coup = { reversals: 0, offAxisStarts: 0, unfinished: 0, maxDispCm: 0, maxDhDeg: 0, notToggled: 0, heldTicks: 0, offOver1cm: 0, maxOffCm: 0,
+  const coup = { reversals: 0, offAxisStarts: 0, unfinished: 0, maxDispCm: 0, maxDhDeg: 0, notToggled: 0, heldTicks: 0, offOver1cm: 0, maxOffCm: 0, overArtic: 0, maxArtic: 0,
     pullTicks: 0, pushTicks: 0, pullMovingTicks: 0, movingTicks: 0, revSec: 0, examples: [] };
   const coupTk = Array.from({ length: nP }, () => ({ last: null, ref: null, mode0: null, t0: 0 }));
   const prevTrObj = new Array(nP).fill(null);
@@ -415,16 +418,20 @@ function auditRun(cfg, data) {
       }
     }
 
-    // ---- E: coupling mode: reversals leave the trolley pose unchanged; held trolley at the coupling length
+    // ---- E: coupling mode: reversals leave the trolley pose unchanged; held trolley on its hinge
     for (const r of recs) {
       const ck = coupTk[r.i];
       const st = r.st;
       const mode = st && st.tmode === "pull" ? "pull" : "push";
       if (!r.tr.parked && r.src !== "fallback-nominal") {
         coup.heldTicks++;
-        const off = Math.abs(Math.hypot(r.tr.x - r.x, r.tr.z - r.z) - T_OFF);
+        const bx = r.tr.x - (T_OFF - T_ARM) * Math.cos(r.tr.h) - r.x, bz = r.tr.z - (T_OFF - T_ARM) * Math.sin(r.tr.h) - r.z;
+        const off = Math.abs(Math.hypot(bx, bz) - T_ARM);
+        const artic = Math.abs(wrap(r.tr.h - Math.atan2(bz, bx)));
         if (off > 0.01) coup.offOver1cm++;
+        if (artic > T_ARTIC + 1e-6) coup.overArtic++;
         coup.maxOffCm = Math.max(coup.maxOffCm, r3(off * 100));
+        coup.maxArtic = Math.max(coup.maxArtic, r3(artic));
         if (mode === "pull") coup.pullTicks++; else coup.pushTicks++;
         if (r.moving && r.speed > 0.05) { coup.movingTicks++; if (mode === "pull") coup.pullMovingTicks++; }
       }
@@ -1012,7 +1019,7 @@ function renderText(res) {
     L.push("E. Coupling mode (routeStep push/pull; gated in --gate)");
     L.push(`  in-aisle reversals (mode toggles): ${E.reversals} (unfinished at a reset ${E.unfinished}), mean ${E.revSecMean} s from stop to walking on; mode not toggled: ${E.notToggled}`);
     L.push(`  trolley pose change across a reversal and on the first tick after it (rigid with the body): max ${E.maxDispCm} cm, max ${E.maxDhDeg} deg (gate: < 1 cm, < 1 deg); begun with the bar off the aisle axis: ${E.offAxisStarts} (gate: 0)` + (E.examples.length ? ` first: ${JSON.stringify(E.examples[0])}` : ""));
-    L.push(`  held trolley body-to-centre distance: off ${T_OFF} m by > 1 cm in ${E.offOver1cm} of ${E.heldTicks} ticks, max ${E.maxOffCm} cm (gate: 0)`);
+    L.push(`  held trolley: bar off ${T_ARM} m from the picker by > 1 cm in ${E.offOver1cm} of ${E.heldTicks} ticks, max ${E.maxOffCm} cm (gate: 0); turned > ${T_ARTIC} rad about the bar in ${E.overArtic} ticks, max ${E.maxArtic} (gate: 0)`);
     L.push(`  own-body overlap ticks with the picker in an aisle (sim pose): ${selfAisle ? selfAisle.ticks : 0} (gate: 0)`);
     L.push(`  pull share: ${E.pullShareOfHeld} of held-trolley ticks, ${E.pullShareOfMoving} of moving ticks`);
     L.push("");
@@ -1175,22 +1182,24 @@ function runGate(results) {
       for (const k of GATED) if (st[k] && st[k].ticks > 0) violations.push(`${tag}: ${k} in ${name}: ${st[k].ticks} picker-ticks, worst ${st[k].worstCm} cm`);
       return n;
     });
-    // Coupling mode (section E): reversals leave the trolley where it is, a held trolley stays at the coupling
-    // length, and it never overlaps its own picker while the picker is in an aisle.
+    // Coupling mode (section E): reversals leave the trolley where it is, a held trolley stays on its
+    // hinge (bar at arm's length, bounded turn about it), and it never overlaps its own picker while the picker is in an aisle.
     const E = r.E;
     if (E.offAxisStarts > 0) violations.push(`${tag}: ${E.offAxisStarts} reversals begun with the bar off the aisle axis`);
     if (E.maxDispCm >= 1 || E.maxDhDeg >= 1) violations.push(`${tag}: a reversal moved the trolley ${E.maxDispCm} cm / ${E.maxDhDeg} deg`);
     if (E.notToggled) violations.push(`${tag}: ${E.notToggled} reversals ended in the same mode`);
-    if (E.offOver1cm) violations.push(`${tag}: held trolley off the coupling length by > 1 cm in ${E.offOver1cm} ticks (max ${E.maxOffCm} cm)`);
+    if (E.offOver1cm) violations.push(`${tag}: trolley bar off arm's length by > 1 cm in ${E.offOver1cm} ticks (max ${E.maxOffCm} cm)`);
+    if (E.overArtic) violations.push(`${tag}: trolley turned > ${T_ARTIC} rad about its bar in ${E.overArtic} ticks (max ${E.maxArtic})`);
+    if (!E.heldTicks) violations.push(`${tag}: no held trolley seen: the hinge check saw nothing`);
     const selfAisle = ((r.A.sim["trolley-body:self"] || {}).byKind || {}).aisle;
     if (selfAisle && selfAisle.ticks) violations.push(`${tag}: own-body overlap in aisles: ${selfAisle.ticks} ticks, worst ${selfAisle.worstCm} cm`);
     totalRev += E.reversals;
-    rows.push([tag, r.time.pickerTicks, ...cells, `${E.reversals} / ${E.maxDispCm} cm / ${E.maxDhDeg} deg`, E.offOver1cm, selfAisle ? selfAisle.ticks : 0, FINDING_CLASSES.map((k) => `${k.replace("trolley-", "t-")}=${(r.A.sim[k] || { ticks: 0 }).ticks}`).join(" ")]);
+    rows.push([tag, r.time.pickerTicks, ...cells, `${E.reversals} / ${E.maxDispCm} cm / ${E.maxDhDeg} deg`, `${E.offOver1cm} / ${E.overArtic} (max ${E.maxArtic})`, selfAisle ? selfAisle.ticks : 0, FINDING_CLASSES.map((k) => `${k.replace("trolley-", "t-")}=${(r.A.sim[k] || { ticks: 0 }).ticks}`).join(" ")]);
   }
   if (!totalRev) violations.push("no in-aisle reversal in any run: the coupling checks saw nothing");
   console.log("Collision gate: trolley-rack and body-rack overlap ticks (locs and grid rack sets) must be 0 in the sim pose and in rendered frames;");
-  console.log("coupling gate: every in-aisle reversal leaves the trolley within 1 cm / 1 deg, the held trolley stays at the coupling length (1 cm), no own-body overlap in aisles");
-  console.log(table(["run", "picker-ticks", ...frames.map((f) => f[0]), "reversals / max disp / max dh", "off length", "self in aisle", "findings, not gated (sim pose ticks)"], rows));
+  console.log("coupling gate: every in-aisle reversal leaves the trolley within 1 cm / 1 deg, the held trolley's bar stays at arm's length (1 cm) and it turns at most 0.52 rad about it, no own-body overlap in aisles");
+  console.log(table(["run", "picker-ticks", ...frames.map((f) => f[0]), "reversals / max disp / max dh", "off bar / over-turned", "self in aisle", "findings, not gated (sim pose ticks)"], rows));
   if (violations.length) { console.log(["", "GATE FAILED:", ...violations.map((v) => "  " + v)].join("\n")); return 1; }
   console.log(`\nGATE PASSED (${results.length} runs)`);
   return 0;

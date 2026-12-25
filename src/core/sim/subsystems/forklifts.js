@@ -668,6 +668,7 @@ class ForkliftMethods {
       });
       const batchFree = (b) => free(b[0].source.loc.sx, this.T.z(b[0].source.loc.aisleY)) &&
         stopFree(b[0].source.loc.sx, this.T.z(b[0].source.loc.aisleY)) &&
+        [...this.visitAisles(b[0].source.loc)].every((a) => !busy.has(a)) &&
         free(b[0].target.loc.sx, this.T.z(b[0].target.loc.aisleY));
       // A batch with an empty reserve source is taken only to call the truck for it (when the truck is free): it
       // goes to the front of the queue for after the receipt. If there is nothing to receive (its space is already
@@ -740,9 +741,19 @@ class ForkliftMethods {
       if (o.active && o.phase !== "to_charger" && o.phase !== "charging") {
         if (o.pickupAisleId) busy.add(o.pickupAisleId);
         if (o.aisleId) busy.add(o.aisleId);
+        if (o.service === "replenish" && !o.rackCargo && o.tasks.length) this.visitAisles(o.tasks[0].source.loc, busy);
       }
     }
     return busy;
+  }
+
+  // Aisles a truck stands in while it serves `loc` under liftRule "two-stop", where it stands along the aisle, facing
+  // either way (rackLift.js startVisit). The reserve bays that bridge the central corridor are in no aisle, yet a truck
+  // there reaches into the one beside it: sent while the other truck works in that aisle, it waits for the aisle on the
+  // only way out of it, and neither can ever move.
+  visitAisles(loc, out = new Set()) {
+    if (this.config.liftRule === "two-stop") for (const h of [0, Math.PI]) aislesAt(this.traffic, loc.sx, this.T.z(loc.aisleY), h, out);
+    return out;
   }
 
   // Send an idle forklift to pick up at (pickupX, pickupZ) and work at rack location `loc`.

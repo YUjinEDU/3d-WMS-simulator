@@ -38,6 +38,8 @@ function stepAgent(id, x, z) {
     passThrough: undefined, nextGoal: undefined, inStaging: undefined, load: undefined, turning: undefined };
 }
 
+const MUTUAL_HOLD_S = 4; // s, C: two people nose to nose sort it out within a few seconds
+
 function finalizeStep(grid, state, result, racks, opts) {
   const clearBody = resolveBodyRackClearance(result.nx, result.nz, racks);
   result.nx = clearBody.x;
@@ -69,8 +71,14 @@ function finalizeStep(grid, state, result, racks, opts) {
         if (ps && ps.refuge) continue;
         const pt = ps ? ps.trolley : null;
         // Only hold when moving toward the peer (prevents mutual deadlock when the leader turns/leaves).
-        const approaching = mvx * (p.x - ox) + mvz * (p.z - oz) > 1e-6;
-        if (!approaching) continue;
+        const px = p.x - ox, pz = p.z - oz, toward = mvx * px + mvz * pz;
+        if (toward <= 1e-6) continue;
+        // Two that hold for each other would stand for ever. The one whose step leads mostly past the other goes on at
+        // once (it turns out of the aisle, the other walks up behind it). Nose to nose, out of L:k and R:k at the same
+        // moment, neither step does: after a while the first of the two goes, and the trolleys touch in the corridor.
+        const held = grid.waitState.get(p.id);
+        if (held && held.blockedBy === id && (toward < 0.5 * Math.hypot(mvx, mvz) * Math.hypot(px, pz) ||
+          (held.blockedFor > MUTUAL_HOLD_S && id < p.id))) continue;
         const nextGap = pickerRoom({ x: result.nx, z: result.nz }, state.trolley, p, pt);
         if (nextGap < 0.06) {
           const curGap = pickerRoom({ x: ox, z: oz }, state.prevTrolley, p, pt);
