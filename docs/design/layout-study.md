@@ -693,7 +693,8 @@ but one short tick at each of 12 points, none faster. `scripts/sweep_tote.js`: c
 
 **Liveness (strict watch, 2026-12-27, final code).** Single file: 2 of 480 runs fail (four seed sets of the 120
 configurations: `sweep_tote.js --shift=0, 17, 29, 7`): 7 pickers on 4 × 3 at 1.6 m (seed 11037, a wait cycle) and 8
-on 8 × 6 at 1.2 m (seed 11037, a stall). Lanes: 6 of 240 (`--passing`, shifts 0 and 17), all with 5–8 pickers at
+on 8 × 6 at 1.2 m (seed 11037, a stall); each runs alone with `node scripts/sweep_tote.js --one 7 4 3 1.6 11037 1 0`
+and `--one 8 8 6 1.2 11037 1 0` (pickers, aisles, bays, width, seed, hours, lanes). Lanes: 6 of 240 (`--passing`, shifts 0 and 17), all with 5–8 pickers at
 1.8–2.4 m. Earlier versions: single file 3 of 360, then 5 of 480 (each fix lets other runs fail somewhere else); lanes 16 of 30
 (quick sweep, the first design, free movement in wide aisles).
 CPU about 1.5–2 s per one-hour run.
