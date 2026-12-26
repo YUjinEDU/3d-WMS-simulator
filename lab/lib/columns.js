@@ -205,10 +205,14 @@ function readColumns(header, rows, { chosen = {}, known = {}, when } = {}) {
   let joined = null;
   const noClock = chosen.clock === null, partner = chosen.clock !== undefined && chosen.clock !== null ? header.indexOf(chosen.clock) : -1;
   const dateOnlyAt = (j) => cells[j].dateOnly >= 0.9, clockAt = (j) => cells[j].clock >= 0.9 && cells[j].date < 0.1;
-  if (at.time !== undefined) { // the caller named the time column: a clock column beside a column of dates is still its other half
+  if (at.time !== undefined) { // the caller named the time column: a clock column beside a column of dates is still its other half, and the other way round
     if (!noClock && dateOnlyAt(at.time)) {
-      const c = partner >= 0 ? partner : header.findIndex((_, j) => j !== at.time && clockAt(j) && !tags[j].second);
+      const c = partner >= 0 ? partner : header.findIndex((_, j) => j !== at.time && !taken.has(j) && clockAt(j) && !tags[j].second);
       if (c >= 0) joined = { date: at.time, clock: c };
+    } else if (!noClock && clockAt(at.time)) { // a clock time named alone: the date beside it must not be dropped without a word
+      const ds = header.map((_, j) => j).filter((j) => j !== at.time && !taken.has(j) && dateOnlyAt(j) && !tags[j].second && nameScores(tags[j]).time > 0).map((j) => ({ j, v: nameScores(tags[j]).time })).sort((x, y) => y.v - x.v || x.j - y.j);
+      if (ds.length === 1 || (ds.length > 1 && ds[0].v - ds[1].v >= 0.12)) joined = { date: ds[0].j, clock: at.time };
+      else if (ds.length > 1) ask.push({ field: "time", label: "date", candidates: ds.filter((x) => ds[0].v - x.v < 0.12).map((x) => ({ column: header[x.j], why: "it holds dates" })), best: header[ds[0].j], option: { time: header[ds[0].j], clock: header[at.time] } });
     }
   } else if (!sample.length && !noClock) { // no cells to look at: a column that is only a date and a column that is only a clock time, by their names
     const only = (j, set) => tags[j].words.length > 0 && tags[j].words.every((w) => set.has(w)) && !taken.has(j), ds = header.map((_, j) => j).filter((j) => only(j, DATE_WORDS)), cs = header.map((_, j) => j).filter((j) => only(j, CLOCK_WORDS));
@@ -246,7 +250,8 @@ function readColumns(header, rows, { chosen = {}, known = {}, when } = {}) {
     at[f] = top.i; taken.add(top.i); how[f] = top.known ? "name" : top.fit >= 0.99 ? "name and cells" : "name";
   }
   if (at.time !== undefined && !joined && chosen.time === undefined && cells[at.time].dateOnly >= 0.9) { // a date column won, but another time column holds the date with the clock
-    const full = cand.time.filter((c) => c.i !== at.time && !taken.has(c.i) && c.name >= 0.5 && cells[c.i].date >= 0.9 && cells[c.i].dateOnly < 0.1).sort((a, b) => b.score - a.score)[0];
+    const sameDay = (j) => { let n = 0, same = 0; for (const r of sample) { const a = read((r.cells[at.time] ?? "").trim()).day, b = read((r.cells[j] ?? "").trim()).day; if (a && b) { n++; if (a === b) same++; } } return n > 0 && same / n >= 0.9; };
+    const full = cand.time.filter((c) => c.i !== at.time && !taken.has(c.i) && !tags[c.i].second && c.name >= 0.5 && cells[c.i].date >= 0.9 && cells[c.i].dateOnly < 0.1 && cells[c.i].n >= 0.9 * cells[at.time].n && sameDay(c.i)).sort((a, b) => b.score - a.score)[0];
     if (full) { taken.delete(at.time); at.time = full.i; taken.add(full.i); how.time = "name and cells"; }
   }
   // A quantity column that is only weakly named and not read: asked, since without it every row counts as one unit.

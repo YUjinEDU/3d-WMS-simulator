@@ -289,7 +289,7 @@ changed here was changed by *kind*, not by case. Open half, the reader before th
 | right without any option | 9 | 34 |
 | refused, but the right column is named in quotes (and as data: `ask`) | - | 15 |
 | refused without the right column | 40 | 1 |
-| **wrong without a word** | 2 | **0** (the runner counts 1, see below) |
+| **wrong without a word** | 2 | **1 as the runner counts it** (o066, see below; 0 when `"<date> + <clock>"` is accepted as the time column) |
 
 The 15 files that are not orders (customer list, stock list, one row per order without products) are all refused; before, 14.
 
@@ -306,8 +306,11 @@ reading a bare name column (`bezeichnung`, `상품명`) as the product without a
 `lazadaSku`): they are asked; headers of 500 columns with colons (Magento) are asked, not read.
 
 What the exam gets wrong: case o066 (bakery) is counted wrong because the reader joins `Date` and `Time` into one time column called
-`Date + Time`, and the runner compares that name with the date column's name. Days, clock times, orders and units all equal the truth. The
-runner should accept `"<date column> + <clock column>"` as the time column. My own 49 invented header cases (`lab/test/columns_cases.json`,
+`Date + Time`, and the runner compares that name with the date column's name (`got.time = table.header[table.at.time]`). Checked on a scratch
+copy of the runner that accepts `"<date column> + <clock column>"`: o066 is then right, 50 right, 15 helped, 1 refused, 0 wrong; the same
+would hit every sealed file whose date and clock stand in two columns. With the right columns given by hand (`--check`) the reader gets 47 of 51
+right, 0 wrong, and the 4 it refuses are date styles it does not know. The Taobao refusal (`D.2026-11-06`) offers a `columns` setting that
+will fail again: the date style, not the column, is the problem. My own 49 invented header cases (`lab/test/columns_cases.json`,
 `node lab/test/columns_exam.js lab/test/columns_cases.json`) were written by the same hand as the word lists: a regression guard, not a score.
 
 ### A whole month or year in, one day out (`lab/lib/orderDay.js`)

@@ -453,6 +453,11 @@ test("columns: nothing is dropped without a word: a weakly named quantity is ask
   // An "order reference number" is an order, not a product; the SKU beside an "item number" wins on its name.
   const ref = readTable(csv("Order Reference Number,Channel SKU,Line Reference,Item Quantity,Order Received Date", ["R1,CS-1,100,2,2026-03-01", "R1,CS-2,101,1,2026-03-01", "R2,CS-1,100,5,2026-03-02"]));
   assert.deepEqual(Object.fromEntries(ref.reading.map((r) => [r.field, r.column])), { order: "Order Reference Number", sku: "Channel SKU", qty: "Item Quantity", time: "Order Received Date" });
+  // A clock named alone is joined with the date beside it, so that the date is not dropped; a shipped-at column with a clock never replaces the order date.
+  const clock = readTable(csv("Order,SKU,Qty,Date,Time", ["1,A,1,2026-03-01,09:10", "1,B,2,2026-03-01,09:10", "2,A,1,2026-03-02,10:20"]), { columns: { time: "Time" } });
+  assert.deepEqual([clock.errors.length, clock.reading.find((r) => r.field === "time").column, clock.items.map((x) => x.day)], [0, "Date + Time", ["2026-03-01", "2026-03-01", "2026-03-02"]]);
+  const shipped = readTable(csv("Order,SKU,Qty,Order Date,Shipped At", ["1,A,1,2026-03-01,2026-03-03 09:10:00", "1,B,2,2026-03-01,2026-03-03 09:10:00", "2,A,1,2026-03-02,2026-03-04 10:20:00"]));
+  assert.equal(shipped.reading.find((r) => r.field === "time").column, "Order Date");
   // A quantity that is only in a column the reader did not take is said in the warning, with the setting to type.
   const miss = readTable(csv("order,sku,zxq,when_", ["1,A,2,2026-03-01", "1,B,1,2026-03-01", "2,A,2,2026-03-02", "3,A,1,2026-03-02"]));
   assert.match(miss.warnings.join("\n"), /No quantity column: every row counts as 1 pair\. "zxq" looks like a quantity: if it is, say so with columns \{"qty": "zxq"\}/);
