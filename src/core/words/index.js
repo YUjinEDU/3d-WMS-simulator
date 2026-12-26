@@ -7,13 +7,13 @@
 //   t("monitor.tab.orders")                      a plain text
 //
 // Which language: ?lang=en|ko, else the visitor's own choice (localStorage "wms-lang", set by the switch), else the first of the
-// browser's languages that is Korean or English, else English. Code that runs in Node (tests, the lab) has no page: Korean as it always was, WMS_LANG=en for English.
+// browser's languages that is Korean or English, else English. Code that has no page (Node, the lab, a worker, a context a test builds) is Korean as it always was, WMS_LANG=en for English, or what the address of the worker says (?lang=).
 const tables = { en: require("./en"), ko: require("./ko") };
 const LANGS = Object.freeze(["en", "ko"]);
 
 /** The language for a given place: pure, so a test can ask it about any URL, stored choice and browser setting. */
 function resolveLang({ search = "", stored = null, browser = [] } = {}) {
-  const asked = new URLSearchParams(search).get("lang");
+  const asked = (/[?&]lang=([^&#]*)/.exec(search) || [])[1]; // no URLSearchParams: a worker or a test context may not have it
   if (LANGS.includes(asked)) return asked;
   if (LANGS.includes(stored)) return stored;
   for (const l of Array.isArray(browser) ? browser : [browser]) { // the first language the browser asks for that the page has
@@ -24,11 +24,17 @@ function resolveLang({ search = "", stored = null, browser = [] } = {}) {
 }
 
 function detect() {
-  if (typeof process !== "undefined" && process.versions && process.versions.node) return process.env.WMS_LANG === "en" ? "en" : "ko";
+  const search = typeof location !== "undefined" && location ? String(location.search || "") : "";
+  if (typeof document === "undefined") { // Node, a worker, a context a test builds: Korean as it always was, unless the address says otherwise (the comparison worker's does)
+    const asked = resolveLang({ search, browser: [] });
+    const fixed = (/[?&]lang=([^&#]*)/.exec(search) || [])[1];
+    if (LANGS.includes(fixed)) return asked;
+    return typeof process !== "undefined" && process.env && process.env.WMS_LANG === "en" ? "en" : "ko";
+  }
   let stored = null;
-  try { stored = localStorage.getItem("wms-lang"); } catch (e) { /* no storage: private window, worker */ }
+  try { stored = localStorage.getItem("wms-lang"); } catch (e) { /* no storage: private window */ }
   const nav = typeof navigator !== "undefined" ? navigator : {};
-  return resolveLang({ search: typeof location !== "undefined" ? location.search : "", stored, browser: nav.languages && nav.languages.length ? nav.languages : nav.language });
+  return resolveLang({ search, stored, browser: nav.languages && nav.languages.length ? nav.languages : nav.language });
 }
 
 let lang = detect();

@@ -17,7 +17,7 @@ First that applies:
 `<html lang>`, the title and the labels for screen readers (`aria-label`, `alt`, `title`) follow. The language is read once when the page loads; the switch reloads it,
 so a `t()` call at the top of a module is right. The comparison worker gets the language in its address (`comparison.js?lang=`).
 
-In Node (tests, the lab, the CLI) the default is Korean, as before, so nothing that reads a Korean sentence changed; `WMS_LANG=en` gives English.
+Where there is no page (Node: tests, the lab, the CLI; a worker; a context a test builds) the default is Korean, as before, so nothing that reads a Korean sentence changed, the engine of the answer page (`src/ask/engine`) included; `WMS_LANG=en` gives English, and a worker follows the `?lang=` of its own address.
 
 ## Words in code
 
