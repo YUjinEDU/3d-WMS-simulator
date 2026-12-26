@@ -41,7 +41,8 @@ JSON text. Files named inside a JSON file are looked up beside that file.
 ## Your orders
 
 A CSV with an order number and a SKU; quantity, time, wave and size are optional. Common English and Korean headers are
-recognised, including those of Shopify, Amazon and Smart Store order exports; name others through `orders.columns`.
+recognised, and header names used by Shopify, Amazon and Smart Store exports (not yet checked against real files); name
+others through `orders.columns`.
 `check_orders` lists errors by line and every assumption. Times count as written: a time zone in the file is dropped.
 
 SKUs must exist in this warehouse's racks. If yours do not, `"skuMapping": "by-demand"` lets your best seller stand
