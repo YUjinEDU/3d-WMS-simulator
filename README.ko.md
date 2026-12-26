@@ -6,7 +6,7 @@
 
 **결정론적 헤드리스 엔진과 PBR 3D 현장을 하나로 결합한 물류센터 운영·연구용 시뮬레이터**
 
-[![Node](https://img.shields.io/badge/node-%E2%89%A517-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![Node](https://img.shields.io/badge/node-%E2%89%A520-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![three.js](https://img.shields.io/badge/three.js-r124-000000?logo=three.js&logoColor=white)](https://threejs.org/)
 [![Research Lab](https://img.shields.io/badge/lab-CLI%20%C2%B7%20Python%20%C2%B7%20MCP-0f766e)](lab/README.md)
 [![Code licence](https://img.shields.io/badge/code-MIT-blue)](#라이선스)

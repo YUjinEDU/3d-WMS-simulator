@@ -309,6 +309,7 @@ as numbers only, 2026-12-27):
 | refused without the right column | 40 | 1 | 38 | 8 |
 | **wrong without a word** | 2 | **0** | 4 | **2** |
 
+The sealed half is spent with that score and open since (`lab/test/headers_opened_1.json`); a new sealed half from other systems replaces it.
 So for a file nobody has shown it, expect the sealed column: a bit more than half are read at once, a quarter need one answer, and about one in 25 is read
 wrong without a word. The reader fits the open half better than new files, and that is the part still to be worked on.
 

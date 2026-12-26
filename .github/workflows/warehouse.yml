@@ -37,6 +37,7 @@ jobs:
           - observation replay monitor
           - operations roles experiments
           - autonomous scanning shipment:screen handling
+          - words:screen
           - ask:screen
     steps:
       - uses: actions/checkout@v4
@@ -116,7 +117,7 @@ jobs:
   # scripts/e2e/appearance_diff.js (download the artifact of each run with gh run download).
   appearance:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

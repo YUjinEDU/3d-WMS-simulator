@@ -10,6 +10,7 @@ import PackingGoods from "./PackingGoods";
 import PackingLine from "./PackingLine";
 import { FIXED_DT } from "../sim/WarehouseSim";
 import { makePackBench, makeElectricPalletJack, makeTrailer, dockPositions, alignTrailerToDock, palletParts, Kit } from "./assets";
+import { t } from "../words";
 
 const MAX_STAGING_VISUAL = 12;
 // Hand cart of a packer on the way to the bay. Local +x = walking direction.
@@ -334,19 +335,19 @@ export default class PackingStation {
       const st = simCore.packStations[i];
       const view = this.stationViews[i];
       if (!view) continue;
-      const typeLabel = st.stationType === "ecom" ? "택배" : st.stationType === "b2b" ? "매장" : "혼합";
+      const typeLabel = st.stationType === "ecom" ? t("ship.ecom") : st.stationType === "b2b" ? t("ship.b2b") : t("ps.mixed");
       const work = packerWork(simCore, st);
       if (i >= simCore.packStationCount && !work.active) continue;
       list.push({
         id: st.id,
-        label: `포장 ${st.id} (${typeLabel})`,
+        label: t("ps.label", { id: st.id, typeLabel }),
         kind: "packer",
         color: st.stationType === "ecom" ? "#0e8a7d" : "#b45309",
         pos: view.pos,
         heading: view.heading,
         active: work.active,
         visible: view.group.visible || view.walker.visible,
-        statusText: [work.state, work.order && "주문 " + work.order, work.detail].filter(Boolean).join(" · "),
+        statusText: [work.state, work.order && t("mon.order", { order: work.order }), work.detail].filter(Boolean).join(" · "),
         object: view.group,
       });
     }
@@ -361,7 +362,7 @@ export default class PackingStation {
       const v = this.line.workers.get(worker.id);
       const work = dockWork(simCore, worker);
       return v && {
-        id: worker.id, label: `상하차 ${worker.id}`, kind: "packer", dock: true, color: "#7c3aed", pos: v.pos, heading: v.heading,
+        id: worker.id, label: t("ps.dockworker", { id: worker.id }), kind: "packer", dock: true, color: "#7c3aed", pos: v.pos, heading: v.heading,
         active: work.active, visible: true, statusText: [work.state, work.detail].filter(Boolean).join(" · "), object: v.group,
       };
     }).filter(Boolean);
@@ -371,14 +372,14 @@ export default class PackingStation {
     const sh = simCore ? simCore.outbound.bayB.shuttle : null;
     return {
       id: "DS",
-      label: "팔레트 운반 DS",
+      label: t("ps.carrier"),
       kind: "forklift",
       color: "#e67618",
       pos: this.shuttle.group.position,
       heading: this.shuttle.group.rotation.y + Math.PI / 2,
       active: Boolean(sh && sh.active),
       visible: this.shuttle.group.visible,
-      statusText: `도크 B 트럭에 팔레트 싣는 중 · ${simCore ? simCore.packing.palletsShipped : 0}개 실음`,
+      statusText: t("ps.loading", { count: simCore ? simCore.packing.palletsShipped : 0 }),
       object: this.shuttle.group,
     };
   }

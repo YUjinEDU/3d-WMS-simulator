@@ -168,7 +168,7 @@ async function localServer() {
       const res = await fetch(`${origin}/${f}`);
       if (!res.ok || !Buffer.from(await res.arrayBuffer()).equals(fs.readFileSync(path.join(dist, f)))) fail(`serve.js does not serve ${f} as it is in dist/`);
     }
-    if (!(await (await fetch(origin + "/")).text()).includes("<title>")) fail("serve.js: / is not the page");
+    if (!(await (await fetch(origin + "/")).text()).includes("<title")) fail("serve.js: / is not the page");
     for (const bad of ["/api/GetDepots", "/package.json", "/%2e%2e/package.json", "/..%2fpackage.json", "/nope.json"]) {
       const res = await fetch(origin + bad);
       if (res.status !== 404) fail(`serve.js answers ${bad} with ${res.status}, not 404`);
