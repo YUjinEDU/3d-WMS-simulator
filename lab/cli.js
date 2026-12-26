@@ -23,7 +23,7 @@ ${TOOLS.map((t) => `  ${t.name.padEnd(13)} ${t.description}`).join("\n")}
 
 function readInput(arg, tool) {
   if (arg === undefined) return { input: {}, baseDir: process.cwd() };
-  if (tool?.fromFile && arg !== "-" && !arg.trim().startsWith("{") && !/\.json$/i.test(arg)) return { input: tool.fromFile(arg), baseDir: process.cwd(), plain: true };
+  if (tool?.fromFile && arg !== "-" && !arg.trim().startsWith("{") && !/\.json$/i.test(arg)) return { input: null, baseDir: process.cwd(), plain: true };
   const inline = arg.trim().startsWith("{"), text = arg === "-" ? fs.readFileSync(0, "utf8") : inline ? arg : fs.readFileSync(arg, "utf8");
   try { return { input: JSON.parse(text.replace(/^\uFEFF/, "")), baseDir: inline || arg === "-" ? process.cwd() : path.dirname(path.resolve(arg)) }; }
   catch (e) { throw Error(`the input is not valid JSON (${e.message}).${inline ? " Some shells change quotes; put the JSON in a file instead." : ""}`); }
@@ -45,7 +45,7 @@ function connectWms(name) {
 async function main(argv) {
   const args = [], flags = {}, fields = {}, tool = TOOLS.find((t) => t.name === argv[0]);
   for (let i = 0; i < argv.length; i++) {
-    const key = argv[i].slice(2), field = argv[i].startsWith("--") && tool && Object.hasOwn(tool.schema.properties || {}, key);
+    const key = argv[i].slice(2), field = argv[i].startsWith("--") && tool && !["jobs", "out", "help", "json"].includes(key) && argv[i + 1] !== undefined && !argv[i + 1].startsWith("--");
     if (argv[i] === "--jobs" || argv[i] === "--out" || field) {
       if (argv[i + 1] === undefined) throw Error(`${argv[i]} needs a value`);
       if (field) fields[key] = value(argv[++i]); else flags[key] = argv[++i];
@@ -63,7 +63,10 @@ async function main(argv) {
   const jobs = flags.jobs === undefined ? undefined : Number(flags.jobs);
   if (jobs !== undefined && !(Number.isInteger(jobs) && jobs >= 1 && jobs <= 5)) throw Error("--jobs must be from 1 to 5");
   const { input, baseDir, plain } = readInput(arg, tool);
-  const answer = await call(name, { ...input, ...fields }, { baseDir, ...(jobs && { jobs }), onProgress: (done, total) => process.stderr.write(`${done} of ${total} trials\n`) });
+  // With a plain file the tool places the options itself (check_orders puts them under orders); otherwise they are top-level fields.
+  const unknown = plain ? [] : Object.keys(fields).filter((k) => !Object.hasOwn(tool?.schema.properties || {}, k));
+  if (unknown.length) throw Error(`unknown option --${unknown[0]}${tool ? `; ${tool.name} takes ${Object.keys(tool.schema.properties || {}).map((k) => "--" + k).join(", ")}` : ""}`);
+  const answer = await call(name, plain ? tool.fromFile(arg, fields) : { ...input, ...fields }, { baseDir, ...(jobs && { jobs }), onProgress: (done, total) => process.stderr.write(`${done} of ${total} trials\n`) });
   const text = plain && !flags.json && !flags.out ? (typeof answer.text === "string" ? answer.text : JSON.stringify(answer, null, 2) + "\n") : JSON.stringify(answer, null, 2) + "\n";
   if (flags.out) fs.writeFileSync(flags.out, text); else process.stdout.write(text);
 }

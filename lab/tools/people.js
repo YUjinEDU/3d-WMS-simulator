@@ -38,7 +38,7 @@ function oneDay(textIn, columns, { day, start }) {
   // Clock of minute 0, and orders before the start.
   const index = new Map(rows.map((r, i) => [r, i])), clockOf = (t) => (Number.isFinite(t) ? ((t % 1440) + 1440) % 1440 : null);
   const dated = keep.some((r) => DATED.test(r.cells[at.time] ?? "")), plainClock = keep.every((r) => (r.cells[at.time] ?? "") === "" || CLOCK.test(r.cells[at.time]) || /^\d{1,2}:\d{2}:\d{2}$/.test(r.cells[at.time]));
-  const hasClock = dated || plainClock;
+  const dateOnly = keep.every((r) => /^(\d{4}[-/.]\d{1,2}[-/.]\d{1,2})?$/.test(r.cells[at.time] ?? "")), hasClock = (dated || plainClock) && !dateOnly;
   let clamped = 0;
   const out = keep.map((r) => {
     const t = times[index.get(r)], cells = r.cells.slice();
@@ -51,7 +51,7 @@ function oneDay(textIn, columns, { day, start }) {
   const orderTimes = [...new Set(keep.map((r) => r.cells[at.order] ?? ""))].map((o) => last.get(o)).filter(Number.isFinite);
   const t0 = orderTimes.length ? Math.min(...orderTimes) : null, origin = hasClock && t0 !== null ? (start !== null && clamped ? start : clockOf(t0)) : start;
   const changed = keep !== rows || clamped > 0;
-  return { text: changed ? write(header, out) : textIn, changed, origin, clamped, day: used && { used, by, all } };
+  return { text: changed ? write(header, out) : textIn, changed, origin, clamped, dateOnly, day: used && { used, by, all } };
 }
 
 function readTimes(textIn, warehouse, options) {
@@ -68,7 +68,7 @@ function readTimes(textIn, warehouse, options) {
 
 const PEOPLE = {
   name: "people", description: "How many pickers do I need, and when is every order packed? Give an order file; optional deadline, crew range and seeds. Answers in plain words with the assumptions.",
-  fromFile: (file) => ({ file }),
+  fromFile: (file, fields) => ({ file, ...fields }),
   schema: { type: "object", additionalProperties: false, required: ["file"], properties: {
     file: { type: "string", description: "Order CSV: an order and a sku column; quantity, time and wave are optional" },
     deadline: { type: ["string", "number"], description: 'Every order packed by this clock time ("11:30"), or this many minutes after the start' },
@@ -90,15 +90,15 @@ const PEOPLE = {
       linesPerWave: input.linesPerWave ?? DEFAULTS.linesPerWave, waveWindowMin: input.waveWindowMin ?? DEFAULTS.waveWindowMin };
     const original = readText(input.file, ctx.baseDir), { warehouse } = floor({ strategy: "CLASS-BASED", layout: null }, {});
     const first = readTimes(original, warehouse, options), timeColumn = first.read.columns.time ?? null;
-    const day = timeColumn ? oneDay(original, first.read.columns, { day: input.day, start }) : { text: original, changed: false, origin: start, clamped: 0, day: null };
+    const day = timeColumn ? oneDay(original, first.read.columns, { day: input.day, start }) : { text: original, changed: false, origin: start, clamped: 0, dateOnly: false, day: null };
     if (!timeColumn && input.day) throw Error("day needs a time column with dates; this file has no time column");
     const { read } = day.changed ? readTimes(day.text, warehouse, first.mapping ? { ...options, skuMapping: "by-demand" } : options) : first, mapping = first.mapping;
     let file = input.file, baseDir = ctx.baseDir;
-    if (day.changed) { file = store.save(store.at("people", sha(day.text).slice(0, 20) + ".csv"), day.text); baseDir = process.cwd(); }
+    if (day.changed) { file = store.save(store.at("inputs", sha(day.text)), day.text); baseDir = process.cwd(); } // the day as it is simulated, kept by content like every input
     // The engine's minute 0 is the first wave going out (engine.js ordersFor), which can be later than the first order.
     const w0 = read.waves[0].atMin, arrivals = read.waves.map((w) => ({ atMin: w.atMin - w0, lines: w.orders.reduce((n, o) => n + o.lines.length, 0) }));
     const lastArrival = timeColumn ? arrivals.at(-1).atMin : 0;
-    if (day.origin !== null && timeColumn) day.origin += w0;
+    if (day.origin !== null && timeColumn && !day.dateOnly) day.origin += w0;
 
     let deadline = null;
     if (input.deadline !== undefined) {
@@ -126,7 +126,8 @@ const PEOPLE = {
     }
     const decision = decide(question, seen);
     const words = render(decision, { origin: day.origin, deadline, deadlineImpossible: question.deadlineImpossible, lastArrival, seeds: seeds.length, hi, hours, packers,
-      timeColumn, start: input.start ?? null, clamped: day.clamped, mapping, day: day.day, linesPerWave: options.linesPerWave, waveWindowMin: options.waveWindowMin }, input.lang);
+      timeColumn, dateOnly: day.dateOnly, start: input.start ?? null, clamped: day.clamped, mapping, day: day.day, hasQuantity: read.columns.qty !== undefined,
+      warnings: read.warnings.filter((x) => !/^No time column|^Orders span/.test(x)), linesPerWave: options.linesPerWave, waveWindowMin: options.waveWindowMin }, input.lang);
     const output = { answer: words.answer, limit: words.limit, table: words.table, problems: words.problems, assumptions: words.assumptions,
       decision: { ...decision, deadlineMin: deadline, originClock: day.origin === null ? null : hhmm(day.origin) }, orders: { ...read.summary, wavesUsed: read.waves.length, columns: read.columns, day: day.day },
       trials: seen.map((t, i) => ({ pickers: t.pickers, packers: t.packers, seed: t.seed, id: records[i].key ?? null, status: t.summary.status })) };
