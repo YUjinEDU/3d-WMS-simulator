@@ -8,6 +8,8 @@ Every document in `docs/` is indexed below by role and topic. Paths are relative
 
 > **[Product goal](product.md)** · 제품 목표: 내 주문 파일만 넣으면, 사람을 더 뽑거나 선반을 옮기기 전에 결과를 미리 보여준다.
 
+> **[Public datasets](data/public-datasets.md)** · 공개 데이터: 페이지 예제, 모델 검증, 스트레스용 공개 주문·피킹 데이터 조사와 쇼핑몰 주문 파일 형식 확인 ([표 CSV](data/public-datasets.csv))
+
 ## 1. Getting Started · 시작하기
 
 | Document | Audience | Summary |
