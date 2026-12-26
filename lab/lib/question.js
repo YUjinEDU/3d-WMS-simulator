@@ -1,0 +1,106 @@
+"use strict";
+// The question behind `people` and `why`, in one place: the order file, the day (or days) of it, the clock, the deadline, what is said about
+// the file, and the base job. Pure like crew.js and orderDay.js: text and options in, data out; the warehouse is handed in (the tool builds it),
+// nothing here reads a file or starts the engine, so the browser can use it as it is.
+//
+//   const q = open({ text, encoding, note }, input, warehouse);   // the file once: its days, which to answer, the options
+//   for (const ask of q.asks) {                                   // the day(s) to answer, normal day first; [null] for a file of one day
+//     const day = q.forDay(ask);                                  // that day's text, clock, arrivals; throws a sentence when the file is unusable
+//     const deadline = q.deadlineOf(day, "first order");          // minutes after minute 0, or null
+//     const job = q.base(file, day, { packers, pickers });        // the job for freeze(); `file` is where the tool saved day.text (or the file itself)
+//     const said = q.fileSentences(words, day, { noStart: true }) // the sentences about the file for the "Assumed:" list
+//   }
+//
+// input (what the user gave): start, day, which ("normal" | "busiest"), deadline, columns, skuMapping, dateOrder, linesPerWave, waveWindowMin, unitSec.
+// One file of one day gives one ask, null, and the same text, clock and sentences the tools had before; a file of several days is cut by
+// orderDay.js, and crewDays.plan decides which days are answered.
+const { readOrders, DEFAULTS } = require("./orders");
+const { splitDays } = require("./orderDay");
+const { plan } = require("./crewDays");
+
+const CLOCK = /^(\d{1,2}):(\d{2})$/;
+const clockMin = (s) => { const m = CLOCK.exec(s); return m && +m[1] < 24 && +m[2] < 60 ? +m[1] * 60 + +m[2] : null; };
+const hhmm = (min) => `${String(Math.floor((min % 1440) / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+
+/** readOrders on a text, then by demand when the SKUs are none of the warehouse's; throws one sentence listing what is wrong. */
+function readTimes(textIn, warehouse, options) {
+  let read = readOrders(textIn, warehouse, options), mapping = false;
+  if (!read.ok && options.skuMapping === undefined) {
+    const mapped = readOrders(textIn, warehouse, { ...options, skuMapping: "by-demand" });
+    if (mapped.ok) [read, mapping] = [mapped, true];
+    else if (read.errors.every((e) => /not in this warehouse/.test(e))) read = mapped;
+  }
+  if (!read.ok) throw Error(`this order file cannot be used yet:\n- ${read.errors.join("\n- ")}${read.errorCount > read.errors.length ? `\n- and ${read.errorCount - read.errors.length} more` : ""}\n`
+    + "Fix these rows, or name your columns with columns, e.g. {\"order\": \"Order No\", \"sku\": \"Item\"}; check_orders shows how the file is read.");
+  return { read, mapping };
+}
+
+function open(source, input, warehouse) {
+  const { text, encoding = null, note } = source;
+  const start = input.start === undefined ? null : clockMin(input.start);
+  if (input.start !== undefined && start === null) throw Error(`start "${input.start}" is not a clock time like 08:00`);
+  const options = { ...(input.columns && { columns: input.columns }), ...(input.skuMapping && { skuMapping: input.skuMapping }), ...(input.dateOrder && { dateOrder: input.dateOrder }),
+    linesPerWave: input.linesPerWave ?? DEFAULTS.linesPerWave, waveWindowMin: input.waveWindowMin ?? DEFAULTS.waveWindowMin };
+  const cut = (extra) => splitDays(text, { start, columns: input.columns, dateOrder: input.dateOrder, sourceNote: note, ...extra });
+  const refuse = (d) => { if (d.stage === "table") readTimes(text, warehouse, options); throw Error(d.errors[0]); }; // rows the reader refuses are worded by it
+  // The whole file once, at its largest day that fits; that gives the days, and the answer for the file of one day or the one day asked for.
+  const first = cut({ day: input.day, which: input.which === "normal" ? "normal" : "largest" });
+  if (!first.ok) refuse(first);
+  const chosen = plan(first, { day: input.day, which: input.which });
+  if (chosen.error) throw Error(chosen.error);
+  const asks = chosen.asks.length ? chosen.asks : [null];
+  const days = first.days;
+
+  return {
+    options, start, encoding, note, split: first, plan: chosen, asks,
+    /** The text, clock and arrivals of one ask (null: the file's only day). */
+    forDay(ask) {
+      const d = ask === null || (first.chosen && ask.day === first.chosen.day) ? first : cut({ day: ask.day });
+      if (!d.ok) refuse(d);
+      const { read, mapping } = readTimes(d.text, warehouse, options), timeColumn = read.columns.time ?? null;
+      // The reader's own warnings about the file as it came, then what it said about the day (the day's text no longer holds returns or repeated headers).
+      const warnings = [...d.warnings, ...read.warnings.filter((x) => !d.warnings.includes(x))];
+      // The engine's minute 0 is the first wave going out (engine.js ordersFor), which can be later than the first order.
+      const w0 = read.waves[0].atMin, arrivals = read.waves.map((w) => ({ atMin: w.atMin - w0, lines: w.orders.reduce((n, o) => n + o.lines.length, 0) }));
+      const lastArrival = timeColumn ? arrivals.at(-1).atMin : 0;
+      const origin = d.origin !== null && timeColumn && !d.dateOnly ? d.origin + w0 : d.origin;
+      const pairsIn = arrivals.reduce((n, w) => n + w.lines, 0), hours = Math.min(24, Math.ceil(lastArrival / 60 + Math.max(8, pairsIn / 150)));
+      const used = d.chosen, by = used && used.by === "largest" && used.day === d.busiest ? "busiest" : used?.by;
+      return {
+        role: ask?.role ?? null, text: d.text, changed: d.changed, read, mapping, timeColumn, origin, clamped: d.clamped, dateOnly: d.dateOnly, w0, arrivals, lastArrival, hours, warnings,
+        day: used && { used: used.day, by, all: days.map((x) => ({ day: x.day, lines: x.units })), units: used.units, orders: used.orders },
+        notes: d.notes.filter((n) => n !== note && !/^The file has orders on/.test(n)), // the sheet, the days and "stands out" are said elsewhere; what is left is about rows
+      };
+    },
+    /** The deadline in minutes after minute 0 of the day; `what` names the first thing it must come after, in the sentence refusing it. */
+    deadlineOf(day, what = "first order") {
+      if (input.deadline === undefined) return null;
+      let deadline;
+      if (typeof input.deadline === "number" || /^\d+(\.\d+)?$/.test(input.deadline)) deadline = Number(input.deadline);
+      else {
+        const c = clockMin(input.deadline);
+        if (c === null) throw Error(`deadline "${input.deadline}" is not a clock time like 11:30 or a number of minutes`);
+        if (day.origin === null) throw Error(`the file has no clock times, so "${input.deadline}" has no meaning yet: give start (e.g. 08:00), or the deadline in minutes after the start`);
+        deadline = c - day.origin;
+      }
+      if (!(deadline > 0)) throw Error(`the deadline ${input.deadline} is not after the ${what}${day.origin === null ? "" : ` at ${hhmm(day.origin)}`}`);
+      return deadline;
+    },
+    /** The job for freeze(): the orders are the day's text (file: where it is kept), a row is one visit, nobody refills (the user gives orders, not stock). */
+    base(file, day, { packers, pickers } = {}) {
+      return { orders: { file, ...options, ...(day.mapping && { skuMapping: "by-demand" }) }, release: { mode: day.timeColumn ? "arrivals" : "asap" }, packers, hours: day.hours, forklifts: 0,
+        ...(pickers !== undefined && { pickers }), rules: { stockRule: "enough", lineRule: "visit", ...(input.unitSec !== undefined && { unitSec: input.unitSec }) } };
+    },
+    /** What the answer says about the file (after the stock and layout sentences): the sheet, the day, the clock, the start, the SKUs, the encoding, the reader's warnings, units, waves. */
+    fileSentences(w, day, { noStart = false, at } = {}) {
+      const k = day.origin !== null, clock = at ?? ((min) => (k ? w.clock(day.origin + min) : w.duration(min)));
+      return [...(note ? [note] : []), ...(day.day ? [w.day(day.day.used, day.day.by, day.day.all)] : []), ...day.notes,
+        day.dateOnly ? w.dateOnly(day.timeColumn) : day.timeColumn ? w.timesFrom(day.timeColumn, clock(0)) : w.noTimes(input.start ?? null),
+        ...(day.clamped ? [w.startClamp(input.start, day.clamped)] : noStart && day.timeColumn && k && !input.start ? [w.noStart(clock(0))] : []),
+        ...(day.mapping ? [w.mapping] : []), ...(encoding ? [w.encoding(encoding)] : []), ...day.warnings.filter((x) => !/^No time column|^Orders span/.test(x)),
+        ...(day.read.columns.qty !== undefined ? [w.units(input.unitSec ?? w.visitUnitSec, input.unitSec !== undefined)] : []), w.waves(options.linesPerWave, options.waveWindowMin)];
+    },
+  };
+}
+
+module.exports = { open, readTimes, clockMin, hhmm };

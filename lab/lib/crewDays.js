@@ -91,12 +91,13 @@ function headline(parts, ctx, lang = "en") {
 }
 
 /**
- * The whole answer as terminal text. words: [{ title, words }] where words is crewWords.render()'s result for that day; an assumption that
+ * The whole answer as terminal text. sections: [{ title, words }] where words is crewWords.render()'s result for that day (or { title, said } for a day not simulated); an assumption that
  * an earlier day printed already is not printed again.
  */
 function joinText(top, sections, lang = "en") {
   const seen = new Set(), out = [top, ""];
-  sections.forEach((s, i) => {
+  sections.forEach((s) => {
+    if (!s.words) { out.push(`== ${s.title} ==`, s.said, ""); return; } // a day not simulated: the sentence says why
     const mine = s.words.assumptions.filter((a) => !seen.has(a));
     s.words.assumptions.forEach((a) => seen.add(a));
     out.push(`== ${s.title} ==`, textOf({ ...s.words, assumptions: mine }, lang).replace(/^\n+/, "").trimEnd(), "");

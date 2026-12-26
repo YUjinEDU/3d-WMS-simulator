@@ -61,6 +61,7 @@ const EN = {
   assumedHead: "Assumed:",
   layout: "The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.",
   encoding: (name) => name === "UTF-16" ? "The file is UTF-16 text, as its first bytes say; it was read as such." : `The file is not UTF-8; it was read as ${name}, the encoding that gives known column names.`,
+  visitUnitSec: VISIT_UNIT_SEC,
   units: (sec, given) => `A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds ${sec} s (${given ? "your setting" : "measured on a real pick log for loose pieces; give unitSec, e.g. 4.3, for whole cases or bulky goods"}).`,
   timesFrom: (col, first) => `Orders count from their time in the column "${col}"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at ${first}.`,
   startClamp: (start, n) => `Pickers start at ${start}; ${n} order rows placed earlier are waiting for them then.`,
@@ -72,7 +73,9 @@ const EN = {
   staff: (n) => `${n} packers; everyone is there from the start to the end, without breaks.`,
   shortSeen: (pct) => `${pct} % of picks still found no stock (SKUs without a pick place); they count as done, so the finish is that much early.`,
   triesNote: (n) => `Each crew size is tried ${n} times with different luck (walking pace, interruptions); a deadline holds only if it holds on every try.`,
-  day: (used, by, list) => `The file has orders on ${list.length} days (${list.map((d) => `${d.day}: ${d.lines} pairs`).join(", ")}); this answer is for ${used}, ${by === "busiest" ? "the busiest; give day for another" : "the day you chose"}.`,
+  day: (used, by, list) => `The file has orders on ${list.length} days (${list.length > 8 ? `${list[0].day} to ${list.at(-1).day}` : list.map((d) => `${d.day}: ${d.lines} pairs`).join(", ")}); this answer is for ${used}, ` + ({
+    busiest: "the busiest; give day for another", normal: "a normal day, the middle one by units; give day for another",
+    largest: "the busiest day this tool can simulate (a busier one has more than it takes); give day for another" }[by] ?? "the day you chose") + ".",
   ruleLittle: (little, given) => given ? `"Saves little" means one more picker brings the finish less than ${little} earlier (your setting).` : `"Saves little" means one more picker brings the finish less than ${little} earlier: 5 min, or 5 % of the time from the pickers' start to the finish if that is more, but never more than 15 min.`,
   stoppedEarly: "Crew sizes that clearly could not be the answer were not simulated.",
 };
@@ -122,11 +125,7 @@ function render(decision, ctx, lang = "en") {
     r.packed && r.tried > 1 ? `${at(r.packed.min)} to ${at(r.packed.max)}` : w.none, r.savedOnAllTries ? w.minutes(Math.max(0, r.savedByLast.mean)) : w.none,
     r.waitPct ? `${Math.round(r.waitPct.mean)} %` : w.none, w.tries(r)]) };
   const short = Math.round(Math.max(0, ...decision.rows.map((r) => r.shortPct?.mean ?? 0)));
-  const assumptions = [w.stock, w.layout,
-    ...(ctx.day ? [w.day(ctx.day.used, ctx.day.by, ctx.day.all)] : []),
-    ctx.dateOnly ? w.dateOnly(ctx.timeColumn) : ctx.timeColumn ? w.timesFrom(ctx.timeColumn, at(0)) : w.noTimes(ctx.start),
-    ...(ctx.clamped ? [w.startClamp(ctx.start, ctx.clamped)] : ctx.timeColumn && k && !ctx.start ? [w.noStart(at(0))] : []),
-    ...(ctx.mapping ? [w.mapping] : []), ...(ctx.encoding ? [w.encoding(ctx.encoding)] : []), ...(ctx.warnings || []), ...(ctx.hasQuantity ? [w.units(ctx.unitSec ?? VISIT_UNIT_SEC, ctx.unitSec !== null && ctx.unitSec !== undefined)] : []), w.waves(ctx.linesPerWave, ctx.waveWindowMin), w.staff(ctx.packers),
+  const assumptions = [w.stock, w.layout, ...ctx.file, w.staff(ctx.packers), // ctx.file: what is said about the file, from question.js fileSentences()
     ...(short >= 1 && decision.mode !== "untrusted" ? [w.shortSeen(short)] : []), w.triesNote(ctx.seeds), w.ruleLittle(w.minutes(decision.rule.little), decision.rule.given !== null), w.stoppedEarly];
   return { answer: answer.join(" "), limit: limit.join(" "), table, assumptions, problems: decision.problems.map((p) => w.problem(w, p)) };
 }
