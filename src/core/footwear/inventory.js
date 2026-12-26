@@ -5,7 +5,10 @@
 const RECEIPT_BATCH_SIZE = 6;
 const MAX_TASKS_PER_TRIP = 4;
 
-function createInventory(locs, refs, demand, seed = 9173, { pickCapacity = 36, caseCapacity = 28 } = {}) {
+// enough (stockRule "enough"): Map SKU key -> pairs the run's orders need. Then the first pick face of each ordered SKU
+// holds exactly that many (its capacity raised if needed), every other cell is empty, and nothing is ever replenished
+// or received: the orders are the whole story. Without it, the synthetic fill below.
+function createInventory(locs, refs, demand, seed = 9173, { pickCapacity = 36, caseCapacity = 28, enough = null } = {}) {
   seed = (seed >>> 0) || 1; // same normalisation as the run streams (changes seed 0 only)
   const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
   const sku = new Map(), locations = new Map();
@@ -46,7 +49,27 @@ function createInventory(locs, refs, demand, seed = 9173, { pickCapacity = 36, c
     });
     locations.set(loc.id, cells);
   }
-  return { sku, locations, levels, kpi, pickCapacity, caseCapacity };
+  const state = { sku, locations, levels, kpi, pickCapacity, caseCapacity, enough: undefined };
+  if (enough) stockForOrders(state, enough);
+  return state;
+}
+
+function stockForOrders(state, need) {
+  for (const cells of state.locations.values()) for (const c of cells) {
+    state.levels[c.loc.level - 1].qty -= c.qty;
+    c.qty = 0;
+    c.initial = 0;
+  }
+  for (const [key, pairs] of need) {
+    const cell = state.sku.get(key)?.face[0];
+    if (!cell) continue; // no pick face: those lines stay short, as without the rule
+    const level = state.levels[cell.loc.level - 1];
+    level.max += Math.max(0, pairs - cell.max);
+    cell.max = Math.max(cell.max, pairs);
+    cell.qty = cell.initial = pairs;
+    level.qty += pairs;
+  }
+  state.enough = true;
 }
 
 function change(state, cell, delta) {
@@ -86,6 +109,7 @@ function skuDemandAhead(waves, skus, fromWave, lookahead = 2) {
 // remaining known demand of the current/next released waves.
 // Never send a forklift while pick-face stock still covers known demand.
 function needsReplenishment(state, key, knownDemand = 0) {
+  if (state.enough) return false;
   const group = state.sku.get(key);
   if (!group || !group.face.length || !group.reserve.length) return false;
   const face = totals(group.face);
@@ -124,6 +148,7 @@ function isFaceOnly(state, key) {
 // - Reserve-backed SKUs: reserve is empty or at/below reorder point (1 case or 25% of reserve capacity).
 // - Face-only SKUs (no reserve in this strategy): pick face is 0 or cannot cover known demand.
 function needsReceipt(state, key, knownDemand = 0) {
+  if (state.enough) return false;
   const group = state.sku.get(key);
   if (!group) return false;
   if (group.reserve.length > 0) {
@@ -143,6 +168,7 @@ function needsReceipt(state, key, knownDemand = 0) {
 // Urgent direct-to-face receipt before a released wave:
 // triggers when the wave needs a face-only SKU whose pick face is 0 or cannot cover the wave's demand (and has room).
 function needsUrgentFaceReceipt(state, key, knownDemand = 0) {
+  if (state.enough) return false;
   if (knownDemand <= 0 || !isFaceOnly(state, key)) return false;
   const face = totals(state.sku.get(key).face);
   return face.qty < face.max && (face.qty === 0 || knownDemand > face.qty);
