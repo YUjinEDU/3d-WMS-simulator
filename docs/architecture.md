@@ -53,6 +53,29 @@ Rule for new code: **sim and session never import three.js or touch the DOM.** R
 changes stock or statuses itself. Browser `Replay.js`, `Picking.js` and `PackingStation.js` drive and synchronise
 from the same `WarehouseSim` instance as headless runs.
 
+## Folders
+
+(Moved here from the front page on 2026-12-27.)
+
+```text
+├── bin/cli.js             The command of the npm package: the page's server, or a tool of the lab
+├── data/                  Derived dataset files (CC BY 4.0): layout, locations, waves
+├── lab/                   Local lab: CLI (lab/cli.js), Python module, MCP server, the people and why answers
+├── src/
+│   ├── app.js             Browser entry of the 3D page
+│   ├── ask/               The answer page (/ask/): drop a file, read the answer; its engine runs the lab in the browser
+│   ├── static/            index.html, styles, font
+│   └── core/
+│       ├── FootwearSimulator.js, Page.js, footwearLayout.js   3D scene, list of warehouses, layout loader
+│       ├── footwear/      Human rig, arm IK, racks, trolleys, building, panels, TrafficGrid
+│       ├── session/       Scenario contract, recordings, role views, shipment trace, findings
+│       └── sim/           Deterministic core: WarehouseSim, subsystems/, movement/, planning/, wms/
+├── scripts/               Tests (test_*.js, golden/, mutation/, e2e/), verify.sh, research/, modelcheck/, data converters
+├── research/              Study 1 recorded summaries
+├── docs/                  Product goal, design notes, model references, study 1 (index: docs/README.md)
+└── serve.js               Small static server for dist/ (npm start)
+```
+
 ## Module map
 
 | Area | Files | Notes |
