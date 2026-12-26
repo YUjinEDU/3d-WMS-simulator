@@ -11,7 +11,7 @@
 //   --full   every range end and the steps between (east 2-10, west 2-10, north and south rows, reserve 1, mixed),
 //            seeds 1-4, 6 and 8 pickers, 2 h. For the supervisor: about 224 runs.
 //   --check-plan  builds every layout of the chosen form once (no run) and reports any that is refused or unreached.
-// Usage: node scripts/test_layouts.js [--quick | --full] [--check-plan] [--jobs=N] [--json=file]
+// Usage: node scripts/test_layouts.js [--quick | --full] [--check-plan] [--filter=json,...] [--jobs=N] [--json=file]
 const { fork } = require("node:child_process");
 const fs = require("node:fs");
 
@@ -21,7 +21,14 @@ const arg = (name, def) => {
 };
 const SMALL = { northAisles: 2, southAisles: 2, westBays: 3, eastBays: 3 };
 
+// --filter=a,b keeps the runs whose layout, written as JSON, equals one of them, e.g. --filter='{"eastBays":2}'.
 function plan() {
+  const keep = arg("filter", "") ? arg("filter", "").split(/,(?=\{)/) : null;
+  const all = planAll();
+  return keep ? all.filter((c) => keep.includes(JSON.stringify(c.layout))) : all;
+}
+
+function planAll() {
   if (!process.argv.includes("--full")) {
     const one = (layout, pickers = 6) => [1, 2].map((seed) => ({ layout, seed, pickers, hours: 1 }));
     return [one({}), one({ eastBays: 2 }), one({ eastBays: 3 }), one({ eastBays: 4 }), one(SMALL), one({ westBays: 10 }), one({ northAisles: 14 }), one({ southAisles: 1 }), one({ eastBays: 2 }, 8)].flat();

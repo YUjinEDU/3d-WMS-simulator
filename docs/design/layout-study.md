@@ -535,7 +535,14 @@ The lab offers east bays from 2. One bay stays refused, because movement derives
   - no z limits;
   - no east-row check;
   - overhead bays treated as solid.
-- `scripts/test_layouts.js --quick` gave 16 of 16 clean.
+- `scripts/test_layouts.js --quick` gave 18 of 18 clean. The east 2–4 slice of `--full` gave 24 of 24 clean: 6 and 8
+  pickers, seeds 1–4, 2 h.
+- `eastBays` counts the bay above the centre aisle, so 2 is one bay on the floor. 1 leaves none on the floor and stays
+  refused.
+
+**Not modelled.** A corridor has no approach area beyond its rows. With few south rows, the centre line south of the
+last row is open floor; that line leads to the packing queue, the waiting places and staging. `southAisles: 1` is in
+the quick sweep and runs clean.
 
 **Known and kept.** One waiting place for a table, at (ccX + 1.45, I/O z + 0.7), stands 0.3 m inside the east aisle at
 the I/O row. This is CAD geometry, kept for the goldens, and the floor test names it as its one exception.
