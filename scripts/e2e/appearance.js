@@ -56,17 +56,123 @@ const CLIPPED = `(() => {
   return JSON.stringify(rows);
 })()`;
 
+// What the first pass above does not reach: the panels in use (role views, the manual pick and its replay, the comparison, repeat and disruption
+// windows) and the signs painted on textures in the 3D scene, in the same two languages and widths. Each picture is its own try: a window that
+// does not open is written to failed.json and the others are still taken. Opened from a fresh page each time, so one cannot leave the next in a state.
+async function inUse(b, url, tag, width, shot, clipped, failed) {
+  const { send, ev, waitFor, sleep } = b;
+  const fresh = async (play) => {
+    await ev("try { localStorage.clear() } catch (e) {}");
+    await send("Page.navigate", { url: url.href });
+    await waitFor("!!document.querySelector('#Depots li')");
+    await ev("window.q=s=>document.querySelector(s);q('#DepotSearch').value='random';q('#DepotSearch').oninput()");
+    await ev("q('#Depots li:not([hidden]) button').click()");
+    await waitFor("!!window.__wms?.timeline");
+    if (play) await ev("(() => { const w = __wms, t = w.timeline; t.setPickerCount(6); q('[data-play]').click(); t.update(900); t.paused = true; t.display(); w.hoverDirty = true; })()");
+    await sleep(1200);
+  };
+  const part = async (name, fn) => {
+    try { await fn(); } catch (e) { failed.push({ tag, name, error: String((e && e.message) || e).slice(0, 300) }); console.log("appearance:", tag, name, "did not open:", String((e && e.message) || e).slice(0, 120)); }
+  };
+  const take = async (name) => { await sleep(500); await shot(name); await clipped(name); };
+  await part("roles", async () => {
+    await fresh(true);
+    await ev("window.role=(r)=>{q('[data-role]').value=r;q('[data-role]').onchange();}");
+    for (const role of ["picker", "operator", "supervisor"]) {
+      await ev(`role(${JSON.stringify(role)})`);
+      await sleep(600);
+      await take("role-" + role);
+      const tabs = await ev("[...document.querySelectorAll('[data-role-tab]')].map((x) => x.dataset.roleTab)");
+      if (tabs.length > 1) { await ev(`q('[data-role-tab=${JSON.stringify(tabs[tabs.length - 1])}]').click()`); await take("role-" + role + "-last"); }
+    }
+  });
+  await part("picking", async () => {
+    await fresh(false);
+    await ev("(() => { const f = document.querySelector('.fw_tools form'); f.querySelector('input').value = 'H-10-13'; f.requestSubmit(); })()");
+    await sleep(2000);
+    await ev("q('[data-pick]').click()");
+    await take("pick-armed");
+    await ev("(() => { const w = __wms, loc = w.locs.find((l) => l.id === 'H-10-13'); w.timeline.manual({ loc, slot: loc.cartons[0] }); })()");
+    await sleep(1500);
+    await take("picking");
+    await ev("q('[data-replay]').click()");
+    await sleep(1500);
+    await take("picking-replay");
+  });
+  await part("compare", async () => {
+    await fresh(true);
+    await ev("q('[data-sessions]').click()");
+    await sleep(500);
+    await ev("q('.wh_session [data-compare]').click()");
+    await waitFor("!!document.querySelector('.wm_compare [data-calc]')");
+    await take("compare-form");
+    if (width < 1000) return;
+    await ev("q('.wm_compare [data-calc]').click()");
+    await waitFor("!document.querySelector('.wm_compare [data-output]').hidden", 150000);
+    await take("compare-result");
+  });
+  await part("repeat", async () => {
+    await fresh(true);
+    await ev("q('[data-sessions]').click()");
+    await sleep(500);
+    await ev("q('.wh_session [data-repeat]').click()");
+    await sleep(800);
+    await take("repeat-form");
+  });
+  await part("disruptions", async () => {
+    await fresh(true);
+    await ev("q('[data-disruptions]').click()");
+    await waitFor("!!document.querySelector('.wm_disrupt [data-kind]')");
+    await take("disrupt-form");
+    await ev("(() => { const set = (s, v) => { const e = q('.wm_disrupt ' + s); e.value = v; e.onchange && e.onchange(); }; set('[data-kind]', 'aisle'); const o = q('.wm_disrupt [data-target]').options; if (o.length) set('[data-target]', o[0].value); set('[data-after]', 1); set('[data-length]', 5); q('.wm_disrupt [data-apply]').click(); })()");
+    await sleep(600);
+    await take("disrupt-applied");
+  });
+  await part("signs", async () => {
+    await fresh(false);
+    // every picture painted on a canvas texture of the scene, as the canvas holds it, and the camera in front of the largest few
+    const found = JSON.parse(await ev(`(() => {
+      const w = __wms, V = w.camera.position.constructor, canvases = new Map(), meshes = [];
+      w.scene.traverse((m) => {
+        const mats = m.isMesh ? [].concat(m.material) : [];
+        for (const mat of mats) { const map = mat && mat.map; if (!map || !map.isCanvasTexture || !map.image) continue;
+          if (!canvases.has(map.image)) canvases.set(map.image, canvases.size);
+          m.geometry.computeBoundingBox(); const s = m.geometry.boundingBox.getSize(new V()); m.updateWorldMatrix(true, false);
+          const k = m.getWorldScale(new V()); meshes.push({ m, w: Math.max(s.x * k.x, s.y * k.y, s.z * k.z), canvas: canvases.get(map.image) }); }
+      });
+      const chosen = [];
+      for (const c of meshes.sort((a, b) => b.w - a.w)) {
+        const p = c.m.getWorldPosition(new V());
+        if (chosen.every((o) => Math.hypot(o.x - p.x, o.z - p.z) > 6)) chosen.push({ x: p.x, y: p.y, z: p.z, size: c.w, canvas: c.canvas, n: c.m.getWorldDirection(new V()) });
+        if (chosen.length >= 5) break;
+      }
+      window.__signs = chosen;
+      return JSON.stringify({ images: [...canvases.keys()].map((c) => c.toDataURL("image/png")), places: chosen.map((c) => ({ x: c.x, y: c.y, z: c.z, size: c.size })) });
+    })()`));
+    const dir = path.join(out, "words");
+    found.images.forEach((d, i) => fs.writeFileSync(path.join(dir, tag + "-sign-texture-" + i + ".png"), Buffer.from(d.split(",")[1], "base64")));
+    for (let i = 0; i < found.places.length; i++) {
+      await ev(`(() => { const w = __wms, c = window.__signs[${i}], V = w.camera.position.constructor, d = Math.max(4, c.size * 1.4);
+        const target = new V(c.x, c.y, c.z), pos = target.clone().add(new V(c.n.x, 0, c.n.z).normalize().multiplyScalar(d)); pos.y = Math.max(1.6, c.y);
+        w.nav.goTo(pos, target); w.hoverDirty = true; })()`);
+      await sleep(900);
+      await take("sign-" + i);
+    }
+    if (!found.places.length) failed.push({ tag, name: "signs", error: "no canvas texture in the scene" });
+  });
+}
+
 async function words(b, base) {
   const { send, ev, waitFor, sleep } = b;
   const dir = path.join(out, "words");
   fs.mkdirSync(dir, { recursive: true });
-  const report = {};
+  const report = {}, failed = [];
   for (const lang of ["en", "ko"]) {
     const url = new URL(base);
     url.searchParams.set("debug", "1");
     url.searchParams.set("lang", lang);
-    for (const width of [1440, 1024]) {
-      const height = width === 1440 ? 900 : 768, tag = lang + "-" + width;
+    for (const width of [1440, 390]) {
+      const height = width === 1440 ? 900 : 844, tag = lang + "-" + width;
       await send("Emulation.setDeviceMetricsOverride", { width, height, mobile: false, deviceScaleFactor: 1 });
       const shot = async (name) => { const s = await send("Page.captureScreenshot", { format: "png" }); fs.writeFileSync(path.join(dir, tag + "-" + name + ".png"), Buffer.from(s.data, "base64")); };
       const clipped = async (name) => { const rows = JSON.parse(await ev(CLIPPED)); if (rows.length) (report[tag] = report[tag] || {})[name] = rows; };
@@ -105,9 +211,12 @@ async function words(b, base) {
           }
         }
       }
+      await inUse(b, url, tag, width, shot, clipped, failed);
     }
   }
   fs.writeFileSync(path.join(dir, "clipped.json"), JSON.stringify(report, null, 1));
+  fs.writeFileSync(path.join(dir, "failed.json"), JSON.stringify(failed, null, 1));
+  if (failed.length) console.log("appearance:", failed.length, "pictures not taken:", failed.map((f) => f.tag + " " + f.name).join(", "));
   console.log("words:", Object.entries(report).map(([tag, screens]) => tag + " " + Object.values(screens).reduce((n, r) => n + r.length, 0) + " cut or outside").join(", ") || "nothing cut", "->", dir);
 }
 

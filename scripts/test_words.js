@@ -145,4 +145,15 @@ const model = new Set(require("./model_version").modelFiles().map((f) => path.re
   assert.equal(k.getLang(), "ko");
   ok("korean.js (the engine's words) equals index.js in Korean for all " + Object.keys(ko).length + " keys");
 }
+// 7. the labels of the model's parameters (sim/parameters.js, which stays English and untouched) have their words, keyed by parameter name; the English is the model's label
+{
+  const { PARAMETER_SPECS } = require("../src/core/sim/parameters");
+  const missing = PARAMETER_SPECS.filter((s) => !(("param." + s.key) in en) || !(("param." + s.key) in ko)).map((s) => s.key);
+  assert.deepEqual(missing, [], "parameters without param.* words: " + missing.join(", "));
+  const differ = PARAMETER_SPECS.filter((s) => en["param." + s.key] !== s.label).map((s) => s.key);
+  assert.deepEqual(differ, [], "param.* English differs from the label in parameters.js: " + differ.join(", "));
+  const extra = Object.keys(en).filter((k) => k.startsWith("param.") && !PARAMETER_SPECS.some((s) => "param." + s.key === k));
+  assert.deepEqual(extra, [], "param.* words for no parameter: " + extra.join(", "));
+  ok(`${PARAMETER_SPECS.length} parameter labels in both languages`);
+}
 console.log(`words: all passed (${checks} checks)`);

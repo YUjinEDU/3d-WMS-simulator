@@ -62,7 +62,7 @@ names in the run log is in [../glossary.md](../glossary.md#stored-sentences). En
   the choice of language; plurals and missing keys.
 - `scripts/e2e/words.js` (CI, with Chrome): the main screens in English have no Korean letter outside an element marked `lang`; in Korean no key name shows.
 - The other browser scripts open the page with `?lang=ko`, because they look for Korean words.
-- `scripts/e2e/appearance.js` shoots both languages at 1440 and 1024 px; English words are longer, so look for cut or overlapping text (`gh run download`, artifact `appearance`).
+- `scripts/e2e/appearance.js` shoots both languages at 1440 and 390 px: the list, the scene, every panel and tab, and what is only there in use: the three role views, the manual pick and its replay, the comparison (with its result), repeat and disruption windows, and the signs painted in the 3D scene (the textures themselves and the camera in front of the five largest). A window that does not open is written to `words/failed.json` and the others are still taken. English words are longer, so look for cut or overlapping text (`gh run download` into a new folder under `external-data/`, artifact `appearance`).
 
 ## Adding a text
 
