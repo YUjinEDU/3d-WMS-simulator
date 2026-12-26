@@ -11,9 +11,8 @@
 const assert = require("assert");
 const crypto = require("crypto");
 const fs = require("fs");
-const net = require("net");
 const path = require("path");
-const { spawn } = require("child_process");
+const { startMockServer } = require("./lib/mockServer");
 const L = require("../src/core/footwearLayout");
 const { apiBaseFrom } = require("../src/core/apiBase");
 
@@ -86,31 +85,16 @@ check("no server unless the address or the page says so", () => {
   assert.strictEqual(apiBaseFrom("?api=http://h:1/api", "api"), "http://h:1/api");
 });
 
-const freePort = () => new Promise((resolve, reject) => {
-  const s = net.createServer().listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => resolve(port)); });
-  s.on("error", reject);
-});
-
 check("mock-server.js over HTTP: GET /api/GetLayout is byte for byte the recorded answer", async () => {
-  const port = await freePort();
-  // NO_REBUILD: the server must not start a webpack build of its own inside a test
-  const child = spawn(process.execPath, ["mock-server.js"], { cwd: root, env: { ...process.env, PORT: String(port), NO_REBUILD: "1" }, stdio: "ignore" });
+  const { origin, stop } = await startMockServer();
   try {
-    let up = false;
-    for (let i = 0; i < 100 && !up; i++) {
-      try { up = (await fetch(`http://127.0.0.1:${port}/api/GetDepots`)).ok; } catch (e) { await new Promise((r) => setTimeout(r, 100)); }
-    }
-    assert.ok(up, "mock-server.js did not come up");
-    const depots = (await (await fetch(`http://127.0.0.1:${port}/api/GetDepots`)).json()).info.map((d) => d.DepoId);
+    const depots = (await (await fetch(`${origin}/api/GetDepots`)).json()).info.map((d) => d.DepoId);
     assert.deepStrictEqual(depots.filter((d) => d.startsWith(L.PREFIX)), L.depotIds());
     for (const id of L.depotIds()) {
-      const res = await fetch(`http://127.0.0.1:${port}/api/GetLayout?Depot_Id=${id}`);
+      const res = await fetch(`${origin}/api/GetLayout?Depot_Id=${id}`);
       same("/api/GetLayout", id, Buffer.from(await res.arrayBuffer()).toString("utf8"));
     }
-    // the page served here says a server is present; the one a static host serves does not
-    const html = await (await fetch(`http://127.0.0.1:${port}/`)).text();
-    assert.ok(/<meta name="wms-api" content="api">/.test(html), "mock-server.js must mark the page it serves");
-  } finally { child.kill(); }
+  } finally { stop(); }
 });
 
 (async () => {

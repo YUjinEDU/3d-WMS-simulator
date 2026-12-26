@@ -16,6 +16,7 @@ const http = require("http");
 const path = require("path");
 const zlib = require("zlib");
 const L = require("../src/core/footwearLayout");
+const { startMockServer } = require("./lib/mockServer");
 
 const root = path.join(__dirname, "..");
 const dist = path.join(root, "dist");
@@ -135,6 +136,19 @@ async function checkSite(prefix) {
 // Names the scan of the bundles may meet that are not requests of the page. Each with its reason.
 const ALLOWED_NAMES = new Set([]);
 
+// The server `npm start` runs serves the same page plus the one tag that says a server is there.
+async function mockServerPage() {
+  const { origin, stop } = await startMockServer();
+  try {
+    const plain = fs.readFileSync(path.join(dist, "index.html"), "utf8");
+    for (const url of ["/", "/index.html"]) {
+      const html = await (await fetch(origin + url)).text();
+      if (html !== plain.replace("</head>", '<meta name="wms-api" content="api">\n</head>')) fail(`mock-server.js ${url}: not index.html plus the wms-api tag`);
+    }
+    if ((await (await fetch(origin + "/footwear-base.json")).text()) !== fs.readFileSync(path.join(dist, "footwear-base.json"), "utf8")) fail("mock-server.js does not serve the files of dist/");
+  } finally { stop(); }
+}
+
 function workflowChecks() {
   const dir = path.join(root, ".github", "workflows");
   const pages = path.join(dir, "pages.yml");
@@ -158,6 +172,7 @@ function workflowChecks() {
     catch (e) { fail(`${prefix}: ${e.message}`); }
   }
   workflowChecks();
+  try { await mockServerPage(); } catch (e) { fail("mock-server.js: " + e.message); }
   if (showSizes && last) {
     const gz = (b) => zlib.gzipSync(b, { level: 9 }).length;
     const rows = last.sizes.filter(([n]) => !n.startsWith("type/woff2")).map(([n, b]) => [n, b.length, gz(b)]);
