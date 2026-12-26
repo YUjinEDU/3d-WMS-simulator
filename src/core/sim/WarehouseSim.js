@@ -58,12 +58,17 @@ const { PickingMethods } = require("./subsystems/picking");
 const { DisruptionMethods } = require("./subsystems/disruptions");
 const { PackerMethods } = require("./subsystems/packers");
 const { ScanningMethods } = require("./subsystems/scanning");
+const { LineMethods } = require("./subsystems/line");
+const { DockWorkMethods } = require("./subsystems/dockWork");
+const { YardTruckMethods } = require("./subsystems/yardTrucks");
+const { lineTables } = require("./lineLayout");
 
 // An outbound truck, every field declared in one order so the three bays' trucks share one hidden class. Bay A
 // counts cages (loadingCount), Bay B pallets (loadedThisTrip); the other's counter stays undefined (digests as
 // absent). heading and lastLimiter are set by movement/vehicles.js advance.
 function newOutboundTruck(id, x, z, loadingCount, loadedThisTrip) {
-  return { id, state: "away", x, z, elapsed: 0, loadingCount, loadedThisTrip, late: false, trip: 0, load: null, heading: undefined, lastLimiter: undefined };
+  return { id, state: "away", x, z, elapsed: 0, loadingCount, loadedThisTrip, late: false, trip: 0, load: null, heading: undefined, lastLimiter: undefined,
+    kind: undefined, door: undefined, phase: undefined, phaseAt: undefined, phaseSec: undefined, dueAt: undefined, early: undefined, onBoard: undefined }; // flow "line" (subsystems/yardTrucks.js)
 }
 
 const FIXED_DT = 0.25; // Canonical fixed simulation tick (seconds) shared by browser & headless
@@ -184,6 +189,8 @@ class WarehouseSim {
       { x: z.x0 + 17.8, z: z.z0 + 4.4 },
     ];
 
+    if (this.config.packFlow === "line") packTables.splice(0, 8, ...lineTables(z, this.packStationCount)); // one row
+
     // Battery charger slots in east south-wing charging bay
     const chargerSlots = lanes.slots.map((slotZ) => ({ x: B.east - 8.4, z: slotZ }));
 
@@ -282,7 +289,9 @@ class WarehouseSim {
   }
 
   setPackStationCount(n) {
-    this.packStationCount = Math.max(1, Math.min(8, Math.round(Number(n) || 1)));
+    const asked = Math.max(1, Math.min(8, Math.round(Number(n) || 1)));
+    this.packStationCount = this.line ? Math.min(asked, this.line.mostStations) : asked;
+    if (asked > this.packStationCount) this.logClamp(asked);
     this.refreshPackStationTypes();
   }
 
@@ -304,6 +313,12 @@ class WarehouseSim {
       seed: this.config.seed, styled: this.config.moveRule === "autonomous-styles", work: this.packingFront(), ids: Array.from({ length: 8 }, (_, i) => "P" + (i + 1)),
     });
     this.bus.reset();
+
+    // The flow "line" has its own row of tables, and that depends on their number.
+    if (this.line || this.config.packFlow === "line") this.anchors = this.computeAnchors();
+    this.line = undefined;
+    this.traffic.fixtures = undefined;
+    if (this.config.packFlow === "line") this.setupLine();
 
     // Physical Layer TRUE stock (racks + physical Staging bin)
     this.trueInventory = createInventory(this.locs, this.refs, this.demand, stockSeed, {
@@ -502,6 +517,7 @@ class WarehouseSim {
       poId: null,
       late: false,
       urgentFace: false,
+      kind: undefined, door: undefined, phase: undefined, phaseAt: undefined, phaseSec: undefined, // flow "line" (subsystems/yardTrucks.js)
       heading: undefined, // set by movement/vehicles.js advance, as lastLimiter
       lastLimiter: undefined,
     };
@@ -636,6 +652,7 @@ class WarehouseSim {
       onTimeDepartures: 0,
       rolledOverCartons: 0,
     };
+    if (this.line) { this.startDock(); this.setupYardTrucks(); }
 
     // Aggregate timing metrics
     this.completedTrips = 0;
@@ -836,6 +853,6 @@ class WarehouseSim {
     }
   }
 }
-attachMethods(WarehouseSim, [KpiMethods, OutboundMethods, PackingMethods, InboundMethods, ForkliftMethods, DispatchMethods, PickingMethods, DisruptionMethods, PackerMethods, ScanningMethods]);
+attachMethods(WarehouseSim, [KpiMethods, OutboundMethods, PackingMethods, InboundMethods, ForkliftMethods, DispatchMethods, PickingMethods, DisruptionMethods, PackerMethods, ScanningMethods, LineMethods, DockWorkMethods, YardTruckMethods]);
 
 module.exports = { WarehouseSim, WALK_SPEED, FIXED_DT };

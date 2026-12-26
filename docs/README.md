@@ -39,6 +39,8 @@ Every document in `docs/` is indexed below by role and topic. Paths are relative
 | [`picker-navigation-ko.md`](picker-navigation-ko.md) | 피커 이동 정체 사례 분석 및 자율 이동 설계 배경 |
 | [`sim/pda-scan-ko.md`](sim/pda-scan-ko.md) | 실물 PDA 바코드 판독(`scanRule: physical`): 판독 단계, 오스캔·재시도, 취소·지연 처리 |
 | [`sim/packing-flow.md`](sim/packing-flow.md) | 포장대 예약, 포장 작업자 단계별 작업(검수·포장·봉함·송장) 및 출고장 이송 |
+| [`sim/packing-line.md`](sim/packing-line.md) | 화면 기본 포장·출고 방식(`packFlow: line`): 배출 컨베이어, 적재 구역, 도크 작업자, 출고 레인, 트럭 입출차. 근거와 `handled` 비교 |
+| [`sim/yard-and-dock.md`](sim/yard-and-dock.md) | 야드·도크·도로 배치, 트럭 제원과 진입·후진·출차 시간 |
 | [`sim/shipment-trace-ko.md`](sim/shipment-trace-ko.md) | 개별 상품 1켤레 추적(`피킹 → PDA → 토트 → 선반 → 포장 상자 → 출고장 → 트럭`)과 전산 대조 |
 | [`sim/trolley-collision-audit.md`](sim/trolley-collision-audit.md) | 카트·작업자·랙 겹침 유형 분류 및 충돌 검증 게이트 |
 | [`sim/calibration.md`](sim/calibration.md) | 보행 속도·피킹·포장·승강 시간 파라미터 및 문헌 근거 |

@@ -58,6 +58,7 @@ collect() {
 if [ "$FULL" = 1 ]; then Q=""; else Q="--quick"; fi
 POOL_T0=$SECONDS
 # Longest first, so the pool's tail is short.
+pstep "packing flow \"line\": take-away line, build area, dock workers, trucks over the yard" node scripts/test_packing_line.js
 pstep "observation leak test${Q:+ (quick)}: L1 and L2 invariant to every forbidden field" node scripts/test_observation_leak.js $Q
 pstep "congestion test" node scripts/test_congestion.js
 pstep "rng isolation: changing one factor leaves unrelated streams identical" node scripts/test_rng_isolation.js
@@ -67,6 +68,7 @@ pstep "pickers and a truck put down at random round aisle mouths: everybody gets
 pstep "drawn frames: nobody hops and no trolley is away from its picker between two ticks" node scripts/test_drawn_frames.js
 pstep "docs: every relative link and docs/ path resolves" node scripts/check_doc_links.js
 pstep "dataset invariants (findings in $OUT/dataset.log)" sh -c "node scripts/validate_dataset.js > '$OUT/dataset.log' 2>&1 || { tail -40 '$OUT/dataset.log'; exit 1; }"
+pstep "ways of trucks over the yard: every door, in and out, nothing touched" node scripts/test_yard.js
 pstep "rng streams unit test" node scripts/test_rng_streams.js
 pstep "rng event-keyed draws (same picker and task, same draw)" node scripts/test_rng_event_keys.js
 pstep "sim clone: clone at 30 min leaves the original untouched; original and clone both reach a straight 60 min run (state digest)" node scripts/research/sim_clone.js
@@ -83,6 +85,9 @@ pstep "audit selftest and passivity" sh -c "node scripts/audit_trolley_collision
 pstep "picking continues during inbound: no idle picker during inbound, idle < 2% (CLASS-BASED 4P, 8P)" node scripts/test_inbound_concurrent.js
 pstep "calibration wiring test" node scripts/test_calibration.js
 pstep "unit conservation ledger${Q:+ (quick: 3 runs)} (findings in $OUT/unit_conservation.log)" sh -c "node scripts/test_unit_conservation.js $Q > '$OUT/unit_conservation.log' 2>&1 || { tail -40 '$OUT/unit_conservation.log'; exit 1; }"
+if [ "$FULL" = 1 ]; then
+  pstep "the flow \"line\": unit conservation, and streams that keep to themselves" sh -c "node scripts/test_unit_conservation.js --strict --quick --flow=line > '$OUT/unit_conservation_line.log' 2>&1 && node scripts/test_rng_isolation.js --flow line --minutes 120 > '$OUT/rng_isolation_line.log' 2>&1 || { tail -40 '$OUT/unit_conservation_line.log'; tail -20 '$OUT/rng_isolation_line.log'; exit 1; }"
+fi
 [ -f scripts/test_wms_adapter.js ] && pstep "WMS adapter contract test" node scripts/test_wms_adapter.js
 pstep "headless sim smoke" node scripts/sim_headless.js
 collect
@@ -96,6 +101,8 @@ step "movement liveness sweep ($LIVE) (findings in $OUT/liveness.log)" sh -c "no
 # The settings the browser offers (field mode, two-stop lift) under the same watch. Seeds 3 and 5 of 8 pickers stood still
 # for good before 2026-12-25; the default sweep above never turns these settings on.
 step "movement liveness, field mode (seeds 1-6) (findings in $OUT/liveness_field.log)" sh -c "node scripts/test_liveness.js --seeds=1-6 --jobs=$JOBS --rule=moveRule=autonomous-styles,packFlow=handled,scanRule=physical,liftRule=two-stop > '$OUT/liveness_field.log' 2>&1; rc=\$?; head -6 '$OUT/liveness_field.log'; grep -A3 '^FAIL' '$OUT/liveness_field.log'; tail -1 '$OUT/liveness_field.log'; exit \$rc"
+# The same with the flow the browser starts with (take-away line).
+step "movement liveness, field mode with the line flow (seeds 1-6) (findings in $OUT/liveness_line.log)" sh -c "node scripts/test_liveness.js --seeds=1-6 --jobs=$JOBS --rule=moveRule=autonomous,packFlow=line,scanRule=physical,liftRule=two-stop > '$OUT/liveness_line.log' 2>&1; rc=\$?; head -6 '$OUT/liveness_line.log'; grep -A3 '^FAIL' '$OUT/liveness_line.log'; tail -1 '$OUT/liveness_line.log'; exit \$rc"
 [ "$FULL" = 1 ] && step "mutation runner: every mutant killed, no target error" node scripts/mutation/run_mutations.js --jobs=$JOBS
 
 if [ "$E2E" = 1 ]; then
@@ -108,6 +115,7 @@ if [ "$E2E" = 1 ]; then
   step "movement screenshots and browser parity" node scripts/e2e/movement.js
   step "rendered trolley poses: browser vs emulation, no rack overlap" sh -c "node scripts/e2e/render_pose.js '$OUT' FOOTWEAR-RANDOM 1200 > '$OUT/render_pose.log' 2>&1; rc=\$?; cat '$OUT/render_pose.log'; exit \$rc"
   step "e2e fw2 (zero console errors)" sh -c "node scripts/e2e/fw2.js '$OUT' > '$OUT/fw2.log' 2>&1"
+  step "e2e line flow: cages, pallets, trucks as the engine has them, no hops, reset" node scripts/e2e/line.js
   step "e2e flow DEPO-1" sh -c "node scripts/e2e/flow.js '$OUT/depo1' > '$OUT/flow.log' 2>&1"
   [ -f scripts/e2e/assets.js ] && step "e2e asset gallery" sh -c "node scripts/e2e/assets.js '$OUT' > '$OUT/assets.log' 2>&1"
 fi

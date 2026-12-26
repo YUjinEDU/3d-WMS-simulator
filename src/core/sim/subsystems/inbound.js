@@ -146,6 +146,8 @@ class InboundMethods {
       poId: po.id,
       late,
       urgentFace,
+      kind: this.line ? "container" : undefined, door: this.line ? 0 : undefined, // flow "line" (yardTrucks.js)
+      phase: this.line ? "away" : undefined, phaseAt: this.line ? this.simTime : undefined, phaseSec: this.line ? 0 : undefined,
       heading: undefined, // set by movement/vehicles.js advance, as lastLimiter
       lastLimiter: undefined,
     };
@@ -164,7 +166,8 @@ class InboundMethods {
     const tr = this.inboundTruck;
     const dockX = this.bounds.east + 3.2;
 
-    if (tr.state === "docking") {
+    if (this.line) this.stepInboundTruck(); // it drives over the yard (yardTrucks.js)
+    if (tr.state === "docking" && !this.line) {
       tr.elapsed += dt;
       if ((!tr.late || tr.elapsed >= 10) && driveDock(this.traffic, tr, dockX, 2.4, dt)) {
         tr.state = "unloading";
@@ -209,7 +212,7 @@ class InboundMethods {
         tr.state = "departing";
         tr.elapsed = 0;
       }
-    } else if (tr.state === "departing") {
+    } else if (tr.state === "departing" && !this.line) {
       tr.elapsed += dt;
       if (driveDock(this.traffic, tr, dockX + 14, 14/6, dt)) {
         tr.state = "away";

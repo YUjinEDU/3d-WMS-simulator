@@ -4,7 +4,7 @@
 const {names} = require("../sim/planning/workRules");
 // This boundary contains only serializable settings. Study arms/tapes stay in their runner.
 const profiles = Object.freeze({
-  browser: Object.freeze({pickers: 3, packers: 4, forklifts: 2, packFlow: "handled"}),
+  browser: Object.freeze({pickers: 3, packers: 4, forklifts: 2, packFlow: "line"}),
   headless: Object.freeze({pickers: 6, packers: 4, forklifts: 2, strategy: "CLASS-BASED", hours: 4, warmupMin: 0}),
   study1: Object.freeze({pickers: 6, packers: 4, forklifts: 2, strategy: "RANDOM", hours: 4, warmupMin: 20})
 });
@@ -40,7 +40,7 @@ const live = {
   /** @param {unknown} x */
   countRule: x => one("countRule", x, names("countRule")),
   /** Fixed for the run (WarehouseSim.reset); recording.js refuses it as a change. Absent = direct. @param {unknown} x */
-  packFlow: x => one("packFlow", x, ["direct","handled"]),
+  packFlow: x => one("packFlow", x, ["direct","handled","line"]),
   /** Fixed for the run like packFlow. Absent = original. @param {unknown} x */
   moveRule: x => one("moveRule", x, ["original","autonomous","autonomous-styles"]),
   /** Fixed for the run like packFlow. Absent = original. @param {unknown} x */

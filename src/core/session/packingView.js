@@ -5,6 +5,7 @@
 const {shelfPlace, OVERFLOW} = require("../sim/shelfLayout");
 const {packStepOf} = require("../sim/subsystems/packers");
 const {jackLead} = require("../sim/subsystems/outbound");
+const {slotOf} = require("../sim/subsystems/yardTrucks");
 
 const DEPTH = {A:7.1, B:13.4, C:7.1}; // inside length of the trailers (footwear/assets/vehicles.js TRAILER_TYPES)
 const PUSH_SPEED = 1, WALK_SPEED = 1.3, TURN_RATE = 4; // m/s, m/s, rad/s of who pushes a cage
@@ -122,8 +123,27 @@ function pushed(sim, bay, from, k, t) {
     person:{bay, x:at.x, z:at.z, heading:s.heading+s.by*f, walking:!s.by, stride:walked+f*Math.hypot(s.to.x-s.at.x,s.to.z-s.at.z)}};
 }
 
+// Flow "line" (docs/sim/packing-line.md): the engine moves everything itself, so this only lists it, in the same form. A
+// person's `bay` is the id of the dock worker. The load of a truck is listed while it stands at the door.
+function lineView(sim) {
+  const {places, lanes, jack, workers} = sim.line, containers = [];
+  const add = (c, at, film, onJack = false) => { if (c && c.cartons.length) containers.push({id:c.id, kind:c.kind, cartons:c.cartons, x:at.x, z:at.z, film, onJack}); };
+  for (const p of places) add(p.container,p,p.kind === "CAGE" ? 0 : p.phase === "film" ? clamp((sim.simTime-p.phaseAt)/p.phaseSec) : p.phase === "ready" ? 1 : 0);
+  for (const bay of ["B","C"]) for (const s of lanes[bay]) add(s.container,s,bay === "B" ? 1 : 0);
+  for (const w of workers) if (w.rig && w.rig !== jack) add(w.rig.load,w.rig,0);
+  add(jack.load,jack,1,true);
+  for (const bay of ["B","C"]) {
+    const tr = sim.outbound["bay"+bay].truck, door = sim.doorZs[tr.door];
+    (tr.load?.containers || []).forEach((c,i)=>{ const s = slotOf(tr.kind,i); add(c,{x:sim.bounds.east+s.x, z:door+s.z},bay === "B" ? 1 : 0); });
+  }
+  const people = workers.map(w=>({bay:w.id, x:w.x, z:w.z, heading:w.heading, walking:w.phase === "walk" || w.phase === "drive", stride:w.stride}));
+  return {containers, people, jack:{x:jack.x, z:jack.z, heading:jack.heading-Math.PI/2, loaded:Boolean(jack.load),
+    moving:jack.x !== jack.prevX || jack.z !== jack.prevZ || jack.heading !== jack.prevHeading, active:workers.some(w=>w.rig === jack)}};
+}
+
 /** All containers with a carton in them, and the people who push them. */
 function outboundView(sim) {
+  if (sim.line) return lineView(sim);
   const {bayA, bayB, bayC} = sim.outbound, containers = [], people = [];
   const add = (c, at, more = {}) => { if (c.cartons.length) containers.push({id:c.id, kind:c.kind, cartons:c.cartons, x:at.x, z:at.z, film:0, onJack:false, ...more}); };
   const parked = (c, bay, i) => c.kind === "LOT" || c.slot !== undefined ? sim.floorSpot(c) : // direct flow: no floor spots, side by side

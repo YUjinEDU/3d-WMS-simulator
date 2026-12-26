@@ -27,6 +27,7 @@ export default class Replay {
     this.panel = panel;
     this.watch = panel.querySelector("[data-watch]");
     this.watchNote = panel.querySelector("[data-watch-note]");
+    this.noteUntil = 0; // ms: a note given while it plays stays this long
     this.watch.onchange = () => { this.watchNote.textContent = ""; };
     this.speed = 1;
     this.pickerCount = profiles.browser.pickers;
@@ -258,11 +259,22 @@ export default class Replay {
     this.display();
   }
 
+  showPackStations(n) {
+    this.packStationCount = n;
+    const sel = this.panel.querySelector("[data-packers]");
+    if (sel && Number(sel.value) !== n) sel.value = String(n);
+  }
+
   setPackStationCount(n) {
     this.packStationCount = Math.max(1, Math.min(8, Math.round(Number(n) || 1)));
     if (this.sim) this.recording.issue(this.sim,"packers",this.packStationCount);
-    const sel = this.panel.querySelector("[data-packers]");
-    if (sel && Number(sel.value) !== this.packStationCount) sel.value = String(this.packStationCount);
+    this.showPackStations(this.packStationCount);
+    // The line flow: no more than there is room for in this run; the rest comes with a reset.
+    const now = this.sim && this.sim.line ? this.sim.packStationCount : this.packStationCount;
+    if (now < this.packStationCount) {
+      this.watchNote.textContent = `지금은 포장대 ${now}대까지 놓을 수 있습니다. 초기화하면 최대 6대까지 놓습니다.`;
+      this.noteUntil = performance.now() + 8000;
+    }
     this.packing.syncFromSim(this.sim, 0, 0);
     this.w.hoverDirty = true;
     this.display();
@@ -364,7 +376,8 @@ export default class Replay {
     this.manualActive = false;
     this.manualCell = null;
 
-    if (!this.sim || this.sim.locs !== w.locs) {
+    // The benches of the line flow stand where their number at the start puts them: another number, another hall.
+    if (!this.sim || this.sim.locs !== w.locs || (this.sim.line && this.packStationCount !== this.sim.packStationCount)) {
       this.createSim();
     } else {
       this.sim.setRealismConfig(this.realismConfig);
@@ -373,6 +386,7 @@ export default class Replay {
       this.sim.reset();
       this.bindSimToWorkspace();
     }
+    if (this.sim.packStationCount !== this.packStationCount) this.showPackStations(this.sim.packStationCount);
 
     this.recording = new Recording(this.sim,w.meta.strategy);
     w.picking.reset();
@@ -631,6 +645,7 @@ export default class Replay {
       ...this.w.picking.getAgentList(),
       ...this.getForkliftAgents(),
       ...this.packing.getPackerAgents(this.sim),
+      ...this.packing.getDockAgents(this.sim),
       this.packing.getDispatchAgent(this.sim),
     ];
   }
@@ -721,7 +736,7 @@ export default class Replay {
   update(dt) {
     this.ensureMapHook();
     if (this.paused) return;
-    if (this.watchNote.textContent) this.watchNote.textContent="";
+    if (this.watchNote.textContent && performance.now() > this.noteUntil) this.watchNote.textContent="";
     const w = this.w;
 
     // 1. Lightweight manual 1-box click pick ("Pick box")
@@ -746,7 +761,10 @@ export default class Replay {
       this.sim.outbound.bayA.truck.state !== "away" ||
       this.sim.outbound.bayB.truck.state !== "away" ||
       this.sim.outbound.bayB.shuttle.active ||
-      this.sim.outbound.bayC.truck.state !== "away";
+      this.sim.outbound.bayC.truck.state !== "away" ||
+      // packFlow "line": cartons on the line and dock workers move on after the packers are done, trucks are called early
+      Boolean(this.sim.line && (this.sim.line.belt.items.length || this.sim.line.workers.some((d) => d.phase !== "idle") ||
+        [this.sim.inboundTruck, this.sim.outbound.bayB.truck, this.sim.outbound.bayC.truck].some((t) => t.phase && t.phase !== "away")));
     if (!hasBackgroundWork) return;
 
     const simDt = this.advanceObserved(dt * this.speed);

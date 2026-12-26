@@ -109,8 +109,8 @@ class KpiMethods {
         cartonsPerLane: { A: ob.bayA.cartonsTotal, B: ob.bayB.cartonsTotal, C: ob.bayC.cartonsTotal },
         cagesInLaneA: ob.bayA.cagesReady + (ob.bayA.parcelsInCage > 0 ? 1 : 0),
         parcelsInCurrentCageA: ob.bayA.parcelsInCage,
-        cagesLoadedBayA: ob.bayA.cagesLoaded,
-        palletsInLaneB: ob.bayB.wrappedPalletsReady + (ob.bayB.cartonsOnPallet > 0 ? 1 : 0),
+        cagesLoadedBayA: this.line ? this.line.stats.cagesLoaded : ob.bayA.cagesLoaded, // flow "line": parcel cages leave by door C
+        palletsInLaneB: this.line ? this.line.lanes.B.filter((s) => s.container).length : ob.bayB.wrappedPalletsReady + (ob.bayB.cartonsOnPallet > 0 ? 1 : 0),
         palletsLoadedBayB: ob.bayB.palletsLoaded,
         overflowWaitingC: ob.bayC.itemsWaiting,
         trucksDeparted: ob.trucksDeparted,
@@ -146,6 +146,7 @@ class KpiMethods {
         },
         audit: { ...this.bus.counters },
       },
+      ...(this.line ? { line: this.lineKpis() } : {}),
       unitLedger: unitLedger(this),
     };
   }

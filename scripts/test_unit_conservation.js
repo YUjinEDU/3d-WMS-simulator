@@ -42,12 +42,14 @@
 //   closed while busy), a mid-run orderProfile switch, reset(), and S6: a synthetic freeze that fires G1/G1b
 //   plus an injected stranded-pair defect on a stalled trolley, which must still throw F1.
 //
-// Usage: node scripts/test_unit_conservation.js [--strict] [--strict-movement] [--quick]
+// Usage: node scripts/test_unit_conservation.js [--strict] [--strict-movement] [--quick] [--flow=line|handled]
+//   --flow: the same matrix in another packing flow (without the stress group, which is written for the bays of `direct`).
 //   --quick: 3 runs (one with forced batch cancels), no 8 h runs, no stress group (used by the mutation runner).
 const assert = require("node:assert/strict");
 const { WarehouseSim, FIXED_DT, buildHeadlessLayout, unitLedger, LEDGER_STAGES, LEDGER_SINKS, SO_STATUS, TASK_STATUS, BATCH_STATUS } = require("../src/core/sim");
 const { expandWaveOrders } = require("../src/core/sim/wms/mapping");
 const { createMovementWatch } = require("./lib/movementWatch");
+const { containerPlaces } = require("../src/core/session/shipment");
 const data = require("../data/footwear.json");
 const { demand, waves, skus } = require("../data/waves.json");
 let cad = null;
@@ -55,6 +57,7 @@ try { cad = require("../data/cad_layout.json"); } catch (e) { /* optional */ }
 
 const STRICT = process.argv.includes("--strict");
 const QUICK = process.argv.includes("--quick");
+const FLOW = (process.argv.find((a) => a.startsWith("--flow=")) || "").slice(7) || null;
 const STRICT_MOVEMENT = process.argv.includes("--strict-movement");
 const GRIDLOCK_SEC = 600; // G1: no picker or forklift progressed for 10 min while one of them should be moving
 const DWELL_BOUND_SEC = 3600; // no pair should wait an hour in any single non-rack stage
@@ -78,7 +81,7 @@ function createSim({ strategy, pickerCount, realism, seed, overrides = {} }) {
   return new WarehouseSim({
     ...layouts[strategy], refs: data.refs, demand, waves, skus,
     pickerCount, packStationCount: 4, forkliftCount: 2,
-    realism: { enabled: realism, seed, ...overrides },
+    realism: { enabled: realism, seed, ...(FLOW ? { packFlow: FLOW } : {}), ...overrides },
   });
 }
 
@@ -94,6 +97,7 @@ function wrapPackVerify(sim) {
   sim.ledgerTestRefused = refused;
 }
 
+const AFTER_BENCH = ["packedAtStation", "packerCarts", "takeAwayLine", "buildArea", "dockLanes", "dockMoving"]; // stages of the other flows
 const holdUnits = (list, pred = () => true) => list.reduce((n, e) => n + (pred(e) ? e.units : 0), 0);
 
 function checkTick(sim, L, prev, label, tick) {
@@ -107,7 +111,8 @@ function checkTick(sim, L, prev, label, tick) {
   const H = sim.holds;
   const unitsPacked = sim.packStations.reduce((n, st) => n + st.unitsPacked, 0);
   const outbound = s.bayA_openCage + s.bayA_readyCages + s.bayB_openPallet + s.bayB_readyPallets + s.bayB_shuttle +
-    s.bayC_overflow + s.truckA_loaded + s.truckB_loaded + s.truckC_loaded + s.shipped;
+    s.bayC_overflow + s.truckA_loaded + s.truckB_loaded + s.truckC_loaded + s.shipped +
+    AFTER_BENCH.reduce((n, k) => n + (s[k] || 0), 0);
   const refusedHeld = holdUnits(H.exceptionHold, (e) => e.cartonId);
   assert.equal(sim.trueInventory.kpi.picked + L.sources.phantomPickOnEmptyCell - L.cancelReturnedPhantom,
     sim.totalUnloadedBoxes + s.pickerTrolleys + s.cancelReturnHold, `I1 picked != unloaded + trolleys + cancelReturnHold at ${where}`);
@@ -127,6 +132,10 @@ function checkTick(sim, L, prev, label, tick) {
 // truck load) or one departed-truck manifest, and every container in exactly one place.
 function* containersOf(sim) {
   const ob = sim.outbound;
+  if (FLOW) {
+    for (const { container, stage, place, truck } of containerPlaces(sim)) yield [stage === "shipped" ? `manifest ${truck.truckId}#${truck.trip}` : place, container];
+    return;
+  }
   yield ["bayA.openCage", ob.bayA.openCage];
   for (const c of ob.bayA.readyCages) yield ["bayA.readyCages", c];
   yield ["bayB.openPallet", ob.bayB.openPallet];
@@ -350,7 +359,12 @@ function overBound(sim, g = null, stalls = null, audit = null) {
     if (isConsolidating(sim, r.orderId)) { if (staleConsol(r.since)) consolidating += r.count; }
     else if (stale(Math.max(r.since, so && so.pickedAt !== null ? so.pickedAt : r.since))) ready += r.count;
   }
+  const line = sim.line, oldCartons = (list) => list.reduce((n, c) => n + (stale(c.packedAt) ? c.units : 0), 0);
   return {
+    ...(FLOW ? { packedAtStation: oldCartons(sim.packStations.flatMap((st) => st.outgoing)), packerCarts: oldCartons(sim.packStations.flatMap((st) => st.packer.load)) } : {}),
+    ...(line ? { takeAwayLine: oldCartons(line.belt.items.map((o) => o.carton)), buildArea: oldC(line.places.map((p) => p.container)),
+      dockLanes: oldC([...line.lanes.B, ...line.lanes.C].map((x) => x.container)),
+      dockMoving: oldC([line.jack.load, ...line.workers.map((w) => w.rig && w.rig !== line.jack && w.rig.load)].filter(Boolean)) + oldCartons(line.workers.map((w) => w.carton).filter(Boolean)) } : {}),
     receivingStaging: sim.stagingPallets.reduce((n, p) => n + (p.status !== "done" && staleIn("receivingStaging")(p.arrivedAt) ? p.totalQty : 0), 0),
     pickerTrolleys: trolley,
     packQueue: ready,
@@ -483,7 +497,7 @@ table("F5 named exception stages (4 h): pairs parked instead of deleted (refused
   end4.map(({ label, L }) => [label, L.stages.exceptionHold, L.stages.cancelReturnHold, L.stages.receivingHold, L.cancelReturnedToRack]));
 
 // ---- Stress group: edge paths the matrix only ever saw at 0 (hard assertions as above, every tick) ----
-if (!QUICK) {
+if (!QUICK && !FLOW) {
   const base = { strategy: "CLASS-BASED", pickerCount: 6, realism: true, seed: 9173 };
   const t1 = Date.now();
   const rows = [];

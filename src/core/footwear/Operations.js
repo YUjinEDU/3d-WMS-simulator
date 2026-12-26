@@ -50,9 +50,9 @@ function workers(w) {
     const blocked = a.isBlocked || f?.isBlocked;
     const reason = blocked ? a.blockedReason || f?.blockedReason || "원인 미확인" : "";
     const blocker = blocked ? w.timeline.log.current.get(a.id)?.blockedBy : null;
-    const state = blocked ? "교통 대기" : work ? work.state : !a.active ? "대기" : phase[picker?.phase] || "작업 중";
-    return row(a.id,[a.id,kinds[a.kind] || "출고 장비",state,picker?.active ? picker.waveId : null,order,loc,
-      waitLabel(reason) || (work ? work.detail : picker?.active ? tableNote(sim,sim.pickers.find(p=>p.id===a.id)) || picker.stopCursor+" / "+picker.orderedStops.length+" 지점" : f ? Math.round(f.batteryPct)+"%" : "")],
+    const state = a.dock ? a.statusText.split(" · ")[0] : blocked ? "교통 대기" : work ? work.state : !a.active ? "대기" : phase[picker?.phase] || "작업 중";
+    return row(a.id,[a.id,a.dock ? "상하차 작업자" : kinds[a.kind] || "출고 장비",state,picker?.active ? picker.waveId : null,order,loc,
+      a.dock ? a.statusText.split(" · ").slice(1).join(" · ") : waitLabel(reason) || (work ? work.detail : picker?.active ? tableNote(sim,sim.pickers.find(p=>p.id===a.id)) || picker.stopCursor+" / "+picker.orderedStops.length+" 지점" : f ? Math.round(f.batteryPct)+"%" : "")],
       {actor:a.id,order,loc,blocker,summary:a.statusText});
   });
 }

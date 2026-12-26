@@ -28,7 +28,7 @@
 //            scripts/research/study1_registry.js (13 train tape blocks x 3 seeds, 11001-11039) for the arms F0,
 //            M1-L1 and M2-L1, built as scripts/research/pilot.js runs them (RANDOM 6P, 4 h, normal mode)
 //   --rule moveRule=autonomous,packFlow=handled,...: the same runs under these settings (session/scenario.js names and
-//            checks them); without it the engine's defaults, which are neither the browser's (packFlow handled) nor any
+//            checks them); without it the engine's defaults, which are neither the browser's (packFlow line) nor any
 //            opt-in setting. Not with --full, whose study block fixes its own settings.
 //   --strategies=A,B: instead of RANDOM,CLASS-BASED
 // Realism on, 4 pack stations, 2 forklifts throughout.

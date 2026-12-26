@@ -62,12 +62,14 @@ function checkView(sim) {
   assert.equal(units(v.stations.flatMap(s=>s.outgoing)),L.packedAtStation);
   assert.equal(units(v.stations.flatMap(s=>s.cart)),L.packerCarts);
   assert.equal(units(v.containers.flatMap(c=>c.cartons)),["bayA_openCage","bayA_readyCages","bayB_openPallet","bayB_readyPallets","bayB_shuttle",
-    "bayC_overflow","truckA_loaded","truckB_loaded","truckC_loaded"].reduce((n,k)=>n+L[k],0),"pairs drawn in the bays and trucks");
+    "bayC_overflow","truckA_loaded","truckB_loaded","truckC_loaded",...(sim.line ? ["buildArea","dockLanes","dockMoving"] : [])].reduce((n,k)=>n+L[k],0)-
+    (sim.line ? sim.line.workers.reduce((n,w)=>n+(w.carton ? w.carton.units : 0),0) : 0),"pairs drawn in the bays and trucks");
   assert.equal(new Set(ids).size,ids.length);
   assert.equal(new Set(v.containers.map(c=>c.id)).size,v.containers.length);
-  // Real footprints. Pallets slide past each other in the trailer without a gap: 5 cm.
+  // Real footprints. Pallets slide past each other in the trailer without a gap: 5 cm. In the flow "line" they are 1.1 m
+  // square (T-11, 1.12 m from one to the next), and FLOOR has the 1.0 x 1.2 m of the other flows: 8 cm.
   const apart = (a,b)=>Math.max(Math.abs(a.x-b.x)-(FLOOR[a.kind][0]+FLOOR[b.kind][0])/2,Math.abs(a.z-b.z)-(FLOOR[a.kind][1]+FLOOR[b.kind][1])/2);
-  for (const a of v.containers) for (const b of v.containers) if (a !== b) assert.ok(apart(a,b) > -.05,`${a.id} stands ${(-apart(a,b)).toFixed(2)} m in ${b.id} at ${sim.simTime}`);
+  for (const a of v.containers) for (const b of v.containers) if (a !== b) assert.ok(apart(a,b) > (sim.line ? -.1 : -.05),`${a.id} stands ${(-apart(a,b)).toFixed(2)} m in ${b.id} at ${sim.simTime}`);
   const {bayA, bayB, bayC} = sim.outbound;
   for (const [bay,places] of [[bayA,10],[bayB,26],[bayC,10]]) assert.ok((bay.truck.load?.containers.length || 0) <= places,bay.truck.id+" is overloaded");
   for (const c of [bayB.openPallet,bayB.wrapPallet,...bayB.readyPallets]) assert.ok(!c || c.cartons.length <= 8,c?.id+" holds "+c?.cartons.length+" cartons");
@@ -153,6 +155,13 @@ const cases = {
     assert.ok([...r.landed.keys()].every(id=>/^U\d+$/.test(id)));
     assert.ok(r.most <= 3 && r.seen.partial > 100,"pairs leave the trolley one by one");
     assert.ok(r.seen.moves.has("A") && r.seen.moves.has("B"));
+  },
+  // The flow with the take-away line (its own rules: test_packing_line.js). Parcels leave through door C, pallets through B.
+  line() {
+    const r = follow(start({seed:36},{packFlow:"line",scanRule:"physical"}),2.2);
+    assert.ok(r.mixed > 10 && r.shipped > 20 && r.split > 5 && r.unrecorded > 0,JSON.stringify([r.mixed,r.shipped,r.split,r.unrecorded]));
+    const t = [...r.sim.wms.salesOrders.values()].map(so=>orderTrace(r.sim,so.id));
+    assert.ok(t.every(o=>o.destination.actual.every(a=>a.bay === o.destination.planned)));
   },
   // Trucks A and B stay away for an hour: the bays fill up and cartons go to Bay C.
   overflow() {

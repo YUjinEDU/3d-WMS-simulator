@@ -260,6 +260,10 @@ const suites = {
     [routeStep,"  return at === line.at ? line : { ...line, at };","  return line;"],
     [routeStep,"if (goal.bay && last && Math.abs(goal.z - T.z) > (","if (false && last && Math.abs(goal.z - T.z) > ("],
     ["sim/movement/rackClearance","if (racks.length && tables) for (const t of tables) out.push(tableRect(t));",""],
+    // Round the benches and the take-away line as one; room to wait in beside the line.
+    ["sim/movement/rackClearance","return belt && all.length ? [","return false ? ["],
+    ["sim/movement/rackClearance","if (tables && tables.length) out.push({ ...grid.fixtures[0]","if (false) out.push({ ...grid.fixtures[0]"],
+    [grid,"this.fixtures && n < 2 ? 1.2 : 1.45","1.45"],
     [routeStep,"atFront(grid, T.x, T.z) ? outerLane(grid, ctx, f0) : 0;","false ? outerLane(grid, ctx, f0) : 0;"],
     [route,"if (!free(visits[1])) break;",""],
     [cart,"const TURN = 1.25;","const TURN = 6;"],

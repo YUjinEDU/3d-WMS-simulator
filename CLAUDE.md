@@ -45,7 +45,7 @@ state without recomputing stock or task completions.
 
 **`WarehouseSim` and subsystems.** `WarehouseSim.js` holds the constructor, `reset()` and the tick `step(dt)`
 (0.25 s), which calls in fixed order: supervisor → inbound → dispatch → forklifts → pickers → packing → outbound →
-deadlock guard. The step methods live in `src/core/sim/subsystems/*.js` (10 modules: `inbound`, `dispatch`,
+deadlock guard. The step methods live in `src/core/sim/subsystems/*.js` (13 modules, three of them for the opt-in flow `line`: `inbound`, `dispatch`,
 `picking`, `scanning`, `forklifts`, `packing`, `packers`, `outbound`, `disruptions`, `kpis`) as classes whose
 methods `attachMethods` copies onto `WarehouseSim.prototype`; they are never instantiated and `this` is the sim.
 All state lives on the sim.
@@ -75,8 +75,10 @@ enters the tote, `subsystems/scanning.js`; `docs/sim/pda-scan-ko.md`. Both setti
 `predictors.js` estimates aisle-entry waits (M1 rule, M2 projection), `dispatchPolicies.js`/`studyArms.js` define
 the arms (F0 shortest, M1, M2; learned M3 not built). Design: `docs/study1/experiment-design.md`.
 
-**Packing flow.** `packFlow` is fixed at `reset()`: `direct` (default; study, headless, goldens) or `handled` (browser
-default: reserved tables, packers who fetch, pack in steps and cart cartons to the bay). `docs/sim/packing-flow.md`.
+**Packing flow.** `packFlow` is fixed at `reset()`: `direct` (default; study, headless, goldens), `line` (browser
+default: packers stay at the bench, take-away line, build area, dock workers, trucks over the yard; `subsystems/line.js`,
+`dockWork.js`, `yardTrucks.js`, `lineLayout.js`, `yard/`; `docs/sim/packing-line.md`, `docs/sim/yard-and-dock.md`) or
+`handled` (packers fetch, pack in steps and cart cartons to the bay themselves; `docs/sim/packing-flow.md`).
 
 **Randomness.** Named, event-keyed streams (`rngStreams.js`): the same picker and task get the same draw whatever
 else changed. `test_rng_isolation.js` checks that changing one factor moves no unrelated stream.

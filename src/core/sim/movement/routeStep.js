@@ -4,7 +4,7 @@ const { sharesFloor } = require("./vehicles");
 const { TURN, NUDGE, wrap, facingOf, bodyOf, ensureCart, moveCart } = require("./cart");
 const { room: pickerRoom } = require("./gaps");
 const { TRUCK_CLOSE, trucksNear, clearOf, fromWay, truckGap, shufflePlace, wayOut } = require("./aside");
-const { racksForGrid, solidsForGrid, tableRect, aisleClearBand, trolleyRackOverlap, TROLLEY_OFFSET, TROLLEY_HALF_L, TROLLEY_HALF_W } = require("./rackClearance");
+const { racksForGrid, solidsForGrid, tableRect, tableBlocks, aisleClearBand, trolleyRackOverlap, TROLLEY_OFFSET, TROLLEY_HALF_L, TROLLEY_HALF_W } = require("./rackClearance");
 
 function nearestCorridorX(grid, x) {
   return [grid.lcX, grid.ccX, grid.rcX].reduce((a, b) => (Math.abs(a - x) < Math.abs(b - x) ? a : b));
@@ -781,18 +781,18 @@ function fromTables(grid, ctx) {
   const { z, goal, state, solids, racks } = ctx, T = state.trolley;
   if (T.x < grid.ccX + 1 || solids === racks) return null;
   let edge = Infinity, x = T.x;
-  for (const t of grid.packTables) edge = Math.min(edge, tableRect(t).z0);
+  const blocks = tableBlocks(grid);
+  for (const k of blocks) edge = Math.min(edge, k.z0);
   if (goal.z > edge || (T.z < edge - 0.4 && z < edge - 0.3)) return null; // between two of them it cannot turn: out, both
   // The nearest line no table is on; two of them stand too close together for a trolley.
-  const pad = TROLLEY_HALF_W + 0.06, on = (X) => grid.packTables.some((t) => { const k = tableRect(t); return k.z0 < T.z && X > k.x0 - pad + 1e-6 && X < k.x1 + pad - 1e-6; });
-  const ends = grid.packTables.map(tableRect), first = Math.min(...ends.map((k) => k.x0)) - pad, room = 0.3; // at the end of the row, room to turn as well
+  const pad = TROLLEY_HALF_W + 0.06, on = (X) => blocks.some((k) => k.z0 < T.z && X > k.x0 - pad + 1e-6 && X < k.x1 + pad - 1e-6);
+  const first = Math.min(...blocks.map((k) => k.x0)) - pad, room = 0.3; // at the end of the row, room to turn as well
   // South of them and next to the corridor: by the corridor, like everybody else.
-  if (goal.x < first && T.x < first + 1 && Math.min(T.z - TROLLEY_HALF_L, z - BODY_R) > Math.max(...ends.map((k) => k.z1))) return null;
+  if (goal.x < first && T.x < first + 1 && Math.min(T.z - TROLLEY_HALF_L, z - BODY_R) > Math.max(...blocks.map((k) => k.z1))) return null;
   if (T.x > first - room && T.x < first + 1) x = first - room;
   else if (on(T.x)) {
     let best = Infinity;
-    for (const t of grid.packTables) {
-      const k = tableRect(t);
+    for (const k of blocks) {
       for (const X of [k.x0 - pad, k.x1 + pad]) if (Math.abs(X - T.x) < best && !on(X)) { best = Math.abs(X - T.x); x = X; }
     }
   }
@@ -859,8 +859,7 @@ function southOfTables(grid, { solids, racks, state }, line, goal) {
   if (line.along !== "x" || solids === racks) return line;
   const T = state.trolley, pad = TROLLEY_HALF_W + 0.06;
   let { at } = line;
-  for (const t of grid.packTables) {
-    const k = tableRect(t);
+  for (const k of tableBlocks(grid)) {
     if (Math.min(T.x, goal.x) >= k.x1 || Math.max(T.x, goal.x) <= k.x0) continue;
     // North of them it stays there until it is past; south of them as well, behind the people at the benches.
     if (at > k.z0 - pad && T.z < k.z0 - pad + 0.05) return { ...line, at: Math.min(T.z, k.z0 - pad) };
@@ -875,7 +874,7 @@ function southOfTables(grid, { solids, racks, state }, line, goal) {
 function roundTables(grid, { solids, racks, state }, goal) {
   const T = state.trolley;
   if (solids === racks || !grid.packTables.length || T.z < grid.io.z + 0.5) return null;
-  const pad = TROLLEY_HALF_W + 0.06, all = grid.packTables.map(tableRect);
+  const pad = TROLLEY_HALF_W + 0.06, all = tableBlocks(grid);
   const x0 = Math.min(...all.map((k) => k.x0)), x1 = Math.max(...all.map((k) => k.x1));
   const z0 = Math.min(...all.map((k) => k.z0)), z1 = Math.max(...all.map((k) => k.z1));
   // Between the two rows it comes from the central corridor only.
@@ -892,7 +891,7 @@ function roundTables(grid, { solids, racks, state }, goal) {
   }
   if (goal.x < x0 || goal.x > x1 || goal.z < z1 + pad || T.z > z1 - 0.3) return null;
   const west = nearestCorridorX(grid, x0), east = nearestCorridorX(grid, x1);
-  const cx = Math.abs(T.x - west) + Math.abs(goal.x - west) <= Math.abs(T.x - east) + Math.abs(goal.x - east) ? west : east;
+  const cx = grid.fixtures || Math.abs(T.x - west) + Math.abs(goal.x - west) <= Math.abs(T.x - east) + Math.abs(goal.x - east) ? west : east;
   // Beside the corridor already, or north of the tables on the way to it.
   if (T.x < x0 - pad ? cx === west : T.x > x1 + pad && cx === east) return { along: "z", at: cx, dir: 1 };
   // Between the two rows by mistake: back out of the west end, or on to the east end when it is well in.

@@ -1009,7 +1009,8 @@ class TrafficGrid {
     const z = this.packTables[0].z, two = this.rowLane(this.packTables.length - 1) !== null;
     const at = two ? [z - 1.45, z - 2.3, z + 4.08, z] : [z + 1.52, z + 2.33, z + 3.14, z + 3.95, z - 1.45, z - 2.3, z];
     const n = Math.min(slot, at.length - 1);
-    return { x: this.ccX + (at[n] === z ? 0.78 : 1.45), z: at[n] };
+    // With the take-away line beside the first two (it begins at x 5.65), who came in ahead of the trolley needs the room.
+    return { x: this.ccX + (at[n] === z ? 0.78 : this.fixtures && n < 2 ? 1.2 : 1.45), z: at[n] };
   }
 
   // Whether a picker on its way (not in the middle of making room) stands just south of the tables.

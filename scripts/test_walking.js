@@ -5,7 +5,7 @@
 //   node scripts/test_walking.js [part of a name]
 const assert = require("node:assert/strict");
 const {Scene, depth} = require("./lib/scene");
-const {solidsForGrid, bodyRackOverlap, trolleyRackOverlap, racksForGrid} = require("../src/core/sim/movement/rackClearance");
+const {solidsForGrid, tableBlocks, bodyRackOverlap, trolleyRackOverlap, racksForGrid} = require("../src/core/sim/movement/rackClearance");
 const {rerouteVisits} = require("../src/core/footwear/routing");
 const {clearOf, fromWay} = require("../src/core/sim/movement/aside");
 
@@ -470,6 +470,33 @@ const scenes = {
       const way = follow(s,p);
       s.until(()=>{ way.look(); return p.z > 11 && p.x > 7; },40,"south of them");
       assert.ok(way.m < 24,"walks "+way.m.toFixed(1)+" m");
+    }
+  },
+  // Between the benches and the take-away line is the way of the packers. The first two places to wait in end beside the line.
+  "with a take-away line: home round benches and line, and into a place to wait in, pushing or pulling"(rule) {
+    const line = {packFlow:"line"}, among = (s,p)=>{ const T = s.grid.motion.state(p.id).trolley, [at] = s.grid.fixtures; return [p,T].some(o=>o.x > at.x0 && o.x < at.x1 && o.z > 6.5 && o.z < at.z1); };
+    for (const [x,z,h] of [[2,7.6,0],[1.7,8.3,-.1],[1.9,5,-Math.PI/2]]) {
+      const s = new Scene(rule,{},line), p = s.send(1,"L:5",{from:"CC",to:"LC"});
+      Object.assign(p,{phase:"to_staging",returnWaypoints:[[8.61,11.47],[8.61,12.37],[10.86,12.37]].map(([x,z])=>({x,z,stopIndex:-1})),returnStep:0});
+      put(s,p,x,z,h);
+      const way = follow(s,p);
+      s.until(()=>{ way.look(); assert.ok(!among(s,p),"in the way of the packers"); return p.z > 11 && p.x > 7; },40,"south of them");
+    }
+    // That way is shut twice: ways round go round benches and line as one, and nobody steps in between them.
+    const { grid } = new Scene(rule,{},line), [belt] = grid.fixtures, [bench] = grid.packTables;
+    assert.equal(tableBlocks(grid).length,1);
+    assert.ok(bodyRackOverlap(belt.x0+1,(bench.z+belt.z0)/2+.3,solidsForGrid(grid)).pen > 0,"the way of the packers is open");
+    for (const place of [0,1]) for (const pulls of [false,true]) {
+      const s = new Scene(rule,{packers:2},line), g = s.grid, p = s.send(1,"L:5",{from:"CC",to:"LC"});
+      ["X1","X2"].forEach((id,i)=>{ g.enqueueShared("packing",id); g.tables.set(id,i); });
+      if (place) g.waitingSlot("X3");
+      put(s,p,g.ccX,-3,pulls ? -Math.PI/2 : Math.PI/2);
+      if (pulls) turnRound(s,p);
+      g.enqueueShared("packing",p.id);
+      p.phase = "queue_unload"; p.step = p.waypoints.length;
+      s.until(()=>p.blockedReason === "packing queue",40,"waiting at place "+place+(pulls ? ", pulls" : ""));
+      // Who came in ahead of the trolley: 10 cm between them and the end of the line.
+      assert.ok(g.packingQueueSpot(g.packTables.length+place).x+2*1.02+.28+.1 <= g.fixtures[0].x0,"no room beside the line at place "+place);
     }
   },
   "come out behind the packing tables: on along them, and home the short way"(rule) {

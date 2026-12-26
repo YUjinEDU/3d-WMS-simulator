@@ -28,7 +28,7 @@ const {launch} = require("./cdp");
       window.drawn=()=>{const s=w.sim,v=t.packing.view,shoes=v.stations.reduce((n,x)=>n+x.shelf.items.length+(x.bench?x.bench.count:0),0)+s.packStations.reduce((n,x,i)=>n+(t.packing.stationViews[i]&&!t.packing.stationViews[i].cart.visible?v.stations[i].arms.length:0),0);
         const boxes=s.packStations.reduce((n,x)=>n+(x.outgoing?.length||0)+(x.packer?.load.length||0),0)+v.containers.reduce((n,c)=>n+c.cartons.length,0);
         return {shoes:[k.pairs.mesh.count,shoes],boxes:[k.cartons.mesh.count,boxes],cages:[k.cages.mesh.count,v.containers.filter(c=>c.kind==='CAGE').length],pallets:[k.pallets.mesh.count,v.containers.filter(c=>c.kind!=='CAGE').length]}};
-      t.setPickerCount(8);q('[data-play]').click();`);
+      t.realismConfig={...t.realismConfig,packFlow:'handled'};t.sim=null;t.reset(true);t.setPickerCount(8);q('[data-play]').click();`); // the flow whose people, cages and jack are counted here; the line flow: e2e/line.js
     assert.equal(await ev("w.sim.traffic.packLine!==undefined"),true);
     const same = async where=>{ const d = await ev("drawn()"); for (const [k,[a,n]] of Object.entries(d)) assert.equal(a,n,where+": "+k); return d; };
     const st = await ev("w.sim.packStations.slice(0,4).map(s=>({x:s.x,z:s.z,type:s.stationType}))"), east = await ev("w.sim.bounds.east"), dock = await ev("w.sim.doorZs");

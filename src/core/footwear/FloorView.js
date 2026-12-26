@@ -47,6 +47,9 @@ export function bindFloor(w, pane, {count, track, location, order, wait, termina
   mode(false);
   let view, width = 0, height = 0, shown = [], lastTick, lastSim, lastFollow, tables, lastDraw = 0;
 
+  // What the 3D view draws of packFlow "line" (also the stand-in of ?debug&line).
+  const lineOf = () => w.timeline.packing.lineState?.line;
+
   function drawBase() {
     view = planView(w.building.bounds, width, height, 8);
     const {x,z,scale} = view, {west,east,north,south} = w.building.bounds, {anchors,traffic} = w.sim;
@@ -61,7 +64,17 @@ export function bindFloor(w, pane, {count, track, location, order, wait, termina
     if (scale > 5) {
       items.push(text(tables[0].x-1.8,last.z+2.8,"포장대","start"), text(s[1].x-.8,s[4].z-2.1,"입고 대기"),
         text(anchors.chargerSlots[0].x,anchors.chargerSlots[0].z-2.4,"충전"));
-      for (const [name,d] of [["A",anchors.dockA],["B",anchors.dockB],["C",anchors.dockC]]) items.push(text(east+.6,d.z,"도크 "+name,"start"));
+      const role = lineOf() ? [" 입고"," 매장"," 택배"] : ["","",""];
+      [["A",anchors.dockA],["B",anchors.dockB],["C",anchors.dockC]].forEach(([name,d],i)=>items.push(text(east+.6,d.z,"도크 "+name+role[i],"start")));
+    }
+    // packFlow "line": the take-away line, the places of the build area and the lanes at doors B and C.
+    const line = lineOf();
+    if (line) {
+      const {belt, places, lanes} = line;
+      items.push(box("plan_area",belt.x0,belt.x1,belt.z-belt.width/2,belt.z+belt.width/2));
+      for (const p of places) items.push(box("plan_area",p.x-.45,p.x+.45,p.z-.45,p.z+.45));
+      for (const [list,h] of [[lanes.B,.55],[lanes.C,.42]]) for (const s of list) items.push(box("plan_area",s.x-h,s.x+h,s.z-.55,s.z+.55));
+      if (scale > 7) items.push(text(belt.x0+6,belt.z+1.1,"포장 라인"), text(places[0].x,places[0].z-1,"출고 작업장"));
     }
     if (scale > 7) for (const [ids,at] of [["L",traffic.lcX-2],["R",traffic.rcX+2]]) traffic.aisleZs.forEach((az,i)=>{
       const name = w.zoneName(ids+":"+i);
@@ -106,6 +119,7 @@ export function bindFloor(w, pane, {count, track, location, order, wait, termina
     // Engine positions at this tick, of the trucks off duty as well.
     const bodies = new Map([...w.sim.pickers,...w.sim.forklifts,...w.sim.packStations.filter(s=>s.packer).map(s=>({id:s.id,...s.packer}))].map(b=>[b.id,b]));
     // The dock shuttle appears only while it is working; everyone else stays listed.
+    for (const d of lineOf()?.workers || []) bodies.set(d.id,d);
     return w.timeline.getAgents().filter(a=>a.id === "DS" ? a.active : a.kind === "packer" || rows.has(a.id) || a.kind === "forklift")
       .map(a=>{
         const [,name,state,wave,so,loc,info] = rows.get(a.id)?.values || [a.id,a.kind === "forklift" ? "지게차" : "","대기",null,null,null,""];
@@ -191,7 +205,8 @@ export function bindFloor(w, pane, {count, track, location, order, wait, termina
     if (!force && !resized && lastSim === sim && lastFollow === follow &&
       (lastTick === sim.tickCount || (!w.timeline.paused && now-lastDraw < 250))) return;
     if (resized) { width = cw; height = ch; map.setAttribute("viewBox","0 0 "+cw+" "+ch); }
-    if (resized || lastSim !== sim || tables !== sim.packStationCount) { drawBase(); tables = sim.packStationCount; }
+    const flow = sim.packStationCount+(lineOf() ? " line" : "");
+    if (resized || lastSim !== sim || tables !== flow) { drawBase(); tables = flow; }
     const jumped = lastSim !== sim || sim.tickCount < lastTick;
     lastSim = sim; lastTick = sim.tickCount; lastFollow = follow; lastDraw = now;
     drawClosed();

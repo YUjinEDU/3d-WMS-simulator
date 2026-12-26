@@ -93,13 +93,14 @@ function storeFurniture(k) {
 // What a running station consists of besides the goods, which PackingStation.js draws from the engine: the bench, the
 // shelf the pickers fill (sim/shelfLayout.js) and the pallet for finished cartons at OUT_SPOT.
 export const OUT_SPOT = { x: 1.85, z: 0.1 };
-export function makePackBench(type) {
+export function makePackBench(type, { outPallet = true } = {}) {
   const group = new Group(), k = new Kit();
   if (type === "ecom") ecomFurniture(k); else storeFurniture(k);
   const { width, depth, decks, top } = SHELF;
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(0.03, top, 0.03, SHELF.x + sx * (width / 2 + 0.015), top / 2, SHELF.z + sz * (depth / 2 - 0.015), C.blue);
   for (const y of [...decks, top]) k.box(width, 0.025, depth, SHELF.x, y - 0.013, SHELF.z, C.galv);
   group.add(k.mesh());
+  if (!outPallet) return group; // packFlow "line": finished cartons go onto the line behind the packer
   const p = new Kit();
   palletParts(p);
   const pallet = p.mesh();

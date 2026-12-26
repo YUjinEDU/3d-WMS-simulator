@@ -24,8 +24,8 @@ function depth(sim, p, q) {
 }
 
 class Scene {
-  constructor(moveRule, over = {}) {
-    this.sim = create(start(moveRule,over,{autoRelease:false}));
+  constructor(moveRule, over = {}, settings = {}) {
+    this.sim = create(start(moveRule,over,{autoRelease:false,...settings}));
     this.grid = this.sim.traffic;
     this.out = [];
     this.was = new Map();

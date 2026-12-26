@@ -20,7 +20,7 @@ module.exports = [{
   name: "describe", description: "What the lab can vary: model parameters with ranges and evidence grade, work rules, policies, layout parameters, disturbances, metrics.",
   schema: { type: "object", additionalProperties: false, properties: {} }, readOnly: true,
   run: () => ({ parameters: PARAMETERS, parametersWithoutEffect: [...NOT_USED], rules: { ...Object.fromEntries(Object.entries(WORK_RULES).map(([k, v]) => [k, Object.keys(v)])),
-    facePolicy: ["original", "recorded-first"], packFlow: ["direct", "handled"], other: RULES.filter((k) => !(k in WORK_RULES) && k !== "facePolicy" && k !== "packFlow") },
+    facePolicy: ["original", "recorded-first"], packFlow: ["direct", "handled", "line"], other: RULES.filter((k) => !(k in WORK_RULES) && k !== "facePolicy" && k !== "packFlow") },
     policies: BUILT_IN, policyObservationLevels: STUDY_LEVELS, layout: { range: RANGE, cad: CAD, unsupported: UNSUPPORTED },
     disturbances: Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, { target: v.target ?? null, amount: v.amount ?? null, needsMinutes: !v.instant }])),
     metrics: Object.fromEntries(Object.entries(GOOD).map(([k, v]) => [k, (v > 0 ? "more is better" : "less is better") + (MEANING[k] ? ": " + MEANING[k] : "")])), versions: versions(), limits: LIMITS }),

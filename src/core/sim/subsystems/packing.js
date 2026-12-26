@@ -42,7 +42,7 @@ class PackingMethods {
     const arr = job.channel === "ecom" ? pk.ecomOrder : pk.b2bOrder;
     let rec = map.get(job.orderId);
     if (!rec) {
-      rec = { orderId: job.orderId, count: 0, channel: job.channel, since: job.since, at: job.from ? {} : undefined, pairs: job.from ? [] : undefined };
+      rec = { orderId: job.orderId, count: 0, channel: job.channel, since: job.since, at: job.from ? {} : undefined, pairs: job.from ? [] : undefined, readyAt: undefined };
       map.set(job.orderId, rec);
       arr.unshift(job.orderId);
     }
@@ -64,7 +64,7 @@ class PackingMethods {
     const arr = ch === "ecom" ? pk.ecomOrder : pk.b2bOrder;
     let rec = map.get(id);
     if (!rec) {
-      rec = { orderId: id, count: 0, channel: ch, since: this.simTime, at: table === undefined ? undefined : {}, pairs: table === undefined ? undefined : [] }; // since: ledger dwell only
+      rec = { orderId: id, count: 0, channel: ch, since: this.simTime, at: table === undefined ? undefined : {}, pairs: table === undefined ? undefined : [], readyAt: undefined }; // since: ledger dwell only
       map.set(id, rec);
       arr.push(id);
     }
@@ -114,6 +114,7 @@ class PackingMethods {
         }
         continue;
       }
+      if (this.line && sorted === arr && !this.ownShelfFirst(rec, st)) continue;
       if (rec.at && this.shelfFull(rec)) continue;
       const take = Math.min(channel === "ecom" ? 3 : SMALL_PER_LARGE, rec.count);
       rec.count -= take;
@@ -163,6 +164,7 @@ class PackingMethods {
       sup.refillTimer = 24.0;
     }
 
+    if (this.line) { this.stepLinePackers(dt, (st) => this.takePackingJob(st)); return; }
     if (this.traffic.packLine) { this.stepPackers(dt, (st) => this.takePackingJob(st)); return; }
 
     // Advance all active packing stations (2 types: E-com parcel vs B2B store carton)
@@ -239,7 +241,7 @@ class PackingMethods {
     }
     // Route the packed parcel/carton to its omnichannel outbound bay (A, B, or C overflow)
     this.orderCartonsOpen.set(carton.orderId, (this.orderCartonsOpen.get(carton.orderId) || 0) + 1);
-    if (st.outgoing) st.outgoing.push(carton); // handled flow: the packer carries it (packers.js)
+    if (st.outgoing) st.outgoing.push(carton); // handled flow: the packer carries it (packers.js); flow "line": onto the line (line.js)
     else this.sortToOutbound(carton);
   }
 }

@@ -125,11 +125,21 @@ function racksForGrid(grid) {
 const TABLE = { x0: -1.78, x1: 2.35, z0: -0.66, z1: 0.7 }; // m from its middle (assets/packing.js makePackBench)
 const WALL = 0.53; // m, a column in front of it included (building.js)
 const tableRect = (t) => ({ x0: t.x + TABLE.x0, x1: t.x + TABLE.x1, z0: t.z + TABLE.z0, z1: t.z + TABLE.z1 });
+// What a picker walks round in the packing area: each table, or with a take-away line the row of benches, the way of the
+// packers behind it and the line as one.
+function tableBlocks(grid) {
+  const all = grid.packTables.map(tableRect), belt = grid.fixtures && grid.fixtures[0];
+  return belt && all.length ? [{ x0: all[0].x0, x1: belt.x1, z0: all[0].z0, z1: belt.z1 }] : all;
+}
 function solidsForGrid(grid) {
   const racks = racksForGrid(grid), tables = grid.packTables;
   if (grid._solids && grid._solidsTables === tables) return grid._solids;
   const out = [...racks];
   if (racks.length && tables) for (const t of tables) out.push(tableRect(t));
+  if (racks.length && grid.fixtures) { // the take-away line, from the benches on, and the build area (lineLayout.js)
+    out.push(...grid.fixtures);
+    if (tables && tables.length) out.push({ ...grid.fixtures[0], z0: tableRect(tables[0]).z1 });
+  }
   const b = racks.length ? grid.bounds : null;
   if (b) out.push({ x0: b.west - 5, x1: b.west + WALL, z0: b.north, z1: b.south }, { x0: b.west, x1: b.east, z0: b.north - 5, z1: b.north + WALL }, { x0: b.west, x1: b.east, z0: b.south - WALL, z1: b.south + 5 });
   grid._solids = out;
@@ -243,6 +253,7 @@ module.exports = {
   racksForGrid,
   solidsForGrid,
   tableRect,
+  tableBlocks,
   aisleClearBand,
   circleAABBOverlap,
   obbAABBOverlap,

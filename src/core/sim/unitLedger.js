@@ -31,6 +31,9 @@ const STAGES = [
 ];
 // Only in the handled packing flow (subsystems/packers.js), so the ledger of the default flow keeps its keys.
 const HANDLED_STAGES = ["packedAtStation", "packerCarts"];
+// Only in the flow "line" (subsystems/line.js, dockWork.js), beside those two. dockMoving: in the hands of a dock worker,
+// in a cage on its way or on the pallet jack.
+const LINE_STAGES = ["takeAwayLine", "buildArea", "dockLanes", "dockMoving"];
 // Only with the setting scanRule "physical" (subsystems/scanning.js).
 const SCAN_STAGES = ["pickerHands"]; // out of the cell, not yet in the tote
 const SOURCES = ["initialStock", "received", "phantomPickOnEmptyCell"];
@@ -85,6 +88,13 @@ function unitLedger(sim, { scanCells = false, ages = true } = {}) {
     stages.packedAtStation = sim.packStations.reduce((n, s) => n + sumUnits(s.outgoing), 0);
     stages.packerCarts = sim.packStations.reduce((n, s) => n + sumUnits(s.packer.load), 0);
   }
+  const line = sim.line;
+  if (line) {
+    stages.takeAwayLine = line.belt.items.reduce((n, o) => n + o.carton.units, 0);
+    stages.buildArea = line.places.reduce((n, p) => n + unitsOf(p.container), 0);
+    stages.dockLanes = [...line.lanes.B, ...line.lanes.C].reduce((n, s) => n + unitsOf(s.container), 0);
+    stages.dockMoving = movingUnits(line).reduce((n, c) => n + unitsOf(c), 0);
+  }
   const scans = sim.pda !== undefined;
   if (scans) stages.pickerHands = sim.pickers.filter((p) => p.held).length;
   if (sim.config.liftRule === "two-stop") stages.forkliftCases = sim.forklifts.reduce((n,f)=>n+(f.rackCargo?.pairs || 0),0);
@@ -97,6 +107,7 @@ function unitLedger(sim, { scanCells = false, ages = true } = {}) {
 
   const inTotal = SOURCES.reduce((n, k) => n + sources[k], 0);
   const stageTotal = STAGES.reduce((n, k) => n + stages[k], 0) + (handled ? HANDLED_STAGES.reduce((n, k) => n + stages[k], 0) : 0) +
+    (line ? LINE_STAGES.reduce((n, k) => n + stages[k], 0) : 0) +
     (scans ? SCAN_STAGES.reduce((n, k) => n + stages[k], 0) : 0) + (stages.forkliftCases || 0);
   const sinkTotal = SINKS.reduce((n, k) => n + sinks[k], 0);
 
@@ -116,6 +127,16 @@ function unitLedger(sim, { scanCells = false, ages = true } = {}) {
     let cells = 0;
     for (const list of sim.trueInventory.locations.values()) for (const c of list) cells += c.qty;
     out.rackCellSum = cells;
+  }
+  return out;
+}
+
+// What the dock workers have in their hands or on wheels, as containers.
+function movingUnits({ workers, jack }) {
+  const out = jack.load ? [jack.load] : [];
+  for (const w of workers) {
+    if (w.carton) out.push({ cartons: [w.carton], enteredAt: w.carton.packedAt });
+    if (w.rig && w.rig !== jack && w.rig.load) out.push(w.rig.load);
   }
   return out;
 }
@@ -145,6 +166,13 @@ function oldestAges(sim, stages, toteBoxes, H, queueRecs, jobs, ob) {
   if (stages.packerCarts !== undefined) {
     since.packedAtStation = minSince(sim.packStations.flatMap((s) => s.outgoing.map((c) => c.packedAt)));
     since.packerCarts = minSince(sim.packStations.flatMap((s) => s.packer.load.map((c) => c.packedAt)));
+  }
+  if (sim.line) {
+    const { belt, places, lanes } = sim.line;
+    since.takeAwayLine = minSince(belt.items.map((o) => o.carton.packedAt));
+    since.buildArea = entered(places.map((p) => p.container));
+    since.dockLanes = entered([...lanes.B, ...lanes.C].map((s) => s.container));
+    since.dockMoving = entered(movingUnits(sim.line));
   }
   const oldestAgeSec = {};
   if (stages.forkliftCases !== undefined) since.forkliftCases = minSince(sim.forklifts.filter(f=>f.rackCargo).map(f=>f.rackCargo.since));

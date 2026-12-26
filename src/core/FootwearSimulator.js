@@ -10,6 +10,7 @@ import {
 } from "./footwear/layout";
 import { buildRacks } from "./footwear/racks";
 import { buildBuilding, WALL_H } from "./footwear/building";
+import { buildExterior } from "./footwear/exterior";
 import NavigationControls from "./footwear/NavigationControls";
 import StockRacks from "./footwear/StockRacks";
 import AgentMarkers from "./footwear/AgentMarkers";
@@ -77,7 +78,7 @@ class FootwearSimulator extends Simulator {
 
     this.camera = new PerspectiveCamera(55, width / height, 0.05, 900);
     this.scene.background = new Color(0xdfe3e8);
-    this.scene.fog = new Fog(0xdfe3e8, 160, 520);
+    this.scene.fog = new Fog(0xdfe3e8, 220, 640);
 
     // layout-derived geometry
     this.bays = computeBays(this.locs);
@@ -89,6 +90,9 @@ class FootwearSimulator extends Simulator {
     this.racks = buildRacks(this.bays, this.rows, this.locs);
     this.building = buildBuilding({ bounds: this.bounds, bays: this.bays, io: this.io, aisleSigns: this.aisleSigns(), cad: this.meta.cad });
     this.scene.add(this.racks.group, this.building.group);
+    this.exterior = buildExterior({ bounds: this.building.bounds, doorZs: this.building.doorZs });
+    this.scene.add(this.exterior.group);
+    this.indoorDoors = ["A", "B", "C"].map((l) => this.building.group.getObjectByName("dock-" + l));
 
     this.addLights();
     this.createBoxes();
@@ -96,6 +100,7 @@ class FootwearSimulator extends Simulator {
 
     this.nav = new NavigationControls(this.camera, r.domElement, {
       bounds: this.building.bounds,
+      reach: this.exterior.reach,
       colliders: [...this.racks.colliders, ...this.building.colliders],
       racks: this.racks.colliders,
       onModeChange: (mode, locked) => this.updateHud(mode, locked),
@@ -189,6 +194,7 @@ class FootwearSimulator extends Simulator {
       3: { label: "출고장", pos: new Vector3(B.east - 17, 6, dz + 12), target: new Vector3(B.east - 4, 1.5, dz) },
       4: { label: "다빈도 통로", pos: new Vector3(this.bounds.minX - 3.5, 1.7, hz), target: new Vector3(this.bounds.minX + 8, 1.4, hz) },
       5: { label: "관리자 사무실", pos: new Vector3(deskX,1.95,off.z0+.7), target: new Vector3(deskX,1.49,off.z1-.2) },
+      6: { label: "야드", pos: new Vector3(B.east + 36, 8.6, this.building.doorZs[2] + 36), target: new Vector3(B.east + 2, 0.4, this.building.doorZs[1] + 6) },
     };
   }
 
@@ -552,7 +558,7 @@ class FootwearSimulator extends Simulator {
     });
     this.onHudKey = (e) => {
       if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
-      if (/^Digit[1-5]$/.test(e.code)) this.goPreset(Number(e.code.slice(5)));
+      if (/^Digit[1-6]$/.test(e.code)) this.goPreset(Number(e.code.slice(5)));
       if (e.code === "KeyV" && !e.repeat) this.cycleFollowAgent();
       if (e.code === "KeyC" && !e.repeat && this.nav.followAgent) this.cycleFollowStyle();
       if (e.code === "KeyM" && !e.repeat) this.toggleCongestionHeatmap();
@@ -659,6 +665,7 @@ class FootwearSimulator extends Simulator {
     const isTop = this.nav.mode === "top";
     this.building.officeView.update(this.sim,this.camera,this.officeAccess);
     this.building.ceiling.visible = !isTop && this.camera.position.y < WALL_H - 0.2;
+    if (this.exterior.update(this.camera, isTop, this.indoorDoors)) this.hoverDirty = true;
 
     if (this.agentMarkers) {
       const badgeScale = isTop ? Math.max(0.85, Math.min(2.1, this.nav.topHalfH / 18)) : 1.0;

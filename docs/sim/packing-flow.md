@@ -1,8 +1,9 @@
 # Packing flow: direct and handled
 
 `packFlow` is fixed at the start of a run (`WarehouseSim.reset`). An absent setting means `direct`.
+The browser runs a third one, `line` ([packing-line.md](packing-line.md)); it was `handled` until 2026-12-26.
 
-| | `direct` (engine default, study, goldens) | `handled` (browser default) |
+| | `direct` (engine default, study, goldens) | `handled` |
 |---|---|---|
 | Unload table | given on arrival | asked for after the last pick, given in the order of asking; without one the picker joins the waiting line |
 | Unloading | all pairs at the end of the unload time | one by one, evenly over the same time |

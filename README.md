@@ -370,7 +370,7 @@ Congestion-aware routing decided once at dispatch: when a picker is sent out, ch
 
 - Stock quantities, pick and travel times are model assumptions calibrated to literature, not site measurements ([`docs/sim/calibration.md`](docs/sim/calibration.md)).
 - About 15% of lines are short because the dataset's slotting table does not match its demand ([`docs/sim/dataset-findings.md`](docs/sim/dataset-findings.md)).
-- Real wave timestamps are not yet replayed; in the headless default (`packFlow: direct`) packing is a timer, while in the browser default (`packFlow: handled`) packers are modelled as workers with tables and carts (receiving/shipping clerks remain timers, and cage/Bay C pushers do not block traffic).
+- Real wave timestamps are not yet replayed; in the headless default (`packFlow: direct`) packing is a timer, while in the browser default (`packFlow: line`) packers and dock workers are modelled as people, with a take-away line, a build area and trucks that drive over the yard. The packing area and the yard are our own design after published practice, not a plan of a real site ([`docs/sim/packing-line.md`](docs/sim/packing-line.md)).
 - Hand/box contact and upper-rack side transfer are visual approximations; physical contact forces are not simulated.
 
 ---

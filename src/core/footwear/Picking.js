@@ -297,7 +297,7 @@ export default class Picking {
       p.rig.rotation.y = spot.heading;
       p.routeVersion = 0;
       p.human.group.position.set(0, 0, 0);
-      p.trolley.group.position.set(1.02, 0, 0);
+      p.trolley.group.position.set(1.02, 0, 0); p.trolley.group.rotation.y = 0;
       p.human.updatePose({ mode: "idle" });
     });
     this.pickNumbers.update(this.pickers, false, 26);
@@ -389,7 +389,7 @@ export default class Picking {
     u.rig.rotation.y = sp.heading;
     u.rig.visible = sp.phase !== "off_shift";
     u.human.group.position.set(0, 0, 0);
-    u.trolley.group.position.set(1.02, 0, 0);
+    u.trolley.group.position.set(1.02, 0, 0); u.trolley.group.rotation.y = 0;
     u.human.updatePose({ mode: "idle" });
     this.sim.hoverDirty = true;
   }

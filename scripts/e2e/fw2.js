@@ -212,7 +212,7 @@ let cdp;
     })()`);
     const headlessRaw = execFileSync(
       process.execPath,
-      [path.join(__dirname, "../sim_headless.js"), "--minutes", "30", "--pickers", "3", "--packers", "4", "--strategy", strategy, "--seed", "9173", "--rule", "packFlow=handled", "--json"],
+      [path.join(__dirname, "../sim_headless.js"), "--minutes", "30", "--pickers", "3", "--packers", "4", "--strategy", strategy, "--seed", "9173", "--rule", "packFlow=" + require("../../src/core/session/scenario").profiles.browser.packFlow, "--json"],
       { encoding: "utf8" }
     );
     const hk = JSON.parse(headlessRaw.trim());

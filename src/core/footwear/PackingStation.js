@@ -4,9 +4,10 @@
 import { BoxGeometry, Color, Group, InstancedMesh, Matrix4, MeshLambertMaterial, Vector3 } from "three";
 import { createHumanPicker } from "./human";
 import { cardboardTexture } from "./textures";
-import { packerWork } from "../session/packerText";
+import { packerWork, dockWork } from "../session/packerText";
 import { packingView } from "../session/packingView";
 import PackingGoods from "./PackingGoods";
+import PackingLine from "./PackingLine";
 import { FIXED_DT } from "../sim/WarehouseSim";
 import { makePackBench, makeElectricPalletJack, makeTrailer, dockPositions, alignTrailerToDock, palletParts, Kit } from "./assets";
 
@@ -53,6 +54,8 @@ export default class PackingStation {
     this.goods = new PackingGoods(this.group);
     this.view = this.before = null; // packingView of the last two ticks
     this.pushers = {}; // bay -> the person who pushes its cages or its lot
+    this.line = new PackingLine(w, this.group, this.goods); // packFlow "line"
+    this.lineState = null;
 
     // 1. Multi-packer stations (lazily populated; default 4: 2 E-com + 2 B2B)
     this.stationViews = []; // { index, type, bench, human, walker, cart, pos, heading }
@@ -111,14 +114,15 @@ export default class PackingStation {
       const st = simCore.packStations[i];
       const wantType = st.stationType === "ecom" ? "ecom" : "b2b";
       let view = this.stationViews[i];
-      if (!view || view.type !== wantType) {
+      const inLine = Boolean(this.lineState); // no place for finished cartons beside the bench
+      if (!view || view.type !== wantType || view.inLine !== inLine) {
         if (view) this.group.remove(view.group, view.walker);
-        const bench = makePackBench(wantType), human = createHumanPicker(i + 2), walker = new Group(), cart = makeCart();
+        const bench = makePackBench(wantType, { outPallet: !inLine }), human = createHumanPicker(i + 2), walker = new Group(), cart = makeCart();
         human.updatePose({ mode: "idle" });
         cart.visible = false;
         walker.add(cart, human.group);
         this.group.add(bench, walker);
-        view = { walker, cart, heading: Math.PI / 2, index: i, type: wantType, human, group: bench, pos: new Vector3(st.x, 0, st.z + 0.7) };
+        view = { walker, cart, inLine, heading: Math.PI / 2, index: i, type: wantType, human, group: bench, pos: new Vector3(st.x, 0, st.z + 0.7) };
         this.stationViews[i] = view;
       }
       view.walker.visible = view.group.visible = true;
@@ -147,6 +151,7 @@ export default class PackingStation {
     this.stagingCargoMesh.instanceMatrix.needsUpdate = true;
 
     this.view = this.before = null;
+    this.line.reset();
     this.goods.begin();
     this.goods.end();
     this.shuttle.group.visible = false;
@@ -188,6 +193,8 @@ export default class PackingStation {
 
   syncFromSim(simCore, simDt = 0, realDt = 0) {
     if (!simCore) return;
+    const state = this.lineState = this.line.state(simCore);
+    this.line.setOn(Boolean(state));
     this.ensureStations(simCore);
 
     // Goods and people move between the last two ticks.
@@ -201,9 +208,10 @@ export default class PackingStation {
 
     // 1. Pack stations and their packers. The packer of a station closed since may still be walking.
     goods.begin();
-    simCore.packStations.forEach((st, i) => {
-      if (this.stationViews[i]) this.syncPacker(simCore, st, this.stationViews[i], view.stations[i], f);
-      goods.station(st, view.stations[i], i, st.packer && this.stationViews[i]);
+    simCore.packStations.forEach((real, i) => {
+      const st = state ? state.packStations[i] : real;
+      if (this.stationViews[i]) this.syncPacker(simCore, st, this.stationViews[i], view.stations[i], state ? state.f : f);
+      goods.station(real, view.stations[i], i, real.packer && this.stationViews[i], !state);
     });
 
     // 2. Sync physical Receiving Staging pallets (visible while in QC or ready for FL put-away)
@@ -212,6 +220,16 @@ export default class PackingStation {
     if (stagingKey !== this.stagingKey) {
       this.stagingKey = stagingKey;
       this.syncStaging(visibleStaging);
+    }
+
+    // packFlow "line" draws its containers, people, jack and trucks itself.
+    if (state) {
+      this.line.sync(state, simDt, realDt);
+      goods.end();
+      for (const p of Object.values(this.pushers)) p.group.visible = false;
+      this.shuttle.group.visible = false;
+      for (const t of [this.truckA, this.truckB, this.truckC]) t.group.visible = false;
+      return;
     }
 
     // 3. Cages, pallets and the lot: in their bay, on the way, in the truck
@@ -241,10 +259,19 @@ export default class PackingStation {
     const cart = w.phase === "carry" || w.phase === "place" || w.phase === "back" && w.path.length > 1 || w.phase === "load" && w.path.length <= w.pathIdx;
     view.cart.visible = cart;
     this.goods.carried(goods, view.pos, view.heading, cart);
+    if (this.lineState && this.linePacker(w, st, view, f)) return;
     if (w.pathIdx < w.path.length && Math.abs(w.stride - w.prevStride) > 1e-4) view.human.updatePose({ mode: "walk", stride: mix(w.prevStride, w.stride, f) });
     else if (w.phase === "pack" && job) view.human.updatePose({ mode: "unload", unloadT: job.elapsed * 0.85 });
     else if (w.phase === "grab" || w.phase === "load" || w.phase === "place") view.human.updatePose({ mode: "unload", unloadT: w.timer * 0.9 });
     else view.human.updatePose({ mode: "idle" });
+  }
+
+  // Walking to the line or sliding a carton onto it (packFlow "line").
+  linePacker(w, st, view, f) {
+    if (w.phase !== "put") return false;
+    const walking = Math.abs(w.stride - w.prevStride) > 1e-4;
+    view.human.updatePose(walking ? { mode: "walk", stride: mix(w.prevStride, w.stride, f) } : { mode: "idle" });
+    return this.line.packerPut(st, view, this.lineState.line, f);
   }
 
   // Bay A cages and the Bay C lot are pushed by hand; who does it waits beside the door in between.
@@ -324,6 +351,20 @@ export default class PackingStation {
       });
     }
     return list;
+  }
+
+  // The dock workers of packFlow "line", to follow and to mark on the plan.
+  getDockAgents(simCore) {
+    const state = simCore && this.lineState;
+    if (!state) return [];
+    return state.line.workers.map((worker) => {
+      const v = this.line.workers.get(worker.id);
+      const work = dockWork(simCore, worker);
+      return v && {
+        id: worker.id, label: `상하차 ${worker.id}`, kind: "packer", dock: true, color: "#7c3aed", pos: v.pos, heading: v.heading,
+        active: work.active, visible: true, statusText: [work.state, work.detail].filter(Boolean).join(" · "), object: v.group,
+      };
+    }).filter(Boolean);
   }
 
   getDispatchAgent(simCore) {

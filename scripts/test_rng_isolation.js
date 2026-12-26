@@ -50,6 +50,7 @@ const SEED = Number(arg("seed", 9173));
 const MINUTES = Number(arg("minutes", 240));
 const VERBOSE = process.argv.includes("--verbose");
 const RNG_MODE = arg("rng", null); // omitted: the sim's default
+const FLOW = arg("flow", null); // packing flow (packFlow); omitted: the sim's default
 const STRATEGY = "CLASS-BASED";
 const BASE = { pickerCount: 6, packStationCount: 4, forkliftCount: 2 };
 
@@ -75,6 +76,8 @@ const CONSUMERS = [
   { name: "pick.time", text: /samplePickComponents/, perPicker: true },
   { name: "pack.time", text: /packTimeRework|packTimeSimple|\b40, 58, 82\b/ },
   { name: "outbound.wrap", fn: /sampleWrapTime/ },
+  { name: "yard.arrival", text: /"yard\.arrival"/ }, // flow "line": one draw per scheduled pickup or order
+  { name: "yard.arrival", fn: /planPickup/ },
   { name: "outbound.truckLate", text: /tr\.late\s*=/ },
 ];
 const PER_PICKER = new Set(CONSUMERS.filter((c) => c.perPicker).map((c) => c.name));
@@ -154,7 +157,7 @@ function run(label, { pickerCount, packStationCount, forkliftCount, realism = {}
   const sim = new WarehouseSim({
     ...layout, refs: data.refs, demand, waves, skus,
     pickerCount, packStationCount, forkliftCount,
-    realism: { enabled: true, seed: SEED, ...realism, ...(RNG_MODE ? { rngMode: RNG_MODE } : {}) },
+    realism: { enabled: true, seed: SEED, ...realism, ...(RNG_MODE ? { rngMode: RNG_MODE } : {}), ...(FLOW ? { packFlow: FLOW } : {}) },
   });
   // Pre-stage-2 sims assign a closure to sim.rng in reset(): wrap whatever is assigned. Since stage 2,
   // sim.rng is a prototype getter over the streams (its draws reach the tap), so it is left alone.

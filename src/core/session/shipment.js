@@ -2,16 +2,17 @@
 "use strict";
 // Where every pair of an order is, from the tote to the truck, and whether the counts agree. Read from the physical
 // lists (tote boxes, shelf, pack job, cartons, holds) joined to the WMS record by task number, never by SKU or time.
-const {CARRIER_BY_BAY} = require("../sim/subsystems/outbound");
+const {carrierAt} = require("../sim/subsystems/outbound");
 const channels = {ecom:"택배", b2b:"매장"};
 
 /** Every container and the cartons in it, each exactly once: {container, stage, place, truck}. truck: departed only. */
 function* containerPlaces(sim) {
   const {bayA, bayB, bayC, manifests} = sim.outbound;
   for (const s of sim.packStations) if (s.packer) {
-    yield {container:{id:s.id+" 선반", cartons:s.outgoing}, stage:"packed", place:"운반 대기"};
+    yield {container:{id:s.id+" 선반", cartons:s.outgoing}, stage:"packed", place:sim.line ? "컨베이어에 올리기 전" : "운반 대기"};
     yield {container:{id:s.id+" 카트", cartons:s.packer.load}, stage:"packed", place:"출고장으로 운반 중"};
   }
+  if (sim.line) yield* linePlaces(sim.line);
   yield {container:bayA.openCage, stage:"bay", place:"A 적재 중"};
   for (const c of bayA.readyCages) yield {container:c, stage:"bay", place:"A 상차 대기"};
   yield {container:bayB.openPallet, stage:"bay", place:"B 적재 중"};
@@ -21,6 +22,20 @@ function* containerPlaces(sim) {
   yield {container:bayC.lot, stage:"bay", place:"C 상차 대기"};
   for (const [bay,b] of [["A",bayA],["B",bayB],["C",bayC]]) for (const c of b.truck.load?.containers || []) yield {container:c, stage:"truck", place:bay+" 상차됨"};
   for (const m of manifests) for (const c of m.containers) yield {container:c, stage:"shipped", place:m.bay+" 출발", truck:m};
+}
+
+// Flow "line" (docs/sim/packing-line.md): on the take-away line, in the build area, on the move, in the lane of its door.
+// `place` starts with the letter of the door from the build area on, as in the bays of the other flows.
+const placeText = {open:"적재 중", full:"마감 대기", closing:"마감 중", film:"랩핑 중", ready:"이동 대기"};
+function* linePlaces({belt, places, lanes, jack, workers}) {
+  yield {container:{id:"배출 컨베이어", cartons:belt.items.map(o=>o.carton)}, stage:"packed", place:"컨베이어 이동 중"};
+  for (const w of workers) {
+    if (w.carton) yield {container:{id:w.id, cartons:[w.carton]}, stage:"packed", place:"적재 작업 중"};
+    if (w.rig && w.rig !== jack && w.rig.load) yield {container:w.rig.load, stage:"bay", place:"C 이송 중"};
+  }
+  if (jack.load) yield {container:jack.load, stage:"bay", place:"B 이송 중"};
+  for (const p of places) if (p.container) yield {container:p.container, stage:"bay", place:(p.kind === "PALLET" ? "B " : "C ")+placeText[p.phase]};
+  for (const bay of ["B","C"]) for (const s of lanes[bay]) if (s.container) yield {container:s.container, stage:"bay", place:bay+" 상차 대기"};
 }
 
 /** The cartons of an order: {...carton, container, stage, place, truck}, oldest first. */
@@ -63,13 +78,13 @@ function pairsOf(sim, id, cartons = cartonsOf(sim,id)) {
 
 /** Where the order goes. The dataset has no customer or address: a dock, a carrier and a truck trip is all there is. */
 function destinationOf(sim, so, cartons = cartonsOf(sim,so.id)) {
-  const bays = new Map(), planned = so.bay;
+  const bays = new Map(), planned = sim.line && so.bay === "A" ? "C" : so.bay;
   for (const c of cartons) if (c.stage !== "packed") {
     const bay = c.place[0], key = bay+(c.truck ? "#"+c.truck.trip : "");
-    if (!bays.has(key)) bays.set(key,{bay, carrier:CARRIER_BY_BAY[bay], trip:c.truck?.trip ?? null, truckId:c.truck?.truckId ?? null, departedAt:c.truck?.departedAt ?? null, cartons:0});
+    if (!bays.has(key)) bays.set(key,{bay, carrier:carrierAt(sim,bay), trip:c.truck?.trip ?? null, truckId:c.truck?.truckId ?? null, departedAt:c.truck?.departedAt ?? null, cartons:0});
     bays.get(key).cartons++;
   }
-  return {channel:channels[so.channel], planned, carrier:CARRIER_BY_BAY[planned], actual:[...bays.values()]};
+  return {channel:channels[so.channel], planned, carrier:carrierAt(sim,planned), actual:[...bays.values()]};
 }
 
 const stages = [["trolley","트롤리"],["shelf","포장장 선반"],["packing","포장 중"],["packed","포장됨"],["bay","출고장"],["truck","트럭"],["shipped","출발"],["hold","보류"]];

@@ -24,7 +24,7 @@ const CROSS_HALF = 1.3, CROSS_LOOK = 9, CROSS_WAIT = 20; // m, m, s: crossing th
 
 const REACH_Z = 0.8; // where a packer stands at a shelf or the outgoing cartons, south of the bench line
 // The packers' lane: behind whoever works at a bench. South of the second row (stations 5-8) the trucks drive, so it is a little closer there.
-const rowLane = (st) => st.z + (st.index < 4 ? 1.3 : 1.1);
+const rowLane = (st, line) => st.z + (st.index < 4 || line ? 1.3 : 1.1); // the flow "line" has one row
 const LANE_IN = -4.6, LANE_OUT = -3.7, BESIDE = 0.9; // m: the lane between the bays and the parked pallet jack (from the east wall), to them and back; the way back beside the way there
 const OFF_LINE = 0.2; // m: how far off its line somebody beside the containers may come towards them
 const BAY_WAIT = 2.6; // m from the container's line
@@ -32,9 +32,9 @@ const BENCH_X = -0.1, BENCH_Z = 0.7, INTAKE_X = [-1.4, -2.1, -0.7, 0.6], OUT_X =
 
 const TURN_RATE = 4; // rad/s: a person turns round in under a second, not between two ticks
 // Right round goes by the south: tables, shelves and containers are north of where a packer stands.
-function faceTo(w, heading, dt) {
+function faceTo(w, heading, dt, about = 2.6) {
   let d = Math.atan2(Math.sin(heading - w.heading), Math.cos(heading - w.heading));
-  if (Math.abs(d) > 2.6 && Math.sin(w.heading + d / 2) > 0) d -= Math.sign(d) * 2 * Math.PI;
+  if (Math.abs(d) > about && Math.sin(w.heading + d / 2) > 0) d -= Math.sign(d) * 2 * Math.PI;
   const most = TURN_RATE * dt;
   w.heading = Math.abs(d) <= most ? heading : w.heading + Math.sign(d) * most;
 }
@@ -49,6 +49,8 @@ function newPacker(table) {
     load: [], // cartons on the cart
     bay: null, // "A" | "B" | "C"
     stood: 0, blocker: null, walked: 0, trips: 0, carried: 0,
+    // flow "line" (line.js): time on foot, time and reason it waited for the line, how long it cannot get past somebody
+    walkSec: undefined, waitSec: undefined, waiting: undefined, pressed: undefined,
   };
 }
 
@@ -68,11 +70,12 @@ function newPair(p, box, no, now, table, column) {
 
 class PackerMethods {
   setupPackers() {
-    if (this.config.packFlow !== "handled") return;
+    if (this.config.packFlow !== "handled" && !this.line) return;
     this.traffic.packLine = [];
     for (const st of this.packStations) {
       st.packer = newPacker(st);
       st.outgoing = [];
+      if (this.line) { st.packer.walkSec = st.packer.waitSec = st.packer.pressed = 0; st.packer.waiting = null; }
     }
   }
 
@@ -236,6 +239,9 @@ class PackerMethods {
       if (w.phase === "idle" || w.phase === "pack") continue;
       list.push(simPeer(st.id, w.x, w.z, w.path, w.pathIdx, w.load.length ? 2 : 0, false, false, undefined, undefined));
     }
+    if (this.line) for (const w of this.line.workers) {
+      if (w.phase !== "idle") list.push(simPeer(w.id, w.x, w.z, w.path, w.pathIdx, w.rig ? 2 : 0, false, false, undefined, undefined));
+    }
     return list;
   }
 
@@ -325,7 +331,7 @@ class PackerMethods {
 
   // From where the packer stands beside a table to a point (dx from the table centre) beside another.
   tablePath(w, i, dx) {
-    const to = this.packStations[i], z = rowLane(to), goal = { x: to.x + dx, z: to.z + REACH_Z };
+    const to = this.packStations[i], z = rowLane(to, this.line), goal = { x: to.x + dx, z: to.z + REACH_Z };
     const rowChange = Math.abs(w.z - z) > 1.5;
     if (!rowChange) return Math.abs(goal.x - w.x) > 3 ? [{ x: w.x + Math.sign(goal.x - w.x) * 0.6, z }, { x: goal.x - Math.sign(goal.x - w.x) * 0.6, z }, goal] : [goal];
     return [{ x: to.x + GAP_X, z: w.z }, { x: to.x + GAP_X, z }, goal];
@@ -349,7 +355,8 @@ class PackerMethods {
     return this.forklifts.find((f) => {
       if (Math.abs(f.x - this.anchors.eastHighwayX) > 2 || Math.abs(f.z - z) > CROSS_LOOK || !f.path || f.pathIdx >= f.path.length) return false;
       const s = this.traffic.motion.state(f.id);
-      return Math.hypot(s.vx, s.vz) > 0.05 || this.packStations.some((o) => o.id === f.lastLimiter && Math.abs(o.packer.x - f.x) < CROSS_HALF);
+      return Math.hypot(s.vx, s.vz) > 0.05 || this.packStations.some((o) => o.id === f.lastLimiter && Math.abs(o.packer.x - f.x) < CROSS_HALF) ||
+        Boolean(this.line) && this.line.workers.some((o) => o.id === f.lastLimiter && Math.abs(o.x - f.x) < CROSS_HALF);
     });
   }
 
@@ -384,7 +391,7 @@ class PackerMethods {
     // Beside the containers of the bays it stays clear of them, cart and all: in front of them, and in the lane past them.
     if (w.phase === "carry" && last || w.phase === "back" && w.pathIdx === 0 && !last) to.z = Math.max(to.z, Math.min(w.z, goal.z - OFF_LINE));
     else if (Math.abs(goal.x - this.bounds.east - LANE_IN) < 0.01 || Math.abs(goal.x - this.bounds.east - LANE_OUT) < 0.01) to.x = Math.max(to.x, Math.min(w.x, this.bounds.east + LANE_IN - OFF_LINE));
-    if (bodyRackOverlap(to.x, to.z, racksForGrid(this.traffic)).pen <= 0) { w.x = to.x; w.z = to.z; }
+    if (bodyRackOverlap(to.x, to.z, racksForGrid(this.traffic)).pen <= 0 && !(this.line && bodyRackOverlap(to.x, to.z, this.traffic.fixtures, 0.1).pen > 0)) { w.x = to.x; w.z = to.z; }
     faceTo(w, -m.heading, dt);
     w.stride += m.travel;
     w.walked += m.travel;
@@ -457,11 +464,19 @@ class PackerMethods {
     this.send(w, source === st.index ? "load" : "collect", this.tablePath(w, source, OUT_X));
   }
 
-  stepPackers(dt, takeJob) {
+  // Everybody a person on foot looks out for.
+  packerPeers() {
     const T = this.traffic, people = [];
     for (const p of this.pickers) if (p.active) people.push(simPeer(p.id, p.x, p.z, p.path, undefined, undefined, undefined, undefined, undefined, undefined));
     for (const fl of this.forklifts) people.push(simPeer(fl.id, fl.x, fl.z, fl.path, fl.pathIdx, 2, false, false, undefined, undefined));
-    const peers = T.motion.snapshot([...people, ...this.walkingPackers()], true);
+    return T.motion.snapshot([...people, ...this.walkingPackers()], true);
+  }
+
+  // 2.7: after one tick (1 rad) of going the long way round, what is left is the short way (2 pi - 2.7 - 1 < 2.7).
+  facePacker(w, heading, dt) { faceTo(w, heading, dt, 2.7); }
+
+  stepPackers(dt, takeJob) {
+    const peers = this.packerPeers();
     for (const st of this.packStations) {
       const w = st.packer;
       w.prevX = w.x; w.prevZ = w.z; w.prevHeading = w.heading; w.prevStride = w.stride;

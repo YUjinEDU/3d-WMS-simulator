@@ -77,8 +77,8 @@ export function bindSession(panel,t) {
           <label>경로 선택<select data-policy><option value="shipped">기본 경로</option><option value="frozen-shortest">최단 후보 고정</option></select></label>
         </div>
         <h3>업무 규칙</h3>
-        <button type="button" data-field-mode>현장 동작 선택 · 자율 이동 + PDA + 상단 인출 + 포장 인계</button>
-        <label>포장 인계<select data-pack-flow><option value="handled">한 켤레씩 선반에 인계</option><option value="direct">일괄 인계</option></select></label>
+        <button type="button" data-field-mode>현장 동작 선택 · 자율 이동 + PDA + 상단 인출 + 배출 컨베이어</button>
+        <label>포장·출고 방식<select data-pack-flow><option value="line">배출 컨베이어·상하차</option><option value="handled">작업자가 출고장까지 운반</option><option value="direct">일괄 인계</option></select></label>
         <div data-rules>${Object.entries(rules).map(([k,r])=>'<label><b>'+r.name+'</b><select data-rule="'+k+'">'+
           Object.entries(r.options).map(([v,name])=>'<option value="'+v+'">'+name+'</option>').join("")+'</select><small>'+r.text+'</small></label>').join("")}</div>
         <button data-new class="accent">새 조건으로 초기화</button>
@@ -273,7 +273,7 @@ export function bindSession(panel,t) {
   q("[data-field-mode]").onclick=()=>{
     for(const [key,value] of Object.entries({moveRule:"autonomous",scanRule:"physical",liftRule:"two-stop"}))
       q('[data-rule="'+key+'"]').value=value;
-    q("[data-pack-flow]").value="handled";
+    q("[data-pack-flow]").value="line";
     note("현장 동작을 선택했습니다. 아래 새 조건으로 초기화를 누르면 적용됩니다.");
   };
   q("[data-new]").onclick = guard(() => load(normalize({...now(),seed:q("[data-seed]").valueAsNumber,

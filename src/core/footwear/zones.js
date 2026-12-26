@@ -13,6 +13,7 @@ import {
 
 const BOX_COLORS = [0xb88b58, 0xa77b4f, 0xc49a6c];
 const cardboard = sharedCardboard;
+const LINE_CLEAR_Z = 11.5; // packFlow "line": nothing stands north of this between the highway and the walkway (the way there ends at z 9.5)
 
 function place(parent, obj, x, y, z, ry = 0) {
   obj.position.set(x, y, z);
@@ -53,6 +54,13 @@ function stripeBox(target, x0, x1, z0, z1, thick = 0.09) {
   );
 }
 
+// Marks what `add` puts into `items`.
+function swapped(items, how, add) {
+  const from = items.length;
+  add();
+  for (let i = from; i < items.length; i++) items[i].swap = how;
+}
+
 function palletBayOutline(white, x, z, w = 1.4, d = 1.2) {
   white.push(
     { x, y: 0.005, z: z - d / 2, sx: w, sy: 0.004, sz: 0.05 },
@@ -83,7 +91,9 @@ function addGuardRail(rails, x0, z0, x1, z1) {
   void ry;
 }
 
-export function populateZones({ group, ceiling, colliders, bounds, B, io, zone, doorZs, off, colX, lines, white, green, sign, wallH }) {
+// inHall: what stands or is painted where packFlow "line" has its ways (building.js hides it in that flow), and what
+// takes its place then.
+export function populateZones({ group, ceiling, colliders, bounds, B, io, zone, doorZs, off, colX, lines, white, green, sign, wallH, swap, markItems }) {
   const wraps = [];
   const floorPads = [];
   const guardRails = [];
@@ -111,8 +121,8 @@ export function populateZones({ group, ceiling, colliders, bounds, B, io, zone, 
     // Live B2B packing stations occupy the north row of this bay (placed by PackingStation.js).
     colliders.push(aabb(packX0 + 0.5, packX1 - 2.4, packZ0 + 0.7, packZ0 + 2.0));
 
-    place(group, makeSupervisorStand(), packX0 + 0.7, 0, packZ1 - 0.8, Math.PI);
-    colliders.push(aabb(packX0 + 0.1, packX0 + 1.3, packZ1 - 1.2, packZ1 - 0.3));
+    swap.props.push(place(group, makeSupervisorStand(), packX0 + 0.7, 0, packZ1 - 0.8, Math.PI));
+    swap.colliders.push(aabb(packX0 + 0.1, packX0 + 1.3, packZ1 - 1.2, packZ1 - 0.3));
     sign(ceiling, "PACKING & CONSOLIDATION", {
       x: (packX0 + packX1) / 2, y: 4.8, z: packZ0 + 0.2, w: 4.4, h: 0.75, bg: "#0f5c6e", hangTo: wallH - 0.6,
     });
@@ -178,24 +188,24 @@ export function populateZones({ group, ceiling, colliders, bounds, B, io, zone, 
   const ovZ1 = io.z - 2.2;
   if (ovZ1 - ovZ0 >= 4.5 && eastBayX1 - eastBayX0 >= 4.5) {
     floorPads.push({
-      x: (eastBayX0 + eastBayX1) / 2, y: 0.0028, z: (ovZ0 + ovZ1) / 2,
+      swap: "gone", x: (eastBayX0 + eastBayX1) / 2, y: 0.0028, z: (ovZ0 + ovZ1) / 2,
       sx: eastBayX1 - eastBayX0, sy: 0.002, sz: ovZ1 - ovZ0,
       color: new Color(0xa1adb8),
     });
-    stripeBox(lines, eastBayX0, eastBayX1, ovZ0, ovZ1, 0.08);
+    swapped(lines, "gone", () => stripeBox(lines, eastBayX0, eastBayX1, ovZ0, ovZ1, 0.08));
     const laneCount = Math.max(1, Math.min(4, Math.floor((ovZ1 - ovZ0 - 1.2) / 3.4)));
     const cols = Math.min(4, Math.floor((eastBayX1 - eastBayX0 - 0.6) / 1.75));
     for (let l = 0; l < laneCount; l++) {
       const lz = ovZ0 + 1.8 + l * ((ovZ1 - ovZ0 - 3.6) / Math.max(1, laneCount - 1 || 1));
       for (let c = 0; c < cols; c++) {
         const px = eastBayX1 - 1.1 - c * 1.75;
-        palletBayOutline(white, px, lz);
+        palletBayOutline(swap.white, px, lz);
         // Marked but empty: goods here would be stock the simulation does not have.
       }
     }
-    place(group, makeSupervisorStand(), eastBayX0 + 0.6, 0, ovZ1 - 0.9, Math.PI / 2);
-    colliders.push(aabb(eastBayX0 + 0.1, eastBayX0 + 1.1, ovZ1 - 1.5, ovZ1 - 0.3));
-    place(group, makePalletJack(), eastBayX0 + 2.2, 0, ovZ1 - 1.0, 0);
+    swap.props.push(place(group, makeSupervisorStand(), eastBayX0 + 0.6, 0, ovZ1 - 0.9, Math.PI / 2));
+    swap.colliders.push(aabb(eastBayX0 + 0.1, eastBayX0 + 1.1, ovZ1 - 1.5, ovZ1 - 0.3));
+    swap.props.push(place(group, makePalletJack(), eastBayX0 + 2.2, 0, ovZ1 - 1.0, 0));
   }
 
   // ============================================================================
@@ -210,12 +220,16 @@ export function populateZones({ group, ceiling, colliders, bounds, B, io, zone, 
     // --- Zone 4: Empty Pallet & Carton-Material Storage ---
     const matZ0 = seZ0;
     const matZ1 = splitZ - 1.6;
-    floorPads.push({
-      x: (eastBayX0 + eastBayX1) / 2, y: 0.0028, z: (matZ0 + matZ1) / 2,
-      sx: eastBayX1 - eastBayX0, sy: 0.002, sz: matZ1 - matZ0,
+    const matPad = (z0) => ({
+      x: (eastBayX0 + eastBayX1) / 2, y: 0.0028, z: (z0 + matZ1) / 2,
+      sx: eastBayX1 - eastBayX0, sy: 0.002, sz: matZ1 - z0,
       color: new Color(0xb4aa9a),
     });
-    stripeBox(lines, eastBayX0, eastBayX1, matZ0, matZ1, 0.09);
+    // The north end of this storage lies on the way from the build area to the doors: it starts south of it in that flow.
+    const clearZ = Math.max(matZ0, LINE_CLEAR_Z);
+    floorPads.push({ ...matPad(matZ0), swap: "gone" }, { ...matPad(clearZ), swap: "instead" });
+    swapped(lines, "gone", () => stripeBox(lines, eastBayX0, eastBayX1, matZ0, matZ1, 0.09));
+    swapped(lines, "instead", () => stripeBox(lines, eastBayX0, eastBayX1, clearZ, matZ1, 0.09));
 
     const midMatZ = (matZ0 + matZ1) / 2;
     const matCols = Math.min(4, Math.floor((eastBayX1 - eastBayX0 - 0.6) / 1.75));
@@ -223,13 +237,15 @@ export function populateZones({ group, ceiling, colliders, bounds, B, io, zone, 
     const palRows = Math.max(1, Math.min(4, Math.floor((midMatZ - matZ0 - 0.8) / 2.2)));
     for (let r = 0; r < palRows; r++) {
       const pz = matZ0 + 1.3 + r * ((midMatZ - matZ0 - 2.4) / Math.max(1, palRows - 1 || 1));
+      const inWay = pz - 0.6 < LINE_CLEAR_Z;
       for (let c = 0; c < matCols; c++) {
         const px = eastBayX0 + 1.1 + c * 1.75;
-        palletBayOutline(white, px, pz);
+        palletBayOutline(inWay ? swap.white : white, px, pz);
         if ((r + c) % 5 === 4) continue;
         const h = 5 + ((r * 3 + c * 2) % 5);
-        place(group, makeEmptyPalletStack(h), px, 0, pz, Math.PI / 2);
-        colliders.push(aabb(px - 0.62, px + 0.62, pz - 0.55, pz + 0.55));
+        const stack = place(group, makeEmptyPalletStack(h), px, 0, pz, Math.PI / 2);
+        if (inWay) swap.props.push(stack);
+        (inWay ? swap.colliders : colliders).push(aabb(px - 0.62, px + 0.62, pz - 0.55, pz + 0.55));
       }
     }
     // Southern half: palletized flat-packed corrugated carton blanks
@@ -436,7 +452,9 @@ export function populateZones({ group, ceiling, colliders, bounds, B, io, zone, 
 
   // Emit batched zone floor pads, guard rails, and transparent pallet stretch wraps (3 draw calls total!)
   if (floorPads.length) {
-    group.add(instancedBoxes(new MeshLambertMaterial({ color: 0xffffff }), floorPads, { cast: false, receive: true }));
+    const pads = instancedBoxes(new MeshLambertMaterial({ color: 0xffffff }), floorPads, { cast: false, receive: true });
+    markItems(pads, floorPads);
+    group.add(pads);
   }
   if (guardRails.length) {
     group.add(instancedBoxes(sharedLambert(0xf2c200), guardRails));

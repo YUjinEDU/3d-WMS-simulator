@@ -18,7 +18,7 @@ export function orderTint(id) {
   return TINTS[h % TINTS.length];
 }
 
-class Pool {
+export class Pool {
   constructor(group, material, size, options) {
     Object.assign(this, { group, material, options, size, n: 0 });
     this.grow(size);
@@ -93,17 +93,24 @@ export default class PackingGoods {
     this.pools.flat.put(x + 0.25 * p.w * c, top + 0.002, z - 0.25 * p.w * s, 0.1, 0.004, 0.13, PAPER, ry);
   }
 
+  // The same with its size given, for what moves every frame: x, z of its middle, y0 of its floor.
+  box(x, y0, z, w, h, d, ry = 0) {
+    this.pools.cartons.put(x, y0 + h / 2, z, w - 0.008, h - 0.004, d - 0.008, KRAFT, ry);
+    this.pools.flat.put(x, y0 + h, z, w - 0.01, 0.003, 0.045, TAPE, ry);
+    this.pools.flat.put(x + 0.25 * w * Math.cos(ry), y0 + h + 0.002, z - 0.25 * w * Math.sin(ry), 0.1, 0.004, 0.13, PAPER, ry);
+  }
+
   pile(cartons, floor, at, y0, ry = 0) {
     for (const p of stack(cartons, ...floor)) this.carton(p, at, ry, y0);
   }
 
-  station(st, v, i, packer) {
+  station(st, v, i, packer, outPile = true) {
     for (const b of v.shelf.items) this.pair(b, b.x, b.y, b.z);
     const sign = this.signs[i] || (this.signs[i] = textSprite());
     if (!sign.sprite.parent) this.group.add(sign.sprite);
     sign.sprite.position.set(st.x + SHELF.x, SHELF.top + 0.35, st.z + SHELF.z);
     sign.set(v.shelf.over ? `선반 밖 +${v.shelf.over}켤레` : "");
-    this.pile(v.outgoing, FLOOR.PALLET, { x: st.x + OUT_SPOT.x, z: st.z + OUT_SPOT.z }, PALLET_TOP);
+    if (outPile) this.pile(v.outgoing, FLOOR.PALLET, { x: st.x + OUT_SPOT.x, z: st.z + OUT_SPOT.z }, PALLET_TOP);
     if (v.bench) this.bench(st, v.bench, packer);
   }
 

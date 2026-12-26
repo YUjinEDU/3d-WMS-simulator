@@ -17,6 +17,9 @@ const CAGE_ORDER = [1, 2, 3, 0]; // slot 0 is on the pedestrian lane: last
 const JACK_SPEED = 1.3, JACK_LIFT_SEC = 3; // m/s; s to go under a pallet and raise it (C)
 const CARRIER_BY_BAY = { A: "PARCEL-CARRIER-A", B: "STORE-CARRIER-B", C: "LTL-OVERFLOW-C" };
 
+// The carrier at a door. In the flow "line" the parcel carrier stands at door C, and there is no overflow lot.
+const carrierAt = (sim, bay) => CARRIER_BY_BAY[sim.line && bay === "C" ? "A" : bay];
+
 // Which end of the pallet jack leads: +1 the body, -1 the forks. Forks first into a pallet and into the trailer, body
 // first out again, so it reverses instead of turning round on the spot.
 function jackLead(sh) {
@@ -153,28 +156,31 @@ class OutboundMethods {
     tr.elapsed += dt;
     if (driveDock(this.traffic, tr, exitX, speed, dt)) {
       tr.state = "away";
-      // Everything on the load has left the building: it becomes this trip's shipped manifest.
-      const bay = tr === this.outbound.bayA.truck ? "A" : tr === this.outbound.bayB.truck ? "B" : "C";
-      if (tr.load) {
-        this.outbound.manifests.push({ truckId: tr.id, bay, trip: tr.load.trip, departedAt: this.simTime, containers: tr.load.containers });
-        // An order ships when its last carton has left the building and it is PACKED (all cartonised).
-        const leaving = new Set();
-        for (const c of tr.load.containers) {
-          for (const ctn of c.cartons) {
-            const open = this.orderCartonsOpen.get(ctn.orderId) - 1;
-            if (open > 0) this.orderCartonsOpen.set(ctn.orderId, open);
-            else this.orderCartonsOpen.delete(ctn.orderId);
-            leaving.add(ctn.orderId);
-          }
-        }
-        const shipNow = [...leaving].filter((oid) => !this.orderCartonsOpen.has(oid) &&
-          this.wms.salesOrders.get(oid)?.status === SO_STATUS.PACKED);
-        if (shipNow.length) this.wms.cmdShipFulfill(this.shipper, { orderIds: shipNow, carrier: CARRIER_BY_BAY[bay], simTime: this.simTime });
-        tr.load = null;
-      }
-      this.outbound.trucksDeparted++;
-      if (!tr.late) this.outbound.onTimeDepartures++;
+      this.shipLoad(tr, tr === this.outbound.bayA.truck ? "A" : tr === this.outbound.bayB.truck ? "B" : "C");
     }
+  }
+
+  // Everything on the load has left the building: it becomes this trip's shipped manifest.
+  shipLoad(tr, bay) {
+    if (tr.load) {
+      this.outbound.manifests.push({ truckId: tr.id, bay, trip: tr.load.trip, departedAt: this.simTime, containers: tr.load.containers });
+      // An order ships when its last carton has left the building and it is PACKED (all cartonised).
+      const leaving = new Set();
+      for (const c of tr.load.containers) {
+        for (const ctn of c.cartons) {
+          const open = this.orderCartonsOpen.get(ctn.orderId) - 1;
+          if (open > 0) this.orderCartonsOpen.set(ctn.orderId, open);
+          else this.orderCartonsOpen.delete(ctn.orderId);
+          leaving.add(ctn.orderId);
+        }
+      }
+      const shipNow = [...leaving].filter((oid) => !this.orderCartonsOpen.has(oid) &&
+        this.wms.salesOrders.get(oid)?.status === SO_STATUS.PACKED);
+      if (shipNow.length) this.wms.cmdShipFulfill(this.shipper, { orderIds: shipNow, carrier: carrierAt(this, bay), simTime: this.simTime });
+      tr.load = null;
+    }
+    this.outbound.trucksDeparted++;
+    if (!tr.late) this.outbound.onTimeDepartures++;
   }
 
   // Handled flow, Bay B: a full pallet (or a part-full one at the cut-off) is closed and gets its film where it stands;
@@ -262,6 +268,7 @@ class OutboundMethods {
   jackLoadSec() { return this.config.trailerLoadTime / TRAILER_PALLET_SLOTS; }
 
   stepOutbound(dt) {
+    if (this.line) { this.stepDock(dt); this.stepYardTrucks(); return; }
     const ob = this.outbound, handled = this.traffic.packLine !== undefined;
     const dockX = this.bounds.east + 3.2;
 
@@ -419,4 +426,4 @@ class OutboundMethods {
   }
 }
 
-module.exports = { OutboundMethods, CARRIER_BY_BAY, jackLead };
+module.exports = { OutboundMethods, CARRIER_BY_BAY, carrierAt, jackLead, CARTONS_PER_PALLET };

@@ -13,6 +13,7 @@ import { RACK_DEPTH } from "./layout";
 import {
   concreteTexture, concreteRoughnessTexture, wallPanelTexture, dockDoorTexture, hazardTexture, signTexture,
 } from "./textures";
+import { doorSignMaps } from "./assets/line";
 import {
   makeTrolley, makePackingTable, makeFireStation, makeBollard, makeBin,
 } from "./props";
@@ -56,8 +57,8 @@ function sign(parent, text, { x, y, z, ry = 0, w = 1.4, h = 0.5, bg, fg, hangTo 
 }
 
 // Batch opaque primitive props after placement. Keep the switchable roof,
-// transparent surfaces and existing instances separate.
-function batchProps(group, ceiling) {
+// transparent surfaces and existing instances separate. mark: told where a mesh with userData.swap went.
+function batchProps(group, ceiling, mark) {
   group.updateMatrixWorld(true);
   const batches = new Map();
   group.children.filter(child => child !== ceiling).forEach(child => child.traverse(mesh => {
@@ -86,6 +87,8 @@ function batchProps(group, ceiling) {
         matrix.multiply(new Matrix4().makeScale(width, height, depth));
       }
       batch.setMatrixAt(i, matrix);
+      if (mesh.userData.swap) mark(batch, i, matrix);
+      mesh.userData.batched = true;
       mesh.parent.remove(mesh);
     });
     group.add(batch);
@@ -153,30 +156,23 @@ export function buildBuilding({ bounds, bays, io, aisleSigns, cad }) {
     if (zStart - zCursor > 0.1) {
       const span = zStart - zCursor;
       const mz = (zCursor + zStart) / 2;
-      eastPanels.push({ x: B.east + 0.06, y: H / 2, z: mz, sx: 0.14, sy: H, sz: span });
+      eastPanels.push({ x: B.east + 0.015, y: H / 2, z: mz, sx: 0.05, sy: H, sz: span });
       eastPlinths.push({ x: B.east - 0.02, y: 0.5, z: mz, sx: 0.04, sy: 1.0, sz: span });
     }
     // Header panel above the open dock doorway
-    eastPanels.push({ x: B.east + 0.06, y: (doorTop + H) / 2, z: dz, sx: 0.14, sy: H - doorTop, sz: doorHalfW * 2 });
+    eastPanels.push({ x: B.east + 0.015, y: (doorTop + H) / 2, z: dz, sx: 0.05, sy: H - doorTop, sz: doorHalfW * 2 });
     zCursor = dz + doorHalfW;
   }
   if (B.south - zCursor > 0.1) {
     const span = B.south - zCursor;
     const mz = (zCursor + B.south) / 2;
-    eastPanels.push({ x: B.east + 0.06, y: H / 2, z: mz, sx: 0.14, sy: H, sz: span });
+    eastPanels.push({ x: B.east + 0.015, y: H / 2, z: mz, sx: 0.05, sy: H, sz: span });
     eastPlinths.push({ x: B.east - 0.02, y: 0.5, z: mz, sx: 0.04, sy: 1.0, sz: span });
   }
   group.add(instancedBoxes(lambert(0xd6dadf), eastPanels, { cast: false, receive: true }));
   group.add(instancedBoxes(lambert(0x8e9296), eastPlinths, { cast: false, receive: true }));
 
-  // Exterior concrete truck loading apron east of the dock wall (y = -1.22 matches trailer tires under dock floor y = 0)
-  const apronW = 28;
-  const apronGeo = new PlaneGeometry(apronW, BD);
-  apronGeo.rotateX(-Math.PI / 2);
-  const apron = new Mesh(apronGeo, lambert(0xbec4ca));
-  apron.position.set(B.east + apronW / 2, -1.22, cz);
-  apron.receiveShadow = true;
-  group.add(apron);
+  // The ground outside (yard, road, landscape) and the building seen from there are exterior.js.
   colliders.push(aabb(B.west - 1, B.west + 0.4, B.north - 1, B.south + 1), aabb(B.east - 0.4, B.east + 1, B.north - 1, B.south + 1),
     aabb(B.west - 1, B.east + 1, B.north - 1, B.north + 0.4), aabb(B.west - 1, B.east + 1, B.south - 0.4, B.south + 1));
 
@@ -232,6 +228,16 @@ export function buildBuilding({ bounds, bays, io, aisleSigns, cad }) {
 
   // ---------- floor markings ----------
   const lines = [], white = [], green = [];
+  // What is not in packFlow "line" (gone), and what is only there (instead). Both stay in the same instanced batches as
+  // everything else, so that the other flows cost no draw call more; setFlow shrinks the instances that are out.
+  const swap = { props: [], colliders: [], white: [], instances: [] };
+  const mark = (mesh, i, matrix, instead = false) => swap.instances.push({ mesh, i, matrix: matrix.clone(), instead });
+  const markItems = (mesh, items) => items.forEach((it, i) => {
+    if (!it.swap) return;
+    const matrix = new Matrix4();
+    mesh.getMatrixAt(i, matrix);
+    mark(mesh, i, matrix, it.swap === "instead");
+  });
   // yellow line along every rack face (keep-clear edge of the picking aisle)
   const rowsByZ = {};
   bays.filter((b) => b.minLevel === 1).forEach((b) => {
@@ -265,6 +271,7 @@ export function buildBuilding({ bounds, bays, io, aisleSigns, cad }) {
   // ---------- shipping bays A/B/C on the east wall + staging lanes ----------
 
   const doorMat = lambert(0xffffff, { map: dockDoorTexture() });
+  const baySigns = [];
   doorZs.forEach((dz, k) => {
     const letter = "ABC"[k];
     const door = new Mesh(new PlaneGeometry(3.2, 3.4), doorMat);
@@ -274,20 +281,18 @@ export function buildBuilding({ bounds, bays, io, aisleSigns, cad }) {
       { x: B.east - 0.1, y: 2.0, z: dz - 1.75, sx: 0.12, sy: 3.9, sz: 0.25 },
       { x: B.east - 0.1, y: 2.0, z: dz + 1.75, sx: 0.12, sy: 3.9, sz: 0.25 },
       { x: B.east - 0.1, y: 3.85, z: dz, sx: 0.12, sy: 0.3, sz: 3.7 },
-      { x: B.east - 0.25, y: 0.45, z: dz - 1.2, sx: 0.25, sy: 0.35, sz: 0.25 }, // dock bumpers
-      { x: B.east - 0.25, y: 0.45, z: dz + 1.2, sx: 0.25, sy: 0.35, sz: 0.25 },
     ]));
     group.add(instancedBoxes(lambert(0x8d949a), [{ x: B.east - 1.3, y: 0.012, z: dz, sx: 2.2, sy: 0.02, sz: 2.4 }], { cast: false })); // leveller
     group.add(instancedBoxes(hz, [
       { x: B.east - 1.3, y: 0.006, z: dz - 1.35, sx: 2.4, sy: 0.004, sz: 0.2 },
       { x: B.east - 1.3, y: 0.006, z: dz + 1.35, sx: 2.4, sy: 0.004, sz: 0.2 },
     ], { cast: false }));
-    sign(group, `SHIPPING BAY ${letter}`, { x: B.east - 0.12, y: 4.6, z: dz, ry: -Math.PI / 2, w: 3.0, h: 0.6, bg: "#0d3b66" });
+    baySigns.push(sign(group, `SHIPPING BAY ${letter}`, { x: B.east - 0.12, y: 4.6, z: dz, ry: -Math.PI / 2, w: 3.0, h: 0.6, bg: "#0d3b66" }));
     [-2.1, 2.1].forEach((o) => place(group, makeBollard(), B.east - 0.6, 0, dz + o));
     // staging: 2 lanes x 4 pallet positions per bay, outlined in white
     for (let lane = 0; lane < 2; lane++) for (let j = 0; j < 4; j++) {
       const px = B.east - 4.0 - j * 1.7, pz = dz + (lane - 0.5) * 1.6;
-      white.push({ x: px, y: 0.005, z: pz - 0.6, sx: 1.4, sy: 0.004, sz: 0.05 }, { x: px, y: 0.005, z: pz + 0.6, sx: 1.4, sy: 0.004, sz: 0.05 },
+      (k ? swap.white : white).push({ x: px, y: 0.005, z: pz - 0.6, sx: 1.4, sy: 0.004, sz: 0.05 }, { x: px, y: 0.005, z: pz + 0.6, sx: 1.4, sy: 0.004, sz: 0.05 },
         { x: px - 0.7, y: 0.005, z: pz, sx: 0.05, sy: 0.004, sz: 1.2 }, { x: px + 0.7, y: 0.005, z: pz, sx: 0.05, sy: 0.004, sz: 1.2 });
       // Empty: the pallets here are the simulation's own (PackingGoods.js).
     }
@@ -375,11 +380,16 @@ export function buildBuilding({ bounds, bays, io, aisleSigns, cad }) {
   for (let x = bounds.maxX + 1; x < colX - 1; x += 0.55)
     white.push({ x, y: 0.01, z: endZ, sx: 0.28, sy: 0.004, sz: 1.45 });
 
-  populateZones({ group, ceiling, colliders, bounds, B, io, zone, doorZs, off, colX, lines, white, green, sign, wallH: H });
+  populateZones({ group, ceiling, colliders, bounds, B, io, zone, doorZs, off, colX, lines, white, green, sign, wallH: H, swap, markItems });
+  white.push(...swap.white.map((it) => ({ ...it, swap: "gone" })));
 
-  group.add(instancedBoxes(lambert(0xf2c200), lines, { cast: false }));
-  group.add(instancedBoxes(lambert(0xf4f4f4), white, { cast: false }));
+  for (const [material, items] of [[lambert(0xf2c200), lines], [lambert(0xf4f4f4), white]]) {
+    const mesh = instancedBoxes(material, items, { cast: false });
+    markItems(mesh, items);
+    group.add(mesh);
+  }
   group.add(instancedBoxes(lambert(0x2e8b57), green, { cast: false }));
+  colliders.push(...swap.colliders);
 
   // ---------- aisle signs hanging at both ends of each picking aisle ----------
   aisleSigns.forEach((s) =>
@@ -408,10 +418,49 @@ export function buildBuilding({ bounds, bays, io, aisleSigns, cad }) {
   ctx.shadowColor = "#101e2aa0";
   ctx.fillStyle = "#101e2a55";
   for (const b of bays) ctx.fillRect(b.x0, b.z - 0.76, b.x1 - b.x0, 1.52);
-  for (const c of colliders) ctx.fillRect(c.minX, c.minZ, c.maxX - c.minX, c.maxZ - c.minZ);
-  const shade = new Mesh(floorGeo, new MeshBasicMaterial({ map: new CanvasTexture(mask), transparent: true, depthWrite: false }));
+  const under = document.createElement("canvas"); // without the contact shades, to redraw them for another flow
+  under.width = mask.width; under.height = mask.height;
+  under.getContext("2d").drawImage(mask, 0, 0);
+  const contacts = (boxes) => { for (const c of boxes) ctx.fillRect(c.minX, c.minZ, c.maxX - c.minX, c.maxZ - c.minZ); };
+  contacts(colliders);
+  const shadeMap = new CanvasTexture(mask);
+  const shade = new Mesh(floorGeo, new MeshBasicMaterial({ map: shadeMap, transparent: true, depthWrite: false }));
   shade.position.set(cx, 0.002, cz);
   group.add(shade);
-  batchProps(group, ceiling);
-  return { group, ceiling, colliders, bounds: B, zone, doorZs, office: off, officeView };
+  const swapMeshes = [];
+  swap.props.forEach((prop) => prop.traverse((o) => { if (o.isMesh) { o.userData.swap = true; swapMeshes.push(o); } }));
+  batchProps(group, ceiling, mark);
+  const alone = swapMeshes.filter((o) => !o.userData.batched); // of a kind no batch was made of
+
+  // packFlow "line" (PackingLine.js): the props that stand on its ways go, and the dock signs name what each door does.
+  let flow = "";
+  const signMaps = baySigns.map((m) => m.material.map);
+  const gone = swap.colliders.map((c) => ({ ...c }));
+  const none = new Matrix4().makeScale(0, 0, 0);
+  const showSwap = (line) => {
+    for (const s of swap.instances) {
+      s.mesh.setMatrixAt(s.i, s.instead === line ? s.matrix : none);
+      s.mesh.instanceMatrix.needsUpdate = true;
+    }
+    for (const o of alone) o.visible = !line;
+  };
+  showSwap(false);
+  const setFlow = (next) => {
+    if (next === flow) return;
+    flow = next;
+    const line = flow === "line";
+    showSwap(line);
+    baySigns.forEach((m, i) => { m.material.map = line ? doorSignMaps()[i] : signMaps[i]; });
+    // Walk mode keeps the same boxes: the ones that are gone are moved out of the world.
+    swap.colliders.forEach((c, i) => Object.assign(c, line ? { minX: 1e9, maxX: 1e9, minZ: 1e9, maxZ: 1e9 } : gone[i]));
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.shadowColor = "transparent";
+    ctx.clearRect(0, 0, mask.width, mask.height);
+    ctx.drawImage(under, 0, 0);
+    ctx.restore();
+    contacts(colliders.filter((c) => c.minX < 1e8));
+    shadeMap.needsUpdate = true;
+  };
+  return { group, ceiling, colliders, bounds: B, zone, doorZs, office: off, officeView, setFlow };
 }

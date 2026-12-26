@@ -14,11 +14,13 @@ const EYE = 1.65;
 const RADIUS = 0.3;
 
 export default class NavigationControls {
-  constructor(camera, dom, { colliders = [], racks = [], bounds, onModeChange = () => {}, onFollowChange = () => {} } = {}) {
+  constructor(camera, dom, { colliders = [], racks = [], bounds, reach = bounds, onModeChange = () => {}, onFollowChange = () => {} } = {}) {
     this.camera = camera; // perspective camera (orbit / walk / shoulder / behind)
     this.dom = dom;
     this.colliders = colliders;
-    this.bounds = bounds;
+    this.bounds = bounds; // the hall: walk and plan view stay in it
+    this.reach = reach; // what the orbit view may look at: the hall and the ground round it
+    this.indoors = false; // camera and target were both in the hall at the last orbit update
     this.onModeChange = onModeChange;
     this.onFollowChange = onFollowChange;
     this.mode = "orbit";
@@ -395,6 +397,11 @@ export default class NavigationControls {
     this.dirty = true;
   }
 
+  inHall(v) {
+    const b = this.bounds;
+    return v.x >= b.west && v.x <= b.east && v.z >= b.north && v.z <= b.south;
+  }
+
   update(dt) {
     const { f, r, u, fast } = this.axis();
 
@@ -427,16 +434,19 @@ export default class NavigationControls {
         this.dirty = true;
       }
       if (this.bounds && !this.followAgent) {
-        const b = this.bounds, t = this.orbit.target, p = this.camera.position;
+        const b = this.bounds, w = this.reach, t = this.orbit.target, p = this.camera.position;
         const before = t.clone();
-        t.x = Math.max(b.west + 1, Math.min(b.east - 1, t.x));
-        t.z = Math.max(b.north + 1, Math.min(b.south - 1, t.z));
-        t.y = Math.max(0, Math.min(8, t.y));
+        t.x = Math.max(w.west + 1, Math.min(w.east - 1, t.x));
+        t.z = Math.max(w.north + 1, Math.min(w.south - 1, t.z));
+        const inside = this.inHall(t);
+        t.y = Math.max(inside ? 0 : -1.2, Math.min(8, t.y)); // the yard lies below the hall floor
         p.add(t.clone().sub(before));
-        if (p.y < 10) {
+        // A low camera looking about indoors does not leave through a wall; one outdoors is not pulled in.
+        if (p.y < 10 && inside && this.indoors) {
           p.x = Math.max(b.west + 0.5, Math.min(b.east - 0.5, p.x));
           p.z = Math.max(b.north + 0.5, Math.min(b.south - 0.5, p.z));
         }
+        this.indoors = inside && this.inHall(p);
       }
       this.orbit.update();
       return;

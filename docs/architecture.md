@@ -16,7 +16,7 @@ target layout. Keep this file current when modules move.
  ┌───────────────────┼──────────────────────────────────────────────────────────┐
  │ SIM (pure JS, no three.js, deterministic, runs headless and in the browser)  │
  │   src/core/sim/WarehouseSim.js   physical layer: agents, TRUE stock, time    │
- │   src/core/sim/subsystems/       WarehouseSim methods by subsystem (10)      │
+ │   src/core/sim/subsystems/       WarehouseSim methods by subsystem (13)      │
  │   src/core/sim/movement/         two-body picker+trolley, forklifts, opt-in  │
  │                                  autonomous passing                          │
  │   src/core/sim/planning/         dispatch routing, observations, predictors, │
@@ -61,7 +61,7 @@ from the same `WarehouseSim` instance as headless runs.
 | Entry / UI | `src/app.js`, `src/core/Manager.js`, `src/static/` | Manager is upstream code, extended for the footwear depots |
 | Legacy upstream depot | `src/core/Simulator.js`, `src/core/DataController.js`, `src/maps/`, `src/util/` | Generic A-J grid depots (DEPO-1 e2e). `FootwearSimulator` extends `Simulator` |
 | Sim core | `src/core/sim/*` | `WarehouseSim`, `InformationLayer`, `MessageBus`, `unitLedger`, `rngStreams`, `constants`, `parameters`, `pda`, `pdaGeometry`, `rackLift`, `shelfLayout`, `layoutData` |
-| Sim subsystems | `src/core/sim/subsystems/*` | 10 `WarehouseSim` subsystem modules + `shared.js` (see below) |
+| Sim subsystems | `src/core/sim/subsystems/*` | 13 `WarehouseSim` subsystem modules + `shared.js` (see below) |
 | Movement | `src/core/sim/movement/*` | Picker and trolley as one rig (`cart`), walking and making room (`routeStep`, `aside`, `gaps`, `following`), what is solid (`rackClearance`), trucks (`forkliftTraffic`, `vehicles`) and opt-in autonomous movement (`autonomy`, `space`, `styles`) |
 | Planning & rules | `src/core/sim/planning/*` | Route candidates (`propagate`), observation seam (`observe`), wait predictors (`predictors`), study arms (`dispatchPolicies`, `studyArms`), swappable operational rules (`workRules`, `faceSelection`) |
 | WMS seam | `src/core/sim/wms/*` | `WmsAdapter` contract; `LocalWms` (in-memory Sentry rules); `SentryWms` (HTTP, deferred) |
@@ -94,6 +94,9 @@ requires `WarehouseSim.js`; a constant used by more than one file lives in `subs
 | `subsystems/packing.js` | 246 | pack station types, consolidation hand-back, packing queue, `stepPacking` |
 | `subsystems/packers.js` | 514 | handled packing flow (`packFlow: handled`): reserved tables, pair-by-pair shelf unload, step packing, carton carting to bays |
 | `subsystems/outbound.js` | 410 | `sampleWrapTime`, containers and cartons, sortation, Bay C overflow, trucks, manifests, `stepOutbound` |
+| `subsystems/line.js` | 223 | flow `line` (`packFlow`, browser default): `setupLine`, `stepBelt`, `stepLinePackers`, right of way behind the benches, `putOnLine`, `lineKpis` |
+| `subsystems/dockWork.js` | 556 | flow `line`: build area, lanes, dock workers and the jobs they choose, cage and pallet jack as rigs |
+| `subsystems/yardTrucks.js` | 166 | flow `line`: trucks that drive over the yard (`yard/site.js`), timetable, one manoeuvre at a time |
 | `subsystems/disruptions.js` | 311 | scheduled/reversible operational disruptions (aisle closure, picker exit, forklift fault, pack halt, stock drift, order surge, WMS outage/lag) |
 | `subsystems/kpis.js` | 154 | `getKpis` |
 | `subsystems/shared.js` | 20 | `WALK_SPEED`, `BREAK_SECONDS`, `attachMethods` |
