@@ -1,0 +1,76 @@
+"use strict";
+// The Korean table for lab/lib/crewWords.js: the same keys as its EN table (scripts/test_ask_page.js checks), so that
+// render(decision, ctx, "ko") words the people answer in Korean. Not loaded by the page: the engine words the answer.
+// Patch for lab/: move this file to lab/lib/crewWords.ko.js and register it there (LANGS.ko = require("./crewWords.ko")).
+const clock = (min) => { const m = ((Math.round(min) % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; };
+const where = (hi) => (hi < 8 ? "지정한 범위의" : "이 모델로 시뮬레이션할 수 있는");
+const crew = {
+  clock,
+  duration: (min) => { const m = Math.round(min); return m < 60 ? `${m}분` : `${Math.floor(m / 60)}시간 ${String(m % 60).padStart(2, "0")}분`; },
+  when: (t, k) => (k ? `${t}에` : `${t} 뒤에`),
+  by: (t, k) => (k ? `${t}까지` : `${t} 안에`),
+  minutes: (min) => (min === Infinity ? "실행 시간 전체보다 많이" : `${Math.round(min)}분`),
+  pickers: (n) => `피커 ${n}명`,
+  packers: (n) => `포장 인원 ${n}명`,
+  ordinal: (n) => `${n}번째`,
+  range: (a, b, n) => ` (${n}번 시도에서 ${a}~${b})`,
+
+  atMost: (w, n, t, range, k) => `${w.pickers(n)}이 이 모델로 시뮬레이션할 수 있는 최대인데, 사람이 더 있으면 여전히 빨라집니다: ${n}명이면 마지막 주문은 ${w.when(t, k)} 포장됩니다${range}.`,
+  longDay: (t) => `피킹에 ${t}이 걸려 하루 근무보다 깁니다: 두 교대로 나누거나, 주문을 여러 날로 나누세요.`,
+  untrusted: (w, pct) => `이 답은 믿을 수 없어서 시간을 주지 않습니다: 몇몇 시도에서 피킹의 ${pct}%가 재고를 찾지 못했고, 그러면 모든 완료가 너무 이르게 나옵니다. 보통 파일의 몇몇 SKU가 이 창고에 피킹 위치가 없어서입니다. check_orders가 그 목록을 보여 줍니다.`,
+  enough: (w, n, t, range, k) => `${w.pickers(n)}이면 충분합니다: 마지막 주문은 ${w.when(t, k)} 포장됩니다${range}.`,
+  meets: (w, n, latest, earliest, deadline, k) => `${w.pickers(n)}을 계획하세요: 모든 시도에서 마지막 주문이 ${w.by(latest, k)} 포장되므로${earliest ? `(가장 좋은 시도에서는 ${earliest})` : ""} 마감(${deadline})을 지킵니다.`,
+  fewerMiss: (w, n, t, k) => `${w.pickers(n)}이면 ${w.when(t, k)} 끝나서 늦습니다.`,
+  fewerMissSome: (w, n, late, of) => `${w.pickers(n)}이면 ${of}번 중 ${late}번 늦습니다.`,
+  oneMoreLittle: (w, n, saved, little) => `${w.ordinal(n)} 피커를 더 두어도 ${saved} 앞당겨질 뿐이라 효과가 작습니다(${little} 미만).`,
+  impossible: (w, deadline, last, k) => `어떤 인원으로도 모든 주문을 ${w.by(deadline, k)} 포장할 수 없습니다: 마지막 주문이 ${w.when(last, k)}야 들어옵니다.`,
+  noneMeets: (w, hi, deadline, top, k) => `${w.pickers(hi)}까지 어떤 인원으로도 모든 주문을 ${w.by(deadline, k)} 포장하지 못합니다: ${w.pickers(hi)}도 ${w.when(top, k)} 끝납니다.`,
+  earliest: (w, n, t, range, k) => `가장 좋은 계획은 ${w.pickers(n)}이고, ${w.when(t, k)} 끝납니다${range}. 그보다 사람을 늘려도 줄어드는 시간이 작습니다.`,
+  unfinished: (w, hi, hours) => `${w.pickers(hi)}으로도 시뮬레이션 ${hours}시간 안에 모든 주문을 포장하지 못합니다. 파일을 나누거나 check_orders로 확인하세요.`,
+  nothing: () => "쓸 수 있는 결과를 준 인원이 없습니다. 아래의 잘못된 실행을 보세요.",
+
+  arrivals: (w, last, after, top, k) => `완료는 주문 자체가 정합니다: 마지막 주문이 ${w.when(last, k)} 들어오고 약 ${after} 뒤에 포장됩니다. ${w.pickers(top)}도 더 일찍 끝나지 않습니다. 그때는 앞선 주문이 모두 이미 피킹되고 있기 때문입니다.`,
+  packing: (w, picked, packed, n, more, k) => `포장이 병목이라 피커를 늘리는 것은 답이 아닙니다: 피킹은 ${w.when(picked, k)} 끝나지만, ${w.packers(n)}으로는 마지막 주문이 ${w.when(packed, k)}야 포장됩니다. 포장 인원이 한 명 더 있으면 ${w.when(more, k)} 포장됩니다.`,
+  packingTail: (w, picked, packed, n, k) => `피킹이 끝난 뒤에도 포장이 이어지지만(피킹은 ${w.when(picked, k)}, 포장은 ${w.packers(n)}으로 ${w.when(packed, k)} 끝남), 포장 인원 한 명을 더 두어도 피커 한 명을 더 두는 것보다 낫지 않습니다.`,
+  packingUntested: (w, picked, packed, n, k) => `피킹이 끝난 뒤에도 포장이 이어집니다(피킹은 ${w.when(picked, k)}, 포장은 ${w.packers(n)}으로 ${w.when(packed, k)} 끝남). 이 모델의 포장 인원은 최대 8명입니다.`,
+  mostPickers: (w, hi) => `피커가 더 있으면 여전히 빨라집니다: ${w.pickers(hi)}이 ${where(hi)} 최대입니다.`,
+  lastHelped: (w, n, saved) => `${w.ordinal(n)} 피커도 완료를 ${saved} 앞당깁니다.`,
+  noRoom: (w, n, range) => `${w.pickers(n)}이 ${range ? "지정한 범위의" : "이 모델로 시뮬레이션할 수 있는"} 최대라서, 더 큰 인원으로 여유를 둘 수 없습니다.`,
+  nextHelps: (w, n, saved) => `여유를 두고 싶다면, ${w.ordinal(n)} 피커가 완료를 ${saved} 더 앞당깁니다.`,
+  beyondPacking: (w, n, picked, packed, k) => `그 이상은 포장이 이득을 삼킵니다: ${w.pickers(n)}이면 피킹은 ${w.when(picked, k)} 끝나지만, 마지막 주문은 여전히 ${w.when(packed, k)} 포장됩니다. 피커가 아니라 포장 인원을 늘려야 앞당겨집니다.`,
+  beyondAisles: (w, from, to) => `그 이상은 피커들이 통로에서 서로를 기다립니다: 일하는 시간의 ${from}%, 한 명 더 있으면 ${to}%입니다.`,
+  beyondWork: (w, n, pct) => `그 이상은 한 명을 더 두어도 할 일이 적습니다: ${w.pickers(n)}일 때 가장 한가한 사람은 평균의 ${pct}%만 피킹합니다. 주문을 한꺼번에 더 많은 피킹 이동으로 나눌 수 없기 때문입니다.`,
+  narrow: (pct) => `${pct === null ? "이것은" : `여기서 피커는 일하는 시간의 ${pct}%를 통로에서 기다리는데, 이것은`} 아무도 지나칠 수 없는 좁은 통로의 가장 나쁜 경우입니다: 지나칠 수 있을 만큼 넓은 통로에서는 서로 덜 막으므로, 피커를 늘리는 가치가 보이는 것보다 큽니다.`,
+  beyondUnclear: () => "그 이상은 한 명을 더 두어도 줄어드는 시간이 작고, 뚜렷한 원인 하나가 보이지 않습니다: 포장, 통로 대기, 일의 몫이 거의 그대로입니다.",
+  noneMeetsAll: (w, hi, deadline, k) => `${w.pickers(hi)}까지 어떤 인원도 모든 시도에서 모든 주문을 ${w.by(deadline, k)} 포장하지 못합니다.`,
+  dateOnly: (col) => `"${col}" 열에는 시각 없이 날짜만 있습니다: 그날의 주문이 모두 처음부터 있고, 피커가 비는 대로 나갑니다.`,
+  scout: "1 (길 찾기용)",
+
+  head: ["피커", "마지막 피킹", "마지막 주문 포장", "시도별 범위", "마지막 한 명이 줄인 시간", "통로 대기", "시도"],
+  none: "–",
+  tries: (row) => row.tried === 1 && !row.complete && !row.stuck && !row.failed && !row.unfinished ? "1 (길 찾기용)" : `${row.tried - row.stuck - row.failed - row.unfinished}번 정상` + (row.stuck ? `, ${row.stuck}번 멈춤` : "") + (row.failed ? `, ${row.failed}번 실패` : "") + (row.unfinished ? `, ${row.unfinished}번 미완료` : ""),
+  tableNote: (k) => `시간은 ${k ? "시각" : "피킹 시작부터 센 시간"}이고, 시도의 평균입니다. 시도가 1번인 인원은 길을 찾는 데만 썼고, 줄인 시간은 모든 시도를 마친 인원끼리만 보여 줍니다. "완료"는 마지막 주문이 포장되어 출고 준비가 된 때입니다: 피킹했지만 포장을 기다리는 주문은 고객에게는 아직 끝나지 않은 것입니다.`,
+
+  problem: (w, p) => `${w.pickers(p.pickers)}, ${w.packers(p.packers)}, 시도 ${p.seed}: ` + (p.status === "error" ? `시뮬레이션이 실패했습니다(${p.error})` : p.status === "stuck" ? "피커들이 통로에서 꼼짝 못 했습니다. 이 시도는 시간이 아니라 실패로 셉니다" : "실행이 끝날 때까지 다 끝나지 않았습니다"),
+  problemsHead: "잘못된 실행(평균에 섞지 않고 따로 둡니다):",
+
+  assumedHead: "가정:",
+  layout: "창고는 여러분의 창고가 아니라 공개 데이터셋의 신발 창고입니다(통로 세 개, 폭 1.47 m 통로, 가운데 포장). 자기 창고 배치는 아직 넣을 수 없습니다. 정확한 시각보다 인원끼리의 차이를 보세요.",
+  encoding: (name) => (name === "UTF-16" ? "파일 앞부분이 UTF-16이라고 알려 주어 UTF-16 텍스트로 읽었습니다." : `파일이 UTF-8이 아니라서, 알려진 열 이름이 나오는 인코딩인 ${name}(으)로 읽었습니다.`),
+  units: (sec, given) => `행 하나는 그 선반에 한 번 가는 것입니다: 걸어가기, 찾기, 스캔, 확인은 한 번만 세고, 그 행의 수량이 하나 늘 때마다 ${sec}초가 더해집니다(${given ? "지정한 값" : "실제 피킹 기록에서 낱개로 잰 값. 박스째나 큰 상품이면 unitSec을 주세요, 예: 4.3"}).`,
+  timesFrom: (col, first) => `주문은 "${col}" 열의 시각부터 셉니다. 주문이 들어오고 피커가 비어 있으면 피킹할 수 있습니다. 첫 피킹 이동은 ${first}에 나갑니다.`,
+  startClamp: (start, n) => `피커는 ${start}에 시작합니다. 그보다 앞선 주문 행 ${n}개는 그때 기다리고 있습니다.`,
+  noStart: (first) => `피커는 첫 피킹 이동과 함께 ${first}에 시작합니다. 근무가 더 늦게 시작하면 시작 시각(예: 08:00)을 주세요.`,
+  noTimes: (start) => `파일에 주문 시각이 없습니다: 모든 주문이 처음부터${start ? `(${start})` : ""} 있고, 피커가 비는 대로 나갑니다.`,
+  waves: (lines, min) => `주문은 최대 ${lines}개(또는 ${min}분 동안 들어온 만큼)씩 피킹 이동으로 묶습니다. 한 번의 이동은 최대 27개, 주문 8건까지로 이 모델의 카트이므로, 더 큰 주문은 여러 번에 나눠 나갑니다.`,
+  mapping: "여러분의 SKU는 이 창고에 없어서, 각 SKU가 같은 인기 순위의 창고 SKU 자리에 섭니다(by-demand). 이 답은 상품이 어디 있는지가 아니라 주문의 크기와 모양에 대한 것입니다.",
+  stock: "재고: 주문한 상품은 모두 처음부터 주문 수량만큼 피킹 선반에 있습니다. 떨어지지도, 다시 채우지도, 입고하지도 않고, 리치 트럭도 다니지 않습니다.",
+  staff: (n) => `포장 인원 ${n}명. 모두 처음부터 끝까지 쉬지 않고 있습니다.`,
+  shortSeen: (pct) => `피킹의 ${pct}%는 여전히 재고를 찾지 못했습니다(피킹 위치가 없는 SKU). 이 피킹은 끝난 것으로 세므로, 완료가 그만큼 이릅니다.`,
+  triesNote: (n) => `인원마다 운을 바꿔(걷는 속도, 끼어드는 일) ${n}번씩 시도합니다. 마감은 모든 시도에서 지킬 때만 지킨다고 봅니다.`,
+  day: (used, by, list) => `파일에 ${list.length}일의 주문이 있습니다(${list.map((d) => `${d.day}: ${d.lines}켤레`).join(", ")}). 이 답은 ${used}에 대한 것으로, ${by === "busiest" ? "가장 바쁜 날입니다. 다른 날은 day로 고르세요" : "고른 날입니다"}.`,
+  ruleLittle: (little, given) => (given ? `"효과가 작다"는 한 명을 더 두어도 완료가 ${little}보다 덜 앞당겨진다는 뜻입니다(지정한 값).` : `"효과가 작다"는 한 명을 더 두어도 완료가 ${little}보다 덜 앞당겨진다는 뜻입니다: 5분, 또는 피커 시작부터 완료까지 시간의 5%가 더 크면 그것, 다만 15분을 넘지 않습니다.`),
+  stoppedEarly: "답이 될 수 없는 것이 분명한 인원은 시뮬레이션하지 않았습니다.",
+};
+
+module.exports = crew;
