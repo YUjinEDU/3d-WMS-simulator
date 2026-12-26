@@ -4,9 +4,9 @@
   "half": "open",
   "split_rule": "The half of a case is decided by its system, not by its file: the first hexadecimal digit of sha256(salt + ':' + lower-case system name) is 0 to 7 for open, 8 to f for sealed. The salt (a random string) was fixed before any case was scored and is kept with the sealed half, so that the sealed systems cannot be worked out from this file. A repository of sample files counts as one system.",
   "about": "Each case is one header row exactly as the source shows it, with 6 to 10 rows MADE UP for this exam in the source's way of writing dates, numbers and order numbers (invented products, no names of people, no copy of any row). truth.orders lists, per order number as written, the units, the day and the clock minute (null when the file has no clock time); truth.days the orders and units per day. Where two columns would both do, all of them are listed.",
-  "cases": 58,
-  "orders": 44,
-  "not_orders": 14
+  "cases": 66,
+  "orders": 51,
+  "not_orders": 15
  },
  "cases": [
   {
@@ -4090,6 +4090,628 @@
    },
    "verified": "exact",
    "id": "o058"
+  },
+  {
+   "system": "ZPE school dataset",
+   "language": "pl",
+   "kind": "not_orders",
+   "sep": "\t",
+   "link": "https://zpe.gov.pl/pobierz/RVum5ogzRTBjX",
+   "evidence": "file published on an open data portal",
+   "evidence_note": "Educational data file served by the Polish national education platform zpe.gov.pl: orders per warehouse, tab separated.",
+   "header": "nr_zamowienia\tdata\tmagazyn\twielkosc_zamowienia",
+   "rows": [
+    "1000\t\t\t",
+    "1003\t\t\t",
+    "1006\t\t\t",
+    "1009\t\t\t",
+    "1012\t\t\t",
+    "1015\t\t\t",
+    "1018\t\t\t",
+    "1021\t\t\t",
+    "1024\t\t\t",
+    "1027\t\t\t"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [],
+    "product": [],
+    "qty": [],
+    "date": [],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {},
+    "days": []
+   },
+   "not_orders_because": "order headers: one row per order with warehouse and total order size, no product column",
+   "verified": "exact",
+   "id": "o059"
+  },
+  {
+   "system": "student big-data project",
+   "language": "es",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://raw.githubusercontent.com/azulmengualtsdm-dotcom/tp-final-big-data-mengual-azul/HEAD/datos/pedidos.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "datos/pedidos.csv of a Spanish-language student data project: one row per order with product, quantity, price, status (synthetic; contains deliberately dirty values such as negative quantities).",
+   "header": "id_pedido,fecha_pedido,id_cliente,email_cliente,pais,ciudad,categoria,producto,cantidad,precio_unitario,descuento_pct,total,estado,medio_pago",
+   "rows": [
+    "P-00038,2026-09-05,Customer 3,,,,,Wooden spoon set,1,45.89,,36.14,shipped,",
+    "P-00038,2026-09-05,Customer 3,,,,,Steel water bottle,6,68.12,,7.12,open,",
+    "P-00011,2026-09-22,Customer 1,,,,,Cotton tote bag,2,30.19,,5.02,shipped,",
+    "P-00011,2026-09-22,Customer 1,,,,,Steel water bottle,1,16.82,,14.45,shipped,",
+    "P-00011,2026-09-22,Customer 1,,,,,Wooden spoon set,1,34.83,,19.91,shipped,",
+    "P-00018,2026-09-22,Customer 2,,,,,Ceramic mug blue,1,34.56,,25.24,shipped,",
+    "P-00008,2026-09-22,Customer 4,,,,,Steel water bottle,2,38.14,,42.11,paid,",
+    "P-00008,2026-09-22,Customer 4,,,,,Ceramic mug blue,1,52.44,,81.07,open,",
+    "P-00042,2026-09-24,Customer 5,,,,,Notebook A5 lined,4,33.09,,80.43,shipped,",
+    "P-00042,2026-09-24,Customer 5,,,,,Steel water bottle,1,31.00,,39.61,open,"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "id_pedido"
+    ],
+    "product": [
+     "producto"
+    ],
+    "qty": [
+     "cantidad"
+    ],
+    "date": [
+     "fecha_pedido"
+    ],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "P-00038": {
+      "units": 7,
+      "lines": 2,
+      "day": "2026-09-05",
+      "clock": null
+     },
+     "P-00011": {
+      "units": 4,
+      "lines": 3,
+      "day": "2026-09-22",
+      "clock": null
+     },
+     "P-00018": {
+      "units": 1,
+      "lines": 1,
+      "day": "2026-09-22",
+      "clock": null
+     },
+     "P-00008": {
+      "units": 3,
+      "lines": 2,
+      "day": "2026-09-22",
+      "clock": null
+     },
+     "P-00042": {
+      "units": 5,
+      "lines": 2,
+      "day": "2026-09-24",
+      "clock": null
+     }
+    },
+    "days": [
+     {
+      "day": "2026-09-05",
+      "orders": 1,
+      "units": 7
+     },
+     {
+      "day": "2026-09-22",
+      "orders": 3,
+      "units": 8
+     },
+     {
+      "day": "2026-09-24",
+      "orders": 1,
+      "units": 5
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "o060"
+  },
+  {
+   "system": "student pandas pre-delivery project",
+   "language": "es",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://raw.githubusercontent.com/villegasivaniv-creator/pre-entrega-pandas/HEAD/data/transacciones.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "data/transacciones.csv of a Spanish-language pandas exercise: transaction id, product id, quantity, date, sales channel; contains padded and decimal-looking values.",
+   "header": "id_transaccion,id_producto,cantidad,fecha,canal_venta",
+   "rows": [
+    "26,Cotton tote bag,2,2026-10-09,",
+    "26,Linen cushion cover,3,2026-10-09,",
+    "26,Cotton tote bag,6,2026-10-09,",
+    "18,Linen cushion cover,2,2026-10-09,",
+    "20,Garden gloves,2,2026-10-20,",
+    "27,Cotton tote bag,1,2026-10-20,",
+    "45,Garden gloves,2,2026-10-25,"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "id_transaccion"
+    ],
+    "product": [
+     "id_producto"
+    ],
+    "qty": [
+     "cantidad"
+    ],
+    "date": [
+     "fecha"
+    ],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "26": {
+      "units": 11,
+      "lines": 3,
+      "day": "2026-10-09",
+      "clock": null
+     },
+     "18": {
+      "units": 2,
+      "lines": 1,
+      "day": "2026-10-09",
+      "clock": null
+     },
+     "20": {
+      "units": 2,
+      "lines": 1,
+      "day": "2026-10-20",
+      "clock": null
+     },
+     "27": {
+      "units": 1,
+      "lines": 1,
+      "day": "2026-10-20",
+      "clock": null
+     },
+     "45": {
+      "units": 2,
+      "lines": 1,
+      "day": "2026-10-25",
+      "clock": null
+     }
+    },
+    "days": [
+     {
+      "day": "2026-10-09",
+      "orders": 2,
+      "units": 13
+     },
+     {
+      "day": "2026-10-20",
+      "orders": 2,
+      "units": 3
+     },
+     {
+      "day": "2026-10-25",
+      "orders": 1,
+      "units": 2
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "o061"
+  },
+  {
+   "system": "Sepetix student analytics project",
+   "language": "tr",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://raw.githubusercontent.com/MAKU-VBA-GBT-II/group-a/HEAD/data/siparisler.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "data/siparisler.csv generated for a Turkish university group project: order id, order date, category, product, quantity, prices (synthetic).",
+   "header": "siparis_id,siparis_tarihi,kategori,urun,adet,birim_fiyat,toplam_tutar,sehir,odeme_tipi",
+   "rows": [
+    "33,2026-12-07,,TM-349,1,,66.64,,",
+    "34,2026-12-14,,EP-658,4,,37.52,,",
+    "34,2026-12-14,,KG-465,3,,59.88,,",
+    "34,2026-12-14,,KG-465,2,,52.09,,",
+    "15,2026-12-14,,FK-230,1,,79.99,,",
+    "29,2026-12-24,,EP-658,6,,56.96,,",
+    "29,2026-12-24,,RS-874,6,,14.24,,",
+    "47,2026-12-24,,SB-567,1,,12.07,,",
+    "47,2026-12-24,,EP-658,6,,60.94,,"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "siparis_id"
+    ],
+    "product": [
+     "urun"
+    ],
+    "qty": [
+     "adet"
+    ],
+    "date": [
+     "siparis_tarihi"
+    ],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "33": {
+      "units": 1,
+      "lines": 1,
+      "day": "2026-12-07",
+      "clock": null
+     },
+     "34": {
+      "units": 9,
+      "lines": 3,
+      "day": "2026-12-14",
+      "clock": null
+     },
+     "15": {
+      "units": 1,
+      "lines": 1,
+      "day": "2026-12-14",
+      "clock": null
+     },
+     "29": {
+      "units": 12,
+      "lines": 2,
+      "day": "2026-12-24",
+      "clock": null
+     },
+     "47": {
+      "units": 7,
+      "lines": 2,
+      "day": "2026-12-24",
+      "clock": null
+     }
+    },
+    "days": [
+     {
+      "day": "2026-12-07",
+      "orders": 1,
+      "units": 1
+     },
+     {
+      "day": "2026-12-14",
+      "orders": 2,
+      "units": 10
+     },
+     {
+      "day": "2026-12-24",
+      "orders": 2,
+      "units": 19
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "o062"
+  },
+  {
+   "system": "Sepetix student analytics project",
+   "language": "tr",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://raw.githubusercontent.com/MAKU-VBA-GBT-II/group-a/HEAD/data/siparisler-g2.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "data/siparisler-g2.csv from the same Turkish group project: wider order table with customer id, channel, campaign, status (synthetic).",
+   "header": "siparis_id,siparis_tarihi,musteri_id,kanal,kategori,urun,adet,birim_fiyat,indirim_orani,kampanya,toplam_tutar,sehir,odeme_tipi,durum",
+   "rows": [
+    "7,2026-11-06,,,,AB-693,1,,,,47.14,,,paid",
+    "42,2026-11-06,,,,RK-528,2,,,,54.56,,,open",
+    "42,2026-11-06,,,,AB-693,2,,,,41.28,,,open",
+    "18,2026-11-06,,,,AB-693,2,,,,56.33,,,shipped",
+    "9,2026-11-06,,,,AB-693,2,,,,81.99,,,shipped",
+    "9,2026-11-06,,,,DH-450,6,,,,72.44,,,open",
+    "9,2026-11-06,,,,AB-693,1,,,,30.36,,,shipped",
+    "12,2026-11-18,,,,BM-371,2,,,,77.05,,,open",
+    "12,2026-11-18,,,,RK-528,1,,,,45.32,,,open",
+    "12,2026-11-18,,,,DH-450,1,,,,82.34,,,paid"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "siparis_id"
+    ],
+    "product": [
+     "urun"
+    ],
+    "qty": [
+     "adet"
+    ],
+    "date": [
+     "siparis_tarihi"
+    ],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "7": {
+      "units": 1,
+      "lines": 1,
+      "day": "2026-11-06",
+      "clock": null
+     },
+     "42": {
+      "units": 4,
+      "lines": 2,
+      "day": "2026-11-06",
+      "clock": null
+     },
+     "18": {
+      "units": 2,
+      "lines": 1,
+      "day": "2026-11-06",
+      "clock": null
+     },
+     "9": {
+      "units": 9,
+      "lines": 3,
+      "day": "2026-11-06",
+      "clock": null
+     },
+     "12": {
+      "units": 4,
+      "lines": 3,
+      "day": "2026-11-18",
+      "clock": null
+     }
+    },
+    "days": [
+     {
+      "day": "2026-11-06",
+      "orders": 4,
+      "units": 16
+     },
+     {
+      "day": "2026-11-18",
+      "orders": 1,
+      "units": 4
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "o063"
+  },
+  {
+   "system": "AdventureWorks-style denormalised sales table",
+   "language": "en",
+   "kind": "orders",
+   "sep": ";",
+   "link": "https://raw.githubusercontent.com/Axel112004/Business-Intelligence-Practica-04/HEAD/datos/Tabla_Desnormalizada_Ventas.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "datos/Tabla_Desnormalizada_Ventas.csv from a Spanish-language BI practical: AdventureWorks-like sales fact joined with product and customer attributes, semicolon separated, English headers.",
+   "header": "ProductKey;Product Code;Product Name;List Price;Color;Size;Category;Subcategory;CustomerKey;Birth Date;Marital Status;Gender;Income;Children;Home Owner;Cars;OrderDateKey;Order Date;ShipDateKey;Ship Date;OrderNumber;OrderLineNumber;Quantity;UnitPrice;ProductCost;SalesAmount",
+   "rows": [
+    "Candle vanilla;DS-910;Candle vanilla;65.46;42;44;;;Customer 2;2026-12-03;paid;;;;;;2026-12-03;2026-12-03;2026-12-03;2026-12-03;ORD0020;;1;61.42;65.90;66.32",
+    "Soap bar lavender;LF-890;Soap bar lavender;42.62;XL;L;;;Customer 1;2026-12-14;open;;;;;;2026-12-14;2026-12-14;2026-12-14;2026-12-14;ORD0028;;3;61.70;37.62;5.52",
+    "Desk lamp black;SD-772;Desk lamp black;12.40;XL;40;;;Customer 1;2026-12-14;paid;;;;;;2026-12-14;2026-12-14;2026-12-14;2026-12-14;ORD0028;;3;48.60;24.04;78.80",
+    "Ceramic mug blue;EE-594;Ceramic mug blue;52.48;M;L;;;Customer 3;2026-12-14;paid;;;;;;2026-12-14;2026-12-14;2026-12-14;2026-12-14;ORD0042;;1;63.59;11.52;70.13",
+    "Ceramic mug blue;EE-594;Ceramic mug blue;19.39;44;S;;;Customer 3;2026-12-14;paid;;;;;;2026-12-14;2026-12-14;2026-12-14;2026-12-14;ORD0042;;6;52.47;45.36;15.18",
+    "Desk lamp black;EK-823;Desk lamp black;43.19;38;38;;;Customer 3;2026-12-14;open;;;;;;2026-12-14;2026-12-14;2026-12-14;2026-12-14;ORD0042;;6;42.75;56.51;68.72"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "OrderNumber"
+    ],
+    "product": [
+     "Product Code",
+     "Product Name"
+    ],
+    "qty": [
+     "Quantity"
+    ],
+    "date": [
+     "Order Date"
+    ],
+    "time": [],
+    "variant": [
+     "Size",
+     "Color"
+    ],
+    "date_optional": [],
+    "orders": {
+     "ORD0020": {
+      "units": 1,
+      "lines": 1,
+      "day": "2026-12-03",
+      "clock": null
+     },
+     "ORD0028": {
+      "units": 6,
+      "lines": 2,
+      "day": "2026-12-14",
+      "clock": null
+     },
+     "ORD0042": {
+      "units": 13,
+      "lines": 3,
+      "day": "2026-12-14",
+      "clock": null
+     }
+    },
+    "days": [
+     {
+      "day": "2026-12-03",
+      "orders": 1,
+      "units": 1
+     },
+     {
+      "day": "2026-12-14",
+      "orders": 2,
+      "units": 19
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "o064"
+  },
+  {
+   "system": "Microsoft Learning dp-data",
+   "language": "en",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://raw.githubusercontent.com/MicrosoftLearning/dp-data/main/orders.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "orders.csv of Microsoft Learning's data-practitioner course data: sales order lines with LineItem number.",
+   "header": "SalesOrderID,OrderDate,CustomerID,LineItem,ProductID,OrderQty,LineItemTotal",
+   "rows": [
+    "71785,2026-11-03,Customer 2,Tea towel stripe,Tea towel stripe,4,48.31",
+    "71800,2026-11-03,Customer 1,Ceramic mug blue,Ceramic mug blue,1,12.46",
+    "71784,2026-11-03,Customer 3,Linen cushion cover,Linen cushion cover,2,26.03",
+    "71824,2026-11-23,Customer 4,Ceramic mug blue,Ceramic mug blue,2,71.19",
+    "71824,2026-11-23,Customer 4,Wooden spoon set,Wooden spoon set,1,61.11",
+    "71824,2026-11-23,Customer 4,Linen cushion cover,Linen cushion cover,1,57.36"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "SalesOrderID"
+    ],
+    "product": [
+     "ProductID"
+    ],
+    "qty": [
+     "OrderQty"
+    ],
+    "date": [
+     "OrderDate"
+    ],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "71785": {
+      "units": 4,
+      "lines": 1,
+      "day": "2026-11-03",
+      "clock": null
+     },
+     "71800": {
+      "units": 1,
+      "lines": 1,
+      "day": "2026-11-03",
+      "clock": null
+     },
+     "71784": {
+      "units": 2,
+      "lines": 1,
+      "day": "2026-11-03",
+      "clock": null
+     },
+     "71824": {
+      "units": 4,
+      "lines": 3,
+      "day": "2026-11-23",
+      "clock": null
+     }
+    },
+    "days": [
+     {
+      "day": "2026-11-03",
+      "orders": 3,
+      "units": 7
+     },
+     {
+      "day": "2026-11-23",
+      "orders": 1,
+      "units": 4
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "o065"
+  },
+  {
+   "system": "Zenodo bakery sales dataset",
+   "language": "en",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://zenodo.org/api/records/24014716/files/bakery_sales_dataset.csv/content",
+   "evidence": "file published on an open data portal",
+   "evidence_note": "bakery_sales_dataset.csv deposited on Zenodo (CC BY 4.0) with a forecasting paper: order lines with Order_ID, Date, Hour, Time and Product.",
+   "header": "Order_ID,Customer_ID,Customer_Age,Customer_Gender,Customer_Segment,Loyalty_Member,Date,Year,Month,Day,Day_of_Week,Weekend,Hour,Time,Season,Festival,Weather,Temperature,Product,Category,Quantity,Unit_Price,Cost_Price,Discount_Percentage,Selling_Price,Total_Bill,Payment_Method,Promotion_Applied,Promotion_Type,Shelf_Life_Days,Storage_Type,Perishability,Store_ID,Units_Produced,Units_Sold,Unsold_Units,Stock_Available,Waste_Pct,Profit,Customer_Rating",
+   "rows": [
+    "ORD00017,Customer 3,Customer 3,Customer 3,Customer 3,,2026-11-19,,,,,,,08:03,,42.12,,,Cotton tote bag,,3,84.80,6.44,8,57.00,44.44,,,,,,,,,,,5,,,Customer 3",
+    "ORD00017,Customer 3,Customer 3,Customer 3,Customer 3,,2026-11-19,,,,,,,08:03,,56.26,,,Tea towel stripe,,2,26.64,37.34,3,13.14,14.27,,,,,,,,,,,4,,,Customer 3",
+    "ORD00020,Customer 1,Customer 1,Customer 1,Customer 1,,2026-11-27,,,,,,,17:36,,5.60,,,Linen cushion cover,,4,2.40,47.30,4,72.51,82.02,,,,,,,,,,,7,,,Customer 1",
+    "ORD00020,Customer 1,Customer 1,Customer 1,Customer 1,,2026-11-27,,,,,,,17:36,,88.94,,,Tea towel stripe,,2,84.75,35.36,9,78.08,43.41,,,,,,,,,,,4,,,Customer 1",
+    "ORD00020,Customer 1,Customer 1,Customer 1,Customer 1,,2026-11-27,,,,,,,17:36,,19.08,,,Phone case green,,2,8.72,17.34,4,32.43,76.18,,,,,,,,,,,4,,,Customer 1",
+    "ORD00015,Customer 2,Customer 2,Customer 2,Customer 2,,2026-11-27,,,,,,,17:47,,55.70,,,Desk lamp black,,2,32.12,16.52,5,29.51,60.66,,,,,,,,,,,4,,,Customer 2"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "Order_ID"
+    ],
+    "product": [
+     "Product"
+    ],
+    "qty": [
+     "Quantity"
+    ],
+    "date": [
+     "Date"
+    ],
+    "time": [
+     "Time"
+    ],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "ORD00017": {
+      "units": 5,
+      "lines": 2,
+      "day": "2026-11-19",
+      "clock": 483
+     },
+     "ORD00020": {
+      "units": 8,
+      "lines": 3,
+      "day": "2026-11-27",
+      "clock": 1056
+     },
+     "ORD00015": {
+      "units": 2,
+      "lines": 1,
+      "day": "2026-11-27",
+      "clock": 1067
+     }
+    },
+    "days": [
+     {
+      "day": "2026-11-19",
+      "orders": 1,
+      "units": 5
+     },
+     {
+      "day": "2026-11-27",
+      "orders": 2,
+      "units": 10
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "o066"
   }
  ]
 }

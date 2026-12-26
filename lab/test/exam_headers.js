@@ -22,7 +22,10 @@
 // every column and so helps with none) contains, whole, a name that is right for the field. The text is every error of both functions, plus any
 // extra property of the reader's result that is called suggestion(s), candidate(s), ask, question, hint or help. A warning counts as a word
 // about a wrong or dropped column only when it names the right column of the case; a general warning ("No time column") does not.
-// The sealed half of the exam is scored the same way and reported as numbers only (name it with "sealed" in the file name, or pass --numbers).
+// A case of the exam file ({meta, cases}): id, system, language, kind ("orders" | "not_orders"), sep, link, evidence, evidence_note, header (the header row as the
+// source shows it), rows (made up), and truth: order, product, qty, date, time, variant (lists of header names; several where two columns would both do),
+// date_optional (due, delivery or pickup dates: not required, not wrong to take), orders ({order number as written: units, day, clock minute or null}) and days.
+// A not_orders case has not_orders_because instead. The sealed half of the exam is scored the same way and reported as numbers only (name it with "sealed" in the file name, or pass --numbers).
 const fs = require("node:fs");
 const path = require("node:path");
 const { readTable } = require("../lib/orders");
@@ -155,16 +158,16 @@ function run(c) {
   const ids = new Set(Object.keys(T.orders));
   if (byOrder.size !== ids.size || [...byOrder.keys()].some((k) => !ids.has(k))) wrong.push(`orders differ (${byOrder.size} read, ${ids.size} in the file)`);
   else {
-    let units = 0, dayBad = 0, clockBad = 0;
+    let units = 0, dayBad = 0, clockBad = 0, example = "";
     for (const [id, o] of byOrder) {
       const t = T.orders[id];
       if (o.units !== t.units) units++;
       if (t.day && o.day !== t.day) dayBad++;
-      if (t.clock !== null && t.clock !== undefined && (o.clock === null || o.clock === undefined || Math.floor(o.clock + 1e-9) !== t.clock)) clockBad++;
+      if (t.clock !== null && t.clock !== undefined && (o.clock === null || o.clock === undefined || Math.floor(o.clock + 1e-9) !== t.clock)) { clockBad++; example = example || ` (order ${id}: read ${o.clock}, expected ${t.clock} minutes)`; }
     }
     if (units) wrong.push(`${units} orders with other units`);
     if (dayBad) wrong.push(`${dayBad} orders on another day`);
-    if (clockBad) wrong.push(`${clockBad} orders with another clock time`);
+    if (clockBad) wrong.push(`${clockBad} orders with another clock time${example}`);
   }
   if (days && days.ok && T.days) {
     const read = days.days.map((d) => `${d.day}:${d.orders}:${d.units}`).join(" "), want = T.days.map((d) => `${d.day}:${d.orders}:${d.units}`).join(" ");
