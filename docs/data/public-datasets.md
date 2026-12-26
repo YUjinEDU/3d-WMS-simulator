@@ -315,13 +315,37 @@ it was not re-checked. Licences are quoted as the record shows them. "SYNTHETIC"
 | 202 | MixedPalletBoxes (MDPI Logistics 9(1):14) (`mdpi.com/2571-5577/9/1/14`) | none stated | 500 to 100,000 box records | box lists and a picking-list generator | no | no | no | SYNTHETIC | open | PAGE | nothing |
 | 203 | Picking line data set B (Stellenbosch) (`scholar.sun.ac.za`) | unknown |  | unconfirmed | unconfirmed | unconfirmed | unconfirmed | unconfirmed | the page timed out twice | PAGE | CHECK BY HAND |
 | 204 | pt-br desafio logistico otimizacao de armazem (jandersonteixeira) (`kaggle.com/datasets/jandersonteixeira/pt-br-desafio-logstico-otimizao-de-armazm`) | Apache 2.0 | 14 MB | unknown (empty description) | no | no | no | unknown | Kaggle | PAGE | CHECK BY HAND |
+| 205 | B2B-Parts-Rec (B2B industrial parts procurement) (`zenodo.org/records/19492687`) | CC BY 4.0 | 189 MB, yearly CSVs; six years, published 2026-04-10 | yes (B2B procurement orders) | no | no | no | real ('fully anonymized', per the record) | open | API | nothing (procurement, not picking) |
+| 206 | Benchmark for MAPD in RMFS (robotic mobile fulfilment) (`zenodo.org/records/8333940`) | CC BY 4.0 | 3 MB rar, 2,560 instances; 2023-09-11 | unconfirmed | no | yes | no | SYNTHETIC (design factors) | open | API | nothing (robots out of scope) |
+| 207 | Mendeley 2f2mh22xhr (Chinese-author warehouse set) (`doi:10.17632/2f2mh22xhr`) | unconfirmed |  | no | no | no | no | unconfirmed | open | PAGE | nothing until opened |
+| 208 | Amazon Bin Image Dataset (`registry.opendata.aws/amazon-bin-imagery`) | CC BY-NC-SA 3.0 US (a note says CC BY since 2023) | 500,000+ images and JSON | bin contents (ASIN, quantity) only | no | no | no | real (operating Amazon fulfilment centre) | open | PAGE | nothing (bin contents, no orders) |
+| 209 | xuhelene slotting sample (GitHub) (`github.com/xuhelene (data/slotting/orders.csv, existing_inventory.csv)`) | none seen |  | yes (columns unconfirmed) | partial | no | no | sample ('示例') | open | PAGE | nothing |
+| 210 | yangming-zi sample orders (GitHub) (`github.com/yangming-zi (data/sample_orders.csv: tick,type,floor,sku,qty,dest_floor)`) | MIT (not read verbatim) |  | yes | no | no | no | README says 'real order sample'; an author label | open | PAGE | nothing (tiny, multi-floor) |
+| 211 | IEEE DataPort e3b2-q809 (inbound SKU, timestamp, conveyor lane) (`ieee-dataport.org (e3b2-q809)`) | unconfirmed |  | inbound only | no | no | no | not stated | IEEE DataPort subscription | PAGE | nothing |
+| 212 | 강원랜드 머신게임 부품 입고현황 (data.go.kr 15177788, sibling 15177794) (`data.go.kr/data/15177788`) | 이용허락범위 제한 없음 | not read | inbound only | yes (storage place, part location) | no | no | probably real (casino machine parts) | open | PAGE | nothing (inbound, tiny domain) |
+| 213 | 수협 stock-and-flow sets 15102798, 15102799, 15059444 (`data.go.kr`) | not read |  | daily kg per item | no | no | no | real (public body) | open | PAGE | nothing (no locations) |
+| 214 | 한국소방안전원 fire-simulation geometry of logistics warehouses (data.go.kr 88345, 89187, 85821, 85822, 93554, 93555) (`data.go.kr`) | not read |  | no | no | unconfirmed | no | model geometry | open | PAGE | nothing until opened |
+| 215 | Oxenstierna L17_533 (GitHub; README mentions a picking log) (`github.com/johanoxenstierna`) | none shown |  | no | no | no | unconfirmed (README mentions one) | unconfirmed | open | PAGE | OPEN IT: the only unread lead for a real pick log |
+| 216 | Kim et al., Transport 2026 (Korean delivery company, 'actual order information') (`doi:10.3846/transport.2026.26098`) | n/a |  | not public | no | no | no | real, held back by the authors | ask the authors | PAGE | nothing |
+| 217 | Riyadh hypermarket picking study (Sustainability 2024) (`doi:10.3390/su16104270`) | n/a |  | not public (NDA) | no | no | no | real, under NDA | closed | PAGE | nothing |
+| 218 | Korean e-commerce warehouse study (Logistics 2026) (`doi:10.3390/logistics10030068`) | n/a |  | 'manipulated data' on request | no | no | no | altered real | ask the authors | PAGE | nothing |
+| 219 | PLOS ONE 2025 NSGA-II order picking (S1 zip) (`doi:10.1371/journal.pone.0319182`) | CC BY 4.0 |  | yes (real company order reports mixed with uniformly generated lines) | no | no | no | mixed | open | PAGE (zip not opened) | nothing until opened |
 
 ## What was searched, and how far
 
-Six searchers worked in parallel in a first round, and two more in a second round on the sources that were not finished; each kept a log, and counts are results looked at, rounded. English everywhere; Korean,
+Six searchers worked in parallel in a first round, two more in a second round on the sources that were not finished, and one in a third round (Asian portals, Korean gaps, cited-by); each kept a log, and counts are results looked at, rounded. English everywhere; Korean,
 Chinese, Japanese, German, Spanish and Portuguese where the source has such content; French and Italian once each.
 Nothing was downloaded by them and no one logged in; every download above was done and read here. "Stop" says whether two
 further searches brought nothing new.
+
+**Not finished (the stop rule, two further empty searches, was not met):** GitHub (rate-limited; reached only through a
+web search tool in the later rounds), Kaggle beyond the English queries, Hugging Face (name search only), Harvard Dataverse's
+own search, the JavaScript-only portals (Tianchi, DataFountain, Mendeley file lists, SIGNATE, DataON, data.gg.go.kr and
+data.seoul.go.kr result lists, the Shanghai, Zhejiang, Guizhou, Shenzhen and Beijing open-data portals), J-STAGE and the
+Japanese logistics society (one search), movingai map names, and cited-by tracing (Henn 2012: 100 of 210 citers read, Valle
+2017: 100 of 166; Bartholdi and Hackman not traceable, Semantic Scholar answered 429). The third round brought the finds
+marked as such in the table and found **no paper that releases a real pick log**. Pages were summarised by a small model
+in that round; rows say PAGE where nothing was opened here.
 
 | Source | Search words | Looked at | Result | Stop met |
 |---|---|---|---|---|
@@ -341,6 +365,10 @@ further searches brought nothing new.
 | Chinese and Japanese sources | Tianchi, Heywhale, AI Studio, DataFountain, Huawei Cloud, ScienceDB, CNKI, IDR/NII, SIGNATE, Nishika, AIST, Frameworx, Taiwan, Hong Kong | about 270 | AIST PDR/xDR (access pass), Frameworx (withdrawn), ScienceDB (synthetic) | AIST, Tianchi yes; **Heywhale, AI Studio, DataFountain, Huawei, CNKI, SIGNATE, Nishika, Hong Kong no** |
 | German, Spanish, Portuguese, French, Italian | 34 searches (Kommissionierung, preparacion de pedidos, separacao de pedidos, ...) incl. DaRUS, RADAR4KIT, mediaTUM, TUdatalib, dados.gov.br, Brazilian and Portuguese university repositories | about 10 each | KIT, Hamburg, Soto-Pinedo, Olist | de, es, pt yes; fr and it one search each |
 
+| Third round: Tianchi, Heywhale, AI Studio, DataFountain, Huawei Cloud, CNKI, ScienceDB, PKU ORD, data.gov.hk, data.gov.tw, SIGNATE, Nishika, AIST, NII IDR, MLIT, METI, e-Stat, Japanese corporates, JD/Cainiao/SF/Meituan | 仓储 拣选 订单 货位 库存 SKU 出库; 物流 倉庫 ピッキング 在庫 受注 出荷; 5 to 6 queries each | about 120 | OpenPack (packing only), Cainiao MSOM (closed), two small Chinese GitHub samples, Chinese-author Mendeley sets | yes for the open-data hubs; **no** for the JavaScript-only portals listed above |
+| Third round: data.go.kr, idx.or.kr, AI Hub, KISTI, Korean contests | 피킹 물류센터 WMS 로케이션 풀필먼트 출고 입출고 | about 45 | inbound-only and flow sets (강원랜드, 수협, 소방안전원); ECGLS pages show metadata only, no columns, paid or by inquiry | yes (last 3 lists empty); bigdata-dx.kr did not resolve |
+| Third round: INFORMS RAS, Edelman, EURO, ROADEF, ICAPS and MAPF, Amazon, Flipkart, Ocado, Zindi, AIcrowd, DrivenData | each name | about 40 | MAPD benchmark sets (synthetic) | yes, except movingai |
+
 **Searched without result**: DataON (47,199 datasets, none about warehouses), KOTI/KLNET/KTDB/NLIC (freight flows,
 registries), 한국물류협회, Seoul and Gyeonggi open data, Naver/Coupang/Kurly/Lotte (blogs and papers only), JD/Cainiao/Tianchi (no
 picking data open), NII IDR (no logistics set), UCI (nothing on picking), the Amazon Picking Challenge sets (object
@@ -358,6 +386,8 @@ sample exports from eBay, Odoo, WooCommerce, Magento or BigCommerce on GitHub: d
 - The columns and time format of the Mendeley, ECGLS, Villanova, Swiggy, Olist and Dos Pinos files: none opened.
 - eBay, Coupang, Cafe24, Godomall and WooCommerce exports (see the shop table).
 - Whether Pet Company X's file is unchanged beyond the two edits visible in the header.
+- Third-round records marked PAGE or API (B2B-Parts-Rec, MAPD sets, Amazon Bin Image, the two Chinese GitHub samples, Korean data.go.kr sets): metadata only. The agent's Zenodo numbers 20159707 and 4677293 did not resolve here (20159708 is the MAPD record already listed).
+- **Oxenstierna L17_533** (README mentions a picking log) and **Stellenbosch picking line sets A/B** were not opened; they are the only leads for a further real pick log.
 
 ## Decisions needed from the owner
 
