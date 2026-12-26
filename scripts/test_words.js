@@ -9,6 +9,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const acorn = require("acorn");
+const { shadowedCalls } = require("./lib/shadowedWords");
 
 const root = path.join(__dirname, "..");
 const { tables, resolveLang, setLang, t, has } = require("../src/core/words");
@@ -41,7 +42,7 @@ const sources = [];
 const model = new Set(require("./model_version").modelFiles().map((f) => path.relative(root, f).replace(/\\/g, "/")).filter((f) => f.startsWith("src/")));
 (function walk(dir) { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const p = path.join(dir, e.name); if (e.isDirectory()) walk(p); else if (p.endsWith(".js")) sources.push(p); } })(path.join(root, "src"));
 {
-  const found = [], unknown = [], pieces = [], wrong = [];
+  const found = [], unknown = [], pieces = [], wrong = [], hidden = [];
   const visit = (n, file) => {
     if (n.type === "Literal" && typeof n.value === "string" && KOREAN.test(n.value)) { found.push(`${file}:${n.loc.start.line}`); pieces.push([file, n.loc.start.line, n.value]); }
     if (n.type === "TemplateElement" && KOREAN.test(n.value.cooked)) { found.push(`${file}:${n.loc.start.line}`); pieces.push([file, n.loc.start.line, n.value.cooked]); }
@@ -65,6 +66,10 @@ const model = new Set(require("./model_version").modelFiles().map((f) => path.re
     const src = fs.readFileSync(f, "utf8");
     let ast;
     try { ast = acorn.parse(src, { ecmaVersion: "latest", sourceType: "module", locations: true }); } catch { ast = acorn.parse(src, { ecmaVersion: "latest", sourceType: "script", locations: true }); }
+    for (const name of ["t", "shown", "num", "getLang", "stored"]) { // a file that has a word function: no variable of its own with that name may stand between it and a call
+      const has = new RegExp(`import\\s*\\{[^}]*\\b${name}\\b[^}]*\\}\\s*from\\s*"[^"]*words"|const\\s*\\{[^}]*\\b${name}\\b[^}]*\\}\\s*=\\s*require\\("[^"]*words"\\)`);
+      if (has.test(src)) for (const h of shadowedCalls(ast, name)) hidden.push(`${rel}:${h.line} ${h.why}`);
+    }
     if (model.has(rel)) { const before = found.length; visit(ast, rel); found.length = before; continue; } // the model keeps its sentences (see the header)
     visit(ast, rel);
   }
@@ -74,6 +79,7 @@ const model = new Set(require("./model_version").modelFiles().map((f) => path.re
   const unlisted = pieces.filter(([file, , text]) => model.has(file) && !storedKo.some((x) => x.includes(text.trim()))).map(([file, line, text]) => `${file}:${line} ${text}`);
   assert.deepEqual(unlisted, [], "Korean text in a model file that no stored.* key holds (add it, docs/glossary.md):\n  " + unlisted.join("\n  "));
   assert.deepEqual(unknown, [], "t() with a key that is not in en.js:\n  " + unknown.join("\n  "));
+  assert.deepEqual(hidden, [], "t() that does not reach the words (a variable called t, or no import):\n  " + hidden.join("\n  "));
   assert.deepEqual(wrong, [], "t() whose values do not match the {placeholders} of its message:\n  " + wrong.join("\n  "));
   ok(`${sources.length} source files: no Korean string literal outside ko.js (the engine excepted), every t("key") exists`);
 }

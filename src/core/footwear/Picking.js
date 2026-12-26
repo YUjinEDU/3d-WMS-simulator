@@ -661,8 +661,8 @@ export default class Picking {
     if (p.phase === "transfer") {
       const stop = p.currentStop;
       p.elapsed += dt;
-      const t = Math.min(1, p.elapsed / 2.0);
-      if (!p.pickedCurrent && t >= 0.28) {
+      const f = Math.min(1, p.elapsed / 2.0);
+      if (!p.pickedCurrent && f >= 0.28) {
         p.pickedCurrent = true;
         const job = pick(w.inventory, stop.cell, {});
         p.job = job;
@@ -672,9 +672,9 @@ export default class Picking {
         p.parcel.position.set(stop.slot.x, stop.slot.y, stop.slot.z);
         w.hoverDirty = true;
       }
-      renderHandling(p,stop.slot,"MANUAL",stop.cell.key,Math.min(1,t/.28),Math.max(0,(t-.28)/.25),
-        Math.max(0,(t-.7)/.3),t>=.53 && t<.7,false);
-      if (t >= 1) {
+      renderHandling(p,stop.slot,"MANUAL",stop.cell.key,Math.min(1,f/.28),Math.max(0,(f-.28)/.25),
+        Math.max(0,(f-.7)/.3),f>=.53 && f<.7,false);
+      if (f >= 1) {
         clearHandling(p);
         p.human.group.position.set(0, 0, 0);
         p.trolley.group.position.set(1.02, 0, 0);

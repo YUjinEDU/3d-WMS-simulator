@@ -22,7 +22,7 @@ export function bindRoles(w, root, el, reopen, onRoleChange) {
     <div class="role_rows" tabindex="0" aria-label="${t("role.results")}"><table><thead></thead><tbody></tbody></table></div>`;
   el.append(pane);
   const q = s=>pane.querySelector(s), who = q("[data-who] select"), find = q("input"), session = w.timeline.session;
-  let role = "researcher", subject = "P1", tab, focus = null, shown, lastTick, lastSim, lastDraw = 0, drawn;
+  let role = "researcher", subject = "P1", tab, focus = null, tableNow, lastTick, lastSim, lastDraw = 0, drawn;
 
   function draw() {
     const {sim} = w;
@@ -33,16 +33,16 @@ export function bindRoles(w, root, el, reopen, onRoleChange) {
     who.value = subject;
     q("[data-who]").hidden = role !== "picker";
     const view = roleView(sim,role,subject);
-    shown = view.tables.find(t=>t.id === tab) || view.tables[0];
-    tab = shown.id;
+    tableNow = view.tables.find(t=>t.id === tab) || view.tables[0];
+    tab = tableNow.id;
     const term = find.value.trim().toLowerCase();
-    const rows = shown.rows.filter(r=>!term || r.values.join(" ").toLowerCase().includes(term));
+    const rows = tableNow.rows.filter(r=>!term || r.values.join(" ").toLowerCase().includes(term));
     const known = !focus ? "" : view.tables.some(t=>t.rows.some(r=>r.task === focus)) ? t("role.focus.in", { focus }) : t("role.focus.out", { focus });
     q("strong").textContent = t("role.screen", { role: roles[role] });
     q("[data-role-time]").textContent = "+"+time(view.time);
     q("[data-role-back]").disabled = !sim.tickCount;
     q("[data-role-restore]").hidden = !session.canRestore();
-    q(".role_note").textContent = shown.note;
+    q(".role_note").textContent = tableNow.note;
     q("[role=status]").textContent = t("role.count", { count: rows.length, more: rows.length > LIMIT ? t("role.limit", { limit: LIMIT }) : "", known });
     const next = JSON.stringify([role,subject,tab,focus,rows.slice(0,LIMIT)]);
     if (next === drawn) return;
@@ -52,13 +52,13 @@ export function bindRoles(w, root, el, reopen, onRoleChange) {
       const b = document.createElement("button");
       b.type = "button"; b.dataset.roleTab = t.id;
       b.textContent = t.title+" "+(["me","summary"].includes(t.id) ? "" : num(t.rows.length));
-      b.setAttribute("aria-pressed",String(t === shown));
+      b.setAttribute("aria-pressed",String(t === tableNow));
       b.onclick = ()=>{ tab = t.id; find.value = ""; q(".role_rows").scrollTop = 0; draw(); };
       return b;
     }));
     if (pressed) q(".role_tabs [aria-pressed=true]").focus();
     const cells = (tag,values)=>{ const tr = document.createElement("tr"); for (const v of values) { const c = document.createElement(tag); c.textContent = v; tr.append(c); } return tr; };
-    q("thead").replaceChildren(cells("th",shown.columns));
+    q("thead").replaceChildren(cells("th",tableNow.columns));
     q("tbody").replaceChildren(...rows.slice(0,LIMIT).map(r=>{
       const tr = cells("td",r.values);
       if (r.task && r.task === focus) tr.setAttribute("aria-selected","true");
@@ -88,7 +88,7 @@ export function bindRoles(w, root, el, reopen, onRoleChange) {
   const jump = fn => ()=>{ try { fn(); draw(); } catch (err) { q("[role=status]").textContent = shown(err.message); } };
   q("[data-role-back]").onclick = jump(()=>session.back(60));
   q("[data-role-restore]").onclick = jump(()=>session.restore());
-  q("[data-role-csv]").onclick = ()=>exportRows(role+"-"+shown.id+"-"+lastTick,[shown.columns,...shown.rows.map(r=>r.values)]);
+  q("[data-role-csv]").onclick = ()=>exportRows(role+"-"+tableNow.id+"-"+lastTick,[tableNow.columns,...tableNow.rows.map(r=>r.values)]);
   // Returns true while a role view is open: the caller must not update anything else.
   return {open, current:()=>({role,subject}), update() {
     if (role === "researcher") return false;

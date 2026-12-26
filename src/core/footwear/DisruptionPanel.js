@@ -5,7 +5,7 @@ import { t, getLang, shown } from "../words";
 
 const TICKS = 60/FIXED_DT;
 // Schedule, withdraw and end disturbances of the run on screen, or compare a run with and without one.
-export function bindDisruptions(dialog, t, {note, changed, compare}) {
+export function bindDisruptions(dialog, tl, {note, changed, compare}) {
   const pane = document.createElement("section");
   pane.className = "wm_compare wm_disrupt";
   pane.hidden = true;
@@ -30,10 +30,10 @@ export function bindDisruptions(dialog, t, {note, changed, compare}) {
   body.after(pane);
   const q = s=>pane.querySelector(s), kind = q("[data-kind]"), target = q("[data-target]"), amount = q("[data-amount]");
   for (const [k,{name}] of Object.entries(kinds)) kind.add(new Option(name,k));
-  const zone = id=>t.w.zoneName(id);
+  const zone = id=>tl.w.zoneName(id);
 
   function targets() {
-    const {sim} = t;
+    const {sim} = tl;
     if (kind.value === "aisle") {
       const ids = new Set(sim.locs.filter(l=>Math.abs(sim.T.z(l.aisleY)-sim.io.z) > 1).map(l=>sim.traffic.aisleIdAt(l.sx,sim.T.z(l.aisleY))).filter(Boolean));
       return [...ids].map(id=>[id,zone(id)]).sort((a,b)=>a[1].localeCompare(b[1],getLang(),{numeric:true}));
@@ -57,7 +57,7 @@ export function bindDisruptions(dialog, t, {note, changed, compare}) {
   }
   kind.onchange = choices;
   function value() {
-    const k = kind.value, start = t.sim.tickCount+Math.round(q("[data-after]").valueAsNumber*TICKS);
+    const k = kind.value, start = tl.sim.tickCount+Math.round(q("[data-after]").valueAsNumber*TICKS);
     const v = {kind:k,start};
     if (k !== "burst") v.end = start+Math.round(q("[data-length]").valueAsNumber*TICKS);
     if (k === "stock") v.target = q("[data-sku]").value.trim(); else if (!q("[data-target-label]").hidden) v.target = target.value;
@@ -65,11 +65,11 @@ export function bindDisruptions(dialog, t, {note, changed, compare}) {
     return v;
   }
   function list() {
-    q("[data-now]").textContent = t("dp.now", { time: time(t.sim.simTime) });
-    const rows = (t.sim.disruptions?.list || []).map(e=>{
+    q("[data-now]").textContent = t("dp.now", { time: time(tl.sim.simTime) });
+    const rows = (tl.sim.disruptions?.list || []).map(e=>{
       const tr = document.createElement("tr"), at = tick=>tick == null ? "—" : "+"+time(tick*FIXED_DT);
       const cells = [e.id,describe(e,zone),at(e.startedAt ?? e.start),at(e.endedAt ?? e.end),states[e.state],
-        e.startedAt == null ? "—" : kinds[e.kind].affected+" "+e.affected,e.state === "recovering" ? t.sim.disruptionBacklog(e) : "—",
+        e.startedAt == null ? "—" : kinds[e.kind].affected+" "+e.affected,e.state === "recovering" ? tl.sim.disruptionBacklog(e) : "—",
         e.recoveredAt == null ? "—" : t("common.minutes", { minutes: minutes(e.recoveredAt-e.endedAt) })];
       for (const c of cells) tr.insertCell().textContent = c;
       const act = tr.insertCell();
@@ -89,7 +89,7 @@ export function bindDisruptions(dialog, t, {note, changed, compare}) {
     q("tbody").replaceChildren(...rows);
   }
   function send(type, v) {
-    try { t.recording.issue(t.sim,type,v); } catch (err) { note(shown(err.message)); return false; }
+    try { tl.recording.issue(tl.sim,type,v); } catch (err) { note(shown(err.message)); return false; }
     changed();
     list();
     return true;
@@ -109,7 +109,7 @@ export function bindDisruptions(dialog, t, {note, changed, compare}) {
   q("[data-return]").onclick = back;
   dialog.addEventListener("close",()=>{ if (!dialog.open) back(); });
   function show() {
-    if (!q("datalist").childElementCount) q("datalist").append(...[...t.sim.trueInventory.sku.keys()].sort().map(k=>new Option(k)));
+    if (!q("datalist").childElementCount) q("datalist").append(...[...tl.sim.trueInventory.sku.keys()].sort().map(k=>new Option(k)));
     body.hidden = true;
     pane.hidden = false;
     choices(); list();
