@@ -15,6 +15,7 @@
     const onHead = active && active.getAttribute && active.getAttribute("id") === "ask-head"; // keyboard and screen reader stay on the answer while it redraws
     const model = AskContent.contentOf(state, W());
     slot.replaceChildren(AskView.answer(document, model, W(), act));
+    document.getElementById("ask-more").replaceChildren(...[AskView.more(document, model, W())].filter(Boolean));
     const whySlot = document.getElementById("ask-why"); // the follow-up belongs to the example only
     whySlot.replaceChildren(...(state.kind === "example" && whyAnswer ? [AskView.why(document, AskContent.whyOf(whyAnswer, W()), W())] : []));
     if (model.status !== said) { document.getElementById("ask-status").textContent = model.status; said = model.status; }

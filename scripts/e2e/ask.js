@@ -112,6 +112,19 @@ else (async () => {
       }
     }
     assert.deepEqual(wrong, [], "layout");
+    // The visitor's own file is on the first screen: at 1440x900 the answer, the chart and the drop zone are all in view;
+    // on a phone the drop zone comes right after the chart (only the end of the answer box between them).
+    const where = "JSON.stringify(Object.fromEntries([['head', '#ask-head'], ['chart', '#ask-answer figure.chart'], ['drop', '#ask-drop']].map(([k, s]) => { const r = document.querySelector(s).getBoundingClientRect(); return [k, { top: Math.round(r.top + scrollY), bottom: Math.round(r.bottom + scrollY) }]; })))";
+    for (const lang of ["en", "ko"]) {
+      await open(`?lang=${lang}`, 1440, "light");
+      const at = JSON.parse(await ev(where));
+      console.log(`ask page, 1440x900 ${lang}: headline ${at.head.top}-${at.head.bottom}, chart ${at.chart.top}-${at.chart.bottom}, drop zone ${at.drop.top}-${at.drop.bottom} px`);
+      for (const k of ["head", "chart", "drop"]) assert.ok(at[k].top >= 0 && at[k].bottom <= 900, `1440x900 ${lang}: the ${k} is not on the first screen (${at[k].top} to ${at[k].bottom} px)`);
+      await open(`?lang=${lang}`, 360, "light");
+      const phone = JSON.parse(await ev(where));
+      console.log(`ask page, 360 px ${lang}: chart ends at ${phone.chart.bottom}, drop zone starts at ${phone.drop.top} px`);
+      assert.ok(phone.drop.top > phone.chart.bottom && phone.drop.top - phone.chart.bottom < 320, `360 px ${lang}: the drop zone is not right after the chart (chart ends ${phone.chart.bottom}, drop at ${phone.drop.top})`);
+    }
     // The example opens without a click, and its answer is the saved one.
     await open("?lang=en", 1440, "light");
     assert.match(await ev("document.getElementById('ask-head').textContent"), /^3 pickers are enough: the last order is packed at 12:25/);

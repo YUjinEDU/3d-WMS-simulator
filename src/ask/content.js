@@ -83,7 +83,7 @@
 
   const TONE = { none: "warn", unfinished: "bad", untrusted: "bad" };
   function contentOf(state, W) {
-    const base = { kind: state.kind, tone: "ok", label: null, headline: null, rest: null, limit: null, notice: null, chart: null, table: null,
+    const base = { kind: state.kind, tone: "ok", label: null, headline: null, rest: null, limit: null, caution: null, notice: null, chart: null, table: null,
       assumed: null, notCovered: null, problems: null, days: null, refusal: null, columns: null, progress: null, error: null, actions: [], status: "" };
     const label = state.label === "example" ? W.exampleLabel : state.label === "late" ? W.lateLabel : W.yoursLabel(String(state.fileName || W.pastedName));
     if (state.kind === "reading") return { ...base, tone: "busy", label, progress: { text: W.reading(String(state.fileName || W.pastedName)), crews: null }, actions: ["cancel"], status: W.reading(String(state.fileName || W.pastedName)) };
@@ -104,8 +104,9 @@
     const { words, notice } = wordsFor(answer, W), d = answer.decision, [headline, rest] = firstSentence(words.answer);
     const partial = state.kind === "partial" || state.kind === "running";
     const out = { ...base, tone: TONE[d.mode] || (d.limit && d.limit.kind === "most-pickers" && d.shown === 8 ? "warn" : "ok"), label, headline, rest, limit: words.limit || null,
-      notice: [partial ? W.soFar : null, notice].filter(Boolean).join(" ") || null, chart: chartOf(answer, W),
-      table: { caption: W.tableCaption, columns: words.table.columns, rows: words.table.rows, note: words.table.note },
+      notice: [partial ? W.soFar : null, notice].filter(Boolean).join(" ") || null, chart: chartOf(answer, W), caution: W.caution,
+      // behind a closed <details>: its summary says what it is, so the caption is for screen readers only
+      table: { caption: W.tableCaption, columns: words.table.columns, rows: words.table.rows, note: words.table.note, closed: true },
       assumed: words.assumptions, notCovered: W.notCovered, problems: words.problems.length ? words.problems : null,
       actions: partial ? ["cancel"] : state.label === "yours" ? ["back"] : [], status: partial ? W.status.partial : state.label === "yours" ? W.status.final : W.status.example };
     if (partial) out.progress = { text: progressText, crews: crewsDone(answer) };
@@ -117,7 +118,7 @@
   function whyOf(why, W) {
     const [headline, rest] = firstSentence(why.answer);
     return { head: W.whyHead(why.pickers), intro: W.whyIntro(why.pickers, why.deadline), headline, rest, causes: why.causes || null, moment: why.moment ? W.whyMoment : null,
-      notice: why.lang === W.lang ? null : W.englishOnly, table: { caption: why.table.columns[0], columns: why.table.columns, rows: why.table.rows, note: why.table.note },
+      notice: why.lang === W.lang ? null : W.englishOnly, table: { caption: why.table.columns[0], columns: why.table.columns, rows: why.table.rows, note: why.table.note, hideCaption: true }, // the first column says it already
       assumed: { head: W.whyAssumed, items: why.assumptions }, problems: why.problems && why.problems.length ? why.problems : null };
   }
   return { contentOf, whyOf, firstSentence, chartOf, refusalOf, clock, textKey };

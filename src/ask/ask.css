@@ -29,7 +29,8 @@ h3 { font-size: 1rem; margin: 0 0 0.4rem; }
 
 /* minmax(0, ...): a column of plain 1fr or auto grows to the widest table inside it, and the table then never scrolls. */
 main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; margin-top: 1rem; }
-main > section, .answer { background: var(--panel); border-radius: 10px; padding: 1rem; }
+main > section, .answer, .more { background: var(--panel); border-radius: 10px; padding: 1rem; }
+.answerslot:empty { display: none; }
 .answer { border-left: 5px solid var(--series); }
 .answer.warn { border-left-color: var(--warn-line); }
 .answer.bad { border-left-color: var(--bad-line); }
@@ -40,6 +41,9 @@ main > section, .answer { background: var(--panel); border-radius: 10px; padding
 .headline:focus { outline: none; }
 .headline:focus-visible { outline: 3px solid var(--focus); }
 .rest, .limit { margin: 0 0 0.5rem; max-width: 52rem; }
+.caution { margin: 0 0 0.5rem; color: var(--muted); font-size: 0.9rem; max-width: 52rem; }
+/* Korean breaks between words (a Hangul title broke inside one), and a long run without spaces still wraps */
+:lang(ko) :is(h1, h2, h3, p, li, dt, dd, figcaption, summary, label, th, td) { word-break: keep-all; overflow-wrap: anywhere; }
 .notice { margin: 0.5rem 0; padding: 0.5rem 0.75rem; background: var(--warn-bg); border-left: 4px solid var(--warn-line); }
 .reasons { padding-left: 1.25rem; overflow-wrap: anywhere; }
 .detail { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg); padding: 0.5rem; border-radius: 6px; font-size: 0.9rem; }
@@ -85,6 +89,8 @@ input[aria-invalid="true"] { border-color: var(--bad-line); border-width: 2px; }
 .key { color: var(--muted); font-size: 0.85rem; margin: 0.25rem 0 0; }
 
 .tablewrap { overflow-x: auto; margin: 0.75rem 0; }
+.numbers { margin: 0.75rem 0; }
+.numbers summary { cursor: pointer; font-weight: 600; }
 table { border-collapse: collapse; font-size: 0.9rem; min-width: 34rem; background: var(--bg); }
 caption, th { text-align: left; }
 caption { font-weight: 600; padding: 0.25rem 0; }
@@ -116,12 +122,12 @@ footer { margin-top: 1.5rem; padding-top: 0.75rem; border-top: 1px solid var(--l
   .page { padding: 1.5rem 2rem; }
   h1 { font-size: 2rem; }
   .headline { font-size: 1.8rem; }
-  main { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
-  .answerslot { grid-column: 1 / -1; }
-  .answer { display: grid; grid-template-columns: minmax(0, 3fr) minmax(16rem, 2fr); column-gap: 2rem; }
-  .said:only-child { grid-column: 1 / -1; }
-  .answer > .lists { margin-top: 0; align-self: start; }
-  .yours { grid-row: span 3; }
+  /* the answer and the visitor's own file side by side, so both are on the first screen; the rest under the answer */
+  main { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
+  #ask-answer { grid-column: 1; grid-row: 1; }
+  .yours { grid-column: 2; grid-row: 1 / span 2; }
+  #ask-more { grid-column: 1; grid-row: 2; }
+  #ask-why { grid-column: 1 / -1; }
 }
 @media (forced-colors: active) {
   .dot, .range { forced-color-adjust: none; background: CanvasText; }

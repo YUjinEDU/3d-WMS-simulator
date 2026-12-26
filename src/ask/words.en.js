@@ -28,6 +28,8 @@
   failed: "a try went wrong",
   rowTitle: (n, mean, min, max) => `${n} picker${n === 1 ? "" : "s"}: ${mean}` + (min !== max ? `, ${min} to ${max}` : ""),
   tableCaption: "The same numbers as a table",
+  caution: "This is not your warehouse: read the differences between crew sizes, not the exact times.",
+  moreHead: "About this answer",
 
   assumedHead: "What was assumed",
   notCoveredHead: "What this answer does not cover",

@@ -27,6 +27,8 @@
     failed: "잘못된 시도 있음",
     rowTitle: (n, mean, min, max) => `피커 ${n}명: ${mean}` + (min !== max ? `, ${min}~${max}` : ""),
     tableCaption: "같은 숫자를 표로",
+    caution: "여러분의 창고가 아닙니다. 정확한 시각보다 피커 수에 따른 차이를 보세요.",
+    moreHead: "이 답에 대해",
 
     assumedHead: "가정한 것",
     notCoveredHead: "이 답이 다루지 않는 것",
