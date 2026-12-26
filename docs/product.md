@@ -77,8 +77,8 @@ that is the reason to use it. The 3D view is there to make an answer believable,
   aisle width, and the people answer has to say so.
 - No public file has worker, time, location and layout together for a crew of 4 to 8, so crowding in a *small* warehouse
   stays unchecked. 251 public datasets are listed ([table](data/public-datasets.md)), 21 of them real order, pick or layout
-  data that open without a login; the search goes on where it is unfinished. The best example of a small shop, a jewelry
-  shop's three years of orders, needs a Kaggle account.
+  data that open without a login; the search goes on where it is unfinished. A jewelry shop's three years of orders
+  may be the best small example; it needs a Kaggle account and has not been opened.
 - A day with 20 pickers costs about two minutes of processor time per run, so large crews need fewer or smarter runs.
 
 ## Decisions

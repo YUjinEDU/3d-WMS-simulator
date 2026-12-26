@@ -9,8 +9,8 @@ the page, a check of the model against reality, and stress cases. The table is a
 ([`scripts/data/order_file_stats.py`](../../scripts/data/order_file_stats.py), definitions in its header); the overlap numbers
 come from [`scripts/data/catalogue_overlap.py`](../../scripts/data/catalogue_overlap.py) run on the CSV.
 
-**In short.** (1) Page example: UCI Online Retail II and Pet Company X open and may be shipped; the better one, the REES46
-jewelry shop, needs your Kaggle account. (2) Orders with real SKU locations: the footwear dataset, then Samir Saci's sample
+**In short.** (1) Page example: UCI Online Retail II and Pet Company X open and may be shipped; the REES46 jewelry shop
+may be better, but it needs your Kaggle account and nobody has opened the file yet. (2) Orders with real SKU locations: the footwear dataset, then Samir Saci's sample
 (origin unconfirmed); Zenodo 14211836 is generated. (3) A pick log of a small crew: none is public; Bartholdi (130 pickers) checks
 unit times only. (4) Two things need you for a minute each: the Kaggle download and the Hugging Face access request
 ([list](#what-needs-your-account-or-your-browser)). (5) The catalogue has 251 datasets; the overlap numbers say about 119 open
