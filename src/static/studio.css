@@ -367,7 +367,7 @@ body:has(.wm_monitor) #BuildInfo { bottom:4px; right:7px; color:#666663; backgro
 .plan_detail .plan_move p { margin:5px 0 0; color:#62625e; }
 .plan_detail button { font-size:12px; padding:3px 7px; }
 .plan_list { overflow:auto; scrollbar-width:thin; border:1px solid var(--edge); }
-.wm_monitor .plan_list button { display:grid; grid-template-columns:30px 58px minmax(0,1fr); gap:8px; width:100%; min-height:30px; padding:4px 10px; border:0; border-bottom:1px solid #e8e8e5; border-radius:0; text-align:left; font-size:12px; }
+.wm_monitor .plan_list button { display:grid; grid-template-columns:30px 72px minmax(0,1fr); gap:8px; width:100%; min-height:30px; padding:4px 10px; border:0; border-bottom:1px solid #e8e8e5; border-radius:0; text-align:left; font-size:12px; }
 .plan_list span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .wm_monitor .plan_list button.waiting span { color:#932c30; }
 .wm_monitor .plan_list button[aria-pressed=true] { background:#fff0e4; box-shadow:inset 3px 0 #e4551a; }
