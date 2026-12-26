@@ -60,9 +60,11 @@ that is the reason to use it. The 3D view is there to make an answer believable,
 ## Known gaps in the model
 
 - In the people answer a row is one visit to its shelf, and each further unit of the row adds 0.9 s (`lineRule: visit`,
-  [measured](data/unit-time.md)); before, twelve of one item counted as twelve picks. What binds now is the trolley: a trip
-  takes at most 27 units, the size of a trolley for shoe boxes, so a shop with 10 small pieces in a row goes back after 2 to 4
-  rows and the answer asks for too many people. Being built: how much of the trolley a piece takes.
+  [measured](data/unit-time.md)). How much of the trolley a piece takes moves the crew most of all: 5, 3 and 2 pickers for 1, 2 and 4 pieces in a
+  shoe box's place on the same day ([measured](design/people-review.md)). The words asked today (`itemSize`: hand, shoebox, bigger) rest on a guess; the question becomes "how many fit in a shoe box?".
+- The people answer assumes 4 packers and a web parcel of at most 3 pieces, so small items look packing-bound and a small shop gets half an answer.
+  Being built: parcels by item size, and pickers and packers recommended together.
+- Small steps are not added up: "a fourth picker saves 9 min, which is little" while five would finish 23 min earlier. Being built with the search over both.
 - At most 8 pickers; three corridors, packing on the centre one, aisles of 1.47 m. Pickers once got stuck when the east
   block was made shorter, because a packing bench counted as part of the east corridor. A changed layout now reads each
   corridor as ending where its racks end (`src/core/sim/floorPlan.js`); the CAD plan keeps the old reading for the
@@ -72,10 +74,13 @@ that is the reason to use it. The 3D view is there to make an answer believable,
 - Real files, no options given: 5 of 6 are read, 2 of 6 give a crew size ([table](data/public-datasets.md)). The other
   public days are 8 to 44 times a day of the original warehouse, more than 8 pickers can do; one file is refused with the
   reason. A file of a whole month still has to be cut to a day by hand when it is above 50,000 units.
-- **The order reader knows the files it was built on, not yours.** Tried on 2026-12-27 on eight order files it had never seen, it read
-  none completely right without help: it does not know `product_code`, `Invoice Code`, `Item Name` or `PCS`, and where date and time stand
-  in two columns it dropped the date without a word, so two years of orders became one day. Being fixed, and then tested on headers
-  the builder has not seen.
+- **The order reader knows the files it was built on, not yours.** An exam of 124 headers of real exports in 18 languages (2026-12-27, `lab/test/exam_headers.js`; half of it is
+  kept from the builder): of 51 open order files it read 9 right without help, refused 40 and read 2 wrong without a word; the kept half gave 9, 38 and 4 of 51.
+  Being fixed; wrong without a word comes first.
+- Pickers rest 15 min about every 2 hours; an overdue break used to start only with the next rush ([account](design/last-orders.md)). The rule that puts it in
+  the lull (`breakRule: due`) is built and goes into the answers next.
+- Nothing shows yet that people want a list of moves: of 48 posts by small owners none asks for one, 17 ask where a product is ([locations](data/locations.md); search excerpts, so weak).
+  The Moves answer waits for the owner's decision and for the user's own layout.
 - **Meeting others costs too much** ([model check](data/model-check.md)). Against 2 million real picks of another
   warehouse, one person's pace agrees, but a colleague in the same aisle costs 7 s a pick here against 2 s there, and
   entering an aisle where somebody works costs about 50 s here and nothing there. The aisles here are 1.47 m and nobody can
@@ -109,6 +114,9 @@ that is the reason to use it. The 3D view is there to make an answer believable,
 - A layout test checks numbers worked out by hand (rack extents, aisle lengths), not only what the generator made itself.
 - The original layout keeps byte-identical golden runs through all steps.
 - **Licence:** MIT (decided by the owner). No upstream file, no run of three equal lines and no equal style rule is left (`node scripts/upstream_remains.js` checks all three and exits 0; its limits and what it cannot see are in the [inventory](design/upstream-inventory.md)). What remains are single lines of the platform's own idiom. Data stays CC BY 4.0.
+- **With only an order file, the record is the shelf** (`stockRule: enough`): no pick goes unrecorded, and every order is packed or named with the reason
+  ([unpacked orders](design/unpacked-orders.md)). The original rules keep the old behaviour for the golden runs.
+- **The item size is asked before the answer**, because nothing else the user can say moves it as much.
 - **Model check:** against a real pick log of 2 million picks (warehouse-science.com, data set 3), never used to fit the model.
 
 ## Not in version 1
@@ -127,5 +135,5 @@ finer human animation.
 | Answers | The three answers as functions, a command and a report | People (`node lab/cli.js people <file>`) and Why ([how](design/why-late.md), `node lab/cli.js why <file> --pickers 4 --deadline 16:00`) work on the original layout, with enough stock and no reach truck; Moves open |
 | Site | Runs without a server, no inherited demo code or keys | done: `dist/` alone is the page; MIT licence and NOTICE added; publishing it needs the owner |
 | Language | English first, Korean second | under way |
-| Screen | Drop a file, fill the form, read three answers, watch why | first page being built from saved answers; the engine behind it next |
+| Screen | Drop a file, fill the form, read three answers, watch why | at `/ask/`: a dropped file is computed in the browser, equal to the command line down to the trial's end state; an unseen day took 14 s in Chrome on 4 CI cores. Next: the drop zone on the first screen, Korean for a dropped file, Firefox and Safari |
 | Package | One command, small package, release, licence, newer dependencies | built and proven, not published ([package](design/package.md)): `npx <name> people orders.csv` and `npx <name>`, 3.0 MB, webpack 5.114 and Node 20/22/24 in CI, project files; the name, the first release and three.js ([plan](design/three-upgrade-plan.md)) wait for the owner |
