@@ -650,6 +650,91 @@ Waits then point one way only, so they end. The rule is re-checked on a reroute 
 
 **Passing** (Part B) is allowed where the clear strip holds two bodies with their totes and the margins.
 
+### The pilot as built (2026-12-27)
+
+**What runs.** `layout` in the lab takes a block as a shop owner writes it (`lab/lib/layout.js`: `aisles` 4–12,
+`aisleLengthM` 3.6–12 in 1.2 m bays, `aisleWidthM` 1.2–2.4, `levels` 1–6, `packing: "front-middle"`; wrong input is
+refused in words). `run` and `layout` take it; `people` does not yet. The floor is `floorPlan.js buildBlockFloor`, the
+locations `blockLayout.js`, the movement `movement/toteGrid.js` (setting `carrier: "tote"`). A block run sets
+`stockRule "enough"`, `lineRule "visit"`, `tripUnits 4` and no reach truck.
+
+**Assumptions, each a guess in one named place (`TOTE` in `toteGrid.js`), changeable where marked:**
+
+| | Value | Source |
+|---|---|---|
+| Walking speed with a tote | 1.2 m/s (setting `walkSpeedTote`, 0.5–2) | A guess: adults walk freely at about 1.3–1.4 m/s; carrying and turning slow them. Not looked up for this note |
+| Tote capacity | 4 shoe-box places (setting `tripUnits`) | Coordinator, 2026-12-27: a 60 × 40 × 32 cm tote holds about 4 shoe boxes |
+| Body with tote | 0.6 m across, 0.8 m front to back; 0.3 m behind the one in front; 5 cm between two who pass; 5 cm from a shelf | Guesses (shoulders 0.45–0.5 m, the tote held in front) |
+| Picking | standing in the aisle side-on to the shelf, the tote along the aisle; the pick times are the engine's | Assumed |
+| Passing | where the clear width holds two bodies, 2 × 0.6 + 0.05 + 2 × 0.05 = 1.35 m, and the two lanes are at least 0.65 m apart: from 1.4 m | Follows from the lines above |
+
+**Single file (all widths; the default).** In an aisle people walk on its line and keep 1.1 m (body + 0.3 m). Leave to
+go in is given in the order asked, only when the newcomer's stretch keeps everybody's way out free (the rule above),
+so nobody ever stands face to face in an aisle. The sweeps found rules the design did not have, all now in
+`toteGrid.js`: someone with leave stuck behind one waiting in the queue gives the leave back; of two given leave at one
+mouth the nearer goes first; two stuck next to each other on the open floor: the one with less right of way stands
+aside where it can get to without passing the other, else the other does.
+
+**Passing (`aislePassing: "lanes"`, opt-in).** Two one-way single files, towards the front on the south lane and towards
+the back on the north one; one picks standing in its own lane. The only change of lane is a U-turn, straight across
+when the other lane is clear 1.1 m either way. Leave: one at a time through the front mouth, and nobody whose turns
+cross another member's (one turning north to south waits for the south lane, the other for the north lane). It stays
+opt-in because it is not free of deadlocks yet (below).
+
+**Checks.** `scripts/test_floor.js` section 6: rack ends, aisle lines, I/O, tables, staging and the way from packing to
+three named places and back, by hand. `scripts/test_tote.js`: scripted people (a third arrival, head on, followers, two
+reroutes, head on in the back cross aisle, three passing and five turning both ways at one place at 1.4–2.4 m) must
+finish within a bound from distance over speed and pick times, with detectors and footprints of their own (0.6 × 0.7 m
+from shoulders and a 60 × 40 tote, not the movement's numbers); the exit rule switched off must end face to face and
+fail. One picker, two orders: walked 38.60 m against 36.91 m on the lines by pencil; the 1.69 m more are the
+keep-right lanes of the front cross aisle (four legs, at most 0.6 m each); each walking tick moves exactly speed × 0.25 s
+but one short tick at each of 12 points, none faster. `scripts/sweep_tote.js`: crews 1–8 × 1.2/1.4/1.6/1.8/2.4 m ×
+4/8/12 aisles, one hour each, with the strict watch.
+
+**Liveness (strict watch, 2026-12-27, final code).** Single file: 2 of 480 runs fail (four seed sets of the 120
+configurations: `sweep_tote.js --shift=0, 17, 29, 7`): 7 pickers on 4 × 3 at 1.6 m (seed 11037, a wait cycle) and 8
+on 8 × 6 at 1.2 m (seed 11037, a stall). Lanes: 6 of 240 (`--passing`, shifts 0 and 17), all with 5–8 pickers at
+1.8–2.4 m. Earlier versions: single file 3 of 360, then 5 of 480 (each fix lets other runs fail somewhere else); lanes 16 of 30
+(quick sweep, the first design, free movement in wide aisles).
+CPU about 1.5–2 s per one-hour run.
+
+**Crowding (Part B item 7), measured the way `docs/data/model-check.md` measures it** (`scripts/modelcheck/tote_runs.js`
+then `tote_crowding.py`, which calls `measure.py`'s own model side: steps between two picks of one picker in one trip,
+company = another picker in the aisle when the step begins, a weighted within-cell difference with a bootstrap). 6 aisles
+of 8 bays, 4 h runs, seeds 101–103 per crew, a null crew of eight 1-picker runs per width (no interaction: its value is
+the estimator's own bias). Extra seconds per step with company, and its 95 % interval; "going in" = a step into an
+aisle somebody is in. 3 of the 120 runs stopped stuck (lanes 1.8 m crew 8, 2.4 m crews 6 and 8); they stay in.
+
+| Floor | crew 4: same aisle / going in | crew 6 | crew 8 | null crew: same aisle | steps with company (crew 8) |
+|---|---|---|---|---|---|
+| 1.2 m single file | +2.5 / +24.9 s | +55.2 / +37.5 s | +2.9 (−1.5 to +6.3) / +43.9 s | +2.0 s | 1 % |
+| 1.8 m single file | −0.8 / +39.0 s | −6.2 / +45.2 s | +3.6 (−10.1 to +31.1) / +53.2 s | +2.7 s | 2 % |
+| 1.4 m lanes | −0.8 / +12.8 s | +3.2 / +7.9 s | +5.0 (+1.5 to +7.6) / +22.4 s | +1.5 s | 13 % |
+| 1.6 m lanes | +13.4 / +6.1 s | +9.1 / +22.2 s | +3.8 (+1.2 to +5.3) / +20.4 s | +1.2 s | 18 % |
+| 1.8 m lanes | −1.1 / +15.3 s | +2.8 / +16.2 s | +6.2 (+2.1 to +17.0) / +6.5 s | +0.6 s | 17 % |
+| 2.4 m lanes | +3.2 / +5.4 s | +2.3 / +5.6 s | +4.0 (+2.5 to +7.6) / +13.1 s | +1.1 s | 18 % |
+| Real warehouse (log, explore days) | | | +1.7 s / −1.1 s | | |
+
+Read: in single file two rarely share an aisle (1–2 % of steps), so its same-aisle numbers rest on few steps; its cost
+is waiting to go in, 25–53 s a step against about 0 s in the real warehouse. With lanes the crew-8 same-aisle cost is
+4–6 s against the real 2 s, and going in still costs 6–22 s. The null crews give +0.6 to +2.7 s with nobody meeting:
+the model's numbers below about 2 s say nothing. Not tuned to the real numbers; reported as they came out. Crews 2 and
+4 have few steps with company and wide intervals.
+
+**Not done, and weak.**
+- Not every run completes. The remaining single-file failures seen: seven or eight pickers on a small block crowd the
+  1.5 m back cross aisle in both directions, where the round-body rules of the open floor still hold; the lanes of the
+  aisles are not carried into the cross aisles. Liveness is shown by sweeps, not proved.
+- In lanes mode a member's turns are judged when leave is given; picking can change its places later (another visit,
+  a reroute), and its turns with them.
+- When a table is busy the walk to the table queue (`picking.js` queue_unload) is the trolley's way; dispatch estimates
+  times at the trolley's speed. A cancelled trip that flips a member's way out is not handled (`flips` is never counted).
+- For tote pickers the watch's forklift checks (L, P, V), its to-and-fro check (D) and the trolley halves of C, K and J
+  cannot fire; `audit_trolley_collisions.js` has nothing to check.
+- The 3D view does not show a block: `FootwearSimulator.js` builds its floor from the CAD plan. It would need a block
+  path (racks and tables from `buildBlockFloor`, the staging column), people drawn without a trolley and with a tote,
+  and the lanes. Nothing was checked in a browser (none on this PC).
+
 ## Appendix A. Candidate mechanisms read but not tested
 
 A reading of the movement code listed further ways a short east block *could* hold pickers up. None matched what was
