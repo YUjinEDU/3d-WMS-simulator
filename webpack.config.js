@@ -25,6 +25,10 @@ const copied = [
   ["node_modules/pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css", "type/pretendard.css"],
   ["node_modules/pretendard/dist/web/variable/woff2-dynamic-subset", "type/woff2-dynamic-subset"],
   ["node_modules/pretendard/dist/LICENSE.txt", "type/LICENSE.txt"],
+  // licence texts that travel with the files (three.js is inside app.js, which carries no banner)
+  ["node_modules/three/LICENSE", "licenses/three.txt"],
+  ["LICENSE", "LICENSE.txt"],
+  ["NOTICE.md", "NOTICE.md"],
   // the page
   ["src/static/index.html", "index.html"],
   ["src/static/page.css", "page.css"],

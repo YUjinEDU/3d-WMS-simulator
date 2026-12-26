@@ -72,6 +72,26 @@ for (const f of git("ls-files").toString().trim().split("\n")) {
 shared.sort((a, b) => b[1] - a[1]);
 console.log(`\nTracked files that hold ${MIN}+ character lines of upstream files: ${shared.length}` + (shared.length ? `, ${shared.reduce((s, [, n]) => s + n, 0)} lines` : ""));
 if (process.argv.includes("--list") || shared.length < 40) for (const [f, n] of shared) console.log("  " + f.padEnd(60) + n);
+// CSS is compared a second way: a rule written on one line or in another order is the same rule. selector + declaration pairs.
+// Informational (not part of the exit code): the line count above cannot see these.
+const cssPairs = (text) => {
+  const out = new Set();
+  for (const m of text.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}@]+)\{([^{}]*)\}/g)) {
+    const decls = m[2].split(";").map((d) => norm(d).replace(/\s*:\s*/, ":")).filter(Boolean);
+    for (const sel of m[1].split(",").map(norm).filter(Boolean)) for (const d of decls) out.add(sel + "|" + d);
+  }
+  return out;
+};
+const upCss = upstreamFiles.filter((f) => f.endsWith(".css")).map((f) => cssPairs(git("show", `${tag}:${f}`).toString()));
+if (upCss.length) {
+  const upPairs = new Set(upCss.flatMap((s) => [...s]));
+  for (const f of git("ls-files", "*.css").toString().trim().split("\n").filter(Boolean)) {
+    const mine = cssPairs(fs.readFileSync(path.join(root, f), "utf8"));
+    const n = [...mine].filter((x) => upPairs.has(x)).length;
+    console.log(`\nCSS ${f}: ${n} of its ${mine.size} selector+declaration pairs are also in the upstream stylesheet (${upPairs.size} pairs)`);
+  }
+}
+
 const heavy = shared.filter(([, n]) => n > 20).length + tooMuch;
 console.log(heavy ? `\nUpstream material remains (${heavy} file(s) over the limits).` : left || shared.length ? `\nNothing of the upstream project remains but ${shared.reduce((s, [, n]) => s + n, 0)} coincident line(s) in ${shared.length} file(s); see docs/design/upstream-inventory.md.` : "\nNo upstream file or line remains.");
 process.exit(heavy ? 1 : 0);

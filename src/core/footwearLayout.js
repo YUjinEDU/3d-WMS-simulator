@@ -73,10 +73,13 @@ const joinFootwear = (base, name, strategy) => ({ ...base, strategies: { [name]:
 
 // getJson(fileName) -> parsed JSON (the browser's relative fetch, or a test's). Every call parses its own copy, so
 // nothing the scene does to the layout can reach the next load.
+// The engine used to receive the layout as JSON text from /api, which writes a "-0" of a file as 0 (cad_layout.json has
+// four, copied as it is); writing the parsed files out and reading them again gives it exactly that.
+const asSent = (value) => JSON.parse(JSON.stringify(value));
 async function loadFootwearLayout(depotId, getJson) {
   const name = strategyOf(depotId);
   if (!name) throw new Error(`${depotId} is not a footwear depot.`);
-  const [base, strategy, cad] = await Promise.all([getJson(FILES.base), getJson(FILES.strategy(name)), getJson(FILES.cad)]);
+  const [base, strategy, cad] = (await Promise.all([getJson(FILES.base), getJson(FILES.strategy(name)), getJson(FILES.cad)])).map(asSent);
   return footwearLayout(joinFootwear(base, name, strategy), cad, depotId);
 }
 

@@ -39,17 +39,23 @@ check("depot list: the four strategies of the dataset, in the order the page sho
 check("shared module on data/*.json: same bytes as the recorded /api answer, all four strategies", () => {
   for (const id of L.depotIds()) {
     const layout = L.footwearLayout(footwear, cad, id);
-    // (data/footwear.json holds a few "-0"; JSON.stringify writes them as 0, which is what /api sent and the page parsed)
+    // (cad_layout.json holds four "-0"; JSON.stringify writes them as 0, which is what /api sent and the page parsed)
     same("shared module", id, JSON.stringify(layout));
   }
+});
+
+check("cad_layout.json holds -0 and the loader writes them as 0, as /api did", () => {
+  let negativeZeros = 0;
+  JSON.parse(fs.readFileSync(path.join(root, "data", "cad_layout.json"), "utf8"), (k, v) => { if (Object.is(v, -0)) negativeZeros++; return v; });
+  assert.ok(negativeZeros > 0, "the file no longer has a -0: this check can go");
 });
 
 check("browser path: base file + one strategy file + cad through the loader, same bytes", async () => {
   const { base, strategies } = L.splitFootwear(footwear);
   const files = { [L.FILES.base]: base, [L.FILES.cad]: cad, ...Object.fromEntries(Object.entries(strategies).map(([n, s]) => [L.FILES.strategy(n), s])) };
   const asked = [];
-  // JSON text in, a parse per call: what fetch(...).json() gives
-  const getJson = async (name) => { asked.push(name); return JSON.parse(JSON.stringify(files[name] ?? assert.fail("asked for " + name))); };
+  // a parse per call, as fetch(...).json() gives: the files as parsed, "-0" of cad_layout.json included
+  const getJson = async (name) => { asked.push(name); return structuredClone(files[name] ?? assert.fail("asked for " + name)); };
   for (const id of L.depotIds()) {
     asked.length = 0;
     const layout = await L.loadFootwearLayout(id, getJson);

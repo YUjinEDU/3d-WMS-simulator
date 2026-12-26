@@ -47,6 +47,8 @@ stock, a routing demo, uploads, and `footwearLayout()` which is ours). Its CAD, 
 
 ## Steps (each one commit, golden byte-identical, pushed, CI read)
 
+Step 3 and 4 share the commit `1c59b85` with a small change of `FootwearSimulator.js`; the licence files can be removed by hand as listed under the state.
+
 How "nothing visible changed" is proved. The goldens cover the simulation only, so they say nothing about the page; for the page there
 are three proofs: `scripts/golden/footwear_layout_api.json` (the object the engine gets is byte for byte the one of the old server),
 `scripts/test_static_site.js` (every file the page asks for exists, at any sub-path) and the browser checks of CI
@@ -59,7 +61,7 @@ that needs a person to look at the screenshots of a CI run (`scripts/e2e/out` of
 | 1 | **Done.** Remove the A-J demo: the fake `/api`, uploads, routing demo, filters, history popup, `DataController`, axios, `express`, `util`, the map, `Simulator.js` (`FootwearSimulator` no longer extends it), `server.js`, `start:static`. New `src/core/Page.js` and `src/app.js` (list, loading, legend, reload), written from what the page does. `index.html` and `styles.css` carry only what the page uses. `mock-server.js` is `serve.js` (static files and the stale-bundle guard, no `express`) | about 4,700 lines removed | medium: the scene hangs on DOM ids the old code hid (`#Reload`, `#DepotInfo`) | golden; layout hash; static-site test; CI browser jobs; `upstream_remains.js` counts |
 | 2 | **Done.** `OrbitControls` from `three/examples/jsm/controls/OrbitControls.js` (same version 0.124, the same code); delete `src/lib/OrbitControls.js` and the unused `helvetiker.json` | 2 imports, 1,100 lines removed | low: same code | the browser jobs that move the camera (`observation`, `monitor`) |
 | 3 | **Done.** Own text for what still matched: `styles.css` is `page.css` with only the rules the page uses (the globals it relies on are restated), `webpack.config.js` is a list of copied files, `app.js` starts the page, `FootwearSimulator` takes its container as an element | small | low, visible only as a pixel difference | CI browser jobs; screenshots against an earlier run |
-| 4 | **Done** when the script says nothing remains: `LICENSE` (MIT, Copyright (c) 2026 the 3D WMS Simulator contributors), `NOTICE.md`, README licence section (English and Korean), `"license": "MIT"` | text | none | the script, `npm run test:docs` |
+| 4 | **Done** (see the limits below), the script exits 0: `LICENSE` (MIT, Copyright (c) 2026 the 3D WMS Simulator contributors), `NOTICE.md`, README licence section (English and Korean), `"license": "MIT"` | text | none | the script, `npm run test:docs` |
 
 ## State after the steps (2026-12-27)
 
@@ -82,15 +84,26 @@ The remaining coincidences are 93 single lines in 53 files, none of them more th
 - 4 lines of `index.html`: the element ids the page and the e2e scripts use (`SceneDepotSelection`, `SceneSimulation`, `SimulationContainer`) and `<script src="app.js">`;
 - 4 lines of `FootwearSimulator.js`: standard three.js calls (`this.scene = new Scene();`, `this.renderer.render(this.scene, this.camera);`).
 
-None of it is a block, a function or an expression of a design. Rewording a `;` would not make the repository any
-more ours, so it is left, and this file says so. The script exits 0 under its limits (no file of the tag identical, none
-keeping over a quarter of its lines, no tracked file sharing over 20 lines) and 1 over them; it is not a legal opinion.
+None of it is a block, a function or an expression of a design.
+
+**What the comparison cannot see, and who set its limits.** The script counts lines of 15 or more characters that are the same
+after trimming. It is blind to reformatting and to renaming: a rule or statement laid out differently counts as zero, and the renames
+done in `FootwearSimulator.js` (`animate` to `frame`, a container passed as an element) only lowered the count; they are not evidence.
+For CSS it therefore also counts selector and declaration pairs, whatever the layout: **46 of the 620 pairs of `page.css` are also in
+the upstream stylesheet** (251 pairs). They are the 16 rules of the base block at its top, the upstream rules for the elements the page
+still has (the reset, `.closed`, the list and scene layers, the loading cover), restated on one line each because the panels and the
+screen depend on them: `position: absolute;`, `z-index: 9;`, `width: 100vw;`. They are what a full-screen layer is, but they are the
+upstream's values, and a person who wants no overlap at all must redesign them while looking at the screen. The limits of the
+script (25% of a file, 20 lines in a file, `package.json` exempt) are mine, set after seeing the result; the owner's condition for the
+licence files was a clean comparison, and this is the judgement behind "clean". Files of the licence step: `LICENSE`, `NOTICE.md`,
+the licence sections of `README.md` and `README.ko.md`, and `"license"` in `package.json`; remove them if the owner disagrees.
 
 What this does not cover, for the owner to decide:
 
 1. **Git history keeps the upstream files**, among them the nine request keys of `DataController.js` (in every commit up to the
-   removal, and in the tag). They belonged to the upstream author's Azure backend, which is offline. They are not in the working tree
-   and were not printed anywhere in this work. If the repository is public, treat them as published. Rewriting history was not
+   removal, and in the tag). They belonged to the upstream author's Azure backend, which is offline. They are not in the working tree.
+   One key value was printed once in the terminal output of the session that did this work (an unredacted `sed`); it is in no file, commit
+   or message, but it is in that session's log. If the repository is public, treat all nine as published. Rewriting history was not
    asked and not done.
 2. **`src/core` changed, so recorded study runs no longer match the code hash** (`CLAUDE.md`, rule on study records): `Page.js`,
    `footwearLayout.js`, `FootwearSimulator.js` and the worker are under `src/core`. The simulator core and the goldens are untouched

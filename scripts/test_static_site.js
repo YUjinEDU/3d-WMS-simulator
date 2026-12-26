@@ -112,12 +112,16 @@ async function checkSite(prefix) {
         }
       }
     }
+    // 3a. the licence texts that must travel with the files
+    for (const f of ["LICENSE.txt", "NOTICE.md", "licenses/three.txt", "type/LICENSE.txt"]) await get(base + f, "the licences");
     // 3. the data the code names (constants of the one module the page and the worker read)
     const data = [L.FILES.base, L.FILES.cad, L.FILES.waves, ...L.STRATEGIES.map(L.FILES.strategy), ...L.FILES.worker.map((n) => n + ".json")];
     for (const f of data) await get(base + f, "src/core/footwearLayout.js");
     // 4. the four depots, opened the way the browser opens them, from this server
     for (const id of L.depotIds()) {
       const layout = await L.loadFootwearLayout(id, async (name) => JSON.parse((await get(base + name, "loader")).toString("utf8")));
+      // what the engine receives is what JSON text would have given it (no "-0", no undefined), as it was through /api
+      try { assert.deepStrictEqual(layout, JSON.parse(JSON.stringify(layout))); } catch (e) { fail(`${prefix}: ${id} from dist/ holds something JSON text would change`); }
       const body = Buffer.from(JSON.stringify(layout), "utf8");
       if (crypto.createHash("sha256").update(body).digest("hex") !== recorded[id].sha256) fail(`${prefix}: ${id} from dist/ differs from the recorded /api answer`);
     }

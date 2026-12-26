@@ -21,7 +21,6 @@ jobs:
       - run: npm run build
       - name: Every file the page asks for is in dist/, at the root and under a sub-path
         run: node scripts/test_static_site.js
-      - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

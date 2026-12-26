@@ -6,11 +6,12 @@ that are not ours keep their own licences, listed here.
 
 ## Origin of the idea
 
-The project started in 2026 as a fork of [confxsd/3d-warehouse-simulator](https://github.com/confxsd/3d-warehouse-simulator)
+This repository started in December 2026 as a fork of [confxsd/3d-warehouse-simulator](https://github.com/confxsd/3d-warehouse-simulator)
 ("Visualisation for slotting in logistics warehouses", Serhat Vural), a three.js page that shows the stock of depots on a grid. That
-project is the origin of the idea of a 3D browser view of a warehouse. No file and no line of its code is in this repository any
-more: it was replaced by our own code in December 2026, and `node scripts/upstream_remains.js` compares the working tree with the
-last upstream commit (tag `upstream-confxsd`). The git history still holds the upstream files. The upstream repository
+project is the origin of the idea of a 3D browser view of a warehouse. None of its files is in the working tree any
+more: its code was replaced by our own in December 2026. `node scripts/upstream_remains.js` compares the working tree with the
+last upstream commit (tag `upstream-confxsd`); `docs/design/upstream-inventory.md` lists the 93 one-line coincidences that are left (the
+idiom of the platform, such as `module.exports = {`) and what the comparison cannot see. The git history still holds the upstream files. The upstream repository
 has no licence file; it is credited here as the origin of the idea, not as a source of code we ship.
 
 ## Data
@@ -29,7 +30,7 @@ not redistributed. The article that describes the dataset (Furlan de Assis, de P
 
 | Part | Version | Licence | Where it is |
 |---|---|---|---|
-| [three.js](https://threejs.org/) (`three`), including `examples/jsm/controls/OrbitControls.js` | 0.124.0 | MIT, Copyright (c) 2010-2021 three.js authors | bundled into `dist/app.js` and `dist/comparison.js` |
+| [three.js](https://threejs.org/) (`three`), including `examples/jsm/controls/OrbitControls.js` | 0.124.0 | MIT, Copyright © 2010-2020 three.js authors | bundled into `dist/app.js`; licence text in `dist/licenses/three.txt` |
 | [Pretendard](https://github.com/orioncactus/pretendard) (`pretendard`), the web font | 1.3.9 | SIL Open Font License 1.1, Copyright (c) 2021 Kil Hyung-jin, with Reserved Font Name Pretendard | `dist/type/` with its `LICENSE.txt` |
 | webpack runtime code (`webpack`) | 5.11.0 | MIT | inside the bundles |
 
