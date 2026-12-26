@@ -104,7 +104,7 @@ that is the reason to use it. The 3D view is there to make an answer believable,
   Until quantity is modelled, a row of 12 pieces counts as 12 single picks and the answer says that too.
 - A layout test checks numbers worked out by hand (rack extents, aisle lengths), not only what the generator made itself.
 - The original layout keeps byte-identical golden runs through all steps.
-- **Licence:** MIT (decided by the owner). No upstream file is left, but 46 of the 620 style rules in `page.css` still equal upstream ones and upstream has no licence; they are rewritten before a release ([inventory](design/upstream-inventory.md)). Data stays CC BY 4.0.
+- **Licence:** MIT (decided by the owner). No upstream file, no run of three equal lines and no equal style rule is left (`node scripts/upstream_remains.js` checks all three and exits 0; its limits and what it cannot see are in the [inventory](design/upstream-inventory.md)). What remains are single lines of the platform's own idiom. Data stays CC BY 4.0.
 - **Model check:** against a real pick log of 2 million picks (warehouse-science.com, data set 3), never used to fit the model.
 
 ## Not in version 1
@@ -116,12 +116,12 @@ finer human animation.
 
 | Stream | Result | State |
 |---|---|---|
-| Orders | Shop exports are read unedited; problems are explained | csv, tsv, xlsx, returns, date styles and eight shop formats read; a whole month and quantity per line open |
-| Data | Public order data for the example, for checking the model and for stress | 218 records in one table; a second list of 51 still to be merged; example: UCI Online Retail II (CC BY 4.0) |
-| Layout | Any rectangular warehouse, more than 8 pickers | the critical path; steps 0 and 1 under way, then the single-block pilot |
+| Orders | Shop exports are read unedited; problems are explained | csv, tsv, xlsx, returns, date styles and eight shop formats read; `lab/lib/orderDay.js` takes a day out of a file of months or years; the people command uses it next; quantity per line being built |
+| Data | Public order data for the example, for checking the model and for stress | 251 datasets in [one table](data/public-datasets.md); example that may be shipped: UCI Online Retail II (CC BY 4.0); the open sources go on |
+| Layout | Any rectangular warehouse, more than 8 pickers | the critical path; steps 0 and 1 done (the floor is one object), next the single-block pilot with totes |
 | Model check | Public comparison with a real pick log | done once, published with its disagreements |
 | Answers | The three answers as functions, a command and a report | People works on the original layout (`node lab/cli.js people <file>`); with enough stock and no reach truck; Moves and Why open |
 | Site | Runs without a server, no inherited demo code or keys | done: `dist/` alone is the page; MIT licence and NOTICE added; publishing it needs the owner |
-| Language | English first, Korean second | after Site |
-| Screen | Drop a file, fill the form, read three answers, watch why | after Layout and Answers |
-| Package | One command, small package, release, licence, newer dependencies | after Site |
+| Language | English first, Korean second | under way |
+| Screen | Drop a file, fill the form, read three answers, watch why | first page being built from saved answers; the engine behind it next |
+| Package | One command, small package, release, licence, newer dependencies | built and proven, not published ([package](design/package.md)): `npx <name> people orders.csv` and `npx <name>`, 3.0 MB, webpack 5.114 and Node 20/22/24 in CI, project files; the name, the first release and three.js ([plan](design/three-upgrade-plan.md)) wait for the owner |

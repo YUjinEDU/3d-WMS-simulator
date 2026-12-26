@@ -79,7 +79,8 @@ async function checkSite(prefix) {
     const indexUrl = base;
     const html = (await get(indexUrl, "the address of the site"))?.toString("utf8") ?? "";
     assert.ok(html.length, `${prefix}: no page`);
-    const tags = [...html.matchAll(/<(?:link|script|img|source|video|audio|iframe)\b[^>]*?\b(?:href|src)\s*=\s*"([^"]+)"/gi)].map((m) => m[1]);
+    // quoted or not: the build may minify the page and drop the quotes of an attribute
+    const tags = [...html.matchAll(/<(?:link|script|img|source|video|audio|iframe)\b[^>]*?\b(?:href|src)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'>]+))/gi)].map((m) => m[1] ?? m[2] ?? m[3]);
     assert.ok(tags.length >= 4, "found too few references in index.html");
     const pending = [];
     for (const ref of tags) { const u = resolve(ref, "index.html", indexUrl); if (u) pending.push([u, "index.html"]); }

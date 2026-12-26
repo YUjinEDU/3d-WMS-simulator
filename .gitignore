@@ -10,3 +10,6 @@ research/study1/out/
 # Internal working notes (agent orchestration, review transcripts): local only
 docs/orchestration-notes.md
 docs/reviews/
+scripts/e2e/out/
+dist-package/
+lab-results/

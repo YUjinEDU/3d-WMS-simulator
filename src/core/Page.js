@@ -69,7 +69,7 @@ export default class Page {
   }
 
   setCover(on, text) {
-    this.cover.classList.toggle("closed", !on);
+    this.cover.hidden = !on;
     if (text) this.coverText.textContent = text;
   }
 
