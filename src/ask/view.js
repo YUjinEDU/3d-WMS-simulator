@@ -76,7 +76,7 @@
     }
     // The reader's reasons are English for now: marked so, for a screen reader on the Korean page.
     const reasons = m.refusal && el("ul", { class: "reasons", lang: W.lang === "en" ? null : "en" }, m.refusal.reasons.map((r) => el("li", null, r)), m.refusal.more && el("li", null, m.refusal.more));
-    return el("section", { class: `answer ${m.tone}`, "aria-labelledby": "ask-head" },
+    return el("section", { class: `answer ${m.tone}`, "aria-labelledby": "ask-head" }, el("div", { class: "said" },
       m.label && el("p", { class: "label" }, m.label),
       el("h2", { id: "ask-head", tabindex: "-1", class: m.headline ? "headline" : "headline small" }, head),
       m.rest && el("p", { class: "rest" }, m.rest),
@@ -91,7 +91,7 @@
       m.actions.length ? el("p", { class: "actions" }, m.actions.map((a) => button(a, labels[a], a === "retry" ? "primary" : "secondary"))) : null,
       m.chart && chart(el, m.chart),
       m.table && table(el, m.table),
-      m.problems && list(el, W.problemsHead, m.problems, "problems"),
+      m.problems && list(el, W.problemsHead, m.problems, "problems")),
       (m.assumed || m.notCovered) && el("div", { class: "lists" }, list(el, W.assumedHead, m.assumed, "assumed"), list(el, W.notCoveredHead, m.notCovered, "uncovered")));
   }
 
