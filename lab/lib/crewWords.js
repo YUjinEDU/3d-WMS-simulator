@@ -92,10 +92,10 @@ const EN = {
   noStart: (first) => `Pickers start with the first pick trip, at ${first}; give start (e.g. 08:00) if your shift begins later.`,
   noTimes: (start) => `The file has no order times: all orders are there at the start${start ? ` (${start})` : ""} and go to pickers as they become free.`,
   waves: (lines, min, perBox = 1) => `A pick trip ends when ${lines} units or ${min} min of orders have come in, or when the trolley is full (${Math.floor(27 * perBox)} pieces in 27 shoe-box places, 8 orders), whichever is first: a picker does not wait for a full trolley, and a larger order goes out over several trips.`,
-  space: (size, perBox) => size === null ? "Each piece takes the space of a shoe box on the trolley (33 x 20 x 12 cm). If your items are small, a trip takes more of them and fewer people are needed: give itemSize hand."
-    : size === "shoebox" ? "Each piece takes the space of a shoe box on the trolley (33 x 20 x 12 cm), as you said."
-    : size === "hand" ? `Items fit in a hand: ${perBox} go where one shoe box (33 x 20 x 12 cm) goes on the trolley. That number is a guess (4 to 10 is as likely), not measured.`
-    : "Items are bigger than a shoe box: each takes two shoe-box places on the trolley (a guess, not measured).",
+  space: (given, perBox) => given === null ? "Each item takes the space of a shoe box on the trolley (33 x 20 x 12 cm), as nothing else was said. If yours are smaller, give perShoeBox, how many fit in a shoe box: a trip takes more of them, and fewer people are needed."
+    : given === 0.5 ? "Each item takes two shoe-box places on the trolley (33 x 20 x 12 cm each), as you said; a parcel or carton holds half as many."
+    : given === 1 ? "Each item takes the space of a shoe box on the trolley (33 x 20 x 12 cm), as you said."
+    : `${perBox} items fit where one shoe box (33 x 20 x 12 cm) goes on the trolley, as you said; a parcel or carton holds ${perBox} times as many too.`,
   mapping: "Your SKUs are not in this warehouse, so each stands where a warehouse SKU of the same popularity stands (by-demand). The answer is about the size and shape of your orders, not about where your products are.",
   stock: "Stock: every product you ordered is on its pick shelf in the ordered quantity from the start. Nothing runs out, nothing is refilled or received, and no reach truck drives.",
   staff: (n, minutes, hours) => `${n} packers, there from the start to the end. Pickers rest ${minutes} min about every ${hours} hours, in a quiet moment when there is one. Packers work without breaks.`,

@@ -8,7 +8,7 @@ const { runTrials } = require("../lib/trials");
 const { finish, SEEDS } = require("../lib/experiment");
 const { summarize, nextTrials, decide } = require("../lib/crew");
 const { render, text, words: wordsOf } = require("../lib/crewWords");
-const { open, hhmm, ITEM_SIZES } = require("../lib/question");
+const { open, hhmm, PER_SHOE_BOX } = require("../lib/question");
 const { secondQuestion, headline, joinText, dayName } = require("../lib/crewDays");
 const store = require("../lib/store");
 
@@ -25,7 +25,7 @@ const PEOPLE = {
     packers: { type: "integer", minimum: 1, maximum: 8, description: "Packers on shift; without it the answer finds the fewest that keep up" }, seeds: { ...SEEDS, description: "Tries with different luck (1, 2, 3)" },
     skuMapping: TRIAL_SCHEMA.properties.orders.properties.skuMapping, columns: TRIAL_SCHEMA.properties.orders.properties.columns, dateOrder: TRIAL_SCHEMA.properties.orders.properties.dateOrder,
     linesPerWave: TRIAL_SCHEMA.properties.orders.properties.linesPerWave, waveWindowMin: TRIAL_SCHEMA.properties.orders.properties.waveWindowMin,
-    itemSize: { enum: Object.keys(ITEM_SIZES), description: "How big is a typical item? hand: fits in a hand; shoebox: about a shoe box (the model's own, and what is assumed without it); bigger" },
+    perShoeBox: { enum: PER_SHOE_BOX, description: "How many of your typical item fit in a shoe box (33 x 20 x 12 cm)? 0.5 when it takes two, or 1 to 24 (1 when not given); parcels and cartons hold as many times more" },
     unitSec: { type: "number", minimum: 0, maximum: 5, description: "Seconds each further unit of a row adds to its visit (0.9, measured for loose pieces; about 4.3 for whole cases)" },
     little: { type: "number", minimum: 0, maximum: 120, description: "Minutes below which one more picker saves little (5, or 5 % of the time to the finish, at most 15)" },
     lang: { enum: ["en"], description: "Language of the answer" } } },

@@ -1061,18 +1061,24 @@ test("people: morning_peak.csv at 4 pickers, try by try: the bad try is said, an
   assert.doesNotMatch(render(calm, ctx).answer, /tries it saves/);
 });
 
-test("people: the size of an item sets the trolley's space, and without it the answer says small items need fewer people", () => {
-  const { itemSpace } = require("../lib/question");
-  assert.deepEqual([itemSpace({}), itemSpace({ itemSize: "hand" }), itemSpace({ itemSize: "bigger" }), itemSpace({ itemSize: "hand", linesPerWave: 50 })].map((x) => [x.unitsPerBox, x.linesPerWave]),
-    [[1, 24], [6, 144], [0.5, 12], [6, 50]]);
+test("people: how many fit in a shoe box sets the trolley's space and the cartons', and without it the answer says so", () => {
+  const { itemSpace, PER_SHOE_BOX } = require("../lib/question");
+  assert.deepEqual([itemSpace({}), itemSpace({ perShoeBox: 4 }), itemSpace({ perShoeBox: 0.5 }), itemSpace({ perShoeBox: 6, linesPerWave: 50 })].map((x) => [x.perShoeBox, x.unitsPerBox, x.linesPerWave]),
+    [[null, 1, 24], [4, 4, 96], [0.5, 0.5, 12], [6, 6, 50]]);
+  assert.deepEqual([PER_SHOE_BOX[0], PER_SHOE_BOX.length, PER_SHOE_BOX.at(-1)], [0.5, 25, 24]);
+  const { check } = require("../lib/schema"), schema = require("../tools/people")[0].schema, validate = (v, s) => check(s, v, "people");
+  for (const bad of [3.5, 0, 25, "hand"]) assert.throws(() => validate({ file: "x.csv", perShoeBox: bad }, schema), /perShoeBox/);
+  assert.throws(() => validate({ file: "x.csv", itemSize: "hand" }, schema), /itemSize/); // no alias: nobody used it
   const { decision } = ask(Q(), byPickers), ctx = { origin: null, deadline: null, lastArrival: 0, seeds: 3, hi: 8, hours: 8, packers: 4, start: null, clamped: 0, linesPerWave: 24, waveWindowMin: 30 };
-  const said = (e) => render(decision, { ...ctx, file: (w) => [w.space(e.itemSize ?? null, e.unitsPerBox ?? 1), w.waves(e.linesPerWave ?? 24, 30, e.unitsPerBox ?? 1)] }).assumptions.join("\n"); // the file's sentences come from question.js
-  assert.match(said({}), /Each piece takes the space of a shoe box on the trolley \(33 x 20 x 12 cm\)\. If your items are small, a trip takes more of them and fewer people are needed: give itemSize hand\./);
+  const said = (e) => render(decision, { ...ctx, file: (w) => [w.space(e.perShoeBox ?? null, e.unitsPerBox ?? 1), w.waves(e.linesPerWave ?? 24, 30, e.unitsPerBox ?? 1)] }).assumptions.join("\n"); // the file's sentences come from question.js
+  assert.match(said({}), /Each item takes the space of a shoe box on the trolley \(33 x 20 x 12 cm\), as nothing else was said\. If yours are smaller, give perShoeBox, how many fit in a shoe box: a trip takes more of them, and fewer people are needed\./);
   assert.match(said({}), /A pick trip ends when 24 units or 30 min of orders have come in, or when the trolley is full \(27 pieces in 27 shoe-box places, 8 orders\), whichever is first/);
-  const hand = said({ itemSize: "hand", unitsPerBox: 6, linesPerWave: 144 });
-  assert.match(hand, /Items fit in a hand: 6 go where one shoe box .* That number is a guess/);
-  assert.match(hand, /when 144 units or 30 min of orders have come in, or when the trolley is full \(162 pieces in 27 shoe-box places, 8 orders\)/);
-  assert.match(said({ itemSize: "bigger", unitsPerBox: 0.5, linesPerWave: 12 }), /each takes two shoe-box places.*trolley is full \(13 pieces/s);
+  const four = said({ perShoeBox: 4, unitsPerBox: 4, linesPerWave: 96 });
+  assert.match(four, /4 items fit where one shoe box \(33 x 20 x 12 cm\) goes on the trolley, as you said; a parcel or carton holds 4 times as many too\./);
+  assert.match(four, /when 96 units or 30 min of orders have come in, or when the trolley is full \(108 pieces in 27 shoe-box places, 8 orders\)/);
+  assert.doesNotMatch(four, /guess/);
+  assert.match(said({ perShoeBox: 0.5, unitsPerBox: 0.5, linesPerWave: 12 }), /two shoe-box places.*trolley is full \(13 pieces/s);
+  assert.match(said({ perShoeBox: 1, unitsPerBox: 1 }), /takes the space of a shoe box on the trolley \(33 x 20 x 12 cm\), as you said\./);
 });
 
 test("people: the orders that end the day, from the order clock: how many came in together, where the last one's time went", () => {
