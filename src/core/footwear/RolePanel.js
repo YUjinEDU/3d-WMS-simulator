@@ -1,6 +1,6 @@
 import { roles, roleView } from "../session/roleView";
 import { exportRows } from "./csv";
-import { t } from "../words";
+import { t, num, shown } from "../words";
 
 // A separate workspace drawn only from roleView(). While it is open the researcher screens are not shown or updated,
 // so nothing here depends on hiding single fields.
@@ -51,7 +51,7 @@ export function bindRoles(w, root, el, reopen, onRoleChange) {
     q(".role_tabs").replaceChildren(...view.tables.map(t=>{
       const b = document.createElement("button");
       b.type = "button"; b.dataset.roleTab = t.id;
-      b.textContent = t.title+" "+(["me","summary"].includes(t.id) ? "" : t.rows.length.toLocaleString("ko-KR"));
+      b.textContent = t.title+" "+(["me","summary"].includes(t.id) ? "" : num(t.rows.length));
       b.setAttribute("aria-pressed",String(t === shown));
       b.onclick = ()=>{ tab = t.id; find.value = ""; q(".role_rows").scrollTop = 0; draw(); };
       return b;
@@ -85,7 +85,7 @@ export function bindRoles(w, root, el, reopen, onRoleChange) {
   find.oninput = draw;
   const play = w.timeline.panel.querySelector("[data-play]");
   q("[data-role-run]").onclick = ()=>play.click();
-  const jump = fn => ()=>{ try { fn(); draw(); } catch (err) { q("[role=status]").textContent = err.message; } };
+  const jump = fn => ()=>{ try { fn(); draw(); } catch (err) { q("[role=status]").textContent = shown(err.message); } };
   q("[data-role-back]").onclick = jump(()=>session.back(60));
   q("[data-role-restore]").onclick = jump(()=>session.restore());
   q("[data-role-csv]").onclick = ()=>exportRows(role+"-"+shown.id+"-"+lastTick,[shown.columns,...shown.rows.map(r=>r.values)]);

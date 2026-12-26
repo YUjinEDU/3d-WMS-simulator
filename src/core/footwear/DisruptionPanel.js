@@ -1,7 +1,7 @@
 import { FIXED_DT } from "../sim";
 import { kinds, states, minutes, describe } from "../session/disruptionText";
 import { time } from "../session/labels";
-import { t, getLang } from "../words";
+import { t, getLang, shown } from "../words";
 
 const TICKS = 60/FIXED_DT;
 // Schedule, withdraw and end disturbances of the run on screen, or compare a run with and without one.
@@ -89,7 +89,7 @@ export function bindDisruptions(dialog, t, {note, changed, compare}) {
     q("tbody").replaceChildren(...rows);
   }
   function send(type, v) {
-    try { t.recording.issue(t.sim,type,v); } catch (err) { note(err.message); return false; }
+    try { t.recording.issue(t.sim,type,v); } catch (err) { note(shown(err.message)); return false; }
     changed();
     list();
     return true;

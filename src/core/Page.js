@@ -2,7 +2,7 @@
 // Everything is read from files next to the page (footwearLayout.js, waves.json); there is no server to ask.
 import FootwearSimulator, { CLASS_COLORS } from "./FootwearSimulator";
 import { depotIds, loadFootwearLayout, FILES } from "./footwearLayout";
-import { t } from "./words";
+import { t, shown } from "./words";
 
 // label shown in the list, by depot id
 const STORAGE_NAMES = new Map([
@@ -102,7 +102,7 @@ export default class Page {
       this.simScene.style.display = "none";
       this.simScene.classList.remove("footwear");
       this.listScene.style.display = "flex";
-      alert(error && error.message ? error.message : t("page.load.failed"));
+      alert(error && error.message ? shown(error.message) : t("page.load.failed"));
     } finally {
       this.setCover(false);
     }
