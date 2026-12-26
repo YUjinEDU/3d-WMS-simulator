@@ -117,7 +117,7 @@ function splitDays(text, options = {}) {
   }
   if (big.length) {
     out.ok = false;
-    out.errors.push(`${what} has ${big.length} rows with more than ${MAX_QTY} units in one line (line ${big.slice(0, 3).map((it) => it.line).join(", ")}${big.length > 3 ? ", ..." : ""}); one pick of that size is not a pick in a pick-and-pack warehouse. Cut those rows out of the file, or give another day.`);
+    out.errors.push(`${what} has ${plural(big.length, "row")} with more than ${MAX_QTY} units in one line (line ${big.slice(0, 3).map((it) => it.line).join(", ")}${big.length > 3 ? ", ..." : ""}); this tool takes up to ${MAX_QTY} units in a row. Cut those rows out of the file, or give another day.`);
     return out;
   }
 
@@ -158,7 +158,7 @@ function splitDays(text, options = {}) {
       `This is ${by === "given" ? "the day you gave" : "a normal day"}, ${used}: ${plural(out.chosen.units, "unit")} in ${plural(out.chosen.orders, "order")}; your busiest day is ${b.day} with ${b.units} units, and ${normalSentence}.`));
     if (second.units > 0 && b.units >= 2 * second.units) out.notes.push(`${b.day} stands out: it has ${(b.units / second.units).toFixed(1)} times the units of the next busiest day, so a normal day is the better guide to an ordinary week.`);
   }
-  if (out.undated) out.notes.push(`${plural(out.undated.orders, "order")} ${out.undated.orders === 1 ? "has" : "have"} a clock time but no date; ${out.undated.orders === 1 ? "it was" : "they were"} counted with the file's first and only day.`);
+  if (out.undated && days.length) out.notes.push(`${plural(out.undated.orders, "order")} ${out.undated.orders === 1 ? "has" : "have"} a clock time but no date; ${out.undated.orders === 1 ? "it was" : "they were"} counted with the file's first and only day.`);
   return out;
 }
 
