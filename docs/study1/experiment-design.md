@@ -1,6 +1,6 @@
 # Experiment design: congestion-aware trip planning at dispatch
 
-Status: **version 2.4, 2026-12-18. The confirmatory run was done on 2026-12-19 (`results-2026-12-19.md`, unreviewed; decisions taken before it: `decisions-2026-12-19.md`).** v2.2 added sections 9a and 10a (panel,
+Status: **version 2.4, 2026-12-18. The confirmatory run was done on 2026-12-19 (`results-2026-12-19.md`, reviewed 2026-12-27; decisions taken before it: `decisions-2026-12-19.md`).** v2.2 added sections 9a and 10a (panel,
 frozen confirmatory analysis plan) after an independent review and the pilot review; v2.3 closed the open items of
 10a; v2.4 adds the learned arm M3 (`m3.md`) and the open decisions found in the review of 2026-12-18
 (`review-2026-12-18.md`). The change log at the end lists each version.
@@ -401,7 +401,7 @@ Model training on the GPU (RTX 3090). Decision-time inference is measured on CPU
 
 ## 12. Order of work
 
-Status 2026-12-19: step 6's confirmatory run is done (`results-2026-12-19.md`); its independent review is not. Before that, status 2026-12-18: steps 1 to 5 are done except where `review-2026-12-18.md` lists an open gate (gate 2) or an
+Status 2026-12-19: step 6's confirmatory run is done (`results-2026-12-19.md`); its independent review followed on 2026-12-27. Before that, status 2026-12-18: steps 1 to 5 are done except where `review-2026-12-18.md` lists an open gate (gate 2) or an
 open owner decision. M3 is built and tuned; the development pilot was rerun on the final code with M3.
 
 1. Environment gates 1 to 5.

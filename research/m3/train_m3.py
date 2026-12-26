@@ -9,6 +9,7 @@ stopping and the reported prediction diagnostics; selection between configuratio
 tune role (scripts/research/tune_m3.js), never by prediction error.
 
     python research/m3/train_m3.py --data research/study1/out/m3data --out <model.json> --config '{"hidden":64,...}'
+    python research/m3/train_m3.py --data research/study1/out/m3data --check    # verify the store only
 """
 import argparse
 import hashlib
@@ -36,14 +37,35 @@ def load(data_dir: Path):
     index = json.loads((data_dir / "index.json").read_text())
     if index.get("featureVersion") != FEATURE_VERSION:
         raise SystemExit(f"data feature version {index.get('featureVersion')} != {FEATURE_VERSION}")
+    # The index names the runs of the store and carries the hash of their files (m3_data.js). Exactly those files are
+    # read, in that order, and the hash is computed again: a stale, extra or edited file stops the training.
+    fitted = index["fittedOn"]
+    if fitted.get("role") != "fit":
+        raise SystemExit(f"store was written for role {fitted.get('role')}, not fit")
+    names = [f"{r['policy']}__s{r['seed']}.jsonl" for r in index["runs"]]
+    foreign = [r for r in index["runs"] if r["seed"] not in fitted["seeds"] or r["block"] not in fitted["blocks"]]
+    if foreign or len(set(names)) != len(names):
+        raise SystemExit(f"index lists runs outside the fit role or twice: {foreign[:3]}")
+    for d in ("features", "labels"):
+        have = {f.name for f in (data_dir / d).glob("*.jsonl")}
+        if have != set(names):
+            raise SystemExit(f"{d}: files differ from the index (extra {sorted(have - set(names))[:3]}, missing {sorted(set(names) - have)[:3]})")
     feats, labels = [], {}
-    for f in sorted((data_dir / "features").glob("*.jsonl")):
-        feats += [json.loads(line) for line in f.read_text().splitlines() if line.strip()]
-    for f in sorted((data_dir / "labels").glob("*.jsonl")):
-        for line in f.read_text().splitlines():
+    h = hashlib.sha256()
+    for name, run in zip(names, index["runs"]):
+        fb, lb = (data_dir / "features" / name).read_bytes(), (data_dir / "labels" / name).read_bytes()
+        h.update(fb)
+        h.update(lb)
+        rows = [json.loads(line) for line in fb.decode("utf-8").splitlines() if line.strip()]
+        if any(r["seed"] != run["seed"] or r["block"] != run["block"] for r in rows):
+            raise SystemExit(f"{name}: rows of another unit")
+        feats += rows
+        for line in lb.decode("utf-8").splitlines():
             if line.strip():
                 r = json.loads(line)
                 labels[r["key"]] = r["y"]
+    if h.hexdigest()[:20] != index["storeHash"]:
+        raise SystemExit(f"store hash {h.hexdigest()[:20]} != {index['storeHash']} in the index")
     rows = [(r, labels[r["key"]]) for r in feats if r["key"] in labels]
     if len(rows) != len(feats):
         raise SystemExit(f"{len(feats) - len(rows)} feature rows have no label")
@@ -97,9 +119,16 @@ def export_layers(seq):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", required=True)
-    ap.add_argument("--out", required=True)
+    ap.add_argument("--out")
+    ap.add_argument("--check", action="store_true")
     ap.add_argument("--config", default="{}")
     args = ap.parse_args()
+    if args.check:
+        index, rows = load(Path(args.data))
+        print(json.dumps({"rows": len(rows), "storeHash": index["storeHash"]}))
+        return
+    if not args.out:
+        ap.error("--out is required")
     cfg = {**DEFAULTS, **json.loads(args.config)}
     t0 = time.time()
     torch.manual_seed(int(cfg["seed"]))

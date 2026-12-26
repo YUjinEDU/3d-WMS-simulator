@@ -75,7 +75,7 @@ enters the tote, `subsystems/scanning.js`; `docs/sim/pda-scan-ko.md`. Both setti
 `predictors.js` estimates aisle-entry waits (M1 rule, M2 projection), `dispatchPolicies.js`/`studyArms.js` define
 the arms (F0 shortest, M1, M2, and the learned M3 in `planning/m3.js`, trained by `research/m3/train_m3.py`).
 Design: `docs/study1/experiment-design.md`; M3: `docs/study1/m3.md`; decisions before the test:
-`docs/study1/decisions-2026-12-19.md`; confirmatory result (unreviewed): `docs/study1/results-2026-12-19.md`, run by
+`docs/study1/decisions-2026-12-19.md`; confirmatory result (reviewed 2026-12-27, sound with corrections): `docs/study1/results-2026-12-19.md`, run by
 `scripts/research/confirm.js` (the only door to the test role; the test partition is now spent).
 
 **Packing flow.** `packFlow` is fixed at `reset()`: `direct` (default; study, headless, goldens), `line` (browser

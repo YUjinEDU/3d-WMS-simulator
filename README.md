@@ -355,7 +355,7 @@ Full module map: [`docs/architecture.md`](docs/architecture.md).
 
 Congestion-aware routing decided once at dispatch: when a picker is sent out, choose the pick route using what the WMS knows about routes already issued, without mid-trip changes. Arms: `F0` (shortest route), `M1` (rule predictor), `M2` (projection predictor), `M3` (learned predictor, [`docs/study1/m3.md`](docs/study1/m3.md)).
 
-The confirmatory run was done on 2026-12-19 on the engine of that date and has not been independently reviewed: [`docs/study1/results-2026-12-19.md`](docs/study1/results-2026-12-19.md). The movement model changed on 2026-12-26, so its numbers do not describe the current engine.
+The confirmatory run was done on 2026-12-19 on the engine of that date and independently reviewed on 2026-12-27 (sound with corrections): on its ten demand blocks `M2` and `M3` picked about 3% more than `F0`; `M3` was not shown to beat `M2`: [`docs/study1/results-2026-12-19.md`](docs/study1/results-2026-12-19.md). The movement model changed on 2026-12-26, so its numbers do not describe the current engine.
 
 - Design &amp; frozen analysis plan: [`docs/study1/experiment-design.md`](docs/study1/experiment-design.md)
 - Roadmap &amp; open steps: [`docs/roadmap.md`](docs/roadmap.md)

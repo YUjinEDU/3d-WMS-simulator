@@ -43,12 +43,12 @@ L.push("|---|---|---|---|---|");
 const g = (v) => (!v || v.mean == null ? (v && v.note) || "-" : `${f(v.mean, 1)} [${v.ci ? `${f(v.ci[0], 1)}, ${f(v.ci[1], 1)}` : "-"}]${v.rel != null ? ` (${pct(v.rel)})` : ""}${v.flag ? " **FLAG**" : ""}`);
 for (const [a, r] of Object.entries(o.arms)) if (a !== "F0") L.push(`| ${a} | ${g(r.guardrails.shortsCommonWaves)} | ${g(r.guardrails.shortsExtraWaves)} | ${g(r.guardrails.replenLeadMedian)} | ${g(r.guardrails.ordersShipped)} |`);
 L.push("\n## Liveness failures (10a item 10, both readings) and unit-ledger closure (gate 5)");
-L.push("| Arm | failed (movementWatch) | failed (either detector) | failed minus F0 (watch) | failed minus F0 (either) | runs with non-zero closure | liveness findings | max stuck s |");
-L.push("|---|---|---|---|---|---|---|---|");
+L.push("| Arm | failed (movementWatch) | failed (either detector) | forklift stall open at end (not in the rule) | failed minus F0 (watch) | failed minus F0 (either) | runs with non-zero closure | liveness findings | max stuck s |");
+L.push("|---|---|---|---|---|---|---|---|---|");
 const fp = (x) => (x ? `${f(x.mean, 3)} [${f(x.lo, 3)}, ${f(x.hi, 3)}] (${x.armOnly}/${x.f0Only})` : "-");
 for (const [a, r] of Object.entries(o.arms)) {
   const s = r.secondary;
-  L.push(`| ${a} | ${s.failedRuns}${s.unclassifiedRuns ? ` (+${s.unclassifiedRuns} unclassified)` : ""} | ${s.failedEitherRuns} | ${fp(s.failedVsF0)} | ${fp(s.failedEitherVsF0)} | ${s.closureNonZeroRuns} | ${s.livenessFindings} | ${f(s.maxStuckSec, 0)} |`);
+  L.push(`| ${a} | ${s.failedRuns}${s.unclassifiedRuns ? ` (+${s.unclassifiedRuns} unclassified)` : ""} | ${s.failedEitherRuns} | ${s.forkliftStallRuns == null ? "not recorded" : s.forkliftStallRuns} | ${fp(s.failedVsF0)} | ${fp(s.failedEitherVsF0)} | ${s.closureNonZeroRuns} | ${s.livenessFindings} | ${f(s.maxStuckSec, 0)} |`);
 }
 const d = o.diversity;
 L.push(`\nCandidate diversity (F0, ${d.dispatches} dispatches after warm-up): one candidate ${pct(d.oneCandidate)}, ties only ${pct(d.tiesOnly)}, strictly longer options ${pct(d.strictlyLongerOptions)}; mean ${f(d.meanCandidates)} candidates`);

@@ -86,7 +86,7 @@ Every document in `docs/` is indexed below by role and topic. Paths are relative
 | [`study1/m3.md`](study1/m3.md) | 학습 기반 예측기 M3: 입력, 정답 값, 학습, 같은 예산의 튜닝 |
 | [`study1/review-2026-12-18.md`](study1/review-2026-12-18.md) | 설계와 코드 대조, 시험 전 결정 항목, M3를 넣은 개발 파일럿 (독립 검토 아님) |
 | [`study1/decisions-2026-12-19.md`](study1/decisions-2026-12-19.md) | 시험 구간을 열기 전에 정한 결정과 미리 적어 둔 환경 게이트 미달 |
-| [`study1/results-2026-12-19.md`](study1/results-2026-12-19.md) | Study 1 확인 실험 결과 (2026-12-19 엔진, 한 번 실행·분석, 독립 검토 전) |
+| [`study1/results-2026-12-19.md`](study1/results-2026-12-19.md) | Study 1 확인 실험 결과 (2026-12-19 엔진, 2026-12-27 독립 검토: 수치 재현됨, 표현 수정 반영) |
 | [`../research/study1/pilot_summary.json`](../research/study1/pilot_summary.json) | 2026-12-18 개발 파일럿, M3 포함 (검증된 기록 780건) |
 | [`study1/pilot.md`](study1/pilot.md) | *(Legacy)* 초기 파일럿 기록 — 후속 독립 검토 및 `harness-2a~2c`로 대체됨 |
 | [`../research/study1/env_check_summary.json`](../research/study1/env_check_summary.json) | 2026-12-15 환경 점검 결과 (위 파일럿으로 대체됨) |

@@ -90,8 +90,9 @@ Engineering cleanup came first on 2026-12-15 (owner decision): docs reorganised 
 3,323 → 762 lines); a golden regression check (`npm run test:golden`, KPIs and strict state digest byte-identical);
 result-preserving speed work (golden 80.4 → 62.1 s CPU, verify about 4.3 → 2.7 min wall); a root `CLAUDE.md`.
 
-Study 1 was run on 2026-12-19 (`docs/study1/results-2026-12-19.md`, unreviewed) on the engine before the movement
-model of 2026-12-26. Next: independent review, and the forklift reservation deadlock checked on the current engine.
+Study 1 was run on 2026-12-19 (`docs/study1/results-2026-12-19.md`; independent review of 2026-12-27: sound with
+corrections) on the engine before the movement model of 2026-12-26. The forklift reservation deadlock of two M3 runs did
+not occur in the 599 runs of the sweep on the current engine; the old engine did not show it on those seeds either.
 A repeat on the current engine needs new fit, tune and M3 runs and a new test partition: the present one is spent. Foundation work (2.5b-2 to 2.5d, steps 3, 4, 6, the remaining decision
 points of step 7) follows the experiment. Literature basis: `docs/literature/`.
 

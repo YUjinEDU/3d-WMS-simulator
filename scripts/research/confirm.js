@@ -63,8 +63,8 @@ async function main() {
 
   if (role === "test") {
     if (fs.existsSync(summary)) throw new Error(`confirm.js: ${path.relative(REPO, summary)} exists; the analysis is run once (10a item 13)`);
-    const dirty = execSync("git status --porcelain -- src/core scripts/research", { cwd: REPO, encoding: "utf8" }).trim();
-    if (dirty) throw new Error(`confirm.js: uncommitted changes under src/core or scripts/research:\n${dirty}`);
+    const dirty = execSync(`git status --porcelain -- ${[...prov.SOURCE_DIRS, ...prov.SOURCE_FILES].join(" ")}`, { cwd: REPO, encoding: "utf8" }).trim();
+    if (dirty) throw new Error(`confirm.js: uncommitted changes in the hashed source:\n${dirty}`);
   }
   const nJobs = Number(arg("jobs", 5));
   if (role !== "dev") {

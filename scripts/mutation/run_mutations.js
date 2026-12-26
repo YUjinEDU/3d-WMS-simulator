@@ -210,11 +210,15 @@ const suites = {
   // other coefficients through, which the test refuses.
   test_study_provenance: [
     ["scripts/research/provenance.js","coefficients: co.tuning, inputs: co.inputs,","coefficients: null, inputs: co.inputs,"],
+    // the detector and the trainer left out of the source hash; an unsealed record left where it blocks the rerun
+    ["scripts/research/provenance.js","if (dirs === SOURCE_DIRS) files.push(...SOURCE_FILES);",""],
+    ["scripts/research/run_arm.js","if (!prov.check(fileOf(job), expOf(job)).ok) prov.setAside(fileOf(job));",""],
   ],
   // Study-1 analysis: the panel (primary) bootstrap must keep every block; resampling blocks instead turns it
   // into the two-stage bootstrap, which the panel coverage check rejects.
   test_study_analysis: [
     ["scripts/research/analysis.js","const g = fixedBlocks ? groups[j] : groups[Math.floor(r() * G)];","const g = groups[Math.floor(r() * G)];"],
+    ["scripts/research/run_arm.js","watchForkliftCensored: open(S.watch, /^FL/)","watchForkliftCensored: 0"],
   ],
   // Study-1 fork oracle: the replay check must reject a tampered replay (a path under scripts/ is taken as is).
   "research/fork_oracle": [

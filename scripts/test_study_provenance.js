@@ -107,12 +107,19 @@ const rejects = async (fn, re, label) => {
   //    is refused.
   const copy = path.join(tmp, "tree");
   for (const d of prov.SOURCE_DIRS) fs.cpSync(path.join(REPO, d), path.join(copy, d), { recursive: true });
+  for (const f of prov.SOURCE_FILES) { fs.mkdirSync(path.dirname(path.join(copy, f)), { recursive: true }); fs.cpSync(path.join(REPO, f), path.join(copy, f)); }
   const h0 = prov.sourceHash({ root: copy }).hash;
   assert.equal(h0, prov.sourceHash({ fresh: true }).hash, "copied tree should hash like the repository");
   const victim = path.join(copy, "src/core/sim/planning/predictors.js");
   fs.appendFileSync(victim, "\n// changed\n");
   const h1 = prov.sourceHash({ root: copy }).hash;
   assert.notEqual(h1, h0, "source hash did not change with a source file");
+  // The detector that classifies failed runs and the trainer are part of the tree too.
+  for (const f of prov.SOURCE_FILES) {
+    const before = prov.sourceHash({ root: copy }).hash;
+    fs.appendFileSync(path.join(copy, f), "\n");
+    assert.notEqual(prov.sourceHash({ root: copy }).hash, before, `source hash did not change with ${f}`);
+  }
   const c2 = prov.check(file, { ...prov.expected(job), source: h1 });
   assert(!c2.ok && c2.fields.includes("source"), JSON.stringify(c2));
   console.log(`changed source file: tree hash ${h0} -> ${h1}; cached record refused (fields: ${c2.fields.join(", ")})  ok`);
@@ -153,6 +160,18 @@ const rejects = async (fn, re, label) => {
   const rec = JSON.parse(fs.readFileSync(f0file, "utf8")); rec.primary.linesPerPickerShiftHour += 1; fs.writeFileSync(f0file, JSON.stringify(rec));
   await rejects(() => runMatrix([f0], tmp, { jobs: 1, quiet: true, role: "dev" }), /output bytes changed/, "edited record");
   await rejects(async () => prov.loadVerified(f0file, prov.expected(f0)), /refusing/, "loadVerified on an edited record");
+
+  // 4b. A run whose seal fails (the sidecar path is a directory here) is set aside and runs on the second call, which is
+  //     what confirm.js relies on for its one rerun.
+  const again2 = path.join(tmp, "rerun"), rf = path.join(again2, outName(f0));
+  fs.mkdirSync(prov.sidecarOf(rf), { recursive: true });
+  const r1 = await runMatrix([f0], again2, { jobs: 1, quiet: true, role: "dev" });
+  assert.deepEqual([r1.done, r1.failed], [0, 1], "a run that cannot be sealed must fail");
+  assert(fs.existsSync(rf + ".failed") && !fs.existsSync(rf), "the unsealed record was not set aside");
+  const r2 = await runMatrix([f0], again2, { jobs: 1, quiet: true, role: "dev" });
+  assert.deepEqual([r2.done, r2.failed], [1, 0], "the second call must run the failed job again");
+  assert(prov.check(rf, prov.expected(f0)).ok);
+  console.log("failed seal: record set aside, the second call runs the job again and seals it  ok");
 
   // 5. pilot --analyse-only without its raw records refuses and writes nothing.
   const sum = path.join(tmp, "pilot_summary.json");

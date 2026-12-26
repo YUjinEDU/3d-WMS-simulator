@@ -504,7 +504,7 @@ async function runMatrix(jobsList, outDir, { jobs = 16, force = false, extra = {
         let ok = code === 0;
         // The child seals its own record (see --child); the parent re-checks it against the manifest it expects.
         if (ok) { const c = prov.check(fileOf(job), expOf(job)); if (!c.ok) { ok = false; console.error(`${path.relative(REPO, fileOf(job))}: ${c.reason} ${c.fields.join(", ")}`); } }
-        if (ok) done++; else { failed++; console.error("FAILED", JSON.stringify(job)); }
+        if (ok) done++; else { failed++; console.error("FAILED", JSON.stringify(job)); if (!prov.check(fileOf(job), expOf(job)).ok) prov.setAside(fileOf(job)); }
         if (!quiet && ((done + failed) % 16 === 0 || done + failed === total)) console.log(`${done + failed}/${total} runs (${failed} failed) in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
         next();
       });
@@ -593,15 +593,18 @@ function stallSummary(r) {
 // the analysis with its measured throughput. The frozen text does not name the detector for the picker stall; both
 // readings are returned: `failed` reads it as movementWatch (2A's proposal that position-detector episodes are long
 // waits, not frozen), `failedEither` as either detector. Which one is primary is for the coordinator to confirm.
+// `watchForkliftCensored` counts forklift stalls still open at the run end. The frozen rule does not count them (two
+// M3 test runs lost their replenishment that way, results-2026-12-19.md); it is reported beside the rule, and a new
+// study has to decide before its test whether it fails a run.
 // Returns null when the record has no stall probes (it cannot be classified).
 function runFailure(r) {
   const S = r.stalls; if (!S) return null;
-  const openPicker = (eps) => (eps || []).filter((x) => /^P/.test(x.agent) && x.end == null).length;
+  const open = (eps, who) => (eps || []).filter((x) => who.test(x.agent) && x.end == null).length;
   const g1Unrecovered = !!(S.g1 && S.g1.recoveredAt == null);
-  const watchCensored = openPicker(S.watch);
-  const xyCensored = openPicker(S.xy);
+  const watchCensored = open(S.watch, /^P/);
+  const xyCensored = open(S.xy, /^P/);
   return { failed: g1Unrecovered || watchCensored > 0, failedEither: g1Unrecovered || watchCensored > 0 || xyCensored > 0, g1Unrecovered,
-    watchPickerCensored: watchCensored, xyPickerCensored: xyCensored };
+    watchPickerCensored: watchCensored, xyPickerCensored: xyCensored, watchForkliftCensored: open(S.watch, /^FL/) };
 }
 function clockSummary(runs) {
   // runs: records of one arm. Rows: entries matched to plan visits. delta = wantT - planned (nominal, wait-free).
@@ -723,6 +726,7 @@ function report(dir) {
     const row = { runs: v.filter((x, i) => get(a)[i]).length, unclassified: v.filter((x, i) => get(a)[i] && !x).length,
       failed: known.filter((x) => x.failed).length, failedEither: known.filter((x) => x.failedEither).length, g1Unrecovered: known.filter((x) => x.g1Unrecovered).length,
       watchPickerCensoredRuns: known.filter((x) => x.watchPickerCensored > 0).length, xyPickerCensoredRuns: known.filter((x) => x.xyPickerCensored > 0).length,
+      watchForkliftCensoredRuns: known.filter((x) => x.watchForkliftCensored > 0).length,
       failedSeeds: seeds.filter((s, i) => v[i] && v[i].failed), vsF0: null };
     if (a !== "F0" && fails.F0 && v.every(Boolean) && fails.F0.every(Boolean)) {
       const d = v.map((x, i) => (x.failed ? 1 : 0) - (fails.F0[i].failed ? 1 : 0));
@@ -763,10 +767,10 @@ function printReport(o) {
     const t = o.stalls[a].total[det];
     console.log(`| ${a} | ${det} | ${t.episodes} (${t.pickerEpisodes}) | ${t.seedsWithEpisode} | ${t.distinctAgentsSum} | ${f(t.atRiskSec, 0)} | ${f(t.maxSec, 0)} | ${t.recovered} / ${t.censored} | ${t.blockerPicker} / ${t.blockerForklift} / ${t.blockerNone} | ${t.blockerProgressed} | ${det === "watch" ? o.stalls[a].g1Seeds.map((g) => `${g.seed}@${f(g.at, 0)}${g.recoveredAt == null ? " unrecovered" : ""}`).join(", ") || "none" : ""} |`);
   }
-  console.log("\n| Arm | runs | failed (movementWatch reading) | failed (either detector) | unrecovered G1 | watch picker stall open at end | xy picker episode open at end (long wait) | failed minus F0 [95% CI] (arm only / F0 only) | failed (either) minus F0 | forced back-offs in window, mean (max; runs reporting) |\n|---|---|---|---|---|---|---|---|---|---|");
+  console.log("\n| Arm | runs | failed (movementWatch reading) | failed (either detector) | unrecovered G1 | watch picker stall open at end | xy picker episode open at end (long wait) | watch forklift stall open at end (not in the rule) | failed minus F0 [95% CI] (arm only / F0 only) | failed (either) minus F0 | forced back-offs in window, mean (max; runs reporting) |\n|---|---|---|---|---|---|---|---|---|---|---|");
   for (const a of o.arms) {
     const F = o.failures[a], B = o.forcedBackoffs[a];
-    console.log(`| ${a} | ${F.runs}${F.unclassified ? ` (${F.unclassified} without probes)` : ""} | ${F.failed}${F.failedSeeds.length ? ` (${F.failedSeeds.join(", ")})` : ""} | ${F.failedEither} | ${F.g1Unrecovered} | ${F.watchPickerCensoredRuns} | ${F.xyPickerCensoredRuns} | ${F.vsF0 ? `${c(F.vsF0, 3)} (${F.vsF0.armOnly} / ${F.vsF0.f0Only})` : "-"} | ${F.eitherVsF0 ? c(F.eitherVsF0, 3) : "-"} | ${B.reported ? `${f(B.inWindowMean, 1)} (${f(B.inWindowMax, 0)}; ${B.reported}/${B.runs})` : `null (0/${B.runs})`} |`);
+    console.log(`| ${a} | ${F.runs}${F.unclassified ? ` (${F.unclassified} without probes)` : ""} | ${F.failed}${F.failedSeeds.length ? ` (${F.failedSeeds.join(", ")})` : ""} | ${F.failedEither} | ${F.g1Unrecovered} | ${F.watchPickerCensoredRuns} | ${F.xyPickerCensoredRuns} | ${F.watchForkliftCensoredRuns} | ${F.vsF0 ? `${c(F.vsF0, 3)} (${F.vsF0.armOnly} / ${F.vsF0.f0Only})` : "-"} | ${F.eitherVsF0 ? c(F.eitherVsF0, 3) : "-"} | ${B.reported ? `${f(B.inWindowMean, 1)} (${f(B.inWindowMax, 0)}; ${B.reported}/${B.runs})` : `null (0/${B.runs})`} |`);
   }
   const EK = ["linesReleased", "shortAtRelease_short", "shortAtRelease_unslotted", "shortAtRelease_waitingReplenish", "shortAtRelease_stockout", "shortsNotAtRelease", "physicalPicks", "confirmed", "packedUnits", "shippedUnits",
     "wipLinesStart", "wipLinesEnd", "wipUnitsEnd", "tripsCensored", "tripLeadMedian", "tripLeadP90", "replenRequests", "replenCensored", "replenLeadMedian", "replenLeadP90"];

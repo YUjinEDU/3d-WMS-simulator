@@ -150,6 +150,8 @@ function analyse(seeds) {
         failedUnits: rs.filter((r) => { const x = runFailure(r); return x && x.failed; }).map((r) => `${r.cfg.tape}/s${r.cfg.seed}`),
         // forced back-offs in the window per run; null while the simulator does not report the counter
         failedEitherRuns: rs.filter((r) => { const x = runFailure(r); return x && x.failedEither; }).length,
+        // forklift stall open at the run end: outside the frozen rule, reported beside it
+        forkliftStallRuns: rs.filter((r) => { const x = runFailure(r); return x && x.watchForkliftCensored > 0; }).length,
         // paired comparison against F0 of the failure indicator, panel bootstrap (blocks fixed, as 10a item 5)
         failedVsF0: arm === "F0" ? null : failurePaired(rs, runs.normal.F0, "failed", groups),
         failedEitherVsF0: arm === "F0" ? null : failurePaired(rs, runs.normal.F0, "failedEither", groups),
@@ -321,12 +323,12 @@ function report(o) {
   }
   const d = o.diversity;
   L.push(`\ncandidate diversity (F0, ${d.dispatches} dispatches after warm-up): one candidate ${pct(d.oneCandidate)}, ties only ${pct(d.tiesOnly)}, strictly longer options ${pct(d.strictlyLongerOptions)}; mean ${f(d.meanCandidates)} candidates, ${f(d.meanShortest)} tied shortest`);
-  L.push("\n| Arm | wait s | picker-by-picker s | forklift s | trip mean s | trip p95 s | shorts | replen. | shipped | WIP start | WIP end | liveness | failed runs (watch / either) | failed minus F0 (arm only / F0 only) | forced back-offs / run | guardrail flags |");
-  L.push("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
+  L.push("\n| Arm | wait s | picker-by-picker s | forklift s | trip mean s | trip p95 s | shorts | replen. | shipped | WIP start | WIP end | liveness | failed runs (watch / either) | forklift stall open at end | failed minus F0 (arm only / F0 only) | forced back-offs / run | guardrail flags |");
+  L.push("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
   for (const [arm, r] of [...Object.entries(o.arms), ...Object.entries(o.references)]) {
     const s = r.secondary;
     const flags = Object.entries(r.guardrails || {}).filter(([, v]) => v.flag).map(([k, v]) => `${k} ${pct(v.rel)}${v.ci ? ` [${f(v.ci[0], 1)}, ${f(v.ci[1], 1)}]` : ""}`).join(", ") || "none";
-    L.push(`| ${arm} | ${f(s.waitTotalSec, 0)} | ${f(s.waitPickerByPickerSec, 0)} | ${f(s.waitForkliftSec, 0)} | ${f(s.tripMean, 0)} | ${f(s.tripP95, 0)} | ${f(s.shorts, 1)} | ${f(s.replenishments, 1)} | ${f(s.ordersShipped, 1)} | ${f(s.wipStart, 1)} | ${f(s.wipEnd, 1)} | ${s.livenessFindings} | ${s.failedRuns == null ? "-" : s.failedRuns} / ${s.failedEitherRuns == null ? "-" : s.failedEitherRuns}${s.unclassifiedRuns ? ` (+${s.unclassifiedRuns} without probes)` : ""} | ${s.failedVsF0 ? `${f(s.failedVsF0.mean, 3)} [${f(s.failedVsF0.lo, 3)}, ${f(s.failedVsF0.hi, 3)}] (${s.failedVsF0.armOnly} / ${s.failedVsF0.f0Only})` : "-"} | ${s.forcedBackoffsPerRun == null ? "null" : f(s.forcedBackoffsPerRun, 1)} | ${flags} |`);
+    L.push(`| ${arm} | ${f(s.waitTotalSec, 0)} | ${f(s.waitPickerByPickerSec, 0)} | ${f(s.waitForkliftSec, 0)} | ${f(s.tripMean, 0)} | ${f(s.tripP95, 0)} | ${f(s.shorts, 1)} | ${f(s.replenishments, 1)} | ${f(s.ordersShipped, 1)} | ${f(s.wipStart, 1)} | ${f(s.wipEnd, 1)} | ${s.livenessFindings} | ${s.failedRuns == null ? "-" : s.failedRuns} / ${s.failedEitherRuns == null ? "-" : s.failedEitherRuns}${s.unclassifiedRuns ? ` (+${s.unclassifiedRuns} without probes)` : ""} | ${s.forkliftStallRuns == null ? "-" : s.forkliftStallRuns} | ${s.failedVsF0 ? `${f(s.failedVsF0.mean, 3)} [${f(s.failedVsF0.lo, 3)}, ${f(s.failedVsF0.hi, 3)}] (${s.failedVsF0.armOnly} / ${s.failedVsF0.f0Only})` : "-"} | ${s.forcedBackoffsPerRun == null ? "null" : f(s.forcedBackoffsPerRun, 1)} | ${flags} |`);
   }
   const m2 = Object.keys(o.bins).find((k) => k.startsWith("M2"));
   const nc = o.bins["F0 no-conflict"];

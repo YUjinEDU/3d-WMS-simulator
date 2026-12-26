@@ -4,7 +4,8 @@
 // A run record `<name>.json` is reusable only if its sidecar `<name>.json.manifest` exists and its manifest
 // equals the manifest the caller expects now, and the record's bytes still hash to what the sidecar says.
 // The manifest binds:
-//   source       sha256 over every file under src/core and scripts/research (path + bytes, CRLF as LF, sorted)
+//   source       sha256 over every file under src/core and scripts/research, the movement watch that classifies
+//                failed runs and the M3 trainer (path + bytes, CRLF as LF, sorted)
 //   node         process.version
 //   data         hashes of data/waves.json, data/footwear.json, data/cad_layout.json
 //   arm, mode    and the arm's coefficients exactly as run_arm.tuningFor resolves them (inline tuning, the matched
@@ -22,6 +23,7 @@ const { isDeepStrictEqual } = require("node:util");
 
 const REPO = path.resolve(__dirname, "..", "..");
 const SOURCE_DIRS = ["src/core", "scripts/research"];
+const SOURCE_FILES = ["scripts/lib/movementWatch.js", "research/m3/train_m3.py"];
 const DATA_FILES = ["data/waves.json", "data/footwear.json", "data/cad_layout.json"];
 const MANIFEST_VERSION = 1;
 
@@ -38,6 +40,7 @@ function sourceHash({ fresh = false, root = REPO, dirs = SOURCE_DIRS } = {}) {
   const files = [];
   const walk = (d) => { for (const e of fs.readdirSync(path.join(root, d), { withFileTypes: true })) { const r = d + "/" + e.name; if (e.isDirectory()) walk(r); else if (e.isFile()) files.push(r); } };
   for (const d of dirs) walk(d);
+  if (dirs === SOURCE_DIRS) files.push(...SOURCE_FILES);
   // Line endings are normalised (CRLF -> LF) so checkouts with other autocrlf settings hash the same.
   for (const f of files.sort()) { h.update(f + "\0"); h.update(lf(fs.readFileSync(path.join(root, f)))); h.update("\0"); }
   const out = { hash: h.digest("hex").slice(0, 20), files: files.length };
@@ -130,6 +133,12 @@ function seal(file, exp) {
   return side.manifestHash;
 }
 
+// A run that failed after writing its output leaves a record no manifest vouches for. It is kept as `<name>.json.failed`
+// (with its sidecar), so that a second call of the matrix runs the job again instead of refusing the leftover.
+function setAside(file) {
+  for (const f of [file, sidecarOf(file)]) if (fs.existsSync(f)) { fs.rmSync(f + ".failed", { recursive: true, force: true }); fs.renameSync(f, f + ".failed"); }
+}
+
 // Load a record for analysis: throws unless present and verified. Returns { rec, manifestHash }.
 function loadVerified(file, exp) {
   const c = check(file, exp);
@@ -146,4 +155,4 @@ function assertJobRole(job, role) {
   return r;
 }
 
-module.exports = { sourceHash, dataHash, tapeOf, coefficientsOf, expected, manifestHash, check, seal, loadVerified, assertJobRole, sidecarOf, canon, SOURCE_DIRS };
+module.exports = { sourceHash, dataHash, tapeOf, coefficientsOf, expected, manifestHash, check, seal, setAside, loadVerified, assertJobRole, sidecarOf, canon, SOURCE_DIRS, SOURCE_FILES };

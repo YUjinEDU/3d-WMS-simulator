@@ -73,4 +73,32 @@ if (fs.existsSync(path.join(store, "index.json"))) {
   }
   console.log(`store: feature rows carry no label, label rows only key and y (${files.length} files checked)  ok`);
 } else console.log("store: no label store at research/study1/out/m3data, skipped");
+
+// 6. the trainer reads exactly the store its index describes (needs Python with torch; skipped without)
+{
+  const { spawnSync } = require("node:child_process"), crypto = require("node:crypto"), os = require("node:os");
+  const py = ["python", "python3"].find((p) => spawnSync(p, ["-c", "import torch, numpy"]).status === 0);
+  if (!py) console.log("trainer store check: no Python with torch, skipped");
+  else {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "m3store-"));
+    for (const d of ["features", "labels"]) fs.mkdirSync(path.join(dir, d));
+    const h = crypto.createHash("sha256"), runs = [{ policy: "F0", seed: 13001, block: "train-b01" }, { policy: "F0", seed: 13002, block: "train-b03" }];
+    for (const r of runs) for (const [d, row] of [["features", { key: `k${r.seed}`, ...r, aisleId: "L:1", q: [], set: [] }], ["labels", { key: `k${r.seed}`, y: 1 }]]) {
+      const text = JSON.stringify(row) + "\n";
+      h.update(text); fs.writeFileSync(path.join(dir, d, `${r.policy}__s${r.seed}.jsonl`), text);
+    }
+    const index = { featureVersion: m3.FEATURE_VERSION, fittedOn: { role: "fit", seeds: [13001, 13002], blocks: ["train-b01", "train-b03"] }, runs, storeHash: h.digest("hex").slice(0, 20) };
+    const put = (o) => fs.writeFileSync(path.join(dir, "index.json"), JSON.stringify(o));
+    const check = () => spawnSync(py, [path.join(REPO, "research", "m3", "train_m3.py"), "--data", dir, "--check"], { encoding: "utf8" });
+    const refused = (label, re) => { const r = check(); assert(r.status !== 0 && re.test(r.stderr), `${label}: ${r.status} ${r.stderr}`); };
+    put(index);
+    const ok = check(); assert.equal(ok.status, 0, ok.stderr); assert.equal(JSON.parse(ok.stdout).rows, 2);
+    const extra = path.join(dir, "features", "F0__s13003.jsonl");
+    fs.writeFileSync(extra, "{}\n"); refused("extra file", /files differ from the index/); fs.unlinkSync(extra);
+    put({ ...index, fittedOn: { ...index.fittedOn, seeds: [13001] } }); refused("run outside the fit role", /outside the fit role/); put(index);
+    fs.writeFileSync(path.join(dir, "labels", "F0__s13001.jsonl"), JSON.stringify({ key: "k13001", y: 2 }) + "\n"); refused("edited label", /store hash/);
+    fs.rmSync(dir, { recursive: true, force: true });
+    console.log("trainer: the store its index describes is read; an extra file, a foreign run and an edited label are refused  ok");
+  }
+}
 console.log("m3 test passed");
