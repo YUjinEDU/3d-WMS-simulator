@@ -29,6 +29,7 @@ const TRIAL_SCHEMA = {
       file: { type: "string", description: "CSV with an order and a sku column; quantity, time, wave and size are optional" },
       columns: { type: "object", description: 'Your header names, e.g. {"order": "Order No"}' },
       skuMapping: { enum: ["strict", "by-demand"], description: "strict: SKUs must exist in the racks. by-demand: your SKUs take the place of warehouse SKUs of equal demand rank" },
+      dateOrder: { enum: ["dmy", "mdy"], description: "Dates like 03/04/2027: day first (dmy) or month first (mdy). Only needed when no date in the file settles it; the answer says which was read" },
       linesPerWave: whole(1, 500, "Close a wave at this many lines (24)"), waveWindowMin: { type: "number", minimum: 0, maximum: 1440, description: "or this long after its first order (30)" },
       day: { type: "string", description: "Public dataset only: the waves of this day, e.g. 2023-01-18, each known from its own time on (release arrivals)" },
       from: whole(0, 1e6, "First wave to use (0)"), count: whole(1, 1e6, "How many waves to use (all)") } },
@@ -64,7 +65,7 @@ function decode(bytes) {
   if ((bytes[0] === 0x50 && bytes[1] === 0x4B && bytes[2] === 0x03 && bytes[3] === 0x04) || (bytes[0] === 0xD0 && bytes[1] === 0xCF && bytes[2] === 0x11 && bytes[3] === 0xE0)) {
     const { toCsv } = require("./xlsx"), { looksLikeOrders } = require("./orders"), { text, read, sheets } = toCsv(bytes, looksLikeOrders);
     const named = read.map((n) => `"${n}"`), others = sheets.filter((n) => !read.includes(n));
-    return { text, encoding: null, note: (read.length > 1 ? `Read the sheets ${`${named.slice(0, -1).join(", ")} and ${named.at(-1)}`} of an Excel workbook one after the other (same columns); check that they are not copies of each other` :
+    return { text, encoding: null, note: (read.length > 1 ? `Read the sheets ${named.slice(0, -1).join(", ")} and ${named.at(-1)} of an Excel workbook one after the other (same columns); check that they are not copies of each other` :
       `Read the sheet ${named[0]} of an Excel workbook`) + (others.length ? ` (not read: ${others.join(", ")})` : "") + "; dates and numbers are as the sheet shows them." };
   }
   if (bytes[0] === 0xFF && bytes[1] === 0xFE) return { text: new TextDecoder("utf-16le").decode(bytes.subarray(2)), encoding: "UTF-16" };
@@ -106,7 +107,7 @@ function freeze(spec, baseDir = process.cwd()) {
   const inputs = {};
   const keep = (text) => { const h = sha(text); inputs[h] = text; return h; };
   const own = spec.orders?.file !== undefined, { file, ...orderOptions } = spec.orders || {};
-  if (!own && Object.keys(orderOptions).some((k) => k !== "count" && k !== "from" && k !== "day")) throw Error("orders: columns, skuMapping, linesPerWave and waveWindowMin need a file");
+  if (!own && Object.keys(orderOptions).some((k) => k !== "count" && k !== "from" && k !== "day")) throw Error("orders: columns, skuMapping, dateOrder, linesPerWave and waveWindowMin need a file");
   const day = orderOptions.day !== undefined, release = { mode: day ? "arrivals" : "asap", ...spec.release };
   if (day && (own || Object.keys(orderOptions).length > 1)) throw Error("orders: day takes a whole day of the public dataset; leave out file, from and count");
   if (release.mode === "recorded" && !own) throw Error('release "recorded" needs your own orders with a time column' + (day ? '; the dataset has the times waves were created, so a day takes "arrivals"' : ""));

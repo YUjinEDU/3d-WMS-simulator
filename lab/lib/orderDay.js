@@ -27,7 +27,7 @@
 //   busiest, normal  the days "YYYY-MM-DD" with most units and with the median units (the lower middle; first and last day left out
 //                    of the median when there are four or more, since a file often starts or ends mid-day); null without dates
 //   shares           { normalOfBusiest } units of the normal day as a fraction of the busiest, or null
-//   chosen           { day, by: "given" | "busiest" | "normal", orders, lines, units } or null when the file has one day or no dates
+//   chosen           { day, by: "given" | "busiest" | "normal" | "largest", orders, lines, units } or null when the file has one day or no dates
 //   text, changed    the CSV the engine reads: the file's own text when changed is false (one day, or none, nothing moved), else the
 //                    header and the rows of the chosen day, whole orders, order numbers filled in, dates as YYYY-MM-DD HH:MM:SS
 //   origin           minutes after midnight of the first order's clock time (the start, if rows were moved to it), or null
@@ -35,8 +35,17 @@
 //   dateOnly         every time is a date without a clock time
 //   leftOut, dateOrder, total   as readOrders: returns left out, the date order used, units in the whole file
 //
-// Size: no limit of its own beyond memory (see MAX_ROWS); the engine's limit of 50,000 pairs is checked by readOrders on the chosen
-// day's text, so a month of 400,000 units is fine when its busiest day is 40,000.
+// Size: MAX_ROWS (2,000,000) rows of the file, about 0.9 MB of memory per 1,000 rows and 4 s per million rows; the engine's limits (50,000
+// units a day, 1,000 in a row) hold for the chosen day, not the file, so a month of 400,000 units is fine when its busiest day is 40,000.
+// A day above them is an error that lists the days that fit; which: "largest" takes the busiest one that fits and the notes say so.
+//
+// For people.js (when its branch is merged): replace oneDay and readTimes by
+//   const d = splitDays(textIn, { day: input.day, start, which: input.which ?? "largest", columns, dateOrder: input.dateOrder, sourceNote: info.note });
+//   if (!d.ok) throw Error(d.errors[0]);   // then readOrders(d.text, warehouse, options) as before, with by-demand when its first try fails
+//   answer notes: d.notes (print them), d.warnings; the run starts at d.origin (plus its own w0); "day" in the answer: d.chosen
+// and add dateOrder next to skuMapping/columns in its input schema: TRIAL_SCHEMA.properties.orders.properties.dateOrder (spec.js).
+// Proposed default which: "largest" (the busiest day the engine takes, with the normal day's share in the notes): pickers are hired
+// for the peak, and the engine cannot take a wholesale peak of 94,000 units; "normal" is for a question about an ordinary week.
 const { readTable, MAX_LINES, MAX_QTY } = require("./orders");
 const { format } = require("./csv");
 
