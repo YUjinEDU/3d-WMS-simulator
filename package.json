@@ -43,6 +43,7 @@
     "lab/README.md",
     "src/core/sim/",
     "src/core/session/",
+    "src/core/words/",
     "src/core/footwear/inventory.js",
     "src/core/footwear/routing.js",
     "src/core/footwear/TrafficGrid.js",
