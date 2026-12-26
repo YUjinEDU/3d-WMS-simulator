@@ -22,12 +22,18 @@ Start, type `cmd`, Enter) and run:
 ```bash
 git clone https://github.com/YUjinEDU/3d-WMS-simulator.git
 cd 3d-WMS-simulator
+```
+
+Copy your export into the new `3d-WMS-simulator` folder (inside the folder the terminal opened in) as `orders.csv`, or an
+Excel file as `orders.xlsx` with that name in the command. Then:
+
+```bash
 node lab/cli.js people orders.csv
 ```
 
-Before the last line, copy your export into the new `3d-WMS-simulator` folder (in the folder the terminal opened in) as
-`orders.csv`; an Excel file as `orders.xlsx`, with that name in the command. Nothing has to be installed for this command. It plays the day with 1 to 8 pickers, three tries each, and prints the answer, a table and
-everything it assumed, in about a minute. Two more questions: the smallest crew that has every order packed by 16:00 when
+Nothing has to be installed for this command; if the file is not there, it says in which folder it looked. It plays the
+day with 1 to 8 pickers, up to three tries each, and prints the answer, a table and everything it assumed, in about a
+minute. Two more questions: the smallest crew that has every order packed by 16:00 when
 the items fit in a hand, and, with 2 pickers, why orders are late and what would help:
 
 ```bash
@@ -38,7 +44,8 @@ node lab/cli.js why orders.csv --pickers 2 --deadline 16:00
 **What the file needs:** one row per order line, with an order number and a product code (SKU); a time and a quantity
 column help. The column names of Shopify, Amazon, eBay, Odoo, Cafe24, Naver Smart Store and Coupang exports are known
 (`lab/lib/orders.js`). If the reader does not know yours, it stops and names the column it could not find. Then rename
-the header line to `order_id,sku,qty,order_time`, as in the [example file](src/ask/examples/footwear-2023-01-12.csv).
+the headers of those columns to `order_id`, `sku`, `qty` and `order_time` and leave the others as they are, as in the
+[example file](src/ask/examples/footwear-2023-01-12.csv).
 `node lab/cli.js check_orders orders.csv` shows how a file is read, without simulating.
 
 **The same in your browser.** This needs one install and a build:

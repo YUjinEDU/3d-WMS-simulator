@@ -87,7 +87,7 @@ from the same `WarehouseSim` instance as headless runs.
 | Planning & rules | `src/core/sim/planning/*` | Route candidates (`propagate`), observation seam (`observe`), wait predictors (`predictors`), study arms (`dispatchPolicies`, `studyArms`), swappable operational rules (`workRules`, `faceSelection`) |
 | WMS seam | `src/core/sim/wms/*` | `WmsAdapter` contract; `LocalWms` (in-memory Sentry rules); `SentryWms` (HTTP, deferred) |
 | Session & observation | `src/core/session/*` | Scenario normalization (`scenario`), reproducible recordings (`recording`), role-scoped views (`roleView`), pick-to-ship trace (`shipment`, `packingView`, `orderTimeline`), anomaly detection (`findings`), comparison/experiment/runLog/congestion |
-| Local research lab | `lab/*` | Standalone local CLI (`lab/cli.js`), Python wrapper (`lab/python/warehouse_lab.py`), MCP server (`lab/mcp.js`), 17 tools driving the same `WarehouseSim` core |
+| Local research lab | `lab/*` | Standalone local CLI (`lab/cli.js`), Python wrapper (`lab/python/warehouse_lab.py`), MCP server (`lab/mcp.js`), 20 tools driving the same `WarehouseSim` core |
 | Domain helpers | `src/core/footwear/{inventory,routing,layout,TrafficGrid}.js` | Pure simulation code; used by `WarehouseSim` |
 | Browser sim views | `src/core/footwear/{Replay,Picking,PackingStation,PackingGoods}.js` | Bind `WarehouseSim` into the browser workspace and synchronise 3D actors/goods from sim state |
 | Browser panels & HUD | `src/core/footwear/{Monitor,FloorView,Operations,ComparisonPanel,RepeatPanel,SessionPanel,RolePanel,TerminalWindow,CongestionMap,PickerBoard,Workspace}.js` | Operational dashboards, 2D floor plan, role views, per-picker PDA window, comparison & experiment tables |

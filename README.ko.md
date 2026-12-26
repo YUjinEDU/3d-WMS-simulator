@@ -16,22 +16,27 @@
 
 ## 내 파일로 해 보기
 
-[Git](https://git-scm.com/downloads)과 [Node.js](https://nodejs.org/) 20 이상이 필요합니다. 터미널을
-열고 아래를 차례로 입력합니다. 윈도우에서는 시작 메뉴에서 `cmd`를 입력해 명령 프롬프트를 엽니다.
+[Git](https://git-scm.com/downloads)과 [Node.js](https://nodejs.org/) 20 이상이 필요합니다. 터미널을 열고 아래를
+입력합니다. 윈도우에서는 시작 메뉴에서 `cmd`를 입력해 명령 프롬프트를 엽니다.
 
 ```bash
 git clone https://github.com/YUjinEDU/3d-WMS-simulator.git
 cd 3d-WMS-simulator
+```
+
+내려받은 주문 파일을 새로 생긴 `3d-WMS-simulator` 폴더(터미널이 처음 열린 폴더 안)에 `orders.csv`라는 이름으로
+복사합니다. 엑셀 파일이면 `orders.xlsx`로 두고 명령에도 그 이름을 씁니다. 그다음:
+
+```bash
 node lab/cli.js people orders.csv
 ```
 
-마지막 줄을 입력하기 전에, 내려받은 주문 파일을 새로 생긴 `3d-WMS-simulator` 폴더(터미널이 처음 열린 폴더 안)에
-`orders.csv`라는 이름으로 복사해 둡니다. 엑셀 파일이면 `orders.xlsx`로 저장하고 명령에도 그 이름을 씁니다.
-따로 설치할 것은 없습니다. 같은 날을 피커 1명부터 8명까지 각각 세 번씩 돌려 보고, 1분 안팎이면 답과 표, 그리고
-가정한 내용을 모두 보여 줍니다. **답은 아직 영어로만 나옵니다.** 한국어 답은 준비 중입니다.
+따로 설치할 것은 없습니다. 파일이 없으면 어느 폴더에서 찾았는지 알려 줍니다. 같은 날을 피커 1명부터 8명까지 최대 세
+번씩 돌려 보고, 1분 안팎이면 답과 표, 그리고 가정한 내용을 모두 보여 줍니다. **답은 아직 영어로만 나옵니다.** 한국어
+답은 준비 중입니다.
 
-첫 줄은 상품이 손에 쥘 만큼 작을 때 16:00까지 모든 주문을 포장하는 가장 작은 인원을, 둘째 줄은 피커 2명일 때 주문이
-늦는 까닭과 도움이 될 변화를 묻습니다.
+아래 첫 줄은 상품이 손에 쥘 만큼 작을 때 16:00까지 모든 주문을 포장하는 가장 작은 인원을, 둘째 줄은 피커 2명일 때
+주문이 늦는 까닭과 도움이 될 변화를 묻습니다.
 
 ```bash
 node lab/cli.js people orders.csv --deadline 16:00 --itemSize hand
@@ -40,8 +45,9 @@ node lab/cli.js why orders.csv --pickers 2 --deadline 16:00
 
 **파일에 필요한 것:** 주문 상품 한 줄이 한 행이고, 주문번호와 상품코드가 있으면 됩니다. 주문 시각과 수량이 있으면 더
 정확합니다. 카페24, 네이버 스마트스토어, 쿠팡, Shopify, Amazon, eBay, Odoo 내보내기의 열 이름은 알아봅니다
-(`lab/lib/orders.js`). 엑셀에서 저장한 CSV(CP949)도 그대로 읽습니다. 모르는 열 이름이면 어느 열을 못 찾았는지 말하고 멈춥니다. 그때는 첫 줄(머리글)을
-`order_id,sku,qty,order_time`으로 바꿔 주세요. [예시 파일](src/ask/examples/footwear-2023-01-12.csv)이 그 모양입니다.
+(`lab/lib/orders.js`). 엑셀에서 저장한 CSV(CP949)도 그대로 읽습니다. 모르는 열 이름이면 어느 열을 못 찾았는지 말하고
+멈춥니다. 그때는 그 열들의 머리글만 `order_id`, `sku`, `qty`, `order_time`으로 바꾸고 나머지 열은 그대로 두세요.
+[예시 파일](src/ask/examples/footwear-2023-01-12.csv)이 그 모양입니다.
 `node lab/cli.js check_orders orders.csv`는 시뮬레이션 없이 파일을 어떻게 읽었는지만 보여 줍니다.
 
 **브라우저에서 보기.** 한 번 설치하고 빌드해야 합니다.
