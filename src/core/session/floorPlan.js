@@ -1,5 +1,6 @@
 // @ts-check
 "use strict";
+const {t} = require("../words");
 
 // The one floor transform: metres (x east, z south) -> pixels. Shared by the panel mini map and the floor plan tab.
 function planView({west,east,north,south}, width, height, pad = 15) {
@@ -36,8 +37,10 @@ function zoneNames(sim) {
     if (!letters.has(id)) letters.set(id, new Set());
     letters.get(id).add(l.zone);
   }
-  const fixed = {LC:"서측 복도", CC:"중앙 복도", RC:"동측 복도", OPEN:"포장·출고장"};
-  return id => fixed[id] || (letters.has(id) ? [...letters.get(id)].sort().join("·")+" 통로 "+(id[0] === "L" ? "서편" : "동편") : "통로 "+id);
+  const fixed = {LC:t("zone.west"), CC:t("zone.centre"), RC:t("zone.east"), OPEN:t("zone.open")};
+  const name = id => fixed[id] || (letters.has(id) ? t("zone.aisle", { letters: [...letters.get(id)].sort().join("·"), side: id[0] === "L" ? t("zone.side.west") : t("zone.side.east") }) : t("zone.aisle.plain", { id }));
+  name.letters = id => letters.has(id) ? [...letters.get(id)].sort().join("·") : null; // the rack letters alone, in any language
+  return name;
 }
 
 module.exports = {planView, spread, zoneNames};

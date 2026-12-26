@@ -22,12 +22,12 @@ npm run build
 npm start              # serves dist/ on http://localhost:3001
 ```
 
-Open <http://localhost:3001>, choose one of the four slottings of the warehouse (무작위 배치, 등급별 배치, 상품별 고정 배치,
-혼합 배치) and press **재생**. The page needs no server of its own: `dist/` alone works from any static host
+Open <http://localhost:3001>, choose one of the four slottings of the warehouse (random, class-based, dedicated, hybrid)
+and press **Play**. The page is in English first and Korean second (`?lang=ko`, or the switch on the page). The page needs no server of its own: `dist/` alone works from any static host
 ([`design/static-site.md`](design/static-site.md)).
 
-Field mode (autonomous movement, physical PDA scans, two-stop lifts, pair trace): in the top bar **기록 · 실험 → 새 실행 →
-현장 동작 선택 → 새 조건으로 초기화**. Then open **PDA** to step through single barcode reads ([field-ko.md](field-ko.md)).
+Field mode (autonomous movement, physical PDA scans, two-stop lifts, pair trace): in the top bar **Experiments → New run →
+Choose the floor behaviour → Reset with the new conditions**. Then open **PDA** to step through single barcode reads ([field-ko.md](field-ko.md)).
 
 A headless run in Node, no browser: `node scripts/sim_headless.js --hours 4 --pickers 6 --strategy RANDOM --seed 9173 --json`
 prints KPIs as JSON (lines per hour, picker wait share, short lines, shipped orders, unit-conservation closure).

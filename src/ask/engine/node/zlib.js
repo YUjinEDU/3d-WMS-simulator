@@ -22,6 +22,7 @@ function inflateRawSync(bytes, options) {
 }
 
 async function unpack({ bytes, max, key }) {
+  if (typeof DecompressionStream === "undefined") throw Object.assign(new Error("this browser has no DecompressionStream"), { kind: "unsupported", missing: "DecompressionStream (to read an Excel file)" });
   let result;
   try {
     const stream = new DecompressionStream("deflate-raw"), writer = stream.writable.getWriter(), reader = stream.readable.getReader();

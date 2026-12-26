@@ -119,6 +119,7 @@ itself is about 18% cheaper after the object-shape work (`docs/architecture.md`,
 | webpack build | 29 / 7 | 28 / 7 | – | Browser bundle builds | Keep |
 | `check_doc_links.js` | 0.1 / 0.1 | 0.1 / 0.1 | – | Broken doc links and paths | Keep |
 | `test_footwear_layout.js` | – / 1 | – / 1 | – | The layout the engine receives differs from what `/api/GetLayout` of the removed server sent (the reshaping is `footwearLayout.js`) (SHA-256 per strategy, `golden/footwear_layout_api.json`) | Keep; in `npm run check` |
+| `test_words.js` | – / 0.5 | – / 0.5 | – | A key in one language and not the other, a different `{placeholder}`, Korean text under `src/` outside `words/ko.js` (comments and the model files excepted), a `t("key")` that does not exist or is called with other values than its message takes, `index.html` out of step with `en.js`, a wrong plural or language choice (`design/languages.md`) | Keep; in `npm run check` |
 | `test_static_site.js` | – / 1 | – / 1 | – | A file the page asks for is missing from `dist/` at the root or under a sub-path, a root-absolute address, a request to an API, a trigger on the Pages workflow other than by hand (`design/static-site.md`) | Keep; in `npm run check`, after the build |
 | `validate_dataset.js` | 2.8 / 2.7 | 2.8 / 2.6 | – | Dataset invariants (`sim/dataset-findings.md`) | Keep |
 | `test_rng_streams.js` | 0.1 / 0.2 | 0.1 / 0.2 | – | Stream algebra | Keep |

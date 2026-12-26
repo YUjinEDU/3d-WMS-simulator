@@ -1,5 +1,6 @@
 // @ts-check
 "use strict";
+const {t} = require("../words");
 
 // Commands apply at a tick boundary. A count changed at tick n affects tick n+1.
 function metrics(sim, recording) {
@@ -13,20 +14,20 @@ function metrics(sim, recording) {
   }
   pickerTicks += (end-last)*count;
   const staffed = end ? pickerTicks / end * sim.simTime : 0;
-  const t = sim.timeSplit;
-  const active = t.travel + t.search + t.pick + t.setup + t.other + t.wait;
+  const split = sim.timeSplit;
+  const active = split.travel + split.search + split.pick + split.setup + split.other + split.wait;
   const k = sim.getKpis();
   const rate = sec => sec > 0 ? +(k.inventory.picked*3600/sec).toFixed(2) : null;
   return [
-    ["elapsed_s", "경과 시간", sim.simTime, "초", "시뮬레이션 시작부터 현재까지"],
-    ["picked", "실물 피킹", k.inventory.picked, "켤레", "실물 재고 모듈이 집계한 피킹 수량"],
-    ["short", "부족", k.inventory.short, "라인", "피킹할 수 없었던 누적 라인"],
-    ["active_rate_v1", "활동 인시당 피킹", rate(active), "켤레/인시", "피킹 수량 ÷ 이동·준비·작업·대기 등 누적 활동 인시"],
-    ["staffed_rate_v1", "설정 인시당 피킹", rate(staffed), "켤레/인시", "피킹 수량 ÷ 구간별 설정 인원 × 시간의 합. 준비 구간 포함"],
-    ["wait_s", "피커 대기", +t.wait.toFixed(2), "초", "피커별 대기 시간의 합"],
-    ["packed", "포장 완료", sim.wms.metrics.ordersPacked, "주문", "WMS에서 포장 완료한 누적 주문"],
-    ["shipped", "출고 완료", sim.wms.metrics.ordersShipped, "주문", "WMS에서 출고 처리한 누적 주문"],
-    ["drift", "불일치", sim.wms.computeInventoryAccuracy().driftRecords, "건", "실제와 기록이 다른 위치별 SKU 레코드 수"]
+    ["elapsed_s", t("met.elapsed"), sim.simTime, t("unit.s"), t("met.elapsed.tip")],
+    ["picked", t("met.picked"), k.inventory.picked, t("unit.pairs"), t("met.picked.tip")],
+    ["short", t("ops.col.short"), k.inventory.short, t("unit.lines"), t("met.short.tip")],
+    ["active_rate_v1", t("met.active"), rate(active), t("unit.pairsPerHour"), t("met.active.tip")],
+    ["staffed_rate_v1", t("met.staffed"), rate(staffed), t("unit.pairsPerHour"), t("met.staffed.tip")],
+    ["wait_s", t("met.wait"), +split.wait.toFixed(2), t("unit.s"), t("met.wait.tip")],
+    ["packed", t("state.order.packed"), sim.wms.metrics.ordersPacked, t("unit.orders"), t("met.packed.tip")],
+    ["shipped", t("state.order.shipped"), sim.wms.metrics.ordersShipped, t("unit.orders"), t("met.shipped.tip")],
+    ["drift", t("state.stock.mismatch"), sim.wms.computeInventoryAccuracy().driftRecords, t("unit.records"), t("met.drift.tip")]
   ];
 }
 module.exports = {metrics};

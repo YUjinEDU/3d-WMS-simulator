@@ -37,6 +37,7 @@ jobs:
           - observation replay monitor
           - operations roles experiments
           - autonomous scanning shipment:screen handling
+          - words:screen
           - ask:screen
     steps:
       - uses: actions/checkout@v4
@@ -84,11 +85,39 @@ jobs:
           path: scripts/e2e/out/ask/
           if-no-files-found: warn
 
+  # The answer page's engine in Firefox and WebKit: the example and a 30-order file, each compared with the command line's
+  # answer, trial digests included (scripts/e2e/engines.js). Playwright is not a dependency: only this job installs it.
+  engines:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      PLAYWRIGHT_VERSION: 1.66.1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run build
+      - name: Install Playwright with Firefox and WebKit (not saved to package.json)
+        run: |
+          npm install --no-save --no-package-lock "playwright@$PLAYWRIGHT_VERSION"
+          npx --no-install playwright install --with-deps firefox webkit
+      - name: Compute the answers in Firefox and WebKit and compare with the command line
+        run: node scripts/e2e/engines.js firefox webkit
+      - name: Keep the comparison
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: engines-report
+          path: scripts/e2e/out/engines/
+          if-no-files-found: warn
+
   # What the page looks like, as files: screenshots and the computed style of every element. Two runs are compared with
   # scripts/e2e/appearance_diff.js (download the artifact of each run with gh run download).
   appearance:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

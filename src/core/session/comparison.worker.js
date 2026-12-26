@@ -1,4 +1,5 @@
 "use strict";
+const {t} = require("../words");
 const {WarehouseSim,buildHeadlessLayout}=require("../sim");
 const {engineOptions}=require("./scenario");
 const {compareFrom}=require("./comparison");
@@ -8,7 +9,7 @@ const {FILES}=require("../footwearLayout");
 
 async function read(name) {
   const response=await fetch(name+".json",{cache:"no-store"});
-  if (!response.ok) throw Error("데이터를 불러오지 못했습니다. "+name);
+  if (!response.ok) throw Error(t("cmp.err.load", { name }));
   return response.json();
 }
 
