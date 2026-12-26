@@ -60,6 +60,7 @@ Every document in `docs/` is indexed below by role and topic. Paths are relative
 |---|---|
 | [`architecture.md`](architecture.md) | 전체 모듈 지도, 엔진(`src/core/sim`)과 렌더러(`src/core/footwear`) 경계 |
 | [`testing.md`](testing.md) | 빠른 게이트·느린 게이트·브라우저 E2E·변이 테스트 구성 및 소요 시간 |
+| [`design/upstream-inventory.md`](design/upstream-inventory.md) | 업스트림(원본 프로젝트)에서 물려받은 파일과 줄, 제거·교체 단계, `scripts/upstream_remains.js`로 확인하는 방법 |
 | [`design/static-site.md`](design/static-site.md) | 서버 없이 열리는 페이지: 파일 구성, 테스트, 첫 로드 크기(원본·gzip), 하지 않은 개선과 얻을 이득, 브라우저에서만 확인할 것 |
 | [`roadmap.md`](roadmap.md) | 전체 마일스톤(Steps 1–8), 현재 수준, 남은 기반 과제 및 미결 결정사항 |
 | [`development-ko.md`](development-ko.md) | Phase 0~9 개발 완료 기록, 검증 근거 및 남은 한계 |

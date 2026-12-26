@@ -15,7 +15,7 @@ Webpack 5 on Node ≥ 17 needs `NODE_OPTIONS=--openssl-legacy-provider` (verify.
 
 ```bash
 npm run build                 # webpack -> dist/ (scopes --openssl-legacy-provider)
-npm start                     # mock-server.js: /api + dist/ on http://localhost:3001
+npm start                     # serve.js: dist/ on http://localhost:3001 (the page needs no server, see docs/design/static-site.md)
 npm run check                 # fast Windows-safe check: check:types, doc links, clearance, 2 goldens, build
 npm test                      # fast gate: test:golden, then verify (build + headless tests in reduced form, ~3 min)
 npm run test:session          # session, recording, roleView, disruptions, workRules, findings, packing, shipment, autonomous, pda

@@ -4,7 +4,6 @@ import {
   Vector3, WebGLRenderer,
 } from "three";
 import { setupWorkspace } from "./footwear/Workspace";
-import Simulator from "./Simulator";
 import {
   PICK_CAPACITY, CASE_CAPACITY, SMALL_PER_LARGE, createTransform, enrichLocations, computeBays, computeRows, sceneBounds,
 } from "./footwear/layout";
@@ -30,13 +29,13 @@ const KRAFT = "#b88b58";
 
 // The footwear dataset in a full warehouse: real-proportion racks (paper sec. 3.1), one shoe box per
 // "Reference;Size" cell, building interior after the paper's Fig. 3, and free keyboard/mouse navigation.
-// Reuses Simulator only for the DOM container; render loop, controls, tooltip and boxes are its own.
-class FootwearSimulator extends Simulator {
+class FootwearSimulator {
   constructor({ containerId, data, meta }) {
-    super({ containerId, data, size: null });
-    this.renderer.forceContextLoss();
-    this.renderer.dispose();
+    this.container = document.getElementById(containerId);
     this.renderer = new WebGLRenderer({ antialias: true });
+    this.scene = new Scene();
+    this.camera = null; // init()
+    this.controls = null; // init(): the orbit part of NavigationControls
     this.meta = meta;
     this.colorMode = "real";
     this.viewMode = "boxes";

@@ -18,7 +18,6 @@ async function run() {
     await send("Page.navigate",{url:url.href});
     await waitFor("!!document.querySelector('#Depots li')");
     await ev(`window.q=s=>document.querySelector(s);
-      q('#DepotGroup').value='research';q('#DepotGroup').onchange();
       q('#DepotSearch').value='random';q('#DepotSearch').oninput()`);
     assert.equal(await ev("document.querySelectorAll('#Depots li:not([hidden])').length"),1);
     await click("#Depots li:not([hidden]) button");

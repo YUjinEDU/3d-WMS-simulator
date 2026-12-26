@@ -16,7 +16,7 @@ const http = require("http");
 const path = require("path");
 const zlib = require("zlib");
 const L = require("../src/core/footwearLayout");
-const { startMockServer } = require("./lib/mockServer");
+const { startStaticServer } = require("./lib/staticServer");
 
 const root = path.join(__dirname, "..");
 const dist = path.join(root, "dist");
@@ -79,7 +79,6 @@ async function checkSite(prefix) {
     const indexUrl = base;
     const html = (await get(indexUrl, "the address of the site"))?.toString("utf8") ?? "";
     assert.ok(html.length, `${prefix}: no page`);
-    if (/name="wms-api"/.test(html)) fail("index.html in dist/ names a server (<meta name=\"wms-api\">); only mock-server.js adds it");
     const tags = [...html.matchAll(/<(?:link|script|img|source|video|audio|iframe)\b[^>]*?\b(?:href|src)\s*=\s*"([^"]+)"/gi)].map((m) => m[1]);
     assert.ok(tags.length >= 4, "found too few references in index.html");
     const pending = [];
@@ -136,16 +135,19 @@ async function checkSite(prefix) {
 // Names the scan of the bundles may meet that are not requests of the page. Each with its reason.
 const ALLOWED_NAMES = new Set([]);
 
-// The server `npm start` runs serves the same page plus the one tag that says a server is there.
-async function mockServerPage() {
-  const { origin, stop } = await startMockServer();
+// `npm start` (serve.js) serves the files of dist/ and nothing else: no API, nothing outside dist/.
+async function localServer() {
+  const { origin, stop } = await startStaticServer();
   try {
-    const plain = fs.readFileSync(path.join(dist, "index.html"), "utf8");
-    for (const url of ["/", "/index.html"]) {
-      const html = await (await fetch(origin + url)).text();
-      if (html !== plain.replace("</head>", '<meta name="wms-api" content="api">\n</head>')) fail(`mock-server.js ${url}: not index.html plus the wms-api tag`);
+    for (const f of ["index.html", "footwear-base.json", "type/pretendard.css"]) {
+      const res = await fetch(`${origin}/${f}`);
+      if (!res.ok || !Buffer.from(await res.arrayBuffer()).equals(fs.readFileSync(path.join(dist, f)))) fail(`serve.js does not serve ${f} as it is in dist/`);
     }
-    if ((await (await fetch(origin + "/footwear-base.json")).text()) !== fs.readFileSync(path.join(dist, "footwear-base.json"), "utf8")) fail("mock-server.js does not serve the files of dist/");
+    if (!(await (await fetch(origin + "/")).text()).includes("<title>")) fail("serve.js: / is not the page");
+    for (const bad of ["/api/GetDepots", "/package.json", "/%2e%2e/package.json", "/..%2fpackage.json", "/nope.json"]) {
+      const res = await fetch(origin + bad);
+      if (res.status !== 404) fail(`serve.js answers ${bad} with ${res.status}, not 404`);
+    }
   } finally { stop(); }
 }
 
@@ -172,7 +174,7 @@ function workflowChecks() {
     catch (e) { fail(`${prefix}: ${e.message}`); }
   }
   workflowChecks();
-  try { await mockServerPage(); } catch (e) { fail("mock-server.js: " + e.message); }
+  try { await localServer(); } catch (e) { fail("serve.js: " + e.message); }
   if (showSizes && last) {
     const gz = (b) => zlib.gzipSync(b, { level: 9 }).length;
     const rows = last.sizes.filter(([n]) => !n.startsWith("type/woff2")).map(([n, b]) => [n, b.length, gz(b)]);

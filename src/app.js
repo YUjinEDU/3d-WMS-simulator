@@ -1,29 +1,17 @@
-import Manager from "./core/Manager";
-import { apiBaseFrom } from "./core/apiBase";
+import Page from "./core/Page";
 
-// Which build is this? (stamped by webpack.config.js; a stale dist/ then shows an old commit or time)
-function showBuildInfo() {
-  const b = typeof __BUILD_INFO__ !== "undefined" ? __BUILD_INFO__ : null;
-  const el = document.createElement("div");
-  el.id = "BuildInfo";
-  el.textContent = b ? `빌드 ${b.commit}${b.dirty ? "+" : ""}` : "빌드 정보 없음";
-  if (b) el.title = `${b.branch || ""} ${b.dirty ? "커밋하지 않은 변경 포함" : ""} · ${b.builtAt.slice(0, 16).replace("T", " ")} UTC`;
-  document.body.appendChild(el);
-  window.__BUILD__ = b;
+// The build this page came from (stamped by webpack.config.js), shown in a corner so a screenshot names its bundle.
+function stampBuild() {
+  const build = typeof __BUILD_INFO__ !== "undefined" ? __BUILD_INFO__ : null;
+  const stamp = document.createElement("div");
+  stamp.id = "BuildInfo";
+  stamp.textContent = build ? `빌드 ${build.commit}${build.dirty ? "+" : ""}` : "빌드 정보 없음";
+  if (build) stamp.title = `${build.branch || ""} ${build.dirty ? "커밋하지 않은 변경 포함" : ""} · ${build.builtAt.slice(0, 16).replace("T", " ")} UTC`;
+  document.body.append(stamp);
+  window.__BUILD__ = build;
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  showBuildInfo();
-  const app = new Manager({
-    depotSelectionId: 'SceneDepotSelection',
-    simulationSceneId: 'SceneSimulation',
-    panelId: 'Panel',
-    simulatorId: 'SimulationContainer',
-    depotInfoId: 'DepotInfo',
-    // No server is needed for the footwear depots. The A-J demo depots exist only where the page was served with a
-    // <meta name="wms-api"> tag (mock-server.js) or opened with ?api=<url>; otherwise there is no request to /api.
-    remoteUrl: apiBaseFrom(location.search, (document.querySelector('meta[name="wms-api"]') || {}).content)
-  })
-
-  app.init();
+  stampBuild();
+  new Page({ listScene: "SceneDepotSelection", simScene: "SceneSimulation", container: "SimulationContainer", depotInfo: "DepotInfo" }).start();
 });

@@ -84,7 +84,6 @@ No random draws, no `Math.random`, no clock. Checked by grep, not a line-by-line
 | `wms/SentryWms.js:30` | `Date.now()` default clock | live Sentry adapter only (deferred), never on the headless path |
 | `wms/mapping.js:117` | `buildSeed` stock seed defaults to 9173 regardless of the run seed | WMS seeding can disagree with the sim's stock when the run seed differs; see the README note there |
 | `src/core/FootwearSimulator.js:256` | browser replay `createInventory(..., 9173)` | fixed seed, outside the sim core |
-| `src/core/Simulator.js` | `Math.random` | legacy browser simulator, not part of `src/core/sim` |
 | `scripts/sim_headless.js` | `Date.now()` | wall time printout only, not in `--json` KPIs |
 
 **Counts:** `WarehouseSim.js` has 20 consuming sites plus 2 indirect (via `sampleWrapTime`) and 3 plumbing rows. `InformationLayer.js` has 1. `inventory.js` has 1. `parameters.js` has 5 helpers. `routing.js` and `layout.js` have 0. Draws per consumer in a 4 h base run (seed 9173, 6P/4PK/2FL, realism on, from the isolation test): wms.phantomInitial 22841, pick.time 3573, pick.interruption 1393, pick.unrecordedMove/damage/misPick 1190 each, pick.wrongScan 1158, pick.batchConfirm 1150, pack.time 296, dispatch.* ~70 each, pick.batchCancel 66, outbound.truckLate 26, outbound.wrap 23, picker.speed 12, wave.verbalShort 10, inbound.truckLate/asnMismatch 3 each, inbound.qc 1.

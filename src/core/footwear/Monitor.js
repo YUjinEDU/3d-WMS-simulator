@@ -74,7 +74,7 @@ export function bindMonitor(w,panel) {
   q(".wm_legend").append(legend);
   q(".wm_legend").append(button("배치 다시 불러오기",()=>{
     if (!w.sim.tickCount || confirm("현재 실행을 초기화하고 배치를 다시 불러올까요? 저장하지 않은 기록은 사라집니다.")) {
-      document.getElementById("Reload").click();
+      w.reloadLayout();
     }
   }));
   q("[data-depot]").textContent=w.meta.strategy+" 배치";

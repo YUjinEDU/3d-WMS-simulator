@@ -8,27 +8,28 @@ Measured 2026-12-27 on the build of this branch.
 
 | Piece | What it does |
 |---|---|
-| `src/core/footwearLayout.js` | The one reshaping of `footwear.json` + `cad_layout.json` into the layout object (the old body of `/api/GetLayout`). Used by the browser, by `mock-server.js` and by the tests. |
+| `src/core/footwearLayout.js` | The one reshaping of `footwear.json` + `cad_layout.json` into the layout object (once the body of `/api/GetLayout`). Used by the browser and the tests. |
 | `webpack.config.js` | Writes `footwear-base.json` (what the four depots share, 216 KB) and one `footwear-<STRATEGY>.json` per strategy (about 420 KB each) next to the whole `footwear.json`, which the comparison worker still reads. |
-| `src/core/Manager.js` | Lists the four footwear depots itself. Loads one with relative addresses (`fetch("footwear-HYBRID.json")`), and asks for `waves.json` at the same time. |
-| `src/core/apiBase.js`, `src/app.js` | The A-J demo depots exist only where a server says so: `<meta name="wms-api">` in the page `mock-server.js` serves, or `?api=<url>`. On a static host there is no such tag and no request to `/api`. |
+| `src/core/Page.js` | Lists the four depots itself. Loads one with relative addresses (`fetch("footwear-HYBRID.json")`), and asks for `waves.json` at the same time. |
+| `serve.js` (`npm start`) | Serves `dist/` and nothing else, with the stale-bundle guard. There is no `/api`: the A-J demo depots of the upstream project were removed on 2026-12-27 (`upstream-inventory.md`). |
 | `.github/workflows/pages.yml` | Builds, uploads `dist/` and deploys it. Started by hand only; the static-site test fails if another trigger is added. |
 
-`npm start` is unchanged for the user: same address, same depots, plus the two demo depots. The stale-bundle guard,
-the e2e scripts and `scripts/verify.sh` work as before.
+The e2e scripts, the stale-bundle guard and `scripts/verify.sh` work as before through `serve.js`.
 
 ## Tests (no browser)
 
 - `scripts/test_footwear_layout.js`: the object the engine receives is the same as before. `scripts/golden/footwear_layout_api.json`
   holds the SHA-256 and length of the `/api/GetLayout` body of the **unchanged** server for the four strategies. The test
-  rebuilds it from `data/`, through the split files and the loader (the browser path), and over HTTP from `mock-server.js`.
+  rebuilds it from `data/` and through the split files and the loader (the browser path).
   It also checks that nothing JSON would drop (`undefined`, `-0`) reaches the engine, and that a load shares no object with the next.
+  (The server that produced the recorded answers was removed; the fixture is its record.)
   Do not re-record that fixture to make a change pass; a changed hash means the engine input changed.
 - `scripts/test_static_site.js` (after `npm run build`; part of `npm run check`): serves `dist/` at `/`, `/some-repo/` and
   `/a-user/Some_Repo.v2/` with a plain file server (case-sensitive, 404 outside the sub-path, no fallback page) and asks
   for every file found from the references: tags in `index.html`, every `url()` of the stylesheets (92 font files), the
   worker and chunk names in the bundles, the data files named in `footwearLayout.js`. Then it opens the four depots with the loader of
-  the browser against that server and compares with the recorded hash. `--sizes` prints the table below.
+  the browser against that server and compares with the recorded hash, and checks that `serve.js` serves `dist/` and nothing else.
+  `--sizes` prints the table below.
   It also fails if `pages.yml` starts from anything but `workflow_dispatch`.
 
 ## What a visitor downloads (raw / gzip, bytes)
@@ -75,7 +76,7 @@ a static copy would have needed the whole `footwear.json` (1.9 MB, 319 KB gzip) 
 
 ## What only a browser can confirm (to look at in CI after a push)
 
-1. The page at `/` of `npm start` and at the sub-path of a Pages deployment shows the four depots and, with the server, the two demo depots.
+1. The page at `/` of `npm start` and at the sub-path of a Pages deployment shows the four depots.
 2. Choosing each footwear depot opens the scene with no error in the console, and no request to `/api` in the network list on a static host.
 3. The Pretendard subsets that load are the 7 or so the text needs, and the text is not shown in a fallback font.
 4. A comparison (the worker) runs under the sub-path and finds `footwear.json`, `cad_layout.json` and `waves.json`.

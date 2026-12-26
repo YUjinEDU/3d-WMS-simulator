@@ -111,7 +111,7 @@ step "movement liveness, field mode with the line flow (seeds 1-6) (findings in 
 [ "$FULL" = 1 ] && step "mutation runner: every mutant killed, no target error" node scripts/mutation/run_mutations.js --jobs=$JOBS
 
 if [ "$E2E" = 1 ]; then
-  PORT=$PORT node mock-server.js > "$OUT/server.log" 2>&1 &
+  PORT=$PORT node serve.js > "$OUT/server.log" 2>&1 &
   SERVER=$!
   trap 'kill $SERVER 2>/dev/null' EXIT
   sleep 2
@@ -121,7 +121,6 @@ if [ "$E2E" = 1 ]; then
   step "rendered trolley poses: browser vs emulation, no rack overlap" sh -c "node scripts/e2e/render_pose.js '$OUT' FOOTWEAR-RANDOM 1200 > '$OUT/render_pose.log' 2>&1; rc=\$?; cat '$OUT/render_pose.log'; exit \$rc"
   step "e2e fw2 (zero console errors)" sh -c "node scripts/e2e/fw2.js '$OUT' > '$OUT/fw2.log' 2>&1"
   step "e2e line flow: cages, pallets, trucks as the engine has them, no hops, reset" node scripts/e2e/line.js
-  step "e2e flow DEPO-1" sh -c "node scripts/e2e/flow.js '$OUT/depo1' > '$OUT/flow.log' 2>&1"
   [ -f scripts/e2e/assets.js ] && step "e2e asset gallery" sh -c "node scripts/e2e/assets.js '$OUT' > '$OUT/assets.log' 2>&1"
 fi
 

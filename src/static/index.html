@@ -1,155 +1,42 @@
-<!DOCTYPE html>
-
+<!doctype html>
 <html lang="ko">
-
 <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>WMS · 창고 운영 모니터</title>
-    <link rel="stylesheet" href="styles.css">
-    <link rel="stylesheet" href="type/pretendard.css">
-    <link rel="stylesheet" href="studio.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WMS · 창고 운영 모니터</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="type/pretendard.css">
+  <link rel="stylesheet" href="studio.css">
 </head>
-
 <body>
+  <!-- the warehouses to choose from; the list is filled by src/core/Page.js -->
+  <div id="SceneDepotSelection">
+    <main class="studio_home">
+      <header class="wm_header"><b>WMS</b><strong>물류센터 시뮬레이터</strong><span>연구용 시뮬레이션</span></header>
+      <section class="studio_intro">
+        <h1>물류센터 선택</h1>
+        <div class="depot_filter">
+          <label>검색어 <input type="search" id="DepotSearch" placeholder="센터 코드 또는 배치 방식"></label>
+          <button id="DepotClear">초기화</button>
+        </div>
+        <div class="depot_columns"><span>센터 코드</span><span>배치 방식</span><span>구분</span></div>
+        <ul id="Depots" aria-label="창고 선택"></ul>
+        <p id="DepotNotice" role="status">창고 목록을 불러오는 중…</p>
+      </section>
+      <figure class="studio_preview">
+        <img src="warehouse.jpg" alt="랙과 피킹 통로, 포장대 및 도크가 보이는 시뮬레이터 전경">
+        <figcaption><strong>신발 물류센터</strong>공개 주문·배치 데이터와 합성 재고를 사용합니다. 목록에서 배치 방식을 선택하면 해당 창고가 열립니다.</figcaption>
+      </figure>
+    </main>
+  </div>
 
-    <div id="LocHistoryPopup" class="popup_modal closed">
-        <div class="container">
-            <a class="close">Close</a>
-            <div class="table_container">
+  <!-- the opened warehouse: the 3D scene, and the legend of Page.js inside #DepotInfo -->
+  <div id="SceneSimulation">
+    <div id="Loading" class="closed"><p>Loading...</p></div>
+    <div id="DepotInfo"><p>센터 코드 <span class="depot_id"></span></p></div>
+    <div id="SimulationContainer"></div>
+  </div>
 
-            </div>
-        </div>
-    </div>
-    <div id="SceneDepotSelection">
-        <main class="studio_home">
-            <header class="wm_header"><b>WMS</b><strong>물류센터 시뮬레이터</strong><span>연구용 시뮬레이션</span></header>
-            <section class="studio_intro">
-                <h1>물류센터 선택</h1>
-                <div class="depot_filter"><label>센터 구분 <select id="DepotGroup"><option value="all">전체</option><option value="research">신발 물류센터</option><option value="demo">기존 데모</option></select></label>
-                  <label>검색어 <input type="search" id="DepotSearch" placeholder="센터 코드 또는 배치 방식"></label>
-                  <button id="DepotClear">초기화</button>
-                </div>
-                <div class="depot_columns"><span>센터 코드</span><span>배치 방식</span><span>구분</span></div>
-                <ul id="Depots" aria-label="창고 선택"></ul>
-                <p id="DepotNotice" role="status">창고 목록을 불러오는 중…</p>
-            </section>
-            <figure class="studio_preview">
-              <img src="warehouse.jpg" alt="랙과 피킹 통로, 포장대 및 도크가 보이는 시뮬레이터 전경">
-              <figcaption><strong>신발 물류센터</strong>공개 주문·배치 데이터와 합성 재고를 사용합니다. 목록에서 배치 방식을 선택하면 해당 창고가 열립니다.</figcaption>
-            </figure>
-        </main>
-    </div>
-    <div id="SceneSimulation">
-        <div id="Loading" class="closed">
-            <p>Loading...</p>
-        </div>
-        <div id="Title">
-            <h3>Warehouse Simulation</h3>
-            <div class="routing_info">
-                <div class="order_name">
-                    <p>order name</p>
-                </div>
-                <div>
-                    <div class="comparison">
-                        <p><span class="diff"></span>m saved.</p>
-                        <p><span class="diff_percentage"></span>% Efficient</p>
-                    </div>
-                </div>
-                <div>
-                    <div class="lengths">
-                        <div class="orig_len_field">
-                            <p>Original:</p>
-                            <p><span class="orig_len"></span>m</p>
-                        </div>
-                        <div class="opt_len_field">
-                            <p>Optimized:</p>
-                            <p><span class="opt_len"></span>m</p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-        <div id="DepotInfo">
-            <p>센터 코드 <span class="depot_id"></span></p>
-            <p class="fill_rate"><span>0%</span></p>
-        </div>
-        <div id="ResetZoom">
-            <p>Reset zoom</p>
-        </div>
-        <div id="CancelRouting" style="display: none;">
-            <p>Cancel animation</p>
-        </div>
-        <div id="Panel">
-            <div id="MainOps">
-                <div class="hider"></div>
-                <div class="filters_container">
-                    <h4><span>Filter by </span><span class="reset">Reset</span></h4>
-                    <fieldset class="filter_types align-horizontal">
-                        <input type="checkbox" name="filters" id="weight_category" value="weight_category" /><label
-                            for="weight_category">Weight Category</label>
-                        <input type="checkbox" name="filters" id="product_category" value="product_category" /><label
-                            for="product_category">Product Category</label>
-                        <input type="checkbox" name="filters" id="location_weight" value="location_weight"><label
-                            for="location_weight">Location Weight</label>
-                    </fieldset>
-                    <div class="weight_category_container" style="display: none;">
-                        <fieldset>
-                            <legend>Weight Category Options</legend>
-                        </fieldset>
-                    </div>
-                    <div class="product_category_container" style="display: none;">
-                        <fieldset>
-                            <legend>Product Category Options</legend>
-                        </fieldset>
-                    </div>
-                    <button>Filter</button>
-                </div>
-                <div>
-                    <button id="Reload">Reload Layout</button>
-                </div>
-                <div id="Routing">
-                    <div class="options">
-                        <div class="container">
-                            <h6 class="title">Simulate an order <span class="close">X</span></h6>
-                            <div class="list">
-                            </div>
-                        </div>
-                    </div>
-                    <h4>Routing</h4>
-                    <input type="text" name="start_date" id="start_date" placeholder="Start (YYYY-MM-DD)"
-                        value="2021-04-04">
-                    <input type="text" name="end_date" id="end_date" placeholder="End (YYYY-MM-DD)" value="2021-05-26">
-                    <fieldset class="routing_speed align-horizontal">
-                        <legend>Speed</legend>
-                        <input type="radio" name="speed" id="1" checked="true"><label for="1">1x</label>
-                        <input type="radio" name="speed" id="2"><label for="2">2x</label>
-                        <input type="radio" name="speed" id="3"><label for="3">3x</label>
-                        <input type="radio" name="speed" id="4"><label for="4">4x</label>
-                        <input type="radio" name="speed" id="5"><label for="5">5x</label>
-                    </fieldset>
-                    <button id="BtnRouting">List Orders</button>
-                    <button id="BtnRoutingClear">Clean Routing</button>
-                </div>
-                <div id="UploadLayout">
-                    <h4>Upload Layout</h4>
-                    <form>
-                        <input type="file" accept=".json" name="layout" id="layout">
-                        <button id="BtnUploadLayout">Upload</button>
-                    </form>
-                </div>
-                <div id="UploadReplenisment">
-                    <h4>Upload Replenishment</h4>
-                    <form>
-                        <input type="file" accept=".xlsx" name="replenishment" id="replenishment">
-                        <button id="BtnUploadReplenishment">Upload</button>
-                    </form>
-                </div>
-            </div>
-        </div>
-        <div id="SimulationContainer"></div>
-    </div>
-    <script src="app.js"></script>
+  <script src="app.js"></script>
 </body>
-
 </html>

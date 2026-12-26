@@ -11,7 +11,7 @@ target layout. Keep this file current when modules move.
    ▼                                      ▼
  data/footwear.json, waves.json        data/cad_layout.json
    │                                      │
-   └──────────── mock-server.js (/api) ───┘          ← also serves dist/ on :3001
+   └──── webpack copies them to dist/ ────┘          ← serve.js serves dist/ on :3001; any static host does
                      │
  ┌───────────────────┼──────────────────────────────────────────────────────────┐
  │ SIM (pure JS, no three.js, deterministic, runs headless and in the browser)  │
@@ -44,10 +44,9 @@ target layout. Keep this file current when modules move.
  │   src/core/footwear/*            building, racks, props, human, handling,    │
  │                                  controlRoom, Replay/Picking/PackingStation  │
  │                                  (views over WarehouseSim), Monitor & panels │
- │   src/core/Simulator.js          upstream generic depot scene (base class)   │
  └───────────────────┬──────────────────────────────────────────────────────────┘
                      │
- UI: src/app.js → src/core/Manager.js (depot selection, panels) ; src/static/
+ UI: src/app.js → src/core/Page.js (list of warehouses, legend, loading) ; src/static/
 ```
 
 Rule for new code: **sim and session never import three.js or touch the DOM.** Render reads sim state; it never
@@ -58,8 +57,7 @@ from the same `WarehouseSim` instance as headless runs.
 
 | Area | Files | Notes |
 |---|---|---|
-| Entry / UI | `src/app.js`, `src/core/Manager.js`, `src/static/` | Manager is upstream code, extended for the footwear depots |
-| Legacy upstream depot | `src/core/Simulator.js`, `src/core/DataController.js`, `src/maps/`, `src/util/` | Generic A-J grid depots (DEPO-1 e2e). `FootwearSimulator` extends `Simulator` |
+| Entry / UI | `src/app.js`, `src/core/Page.js`, `src/core/footwearLayout.js`, `src/static/` | `Page` lists the warehouses and opens one from the files next to the page; `footwearLayout` is the one reshaping of the dataset files (`design/static-site.md`) |
 | Sim core | `src/core/sim/*` | `WarehouseSim`, `InformationLayer`, `MessageBus`, `unitLedger`, `rngStreams`, `constants`, `parameters`, `pda`, `pdaGeometry`, `rackLift`, `shelfLayout`, `layoutData` |
 | Sim subsystems | `src/core/sim/subsystems/*` | 13 `WarehouseSim` subsystem modules + `shared.js` (see below) |
 | Movement | `src/core/sim/movement/*` | Picker and trolley as one rig (`cart`), walking and making room (`routeStep`, `aside`, `gaps`, `following`), what is solid (`rackClearance`), trucks (`forkliftTraffic`, `vehicles`) and opt-in autonomous movement (`autonomy`, `space`, `styles`) |
@@ -144,9 +142,7 @@ and identical run records.
    (keeping only phantom stock, device channels and exceptions on top) remains the final step.
 2. **Domain code under `footwear/`.** `inventory`, `routing`, `layout` and `TrafficGrid` are pure
    simulation code but sit next to three.js files.
-3. **Legacy generic depot coupling.** `Simulator`/`Manager` still mix upstream generic-depot concerns
-   with footwear concerns (`package.json` is already renamed to `3d-wms-simulator`).
-4. **Static type-check coverage.** `npm run check:types` now checks `src/core/session/scenario.js`
+3. **Static type-check coverage.** `npm run check:types` now checks `src/core/session/scenario.js`
    in `--strict` mode plus all 20 session modules and `src/core/sim/wms/rules.js` via
    `tsconfig.session.json`; expanding `checkJs` across `src/core/sim/` remains open.
 
@@ -222,20 +218,18 @@ triggers G1 and G1b, then an order marked SHIPPED with pairs on a stalled trolle
 
 ```
 src/
-  app/        app.js, Manager.js, static/            UI shell
+  app/        app.js, Page.js, static/               UI shell
   sim/        WarehouseSim, InformationLayer, MessageBus, constants, parameters,
               domain/{inventory,routing,layout,TrafficGrid}, subsystems/, movement/, planning/, wms/
   session/    scenario, recording, roleView, shipment, findings, comparison, ...
   render/     FootwearSimulator, building, racks, props, human, handling, controlRoom,
               zones, overlays/, panels/, assets/, util3d, textures
-  legacy/     Simulator (generic depot base), DataController, maps/, util/
 ```
 
 Migration order (one PR each, `git mv` only plus import fixes, `npm test` + browser e2e green after each):
 1. `footwear/{inventory,routing,layout,TrafficGrid}` → `sim/domain/`.
 2. Render files & panels → `render/`.
-3. Upstream generic depot → `legacy/`.
-4. Collapse the two Sentry rule implementations (debt 1), behind tests.
+3. Collapse the two Sentry rule implementations (debt 1), behind tests.
 
 Do not start a file-move PR while another branch is actively editing `movement/` or `footwear/`; git follows
 renames, but large concurrent edits plus renames make reviews and merges conflict-prone.

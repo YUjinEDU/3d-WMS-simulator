@@ -1,20 +1,18 @@
 #!/usr/bin/env node
 "use strict";
-// The footwear layout the engine receives did not change when the reshaping moved out of mock-server.js.
+// The footwear layout the engine receives did not change when the reshaping moved out of the old server (2026-12-27).
 //
 // scripts/golden/footwear_layout_api.json holds the SHA-256 of the body that the unchanged server sent for GET
-// /api/GetLayout, one per strategy. This test rebuilds the object in three ways and compares each with it:
-//   1. from data/*.json with the shared module (what mock-server.js now does),
-//   2. through the split files and the loader (what the browser does; dist/ is checked by test_static_site.js),
-//   3. over HTTP from a real mock-server.js (the answer a client of /api still gets).
-// No browser, no simulator process.
+// /api/GetLayout, one per strategy: the object the engine got then. This test rebuilds the object in two ways and
+// compares each with it:
+//   1. from data/*.json with src/core/footwearLayout.js,
+//   2. through the split files and the loader (what the browser does; dist/ is checked by test_static_site.js).
+// Do not re-record the fixture to make a change pass. No browser, no simulator process.
 const assert = require("assert");
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
-const { startMockServer } = require("./lib/mockServer");
 const L = require("../src/core/footwearLayout");
-const { apiBaseFrom } = require("../src/core/apiBase");
 
 const root = path.join(__dirname, "..");
 const read = (f) => JSON.parse(fs.readFileSync(path.join(root, "data", f), "utf8"));
@@ -78,23 +76,10 @@ check("split and join lose nothing", () => {
   for (const name of L.STRATEGIES) assert.deepStrictEqual(L.joinFootwear(base, name, strategies[name]), { ...footwear, strategies: { [name]: footwear.strategies[name] } });
 });
 
-check("no server unless the address or the page says so", () => {
-  assert.strictEqual(apiBaseFrom("", undefined), null);
-  assert.strictEqual(apiBaseFrom("?x=1", ""), null);
-  assert.strictEqual(apiBaseFrom("", "api"), "api");
-  assert.strictEqual(apiBaseFrom("?api=http://h:1/api", "api"), "http://h:1/api");
-});
-
-check("mock-server.js over HTTP: GET /api/GetLayout is byte for byte the recorded answer", async () => {
-  const { origin, stop } = await startMockServer();
-  try {
-    const depots = (await (await fetch(`${origin}/api/GetDepots`)).json()).info.map((d) => d.DepoId);
-    assert.deepStrictEqual(depots.filter((d) => d.startsWith(L.PREFIX)), L.depotIds());
-    for (const id of L.depotIds()) {
-      const res = await fetch(`${origin}/api/GetLayout?Depot_Id=${id}`);
-      same("/api/GetLayout", id, Buffer.from(await res.arrayBuffer()).toString("utf8"));
-    }
-  } finally { stop(); }
+check("the numbers the page prints from meta are there", () => {
+  const { meta } = L.footwearLayout(footwear, cad, "FOOTWEAR-RANDOM");
+  for (const key of ["pickLines", "unmappedLines", "maxPicks", "source"]) assert.ok(meta[key], `meta.${key}`);
+  assert.ok(Array.isArray(meta.supportPoints) && meta.refs.length && meta.cad);
 });
 
 (async () => {
