@@ -90,6 +90,9 @@ that is the reason to use it. The 3D view is there to make an answer believable,
 - **Order of the layout steps, after an outside review** ([review](design/layout-study-review.md)): steps 0 and 1 stay
   small. Then one real pilot instead of the whole of step 2: one block, two cross aisles, packing in the middle, a small
   crew and no reach truck. Generated staging and crews above 8 come after the pilot.
+- **A small shop picks into a tote, not onto a 1.2 m trolley.** The pilot gets a carrier: people with totes, who are not held at
+  an aisle mouth. Sharing an aisle with trolleys comes later and only where everybody's way out stays free; the widths in
+  [the aisle note](design/aisle-width.md) stay guesses until measured ([review](design/aisle-width-review.md)).
 - **No reach truck is a normal warehouse.** Today the lab asks for at least one and the engine makes one silently. In the
   pilot there is none: no reserve storage, no invented receiving, and missing stock is shown as short.
 - **What the user did not give is said, not invented.** Without stock figures the answer assumes enough stock and says so.
