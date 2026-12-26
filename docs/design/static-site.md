@@ -38,21 +38,22 @@ GitHub Pages compresses text; gzip here is `zlib` level 9, a host may differ by 
 
 | File | Raw | gzip | Needed |
 |---|---:|---:|---|
-| `index.html` | 7,515 | 2,027 | at once |
-| `styles.css`, `studio.css`, `type/pretendard.css` | 125,103 | 29,132 | at once |
+| `index.html` | 1,958 | 1,032 | at once |
+| `page.css`, `studio.css`, `type/pretendard.css` | 118,812 | 28,113 | at once |
 | `warehouse.jpg` | 215,691 | 211,513 | at once (the picture; a jpg does not compress) |
-| `app.js` (three.js, scene, engine, UI) | 1,533,766 | 472,075 | at once; the depot list is drawn by it |
+| `app.js` (three.js, scene, engine, UI) | 1,419,042 | 433,984 | at once; the depot list is drawn by it |
 | Pretendard subsets for the text of the first screen | about 183,000 | (woff2) | at once; 7 of 92 files (estimate from the unicode ranges) |
-| **Before the first useful picture** | **about 2.07 MB** | **about 0.90 MB** | |
+| **Before the first useful picture** | **about 1.94 MB** | **about 0.86 MB** | |
 | `footwear-base.json` | 216,013 | 21,113 | when a depot is opened |
 | `footwear-<STRATEGY>.json` | 417,000 to 438,000 | 43,000 to 106,000 | when a depot is opened (only the chosen one) |
 | `cad_layout.json` | 73,624 | 17,402 | when a depot is opened |
 | `waves.json` | 2,412,767 | 546,938 | when a depot is opened |
 | **Opening a depot** | **about 3.1 MB** | **about 0.63 to 0.69 MB** | |
 | `comparison.js` and the three data files again | 404,032 + 4.4 MB | 142,000 + 0.88 MB | only when a comparison is run (worker) |
-| `738.js` (asset gallery) | 8,470 | 3,699 | only with `?debug&assets` |
+| `738.js` (asset gallery) | 8,470 | 3,697 | only with `?debug&assets` |
 
-Before this change, opening a depot through `/api` cost the layout (702 to 722 KB, not compressed by the server) and `waves.json`;
+Before the work of 2026-12-27 the page was `index.html` 7,515 / 2,027, `styles.css` 22,587 / 5,275 and `app.js` 1,531,685 / 469,144 (raw / gzip); removing the A-J demo code
+(its scene, axios, the grid map) took 112,000 bytes (35,000 gzip) out of `app.js`. Before it, opening a depot through `/api` cost the layout (702 to 722 KB, not compressed by the server) and `waves.json`;
 a static copy would have needed the whole `footwear.json` (1.9 MB, 319 KB gzip) for any depot. Splitting it by strategy saves
 1.4 MB raw and about 190 to 250 KB gzip per visit.
 
@@ -67,7 +68,7 @@ a static copy would have needed the whole `footwear.json` (1.9 MB, 319 KB gzip) 
 
 | Step | Gain | Cost |
 |---|---|---|
-| Draw the depot list from a small entry script and load the scene (three.js, engine) only when a depot is opened | the first useful picture comes after about 0.25 MB gzip instead of 0.90; 470 KB gzip moves to the click | splitting `Manager`/`FootwearSimulator` into an entry and a chunk, and the same on every e2e script that waits for the scene |
+| Draw the depot list from a small entry script and load the scene (three.js, engine) only when a depot is opened | the first useful picture comes after about 0.24 MB gzip instead of 0.86; 434 KB gzip moves to the click | splitting `Manager`/`FootwearSimulator` into an entry and a chunk, and the same on every e2e script that waits for the scene |
 | A smaller `waves.json` (numbers instead of repeated words and objects, or the first hours first) | about 250 to 400 KB gzip of the 547 | changes the file the engine, the worker and the lab read; goldens and the study code hash are affected |
 | A smaller `warehouse.jpg` (a modern format, 1600 px) | about 150 KB | an image tool is not installed in the repository; it is a design choice for the picture |
 | The worker keeps the data it fetched (it asks for 4.4 MB again on every comparison, `no-store`) | 0.9 MB gzip per comparison after the first | a cache rule for the dataset files, which are the same for a whole deployment |
