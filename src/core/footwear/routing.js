@@ -31,7 +31,7 @@ function pickDurationForY(y) {
 
 // `plan`: the floor model (sim/floorPlan.js), or the support points of the plan (older callers and tests).
 function corridorCoords(plan, T) {
-  if (plan && plan.corridors) return { lcX: plan.corridors[0].x, ccX: plan.corridors[1].x, rcX: plan.corridors[2].x };
+  if (plan && plan.corridors) return { lcX: plan.corridors[0].x, ccX: plan.corridors[1].x, rcX: plan.corridors[2] ? plan.corridors[2].x : Infinity };
   const supportPoints = plan;
   const lc = supportPoints.find((p) => p.label.startsWith("LC-"));
   const cc = supportPoints.find((p) => p.label.startsWith("CC-"));

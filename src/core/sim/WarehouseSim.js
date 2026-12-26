@@ -198,6 +198,7 @@ class WarehouseSim {
     ];
 
     if (this.config.packFlow === "line") packTables.splice(0, 8, ...lineTables(z, this.packStationCount)); // one row
+    if (this.floor.profile === "block") packTables.splice(0, 8, ...this.floor.tables.map((t) => ({ x: t.x, z: t.z }))); // against the front wall
 
     // Battery charger slots in east south-wing charging bay
     const chargerSlots = lanes.slots.map((slotZ) => ({ x: B.east - 8.4, z: slotZ }));

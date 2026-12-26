@@ -106,4 +106,63 @@ function buildFloor({ supportPoints, T, io, zone, bounds, doorZs, locs = null, p
   };
 }
 
-module.exports = { buildFloor, floorGeometry, racksOf, baysOf, CORRIDOR_HALF_W, AISLE_Z_TOL };
+// ---------- profile "block": the pilot (docs/design/layout-study.md section 8) ----------
+// One block of shelving, a back cross aisle (the engine's LC) and a front one (CC) with I/O in its middle, packing beyond
+// the front. Aisles run along x; x grows from the west wall towards the front, z from the north wall. Every dimension the
+// form does not give is here, and each is a guess until measured:
+const BLOCK = Object.freeze({
+  faceDepth: 0.5,    // m, depth of one shelf face (shop shelving is 0.4-0.6 m deep); a rack between two aisles is two faces
+  bayLen: 1.2,       // m, one shelf bay along the aisle (common lengths 0.9-1.25 m)
+  backCross: 1.5,    // m clear, the cross aisle at the back
+  frontCross: 2.5,   // m clear, the cross aisle at the front, where I/O is
+  packDepth: 4.0,    // m from the front cross aisle to the east wall: the packing strip
+  tableFromWall: 0.6, // m, table centre from the east wall (a 1.6 x 0.8 m table against it)
+  unloadFromTable: 0.9, // m west of a table's centre: where the picker stands to unload its tote
+  tablePitch: 1.8,   // m between tables along z, centred on I/O, the middle ones first
+  stagingPitch: 0.9, // m between waiting places of idle pickers, rows south of the tables
+  tables: 8,         // one place per pack station of the sim
+  staging: 8,
+});
+
+// Everything a block floor is, from the form values alone: aisles (count), bays (per aisle), aisleWidth (m, clear between
+// the faces), tables (one per packer, the middle ones first). Hand numbers: scripts/test_floor.js.
+// Racks: one single face against each long wall and a double rack between neighbouring aisles, so the
+// block is aisles x (aisleWidth + 2 faceDepth) deep. Returned in the shape of buildFloor, plus what only a block has.
+function buildBlockFloor({ aisles, bays, aisleWidth }) {
+  const B = BLOCK, d = B.faceDepth, w = aisleWidth, pitch = w + 2 * d, depth = aisles * pitch, len = bays * B.bayLen;
+  const rackX0 = B.backCross, rackX1 = rackX0 + len, backX = B.backCross / 2, frontX = rackX1 + B.frontCross / 2;
+  const packX0 = rackX1 + B.frontCross, eastWall = packX0 + B.packDepth;
+  const rows = Array.from({ length: aisles }, (_, i) => d + w / 2 + i * pitch); // aisle centre lines
+  const aisleList = rows.map((z, i) => ({ id: "L:" + i, index: i, z, z0: z - w / 2, z1: z + w / 2, x0: rackX0, x1: rackX1 }));
+  // Rack rows: row 0 and row `aisles` are single faces on the walls, the others double.
+  const racks = [];
+  for (let r = 0; r <= aisles; r++) {
+    const z0 = r === 0 ? 0 : r * pitch - d, z1 = r === aisles ? depth : r * pitch + d;
+    racks.push({ x0: rackX0, x1: rackX1, z0, z1, z: (z0 + z1) / 2 });
+  }
+  const io = { x: frontX, z: depth / 2 };
+  // Tables against the east wall, the middle ones first: io.z + 0.9, - 0.9, + 2.7, - 2.7, ...
+  // Always eight places, one per pack station the sim keeps (only the staffed ones are used); the hall holds all eight.
+  const tables = Array.from({ length: B.tables }, (_, k) => {
+    const off = (Math.floor(k / 2) + 0.5) * B.tablePitch * (k % 2 ? -1 : 1);
+    return { x: eastWall - B.tableFromWall, z: io.z + off };
+  });
+  const southOfTables = Math.max(...tables.map((t) => t.z)) + 1.2;
+  const staging = Array.from({ length: B.staging }, (_, k) => ({ x: packX0 + 0.6 + (k % 3) * B.stagingPitch, z: southOfTables + Math.floor(k / 3) * B.stagingPitch }));
+  const north = Math.min(0, ...tables.map((t) => t.z - 1)), south = Math.max(depth, ...staging.map((s) => s.z + 0.6));
+  const bounds = { west: 0, east: eastWall, north, south };
+  const corridor = (id, x, width) => ({ id, x, zs: rows.slice(), z0: id === "CC" ? north : 0, z1: id === "CC" ? south : depth, width });
+  return {
+    profile: "block",
+    corridors: [corridor("LC", backX, B.backCross), corridor("CC", frontX, B.frontCross)],
+    blocks: [{ id: "L", west: 0, east: 1, rows: rows.slice() }],
+    io, packing: { x0: packX0, x1: eastWall, z0: north, z1: south }, bounds,
+    // No dock doors in the pilot (the simple packing flow ends at the tables); three places on the east wall keep the
+    // sim's anchors defined.
+    doorZs: [io.z - 1, io.z, io.z + 1], benchX: [],
+    racks, aisleWidth: w, aisles: aisleList, tables, staging,
+    unload: tables.map((t) => ({ x: t.x - B.unloadFromTable, z: t.z })),
+  };
+}
+
+module.exports = { buildFloor, floorGeometry, racksOf, baysOf, buildBlockFloor, BLOCK, CORRIDOR_HALF_W, AISLE_Z_TOL };
