@@ -79,7 +79,29 @@ many orders were not packed instead:
 
 - **why**: "Every order of the file is packed on each of the 3 tries." or "Not every order of the file is packed: …
   held as an exception at packing; … with every line short; … still open when the run ended."
-- **people** (`crew.js`, `crewWords.js`, owned by the people worker): patch given to the coordinator, see below.
+- **people** (`crew.js`, `crewWords.js`, owned by the people worker): not in this branch. A patch is the one commit of
+  branch `YUjinEDU/product-model-check-people-patch`: an order held or still open makes a try unfinished and the
+  problem line says how many and why; an order whose every line is short counts as done (as short picks already do)
+  and is said in the assumptions; with every order packed the assumptions say that.
+
+## How far the answers were wrong before
+
+The people and why tools on the four samples, 4 packers, seeds 1 to 3, before (2acac5b) and after this change; every
+run exit 0. **people**: the same answers, except `single_lines` (2 h 04 min becomes 2 h 05 min: the orders once held are
+now packed last). The error was silent: the old records said "finished" while orders were never packed:
+
+| File | Crew | Orders never packed on a try said finished, before | After |
+|---|---|---|---|
+| single_lines | 5 (the answer) | 3, 3, 4 | 0 |
+| single_lines | 3 to 8 (the crews tried) | 2 to 5 | 0 |
+| morning_peak | 4 (the answer) | 0, 1, 0 | 0 |
+| webshop (busiest day) | 1 (the answer) | 0 or 1 | 0 |
+
+**why**: the sentence "Some orders are never packed … held as an exception" is gone on single_lines (5 pickers,
+deadline 120 min), morning_peak (4) and webshop (1), and every answer now ends "Every order of the file is packed on
+each of the 3 tries." The cause found is the same on all four. Numbers move a little where the held orders had been
+left out: single_lines "25 of 45 late orders" becomes "22 of 47"; webshop loses "3 others late instead". With
+`scanRule: physical` too, single_lines held 3, 3 and 4 orders before and none after.
 
 ## Checks
 

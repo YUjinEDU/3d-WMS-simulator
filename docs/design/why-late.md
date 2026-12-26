@@ -42,7 +42,9 @@ one more packer is run on the same seeds and puts the bench case's late orders o
 
 Crew from the people tool's answer, 4 packers, seeds 1 to 3, a deadline a little before that crew's finish. Only the
 answer and the causes are shown; each also prints the table of stages and the assumptions. Exit code 0 for each. The
-last one is not a sample: it is the only run that reaches the aisle change on the engine.
+last one is not a sample: it is the only run that reaches the aisle change on the engine. **Printed before 2026-12-27**:
+a row was still one pair per unit, and stock "enough" still had record errors, so the "never packed" sentences below
+are gone now; answers with both changes, before and after: `docs/design/unpacked-orders.md`.
 
 **morning_peak.csv, 3 pickers, deadline 11:00**
 > Waiting for a free picker. With one more picker (4), 95 of 141 late orders are on time (3 tries with the same luck); 46 still late. 141 of 780 orders over 3 tries are packed after 11:00.

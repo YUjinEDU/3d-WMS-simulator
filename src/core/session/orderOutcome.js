@@ -13,7 +13,8 @@
 // packedShort counts packed orders with a short line: packed, but without every pair (the record's backorder waits).
 const REASONS = Object.freeze(["held", "nothing", "packing", "picking", "not-released", "other"]);
 
-/** ids: the orders to account for (default: every order the run was given). keep: how many unpacked orders to list. */
+/** ids: the orders to account for (default: every order the run was given). keep: how many unpacked orders to list
+ * (sort is stable: within a reason, in the order of ids). */
 function orderOutcomes(sim, ids = [...sim.orderLines.keys()], keep = 200) {
   const { wms, packing: pk } = sim, held = new Map();
   for (const h of sim.holds.exceptionHold) if (h.orderId != null && !held.has(String(h.orderId))) held.set(String(h.orderId), h.reason);
@@ -35,9 +36,11 @@ function orderOutcomes(sim, ids = [...sim.orderLines.keys()], keep = 200) {
     else if (so.status === "OPEN") reason = "picking";
     else [reason, detail] = ["other", so.status];
     byReason[reason]++;
-    if (unpacked.length < keep) unpacked.push({ id, reason, detail });
+    unpacked.push({ id, reason, detail });
   }
-  return { total: ids.length, packed, packedShort, byReason, unpacked, listed: unpacked.length };
+  // The listed ones in the order of REASONS: held and short orders first, not buried under orders never released.
+  const rank = (u) => REASONS.indexOf(u.reason), listed = unpacked.sort((a, b) => rank(a) - rank(b)).slice(0, keep);
+  return { total: ids.length, packed, packedShort, byReason, unpacked: listed, listed: listed.length };
 }
 
 module.exports = { orderOutcomes, REASONS };

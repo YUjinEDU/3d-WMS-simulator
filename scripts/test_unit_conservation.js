@@ -281,6 +281,11 @@ function checkOutcomes(sim, where) {
   const heldIds = new Set(sim.holds.exceptionHold.filter((h) => h.orderId != null).map((h) => String(h.orderId)));
   const namedHeld = o.unpacked.filter((u) => u.reason === "held").map((u) => u.id);
   assert.deepEqual([...namedHeld].sort(), [...heldIds].sort(), `O1 held orders differ from exceptionHold at end of ${where}`);
+  // Independent of orderOutcome's own reading: the WMS counts each order once when its last carton is verified.
+  const heldPacked = namedHeld.filter((id) => sim.wms.salesOrders.get(id)?.packedAt != null).length;
+  assert.equal(o.packed + heldPacked, sim.wms.metrics.ordersPacked, `O1 ${o.packed} packed + ${heldPacked} held after packing != ${sim.wms.metrics.ordersPacked} counted by the WMS at end of ${where}`);
+  assert.equal(o.byReason.other, 0, `O1 ${o.byReason.other} orders in a state orderOutcome does not know at end of ${where}: ${JSON.stringify(o.unpacked.filter((u) => u.reason === "other").slice(0, 3))}`);
+  assert.equal(o.byReason["not-released"], [...sim.orderLines.keys()].filter((id) => !sim.wms.salesOrders.has(String(id))).length, `O1 not-released != orders with no sales order at end of ${where}`);
   if (STOCK === "enough") {
     assert.equal(o.byReason.held, 0, `O2 ${o.byReason.held} orders held under stockRule enough at end of ${where}: ${JSON.stringify(o.unpacked.filter((u) => u.reason === "held").slice(0, 5))}`);
     // An order for products with no pick shelf in the layout is short whatever the stock (dataset SKUs not slotted).
