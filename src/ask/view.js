@@ -18,7 +18,7 @@
       for (let i = 2; i < arguments.length; i++) {
         const c = arguments[i];
         if (c === null || c === undefined || c === false) continue;
-        for (const x of Array.isArray(c) ? c : [c]) if (x !== null && x !== undefined && x !== false) node.appendChild(typeof x === "string" ? doc.createTextNode(x) : x);
+        for (const x of Array.isArray(c) ? c.flat(Infinity) : [c]) if (x !== null && x !== undefined && x !== false) node.appendChild(typeof x === "string" ? doc.createTextNode(x) : x);
       }
       return node;
     };

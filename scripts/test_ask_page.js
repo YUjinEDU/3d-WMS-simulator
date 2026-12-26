@@ -107,8 +107,8 @@ function fakeDocument() {
       this.style = { setProperty: (p, v) => { log.styles.push([p, v]); } }; }
     setAttribute(k, v) { if (/^on/i.test(k)) throw Error(`event attribute ${k}`); this.attributes[k] = v; log.attrs.push([this.tagName, k, v]); }
     getAttribute(k) { return this.attributes[k] ?? null; }
-    appendChild(c) { this.children.push(c); return c; }
-    replaceChildren(...c) { this.children = c; }
+    appendChild(c) { if (!c || (!(c instanceof Node) && c.nodeType !== 3)) throw TypeError("appendChild: not a node"); this.children.push(c); return c; }
+    replaceChildren(...c) { for (const x of c) if (!(x instanceof Node) && x.nodeType !== 3) throw TypeError("replaceChildren: not a node"); this.children = c; }
     addEventListener(t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); }
     set innerHTML(v) { throw Error("innerHTML set"); }
     set outerHTML(v) { throw Error("outerHTML set"); }
