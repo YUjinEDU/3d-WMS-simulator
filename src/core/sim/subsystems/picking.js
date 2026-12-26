@@ -727,7 +727,8 @@ class PickingMethods {
           const comp = unit !== null ? { search: 0, touch: unit, scan: 0, interruption: 0, total: unit }
             : samplePickComponents(this.streams.event("pick.time", p.id, stop.taskKey), stop.slot.y, this.config, p.pickFactor, interruptionRng);
           p.pickComponents = comp;
-          p.pickDuration = comp.total;
+          // A grid that charges company in the aisle (toteGrid.js, aislePassing "free") adds it here.
+          p.pickDuration = this.traffic.companyCharge ? comp.total + this.traffic.companyCharge(p.id, unit === null) : comp.total;
           p.phase = "transfer";
           p.elapsed = 0;
           p.pickedCurrent = false;

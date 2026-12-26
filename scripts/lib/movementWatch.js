@@ -38,6 +38,9 @@
 //   D    to and fro: within DITHER.sec no trolley changes direction, rolling or turning, DITHER.times times or more.
 //   S    nobody starts to pick or to unload further than REACH from the point of its route for it.
 //
+// off: checks switched off by name (only "C" may be: aislePassing "free", where bodies may overlap by design;
+// w.off lists them so that a runner prints what it did not check).
+//
 // Pickers watched: the first pickerCount, plus any picker beyond it that is still active (taken off shift
 // while out on a trip: it must finish or hand back its trip, see WarehouseSim.setPickerCount).
 const { solidsForGrid, bodyRackOverlap, trolleyRackOverlap } = require("../../src/core/sim/movement/rackClearance");
@@ -151,8 +154,11 @@ const DITHER = { times: 12, sec: 20, roll: 0.05, turn: 0.15 }; // s, m, rad: les
 const samePose = (u, v) => u === v || (u !== u && v !== v);
 const watchedPickers = (sim) => sim.pickers.filter((p, i) => i < sim.pickerCount || p.active);
 
-function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLocks = false, checkForkliftGap = false, checkPlaces = false } = {}) {
+function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLocks = false, checkForkliftGap = false, checkPlaces = false, off = [] } = {}) {
+  for (const c of off) if (c !== "C") throw new Error(`movementWatch: check ${c} cannot be switched off`);
+  const offC = off.includes("C");
   const w = {
+    off: [...off],
     pos: new Map(), lastMoveAt: 0, g1: null, stalls: new Map(), episodes: [],
     flStalls: new Map(), forkliftEpisodes: [],
     occupancyEpisodes: [], lastPickAt: new Map(), lastStop: new Map(), keyAt: new Map(), prevT: null,
@@ -318,7 +324,7 @@ function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLoc
       if (turns && turns.at.length >= DITHER.times) note("D", { ...at, times: turns.at.length });
       if (b && (p.x < b.west || p.x > b.east || p.z < b.north || p.z > b.south)) note("X", at);
       if ((C || tote) && Math.max(bodyRackOverlap(p.x, p.z, solids, BODY_R).pen, C ? trolleyRackOverlap(C.x, C.z, C.heading, solids).pen : 0) > SHALLOW) note("K", at);
-      for (let j = 0; j < i; j++) {
+      if (!offC) for (let j = 0; j < i; j++) {
         if (Math.abs(men[j].x - p.x) > 3.5 || Math.abs(men[j].z - p.z) > 3.5) continue;
         const d = pairDepth(p, C, men[j], carts[j]);
         if (d > SHALLOW) note("C", { ...at, other: men[j].id, theirs: men[j].phase, depth: +d.toFixed(3) });

@@ -71,6 +71,12 @@ class ToteGrid extends TrafficGrid {
     // aislePassing "lanes" (opt-in; scripts/test_tote.js sets it for its checks).
     this.canPass = f.aisleWidth >= PASS_WIDTH - EPS && 2 * this.blk.laneOff >= NEAR - EPS;
     this.passing = false;
+    // aislePassing "free" (WarehouseSim.reset; layout-study.md section 9): nobody blocks anybody anywhere, the bodies may
+    // overlap; leave is given at once and the aisle record others read (pickers, queue, mode) stays empty, so neither
+    // dispatch nor picking's look-ahead sees a busy aisle. Each walks its route as if alone; a pick whose walk began
+    // with somebody else in its aisle costs companySec more (companyCharge).
+    this.free = false;
+    this.companySec = 0;
   }
 
   reset() {
@@ -89,12 +95,14 @@ class ToteGrid extends TrafficGrid {
     this.progress = new Map(); // agentId -> progressOf record
     this.roomsMade = 0; // times one stood aside for another (walk)
     this.leavesGivenBack = 0; // leave not used, given back to one waiting in front of it (walk)
+    this.charged = 0; // picks charged companySec (free)
+    this.chargedSec = 0; // seconds added by them
   }
   // How it gets on: its waypoint step, the nearest it has come to it, ticks since, where it walks to now, and whether it
   // stands aside for somebody (until, for whom, where).
   progressOf(id) {
     let p = this.progress.get(id);
-    if (!p) { p = { step: -1, d: Infinity, still: 0, gx: 0, gz: 0, until: -1, from: null, yx: 0, yz: 0 }; this.progress.set(id, p); }
+    if (!p) { p = { step: -1, d: Infinity, still: 0, gx: 0, gz: 0, until: -1, from: null, yx: 0, yz: 0, company: false }; this.progress.set(id, p); }
     return p;
   }
   // Where it can stand off the other's way: the nearest free place 0.7-1.4 m off, a body width from the line the other
@@ -202,6 +210,7 @@ class ToteGrid extends TrafficGrid {
     return A.hi + SPACING <= B.lo + EPS || B.hi + SPACING <= A.lo + EPS || (A.mono && B.mono && A.exit === B.exit);
   }
   admissible(m) {
+    if (this.free) return true;
     const inside = this.members.get(m.k);
     if (!inside) return true;
     if (this.passing) {
@@ -247,6 +256,13 @@ class ToteGrid extends TrafficGrid {
   ask(id, k, waypoints, first) {
     const aid = this.aisleId(k), a = this.getAisle(aid);
     if (this.memberOf.get(id) === k) return true;
+    if (this.free) { // leave at once, in nobody's record but its own
+      if (this.closed && this.closed.has(aid)) return false;
+      if (!this.members.has(k)) this.members.set(k, new Map());
+      this.members.get(k).set(id, this.newMember(id, k, waypoints, first));
+      this.memberOf.set(id, k);
+      return true;
+    }
     if (!a.pickerQueue.includes(id)) { a.pickerQueue.push(id); this.agentQueuedAisle.set(id, aid); }
     this.queueSeen.set(id, this.now);
     if (a.pickerQueue[0] !== id || (this.closed && this.closed.has(aid))) return false;
@@ -266,6 +282,7 @@ class ToteGrid extends TrafficGrid {
     const k = Number(aisleId.slice(2));
     if (this.memberOf.get(id) === k) return false;
     if (this.closed && this.closed.has(aisleId)) return true;
+    if (this.free) return false;
     const a = this.aisles.get(aisleId);
     if (a && a.pickerQueue.length && a.pickerQueue[0] !== id) return true;
     let first = step;
@@ -276,7 +293,7 @@ class ToteGrid extends TrafficGrid {
   // order leave was given).
   aheadAtMouth(id, k) {
     const inside = this.members.get(k), me = inside && inside.get(id);
-    if (!me) return null;
+    if (!me || this.free) return null;
     // Only one that is at least as near the mouth: one given leave earlier but further back follows this one in.
     const mouthX = me.entry < 0 ? this.blk.x0 : this.blk.x1, row = this.blk.rows[k];
     const far = (q) => (q ? Math.hypot(q.x - mouthX, q.z - row) : Infinity), mine = far(this.bodies.get(id));
@@ -301,7 +318,7 @@ class ToteGrid extends TrafficGrid {
   // end ("traverse", dir +1 = out at the front, -1 = at the back), or not ("uturn").
   updateMode(k) {
     const a = this.aisles.get(this.aisleId(k)), inside = this.members.get(k);
-    if (!a) return;
+    if (!a || this.free) return;
     if (!inside || !inside.size) { a.mode = "idle"; a.dir = 0; return; }
     let exit = 0, one = true;
     for (const m of inside.values()) {
@@ -350,6 +367,7 @@ class ToteGrid extends TrafficGrid {
       if (mk !== qk >> 1) return this.queueHeadOf(qk >> 1) || "aisle";
       if (!this.passing && Math.abs(qz - this.blk.rows[mk]) > EPS) return "rack";
     }
+    if (this.free) return null;
     const lineK = this.passing ? -1 : qk >= 0 && Math.abs(qz - this.blk.rows[qk >> 1]) < EPS ? qk >> 1 : k; // single file where it steps to
     for (const [oid, o] of this.bodies) {
       if (oid === id) continue;
@@ -389,7 +407,7 @@ class ToteGrid extends TrafficGrid {
   // Would a step into the mouth area of an aisle (not its own) leave it standing there? Then it waits before it.
   boxAhead(id, x, z, qx, qz, goalZ) {
     const c = this.crossAt(qx, qz), b = this.blk;
-    if (!c || Math.abs(qz - z) < EPS) return null;
+    if (!c || this.free || Math.abs(qz - z) < EPS) return null;
     const dir = Math.sign(qz - z), box = R + b.half;
     for (let j = 0; j < b.rows.length; j++) {
       const row = b.rows[j];
@@ -499,6 +517,7 @@ class ToteGrid extends TrafficGrid {
       else pr.until = -1;
     }
     pr.gx = gx; pr.gz = gz;
+    if (this.free && pr.step !== step) pr.company = this.companyIn(id, wp); // the walk to this waypoint begins
     const r = this.stepTo(id, x, z, gx, gz, reach, k, aimed ? wp.z : gz, !aimed);
     // Two next to each other who have both got no nearer their waypoints for STUCK_TICKS: the one with less right of way
     // (no leave in hand before the other, then the higher id) stands aside, off the other's way.
@@ -508,14 +527,14 @@ class ToteGrid extends TrafficGrid {
     else pr.still++;
     // Leave not used yet, and stuck behind one who waits in the queue for the same aisle (at the back the queue stands
     // in the lane it comes along): it gives the leave back and queues behind that one, who goes first.
-    if (m && !m.inside && pr.still >= STUCK_TICKS && r.blocker && pr.until <= this.now && this.agentQueuedAisle.get(r.blocker) === this.aisleId(m.k)) {
+    if (!this.free && m && !m.inside && pr.still >= STUCK_TICKS && r.blocker && pr.until <= this.now && this.agentQueuedAisle.get(r.blocker) === this.aisleId(m.k)) {
       this.leave(id);
       m = undefined;
       mk = undefined;
       pr.still = 0;
       this.leavesGivenBack++;
     }
-    if (pr.still >= STUCK_TICKS && pr.until <= this.now && waitFor === null && !(m && m.inside)) {
+    if (!this.free && pr.still >= STUCK_TICKS && pr.until <= this.now && waitFor === null && !(m && m.inside)) {
       for (const [oid, o] of this.bodies) {
         const op = this.progress.get(oid);
         if (oid === id || !op || op.still < STUCK_TICKS || op.until > this.now || Math.hypot(o.x - r.x, o.z - r.z) > NEAR + 0.3) continue;
@@ -546,7 +565,7 @@ class ToteGrid extends TrafficGrid {
     // A point it only walks through, with somebody standing on it: reached when it is that close (it goes on from here),
     // whether it stood or stepped about in front of it.
     let through = false;
-    if (isWp && !r.arrived && wp.stopIndex < 0 && step < waypoints.length - 1 && Math.hypot(gx - nx, gz - nz) < NEAR + 0.1) {
+    if (!this.free && isWp && !r.arrived && wp.stopIndex < 0 && step < waypoints.length - 1 && Math.hypot(gx - nx, gz - nz) < NEAR + 0.1) {
       for (const [oid, o] of this.bodies) if (oid !== id && Math.hypot(o.x - gx, o.z - gz) < NEAR) { through = true; break; }
     }
     const named = through ? null : blocker; // picking.js reads a blocker before an arrival
@@ -579,6 +598,24 @@ class ToteGrid extends TrafficGrid {
     return { x: x + dir * LANE_AHEAD, z: lz, isWp: false, aimed: true };
   }
 
+  // Free: somebody else in the aisle of the pick waypoint wp, now.
+  companyIn(id, wp) {
+    const k = wp.stopIndex >= 0 ? this.aisleOfPoint(wp) : -1;
+    if (k < 0) return false;
+    for (const [oid, o] of this.bodies) if (oid !== id && this.aisleCode(o.x, o.z) >= 0 && this.rowAt(o.z) === k) return true;
+    return false;
+  }
+  // Seconds a pick that starts now costs on top (picking.js): companySec once, if its walk began with company and it is
+  // a new place (not a further unit of a visit).
+  companyCharge(id, fresh) {
+    const pr = this.progress.get(id);
+    if (!fresh || !pr || !pr.company || !this.companySec) return 0;
+    pr.company = false;
+    this.charged++;
+    this.chargedSec += this.companySec;
+    return this.companySec;
+  }
+
   tryStepPicker(agentId, x, z, nx, nz) {
     return { allowed: true, reason: "", cell: this.classify(nx, nz) };
   }
@@ -602,6 +639,7 @@ class ToteGrid extends TrafficGrid {
   // A wait cycle is a failed run (the watch says so); nothing here breaks one.
   detectAndResolveDeadlocks() { return []; }
   verifyInvariants() {
+    if (this.free) return;
     for (const [k, inside] of this.members) {
       if (this.passing) { // single file in each lane
         for (const d of [-1, 1]) {

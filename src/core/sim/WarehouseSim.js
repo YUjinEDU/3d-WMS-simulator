@@ -443,6 +443,8 @@ class WarehouseSim {
       this.traffic.people = new Map(this.pickers.map((p) => [p.id, p]));
       this.traffic.walkSpeed = this.config.walkSpeedTote ?? TOTE.speed;
       this.traffic.passing = this.traffic.canPass && this.config.aislePassing === "lanes"; // opt-in: not yet live (sweep_tote.js)
+      this.traffic.free = this.config.aislePassing === "free"; // opt-in: nobody blocks anybody (layout-study.md section 9)
+      this.traffic.companySec = this.traffic.free ? this.config.companySec ?? 0 : 0;
     }
 
     // de Koster (2007) time breakdown accumulators
