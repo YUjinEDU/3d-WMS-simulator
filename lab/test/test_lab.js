@@ -457,6 +457,45 @@ test("stock enough: hand-made orders are picked and packed pair for pair, with n
   assert.throws(() => freeze({ forklifts: 0 }), /needs rules.stockRule "enough"/);
 });
 
+test("line rule visit: units of one order and SKU at one place are one visit, its further units cost unitSec each", () => {
+  const { freeze } = require("../lib/spec"), { runJob } = require("../lib/engine");
+  const [a, b, c] = fs.readFileSync(ORDERS, "utf8").trim().split("\n").slice(1).map((l) => l.split(",")[1]).filter((x, i, all) => all.indexOf(x) === i);
+  // By hand: O1 3 of a; O2 2 of b and 1 of a; O3 5 of c. 11 units, 4 visits (O1 a, O2 b, O2 a, O3 c), so 7 further units.
+  const at = file("visit.csv", `order,sku,qty\nO1,${a},3\nO2,${b},2\nO2,${a},1\nO3,${c},5\n`);
+  const watch = (rules) => {
+    const job = freeze({ orders: { file: at }, pickers: 1, forklifts: 0, rules: { stockRule: "enough", enabled: false, ...rules }, hours: 2 }, home);
+    const picks = [], Sim = require("../../src/core/sim/WarehouseSim").WarehouseSim, step = Sim.prototype.step;
+    let last = null, out = null, r;
+    Sim.prototype.step = function (...a) { // every tick: a new pickComponents is a new pick
+      const done = step.apply(this, a), p = this.pickers[0];
+      if (p && p.phase === "transfer" && p.pickComponents !== last) {
+        last = p.pickComponents;
+        picks.push({ key: p.orderedStops[p.stopCursor].taskKey, total: last.total, further: this.furtherUnit(p, p.stopCursor), factor: p.pickFactor });
+      }
+      return done;
+    };
+    try {
+      r = runJob(job.job, job.inputs, ({ sim }) => {
+        out = { picked: sim.trueInventory.kpi.picked, packed: sim.packStations.reduce((n, s) => n + s.unitsPacked, 0), orders: sim.wms.metrics.ordersPacked };
+      });
+    } finally { Sim.prototype.step = step; }
+    assert.deepEqual([r.status, r.finished, r.ledgerClosure], ["ok", true, 0]);
+    return { picks, out };
+  };
+  const one = watch({}), visit = watch({ lineRule: "visit", unitSec: 2 });
+  for (const run of [one, visit]) assert.deepEqual(run.out, { picked: 11, packed: 11, orders: 3 });
+  assert.equal(one.picks.length, 11);
+  assert.equal(visit.picks.length, 11);
+  assert.equal(visit.picks.filter((x) => !x.further).length, 4);
+  // The first unit of a visit draws the same pick time as in original (event-keyed streams); every further unit is 2 s / speed.
+  const first = new Map(one.picks.map((x) => [x.key, x.total])), f = visit.picks[0].factor;
+  for (const x of visit.picks) assert.ok(Math.abs(x.total - (x.further ? 2 / f : first.get(x.key))) < 1e-9, JSON.stringify(x));
+  const sum = (xs) => xs.reduce((n, x) => n + x.total, 0), want = visit.picks.filter((x) => !x.further).reduce((n, x) => n + first.get(x.key), 0) + 7 * 2 / f;
+  assert.equal(Math.round(sum(visit.picks)), Math.round(want));
+  assert.ok(sum(one.picks) > sum(visit.picks) + 7 * 5, `original ${sum(one.picks)} s, visit ${sum(visit.picks)} s`);
+  assert.throws(() => freeze({ rules: { unitSec: 20 } }), /unitSec/);
+});
+
 test("files as Excel writes them: cp949, cp1252, UTF-16 and UTF-8 with BOM are read; a workbook is explained", async () => {
   const { readTextInfo } = require("../lib/spec"), bytes = (name, buf) => { fs.writeFileSync(path.join(home, name), buf); return name; };
   const korean = Buffer.concat([Buffer.from("c1d6b9aeb9f8c8a32cbbf3c7b0c4dab5e52cbcf6b7ae0a", "hex"), Buffer.from("O1,X,1\n")]); // 주문번호,상품코드,수량 in cp949

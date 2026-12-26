@@ -151,6 +151,12 @@ const suites = {
   ],
   // Picks decided by the scan: any box accepted, a label read from behind, a box both on the shelf and in the hand, one
   // left in the hand of a cancelled trip, a repeated confirmation booked twice.
+  // lineRule "visit": the rule made a no-op (every unit a full pick again), the unit time not read, the visit limit not applied.
+  test_line_visit: [
+    [sub_picking,"if (this.config.lineRule !== \"visit\" || i <= 0) return false;","return false;"],
+    [sub_picking,"(this.config.unitSec ?? VISIT_UNIT_SEC) / p.pickFactor","VISIT_UNIT_SEC / p.pickFactor"],
+    [sub_dispatch,"if (most === undefined) return batches;","return batches;"],
+  ],
   test_pda_scan: [
     [scanning,"if (answer.ok) {","if (true) {"],
     ["sim/pda","if (-dot(to, normal) / d < Math.cos(MAX_ANGLE)) return \"facing\";",""],
