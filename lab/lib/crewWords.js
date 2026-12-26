@@ -15,6 +15,7 @@ const EN = {
 
   // the answer
   atMost: (w, n, t, range, k) => `${w.pickers(n)} is the most this model can simulate, and more people would still help: with ${n} the last order is packed ${w.when(t, k)}${range}.`,
+  longDay: (t) => `That is ${t} of picking, more than a working day: plan two shifts, or split the orders over days.`,
   untrusted: (w, pct) => `This answer cannot be trusted, so it gives no time: on some tries ${pct} % of the picks found no stock, which makes every finish too early. Usually some SKUs in the file have no pick place in this warehouse; check_orders lists them.`,
   enough: (w, n, t, range, k) => `${w.pickers(n)} ${n === 1 ? "is" : "are"} enough: the last order is packed ${w.when(t, k)}${range}.`,
   meets: (w, n, latest, earliest, deadline, k) => `Plan ${w.pickers(n)}: on every try the last order is packed ${w.by(latest, k)}${earliest ? ` (${earliest} on the best try)` : ""}, so your deadline of ${deadline} holds.`,
@@ -94,6 +95,7 @@ function render(decision, ctx, lang = "en") {
       if (fewer && fewer.tried) answer.push(fewer.late === fewer.tried && fewer.packed ? w.fewerMiss(w, n - 1, at(fewer.packed.mean), k) : w.fewerMissSome(w, n - 1, fewer.late, fewer.tried));
     } else if (L?.kind === "most-pickers" && n === 8) answer.push(w.atMost(w, n, at(c.packed.mean), range(c.packed), k));
     else answer.push(w.enough(w, n, at(c.packed.mean), range(c.packed), k));
+    if (c.packed.mean > 600) answer.push(w.longDay(w.duration(c.packed.mean)));
     const more = row(n + 1);
     if (decision.mode !== "none" && more?.savedByLast && more.savedByLast.mean < decision.rule.little) answer.push(w.oneMoreLittle(w, n + 1, w.minutes(Math.max(0, more.savedByLast.mean)), w.minutes(decision.rule.little)));
     if (L?.kind === "packing") limit.push(w.packing(w, at(L.picked.mean), at(L.packed.mean), L.morePackers.packers - 1, at(L.morePackers.packed.mean), k));

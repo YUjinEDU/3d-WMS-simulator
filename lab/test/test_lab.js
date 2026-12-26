@@ -362,7 +362,7 @@ test("people: runs that went wrong at the largest crew, a single crew, still imp
   assert.deepEqual([single.decision.recommended, single.seen.length], [3, 3]);
   const steep = ask(Q(), (p, k, seed) => ({ pickedAt: 20 + 2000 / p + seed, packedAt: 24 + 2000 / p + seed }));
   assert.deepEqual([steep.decision.recommended, steep.decision.limit.kind], [8, "most-pickers"]);
-  assert.match(steep.words.limit, /^More pickers would still help: 8 pickers is the most this model can simulate/);
+  assert.match(steep.words.answer, /^8 pickers is the most this model can simulate, and more people would still help/);
   // Past the knee: picking still ends earlier but packing does not; or more waiting; or the added picker gets little work.
   const knee = (p) => 30 + 500 / p ** 2, cases = {
     packing: (p, k, seed) => ({ pickedAt: 26 + 900 / p ** 2 - (p > 6 ? 0 : 0) + seed - (p >= 7 ? 15 : 0), packedAt: knee(p) + seed }),
@@ -374,6 +374,57 @@ test("people: runs that went wrong at the largest crew, a single crew, still imp
     const { decision, words } = ask(Q(), model);
     assert.deepEqual([decision.recommended, decision.limit.kind, decision.limit.beyond], [6, "pickers", beyond], words.limit);
   }
+});
+
+test("people: too many short picks give no time; 8 still helping is not 'enough'; the 'little' rule is capped or set", () => {
+  const short = ask(Q(), (p, k, seed) => ({ ...byPickers(p, k, seed), shortPct: p === 8 ? 5 : 0 }));
+  assert.deepEqual([short.decision.mode, short.decision.recommended, short.seen.length], ["untrusted", null, 2]); // stopped after the first batch
+  assert.match(short.words.answer, /^This answer cannot be trusted, so it gives no time: on some tries 5 % of the picks found no stock/);
+  assert.ok(!/\d\d:\d\d/.test(short.words.answer));
+  const steep = ask(Q(), (p, k, seed) => ({ pickedAt: 20 + 2000 / p + seed, packedAt: 24 + 2000 / p + seed }));
+  assert.match(steep.words.answer, /^8 pickers is the most this model can simulate, and more people would still help: with 8 the last order is packed at /);
+  assert.ok(!/enough/.test(steep.words.answer));
+  // A long run: 5 % would be 40 min, the cap keeps "little" at 15; a setting of the user replaces the rule.
+  const long = ask(Q(), (p, k, seed) => ({ pickedAt: 700 + 300 / p + seed, packedAt: 800 + 300 / p + seed }));
+  assert.equal(long.decision.rule.little, 15);
+  assert.match(long.words.assumptions.join("\n"), /less than 15 min earlier: .* but never more than 15 min/);
+  const own = ask(Q({ little: 1 }), (p, k, seed) => ({ pickedAt: 700 + 300 / p + seed, packedAt: 800 + 300 / p + seed }));
+  assert.ok(own.decision.recommended > long.decision.recommended);
+  assert.match(own.words.assumptions.join("\n"), /less than 1 min earlier \(your setting\)/);
+  assert.match(long.words.assumptions[0], /^Stock: every product you ordered is on its pick shelf in the ordered quantity/);
+});
+
+test("stock enough: hand-made orders are picked and packed pair for pair, with no short, truck or put-away", () => {
+  const { freeze } = require("../lib/spec"), { runJob } = require("../lib/engine");
+  const [a, b, c] = fs.readFileSync(ORDERS, "utf8").trim().split("\n").slice(1).map((l) => l.split(",")[1]).filter((x, i, all) => all.indexOf(x) === i);
+  // By hand: O1 3 of a; O2 2 of b and 1 of a; O3 5 of c. 11 pairs in 3 orders, 4 of them of a.
+  const text = `order,sku,qty\nO1,${a},3\nO2,${b},2\nO2,${a},1\nO3,${c},5\n`, at = file("enough.csv", text);
+  const job = freeze({ orders: { file: at }, pickers: 2, forklifts: 0, rules: { stockRule: "enough" }, hours: 2 }, home);
+  let seen = null;
+  const r = runJob(job.job, job.inputs, ({ sim }) => {
+    const k = sim.trueInventory.kpi, faceOf = (key) => sim.trueInventory.sku.get(key).face[0];
+    seen = { picked: k.picked, short: k.short, replenishments: k.replenishments, trips: k.forkliftTrips, receipts: k.receipts, received: k.received,
+      packed: sim.packStations.reduce((n, p) => n + p.unitsPacked, 0), orders: sim.wms.metrics.ordersPacked, forklifts: sim.forklifts.length,
+      staging: sim.stagingPallets.length, startA: faceOf(a).initial, startC: faceOf(c).initial, leftA: faceOf(a).qty };
+  });
+  assert.deepEqual(seen, { picked: 11, short: 0, replenishments: 0, trips: 0, receipts: 0, received: 0, packed: 11, orders: 3, forklifts: 0, staging: 0, startA: 4, startC: 5, leftA: 0 });
+  assert.deepEqual([r.status, r.finished, r.ledgerClosure], ["ok", true, 0]);
+  assert.throws(() => freeze({ forklifts: 0 }), /needs rules.stockRule "enough"/);
+});
+
+test("files as Excel writes them: cp949, cp1252, UTF-16 and UTF-8 with BOM are read; a workbook is explained", async () => {
+  const { readTextInfo } = require("../lib/spec"), bytes = (name, buf) => { fs.writeFileSync(path.join(home, name), buf); return name; };
+  const korean = Buffer.concat([Buffer.from("c1d6b9aeb9f8c8a32cbbf3c7b0c4dab5e52cbcf6b7ae0a", "hex"), Buffer.from("O1,X,1\n")]); // 주문번호,상품코드,수량 in cp949
+  const cp = readTextInfo(bytes("cp949.csv", korean), home);
+  assert.deepEqual([cp.encoding, cp.text.split("\n")[0]], ["cp949", "주문번호,상품코드,수량"]);
+  const western = readTextInfo(bytes("cp1252.csv", Buffer.from("order,sku,qty,product\nO1,X,1,Caf\xe9 au lait\n", "latin1")), home);
+  assert.deepEqual([western.encoding, western.text.split("\n")[1]], ["cp1252", "O1,X,1,Café au lait"]);
+  const wide = readTextInfo(bytes("utf16.csv", Buffer.from("\uFEFForder\tsku\r\nO1\tX\r\n", "utf16le")), home);
+  assert.deepEqual([wide.encoding, wide.text], ["UTF-16", "order\tsku\nO1\tX\n"]);
+  assert.deepEqual(readTextInfo(bytes("bom.csv", Buffer.from("\uFEFForder,sku\n", "utf8")), home).encoding, null);
+  assert.throws(() => readTextInfo(bytes("book.xlsx", Buffer.from("504b0304140000000800", "hex")), home), /Excel workbook \(\.xlsx\).*save it as CSV UTF-8/);
+  const checked = await use("check_orders", { orders: { file: "cp949.csv", skuMapping: "by-demand", columns: { sku: "상품코드" } } });
+  assert.deepEqual([checked.encoding, checked.columns.order], ["cp949", "주문번호"]);
 });
 
 // ---------------------------------------------------------------- people: the tool on small files
@@ -422,7 +473,7 @@ test("people: the command line takes the file alone and prints the answer", () =
   const out = spawnSync(process.execPath, [CLI, "people", ORDERS, "--jobs", "2", "--maxPickers", "2", "--seeds", "1,2"], { encoding: "utf8", env: process.env });
   assert.equal(out.status, 0, out.stderr);
   assert.match(out.stdout, /^\d picker/);
-  assert.match(out.stdout, /\nAssumed:\n- The warehouse is not yours/);
+  assert.match(out.stdout, /\nAssumed:\n- Stock: every product you ordered is on its pick shelf\n?.*\n- The warehouse is not yours/);
   const json = spawnSync(process.execPath, [CLI, "people", ORDERS, "--json", "--jobs", "2", "--maxPickers", "2", "--seeds", "[1,2]"], { encoding: "utf8", env: process.env });
   assert.equal(JSON.parse(json.stdout).decision.mode, "knee");
   const bad = spawnSync(process.execPath, [CLI, "people", ORDERS, "--nonsense", "1"], { encoding: "utf8" });
