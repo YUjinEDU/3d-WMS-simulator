@@ -10,6 +10,7 @@ const FACE_DEPTH = 30 * IN;
 const LEVEL_BASES = [9, 54, 99, 174, 240].map((h) => h * IN);
 const LEVEL_HEIGHTS = LEVEL_BASES.slice(1).map((h, i) => h - LEVEL_BASES[i]);
 const DECK_T = 0.03;
+const { floorGeometry, buildFloor } = require("./floorPlan");
 
 function buildHeadlessLayout(data, strategyName = "CLASS-BASED", cad = null) {
   const strategy = data.strategies[strategyName];
@@ -71,43 +72,11 @@ function buildHeadlessLayout(data, strategyName = "CLASS-BASED", cad = null) {
     };
   });
 
-  // Compute bays, io, bounds, zone, doorZs identically to layout.js & building.js
-  const bayMap = new Map();
-  for (const l of locs) {
-    const key = `${l.rackZ.toFixed(2)}|${l.bayIndex}`;
-    if (!bayMap.has(key)) bayMap.set(key, { x0: Infinity, x1: -Infinity, z: l.rackZ });
-    const b = bayMap.get(key);
-    b.x0 = Math.min(b.x0, l.sx - l.sw / 2);
-    b.x1 = Math.max(b.x1, l.sx + l.sw / 2);
-  }
-  const bays = [...bayMap.values()];
-  const sceneBounds = {
-    minX: Math.min(...bays.map((b) => b.x0)),
-    maxX: Math.max(...bays.map((b) => b.x1)),
-    minZ: Math.min(...bays.map((b) => b.z)) - RACK_DEPTH / 2,
-    maxZ: Math.max(...bays.map((b) => b.z)) + RACK_DEPTH / 2,
-  };
-  const cc8 = supportPoints.find((p) => p.label === "CC-08");
-  const io = cc8 ? { x: T.x(cc8.x), z: T.z(cc8.y) } : { x: 0, z: 0 };
+  // io, bounds, zone, doorZs and the floor model: one builder for this and the browser (floorPlan.js).
+  const { io, zone, bounds, doorZs } = floorGeometry({ locs, supportPoints, T, cad });
+  const floor = buildFloor({ supportPoints, T, io, zone, bounds, doorZs, locs, profile: (cad && cad.floorProfile) || "cad" });
 
-  const hall = cad && cad.hall;
-  const bounds = hall
-    ? { west: hall.west, east: hall.east, north: -hall.north, south: -hall.south }
-    : { west: sceneBounds.minX - 5, east: sceneBounds.maxX + 20, north: sceneBounds.minZ - 6, south: sceneBounds.maxZ + 12 };
-  const BD = bounds.south - bounds.north;
-  const doorZs = cad && cad.dockDoors && cad.dockDoors.length
-    ? cad.dockDoors.map((d) => -d.y).sort((a, b) => a - b)
-    : [0.165, 0.255, 0.346].map((f) => bounds.north + BD * f);
-
-  const rightSouth = Math.max(...bays.filter((b) => b.x0 > io.x).map((b) => b.z)) + RACK_DEPTH / 2;
-  const zone = {
-    x0: io.x + 1.8,
-    x1: io.x + 10.5,
-    z0: Math.max(io.z, rightSouth) + 1.6,
-    z1: Math.max(io.z, rightSouth) + 7.6,
-  };
-
-  return { T, locs, supportPoints, io, zone, bounds, doorZs };
+  return { T, locs, supportPoints, io, zone, bounds, doorZs, floor };
 }
 
 module.exports = { buildHeadlessLayout };

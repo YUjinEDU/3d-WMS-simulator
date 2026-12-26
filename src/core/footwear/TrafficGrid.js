@@ -35,6 +35,7 @@ const ROW_LANE = 1.06; // m from the middle of a table of the second row to the 
 const PERSONAL_RADIUS = 0.55;
 const MIN_SEPARATION = 1.18;
 const { routeStep } = require("../sim/movement/routeStep");
+const { buildFloor } = require("../sim/floorPlan");
 const { Movement } = require("../sim/movement");
 const { racksForGrid, aisleClearBand, TROLLEY_OFFSET, BODY_RADIUS } = require("../sim/movement/rackClearance");
 const { shapesConflict } = require("../sim/movement/forkliftTraffic");
@@ -85,10 +86,11 @@ class Cell {
 const PASSING = Object.freeze({ kind: "corridor", aisleId: null, cellKey: "", gx: 0, gz: 0, cx: 0, cz: 0 }); // a mouth it walks past
 
 class TrafficGrid {
-  constructor({ supportPoints, T, io, zone, bounds, doorZs }) {
-    const lc = supportPoints.find((p) => p.label.startsWith("LC-"));
-    const cc = supportPoints.find((p) => p.label.startsWith("CC-"));
-    const rc = supportPoints.find((p) => p.label.startsWith("RC-"));
+  constructor({ supportPoints, T, io, zone, bounds, doorZs, floor }) {
+    // The floor model (sim/floorPlan.js) says where the corridors and rows are; without one (tests, the render grid)
+    // it is built from the support points the same way.
+    this.floor = floor || buildFloor({ supportPoints, T, io, zone, bounds, doorZs });
+    const [lc, cc, rc] = this.floor.corridors;
     // Memo caches filled on first use (aisleIdOf, rackClearance.racksForGrid); declared so the grid keeps its
     // hidden class when they appear.
     this._aisleIds = undefined;
@@ -96,19 +98,15 @@ class TrafficGrid {
     this._solids = undefined; // rackClearance.js solidsForGrid
     this._solidsTables = undefined;
     this._front = undefined;
-    this.lcX = T.x(lc.x);
-    this.ccX = T.x(cc.x);
-    this.rcX = T.x(rc.x);
-    this.aisleZs = supportPoints
-      .filter((p) => p.label.startsWith("LC-"))
-      .map((p) => T.z(p.y))
-      .sort((a, b) => a - b);
-    const rcZs = supportPoints
-      .filter((p) => p.label.startsWith("RC-"))
-      .map((p) => T.z(p.y))
-      .sort((a, b) => a - b);
+    this.lcX = lc.x;
+    this.ccX = cc.x;
+    this.rcX = rc.x;
+    // z extent of each corridor [z0, z1, ...] in LC, CC, RC order when the floor says they end (profile "generated");
+    // undefined: each is a band of x over the whole hall, as on the CAD plan.
+    this.corridorZ = this.floor.profile === "generated" ? this.floor.corridors.flatMap((c) => [c.z0, c.z1]) : undefined;
+    this.aisleZs = this.floor.blocks[0].rows.slice();
     this.leftAisleZs = this.aisleZs;
-    this.rightAisleZs = rcZs.length ? rcZs : this.aisleZs;
+    this.rightAisleZs = rc.zs.length ? rc.zs.slice() : this.aisleZs;
     this.rightMaxZ = this.rightAisleZs.length ? Math.max(...this.rightAisleZs) + AISLE_Z_TOL : Infinity;
     this.io = io || { x: this.ccX, z: 0 };
     this.zone = zone || { x0: this.io.x + 2, x1: this.io.x + 12, z0: this.io.z + 2, z1: this.io.z + 8 };
@@ -233,11 +231,7 @@ class TrafficGrid {
     const gx = Math.round(x / CELL_SIZE);
     const gz = Math.round(z / CELL_SIZE);
 
-    if (
-      Math.abs(x - this.lcX) <= CORRIDOR_HALF_W ||
-      Math.abs(x - this.ccX) <= CORRIDOR_HALF_W ||
-      Math.abs(x - this.rcX) <= CORRIDOR_HALF_W
-    ) {
+    if (this.corridorAt(x, z) !== null) {
       return new Cell("corridor", null, gx, gz, gz * CELL_SIZE);
     }
 
@@ -249,14 +243,26 @@ class TrafficGrid {
     return new Cell("open", null, gx, gz, gz * CELL_SIZE);
   }
 
+  // Which corridor (cross aisle) the point is in: "LC", "CC", "RC", or null. The one test for "corridor" (classify,
+  // aisleCode, session/runLog.js).
+  corridorAt(x, z) {
+    const cz = this.corridorZ;
+    if (cz === undefined) {
+      if (Math.abs(x - this.lcX) <= CORRIDOR_HALF_W) return "LC";
+      if (Math.abs(x - this.ccX) <= CORRIDOR_HALF_W) return "CC";
+      if (Math.abs(x - this.rcX) <= CORRIDOR_HALF_W) return "RC";
+      return null;
+    }
+    if (Math.abs(x - this.lcX) <= CORRIDOR_HALF_W && z >= cz[0] && z <= cz[1]) return "LC";
+    if (Math.abs(x - this.ccX) <= CORRIDOR_HALF_W && z >= cz[2] && z <= cz[3]) return "CC";
+    if (Math.abs(x - this.rcX) <= CORRIDOR_HALF_W && z >= cz[4] && z <= cz[5]) return "RC";
+    return null;
+  }
+
   // The aisle under (x, z) as a number, without allocating: 2 * index into aisleZs, plus 1 for the right
   // block; -1 in a corridor or on open floor. classify() and aisleIdAt() both decide through this.
   aisleCode(x, z) {
-    if (
-      Math.abs(x - this.lcX) <= CORRIDOR_HALF_W ||
-      Math.abs(x - this.ccX) <= CORRIDOR_HALF_W ||
-      Math.abs(x - this.rcX) <= CORRIDOR_HALF_W
-    ) return -1;
+    if (this.corridorAt(x, z) !== null) return -1;
     const inLeft = x > this.lcX + CORRIDOR_HALF_W && x < this.ccX - CORRIDOR_HALF_W;
     const inRight = !inLeft && x > this.ccX + CORRIDOR_HALF_W && x < this.rcX - CORRIDOR_HALF_W && z <= this.rightMaxZ;
     if (!(inLeft || inRight) || this.aisleZs.length === 0) return -1;

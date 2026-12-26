@@ -26,6 +26,7 @@ const { nominalPlanning } = require("./planning/observe");
 const { resolvePolicy } = require("./planning/dispatchPolicies");
 const { ruled } = require("./planning/workRules");
 const { TrafficGrid } = require("../footwear/TrafficGrid");
+const { buildFloor } = require("./floorPlan");
 const { truckLanes } = require("../footwear/layout");
 const { Autonomy } = require("./movement/autonomy");
 const {
@@ -90,6 +91,7 @@ class WarehouseSim {
     zone,
     bounds,
     doorZs,
+    floor = null, // floorPlan.js; built from the other inputs when not given
     pickCapacity = 36,
     caseCapacity = 28,
     pickerCount = 3,
@@ -123,7 +125,10 @@ class WarehouseSim {
     // default (config.dispatchPolicy unset) is "shipped", today's behaviour.
     this.dispatchPolicy = resolvePolicy(dispatchPolicy || this.config.dispatchPolicy);
 
-    this.traffic = new TrafficGrid({ supportPoints, T, io, zone, bounds, doorZs: this.doorZs });
+    // The floor model (floorPlan.js): an input like locs and io (sim_clone.js INPUT_FIELDS), the one place that says
+    // where corridors, blocks, I/O, packing and doors are.
+    this.floor = floor || buildFloor({ supportPoints, T, io, zone, bounds, doorZs: this.doorZs });
+    this.traffic = new TrafficGrid({ supportPoints, T, io, zone, bounds, doorZs: this.doorZs, floor: this.floor });
     this.planning = this.makePlanning();
     this.bus = new MessageBus({ maxHistory: 350 });
 
@@ -178,15 +183,17 @@ class WarehouseSim {
     }));
 
     // 8 packing station coordinates (4 primary across the north packing bay: 2 E-com + 2 B2B, + 4 south overflow)
+    // Bench x from the floor model (zone.x0 + 2.4, 7.2, 12.6, 17.8 m; moved clear of the corridors in a generated layout).
+    const bx = this.floor.benchX;
     const packTables = [
-      { x: z.x0 + 2.4, z: z.z0 + 1.4 },
-      { x: z.x0 + 7.2, z: z.z0 + 1.4 },
-      { x: z.x0 + 12.6, z: z.z0 + 1.4 },
-      { x: z.x0 + 17.8, z: z.z0 + 1.4 },
-      { x: z.x0 + 2.4, z: z.z0 + 4.4 },
-      { x: z.x0 + 7.2, z: z.z0 + 4.4 },
-      { x: z.x0 + 12.6, z: z.z0 + 4.4 },
-      { x: z.x0 + 17.8, z: z.z0 + 4.4 },
+      { x: bx[0], z: z.z0 + 1.4 },
+      { x: bx[1], z: z.z0 + 1.4 },
+      { x: bx[2], z: z.z0 + 1.4 },
+      { x: bx[3], z: z.z0 + 1.4 },
+      { x: bx[0], z: z.z0 + 4.4 },
+      { x: bx[1], z: z.z0 + 4.4 },
+      { x: bx[2], z: z.z0 + 4.4 },
+      { x: bx[3], z: z.z0 + 4.4 },
     ];
 
     if (this.config.packFlow === "line") packTables.splice(0, 8, ...lineTables(z, this.packStationCount)); // one row
