@@ -85,7 +85,8 @@ function build() {
   for (const [name, spec] of Object.entries(SYNTHETIC)) {
     const { answer, partial } = play(spec);
     out[name] = { ...answer, synthetic: spec.why };
-    if (name === "atmost") out.partial = { ...partial.at(-1), synthetic: spec.why + ", stopped after its last round but one" };
+    // While the search runs, the page shows the crews so far and no sentence (the stand-in sends the same).
+    if (name === "deadline") { const p = partial.at(-1); out.partial = { decision: { ...p.decision, shown: null }, orders: null, trials: p.trials, done: p.done, synthetic: spec.why + ", after its last round but one" }; }
   }
   return out;
 }

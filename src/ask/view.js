@@ -30,10 +30,10 @@
     const line = () => (c.deadline ? el("span", { class: "deadline", style: { left: pct(x(c.deadline.at)) } }) : null);
     const rows = c.rows.map((r) => el("div", { class: `crow ${r.kind}${r.chosen ? " chosen" : ""}`, title: r.title },
       el("span", { class: "clabel" }, r.label),
-      el("span", { class: "track" }, line(),
+      el("span", { class: "track" }, line(), r.kind === "not" ? el("span", { class: "notext" }, r.note) : null,
         r.kind === "not" ? null : el("span", { class: "range", style: { left: pct(x(r.min)), width: pct(x(r.max) - x(r.min)) } }),
         r.kind === "not" ? null : el("span", { class: "dot", style: { left: pct(x(r.mean)) } })),
-      el("span", { class: "cval" }, r.chosen ? `${r.meanText} · ${r.note}` : r.note)));
+      el("span", { class: "cval" }, r.chosen ? [r.meanText, el("span", { class: "chosenword" }, ` · ${r.note}`)] : null)));
     const axis = el("div", { class: "crow axis" }, el("span", { class: "clabel" }),
       el("span", { class: "track" }, c.axis.ticks.map((t) => el("span", { class: "tick", style: { left: pct(x(t.at)) } }, t.text))), el("span", { class: "cval" }));
     return el("figure", { class: "chart" },
@@ -115,7 +115,7 @@
       el("main", null,
         el("div", { id: "ask-answer", class: "answerslot" }),
         el("section", { class: "yours", "aria-labelledby": "ask-yours" },
-          el("h2", { id: "ask-yours" }, W.yoursHead), el("p", null, W.yoursIntro), el("p", { class: "privacy" }, W.privacy), zone,
+          el("h2", { id: "ask-yours" }, W.yoursHead), el("p", null, W.yoursIntro), el("p", { class: "privacy" }, W.privacy), links.standIn ? el("p", { class: "notice" }, W.standInNote) : null, zone,
           el("p", { class: "field" }, el("label", { for: "ask-deadline" }, W.deadlineLabel), deadline, el("span", { id: "ask-deadline-hint", class: "hint" }, W.deadlineHint)),
           el("p", { class: "field" }, el("label", { for: "ask-paste" }, W.pasteLabel), paste, pasteRun),
           el("p", null, el("a", { href: links.exampleFile, download: "" }, W.exampleFile))),

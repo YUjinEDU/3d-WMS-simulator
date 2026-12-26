@@ -11,18 +11,19 @@
   const W = () => ALL[lang], app = document.getElementById("ask-app");
 
   function draw(focus) {
-    const slot = document.getElementById("ask-answer"), had = document.activeElement && document.activeElement.getAttribute && document.activeElement.getAttribute("data-action");
+    const slot = document.getElementById("ask-answer"), active = document.activeElement, had = active && active.getAttribute && active.getAttribute("data-action");
+    const onHead = active && active.getAttribute && active.getAttribute("id") === "ask-head"; // keyboard and screen reader stay on the answer while it redraws
     const model = AskContent.contentOf(state, W());
     slot.replaceChildren(AskView.answer(document, model, W(), act));
     if (model.status !== said) { document.getElementById("ask-status").textContent = model.status; said = model.status; }
     const again = had && slot.querySelector(`[data-action="${had}"]`);
     if (again) again.focus();
-    else if (focus) document.getElementById("ask-head").focus();
+    else if (focus || onHead) document.getElementById("ask-head").focus();
   }
   function build() {
     document.documentElement.lang = lang;
     document.title = W().title;
-    app.replaceChildren(AskView.page(document, W(), LINKS, act));
+    app.replaceChildren(AskView.page(document, W(), { ...LINKS, standIn: !window.AskEngine }, act));
     draw(false);
   }
   const answerFile = (name) => fetch(`answers/${name}.json`).then((r) => { if (!r.ok) throw Error(`answers/${name}.json: ${r.status}`); return r.json(); });
@@ -51,7 +52,7 @@
         if (mine.signal.aborted) throw Object.assign(new Error("stopped"), { name: "AbortError" });
       }
       state = { ...here, kind: "running" }; draw(true);
-      const answer = await engine.ask({ name, text }, { ...request.options, signal: mine.signal, lang },
+      const answer = await engine.ask({ name, text, file: req.file || null }, { ...request.options, signal: mine.signal, lang },
         (done, partial) => { if (mine === controller) { state = { ...here, kind: "running", done, answer: partial }; draw(false); } });
       state = { ...here, kind: "final", answer };
     } catch (e) {
@@ -82,13 +83,16 @@
     build();
     try { example = await answerFile("example"); } catch (e) { example = null; }
     const want = params.get("state"), name = params.has("hostile") ? '<img src=x onerror="document.title=1">orders.csv' : "orders.csv";
-    if (!want || want === "example") return showExample(false);
-    if (SHOW[want]) { state = { ...SHOW[want], label: "yours", fileName: name }; return draw(false); }
+    if (!want || want === "example") { showExample(false); return ready(); }
+    if (SHOW[want]) { state = { ...SHOW[want], label: "yours", fileName: name }; draw(false); return ready(); }
     try {
       const answer = await answerFile(want.replace(/[^a-z]/g, ""));
       state = { kind: want === "partial" ? "running" : "final", label: want === "late" ? "late" : "yours", fileName: name, answer, done: answer.done };
     } catch (e) { state = { kind: "error", label: "yours", fileName: name, error: e.message }; }
     draw(false);
+    ready();
   }
+  const ready = () => app.setAttribute("data-ready", state.kind);
+  for (const t of ["dragover", "drop"]) window.addEventListener(t, (e) => e.preventDefault());
   start();
 })();

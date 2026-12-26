@@ -54,7 +54,8 @@ else (async () => {
       await send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
       await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] });
       await send("Page.navigate", { url: `${origin}/ask/${query}` });
-      await waitFor("document.readyState === 'complete' && !!document.getElementById('ask-head') && document.getElementById('ask-head').textContent.length > 0", 20000);
+      // page.js sets data-ready once start() has drawn the state the address asks for (before that a placeholder shows)
+      await waitFor("document.readyState === 'complete' && !!document.getElementById('ask-app').getAttribute('data-ready')", 20000);
       await ev("document.fonts.ready.then(() => true)");
     };
     const shoot = async (name) => {

@@ -53,9 +53,12 @@
     if (!values.length) return null;
     const deadline = d.deadlineMin === null || d.deadlineMin === undefined ? null : { at: d.deadlineMin, text: W.deadline(at(d.deadlineMin)) };
     if (deadline) values.push(deadline.at);
-    const lo = Math.min(...values), top = Math.max(...values), span = top - lo, step = span > 360 ? 120 : span > 150 ? 60 : span > 50 ? 30 : 15;
+    const lo = Math.min(...values), top = Math.max(...values), span = top - lo;
+    let step = span > 360 ? 120 : span > 150 ? 60 : span > 50 ? 30 : 15;
     // Ticks on whole clock steps (07:30, 08:00 ...), not on whole minutes since the first trip.
-    const shift = origin === null ? 0 : origin, from = Math.floor((lo + shift - step / 3) / step) * step - shift, to = Math.ceil((top + shift + step / 3) / step) * step - shift;
+    const shift = origin === null ? 0 : origin, edges = () => [Math.floor((lo + shift - step / 3) / step) * step - shift, Math.ceil((top + shift + step / 3) / step) * step - shift];
+    let [from, to] = edges();
+    while ((to - from) / step > 5) { step *= 2; [from, to] = edges(); } // at most six ticks: they must fit a phone
     const ticks = [];
     for (let t = from; t <= to + 1e-9; t += step) ticks.push({ at: t, text: at(t) });
     return { title: W.chartTitle, key: W.chartKey, rows, deadline, axis: { from, to, ticks } };

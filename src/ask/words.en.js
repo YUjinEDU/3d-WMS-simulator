@@ -18,7 +18,7 @@
   soFar: "Still coming in: the answer can change until every crew size is done.",
 
   chartTitle: "When the last order is packed, by number of pickers",
-  chartKey: "Dot: the mean over the tries. Line: from the earliest to the latest try.",
+  chartKey: "Dot: the mean over the tries. Line: from the earliest to the latest try. Open dot: one try only. Red dot: a try went wrong.",
   duration: (min) => { const m = Math.round(min); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`; },
   pickers: (n) => `${n} picker${n === 1 ? "" : "s"}`,
   chosen: "the answer",
@@ -44,6 +44,7 @@
   yoursHead: "Try your own orders",
   yoursIntro: "An export from your shop or warehouse system, as CSV or Excel: one row per order line, with an order number and a product code (SKU). A time and a quantity column help, but are not needed.",
   privacy: "Your file stays on your computer: it is read in this page and sent nowhere.",
+  standInNote: "This version of the page plays through only its own example files. Playing your own file through in the page comes in the next version.",
   drop: "Drop your order file here",
   choose: "Choose a file",
   pasteLabel: "Or paste rows, with the header line",

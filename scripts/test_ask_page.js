@@ -83,7 +83,8 @@ for (const W of [EN, KO]) for (const { name, state } of STATES) {
   ok(models["en:atmost"].tone === "warn" && /^8 pickers is the most/.test(models["en:atmost"].headline), "8 pickers are not enough");
   for (const n of ["unfinished", "untrusted"]) ok(models[`en:${n}`].tone === "bad", `${n}: bad tone`);
   ok(models["en:untrusted"].chart === null, "untrusted: no times drawn");
-  ok(models["en:partial"].notice === EN.soFar && models["en:partial"].actions[0] === "cancel" && models["ko:partial"].notice.startsWith(KO.soFar), "partial: says so, offers stop");
+  ok(models["en:partial"].headline === null && models["en:partial"].chart && models["en:partial"].actions[0] === "cancel" && models["en:partial"].progress.crews === EN.noneDone && models["en:partial"].chart.rows.filter((r) => r.kind === "scout").length === 4, "partial: the crews found so far (one try each), no sentence yet, offers stop");
+  ok(Content.contentOf({ kind: "running", label: "yours", fileName: "x", answer: SAVED.atmost }, EN).notice === EN.soFar, "a sentence that arrives before the end is marked as not final");
   ok(models["en:running-rows"].chart && models["en:running-rows"].headline === null && models["en:running-rows"].progress.crews.startsWith("Crew sizes with every try done"), "running with rows: chart, no sentence");
   ok(models["en:days"].days.options.length === 3 && models["en:days"].days.options.find((o) => o.selected).value === "2023-01-12", "days: three to choose, busiest chosen");
   const refused = models["en:refused"];
@@ -174,7 +175,7 @@ async function pageRun(search, steps) {
   Object.assign(doc, { documentElement: { lang: "" }, title: "", activeElement: null, getElementById: (id) => find(app, (n) => n.attributes && n.attributes.id === id) });
   const fetchFile = async (url) => { const at = path.join(ASK, url); return fs.existsSync(at) ? { ok: true, status: 200, json: async () => JSON.parse(fs.readFileSync(at, "utf8")) } : { ok: false, status: 404 }; };
   const win = { document: doc, fetch: fetchFile, location: { search }, navigator: { language: "en-GB" }, history: { replaceState() {} }, URLSearchParams, AbortController,
-    setTimeout: (f) => setImmediate(f), clearTimeout() {}, console, Promise };
+    setTimeout: (f) => setImmediate(f), clearTimeout() {}, console, Promise, addEventListener() {} };
   win.window = win; win.self = win;
   vm.createContext(win);
   for (const f of ["words.en.js", "words.ko.js", "content.js", "view.js", "standin.js", "page.js"]) vm.runInContext(read(f), win, { filename: f });
@@ -203,6 +204,7 @@ async function pageRun(search, steps) {
   ok(calls === 2, "stand-in: stops at the next trial after Stop");
   await pageRun("", async ({ doc, head, status, find, settle }) => {
     ok(head() === "7 pickers are enough: the last order is packed at 12:33 (12:15 to 12:45 over 3 tries)." && status() === EN.status.example && doc.title === EN.title, "page: opens on the example without a click");
+    ok(doc.getElementById("ask-app").attributes["data-ready"] === "example", "page: marks the drawn state for the screenshots");
     find((n) => n.tagName === "a" && n.attributes.class === "lang").listeners.click[0]({ preventDefault() {} });
     ok(doc.documentElement.lang === "ko" && head().startsWith("피커 7명이면 충분합니다"), "page: switches to Korean");
     find((n) => n.tagName === "a" && n.attributes.class === "lang").listeners.click[0]({ preventDefault() {} });

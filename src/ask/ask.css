@@ -61,10 +61,13 @@ input[aria-invalid="true"] { border-color: var(--bad-line); border-width: 2px; }
 .chart { margin: 1rem 0 0.5rem; }
 .chart figcaption { font-weight: 600; margin-bottom: 0.5rem; }
 .plot { display: grid; gap: 0; }
-.crow { display: grid; grid-template-columns: 5.5rem 1fr 7.5rem; align-items: center; min-height: 1.9rem; font-size: 0.9rem; }
+.crow { display: grid; grid-template-columns: 4.75rem minmax(0, 1fr) 3.25rem; align-items: center; min-height: 1.9rem; font-size: 0.85rem; }
+.chosenword { display: none; }
+@media (max-width: 599px) { .tick:nth-child(even) { display: none; } } /* about 168 px of track at 360 px: three labels fit, six do not */
+.notext { position: absolute; left: 0.4rem; top: 50%; transform: translateY(-50%); font-size: 0.78rem; color: var(--muted); background: var(--panel); padding: 0 0.25rem; white-space: nowrap; }
 .crow .clabel { color: var(--muted); }
 .crow.chosen .clabel, .crow.chosen .cval { color: var(--text); font-weight: 700; }
-.crow .cval { padding-left: 0.5rem; color: var(--muted); font-size: 0.85rem; }
+.crow .cval { padding-left: 0.4rem; color: var(--muted); font-size: 0.85rem; white-space: nowrap; }
 .track { position: relative; height: 1.9rem; border-left: 1px solid var(--line); }
 .crow:not(.axis) .track::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px dotted var(--line); }
 .range { position: absolute; top: calc(50% - 1px); height: 2px; background: var(--range); border-radius: 1px; min-width: 2px; }
@@ -100,6 +103,10 @@ dt { font-weight: 600; margin-top: 0.5rem; }
 dd { margin: 0; color: var(--muted); }
 footer { margin-top: 1.5rem; padding-top: 0.75rem; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
 
+@media (min-width: 600px) {
+  .crow { grid-template-columns: 6.5rem minmax(0, 1fr) 8rem; font-size: 0.9rem; }
+  .chosenword { display: inline; }
+}
 @media (min-width: 900px) {
   .page { padding: 1.5rem 2rem; }
   h1 { font-size: 2rem; }
@@ -110,7 +117,6 @@ footer { margin-top: 1.5rem; padding-top: 0.75rem; border-top: 1px solid var(--l
   .answer > * { grid-column: 1; }
   .answer > .lists { grid-column: 2; grid-row: 1 / span 20; margin-top: 0; align-self: start; }
   .yours { grid-row: span 3; }
-  .crow { grid-template-columns: 6.5rem 1fr 9rem; }
 }
 @media (forced-colors: active) {
   .dot, .range { forced-color-adjust: none; background: CanvasText; }
