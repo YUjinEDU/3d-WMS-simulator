@@ -124,7 +124,8 @@ function racksForGrid(grid) {
 // The racks alone (racksForGrid) are what the aisles and corridors are measured by.
 const TABLE = { x0: -1.78, x1: 2.35, z0: -0.66, z1: 0.7 }; // m from its middle (assets/packing.js makePackBench)
 const WALL = 0.53; // m, a column in front of it included (building.js)
-const tableRect = (t) => ({ x0: t.x + TABLE.x0, x1: t.x + TABLE.x1, z0: t.z + TABLE.z0, z1: t.z + TABLE.z1 });
+// A table that says its own extent (the block floor's, floorPlan.js buildBlockFloor) is that; else the CAD bench.
+const tableRect = (t) => (t.x0 !== undefined ? { x0: t.x0, x1: t.x1, z0: t.z0, z1: t.z1 } : { x0: t.x + TABLE.x0, x1: t.x + TABLE.x1, z0: t.z + TABLE.z0, z1: t.z + TABLE.z1 });
 // What a picker walks round in the packing area: each table, or with a take-away line the row of benches, the way of the
 // packers behind it and the line as one.
 function tableBlocks(grid) {

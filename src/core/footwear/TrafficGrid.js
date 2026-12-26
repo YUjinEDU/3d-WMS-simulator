@@ -1392,6 +1392,7 @@ module.exports = {
   CORRIDOR_HALF_W,
   CORRIDOR_USABLE_HALF_W,
   PERSONAL_RADIUS,
+  Cell, // movement/toteGrid.js classifies with it
   MIN_SEPARATION,
   laneBiasFor,
   TrafficGrid,

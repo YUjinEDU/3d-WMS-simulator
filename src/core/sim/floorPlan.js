@@ -119,7 +119,12 @@ const BLOCK = Object.freeze({
   tableFromWall: 0.6, // m, table centre from the east wall (a 1.6 x 0.8 m table against it)
   unloadFromTable: 0.9, // m west of a table's centre: where the picker stands to unload its tote
   tablePitch: 1.8,   // m between tables along z, centred on the front of the block, the middle ones first
-  stagingPitch: 0.9, // m between waiting places of idle pickers, rows south of the tables
+  stagingPitch: 0.9, // m between waiting places of idle pickers, in the column of the unload places beyond the tables
+  tableW: 0.8,       // m, a table from the wall (x); 1.6 m along it (z)
+  tableL: 1.6,
+  walkway: 1.3,      // m from the front cross aisle's edge: the line people walk along in the packing strip
+  wallColumn: 0.53,  // m: rackClearance.solidsForGrid puts a wall column this deep inside the hall bounds, so the bounds
+                     // lie that far outside the walls the floor has (the watch's walls are then where these are)
   tables: 8,         // one place per pack station of the sim
   staging: 8,
 });
@@ -128,7 +133,7 @@ const BLOCK = Object.freeze({
 // the faces). Hand numbers: scripts/test_floor.js section 6.
 // Racks: one single face against each long wall and a double rack between neighbouring aisles, so the
 // block is aisles x (aisleWidth + 2 faceDepth) deep. Returned in the shape of buildFloor, plus what only a block has.
-function buildBlockFloor({ aisles, bays, aisleWidth }) {
+function buildBlockFloor({ aisles, bays, aisleWidth, tables: staffed = BLOCK.tables }) {
   const B = BLOCK, d = B.faceDepth, w = aisleWidth, pitch = w + 2 * d, depth = aisles * pitch, len = bays * B.bayLen;
   const rackX0 = B.backCross, rackX1 = rackX0 + len, backX = B.backCross / 2, frontX = rackX1 + B.frontCross / 2;
   const packX0 = rackX1 + B.frontCross, eastWall = packX0 + B.packDepth;
@@ -147,18 +152,22 @@ function buildBlockFloor({ aisles, bays, aisleWidth }) {
   // Always eight places, one per pack station the sim keeps (only the staffed ones are used); the hall holds all eight.
   const tables = Array.from({ length: B.tables }, (_, k) => {
     const off = (Math.floor(k / 2) + 0.5) * B.tablePitch * (k % 2 ? -1 : 1);
-    return { x: eastWall - B.tableFromWall, z: mid + off };
+    const x = eastWall - B.tableFromWall, z = mid + off;
+    return { x, z, x0: x - B.tableW / 2, x1: x + B.tableW / 2, z0: z - B.tableL / 2, z1: z + B.tableL / 2 };
   });
-  const southOfTables = Math.max(...tables.map((t) => t.z)) + 1.2;
-  const staging = Array.from({ length: B.staging }, (_, k) => ({ x: packX0 + 0.6 + (k % 3) * B.stagingPitch, z: southOfTables + Math.floor(k / 3) * B.stagingPitch }));
-  const north = Math.min(0, ...tables.map((t) => t.z - 1)), south = Math.max(depth, ...staging.map((s) => s.z + 0.6));
-  const bounds = { west: 0, east: eastWall, north, south };
+  // Idle pickers wait in the column of the unload places, beyond the staffed tables: south, north, south, ...
+  const n = Math.max(1, Math.min(B.tables, staffed)), used = tables.slice(0, n), unloadX = eastWall - B.tableFromWall - B.unloadFromTable;
+  const zMax = Math.max(...used.map((t) => t.z)), zMin = Math.min(...used.map((t) => t.z));
+  const staging = Array.from({ length: B.staging }, (_, k) => ({ x: unloadX, z: k % 2 ? zMin - 1.2 - (k - 1) / 2 * B.stagingPitch : zMax + 1.2 + k / 2 * B.stagingPitch }));
+  const north = Math.min(0, ...staging.map((s) => s.z - 0.6)), south = Math.max(depth, ...staging.map((s) => s.z + 0.6));
+  const walls = { west: 0, east: eastWall, north, south }; // the hall; bounds one wall column further out (see BLOCK)
+  const bounds = { west: -B.wallColumn, east: eastWall, north: north - B.wallColumn, south: south + B.wallColumn };
   const corridor = (id, x, width) => ({ id, x, zs: rows.slice(), z0: id === "CC" ? north : 0, z1: id === "CC" ? south : depth, width });
   return {
     profile: "block",
     corridors: [corridor("LC", backX, B.backCross), corridor("CC", frontX, B.frontCross)],
     blocks: [{ id: "L", west: 0, east: 1, rows: rows.slice() }],
-    io, packing: { x0: packX0, x1: eastWall, z0: north, z1: south }, bounds,
+    io, packing: { x0: packX0, x1: eastWall, z0: north, z1: south }, bounds, walls, walkX: packX0 + B.walkway, staffed: n,
     // No dock doors in the pilot (the simple packing flow ends at the tables); three places on the east wall keep the
     // sim's anchors defined.
     doorZs: [mid - 1, mid, mid + 1], benchX: [],

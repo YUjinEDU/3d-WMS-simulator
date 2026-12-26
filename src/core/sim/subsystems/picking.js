@@ -625,7 +625,8 @@ class PickingMethods {
               }
             }
           }
-          const locked = aisle && (aisle.forklift || aisle.forkliftWaiters.size > 0 ||
+          // A grid with an admission rule of its own (carrier "tote", movement/toteGrid.js) says whether it would wait.
+          const locked = this.traffic.refuses ? this.traffic.refuses(p.id, targetAisleId, p.waypoints, p.step) : aisle && (aisle.forklift || aisle.forkliftWaiters.size > 0 ||
             (aisle.pickers.size > 0 && !aisle.pickers.has(p.id) && (aisle.mode === "uturn" || aisle.dir !== entryDir)));
           if (locked || longPickAhead) {
             const curCorrX = this.nearestCorridorX(p.x);

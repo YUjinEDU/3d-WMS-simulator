@@ -58,6 +58,11 @@ const live = {
   tripUnits: x => range("tripUnits", x, 1, 27),
   /** At most this many visits (different order, SKU and place) on one trip (absent: no limit but tripUnits). @param {unknown} x */
   tripVisits: x => range("tripVisits", x, 1, 27),
+  /** Fixed for the run like packFlow. Absent = trolley. "tote": people walk with a tote, no trolley, on the block floor
+   * only (sim/movement/toteGrid.js; the pilot, docs/design/layout-study.md section 8). @param {unknown} x */
+  carrier: x => one("carrier", x, ["trolley","tote"]),
+  /** m/s walking with a tote (carrier "tote"); absent = toteGrid.js TOTE.speed, 1.2, a guess. @param {unknown} x */
+  walkSpeedTote: x => range("walkSpeedTote", x, 0.5, 2, false),
   /** @param {unknown} x */
   liftRule: x => one("liftRule", x, ["original","two-stop"]),
   autoRelease: flag, enabled: flag,

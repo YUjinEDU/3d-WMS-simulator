@@ -302,10 +302,11 @@ function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLoc
   // C, D, K, J, X from positions alone; S from the route as well.
   function trackPlaces(sim, pickers, t) {
     const T = sim.traffic, b = T.bounds, solids = solidsForGrid(T), men = pickers.filter((p) => p.phase !== "off_shift");
+    const tote = T.carrier === "tote"; // carrier "tote" (movement/toteGrid.js): a body and its tote, no trolley to check
     const cartOf = (p) => T.motion.states.get(p.id)?.trolley || null, carts = men.map(cartOf);
     men.forEach((p, i) => {
       const C = carts[i], was = w.places.get(p.id), at = { t, id: p.id, phase: p.phase, x: +p.x.toFixed(2), z: +p.z.toFixed(2) };
-      if (p.active && !C) note("J", { ...at, trolley: "none" }); // it would come out of nothing at the first step
+      if (p.active && !C && !tote) note("J", { ...at, trolley: "none" }); // it would come out of nothing at the first step
       const turns = was && t - was.t < 0.3 && C && was.C ? dithers(was, C, t) : null;
       if (was && t - was.t < 0.3) {
         const walk = Math.hypot(p.x - was.x, p.z - was.z), roll = C && was.C ? Math.hypot(C.x - was.C.x, C.z - was.C.z) : 0, turn = C && was.C ? Math.abs(Math.atan2(Math.sin(C.heading - was.C.heading), Math.cos(C.heading - was.C.heading))) : 0;
@@ -316,7 +317,7 @@ function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLoc
       w.places.set(p.id, { t, phase: p.phase, x: p.x, z: p.z, C: C && { x: C.x, z: C.z, heading: C.heading }, dir: turns ? turns.dir : null, at: turns ? turns.at : [] });
       if (turns && turns.at.length >= DITHER.times) note("D", { ...at, times: turns.at.length });
       if (b && (p.x < b.west || p.x > b.east || p.z < b.north || p.z > b.south)) note("X", at);
-      if (C && Math.max(bodyRackOverlap(p.x, p.z, solids, BODY_R).pen, trolleyRackOverlap(C.x, C.z, C.heading, solids).pen) > SHALLOW) note("K", at);
+      if ((C || tote) && Math.max(bodyRackOverlap(p.x, p.z, solids, BODY_R).pen, C ? trolleyRackOverlap(C.x, C.z, C.heading, solids).pen : 0) > SHALLOW) note("K", at);
       for (let j = 0; j < i; j++) {
         if (Math.abs(men[j].x - p.x) > 3.5 || Math.abs(men[j].z - p.z) > 3.5) continue;
         const d = pairDepth(p, C, men[j], carts[j]);
