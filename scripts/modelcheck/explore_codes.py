@@ -82,3 +82,16 @@ pairs = collections.defaultdict(set)
 for k, pp in zip(key.tolist(), p.tolist()):
     pairs[k].add(pp)
 print(round(np.mean([len(v) > 1 for v in pairs.values()]), 3), 'of order-days')
+
+# 7. Do odd and even bays face each other across the aisle? Steps by bay difference under the reading, and their time.
+print('-- bay step (same order, same aisle, earlier pick <= 24 units, levels 2/3): count and median gap')
+m = same & (A[1:] == A[:-1]) & (A[1:] >= 0) & (q[:-1] <= 24) & np.isin(d['level'][:-1], ['2', '3'])
+dbv = (B[1:] - B[:-1])[m]; gv = g[m]
+for k in range(0, 13):
+    s = dbv == k
+    print(f'  +{k}: n {s.sum():7d}  median {np.median(gv[s]) if s.any() else float("nan"):.0f} s')
+odd_b = (B % 2 == 1)
+print('  share of picks at odd bays', round(odd_b[A >= 0].mean(), 3))
+# within one order and aisle: does a list keep one parity (one side) or mix both?
+ok = same & (A[1:] == A[:-1]) & (A[1:] >= 0) & (B[1:] != B[:-1])
+print('  successive picks at different bays with the same parity', round(((B[1:] % 2) == (B[:-1] % 2))[ok].mean(), 3))

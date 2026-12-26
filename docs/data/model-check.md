@@ -131,6 +131,32 @@ effect moved from +3.23% to +3.28% through all of them). The version fixed befor
 
 Also added, as a reading aid: company of other orders only (a colleague on the same order may be there by design).
 
+### Second addendum, fixed before the held-out days were opened (after a review of the explore results)
+
+The explore table below was seen first; these rules are written before any number they produce.
+
+4. **Q3b, entering an occupied aisle.** In the model most waiting for other pickers falls on steps that *change* aisle
+   (12–16 s per such step with company in the crew-6 runs), which Q3 no longer looks at. Q3b: steps whose two picks
+   lie in different aisles; company = another picker in the **destination** aisle when the step begins; cells:
+   log picker × destination aisle × hour × aisle distance {1, 2, 3+} × quantity class; model run × picker ×
+   destination aisle × hour × {next aisle on the same side, further on the same side, other side}. Same estimator,
+   bootstrap, placebo, null and verdict rule as Q3.
+5. **How often people share an aisle, against chance (Q3c).** Share of within-aisle steps with company divided by the
+   same share when nobody interacts: log: the next-day placebo; model: the null crew (eight pickers, as crew 8).
+   Model / log in [0.67, 1.5] agreement, [0.5, 2] weak, else disagreement.
+6. **Same-day placebo.** Company at t + 45 min and t − 45 min in the same aisle, same day (log and model). It holds "this
+   aisle is busy and slow today", which the other placebo cannot. If its mean is at least half of E, the log's Q3 is
+   called confounded and the verdict uses E minus that placebo.
+7. **One verdict crew: 8**, for every quantity (closest to the log's share of company). Crews 2, 4 and 6 are shown, not
+   judged. Crew 8 gets 12 more runs (seeds 107 to 118, 18 in all); a second null crew of eight (seeds 209 to 216, waves
+   from 187 + 375k) joins the first, and the null is bootstrapped over its 16 pickers. These are run once.
+8. **Q1 under both readings of a bay.** Odd and even bays may face each other: a step of +1 is the fastest (28 s, against
+   31 s for the same bay and 31 s for +2) and from +3 on an even step is commoner than the odd one below it; 53% of bay
+   changes keep parity, so it is not settled. Reading A: one bay number is one bay along (band 0.28–0.70 s/m). Reading B:
+   two bay numbers are one bay along (band 0.56–1.40 s/m). **The weaker of the two verdicts counts.**
+9. **Seconds as well as ratios.** E is on log time and reads lower than a mean; each effect also gets the within-cell
+   difference of mean seconds per step, so time lost can be stated.
+
 ## 3. Explore days and the model
 
 Log: 43 explore days, 508,622 steps. Model: 6 runs of 4 h per crew. Aggregates: `model-check-explore.json`.
@@ -149,7 +175,7 @@ Log: 43 explore days, 508,622 steps. Model: 6 runs of 4 h per crew. Aggregates: 
 | one other / two or more | +1.9% / +6.0% | – | +15% / – | +13% / +78% | +3% / +23% |
 | other orders only | +3.3% (share 52%) | | +7% (0.8%) | +9% (3.4%) | +5% (4.7%) |
 | engine: waiting for pickers per step, with company against alone | – | +5.9 s | +8.6 s | +5.9 s | +6.3 s |
-| fixed beforehand: all steps; model confirmation stamp | +3.2% | −4% | −35% | −28% | −36% |
+| fixed beforehand: all steps, physical stamp | +3.2% | −26% | −52% | −38% | −48% |
 
 Method checks: log placebo (company from the next explore day at the same clock time) same aisle +0.6% (−0.2 to +1.5),
 within 3 bays +1.7% (+0.6 to +2.6); both below the limit (2% and 2.9%). Model null crew −1.1% (−4.8 to +2.4): passes.
