@@ -277,9 +277,12 @@ class ToteGrid extends TrafficGrid {
   aheadAtMouth(id, k) {
     const inside = this.members.get(k), me = inside && inside.get(id);
     if (!me) return null;
+    // Only one that is at least as near the mouth: one given leave earlier but further back follows this one in.
+    const mouthX = me.entry < 0 ? this.blk.x0 : this.blk.x1, row = this.blk.rows[k];
+    const far = (q) => (q ? Math.hypot(q.x - mouthX, q.z - row) : Infinity), mine = far(this.bodies.get(id));
     for (const o of inside.values()) {
       if (o.id === id) return null;
-      if (!o.inside && o.entry === me.entry) return o.id;
+      if (!o.inside && o.entry === me.entry && far(this.bodies.get(o.id)) <= mine + 0.05) return o.id;
     }
     return null;
   }
@@ -503,6 +506,15 @@ class ToteGrid extends TrafficGrid {
     if (pr.step !== step) { pr.step = step; pr.d = dW; pr.still = 0; }
     else if (dW < pr.d - 0.01) { pr.d = dW; pr.still = 0; }
     else pr.still++;
+    // Leave not used yet, and stuck behind one who waits in the queue for the same aisle (at the back the queue stands
+    // in the lane it comes along): it gives the leave back and queues behind that one, who goes first.
+    if (m && !m.inside && pr.still >= STUCK_TICKS && r.blocker && pr.until <= this.now && this.agentQueuedAisle.get(r.blocker) === this.aisleId(m.k)) {
+      this.leave(id);
+      m = undefined;
+      mk = undefined;
+      pr.still = 0;
+      this.leavesGivenBack++;
+    }
     if (pr.still >= STUCK_TICKS && pr.until <= this.now && waitFor === null && !(m && m.inside)) {
       for (const [oid, o] of this.bodies) {
         const op = this.progress.get(oid);
@@ -515,13 +527,6 @@ class ToteGrid extends TrafficGrid {
         if (place) { q.until = this.now + ROOM_SEC; q.from = who === id ? oid : id; q.yx = place.x; q.yz = place.z; q.still = 0; this.roomsMade++; }
         break;
       }
-    }
-    // Leave not used yet, and stuck behind one who waits in the queue for the same aisle (at the back the queue stands
-    // in the lane it comes along): it gives the leave back and queues behind that one, who goes first.
-    if (m && !m.inside && pr.still >= STUCK_TICKS && r.blocker && this.agentQueuedAisle.get(r.blocker) === this.aisleId(m.k)) {
-      this.leave(id);
-      m = undefined;
-      this.leavesGivenBack++;
     }
     const nx = r.x, nz = r.z;
     // In once in the racks, out once a body beyond the mouth.

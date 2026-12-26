@@ -6,6 +6,8 @@
 // Usage: node scripts/modelcheck/tote_runs.js --out <folder> [--jobs 2] [--hours 4] [--seeds 101,102,103]
 // Crews 2, 4, 6, 8 on seeds 101-103 (model-check's seeds), and a null crew of eight 1-picker runs (seeds 201-208) per
 // width. The block: 6 aisles of 8 bays (9.6 m), 4 shelves, packing at the front; widths 1.2, 1.4, 1.6, 1.8, 2.4 m.
+// From 1.4 m with aislePassing "lanes" (people pass there; opt-in, not free of deadlocks yet) in folders w<width>;
+// 1.2 m and 1.8 m single file as well (folders w<width>-single), for the same floor without passing.
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -13,14 +15,16 @@ const arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i > 0 ?
 const out = arg("out"), jobs = Math.min(Number(arg("jobs", 2)), 10), hours = Number(arg("hours", 4));
 if (!out) { console.error("--out <folder> is required"); process.exit(2); }
 const seeds = arg("seeds", "101,102,103").split(",").map(Number);
-const WIDTHS = [1.2, 1.4, 1.6, 1.8, 2.4], CREWS = [2, 4, 6, 8], NULL = [201, 202, 203, 204, 205, 206, 207, 208];
+const CREWS = [2, 4, 6, 8], NULL = [201, 202, 203, 204, 205, 206, 207, 208];
+const SETS = [[1.2, false], [1.8, false], [1.4, true], [1.6, true], [1.8, true], [2.4, true]];
 const runs = [];
-for (const w of WIDTHS) {
-  const dir = path.join(out, "w" + w);
+for (const [w, lanes] of SETS) {
+  const dir = path.join(out, "w" + w + (lanes ? "" : "-single"));
   fs.mkdirSync(dir, { recursive: true });
   const layout = JSON.stringify({ aisles: 6, aisleLengthM: 9.6, aisleWidthM: w, levels: 4, packing: "front-middle" });
-  for (const c of CREWS) for (const s of seeds) runs.push({ w, args: ["--pickers", c, "--seed", s, "--hours", hours, "--layout", layout, "--out", path.join(dir, `p${c}_s${s}.csv`)] });
-  for (const s of NULL) runs.push({ w, args: ["--pickers", 1, "--seed", s, "--hours", hours, "--layout", layout, "--out", path.join(dir, `p1_s${s}.csv`)] });
+  const rules = lanes ? ["--rules", JSON.stringify({ aislePassing: "lanes" })] : [];
+  for (const c of CREWS) for (const s of seeds) runs.push({ w, args: ["--pickers", c, "--seed", s, "--hours", hours, "--layout", layout, ...rules, "--out", path.join(dir, `p${c}_s${s}.csv`)] });
+  for (const s of NULL) runs.push({ w, args: ["--pickers", 1, "--seed", s, "--hours", hours, "--layout", layout, ...rules, "--out", path.join(dir, `p1_s${s}.csv`)] });
 }
 let next = 0, failed = 0, cpu = 0;
 const one = () => new Promise((resolve) => {
