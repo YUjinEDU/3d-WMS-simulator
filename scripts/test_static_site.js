@@ -155,7 +155,7 @@ function workflowChecks() {
   const dir = path.join(root, ".github", "workflows");
   const pages = path.join(dir, "pages.yml");
   if (!fs.existsSync(pages)) { fail(".github/workflows/pages.yml is missing"); return; }
-  const text = fs.readFileSync(pages, "utf8");
+  const text = fs.readFileSync(pages, "utf8").replace(/\r\n/g, "\n"); // a Windows checkout has CRLF
   const on = /^on:\s*\n((?:[ \t]+.*\n|\s*\n)+)/m.exec(text);
   if (!on) { fail("pages.yml: no `on:` block"); return; }
   const triggers = [...on[1].matchAll(/^ {2}([\w-]+):/gm)].map((m) => m[1]);

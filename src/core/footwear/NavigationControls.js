@@ -7,7 +7,7 @@
 //  Follow (V / click): smoothly tracks a picker/forklift/packer in shoulder, behind, or top-follow
 //                      style; mouse orbits/zooms freely around the agent; Esc or WASD exits follow.
 import { Euler, OrthographicCamera, Vector3 } from "three";
-import { OrbitControls } from "../../lib/OrbitControls.js";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { buildClearance } from "./followClearance";
 
 const EYE = 1.65;
