@@ -15,6 +15,10 @@
     0.28,
     0.699
    ],
+   "secPerMetreBandFacing": [
+    0.559,
+    1.398
+   ],
    "nextAisleMedian": 36.0,
    "nNextAisle": 27749,
    "nextAisleRatio": 1.2
@@ -50,75 +54,141 @@
     "share": 0.5063,
     "E": 0.0323,
     "lo": 0.024,
-    "hi": 0.0387,
-    "steps": 508622
+    "hi": 0.0387
    },
    "same aisle": {
     "share": 0.5197,
     "E": 0.0328,
     "lo": 0.0246,
     "hi": 0.0386,
-    "steps": 444009
+    "extraSec": 1.71,
+    "extraSecLo": 1.14,
+    "extraSecHi": 2.18,
+    "meanAloneSec": 54.7
    },
    "near": {
     "share": 0.1598,
     "E": 0.0876,
-    "lo": 0.0764,
-    "hi": 0.0931,
-    "steps": 444009
+    "lo": 0.076,
+    "hi": 0.0953,
+    "extraSec": 5.59,
+    "extraSecLo": 4.91,
+    "extraSecHi": 6.03,
+    "meanAloneSec": 56.4
    },
    "same aisle, one other": {
-    "share": 0.2949,
+    "share": 0.3804,
     "E": 0.019,
-    "lo": 0.0101,
-    "hi": 0.0247
+    "lo": 0.0106,
+    "hi": 0.025
    },
    "same aisle, two or more": {
-    "share": 0.2248,
+    "share": 0.3188,
     "E": 0.0596,
-    "lo": 0.0481,
-    "hi": 0.0714
+    "lo": 0.045,
+    "hi": 0.0695
    },
    "same aisle, other orders only": {
     "share": 0.5195,
     "E": 0.0328,
-    "lo": 0.024,
-    "hi": 0.0383
+    "lo": 0.0244,
+    "hi": 0.0387
    }
   },
   "Q3placebo": {
    "all steps (fixed beforehand)": {
     "share": 0.458,
     "E": 0.0052,
-    "lo": -0.0038,
-    "hi": 0.0135,
-    "steps": 508622
+    "lo": -0.0025,
+    "hi": 0.0125
    },
    "same aisle": {
     "share": 0.47,
     "E": 0.0064,
-    "lo": -0.0032,
-    "hi": 0.0142,
-    "steps": 444009
+    "lo": -0.0029,
+    "hi": 0.0131,
+    "extraSec": 0.32,
+    "extraSecLo": -0.38,
+    "extraSecHi": 0.86,
+    "meanAloneSec": 55.9
    },
    "near": {
     "share": 0.1389,
     "E": 0.0167,
-    "lo": 0.0076,
-    "hi": 0.0273,
-    "steps": 444009
+    "lo": 0.0073,
+    "hi": 0.0258,
+    "extraSec": 1.96,
+    "extraSecLo": 1.01,
+    "extraSecHi": 2.76,
+    "meanAloneSec": 57.2
    },
    "same aisle, one other": {
-    "share": 0.2694,
+    "share": 0.337,
     "E": 0.0036,
-    "lo": -0.0055,
-    "hi": 0.0104
+    "lo": -0.0054,
+    "hi": 0.0101
    },
    "same aisle, two or more": {
-    "share": 0.2006,
+    "share": 0.2746,
     "E": 0.0128,
-    "lo": 0.0016,
-    "hi": 0.025
+    "lo": -0.0005,
+    "hi": 0.0254
+   }
+  },
+  "Q3sameDayPlacebo": {
+   "+45 min": {
+    "sameAisle": {
+     "share": 0.445,
+     "E": -0.0031,
+     "lo": -0.0125,
+     "hi": 0.0032
+    },
+    "near": {
+     "share": 0.1284,
+     "E": 0.0134,
+     "lo": 0.0021,
+     "hi": 0.0238
+    }
+   },
+   "-45 min": {
+    "sameAisle": {
+     "share": 0.4489,
+     "E": 0.0031,
+     "lo": -0.0053,
+     "hi": 0.0105
+    },
+    "near": {
+     "share": 0.1315,
+     "E": 0.0216,
+     "lo": 0.0137,
+     "hi": 0.0309
+    }
+   }
+  },
+  "Q3b": {
+   "steps": 64613,
+   "destination": {
+    "share": 0.3895,
+    "E": -0.0074,
+    "lo": -0.0249,
+    "hi": 0.0173,
+    "extraSec": -1.15,
+    "extraSecLo": -2.99,
+    "extraSecHi": 0.78,
+    "meanAloneSec": 65.5
+   }
+  },
+  "Q3bPlacebo": {
+   "steps": 64613,
+   "destination": {
+    "share": 0.3548,
+    "E": -0.0138,
+    "lo": -0.0337,
+    "hi": 0.0079,
+    "extraSec": -1.06,
+    "extraSecLo": -2.89,
+    "extraSecHi": 0.76,
+    "meanAloneSec": 65.5
    }
   },
   "Q4": {
@@ -188,29 +258,34 @@
     "all steps (fixed beforehand)": {
      "share": 0.0132,
      "E": 0.0548,
-     "lo": -0.2069,
-     "hi": 0.3941,
-     "steps": 3097
+     "lo": -0.2057,
+     "hi": 0.2801
     },
     "same aisle": {
      "share": 0.0157,
      "E": -0.0241,
-     "lo": -0.3317,
-     "hi": 0.3999,
-     "steps": 2101
+     "lo": -0.3321,
+     "hi": 0.3742,
+     "extraSec": 3.83,
+     "extraSecLo": -13.4,
+     "extraSecHi": 24.47,
+     "meanAloneSec": 26.8
     },
     "near": {
      "share": 0.0124,
      "E": 0.01,
      "lo": -0.39,
      "hi": 0.7418,
-     "steps": 2101
+     "extraSec": 6.43,
+     "extraSecLo": -18.3,
+     "extraSecHi": 38.23,
+     "meanAloneSec": 26.8
     },
     "same aisle, one other": {
      "share": 0.0157,
      "E": -0.0241,
-     "lo": -0.3317,
-     "hi": 0.7418
+     "lo": -0.2781,
+     "hi": 0.4348
     },
     "same aisle, two or more": {
      "share": 0.0,
@@ -227,9 +302,56 @@
     "engine wait for pickers": {
      "extraSec": 5.86,
      "lo": 0.0,
-     "hi": 22.03,
-     "asShareOfStep": 0.2187,
+     "hi": 22.73,
      "meanWaitShare": 0.0036
+    }
+   },
+   "Q3sameDayPlacebo": {
+    "+45 min": {
+     "sameAisle": {
+      "share": 0.0585,
+      "E": -0.098,
+      "lo": -0.1437,
+      "hi": -0.0381
+     },
+     "near": {
+      "share": 0.0438,
+      "E": -0.1184,
+      "lo": -0.1554,
+      "hi": -0.0708
+     }
+    },
+    "-45 min": {
+     "sameAisle": {
+      "share": 0.0609,
+      "E": 0.0322,
+      "lo": -0.0375,
+      "hi": 0.1321
+     },
+     "near": {
+      "share": 0.0466,
+      "E": 0.0037,
+      "lo": -0.0542,
+      "hi": 0.11
+     }
+    }
+   },
+   "Q3b": {
+    "steps": 996,
+    "destination": {
+     "share": 0.0341,
+     "E": 0.8847,
+     "lo": 0.5292,
+     "hi": 1.2631,
+     "extraSec": 47.78,
+     "extraSecLo": 29.67,
+     "extraSecHi": 64.87,
+     "meanAloneSec": 49.7
+    },
+    "engine wait for pickers": {
+     "extraSec": 42.36,
+     "lo": 22.76,
+     "hi": 56.12
     }
    }
   },
@@ -269,31 +391,36 @@
      "share": 0.0316,
      "E": 0.1217,
      "lo": -0.0173,
-     "hi": 0.2734,
-     "steps": 5437
+     "hi": 0.2734
     },
     "same aisle": {
      "share": 0.0366,
      "E": 0.162,
-     "lo": -0.0001,
-     "hi": 0.2857,
-     "steps": 3583
+     "lo": 0.0093,
+     "hi": 0.2798,
+     "extraSec": 11.21,
+     "extraSecLo": 0.34,
+     "extraSecHi": 18.25,
+     "meanAloneSec": 28.4
     },
     "near": {
      "share": 0.0248,
      "E": 0.3158,
      "lo": 0.1297,
-     "hi": 0.5017,
-     "steps": 3583
+     "hi": 0.4686,
+     "extraSec": 20.79,
+     "extraSecLo": 6.43,
+     "extraSecHi": 32.07,
+     "meanAloneSec": 28.4
     },
     "same aisle, one other": {
-     "share": 0.0357,
+     "share": 0.0358,
      "E": 0.1546,
-     "lo": -0.0415,
-     "hi": 0.265
+     "lo": 0.0096,
+     "hi": 0.2845
     },
     "same aisle, two or more": {
-     "share": 0.0008,
+     "share": 0.0009,
      "E": 3.6667,
      "lo": 3.6667,
      "hi": 3.6667
@@ -301,15 +428,62 @@
     "same aisle, other orders only": {
      "share": 0.0084,
      "E": 0.0715,
-     "lo": -0.0055,
-     "hi": 0.2821
+     "lo": -0.0067,
+     "hi": 0.2596
     },
     "engine wait for pickers": {
      "extraSec": 8.59,
-     "lo": 4.51,
-     "hi": 11.7,
-     "asShareOfStep": 0.3027,
+     "lo": 4.65,
+     "hi": 11.28,
      "meanWaitShare": 0.0149
+    }
+   },
+   "Q3sameDayPlacebo": {
+    "+45 min": {
+     "sameAisle": {
+      "share": 0.1373,
+      "E": -0.0038,
+      "lo": -0.048,
+      "hi": 0.0529
+     },
+     "near": {
+      "share": 0.1027,
+      "E": 0.0312,
+      "lo": -0.0163,
+      "hi": 0.0798
+     }
+    },
+    "-45 min": {
+     "sameAisle": {
+      "share": 0.1412,
+      "E": -0.0418,
+      "lo": -0.1252,
+      "hi": 0.0474
+     },
+     "near": {
+      "share": 0.1058,
+      "E": -0.0238,
+      "lo": -0.1093,
+      "hi": 0.0962
+     }
+    }
+   },
+   "Q3b": {
+    "steps": 1854,
+    "destination": {
+     "share": 0.0885,
+     "E": 0.6276,
+     "lo": 0.4817,
+     "hi": 0.7803,
+     "extraSec": 41.11,
+     "extraSecLo": 31.73,
+     "extraSecHi": 48.74,
+     "meanAloneSec": 57.8
+    },
+    "engine wait for pickers": {
+     "extraSec": 34.35,
+     "lo": 24.66,
+     "hi": 42.64
     }
    }
   },
@@ -348,197 +522,323 @@
     "all steps (fixed beforehand)": {
      "share": 0.063,
      "E": 0.1198,
-     "lo": 0.0812,
-     "hi": 0.147,
-     "steps": 7645
+     "lo": 0.0746,
+     "hi": 0.1479
     },
     "same aisle": {
      "share": 0.0799,
      "E": 0.1503,
-     "lo": 0.1026,
-     "hi": 0.2004,
-     "steps": 4908
+     "lo": 0.1093,
+     "hi": 0.2032,
+     "extraSec": 6.25,
+     "extraSecLo": 2.96,
+     "extraSecHi": 9.99,
+     "meanAloneSec": 27.6
     },
     "near": {
      "share": 0.0595,
      "E": 0.1627,
-     "lo": 0.1079,
-     "hi": 0.245,
-     "steps": 4908
+     "lo": 0.0979,
+     "hi": 0.2208,
+     "extraSec": 6.93,
+     "extraSecLo": 1.92,
+     "extraSecHi": 11.02,
+     "meanAloneSec": 27.7
     },
     "same aisle, one other": {
-     "share": 0.077,
+     "share": 0.0772,
      "E": 0.1326,
-     "lo": 0.0726,
-     "hi": 0.189
+     "lo": 0.0766,
+     "hi": 0.1887
     },
     "same aisle, two or more": {
-     "share": 0.0029,
+     "share": 0.0031,
      "E": 0.7767,
-     "lo": 0.0608,
-     "hi": 1.6001
+     "lo": 0.0778,
+     "hi": 1.6079
     },
     "same aisle, other orders only": {
      "share": 0.0338,
      "E": 0.0877,
-     "lo": -0.0552,
-     "hi": 0.2804
+     "lo": -0.0505,
+     "hi": 0.2941
     },
     "engine wait for pickers": {
      "extraSec": 5.88,
-     "lo": 2.11,
-     "hi": 9.53,
-     "asShareOfStep": 0.213,
+     "lo": 2.61,
+     "hi": 9.77,
      "meanWaitShare": 0.0219
+    }
+   },
+   "Q3sameDayPlacebo": {
+    "+45 min": {
+     "sameAisle": {
+      "share": 0.174,
+      "E": 0.0105,
+      "lo": -0.0438,
+      "hi": 0.052
+     },
+     "near": {
+      "share": 0.1265,
+      "E": 0.0344,
+      "lo": -0.0237,
+      "hi": 0.1046
+     }
+    },
+    "-45 min": {
+     "sameAisle": {
+      "share": 0.1909,
+      "E": -0.0285,
+      "lo": -0.0686,
+      "hi": 0.0323
+     },
+     "near": {
+      "share": 0.1406,
+      "E": -0.0603,
+      "lo": -0.1237,
+      "hi": 0.0063
+     }
+    }
+   },
+   "Q3b": {
+    "steps": 2737,
+    "destination": {
+     "share": 0.1239,
+     "E": 0.5797,
+     "lo": 0.4388,
+     "hi": 0.7377,
+     "extraSec": 45.34,
+     "extraSecLo": 33.81,
+     "extraSecHi": 55.53,
+     "meanAloneSec": 61.6
+    },
+    "engine wait for pickers": {
+     "extraSec": 43.0,
+     "lo": 32.3,
+     "hi": 52.87
     }
    }
   },
   "crew 8": {
-   "runs": 6,
-   "steps": 9263,
+   "runs": 18,
+   "steps": 28338,
    "Q1": {
-    "nearMedian": 21.25,
-    "farMedian": 34.875,
-    "nNear": 2062,
-    "nFar": 426,
-    "secPerMetre": 1.275,
-    "nextAisleMedian": 49.5,
-    "nNextAisle": 1550,
-    "nextAisleRatio": 2.329
+    "nearMedian": 20.5,
+    "farMedian": 32.25,
+    "nNear": 6231,
+    "nFar": 1315,
+    "secPerMetre": 1.109,
+    "nextAisleMedian": 48.25,
+    "nNextAisle": 4709,
+    "nextAisleRatio": 2.354
    },
    "Q2": {
     "within": {
-     "n": 9263,
-     "p10": 16.2,
-     "p50": 29.8,
-     "p90": 95.8,
-     "p10_p50": 0.546,
-     "p90_p50": 3.218
+     "n": 28338,
+     "p10": 15.5,
+     "p50": 29.0,
+     "p90": 93.0,
+     "p10_p50": 0.534,
+     "p90_p50": 3.207
     },
     "betweenPeople": {
-     "groups": 6,
-     "p75_p25": 1.268
+     "groups": 18,
+     "p75_p25": 1.312
     },
     "betweenTrips": {
-     "pickerGroups": 48,
-     "p75_p25": 1.366
+     "pickerGroups": 144,
+     "p75_p25": 1.403
     }
    },
    "Q3": {
     "all steps (fixed beforehand)": {
-     "share": 0.0791,
-     "E": 0.0138,
-     "lo": -0.049,
-     "hi": 0.0914,
-     "steps": 9263
+     "share": 0.0771,
+     "E": 0.0671,
+     "lo": 0.0222,
+     "hi": 0.1019
     },
     "same aisle": {
-     "share": 0.1039,
-     "E": 0.0635,
-     "lo": -0.0068,
-     "hi": 0.143,
-     "steps": 5830
+     "share": 0.1015,
+     "E": 0.1076,
+     "lo": 0.0684,
+     "hi": 0.1462,
+     "extraSec": 6.97,
+     "extraSecLo": 4.56,
+     "extraSecHi": 9.49,
+     "meanAloneSec": 27.7
     },
     "near": {
-     "share": 0.0803,
-     "E": 0.083,
-     "lo": 0.0095,
-     "hi": 0.1755,
-     "steps": 5830
+     "share": 0.0772,
+     "E": 0.1194,
+     "lo": 0.0675,
+     "hi": 0.1796,
+     "extraSec": 7.87,
+     "extraSecLo": 5.13,
+     "extraSecHi": 10.84,
+     "meanAloneSec": 27.8
     },
     "same aisle, one other": {
-     "share": 0.0834,
-     "E": 0.027,
-     "lo": -0.0507,
-     "hi": 0.0907
+     "share": 0.0845,
+     "E": 0.1006,
+     "lo": 0.0533,
+     "hi": 0.1414
     },
     "same aisle, two or more": {
-     "share": 0.0206,
-     "E": 0.2261,
-     "lo": 0.0342,
-     "hi": 0.4693
+     "share": 0.0203,
+     "E": 0.1465,
+     "lo": 0.0502,
+     "hi": 0.2546
     },
     "same aisle, other orders only": {
-     "share": 0.0468,
-     "E": 0.0544,
-     "lo": -0.0834,
-     "hi": 0.1573
+     "share": 0.0462,
+     "E": 0.0961,
+     "lo": 0.0244,
+     "hi": 0.157
     },
     "engine wait for pickers": {
-     "extraSec": 6.27,
-     "lo": 4.35,
-     "hi": 8.1,
-     "asShareOfStep": 0.2152,
-     "meanWaitShare": 0.0321
+     "extraSec": 6.85,
+     "lo": 5.43,
+     "hi": 8.51,
+     "meanWaitShare": 0.031
+    }
+   },
+   "Q3sameDayPlacebo": {
+    "+45 min": {
+     "sameAisle": {
+      "share": 0.1774,
+      "E": -0.0072,
+      "lo": -0.0309,
+      "hi": 0.0098
+     },
+     "near": {
+      "share": 0.1304,
+      "E": -0.0199,
+      "lo": -0.0437,
+      "hi": 0.0071
+     }
+    },
+    "-45 min": {
+     "sameAisle": {
+      "share": 0.1845,
+      "E": 0.0023,
+      "lo": -0.028,
+      "hi": 0.0336
+     },
+     "near": {
+      "share": 0.1348,
+      "E": -0.002,
+      "lo": -0.0337,
+      "hi": 0.0301
+     }
+    }
+   },
+   "Q3b": {
+    "steps": 10535,
+    "destination": {
+     "share": 0.1519,
+     "E": 0.5759,
+     "lo": 0.4171,
+     "hi": 0.6992,
+     "extraSec": 50.45,
+     "extraSecLo": 39.06,
+     "extraSecHi": 65.74,
+     "meanAloneSec": 67.1
+    },
+    "engine wait for pickers": {
+     "extraSec": 42.69,
+     "lo": 30.94,
+     "hi": 54.92
     }
    }
   },
   "null crew": {
-   "runs": 8,
+   "runs": 16,
    "Q3": {
     "all steps (fixed beforehand)": {
-     "share": 0.2639,
-     "E": -0.0185,
-     "lo": -0.0477,
-     "hi": 0.0119,
-     "steps": 2073
+     "share": 0.2602,
+     "E": -0.013,
+     "lo": -0.042,
+     "hi": 0.0213
     },
     "same aisle": {
-     "share": 0.3046,
-     "E": -0.0113,
-     "lo": -0.0482,
-     "hi": 0.0238,
-     "steps": 1382
+     "share": 0.3027,
+     "E": -0.0061,
+     "lo": -0.0339,
+     "hi": 0.0244,
+     "extraSec": -0.28,
+     "extraSecLo": -2.05,
+     "extraSecHi": 2.08,
+     "meanAloneSec": 25.4
     },
     "near": {
-     "share": 0.2511,
-     "E": -0.0061,
-     "lo": -0.0433,
-     "hi": 0.0399,
-     "steps": 1382
+     "share": 0.2444,
+     "E": 0.0031,
+     "lo": -0.0271,
+     "hi": 0.0426,
+     "extraSec": 0.07,
+     "extraSecLo": -1.6,
+     "extraSecHi": 2.27,
+     "meanAloneSec": 25.4
     },
     "same aisle, one other": {
-     "share": 0.2648,
-     "E": -0.0316,
-     "lo": -0.0627,
-     "hi": 0.0095
+     "share": 0.2641,
+     "E": -0.0191,
+     "lo": -0.0579,
+     "hi": 0.0188
     },
     "same aisle, two or more": {
-     "share": 0.0398,
-     "E": 0.1132,
-     "lo": -0.061,
-     "hi": 0.3246
+     "share": 0.0699,
+     "E": 0.0901,
+     "lo": -0.0075,
+     "hi": 0.2073
     },
     "same aisle, other orders only": {
-     "share": 0.3046,
-     "E": -0.0113,
-     "lo": -0.0447,
-     "hi": 0.0314
+     "share": 0.3027,
+     "E": -0.0061,
+     "lo": -0.0407,
+     "hi": 0.0357
     },
     "engine wait for pickers": {
      "extraSec": 0.0,
      "lo": 0.0,
      "hi": 0.0,
-     "asShareOfStep": 0.0,
      "meanWaitShare": 0.0
     }
    },
    "Q2": {
     "within": {
-     "n": 2073,
-     "p10": 14.2,
-     "p50": 23.2,
-     "p90": 53.9,
-     "p10_p50": 0.613,
-     "p90_p50": 2.32
+     "n": 4097,
+     "p10": 14.8,
+     "p50": 23.8,
+     "p90": 55.8,
+     "p10_p50": 0.621,
+     "p90_p50": 2.347
     },
     "betweenPeople": {
-     "groups": 1,
-     "p75_p25": 1.265
+     "groups": 2,
+     "p75_p25": 1.168
     },
     "betweenTrips": {
-     "pickerGroups": 8,
-     "p75_p25": 1.428
+     "pickerGroups": 16,
+     "p75_p25": 1.45
+    }
+   },
+   "Q3b": {
+    "steps": 1388,
+    "destination": {
+     "share": 0.1931,
+     "E": 0.0217,
+     "lo": -0.0541,
+     "hi": 0.1146,
+     "extraSec": 1.97,
+     "extraSecLo": -3.6,
+     "extraSecHi": 7.4,
+     "meanAloneSec": 47.8
+    },
+    "engine wait for pickers": {
+     "extraSec": 0.0,
+     "lo": 0.0,
+     "hi": 0.0
     }
    }
   }
@@ -547,47 +847,51 @@
   "all steps (fixed beforehand)": {
    "share": 0.4367,
    "E": 0.0223,
-   "lo": -0.0303,
-   "hi": 0.0928,
-   "steps": 2297
+   "lo": -0.0367,
+   "hi": 0.0856
   },
   "same aisle": {
    "share": 0.508,
    "E": 0.0337,
-   "lo": -0.0226,
-   "hi": 0.1112,
-   "steps": 1632
+   "lo": -0.0201,
+   "hi": 0.1126,
+   "extraSec": 1.92,
+   "extraSecLo": -1.5,
+   "extraSecHi": 6.55,
+   "meanAloneSec": 23.6
   },
   "near": {
    "share": 0.451,
    "E": 0.0302,
-   "lo": -0.031,
-   "hi": 0.0949,
-   "steps": 1632
+   "lo": -0.0272,
+   "hi": 0.1094,
+   "extraSec": 2.13,
+   "extraSecLo": -1.25,
+   "extraSecHi": 6.19,
+   "meanAloneSec": 23.5
   },
   "same aisle, one other": {
-   "share": 0.3309,
+   "share": 0.4021,
    "E": 0.0341,
-   "lo": -0.0283,
-   "hi": 0.1355
+   "lo": -0.0274,
+   "hi": 0.1102
   },
   "same aisle, two or more": {
-   "share": 0.1771,
+   "share": 0.2647,
    "E": 0.0643,
-   "lo": -0.0225,
-   "hi": 0.1341
+   "lo": -0.0019,
+   "hi": 0.1607
   },
   "same aisle, other orders only": {
    "share": 0.508,
    "E": 0.0337,
-   "lo": -0.0202,
-   "hi": 0.1208
+   "lo": -0.0235,
+   "hi": 0.1368
   },
   "engine wait for pickers": {
    "extraSec": 0.0,
    "lo": 0.0,
    "hi": 0.0,
-   "asShareOfStep": 0.0,
    "meanWaitShare": 0.0
   }
  }
