@@ -157,7 +157,7 @@ module.exports = {
   "ws.sec.stock": "Stock · replenishment",
   "ws.row.shortWhy": "Short pick reasons",
   "ws.row.shortWhy.tip": "No pick location and not assigned come from the layout in the source data, not from stock",
-  "ws.row.refill": "Replenishment",
+  "ws.row.refill": "Refills",
   "ws.row.refill.tip": "Replenishment tasks left · reach truck trips",
   "ws.row.inbound": "Receiving",
   "ws.row.inbound.tip": "Inbound trucks · pallets waiting · putaway done · average time",

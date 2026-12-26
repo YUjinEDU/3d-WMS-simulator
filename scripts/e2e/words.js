@@ -84,6 +84,11 @@ async function run() {
       for (const sel of ["[data-sessions]", "[data-terminal]", "[data-mobile]"]) {
         if (await ev(`!!q(${JSON.stringify(sel)})`)) { await ev(`q(${JSON.stringify(sel)}).click()`); await sleep(500); await look("click " + sel); }
       }
+      for (const pane of await ev("[...document.querySelectorAll('[data-pane-tab]')].map((x) => x.dataset.paneTab)")) { // the panes of the record and experiment window
+        await ev(`q('[data-pane-tab="${pane}"]')?.click()`);
+        await sleep(300);
+        await look("session pane " + pane);
+      }
       console.log(lang + ": " + seen.length + " screens read (" + seen.join(", ") + ")");
     }
     for (const e of errors) if (e) problems.push("exception: " + e.split("\n")[0]);

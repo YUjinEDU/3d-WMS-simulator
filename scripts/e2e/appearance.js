@@ -95,7 +95,15 @@ async function words(b, base) {
         await shot("tab-" + tab); await clipped("tab-" + tab);
       }
       for (const [name, sel] of [["session", "[data-sessions]"], ["pda", "[data-terminal]"]]) {
-        if (await ev(`!!q(${JSON.stringify(sel)})`)) { await ev(`q(${JSON.stringify(sel)}).click()`); await sleep(600); await shot(name); await clipped(name); }
+        if (!(await ev(`!!q(${JSON.stringify(sel)})`))) continue;
+        await ev(`q(${JSON.stringify(sel)}).click()`); await sleep(600); await shot(name); await clipped(name);
+        if (name === "session") { // the other panes of the record and experiment window
+          for (const pane of await ev("[...document.querySelectorAll('[data-pane-tab]')].map((x) => x.dataset.paneTab)")) {
+            await ev(`q('[data-pane-tab="${pane}"]')?.click()`);
+            await sleep(500);
+            await shot("session-" + pane); await clipped("session-" + pane);
+          }
+        }
       }
     }
   }
