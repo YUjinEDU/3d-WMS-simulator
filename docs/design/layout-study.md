@@ -2,7 +2,7 @@
 
 Read-only study, 2026-12-27, for the Layout stream of [`../product.md`](../product.md) (version 1, point 3). Nothing
 under `src/`, `lab/` or `scripts/` was changed. Every experiment ran from a scratch folder outside the repository; the
-scripts are in the appendix so they can be repeated.
+scripts are in appendix B so they can be repeated.
 
 **Measured** means a simulator run whose command is given. **Read** means read in the code at HEAD `a4d324e` with file
 and line. **Inferred** means a conclusion from reading that no run has checked.
@@ -136,7 +136,7 @@ and 2 (`lab/tools/floor.js:21`), judged by `movementWatch` with `gridlockSec: 60
 
 ### Measured: the fault is real at `8e50a2a` and gone since `a93fba0`
 
-The range check was bypassed in memory (appendix A, `patch.js`). The same test (1 h, 6 pickers, seeds 1 and 2), lab
+The range check was bypassed in memory (appendix B, `patch.js`). The same test (1 h, 6 pickers, seeds 1 and 2), lab
 `World` + `runJob`:
 
 | Code | east bays | seed 1 | seed 2 |
@@ -163,7 +163,7 @@ P2", P1 "queued behind P5", P3 "yield to P2". With nobody moving for 600 s, the 
 shows the same picture: P2 first, then P5 "yield to P2".
 
 **The motion step refuses silently.** `routeStep` returns `travel > 0` but `nx === x`, with no `limiter` and no
-`stoppedBehind`, tick after tick (appendix A, `probe2.js`).
+`stoppedBehind`, tick after tick (appendix B, `probe2.js`).
 
 **From which rule.** This is the tail of old `src/core/sim/movement/routeStep.js` (at `c472738`, lines 616–660):
 
@@ -210,7 +210,15 @@ Point classification with `TrafficGrid.classify(benchX, io.z)` at `c472738`:
 **2 bays: the same rule on other floor.** At 2 bays rcX = 8.09, and no bench lies in its strip, but the staging floor
 does. At t = 3590 (seed 1) P5 stands at (7.58, 11.43), phase `travel`, on its way west to the centre corridor at
 (1.86, 11.47). Both points classify as corridor, so it is clamped to the east band (`minX` = 7.58). P2 and P6 are
-`to_staging` at x = 7.58 and 8.36. This was read off the dump, not checked with a counterfactual.
+`to_staging` at x = 7.58 and 8.36.
+
+**Second counterfactual (measured): narrowing that one clamp.** In a copy of `c472738` the final clamp was applied only
+when the start and the goal are nearest to the *same* corridor (one condition added at old `routeStep.js:655`). The
+gridlock at 3 bays goes away (255 and 244 lines). Some pickers still stall at the end, at 2 bays (P5 and P6) and at
+3 bays (P2, P5 and P6). All of them stand on the same band edges: P5 frozen in `queue_unload` at x = 11.33, P2 and P6
+at x ≈ 12.1 headed for bench 2, and the 2-bay returners at x = 7.8 and 8.36 inside the east strip. Old `routeStep.js`
+clamps to `corridorSafeXBounds` in five more places (lines 341, 379, 524, 618 and 630). So the rule is "x is clamped to
+the band of whichever corridor strip the agent is in", applied wherever a step starts in a strip. It is not one bad line.
 
 ### Why HEAD no longer sticks, and what remains
 
@@ -241,7 +249,271 @@ the classification fix in step 1 of the plan below, because the test that found 
 (Layout paragraph) still call the fault open. So do the comment at `lab/lib/layout.js:8` and the refusal test
 `lab/test/test_lab.js:144`, which uses `eastBays: 2` as its example of a refused value.
 
-## Appendix A. Scratch scripts
+## 3. Limits in practice: 9 to 20 pickers on the original layout
+
+### Method (measured)
+
+- **Patched copy.** A scratch copy of HEAD, with four lines changed:
+  - `WarehouseSim.js:117` and `:277`: `Math.min(8, …)` becomes `Math.min(20, …)`.
+  - `:344`: the picker pool becomes `Math.max(8, pickerCount)` objects.
+  - `dispatch.js:193`: the trolley pool becomes `Math.max(trolleyPoolSize, pickerCount)`.
+- **The patch is inert at 8 pickers and below.** At 8 pickers the patched copy gives a byte-identical `stateDigest` to
+  HEAD (seed 1, 1 h).
+- **Runs.** Each run is built as `scripts/test_liveness.js` `runOne` builds its non-study runs: RANDOM, realism on, 4
+  pack stations, 2 trucks. It uses the **full** watch, `gridlockSec 600, silentSec 3, checkLocks, checkForkliftGap,
+  checkPlaces` (G1, G1b, G1f, W, L, P, V, C, K, J, X, D, S, O). There are 3 seeds × 2 simulated hours per picker
+  count.
+- **Timing.** CPU time covers the stepping loop only, from `process.cpuUsage` around `step` + `watch.tick`, without
+  building the sim. The machine was shared with three other workers, so treat the times as ±15 %.
+
+### Results
+
+| Pickers | Lines picked in 2 h (3 seeds) | Wait share of active time | CPU s per simulated hour | Watch findings (runs with any / 3) |
+|---|---|---|---|---|
+| 6 | 740, 662, 736 | 5–9 % | 3.4 | 0 |
+| 8 | 892, 814, 939 | 8–12 % | 4.4–4.8 | 0 |
+| 10 | 1109, 1046, 1085 | 13–14 % | 5.6–6.6 | 2: G1b on P9, P10 |
+| 12 | 1227, 1104, 1317 | 16–22 % | 8.2 | 3: G1b on P10, P11, P12 |
+| 14 | 1382, 1301, 1400 | 21–23 % | 8.7–9.5 | 3: G1b on P10–P13 |
+| 16 | 1304, 1416, 1490 | 23–33 % | 10.9–11.8 | 3: G1b on P9, P11, P13–P16; two never recover |
+| 20 | 1756, 1637, 1547 | 32–38 % | 11.8–15.2 | 3: G1b on P9, P13, P14, P17, P19, P20; three never recover |
+
+Nothing else fired: no collisions, no picker in a rack, no silent stops, no lock or fairness faults. The watch's
+"long occupancy" waits (not failures) are 0 up to 10 pickers, 0–3 at 12–14 and 0–21 per run at 16–20.
+
+### What it shows
+
+- **Every movement fault is on picker 9 or higher.** P1–P8 never stall, at any crew size. This is the staging floor,
+  which holds two columns of four: `TrafficGrid.stagingSpot` (`:918`) puts spots in columns 5.2 m apart at x = 5.7,
+  10.9 and 16.1. P9–P12 park in the third column, which is reached only *through* the second.
+  - 10 pickers, seed 3: P10 is on its way back to its spot (16.1, 13.9) and waits "yield to P6" for 848 s. P6 is the
+    idle picker parked at (10.9, 13.9), straight in its way.
+  - 12 pickers, seed 3: P12 leaving waits "yield to P8" for 994 s.
+
+  This was read from the wait reasons and spot coordinates; there was no counterfactual run. The cap of 8 is real, but
+  it is a layout cap (staging, and the trolley pool), not a congestion cap.
+- **Throughput flattens.** Lines per picker-hour fall from about 59 (6 pickers) to 55 (8), 54 (10), 51 (12), 49 (14),
+  44 (16) and 41 (20). The wait share is three to four times higher at 20 pickers than at 8. Part of this is congestion in 1.47 m aisles,
+  which is what the engine is for. Part may be the 4 pack stations, which were held fixed. Not separated.
+- **Cost grows a little faster than linear in pickers.** CPU per simulated hour is 0.55–0.6 s per picker up to 8, and
+  0.6–0.75 s per picker at 16–20.
+  - An 8-hour day at 20 pickers costs about 100–120 s CPU per seed in Node.
+  - The People answer needs several crew sizes × seeds. For example 5 × 5 runs is about 25–50 CPU-minutes for a large
+    crew.
+  - That does not fit "about a minute in the browser" (`product.md`, version 1, point 2) without parallel workers,
+    fewer seeds, or a stop as soon as the deadline is decided (inferred; browser speed was not measured).
+
+## 4. Aisles wide enough for two trolleys, and aisles too narrow for a reach truck
+
+### What the engine does today (read)
+
+- **Default rule (`moveRule: original`).** Every aisle is one lane, whatever its width (`following.js:41`,
+  `routeStep.js:1109`). Each aisle has one direction lock (`TrafficGrid.mayJoin:475`, joining only the same way in
+  traverse mode), a FIFO entry queue shared by both ends, and a 1.5 m cell reservation per picker and trolley.
+- **Width is not an input.** It is implied by the row pitch, and `racksForGrid` recognises only the CAD pitches
+  (`rackClearance.js:96`). A layout with 3 m clear aisles has a pitch of about 4.5 m. That falls in the band reserved
+  for the I/O gap, or out of both bands, and then those racks *are not solid* for movement (inferred). This is the same
+  kind of false pass as the 1-bay case measured above (section 2: zero racks, "ok").
+- **Opt-in `moveRule: autonomous`** (`movement/space.js`, `autonomy.js`, [`../sim/autonomous-movement-ko.md`](../sim/autonomous-movement-ko.md)).
+  It measures each aisle segment by segment between rack faces. An aisle at least `TWO_LANES` = 4 × trolley half-width
+  + 0.88 m (2.2 m, `space.js:10`) wide gets two lanes; on the CAD plan that is only `L:9`, the I/O row.
+  - Entry: one picker at a time, at most `CREW` = 3 inside (`autonomy.js:22`), out before in.
+  - Claims: a picker claims lane intervals along x for its body and trolley, its stopping distance and the whole
+    lane-change path, so a pass starts only if it can finish. It picks from the lane next to the rack, or after 8 s
+    from the other lane.
+  - Trucks still lock the whole aisle.
+
+### What wide aisles need
+
+1. **Width from the floor plan, per aisle.** The solid racks must come from the locations, not from corridor offsets.
+   This is the same change step 1 of the plan needs anyway.
+2. **The lane rule chosen by width, independently of `moveRule`.** Under 2.2 m: today's single file with a direction
+   lock. At 2.2 m and above: the autonomy lanes. Those need three generalisations:
+   - aisle ids not tied to `L`/`R` (`autonomy.js:55`, `space.js:28`);
+   - a crew limit that scales with length instead of the fixed 3;
+   - the parked-trolley case: a trolley left on one lane while the picker reaches the far face blocks that lane. Today
+     this is covered by the "pick from the other lane after 8 s" rule only.
+3. **Corridors already allow passing.** Nothing changes there.
+4. **Golden runs.** The CAD's `L:9` is 2.94 m wide. Under `original` it must stay single file, or the goldens move. The
+   CAD floor plan therefore has to declare "single file" for its aisles explicitly, and only a user form can say "wide".
+   This needs no new rule, just data.
+5. **The predictors of study 1** (`predictors.js:45`) model one-way aisles. They are not needed by the product and can
+   stay as they are.
+
+### What narrow aisles need (a reach truck cannot enter)
+
+Today trucks enter every aisle, 1.47 m ones included. The truck's size is kept twice, in `aside.js` and
+`forkliftTraffic.js`; nothing compares it with an aisle's width.
+
+- **Traffic side.** A static "no trucks" set beside `closed`, checked where a truck asks for an aisle
+  (`TrafficGrid.truckFor` and `requestForkliftAisle`, the reservations in `forkliftTraffic.js`). This is small (read).
+- **Work side.** Reserve levels (3 and up) in such aisles cannot be replenished. The honest choices:
+  - **(i)** refuse reserve levels in truck-free aisles: the form then has pick levels only, with stock enough for the
+    day;
+  - **(ii)** model replenishment from the aisle end or by hand;
+  - **(iii)** state "trucks fit" as an assumption.
+
+  I would choose (i) for version 1. It is a refusal, not an approximation, and it needs no new behaviour. It does need
+  the engine to run without replenishment trips. Not verified: whether short stock then shows up as "short" lines,
+  which would be correct, or as a fault.
+- **Width thresholds.** The width at which a reach truck fits is a value the owner should set from manufacturer data
+  (typically quoted around 2.5–3 m working aisle; not checked here). The engine's present 1.47 m truck aisles are
+  themselves below that, a known simplification of the CAD.
+
+**Decision for the owner:** are wide aisles in version 1? I would put them second after the single-block step (plan,
+step 4), because the form needs a width field from the start. Until then the form must refuse any width other than the
+narrow class.
+
+## 5. Options and a recommendation
+
+### (a) Keep the three-corridor engine, only widen parameters
+
+- **Users could describe** the CAD's topology at other sizes: rows north and south of I/O, bays per block, levels, and
+  picker counts once staging is laid out for N.
+- **They could not describe** one block only (the commonest small warehouse), packing at an end or the front of a
+  cross aisle, a third block, other widths, or other doors.
+- **Rewrite.** Almost nothing: generated staging, trolley pool, caps, and the ranges in `lab/lib/layout.js`.
+- **Golden runs.** Untouched, since defaults stay.
+- **Risk: high for what it buys.** The strip classification and the offset-built racks stay. They make silent false
+  passes: 1 east bay gives zero solid racks and "ok", measured. Every extra range point needs its own gate runs, and
+  "every layout the form allows passes the movement gates" cannot be argued from the code, only sampled.
+
+### (b) Generalise the floor model, routes and traffic control to N cross aisles and packing on the edge
+
+- **Users could describe** one or more blocks between 2 or more cross aisles, rows per block, aisle length, levels,
+  packing beside any cross aisle at its end or middle, width class, and pickers to about 20.
+- **They could not describe** (still refused) dead-end aisles, obstacles, non-rectangular halls, conveyors.
+- **Rewrite:**
+  - group A of the inventory, about 15 files;
+  - the anchors of group B (benches, staging, front row and the ways round the benches as rules on a packing
+    rectangle);
+  - the routing DP generalised from "CC or outer" to "any of the block's two cross aisles", with a graph between
+    blocks;
+  - `racksForGrid` replaced by racks from the locations;
+  - `lineLayout`/`dockWork` (absolute x) either generalised or kept CAD-only. I would keep the `line` and `handled`
+    pack flows CAD-only in version 1 and use `direct` for user layouts.
+- **Golden runs.** The CAD becomes *data* in the new floor model: three corridor rectangles spanning the hall, two
+  blocks, I/O at CC-08, the bench and staging coordinates as today. Each step is a refactor whose exit test is
+  `npm run test:golden` byte-identical. Where a general algorithm cannot reproduce the CAD's numbers exactly (the
+  route DP), the present DP stays as the implementation for a block between two corridors. It is exact for that case
+  already, because `solveSide` *is* a one-block, two-cross-aisle solver. The general part is only how blocks are
+  chained.
+- **Risk: medium.** It is a long refactor through movement code tuned to the CAD. The D-class items of group B
+  (`front()`, the bench detours in `routeStep.js:780-912`) are the hardest, because they encode the CAD's packing
+  corner. Mitigated by small steps, each with goldens and gates.
+
+### (c) A new small engine for generic layouts beside the present one
+
+- **Users could describe** anything the new engine models.
+- **They could not describe** what the new engine does not model yet. The product's reason to exist, people waiting for
+  each other in aisles (`product.md`), has to be rebuilt: the present movement took phases 10–16 and a rebuild
+  (`a93fba0`) to become live.
+- **Rewrite:** a sim, the lab binding (`lab/lib/engine.js`), the answers, the 3D binding, recordings, findings and
+  movementWatch. Everything binds to `WarehouseSim` today.
+- **Golden runs.** Untouched.
+- **Risk: high.** There would be two engines whose answers differ for the same warehouse. Version 1 point 4 (check
+  against real pick confirmations) has to be done for each. The study code ties to the old one.
+
+### Recommendation: (b), in these steps
+
+Each step names the exit test and the user warehouses that become possible after it. The gates are `npm run
+test:golden` (byte-identical) and `npm run test:gates` at every step. "Layout sweep" means a liveness sweep with the
+full watch over a grid of form values × seeds 1–6 × 6 and 8 pickers, 4 h. It runs as a new script that the step must
+add.
+
+| Step | Work | Exit test | Possible after it |
+|---|---|---|---|
+| 0 | **Floor model as data.** One object (corridors as rectangles, blocks with own row lists, I/O point, packing rectangle, doors) built from the CAD with today's numbers. `TrafficGrid`, routing and anchors read it instead of `lcX/ccX/rcX`; ids stay `L:i`/`R:i` for the CAD. Lift the 8 caps behind generated staging (N columns reached from a lane, not through each other) and a trolley pool equal to the crew | goldens byte-identical; at 8 pickers digest identical; liveness 9–20 pickers × 6 seeds with no G1b | the CAD, up to 20 pickers |
+| 1 | **Region classification and racks from locations.** `classify` uses the rectangles, so a corridor ends where the racks end. `racksForGrid` is replaced by the bays. The lab moves benches and staging with the blocks | goldens identical; layout sweep over today's lab ranges *plus* east bays 1–4; a test that every rack in `sim.locs` is solid for movement (closes the 1-bay false pass) | today's lab variants without the known fault's mismatch |
+| 2 | **One block.** The east block may be absent; packing in the rectangle beyond the front cross aisle (today's geometry minus the east block). Rows, aisle length, levels from the form | layout sweep over rows 4–20, bays 3–12, levels 2–4 | **a single block with a front and back cross aisle and packing at the middle of the front**: the commonest small warehouse |
+| 3 | **I/O anywhere along the front cross aisle** (end or middle), packing rectangle beside it | layout sweep with I/O at 3 positions | the same, with packing at a corner (also common) |
+| 4 | **Wide aisles.** Lane rule chosen by measured width (section 4); "no trucks" aisles with the reserve refusal | sweep over 2 width classes; collision gate | warehouses with 2.5–3 m aisles; narrow aisles without trucks |
+| 5 | **Two blocks with a middle cross aisle, any lengths and row counts, I/O on an outer cross aisle.** Route chaining across blocks | sweep; route length on the CAD equal to today's | the CAD topology generalised; packing at the front of a two-block hall |
+| 6 | **N blocks** (3 or more cross aisles). General block chaining | sweep; route length against brute force on small cases | larger halls |
+| 7 | **Doors.** 1 to N doors on one wall; `line` pack flow for user layouts if wanted | packing-line tests on 2 door counts | the 3D dock view for user layouts |
+
+**Where value comes early.** Step 2 is where the product starts to fit real users: most small hand-pick warehouses are
+one block with two cross aisles. Steps 0 and 1 are the price of not repeating the known fault. Steps 5 and 6 are what
+"any rectangular warehouse" literally asks for. I would ship version 1 after step 4 and say so on the page, with the
+form refusing more than one block until step 5.
+
+**Decisions needed from the owner:**
+
+1. Is version 1 allowed to refuse two-block halls (until step 5)? I would say yes.
+2. Are the `line` and `handled` pack flows and the yard CAD-only in version 1, with `direct` for user layouts? I would
+   say yes.
+3. What is the truck-width threshold, and is reserve storage refused in truck-free aisles? My answer would be (i) of
+   section 4.
+4. Does the picker cap go to 20 at step 0? I would go to 20, the range measured here.
+
+## 6. The form
+
+**Required fields** (no honest default from an order file):
+
+| Field | Engine meaning | Allowed (version 1, after step 4) |
+|---|---|---|
+| Number of aisles | rows in the block | 2–20 (step 2 sweep) |
+| Aisle length | bays per aisle × 3.75 m, or metres rounded to bays (say so) | 3–12 bays |
+| Pick levels / reserve levels | levels 1–2 pick face, 3–4 reserve | pick 1–2; reserve 0–2 |
+| Where packing is | front cross aisle: middle, left end, right end | the three |
+| Aisle width | narrow (one trolley) or wide (two pass) | the two classes; any number in metres is mapped to a class and the class is listed |
+
+**Defaults that are honest**, each listed beside the answer (`product.md`, rule 2):
+
+- Cross aisles: 2, front and back. This is fixed in version 1 and not a field until step 5.
+- SKUs per bay and level: from the order file's SKU count and the rack size the dataset uses (18 cells per location).
+  Refuse if the racks cannot hold the SKUs.
+- Slotting without a location file: best sellers nearest to packing, as `product.md` already says. Stated.
+- Pickers: the People answer sweeps it. For the other answers, the smallest crew that keeps the backlog flat, from the
+  order rate (`capacity` tool).
+- Packers: 4, as today. Trucks: 2, or 0 if the aisles are truck-free.
+- Shift length: from the first to the last order time in the file.
+
+**Combinations to refuse**, with the reason and the next step (`product.md`, rule 4):
+
+- Aisles or length outside the swept ranges: "not yet checked by the movement gates".
+- More SKUs than pick cells.
+- Reserve levels in truck-free aisles (section 4).
+- Wide aisles before step 4; more than one block before step 5.
+- Packing not beside a cross aisle; dead-end aisles (one cross aisle); obstacles.
+- A location file naming locations the form's layout does not have.
+- A crew above the cap.
+
+## 7. Summary for the reader who dispatches the work
+
+- **Recommendation:** option (b), the floor model as data, in steps 0–7. Value arrives at step 2, the single block with
+  packing at the front.
+- **Root cause of the known fault:** a corridor is an endless strip in x (`TrafficGrid.classify`), and benches and
+  staging do not move with the racks. With 2–4 east bays a bench or staging spot fell inside the moved east strip. A
+  leg to it became "corridor to corridor", and the old `routeStep` clamped x to the current strip
+  (`corridorSafeXBounds`), so pickers froze at the strip edge (x = 2.73 and 11.33, measured). This was proven by
+  counterfactual, and bisected to the movement rebuild `a93fba0`, which removed the clamp. At HEAD it does not
+  reproduce (30 of 30 runs), but the mismatch is still there. It is a general weakness.
+- **Three riskiest assumptions:**
+  1. Place decided by x strips, not regions (A).
+  2. Solid racks rebuilt from CAD offsets and pitch bands instead of the locations (`racksForGrid`). That gives silent
+     false passes, measured at 1 east bay.
+  3. Packing, staging and dock geometry as fixed offsets or absolute metres (B, F).
+- **Not verified:**
+  - whether the browser's own copy of the floor geometry (`building.js`) agrees with `layoutData.js`;
+  - browser speed;
+  - the 2-bay mechanism by counterfactual (only by state dump);
+  - the staging cause above 8 pickers by counterfactual;
+  - whether the engine runs cleanly without replenishment;
+  - the candidate mechanisms in appendix A.
+
+## Appendix A. Candidate mechanisms read but not tested
+
+A reading of the movement code listed further ways a short east block *could* hold pickers up. None matched what was
+measured in section 2, and none was run. They stay here as places to look when step 1 is tested:
+- `PLACE_END` 5.2 m covering most of a short front row (`TrafficGrid.js:25`);
+- `aside.js:102` (3.5 m) never seeing a truck "in its aisle" in short aisles;
+- `BEHIND_ROOM` 2.6 m in short aisles;
+- give-way spots about one aisle pitch along the corridor;
+- `forkliftTraffic.js:115` shutting both mouths;
+- the `atFront` band shrinking.
+
+## Appendix B. Scratch scripts
 
 All of them run from an empty folder outside the repository, with `WMS_ROOT` set to a checkout. An old commit was
 extracted as follows; the junction reuses the worktree's `node_modules`:
@@ -275,3 +547,14 @@ time it prints, for every picker: phase, position, `blockedReason`, the next way
 `probe3.js` (`node probe3.js <east> <seed> [shift]`) prints `traffic.classify(bench.x, io.z).kind` for each bench. With
 a shift it moves every bench within 1.6 m of `rcX` west by `shift` metres, runs the hour, and prints whether there was
 a gridlock and who stalled.
+
+`scale.js` (`node scale.js <pickers> <seed> <hours>`, `WMS_ROOT` = a checkout) builds the sim as
+`scripts/test_liveness.js` `runOne` does: RANDOM, realism on with the seed, 4 pack stations, 2 trucks. It steps with the
+full watch `createMovementWatch({ gridlockSec: 600, silentSec: 3, checkLocks: true, checkForkliftGap: true,
+checkPlaces: true })`, takes `process.cpuUsage()` around the step loop only, and lists the findings with the same codes
+as `test_liveness.js`. With `DIGEST=1` it also prints `stateDigest(sim).all` (`scripts/research/sim_clone`). With
+`EP=1` it prints the stall episodes and each picker's `traffic.stagingSpot(p.index)`. The copy with lifted caps
+differs from HEAD in exactly the four lines named in section 3.
+
+The 1-bay check: `racksForGrid(sim.traffic).length`, from `src/core/sim/movement/rackClearance`, on a lab `World`
+built with `layout: { eastBays: 1 }` (0 racks), against 2 and 6 bays (25 racks each).
