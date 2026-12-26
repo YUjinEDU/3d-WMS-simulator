@@ -2,6 +2,10 @@ name: Warehouse checks
 on: [push, pull_request]
 permissions:
   contents: read
+# A newer commit on a work branch stops the checks of the older one; on main and the integration branch every commit is checked.
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.ref }}-${{ contains(fromJSON('["refs/heads/main","refs/heads/YUjinEDU/selkie"]'), github.ref) && github.sha || 'latest' }}
+  cancel-in-progress: true
 jobs:
   quick:
     name: quick (node ${{ matrix.node }})
