@@ -20,7 +20,6 @@ form input[type="file"] { width: 100%; }
 #Loading { position: absolute; z-index: 9; display: flex; justify-content: center; align-items: center; background: rgba(0, 0, 0, .2); }
 #Loading p { display: flex; justify-content: center; align-items: center; width: 240px; height: 120px; border: 1px solid #333; background: white; font-size: 14px; }
 
-/* Panel related*/
 /* footwear dataset depots: legend + colour mode switch (replaces the fill-rate bar) */
 #DepotInfo .footwear_legend {
   background: rgba(255, 255, 255, 0.88);

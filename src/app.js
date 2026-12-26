@@ -11,7 +11,9 @@ function stampBuild() {
   window.__BUILD__ = build;
 }
 
-document.addEventListener("DOMContentLoaded", () => {
+function boot() {
   stampBuild();
   new Page({ listScene: "SceneDepotSelection", simScene: "SceneSimulation", container: "SimulationContainer", depotInfo: "DepotInfo" }).start();
-});
+}
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+else boot();
