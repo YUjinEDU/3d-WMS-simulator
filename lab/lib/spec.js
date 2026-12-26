@@ -35,7 +35,7 @@ const TRIAL_SCHEMA = {
     release: { type: "object", additionalProperties: false, description: "asap: next wave whenever a picker is free. arrivals: the same, but a wave is unknown before its time (dataset day, or your file's time column). recorded: released exactly at your file's times, all at once if they share one. rate: evenly at linesPerHour", properties: {
       mode: { enum: ["asap", "arrivals", "recorded", "rate"] }, linesPerHour: { type: "number", minimum: 1, maximum: 5000 } } },
     strategy: { enum: ["RANDOM", "CLASS-BASED", "DEDICATED", "HYBRID"], description: "Slotting of the public dataset (CLASS-BASED)" },
-    pickers: whole(1, 8, "Pickers (6)"), packers: whole(1, 8, "Packing stations with a packer (4)"), forklifts: whole(1, 2, "Reach trucks (2)"),
+    pickers: whole(1, 8, "Pickers (6)"), packers: whole(1, 8, "Packing stations with a packer (4)"), forklifts: whole(0, 2, "Reach trucks (2); 0 only with rules.stockRule \"enough\""),
     rules: { type: "object", description: "Named work rules and settings: " + RULES.join(", ") },
     parameters: { type: "object", description: "Model parameters, within their evidence range. See the describe tool" },
     policy: { type: ["string", "object"], description: 'Route decision at dispatch: a built-in name or {"file": "my-policy.js"}' },
@@ -55,11 +55,30 @@ function checkSeed(name, s) {
   return s;
 }
 const sha = (text) => createHash("sha256").update(text).digest("hex");
-const readText = (file, baseDir) => {
+// Files as spreadsheets save them: UTF-8 with or without BOM, UTF-16 with BOM, and when the bytes are not UTF-8,
+// the legacy code page whose header gives the most known order columns (Excel on Korean, Western or Japanese Windows).
+const LEGACY = [["cp949", "euc-kr"], ["cp1252", "windows-1252"], ["shift_jis", "shift_jis"]];
+function decode(bytes) {
+  if (bytes[0] === 0x50 && bytes[1] === 0x4B && bytes[2] === 0x03 && bytes[3] === 0x04)
+    throw Error("this is an Excel workbook (.xlsx) or another zip file, not text. Open it in Excel and save it as CSV UTF-8 (File, Save As, CSV UTF-8), then give that file");
+  if (bytes[0] === 0xFF && bytes[1] === 0xFE) return { text: new TextDecoder("utf-16le").decode(bytes.subarray(2)), encoding: "UTF-16" };
+  if (bytes[0] === 0xFE && bytes[1] === 0xFF) return { text: new TextDecoder("utf-16be").decode(bytes.subarray(2)), encoding: "UTF-16" };
+  try { return { text: new TextDecoder("utf-8", { fatal: true }).decode(bytes), encoding: null }; } catch { /* not UTF-8: a legacy code page */ }
+  if (bytes.subarray(0, 512).includes(0)) throw Error("this file is not text (it holds zero bytes); save it as CSV UTF-8 and give that file");
+  const { readOrders } = require("./orders"), none = { all: new Set(), face: new Set(), demand: {} };
+  const known = (text) => { try { return Object.keys(readOrders(text.split("\n")[0] + "\n", none).columns).length; } catch { return 0; } };
+  const tried = LEGACY.map(([name, label], i) => { const text = new TextDecoder(label).decode(bytes); return { name, text, known: known(text), bad: text.split("\uFFFD").length - 1, i }; });
+  const best = tried.sort((a, b) => b.known - a.known || a.bad - b.bad || a.i - b.i)[0];
+  return { text: best.text, encoding: best.name };
+}
+/** { text, encoding }: encoding is null for UTF-8, else the name of the one used. */
+const readTextInfo = (file, baseDir) => {
   const full = path.resolve(baseDir, file);
   if (!fs.existsSync(full)) throw Error(`file not found: ${full}`);
-  return fs.readFileSync(full, "utf8").replace(/\r\n/g, "\n");
+  const { text, encoding } = decode(fs.readFileSync(full));
+  return { text: text.replace(/\r\n/g, "\n"), encoding };
 };
+const readText = (file, baseDir) => readTextInfo(file, baseDir).text;
 
 // A disturbance is written in minutes: {kind, target, amount, minutes}. The engine wants start and end ticks.
 function engineCommand({ atMin, type, value }) {
@@ -96,6 +115,7 @@ function freeze(spec, baseDir = process.cwd()) {
     parameters[k] = v;
   }
   const rules = settings(spec.rules || {});
+  if (spec.forklifts === 0 && rules.stockRule !== "enough") throw Error('forklifts 0 needs rules.stockRule "enough": otherwise nobody refills the pick faces');
   delete rules.phantomInitialRate;
   if ("autoRelease" in rules) throw Error("autoRelease is set by release.mode");
   let policy = spec.policy ?? "shipped";
@@ -119,4 +139,4 @@ function freeze(spec, baseDir = process.cwd()) {
     rules, parameters, policy, layout, seed, stockSeed: checkSeed("stockSeed", spec.stockSeed ?? seed), endTick, warmupTick: Math.round(warmupMin * TICKS_PER_MIN),
     stopWhenDone: spec.stopWhenDone ?? (own || day), commands, fork: null } };
 }
-module.exports = { freeze, engineCommand, checkSeed, readText, sha, TRIAL_SCHEMA, PARAMETERS, NOT_USED, RULES, FORMAT, TICKS_PER_MIN };
+module.exports = { freeze, engineCommand, checkSeed, readText, readTextInfo, sha, TRIAL_SCHEMA, PARAMETERS, NOT_USED, RULES, FORMAT, TICKS_PER_MIN };

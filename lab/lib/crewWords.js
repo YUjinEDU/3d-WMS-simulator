@@ -14,6 +14,8 @@ const EN = {
   range: (a, b, n) => ` (${a} to ${b} over ${n} tries)`,
 
   // the answer
+  atMost: (w, n, t, range, k) => `${w.pickers(n)} is the most this model can simulate, and more people would still help: with ${n} the last order is packed ${w.when(t, k)}${range}.`,
+  untrusted: (w, pct) => `This answer cannot be trusted, so it gives no time: on some tries ${pct} % of the picks found no stock, which makes every finish too early. Usually some SKUs in the file have no pick place in this warehouse; check_orders lists them.`,
   enough: (w, n, t, range, k) => `${w.pickers(n)} ${n === 1 ? "is" : "are"} enough: the last order is packed ${w.when(t, k)}${range}.`,
   meets: (w, n, latest, earliest, deadline, k) => `Plan ${w.pickers(n)}: on every try the last order is packed ${w.by(latest, k)}${earliest ? ` (${earliest} on the best try)` : ""}, so your deadline of ${deadline} holds.`,
   fewerMiss: (w, n, t, k) => `With ${w.pickers(n)} it would be ${w.when(t, k)}, too late.`,
@@ -55,6 +57,7 @@ const EN = {
   // assumptions
   assumedHead: "Assumed:",
   layout: "The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.",
+  encoding: (name) => `The file is not UTF-8; it was read as ${name}, the encoding that gives known column names.`,
   units: "Every unit counts as one pick: a row with quantity 3 is three picks.",
   timesFrom: (col, first) => `Orders count from their time in the column "${col}"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at ${first}.`,
   startClamp: (start, n) => `Pickers start at ${start}; ${n} order rows placed earlier are waiting for them then.`,
@@ -62,11 +65,12 @@ const EN = {
   noTimes: (start) => `The file has no order times: all orders are there at the start${start ? ` (${start})` : ""} and go to pickers as they become free.`,
   waves: (lines, min) => `Orders are grouped into pick trips of up to ${lines} pairs (or ${min} min of arrivals); an order is never split.`,
   mapping: "Your SKUs are not in this warehouse, so each stands where a warehouse SKU of the same popularity stands (by-demand). The answer is about the size and shape of your orders, not about where your products are.",
-  staff: (n) => `${n} packers and 2 reach trucks; everyone is there from the start to the end, without breaks.`,
-  stock: (pct) => `Starting stock is made up, not yours.${pct >= 1 ? ` ${pct} % of picks found an empty shelf; they count as done, so the finish is that much early.` : ""}`,
-  triesNote: (n) => `Each crew size is tried ${n} times with different luck (walking pace, empty shelves); a deadline holds only if it holds on every try.`,
+  stock: "Stock: every product you ordered is on its pick shelf in the ordered quantity from the start. Nothing runs out, nothing is refilled or received, and no reach truck drives.",
+  staff: (n) => `${n} packers; everyone is there from the start to the end, without breaks.`,
+  shortSeen: (pct) => `${pct} % of picks still found no stock (SKUs without a pick place); they count as done, so the finish is that much early.`,
+  triesNote: (n) => `Each crew size is tried ${n} times with different luck (walking pace, interruptions); a deadline holds only if it holds on every try.`,
   day: (used, by, list) => `The file has orders on ${list.length} days (${list.map((d) => `${d.day}: ${d.lines} pairs`).join(", ")}); this answer is for ${used}, ${by === "busiest" ? "the busiest; give day for another" : "the day you chose"}.`,
-  ruleLittle: (little) => `"Saves little" means one more picker brings the finish less than ${little} earlier: 5 min, or 5 % of the time from the first order to the finish if that is more.`,
+  ruleLittle: (little, given) => given ? `"Saves little" means one more picker brings the finish less than ${little} earlier (your setting).` : `"Saves little" means one more picker brings the finish less than ${little} earlier: 5 min, or 5 % of the time from the pickers' start to the finish if that is more, but never more than 15 min.`,
   stoppedEarly: "Crew sizes that clearly could not be the answer were not simulated.",
 };
 const LANGS = { en: EN };
@@ -78,7 +82,8 @@ function render(decision, ctx, lang = "en") {
   const range = (s) => (s && s.max - s.min >= 1 ? w.range(at(s.min), at(s.max), ctx.seeds) : "");
   const row = (n) => decision.rows.find((r) => r.pickers === n), deadline = ctx.deadline === null ? null : at(ctx.deadline);
   const answer = [], limit = [], n = decision.shown, c = n === null ? null : row(n), L = decision.limit;
-  if (decision.mode === "unfinished") answer.push(w.unfinished(w, ctx.hi, ctx.hours));
+  if (decision.mode === "untrusted") answer.push(w.untrusted(w, decision.shortPct));
+  else if (decision.mode === "unfinished") answer.push(w.unfinished(w, ctx.hi, ctx.hours));
   else if (!c || !c.ok) answer.push(w.nothing());
   else {
     if (decision.mode === "none") answer.push(ctx.deadlineImpossible ? w.impossible(w, deadline, at(ctx.lastArrival), k) : decision.top ? w.noneMeets(w, ctx.hi, deadline, at(decision.top.packed.mean), k) : w.noneMeetsAll(w, ctx.hi, deadline, k),
@@ -87,12 +92,13 @@ function render(decision, ctx, lang = "en") {
       answer.push(w.meets(w, n, at(c.packed.max), c.packed.max - c.packed.min >= 1 ? at(c.packed.min) : null, deadline, k));
       const fewer = row(n - 1);
       if (fewer && fewer.tried) answer.push(fewer.late === fewer.tried && fewer.packed ? w.fewerMiss(w, n - 1, at(fewer.packed.mean), k) : w.fewerMissSome(w, n - 1, fewer.late, fewer.tried));
-    } else answer.push(w.enough(w, n, at(c.packed.mean), range(c.packed), k));
+    } else if (L?.kind === "most-pickers" && n === 8) answer.push(w.atMost(w, n, at(c.packed.mean), range(c.packed), k));
+    else answer.push(w.enough(w, n, at(c.packed.mean), range(c.packed), k));
     const more = row(n + 1);
     if (decision.mode !== "none" && more?.savedByLast && more.savedByLast.mean < decision.rule.little) answer.push(w.oneMoreLittle(w, n + 1, w.minutes(Math.max(0, more.savedByLast.mean)), w.minutes(decision.rule.little)));
     if (L?.kind === "packing") limit.push(w.packing(w, at(L.picked.mean), at(L.packed.mean), L.morePackers.packers - 1, at(L.morePackers.packed.mean), k));
     else if (L?.kind === "arrivals") limit.push(w.arrivals(w, at(L.lastArrival), w.minutes(L.afterLast.mean), L.top.pickers, k));
-    else if (L?.kind === "most-pickers") limit.push(w.mostPickers(w, L.hi));
+    else if (L?.kind === "most-pickers" && !(decision.mode === "knee" && n === 8)) limit.push(w.mostPickers(w, L.hi));
     else if (L?.kind === "pickers") {
       if (L.lastHelped) limit.push(w.lastHelped(w, n, w.minutes(L.lastHelped.mean)));
       if (L.beyond === null && L.nextSaves) limit.push(w.nextHelps(w, n + 1, w.minutes(L.nextSaves.mean)));
@@ -108,12 +114,13 @@ function render(decision, ctx, lang = "en") {
   const table = { columns: w.head, note: w.tableNote(k), rows: decision.rows.map((r) => [String(r.pickers), r.picked ? at(r.picked.mean) : w.none, r.packed ? at(r.packed.mean) : w.none,
     r.packed && r.tried > 1 ? `${at(r.packed.min)} to ${at(r.packed.max)}` : w.none, r.savedOnAllTries ? w.minutes(Math.max(0, r.savedByLast.mean)) : w.none,
     r.waitPct ? `${Math.round(r.waitPct.mean)} %` : w.none, w.tries(r)]) };
-  const assumptions = [w.layout,
+  const short = Math.round(Math.max(0, ...decision.rows.map((r) => r.shortPct?.mean ?? 0)));
+  const assumptions = [w.stock, w.layout,
     ...(ctx.day ? [w.day(ctx.day.used, ctx.day.by, ctx.day.all)] : []),
     ctx.dateOnly ? w.dateOnly(ctx.timeColumn) : ctx.timeColumn ? w.timesFrom(ctx.timeColumn, at(0)) : w.noTimes(ctx.start),
     ...(ctx.clamped ? [w.startClamp(ctx.start, ctx.clamped)] : ctx.timeColumn && k && !ctx.start ? [w.noStart(at(0))] : []),
-    ...(ctx.mapping ? [w.mapping] : []), ...(ctx.warnings || []), ...(ctx.hasQuantity ? [w.units] : []), w.waves(ctx.linesPerWave, ctx.waveWindowMin), w.staff(ctx.packers),
-    w.stock(Math.round(Math.max(0, ...decision.rows.map((r) => r.shortPct?.mean ?? 0)))), w.triesNote(ctx.seeds), w.ruleLittle(w.minutes(decision.rule.little)), w.stoppedEarly];
+    ...(ctx.mapping ? [w.mapping] : []), ...(ctx.encoding ? [w.encoding(ctx.encoding)] : []), ...(ctx.warnings || []), ...(ctx.hasQuantity ? [w.units] : []), w.waves(ctx.linesPerWave, ctx.waveWindowMin), w.staff(ctx.packers),
+    ...(short >= 1 && decision.mode !== "untrusted" ? [w.shortSeen(short)] : []), w.triesNote(ctx.seeds), w.ruleLittle(w.minutes(decision.rule.little), decision.rule.given !== null), w.stoppedEarly];
   return { answer: answer.join(" "), limit: limit.join(" "), table, assumptions, problems: decision.problems.map((p) => w.problem(w, p)) };
 }
 

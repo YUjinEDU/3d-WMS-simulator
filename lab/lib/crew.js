@@ -7,8 +7,11 @@
 const { mean, round } = require("./stats");
 
 const RULE = Object.freeze({
-  littleMin: 5, littleShare: 0.05, // one more picker "saves little": less than 5 min, or less than 5 % of the time to the finish if that is more
-  packTailMin: 10,                 // packing goes on this long after the last pick: packing may be what limits
+  // One more picker "saves little": less than 5 min, or 5 % of the time from the pickers' start to the finish if that
+  // is more, but never more than 15 min. question.little (minutes) replaces the rule.
+  littleMin: 5, littleShare: 0.05, littleMax: 15,
+  packTailMin: 10, // packing goes on this long after the last pick: packing may be what limits
+  shortMaxPct: 2,  // more picks short than this on any try, and the times cannot be trusted
 });
 
 /** arrivals: [{ atMin, lines }] of the waves in the file, in time order. */
@@ -44,7 +47,7 @@ function crewOf(question, seen, pickers, packers = question.packers) {
     ok: own.length > 0 && good.length === own.length, stuck: own.filter((r) => r.summary.status === "stuck").length,
     failed: own.filter((r) => r.summary.status === "error").length, unfinished: own.filter((r) => r.summary.status === "ok" && !r.summary.finished).length,
     packed: spread(good.map((s) => s.packedAt)), picked: spread(good.map((s) => s.pickedAt)), waitPct: spread(good.map((s) => s.waitPct)),
-    shortPct: spread(good.map((s) => s.shortPct)), leastWorkShare: spread(good.map((s) => s.leastWorkShare).filter((x) => x !== null && x !== undefined)),
+    shortPct: spread(good.map((s) => s.shortPct)), little: littleOf(question, good), leastWorkShare: spread(good.map((s) => s.leastWorkShare).filter((x) => x !== null && x !== undefined)),
   };
 }
 
@@ -59,7 +62,12 @@ function saving(smaller, larger) {
   if (!d.length) return null;
   return d.includes(Infinity) ? { mean: Infinity, min: Infinity, max: Infinity, seeds: d.length } : { ...spread(d), seeds: d.length };
 }
-const littleFor = (crew) => Math.max(RULE.littleMin, RULE.littleShare * (crew.packed?.mean ?? 0));
+function littleOf(question, good) {
+  if (question.little !== undefined && question.little !== null) return question.little;
+  const finish = good.length ? mean(good.map((s) => s.packedAt)) : 0;
+  return Math.min(RULE.littleMax, Math.max(RULE.littleMin, RULE.littleShare * finish));
+}
+const littleFor = (crew) => crew.little;
 const isLittle = (s, larger) => s !== null && s.mean < littleFor(larger);
 const meets = (crew, deadline) => crew.ok && crew.tried > 0 && [...crew.bySeed.values()].every((s) => s.packedAt <= deadline);
 
@@ -102,6 +110,7 @@ const packingSuspected = (crew) => majority(crew, (s) => s.packedAt - s.pickedAt
 function nextTrials(question, seen) {
   const has = (p, k, seed) => seen.some((r) => r.pickers === p && r.packers === k && r.seed === seed);
   const missing = (p, k = question.packers) => question.seeds.filter((seed) => !has(p, k, seed)).map((seed) => ({ pickers: p, packers: k, seed }));
+  if (seen.some((r) => usable(r.summary) && r.summary.shortPct > RULE.shortMaxPct)) return []; // decide() refuses to give times
   const scout = question.seeds[0], step = search(question, seen.filter((r) => r.packers === question.packers));
   // One seed finds the way; all seeds then settle the crew it points to and its neighbours.
   if (step.need !== undefined) // a crew not tried at all, and the one the search will most likely want next
@@ -125,7 +134,10 @@ function decide(question, seen) {
   const at = step.pick ?? null, c = at === null ? null : crew(at), top = crew(question.hi);
   const limit = c && c.ok ? limitOf(question, seen, at, rows, step.mode) : null;
   const problems = seen.filter((r) => r.summary.status !== "ok" || !r.summary.finished).map((r) => ({ pickers: r.pickers, packers: r.packers, seed: r.seed, status: r.summary.status, finished: r.summary.finished, error: r.summary.error }));
-  return { mode: step.mode, recommended: step.mode === "none" ? null : at, shown: at, limit, rows, problems, top: top.ok ? { pickers: top.pickers, packed: top.packed } : null, rule: { ...RULE, little: c ? round(littleFor(c), 1) : RULE.littleMin } };
+  // Safety net: with many short picks the times are too early, so no time is given at all.
+  const shortest = Math.max(0, ...seen.filter((r) => usable(r.summary)).map((r) => r.summary.shortPct ?? 0));
+  if (shortest > RULE.shortMaxPct) return { mode: "untrusted", recommended: null, shown: null, limit: null, rows, problems, top: null, shortPct: round(shortest, 1), rule: { ...RULE, little: RULE.littleMin, given: question.little ?? null } };
+  return { mode: step.mode, recommended: step.mode === "none" ? null : at, shown: at, limit, rows, problems, top: top.ok ? { pickers: top.pickers, packed: top.packed } : null, rule: { ...RULE, little: c ? round(littleFor(c), 1) : RULE.littleMin, given: question.little ?? null } };
 }
 
 const good = (crew) => [...crew.bySeed.values()].filter(usable);

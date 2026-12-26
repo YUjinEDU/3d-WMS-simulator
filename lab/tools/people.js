@@ -1,7 +1,7 @@
 "use strict";
 // "How many pickers do I need, and when are we done?" The thin part: read the file, pick the day, run what crew.js asks
 // for, word what it decides (crewWords.js).
-const { freeze, readText, sha, TRIAL_SCHEMA } = require("../lib/spec");
+const { freeze, readTextInfo, sha, TRIAL_SCHEMA } = require("../lib/spec");
 const { readOrders, DEFAULTS } = require("../lib/orders");
 const { parse, write, minutes } = require("../lib/csv");
 const { floor } = require("../lib/engine");
@@ -78,6 +78,7 @@ const PEOPLE = {
     packers: { type: "integer", minimum: 1, maximum: 8, description: "Packers on shift (4)" }, seeds: { ...SEEDS, description: "Tries with different luck (1, 2, 3)" },
     skuMapping: TRIAL_SCHEMA.properties.orders.properties.skuMapping, columns: TRIAL_SCHEMA.properties.orders.properties.columns,
     linesPerWave: TRIAL_SCHEMA.properties.orders.properties.linesPerWave, waveWindowMin: TRIAL_SCHEMA.properties.orders.properties.waveWindowMin,
+    little: { type: "number", minimum: 0, maximum: 120, description: "Minutes below which one more picker saves little (5, or 5 % of the time to the finish, at most 15)" },
     lang: { enum: ["en"], description: "Language of the answer" } } },
   async run(input, ctx) {
     const seeds = input.seeds ?? [1, 2, 3], lo = input.minPickers ?? 1, hi = input.maxPickers ?? 8, packers = input.packers ?? 4;
@@ -88,7 +89,7 @@ const PEOPLE = {
     if (input.start !== undefined && start === null) throw Error(`start "${input.start}" is not a clock time like 08:00`);
     const options = { ...(input.columns && { columns: input.columns }), ...(input.skuMapping && { skuMapping: input.skuMapping }),
       linesPerWave: input.linesPerWave ?? DEFAULTS.linesPerWave, waveWindowMin: input.waveWindowMin ?? DEFAULTS.waveWindowMin };
-    const original = readText(input.file, ctx.baseDir), { warehouse } = floor({ strategy: "CLASS-BASED", layout: null }, {});
+    const { text: original, encoding } = readTextInfo(input.file, ctx.baseDir), { warehouse } = floor({ strategy: "CLASS-BASED", layout: null }, {});
     const first = readTimes(original, warehouse, options), timeColumn = first.read.columns.time ?? null;
     const day = timeColumn ? oneDay(original, first.read.columns, { day: input.day, start }) : { text: original, changed: false, origin: start, clamped: 0, dateOnly: false, day: null };
     if (!timeColumn && input.day) throw Error("day needs a time column with dates; this file has no time column");
@@ -112,9 +113,10 @@ const PEOPLE = {
       }
       if (!(deadline > 0)) throw Error(`the deadline ${input.deadline} is not after the first order${day.origin === null ? "" : ` at ${hhmm(day.origin)}`}`);
     }
-    const question = { lo, hi, seeds, packers, deadline, deadlineImpossible: deadline !== null && deadline <= lastArrival };
-    const hours = Math.min(24, Math.ceil(lastArrival / 60 + 8)), base = { orders: { file, ...options, ...(mapping && { skuMapping: "by-demand" }) },
-      release: { mode: timeColumn ? "arrivals" : "asap" }, packers, hours };
+    const question = { lo, hi, seeds, packers, little: input.little ?? null, deadline, deadlineImpossible: deadline !== null && deadline <= lastArrival };
+    // Long enough for a big file: 8 h after the last arrival, or about 150 pairs an hour, at most the engine's 24 h.
+    const pairsIn = arrivals.reduce((n, w) => n + w.lines, 0), hours = Math.min(24, Math.ceil(lastArrival / 60 + Math.max(8, pairsIn / 150))), base = { orders: { file, ...options, ...(mapping && { skuMapping: "by-demand" }) },
+      release: { mode: timeColumn ? "arrivals" : "asap" }, packers, hours, forklifts: 0, rules: { stockRule: "enough" } }; // the user gives orders, not stock
 
     const seen = [], records = [];
     let version = null;
@@ -126,7 +128,7 @@ const PEOPLE = {
     }
     const decision = decide(question, seen);
     const words = render(decision, { origin: day.origin, deadline, deadlineImpossible: question.deadlineImpossible, lastArrival, seeds: seeds.length, hi, hours, packers,
-      timeColumn, dateOnly: day.dateOnly, start: input.start ?? null, clamped: day.clamped, mapping, day: day.day, hasQuantity: read.columns.qty !== undefined,
+      timeColumn, encoding, dateOnly: day.dateOnly, start: input.start ?? null, clamped: day.clamped, mapping, day: day.day, hasQuantity: read.columns.qty !== undefined,
       warnings: read.warnings.filter((x) => !/^No time column|^Orders span/.test(x)), linesPerWave: options.linesPerWave, waveWindowMin: options.waveWindowMin }, input.lang);
     const output = { answer: words.answer, limit: words.limit, table: words.table, problems: words.problems, assumptions: words.assumptions,
       decision: { ...decision, deadlineMin: deadline, originClock: day.origin === null ? null : hhmm(day.origin) }, orders: { ...read.summary, wavesUsed: read.waves.length, columns: read.columns, day: day.day },
