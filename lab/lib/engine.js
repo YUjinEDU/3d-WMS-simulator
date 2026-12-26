@@ -15,7 +15,7 @@ const { recordPlacements } = require("./observed");
 const { OrderClock } = require("./orderClock");
 const { orderOutcomes } = require("../../src/core/session/orderOutcome");
 const { readOrders, engineWaves } = require("./orders");
-const { compileLayout, geometryProblems } = require("./layout");
+const { compileLayout, compileBlock, isBlock, geometryProblems } = require("./layout");
 const { loadUserPolicy, builtIn } = require("./policy");
 const { quantile, round } = require("./stats");
 
@@ -42,14 +42,15 @@ function versions() {
 
 function floor(job, inputs) {
   const d = dataset();
-  let data = d.footwear, cad = d.cad, report = null;
-  if (job.layout) ({ data, cad, report } = compileLayout(data, cad, job.strategy, d.waves.demand, { ...job.layout, ...(job.layout.slotting && { slotting: inputs[job.layout.slotting] }) }));
+  let data = d.footwear, cad = d.cad, report = null, layout = null;
+  if (isBlock(job.layout)) ({ data, layout, report } = compileBlock(data.refs, d.waves.demand, job.strategy, job.layout, job.packers));
+  else if (job.layout) ({ data, cad, report } = compileLayout(data, cad, job.strategy, d.waves.demand, { ...job.layout, ...(job.layout.slotting && { slotting: inputs[job.layout.slotting] }) }));
   const all = new Set(), face = new Set();
   for (const l of data.locations) for (const [r, size] of data.strategies[job.strategy][l.id].cells) {
     all.add(`${data.refs[r]}|${size}`);
     if (l.level <= 2) face.add(`${data.refs[r]}|${size}`);
   }
-  return { data, cad, report, warehouse: { all, face, demand: d.waves.demand } };
+  return { data, cad, report, layout, warehouse: { all, face, demand: d.waves.demand } };
 }
 
 const minuteOf = (stamp) => Number(stamp.slice(11, 13)) * 60 + Number(stamp.slice(14, 16));
@@ -109,7 +110,7 @@ function releases(job, orders) {
 class World {
   constructor(job, inputs = {}) {
     this.job = job;
-    const { data, cad, report, warehouse } = floor(job, inputs);
+    const { data, cad, report, layout, warehouse } = floor(job, inputs);
     const orders = ordersFor(job, inputs, warehouse);
     Object.assign(this, { orders, warehouse, layoutReport: report, refs: data.refs });
     const options = engineOptions({ strategy: job.strategy, pickers: job.pickers, packers: job.packers, forklifts: job.forklifts, seed: job.seed, stockSeed: job.stockSeed,
@@ -117,7 +118,7 @@ class World {
     Object.assign(options.realism, job.parameters);
     const made = typeof job.policy === "string" ? builtIn(job.policy, buildDefaultParams(options.realism)) : loadUserPolicy(inputs[job.policy.source], job.policy.file);
     this.policyStats = made.stats || null;
-    this.sim = new WarehouseSim({ ...buildHeadlessLayout(data, job.strategy, cad), refs: data.refs, demand: warehouse.demand, waves: orders.waves, skus: orders.skus, ...options, dispatchPolicy: made.policy });
+    this.sim = new WarehouseSim({ ...(layout || buildHeadlessLayout(data, job.strategy, cad)), refs: data.refs, demand: warehouse.demand, waves: orders.waves, skus: orders.skus, ...options, dispatchPolicy: made.policy });
     if (job.layout) {
       const problems = geometryProblems(this.sim);
       if (problems.length) throw Error("layout not supported by the engine: " + problems.join("; "));

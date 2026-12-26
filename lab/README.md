@@ -262,6 +262,13 @@ shared computer.
   the tool refuses. A changed layout reads each cross aisle as ending where its racks end; the old stalls at 2 to 4 east
   bays (a packing bench read as part of the east cross aisle) are gone (`docs/design/layout-study.md`). `layout` runs two test shifts with 6 pickers
   before it says "supported"; that is not proof for every load.
+- **A block of shop shelving** (the pilot, `docs/design/layout-study.md` section 8): `"layout": {"aisles": 6, "aisleLengthM": 9.6,
+  "aisleWidthM": 1.5, "levels": 4, "packing": "front-middle"}` instead of the keys above. Aisles 4 to 12, 3.6 to 12 m long
+  in 1.2 m bays, 1.2 to 2.4 m clear, 1 to 6 shelves, all of them pick shelves; a cross aisle at the back (1.5 m) and the
+  front (2.5 m), packing against the front wall. It runs with no reach truck, `stockRule "enough"`, `lineRule "visit"`
+  and pickers who walk with a tote of 4 shoe boxes at 1.2 m/s (`carrier "tote"`; capacity and speed are guesses, the
+  rules `tripUnits` and `walkSpeedTote` change them). Checked for 1 to 8 pickers. Where products stand is generated
+  (most demanded nearest the front), not the dataset's. `people` does not take a layout yet.
 - **Slotting.** `affinity` does not count the work of moving stock.
 - **Capacity** is the range between the last rate that keeps up and the first that does not, in this model.
 - **Futures** replay the run from its start and check that every branch begins in the same state. They cannot start from

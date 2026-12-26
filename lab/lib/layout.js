@@ -12,7 +12,7 @@ const CAD = Object.freeze({ northAisles: 9, southAisles: 7, westBays: 6, eastBay
 // hall the engine does not build yet (step 2 of the layout plan). scripts/test_layouts.js sweeps the range.
 const RANGE = Object.freeze({ northAisles: [2, 14], southAisles: [1, 7], westBays: [2, 10], eastBays: [2, 10], reserveLevels: [1, 2] });
 const UNSUPPORTED = {
-  aisleWidthM: "the engine models 1.47 m aisles, where two trolleys cannot pass; wider or narrower aisles need the movement work of phases 10-16",
+  aisleWidthM: "the CAD warehouse has 1.47 m aisles, where two trolleys cannot pass; other widths come with a block of shop shelving (keys aisles, aisleLengthM, aisleWidthM, levels, packing)",
   crossAisles: "routes and traffic control know exactly three corridors (west, centre, east)",
   ioPosition: "I/O and packing are tied to the centre corridor at row 8 of the CAD plan",
   dockDoors: "receiving and shipping use the three dock doors of the CAD plan",
@@ -21,7 +21,71 @@ const UNSUPPORTED = {
 const CELLS = 18, ROW = 90, BAY = 50, BAY_M = 147.6 * 0.0254, PITCH_M = 118 * 0.0254, IO_ROW = 8, TOP_ROW = 17;
 const isFace = (l) => l.level <= 2;
 
+// The pilot's own warehouse (docs/design/layout-study.md section 8): one block of shop shelving, a cross aisle at the
+// back and one at the front, packing at the front in the middle, pickers with a tote. Written as a shop owner would
+// fill it in; any of these keys makes the layout a block, and then the CAD keys above do not apply.
+const BLOCK_KEYS = Object.freeze({
+  aisles: "how many picking aisles, whole number 4 to 12",
+  aisleLengthM: "how long each aisle is in metres, 3.6 to 12 (shelf bays of 1.2 m: 3 to 10 bays)",
+  aisleWidthM: "metres clear between the shelves of an aisle, 1.2 to 2.4",
+  levels: "shelves one above the other, 1 to 6, every one a pick shelf (no reserve above)",
+  packing: '"front-middle": packing tables against the front wall, in the middle (the only place the pilot builds)',
+});
+const BLOCK_DEFAULT = Object.freeze({ aisles: 6, aisleLengthM: 9.6, aisleWidthM: 1.5, levels: 4, packing: "front-middle" });
+const BAY_LEN_M = 1.2;
+// What a block run is held to, each with its reason: the rules it sets and the crews it takes.
+const BLOCK_RULES = Object.freeze({ carrier: "tote", stockRule: "enough", lineRule: "visit", tripUnits: 4 });
+const isBlock = (input) => Boolean(input) && Object.keys(input).some((k) => k in BLOCK_KEYS);
+
+/** A block layout as a shop owner writes it -> { aisles, bays, aisleWidth, levels, packing }, or an error in words. */
+function normalizeBlock(input) {
+  const wrong = [];
+  for (const k of Object.keys(input)) if (!(k in BLOCK_KEYS)) wrong.push(`${k} is not a block layout key (${k in RANGE || k in UNSUPPORTED ? "it belongs to the CAD warehouse, not to a block" : "unknown"}); the keys are ${Object.keys(BLOCK_KEYS).join(", ")}`);
+  const v = { ...BLOCK_DEFAULT, ...input }, num = (k) => typeof v[k] === "number" && Number.isFinite(v[k]);
+  if (!Number.isInteger(v.aisles) || v.aisles < 4 || v.aisles > 12) wrong.push(`aisles is ${JSON.stringify(v.aisles)}; it must be ${BLOCK_KEYS.aisles}`);
+  const bays = num("aisleLengthM") ? Math.round(v.aisleLengthM / BAY_LEN_M) : NaN;
+  if (!num("aisleLengthM")) wrong.push(`aisleLengthM is ${JSON.stringify(v.aisleLengthM)}; it must be ${BLOCK_KEYS.aisleLengthM}`);
+  else if (Math.abs(bays * BAY_LEN_M - v.aisleLengthM) > 1e-6) wrong.push(`aisleLengthM ${v.aisleLengthM} m is not a whole number of 1.2 m shelf bays (${(v.aisleLengthM / BAY_LEN_M).toFixed(2)}); say ${(Math.floor(v.aisleLengthM / BAY_LEN_M) * BAY_LEN_M).toFixed(1)} or ${(Math.ceil(v.aisleLengthM / BAY_LEN_M) * BAY_LEN_M).toFixed(1)} m`);
+  else if (bays < 3 || bays > 10) wrong.push(`aisleLengthM ${v.aisleLengthM} m is ${bays} bays; it must be ${BLOCK_KEYS.aisleLengthM}`);
+  if (!num("aisleWidthM") || v.aisleWidthM < 1.2 || v.aisleWidthM > 2.4) wrong.push(`aisleWidthM is ${JSON.stringify(v.aisleWidthM)}; it must be ${BLOCK_KEYS.aisleWidthM} (narrower than 1.2 m a person with a tote cannot turn round; wider than 2.4 m is not checked)`);
+  if (!Number.isInteger(v.levels) || v.levels < 1 || v.levels > 6) wrong.push(`levels is ${JSON.stringify(v.levels)}; it must be ${BLOCK_KEYS.levels}`);
+  if (v.packing !== "front-middle") wrong.push(`packing is ${JSON.stringify(v.packing)}; it must be ${BLOCK_KEYS.packing}`);
+  if (wrong.length) throw Error("layout: " + wrong.join("; "));
+  return { aisles: v.aisles, bays, aisleWidth: v.aisleWidthM, levels: v.levels, packing: v.packing };
+}
+
+/** The crews and rules a block run takes, checked in words (job: pickers, packers, forklifts, rules). */
+function blockJobProblems(job) {
+  const out = [];
+  if (job.forklifts) out.push(`forklifts ${job.forklifts}: a block of shop shelving has no reach truck and no reserve shelves; set forklifts 0`);
+  if (job.pickers > 8) out.push(`pickers ${job.pickers}: the pilot is checked for 1 to 8`);
+  for (const [k, want] of Object.entries(BLOCK_RULES)) {
+    const has = job.rules && job.rules[k];
+    if (has !== undefined && has !== want && !(k === "tripUnits")) out.push(`rules.${k} ${JSON.stringify(has)}: a block layout runs with ${JSON.stringify(want)} (${{ carrier: "pickers walk with a tote; trolleys are not built for this floor", stockRule: "nobody refills, so every shelf holds what the orders need", lineRule: "a row is one visit to a shelf" }[k]})`);
+  }
+  return out;
+}
+
+/** The block as the sim takes it, with a report of what was assumed. */
+function compileBlock(refs, demand, strategy, input, staffed) {
+  const spec = normalizeBlock(input);
+  const { buildBlockLayout, CELLS_PER_SHELF } = require("../../src/core/sim/blockLayout");
+  const { layout, data } = buildBlockLayout({ ...spec, tables: staffed }, refs, demand, strategy);
+  const f = layout.floor, stocked = layout.locs.filter((l) => l.cells.length).length;
+  return {
+    layout, data, report: {
+      parameters: { ...input, bays: spec.bays }, changed: Object.keys(input), pickLocations: layout.locs.length, reserveLocations: 0, addedLocations: 0, editedLocations: 0,
+      hallM: { long: +(f.walls.east - f.walls.west).toFixed(2), deep: +(f.walls.south - f.walls.north).toFixed(2) },
+      notes: [
+        `One block: ${spec.aisles} aisles of ${spec.bays} shelf bays (${(spec.bays * BAY_LEN_M).toFixed(1)} m), ${spec.aisleWidth} m clear, ${spec.levels} shelves, a 1.5 m cross aisle at the back and a 2.5 m one at the front, packing against the front wall in the middle.`,
+        `A shelf of one bay holds ${CELLS_PER_SHELF} shoe boxes, one product each; ${stocked} of ${layout.locs.length} shelves hold a product, the most-demanded nearest the front (a guess, not the dataset's slotting).`,
+        "Pickers walk with a tote of 4 shoe-box places at 1.2 m/s (guesses; settings tripUnits and walkSpeedTote); two in one aisle walk in single file and nobody goes in while that could leave someone without a way out.",
+      ] },
+  };
+}
+
 function normalizeLayout(input = {}) {
+  if (isBlock(input)) return { block: true, ...normalizeBlock(input) };
   const out = { ...CAD };
   const edits = { swaps: [], cellSwaps: [], empty: [], slotting: null };
   for (const [k, v] of Object.entries(input)) {
@@ -161,13 +225,13 @@ function applyEdits(p, locations, slots, refs) {
 
 // What the engine silently assumes, checked on the built layout. Returns the reasons it would not hold.
 function geometryProblems(sim) {
-  const out = [], t = sim.traffic, B = sim.bounds;
+  const out = [], t = sim.traffic, B = sim.bounds, block = sim.floor.profile === "block";
   const lost = sim.locs.filter((l) => l.level <= 2 && !t.aisleIdAt(l.sx, sim.T.z(l.aisleY)));
   if (lost.length) out.push(`${lost.length} pick locations are not reached by any aisle, e.g. ${lost[0].id}`);
   if (sim.locs.some((l) => l.sx < B.west || l.sx > B.east || l.rackZ < B.north || l.rackZ > B.south)) out.push("racks stand outside the hall");
   if (!t.aisleZs.some((z) => Math.abs(z - sim.io.z) < 0.01)) out.push("no aisle row at I/O");
-  if (!t.rightAisleZs.some((z) => Math.abs(z - sim.io.z) < 0.01)) out.push("no east aisle row at I/O");
-  if (Math.max(...sim.anchors.packTables.map((k) => k.x)) > sim.anchors.eastHighwayX + 6) out.push("packing tables reach the dock lane");
+  if (!block && !t.rightAisleZs.some((z) => Math.abs(z - sim.io.z) < 0.01)) out.push("no east aisle row at I/O");
+  if (!block && Math.max(...sim.anchors.packTables.map((k) => k.x)) > sim.anchors.eastHighwayX + 6) out.push("packing tables reach the dock lane");
   return out;
 }
 
@@ -183,9 +247,9 @@ function planSvg(sim) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}" font-family="sans-serif" font-size="12"><rect width="100%" height="100%" fill="#fff"/>` +
     `<rect x="20" y="20" width="${(W - 40).toFixed(0)}" height="${(H - 40).toFixed(0)}" fill="none" stroke="#333"/>` +
     sim.locs.filter((l) => l.level === 1).map((l) => box(l.sx, l.sz, l.sw, l.depth, l.cells.length ? "#d9dee6" : "#fff", l.id)).join("") +
-    [t.lcX, t.ccX, t.rcX].map((x) => line(x, x === t.rcX ? t.rightAisleZs[0] : zs[0], x, x === t.rcX ? t.rightAisleZs.at(-1) : zs.at(-1))).join("") + zs.map((z) => line(t.lcX, z, t.ccX, z)).join("") + t.rightAisleZs.map((z) => line(t.ccX, z, t.rcX, z)).join("") +
+    [t.lcX, t.ccX, t.rcX].filter(Number.isFinite).map((x) => line(x, x === t.rcX ? t.rightAisleZs[0] : zs[0], x, x === t.rcX ? t.rightAisleZs.at(-1) : zs.at(-1))).join("") + zs.map((z) => line(t.lcX, z, t.ccX, z)).join("") + t.rightAisleZs.map((z) => line(t.ccX, z, t.rcX, z)).join("") +
     sim.anchors.packTables.slice(0, sim.packStationCount).map((k, i) => box(k.x, k.z, 1.6, 0.9, "#f3d9a4", "PK" + (i + 1))).join("") +
     `<circle cx="${X(sim.io.x)}" cy="${Z(sim.io.z)}" r="6" fill="#1b6e3c"><title>I/O</title></circle>` +
     sim.doorZs.map((z, i) => `<text x="${X(B.east) - 46}" y="${Z(z)}">Dock ${"ABC"[i]}</text>`).join("") + "</svg>\n";
 }
-module.exports = { compileLayout, normalizeLayout, geometryProblems, slottingCsv, planSvg, CAD, RANGE, UNSUPPORTED, isFace };
+module.exports = { compileLayout, compileBlock, normalizeBlock, blockJobProblems, isBlock, BLOCK_KEYS, BLOCK_RULES, normalizeLayout, geometryProblems, slottingCsv, planSvg, CAD, RANGE, UNSUPPORTED, isFace };

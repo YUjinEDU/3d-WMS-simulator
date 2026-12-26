@@ -7,7 +7,7 @@ const path = require("node:path");
 const { createHash } = require("node:crypto");
 const { PARAMETER_SPECS } = require("../../src/core/sim/parameters");
 const { settings, live } = require("../../src/core/session/scenario");
-const { normalizeLayout } = require("./layout");
+const { normalizeLayout, isBlock, BLOCK_RULES, blockJobProblems } = require("./layout");
 const { BUILT_IN } = require("./policy");
 const { check } = require("./schema");
 
@@ -121,8 +121,10 @@ function freeze(spec, baseDir = process.cwd()) {
     if (typeof v !== "number" || !(v >= p.min && v <= p.max)) throw Error(`parameter ${k} must be from ${p.min} to ${p.max} ${p.unit}`);
     parameters[k] = v;
   }
-  const rules = settings(spec.rules || {});
-  if (spec.forklifts === 0 && rules.stockRule !== "enough") throw Error('forklifts 0 needs rules.stockRule "enough": otherwise nobody refills the pick faces');
+  // A block layout (lab/lib/layout.js BLOCK_KEYS) runs with pickers who walk with a tote and no reach truck.
+  const block = isBlock(spec.layout), forklifts = spec.forklifts ?? (block ? 0 : 2);
+  const rules = settings({ ...(block ? BLOCK_RULES : {}), ...(spec.rules || {}) });
+  if (forklifts === 0 && rules.stockRule !== "enough") throw Error('forklifts 0 needs rules.stockRule "enough": otherwise nobody refills the pick faces');
   delete rules.phantomInitialRate;
   if ("autoRelease" in rules) throw Error("autoRelease is set by release.mode");
   let policy = spec.policy ?? "shipped";
@@ -136,13 +138,17 @@ function freeze(spec, baseDir = process.cwd()) {
     if (layout.slotting) layout.slotting = keep(readText(layout.slotting, baseDir));
     normalizeLayout(layout);
   }
+  if (block) {
+    const problems = blockJobProblems({ pickers: spec.pickers ?? 6, forklifts, rules });
+    if (problems.length) throw Error("layout: " + problems.join("; "));
+  }
   const hours = spec.hours ?? (own ? 8 : day ? 14 : 1), seed = checkSeed("seed", spec.seed ?? 1), warmupMin = spec.warmupMin ?? 0;
   if (warmupMin >= hours * 60) throw Error("warmupMin must be shorter than the run");
   const commands = (spec.commands || []).map(engineCommand).sort((a, b) => a.tick - b.tick), endTick = Math.round(hours * 60 * TICKS_PER_MIN);
   if (commands.some((c) => c.tick >= endTick)) throw Error("a command lies after the end of the run");
   return { inputs, job: {
     format: FORMAT, orders: own ? { source: "csv", file: keep(readText(file, baseDir)), ...orderOptions } : { source: "dataset", ...orderOptions },
-    release, strategy: spec.strategy ?? "CLASS-BASED", pickers: spec.pickers ?? 6, packers: spec.packers ?? 4, forklifts: spec.forklifts ?? 2,
+    release, strategy: spec.strategy ?? "CLASS-BASED", pickers: spec.pickers ?? 6, packers: spec.packers ?? 4, forklifts,
     rules, parameters, policy, layout, seed, stockSeed: checkSeed("stockSeed", spec.stockSeed ?? seed), endTick, warmupTick: Math.round(warmupMin * TICKS_PER_MIN),
     stopWhenDone: spec.stopWhenDone ?? (own || day), commands, fork: null } };
 }
