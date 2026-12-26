@@ -176,7 +176,9 @@ function oneNumberChanged(bytes) {
 }
 
 // ---------- the comparison ----------
-const KEEP = ["answer", "limit", "table", "problems", "assumptions", "decision", "orders", "trials", "text"]; // id, reused and ran name this run, not the answer
+const KEEP = ["answer", "limit", "table", "problems", "assumptions", "decision", "orders", "trials", "parts", "plan", "text"]; // id, reused and ran name this run, not the answer
+// A file of several days answers in parts (a normal day and the busiest day), each with its own trials; one day answers with trials of its own.
+const trialsOf = (a) => a.trials ?? (a.parts ?? []).flatMap((p) => p.trials ?? []);
 const pick = (o) => Object.fromEntries(KEEP.map((k) => [k, o[k]]));
 const recordOf = (text) => { const r = JSON.parse(text); delete r.cpuSec; delete r.wallSec; return JSON.stringify(r); };
 function differences(a, b, where = "", out = []) {
@@ -205,11 +207,12 @@ async function compare(name, file, bytes, { refused = false, expectDifferent = f
     if (answer.header && JSON.stringify([...answer.header]) !== JSON.stringify(header)) bad.push(`header ${JSON.stringify(answer.header)}, file ${JSON.stringify(header)}`);
   } else if (line.code !== 0) bad.push(`the command line failed (exit ${line.code}): ${line.stderr.trim()}`);
   else {
-    const want = JSON.parse(line.stdout), got = JSON.parse(JSON.stringify(answer));
+    const want = JSON.parse(line.stdout); const got = JSON.parse(JSON.stringify(answer));
     bad.push(...differences(pick(want), pick(got)));
     if (JSON.stringify(got.words.en) !== JSON.stringify({ answer: got.answer, limit: got.limit, table: got.table, assumptions: got.assumptions, problems: got.problems })) bad.push("words.en is not the answer's sentences");
     let records = 0;
-    for (const t of want.trials) {
+    const wantTrials = trialsOf(want), lastDay = want.trials ? want.trials.length : (want.parts.filter((p) => p.trials).at(-1)?.trials.length ?? 0); // progress counts the trials of the day being run
+    for (const t of wantTrials) {
       const mine = engine.record(t.id), theirs = path.join(out, "trials", t.id + ".json");
       if (!fs.existsSync(theirs)) continue;
       records++;
@@ -217,8 +220,8 @@ async function compare(name, file, bytes, { refused = false, expectDifferent = f
       if (mine === null) { bad.push(`trial ${t.id}: the page has no such trial`); break; }
       if (recordOf(mine) !== recordOf(fs.readFileSync(theirs, "utf8"))) { bad.push(`trial ${t.id} (${t.pickers} pickers, seed ${t.seed}): records differ: ${differences(JSON.parse(recordOf(fs.readFileSync(theirs, "utf8"))), JSON.parse(recordOf(mine))).join("; ")}`); break; }
     }
-    if (!bad.length && records !== want.trials.length) bad.push(`only ${records} of ${want.trials.length} trial records compared`);
-    if (progress !== want.trials.length) bad.push(`progress ended at ${progress}, trials ${want.trials.length}`);
+    if (!bad.length && records !== wantTrials.length) bad.push(`only ${records} of ${wantTrials.length} trial records compared`);
+    if (progress !== lastDay) bad.push(`progress ended at ${progress}, trials of the last day ${lastDay}`);
   }
   const head = answer && (answer.answer || answer.refused || "").split("\n")[0];
   if (expectDifferent) ok(bad.length > 0, `${name}: the page agrees with the command line on a file with one number changed, so this check proves nothing`);
