@@ -107,7 +107,7 @@ def main(argv):
     one_piece = loose & (st['nl'] == 1)
     out['oneCaseVsOnePiece'] = dict(caseMedian=float(np.median(st['gap'][one_case])), pieceMedian=float(np.median(st['gap'][one_piece])),
                                     caseOf12Median=float(np.median(st['gap'][one_case & (st['pc'] == 12)])),
-                                    twelveLooseMedian=float(np.median(st['gap'][loose & (st['nl'] == 11)])) if (loose & (st['nl'] == 11)).sum() else None)
+                                    twelveLooseMedian=float(np.median(st['gap'][loose & (st['nl'] == 12)])) if (loose & (st['nl'] == 12)).sum() else None)
     # Does the per-unit time hold when each picker, or each SKU, is compared only with itself? (mean, least squares)
     for label, mask, units, cap in [('loose', loose, st['nl'], MAX_LOOSE), ('case', case, st['nc'], MAX_CASES)]:
         m = mask & (units <= cap)
