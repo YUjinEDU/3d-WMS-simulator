@@ -30,14 +30,19 @@ const [before, after] = process.argv.slice(2);
 if (!before || !after) { console.error("usage: appearance_diff.js <before> <after>"); process.exit(2); }
 let differ = 0;
 const a = JSON.parse(fs.readFileSync(path.join(before, "styles.json"), "utf8")), b = JSON.parse(fs.readFileSync(path.join(after, "styles.json"), "utf8"));
+// An element is found again by its path of tags, ids and positions; the classes are left out of the key, so that a stylesheet
+// change that gives an element a class of its own does not make it another element.
+const strip = (rows) => Object.fromEntries(Object.entries(rows).map(([k, v]) => [k.replace(/\.[^>\[]*(?=\[)/g, ""), v]));
 for (const state of new Set([...Object.keys(a), ...Object.keys(b)])) {
-  const x = a[state] || {}, y = b[state] || {};
+  const x = strip(a[state] || {}), y = strip(b[state] || {});
+  const groups = new Map(); // "property: before -> after" -> elements
   let n = 0;
   for (const el of new Set([...Object.keys(x), ...Object.keys(y)])) {
-    if (!x[el] || !y[el]) { if (n++ < 10) console.log(`${state}: element only ${x[el] ? "before" : "after"}: ${el}`); continue; }
-    for (const p of Object.keys(x[el])) if (x[el][p] !== y[el][p] && n++ < 10) console.log(`${state}: ${el}\n    ${p}: ${x[el][p]}  ->  ${y[el][p]}`);
+    if (!x[el] || !y[el]) { n++; const g = `element only ${x[el] ? "before" : "after"}`; (groups.get(g) || groups.set(g, []).get(g)).push(el); continue; }
+    for (const p of Object.keys(x[el])) if (x[el][p] !== y[el][p]) { n++; const g = `${p}: ${x[el][p]}  ->  ${y[el][p]}`; (groups.get(g) || groups.set(g, []).get(g)).push(el); }
   }
   console.log(`${state}: ${Object.keys(x).length} elements, ${n} difference(s)`);
+  for (const [g, els] of [...groups].sort((p, q) => q[1].length - p[1].length).slice(0, 25)) console.log(`    ${els.length} x ${g}\n        e.g. ${els[0].split(">").slice(-2).join(">")}`);
   differ += n;
 }
 for (const f of fs.readdirSync(before).filter((n) => n.endsWith(".png"))) {

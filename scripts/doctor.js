@@ -7,7 +7,8 @@ function check(ok, label, fix, optional = false) {
   console.log(ok ? "OK" : optional ? "INFO" : "FAIL", label, ok ? "" : "→ " + fix);
   if (!ok && !optional) process.exitCode = 1;
 }
-check(Number(process.versions.node.split(".")[0]) >= 22, process.version, "Node 22 이상에서 실행하세요.");
+check(Number(process.versions.node.split(".")[0]) >= 20, process.version, "Node 20, 22, 24 중 하나로 실행하세요.");
+check(typeof WebSocket === "function", "WebSocket (Chrome E2E)", "Chrome 검사는 Node 22 이상이 필요합니다.", true);
 for (const name of Object.keys({...require("../package.json").dependencies, ...require("../package.json").devDependencies})) {
   check(fs.existsSync(path.join(root, "node_modules", name, "package.json")), name, "npm ci");
 }

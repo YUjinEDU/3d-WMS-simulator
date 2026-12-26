@@ -48,7 +48,8 @@ const splitFiles = [
 module.exports = {
   mode: "production",
   entry: { app: "./src/app.js", comparison: "./src/core/session/comparison.worker.js" },
-  output: { filename: "[name].js", path: join(__dirname, "dist") },
+  // clean: dist/ is what is served and packed; a chunk of an older build must not stay in it
+  output: { filename: "[name].js", path: join(__dirname, "dist"), clean: true },
   plugins: [
     new webpack.DefinePlugin({ __BUILD_INFO__: JSON.stringify(buildInfo()) }),
     new CopyPlugin({ patterns: [...copied, ...splitFiles] }),

@@ -1,4 +1,4 @@
-// node --openssl-legacy-provider scripts/e2e/handling.js
+// node scripts/e2e/handling.js
 const fs = require("node:fs");
 const path = require("node:path");
 const assert = require("node:assert/strict");

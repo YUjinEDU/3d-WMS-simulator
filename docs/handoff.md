@@ -36,7 +36,7 @@ npm ci
 # 환경 진단 (Node, 패키지, 데이터, Chrome, 포트 확인)
 npm run doctor
 
-# 브라우저 화면 보기 (`build` 스크립트가 --openssl-legacy-provider를 자동 적용함)
+# 브라우저 화면 보기
 npm run dev              # npm run build && npm start → http://localhost:3001
 
 # 테스트
@@ -109,7 +109,7 @@ node scripts/sim_headless.js --hours 4 --pickers 6 --strategy RANDOM --seed 9173
 
 ## 9. 자주 막히는 곳
 
-- **빌드가 OpenSSL 오류로 실패**: `npm run build`와 `npm test`는 `--openssl-legacy-provider`를 자동으로 붙입니다. webpack을 직접 실행할 때만 `NODE_OPTIONS=--openssl-legacy-provider`가 필요합니다.
+- **빌드가 `ERR_OSSL_EVP_UNSUPPORTED`로 실패**: 오래된 webpack이 남아 있는 것입니다. `npm ci`로 다시 설치하세요. 지금의 webpack은 `--openssl-legacy-provider`가 필요 없고 Node는 20, 22, 24를 지원합니다.
 - **코드를 고쳤는데 화면이 그대로**: `npm start`는 빌드를 다시 하지 않습니다. `npm run build`를 먼저 하세요.
 - **golden이 다르다고 나옴**: 동작이 바뀐 것입니다. 의도한 변경이 아니라면 실행 순서, 난수를 뽑는 순서, 소수 계산 순서가 바뀌지 않았는지 보세요.
 - **e2e가 Chrome을 못 찾음**: `CHROME_PATH`에 Chrome 실행 파일 경로를 넣으세요.

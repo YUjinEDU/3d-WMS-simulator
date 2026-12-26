@@ -11,10 +11,10 @@ dispatch. Where the project stands and what comes next: `docs/roadmap.md`. Docs 
 
 ## Commands
 
-Webpack 5 on Node ≥ 17 needs `NODE_OPTIONS=--openssl-legacy-provider` (verify.sh sets it).
+Node 20, 22 or 24 (`engines`); webpack needs no OpenSSL flag.
 
 ```bash
-npm run build                 # webpack -> dist/ (scopes --openssl-legacy-provider)
+npm run build                 # webpack -> dist/
 npm start                     # serve.js: dist/ on http://localhost:3001 (the page needs no server, see docs/design/static-site.md)
 npm run check                 # fast Windows-safe check: check:types, doc links, clearance, 2 goldens, build
 npm test                      # fast gate: test:golden, then verify (build + headless tests in reduced form, ~3 min)

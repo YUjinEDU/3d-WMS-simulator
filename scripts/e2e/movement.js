@@ -1,4 +1,4 @@
-// NODE_OPTIONS=--openssl-legacy-provider node scripts/e2e/movement.js
+// node scripts/e2e/movement.js
 // Open out/movement-preview/index.html and press T to toggle trails.
 const fs = require("fs");
 const path = require("path");

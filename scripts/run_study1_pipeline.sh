@@ -2,7 +2,6 @@
 # Recorded study-1 pipeline on one frozen commit (all steps sequential; at most 5 sim processes at a time).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-export NODE_OPTIONS=--openssl-legacy-provider
 echo "commit $(git rev-parse --short HEAD) $(date -Is)"
 step() { echo; echo "=== $1  $(date -Is)"; shift; "$@"; }
 step "fit controls (static table, donor bank)" node scripts/research/fit_controls.js --jobs 5

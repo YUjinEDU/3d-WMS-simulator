@@ -109,6 +109,19 @@ dead was dropped (`a`, `h4`, the file input, the font of `body`, all overridden 
 other words is still the same idea; that is what a style sheet is, and the rewrite is the judgement of what is mine. Files of the licence step: `LICENSE`, `NOTICE.md`,
 the licence sections of `README.md` and `README.ko.md`, and `"license"` in `package.json`; remove them if the owner disagrees.
 
+**The page before and after the rewrite of the base block** (CI job `appearance`, `scripts/e2e/appearance.js`, compared with
+`scripts/e2e/appearance_diff.js`; runs 51999832274 and 51999845593 of 2026-12-27; Chrome on Linux, no browser on the development
+PC). It photographs the list at 1280 and 390 px, the loading cover over the scene, and the opened warehouse at 1280 and 390 px, and
+saves the computed style and the box of every element (39 on the list, 1,121 in the warehouse). Result: **no box moved by a
+fraction of a pixel; the screenshots are the same pixel for pixel except the 8 px stamp of the build at the bottom right (270 to 315
+pixels, the commit id in it), which differs just as much between two runs of the same code.** The computed style differs in four
+things, all intended: `transition-timing-function` of every button (the former curve `cubic-bezier(.45, .05, .55, .95)` is now
+`ease-in-out`, 150 ms), `text-align` of the table cells (`left` is now `start`, the same in a left-to-right page), `body` is no longer
+`position: relative` (`html` is, and the body has no margin, so it is the same box), and the hidden cover has `opacity: 1` instead of
+`0` (it is `display: none`). Not photographed: the panels' other tabs, hover and focus, the repeat panel's fieldsets, the narrow
+warehouse with the side panel closed, and anything after the first screen of each; those rest on the selectors being the same and
+on the browser jobs that click through them.
+
 What this does not cover, for the owner to decide:
 
 1. **Git history keeps the upstream files**, among them the nine request keys of `DataController.js` (in every commit up to the

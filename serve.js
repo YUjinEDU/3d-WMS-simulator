@@ -52,7 +52,7 @@ ${bar}`);
     } else {
       console.warn("Rebuilding now (set NO_REBUILD=1 to skip) ...");
       const r = spawnSync(process.execPath, [require.resolve("webpack-cli/bin/cli.js")], {
-        cwd: __dirname, stdio: "inherit", env: { ...process.env, NODE_OPTIONS: ((process.env.NODE_OPTIONS || "") + " --openssl-legacy-provider").trim() },
+        cwd: __dirname, stdio: "inherit",
       });
       state = bundleState();
       if (r.status !== 0 || state.stale) {
