@@ -7,8 +7,8 @@ npx <name> people orders.csv        # how many pickers do you need; every other 
 npx <name>                          # the 3D warehouse in the browser, from a small server on this computer (localhost:3001)
 ```
 
-Nothing is installed beforehand and nothing leaves the computer. `<name>` is not chosen yet (below); the working name in
-`package.json` is `3d-wms-simulator`. **Nothing was published and no name was reserved.**
+Nothing is installed beforehand and nothing leaves the computer. `<name>` is `warehouse-whatif` (chosen by the owner on
+2026-12-27). **Nothing was published and no name was reserved**: putting it on npm is a step of its own that the owner starts.
 
 ## What is in the package
 `npm pack` makes a tarball of **3.0 MB** (limit 5 MB; 10 MB unpacked, 180 files). `files` in `package.json` names what is in it, no
@@ -63,9 +63,10 @@ can still refuse a name that is too like an existing one when it is published):
 1. **`warehouse-lab`**: says what the person gets, and `npx warehouse-lab people orders.csv` reads well. Also free: `warehouselab`.
 2. **`pickwise`**: short, easy to type; says nothing about warehouses until the description is read.
 3. **`warehouse-whatif`**: the product goal in a word.
-`3d-wms-simulator` (the working name) is free too but names the page, not the thing a person runs. My choice: `warehouse-lab`.
+`3d-wms-simulator` (the old working name) named the page, not the thing a person runs. The owner chose `warehouse-whatif` on
+2026-12-27; the package and its command carry that name.
 
 ## What the owner has to decide before a first publish
-The name; `private: true` is set, so that nobody publishes by mistake (take it out for the release); the `author` field is left out on purpose; the
+`private: true` is set, so that nobody publishes by mistake (take it out for the release); the `author` field is left out on purpose; the
 version (0.0.1); whether the licence of the fonts (OFL, `type/LICENSE.txt`) and of three.js (`licenses/three.txt`) in `dist-package/`
 are enough next to `LICENSE` and `NOTICE.md` (they are copied the same way as for the static site).
