@@ -60,8 +60,8 @@ that is the reason to use it. The 3D view is there to make an answer believable,
 ## Known gaps in the model
 
 - In the people answer a row is one visit to its shelf, and each further unit of the row adds 0.9 s (`lineRule: visit`,
-  [measured](data/unit-time.md)). How much of the trolley a piece takes is one question to the user (`itemSize`: hand, shoebox, bigger); it moves the
-  crew by 1.5 to 3.5 times on the same orders. Only the shoe box is measured: 6 hand-sized pieces in its place, and half a bigger one, are guesses.
+  [measured](data/unit-time.md)). How much of the trolley a piece takes moves the crew most of all: 5, 3 and 2 pickers for 1, 2 and 4 pieces in a
+  shoe box's place on the same day ([measured](design/people-review.md)). The words asked today (`itemSize`: hand, shoebox, bigger) rest on a guess; the question becomes "how many fit in a shoe box?".
 - The people answer assumes 4 packers and a web parcel of at most 3 pieces, so small items look packing-bound and a small shop gets half an answer.
   Being built: parcels by item size, and pickers and packers recommended together.
 - Small steps are not added up: "a fourth picker saves 9 min, which is little" while five would finish 23 min earlier. Being built with the search over both.

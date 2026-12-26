@@ -51,6 +51,7 @@ Every document in `docs/` is indexed below by role and topic. Paths are relative
 | [`design/why-late.md`](design/why-late.md) | Why are orders late: each order's stages, a cause tested by running its change on the same seeds, the sample answers, where it and the people answer disagree · 주문 지연 원인 답변 |
 | [`design/unpacked-orders.md`](design/unpacked-orders.md) | Orders picked and never packed: the cause followed on one order, what stock "enough" means, every order packed or named · 포장되지 않은 주문 |
 | [`design/last-orders.md`](design/last-orders.md) | Why the day ends 55 min after the last order: the account minute by minute, the suspects tested one at a time, breakRule "due" · 마지막 주문 이후 |
+| [`design/people-review.md`](design/people-review.md) | Outside review of the people answer (Codex) and what was measured after it: pieces per shoe box, wave size, rest owed and taken · 인원 답변 외부 검토 |
 | [`design/aisle-width.md`](design/aisle-width.md) | Design note for review: what makes a picker wait at an occupied aisle, what sources say about passing at 0.9 to 3 m, proposed thresholds and steps · 통로 폭과 교행 설계 메모 |
 | [`design/aisle-width-review.md`](design/aisle-width-review.md) | Outside review of the aisle width note (Codex): build with changes; people with totes first, no sharing without a free way out |
 | [`sim/congestion-baseline.md`](sim/congestion-baseline.md) | 피커 수·배치 전략별 혼잡 손실 기준 측정치 (Step 2.5 이전 기준선) |

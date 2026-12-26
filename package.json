@@ -1,6 +1,7 @@
 {
   "name": "3d-wms-simulator",
   "version": "0.0.1",
+  "private": true,
   "description": "Drop in an order file and see how many pickers you need: a 3D footwear-warehouse simulator and a local what-if lab. Runs on your computer; nothing is sent anywhere.",
   "keywords": [
     "warehouse",
