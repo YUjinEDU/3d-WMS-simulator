@@ -48,7 +48,7 @@ const CLIPPED = `(() => {
     const cut = el.scrollWidth > el.clientWidth + 1 && (hidden || cs.textOverflow === "ellipsis") && cs.display !== "inline";
     const out = r.right > innerWidth + 1 || r.left < -1;
     if (!cut && !out) continue;
-    const text = el.textContent.trim().replace(/\s+/g, " ").slice(0, 60), k = name(el) + "|" + text;
+    const text = el.textContent.trim().replace(/\\s+/g, " ").slice(0, 60), k = name(el) + "|" + text;
     if (seen.has(k)) continue;
     seen.add(k);
     rows.push({ kind: out ? "outside the window" : "cut", el: name(el), text, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, right: Math.round(r.right) });
@@ -70,6 +70,7 @@ async function words(b, base) {
       await send("Emulation.setDeviceMetricsOverride", { width, height, mobile: false, deviceScaleFactor: 1 });
       const shot = async (name) => { const s = await send("Page.captureScreenshot", { format: "png" }); fs.writeFileSync(path.join(dir, tag + "-" + name + ".png"), Buffer.from(s.data, "base64")); };
       const clipped = async (name) => { const rows = JSON.parse(await ev(CLIPPED)); if (rows.length) (report[tag] = report[tag] || {})[name] = rows; };
+      await ev("localStorage.clear()"); // the windows the last pass opened are remembered by the page
       await send("Page.navigate", { url: url.href });
       await waitFor("!!document.querySelector('#Depots li')");
       await sleep(400);

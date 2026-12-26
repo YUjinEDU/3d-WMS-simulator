@@ -131,7 +131,7 @@ module.exports = {
   "ws.find.go": "Go",
   "ws.drift.tip": "Go to the next location where the real count and the WMS count differ",
   "ws.drift": "Find a stock mismatch →",
-  "ws.session": "Recordings · experiments",
+  "ws.session": "Experiments",
   "ws.cells.note": "Unit: pairs. Coloured rows are where the real count and the WMS differ.",
   "ws.cells.only": "Show mismatches only",
   "ws.cells.real": "Real",
@@ -231,8 +231,8 @@ module.exports = {
   "mon.shortcuts": "Shortcuts",
   "mon.scene": "3D view",
   "mon.floor": "Floor plan",
-  "mon.mobile": "Controls",
-  "mon.home": "Change warehouse",
+  "mon.mobile": "Tools",
+  "mon.home": "Warehouses",
   "mon.pda.tip": "Keep one picker's PDA screen open",
   "mon.enlarge": "Enlarge",
   "mon.nav": "Work menu",
@@ -1168,7 +1168,7 @@ module.exports = {
   "rp.param.legend": "Source grade: <i class=\"fw_grade a\">A</i> paper <i class=\"fw_grade b\">B</i> vendor/dataset <i class=\"fw_grade bm\">B-</i> small sample <i class=\"fw_grade c\">C</i> rule of thumb",
 
   // pb
-  "pb.title": "Picker board",
+  "pb.title": "Pickers",
   "pb.waiting.tip": "Follow the pickers waiting in traffic, one after another",
   "pb.list": "Full list",
   "pb.dock.bottom": "Bottom",
@@ -1177,8 +1177,8 @@ module.exports = {
   "pb.order": "Order {orderId}",
   "pb.stops": "Stops done {done}",
   "pb.click": "Click to follow",
-  "pb.count": { one: "{count} picker", other: "{count} pickers" },
-  "pb.waiting": { one: "{count} picker waiting in traffic", other: "{count} pickers waiting in traffic" },
+  "pb.count": { one: "{count}", other: "{count}" },
+  "pb.waiting": { one: "{count} in traffic", other: "{count} in traffic" },
 
   // pda
   "pda.title": "Picker PDA",

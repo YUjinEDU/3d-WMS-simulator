@@ -65,6 +65,7 @@ async function run() {
           if (lang === "ko") for (const k of keyNames(text)) problems.push(`ko ${screen}: key name ${k} in "${text.slice(0, 80)}"`);
         }
       };
+      await ev("localStorage.clear()");
       await send("Page.navigate", { url: url.href });
       await waitFor("!!document.querySelector('#Depots li')");
       await look("home");

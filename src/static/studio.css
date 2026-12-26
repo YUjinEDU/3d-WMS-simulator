@@ -19,13 +19,14 @@ body { font:14px/1.45 "Pretendard Variable","Segoe UI","Malgun Gothic",sans-seri
 .studio_intro h1 { margin:0 0 16px; font-size:20px; }
 .depot_filter { display:flex; gap:16px; align-items:center; flex-wrap:wrap; padding:12px; margin-bottom:16px; background:#f7f7f4; border-block:1px solid var(--edge); }
 .depot_filter input,.depot_filter select { margin-left:5px; }
-.depot_filter input { width:172px; }
-.depot_columns,#Depots button { display:grid; grid-template-columns:minmax(185px,1.4fr) minmax(125px,1fr) 64px; align-items:center; width:100%; text-align:left; padding:8px 13px; }
+.depot_filter label { display:flex; flex:1; align-items:center; min-width:0; }
+.depot_filter input { flex:1; min-width:0; width:auto; }
+.depot_columns,#Depots button { display:grid; grid-template-columns:minmax(185px,1.4fr) minmax(125px,1fr) 92px; align-items:center; width:100%; text-align:left; padding:8px 13px; }
 .depot_columns { font-weight:600; color:#484845; background:#ededea; border-top:2px solid #62625f; }
 #Depots { padding:0; margin:0; list-style:none; }
 #Depots button { height:45px; border:0; border-radius:0; border-bottom:1px solid #e2e2df; color:#565653; font-weight:600; }
-#Depots button::before { content:attr(data-label); grid-column:2; grid-row:1; color:#363633; font-weight:400; }
-#Depots button::after { content:attr(data-type) "   ›"; grid-column:3; grid-row:1; font-weight:400; color:#5a5a57; }
+#Depots button::before { content:attr(data-label); grid-column:2; grid-row:1; color:#363633; font-weight:400; line-height:1.15; }
+#Depots button::after { content:attr(data-type) "   ›"; grid-column:3; grid-row:1; font-weight:400; color:#5a5a57; white-space:nowrap; }
 #Depots button:hover { background:#f1f1ee; box-shadow:inset 3px 0 var(--hover); }
 #DepotNotice { margin-top:12px; color:#656562; font-size:12px; }
 .studio_preview { margin:0; background:#f8f8f5; border-left:1px solid var(--edge); }
@@ -141,7 +142,7 @@ body:has(.wm_monitor) #BuildInfo { bottom:4px; right:7px; color:#666663; backgro
   .wm_header button { font-size:11px; padding:4px; }
   .studio_intro { padding:12px; }
   #SceneDepotSelection { padding:80px 8px 8px; }
-  .depot_columns,#Depots button { grid-template-columns:1.5fr 1fr 42px; font-size:11px; padding-inline:5px; }
+  .depot_columns,#Depots button { grid-template-columns:1.4fr 1fr 74px; font-size:11px; padding-inline:5px; }
   #SceneSimulation.footwear:not(.wm_wide) { --right:0px; --sheet:150px; }
   .footwear:not(.wm_wide) .fw_tools { display:none; }
   .footwear.wm_mobile_panel .fw_tools { display:block; width:min(300px,95vw); }
@@ -229,6 +230,20 @@ body:has(.wm_monitor) #BuildInfo { bottom:4px; right:7px; color:#666663; backgro
 .footwear .fw_buttons [data-preset] { color:#565752; font-weight:500; }
 .footwear .fw_buttons [data-preset]:hover { color:#fff; }
 @media(max-width:1120px) { .wm_monitor :is([data-sessions],[data-view-all])::before { content:none; } }
+/* English words are longer than Korean ones (docs/design/languages.md): the header and the view buttons give up space before they give up a button */
+@media(max-width:1360px) { .footwear .fw_buttons [data-preset] .fw_pl { display:none; } }
+@media(min-width:721px) and (max-width:1240px) {
+  .wm_header { gap:5px; padding:0 8px; }
+  .wm_header b { margin-right:4px; }
+  .wm_tabs button[data-tab],.wm_tabs button[data-group] { font-size:13px; padding:0 8px; }
+  .wm_header button { font-size:13px; padding:6px 5px; }
+}
+@media(max-width:720px) {
+  .wm_monitor .wm_header .lang_switch { display:none; } /* the switch of the home page is there; here a reload would also restart the run */
+  .wm_header { gap:3px; }
+  .wm_header button,.wm_header select { font-size:10px; padding:3px; }
+}
+.wm_crew header :is(strong,span,button) { white-space:nowrap; }
 [data-act="walk"] { --symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0 M5 12l2-4 5-1 4 5h4 M12 7l-2 7 5 3v5 M10 14l-2 4-4 3'/%3E%3C/svg%3E"); }
 [data-act="top"] { --symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 3h18v18H3z M3 12h8V3 M15 15h6 M15 15v6'/%3E%3C/svg%3E"); }
 [data-act="follow"] { --symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 9V4h5 M16 4h5v5 M21 15v5h-5 M8 20H3v-5 M8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0'/%3E%3C/svg%3E"); }
@@ -250,7 +265,7 @@ body:has(.wm_monitor) #BuildInfo { bottom:4px; right:7px; color:#666663; backgro
 .footwear .wm_crew [data-waiting] { border:0; color:#942f31; font-weight:650; }
 .footwear .wm_crew [data-waiting]:disabled { color:#545450; cursor:default; }
 .crew_list { display:grid; grid-template-rows:repeat(var(--lanes),minmax(30px,1fr)); grid-template-columns:repeat(2,minmax(0,1fr)); grid-auto-flow:column; overflow:auto; align-content:start; }
-.footwear .wm_crew .crew_list button { display:grid; grid-template-columns:32px 65px 1fr 50px minmax(40px,22%); gap:8px; align-items:center; padding:0 16px; text-align:left; min-width:0; border:0; border-right:1px solid var(--edge); border-bottom:1px solid #ecece8; border-radius:0; background:white; color:#31322e; font-size:13px; font-weight:450; cursor:pointer; }
+.footwear .wm_crew .crew_list button { display:grid; grid-template-columns:32px 76px 1fr 50px minmax(40px,22%); gap:8px; align-items:center; padding:0 16px; text-align:left; min-width:0; border:0; border-right:1px solid var(--edge); border-bottom:1px solid #ecece8; border-radius:0; background:white; color:#31322e; font-size:13px; font-weight:450; cursor:pointer; }
 .footwear .wm_crew .crew_list [hidden] { display:none; }
 .crew_list span { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
 .crew_list span:last-of-type { text-align:right; }
@@ -263,9 +278,9 @@ body:has(.wm_monitor) #BuildInfo { bottom:4px; right:7px; color:#666663; backgro
 .crew_right .wm_crew header { padding:0 8px; gap:4px; }
 .crew_right .wm_crew header button { padding:3px 5px; }
 .crew_right .crew_list { grid-template-columns:1fr; grid-template-rows:none; grid-auto-flow:row; grid-auto-rows:32px; }
-.crew_right .wm_crew .crew_list button { grid-template-columns:26px 54px 1fr 38px 36px; padding:0 9px; gap:5px; font-size:12px; }
+.crew_right .wm_crew .crew_list button { grid-template-columns:26px 68px 1fr 38px 36px; padding:0 9px; gap:5px; font-size:12px; }
 @media(max-width:1000px) {
-  .footwear .wm_crew .crew_list button { grid-template-columns:26px 53px 1fr 38px; padding:0 8px; gap:4px; font-size:12px; }
+  .footwear .wm_crew .crew_list button { grid-template-columns:26px 68px 1fr 38px; padding:0 8px; gap:4px; font-size:12px; }
   .crew_list progress { display:none; }
 }
 @media(max-width:720px) {

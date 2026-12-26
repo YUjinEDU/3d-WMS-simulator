@@ -515,7 +515,7 @@ class FootwearSimulator {
       `<button data-act="follow">${t("hud.follow")}</button>` +
       `<button data-act="follow-style" style="display:none">Cam: Shoulder (C)</button>` +
       `<button data-act="heatmap">${t("hud.heat")}</button>` +
-      Object.entries(this.presets).map(([n, p]) => `<button data-preset="${n}">${n} ${p.label}</button>`).join("") +
+      Object.entries(this.presets).map(([n, p]) => `<button data-preset="${n}" title="${p.label}">${n}<span class="fw_pl"> ${p.label}</span></button>`).join("") +
       `<button data-act="help">${t("hud.help")}</button></div>` +
       `<div class="fw_help">` +
       `<p><b>${t("hud.orbit")}</b> ${t("hud.orbit.text")}</p>` +
