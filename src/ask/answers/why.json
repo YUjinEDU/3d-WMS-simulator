@@ -43,7 +43,7 @@
  },
  "problems": [],
  "assumptions": [
-  "Crew as you gave it: 2 pickers and 4 packers, there from start to end without breaks.",
+  "Crew as you gave it: 2 pickers and 4 packers, there from start to end. Pickers rest 15 min about every 2 hours, in a quiet moment when there is one; packers work without breaks.",
   "Stock: every product you ordered is on its pick shelf in the ordered quantity from the start. Nothing runs out, nothing is refilled or received, and no reach truck drives.",
   "The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.",
   "Orders count from their time in the column \"order_time\"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at 07:37.",

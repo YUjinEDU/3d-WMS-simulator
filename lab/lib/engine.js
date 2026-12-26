@@ -78,7 +78,7 @@ function ordersFor(job, inputs, warehouse) {
     return { skus: d.waves.skus, waves, times: null, report: { summary: { source: "public dataset", waves: waves.length }, assumptions: ["Waves keep the dataset's order; its dates are not used."] } };
   }
   const { source, file, from = 0, count = Infinity, ...options } = job.orders;
-  const read = readOrders(inputs[file], warehouse, options);
+  const read = readOrders(inputs[file], warehouse, { ...options, countBy: job.rules?.lineRule === "visit" ? "visits" : "units" }); // the size limit counts what the engine expands
   if (!read.ok) throw Error("orders: " + read.errors.join("; "));
   const { waves: all, ...report } = read, used = all.slice(from, from + count), t0 = used[0]?.atMin ?? 0;
   if (!used.length) throw Error(`orders: no waves from ${from}; the file has ${all.length}`);

@@ -1,0 +1,302 @@
+"use strict";
+// Which column of an order file is the order, the product, the quantity, the time: by the PARTS of its name and by what its cells look like,
+// never by a list of whole names (a list grows by one per file and always loses to the next file). Pure: a header and some rows in, a decision out.
+//
+//   const r = readColumns(header, rows, { chosen, known });
+//   r.at          { order, sku, qty, time, wave, size }: column index of each field that was found
+//   r.joined      { date, clock } when the time is two columns (a date and a clock time), read together; at.time then points past the header
+//   r.reading     [{ field, column, how }]: what was read as what; how is "asked" (the caller's columns), "name", or "name and cells"
+//   r.seen        [{ column, why }]: columns that look as if they mattered and were not used (a second date, a second number that could be the quantity)
+//   r.ask         [{ field, label, candidates: [{ column, why }], best, option }]: what is not clear; option is the columns setting that settles it
+//   r.errors      sentences for the answer when a field the engine needs (order, sku) is missing or unclear
+//
+// A name is split into words (camelCase, digits, punctuation, scripts that have no spaces are cut by the words they hold: 주문번호 is 주문 + 번호),
+// and every word is a KIND (order, product, quantity, date) or a SIDE (number, code, name, price, category, ...). What kind of thing and which side
+// of it: `product_category` is not a product, `order_date` is not an order, `unit_price` is not a quantity. English, Korean, German, French, Spanish,
+// Portuguese, Italian, Japanese, Chinese, Turkish and Indonesian words are in the tables below.
+// The cells have a say: an order number repeats in neighbouring rows, a quantity is a small whole number, a date parses. They break ties and catch
+// a wrong name; they never choose a column nobody named.
+
+// ---- the words
+const W = (s) => s.split(/\s+/).filter(Boolean);
+const LEX = {
+  // kinds
+  order: W(`so folio folios orden ordenes zamowienie zamowienia zamowien bestelling bestellingen bestallning faktura заказ заказа заказы order orders ordr auftrags bestellungs rechnungs invoice invoices inv receipt receipts transaction transactions txn trx ticket basket purchase po
+    bestellung bestell auftrag rechnung beleg commande facture cmd pedido pedidos factura comprobante ordine fattura ordem fatura nota pesanan faktur transaksi bon siparis
+    주문 주문서 전표 영수증 注文 受注 発注 伝票 订单 訂單 订购 单号 單號`),
+  product: W(`sku skus product products produkt produkte produit produits producto productos produto produtos prodotto prodotti produk item items article articles artikel articulo articulos artigo art arts
+    articolo articoli material materiale part parts partno barcode barcodes ean upc gtin isbn asin stockcode commodity commodities goods ware waren merchandise merch vare varer vara varor towar towary артикул товар товары barang urun 상품명 상품 제품 품목 품번 물품 商品 品番 品目 製品 产品 產品 货品 貨品 品名 物料`),
+  ctxt: W(`created placed booked recorded opened issued`), // a name that is the date of the order on its own ("Created", "Opened")
+  doc: W(`doc docs document documents documento documentos documenti dokument dokumente`), // a document number: an order, a delivery note, ...: asked, not read
+  weakp: W(`reference referencia riferimento model modelo modele modell variant variante designation`), // product words that mean little on their own ("Order Reference Number" is an order)
+  strong: W(`sku skus barcode barcodes ean upc gtin isbn asin partno stockcode`), // a name that means a product code on its own
+  qty: W(`qty quantity quantities quantite qte quantidade qtd cantidad cant cantidades quantita menge anzahl anz antal antall aantal ilosc liczba pocet mnozstvi количество soluong luong stuck stuckzahl stueck pcs pc pieces piece units unidades unidad unites unite unita unidade count nb nbr kuantitas jumlah adet miktar qnt qnty
+    수량 개수 구매수 数量 數量 数目 数 个数 個数 点数`),
+  unit: W(`unit`),
+  uom: W(`uom einheit einheiten satuan`), // the unit of measure, not a quantity // a quantity only when nothing says otherwise (unit price, unit of measure)
+  when: W(`date dates datetime timestamp time times hour hora heure uhrzeit zeit datum fecha fechas data tanggal tgl tarih waktu jam saat zaman at dt ts stamp
+    일자 일시 날짜 시각 시간 일 日付 日時 日期 时间 時間 時刻 日 дата ngay dato`),
+  ctx: W(`created placed booked recorded opened issued order ordered purchase sale transaction invoice award awarded start started`), // the date of the order itself
+  second: W(`liefer bezahl ship shipped shipping delivery delivered deliver dispatch dispatched due expiry expire expiration birth born update updated modified pago pagado pagamento paiement zahlung zahlungs bezahlt odeme bayar pembayaran 결제 입금 支付 支払 付款 入金 cancel cancelled canceled fulfilled fulfillment fulfilment return returned refund
+    close closed arrival arrive receive received pickup paid pay payment versand lieferung livraison envio entrega consegna spedizione teslimat pengiriman 배송 출고 配送 発送 发货 交货 end ended finish finished build built load loaded etl extract extracted snapshot refresh refreshed import imported sync synced`),
+  wave: W(`wave 웨이브`),
+  size: W(`size taille talla tamanho taglia grosse beden ukuran 사이즈 サイズ 尺码 尺寸`),
+  // sides
+  id: W(`id ids no nr num number numero nummer code cod codigo codice kode kodu nomor numer номер kod key 번호 코드 コード 番号 编号 编码 代码 号码 号`),
+  name: W(`ten naam namn navn nazwa название наименование name names title desc description descr label text nom nombre nome bezeichnung beschreibung benennung nama isim 이름 명 상품명 名 名称 名前`),
+  moneyw: W(`total subtotal sum amount amt value sales revenue 売上`), // money unless a quantity word says "total quantity"
+  money: W(`price prices cost costs tax vat discount fee fees fare rate charge currency cur balance profit margin betrag preis prix precio preco prezzo harga fiyat tutar
+    가격 금액 단가 원 単価 金額 价格 价 金额`),
+  attr: W(`category categories cat categorie categoria kategorie kategori type typ tipo tip group gruppe groupe grupo class family status state statut estado channel canal source country pays pais land city ville ciudad
+    stadt region zip postal address adresse customer client cliente kunde kundin user buyer shopper member store shop warehouse location supplier vendor brand marke marca color colour farbe weight volume length width
+    height comment note remark remarks method language lang phone email mail gender age stock 분류 카테고리 유형 상태 고객 国家 会员 客户 类别 分类 カテゴリ 種別 状態 顧客`),
+  filler: W(`on de del of the la le du di da do des und and 의 の 的 y e`),
+};
+const TAGS = Object.keys(LEX);
+const ITEMISH = new Set(W(`item items reference referencia riferimento`));
+const JOIN = [["stock", "code", "stockcode"], ["stok", "kodu", "stockcode"], ["stok", "kod", "stockcode"], ["stock", "kode", "stockcode"], ["part", "no", "partno"], ["part", "number", "partno"], ["part", "num", "partno"]]; // two words that mean one
+const OF = new Map(); // word -> tags
+for (const tag of TAGS) for (const w of LEX[tag]) { if (!OF.has(w)) OF.set(w, new Set()); OF.get(w).add(tag); }
+// A word as it is: lower case, accents off, ß as ss (German), dotless i (Turkish).
+const fold = (s) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").normalize("NFC").replace(/ß/g, "ss").replace(/ı/g, "i").replace(/ø/g, "o").replace(/ł/g, "l").toLowerCase();
+const ALL = [...OF.keys()].sort((a, b) => b.length - a.length);
+const SCRIPTS = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/; // kana, han, hangul: no spaces between words
+
+/** Cover a run of letters with known words (longest first). Latin runs must be covered whole (null otherwise); a run in a script with no spaces may hold
+ *  words that are not known (订单 / 下单时间): the known ones count. */
+function cover(run, partial, memo = new Map()) {
+  if (run === "") return [];
+  const key = run + (partial ? "|p" : "");
+  if (memo.has(key)) return memo.get(key);
+  let best = null;
+  for (const w of ALL) {
+    if (run.length < w.length || !run.startsWith(w)) continue;
+    if (w.length < 2 && !SCRIPTS.test(w)) continue;
+    const rest = cover(run.slice(w.length), partial, memo);
+    if (rest) { best = [w, ...rest]; break; }
+  }
+  if (!best && partial && run.length > 1) best = cover(run.slice(1), partial, memo); // skip one unknown character
+  memo.set(key, best);
+  return best;
+}
+/** A header as words: split at punctuation and camelCase, then each run covered by known words where it can be. */
+function wordsOf(header) {
+  const camel = String(header).replace(/([a-z])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").replace(/([A-Za-z])(\d)/g, "$1 $2").replace(/(\d)([A-Za-z])/g, "$1 $2");
+  const runs = fold(camel).split(/[^\p{L}\p{N}]+/u).filter(Boolean), out = [];
+  for (const run of runs) {
+    if (/^\d+$/.test(run)) continue;
+    if (OF.has(run)) { out.push(run); continue; }
+    const script = SCRIPTS.test(run);
+    let c = run.length >= 4 || script ? cover(run, script) : null;
+    if (!c && !script) { // a known word with a short ending (tarih + i): the stem counts
+      const stem = ALL.find((w) => w.length >= 5 && run.startsWith(w) && run.length - w.length <= 3);
+      if (stem) c = [stem];
+    }
+    out.push(...(c && c.length ? c : [run]));
+  }
+  for (const [a, b, joined] of JOIN) for (let k = 0; k + 1 < out.length; k++) if (out[k] === a && out[k + 1] === b) out.splice(k, 2, joined);
+  return out;
+}
+/** What the words of a header say: a set of tags with a few flags. */
+function tagsOf(header) {
+  const t = Object.fromEntries(TAGS.map((k) => [k, 0]));
+  const sentence = String(header).length > 60 || String(header).trim().split(/\s+/).length >= 7; // a sentence is text of a README or a data dictionary, not the name of a column
+  const words = sentence ? [] : wordsOf(header);
+  for (const w of words) for (const tag of OF.get(w) ?? []) t[tag]++;
+  t.words = words;
+  t.weakp = t.weakp ?? 0;
+  if (t.order && !t.strong) { const ps = words.filter((w) => OF.get(w)?.has("product")); if (ps.length && ps.every((w) => ITEMISH.has(w))) t.itemOfOrder = true; } // "Order Item Id" is a line of an order, not a product
+  if (!t.order) t.product += t.weakp;
+  return t;
+}
+
+const CODE_WORDS = new Set(W(`code cod codigo codice kode kodu 코드 コード 编码 代码 key`)), NUMBER_WORDS = new Set(W(`no nr num number numero nummer nomor 번호 番号 编号 号码 号`));
+const ID_ONLY = new Set([...CODE_WORDS, ...NUMBER_WORDS, "id", "ids"]);
+const DATE_WORDS = new Set(W(`date dates datum fecha data tanggal tgl tarih 일자 날짜 日付 日期`)), CLOCK_WORDS = new Set(W(`time times uhrzeit zeit waktu jam saat 시각 시간 時刻 時間 时间`));
+// ---- what a name says about each field, 0 to 1 (0: the name rules it out)
+function nameScores(t) {
+  const none = t.money || (t.moneyw && !t.id) || t.attr; // "sales order id" is an id; "sales" alone is money
+  const s = { order: 0, sku: 0, qty: 0, time: 0, wave: 0, size: 0 };
+  const idish = t.id > 0 || (!t.name && t.words.length <= 2);
+  if (t.when && !t.money && !(t.moneyw && !t.id)) s.time = 0.8 + (t.ctx ? 0.1 : 0) - (t.second ? 0.4 : 0) - (t.words.length === 1 && t.words[0] === "at" ? 0.3 : 0);
+  else if (t.order && !none && !t.qty && !t.when && !t.product && !t.second) s.order = t.name && !t.id ? 0.55 : 0.85;
+  if (t.qty && !t.money && !t.id) s.qty = t.unit || t.uom ? 0.5 : 0.9; // "Quantity Unit" is the unit of measure
+  else if (t.unit && !t.money && !t.attr && !t.product && !t.order && !t.id && t.words.length <= 2) s.qty = 0.55;
+  // "Channel SKU", "Seller SKU": a word like that says whose, the SKU still says what
+  if (t.product && !(t.money || (t.moneyw && !t.id) || (t.attr && !t.strong)) && !t.qty && !t.when && !t.size && !t.itemOfOrder) s.sku = t.strong ? 0.98 : t.id ? 0.88 : t.name ? 0.58 : 0.75;
+  if (!s.sku && t.name && !t.id && !t.money && !t.moneyw && !t.attr && !t.order && !t.when && !t.qty && !t.size) s.sku = 0.4; // a name or a description: a candidate to ask about, never read on its own
+  if (!s.time && t.ctxt && !t.when && !t.second && !none && !t.qty && !t.product && !t.order) s.time = 0.6;
+  if (!s.order && t.doc && !none && !t.when && !t.qty && !t.product) s.order = 0.45; // a candidate to ask about
+  if (t.id > 0 && !none && !t.product && !t.qty && !t.when && !t.size && !t.order && !t.name && !t.second && t.words.length <= 4) { // an id of something unnamed ("assignment_id"): a candidate to ask about
+    if (t.words.some((w) => CODE_WORDS.has(w))) { if (!s.sku) s.sku = 0.35; } else if (!s.order) s.order = 0.35;
+  }
+  const idOnly = t.words.length > 0 && t.words.every((w) => ID_ONLY.has(w)); // "id", "Code", "No.": no kind named; a candidate to ask about, never read on its own
+  if (idOnly && !none) {
+    if (!s.sku && (t.words.some((w) => CODE_WORDS.has(w)) || t.words.includes("id") || t.words.includes("ids"))) s.sku = 0.4;
+    if (!s.order && (t.words.some((w) => NUMBER_WORDS.has(w)) || t.words.includes("id") || t.words.includes("ids"))) s.order = 0.4;
+  }
+  if (t.size && !t.money && !t.qty && !t.when) s.size = 0.9;
+  if (t.wave && !t.money && !t.when) s.wave = 0.9;
+  if (t.order && t.id === 0 && t.name === 0 && s.order > 0 && !idish) s.order = 0.7;
+  return s;
+}
+
+// ---- what the cells say
+function stats(rows, i, when) {
+  let n = 0, whole = 0, small = 0, numeric = 0, date = 0, dateOnly = 0, clock = 0, adjacent = 0, prev = null, long = 0;
+  const distinct = new Set();
+  for (const r of rows) {
+    const c = (r.cells[i] ?? "").trim();
+    if (c === "") continue;
+    n++;
+    if (/^[+-]?\d+([.,]\d+)?$/.test(c)) { numeric++; const v = Number(c.replace(",", ".")); if (Number.isInteger(v)) { whole++; if (v >= 1 && v <= 1000) small++; } }
+    const w = when(c);
+    if (w.kind === "date") { date++; if (w.clock === null) dateOnly++; } else if (w.kind === "clock") clock++;
+    if (c === prev) adjacent++;
+    prev = c; distinct.add(c); if (c.length > 40) long++;
+  }
+  const f = (x) => (n ? x / n : 0);
+  return { n, whole: f(whole), small: f(small), numeric: f(numeric), date: f(date), dateOnly: f(dateOnly), clock: f(clock), adjacent: f(adjacent), distinct: f(distinct.size), long: f(long) };
+}
+// Does the content fit the field? 1 fits, 0 does not.
+function fit(field, st) {
+  if (!st.n) return 0;
+  switch (field) {
+    case "qty": return st.numeric >= 0.95 ? (st.small >= 0.9 ? 1 : st.small >= 0.6 ? 0.8 : 0.35) : 0.1;
+    case "time": return st.date + st.clock >= 0.9 ? 1 : st.date + st.clock >= 0.5 ? 0.6 : 0.1;
+    case "order": return st.date + st.clock > 0.8 || (st.numeric > 0.9 && st.whole < 0.5) ? 0.2 : st.long > 0.5 ? 0.3 : 1;
+    case "sku": return st.date + st.clock > 0.8 ? 0.15 : st.long > 0.5 ? 0.6 : 1;
+    default: return 1;
+  }
+}
+
+const LABEL = { order: "order number", sku: "product", size: "size", qty: "quantity", time: "time", wave: "wave" };
+const REQUIRED = ["order", "sku"];
+
+/**
+ * header: the header cells; rows: [{ cells }] (a sample is enough: the first few thousand); options.chosen: the caller's own { field: header };
+ * options.known: { field: [indexes] } the columns an exact alias list found, best first (names the file's own makers use).
+ * options.when: a cell reader like csv.when (ours when absent).
+ */
+function readColumns(header, rows, { chosen = {}, known = {}, when } = {}) {
+  const sample = rows.slice(0, 3000), read = when ?? (() => ({ kind: null })), at = {}, how = {}, ask = [], seen = [], errors = [];
+  for (const k of Object.keys(chosen)) if (!(k in LABEL) && k !== "clock") throw Error(`columns: unknown field "${k}" (fields: ${Object.keys(LABEL).join(", ")})`);
+  const tags = header.map(tagsOf), cells = header.map((_, i) => stats(sample, i, read)), cand = Object.fromEntries(Object.keys(LABEL).map((f) => [f, []]));
+  header.forEach((h, i) => {
+    const sc = nameScores(tags[i]);
+    for (const f of Object.keys(LABEL)) {
+      const kn = (known[f] ?? []).indexOf(i);
+      let name = kn >= 0 ? 1 - kn * 0.001 : sc[f];
+      if (f === "qty" && name <= 0 && sample.length && tags[i].words.length && tags[i].words.every((w) => NUMBER_WORDS.has(w)) && cells[i].numeric >= 0.95 && cells[i].small >= 0.9 && cells[i].distinct < 0.9) name = 0.4; // "num": small whole numbers that repeat
+      if (name <= 0) continue;
+      const m = kn >= 0 || !sample.length ? 1 : fit(f, cells[i]);
+      cand[f].push({ i, column: h, name, fit: m, score: name * (kn >= 0 ? 1 : 0.35 + 0.65 * m), known: kn >= 0 });
+    }
+  });
+  const taken = new Set();
+  // The caller's own choice wins; it is not second-guessed.
+  for (const [f, h] of Object.entries(chosen)) {
+    if (f === "clock") continue;
+    const i = header.indexOf(h);
+    if (i < 0) throw Error(`columns: "${h}" is not in the header (${header.join(", ")})`);
+    at[f] = i; how[f] = "asked"; taken.add(i);
+  }
+  // Date and time in two columns belong together: a column of dates without a clock time and a column of clock times without a date.
+  let joined = null;
+  const noClock = chosen.clock === null, partner = chosen.clock !== undefined && chosen.clock !== null ? header.indexOf(chosen.clock) : -1;
+  const dateOnlyAt = (j) => cells[j].dateOnly >= 0.9, clockAt = (j) => cells[j].clock >= 0.9 && cells[j].date < 0.1;
+  if (at.time !== undefined) { // the caller named the time column: a clock column beside a column of dates is still its other half, and the other way round
+    if (!noClock && dateOnlyAt(at.time)) {
+      const c = partner >= 0 ? partner : header.findIndex((_, j) => j !== at.time && !taken.has(j) && clockAt(j) && !tags[j].second);
+      if (c >= 0) joined = { date: at.time, clock: c };
+    } else if (!noClock && clockAt(at.time)) { // a clock time named alone: the date beside it must not be dropped without a word
+      const ds = header.map((_, j) => j).filter((j) => j !== at.time && !taken.has(j) && dateOnlyAt(j) && !tags[j].second && nameScores(tags[j]).time > 0).map((j) => ({ j, v: nameScores(tags[j]).time })).sort((x, y) => y.v - x.v || x.j - y.j);
+      if (ds.length === 1 || (ds.length > 1 && ds[0].v - ds[1].v >= 0.12)) joined = { date: ds[0].j, clock: at.time };
+      else if (ds.length > 1) ask.push({ field: "time", label: "date", candidates: ds.filter((x) => ds[0].v - x.v < 0.12).map((x) => ({ column: header[x.j], why: "it holds dates" })), best: header[ds[0].j], option: { time: header[ds[0].j], clock: header[at.time] } });
+    }
+  } else if (!sample.length && !noClock) { // no cells to look at: a column that is only a date and a column that is only a clock time, by their names
+    const only = (j, set) => tags[j].words.length > 0 && tags[j].words.every((w) => set.has(w)) && !taken.has(j), ds = header.map((_, j) => j).filter((j) => only(j, DATE_WORDS)), cs = header.map((_, j) => j).filter((j) => only(j, CLOCK_WORDS));
+    if (ds.length === 1 && cs.length === 1) joined = { date: ds[0], clock: cs[0] };
+  } else if (!header.some((_, j) => cells[j].date - cells[j].dateOnly >= 0.5)) { // a column with date and clock together needs no partner
+    const ds = header.map((_, j) => j).filter((j) => dateOnlyAt(j) && !taken.has(j)), cs = header.map((_, j) => j).filter((j) => clockAt(j) && !taken.has(j));
+    if (ds.length && cs.length && !noClock) {
+      const rank = (list, f) => list.map((j) => ({ j, v: (nameScores(tags[j])[f] || 0) - (tags[j].second ? 0.4 : 0) })).sort((x, y) => y.v - x.v || x.j - y.j);
+      const D = rank(ds, "time"), C = partner >= 0 ? [{ j: partner, v: 1 }] : rank(cs, "time");
+      if (D.length > 1 && D[0].v - D[1].v < 0.12) ask.push({ field: "time", label: "date", candidates: D.filter((x) => D[0].v - x.v < 0.12).map((x) => ({ column: header[x.j], why: "it holds dates" })), best: header[D[0].j], option: { time: header[D[0].j] } });
+      else joined = { date: D[0].j, clock: C[0].j };
+    }
+  }
+  if (joined) { at.time = joined.date; taken.add(joined.date); taken.add(joined.clock); how.time = chosen.time !== undefined ? "asked" : "name and cells"; }
+  // The rest, best scores first, a column serving one field only. A field with two close candidates is not decided: it is asked.
+  const order = Object.keys(LABEL).filter((f) => at[f] === undefined && !(f === "time" && ask.some((a) => a.field === "time")));
+  const best = (f) => cand[f].filter((c) => !taken.has(c.i)).sort((a, b) => b.score - a.score || a.i - b.i);
+  const decided = [];
+  for (let round = 0; round < order.length; round++) {
+    // the field whose best candidate is strongest goes first, so that a column goes to the field it fits best
+    const open = order.filter((f) => !decided.includes(f)).map((f) => ({ f, list: best(f) })).filter((x) => x.list.length).sort((a, b) => b.list[0].score - a.list[0].score);
+    if (!open.length) break;
+    const { f, list } = open[0], top = list[0], second = list[1];
+    decided.push(f);
+    if (top.name >= 0.5 && top.fit < 0.5 && !top.known) { // the name says it, the cells do not: say so instead of choosing
+      ask.push({ field: f, label: LABEL[f], candidates: [{ column: top.column, why: `${why(top)}, but its cells do not look like ${LABEL[f]}s` }], best: top.column, option: { [f]: top.column } });
+      continue;
+    }
+    if (top.score < 0.5) continue; // too weak to read; said under "seen" below
+    const rival = second && second.score >= 0.5 && top.score - second.score < 0.08 && !top.known; // names the reader knows go by their order in its list, and the other is named under "seen"
+    if (rival) {
+      ask.push({ field: f, label: LABEL[f], candidates: list.filter((c) => top.score - c.score < 0.08).map((c) => ({ column: c.column, why: why(c) })), best: top.column, option: { [f]: top.column } });
+      continue;
+    }
+    at[f] = top.i; taken.add(top.i); how[f] = top.known ? "name" : top.fit >= 0.99 ? "name and cells" : "name";
+  }
+  if (at.time !== undefined && !joined && chosen.time === undefined && cells[at.time].dateOnly >= 0.9) { // a date column won, but another time column holds the date with the clock
+    const sameDay = (j) => { let n = 0, same = 0; for (const r of sample) { const a = read((r.cells[at.time] ?? "").trim()).day, b = read((r.cells[j] ?? "").trim()).day; if (a && b) { n++; if (a === b) same++; } } return n > 0 && same / n >= 0.9; };
+    const full = cand.time.filter((c) => c.i !== at.time && !taken.has(c.i) && !tags[c.i].second && c.name >= 0.5 && cells[c.i].date >= 0.9 && cells[c.i].dateOnly < 0.1 && cells[c.i].n >= 0.9 * cells[at.time].n && sameDay(c.i)).sort((a, b) => b.score - a.score)[0];
+    if (full) { taken.delete(at.time); at.time = full.i; taken.add(full.i); how.time = "name and cells"; }
+  }
+  // A quantity column that is only weakly named and not read: asked, since without it every row counts as one unit.
+  if (at.qty === undefined && !ask.some((a) => a.field === "qty")) {
+    const weak = best("qty").filter((c) => c.score >= 0.35 && c.score < 0.5);
+    if (weak.length) ask.push({ field: "qty", label: LABEL.qty, candidates: weak.slice(0, 3).map((c) => ({ column: c.column, why: "its cells are small whole numbers" })), best: weak[0].column, option: { qty: weak[0].column } });
+  }
+  // What is not read: a field the engine needs, and the columns that looked as if they mattered.
+  for (const f of REQUIRED) if (at[f] === undefined && !ask.some((a) => a.field === f)) {
+    const near = best(f).filter((c) => c.score >= 0.3).slice(0, 3);
+    ask.push({ field: f, label: LABEL[f], candidates: near.length ? near.map((c) => ({ column: c.column, why: why(c) })) : [], best: near[0]?.column ?? null, option: near.length ? { [f]: near[0].column } : null });
+  }
+  const used = new Set([...Object.values(at), ...(joined ? [joined.date, joined.clock] : [])]);
+  header.forEach((h, i) => {
+    if (used.has(i) || !h) return;
+    const t = tags[i], reasons = [];
+    if (t.when && !t.money) reasons.push("a date or time");
+    if (t.qty && !t.money) reasons.push("a quantity");
+    if (t.order && !t.when && !t.money && !t.moneyw && !t.attr) reasons.push("an order number");
+    if (t.product && !t.attr && !t.money && !t.qty && !t.when) reasons.push("a product");
+    if (!reasons.length && at.qty === undefined && cells[i].numeric >= 0.95 && cells[i].small >= 0.9 && cells[i].distinct < 0.9 && !t.money && !t.attr) reasons.push("a quantity (small whole numbers)");
+    if (!reasons.length && cells[i].date + cells[i].clock >= 0.9) reasons.push("a date or time");
+    if (reasons.length) seen.push({ column: h, why: `looks like ${reasons.join(" or ")}` });
+  });
+  const rank = (x) => (/quantity/.test(x.why) ? 0 : /date or time/.test(x.why) ? 1 : /order number/.test(x.why) ? 2 : 3);
+  seen.sort((a, b) => rank(a) - rank(b)); // what would change the answer most comes first
+  const sorted = {}; for (const f of Object.keys(LABEL)) if (at[f] !== undefined) sorted[f] = at[f]; // the fields in the one order, whatever order they were decided in
+  const reading = Object.keys(LABEL).filter((f) => at[f] !== undefined).map((f) => ({ field: f, label: LABEL[f], column: f === "time" && joined ? `${header[joined.date]} + ${header[joined.clock]}` : header[at[f]], how: how[f] ?? "name" }));
+  return { at: sorted, joined, reading, seen, ask, errors };
+}
+const why = (c) => (c.known ? "its name is one this reader knows" : c.fit >= 0.99 ? "its name and its cells fit" : "its name fits");
+
+/** One line for the top of an answer: what was read as what, and what was left alone. */
+function readingSentence(r) {
+  if (!r?.reading?.length) return "";
+  const read = r.reading.map((x) => `${x.label} = "${x.column}"`).join(", ");
+  const seen = r.seen?.length ? `; also in the file, not used: ${r.seen.slice(0, 6).map((s) => `"${s.column}" (${s.why})`).join(", ")}${r.seen.length > 6 ? `, and ${r.seen.length - 6} more` : ""}` : "";
+  return `Your file was read as: ${read}${seen}.`;
+}
+/** The question for a field that is not clear, in words, with the exact setting that answers it. */
+function askSentence(a, cli = true) {
+  const list = a.candidates.map((c) => `"${c.column}"`);
+  const q = a.candidates.length > 1 ? `Is the ${a.label} in ${list.slice(0, -1).join(", ")} or ${list.at(-1)}?` : a.candidates.length === 1 ? `Is the ${a.label} in ${list[0]}?` : `Which column holds the ${a.label}?`;
+  const how = a.option ? `${cli ? "Add" : "Set"} columns {${Object.entries(a.option).map(([k, v]) => `"${k}": "${v}"`).join(", ")}} to say so` : `Name it with columns, e.g. {"${a.field}": "<header>"}`;
+  return `${q} ${how}.`;
+}
+
+module.exports = { readColumns, readingSentence, askSentence, tagsOf, nameScores, wordsOf };

@@ -17,9 +17,9 @@ const Content = require("../src/ask/content.js"), View = require("../src/ask/vie
 const crewWords = require("../lab/lib/crewWords");
 const answers = require("../src/ask/make/answers.js");
 let checks = 0;
-const EXAMPLE_HEAD = "3 pickers are enough: the last order is packed at 12:25 (12:20 to 12:29 over 3 tries)."; // the saved example's first sentence (answers/cli/example.json)
+const EXAMPLE_HEAD = "3 pickers are enough: the last order is packed at 12:20 (12:13 to 12:29 over 3 tries)."; // the saved example's first sentence (answers/cli/example.json)
 const ok = (cond, msg) => { assert.ok(cond, msg); checks++; };
-const HOSTILE = ['<img src=x onerror=alert(1)>', '<script>alert(3)</script>', '<b>A-1</b>', '<svg onload=alert(3)>', 'Artikel<script>alert(2)</script>', '<img src=x onerror="document.title=1">orders.csv'];
+const HOSTILE = ['<img src=x onerror=alert(1)>', '<script>alert(3)</script>', '<b>A-1</b>', '<svg onload=alert(3)>', 'Quux<script>alert(2)</script>', '<img src=x onerror="document.title=1">orders.csv'];
 
 // ---------- words ----------
 {
@@ -93,7 +93,7 @@ for (const W of [EN, KO]) for (const { name, state } of STATES) {
   ok(refused.refusal.head === EN.refusedHead && refused.refusal.reasons.length === 3 && refused.refusal.reasons[0] === 'line 3: quantity "<img src=x onerror=alert(2)>" must be a whole number from 1 to 1000', "refused: the reasons of orders.js");
   ok(!refused.refusal.reasons.some((r) => /check_orders|columns:/.test(r)), "refused: the command line's last line is replaced by the page's next step");
   const cols = models["en:columns"];
-  ok(cols.columns && cols.columns.header[0] === '<img src=x onerror=alert(1)>Beleg' && cols.refusal.next === null, "columns: the file's own headers to choose from");
+  ok(cols.columns && cols.columns.header[0] === '<img src=x onerror=alert(1)>Zorp' && cols.refusal.next === null, "columns: the file's own headers to choose from");
   ok(models["en:stuck"].problems.length === 1 && models["en:stuck"].chart.rows.find((r) => r.pickers === 6).kind === "failed", "stuck: the try is listed and the crew marked");
   ok(models["en:error"].error.detail === HOSTILE[1] && models["en:error"].actions.includes("retry"), "error: message kept as it is, retry");
   ok(models["en:example"].label.startsWith("Example") && models["en:deadline"].label === `Your file: ${HOSTILE[5]}`, "labels");
@@ -145,7 +145,7 @@ for (const W of [EN, KO]) {
       selects[0].value = "0"; selects[1].value = "1";
       form.listeners.submit[0]({ preventDefault() {} });
       const last = actions.at(-1);
-      ok(last[0] === "columns" && last[1].order === '<img src=x onerror=alert(1)>Beleg' && last[1].sku === 'Artikel<script>alert(2)</script>', "columns: the chosen headers go back as they are");
+      ok(last[0] === "columns" && last[1].order === '<img src=x onerror=alert(1)>Zorp' && last[1].sku === 'Quux<script>alert(2)</script>', "columns: the chosen headers go back as they are");
     }
   }
   // A hostile string may be in a text node, never in an attribute; styles are only positions in per cent.
