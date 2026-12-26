@@ -11,7 +11,20 @@ const { rerouteVisits } = require("../../footwear/routing");
 const DETOUR_M = 25; // the longest way round, over the way as planned, that beats waiting at a taken aisle
 const REROUTES = 3; // times a trip
 
+// lineRule "visit": seconds for each further unit of one visit (reach, grab, into the tote). Measured on a real pick
+// log: a further loose piece 0.88 s at the median (0.84 to 0.95), a whole case 4.3 s; a second log shows about 0 s
+// (docs/data/unit-time.md). The setting unitSec (0 to 5 s) replaces it, e.g. for cases or bulky goods.
+const VISIT_UNIT_SEC = 0.9;
+
 class PickingMethods {
+  // lineRule "visit": the stop at index i continues the visit of the stop before it (same order, same cell), so it
+  // costs one further unit and no walk, search, scan or interruption of its own.
+  furtherUnit(p, i) {
+    if (this.config.lineRule !== "visit" || i <= 0) return false;
+    const a = p.orderedStops[i - 1], b = p.orderedStops[i];
+    return String(a.orderId) === String(b.orderId) && a.cell === b.cell;
+  }
+
   // taskKey: intrinsic identity of the pick line (wave and line index, "/r" per re-issue after a batch
   // cancel), fixed before routing and dispatch. Pick-time and interruption draws are keyed by picker and
   // taskKey (rngStreams event draws), so a forked run that routes or dispatches differently gives the same
@@ -415,7 +428,10 @@ class PickingMethods {
 
         const stop = p.orderedStops[p.stopCursor];
         if (this.pda !== undefined) { // setting scanRule "physical": the scan decides (scanning.js)
-          if (this.scanPick(p, stop)) this.nextStop(p);
+          if (this.scanPick(p, stop)) {
+            if (this.config.lineRule === "visit" && !this.furtherUnit(p, p.stopCursor)) p.visitDue = this.simTime - (p.elapsed - p.pickDuration);
+            this.nextStop(p);
+          }
           continue;
         }
         if (!p.pickedCurrent && p.elapsed >= lookEnd + 0.5 * c.touch) {
@@ -426,8 +442,10 @@ class PickingMethods {
 
         const taskId = p.stopTaskMap ? p.stopTaskMap.get(p.stopCursor) : null;
 
-        // Seeded wrong-item scan retry delay (400 error on handheld)
-        if (!p.retryPending && this.config.enabled && p.activeChannel !== DEVICE_TYPES.PAPER_LIST && this.streams.get("pick.wrongScan", p.id)() < (this.config.wrongScanProb || 0)) {
+        // Seeded wrong-item scan retry delay (400 error on handheld); a further unit of a visit has no scan of its own,
+        // but still takes its draw, so the picker's stream stays where it is under either line rule.
+        const further = this.furtherUnit(p, p.stopCursor);
+        if (!p.retryPending && this.config.enabled && p.activeChannel !== DEVICE_TYPES.PAPER_LIST && this.streams.get("pick.wrongScan", p.id)() < (this.config.wrongScanProb || 0) && !further) {
           const scanRes = this.wms.cmdScan(p, { expectedSku: stop.cell.key, forceWrong: true, simTime: this.simTime });
           p.retryPending = true;
           p.pickDuration += scanRes.retryDelay;
@@ -435,6 +453,8 @@ class PickingMethods {
         }
         p.retryPending = false;
         p.pickedCurrent = false;
+        // The visit's first unit ends now as planned (its overshoot of the tick is taken back by the further units).
+        if (this.config.lineRule === "visit" && !further) p.visitDue = this.simTime - (p.elapsed - p.pickDuration);
 
         this.releaseReservation(stop.cell);
         const remDemand = this.demandAhead(stop.cell.key);
@@ -690,8 +710,16 @@ class PickingMethods {
           if (p.tripLog) p.tripLog.picks.push({ stopIndex: wp.stopIndex, taskKey: stop.taskKey, locId: stop.loc.id, standX: wp.x, standZ: wp.z, cellX: stop.slot.x, cellZ: stop.aisleZ, t: this.simTime });
           // Keyed by picker AND pick task (event draws). D1: interruptions get their own stream in isolated
           // mode; legacy keeps them on the pick stream.
-          const interruptionRng = this.streams.mode === "legacy" ? null : this.streams.event("pick.interruption", p.id, stop.taskKey);
-          const comp = samplePickComponents(this.streams.event("pick.time", p.id, stop.taskKey), stop.slot.y, this.config, p.pickFactor, interruptionRng);
+          // A further unit of a visit draws nothing: event-keyed streams, so no other draw moves. It lasts until the
+          // visit's planned end, so ticks and the step to the same place do not add up over the units of a row.
+          let unit = null;
+          if (this.furtherUnit(p, wp.stopIndex)) {
+            p.visitDue = (p.visitDue ?? this.simTime) + (this.config.unitSec ?? VISIT_UNIT_SEC) / p.pickFactor;
+            unit = Math.max(0, p.visitDue - this.simTime);
+          }
+          const interruptionRng = unit !== null || this.streams.mode === "legacy" ? null : this.streams.event("pick.interruption", p.id, stop.taskKey);
+          const comp = unit !== null ? { search: 0, touch: unit, scan: 0, interruption: 0, total: unit }
+            : samplePickComponents(this.streams.event("pick.time", p.id, stop.taskKey), stop.slot.y, this.config, p.pickFactor, interruptionRng);
           p.pickComponents = comp;
           p.pickDuration = comp.total;
           p.phase = "transfer";
@@ -706,4 +734,4 @@ class PickingMethods {
   }
 }
 
-module.exports = { PickingMethods };
+module.exports = { PickingMethods, VISIT_UNIT_SEC };
