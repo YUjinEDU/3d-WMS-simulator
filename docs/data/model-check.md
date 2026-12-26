@@ -9,7 +9,25 @@ not used to build it, and the error published, good or bad.
 
 ## The answer
 
-*Pending: written after the held-out days are opened once (step 4). Until then this page holds steps 1 and 2.*
+1. We held the simulator against 2 million real picks from a different warehouse (129 working days in 2017, about 80
+   pickers a day), data it was never built from or tuned to.
+2. There, a picker with a colleague in the same aisle was only about 4% slower (2 seconds a pick), 9% slower with a
+   colleague within a few bays, and walking into an aisle where somebody was already working cost nothing at all.
+3. The simulator gets one person's pace right (how pick times spread within a person, between people and between trips
+   matches), but it makes meeting somebody far more costly: 11% slower in the same aisle, and about 50 seconds lost when a
+   picker wants into an occupied aisle.
+4. So the simulator keeps its pickers out of each other's aisles (they share one a third as often as chance would),
+   while the real pickers shared aisles slightly more often than chance.
+5. Until aisle width is something you can enter, read the simulator's crowding losses as a narrow-aisle worst case
+   (two trolleys cannot pass), not as a forecast for a warehouse with room to pass; we cannot tell from this log how
+   wide its aisles were.
+
+**In numbers** (held-out days, model with 8 pickers): extra time per step with company in the same aisle +3.8% in the log
+against +10.8% in the model (disagreement); within a few bays +9.2% against +11.9% (weak agreement, just outside
+agreement); entering an occupied aisle −0.9% against +58% (disagreement); sharing an aisle against chance 1.08 against
+0.34 (disagreement). Walking per metre, changing aisle and the shortest picks: weak agreement. Spread of pick times
+(long tail, between people, between trips): agreement. The claim that "people in the same aisle hold each other up"
+holds in this real warehouse, but about three times weaker than the model has it, and not at all at the aisle mouth.
 
 ## 1. The log
 
@@ -159,27 +177,146 @@ The explore table below was seen first; these rules are written before any numbe
 
 ## 3. Explore days and the model
 
-Log: 43 explore days, 508,622 steps. Model: 6 runs of 4 h per crew. Aggregates: `model-check-explore.json`.
+Log: 43 explore days, 508,622 steps. Model: 6 runs of 4 h per crew, 18 for crew 8. Aggregates: `model-check-explore.json`.
 
 | | Log (explore) | Model crew 2 | 4 | 6 | 8 |
 |---|---:|---:|---:|---:|---:|
-| **Q1** walking, s per metre | 0.28–0.70 (0.84 s per bay) | 1.10 | 1.14 | 1.14 | 1.28 |
-| Q1b next aisle / near step | 1.20 | 1.99 | 2.04 | 2.11 | 2.33 |
-| **Q2a** p10/p50 of a step (log: ≤ 12 units) | 0.42 | 0.63 | 0.58 | 0.59 | 0.55 |
-| p90/p50 | 3.36 | 2.41 | 2.62 | 2.84 | 3.22 |
-| **Q2b** between people, p75/p25 | 1.34 | – | – | – | 1.27 |
-| **Q2c** between trips, p75/p25 | 1.54 | 1.32 | 1.29 | 1.40 | 1.37 |
-| **Q3** steps with company in the aisle | 52% | 1.6% | 3.7% | 8.0% | 10.4% |
-| extra time, same aisle | **+3.3%** (2.5 to 3.9) | −2% (−33 to +40) | +16% (0 to +29) | **+15%** (+10 to +20) | +6% (−1 to +14) |
-| extra time, within 3 bays (model 2) | **+8.8%** (7.6 to 9.3) | +1% | +32% (+14 to +45) | +16% (+9 to +25) | +8% (0 to +18) |
-| one other / two or more | +1.9% / +6.0% | – | +15% / – | +13% / +78% | +3% / +23% |
-| other orders only | +3.3% (share 52%) | | +7% (0.8%) | +9% (3.4%) | +5% (4.7%) |
-| engine: waiting for pickers per step, with company against alone | – | +5.9 s | +8.6 s | +5.9 s | +6.3 s |
-| fixed beforehand: all steps, physical stamp | +3.2% | −26% | −52% | −38% | −48% |
+| **Q1** walking, s per metre | 0.28–0.70 (0.84 s per bay) | 1.10 | 1.14 | 1.14 | 1.11 |
+| Q1b next aisle / near step | 1.20 | 1.99 | 2.04 | 2.11 | 2.35 |
+| **Q2a** p10/p50 of a step (log: ≤ 12 units) | 0.42 | 0.63 | 0.58 | 0.59 | 0.53 |
+| p90/p50 | 3.36 | 2.41 | 2.62 | 2.84 | 3.21 |
+| **Q2b** between people, p75/p25 | 1.34 | – | – | – | 1.31 |
+| **Q2c** between trips, p75/p25 | 1.54 | 1.32 | 1.29 | 1.40 | 1.40 |
+| **Q3** steps with company in the aisle | 52% | 1.6% | 3.7% | 8.0% | 10.2% |
+| extra time, same aisle | **+3.3%** (2.5 to 3.9), +1.7 s | −2% (−33 to +37) | +16% (+1 to +28) | +15% (+11 to +20) | **+10.8%** (+6.8 to +14.6), +7.0 s |
+| extra time, within 3 bays (model 2) | **+8.8%** (7.6 to 9.5), +5.6 s | +1% | +32% (+13 to +47) | +16% (+10 to +22) | **+11.9%** (+6.8 to +18.0), +7.9 s |
+| one other / two or more | +1.9% / +6.0% | – | +15% / – | +13% / +78% | +10% / +15% |
+| other orders only | +3.3% (share 52%) | | +7% (0.8%) | +9% (3.4%) | +10% (4.6%) |
+| engine: waiting for pickers per step, with company against alone | – | +5.9 s | +8.6 s | +5.9 s | +6.9 s |
+| **Q3b** aisle changes into an occupied aisle | 39% | 3.4% | 8.9% | 12.4% | 15.2% |
+| extra time entering an occupied aisle | **−0.7%** (−2.5 to +1.7), −1.1 s | +88% | +63% | +58% | **+58%** (+42 to +70), +50 s |
+| engine: waiting for pickers on such a step | – | +42 s | +34 s | +43 s | +43 s |
+| **Q3c** share with company / share by chance | 52% / 47% = 1.11 | | | | 10.2% / 30.3% = 0.34 |
+| fixed beforehand: all steps, physical stamp | +3.2% | +5% | +12% | +12% | +7% |
+| fixed beforehand: all steps, confirmation stamp (6 runs each) | +3.2% | −26% | −52% | −38% | −48% |
 
-Method checks: log placebo (company from the next explore day at the same clock time) same aisle +0.6% (−0.2 to +1.5),
-within 3 bays +1.7% (+0.6 to +2.6); both below the limit (2% and 2.9%). Model null crew −1.1% (−4.8 to +2.4): passes.
-Lockstep null crew (fixed beforehand) +3.4% (−2.6 to +10.8): fails the 2% limit, as explained above.
+Method checks: log placebo (company from the next explore day at the same clock time) same aisle +0.6% (−0.3 to +1.3),
+within 3 bays +1.7% (+0.7 to +2.6), entering −1.4%; all below their limits. Same-day placebo (± 45 min): same aisle 0.0%,
+within 3 bays +1.8%. Model null crew (16 pickers in two crews): same aisle −0.6% (−3.4 to +2.4), within 2 bays +0.3%;
+entering +2.2% (−5.4 to +11.5), just above the 2% limit. Lockstep null crew (fixed beforehand) +3.4% (−2.0 to +11.3):
+fails the 2% limit, as explained above.
 
 Q4, description only: in the log, lines per picker in a clock hour were 28 with fewer than 10 at work, 41 with 10–19,
 27 with 20–29, 44 with 30–39, 40 with 40–49, 38 with 50–59: no pattern, as expected when the crew follows the work.
+
+## 4. The held-out days, opened once
+
+`scripts/modelcheck/holdout.py` at commit `64c426b`; 85 of the 86 held-out days have steps (1,015,148). Output:
+`model-check-holdout.json`; verdicts printed by `scripts/modelcheck/verdict.py` by the rules above, model crew 8:
+
+| Quantity | Log (holdout days) | Model (crew 8) | | Verdict |
+|---|---|---|---|---|
+| Q1 walking, s per metre | 0.223–0.558 (A) / 0.446–1.115 (B) | 1.109 | A: weak agreement; B: agreement | weak agreement |
+| Q1b next aisle / near step | 1.2 | 2.354 | model/log 1.96 | weak agreement |
+| Q2a p10/p50 | 0.419 | 0.534 | model/log 1.27 | weak agreement |
+| Q2a p90/p50 | 3.323 | 3.207 | model/log 0.97 | agreement |
+| Q2b between people | 1.349 | 1.312 | model/log 0.97 | agreement |
+| Q2c between trips | 1.531 | 1.403 | model/log 0.92 | agreement |
+| Q3 same aisle | +3.8% (+3.1% to +4.2%); +2.1 s | +10.8% (+6.8% to +14.6%); +7.0 s | same-day placebo +0.5% | disagreement |
+| Q3 within a few bays | +9.2% (+8.5% to +9.5%); +5.8 s | +11.9% (+6.8% to +18.0%); +7.9 s | same-day placebo +2.2% | weak agreement |
+| Q3b entering an occupied aisle | -0.9% (-2.5% to +0.2%); -0.6 s | +57.6% (+41.7% to +69.9%); +50.5 s |  | disagreement |
+| Q3c sharing an aisle, against chance | 51.8% / 48.1% = 1.08 | 10.2% / 30.3% = 0.34 | model/log 0.31 | disagreement |
+
+| Method check | E | limit | passes |
+|---|---:|---:|---|
+| log placebo, next day (same aisle) | +0.2% | +2.0% | yes |
+| model null crew (same aisle) | -0.6% | +2.0% | yes |
+| log placebo, next day (near) | +1.1% | +3.1% | yes |
+| model null crew (near) | +0.3% | +3.1% | yes |
+| log placebo, next day (entering) | -0.2% | +2.0% | yes |
+| model null crew (entering) | +2.2% | +2.0% | no |
+
+Every log number on the held-out days lies within a few tenths of a percentage point of the explore days, so nothing
+here hangs on the split. "Within a few bays" misses agreement by a hair (|11.9% − 9.2%| = 2.8 points against a limit
+of 2.7). The one failed check, the null crew on entering an occupied aisle (+2.2% against a limit of 2%, interval −5%
+to +11%), is a check on the model side; the model's effect there is +58%, so the verdict does not depend on it.
+
+Also on the held-out days: one other picker in the aisle +2.4%, two or more +6.4%; other orders only +3.8% (same share,
+so company is almost never a colleague on the same order); all steps (fixed beforehand) +3.6%. Lines per picker in a
+clock hour (description only): 36 with fewer than 10 at work, 40 with 10–19, 30 with 20–29, 43 with 30–39, 41 with
+40–49, 39 with 50–59.
+
+## What the numbers say
+
+- **One person's pace is right in shape.** The long tail of a step (p90/p50 3.2 against 3.3), the spread between people
+  (1.31 against 1.35) and between trips (1.40 against 1.53) agree. This tail was fitted to other real logs
+  (`docs/sim/calibration.md`), so this is a test of whether that fit carries to a third warehouse; it does. The model's
+  shortest steps are a little long (p10/p50 0.53 against 0.42).
+- **Walking** costs 1.1 s per metre in the model. In the log it is 0.22–0.56 s/m if one bay number is one bay along, and
+  0.45–1.1 s/m if odd and even bays face each other; the log cannot say which, and bay widths are unknown. In both
+  readings walking is a small part of a real pick: a step 6–10 bays long takes 34 s, a step of 1–2 bays 30 s.
+- **Crowding is real but small in this warehouse, and the model makes it large.** Half of all real steps begin with
+  somebody else in the aisle, at a cost of about 2 s (4%); within a few bays about 6 s (9%); two or more others 6%. In the
+  model one picker in ten has company, and it costs 7 s (11%).
+- **The aisle mouth is where they part.** In the model a picker who reaches an aisle with somebody working in it waits:
+  +50 s on that step, of which the engine records 43 s as waiting for that picker. In the log nothing happens: −0.6 s.
+  That rule also explains why the model's pickers share aisles a third as often as chance, against 1.08 in the log.
+
+## Limits
+
+- **Two different warehouses.** The log is case and piece picking to trucks (median 12 units a line, 57% whole cases),
+  about 80 pickers over some 55 aisles; the model is a footwear warehouse with 1.47 m aisles where two trolleys cannot
+  pass, at most 8 pickers. The aisle width, the plan, and whether people walked or rode a pallet truck are not in the
+  log. **The disagreement on crowding may be the warehouses differing, not the model being wrong for its own
+  warehouse.** It is wrong for this one.
+- Company is seen only through picks: somebody walking through an aisle without picking, or standing at its mouth, is
+  not seen. That hides some company on both sides alike; in the model the same proxy still finds the cost the engine
+  records, so the method can see a cost when there is one.
+- DT_START is read as the start of a pick from the quantity test; the log does not say so. The N area (17% of picks)
+  is left out because its code does not read clearly.
+- Densities differ: the log's share of steps with company is 52%, the model's at most 10%. Effects are compared per
+  step with company, which is fair only if the cost of one meeting does not depend on how often meetings happen.
+- Model runs: 4 hours, the dataset's orders released as fast as pickers take them; 18 runs for crew 8, 6 for the others.
+  The model's intervals are wide (for crew 8 same aisle +7% to +15%).
+- **Changed after the comparison was fixed** (all before the held-out days, all written above with the original
+  version still shown): the model's stamp, crowding on within-aisle steps, the null crew, then a second addendum
+  (entering, against chance, same-day placebo, one verdict crew, two bay readings, seconds).
+
+## Proposals
+
+Not done here: `src/` and `lab/` are unchanged, and nothing was fitted to this log.
+
+1. **Aisle width as an input, with passing when there is room.** Today the narrow-aisle rule (wait at the mouth while
+   somebody works inside; no passing) is built in. Let the warehouse form take the aisle width, and above the width of
+   two trolleys (about 2.4 m with the model's 1.20 × 0.66 m trolley and people) let pickers enter, work beside and pass
+   each other, as the opt-in two-lane aisle (`moveRule`) already does for one aisle. Expected effect on a wide-aisle
+   warehouse: the cost of entering an occupied aisle from about 50 s towards 0, sharing against chance from 0.34
+   towards 1, and a smaller loss from one more picker. The narrow-aisle answers stay as they are.
+2. **Until then, say it beside every People and Why answer** (product rule 2): "aisles are 1.47 m and two trolleys
+   cannot pass; in a warehouse with wider aisles crowding costs less (one public log: 4% per meeting, nothing at the
+   aisle mouth)".
+3. **`observed` and `export_log` should use the physical stamp.** `World.picks()` gives WMS confirmations, 14% of which
+   are held back and sent in bursts (up to 15 min late, several in the same second). A real log of pick starts or
+   scans has no such bursts, so the comparison is unfair; with it the model's crowding effect came out −36% instead of
+   +11%. Give `picks()` the time the box went into the tote, or let the user say which stamp the log holds.
+4. **Handling grows with quantity** (median step 29 s for up to 12 units, 48 s for 61–200, 76 s above 200): the known gap
+   "one unit is one pick line" (product page). A line could cost a fixed time plus a time per case or unit; this log
+   could give the per-unit slope, as a measured input rather than a fit to make the check agree.
+5. **No change proposed** for walking speed or the time between picks: they agree in shape, and the log cannot fix
+   distances in metres.
+
+## Files
+
+| File | What |
+|---|---|
+| `scripts/modelcheck/wslog.py` | reads `picks.csv.zip` in place, decodes the location code, splits the days |
+| `scripts/modelcheck/explore_codes.py` | step 1: the code, DT_START, cases, shared orders, bay parity (explore days, ~20 s) |
+| `scripts/modelcheck/sim_picks.js` | one model shift as pick records, with the engine's own waits (~5–20 s) |
+| `scripts/modelcheck/measure.py` | Q1 to Q4 on explore days and model runs (~3 min) |
+| `scripts/modelcheck/holdout.py` | the held-out days, once (~5 min) |
+| `scripts/modelcheck/verdict.py` | verdicts from the two JSON files, no pick data |
+| `docs/data/model-check-explore.json`, `model-check-holdout.json` | aggregates only |
+
+To repeat: run `sim_picks.js` for crews 2, 4, 6 (seeds 101–106), 8 (101–118) and the null crews (crew 1, seeds 201–208
+with `--from` 0, 375, …, 2625 and 209–216 with 187, 562, …, 2812) into one folder, then `measure.py <log folder>
+<that folder> --json …`.
