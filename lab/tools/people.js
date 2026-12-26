@@ -75,7 +75,7 @@ const PEOPLE = {
     start: { type: "string", pattern: "^\\d{1,2}:\\d{2}$", description: "When pickers start (HH:MM); earlier orders wait for them. Without times in the file, it only labels the clock" },
     day: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "Which day of a file with several (the busiest)" },
     minPickers: { type: "integer", minimum: 1, maximum: 8, description: "Fewest pickers to consider (1)" }, maxPickers: { type: "integer", minimum: 1, maximum: 8, description: "Most pickers to consider (8, the model's limit)" },
-    packers: { type: "integer", minimum: 1, maximum: 7, description: "Packers on shift (4)" }, seeds: { ...SEEDS, description: "Tries with different luck (1, 2, 3)" },
+    packers: { type: "integer", minimum: 1, maximum: 8, description: "Packers on shift (4)" }, seeds: { ...SEEDS, description: "Tries with different luck (1, 2, 3)" },
     skuMapping: TRIAL_SCHEMA.properties.orders.properties.skuMapping, columns: TRIAL_SCHEMA.properties.orders.properties.columns,
     linesPerWave: TRIAL_SCHEMA.properties.orders.properties.linesPerWave, waveWindowMin: TRIAL_SCHEMA.properties.orders.properties.waveWindowMin,
     lang: { enum: ["en"], description: "Language of the answer" } } },

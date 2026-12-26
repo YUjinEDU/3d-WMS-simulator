@@ -6,6 +6,41 @@ anywhere.
 
 Not a programmer? Give an AI agent a sentence from the recipes: [English](recipes/en.md) · [한국어](recipes/ko.md).
 
+## How many pickers do I need?
+
+```bash
+node lab/cli.js people my_orders.csv                         # nothing else needed
+node lab/cli.js people my_orders.csv --deadline 11:30        # the smallest crew that has every order packed by 11:30
+node lab/cli.js people my_orders.csv --start 08:00 --packers 3 --maxPickers 6 --seeds 1,2,3,4,5
+```
+
+It answers in one or two sentences, then a table (pickers, last pick, last order packed, range over tries, time saved by
+the last picker added, share of time waiting in aisles), what limits the finish, runs that went wrong, and what was assumed:
+
+```
+3 pickers are enough: the last order is packed at 09:56 (09:53 to 10:01 over 3 tries). A fourth picker would save 1 min, which is little (under 5 min).
+
+The finish is set by the orders themselves: the last ones arrive at 09:40 and are packed about 16 min later. Even 8 pickers finish no earlier, because by then every earlier order is already being picked.
+```
+
+- **Finished** means the last order is packed: a picked order still waiting at packing is not done for the customer.
+- **With a deadline** it names the smallest crew that meets it on every try. **Without one**, the crew after which one
+  more picker saves little: under 5 min, or under 5 % of the time from the first order to the finish if that is more.
+- **What limits the finish**, each found from the simulation: the last orders' arrival (the largest crew had nothing
+  else waiting when they came in, and finishes no earlier); packing (one more packer is tried, and saves more than one
+  more picker); the aisles (waiting rises with one more picker); too little work to share; or the model's 8 pickers.
+- Times in the file are used as clock times; an order can be picked from its time on. Without times, all orders are
+  there at the start. Orders placed before `--start` wait for it. A file with several days: the busiest day, or `--day`.
+- SKUs that are not in this warehouse stand in for its SKUs of the same popularity (`by-demand`), and the answer says so.
+- **The warehouse is not yours yet**: it is the footwear layout of the public dataset. Compare crew sizes; do not read
+  the times as a promise. At most 8 pickers and 8 packers.
+- It does not simulate every crew: one try per crew finds the way, all tries settle the answer and its neighbours.
+  `--json` (or JSON input) gives the whole answer, with `decision` and the trial ids; `history` and `explain` open them.
+
+From Python: `Lab().people("my_orders.csv", deadline="11:30")["text"]`. From MCP: the tool `people` with `{"file": ...}`.
+Try it on made-up files: `lab/samples/people/` (a web shop over two days, a large morning peak, single-line orders
+without times, few long orders; made by `samples/make_people.js`).
+
 ## Start
 
 Tested with Node 26 and Python 3.14. No install step. Run from the repository folder.
@@ -24,6 +59,7 @@ JSON text. Files named inside a JSON file are looked up beside that file.
 
 | Question | Tool |
 |---|---|
+| How many pickers do I need, and when are we done? | `people` |
 | Is my order file readable, and how will it be understood? | `check_orders` |
 | What happens with these settings, and compared with others? | `run`, `history`, `report`, `replay` |
 | Why did pickers wait, who held up whom, was the work even? | `explain` |
@@ -162,9 +198,9 @@ shared computer.
 
 ## Files
 
-`cli.js` entry point · `mcp.js` MCP server · `tools/` the tools · `lib/spec.js` turns a question into a frozen job ·
+`cli.js` entry point · `mcp.js` MCP server · `tools/` the tools · `lib/crew.js` and `lib/crewWords.js` the people answer (pure; words in one place) · `lib/spec.js` turns a question into a frozen job ·
 `lib/engine.js` the only file that runs the simulator · `lib/store.js` what is kept · `python/` · `samples/` ·
 `benchmarks/` · `test/`
 
-Tests, about a minute: `node lab/test/test_lab.js`. A new tool is one object in `tools/`; the command line, Python and MCP
-pick it up from there.
+Tests, about a minute: `node lab/test/test_lab.js`. A new tool is one object in `tools/`, listed in `lib/tools.js`; the command line, Python and MCP
+pick it up from there. A tool with `fromFile` takes a plain file on the command line and prints its `text`.
