@@ -1,0 +1,568 @@
+[
+ {
+  "header": [
+   "Name",
+   "Email",
+   "Financial Status",
+   "Paid at",
+   "Fulfillment Status",
+   "Fulfilled at",
+   "Created at",
+   "Lineitem quantity",
+   "Lineitem name",
+   "Lineitem price",
+   "Lineitem sku"
+  ],
+  "answer": {
+   "order": "Name",
+   "sku": "Lineitem sku",
+   "qty": "Lineitem quantity",
+   "time": "Created at"
+  }
+ },
+ {
+  "header": [
+   "order-id",
+   "order-item-id",
+   "purchase-date",
+   "payments-date",
+   "buyer-email",
+   "sku",
+   "product-name",
+   "quantity-purchased",
+   "item-price"
+  ],
+  "answer": {
+   "order": "order-id",
+   "sku": "sku",
+   "qty": "quantity-purchased",
+   "time": "purchase-date"
+  }
+ },
+ {
+  "header": [
+   "Order Number",
+   "Order Date",
+   "Item #",
+   "SKU",
+   "Quantity",
+   "Item Price",
+   "Ship To Name"
+  ],
+  "answer": {
+   "order": "Order Number",
+   "sku": "SKU",
+   "qty": "Quantity",
+   "time": "Order Date"
+  }
+ },
+ {
+  "header": [
+   "Order #",
+   "Purchase Date",
+   "Product SKU",
+   "Qty Ordered",
+   "Qty Shipped",
+   "Row Total"
+  ],
+  "answer": {
+   "order": "Order #",
+   "sku": "Product SKU",
+   "qty": null,
+   "time": "Purchase Date"
+  }
+ },
+ {
+  "header": [
+   "주문번호",
+   "주문일시",
+   "상품코드",
+   "상품명",
+   "수량",
+   "결제금액"
+  ],
+  "answer": {
+   "order": "주문번호",
+   "sku": "상품코드",
+   "qty": "수량",
+   "time": "주문일시"
+  }
+ },
+ {
+  "header": [
+   "PICK_ID",
+   "ORDER_NO",
+   "ITEM_CODE",
+   "PICK_QTY",
+   "PICK_TIME",
+   "PICKER"
+  ],
+  "answer": {
+   "order": "ORDER_NO",
+   "sku": "ITEM_CODE",
+   "qty": "PICK_QTY",
+   "time": "PICK_TIME"
+  }
+ },
+ {
+  "header": [
+   "Auftragsnummer",
+   "Artikelnummer",
+   "Menge",
+   "Auftragsdatum",
+   "Kundenname"
+  ],
+  "answer": {
+   "order": "Auftragsnummer",
+   "sku": "Artikelnummer",
+   "qty": "Menge",
+   "time": "Auftragsdatum"
+  }
+ },
+ {
+  "header": [
+   "Numéro de facture",
+   "Code article",
+   "Quantité",
+   "Date de facture",
+   "Prix unitaire"
+  ],
+  "answer": {
+   "order": "Numéro de facture",
+   "sku": "Code article",
+   "qty": "Quantité",
+   "time": "Date de facture"
+  }
+ },
+ {
+  "header": [
+   "Folio",
+   "Clave de producto",
+   "Cantidad",
+   "Fecha y hora",
+   "Importe"
+  ],
+  "answer": {
+   "order": "Folio",
+   "sku": "Clave de producto",
+   "qty": "Cantidad",
+   "time": "Fecha y hora"
+  }
+ },
+ {
+  "header": [
+   "Pedido",
+   "Produto",
+   "Qtd",
+   "Data do pedido"
+  ],
+  "answer": {
+   "order": "Pedido",
+   "sku": "Produto",
+   "qty": "Qtd",
+   "time": "Data do pedido"
+  }
+ },
+ {
+  "header": [
+   "Documento",
+   "Codice",
+   "Quantità",
+   "Data"
+  ],
+  "answer": {
+   "order": null,
+   "sku": "Codice",
+   "qty": "Quantità",
+   "time": "Data"
+  }
+ },
+ {
+  "header": [
+   "受注番号",
+   "品番",
+   "数量",
+   "受注日"
+  ],
+  "answer": {
+   "order": "受注番号",
+   "sku": "品番",
+   "qty": "数量",
+   "time": "受注日"
+  }
+ },
+ {
+  "header": [
+   "订单编号",
+   "货品编码",
+   "数量",
+   "订单日期",
+   "金额"
+  ],
+  "answer": {
+   "order": "订单编号",
+   "sku": "货品编码",
+   "qty": "数量",
+   "time": "订单日期"
+  }
+ },
+ {
+  "header": [
+   "Fatura No",
+   "Ürün Kodu",
+   "Miktar",
+   "Tarih",
+   "Tutar"
+  ],
+  "answer": {
+   "order": "Fatura No",
+   "sku": "Ürün Kodu",
+   "qty": "Miktar",
+   "time": "Tarih"
+  }
+ },
+ {
+  "header": [
+   "No Pesanan",
+   "Kode Barang",
+   "Jumlah",
+   "Tanggal Pesanan",
+   "Harga"
+  ],
+  "answer": {
+   "order": "No Pesanan",
+   "sku": "Kode Barang",
+   "qty": "Jumlah",
+   "time": "Tanggal Pesanan"
+  }
+ },
+ {
+  "header": [
+   "InvoiceNo",
+   "StockCode",
+   "Description",
+   "Quantity",
+   "InvoiceDate",
+   "UnitPrice",
+   "CustomerID",
+   "Country"
+  ],
+  "answer": {
+   "order": "InvoiceNo",
+   "sku": "StockCode",
+   "qty": "Quantity",
+   "time": "InvoiceDate"
+  }
+ },
+ {
+  "header": [
+   "Invoice",
+   "StockCode",
+   "Description",
+   "Quantity",
+   "InvoiceDate",
+   "Price",
+   "Customer ID",
+   "Country"
+  ],
+  "answer": {
+   "order": "Invoice",
+   "sku": "StockCode",
+   "qty": "Quantity",
+   "time": "InvoiceDate"
+  }
+ },
+ {
+  "header": [
+   "transaction_id",
+   "product_id",
+   "product_name",
+   "quantity",
+   "price",
+   "timestamp",
+   "store_id"
+  ],
+  "answer": {
+   "order": "transaction_id",
+   "sku": "product_id",
+   "qty": "quantity",
+   "time": "timestamp"
+  }
+ },
+ {
+  "header": [
+   "receipt_no",
+   "barcode",
+   "qty",
+   "sold_at",
+   "amount"
+  ],
+  "answer": {
+   "order": "receipt_no",
+   "sku": "barcode",
+   "qty": "qty",
+   "time": "sold_at"
+  }
+ },
+ {
+  "header": [
+   "TransactionID",
+   "Date",
+   "Time",
+   "Item",
+   "Category",
+   "Quantity"
+  ],
+  "answer": {
+   "order": "TransactionID",
+   "sku": "Item",
+   "qty": "Quantity",
+   "time": "Date + Time"
+  },
+  "rows": [
+   [
+    "T1",
+    "2026-03-01",
+    "09:10:00",
+    "Tea",
+    "Drink",
+    "1"
+   ],
+   [
+    "T1",
+    "2026-03-01",
+    "09:10:00",
+    "Cake",
+    "Food",
+    "2"
+   ],
+   [
+    "T2",
+    "2026-03-01",
+    "10:05:00",
+    "Tea",
+    "Drink",
+    "1"
+   ]
+  ]
+ },
+ {
+  "header": [
+   "order",
+   "sku",
+   "qty",
+   "date",
+   "time"
+  ],
+  "answer": {
+   "order": "order",
+   "sku": "sku",
+   "qty": "qty",
+   "time": "date + time"
+  },
+  "rows": [
+   [
+    "1",
+    "A",
+    "1",
+    "2026-03-01",
+    "09:10"
+   ],
+   [
+    "2",
+    "B",
+    "2",
+    "2026-03-01",
+    "10:20"
+   ]
+  ]
+ },
+ {
+  "header": [
+   "order_number",
+   "sku_id",
+   "units",
+   "order_timestamp",
+   "warehouse"
+  ],
+  "answer": {
+   "order": "order_number",
+   "sku": "sku_id",
+   "qty": "units",
+   "time": "order_timestamp"
+  }
+ },
+ {
+  "header": [
+   "OrderID",
+   "LineNo",
+   "ProductID",
+   "OrderQty",
+   "UnitPrice",
+   "OrderDate",
+   "ShipDate"
+  ],
+  "answer": {
+   "order": "OrderID",
+   "sku": "ProductID",
+   "qty": "OrderQty",
+   "time": "OrderDate"
+  }
+ },
+ {
+  "header": [
+   "so_number",
+   "line",
+   "material",
+   "order_qty",
+   "created_on",
+   "plant"
+  ],
+  "answer": {
+   "order": "so_number",
+   "sku": "material",
+   "qty": "order_qty",
+   "time": "created_on"
+  }
+ },
+ {
+  "header": [
+   "id",
+   "customer",
+   "product",
+   "quantity",
+   "created"
+  ],
+  "answer": {
+   "order": null,
+   "sku": "product",
+   "qty": "quantity",
+   "time": "created"
+  }
+ },
+ {
+  "header": [
+   "Order",
+   "Article",
+   "Pieces",
+   "Placed"
+  ],
+  "answer": {
+   "order": "Order",
+   "sku": "Article",
+   "qty": "Pieces",
+   "time": "Placed"
+  }
+ },
+ {
+  "header": [
+   "order_id",
+   "item_sku",
+   "quantity_ordered",
+   "quantity_picked",
+   "picked_at"
+  ],
+  "answer": {
+   "order": "order_id",
+   "sku": "item_sku",
+   "qty": null,
+   "time": "picked_at"
+  }
+ },
+ {
+  "header": [
+   "Ticket",
+   "Part Number",
+   "Count",
+   "Opened"
+  ],
+  "answer": {
+   "order": "Ticket",
+   "sku": "Part Number",
+   "qty": "Count",
+   "time": "Opened"
+  }
+ },
+ {
+  "header": [
+   "basket_id",
+   "ean",
+   "pieces",
+   "ts"
+  ],
+  "answer": {
+   "order": "basket_id",
+   "sku": "ean",
+   "qty": "pieces",
+   "time": "ts"
+  }
+ },
+ {
+  "header": [
+   "Bestell-Nr.",
+   "Art.-Nr.",
+   "Anz.",
+   "Bestelldatum"
+  ],
+  "answer": {
+   "order": "Bestell-Nr.",
+   "sku": "Art.-Nr.",
+   "qty": "Anz.",
+   "time": "Bestelldatum"
+  }
+ },
+ {
+  "header": [
+   "Cmd",
+   "Réf",
+   "Qté",
+   "Date cmd"
+  ],
+  "answer": {
+   "order": "Cmd",
+   "sku": null,
+   "qty": "Qté",
+   "time": "Date cmd"
+  }
+ },
+ {
+  "header": [
+   "location",
+   "aisle",
+   "bay",
+   "level"
+  ],
+  "answer": {
+   "order": null,
+   "sku": null,
+   "qty": null,
+   "time": null
+  }
+ },
+ {
+  "header": [
+   "name",
+   "email",
+   "phone"
+  ],
+  "answer": {
+   "order": null,
+   "sku": null,
+   "qty": null,
+   "time": null
+  }
+ },
+ {
+  "header": [
+   "customer_id",
+   "segment",
+   "country"
+  ],
+  "answer": {
+   "order": null,
+   "sku": null,
+   "qty": null,
+   "time": null
+  }
+ }
+]

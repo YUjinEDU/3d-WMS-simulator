@@ -238,4 +238,4 @@ function engineWaves(waves) {
   const at = (sku) => { if (!index.has(sku)) { index.set(sku, skus.length); skus.push(sku); } return index.get(sku); };
   return { skus, waves: waves.map((w) => [w.id, "", w.orders.flatMap((o) => o.lines.map(at)), w.orders.map((o) => [o.id, o.lines.length])]) };
 }
-module.exports = { readOrders, readTable, engineWaves, looksLikeOrders, columnsIn, DEFAULTS, MAX_LINES, MAX_VISITS, MAX_QTY };
+module.exports = { readOrders, readTable, engineWaves, looksLikeOrders, columnsIn, knownIn, DEFAULTS, MAX_LINES, MAX_VISITS, MAX_QTY };

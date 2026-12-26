@@ -45,7 +45,8 @@ const WHY = {
     const decision = decide(question, seen), w = words(input.lang);
     const assumptions = [w.stock, w.layout, ...q.fileSentences(w, day)];
     const said = render(decision, { origin: day.origin, question, assumptions }, input.lang);
-    const output = { answer: said.answer, causes: said.causes, table: said.table, moment: said.moment, problems: said.problems, assumptions: said.assumptions,
+    said.reading = day.reading;
+    const output = { reading: day.reading, answer: said.answer, causes: said.causes, table: said.table, moment: said.moment, problems: said.problems, assumptions: said.assumptions,
       decision: { ...decision, deadlineMin, originClock: day.origin === null ? null : hhmm(day.origin) }, orders: { ...read.summary, wavesUsed: read.waves.length, columns: read.columns, day: day.day },
       trials: seen.map((t, i) => ({ arm: t.arm, seed: t.seed, id: records[i].key ?? null, status: t.summary.status })) };
     const answer = finish("why", input, output, records, version);

@@ -712,7 +712,7 @@ test("why: the tool runs the crew, then the change, and says what it gave", asyn
   const r = await use("why", { file: csvFile, pickers: 8, packers: 1 });
   assert.deepEqual([r.decision.mode, r.decision.causes[0].change, r.decision.causes[0].effect.helps], ["found", "packers+1", true]);
   assert.deepEqual(r.trials.map((t) => t.arm), ["base", "base", "base", "packers+1", "packers+1", "packers+1"]);
-  assert.match(r.text, /^Waiting at packing\. With one more packer \(2\), \d+ of \d+ late orders are on time/);
+  assert.match(r.text.replace(/^Your file was read as:.*\n\n/, ""), /^Waiting at packing\. With one more packer \(2\), \d+ of \d+ late orders are on time/);
   assert.equal(r.moment.place, "packing");
   inWords(r);
   const again = await use("why", { file: csvFile, pickers: 8, packers: 1 });
@@ -814,7 +814,7 @@ test("dataset day: waves come at their own times, unknown before, and wait for a
 });
 
 // ---------------------------------------------------------------- people: the pure parts on made-up shifts
-const crew = require("../lib/crew"), { render } = require("../lib/crewWords");
+const crew = require("../lib/crew"), { render, words: crewWordsOf } = require("../lib/crewWords");
 // model(pickers, packers, seed) -> { pickedAt, packedAt, waitingAtLastArrival, lastArrival }; the planner asks, the model answers.
 function ask(question, model) {
   const seen = [];
@@ -927,7 +927,7 @@ test("people: runs that went wrong at the largest crew, a single crew, still imp
   assert.equal(packingBound.decision.limit.kind, "packing");
   assert.doesNotMatch(packingBound.words.limit, /narrow aisles/);
   // A row with a quantity is one visit; the unit time is the measured default unless given.
-  const units = (unitSec) => render(crowded.decision, { origin: null, deadline: null, lastArrival: 0, seeds: 3, hi: 8, hours: 8, packers: 4, start: null, clamped: 0, hasQuantity: true, unitSec, linesPerWave: 24, waveWindowMin: 30 }).assumptions.join("\n");
+  const units = (unitSec) => render(crowded.decision, { origin: null, deadline: null, lastArrival: 0, seeds: 3, hi: 8, hours: 8, packers: 4, start: null, clamped: 0, file: [crewWordsOf("en").units(unitSec ?? crewWordsOf("en").visitUnitSec, unitSec !== undefined)] }).assumptions.join("\n");
   assert.match(units(null), /A row is one visit to its shelf.*adds 0.9 s \(measured on a real pick log/);
   assert.match(units(4.3), /adds 4.3 s \(your setting\)/);
   assert.doesNotMatch(units(null), /Every unit counts as one pick/);
@@ -1030,7 +1030,7 @@ test("people: a file without times, a file with several days, a bad file, and th
   const rows = fs.readFileSync(ORDERS, "utf8").trim().split("\n").slice(1).map((l) => l.split(","));
   const untimed = file("untimed.csv", "order,sku\n" + rows.slice(0, 40).map((r) => `${r[0]},${r[1]}`).join("\n") + "\n");
   const a = await people({ file: untimed, ...QUICK });
-  assert.ok(a.text.startsWith(a.answer) && a.table.rows.length >= 1);
+  assert.ok(a.text.includes("\n\n" + a.answer) && a.table.rows.length >= 1);
   inWords(a);
   assert.match(a.assumptions.join("\n"), /no order times: all orders are there at the start/);
   assert.match(a.answer, /after \d/); // no clock to show
@@ -1069,7 +1069,7 @@ test("people: on the engine, one packer for the sample shows as packing, four as
 test("people: the command line takes the file alone and prints the answer", () => {
   const out = spawnSync(process.execPath, [CLI, "people", ORDERS, "--jobs", "2", "--maxPickers", "2", "--seeds", "1,2"], { encoding: "utf8", env: process.env });
   assert.equal(out.status, 0, out.stderr);
-  assert.match(out.stdout, /^\d picker/);
+  assert.match(out.stdout, /^Your file was read as: order number = "order_id", product = "sku", quantity = "qty", time = "released_at"\.\n\n\d picker/);
   assert.match(out.stdout, /\nAssumed:\n- Stock: every product you ordered is on its pick shelf\n?.*\n- The warehouse is not yours/);
   const json = spawnSync(process.execPath, [CLI, "people", ORDERS, "--json", "--jobs", "2", "--maxPickers", "2", "--seeds", "[1,2]"], { encoding: "utf8", env: process.env });
   assert.equal(JSON.parse(json.stdout).decision.mode, "knee");

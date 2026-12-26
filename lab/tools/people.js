@@ -63,6 +63,7 @@ const PEOPLE = {
       const output = { answer: words.answer, limit: words.limit, table: words.table, problems: words.problems, assumptions: words.assumptions,
         decision: { ...decision, deadlineMin: deadline, originClock: day.origin === null ? null : hhmm(day.origin) }, orders: { ...day.read.summary, wavesUsed: day.read.waves.length, columns: day.read.columns, day: day.day },
         trials: seen.map((t, i) => ({ pickers: t.pickers, packers: t.packers, seed: t.seed, id: records[i].key ?? null, status: t.summary.status })) };
+      words.reading = output.reading = day.reading; // the first line of the answer: which column was read as what
       parts.push({ ask, day, decision, words, output });
     }
 
@@ -78,10 +79,10 @@ const PEOPLE = {
       { hi, deadline: input.deadline === undefined ? null : typeof input.deadline === "number" ? `${input.deadline} min` : /^\d+(\.\d+)?$/.test(input.deadline) ? `${input.deadline} min` : input.deadline, withYear }, input.lang);
     const title = (p) => `${p.ask.role === "normal" ? "A normal day" : "Your busiest day"}, ${dayName(p.ask.day, withYear)}`;
     const sections = parts.map((p) => ({ title: title(p), ...(p.words ? { words: p.words } : { said: skippedSentence(p) }) }));
-    const output = { answer: top, parts: parts.map((p) => ({ role: p.ask.role, day: p.ask.day, units: p.ask.units, ...(p.output ?? { skipped: p.why, answer: skippedSentence(p) }) })),
+    const output = { reading: parts[0].day.reading, answer: top, parts: parts.map((p) => ({ role: p.ask.role, day: p.ask.day, units: p.ask.units, ...(p.output ?? { skipped: p.why, answer: skippedSentence(p) }) })),
       orders: parts.at(-1).output?.orders ?? parts[0].output.orders, plan: { reason: q.plan.reason, days: q.split.days.length } };
     const answer = finish("people", input, output, allRecords, version);
-    return { ...answer, text: joinText(top, sections, input.lang) };
+    return { ...answer, text: `${parts[0].day.reading}\n\n${joinText(top, sections, input.lang)}` };
   },
 };
 // One sentence for a file of several days answered on one day only, when the choice was the tool's (the user gave neither day nor which).

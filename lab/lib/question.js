@@ -17,6 +17,7 @@
 const { readOrders, DEFAULTS } = require("./orders");
 const { splitDays } = require("./orderDay");
 const { plan } = require("./crewDays");
+const { readingSentence } = require("./columns");
 
 const CLOCK = /^(\d{1,2}):(\d{2})$/;
 const clockMin = (s) => { const m = CLOCK.exec(s); return m && +m[1] < 24 && +m[2] < 60 ? +m[1] * 60 + +m[2] : null; };
@@ -30,8 +31,12 @@ function readTimes(textIn, warehouse, options) {
     if (mapped.ok) [read, mapping] = [mapped, true];
     else if (read.errors.every((e) => /not in this warehouse/.test(e))) read = mapped;
   }
-  if (!read.ok) throw Error(`this order file cannot be used yet:\n- ${read.errors.join("\n- ")}${read.errorCount > read.errors.length ? `\n- and ${read.errorCount - read.errors.length} more` : ""}\n`
-    + "Fix these rows, or name your columns with columns, e.g. {\"order\": \"Order No\", \"sku\": \"Item\"}; check_orders shows how the file is read.");
+  if (!read.ok) {
+    const e = Error(`this order file cannot be used yet:\n- ${read.errors.join("\n- ")}${read.errorCount > read.errors.length ? `\n- and ${read.errorCount - read.errors.length} more` : ""}\n`
+      + "Fix these rows, or name your columns with columns, e.g. {\"order\": \"Order No\", \"sku\": \"Item\"}; check_orders shows how the file is read.");
+    e.ask = read.ask ?? []; // what is not clear, as data: the columns that could be it and the setting that settles it
+    throw e;
+  }
   return { read, mapping };
 }
 
@@ -67,7 +72,7 @@ function open(source, input, warehouse) {
       const pairsIn = arrivals.reduce((n, w) => n + w.lines, 0), hours = Math.min(24, Math.ceil(lastArrival / 60 + Math.max(8, pairsIn / 150)));
       const used = d.chosen, by = used && used.by === "largest" && used.day === d.busiest ? "busiest" : used?.by;
       return {
-        role: ask?.role ?? null, text: d.text, changed: d.changed, read, mapping, timeColumn, origin, clamped: d.clamped, dateOnly: d.dateOnly, w0, arrivals, lastArrival, hours, warnings,
+        role: ask?.role ?? null, reading: readingSentence({ reading: read.reading, seen: read.seen }), text: d.text, changed: d.changed, read, mapping, timeColumn, origin, clamped: d.clamped, dateOnly: d.dateOnly, w0, arrivals, lastArrival, hours, warnings,
         day: used && { used: used.day, by, all: days.map((x) => ({ day: x.day, lines: x.units })), units: used.units, orders: used.orders },
         notes: d.notes.filter((n) => n !== note && !/^The file has orders on/.test(n)), // the sheet, the days and "stands out" are said elsewhere; what is left is about rows
       };

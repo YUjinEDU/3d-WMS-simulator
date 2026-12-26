@@ -125,7 +125,7 @@ function render(decision, ctx, lang = "en") {
     r.packed && r.tried > 1 ? `${at(r.packed.min)} to ${at(r.packed.max)}` : w.none, r.savedOnAllTries ? w.minutes(Math.max(0, r.savedByLast.mean)) : w.none,
     r.waitPct ? `${Math.round(r.waitPct.mean)} %` : w.none, w.tries(r)]) };
   const short = Math.round(Math.max(0, ...decision.rows.map((r) => r.shortPct?.mean ?? 0)));
-  const assumptions = [w.stock, w.layout, ...ctx.file, w.staff(ctx.packers), // ctx.file: what is said about the file, from question.js fileSentences()
+  const assumptions = [w.stock, w.layout, ...(ctx.file ?? []), w.staff(ctx.packers), // ctx.file: what is said about the file, from question.js fileSentences()
     ...(short >= 1 && decision.mode !== "untrusted" ? [w.shortSeen(short)] : []), w.triesNote(ctx.seeds), w.ruleLittle(w.minutes(decision.rule.little), decision.rule.given !== null), w.stoppedEarly];
   return { answer: answer.join(" "), limit: limit.join(" "), table, assumptions, problems: decision.problems.map((p) => w.problem(w, p)) };
 }
@@ -134,7 +134,7 @@ function render(decision, ctx, lang = "en") {
 function text(r, lang = "en") {
   const w = words(lang), widths = r.table.columns.map((h, i) => Math.max(h.length, ...r.table.rows.map((x) => x[i].length)));
   const line = (cells) => cells.map((c, i) => c.padEnd(widths[i])).join("  ").trimEnd();
-  return [r.answer, ...(r.limit ? ["", r.limit] : []), "", line(r.table.columns), ...r.table.rows.map(line), r.table.note,
+  return [...(r.reading ? [r.reading, ""] : []), r.answer, ...(r.limit ? ["", r.limit] : []), "", line(r.table.columns), ...r.table.rows.map(line), r.table.note,
     ...(r.problems.length ? ["", w.problemsHead, ...r.problems.map((p) => "- " + p)] : []),
     "", w.assumedHead, ...r.assumptions.map((a) => "- " + a), ""].join("\n");
 }

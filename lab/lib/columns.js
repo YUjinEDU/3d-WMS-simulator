@@ -21,20 +21,22 @@
 const W = (s) => s.split(/\s+/).filter(Boolean);
 const LEX = {
   // kinds
-  order: W(`order orders ordr invoice invoices inv receipt receipts transaction transactions txn trx ticket basket purchase po
+  order: W(`so folio folios order orders ordr auftrags bestellungs rechnungs invoice invoices inv receipt receipts transaction transactions txn trx ticket basket purchase po
     bestellung bestell auftrag rechnung beleg commande facture cmd pedido pedidos factura comprobante ordine fattura ordem fatura nota pesanan faktur transaksi bon siparis
     주문 주문서 전표 영수증 注文 受注 発注 伝票 订单 訂單 订购 单号 單號`),
-  product: W(`sku skus product products produkt produkte produit produits producto productos produto produtos prodotto prodotti produk item items article articles artikel articulo articulos artigo
+  product: W(`sku skus product products produkt produkte produit produits producto productos produto produtos prodotto prodotti produk item items article articles artikel articulo articulos artigo art arts
     articolo articoli material materiale part parts partno barcode barcodes ean upc gtin isbn asin stockcode commodity commodities goods ware waren merchandise merch reference referencia riferimento
     model modelo modele modell variant variante designation barang urun 상품 제품 품목 품번 물품 商品 品番 品目 製品 产品 產品 货品 貨品 品名 物料`),
+  ctxt: W(`created placed booked recorded opened issued`), // a name that is the date of the order on its own ("Created", "Opened")
+  doc: W(`doc docs document documents documento documentos documenti dokument dokumente`), // a document number: an order, a delivery note, ...: asked, not read
   strong: W(`sku skus barcode barcodes ean upc gtin isbn asin partno stockcode`), // a name that means a product code on its own
-  qty: W(`qty quantity quantities quantite qte quantidade qtd cantidad cant cantidades quantita menge anzahl stuck stuckzahl stueck pcs pc pieces piece units count nb nbr kuantitas jumlah adet miktar qnt qnty
+  qty: W(`qty quantity quantities quantite qte quantidade qtd cantidad cant cantidades quantita menge anzahl anz stuck stuckzahl stueck pcs pc pieces piece units count nb nbr kuantitas jumlah adet miktar qnt qnty
     수량 개수 구매수 数量 數量 数目 数 个数 個数 点数`),
   unit: W(`unit`), // a quantity only when nothing says otherwise (unit price, unit of measure)
   when: W(`date dates datetime timestamp time times hour hora heure uhrzeit zeit datum fecha fechas data tanggal tgl tarih waktu jam saat zaman at dt ts stamp
     일자 일시 날짜 시각 시간 일 日付 日時 日期 时间 時間 時刻 日`),
   ctx: W(`created placed booked recorded opened issued order ordered purchase sale transaction invoice award awarded start started`), // the date of the order itself
-  second: W(`ship shipped shipping delivery delivered deliver dispatch dispatched due expiry expire expiration birth born update updated modified cancel cancelled canceled return returned refund
+  second: W(`ship shipped shipping delivery delivered deliver dispatch dispatched due expiry expire expiration birth born update updated modified cancel cancelled canceled fulfilled fulfillment fulfilment return returned refund
     close closed arrival arrive receive received pickup paid pay payment versand lieferung livraison envio entrega consegna spedizione teslimat pengiriman 배송 출고 配送 発送 发货 交货 end ended finish finished build built load loaded etl extract extracted snapshot refresh refreshed import imported sync synced`),
   wave: W(`wave 웨이브`),
   size: W(`size taille talla tamanho taglia grosse beden ukuran 사이즈 サイズ 尺码 尺寸`),
@@ -47,7 +49,7 @@ const LEX = {
   attr: W(`category categories cat categorie categoria kategorie kategori type typ tipo tip group gruppe groupe grupo class family status state statut estado channel canal source country pays pais land city ville ciudad
     stadt region zip postal address adresse customer client cliente kunde kundin user buyer shopper member store shop warehouse location supplier vendor brand marke marca color colour farbe weight volume length width
     height comment note remark remarks method language lang phone email mail gender age stock 분류 카테고리 유형 상태 고객 国家 会员 客户 类别 分类 カテゴリ 種別 状態 顧客`),
-  filler: W(`de del of the la le du di da do des und and 의 の 的 y e`),
+  filler: W(`on de del of the la le du di da do des und and 의 の 的 y e`),
 };
 const TAGS = Object.keys(LEX);
 const JOIN = [["stock", "code", "stockcode"], ["part", "no", "partno"], ["part", "number", "partno"], ["part", "num", "partno"]]; // two words that mean one
@@ -102,6 +104,8 @@ function tagsOf(header) {
   return t;
 }
 
+const CODE_WORDS = new Set(W(`code cod codigo codice kode kodu 코드 コード 编码 代码 key`)), NUMBER_WORDS = new Set(W(`no nr num number numero nummer nomor 번호 番号 编号 号码 号`));
+const ID_ONLY = new Set([...CODE_WORDS, ...NUMBER_WORDS, "id", "ids"]);
 // ---- what a name says about each field, 0 to 1 (0: the name rules it out)
 function nameScores(t) {
   const none = t.money || t.moneyw || t.attr;
@@ -113,6 +117,13 @@ function nameScores(t) {
   else if (t.unit && !t.money && !t.attr && !t.product && !t.order && !t.id && t.words.length <= 2) s.qty = 0.55;
   if (t.product && !none && !t.qty && !t.when && !t.size) s.sku = t.strong ? 0.98 : t.id ? 0.88 : t.name ? 0.58 : 0.75;
   if (!s.sku && t.name && !t.id && !t.money && !t.moneyw && !t.attr && !t.order && !t.when && !t.qty && !t.size) s.sku = 0.4; // a name or a description: a candidate to ask about, never read on its own
+  if (!s.time && t.ctxt && !t.when && !t.second && !none && !t.qty && !t.product && !t.order) s.time = 0.6;
+  if (!s.order && t.doc && !none && !t.when && !t.qty && !t.product) s.order = 0.45; // a candidate to ask about
+  const idOnly = t.words.length > 0 && t.words.every((w) => ID_ONLY.has(w)); // "id", "Code", "No.": no kind named; a candidate to ask about, never read on its own
+  if (idOnly && !none) {
+    if (!s.sku && (t.words.some((w) => CODE_WORDS.has(w)) || t.words.includes("id") || t.words.includes("ids"))) s.sku = 0.4;
+    if (!s.order && (t.words.some((w) => NUMBER_WORDS.has(w)) || t.words.includes("id") || t.words.includes("ids"))) s.order = 0.4;
+  }
   if (t.size && !t.money && !t.qty && !t.when) s.size = 0.9;
   if (t.wave && !t.money && !t.when) s.wave = 0.9;
   if (t.order && t.id === 0 && t.name === 0 && s.order > 0 && !idish) s.order = 0.7;

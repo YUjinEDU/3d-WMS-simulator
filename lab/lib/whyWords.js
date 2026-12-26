@@ -149,7 +149,7 @@ function groupRows(table) {
 function text(r, lang = "en") {
   const w = words(lang), widths = r.table.columns.map((h, i) => Math.max(h.length, ...r.table.rows.map((x) => x[i].length)));
   const line = (cells) => cells.map((c, i) => c.padEnd(widths[i])).join("  ").trimEnd();
-  return [r.answer, ...(r.causes ? ["", r.causes] : []), ...(r.table.rows.length ? ["", line(r.table.columns), ...r.table.rows.map(line), r.table.note] : []),
+  return [...(r.reading ? [r.reading, ""] : []), r.answer, ...(r.causes ? ["", r.causes] : []), ...(r.table.rows.length ? ["", line(r.table.columns), ...r.table.rows.map(line), r.table.note] : []),
     ...(r.problems.length ? ["", w.problemsHead, ...r.problems.map((p) => "- " + p)] : []),
     "", w.assumedHead, ...r.assumptions.map((a) => "- " + a), ""].join("\n");
 }
