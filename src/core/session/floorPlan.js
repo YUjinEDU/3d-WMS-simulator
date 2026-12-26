@@ -38,7 +38,9 @@ function zoneNames(sim) {
     letters.get(id).add(l.zone);
   }
   const fixed = {LC:t("zone.west"), CC:t("zone.centre"), RC:t("zone.east"), OPEN:t("zone.open")};
-  return id => fixed[id] || (letters.has(id) ? t("zone.aisle", { letters: [...letters.get(id)].sort().join("·"), side: id[0] === "L" ? t("zone.side.west") : t("zone.side.east") }) : t("zone.aisle.plain", { id }));
+  const name = id => fixed[id] || (letters.has(id) ? t("zone.aisle", { letters: [...letters.get(id)].sort().join("·"), side: id[0] === "L" ? t("zone.side.west") : t("zone.side.east") }) : t("zone.aisle.plain", { id }));
+  name.letters = id => letters.has(id) ? [...letters.get(id)].sort().join("·") : null; // the rack letters alone, in any language
+  return name;
 }
 
 module.exports = {planView, spread, zoneNames};
