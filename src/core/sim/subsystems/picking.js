@@ -223,15 +223,16 @@ class PickingMethods {
       last = i;
     }
     if (visits.length < 2 || visits[0].aisleId !== lockedAisleId || new Set(visits.map((v) => v.aisleId)).size < visits.length) return false;
+    const free = (v) => {
+      const a = T.aisles.get(v.aisleId);
+      return !(T.closed && T.closed.has(v.aisleId)) && !(a && (a.forklift || a.forkliftWaiters.size || a.pickers.size || a.pickerQueue.length));
+    };
+    if (!free(visits[1])) return false; // rerouteVisits finds nothing then
     // The way back starts at I/O; what follows it (the way to the table) stays as it is.
     const io = W.findIndex((w, i) => i > last && Math.abs(w.x - this.io.x) < 0.01 && Math.abs(w.z - this.io.z) < 0.01);
     if (io < 0) return false;
     let planned = 0, at = { x: curX, z: p.z };
     for (const w of W.slice(p.step, io + 1)) { planned += Math.hypot(w.x - at.x, w.z - at.z); at = w; }
-    const free = (v) => {
-      const a = T.aisles.get(v.aisleId);
-      return !(T.closed && T.closed.has(v.aisleId)) && !(a && (a.forklift || a.forkliftWaiters.size || a.pickers.size || a.pickerQueue.length));
-    };
     const way = rerouteVisits(visits, { x: curX, z: p.z }, { lcX: T.lcX, ccX: T.ccX, rcX: T.rcX }, this.io.z, planned, DETOUR_M, free);
     if (!way) return false;
     const first = Math.min(...way.stops), stops = way.stops.map((k) => p.orderedStops[k]), tasks = p.stopTaskMap && way.stops.map((k) => p.stopTaskMap.get(k));

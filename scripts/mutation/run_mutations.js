@@ -369,7 +369,8 @@ function runAsync(dir, name) {
     const t0 = Date.now();
     const script = KILL_WITH || name;
     const args = KILL_WITH ? (KILL_ARGS || suiteArgs[KILL_WITH] || []) : (suiteArgs[name] || []);
-    const c = spawn(process.execPath, ["scripts/" + script + ".js", ...args], { cwd: dir, stdio: ["ignore", "ignore", "pipe"] });
+    const c = spawn(process.execPath, ["scripts/" + script + ".js", ...args], { cwd: dir, stdio: ["ignore", "ignore", "pipe"],
+      env: { ...process.env, FAIL_FAST: "1" } }); // a killed mutant is known at the first failure
     let stderr = "", timedOut = false;
     c.stderr.on("data", (d) => { stderr += d; });
     const timer = setTimeout(() => { timedOut = true; c.kill(); }, suiteTimeout[script] || RUN_TIMEOUT_MS);
@@ -430,10 +431,14 @@ function verdict(name, id, r) {
         fs.writeFileSync(path.join(dir,"scripts/"+name+".js"),execFileSync("git",["show",base+":scripts/"+name+".js"],{cwd:root}));
       dirs.push(dir);
     }
+    // Slow suites first, so that none is left alone at the end; the results print in suite order.
+    const slow = ["test_liveness","test_observation_leak","test_congestion","test_rng_isolation","research/fork_oracle","test_dispatch_policy"];
+    const rank = (j) => { const i = slow.indexOf(j.name); return i < 0 ? slow.length : i; };
+    const queue = [...jobs].sort((a,b) => rank(a) - rank(b));
     let next = 0;
     await Promise.all(dirs.map(async (dir) => {
-      while (next < jobs.length && !failed) {
-        const job = jobs[next++];
+      while (next < queue.length && !failed) {
+        const job = queue[next++];
         if (!job.row) { job.result = await runAsync(dir, job.name); continue; }
         const [file,from,to,first] = job.row;
         const p=targetPath(dir,file);

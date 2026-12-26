@@ -168,16 +168,24 @@ if (process.argv[2] === "--worker") {
   const results = [];
   const t0 = Date.now();
   let next = 0;
+  // Long runs first, so that none is left alone at the end. FAIL_FAST (the mutation runner): the runs of the quick form
+  // that need one rule each are the last of the plan and go first, and the first failure ends it.
+  const FAIL_FAST = Boolean(process.env.FAIL_FAST);
+  const queue = FAIL_FAST ? [...cfgs].reverse() : [...cfgs].sort((a, b) => b.hours - a.hours);
   const done = new Promise((resolve) => {
     let live = 0;
     for (let j = 0; j < jobs; j++) {
       const child = fork(__filename, ["--worker"]);
       live++;
       const feed = () => {
-        if (next < cfgs.length) child.send(cfgs[next++]);
+        if (next < queue.length) child.send(queue[next++]);
         else { child.kill(); if (--live === 0) resolve(); }
       };
-      child.on("message", (r) => { results.push(r); feed(); });
+      child.on("message", (r) => {
+        results.push(r);
+        if (FAIL_FAST && r.failures.length && cfgs.length < 100) { console.error("Error: " + r.failures[0]); process.exitCode = 1; next = queue.length; }
+        feed();
+      });
       child.on("exit", (code) => { if (code && code !== 0 && code !== null) { console.error(`worker exited ${code}`); process.exitCode = 1; } });
       feed();
     }

@@ -5,7 +5,7 @@
 //   node scripts/test_golden.js [--check]        compare every run with scripts/golden/<run>.json (default)
 //   node scripts/test_golden.js --record         write the goldens (only on code whose behaviour is the reference)
 //   node scripts/test_golden.js --only=a,b       a subset of the runs (by name)
-//   [--jobs=N]                                   child processes at a time (default and maximum 5)
+//   [--jobs=N]                                   child processes at a time (default and maximum 10)
 //
 // Each run is a fixed headless simulation. At 30, 90 and 240 sim minutes it stores the full getKpis() JSON and the
 // strict whole-state digest (scripts/research/sim_clone.js stateDigest with the memo caches, per top-level field),
@@ -24,7 +24,7 @@ const { fork } = require("node:child_process");
 
 const GOLDEN_DIR = path.join(__dirname, "golden");
 const POINTS_MIN = [30, 90, 240];
-const MAX_JOBS = 5;
+const MAX_JOBS = 10;
 
 const RUNS = [
   { name: "random_4p_s1", strategy: "RANDOM", pickers: 4, seed: 1 },

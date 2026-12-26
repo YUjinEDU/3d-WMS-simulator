@@ -183,10 +183,10 @@ function polylineLength(pts) {
 // the shortest is more than `extra` metres longer than going on as planned (`planned`).
 function rerouteVisits(visits, from, { lcX, ccX, rcX }, ioZ, planned, extra, free) {
   const go = (a, b) => (Math.abs(a.x - b.x) < 0.01 ? Math.abs(a.z - b.z) : Math.abs(a.z - ioZ) + Math.abs(a.x - b.x) + Math.abs(b.z - ioZ));
-  const inside = (v, i, o) => {
-    const xs = v.stops.map((s) => s.x);
-    return i === o ? 2 * Math.max(...xs.map((x) => Math.abs(x - i))) : Math.abs(i - o);
-  };
+  // In and out on one side: as far as its furthest stop. Asked for many times, so worked out once per visit.
+  const depth = (v, i) => { let far = -Infinity; for (const s of v.stops) far = Math.max(far, Math.abs(s.x - i)); return 2 * far; };
+  const deep = new Map(visits.map((v) => [v, { cc: depth(v, ccX), out: depth(v, v.side === "L" ? lcX : rcX) }]));
+  const inside = (v, i, o) => (i === o ? (i === ccX ? deep.get(v).cc : deep.get(v).out) : Math.abs(i - o));
   let best = null;
   for (let k = 1; k <= Math.min(3, visits.length - 1); k++) {
     if (!free(visits[1])) break; // the order of the others stays: the first of them comes first

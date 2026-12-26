@@ -30,11 +30,13 @@ step() {
 
 export NODE_OPTIONS=--openssl-legacy-provider
 step "webpack build" sh -c "npx webpack > '$OUT/build.log' 2>&1 && grep -q 'compiled' '$OUT/build.log' && ! grep -q 'ERROR' '$OUT/build.log'"
-# The headless checks are independent processes: single-process checks run VERIFY_JOBS at a time (default 5) and their
+# The headless checks are independent processes: single-process checks run VERIFY_JOBS at a time (default: a process per
+# physical core, at most 10; half the threads stand for the cores) and their
 # output is printed in the order below once all have finished. Checks that fork their own workers (liveness sweep,
 # collision gate, dispatch policy, mutation runner) run after them one at a time with VERIFY_JOBS workers, so no more
 # than VERIFY_JOBS sim processes run at once. The build above and the browser steps stay serial.
-JOBS="${VERIFY_JOBS:-5}"
+CORES=$(( $(nproc 2>/dev/null || echo 10) / 2 ))
+JOBS="${VERIFY_JOBS:-$(( CORES > 10 ? 10 : CORES < 2 ? 2 : CORES ))}"
 nsteps=0
 declare -a stepname
 pstep() {
@@ -58,6 +60,11 @@ collect() {
 if [ "$FULL" = 1 ]; then Q=""; else Q="--quick"; fi
 POOL_T0=$SECONDS
 # Longest first, so the pool's tail is short.
+if [ "$FULL" = 1 ]; then
+  pstep "fork oracle (6): the order in which candidates are evaluated does not change their values" node scripts/test_fork_oracle.js --part=6
+  pstep "fork oracle (5): a warmed process, a fresh one and one without the optimising tiers agree" node scripts/test_fork_oracle.js --part=5
+fi
+pstep "unit conservation ledger${Q:+ (quick: 3 runs)} (findings in $OUT/unit_conservation.log)" sh -c "node scripts/test_unit_conservation.js $Q > '$OUT/unit_conservation.log' 2>&1 || { tail -40 '$OUT/unit_conservation.log'; exit 1; }"
 pstep "packing flow \"line\": take-away line, build area, dock workers, trucks over the yard" node scripts/test_packing_line.js
 pstep "observation leak test${Q:+ (quick)}: L1 and L2 invariant to every forbidden field" node scripts/test_observation_leak.js $Q
 pstep "congestion test" node scripts/test_congestion.js
@@ -72,11 +79,7 @@ pstep "ways of trucks over the yard: every door, in and out, nothing touched" no
 pstep "rng streams unit test" node scripts/test_rng_streams.js
 pstep "rng event-keyed draws (same picker and task, same draw)" node scripts/test_rng_event_keys.js
 pstep "sim clone: clone at 30 min leaves the original untouched; original and clone both reach a straight 60 min run (state digest)" node scripts/research/sim_clone.js
-if [ "$FULL" = 1 ]; then
-  pstep "fork oracle (full): replay, reversed order, base and shared inputs unchanged, labels" node scripts/test_fork_oracle.js
-else
-  pstep "fork oracle (quick): state digest, shared inputs, function whitelist, label logger" node scripts/test_fork_oracle.js --quick
-fi
+pstep "fork oracle (1-4): state digest, shared inputs, function whitelist, label logger" node scripts/test_fork_oracle.js --quick
 pstep "inventory tests" node scripts/test_inventory.js $ALL
 pstep "route candidates and propagation" node scripts/test_route_candidates.js
 pstep "waiting-time predictors M1 and M2" node scripts/test_predictors.js
@@ -84,7 +87,6 @@ pstep "study-1 constructed cases: crossing and convoy ranked correctly by every 
 pstep "audit selftest and passivity" sh -c "node scripts/audit_trolley_collisions.js --selftest > /dev/null && node scripts/audit_trolley_collisions.js --verify-passive"
 pstep "picking continues during inbound: no idle picker during inbound, idle < 2% (CLASS-BASED 4P, 8P)" node scripts/test_inbound_concurrent.js
 pstep "calibration wiring test" node scripts/test_calibration.js
-pstep "unit conservation ledger${Q:+ (quick: 3 runs)} (findings in $OUT/unit_conservation.log)" sh -c "node scripts/test_unit_conservation.js $Q > '$OUT/unit_conservation.log' 2>&1 || { tail -40 '$OUT/unit_conservation.log'; exit 1; }"
 if [ "$FULL" = 1 ]; then
   pstep "the flow \"line\": unit conservation, and streams that keep to themselves" sh -c "node scripts/test_unit_conservation.js --strict --quick --flow=line > '$OUT/unit_conservation_line.log' 2>&1 && node scripts/test_rng_isolation.js --flow line --minutes 120 > '$OUT/rng_isolation_line.log' 2>&1 || { tail -40 '$OUT/unit_conservation_line.log'; tail -20 '$OUT/rng_isolation_line.log'; exit 1; }"
 fi

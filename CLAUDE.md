@@ -14,23 +14,23 @@ Webpack 5 on Node ≥ 17 needs `NODE_OPTIONS=--openssl-legacy-provider` (verify.
 npm run build                 # webpack -> dist/ (scopes --openssl-legacy-provider)
 npm start                     # mock-server.js: /api + dist/ on http://localhost:3001
 npm run check                 # fast Windows-safe check: check:types, doc links, clearance, 2 goldens, build
-npm test                      # fast gate: test:golden, then verify (build + headless tests in reduced form, ~110 s)
+npm test                      # fast gate: test:golden, then verify (build + headless tests in reduced form, ~3 min)
 npm run test:session          # session, recording, roleView, disruptions, workRules, findings, packing, shipment, autonomous, pda
 npm run test:gates            # no bash: dispatch policy, collision gate, quick liveness, test:field (CI runs this)
 npm run test:field            # field-mode settings of the browser: two-stop lift and liveness seeds 1-6
 npm run test:lab              # local warehouse research lab CLI/Python/MCP suite
-npm run test:full             # slow pre-merge gate: golden, verify --full --e2e (full forms, mutation runner; ~17 min)
-npm run test:golden           # KPI JSON + canonical state digest byte-identical to scripts/golden/ (11 runs, ~10 s wall)
+npm run test:full             # slow pre-merge gate: golden, verify --full --e2e (full forms, mutation runner; ~20 min)
+npm run test:golden           # KPI JSON + canonical state digest byte-identical to scripts/golden/ (11 runs, ~12 s wall)
 npm run test:e2e              # fast gate + browser checks (Chrome via CHROME_PATH), server on port 3041
-npm run test:liveness         # full movement liveness sweep, 560 runs, 5 jobs (~6 min)
-npm run test:mutation         # mutation runner, every mutant must be killed (~3 min)
+npm run test:liveness         # full movement liveness sweep, 560 runs, 10 jobs (~6 min)
+npm run test:mutation         # mutation runner, every mutant must be killed (~5 min)
 npm run test:docs             # every relative link / docs/ path in the docs resolves
 node scripts/sim_headless.js --hours 4 --pickers 6 --strategy RANDOM --seed 9173 --json   # one headless run
 ```
 
 A single test is one script: `node scripts/test_<name>.js` (e.g. `test_movement.js`, `test_predictors.js`,
-`test_unit_conservation.js --strict`). `VERIFY_JOBS=N` sets verify's parallelism (default 5; never more than N sim
-processes at once). What each test catches and why it is in the fast or the slow gate: `docs/testing.md`.
+`test_unit_conservation.js --strict`). `VERIFY_JOBS=N` sets verify's parallelism (default: physical cores, at most 10; never
+more than N sim processes at once). What each test catches and why it is in the fast or the slow gate: `docs/testing.md`.
 `run_mutations.js --kill-with=<script>` runs mutants against another test. There is no linter.
 
 Research runs: `node scripts/research/run_arm.js --arm F0 --seed 11001 ...` (one record) or `--matrix` (header of the
@@ -101,7 +101,7 @@ keys sorted, an undefined property counts as absent; memo fields must be listed 
 - **Never run or read the test partition** (study seeds 15001 and up, test tapes) before the confirmatory run.
   Development seeds 11001–11039, fit 13001–13024, tune 14001–14010.
 - **A run that deadlocks is a failed run and stays in the analysis** (movementWatch decides).
-- **CPU is shared** (20 threads): at most 5 parallel sim processes per agent; measure speed in CPU time, not wall clock.
+- **CPU is shared** (10 cores, 20 threads): at most 10 parallel sim processes in total, all agents together; measure speed in CPU time, not wall clock.
 - **Modelling follows real warehouses and people**, kept simple: two-way aisles, pickers step aside for forklifts and
   keep working. Do not add realism the study does not need without asking.
 - Sentry WMS REST integration is deferred; simulator correctness wins where the two conflict.

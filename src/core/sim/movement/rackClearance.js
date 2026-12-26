@@ -218,8 +218,11 @@ function obbAABBOverlap(cx, cz, h, hl, hw, box) {
 function bodyRackOverlap(x, z, racks, r = BODY_RADIUS) {
   let maxPen = 0;
   let hit = null;
+  const far = r + 1e-9; // out of reach along one axis, a rounding error aside
   for (let i = 0; i < racks.length; i++) {
-    const pen = circleAABBOverlap(x, z, r, racks[i]);
+    const box = racks[i];
+    if (x < box.x0 - far || x > box.x1 + far || z < box.z0 - far || z > box.z1 + far) continue;
+    const pen = circleAABBOverlap(x, z, r, box);
     if (pen > maxPen) {
       maxPen = pen;
       hit = racks[i];
@@ -231,8 +234,22 @@ function bodyRackOverlap(x, z, racks, r = BODY_RADIUS) {
 function trolleyRackOverlap(tx, tz, th, racks, hl = TROLLEY_HALF_L, hw = TROLLEY_HALF_W) {
   let maxPen = 0;
   let hit = null;
+  // obbAABBPenetration with its axes written out: the same numbers, and most racks end at the first comparison.
+  const ch = Math.cos(th), sh = Math.sin(th);
+  const ex = hl * Math.abs(ch) + hw * Math.abs(sh), ez = hl * Math.abs(sh) + hw * Math.abs(ch);
+  const el = hl * Math.abs(ch * ch + sh * sh) + hw * Math.abs(-sh * ch + ch * sh);
+  const ew = hl * Math.abs(ch * -sh + sh * ch) + hw * Math.abs(-sh * -sh + ch * ch);
   for (let i = 0; i < racks.length; i++) {
-    const pen = obbAABBOverlap(tx, tz, th, hl, hw, racks[i]);
+    const box = racks[i];
+    const bhx = (box.x1 - box.x0) / 2, dx = tx - (box.x0 + box.x1) / 2, px = bhx + ex - Math.abs(dx);
+    if (px <= 0) continue;
+    const bhz = (box.z1 - box.z0) / 2, dz = tz - (box.z0 + box.z1) / 2, pz = bhz + ez - Math.abs(dz);
+    if (pz <= 0) continue;
+    const pl = bhx * Math.abs(ch) + bhz * Math.abs(sh) + el - Math.abs(dx * ch + dz * sh);
+    if (pl <= 0) continue;
+    const pw = bhx * Math.abs(sh) + bhz * Math.abs(ch) + ew - Math.abs(dx * -sh + dz * ch);
+    if (pw <= 0) continue;
+    const pen = Math.min(px, pz, pl, pw);
     if (pen > maxPen) {
       maxPen = pen;
       hit = racks[i];

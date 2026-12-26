@@ -341,12 +341,12 @@ Full module map: [`docs/architecture.md`](docs/architecture.md).
 | `npm run check` | Type check (`scenario.js`), doc links, camera clearance, 2 golden runs, webpack build | ~25 s |
 | `npm run test:session` | Session replay, role views, disruptions, work rules, findings, packing flow, shipment trace, autonomous movement, PDA scan | ~70 s |
 | `npm run test:gates` | Dispatch policy, trolley collision gate, quick liveness sweep, field-mode settings (no bash; runs in CI) | ~50 s |
-| `npm test` | All 11 golden runs (KPIs + state digest byte-identical), build, and headless verification gate | ~110 s |
-| `npm run test:e2e` | Fast gate + Chrome CDP browser checks (`monitor`, `operations`, `roles`, `autonomous`, `scanning`, `shipment`, `handling`) | ~3 min |
-| `npm run test:full` | Slow pre-merge gate: 560-run liveness sweep, 4 h collision gate, mutation suite, browser e2e | ~17 min |
+| `npm test` | All 11 golden runs (KPIs + state digest byte-identical), build, and headless verification gate | ~3 min |
+| `npm run test:e2e` | Fast gate + Chrome CDP browser checks (`monitor`, `operations`, `roles`, `autonomous`, `scanning`, `shipment`, `handling`) | ~6 min |
+| `npm run test:full` | Slow pre-merge gate: 560-run liveness sweep, 4 h collision gate, mutation suite, browser e2e | ~20 min |
 | `npm run test:docs` | Verifies every relative link and `docs/` image path resolves | < 1 s |
 
-`VERIFY_JOBS=N` sets parallelism (default 5). Full test breakdown: [`docs/testing.md`](docs/testing.md).
+`VERIFY_JOBS=N` sets parallelism (default: physical cores, at most 10). Full test breakdown: [`docs/testing.md`](docs/testing.md).
 
 > [!IMPORTANT]
 > A behaviour-preserving change (refactor, optimisation) must keep `npm run test:golden` byte-identical. Re-record goldens (`node scripts/test_golden.js --record`) only for an intended model change, and note why in the commit.

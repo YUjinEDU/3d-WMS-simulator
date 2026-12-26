@@ -93,7 +93,7 @@ for (let i = 0; i < n && !(seconds && Date.now()-t0 > seconds*1000); i++) for (c
   let why;
   try { why = run(rule,seed,+arg("trace",0)); } catch (e) { why = e.message; }
   done++;
-  if (why) { failed++; console.error("FAIL",rule,seed,why); }
+  if (why) { failed++; console.error("FAIL",rule,seed,why); if (process.env.FAIL_FAST) process.exit(1); }
 }
 console.log(`${done} scenes, ${failed} failed, ${((Date.now()-t0)/1000).toFixed(0)} s`);
 process.exitCode = failed ? 1 : 0;

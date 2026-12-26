@@ -114,7 +114,7 @@ node scripts/sim_headless.js --hours 4 --pickers 6 --strategy RANDOM --seed 9173
 - **코드를 고쳤는데 화면이 그대로**: `npm start`는 빌드를 다시 하지 않습니다. `npm run build`를 먼저 하세요.
 - **golden이 다르다고 나옴**: 동작이 바뀐 것입니다. 의도한 변경이 아니라면 실행 순서, 난수를 뽑는 순서, 소수 계산 순서가 바뀌지 않았는지 보세요.
 - **e2e가 Chrome을 못 찾음**: `CHROME_PATH`에 Chrome 실행 파일 경로를 넣으세요.
-- **테스트가 느림**: `VERIFY_JOBS`로 동시에 돌릴 개수를 정합니다(기본 5).
+- **테스트가 느림**: `VERIFY_JOBS`로 동시에 돌릴 개수를 정합니다(기본: 실제 코어 수, 최대 10).
 
 ## 10. 읽는 순서
 

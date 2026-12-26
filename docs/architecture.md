@@ -120,6 +120,13 @@ and skips undefined properties). A new field on one of these objects belongs in 
 later; `delete` is not used on them. The remaining recompilation comes from branches first reached late in a run
 ("insufficient type feedback"), not from object shapes; `node --no-turbofan` is not used.
 
+Since the movement rebuild of 2026-12-26 the same run takes about 5.2 s of process CPU, twice the time before it (2.6 s
+on the same idle PC): picker and trolley are tried as one body at every step. It was 6.4 s until the geometry skipped
+racks that are plainly out of reach (`movement/rackClearance.js`, before the exact test and with the same arithmetic),
+`TrafficGrid` built its cell names only when somebody asks, and `rerouteVisits` computed each visit's depth once. All
+three leave every golden digest as it was, and so do 25 runs of 4 h under the settings the goldens do not cover
+(`line`, `handled`, two-stop lift, both field modes), compared every 30 min with the engine before.
+
 Rules for speed work that must not change results: keep the floating-point operations that feed state in the same
 order, the iteration order over agents and the random draw order; keep caches off the sim graph (a module-level
 `WeakMap` keyed by the owning object, as `InformationLayer.cellId` does), or list them in `sim_clone.js`

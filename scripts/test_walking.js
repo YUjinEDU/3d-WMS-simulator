@@ -546,6 +546,6 @@ let failed = 0;
 for (const [name,scene] of Object.entries(scenes)) {
   if (only && !name.includes(only)) continue;
   for (const rule of scene.length ? RULES : [""]) try { scene(rule); console.log("ok",name,rule && "("+rule+")"); }
-  catch (e) { failed++; console.log("FAIL",name,rule,e.message.slice(0,500)); }
+  catch (e) { failed++; console.log("FAIL",name,rule,e.message.slice(0,500)); if (process.env.FAIL_FAST) process.exit(1); } // the mutation runner needs no more
 }
 process.exitCode = failed ? 1 : 0;

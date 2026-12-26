@@ -69,6 +69,19 @@ function agentPriority(id) {
   return 200;
 }
 
+// A floor point as classify() sees it. Its key is a string few ask for, so it is made when asked.
+class Cell {
+  constructor(kind, aisleId, gx, gz, cz) {
+    this.kind = kind;
+    this.aisleId = aisleId;
+    this.gx = gx;
+    this.gz = gz;
+    this.cx = gx * CELL_SIZE;
+    this.cz = cz;
+  }
+
+  get cellKey() { return this.kind === "aisle" ? `A:${this.aisleId}:${this.gx}` : `${this.kind === "corridor" ? "C" : "O"}:${this.gx}:${this.gz}`; }
+}
 const PASSING = Object.freeze({ kind: "corridor", aisleId: null, cellKey: "", gx: 0, gz: 0, cx: 0, cz: 0 }); // a mouth it walks past
 
 class TrafficGrid {
@@ -225,16 +238,15 @@ class TrafficGrid {
       Math.abs(x - this.ccX) <= CORRIDOR_HALF_W ||
       Math.abs(x - this.rcX) <= CORRIDOR_HALF_W
     ) {
-      return { kind: "corridor", aisleId: null, cellKey: `C:${gx}:${gz}`, gx, gz, cx: gx * CELL_SIZE, cz: gz * CELL_SIZE };
+      return new Cell("corridor", null, gx, gz, gz * CELL_SIZE);
     }
 
     const code = this.aisleCode(x, z);
     if (code >= 0) {
-      const aisleId = this.aisleIdOf(code);
-      return { kind: "aisle", aisleId, cellKey: `A:${aisleId}:${gx}`, gx, gz, cx: gx * CELL_SIZE, cz: this.aisleZs[code >> 1] };
+      return new Cell("aisle", this.aisleIdOf(code), gx, gz, this.aisleZs[code >> 1]);
     }
 
-    return { kind: "open", aisleId: null, cellKey: `O:${gx}:${gz}`, gx, gz, cx: gx * CELL_SIZE, cz: gz * CELL_SIZE };
+    return new Cell("open", null, gx, gz, gz * CELL_SIZE);
   }
 
   // The aisle under (x, z) as a number, without allocating: 2 * index into aisleZs, plus 1 for the right

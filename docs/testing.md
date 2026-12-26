@@ -3,9 +3,11 @@
 Two gates (2026-12-16):
 
 - **Fast gate**, `npm test`: `test_golden.js`, then `scripts/verify.sh` (build and every headless check, each costly one
-  in its reduced form). About 110 s wall at `VERIFY_JOBS=5` (193 s before the split, 90 s before the field-mode step). Run it on every change.
+  in its reduced form). About 3 min wall with 10 jobs (179 s on 2026-12-26; 245 s with 5 jobs before that day's speed
+  work). Run it on every change.
 - **Slow gate**, `npm run test:full`: `test_golden.js`, then `verify.sh --full --e2e`: the full forms of the costly checks,
-  the full fork oracle, the mutation runner and the browser checks. About 17 min wall. Run it before a merge.
+  the full fork oracle, the mutation runner and the browser checks. About 20 min wall with 10 jobs (1149 s on 2026-12-26;
+  about 41 min before that day's speed work). Run it before a merge.
 
 Each costly check's reduced form is the form the mutation runner runs (`suiteArgs` in
 `scripts/mutation/run_mutations.js`), so "every mutant killed" is a statement about the fast gate. The full forms
@@ -44,13 +46,20 @@ never ran, and nothing said so. They are one list now.
 
 Process cap: single-process checks run `VERIFY_JOBS` at a time; checks that fork workers (dispatch policy, collision
 gate, liveness sweep, mutation runner) run afterwards one at a time with `VERIFY_JOBS` workers, so no more than
-`VERIFY_JOBS` sim processes run at once. `test_golden.js` runs at most 5 children; `test_dispatch_policy.js` runs 4
+`VERIFY_JOBS` sim processes run at once. Its default is one process per physical core, at most 10 (it was 5 until
+2026-12-26); `VERIFY_JOBS=5` leaves room for other work. `test_golden.js` runs at most 10 children; `test_dispatch_policy.js` runs 4
 (`--jobs=N` lowers it). The mutation runner gives every forking suite one child (`suiteArgs`), so its own `--jobs`
 bounds the processes.
 
+**Shorter without checking less** (2026-12-26). The longest checks start first, in the pool, in the liveness sweep and in
+the mutation runner, so no single long one is left at the end. The full fork oracle runs as three steps side by side
+(`--quick` for sections 1-4, `--part=5`, `--part=6`). The mutation runner sets `FAIL_FAST=1`: `test_liveness.js`,
+`test_walking.js` and `fuzz_movement.js` then stop at their first failure, since one is enough to kill a mutant. The
+control run of the unchanged engine has no failure to stop at, so it still goes through the whole suite.
+
 ## How "what a test catches" was measured
 
-- **Own mutants.** The mutation runner (`node scripts/mutation/run_mutations.js --jobs=5`): 101 mutants, each a
+- **Own mutants** (measured 2026-12-16). The mutation runner (`node scripts/mutation/run_mutations.js --jobs=5`): 101 mutants, each a
   file + exact string; every one must be killed by its suite, in the fast-gate form. All 95 killed, no target error,
   before (40aa3a1) and after.
 - **Shrunk forms.** `run_mutations.js --suite=<s> --kill-with=<script> --kill-args=...` runs a suite's mutants against
@@ -123,20 +132,21 @@ itself is about 18% cheaper after the object-shape work (`docs/architecture.md`,
 | `test_packing_line.js` | – | 56 wall | – | Flow `line`, every tick with 2, 4, 6 and 8 stations: nobody jumps, spins or touches anything, nobody is stuck, cartons in order and spaced on the line, one truck in the yard, loading only at the door, no carton lost, every order through its door; copies, recording, closed stations, browser rules, `reset()` (`sim/packing-line.md`). `--sweep=A-B`: other days of 4 h, `--field`: with the browser's rules | After any change to packing, dock work, the yard or forklift traffic near the highway run a sweep: it found every hang that the short runs did not |
 | `test_yard.js` | – | 0.3 wall | – | The way of every kind of truck to every door and back: from and to the road, no steeper turn than its wheels allow, ends at the door, touches no hall, fence, booth or other truck (`sim/yard-and-dock.md`) | In `verify.sh` and `npm run test:session` |
 | `test_shipment_trace.js` | – | 19 / 4 | 7 | Handled flow, every tick: each pair arrives as it was put into the tote, is in one place, the picture shows the counts of the ledger, containers neither overlap nor jump; overflow, cancel, outage, closure, clone (`sim/shipment-trace-ko.md`). `--sweep=N`: N other days and staffings | In `npm run test:session` and the mutation runner; run the sweep after a change to packing, bays or packer paths |
-| Mutation runner | 236 s wall | 175 s wall (116 mutants) | 171 on 2026-12-26 (737 s wall); 174 with the line flow | – | Slow gate; suites in fast-gate form, one worker each |
+| Mutation runner | 236 s wall | 175 s wall (116 mutants) | 174 on 2026-12-26: 315 s wall with 10 jobs (737 s with 5, without stopping at the first failure) | – | Slow gate; suites in fast-gate form, one worker each |
 | e2e: movement screenshots and browser parity | – | 4 s wall | – | Browser motion matches the sim | Slow gate (`--e2e`) |
 | e2e: rendered trolley poses | – | 5 s wall | – | Rendered trolley vs emulation, no rack overlap (`sim/trolley-collision-audit.md`) | Slow gate |
 | e2e: fw2, zero console errors | – | 114 s wall | – | Browser scene loads and runs without errors | Slow gate |
 | e2e: line flow (`e2e/line.js`) | – | not measured | – | The browser draws cages, pallets and trucks as the engine has them; nobody and no truck hops between two frames; `reset()` with another number of stations | Slow gate |
 | e2e: flow DEPO-1 | – | 15 s wall | – | Dock-to-dock flow in the browser | Slow gate |
 | e2e: asset gallery | – | 28 s wall | – | Asset models load | Slow gate |
-| `test_fork_oracle.js` (full) | 236 s wall | in slow gate | – | Replay reproduces the whole-state digest; reversed order identical | Slow gate |
+| `test_fork_oracle.js` (full) | 236 s wall | in slow gate; 212 s wall as three steps side by side on 2026-12-26 (474 s in one piece on the same engine) | – | Replay reproduces the whole-state digest; reversed order identical | Slow gate |
 | `test_study_provenance.js`, `test_study_analysis.js`, `fork_oracle.js --selftest` | – | 6.7 / 4.0, 7.8 / 7.6, 22 / 17 | 1 each (unique) | Manifest binding, panel bootstrap, replay check | Mutation runner only (slow gate), as before |
 | `scripts/measure_speed.js`, `scripts/trace_putaway.js` | – | deleted | – | – | Dead: nothing runs them, no document names them |
 
 ## Mutation runner per suite
 
-Job time (control plus mutants, seconds summed over jobs) at `--jobs=5`, before (40aa3a1) and after:
+Measured 2026-12-16, not again since; the runner prints today's job times. Job time (control plus mutants, seconds
+summed over jobs) at `--jobs=5`, before (40aa3a1) and after:
 
 | Suite | Before | After | | Suite | Before | After |
 |---|---|---|---|---|---|---|

@@ -19,16 +19,18 @@
 //
 //   node scripts/test_fork_oracle.js            all (about 5 min)
 //   node scripts/test_fork_oracle.js --quick    1-4 only
+//   node scripts/test_fork_oracle.js --part=5   that part only (5 or 6), so that verify.sh runs them beside each other
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const fs = require("node:fs");
 const os = require("node:os");
-const { spawnSync } = require("node:child_process");
+const { spawn } = require("node:child_process");
 const FO = require("./research/fork_oracle");
 const { cloneSim, stateDigest, inputsDigest, sharedFunctionPaths } = require("./research/sim_clone");
 const { FIXED_DT } = require("../src/core/sim");
 
 const quick = process.argv.includes("--quick");
+const part = Number((process.argv.find((a) => a.startsWith("--part=")) || "").slice(7)) || null;
 const ORACLE = path.join(__dirname, "research", "fork_oracle.js");
 const TIERS_OFF = ["--no-maglev", "--no-turbofan"];
 const key = (s) => JSON.stringify([s.J, s.completion, s.othersWait, s.othersMotionWait]);
@@ -47,6 +49,7 @@ if (process.argv.includes("--legacy-child")) {
 }
 
 // ------------------------------------------------------------------------------------------------ 1
+if (!part) {
 const sim = FO.buildF0(1001, "train", 2);
 while (sim.simTime < 1800 - 1e-9) sim.step(FIXED_DT);
 while (sim.pendingBatches.length < 2 && sim.simTime < 7000) sim.step(FIXED_DT); // a queue with two entries to swap
@@ -137,22 +140,31 @@ for (const [name, t] of Object.entries(tampers)) {
     `${rows.features.length} feature rows, ${rows.labels.length} label rows, disjoint; ${matched}/${vkeys.length} planned visits join their entry label  ok`);
 }
 
+}
 if (quick) { console.log("fork oracle tests (quick): PASS"); process.exit(0); }
 
 // ------------------------------------------------------------------------------------------------ 5
-function child(execArgv, job) {
+function run(args) {
+  return new Promise((resolve, reject) => {
+    const c = spawn(process.execPath, args, { stdio: ["ignore", "pipe", "inherit"] });
+    let out = "";
+    c.stdout.on("data", (d) => { out += d; });
+    c.on("error", reject);
+    c.on("close", (status) => (status === 0 ? resolve(out) : reject(Error("child failed: " + args.join(" ")))));
+  });
+}
+async function child(execArgv, job) {
   const out = path.join(os.tmpdir(), `fork_test_${process.pid}_${Math.random().toString(36).slice(2)}.json`);
-  const r = spawnSync(process.execPath, [...execArgv, ORACLE, "--child", JSON.stringify({ ...job, out })], { stdio: "inherit" });
-  assert.equal(r.status, 0, "child failed");
+  await run([...execArgv, ORACLE, "--child", JSON.stringify({ ...job, out })]);
   const res = JSON.parse(fs.readFileSync(out, "utf8")); fs.unlinkSync(out);
   return res;
 }
-{
+async function part5() {
   const warmed = FO.runSeed(1003, { hours: 4, perSeed: 3, reverse: false });
   const s = warmed.samples[warmed.samples.length - 1];
   const only = [{ t: s.t, picker: s.picker }];
-  const fresh = child([], { seed: 1003, tape: "train", perSeed: 3, only, reverse: false }).samples[0];
-  const tiers = child(TIERS_OFF, { seed: 1003, tape: "train", perSeed: 3, only, reverse: false }).samples[0];
+  const [fresh, tiers] = (await Promise.all([[], TIERS_OFF].map((argv) =>
+    child(argv, { seed: 1003, tape: "train", perSeed: 3, only, reverse: false })))).map((r) => r.samples[0]);
   assert.equal(key(fresh), key(s), "fresh process differs from the warmed one");
   assert.equal(key(tiers), key(s), "optimising tiers off differs from the warmed process");
   console.log(`seed 1003 @ ${s.t} ${s.picker}: warmed (3rd fork in process) = fresh process = tiers off (${TIERS_OFF.join(" ")}), J ${s.J.map((x) => x.toFixed(2)).join(" / ")}  ok`);
@@ -202,15 +214,14 @@ function productionOrder(seed, evalFn) {
   }
   return out;
 }
-{
+async function part6() {
   // (a) the legacy evaluator alone in a fresh process (how it was run when it failed); (b) the current evaluator in
   // this process; (c) the current evaluator, tiers off, at every dispatch where the legacy values differ from (b).
   const seed = 1015;
-  const r = spawnSync(process.execPath, [__filename, "--legacy-child", String(seed)], { encoding: "utf8", maxBuffer: 1 << 26 });
-  assert.equal(r.status, 0, "legacy child failed: " + r.stderr);
-  const lines = r.stdout.trim().split(/\r?\n/);
-  const legacy = JSON.parse(lines[lines.length - 1]);
+  const alone = run([__filename, "--legacy-child", String(seed)]); // in its own process, beside (b)
   const cur = productionOrder(seed, (b, d, k) => FO.evalCandidate(b, d, k, { noFingerprint: true }));
+  const lines = (await alone).trim().split(/\r?\n/);
+  const legacy = JSON.parse(lines[lines.length - 1]);
   assert(cur.every((x) => x.orderOk), "current evaluator: order check failed");
   const bad = legacy.filter((x) => !x.orderOk);
   const differ = legacy.filter((x, j) => JSON.stringify(x.fwd) !== JSON.stringify(cur[j].fwd) || JSON.stringify(x.rev) !== JSON.stringify(cur[j].fwd));
@@ -218,7 +229,7 @@ function productionOrder(seed, evalFn) {
     `its values differ from the current evaluator's at ${differ.length}/10` + (differ.length ? ` (${differ.map((x) => `${x.t} ${x.picker}: fwd ${x.fwd.join("/")} rev ${x.rev.join("/")}`).join("; ")})` : "") +
     `; current evaluator in this process: order check passes at 10/10`);
   const check = differ.length ? differ : [legacy[legacy.length - 1]];
-  const tiers = child(TIERS_OFF, { seed, tape: "train", perSeed: 10, only: check.map((d) => ({ t: d.t, picker: d.picker })), reverse: false }).samples;
+  const tiers = (await child(TIERS_OFF, { seed, tape: "train", perSeed: 10, only: check.map((d) => ({ t: d.t, picker: d.picker })), reverse: false })).samples;
   assert.equal(tiers.length, check.length);
   for (const t of tiers) {
     const c = cur.find((x) => Math.abs(x.t - t.t) < 1e-9 && x.picker === t.picker);
@@ -227,4 +238,8 @@ function productionOrder(seed, evalFn) {
   console.log(`current evaluator at those ${check.length} dispatch(es) = a fresh process with the optimising tiers off (J vectors)  ok`);
   if (!differ.length) console.log("NOTE: the legacy failure did not reproduce in this run; the regression is then only the tiers-off equality above");
 }
-console.log("fork oracle tests: PASS");
+(async () => {
+  if (!part || part === 5) await part5();
+  if (!part || part === 6) await part6();
+  console.log("fork oracle tests" + (part ? " (part " + part + ")" : "") + ": PASS");
+})().catch((e) => { console.error(e); process.exit(1); });
