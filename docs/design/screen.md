@@ -176,8 +176,11 @@ What is known:
 - Firefox (SpiderMonkey) uses the system's library for `sin`/`cos`/`tan` unless fingerprinting protection is on (then
   fdlibm). Safari (JavaScriptCore) uses the system's. Neither has been run.
 
-The page therefore says "computed in your browser", never "the same answer everywhere". Running `test_ask_engine`'s
-comparison in Firefox and WebKit (for example Playwright in CI) would settle it; the engine stays as it is.
+The page therefore says "computed in your browser", never "the same answer everywhere". The CI job `engines`
+(`scripts/e2e/engines.js`, Playwright pinned in the job, not a dependency) computes the example and a 30-order file in
+Firefox and WebKit on Linux and compares each with the command line's answer, every trial record and state digest included.
+Where they differ, its report (`engines-report` artifact) says what changes: the recommended crew, each crew's finish
+(mean, earliest, latest), and per trial its finish and last pick in minutes. The sentence on the page waits for that result.
 
 ## Checks
 
