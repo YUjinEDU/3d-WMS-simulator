@@ -26,7 +26,7 @@
 ## 3. 첫날: 설치, 실행, 테스트
 
 필요한 것:
-- Node 17 이상(지금까지 Node 26으로 확인함)
+- Node 20, 22, 24 (CI가 세 가지로 확인함, 개발 PC는 Node 26)
 - bash: 전체 테스트 스크립트 `scripts/verify.sh`가 bash로 돕니다. Windows에서 빠른 검사는 `npm run check`, `npm run test:session`, `npm run test:lab`으로 bash 없이 실행할 수 있습니다.
 - Chrome: 브라우저 테스트(e2e)에만 필요합니다. 기본 경로에 없으면 `CHROME_PATH`로 위치를 알려 주세요.
 

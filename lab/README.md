@@ -51,7 +51,7 @@ without times, few long orders; made by `samples/make_people.js`).
 
 ## Start
 
-Tested with Node 26 and Python 3.14. No install step. Run from the repository folder.
+Tested with Node 20, 22, 24 (CI) and 26, and Python 3.14. No install step. Run from the repository folder, or with `npx <name>` from the npm package (not published yet).
 
 ```bash
 node lab/cli.js                                 # list of tools

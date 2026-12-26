@@ -52,7 +52,7 @@ people orders.csv` from an empty folder answers, and its results are in that fol
 <tarball>`, with the package folder made unwritable (`chmod` on Linux, a deny entry with `icacls` on Windows; the test first checks
 that a write fails) and nothing in it changed afterwards; (4) the server answers for the page, its scripts and styles, every font its
 stylesheet names, and the three data files, and answers 404 for `/package.json`, `/../package.json`, `/lab/cli.js`, `/data/waves.json`;
-(5) the package has no `dependencies`. On the development PC (Windows, Node 26) it passes in 35 s; on the CI runners see the CI.
+(5) the package has no `dependencies`. It passes on the development PC (Windows, Node 26, 35 s) and in CI on `ubuntu-latest` and `windows-latest` (Node 22; run 52001770538, 2.98 MB packed on both).
 Not proven: a browser rendering the page of the package (the browser jobs test `dist/`, the same files except the fonts and the
 data paths), macOS, Node 20 and 24 for the package job (the quick job covers them for the sources), and `npx <name>` from the registry,
 which needs a published package.
