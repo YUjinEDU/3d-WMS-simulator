@@ -306,6 +306,10 @@ test("why: a suspect is tested by its change on the same seeds, the next one whe
   const dm = why.decide(WQ, mixed);
   assert.equal(dm.single, false);
   assert.match(whyWords.render(dm, { origin: 480, question: WQ, assumptions: [] }).causes, /No single cause/);
+  // A try with nothing late has no say in the agreement, and the answer says on how many tries orders are late.
+  const partly = whyTries((seed) => [whyOrder("A", 0, seed === 3 ? 1000 : 4000, { picker: seed === 3 ? 1000 : 4000 })]), dp = why.decide(WQ, partly);
+  assert.deepEqual([dp.single, dp.agree, dp.lateTries], [true, 2, 2]);
+  assert.match(whyWords.render(dp, { origin: 480, question: WQ, assumptions: [] }).causes, /late on only 2 of 3 tries.*Waiting for a free picker is the largest share .* on 2 of 2 tries/);
   assert.throws(() => why.nextTrials({ ...WQ, seeds: [1] }, []), /at least 3 seeds/);
 });
 

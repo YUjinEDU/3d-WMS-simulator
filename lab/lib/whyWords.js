@@ -11,6 +11,7 @@ const EN = {
   cause: {
     pickers: "Waiting for a free picker",
     packing: "Waiting at packing",
+    gather: "Waiting for the trip to be filled",
     trips: "Long trips",
     aisles: "Waiting in the aisles",
     work: "The order's own picking",
@@ -20,7 +21,8 @@ const EN = {
   },
   // How a stage group reads in the table.
   stage: {
-    pickers: "waiting for a free picker", packing: "waiting at the packing bench and being packed", trips: "trip put together, walking, other orders' stops on the trip",
+    pickers: "waiting for a free picker", packing: "waiting at the packing bench and being packed", gather: "waiting for the trip to be filled (the rest of its orders)",
+    trips: "walking, and other orders' stops on the same trip",
     aisles: "standing, waiting for others in the aisles", work: "picking its own lines, trip start and unloading", records: "waiting for the WMS to take the pick confirmations",
     held: "held as an exception (a line short with its pair at packing, or a carton refused)", rest: "not recorded by the engine",
   },
@@ -40,7 +42,7 @@ const EN = {
   // headline
   onTime: (w, last, room, deadline, n) => `No order is late: on all ${w.tries(n)} the last one is packed ${last}, ${room} before your deadline of ${deadline}.`,
   arriveLate: (w, lost, deadline) => `${w.orders(lost)} arrive${lost === 1 ? "s" : ""} only after your deadline of ${deadline}, so nothing can put ${lost === 1 ? "it" : "them"} on time. Every other order is packed in time.`,
-  found: (w, cause, change, rescued, late, n) => `${cause}. With ${change}, ${rescued} of ${late} late orders are on time (${w.tries(n)} with the same luck).`,
+  found: (w, cause, change, rescued, late, n, newly) => `${cause}. With ${change}, ${rescued} of ${late} late orders are on time (${w.tries(n)} with the same luck)${late - rescued + newly ? `; ${late - rescued + newly} still late` : ""}.`,
   notFound: (w, cause) => `The late orders spend most of their time on: ${cause.toLowerCase()}. No change that was tried puts enough of them on time.`,
   untested: (w, cause, why) => `The late orders spend most of their time on: ${cause.toLowerCase()}. It was not tried: ${why}.`,
   nothing: () => "No try gave a usable result; see the runs that went wrong below.",
@@ -53,7 +55,8 @@ const EN = {
   triedNot: (w, change, rescued, late, newly) => `With ${change} only ${rescued} of ${late} late orders are on time${newly ? ` and ${newly} others become late` : ""}, so that is not it.`,
   nextOne: (w, cause, why) => `The next largest share is ${cause.toLowerCase()}; ${why}.`,
   againstControl: "The routes are compared with the same fixed routes without that rule, since the rule also fixes each route at the start.",
-  agree: (w, k, n) => `On ${k} of ${w.tries(n)} this is the largest share of the late orders' time.`,
+  agree: (w, cause, k, n) => `${cause} is the largest share of the late orders' time on ${k} of ${w.tries(n)} with late orders.`,
+  fewTries: (w, k, n) => `Orders are late on only ${k} of ${w.tries(n)}; on the others everything is in time.`,
   disagree: (w, k, n, list) => `No single cause: the tries disagree on the largest share (${list}); only ${k} of ${n} agree.`,
   failedTries: (w, n) => `${w.tries(n)} of the change did not finish usefully and ${n === 1 ? "is" : "are"} left out.`,
 
@@ -95,13 +98,16 @@ function render(decision, ctx, lang = "en") {
   } else {
     const changeText = (c) => w.change[c.change](q);
     const tested = decision.causes.filter((c) => c.effect), found = tested.find((c) => c.effect.helps);
-    if (found) answer.push(w.found(w, w.cause[found.cause], changeText(found), found.effect.rescued, found.effect.late, found.effect.seeds));
+    if (found) answer.push(w.found(w, w.cause[found.cause], changeText(found), found.effect.rescued, found.effect.late, found.effect.seeds, found.effect.newly));
     else if (tested.length) answer.push(w.notFound(w, w.cause[decision.main]));
     else answer.push(w.untested(w, w.cause[decision.main], w.untestable[decision.causes.find((c) => c.cause === decision.main)?.untestable ?? "nothing"]));
     if (decision.kind === "deadline") answer.push(w.lateCount(w, decision.late, decision.tries.reduce((x, t) => x + t.orders, 0), n, deadline));
     else answer.push(w.tenth(w, dur(Math.min(...decision.tries.map((t) => t.rule.leadSec)))));
     if (decision.lost) answer.push(w.lost(w, decision.lost));
     if (decision.held) answer.push(w.held(w, decision.held));
+    if (decision.lateTries < n) causes.push(w.fewTries(w, decision.lateTries, n));
+    if (decision.single) causes.push(w.agree(w, w.cause[decision.suspects[0].cause], decision.agree, decision.of));
+    else causes.push(w.disagree(w, decision.agree, decision.of, decision.tops.map((t) => w.cause[t].toLowerCase()).join("; ")));
     // One sentence per cause, two at most.
     for (const c of decision.causes) {
       if (c.effect) {
@@ -111,8 +117,6 @@ function render(decision, ctx, lang = "en") {
         if (c.effect.failed) causes.push(w.failedTries(w, c.effect.failed));
       } else if (c.untestable && c !== decision.causes[0]) causes.push(w.nextOne(w, w.cause[c.cause], w.untestable[c.untestable]));
     }
-    if (decision.single) causes.push(w.agree(w, decision.agree, decision.of));
-    else causes.push(w.disagree(w, decision.agree, decision.of, decision.tops.map((t) => (t ? w.cause[t].toLowerCase() : "none")).join("; ")));
     const s = decision.stretch;
     if (s) {
       moment = { seed: s.seed, tick: s.tick, fromSec: s.fromSec, toSec: s.toSec, place: s.place.kind === "aisle" || s.place.kind === "corridor" ? s.place.id : s.place.kind, orders: s.orders };

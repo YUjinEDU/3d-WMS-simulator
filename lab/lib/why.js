@@ -10,7 +10,8 @@
 const CAUSES = Object.freeze([
   { key: "pickers", stages: ["picker"], test: "pickers" },
   { key: "packing", stages: ["bench", "packing"], test: "packers" },
-  { key: "trips", stages: ["gather", "walk", "others"], test: "trips" },
+  { key: "gather", stages: ["gather"], test: "trips" },
+  { key: "trips", stages: ["walk", "others"], test: "trips" },
   { key: "aisles", stages: ["blocked"], test: "spread" },
   { key: "work", stages: ["handle"], test: null },
   { key: "records", stages: ["records"], test: null },
@@ -89,11 +90,11 @@ function suspects(question, seen) {
     tries++;
     for (const [k, v] of Object.entries(l.causes)) total[k] += v;
     const top = Object.entries(l.causes).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1])[0];
-    tops.push(top ? top[0] : null);
+    if (top) tops.push(top[0]); // a try with nothing late to fix has no say
   }
   const order = CAUSES.map((c) => c.key).filter((k) => total[k] > 0).sort((a, b) => total[b] - total[a]);
   const agree = order.length ? tops.filter((t) => t === order[0]).length : 0;
-  return { order, total, tries, agree, tops };
+  return { order, total, tries, agree, tops, lateTries: tops.length };
 }
 
 /** Paired over seeds: late orders of the reference that are on time with the change, and orders that became late. */
@@ -128,6 +129,7 @@ function plan(question, seen) {
   for (const key of sus.order) {
     if (steps.filter((s) => s.change.arm).length >= 2) break;
     const c = CAUSES.find((x) => x.key === key), change = changeFor(question, c.test);
+    if (change.arm && steps.some((s) => s.change.arm === change.arm)) continue; // the same change, already tried for a larger share
     steps.push({ cause: key, change });
     if (!change.arm) continue;
     const todo = [...(change.control ? missing(question, seen, change.control.arm, change.control.patch) : []), ...missing(question, seen, change.arm, change.patch)];
@@ -213,11 +215,12 @@ function decide(question, seen) {
   let stretch = null;
   for (const p of per) {
     const s = stretchOf(base.get(p.seed), p.rule, where);
+    if (!s) continue;
     const better = !stretch || s.orderSec > stretch.orderSec || (s.orderSec === stretch.orderSec && stretch.place.kind === "elsewhere" && s.place.kind !== "elsewhere");
-    if (s && better) stretch = { ...s, seed: p.seed, cause: where };
+    if (better) stretch = { ...s, seed: p.seed, cause: where };
   }
-  const single = sus.agree * 2 > sus.tries;
-  return { ...common, mode: helped ? "found" : steps.some((s) => s.effect) ? "not-found" : "untested", single, agree: sus.agree, of: sus.tries, tops: sus.tops,
+  const single = sus.agree * 2 > sus.lateTries;
+  return { ...common, mode: helped ? "found" : steps.some((s) => s.effect) ? "not-found" : "untested", single, agree: sus.agree, of: sus.lateTries, tops: sus.tops, lateTries: sus.lateTries,
     suspects: sus.order.map((k) => ({ cause: k, secPerLate: sus.total[k] / fixable })), causes: steps.map((s) => ({ cause: s.cause, change: s.change.arm ?? null, untestable: s.change.untestable ?? null, effect: s.effect ?? null })),
     main, stretch, table };
 }
