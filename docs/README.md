@@ -61,6 +61,7 @@ Every document in `docs/` is indexed below by role and topic. Paths are relative
 | [`architecture.md`](architecture.md) | 전체 모듈 지도, 엔진(`src/core/sim`)과 렌더러(`src/core/footwear`) 경계 |
 | [`testing.md`](testing.md) | 빠른 게이트·느린 게이트·브라우저 E2E·변이 테스트 구성 및 소요 시간 |
 | [`roadmap.md`](roadmap.md) | 전체 마일스톤(Steps 1–8), 현재 수준, 남은 기반 과제 및 미결 결정사항 |
+| [`design/layout-study.md`](design/layout-study.md) | Layout study (read-only): every built-in layout assumption, the root cause of the 2–4 east bay fault, more than 8 pickers, wide and narrow aisles, options and a recommended order of work, the warehouse form |
 | [`development-ko.md`](development-ko.md) | Phase 0~9 개발 완료 기록, 검증 근거 및 남은 한계 |
 | [`plan-ko.md`](plan-ko.md) | Phase 10~32(자율 이동 · 로컬 연구 도구 · PDA · 양팔 IK) 설계 및 인수 기준 |
 
