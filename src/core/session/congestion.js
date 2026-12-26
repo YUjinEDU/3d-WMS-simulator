@@ -1,10 +1,16 @@
 // @ts-check
 "use strict";
+const {t, stored, getLang} = require("../words");
 // Where workers waited, by aisle and corridor, over a chosen window. Sums the per-minute record of runLog.js.
 const LEVELS = Object.freeze([1, 3, 6, 15]); // minutes waited per hour observed: fixed, so two runs or windows compare
 const level = perHour => LEVELS.filter(n=>perHour >= n).length;
 
-const names = {P:"피커", FL:"지게차", DS:"도크 지게차", PK:"포장 작업자"};
+// A cause is kept in the run log with the name of the kind of worker in it. That name is stored in Korean whatever language the page is in (the
+// way it always was), so a saved record and the state digest do not change; shownName() gives it back in the language of the page.
+const kinds = {P:"kind.picker", FL:"kind.forklift", DS:"kind.dockTruck", PK:"kind.packer"};
+const names = Object.fromEntries(Object.entries(kinds).map(([code, key]) => [code, stored(key)]));
+const shownByName = new Map(Object.entries(kinds).map(([code, key]) => [names[code], key]));
+const shownName = name => shownByName.has(name) ? (getLang() === "en" ? t(shownByName.get(name)).toLowerCase() : t(shownByName.get(name))) : name; // in the middle of a sentence
 // The same cause with a different worker in it is one cause.
 const cause = reason => reason.replace(/\b(P|FL|DS|PK)\d*\b/g, (_,k)=>names[k]);
 
@@ -38,4 +44,4 @@ function longest(log, zone, from, n = 3) {
   const open = [...log.current.values()].filter(w=>w.id[0] === "P" && w.seconds >= 30);
   return [...log.long,...open].filter(w=>w.start >= from && main(w) === zone).sort((a,b)=>b.seconds-a.seconds).slice(0,n);
 }
-module.exports = {congestion, longest, cause, level, LEVELS};
+module.exports = {congestion, longest, cause, shownName, level, LEVELS};

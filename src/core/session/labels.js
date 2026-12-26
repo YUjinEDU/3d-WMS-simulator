@@ -1,6 +1,7 @@
 // @ts-check
 "use strict";
 const {t, num} = require("../words");
+const {shownName} = require("./congestion");
 // Labels, in the page's language, for recorded values, shared by the browser views and the Node-tested projections.
 const status = {OPEN:t("state.order.open"), PICKED:t("state.picked"), PACKED:t("state.order.packed"), SHIPPED:t("state.order.shipped"),
   PENDING:t("state.task.open"), SHORT:t("state.task.short"), SKIPPED:t("state.task.skipped"), CANCELLED:t("state.task.cancelled"), WAITING_STOCK:t("state.task.waitstock")};
@@ -22,7 +23,7 @@ const waiting = {
   "turning in aisle":t("wait.turning"), "finding a way round":t("wait.round"), "aisle closed":t("wait.closed"), "out of service":t("wait.broken"), "packing queue":t("wait.packq"), waiting:t("wait.plain"),
   "backing off (wait cycle)":t("wait.backoff"), "yielding (backoff)":t("wait.backing"), "acknowledging yield":t("wait.ack")
 };
-const who = key => (_, a) => t(key, { who: a });
+const who = key => (_, a) => t(key, { who: shownName(a) });
 function waitLabel(reason) {
   const lane = /^two-lane aisle: (\w+) \((.+)\)$/.exec(reason);
   if (lane) return moveWhy[lane[1]]+(/^[PF]/.test(lane[2]) ? " ("+lane[2]+")" : "");

@@ -1,5 +1,6 @@
 // @ts-check
 "use strict";
+const {t} = require("../words");
 const {normalize, live, settings, range} = require("./scenario");
 const {FIXED_DT} = require("../sim/WarehouseSim");
 const {normalizeDisruption} = require("../sim/subsystems/disruptions");
@@ -21,22 +22,22 @@ function action(type, value, tick) {
     case "step": case "continuous": case "release": case "background": case "foreground": return {type};
     case "disrupt": {
       const spec = normalizeDisruption(value);
-      range("장애 시작 tick",spec.start,tick,7*86400/FIXED_DT);
+      range(t("rec.range.start"),spec.start,tick,7*86400/FIXED_DT);
       return {type,value:spec};
     }
     case "restore":
-      if (!/^X[1-9]\d{0,4}$/.test(value)) throw Error("장애 번호 오류");
+      if (!/^X[1-9]\d{0,4}$/.test(value)) throw Error(t("rec.err.disruptionId"));
       return {type,value};
-    default: throw Error("지원하지 않는 조작 " + type);
+    default: throw Error(t("rec.err.command", { type }));
   }
 }
 function normalizePatch(patch) {
   const result = settings(patch);
-  if (Object.hasOwn(result,"packFlow")) throw Error("포장 방식은 실행 중에 바꿀 수 없습니다.");
-  if (Object.hasOwn(result,"moveRule")) throw Error("이동 방식은 실행 중에 바꿀 수 없습니다.");
-  if (Object.hasOwn(result,"scanRule")) throw Error("스캔 방식은 실행 중에 바꿀 수 없습니다.");
-  if (Object.hasOwn(result,"stockRule")) throw Error("재고 방식은 실행 중에 바꿀 수 없습니다.");
-  if (Object.hasOwn(result,"liftRule")) throw Error("지게차 보충 방식은 실행 중에 바꿀 수 없습니다.");
+  if (Object.hasOwn(result,"packFlow")) throw Error(t("rec.err.packFlow"));
+  if (Object.hasOwn(result,"moveRule")) throw Error(t("rec.err.moveRule"));
+  if (Object.hasOwn(result,"scanRule")) throw Error(t("rec.err.scanRule"));
+  if (Object.hasOwn(result,"stockRule")) throw Error(t("rec.err.stockRule"));
+  if (Object.hasOwn(result,"liftRule")) throw Error(t("rec.err.liftRule"));
   delete result.phantomInitialRate;
   return result;
 }
@@ -51,7 +52,7 @@ function apply(sim, a) {
     case "disrupt": sim.scheduleDisruption(a.value); break;
     case "restore": sim.endDisruption(a.value); break;
     case "background": case "foreground": break;
-    default: throw Error("알 수 없는 작업");
+    default: throw Error(t("rec.err.job"));
   }
 }
 function checkpoint(sim) {
@@ -99,18 +100,18 @@ class Recording {
   }
 }
 function validate(file, version) {
-  if (file?.format !== FORMAT) throw Error("지원하지 않는 실행 파일 형식입니다.");
+  if (file?.format !== FORMAT) throw Error(t("rec.err.format"));
   if (!version.model || !version.data || file.model !== version.model || file.data !== version.data)
-    throw Error("코드 또는 데이터 버전이 달라 재현할 수 없습니다.");
+    throw Error(t("rec.err.version"));
   const initial = normalize(file.initial);
   const endTick = range("endTick",file.endTick,0,7*86400/FIXED_DT);
-  if (!Array.isArray(file.commands) || file.commands.length > 50000) throw Error("조작 이력 오류");
+  if (!Array.isArray(file.commands) || file.commands.length > 50000) throw Error(t("rec.err.commands"));
   let last = 0;
   const commands = file.commands.map(a => {
     last = range("tick",a.tick,last,endTick);
     return {tick:last, ...action(a.type,a.value,last)};
   });
-  if (file.result?.tick !== endTick) throw Error("결과 시점이 없습니다.");
+  if (file.result?.tick !== endTick) throw Error(t("rec.err.result"));
   return {...file, initial, endTick, commands};
 }
 // Same-tick actions keep insertion order. The controller starts from a fresh engine.
@@ -123,7 +124,7 @@ function withReleaseMode(sim,background,fn) {
 
 function playTo(sim, file, tick = file.endTick, onTick) {
   range("tick",tick,0,file.endTick);
-  if (sim.tickCount !== 0) throw Error("초기 상태에서만 재현할 수 있습니다.");
+  if (sim.tickCount !== 0) throw Error(t("rec.err.initial"));
   let cursor = 0, background = false;
   for (;;) {
     while (file.commands[cursor]?.tick === sim.tickCount) {
