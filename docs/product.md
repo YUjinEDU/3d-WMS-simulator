@@ -70,7 +70,7 @@ that is the reason to use it. The 3D view is there to make an answer believable,
   (`stockRule: enough`, no reach truck). Real stock figures cannot be given yet. More than 2 % empty shelves: no answer.
 - Real files, no options given: 5 of 6 are read, 2 of 6 give a crew size ([table](data/public-datasets.md)). The other
   public days are 8 to 44 times a day of the original warehouse, more than 8 pickers can do; one file is refused with the
-  reason. A file of a whole month still has to be cut to a day by hand when it is above 50,000 units.
+  reason. A file of a whole month or year is cut to a day by `lab/lib/orderDay.js` (both whole UCI workbooks: 305 and 604 days); only `people` does not use it yet, so it still needs a day cut by hand there when the file is above 50,000 units.
 - **Meeting others costs too much** ([model check](data/model-check.md)). Against 2 million real picks of another
   warehouse, one person's pace agrees, but a colleague in the same aisle costs 7 s a pick here against 2 s there, and
   entering an aisle where somebody works costs about 50 s here and nothing there. The aisles here are 1.47 m and nobody can
@@ -116,7 +116,7 @@ finer human animation.
 
 | Stream | Result | State |
 |---|---|---|
-| Orders | Shop exports are read unedited; problems are explained | csv, tsv, xlsx, returns, date styles and eight shop formats read; `lab/lib/orderDay.js` takes a day out of a file of months or years; the people command uses it next; quantity per line being built |
+| Orders | Shop exports are read unedited; problems are explained | csv, tsv, xlsx, returns, date styles and eight shop formats read; `lab/lib/orderDay.js` takes a day out of a file of months or years; the `people` command does not use it yet; quantity per line being built |
 | Data | Public order data for the example, for checking the model and for stress | 251 datasets in [one table](data/public-datasets.md); example that may be shipped: UCI Online Retail II (CC BY 4.0); the open sources go on |
 | Layout | Any rectangular warehouse, more than 8 pickers | the critical path; steps 0 and 1 done (the floor is one object), next the single-block pilot with totes |
 | Model check | Public comparison with a real pick log | done once, published with its disagreements |

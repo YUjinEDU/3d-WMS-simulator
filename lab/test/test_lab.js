@@ -331,10 +331,29 @@ test("orderDay: before the start moved to the start, clock times only, no dates,
   for (let i = 0; i < 51; i++) huge += `big${i},A,1000,2027-03-02 ${String(8 + (i % 8)).padStart(2, "0")}:00\n`;
   huge += "s1,A,5,2027-03-01 09:00\ns2,A,7,2027-03-03 09:00\ns3,A,3,2027-03-03 10:00\n";
   const tooBig = splitDays(huge);
-  assert.match(tooBig.errors[0], /2027-03-02 has 51000 units \(every unit counts as one pick\); this tool takes up to 50000 units in a day\. Days that fit: 2027-03-03 \(10\), 2027-03-01 \(5\); ask for one of them with day, or for the normal day, 2027-03-03\./);
+  assert.match(tooBig.errors[0], /2027-03-02 has 51000 units \(every unit counts as one pick\); this tool takes up to 50000 units in a day\. Days that fit: 2027-03-03 \(10\), 2027-03-01 \(5\); ask for one of them with day\./);
   const largest = splitDays(huge, { which: "largest" });
   assert.deepEqual([largest.ok, largest.chosen.day, largest.chosen.by], [true, "2027-03-03", "largest"]);
   assert.match(largest.notes[0], /Your busiest day, 2027-03-02, has 51000 units, more than the 50000 this tool takes in a day; this is the busiest day that fits, 2027-03-03: 10 units in 2 orders\./);
+  // Few days: no normal day and no "stands out" (a file of 2 to 4 days has no middle); the notes say so, with singular words for 1.
+  const two = splitDays("order,sku,qty,time\n1,A,1,2027-03-01 09:00\n2,A,1,2027-03-02 09:00\n3,A,1,2027-03-02 10:00\n");
+  assert.deepEqual([two.normal, two.shares, two.notes.length, two.chosen.day], [null, null, 1, "2027-03-02"]);
+  assert.equal(two.notes[0], "The file has orders on 2 days (2027-03-01 to 2027-03-02). This is your busiest day, 2027-03-02: 2 units in 2 orders. 2 days are too few to say what a normal day is (it takes at least 5), so only the busiest day is answered.");
+  assert.equal(splitDays("order,sku,qty,time\n1,A,1,2027-03-01 09:00\n2,A,1,2027-03-02 09:00\n", { day: "2027-03-01" }).notes[0], "The file has orders on 2 days (2027-03-01 to 2027-03-02). This is the day you gave, 2027-03-01: 1 unit in 1 order; your busiest day is 2027-03-01 with 1 unit. 2 days are too few to say what a normal day is (it takes at least 5), so only the busiest day is answered.");
+  const noNormal = splitDays("order,sku,qty,time\n1,A,1,2027-03-01 09:00\n2,A,1,2027-03-02 09:00\n", { which: "normal" });
+  assert.deepEqual([noNormal.ok, /too few to say what a normal day is \(it takes at least 5\)/.test(noNormal.errors[0])], [false, true]);
+  const four = splitDays(["order,sku,qty,time", ...[1, 2, 3, 4].flatMap((d) => Array.from({ length: d === 4 ? 9 : 1 }, (_, i) => `${d}-${i},A,1,2027-03-0${d} 09:00`))].join("\n") + "\n");
+  assert.deepEqual([four.normal, four.notes.length], [null, 1]); // 9 against 1 is nine times, and still no "stands out" with 4 days
+  const five = splitDays(["order,sku,qty,time", ...[1, 2, 3, 4, 5].flatMap((d) => Array.from({ length: d === 4 ? 9 : 2 }, (_, i) => `${d}-${i},A,1,2027-03-0${d} 09:00`))].join("\n") + "\n");
+  assert.deepEqual([five.normal, five.notes.length, /stands out: it has 4\.5 times/.test(five.notes[1])], ["2027-03-03", 2, true]);
+  // Orders with a clock time and no date: with one day they are that day's; with several they belong to none, and the note says they are left out, with their units.
+  const mixed = "order,sku,qty,time\n1,A,2,2027-03-01 09:00\n2,A,1,2027-03-02 09:00\n3,A,3,2027-03-02 10:00\n4,A,4,11:30\n4,B,1,11:45\n5,B,6,09:15\n";
+  const m = splitDays(mixed);
+  assert.deepEqual([m.undated, m.chosen.day, m.chosen.units, /^order,sku,qty,time\n2,A,1,.*\n3,A,3,.*\n$/.test(m.text)], [{ orders: 2, units: 11 }, "2027-03-02", 4, true]);
+  assert.equal(m.notes.at(-1), "2 orders (11 units) have a clock time but no date, so they belong to no day; they are left out of 2027-03-02.");
+  const m1 = splitDays("order,sku,qty,time\n1,A,2,2027-03-01 09:00\n4,A,4,11:30\n");
+  assert.equal(m1.notes.at(-1), "1 order (4 units) has a clock time but no date; it is counted with the file's one day.");
+  assert.equal(m1.changed, false);
   // A row above 1000 units in the day chosen is named by its line; elsewhere in the file it does not stop the other days.
   const wholesale = splitDays("order,sku,qty,time\n1,A,5,2027-03-01 09:00\n2,A,2400,2027-03-02 09:00\n3,A,4,2027-03-03 09:00\n", { day: "2027-03-03" });
   assert.deepEqual([wholesale.ok, wholesale.days.map((d) => d.fits)], [true, [true, false, true]]);
