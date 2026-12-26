@@ -203,6 +203,8 @@ shared computer.
   fitted, since other times barely change that pace in this engine. It has been tested by finding known values again in
   *simulated* logs: interruptions were found; search time was not, and the tool said to keep the default.
   It took six 2-hour shifts of 4 pickers; four 1-hour shifts of 3 pickers were too few.
+  `stamp` chooses which time a pick has, in `observed` and `export_log`: `confirm` (default, the WMS confirmation, which
+  can be held back and sent in bursts) or `tote` (the box went into the tote). The output names the stamp it used.
   No real pick log has been used yet.
 - `touchTimeMid` changes no picking time: every pick shelf is below or above waist height.
 - **WMS.** Local lines of JSON, not a network service, and not a connector for a named WMS product.
