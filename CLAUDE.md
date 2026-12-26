@@ -2,6 +2,9 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+**Goal (owner, 2026-12-27): `docs/product.md`.** Drop in an order file and see what happens before hiring people or moving
+shelves. Work that does not serve it waits; study 1 is finished.
+
 A 3D (three.js) simulator of a footwear order-picking warehouse, driven by a public dataset (pick lines, waves, CAD rack
 layout; stock is synthetic), plus a deterministic headless core used for research on congestion-aware routing at
 dispatch. Where the project stands and what comes next: `docs/roadmap.md`. Docs index: `docs/README.md`.

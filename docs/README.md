@@ -6,6 +6,8 @@ Every document in `docs/` is indexed below by role and topic. Paths are relative
 
 ---
 
+> **[Product goal](product.md)** · 제품 목표: 내 주문 파일만 넣으면, 사람을 더 뽑거나 선반을 옮기기 전에 결과를 미리 보여준다.
+
 ## 1. Getting Started · 시작하기
 
 | Document | Audience | Summary |

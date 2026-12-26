@@ -24,7 +24,8 @@ function parse(text) {
   return { header: rows[0].cells, rows: rows.slice(1) };
 }
 
-// Which column holds what: the caller's own mapping first, then well-known names (case, space and _ ignored).
+// Which column holds what: the caller's own mapping first, then well-known names, the earliest in the list winning
+// (case, space, _ and - ignored).
 function pickColumns(header, fields, chosen = {}) {
   const plain = (s) => s.toLowerCase().replace(/[\s_-]/g, "");
   const out = {};
@@ -34,7 +35,7 @@ function pickColumns(header, fields, chosen = {}) {
     if (chosen[field] !== undefined) {
       at = header.indexOf(chosen[field]);
       if (at < 0) throw Error(`columns: "${chosen[field]}" is not in the header (${header.join(", ")})`);
-    } else at = header.findIndex((h) => aliases.some((a) => plain(a) === plain(h)));
+    } else at = aliases.map((a) => header.findIndex((h) => plain(a) === plain(h))).find((i) => i >= 0) ?? -1;
     if (at >= 0) out[field] = at;
   }
   return out;
@@ -50,12 +51,13 @@ function write(header, rows) {
   return [header, ...rows].map((r) => r.map(cell).join(",")).join("\n") + "\n";
 }
 
-// Minutes on a shared clock from "2025-03-04 09:15[:30]", ISO, "09:15" or a plain number of minutes. No time zone is applied.
+// Minutes on a shared clock from "2025-03-04 09:15[:30]", ISO, "09:15" or a plain number of minutes.
+// A time zone ("Z", "+09:00", " +0900", " UTC") is accepted and dropped: the clock counts as written.
 function minutes(text) {
   if (/^-?\d+(\.\d+)?$/.test(text)) return Number(text);
   let m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(text);
   if (m && +m[1] < 24 && +m[2] < 60 && +(m[3] || 0) < 60) return +m[1] * 60 + +m[2] + +(m[3] || 0) / 60;
-  m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?)?$/.exec(text);
+  m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?: ?(?:Z|UTC|[+-]\d{2}:?\d{2}))?)?$/.exec(text);
   if (!m) return NaN;
   const [y, mo, d, h, mi, s] = m.slice(1).map((x) => Number(x || 0)), t = Date.UTC(y, mo - 1, d, h, mi, s), back = new Date(t);
   return back.getUTCMonth() === mo - 1 && back.getUTCDate() === d && h < 24 && mi < 60 && s < 60 ? t / 60000 : NaN;

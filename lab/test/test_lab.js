@@ -30,6 +30,30 @@ test("orders: a good file is read, a bad one is refused by line", async () => {
   assert.deepEqual([mapped.ok, Object.keys(mapped.mapping)], [true, ["AAA", "BBB"]]);
 });
 
+test("orders: shop exports are read as they come, and what is wrong is said instead of a crash", async () => {
+  const check = (name, text, extra = { skuMapping: "by-demand" }) => use("check_orders", { orders: { file: file(name, text), ...extra } });
+  const none = await check("no_order.csv", "customer,sku\nKim,AAA\n", {});
+  assert.deepEqual([none.ok, none.waves, /no order column/.test(none.errors[0])], [false, [], true]);
+  const foreign = await check("foreign.csv", "order,sku\nO1,TEA-1\n", {});
+  assert.deepEqual([foreign.ok, /by-demand/.test(foreign.errors[0])], [false, true]);
+
+  // The order number is "Name", the second row of an order has no time, and times carry a zone.
+  const shopify = await check("shopify.csv", "Name,Email,Paid at,Created at,Lineitem quantity,Lineitem name,Lineitem sku\n" +
+    "#1001,a@example.com,2026-11-02 10:30:00 +0900,2026-11-02 09:00:00 +0900,2,Green tea,TEA-1\n#1001,,,,1,Cup,CUP-1\n#1002,b@example.com,,2026-11-02 09:20:00 +0900,1,Cup,CUP-1\n");
+  assert.deepEqual([shopify.errors, shopify.columns], [[], { order: "Name", sku: "Lineitem sku", qty: "Lineitem quantity", time: "Created at" }]);
+  assert.deepEqual([shopify.summary.orders, shopify.summary.pairs, shopify.summary.spanMin], [2, 4, 20]);
+  const amazon = await check("amazon.txt", "order-id\torder-item-id\tpurchase-date\tsku\tquantity-purchased\n1-1\t9\t2026-11-02T09:00:00+00:00\tA\t1\n1-2\t8\t2026-11-02T09:05:00Z\tB\t3\n");
+  assert.deepEqual([amazon.errors, amazon.summary.pairs, amazon.summary.spanMin], [[], 4, 5]);
+  const korean = await check("smartstore.csv", "상품주문번호,주문번호,주문일시,상품번호,판매자 상품코드,수량\n11,1,2026-11-02 09:00,777,T1,1\n12,1,2026-11-02 09:00,778,T2,2\n");
+  assert.deepEqual([korean.errors, korean.columns.order, korean.columns.sku, korean.summary.orders], [[], "주문번호", "판매자 상품코드", 1]);
+
+  // "Name" alone is not an order number, and the best date wins whatever the column order.
+  assert.equal((await check("people.csv", "Name,sku\nKim,AAA\n")).ok, false);
+  assert.equal((await check("dates.csv", "order,sku,date,released_at\nO1,AAA,2026-11-01,2026-11-02 08:00\n")).columns.time, "released_at");
+  const late = await check("no_time.csv", "order,sku,time\nO1,AAA,\n");
+  assert.ok(!late.ok && late.errors[0].startsWith("line 2: time"));
+});
+
 test("run: own orders all accounted for, resumed from disk, repeats exactly", async () => {
   const input = { trial: { orders: { file: ORDERS }, pickers: 4 }, seeds: [1, 2], variants: [{ name: "five", pickers: 5 }] };
   const first = await use("run", input), again = await use("run", input);

@@ -3,12 +3,14 @@
 // Engine fact: one wave line is one pair, so a row of quantity 3 becomes three pick lines.
 const { parse, pickColumns, minutes } = require("./csv");
 
+// Best name first: a shop export has several dates and numbers. "Lineitem ..." and "Name" are Shopify's headers,
+// "purchase-date" and "quantity-purchased" Amazon's, "custom label" eBay's.
 const FIELDS = {
-  order: ["order_id", "order", "order_no", "ordernumber", "주문번호", "주문"],
-  sku: ["sku", "sku_code", "item", "product", "상품코드", "상품", "품번"],
+  order: ["order_id", "order", "order_no", "order_number", "order_reference", "주문번호", "주문"],
+  sku: ["sku", "sku_code", "lineitem_sku", "item_sku", "product_sku", "custom_label", "item", "product", "판매자상품코드", "업체상품코드", "상품코드", "품목코드", "상품", "품번"],
   size: ["size", "사이즈"],
-  qty: ["qty", "quantity", "수량"],
-  time: ["released_at", "release_time", "created_at", "order_time", "time", "date", "주문시각", "주문일시", "출고지시시각"],
+  qty: ["qty", "quantity", "lineitem_quantity", "quantity_purchased", "수량", "구매수(수량)", "주문수량"],
+  time: ["released_at", "release_time", "created_at", "order_time", "order_date", "purchase_date", "time", "date", "출고지시시각", "주문시각", "주문일시", "주문일"],
   wave: ["wave", "wave_id", "웨이브"],
 };
 const MAX_LINES = 50000, MAX_ERRORS = 30;
@@ -18,16 +20,18 @@ const DEFAULTS = { skuMapping: "strict", linesPerWave: 24, waveWindowMin: 30 };
 function readOrders(text, warehouse, options = {}) {
   const { columns, skuMapping, linesPerWave, waveWindowMin } = { ...DEFAULTS, ...options };
   const { header, rows } = parse(text), at = pickColumns(header, FIELDS, columns);
+  // Shopify calls the order number "Name", a word that means a person or a product anywhere else.
+  if (at.order === undefined && header.some((h) => /^lineitem /i.test(h)) && header.indexOf("Name") >= 0) at.order = header.indexOf("Name");
   const errors = [], warnings = [];
   const bad = (line, what) => { errors.push(`line ${line}: ${what}`); };
   const done = (extra = {}) => ({ ok: !errors.length, errors: errors.slice(0, MAX_ERRORS), errorCount: errors.length, warnings, columns:
-    Object.fromEntries(Object.entries(at).map(([k, i]) => [k, header[i]])), ...extra });
+    Object.fromEntries(Object.entries(at).map(([k, i]) => [k, header[i]])), waves: [], ...extra });
   for (const f of ["order", "sku"]) if (at[f] === undefined) errors.push(`no ${f} column in: ${header.join(", ")}. Name it with columns: {"${f}": "<header>"}`);
   if (errors.length) return done();
   if (at.qty === undefined) warnings.push("No quantity column: every row counts as 1 pair.");
   if (at.time === undefined) warnings.push("No time column: orders keep file order and have no arrival times.");
 
-  const items = [];
+  const items = [], timeOf = new Map(); // exports may give an order's time on its first row only
   let total = 0;
   for (const { line, cells } of rows) {
     const get = (f) => (at[f] === undefined ? "" : cells[at[f]] ?? "");
@@ -35,7 +39,8 @@ function readOrders(text, warehouse, options = {}) {
     if (!order) bad(line, "order is empty");
     if (!base) bad(line, "sku is empty");
     if (get("qty").trim() === "" && at.qty !== undefined || !Number.isInteger(qty) || qty < 1 || qty > 1000) { bad(line, `quantity "${get("qty")}" must be a whole number from 1 to 1000`); continue; }
-    const time = at.time === undefined ? null : minutes(get("time"));
+    const time = at.time === undefined ? null : get("time") === "" && timeOf.has(order) ? timeOf.get(order) : minutes(get("time"));
+    timeOf.set(order, time);
     if (Number.isNaN(time)) bad(line, `time "${get("time")}" is not YYYY-MM-DD HH:MM, HH:MM or minutes`);
     total += qty;
     items.push({ line, order, sku: size ? `${base}|${size}` : base, qty, time, wave: get("wave") });
