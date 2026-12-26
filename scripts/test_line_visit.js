@@ -83,4 +83,14 @@ assert.equal(byVisits.trips, 2, "tripVisits 2");
 assert.ok(byUnits.trips >= 3, "tripUnits 4: " + byUnits.trips);
 for (const r of [byVisits, byUnits, whole]) assert.deepEqual([r.picked, r.packed, r.closure], [11, 11, 0]);
 console.log(`trips: whole ${whole.trips}, tripVisits 2 -> ${byVisits.trips}, tripUnits 4 -> ${byUnits.trips}`);
+// Fixed at reset(): a recording refuses a change of lineRule mid-run, and a visit run records its settings so a replay
+// gets them back (initialOf leaves out settings the run does not have, such as unitSec when absent).
+const { Recording } = require("../src/core/session/recording");
+const rsim = new WarehouseSim({ ...layout, refs: data.refs, demand, waves: [WAVE], skus, pickerCount: 1, packStationCount: 2, forkliftCount: 0,
+  realism: { enabled: false, seed: 7, stockRule: "enough", lineRule: "visit", tripVisits: 3 } });
+const rec = new Recording(rsim, "RANDOM");
+assert.deepEqual([rec.initial.settings.lineRule, rec.initial.settings.tripVisits, "unitSec" in rec.initial.settings], ["visit", 3, false]);
+assert.throws(() => rec.issue(rsim, "settings", { lineRule: "original" }), /실행 중에 바꿀 수 없습니다/);
+rec.issue(rsim, "settings", { unitSec: 1.5 }); // a live setting: read at the next further unit
+assert.equal(rsim.config.unitSec, 1.5);
 console.log("line visit: PASS");
