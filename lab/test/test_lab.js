@@ -57,6 +57,7 @@ test("orders: shop exports are read as they come, and what is wrong is said inst
   assert.deepEqual([report.errors, report.columns.order, report.columns.qty], [[], "order-id", "quantity-purchased"]);
   // eBay: the seller's own SKU is "Custom Label"; only the columns up to Sold For and the Sale Date were taken from the help page (the date format was not seen).
   const ebay = await check("ebay.csv", "Sales Record Number,Order Number,Buyer Username,Item Number,Item Title,Custom Label,Quantity,Sold For,Sale Date\n1,27-001,bob,111,Tea,TEA-1,2,8,2026-11-02\n");
+  assert.ok(ebay.warnings.length === 0 && (await check("one_day.csv", "order,sku,date\nO1,AAA,2026-11-02\nO2,BBB,2026-11-02\n")).warnings.some((w) => /same time/.test(w)));
   assert.deepEqual([ebay.errors, ebay.columns], [[], { order: "Order Number", sku: "Custom Label", qty: "Quantity", time: "Sale Date" }]);
   // Odoo: the order reference and date stay empty on the second and later lines, and a product reads "[code] name".
   const odoo = await check("odoo.csv", "Activities,Company,Customer,Order Date,Order Reference,Pricelist,Order Lines/Product Template,Order Lines/Quantity,Order Lines/Unit Price,Order Lines/Discount (%),Order Lines/Taxes\n" +

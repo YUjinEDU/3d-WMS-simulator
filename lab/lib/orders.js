@@ -127,6 +127,7 @@ function readOrders(text, warehouse, options = {}) {
   const t0 = list.length ? list[0].time ?? 0 : 0;
   waves.sort((a, b) => (a.time ?? 0) - (b.time ?? 0));
   const spread = list.length && list[0].time !== null ? list.at(-1).time - t0 : 0;
+  if (at.time !== undefined && list.length > 1 && spread === 0) warnings.push("Every order has the same time (a date without a clock time?): with release mode \"arrivals\" or \"recorded\" all waves would arrive at once. Give a time of day, or keep \"asap\".");
   if (spread > 24 * 60) warnings.push(`Orders span ${(spread / 1440).toFixed(1)} days. A run covers at most 24 h; split the file by day to use recorded times.`);
   return done({
     summary: { rows: rows.length, orders: new Set(items.map((i) => i.order)).size, pairs: total, skus: wanted.size, waves: waves.length, spanMin: +spread.toFixed(1) },
