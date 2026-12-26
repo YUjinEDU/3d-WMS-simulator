@@ -5,8 +5,11 @@
 const { parse, pickColumns, write } = require("./csv");
 
 const CAD = Object.freeze({ northAisles: 9, southAisles: 7, westBays: 6, eastBays: 6, reserveLevels: 2 });
-// 2, 3 and 4 east bays were tried with 6 pickers: they got stuck on both seeds. Why was not investigated.
-const RANGE = Object.freeze({ northAisles: [2, 14], southAisles: [1, 7], westBays: [2, 10], eastBays: [5, 10], reserveLevels: [1, 2] });
+// East bays from 2: the old stalls at 2-4 bays (a bench or staging point read as the endless east corridor) are gone
+// since the movement rebuild, and a moved layout now reads corridors as regions that end at their racks
+// (sim/floorPlan.js, docs/design/layout-study.md). 1 bay stays refused: the east block is then under 5 m wide and
+// movement derives no racks for it. scripts/test_layouts.js sweeps the range.
+const RANGE = Object.freeze({ northAisles: [2, 14], southAisles: [1, 7], westBays: [2, 10], eastBays: [2, 10], reserveLevels: [1, 2] });
 const UNSUPPORTED = {
   aisleWidthM: "the engine models 1.47 m aisles, where two trolleys cannot pass; wider or narrower aisles need the movement work of phases 10-16",
   crossAisles: "routes and traffic control know exactly three corridors (west, centre, east)",
@@ -74,7 +77,10 @@ function compileLayout(data, cad, strategy, demand, input) {
   const rackCentresY = cad.rackCentresY.slice(CAD.southAisles - p.southAisles, CAD.southAisles + Math.min(p.northAisles, CAD.northAisles));
   for (let i = 1; i <= extraRows; i++) rackCentresY.push(+(cad.rackCentresY.at(-1) + PITCH_M * i).toFixed(3));
   const grow = (n) => Math.max(0, -n) * BAY_M;
-  const newCad = { ...cad, rackCentresY, rackX: [cad.rackX[0] + west * BAY_M, cad.rackX[1] - east * BAY_M],
+  // Racks moved or repeated: the floor is read as regions (sim/floorPlan.js profile "generated"); the CAD geometry
+  // (slotting and reserve edits only) keeps the profile the golden runs use.
+  const moved = ["northAisles", "southAisles", "westBays", "eastBays"].some((k) => p[k] !== CAD[k]);
+  const newCad = { ...cad, floorProfile: moved ? "generated" : cad.floorProfile, rackCentresY, rackX: [cad.rackX[0] + west * BAY_M, cad.rackX[1] - east * BAY_M],
     hall: { ...cad.hall, west: cad.hall.west - grow(west), east: cad.hall.east + grow(east), north: cad.hall.north + extraRows * PITCH_M } };
 
   const edited = applyEdits(p, locations, slots, data.refs);

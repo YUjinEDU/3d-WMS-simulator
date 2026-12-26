@@ -107,6 +107,10 @@ class TrafficGrid {
     this.aisleZs = this.floor.blocks[0].rows.slice();
     this.leftAisleZs = this.aisleZs;
     this.rightAisleZs = rc.zs.length ? rc.zs.slice() : this.aisleZs;
+    // Generated floor: which rows of aisleZs the east block has (an east point at a missing row is no aisle), and the
+    // racks from the locations (rackClearance.racksForGrid takes them). undefined on the CAD plan.
+    this.rightRowOk = this.corridorZ === undefined ? undefined : this.aisleZs.map((z) => this.rightAisleZs.some((r) => Math.abs(r - z) < 0.01));
+    this.racks = this.floor.racks || undefined;
     this.rightMaxZ = this.rightAisleZs.length ? Math.max(...this.rightAisleZs) + AISLE_Z_TOL : Infinity;
     this.io = io || { x: this.ccX, z: 0 };
     this.zone = zone || { x0: this.io.x + 2, x1: this.io.x + 12, z0: this.io.z + 2, z1: this.io.z + 8 };
@@ -285,7 +289,9 @@ class TrafficGrid {
         nearestIdx = lo - 1;
       }
     }
-    return bestDz <= AISLE_Z_TOL ? nearestIdx * 2 + (inLeft ? 0 : 1) : -1;
+    if (bestDz > AISLE_Z_TOL) return -1;
+    if (!inLeft && this.rightRowOk !== undefined && !this.rightRowOk[nearestIdx]) return -1;
+    return nearestIdx * 2 + (inLeft ? 0 : 1);
   }
 
   aisleIdOf(code) {

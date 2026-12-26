@@ -141,7 +141,7 @@ test("layout: the CAD plan is unchanged, edits survive export, impossible plans 
   const made = await use("layout", { layout: { northAisles: 7, swaps: [["H-10-22", "A-14-11"]] }, strategy: "RANDOM", seeds: [1] });
   assert.equal(made.supported, true, JSON.stringify(made.problems));
   assert.equal(await state({ northAisles: 7, slotting: made.files.slotting }), await state({ northAisles: 7, swaps: [["H-10-22", "A-14-11"]] }));
-  for (const [layout, why] of [[{ aisleWidthM: 3 }, /not supported/], [{ eastBays: 2 }, /whole number/], [{ swaps: "all" }, /must be a list/]]) await refuses(use("layout", { layout }), why);
+  for (const [layout, why] of [[{ aisleWidthM: 3 }, /not supported/], [{ eastBays: 1 }, /whole number/], [{ swaps: "all" }, /must be a list/]]) await refuses(use("layout", { layout }), why);
   const wrong = await use("layout", { layout: { swaps: [["H-10-22", "NOPE"]] } });
   assert.ok(!wrong.supported && /does not exist/.test(wrong.reason));
 });

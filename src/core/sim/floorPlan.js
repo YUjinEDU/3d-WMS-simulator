@@ -6,14 +6,15 @@
 //
 // profile "cad": the plan as the engine has always read it. A corridor is a band of x over the whole hall, and the racks
 //   that movement walks round are derived from the corridors (movement/rackClearance.js racksForGrid). Golden runs.
-// profile "generated" (lab/lib/layout.js): a corridor is a region that ends a little past its last row, the racks are
-//   taken from the locations, and the packing benches keep out of the corridors. See docs/design/layout-study.md.
+// profile "generated" (lab/lib/layout.js): a corridor is a region that ends a little past its last row, and the racks are
+//   taken from the locations. The benches stay where the packing zone puts them (south of the east block): once RC ends
+//   at its last row they stand on open floor (counterfactual in docs/design/layout-study.md). See docs/design/layout-study.md.
 const IN = 0.0254;
 const RACK_DEPTH = 60 * IN;
 const CORRIDOR_HALF_W = 1.15; // m: half the band the traffic grid counts as corridor (TrafficGrid classify)
 const AISLE_Z_TOL = 0.78;     // m: how far from an aisle line still counts as that aisle (TrafficGrid)
 const BENCH_X = [2.4, 7.2, 12.6, 17.8]; // m east of the packing zone's west edge, both rows (WarehouseSim.computeAnchors)
-const BENCH_CLEAR = 0.5;      // m a bench's approach keeps outside a corridor band (profile "generated")
+const RACK_ENVELOPE = 0.005; // m added round a rack from the locations, as movement/rackClearance.js derives them
 
 // Bays as the racks stand: both faces of a double-faced rack share one frame (footwear/layout.js computeBays).
 function baysOf(locs) {
@@ -68,9 +69,10 @@ function corridorOf(supportPoints, T, id) {
 }
 
 // Ground footprints of the racks, from the locations: one rectangle per run of touching bays at one rack line.
+// Only bays with a level-1 location stand on the floor: the CAD bays 25/26 bridge the centre aisle at levels 3-4.
 function racksOf(locs) {
   const byZ = new Map();
-  for (const b of baysOf(locs)) {
+  for (const b of baysOf(locs.filter((l) => l.level === 1))) {
     const k = b.z.toFixed(3);
     if (!byZ.has(k)) byZ.set(k, []);
     byZ.get(k).push(b);
@@ -84,6 +86,7 @@ function racksOf(locs) {
       else out.push((cur = { x0: b.x0, x1: b.x1, z0: b.z - RACK_DEPTH / 2, z1: b.z + RACK_DEPTH / 2, z: b.z, side: "" }));
     }
   }
+  for (const r of out) { r.x0 -= RACK_ENVELOPE; r.x1 += RACK_ENVELOPE; r.z0 -= RACK_ENVELOPE; r.z1 += RACK_ENVELOPE; }
   return out.sort((a, b) => a.z - b.z || a.x0 - b.x0);
 }
 
@@ -102,12 +105,6 @@ function buildFloor({ supportPoints, T, io, zone, bounds, doorZs, locs = null, p
     for (const c of corridors) { c.z0 = c.zs[0] - AISLE_Z_TOL; c.z1 = c.zs[c.zs.length - 1] + AISLE_Z_TOL; }
   }
   const benchX = BENCH_X.map((dx) => zone.x0 + dx);
-  if (generated) {
-    // A bench whose approach would stand in a corridor's band moves west of the band (study, section 2).
-    for (let i = 0; i < benchX.length; i++) for (const c of corridors) {
-      if (Math.abs(benchX[i] - c.x) < CORRIDOR_HALF_W + BENCH_CLEAR) benchX[i] = c.x - CORRIDOR_HALF_W - BENCH_CLEAR;
-    }
-  }
   return {
     profile,
     corridors,

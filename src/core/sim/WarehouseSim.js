@@ -183,7 +183,7 @@ class WarehouseSim {
     }));
 
     // 8 packing station coordinates (4 primary across the north packing bay: 2 E-com + 2 B2B, + 4 south overflow)
-    // Bench x from the floor model (zone.x0 + 2.4, 7.2, 12.6, 17.8 m; moved clear of the corridors in a generated layout).
+    // Bench x from the floor model (zone.x0 + 2.4, 7.2, 12.6, 17.8 m).
     const bx = this.floor.benchX;
     const packTables = [
       { x: bx[0], z: z.z0 + 1.4 },

@@ -1,0 +1,159 @@
+#!/usr/bin/env node
+"use strict";
+// The floor model (src/core/sim/floorPlan.js) against numbers written by hand, not against its own compiler.
+//   1. CAD plan: the old reading is kept (a corridor is a band of x over the whole hall; the golden runs rely on it).
+//   2. A small generated layout (2 + 2 aisle rows, 3 bays a side) and the same with 10 west bays: counts, rack extents,
+//      7 more bays = 7 x 147.6 in between the west and centre cross aisles.
+//   3. Point labels where pickers used to stall (docs/design/layout-study.md, section 4), just past a corridor's end,
+//      inside a rack, and in an east row that the east block does not have.
+//   4. Every rack in sim.locs is solid for movement; a corridor ends where the racks it serves end; no anchor stands in
+//      a rack, an aisle or a cross aisle it does not belong to.
+//   5. One end-to-end run with an order file: the pick faces in the first and the last bay are walked to and picked, a
+//      SKU without a pick face is short, and the ledger closes, so a run that does not walk cannot pass.
+// Usage: node scripts/test_floor.js    (about 10 s, one simulator process)
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { World, runJob } = require("../lab/lib/engine");
+const { freeze } = require("../lab/lib/spec");
+const { racksForGrid } = require("../src/core/sim/movement/rackClearance");
+
+const BAY_M = 147.6 * 0.0254; // one bay of the CAD plan, 3.749 m
+const SMALL = { northAisles: 2, southAisles: 2, westBays: 3, eastBays: 3 };
+const world = (layout) => { const { job, inputs } = freeze({ layout, seed: 1, hours: 0.2, pickers: 2 }); return new World(job, inputs); };
+const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a.toFixed(3)}, expected ${b.toFixed(3)} (±${tol})`);
+const inside = (r, x, z) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1;
+let checks = 0;
+const ok = (name) => { checks++; console.log("ok  " + name); };
+
+// ---------- 1. CAD plan ----------
+{
+  const s = world({}).sim, t = s.traffic;
+  assert.equal(s.floor.profile, "cad");
+  assert.equal(t.corridorZ, undefined);
+  assert.equal(t.racks, undefined, "the CAD plan derives its racks from the corridors, as before");
+  // The east corridor is still a band of x south of I/O, where the east block has no rows (the reading the goldens keep).
+  assert.equal(t.corridorAt(t.rcX, 10), "RC");
+  assert.equal(t.classify(t.rcX, 10).kind, "corridor");
+  ok("CAD plan keeps the old corridor reading");
+}
+
+// ---------- 2. counts and extents by hand ----------
+const small = world(SMALL).sim, wide = world({ ...SMALL, westBays: 10 }).sim;
+{
+  const t = small.traffic;
+  assert.equal(small.floor.profile, "generated");
+  // 2 north rows + the I/O row + 2 south rows on the west; the east block only north of I/O (as on the CAD plan): 2 + 1.
+  assert.equal(t.aisleZs.length, 5);
+  assert.equal(t.rightAisleZs.length, 3);
+  near(t.rightAisleZs[2], small.io.z, 0.01, "east block ends at the I/O row");
+  // Racks: one rack line between two neighbouring rows, west 4 lines, east 2, each 3 bays long.
+  const racks = racksForGrid(t), west = racks.filter((r) => r.x1 < t.ccX), east = racks.filter((r) => r.x0 > t.ccX);
+  assert.equal(west.length, 4);
+  assert.equal(east.length, 2);
+  // 7 more west bays: the west cross aisle moves 7 x 147.6 in, the west racks grow by as much, nothing else moves.
+  const tw = wide.traffic, wideWest = racksForGrid(tw).filter((r) => r.x1 < tw.ccX);
+  near(t.lcX - tw.lcX, 7 * BAY_M, 0.005, "west cross aisle moved");
+  near(tw.ccX, t.ccX, 1e-9, "centre cross aisle");
+  near(tw.rcX, t.rcX, 1e-9, "east cross aisle");
+  for (let i = 0; i < 4; i++) near((wideWest[i].x1 - wideWest[i].x0) - (west[i].x1 - west[i].x0), 7 * BAY_M, 0.02, "west rack length");
+  // 3 east bays instead of 6: the east cross aisle is 3 bays west of the CAD one (23.08 m).
+  near(t.rcX, 23.08 - 3 * BAY_M, 0.02, "east cross aisle with 3 bays");
+  ok("counts, rack extents and cross-aisle spacing match 147.6 in per bay");
+}
+
+// ---------- 3. point labels ----------
+for (const [name, s] of [["small", small], ["eastBays 3", world({ eastBays: 3 }).sim], ["eastBays 2", world({ eastBays: 2 }).sim]]) {
+  const t = s.traffic, kind = (x, z) => t.classify(x, z).kind;
+  // Where pickers stalled at 3 and 4 east bays (a bench approach and a staging waypoint in the endless RC strip).
+  for (const [x, z] of [[10.86, 4.22], [8.66, 12.37], [10.86, 5.97 - 1.45]]) assert.notEqual(kind(x, z), "corridor", `${name}: (${x}, ${z}) is open floor, not RC`);
+  // Just inside and just past the end of the east corridor.
+  assert.equal(t.corridorAt(t.rcX, t.rightMaxZ - 0.1), "RC", `${name}: RC at its last row`);
+  assert.equal(t.corridorAt(t.rcX, t.rightMaxZ + 0.1), null, `${name}: past the end of RC`);
+  // The east cross aisle at the I/O row is still a cross aisle (it is where the east block's last aisle opens).
+  assert.equal(t.corridorAt(t.rcX, s.io.z), "RC");
+  // Inside a rack: neither aisle nor corridor, and solid.
+  const rack = racksForGrid(t).find((r) => r.x0 > t.ccX);
+  assert.equal(kind((rack.x0 + rack.x1) / 2, rack.z), "open", `${name}: inside a rack`);
+  // An east point at a west row the east block does not have: no aisle (it used to get a phantom "R:k" id).
+  const southRow = t.aisleZs[t.aisleZs.length - 1];
+  assert.equal(t.aisleIdAt((t.ccX + t.rcX) / 2, southRow), null, `${name}: no east aisle at a west-only row`);
+  ok(`${name}: labels at the stall points, the corridor end, a rack and a missing east row`);
+}
+
+// ---------- 4. racks solid, corridors end at the racks, anchors in their own place ----------
+for (const [name, s] of [["CAD", world({}).sim], ["small", small], ["eastBays 2", world({ eastBays: 2 }).sim], ["eastBays 4", world({ eastBays: 4 }).sim]]) {
+  const t = s.traffic, racks = racksForGrid(t);
+  const loose = s.locs.filter((l) => l.level === 1 && !racks.some((r) => inside(r, l.sx, l.rackZ)));
+  assert.equal(loose.length, 0, `${name}: ${loose.length} level-1 locations stand outside every solid rack, e.g. ${loose[0]?.id}`);
+  // A cross aisle is free floor along its whole line (the CAD bays 25/26 stand above the centre one at levels 3-4 only).
+  for (const c of s.floor.corridors) for (let z = Math.max(c.zs[0], c.z0); z <= c.zs[c.zs.length - 1]; z += 0.25) {
+    assert.ok(!racks.some((r) => inside(r, c.x, z)), `${name}: ${c.id} is blocked by a rack at z ${z.toFixed(2)}`);
+  }
+  if (s.floor.profile === "generated") {
+    // The outermost aisle row lies one aisle half-width (0.74 m) past the last rack face; the corridor one tolerance
+    // (0.78 m) past that row: 1.52 m in all.
+    const ends = (blockRacks) => [Math.min(...blockRacks.map((r) => r.z0)), Math.max(...blockRacks.map((r) => r.z1))];
+    const [wz0, wz1] = ends(racks.filter((r) => r.x1 < t.ccX)), [ez0, ez1] = ends(racks.filter((r) => r.x0 > t.ccX));
+    const [lc, cc, rc] = s.floor.corridors;
+    for (const [c, z0, z1] of [[lc, wz0, wz1], [cc, Math.min(wz0, ez0), Math.max(wz1, ez1)], [rc, ez0, ez1]]) {
+      near(z0 - c.z0, 1.52, 0.06, `${name}: ${c.id} north end past its racks`);
+      // RC's south end is the I/O row: the east block's last aisle opens there towards I/O and packing.
+      if (c !== rc) near(c.z1 - z1, 1.52, 0.06, `${name}: ${c.id} south end past its racks`);
+      else near(c.z1, s.io.z + 0.78, 0.01, `${name}: RC ends at the I/O row`);
+    }
+  }
+  // Anchors: tables, their unload and waiting spots, staging spots and the I/O queue stand on no rack and in no aisle;
+  // none but the I/O queue and the waiting place next to the centre corridor stands in a cross aisle.
+  const anchors = [
+    ...s.anchors.packTables.map((k, i) => ["table " + i, k, false]),
+    ...Array.from({ length: t.packTables.length + 7 }, (_, i) => ["packing queue " + i, t.packingQueueSpot(i), true]),
+    ...Array.from({ length: 8 }, (_, i) => ["staging " + i, t.stagingSpot(i), false]),
+    ...Array.from({ length: 8 }, (_, i) => ["I/O queue " + i, t.ioQueueSpot(i), true]),
+  ];
+  for (const [what, p, centreOk] of anchors) {
+    assert.ok(!racks.some((r) => inside(r, p.x, p.z)), `${name}: ${what} (${p.x.toFixed(2)}, ${p.z.toFixed(2)}) stands in a rack`);
+    // Known, old, kept for the goldens: the waiting place at table z - 2.3 (TrafficGrid.waitSpot, at ccX + 1.45,
+    // I/O z + 0.7) stands in the first 0.3 m of the east aisle at the I/O row. Nothing else may stand in an aisle.
+    const mouth = p.isActiveSlot === false && t.aisleIdAt(p.x, p.z) === t.aisleIdAt(t.ccX + 1.5, s.io.z) && p.x < t.ccX + 1.5;
+    if (!mouth) assert.equal(t.aisleIdAt(p.x, p.z), null, `${name}: ${what} (${p.x.toFixed(2)}, ${p.z.toFixed(2)}) stands in aisle ${t.aisleIdAt(p.x, p.z)}`);
+    const c = t.corridorAt(p.x, p.z);
+    if (s.floor.profile === "generated") assert.ok(c === null || (centreOk && c === "CC"), `${name}: ${what} (${p.x.toFixed(2)}, ${p.z.toFixed(2)}) stands in ${c}`);
+  }
+  ok(`${name}: racks solid${s.floor.profile === "generated" ? ", corridor ends" : ""}, anchors in place`);
+}
+
+// ---------- 5. end to end: first and last bay, a short line, the ledger ----------
+{
+  // Physical stock (stock is synthetic: a slotted cell may be empty). A SKU in stock at exactly one pick face, so the
+  // WMS cannot take it from a nearer place: one in the first bay, one in the last. A SKU with no pick face is short.
+  const t = small.traffic, inv = small.trueInventory;
+  const onlyAt = (l) => [...inv.sku].find(([, s]) => s.face.length && s.face.every((c) => c.loc === l && c.qty > 0))?.[0];
+  const faces = small.locs.filter((l) => l.level <= 2 && t.aisleIdAt(l.sx, small.T.z(l.aisleY)));
+  const minX = Math.min(...faces.map((l) => l.sx)), maxX = Math.max(...faces.map((l) => l.sx));
+  const first = faces.find((l) => l.sx < minX + 1 && onlyAt(l)), last = faces.find((l) => l.sx > maxX - 1 && onlyAt(l));
+  assert.ok(first && last, "a SKU in stock at one place only, in the first and in the last bay");
+  const reserveOnly = [...inv.sku].find(([, s]) => !s.face.length && s.reserve.some((c) => c.qty > 0))?.[0];
+  assert.ok(reserveOnly, "the small layout has a SKU held only in reserve");
+  assert.ok(first.sx < t.lcX + 2 && last.sx > t.rcX - 2, "first bay at the west cross aisle, last at the east one");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "floor-")), file = path.join(dir, "orders.csv");
+  fs.writeFileSync(file, `order,sku,qty\nA,${onlyAt(first)},1\nB,${onlyAt(last)},1\nC,${reserveOnly},1\n`);
+  // Worker errors off (rules.enabled false): a pick without its RF scan would be recorded short although walked to.
+  const { job, inputs } = freeze({ layout: SMALL, seed: 1, hours: 2, pickers: 1, orders: { file }, rules: { enabled: false } });
+  let picks = null;
+  const rec = runJob(job, inputs, (w) => { picks = w.picks(); });
+  fs.rmSync(dir, { recursive: true, force: true });
+  assert.equal(rec.status, "ok", JSON.stringify(rec.stuck));
+  assert.equal(rec.ledgerClosure, 0, "every pair is accounted for, dock to dock");
+  const at = new Set(picks.map((p) => p.location));
+  assert.ok(at.has(first.id), `the first bay ${first.id} was picked; picked at ${[...at].join(", ")}`);
+  assert.ok(at.has(last.id), `the last bay ${last.id} was picked`);
+  assert.equal(rec.metrics.pickedLines, 2);
+  assert.equal(rec.metrics.shortLines, 1, "the SKU without a pick face is short");
+  // It walked: from I/O to the far west bay and to the far east one and back takes this long at 1.6 m/s at the most.
+  const metres = 2 * (small.io.x - first.sx) + 2 * (last.sx - small.io.x);
+  assert.ok(rec.finished && rec.metrics.finishedAtMin * 60 >= metres / 1.6, `done after ${rec.metrics.finishedAtMin} min, faster than walking ${metres.toFixed(0)} m`);
+  ok(`orders: ${first.id} and ${last.id} picked, 1 short, ledger closed`);
+}
+console.log(`test_floor: ${checks} checks passed`);

@@ -141,10 +141,10 @@ shared computer.
 - **Receipts.** With `recorded` and `rate` a truck is called only once six items need stock; with `asap` and `arrivals` also
   for a single urgent one. In one 4 h run that made 1 receipt instead of 3, with the same short rate.
 - One order line is one pair. There are at most 8 pickers, 8 packers and 2 reach trucks.
-- **Layout.** Can change: aisle rows (north 2 to 14, south 1 to 7), rack bays (west 2 to 10, east 5 to 10), reserve levels (1 or 2),
+- **Layout.** Can change: aisle rows (north 2 to 14, south 1 to 7), rack bays (west 2 to 10, east 2 to 10), reserve levels (1 or 2),
   and what stands where. Cannot change: aisle width, cross aisles, I/O, dock doors, obstacles; the engine assumes them, so
-  the tool refuses. With 2 to 4 east bays pickers got stuck in both test shifts, so 5 is the lowest offered; the cause
-  was not investigated. `layout` runs two test shifts with 6 pickers
+  the tool refuses. A changed layout reads each cross aisle as ending where its racks end; the old stalls at 2 to 4 east
+  bays (a packing bench read as part of the east cross aisle) are gone (`docs/design/layout-study.md`). `layout` runs two test shifts with 6 pickers
   before it says "supported"; that is not proof for every load.
 - **Slotting.** `affinity` does not count the work of moving stock.
 - **Capacity** is the range between the last rate that keeps up and the first that does not, in this model.

@@ -62,8 +62,9 @@ that is the reason to use it. The 3D view is there to make an answer believable,
 - One unit of quantity is one pick line, because the dataset is about pairs of shoes. An order for 12 of one small item
   then costs 12 picks, which overstates the work of most other warehouses.
 - At most 8 pickers; three corridors, packing on the centre one, aisles of 1.47 m. Pickers once got stuck when the east
-  block was made shorter: the engine knows places as strips of x, not as areas, so a packing bench could count as a
-  corridor. It no longer shows since the movement rebuild, but the cause is still there until step 1 of the layout plan.
+  block was made shorter, because a packing bench counted as part of the east corridor. A changed layout now reads each
+  corridor as ending where its racks end (`src/core/sim/floorPlan.js`); the CAD plan keeps the old reading for the
+  golden runs.
 - A day with 20 pickers costs about two minutes of processor time per run, so large crews need fewer or smarter runs.
 
 ## Decisions
