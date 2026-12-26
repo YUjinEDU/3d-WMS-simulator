@@ -1,6 +1,7 @@
 const path = require('path');
 const { execFileSync } = require("child_process");
 const webpack = require("webpack");
+const { STRATEGIES, FILES, splitFootwear } = require("./src/core/footwearLayout");
 const CopyPlugin = require("copy-webpack-plugin");
 
 // Stamped into the bundle and shown in the page footer (src/app.js), so a screenshot says which build it is.
@@ -35,6 +36,10 @@ module.exports = {
         { from: "./src/static/studio.css", to: "studio.css" },
         { from: "./src/static/warehouse.jpg", to: "warehouse.jpg" },
         { from: "./data/footwear.json", to: "footwear.json" },
+        // what the page fetches: the part every depot shares and one file per strategy (the strategies are 1.7 of the 1.9 MB)
+        { from: "./data/footwear.json", to: FILES.base, transform: (content) => JSON.stringify(splitFootwear(JSON.parse(content)).base) },
+        ...STRATEGIES.map((name) => ({ from: "./data/footwear.json", to: FILES.strategy(name),
+          transform: (content) => JSON.stringify(splitFootwear(JSON.parse(content)).strategies[name]) })),
         { from: "./data/cad_layout.json", to: "cad_layout.json" },
         { from: "./data/waves.json", to: "waves.json", noErrorOnMissing: true },
         {

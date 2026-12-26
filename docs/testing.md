@@ -104,6 +104,8 @@ itself is about 18% cheaper after the object-shape work (`docs/architecture.md`,
 | `test_golden.js` (11 runs) | 65 / 10 | 57 / 9; 105 / 20 since 2026-12-26 (the rebuilt walking costs twice the time) | not in runner | Any behaviour change: KPIs, draw counts, canonical state digest; stress run (staffing, profile switch, forced forklift back-offs, retreat), study seeds 11035 (forklift retreat), 1018 (picker yields) | Keep; runs before verify |
 | webpack build | 29 / 7 | 28 / 7 | – | Browser bundle builds | Keep |
 | `check_doc_links.js` | 0.1 / 0.1 | 0.1 / 0.1 | – | Broken doc links and paths | Keep |
+| `test_footwear_layout.js` | – / 1 | – / 1 | – | The layout the engine receives differs from what `/api/GetLayout` sent before the reshaping moved (SHA-256 per strategy, `golden/footwear_layout_api.json`) | Keep; in `npm run check` |
+| `test_static_site.js` | – / 1 | – / 1 | – | A file the page asks for is missing from `dist/` at the root or under a sub-path, a root-absolute address, a request to an API, a trigger on the Pages workflow other than by hand (`design/static-site.md`) | Keep; in `npm run check`, after the build |
 | `validate_dataset.js` | 2.8 / 2.7 | 2.8 / 2.6 | – | Dataset invariants (`sim/dataset-findings.md`) | Keep |
 | `test_rng_streams.js` | 0.1 / 0.2 | 0.1 / 0.2 | – | Stream algebra | Keep |
 | `test_rng_event_keys.js` | 4.3 / 2.2 | 3.6 / 1.9 | 1 (unique) | Event-keyed draws lose their task key (`sim/rng-streams-plan.md`) | Keep |

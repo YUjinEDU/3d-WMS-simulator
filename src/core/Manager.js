@@ -1,6 +1,7 @@
 import Simulator from "./Simulator";
 import FootwearSimulator, { CLASS_COLORS } from "./FootwearSimulator";
 import DataController from './DataController';
+import { depotIds as footwearDepotIds, loadFootwearLayout, strategyOf, FILES } from './footwearLayout';
 const util = require("../util")
 
 
@@ -33,13 +34,12 @@ class Manager {
   }
 
   async initDepotSelection() {
-    let depotIds;
-    try {
-      depotIds = await this.dataController.getDepots();
-    } catch (error) {
-      console.log(error);
-      document.getElementById("DepotNotice").textContent = "창고 목록을 가져오지 못했습니다. npm run dev 실행 후 새로고침하세요.";
-      return;
+    let depotIds = footwearDepotIds().map((DepoId) => ({ DepoId }));
+    if (this.remoteUrl) {
+      // A server is present (mock-server.js or ?api=): it adds the A-J demo depots. Without one they are not offered.
+      const remote = await this.dataController.getDepots();
+      if (Array.isArray(remote)) depotIds = depotIds.concat(remote.filter((d) => !strategyOf(d.DepoId)));
+      else console.log("The server did not list the demo depots; only the footwear depots are offered.");
     }
 
     const depotSelectionList = document.querySelector(`#${this.depotSelectionId} ul`);
@@ -138,14 +138,17 @@ class Manager {
 
     const loading = document.querySelector("#Loading p");
     if (this.selectedDepotId.startsWith("FOOTWEAR-")) loading.textContent = "Loading location data...";
-    const layout = await this.dataController.getLayout(this.selectedDepotId);
+    // order waves are needed next, so ask for them while the layout loads
+    const wavesRequest = strategyOf(this.selectedDepotId) ? fetch(FILES.waves) : null;
+    if (wavesRequest) wavesRequest.catch(() => {});
+    const layout = await this.getLayout(this.selectedDepotId);
     if (!layout) {
       throw new Error(`Could not load layout for ${this.selectedDepotId}.`);
     }
     if (layout.layoutType === "footwear") {
       this.simulationScene.classList.add("footwear");
       loading.textContent = "Loading order waves...";
-      const response = await fetch("waves.json");
+      const response = await wavesRequest;
       if (!response.ok) {
         loading.textContent = "Missing waves.json. Run scripts/convert_waves.py and rebuild.";
         throw new Error(loading.textContent);
@@ -710,8 +713,19 @@ class Manager {
     this.hideRoutingInfo();
   }
 
+  // Footwear depots open from the files next to the page; only the A-J demo depots ask the server.
+  async getLayout(depotId) {
+    if (!strategyOf(depotId)) return this.dataController.getLayout(depotId);
+    const body = await loadFootwearLayout(depotId, async (name) => {
+      const response = await fetch(name);
+      if (!response.ok) throw new Error(`Could not load ${name} (${response.status}).`);
+      return response.json();
+    });
+    return { fillRate: body.DepoDoluluk, data: body.info, layoutType: body.layoutType, meta: body.meta };
+  }
+
   async btnRefreshLayout() {
-    const layout = await this.dataController.getLayout(this.selectedDepotId);
+    const layout = await this.getLayout(this.selectedDepotId);
     if (this.isFootwear) {
       this.simulator.refreshLayout(layout.data);
       return;

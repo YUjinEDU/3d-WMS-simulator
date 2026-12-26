@@ -5,6 +5,7 @@ const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
 const MAP = require("./src/maps/LAYOUT_CORRIDOR_MAP");
+const footwearLayout = require("./src/core/footwearLayout");
 
 const app = express();
 const port = Number(process.env.PORT || 3001);
@@ -71,7 +72,6 @@ try {
 } catch (e) {
   console.log("data/footwear.json not found - run scripts/convert_footwear.py to add the footwear depots");
 }
-const FOOTWEAR_PREFIX = "FOOTWEAR-";
 let footwearCad = null;
 try {
   footwearCad = require("./data/cad_layout.json");
@@ -79,37 +79,9 @@ try {
   console.log("data/cad_layout.json not found - the footwear scene falls back to a schematic shell");
 }
 
-const footwearStrategy = (depotId) =>
-  footwear && depotId && depotId.startsWith(FOOTWEAR_PREFIX)
-    ? footwear.strategies[depotId.slice(FOOTWEAR_PREFIX.length)]
-    : null;
-
-function footwearLayout(strategy, depotId) {
-  return {
-    layoutType: "footwear",
-    DepoDoluluk: null, // the dataset has no stock quantities, so no fill rate
-    meta: {
-      // Random_Storage.csv has no class column; convert_footwear.py derives it from Product.csv
-      classNote: depotId === FOOTWEAR_PREFIX + "RANDOM"
-        ? "Class is derived (majority ABC of the products stored), not a dataset field."
-        : null,
-      source: footwear.source,
-      pickLines: footwear.report.pickLines,
-      unmappedLines: footwear.report.pickLines - footwear.locations.reduce((sum, loc) => sum + loc.picks, 0),
-      unmappedIds: footwear.report.strategyIdsWithoutCoordinates[depotId.slice(FOOTWEAR_PREFIX.length)],
-      depth: footwear.depth,
-      supportPoints: footwear.supportPoints,
-      cad: footwearCad, // building plan + rack calibration from the dataset CAD (scripts/extract_cad.py)
-      maxPicks: Math.max(...footwear.locations.map((l) => l.picks)),
-      refs: footwear.refs, // cells reference products by index into this list
-    },
-    info: footwear.locations.map((l) => {
-      const s = strategy[l.id] || { code: "?", cells: [] };
-      // cells: the 18 "Reference;Size" columns of the storage file, as [refIndex, size]
-      return { ...l, code: s.code, skus: s.cells.length, cells: s.cells };
-    }),
-  };
-}
+// The reshaping of the dataset files into the layout object lives in src/core/footwearLayout.js: the browser builds
+// the same object from the files in dist/ without this server.
+const footwearStrategy = (depotId) => (footwear && footwearLayout.strategyOf(depotId) ? depotId : null);
 const fillRate = (locs) => {
   const used = locs.filter((l) => l.Stok > 0).length;
   return (used / locs.length) * 100;
@@ -121,13 +93,12 @@ const depotOf = (req) => depots[req.query.Depot_Id] || depots["DEPO-1"];
 
 api.get("/GetDepots", (req, res) => {
   const ids = Object.keys(depots);
-  if (footwear) Object.keys(footwear.strategies).forEach((s) => ids.push(FOOTWEAR_PREFIX + s));
+  if (footwear) Object.keys(footwear.strategies).forEach((s) => ids.push(footwearLayout.PREFIX + s));
   res.json({ info: ids.map((DepoId) => ({ DepoId })) });
 });
 
 api.get("/GetLayout", (req, res) => {
-  const strategy = footwearStrategy(req.query.Depot_Id);
-  if (strategy) return res.json(footwearLayout(strategy, req.query.Depot_Id));
+  if (footwearStrategy(req.query.Depot_Id)) return res.json(footwearLayout.footwearLayout(footwear, footwearCad, req.query.Depot_Id));
   const locs = depotOf(req);
   res.json({ DepoDoluluk: fillRate(locs), info: locs });
 });
@@ -329,7 +300,11 @@ ${bar}`);
 if (staleServed) app.use((req, res, next) => { res.set("X-Build-Stale", "1"); next(); });
 
 app.use("/api", api);
+// The page works from the files in dist/ alone (footwear depots); it asks this server for the A-J demo depots only
+// when the page it got says there is one. This tag is the only difference from the file a static host serves.
+app.get(["/", "/index.html"], (req, res) =>
+  res.type("html").send(fs.readFileSync(path.join(__dirname, "dist", "index.html"), "utf8")
+    .replace("</head>", '<meta name="wms-api" content="api">\n</head>')));
 app.use(express.static(path.join(__dirname, "dist")));
-app.get("/", (req, res) => res.sendFile("index.html", { root: path.join(__dirname, "dist") }));
 
 app.listen(port, () => console.log(`Mock server + app at http://localhost:${port}`));

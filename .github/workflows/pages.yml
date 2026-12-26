@@ -1,0 +1,39 @@
+name: Publish the page
+# Started by hand only: Actions tab -> "Publish the page" -> Run workflow. Nothing starts it by itself, and
+# scripts/test_static_site.js fails if another trigger is added. It builds dist/ and publishes it as it is: the
+# page needs no server (docs/design/static-site.md).
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run build
+      - name: Every file the page asks for is in dist/, at the root and under a sub-path
+        run: node scripts/test_static_site.js
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

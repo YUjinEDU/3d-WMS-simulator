@@ -1,4 +1,5 @@
 import Manager from "./core/Manager";
+import { apiBaseFrom } from "./core/apiBase";
 
 // Which build is this? (stamped by webpack.config.js; a stale dist/ then shows an old commit or time)
 function showBuildInfo() {
@@ -19,9 +20,9 @@ document.addEventListener("DOMContentLoaded", () => {
     panelId: 'Panel',
     simulatorId: 'SimulationContainer',
     depotInfoId: 'DepotInfo',
-    // Same-origin API served by mock-server.js, on any host (LAN IP, machine name, ::1).
-    // The original Azure backend is offline; ?api=<url> points the app at another backend.
-    remoteUrl: new URLSearchParams(location.search).get('api') || 'api'
+    // No server is needed for the footwear depots. The A-J demo depots exist only where the page was served with a
+    // <meta name="wms-api"> tag (mock-server.js) or opened with ?api=<url>; otherwise there is no request to /api.
+    remoteUrl: apiBaseFrom(location.search, (document.querySelector('meta[name="wms-api"]') || {}).content)
   })
 
   app.init();
