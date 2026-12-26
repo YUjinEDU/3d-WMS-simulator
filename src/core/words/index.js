@@ -36,7 +36,7 @@ const getLang = () => lang;
 /** For tests and the worker only: a page never changes language without reloading. */
 const setLang = (l) => { if (!LANGS.includes(l)) throw Error(`language ${l}`); lang = l; };
 
-const fill = (text, values) => (values ? text.replace(/\{(\w+)\}/g, (m, k) => (k in values ? String(values[k]) : m)) : text);
+const fill = (text, values) => (values ? text.replace(/\{(\w+)\}/g, (m, k) => (k in values ? (k === "count" && typeof values[k] === "number" ? num(values[k]) : String(values[k])) : m)) : text);
 function pick(message, values) {
   if (typeof message !== "object" || message === null) return message;
   const n = values && typeof values.count === "number" ? values.count : 0;
