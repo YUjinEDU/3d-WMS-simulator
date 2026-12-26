@@ -64,6 +64,9 @@ that is the reason to use it. The 3D view is there to make an answer believable,
 - At most 8 pickers; three corridors, packing on the centre one, aisles of 1.47 m. Pickers once got stuck when the east
   block was made shorter: the engine knows places as strips of x, not as areas, so a packing bench could count as a
   corridor. It no longer shows since the movement rebuild, but the cause is still there until step 1 of the layout plan.
+- Stock is made up. On a file of about 4,000 lines without times, 67 % of the picks found an empty shelf and counted as
+  done, so the finish was far too early (tried on 2026-12-27). The people answer needs the "enough stock" setting first.
+- Files saved by Excel in Korean (cp949) or as Unicode text (UTF-16), and `.xlsx` files, are not read yet.
 - A day with 20 pickers costs about two minutes of processor time per run, so large crews need fewer or smarter runs.
 
 ## Decisions
@@ -101,7 +104,7 @@ finer human animation.
 | Data | Public order data for the example, for checking the model and for stress | started |
 | Layout | Any rectangular warehouse, more than 8 pickers | the critical path; study done, step 0 started |
 | Model check | Public comparison with a real pick log | started |
-| Answers | The three answers as functions, a command and a report | started |
+| Answers | The three answers as functions, a command and a report | People works on the original layout (`node lab/cli.js people <file>`); its stock assumption is next; Moves and Why open |
 | Site | Runs without a server, no inherited demo code or keys | started |
 | Language | English first, Korean second | after Site |
 | Screen | Drop a file, fill the form, read three answers, watch why | after Layout and Answers |

@@ -26,6 +26,7 @@ module.exports = [{
     metrics: Object.fromEntries(Object.entries(GOOD).map(([k, v]) => [k, (v > 0 ? "more is better" : "less is better") + (MEANING[k] ? ": " + MEANING[k] : "")])), versions: versions(), limits: LIMITS }),
 }, {
   name: "check_orders", description: "Read an order CSV without simulating: errors by line, how it will be interpreted, which SKUs the racks do not hold.", readOnly: true,
+  fromFile: (file, { strategy, layout, ...orders }) => ({ orders: { file, ...orders }, ...(strategy && { strategy }), ...(layout && { layout }) }),
   schema: { type: "object", additionalProperties: false, required: ["orders"], properties: { orders: TRIAL_SCHEMA.properties.orders, strategy: TRIAL_SCHEMA.properties.strategy, layout: TRIAL_SCHEMA.properties.layout } },
   run({ orders, strategy, layout }, ctx) {
     if (!orders.file) throw Error("orders.file is required");
