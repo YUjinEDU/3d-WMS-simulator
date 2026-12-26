@@ -62,7 +62,7 @@ function readOrders(text, warehouse, options = {}) {
     const base = get("sku").replace(/^\[([^\]]+)\].*$/, "$1"), size = get("size"), qty = at.qty === undefined ? 1 : Number(get("qty"));
     if (!order) bad(line, "order is empty");
     if (!base) bad(line, "sku is empty");
-    if (get("qty").trim() === "" && at.qty !== undefined || !Number.isInteger(qty) || qty < 1 || qty > 1000) { bad(line, `quantity "${get("qty")}" must be a whole number from 1 to 1000`); continue; }
+    if (get("qty").trim() === "" && at.qty !== undefined || !Number.isInteger(qty) || qty < 1 || qty > 1000) { bad(line, `quantity "${get("qty")}" must be a whole number from 1 to 1000${qty < 0 ? " (a negative quantity is usually a return: remove those rows)" : ""}`); continue; }
     const time = at.time === undefined ? null : get("time") === "" && timeOf.has(order) ? timeOf.get(order) : minutes(get("time"));
     timeOf.set(order, time);
     if (Number.isNaN(time)) bad(line, `time "${get("time")}" is not YYYY-MM-DD HH:MM, HH:MM or minutes`);
