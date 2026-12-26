@@ -822,6 +822,20 @@ test("people: morning_peak.csv at 4 pickers, try by try: the bad try is said, an
   assert.doesNotMatch(render(calm, ctx).answer, /tries it saves/);
 });
 
+test("people: the size of an item sets the trolley's space, and without it the answer says small items need fewer people", () => {
+  const { itemSpace } = require("../tools/people");
+  assert.deepEqual([itemSpace({}), itemSpace({ itemSize: "hand" }), itemSpace({ itemSize: "bigger" }), itemSpace({ itemSize: "hand", linesPerWave: 50 })].map((x) => [x.unitsPerBox, x.linesPerWave]),
+    [[1, 24], [6, 144], [0.5, 12], [6, 50]]);
+  const { decision } = ask(Q(), byPickers), ctx = { origin: null, deadline: null, lastArrival: 0, seeds: 3, hi: 8, hours: 8, packers: 4, start: null, clamped: 0, linesPerWave: 24, waveWindowMin: 30 };
+  const said = (extra) => render(decision, { ...ctx, ...extra }).assumptions.join("\n");
+  assert.match(said({}), /Each piece takes the space of a shoe box on the trolley \(33 x 20 x 12 cm\)\. If your items are small, a trip takes more of them and fewer people are needed: give itemSize hand\./);
+  assert.match(said({}), /A pick trip ends when 24 units or 30 min of orders have come in, or when the trolley is full \(27 pieces in 27 shoe-box places, 8 orders\), whichever is first/);
+  const hand = said({ itemSize: "hand", unitsPerBox: 6, linesPerWave: 144 });
+  assert.match(hand, /Items fit in a hand: 6 go where one shoe box .* That number is a guess/);
+  assert.match(hand, /when 144 units or 30 min of orders have come in, or when the trolley is full \(162 pieces in 27 shoe-box places, 8 orders\)/);
+  assert.match(said({ itemSize: "bigger", unitsPerBox: 0.5, linesPerWave: 12 }), /each takes two shoe-box places.*trolley is full \(13 pieces/s);
+});
+
 test("people: too many short picks give no time; 8 still helping is not 'enough'; the 'little' rule is capped or set", () => {
   const short = ask(Q(), (p, k, seed) => ({ ...byPickers(p, k, seed), shortPct: p === 8 ? 5 : 0 }));
   assert.deepEqual([short.decision.mode, short.decision.recommended, short.seen.length], ["untrusted", null, 2]); // stopped after the first batch
