@@ -53,6 +53,14 @@ else (async () => {
   // Days of the dataset the page has never seen (src/ask/make/footwear_csv.js): one answered and timed, one stopped.
   const { rows, csv } = require("../../src/ask/make/footwear_csv"), unseen = {};
   for (const day of ["2023-01-16", "2023-01-13"]) fs.writeFileSync((unseen[day] = path.join(dir, `orders-${day}.csv`)), csv(rows([day]).list));
+  // The first 30 orders of 2023-01-16 three ways: UTF-8, CP949 with Korean headers, an Excel workbook. Same rows, so the
+  // same answer, read by Chrome's own decoders (File.arrayBuffer, TextDecoder("euc-kr"), DecompressionStream).
+  const { encodeCp949, workbook } = require("../test_ask_engine"), list = rows(["2023-01-16"]).list, keep = new Set();
+  const small = list.filter((r) => { if (keep.size < 30) keep.add(r[0]); return keep.has(r[0]); }), forms = {
+    "small.csv": csv(small),
+    "작은.csv": encodeCp949(["주문번호,상품코드,size,수량,주문일시", ...small.map((r) => r.join(","))].join("\r\n") + "\r\n"),
+    "small.xlsx": workbook({ head: ["order_id", "sku", "size", "qty", "order_time"], rows: small }) };
+  for (const [name, bytes] of Object.entries(forms)) fs.writeFileSync((unseen[name] = path.join(dir, name)), bytes);
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const origin = `http://127.0.0.1:${server.address().port}`, errors = [];
   const cdp = await launch({ dir, windowSize: "1440,900", onEvent: (d) => {
@@ -116,19 +124,30 @@ else (async () => {
     assert.equal(await ev("!!window.AskEngine"), true, "the page has no engine (dist/ask/engine.js did not load)");
     // When the first trial ends and when the answer comes, as the page's engine sees them (its onProgress and its promise).
     await ev(`(() => { const e = window.AskEngine, ask = e.ask; e.ask = (f, o, p) => { const t = window.__timing = { start: performance.now(), first: null, final: null, trials: 0 };
-      return ask(f, o, (d, x) => { if (d > 0 && t.first === null) t.first = performance.now(); t.trials = d; if (p) p(d, x); }).then((a) => { t.final = performance.now(); return a; }); }; return true; })()`);
+      return ask(f, o, (d, x) => { if (d > 0 && t.first === null) t.first = performance.now(); t.trials = d; if (p) p(d, x); }).then((a) => { t.final = performance.now(); window.__answer = a; return a; }); }; return true; })()`);
+    // Each file starts with no timing, so a wait cannot be met by the run before it.
+    const fresh = () => ev("(window.__timing = null, window.__answer = null, true)");
+    const done = "window.__timing && window.__timing.final !== null || /^(Error|This file|Something)/.test(document.getElementById('ask-head').textContent)";
+    const SAME = ["answer", "limit", "table", "problems", "assumptions", "decision", "orders"];
+    const answerOf = async () => JSON.parse(await ev(`JSON.stringify(window.__answer && Object.fromEntries(${JSON.stringify(SAME)}.map((k) => [k, window.__answer[k]])))`));
+    await fresh();
     await choose("footwear-2023-01-12.csv");
     await waitFor("document.querySelector('.answer.busy') !== null", 10000);
     await shoot("chosen-running-en-1440-light");
     await waitFor("/^No crew of up to 8 pickers/.test(document.getElementById('ask-head').textContent) || /^(Error|This file)/.test(document.getElementById('ask-head').textContent)", 360000);
     assert.match(await ev("document.getElementById('ask-head').textContent"), /^No crew of up to 8 pickers/, "the late answer computed in the page");
+    // The whole answer, as the command line gave it (src/ask/answers/cli/late.json; scripts/test_ask_engine.js shows the
+    // bundle equal to the command line in Node, this shows it in Chrome).
+    const cliLate = JSON.parse(fs.readFileSync(path.join(ROOT, "src/ask/answers/cli/late.json"), "utf8")), pageLate = await answerOf();
+    for (const k of SAME) assert.equal(JSON.stringify(pageLate[k]), JSON.stringify(cliLate[k]), `the late answer computed in Chrome differs from the command line's in ${k}`);
     assert.equal(await ev("document.activeElement.id"), "ask-head", "focus is not on the new answer");
     await shoot("chosen-final-en-1440-light");
     const late = await ev("JSON.stringify(window.__timing)");
     // A day the page has never seen, no deadline: the time to the first trial and to the answer, workers and memory.
     await ev("document.getElementById('ask-deadline').value = ''");
+    await fresh();
     await choose(unseen["2023-01-16"]);
-    await waitFor("window.__timing && window.__timing.final !== null || /^(Error|This file)/.test(document.getElementById('ask-head').textContent)", 360000);
+    await waitFor(done, 360000);
     const head = await ev("document.getElementById('ask-head').textContent");
     assert.match(head, /^\d pickers? (is|are) enough|^No crew/, `a day the page has never seen: ${head}`);
     await shoot("unseen-final-en-1440-light");
@@ -141,10 +160,22 @@ else (async () => {
     })()`);
     const report = { day: "2023-01-16", answer: head, firstTrialSec: +((timing.first - timing.start) / 1000).toFixed(1), answerSec: +((timing.final - timing.start) / 1000).toFixed(1),
       trials: timing.trials, workers: about.workers, jobs: about.jobs, cores: await ev("navigator.hardwareConcurrency"), memory: JSON.parse(memory), lateRun: JSON.parse(late),
-      note: "the runner's time, not a visitor's: CI cores, load and headless Chrome" };
+      note: "the runner's time, not a visitor's: CI cores, load and headless Chrome; memory read after the answer, not the peak" };
     fs.writeFileSync(path.join(dir, "engine-timing.json"), JSON.stringify(report, null, 1));
     console.log("ask page engine: " + JSON.stringify(report));
+    // Three forms of the same rows give one answer in Chrome.
+    const small = {};
+    for (const name of ["small.csv", "작은.csv", "small.xlsx"]) {
+      await fresh();
+      await choose(unseen[name]);
+      await waitFor(done, 180000);
+      small[name] = await answerOf();
+      assert.ok(small[name] && small[name].decision, `${name}: no answer in Chrome (${await ev("document.getElementById('ask-head').textContent")})`);
+    }
+    for (const name of ["작은.csv", "small.xlsx"]) assert.equal(JSON.stringify(small[name].decision), JSON.stringify(small["small.csv"].decision), `${name} read in Chrome gives another decision than the same rows in UTF-8`);
+    console.log(`ask page engine: UTF-8, CP949 and xlsx of the same rows agree in Chrome: ${small["small.csv"].answer.split(". ")[0]}`);
     // Stop while it runs: another unseen day, stopped after its first trial.
+    await fresh();
     await choose(unseen["2023-01-13"]);
     await waitFor("window.__timing && window.__timing.first !== null && !!document.querySelector('[data-action=cancel]')", 120000);
     await ev("document.querySelector('[data-action=cancel]').click()");

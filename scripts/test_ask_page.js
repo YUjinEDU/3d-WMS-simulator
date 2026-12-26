@@ -182,7 +182,7 @@ for (const f of [...PAGE_FILES, ...ENGINE_FILES]) {
 
 
 // ---------- page.js in a fake window: the wiring of states, buttons and language ----------
-async function pageRun(search, steps) {
+async function pageRun(search, steps, engine) {
   const vm = require("node:vm"), doc = fakeDocument(), N = doc.createElement("div").constructor;
   const find = (n, test) => { if (test(n)) return n; for (const c of n.children || []) { const f = c.children && find(c, test); if (f) return f; } return null; };
   N.prototype.querySelector = function (sel) { const m = /^\[data-action="([^"]+)"\]$/.exec(sel); return find(this, (n) => n.attributes && n.attributes["data-action"] === m[1]); };
@@ -194,6 +194,7 @@ async function pageRun(search, steps) {
   const win = { document: doc, fetch: fetchFile, location: { search }, navigator: { language: "en-GB" }, history: { replaceState() {} }, URLSearchParams, AbortController,
     setTimeout: (f) => setImmediate(f), clearTimeout() {}, console, Promise, addEventListener() {} };
   win.window = win; win.self = win;
+  if (engine) win.AskEngine = engine; // part 2's engine (src/ask/engine), here a stub that records what it is given
   vm.createContext(win);
   for (const f of ["words.en.js", "words.ko.js", "content.js", "view.js", "standin.js", "page.js"]) vm.runInContext(read(f), win, { filename: f });
   const settle = () => new Promise((r) => setTimeout(r, 30));
@@ -223,6 +224,7 @@ async function pageRun(search, steps) {
     ok(head() === EXAMPLE_HEAD && status() === EN.status.example && doc.title === EN.title, "page: opens on the example without a click");
     ok(doc.getElementById("ask-app").attributes["data-ready"] === "example", "page: marks the drawn state for the screenshots");
     ok(doc.getElementById("ask-why").children.length === 1, "page: the why answer follows the example");
+    ok(!!find((n) => n.attributes && n.attributes.class === "notice" && n.textContent === EN.standInNote), "page without engine: the stand-in note");
     find((n) => n.tagName === "a" && n.attributes.class === "lang").listeners.click[0]({ preventDefault() {} });
     ok(doc.documentElement.lang === "ko" && head().startsWith("피커 3명이면 충분합니다"), "page: switches to Korean");
     find((n) => n.tagName === "a" && n.attributes.class === "lang").listeners.click[0]({ preventDefault() {} });
@@ -252,6 +254,34 @@ async function pageRun(search, steps) {
     click("cancel"); await settle();
     ok(head() === EN.cancelled && status() === EN.cancelled, `page: Stop ends in "stopped", not "${head()}"`);
   });
+  // With an engine: a chosen file goes to it as the File, never read as text by the page; progress without rows draws; a
+  // refusal { refused, header } is the refused state; Stop gives cancelled; the Korean page shows English sentences of an
+  // answer that has no words.ko.
+  {
+    const calls = [], file = { name: "주문.csv", size: 2000, text() { throw Error("the page read the file as text"); }, arrayBuffer() { throw Error("the page read the bytes itself"); } };
+    let reply = null;
+    const engine = { ask(f, options, onProgress) { calls.push({ f, options }); onProgress(0, null); onProgress(1, null); return reply(options); } };
+    const pick = (find) => { const input = find((n) => n.attributes && n.attributes.id === "ask-file"); input.files = [file]; input.listeners.change[0](); };
+    await pageRun("?lang=en", async ({ head, find, settle, status }) => {
+      ok(!find((n) => n.attributes && n.attributes.class === "notice" && n.textContent === EN.standInNote), "page with engine: no stand-in note");
+      reply = () => Promise.resolve(JSON.parse(JSON.stringify({ ...SAVED.example, words: { en: SAVED.example.words.en } })));
+      pick(find); await settle();
+      ok(calls.length === 1 && calls[0].f.file === file && calls[0].f.text === undefined, "page with engine: the chosen File goes to the engine, no text");
+      ok(head() === EXAMPLE_HEAD && status() === EN.status.final, `page with engine: its answer is drawn, not "${head()}"`);
+      reply = () => Promise.resolve({ refused: SAVED.refused.refused, header: SAVED.refused.header });
+      pick(find); await settle();
+      ok(head() === EN.refusedHead, `page with engine: a refusal is the refused state, not "${head()}"`);
+      reply = (o) => new Promise((resolve, reject) => o.signal.addEventListener("abort", () => reject(Object.assign(new Error("stopped"), { name: "AbortError" }))));
+      pick(find); await settle();
+      find((n) => n.attributes && n.attributes["data-action"] === "cancel").listeners.click[0](); await settle();
+      ok(head() === EN.cancelled, `page with engine: Stop gives cancelled, not "${head()}"`);
+    }, engine);
+    await pageRun("?lang=ko", async ({ head, find, settle }) => {
+      reply = () => Promise.resolve(JSON.parse(JSON.stringify({ ...SAVED.example, words: { en: SAVED.example.words.en } })));
+      pick(find); await settle();
+      ok(head() === EXAMPLE_HEAD, `page with engine, Korean page: an answer without words.ko shows the English sentences, not "${head()}"`);
+    }, engine);
+  }
   for (const s of ["refused", "columns", "partial", "days", "atmost", "reading", "running", "error", "unavailable", "cancelled"])
     await pageRun(`?state=${s}&hostile&lang=ko`, async ({ head, doc }) => { ok(head().length > 0 && !/undefined/.test(head()), `page: ?state=${s}`); ok(doc.title === KO.title, "page: Korean title"); });
   console.log(`test_ask_page: ${checks} checks passed`);

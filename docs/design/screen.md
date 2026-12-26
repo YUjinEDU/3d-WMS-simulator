@@ -135,18 +135,31 @@ once (4.4 MB) and posts it to each worker. Workers: one fewer than `navigator.ha
 item 2). Limits shown before it starts (time, background tab, a browser without `DecompressionStream` or `Worker`, a
 file too big).
 
-**Same file, same answer in other browsers?** Not promised. ECMAScript fixes `+ - * /`, `Math.sqrt`, `floor`,
-`round`, `abs`, `min`, `max` and `imul` exactly. `sin`, `cos`, `atan2`, `hypot`, `exp`, `log`, `log1p` and
-`**` are "implementation-approximated", so an engine may differ in the last bit. One run of the example (3 pickers,
-seed 1, 69,840 ticks) calls, per tick: `sin` 29.4, `cos` 27.9, `atan2` 20.5, `hypot` 11.7, `sqrt` 2.6, `atan` 0.9,
-`log1p` 0.6, `exp` 0.4, `log` 0.1, `tan` under 0.1, plus `**` at 110 places in the code. That is about 6 million
-approximated calls per trial. One last-bit difference that flips a comparison (who reaches an aisle first) sends a trial
-down another path: a valid try, but not the same one.
-- Chrome, Edge and every other V8 browser run the same library code on every system, the code Node runs: the answers
-  should agree. `ask:screen` checks the late answer computed in Chrome against the command line's.
+**Same file, same answer in other browsers?** Not promised. ECMA-262 (21.3.2) returns `𝔽(the square root of ℝ(n))`
+for `Math.sqrt`, an exact rounding like `+ - * /`. For `sin`, `cos`, `atan2`, `exp` and `hypot` it returns "an
+implementation-approximated Number value", and the same holds for `**` (Number::exponentiate, 6.1.6.1.3, not read
+word for word). So two engines, or two versions of one engine, may differ in the last bit. One run of the example
+(3 pickers, seed 1, 69,840 ticks) makes these calls per tick:
+
+| sin | cos | atan2 | hypot | sqrt | atan | log1p | exp | log | tan |
+|---|---|---|---|---|---|---|---|---|---|
+| 29.4 | 27.9 | 20.5 | 11.7 | 2.6 | 0.9 | 0.6 | 0.4 | 0.1 | under 0.1 |
+
+`**` appears at 110 places in the code on top of these. That is about 6 million approximated calls per trial. One
+last-bit difference that flips a comparison (who reaches an aisle first) sends a trial down another path: a valid try,
+but not the same one.
+
+What is known:
+- The bundle in Node equals the command line in Node, because it is one V8 build (`scripts/test_ask_engine.js`).
+- V8 computes `sin`/`cos` with code it bundles, the same on every system. Today that is a copy of llvm-libc
+  (`src/base/ieee754.cc`); fdlibm was used before. So the routine depends on the V8 version.
+- The goldens are byte-identical on Node 20, 22 and 24 in CI, three V8 versions.
+- `ask:screen` compares the whole late answer computed in CI's Chrome with the command line's.
 - Firefox (SpiderMonkey) uses the system's library for `sin`/`cos`/`tan` unless fingerprinting protection is on (then
-  fdlibm), and Safari (JavaScriptCore) uses the system's. Neither has been run. Until someone runs this test's
-  comparison in them, the page says "computed in your browser", not "the same answer everywhere".
+  fdlibm). Safari (JavaScriptCore) uses the system's. Neither has been run.
+
+The page therefore says "computed in your browser", never "the same answer everywhere". Running `test_ask_engine`'s
+comparison in Firefox and WebKit (for example Playwright in CI) would settle it; the engine stays as it is.
 
 ## Checks
 
@@ -164,8 +177,9 @@ down another path: a valid try, but not the same one.
   fails it.
 - `node scripts/e2e/ask.js [outDir]` (Chrome, CI): serves `src/ask/` itself and the built engine and data from `dist/`, screenshots of the states at 360, 768 and
   1440 px in light and dark (English, Korean for some), no console or CSP error, no sideways scrolling, labels, Tab order,
-  a chosen file and Stop. With the engine: the example with deadline 12:00 is computed in Chrome and must give the late
-  answer. A day the page has never seen (2023-01-16) is answered and timed, written to `engine-timing.json` (time to the
+  a chosen file and Stop. With the engine: the example with deadline 12:00 is computed in Chrome, and its whole answer
+  must equal `answers/cli/late.json` (it fails when that file is stale, which `make/answers.js` does not check). The first
+  30 orders of an unseen day as UTF-8, CP949 and xlsx must give one decision in Chrome's own decoders. A day the page has never seen (2023-01-16) is answered and timed, written to `engine-timing.json` (time to the
   first finished trial and to the answer, workers, memory with the workers through `measureUserAgentSpecificMemory`;
   the server sends COOP/COEP for it). Another unseen day is stopped after its first trial. The runner's times are not a
   visitor's. `node scripts/e2e/ask.js --serve` only serves it, on `http://localhost:3042/ask/`.
