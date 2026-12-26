@@ -108,6 +108,8 @@ measured.
 | `subsystems/dispatch.js:193`, `parameters.js:459-466` | trolley pool 8, range 4–12 | It caps concurrent pickers at 8 even if the cap is lifted | C |
 | `TrafficGrid.js:908-927` `stagingSpot` | 4 pickers per column, 5.2 m apart, running east without limit | Above 8, columns run into the packing area (inferred; see 3) | R |
 | `TrafficGrid.js:53` `LANE_BIASES` (8, cycled) | lane offsets in corridors | Pickers 9+ share offsets with 1+ | C |
+| `TrafficGrid.js:1020-1025` `waitSpot` | places to wait for a bench: lists of 4 or 7 places on CC, by bench rows | More waiters than places all stand on the last one (read) | R |
+| `sim/WarehouseSim.js:538` | 8 pack-station objects; `setPackStationCount` clamps to 8 (`:292`) | More than 8 packers | C |
 | `sim/WarehouseSim.js:120` `Math.min(2, …)`, `:195` 2 charger slots, `subsystems/forklifts.js:719` (`fl.index === 1` does the put-away), `scripts/lib/movementWatch.js:405` (checks only trucks 0 and 1 for overlap) | two trucks | With 1 truck, put-away waits under urgent replenishment. With 3 trucks, two share a charger and the watch misses overlaps | R |
 
 **F. Three dock doors, fixed coordinates of bays, staging and yard**
@@ -120,7 +122,8 @@ measured.
 | `subsystems/inbound.js:105` | inbound always at dock A | — | D |
 | `footwear/layout.js:168-176` | forklift highway at `B.east − 11.2`, 2 charger slots | — | R/C |
 | `sim/yard/site.js:27-28` | the yard always east of the hall, 36 m deep | — | R |
-| `footwear/building.js:130`, `FootwearSimulator.js:95, 184` | 3 doors in the scene and the camera presets | 1 door gives NaN cameras (inferred) | R |
+| `footwear/building.js:130`, `FootwearSimulator.js:95, 184, 197` | 3 indoor doors named A–C in the scene; camera presets at `doorZs[1]` and `doorZs[2]` | 1 door gives NaN cameras (inferred) | R |
+| `footwear/zones.js:16, 135, 187` | floor markings: `LINE_CLEAR_Z = 11.5` (absolute), receiving area from `doorZs[0]`, overflow from `doorZs[2]` | Any other plan; fewer than 3 doors (render only) | R |
 
 **What follows from the table.** Group A is the core of the work: one rule (three x values) is used in about 15 files.
 Groups B and F hang off it: packing, docks and yard sit where they are because the east block is short. Group C is a
@@ -149,9 +152,15 @@ The range check was bypassed in memory (appendix B, `patch.js`). The same test (
 | `a93fba0` (movement rebuilt) | 3 | ok, 412 lines | ok, 334 lines |
 | HEAD `a4d324e` | 2, 3, 4 | ok | ok |
 
-HEAD was then pushed further: east bays 2, 3 and 4 × seeds 1–6 × 6 pickers, and seeds 1–3 × 8 pickers, 1 h each:
-**30 of 30 runs ok** under the lab's watch (no gridlock, nobody stalled at the end). The 4.5–7 s CPU per run is about the
-same as the original layout.
+HEAD was then pushed further, with 1 h per run:
+
+- **Lab watch.** East bays 2, 3 and 4 × seeds 1–6 × 6 pickers, and seeds 1–3 × 8 pickers. **27 of 27 distinct runs
+  ok** under the lab's watch (no gridlock, nobody stalled at the end).
+- **Strict watch.** East bays 2, 3 and 4 × seeds 1–4 × 6 pickers with the watch of `scripts/test_liveness.js`
+  (`silentSec 3`, locks, forklift gap, places; appendix B, `strict.js`): **12 of 12 clean**. The CAD layout, as a
+  control, is also 4 of 4 clean.
+
+The 4.5–7 s CPU per run is about the same as for the original layout.
 
 ### Root cause (old code), with evidence
 
@@ -207,28 +216,38 @@ Point classification with `TrafficGrid.classify(benchX, io.z)` at `c472738`:
 **Counterfactual (measured).** Same code, 3 and 4 bays, with only the bench inside the strip moved 2 m west (to 8.86 and
 14.26): **no gridlock and nobody stalled in all 4 runs** (407/335 and 380/346 lines, as many as 5 bays).
 
-**2 bays: the same rule on other floor.** At 2 bays rcX = 8.09, and no bench lies in its strip, but the staging floor
-does. At t = 3590 (seed 1) P5 stands at (7.58, 11.43), phase `travel`, on its way west to the centre corridor at
-(1.86, 11.47). Both points classify as corridor, so it is clamped to the east band (`minX` = 7.58). P2 and P6 are
+**2 bays: staging floor in the strip.** At 2 bays rcX = 8.09. No bench lies in its strip, but a staging return
+waypoint does: (8.66, 12.37) classifies as corridor. At t = 3590 (seed 1),
+P5 stands at (7.58, 11.43), phase `travel`, on its way west to the centre corridor at (1.86, 11.47). P2 and P6 are
 `to_staging` at x = 7.58 and 8.36.
 
-**Second counterfactual (measured): narrowing that one clamp.** In a copy of `c472738` the final clamp was applied only
-when the start and the goal are nearest to the *same* corridor (one condition added at old `routeStep.js:655`). The
-gridlock at 3 bays goes away (255 and 244 lines). Some pickers still stall at the end, at 2 bays (P5 and P6) and at
-3 bays (P2, P5 and P6). All of them stand on the same band edges: P5 frozen in `queue_unload` at x = 11.33, P2 and P6
-at x ≈ 12.1 headed for bench 2, and the 2-bay returners at x = 7.8 and 8.36 inside the east strip. Old `routeStep.js`
-clamps to `corridorSafeXBounds` in five more places (lines 341, 379, 524, 618 and 630). So the rule is "x is clamped to
-the band of whichever corridor strip the agent is in", applied wherever a step starts in a strip. It is not one bad line.
+**The rule, isolated by three more counterfactuals (measured, `c472738` copies, 2 and 3 bays × seeds 1 and 2):**
+
+| Copy | Change | Result |
+|---|---|---|
+| A | final clamp (old `routeStep.js:658`) deleted | no gridlock; still 2 stalled at the end in every run (P5 and P6 at 2 bays, P2 and P6 at 3 bays) |
+| B | `corridorSafeXBounds` returns unbounded (every clamp in old `routeStep.js` off) | the same: no gridlock, 2–5 stalled |
+| C | B, plus the corridor→corridor goal rewrite (old `routeStep.js:628`) off | **all 4 runs clean**, 321–404 lines |
+
+The rewrite in C replaces a corridor→corridor goal's x with the line of the corridor *nearest the goal*, ± a lane
+offset (`rawX = cx + …`). In B, P2 and P6 aim at bench 2 (10.86, 4.22). The rewrite aims them at RC's line instead, they
+stop at x ≈ 12.1 and they never arrive. In the 2-bay runs, P5 and P6 do the same with the staging approach at x = 8.66.
+
+So the rule is one assumption in two forms: **"a leg between two corridor points runs along a corridor"**. The clamp
+keeps x inside the current strip; the goal rewrite moves the goal onto a corridor line. The strip classification
+feeds it points that are not on any corridor.
 
 ### Why HEAD no longer sticks, and what remains
 
-The movement rebuild `a93fba0` removed the final x-clamp: `corridorSafeXBounds` no longer exists at HEAD (grep). Bisect:
-`c472738` gridlocks and `a93fba0` does not, with identical seeds and lines picked equal to HEAD (412 and 334).
+The movement rebuild `a93fba0` rewrote `routeStep.js`. `corridorSafeXBounds` exists neither at `a93fba0` nor at HEAD
+(grep of `src/`). Bisect: `c472738` gridlocks and `a93fba0` does not, with the same seeds; `a93fba0` picks the same
+lines as HEAD (412 and 334).
 
 **What remains (read, HEAD):** the strip classification (`TrafficGrid.js:236-240`) and the benches fixed to the zone
 are both unchanged. At 3 or 4 east bays a bench approach point is still a "corridor" cell to every rule that asks
 `classify(...).kind`. That covers cell locks, the aisle lock, give-way waiting places, overtaking, and the forklift
-mouth rules. The fault is no longer *reproducible*; the mismatch that caused it is still there.
+mouth rules. The fault no longer *reproduces*, under the strict watch either (above). The mismatch that caused it is
+still there and has done no measurable harm in those runs.
 
 ### Special case or general weakness?
 
@@ -242,8 +261,9 @@ mouth rules. The fault is no longer *reproducible*; the mismatch that caused it 
 Any user layout in which an anchor lands in a band that belongs to something else will mis-classify. Examples: a short
 east block, packing beside a corridor, or a corridor near the hall wall. The silent clamp turned that into a hard stop;
 at HEAD it shows up as wrong rule choices instead, which a 1 h × 2 seed test is less likely to catch. The lab range
-(`eastBays` from 5) could be lowered to 2 on the evidence of the 30 runs. I recommend doing that only together with
-the classification fix in step 1 of the plan below, because the test that found the fault is weak.
+(`eastBays` from 5) could be lowered to 2 on the evidence of the 39 runs (27 lab watch, 12 strict). That is still
+1-hour runs at 6 and 8 pickers. I would lower it now with the 1-bay refusal kept (section 5, step 1 closes that one),
+and do the classification fix in step 1.
 
 **Stale text (follow-ups, not edited here):** `docs/product.md` ("Known fault to explain first") and `lab/README.md`
 (Layout paragraph) still call the fault open. So do the comment at `lab/lib/layout.js:8` and the refusal test
@@ -290,6 +310,9 @@ Nothing else fired: no collisions, no picker in a rack, no silent stops, no lock
     idle picker parked at (10.9, 13.9), straight in its way.
   - 12 pickers, seed 3: P12 leaving waits "yield to P8" for 994 s.
 
+  The same holds for every episode inspected: 10 episodes in 4 runs (10/3, 12/3, 16/2, 20/2), including all 5 that
+  never recover. Each is a picker at or leaving staging, waiting for an idle picker parked nearer the west in the same
+  row ("yield to P6", "yield to P10", "making room for P17"). At 20 pickers the fifth column stands at x = 26.5.
   This was read from the wait reasons and spot coordinates; there was no counterfactual run. The cap of 8 is real, but
   it is a layout cap (staging, and the trolley pool), not a congestion cap.
 - **Throughput flattens.** Lines per picker-hour fall from about 59 (6 pickers) to 55 (8), 54 (10), 51 (12), 49 (14),
@@ -377,6 +400,13 @@ narrow class.
 - **Risk: high for what it buys.** The strip classification and the offset-built racks stay. They make silent false
   passes: 1 east bay gives zero solid racks and "ok", measured. Every extra range point needs its own gate runs, and
   "every layout the form allows passes the movement gates" cannot be argued from the code, only sampled.
+- **Steps and exits:**
+  1. Generated staging and the picker caps. Exit: goldens identical, 9–20 pickers liveness clean.
+  2. Lab ranges widened to east bays 2–10, with a guard against blocks under 5 m. Exit: a layout sweep over the
+     ranges.
+  3. I/O row as a parameter. Exit: the same sweep with 3 I/O rows.
+
+  Each step is sampled, not argued.
 
 ### (b) Generalise the floor model, routes and traffic control to N cross aisles and packing on the edge
 
@@ -413,6 +443,15 @@ narrow class.
 - **Golden runs.** Untouched.
 - **Risk: high.** There would be two engines whose answers differ for the same warehouse. Version 1 point 4 (check
   against real pick confirmations) has to be done for each. The study code ties to the old one.
+- **Steps and exits:**
+  1. A grid floor model with single-file aisles and corridor passing. Exit: its own liveness watch.
+  2. Calibration against the present engine on the CAD (lines per hour and wait share within a stated band).
+  3. A lab binding. Exit: the lab tests on both engines.
+  4. A 3D binding.
+  5. The three answers.
+
+  It reaches the single-block warehouse only at its first step's end, but makes "same answer as the CAD engine" a
+  permanent open question.
 
 ### Recommendation: (b), in these steps
 
@@ -423,9 +462,9 @@ add.
 
 | Step | Work | Exit test | Possible after it |
 |---|---|---|---|
-| 0 | **Floor model as data.** One object (corridors as rectangles, blocks with own row lists, I/O point, packing rectangle, doors) built from the CAD with today's numbers. `TrafficGrid`, routing and anchors read it instead of `lcX/ccX/rcX`; ids stay `L:i`/`R:i` for the CAD. Lift the 8 caps behind generated staging (N columns reached from a lane, not through each other) and a trolley pool equal to the crew | goldens byte-identical; at 8 pickers digest identical; liveness 9–20 pickers × 6 seeds with no G1b | the CAD, up to 20 pickers |
+| 0 | **Floor model as data.** One object (corridors as rectangles, blocks with own row lists, I/O point, packing rectangle, doors) built from the CAD with today's numbers. `TrafficGrid`, routing and anchors read it instead of `lcX/ccX/rcX`; ids stay `L:i`/`R:i` for the CAD. Lift the 8 caps behind generated staging (N columns reached from a lane, not through each other). The picker and trolley pools become `max(8, crew)`, which was measured digest-neutral. **Golden digest:** `stateDigest` hashes every own field of the sim except `INPUT_FIELDS` (`scripts/research/sim_clone.js:99`), and everything reachable from them, `traffic` included. The floor model must therefore be reached from an input field, or added to `INPUT_FIELDS`, and `TrafficGrid` must keep its field set, or the digest moves without any change in behaviour. If that cannot be kept, the owner decides whether a digest-only re-record is allowed (KPI JSON identical) | goldens byte-identical; at 8 pickers digest identical; liveness 9–20 pickers × 6 seeds with no G1b | the CAD, up to 20 pickers |
 | 1 | **Region classification and racks from locations.** `classify` uses the rectangles, so a corridor ends where the racks end. `racksForGrid` is replaced by the bays. The lab moves benches and staging with the blocks | goldens identical; layout sweep over today's lab ranges *plus* east bays 1–4; a test that every rack in `sim.locs` is solid for movement (closes the 1-bay false pass) | today's lab variants without the known fault's mismatch |
-| 2 | **One block.** The east block may be absent; packing in the rectangle beyond the front cross aisle (today's geometry minus the east block). Rows, aisle length, levels from the form | layout sweep over rows 4–20, bays 3–12, levels 2–4 | **a single block with a front and back cross aisle and packing at the middle of the front**: the commonest small warehouse |
+| 2 | **One block.** The east block may be absent; packing in the rectangle beyond the front cross aisle (today's geometry minus the east block). Rows, aisle length, levels from the form | layout sweep over rows 4–20, bays 3–12, pick levels 1–2 × reserve levels 0–2 (the form's ranges, no more, no less) | **a single block with a front and back cross aisle and packing at the middle of the front**: the commonest small warehouse |
 | 3 | **I/O anywhere along the front cross aisle** (end or middle), packing rectangle beside it | layout sweep with I/O at 3 positions | the same, with packing at a corner (also common) |
 | 4 | **Wide aisles.** Lane rule chosen by measured width (section 4); "no trucks" aisles with the reserve refusal | sweep over 2 width classes; collision gate | warehouses with 2.5–3 m aisles; narrow aisles without trucks |
 | 5 | **Two blocks with a middle cross aisle, any lengths and row counts, I/O on an outer cross aisle.** Route chaining across blocks | sweep; route length on the CAD equal to today's | the CAD topology generalised; packing at the front of a two-block hall |
@@ -452,9 +491,9 @@ form refusing more than one block until step 5.
 
 | Field | Engine meaning | Allowed (version 1, after step 4) |
 |---|---|---|
-| Number of aisles | rows in the block | 2–20 (step 2 sweep) |
+| Number of aisles | rows in the block | 4–20, exactly the range of the step 2 sweep |
 | Aisle length | bays per aisle × 3.75 m, or metres rounded to bays (say so) | 3–12 bays |
-| Pick levels / reserve levels | levels 1–2 pick face, 3–4 reserve | pick 1–2; reserve 0–2 |
+| Pick levels / reserve levels | levels 1–2 pick face, 3–4 reserve | pick 1–2; reserve 0–2, exactly what the step 2 sweep covers |
 | Where packing is | front cross aisle: middle, left end, right end | the three |
 | Aisle width | narrow (one trolley) or wide (two pass) | the two classes; any number in metres is mapped to a class and the class is listed |
 
@@ -466,7 +505,7 @@ form refusing more than one block until step 5.
 - Slotting without a location file: best sellers nearest to packing, as `product.md` already says. Stated.
 - Pickers: the People answer sweeps it. For the other answers, the smallest crew that keeps the backlog flat, from the
   order rate (`capacity` tool).
-- Packers: 4, as today. Trucks: 2, or 0 if the aisles are truck-free.
+- Packers: 4, as today. Trucks: 2. The engine needs at least 1 (`WarehouseSim.js:120`, `scenario.js:82`), so truck-free aisles keep the trucks for receiving only. Not verified: whether put-away without reserve levels works; if not, that is part of step 4.
 - Shift length: from the first to the last order time in the file.
 
 **Combinations to refuse**, with the reason and the next step (`product.md`, rule 4):
@@ -483,12 +522,17 @@ form refusing more than one block until step 5.
 
 - **Recommendation:** option (b), the floor model as data, in steps 0–7. Value arrives at step 2, the single block with
   packing at the front.
-- **Root cause of the known fault:** a corridor is an endless strip in x (`TrafficGrid.classify`), and benches and
-  staging do not move with the racks. With 2–4 east bays a bench or staging spot fell inside the moved east strip. A
-  leg to it became "corridor to corridor", and the old `routeStep` clamped x to the current strip
-  (`corridorSafeXBounds`), so pickers froze at the strip edge (x = 2.73 and 11.33, measured). This was proven by
-  counterfactual, and bisected to the movement rebuild `a93fba0`, which removed the clamp. At HEAD it does not
-  reproduce (30 of 30 runs), but the mismatch is still there. It is a general weakness.
+- **Root cause of the known fault:**
+  - **Cause.** A corridor is an endless strip in x (`TrafficGrid.classify`), and benches and staging do not move with
+    the racks.
+  - **Trigger.** With 3–4 east bays a bench, and with 2 a staging waypoint, fell inside the moved east strip. A leg to
+    it became "corridor to corridor", and the old `routeStep` treated such a leg as running along a corridor. It
+    clamped x to the current strip (`corridorSafeXBounds`) and rewrote the goal onto the corridor line.
+  - **Effect.** Pickers froze at the strip edges, at x = 2.73 and 11.33 (measured).
+  - **Evidence.** Counterfactuals: moving the bench, or switching off both forms of the rule, gives clean runs. Bisected
+    to the movement rebuild `a93fba0`.
+  - **Status at HEAD.** It does not reproduce: 27 of 27 runs under the lab watch, 12 of 12 under the strict watch. The
+    mismatch is still there, and it is a general weakness.
 - **Three riskiest assumptions:**
   1. Place decided by x strips, not regions (A).
   2. Solid racks rebuilt from CAD offsets and pitch bands instead of the locations (`racksForGrid`). That gives silent
@@ -497,8 +541,8 @@ form refusing more than one block until step 5.
 - **Not verified:**
   - whether the browser's own copy of the floor geometry (`building.js`) agrees with `layoutData.js`;
   - browser speed;
-  - the 2-bay mechanism by counterfactual (only by state dump);
-  - the staging cause above 8 pickers by counterfactual;
+  - the staging cause above 8 pickers by counterfactual (only by 10 inspected episodes);
+  - HEAD at 2–4 east bays beyond 1-hour runs at 6 and 8 pickers;
   - whether the engine runs cleanly without replenishment;
   - the candidate mechanisms in appendix A.
 
@@ -558,3 +602,17 @@ differs from HEAD in exactly the four lines named in section 3.
 
 The 1-bay check: `racksForGrid(sim.traffic).length`, from `src/core/sim/movement/rackClearance`, on a lab `World`
 built with `layout: { eastBays: 1 }` (0 racks), against 2 and 6 bays (25 racks each).
+
+`strict.js` (`node strict.js <eastBays|6 for the CAD> <seed>`) replaces the `createMovementWatch` export before
+`lab/lib/engine` is loaded, so the lab `World` runs under the watch of `test_liveness.js`. It prints the same finding
+codes.
+
+Counterfactual copies of `c472738`, each made with `tar` from the extracted tree plus a `node_modules` junction:
+- bench shift: `probe3.js <east> <seed> 2` on the unchanged copy;
+- A: old `routeStep.js:658` (the final `result.nx = …` clamp) replaced by a comment;
+- B: old `rackClearance.js:146`, first line of `corridorSafeXBounds`, made to `return { minX: -Infinity, maxX: Infinity }`;
+- C: B, plus `&& false` added to the condition of old `routeStep.js:628`
+  (`} else if (!queue && cur.kind === "corridor" && dest.kind === "corridor") {`).
+
+Remove the junctions with `cmd //c rmdir <dir>\node_modules` before deleting a scratch copy; `rm -rf` may follow them
+into the worktree.
