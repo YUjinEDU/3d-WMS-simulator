@@ -938,6 +938,18 @@ test("people: small steps add up (2023-01-16 in Chrome): the table's larger crew
   assert.match(words.answer, /^3 pickers are enough: the last order is packed at 14:02.* A fourth picker would save 9 min, which is little \(under 15 min\)\. But small steps add up: 5 pickers would have it packed 23 min earlier, at 13:39 \(one try\)\.$/);
 });
 
+test("people: a smaller crew inside the noise of the tries is named beside the pick", () => {
+  // 3 pickers finish at minute 80, 2 at 87; the tries differ by 12 min: 2 is a near tie and is said.
+  const at = { 1: 300, 2: 87, 3: 80, 4: 79, 5: 78, 6: 78, 7: 78, 8: 78 }, model = (p, k, seed) => ({ pickedAt: at[p] - 4 + (seed - 1) * 6, packedAt: at[p] + (seed - 1) * 6 });
+  const { decision, words } = ask(Q(), model);
+  assert.deepEqual([decision.recommended, decision.nearBelow.pickers, Math.round(decision.nearBelow.later.mean)], [3, 2, 7]);
+  assert.match(words.answer, /With 2 pickers the last order is packed 7 min later, within the 12 min the tries differ by\./);
+  // Tries that agree: 7 min is outside their noise, and nothing is said.
+  const calm = ask(Q(), (p, k, seed) => ({ pickedAt: at[p] - 4 + seed / 10, packedAt: at[p] + seed / 10 }));
+  assert.equal(calm.decision.nearBelow, null);
+  assert.doesNotMatch(calm.words.answer, /within the/);
+});
+
 test("people: without packers the answer finds both numbers, fewest people first, and says when one person may do both", () => {
   const model = (pick, pack) => (p, k, seed) => ({ pickedAt: pick(p) + seed / 10, packedAt: Math.max(pick(p) + 4, pack(k)) + seed / 10, packBusyMin: 60 });
   // A small shop: orders until minute 100; one picker and one packer keep up.

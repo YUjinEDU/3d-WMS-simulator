@@ -32,6 +32,8 @@ const EN = {
   earliest: (w, n, t, range, k, pk) => `The best plan is ${w.crew(w, n, pk)}, who finish${w.many(n, pk) ? "" : "es"} ${w.when(t, k)}${range}; more people save little after that.`,
   // Small steps add up (crew.js addsUp): a larger crew of the table that finishes at least little earlier.
   addsUp: (w, n, pk, saved, t, one, k) => `But small steps add up: ${w.crew(w, n, pk)} would have it packed ${saved} earlier, ${w.when(t, k)}${one ? " (one try)" : ""}.`,
+  // One picker fewer finishes inside the noise of the tries (crew.js nearBelow): a near tie, said beside the pick.
+  nearBelow: (w, n, later, noise, one) => `With ${w.pickers(n)} the last order is packed ${later} later${one ? " (one try)" : ""}, within the ${noise} the tries differ by.`,
   // With packers found (crew.js fewerPackersSaid): one packer fewer at the same pickers.
   fewerPackers: (w, pk, later, t, one, k) => `With ${w.packers(pk)} it would be ${later} later, ${w.when(t, k)}${one ? " (one try)" : ""}.`,
   bothJobs: (w, n, pk) => `In a shop this small one person often picks and packs. The model keeps the two jobs apart, so ${w.crew(w, n, pk)} means ${n + pk} people here, not ${n + pk} jobs one person shares.`,
@@ -139,6 +141,8 @@ function render(decision, ctx, lang = "en") {
       more.savedByLast.notLittle?.length ? { count: more.savedByLast.notLittle.length, of: more.savedByLast.seeds, most: w.minutes(more.savedByLast.max) } : null));
     const up = decision.addsUp;
     if (up) answer.push(w.addsUp(w, up.pickers, pk, w.minutes(up.saving.mean), at(up.packed.mean), up.tries < ctx.seeds, k));
+    const nb = decision.nearBelow;
+    if (nb && decision.mode !== "deadline") answer.push(w.nearBelow(w, nb.pickers, w.minutes(nb.later.mean), w.minutes(nb.noise), nb.tries < ctx.seeds));
     const fp = decision.fewerPackers;
     if (fp) answer.push(w.fewerPackers(w, fp.packers, w.minutes(fp.later.mean), at(fp.packed.mean), fp.tries < ctx.seeds, k));
     if (n + packers <= 2) answer.push(w.bothJobs(w, n, packers));

@@ -258,7 +258,7 @@ function decide(asked, seen) {
   const unpacked = counts.length && counts.every((x) => typeof x === "number") ? { min: Math.min(...counts), max: Math.max(...counts) } : null;
   return { unpacked, mode: step.mode, recommended: step.mode === "none" ? null : at, shown: at, packers, packersFound: found, chartPackers: question.packers,
     crew: c && c.ok ? { pickers: at, packers, picked: c.picked, packed: c.packed, complete: c.complete } : null, addsUp: c && c.ok && step.mode === "knee" ? addsUp(question, seen, c) : null,
-    fewerPackers: c && c.ok && found ? fewerPackersSaid(question, seen, c) : null,
+    fewerPackers: c && c.ok && found ? fewerPackersSaid(question, seen, c) : null, nearBelow: c && c.ok && step.mode !== "none" ? nearBelow(question, seen, c) : null,
     limit, rows, others, problems, top: top.ok ? { pickers: top.pickers, packed: top.packed } : null, rule: { ...RULE, little: c ? round(littleFor(c), 1) : RULE.littleMin, given: question.little ?? null } };
 }
 
@@ -272,6 +272,15 @@ function addsUp(question, seen, c) {
     if (s && s.mean >= little && s.mean !== Infinity) return { pickers: p, packers: k, saving: s, packed: l.packed, tries: s.seeds };
   }
   return null;
+}
+// One picker fewer, when it finishes inside the noise of the tries: later by no more than the spread of the answer's
+// own tries (or of its own, when it has more than one). Named beside the pick, so a near tie is not hidden.
+function nearBelow(question, seen, c) {
+  if (c.pickers <= question.lo) return null;
+  const b = crewOf(question, seen, c.pickers - 1, c.packers), s = b.ok ? saving(b, c) : null;
+  if (!s || s.mean === Infinity || !c.packed) return null;
+  const noise = Math.max(c.packed.max - c.packed.min, b.packed ? b.packed.max - b.packed.min : 0);
+  return s.mean <= noise && Math.round(s.mean) >= 1 ? { pickers: b.pickers, later: s, packed: b.packed, tries: s.seeds, noise: round(noise, 1) } : null;
 }
 // With packers found: what one packer fewer than the answer does at its pickers, from what was tried (a scout).
 function fewerPackersSaid(question, seen, c) {
