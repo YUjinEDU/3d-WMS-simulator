@@ -41,7 +41,7 @@ const TRIAL_SCHEMA = {
     policy: { type: ["string", "object"], description: 'Route decision at dispatch: a built-in name or {"file": "my-policy.js"}' },
     layout: { type: "object", description: "Rack rows, bays and slotting edits. See the layout tool" },
     seed: whole(0, 15000, "Random seed (1)"), stockSeed: whole(0, 15000, "Seed of the starting stock (follows seed)"),
-    hours: { type: "number", minimum: 0.1, maximum: MAX_HOURS, description: "Longest simulated time (1; with your own orders 8, with a dataset day 12)" },
+    hours: { type: "number", minimum: 0.1, maximum: MAX_HOURS, description: "Longest simulated time (1; with your own orders 8, with a dataset day 14)" },
     warmupMin: { type: "number", minimum: 0, maximum: 600, description: "Leave the first minutes out of the metrics (0)" },
     stopWhenDone: { type: "boolean", description: "End once every order is packed (true with your own orders or a dataset day)" },
     commands: { type: "array", maxItems: 5000, description: "Changes during the shift", items: { type: "object", additionalProperties: false, required: ["atMin", "type"], properties: {
@@ -109,7 +109,7 @@ function freeze(spec, baseDir = process.cwd()) {
     if (layout.slotting) layout.slotting = keep(readText(layout.slotting, baseDir));
     normalizeLayout(layout);
   }
-  const hours = spec.hours ?? (own ? 8 : day ? 12 : 1), seed = checkSeed("seed", spec.seed ?? 1), warmupMin = spec.warmupMin ?? 0;
+  const hours = spec.hours ?? (own ? 8 : day ? 14 : 1), seed = checkSeed("seed", spec.seed ?? 1), warmupMin = spec.warmupMin ?? 0;
   if (warmupMin >= hours * 60) throw Error("warmupMin must be shorter than the run");
   const commands = (spec.commands || []).map(engineCommand).sort((a, b) => a.tick - b.tick), endTick = Math.round(hours * 60 * TICKS_PER_MIN);
   if (commands.some((c) => c.tick >= endTick)) throw Error("a command lies after the end of the run");

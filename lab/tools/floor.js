@@ -68,6 +68,7 @@ const affinity = {
     minTogether: { type: "integer", minimum: 2, maximum: 1000, description: "Fewest shared orders for a pair to count (3)" }, learnShare: { type: "number", minimum: 0.2, maximum: 0.8, description: "Part of the waves to learn from (0.5)" }, simulate: { type: "boolean", description: "false: analysis only (true)" } } },
   async run(input, ctx) {
     const { seeds = [1, 2, 3], top = 40, minTogether = 3, learnShare = 0.5, simulate = true } = input, trial = patch({ orders: {} }, oneSeed(input.trial));
+    if (trial.orders.day) throw Error("affinity learns on earlier waves and tests on later ones; a single day cannot be split. Use orders.from and orders.count");
     if (!trial.orders.file && !trial.orders.count) trial.orders = { ...trial.orders, count: 200 };
     if (trial.layout?.cellSwaps) throw Error("give a layout without cellSwaps; this tool makes them");
     const { job, inputs } = freeze(trial, ctx.baseDir), whole = new World(job, inputs), total = whole.orders.waves.length, learn = Math.floor(total * learnShare), first = trial.orders.from ?? 0;

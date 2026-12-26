@@ -186,7 +186,7 @@ class World {
   // Every released order packed (or found short in full), and nothing left to release.
   finished() {
     const s = this.sim;
-    if (s.waveCursor < s.waves.length || s.pendingBatches.length || s.activeWaves.size) return false;
+    if (this.toCome.length || s.waveCursor < s.waves.length || s.pendingBatches.length || s.activeWaves.size) return false;
     for (const so of s.wms.salesOrders.values()) if (so.status === "OPEN" ? !s.wms.isOrderResolved(so) || so.pickedQty > 0 : so.status === "PICKED") return false;
     return true;
   }

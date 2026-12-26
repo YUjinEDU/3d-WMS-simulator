@@ -233,11 +233,16 @@ test("dataset day: waves come at their own times, unknown before, and wait for a
   assert.ok(late.length && late.every((o) => o.releasedAt >= at.get(String(o.waveId))), "orders of later waves released before their time");
   assert.ok(seen.some((o) => o.releasedAt > at.get(String(o.waveId)) + 60), "with two pickers some wave has to wait for one");
   assert.deepEqual([record.status, record.ledgerClosure, record.finished, record.orders.summary.lines], ["ok", 0, true, waves.reduce((n, w) => n + w[2].length, 0)]);
+  // 2023-01-10 has nothing new from 07:32 to 11:04: a run that ends in between has caught up, but the day is not finished.
+  const cut = freeze({ orders: { day: "2023-01-10" }, hours: 3 }), short = runJob(cut.job, cut.inputs);
+  assert.equal(short.metrics.backlogLines, 0);
+  assert.deepEqual([short.finished, short.metrics.finishedAtMin, short.endTick], [false, null, cut.job.endTick]);
   const again = runJob(job, inputs);
   assert.equal(again.state, record.state);
   assert.throws(() => freeze({ orders: { day: DAY }, release: { mode: "recorded" } }), /times waves were created/);
   assert.throws(() => freeze({ orders: { day: DAY, count: 3 } }), /whole day/);
   assert.throws(() => freeze({ release: { mode: "arrivals" } }), /needs orders.day/);
+  await refuses(use("affinity", { trial: { orders: { day: DAY } }, seeds: [1] }), /a single day cannot be split/);
   for (const day of ["2023-01-01", "2023-03-29", "2023-10-19"]) assert.throws(() => runJob(...Object.values(freeze({ orders: { day } })).reverse()), /no waves on/); // no work, cut by the limit, study 1's part
 });
 

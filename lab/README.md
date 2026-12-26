@@ -53,7 +53,7 @@ pattern, not about your slotting. `samples/orders.csv` is synthetic (made by `sa
 |---|---|---|
 | `asap` (default) | from the start | when a picker is free |
 | `arrivals` (default with `orders.day`) | from its own time on | when a picker is free |
-| `recorded` | from its own time on | at that time, even if ten waves share it |
+| `recorded` | when it goes out | at its own time, even if ten waves share it |
 | `rate` | from the start | evenly, at `linesPerHour` |
 
 `{"orders": {"day": "2023-01-18"}}` replays one working day of the public dataset (2023-01-05 to 2023-03-28) with its own
@@ -136,6 +136,8 @@ shared computer.
   Stock, people's pace and handling times are model values, not measurements of your site.
 - Three seeds show a direction. "Better on 2 of 3 seeds" is not a result. `optimize` judges its choices on seeds and
   disturbances the search did not see.
+- **Receipts.** With `recorded` and `rate` a truck is called only once six items need stock; with `asap` and `arrivals` also
+  for a single urgent one. In one 4 h run that made 1 receipt instead of 3, with the same short rate.
 - One order line is one pair. There are at most 8 pickers, 8 packers and 2 reach trucks.
 - **Layout.** Can change: aisle rows (north 2 to 14, south 1 to 7), rack bays (west 2 to 10, east 5 to 10), reserve levels (1 or 2),
   and what stands where. Cannot change: aisle width, cross aisles, I/O, dock doors, obstacles; the engine assumes them, so
