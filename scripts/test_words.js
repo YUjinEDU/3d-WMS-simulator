@@ -62,7 +62,7 @@ const model = new Set(require("./model_version").modelFiles().map((f) => path.re
   };
   for (const f of sources) {
     const rel = path.relative(root, f).replace(/\\/g, "/");
-    if (rel === "src/core/words/ko.js" || rel === "src/core/words/en.js") continue; // en.js is checked above (only the name of a language is Korean there)
+    if (rel === "src/core/words/ko.js" || rel === "src/core/words/en.js" || /^src\/ask\/(words|crew)\.(en|ko)\.js$/.test(rel)) continue; // the Korean tables of this page and of the answer page (src/ask/, its own words; its test is test_ask_page.js); // en.js is checked above (only the name of a language is Korean there)
     const src = fs.readFileSync(f, "utf8");
     let ast;
     try { ast = acorn.parse(src, { ecmaVersion: "latest", sourceType: "module", locations: true }); } catch { ast = acorn.parse(src, { ecmaVersion: "latest", sourceType: "script", locations: true }); }

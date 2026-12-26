@@ -59,9 +59,10 @@ that is the reason to use it. The 3D view is there to make an answer believable,
 
 ## Known gaps in the model
 
-- One unit of quantity is one pick line, because the dataset is about pairs of shoes. On a real log a visit costs about 29 s
-  and a further loose piece under 1 s ([measured](data/unit-time.md)), so an order for 12 of one small item is overstated
-  about eight times. Being built: a row is one visit plus a small time per further unit.
+- In the people answer a row is one visit to its shelf, and each further unit of the row adds 0.9 s (`lineRule: visit`,
+  [measured](data/unit-time.md)); before, twelve of one item counted as twelve picks. What binds now is the trolley: a trip
+  takes at most 27 units, the size of a trolley for shoe boxes, so a shop with 10 small pieces in a row goes back after 2 to 4
+  rows and the answer asks for too many people. Being built: how much of the trolley a piece takes.
 - At most 8 pickers; three corridors, packing on the centre one, aisles of 1.47 m. Pickers once got stuck when the east
   block was made shorter, because a packing bench counted as part of the east corridor. A changed layout now reads each
   corridor as ending where its racks end (`src/core/sim/floorPlan.js`); the CAD plan keeps the old reading for the
@@ -71,13 +72,17 @@ that is the reason to use it. The 3D view is there to make an answer believable,
 - Real files, no options given: 5 of 6 are read, 2 of 6 give a crew size ([table](data/public-datasets.md)). The other
   public days are 8 to 44 times a day of the original warehouse, more than 8 pickers can do; one file is refused with the
   reason. A file of a whole month still has to be cut to a day by hand when it is above 50,000 units.
+- **The order reader knows the files it was built on, not yours.** Tried on 2026-12-27 on eight order files it had never seen, it read
+  none completely right without help: it does not know `product_code`, `Invoice Code`, `Item Name` or `PCS`, and where date and time stand
+  in two columns it dropped the date without a word, so two years of orders became one day. Being fixed, and then tested on headers
+  the builder has not seen.
 - **Meeting others costs too much** ([model check](data/model-check.md)). Against 2 million real picks of another
   warehouse, one person's pace agrees, but a colleague in the same aisle costs 7 s a pick here against 2 s there, and
   entering an aisle where somebody works costs about 50 s here and nothing there. The aisles here are 1.47 m and nobody can
   pass; how wide theirs were is unknown. So a crowding loss is a worst case for narrow aisles until the user can give the
   aisle width, and the people answer has to say so.
 - No public file has worker, time, location and layout together for a crew of 4 to 8, so crowding in a *small* warehouse
-  stays unchecked. 251 public datasets are listed ([table](data/public-datasets.md)), 21 of them real order, pick or layout
+  stays unchecked. 265 public datasets are listed ([table](data/public-datasets.md)), 23 of them real order, pick or layout
   data that open without a login; the search goes on where it is unfinished. A jewelry shop's three years of orders
   may be the best small example; it needs a Kaggle account and has not been opened.
 - A day with 20 pickers costs about two minutes of processor time per run, so large crews need fewer or smarter runs.
@@ -101,7 +106,6 @@ that is the reason to use it. The 3D view is there to make an answer believable,
 - **No reach truck is a normal warehouse.** Today the lab asks for at least one and the engine makes one silently. In the
   pilot there is none: no reserve storage, no invented receiving, and missing stock is shown as short.
 - **What the user did not give is said, not invented.** Without stock figures the answer assumes enough stock and says so.
-  Until quantity is modelled, a row of 12 pieces counts as 12 single picks and the answer says that too.
 - A layout test checks numbers worked out by hand (rack extents, aisle lengths), not only what the generator made itself.
 - The original layout keeps byte-identical golden runs through all steps.
 - **Licence:** MIT (decided by the owner). No upstream file, no run of three equal lines and no equal style rule is left (`node scripts/upstream_remains.js` checks all three and exits 0; its limits and what it cannot see are in the [inventory](design/upstream-inventory.md)). What remains are single lines of the platform's own idiom. Data stays CC BY 4.0.
@@ -116,11 +120,11 @@ finer human animation.
 
 | Stream | Result | State |
 |---|---|---|
-| Orders | Shop exports are read unedited; problems are explained | csv, tsv, xlsx, returns, date styles and eight shop formats read; `lab/lib/orderDay.js` takes a day out of a file of months or years; the people command uses it next; quantity per line being built |
-| Data | Public order data for the example, for checking the model and for stress | 251 datasets in [one table](data/public-datasets.md); example that may be shipped: UCI Online Retail II (CC BY 4.0); the open sources go on |
+| Orders | Shop exports are read unedited; problems are explained | csv, tsv, xlsx, returns, date styles and eight shop formats read; `lab/lib/orderDay.js` takes a day out of a file of months or years; the people command uses it next; a row is one visit |
+| Data | Public order data for the example, for checking the model and for stress | 265 datasets in [one table](data/public-datasets.md); example that may be shipped: UCI Online Retail II (CC BY 4.0); the open sources go on |
 | Layout | Any rectangular warehouse, more than 8 pickers | the critical path; steps 0 and 1 done (the floor is one object), next the single-block pilot with totes |
 | Model check | Public comparison with a real pick log | done once, published with its disagreements |
-| Answers | The three answers as functions, a command and a report | People works on the original layout (`node lab/cli.js people <file>`); with enough stock and no reach truck; Moves and Why open |
+| Answers | The three answers as functions, a command and a report | People (`node lab/cli.js people <file>`) and Why ([how](design/why-late.md), `node lab/cli.js why <file> --pickers 4 --deadline 16:00`) work on the original layout, with enough stock and no reach truck; Moves open |
 | Site | Runs without a server, no inherited demo code or keys | done: `dist/` alone is the page; MIT licence and NOTICE added; publishing it needs the owner |
 | Language | English first, Korean second | under way |
 | Screen | Drop a file, fill the form, read three answers, watch why | first page being built from saved answers; the engine behind it next |

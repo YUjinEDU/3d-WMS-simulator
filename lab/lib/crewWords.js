@@ -2,6 +2,7 @@
 // Every sentence of the people answer, in one place. English first; a Korean table can sit beside EN with the same keys.
 // decide() (crew.js) gives codes and minutes; this file only turns them into words. A time arrives here already written
 // ("10:05", or "2 h 04 min" when the file has no clock); `when` puts it in a sentence.
+const { VISIT_UNIT_SEC } = require("../../src/core/sim/subsystems/picking"); // the measured default the engine uses
 const EN = {
   clock: (min) => { const m = ((Math.round(min) % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; },
   duration: (min) => { const m = Math.round(min); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`; },
@@ -21,7 +22,8 @@ const EN = {
   meets: (w, n, latest, earliest, deadline, k) => `Plan ${w.pickers(n)}: on every try the last order is packed ${w.by(latest, k)}${earliest ? ` (${earliest} on the best try)` : ""}, so your deadline of ${deadline} holds.`,
   fewerMiss: (w, n, t, k) => `With ${w.pickers(n)} it would be ${w.when(t, k)}, too late.`,
   fewerMissSome: (w, n, late, of) => `With ${w.pickers(n)} it is too late on ${late} of ${of} tries.`,
-  oneMoreLittle: (w, n, saved, little) => `${/^[aeiou]/.test(w.ordinal(n)) ? "An" : "A"} ${w.ordinal(n)} picker would save ${saved}, which is little (under ${little}).`,
+  oneMoreLittle: (w, n, saved, little, bad) => `${/^[aeiou]/.test(w.ordinal(n)) ? "An" : "A"} ${w.ordinal(n)} picker would save ${saved}` +
+    (bad ? ` on average, which is little (under ${little}), but on ${bad.count} of ${bad.of} tries it saves ${bad.most}: plan for that day if a late order costs you.` : `, which is little (under ${little}).`),
   impossible: (w, deadline, last, k) => `No crew can have every order packed ${w.by(deadline, k)}: the last orders only arrive ${w.when(last, k)}.`,
   noneMeets: (w, hi, deadline, top, k) => `No crew of up to ${w.pickers(hi)} has every order packed ${w.by(deadline, k)}: even ${w.pickers(hi)} finish ${w.when(top, k)}.`,
   earliest: (w, n, t, range, k) => `The best plan is ${w.pickers(n)}, who finish${n === 1 ? "es" : ""} ${w.when(t, k)}${range}; more people save little after that.`,
@@ -29,7 +31,18 @@ const EN = {
   nothing: () => "No crew size gave a usable result; see the runs that went wrong below.",
 
   // what limits the finish
-  arrivals: (w, last, after, top, k) => `The finish is set by the orders themselves: the last ones arrive ${w.when(last, k)} and are packed about ${after} later. Even ${w.pickers(top)} finish no earlier, because by then every earlier order is already being picked.`,
+  arrivals: (w, last, after, top, k) => `The finish is set by the orders themselves: the last ones arrive ${w.when(last, k)} and are packed about ${after} later. Even ${w.pickers(top)} finish no earlier.`,
+  // From the order clock: what the orders that come in last spent their time on (crew.js lastOrders).
+  // From the order clock (crew.js lastOrders): one time only, the arrival; of the last order's time only its largest
+  // part, and only when it is more than half (the whole breakdown is in the JSON and in the why answer).
+  lastOrders: (w, g, at, k) => `${g.count === 1 ? "The last order comes in" : `${g.count} orders come in together`} ${w.when(at(g.atMin), k)}, and ` +
+    (w.mostOf(g.lastOrder.stages) ? `${g.count === 1 ? "it" : "the last of them"} ${w.mostOf(g.lastOrder.stages)}.` : `working ${g.count === 1 ? "it" : "them"} off takes the crew until the end.`),
+  mostOf: (s) => { const total = Object.values(s).reduce((n, x) => n + x, 0), [key, min] = Object.entries(s).reduce((a, e) => (e[1] > a[1] ? e : a), ["", 0]), m = Math.round(min);
+    if (!(total > 0) || min * 2 <= total || m < 1) return null;
+    return { picker: `waits ${m} min for a free picker`, walk: `spends ${m} min on its picker's walk`, handle: `spends ${m} min at the shelves`, others: `waits ${m} min while its picker takes other orders`,
+      blocked: `is held up ${m} min in the aisles`, bench: `waits ${m} min at packing`, packing: `takes ${m} min to pack`, held: `is held ${m} min at packing`, records: `waits ${m} min for its records` }[key] ?? null; },
+  lastOrdersMore: (w, g, top, at, k) => `With ${w.pickers(top.pickers)} half of these orders are packed ${k ? "by " + at(top.atMin + top.medianMin) : w.when(at(top.atMin + top.medianMin), k)} instead of ${at(g.atMin + g.medianMin)}, but the very last one is hardly earlier.`,
+  lastOrdersSame: (w, top) => `Even ${w.pickers(top)} finish no earlier.`,
   packing: (w, picked, packed, n, more, k) => `Packing is the bottleneck, so more pickers are the wrong answer: picking ends ${w.when(picked, k)}, but with ${w.packers(n)} the last order is packed only ${w.when(packed, k)}. With one more packer it would be packed ${w.when(more, k)}.`,
   packingTail: (w, picked, packed, n, k) => `Packing runs on after picking (picking ends ${w.when(picked, k)}, packing ${w.when(packed, k)} with ${w.packers(n)}), but one more packer helps no more than one more picker.`,
   packingUntested: (w, picked, packed, n, k) => `Packing runs on after picking (picking ends ${w.when(picked, k)}, packing ${w.when(packed, k)} with ${w.packers(n)}); 8 packers is the most this model has.`,
@@ -40,6 +53,7 @@ const EN = {
   beyondPacking: (w, n, picked, packed, k) => `Beyond that, packing absorbs the gain: with ${w.pickers(n)} picking would end ${w.when(picked, k)}, but the last order would still be packed ${w.when(packed, k)}. More packers, not pickers, would move it.`,
   beyondAisles: (w, from, to) => `Beyond that, pickers wait for each other in the aisles: ${from} % of their time, ${to} % with one more.`,
   beyondWork: (w, n, pct) => `Beyond that, one more picker finds little work: with ${w.pickers(n)} the least busy one picks ${pct} % of the average, because the orders do not split into more trips at once.`,
+  narrow: (pct) => `${pct === null ? "This is" : `Pickers wait ${pct} % of their time in the aisles here, which is`} the worst case for narrow aisles where nobody can pass: in aisles wide enough to pass they hold each other up less, so more pickers are worth more than shown.`,
   beyondUnclear: () => "Beyond that, one more picker saves little, and the simulation shows no single cause: packing, waiting in aisles and the share of work stay about the same.",
   noneMeetsAll: (w, hi, deadline, k) => `No crew of up to ${w.pickers(hi)} has every order packed ${w.by(deadline, k)} on every try.`,
   dateOnly: (col) => `The column "${col}" has dates without times: all orders of the day are there at the start and go to pickers as they become free.`,
@@ -52,19 +66,26 @@ const EN = {
   tableNote: (clock) => `Times are ${clock ? "clock times" : "counted from the start of picking"}, the mean over tries. A crew with 1 try was only used to find the way; time saved is shown between crews tried on every try. "Finished" means the last order is packed, ready to ship: an order picked but still waiting at packing is not done for your customer.`,
 
   // runs that went wrong
-  problem: (w, p) => `${w.pickers(p.pickers)}, ${w.packers(p.packers)}, try ${p.seed}: ` + (p.status === "error" ? `the simulation failed (${p.error})` : p.status === "stuck" ? "pickers got stuck in the aisles; this try counts as a failure, not as a time" : "not finished when the run ended"),
+  problem: (w, p) => `${w.pickers(p.pickers)}, ${w.packers(p.packers)}, try ${p.seed}: ` + (p.status === "error" ? `the simulation failed (${p.error})` : p.status === "stuck" ? "pickers got stuck in the aisles; this try counts as a failure, not as a time" : p.unpacked ? `${p.unpacked} order${p.unpacked === 1 ? "" : "s"} of the file never packed (${p.unpackedWhy.map((k) => EN.unpackedWhy[k] ?? k).join(", ")}); this try counts as not finished` : "not finished when the run ended"),
+  unpackedWhy: { held: "held as an exception at packing", nothing: "every line short", packing: "not packed when the run ended", picking: "not picked when the run ended", "not-released": "never released", other: "in a state the count does not know" },
+  allPacked: "Every order of the file is packed on every try; the finish is the last one.",
+  someUnpacked: (u) => `${u.min === u.max ? u.min : `${u.min} to ${u.max}`} order${u.max === 1 ? "" : "s"} of the file ${u.max === 1 ? "is" : "are"} never packed on ${u.min === u.max ? "each try" : "a try"}: every line short. The finish leaves them out.`,
   problemsHead: "Runs that went wrong (kept, not averaged away):",
 
   // assumptions
   assumedHead: "Assumed:",
   layout: "The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.",
   encoding: (name) => name === "UTF-16" ? "The file is UTF-16 text, as its first bytes say; it was read as such." : `The file is not UTF-8; it was read as ${name}, the encoding that gives known column names.`,
-  units: "Every unit counts as one pick: a row with quantity 3 is three picks.",
+  units: (sec, given) => `A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds ${sec} s (${given ? "your setting" : "measured on a real pick log for loose pieces; give unitSec, e.g. 4.3, for whole cases or bulky goods"}).`,
   timesFrom: (col, first) => `Orders count from their time in the column "${col}"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at ${first}.`,
   startClamp: (start, n) => `Pickers start at ${start}; ${n} order rows placed earlier are waiting for them then.`,
   noStart: (first) => `Pickers start with the first pick trip, at ${first}; give start (e.g. 08:00) if your shift begins later.`,
   noTimes: (start) => `The file has no order times: all orders are there at the start${start ? ` (${start})` : ""} and go to pickers as they become free.`,
-  waves: (lines, min) => `Orders are grouped into pick trips of up to ${lines} pairs (or ${min} min of arrivals); an order is never split.`,
+  waves: (lines, min, perBox = 1) => `A pick trip ends when ${lines} units or ${min} min of orders have come in, or when the trolley is full (${Math.floor(27 * perBox)} pieces in 27 shoe-box places, 8 orders), whichever is first: a picker does not wait for a full trolley, and a larger order goes out over several trips.`,
+  space: (size, perBox) => size === null ? "Each piece takes the space of a shoe box on the trolley (33 x 20 x 12 cm). If your items are small, a trip takes more of them and fewer people are needed: give itemSize hand."
+    : size === "shoebox" ? "Each piece takes the space of a shoe box on the trolley (33 x 20 x 12 cm), as you said."
+    : size === "hand" ? `Items fit in a hand: ${perBox} go where one shoe box (33 x 20 x 12 cm) goes on the trolley. That number is a guess (4 to 10 is as likely), not measured.`
+    : "Items are bigger than a shoe box: each takes two shoe-box places on the trolley (a guess, not measured).",
   mapping: "Your SKUs are not in this warehouse, so each stands where a warehouse SKU of the same popularity stands (by-demand). The answer is about the size and shape of your orders, not about where your products are.",
   stock: "Stock: every product you ordered is on its pick shelf in the ordered quantity from the start. Nothing runs out, nothing is refilled or received, and no reach truck drives.",
   staff: (n) => `${n} packers; everyone is there from the start to the end, without breaks.`,
@@ -97,8 +118,10 @@ function render(decision, ctx, lang = "en") {
     else answer.push(w.enough(w, n, at(c.packed.mean), range(c.packed), k));
     if (c.packed.mean > 600) answer.push(w.longDay(w.duration(c.packed.mean)));
     const more = row(n + 1);
-    if (decision.mode !== "none" && more?.savedByLast && more.savedByLast.mean < decision.rule.little) answer.push(w.oneMoreLittle(w, n + 1, w.minutes(Math.max(0, more.savedByLast.mean)), w.minutes(decision.rule.little)));
+    if (decision.mode !== "none" && more?.savedByLast && more.savedByLast.mean < decision.rule.little) answer.push(w.oneMoreLittle(w, n + 1, w.minutes(Math.max(0, more.savedByLast.mean)), w.minutes(decision.rule.little),
+      more.savedByLast.notLittle?.length ? { count: more.savedByLast.notLittle.length, of: more.savedByLast.seeds, most: w.minutes(more.savedByLast.max) } : null));
     if (L?.kind === "packing") limit.push(w.packing(w, at(L.picked.mean), at(L.packed.mean), L.morePackers.packers - 1, at(L.morePackers.packed.mean), k));
+    else if (L?.kind === "arrivals" && L.lastGroup) limit.push(w.lastOrders(w, L.lastGroup, at, k), L.topGroup ? w.lastOrdersMore(w, L.lastGroup, L.topGroup, at, k) : w.lastOrdersSame(w, L.top.pickers));
     else if (L?.kind === "arrivals") limit.push(w.arrivals(w, at(L.lastArrival), w.minutes(L.afterLast.mean), L.top.pickers, k));
     else if (L?.kind === "most-pickers" && !(decision.mode === "knee" && n === 8)) limit.push(w.mostPickers(w, L.hi));
     else if (L?.kind === "pickers") {
@@ -110,6 +133,9 @@ function render(decision, ctx, lang = "en") {
       if (L.beyond === "unclear") limit.push(w.beyondUnclear());
       if (n === ctx.hi && !L.up) limit.push(w.noRoom(w, n, ctx.hi < 8));
     }
+    // The model check (docs/data/model-check.md) found meeting others costs 2 to 3 times what it does in a real warehouse.
+    // Not when packing or the last arrivals set the finish: there more pickers change nothing, crowded or not.
+    if (L?.beyond === "aisles" || ((c.waitPct?.mean ?? 0) >= 10 && !["packing", "arrivals"].includes(L?.kind) && L?.beyond !== "packing")) limit.push(w.narrow(L?.beyond === "aisles" ? null : Math.round(c.waitPct?.mean ?? 0))); // after the aisle sentence its share is said
     const tail = L?.packingTail;
     if (tail && L.beyond !== "packing") limit.push((tail.morePackers ? w.packingTail : w.packingUntested)(w, at(tail.picked.mean), at(tail.packed.mean), ctx.packers, k));
   }
@@ -121,8 +147,8 @@ function render(decision, ctx, lang = "en") {
     ...(ctx.day ? [w.day(ctx.day.used, ctx.day.by, ctx.day.all)] : []),
     ctx.dateOnly ? w.dateOnly(ctx.timeColumn) : ctx.timeColumn ? w.timesFrom(ctx.timeColumn, at(0)) : w.noTimes(ctx.start),
     ...(ctx.clamped ? [w.startClamp(ctx.start, ctx.clamped)] : ctx.timeColumn && k && !ctx.start ? [w.noStart(at(0))] : []),
-    ...(ctx.mapping ? [w.mapping] : []), ...(ctx.encoding ? [w.encoding(ctx.encoding)] : []), ...(ctx.warnings || []), ...(ctx.hasQuantity ? [w.units] : []), w.waves(ctx.linesPerWave, ctx.waveWindowMin), w.staff(ctx.packers),
-    ...(short >= 1 && decision.mode !== "untrusted" ? [w.shortSeen(short)] : []), w.triesNote(ctx.seeds), w.ruleLittle(w.minutes(decision.rule.little), decision.rule.given !== null), w.stoppedEarly];
+    ...(ctx.mapping ? [w.mapping] : []), ...(ctx.encoding ? [w.encoding(ctx.encoding)] : []), ...(ctx.warnings || []), ...(ctx.hasQuantity ? [w.units(ctx.unitSec ?? VISIT_UNIT_SEC, ctx.unitSec !== null && ctx.unitSec !== undefined)] : []), w.space(ctx.itemSize ?? null, ctx.unitsPerBox ?? 1), w.waves(ctx.linesPerWave, ctx.waveWindowMin, ctx.unitsPerBox ?? 1), w.staff(ctx.packers),
+    ...(decision.unpacked ? [decision.unpacked.max ? w.someUnpacked(decision.unpacked) : w.allPacked] : []), ...(short >= 1 && decision.mode !== "untrusted" ? [w.shortSeen(short)] : []), w.triesNote(ctx.seeds), w.ruleLittle(w.minutes(decision.rule.little), decision.rule.given !== null), w.stoppedEarly];
   return { answer: answer.join(" "), limit: limit.join(" "), table, assumptions, problems: decision.problems.map((p) => w.problem(w, p)) };
 }
 

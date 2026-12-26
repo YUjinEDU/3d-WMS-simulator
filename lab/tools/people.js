@@ -66,6 +66,17 @@ function readTimes(textIn, warehouse, options) {
   return { read, mapping };
 }
 
+// How big a typical item is, in the words a manager can answer, and the engine's unitsPerBox behind each word: how
+// many pieces fit where one shoe box (33 x 20 x 12 cm, 7.9 L) fits on the trolley. Only "shoebox" is measured (the model
+// was built for it); "hand" and "bigger" are guesses: a hand-sized piece is up to about 12 x 8 x 8 cm (0.8 L), loose
+// pieces fill a place to about 55 %, so 7.9 x 0.55 / 0.8 is about 5 to 6 (4 to 10 is as likely); a bigger item takes
+// two places. A wave closes at 24 shoe boxes' worth (the dataset's own trips), a trip at the trolley's 27.
+const ITEM_SIZES = Object.freeze({ hand: 6, shoebox: 1, bigger: 0.5 });
+function itemSpace(input) {
+  const unitsPerBox = ITEM_SIZES[input.itemSize ?? "shoebox"];
+  return { itemSize: input.itemSize ?? null, unitsPerBox, linesPerWave: input.linesPerWave ?? Math.min(500, Math.round(DEFAULTS.linesPerWave * unitsPerBox)) };
+}
+
 const PEOPLE = {
   name: "people", description: "How many pickers do I need, and when is every order packed? Give an order file; optional deadline, crew range and seeds. Answers in plain words with the assumptions.",
   fromFile: (file, fields) => ({ file, ...fields }),
@@ -78,6 +89,8 @@ const PEOPLE = {
     packers: { type: "integer", minimum: 1, maximum: 8, description: "Packers on shift (4)" }, seeds: { ...SEEDS, description: "Tries with different luck (1, 2, 3)" },
     skuMapping: TRIAL_SCHEMA.properties.orders.properties.skuMapping, columns: TRIAL_SCHEMA.properties.orders.properties.columns,
     linesPerWave: TRIAL_SCHEMA.properties.orders.properties.linesPerWave, waveWindowMin: TRIAL_SCHEMA.properties.orders.properties.waveWindowMin,
+    itemSize: { enum: Object.keys(ITEM_SIZES), description: "How big is a typical item? hand: fits in a hand; shoebox: about a shoe box (the model's own, and what is assumed without it); bigger" },
+    unitSec: { type: "number", minimum: 0, maximum: 5, description: "Seconds each further unit of a row adds to its visit (0.9, measured for loose pieces; about 4.3 for whole cases)" },
     little: { type: "number", minimum: 0, maximum: 120, description: "Minutes below which one more picker saves little (5, or 5 % of the time to the finish, at most 15)" },
     lang: { enum: ["en"], description: "Language of the answer" } } },
   async run(input, ctx) {
@@ -87,8 +100,8 @@ const PEOPLE = {
     for (const s of seeds) freeze({ seed: s }); // refuses the study's reserved seeds
     const start = input.start === undefined ? null : clockMin(input.start);
     if (input.start !== undefined && start === null) throw Error(`start "${input.start}" is not a clock time like 08:00`);
-    const options = { ...(input.columns && { columns: input.columns }), ...(input.skuMapping && { skuMapping: input.skuMapping }),
-      linesPerWave: input.linesPerWave ?? DEFAULTS.linesPerWave, waveWindowMin: input.waveWindowMin ?? DEFAULTS.waveWindowMin };
+    const size = itemSpace(input), options = { ...(input.columns && { columns: input.columns }), ...(input.skuMapping && { skuMapping: input.skuMapping }),
+      linesPerWave: size.linesPerWave, waveWindowMin: input.waveWindowMin ?? DEFAULTS.waveWindowMin };
     const { text: original, encoding } = readTextInfo(input.file, ctx.baseDir), { warehouse } = floor({ strategy: "CLASS-BASED", layout: null }, {});
     const first = readTimes(original, warehouse, options), timeColumn = first.read.columns.time ?? null;
     const day = timeColumn ? oneDay(original, first.read.columns, { day: input.day, start }) : { text: original, changed: false, origin: start, clamped: 0, dateOnly: false, day: null };
@@ -98,6 +111,8 @@ const PEOPLE = {
     if (day.changed) { file = store.save(store.at("inputs", sha(day.text)), day.text); baseDir = process.cwd(); } // the day as it is simulated, kept by content like every input
     // The engine's minute 0 is the first wave going out (engine.js ordersFor), which can be later than the first order.
     const w0 = read.waves[0].atMin, arrivals = read.waves.map((w) => ({ atMin: w.atMin - w0, lines: w.orders.reduce((n, o) => n + o.lines.length, 0) }));
+    const pairsOf = new Map();
+    for (const wv of read.waves) for (const o of wv.orders) pairsOf.set(String(o.id), (pairsOf.get(String(o.id)) ?? 0) + o.lines.length);
     const lastArrival = timeColumn ? arrivals.at(-1).atMin : 0;
     if (day.origin !== null && timeColumn && !day.dateOnly) day.origin += w0;
 
@@ -116,7 +131,9 @@ const PEOPLE = {
     const question = { lo, hi, seeds, packers, little: input.little ?? null, deadline, deadlineImpossible: deadline !== null && deadline <= lastArrival };
     // Long enough for a big file: 8 h after the last arrival, or about 150 pairs an hour, at most the engine's 24 h.
     const pairsIn = arrivals.reduce((n, w) => n + w.lines, 0), hours = Math.min(24, Math.ceil(lastArrival / 60 + Math.max(8, pairsIn / 150))), base = { orders: { file, ...options, ...(mapping && { skuMapping: "by-demand" }) },
-      release: { mode: timeColumn ? "arrivals" : "asap" }, packers, hours, forklifts: 0, rules: { stockRule: "enough" } }; // the user gives orders, not stock
+      release: { mode: timeColumn ? "arrivals" : "asap" }, packers, hours, forklifts: 0,
+      // The user gives orders, not stock. A row is one visit: its further units cost unitSec each (docs/data/unit-time.md).
+      rules: { stockRule: "enough", lineRule: "visit", ...(input.unitSec !== undefined && { unitSec: input.unitSec }), ...(size.unitsPerBox !== 1 && { unitsPerBox: size.unitsPerBox }) } };
 
     const seen = [], records = [];
     let version = null;
@@ -124,11 +141,11 @@ const PEOPLE = {
       const frozen = next.map((t) => freeze({ ...base, pickers: t.pickers, packers: t.packers, seed: t.seed }, baseDir));
       const before = records.length, done = await runTrials(frozen, { ...ctx, onProgress: (n) => ctx.onProgress?.(before + n, before + frozen.length) });
       version = done.version;
-      done.records.forEach((r, i) => { records.push(r); seen.push({ ...next[i], summary: summarize(r, arrivals) }); });
+      done.records.forEach((r, i) => { records.push(r); seen.push({ ...next[i], summary: summarize(r, arrivals, pairsOf) }); });
     }
     const decision = decide(question, seen);
     const words = render(decision, { origin: day.origin, deadline, deadlineImpossible: question.deadlineImpossible, lastArrival, seeds: seeds.length, hi, hours, packers,
-      timeColumn, encoding, dateOnly: day.dateOnly, start: input.start ?? null, clamped: day.clamped, mapping, day: day.day, hasQuantity: read.columns.qty !== undefined,
+      timeColumn, encoding, dateOnly: day.dateOnly, start: input.start ?? null, clamped: day.clamped, mapping, day: day.day, hasQuantity: read.columns.qty !== undefined, unitSec: input.unitSec ?? null, itemSize: size.itemSize, unitsPerBox: size.unitsPerBox,
       warnings: read.warnings.filter((x) => !/^No time column|^Orders span/.test(x)), linesPerWave: options.linesPerWave, waveWindowMin: options.waveWindowMin }, input.lang);
     const output = { answer: words.answer, limit: words.limit, table: words.table, problems: words.problems, assumptions: words.assumptions,
       decision: { ...decision, deadlineMin: deadline, originClock: day.origin === null ? null : hhmm(day.origin) }, orders: { ...read.summary, wavesUsed: read.waves.length, columns: read.columns, day: day.day },
@@ -138,3 +155,4 @@ const PEOPLE = {
   },
 };
 module.exports = [PEOPLE];
+Object.assign(module.exports, { oneDay, readTimes, clockMin, hhmm, itemSpace, ITEM_SIZES }); // shared with the why tool until both move into one file

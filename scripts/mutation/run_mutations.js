@@ -151,6 +151,16 @@ const suites = {
   ],
   // Picks decided by the scan: any box accepted, a label read from behind, a box both on the shelf and in the hand, one
   // left in the hand of a cancelled trip, a repeated confirmation booked twice.
+  // lineRule "visit": the rule made a no-op (every unit a full pick again), the unit time not read, the visit limit not applied.
+  test_line_visit: [
+    [sub_picking,"if (this.config.lineRule !== \"visit\" || i <= 0) return false;","return false;"],
+    [sub_picking,"(this.config.unitSec ?? VISIT_UNIT_SEC) / p.pickFactor","VISIT_UNIT_SEC / p.pickFactor"],
+    [sub_dispatch,"if (most === undefined) return batches;","return batches;"],
+    // unitsPerBox: the trip cap, the compartment count in batchStops and the allocator's compartment size ignore it.
+    [sub_dispatch,"full = Math.floor(TROLLEY_CAPACITY * perBox);","full = TROLLEY_CAPACITY;"],
+    [route,"for (const n of map.values()) sum += Math.ceil(n / toteCapacity);","for (const n of map.values()) sum += Math.ceil(n / TOTE_CAPACITY);"],
+    [sim,"TOTE_CAPACITY * (this.config.unitsPerBox ?? 1)","TOTE_CAPACITY"],
+  ],
   test_pda_scan: [
     [scanning,"if (answer.ok) {","if (true) {"],
     ["sim/pda","if (-dot(to, normal) / d < Math.cos(MAX_ANGLE)) return \"facing\";",""],

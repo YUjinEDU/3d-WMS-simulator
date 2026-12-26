@@ -42,7 +42,9 @@
 //   closed while busy), a mid-run orderProfile switch, reset(), and S6: a synthetic freeze that fires G1/G1b
 //   plus an injected stranded-pair defect on a stalled trolley, which must still throw F1.
 //
-// Usage: node scripts/test_unit_conservation.js [--strict] [--strict-movement] [--quick] [--flow=line|handled] [--stock=enough]
+// Usage: node scripts/test_unit_conservation.js [--strict] [--strict-movement] [--quick] [--flow=line|handled] [--stock=enough] [--line=visit] [--box=N]
+//   --box=N: the same matrix with unitsPerBox N (pieces in one shoe-box place on the trolley).
+//   --line=visit: the same matrix with lineRule "visit" (units of one order and SKU at one place are one visit).
 //   --stock=enough: the same matrix with stockRule "enough" and no reach truck (every ordered pair on its face from the start).
 //   --flow: the same matrix in another packing flow (without the stress group, which is written for the bays of `direct`).
 //   --quick: 3 runs (one with forced batch cancels), no 8 h runs, no stress group (used by the mutation runner).
@@ -51,6 +53,7 @@ const { WarehouseSim, FIXED_DT, buildHeadlessLayout, unitLedger, LEDGER_STAGES, 
 const { expandWaveOrders } = require("../src/core/sim/wms/mapping");
 const { createMovementWatch } = require("./lib/movementWatch");
 const { containerPlaces } = require("../src/core/session/shipment");
+const { orderOutcomes } = require("../src/core/session/orderOutcome");
 const data = require("../data/footwear.json");
 const { demand, waves, skus } = require("../data/waves.json");
 let cad = null;
@@ -60,6 +63,8 @@ const STRICT = process.argv.includes("--strict");
 const QUICK = process.argv.includes("--quick");
 const FLOW = (process.argv.find((a) => a.startsWith("--flow=")) || "").slice(7) || null;
 const STOCK = (process.argv.find((a) => a.startsWith("--stock=")) || "").slice(8) || null;
+const LINE = (process.argv.find((a) => a.startsWith("--line=")) || "").slice(7) || null;
+const BOX = Number((process.argv.find((a) => a.startsWith("--box=")) || "").slice(6)) || null;
 const STRICT_MOVEMENT = process.argv.includes("--strict-movement");
 const GRIDLOCK_SEC = 600; // G1: no picker or forklift progressed for 10 min while one of them should be moving
 const DWELL_BOUND_SEC = 3600; // no pair should wait an hour in any single non-rack stage
@@ -83,7 +88,7 @@ function createSim({ strategy, pickerCount, realism, seed, overrides = {} }) {
   return new WarehouseSim({
     ...layouts[strategy], refs: data.refs, demand, waves, skus,
     pickerCount, packStationCount: 4, forkliftCount: STOCK === "enough" ? 0 : 2,
-    realism: { enabled: realism, seed, ...(FLOW ? { packFlow: FLOW } : {}), ...(STOCK ? { stockRule: STOCK } : {}), ...overrides },
+    realism: { enabled: realism, seed, ...(FLOW ? { packFlow: FLOW } : {}), ...(STOCK ? { stockRule: STOCK } : {}), ...(LINE ? { lineRule: LINE } : {}), ...(BOX ? { unitsPerBox: BOX } : {}), ...overrides },
   });
 }
 
@@ -265,7 +270,31 @@ function run(cfg, hoursList, { name = null, events = [], onTick = null } = {}) {
       snaps[h] = snap;
     }
   }
-  return { label, cfg, snaps, g1: mv.g1, stalls: mv.episodes, flStalls: mv.forkliftEpisodes, occupancy: mv.occupancyEpisodes, endT: sim.simTime, sim: name ? sim : null }; // keep only stress sims alive
+  return { label, cfg, snaps, outcome: checkOutcomes(sim, label), g1: mv.g1, stalls: mv.episodes, flStalls: mv.forkliftEpisodes, occupancy: mv.occupancyEpisodes, endT: sim.simTime, sim: name ? sim : null }; // keep only stress sims alive
+}
+
+// O1: every order of the run is packed or named with a reason (orderOutcome.js), and the orders named "held" are
+// exactly the orders in exceptionHold. O2 (stockRule "enough"): no order is held or left with nothing picked.
+function checkOutcomes(sim, where) {
+  const o = orderOutcomes(sim, undefined, Infinity);
+  const named = Object.values(o.byReason).reduce((a, b) => a + b, 0);
+  assert.equal(o.packed + named, o.total, `O1 ${o.total} orders, ${o.packed} packed + ${named} named at end of ${where}`);
+  assert.equal(o.total, sim.orderLines.size, `O1 outcome covers ${o.total} of ${sim.orderLines.size} orders at end of ${where}`);
+  const heldIds = new Set(sim.holds.exceptionHold.filter((h) => h.orderId != null).map((h) => String(h.orderId)));
+  const namedHeld = o.unpacked.filter((u) => u.reason === "held").map((u) => u.id);
+  assert.deepEqual([...namedHeld].sort(), [...heldIds].sort(), `O1 held orders differ from exceptionHold at end of ${where}`);
+  // Independent of orderOutcome's own reading: the WMS counts each order once when its last carton is verified.
+  const heldPacked = namedHeld.filter((id) => sim.wms.salesOrders.get(id)?.packedAt != null).length;
+  assert.equal(o.packed + heldPacked, sim.wms.metrics.ordersPacked, `O1 ${o.packed} packed + ${heldPacked} held after packing != ${sim.wms.metrics.ordersPacked} counted by the WMS at end of ${where}`);
+  assert.equal(o.byReason.other, 0, `O1 ${o.byReason.other} orders in a state orderOutcome does not know at end of ${where}: ${JSON.stringify(o.unpacked.filter((u) => u.reason === "other").slice(0, 3))}`);
+  assert.equal(o.byReason["not-released"], [...sim.orderLines.keys()].filter((id) => !sim.wms.salesOrders.has(String(id))).length, `O1 not-released != orders with no sales order at end of ${where}`);
+  if (STOCK === "enough") {
+    assert.equal(o.byReason.held, 0, `O2 ${o.byReason.held} orders held under stockRule enough at end of ${where}: ${JSON.stringify(o.unpacked.filter((u) => u.reason === "held").slice(0, 5))}`);
+    // An order for products with no pick shelf in the layout is short whatever the stock (dataset SKUs not slotted).
+    const short = o.unpacked.filter((u) => u.reason === "nothing" && u.detail !== "no shelf");
+    assert.equal(short.length, 0, `O2 ${short.length} orders short although their products have a shelf, under stockRule enough at end of ${where}: ${short.slice(0, 5).map((u) => u.id)}`);
+  }
+  return o;
 }
 
 // F1b, F5, F6 (hard at every snapshot).
@@ -421,7 +450,16 @@ console.log(`Hard assertions PASS on ${results.length}${QUICK ? " + 1 forced-can
   "  every tick: closure == 0, no negative stage, shipped monotone, identities I1-I3\n" +
   "  every 10 s: carton identity, F1 (no pair waits for a PACKED/SHIPPED order), F2 (ship only when every carton\n" +
   "              has departed; manifest pairs == packedQty; no refused pack-verify), wave trackers balance\n" +
-  "  snapshots:  F1b (no orphaned OPEN order), F5 (no pair from nothing, no sink), F6 (line qtyPicked == pickedQty)");
+  "  snapshots:  F1b (no orphaned OPEN order), F5 (no pair from nothing, no sink), F6 (line qtyPicked == pickedQty)\n" +
+  `  run end:    O1 (every order packed or named; held == exceptionHold)${STOCK === "enough" ? ", O2 (none held, none short that has a shelf)" : ""}`);
+{
+  const sum = (k) => results.reduce((n, r) => n + (k === "packed" || k === "packedShort" ? r.outcome[k] : r.outcome.byReason[k]), 0);
+  console.log(`  orders at run end, all runs: ${sum("packed")} packed (${sum("packedShort")} with a short line), ` +
+    ["held", "nothing", "packing", "picking", "not-released", "other"].map((k) => `${sum(k)} ${k}`).join(", "));
+  const noShelf = results.reduce((n, r) => n + r.outcome.unpacked.filter((u) => u.detail === "no shelf").length, 0);
+  console.log(`    of the "nothing" orders, ${noShelf} ask only for products with no pick shelf in the layout`);
+  for (const r of results) if (r.outcome.byReason.held) console.log(`    ${r.label}: ${r.outcome.byReason.held} held (${[...new Set(r.outcome.unpacked.filter((u) => u.reason === "held").map((u) => u.detail))].join("; ")})`);
+}
 
 // ---- Findings ----
 const flagged = [];

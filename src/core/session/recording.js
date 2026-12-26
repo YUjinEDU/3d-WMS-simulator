@@ -11,7 +11,7 @@ function initialOf(sim, strategy) {
     strategy, pickers:sim.pickerCount, packers:sim.packStationCount, forklifts:sim.forkliftCount,
     seed:c.seed, stockSeed:c.stockSeed ?? c.seed, rngMode:c.rngMode ?? "isolated",
     dispatchPolicy:c.dispatchPolicy ?? "shipped", freezePlan:!!c.freezePlan, fifoBatch:!!c.fifoBatch,
-    settings:Object.fromEntries(Object.keys(live).map(k=>[k,c[k] ?? (k === "packFlow" ? "direct" : /^facePolicy$|Rule$/.test(k) ? "original" : undefined)]))
+    settings:Object.fromEntries(Object.keys(live).map(k=>[k,c[k] ?? (k === "packFlow" ? "direct" : /^facePolicy$|Rule$/.test(k) ? "original" : undefined)]).filter(([,v]) => v !== undefined))
   });
 }
 function action(type, value, tick) {
@@ -35,6 +35,9 @@ function normalizePatch(patch) {
   if (Object.hasOwn(result,"packFlow")) throw Error("포장 방식은 실행 중에 바꿀 수 없습니다.");
   if (Object.hasOwn(result,"moveRule")) throw Error("이동 방식은 실행 중에 바꿀 수 없습니다.");
   if (Object.hasOwn(result,"scanRule")) throw Error("스캔 방식은 실행 중에 바꿀 수 없습니다.");
+  if (Object.hasOwn(result,"unitsPerBox")) throw Error("트롤리 칸당 개수는 실행 중에 바꿀 수 없습니다.");
+  if (Object.hasOwn(result,"lineRule")) throw Error("피킹 단위 방식은 실행 중에 바꿀 수 없습니다.");
+  if (Object.hasOwn(result,"breakRule")) throw Error("휴식 방식은 실행 중에 바꿀 수 없습니다.");
   if (Object.hasOwn(result,"stockRule")) throw Error("재고 방식은 실행 중에 바꿀 수 없습니다.");
   if (Object.hasOwn(result,"liftRule")) throw Error("지게차 보충 방식은 실행 중에 바꿀 수 없습니다.");
   delete result.phantomInitialRate;

@@ -87,5 +87,8 @@ workers in Korean (`kind.*`), as it always did, and `shownName()` gives them bac
 | `stored.sim.overlap` | 같은 대상에 겹치는 장애가 있습니다. | Another disruption already overlaps on the same target. |
 | `stored.sim.release` | 해제할 수 있는 장애가 아닙니다 · {id} | This disruption cannot be released · {id} |
 | `stored.sim.lift` | {truck} · {loc} · {sku} · {pairs}켤레 | {truck} · {loc} · {sku} · {pairs} pairs |
+| `stored.rec.err.unitsPerBox` | 트롤리 칸당 개수는 실행 중에 바꿀 수 없습니다. | The number of pairs per trolley tote cannot be changed during a run. |
+| `stored.rec.err.lineRule` | 피킹 단위 방식은 실행 중에 바꿀 수 없습니다. | The pick unit rule cannot be changed during a run. |
+| `stored.rec.err.breakRule` | 휴식 방식은 실행 중에 바꿀 수 없습니다. | The break rule cannot be changed during a run. |
 
 Names in the run log (`kind.*`): `피커` → Picker, `지게차` → Reach truck, `포장 작업자` → Packer, `출고 장비` → Outbound shuttle, `상하차 작업자` → Dock worker, `도크 지게차` → Dock truck.

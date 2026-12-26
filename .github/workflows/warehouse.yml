@@ -2,6 +2,10 @@ name: Warehouse checks
 on: [push, pull_request]
 permissions:
   contents: read
+# A newer commit on a work branch stops the checks of the older one; on main and the integration branch every commit is checked.
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.ref }}-${{ contains(fromJSON('["refs/heads/main","refs/heads/YUjinEDU/selkie"]'), github.ref) && github.sha || 'latest' }}
+  cancel-in-progress: true
 jobs:
   quick:
     name: quick (node ${{ matrix.node }})
@@ -18,6 +22,8 @@ jobs:
       - run: npm ci
       - run: npm run doctor
       - run: npm run check
+      # the answer page's engine, built by check, against the command line (about 2 minutes)
+      - run: npm run test:ask:engine
       - run: npm run test:session
       - run: npm run test:gates
       - run: npm run test:lab
@@ -32,6 +38,7 @@ jobs:
           - operations roles experiments
           - autonomous scanning shipment:screen handling
           - words:screen
+          - ask:screen
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -70,6 +77,13 @@ jobs:
             echo "::error::A test Chrome profile remained after browser shutdown"
             exit 1
           fi
+      - name: Keep the answer page screenshots
+        if: always() && contains(matrix.checks, 'ask:screen')
+        uses: actions/upload-artifact@v4
+        with:
+          name: ask-page-screenshots
+          path: scripts/e2e/out/ask/
+          if-no-files-found: warn
 
   # What the page looks like, as files: screenshots and the computed style of every element. Two runs are compared with
   # scripts/e2e/appearance_diff.js (download the artifact of each run with gh run download).

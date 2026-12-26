@@ -19,6 +19,10 @@ const ctx = { baseDir: home, jobs: Number(process.env.LAB_TEST_JOBS) || 4 }, use
 const refuses = (promise, pattern) => assert.rejects(promise, pattern), trialOf = async (id) => use("history", { trial: id });
 const SHORT = { hours: 0.5, pickers: 3, strategy: "RANDOM" };
 const tests = [], test = (name, run) => tests.push([name, run]);
+// An answer is sentences: no piece of code, no missing value, no list item that is not text.
+const inWords = (r) => {
+  for (const s of [r.answer, r.text, ...r.assumptions]) assert.ok(typeof s === "string" && s.trim() !== "" && !/=>|\$\{|undefined|\bNaN\b|\[object|Infinity/.test(s), `not a sentence: ${String(s).slice(0, 200)}`);
+};
 
 test("orders: a good file is read, a bad one is refused by line", async () => {
   const good = await use("check_orders", { orders: { file: ORDERS } });
@@ -354,6 +358,18 @@ test("run: own orders all accounted for, resumed from disk, repeats exactly", as
   assert.ok(page.includes(first.id) && !/<script/i.test(page));
 });
 
+test("run: every order of each sample file is packed or named, and with stock enough packed", () => {
+  // The rules of the people and why answers; every order released at once, so a file of two days is one run.
+  const { freeze } = require("../lib/spec"), { runJob } = require("../lib/engine");
+  for (const [name, pickers] of [["morning_peak", 4], ["long_orders", 7], ["single_lines", 5], ["webshop", 1]]) {
+    const orders = { file: `samples/people/${name}.csv`, ...(name === "webshop" ? { skuMapping: "by-demand" } : {}) };
+    const { job, inputs } = freeze({ orders, release: { mode: "asap" }, pickers, packers: 4, hours: 12, forklifts: 0, rules: { stockRule: "enough", lineRule: "visit" }, seed: 1 }, lab);
+    const r = runJob(job, inputs), o = r.orderOutcome, named = Object.values(o.byReason).reduce((x, v) => x + v, 0);
+    assert.equal(o.packed + named, o.total, `${name}: ${o.total} orders, ${o.packed} packed, ${named} named`);
+    assert.deepEqual([name, r.status, r.finished, o.total - o.packed, o.unpacked.slice(0, 3)], [name, "ok", true, 0, []]);
+  }
+});
+
 test("movement and PDA: preserve both rules through replay and browser export", async () => {
   const rules = { moveRule: "autonomous-styles", scanRule: "physical" };
   const run = await use("run", { trial: { ...SHORT, rules }, seeds: [17] });
@@ -491,6 +507,98 @@ test("observed: the tote stamp has no held-back confirmations and is named in th
   assert.equal(r.stamp, "tote");
   assert.match(r.measured, /tote/);
   await refuses(use("export_log", { trials, stamp: "scan" }), /stamp/);
+});
+
+// ---------------------------------------------------------------- why: late orders, their stages and a tested cause
+const why = require("../lib/why"), whyWords = require("../lib/whyWords"), whyCases = require("./why_cases");
+// A made-up order: stages in seconds; it ends when packed (or at endSec).
+const whyOrder = (id, atSec, packedSec, stages, segments = [], endSec = packedSec) => ({ id, atSec, arriveSec: atSec, packedSec, endSec,
+  stages: { gather: 0, picker: 0, walk: 0, handle: 0, others: 0, blocked: 0, bench: 0, packing: 0, records: 0, held: 0, rest: 0, ...stages }, segments });
+const PLACES = { aisles: { "L:3": ["A", "B"] }, corridors: ["LC", "CC", "RC"], stations: ["PK1"] };
+const whyShift = (orders) => ({ status: "ok", finished: true, error: null, orders, places: PLACES, dt: 0.25 });
+const WQ = { seeds: [1, 2, 3], pickers: 4, packers: 4, deadlineMin: 60, linesPerWave: 24, waveWindowMin: 30, namedWaves: false };
+const whyTries = (make, arm = "base") => WQ.seeds.map((seed) => ({ arm, seed, summary: whyShift(make(seed)) }));
+
+test("why: late is what the user said, orders after the deadline and held orders are apart, nothing late says how much room", () => {
+  const orders = () => [whyOrder("A", 0, 3000, { picker: 2000, walk: 1000 }), whyOrder("B", 0, 4000, { picker: 3000, walk: 1000 }),
+    whyOrder("C", 3700, 4300, { walk: 600 }), whyOrder("H", 0, null, { held: 5000 }, [], 5000)];
+  const l = why.lateOf(WQ, whyShift(orders()));
+  assert.deepEqual([l.late, l.lost, l.fixable, l.held], [["B", "C"], ["C"], ["B"], ["H"]]);
+  const d = why.decide(WQ, whyTries(orders));
+  assert.deepEqual([d.late, d.lost, d.held, d.main], [6, 3, 3, "pickers"]);
+  const said = whyWords.render(d, { origin: 480, question: WQ, assumptions: [] });
+  assert.match(said.answer, /arrive after the deadline/);
+  assert.match(said.answer, /never packed/);
+  const early = why.decide(WQ, whyTries(() => [whyOrder("A", 0, 3000, { walk: 3000 })]));
+  assert.deepEqual([early.mode, early.roomSec], ["on-time", 600]);
+  assert.match(whyWords.render(early, { origin: 480, question: WQ, assumptions: [] }).answer, /^No order is late: .* 10 min before your deadline of 09:00/);
+  const tenth = why.decide({ ...WQ, deadlineMin: null }, whyTries(() => Array.from({ length: 20 }, (_, i) => whyOrder(`T${i}`, 0, 100 * (i + 1), { walk: 100 * (i + 1) }))));
+  assert.deepEqual([tenth.kind, tenth.late], ["tenth", 6]); // two of twenty on each try
+  assert.match(whyWords.render(tenth, { origin: null, question: { ...WQ, deadlineMin: null }, assumptions: [] }).answer, /no deadline, so "late" here means the slowest tenth/);
+});
+
+test("why: a suspect is tested by its change on the same seeds, the next one when it does not help, and a place only if it exists", () => {
+  const base = (seed) => [whyOrder("A", 0, 4000, { bench: 3000, walk: 1000 }, [{ stage: "bench", place: "packing", fromSec: 500, toSec: 3500 }]),
+    whyOrder("B", 0, 3900, { bench: 2000, blocked: 1900 }, [{ stage: "blocked", place: seed === 1 ? "X:99" : "L:3", fromSec: 100, toSec: 2000 }]), whyOrder("C", 0, 1000, { walk: 1000 })];
+  let seen = whyTries(base);
+  assert.deepEqual(why.nextTrials(WQ, seen).map((t) => [t.arm, t.seed]), [["packers+1", 1], ["packers+1", 2], ["packers+1", 3]]);
+  // One more packer: A on time, C late instead. Net nothing, so the next suspect is tried, against its control.
+  seen = seen.concat(whyTries(() => [whyOrder("A", 0, 3000, {}), whyOrder("B", 0, 3900, {}), whyOrder("C", 0, 3800, {})], "packers+1"));
+  const e = why.effect(WQ, seen, "packers+1");
+  assert.deepEqual([e.late, e.rescued, e.newly, e.helps], [6, 3, 3, false]);
+  assert.deepEqual(why.nextTrials(WQ, seen).map((t) => t.arm), ["spread-control", "spread-control", "spread-control", "spread", "spread", "spread"]);
+  seen = seen.concat(whyTries(() => base(2), "spread-control"), whyTries(() => [whyOrder("A", 0, 4000, {}), whyOrder("B", 0, 3000, {}), whyOrder("C", 0, 1000, {})], "spread"));
+  assert.deepEqual(why.nextTrials(WQ, seen), []);
+  const d = why.decide(WQ, seen);
+  assert.deepEqual([d.mode, d.causes.map((c) => [c.cause, c.change, c.effect.helps]), d.stretch.place.kind], ["found", [["packing", "packers+1", false], ["aisles", "spread", true]], "aisle"]);
+  const blocked = why.stretchOf(whyShift(base(1)), why.lateRule(WQ, whyShift(base(1))), "aisles"), real = why.stretchOf(whyShift(base(2)), why.lateRule(WQ, whyShift(base(2))), "aisles");
+  assert.deepEqual([blocked.place.kind, real.place.kind, real.place.id, real.tick, real.orders], ["elsewhere", "aisle", "L:3", 400, 1]);
+  const said = whyWords.render(d, { origin: 480, question: WQ, assumptions: [] });
+  assert.match(said.answer, /^Waiting in the aisles\. With routes that keep out of aisles where others will be, 3 of 6 late orders are on time/);
+  assert.match(said.causes, /With one more packer \(5\) only 3 of 6 late orders are on time and 3 others become late, so that is not it/);
+  assert.match(said.causes, /worst case/);
+  // At the model's limit the change cannot run: the answer says so and goes to the next cause.
+  const most = { ...WQ, packers: 8 };
+  assert.deepEqual(why.nextTrials(most, whyTries(base)).map((t) => t.arm)[0], "spread-control");
+  // Tries that disagree on the largest share: no single cause.
+  const mixed = whyTries((seed) => [whyOrder("A", 0, 4000, seed === 1 ? { picker: 4000 } : seed === 2 ? { bench: 4000 } : { blocked: 4000 })]);
+  const dm = why.decide(WQ, mixed);
+  assert.equal(dm.single, false);
+  assert.match(whyWords.render(dm, { origin: 480, question: WQ, assumptions: [] }).causes, /No single cause/);
+  // A try with nothing late has no say in the agreement, and the answer says on how many tries orders are late.
+  const partly = whyTries((seed) => [whyOrder("A", 0, seed === 3 ? 1000 : 4000, { picker: seed === 3 ? 1000 : 4000 })]), dp = why.decide(WQ, partly);
+  assert.deepEqual([dp.single, dp.agree, dp.lateTries], [true, 2, 2]);
+  assert.match(whyWords.render(dp, { origin: 480, question: WQ, assumptions: [] }).causes, /late on only 2 of 3 tries.*Waiting for a free picker is the largest share .* on 2 of 2 tries/);
+  assert.throws(() => why.nextTrials({ ...WQ, seeds: [1] }, []), /at least 3 seeds/);
+});
+
+test("why: on the engine every second of every order is in one stage, and hand-made cases show their known cause", () => {
+  for (const name of Object.keys(whyCases.CASES)) {
+    let sim;
+    const r = whyCases.run(name, whyCases.SEEDS, (w) => { sim = w.sim; });
+    assert.deepEqual(whyCases.verify(name, r, sim), []);
+  }
+  // Two stages swapped in the clock: the cases must notice.
+  const mutant = spawnSync(process.execPath, [path.join(__dirname, "mutate_why.js"), "bench"], { encoding: "utf8" });
+  assert.equal(mutant.status, 0, mutant.stdout + mutant.stderr);
+  assert.match(mutant.stdout, /^killed/);
+});
+
+test("why: the tool runs the crew, then the change, and says what it gave", async () => {
+  const csvFile = file("why_bench.csv", whyCases.CASES.bench.text);
+  const r = await use("why", { file: csvFile, pickers: 8, packers: 1 });
+  assert.deepEqual([r.decision.mode, r.decision.causes[0].change, r.decision.causes[0].effect.helps], ["found", "packers+1", true]);
+  assert.deepEqual(r.trials.map((t) => t.arm), ["base", "base", "base", "packers+1", "packers+1", "packers+1"]);
+  assert.match(r.text, /^Waiting at packing\. With one more packer \(2\), \d+ of \d+ late orders are on time/);
+  assert.equal(r.moment.place, "packing");
+  inWords(r);
+  const again = await use("why", { file: csvFile, pickers: 8, packers: 1 });
+  assert.deepEqual([again.ran, again.answer], [0, r.answer]);
+  // A file with quantities: a row is one visit, as in the people answer, and the answer says so in words.
+  const qty = file("why_qty.csv", "order,sku,qty\n" + whyCases.CASES.bench.text.trim().split("\n").slice(1, 9).map((l) => l.split(",").slice(0, 2).join(",") + ",12").join("\n") + "\n");
+  const v = await use("why", { file: qty, pickers: 2, unitSec: 1.5 });
+  inWords(v);
+  assert.match(v.assumptions.join("\n"), /each further unit of the row adds 1\.5 s \(your setting\)/);
 });
 
 test("mcp: both protocol eras, errors, progress, cancelling", async () => {
@@ -658,6 +766,24 @@ test("people: one person is enough when nobody saves anything, and a stuck run i
   assert.equal(decision.rows.find((r) => r.pickers === 7).stuck, 1);
 });
 
+test("people: orders never packed are counted and said; held ones make the try unfinished, short ones do not", () => {
+  const sentences = (r) => inWords({ ...r, text: [r.answer, r.limit, ...r.problems].join(" ") });
+  const rec = (byReason, packed) => ({ status: "ok", finished: true, metrics: { finishedAtMin: 90, lastPickAtMin: 80 }, backlog: [], evidence: {},
+    orderOutcome: { total: 10, packed, byReason: { held: 0, nothing: 0, packing: 0, picking: 0, "not-released": 0, other: 0, ...byReason } } });
+  assert.deepEqual([crew.summarize(rec({}, 10), []).finished, crew.summarize(rec({}, 10), []).unpacked], [true, 0]);
+  assert.deepEqual([crew.summarize(rec({ held: 2 }, 8), []).finished, crew.summarize(rec({ held: 2 }, 8), []).unpacked], [false, 2]);
+  assert.equal(crew.summarize(rec({ nothing: 1 }, 9), []).finished, true);
+  const all = ask(Q(), (p, k, seed) => ({ ...byPickers(p, k, seed), unpacked: 0 }));
+  assert.ok(all.words.assumptions.includes("Every order of the file is packed on every try; the finish is the last one."));
+  sentences(all.words);
+  const held = ask(Q(), (p, k, seed) => ({ ...byPickers(p, k, seed), unpacked: 0, ...(p === 8 && seed === 1 && { finished: false, unpacked: 2, unpackedWhy: ["held"] }) }));
+  assert.match(held.words.problems.join("\n"), /8 pickers, 4 packers, try 1: 2 orders of the file never packed \(held as an exception at packing\); this try counts as not finished/);
+  sentences(held.words);
+  const short = ask(Q(), (p, k, seed) => ({ ...byPickers(p, k, seed), unpacked: 1, unpackedWhy: ["nothing"] }));
+  assert.ok(short.words.assumptions.some((a) => /^1 order of the file is never packed on each try: every line short/.test(a)));
+  sentences(short.words);
+});
+
 test("people: runs that went wrong at the largest crew, a single crew, still improving at 8, and why one more saves little", () => {
   const broken = (status) => (p, k, seed) => ({ ...byPickers(p, k, seed), ...(p === 8 && seed === 1 && { status, ...(status === "ok" && { finished: false, packedAt: null }) }) });
   for (const status of ["stuck", "error", "ok"]) for (const deadline of [null, 60]) {
@@ -685,7 +811,92 @@ test("people: runs that went wrong at the largest crew, a single crew, still imp
   for (const [beyond, model] of Object.entries(cases)) {
     const { decision, words } = ask(Q(), model);
     assert.deepEqual([decision.recommended, decision.limit.kind, decision.limit.beyond], [6, "pickers", beyond], words.limit);
+    // Crowding in this model is a narrow-aisle worst case (docs/data/model-check.md): said once, only when aisles matter.
+    assert.equal((words.limit.match(/worst case for narrow aisles/g) || []).length, beyond === "aisles" ? 1 : 0, words.limit);
   }
+  const crowded = ask(Q(), (p, k, seed) => ({ ...byPickers(p, k, seed), waitPct: 12 }));
+  assert.equal(crowded.decision.limit.beyond === "aisles", false);
+  assert.match(crowded.words.limit, /Pickers wait 12 % of their time in the aisles here, which is the worst case for narrow aisles where nobody can pass/);
+  assert.match(ask(Q(), cases.aisles).words.limit, /with one more\. This is the worst case for narrow aisles/);
+  const packingBound = ask(Q(), (p, k, seed) => ({ pickedAt: 20 + 300 / p + seed, packedAt: Math.max(25 + 300 / p, 200 - 30 * (k - 4)) + seed, waitPct: 30 }));
+  assert.equal(packingBound.decision.limit.kind, "packing");
+  assert.doesNotMatch(packingBound.words.limit, /narrow aisles/);
+  // A row with a quantity is one visit; the unit time is the measured default unless given.
+  const units = (unitSec) => render(crowded.decision, { origin: null, deadline: null, lastArrival: 0, seeds: 3, hi: 8, hours: 8, packers: 4, start: null, clamped: 0, hasQuantity: true, unitSec, linesPerWave: 24, waveWindowMin: 30 }).assumptions.join("\n");
+  assert.match(units(null), /A row is one visit to its shelf.*adds 0.9 s \(measured on a real pick log/);
+  assert.match(units(4.3), /adds 4.3 s \(your setting\)/);
+  assert.doesNotMatch(units(null), /Every unit counts as one pick/);
+});
+
+test("people: morning_peak.csv at 4 pickers, try by try: the bad try is said, and not 'even 8 finish no earlier'", () => {
+  // The summaries of lab/samples/people/morning_peak.csv as the people tool ran them (lineRule visit, seeds 1-3):
+  // [pickers, seed, packedAt, pickedAt, waitPct, waitingAtLastArrival, leastWorkShare]. 8 pickers ran on seed 1 only;
+  // on seed 2 a fifth picker saves 26.5 min while the mean saving is under the 13 min that is "little".
+  const rows = [[8, 1, 244.17, 242.6, 25.32, 0, 0.69], [7, 1, 244, 241.55, 18.69, 0, 0.62], [6, 1, 244, 241.55, 14.65, 0, 0.67], [5, 1, 244.17, 241.81, 13.24, 0, 0.66], [4, 1, 244, 241.77, 10.37, 0, 0.7], [3, 1, 247.5, 244.1, 3.64, 0, 0.98], [2, 1, 363.33, 361.71, 1.23, 330, 0.97], [1, 1, null, 719.32, 0, 688, null], [2, 2, 481, 479.64, 1.85, 535, 0.99], [2, 3, 385.83, 381.16, 3.63, 352, 0.98], [3, 2, 308.33, 305.83, 5.23, 219, 0.91], [3, 3, 278.33, 276.25, 5.02, 85, 0.91], [4, 2, 277.5, 274.3, 11.3, 105, 0.9], [4, 3, 244.17, 242.75, 7.59, 0, 0.75], [5, 2, 251, 246.33, 16.89, 0, 0.87], [5, 3, 244.33, 241.83, 15.33, 0, 0.76]];
+  const seen = rows.map(([pickers, seed, packedAt, pickedAt, waitPct, waitingAtLastArrival, leastWorkShare]) => ({ pickers, packers: 4, seed,
+    summary: { status: "ok", error: null, finished: packedAt !== null, packedAt, pickedAt, waitPct, shortPct: 0, lastArrival: 236, waitingAtLastArrival, leastWorkShare } }));
+  const ctx = { origin: 420, deadline: null, lastArrival: 236, seeds: 3, hi: 8, hours: 8, packers: 4, timeColumn: "time", start: null, clamped: 0, linesPerWave: 24, waveWindowMin: 30 };
+  const decision = crew.decide(Q(), seen);
+  assert.deepEqual([decision.mode, decision.recommended], ["knee", 4]);
+  assert.notEqual(decision.limit.kind, "arrivals", "8 pickers on one seed cannot speak for the other two");
+  const five = decision.rows.find((r) => r.pickers === 5).savedByLast;
+  assert.deepEqual([five.notLittle, Math.round(five.max * 10) / 10], [[2], 26.5]);
+  const words = render(decision, ctx);
+  assert.match(words.answer, /A fifth picker would save 9 min on average, which is little \(under 13 min\), but on 1 of 3 tries it saves 27 min: plan for that day/);
+  assert.doesNotMatch(words.limit, /Even 8 pickers finish no earlier/);
+  // With seed 2 like the others, the orders' own arrival is the limit again.
+  const even = seen.map((t) => t.pickers === 4 && t.seed === 2 ? { ...t, summary: { ...t.summary, packedAt: 245, waitingAtLastArrival: 0 } } : t);
+  const calm = crew.decide(Q(), even);
+  assert.equal(calm.limit.kind, "arrivals");
+  assert.match(render(calm, ctx).limit, /Even 8 pickers finish no earlier/);
+  assert.doesNotMatch(render(calm, ctx).answer, /tries it saves/);
+});
+
+test("people: the size of an item sets the trolley's space, and without it the answer says small items need fewer people", () => {
+  const { itemSpace } = require("../tools/people");
+  assert.deepEqual([itemSpace({}), itemSpace({ itemSize: "hand" }), itemSpace({ itemSize: "bigger" }), itemSpace({ itemSize: "hand", linesPerWave: 50 })].map((x) => [x.unitsPerBox, x.linesPerWave]),
+    [[1, 24], [6, 144], [0.5, 12], [6, 50]]);
+  const { decision } = ask(Q(), byPickers), ctx = { origin: null, deadline: null, lastArrival: 0, seeds: 3, hi: 8, hours: 8, packers: 4, start: null, clamped: 0, linesPerWave: 24, waveWindowMin: 30 };
+  const said = (extra) => render(decision, { ...ctx, ...extra }).assumptions.join("\n");
+  assert.match(said({}), /Each piece takes the space of a shoe box on the trolley \(33 x 20 x 12 cm\)\. If your items are small, a trip takes more of them and fewer people are needed: give itemSize hand\./);
+  assert.match(said({}), /A pick trip ends when 24 units or 30 min of orders have come in, or when the trolley is full \(27 pieces in 27 shoe-box places, 8 orders\), whichever is first/);
+  const hand = said({ itemSize: "hand", unitsPerBox: 6, linesPerWave: 144 });
+  assert.match(hand, /Items fit in a hand: 6 go where one shoe box .* That number is a guess/);
+  assert.match(hand, /when 144 units or 30 min of orders have come in, or when the trolley is full \(162 pieces in 27 shoe-box places, 8 orders\)/);
+  assert.match(said({ itemSize: "bigger", unitsPerBox: 0.5, linesPerWave: 12 }), /each takes two shoe-box places.*trolley is full \(13 pieces/s);
+});
+
+test("people: the orders that end the day, from the order clock: how many came in together, where the last one's time went", () => {
+  // As on the page's example: 49 orders at minute 233 (11:30 from 07:37); with 3 pickers half are packed 39 min later, the
+  // last after 58 (an order of 62 pairs that waited 45 min for a picker); with 8 half after 17, the last after 51.
+  const clockOf = (median, last) => ({ orders: [{ id: "early", atSec: 600, packedSec: 900, endSec: 900, stages: {} },
+    ...Array.from({ length: 49 }, (_, i) => { const after = i === 48 ? last : i < 25 ? median - 1 : median + 1; return { id: "o" + i, atSec: 233 * 60, packedSec: (233 + after) * 60, endSec: (233 + after) * 60,
+      stages: { picker: (i === 48 ? 45 : 10) * 60, walk: 8 * 60, handle: 14 * 60, packing: 8 * 60 } }; })] });
+  const pairsOf = new Map([["o48", 62]]);
+  const rec = (packedAt, clock) => ({ status: "ok", finished: true, metrics: { finishedAtMin: packedAt, lastPickAtMin: packedAt - 5, waitPct: 5, shortPct: 0 }, backlog: [], orderClock: clock });
+  const g = crew.summarize(rec(291, clockOf(39, 58)), [{ atMin: 233, lines: 400 }], pairsOf).lastGroup;
+  assert.deepEqual([g.count, g.atMin, g.medianMin, g.lastMin, g.lastOrder.id, g.lastOrder.pairs, g.lastOrder.stages.picker], [49, 233, 38, 58, "o48", 62, 45]);
+  assert.equal(crew.summarize(rec(291, null), [{ atMin: 233, lines: 400 }]).lastGroup, null);
+  // The decision: 3 pickers settle at about 291; 8 pickers, tried once, finish at 284: within little, so the orders set it.
+  const seen = [];
+  for (const [p, packed, clock] of [[1, 600, null], [2, 330, clockOf(80, 97)], [3, 291, clockOf(39, 58)], [4, 290, clockOf(36, 57)], [5, 288, clockOf(30, 55)], [6, 287, clockOf(25, 54)], [7, 286, clockOf(20, 53)], [8, 284, clockOf(17, 51)]])
+    for (const seed of [2, 3, 4].includes(p) ? [1, 2, 3] : [1]) seen.push({ pickers: p, packers: 4, seed, summary: { ...crew.summarize(rec(packed, clock), [{ atMin: 233, lines: 400 }], pairsOf), waitingAtLastArrival: 0 } });
+  const decision = crew.decide(Q(), seen);
+  assert.deepEqual([decision.recommended, decision.limit.kind, decision.limit.lastGroup.seed, decision.limit.topGroup?.pickers], [3, "arrivals", 2, undefined]);
+  const words = render(decision, { origin: 457, deadline: null, lastArrival: 233, seeds: 3, hi: 8, hours: 8, packers: 4, timeColumn: "time", start: null, clamped: 0, linesPerWave: 24, waveWindowMin: 30 });
+  // One time (the arrival), and of the last order's time only the part that is more than half of it (45 of 75 min).
+  assert.match(words.limit, /^49 orders come in together at 11:30, and the last of them waits 45 min for a free picker\. Even 8 pickers finish no earlier\.$/);
+  assert.doesNotMatch(words.limit, /already being picked|set by the orders themselves|12:2/);
+  assert.equal(decision.limit.lastGroup.lastOrder.stages.walk, 8, "the whole breakdown stays in the JSON");
+  // No part more than half: no reason given, and still no second time.
+  const even = (stages) => render({ ...decision, limit: { ...decision.limit, lastGroup: { ...decision.limit.lastGroup, lastOrder: { ...decision.limit.lastGroup.lastOrder, stages } } } },
+    { origin: 457, deadline: null, lastArrival: 233, seeds: 3, hi: 8, hours: 8, packers: 4, timeColumn: "time", start: null, clamped: 0, linesPerWave: 24, waveWindowMin: 30 }).limit;
+  assert.match(even({ picker: 20, walk: 10, handle: 15, packing: 8 }), /^49 orders come in together at 11:30, and working them off takes the crew until the end\./);
+  assert.match(even({ picker: 2, walk: 3, handle: 20, packing: 4 }), /the last of them spends 20 min at the shelves\./);
+  // On the seed 8 pickers ran (1), half of the group is out 22 min sooner: that is said, and that the last one hardly moves.
+  const one = crew.decide(Q({ seeds: [1] }), seen.filter((t) => t.seed === 1));
+  const said = render(one, { origin: 457, deadline: null, lastArrival: 233, seeds: 1, hi: 8, hours: 8, packers: 4, timeColumn: "time", start: null, clamped: 0, linesPerWave: 24, waveWindowMin: 30 }).limit;
+  assert.match(said, /With 8 pickers half of these orders are packed by 11:46 instead of 12:08, but the very last one is hardly earlier\./);
 });
 
 test("people: too many short picks give no time; 8 still helping is not 'enough'; the 'little' rule is capped or set", () => {
@@ -724,6 +935,45 @@ test("stock enough: hand-made orders are picked and packed pair for pair, with n
   assert.throws(() => freeze({ forklifts: 0 }), /needs rules.stockRule "enough"/);
 });
 
+test("line rule visit: units of one order and SKU at one place are one visit, its further units cost unitSec each", () => {
+  const { freeze } = require("../lib/spec"), { runJob } = require("../lib/engine");
+  const [a, b, c] = fs.readFileSync(ORDERS, "utf8").trim().split("\n").slice(1).map((l) => l.split(",")[1]).filter((x, i, all) => all.indexOf(x) === i);
+  // By hand: O1 3 of a; O2 2 of b and 1 of a; O3 5 of c. 11 units, 4 visits (O1 a, O2 b, O2 a, O3 c), so 7 further units.
+  const at = file("visit.csv", `order,sku,qty\nO1,${a},3\nO2,${b},2\nO2,${a},1\nO3,${c},5\n`);
+  const watch = (rules) => {
+    const job = freeze({ orders: { file: at }, pickers: 1, forklifts: 0, rules: { stockRule: "enough", enabled: false, ...rules }, hours: 2 }, home);
+    const picks = [], Sim = require("../../src/core/sim/WarehouseSim").WarehouseSim, step = Sim.prototype.step;
+    let last = null, out = null, r;
+    Sim.prototype.step = function (...a) { // every tick: a new pickComponents is a new pick
+      const done = step.apply(this, a), p = this.pickers[0];
+      if (p && p.phase === "transfer" && p.pickComponents !== last) {
+        last = p.pickComponents;
+        picks.push({ key: p.orderedStops[p.stopCursor].taskKey, total: last.total, further: this.furtherUnit(p, p.stopCursor), factor: p.pickFactor });
+      }
+      return done;
+    };
+    try {
+      r = runJob(job.job, job.inputs, ({ sim }) => {
+        out = { picked: sim.trueInventory.kpi.picked, packed: sim.packStations.reduce((n, s) => n + s.unitsPacked, 0), orders: sim.wms.metrics.ordersPacked };
+      });
+    } finally { Sim.prototype.step = step; }
+    assert.deepEqual([r.status, r.finished, r.ledgerClosure], ["ok", true, 0]);
+    return { picks, out };
+  };
+  const one = watch({}), visit = watch({ lineRule: "visit", unitSec: 2 });
+  for (const run of [one, visit]) assert.deepEqual(run.out, { picked: 11, packed: 11, orders: 3 });
+  assert.equal(one.picks.length, 11);
+  assert.equal(visit.picks.length, 11);
+  assert.equal(visit.picks.filter((x) => !x.further).length, 4);
+  // The first unit of a visit draws the same pick time as in original (event-keyed streams); a further unit at most
+  // 2 s / speed (less by what the ticks before it overshot; the clock is checked in scripts/test_line_visit.js).
+  const first = new Map(one.picks.map((x) => [x.key, x.total])), f = visit.picks[0].factor;
+  for (const x of visit.picks) assert.ok(x.further ? x.total <= 2 / f + 1e-9 && x.total > 2 / f - 0.5 : Math.abs(x.total - first.get(x.key)) < 1e-9, JSON.stringify(x));
+  const sum = (xs) => xs.reduce((n, x) => n + x.total, 0);
+  assert.ok(sum(one.picks) > sum(visit.picks) + 7 * 5, `original ${sum(one.picks)} s, visit ${sum(visit.picks)} s`);
+  assert.throws(() => freeze({ rules: { unitSec: 6 } }), /unitSec/);
+});
+
 test("files as Excel writes them: cp949, cp1252, UTF-16 and UTF-8 with BOM are read; a cut-short workbook is explained", async () => {
   const { readTextInfo } = require("../lib/spec"), bytes = (name, buf) => { fs.writeFileSync(path.join(home, name), buf); return name; };
   const korean = Buffer.concat([Buffer.from("c1d6b9aeb9f8c8a32cbbf3c7b0c4dab5e52cbcf6b7ae0a", "hex"), Buffer.from("O1,X,1\n")]); // 주문번호,상품코드,수량 in cp949
@@ -747,6 +997,7 @@ test("people: a file without times, a file with several days, a bad file, and th
   const untimed = file("untimed.csv", "order,sku\n" + rows.slice(0, 40).map((r) => `${r[0]},${r[1]}`).join("\n") + "\n");
   const a = await people({ file: untimed, ...QUICK });
   assert.ok(a.text.startsWith(a.answer) && a.table.rows.length >= 1);
+  inWords(a);
   assert.match(a.assumptions.join("\n"), /no order times: all orders are there at the start/);
   assert.match(a.answer, /after \d/); // no clock to show
   await refuses(people({ file: untimed, ...QUICK, deadline: "11:00" }), /no clock times/);

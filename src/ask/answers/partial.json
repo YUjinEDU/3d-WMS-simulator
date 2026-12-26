@@ -1,0 +1,297 @@
+{
+ "decision": {
+  "unpacked": null,
+  "mode": "deadline",
+  "recommended": 5,
+  "shown": null,
+  "limit": {
+   "kind": "pickers",
+   "nextSaves": {
+    "mean": 30,
+    "min": 30,
+    "max": 30,
+    "seeds": 1,
+    "notLittle": [
+     1
+    ]
+   },
+   "beyond": null,
+   "lastHelped": {
+    "mean": 45,
+    "min": 45,
+    "max": 45,
+    "seeds": 1,
+    "notLittle": [
+     1
+    ]
+   },
+   "here": {
+    "pickers": 5,
+    "picked": {
+     "mean": 299,
+     "min": 299,
+     "max": 299
+    },
+    "packed": {
+     "mean": 303,
+     "min": 303,
+     "max": 303
+    },
+    "waitPct": {
+     "mean": 18,
+     "min": 18,
+     "max": 18
+    }
+   },
+   "up": {
+    "pickers": 6,
+    "picked": {
+     "mean": 269,
+     "min": 269,
+     "max": 269
+    },
+    "packed": {
+     "mean": 273,
+     "min": 273,
+     "max": 273
+    },
+    "waitPct": {
+     "mean": 20,
+     "min": 20,
+     "max": 20
+    }
+   }
+  },
+  "rows": [
+   {
+    "pickers": 4,
+    "packers": 4,
+    "tried": 1,
+    "complete": false,
+    "ok": true,
+    "stuck": 0,
+    "failed": 0,
+    "unfinished": 0,
+    "packed": {
+     "mean": 348,
+     "min": 348,
+     "max": 348
+    },
+    "picked": {
+     "mean": 344,
+     "min": 344,
+     "max": 344
+    },
+    "waitPct": {
+     "mean": 16,
+     "min": 16,
+     "max": 16
+    },
+    "shortPct": {
+     "mean": 0,
+     "min": 0,
+     "max": 0
+    },
+    "little": 15,
+    "leastWorkShare": {
+     "mean": 0.8,
+     "min": 0.8,
+     "max": 0.8
+    },
+    "savedByLast": null,
+    "savedOnAllTries": false,
+    "meets": false,
+    "late": 1
+   },
+   {
+    "pickers": 5,
+    "packers": 4,
+    "tried": 1,
+    "complete": false,
+    "ok": true,
+    "stuck": 0,
+    "failed": 0,
+    "unfinished": 0,
+    "packed": {
+     "mean": 303,
+     "min": 303,
+     "max": 303
+    },
+    "picked": {
+     "mean": 299,
+     "min": 299,
+     "max": 299
+    },
+    "waitPct": {
+     "mean": 18,
+     "min": 18,
+     "max": 18
+    },
+    "shortPct": {
+     "mean": 0,
+     "min": 0,
+     "max": 0
+    },
+    "little": 15,
+    "leastWorkShare": {
+     "mean": 0.8,
+     "min": 0.8,
+     "max": 0.8
+    },
+    "savedByLast": {
+     "mean": 45,
+     "min": 45,
+     "max": 45,
+     "seeds": 1,
+     "notLittle": [
+      1
+     ]
+    },
+    "savedOnAllTries": false,
+    "meets": false,
+    "late": 0
+   },
+   {
+    "pickers": 6,
+    "packers": 4,
+    "tried": 1,
+    "complete": false,
+    "ok": true,
+    "stuck": 0,
+    "failed": 0,
+    "unfinished": 0,
+    "packed": {
+     "mean": 273,
+     "min": 273,
+     "max": 273
+    },
+    "picked": {
+     "mean": 269,
+     "min": 269,
+     "max": 269
+    },
+    "waitPct": {
+     "mean": 20,
+     "min": 20,
+     "max": 20
+    },
+    "shortPct": {
+     "mean": 0,
+     "min": 0,
+     "max": 0
+    },
+    "little": 13.65,
+    "leastWorkShare": {
+     "mean": 0.8,
+     "min": 0.8,
+     "max": 0.8
+    },
+    "savedByLast": {
+     "mean": 30,
+     "min": 30,
+     "max": 30,
+     "seeds": 1,
+     "notLittle": [
+      1
+     ]
+    },
+    "savedOnAllTries": false,
+    "meets": false,
+    "late": 0
+   },
+   {
+    "pickers": 8,
+    "packers": 4,
+    "tried": 1,
+    "complete": false,
+    "ok": true,
+    "stuck": 0,
+    "failed": 0,
+    "unfinished": 0,
+    "packed": {
+     "mean": 235.5,
+     "min": 235.5,
+     "max": 235.5
+    },
+    "picked": {
+     "mean": 231.5,
+     "min": 231.5,
+     "max": 231.5
+    },
+    "waitPct": {
+     "mean": 24,
+     "min": 24,
+     "max": 24
+    },
+    "shortPct": {
+     "mean": 0,
+     "min": 0,
+     "max": 0
+    },
+    "little": 11.775,
+    "leastWorkShare": {
+     "mean": 0.8,
+     "min": 0.8,
+     "max": 0.8
+    },
+    "savedByLast": null,
+    "savedOnAllTries": false,
+    "meets": false,
+    "late": 0
+   }
+  ],
+  "problems": [],
+  "top": {
+   "pickers": 8,
+   "packed": {
+    "mean": 235.5,
+    "min": 235.5,
+    "max": 235.5
+   }
+  },
+  "rule": {
+   "littleMin": 5,
+   "littleShare": 0.05,
+   "littleMax": 15,
+   "packTailMin": 10,
+   "shortMaxPct": 2,
+   "little": 15,
+   "given": null
+  },
+  "deadlineMin": 330,
+  "originClock": "07:30"
+ },
+ "orders": null,
+ "trials": [
+  {
+   "pickers": 8,
+   "packers": 4,
+   "seed": 1,
+   "id": null,
+   "status": "ok"
+  },
+  {
+   "pickers": 4,
+   "packers": 4,
+   "seed": 1,
+   "id": null,
+   "status": "ok"
+  },
+  {
+   "pickers": 6,
+   "packers": 4,
+   "seed": 1,
+   "id": null,
+   "status": "ok"
+  },
+  {
+   "pickers": 5,
+   "packers": 4,
+   "seed": 1,
+   "id": null,
+   "status": "ok"
+  }
+ ],
+ "done": 4,
+ "synthetic": "a deadline that 5 pickers meet on every try, after its last round but one"
+}
