@@ -125,15 +125,15 @@ function run(c, reader) {
     const asked = named(words, T.product) && named(words, placeOk);
     return { cat: asked ? "asked" : "refused", crash: !!crash, why: crash ? `crash: ${crash.message}` : String((res && res.errors && res.errors[0]) || "no rows").slice(0, 120) };
   }
-  const wrong = [];
+  const wrong = [], rightNames = []; // rightNames: the right columns of the fields that went wrong, for the words test below
   const col = (i) => (i === undefined || i === null || i < 0 || !res.header ? null : res.header[Array.isArray(i) ? i[0] : i]);
   const placeIdx = res.at ? res.at.place : undefined;
   if (Array.isArray(placeIdx) && placeIdx.length > 1) wrong.push(`place spread over ${placeIdx.length} columns`);
   const got = { product: res.at ? col(res.at.product) : null, place: res.at ? col(placeIdx) : null, qty: res.at ? col(res.at.qty) : null };
   const has = (list, name) => list.some((x) => norm(x) === norm(name));
-  if (!has(T.product, got.product)) wrong.push(`product=${got.product}`);
-  if (!has(placeOk, got.place)) wrong.push(`place=${got.place}`);
-  if (T.qty.length) { if (!has(T.qty, got.qty)) wrong.push(got.qty ? `qty=${got.qty}` : "qty dropped"); }
+  if (!has(T.product, got.product)) { wrong.push(`product=${got.product}`); rightNames.push(...T.product); }
+  if (!has(placeOk, got.place)) { wrong.push(`place=${got.place}`); rightNames.push(...placeOk); }
+  if (T.qty.length) { if (!has(T.qty, got.qty)) { wrong.push(got.qty ? `qty=${got.qty}` : "qty dropped"); rightNames.push(...T.qty); } }
   else if (got.qty) wrong.push(`qty=${got.qty} (the file has none)`);
   // The rows, as a multiset of (product, place, quantity).
   if (!wrong.length) {
@@ -167,6 +167,9 @@ function run(c, reader) {
     }
   }
   if (!wrong.length) return { cat: asked ? "asked" : "right", why: asked ? "asked for the parts instead of reading the labels" : "" };
+  // A word that names the right column (in the words or in a warning) means the reader did not stay silent about it.
+  const warned = ((res.warnings || []).join("\n")).toLowerCase();
+  if (rightNames.length && (named(words, rightNames) || named(warned, rightNames))) return { cat: "asked", why: wrong.join("; ") + " (its words name the right column)" };
   return { cat: "wrong", why: wrong.join("; ") };
 }
 
@@ -183,6 +186,24 @@ function oracle(c) {
     else out.question = "Which part of the place code is the aisle, which is the bay, which is the level?";
     return out;
   } };
+}
+
+// ---- the exam against itself, without the oracle: what the truth says must be in the text ----
+function problemsOf(c) {
+  const out = [], sep = c.sep || ",", cells = cellsOf(c.header, sep), rows = c.rows.map((r) => cellsOf(r, sep));
+  if (c.rows.length < 6 || c.rows.length > 10) out.push(`${c.rows.length} rows`);
+  rows.forEach((r, i) => { if (r.length !== cells.length) out.push(`row ${i + 1} has ${r.length} cells, the header ${cells.length}`); });
+  if (c.kind !== "locations") return out;
+  const T = c.truth, at = (name) => cells.findIndex((x) => norm(x) === norm(name));
+  for (const n of [...T.product, ...T.place, ...(T.place_ok || []), ...T.qty]) if (at(n) < 0) out.push(`no column ${n}`);
+  const places = new Set(rows.map((r) => r[at(T.place[0])]));
+  if (T.structure === "parts") {
+    const keys = new Set(Object.keys(T.codes));
+    if (keys.size !== places.size || [...places].some((p) => !keys.has(p))) out.push("truth.codes are not the distinct places of the rows");
+    for (const [code, p] of Object.entries(T.codes)) for (const r of ROLES) for (const a of [].concat(p[r] || [])) if (!code.includes(a)) out.push(`code ${code}: ${r} "${a}" is not in the code`);
+  } else if (T.codes) out.push("an ask case has truth.codes");
+  if (T.items.length !== rows.length) out.push("truth.items and rows differ in number");
+  return out;
 }
 
 // ---- reporting ----
@@ -241,8 +262,13 @@ if (!file || !fs.existsSync(file)) { console.error("usage: node lab/test/exam_lo
 const exam = JSON.parse(fs.readFileSync(file, "utf8"));
 const numbersOnly = flag("--numbers") || (/sealed/i.test(path.basename(file)) && !flag("--detail"));
 let s;
-if (flag("--check")) s = score(exam, (c) => oracle(c));
+if (flag("--check")) {
+  const bad = exam.cases.flatMap((c) => problemsOf(c).map((p) => `${c.id} ${c.system}: ${p}`));
+  for (const b of bad) console.log(`CASE PROBLEM ${b}`);
+  s = score(exam, (c) => oracle(c));
+  s.problems = bad.length;
+}
 else { const spec = value("--reader"); if (!spec) { console.error("give --reader <module> (or --check)"); process.exit(2); } const reader = loadReader(spec); s = score(exam, () => reader); }
 if (flag("--json")) { const { results, ...numbers } = s; console.log(JSON.stringify(numbers)); process.exit(0); }
 print(path.basename(file), exam, s, numbersOnly);
-if (flag("--check") && (s.all.right !== s.all.n)) process.exit(1);
+if (flag("--check") && (s.all.right !== s.all.n || s.problems)) process.exit(1);

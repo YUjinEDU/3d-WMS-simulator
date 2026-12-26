@@ -286,28 +286,33 @@ What the posts show, and what they do not:
 
 ### The eleven who wanted a plan or moved things: what they had, what they decided, what a simulator would have had to show
 
-Read again from the excerpts only (not the pages), the 7 who want a plan for the room (a French shop with 480 references in a house,
-three JTL users, a hobby reseller with stacked boxes, a seller leaving a garage, a Korean owner expanding a logistics office) and the 4 who
-moved stock (a train-model seller, the electrical shop with 15,000 SKUs, a Rakuten seller, a one-person shop).
+Read again from the excerpts only (not the pages): the 7 who want a plan for the room (V2, V15, V18, V19, V38, V40, V43 in the working
+notes) and the 4 who moved stock (V34, V42, V46, V47). Per voice:
 
-- **What they had before.** The seven planners had **no place numbers or a new, empty room**: cartons marked with a keyword ("bracelet
-  hibou"), unnumbered shelves, "for years we worked without a storage location" (JTL, 2016, translated), a move into a new hall "everything still looks
-  a bit chaotic" (JTL, 2019), a garage. None of them mentions an order file; the trigger is a change of the room or of the people (temps, one more
-  packer), not a number. Of the four who moved things only the electrical shop had measured anything: a month of counting purchase
-  frequency. The Rakuten seller knew the best sellers from daily work; the other two went by feel.
-- **What they decided on.** Not individual products. The planners decided a **numbering scheme** (`G1R1F1`, `KL R1-F5-P3`, `1-01-05-02-03`, an
-  `A-1-2` on the barcode) and print it on invoices or pick lists. The movers decided a **zone rule**: best sellers near the entrance, the
-  packing area or the work table ("placing the racks themselves by purchase frequency"; "I brought the best sellers near my desk"), done by
-  hand in one session, tied to goods-in. The Rakuten seller did it twice (2022, 2023) and put it off once because the shelf numbers had to change too.
-- **What a simulator would have had to show them.** (1) **Their room as a plan with the zones drawn in** (where the best sellers stand,
-  where the table is), because both groups decide about areas and shelves, not about one product. (2) **The numbering applied to that plan**:
-  which code every shelf gets, in walking order, as a printable list; for the planners this is the result, and the shelf-number **update list**
-  is also the cost the Rakuten seller named. (3) **The walk, in steps or minutes a day on their own orders**, which only the one who measured
-  could have checked; the others would need it computed from the order file. (4) Nothing about stock levels or capacity was asked, except by
-  the one with stacked containers (does it fit and can I reach the bottom one?).
-- **What this says about "ten moves".** The movers' own step was, in effect, a short list ("best sellers to the table"), but they took it from the
-  rule, not from a tool, and the planners want a scheme, not a list. A list of ten is the smallest first piece of the zone answer, and the
-  place list with the update instructions is part of it. This is a reading of 11 excerpts. It does not show that anyone would use a tool for it.
+| Voice | What they had | What they decided or proposed |
+|---|---|---|
+| V2, a French shop, 480 references, in a house | cartons marked with a keyword, no file | label every carton with the product reference and sort by reference ("I think I will have to ...") |
+| V15, JTL forum 2016 | no storage place "for years", temps arriving | number the shelves (`G1R1F1`) and print the place on invoices |
+| V18, JTL forum 2019 | a hall just moved into, "a bit chaotic" | a number for every place (`KL R1 - F5 - P3`), "we think we can" |
+| V19, JTL forum 2020 | two halls; first year with temps, who had trouble with the item numbers | asks how others name; proposes `1-01-05-02-03`; short walks "in the long run" |
+| V38, a reseller | boxes already numbered (C1, C2 ...), stacks of containers | wants shelving for the stack (no scheme) |
+| V40, a seller leaving a garage, 50 orders a day | a garage | no decision shown |
+| V43, a Korean owner expanding a logistics office | racks, product names | asks whether to group the racks and whether to put the place on the barcode (no decision; a peer answered `A-1-2` on the barcode) |
+| V34, train models | stock of changing size and shape | shuffles things around from time to time, groups by gauge; no data |
+| V42, an electrical shop, 15,000 SKUs, 150 m2 | no addressed storage ("did not work out"); my note on the page says a month of measuring | placed the racks themselves by purchase frequency, what is taken often near the entrance and the picking area |
+| V46, a Rakuten seller | shelf numbers in the product master (partly) | best sellers to the work table, by hand during goods-in, in two posts (2022, 2023); had put off the move because the shelf numbers had to change too |
+| V47, a one-person shop | no data | easy-to-take-out places for what sells, stock gathered compactly (about two thirds of the footprint, by the page) |
+
+- **What they had before.** None of the 11 mentions an order file. The trigger is a new or crowded room or new people (temps in 2 of the 7: V15, V19; a new hall in V18; a garage move in V40; an expansion in V43), not a number. Only V42 reports measuring (a month, by my note), and the decision was by purchase frequency; V19 wants short walks "in the long run" but gives no figure.
+- **What they decided.** A **numbering scheme** for 3 of the 7 (V15, V18, V19); sorting by reference for 1 (V2); shelving for 1 (V38); nothing shown
+  for 2 (V40, V43). Of the 4 who moved things, 3 used one rule, **best sellers close to the table, entrance or packing area** (V42, V46, V47), by hand;
+  V34 shuffled by gauge and category.
+- **What a simulator would have had to show them.** (1) Their room as a plan with the zones drawn in (where the best sellers go, where the table is):
+  3 of 4 movers decided about areas, not single products. (2) The numbering applied to that plan, in walking order, as a printable list: the
+  result for 3 of the 7 planners, and for V46 the renumbering of shelves is the cost named. (3) The walk, in minutes a day, on their own orders: only V42 had anything
+  like it, and that was done by measuring. (4) For V38 whether the stack fits and the bottom box can be reached: nothing a walk answers.
+- **What this says about "ten moves".** The movers' own step was in effect a short list ("best sellers to the table"), but they took it from a rule, not from a tool,
+  and 3 of the planners want a scheme, not a list. This is a reading of 11 excerpts; it does not show that anyone would use a tool for either.
 
 ## 6. What I would build first (ten lines)
 
@@ -363,21 +368,26 @@ Whoever writes the reader of "product, place" files can be tested before anythin
 [lab/test/exam_locations.js](../../lab/test/exam_locations.js) and three toy readers
 [lab/test/toy_location_readers.js](../../lab/test/toy_location_readers.js). The sealed half is outside every repository.
 
-- **Cases.** 70 in all (34 open, 36 sealed; 17 languages, 58 systems): 40 location files and 30 that are not (places without products,
+- **Cases.** 70 in all (35 open, 35 sealed; 17 languages, 57 systems): 40 location files and 30 that are not (places without products,
   stock totals per product, price lists, order lines, lists of other things). A case is one header as its source shows it, 6 to 10 made-up rows in
-  that system's way, and the truth: the product column(s), the place column, the quantity column if any, every row, and the structure of the codes. 23 of the
-  70 headers are from real sample or template files, the rest are from help pages; for 35 cases the delimiter and the order of rows are
-  an assumption (the source shows the columns on a page), and the case says so.
+  that system's way, and the truth: the product column(s), the place column, the quantity column if any, every row, and the structure of the codes. A product is in two places
+  only where the system's layout allows it. 20 of the 70 headers are from real sample or template files, 3 from code or a README of a public repository, the rest from help pages;
+  for 35 cases the delimiter and the order of rows are an assumption (the source shows the columns on a page) and the case says so. One of the price-list
+  pages could not be read again (403): its header was seen in a search excerpt.
+- **The sealed half is only partly unseen.** Of its 35 cases, **28 have a header that is already in the repository** (in the table of this page or in the open half of the exam
+  for the order reader); 7 are new. What stays sealed is the made-up rows and the truth, not the headers. Systems are split as one
+  (the name without brackets is hashed, so one system is in one half only). A sealed half of new systems needs another round of finding headers.
 - **Truth about codes.** Per code either its parts (aisle, bay, level, position) or "cannot be known from the file: ask". Only 4 of the 40
   location cases are of the first kind (codes that carry their own labels: `Aisle5-Rack3`, `RM1-RACK1-SHELF1`, `Aisle 3 - Shelf 4`, with the rule
   rack = bay, shelf = level); in the other 36 the file does not say, and a reader that gives parts for them without asking is counted as guessing
-  (the exam is strict here on purpose: a reader may give parts and ask as well).
+  (strict on purpose: a reader may give parts and ask as well).
 - **Scoring**, as in the exam for the order reader: *right*, *asked* (did not finish but named the right columns, or asked for the parts
-  of labelled codes), *refused*, *wrong without a word*. A file that is not a location file is right when refused.
-- **The runner against three toys** (`node lab/test/exam_locations.js --self-test`, exit 0): a reader that guesses the parts is right on 8 of 34, wrong without a word on 24;
-  one that finds the columns and asks the one question is right on 27, asked on 3, refused 2, wrong on 2 (two files that are not location files); one that always asks is right
-  on the 10 non-location files, refuses the other 24, and is never wrong without a word. `--check` lets an oracle read the truth and must give 34 of 34
-  (and 36 of 36 on the sealed half); with a planted wrong quantity and a planted wrong level in a copy it fails with exit 1.
+  of labelled codes), *refused*, *wrong without a word*. A wrong column that the reader's words or warnings do name correctly counts as *asked*. A file that is not a location file is right when refused.
+- **The runner against three toys** (`node lab/test/exam_locations.js --self-test`, exit 0, on the open half): a reader that guesses the parts is right on 8 of 35, wrong without a word on 25;
+  one that finds the columns and asks the one question is right on 28, asked on 3, refused 2, wrong on 2 (two files that are not location files); one that always asks is right
+  on the 10 non-location files, refuses the other 25, and is never wrong without a word. `--check` lets an oracle read the truth (35 of 35 on the open half, 35 of 35 on the sealed)
+  and checks the exam without the oracle: every label and value is in its code, the codes are the places of the rows, the rows have the cells of the header. Two planted errors on two cases
+  in a copy (a wrong quantity in the truth, a wrong level in the codes) were each caught, one by the oracle's scoring and one by the independent check; exit 1.
 - **Weak points.** The reader's interface (what `readLocations` returns) is my invention and its author may need to change it. The exam is mostly
   of one kind (36 of 40 "ask"), so it rewards honesty about codes more than reading skill; the one hint the page found for the aisle (a field whose number of values equals the aisle
   count) is not accepted as knowledge by the exam. The place codes in the rows come from one to three printed examples per system: a template, not knowledge of real exports,

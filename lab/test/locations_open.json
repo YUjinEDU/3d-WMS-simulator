@@ -2,12 +2,12 @@
  "meta": {
   "format": "exam_locations/1",
   "half": "open",
-  "split_rule": "The half of a case is decided by its system, not by its file: the first hexadecimal digit of sha256(salt + ':' + lower-case system name) is 0 to 7 for open, 8 to f for sealed. The salt (a random string, not the one of the header exam) was fixed before any case was scored and is kept with the sealed half, so that the sealed systems cannot be worked out from this file.",
+  "split_rule": "The half of a case is decided by its system, not by its file: the first hexadecimal digit of sha256(salt + ':' + lower-case system name without any bracket) is 0 to 7 for open, 8 to f for sealed. The salt (a random string, not the one of the header exam) was fixed before any case was scored and is kept with the sealed half, so that the sealed systems cannot be worked out from this file.",
   "about": "Each case is one header row as the source shows it with 6 to 10 rows MADE UP for this exam in the source's way of writing products, quantities and place codes (invented products, no name of a person, no copy of any row). A case is either a location file (kind 'locations': a product column, a place column, a quantity column if the file has one) or a file that is not (kind 'not_locations': places without products, stock totals, price lists, order lines, lists of other things). For a location file truth.items lists the made-up rows as (product, place, quantity) and truth.structure says whether the place codes can be taken apart by the file itself ('parts': the codes carry their labels, truth.codes gives aisle, bay, level and position per code) or not ('ask': the file does not say which part is the aisle, the bay or the level).",
-  "cases": 34,
-  "locations": 24,
+  "cases": 35,
+  "locations": 25,
   "locations_parts": 3,
-  "locations_ask": 21,
+  "locations_ask": 22,
   "not_locations": 10,
   "languages": 14
  },
@@ -222,13 +222,13 @@
    "evidence_note": "Template in the OpenBoxes GitHub repo; one row per product with a single preferred bin and min/reorder/max quantities; header copied by script. [HEADER: copied by script from the file]",
    "header": "Status,Product code,Product,Category,Tags,Manufacturer,Manufacturer code,Vendor,Vendor code,Preferred bin location,Unit of measure,Package,Package UoM,Package Size,Price per package,Price per unit,Min quantity,Reorder quantity,Max quantity,Current quantity,Expected Lead Time Days,Replenishment Period Days",
    "rows": [
-    "ACTIVE,SKU-3380,,,,,,,,RM2-RACK15-SHELF5,pcs,,pcs,,66.21,66.21,,,,123,,",
-    "ACTIVE,SKU-7132,,,,,,,,RM3-RACK33-SHELF4,pcs,,pcs,,80.73,80.73,,,,25,,",
-    "ACTIVE,SKU-4966,,,,,,,,RM2-RACK26-SHELF2,pcs,,pcs,,83.56,83.56,,,,75,,",
-    "ACTIVE,SKU-4159,,,,,,,,RM1-RACK16-SHELF2,pcs,,pcs,,38.13,38.13,,,,150,,",
-    "ACTIVE,SKU-4966,,,,,,,,RM3-RACK30-SHELF4,pcs,,pcs,,50.24,50.24,,,,89,,",
-    "ACTIVE,SKU-8257,,,,,,,,RM3-RACK23-SHELF5,pcs,,pcs,,75.74,75.74,,,,58,,",
-    "ACTIVE,SKU-8257,,,,,,,,RM2-RACK32-SHELF1,pcs,,pcs,,54.84,54.84,,,,61,,"
+    "ACTIVE,SKU-9045,,,,,,,,RM1-RACK17-SHELF5,pcs,,pcs,,25.95,25.95,,,,115,,",
+    "ACTIVE,SKU-4159,,,,,,,,RM2-RACK8-SHELF5,pcs,,pcs,,34.38,34.38,,,,19,,",
+    "ACTIVE,SKU-7132,,,,,,,,RM3-RACK20-SHELF3,pcs,,pcs,,64.58,64.58,,,,52,,",
+    "ACTIVE,SKU-3380,,,,,,,,RM1-RACK10-SHELF1,pcs,,pcs,,18.58,18.58,,,,118,,",
+    "ACTIVE,SKU-8257,,,,,,,,RM1-RACK25-SHELF4,pcs,,pcs,,46.22,46.22,,,,146,,",
+    "ACTIVE,SKU-1765,,,,,,,,RM1-RACK33-SHELF2,pcs,,pcs,,72.46,72.46,,,,48,,",
+    "ACTIVE,SKU-4966,,,,,,,,RM3-RACK31-SHELF1,pcs,,pcs,,52.74,52.74,,,,22,,"
    ],
    "truth": {
     "product": [
@@ -243,69 +243,69 @@
     ],
     "items": [
      {
-      "product": "SKU-3380",
+      "product": "SKU-9045",
       "cells": {
-       "Product code": "SKU-3380"
+       "Product code": "SKU-9045"
       },
-      "place": "RM2-RACK15-SHELF5",
-      "qty": 123
-     },
-     {
-      "product": "SKU-7132",
-      "cells": {
-       "Product code": "SKU-7132"
-      },
-      "place": "RM3-RACK33-SHELF4",
-      "qty": 25
-     },
-     {
-      "product": "SKU-4966",
-      "cells": {
-       "Product code": "SKU-4966"
-      },
-      "place": "RM2-RACK26-SHELF2",
-      "qty": 75
+      "place": "RM1-RACK17-SHELF5",
+      "qty": 115
      },
      {
       "product": "SKU-4159",
       "cells": {
        "Product code": "SKU-4159"
       },
-      "place": "RM1-RACK16-SHELF2",
-      "qty": 150
+      "place": "RM2-RACK8-SHELF5",
+      "qty": 19
+     },
+     {
+      "product": "SKU-7132",
+      "cells": {
+       "Product code": "SKU-7132"
+      },
+      "place": "RM3-RACK20-SHELF3",
+      "qty": 52
+     },
+     {
+      "product": "SKU-3380",
+      "cells": {
+       "Product code": "SKU-3380"
+      },
+      "place": "RM1-RACK10-SHELF1",
+      "qty": 118
+     },
+     {
+      "product": "SKU-8257",
+      "cells": {
+       "Product code": "SKU-8257"
+      },
+      "place": "RM1-RACK25-SHELF4",
+      "qty": 146
+     },
+     {
+      "product": "SKU-1765",
+      "cells": {
+       "Product code": "SKU-1765"
+      },
+      "place": "RM1-RACK33-SHELF2",
+      "qty": 48
      },
      {
       "product": "SKU-4966",
       "cells": {
        "Product code": "SKU-4966"
       },
-      "place": "RM3-RACK30-SHELF4",
-      "qty": 89
-     },
-     {
-      "product": "SKU-8257",
-      "cells": {
-       "Product code": "SKU-8257"
-      },
-      "place": "RM3-RACK23-SHELF5",
-      "qty": 58
-     },
-     {
-      "product": "SKU-8257",
-      "cells": {
-       "Product code": "SKU-8257"
-      },
-      "place": "RM2-RACK32-SHELF1",
-      "qty": 61
+      "place": "RM3-RACK31-SHELF1",
+      "qty": 22
      }
     ],
     "structure": "parts",
     "codes": {
-     "RM2-RACK15-SHELF5": {
+     "RM1-RACK17-SHELF5": {
       "aisle": null,
       "bay": [
-       "15",
-       "RACK15"
+       "17",
+       "RACK17"
       ],
       "level": [
        "5",
@@ -313,71 +313,71 @@
       ],
       "position": null
      },
-     "RM3-RACK33-SHELF4": {
+     "RM2-RACK8-SHELF5": {
+      "aisle": null,
+      "bay": [
+       "8",
+       "RACK8"
+      ],
+      "level": [
+       "5",
+       "SHELF5"
+      ],
+      "position": null
+     },
+     "RM3-RACK20-SHELF3": {
+      "aisle": null,
+      "bay": [
+       "20",
+       "RACK20"
+      ],
+      "level": [
+       "3",
+       "SHELF3"
+      ],
+      "position": null
+     },
+     "RM1-RACK10-SHELF1": {
+      "aisle": null,
+      "bay": [
+       "10",
+       "RACK10"
+      ],
+      "level": [
+       "1",
+       "SHELF1"
+      ],
+      "position": null
+     },
+     "RM1-RACK25-SHELF4": {
+      "aisle": null,
+      "bay": [
+       "25",
+       "RACK25"
+      ],
+      "level": [
+       "4",
+       "SHELF4"
+      ],
+      "position": null
+     },
+     "RM1-RACK33-SHELF2": {
       "aisle": null,
       "bay": [
        "33",
        "RACK33"
       ],
       "level": [
-       "4",
-       "SHELF4"
-      ],
-      "position": null
-     },
-     "RM2-RACK26-SHELF2": {
-      "aisle": null,
-      "bay": [
-       "26",
-       "RACK26"
-      ],
-      "level": [
        "2",
        "SHELF2"
       ],
       "position": null
      },
-     "RM1-RACK16-SHELF2": {
+     "RM3-RACK31-SHELF1": {
       "aisle": null,
       "bay": [
-       "16",
-       "RACK16"
-      ],
-      "level": [
-       "2",
-       "SHELF2"
-      ],
-      "position": null
-     },
-     "RM3-RACK30-SHELF4": {
-      "aisle": null,
-      "bay": [
-       "30",
-       "RACK30"
-      ],
-      "level": [
-       "4",
-       "SHELF4"
-      ],
-      "position": null
-     },
-     "RM3-RACK23-SHELF5": {
-      "aisle": null,
-      "bay": [
-       "23",
-       "RACK23"
-      ],
-      "level": [
-       "5",
-       "SHELF5"
-      ],
-      "position": null
-     },
-     "RM2-RACK32-SHELF1": {
-      "aisle": null,
-      "bay": [
-       "32",
-       "RACK32"
+       "31",
+       "RACK31"
       ],
       "level": [
        "1",
@@ -636,16 +636,16 @@
    "evidence_note": "Official help page lists exactly these five columns and prints a three-row example. [HEADER: transcribed by hand from the source text, not copied by script]",
    "header": "Handle,Location,Bin name,On hand (current),On hand (new)",
    "rows": [
-    "SKU-3448,Shop location,Aisle10-Rack5,,102",
-    "SKU-1246,Shop location,Aisle5-Rack32,,106",
-    "SKU-4902,Shop location,Aisle7-Rack13,,43",
-    "SKU-5223,Shop location,Aisle3-Rack10,,12",
-    "SKU-4437,Shop location,Aisle1-Rack8,,29",
-    "SKU-6263,Shop location,Aisle4-Rack28,,5",
-    "SKU-2933,Shop location,Aisle9-Rack20,,23",
-    "SKU-1033,Shop location,Aisle10-Rack10,,43",
-    "SKU-1033,Shop location,Aisle12-Rack3,,139",
-    "SKU-1246,Shop location,Aisle10-Rack36,,108"
+    "SKU-3448,Shop location,Aisle2-Rack27,,90",
+    "SKU-6263,Shop location,Aisle5-Rack32,,1",
+    "SKU-4902,Shop location,Aisle3-Rack25,,100",
+    "SKU-1033,Shop location,Aisle2-Rack7,,63",
+    "SKU-2933,Shop location,Aisle8-Rack24,,30",
+    "SKU-1246,Shop location,Aisle14-Rack34,,148",
+    "SKU-9377,Shop location,Aisle14-Rack32,,87",
+    "SKU-0797,Shop location,Aisle6-Rack35,,147",
+    "SKU-5223,Shop location,Aisle12-Rack9,,149",
+    "SKU-4437,Shop location,Aisle2-Rack9,,118"
    ],
    "truth": {
     "product": [
@@ -664,92 +664,92 @@
       "cells": {
        "Handle": "SKU-3448"
       },
-      "place": "Aisle10-Rack5",
-      "qty": 102
-     },
-     {
-      "product": "SKU-1246",
-      "cells": {
-       "Handle": "SKU-1246"
-      },
-      "place": "Aisle5-Rack32",
-      "qty": 106
-     },
-     {
-      "product": "SKU-4902",
-      "cells": {
-       "Handle": "SKU-4902"
-      },
-      "place": "Aisle7-Rack13",
-      "qty": 43
-     },
-     {
-      "product": "SKU-5223",
-      "cells": {
-       "Handle": "SKU-5223"
-      },
-      "place": "Aisle3-Rack10",
-      "qty": 12
-     },
-     {
-      "product": "SKU-4437",
-      "cells": {
-       "Handle": "SKU-4437"
-      },
-      "place": "Aisle1-Rack8",
-      "qty": 29
+      "place": "Aisle2-Rack27",
+      "qty": 90
      },
      {
       "product": "SKU-6263",
       "cells": {
        "Handle": "SKU-6263"
       },
-      "place": "Aisle4-Rack28",
-      "qty": 5
+      "place": "Aisle5-Rack32",
+      "qty": 1
+     },
+     {
+      "product": "SKU-4902",
+      "cells": {
+       "Handle": "SKU-4902"
+      },
+      "place": "Aisle3-Rack25",
+      "qty": 100
+     },
+     {
+      "product": "SKU-1033",
+      "cells": {
+       "Handle": "SKU-1033"
+      },
+      "place": "Aisle2-Rack7",
+      "qty": 63
      },
      {
       "product": "SKU-2933",
       "cells": {
        "Handle": "SKU-2933"
       },
-      "place": "Aisle9-Rack20",
-      "qty": 23
-     },
-     {
-      "product": "SKU-1033",
-      "cells": {
-       "Handle": "SKU-1033"
-      },
-      "place": "Aisle10-Rack10",
-      "qty": 43
-     },
-     {
-      "product": "SKU-1033",
-      "cells": {
-       "Handle": "SKU-1033"
-      },
-      "place": "Aisle12-Rack3",
-      "qty": 139
+      "place": "Aisle8-Rack24",
+      "qty": 30
      },
      {
       "product": "SKU-1246",
       "cells": {
        "Handle": "SKU-1246"
       },
-      "place": "Aisle10-Rack36",
-      "qty": 108
+      "place": "Aisle14-Rack34",
+      "qty": 148
+     },
+     {
+      "product": "SKU-9377",
+      "cells": {
+       "Handle": "SKU-9377"
+      },
+      "place": "Aisle14-Rack32",
+      "qty": 87
+     },
+     {
+      "product": "SKU-0797",
+      "cells": {
+       "Handle": "SKU-0797"
+      },
+      "place": "Aisle6-Rack35",
+      "qty": 147
+     },
+     {
+      "product": "SKU-5223",
+      "cells": {
+       "Handle": "SKU-5223"
+      },
+      "place": "Aisle12-Rack9",
+      "qty": 149
+     },
+     {
+      "product": "SKU-4437",
+      "cells": {
+       "Handle": "SKU-4437"
+      },
+      "place": "Aisle2-Rack9",
+      "qty": 118
      }
     ],
     "structure": "parts",
     "codes": {
-     "Aisle10-Rack5": {
+     "Aisle2-Rack27": {
       "aisle": [
-       "10",
-       "Aisle10"
+       "2",
+       "Aisle2"
       ],
       "bay": [
-       "5",
-       "Rack5"
+       "27",
+       "Rack27"
       ],
       "level": null,
       "position": null
@@ -766,98 +766,98 @@
       "level": null,
       "position": null
      },
-     "Aisle7-Rack13": {
-      "aisle": [
-       "7",
-       "Aisle7"
-      ],
-      "bay": [
-       "13",
-       "Rack13"
-      ],
-      "level": null,
-      "position": null
-     },
-     "Aisle3-Rack10": {
+     "Aisle3-Rack25": {
       "aisle": [
        "3",
        "Aisle3"
       ],
       "bay": [
-       "10",
-       "Rack10"
+       "25",
+       "Rack25"
       ],
       "level": null,
       "position": null
      },
-     "Aisle1-Rack8": {
+     "Aisle2-Rack7": {
       "aisle": [
-       "1",
-       "Aisle1"
+       "2",
+       "Aisle2"
       ],
       "bay": [
+       "7",
+       "Rack7"
+      ],
+      "level": null,
+      "position": null
+     },
+     "Aisle8-Rack24": {
+      "aisle": [
        "8",
-       "Rack8"
-      ],
-      "level": null,
-      "position": null
-     },
-     "Aisle4-Rack28": {
-      "aisle": [
-       "4",
-       "Aisle4"
+       "Aisle8"
       ],
       "bay": [
-       "28",
-       "Rack28"
+       "24",
+       "Rack24"
       ],
       "level": null,
       "position": null
      },
-     "Aisle9-Rack20": {
+     "Aisle14-Rack34": {
       "aisle": [
-       "9",
-       "Aisle9"
+       "14",
+       "Aisle14"
       ],
       "bay": [
-       "20",
-       "Rack20"
+       "34",
+       "Rack34"
       ],
       "level": null,
       "position": null
      },
-     "Aisle10-Rack10": {
+     "Aisle14-Rack32": {
       "aisle": [
-       "10",
-       "Aisle10"
+       "14",
+       "Aisle14"
       ],
       "bay": [
-       "10",
-       "Rack10"
+       "32",
+       "Rack32"
       ],
       "level": null,
       "position": null
      },
-     "Aisle12-Rack3": {
+     "Aisle6-Rack35": {
+      "aisle": [
+       "6",
+       "Aisle6"
+      ],
+      "bay": [
+       "35",
+       "Rack35"
+      ],
+      "level": null,
+      "position": null
+     },
+     "Aisle12-Rack9": {
       "aisle": [
        "12",
        "Aisle12"
       ],
       "bay": [
-       "3",
-       "Rack3"
+       "9",
+       "Rack9"
       ],
       "level": null,
       "position": null
      },
-     "Aisle10-Rack36": {
+     "Aisle2-Rack9": {
       "aisle": [
-       "10",
-       "Aisle10"
+       "2",
+       "Aisle2"
       ],
       "bay": [
-       "36",
-       "Rack36"
+       "9",
+       "Rack9"
       ],
       "level": null,
       "position": null
@@ -1232,6 +1232,118 @@
    "id": "o008"
   },
   {
+   "system": "stadtpiraten (Lager-App, GitHub)",
+   "language": "de",
+   "kind": "locations",
+   "sep": ",",
+   "link": "https://github.com/csaern/stadtpiraten/blob/main/app/seed.py",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "Seed file of a small German-language inventory app: each item row carries its box code; shelves carry x/z position and a count of boxes per level. (Source note on delimiter/format: python tuple.)",
+   "header": "Name,Beschreibung,SKU,Einheit,Typ,Menge,Mindestbestand,Kiste",
+   "rows": [
+    "Pump High black 38,Pump High black 38,SKU-1974,Stk,Schuh,36,2,F-2-4",
+    "Clog Low red 40,Clog Low red 40,SKU-2367,Stk,Schuh,59,2,D-2-2",
+    "Boot City green 42,Boot City green 42,SKU-7361,Stk,Schuh,82,2,F-5-1",
+    "Pump Low blue 38,Pump Low blue 38,SKU-2591,Stk,Schuh,121,2,H-3-2",
+    "Boot City green 42,Boot City green 42,SKU-7361,Stk,Schuh,103,2,E-3-1",
+    "Runner Soft green 43,Runner Soft green 43,SKU-3907,Stk,Schuh,131,2,C-1-1",
+    "Clog Trail red 41,Clog Trail red 41,SKU-0123,Stk,Schuh,142,2,B-4-3",
+    "Clog Trail white 40,Clog Trail white 40,SKU-1372,Stk,Schuh,120,2,E-1-2",
+    "Pump High black 38,Pump High black 38,SKU-1974,Stk,Schuh,75,2,E-2-4"
+   ],
+   "truth": {
+    "product": [
+     "SKU"
+    ],
+    "place": [
+     "Kiste"
+    ],
+    "place_ok": [],
+    "qty": [
+     "Menge"
+    ],
+    "items": [
+     {
+      "product": "SKU-1974",
+      "cells": {
+       "SKU": "SKU-1974"
+      },
+      "place": "F-2-4",
+      "qty": 36
+     },
+     {
+      "product": "SKU-2367",
+      "cells": {
+       "SKU": "SKU-2367"
+      },
+      "place": "D-2-2",
+      "qty": 59
+     },
+     {
+      "product": "SKU-7361",
+      "cells": {
+       "SKU": "SKU-7361"
+      },
+      "place": "F-5-1",
+      "qty": 82
+     },
+     {
+      "product": "SKU-2591",
+      "cells": {
+       "SKU": "SKU-2591"
+      },
+      "place": "H-3-2",
+      "qty": 121
+     },
+     {
+      "product": "SKU-7361",
+      "cells": {
+       "SKU": "SKU-7361"
+      },
+      "place": "E-3-1",
+      "qty": 103
+     },
+     {
+      "product": "SKU-3907",
+      "cells": {
+       "SKU": "SKU-3907"
+      },
+      "place": "C-1-1",
+      "qty": 131
+     },
+     {
+      "product": "SKU-0123",
+      "cells": {
+       "SKU": "SKU-0123"
+      },
+      "place": "B-4-3",
+      "qty": 142
+     },
+     {
+      "product": "SKU-1372",
+      "cells": {
+       "SKU": "SKU-1372"
+      },
+      "place": "E-1-2",
+      "qty": 120
+     },
+     {
+      "product": "SKU-1974",
+      "cells": {
+       "SKU": "SKU-1974"
+      },
+      "place": "E-2-4",
+      "qty": 75
+     }
+    ],
+    "structure": "ask",
+    "basis": "the file does not say which part of the code is the aisle, the bay or the level",
+    "documented": "the repository's code builds shelf letter, level, slot; the file does not say so"
+   },
+   "format_note": "the header is read from code, a README or an SQL file of a public repository, not from a data file: the delimiter and the rows are an assumption",
+   "id": "o009"
+  },
+  {
    "system": "Odoo",
    "language": "en",
    "kind": "locations",
@@ -1322,7 +1434,7 @@
     "basis": "the file does not say which part of the code is the aisle, the bay or the level"
    },
    "format_note": "the source shows the column names on a page or in a table: the delimiter and the order of rows are an assumption",
-   "id": "o009"
+   "id": "o010"
   },
   {
    "system": "Odoo",
@@ -1442,7 +1554,7 @@
     "basis": "the file does not say which part of the code is the aisle, the bay or the level"
    },
    "format_note": "the source shows the column names on a page or in a table: the delimiter and the order of rows are an assumption",
-   "id": "o010"
+   "id": "o011"
   },
   {
    "system": "ceciliavlz/wms (GitHub, trabajo práctico)",
@@ -1526,8 +1638,112 @@
     "basis": "the file does not say which part of the code is the aisle, the bay or the level",
     "documented": "the README: nave, rack, fila, columna"
    },
+   "format_note": "the header is read from code, a README or an SQL file of a public repository, not from a data file: the delimiter and the rows are an assumption",
    "eol": "crlf",
-   "id": "o011"
+   "id": "o012"
+  },
+  {
+   "system": "Archimedes Factory (Magazzino)",
+   "language": "it",
+   "kind": "locations",
+   "sep": ";",
+   "link": "https://archimedesfactory.com/documentation/import/giacenze-iniziali",
+   "evidence": "official help page",
+   "evidence_note": "Official docs describe each column; one row per product in each ubicazione (and lot); Quantità is the only required column.",
+   "header": "Codice prodotto;Codice a barre;Nome prodotto;Ubicazione;Lotto;Quantità;Costo unitario;Data",
+   "rows": [
+    "SKU-7791;;Wader Dry black 42;Scaffale A;;39;29.80;",
+    "SKU-1684;;Sneaker Soft sand 36;Scaffale D;;112;49.45;",
+    "SKU-1191;;Mule Light sand 42;Scaffale A;;141;57.52;",
+    "SKU-5463;;Loafer Trail green 36;Scaffale E;;144;77.17;",
+    "SKU-7791;;Wader Dry black 42;Scaffale B;;21;72.47;",
+    "SKU-1684;;Sneaker Soft sand 36;Scaffale A;;53;73.60;",
+    "SKU-0251;;Slipper High green 36;Scaffale H;;126;45.32;",
+    "SKU-1258;;Clog City green 41;Scaffale F;;100;5.74;"
+   ],
+   "truth": {
+    "product": [
+     "Codice prodotto"
+    ],
+    "place": [
+     "Ubicazione"
+    ],
+    "place_ok": [],
+    "qty": [
+     "Quantità"
+    ],
+    "items": [
+     {
+      "product": "SKU-7791",
+      "cells": {
+       "Codice prodotto": "SKU-7791"
+      },
+      "place": "Scaffale A",
+      "qty": 39
+     },
+     {
+      "product": "SKU-1684",
+      "cells": {
+       "Codice prodotto": "SKU-1684"
+      },
+      "place": "Scaffale D",
+      "qty": 112
+     },
+     {
+      "product": "SKU-1191",
+      "cells": {
+       "Codice prodotto": "SKU-1191"
+      },
+      "place": "Scaffale A",
+      "qty": 141
+     },
+     {
+      "product": "SKU-5463",
+      "cells": {
+       "Codice prodotto": "SKU-5463"
+      },
+      "place": "Scaffale E",
+      "qty": 144
+     },
+     {
+      "product": "SKU-7791",
+      "cells": {
+       "Codice prodotto": "SKU-7791"
+      },
+      "place": "Scaffale B",
+      "qty": 21
+     },
+     {
+      "product": "SKU-1684",
+      "cells": {
+       "Codice prodotto": "SKU-1684"
+      },
+      "place": "Scaffale A",
+      "qty": 53
+     },
+     {
+      "product": "SKU-0251",
+      "cells": {
+       "Codice prodotto": "SKU-0251"
+      },
+      "place": "Scaffale H",
+      "qty": 126
+     },
+     {
+      "product": "SKU-1258",
+      "cells": {
+       "Codice prodotto": "SKU-1258"
+      },
+      "place": "Scaffale F",
+      "qty": 100
+     }
+    ],
+    "structure": "ask",
+    "basis": "a name with a letter: no parts to read"
+   },
+   "format_note": "the source shows the column names on a page or in a table: the delimiter and the order of rows are an assumption",
+   "eol": "crlf",
+   "id": "o013"
   },
   {
    "system": "WindDoc",
@@ -1638,7 +1854,7 @@
     "basis": "warehouse names: no parts to read"
    },
    "format_note": "the source shows the column names on a page or in a table: the delimiter and the order of rows are an assumption",
-   "id": "o012"
+   "id": "o014"
   },
   {
    "system": "Comarch WMS",
@@ -1730,7 +1946,7 @@
    },
    "format_note": "the source shows the column names on a page or in a table: the delimiter and the order of rows are an assumption",
    "bom": true,
-   "id": "o013"
+   "id": "o015"
   },
   {
    "system": "Visma Net",
@@ -1823,7 +2039,7 @@
     "basis": "the file does not say which part of the code is the aisle, the bay or the level"
    },
    "format_note": "the source shows the column names on a page or in a table: the delimiter and the order of rows are an assumption",
-   "id": "o014"
+   "id": "o016"
   },
   {
    "system": "Lagersystem.dk",
@@ -1924,7 +2140,7 @@
    },
    "format_note": "the source shows the column names on a page or in a table: the delimiter and the order of rows are an assumption; the header is partial (assembled from page text)",
    "eol": "crlf",
-   "id": "o015"
+   "id": "o017"
   },
   {
    "system": "Etibas",
@@ -2009,7 +2225,7 @@
    },
    "format_note": "the source shows the column names on a page or in a table: the delimiter and the order of rows are an assumption",
    "bom": true,
-   "id": "o016"
+   "id": "o018"
   },
   {
    "system": "Pixa Software",
@@ -2102,7 +2318,7 @@
     "basis": "the file does not say which part of the code is the aisle, the bay or the level"
    },
    "format_note": "the source shows the column names on a page or in a table: the delimiter and the order of rows are an assumption",
-   "id": "o017"
+   "id": "o019"
   },
   {
    "system": "이지어드민 (EZADMIN)",
@@ -2222,7 +2438,7 @@
     "basis": "the file does not say which part of the code is the aisle, the bay or the level"
    },
    "format_note": "the source shows the column names on a page or in a table: the delimiter and the order of rows are an assumption",
-   "id": "o018"
+   "id": "o020"
   },
   {
    "system": "领星WMS (Lingxing)",
@@ -2306,7 +2522,7 @@
     "basis": "the file does not say which part of the code is the aisle, the bay or the level"
    },
    "format_note": "the source shows the column names on a page or in a table: the delimiter and the order of rows are an assumption; the header is partial (assembled from page text)",
-   "id": "o019"
+   "id": "o021"
   },
   {
    "system": "管易云 (Guanyi)",
@@ -2397,109 +2613,7 @@
     "basis": "the file does not say which part of the code is the aisle, the bay or the level"
    },
    "format_note": "the source shows the column names on a page or in a table: the delimiter and the order of rows are an assumption",
-   "id": "o020"
-  },
-  {
-   "system": "yanzhe-Xiao/yuncang (GitHub)",
-   "language": "en",
-   "kind": "locations",
-   "sep": ",",
-   "link": "https://github.com/yanzhe-Xiao/yuncang/blob/540b6ddf/docker/mysql/init.sql",
-   "evidence": "sample file in a public repository",
-   "evidence_note": "Help page is Chinese; header tokens are English/technical. Course-style repo: SQL comments in Chinese; stock per shelf in one table, shelf centre X/Y/Z coordinates (cm) in another. Header shown is table shelf_inventory; coordinates sit in storage_shelf (shelf_code, location_x, location_y, location_z). (Source note on delimiter/format: SQL.)",
-   "header": "shelf_code,sku,quantity",
-   "rows": [
-    "shelf-124,SKU-2549,4",
-    "shelf-090,SKU-3020,68",
-    "shelf-125,SKU-4940,1",
-    "shelf-064,SKU-8269,134",
-    "shelf-003,SKU-8269,73",
-    "shelf-143,SKU-2089,46",
-    "shelf-160,SKU-1877,10",
-    "shelf-119,SKU-4940,113"
-   ],
-   "truth": {
-    "product": [
-     "sku"
-    ],
-    "place": [
-     "shelf_code"
-    ],
-    "place_ok": [],
-    "qty": [
-     "quantity"
-    ],
-    "items": [
-     {
-      "product": "SKU-2549",
-      "cells": {
-       "sku": "SKU-2549"
-      },
-      "place": "shelf-124",
-      "qty": 4
-     },
-     {
-      "product": "SKU-3020",
-      "cells": {
-       "sku": "SKU-3020"
-      },
-      "place": "shelf-090",
-      "qty": 68
-     },
-     {
-      "product": "SKU-4940",
-      "cells": {
-       "sku": "SKU-4940"
-      },
-      "place": "shelf-125",
-      "qty": 1
-     },
-     {
-      "product": "SKU-8269",
-      "cells": {
-       "sku": "SKU-8269"
-      },
-      "place": "shelf-064",
-      "qty": 134
-     },
-     {
-      "product": "SKU-8269",
-      "cells": {
-       "sku": "SKU-8269"
-      },
-      "place": "shelf-003",
-      "qty": 73
-     },
-     {
-      "product": "SKU-2089",
-      "cells": {
-       "sku": "SKU-2089"
-      },
-      "place": "shelf-143",
-      "qty": 46
-     },
-     {
-      "product": "SKU-1877",
-      "cells": {
-       "sku": "SKU-1877"
-      },
-      "place": "shelf-160",
-      "qty": 10
-     },
-     {
-      "product": "SKU-4940",
-      "cells": {
-       "sku": "SKU-4940"
-      },
-      "place": "shelf-119",
-      "qty": 113
-     }
-    ],
-    "structure": "ask",
-    "basis": "a name with a running number: no parts to read"
-   },
-   "bom": true,
-   "id": "o021"
+   "id": "o022"
   },
   {
    "system": "Oviro",
@@ -2608,7 +2722,7 @@
     "basis": "the file does not say which part of the code is the aisle, the bay or the level"
    },
    "format_note": "the source shows the column names on a page or in a table: the delimiter and the order of rows are an assumption",
-   "id": "o022"
+   "id": "o023"
   },
   {
    "system": "simple-wms",
@@ -2620,13 +2734,13 @@
    "evidence_note": "Japanese sample product master of a simple barcode WMS (sample/sample-master.csv).",
    "header": "JAN,商品名,価格,現在庫,ロケーション,SKU",
    "rows": [
-    "2074497442949,Trainer High blue 41,4414,57,D-06-03,S442949",
-    "2033294825530,Oxford Trail black 36,8285,37,B-01-07,S825530",
-    "2036286823404,Slipper High blue 40,1901,28,D-01-03,S823404",
-    "2036286823404,Slipper High blue 40,8067,69,E-03-25,S823404",
-    "2083452884528,Mule Trail sand 42,2262,108,C-07-15,S884528",
-    "2023595176389,Mule Soft sand 45,4588,145,B-06-25,S176389",
-    "2023595176389,Mule Soft sand 45,7361,103,B-14-15,S176389"
+    "2083452884528,Mule Trail sand 42,7072,30,D-12-33,S884528",
+    "2074497442949,Trainer High blue 41,6503,131,B-14-27,S442949",
+    "2033294825530,Oxford Trail black 36,1774,62,G-14-15,S825530",
+    "2036286823404,Slipper High blue 40,8335,15,A-10-23,S823404",
+    "2074287835034,Sandal Light black 45,8099,101,C-04-26,S835034",
+    "2023595176389,Mule Soft sand 45,2312,69,B-12-19,S176389",
+    "2030015142644,Slipper Pro red 45,6162,19,G-09-13,S142644"
    ],
    "truth": {
     "product": [
@@ -2642,13 +2756,22 @@
     ],
     "items": [
      {
+      "product": "2083452884528",
+      "cells": {
+       "JAN": "2083452884528",
+       "SKU": "S884528"
+      },
+      "place": "D-12-33",
+      "qty": 30
+     },
+     {
       "product": "2074497442949",
       "cells": {
        "JAN": "2074497442949",
        "SKU": "S442949"
       },
-      "place": "D-06-03",
-      "qty": 57
+      "place": "B-14-27",
+      "qty": 131
      },
      {
       "product": "2033294825530",
@@ -2656,8 +2779,8 @@
        "JAN": "2033294825530",
        "SKU": "S825530"
       },
-      "place": "B-01-07",
-      "qty": 37
+      "place": "G-14-15",
+      "qty": 62
      },
      {
       "product": "2036286823404",
@@ -2665,50 +2788,41 @@
        "JAN": "2036286823404",
        "SKU": "S823404"
       },
-      "place": "D-01-03",
-      "qty": 28
+      "place": "A-10-23",
+      "qty": 15
      },
      {
-      "product": "2036286823404",
+      "product": "2074287835034",
       "cells": {
-       "JAN": "2036286823404",
-       "SKU": "S823404"
+       "JAN": "2074287835034",
+       "SKU": "S835034"
       },
-      "place": "E-03-25",
+      "place": "C-04-26",
+      "qty": 101
+     },
+     {
+      "product": "2023595176389",
+      "cells": {
+       "JAN": "2023595176389",
+       "SKU": "S176389"
+      },
+      "place": "B-12-19",
       "qty": 69
      },
      {
-      "product": "2083452884528",
+      "product": "2030015142644",
       "cells": {
-       "JAN": "2083452884528",
-       "SKU": "S884528"
+       "JAN": "2030015142644",
+       "SKU": "S142644"
       },
-      "place": "C-07-15",
-      "qty": 108
-     },
-     {
-      "product": "2023595176389",
-      "cells": {
-       "JAN": "2023595176389",
-       "SKU": "S176389"
-      },
-      "place": "B-06-25",
-      "qty": 145
-     },
-     {
-      "product": "2023595176389",
-      "cells": {
-       "JAN": "2023595176389",
-       "SKU": "S176389"
-      },
-      "place": "B-14-15",
-      "qty": 103
+      "place": "G-09-13",
+      "qty": 19
      }
     ],
     "structure": "ask",
     "basis": "the file does not say which part of the code is the aisle, the bay or the level"
    },
-   "id": "o023"
+   "id": "o024"
   },
   {
    "system": "WisePIM",
@@ -2720,15 +2834,15 @@
    "evidence_note": "WisePIM Voorraadlijst template, NL. Downloadable stock-list template of a product-information vendor, Dutch.",
    "header": "Artikelnummer,Productnaam,EAN,Locatie,Voorraad,Bestelpunt,Bestelhoeveelheid,Inkoopprijs,Totale waarde,Leverancier,Bestelstatus,Laatst geteld",
    "rows": [
-    "SKU-4115,,,A.08.30,17,5,20,,,,,",
-    "SKU-1059,,,A.07.11,79,5,20,,,,,",
-    "SKU-1041,,,E.04.03,123,5,20,,,,,",
-    "SKU-2780,,,E.01.11,137,5,20,,,,,",
-    "SKU-1041,,,A.07.14,96,5,20,,,,,",
-    "SKU-4115,,,F.08.14,63,5,20,,,,,",
-    "SKU-0388,,,B.07.01,82,5,20,,,,,",
-    "SKU-0836,,,E.01.32,89,5,20,,,,,",
-    "SKU-6785,,,C.12.11,103,5,20,,,,,"
+    "SKU-1059,,,H.06.16,37,5,20,,,,,",
+    "SKU-0388,,,G.04.04,63,5,20,,,,,",
+    "SKU-3320,,,D.06.18,58,5,20,,,,,",
+    "SKU-2780,,,E.10.35,58,5,20,,,,,",
+    "SKU-6785,,,H.08.27,13,5,20,,,,,",
+    "SKU-4115,,,E.08.21,26,5,20,,,,,",
+    "SKU-1041,,,B.04.35,121,5,20,,,,,",
+    "SKU-0836,,,G.03.08,46,5,20,,,,,",
+    "SKU-3143,,,D.01.29,73,5,20,,,,,"
    ],
    "truth": {
     "product": [
@@ -2743,82 +2857,82 @@
     ],
     "items": [
      {
-      "product": "SKU-4115",
-      "cells": {
-       "Artikelnummer": "SKU-4115"
-      },
-      "place": "A.08.30",
-      "qty": 17
-     },
-     {
       "product": "SKU-1059",
       "cells": {
        "Artikelnummer": "SKU-1059"
       },
-      "place": "A.07.11",
-      "qty": 79
-     },
-     {
-      "product": "SKU-1041",
-      "cells": {
-       "Artikelnummer": "SKU-1041"
-      },
-      "place": "E.04.03",
-      "qty": 123
-     },
-     {
-      "product": "SKU-2780",
-      "cells": {
-       "Artikelnummer": "SKU-2780"
-      },
-      "place": "E.01.11",
-      "qty": 137
-     },
-     {
-      "product": "SKU-1041",
-      "cells": {
-       "Artikelnummer": "SKU-1041"
-      },
-      "place": "A.07.14",
-      "qty": 96
-     },
-     {
-      "product": "SKU-4115",
-      "cells": {
-       "Artikelnummer": "SKU-4115"
-      },
-      "place": "F.08.14",
-      "qty": 63
+      "place": "H.06.16",
+      "qty": 37
      },
      {
       "product": "SKU-0388",
       "cells": {
        "Artikelnummer": "SKU-0388"
       },
-      "place": "B.07.01",
-      "qty": 82
+      "place": "G.04.04",
+      "qty": 63
      },
      {
-      "product": "SKU-0836",
+      "product": "SKU-3320",
       "cells": {
-       "Artikelnummer": "SKU-0836"
+       "Artikelnummer": "SKU-3320"
       },
-      "place": "E.01.32",
-      "qty": 89
+      "place": "D.06.18",
+      "qty": 58
+     },
+     {
+      "product": "SKU-2780",
+      "cells": {
+       "Artikelnummer": "SKU-2780"
+      },
+      "place": "E.10.35",
+      "qty": 58
      },
      {
       "product": "SKU-6785",
       "cells": {
        "Artikelnummer": "SKU-6785"
       },
-      "place": "C.12.11",
-      "qty": 103
+      "place": "H.08.27",
+      "qty": 13
+     },
+     {
+      "product": "SKU-4115",
+      "cells": {
+       "Artikelnummer": "SKU-4115"
+      },
+      "place": "E.08.21",
+      "qty": 26
+     },
+     {
+      "product": "SKU-1041",
+      "cells": {
+       "Artikelnummer": "SKU-1041"
+      },
+      "place": "B.04.35",
+      "qty": 121
+     },
+     {
+      "product": "SKU-0836",
+      "cells": {
+       "Artikelnummer": "SKU-0836"
+      },
+      "place": "G.03.08",
+      "qty": 46
+     },
+     {
+      "product": "SKU-3143",
+      "cells": {
+       "Artikelnummer": "SKU-3143"
+      },
+      "place": "D.01.29",
+      "qty": 73
      }
     ],
     "structure": "ask",
     "basis": "the file does not say which part of the code is the aisle, the bay or the level"
    },
-   "id": "o024"
+   "id": "o025"
   },
   {
    "system": "OpenBoxes",
@@ -2840,7 +2954,7 @@
    ],
    "not_locations_because": "places only: one row per bin, no product",
    "format_note": "the source shows the column names on a page or in a table: the delimiter is an assumption",
-   "id": "o025"
+   "id": "o026"
   },
   {
    "system": "Studio WMS.net",
@@ -2862,7 +2976,7 @@
    ],
    "not_locations_because": "places only: one row per address with row, rack and level in separate columns, no product",
    "format_note": "the source shows the column names on a page or in a table: the delimiter is an assumption",
-   "id": "o026"
+   "id": "o027"
   },
   {
    "system": "Lumbo WMS",
@@ -2874,19 +2988,19 @@
    "evidence_note": "Official docs list the columns of the location table and give the code format Zona-Rak-Baris. (Source note on delimiter/format: | (table column titles).)",
    "header": "Kode Lokasi,Zona,Rak,Baris,Kapasitas,Keterangan,Aksi",
    "rows": [
-    "C-07-A,A,,,40,Rak sepatu,",
-    "B-14-B,B,,,40,Rak sepatu,",
-    "A-07-C,C,,,40,Rak sepatu,",
-    "H-05-D,D,,,40,Rak sepatu,",
-    "E-06-F,F,,,40,Rak sepatu,",
-    "D-13-D,D,,,40,Rak sepatu,",
-    "E-02-D,D,,,40,Rak sepatu,",
-    "C-10-F,F,,,40,Rak sepatu,"
+    "C-07-A,C,07,A,40,Rak sepatu,",
+    "B-14-B,B,14,B,40,Rak sepatu,",
+    "A-07-C,A,07,C,40,Rak sepatu,",
+    "H-05-D,H,05,D,40,Rak sepatu,",
+    "E-06-F,E,06,F,40,Rak sepatu,",
+    "D-13-D,D,13,D,40,Rak sepatu,",
+    "E-02-D,E,02,D,40,Rak sepatu,",
+    "C-10-F,C,10,F,40,Rak sepatu,"
    ],
    "not_locations_because": "places only: one row per location with zone, rack and row, no product",
    "format_note": "the source shows the column names on a page or in a table: the delimiter is an assumption",
    "bom": true,
-   "id": "o027"
+   "id": "o028"
   },
   {
    "system": "JTL-Wawi (JTL-Ameise, JTL-WMS)",
@@ -2909,7 +3023,7 @@
    ],
    "not_locations_because": "price list with quantity breaks: no place and no stock",
    "eol": "crlf",
-   "id": "o028"
+   "id": "o029"
   },
   {
    "system": "PrestaShop",
@@ -2931,7 +3045,7 @@
    "not_locations_because": "product list with a stock quantity per product: no place",
    "bom": false,
    "eol": "lf",
-   "id": "o029"
+   "id": "o030"
   },
   {
    "system": "HelMet",
@@ -2956,7 +3070,7 @@
    "not_locations_because": "library loan counts: no product place",
    "bom": false,
    "eol": "lf",
-   "id": "o030"
+   "id": "o031"
   },
   {
    "system": "Shopify",
@@ -2980,7 +3094,7 @@
    "not_locations_because": "order lines: one row per ordered item, no place of the product (the column Location is the shop's location, not a place in a room)",
    "bom": false,
    "eol": "lf",
-   "id": "o031"
+   "id": "o032"
   },
   {
    "system": "JTL-Wawi",
@@ -3002,7 +3116,7 @@
    "not_locations_because": "order lines: one row per ordered item, no place of the product",
    "bom": false,
    "eol": "lf",
-   "id": "o032"
+   "id": "o033"
   },
   {
    "system": "Tiendanube",
@@ -3028,7 +3142,7 @@
    "not_locations_because": "order lines: one row per ordered item, no place of the product",
    "bom": false,
    "eol": "lf",
-   "id": "o033"
+   "id": "o034"
   },
   {
    "system": "DPJ",
@@ -3053,7 +3167,7 @@
    "not_locations_because": "order lines: one row per ordered item, no place of the product",
    "bom": false,
    "eol": "lf",
-   "id": "o034"
+   "id": "o035"
   }
  ]
 }
