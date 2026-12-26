@@ -280,10 +280,35 @@ this table is **not an independent check** (the word lists were extended by lang
 
 The README and the data-dictionary files of the same folders are refused (they are not order files), with the candidates asked about.
 
-**Own exam, counted as asked:** 49 invented header cases (`lab/test/columns_cases.json`, the headers of the shop exports, the invented
-ones in the eleven languages, traps such as `unit_price`, `order_date`, `product_category`, files with no order column): right 48, asked
-well 1, refused badly 0, **wrong without a word 0**. They were written by the same hand that wrote the word lists, so this is a regression
-guard, not an independent score; the independent exam is the other half of real headers kept by the coordinator.
+**The exam (`node lab/test/exam_headers.js lab/test/headers_open.json --detail`).** The open half has 66 cases: headers of real exports in 18
+languages with invented rows, 51 with order lines and 15 that are not orders. The sealed half is run once by the coordinator, so what was
+changed here was changed by *kind*, not by case. Open half, the reader before this work and after:
+
+| 51 files with order lines | Before | After |
+|---|---|---|
+| right without any option | 9 | 34 |
+| refused, but the right column is named in quotes (and as data: `ask`) | - | 15 |
+| refused without the right column | 40 | 1 |
+| **wrong without a word** | 2 | **0** (the runner counts 1, see below) |
+
+The 15 files that are not orders (customer list, stock list, one row per order without products) are all refused; before, 14.
+
+What was changed, by kind: names read by their parts and more languages (a quantity named `Menge`, `antal`, `ilosc`, `Số lượng`); a unit of
+measure is not a quantity (`Mengen-Einheit`); "order reference number" is an order, not a product, and `Channel SKU` is a SKU; `sales order id`
+is an id, not money; a date column beside a column with the date and the clock: the second one is the time; a date column and a clock column are
+joined; a column named only `num` that holds small repeating whole numbers is asked about, not silently dropped; order numbers a spreadsheet has
+rounded (`5.29102E+13`) are refused; a header line of sentences is text; unused columns that look like a quantity or a date are named in the
+warning with the exact setting to type. Every answer starts with the reading.
+
+What is left out on purpose: date styles the reader does not know (two-digit years such as `11/3/26`, `D.2026-11-06`: the file is refused and the
+column is named); fractional quantities (`4.4`, `12.62`: refused with the line); a word added only because one case has it (`下单日期`);
+reading a bare name column (`bezeichnung`, `상품명`) as the product without asking; picking one of two equally strong columns (`sellerSku` or
+`lazadaSku`): they are asked; headers of 500 columns with colons (Magento) are asked, not read.
+
+What the exam gets wrong: case o066 (bakery) is counted wrong because the reader joins `Date` and `Time` into one time column called
+`Date + Time`, and the runner compares that name with the date column's name. Days, clock times, orders and units all equal the truth. The
+runner should accept `"<date column> + <clock column>"` as the time column. My own 49 invented header cases (`lab/test/columns_cases.json`,
+`node lab/test/columns_exam.js lab/test/columns_cases.json`) were written by the same hand as the word lists: a regression guard, not a score.
 
 ### A whole month or year in, one day out (`lab/lib/orderDay.js`)
 
