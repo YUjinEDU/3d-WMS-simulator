@@ -76,6 +76,14 @@ that is the reason to use it. The 3D view is there to make an answer believable,
 - The take-away line, the packers with carts and the truck yard stay with the original layout; the user's own layout uses
   the simple packing flow.
 - Reserve levels are refused in aisles a truck cannot enter.
+- **Order of the layout steps, after an outside review** ([review](design/layout-study-review.md)): steps 0 and 1 stay
+  small. Then one real pilot instead of the whole of step 2: one block, two cross aisles, packing in the middle, a small
+  crew and no reach truck. Generated staging and crews above 8 come after the pilot.
+- **No reach truck is a normal warehouse.** Today the lab asks for at least one and the engine makes one silently. In the
+  pilot there is none: no reserve storage, no invented receiving, and missing stock is shown as short.
+- **What the user did not give is said, not invented.** Without stock figures the answer assumes enough stock and says so.
+  Until quantity is modelled, a row of 12 pieces counts as 12 single picks and the answer says that too.
+- A layout test checks numbers worked out by hand (rack extents, aisle lengths), not only what the generator made itself.
 - The original layout keeps byte-identical golden runs through all steps.
 - **Licence:** MIT once no upstream code is left (decided by the owner). Data stays CC BY 4.0.
 - **Model check:** against a real pick log of 2 million picks (warehouse-science.com, data set 3), never used to fit the model.
