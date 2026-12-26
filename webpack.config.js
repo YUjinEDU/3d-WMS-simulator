@@ -1,7 +1,8 @@
-const path = require('path');
+const { join } = require("path");
 const { execFileSync } = require("child_process");
 const webpack = require("webpack");
 const CopyPlugin = require("copy-webpack-plugin");
+const { STRATEGIES, FILES, splitFootwear } = require("./src/core/footwearLayout");
 
 // Stamped into the bundle and shown in the page footer (src/app.js), so a screenshot says which build it is.
 function buildInfo() {
@@ -18,34 +19,40 @@ function buildInfo() {
   };
 }
 
+// Files copied next to the bundles. Names are relative to dist/, so the folder works at the root of a host and under a sub-path.
+const copied = [
+  // the font and its licence
+  ["node_modules/pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css", "type/pretendard.css"],
+  ["node_modules/pretendard/dist/web/variable/woff2-dynamic-subset", "type/woff2-dynamic-subset"],
+  ["node_modules/pretendard/dist/LICENSE.txt", "type/LICENSE.txt"],
+  // licence texts that travel with the files (three.js is inside app.js, which carries no banner)
+  ["node_modules/three/LICENSE", "licenses/three.txt"],
+  ["LICENSE", "LICENSE.txt"],
+  ["NOTICE.md", "NOTICE.md"],
+  // the page
+  ["src/static/index.html", "index.html"],
+  ["src/static/page.css", "page.css"],
+  ["src/static/studio.css", "studio.css"],
+  ["src/static/warehouse.jpg", "warehouse.jpg"],
+  // the dataset: whole (the comparison worker reads it) and split for the page, see src/core/footwearLayout.js
+  ["data/footwear.json", "footwear.json"],
+  ["data/cad_layout.json", "cad_layout.json"],
+  ["data/waves.json", "waves.json", { noErrorOnMissing: true }],
+].map(([from, to, more]) => ({ from, to, ...more }));
+
+const splitFiles = [
+  { to: FILES.base, pick: (parts) => parts.base },
+  ...STRATEGIES.map((name) => ({ to: FILES.strategy(name), pick: (parts) => parts.strategies[name] })),
+].map(({ to, pick }) => ({ from: "data/footwear.json", to, transform: (content) => JSON.stringify(pick(splitFootwear(JSON.parse(content)))) }));
+
 module.exports = {
   mode: "production",
-  entry: {app:"./src/app.js", comparison:"./src/core/session/comparison.worker.js"},
-  output: {
-    filename: '[name].js',
-    path: path.resolve(__dirname, 'dist'),
-  },
+  entry: { app: "./src/app.js", comparison: "./src/core/session/comparison.worker.js" },
+  output: { filename: "[name].js", path: join(__dirname, "dist") },
   plugins: [
     new webpack.DefinePlugin({ __BUILD_INFO__: JSON.stringify(buildInfo()) }),
-    new CopyPlugin({
-      patterns: [
-        { from: "./node_modules/pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css", to: "type/pretendard.css" },
-        { from: "./node_modules/pretendard/dist/web/variable/woff2-dynamic-subset", to: "type/woff2-dynamic-subset" },
-        { from: "./node_modules/pretendard/dist/LICENSE.txt", to: "type/LICENSE.txt" },
-        { from: "./src/static/studio.css", to: "studio.css" },
-        { from: "./src/static/warehouse.jpg", to: "warehouse.jpg" },
-        { from: "./data/footwear.json", to: "footwear.json" },
-        { from: "./data/cad_layout.json", to: "cad_layout.json" },
-        { from: "./data/waves.json", to: "waves.json", noErrorOnMissing: true },
-        {
-          from: "./src/static/index.html", to: "index.html"
-        },
-        {
-          from: "./src/static/styles.css", to: "styles.css"
-        },
-      ]
-    })
+    new CopyPlugin({ patterns: [...copied, ...splitFiles] }),
   ],
   watch: false,
-  devtool: false
+  devtool: false,
 };

@@ -4,7 +4,6 @@ import {
   Vector3, WebGLRenderer,
 } from "three";
 import { setupWorkspace } from "./footwear/Workspace";
-import Simulator from "./Simulator";
 import {
   PICK_CAPACITY, CASE_CAPACITY, SMALL_PER_LARGE, createTransform, enrichLocations, computeBays, computeRows, sceneBounds,
 } from "./footwear/layout";
@@ -30,13 +29,13 @@ const KRAFT = "#b88b58";
 
 // The footwear dataset in a full warehouse: real-proportion racks (paper sec. 3.1), one shoe box per
 // "Reference;Size" cell, building interior after the paper's Fig. 3, and free keyboard/mouse navigation.
-// Reuses Simulator only for the DOM container; render loop, controls, tooltip and boxes are its own.
-class FootwearSimulator extends Simulator {
-  constructor({ containerId, data, meta }) {
-    super({ containerId, data, size: null });
-    this.renderer.forceContextLoss();
-    this.renderer.dispose();
+class FootwearSimulator {
+  constructor({ container, data, meta }) {
+    this.container = container;
     this.renderer = new WebGLRenderer({ antialias: true });
+    this.scene = new Scene();
+    this.camera = null; // init()
+    this.controls = null; // init(): the orbit part of NavigationControls
     this.meta = meta;
     this.colorMode = "real";
     this.viewMode = "boxes";
@@ -47,8 +46,7 @@ class FootwearSimulator extends Simulator {
   }
 
   init() {
-    const width = this.container.clientWidth;
-    const height = this.container.clientHeight;
+    const { clientWidth: width, clientHeight: height } = this.container;
     const r = this.renderer;
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     r.setSize(width, height);
@@ -112,7 +110,7 @@ class FootwearSimulator extends Simulator {
 
     this.agentMarkers = new AgentMarkers(this.scene);
     this.congestionOverlay = new CongestionOverlay(this.scene);
-    this.createTooltip();
+    this.buildTooltip();
     this.createHud();
     this.drawMap = setupWorkspace(this);
     this.controls.addEventListener("start", () => { this.flight = null; });
@@ -133,7 +131,7 @@ class FootwearSimulator extends Simulator {
     if (new URLSearchParams(location.search).has("debug")) window.__wms = this; // inspection handle (used by the automated UI checks)
     if (/[?&]debug/.test(location.search) && /[?&]assets/.test(location.search)) import("./footwear/assets/gallery").then((m) => m.default(this)); // ?debug&assets asset gallery
     this.clock = new Clock();
-    this.animate();
+    this.frame();
   }
 
   addLights() {
@@ -324,7 +322,7 @@ class FootwearSimulator extends Simulator {
     this.scene.add(this.hlLoc, this.hlBox);
   }
 
-  createTooltip() {
+  buildTooltip() {
     this.tooltip = document.createElement("div");
     this.tooltip.id = "Tooltip";
     this.tooltip.className = "fw_tooltip";
@@ -626,8 +624,8 @@ class FootwearSimulator extends Simulator {
   }
 
   // ---------- loop ----------
-  animate() {
-    requestAnimationFrame(() => this.animate());
+  frame() {
+    requestAnimationFrame(() => this.frame());
     const dt = Math.min(0.5, this.clock.getDelta());
     if (this.flight && this.nav.mode === "orbit") {
       const f = this.flight;

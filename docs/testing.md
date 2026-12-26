@@ -104,6 +104,8 @@ itself is about 18% cheaper after the object-shape work (`docs/architecture.md`,
 | `test_golden.js` (11 runs) | 65 / 10 | 57 / 9; 105 / 20 since 2026-12-26 (the rebuilt walking costs twice the time) | not in runner | Any behaviour change: KPIs, draw counts, canonical state digest; stress run (staffing, profile switch, forced forklift back-offs, retreat), study seeds 11035 (forklift retreat), 1018 (picker yields) | Keep; runs before verify |
 | webpack build | 29 / 7 | 28 / 7 | – | Browser bundle builds | Keep |
 | `check_doc_links.js` | 0.1 / 0.1 | 0.1 / 0.1 | – | Broken doc links and paths | Keep |
+| `test_footwear_layout.js` | – / 1 | – / 1 | – | The layout the engine receives differs from what `/api/GetLayout` of the removed server sent (the reshaping is `footwearLayout.js`) (SHA-256 per strategy, `golden/footwear_layout_api.json`) | Keep; in `npm run check` |
+| `test_static_site.js` | – / 1 | – / 1 | – | A file the page asks for is missing from `dist/` at the root or under a sub-path, a root-absolute address, a request to an API, a trigger on the Pages workflow other than by hand (`design/static-site.md`) | Keep; in `npm run check`, after the build |
 | `validate_dataset.js` | 2.8 / 2.7 | 2.8 / 2.6 | – | Dataset invariants (`sim/dataset-findings.md`) | Keep |
 | `test_rng_streams.js` | 0.1 / 0.2 | 0.1 / 0.2 | – | Stream algebra | Keep |
 | `test_rng_event_keys.js` | 4.3 / 2.2 | 3.6 / 1.9 | 1 (unique) | Event-keyed draws lose their task key (`sim/rng-streams-plan.md`) | Keep |
@@ -142,7 +144,6 @@ itself is about 18% cheaper after the object-shape work (`docs/architecture.md`,
 | e2e: rendered trolley poses | – | 5 s wall | – | Rendered trolley vs emulation, no rack overlap (`sim/trolley-collision-audit.md`) | Slow gate |
 | e2e: fw2, zero console errors | – | 114 s wall | – | Browser scene loads and runs without errors | Slow gate |
 | e2e: line flow (`e2e/line.js`) | – | not measured | – | The browser draws cages, pallets and trucks as the engine has them; nobody and no truck hops between two frames; `reset()` with another number of stations | Slow gate |
-| e2e: flow DEPO-1 | – | 15 s wall | – | Dock-to-dock flow in the browser | Slow gate |
 | e2e: asset gallery | – | 28 s wall | – | Asset models load | Slow gate |
 | `test_fork_oracle.js` (full) | 236 s wall | in slow gate; 212 s wall as three steps side by side on 2026-12-26 (474 s in one piece on the same engine) | – | Replay reproduces the whole-state digest; reversed order identical | Slow gate |
 | `test_study_provenance.js`, `test_study_analysis.js`, `fork_oracle.js --selftest` | – | 6.7 / 4.0, 7.8 / 7.6, 22 / 17 | 3, 2 and 1 (unique) | Manifest binding, panel bootstrap, replay check | Mutation runner only (slow gate), as before |

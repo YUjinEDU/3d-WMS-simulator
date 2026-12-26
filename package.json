@@ -5,12 +5,11 @@
   "scripts": {
     "doctor": "node scripts/doctor.js",
     "check:types": "tsc --allowJs --checkJs --strict --noEmit --skipLibCheck --target es2022 --module commonjs src/core/session/scenario.js && tsc -p tsconfig.session.json",
-    "check": "npm run check:types && node scripts/check_doc_links.js && node scripts/test_clearance.js && node scripts/test_golden.js --only=random_4p_s1,class_6p_s9173 && npm run build",
+    "check": "npm run check:types && node scripts/check_doc_links.js && node scripts/test_clearance.js && node scripts/test_footwear_layout.js && node scripts/test_golden.js --only=random_4p_s1,class_6p_s9173 && npm run build && node scripts/test_static_site.js",
     "test:monitor": "node scripts/e2e/monitor.js",
     "test:observation": "node scripts/e2e/observation.js",
     "build": "node --openssl-legacy-provider node_modules/webpack-cli/bin/cli.js",
-    "start": "node mock-server.js",
-    "start:static": "node server.js",
+    "start": "node serve.js",
     "dev": "npm run build && npm run start",
     "test": "node scripts/test_golden.js && bash scripts/verify.sh",
     "test:golden": "node scripts/test_golden.js",
@@ -21,6 +20,7 @@
     "test:liveness": "node scripts/test_liveness.js --full --jobs=10",
     "test:mutation": "node scripts/mutation/run_mutations.js --jobs=10",
     "test:docs": "node scripts/check_doc_links.js",
+    "test:static": "node scripts/test_footwear_layout.js && node scripts/test_static_site.js",
     "test:wms": "node scripts/test_wms_adapter.js",
     "sim": "node scripts/sim_headless.js",
     "reproduce": "node scripts/session.js",
@@ -45,14 +45,13 @@
     "verify:e2e": "bash scripts/verify.sh --e2e"
   },
   "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "dependencies": {
-    "axios": "^0.21.1",
     "three": "^0.124.0"
   },
   "devDependencies": {
     "copy-webpack-plugin": "^9.0.0",
-    "express": "^4.17.1",
+    "express": "^4.22.3",
     "pretendard": "^1.3.9",
     "typescript": "^5.9.3",
     "webpack": "^5.11.0",

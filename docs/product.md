@@ -95,7 +95,7 @@ that is the reason to use it. The 3D view is there to make an answer believable,
   Until quantity is modelled, a row of 12 pieces counts as 12 single picks and the answer says that too.
 - A layout test checks numbers worked out by hand (rack extents, aisle lengths), not only what the generator made itself.
 - The original layout keeps byte-identical golden runs through all steps.
-- **Licence:** MIT once no upstream code is left (decided by the owner). Data stays CC BY 4.0.
+- **Licence:** MIT (decided by the owner), since no upstream code is left ([inventory](design/upstream-inventory.md)). Data stays CC BY 4.0.
 - **Model check:** against a real pick log of 2 million picks (warehouse-science.com, data set 3), never used to fit the model.
 
 ## Not in version 1
@@ -109,10 +109,10 @@ finer human animation.
 |---|---|---|
 | Orders | Shop exports are read unedited; problems are explained | headers of eight shops from their documentation, one real Shopify export read; returns, US dates, xlsx and quantity per line open |
 | Data | Public order data for the example, for checking the model and for stress | 218 records in one table; a second list of 51 still to be merged; example: UCI Online Retail II (CC BY 4.0) |
-| Layout | Any rectangular warehouse, more than 8 pickers | the critical path; study done, step 0 started |
+| Layout | Any rectangular warehouse, more than 8 pickers | the critical path; steps 0 and 1 under way, then the single-block pilot |
 | Model check | Public comparison with a real pick log | done once, published with its disagreements |
 | Answers | The three answers as functions, a command and a report | People works on the original layout (`node lab/cli.js people <file>`); with enough stock and no reach truck; Moves and Why open |
-| Site | Runs without a server, no inherited demo code or keys | started |
+| Site | Runs without a server, no inherited demo code or keys | done: `dist/` alone is the page; MIT licence and NOTICE added; publishing it needs the owner |
 | Language | English first, Korean second | after Site |
 | Screen | Drop a file, fill the form, read three answers, watch why | after Layout and Answers |
 | Package | One command, small package, release, licence, newer dependencies | after Site |

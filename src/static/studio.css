@@ -38,7 +38,7 @@ body:has(#SceneSimulation.footwear) { overflow:hidden; }
 #SceneSimulation.footwear { --left:0px; --right:310px; --sheet:clamp(185px,29vh,290px); --foot:24px; --top:52px; background:#efefec; overflow:hidden; }
 #SceneSimulation.footwear.wm_closed { --left:0px; }
 #SceneSimulation.footwear.wm_wide { --left:0px; --right:0px; --sheet:0px; }
-.footwear #Title,.footwear #Panel,.footwear #ResetZoom,.footwear .fw_legend_toggle { display:none; }
+.footwear .fw_legend_toggle { display:none; }
 .footwear #SimulationContainer { width:calc(100vw - var(--left) - var(--right)); height:calc(100vh - var(--top) - var(--sheet) - var(--foot) - 38px); top:calc(var(--top) + 38px); left:var(--left); }
 .footwear #SimulationContainer > canvas { display:block; }
 .wm_full #SimulationContainer > canvas,.wm_full .fw_hud,.wm_full .fw_tooltip,.wm_full .fw_walkhint,.wm_full .fw_crosshair { visibility:hidden; }
