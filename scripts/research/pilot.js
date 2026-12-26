@@ -200,13 +200,8 @@ function analyse(seeds) {
   // No-conflict control.
   const ncF0 = Y("no-conflict", "F0");
   out.noConflict.f0Mean = mean(ncF0);
-  // A picker standing in an aisle mouth as a refuge from a forklift stays visible to everyone (scripts/research/
-  // no_conflict.js keeps the refuge shared so forklifts see it); waits behind it are residual picker-on-picker
-  // blocking through that shared refuge; they are excluded here and reported separately. Everything else booked with another picker as blocker must be zero.
-  const REFUGE = "refuge of P# in aisle mouth";
   const ncW = ARMS.flatMap((a) => runs["no-conflict"][a].map((r) => r.secondary.waitSecByBlocker));
-  out.noConflict.pickerByPickerWaitSecMax = Math.max(...ncW.map((w) => w.pickerByPicker - (w.pickerByPickerReasons[REFUGE] || 0)));
-  out.noConflict.refugeWaitSec = { max: Math.max(...ncW.map((w) => w.pickerByPickerReasons[REFUGE] || 0)), meanPerRun: mean(ncW.map((w) => w.pickerByPickerReasons[REFUGE] || 0)) };
+  out.noConflict.pickerByPickerWaitSecMax = Math.max(...ncW.map((w) => w.pickerByPicker));
   out.noConflict.arms = {};
   for (const arm of ARMS.filter((a) => a !== "F0")) out.noConflict.arms[arm] = (({ diffs, vc, ...c }) => c)(contrast("no-conflict", arm, "F0"));
   out.noConflict.pass = out.noConflict.pickerByPickerWaitSecMax === 0 && Object.values(out.noConflict.arms).every((c) => c.containsZero);
@@ -265,7 +260,7 @@ function report(o) {
     L.push("panel power: " + Object.entries(o.sampleSize.byContrast).filter(([k]) => o.family.contrasts.some((c) => c.name === k)).map(([k, s]) => `${k}: seeds/block for 2% ${s["2%"].seedsPerTestBlockPanel}, power at ${o.sampleSize.testBlocks} x ${o.sampleSize.testReps} ${f(s["2%"].powerPanelAtRegistered, 3)}`).join("; "));
     L.push("warm-up 40 min (sensitivity): " + o.family.warmup40.map((c) => `${c.name} ${f(c.estimate)} [${f(c.simultaneous[0])}, ${f(c.simultaneous[1])}]`).join("; "));
   }
-  L.push(`\nno-conflict: F0 mean ${f(o.noConflict.f0Mean)}; max picker-by-picker wait in any run ${f(o.noConflict.pickerByPickerWaitSecMax, 1)} s (shared aisle-mouth refuge waits excluded, residual picker-on-picker: max ${f(o.noConflict.refugeWaitSec.max, 1)} s, mean ${f(o.noConflict.refugeWaitSec.meanPerRun, 1)} s per run); check ${o.noConflict.pass ? "PASS" : "FAIL (" + o.noConflict.failing.join(", ") + ")"}`);
+  L.push(`\nno-conflict: F0 mean ${f(o.noConflict.f0Mean)}; max picker-by-picker wait in any run ${f(o.noConflict.pickerByPickerWaitSecMax, 1)} s; check ${o.noConflict.pass ? "PASS" : "FAIL (" + o.noConflict.failing.join(", ") + ")"}`);
   L.push("| Arm (no-conflict) | vs F0 | 95% CI | sd |");
   L.push("|---|---|---|---|");
   for (const [arm, c] of Object.entries(o.noConflict.arms)) L.push(`| ${arm} | ${f(c.mean)} | [${f(c.lo)}, ${f(c.hi)}] | ${f(c.sd)} |`);

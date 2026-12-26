@@ -22,7 +22,7 @@ npm run test:lab              # local warehouse research lab CLI/Python/MCP suit
 npm run test:full             # slow pre-merge gate: golden, verify --full --e2e (full forms, mutation runner; ~17 min)
 npm run test:golden           # KPI JSON + canonical state digest byte-identical to scripts/golden/ (11 runs, ~10 s wall)
 npm run test:e2e              # fast gate + browser checks (Chrome via CHROME_PATH), server on port 3041
-npm run test:liveness         # full movement liveness sweep, 528 runs, 5 jobs (~6 min)
+npm run test:liveness         # full movement liveness sweep, 560 runs, 5 jobs (~6 min)
 npm run test:mutation         # mutation runner, every mutant must be killed (~3 min)
 npm run test:docs             # every relative link / docs/ path in the docs resolves
 node scripts/sim_headless.js --hours 4 --pickers 6 --strategy RANDOM --seed 9173 --json   # one headless run
@@ -60,10 +60,11 @@ stock and Sentry-style statuses); errors and phantom stock are the gap between t
 `wms/WmsAdapter` (`LocalWms`; `SentryWms` REST is deferred). `unitLedger.js` accounts for every pair dock to dock.
 
 **Movement.** `src/core/footwear/TrafficGrid.js` owns aisle access (aisle sets, locks, waiters, wait-for cycles,
-yield and back-off requests). `src/core/sim/movement/` holds the motion model: two-body picker + trolley
-(`routeStep.js`), forklift traffic and route reservations, following, rack clearance. Aisles are 1.47 m and
+yield and back-off requests). `src/core/sim/movement/` holds the motion model: picker and trolley as one rig (`cart.js`),
+walking, making room and ways round (`routeStep.js`, `aside.js`), following, forklift traffic and route reservations, what
+is solid (`rackClearance.js`). Aisles are 1.47 m and
 two-way; two trolleys cannot pass in an aisle. Rules and open items: `docs/sim/movement-behaviour.md`.
-Opt-in (`moveRule`, default `original`): passing in the one two-lane aisle and curved corners, `autonomy.js`, `corners.js`;
+Opt-in (`moveRule`, default `original`): passing in the one two-lane aisle, `autonomy.js`, `space.js`;
 `docs/sim/autonomous-movement-ko.md`.
 
 **Picking.** `subsystems/picking.js`. Opt-in (`scanRule: physical`, default `original`): the scan decides whether a box

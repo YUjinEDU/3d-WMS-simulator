@@ -14,7 +14,7 @@ import {
   concreteTexture, concreteRoughnessTexture, wallPanelTexture, dockDoorTexture, hazardTexture, signTexture,
 } from "./textures";
 import {
-  makeForklift, makeTrolley, makePackingTable, makeFireStation, makeBollard, makeBin,
+  makeTrolley, makePackingTable, makeFireStation, makeBollard, makeBin,
 } from "./props";
 import { populateZones } from "./zones";
 import { controlRoom } from "./controlRoom";
@@ -213,8 +213,11 @@ export function buildBuilding({ bounds, bays, io, aisleSigns, cad }) {
     if (doorZs.every(dz => Math.abs(z - dz) > 2.7)) cols.push({ x: B.east - 0.25, z });
   }
   const colX = bounds.maxX + 6;
+  // In line with the racks: the trucks come out of the aisles between them.
+  const zs = [...aisleZs].sort((a, b) => a - b), racks = zs.slice(1).map((z, i) => (z + zs[i]) / 2);
+  const inLine = (z) => racks.reduce((a, b) => (Math.abs(b - z) < Math.abs(a - z) ? b : a));
   for (let z = B.north + 7.6; z < B.south - 9; z += 7.6) {
-    if (Math.abs(z - io.z) > 6) cols.push({ x: colX, z, interior: true });
+    if (Math.abs(z - io.z) > 6) cols.push({ x: colX, z: inLine(z), interior: true });
   }
   group.add(instancedBoxes(new MeshStandardMaterial({ color: 0x6b7986, roughness: 0.46, metalness: 0.38 }), cols.map((c) => ({ x: c.x, y: H / 2, z: c.z, sx: 0.4, sy: H, sz: 0.4 }))));
   group.add(instancedBoxes(lambert(0xffffff, { map: texClone(hazardTexture(), 1, 2) }), cols.map((c) => ({ x: c.x, y: 0.6, z: c.z, sx: 0.55, sy: 1.2, sz: 0.55 }))));
@@ -256,11 +259,6 @@ export function buildBuilding({ bounds, bays, io, aisleSigns, cad }) {
   // Packing stations (2 E-com + 2 B2B, up to 8 UI-adjustable) are placed dynamically by PackingStation.js
   // using src/core/footwear/assets/packing.js so their benches, tote queues, and pallets match live sim state.
   colliders.push(aabb(zone.x0 + 0.8, zone.x1 - 0.4, zone.z0 + 0.7, zone.z0 + 2.0));
-  for (let i = 0; i < 6; i++) {
-    const tx = zone.x0 + 0.9 + i * 1.25;
-    place(group, makeTrolley({ boxes: [0, 4, 9, 0, 14, 2][i], seed: i + 3 }), tx, 0, zone.z1 - 0.8, Math.PI / 2);
-  }
-  colliders.push(aabb(zone.x0 + 0.3, zone.x0 + 7.9, zone.z1 - 1.2, zone.z1 - 0.4));
   sign(group, "I/O  PICKING STATION", { x: zx, y: 4.6, z: zone.z0 - 0.2, w: 4.2, h: 0.8, bg: "#138a8a", hangTo: H - 0.6 });
   place(group, makeBin(0x2c5f8a), zone.x1 - 0.6, 0, zone.z0 + 0.6);
 
@@ -295,13 +293,6 @@ export function buildBuilding({ bounds, bays, io, aisleSigns, cad }) {
     }
   });
   sign(ceiling, "STAGING / SHIPPING", { x: B.east - 7, y: 6.4, z: doorZs[1], ry: -Math.PI / 2, w: 4.5, h: 0.8, bg: "#1f2933", hangTo: H - 0.6 });
-
-  // forklifts (levels 3-4 are served by forklifts, paper sec. 2): one in staging, one at the centre aisle
-  const f1 = place(group, makeForklift({ forkHeight: 0.15 }), B.east - 10.5, 0, doorZs[1] + 0.8, -Math.PI / 2);
-  colliders.push(aabb(f1.position.x - 1.6, f1.position.x + 1.6, f1.position.z - 0.7, f1.position.z + 0.7));
-  const ccNorth = zone.z1 + 4;
-  const f2 = place(group, makeForklift({ forkHeight: 2.3 }), zone.x1 + 1, 0, ccNorth, 0);
-  colliders.push(aabb(f2.position.x - 0.7, f2.position.x + 0.7, f2.position.z - 2.0, f2.position.z + 1.4));
 
   // ---------- offices along the south wall (rooms in Fig. 3) ----------
   const offDepth = cad && cad.offices ? cad.offices.y1 - cad.offices.y0 : 7.2; // CAD: south room strip
@@ -361,18 +352,18 @@ export function buildBuilding({ bounds, bays, io, aisleSigns, cad }) {
     place(group, s, e.x + nx, 2.5, e.z + nz, e.ry);
   });
 
-  // Empty trolley parking in the open floor south of the packing station.
+  // Empty trolley parking in the open floor south of the packing station, clear of the corridor and of who waits beside it.
   const parkZ = (zone.z1 + off.z0) / 2;
   for (let row = 0; row < 2; row++) {
     const z = parkZ + row * 3.5;
-    for (let i = 0; i < 10; i++) {
+    for (let i = 3; i < 10; i++) {
       const x = zone.x0 + 1 + i * 1.1;
       white.push({ x: x - 0.55, y: 0.005, z, sx: 0.06, sy: 0.004, sz: 1.8 });
       if ((row + i) % 4 === 0) continue;
       place(group, makeTrolley(), x, 0, z, Math.PI / 2);
       colliders.push(aabb(x - 0.3, x + 0.3, z - 0.55, z + 0.55));
     }
-    lines.push({ x: zone.x0 + 5.95, y: 0.005, z: z + 0.9, sx: 11, sy: 0.004, sz: 0.09 });
+    lines.push({ x: zone.x0 + 7.6, y: 0.005, z: z + 0.9, sx: 7.7, sy: 0.004, sz: 0.09 });
   }
 
   // Illustrative pedestrian lane and crossing between offices and dispatch.

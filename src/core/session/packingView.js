@@ -4,10 +4,11 @@
 // and nothing else is drawn. Pure (no three.js); PackingStation.js only turns it into meshes. World metres.
 const {shelfPlace, OVERFLOW} = require("../sim/shelfLayout");
 const {packStepOf} = require("../sim/subsystems/packers");
-const {CAGE_LOAD_SEC, LOT_LOAD_SEC, jackLead} = require("../sim/subsystems/outbound");
+const {jackLead} = require("../sim/subsystems/outbound");
 
 const DEPTH = {A:7.1, B:13.4, C:7.1}; // inside length of the trailers (footwear/assets/vehicles.js TRAILER_TYPES)
-const PUSH = 0.7; // share of the loading time in which the container moves; the rest is the way back
+const PUSH_SPEED = 1, WALK_SPEED = 1.3, TURN_RATE = 4; // m/s, m/s, rad/s of who pushes a cage
+const GRIP = 0.95; // m from the middle of the container to who pushes it
 const clamp = x => Math.max(0,Math.min(1,x));
 
 // Outside of a carton (m): one stack of up to 3 pairs as a parcel, 3 x 2 pairs for a store.
@@ -83,12 +84,42 @@ function along(points, f) {
   }
   return points[points.length-1];
 }
-// Bay A cages and the Bay C lot: the engine has one loading time per container; the way is drawn across it:
-// out of the row, along the door axis, then to the place inside.
+// Bay A cages and the Bay C lot: the engine has one loading time per container, and one trip of a person is drawn across
+// it. From beside the door to behind the container, with it out of the row and along the door axis to its place inside,
+// and back. A step is a leg to `to` or a turn on the spot to `heading` (0 = east).
+function trip(sim, bay, from, k) {
+  const dock = sim.anchors["dock"+bay], place = truckPlace(sim,bay,k), home = beside(sim,bay), steps = [];
+  let at = home, heading = Math.PI, sec = 0;
+  const turn = to => {
+    const by = Math.atan2(Math.sin(to-heading),Math.cos(to-heading));
+    if (Math.abs(by) > 1e-6) { steps.push({at,to:at,heading,by,sec:Math.abs(by)/TURN_RATE,push:false}); heading += by; }
+  };
+  const go = (to, push) => {
+    if (!push) turn(Math.atan2(at.z-to.z,to.x-at.x));
+    steps.push({at,to,heading,by:0,sec:Math.hypot(to.x-at.x,to.z-at.z)/(push ? PUSH_SPEED : WALK_SPEED),push});
+    at = to;
+  };
+  const behind = p => ({x:p.x-GRIP, z:p.z}), door = {x:dock.x+0.6, z:dock.z+(place.z-dock.z)*0.8};
+  go({x:from.x-GRIP, z:home.z}); go(behind(from));
+  turn(0);
+  for (const p of [{x:from.x, z:dock.z},door,place]) go(behind(p),true);
+  go(door); go(home);
+  turn(Math.PI);
+  for (const s of steps) sec += s.sec;
+  return {steps, sec, place};
+}
+// Where that person stands when there is nothing to push.
+function beside(sim, bay) {
+  const dock = sim.anchors["dock"+bay];
+  return {x:dock.x-0.6, z:dock.z+(bay === "A" ? -1.2 : 1.2)};
+}
 function pushed(sim, bay, from, k, t) {
-  const dock = sim.anchors["dock"+bay], to = truckPlace(sim,bay,k), way = [from,{x:from.x, z:dock.z},{x:dock.x+0.6, z:dock.z+(to.z-dock.z)*0.8},to];
-  const out = t < PUSH, at = along(way,out ? t/PUSH : 1-(t-PUSH)/(1-PUSH));
-  return {at:out ? at : to, person:{bay, x:at.x-0.95, z:at.z, heading:out ? 0 : Math.PI, pushing:out, travel:t}};
+  const {steps, sec, place} = trip(sim,bay,from,k), first = steps.findIndex(s=>s.push);
+  let left = clamp(t)*sec, walked = 0, i = 0;
+  while (i < steps.length-1 && left > steps[i].sec) { walked += Math.hypot(steps[i].to.x-steps[i].at.x,steps[i].to.z-steps[i].at.z); left -= steps[i++].sec; }
+  const s = steps[i], f = s.sec ? clamp(left/s.sec) : 1, at = between(s.at,s.to,f);
+  return {at:i < first ? from : s.push ? {x:at.x+GRIP, z:at.z} : place,
+    person:{bay, x:at.x, z:at.z, heading:s.heading+s.by*f, walking:!s.by, stride:walked+f*Math.hypot(s.to.x-s.at.x,s.to.z-s.at.z)}};
 }
 
 /** All containers with a carton in them, and the people who push them. */
@@ -98,12 +129,14 @@ function outboundView(sim) {
   const parked = (c, bay, i) => c.kind === "LOT" || c.slot !== undefined ? sim.floorSpot(c) : // direct flow: no floor spots, side by side
     bay === "A" ? sim.anchors.bayACageSlots[Math.min(i,3)] : {x:sim.anchors.bayBPalletBuild.x-i*1.7, z:sim.anchors.bayBPalletBuild.z};
 
+  // In the direct flow nobody is seen at the bays, as nobody is at the tables.
+  const push = person => { if (sim.traffic.packLine) people.push(person); };
   const loadingA = bayA.truck.state === "loading", inA = bayA.truck.load?.containers.length || 0;
   bayA.readyCages.forEach((c,i)=>{
     if (i || !loadingA) return add(c,parked(c,"A",i));
-    const move = pushed(sim,"A",parked(c,"A",0),inA,clamp(bayA.truck.elapsed/CAGE_LOAD_SEC));
+    const move = pushed(sim,"A",parked(c,"A",0),inA,clamp(bayA.truck.elapsed/sim.cageLoadSec()));
     add(c,move.at);
-    people.push(move.person);
+    push(move.person);
   });
   add(bayA.openCage,parked(bayA.openCage,"A",bayA.readyCages.length));
 
@@ -123,17 +156,19 @@ function outboundView(sim) {
 
   const c = bayC.truck, loadingC = c.state === "loading";
   add(bayC.lot,parked(bayC.lot));
+  if (loadingC && sim.traffic.packLine && !c.load.containers.length) push(pushed(sim,"C",sim.floorSpot(bayC.lot),0,clamp(c.elapsed/sim.lotLoadSec())).person); // on the way to it
   for (const [bay,b] of [["A",bayA],["B",bayB],["C",bayC]]) {
     const dx = Math.max(0,b.truck.x-(sim.bounds.east+3.2));
     (b.truck.load?.containers || []).forEach((box,k)=>{
       if (bay === "C" && loadingC && sim.traffic.packLine) { // closed and loaded at the start of the move
-        const move = pushed(sim,"C",sim.floorSpot(box),k,clamp(c.elapsed/LOT_LOAD_SEC));
-        people.push(move.person);
+        const move = pushed(sim,"C",sim.floorSpot(box),k,clamp(c.elapsed/sim.lotLoadSec()));
+        push(move.person);
         return add(box,move.at);
       }
       add(box,truckPlace(sim,bay,k,dx),{film:bay === "B" ? 1 : 0});
     });
   }
+  for (const bay of ["A","C"]) if (!people.some(p=>p.bay === bay)) push({bay, ...beside(sim,bay), heading:Math.PI, walking:false, stride:0});
   return {containers, people, jack};
 }
 

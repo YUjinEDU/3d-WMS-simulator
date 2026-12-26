@@ -3,9 +3,10 @@
 // so every zone adapts cleanly to layout scale changes. All static opaque geometry uses shared
 // materials from props.js so building.js batchProps() collapses them into minimal draw calls.
 import { BoxGeometry, Color, Mesh, MeshLambertMaterial, MeshPhongMaterial } from "three";
+import { truckLanes } from "./layout";
 import { aabb, instancedBoxes } from "./util3d";
 import {
-  sharedLambert, sharedCardboard, makePallet, makePackingTable, makeForklift, makeBollard, makeBin, makeFireStation,
+  sharedLambert, sharedCardboard, makePallet, makePackingTable, makeBollard, makeBin, makeFireStation,
   makeEmptyPalletStack, makeCartonMaterialStack, makeBatteryCharger, makePalletJack,
   makeToteStack, makeSupervisorStand,
 } from "./props";
@@ -87,7 +88,8 @@ export function populateZones({ group, ceiling, colliders, bounds, B, io, zone, 
   const floorPads = [];
   const guardRails = [];
   const laneX = B.east - 4; // matches existing east pedestrian lane in building.js
-  const eastBayX0 = colX + 1.4;
+  const trucks = truckLanes(B, zone, io);
+  const eastBayX0 = Math.max(colX + 1.4, trucks.east + trucks.half);
   const eastBayX1 = laneX - 1.5; // stays strictly west of the pedestrian walkway
   const parkZ = (zone.z1 + off.z0) / 2; // matches existing trolley park in building.js
 
@@ -202,7 +204,7 @@ export function populateZones({ group, ceiling, colliders, bounds, B, io, zone, 
   const seZ0 = Math.max(zone.z0, io.z + 2.4);
   const seZ1 = off.z0 - 2.8;
   const seSpan = seZ1 - seZ0;
-  if (seSpan >= 14.0 && eastBayX1 - eastBayX0 >= 5.0) {
+  if (seSpan >= 14.0 && eastBayX1 - eastBayX0 >= 4.5) {
     const splitZ = seZ0 + seSpan * 0.56;
 
     // --- Zone 4: Empty Pallet & Carton-Material Storage ---
@@ -247,7 +249,7 @@ export function populateZones({ group, ceiling, colliders, bounds, B, io, zone, 
     });
 
     // --- Zone 5: Forklift Battery Charging & Equipment Parking ---
-    const chgZ0 = splitZ + 1.6;
+    const chgZ0 = trucks.charging;
     const chgZ1 = seZ1;
     floorPads.push({
       x: (eastBayX0 + eastBayX1) / 2, y: 0.0028, z: (chgZ0 + chgZ1) / 2,
@@ -256,10 +258,9 @@ export function populateZones({ group, ceiling, colliders, bounds, B, io, zone, 
     });
     stripeBox(lines, eastBayX0, eastBayX1, chgZ0, chgZ1, 0.10);
 
-    const chargerCount = Math.max(2, Math.min(4, Math.floor((chgZ1 - chgZ0 - 1.5) / 3.4)));
     const chargerX = eastBayX1 - 0.7;
-    for (let i = 0; i < chargerCount; i++) {
-      const cz = chgZ0 + 1.9 + i * ((chgZ1 - chgZ0 - 3.8) / Math.max(1, chargerCount - 1 || 1));
+    // The trucks themselves are the simulation's own.
+    for (const cz of trucks.slots) {
       // Charger cabinet facing west (-X) into the charging bays
       place(group, makeBatteryCharger(), chargerX, 0, cz, -Math.PI / 2);
       colliders.push(aabb(chargerX - 0.45, chargerX + 0.45, cz - 0.45, cz + 0.45));
@@ -271,17 +272,6 @@ export function populateZones({ group, ceiling, colliders, bounds, B, io, zone, 
         { x: chargerX - 2.6, y: 0.005, z: cz - 1.25, sx: 3.4, sy: 0.004, sz: 0.06 },
         { x: chargerX - 2.6, y: 0.005, z: cz + 1.25, sx: 3.4, sy: 0.004, sz: 0.06 },
       );
-      if (i < 2) {
-        // Parked forklift backed into charging bay (counterweight toward charger, forks facing west)
-        const fx = chargerX - 2.3;
-        place(group, makeForklift({ forkHeight: 0.12, load: false }), fx, 0, cz, Math.PI / 2);
-        colliders.push(aabb(fx - 1.6, fx + 1.4, cz - 0.68, cz + 0.68));
-      } else if (i === 2) {
-        // Parked pallet jacks in charging bay
-        place(group, makePalletJack(), chargerX - 2.1, 0, cz - 0.45, Math.PI / 2);
-        place(group, makePalletJack(), chargerX - 2.1, 0, cz + 0.45, Math.PI / 2);
-        colliders.push(aabb(chargerX - 2.9, chargerX - 1.2, cz - 0.9, cz + 0.9));
-      }
     }
     place(group, makeFireStation(), chargerX, 0, chgZ0 + 0.4);
     sign(group, "BATTERY CHARGING", {
@@ -298,7 +288,6 @@ export function populateZones({ group, ceiling, colliders, bounds, B, io, zone, 
   const scX0 = zone.x0 + 1.8; // keep central walkway at zone.x0 clear
   const scX1 = colX - 3.2;
   if (scNorthZ1 - scNorthZ0 >= 5.0 && scX1 - scX0 >= 8.0) {
-    // Keep clear of existing parked forklift f2 at (zone.x1 + 1, zone.z1 + 4)
     const bufZ0 = Math.max(scNorthZ0, zone.z1 + 6.8);
     if (scNorthZ1 - bufZ0 >= 4.0) {
       floorPads.push({
@@ -439,8 +428,8 @@ export function populateZones({ group, ceiling, colliders, bounds, B, io, zone, 
   for (let z = io.z - 1.2; z <= io.z + 1.2; z += 0.55) {
     white.push({ x: laneX, y: 0.01, z, sx: 1.35, sy: 0.004, sz: 0.28 });
   }
-  // Forklift highway centerline dashed yellow markings along x = (bounds.maxX + colX) / 2
-  const hwyX = (bounds.maxX + colX) / 2 + 0.7;
+  // The middle of the trucks' lane, dashed yellow
+  const hwyX = trucks.east;
   for (let z = B.north + 4; z < southWalkZ - 2.5; z += 3.6) {
     lines.push({ x: hwyX, y: 0.005, z, sx: 0.12, sy: 0.004, sz: 1.7 });
   }

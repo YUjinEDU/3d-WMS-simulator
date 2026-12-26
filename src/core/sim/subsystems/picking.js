@@ -6,6 +6,10 @@ const { DEVICE_TYPES } = require("../constants");
 const { samplePickComponents } = require("../parameters");
 const { BREAK_SECONDS, WALK_SPEED } = require("./shared");
 const { simPeer } = require("../movement");
+const { rerouteVisits } = require("../../footwear/routing");
+
+const DETOUR_M = 25; // the longest way round, over the way as planned, that beats waiting at a taken aisle
+const REROUTES = 3; // times a trip
 
 class PickingMethods {
   // taskKey: intrinsic identity of the pick line (wave and line index, "/r" per re-issue after a batch
@@ -92,13 +96,19 @@ class PickingMethods {
     // batch's lines are re-queued for the same wave tracker (see cancelPickTrip).
     if (this.config.enabled && p.stopCursor === 2 && p.orderedStops.length > 4 && this.streams.get("pick.batchCancel", p.id)() < (this.config.batchCancelProb || 0)) {
       this.cancelPickTrip(p);
-      this.traffic.releaseAgent(p.id);
+      if (!this.traffic.agentAisle.has(p.id)) this.traffic.releaseAgent(p.id); // it still has to walk out of its aisle
       this.trolleysInUse = Math.max(0, this.trolleysInUse - 1);
       const hasMore = this.pendingBatches.length > 0 ||
         (this.config.autoRelease && !this.stepping && this.waveCursor < this.waves.length);
       const curAisle = this.traffic.classify(p.x, p.z);
-      const ret = this.traffic.stagingReturnWaypoints(p.index, this.io.x, curAisle.aisleId ? curAisle.cz : p.z);
-      if (curAisle.aisleId) ret.unshift({ x: this.io.x, z: curAisle.cz, stopIndex: -1 });
+      // Somebody behind it in the aisle: out at the far end, the way everybody in there walks.
+      const T = this.traffic, a = curAisle.aisleId && T.aisles.get(curAisle.aisleId), dir = a && a.mode === "traverse" && a.pickers.size > 1 ? a.dir : 0;
+      const far = dir > 0 ? (p.x < T.ccX ? T.ccX : T.rcX) : dir < 0 && p.x < T.ccX ? T.lcX : T.ccX;
+      // Alone in there it turns back: nobody comes in behind it any more.
+      if (a && !dir && a.pickers.has(p.id)) a.mode = "uturn";
+      const across = far === T.ccX ? null : this.crossToCentral(p, far, curAisle.aisleId);
+      const ret = T.stagingReturnWaypoints(p.index, this.io.x, across ? across[2].z : curAisle.aisleId ? curAisle.cz : p.z);
+      if (curAisle.aisleId) ret.unshift({ x: across ? far : this.io.x, z: curAisle.cz, stopIndex: -1 }, ...(across || []));
       p.postReturnPhase = hasMore ? "idle" : "off_shift";
       p.returnWaypoints = ret;
       p.returnStep = 0;
@@ -198,84 +208,43 @@ class PickingMethods {
     };
   }
 
+  // The next aisle is taken: other aisles of the trip first, and in and out of them on whichever side is shorter from here
+  // (routing.js rerouteVisits). Only between aisles (the picker stands in a corridor), a few times a trip, and not for a
+  // long way round. False when it keeps its route.
   resequenceNextAisle(p, lockedAisleId, curX) {
-    // Identify contiguous same-corridor U-turn blocks from p.step before returning to I/O.
-    const blocks = [];
-    let i = p.step;
-    while (i < p.waypoints.length - 1) {
-      const w = p.waypoints[i];
-      const next = p.waypoints[i + 1];
-      const nextCl = this.traffic.classify(next.x, next.z);
-      if (w.stopIndex < 0 && next.stopIndex >= 0 && nextCl.kind === "aisle") {
-        let j = i + 1;
-        while (j < p.waypoints.length && p.waypoints[j].stopIndex >= 0) j++;
-        if (j < p.waypoints.length) {
-          const entryX = w.x, exitX = p.waypoints[j].x;
-          blocks.push({
-            entryIdx: i,
-            exitIdx: j,
-            aisleId: nextCl.aisleId,
-            sameCorrUturn: Math.abs(entryX - curX) < 0.35 && Math.abs(exitX - curX) < 0.35,
-          });
-          i = j + 1;
-          continue;
-        }
-      }
-      i++;
+    const T = this.traffic, W = p.waypoints, visits = [];
+    let last = -1;
+    for (let i = p.step; i < W.length; i++) {
+      if (W[i].stopIndex < 0) continue;
+      const cell = T.classify(W[i].x, W[i].z), v = visits[visits.length - 1];
+      if (cell.kind !== "aisle") return false;
+      if (v && v.aisleId === cell.aisleId) v.stops.push(W[i]);
+      else visits.push({ aisleId: cell.aisleId, side: cell.aisleId[0], z: W[i].z, stops: [W[i]] });
+      last = i;
     }
-    if (blocks.length < 2) return false;
-    const b1 = blocks[0];
-    if (b1.aisleId !== lockedAisleId || !b1.sameCorrUturn) return false;
-    // Check the next 1-2 same-corridor U-turn blocks for a free aisle (preserving contiguous stop order).
-    let b2 = null;
-    for (let bi = 1; bi < Math.min(blocks.length, 3); bi++) {
-      const cand = blocks[bi];
-      if (!cand.sameCorrUturn || cand.aisleId === b1.aisleId) break;
-      const prevExit = blocks[bi - 1].exitIdx;
-      let sameCorrBetween = true;
-      for (let k = prevExit + 1; k < cand.entryIdx; k++) {
-        if (p.waypoints[k].stopIndex >= 0 || Math.abs(p.waypoints[k].x - curX) >= 0.35) {
-          sameCorrBetween = false;
-          break;
-        }
-      }
-      if (!sameCorrBetween) break;
-      const aCand = this.traffic.aisles.get(cand.aisleId);
-      const busy = aCand && (aCand.forklift || aCand.forkliftWaiters.size > 0 || aCand.pickers.size > 0 || aCand.pickerQueue.length > 0);
-      if (!busy) {
-        // Only swap adjacent block b2=blocks[1] directly to keep waypoint splicing exact and minimal.
-        if (bi === 1) b2 = cand;
-        break;
-      }
-    }
-    if (!b2) return false;
-
-    const slice1 = p.waypoints.slice(b1.entryIdx, b1.exitIdx + 1).map((pt) => ({ ...pt }));
-    const slice2 = p.waypoints.slice(b2.entryIdx, b2.exitIdx + 1).map((pt) => ({ ...pt }));
-    const stopIndices1 = slice1.filter((pt) => pt.stopIndex >= 0).map((pt) => pt.stopIndex);
-    const stopIndices2 = slice2.filter((pt) => pt.stopIndex >= 0).map((pt) => pt.stopIndex);
-    if (!stopIndices1.length || !stopIndices2.length) return false;
-    const baseStopIdx = stopIndices1[0];
-    // Ensure stop indices across b1..b2 are contiguous before swapping.
-    const allOld = stopIndices1.concat(stopIndices2);
-    for (let k = 0; k < allOld.length; k++) {
-      if (allOld[k] !== baseStopIdx + k) return false;
-    }
-
-    const reorderedStops = stopIndices2.concat(stopIndices1).map((idx) => p.orderedStops[idx]);
-    const reorderedTasks = p.stopTaskMap
-      ? stopIndices2.concat(stopIndices1).map((idx) => p.stopTaskMap.get(idx))
-      : null;
-    for (let k = 0; k < reorderedStops.length; k++) {
-      p.orderedStops[baseStopIdx + k] = reorderedStops[k];
-      if (reorderedTasks) p.stopTaskMap.set(baseStopIdx + k, reorderedTasks[k]);
-    }
-    let cursor = baseStopIdx;
-    for (const pt of slice2) if (pt.stopIndex >= 0) pt.stopIndex = cursor++;
-    for (const pt of slice1) if (pt.stopIndex >= 0) pt.stopIndex = cursor++;
-
-    p.waypoints.splice(b1.entryIdx, b2.exitIdx - b1.entryIdx + 1, ...slice2, ...slice1);
-    p.resequencedCount = (p.resequencedCount || 0) + 1;
+    if (visits.length < 2 || visits[0].aisleId !== lockedAisleId || new Set(visits.map((v) => v.aisleId)).size < visits.length) return false;
+    // The way back starts at I/O; what follows it (the way to the table) stays as it is.
+    const io = W.findIndex((w, i) => i > last && Math.abs(w.x - this.io.x) < 0.01 && Math.abs(w.z - this.io.z) < 0.01);
+    if (io < 0) return false;
+    let planned = 0, at = { x: curX, z: p.z };
+    for (const w of W.slice(p.step, io + 1)) { planned += Math.hypot(w.x - at.x, w.z - at.z); at = w; }
+    const free = (v) => {
+      const a = T.aisles.get(v.aisleId);
+      return !(T.closed && T.closed.has(v.aisleId)) && !(a && (a.forklift || a.forkliftWaiters.size || a.pickers.size || a.pickerQueue.length));
+    };
+    const way = rerouteVisits(visits, { x: curX, z: p.z }, { lcX: T.lcX, ccX: T.ccX, rcX: T.rcX }, this.io.z, planned, DETOUR_M, free);
+    if (!way) return false;
+    const first = Math.min(...way.stops), stops = way.stops.map((k) => p.orderedStops[k]), tasks = p.stopTaskMap && way.stops.map((k) => p.stopTaskMap.get(k));
+    stops.forEach((stop, k) => {
+      p.orderedStops[first + k] = stop;
+      if (tasks) p.stopTaskMap.set(first + k, tasks[k]);
+    });
+    let k = first;
+    for (const w of way.waypoints) if (w.stopIndex >= 0) w.stopIndex = k++;
+    p.waypoints = [...W.slice(0, p.step), ...way.waypoints, ...W.slice(io + 1)];
+    T.leaveQueue(p.id);
+    T.dropClaim(p.id);
+    p.resequencedCount++;
     p.routeVersion = (p.routeVersion || 0) + 1;
     this.routeDeviations++;
     return true;
@@ -338,6 +307,7 @@ class PickingMethods {
       p.prevZ = p.z;
       p.prevHeading = p.heading;
       p.prevStride = p.stride;
+      this.traffic.motion.state(p.id).trolleyFresh = false; // not moved in this tick yet (renderPose.js)
       if (p.phase === "break") {
         p.breakRemaining -= dt;
         this.timeSplit.breakTime += dt;
@@ -357,9 +327,6 @@ class PickingMethods {
         if (p.returnStep >= p.returnWaypoints.length) {
           this.traffic.motion.stop(p.id);
           this.traffic.releaseAgent(p.id);
-          const spot = this.traffic.stagingSpot(p.index);
-          p.heading = spot.heading;
-          p.prevHeading = spot.heading;
           p.active = false;
           p.isBlocked = false;
           p.blockedReason = "";
@@ -373,13 +340,16 @@ class PickingMethods {
           }
           continue;
         }
-        if (nav && nav.passed(p.id, p.x, p.z, p.returnWaypoints, p.returnStep)) p.returnStep++;
+        // A way round somebody led out south of the tables, where the staging area is: straight there.
+        if (this.traffic.southOfTables(p.id) && p.returnWaypoints[p.returnStep].z < this.traffic.stagingZone().laneZ - 1) {
+          p.returnWaypoints = this.traffic.stagingReturnWaypoints(p.index, p.x, this.traffic.stagingZone().laneZ);
+          p.returnStep = 0;
+        }
         const rwp = p.returnWaypoints[p.returnStep];
-        const rdist = Math.hypot(rwp.x - p.x, rwp.z - p.z);
         const returnSpeed = (this.config.walkSpeedTrolley || WALK_SPEED) * p.walkFactor;
-        const m = this.traffic.walk(p.id, p.x, p.z, rwp, peers, dt, returnSpeed, false, p.returnWaypoints, p.returnStep, { load: 0 });
+        const m = this.traffic.walk(p.id, p.x, p.z, rwp, peers, dt, returnSpeed, false, p.returnWaypoints, p.returnStep, { load: 1 });
         if (m.yielding) {
-          // Stepping aside for a forklift (routeStep refuge): a named wait, as on the way out.
+          // Making room for somebody (routeStep makeRoom): a named wait, as on the way out.
           const moved = Math.hypot(m.nx - p.x, m.nz - p.z);
           p.x = m.nx; p.z = m.nz; p.heading = -m.heading;
           p.stride += moved; p.walkedDistance += moved;
@@ -388,9 +358,9 @@ class PickingMethods {
           this.timeSplit.wait += dt;
           continue;
         }
-        const stepRes = this.traffic.tryStepPicker(p.id, p.x, p.z, m.nx, m.nz, null, 0, dt, { hasTrolley: false });
+        const stepRes = this.traffic.tryStepPicker(p.id, p.x, p.z, m.nx, m.nz, p.returnWaypoints, p.returnStep, dt);
         if (!stepRes.allowed) {
-          this.traffic.motion.rejectStep(p.id);
+          p.heading = -this.traffic.motion.rejectStep(p.id, -p.heading);
           p.isBlocked = true;
           p.blockedReason = stepRes.reason || "waiting";
           this.timeSplit.wait += dt;
@@ -406,11 +376,7 @@ class PickingMethods {
         }
         p.x = m.nx;
         p.z = m.nz;
-        const isLast = p.returnStep >= p.returnWaypoints.length - 1;
-        const tol = isLast ? 0.14 : 0.45;
-        const passed = !isLast && rdist < 0.75 &&
-          ((rwp.x - p.prevX) * (rwp.x - p.x) + (rwp.z - p.prevZ) * (rwp.z - p.z)) <= 0;
-        if (Math.hypot(rwp.x - p.x, rwp.z - p.z) <= tol || passed || m.travel >= rdist - 1e-5) {
+        if (m.arrived) {
           p.returnStep++;
         }
         continue;
@@ -502,24 +468,43 @@ class PickingMethods {
 
       // 2. Waiting in packing unload queue
       if (p.phase === "queue_unload") {
-        const qIdx = this.traffic.queueIndex("packing", p.id);
-        let drop = this.traffic.packingQueueSpot(Math.max(0, qIdx));
-        // Called from the waiting line: along the aisle to the table, not across the people unloading.
-        if (this.traffic.packLine && drop.isActiveSlot && p.z < this.io.z + 0.4 && Math.abs(drop.x - p.x) > 0.5) drop = { x: drop.x, z: this.io.z };
-        if (Math.hypot(drop.x-p.x, drop.z-p.z) > .08) {
-          const m = this.traffic.walk(p.id, p.x, p.z, drop, peers, dt, WALK_SPEED, true);
-          this.noteMotionStop(p, m, dt);
+        const T = this.traffic, qIdx = T.queueIndex("packing", p.id), called = qIdx >= 0 && qIdx < T.packTables.length;
+        const drop = called ? T.packingQueueSpot(qIdx) : T.waitingSlot(p.id);
+        if (called) T.waitSlots.delete(p.id);
+        const end = p.waypoints[p.waypoints.length - 1];
+        if (end.x !== drop.x || end.z !== drop.z || end.alongX !== 1) {
+          // To the table along the lane in front of it, to a waiting place from the central corridor.
+          const between = called && T.rowLane(qIdx) !== null, row = between ? drop.z : this.io.z; // a table of the second row
+          const from = { x: p.x, z: p.z, stopIndex: -1 }, corner = { x: T.ccX, z: called ? row : drop.z, stopIndex: -1 };
+          const out = p.x > T.ccX + 1 && p.z > this.io.z + 2 ? [{ x: T.ccX, z: p.z, stopIndex: -1 }] : [];
+          p.waypoints = [from, ...out, ...(called && !between && p.x > T.ccX + 1.2 && p.z > this.io.z - 1.2 && !out.length ? [] : [corner]),
+            ...(called ? [{ x: drop.x - 1.6, z: row, stopIndex: -1 }] : []), { x: drop.x, z: drop.z, stopIndex: -1, alongX: 1, wait: !called }];
+          p.step = 1;
+          p.routeVersion++;
+        }
+        if (p.step < p.waypoints.length) {
+          const m = T.walk(p.id, p.x, p.z, p.waypoints[p.step], peers, dt, WALK_SPEED * p.walkFactor, false, p.waypoints, p.step, { load: 2 });
+          const go = m.yielding ? null : T.tryStepPicker(p.id, p.x, p.z, m.nx, m.nz, p.waypoints, p.step, dt);
+          if (go && !go.allowed) {
+            p.heading = -T.motion.rejectStep(p.id, -p.heading);
+            p.isBlocked = true;
+            p.blockedReason = go.reason || "waiting";
+            this.timeSplit.wait += dt;
+            continue;
+          }
+          if (go) this.noteMotionStop(p, m, dt);
+          else { p.isBlocked = m.travel < 1e-5; p.blockedReason = T.waitState.get(p.id).reason; }
+          p.heading = -m.heading;
           p.x = m.nx;
           p.z = m.nz;
-          p.heading = -m.heading;
           p.stride += m.travel;
           p.walkedDistance += m.travel;
-          this.timeSplit.travel += dt;
+          if (go) this.timeSplit.travel += dt; else this.timeSplit.wait += dt;
+          if (m.arrived) p.step++;
           continue;
         }
         this.traffic.motion.stop(p.id);
         if (drop.isActiveSlot) {
-          p.heading = -Math.PI / 2;
           this.traffic.clearWait(p.id);
           p.isBlocked = false;
           p.blockedReason = "";
@@ -539,6 +524,7 @@ class PickingMethods {
 
       // 3. Unload tote-by-tote into Multi-Packer queues + complete batch in WMS
       if (p.phase === "unload") {
+        p.heading = -this.traffic.motion.face(p.id, Math.PI / 2, dt); // to the table
         p.isBlocked = false;
         p.blockedReason = "";
         p.stalledSeconds = 0;
@@ -585,7 +571,7 @@ class PickingMethods {
       }
 
       // 4. Walking along support graph with TrafficGrid reservations & open-area free movement
-      if (p.step >= p.waypoints.length) {
+      if (p.step >= p.waypoints.length - 2 && p.stopCursor >= p.orderedStops.length) { // back at the central corridor: which table?
         this.traffic.releaseAisleCells(p.id);
         this.traffic.enqueueShared("packing", p.id);
         p.phase = "queue_unload";
@@ -593,13 +579,12 @@ class PickingMethods {
         continue;
       }
 
-      if (nav && nav.passed(p.id, p.x, p.z, p.waypoints, p.step)) p.step++;
       let wp = p.waypoints[p.step];
       const curCell = this.traffic.classify(p.x, p.z);
       const baseSpeed = (this.config.walkSpeedTrolley || WALK_SPEED) * p.walkFactor;
       let effectiveSpeed = baseSpeed;
 
-      // Look ahead for a locked or long-dwell aisle: re-sequence if another same-corridor aisle is free, or ease down early.
+      // Look ahead for a locked or long-dwell aisle: other aisles first if one is free, or ease down early.
       if (curCell.kind === "corridor" && p.step < p.waypoints.length - 1) {
         const wpCell = this.traffic.classify(wp.x, wp.z);
         const nxt = p.waypoints[p.step + 1];
@@ -623,7 +608,7 @@ class PickingMethods {
             (aisle.pickers.size > 0 && !aisle.pickers.has(p.id) && (aisle.mode === "uturn" || aisle.dir !== entryDir)));
           if (locked || longPickAhead) {
             const curCorrX = this.nearestCorridorX(p.x);
-            if (this.config.enabled && !this.dispatchFlags().freezePlan && !p.resequencedCount && this.resequenceNextAisle(p, targetAisleId, curCorrX)) {
+            if (this.config.enabled && !this.dispatchFlags().freezePlan && p.resequencedCount < REROUTES && this.resequenceNextAisle(p, targetAisleId, curCorrX)) {
               wp = p.waypoints[p.step];
             } else if (locked) {
               const mouthDist = Math.hypot(wp.x - p.x, wp.z - p.z);
@@ -637,7 +622,6 @@ class PickingMethods {
 
       const dx = wp.x - p.x;
       const dz = wp.z - p.z;
-      const dist = Math.hypot(dx, dz);
       const stSelf = motionStates.get(p.id);
       let selfTurning = false;
       if (stSelf && stSelf.ux !== undefined) {
@@ -650,7 +634,6 @@ class PickingMethods {
           side: nav && wp.stopIndex >= 0 ? p.orderedStops[wp.stopIndex].loc.rackZ - wp.z : undefined }
       );
       const { nx, nz, travel, heading, yielding, stoppedBehind } = walked;
-      p.park = this.traffic.motion.state(p.id).park;
       p.heading = -heading;
       if (yielding) {
         p.x = nx;
@@ -664,7 +647,7 @@ class PickingMethods {
       }
 
       if (stoppedBehind && travel < 0.02) {
-        this.traffic.motion.rejectStep(p.id);
+        p.heading = -this.traffic.motion.rejectStep(p.id, -p.heading);
         this.traffic.recordWait(p.id, p.x, p.z, dt, stoppedBehind, `queued behind ${stoppedBehind}`);
         p.isBlocked = true;
         p.blockedReason = `queued behind ${stoppedBehind}`;
@@ -676,7 +659,7 @@ class PickingMethods {
 
       const stepRes = this.traffic.tryStepPicker(p.id, p.x, p.z, nx, nz, p.waypoints, p.step, dt);
       if (!stepRes.allowed) {
-        this.traffic.motion.rejectStep(p.id);
+        p.heading = -this.traffic.motion.rejectStep(p.id, -p.heading);
         p.isBlocked = true;
         p.blockedReason = stepRes.reason || "waiting";
         p.stalledSeconds += dt;
@@ -700,17 +683,7 @@ class PickingMethods {
         this.wms.flushDelayedConfirmations(p, this.simTime);
       }
 
-      const nextWp = p.waypoints[p.step + 1];
-      const nextIsAisle = Boolean(nextWp && this.traffic.classify(nextWp.x, nextWp.z).kind === "aisle");
-      const isCorner = wp.stopIndex < 0 && p.step < p.waypoints.length - 1 && curCell.kind !== "aisle" && !nextIsAisle;
-      const isPassThrough = wp.stopIndex < 0 && p.step < p.waypoints.length - 1;
-      const arriveTol = isCorner
-        ? (0.85 + Math.abs(this.traffic.laneBiasFor(p.id)) * 0.45)
-        : isPassThrough ? 0.30 : 0.14;
-      const passedMid = isPassThrough && Math.hypot(wp.x - p.x, wp.z - p.z) < 0.65 &&
-        ((wp.x - p.prevX) * (wp.x - p.x) + (wp.z - p.prevZ) * (wp.z - p.z)) <= 0;
-      // In a two-lane aisle the picker stands beside its rack, off the aisle line: autonomy.js says when it is there.
-      if (walked.arrived ?? (Math.hypot(wp.x - p.x, wp.z - p.z) <= arriveTol || passedMid || travel >= dist - 1e-5)) {
+      if (walked.arrived) {
         if (wp.stopIndex >= 0) {
           const stop = p.orderedStops[wp.stopIndex];
           if (p.tripLog) p.tripLog.picks.push({ stopIndex: wp.stopIndex, taskKey: stop.taskKey, locId: stop.loc.id, standX: wp.x, standZ: wp.z, cellX: stop.slot.x, cellZ: stop.aisleZ, t: this.simTime });

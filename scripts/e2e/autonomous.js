@@ -37,8 +37,8 @@ const {reproduce} = require("../session");
     assert.match(await ev("q('.plan_move li[aria-current]').textContent"),/왼쪽 줄로 옮기기선택 · 앞 피커를 지나감 \(P\d\)/);
     assert.match(await ev("q('.plan_way').getAttribute('d')"),/^M[\d.]+ [\d.]+L/);
     await ev("q('.plan_move details').open=true");
-    assert.deepEqual(await ev("[5,9,13,17].map(i=>+q('.plan_counts').children[i].textContent)"),
-      await ev("(({passes:p,corridor:c,curves:k})=>[p.standing.tried,p.walking.tried,c.tried,k.tried])(w.sim.traffic.nav.tallies.get('"+id+"'))"));
+    assert.deepEqual(await ev("[5,9,13].map(i=>+q('.plan_counts').children[i].textContent)"),
+      await ev("(({passes:p,corridor:c})=>[p.standing.tried,p.walking.tried,c.tried])(w.sim.traffic.nav.tallies.get('"+id+"'))"));
     for (const [width,height] of [[1366,768],[1280,800]]) {
       await size(width,height);
       await ev("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))");

@@ -18,7 +18,7 @@ target layout. Keep this file current when modules move.
  │   src/core/sim/WarehouseSim.js   physical layer: agents, TRUE stock, time    │
  │   src/core/sim/subsystems/       WarehouseSim methods by subsystem (10)      │
  │   src/core/sim/movement/         two-body picker+trolley, forklifts, opt-in  │
- │                                  autonomous passing & curved corners         │
+ │                                  autonomous passing                          │
  │   src/core/sim/planning/         dispatch routing, observations, predictors, │
  │                                  swappable workRules                         │
  │   src/core/sim/InformationLayer  WMS record: SYSTEM stock, Sentry statuses   │
@@ -62,7 +62,7 @@ from the same `WarehouseSim` instance as headless runs.
 | Legacy upstream depot | `src/core/Simulator.js`, `src/core/DataController.js`, `src/maps/`, `src/util/` | Generic A-J grid depots (DEPO-1 e2e). `FootwearSimulator` extends `Simulator` |
 | Sim core | `src/core/sim/*` | `WarehouseSim`, `InformationLayer`, `MessageBus`, `unitLedger`, `rngStreams`, `constants`, `parameters`, `pda`, `pdaGeometry`, `rackLift`, `shelfLayout`, `layoutData` |
 | Sim subsystems | `src/core/sim/subsystems/*` | 10 `WarehouseSim` subsystem modules + `shared.js` (see below) |
-| Movement | `src/core/sim/movement/*` | Two-body picker+trolley (`routeStep`, `following`, `rackClearance`, `parking`, `forkliftTraffic`, `vehicles`) and opt-in autonomous movement (`autonomy`, `corners`, `space`, `styles`) |
+| Movement | `src/core/sim/movement/*` | Picker and trolley as one rig (`cart`), walking and making room (`routeStep`, `aside`, `gaps`, `following`), what is solid (`rackClearance`), trucks (`forkliftTraffic`, `vehicles`) and opt-in autonomous movement (`autonomy`, `space`, `styles`) |
 | Planning & rules | `src/core/sim/planning/*` | Route candidates (`propagate`), observation seam (`observe`), wait predictors (`predictors`), study arms (`dispatchPolicies`, `studyArms`), swappable operational rules (`workRules`, `faceSelection`) |
 | WMS seam | `src/core/sim/wms/*` | `WmsAdapter` contract; `LocalWms` (in-memory Sentry rules); `SentryWms` (HTTP, deferred) |
 | Session & observation | `src/core/session/*` | Scenario normalization (`scenario`), reproducible recordings (`recording`), role-scoped views (`roleView`), pick-to-ship trace (`shipment`, `packingView`, `orderTimeline`), anomaly detection (`findings`), comparison/experiment/runLog/congestion |
@@ -238,7 +238,7 @@ renames, but large concurrent edits plus renames make reviews and merges conflic
 | 2 | Phase 6C browser on `WarehouseSim` + packing/outbound | `WarehouseSim`, `subsystems/*`, `Replay`/`Picking`/`PackingStation` | merged |
 | 3 | Movement realism (two-body, forklift yield, liveness) | `src/core/sim/movement/`, `TrafficGrid` | merged |
 | 4 | Phases 5–9 ops monitor, roles, disruptions, workRules, findings | `src/core/session/*`, `subsystems/disruptions.js`, `planning/workRules.js` | merged |
-| 5 | Research lab (`lab/`), autonomous movement, physical PDA, rack lifts, pick-to-ship trace, operations office | `lab/*`, `movement/{autonomy,corners,space,styles}.js`, `subsystems/{scanning,packers}.js`, `pda.js`, `rackLift.js`, `TerminalWindow.js`, `controlRoom.js`, `handling.js` | merged (`8e50a2a`, `fcf2015`, `96b7499`) |
+| 5 | Research lab (`lab/`), autonomous movement, physical PDA, rack lifts, pick-to-ship trace, operations office | `lab/*`, `movement/{autonomy,space,styles}.js`, `subsystems/{scanning,packers}.js`, `pda.js`, `rackLift.js`, `TerminalWindow.js`, `controlRoom.js`, `handling.js` | merged (`8e50a2a`, `fcf2015`, `96b7499`) |
 
 Baseline before movement (main 65c784b, `test_congestion.js`, 4 h, 2 forklifts):
 

@@ -188,7 +188,7 @@ export function bindMonitor(w,panel) {
   }
   function track(id) {
     if (!w.timeline.getAgents().some(a=>a.id===id && a.visible!==false)) {
-      q("[data-tip]").textContent=id+" · 지금 3D 화면에 없습니다. 쉬는 지게차는 3D에 표시되지 않습니다.";
+      q("[data-tip]").textContent=id+" · 지금 3D 화면에 없습니다. 근무를 마친 작업자는 3D에 표시되지 않습니다.";
       return;
     }
     scene();

@@ -39,12 +39,12 @@ const SAMPLE = `(n, alphas) => {
     const snap = [];
     for (let i = 0; i < sim.pickers.length; i++) {
       const sp = sim.pickers[i];
-      if (!sp.active || sp.phase === "off_shift") continue;
+      if (sp.phase === "off_shift") continue;
       const st = sim.traffic.motion.states.get(sp.id);
       if (!st || !st.trolley) continue;
       const moving = !sp.isBlocked && (sp.phase === "travel" || sp.phase === "queue_unload" || sp.phase === "to_staging") && sp.prevX !== undefined;
       if (!moving && sim.simTime % 10 !== 0) continue; // all moving pickers, plus a 10 s sample of the rest
-      const t = st.trolley, p = st.prevTrolley;
+      const t = st.trolley, p = st.trolleyFresh ? st.prevTrolley : null;
       snap.push({ i, sp: [sp.x, sp.z, sp.prevX, sp.prevZ, sp.heading, sp.prevHeading].map(r5), moving, phase: sp.phase,
         tr: [t.x, t.z, t.heading, t.parked ? 1 : 0].map(r5), prevTr: p ? [p.x, p.z, p.heading, p.parked ? 1 : 0].map(r5) : null });
     }
@@ -102,7 +102,7 @@ let cdp;
         tr: { x: row.tr[0], z: row.tr[1], h: row.tr[2], parked: !!row.tr[3] },
         prevTr: row.prevTr ? { x: row.prevTr[0], z: row.prevTr[1], h: row.prevTr[2], parked: !!row.prevTr[3] } : null,
       };
-      const emu = emulateRender(rec, row.alpha, racksNow, LEGACY);
+      const emu = emulateRender(rec, row.alpha, racksNow, LEGACY, () => stats.backedOff++);
       const [bx, bz, byaw, tx, tz, tyaw] = row.drawn;
       // three.js rotation.y = -heading; the trolley world yaw is -th
       const dPos = Math.max(Math.hypot(emu.body.x - bx, emu.body.z - bz), Math.hypot(emu.tr.x - tx, emu.tr.z - tz));
@@ -118,7 +118,6 @@ let cdp;
       if (RC.bodyRackOverlap(bx, bz, racksNow).pen > 1e-9) stats.bodyRackFrames++;
       const leg = emulateRender(rec, row.alpha, racksNow, true);
       if (RC.trolleyRackOverlap(leg.tr.x, leg.tr.z, leg.tr.h, racksNow).pen > 1e-9) stats.legacyOverlap++;
-      if (Math.hypot(leg.tr.x - emu.tr.x, leg.tr.z - emu.tr.z) > 1e-6 || Math.abs(wrap(leg.tr.h - emu.tr.h)) > 1e-6) stats.backedOff++;
     }
   }
   await shot("render-pose");
@@ -126,12 +125,11 @@ let cdp;
   console.log(`emulation vs browser: max position difference ${(stats.maxPosM * 1000).toFixed(3)} mm, max heading difference ${stats.maxAngDeg.toFixed(4)} deg, ${bad.length} frames outside 1 mm / 0.05 deg`);
   console.log(`browser-drawn trolley vs racks: ${stats.rackOverlapFrames} overlapping frames (worst ${stats.worstRackCm.toFixed(2)} cm)`);
   console.log(`browser-drawn body vs racks: ${stats.bodyRackFrames} overlapping frames`);
-  console.log(`pre-fix straight lerp over the same snapshots: ${stats.legacyOverlap} frames through a rack; renderer changed ${stats.backedOff} frames`);
+  console.log(`pre-fix straight lerp over the same snapshots: ${stats.legacyOverlap} frames through a rack; ${stats.backedOff} held back from one (none is usual: test_drawn_frames.js tests that)`);
   assert.deepEqual(errors, []);
   assert.equal(bad.length, 0, "emulation differs from the browser: " + JSON.stringify(bad.slice(0, 3)));
   if (!LEGACY) assert.equal(stats.bodyRackFrames, 0, "browser drew a picker body inside a rack");
   if (LEGACY) assert.ok(stats.rackOverlapFrames > 0, "legacy bundle drew no overlap; sample too short?");
   else assert.equal(stats.rackOverlapFrames, 0, "browser drew a trolley through a rack");
-  assert.ok(stats.legacyOverlap >= 1, "sample contains no corner-cutting frame, run more ticks (third arg)");
   console.log("render_pose: PASS");
 })().catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => cdp?.close());

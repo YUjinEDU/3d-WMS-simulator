@@ -247,7 +247,7 @@ export default class PackingStation {
     else view.human.updatePose({ mode: "idle" });
   }
 
-  // Bay A cages and the Bay C lot are pushed by hand, for as long as the engine loads them.
+  // Bay A cages and the Bay C lot are pushed by hand; who does it waits beside the door in between.
   syncPushers(view, f) {
     for (const p of Object.values(this.pushers)) p.group.visible = false;
     view.people.forEach((now, i) => {
@@ -256,8 +256,8 @@ export default class PackingStation {
       const was = this.before && this.before.people.find((q) => q.bay === now.bay) || now;
       p.group.visible = true;
       p.group.position.set(mix(was.x, now.x, f), 0, mix(was.z, now.z, f));
-      p.group.rotation.y = now.heading;
-      p.updatePose({ mode: "walk", stride: p.group.position.x * (now.pushing ? 1 : -1) });
+      p.group.rotation.y = turn(was.heading, now.heading, f);
+      p.updatePose(now.walking ? { mode: "walk", stride: now.stride < was.stride ? now.stride : mix(was.stride, now.stride, f) } : { mode: "idle" });
     });
   }
 

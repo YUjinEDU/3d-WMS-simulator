@@ -443,16 +443,18 @@ export default class Replay {
     for (let i = 0; i < this.orderPickers.length; i++) {
       const fl = this.sim.forklifts[i];
       const view = this.orderPickers[i];
-      if (!fl || !fl.active) {
+      if (!fl) {
         view.asset.group.visible = false;
         view.asset.setBeacon(false);
         view.load.visible = false;
         continue;
       }
       view.asset.group.visible = true;
-      view.asset.group.position.set(fl.x, 0, fl.z);
+      // Between the last tick and this one, as the pickers are drawn; a truck off duty stays where it is parked.
+      const k = Math.max(0, Math.min(1, (this.sim._accum || 0) / FIXED_DT)), turn = fl.heading - fl.prevHeading;
+      view.asset.group.position.set(fl.prevX + (fl.x - fl.prevX) * k, 0, fl.prevZ + (fl.z - fl.prevZ) * k);
       // OrderPicker local forward is -Z; sim heading 0 = +X -> rotation.y = heading - Math.PI/2
-      view.asset.group.rotation.y = fl.heading - Math.PI / 2;
+      view.asset.group.rotation.y = fl.prevHeading + Math.atan2(Math.sin(turn), Math.cos(turn)) * k - Math.PI / 2;
       syncLift(view,fl,this.sim,simDt,realDt);
     }
   }

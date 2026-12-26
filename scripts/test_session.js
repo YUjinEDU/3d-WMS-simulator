@@ -56,7 +56,7 @@ assert.throws(()=>validate({...file,model:"other"},version));
     console.log(JSON.stringify([Object.keys(require.cache).map(name).filter(f=>f.startsWith("src/")).sort(),v.modelFiles().map(name).sort()]))`;
   const [loaded,hashed] = JSON.parse(require("node:child_process").execFileSync(process.execPath,["-e",code],{cwd:require("node:path").join(__dirname,".."),encoding:"utf8"}));
   assert.deepEqual(loaded,hashed);
-  assert.deepEqual(hashed.filter(f=>!f.startsWith("src/core/sim/")),["src/core/footwear/TrafficGrid.js","src/core/footwear/inventory.js",
+  assert.deepEqual(hashed.filter(f=>!f.startsWith("src/core/sim/")),["src/core/footwear/TrafficGrid.js","src/core/footwear/inventory.js","src/core/footwear/layout.js",
     "src/core/footwear/routing.js","src/core/session/recording.js","src/core/session/scenario.js"]);
 }
 assert.throws(()=>validate({...file,data:"other"},version));

@@ -26,6 +26,7 @@ const { nominalPlanning } = require("./planning/observe");
 const { resolvePolicy } = require("./planning/dispatchPolicies");
 const { ruled } = require("./planning/workRules");
 const { TrafficGrid } = require("../footwear/TrafficGrid");
+const { truckLanes } = require("../footwear/layout");
 const { Autonomy } = require("./movement/autonomy");
 const {
   ROLES,
@@ -152,10 +153,7 @@ class WarehouseSim {
     const bayAZ = this.doorZs[0];
     const bayBZ = this.doorZs[1];
     const bayCZ = this.doorZs[2];
-    const offZ0 = B.south - 7.2;
-    const seZ0 = Math.max(z.z0, this.io.z + 2.4);
-    const seZ1 = offZ0 - 2.8;
-    const chgZ0 = seZ0 + (seZ1 - seZ0) * 0.56 + 1.6;
+    const lanes = truckLanes(B, z, this.io);
 
     // 8 dynamic receiving staging slots right north of Dock A (open apron, zero static prop overlap)
     const stagingSlots = [];
@@ -187,10 +185,7 @@ class WarehouseSim {
     ];
 
     // Battery charger slots in east south-wing charging bay
-    const chargerSlots = [
-      { x: B.east - 8.4, z: chgZ0 + 2.0 },
-      { x: B.east - 8.4, z: chgZ0 + 5.2 },
-    ];
+    const chargerSlots = lanes.slots.map((slotZ) => ({ x: B.east - 8.4, z: slotZ }));
 
     return {
       dockA: { x: B.east - 1.5, z: bayAZ },
@@ -201,18 +196,18 @@ class WarehouseSim {
       bayBPalletBuild: { x: B.east - 5.7, z: bayBZ - 0.8 },
       packTables,
       chargerSlots,
-      eastHighwayX: B.east - 11.2,
+      eastHighwayX: lanes.east,
+      southCrossZ: lanes.cross,
     };
   }
 
-  // The floor the packing area takes north of its tables: the row of unload spots, and the waiting line (as long as the
-  // pickers who could stand in it). TrafficGrid.packingQueueSpot.
+  // The floor the packing area takes north of its tables: the row of unload spots, and the waiting places beside the
+  // central corridor. TrafficGrid.packingQueueSpot, waitSpot.
   packingFront() {
-    const T = this.traffic, tables = this.anchors.packTables.slice(0, 4), spot = T.packingQueueSpot(0), line = [0, 1, 2, 3, 4, 5, 6].map((i) => T.packingQueueSpot(T.packTables.length + i));
-    const half = 0.33, xs = line.map((p) => p.x), zs = line.map((p) => p.z);
+    const T = this.traffic, tables = this.anchors.packTables.slice(0, 4), spot = T.packingQueueSpot(0), wait = T.packingQueueSpot(T.packTables.length), half = 0.33;
     return {
       front: { x0: this.zone.x0, x1: tables[3].x + 1.7, z: tables[0].z - (T.packTables[0].z - spot.z) - half },
-      line: { x0: Math.min(...xs) - half, x1: Math.max(...xs) + half, z0: Math.min(...zs) - half, z1: Math.max(...zs) + half },
+      line: { x0: wait.x - half, x1: wait.x + half, z0: this.io.z + 2.2 - half, z1: this.io.z + 7.3 + half },
     };
   }
 
@@ -273,6 +268,7 @@ class WarehouseSim {
   // to the count (stepDispatch, activePickerCount).
   setPickerCount(n) {
     this.pickerCount = Math.max(1, Math.min(8, Math.round(Number(n) || 1)));
+    for (const p of this.pickers.slice(0, this.pickerCount)) this.traffic.motion.takeTrolley(p);
   }
 
   // End of the picker loops: the first pickerCount pickers, and every picker beyond them still active (on a
@@ -298,6 +294,7 @@ class WarehouseSim {
     // Isolated named streams by default (stage 2); rngMode "legacy" reproduces the pre-stage-2 single stream.
     this.streams = createStreams(this.config.seed, { mode: this.config.rngMode || "isolated", stockSeed });
     this.traffic.reset();
+    this.forkliftGiveWays = 0; // trucks that backed up or stood back for people with nowhere to go
     this.forkliftRetreats = 0; // backstop back-offs against another forklift driven as a retreat (retreatForklift)
     this.traffic.motion.crowdSlowdown = crowdSlowdown(this.config); // reset() builds a fresh Movement
     // D5: gait phase hashes (motion seed, agent id); isolated mode derives the motion seed from the run seed so
@@ -391,18 +388,19 @@ class WarehouseSim {
         actualDuration: 0,
         stalledSeconds: 0,
         allocator: new OrderToteAllocator(),
-        // Set at dispatch (stepDispatch) and by the trolley parking plan; declared here so every picker keeps one
+        // Set at dispatch (stepDispatch); declared here so every picker keeps one
         // hidden class (undefined reads and digests as absent).
         tripSeq: undefined,
         tripLog: undefined,
         tracker: undefined,
         firstAisleId: undefined,
         pendingItem: undefined,
-        park: undefined,
         pda: undefined, // the terminal's screen and
         held: undefined, // the box in the hand, both only with scanRule "physical" (subsystems/scanning.js)
       };
     });
+
+    for (const p of this.pickers.slice(0, this.pickerCount)) this.traffic.motion.takeTrolley(p);
 
     // de Koster (2007) time breakdown accumulators
     this.timeSplit = {
@@ -438,16 +436,20 @@ class WarehouseSim {
         lockedAisles: new Set(),
         routeAisles: new Set(), // aisles the granted route enters (claimed against the other forklift)
         intentAisles: new Set(), // standing in an aisle wait: aisles the rest of its path enters (forklift grants only)
+        asked: new Set(), // aisles in use it has shut to newcomers until it goes
         waitSince: null, // sim time the current aisle wait began (tie-break between two waiting forklifts)
         routeGranted: false, // route to the next stop reserved (TrafficGrid.reserveVehicleRoute)
-        pathOptions: null, // [primary, alternative via] until a route is granted
+        pathOptions: null, // every way there, the usual one first, until a route is granted
         trail: [], // last TRAIL_POINTS path points reached (retreatForklift)
         retreat: null, // { resume: job stop } while retreating from a forklift-forklift cycle
-        waitingAisle: null,
+        waitingAisle: null, gave: undefined, // where it last stood before people it could not pass, and how often
         lastLimiter: null,
         x: home.x,
         z: home.z,
         heading: Math.PI,
+        prevX: home.x, // where it was a tick ago (drawing between two ticks)
+        prevZ: home.z,
+        prevHeading: Math.PI,
         liftY: 0.12,
         targetLiftY: 0.12,
         carrying: null, // null | "case" | "pallet"
@@ -467,9 +469,12 @@ class WarehouseSim {
         pickupAisleId: undefined,
         destX: undefined,
         destZ: undefined,
-        destFacing: undefined,
+        destFacing: undefined, // the rack side it works on, -1 or 1
+        back: false, // driving backwards (movement/vehicles.js)
         holdWait: undefined,
         holdPath: undefined,
+        rackVisit: undefined, // the two-stop lift at a rack cell and what it carries (rackLift.js)
+        rackCargo: undefined,
         routeVia: undefined,
         routeTo: undefined,
         yieldTime: undefined,
@@ -497,6 +502,8 @@ class WarehouseSim {
       poId: null,
       late: false,
       urgentFace: false,
+      heading: undefined, // set by movement/vehicles.js advance, as lastLimiter
+      lastLimiter: undefined,
     };
 
     // Wave & replenishment queues

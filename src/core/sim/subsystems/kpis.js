@@ -84,7 +84,7 @@ class KpiMethods {
         blockedEvents: fleet.blockedEvents,
         deadlocksResolved: fleet.deadlocksResolved,
         pickerVehicleYields: this.traffic.pickerVehicleYields,
-        vehicleCycleBackoffs: this.traffic.vehicleCycleBackoffs, forkliftRetreats: this.forkliftRetreats,
+        vehicleCycleBackoffs: this.traffic.vehicleCycleBackoffs, forkliftRetreats: this.forkliftRetreats, forkliftGiveWays: this.forkliftGiveWays,
         maxBackoffStreak: this.traffic.maxBackoffStreak,
         forcedBackoffs: this.traffic.vehicleCycleBackoffs, // the name the study harness reads (run_arm forcedBackoffsOf)
         avgIdeal: this.completedTrips ? +(this.totalIdealTime / this.completedTrips).toFixed(1) : 0,

@@ -5,14 +5,14 @@
 // so the audit measures exactly the poses the renderer draws.
 //
 // The sim approves the trolley pose at tick T-1 (`prevTrolley`) and tick T (`trolley`); both are clear of
-// the racks (computeTrolleyPose). Straight interpolation of position plus shortest-arc heading between two
+// the racks (movement/cart.js advance). Straight interpolation of position plus shortest-arc heading between two
 // clear poses is NOT clear in general: at a rack end the box sweeps through the corner. So the in-between
 // pose is only drawn if it is clear; otherwise it backs off along the same interpolation to the latest
 // alpha whose pose is clear (alpha 0 = the previous approved pose always qualifies).
 //
 // Why back-off and not a different interpolation: it leaves every frame that was already clear exactly as
 // it was (the common case, so nothing changes in straight aisles), it needs no knowledge of how the sim
-// produced the pose (candidate slide, SAT push-out, park/unpark), and it can only ever stop the trolley
+// produced the pose (steered, turned on the spot, pushed sideways), and it can only ever stop the trolley
 // for part of one tick, never push it somewhere the sim did not put it.
 
 const RC = require("../sim/movement/rackClearance");
@@ -72,18 +72,22 @@ function interpolateBody(prevX, prevZ, x, z, alpha, racks) {
 // `sp` = WarehouseSim picker, `mState` = traffic.motion.states.get(sp.id) (may be undefined), `racks` =
 // RC.racksForGrid(traffic). Heading follows the sim convention (atan2(z, x)); three.js rotation.y = -heading.
 function renderedPose(sp, mState, alpha, racks) {
+  // Walking, for the legs. The pose is blended in every phase: a picker also moves in the tick it arrives in, turns
+  // where it stands, and makes room for others while it waits; without that it hops at the end of every walk.
   const moving = !sp.isBlocked &&
     (sp.phase === "travel" || sp.phase === "queue_unload" || sp.phase === "to_staging") &&
     sp.prevX !== undefined;
-  const body = moving ? interpolateBody(sp.prevX, sp.prevZ, sp.x, sp.z, alpha, racks) : { x: sp.x, z: sp.z };
+  const blend = sp.prevX !== undefined;
+  const body = blend ? interpolateBody(sp.prevX, sp.prevZ, sp.x, sp.z, alpha, racks) : { x: sp.x, z: sp.z };
   const x = body.x;
   const z = body.z;
-  const heading = moving ? sp.prevHeading + wrap(sp.heading - sp.prevHeading) * alpha : sp.heading;
+  const heading = blend ? sp.prevHeading + wrap(sp.heading - sp.prevHeading) * alpha : sp.heading;
   const cur = mState && mState.trolley ? mState.trolley : null;
-  const prev = mState && mState.prevTrolley ? mState.prevTrolley : null;
+  // Where the trolley was a tick ago; one that did not move in this tick has an older pose there.
+  const prev = mState && mState.trolleyFresh && mState.prevTrolley ? mState.prevTrolley : null;
   let trolley = null;
   if (cur) {
-    const t = moving && prev ? interpolateTrolley(prev, cur, alpha, racks) : { x: cur.x, z: cur.z, h: cur.heading, alphaUsed: 1, backedOff: false };
+    const t = blend && prev ? interpolateTrolley(prev, cur, alpha, racks) : { x: cur.x, z: cur.z, h: cur.heading, alphaUsed: 1, backedOff: false };
     trolley = { x: t.x, z: t.z, h: t.h, parked: cur.parked, backedOff: t.backedOff, alphaUsed: t.alphaUsed,
       mode: mState.tmode === "pull" ? "pull" : "push" };
   }

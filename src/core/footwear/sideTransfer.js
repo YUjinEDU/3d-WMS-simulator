@@ -37,24 +37,27 @@ export function liftText(fl) {
 
 export function syncLift({asset,load,side},fl,sim,simDt,realDt) {
   const r=fl.rackVisit, two=fl.service==="replenish" && sim.config.liftRule==="two-stop";
+  // Under the default lift rule the truck stands along the aisle as well: the goods go over to the rack at its side.
+  const hand=!two && fl.phase==="lift" && (fl.tasks[0]?.target.loc || fl.pallet?.targetLoc) || null;
   const drive=["to_pickup","to_drop","to_home","to_charger"].includes(fl.phase) && !fl.isBlocked;
   asset.setDriving(drive ? 2.2 : 0);
-  asset.setBeacon(true);
+  asset.setBeacon(fl.active || fl.phase==="to_home");
   asset.update(simDt,realDt);
   let height=fl.liftY;
-  side.slides.visible=two;
-  if (two) {
-    let reach=0;
+  side.slides.visible=two || !!hand;
+  if (two || hand) {
+    const t=hand ? Math.min(1,fl.elapsed/fl.duration) : 0; // up until .45, over to the shelf, down from .55
+    let reach=hand ? Math.max(0,Math.min(1,(.13-Math.abs(t-.5))/.08)) : 0;
     if (r) {
       const dt=fl.isBlocked?0:Math.max(0,FIXED_DT-(sim._accum||0));
       ({height,reach}=visitPose(r,Math.max(0,fl.elapsed-dt)));
     }
-    const loc=r && (r.pickup?fl.tasks[0].source:fl.tasks[0].target).loc;
+    const loc=hand || r && (r.pickup?fl.tasks[0].source:fl.tasks[0].target).loc;
     const carrier=asset.loadAnchor.position.z;
     const end=loc ? new Vector3(loc.sx-fl.x,0,loc.sz-fl.z).applyQuaternion(asset.group.quaternion.clone().invert()) : null;
     const dx=end?reach*end.x:0, dz=end?reach*(end.z-carrier):0;
     side.tray.position.set(dx,.32,carrier+dz);
-    side.carton.visible=!!fl.rackCargo;
+    side.carton.visible=hand ? t<.5 : !!fl.rackCargo;
     side.rails.forEach((rail,i)=>{
       rail.position.x=dx/2;
       rail.position.z=carrier+dz/2+(i===0?-.16:.16);
@@ -69,7 +72,7 @@ export function syncLift({asset,load,side},fl,sim,simDt,realDt) {
     }
   }
   asset.setLift(Math.max(0,height-.25));
-  load.visible=!two && !!fl.carrying;
+  load.visible=!two && !!fl.carrying && (!hand || fl.elapsed<fl.duration/2);
   if (load.visible && fl.service==="replenish") load.userData.setCases(fl.tasks.length);
   else if (load.visible) load.userData.setCases(4);
 }

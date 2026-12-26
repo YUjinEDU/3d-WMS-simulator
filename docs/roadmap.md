@@ -18,13 +18,13 @@ Steps are written as invariants, not features: a step is done when its exit test
 | Unit conservation, dock to dock | done | `unitLedger`, closure 0 on every tick of 32 runs + stress group |
 | Pack / ship lifecycle | done (step 2) | every picked pair is packed and shipped or sits in a named buffer; no stranded pairs |
 | Picking times | medium | calibrated to literature and public data, not to this site |
-| Movement and congestion | medium to high | full liveness sweep (411 default runs plus the 117 development units of the study): 522 of 528 on 2026-12-25, six runs with a picker stall or a back-off streak that recovered, no permanent gridlock (`sim/movement-behaviour.md`, Full sweep 2026-12-25); picker and trolley are two bodies (the picker turns, the trolley is pulled out); pickers yield to forklifts, forklift cycles are broken by a retreat (counted per run). Open: pose jumps outside aisles (2.5b-5), trolley overlaps in corridors and packing not gated, passing inside an aisle only with the opt-in move rule (2.5c), 8-picker throughput calibration |
+| Movement and congestion | medium to high | full liveness sweep (560 runs, 117 of them the development units of the study): 559 of 560 without any fault, one with waits of up to 18 s that end by themselves, on 2026-12-26, with people, trolleys, trucks, racks, jumps and steps to and fro all checked in every tick (`sim/movement-behaviour.md`, first section). Picker and trolley move as one rig; the pick list is fixed, the way is not. Open: passing inside an aisle only with the opt-in move rule (2.5c), 8-picker throughput calibration |
 | Stock and replenishment | medium | quantities are synthetic; about 15% of lines short because the slotting table does not match demand |
 | Inbound | low to medium | runs concurrently with picking (no dispatch pause); truck still appears with zero lead time, manifest derived from empty cell space |
 | Time and demand | low | real wave timestamps ignored; no shifts; carrier timetable is an internal fixed interval |
 | Physical hand-offs by people and equipment | low | packers, receiver, shipper are timers; forklifts fixed at 2 and absent from unloading and loading |
 | Experiment hygiene | medium to high | named rng streams per subsystem and entity, event-keyed draws, stock seed separate from run seed; constants not yet moved to `parameters.js` |
-| Decision points and study harness | medium to high | dispatch seam, shared cost engine, rule and projection predictors, validated fork oracle, balanced tape blocks, provenance manifests, frozen analysis plan (`docs/study1/experiment-design.md` 10a); environment check on the final simulator: 234 verified records, no failed run (`research/study1/env_check_summary.json`). Not built: learned arm M3. The answers to the Codex pilot review have not been re-reviewed |
+| Decision points and study harness | medium to high | dispatch seam, shared cost engine, rule and projection predictors, validated fork oracle, balanced tape blocks, provenance manifests, frozen analysis plan (`docs/study1/experiment-design.md` 10a); environment check of 2026-12-15: 234 verified records, no failed run (`research/study1/env_check_summary.json`); the movement changes of 2026-12-26 make it stale, so it has to be run again before the experiment. Not built: learned arm M3. The answers to the Codex pilot review have not been re-reviewed |
 
 ## Steps
 
@@ -32,7 +32,7 @@ Steps are written as invariants, not features: a step is done when its exit test
 |---|---|---|---|
 | 1 | Unit conservation ledger | `initial + received == stages` every tick | done, on main |
 | 2 | Handling units with identity; order lifecycle follows the units | no pair waits for a PACKED or SHIPPED order; an order ships only when its last carton has left | done, on main |
-| 2.5 | Movement liveness and physical integrity | see below | 2.5a and 2.5b-1 done; 2.5b-2 to 2.5b-5, 2.5c and 2.5d open (deferred until after study 1) |
+| 2.5 | Movement liveness and physical integrity | see below | 2.5a, 2.5b and 2.5d (assertions) done 2026-12-26; 2.5c only as the opt-in rule |
 | 3 | Exogenous clocks: wave release at dataset timestamps, inbound schedule with lead time, carrier timetable, shifts | one dataset day replays at its real times; inbound and picking run concurrently by a stated policy | |
 | 4 | Physical hand-offs: packers, receiver and loader as agents; forklifts unload and load; buffers have capacity and can block | every hand-off has a resource and a capacity | |
 | 5 | Experiment hygiene: one rng stream per subsystem, initial stock seed separate from run seed, constants moved to `parameters.js`, one implementation of WMS rules | changing one factor leaves every unrelated draw identical | rng stages 1 and 2 done; constants and single WMS rule implementation open |
@@ -68,12 +68,12 @@ on its own:
 | 2.5a | Liveness: forklift arbitration and wait registration, pickup-aisle lock, aisle-end stalls, off-shift pickers, wait decomposition | done, on main (one stand-off family left, listed above) |
 | render | Rendered frames never cut racks; stale bundle guard; rack-overlap gate in `verify.sh` | done, on main |
 | 2.5b-1 | In-aisle reversal: the picker turns, the trolley keeps its pose and is pulled out (push and pull modes) | done, on main |
-| 2.5b-2 | Parked trolley and the picker's standing position are kept apart | |
-| 2.5b-3 | Follower stop gap covers the trolley's reach | |
-| 2.5b-4 | Trolley against trolley and trolley against another person as hard constraints (corridors, packing area) | |
-| 2.5b-5 | Pose continuity: no heading or position jump beyond the motion limits in one tick | |
+| 2.5b-2 | Parked trolley and the picker's standing position are kept apart | done 2026-12-26: no trolley is parked while its picker works |
+| 2.5b-3 | Follower stop gap covers the trolley's reach | done 2026-12-26 (`keepOff`) |
+| 2.5b-4 | Trolley against trolley and trolley against another person as hard constraints (corridors, packing area) | done 2026-12-26, judges C, K, P |
+| 2.5b-5 | Pose continuity: no heading or position jump beyond the motion limits in one tick | done 2026-12-26, judge J |
 | 2.5c | Two pickers pass inside an aisle where the free width allows (the 2.95 m aisle; narrower aisles depend on trolley width, measured at 0.66 and 0.46 m); trolley dimensions become parameters | passing done 2026-12-25 as the opt-in setting `moveRule` (`docs/sim/autonomous-movement-ko.md`); only `L:9` is wide enough, throughput unchanged within seed noise. Open: trolley dimensions as parameters, `R:9` in front of packing (needs a site check) |
-| 2.5d | Each overlap class in `audit_trolley_collisions.js` becomes a hard assertion as its task lands; congestion loss re-measured against the literature range | |
+| 2.5d | Each overlap class in `audit_trolley_collisions.js` becomes a hard assertion as its task lands; congestion loss re-measured against the literature range | assertions done 2026-12-26; congestion loss not re-measured |
 
 ## Working rules for dispatched tasks
 

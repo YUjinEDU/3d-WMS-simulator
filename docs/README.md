@@ -35,7 +35,7 @@ Every document in `docs/` is indexed below by role and topic. Paths are relative
 | Document | Summary |
 |---|---|
 | [`sim/movement-behaviour.md`](sim/movement-behaviour.md) | 통로 출입 규칙, 지게차 양보, 사람·카트 분리 회전 및 물리 제약, 교착 해소 |
-| [`sim/autonomous-movement-ko.md`](sim/autonomous-movement-ko.md) | 선택형 자율 이동(`moveRule`): 2차선 교행(`L:9`), 추월, 곡선 코너링, 개인별 성향 |
+| [`sim/autonomous-movement-ko.md`](sim/autonomous-movement-ko.md) | 선택형 자율 이동(`moveRule`): 2차선 교행(`L:9`), 추월, 개인별 성향 |
 | [`picker-navigation-ko.md`](picker-navigation-ko.md) | 피커 이동 정체 사례 분석 및 자율 이동 설계 배경 |
 | [`sim/pda-scan-ko.md`](sim/pda-scan-ko.md) | 실물 PDA 바코드 판독(`scanRule: physical`): 판독 단계, 오스캔·재시도, 취소·지연 처리 |
 | [`sim/packing-flow.md`](sim/packing-flow.md) | 포장대 예약, 포장 작업자 단계별 작업(검수·포장·봉함·송장) 및 출고장 이송 |

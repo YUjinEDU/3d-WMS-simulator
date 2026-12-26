@@ -176,6 +176,57 @@ function polylineLength(pts) {
   return d;
 }
 
+// The way on when the next aisle is taken: that one later, after one to three of the others, and into every aisle and out
+// of it on whichever side is shorter then. visits = [{ side: "L" | "R", z, stops: [waypoint] }] in the order they were
+// planned, the taken one first; from: { x, z } in a corridor; free(visit): can be entered now. Returns
+// { waypoints, stops, length } from there back to the picker's own corridor point at I/O, or null when none is free or
+// the shortest is more than `extra` metres longer than going on as planned (`planned`).
+function rerouteVisits(visits, from, { lcX, ccX, rcX }, ioZ, planned, extra, free) {
+  const go = (a, b) => (Math.abs(a.x - b.x) < 0.01 ? Math.abs(a.z - b.z) : Math.abs(a.z - ioZ) + Math.abs(a.x - b.x) + Math.abs(b.z - ioZ));
+  const inside = (v, i, o) => {
+    const xs = v.stops.map((s) => s.x);
+    return i === o ? 2 * Math.max(...xs.map((x) => Math.abs(x - i))) : Math.abs(i - o);
+  };
+  let best = null;
+  for (let k = 1; k <= Math.min(3, visits.length - 1); k++) {
+    if (!free(visits[1])) break; // the order of the others stays: the first of them comes first
+    const order = [...visits.slice(1, k + 1), visits[0], ...visits.slice(k + 1)];
+    let row = [{ at: from, cost: 0, sides: [] }];
+    for (const v of order) {
+      const doors = [ccX, v.side === "L" ? lcX : rcX];
+      row = doors.map((o) => {
+        let least = null;
+        for (const prev of row) for (const i of doors) {
+          const cost = prev.cost + go(prev.at, { x: i, z: v.z }) + inside(v, i, o);
+          if (!least || cost < least.cost - 1e-9) least = { at: { x: o, z: v.z }, cost, sides: [...prev.sides, [i, o]] };
+        }
+        return least;
+      });
+    }
+    for (const end of row) {
+      const cost = end.cost + go(end.at, { x: ccX, z: ioZ });
+      if (cost <= planned + extra && (!best || cost < best.length - 1e-9)) best = { order, sides: end.sides, length: cost };
+    }
+  }
+  if (!best) return null;
+  const waypoints = [], stops = [];
+  let at = from;
+  const to = (x, z) => {
+    if (Math.abs(at.x - x) > 0.01) { appendPt(waypoints, { x: at.x, z: ioZ, stopIndex: -1 }); appendPt(waypoints, { x, z: ioZ, stopIndex: -1 }); }
+    appendPt(waypoints, { x, z, stopIndex: -1 });
+    at = { x, z };
+  };
+  best.order.forEach((v, n) => {
+    const [i, o] = best.sides[n], away = v.side === "L" ? (i === ccX ? -1 : 1) : (i === ccX ? 1 : -1);
+    to(i, v.z);
+    for (const s of [...v.stops].sort((a, b) => (a.x - b.x) * away)) { stops.push(s.stopIndex); waypoints.push({ ...s }); }
+    waypoints.push({ x: o, z: v.z, stopIndex: -1 });
+    at = { x: o, z: v.z };
+  });
+  to(ccX, ioZ);
+  return { waypoints, stops, length: best.length };
+}
+
 // Plan a deterministic, short, collision-free route along the LC/CC/RC support graph
 // starting at I/O (CC-08), visiting all stops in the batch, returning to I/O (and optional unloadPoint).
 function planWaveRoute(stops, supportPoints, T, io, unloadPoint = null) {
@@ -605,6 +656,8 @@ class OrderToteAllocator {
 }
 
 module.exports = {
+  rerouteVisits,
+  corridorCoords,
   TROLLEY_CAPACITY,
   TROLLEY_TOTES,
   TOTE_CAPACITY,

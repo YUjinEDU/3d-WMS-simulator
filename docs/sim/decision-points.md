@@ -2,6 +2,10 @@
 
 > Status (2026-12-15): the dispatch seam (D1 to D10 route choice at dispatch) is built and merged (`docs/reports/dispatch-hook-report.md`, `docs/reports/predictors-m1-m2.md`); inbound no longer pauses dispatch (D3). The other decision points are still open (roadmap step 7). "No code was changed" refers to this study only.
 
+> Changed since (2026-12-26, `docs/sim/movement-behaviour.md`, first section): P1 takes any of the next aisles first when
+> the tour grows by at most 25 m, up to three times a trip, and has its own switch (`freezePlan`); P5 waits beside the
+> mouth, there is no refuge pocket; P6 is gone, no trolley is parked while its picker works.
+
 Groundwork for roadmap step 7 and the working research topic (congestion-aware trip planning at dispatch,
 `docs/roadmap.md`, "Research directions"). Read-only study: no code was changed.
 

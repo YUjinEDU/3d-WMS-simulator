@@ -444,20 +444,10 @@ export default class Picking {
         u.routeVisual.setRoute(sp.waypoints, sp.step);
       }
 
-      if (!sp.active) {
-        u.rig.position.set(sp.x, 0, sp.z);
-        u.rig.rotation.y = sp.heading;
-        u.rig.visible = sp.phase !== "off_shift" && i < activeMax;
-        u.parcel.visible = false;
-        u.human.group.position.set(0, 0, 0);
-        u.trolley.group.position.set(1.02, 0, 0);
-        u.human.updatePose({ mode: "idle" });
-        continue;
-      }
-
       // Render-only interpolation between the last two fixed ticks (renderPose.js, shared with the audit).
       // The trolley is drawn strictly from the simulation-owned physical pose; an in-between pose that would
-      // cut a rack corner is never drawn (it backs off to the latest clear one), see renderPose.js.
+      // cut a rack corner is never drawn (it backs off to the latest clear one), see renderPose.js. A picker at rest
+      // is drawn the same way: its trolley is where it left it, also behind it.
       const mState = simCore.traffic && simCore.traffic.motion && simCore.traffic.motion.states
         ? simCore.traffic.motion.states.get(sp.id)
         : null;
@@ -470,24 +460,26 @@ export default class Picking {
         ? sp.prevStride + (sp.stride - sp.prevStride) * alpha
         : sp.stride;
 
-      u.rig.visible = true;
+      u.rig.visible = sp.active || (sp.phase !== "off_shift" && i < activeMax);
       u.rig.position.set(rx, 0, rz);
       u.rig.rotation.y = rHeading;
 
-      // Falls back to the parked pose or the nominal push offset before the first step.
+      // Before the first step: the nominal push offset.
       const simTrolley = pose.trolley;
-      const park = sp.phase === "to_staging" ? null : sp.park;
       if (simTrolley) {
         u.rig.updateMatrixWorld(true);
         u.trolley.group.position.copy(u.rig.worldToLocal(tmpVec.set(simTrolley.x, 0, simTrolley.z)));
         u.trolley.group.rotation.y = -simTrolley.h - rHeading;
-      } else if (park) {
-        u.rig.updateMatrixWorld(true);
-        u.trolley.group.position.copy(u.rig.worldToLocal(tmpVec.set(park.x, 0, park.z)));
-        u.trolley.group.rotation.y = -park.heading - rHeading;
       } else {
         u.trolley.group.position.set(1.02, 0, 0);
         u.trolley.group.rotation.y = 0;
+      }
+
+      if (!sp.active) {
+        u.parcel.visible = false;
+        u.human.group.position.set(0, 0, 0);
+        u.human.updatePose({ mode: "idle" });
+        continue;
       }
 
       if (sp.phase === "travel" || sp.phase === "queue_unload" || sp.phase === "to_staging") {
@@ -505,7 +497,7 @@ export default class Picking {
           if (sp.phase !== "to_staging") u.routeVisual.addTrailPoint(sp.x, sp.z, sp.step);
         }
         // Couple hands onto the trolley push-bar naturally — NEVER bend arms behind the back!
-        const holdingCart = !park && !(simTrolley && simTrolley.parked);
+        const holdingCart = !(simTrolley && simTrolley.parked);
         let wantBodyYaw = 0;
         if (holdingCart) {
           const pulling = Boolean(simTrolley && simTrolley.mode === "pull");

@@ -1,5 +1,98 @@
 # Movement behaviour
 
+## Walking with a trolley: the rules in force (2026-12-26)
+
+This section describes the engine as it is. The sections after it are the record of earlier steps: their measurements
+stand, but the refuge pocket, the parked trolley, the hinge and the squeeze they describe are gone.
+
+**One rig.** The trolley (1.20 × 0.66 m) is what is steered (`movement/cart.js`): in a tick it rolls along its heading,
+turns about its own centre (at most 1.25 rad/s) and is nudged sideways (at most 0.3 m/s). The picker is always at the
+bar, 1.02 m from its centre, pushing or pulling. Nothing sets a position: a jump is not possible by construction, and
+`lib/scene.js` and the watch check it from positions.
+
+**What is solid.** Racks, the packing tables and the walls (`rackClearance.solidsForGrid`). A step into them is not
+taken. Other people, their trolleys and trucks are kept clear of by the bodies themselves (`routeStep.keepOff`): a step
+that would touch somebody is not taken either, whoever has the right of way.
+
+**The way is not fixed.** What stays fixed is the pick list. On the way:
+
+| Situation | What a picker does | Where |
+|---|---|---|
+| The next aisle is locked, or somebody in it still picks for more than 15 s | Takes one of the next aisles first when the whole tour grows by at most 25 m; at most 3 times a trip | `picking.resequenceNextAisle`, `routing.rerouteVisits` |
+| Somebody is in the way and has the right of way | Makes room: on, back or to one side, to the nearest place that is clear of the other's next steps; whoever stands there makes room in turn | `makeRoom`, `aside.js` |
+| Somebody rests or works in the way | Works out its own way round: a search over steps, turns and sidesteps of the rig | `wayOut` |
+| A truck comes | Goes out of its lane and waits; walks on when the truck itself has stood for 45 s | `makeRoom`, `trucksNear` |
+| In front of the last row (`R:9`, one rack side) | Works at the rack; passes others in the lane further out | `outerLane` |
+| Its place near the end of the last row is taken | Waits outside, and lets who has a free place go first | `TrafficGrid.placeTaken` |
+| Two aisle mouths at once | Who comes out goes first; who waits stands beside the mouth | `giveWay`, `mayNotEnter` |
+| It was sent in among the packing tables, to the wrong side of them, or past the bays | Goes back by the way with room for a trolley: round the end of the row of tables, along behind them until it is past, by the lane between the bays | `fromTables`, `roundTables`, `southOfTables`, `stepOn` |
+| A truck stands on the lane by the tables or in a corridor and waits for its aisle | Walks past it on the free side | `truckOnLane`, `truckInLane` |
+| Somebody ahead in a narrow aisle walks on | Follows at their pace. The 1.5 m aisle cells hold it back only from somebody who stands | `following.js`, `tryStepPicker` |
+
+**One decision, kept.** Nearly every movement nobody would make had one cause: a choice taken afresh in every tick, at a
+threshold that the step itself crosses, so that a step on and a step back took turns. Each such choice is now kept until
+it is carried out or has become pointless:
+
+- the line it walks on (`onCourse`), which leg comes first (`legOf`), the side it waits on beside a mouth and the way it
+  has begun to turn (`giveWay`), the side it passes on (`beside`);
+- aside for a truck: until the truck is well away, by the same geometry that sent it aside (its turning circle included);
+- making room to turn at a rack end: until there is room;
+- a way round of its own that led back to the same place: not again at once, each time it stands longer (`inVain`), and
+  the very same way round not at all for half a minute (`tried.to`);
+- how far over it walks beside its line: where there is no room to go further over it stays as far over as it is;
+- its place in a queue: kept while it is held up for up to 15 s, and in the last row while it walks round somebody there;
+- a truck: it keeps the aisles it has asked for shut until it has them (`fl.asked`), and does not open and shut one.
+
+**Nobody waits for who waits for them.** Each rule for making way is sensible alone; two of them can close a ring. Seven
+rings that stopped whole runs, and what opens each of them now:
+
+| Ring | What opens it |
+|---|---|
+| Somebody stands aside in an aisle for a truck; the truck waits for them to come out of it | After 8 s they go on out (`makeRoom`, `forMe`) |
+| A truck waits right in front of the mouth of an aisle for somebody who cannot get out past it | The truck backs up 4 m, or drives off when there is no room behind it (`forklifts.js`, `SHUT_WAIT`) |
+| Somebody has to get out of a truck's way, but behind them stands somebody in the two-lane aisle, where nobody else makes room | That one steps back for it (`askedForTruck`) |
+| Two at an aisle mouth both have to get out of a truck's turn, and each looks for a place the other would have to leave first | Who asks for the room counts as standing still (`makeRoom`, `fixed`) |
+| A truck backs up 2 m for somebody at an aisle mouth, who needs more room than that, and comes back | Each time again before the same people it backs up 2 m further, or drives off (`fl.gave`) |
+| Somebody made room in the mouth of an aisle and wants across the corridor; the first in the queue for that aisle waits for the mouth to be free | Out of a mouth is always allowed, across the corridor as well (`TrafficGrid.tryStepPicker`, `leaves`) |
+| Two hold each other up in front of the last row, or face to face out of two aisles | After 4 s and 15 s one of them goes back |
+
+Where there is no room for a whole step it takes half or a quarter of one, and does not stop and start again. It arrives at
+a pick only at the place itself (`walkTo`): a pick was started from up to 21 m away before.
+
+**Jams by the hundred.** A whole run meets such a knot once in some hundred hours. `scripts/fuzz_movement.js` puts three to
+seven pickers and a truck down at random round three neighbouring aisle mouths, each with somewhere to go, and everybody has
+to get there within 420 s. It found a defect the whole runs had shown only as a stall now and then: who went through an
+aisle from end to end walked 6.5 cm beside its middle, and coming back into the same aisle could not turn the trolley past
+the rack end.
+
+**Between two ticks.** The browser draws the way from one tick to the next. Body, turn and trolley are now blended in every
+phase, and a trolley only in a tick in which it moved (`renderPose.js`, `trolleyFresh`): before, everybody hopped at the end
+of each walk (640 times in 2 h) and a resting picker's trolley was drawn 2 m off. `test_drawn_frames.js` checks frames.
+
+Trucks cross the south floor by one lane north of the parked trolleys (`layout.truckLanes`), or by the strip south of the
+packing tables when another truck stands in it. The scene keeps those lanes clear, and shows no truck or loaded trolley
+the simulation does not have.
+
+**Checked in every run of the sweep** (`movementWatch.js`; each is a failure): C two pickers or trolleys overlap by more
+than 2 cm; K a body or trolley is more than 2 cm into a rack, table or wall; J a picker or trolley moves more than
+0.55 m, a truck more than 0.75 m, a trolley turns more than
+0.34 rad or a truck more than 0.25 rad in a tick of 0.25 s; X a picker is outside the
+building; D a trolley changes direction, rolling or turning, 12 times or more within 20 s; S somebody starts to pick or to
+unload more than 1.2 m from the place for it. P, a truck touching a person or a trolley, is new as well. Before, trolleys
+overlapping in the corridors were a known limit that no check counted. Scenes: `node scripts/test_walking.js`.
+
+**How often something is still wrong** (2026-12-26, 2,092 runs, 8,500 h, both flows and all three move rules).
+Nobody stood still for good, nobody and nothing overlapped, jumped or left the building in any of them. Four runs failed
+on something smaller, each of which ended by itself:
+
+- D, twice: with somebody at work on either side in front of the last row, a picker tries one way round and then the other,
+  for 15 s at most;
+- O, once: a picker who was let into the last row first makes room for somebody and is overtaken in the count of the queue;
+- W, once: two who stand face to face at a rack end wait 35 s, and the watch finds no reason written down for one of them.
+
+They are left as they are. Any change of a rule changes every trajectory after it, so a repair is only worth it for what
+stops or breaks a run.
+
 ## Evidence and calibration
 
 A means primary research, official guidance or a measured dimension. B means indirect evidence or a value transferred from another setting. C means a simulation choice awaiting site observation. The numerical rules below describe this model. They cannot establish a safe operating distance for a real truck.
@@ -15,7 +108,7 @@ A means primary research, official guidance or a measured dimension. B means ind
 | Render interpolation | C. Fixed 0.25 s sim step rendered at frame rate. | `Picking.syncFromSim` interpolates walking poses (`travel`, `queue_unload`, `to_staging`) by `alpha = sim._accum / FIXED_DT` between `prevX/Z/Heading` and current tick pose without altering simulation state. |
 | Park for nearby picks | A. CAD aisle clearance 1.47 m and [vehicle geometry](../../src/core/footwear/assets/vehicles.js) 1.00 × 3.05 m. C. [DC research §4.4](dc-process-research.md) discusses cart parking and blocking. | C. A 0.66 × 1.20 m cart offset 0.36 m leaves about 0.77 m free. Park on short same-end spurs of 1–3 picks within 4 m. Keep the reservation through the return. A later opposing trolley waits outside. A blocked entry can add a 0.6–1.1 s acknowledgement. |
 | Separate pedestrians and vehicles | A. [OSHA 1910.178(n)(4)](https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.178) covers slowing and warning at restricted visibility. [HSE](https://www.hse.gov.uk/workplacetransport/separating.htm) recommends separating routes and designing crossing points. [KOSHA’s reversing truck case](https://oshri.kosha.or.kr/kosha/data/machine.do?articleNo=437789&attachNo=246025&mode=download) calls for segregated paths and controlled access. | C. Keep the exclusive working-aisle lock. At a junction count one horn on entry. Cap speed at 0.72 m/s near people, reserve 1.25 m beyond the fork tip and body radius, count moving incursions once per episode. A 0.55–0.75 s pause represents acknowledgement. No sensing of gaze. |
-| Queue at shared tables | C. No site-specific spacing survey was available. | Each of the 1-8 staffed packing tables has one assigned drop point at its CAD anchor. Waiting positions use 1.18 m pitch with lateral variation up to 0.10 m. Workers steer tangentially around projected positions up to 2.2 s ahead, sharing the correction as adjacent approaches converge. Approach the new slot when promoted. I/O retains staggered staging and docks retain truck-length spacing. |
+| Queue at shared tables | C. No site-specific spacing survey was available. | Each of the 1-8 staffed packing tables has one assigned drop point at its CAD anchor. Waiting places (`TrafficGrid.waitSpot`) are 0.8 m apart on free floor, trolley clear of the corridor. Workers steer tangentially around projected positions up to 2.2 s ahead, sharing the correction as adjacent approaches converge. Approach the new slot when promoted. I/O retains staggered staging and docks retain truck-length spacing. |
 
 ## Scope and reproduction
 

@@ -21,14 +21,25 @@ liveness sweep, then `test:field`) and `npm run test:field` (`test_rack_lift.js`
 `test:gates`; before, it ran only `test_rack_lift.js` of these, so `bfb32d5` reached `main` with the first two failing.
 
 **A surviving mutant fails the runner** (2026-12-25). Until then the runner printed `SURVIVED` and still exited 0, so the
-slow gate would have passed. Exit 1 now, except with `--kill-with`, where survivors are the answer asked for. The
-`NOSE = 0` mutant of `test_autonomous_movement` is killed by an overlap at two opposite aisle mouths, not by a trolley
-against the legs it was written for: from `bfb32d5` on (on `868efba` a constructed scene killed it) a second check in `routeStep.finalizeStep` keeps that gap too. The kill comes in the last
-second of a one-hour run (3599.25 s), so any change of the trajectories can turn it into a survivor. Open: a scene that
-tests the gap itself.
+slow gate would have passed. Exit 1 now, except with `--kill-with`, where survivors are the answer asked for.
 
-**The slow gate fails on the current default engine.** Its 528-run sweep has 6 failing runs, all of which recover
-(`docs/sim/movement-behaviour.md`, Full sweep 2026-12-25). They are open; the fast gate does not contain those seeds.
+**Rules no test can miss** (2026-12-26). A run whose trajectories shift can leave a mutant alive that was killed before, so
+its scene is then searched for again (random scenes, 160 runs of the sweep on the mutated engine) and pinned. Three
+mutants were dropped because that search found nothing the real engine does not do as well: `NOSE = 0` (a second check in
+`routeStep.finalizeStep` keeps the same gap), turning by a little at a rack end while making room (`making ||`), and who is
+asked to make room for a truck by somebody else (`askedForTruck`). These rules stay in the code without a test of their own.
+
+**One in a hundred** (2026-12-26). In the liveness sweep a run fails for a gridlock, overlap, jump or any other code at once.
+Only a short self-ending wait without a reason (W, up to 60 s), an overtake at an aisle (O) and stepping to and fro (D)
+may occur, in at most 1 % of the runs of a sweep: none in a sweep of fewer than 100. They are printed every time.
+
+**What the sweep looks at** (2026-12-26). `movementWatch.js` also fails a run for two pickers or trolleys in each other (C), in
+a rack, table or wall (K), jumps (J), people outside the building (X), a truck touching somebody (P), stepping to and fro
+(D) and work begun away from its place (S). `test_movement_watch.js` puts each of these in by hand and expects it to be
+seen. The six runs that failed on 2026-12-25 pass (559 of the 560 runs of the full sweep without any fault; RANDOM 8P seed 3 with 2 stations waits up to 18 s with no reason written down and goes on).
+
+**A second key hides the first.** The runner's `suites` had `test_walking` twice; the nine mutants under the first key
+never ran, and nothing said so. They are one list now.
 
 Process cap: single-process checks run `VERIFY_JOBS` at a time; checks that fork workers (dispatch policy, collision
 gate, liveness sweep, mutation runner) run afterwards one at a time with `VERIFY_JOBS` workers, so no more than
@@ -75,7 +86,7 @@ itself is about 18% cheaper after the object-shape work (`docs/architecture.md`,
 
 | Test | Before CPU / wall s | After CPU / wall s | Own mutants (unique) | Defect classes it guards | Decision |
 |---|---|---|---|---|---|
-| `test_golden.js` (11 runs) | 65 / 10 | 57 / 9 | not in runner | Any behaviour change: KPIs, draw counts, canonical state digest; stress run (staffing, profile switch, forced forklift back-offs, retreat), study seeds 11035 (forklift retreat), 1018 (picker yields) | Keep; runs before verify |
+| `test_golden.js` (11 runs) | 65 / 10 | 57 / 9; 105 / 20 since 2026-12-26 (the rebuilt walking costs twice the time) | not in runner | Any behaviour change: KPIs, draw counts, canonical state digest; stress run (staffing, profile switch, forced forklift back-offs, retreat), study seeds 11035 (forklift retreat), 1018 (picker yields) | Keep; runs before verify |
 | webpack build | 29 / 7 | 28 / 7 | – | Browser bundle builds | Keep |
 | `check_doc_links.js` | 0.1 / 0.1 | 0.1 / 0.1 | – | Broken doc links and paths | Keep |
 | `validate_dataset.js` | 2.8 / 2.7 | 2.8 / 2.6 | – | Dataset invariants (`sim/dataset-findings.md`) | Keep |
@@ -90,21 +101,26 @@ itself is about 18% cheaper after the object-shape work (`docs/architecture.md`,
 | `test_dispatch_policy.js` | 28 / 8.2 | 24 / 6.5 | 2 (unique) | Frozen plans re-sequenced; a policy handed a live route (`reports/dispatch-hook-report.md`) | Keep; runs after the pool (forks 4 headless runs) |
 | `test_observation_leak.js` | 92 / 78 | 44 / 36 (`--quick`) [full 67 / 55] | 2 (unique; both killed by the early sections) | Forbidden fields in observations; shuffled reading true plans; runner-path leaks and positive controls for scans, trip ends, an injected leak (`study1/harness-2a.md`, `study1/harness-2b.md`) | `--quick`: 3 trials and at most 3 sampled dispatches per arm instead of 6 and 6; every positive control and the injected leak still fire. Full in slow gate. Clones in its section 5 share one input set per dispatch |
 | `test_study_cases.js` | 0.4 / 0.3 | 0.4 / 0.3 | 1 (unique) | Random-tie issues a longer candidate | Keep |
-| `test_movement.js` | 17 / 13 | 14 / 11 | 30 (28 unique) | Rule F, forklift waits and reservations, refuge, retreat, kernel constants; fixtures for seeds 77, 50, 1018, 11035, CLASS-BASED 8P seed 1 (`sim/movement-behaviour.md`) | Keep |
+| `test_movement.js` | 17 / 13 | 14 / 11 | 29 | Rule F, forklift waits and reservations, refuge, retreat, kernel constants; fixtures for seeds 77, 50, 1018, 11035, CLASS-BASED 8P seed 1 (`sim/movement-behaviour.md`) | Keep |
 | audit `--selftest`, `--verify-passive` | 1.9 / 1.3 | 2.0 / 1.2 | – | The audit's own detectors; the audit does not change the sim | Keep |
 | Collision gate `--gate` (8 runs) | 103 / 26 (4 h) | 25 / 4.5 (0.5 h) [4 h: 91 / 24] | 4 (2 also killed by test_movement) | Trolley or body in a rack, sim pose and rendered frames; reversal coupling; the trolley bar off arm's length or turned past its limit (`sim/trolley-collision-audit.md`) | 0.5 h in fast gate (the runner's form); 4 h in slow gate, since overlaps are a whole-run property |
 | `test_congestion.js` | 35 / 29 | 28 / 22 | 11 (6 unique) | Calibrated congestion: inter-pick tails, lines/h band, blocked per 100 picks over fixed seeds (`sim/calibration.md`) | Keep as is: its thresholds are means over fixed seeds, and fewer seeds would change what they mean |
 | `test_inbound_concurrent.js` | 7.0 / 4.2 | 5.7 / 3.4 | 1 (unique) | Dispatch paused during inbound (`reports/inbound-concurrent-report.md`) | Keep |
-| `test_liveness.js` | not measured (workers were killed before reporting CPU) / 54 (61 runs) | 74 / 12 (`--quick`, 16 runs) [`--full` 528 runs: 1847 / 341, before 2245 / 419] | 2 (1 unique) | G1, G1b, G1f, W, L, V, O, B (`sim/movement-behaviour.md`). The reduced sweep caught 26 of 61 failing runs on an earlier `main` (`reports/rng-stage2-report.md`); single rare failures (1 in 411: CLASS-BASED 6P seed 29) need the full sweep | `--quick` in fast gate (the runner's form; a broad regression fails many seeds and shows there too); `--full` in slow gate |
+| `test_liveness.js` | not measured (workers were killed before reporting CPU) / 54 (61 runs) | 165 / 165 at one job (`--quick`, 21 runs) | 5 | G1, G1b, G1f, W, L, V, O, B (`sim/movement-behaviour.md`). The reduced sweep caught 26 of 61 failing runs on an earlier `main` (`reports/rng-stage2-report.md`); single rare failures (1 in 411: CLASS-BASED 6P seed 29) need the full sweep | `--quick` in fast gate (the runner's form; a broad regression fails many seeds and shows there too); `--full` in slow gate |
 | `test_calibration.js` | 3.0 / 1.8 | 2.8 / 1.5 | 7 (6 unique) | Calibration constants reverted | Keep |
 | `test_unit_conservation.js` | 119 / 108 | 8.7 / 5.8 (`--quick`, 3 runs) [full 91 / 82] | 7 (unique; no other test kills any) | Dock-to-dock closure, identities I1–I3, order lifecycle F1–F6. Full adds the 32-config matrix, 8 h growth (F4) and the stress group S1–S6 (cancels, Bay C overflow, picker count lowered mid-trip (the S3 freeze in `sim/movement-behaviour.md`), stations closed while busy, profile switch, reset, synthetic freeze) | `--quick` in fast gate (the runner's form, all 7 killed); full in slow gate |
 | `test_wms_adapter.js` | 7.1 / 10 | 7.1 / 9.7 | – | LocalWms / Sentry adapter contract | Keep |
 | `sim_headless.js` (smoke) | 3.9 / 2.3 | 3.2 / 1.8 | 2 (1 unique) | KPI fields; invariants every tick; validation quantiles | Keep |
-| `test_autonomous_movement.js` | – | 12 wall | 5 | The opt-in move rule: constructed passes and refusals, overlap measured from positions, five whole runs (two of them stood still for good before 2026-12-25), replay, clone (`sim/autonomous-movement-ko.md`) | In `npm run test:session` and the mutation runner |
-| `test_rack_lift.js` | – | not measured | 1 | The opt-in two-stop lift: stock through both lifts; no truck sent to a bay over the central corridor while the other works in the aisle beside it (RANDOM 8P seed 12) (`field-ko.md`) | In `npm run test:gates` and the mutation runner |
+| `test_autonomous_movement.js` | – | 12 wall | 2 | The opt-in move rule: constructed passes and refusals, overlap measured from positions, five whole runs (two of them stood still for good before 2026-12-25), replay, clone (`sim/autonomous-movement-ko.md`) | In `npm run test:session` and the mutation runner |
+| `test_walking.js` | – | 9 wall | 43 | Pickers with trolleys sorting things out among themselves, one constructed scene each, under both move rules: places taken, head to head, among the tables, beside who rests, around a waiting truck; in every tick nobody overlaps, jumps, spins or steps to and fro (`sim/movement-behaviour.md`) | In `verify.sh` and the mutation runner |
+| `fuzz_movement.js` | – | 11 wall (`--most 7 --n 50`) | 1 (unique) | Three to seven pickers and a truck put down at random round neighbouring aisle mouths; everybody gets there within 420 s, and in every tick nobody overlaps or jumps (`sim/movement-behaviour.md`). A failure is replayed with `--only <seed> --trace 1` | 50 seeds under both move rules in `verify.sh` and `test:gates`, 400 in `--full`; 15 in the mutation runner |
+| `test_drawn_frames.js` | – | 6 wall | 2 | What the browser draws between two ticks: no picker, trolley or turn hops from one frame to the next, a trolley at rest is drawn where the sim has it. The judge looks at ticks and cannot see this: 640 hops in 2 h, one at the end of every walk, and trolleys drawn 2 m off at rest | In `verify.sh` |
+| `test_movement_watch.js` | – | 1 wall | – | The judge itself: each defect put in by hand is seen, and nothing else | In `verify.sh` |
+| `test_packing_flow.js` | – | 22 wall | 12 | Flow `handled` on every tick: one picker per table, a packer packs only what it has fetched, walks round trucks and not through them, nobody jumps or spins, one at a container of a bay, no two in one place at a shelf, nothing put on a lot on the move; replay, copies. `--sweep=4001-4060`: 60 other days (`sim/packing-flow.md`) | In `npm run test:session` and the mutation runner |
+| `test_rack_lift.js` | – | not measured | 2 | The opt-in two-stop lift: stock through both lifts; no truck sent to a bay over the central corridor while the other works in the aisle beside it (RANDOM 8P seed 11) (`field-ko.md`) | In `npm run test:gates` and the mutation runner |
 | `test_pda_scan.js` | – | 13 / 13 | 5 | The opt-in scan rule: one box in one place every tick, no completion without its own accepted scan, faults, WMS outage and repeats, cancel, empty shelf (`sim/pda-scan-ko.md`) | In `npm run test:session` and the mutation runner |
 | `test_shipment_trace.js` | – | 19 / 4 | 7 | Handled flow, every tick: each pair arrives as it was put into the tote, is in one place, the picture shows the counts of the ledger, containers neither overlap nor jump; overflow, cancel, outage, closure, clone (`sim/shipment-trace-ko.md`). `--sweep=N`: N other days and staffings | In `npm run test:session` and the mutation runner; run the sweep after a change to packing, bays or packer paths |
-| Mutation runner | 236 s wall | 175 s wall (116 mutants) | 121 | – | Slow gate; suites in fast-gate form, one worker each |
+| Mutation runner | 236 s wall | 175 s wall (116 mutants) | 171 on 2026-12-26 (737 s wall); 174 with the line flow | – | Slow gate; suites in fast-gate form, one worker each |
 | e2e: movement screenshots and browser parity | – | 4 s wall | – | Browser motion matches the sim | Slow gate (`--e2e`) |
 | e2e: rendered trolley poses | – | 5 s wall | – | Rendered trolley vs emulation, no rack overlap (`sim/trolley-collision-audit.md`) | Slow gate |
 | e2e: fw2, zero console errors | – | 114 s wall | – | Browser scene loads and runs without errors | Slow gate |

@@ -210,9 +210,6 @@ class DisruptionMethods {
     }
     if (p.phase !== "travel" || p.stopCursor >= p.orderedStops.length) return;
     if (this.traffic.classify(p.x, p.z).kind !== "corridor") return;
-    // On foot from a trolley left at an aisle mouth: finish that walk first, unless the closure stops it there.
-    const motion = this.traffic.motion.state(p.id);
-    if (motion.park && p.blockedReason !== "aisle closed") return;
     const corridorX = this.nearestCorridorX(p.x), central = corridorX === this.traffic.ccX;
     const rest = p.orderedStops.slice(p.stopCursor);
     const go = leaving && central ? leaving : null;
@@ -227,7 +224,6 @@ class DisruptionMethods {
       this.splitBatch(ev, p.pendingItem, rest.filter((_, i) => why[i] === ev), ev.kind === "aisle");
       p.tracker.pendingTrips++;
     }
-    if (motion.park) motion.park = null; // the short walk it was about to make is off: it takes its trolley along
     const drop = p.waypoints[p.waypoints.length - 1], io = { x: this.io.x, z: this.io.z, stopIndex: -1 };
     const plan = kept.length ? planWaveRoute(kept, this.supportPoints, this.T, this.io, drop) :
       { orderedStops: [], waypoints: [io, { x: drop.x, z: this.io.z, stopIndex: -1 }, { x: drop.x, z: drop.z, stopIndex: -1 }] };
@@ -294,12 +290,12 @@ class DisruptionMethods {
   }
 
   // From an outer corridor to the central one through the open aisle row with the shortest way round.
-  crossToCentral(p, corridorX) {
+  crossToCentral(p, corridorX, not = null) {
     const T = this.traffic, mid = (corridorX + T.ccX) / 2;
     let best = null, cost = Infinity;
     for (const z of T.aisleZs) {
       const id = T.aisleIdAt(mid, z);
-      if (!id || (T.closed && T.closed.has(id))) continue;
+      if (!id || id === not || (T.closed && T.closed.has(id))) continue;
       const c = Math.abs(z - p.z) + Math.abs(z - this.io.z);
       if (c < cost) { best = z; cost = c; }
     }

@@ -8,9 +8,9 @@ const clamp = t => Math.min(1,Math.max(0,t));
 const smooth = t => { const s=clamp(t); return s*s*(3-2*s); };
 
 function startVisit(sim, fl, pickup, dt = 0.25) {
-  // A 3.05 m truck cannot point across a 1.47 m aisle. Side transfer,
-  // aligned with the aisle in whichever direction it approached.
-  const heading = Math.cos(fl.heading) < 0 ? Math.PI : 0;
+  // A 3.05 m truck cannot point across a 1.47 m aisle. Side transfer, aligned with the aisle in whichever direction it
+  // approached. At a bay that bridges the corridor it stands in the corridor as it came, facing the bay.
+  const heading = !sim.traffic.classify(fl.x,fl.z).aisleId ? fl.heading : Math.cos(fl.heading) < 0 ? Math.PI : 0;
   for (const aid of aislesAt(sim.traffic, fl.x, fl.z, -heading)) {
     if (fl.lockedAisles.has(aid)) continue;
     const res = sim.traffic.requestForkliftAisle(fl.id, aid, fl.x, fl.z, dt);

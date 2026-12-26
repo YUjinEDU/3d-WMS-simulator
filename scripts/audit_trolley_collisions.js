@@ -30,6 +30,24 @@ const RP = require("../src/core/footwear/renderPose");
 const { CORRIDOR_HALF_W } = require("../src/core/footwear/TrafficGrid");
 
 // ------------------------------------------------------------------------------------------------ args
+// Rack-safe X bounds for a corridor centreline cx (keeps body + N/S trolley clear of rack ends).
+function corridorSafeXBounds(grid, cx, racks) {
+  const halfW = grid.corridorUsableHalfW || 0.87;
+  let minX = cx - halfW;
+  let maxX = cx + halfW;
+  const pad = RC.TROLLEY_HALF_W + 0.05; // 0.38 m: clears both 0.28 m body and 0.33 m trolley half-width
+  for (let i = 0; i < racks.length; i++) {
+    const r = racks[i];
+    if (r.x1 <= cx && r.x1 > cx - 2.5) minX = Math.max(minX, r.x1 + pad);
+    if (r.x0 >= cx && r.x0 < cx + 2.5) maxX = Math.min(maxX, r.x0 - pad);
+  }
+  if (minX > maxX) {
+    const mid = (minX + maxX) / 2;
+    return { minX: mid, maxX: mid };
+  }
+  return { minX, maxX };
+}
+
 function arg(name, fallback) {
   const i = process.argv.indexOf("--" + name);
   return i >= 0 && process.argv[i + 1] !== undefined && !process.argv[i + 1].startsWith("--") ? process.argv[i + 1] : fallback;
@@ -40,9 +58,9 @@ const flag = (n) => process.argv.includes("--" + n);
 const BODY_R = RC.BODY_RADIUS; // 0.28
 const T_OFF = RC.TROLLEY_OFFSET; // 1.02
 const T_HL = RC.TROLLEY_HALF_L; // 0.60
-// The hinge of a held trolley (computeTrolleyPose): the bar is T_ARM from the picker and the trolley turns about it by
-// up to T_ARTIC. Written out here, not read from the engine, so that a change of the coupling fails the gate.
-const T_ARM = 0.46, T_ARTIC = 0.52;
+// The most a trolley turns in a tick (movement/cart.js TURN, 1.25 rad/s). Written out here, not read from the engine, so
+// that a change of the coupling fails the gate.
+const T_TURN = 1.25 * FIXED_DT;
 const T_HW = RC.TROLLEY_HALF_W; // 0.33
 // ORDER_PICKER (src/core/footwear/assets/vehicles.js:89-91): width 1.0, power-unit rear +1.30, fork tips -1.75 along local -Z.
 // Replay.syncForklifts: rotation.y = fl.heading - PI/2, so world forward = (cos(-fl.heading), sin(-fl.heading)).
@@ -226,15 +244,16 @@ function buildSim(cfg, data, extra) {
 // is the renderer's own function (src/core/footwear/renderPose.js). legacy=true reproduces the pre-fix
 // renderer (straight position lerp plus shortest-arc heading, no clearance check).
 function emulateRender(r, alpha, gridRacks, legacy = false, onBackoff = null) {
-  const bp = r.moving ? (legacy ? { x: r.prevX + (r.x - r.prevX) * alpha, z: r.prevZ + (r.z - r.prevZ) * alpha } : RP.interpolateBody(r.prevX, r.prevZ, r.x, r.z, alpha, gridRacks)) : { x: r.x, z: r.z };
+  const blend = legacy ? r.moving : r.prevX !== undefined; // the renderer before the fix blended only who walked
+  const bp = blend ? (legacy ? { x: r.prevX + (r.x - r.prevX) * alpha, z: r.prevZ + (r.z - r.prevZ) * alpha } : RP.interpolateBody(r.prevX, r.prevZ, r.x, r.z, alpha, gridRacks)) : { x: r.x, z: r.z };
   const rx = bp.x;
   const rz = bp.z;
-  const dh = r.moving ? wrap(r.heading - r.prevHeading) : 0;
-  const rHeading = r.moving ? r.prevHeading + dh * alpha : r.heading;
+  const dh = blend ? wrap(r.heading - r.prevHeading) : 0;
+  const rHeading = blend ? r.prevHeading + dh * alpha : r.heading;
   const bodyH = -rHeading;
   let tx, tz, th, parked = r.tr.parked;
   if (r.src.startsWith("sim")) {
-    const interp = r.moving && r.prevTr && r.prevTr.parked === r.tr.parked;
+    const interp = blend && r.prevTr && r.prevTr.parked === r.tr.parked;
     tx = interp ? r.prevTr.x + (r.tr.x - r.prevTr.x) * alpha : r.tr.x;
     tz = interp ? r.prevTr.z + (r.tr.z - r.prevTr.z) * alpha : r.tr.z;
     th = interp ? r.prevTr.h + wrap(r.tr.h - r.prevTr.h) * alpha : r.tr.h;
@@ -325,14 +344,13 @@ function auditRun(cfg, data) {
 
   // E: coupling-mode checks (routeStep tmode / rev). A reversal is tracked from the tick the motion state shows
   // state.rev until the tick it is gone; the trolley pose of the tick before it started is the reference.
-  const coup = { reversals: 0, offAxisStarts: 0, unfinished: 0, maxDispCm: 0, maxDhDeg: 0, notToggled: 0, heldTicks: 0, offOver1cm: 0, maxOffCm: 0, overArtic: 0, maxArtic: 0,
+  const coup = { reversals: 0, unfinished: 0, maxDispCm: 0, maxDhDeg: 0, notToggled: 0, heldTicks: 0, offOver1cm: 0, maxOffCm: 0, overTurn: 0, maxTurn: 0,
     pullTicks: 0, pushTicks: 0, pullMovingTicks: 0, movingTicks: 0, revSec: 0, examples: [] };
   const coupTk = Array.from({ length: nP }, () => ({ last: null, ref: null, mode0: null, t0: 0 }));
   const prevTrObj = new Array(nP).fill(null);
   const rev = Array.from({ length: nP }, () => ({ lastRec: null, lastH: 0, turning: false, calm: 0, accum: 0, recs: [], dhs: [], turnEnd: 0 }));
   const waitEp = new Array(nP).fill(null);
   let motionChecked = false;
-  let parkSeen = false;
 
   for (let tick = 1; tick <= steps; tick++) {
     lastWalk.clear(); lastGrid.clear(); curTick = tick;
@@ -347,7 +365,6 @@ function auditRun(cfg, data) {
       if (!sp.active || sp.phase === "off_shift") { prevTrObj[i] = null; resetTrackers(i); continue; }
       const st = motion.states.get(sp.id) || null;
       if (st && st.trolley && !motionChecked) { checkMotionState(st); motionChecked = true; }
-      if ("park" in sp) parkSeen = true;
       const moving = !sp.isBlocked && MOVING_PHASES.has(sp.phase) && sp.prevX !== undefined;
       const bodyH = -sp.heading;
       let tr, src;
@@ -356,12 +373,10 @@ function auditRun(cfg, data) {
         src = prevTrObj[i] === st.trolley ? "sim-stale" : "sim-fresh";
         prevTrObj[i] = st.trolley;
       } else {
-        const park = sp.phase === "to_staging" ? null : sp.park;
-        if (park) { tr = { x: park.x, z: park.z, h: park.heading, parked: true }; src = "fallback-park"; }
-        else { tr = { x: sp.x + T_OFF * Math.cos(bodyH), z: sp.z + T_OFF * Math.sin(bodyH), h: bodyH, parked: false }; src = "fallback-nominal"; }
+        tr = { x: sp.x + T_OFF * Math.cos(bodyH), z: sp.z + T_OFF * Math.sin(bodyH), h: bodyH, parked: false }; src = "fallback-nominal";
         prevTrObj[i] = null;
       }
-      const pt = st && st.prevTrolley ? { x: st.prevTrolley.x, z: st.prevTrolley.z, h: st.prevTrolley.heading, parked: !!st.prevTrolley.parked } : null;
+      const pt = st && st.trolleyFresh && st.prevTrolley ? { x: st.prevTrolley.x, z: st.prevTrolley.z, h: st.prevTrolley.heading, parked: !!st.prevTrolley.parked } : null;
       const rec = {
         i, id: sp.id, phase: sp.phase, x: sp.x, z: sp.z, prevX: sp.prevX, prevZ: sp.prevZ, heading: sp.heading, prevHeading: sp.prevHeading,
         bodyH, moving, isBlocked: sp.isBlocked, reason: sp.blockedReason || "", tr, src, prevTr: pt, st,
@@ -418,39 +433,23 @@ function auditRun(cfg, data) {
       }
     }
 
-    // ---- E: coupling mode: reversals leave the trolley pose unchanged; held trolley on its hinge
+    // ---- E: the rig: the picker at the bar, a bounded turn per tick, the trolley still while the picker turns round
     for (const r of recs) {
       const ck = coupTk[r.i];
       const st = r.st;
       const mode = st && st.tmode === "pull" ? "pull" : "push";
       if (!r.tr.parked && r.src !== "fallback-nominal") {
         coup.heldTicks++;
-        const bx = r.tr.x - (T_OFF - T_ARM) * Math.cos(r.tr.h) - r.x, bz = r.tr.z - (T_OFF - T_ARM) * Math.sin(r.tr.h) - r.z;
-        const off = Math.abs(Math.hypot(bx, bz) - T_ARM);
-        const artic = Math.abs(wrap(r.tr.h - Math.atan2(bz, bx)));
+        const off = Math.hypot(r.tr.x - T_OFF * Math.cos(r.tr.h) - r.x, r.tr.z - T_OFF * Math.sin(r.tr.h) - r.z);
+        const turned = ck.last ? Math.abs(wrap(r.tr.h - ck.last.tr.h)) : 0;
         if (off > 0.01) coup.offOver1cm++;
-        if (artic > T_ARTIC + 1e-6) coup.overArtic++;
+        if (turned > T_TURN + 1e-6) coup.overTurn++;
         coup.maxOffCm = Math.max(coup.maxOffCm, r3(off * 100));
-        coup.maxArtic = Math.max(coup.maxArtic, r3(artic));
+        coup.maxTurn = Math.max(coup.maxTurn, r3(turned));
         if (mode === "pull") coup.pullTicks++; else coup.pushTicks++;
         if (r.moving && r.speed > 0.05) { coup.movingTicks++; if (mode === "pull") coup.pullMovingTicks++; }
       }
       const inRev = Boolean(st && st.rev);
-      // The tick after a reversal is the first one whose trolley is recomputed in the new mode (the reversal ticks
-      // hold it): the bar must keep its heading and move rigidly with the body (no jump through or round it).
-      // A reversal begins only with the bar on the aisle axis (routeStep startReversal); one that did not is
-      // counted and gated.
-      if (ck.post && !inRev) {
-        if (!ck.post.onAxis) coup.offAxisStarts++;
-        if (!r.tr.parked) {
-          const d = Math.hypot(r.tr.x - ck.post.tr.x - (r.x - ck.post.x), r.tr.z - ck.post.tr.z - (r.z - ck.post.z)) * 100;
-          const h = Math.abs(wrap(r.tr.h - ck.post.tr.h)) * 180 / Math.PI;
-          coup.maxDispCm = Math.max(coup.maxDispCm, r3(d));
-          coup.maxDhDeg = Math.max(coup.maxDhDeg, r3(h));
-          if ((d >= 1 || h >= 1) && coup.examples.length < 10) coup.examples.push({ t: r.t, picker: r.id, after: true, dCm: r3(d), dhDeg: r3(h) });
-        }
-        ck.post = null;
-      }
       if (inRev && !ck.ref && ck.last) { ck.ref = ck.last.tr; ck.mode0 = ck.last.mode; ck.t0 = r.t; }
       if (ck.ref) {
         const d = Math.hypot(r.tr.x - ck.ref.x, r.tr.z - ck.ref.z) * 100;
@@ -462,7 +461,6 @@ function auditRun(cfg, data) {
           coup.reversals++;
           coup.revSec += r.t - ck.t0 + dt;
           if (mode === ck.mode0) coup.notToggled++;
-          ck.post = { tr: r.tr, x: r.x, z: r.z, onAxis: Math.abs(ck.ref.z - r.z) < 0.01 && Math.abs(Math.sin(ck.ref.h)) < 0.02 };
           ck.ref = null;
         }
       }
@@ -526,14 +524,13 @@ function auditRun(cfg, data) {
   flushAllTurns();
   flushAllWaits();
   const kpis = sim.getKpis();
-  need(parkSeen, "sim.pickers[i].park (set by stepPickers once a picker walks)");
 
   // ------------------------------------------------------------------ helpers (closures over run state)
   function inc(o, k, n = 1) { o[k] = (o[k] || 0) + n; }
   function shortMech(m) { return String(m).split(" (")[0].split(":")[0]; }
   function mechOf(sp) {
     const w = lastWalk.get(sp.id), g = lastGrid.get(sp.id);
-    if (w && w.yielding) return "give-way refuge (routeStep)";
+    if (w && w.yielding) return "making room or giving way (routeStep)";
     if (w && w.stoppedBehind && w.travel < 0.02) return "follower-stop (following.js)";
     if (g && g.allowed === false) {
       const r = g.reason || "";
@@ -725,8 +722,8 @@ function auditRun(cfg, data) {
   }
   function newWaitAcc() { return { all: newCore(), lane: newCore(), lock: newCore(), episodes: [] }; }
   // lane = follower is held back by the picker/trolley physically ahead of it (following.js, cell reservation, speed limit behind it);
-  // lock = follower waits for an aisle / forklift lock, a backoff, or sits in the give-way refuge pocket (going around the leader would not help).
-  function groupOf(mech) { return /refuge|aisle entry|forklift|backoff|acknowledg|blocked-other/.test(mech) ? "lock" : "lane"; }
+  // lock = follower waits for an aisle / forklift lock, a backoff, or makes room for somebody (going around the leader would not help).
+  function groupOf(mech) { return /making room|aisle entry|forklift|backoff|acknowledg|blocked-other/.test(mech) ? "lock" : "lane"; }
   function leaderStatus(L) {
     if (L.parkOn) return "parked trolley";
     if (L.phase === "transfer") return "picking at shelf";
@@ -815,7 +812,7 @@ function auditRun(cfg, data) {
     }
     if (cl.kind === "corridor" && !alongX) {
       const cX = [tg.lcX, tg.ccX, tg.rcX].reduce((a, b) => (Math.abs(a - L.x) < Math.abs(b - L.x) ? a : b));
-      const sb = RC.corridorSafeXBounds(tg, cX, gridRacks);
+      const sb = corridorSafeXBounds(tg, cX, gridRacks);
       const simLo = sb.minX - BODY_R, simHi = sb.maxX + BODY_R;
       let pLo = cX - H, pHi = cX + H; // fall back to classifier width when no rack bounds that side
       let haveLo = false, haveHi = false, bestLo = -Infinity, bestHi = Infinity;
@@ -921,7 +918,7 @@ function summariseWaits(w, time) {
   return {
     ...core(w.all, w.episodes),
     laneBlocked: core(w.lane, w.episodes.filter((e) => e.group === "lane")),
-    lockOrRefuge: core(w.lock, w.episodes.filter((e) => e.group === "lock")),
+    lock: core(w.lock, w.episodes.filter((e) => e.group === "lock")),
     episodeSample: w.episodes.slice(0, 60),
     episodesFull: w.episodes,
   };
@@ -956,7 +953,7 @@ function renderText(res) {
   L.push(table(["class", ...PHASES], CLASS_ORDER.map((k) => { const e = res.A.sim[k]; return [k, ...PHASES.map((x) => (e && e.byPhase[x] ? cell(e.byPhase[x]) : "0"))]; })));
   L.push("");
   L.push("A3. Sim-pose overlaps by pose source (sim-fresh = recomputed this tick, sim-stale = last walk pose reused, fallback-* = renderer's no-sim-pose branches)");
-  const SRCS = ["sim-fresh", "sim-stale", "fallback-park", "fallback-nominal"];
+  const SRCS = ["sim-fresh", "sim-stale", "fallback-nominal"];
   L.push(table(["class", ...SRCS], CLASS_ORDER.map((k) => { const e = res.A.sim[k]; return [k, ...SRCS.map((x) => (e && e.bySrc[x] ? cell(e.bySrc[x]) : "0"))]; })));
   const tb = res.A.sim["trolley-body:other"];
   if (tb && Object.keys(tb.extra).length) {
@@ -1018,16 +1015,16 @@ function renderText(res) {
     const selfAisle = ((res.A.sim["trolley-body:self"] || {}).byKind || {}).aisle;
     L.push("E. Coupling mode (routeStep push/pull; gated in --gate)");
     L.push(`  in-aisle reversals (mode toggles): ${E.reversals} (unfinished at a reset ${E.unfinished}), mean ${E.revSecMean} s from stop to walking on; mode not toggled: ${E.notToggled}`);
-    L.push(`  trolley pose change across a reversal and on the first tick after it (rigid with the body): max ${E.maxDispCm} cm, max ${E.maxDhDeg} deg (gate: < 1 cm, < 1 deg); begun with the bar off the aisle axis: ${E.offAxisStarts} (gate: 0)` + (E.examples.length ? ` first: ${JSON.stringify(E.examples[0])}` : ""));
-    L.push(`  held trolley: bar off ${T_ARM} m from the picker by > 1 cm in ${E.offOver1cm} of ${E.heldTicks} ticks, max ${E.maxOffCm} cm (gate: 0); turned > ${T_ARTIC} rad about the bar in ${E.overArtic} ticks, max ${E.maxArtic} (gate: 0)`);
+    L.push(`  trolley pose change while the picker turns round at the bar: max ${E.maxDispCm} cm, max ${E.maxDhDeg} deg (gate: < 1 cm, < 1 deg)` + (E.examples.length ? ` first: ${JSON.stringify(E.examples[0])}` : ""));
+    L.push(`  held trolley: picker off the bar by > 1 cm in ${E.offOver1cm} of ${E.heldTicks} ticks, max ${E.maxOffCm} cm (gate: 0); turned > ${r3(T_TURN)} rad in one tick ${E.overTurn} times, max ${E.maxTurn} (gate: 0)`);
     L.push(`  own-body overlap ticks with the picker in an aisle (sim pose): ${selfAisle ? selfAisle.ticks : 0} (gate: 0)`);
     L.push(`  pull share: ${E.pullShareOfHeld} of held-trolley ticks, ${E.pullShareOfMoving} of moving ticks`);
     L.push("");
   }
   L.push("C. Same-direction waiting (< 0.15 m/s, leader <= 3 m ahead heading the same way; picker-seconds)");
   L.push(`  ALL: ${C.totalSec} s = ${(C.shareOfActiveTime * 100).toFixed(2)} % of active picker time, ${(C.shareOfMovingPhaseTime * 100).toFixed(2)} % of moving-phase (travel/queue/return) time; overtakes ${JSON.stringify(res.overtakesByKind)}`);
-  L.push(`  lane-blocked (following.js / cell reservation / speed limit behind leader): ${C.laneBlocked.totalSec} s = ${(C.laneBlocked.shareOfActiveTime * 100).toFixed(2)} % of active time;  lock/refuge (aisle or forklift lock, give-way pocket, backoff): ${C.lockOrRefuge.totalSec} s = ${(C.lockOrRefuge.shareOfActiveTime * 100).toFixed(2)} %`);
-  for (const [name, g] of [["lane-blocked", C.laneBlocked], ["lock/refuge", C.lockOrRefuge]]) {
+  L.push(`  lane-blocked (following.js / cell reservation / speed limit behind leader): ${C.laneBlocked.totalSec} s = ${(C.laneBlocked.shareOfActiveTime * 100).toFixed(2)} % of active time;  lock (aisle or forklift lock, making room, backoff): ${C.lock.totalSec} s = ${(C.lock.shareOfActiveTime * 100).toFixed(2)} %`);
+  for (const [name, g] of [["lane-blocked", C.laneBlocked], ["lock", C.lock]]) {
     L.push("");
     L.push(`C-${name}. by location kind | leader activity`);
     L.push(table(["location kind / leader activity", "seconds"], Object.entries(g.secByKindAndLeader).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, v])));
@@ -1164,7 +1161,7 @@ function loadData() {
   return { footwear, waves, cad };
 }
 // Regression gate (--gate): the classes that are already clean must stay clean, in the sim pose AND in the
-// frames the renderer draws between ticks. Everything else is printed as a finding, not asserted.
+// frames the renderer draws between ticks. Nobody's body, trolley or truck may be in another's in the sim pose either.
 const GATED = ["trolley-rack:locs", "trolley-rack:grid", "body-rack:locs", "body-rack:grid"];
 const FINDING_CLASSES = ["trolley-trolley", "trolley-body:other", "trolley-body:self", "body-body", "forklift-trolley", "forklift-body"];
 function runGate(results) {
@@ -1182,24 +1179,24 @@ function runGate(results) {
       for (const k of GATED) if (st[k] && st[k].ticks > 0) violations.push(`${tag}: ${k} in ${name}: ${st[k].ticks} picker-ticks, worst ${st[k].worstCm} cm`);
       return n;
     });
-    // Coupling mode (section E): reversals leave the trolley where it is, a held trolley stays on its
-    // hinge (bar at arm's length, bounded turn about it), and it never overlaps its own picker while the picker is in an aisle.
+    for (const k of FINDING_CLASSES) if (r.A.sim[k] && r.A.sim[k].ticks > 0) violations.push(`${tag}: ${k}: ${r.A.sim[k].ticks} picker-ticks, worst ${r.A.sim[k].worstCm} cm`);
+    // The rig (section E): the trolley stays where it is while the picker turns round, the picker stays at the bar, the
+    // trolley turns no faster than it can be turned, and it never overlaps its own picker while the picker is in an aisle.
     const E = r.E;
-    if (E.offAxisStarts > 0) violations.push(`${tag}: ${E.offAxisStarts} reversals begun with the bar off the aisle axis`);
     if (E.maxDispCm >= 1 || E.maxDhDeg >= 1) violations.push(`${tag}: a reversal moved the trolley ${E.maxDispCm} cm / ${E.maxDhDeg} deg`);
     if (E.notToggled) violations.push(`${tag}: ${E.notToggled} reversals ended in the same mode`);
-    if (E.offOver1cm) violations.push(`${tag}: trolley bar off arm's length by > 1 cm in ${E.offOver1cm} ticks (max ${E.maxOffCm} cm)`);
-    if (E.overArtic) violations.push(`${tag}: trolley turned > ${T_ARTIC} rad about its bar in ${E.overArtic} ticks (max ${E.maxArtic})`);
-    if (!E.heldTicks) violations.push(`${tag}: no held trolley seen: the hinge check saw nothing`);
+    if (E.offOver1cm) violations.push(`${tag}: picker off the bar by > 1 cm in ${E.offOver1cm} ticks (max ${E.maxOffCm} cm)`);
+    if (E.overTurn) violations.push(`${tag}: trolley turned > ${r3(T_TURN)} rad in one tick ${E.overTurn} times (max ${E.maxTurn})`);
+    if (!E.heldTicks) violations.push(`${tag}: no held trolley seen: the check of the bar saw nothing`);
     const selfAisle = ((r.A.sim["trolley-body:self"] || {}).byKind || {}).aisle;
     if (selfAisle && selfAisle.ticks) violations.push(`${tag}: own-body overlap in aisles: ${selfAisle.ticks} ticks, worst ${selfAisle.worstCm} cm`);
     totalRev += E.reversals;
-    rows.push([tag, r.time.pickerTicks, ...cells, `${E.reversals} / ${E.maxDispCm} cm / ${E.maxDhDeg} deg`, `${E.offOver1cm} / ${E.overArtic} (max ${E.maxArtic})`, selfAisle ? selfAisle.ticks : 0, FINDING_CLASSES.map((k) => `${k.replace("trolley-", "t-")}=${(r.A.sim[k] || { ticks: 0 }).ticks}`).join(" ")]);
+    rows.push([tag, r.time.pickerTicks, ...cells, `${E.reversals} / ${E.maxDispCm} cm / ${E.maxDhDeg} deg`, `${E.offOver1cm} / ${E.overTurn} (max ${E.maxTurn})`, selfAisle ? selfAisle.ticks : 0, FINDING_CLASSES.map((k) => `${k.replace("trolley-", "t-")}=${(r.A.sim[k] || { ticks: 0 }).ticks}`).join(" ")]);
   }
   if (!totalRev) violations.push("no in-aisle reversal in any run: the coupling checks saw nothing");
-  console.log("Collision gate: trolley-rack and body-rack overlap ticks (locs and grid rack sets) must be 0 in the sim pose and in rendered frames;");
-  console.log("coupling gate: every in-aisle reversal leaves the trolley within 1 cm / 1 deg, the held trolley's bar stays at arm's length (1 cm) and it turns at most 0.52 rad about it, no own-body overlap in aisles");
-  console.log(table(["run", "picker-ticks", ...frames.map((f) => f[0]), "reversals / max disp / max dh", "off bar / over-turned", "self in aisle", "findings, not gated (sim pose ticks)"], rows));
+  console.log("Collision gate: trolley-rack and body-rack overlap ticks (locs and grid rack sets) must be 0 in the sim pose and in rendered frames, overlap of pickers, trolleys and trucks with each other in the sim pose;");
+  console.log("coupling gate: every in-aisle reversal leaves the trolley within 1 cm / 1 deg, the picker stays at the bar (1 cm), the trolley turns at most 0.313 rad in a tick, no own-body overlap in aisles");
+  console.log(table(["run", "picker-ticks", ...frames.map((f) => f[0]), "reversals / max disp / max dh", "off bar / over-turned", "self in aisle", "each other (sim pose ticks)"], rows));
   if (violations.length) { console.log(["", "GATE FAILED:", ...violations.map((v) => "  " + v)].join("\n")); return 1; }
   console.log(`\nGATE PASSED (${results.length} runs)`);
   return 0;

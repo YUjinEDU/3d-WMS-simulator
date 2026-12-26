@@ -4,7 +4,7 @@
 #   default  the fast gate (npm test): each costly test in its reduced form, the form the mutation runner kills
 #            every mutant with
 #   --full   the slow pre-merge gate: the full forms instead (unit conservation matrix and stress group, observation
-#            leak, liveness sweep of 528 runs, collision gate 4 h, fork oracle) and the mutation runner
+#            leak, liveness sweep of 560 runs, collision gate 4 h, fork oracle) and the mutation runner
 #   --e2e    browser checks after the headless ones
 set -u
 cd "$(dirname "$0")/.."
@@ -62,6 +62,9 @@ pstep "observation leak test${Q:+ (quick)}: L1 and L2 invariant to every forbidd
 pstep "congestion test" node scripts/test_congestion.js
 pstep "rng isolation: changing one factor leaves unrelated streams identical" node scripts/test_rng_isolation.js
 pstep "movement test" node scripts/test_movement.js
+pstep "walking with a trolley: constructed situations, both move rules; the watch reports what it is there for" sh -c "node scripts/test_walking.js && node scripts/test_movement_watch.js"
+pstep "pickers and a truck put down at random round aisle mouths: everybody gets there" node scripts/fuzz_movement.js --most 7 --n $([ "$FULL" = 1 ] && echo 400 || echo 50)
+pstep "drawn frames: nobody hops and no trolley is away from its picker between two ticks" node scripts/test_drawn_frames.js
 pstep "docs: every relative link and docs/ path resolves" node scripts/check_doc_links.js
 pstep "dataset invariants (findings in $OUT/dataset.log)" sh -c "node scripts/validate_dataset.js > '$OUT/dataset.log' 2>&1 || { tail -40 '$OUT/dataset.log'; exit 1; }"
 pstep "rng streams unit test" node scripts/test_rng_streams.js
@@ -88,7 +91,7 @@ collect
 step "dispatch policy hook: shipped identity, frozen plans, scored-zero equals F0, policy input" node scripts/test_dispatch_policy.js
 if [ "$FULL" = 1 ]; then GATE_H=4; LIVE="--full"; else GATE_H=0.5; LIVE="--quick"; fi
 step "collision gate ($GATE_H h): no trolley/body-rack overlap, sim pose and rendered frames (findings printed)" sh -c "node scripts/audit_trolley_collisions.js --gate --hours $GATE_H --jobs $((JOBS > 1 ? JOBS - 1 : 1)) > '$OUT/collision_gate.log' 2>&1; rc=\$?; cat '$OUT/collision_gate.log'; exit \$rc"
-# Quick: seeds 1-4 of the four 4 h configurations (16 runs, the mutation runner's form). Full: 528 runs.
+# Quick: seeds 1-4 of the four 4 h configurations and five runs of their own (21, the mutation runner's form). Full: 560 runs.
 step "movement liveness sweep ($LIVE) (findings in $OUT/liveness.log)" sh -c "node scripts/test_liveness.js $LIVE --jobs=$JOBS > '$OUT/liveness.log' 2>&1; rc=\$?; head -8 '$OUT/liveness.log'; grep -A3 '^FAIL' '$OUT/liveness.log'; tail -1 '$OUT/liveness.log'; exit \$rc"
 # The settings the browser offers (field mode, two-stop lift) under the same watch. Seeds 3 and 5 of 8 pickers stood still
 # for good before 2026-12-25; the default sweep above never turns these settings on.

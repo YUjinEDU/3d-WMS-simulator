@@ -14,7 +14,8 @@
 //        for at most the drawn pick duration + TRANSFER_SLACK; one realism pick can last over 120 s)),
 //        while itself queued for that aisle (picker: a member of its pickerQueue, i.e. the head or behind
 //        it in arrival order; forklift: registered as its waiter) and blocked (waitState.blockedBy) by that
-//        working picker or, for a picker, by a queue member ahead of it or the aisle's waiting forklift.
+//        working picker or, for a picker, by a queue member ahead of it or the aisle's waiting forklift; or, for a
+//        picker, by the truck that has the aisle and is itself in such a wait for the next one.
 //        Ticks spent in such a wait do not count towards G1b / G1f: a stall is gridlockSec of waiting that is
 //        not a long-occupancy wait (an LO episode whose remaining stall time reaches gridlockSec becomes one).
 //   O    overtake: a picker enters aisle X while a picker that queued for X earlier still waits for it (also
@@ -25,11 +26,21 @@
 //   L    forklift aisle lock: a forklift whose body is inside aisle X holds X's lock (aisle.forklift === its
 //        id), on every tick, idle or not. "Inside" = one of three points on the body axis, 1.0 m behind,
 //        0.225 m and 1.45 m ahead of the reference point (rear, box centre, near the fork tips; about 0.3 m
-//        inside each end of the 3.05 m body), is classified into the aisle.
+//        inside each end of the 3.05 m body), is classified into the aisle. Not inside: one end alone reaches over
+//        the mouth while the truck itself is in a corridor (it turns there); then rule P is what counts.
+//   P    forklift against people: the truck's footprint never overlaps a picker's body or trolley by more than 2 cm.
 //   V    forklift against forklift: the two 1.0 x 3.05 m footprints never overlap.
+//   C    people against people: two pickers, their trolleys included, never overlap by more than 2 cm.
+//   K    racks, packing tables, walls: no body and no trolley of a picker is more than 2 cm in one.
+//   J    jump: from one tick to the next nobody moves further than JUMP (picker, its trolley, forklift) or turns a trolley
+//        or a forklift further than JUMP.turn, JUMP.truckTurn, and nobody at work is without its trolley.
+//   X    nobody is outside the building.
+//   D    to and fro: within DITHER.sec no trolley changes direction, rolling or turning, DITHER.times times or more.
+//   S    nobody starts to pick or to unload further than REACH from the point of its route for it.
 //
 // Pickers watched: the first pickerCount, plus any picker beyond it that is still active (taken off shift
 // while out on a trip: it must finish or hand back its trip, see WarehouseSim.setPickerCount).
+const { solidsForGrid, bodyRackOverlap, trolleyRackOverlap } = require("../../src/core/sim/movement/rackClearance");
 const MOTION_PHASES = new Set(["travel", "to_staging", "queue_unload", "to_pickup", "to_drop", "to_charger", "to_home"]);
 const PICKER_MOVE = new Set(["travel", "to_staging", "queue_unload"]);
 const FORKLIFT_WAIT = new Set(["to_pickup", "wait_aisle", "to_drop", "to_charger", "to_home"]);
@@ -59,12 +70,13 @@ function overlapDepth(A, B) {
   return min;
 }
 function forkliftAisles(grid, fl) {
-  const h = -fl.heading, cs = Math.cos(h), sn = Math.sin(h), out = new Set();
+  const h = -fl.heading, cs = Math.cos(h), sn = Math.sin(h), n = new Map();
   for (const k of [-1.0, 0.225, 1.45]) {
     const c = grid.classify(fl.x + k * cs, fl.z + k * sn);
-    if (c.kind === "aisle") out.add(c.aisleId);
+    if (c.kind === "aisle") n.set(c.aisleId, (n.get(c.aisleId) || 0) + 1);
   }
-  return out;
+  const turning = grid.classify(fl.x, fl.z).kind === "corridor";
+  return new Set([...n.keys()].filter((id) => !turning || n.get(id) > 1));
 }
 
 const OCCUPANCY_PICK_SEC = 120;
@@ -83,6 +95,9 @@ function occupancyWait(sim, a, t, lastPickAt) {
   if (!blocker) return null;
   let aid = null, ahead = [];
   const working = (pid) => pid !== a.id && t - (lastPickAt.get(pid) ?? -Infinity) <= OCCUPANCY_PICK_SEC;
+  // Kept out by a truck that stands in the aisle until somebody has done their work in the one it goes to next.
+  const truck = "stopCursor" in a && sim.forklifts.find((f) => f.id === blocker);
+  if (truck && T.agentQueuedAisle.get(a.id) && T.aisles.get(T.agentQueuedAisle.get(a.id)).forklift === blocker) return occupancyWait(sim, truck, t, lastPickAt);
   if ("stopCursor" in a) {
     // Inside an aisle, held behind a working occupant of it (a traverse platoon in arrival order).
     for (const [id, ai] of T.aisles) {
@@ -94,7 +109,7 @@ function occupancyWait(sim, a, t, lastPickAt) {
     if (i < 0) return null;
     ahead = q.slice(0, i);
   } else {
-    for (const [id, ai] of T.aisles) if (ai.forkliftWaiters.has(a.id)) { aid = id; break; }
+    for (const [id, ai] of T.aisles) if (ai.forkliftWaiters.has(a.id) && (aid === null || ai.pickers.has(blocker))) aid = id;
   }
   if (!aid) return null;
   const aisle = T.aisles.get(aid);
@@ -106,23 +121,44 @@ function occupancyWait(sim, a, t, lastPickAt) {
   return null;
 }
 
+// How deep a truck is in a picker or its trolley (0: not).
+const BODY_R = 0.28, TROLLEY = { hl: 0.6, hw: 0.33 };
+function truckInPerson(fl, p, cart) {
+  const A = forkliftBox(fl), dx = p.x - A.x, dz = p.z - A.z;
+  const u = Math.abs(dx * A.c + dz * A.s) - A.hl, v = Math.abs(dz * A.c - dx * A.s) - A.hw;
+  const body = BODY_R - (u > 0 || v > 0 ? Math.hypot(Math.max(0, u), Math.max(0, v)) : Math.max(u, v));
+  return Math.max(0, body, cart ? overlapDepth(A, { x: cart.x, z: cart.z, c: Math.cos(cart.heading), s: Math.sin(cart.heading), ...TROLLEY }) : 0);
+}
+
+// How deep two pickers are in each other: trolley and trolley, body and body, body and trolley.
+const discIn = (p, t) => {
+  const dx = p.x - t.x, dz = p.z - t.z, c = Math.cos(t.heading), s = Math.sin(t.heading);
+  return BODY_R - Math.hypot(Math.max(0, Math.abs(dx * c + dz * s) - TROLLEY.hl), Math.max(0, Math.abs(dz * c - dx * s) - TROLLEY.hw));
+};
+const boxOf = (t) => ({ x: t.x, z: t.z, c: Math.cos(t.heading), s: Math.sin(t.heading), ...TROLLEY });
+const pairDepth = (p, T, q, U) => Math.max(2 * BODY_R - Math.hypot(p.x - q.x, p.z - q.z), T && U ? overlapDepth(boxOf(T), boxOf(U)) : 0, U ? discIn(p, U) : 0, T ? discIn(q, T) : 0);
+const SHALLOW = 0.02, JUMP = { walk: 0.55, cart: 0.55, truck: 0.75, turn: 0.34, truckTurn: 0.25 }; // m, rad in a tick of 0.25 s
+const REACH = 1.2; // m
+const DITHER = { times: 12, sec: 20, roll: 0.05, turn: 0.15 }; // s, m, rad: less than that back is putting it straight
+
 const samePose = (u, v) => u === v || (u !== u && v !== v);
 const watchedPickers = (sim) => sim.pickers.filter((p, i) => i < sim.pickerCount || p.active);
 
-function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLocks = false, checkForkliftGap = false } = {}) {
+function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLocks = false, checkForkliftGap = false, checkPlaces = false } = {}) {
   const w = {
     pos: new Map(), lastMoveAt: 0, g1: null, stalls: new Map(), episodes: [],
     flStalls: new Map(), forkliftEpisodes: [],
     occupancyEpisodes: [], lastPickAt: new Map(), lastStop: new Map(), keyAt: new Map(), prevT: null,
-    queueJoin: new Map(), inAisle: new Map(), overtakes: 0, overtakeExamples: [],
+    queueJoin: new Map(), inAisle: new Set(), overtakes: 0, overtakeExamples: [],
     silent: new Map(), silentEpisodes: [], silentMax: 0, silentHist: new Map(),
     lockViolations: [], lockViolationTicks: 0, gapViolations: [], gapViolationTicks: 0,
+    personHits: [], personHitTicks: 0, places: new Map(), found: { C: { ticks: 0, first: null }, K: { ticks: 0, first: null }, J: { ticks: 0, first: null }, X: { ticks: 0, first: null }, D: { ticks: 0, first: null }, S: { ticks: 0, first: null } },
   };
 
   // A reset() restarts the gridlock clock (simTime goes back to 0); per-agent stall records are kept, their
   // keys change with the new phases.
   w.restart = (sim) => {
-    w.pos.clear(); w.lastMoveAt = sim.simTime; w.silent.clear(); w.prevT = null; w.queueJoin.clear(); w.inAisle = new Map();
+    w.pos.clear(); w.lastMoveAt = sim.simTime; w.silent.clear(); w.prevT = null; w.queueJoin.clear(); w.inAisle = new Set();
   };
 
   // Two clocks per agent since its last route progress: the total, and the stall time = total minus the
@@ -182,7 +218,7 @@ function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLoc
 
   // Overtake (O): a picker enters aisle X (appears in X.pickers) while another picker that joined X's queue
   // before the entrant did still waits for X (an entrant never queued joins now). A join time is kept
-  // through a queue lapse while that picker's current waypoint is still in X and it has not entered, so a
+  // through a queue lapse while X is still the next aisle on that picker's route and it has not entered, so a
   // waiter that lost its place (lapsed) and was passed counts too. Rule F makes this impossible for
   // trolley pickers. Exempt: the foot-only return walk to staging (WarehouseSim, tryStepPicker with
   // hasTrolley false), which enters aisle cells without the rule F check: a known gap outside movement/.
@@ -191,22 +227,29 @@ function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLoc
   function trackOvertakes(sim, t) {
     const T = sim.traffic;
     const byId = new Map(sim.pickers.map((p) => [p.id, p]));
+    // The next aisle on its route: the point it walks to, or the one after the corner it turns at.
     const headingFor = (p) => {
-      const wp = p && p.waypoints && p.waypoints[p.step];
-      return wp ? T.classify(wp.x, wp.z).aisleId || null : null;
+      for (let i = p && p.waypoints ? p.step : Infinity; p && i < Math.min(p.step + 3, p.waypoints ? p.waypoints.length : 0); i++) {
+        const id = T.classify(p.waypoints[i].x, p.waypoints[i].z).aisleId;
+        if (id) return id;
+      }
+      return null;
     };
-    const nowIn = new Map();
+    const nowIn = new Set();
     for (const [aid, aisle] of T.aisles) {
       if (!aisle.pickers.size) continue;
       const joins = w.queueJoin.get(aid);
       for (const pid of aisle.pickers) {
-        nowIn.set(pid, aid);
+        nowIn.add(`${aid} ${pid}`); // one that comes out of an aisle may have the next one kept for it already
         const p = byId.get(pid);
-        if (w.inAisle.get(pid) === aid || (p && p.phase === "to_staging")) continue;
+        if (w.inAisle.has(`${aid} ${pid}`) || (p && p.phase === "to_staging")) continue;
         if (!joins) continue;
         const joinedAt = joins.get(pid) ?? t;
+        const let1 = T.wentAhead && T.wentAhead.get(pid), late = let1 && let1.aisleId === aid && joinedAt <= let1.at ? let1.at : -1; // told to go first
         for (const [m, mj] of joins) {
-          if (m === pid || aisle.pickers.has(m) || !(mj < joinedAt)) continue;
+          if (mj <= late) continue;
+          if (T.placeWait && t - (T.placeWait.get(m) ?? -Infinity) < 5) continue; // somebody works at its place: later ones with a free one go in
+          if (m === pid || aisle.pickers.has(m) || !(mj < joinedAt) || headingFor(byId.get(m)) !== aid) continue; // gone elsewhere meanwhile
           w.overtakes++;
           if (w.overtakeExamples.length < 20) w.overtakeExamples.push({ t, aisle: aid, entrant: pid, overtaken: m, waitingSince: mj, queued: aisle.pickerQueue.includes(m) });
         }
@@ -228,6 +271,55 @@ function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLoc
         joins.delete(m);
       }
       if (!joins.size) w.queueJoin.delete(aid);
+    }
+  }
+
+  const note = (code, what) => { const f = w.found[code]; f.ticks++; f.first ||= what; };
+  // The last way the trolley rolled and turned, and when it changed to the opposite one.
+  function dithers(was, C, t) {
+    const x = C.x - was.C.x, z = C.z - was.C.z, h = Math.atan2(Math.sin(C.heading - was.C.heading), Math.cos(C.heading - was.C.heading)), l = Math.hypot(x, z);
+    const dir = was.dir ? { ...was.dir } : { x: 0, z: 0, h: 0, rolled: 0, turned: 0 }, at = (was.at || []).filter((s) => t - s < DITHER.sec);
+    // rolled, turned: how far it has gone against its last way.
+    if (l > 1e-3) {
+      dir.rolled = x * dir.x + z * dir.z < -0.7 * l ? dir.rolled + l : 0;
+      if (dir.rolled >= DITHER.roll) at.push(t);
+      if (dir.rolled >= DITHER.roll || !dir.rolled) { dir.x = x / l; dir.z = z / l; dir.rolled = 0; }
+    }
+    if (Math.abs(h) > 1e-3) {
+      dir.turned = h * dir.h < 0 ? dir.turned + Math.abs(h) : 0;
+      if (dir.turned >= DITHER.turn) at.push(t);
+      if (dir.turned >= DITHER.turn || !dir.turned) { dir.h = Math.sign(h); dir.turned = 0; }
+    }
+    return { dir, at };
+  }
+  // C, D, K, J, X from positions alone; S from the route as well.
+  function trackPlaces(sim, pickers, t) {
+    const T = sim.traffic, b = T.bounds, solids = solidsForGrid(T), men = pickers.filter((p) => p.phase !== "off_shift");
+    const cartOf = (p) => T.motion.states.get(p.id)?.trolley || null, carts = men.map(cartOf);
+    men.forEach((p, i) => {
+      const C = carts[i], was = w.places.get(p.id), at = { t, id: p.id, phase: p.phase, x: +p.x.toFixed(2), z: +p.z.toFixed(2) };
+      if (p.active && !C) note("J", { ...at, trolley: "none" }); // it would come out of nothing at the first step
+      const turns = was && t - was.t < 0.3 && C && was.C ? dithers(was, C, t) : null;
+      if (was && t - was.t < 0.3) {
+        const walk = Math.hypot(p.x - was.x, p.z - was.z), roll = C && was.C ? Math.hypot(C.x - was.C.x, C.z - was.C.z) : 0, turn = C && was.C ? Math.abs(Math.atan2(Math.sin(C.heading - was.C.heading), Math.cos(C.heading - was.C.heading))) : 0;
+        if (walk > JUMP.walk || roll > JUMP.cart || turn > JUMP.turn) note("J", { ...at, walk: +walk.toFixed(2), roll: +roll.toFixed(2), turn: +turn.toFixed(2) });
+      }
+      const wp = (p.phase === "transfer" || p.phase === "unload") && was && was.phase !== p.phase && p.waypoints ? p.waypoints[Math.min(p.step, p.waypoints.length - 1)] : null;
+      if (wp && Math.hypot(wp.x - p.x, wp.z - p.z) > REACH) note("S", { ...at, place: [+wp.x.toFixed(2), +wp.z.toFixed(2)] });
+      w.places.set(p.id, { t, phase: p.phase, x: p.x, z: p.z, C: C && { x: C.x, z: C.z, heading: C.heading }, dir: turns ? turns.dir : null, at: turns ? turns.at : [] });
+      if (turns && turns.at.length >= DITHER.times) note("D", { ...at, times: turns.at.length });
+      if (b && (p.x < b.west || p.x > b.east || p.z < b.north || p.z > b.south)) note("X", at);
+      if (C && Math.max(bodyRackOverlap(p.x, p.z, solids, BODY_R).pen, trolleyRackOverlap(C.x, C.z, C.heading, solids).pen) > SHALLOW) note("K", at);
+      for (let j = 0; j < i; j++) {
+        if (Math.abs(men[j].x - p.x) > 3.5 || Math.abs(men[j].z - p.z) > 3.5) continue;
+        const d = pairDepth(p, C, men[j], carts[j]);
+        if (d > SHALLOW) note("C", { ...at, other: men[j].id, theirs: men[j].phase, depth: +d.toFixed(3) });
+      }
+    });
+    for (const fl of sim.forklifts) {
+      const was = w.places.get(fl.id);
+      if (was && t - was.t < 0.3 && (Math.hypot(fl.x - was.x, fl.z - was.z) > JUMP.truck || Math.abs(Math.atan2(Math.sin(fl.heading - was.h), Math.cos(fl.heading - was.h))) > JUMP.truckTurn)) note("J", { t, id: fl.id, phase: fl.phase, x: +fl.x.toFixed(2), z: +fl.z.toFixed(2) });
+      w.places.set(fl.id, { t, phase: fl.phase, x: fl.x, z: fl.z, h: fl.heading, C: null });
     }
   }
 
@@ -262,6 +354,7 @@ function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLoc
       else if (p.phase === "transfer" && t - w.keyAt.get(p.id) <= (p.pickDuration || 0) + TRANSFER_SLACK) w.lastPickAt.set(p.id, t);
     }
     trackOvertakes(sim, t);
+    if (checkPlaces) trackPlaces(sim, pickers, t);
     for (const p of pickers) {
       trackStall(sim, w.stalls, p, t, MOTION_PHASES.has(p.phase), w.episodes, dt, keyOf(p));
       trackSilent(p, t, p.active && PICKER_MOVE.has(p.phase), dt);
@@ -293,6 +386,13 @@ function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLoc
         }
       }
       if (bad) w.lockViolationTicks++;
+    }
+    if (checkForkliftGap) for (const fl of sim.forklifts) for (const p of pickers) {
+      if (p.phase === "off_shift" || Math.abs(p.x - fl.x) > 5 || Math.abs(p.z - fl.z) > 5) continue;
+      const depth = truckInPerson(fl, p, sim.traffic.motion.state(p.id).trolley);
+      if (depth <= 0.02) continue;
+      w.personHitTicks++;
+      if (w.personHits.length < 20) w.personHits.push({ t, fl: fl.id, picker: p.id, depth: +depth.toFixed(3), phase: p.phase });
     }
     if (checkForkliftGap && sim.forklifts.length > 1) {
       const d = overlapDepth(forkliftBox(sim.forklifts[0]), forkliftBox(sim.forklifts[1]));

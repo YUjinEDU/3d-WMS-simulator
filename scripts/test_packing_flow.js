@@ -7,6 +7,7 @@ const {create, reproduce} = require("./session");
 const {Recording} = require("../src/core/session/recording");
 const {FIXED_DT, unitLedger} = require("../src/core/sim");
 const {packStepOf} = require("../src/core/sim/subsystems/packers");
+const {outboundView} = require("../src/core/session/packingView");
 const {createMovementWatch} = require("./lib/movementWatch");
 const {cloneSim, stateDigest} = require("./research/sim_clone");
 const version = require("./model_version");
@@ -16,15 +17,46 @@ const AWAY_MAX = 420, CARTON_MAX = 3300; // s: longest trip from the bench; a ca
 const start = (over,settings={}) => ({strategy:"RANDOM",pickers:6,packers:4,forklifts:2,seed:21,stockSeed:21,rngMode:"isolated",
   dispatchPolicy:"shipped",freezePlan:false,fifoBatch:false,...over,settings:{packFlow:"handled",...settings}});
 
+// People of the packing flow move like people: nobody jumps or spins on the spot, two do not stand in one place, and
+// nothing is put on a load that is being pushed away.
+function peopleWatch(sim, name) {
+  const last = new Map(); // packer -> where it was a tick ago; stations come and go
+  let pushers = new Map(), moving = false;
+  return () => {
+    const at = " at "+sim.simTime+" "+name, packers = sim.packStations.map(s=>s.packer);
+    packers.forEach((w,i)=>{
+      const p = last.get(w);
+      if (p) {
+        const turn = w.heading-p.heading;
+        assert.ok(Math.hypot(w.x-p.x,w.z-p.z) < .5,"packer "+i+" jumped"+at);
+        assert.ok(Math.abs(Math.atan2(Math.sin(turn),Math.cos(turn))) < 1.01,"packer "+i+" spun"+at);
+        assert.ok(!(moving && w.phase === "place" && w.bay === "C" && w.load.length < p.load),"packer "+i+" puts a carton on a lot on the move"+at);
+      }
+      last.set(w,{x:w.x,z:w.z,heading:w.heading,load:w.load.length});
+      for (const o of packers.slice(0,i)) {
+        const d = Math.hypot(w.x-o.x,w.z-o.z);
+        assert.ok(!(w.phase === "place" && o.phase === "place" && w.bay === o.bay && d < 1),"two packers at one container of bay "+w.bay+at);
+        assert.ok(!(w.phase === "grab" && o.phase === "grab" && d < .45),"two packers in one place at a shelf"+at);
+      }
+    });
+    const now = new Map(outboundView(sim).people.map(u=>[u.bay,u]));
+    for (const [bay,u] of now) if (pushers.has(bay)) assert.ok(Math.hypot(u.x-pushers.get(bay).x,u.z-pushers.get(bay).z) < .4,"who pushes at bay "+bay+" runs"+at);
+    pushers = now;
+    moving = sim.lotMoving();
+  };
+}
+
 // Runs with every rule of the flow checked on every tick.
 function run(initial, hours, act) {
   const sim = create(initial), tape = new Recording(sim,initial.strategy), name = JSON.stringify(initial);
   const watch = createMovementWatch({gridlockSec:600,silentSec:30,checkLocks:true,checkForkliftGap:true});
   const home = new Map(), asked = new Map(), seen = {reservedOnTheWay:0,waited:0,fetchedElsewhere:0,steps:new Set(),trips:0};
+  const people = peopleWatch(sim,name);
   for (let i = 0; i < hours*HOUR; i++) {
     if (act) act(sim,tape,i);
     tape.advance(sim,FIXED_DT,false);
     watch.tick(sim,FIXED_DT);
+    people();
     const T = sim.traffic, used = [...T.tables.values()];
     assert.equal(new Set(used).size,used.length,"two pickers have one table: "+name);
     for (const p of sim.pickers) {
@@ -143,4 +175,9 @@ if (sweep) {
   assert.equal(sim.traffic.packLine,undefined);
   assert.ok(sim.packStations.every(s=>s.packer === undefined) && !("packerCarts" in unitLedger(sim).stages));
 }
+// 6. Eight at work, days on which two meet at a container of a bay, one comes while the lot is pushed away, and more
+// want to one shelf than there are places in front of it.
+run(start({pickers:3,packers:8,seed:8017,stockSeed:8017}),1.42);
+run(start({strategy:"CLASS-BASED",pickers:3,packers:7,seed:8002,stockSeed:8002}),.65);
+run(start({strategy:"CLASS-BASED",pickers:6,packers:4,seed:8006,stockSeed:8006}),1.8);
 console.log("Packing flow passed");

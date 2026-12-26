@@ -18,17 +18,17 @@ const moveWhy = {
 };
 const waiting = {
   "give way at aisle end":"통로 끝에서 양보", "clear vehicle approach":"차량 진입 대기",
-  "turning in aisle":"통로 내 방향 전환", "aisle closed":"통로 폐쇄로 대기", "out of service":"고장으로 정지", "packing queue":"포장 대기", waiting:"대기",
+  "turning in aisle":"통로 내 방향 전환", "finding a way round":"막힌 길을 돌아감", "aisle closed":"통로 폐쇄로 대기", "out of service":"고장으로 정지", "packing queue":"포장 대기", waiting:"대기",
   "backing off (wait cycle)":"교착 해소를 위한 후진", "yielding (backoff)":"후진하며 양보", "acknowledging yield":"양보 요청 확인"
 };
 function waitLabel(reason) {
   const lane = /^two-lane aisle: (\w+) \((.+)\)$/.exec(reason);
   if (lane) return moveWhy[lane[1]]+(/^[PF]/.test(lane[2]) ? " ("+lane[2]+")" : "");
-  return waiting[reason] || reason.replace(/^corner: null$/, "모퉁이에서 자리 대기").replace(/^corner: (.+)$/, "모퉁이에서 $1 대기").replace(/^yield to (.+)$/, "$1에 양보")
+  return waiting[reason] || reason.replace(/^yield to (.+)$/, "$1에 양보")
     .replace(/^queued behind (.+)$/, "$1 뒤에서 대기")
     .replace(/^aisle queue /, "통로 진입 대기 ").replace(/^aisle busy \((.+)\)$/, "$1 통로 사용 중")
     .replace(/^waiting for (.+) to clear aisle$/, "$1 통로 이탈 대기").replace(/^forklift (.+) in aisle$/, "통로 안 $1 작업 중")
-    .replace(/^refuge for forklift (.+)$/, "$1 통과할 때까지 대피").replace(/^refuge of (.+) in aisle mouth$/, "통로 입구에 $1 대피 중")
+    .replace(/^aside for forklift (.+)$/, "$1 통과할 때까지 비켜섬").replace(/^making room for (.+)$/, "$1 지나가게 자리를 내줌")
     .replace(/^route reserved by (.+)$/, "$1 경로 예약");
 }
 module.exports = {stateOf, time, secs, phase, waitLabel, moveWhy};

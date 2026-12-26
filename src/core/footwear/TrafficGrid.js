@@ -21,6 +21,8 @@
 // 7. Forklift route reservations (movement/forkliftTraffic.js): a forklift drives only along a route it has
 //    reserved; two reservations never overlap.
 
+const WALKS_ON = 0.15; // m/s, somebody in front in an aisle is under way
+const PLACE_END = 5.2, PLACE_NEAR = 2; // m from the corridor, and between two who work in front of the last row (placeTaken)
 const CELL_SIZE = 1.5;
 const CORRIDOR_HALF_W = 1.15;
 const CORRIDOR_USABLE_HALF_W = CORRIDOR_HALF_W - 0.28; // 0.87 m usable half-width (half-width minus body radius)
@@ -29,18 +31,18 @@ const AISLE_Z_TOL = 0.78;
 // plus the 20 s stand and margin).
 const BACKOFF_STREAK_GAP = 180;
 const VEHICLE_CYCLE_SECONDS = 60; // a wait-for cycle with a forklift this old is broken by its newest member
+const ROW_LANE = 1.06; // m from the middle of a table of the second row to the line trolleys pass it on
 const PERSONAL_RADIUS = 0.55;
 const MIN_SEPARATION = 1.18;
 const { routeStep } = require("../sim/movement/routeStep");
-const { Movement, queueSpot } = require("../sim/movement");
+const { Movement } = require("../sim/movement");
+const { racksForGrid, aisleClearBand, TROLLEY_OFFSET, BODY_RADIUS } = require("../sim/movement/rackClearance");
 const { shapesConflict } = require("../sim/movement/forkliftTraffic");
 // Right of way granted to a walker in a stop cycle (C: long enough to step clear of the peer at 0.35 m/s).
 const ROW_SECONDS = 3.0;
 // How long a picker keeps clearing a forklift's route after the forklift last asked (C: renewed every tick
 // while the forklift stays stopped by it).
 const CLEAR_SECONDS = 4.0;
-// A refuge claim lapses this long after the picker last renewed it (it renews every tick it stands there).
-const REFUGE_CLAIM_SECONDS = 1.0;
 // A queued picker not seen waiting for or walking to its aisle for this long has left the queue (it was
 // re-sequenced, went on break or is stepping aside): 8 ticks, longer than any one-tick gap between the
 // give-way branch and the mouth check.
@@ -67,6 +69,8 @@ function agentPriority(id) {
   return 200;
 }
 
+const PASSING = Object.freeze({ kind: "corridor", aisleId: null, cellKey: "", gx: 0, gz: 0, cx: 0, cz: 0 }); // a mouth it walks past
+
 class TrafficGrid {
   constructor({ supportPoints, T, io, zone, bounds, doorZs }) {
     const lc = supportPoints.find((p) => p.label.startsWith("LC-"));
@@ -76,6 +80,9 @@ class TrafficGrid {
     // hidden class when they appear.
     this._aisleIds = undefined;
     this._derivedRacks = undefined;
+    this._solids = undefined; // rackClearance.js solidsForGrid
+    this._solidsTables = undefined;
+    this._front = undefined;
     this.lcX = T.x(lc.x);
     this.ccX = T.x(cc.x);
     this.rcX = T.x(rc.x);
@@ -117,7 +124,11 @@ class TrafficGrid {
     this.agentQueuedAisle = new Map(); // agentId -> aisleId (O(1) queue cleanup)
     this.queueSeen = new Map(); // agentId -> sim time it last waited for / approached its queued aisle
     this.aisles = new Map(); // aisleId -> { pickers: Set, dir: -1|0|1, mode: "idle"|"traverse"|"uturn", forklift: null|id, forkliftWaiters: Set }
+    this.wentAhead = new Map(); // agentId -> { aisleId, by, at }: let in first by somebody it stood in the way of (goAhead)
+    this.placeWait = new Map(); // picker -> when it was last seen waiting for its place in front of the last row (placeTaken)
+    this.claims = new Map(); // agentId -> aisle given to it before it is inside (claimAisle)
     this.tables = new Map();
+    this.waitSlots = new Map(); // agentId -> its place among those waiting for a table
     // Handled packing flow only (sim/subsystems/packers.js): agents that asked for a table and have none yet, in order.
     // Tables are then given by the sim, before arrival; undefined = given on arrival (queueIndex).
     this.packLine = undefined;
@@ -153,16 +164,37 @@ class TrafficGrid {
   getAisle(aisleId) {
     if (!this.aisles.has(aisleId)) {
       this.aisles.set(aisleId, {
+        z: this.aisleZs[Number(aisleId.slice(2))] ?? 0,
         pickers: new Set(),
         pickerQueue: [],
         dir: 0,
         mode: "idle",
         forklift: null,
         forkliftWaiters: new Set(),
-        refuge: null, // { id, until }: a picker stands in this aisle's mouth while a forklift passes (routeStep)
+        through: new Set(), // pickers passing through the aisle in front of the tables (front)
       });
     }
     return this.aisles.get(aisleId);
+  }
+
+  // The aisle in front of the packing tables: racks on its north side only, open floor to the south. Its picks are made
+  // close to the rack, like in every aisle, and that is all that is locked. Whoever only passes keeps to one of two
+  // lanes further out. { id, line: z of the picks, west, east: z of the lane in that direction } or null.
+  front() {
+    if (this._front !== undefined) return this._front;
+    const zs = this.rightAisleZs, cz = zs[zs.length - 1], x = (this.ccX + this.rcX) / 2;
+    const band = aisleClearBand(x, cz, racksForGrid(this)), id = this.aisleIdAt(x, cz);
+    const open = id && band.northFace > cz - 2 && band.southFace > cz + 3;
+    this._front = open ? { id, line: band.northFace + 0.735, west: band.northFace + 1.6, east: band.northFace + 2.42 } : null;
+    return this._front;
+  }
+
+  // Does a picker on its way to route[step] only pass through that aisle?
+  passesFront(agentId, route, step) {
+    const f = this.front();
+    if (!f) return false;
+    const a = this.aisles.get(f.id), stop = (w) => Boolean(w) && w.stopIndex >= 0 && this.aisleIdAt(w.x, w.z) === f.id;
+    return !(a && a.pickers.has(agentId)) && !(route && (stop(route[step]) || stop(route[step + 1])));
   }
 
   // An aisle whose floor is given out by stretches of lane (nav) instead of 1.5 m cells.
@@ -251,17 +283,23 @@ class TrafficGrid {
 
   // Inspect upcoming waypoints starting at `step` to determine whether entering `aisleId` is a
   // straight S-shape traverse (exits opposite end) or a U-turn (exits same end).
-  inferAisleEntryIntent(waypoints, step, aisleId, curX, nx) {
-    const dir = nx >= curX ? 1 : -1;
-    if (!waypoints || step >= waypoints.length) return { mode: "uturn", dir };
+  inferAisleEntryIntent(waypoints, step, aisleId) {
+    if (!waypoints || step >= waypoints.length) return { mode: "uturn", dir: 1 };
     const isLeft = aisleId.startsWith("L:");
     const minX = isLeft ? this.lcX + CORRIDOR_HALF_W : this.ccX + CORRIDOR_HALF_W;
     const maxX = isLeft ? this.ccX - CORRIDOR_HALF_W : this.rcX - CORRIDOR_HALF_W;
     const midX = (minX + maxX) / 2;
-    const entrySide = dir > 0 ? -1 : 1; // moving +X enters from west (-1); moving -X enters from east (+1)
-
-    let prevX = curX;
-    for (let i = step; i < waypoints.length; i++) {
+    // It comes from the point before the first one in the aisle.
+    let first = step;
+    const { z: cz } = this.getAisle(aisleId);
+    for (; first < waypoints.length - 1 && this.aisleIdAt(waypoints[first].x, waypoints[first].z) !== aisleId; first++) {
+      // From one corridor to the next right through it, with no point of the way in it.
+      const a = waypoints[first - 1], b = waypoints[first];
+      if (a && Math.abs(a.z - b.z) < 0.01 && Math.abs(b.z - cz) < 0.6 && (a.x - midX) * (b.x - midX) < 0 && Math.abs(a.x - midX) < maxX - minX) return { mode: "traverse", dir: Math.sign(b.x - a.x) };
+    }
+    let prevX = waypoints[Math.max(0, first - 1)].x;
+    const entrySide = prevX < midX ? -1 : 1, dir = -entrySide;
+    for (let i = first; i < waypoints.length; i++) {
       const wp = waypoints[i];
       const cl = this.classify(wp.x, wp.z);
       if (cl.aisleId !== aisleId) {
@@ -276,6 +314,22 @@ class TrafficGrid {
     return { mode: "uturn", dir };
   }
 
+  // At the mouth of an aisle it is neither a member of nor on its way into: it walks past or out, that is all.
+  onlyPasses(agentId, cell, waypoints, step) {
+    if (cell.kind !== "aisle") return false;
+    if (this.nav !== undefined && this.nav.shared(cell.aisleId) && this.nav.inside(agentId)) return false;
+    const at = this.agentAisle.get(agentId), f = this.front();
+    if ((at && at.aisleId === cell.aisleId) || this.claims.get(agentId) === cell.aisleId || (f && f.id === cell.aisleId)) return false;
+    // It has just come out of this one, and the trolley or its own steps aside still touch the mouth.
+    const { out, trolley } = this.motion.state(agentId), to = waypoints && waypoints[step];
+    if (out && trolley && out.aisleId === cell.aisleId && to && Math.abs(to.x - trolley.x) < 6 && this.aisleIdAt(to.x, to.z) !== cell.aisleId) return true;
+    for (let i = Math.max(1, step); waypoints && i <= step + 1 && i < waypoints.length; i++) {
+      const a = waypoints[i - 1], b = waypoints[i];
+      if (this.aisleIdAt(b.x, b.z) === cell.aisleId || (Math.abs(a.x - b.x) > 3 && this.aisleIdAt((a.x + b.x) / 2, b.z) === cell.aisleId)) return false;
+    }
+    return true;
+  }
+
   // Release only aisle cell & aisle membership locks (used when entering open packing/unload area).
   releaseAisleCells(agentId) {
     const held = this.agentCells.get(agentId);
@@ -287,10 +341,12 @@ class TrafficGrid {
     }
     this.agentCurrentCell.delete(agentId);
     this.agentAisle.delete(agentId);
-    this._removeFromQueuedAisle(agentId);
+    this.claims.delete(agentId);
+    this.leaveQueue(agentId);
     if (this.nav) this.nav.release(agentId);
     for (const a of this.aisles.values()) {
       a.pickers.delete(agentId);
+      a.through.delete(agentId);
       const qi = a.pickerQueue.indexOf(agentId);
       if (qi >= 0) a.pickerQueue.splice(qi, 1);
       if (a.pickers.size === 0) {
@@ -300,11 +356,12 @@ class TrafficGrid {
     }
   }
 
-  // Release all cell & aisle locks held by an agent (e.g. on wave completion or reset).
+  // Release all cell & aisle locks held by an agent (e.g. on wave completion or reset). Its trolley stays with it.
   releaseAgent(agentId) {
     this.tables.delete(agentId);
+    this.waitSlots.delete(agentId);
     if (this.packLine && this.packLine.includes(agentId)) this.packLine.splice(this.packLine.indexOf(agentId), 1);
-    this.motion.states.delete(agentId);
+    this.motion.settle(agentId);
     if (this.nav) this.nav.release(agentId);
     const held = this.agentCells.get(agentId);
     if (held) {
@@ -315,9 +372,11 @@ class TrafficGrid {
     }
     this.agentCurrentCell.delete(agentId);
     this.agentAisle.delete(agentId);
-    this._removeFromQueuedAisle(agentId);
+    this.claims.delete(agentId);
+    this.leaveQueue(agentId);
     for (const a of this.aisles.values()) {
       a.pickers.delete(agentId);
+      a.through.delete(agentId);
       const qi = a.pickerQueue.indexOf(agentId);
       if (qi >= 0) a.pickerQueue.splice(qi, 1);
       if (a.pickers.size === 0) {
@@ -341,7 +400,7 @@ class TrafficGrid {
     }
   }
 
-  _removeFromQueuedAisle(agentId) {
+  leaveQueue(agentId) {
     const prevAid = this.agentQueuedAisle.get(agentId);
     if (!prevAid) return;
     const a = this.aisles.get(prevAid);
@@ -351,6 +410,7 @@ class TrafficGrid {
     }
     this.agentQueuedAisle.delete(agentId);
     this.queueSeen.delete(agentId);
+    this.placeWait.delete(agentId);
   }
 
   // Aisle entry fairness (rule F, docs/movement-behaviour.md). Every picker waiting for an aisle, at its
@@ -361,7 +421,7 @@ class TrafficGrid {
   // so a waiter is never overtaken by a later arrival.
   noteAisleWaiter(agentId, aisleId) {
     if (this.agentQueuedAisle.get(agentId) !== aisleId) {
-      this._removeFromQueuedAisle(agentId);
+      this.leaveQueue(agentId);
       this.getAisle(aisleId).pickerQueue.push(agentId);
       this.agentQueuedAisle.set(agentId, aisleId);
     }
@@ -372,6 +432,21 @@ class TrafficGrid {
     if (aisleId && this.agentQueuedAisle.get(agentId) === aisleId) this.queueSeen.set(agentId, this.now);
   }
 
+  // Who works where this picker has to stand, near the end of the last row it comes from? Behind them there is only the
+  // corridor, so it waits for its turn outside, and whoever comes after it with a free place goes first (queueHead).
+  placeTaken(agentId, aisleId, waypoints, step) {
+    const f = this.front();
+    if (!f || aisleId !== f.id) return null;
+    const w = waypoints && waypoints.find((q, i) => i >= step && q.stopIndex >= 0), me = this.waitState.get(agentId);
+    if (!w || !me || this.aisleIdAt(w.x, w.z) !== f.id) return null;
+    if (Math.abs(w.x - (Math.abs(me.x - this.ccX) < Math.abs(me.x - this.rcX) ? this.ccX : this.rcX)) > PLACE_END) return null;
+    for (const id of this.getAisle(aisleId).pickers) {
+      const at = id === agentId ? null : this.waitState.get(id);
+      if (at && at.isPicking && Math.abs(at.x - w.x) < PLACE_NEAR) { this.placeWait.set(agentId, this.now); return id; }
+    }
+    return null;
+  }
+
   // Head of an aisle's queue after dropping members that lapsed.
   queueHead(aisle) {
     const q = aisle.pickerQueue;
@@ -380,7 +455,50 @@ class TrafficGrid {
       this.agentQueuedAisle.delete(id);
       this.queueSeen.delete(id);
     }
-    return q.length ? q[0] : null;
+    if (q.length < 2 || !this.placeWait.size) return q.length ? q[0] : null;
+    return q.find((id) => !(this.now - (this.placeWait.get(id) ?? -Infinity) < 1)) ?? q[0];
+  }
+
+  // One by one, or behind those who walk through the same way.
+  mayJoin(aisle, intent) {
+    return !aisle.pickers.size || (aisle.mode === "traverse" && intent.mode === "traverse" && aisle.dir === intent.dir);
+  }
+
+  // The aisle is this picker's from before it turns in: nobody comes in at the other end while it does. False when it is
+  // not free. Given back when it goes elsewhere.
+  claimAisle(agentId, aisleId, waypoints, step) {
+    const aisle = this.getAisle(aisleId);
+    if (aisle.pickers.has(agentId)) return true;
+    const intent = this.inferAisleEntryIntent(waypoints, step, aisleId);
+    if (!this.mayJoin(aisle, intent) || this.placeTaken(agentId, aisleId, waypoints, step)) return false;
+    if (!aisle.pickers.size) { aisle.dir = intent.dir; aisle.mode = intent.mode; }
+    aisle.pickers.add(agentId); // its place in the queue it keeps until it is inside: it may give the claim back
+    this.claims.set(agentId, aisleId);
+    return true;
+  }
+
+  // "You go first": by, whose turn it is, cannot get past agentId, who waits for the same aisle. It gets the
+  // place before by. False when agentId is not in it, or has just let by go first.
+  goAhead(agentId, by, aisleId) {
+    const q = this.getAisle(aisleId).pickerQueue, i = q.indexOf(agentId), last = this.wentAhead.get(by);
+    if (i < 0 || (last && last.by === agentId && last.aisleId === aisleId && this.now - last.at < 60)) return false;
+    this.dropClaim(by);
+    this.noteAisleWaiter(by, aisleId);
+    const j = q.indexOf(by);
+    if (j < i) q.splice(j, 0, q.splice(i, 1)[0]);
+    this.wentAhead.set(agentId, { aisleId, by, at: this.now });
+    return true;
+  }
+
+  dropClaim(agentId, except = null) {
+    const aisleId = this.claims.get(agentId);
+    if (aisleId === undefined || aisleId === except) return;
+    this.claims.delete(agentId);
+    const at = this.agentAisle.get(agentId);
+    if (at && at.aisleId === aisleId) return; // it is inside
+    const aisle = this.aisles.get(aisleId);
+    aisle.pickers.delete(agentId);
+    if (!aisle.pickers.size) { aisle.dir = 0; aisle.mode = "idle"; }
   }
 
   // First member of the aisle's queue ahead of agentId (everyone, when agentId is not queued), or null.
@@ -401,13 +519,33 @@ class TrafficGrid {
     }
   }
 
+  // Why a picker may not step into an aisle now, { blockedBy, reason }, or null. Takes a place in the queue for it.
+  mayNotEnter(agentId, aisleId, waypoints, step, hasTrolley, passing) {
+    const aisle = this.getAisle(aisleId), no = (blockedBy, reason) => ({ blockedBy, reason });
+    if (this.closed && this.closed.has(aisleId)) return no(null, "aisle closed");
+    // Strict safety rule: never enter an aisle with an active or waiting forklift (even on foot!)
+    const truck = this.truckFor(aisleId, passing);
+    if (truck) return no(truck, `forklift ${truck} in aisle`);
+    if (!hasTrolley || passing) return null;
+    const intent = this.inferAisleEntryIntent(waypoints, step, aisleId);
+    // Rule F: arrival-order queue across both entrances and the give-way pockets; only the head enters.
+    this.noteAisleWaiter(agentId, aisleId);
+    const first = this.queueHead(aisle), one = aisle.pickers.values().next().value;
+    if (this.nav !== undefined && this.nav.shared(aisleId)) {
+      if (!this.nav.units.has(agentId)) return no(one ?? first, `aisle busy (${one ?? first})`);
+    } else if (aisle.pickers.size > 0 && !this.mayJoin(aisle, intent)) return no(one, `aisle busy (${one})`);
+    const taken = this.placeTaken(agentId, aisleId, waypoints, step);
+    if (taken) return no(taken, `aisle busy (${taken})`);
+    return first === agentId ? null : no(first, `aisle queue (${first})`);
+  }
+
   // Try to reserve an agent's current + next narrow-aisle cell before stepping from (x, z) toward (nx, nz).
   // Corridor and open-floor cells are exempt from discrete cell locking so continuous overtaking uses full width.
   // Inside narrow aisles, continuous car-following in Movement maintains headway, so only cur/next cells are locked.
   tryStepPicker(agentId, x, z, nx, nz, waypoints, step, dt, { hasTrolley = true } = {}) {
     let ws = this.waitState.get(agentId);
     if (!ws) {
-      ws = { blockedBy: null, blockedFor: 0, reason: "", backoffTimer: 0, x, z, isPicking: false, kind: undefined };
+      ws = { blockedBy: null, blockedFor: 0, at: -1, reason: "", backoffTimer: 0, x, z, isPicking: false, kind: undefined };
       this.waitState.set(agentId, ws);
     }
     ws.x = x;
@@ -429,72 +567,55 @@ class TrafficGrid {
       return { allowed: false, blockedBy: null, reason: "yielding (backoff)" };
     }
 
-    const cur = this.classify(x, z);
-    const next = this.classify(nx, nz);
+    // Picker and trolley are one: whichever is in an aisle first (the trolley when it is pushed) enters it, and the
+    // aisle is left when both are out.
+    const motion = hasTrolley ? this.motion.states.get(agentId) : undefined, cart = motion && motion.trolley;
+    const from = this.classify(x, z);
+    let body = this.classify(nx, nz), box = cart ? this.classify(cart.x, cart.z) : body;
+    if (cart && this.onlyPasses(agentId, body, waypoints, step)) body = PASSING;
+    if (cart && this.onlyPasses(agentId, box, waypoints, step)) box = PASSING;
+    const was = motion && motion.prevTrolley ? this.classify(motion.prevTrolley.x, motion.prevTrolley.z) : from;
+    const cur = from.kind === "aisle" ? from : was;
+    const next = body.kind === "aisle" || box.kind !== "aisle" ? body : box;
 
     // 1. Check aisle entry & forklift safety rules ONLY when stepping into a narrow picking aisle
     // (corridor/open traffic never prematurely queues on an aisle it is merely passing).
     const checkAisle = next.kind === "aisle" ? next.aisleId : null;
     // Waiting for another aisle now: leave the old queue. Walking along the corridor (next cell not an aisle)
     // keeps the membership; it lapses if the picker stops approaching (queueHead / pruneAisleQueues).
-    if (checkAisle && this.agentQueuedAisle.get(agentId) && this.agentQueuedAisle.get(agentId) !== checkAisle) {
-      this._removeFromQueuedAisle(agentId);
+    // So does walking past in front of the last row to an aisle further on.
+    if (checkAisle && this.agentQueuedAisle.get(agentId) && this.agentQueuedAisle.get(agentId) !== checkAisle &&
+      this.classify(waypoints[step].x, waypoints[step].z).aisleId === checkAisle) {
+      this.leaveQueue(agentId);
     }
+    const f = this.front(), passing = f !== null && (next.aisleId === f.id || cur.aisleId === f.id) && this.passesFront(agentId, waypoints, step);
+    let out = false; // on its way out of the mouth of an aisle it has no place in
     if (checkAisle) {
-      const aisle = this.getAisle(checkAisle);
-      const alreadyIn = aisle.pickers.has(agentId);
-      const meeting = this.nav !== undefined && this.nav.shared(checkAisle);
-      if (this.closed && !alreadyIn && this.closed.has(checkAisle)) {
-        this.recordWait(agentId, x, z, dt, null, "aisle closed");
-        return { allowed: false, blockedBy: null, reason: "aisle closed" };
-      }
-      // A picker standing in the mouth as a refuge from a forklift: wait until it has stepped out again.
-      const refuge = !alreadyIn && this.activeRefuge(aisle);
-      if (refuge && refuge.id !== agentId) {
-        this.recordWait(agentId, x, z, dt, refuge.id, `refuge of ${refuge.id} in aisle mouth`);
-        return { allowed: false, blockedBy: refuge.id, reason: `refuge of ${refuge.id} in aisle mouth` };
-      }
-      // Strict safety rule: never enter an aisle with an active or waiting forklift (even on foot!)
-      if (!alreadyIn && (aisle.forklift || aisle.forkliftWaiters.size > 0)) {
-        const blocker = aisle.forklift || aisle.forkliftWaiters.values().next().value;
-        this.recordWait(agentId, x, z, dt, blocker, `forklift ${blocker} in aisle`);
-        return { allowed: false, blockedBy: blocker, reason: `forklift ${blocker} in aisle` };
-      }
-      if (!alreadyIn && hasTrolley) {
-        const intent = this.inferAisleEntryIntent(waypoints, step, checkAisle, x, nx);
-        // Rule F: arrival-order queue across both entrances and the give-way pockets; only the head enters.
-        this.noteAisleWaiter(agentId, checkAisle);
-        const firstInQueue = this.queueHead(aisle);
-        if (meeting) {
-          if (!this.nav.units.has(agentId)) {
-            const blocker = aisle.pickers.values().next().value ?? firstInQueue;
-            this.recordWait(agentId, x, z, dt, blocker, `aisle busy (${blocker})`);
-            return { allowed: false, blockedBy: blocker, reason: `aisle busy (${blocker})` };
-          }
-        } else if (aisle.pickers.size > 0) {
-          const canFollow = aisle.mode === "traverse" && intent.mode === "traverse" && aisle.dir === intent.dir;
-          if (!canFollow) {
-            const blocker = aisle.pickers.values().next().value;
-            this.recordWait(agentId, x, z, dt, blocker, `aisle busy (${blocker})`);
-            return { allowed: false, blockedBy: blocker, reason: `aisle busy (${blocker})` };
-          }
-        }
-        if (firstInQueue !== agentId) {
-          this.recordWait(agentId, x, z, dt, firstInQueue, `aisle queue (${firstInQueue})`);
-          return { allowed: false, blockedBy: firstInQueue, reason: `aisle queue (${firstInQueue})` };
-        }
+      // It stands in the mouth without a place (it made room for somebody) and wants to go elsewhere: out of it, always.
+      const side = (px) => Math.sign(px - (this.lcX + this.ccX) / 2) + Math.sign(px - (this.ccX + this.rcX) / 2), w = waypoints[step];
+      const deep = (px) => Math.min(Math.abs(px - this.lcX), Math.abs(px - this.ccX), Math.abs(px - this.rcX));
+      const end = side(x) < 0 ? this.lcX : side(x) > 0 ? this.rcX : this.ccX; // its nearest corridor; what it wants may be across it
+      const inIt = cur.aisleId === checkAisle, leaves = inIt && this.classify(w.x, w.z).aisleId !== checkAisle && (side(w.x) === side(x) || (w.x - end) * (x - end) < 0);
+      const member = this.getAisle(checkAisle).pickers.has(agentId) || (passing && this.getAisle(checkAisle).through.has(agentId));
+      const no = member ? null : leaves ? undefined : this.mayNotEnter(agentId, checkAisle, waypoints, step, hasTrolley, passing);
+      out = no === undefined || (no !== null && inIt && deep(nx) <= deep(x));
+      if (no && !out) {
+        this.recordWait(agentId, x, z, dt, no.blockedBy, no.reason);
+        return { allowed: false, blockedBy: no.blockedBy, reason: no.reason };
       }
     }
 
-    // 2. Check narrow aisle trolley cell occupancy (two trolleys NEVER occupy the same 1.5 m aisle cell;
-    // a foot-only picker squeezing past a parked trolley skips trolley-cell lock).
+    // 2. Check narrow aisle trolley cell occupancy (two trolleys NEVER occupy the same 1.5 m aisle cell).
     // Corridor and open cells are exempt so continuous overtaking uses the full floor width.
     let want0 = null, want1 = null;
-    if (hasTrolley) {
-      if (cur.kind === "aisle" && !this.claimed(cur.aisleId)) want0 = cur.cellKey;
-      if (next.kind === "aisle" && next.cellKey !== want0 && !this.claimed(next.aisleId)) {
-        if (want0 === null) want0 = next.cellKey;
-        else want1 = next.cellKey;
+    // So is the floor in front of the last row, where two find room side by side; the bodies themselves keep apart
+    // (movement/routeStep.js keepOff).
+    const cells = (at) => at.kind === "aisle" && !this.claimed(at.aisleId) && !(f && at.aisleId === f.id);
+    if (hasTrolley && !passing && !out) {
+      if (cells(body)) want0 = body.cellKey;
+      if (cells(box) && box.cellKey !== want0) {
+        if (want0 === null) want0 = box.cellKey;
+        else want1 = box.cellKey;
       }
 
       for (let wi = 0; wi < 2; wi++) {
@@ -502,6 +623,9 @@ class TrafficGrid {
         if (key === null) break;
         const owner = this.cellOwners.get(key);
         if (owner && owner !== agentId) {
+          const o = this.motion.states.get(owner), theirs = o && o.trolley;
+          // Away from it, or behind somebody who walks on: how close it may come then is seen from the bodies (keepOff).
+          if (theirs && ((theirs.x - x) * (nx - x) < 0 || o.vx * Math.sign(nx - x) > WALKS_ON)) { if (wi) want1 = null; else want0 = null; continue; }
           this.recordWait(agentId, x, z, dt, owner, `queued behind ${owner}`);
           return { allowed: false, blockedBy: owner, reason: `queued behind ${owner}` };
         }
@@ -539,21 +663,35 @@ class TrafficGrid {
     // squeeze past AISLE_Z_TOL neither drops the lock early nor leaks membership after exiting.
     const prevTracked = this.agentAisle.get(agentId);
     if (prevTracked && prevTracked.aisleId !== next.aisleId) {
-      if (next.kind === "corridor" || next.kind === "aisle" || Math.abs(nz - prevTracked.cz) > 1.2) {
+      // Turning in, body or trolley swings back over the edge of the corridor for a step: it has not left.
+      const swings = next.kind === "corridor" && Math.min(Math.abs(nx - this.lcX), Math.abs(nx - this.ccX), Math.abs(nx - this.rcX)) > 0.7 &&
+        this.classify(waypoints[step].x, waypoints[step].z).aisleId === prevTracked.aisleId;
+      // On the open floor in front of the last row, round somebody at work there and back to its own next place in that row:
+      // still at work in it, unless a truck waits for the row.
+      const round = f && prevTracked.aisleId === f.id && next.kind === "open" && nz > f.line && nz < f.line + 3.5 && nx > this.ccX + 1.6 && nx < this.rcX - 1.6 &&
+        waypoints[step].stopIndex >= 0 && this.aisleIdAt(waypoints[step].x, waypoints[step].z) === f.id && !this.getAisle(f.id).forkliftWaiters.size;
+      if (!swings && !round && (next.kind === "corridor" || next.kind === "aisle" || Math.abs(nz - prevTracked.cz) > 1.2)) {
         const prevAisle = this.getAisle(prevTracked.aisleId);
         prevAisle.pickers.delete(agentId);
         if (prevAisle.pickers.size === 0) {
           prevAisle.dir = 0;
           prevAisle.mode = "idle";
         }
+        this.motion.state(agentId).out = prevTracked;
         this.agentAisle.delete(agentId);
       }
     }
-    if (next.kind === "aisle") {
+    if (f) {
+      const { through } = this.getAisle(f.id);
+      if (passing && next.aisleId === f.id) through.add(agentId); else if (through.size) through.delete(agentId);
+    }
+    if (next.kind === "aisle" && !passing && !out) {
+      this.dropClaim(agentId, next.aisleId); // the mouth of another aisle than the one it kept a place in
+      this.claims.delete(agentId);
       const aisle = this.getAisle(next.aisleId);
-      this._removeFromQueuedAisle(agentId);
+      if (this.agentQueuedAisle.get(agentId) === next.aisleId) this.leaveQueue(agentId); // it is in; a place for the next aisle it keeps
       if (!aisle.pickers.has(agentId)) {
-        const intent = this.inferAisleEntryIntent(waypoints, step, next.aisleId, x, nx);
+        const intent = this.inferAisleEntryIntent(waypoints, step, next.aisleId);
         if (aisle.pickers.size === 0 && hasTrolley) {
           aisle.dir = this.claimed(next.aisleId) ? 0 : intent.dir;
           aisle.mode = this.claimed(next.aisleId) ? "shared" : intent.mode;
@@ -577,12 +715,12 @@ class TrafficGrid {
       held = new Set();
       this.agentCells.set(agentId, held);
     }
-    if (held.size > 0 && !(held.size === 1 && held.has(cur.cellKey))) {
-      for (const key of held) {
-        if (key !== cur.cellKey) {
-          if (this.cellOwners.get(key) === agentId) this.cellOwners.delete(key);
-          held.delete(key);
-        }
+    // Body and trolley each stand on a cell.
+    const cart = this.motion.state(agentId).trolley, box = cart ? this.classify(cart.x, cart.z) : cur, second = box.kind === "aisle" ? box.cellKey : null;
+    for (const key of held) {
+      if (key !== cur.cellKey && key !== second) {
+        if (this.cellOwners.get(key) === agentId) this.cellOwners.delete(key);
+        held.delete(key);
       }
     }
     const claimed = this.claimed(cur.aisleId);
@@ -590,13 +728,17 @@ class TrafficGrid {
       if (!claimed) {
         this.cellOwners.set(cur.cellKey, agentId);
         held.add(cur.cellKey);
+        if (second && !(this.cellOwners.has(second) && this.cellOwners.get(second) !== agentId)) {
+          this.cellOwners.set(second, agentId);
+          held.add(second);
+        }
       }
       this.getAisle(cur.aisleId).pickers.add(agentId);
       this.agentAisle.set(agentId, { aisleId: cur.aisleId, cz: cur.cz });
     }
     if (claimed) this.agentCurrentCell.delete(agentId);
     else this.agentCurrentCell.set(agentId, cur.cellKey);
-    const ws = this.waitState.get(agentId) || { blockedBy: null, blockedFor: 0, reason: "", backoffTimer: 0, x, z, isPicking: true, kind: undefined };
+    const ws = this.waitState.get(agentId) || { blockedBy: null, blockedFor: 0, at: -1, reason: "", backoffTimer: 0, x, z, isPicking: true, kind: undefined };
     if (ws.blockedBy) this._blockedCount = Math.max(0, this._blockedCount - 1);
     ws.blockedBy = null;
     ws.blockedFor = 0;
@@ -610,6 +752,12 @@ class TrafficGrid {
     st.pickTime += dt;
   }
 
+  // Does this picker stand before that truck, or aside for it?
+  isHeldBy(agentId, truckId) {
+    const s = this.motion.states.get(agentId), w = this.waitState.get(agentId);
+    return Boolean((s && s.given && s.given.to === truckId) || (w && w.blockedBy === truckId && w.kind === "motion"));
+  }
+
   // Forklift aisle safety lock: request exclusive access to `aisleId` before entering it.
   // Returns { allowed, blockedBy, reason }.
   requestForkliftAisle(forkliftId, aisleId, x, z, dt) {
@@ -620,31 +768,55 @@ class TrafficGrid {
       return { allowed: true, blockedBy: null, reason: "" };
     }
     aisle.forkliftWaiters.add(forkliftId);
-    const refuge = this.activeRefuge(aisle);
     const entering = this.nav !== undefined && this.nav.crew(aisleId)[0]; // let in, its trolley may be inside already
-    if (aisle.pickers.size === 0 && !aisle.forklift && !refuge && !entering) {
+    const leaving = this.stillLeaving(aisleId);
+    if (aisle.pickers.size === 0 && aisle.through.size === 0 && !aisle.forklift && !entering && !leaving) {
       aisle.forklift = forkliftId;
       aisle.forkliftWaiters.delete(forkliftId);
       this.clearWait(forkliftId);
       return { allowed: true, blockedBy: null, reason: "" };
     }
-    const blocker = aisle.forklift || [...aisle.pickers][0] || (refuge || entering).id;
+    const blocker = aisle.forklift || [...aisle.pickers][0] || [...aisle.through][0] || leaving || entering.id;
     this.recordWait(forkliftId, x, z, dt, blocker, `waiting for ${blocker} to clear aisle`);
     return { allowed: false, blockedBy: blocker, reason: `waiting for ${blocker} to clear aisle` };
   }
 
-  // A picker standing in an aisle's mouth as a refuge from a forklift (claim renewed every tick it stays).
-  activeRefuge(aisle) {
-    return aisle.refuge && this.now < aisle.refuge.until ? aisle.refuge : null;
+  // The truck that keeps a picker out of an aisle: the one in it, or the next that waits for it. Who only walks past in
+  // front of the last row need not wait for a truck that is itself kept out by somebody at work there.
+  truckFor(aisleId, passing) {
+    const a = this.getAisle(aisleId);
+    return a.forklift || (passing && a.pickers.size > 0 ? null : a.forkliftWaiters.values().next().value) || null;
   }
 
-  claimRefuge(aisleId, pickerId) {
-    this.getAisle(aisleId).refuge = { id: pickerId, until: this.now + REFUGE_CLAIM_SECONDS };
+  // Would tryStepPicker let this picker step there? For ways round somebody, which may lead through the mouth of an aisle.
+  mayStand(agentId, x, z) {
+    const id = this.aisleIdAt(x, z), front = this.front();
+    if (id === null || (front && id === front.id) || this.agentAisle.get(agentId)?.aisleId === id) return true;
+    if (this.closed && this.closed.has(id)) return false;
+    const a = this.getAisle(id);
+    if (a.forklift || a.forkliftWaiters.size) return false;
+    if (this.nav && this.nav.shared(id)) return this.nav.units.has(agentId);
+    if (a.pickers.size) return a.pickers.has(agentId);
+    return !a.pickerQueue.length || a.pickerQueue[0] === agentId;
   }
 
-  releaseRefuge(aisleId, pickerId) {
+  // Who has walked out of it, while the trolley is still between the racks. The picker's id, or null.
+  stillLeaving(aisleId) {
+    for (const [id, s] of this.motion.states) {
+      if (!s.inRow || !s.out || s.out.aisleId !== aisleId || this.now - s.walkedAt >= 1 || !s.trolley) continue;
+      const T = s.trolley, off = Math.min(Math.abs(T.z - s.out.cz), Math.abs(T.z - TROLLEY_OFFSET * Math.sin(T.heading) - s.out.cz));
+      if (off < 0.75) return id; // not beside the rack end already
+    }
+    return null;
+  }
+
+  // Somebody is in it, or another truck has it: more than a place kept.
+  inUse(aisleId, forkliftId) {
     const a = this.aisles.get(aisleId);
-    if (a && a.refuge && a.refuge.id === pickerId) a.refuge = null;
+    if (!a) return false;
+    if ((a.forklift && a.forklift !== forkliftId) || a.through.size > 0 || this.stillLeaving(aisleId)) return true;
+    for (const id of a.pickers) if (this.agentAisle.get(id)?.aisleId === aisleId) return true;
+    return this.nav !== undefined && this.nav.crew(aisleId).length > 0;
   }
 
   releaseForkliftAisle(forkliftId, aisleId) {
@@ -668,7 +840,7 @@ class TrafficGrid {
   }
 
   dequeueShared(queueName, agentId) {
-    if (queueName === "packing") this.tables.delete(agentId);
+    if (queueName === "packing") { this.tables.delete(agentId); this.waitSlots.delete(agentId); }
     const q = this.queues.get(queueName);
     if (!q) return;
     const idx = q.indexOf(agentId);
@@ -681,17 +853,22 @@ class TrafficGrid {
       return this.tables.get(agentId) ?? this.packTables.length + Math.max(0, this.packLine.indexOf(agentId));
     }
     const i = q ? q.indexOf(agentId) : -1;
-    if (queueName !== "packing" || i < 0 || i >= this.packTables.length) return i;
+    if (queueName !== "packing" || i < 0) return i;
     if (!this.tables.has(agentId)) {
-      const taken = new Set(this.tables.values());
-      this.tables.set(agentId, this.packTables.findIndex((_,n) => !taken.has(n)));
+      const before = q.slice(0, i).filter((id) => !this.tables.has(id)).length; // who waits before it
+      if (i >= this.packTables.length) return this.packTables.length + before;
+      const taken = new Set(this.tables.values()), n = this.packTables.findIndex((_,k) => !taken.has(k) && this.tableOpen(k));
+      if (n < 0) return this.packTables.length + before;
+      this.tables.set(agentId, n);
     }
     return this.tables.get(agentId);
   }
 
   // Off-route picker staging zone on the open floor SOUTH of packing tables and EAST of the
   // green pedestrian walkway (connX = zone.x0 - 0.30, east edge ~zone.x0 + 0.30).
-  // Two 4-slot bays on a 1.5 m Z pitch (3.0 m X pitch between bay columns), facing west (-X) toward CC.
+  // Two 4-slot bays on a 1.5 m Z pitch, facing west (-X) toward CC. Between them a lane that is clear of the trolleys
+  // of both (each reaches 1.62 m from its picker, to either side), wide enough to turn into any bay from it: the picker
+  // swings 1.3 m out on the side away from the bay.
   stagingZone() {
     const pts = this.packTables;
     const len = pts ? pts.length : 0;
@@ -711,14 +888,14 @@ class TrafficGrid {
     const z0 = southAnchorZ + 1.8;
     const zoneObj = {
       x0: x0 - 1.6,
-      x1: x0 + 3.0 + 0.8,
+      x1: x0 + 5.2 + 0.8,
       z0: z0 - 0.9,
       z1: z0 + 3 * 1.5 + 0.9,
       slotX0: x0,
       slotZ0: z0,
-      colStep: 3.0,
+      colStep: 5.2,
       rowStep: 1.5,
-      laneX: x0 + 1.15,
+      laneX: x0 + 2.95,
       laneZ: southAnchorZ + 0.9,
     };
     this._stagingCacheTables = pts;
@@ -766,8 +943,11 @@ class TrafficGrid {
     const spot = this.stagingSpot(slotIndex);
     const pts = [];
     // Clear packing tables by exiting west along the north aisle or between table rows
-    const exitZ = fromZ < this.zone.z0 + 0.5 ? Math.min(fromZ, this.io.z + 1.2) : fromZ;
-    pts.push({ x: this.io.x, z: exitZ, stopIndex: -1 });
+    const exitZ = fromZ < this.zone.z0 + 0.5 ? Math.min(fromZ, this.io.z) : fromZ;
+    const lane = this.rowLane(this.packTables.length - 1);
+    if (lane !== null && Math.abs(fromZ - lane) < 0.6 && fromX > this.packTables[0].x - 1.7) {
+      pts.push({ x: this.rowEnd(), z: lane, stopIndex: -1 }, { x: this.rowEnd(), z: this.io.z, stopIndex: -1 }, { x: this.io.x, z: this.io.z, stopIndex: -1 });
+    } else pts.push({ x: this.io.x, z: exitZ, stopIndex: -1 });
     if (spot.col > 0) {
       pts.push({ x: this.ccX, z: spot.laneZ, stopIndex: -1 });
       pts.push({ x: spot.laneX, z: spot.laneZ, stopIndex: -1 });
@@ -775,7 +955,7 @@ class TrafficGrid {
     } else {
       pts.push({ x: this.ccX, z: spot.z, stopIndex: -1 });
     }
-    pts.push({ x: spot.x, z: spot.z, stopIndex: -1 });
+    pts.push({ x: spot.x, z: spot.z, stopIndex: -1, bay: true });
     return pts;
   }
 
@@ -788,15 +968,70 @@ class TrafficGrid {
     };
   }
 
+  // Waiting for a table: places side by side between the central corridor and the tables, trolley first (who pulls it
+  // goes in ahead of it: the trolley stands in the same place, not in the corridor), each left the way it was entered, so that nobody has to go before anybody else. Kept until a table is free.
+  waitingSlot(agentId) {
+    let slot = this.waitSlots.get(agentId);
+    if (slot === undefined) {
+      const taken = new Set(this.waitSlots.values());
+      for (slot = 0; taken.has(slot);) slot++;
+      this.waitSlots.set(agentId, slot);
+    }
+    return this.packingQueueSpot(this.packTables.length + slot);
+  }
+
+  // A second row of tables stands 3 m south of the first. Between the two there is room for one trolley, close to the
+  // tables it unloads at, beside the people of the first row, and none to turn: in from the central corridor, out at the
+  // east end. The z of that lane for a table of the second row, else null.
+  rowLane(slotIndex) {
+    const table = this.packTables[slotIndex];
+    return table && table.z > this.packTables[0].z + 1 ? table.z - ROW_LANE : null;
+  }
+
+  // Nobody passes anybody in there: a table is given when no one stands before it or has yet to pass it.
+  tableOpen(slotIndex) {
+    const lane = this.rowLane(slotIndex);
+    if (lane === null) return true;
+    const { x } = this.packTables[slotIndex];
+    for (const [id, s] of this.motion.states) {
+      const T = s.trolley, table = this.tables.get(id);
+      if (!T) continue;
+      const inside = Math.abs(T.z - lane) < 0.9 && T.x > this.ccX + 1 && T.x < this.rowEnd();
+      if ((inside || (table !== undefined && this.rowLane(table) !== null)) && !(inside && T.x > x + 3.4)) return false;
+    }
+    return true;
+  }
+
+  // A waiting place has the trolley first, towards the tables, so it is where none of them stands: south of the one row,
+  // as far as the trucks' lane; the ones too many north of it. With a second row the lane between the two stays free,
+  // and the last who can be waiting (four of eight, seven with one table) stands at the first table's end, close to the corridor.
+  waitSpot(slot) {
+    const z = this.packTables[0].z, two = this.rowLane(this.packTables.length - 1) !== null;
+    const at = two ? [z - 1.45, z - 2.3, z + 4.08, z] : [z + 1.52, z + 2.33, z + 3.14, z + 3.95, z - 1.45, z - 2.3, z];
+    const n = Math.min(slot, at.length - 1);
+    return { x: this.ccX + (at[n] === z ? 0.78 : 1.45), z: at[n] };
+  }
+
+  // Whether a picker on its way (not in the middle of making room) stands just south of the tables.
+  southOfTables(id) {
+    const st = this.motion.state(id), T = st.trolley, P = this.packTables, n = P.length;
+    return Boolean(T) && n > 0 && !st.given && T.z > P[n - 1].z + 1 && T.x > P[0].x - 1.8 && T.x < Math.max(P[n - 1].x, P[Math.min(n, 4) - 1].x) + 2.4;
+  }
+
+  // Where whoever comes out of there turns into the open floor east of the tables.
+  rowEnd() { return Math.max(...this.packTables.map((t) => t.x)) + 3.9; }
+
   packingQueueSpot(slotIndex) {
     const z = this.zone;
     const table = this.packTables[slotIndex];
+    const lane = this.rowLane(slotIndex);
+    if (lane !== null) return { x: table.x, z: lane, tableX: table.x, tableZ: table.z, isActiveSlot: true };
     if (table) {
-      return { x: table.x, z: table.z - 1.75, tableX: table.x, tableZ: table.z, isActiveSlot: true };
+      return { x: table.x, z: table.z - 1.45, tableX: table.x, tableZ: table.z, isActiveSlot: true };
     }
-    const offset = queueSpot(slotIndex - this.packTables.length);
+    const slot = slotIndex - this.packTables.length;
     return {
-      x: z.x0 + 1.2 + offset.x, z: z.z0 - 2.6 + offset.z,
+      ...this.waitSpot(slot),
       tableX: this.packTables[0].x, tableZ: this.packTables[0].z, isActiveSlot: false,
     };
   }
@@ -824,14 +1059,14 @@ class TrafficGrid {
   recordWait(agentId, x, z, dt, blockedBy, reason) {
     let ws = this.waitState.get(agentId);
     if (!ws) {
-      ws = { blockedBy: null, blockedFor: 0, reason: "", backoffTimer: 0, x, z, isPicking: false, kind: undefined };
+      ws = { blockedBy: null, blockedFor: 0, at: -1, reason: "", backoffTimer: 0, x, z, isPicking: false, kind: undefined };
       this.waitState.set(agentId, ws);
     }
     const wasBlocked = Boolean(ws.blockedBy);
     ws.blockedBy = blockedBy || "queue";
     ws.kind = "grid";
     if (!wasBlocked) this._blockedCount++;
-    ws.blockedFor += dt;
+    ws.blockedFor += dt; ws.at = this.now;
     ws.reason = reason || "waiting";
     ws.x = x;
     ws.z = z;
@@ -862,13 +1097,13 @@ class TrafficGrid {
   recordMotionWait(agentId, x, z, dt, blockedBy, reason) {
     let ws = this.waitState.get(agentId);
     if (!ws) {
-      ws = { blockedBy: null, blockedFor: 0, reason: "", backoffTimer: 0, x, z, isPicking: false, kind: undefined };
+      ws = { blockedBy: null, blockedFor: 0, at: -1, reason: "", backoffTimer: 0, x, z, isPicking: false, kind: undefined };
       this.waitState.set(agentId, ws);
     }
     if (!ws.blockedBy) this._blockedCount++;
     ws.blockedBy = blockedBy;
     ws.kind = "motion";
-    ws.blockedFor += dt;
+    ws.blockedFor += dt; ws.at = this.now;
     ws.reason = reason;
     ws.x = x;
     ws.z = z;
@@ -891,7 +1126,6 @@ class TrafficGrid {
     this.vehicleHolds.set(id, shape);
   }
 
-  // A forklift stopped by a standing picker asks it to clear the forklift's route (routeStep refuge).
   // A picker whose body and trolley are both outside the aisle it is tracked in gives that aisle up (and the
   // aisle cells it still holds). tryStepPicker keeps the membership while the body is on open floor within
   // 1.2 m of the aisle line (a squeeze past a rack end), and a picker standing aside for a truck only takes
@@ -905,6 +1139,7 @@ class TrafficGrid {
     a.pickers.delete(agentId);
     if (a.pickers.size === 0) { a.dir = 0; a.mode = "idle"; }
     this.agentAisle.delete(agentId);
+    this.motion.state(agentId).out = tracked;
     if (this.nav) this.nav.release(agentId);
     const held = this.agentCells.get(agentId);
     if (held) for (const key of [...held]) { if (this.cellOwners.get(key) === agentId) this.cellOwners.delete(key); held.delete(key); }
@@ -980,15 +1215,14 @@ class TrafficGrid {
             const w = this.waitState.get(walker);
             const st = this.motion.state(walker);
             if (!(st.row && st.row.id === w.blockedBy && st.clock < st.row.until)) {
-              this.grantRightOfWay(walker, w.blockedBy);
-              this.deadlocksResolved++;
+              this.grantRightOfWay(walker, w.blockedBy); // one of two on foot goes first: counted there, no deadlock
               resolved.push(walker);
             }
           } else if (cycle.some(isVehicleId) && cycle.some((id) => !isVehicleId(id))) {
-            // A picker and a forklift waiting on each other: the picker yields. It gives up an aisle it is no
-            // longer in (leaveAisleIfOut) and clears the truck's route (requestClear: it steps aside or takes
-            // a refuge as for a truck working its aisle), then resumes. Never a backoff that only drops the
-            // picker's blocker: that hides the cycle and changes nothing.
+            // A picker and a forklift waiting on each other: the picker gives up an aisle it is no longer in
+            // (leaveAisleIfOut); room for the truck it makes by itself (movement/routeStep.js makeRoom), which is
+            // counted here once per CLEAR_SECONDS (requestClear). Never a backoff that only drops the picker's
+            // blocker: that hides the cycle and changes nothing.
             const pid = cycle.find((id) => !isVehicleId(id) && isVehicleId(this.waitState.get(id).blockedBy)) ||
               cycle.find((id) => !isVehicleId(id));
             const fid = isVehicleId(this.waitState.get(pid).blockedBy) ? this.waitState.get(pid).blockedBy : cycle.find(isVehicleId);
@@ -1002,8 +1236,10 @@ class TrafficGrid {
             }
           } else {
             const victim = cycle[0];
-            this.backoffAgent(victim);
-            resolved.push(victim);
+            if (!(this.waitState.get(victim).backoffTimer > 0)) {
+              this.backoffAgent(victim);
+              resolved.push(victim);
+            }
           }
           break;
         }
@@ -1045,6 +1281,8 @@ class TrafficGrid {
       this.requestClear(last, truck);
       this.backoffAgent(last);
       this.deadlocksResolved--; // backoffAgent counts one; this event is counted once below
+      // Waiting did not help: the truck stands in the picker's only way out and makes room.
+      if (n > 1) this.vehicleBackoffRequests.push({ id: truck, others: [], streak: n });
     }
     this._vehicleCycles.delete(key);
     this.vehicleCycleBackoffs++;
@@ -1109,11 +1347,14 @@ class TrafficGrid {
         throw new Error(`Safety violation in aisle ${aisleId}: forklift ${a.forklift} with pickers [${[...a.pickers]}]`);
       }
     }
-    // 2. Every agent's current narrow aisle cell is owned exclusively by that agent
+    // 2. Two pickers recorded in the same narrow aisle cell stand apart in it: one is on its way out of it, away from
+    // the other (tryStepPicker), or they are not both there
     const seenCurrent = new Map();
+    const body = (id) => { const s = this.motion.states.get(id), T = s && s.trolley; return T ? { x: T.x - TROLLEY_OFFSET * Math.cos(T.heading), z: T.z - TROLLEY_OFFSET * Math.sin(T.heading) } : null; };
     for (const [agentId, key] of this.agentCurrentCell) {
       if (!key.startsWith("A:")) continue;
-      if (seenCurrent.has(key)) {
+      const a = seenCurrent.has(key) ? body(agentId) : null, b = a && body(seenCurrent.get(key));
+      if (seenCurrent.has(key) && !(a && b && Math.hypot(a.x - b.x, a.z - b.z) >= 2 * BODY_RADIUS)) {
         throw new Error(`Cell collision in ${key}: both ${seenCurrent.get(key)} and ${agentId}`);
       }
       seenCurrent.set(key, agentId);

@@ -35,7 +35,7 @@ async function run() {
       // A truck and a picker K in each other's way (K stepping aside), a picker W with an order held up in an aisle by B,
       // who is not waiting, and a parked truck. Which second that is depends on the day, so it is looked for.
       window.toWait=()=>{for(let i=0;i<14400;i++){t.update(.25);const m=t.log.current, c=[...m.keys()].map(k=>t.log.trace(k).cycle).find(c=>c.length===2 && c.some(k=>k[0]==='F'));
-        const F=c?.find(k=>k[0]==='F'), K=c?.find(k=>k[0]==='P'), idle=c && t.getAgents().find(a=>/^FL/.test(a.id) && a.visible===false)?.id;
+        const F=c?.find(k=>k[0]==='F'), K=c?.find(k=>k[0]==='P'), idle=c && t.getAgents().find(a=>/^FL/.test(a.id) && !a.active)?.id;
         const W=c && [...m.values()].find(e=>e.id[0]==='P' && e.order && /^P/.test(e.blockedBy) && /^[LR]:/.test(e.zone) && t.log.trace(e.id).end==='free' && t.log.trace(e.id).path.length===2);
         if(W && K && idle && !m.get(K).stopped){t.paused=true;t.display();return {F,K,W:W.id,B:W.blockedBy,idle,zone:w.zoneName(W.zone),waits:m.size}}} throw Error('no such moment in an hour')};
       t.setPickerCount(8);q('[data-play]').click();`);
@@ -64,10 +64,12 @@ async function run() {
     await click("[data-tab=floor]");
     assert.equal(await ev("q('.plan_actor[aria-pressed=true]').dataset.actor"),W);
 
-    // A parked forklift has no 3D model on screen: it stays selectable here and says so instead of jumping away.
+    // A parked forklift stands where it was left: it can be followed like one at work.
     await click("[data-row="+idle+"]");
     await press(".plan_detail","3D로 추적");
-    assert(await ev("!!q('.wm_planning') && /3D 화면에 없습니다/.test(q('[data-tip]').textContent)"));
+    assert(await ev("!q('.wm_full') && w.nav.followAgent.id==='"+idle+"'"));
+    await click("[data-picker="+W+"]");
+    await click("[data-tab=floor]");
     await click("[data-row="+W+"]");
     // Every way out of the plan lands where it says.
     await press(".plan_detail","주문 처리 과정");

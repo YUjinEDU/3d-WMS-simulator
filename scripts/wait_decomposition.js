@@ -14,7 +14,7 @@
 //   wait      the picker reports a reason (this is what timeSplit.wait counts; the "wait %" KPI)
 //   no reason the picker is in a motion phase, does not move and reports nothing (the motion kernel
 //             braked to zero without a recorded wait). Before step 2.5a these were booked as travel.
-// "moving" ticks spent walking to a give-way pocket count as wait in timeSplit; they are listed as
+// "moving" ticks spent walking to a place aside count as wait in timeSplit; they are listed as
 // "(moving) <reason>" so the stationary and the walking part can be told apart.
 //
 // Usage: node scripts/wait_decomposition.js [--strategies=CLASS-BASED,RANDOM] [--pickers=3,6,8]

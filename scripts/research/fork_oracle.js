@@ -20,7 +20,7 @@
 //           it are lower bounds.
 //   othersWait = sum over the OTHER staffed pickers of the increase of TrafficGrid agentStats.waitTime over
 //           [t0, t0 + H]. waitTime is the lock and queue wait: every TrafficGrid.recordWait (aisle occupancy,
-//           aisle queue, forklift in aisle or waiting, refuge of a picker in an aisle mouth, packing queue,
+//           aisle queue, forklift in aisle or waiting, making room, packing queue,
 //           acknowledging a yield, ...) and the deadlock back-off seconds (tryStepPicker, booked without a
 //           blocker). It EXCLUDES motion waits (recordMotionWait: the movement kernel capped the speed to zero
 //           behind a peer), which go to agentStats.motionWaitTime; that term is logged separately as

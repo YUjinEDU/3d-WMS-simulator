@@ -109,7 +109,7 @@ function follow(sim, hours, act = ()=>{}) {
       for (const q of list) { const was = landed.get(q.id); assert.deepEqual([q.sku,q.orderId,q.taskId,q.picker,q.tote,q.batchId],[was.sku,was.orderId,was.taskId,was.picker,was.tote,was.batchId]); }
       assert.equal(unitLedger(sim,{ages:false}).closure,0);
       const v = checkView(sim);
-      for (const p of v.people) seen.moves.add(p.bay);
+      for (const p of v.people) if (p.walking) seen.moves.add(p.bay);
       if (v.jack.loaded) seen.moves.add("B");
     }
     const load = sim.outbound.bayB.truck.load?.containers || [];
@@ -117,9 +117,14 @@ function follow(sim, hours, act = ()=>{}) {
     // Nothing jumps: containers, the people pushing them and the jack move at most a walking or driving step per tick.
     const out = outboundView(sim), now = new Map(out.containers.map(c=>[c.id,c]));
     now.set("jack",out.jack);
+    for (const p of out.people) now.set("who pushes at "+p.bay,p);
     for (const [id,c] of now) {
       const was = seen.last.get(id);
       if (was) assert.ok(Math.hypot(c.x-was.x,c.z-was.z) < .8,`${id} jumps ${JSON.stringify([was.x,was.z,c.x,c.z])} at ${sim.simTime}`);
+      if (was && c.walking !== undefined) {
+        assert.ok(Math.hypot(c.x-was.x,c.z-was.z) < .4,`${id} runs at ${sim.simTime}`);
+        assert.ok(Math.abs(Math.atan2(Math.sin(c.heading-was.heading),Math.cos(c.heading-was.heading))) < 1.2,`${id} snaps round at ${sim.simTime}`);
+      }
       if (was && id === "jack") seen.turn = Math.max(seen.turn,Math.abs(Math.atan2(Math.sin(c.heading-was.heading),Math.cos(c.heading-was.heading))));
     }
     seen.last = now;
@@ -217,7 +222,7 @@ const cases = {
       a.readyCages = [{...a.openCage, id:"moved", slot:i, cartons:[box]}];
       a.openCage = {...a.openCage, id:"standing", slot:j, cartons:[box]};
       a.truck.state = "loading"; a.truck.x = bay.bounds.east+3.2;
-      for (let t = 0; t < 12; t += FIXED_DT) {
+      for (let t = 0; t < bay.cageLoadSec(); t += FIXED_DT) {
         a.truck.elapsed = t;
         const [m,n] = outboundView(bay).containers;
         assert.ok(Math.abs(m.x-n.x) > .85 || Math.abs(m.z-n.z) > .75,`cage from spot ${i} goes through spot ${j}`);

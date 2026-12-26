@@ -16,7 +16,7 @@
     "test:golden": "node scripts/test_golden.js",
     "test:e2e": "bash scripts/verify.sh --e2e",
     "test:full": "node scripts/test_golden.js && bash scripts/verify.sh --full --e2e",
-    "test:gates": "node scripts/test_dispatch_policy.js && node scripts/audit_trolley_collisions.js --gate --hours 0.5 --jobs 4 && node scripts/test_liveness.js --quick --jobs=4 && npm run test:field",
+    "test:gates": "node scripts/test_dispatch_policy.js && node scripts/audit_trolley_collisions.js --gate --hours 0.5 --jobs 4 && node scripts/test_liveness.js --quick --jobs=4 && node scripts/test_walking.js && node scripts/fuzz_movement.js --most 7 --n 50 && node scripts/test_movement_watch.js && node scripts/test_drawn_frames.js && npm run test:field",
     "test:field": "node scripts/test_rack_lift.js && node scripts/test_liveness.js --seeds=1-6 --jobs=4 --rule=moveRule=autonomous-styles,packFlow=handled,scanRule=physical,liftRule=two-stop",
     "test:liveness": "node scripts/test_liveness.js --full --jobs=5",
     "test:mutation": "node scripts/mutation/run_mutations.js --jobs=5",

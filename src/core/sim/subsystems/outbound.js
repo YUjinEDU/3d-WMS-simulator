@@ -8,8 +8,11 @@ const { drivePath, driveDock } = require("../movement/vehicles");
 const TRAILER_PALLET_SLOTS = 26; // 53 ft dry van, single-stacked 48x40 pallets (standard floor count)
 const CARTONS_PER_PALLET = 8; // 2 layers x 4 shipping cartons per B2B store pallet
 const CAGE_LOAD_SEC = 12.0, LOT_LOAD_SEC = 10.0; // one cage onto truck A, the lot onto truck C
+// Handled flow: somebody walks to it from beside the door, pushes it in and walks back, 28 m in all (packingView.js trip).
+// The lot at Bay C is closed when that person takes hold of it, and its place is free a little later.
+const PUSH_TRIP_SEC = 28, LOT_GRIP_SEC = 6, LOT_CLEAR_SEC = 9;
 // Handled flow: floor spots of the pallets at Bay B, the lane the pallet jack uses north of them, and where it parks.
-const PALLET_SPOTS = 3, PALLET_STEP = 1.7, JACK_LANE = -2.6, JACK_HOME_X = -2.6, JACK_TURN = 1.9;
+const PALLET_SPOTS = 3, PALLET_STEP = 1.7, JACK_LANE = -2.6, JACK_HOME_X = -1.6, JACK_TURN = 1.9;
 const CAGE_ORDER = [1, 2, 3, 0]; // slot 0 is on the pedestrian lane: last
 const JACK_SPEED = 1.3, JACK_LIFT_SEC = 3; // m/s; s to go under a pallet and raise it (C)
 const CARRIER_BY_BAY = { A: "PARCEL-CARRIER-A", B: "STORE-CARRIER-B", C: "LTL-OVERFLOW-C" };
@@ -247,6 +250,15 @@ class OutboundMethods {
   // Where the pallet jack parks, as it comes to rest after a return: body to the west.
   jackHome() { return { x: this.bounds.east + JACK_HOME_X, z: this.anchors.dockB.z + JACK_LANE, heading: -1.5 * Math.PI }; }
 
+  cageLoadSec() { return this.traffic.packLine ? PUSH_TRIP_SEC : CAGE_LOAD_SEC; }
+
+  lotLoadSec() { return this.traffic.packLine ? PUSH_TRIP_SEC : LOT_LOAD_SEC; }
+
+  lotMoving() {
+    const tr = this.outbound.bayC.truck;
+    return tr.state === "loading" && tr.elapsed >= LOT_GRIP_SEC && tr.elapsed < LOT_CLEAR_SEC;
+  }
+
   jackLoadSec() { return this.config.trailerLoadTime / TRAILER_PALLET_SLOTS; }
 
   stepOutbound(dt) {
@@ -273,7 +285,7 @@ class OutboundMethods {
           tr.elapsed = 0;
         }
         tr.elapsed += dt;
-        if (tr.elapsed >= CAGE_LOAD_SEC) {
+        if (tr.elapsed >= this.cageLoadSec()) {
           tr.elapsed = 0;
           let cage = null;
           if (bay.readyCages.length) {
@@ -390,13 +402,13 @@ class OutboundMethods {
       } else if (tr.state === "loading") {
         tr.x = dockX;
         tr.elapsed += dt;
-        // Handled flow: the lot is closed when the move starts; cartons that arrive meanwhile wait for the next truck.
-        if (handled ? !tr.load.containers.length : tr.elapsed >= LOT_LOAD_SEC) {
+        // Handled flow: the lot is closed before it is moved; cartons that arrive after that wait for the next truck.
+        if (handled ? !tr.load.containers.length && tr.elapsed >= LOT_GRIP_SEC : tr.elapsed >= this.lotLoadSec()) {
           const lot = bay.lot;
           bay.lot = this.newContainer("LOT");
           if (lot.cartons.length) this.loadOnTruck(tr, lot);
         }
-        if (tr.elapsed >= LOT_LOAD_SEC) {
+        if (tr.elapsed >= this.lotLoadSec()) {
           bay.loadsShipped++;
           this.releaseTruck(bay);
         }
@@ -407,4 +419,4 @@ class OutboundMethods {
   }
 }
 
-module.exports = { OutboundMethods, CARRIER_BY_BAY, CAGE_LOAD_SEC, LOT_LOAD_SEC, jackLead };
+module.exports = { OutboundMethods, CARRIER_BY_BAY, jackLead };

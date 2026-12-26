@@ -16,15 +16,28 @@ const PLACE_SEC = { ecom: 3, b2b: 5 }; // per carton into the cage / onto the pa
 const CART_CARTONS = { ecom: 8, b2b: 4 }; // cartons per trip to the bay (C)
 const IDLE_BEFORE_TRIP = 15; // s without a ready order before a part-full cart leaves
 const CUTOFF_MARGIN = 240; // s before the carrier's cut-off in which a part-full cart leaves
+const QUICK = 1.4; // times the walking speed: a step out of the way of a truck
 const SQUEEZE_SEC = 6; // s stood behind a person before creeping past (motion right of way)
 
 const TRUCK_L = 1.525, TRUCK_W = 0.5, TRUCK_CENTRE = 0.225, BODY_GAP = 0.3; // half sizes of an order picker truck
 const CROSS_HALF = 1.3, CROSS_LOOK = 9, CROSS_WAIT = 20; // m, m, s: crossing the forklift highway on foot
 
-const REACH_Z = 0.9; // where a packer stands at a shelf or the outgoing cartons, south of the bench line
-// The packers' lane: behind whoever works at a bench. South of the second row (stations 5-8) the trucks drive, so it is closer there.
-const rowLane = (st) => st.z + (st.index < 4 ? 1.3 : REACH_Z);
-const BENCH_X = -0.1, BENCH_Z = 0.7, INTAKE_X = -1.4, OUT_X = 1.5, GAP_X = 2.65; // from the table centre
+const REACH_Z = 0.8; // where a packer stands at a shelf or the outgoing cartons, south of the bench line
+// The packers' lane: behind whoever works at a bench. South of the second row (stations 5-8) the trucks drive, so it is a little closer there.
+const rowLane = (st) => st.z + (st.index < 4 ? 1.3 : 1.1);
+const LANE_IN = -4.6, LANE_OUT = -3.7, BESIDE = 0.9; // m: the lane between the bays and the parked pallet jack (from the east wall), to them and back; the way back beside the way there
+const OFF_LINE = 0.2; // m: how far off its line somebody beside the containers may come towards them
+const BAY_WAIT = 2.6; // m from the container's line
+const BENCH_X = -0.1, BENCH_Z = 0.7, INTAKE_X = [-1.4, -2.1, -0.7, 0.6], OUT_X = 1.5, GAP_X = 2.65; // from the table centre
+
+const TURN_RATE = 4; // rad/s: a person turns round in under a second, not between two ticks
+// Right round goes by the south: tables, shelves and containers are north of where a packer stands.
+function faceTo(w, heading, dt) {
+  let d = Math.atan2(Math.sin(heading - w.heading), Math.cos(heading - w.heading));
+  if (Math.abs(d) > 2.6 && Math.sin(w.heading + d / 2) > 0) d -= Math.sign(d) * 2 * Math.PI;
+  const most = TURN_RATE * dt;
+  w.heading = Math.abs(d) <= most ? heading : w.heading + Math.sign(d) * most;
+}
 
 function newPacker(table) {
   const x = table.x + BENCH_X, z = table.z + BENCH_Z, heading = Math.PI / 2;
@@ -83,6 +96,12 @@ class PackerMethods {
       if (!p.active || p.phase !== "travel" || p.stopCursor < p.orderedStops.length || p.step > p.waypoints.length - 2) continue;
       const spot = T.packingQueueSpot(T.queueIndex("packing", p.id)), last = p.waypoints[p.waypoints.length - 1];
       if (last.x === spot.x && last.z === spot.z) continue;
+      const corner = p.waypoints[p.waypoints.length - 3];
+      if (T.rowLane(T.queueIndex("packing", p.id)) !== null && p.step <= p.waypoints.length - 3 && corner.x === T.ccX && corner.z === this.io.z) { // straight to the lane between the rows
+        p.waypoints = [...p.waypoints.slice(0, -3), { x: T.ccX, z: spot.z, stopIndex: -1 }, { x: spot.x - 1.6, z: spot.z, stopIndex: -1 }, { x: spot.x, z: spot.z, stopIndex: -1 }];
+        p.routeVersion++;
+        continue;
+      }
       p.waypoints = [...p.waypoints.slice(0, -2), { x: spot.x, z: this.io.z, stopIndex: -1 }, { x: spot.x, z: spot.z, stopIndex: -1 }];
       p.routeVersion++;
     }
@@ -95,7 +114,7 @@ class PackerMethods {
     const boxes = p.allocator.totes.flatMap((t) => t.boxes).filter(Boolean);
     let best = -1, top = -Infinity;
     for (let i = 0; i < this.packStationCount; i++) {
-      if (taken.has(i)) continue;
+      if (taken.has(i) || !this.traffic.tableOpen(i)) continue;
       const st = this.packStations[i], channel = st.reassignedTo || st.stationType;
       let score = st.enabled ? 0 : -1000;
       for (const b of boxes) {
@@ -236,27 +255,51 @@ class PackerMethods {
   // Bench to bay: south of the tables to the end of the row, across the forklift highway beside the main aisle, then
   // the pedestrian lane. The aisle north of the tables stays free for the pickers.
   bayPath(st, bay) {
-    const lane = this.bounds.east - 4, end = this.anchors.packTables[3].x + 4.5, spot = this.bayStand(bay), cross = this.io.z + 1.5;
+    const lane = this.bounds.east + LANE_IN, end = this.anchors.packTables[3].x + 4.5, spot = this.bayStand(bay), cross = this.io.z + 1.5;
     return [{ x: st.x + OUT_X, z: rowLane(st) }, { x: end, z: rowLane(st) }, { x: end, z: cross }, { x: lane, z: cross }, { x: lane, z: spot.z }, spot];
   }
 
+  // And back to the bench on the other side of that way: who comes and who goes do not meet head-on.
+  homePath(st, bay) {
+    const lane = this.bounds.east + LANE_OUT, end = this.anchors.packTables[3].x + 4.5 + BESIDE, cross = this.io.z + 1.5 + BESIDE, row = rowLane(st) + (this.traffic.packTables.length <= 4 ? BESIDE : 0);
+    return [{ x: lane, z: this.bayStand(bay).z }, { x: lane, z: cross }, { x: end, z: cross }, { x: end, z: row }, { x: st.x + BENCH_X, z: row }, { x: st.x + BENCH_X, z: st.z + BENCH_Z }];
+  }
+
+  // One at a time at the container of a bay: the next one waits in the lane, clear of who comes out. Of two who wait
+  // the nearer goes first; as near, the one of the first station.
+  bayTaken(st, w) {
+    if (w.phase !== "carry" || w.pathIdx !== w.path.length - 2) return false;
+    const at = w.path[w.pathIdx], off = Math.abs(w.z - at.z);
+    if (off >= BAY_WAIT || off <= BAY_WAIT - 1) return false;
+    return this.packStations.some(({ index, packer: o }) => {
+      if (o === w || o.bay !== w.bay) return false;
+      if (o.phase === "place" || (o.phase === "carry" && o.pathIdx === o.path.length - 1)) return true;
+      const ahead = o.phase === "carry" && o.pathIdx === o.path.length - 2 ? off - Math.abs(o.z - at.z) : -1;
+      return ahead > 0.5 || (ahead >= -0.5 && index < st.index);
+    });
+  }
+
   // The straight way between the east highway and an aisle west of the central corridor runs through the benches or
-  // the pickers' standby area. With people at work there, forklifts take the free strip between the two instead.
-  aroundPackers(fromX, fromZ, pts) {
-    const stage = this.traffic.stagingZone(), strip = stage.laneZ - 0.6, west = this.io.x, out = [];
+  // the pickers' standby area: forklifts take the free strip between the two instead. South of that the trolleys are
+  // parked and columns stand: there they take the lane north of them. Either way the other one when another truck stands in it.
+  aroundPackers(fromX, fromZ, pts, alternate = false) {
+    const stage = this.traffic.stagingZone(), strip = stage.laneZ - 0.6, west = this.io.x, east = this.anchors.eastHighwayX, cross = this.anchors.southCrossZ, out = [];
     let a = { x: fromX, z: fromZ };
     for (const b of pts) {
       const across = Math.abs(a.z - b.z) < 0.01 && Math.min(a.x, b.x) < this.zone.x0 && Math.max(a.x, b.x) > stage.x1;
-      if (across && a.z > this.io.z + 0.5 && a.z < stage.z1) {
-        const line = [{ x: west, z: a.z }, { x: west, z: strip }, { x: this.anchors.eastHighwayX, z: strip }];
-        if (a.x > b.x) line.reverse();
-        out.push(...line);
-        if (a.x < b.x) out.push(b);
+      const lane = !across ? 0 : a.z > this.io.z + 0.5 && a.z < stage.z1 ? (alternate ? cross : strip) : a.z > cross + 1 ? (alternate ? strip : cross) : 0;
+      if (lane) {
+        const line = [{ x: west, z: a.z }, { x: west, z: lane }, { x: east, z: lane }, { x: east, z: a.z }];
+        out.push(...(a.x > b.x ? line.reverse() : line));
       }
       out.push(b);
       a = b;
     }
-    return out.filter((p, i) => !i || p.x !== out[i - 1].x || p.z !== out[i - 1].z);
+    // Not on along a trunk past its turn and back again.
+    const back = (o, p, q) => q && Math.abs(o.x - p.x) < 0.01 && Math.abs(q.x - p.x) < 0.01 && (p.z - o.z) * (q.z - p.z) < 0;
+    const way = out.filter((p, i) => !i || p.x !== out[i - 1].x || p.z !== out[i - 1].z);
+    for (let i = way.length - 2; i >= 0; i--) if (back(i ? way[i - 1] : { x: fromX, z: fromZ }, way[i], way[i + 1])) way.splice(i, 1);
+    return way;
   }
 
   // A packer never walks through a truck: touching one, it slides along the side of the truck round an end.
@@ -297,8 +340,7 @@ class PackerMethods {
   }
 
   sendHome(st, w, from) {
-    const home = { x: st.x + BENCH_X, z: st.z + BENCH_Z };
-    this.send(w, "back", from ? [...this.bayPath(st, from).reverse().slice(1), home] : [home]);
+    this.send(w, "back", from ? this.homePath(st, from) : [{ x: st.x + BENCH_X, z: st.z + BENCH_Z }]);
   }
 
   // The truck a person at the edge of the forklift highway lets pass: close to the crossing and under way, or
@@ -324,14 +366,26 @@ class PackerMethods {
         return false;
       }
     }
+    if (this.bayTaken(st, w)) {
+      motion.stop(st.id);
+      w.stood = 0;
+      w.blocker = null;
+      return false;
+    }
     if (crossing) peers = peers.filter((p) => !p.vehicle);
     const speed = WALK_SPEED * (w.load.length ? 0.9 : 1);
     const m = motion.step({ id: st.id, x: w.x, z: w.z, vehicle: undefined, junction: undefined, cart: undefined,
       narrow: w.z > this.io.z + 1, narrowTurn: undefined, queue: undefined, passThrough: !last, nextGoal: last ? undefined : w.path[w.pathIdx + 1],
       inStaging: undefined, load: w.load.length ? 2 : 0, turning: undefined }, peers, goal, dt, speed);
     const to = this.roundTruck(w, m.nx, m.nz, goal, speed * dt * 0.6);
+    // Out of the way of a truck that swings round: a quick step, never more of one.
+    const far = Math.hypot(to.x - w.x, to.z - w.z) / (QUICK * speed * dt);
+    if (far > 1) { to.x = w.x + (to.x - w.x) / far; to.z = w.z + (to.z - w.z) / far; }
+    // Beside the containers of the bays it stays clear of them, cart and all: in front of them, and in the lane past them.
+    if (w.phase === "carry" && last || w.phase === "back" && w.pathIdx === 0 && !last) to.z = Math.max(to.z, Math.min(w.z, goal.z - OFF_LINE));
+    else if (Math.abs(goal.x - this.bounds.east - LANE_IN) < 0.01 || Math.abs(goal.x - this.bounds.east - LANE_OUT) < 0.01) to.x = Math.max(to.x, Math.min(w.x, this.bounds.east + LANE_IN - OFF_LINE));
     if (bodyRackOverlap(to.x, to.z, racksForGrid(this.traffic)).pen <= 0) { w.x = to.x; w.z = to.z; }
-    w.heading = -m.heading;
+    faceTo(w, -m.heading, dt);
     w.stride += m.travel;
     w.walked += m.travel;
     if (m.travel < 1e-3) {
@@ -372,11 +426,25 @@ class PackerMethods {
     this.nextShelf(st, st.packer);
   }
 
+  // Who else takes pairs from the shelf of a table, or is on the way there.
+  atShelf(table, w) {
+    return this.packStations.map((s) => s.packer).filter((o) => o && o !== w && o.source === table && (o.phase === "fetch" || o.phase === "grab"));
+  }
+
+  // A shelf has room for as many people as there are places in front of it. A job that would send one more there, now or
+  // after another shelf, waits.
+  shelfFull(rec) {
+    return Object.keys(rec.at).some((t) => rec.at[t] > 0 &&
+      this.packStations.filter((s) => s.activeJob && s.activeJob.from.some((f) => !f.got && f.table === +t)).length >= INTAKE_X.length);
+  }
+
   nextShelf(st, w) {
     const part = st.activeJob.from.find((f) => !f.got);
     if (part) {
       w.source = part.table;
-      this.send(w, "fetch", this.tablePath(w, part.table, INTAKE_X));
+      // At a shelf others take pairs from as well: beside them.
+      const { x } = this.packStations[part.table], there = this.atShelf(part.table, w).map((o) => o.path[o.path.length - 1].x - x);
+      this.send(w, "fetch", this.tablePath(w, part.table, INTAKE_X.find((dx) => there.every((at) => Math.abs(at - dx) > 0.1)) ?? INTAKE_X[0]));
       return;
     }
     w.source = -1;
@@ -397,6 +465,7 @@ class PackerMethods {
     for (const st of this.packStations) {
       const w = st.packer;
       w.prevX = w.x; w.prevZ = w.z; w.prevHeading = w.heading; w.prevStride = w.stride;
+      if (w.phase === "idle" || w.phase === "pack" || w.phase === "grab") faceTo(w, Math.PI / 2, dt); // the table; with a cart it stays beside it
       if (w.phase === "idle") {
         if (!st.enabled) continue;
         if (this.wantsTrip(st)) { this.startLoading(st, w, st.index); continue; }
@@ -421,7 +490,7 @@ class PackerMethods {
       if (w.phase === "fetch") w.phase = "grab";
       else if (w.phase === "collect") w.phase = "load";
       else if (w.phase === "carry") w.phase = "place";
-      else if (w.phase === "return" && job) { w.phase = "pack"; w.heading = Math.PI / 2; }
+      else if (w.phase === "return" && job) { w.phase = "pack"; }
       else if (w.phase === "return" || w.phase === "back") this.packerHome(st, w);
       w.timer = 0;
       return;
@@ -456,7 +525,7 @@ class PackerMethods {
       }
       const carton = w.load[0];
       if (w.bay !== "C" && this.bayFor(carton.channel) !== w.bay) { // the bay filled up on the way
-        const from = this.bayStand(w.bay), lane = this.bounds.east - 4;
+        const from = this.bayStand(w.bay), lane = this.bounds.east + LANE_OUT;
         w.bay = "C";
         const to = this.bayStand("C");
         this.send(w, "carry", [{ x: lane, z: from.z }, { x: lane, z: to.z }, to]);
@@ -464,6 +533,7 @@ class PackerMethods {
       }
       const spot = this.bayStand(w.bay);
       if (Math.hypot(spot.x - w.x, spot.z - w.z) > 0.3) { this.send(w, "carry", [spot]); return; } // the next container stands elsewhere
+      if (w.bay === "C" && this.lotMoving()) w.timer = 0; // not into the lot that is being pushed away, nor in its place yet
       if (w.timer < PLACE_SEC[carton.channel]) return;
       w.load.shift();
       w.timer = 0;
@@ -475,7 +545,6 @@ class PackerMethods {
 
   packerHome(st, w) {
     w.phase = "idle";
-    w.heading = Math.PI / 2;
     st.idleSince = this.simTime;
   }
 
@@ -484,7 +553,7 @@ class PackerMethods {
     job.elapsed += dt;
     const checked = Math.floor(filledShare(job) * job.count + 1e-9);
     for (let i = 0; i < checked; i++) if (job.pairs[i].verifiedAt === undefined) job.pairs[i].verifiedAt = this.simTime;
-    if (job.elapsed < job.duration) return;
+    if (job.elapsed < job.duration || this.isOut("WMS")) return;
     this.finishPacking(st);
     st.packer.phase = "idle";
   }

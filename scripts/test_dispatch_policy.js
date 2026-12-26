@@ -58,9 +58,12 @@ try { cad = require("../data/cad_layout.json"); } catch (e) { /* optional */ }
 // not these pins): every corridor turn changes. Checked: bfb32d5 and the commit of this pin hash identically, policy omitted
 // and shipped too (seed 9173: 1435 -> 1426 lines picked; seed 1: 1362 -> 1408). Previous pins: 9173 4a963796...32ca4d,
 // 1 c1c4c2d2...9f52dd.
+// Re-pinned for the rebuilt walking (docs/sim/movement-behaviour.md, first section: one rig, own ways round, a pick begins at
+// its place): every trajectory changes. Policy omitted and shipped hash identically (seed 9173: 1426 -> 1483 lines picked;
+// seed 1: 1408 -> 1404). Previous pins: 9173 f5016d51...aa70a8d3a, 1 f202bea9...6aa6a.
 const PINNED = {
-  9173: "f5016d51088eb65f422e47ad79031c3f1992f5e95c175df9fe5bde3aa70a8d3a",
-  1: "f202bea927b4fe1f6d94d1b1a2c983fd81b49ea141380c216d22d53522a6aa6a",
+  9173: "0846e9967a82ffb93b496797729c9d293be4f1ee32f94628d1b7f4054efbb411",
+  1: "a7482e1e521fa3b637455c8fd9bc9fa48ecc235d5790ea9ef573140598458e8c",
 };
 
 const layouts = {};
@@ -94,7 +97,9 @@ function routeWatcher() {
         seen.set(p.id, { tripSeq: p.tripSeq, rv: p.routeVersion, wps: JSON.stringify(p.waypoints), arr: p.waypoints });
         continue;
       }
-      if (p.routeVersion !== s.rv) { changes++; s.rv = p.routeVersion; }
+      // Which table it unloads at, or where it waits for one, is not known at dispatch: that last way, after the last pick, is no
+      // part of the plan (picking.js, queue_unload).
+      if (p.routeVersion !== s.rv) { if (p.phase !== "queue_unload") changes++; s.rv = p.routeVersion; }
     }
   };
   const finish = () => { for (const s of seen.values()) if (JSON.stringify(s.arr) !== s.wps) changes++; return changes; };

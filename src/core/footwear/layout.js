@@ -162,3 +162,16 @@ export function sceneBounds(bays) {
     maxZ: Math.max(...bays.map((b) => b.z)) + RACK_DEPTH / 2,
   };
 }
+
+// Where the trucks drive and stand outside the aisles: used by the simulation, and kept clear by the scene.
+// B: bounds of the building; zone: the packing zone.
+export function truckLanes(B, zone, io) {
+  const offices = B.south - 7.2, z0 = Math.max(zone.z0, io.z + 2.4), charging = z0 + (offices - 2.8 - z0) * 0.56 + 1.6;
+  return {
+    east: B.east - 11.2, // x of the lane along the docks
+    half: 1.1,           // m, clear on both sides of a lane
+    charging,            // z where the charging area begins
+    slots: [charging + 2, charging + 5.2], // z of the charging places
+    cross: (zone.z1 + offices) / 2 - 2.1,  // z of the lane between the two trunks, south of the packing area
+  };
+}

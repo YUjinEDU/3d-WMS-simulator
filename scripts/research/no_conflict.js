@@ -6,9 +6,8 @@
 //
 // 1. Private aisle view per picker. While a TrafficGrid method runs for picker A (first argument A), the grid's
 //    `aisles` map is A's private map and `cellOwners` is A's private map. A's private aisle record holds only A's
-//    own membership, queue position, mode and direction; its `forklift`, `forkliftWaiters` and `refuge` are
-//    accessors onto the shared record. So A still waits for forklifts (and for a picker standing in a mouth as a
-//    forklift refuge) but never sees another picker in an aisle, in a queue, or in a cell.
+//    own membership, queue position, mode and direction; its `forklift`, `forkliftWaiters` and `through` are
+//    accessors onto the shared record. So A still waits for forklifts but never sees another picker in an aisle, in a queue, or in a cell.
 // 2. Shared aisle records get a union `pickers` set: `size` and iteration list every picker inside (from the
 //    private views), so forklifts keep waiting for pickers exactly as before. `has(id)` answers true for every
 //    picker id while the aisle holds any picker, so the simulator's own reads (the locked-mouth slowdown and the
@@ -17,21 +16,21 @@
 //    is no car-following, give-way, crowd slowdown or motion yield between pickers.
 //
 // Not removed, and reported: the packing unload queue (pickers queue for a pack station; a process queue, not
-// aisle traffic), and a forklift-refuge picker standing in an aisle mouth.
+// aisle traffic).
 //
 // Acceptance (tally(), checked by run_arm.js and the pilot): wait seconds booked with another picker as the
 // blocker (recordWait and recordMotionWait), excluding the packing queue, must be zero. Must be re-validated after
 // the movement / TrafficGrid changes (two-body picker) merge: the wrapper depends on the names listed in DEPENDS.
 
 const DEPENDS = [
-  "TrafficGrid fields: aisles (Map of { pickers:Set, pickerQueue:[], dir, mode, forklift, forkliftWaiters:Set, refuge }), cellOwners (Map)",
+  "TrafficGrid fields: aisles (Map of { pickers:Set, pickerQueue:[], dir, mode, forklift, forkliftWaiters:Set, through:Set }), cellOwners (Map)",
   "TrafficGrid methods taking a picker id first: tryStepPicker, walk, holdForPick, releaseAgent, releaseAisleCells, noteAisleWaiter,",
-  "    touchAisleWaiter, queuedAhead, claimRefuge, releaseRefuge, clearWait, backoffAgent; getAisle(id); recordWait / recordMotionWait (tally)",
+  "    touchAisleWaiter, queuedAhead, leaveQueue, claimAisle, dropClaim, goAhead, leaveAisleIfOut, clearWait, backoffAgent; getAisle(id); recordWait / recordMotionWait (tally)",
   "walk(id, x, z, goal, peers, ...): peers[i].id",
 ];
 
 const PICKER_METHODS = ["tryStepPicker", "walk", "holdForPick", "releaseAgent", "releaseAisleCells", "noteAisleWaiter",
-  "touchAisleWaiter", "queuedAhead", "claimRefuge", "releaseRefuge", "clearWait", "backoffAgent"];
+  "touchAisleWaiter", "queuedAhead", "leaveQueue", "claimAisle", "dropClaim", "goAhead", "leaveAisleIfOut", "clearWait", "backoffAgent"];
 
 function installNoConflict(sim) {
   const tg = sim.traffic;
@@ -81,7 +80,7 @@ function installNoConflict(sim) {
         r = { pickers: new Set(), pickerQueue: [], dir: 0, mode: "idle" };
         Object.defineProperty(r, "forklift", { get: () => s.forklift, set: (v) => { s.forklift = v; }, enumerable: true });
         Object.defineProperty(r, "forkliftWaiters", { get: () => s.forkliftWaiters, set: (v) => { s.forkliftWaiters = v; }, enumerable: true });
-        Object.defineProperty(r, "refuge", { get: () => s.refuge, set: (v) => { s.refuge = v; }, enumerable: true });
+        Object.defineProperty(r, "through", { get: () => s.through, set: (v) => { s.through = v; }, enumerable: true });
         super.set(id, r);
       }
       return r;

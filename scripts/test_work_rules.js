@@ -22,7 +22,7 @@ const out = (kind,target,end = 45) => ({kind,target,start:20*240,end:end*240});
 const setup = {
   batchRule:{},
   assignRule:{byHand:true}, // with automatic release a free picker is sent out at once
-  refillRule:{initial:{strategy:"CLASS-BASED",seed:11,stockSeed:11,pickers:8},events:[out("forklift","FL1",80),out("forklift","FL2",80)],minutes:110},
+  refillRule:{initial:{strategy:"CLASS-BASED",seed:14,stockSeed:14,pickers:8},events:[out("forklift","FL1",80),out("forklift","FL2",80)],minutes:110},
   packRule:{initial:{pickers:8},events:[out("station","PK1"),out("station","PK2")]},
   countRule:{initial:{pickers:8},events:[{kind:"wms",start:20*240,end:45*240}],patch:{unrecordedMoveProb:.1},minutes:90}
 };

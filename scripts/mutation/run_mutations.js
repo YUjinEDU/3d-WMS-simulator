@@ -18,11 +18,12 @@ const movement = "sim/movement/index";
 const following = "sim/movement/following";
 const routeStep = "sim/movement/routeStep";
 const autonomy = "sim/movement/autonomy";
+const cart = "sim/movement/cart";
 const scanning = "sim/subsystems/scanning";
 const suites = {
   test_movement: [
     // Rule F: only the head of an aisle's arrival-order queue enters.
-    [grid,"if (firstInQueue !== agentId) {","if (false) {"],
+    [grid,"return first === agentId ? null : no(first,","return true ? null : no(first,"],
     // Forklift wait registration: a refused forklift must close the aisle to new pickers.
     [grid,"aisle.forkliftWaiters.add(forkliftId);","void 0;"],
     // A forklift in an aisle wait must shrink its hold to its footprint (step 2.5a-3).
@@ -48,24 +49,20 @@ const suites = {
     [movement,"const RIGHT = 1","const RIGHT = -1"],
     [movement,"const PERSONAL_SPACE = .55","const PERSONAL_SPACE = .05"],
     [movement,"const PITCH = 1.18","const PITCH = 0"],
-    ["sim/movement/rackClearance","const halfW = grid.corridorUsableHalfW || 0.87","const halfW = 0.55"],
     [movement,"if (b.offRoute && !a.inStaging) continue;","if (false) continue;"],
     [movement,"if (loadA !== loadB) return loadB > loadA;","if (false) return loadB > loadA;"],
-    ["sim/movement/rackClearance","const RACK_CLEARANCE_ENABLED = true;","const RACK_CLEARANCE_ENABLED = false;"],
     // Forklift aisle-wait intent set ignored at grant, and no trunk re-plan for a waiter refused by a standing
     // forklift (constructed fixtures in test_movement; seeds 77 and 50 no longer reach either stand-off).
     [sub_forklifts,"if (o.intentAisles.size && !(","if (false && o.intentAisles.size && !("],
     [sub_forklifts,"if (fl.holdWait && fl.routeTo && options.length === 1","if (false && fl.holdWait && fl.routeTo && options.length === 1"],
     // Picker yields to forklift (random-tie seed 1018 fixture): a picker out of the aisle must give it up.
     [grid,"leaveAisleIfOut(agentId, x, z, trolley) {","leaveAisleIfOut(agentId, x, z, trolley) { return false;"],
-    // Refuge walk keeps to the aisle axis while body and trolley share the aisle (CLASS-BASED 8P seed 1 fixture).
-    [routeStep,"? { x: target.x, z } : target;","? target : target;"],
     // The 60 s backstop must reach the sim (reset() once nulled the forklift backoff handler).
     [sim,"for (const r of this.traffic.vehicleBackoffRequests.splice(0)) this.backOffForklift(r.id, r.others, r.streak);","this.traffic.vehicleBackoffRequests.length = 0;"],
     // End stand of a grant past a waiting forklift kept clear of the waiter's route (F0 dev seed 11035 fixture).
     [sub_forklifts,"if (!res && end) {","if (false) {"],
     // A forklift backed off in a forklift cycle retreats, and resumes its job from the retreat point (retreat fixture).
-    [sub_forklifts,"if (others.length && this.retreatForklift(fl)) return;","if (false) return;"],
+    [sub_forklifts,"if ((others.length || away) && this.retreatForklift(fl)) return;","if (false) return;"],
     // Two trucks in each other's turn disc: the third back-off in a row reverses out, never through a picker behind.
     [sub_forklifts,"if (others.length && streak >= REVERSE_STREAK && this.reverseForklift(fl)) return;",""],
     [sub_forklifts,"if (inWay) {","if (false) {"],
@@ -95,7 +92,7 @@ const suites = {
     [info,"so.status = SO_STATUS.PACKED;","so.status = SO_STATUS.SHIPPED;"],
   ],
   test_congestion: [
-    [grid,"aisle.pickers.size === 0 && !aisle.forklift","!aisle.forklift"],
+    [grid,"aisle.pickers.size === 0 && aisle.through.size === 0 && !aisle.forklift &&","!aisle.forklift &&"],
     [grid,"detectAndResolveDeadlocks() {","detectAndResolveDeadlocks() { return [];"],
     [sim,"this.traffic.detectAndResolveDeadlocks();",""],
     ["sim/parameters","const touch = sampleTriangular","const touch = 5 * sampleTriangular"],
@@ -131,20 +128,26 @@ const suites = {
   // Handled packing flow: a table reserved twice, a carton in the bay without the walk, packing before the pairs are
   // fetched, a truck walked through.
   test_packing_flow: [
-    [sub_packers,"if (taken.has(i)) continue;","if (false) continue;"],
+    [sub_packers,"if (taken.has(i) || !this.traffic.tableOpen(i)) continue;","if (!this.traffic.tableOpen(i)) continue;"],
     [sub_packing,"if (st.outgoing) st.outgoing.push(carton);","if (false) st.outgoing.push(carton);"],
     [sub_packers,"const part = st.activeJob.from.find((f) => !f.got);","const part = st.activeJob.from.length > 1 ? undefined : st.activeJob.from.find((f) => !f.got);"],
     [sub_packers,"if (pa <= 0 || pb <= 0) continue;","continue;"],
+    // Two at one container of a bay, two in one place at a shelf, a carton onto the lot on the move, turned round at
+    // once, a cage pushed at a run.
+    [sub_packers,"    if (off >= BAY_WAIT || off <= BAY_WAIT - 1) return false;","    return false;"],
+    [sub_packers,"return ahead > 0.5 || (ahead >= -0.5 && index < st.index);","return ahead > 0.5;"],
+    [sub_packers,"INTAKE_X.find((dx) => there.every((at) => Math.abs(at - dx) > 0.1)) ?? INTAKE_X[0]","INTAKE_X[0]"],
+    [sub_packers,"if (w.bay === \"C\" && this.lotMoving()) w.timer = 0;",""],
+    [sub_packers,"const TURN_RATE = 4;","const TURN_RATE = 40;"],
+    [sub_outbound,"const PUSH_TRIP_SEC = 28,","const PUSH_TRIP_SEC = 12,"],
+    // More people sent to a shelf than have room there; pushed half a metre in one tick by a truck that swings round.
+    [sub_packing,"if (rec.at && this.shelfFull(rec)) continue;",""],
+    [sub_packers,"if (far > 1) {","if (false) {"],
   ],
-  // Autonomous move rule: walked into somebody's lane, a one-lane aisle treated as two, the trolley against the legs
-  // of the picker ahead.
+  // Autonomous move rule: walked into somebody's lane, a one-lane aisle treated as two.
   test_autonomous_movement: [
-    // Two pickers that hold for each other: the one turning out goes on, or after a while the first of the two.
-    [routeStep,"if (held && held.blockedBy === id && (toward < 0.5","if (held && held.blockedBy === id && (false && toward < 0.5"],
-    [routeStep,"(held.blockedFor > MUTUAL_HOLD_S && id < p.id)","false"],
     [autonomy,"out[c.lane].push({ a: x0 - hi - gap, b: x1 - lo + gap, o });","void 0;"],
     ["sim/movement/space","const TWO_LANES = 4 * TROLLEY_HALF_W + 0.88;","const TWO_LANES = 1.4;"],
-    [movement,"const NOSE = 1.95;","const NOSE = 0;"],
   ],
   // Picks decided by the scan: any box accepted, a label read from behind, a box both on the shelf and in the hand, one
   // left in the hand of a cancelled trip, a repeated confirmation booked twice.
@@ -170,6 +173,12 @@ const suites = {
   test_liveness: [
     [grid,"if (other !== id && shapesConflict(shape, hold)) return","if (false) return"],
     [sub_forklifts,"if (body.has(aid) || (ahead && ahead.has(aid))) continue;","if (ahead && ahead.has(aid)) continue;"],
+    // Not back to the line it has just left.
+    [routeStep,"if (!waits && near && !same(c.line)","if (false && !same(c.line)"],
+    // The search for its own way round does not put off making room for somebody else.
+    [routeStep,"else state.noWay = grid.now","else state.noPlace = grid.now"],
+    // From in front of the last row out to the corridor before it waits.
+    [routeStep,"const inFront = Boolean(front) &&","const inFront = false &&"],
   ],
   // Route-candidate generator and shared propagation engine (dispatch-planning study).
   test_route_candidates: [
@@ -237,15 +246,87 @@ const suites = {
   // Two-stop lift: a truck sent to a bay over the corridor while the other works in the aisle beside it.
   test_rack_lift: [
     [sub_forklifts,"[...this.visitAisles(b[0].source.loc)].every((a) => !busy.has(a)) &&","true &&"],
+    [sub_forklifts,"if (!bridge || this.config.liftRule === \"two-stop\")","if (!bridge)"],
   ],
-  // Coupling mode (step 2.5b-1, option D): a reversal must toggle the mode, and the trolley heading in an aisle
-  // must stay the aisle axis (not the body heading), or the audit's coupling gate fails.
+  // The picture between two ticks: blended in every phase, a trolley that did not move is not blended from an old pose.
+  test_drawn_frames: [
+    ["footwear/renderPose","const blend = sp.prevX !== undefined;","const blend = moving;"],
+    [sub_picking,"this.traffic.motion.state(p.id).trolleyFresh = false;","void 0;"],
+  ],
+  // How people with trolleys sort things out among themselves, one constructed scene each.
+  test_walking: [
+    [routeStep,"if (goal.z > edge || ","if (true || "],
+    [routeStep,"< best && !on(X)) {","< best) {"],
+    [routeStep,"  return at === line.at ? line : { ...line, at };","  return line;"],
+    [routeStep,"if (goal.bay && last && Math.abs(goal.z - T.z) > (","if (false && last && Math.abs(goal.z - T.z) > ("],
+    ["sim/movement/rackClearance","if (racks.length && tables) for (const t of tables) out.push(tableRect(t));",""],
+    [routeStep,"atFront(grid, T.x, T.z) ? outerLane(grid, ctx, f0) : 0;","false ? outerLane(grid, ctx, f0) : 0;"],
+    [route,"if (!free(visits[1])) break;",""],
+    [cart,"const TURN = 1.25;","const TURN = 6;"],
+    [cart,"const bodyOf = (cx, cz, heading) => ({ x: round(cx - TROLLEY_OFFSET","const bodyOf = (cx, cz, heading) => ({ x: round(cx - 0.8"],
+    // Nobody steps into somebody else.
+    [routeStep,"  if (!who) return result;","  return result;"],
+    // Its place in the last row is taken: it waits outside. Past who works there: the lane further out.
+    [grid,"if (at && at.isPicking && Math.abs(at.x - w.x) < PLACE_NEAR) {","if (false) {"],
+    [routeStep,"if (far > rear && near < Math.min(Math.abs(goal.x - x), 5)) return","if (false) return"],
+    // Out from among the packing tables where a trolley fits.
+    [routeStep,"  if (out0) return out0;",""],
+    // A waiting truck keeps shut what it has shut.
+    [sub_forklifts,"if (!fl.holdWait) fl.asked = new Set();","fl.asked = new Set();"],
+    // Westwards in front of the last row it keeps clear of who works there from its first step.
+    [routeStep,"(last ? last.x : x) > grid.ccX + 1 &&","last && last.x > grid.ccX + 1 &&"],
+    // The packing tables between it and its place: round them. Over sideways where there is no room to turn.
+    [routeStep,"  const past = roundTables(grid, ctx, goal);","  const past = null;"],
+    [routeStep,"  if (shift && !near.vehicle &&","  if (false &&"],
+    // Past a truck that waits on the lane by the tables; to that lane by the corridor. A truck takes the other lane, and
+    // one that waits keeps clear of where it turns.
+    [routeStep,"line.along === \"x\" ? truckOnLane(grid, state, line, everybody) :","line.along === \"x\" ? 0 :"],
+    [routeStep,"if (bays && dz < 0 &&","if (false && dz < 0 &&"],
+    [sub_packers,"a.z < stage.z1 ? (alternate ? cross : strip) :","a.z < stage.z1 ? strip :"],
+    [sub_forklifts,"mouth = at < HOLD_FROM && pointAlong(fl.x, fl.z, fl.path, fl.pathIdx, at);","mouth = pointAlong(fl.x, fl.z, fl.path, fl.pathIdx, at < HOLD_FROM ? at : 1);"],
+    // Two rows of packing tables: into the lane between them and out of it, a table for who can get there, waiting places.
+    [routeStep,"goal.x > x0 && goal.x < x1) {","false) {"],
+    [routeStep,"if (lane !== null && Math.abs(T.z - lane) < 0.9) return","if (false) return"],
+    [routeStep,"if (goal.wait && (","if (false && ("],
+    [routeStep,"return T.x < x0 && T.x > x0 - 1.7 && Math.abs","return false && Math.abs"],
+    // A normal turn into that lane is not taken for standing askew; once straightening it goes on until it is straight.
+    [routeStep,"Math.max(0.3, 0.55 + 0.7 * (x0 - 1 - T.x))","0.3"],
+    [routeStep,"(on ? 0.3 : Math.max(","(false ? 0.3 : Math.max("],
+    // Out of the turn of a truck that waits it stays out; a way round that brought it back is not taken again at once;
+    // round somebody at work in front of the last row it keeps its place in that row.
+    ["sim/movement/aside","< (given === p.id ? FACED : FACING)) {","< FACING) {"],
+    [routeStep,"if (way && !same) {","if (way) {"],
+    ["footwear/TrafficGrid","if (!swings && !round && (next.kind","if (!swings && (next.kind"],
+    // At the corner of a packing table: a step on first.
+    [routeStep,": [{ x: line.dir, z: 0 }];",": [];"],
+    // Waiting for each other: somebody in a row and a truck; a truck before a mouth.
+    [routeStep,"(stands || forMe ||","(stands ||"],
+    ["sim/subsystems/forklifts","T.isHeldBy(id, fl.id)","false"],
+    // No room to go further over: it stays as far over as it is.
+    [routeStep,"to = into(state.over) ? 0 : state.over;","to = 0;"],
+    [routeStep,"T.z < grid.io.z + (goal.z > grid.io.z + 3 ? 0.5 : -1.5)","T.z < grid.io.z - 1.5"],
+    // Come out behind them: along them until it is past, and home by the short way.
+    [routeStep,"if (line.at < k.z1 + pad && T.z > k.z1 + pad - 0.05)","if (false)"],
+    [sub_picking,"if (this.traffic.southOfTables(p.id) &&","if (false &&"],
+    ["footwear/TrafficGrid","&& !(inside && T.x > x + 3.4)) return false;","&& false) return false;"],
+    ["footwear/TrafficGrid","[z + 1.52, z + 2.33,","[z - 0.8, z + 0.05,"],
+    // Out of a truck's way is out of where it turns.
+    ["sim/movement/aside","- PIVOT + HALF));","+ PIVOT));"],
+    // Before the same people again: it backs up further. Beside who rests: over first, then round.
+    ["sim/subsystems/forklifts","PEOPLE_BACK_M * times","PEOPLE_BACK_M"],
+    [routeStep,": awayFromRest(grid, T, line, near));",": 0);"],
+    // Who asks for room is not one that can step away for it: they would wait for each other.
+    [routeStep,"(by && p.id === by.id) || !movable","!movable"],
+  ],
+  // The middle of an aisle is that between its racks, also for who goes through to the next corridor.
+  fuzz_movement: [
+    [routeStep,"rowAt(grid, dest.cx, dest.cz, racks)","rowAt(grid, goal.x, dest.cz, racks)"],
+  ],
+  // Coupling mode (step 2.5b-1, option D): a reversal must toggle the mode, or the audit's coupling gate fails.
   audit_trolley_collisions: [
     [routeStep,"state.tmode = r.to;","void 0;"],
-    ["sim/movement/rackClearance","th = side > 0 ? 0 : Math.PI;","th = heading;"],
-    // The hinge in corridors: the bar at arm's length, and a bounded turn of the trolley about it.
-    ["sim/movement/rackClearance","const TROLLEY_ARM_REACH = 0.46;","const TROLLEY_ARM_REACH = 0.60;"],
-    ["sim/movement/rackClearance","if (Math.abs(artic) > TROLLEY_MAX_ARTIC) {","if (false) {"],
+    // A step into a rack is not taken.
+    [cart,"<= now + 1e-9 ?","<= 9 ?"],
   ],
   sim_headless: [
     [sub_kpis,"completedTrips: this.completedTrips","completedTrips: 0"],
@@ -259,12 +340,17 @@ const RUN_TIMEOUT_MS = Number(process.env.MUTATION_TIMEOUT_MS) || 300000;
 const suiteTimeout = { test_observation_leak: 3 * RUN_TIMEOUT_MS };
 // Each suite runs in the form the fast gate (verify.sh without --full) runs it, so a kill here is a kill by the fast
 // gate. Suites that fork workers get one worker: the runner's own jobs are the parallelism.
-const suiteArgs = { test_unit_conservation: ["--quick"], test_liveness: ["--quick", "--jobs=1"], "research/fork_oracle": ["--selftest"], test_fork_oracle: ["--quick"],
+const suiteArgs = { fuzz_movement: ["--seed", "17", "--n", "15"], test_unit_conservation: ["--quick"], test_liveness: ["--quick", "--jobs=1"], "research/fork_oracle": ["--selftest"], test_fork_oracle: ["--quick"],
   test_observation_leak: ["--quick"], test_dispatch_policy: ["--jobs=1"], audit_trolley_collisions: ["--gate", "--hours", "0.5", "--jobs", "1"] };
 // Jobs run in parallel, each in its own copy of src, data, scripts and research (about 6 MB): --jobs=N, default half the
 // cores, at most 8. A suite's control run and its mutants are independent jobs; results print in suite order.
 const os = require("node:os");
 const { spawn } = require("node:child_process");
+// Anything else (--help) stops here: a run of all mutants takes half an hour.
+for (const a of process.argv.slice(2)) if (!/^--(jobs|suite|kill-with|kill-args)=|^--(before|movement|dry-run)$/.test(a)) {
+  console.error(`unknown option ${a}; known: --jobs=N --suite=a,b --kill-with=<script> --kill-args=a,b --before --movement --dry-run`);
+  process.exit(2);
+}
 const jobsArg = process.argv.find((a) => a.startsWith("--jobs="));
 const JOBS = Math.max(1, jobsArg ? Number(jobsArg.slice(7)) : Math.min(8, Math.floor(os.cpus().length / 2)));
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "warehouse-"));

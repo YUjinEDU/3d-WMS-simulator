@@ -17,7 +17,7 @@ const rules = {
   countRule:{name:"재고 실사 순서", options:{[original]:"요청 순서","busy-first":"피킹 지시가 많은 위치 먼저"},
     text:"실사 요청이 밀렸을 때 어느 위치부터 셀지. 12초마다 최대 두 곳을 셉니다."},
   moveRule:{name:"피커 이동 방식", fixed:true, options:{[original]:"기존 이동",autonomous:"자율 이동","autonomous-styles":"자율 이동 + 개인차"},
-    text:"자율 이동은 폭이 충분한 통로(I 통로 서편)에서 멈춘 피커를 지나가고, 마주 보고 비켜 가고, 모퉁이를 곡선으로 돕니다. 개인차는 기다리는 시간, 간격, 회전 반경만 피커마다 다르게 합니다. 실행 도중에는 바꿀 수 없습니다."},
+    text:"자율 이동은 폭이 충분한 통로(I 통로 서편)에서 멈춘 피커를 지나가고, 앞지르고, 마주 보고 비켜 갑니다. 개인차는 기다리는 시간과 남과 두는 간격만 피커마다 다르게 합니다. 실행 도중에는 바꿀 수 없습니다."},
   liftRule:{name:"지게차 보충", fixed:true, options:{[original]:"기존 일괄 보충","two-stop":"상단 인출 후 하단 적재"},
     text:"출발 랙에서 한 번에 한 케이스(최대 6켤레)를 인출하고, 하강 후 운반해 목적지에 내려놓습니다. 운반 중인 수량과 승강 시간이 반영됩니다."},
   scanRule:{name:"피킹 스캔", fixed:true, options:{[original]:"기존 방식",physical:"PDA로 상자 확인"},

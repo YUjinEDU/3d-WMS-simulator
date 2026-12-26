@@ -143,7 +143,7 @@ function runUnifiedSim({ pickerCount, duration = SIM_SECONDS, ...options }) {
   for (let count=1; count<=8; count++) {
     sim.setPackStationCount(count);
     const grid = sim.traffic;
-    let last;
+    const waiting = [];
     for (const p of sim.pickers) {
       const index = grid.enqueueShared("packing", p.id);
       const spot = grid.packingQueueSpot(index);
@@ -152,11 +152,8 @@ function runUnifiedSim({ pickerCount, duration = SIM_SECONDS, ...options }) {
         assert.equal(spot.tableX, sim.packStations[index].x);
         assert.equal(spot.tableZ, sim.packStations[index].z);
       } else {
-        if (last) {
-          const gap = Math.hypot(spot.x-last.x, spot.z-last.z);
-          assert(gap >= 1.01 && gap <= 1.2, "packing queue spacing");
-        }
-        last = spot;
+        for (const o of waiting) assert(Math.hypot(spot.x-o.x, spot.z-o.z) >= 0.8, "packing queue spacing"); // trolleys 0.66 m wide
+        waiting.push(spot);
       }
     }
     for (const p of sim.pickers) grid.releaseAgent(p.id);
@@ -350,13 +347,14 @@ assert.equal(results[3].stopAndGo.overtakesByKind.aisle, 0, "No trolley overtaki
     { x: tgReg.ccX, z: zA, stopIndex: -1 },
     { x: tgReg.ccX - 3.0, z: zB, stopIndex: 0 },
   ];
-  let rx = tgReg.ccX, rz = zB;
+  let rx = tgReg.ccX, rz = zB, arrived = false;
   for (let i = 0; i < 40; i++) {
     const r = tgReg.walk("P1", rx, rz, routeDiffZ[1], [], DT, 1.15, false, routeDiffZ, 1);
     rx = r.nx; rz = r.nz;
-    if (Math.hypot(routeDiffZ[1].x - rx, routeDiffZ[1].z - rz) <= 0.35) break;
+    if ((arrived = r.arrived)) break;
   }
-  assert(Math.hypot(routeDiffZ[1].x - rx, routeDiffZ[1].z - rz) <= 0.35,
+  // It is there when its trolley is, close enough to turn off; the picker walks a trolley's length behind.
+  assert(arrived && Math.hypot(routeDiffZ[1].x - rx, routeDiffZ[1].z - rz) <= 2,
     `Picker must reach corridor waypoint z=${zA.toFixed(2)} instead of orbiting nextGoal z=${zB.toFixed(2)} (ended at z=${rz.toFixed(2)})`);
   console.log(`Stop-and-go & overtaking checks passed (convoy minV=${minFollowerSpeed.toFixed(2)} m/s, overtake maxLat=${maxLat.toFixed(2)} m)`);
 }

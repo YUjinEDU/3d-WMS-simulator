@@ -43,11 +43,11 @@ Most warehouse simulators either render simplified dots on a 2D grid or lock phy
   <tr>
     <td width="50%" valign="top">
       <b>3. Articulated 23-Bone Workers &amp; Real Cart Physics</b><br>
-      Pickers and trolleys pivot around separate centres at corners, hands grip the push-bar and cartons via two-link arm IK, and analytical ground-contact keeps boots planted flat on the floor.
+      The trolley turns about its own centre while the picker walks round it at the bar, hands grip the push-bar and cartons via two-link arm IK, and analytical ground-contact keeps boots planted flat on the floor.
     </td>
     <td width="50%" valign="top">
       <b>4. 1.47 m Two-Way Aisle Traffic &amp; Autonomy</b><br>
-      FIFO aisle queues, forklift yielding &amp; retreat, deadlock breaking, plus opt-in autonomous movement (passing, overtaking, curved corners, per-picker styles) checked on every tick.
+      FIFO aisle queues, forklift yielding &amp; retreat, deadlock breaking, plus opt-in autonomous movement (passing, overtaking, per-picker styles) checked on every tick.
     </td>
   </tr>
   <tr>
@@ -259,7 +259,7 @@ Three fixtures from `scripts/movement_scenes.js` driven by the simulator's own m
 | Behaviour | What the simulation does |
 |---|---|
 | **Separated picker &amp; trolley pivots** | Outside narrow aisles, the picker holds the handle hinge (`0.46 m`) while the trolley steers around its own wheel axle (up to ~30° articulation). In narrow aisles, reversing turns the picker in place and switches cleanly between push and pull without flipping the cart through the body or clipping a rack. |
-| **FIFO aisle queues &amp; autonomy** | Pickers enter narrow aisles in arrival order and follow in convoy. Opt-in `moveRule: autonomous` adds two-lane passing where free width allows (`L:9`), curved corner trajectories, overtaking, and per-picker styles ([details](docs/sim/autonomous-movement-ko.md)). |
+| **FIFO aisle queues &amp; autonomy** | Pickers enter narrow aisles in arrival order and follow in convoy. Opt-in `moveRule: autonomous` adds two-lane passing where free width allows (`L:9`), overtaking, and per-picker styles ([details](docs/sim/autonomous-movement-ko.md)). |
 | **Forklift yielding &amp; deadlock guard** | Forklifts lock their working aisle; corridor pickers step into an aisle refuge. A wait-for cycle detector resolves picker/forklift deadlocks (forklift retreats when needed). |
 | **Per-tick physical invariants** | Unit conservation (`unitLedger`, closure 0 every tick), liveness watch, and rack/trolley collision gates are enforced in automated tests. |
 
@@ -316,7 +316,7 @@ Full module map: [`docs/architecture.md`](docs/architecture.md).
 │       └── sim/           Deterministic simulation core
 │           ├── WarehouseSim.js    Constructor, reset, tick order
 │           ├── subsystems/        inbound, dispatch, forklifts, picking, scanning, packing, packers, outbound, disruptions, kpis
-│           ├── movement/          separated picker/trolley pivots, forklift traffic, rack clearance, opt-in autonomy/corners
+│           ├── movement/          picker and trolley as one rig, making room, forklift traffic, rack clearance, opt-in autonomy
 │           ├── planning/          route candidates, observations, predictors, study arms, swappable workRules
 │           └── wms/               WmsAdapter, LocalWms (SentryWms REST: deferred)
 ├── lab/                   Local research lab: CLI, Python API, MCP server, custom orders & benchmarks
@@ -343,7 +343,7 @@ Full module map: [`docs/architecture.md`](docs/architecture.md).
 | `npm run test:gates` | Dispatch policy, trolley collision gate, quick liveness sweep, field-mode settings (no bash; runs in CI) | ~50 s |
 | `npm test` | All 11 golden runs (KPIs + state digest byte-identical), build, and headless verification gate | ~110 s |
 | `npm run test:e2e` | Fast gate + Chrome CDP browser checks (`monitor`, `operations`, `roles`, `autonomous`, `scanning`, `shipment`, `handling`) | ~3 min |
-| `npm run test:full` | Slow pre-merge gate: 528-run liveness sweep, 4 h collision gate, mutation suite, browser e2e | ~17 min |
+| `npm run test:full` | Slow pre-merge gate: 560-run liveness sweep, 4 h collision gate, mutation suite, browser e2e | ~17 min |
 | `npm run test:docs` | Verifies every relative link and `docs/` image path resolves | < 1 s |
 
 `VERIFY_JOBS=N` sets parallelism (default 5). Full test breakdown: [`docs/testing.md`](docs/testing.md).

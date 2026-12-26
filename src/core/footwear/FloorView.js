@@ -103,7 +103,7 @@ export function bindFloor(w, pane, {count, track, location, order, wait, termina
 
   function actors() {
     const rows = new Map(views.workers.rows(w).map(r=>[r.key,r])), {log} = w.timeline;
-    // Engine positions at this tick: the 3D model of a parked forklift is hidden and keeps its last working position.
+    // Engine positions at this tick, of the trucks off duty as well.
     const bodies = new Map([...w.sim.pickers,...w.sim.forklifts,...w.sim.packStations.filter(s=>s.packer).map(s=>({id:s.id,...s.packer}))].map(b=>[b.id,b]));
     // The dock shuttle appears only while it is working; everyone else stays listed.
     return w.timeline.getAgents().filter(a=>a.id === "DS" ? a.active : a.kind === "packer" || rows.has(a.id) || a.kind === "forklift")

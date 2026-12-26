@@ -13,7 +13,6 @@
 const { TROLLEY_HALF_L, TROLLEY_HALF_W, TROLLEY_OFFSET, BODY_RADIUS } = require("./rackClearance");
 const { measureAisles, EDGE } = require("./space");
 const { styleOf, PLAIN } = require("./styles");
-const { Corners } = require("./corners");
 
 const LONG = TROLLEY_OFFSET + TROLLEY_HALF_L; // m from the picker to the far end of the trolley
 const CELL = 0.25; // m between the places a plan looks at
@@ -21,17 +20,15 @@ const CHANGE = 7; // cells walked while changing lanes (1.75 m)
 const LAG = 4; // cells after it in which body or trolley may still reach into the lane left
 const SIDEWAYS = 4; // m of walking that a sideways push over to the other lane is worth avoiding
 const CREW = 3; // pickers in a two-lane aisle at once: with three, one lane always holds at most one (C)
+const OUT_MAX = 12; // s after which somebody who has come out counts as one of the people in the corridor in any case
 const TOUCH = TROLLEY_HALF_W + 0.55; // m: a trolley this near a lane's middle takes part of the lane
 const STOP_ROOM = 1.5; // m claimed ahead of someone walking: braking from 1.4 m/s at 1.25 m/s2, and one tick
 const LOOK = 5; // m ahead in which someone standing matters
 const SWING = LONG + 0.6; // m from the corridor line that a trolley turning in sweeps
-const CROSS = 3.9; // m the same, when it comes in along the middle and moves over to its lane inside
 const MOUTH = 0.9; // m from the corridor line: the floor every trolley turns on at an aisle end
 const PATIENCE = 8; // s beside an occupied pick place before picking from the other lane
 const REPLAN = 0.5; // s between two plans that found no way
 const ENTER_IN = 15; // s to walk in once let in
-const TURN_IN = 2.6; // m from the aisle line at which a picker turns to an aisle instead of its end point
-const ALIGN = 0.8; // m from the corridor line within which routeStep.js still lines a picker up with the aisle
 const PASS_MEMORY = 1.5; // s an overtake is remembered while it is not possible
 const SEEN = 0.15; // m/s from which a person is seen to walk
 
@@ -41,7 +38,6 @@ const newTally = () => ({
   passes: { standing: newCount(), walking: newCount() }, // round someone standing / someone slower
   across: 0, // picks made from the far lane because the near place stayed taken
   waits: {}, // seconds held, by reason
-  curves: { ...newCount(), radius: {} }, // corners walked as a curve
   corridor: newCount(), // overtakes in the corridors (index.js)
 });
 const add = (to, from) => {
@@ -61,7 +57,6 @@ class Autonomy {
     this.units = new Map(); // picker id -> its place in a two-lane aisle
     this.sides = new Map(); // "P1|P2" -> which of the two is further east, to see them go past each other
     this.views = new Map(); // picker id -> its last decision, for the floor plan
-    this.corners = new Corners(this);
     this.tallies = new Map(ids.map((id) => [id, newTally()]));
     this.pairs = {
       past: 0, // walked past somebody standing, with or without a change of lane
@@ -85,30 +80,32 @@ class Autonomy {
     const a = aisleId && this.aisles.get(aisleId);
     return a && a.lanes ? a : null;
   }
+  // On its way in, inside or on its way out: not somebody who turns or walks past in front of it.
+  inside(id) { const u = this.units.get(id); return u !== undefined && u.state !== "out"; }
   crew(aisleId) { return [...this.units.values()].filter((u) => u.aisle.id === aisleId); }
 
   // --- Places and claims -----------------------------------------------------------------------------------------
 
-  // How far body and trolley reach west and east of the picker. foot: without a trolley.
-  static reach(x, trolley, foot, dir) {
-    if (foot) return [-BODY_RADIUS, BODY_RADIUS];
+  // How far body and trolley reach west and east of the picker.
+  static reach(x, trolley, dir) {
     const side = trolley && Math.abs(trolley.x - x) > 0.3 ? Math.sign(trolley.x - x) : dir;
     return side > 0 ? [-BODY_RADIUS, LONG] : [-LONG, BODY_RADIUS];
   }
 
-  join(id, aisle, x, z, trolley, foot, dir) {
+  join(id, aisle, x, z, trolley, dir) {
     const lane = Math.abs(z - aisle.lanes[0]) <= Math.abs(z - aisle.lanes[1]) ? 0 : 1;
     const u = {
-      id, aisle, foot, x, z, dir, lane, reach: Autonomy.reach(x, trolley, foot, dir),
+      id, aisle, x, z, dir, lane, reach: Autonomy.reach(x, trolley, dir),
       state: "inside", // "entering" | "inside" | "leaving" | "out" (in the corridor, still turning at the mouth)
       end: 0, // the aisle end it is passing, -1 west or 1 east
       path: null, // [{ x, lane }] while changing lanes or passing an aisle end
       pass: null, // { over: [{ id, walking }], extra } while walking round somebody
       pushed: 0, // index in path of the last sideways push done
+      gone: 0, // points of the path behind it: a step back does not bring them back
       run: 0, // m claimed ahead in its lane
-      turned: false, // in line with the aisle, on the way in
-      turnZ: undefined, // the line it turns in on (corners.js line)
-      claims: [], speed: 0, goalX: null, crossed: false, planAt: 0, held: 0, outFor: 0, leaves: 0,
+      pull: undefined, // the trolley behind it when it asked to come in
+      turnZ: undefined, // the line it turns in on: its lane
+      waits: null, claims: [], speed: 0, goalX: null, crossed: false, planAt: 0, held: 0, outFor: 0, leaves: 0,
     };
     this.units.set(id, u);
     this.claim(u);
@@ -129,7 +126,8 @@ class Autonomy {
     if (u.state !== "out") for (const lane of [0, 1]) if (Math.abs(z - aisle.lanes[lane]) < TOUCH) add(lane, x, x);
     if (path) {
       // A push sideways still to come is ahead even when the picker stands a little past its place.
-      const push = this.push(u), ahead = path.filter((k, i) => (k.x - x) * u.dir > 0 || (push > 0 && i >= push));
+      const push = this.push(u), ahead = path.filter((k, i) => i >= u.gone && ((k.x - x) * u.dir > 0 || (push > 0 && i >= push)));
+      u.gone = path.length - ahead.length;
       let from = { x, lane: path[path.length - ahead.length - 1]?.lane ?? u.lane };
       for (const k of ahead) {
         const over = k.lane !== from.lane;
@@ -148,11 +146,12 @@ class Autonomy {
   others(u) { return this.crew(u.aisle.id).filter((o) => o !== u); }
 
   // Who holds the floor at an aisle end: someone on the way in or out, or a trolley sticking out of its bay. Of two
-  // that stick out and both want to leave here, the first in id order goes.
+  // that stick out and both want to leave here, the first in id order goes. Who waits for this one to be gone stands there
+  // until it is.
   atMouth(u, end, others = this.others(u)) {
     const line = end > 0 ? u.aisle.east : u.aisle.west;
     return others.find((o) => (o.state === "entering" || o.state === "leaving" || o.state === "out") && o.end === end) ||
-      others.find((o) => !(o.leaves === end && u.id < o.id) && o.claims.some((c) => (end > 0 ? c.x1 > line - MOUTH : c.x0 < line + MOUTH)));
+      others.find((o) => !(o.leaves === end && u.id < o.id) && o.waits !== u.id && o.claims.some((c) => (end > 0 ? c.x1 > line - MOUTH : c.x0 < line + MOUTH)));
   }
 
   // --- Planning --------------------------------------------------------------------------------------------------
@@ -270,22 +269,22 @@ class Autonomy {
 
   // May this picker walk in now? Null when it may (it then holds its way in), else who or what it waits for. The
   // arrival queue, closures and forklifts are checked by the caller.
-  enter(id, aisle, x, z, dir, goalX, foot, pull) {
+  enter(id, aisle, x, z, dir, goalX, pull) {
     const crew = this.crew(aisle.id), end = -dir, line = end > 0 ? aisle.east : aisle.west;
     if (crew.length >= CREW) return { why: "full", who: crew[0].id };
     // Out before in: whoever is close to this end and on the way out goes first.
     const out = crew.find((o) => o.leaves === end && Math.abs(o.x - line) < LOOK);
     if (out) return { why: "mouth", who: out.id };
     const lane = dir > 0 ? 1 : 0;
-    const u = this.join(id, aisle, x, z, null, foot, pull ? -dir : dir);
-    u.dir = dir; u.lane = lane; u.state = "entering"; u.end = end;
+    const u = this.join(id, aisle, x, z, null, pull ? -dir : dir);
+    u.dir = dir; u.lane = lane; u.state = "entering"; u.end = end; u.pull = pull;
     // Far enough in for body and trolley to be clear of the turning floor, or up to its first pick.
     const deep = line + dir * (MOUTH + (pull ? LONG : BODY_RADIUS) + STOP_ROOM);
     const stop = goalX !== null && (goalX - deep) * dir < 0 ? goalX : deep;
     u.path = [{ x: line, lane }, { x: stop, lane }];
     // The trolley swings over the end of the other lane as well.
-    u.turnZ = this.corners.line(id, z, { x: dir, z: 0 }, aisle, lane, pull);
-    const swing = line + dir * (u.turnZ === aisle.lanes[lane] && Math.abs(z - aisle.mid) > 0.3 ? SWING : CROSS);
+    u.turnZ = aisle.lanes[lane];
+    const swing = line + dir * SWING;
     u.claims = [{ lane, x0: Math.min(line, stop) + u.reach[0], x1: Math.max(line, stop) + u.reach[1] },
       { lane: 1 - lane, x0: Math.min(line, swing), x1: Math.max(line, swing) }];
     const other = this.atMouth(u, end);
@@ -298,15 +297,18 @@ class Autonomy {
 
   // --- Walking ---------------------------------------------------------------------------------------------------
 
-  // One tick inside. me: { x, z, trolley, foot }; goal: { x, lane, exit } with exit -1 / 1 for the end it leaves by.
+  // One tick inside. me: { x, z, trolley }; goal: { x, lane, exit } with exit -1 / 1 for the end it leaves by.
   // Returns where to walk: { x, z } or hold with why and who, and arrived.
   drive(u, me, goal, dt, speed) {
     const { aisle } = u, now = this.grid.now;
     u.x = me.x; u.z = me.z;
+    u.waits = null;
     const line = goal.exit > 0 ? aisle.east : aisle.west;
     if (u.path) {
       const end = u.path[u.path.length - 1];
-      if ((end.x - me.x) * u.dir <= 0.12 && Math.abs(aisle.lanes[end.lane] - me.z) <= 0.12) {
+      // Where it works the trolley is in the lane as well, or nobody gets past; on the way it follows by itself.
+      const cart = goal.exit || Math.abs(end.x - goal.x) > 0.15 || Math.abs(me.trolley.z - aisle.lanes[end.lane]) <= 0.1;
+      if (cart && (end.x - me.x) * u.dir <= 0.12 && Math.abs(aisle.lanes[end.lane] - me.z) <= 0.12) {
         u.lane = end.lane;
         u.path = null;
         if (u.state === "entering") u.state = "inside";
@@ -317,7 +319,7 @@ class Autonomy {
     if (u.goalX !== goal.x) { u.goalX = goal.x; u.held = 0; u.crossed = false; }
     if (!u.path) {
       u.dir = Math.sign(goal.x - me.x) || u.dir;
-      u.reach = Autonomy.reach(me.x, me.trolley, me.foot, u.dir);
+      u.reach = Autonomy.reach(me.x, me.trolley, u.dir);
       const front = u.dir > 0 ? u.reach[1] : -u.reach[0];
       // On the way out the last place to stand is short of the turning floor.
       const gate = goal.exit ? line - goal.exit * (MOUTH + front + 0.15) : goal.x;
@@ -329,8 +331,8 @@ class Autonomy {
       this.claim(u);
       if (goal.exit && Math.abs(gate - me.x) * (passed ? 0 : 1) < STOP_ROOM) {
         const by = this.atMouth(u, goal.exit) || this.inLane(u, line)?.o;
-        if (!by) {
-          u.path = [{ x: line - goal.exit * 0.75, lane: u.lane }];
+        if (!by || (passed && (me.x - by.x) * goal.exit > 0)) { // or it stands between the other one and the way out
+          u.path = [{ x: line - goal.exit * 0.75, lane: u.lane }]; u.gone = 0;
           u.state = "leaving"; u.end = goal.exit;
           this.claim(u);
           return this.follow(u, me);
@@ -355,7 +357,7 @@ class Autonomy {
           plan = this.plan(u, target, want, speed);
           u.last = plan;
           if (plan.path) {
-            u.path = plan.path; u.pushed = 0;
+            u.path = plan.path; u.pushed = u.gone = 0;
             this.commit(u, plan);
             return this.follow(u, me);
           }
@@ -372,6 +374,8 @@ class Autonomy {
         u.held = 0;
         return { x: me.x + dir * Math.min(room, 0.9), z: aisle.lanes[u.lane] };
       }
+      // At its place along the aisle and not quite in the middle of the lane: over to it.
+      if (!ahead && !(plan && plan.why)) return { x: target, z: aisle.lanes[u.lane] };
       const why = plan && plan.why ? plan : { why: ahead ? "ahead" : "spot", who: ahead?.o.id };
       return this.hold(u, me, dt, why);
     }
@@ -429,6 +433,7 @@ class Autonomy {
   hold(u, me, dt, { why, who }) {
     u.held += dt;
     u.why = why;
+    u.waits = who;
     const { waits } = this.tally(u.id);
     waits[why] = (waits[why] || 0) + dt;
     return { hold: true, x: me.x, z: me.z, why, who };
@@ -466,10 +471,10 @@ class Autonomy {
       u.speed = Math.hypot(s.vx, s.vz);
       u.x = p.x; u.z = p.z;
       if (u.state === "out") {
-        // Off the turning floor once it has walked along the corridor, or after a while in any case: from then on it
+        // Off the turning floor once it and its trolley are beside the lanes, or after a while in any case: from then on it
         // is one of the people in the corridor.
         u.outFor += dt;
-        if (Math.abs(p.z - u.outZ) > 0.6 || u.outFor > 4) this.units.delete(p.id);
+        if (this.clear(u, p, s.trolley) || u.outFor > OUT_MAX) this.units.delete(p.id);
         continue;
       }
       const line = u.end > 0 ? u.aisle.east : u.aisle.west;
@@ -479,12 +484,18 @@ class Autonomy {
         if ((u.outFor += dt) > ENTER_IN) this.units.delete(p.id);
         continue;
       }
-      if (u.state !== "entering") u.reach = Autonomy.reach(p.x, s.trolley, u.foot, u.dir);
+      if (u.state !== "entering") u.reach = Autonomy.reach(p.x, s.trolley, u.dir);
       this.claim(u);
     }
-    for (const p of pickers) if (!p.active || p.phase !== "travel") this.corners.end(p.id, false);
     this.overtakes(pickers);
     this.measure(dt);
+  }
+
+  // Neither body nor trolley in front of a lane.
+  clear(u, p, T) {
+    const north = Math.min(...u.aisle.lanes), south = Math.max(...u.aisle.lanes);
+    const by = (z, r) => Math.max(north - z, z - south) - r;
+    return Math.min(by(p.z, BODY_RADIUS), T ? by(T.z, 0.5) : Infinity) > 0.35;
   }
 
   // Overtakes in the corridors: begun in Movement.step, over when the other is behind, or when it has not been tried for
@@ -500,22 +511,6 @@ class Autonomy {
       count[along < -0.3 && Math.hypot(b.x - a.x, b.z - a.z) < 4 ? "done" : "stopped"]++;
       motion.passing.delete(id);
     }
-  }
-
-
-  // A route point at an aisle end that is only there to turn at, once this picker need not walk to it any more: it has
-  // come out of a two-lane aisle there, or the next leg goes into one close by.
-  passed(id, x, z, route, step) {
-    const wp = route[step], next = route[step + 1];
-    if (!wp || !next || wp.stopIndex >= 0) return false;
-    const grid = this.grid, u = this.units.get(id), at = grid.classify(wp.x, wp.z);
-    if (at.kind !== "corridor" || grid.classify(x, z).kind !== "corridor" || Math.abs(wp.x - x) > EDGE) return false;
-    if (Math.abs(wp.x - x) > ALIGN) return Boolean(u && u.state === "out" && Math.abs(wp.z - u.aisle.cz) < 0.5);
-    if (u && u.state === "out" && Math.abs(wp.z - u.aisle.cz) < 0.5) return true;
-    const to = grid.classify(next.x, next.z);
-    const id2 = to.kind === "aisle" ? to.aisleId : Math.abs(next.x - wp.x) > 3 ? grid.classify((wp.x + next.x) / 2, next.z).aisleId : null;
-    const a = this.shared(id2);
-    return Boolean(a) && Math.abs(next.z - wp.z) < 0.5 && Math.abs(z - a.cz) < TURN_IN;
   }
 
   // Counts what people did, from where they are and not from what they planned.
@@ -540,7 +535,7 @@ class Autonomy {
   // The body has reached the corridor.
   left(u) {
     this.endPass(u, true);
-    u.state = "out"; u.outZ = u.z; u.outFor = 0; u.path = null; u.run = 0; u.claims = [];
+    u.state = "out"; u.outFor = 0; u.path = null; u.run = 0; u.claims = [];
   }
 
   // Overlapping claims of two pickers, which must never exist (tests).

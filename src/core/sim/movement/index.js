@@ -1,6 +1,7 @@
 "use strict";
 
 const { evaluateFollowingAndOvertake } = require("./following");
+const { ensureCart } = require("./cart");
 
 // Coordinates are metres in Three's x,z floor plane. Right of +x is +z.
 const { buildDefaultParams, crowdSlowdown } = require("../parameters");
@@ -17,6 +18,7 @@ const ROW_CRAWL = .35;
 // m from a picker to one standing ahead of it in a narrow aisle under the move rule "autonomous": the trolley reaches
 // 1.62 m, a body 0.28 m. The original 1.65 m lets the trolley touch the other's legs.
 const NOSE = 1.95;
+const FACE_RATE = 2.4; // rad/s: a body turning on the spot
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 const angle = a => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -67,7 +69,7 @@ function newMotionState(phase) {
     vx: 0, vz: 0, clock: 0, phase,
     ux: undefined, uz: undefined, destination: undefined, ttc: undefined, junction: undefined, heading: undefined,
     overtaking: undefined, alarm: undefined, signal: undefined, pause: undefined, arrival: undefined, row: undefined,
-    entry: undefined, refuge: undefined, clearFor: undefined, rev: undefined, tmode: undefined, park: undefined,
+    entry: undefined, clearFor: undefined, rev: undefined, tmode: undefined, over: 0, overAt: undefined, overDir: 0, heldBy: undefined, heldFor: 0, heldRank: 0, wish: undefined, idle: undefined, given: undefined, drift: undefined, still: undefined, prevHeading: undefined, stuckFor: 0, noPlace: -1, noWay: -1, tried: undefined, truckFor: 0, out: undefined, inRow: false, walkedAt: -1, turned: undefined, backs: undefined, leg: undefined, swing: undefined, course: undefined, roomAt: -1,
     trolley: undefined, prevTrolley: undefined, trolleyFresh: undefined,
   };
 }
@@ -94,18 +96,40 @@ class Movement {
     return this.states.get(id);
   }
 
+  // A picker who starts to work stands behind its trolley from the first moment: nobody else takes that place.
+  takeTrolley({ id, x, z, heading }) {
+    ensureCart(this.state(id), x, z, -heading);
+  }
+
   stop(id) {
     const s = this.state(id);
     s.vx = s.vz = 0;
   }
 
+  // The picker is done with what it did: nothing of its walk is left but how it stands with its trolley.
+  settle(id) {
+    const old = this.states.get(id);
+    if (!old) return;
+    this.states.delete(id);
+    const s = this.state(id);
+    s.heading = old.heading; s.tmode = old.tmode; s.trolley = old.trolley;
+  }
+
+  // The picker turns its body to `heading` where it stands, the trolley stays. Returns the heading it has now.
+  face(id, heading, dt) {
+    const s = this.state(id), d = angle(heading - (s.heading ?? heading)), most = FACE_RATE * dt;
+    s.heading = Math.round(angle((s.heading ?? heading) + clamp(d, -most, most)) * 1e10) / 1e10;
+    return s.heading;
+  }
+
   // WarehouseSim refused the step routeStep proposed (cell lock, queue): the body stays, so the trolley pose
   // computed for that step is undone (routeStep.finalizeStep keeps the previous one in prevTrolley).
-  rejectStep(id) {
+  rejectStep(id, heading) { // the heading the picker keeps (`heading` when it has none yet)
     const s = this.state(id);
     s.vx = s.vz = 0;
-    if (s.prevTrolley !== undefined && s.trolleyFresh) s.trolley = s.prevTrolley;
+    if (s.prevTrolley !== undefined && s.trolleyFresh) { s.trolley = s.prevTrolley; s.heading = s.prevHeading; }
     s.trolleyFresh = false;
+    return s.heading ?? heading;
   }
 
   // Freeze velocities before iterating the fleet so iteration order cannot confer priority.
@@ -177,6 +201,11 @@ class Movement {
       const t = along / Math.max(.01, relative);
       if (vehicle || b.vehicle) {
         const safe = 1.75 + .28 + CLEARANCE;
+        // Somebody who stands beside its way (aside.js): past at walking pace.
+        if (vehicle && Math.hypot(b.vx, b.vz) < .05 && Math.abs(side) > .5 + .28 + .25) {
+          if (d < 3.5) speed = Math.min(speed, .72);
+          continue;
+        }
         if (vehicle && d < safe && old > .01) alarm = true;
         // Fork overhang is longitudinal. Test the swept width through
         // the current leg, including a walker entering before the rear clears.
@@ -191,7 +220,9 @@ class Movement {
         if (d < 6 && (!vehicle || conflict || beside)) speed = Math.min(speed, .72);
         if (conflict && d < 7) {
           signal = true;
-          if (vehicle || Math.hypot(b.vx,b.vz) > .01) speed = Math.min(speed, Math.max(0, (d-safe)*.75));
+          // A truck creeps up to somebody who stands, as far as there is room (vehicles.js inTheWay measures it).
+          const creep = vehicle && Math.hypot(b.vx,b.vz) < .05 ? .3 : 0;
+          if (vehicle || Math.hypot(b.vx,b.vz) > .01) speed = Math.min(speed, Math.max(creep, (d-safe)*.75));
           if (!vehicle) lane = RIGHT * .52;
           s.ttc = Math.min(s.ttc,t);
         }

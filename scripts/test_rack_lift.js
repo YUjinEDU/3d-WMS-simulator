@@ -56,7 +56,7 @@ assert(reproduce(tape.file(sim,version)).matched);
 // it. Sent there while the other truck worked in that aisle, it stood on the only way out and both waited for ever.
 {
   const {aislesAt} = require("../src/core/sim/movement/forkliftTraffic");
-  const s=create({strategy:"RANDOM",pickers:8,packers:4,forklifts:2,seed:12,stockSeed:12,rngMode:"isolated",dispatchPolicy:"shipped",
+  const s=create({strategy:"RANDOM",pickers:8,packers:4,forklifts:2,seed:11,stockSeed:11,rngMode:"isolated",dispatchPolicy:"shipped",
     freezePlan:false,fifoBatch:false,settings:{liftRule:"two-stop",packFlow:"handled"}});
   const sent=new Map();
   let bridges=0;

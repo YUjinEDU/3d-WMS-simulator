@@ -73,7 +73,9 @@ class RunLog {
 
   watch(sim, a, dt) {
     const ws = sim.traffic.waitState.get(a.id), counter = ws?.blockedFor || 0;
-    const recorded = Boolean(ws?.blockedBy) && counter > 0 && (a.isBlocked || counter !== this.counters.get(a.id));
+    // Also a wait that ended and began again in one tick, or that the deadlock guard has just reset: it was waited all the same.
+    const now = Boolean(ws?.reason) && (ws.at ?? -1) === sim.traffic.now;
+    const recorded = now || Boolean(ws?.blockedBy) && counter > 0 && (a.isBlocked || counter !== this.counters.get(a.id));
     this.counters.set(a.id, counter);
     if (!a.active || !(recorded || a.isBlocked)) { this.close(a.id); return; }
     let w = this.current.get(a.id);

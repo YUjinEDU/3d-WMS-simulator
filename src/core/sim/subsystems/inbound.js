@@ -146,6 +146,8 @@ class InboundMethods {
       poId: po.id,
       late,
       urgentFace,
+      heading: undefined, // set by movement/vehicles.js advance, as lastLimiter
+      lastLimiter: undefined,
     };
     return true;
   }

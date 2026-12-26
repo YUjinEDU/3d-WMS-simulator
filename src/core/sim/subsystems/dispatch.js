@@ -379,6 +379,7 @@ class DispatchMethods {
       this.trolleysInUse++;
       p.active = true;
       p.phase = "setup";
+      this.traffic.motion.takeTrolley(p);
       p.setupDuration = setupSec;
       p.prevX = p.x;
       p.prevZ = p.z;

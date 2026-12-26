@@ -31,6 +31,23 @@ const PIVOT_MIN = 0.18; // movement/index.js: vehicles pivot from rest above 0.1
 // Forklift heading convention: fl.heading = -kernel heading; world forward = (cos(-h), sin(-h)).
 const worldHeading = (fl) => -fl.heading;
 
+// Which way the body points on a leg driven in direction legH when it points to h before it: a truck does not turn round
+// where it stands, between racks it could not; a way on that lies behind it is driven backwards, up to the next corner.
+const BACKWARDS = 2.2; // rad
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const onLeg = (h, legH) => (Math.abs(wrap(legH - h)) > BACKWARDS ? wrap(legH + Math.PI) : legH);
+// And at the end of the path.
+function endHeading(x, z, h, path, idx) {
+  let px = x, pz = z, ph = h;
+  for (let i = idx; i < path.length; i++) {
+    const q = path[i];
+    if (Math.hypot(q.x - px, q.z - pz) < 0.10) continue;
+    ph = onLeg(ph, Math.atan2(q.z - pz, q.x - px));
+    px = q.x; pz = q.z;
+  }
+  return ph;
+}
+
 function segDist(ax, az, bx, bz, cx, cz, dx, dz) {
   // Distance between segments AB and CD in the plane.
   const ux = bx - ax, uz = bz - az, vx = dx - cx, vz = dz - cz, wx = ax - cx, wz = az - cz;
@@ -57,23 +74,21 @@ function footprint(x, z, h) {
 }
 
 // Reservation shape of a forklift at (x, z, heading h) driving `path` from index `idx` (empty path: footprint).
-// finalPivot: the service turns the body at the end of the path (lift faces the rack).
-function routeShape(x, z, h, path, idx, finalPivot = false) {
+function routeShape(x, z, h, path, idx) {
   const shape = [footprint(x, z, h)];
   let px = x, pz = z, ph = h;
   for (let i = idx; i < path.length; i++) {
     const q = path[i];
     const len = Math.hypot(q.x - px, q.z - pz);
     if (len < 0.10) continue;
-    const legH = Math.atan2(q.z - pz, q.x - px);
+    const legH = onLeg(ph, Math.atan2(q.z - pz, q.x - px));
     if (Math.abs(Math.atan2(Math.sin(legH - ph), Math.cos(legH - ph))) > PIVOT_MIN) {
       shape.push({ ax: px, az: pz, bx: px, bz: pz, r: PIVOT_R });
     }
     shape.push({ ax: px, az: pz, bx: q.x, bz: q.z, r: ROUTE_R });
     px = q.x; pz = q.z; ph = legH;
+    shape.push(footprint(px, pz, ph)); // its ends stick out past the point where it stops, turns or backs up
   }
-  if (px !== x || pz !== z) shape.push(footprint(px, pz, ph));
-  if (finalPivot) shape.push({ ax: px, az: pz, bx: px, bz: pz, r: PIVOT_R });
   return shape;
 }
 
@@ -94,18 +109,33 @@ function aislesAt(grid, x, z, h, out = new Set()) {
   return out;
 }
 
+// A truck at work in a corridor in front of an aisle shuts the aisles that open there: whoever is in one cannot get out.
+function aislesShut(grid, x, z, out = new Set()) {
+  if (grid.classify(x, z).kind !== "corridor") return out;
+  for (const dx of [-1.8, 1.8]) {
+    const id = grid.aisleIdAt(x + dx, z);
+    if (id) out.add(id);
+  }
+  return out;
+}
+
 // Aisles the body enters along the path within `reach` metres, with the path distance at which each is
 // first entered. Pivots in place at corners are sampled every 15 degrees.
 function aislesAhead(grid, x, z, h, path, idx, reach = LOCK_LOOKAHEAD) {
-  const found = new Map();
+  // An aisle whose mouth only the forks reach over, while the truck itself stays in the corridor, is not one it enters: it
+  // stops for whoever stands there (vehicles.js inTheWay).
+  const found = new Map(), over = new Map();
   // aislesAt inlined (no Set per sample pose): the same lookups in the same order, and the same keys enter
   // `found` in the same order (an aisle seen twice in one pose was skipped by the Set, here by found.has).
   const note = (px, pz, ph, s) => {
     const c = Math.cos(ph), sn = Math.sin(ph);
+    let into = null;
     for (let i = 0; i < BODY_SAMPLES.length; i++) {
       const k = BODY_SAMPLES[i];
       const id = grid.aisleIdAt(px + k * c, pz + k * sn);
-      if (id && !found.has(id)) found.set(id, s);
+      if (!id || found.has(id)) continue;
+      into ??= grid.classify(px, pz).kind === "corridor" ? over : found;
+      if (!into.has(id)) into.set(id, over.get(id) ?? s);
     }
   };
   let px = x, pz = z, ph = h, s = 0;
@@ -113,9 +143,11 @@ function aislesAhead(grid, x, z, h, path, idx, reach = LOCK_LOOKAHEAD) {
     const q = path[i];
     const len = Math.hypot(q.x - px, q.z - pz);
     if (len < 0.10) continue;
-    const legH = Math.atan2(q.z - pz, q.x - px);
+    const legH = onLeg(ph, Math.atan2(q.z - pz, q.x - px));
     const dh = Math.atan2(Math.sin(legH - ph), Math.cos(legH - ph));
-    if (Math.abs(dh) > PIVOT_MIN) {
+    // Turning in a corridor its forks pass over the mouths there: it takes care of who stands in one (vehicles.js inTheWay),
+    // and needs no aisle for it.
+    if (Math.abs(dh) > PIVOT_MIN && grid.classify(px, pz).kind !== "corridor") {
       const n = Math.ceil(Math.abs(dh) / (Math.PI / 12));
       for (let k = 1; k <= n; k++) note(px, pz, ph + (dh * k) / n, s);
     }
@@ -124,6 +156,7 @@ function aislesAhead(grid, x, z, h, path, idx, reach = LOCK_LOOKAHEAD) {
     }
     s += len; px = q.x; pz = q.z; ph = legH;
   }
+  if (path.length > idx && s <= reach) for (const id of aislesShut(grid, px, pz)) if (!found.has(id)) found.set(id, s); // where it stops
   return found;
 }
 
@@ -139,7 +172,28 @@ function pointAlong(x, z, path, idx, dist) {
   return null;
 }
 
+// Metres along the path to where the truck would first stand in a corridor people walk in: 0 when it is in one now,
+// Infinity when the way meets none before `until`.
+const CORRIDOR = 1.75; // m to each side of its line
+function corridorAhead(grid, x, z, h, path, idx, until) {
+  const inOne = (px, pz, ph) => BODY_SAMPLES.some((k) => {
+    const at = px + k * Math.cos(ph);
+    return Math.abs(at - grid.lcX) < CORRIDOR || Math.abs(at - grid.ccX) < CORRIDOR || Math.abs(at - grid.rcX) < CORRIDOR;
+  });
+  if (inOne(x, z, h)) return 0;
+  let px = x, pz = z, ph = h, s = 0;
+  for (let i = idx; i < path.length && s < until; i++) {
+    const q = path[i], len = Math.hypot(q.x - px, q.z - pz);
+    if (len < 0.1) continue;
+    ph = onLeg(ph, Math.atan2(q.z - pz, q.x - px));
+    for (let d = 0.25; d <= len + 1e-9 && s + d < until; d += 0.25) if (inOne(px + (q.x - px) * d / len, pz + (q.z - pz) * d / len, ph)) return s + d;
+    s += len; px = q.x; pz = q.z;
+  }
+  return Infinity;
+}
+
 module.exports = {
+  corridorAhead, onLeg, endHeading,
   BODY_SAMPLES, ROUTE_R, PIVOT_R, LOCK_LOOKAHEAD, STOP_SHORT,
-  worldHeading, routeShape, shapesConflict, aislesAt, aislesAhead, pointAlong, footprint, segDist,
+  worldHeading, routeShape, shapesConflict, aislesAt, aislesShut, aislesAhead, pointAlong, footprint, segDist,
 };

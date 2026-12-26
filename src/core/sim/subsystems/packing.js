@@ -114,6 +114,7 @@ class PackingMethods {
         }
         continue;
       }
+      if (rec.at && this.shelfFull(rec)) continue;
       const take = Math.min(channel === "ecom" ? 3 : SMALL_PER_LARGE, rec.count);
       rec.count -= take;
       const from = rec.at ? this.takeFromShelves(rec, take, st) : undefined;
@@ -178,7 +179,7 @@ class PackingMethods {
 
       st.busyTime += dt;
       st.activeJob.elapsed += dt;
-      if (st.activeJob.elapsed < st.activeJob.duration) continue;
+      if (st.activeJob.elapsed < st.activeJob.duration || this.isOut("WMS")) continue;
       this.finishPacking(st);
     }
   }

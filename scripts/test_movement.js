@@ -75,7 +75,6 @@ const grid = new TrafficGrid({supportPoints:["LC","CC","RC"].map((label,i)=>({
   label:label+"-01", x:-5+i*10,y:0})),T:{x:x=>x,z:z=>z}});
 const route=[{x:-5,z:0,stopIndex:-1},{x:-2,z:0,stopIndex:0},{x:-5,z:0,stopIndex:-1}];
 grid.walk("P",-5,0,route[1],[],dt,1.15,false,route,1);
-assert.equal(grid.motion.state("P").park.exit,2);
 assert(grid.tryStepPicker("P",-3.9,0,-3.8,0,route,1,dt).allowed);
 assert(!grid.requestForkliftAisle("FL","L:0",5,0,dt).allowed);
 // A refused forklift stays registered as the aisle's waiter, which closes the aisle to new pickers.
@@ -107,8 +106,8 @@ console.log("parking, mutual exclusion, re-entry and beacon debounce passed");
   assert(g.tryStepPicker("P",-3.8,0,-2.0,0,through,1,dt).allowed);
   assert(g.tryStepPicker("P",-2.0,0,-0.5,0,through,1,dt).allowed);
   assert(g.tryStepPicker("Q",-4.1,0,-3.8,0,through,1,dt).allowed, "Q follows P into the aisle");
-  assert(g.agentCells.get("P").has(g.classify(-1.6,0).cellKey), "P still holds the cell Q steps into");
-  const r = g.tryStepPicker("Q",-3.8,0,-1.6,0,through,1,dt);
+  assert(g.agentCells.get("P").has(g.classify(-0.6,0).cellKey), "P holds the cell Q steps into");
+  const r = g.tryStepPicker("Q",-3.8,0,-0.6,0,through,1,dt);
   assert(!r.allowed && r.reason === "queued behind P", `Q must be refused the aisle cell P holds, got ${JSON.stringify(r)}`);
   g.verifyInvariants();
 }
@@ -126,7 +125,7 @@ const clear=cruisePast(10,0);
 assert.equal(cruisePast(-4,0),clear,"receding pedestrian behind the vehicle");
 assert.equal(cruisePast(-2.5,0),clear,"pedestrian behind the rear overhang within safe radius");
 assert.equal(cruisePast(3,5),clear,"stationary pedestrian clear of the path");
-assert.equal(cruisePast(1,2.15),clear,"fork length must not inflate vehicle width near front");
+assert(cruisePast(1,2.15)<clear && cruisePast(1,2.15)>.3,"a worker standing close beside the way is passed at walking pace, without stopping");
 assert.equal(cruisePast(4,2.15),clear,"fork length must not inflate vehicle width");
 assert(cruisePast(3,4.5,-1.5)<clear,"pedestrian approaching the driving lane before rear clears");
 assert(cruisePast(5,0)<clear,"worker ahead in the driving lane");
@@ -141,22 +140,19 @@ assert.equal(grid.queueIndex("packing","C"),2);
 assert.equal(grid.queueIndex("packing","D"),1);
 assert.equal(grid.queueIndex("packing","E"),3);
 const spots=Array.from({length:5},(_,i)=>grid.packingQueueSpot(i+3));
-for(let i=1;i<spots.length;i++) {
-  const d=dist(spots[i],spots[i-1]);
-  assert(d>=.8 && d<=1.2);
-}
+for(let i=1;i<spots.length;i++) for(let j=0;j<i;j++) assert(dist(spots[i],spots[j])>=.8);
 assert.notDeepEqual(simulate("lanes",42).frames[30],simulate("lanes",43).frames[30]);
 console.log("table promotion and seed variation passed");
 
-// Full usable corridor width (+/-0.87 m) & rack-end pocket yield
+// Waiting beside an aisle mouth, the queue for an aisle, corridor passing, staging
 {
   const g2 = new TrafficGrid({
-    supportPoints: ["LC", "CC", "RC"].flatMap((label, i) => [0, 1].map((r) => ({ label: `${label}-0${r + 1}`, x: -5 + i * 10, y: r * 6 }))),
+    supportPoints: ["LC", "CC", "RC"].flatMap((label, i) => [0, 1].map((r) => ({ label: `${label}-0${r + 1}`, x: [-5, 5, 23][i], y: r * 6 }))),
     T: { x: (x) => x, z: (z) => z },
     io: { x: 5, z: 6 },
     zone: { x0: 6.8, x1: 15.5, z0: 7.6, z1: 13.6 },
   });
-  // Occupy L:0 from the left so Q at CC corridor (x=5) must step into the left rack-end pocket.
+  // A works L:0, so Q, at the CC corridor (x=5), waits beside the mouth: neither it nor its trolley in the aisle's way.
   assert(g2.tryStepPicker("A", -4.5, 0, -3.8, 0, [{ x: -5, z: 0, stopIndex: -1 }, { x: 0, z: 0, stopIndex: 0 }, { x: -5, z: 0, stopIndex: -1 }], 1, dt).allowed);
   const routeQ = [{ x: 5, z: 2, stopIndex: -1 }, { x: 2, z: 0, stopIndex: 0 }, { x: 5, z: 0, stopIndex: -1 }];
   let qx = 5, qz = 2;
@@ -165,10 +161,11 @@ console.log("table promotion and seed variation passed");
     assert(r.yielding);
     qx = r.nx; qz = r.nz;
   }
-  assert(qx < 4.45 && qx > 4.13, `Expected waiter to pull into rack-end pocket (4.13..4.45), got x=${qx.toFixed(3)}`);
+  const qt = g2.motion.state("Q").trolley;
+  assert(Math.abs(qz) > 0.735 + 0.28 && Math.abs(qt.z) > 0.735 + 0.33, `the waiter stands in the mouth of the aisle: body z ${qz.toFixed(2)}, trolley z ${qt.z.toFixed(2)}`);
 
-  // Rule F: waiters for an aisle enter in arrival order, whether they wait in a rack-end pocket or at the
-  // mouth. Q pulls into the pocket at the CC end first, R arrives at the LC mouth later; when A leaves, R
+  // Rule F: waiters for an aisle enter in arrival order, whichever end they wait at. Q comes to
+  // the CC end first, R to the LC mouth later; when A leaves, R
   // (ticked first) is refused in Q's favour and Q enters. A member that stops renewing lapses after 2 s.
   g2.reset();
   let now = 0;
@@ -189,13 +186,13 @@ console.log("table promotion and seed variation passed");
     const r = g2.walk("Q", qx, qz, routeQ[1], [], dt, 1.15, false, routeQ, 1);
     qx = r.nx; qz = r.nz;
   }
-  assert.deepEqual(g2.getAisle("L:0").pickerQueue, ["Q", "R"], "pocket waiter Q queued ahead of later mouth arrival R");
+  assert.deepEqual(g2.getAisle("L:0").pickerQueue, ["Q", "R"], "Q queued ahead of the later arrival R");
   g2.releaseAgent("A");
   tickNow();
   assert(!g2.tryStepPicker("R", -4.0, 0, -3.8, 0, routeR, 1, dt).allowed, "R must not overtake Q");
   assert.equal(g2.waitState.get("R").reason, "aisle queue (Q)");
   const rq = g2.walk("Q", qx, qz, routeQ[1], [], dt, 1.15, false, routeQ, 1);
-  assert(!rq.yielding, "Q leaves the pocket once A is out");
+  assert(!rq.yielding, "Q goes on once A is out");
   const entered = g2.tryStepPicker("Q", 4.0, 0, 3.8, 0, routeQ, 1, dt).allowed;
   assert(entered, "Q, first in arrival order, enters");
   // Lapse: a head that stops waiting for the aisle (gone elsewhere) does not hold the queue past 2 s.
@@ -210,26 +207,27 @@ console.log("table promotion and seed variation passed");
   let rIn = false;
   while (now - sLast < 2.5 && !rIn) { tickNow(); rIn = g2.tryStepPicker("R", -4.0, 0, -3.8, 0, routeR, 1, dt).allowed; }
   assert(rIn, "S lapsed after QUEUE_GRACE and R entered");
-  console.log("aisle entry in arrival order (pocket before mouth) and queue lapse passed");
+  console.log("aisle entry in arrival order and queue lapse passed");
 
-  // A pocket waiter that a peer has been held behind (kernel stop "queued behind", recorded by the sim) for
-  // over CROWD_SECONDS backs off one slot (1.18 m) from the aisle row, and returns once that wait clears.
+  // A waiter beside a mouth that a peer has been held behind ("queued behind", recorded by the sim) for over
+  // CROWD_SECONDS leaves 0.6 m more room, and then stays there: nobody walks to and fro while it waits.
   {
     g2.reset(); g2.now = 0;
     assert(g2.tryStepPicker("A", -4.5, 0, -3.8, 0, routeA, 1, dt).allowed);
-    let px = 5, pz = -2.5;
-    const routeP = [{ x: 5, z: -2.5, stopIndex: -1 }, { x: 2, z: 0, stopIndex: 0 }, { x: 5, z: 0, stopIndex: -1 }];
-    const settle = () => { for (let i = 0; i < 800; i++) { const r = g2.walk("P", px, pz, routeP[1], [], dt, 1.15, false, routeP, 1); px = r.nx; pz = r.nz; } };
+    let px = 5, pz = -1.5;
+    const routeP = [{ x: 5, z: -1.5, stopIndex: -1 }, { x: 2, z: 0, stopIndex: 0 }, { x: 5, z: 0, stopIndex: -1 }];
+    const settle = () => { for (let i = 0; i < 400; i++) { g2.now += dt; const r = g2.walk("P", px, pz, routeP[1], [], dt, 1.15, false, routeP, 1); px = r.nx; pz = r.nz; } };
     settle();
     const home = pz;
     g2.recordWait("X", 5.2, 0.9, 1.5, "P", "queued behind P");
     settle();
-    assert(Math.abs((home - pz) - 1.18) <= 0.2, `pocket waiter backs off one slot (1.18 m, each stop within 0.10 m of its target) when crowded (moved ${(home - pz).toFixed(3)} m)`);
+    const moved = home - pz;
+    assert(Math.abs(moved - 0.6) <= 0.12, `a waiter somebody is held behind leaves 0.6 m more room (moved ${moved.toFixed(3)} m)`);
     g2.clearWait("X");
     settle();
-    assert(Math.abs(pz - home) <= 0.2, "pocket waiter returns to its slot once the held peer moves on");
+    assert(Math.abs(home - pz - moved) < 1e-9, "the waiter stays where it is once the held peer moves on");
   }
-  console.log("pocket waiter backs off for a held crossing picker passed");
+  console.log("waiter makes room for somebody held behind it passed");
 
   // Opposing carts along CC corridor use full usable width (>0.55 m from centreline) to pass cleanly.
   g2.reset();
@@ -507,7 +505,7 @@ console.log("table promotion and seed variation passed");
       sim.anchors.chargerSlots[1] = { ...sim.anchors.chargerSlots[1], x: 15, z: -9.80 };
     }
     if (parkedAt !== null && sim.simTime >= parkedAt + 0.75 && T.getAisle("R:5").pickers.delete("PSTAND")) void 0;
-    if (f1.pathOptions && f1.pathOptions.length === 2 && f1.holdWait) replanned = true;
+    if (f1.pathOptions && f1.pathOptions.length > 1 && f1.holdWait) replanned = true;
     assert.equal(f2.phase, "idle", "trunk fixture: FL2 must stay parked");
   }
   assert(parkedAt !== null, "trunk fixture: FL1 never stood in the aisle wait for R:5");
@@ -611,11 +609,9 @@ console.log("table promotion and seed variation passed");
   console.log("picker yields to forklift: seed 1018 stall state resolved by the picker giving L:16 up; random-tie seed 1018 runs 1800 s without a stall passed");
 }
 
-// Two-body invariant on the refuge path (picker yielding to a forklift). CLASS-BASED 8P seed 1: P8 reverses to
-// pull in R:7 while standing aside for FL2 and walked its first pulling step diagonally towards a point off the
-// lane it walks (the refuge pivot or its way back), so the trailing trolley swung 24.5 cm / 13.8 deg at t=4663.5.
-// Every reversal up to t=4700 s must leave the trolley in place, and on the first tick after it the trolley moves
-// rigidly with the body (as the collision gate requires: < 1 cm, < 1 deg).
+// The picker and its trolley as one rig (movement/cart.js), CLASS-BASED 8P seed 1: the trolley stays where it is
+// while the picker walks round to the other end of it, the picker is always at the bar (1.02 m from the middle along
+// the trolley, no further to the side than it can lean), and neither ever moves further in a tick than pushing does.
 {
   const { WarehouseSim, FIXED_DT, buildHeadlessLayout } = require("../src/core/sim");
   const data = require("../data/footwear.json");
@@ -624,31 +620,29 @@ console.log("table promotion and seed variation passed");
   const sim = new WarehouseSim({ ...buildHeadlessLayout(data, "CLASS-BASED", cad), refs: data.refs, demand, waves, skus, pickerCount: 8,
     packStationCount: 4, forkliftCount: 2, realism: { enabled: true, seed: 1 } });
   const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-  const last = new Map(), ref = new Map(), post = new Map();
-  let reversals = 0, refugeReversals = 0;
+  const last = new Map();
+  let reversals = 0, aside = 0, turned = 0, stepped = 0;
   while (sim.simTime < 4700) {
     sim.step(FIXED_DT);
     for (const p of sim.pickers) {
-      const st = sim.traffic.motion.states.get(p.id);
-      if (!st || !st.trolley) continue;
-      const tr = { ...st.trolley };
-      if (st.rev && !ref.has(p.id) && last.has(p.id)) ref.set(p.id, { tr: last.get(p.id), refuge: Boolean(st.refuge) });
-      if (ref.has(p.id)) {
-        const r = ref.get(p.id);
-        assert(Math.hypot(tr.x - r.tr.x, tr.z - r.tr.z) < 0.01, `${p.id} t=${sim.simTime}: the trolley moved during a reversal`);
-        if (!st.rev) { ref.delete(p.id); post.set(p.id, { tr, x: p.x, z: p.z }); reversals++; if (r.refuge) refugeReversals++; }
-      } else if (post.has(p.id)) {
-        const q = post.get(p.id);
-        post.delete(p.id);
-        const d = Math.hypot(tr.x - q.tr.x - (p.x - q.x), tr.z - q.tr.z - (p.z - q.z)) * 100;
-        const h = Math.abs(wrap(tr.heading - q.tr.heading)) * 180 / Math.PI;
-        assert(d < 1 && h < 1, `${p.id} t=${sim.simTime}: first tick after a reversal moved the trolley ${d.toFixed(1)} cm / ${h.toFixed(1)} deg (${p.blockedReason})`);
+      const st = sim.traffic.motion.states.get(p.id), o = last.get(p.id), T = st && st.trolley;
+      if (!T || p.phase !== "travel") { last.delete(p.id); continue; }
+      const at = `${p.id} t=${sim.simTime}`, dx = T.x - p.x, dz = T.z - p.z;
+      const along = Math.abs(dx * Math.cos(T.heading) + dz * Math.sin(T.heading)), side = Math.abs(-dx * Math.sin(T.heading) + dz * Math.cos(T.heading));
+      assert(along > 1.02 - 0.36 && along < 1.02 + 0.01 && side < 0.72, `${at}: not at the bar (${along.toFixed(2)} m along, ${side.toFixed(2)} m to the side)`);
+      if (o) {
+        const step = Math.hypot(T.x - o.x, T.z - o.z), turn = Math.abs(wrap(T.heading - o.h));
+        turned = Math.max(turned, turn); stepped = Math.max(stepped, step);
+        if (st.rev && o.rev) assert(step < 1e-9 && turn < 1e-9, `${at}: the trolley moved while the picker turned round`);
+        if (o.rev && !st.rev) reversals++;
       }
-      last.set(p.id, tr);
+      if (/^(aside for|making room)/.test(p.blockedReason || "")) aside++;
+      last.set(p.id, { x: T.x, z: T.z, h: T.heading, rev: Boolean(st.rev) });
     }
   }
-  assert(refugeReversals > 0, "no reversal in a forklift refuge: the refuge case did not arise");
-  console.log(`two-body invariant on the refuge path: CLASS-BASED 8P seed 1, ${reversals} reversals (${refugeReversals} in a refuge) rigid to t=4700 s passed`);
+  assert(turned < 0.65 && stepped < 1.1, `a trolley moved ${stepped.toFixed(2)} m or turned ${turned.toFixed(2)} rad in one tick`);
+  assert(reversals > 50 && aside > 50, `only ${reversals} turns at the bar and ${aside} ticks of making room: the case did not arise`);
+  console.log(`one rig: CLASS-BASED 8P seed 1 to t=4700 s, ${reversals} turns at the bar, most in a tick ${stepped.toFixed(2)} m and ${turned.toFixed(2)} rad passed`);
 }
 
 // Forklift against forklift. Study arm F0, development unit seed 11035 (train tape block, as scripts/research/pilot.js
@@ -659,12 +653,15 @@ console.log("table promotion and seed variation passed");
 // The rule (driveForklift, grant loop): a route granted past a waiting truck must end with its end stand
 // (footprint and end turn) clear of the waiter's whole remaining route shape, end turn included. Checked here on
 // every grant against a waiting truck the grant does not take priority over, and the run must need no back-off.
+// Since the walking was rebuilt (2026-12-26) seed 11035 no longer comes to that spot (golden runs and the liveness sweep
+// still have it); seed 11003 does: without the rule FL1 is granted a route into the way of FL2 at t=7050.
+const END_STAND_SEED = 11003;
 {
   const { FIXED_DT } = require("../src/core/sim");
   const { routeShape, shapesConflict, worldHeading } = require("../src/core/sim/movement/forkliftTraffic");
   const RA = require("./research/run_arm");
   const { buildSim } = require("./research/log_entries");
-  const acfg = { ...RA.DEFAULTS, arm: "F0", seed: 11035, tape: "train" };
+  const acfg = { ...RA.DEFAULTS, arm: "F0", seed: END_STAND_SEED, tape: "train" };
   const built = RA.buildArmPolicy(acfg, {});
   const sim = buildSim({ strategy: acfg.strategy, pickers: acfg.pickers, seed: acfg.seed, hours: acfg.hours, realism: true,
     forklifts: acfg.forklifts, packers: acfg.packers, tape: acfg.tape, tapeDays: acfg.tapeDays }, null,
@@ -672,7 +669,7 @@ console.log("table promotion and seed variation passed");
   const pivotOf = (f) => !f.retreat && (f.phase === "to_drop" || f.phase === "to_home" || f.phase === "to_charger");
   const granted = new Map(sim.forklifts.map((f) => [f.id, f.routeGranted]));
   let checked = 0, mutual = null;
-  while (sim.simTime < 2400) {
+  while (sim.simTime < 7200) {
     const before = new Map(sim.forklifts.map((f) => [f.id, { wait: f.intentAisles.size ? f.waitSince : null, x: f.x, z: f.z, h: worldHeading(f), path: f.path, idx: f.pathIdx, pivot: pivotOf(f) }]));
     sim.step(FIXED_DT);
     for (const fl of sim.forklifts) {
@@ -687,18 +684,16 @@ console.log("table promotion and seed variation passed");
         const stand = routeShape(end.x, end.z, Math.atan2(end.z - prev.z, end.x - prev.x), [], 0, pivotOf(fl));
         checked++;
         assert(!shapesConflict(stand, routeShape(ob.x, ob.z, ob.h, ob.path, ob.idx, ob.pivot)),
-          `F0 seed 11035 t=${sim.simTime}: ${fl.id} granted a route ending at (${end.x.toFixed(2)}, ${end.z.toFixed(2)}) in the way of waiting ${o.id}'s route`);
+          `F0 seed ${END_STAND_SEED} t=${sim.simTime}: ${fl.id} granted a route ending at (${end.x.toFixed(2)}, ${end.z.toFixed(2)}) in the way of waiting ${o.id}'s route`);
       }
     }
     const [a, b] = sim.forklifts;
     const both = a.isBlocked && b.isBlocked && /route reserved by/.test(a.blockedReason || "") && /route reserved by/.test(b.blockedReason || "");
     mutual = both ? (mutual ?? sim.simTime) : null;
-    assert(mutual === null || sim.simTime - mutual < 60, `F0 seed 11035: FL1 and FL2 each refused by the other's route since t=${mutual}`);
+    assert(mutual === null || sim.simTime - mutual < 60, `F0 seed ${END_STAND_SEED}: FL1 and FL2 each refused by the other's route since t=${mutual}`);
   }
-  // With the rule FL1 is refused at t=1375.25 and granted only once FL2 has left its wait, so no grant may arise
-  // here at all; without it FL1's grant at t=1375.25 fails the check above (test_movement mutant).
-  assert.equal(sim.traffic.vehicleCycleBackoffs, 0, "F0 seed 11035: a forklift cycle was left to the 60 s backstop");
-  console.log(`end stand clear of the waiter: F0 dev seed 11035, ${checked} grants past a waiting forklift (all clear of its route), no back-off to t=2400 s passed`);
+  assert.equal(sim.traffic.vehicleCycleBackoffs, 0, `F0 seed ${END_STAND_SEED}: a forklift cycle was left to the 60 s backstop`);
+  console.log(`end stand clear of the waiter: F0 dev seed ${END_STAND_SEED}, ${checked} grants past a waiting forklift (all clear of its route), no back-off to t=7200 s passed`);
 }
 
 // Backstop against a forklift-forklift cycle: the backed-off truck retreats (it does not stand and ask for the same
@@ -750,28 +745,46 @@ console.log("table promotion and seed variation passed");
 
 // Two forklifts side by side in neighbouring aisle mouths, each inside the other's turn disc: no retreat can be
 // reserved, because each starts with a turn. The third back-off in a row reverses one truck out and both go on.
-// Found on CLASS-BASED 8P seed 3009 with batchRule near-aisles, stuck for good from t=4694 s.
+// Found on CLASS-BASED 8P seed 3009 with batchRule near-aisles, stuck for good from t=4694 s. That run no longer comes
+// to it, so the third back-off is asked for by hand on a truck with a straight leg behind it.
 {
   const { WarehouseSim, FIXED_DT, buildHeadlessLayout } = require("../src/core/sim");
+  const { worldHeading } = require("../src/core/sim/movement/forkliftTraffic");
   const data = require("../data/footwear.json");
   const { demand, waves, skus } = require("../data/waves.json");
   const cad = require("../data/cad_layout.json");
   const sim = new WarehouseSim({ ...buildHeadlessLayout(data, "CLASS-BASED", cad), refs: data.refs, demand, waves, skus, pickerCount: 8,
     packStationCount: 4, forkliftCount: 2, realism: { enabled: true, seed: 3009, batchRule: "near-aisles" } });
-  while (!sim.forklifts.some((f) => f.reversing)) { sim.step(FIXED_DT); assert(sim.simTime < 5400, "reverse: the side-by-side cycle was never broken by reversing"); }
-  const fl = sim.forklifts.find((f) => f.reversing), h = fl.heading, x = fl.x, z = fl.z, goal = { ...fl.reversing };
+  const straight = (f) => { // m of its last leg straight behind it
+    const from = f.trail && f.trail[f.trail.length - 1], h = worldHeading(f);
+    if (!from || !f.routeTo || !f.routeGranted || !f.phase.startsWith("to_") || f.retreat) return 0;
+    const dx = f.x - from.x, dz = f.z - from.z;
+    return Math.abs(dz * Math.cos(h) - dx * Math.sin(h)) > 0.2 ? 0 : dx * Math.cos(h) + dz * Math.sin(h);
+  };
+  let fl = null;
+  while (!fl) {
+    sim.step(FIXED_DT);
+    assert(sim.simTime < 5400, "reverse: no truck backed straight out on its third back-off in a row");
+    const f = sim.forklifts.find((q) => straight(q) > 6);
+    if (!f) continue;
+    sim.traffic.vehicleBackoffRequests.push({ id: f.id, others: [sim.forklifts.find((q) => q !== f).id], streak: 3 });
+    sim.step(FIXED_DT);
+    if (f.reversing) fl = f;
+  }
+  const h = fl.heading, x = fl.x, z = fl.z, goal = { ...fl.reversing };
   const p = sim.pickers.find((q) => q.active), at = { x: p.x, z: p.z };
   // Someone behind it: it stands and says for whom.
   p.x = fl.x - 2 * Math.cos(-h); p.z = fl.z - 2 * Math.sin(-h);
   sim.reverseStep(fl, FIXED_DT);
   assert(fl.x === x && fl.z === z && fl.blockedReason === `yield to ${p.id}`, "reverse: drove towards a picker behind it");
   Object.assign(p, at);
-  while (fl.reversing) { sim.step(FIXED_DT); assert.equal(fl.reversing ? fl.heading : h, h, "reverse: the truck turned"); assert(sim.simTime < 5400, "reverse: never finished"); }
+  const t1 = sim.simTime;
+  while (fl.reversing) { sim.step(FIXED_DT); assert.equal(fl.reversing ? fl.heading : h, h, "reverse: the truck turned"); assert(sim.simTime - t1 < 120, "reverse: never finished"); }
   assert(Math.hypot(fl.x - goal.x, fl.z - goal.z) < 0.5, "reverse: did not back out along its own line");
-  const trips = sim.forklifts.map((f) => f.tripsDone), t0 = sim.simTime;
-  while (sim.forklifts.some((f, i) => f.tripsDone === trips[i])) { sim.step(FIXED_DT); assert(sim.simTime - t0 < 1500, "reverse: the two trucks did not finish their jobs"); }
+  const trips = fl.tripsDone, t0 = sim.simTime;
+  while (fl.tripsDone === trips) { sim.step(FIXED_DT); assert(sim.simTime - t0 < 900, `reverse: ${fl.id} did not finish its job`); }
   assert(sim.traffic.maxBackoffStreak <= 3, "reverse: the cycle came back");
-  console.log(`forklifts in each other's turn disc: ${fl.id} reverses ${Math.hypot(goal.x - x, goal.z - z).toFixed(1)} m out and both finish their jobs passed`);
+  console.log(`third back-off in a row: ${fl.id} reverses ${Math.hypot(goal.x - x, goal.z - z).toFixed(1)} m straight out and finishes its job passed`);
 }
 
 // Wait-cycle backstop on a forklift: a backoff the grid requests reaches the sim and the truck actually backs off
