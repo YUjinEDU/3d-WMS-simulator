@@ -49,8 +49,8 @@ that is the reason to use it. The 3D view is there to make an answer believable,
 2. An unedited shop or WMS order export gives the People and Why answers in the browser in about a minute; with a
    location file it also gives the Moves answer.
 3. The user describes their own rectangular warehouse in a short form (aisles, length, width, levels, cross aisles, where
-   packing is), and every layout the form allows passes the movement gates. Known fault to explain first: with 2 to 4 east
-   bays pickers got stuck in both test shifts, and nobody has found out why (`lab/lib/layout.js`).
+   packing is), and every layout the form allows passes the movement gates. Plan and evidence:
+   [`design/layout-study.md`](design/layout-study.md).
 4. The model is checked against public pick confirmations (worker, time and place of each pick, not only orders) that were
    not used to build it, and the error is published, good or bad. If no such public data exists, this page says so.
 5. The same answers come from one command in a terminal.
@@ -61,7 +61,24 @@ that is the reason to use it. The 3D view is there to make an answer believable,
 
 - One unit of quantity is one pick line, because the dataset is about pairs of shoes. An order for 12 of one small item
   then costs 12 picks, which overstates the work of most other warehouses.
-- At most 8 pickers; three corridors, packing on the centre one, aisles of 1.47 m.
+- At most 8 pickers; three corridors, packing on the centre one, aisles of 1.47 m. Pickers once got stuck when the east
+  block was made shorter: the engine knows places as strips of x, not as areas, so a packing bench could count as a
+  corridor. It no longer shows since the movement rebuild, but the cause is still there until step 1 of the layout plan.
+- A day with 20 pickers costs about two minutes of processor time per run, so large crews need fewer or smarter runs.
+
+## Decisions
+
+2026-12-27, by the supervising agent under the owner's delegation; the owner can change any of them.
+
+- **Layout:** the floor becomes data and the present engine is generalised in steps (option b of the study), not replaced.
+  Version 1 ships after step 4: one block of racks, packing at the front (middle or an end), narrow or wide aisles, up to
+  20 pickers. Two or more blocks are refused with a reason until step 5.
+- The take-away line, the packers with carts and the truck yard stay with the original layout; the user's own layout uses
+  the simple packing flow.
+- Reserve levels are refused in aisles a truck cannot enter.
+- The original layout keeps byte-identical golden runs through all steps.
+- **Licence:** MIT once no upstream code is left (decided by the owner). Data stays CC BY 4.0.
+- **Model check:** against a real pick log of 2 million picks (warehouse-science.com, data set 3), never used to fit the model.
 
 ## Not in version 1
 
@@ -74,7 +91,8 @@ finer human animation.
 |---|---|---|
 | Orders | Shop exports are read unedited; problems are explained | first fix done 2026-12-27; shop headers still to be checked against real exports; quantity per line open |
 | Data | Public order data for the example, for checking the model and for stress | started |
-| Layout | Any rectangular warehouse, more than 8 pickers | the critical path; read-only study first |
+| Layout | Any rectangular warehouse, more than 8 pickers | the critical path; study done, step 0 started |
+| Model check | Public comparison with a real pick log | started |
 | Answers | The three answers as functions, a command and a report | started |
 | Site | Runs without a server, no inherited demo code or keys | started |
 | Language | English first, Korean second | after Site |
