@@ -3,7 +3,8 @@
 Data: picks.csv.zip of https://www.warehouse-science.com/book/supplement/projects/dataset3/index.html in a folder of its
 own (This data courtesy of warehouse-science.com). Model runs: written by sim_picks.js into one folder as p<crew>_s<seed>.csv.
 Usage: python -I scripts/modelcheck/measure.py <log folder> <sim folder> [--lockstep <folder>] [--stamp confirm] [--json out.json]
-Explore days only; the held-out days are read once, by holdout.py. About 30 s.
+Explore days only; the held-out days are read once, by holdout.py. About 3 minutes (longer than the minute asked for:
+eleven presence counts over 500,000 steps, each with a 200-draw bootstrap).
 """
 import collections, glob, json, os, re, sys
 import numpy as np

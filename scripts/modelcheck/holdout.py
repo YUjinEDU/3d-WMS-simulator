@@ -1,7 +1,7 @@
 """Step 4 of docs/data/model-check.md: Q1 to Q4 of the real log on the 86 held-out days, with the code of measure.py
 as committed. Run once; it refuses to run if its result file exists, or with uncommitted changes in scripts/modelcheck.
 Data: picks.csv.zip of https://www.warehouse-science.com/book/supplement/projects/dataset3/index.html
-(This data courtesy of warehouse-science.com). About 4 minutes.
+(This data courtesy of warehouse-science.com). About 5 minutes.
 Usage: python -I scripts/modelcheck/holdout.py <log folder>
        python -I scripts/modelcheck/holdout.py <log folder> --rehearse <out.json>   (explore days, same path, no checks)
 """

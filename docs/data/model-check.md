@@ -13,21 +13,23 @@ not used to build it, and the error published, good or bad.
    pickers a day), data it was never built from or tuned to.
 2. There, a picker with a colleague in the same aisle was only about 4% slower (2 seconds a pick), 9% slower with a
    colleague within a few bays, and walking into an aisle where somebody was already working cost nothing at all.
-3. The simulator gets one person's pace right (how pick times spread within a person, between people and between trips
-   matches), but it makes meeting somebody far more costly: 11% slower in the same aisle, and about 50 seconds lost when a
-   picker wants into an occupied aisle.
-4. So the simulator keeps its pickers out of each other's aisles (they share one a third as often as chance would),
-   while the real pickers shared aisles slightly more often than chance.
+3. The simulator makes meeting somebody more costly: two to three times the real cost inside an aisle (7 seconds a
+   pick instead of 2), and about 50 seconds lost when a picker wants into an aisle where somebody works, which in the
+   real warehouse cost nothing.
+4. So the simulator keeps its pickers out of each other's aisles (they share one a third to a half as often as chance
+   would), while the real pickers shared aisles slightly more often than chance; how one person's pick times spread
+   matches the real log with 8 pickers, but with fewer the simulated pace is too even.
 5. Until aisle width is something you can enter, read the simulator's crowding losses as a narrow-aisle worst case
    (two trolleys cannot pass), not as a forecast for a warehouse with room to pass; we cannot tell from this log how
    wide its aisles were.
 
-**In numbers** (held-out days, model with 8 pickers): extra time per step with company in the same aisle +3.8% in the log
-against +10.8% in the model (disagreement); within a few bays +9.2% against +11.9% (weak agreement, just outside
-agreement); entering an occupied aisle −0.9% against +58% (disagreement); sharing an aisle against chance 1.08 against
-0.34 (disagreement). Walking per metre, changing aisle and the shortest picks: weak agreement. Spread of pick times
+**In numbers** (held-out days, model with 8 pickers): entering an occupied aisle −0.9% in the log against +58% in the
+model (disagreement); sharing an aisle against chance 1.08 against 0.34, or 1.15 against 0.56 with a same-day baseline
+(disagreement either way); extra time per step with company in the same aisle +3.8% against +10.8% on steps within one
+aisle (disagreement), +3.6% against +6.7% on all steps as first fixed (weak agreement); within a few bays +9.2% against
++11.9% (weak agreement, just outside agreement). Walking per metre, changing aisle and the shortest picks: weak agreement. Spread of pick times
 (long tail, between people, between trips): agreement. The claim that "people in the same aisle hold each other up"
-holds in this real warehouse, but about three times weaker than the model has it, and not at all at the aisle mouth.
+holds in this real warehouse, but two to three times weaker than the model has it, and not at all at the aisle mouth.
 
 ## 1. The log
 
@@ -42,11 +44,11 @@ abbreviations) and `SKUs.csv` (3,248 SKUs with units per case, weights and sizes
 | What DT_START marks | **The start of a pick**, to the second. The gap to the next pick follows the quantity of the *earlier* pick: a large pick (≥ 100 units) then a small one takes 65 s, a small then a large 34 s, small then small 29 s | crossed test, same order, same aisle, bay step ≤ 2 |
 | So a gap is | handling at this place + walking to the next. In the model a gap is confirmation to confirmation: walking to the next + handling there. Both hold one walk over the same distance, so distance and "who was there when the step began" line up; quantity belongs to the earlier pick | |
 | A trip | Picks of one order by one picker, next pick within 10 min. 90% of successive picks of a picker stay in the same order; the gap at a change of order has median 133 s (within an order 35 s) | all days |
-| Orders | 106,091 orders, median 10 lines (p90 39). On 43% of order-days two or more pickers worked the same order: orders are split by zone | |
+| Orders | 106,090 orders, median 10 lines (p90 39). On 43% of order-days two or more pickers worked the same order: orders are split by zone | |
 | Shifts and breaks | Morning shift starts 6–7 h and ends 14–15 h; a second group starts around 11 and 13 h and ends 18–20 h; span of a picker-day median 7.1 h. Gaps of 10–90 min occur all day, so breaks are not at fixed times | all days |
 | Zones | Loose: a picker-day touches a median of 7 aisles (≥ 5 picks each); its busiest aisle has 32% of its picks. A median of 9 different pickers touch one aisle in a day | all days |
-| People | 130 picker ids, about 83 at work on a middle day | |
-| Location code | Six characters: **aisle (2 digits), bay (2 digits), level (1), place (1)**. In aisle and bay a 0 as second digit means 10: bays go …38, 39, **30**, 41… and aisles …39, **30**, 41…; codes 20, 40, 50 never occur. Read this way, steps to a lower bay in the same aisle fall from 7.5% to 1.5%, and the commonest change of aisle is to the next one (+1). Lists are sorted by location and walked one way | visit order, explore days |
+| People | 130 picker ids; a median of 81 at work a day (p10 73, p90 86); the middle day 80 pickers and 18,824 lines | `facts.py`, all days |
+| Location code | Six characters: **aisle (2 digits), bay (2 digits), level (1), place (1)**. In aisle and bay a 0 as second digit means 10: bays go …38, 39, **30**, 41… and aisles …39, **30**, 41…; aisle codes 40 and 50 never occur and 20 only 17 times. Read this way, steps to a lower bay in the same aisle fall from 7.5% to 1.5%, and the commonest change of aisle is to the next one (+1). Lists are sorted by location and walked one way | visit order, explore days |
 | Levels | Level 2 holds 85% of picks; 3, A and C most of the rest; 4 and above are rare and slow (median 58–64 s) | |
 | The N area | 17% of picks have codes like `N27522` whose reading the visit order does not settle. They and other non-numeric codes are **left out** of distance and crowding measures | |
 
@@ -236,8 +238,8 @@ Q4, description only: in the log, lines per picker in a clock hour were 28 with 
 | log placebo, next day (entering) | -0.2% | +2.0% | yes |
 | model null crew (entering) | +2.2% | +2.0% | no |
 
-Every log number on the held-out days lies within a few tenths of a percentage point of the explore days, so nothing
-here hangs on the split. "Within a few bays" misses agreement by a hair (|11.9% − 9.2%| = 2.8 points against a limit
+Every crowding number of the log on the held-out days lies within half a percentage point of the explore days, and the
+spreads within 0.03; only the walking slope moved (0.67 s per bay against 0.84), without changing its verdict. "Within a few bays" misses agreement by a hair (|11.9% − 9.2%| = 2.8 points against a limit
 of 2.7). The one failed check, the null crew on entering an occupied aisle (+2.2% against a limit of 2%, interval −5%
 to +11%), is a check on the model side; the model's effect there is +58%, so the verdict does not depend on it.
 
@@ -265,15 +267,25 @@ clock hour (description only): 36 with fewer than 10 at work, 40 with 10–19, 3
 ## Limits
 
 - **Two different warehouses.** The log is case and piece picking to trucks (median 12 units a line, 57% whole cases),
-  about 80 pickers over some 55 aisles; the model is a footwear warehouse with 1.47 m aisles where two trolleys cannot
+  about 80 pickers over 54 readable aisle codes; the model is a footwear warehouse with 1.47 m aisles where two trolleys cannot
   pass, at most 8 pickers. The aisle width, the plan, and whether people walked or rode a pallet truck are not in the
   log. **The disagreement on crowding may be the warehouses differing, not the model being wrong for its own
-  warehouse.** It is wrong for this one.
+  warehouse.** It is wrong for this one. The SKU master leans towards wide aisles (inference, not checked): a unit `PT`
+  of 120 × 125 × 135 with cases per layer and layers per pallet, and lines of several hundred units, look like case
+  picking from pallets, which needs aisles for pallet trucks.
 - Company is seen only through picks: somebody walking through an aisle without picking, or standing at its mouth, is
   not seen. That hides some company on both sides alike; in the model the same proxy still finds the cost the engine
   records, so the method can see a cost when there is one.
 - DT_START is read as the start of a pick from the quantity test; the log does not say so. The N area (17% of picks)
   is left out because its code does not read clearly.
+- **Defined after model output was seen.** The within-aisle cut of Q3, Q3b (entering) and Q3c (against chance) were
+  written after model numbers were seen, though before the held-out days. With Q3 as first fixed (all steps, only the
+  stamp repaired) the same-aisle verdict is weak agreement (+3.6% against +6.7%), not disagreement. Q3b and Q3c were
+  added because the model's waiting sits at the aisle mouth; their size (+58% against −1%) leaves little room for
+  this to matter, but they were not fixed blind.
+- **The pace agrees only with 8 pickers.** With 2 pickers, and in the null crew, p90/p50 is 2.3–2.4 (log 3.3) and
+  p10/p50 0.61–0.63 (log 0.42): part of the model's long tail at 8 pickers is waiting for others. With crowding as
+  small as in the log, the model's pace would be too even.
 - Densities differ: the log's share of steps with company is 52%, the model's at most 10%. Effects are compared per
   step with company, which is fair only if the cost of one meeting does not depend on how often meetings happen.
 - Model runs: 4 hours, the dataset's orders released as fast as pickers take them; 18 runs for crew 8, 6 for the others.
@@ -291,7 +303,9 @@ Not done here: `src/` and `lab/` are unchanged, and nothing was fitted to this l
    two trolleys (about 2.4 m with the model's 1.20 × 0.66 m trolley and people) let pickers enter, work beside and pass
    each other, as the opt-in two-lane aisle (`moveRule`) already does for one aisle. Expected effect on a wide-aisle
    warehouse: the cost of entering an occupied aisle from about 50 s towards 0, sharing against chance from 0.34
-   towards 1, and a smaller loss from one more picker. The narrow-aisle answers stay as they are.
+   towards 1, and a smaller loss from one more picker. The narrow-aisle answers stay as they are. Side effect to
+   expect: the spread of pick times would become too narrow (see Limits), which points at the interruption tail
+   (`interruptionProb`, `interruptionMedian`) as the next thing to check against this log, with `observed`.
 2. **Until then, say it beside every People and Why answer** (product rule 2): "aisles are 1.47 m and two trolleys
    cannot pass; in a warehouse with wider aisles crowding costs less (one public log: 4% per meeting, nothing at the
    aisle mouth)".
@@ -312,6 +326,7 @@ Not done here: `src/` and `lab/` are unchanged, and nothing was fitted to this l
 | `scripts/modelcheck/wslog.py` | reads `picks.csv.zip` in place, decodes the location code, splits the days |
 | `scripts/modelcheck/explore_codes.py` | step 1: the code, DT_START, cases, shared orders, bay parity (explore days, ~20 s) |
 | `scripts/modelcheck/sim_picks.js` | one model shift as pick records, with the engine's own waits (~5–20 s) |
+| `scripts/modelcheck/facts.py` | plain facts quoted on this page (all days, structure only) |
 | `scripts/modelcheck/measure.py` | Q1 to Q4 on explore days and model runs (~3 min) |
 | `scripts/modelcheck/holdout.py` | the held-out days, once (~5 min) |
 | `scripts/modelcheck/verdict.py` | verdicts from the two JSON files, no pick data |

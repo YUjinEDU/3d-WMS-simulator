@@ -46,7 +46,7 @@ Every document in `docs/` is indexed below by role and topic. Paths are relative
 | [`sim/shipment-trace-ko.md`](sim/shipment-trace-ko.md) | 개별 상품 1켤레 추적(`피킹 → PDA → 토트 → 선반 → 포장 상자 → 출고장 → 트럭`)과 전산 대조 |
 | [`sim/trolley-collision-audit.md`](sim/trolley-collision-audit.md) | 카트·작업자·랙 겹침 유형 분류 및 충돌 검증 게이트 |
 | [`sim/calibration.md`](sim/calibration.md) | 보행 속도·피킹·포장·승강 시간 파라미터 및 문헌 근거 |
-| [`data/model-check.md`](data/model-check.md) | The model against a real pick log (warehouse-science.com Data set 3): pace agrees, crowding is about 3× too costly and entering an occupied aisle far too costly · 실제 피킹 로그와의 대조 결과 |
+| [`data/model-check.md`](data/model-check.md) | The model against a real pick log (warehouse-science.com Data set 3): one person's pace agrees with 8 pickers; in that warehouse crowding cost two to three times less than in the model and entering an occupied aisle cost nothing (aisle width unknown) · 실제 피킹 로그와의 대조 결과 |
 | [`sim/congestion-baseline.md`](sim/congestion-baseline.md) | 피커 수·배치 전략별 혼잡 손실 기준 측정치 (Step 2.5 이전 기준선) |
 | [`sim/wms-process-reference.md`](sim/wms-process-reference.md), [`sim/dc-process-research.md`](sim/dc-process-research.md) | 물류센터 표준 업무 참조 및 Sentry WMS와의 차이 |
 | [`sim/dataset-findings.md`](sim/dataset-findings.md) | 공개 신발 물류 데이터셋 분석 및 데이터 내 불일치 사항 |
