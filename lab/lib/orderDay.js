@@ -176,6 +176,7 @@ function splitDays(text, options = {}) {
     if (used === null) said = "";
     else if (skipped) said = `Your busiest day, ${b.day}, has ${U(b.units)}, more than the ${MAX_LINES} this tool takes in a day; this is the busiest day that fits, ${used}: ${U(c.units)} in ${O(c.orders)}.` + (n ? ` A normal day (${n.day}, the middle one) has ${pct(n.units / b.units)} of the busiest day's units.` : "");
     else if (by === "busiest" || by === "largest") said = `This is your busiest day, ${used}: ${U(c.units)} in ${O(c.orders)}` + (n ? `; ${normalSentence}.` : ".");
+    else if (by === "normal") said = `This is a normal day (the middle one), ${used}: ${U(c.units)} in ${O(c.orders)}, ${pct(c.units / b.units)} of your busiest day, ${b.day}, with ${U(b.units)}.`;
     else said = `This is ${by === "given" ? "the day you gave" : "a normal day"}, ${used}: ${U(c.units)} in ${O(c.orders)}; your busiest day is ${b.day} with ${U(b.units)}` + (n ? `, and ${normalSentence}.` : ".");
     out.notes.push(span + said + (used === null || n ? "" : few));
     if (n && second.units > 0 && b.units >= 2 * second.units) out.notes.push(`${b.day} stands out: it has ${(b.units / second.units).toFixed(1)} times the units of the next busiest day, so a normal day is the better guide to an ordinary week.`);
