@@ -54,4 +54,26 @@ function run(name, seeds = SEEDS, onEnd) {
   fs.rmSync(dir, { recursive: true, force: true });
   return { question, seen, decision: why.decide(question, seen) };
 }
-module.exports = { CASES, SEEDS, run, trial, popular, SHELF, ON_SHELF };
+// What each case must show, as a list of problems (empty: as known). sim: one finished simulator of the case.
+function verify(name, { seen, decision: d }, sim) {
+  const out = [], say = (ok, text) => { if (!ok) out.push(`${name}: ${text}`); };
+  for (const t of seen) {
+    say(t.summary.status === "ok", `try ${t.seed} is ${t.summary.status}`);
+    for (const o of t.summary.orders) {
+      const sum = Object.values(o.stages).reduce((x, v) => x + v, 0);
+      say(Math.abs(sum - (o.endSec - o.atSec)) < 1e-6, `try ${t.seed}, order ${o.id}: stages add up to ${sum} s, not ${o.endSec - o.atSec} s`);
+      say(Object.values(o.stages).every((v) => v >= 0), `try ${t.seed}, order ${o.id}: a negative stage`);
+    }
+  }
+  if (name === "bench") say(d.main === "packing" && d.single, `the main suspect is ${d.main}, not packing on most tries`);
+  if (name === "picker") say(d.main === "pickers" && d.single, `the main suspect is ${d.main}, not pickers on most tries`);
+  if (name === "arrival") say(d.mode === "arrive-late" && d.lost >= 3 * seen.length, `mode ${d.mode}, ${d.lost} orders after the deadline`);
+  if (name === "onTime") say(d.mode === "on-time" && d.roomSec > 0, `mode ${d.mode}`);
+  if (name === "place") {
+    const loc = sim.locs.find((l) => l.id === SHELF.id), aisle = loc && sim.traffic.aisleIdAt(loc.sx, sim.T.z(loc.aisleY));
+    say(d.suspects.some((x) => x.cause === "aisles"), "waiting in the aisles is not a suspect");
+    say(d.stretch?.place.kind === "aisle" && d.stretch.place.id === aisle, `the worst stretch is at ${JSON.stringify(d.stretch?.place)}, not at aisle ${aisle} of shelf ${SHELF.id}`);
+  }
+  return out;
+}
+module.exports = { CASES, SEEDS, run, verify, trial, popular, SHELF, ON_SHELF };

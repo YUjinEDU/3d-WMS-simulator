@@ -213,7 +213,8 @@ function decide(question, seen) {
   let stretch = null;
   for (const p of per) {
     const s = stretchOf(base.get(p.seed), p.rule, where);
-    if (s && (!stretch || s.orderSec > stretch.orderSec)) stretch = { ...s, seed: p.seed, cause: where };
+    const better = !stretch || s.orderSec > stretch.orderSec || (s.orderSec === stretch.orderSec && stretch.place.kind === "elsewhere" && s.place.kind !== "elsewhere");
+    if (s && better) stretch = { ...s, seed: p.seed, cause: where };
   }
   const single = sus.agree * 2 > sus.tries;
   return { ...common, mode: helped ? "found" : steps.some((s) => s.effect) ? "not-found" : "untested", single, agree: sus.agree, of: sus.tries, tops: sus.tops,

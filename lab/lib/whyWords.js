@@ -88,14 +88,16 @@ function render(decision, ctx, lang = "en") {
   else if (decision.mode === "on-time") {
     const last = Math.max(...decision.tries.map((t) => t.lastPackedSec));
     answer.push(w.onTime(w, w.when(at(last), k), dur(decision.roomSec), deadline, n));
-  } else if (decision.mode === "arrive-late") answer.push(w.arriveLate(w, decision.lost, deadline));
-  if (decision.held && (decision.mode === "on-time" || decision.mode === "arrive-late")) answer.push(w.held(w, decision.held));
-  else {
+    if (decision.held) answer.push(w.held(w, decision.held));
+  } else if (decision.mode === "arrive-late") {
+    answer.push(w.arriveLate(w, decision.lost, deadline));
+    if (decision.held) answer.push(w.held(w, decision.held));
+  } else {
     const changeText = (c) => w.change[c.change](q);
     const tested = decision.causes.filter((c) => c.effect), found = tested.find((c) => c.effect.helps);
     if (found) answer.push(w.found(w, w.cause[found.cause], changeText(found), found.effect.rescued, found.effect.late, found.effect.seeds));
     else if (tested.length) answer.push(w.notFound(w, w.cause[decision.main]));
-    else answer.push(w.untested(w, w.cause[decision.main], w.untestable[decision.causes[0]?.untestable ?? "nothing"]));
+    else answer.push(w.untested(w, w.cause[decision.main], w.untestable[decision.causes.find((c) => c.cause === decision.main)?.untestable ?? "nothing"]));
     if (decision.kind === "deadline") answer.push(w.lateCount(w, decision.late, decision.tries.reduce((x, t) => x + t.orders, 0), n, deadline));
     else answer.push(w.tenth(w, dur(Math.min(...decision.tries.map((t) => t.rule.leadSec)))));
     if (decision.lost) answer.push(w.lost(w, decision.lost));
