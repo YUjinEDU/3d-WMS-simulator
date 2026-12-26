@@ -866,6 +866,32 @@ test("people: the size of an item sets the trolley's space, and without it the a
   assert.match(said({ itemSize: "bigger", unitsPerBox: 0.5, linesPerWave: 12 }), /each takes two shoe-box places.*trolley is full \(13 pieces/s);
 });
 
+test("people: the orders that end the day, from the order clock: how many came in together, where the last one's time went", () => {
+  // As on the page's example: 49 orders at minute 233 (11:30 from 07:37); with 3 pickers half are packed 39 min later, the
+  // last after 58 (an order of 62 pairs that waited 45 min for a picker); with 8 half after 17, the last after 51.
+  const clockOf = (median, last) => ({ orders: [{ id: "early", atSec: 600, packedSec: 900, endSec: 900, stages: {} },
+    ...Array.from({ length: 49 }, (_, i) => { const after = i === 48 ? last : i < 25 ? median - 1 : median + 1; return { id: "o" + i, atSec: 233 * 60, packedSec: (233 + after) * 60, endSec: (233 + after) * 60,
+      stages: { picker: (i === 48 ? 45 : 10) * 60, walk: 8 * 60, handle: 14 * 60, packing: 8 * 60 } }; })] });
+  const pairsOf = new Map([["o48", 62]]);
+  const rec = (packedAt, clock) => ({ status: "ok", finished: true, metrics: { finishedAtMin: packedAt, lastPickAtMin: packedAt - 5, waitPct: 5, shortPct: 0 }, backlog: [], orderClock: clock });
+  const g = crew.summarize(rec(291, clockOf(39, 58)), [{ atMin: 233, lines: 400 }], pairsOf).lastGroup;
+  assert.deepEqual([g.count, g.atMin, g.medianMin, g.lastMin, g.lastOrder.id, g.lastOrder.pairs, g.lastOrder.stages.picker], [49, 233, 38, 58, "o48", 62, 45]);
+  assert.equal(crew.summarize(rec(291, null), [{ atMin: 233, lines: 400 }]).lastGroup, null);
+  // The decision: 3 pickers settle at about 291; 8 pickers, tried once, finish at 284: within little, so the orders set it.
+  const seen = [];
+  for (const [p, packed, clock] of [[1, 600, null], [2, 330, clockOf(80, 97)], [3, 291, clockOf(39, 58)], [4, 290, clockOf(36, 57)], [5, 288, clockOf(30, 55)], [6, 287, clockOf(25, 54)], [7, 286, clockOf(20, 53)], [8, 284, clockOf(17, 51)]])
+    for (const seed of [2, 3, 4].includes(p) ? [1, 2, 3] : [1]) seen.push({ pickers: p, packers: 4, seed, summary: { ...crew.summarize(rec(packed, clock), [{ atMin: 233, lines: 400 }], pairsOf), waitingAtLastArrival: 0 } });
+  const decision = crew.decide(Q(), seen);
+  assert.deepEqual([decision.recommended, decision.limit.kind, decision.limit.lastGroup.seed, decision.limit.topGroup?.pickers], [3, "arrivals", 2, undefined]);
+  const words = render(decision, { origin: 457, deadline: null, lastArrival: 233, seeds: 3, hi: 8, hours: 8, packers: 4, timeColumn: "time", start: null, clamped: 0, linesPerWave: 24, waveWindowMin: 30 });
+  assert.match(words.limit, /^The finish is set by the orders themselves: 49 orders come in together at 11:30, and it takes the crew until 12:28 to work them off; the last one is an order of 62 pairs \(45 min waiting for a free picker, 8 min walking, 14 min at the shelves, 8 min being packed\)\. Even 8 pickers finish no earlier\.$/);
+  assert.doesNotMatch(words.limit, /already being picked/);
+  // On the seed 8 pickers ran (1), half of the group is out 22 min sooner: that is said, and that the last one hardly moves.
+  const one = crew.decide(Q({ seeds: [1] }), seen.filter((t) => t.seed === 1));
+  const said = render(one, { origin: 457, deadline: null, lastArrival: 233, seeds: 1, hi: 8, hours: 8, packers: 4, timeColumn: "time", start: null, clamped: 0, linesPerWave: 24, waveWindowMin: 30 }).limit;
+  assert.match(said, /With 8 pickers half of them are packed at 11:46 instead of 12:08, but the last one hardly moves\./);
+});
+
 test("people: too many short picks give no time; 8 still helping is not 'enough'; the 'little' rule is capped or set", () => {
   const short = ask(Q(), (p, k, seed) => ({ ...byPickers(p, k, seed), shortPct: p === 8 ? 5 : 0 }));
   assert.deepEqual([short.decision.mode, short.decision.recommended, short.seen.length], ["untrusted", null, 2]); // stopped after the first batch

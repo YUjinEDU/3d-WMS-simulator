@@ -31,7 +31,14 @@ const EN = {
   nothing: () => "No crew size gave a usable result; see the runs that went wrong below.",
 
   // what limits the finish
-  arrivals: (w, last, after, top, k) => `The finish is set by the orders themselves: the last ones arrive ${w.when(last, k)} and are packed about ${after} later. Even ${w.pickers(top)} finish no earlier, because by then every earlier order is already being picked.`,
+  arrivals: (w, last, after, top, k) => `The finish is set by the orders themselves: the last ones arrive ${w.when(last, k)} and are packed about ${after} later. Even ${w.pickers(top)} finish no earlier.`,
+  // From the order clock: what the orders that come in last spent their time on (crew.js lastOrders).
+  lastOrders: (w, g, at, k) => `The finish is set by the orders themselves: ${g.count === 1 ? "the last order comes in" : `${g.count} orders come in together`} ${w.when(at(g.atMin), k)}, and it takes the crew until ${at(g.atMin + g.lastMin)} to work ${g.count === 1 ? "it" : "them"} off; ` +
+    `the last one is an order of ${g.lastOrder.pairs ?? "?"} ${g.lastOrder.pairs === 1 ? "pair" : "pairs"}${w.spent(g.lastOrder.stages)}.`,
+  spent: (s) => { const parts = [["picker", "waiting for a free picker"], ["walk", "walking"], ["handle", "at the shelves"], ["others", "while its picker took other orders"], ["blocked", "held up in the aisles"], ["bench", "waiting at packing"], ["packing", "being packed"], ["held", "held at packing"]]
+    .filter(([key]) => s[key] >= 1).map(([key, words]) => `${Math.round(s[key])} min ${words}`); return parts.length ? ` (${parts.join(", ")})` : ""; },
+  lastOrdersMore: (w, g, top, at, k) => `With ${w.pickers(top.pickers)} half of ${g.count === 1 ? "it" : "them"} are packed ${w.when(at(top.atMin + top.medianMin), k)} instead of ${at(g.atMin + g.medianMin)}, but the last one hardly moves.`,
+  lastOrdersSame: (w, top) => `Even ${w.pickers(top)} finish no earlier.`,
   packing: (w, picked, packed, n, more, k) => `Packing is the bottleneck, so more pickers are the wrong answer: picking ends ${w.when(picked, k)}, but with ${w.packers(n)} the last order is packed only ${w.when(packed, k)}. With one more packer it would be packed ${w.when(more, k)}.`,
   packingTail: (w, picked, packed, n, k) => `Packing runs on after picking (picking ends ${w.when(picked, k)}, packing ${w.when(packed, k)} with ${w.packers(n)}), but one more packer helps no more than one more picker.`,
   packingUntested: (w, picked, packed, n, k) => `Packing runs on after picking (picking ends ${w.when(picked, k)}, packing ${w.when(packed, k)} with ${w.packers(n)}); 8 packers is the most this model has.`,
@@ -110,6 +117,7 @@ function render(decision, ctx, lang = "en") {
     if (decision.mode !== "none" && more?.savedByLast && more.savedByLast.mean < decision.rule.little) answer.push(w.oneMoreLittle(w, n + 1, w.minutes(Math.max(0, more.savedByLast.mean)), w.minutes(decision.rule.little),
       more.savedByLast.notLittle?.length ? { count: more.savedByLast.notLittle.length, of: more.savedByLast.seeds, most: w.minutes(more.savedByLast.max) } : null));
     if (L?.kind === "packing") limit.push(w.packing(w, at(L.picked.mean), at(L.packed.mean), L.morePackers.packers - 1, at(L.morePackers.packed.mean), k));
+    else if (L?.kind === "arrivals" && L.lastGroup) limit.push(w.lastOrders(w, L.lastGroup, at, k), L.topGroup ? w.lastOrdersMore(w, L.lastGroup, L.topGroup, at, k) : w.lastOrdersSame(w, L.top.pickers));
     else if (L?.kind === "arrivals") limit.push(w.arrivals(w, at(L.lastArrival), w.minutes(L.afterLast.mean), L.top.pickers, k));
     else if (L?.kind === "most-pickers" && !(decision.mode === "knee" && n === 8)) limit.push(w.mostPickers(w, L.hi));
     else if (L?.kind === "pickers") {

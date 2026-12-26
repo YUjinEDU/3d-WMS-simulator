@@ -14,8 +14,21 @@ const RULE = Object.freeze({
   shortMaxPct: 2,  // more picks short than this on any try, and the times cannot be trusted
 });
 
-/** arrivals: [{ atMin, lines }] of the waves in the file, in time order. */
-function summarize(record, arrivals) {
+// The orders that come in during the file's last minute, from the record's order clock (lab/lib/orderClock.js): how
+// many, when they are packed after it (first, median, last, in minutes), and the one that ends the day, with where
+// its time went. pairsOf: order id -> pairs, from the file. Null without an order clock.
+const CLOCK_STAGES = ["picker", "walk", "handle", "others", "blocked", "bench", "packing", "held", "records"];
+function lastGroupOf(clock, pairsOf) {
+  if (!clock?.orders?.length) return null;
+  const at = Math.max(...clock.orders.map((o) => o.atSec)), from = Math.floor(at / 60) * 60, group = clock.orders.filter((o) => o.atSec >= from);
+  const after = group.map((o) => (o.packedSec === null ? Infinity : (o.packedSec - at) / 60)).sort((a, b) => a - b);
+  const last = group.reduce((a, o) => (o.endSec > a.endSec ? o : a));
+  return { count: group.length, atMin: round(at / 60, 2), firstMin: round(after[0], 1), medianMin: round(after[(after.length - 1) >> 1], 1), lastMin: round(after.at(-1), 1),
+    lastOrder: { id: last.id, pairs: pairsOf?.get(String(last.id)) ?? null, stages: Object.fromEntries(CLOCK_STAGES.map((s) => [s, round((last.stages[s] ?? 0) / 60, 1)])) } };
+}
+
+/** arrivals: [{ atMin, lines }] of the waves in the file, in time order. pairsOf: order id -> pairs (optional). */
+function summarize(record, arrivals, pairsOf = null) {
   if (!record || record.status === "error") return { status: "error", error: record?.error ?? "no record", finished: false };
   const m = record.metrics, last = arrivals.length ? arrivals.at(-1).atMin : 0, minute = Math.floor(last);
   // Lines that had arrived before the last order's minute but were not yet handed to a picker at that minute.
@@ -30,6 +43,7 @@ function summarize(record, arrivals) {
     unpacked: o ? o.total - o.packed : null, unpackedWhy: r ? Object.keys(r).filter((k) => r[k] > 0) : [],
     packedAt: m.finishedAtMin, pickedAt: m.lastPickAtMin, waitPct: m.waitPct ?? 0, shortPct: m.shortPct ?? 0,
     lastArrival: last, waitingAtLastArrival: handedOut === null ? null : Math.max(0, arrived - handedOut), leastWorkShare: leastShare(record.evidence?.workload?.pickers, record.job?.pickers),
+    lastGroup: lastGroupOf(record.orderClock, pairsOf),
   };
 }
 
@@ -152,6 +166,15 @@ function decide(question, seen) {
 }
 
 const good = (crew) => [...crew.bySeed.values()].filter(usable);
+// What the orders that end the day spent their time on, from the order clock of this crew's middle try (by finish),
+// and whether the largest crew tried on that same seed gets most of them out sooner while the last one hardly moves.
+function lastOrders(c, top, little) {
+  const tries = [...c.bySeed].filter(([, s]) => usable(s) && s.lastGroup).sort(([, a], [, b]) => a.packedAt - b.packedAt);
+  if (!tries.length) return {};
+  const [seed, s] = tries[(tries.length - 1) >> 1], t = top.bySeed.get(seed);
+  const theirs = usable(t) && t.lastGroup ? t.lastGroup : null;
+  return { lastGroup: { ...s.lastGroup, seed }, topGroup: theirs && s.lastGroup.medianMin - theirs.medianMin >= little ? { ...theirs, pickers: top.pickers } : null };
+}
 const facts = (crew) => ({ pickers: crew.pickers, picked: crew.picked, packed: crew.packed, waitPct: crew.waitPct });
 // What sets the finish of the crew at: tested in this order, each from what the simulation did.
 function limitOf(question, seen, at, rows, mode) {
@@ -172,7 +195,7 @@ function limitOf(question, seen, at, rows, mode) {
     return { kind: "packing", ...facts(c), morePackers: { packers: more.packers, packed: more.packed, saving: packerSaving } };
   // The largest crew had nothing else waiting when the last orders came in, and this crew finishes about as early.
   if (lastArrival > 0 && top.ok && good(top).every((s) => s.waitingAtLastArrival === 0) && sameSeeds)
-    return { kind: "arrivals", lastArrival, afterLast: spread(good(c).map((s) => s.packedAt - lastArrival)), top: facts(top), ...extra };
+    return { kind: "arrivals", lastArrival, afterLast: spread(good(c).map((s) => s.packedAt - lastArrival)), top: facts(top), ...lastOrders(c, top, little), ...extra };
   const own = rows.find((r) => r.pickers === at), lastHelped = own.savedByLast && !isLittle(own.savedByLast, c) ? own.savedByLast : null;
   if (at === question.hi && (mode === "none" || lastHelped)) return { kind: "most-pickers", hi: question.hi, ...extra };
   if (next && !isLittle(next, up)) return { kind: "pickers", nextSaves: next, beyond: null, lastHelped, here: facts(c), up: facts(up), ...extra }; // a deadline met with room to spare

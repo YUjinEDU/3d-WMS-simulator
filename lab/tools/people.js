@@ -111,6 +111,8 @@ const PEOPLE = {
     if (day.changed) { file = store.save(store.at("inputs", sha(day.text)), day.text); baseDir = process.cwd(); } // the day as it is simulated, kept by content like every input
     // The engine's minute 0 is the first wave going out (engine.js ordersFor), which can be later than the first order.
     const w0 = read.waves[0].atMin, arrivals = read.waves.map((w) => ({ atMin: w.atMin - w0, lines: w.orders.reduce((n, o) => n + o.lines.length, 0) }));
+    const pairsOf = new Map();
+    for (const wv of read.waves) for (const o of wv.orders) pairsOf.set(String(o.id), (pairsOf.get(String(o.id)) ?? 0) + o.lines.length);
     const lastArrival = timeColumn ? arrivals.at(-1).atMin : 0;
     if (day.origin !== null && timeColumn && !day.dateOnly) day.origin += w0;
 
@@ -139,7 +141,7 @@ const PEOPLE = {
       const frozen = next.map((t) => freeze({ ...base, pickers: t.pickers, packers: t.packers, seed: t.seed }, baseDir));
       const before = records.length, done = await runTrials(frozen, { ...ctx, onProgress: (n) => ctx.onProgress?.(before + n, before + frozen.length) });
       version = done.version;
-      done.records.forEach((r, i) => { records.push(r); seen.push({ ...next[i], summary: summarize(r, arrivals) }); });
+      done.records.forEach((r, i) => { records.push(r); seen.push({ ...next[i], summary: summarize(r, arrivals, pairsOf) }); });
     }
     const decision = decide(question, seen);
     const words = render(decision, { origin: day.origin, deadline, deadlineImpossible: question.deadlineImpossible, lastArrival, seeds: seeds.length, hi, hours, packers,
