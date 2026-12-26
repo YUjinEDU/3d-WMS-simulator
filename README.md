@@ -12,7 +12,7 @@ simulation runs in your browser or in Node, and nothing is uploaded.
      example-en-1440-light.png cropped to the box (120, 0, 1310, 692) with Pillow, saved as PNG. -->
 <img src="docs/img/ask/answer-en.png" alt="The answer page: how many pickers a day of orders needs, one dot per crew size from 1 to 8, with what was assumed beside it" width="100%">
 
-<sub>The built-in example, one real day of a shoe warehouse (12 January 2023, 208 orders): <b>3 pickers are enough, the last order is packed at 12:25 (12:20 to 12:29 over 3 tries), and a fourth picker would save 0 min</b> (<code>src/ask/answers/example.json</code>).</sub>
+<sub>The built-in example, one real day of a shoe warehouse (12 January 2023, 208 orders): <b>3 pickers are enough, the last order is packed at 12:20 (12:13 to 12:29 over 3 tries), and a fourth picker would save 7 min</b> (<code>src/ask/answers/example.json</code>).</sub>
 
 ## Try it with your own file
 
@@ -85,8 +85,9 @@ Or open the page, nothing to install: https://<owner>.github.io/<repository>/ask
 - **What you did not give is assumed and listed beside the answer.** Every ordered product is on its shelf, and a piece
   takes the room of a shoe box unless you give `--itemSize`. That room moves the answer most: on one day, 1, 2 or 4 pieces
   in a shoe box's place gave 5, 3 and 2 pickers. [Review of the people answer](docs/design/people-review.md)
-- **The reader knows the exports it was built on, not yours.** In an exam of 51 real order exports it read 9 right,
-  refused 40 with the reason and read 2 wrong without saying so. Check with `check_orders` which columns it took.
+- **The reader can still misread your file.** Of 51 real order exports it had never seen, it read 29 right at once,
+  asked the right question for 12, refused 8 and read 2 wrong without saying so. Every answer begins with the columns it
+  read: check them.
   [Known gaps](docs/product.md#known-gaps-in-the-model)
 
 Not there yet ([product goal](docs/product.md)): which products to move, your own floor plan, and a 3D view that opens at
