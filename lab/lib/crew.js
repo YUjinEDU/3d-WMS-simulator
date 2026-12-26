@@ -129,8 +129,8 @@ function knee({ lo, hi }, crew, tried) {
 }
 
 // When the user gives no packers, the planner finds both numbers, packers first:
-//  1. With the most pickers (hi), on the first seed: 8 packers, then up from the fewest that could do it to the first
-//     count whose finish is within `little` of 8 packers' (or meets the deadline 8 packers meet). Picks reach packing
+//  1. With the most pickers (hi), on the first seed: 8 packers, then the fewest that could do it, then halving to the
+//     fewest whose finish is within `little` of 8 packers' (or meets the deadline 8 packers meet). Picks reach packing
 //     fastest with the most pickers, so this many keep up with a smaller crew too: the chart packers.
 //  2. The picker search, at the chart packers.
 //  3. At the chosen pickers, on the first seed: one packer fewer, while that stays within `little` of the chart
@@ -146,9 +146,15 @@ function chartPackers(question, seen) {
   const at = (k) => scoutOf(question, seen, question.hi, k), ref = at(PACKERS_MAX);
   if (!ref) return { need: [PACKERS_MAX] };
   if (!usable(ref)) return { packers: PACKERS_MAX }; // the largest crew failed: the picker search says so
-  const close = closeTo(question, ref);
-  for (let k = fewestPossible(question, ref); k < PACKERS_MAX; k++) { const s = at(k); if (!s) return { need: [k] }; if (close(s)) return { packers: k }; }
-  return { packers: PACKERS_MAX };
+  // The fewest that could do it first (small shops: usually the answer), then halving between the most that were not
+  // close and the fewest that were (finish falls as packers are added).
+  const close = closeTo(question, ref), floor = fewestPossible(question, ref);
+  if (floor >= PACKERS_MAX) return { packers: PACKERS_MAX };
+  if (!at(floor)) return { need: [floor] };
+  let no = floor - 1, yes = PACKERS_MAX;
+  for (let k = floor; k < PACKERS_MAX; k++) { const s = at(k); if (s) { if (close(s)) { yes = k; break; } no = k; } }
+  while (yes - no > 1) { const mid = (no + yes) >> 1, s = at(mid); if (!s) return { need: [mid] }; if (close(s)) yes = mid; else no = mid; }
+  return { packers: yes };
 }
 // Fewer packers than this cannot finish ref's packing work by the time a close finish needs (closeTo).
 function fewestPossible(question, ref) {
