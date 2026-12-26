@@ -250,6 +250,23 @@ WooCommerce headers are still rebuilt from documentation). Whole multi-month fil
 `lab/lib/orderDay.js` (next section), and `people` and `why` take their file through it (`lab/lib/question.js`). Headers the table above
 had not seen are read by their parts (section "Headers it has not seen" below).
 
+### `people <file>` with no option on whole files (2026-12-27, 2 simulator processes, the code before the last reader changes)
+
+The run was stopped before it was finished, so this is what finished, not the whole table. `node lab/test/acceptance_orders.js external-data/acceptance --people`
+runs `people` with only the file; the time is the wall time between two results.
+
+| File | Answer | Time |
+|---|---|---|
+| Pet Company X, one day, 26 rows (xlsx) | "1 picker is enough: the last order is packed at 20:10", 13 h 56 min of picking, so plan two shifts | under 1 min |
+| Pet Company X, whole, 1,560 rows (xlsx), 2 days to 5 | "1 picker is enough on a normal day (4 June, 10 units) and on your busiest day (17 June, 38 units) alike" | 19 s |
+| UCI Online Retail, one day, 5,331 rows (xlsx) | "Even 8 pickers do not pack every order within 24 h of simulated time" | about 3 min |
+| UCI Online Retail, **whole**, 541,909 lines (xlsx, 305 days) | "On a normal day (13 July 2011, 16,300 units) 8 pickers are enough; on your busiest day (5 October 2011, 46,338 units) even 8 pickers do not pack every order within the time simulated" | about 6.5 min |
+| UCI Online Retail II, first sheet cut to one day, **second sheet whole** (xlsx, 19 MB: the cut kept the second sheet as it was, so this is a year of days) | "On a normal day (13 July 2011, 16,300 units) 7 pickers are enough; on your busiest day (5 October 2011, 46,338 units) no crew gave a usable answer" | about 5 min |
+
+Not finished: UCI Online Retail II whole (1,050,926 lines), Zenodo 14211836 one day, both Georgia Tech days. So the earlier statement "5 of 6 are read,
+2 of 6 give a crew size" no longer holds as written: more files answer, and the answer is now two days (a normal day and the busiest one); it was
+not re-counted. A whole file costs the reading (7 to 15 s for the big workbooks) plus two day-runs of 20 s to 5 min.
+
 ### Headers it has not seen (`lab/lib/columns.js`)
 
 The first reader found columns by an alias list, so a header outside the list was refused or, worse, read as something else. The reader now

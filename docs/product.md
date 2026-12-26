@@ -69,9 +69,11 @@ that is the reason to use it. The 3D view is there to make an answer believable,
   golden runs.
 - Stock: the people answer assumes that every ordered product is on its shelf in the ordered quantity, and says so
   (`stockRule: enough`, no reach truck). Real stock figures cannot be given yet. More than 2 % empty shelves: no answer.
-- Real files, no options given: 5 of 6 are read, 2 of 6 give a crew size ([table](data/public-datasets.md)). The other
-  public days are 8 to 44 times a day of the original warehouse, more than 8 pickers can do; one file is refused with the
-  reason. A file of a whole month or year is cut to a day by `lab/lib/orderDay.js` (both whole UCI workbooks: 305 and 604 days): `people` answers
+- Real files, no options given ([table](data/public-datasets.md)): five were run to the end on 2026-12-27 and all five answer, a whole file
+  of 541,909 lines with a normal day and a busiest day in about 6.5 min; Zenodo, the whole Online Retail II and the Georgia Tech days were not
+  re-run. The public days are 8 to 44 times a day of the original warehouse, so for the busiest day the answer is often "even 8 pickers do not
+  pack every order": that is the model's answer, not a reading fault. The Georgia Tech one-day file is still refused when its dates cannot be told apart.
+  A file of a whole month or year is cut to a day by `lab/lib/orderDay.js` (both whole UCI workbooks: 305 and 604 days): `people` answers
   for a normal day and for the busiest day the engine takes (a day is taken whole up to 50,000 rows), with fewer than five days for the busiest only.
 - **The order reader reads names by their parts, and says what it read.** It finds the columns of files it has never seen by the words in the
   header (eleven languages and a few more), lets the cells break ties, joins a date and a clock column, refuses rounded order numbers, and
