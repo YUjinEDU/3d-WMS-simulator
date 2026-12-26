@@ -1,6 +1,7 @@
 "use strict";
 // End to end checks of the lab, about three minutes: node lab/test/test_lab.js [part of a test name | 1/4]
-// 1/4 to 4/4 together are the whole suite, for four processes side by side (each has its own folder).
+// 1/4 to 4/4 together are the whole suite, side by side (each has its own folder);
+// LAB_TEST_JOBS=1 then keeps each part at one or two simulator processes (4 otherwise).
 // They check properties (repeats exactly, starts from the same state, hides true stock), never KPI values, so an
 // intended engine change does not break them.
 const assert = require("node:assert/strict");
@@ -14,7 +15,7 @@ const { call } = require("../lib/tools");
 const { WmsSession } = require("../lib/wms");
 const { patch } = require("../lib/experiment");
 const lab = path.join(__dirname, ".."), CLI = path.join(lab, "cli.js"), ORDERS = path.join(lab, "samples/orders.csv");
-const ctx = { baseDir: home, jobs: 4 }, use = (name, input) => call(name, input, ctx), file = (name, text) => { fs.writeFileSync(path.join(home, name), text); return name; };
+const ctx = { baseDir: home, jobs: Number(process.env.LAB_TEST_JOBS) || 4 }, use = (name, input) => call(name, input, ctx), file = (name, text) => { fs.writeFileSync(path.join(home, name), text); return name; };
 const refuses = (promise, pattern) => assert.rejects(promise, pattern), trialOf = async (id) => use("history", { trial: id });
 const SHORT = { hours: 0.5, pickers: 3, strategy: "RANDOM" };
 const tests = [], test = (name, run) => tests.push([name, run]);

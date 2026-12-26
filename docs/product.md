@@ -95,7 +95,7 @@ that is the reason to use it. The 3D view is there to make an answer believable,
   Until quantity is modelled, a row of 12 pieces counts as 12 single picks and the answer says that too.
 - A layout test checks numbers worked out by hand (rack extents, aisle lengths), not only what the generator made itself.
 - The original layout keeps byte-identical golden runs through all steps.
-- **Licence:** MIT (decided by the owner), since no upstream code is left ([inventory](design/upstream-inventory.md)). Data stays CC BY 4.0.
+- **Licence:** MIT (decided by the owner). No upstream file is left, but 46 of the 620 style rules in `page.css` still equal upstream ones and upstream has no licence; they are rewritten before a release ([inventory](design/upstream-inventory.md)). Data stays CC BY 4.0.
 - **Model check:** against a real pick log of 2 million picks (warehouse-science.com, data set 3), never used to fit the model.
 
 ## Not in version 1
