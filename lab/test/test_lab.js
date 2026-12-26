@@ -766,6 +766,24 @@ test("people: one person is enough when nobody saves anything, and a stuck run i
   assert.equal(decision.rows.find((r) => r.pickers === 7).stuck, 1);
 });
 
+test("people: orders never packed are counted and said; held ones make the try unfinished, short ones do not", () => {
+  const sentences = (r) => inWords({ ...r, text: [r.answer, r.limit, ...r.problems].join(" ") });
+  const rec = (byReason, packed) => ({ status: "ok", finished: true, metrics: { finishedAtMin: 90, lastPickAtMin: 80 }, backlog: [], evidence: {},
+    orderOutcome: { total: 10, packed, byReason: { held: 0, nothing: 0, packing: 0, picking: 0, "not-released": 0, other: 0, ...byReason } } });
+  assert.deepEqual([crew.summarize(rec({}, 10), []).finished, crew.summarize(rec({}, 10), []).unpacked], [true, 0]);
+  assert.deepEqual([crew.summarize(rec({ held: 2 }, 8), []).finished, crew.summarize(rec({ held: 2 }, 8), []).unpacked], [false, 2]);
+  assert.equal(crew.summarize(rec({ nothing: 1 }, 9), []).finished, true);
+  const all = ask(Q(), (p, k, seed) => ({ ...byPickers(p, k, seed), unpacked: 0 }));
+  assert.ok(all.words.assumptions.includes("Every order of the file is packed on every try; the finish is the last one."));
+  sentences(all.words);
+  const held = ask(Q(), (p, k, seed) => ({ ...byPickers(p, k, seed), unpacked: 0, ...(p === 8 && seed === 1 && { finished: false, unpacked: 2, unpackedWhy: ["held"] }) }));
+  assert.match(held.words.problems.join("\n"), /8 pickers, 4 packers, try 1: 2 orders of the file never packed \(held as an exception at packing\); this try counts as not finished/);
+  sentences(held.words);
+  const short = ask(Q(), (p, k, seed) => ({ ...byPickers(p, k, seed), unpacked: 1, unpackedWhy: ["nothing"] }));
+  assert.ok(short.words.assumptions.some((a) => /^1 order of the file is never packed on each try: every line short/.test(a)));
+  sentences(short.words);
+});
+
 test("people: runs that went wrong at the largest crew, a single crew, still improving at 8, and why one more saves little", () => {
   const broken = (status) => (p, k, seed) => ({ ...byPickers(p, k, seed), ...(p === 8 && seed === 1 && { status, ...(status === "ok" && { finished: false, packedAt: null }) }) });
   for (const status of ["stuck", "error", "ok"]) for (const deadline of [null, 60]) {

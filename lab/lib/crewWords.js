@@ -55,7 +55,10 @@ const EN = {
   tableNote: (clock) => `Times are ${clock ? "clock times" : "counted from the start of picking"}, the mean over tries. A crew with 1 try was only used to find the way; time saved is shown between crews tried on every try. "Finished" means the last order is packed, ready to ship: an order picked but still waiting at packing is not done for your customer.`,
 
   // runs that went wrong
-  problem: (w, p) => `${w.pickers(p.pickers)}, ${w.packers(p.packers)}, try ${p.seed}: ` + (p.status === "error" ? `the simulation failed (${p.error})` : p.status === "stuck" ? "pickers got stuck in the aisles; this try counts as a failure, not as a time" : "not finished when the run ended"),
+  problem: (w, p) => `${w.pickers(p.pickers)}, ${w.packers(p.packers)}, try ${p.seed}: ` + (p.status === "error" ? `the simulation failed (${p.error})` : p.status === "stuck" ? "pickers got stuck in the aisles; this try counts as a failure, not as a time" : p.unpacked ? `${p.unpacked} order${p.unpacked === 1 ? "" : "s"} of the file never packed (${p.unpackedWhy.map((k) => EN.unpackedWhy[k] ?? k).join(", ")}); this try counts as not finished` : "not finished when the run ended"),
+  unpackedWhy: { held: "held as an exception at packing", nothing: "every line short", packing: "not packed when the run ended", picking: "not picked when the run ended", "not-released": "never released", other: "in a state the count does not know" },
+  allPacked: "Every order of the file is packed on every try; the finish is the last one.",
+  someUnpacked: (u) => `${u.min === u.max ? u.min : `${u.min} to ${u.max}`} order${u.max === 1 ? "" : "s"} of the file ${u.max === 1 ? "is" : "are"} never packed on ${u.min === u.max ? "each try" : "a try"}: every line short. The finish leaves them out.`,
   problemsHead: "Runs that went wrong (kept, not averaged away):",
 
   // assumptions
@@ -133,7 +136,7 @@ function render(decision, ctx, lang = "en") {
     ctx.dateOnly ? w.dateOnly(ctx.timeColumn) : ctx.timeColumn ? w.timesFrom(ctx.timeColumn, at(0)) : w.noTimes(ctx.start),
     ...(ctx.clamped ? [w.startClamp(ctx.start, ctx.clamped)] : ctx.timeColumn && k && !ctx.start ? [w.noStart(at(0))] : []),
     ...(ctx.mapping ? [w.mapping] : []), ...(ctx.encoding ? [w.encoding(ctx.encoding)] : []), ...(ctx.warnings || []), ...(ctx.hasQuantity ? [w.units(ctx.unitSec ?? VISIT_UNIT_SEC, ctx.unitSec !== null && ctx.unitSec !== undefined)] : []), w.space(ctx.itemSize ?? null, ctx.unitsPerBox ?? 1), w.waves(ctx.linesPerWave, ctx.waveWindowMin, ctx.unitsPerBox ?? 1), w.staff(ctx.packers),
-    ...(short >= 1 && decision.mode !== "untrusted" ? [w.shortSeen(short)] : []), w.triesNote(ctx.seeds), w.ruleLittle(w.minutes(decision.rule.little), decision.rule.given !== null), w.stoppedEarly];
+    ...(decision.unpacked ? [decision.unpacked.max ? w.someUnpacked(decision.unpacked) : w.allPacked] : []), ...(short >= 1 && decision.mode !== "untrusted" ? [w.shortSeen(short)] : []), w.triesNote(ctx.seeds), w.ruleLittle(w.minutes(decision.rule.little), decision.rule.given !== null), w.stoppedEarly];
   return { answer: answer.join(" "), limit: limit.join(" "), table, assumptions, problems: decision.problems.map((p) => w.problem(w, p)) };
 }
 
