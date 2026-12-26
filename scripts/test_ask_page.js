@@ -162,6 +162,29 @@ for (const f of PAGE_FILES) {
   ok(total < 60 * 1024, `page script and style are ${total} bytes, more than 60 KB`);
 }
 
+
+// ---------- page.js in a fake window: the wiring of states, buttons and language ----------
+async function pageRun(search, steps) {
+  const vm = require("node:vm"), doc = fakeDocument(), N = doc.createElement("div").constructor;
+  const find = (n, test) => { if (test(n)) return n; for (const c of n.children || []) { const f = c.children && find(c, test); if (f) return f; } return null; };
+  N.prototype.querySelector = function (sel) { const m = /^\[data-action="([^"]+)"\]$/.exec(sel); return find(this, (n) => n.attributes && n.attributes["data-action"] === m[1]); };
+  N.prototype.focus = function () { doc.activeElement = this; };
+  Object.defineProperty(N.prototype, "textContent", { set(v) { this.children = [{ nodeType: 3, data: String(v) }]; }, get() { return (this.children || []).map((c) => (c.nodeType === 3 ? c.data : c.textContent)).join(""); } });
+  const app = doc.createElement("div"); app.attributes.id = "ask-app";
+  Object.assign(doc, { documentElement: { lang: "" }, title: "", activeElement: null, getElementById: (id) => find(app, (n) => n.attributes && n.attributes.id === id) });
+  const fetchFile = async (url) => { const at = path.join(ASK, url); return fs.existsSync(at) ? { ok: true, status: 200, json: async () => JSON.parse(fs.readFileSync(at, "utf8")) } : { ok: false, status: 404 }; };
+  const win = { document: doc, fetch: fetchFile, location: { search }, navigator: { language: "en-GB" }, history: { replaceState() {} }, URLSearchParams, AbortController,
+    setTimeout: (f) => setImmediate(f), clearTimeout() {}, console, Promise };
+  win.window = win; win.self = win;
+  vm.createContext(win);
+  for (const f of ["words.en.js", "words.ko.js", "content.js", "view.js", "standin.js", "page.js"]) vm.runInContext(read(f), win, { filename: f });
+  const settle = () => new Promise((r) => setTimeout(r, 30));
+  await settle();
+  const head = () => doc.getElementById("ask-head").textContent;
+  const click = (action) => { const b = doc.getElementById("ask-answer").querySelector(`[data-action="${action}"]`); assert.ok(b, `no ${action} button`); b.listeners.click[0](); };
+  return steps({ doc, head, click, settle, find: (test) => find(app, test), status: () => doc.getElementById("ask-status").textContent });
+}
+
 // ---------- stand-in ----------
 (async () => {
   const fetchFile = async (url) => { const at = path.join(ASK, url); return fs.existsSync(at) ? { ok: true, status: 200, json: async () => JSON.parse(fs.readFileSync(at, "utf8")) } : { ok: false, status: 404 }; };
@@ -178,5 +201,37 @@ for (const f of PAGE_FILES) {
   const stop = new AbortController(); let calls = 0;
   await assert.rejects(ask({ name: "x.csv", text: example }, { signal: stop.signal }, () => { if (++calls === 2) stop.abort(); }), (e) => e.name === "AbortError"); checks++;
   ok(calls === 2, "stand-in: stops at the next trial after Stop");
+  await pageRun("", async ({ doc, head, status, find, settle }) => {
+    ok(head() === "7 pickers are enough: the last order is packed at 12:33 (12:15 to 12:45 over 3 tries)." && status() === EN.status.example && doc.title === EN.title, "page: opens on the example without a click");
+    find((n) => n.tagName === "a" && n.attributes.class === "lang").listeners.click[0]({ preventDefault() {} });
+    ok(doc.documentElement.lang === "ko" && head().startsWith("피커 7명이면 충분합니다"), "page: switches to Korean");
+    find((n) => n.tagName === "a" && n.attributes.class === "lang").listeners.click[0]({ preventDefault() {} });
+    // Paste the example with a deadline: reading, running crew by crew, the late answer; then back.
+    find((n) => n.attributes && n.attributes.id === "ask-deadline").value = "12:00";
+    const paste = find((n) => n.attributes && n.attributes.id === "ask-paste"); paste.value = read("examples/footwear-2023-01-12.csv");
+    find((n) => n.tagName === "button" && n.children[0] && n.children[0].data === EN.pasteRun).listeners.click[0]();
+    await settle(); await settle();
+    ok(/^No crew of up to 8 pickers/.test(head()) && status() === EN.status.final, `page: pasted example with deadline 12:00 gives the late answer, not "${head()}"`);
+  });
+  await pageRun("?lang=en", async ({ head, click, find, settle, status }) => {
+    find((n) => n.attributes && n.attributes.id === "ask-deadline").value = "25:99";
+    find((n) => n.attributes && n.attributes.id === "ask-paste").value = "a,b";
+    find((n) => n.tagName === "button" && n.children[0] && n.children[0].data === EN.pasteRun).listeners.click[0]();
+    const input = find((n) => n.attributes && n.attributes.id === "ask-deadline");
+    ok(input.attributes["aria-invalid"] === "true" && find((n) => n.attributes && n.attributes.id === "ask-deadline-hint").textContent === EN.deadlineBad("25:99"), "page: a bad deadline is said beside the field");
+    input.value = "";
+    find((n) => n.tagName === "button" && n.children[0] && n.children[0].data === EN.pasteRun).listeners.click[0]();
+    await settle();
+    ok(head() === EN.unavailableHead, "page: an unknown file is said to be not yet possible");
+    click("back"); ok(head().startsWith("7 pickers"), "page: back to the example");
+    // Stop while it runs.
+    find((n) => n.attributes && n.attributes.id === "ask-paste").value = read("examples/footwear-2023-01-12.csv");
+    find((n) => n.tagName === "button" && n.children[0] && n.children[0].data === EN.pasteRun).listeners.click[0]();
+    await new Promise((r) => setImmediate(r)); await new Promise((r) => setImmediate(r));
+    click("cancel"); await settle();
+    ok(head() === EN.cancelled && status() === EN.cancelled, `page: Stop ends in "stopped", not "${head()}"`);
+  });
+  for (const s of ["refused", "columns", "partial", "days", "atmost", "reading", "running", "error", "unavailable", "cancelled"])
+    await pageRun(`?state=${s}&hostile&lang=ko`, async ({ head, doc }) => { ok(head().length > 0 && !/undefined/.test(head()), `page: ?state=${s}`); ok(doc.title === KO.title, "page: Korean title"); });
   console.log(`test_ask_page: ${checks} checks passed`);
 })().catch((e) => { console.error(e); process.exitCode = 1; });
