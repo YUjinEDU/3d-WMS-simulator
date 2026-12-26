@@ -76,7 +76,9 @@ that is the reason to use it. The 3D view is there to make an answer believable,
   pass; how wide theirs were is unknown. So a crowding loss is a worst case for narrow aisles until the user can give the
   aisle width, and the people answer has to say so.
 - No public file has worker, time, location and layout together for a crew of 4 to 8, so crowding in a *small* warehouse
-  stays unchecked ([public datasets](data/public-datasets.md)).
+  stays unchecked. 251 public datasets are listed ([table](data/public-datasets.md)), 21 of them real order, pick or layout
+  data that open without a login; the search goes on where it is unfinished. The best example of a small shop, a jewelry
+  shop's three years of orders, needs a Kaggle account.
 - A day with 20 pickers costs about two minutes of processor time per run, so large crews need fewer or smarter runs.
 
 ## Decisions
