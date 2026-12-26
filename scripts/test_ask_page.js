@@ -17,7 +17,7 @@ const Content = require("../src/ask/content.js"), View = require("../src/ask/vie
 const crewWords = require("../lab/lib/crewWords");
 const answers = require("../src/ask/make/answers.js");
 let checks = 0;
-const EXAMPLE_HEAD = "3 pickers are enough: the last order is packed at 12:26 (12:20 to 12:29 over 3 tries)."; // the saved example's first sentence (answers/cli/example.json)
+const EXAMPLE_HEAD = "3 pickers are enough: the last order is packed at 12:25 (12:20 to 12:29 over 3 tries)."; // the saved example's first sentence (answers/cli/example.json)
 const ok = (cond, msg) => { assert.ok(cond, msg); checks++; };
 const HOSTILE = ['<img src=x onerror=alert(1)>', '<script>alert(3)</script>', '<b>A-1</b>', '<svg onload=alert(3)>', 'Artikel<script>alert(2)</script>', '<img src=x onerror="document.title=1">orders.csv'];
 

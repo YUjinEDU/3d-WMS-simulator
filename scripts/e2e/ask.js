@@ -69,9 +69,10 @@ else (async () => {
     if (d.method === "Runtime.exceptionThrown") errors.push("exception: " + (d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text).slice(0, 400));
   } });
   const { send, ev, waitFor } = cdp;
-  let shots = 0;
+  let shots = 0, asked = 0;
   try {
     const open = async (query, width, scheme) => {
+      asked = width;
       await send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
       await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] });
       await send("Page.navigate", { url: `${origin}/ask/${query}` });
@@ -80,18 +81,24 @@ else (async () => {
       await ev("document.fonts.ready.then(() => true)");
     };
     const shoot = async (name) => {
-      const height = await ev("Math.ceil(document.documentElement.scrollHeight)"), width = await ev("innerWidth");
-      await send("Emulation.setDeviceMetricsOverride", { width, height: Math.min(height, 6000), deviceScaleFactor: 1, mobile: width < 600 });
+      const height = await ev("Math.ceil(document.documentElement.scrollHeight)");
+      await send("Emulation.setDeviceMetricsOverride", { width: asked, height: Math.min(height, 6000), deviceScaleFactor: 1, mobile: asked < 600 });
       await sleep(100);
       const s = await send("Page.captureScreenshot", { format: "png" });
       fs.writeFileSync(path.join(dir, name + ".png"), Buffer.from(s.data, "base64"));
       shots++;
     };
-    // What every state must hold, in the browser.
+    // What every state must hold, in the browser. Layout faults are collected, so that every picture is still taken.
+    const wrong = [];
     const sound = async (label) => {
       assert.equal(await ev("document.title === '1'"), false, `${label}: a hostile file name ran as code`);
       assert.equal(await ev("document.querySelector('[onerror],[onload],script:not([src]),img,svg') === null"), true, `${label}: a hostile file name became an element`);
-      assert.equal(await ev("document.documentElement.scrollWidth <= innerWidth + 1"), true, `${label}: the page scrolls sideways (${await ev("document.documentElement.scrollWidth")} px)`);
+      // Against the width we asked for: a phone zooms out when something is too wide, and innerWidth grows with it.
+      const wide = await ev("Math.max(document.documentElement.scrollWidth, innerWidth)");
+      if (wide > asked + 1) wrong.push(`${label}: ${wide} px wide on a screen of ${asked} px`);
+      // The answer box ends where its text ends (padding aside).
+      const empty = await ev("(() => { const a = document.querySelector('.answer'); return Math.round(a.getBoundingClientRect().bottom - Math.max(...[...a.querySelectorAll('*')].map((e) => e.getBoundingClientRect().bottom))); })()");
+      if (empty > 40) wrong.push(`${label}: ${empty} px of nothing at the end of the answer box`);
       const unlabelled = await ev("[...document.querySelectorAll('input:not([type=hidden]),select,textarea')].filter((e) => !e.labels || !e.labels.length).map((e) => e.id).join(',')");
       assert.equal(unlabelled, "", `${label}: fields without a label: ${unlabelled}`);
       assert.deepEqual(errors, [], `${label}: console or CSP errors`);
@@ -104,9 +111,10 @@ else (async () => {
         await shoot(label);
       }
     }
+    assert.deepEqual(wrong, [], "layout");
     // The example opens without a click, and its answer is the saved one.
     await open("?lang=en", 1440, "light");
-    assert.match(await ev("document.getElementById('ask-head').textContent"), /^3 pickers are enough: the last order is packed at 12:26/);
+    assert.match(await ev("document.getElementById('ask-head').textContent"), /^3 pickers are enough: the last order is packed at 12:25/);
     // Keyboard alone: Tab reaches the language link, the file chooser, the deadline, the paste box and its button, the 3D link.
     const reached = new Set();
     for (let i = 0; i < 40; i++) {

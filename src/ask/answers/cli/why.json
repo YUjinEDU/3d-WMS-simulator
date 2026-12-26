@@ -1,6 +1,6 @@
 {
-  "id": "why-20261226210700-9a7d0",
-  "answer": "Waiting for a free picker. With one more picker (3), 182 of 183 late orders are on time (3 tries with the same luck); 1 still late. 183 of 624 orders over 3 tries are packed after 12:30. Some orders are never packed (1 to 2 per try): the engine holds them as an exception (\"pack queue: no recorded pick\"). No change of crew or trips helps; they are left out below.",
+  "id": "why-20261226215503-6b81a",
+  "answer": "Waiting for a free picker. With one more picker (3), 184 of 184 late orders are on time (3 tries with the same luck). 184 of 624 orders over 3 tries are packed after 12:30. Every order of the file is packed on each of the 3 tries.",
   "causes": "The change helps on 3 of 3 tries with late orders. Longest stretch without a free picker for the late orders: 07:38 to 14:54, 86 orders waiting, try 2, tick 240.",
   "table": {
     "columns": [
@@ -28,7 +28,7 @@
       [
         "waiting at the packing bench and being packed",
         "2 min",
-        "2 %"
+        "1 %"
       ]
     ]
   },
@@ -58,11 +58,11 @@
       {
         "seed": 1,
         "orders": 208,
-        "held": 2,
-        "late": 42,
+        "held": 0,
+        "late": 43,
         "lost": 0,
-        "lastPackedSec": 20950.75,
-        "unpacked": 2,
+        "lastPackedSec": 20926.25,
+        "unpacked": 0,
         "rule": {
           "kind": "deadline",
           "atSec": 17580
@@ -71,11 +71,11 @@
       {
         "seed": 2,
         "orders": 208,
-        "held": 1,
+        "held": 0,
         "late": 86,
         "lost": 0,
-        "lastPackedSec": 26480,
-        "unpacked": 1,
+        "lastPackedSec": 26476,
+        "unpacked": 0,
         "rule": {
           "kind": "deadline",
           "atSec": 17580
@@ -84,11 +84,11 @@
       {
         "seed": 3,
         "orders": 208,
-        "held": 1,
+        "held": 0,
         "late": 55,
         "lost": 0,
-        "lastPackedSec": 21465.75,
-        "unpacked": 1,
+        "lastPackedSec": 21437,
+        "unpacked": 0,
         "rule": {
           "kind": "deadline",
           "atSec": 17580
@@ -104,16 +104,36 @@
       "maxPickers": 8,
       "maxPackers": 8
     },
-    "late": 183,
+    "late": 184,
     "lost": 0,
-    "fixable": 183,
-    "held": 4,
-    "heldWhy": [
-      "pack queue: no recorded pick"
-    ],
+    "fixable": 184,
+    "held": 0,
+    "heldWhy": [],
+    "neverPacked": {
+      "orders": [
+        208,
+        208,
+        208
+      ],
+      "held": [
+        0,
+        0,
+        0
+      ],
+      "short": [
+        0,
+        0,
+        0
+      ],
+      "open": [
+        0,
+        0,
+        0
+      ]
+    },
     "perTry": {
       "late": [
-        42,
+        43,
         86,
         55
       ],
@@ -123,9 +143,9 @@
         0
       ],
       "held": [
-        2,
-        1,
-        1
+        0,
+        0,
+        0
       ]
     },
     "kind": "deadline",
@@ -143,27 +163,27 @@
     "suspects": [
       {
         "cause": "pickers",
-        "secPerLate": 8581.222677595628
+        "secPerLate": 8567.209239130434
       },
       {
         "cause": "trips",
-        "secPerLate": 338.8483606557377
+        "secPerLate": 339.01494565217394
       },
       {
         "cause": "work",
-        "secPerLate": 180.30191256830602
+        "secPerLate": 180.11141304347825
       },
       {
         "cause": "packing",
-        "secPerLate": 138.94945355191257
+        "secPerLate": 135.90217391304347
       },
       {
         "cause": "aisles",
-        "secPerLate": 12.10655737704918
+        "secPerLate": 12.040760869565217
       },
       {
         "cause": "gather",
-        "secPerLate": 6.229508196721311
+        "secPerLate": 6.195652173913044
       }
     ],
     "causes": [
@@ -175,8 +195,8 @@
           "arm": "pickers+1",
           "ref": "base",
           "seeds": 3,
-          "late": 183,
-          "rescued": 182,
+          "late": 184,
+          "rescued": 184,
           "newly": 0,
           "helps": true,
           "lateSeeds": 3,
@@ -202,14 +222,14 @@
       "cause": "pickers"
     },
     "table": {
-      "gather": 6.229508196721311,
-      "picker": 8581.222677595628,
-      "walk": 187.974043715847,
-      "handle": 180.30191256830602,
-      "others": 150.87431693989072,
-      "blocked": 12.10655737704918,
-      "bench": 55.931693989071036,
-      "packing": 83.01775956284153,
+      "gather": 6.195652173913044,
+      "picker": 8567.209239130434,
+      "walk": 188.09375,
+      "handle": 180.11141304347825,
+      "others": 150.9211956521739,
+      "blocked": 12.040760869565217,
+      "bench": 54.00951086956522,
+      "packing": 81.89266304347827,
       "records": 0,
       "held": 0,
       "rest": 0
@@ -238,41 +258,41 @@
     {
       "arm": "base",
       "seed": 1,
-      "id": "2858e667b6c9867ec172",
+      "id": "d57c1a66c075a6bbae12",
       "status": "ok"
     },
     {
       "arm": "base",
       "seed": 2,
-      "id": "2377a37d6c8109319b4e",
+      "id": "f0038dba286fd8eb2abb",
       "status": "ok"
     },
     {
       "arm": "base",
       "seed": 3,
-      "id": "48d1d0233ffeb30eaf46",
+      "id": "aae1f63d919ffd6c4d15",
       "status": "ok"
     },
     {
       "arm": "pickers+1",
       "seed": 1,
-      "id": "c95a35bbef5f522d53df",
+      "id": "98446a1d188509687243",
       "status": "ok"
     },
     {
       "arm": "pickers+1",
       "seed": 2,
-      "id": "84f5e1919c973d397e20",
+      "id": "619036c62e960e5c4119",
       "status": "ok"
     },
     {
       "arm": "pickers+1",
       "seed": 3,
-      "id": "81a134c108b68e798b86",
+      "id": "b87b29c9b7413cf0cc23",
       "status": "ok"
     }
   ],
-  "reused": 6,
-  "ran": 0,
-  "text": "Waiting for a free picker. With one more picker (3), 182 of 183 late orders are on time (3 tries with the same luck); 1 still late. 183 of 624 orders over 3 tries are packed after 12:30. Some orders are never packed (1 to 2 per try): the engine holds them as an exception (\"pack queue: no recorded pick\"). No change of crew or trips helps; they are left out below.\n\nThe change helps on 3 of 3 tries with late orders. Longest stretch without a free picker for the late orders: 07:38 to 14:54, 86 orders waiting, try 2, tick 240.\n\nWhere the late orders' time went                   Per late order  Share\nwaiting for a free picker                          2 h 23 min      93 %\nwalking, and other orders' stops on the same trip  6 min           4 %\npicking its own lines, trip start and unloading    3 min           2 %\nwaiting at the packing bench and being packed      2 min           2 %\nMean over the late orders of all 3 tries, from the order's own time in the file to packed. The stages add up to that time exactly.\n\nAssumed:\n- Crew as you gave it: 2 pickers and 4 packers, there from start to end without breaks.\n- Stock: every product you ordered is on its pick shelf in the ordered quantity from the start. Nothing runs out, nothing is refilled or received, and no reach truck drives.\n- The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.\n- Orders count from their time in the column \"order_time\"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at 07:37.\n- A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds 0.9 s (measured on a real pick log for loose pieces; give unitSec, e.g. 4.3, for whole cases or bulky goods).\n- Orders are grouped into pick trips of up to 24 units (or 30 min of arrivals); a trip takes at most 27 units and 8 orders, the model's trolley, so a larger order goes out over several trips.\n- Each setting is tried 3 times with different luck (walking pace, interruptions); a change is run on the same tries.\n- A change \"puts orders on time\" when, over the same tries, at least 25 % of the late orders are packed in time, after subtracting orders that become late instead.\n- The tick is where the 3D replay will open; runs of your own orders cannot be opened in the browser yet.\n"
+  "reused": 0,
+  "ran": 6,
+  "text": "Waiting for a free picker. With one more picker (3), 184 of 184 late orders are on time (3 tries with the same luck). 184 of 624 orders over 3 tries are packed after 12:30. Every order of the file is packed on each of the 3 tries.\n\nThe change helps on 3 of 3 tries with late orders. Longest stretch without a free picker for the late orders: 07:38 to 14:54, 86 orders waiting, try 2, tick 240.\n\nWhere the late orders' time went                   Per late order  Share\nwaiting for a free picker                          2 h 23 min      93 %\nwalking, and other orders' stops on the same trip  6 min           4 %\npicking its own lines, trip start and unloading    3 min           2 %\nwaiting at the packing bench and being packed      2 min           1 %\nMean over the late orders of all 3 tries, from the order's own time in the file to packed. The stages add up to that time exactly.\n\nAssumed:\n- Crew as you gave it: 2 pickers and 4 packers, there from start to end without breaks.\n- Stock: every product you ordered is on its pick shelf in the ordered quantity from the start. Nothing runs out, nothing is refilled or received, and no reach truck drives.\n- The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.\n- Orders count from their time in the column \"order_time\"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at 07:37.\n- A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds 0.9 s (measured on a real pick log for loose pieces; give unitSec, e.g. 4.3, for whole cases or bulky goods).\n- Orders are grouped into pick trips of up to 24 units (or 30 min of arrivals); a trip takes at most 27 units and 8 orders, the model's trolley, so a larger order goes out over several trips.\n- Each setting is tried 3 times with different luck (walking pace, interruptions); a change is run on the same tries.\n- A change \"puts orders on time\" when, over the same tries, at least 25 % of the late orders are packed in time, after subtracting orders that become late instead.\n- The tick is where the 3D replay will open; runs of your own orders cannot be opened in the browser yet.\n"
 }
