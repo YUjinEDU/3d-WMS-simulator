@@ -100,7 +100,7 @@ function suspects(question, seen) {
 /** Paired over seeds: late orders of the reference that are on time with the change, and orders that became late. */
 function effect(question, seen, arm, refArm = "base") {
   const ref = bySeed(seen, refArm), alt = bySeed(seen, arm), base = bySeed(seen, "base");
-  let late = 0, rescued = 0, newly = 0, seeds = 0, helpedSeeds = 0, failed = 0;
+  let late = 0, rescued = 0, newly = 0, seeds = 0, lateSeeds = 0, helpedSeeds = 0, failed = 0;
   for (const seed of question.seeds) {
     const r = ref.get(seed), a = alt.get(seed), b = base.get(seed);
     if (!usable(r) || !usable(b)) continue;
@@ -110,24 +110,25 @@ function effect(question, seen, arm, refArm = "base") {
     const fixed = refLate.filter((o) => { const x = byId.get(o.id); return x && !isLate(rule, x); }).length;
     const made = r.orders.filter((o) => !isHeld(o) && !isLate(rule, o) && !hopeless(rule, o)).filter((o) => { const x = byId.get(o.id); return !x || isLate(rule, x); }).length;
     seeds++; late += refLate.length; rescued += fixed; newly += made;
-    if (fixed > made) helpedSeeds++;
+    if (refLate.length) lateSeeds++;
+    if (refLate.length && fixed > made) helpedSeeds++;
   }
   const helps = seeds > 0 && late > 0 && rescued - newly >= Math.max(1, RULE.helps * late);
-  return { arm, ref: refArm, seeds, late, rescued, newly, helps, helpedSeeds, failed };
+  return { arm, ref: refArm, seeds, late, rescued, newly, helps, lateSeeds, helpedSeeds, failed };
 }
 
 const has = (seen, arm, seed) => seen.some((t) => t.arm === arm && t.seed === seed);
 const missing = (question, seen, arm, patch) => question.seeds.filter((s) => !has(seen, arm, s)).map((seed) => ({ arm, patch, seed }));
 
-// The plan: the base on every seed, then the largest testable suspect; the next one only if that did not help.
-// Two causes at most.
+// The plan: the base on every seed, then the largest suspect's change; the next suspect only if that did not help.
+// Two causes at most, counting one that cannot be tried (it is named with the reason).
 function plan(question, seen) {
   const need = missing(question, seen, "base", {});
   if (need.length) return { need, steps: [] };
   const sus = suspects(question, seen), steps = [];
   if (!sus.tries) return { need: [], steps, sus };
   for (const key of sus.order) {
-    if (steps.filter((s) => s.change.arm).length >= 2) break;
+    if (steps.length >= 2) break;
     const c = CAUSES.find((x) => x.key === key), change = changeFor(question, c.test);
     if (change.arm && steps.some((s) => s.change.arm === change.arm)) continue; // the same change, already tried for a larger share
     steps.push({ cause: key, change });
@@ -195,9 +196,9 @@ function decide(question, seen) {
   if (!good.length) return { mode: "nothing", problems, tries: [], causes: [], stretch: null, rule: RULE };
   const per = good.map((t) => ({ seed: t.seed, ...lateOf(question, t.summary) }));
   const lateN = per.reduce((n, p) => n + p.late.length, 0), lost = per.reduce((n, p) => n + p.lost.length, 0), fixable = per.reduce((n, p) => n + p.fixable.length, 0);
-  const held = per.reduce((n, p) => n + p.held.length, 0);
+  const held = per.reduce((n, p) => n + p.held.length, 0), heldWhy = [...new Set(good.flatMap((t) => t.summary.orders.filter(isHeld).flatMap((o) => o.segments.filter((g) => g.stage === "held").map((g) => g.place))))].filter(Boolean);
   const tryRows = per.map((p) => ({ seed: p.seed, orders: p.orders, held: p.held.length, late: p.late.length, lost: p.lost.length, lastPackedSec: p.lastPacked, unpacked: p.unpacked, rule: p.rule }));
-  const common = { problems, tries: tryRows, rule: RULE, late: lateN, lost, fixable, held, kind: per[0].rule.kind };
+  const common = { problems, tries: tryRows, rule: RULE, late: lateN, lost, fixable, held, heldWhy, perTry: { late: per.map((p) => p.late.length), lost: per.map((p) => p.lost.length), held: per.map((p) => p.held.length) }, kind: per[0].rule.kind };
   if (!lateN) return { ...common, mode: "on-time", roomSec: Math.min(...per.map((p) => question.deadlineMin * 60 - p.lastPacked)), causes: [], stretch: null };
   // Where the late orders' time went, summed over the tries, per late order.
   const stages = {};
@@ -219,8 +220,10 @@ function decide(question, seen) {
     const better = !stretch || s.orderSec > stretch.orderSec || (s.orderSec === stretch.orderSec && stretch.place.kind === "elsewhere" && s.place.kind !== "elsewhere");
     if (better) stretch = { ...s, seed: p.seed, cause: where };
   }
-  const single = sus.agree * 2 > sus.lateTries;
-  return { ...common, mode: helped ? "found" : steps.some((s) => s.effect) ? "not-found" : "untested", single, agree: sus.agree, of: sus.lateTries, tops: sus.tops, lateTries: sus.lateTries,
+  // Agreement: on how many tries with late orders the change that helped helped; else, the largest share.
+  const single = helped ? helped.effect.helpedSeeds * 2 > helped.effect.lateSeeds : sus.agree * 2 > sus.lateTries;
+  const next = helped ? null : sus.order.find((k) => !steps.some((s) => s.cause === k)) ?? null; // named, not tried
+  return { ...common, next, mode: helped ? "found" : steps.some((s) => s.effect) ? "not-found" : "untested", single, agree: sus.agree, of: sus.lateTries, tops: sus.tops, lateTries: sus.lateTries,
     suspects: sus.order.map((k) => ({ cause: k, secPerLate: sus.total[k] / fixable })), causes: steps.map((s) => ({ cause: s.cause, change: s.change.arm ?? null, untestable: s.change.untestable ?? null, effect: s.effect ?? null })),
     main, stretch, table };
 }

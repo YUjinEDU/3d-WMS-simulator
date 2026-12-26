@@ -17,8 +17,8 @@
 // The time from the order's own time in the file to its wave going out ("gather") is the file's, not the engine's.
 const STAGES = Object.freeze(["gather", "picker", "walk", "handle", "others", "blocked", "bench", "packing", "records", "held", "rest"]);
 const AT = Object.fromEntries(STAGES.map((s, i) => [s, i]));
-const KEPT = new Set(["picker", "blocked", "bench", "packing"]); // stages whose stretches are kept, with their place
-const MAX_SEGMENTS = 400;                                          // per order; more are merged into the last one
+const KEPT = new Set(["picker", "blocked", "bench", "packing", "held"]); // stages whose stretches are kept, with their place
+const MAX_SEGMENTS = 400; // per order; more are dropped (counted in the row), the stage totals stay whole
 
 class OrderClock {
   /** sim: the WarehouseSim; orderMin: Map order id -> its own time in minutes from minute 0 (null: no times). */
@@ -47,7 +47,7 @@ class OrderClock {
         if (this.open.has(id) || this.done.has(id)) continue;
         const a = this.arrived.has(id) ? this.arrived.get(id) : 0;
         this.arrived.delete(id);
-        const row = { id, arriveTick: a, packedTick: null, ticks: STAGES.map(() => 0), segments: [], last: null };
+        const row = { id, arriveTick: a, packedTick: null, ticks: STAGES.map(() => 0), segments: [], dropped: 0, last: null };
         if (tick - 1 > a) add(row, "picker", null, a, tick - 1); // waited for a free picker until the wave was released
         this.open.set(id, row);
       }
@@ -62,7 +62,7 @@ class OrderClock {
     }
     for (const b of sim.pendingBatches) for (const s of b.stops) pending.add(String(s.orderId));
     for (const st of sim.packStations) if (st.activeJob) packing.set(String(st.activeJob.orderId), st.id);
-    const held = new Set(sim.holds.exceptionHold.map((h) => String(h.orderId)));
+    const held = new Map(sim.holds.exceptionHold.map((h) => [String(h.orderId), h.reason]));
     for (const [id, row] of this.open) {
       const so = wms.salesOrders.get(id);
       let stage, place = null;
@@ -78,7 +78,7 @@ class OrderClock {
       } else if (pending.has(id)) stage = "picker";
       else if (packing.has(id)) [stage, place] = ["packing", packing.get(id)];
       else if (so && so.packedAt !== null && so.packedAt !== undefined) stage = row.last ?? "packing"; // packed in this tick
-      else if (held.has(id)) stage = "held";
+      else if (held.has(id)) [stage, place] = ["held", held.get(id)];
       else if (so && so.status === "OPEN") stage = "records";
       else if (so && so.status === "PICKED") [stage, place] = ["bench", "packing"];
       else stage = "rest";
@@ -102,12 +102,12 @@ class OrderClock {
       const ticks = row.ticks.slice();
       return { id: row.id, atSec, arriveSec: row.arriveTick * dt, packedSec: open ? null : row.packedTick * dt,
         endSec: (open ? endTick : row.packedTick) * dt, stages: Object.fromEntries(STAGES.map((s, i) => [s, s === "gather" ? row.arriveTick * dt - atSec : ticks[i] * dt])),
-        segments: row.segments.map(([s, place, from, to]) => ({ stage: STAGES[s], place, fromSec: from * dt, toSec: to * dt })) };
+        segments: row.segments.map(([s, place, from, to]) => ({ stage: STAGES[s], place, fromSec: from * dt, toSec: to * dt })), droppedSegments: row.dropped };
     };
     for (const r of this.rows) out.push(emit(r, false));
     for (const r of this.open.values()) out.push(emit(r, true));
     for (const [id, a] of this.arrived) { // arrived, never released
-      const row = { id, arriveTick: a, packedTick: null, ticks: STAGES.map(() => 0), segments: [], last: null };
+      const row = { id, arriveTick: a, packedTick: null, ticks: STAGES.map(() => 0), segments: [], dropped: 0, last: null };
       if (endTick > a) add(row, "picker", null, a, endTick);
       out.push(emit(row, true));
     }
@@ -122,7 +122,7 @@ function add(row, stage, place, from, to) {
   if (!KEPT.has(stage)) return;
   const seg = row.segments.at(-1);
   if (seg && seg[0] === s && seg[1] === place && seg[3] === from) { seg[3] = to; return; }
-  if (row.segments.length >= MAX_SEGMENTS) return;
+  if (row.segments.length >= MAX_SEGMENTS) { row.dropped++; return; }
   row.segments.push([s, place, from, to]);
 }
 

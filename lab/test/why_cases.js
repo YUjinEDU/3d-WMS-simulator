@@ -65,6 +65,11 @@ function verify(name, { seen, decision: d }, sim) {
       say(Object.values(o.stages).every((v) => v >= 0), `try ${t.seed}, order ${o.id}: a negative stage`);
     }
   }
+  // The clock's packed time is the engine's own, for the last try (the simulator handed in).
+  for (const o of seen.at(-1).summary.orders) {
+    const so = sim.wms.salesOrders.get(o.id);
+    say(Boolean(so) && (so.packedAt ?? null) === o.packedSec, `order ${o.id}: packed at ${o.packedSec} s by the clock, ${so?.packedAt} s by the engine`);
+  }
   if (name === "bench") say(d.main === "packing" && d.single, `the main suspect is ${d.main}, not packing on most tries`);
   if (name === "picker") say(d.main === "pickers" && d.single, `the main suspect is ${d.main}, not pickers on most tries`);
   if (name === "arrival") say(d.mode === "arrive-late" && d.lost >= 3 * seen.length, `mode ${d.mode}, ${d.lost} orders after the deadline`);

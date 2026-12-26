@@ -40,32 +40,36 @@ const EN = {
   },
 
   // headline
+  perTry: (xs) => { const lo = Math.min(...xs), hi = Math.max(...xs); return lo === hi ? `${lo} on each try` : `${lo} to ${hi} per try`; },
   onTime: (w, last, room, deadline, n) => `No order is late: on all ${w.tries(n)} the last one is packed ${last}, ${room} before your deadline of ${deadline}.`,
-  arriveLate: (w, lost, deadline) => `${w.orders(lost)} arrive${lost === 1 ? "s" : ""} only after your deadline of ${deadline}, so nothing can put ${lost === 1 ? "it" : "them"} on time. Every other order is packed in time.`,
-  found: (w, cause, change, rescued, late, n, newly) => `${cause}. With ${change}, ${rescued} of ${late} late orders are on time (${w.tries(n)} with the same luck)${late - rescued + newly ? `; ${late - rescued + newly} still late` : ""}.`,
+  arriveLate: (w, per, deadline) => `Some orders arrive only after your deadline of ${deadline} (${w.perTry(per)}), so nothing can put them on time. Every other order is packed in time.`,
+  found: (w, cause, change, rescued, late, n, newly) => `${cause}. With ${change}, ${rescued} of ${late} late orders are on time (${w.tries(n)} with the same luck)` +
+    `${late > rescued ? `; ${late - rescued} still late` : ""}${newly ? `; ${newly} others late instead` : ""}.`,
   notFound: (w, cause) => `The late orders spend most of their time on: ${cause.toLowerCase()}. No change that was tried puts enough of them on time.`,
   untested: (w, cause, why) => `The late orders spend most of their time on: ${cause.toLowerCase()}. It was not tried: ${why}.`,
   nothing: () => "No try gave a usable result; see the runs that went wrong below.",
   lateCount: (w, late, total, n, deadline) => `${late} of ${total} orders over ${w.tries(n)} are packed after ${deadline}.`,
   tenth: (w, leadMin) => `You gave no deadline, so "late" here means the slowest tenth of the orders: ${leadMin} or more from arrival to packed.`,
-  lost: (w, lost) => `${w.orders(lost)} arrive after the deadline; nothing can put them on time, and they are left out below.`,
+  lost: (w, per) => `Orders that arrive after the deadline (${w.perTry(per)}) cannot be on time and are left out below.`,
+  held: (w, per, why) => `Some orders are never packed (${w.perTry(per)}): the engine holds them as an exception${why.length ? ` (${why.map((x) => `"${x}"`).join(", ")})` : ""}. No change of crew or trips helps; they are left out below.`,
 
   // causes
-  tried: (w, change, rescued, late, newly) => `With ${change}: ${rescued} of ${late} late orders on time${newly ? `, ${newly} others late instead` : ""}.`,
   triedNot: (w, change, rescued, late, newly) => `With ${change} only ${rescued} of ${late} late orders are on time${newly ? ` and ${newly} others become late` : ""}, so that is not it.`,
-  nextOne: (w, cause, why) => `The next largest share is ${cause.toLowerCase()}; ${why}.`,
+  cannot: (w, cause, why) => `${cause} could not be tried: ${why}.`,
+  next: (w, cause) => `The next largest share, not tried: ${cause.toLowerCase()}.`,
   againstControl: "The routes are compared with the same fixed routes without that rule, since the rule also fixes each route at the start.",
   agree: (w, cause, k, n) => `${cause} is the largest share of the late orders' time on ${k} of ${w.tries(n)} with late orders.`,
+  helpedOn: (w, k, n) => `The change helps on ${k} of ${w.tries(n)} with late orders.`,
   fewTries: (w, k, n) => `Orders are late on only ${k} of ${w.tries(n)}; on the others everything is in time.`,
-  disagree: (w, k, n, list) => `No single cause: the tries disagree on the largest share (${list}); only ${k} of ${n} agree.`,
+  disagree: (w, list) => `No single cause: the tries disagree (${list}).`,
   failedTries: (w, n) => `${w.tries(n)} of the change did not finish usefully and ${n === 1 ? "is" : "are"} left out.`,
 
   // the place and the moment
   place: (s, racks) => s.kind === "aisle" ? `the aisle at racks ${racks.join(", ")} (${s.id})` : s.kind === "corridor" ? `the ${({ LC: "west", CC: "centre", RC: "east" })[s.id]} corridor` : s.kind === "packing" ? "the packing bench" : s.kind === "start" ? "the start, with no picker free" : "open floor",
-  stretch: (w, cause, place, from, to, covered, orders, seed, tick) => `Worst stretch: ${place}, ${from} to ${to} (${covered} of waiting), ${w.orders(orders)} late, try ${seed}. The replay opens at tick ${tick}.`,
-  pickerStretch: (w, from, to, orders, seed, tick) => `Longest stretch without a free picker for the late orders: ${from} to ${to}, ${w.orders(orders)} waiting, try ${seed}. The replay opens at tick ${tick}.`,
-  held: (w, n) => `${w.orders(n)} ${n === 1 ? "is" : "are"} never packed: a line was reported short though its pair was picked, so the order is held as an exception. No change of crew or trips helps; they are left out below.`,
+  stretch: (w, cause, place, from, to, covered, orders, seed, tick) => `Worst stretch: ${place}, ${from} to ${to} (${covered} of waiting), ${w.orders(orders)} late, try ${seed}, tick ${tick}.`,
+  pickerStretch: (w, from, to, orders, seed, tick) => `Longest stretch without a free picker for the late orders: ${from} to ${to}, ${w.orders(orders)} waiting, try ${seed}, tick ${tick}.`,
   aislesWorst: "Aisle waiting is a worst case: aisles here are 1.47 m and nobody can pass. Against a real pick log, meeting others cost much less than in this model (docs/data/model-check.md).",
+  tick: "The tick is where the 3D replay will open; runs of your own orders cannot be opened in the browser yet.",
 
   // table
   head: ["Where the late orders' time went", "Per late order", "Share"],
@@ -91,10 +95,10 @@ function render(decision, ctx, lang = "en") {
   else if (decision.mode === "on-time") {
     const last = Math.max(...decision.tries.map((t) => t.lastPackedSec));
     answer.push(w.onTime(w, w.when(at(last), k), dur(decision.roomSec), deadline, n));
-    if (decision.held) answer.push(w.held(w, decision.held));
+    if (decision.held) answer.push(w.held(w, decision.perTry.held, decision.heldWhy));
   } else if (decision.mode === "arrive-late") {
-    answer.push(w.arriveLate(w, decision.lost, deadline));
-    if (decision.held) answer.push(w.held(w, decision.held));
+    answer.push(w.arriveLate(w, decision.perTry.lost, deadline));
+    if (decision.held) answer.push(w.held(w, decision.perTry.held, decision.heldWhy));
   } else {
     const changeText = (c) => w.change[c.change](q);
     const tested = decision.causes.filter((c) => c.effect), found = tested.find((c) => c.effect.helps);
@@ -103,20 +107,23 @@ function render(decision, ctx, lang = "en") {
     else answer.push(w.untested(w, w.cause[decision.main], w.untestable[decision.causes.find((c) => c.cause === decision.main)?.untestable ?? "nothing"]));
     if (decision.kind === "deadline") answer.push(w.lateCount(w, decision.late, decision.tries.reduce((x, t) => x + t.orders, 0), n, deadline));
     else answer.push(w.tenth(w, dur(Math.min(...decision.tries.map((t) => t.rule.leadSec)))));
-    if (decision.lost) answer.push(w.lost(w, decision.lost));
-    if (decision.held) answer.push(w.held(w, decision.held));
+    if (decision.lost) answer.push(w.lost(w, decision.perTry.lost));
+    if (decision.held) answer.push(w.held(w, decision.perTry.held, decision.heldWhy));
     if (decision.lateTries < n) causes.push(w.fewTries(w, decision.lateTries, n));
-    if (decision.single) causes.push(w.agree(w, w.cause[decision.suspects[0].cause], decision.agree, decision.of));
-    else causes.push(w.disagree(w, decision.agree, decision.of, decision.tops.map((t) => w.cause[t].toLowerCase()).join("; ")));
-    // One sentence per cause, two at most.
-    for (const c of decision.causes) {
-      if (c.effect) {
-        const say = c.effect.helps ? w.tried : w.triedNot;
-        if (!(found && c === found)) causes.push(say(w, changeText(c), c.effect.rescued, c.effect.late, c.effect.newly) + (c.change === "spread" ? " " + w.againstControl : ""));
-        else if (c.change === "spread") causes.push(w.againstControl);
-        if (c.effect.failed) causes.push(w.failedTries(w, c.effect.failed));
-      } else if (c.untestable && c !== decision.causes[0]) causes.push(w.nextOne(w, w.cause[c.cause], w.untestable[c.untestable]));
+    if (found) causes.push(w.helpedOn(w, found.effect.helpedSeeds, found.effect.lateSeeds));
+    else if (decision.single) causes.push(w.agree(w, w.cause[decision.suspects[0].cause], decision.agree, decision.of));
+    if (!decision.single) causes.push(w.disagree(w, found ? `the change helps on ${found.effect.helpedSeeds} of ${found.effect.lateSeeds}` :
+      `largest share: ${decision.tops.map((t) => w.cause[t].toLowerCase()).join("; ")}`));
+    if (found?.change === "spread") causes.push(w.againstControl);
+    // The other causes, one sentence each; with the headline, two causes at most.
+    const others = decision.causes.filter((c) => c !== found && (c.effect || c.untestable));
+    for (const c of others) {
+      if (c.effect) causes.push(w.triedNot(w, changeText(c), c.effect.rescued, c.effect.late, c.effect.newly) + (c.change === "spread" ? " " + w.againstControl : ""));
+      else if (!(c.cause === decision.main && !tested.length)) causes.push(w.cannot(w, w.cause[c.cause], w.untestable[c.untestable]));
+      if (c.effect?.failed) causes.push(w.failedTries(w, c.effect.failed));
     }
+    if (found?.effect.failed) causes.push(w.failedTries(w, found.effect.failed));
+    if (decision.next) causes.push(w.next(w, w.cause[decision.next]));
     const s = decision.stretch;
     if (s) {
       moment = { seed: s.seed, tick: s.tick, fromSec: s.fromSec, toSec: s.toSec, place: s.place.kind === "aisle" || s.place.kind === "corridor" ? s.place.id : s.place.kind, orders: s.orders };
@@ -128,7 +135,9 @@ function render(decision, ctx, lang = "en") {
   const rows = decision.table ? groupRows(decision.table) : [];
   const total = rows.reduce((x, r) => x + r[1], 0);
   const table = { columns: w.head, note: w.tableNote(n, decision.kind), rows: rows.filter((r) => r[1] >= 30 || r[1] / total >= 0.01).map(([g, sec]) => [w.stage[g], dur(sec), total ? w.pct(sec / total) : "–"]) };
-  const assumptions = [w.crewGiven(w, q.pickers, q.packers), ...ctx.assumptions, w.trials(q.seeds.length), w.rule(w, decision.rule.helps)];
+  const aisles = table.rows.some((r) => r[0] === w.stage.aisles);
+  const assumptions = [w.crewGiven(w, q.pickers, q.packers), ...ctx.assumptions, w.trials(q.seeds.length), w.rule(w, decision.rule.helps),
+    ...(aisles && !causes.includes(w.aislesWorst) ? [w.aislesWorst] : []), ...(moment ? [w.tick] : [])];
   return { answer: answer.join(" "), causes: causes.join(" "), table, assumptions, moment, problems: decision.problems.map((p) => `try ${p.seed}: ${p.status === "stuck" ? "pickers got stuck in the aisles; this try is left out" : p.error ?? p.status}`) };
 }
 const why = require("./why");

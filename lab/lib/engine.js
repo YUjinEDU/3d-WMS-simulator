@@ -127,7 +127,9 @@ class World {
     this.placed = recordPlacements(this.sim); // tote stamp of each pick, for observed and export_log
     this.recording = new Recording(this.sim, job.strategy);
     this.log = new RunLog(this.sim, { maxWaits: 1 });
-    this.clock = new OrderClock(this.sim, orders.orderMin ?? null); // where each order's time went (orderClock.js)
+    // Where each order's time went (orderClock.js). Only for own orders released as they arrive or at once: its rule
+    // "not released yet = waiting for a free picker" does not hold when a clock or a person releases the waves.
+    this.clock = job.orders.source === "csv" && ["arrivals", "asap"].includes(job.release.mode) ? new OrderClock(this.sim, orders.orderMin ?? null) : null;
     this.watch = createMovementWatch({ gridlockSec: 600 });
     this.background = false;
     this.edges = new Map(); // waiter, blocker, cause -> seconds
@@ -143,7 +145,7 @@ class World {
     if (type === "background" || type === "foreground") this.background = type === "background";
     const come = type === "release" || type === "arrive" ? this.toCome.splice(0, 1) : type === "disrupt" && value.kind === "burst" ? this.toCome.splice(0, value.amount) : []; // a burst: they come early
     this.sim.waves.push(...come);
-    this.clock.arrive(come, this.sim.tickCount);
+    this.clock?.arrive(come, this.sim.tickCount);
     if (type === "arrive") return undefined;
     return this.recording.issue(this.sim, type, value);
   }
@@ -174,7 +176,7 @@ class World {
     s.step(DT);
     if (this.background) s.config.autoRelease = auto;
     this.log.observe(s);
-    this.clock.observe(s, this.log);
+    this.clock?.observe(s, this.log);
     this.watch.tick(s, DT);
     this.staff.pickers += s.pickerCount * DT;
     this.staff.packers += s.packStationCount * DT;
@@ -255,7 +257,7 @@ class World {
       // Same reading as study 1: gridlock not recovered, or a picker still stuck at the end. Such a run stays in the results.
       status: gridlock || stalled.length ? "stuck" : "ok", stuck: { gridlock, pickers: stalled }, ledgerClosure: closure, finished: this.finished(),
       metrics: this.metrics(from), evidence: this.evidence(), backlog: this.backlog, intervals: intervals(this.picks()), toteIntervals: intervals(this.picks("tote")),
-      orderClock: this.clock.result(sim.tickCount, DT),
+      orderClock: this.clock ? this.clock.result(sim.tickCount, DT) : null,
       policy: this.policyStats, endTick: sim.tickCount, checkpoint: result, state,
       disruptions: (sim.disruptions?.list || []).map((e) => ({ kind: e.kind, target: e.target ?? null, state: e.state, affected: e.affected })),
       commands: this.recording.commands.slice(),
