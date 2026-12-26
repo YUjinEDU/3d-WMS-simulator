@@ -4,7 +4,7 @@
 #   default  the fast gate (npm test): each costly test in its reduced form, the form the mutation runner kills
 #            every mutant with
 #   --full   the slow pre-merge gate: the full forms instead (unit conservation matrix and stress group, observation
-#            leak, liveness sweep of 560 runs, collision gate 4 h, fork oracle) and the mutation runner
+#            leak, liveness sweep of 599 runs, collision gate 4 h, fork oracle) and the mutation runner
 #   --e2e    browser checks after the headless ones
 set -u
 cd "$(dirname "$0")/.."
@@ -99,7 +99,7 @@ collect
 step "dispatch policy hook: shipped identity, frozen plans, scored-zero equals F0, policy input" node scripts/test_dispatch_policy.js
 if [ "$FULL" = 1 ]; then GATE_H=4; LIVE="--full"; else GATE_H=0.5; LIVE="--quick"; fi
 step "collision gate ($GATE_H h): no trolley/body-rack overlap, sim pose and rendered frames (findings printed)" sh -c "node scripts/audit_trolley_collisions.js --gate --hours $GATE_H --jobs $((JOBS > 1 ? JOBS - 1 : 1)) > '$OUT/collision_gate.log' 2>&1; rc=\$?; cat '$OUT/collision_gate.log'; exit \$rc"
-# Quick: seeds 1-4 of the four 4 h configurations and five runs of their own (21, the mutation runner's form). Full: 560 runs.
+# Quick: seeds 1-4 of the four 4 h configurations and five runs of their own (21, the mutation runner's form). Full: 599 runs.
 step "movement liveness sweep ($LIVE) (findings in $OUT/liveness.log)" sh -c "node scripts/test_liveness.js $LIVE --jobs=$JOBS > '$OUT/liveness.log' 2>&1; rc=\$?; head -8 '$OUT/liveness.log'; grep -A3 '^FAIL' '$OUT/liveness.log'; tail -1 '$OUT/liveness.log'; exit \$rc"
 # The settings the browser offers (field mode, two-stop lift) under the same watch. Seeds 3 and 5 of 8 pickers stood still
 # for good before 2026-12-25; the default sweep above never turns these settings on.

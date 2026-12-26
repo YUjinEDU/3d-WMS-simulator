@@ -22,7 +22,7 @@ npm run test:lab              # local warehouse research lab CLI/Python/MCP suit
 npm run test:full             # slow pre-merge gate: golden, verify --full --e2e (full forms, mutation runner; ~20 min)
 npm run test:golden           # KPI JSON + canonical state digest byte-identical to scripts/golden/ (11 runs, ~12 s wall)
 npm run test:e2e              # fast gate + browser checks (Chrome via CHROME_PATH), server on port 3041
-npm run test:liveness         # full movement liveness sweep, 560 runs, 10 jobs (~6 min)
+npm run test:liveness         # full movement liveness sweep, 599 runs, 10 jobs (~9 min)
 npm run test:mutation         # mutation runner, every mutant must be killed (~5 min)
 npm run test:docs             # every relative link / docs/ path in the docs resolves
 node scripts/sim_headless.js --hours 4 --pickers 6 --strategy RANDOM --seed 9173 --json   # one headless run

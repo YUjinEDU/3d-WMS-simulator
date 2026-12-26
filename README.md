@@ -343,7 +343,7 @@ Full module map: [`docs/architecture.md`](docs/architecture.md).
 | `npm run test:gates` | Dispatch policy, trolley collision gate, quick liveness sweep, field-mode settings (no bash; runs in CI) | ~50 s |
 | `npm test` | All 11 golden runs (KPIs + state digest byte-identical), build, and headless verification gate | ~3 min |
 | `npm run test:e2e` | Fast gate + Chrome CDP browser checks (`monitor`, `operations`, `roles`, `autonomous`, `scanning`, `shipment`, `handling`) | ~6 min |
-| `npm run test:full` | Slow pre-merge gate: 560-run liveness sweep, 4 h collision gate, mutation suite, browser e2e | ~20 min |
+| `npm run test:full` | Slow pre-merge gate: 599-run liveness sweep, 4 h collision gate, mutation suite, browser e2e | ~20 min |
 | `npm run test:docs` | Verifies every relative link and `docs/` image path resolves | < 1 s |
 
 `VERIFY_JOBS=N` sets parallelism (default: physical cores, at most 10). Full test breakdown: [`docs/testing.md`](docs/testing.md).

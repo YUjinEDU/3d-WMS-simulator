@@ -6,7 +6,7 @@ const assert = require("node:assert/strict");
 const {create} = require("./session");
 const {FIXED_DT} = require("../src/core/sim");
 const {start} = require("./lib/scene");
-const {createMovementWatch} = require("./lib/movementWatch");
+const {createMovementWatch,occupancyWait} = require("./lib/movementWatch");
 const {bodyOf} = require("../src/core/sim/movement/cart");
 
 const sim = create(start("original"));
@@ -47,4 +47,20 @@ for (const [code,go] of Object.entries(wrong)) {
   const seen = [...["C","K","J","X","D","S"].filter(c=>watch.found[c].ticks),...(watch.personHitTicks ? ["P"] : []),...(watch.gapViolationTicks ? ["V"] : []),...(watch.lockViolationTicks ? ["L"] : [])];
   assert.deepEqual(seen,code === "nothing" ? [] : [code[0]],code+" was put in, seen: "+seen.join());
   console.log("ok",code);
+}
+
+// Waiting in an aisle for somebody at work there is no stall, however many stand in between; waiting for one who does
+// nothing, for one in another aisle or in a ring is. blocks: who waits for whom, inAisle: who is in it, at: last pick (now 1000).
+for (const [name,blocks,inAisle,at,occupant] of [
+  ["right behind",{A:"W"},"AW",{W:990},"W"],
+  ["third in line",{A:"B",B:"W"},"ABW",{W:990},"W"],
+  ["behind one who does nothing",{A:"B",B:"W"},"ABW",{W:800},null],
+  ["held by one outside",{A:"B",B:"W"},"AB",{W:990},null],
+  ["in a ring",{A:"B",B:"C",C:"B"},"ABC",{},null],
+  ["in a ring with itself, while it picked just now",{A:"B",B:"A"},"AB",{A:990},null]
+]) {
+  const traffic = {waitState:new Map(Object.entries(blocks).map(([id,blockedBy])=>[id,{blockedBy}])),aisles:new Map([["X",{pickers:new Set(inAisle)}]]),agentQueuedAisle:new Map()};
+  const wait = occupancyWait({traffic,forklifts:[]},{id:"A",stopCursor:0},1000,new Map(Object.entries(at)));
+  assert.equal(wait && wait.occupant,occupant,name);
+  console.log("ok waiting",name);
 }

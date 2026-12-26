@@ -87,7 +87,8 @@ const TRANSFER_SLACK = 2;
 // Is agent a, now, in a long-occupancy wait? Its recorded blocker (waitState.blockedBy) must be a picker
 // working in the aisle a is queued for, or (pickers) a member of that aisle's queue ahead of a, or the
 // aisle's waiting forklift, while some occupant is working; or, for a picker inside an aisle, a working
-// occupant of that aisle ahead of it. Returns { aisle, occupant } or null.
+// occupant of that aisle ahead of it, directly or behind others who wait for it there (nobody passes in an aisle).
+// Returns { aisle, occupant } or null.
 function occupancyWait(sim, a, t, lastPickAt) {
   const T = sim.traffic;
   const ws = T.waitState.get(a.id);
@@ -101,7 +102,13 @@ function occupancyWait(sim, a, t, lastPickAt) {
   if ("stopCursor" in a) {
     // Inside an aisle, held behind a working occupant of it (a traverse platoon in arrival order).
     for (const [id, ai] of T.aisles) {
-      if (ai.pickers.has(a.id)) return ai.pickers.has(blocker) && working(blocker) ? { aisle: id, occupant: blocker } : null;
+      if (!ai.pickers.has(a.id)) continue;
+      // Down the line of those who stand in it, each held by the next, to somebody at work; nobody twice (a ring is a stall).
+      for (let by = blocker, seen = new Set([a.id]); ai.pickers.has(by) && !seen.has(by); by = (T.waitState.get(by) || {}).blockedBy) {
+        if (working(by)) return { aisle: id, occupant: by };
+        seen.add(by);
+      }
+      return null;
     }
     aid = T.agentQueuedAisle.get(a.id) || null;
     const q = aid ? T.aisles.get(aid).pickerQueue : [];
@@ -407,4 +414,4 @@ function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLoc
   return w;
 }
 
-module.exports = { createMovementWatch, OCCUPANCY_PICK_SEC, TRANSFER_SLACK, MOTION_PHASES, progressKey, forkliftBox, overlapDepth, forkliftAisles };
+module.exports = { createMovementWatch, occupancyWait, OCCUPANCY_PICK_SEC, TRANSFER_SLACK, MOTION_PHASES, progressKey, forkliftBox, overlapDepth, forkliftAisles };

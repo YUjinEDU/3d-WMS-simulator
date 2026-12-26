@@ -39,7 +39,7 @@ may occur, in at most 1 % of the runs of a sweep: none in a sweep of fewer than 
 **What the sweep looks at** (2026-12-26). `movementWatch.js` also fails a run for two pickers or trolleys in each other (C), in
 a rack, table or wall (K), jumps (J), people outside the building (X), a truck touching somebody (P), stepping to and fro
 (D) and work begun away from its place (S). `test_movement_watch.js` puts each of these in by hand and expects it to be
-seen. The six runs that failed on 2026-12-25 pass (559 of the 560 runs of the full sweep without any fault; RANDOM 8P seed 3 with 2 stations waits up to 18 s with no reason written down and goes on).
+seen. The six runs that failed on 2026-12-25 pass (full sweep of 2026-12-27, now with the learned arm M3: 598 of 599 runs without any fault; RANDOM 8P seed 3 with 2 stations waits up to 18 s with no reason written down and goes on).
 
 **A second key hides the first.** The runner's `suites` had `test_walking` twice; the nine mutants under the first key
 never ran, and nothing said so. They are one list now.
