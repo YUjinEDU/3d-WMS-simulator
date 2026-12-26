@@ -65,6 +65,16 @@ that is the reason to use it. The 3D view is there to make an answer believable,
   block was made shorter, because a packing bench counted as part of the east corridor. A changed layout now reads each
   corridor as ending where its racks end (`src/core/sim/floorPlan.js`); the CAD plan keeps the old reading for the
   golden runs.
+- Stock: the people answer assumes that every ordered product is on its shelf in the ordered quantity, and says so
+  (`stockRule: enough`, no reach truck). Real stock figures cannot be given yet. More than 2 % empty shelves: no answer.
+- `.xlsx` files are not read yet; the tool says to save them as CSV. Excel's own CSV forms (cp949, UTF-16) are read.
+- **Meeting others costs too much** ([model check](data/model-check.md)). Against 2 million real picks of another
+  warehouse, one person's pace agrees, but a colleague in the same aisle costs 7 s a pick here against 2 s there, and
+  entering an aisle where somebody works costs about 50 s here and nothing there. The aisles here are 1.47 m and nobody can
+  pass; how wide theirs were is unknown. So a crowding loss is a worst case for narrow aisles until the user can give the
+  aisle width, and the people answer has to say so.
+- No public file has worker, time, location and layout together for a crew of 4 to 8, so crowding in a *small* warehouse
+  stays unchecked ([public datasets](data/public-datasets.md)).
 - A day with 20 pickers costs about two minutes of processor time per run, so large crews need fewer or smarter runs.
 
 ## Decisions
@@ -77,8 +87,16 @@ that is the reason to use it. The 3D view is there to make an answer believable,
 - The take-away line, the packers with carts and the truck yard stay with the original layout; the user's own layout uses
   the simple packing flow.
 - Reserve levels are refused in aisles a truck cannot enter.
+- **Order of the layout steps, after an outside review** ([review](design/layout-study-review.md)): steps 0 and 1 stay
+  small. Then one real pilot instead of the whole of step 2: one block, two cross aisles, packing in the middle, a small
+  crew and no reach truck. Generated staging and crews above 8 come after the pilot.
+- **No reach truck is a normal warehouse.** Today the lab asks for at least one and the engine makes one silently. In the
+  pilot there is none: no reserve storage, no invented receiving, and missing stock is shown as short.
+- **What the user did not give is said, not invented.** Without stock figures the answer assumes enough stock and says so.
+  Until quantity is modelled, a row of 12 pieces counts as 12 single picks and the answer says that too.
+- A layout test checks numbers worked out by hand (rack extents, aisle lengths), not only what the generator made itself.
 - The original layout keeps byte-identical golden runs through all steps.
-- **Licence:** MIT once no upstream code is left (decided by the owner). Data stays CC BY 4.0.
+- **Licence:** MIT (decided by the owner). No upstream file is left, but 46 of the 620 style rules in `page.css` still equal upstream ones and upstream has no licence; they are rewritten before a release ([inventory](design/upstream-inventory.md)). Data stays CC BY 4.0.
 - **Model check:** against a real pick log of 2 million picks (warehouse-science.com, data set 3), never used to fit the model.
 
 ## Not in version 1
@@ -90,12 +108,12 @@ finer human animation.
 
 | Stream | Result | State |
 |---|---|---|
-| Orders | Shop exports are read unedited; problems are explained | first fix done 2026-12-27; shop headers still to be checked against real exports; quantity per line open |
-| Data | Public order data for the example, for checking the model and for stress | started |
-| Layout | Any rectangular warehouse, more than 8 pickers | the critical path; study done, step 0 started |
-| Model check | Public comparison with a real pick log | started |
-| Answers | The three answers as functions, a command and a report | started |
-| Site | Runs without a server, no inherited demo code or keys | started |
+| Orders | Shop exports are read unedited; problems are explained | headers of eight shops from their documentation, one real Shopify export read; returns, US dates, xlsx and quantity per line open |
+| Data | Public order data for the example, for checking the model and for stress | 218 records in one table; a second list of 51 still to be merged; example: UCI Online Retail II (CC BY 4.0) |
+| Layout | Any rectangular warehouse, more than 8 pickers | the critical path; steps 0 and 1 under way, then the single-block pilot |
+| Model check | Public comparison with a real pick log | done once, published with its disagreements |
+| Answers | The three answers as functions, a command and a report | People works on the original layout (`node lab/cli.js people <file>`); with enough stock and no reach truck; Moves and Why open |
+| Site | Runs without a server, no inherited demo code or keys | done: `dist/` alone is the page; MIT licence and NOTICE added; publishing it needs the owner |
 | Language | English first, Korean second | after Site |
 | Screen | Drop a file, fill the form, read three answers, watch why | after Layout and Answers |
 | Package | One command, small package, release, licence, newer dependencies | after Site |

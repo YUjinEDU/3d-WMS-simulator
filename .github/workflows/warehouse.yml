@@ -35,17 +35,17 @@ jobs:
       - run: npm run build
       - name: Observe the warehouse in Chrome
         run: |
-          node mock-server.js &
+          node serve.js &
           server=$!
           trap 'kill "$server"' EXIT
           for attempt in {1..30}; do
             if curl -fs --max-time 2 http://localhost:3001/ >/dev/null; then break; fi
             if ! kill -0 "$server" 2>/dev/null; then
-              echo "::error::Mock server exited before it was ready"
+              echo "::error::Server exited before it was ready"
               exit 1
             fi
             if [ "$attempt" = 30 ]; then
-              echo "::error::Mock server did not become ready on port 3001"
+              echo "::error::Server did not become ready on port 3001"
               exit 1
             fi
             sleep 1

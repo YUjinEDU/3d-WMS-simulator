@@ -46,6 +46,7 @@ Every document in `docs/` is indexed below by role and topic. Paths are relative
 | [`sim/shipment-trace-ko.md`](sim/shipment-trace-ko.md) | 개별 상품 1켤레 추적(`피킹 → PDA → 토트 → 선반 → 포장 상자 → 출고장 → 트럭`)과 전산 대조 |
 | [`sim/trolley-collision-audit.md`](sim/trolley-collision-audit.md) | 카트·작업자·랙 겹침 유형 분류 및 충돌 검증 게이트 |
 | [`sim/calibration.md`](sim/calibration.md) | 보행 속도·피킹·포장·승강 시간 파라미터 및 문헌 근거 |
+| [`data/model-check.md`](data/model-check.md) | The model against a real pick log (warehouse-science.com Data set 3): one person's pace agrees with 8 pickers; in that warehouse crowding cost two to three times less than in the model and entering an occupied aisle cost nothing (aisle width unknown) · 실제 피킹 로그와의 대조 결과 |
 | [`sim/congestion-baseline.md`](sim/congestion-baseline.md) | 피커 수·배치 전략별 혼잡 손실 기준 측정치 (Step 2.5 이전 기준선) |
 | [`sim/wms-process-reference.md`](sim/wms-process-reference.md), [`sim/dc-process-research.md`](sim/dc-process-research.md) | 물류센터 표준 업무 참조 및 Sentry WMS와의 차이 |
 | [`sim/dataset-findings.md`](sim/dataset-findings.md) | 공개 신발 물류 데이터셋 분석 및 데이터 내 불일치 사항 |
@@ -60,8 +61,12 @@ Every document in `docs/` is indexed below by role and topic. Paths are relative
 |---|---|
 | [`architecture.md`](architecture.md) | 전체 모듈 지도, 엔진(`src/core/sim`)과 렌더러(`src/core/footwear`) 경계 |
 | [`testing.md`](testing.md) | 빠른 게이트·느린 게이트·브라우저 E2E·변이 테스트 구성 및 소요 시간 |
+| [`design/upstream-inventory.md`](design/upstream-inventory.md) | 업스트림(원본 프로젝트)에서 물려받은 파일과 줄, 제거·교체 단계, `scripts/upstream_remains.js`로 확인하는 방법 |
+| [`design/static-site.md`](design/static-site.md) | 서버 없이 열리는 페이지: 파일 구성, 테스트, 첫 로드 크기(원본·gzip), 하지 않은 개선과 얻을 이득, 브라우저에서만 확인할 것 |
 | [`roadmap.md`](roadmap.md) | 전체 마일스톤(Steps 1–8), 현재 수준, 남은 기반 과제 및 미결 결정사항 |
 | [`design/layout-study.md`](design/layout-study.md) | Layout study (read-only): every built-in layout assumption, the root cause of the 2–4 east bay fault, more than 8 pickers, wide and narrow aisles, options and a recommended order of work, the warehouse form |
+| [`design/layout-study-review.md`](design/layout-study-review.md) | Outside review of the layout study (Codex): what holds, what was missed, a smaller first pilot, tests that need their own oracle |
+| [`data/public-datasets.md`](data/public-datasets.md) | 공개 주문·피킹 데이터 조사(페이지 예제 · 모델 검증 · 스트레스), 독립 검증 가능 여부, 쇼핑몰 주문 파일 형식 확인. 표는 [`data/public-datasets.csv`](data/public-datasets.csv) |
 | [`development-ko.md`](development-ko.md) | Phase 0~9 개발 완료 기록, 검증 근거 및 남은 한계 |
 | [`plan-ko.md`](plan-ko.md) | Phase 10~32(자율 이동 · 로컬 연구 도구 · PDA · 양팔 IK) 설계 및 인수 기준 |
 

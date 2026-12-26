@@ -45,6 +45,9 @@ const live = {
   moveRule: x => one("moveRule", x, ["original","autonomous","autonomous-styles"]),
   /** Fixed for the run like packFlow. Absent = original. @param {unknown} x */
   scanRule: x => one("scanRule", x, ["original","physical"]),
+  /** Fixed for the run like packFlow. Absent = original. "enough": every ordered pair is on its shelf, nothing is
+   * replenished or received, and no reach truck is needed (inventory.js stockForOrders). @param {unknown} x */
+  stockRule: x => one("stockRule", x, ["original","enough"]),
   /** @param {unknown} x */
   liftRule: x => one("liftRule", x, ["original","two-stop"]),
   autoRelease: flag, enabled: flag,
@@ -79,7 +82,7 @@ function normalize(s) {
     strategy: one("strategy", s.strategy, ["RANDOM","CLASS-BASED","DEDICATED","HYBRID"]),
     pickers: range("pickers", s.pickers, 1, 8),
     packers: range("packers", s.packers, 1, 8),
-    forklifts: range("forklifts", s.forklifts, 1, 2),
+    forklifts: range("forklifts", s.forklifts, s.settings?.stockRule === "enough" ? 0 : 1, 2),
     seed: seed(s.seed), stockSeed: seed(s.stockSeed),
     rngMode: one("rngMode", s.rngMode, ["isolated","legacy"]),
     dispatchPolicy: one("dispatchPolicy", s.dispatchPolicy, ["shipped","frozen-shortest"]),

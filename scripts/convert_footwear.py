@@ -1,6 +1,6 @@
 """
 Convert the "Order Picking Dataset from a Warehouse of a Footwear Manufacturing Company"
-(Mendeley Data, DOI 10.17632/pf2w725pw3.1) into one compact JSON used by mock-server.js.
+(Mendeley Data, DOI 10.17632/pf2w725pw3.1) into one compact JSON that webpack copies to dist/ (src/core/footwearLayout.js reads it).
 
 Usage:
     python scripts/convert_footwear.py "<dataset folder>" [data/footwear.json]

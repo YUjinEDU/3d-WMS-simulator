@@ -9,7 +9,7 @@
 [![Node](https://img.shields.io/badge/node-%E2%89%A517-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![three.js](https://img.shields.io/badge/three.js-r124-000000?logo=three.js&logoColor=white)](https://threejs.org/)
 [![Research Lab](https://img.shields.io/badge/lab-CLI%20%C2%B7%20Python%20%C2%B7%20MCP-0f766e)](lab/README.md)
-[![Code licence](https://img.shields.io/badge/code-ISC-blue)](#license)
+[![Code licence](https://img.shields.io/badge/code-MIT-blue)](#license)
 [![Data licence](https://img.shields.io/badge/data-CC%20BY%204.0-lightgrey)](#dataset-the-data-behind-the-simulation)
 [![Tests](https://img.shields.io/badge/tests-npm%20test-brightgreen)](docs/testing.md)
 
@@ -392,13 +392,13 @@ The original dataset files are not redistributed here. Download them from the DO
 > Furlan de Assis, R., de Paula Ferreira, W., &amp; Ouhimmou, M. (2025). Order picking dataset from a warehouse of a footwear manufacturing company. *Data in Brief*, 61, 111837. https://doi.org/10.1016/j.dib.2025.111837 — article licence **CC BY-NC 4.0** (per Crossref), unlike the dataset (CC BY 4.0). Only facts (process description, dimensions) are cited; no article text or figures are reproduced.
 
 ### Original code base
-Started as a fork of **[confxsd/3d-warehouse-simulator](https://github.com/confxsd/3d-warehouse-simulator)** ("Visualisation for slotting in logistics warehouses", Serhat Vural). Upstream history is preserved (last upstream commit tagged `upstream-confxsd`; `package.json` declares `"license": "ISC"`).
+The idea of a 3D browser view of a warehouse comes from **[confxsd/3d-warehouse-simulator](https://github.com/confxsd/3d-warehouse-simulator)** ("Visualisation for slotting in logistics warehouses", Serhat Vural), which this repository started from as a fork. Thanks to its author. None of its code is left in the working tree (replaced by our own in December 2026; `node scripts/upstream_remains.js` shows the comparison, [`docs/design/upstream-inventory.md`](docs/design/upstream-inventory.md) explains what is left). The git history still holds the upstream files; the last upstream commit is tagged `upstream-confxsd`.
 
 ### Referenced software
-- [three.js](https://threejs.org/) r124 (MIT), [Express](https://expressjs.com/) (MIT), webpack (MIT).
+- [three.js](https://threejs.org/) r124 (MIT), webpack (MIT), [Pretendard](https://github.com/orioncactus/pretendard) (SIL OFL 1.1).
 - [Sentry WMS](https://github.com/hightower-systems/sentry-wms) (Apache-2.0, © hightower-systems) — workflow reference; optional REST backend deferred.
 
 ### License
-- New code in this repository: **ISC**, following the original project's declaration.
-- Derived data in `data/`: **CC BY 4.0**, with attribution above.
-- Third-party components keep their own licences.
+- Code in this repository: **MIT**, see [`LICENSE`](LICENSE).
+- Derived data in `data/`: **CC BY 4.0**, with the attribution above.
+- Third-party components we ship keep their own licences: three.js (MIT), Pretendard (SIL OFL 1.1). They are listed in [`NOTICE.md`](NOTICE.md).

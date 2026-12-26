@@ -1,0 +1,193 @@
+#!/usr/bin/env node
+"use strict";
+// dist/ is a complete site for any static host, at the root of a host and under a sub-path such as /some-repo/.
+//
+// Serves dist/ with a plain static file server (no API, no fallback page, case-sensitive names, 404 for everything
+// outside the sub-path, so a root-absolute address fails like it does on GitHub Pages) and asks for every file the
+// page can ask for, found from the references themselves: the tags of index.html, the url() of the stylesheets, the
+// worker and chunk names in the bundles, and the data files named in src/core/footwearLayout.js. Then it opens the four
+// footwear depots through the loader of the browser against that server. No browser. Run after `npm run build`.
+//   node scripts/test_static_site.js            check
+//   node scripts/test_static_site.js --sizes    also print what a visitor downloads (raw, gzip)
+const assert = require("assert");
+const crypto = require("crypto");
+const fs = require("fs");
+const http = require("http");
+const path = require("path");
+const zlib = require("zlib");
+const L = require("../src/core/footwearLayout");
+const { startStaticServer } = require("./lib/staticServer");
+
+const root = path.join(__dirname, "..");
+const dist = path.join(root, "dist");
+const showSizes = process.argv.includes("--sizes");
+const recorded = JSON.parse(fs.readFileSync(path.join(__dirname, "golden", "footwear_layout_api.json"), "utf8")).depots;
+if (!fs.existsSync(path.join(dist, "index.html"))) { console.error("dist/ is not built: run `npm run build` first."); process.exit(2); }
+
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".jpg": "image/jpeg", ".woff2": "font/woff2", ".txt": "text/plain" };
+
+// A host that serves files and nothing else.
+function serve(prefix, requests) {
+  const exact = (rel) => { // every segment must match a name in its directory with the same letters (Pages is case-sensitive)
+    let dir = dist;
+    for (const seg of rel.split("/")) {
+      if (!seg || seg === "." || seg === ".." || !fs.existsSync(dir) || !fs.readdirSync(dir).includes(seg)) return null;
+      dir = path.join(dir, seg);
+    }
+    return fs.statSync(dir).isFile() ? dir : null;
+  };
+  return new Promise((resolve) => {
+    const server = http.createServer((req, res) => {
+      const url = new URL(req.url, "http://x");
+      requests.push(url.pathname);
+      let rel = url.pathname.startsWith(prefix) ? decodeURIComponent(url.pathname.slice(prefix.length)) : null;
+      if (rel !== null && (rel === "" || rel.endsWith("/"))) rel += "index.html";
+      const file = rel === null ? null : exact(rel);
+      if (!file) { res.writeHead(404, { "content-type": "text/plain" }); res.end("not found"); return; }
+      res.writeHead(200, { "content-type": TYPES[path.extname(file)] || "application/octet-stream" });
+      fs.createReadStream(file).pipe(res);
+    });
+    server.listen(0, "127.0.0.1", () => resolve({ server, origin: `http://127.0.0.1:${server.address().port}` }));
+  });
+}
+
+const problems = [];
+const fail = (msg) => problems.push(msg);
+
+async function checkSite(prefix) {
+  const requests = [];
+  const { server, origin } = await serve(prefix, requests);
+  const base = origin + prefix;
+  const seen = new Map(); // url -> Buffer
+  const get = async (url, from) => {
+    if (seen.has(url)) return seen.get(url);
+    const res = await fetch(url);
+    if (!res.ok) { fail(`${prefix}: ${url.slice(origin.length)} -> ${res.status} (asked for by ${from})`); seen.set(url, null); return null; }
+    const buf = Buffer.from(await res.arrayBuffer());
+    seen.set(url, buf);
+    return buf;
+  };
+  // a reference must stay relative to the page: no root-absolute address, no other host
+  const resolve = (ref, from, fromUrl) => {
+    if (/^(data:|#|mailto:|javascript:)/.test(ref)) return null;
+    if (/^([a-z]+:)?\/\//i.test(ref)) { fail(`${from}: external address ${ref}`); return null; }
+    if (ref.startsWith("/")) { fail(`${from}: root-absolute address ${ref}`); return null; }
+    return new URL(ref, fromUrl).href;
+  };
+  try {
+    // 1. the page
+    const indexUrl = base;
+    const html = (await get(indexUrl, "the address of the site"))?.toString("utf8") ?? "";
+    assert.ok(html.length, `${prefix}: no page`);
+    const tags = [...html.matchAll(/<(?:link|script|img|source|video|audio|iframe)\b[^>]*?\b(?:href|src)\s*=\s*"([^"]+)"/gi)].map((m) => m[1]);
+    assert.ok(tags.length >= 4, "found too few references in index.html");
+    const pending = [];
+    for (const ref of tags) { const u = resolve(ref, "index.html", indexUrl); if (u) pending.push([u, "index.html"]); }
+    // 2. what the page references, followed to the end
+    for (let i = 0; i < pending.length; i++) {
+      const [url, from] = pending[i];
+      const buf = await get(url, from);
+      if (!buf) continue;
+      const name = url.slice(base.length);
+      if (url.endsWith(".css")) {
+        const css = buf.toString("utf8");
+        const refs = [...css.matchAll(/url\(\s*(["']?)([^)"']+)\1\s*\)/g)].map((m) => m[2]).concat([...css.matchAll(/@import\s+(["'])([^"']+)\1/g)].map((m) => m[2]));
+        for (const ref of refs) { const u = resolve(ref, name, url); if (u) pending.push([u, name]); }
+      }
+      if (url.endsWith(".js")) {
+        const js = buf.toString("utf8");
+        // chunks: webpack asks o.e(<id>) and names the file with o.u
+        const nameOf = /\.u=\(?(\w+)\)?=>([^,;}]+)/.exec(js);
+        const ids = [...js.matchAll(/\.e\((\d+)\)/g)].map((m) => m[1]);
+        if (ids.length && !nameOf) fail(`${name}: loads chunks but its chunk name function was not found`);
+        for (const id of new Set(ids)) pending.push([new URL(new Function(nameOf[1], "return " + nameOf[2])(id), url).href, `${name} (chunk ${id})`]);
+        if (/\.p="\/[^"]*"/.test(js) || /publicPath\s*[:=]\s*["']\//.test(js)) fail(`${name}: a fixed root-absolute public path`);
+        // literal addresses: fetch("x.json"), new Worker("x.js")
+        for (const m of js.matchAll(/(?:fetch|new Worker|importScripts)\(\s*"([^"]+)"/g)) { const u = resolve(m[1], name, indexUrl); if (u) pending.push([u, `${name} (${m[0].slice(0, 30)}...)`]); }
+        // anything else that is spelled like a file of the site and is not there (a font, a texture, a model)
+        for (const m of js.matchAll(/["']([\w-]+(?:\/[\w.-]+)*\.(?:json|js|css|jpg|jpeg|png|webp|svg|gif|woff2?|ttf|obj|mtl|glb|gltf|mp3|wav|ogg|ico))["']/g)) {
+          const file = m[1];
+          if (/^(three|\.\/|\.\.)/.test(file) || file.includes("node_modules") || ALLOWED_NAMES.has(file)) continue;
+          if (!fs.existsSync(path.join(dist, file))) fail(`${name}: spells a file "${file}" that dist/ does not have (add it, or if it is not a request add it to ALLOWED_NAMES with the reason)`);
+        }
+      }
+    }
+    // 3a. the licence texts that must travel with the files
+    for (const f of ["LICENSE.txt", "NOTICE.md", "licenses/three.txt", "type/LICENSE.txt"]) await get(base + f, "the licences");
+    // 3. the data the code names (constants of the one module the page and the worker read)
+    const data = [L.FILES.base, L.FILES.cad, L.FILES.waves, ...L.STRATEGIES.map(L.FILES.strategy), ...L.FILES.worker.map((n) => n + ".json")];
+    for (const f of data) await get(base + f, "src/core/footwearLayout.js");
+    // 4. the four depots, opened the way the browser opens them, from this server
+    for (const id of L.depotIds()) {
+      const layout = await L.loadFootwearLayout(id, async (name) => JSON.parse((await get(base + name, "loader")).toString("utf8")));
+      // what the engine receives is what JSON text would have given it (no "-0", no undefined), as it was through /api
+      try { assert.deepStrictEqual(layout, JSON.parse(JSON.stringify(layout))); } catch (e) { fail(`${prefix}: ${id} from dist/ holds something JSON text would change`); }
+      const body = Buffer.from(JSON.stringify(layout), "utf8");
+      if (crypto.createHash("sha256").update(body).digest("hex") !== recorded[id].sha256) fail(`${prefix}: ${id} from dist/ differs from the recorded /api answer`);
+    }
+    const waves = JSON.parse(seen.get(base + L.FILES.waves).toString("utf8"));
+    for (const key of ["waves", "skus", "demand", "pickLines"]) if (!(key in waves)) fail(`waves.json has no "${key}"`);
+    for (const p of requests) {
+      if (!p.startsWith(prefix)) fail(`${prefix}: request outside the sub-path ${p}`);
+      if (/\/api(\/|$)/i.test(p)) fail(`${prefix}: request to an API ${p}`);
+    }
+    const sizes = [...seen.entries()].filter(([, b]) => b).map(([u, b]) => [u.slice(base.length) || "(page)", b]);
+    return { sizes, files: seen.size };
+  } finally { server.close(); }
+}
+
+// Names the scan of the bundles may meet that are not requests of the page. Each with its reason.
+const ALLOWED_NAMES = new Set([]);
+
+// `npm start` (serve.js) serves the files of dist/ and nothing else: no API, nothing outside dist/.
+async function localServer() {
+  const { origin, stop } = await startStaticServer();
+  try {
+    for (const f of ["index.html", "footwear-base.json", "type/pretendard.css"]) {
+      const res = await fetch(`${origin}/${f}`);
+      if (!res.ok || !Buffer.from(await res.arrayBuffer()).equals(fs.readFileSync(path.join(dist, f)))) fail(`serve.js does not serve ${f} as it is in dist/`);
+    }
+    if (!(await (await fetch(origin + "/")).text()).includes("<title>")) fail("serve.js: / is not the page");
+    for (const bad of ["/api/GetDepots", "/package.json", "/%2e%2e/package.json", "/..%2fpackage.json", "/nope.json"]) {
+      const res = await fetch(origin + bad);
+      if (res.status !== 404) fail(`serve.js answers ${bad} with ${res.status}, not 404`);
+    }
+  } finally { stop(); }
+}
+
+function workflowChecks() {
+  const dir = path.join(root, ".github", "workflows");
+  const pages = path.join(dir, "pages.yml");
+  if (!fs.existsSync(pages)) { fail(".github/workflows/pages.yml is missing"); return; }
+  const text = fs.readFileSync(pages, "utf8").replace(/\r\n/g, "\n"); // a Windows checkout has CRLF
+  const on = /^on:\s*\n((?:[ \t]+.*\n|\s*\n)+)/m.exec(text);
+  if (!on) { fail("pages.yml: no `on:` block"); return; }
+  const triggers = [...on[1].matchAll(/^ {2}([\w-]+):/gm)].map((m) => m[1]);
+  if (triggers.join() !== "workflow_dispatch") fail(`pages.yml starts from ${triggers.join(", ") || "nothing"}; it must start by hand only (workflow_dispatch)`);
+  for (const f of fs.readdirSync(dir)) {
+    if (f !== "pages.yml" && /deploy-pages|upload-pages-artifact|configure-pages/.test(fs.readFileSync(path.join(dir, f), "utf8"))) fail(`${f} publishes to Pages; only pages.yml may, and only by hand`);
+  }
+  if (!/actions\/deploy-pages/.test(text) || !/actions\/upload-pages-artifact/.test(text) || !/npm run build/.test(text)) fail("pages.yml must build, upload and deploy");
+}
+
+(async () => {
+  let last;
+  for (const prefix of ["/", "/some-repo/", "/a-user/Some_Repo.v2/"]) {
+    const before = problems.length;
+    try { last = await checkSite(prefix); console.log(`${problems.length === before ? "PASS" : "FAIL"} ${prefix}: ${last.files} files asked for, ${problems.length - before} problem(s)`); }
+    catch (e) { fail(`${prefix}: ${e.message}`); }
+  }
+  workflowChecks();
+  try { await localServer(); } catch (e) { fail("serve.js: " + e.message); }
+  if (showSizes && last) {
+    const gz = (b) => zlib.gzipSync(b, { level: 9 }).length;
+    const rows = last.sizes.filter(([n]) => !n.startsWith("type/woff2")).map(([n, b]) => [n, b.length, gz(b)]);
+    const fonts = last.sizes.filter(([n]) => n.startsWith("type/woff2"));
+    console.log("\nfile".padEnd(34) + "raw".padStart(12) + "gzip".padStart(12));
+    for (const [n, r, g] of rows.sort((a, b) => b[1] - a[1])) console.log(n.padEnd(33) + String(r).padStart(12) + String(g).padStart(12));
+    console.log(`(${fonts.length} font subsets, ${fonts.reduce((s, [, b]) => s + b.length, 0)} bytes in all; a page loads only those its text needs)`);
+  }
+  for (const p of problems) console.log("FAIL", p);
+  console.log(problems.length ? `${problems.length} problem(s)` : "static site: all passed");
+  process.exit(problems.length ? 1 : 0);
+})();

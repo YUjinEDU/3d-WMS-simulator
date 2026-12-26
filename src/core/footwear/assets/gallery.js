@@ -6,7 +6,7 @@ import {
   Box3, Color, DirectionalLight, Fog, Group, HemisphereLight, Mesh, MeshLambertMaterial, Object3D, PCFSoftShadowMap,
   PerspectiveCamera, PlaneBufferGeometry, Scene, Vector3, WebGLRenderer,
 } from "three";
-import { OrbitControls } from "../../../lib/OrbitControls.js";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { concreteTexture } from "../textures";
 import { createHumanPicker } from "../human";
 import { AISLE_CLEAR, LEVEL_BASES } from "../layout";

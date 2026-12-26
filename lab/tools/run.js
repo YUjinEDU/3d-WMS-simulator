@@ -1,6 +1,6 @@
 "use strict";
 // P17 and P18: check your orders, run trials, look back at them, prove that a saved one still repeats.
-const { freeze, TRIAL_SCHEMA, PARAMETERS, NOT_USED, RULES } = require("../lib/spec");
+const { freeze, readTextInfo, TRIAL_SCHEMA, PARAMETERS, NOT_USED, RULES } = require("../lib/spec");
 const { readOrders } = require("../lib/orders");
 const { runJob, versions, floor } = require("../lib/engine");
 const { compare, verdict, GOOD, MEANING } = require("../lib/compare");
@@ -26,12 +26,13 @@ module.exports = [{
     metrics: Object.fromEntries(Object.entries(GOOD).map(([k, v]) => [k, (v > 0 ? "more is better" : "less is better") + (MEANING[k] ? ": " + MEANING[k] : "")])), versions: versions(), limits: LIMITS }),
 }, {
   name: "check_orders", description: "Read an order CSV without simulating: errors by line, how it will be interpreted, which SKUs the racks do not hold.", readOnly: true,
+  fromFile: (file, { strategy, layout, ...orders }) => ({ orders: { file, ...orders }, ...(strategy && { strategy }), ...(layout && { layout }) }),
   schema: { type: "object", additionalProperties: false, required: ["orders"], properties: { orders: TRIAL_SCHEMA.properties.orders, strategy: TRIAL_SCHEMA.properties.strategy, layout: TRIAL_SCHEMA.properties.layout } },
   run({ orders, strategy, layout }, ctx) {
     if (!orders.file) throw Error("orders.file is required");
     const { job, inputs } = freeze({ orders, ...(strategy && { strategy }), ...(layout && { layout }) }, ctx.baseDir), { source, file, from, count, ...options } = job.orders;
-    const { waves, ...result } = readOrders(inputs[file], floor(job, inputs).warehouse, options);
-    return { ...result, waves: waves.slice(0, 5).map((w) => ({ id: w.id, atMin: w.atMin, orders: w.orders.length, lines: w.orders.reduce((n, o) => n + o.lines.length, 0) })) };
+    const { waves, ...result } = readOrders(inputs[file], floor(job, inputs).warehouse, options), { encoding } = readTextInfo(orders.file, ctx.baseDir);
+    return { ...result, encoding: encoding ?? "UTF-8", waves: waves.slice(0, 5).map((w) => ({ id: w.id, atMin: w.atMin, orders: w.orders.length, lines: w.orders.reduce((n, o) => n + o.lines.length, 0) })) };
   },
 }, {
   name: "run", description: "Simulate a shift, on several seeds, optionally against variants. Results are saved; asking again reuses finished trials.",

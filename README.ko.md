@@ -9,7 +9,7 @@
 [![Node](https://img.shields.io/badge/node-%E2%89%A517-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![three.js](https://img.shields.io/badge/three.js-r124-000000?logo=three.js&logoColor=white)](https://threejs.org/)
 [![Research Lab](https://img.shields.io/badge/lab-CLI%20%C2%B7%20Python%20%C2%B7%20MCP-0f766e)](lab/README.md)
-[![Code licence](https://img.shields.io/badge/code-ISC-blue)](#라이선스)
+[![Code licence](https://img.shields.io/badge/code-MIT-blue)](#라이선스)
 [![Data licence](https://img.shields.io/badge/data-CC%20BY%204.0-lightgrey)](#데이터셋-및-출처)
 [![Tests](https://img.shields.io/badge/tests-npm%20test-brightgreen)](docs/testing.md)
 
@@ -229,9 +229,10 @@ node lab/cli.js mcp
 ## 데이터셋 및 출처
 
 - **공개 데이터셋 (CC BY 4.0)**: Furlan de Assis, R. (2024). *Order Picking Dataset from a Warehouse of a Footwear Manufacturing Company* (v1). Mendeley Data. https://doi.org/10.17632/pf2w725pw3.1
-- **원본 기반 프로젝트**: [confxsd/3d-warehouse-simulator](https://github.com/confxsd/3d-warehouse-simulator) (ISC) 포크에서 출발해 결정론적 시뮬레이션 코어·물리 이동·PDA·포장·출고 추적·연구 도구를 전면 구축했습니다.
+- **아이디어의 출처**: [confxsd/3d-warehouse-simulator](https://github.com/confxsd/3d-warehouse-simulator) (Serhat Vural) 포크에서 출발했습니다. 작성자에게 감사드립니다. 현재 작업 트리에는 그 코드가 남아 있지 않고(2026년 12월 자체 코드로 교체, `node scripts/upstream_remains.js`로 비교, [`docs/design/upstream-inventory.md`](docs/design/upstream-inventory.md)), 결정론적 시뮬레이션 코어·물리 이동·PDA·포장·출고 추적·연구 도구는 이 저장소에서 새로 만들었습니다.
 
 ## 라이선스
 
-- 본 저장소의 신규 코드: **ISC**
+- 본 저장소의 코드: **MIT** ([`LICENSE`](LICENSE))
 - `data/` 내 파생 데이터: **CC BY 4.0** (위 출처 표기 포함)
+- 배포물에 포함된 제3자 구성요소(three.js MIT, Pretendard SIL OFL 1.1)는 각자의 라이선스를 따릅니다: [`NOTICE.md`](NOTICE.md)

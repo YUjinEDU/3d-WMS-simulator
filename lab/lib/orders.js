@@ -3,14 +3,18 @@
 // Engine fact: one wave line is one pair, so a row of quantity 3 becomes three pick lines.
 const { parse, pickColumns, minutes } = require("./csv");
 
-// Best name first: a shop export has several dates and numbers. "Lineitem ..." and "Name" are Shopify's headers,
-// "purchase-date" and "quantity-purchased" Amazon's, "custom label" eBay's.
+// Best name first: a shop export has several dates and numbers. Labels are from the shops' own documentation or sample
+// files (docs/data/public-datasets.md says which were seen in a real export): Shopify "Name" and "Lineitem ...", Amazon
+// "amazon-order-id", "purchase-date", "quantity-purchased", eBay "Custom Label" and "Sale Date", Odoo "Order Lines/...",
+// Cafe24 "상품자체코드", Naver Smart Store "판매자 상품코드", Coupang "옵션ID".
 const FIELDS = {
-  order: ["order_id", "order", "order_no", "order_number", "order_reference", "주문번호", "주문"],
-  sku: ["sku", "sku_code", "lineitem_sku", "item_sku", "product_sku", "custom_label", "item", "product", "판매자상품코드", "업체상품코드", "상품코드", "품목코드", "상품", "품번"],
+  order: ["order_id", "amazon_order_id", "order", "order_no", "order_number", "order_reference", "주문번호", "주문"],
+  sku: ["sku", "sku_code", "lineitem_sku", "item_sku", "product_sku", "order_lines/product/internal_reference", "custom_label",
+    "item", "product", "order_lines/product", "order_lines/product_template", "판매자상품코드", "업체상품코드", "상품자체코드", "자체상품코드",
+    "상품코드", "품목코드", "상품", "품번", "옵션id"],
   size: ["size", "사이즈"],
-  qty: ["qty", "quantity", "lineitem_quantity", "quantity_purchased", "수량", "구매수(수량)", "주문수량"],
-  time: ["released_at", "release_time", "created_at", "order_time", "order_date", "purchase_date", "time", "date", "출고지시시각", "주문시각", "주문일시", "주문일"],
+  qty: ["qty", "quantity", "lineitem_quantity", "quantity_purchased", "order_lines/quantity", "수량", "구매수(수량)", "주문수량"],
+  time: ["released_at", "release_time", "created_at", "order_time", "order_date", "purchase_date", "sale_date", "time", "date", "출고지시시각", "주문시각", "주문일시", "주문일"],
   wave: ["wave", "wave_id", "웨이브"],
 };
 const MAX_LINES = 50000, MAX_ERRORS = 30;
@@ -19,10 +23,25 @@ const DEFAULTS = { skuMapping: "strict", linesPerWave: 24, waveWindowMin: 30 };
 /** warehouse: { all: Set of SKU keys in the racks, face: Set with a pick location, demand: {sku: lines in the public dataset} } */
 function readOrders(text, warehouse, options = {}) {
   const { columns, skuMapping, linesPerWave, waveWindowMin } = { ...DEFAULTS, ...options };
-  const { header, rows } = parse(text), at = pickColumns(header, FIELDS, columns);
+  const { header: first, rows: rest } = parse(text);
   // Shopify calls the order number "Name", a word that means a person or a product anywhere else.
-  if (at.order === undefined && header.some((h) => /^lineitem /i.test(h)) && header.indexOf("Name") >= 0) at.order = header.indexOf("Name");
+  const columnsOf = (hdr) => {
+    const found = pickColumns(hdr, FIELDS, columns);
+    if (found.order === undefined && hdr.some((h) => /^lineitem /i.test(h)) && hdr.indexOf("Name") >= 0) found.order = hdr.indexOf("Name");
+    return found;
+  };
+  let header = first, rows = rest, at = {}, headerLine = 1, firstError = null;
+  try { at = columnsOf(first); } catch (e) { firstError = e; }
+  if (at.order === undefined || at.sku === undefined) {
+    // Smart Store puts a notice above the header, and eBay a summary: look a few lines further for a header that names both.
+    for (let k = 0; k < Math.min(4, rest.length); k++) {
+      let found; try { found = columnsOf(rest[k].cells); } catch { continue; }
+      if (found.order !== undefined && found.sku !== undefined) { header = rest[k].cells; at = found; rows = rest.slice(k + 1); headerLine = rest[k].line; firstError = null; break; }
+    }
+  }
+  if (firstError) throw firstError;
   const errors = [], warnings = [];
+  if (headerLine > 1) warnings.push(`The header is on line ${headerLine}; the lines above it were ignored.`);
   const bad = (line, what) => { errors.push(`line ${line}: ${what}`); };
   const done = (extra = {}) => ({ ok: !errors.length, errors: errors.slice(0, MAX_ERRORS), errorCount: errors.length, warnings, columns:
     Object.fromEntries(Object.entries(at).map(([k, i]) => [k, header[i]])), waves: [], ...extra });
@@ -32,19 +51,25 @@ function readOrders(text, warehouse, options = {}) {
   if (at.time === undefined) warnings.push("No time column: orders keep file order and have no arrival times.");
 
   const items = [], timeOf = new Map(); // exports may give an order's time on its first row only
-  let total = 0;
+  let total = 0, previous = "", inherited = 0;
   for (const { line, cells } of rows) {
     const get = (f) => (at[f] === undefined ? "" : cells[at[f]] ?? "");
-    const order = get("order"), base = get("sku"), size = get("size"), qty = at.qty === undefined ? 1 : Number(get("qty"));
+    // Odoo leaves the order reference and date empty on the second and later lines of an order.
+    let order = get("order");
+    if (!order && previous && !(at.time !== undefined && get("time"))) { order = previous; inherited++; }
+    previous = order || previous;
+    // Odoo writes a product as "[CODE] Name".
+    const base = get("sku").replace(/^\[([^\]]+)\].*$/, "$1"), size = get("size"), qty = at.qty === undefined ? 1 : Number(get("qty"));
     if (!order) bad(line, "order is empty");
     if (!base) bad(line, "sku is empty");
-    if (get("qty").trim() === "" && at.qty !== undefined || !Number.isInteger(qty) || qty < 1 || qty > 1000) { bad(line, `quantity "${get("qty")}" must be a whole number from 1 to 1000`); continue; }
+    if (get("qty").trim() === "" && at.qty !== undefined || !Number.isInteger(qty) || qty < 1 || qty > 1000) { bad(line, `quantity "${get("qty")}" must be a whole number from 1 to 1000${qty < 0 ? " (a negative quantity is usually a return: remove those rows)" : ""}`); continue; }
     const time = at.time === undefined ? null : get("time") === "" && timeOf.has(order) ? timeOf.get(order) : minutes(get("time"));
     timeOf.set(order, time);
     if (Number.isNaN(time)) bad(line, `time "${get("time")}" is not YYYY-MM-DD HH:MM, HH:MM or minutes`);
     total += qty;
     items.push({ line, order, sku: size ? `${base}|${size}` : base, qty, time, wave: get("wave") });
   }
+  if (inherited) warnings.push(`${inherited} rows had no order number and were counted with the order above them (as Odoo exports write continuation lines).`);
   if (!items.length && !errors.length) errors.push("no order rows");
   if (total > MAX_LINES) errors.push(`${total} pairs; this tool accepts up to ${MAX_LINES} per file`);
 
@@ -102,6 +127,7 @@ function readOrders(text, warehouse, options = {}) {
   const t0 = list.length ? list[0].time ?? 0 : 0;
   waves.sort((a, b) => (a.time ?? 0) - (b.time ?? 0));
   const spread = list.length && list[0].time !== null ? list.at(-1).time - t0 : 0;
+  if (at.time !== undefined && list.length > 1 && spread === 0) warnings.push("Every order has the same time (a date without a clock time?): with release mode \"arrivals\" or \"recorded\" all waves would arrive at once. Give a time of day, or keep \"asap\".");
   if (spread > 24 * 60) warnings.push(`Orders span ${(spread / 1440).toFixed(1)} days. A run covers at most 24 h; split the file by day to use recorded times.`);
   return done({
     summary: { rows: rows.length, orders: new Set(items.map((i) => i.order)).size, pairs: total, skus: wanted.size, waves: waves.length, spanMin: +spread.toFixed(1) },

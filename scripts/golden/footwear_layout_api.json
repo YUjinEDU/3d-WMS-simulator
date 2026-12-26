@@ -1,0 +1,21 @@
+{
+  "note": "sha256 and byte length of the body that the unchanged mock-server.js sent for GET /api/GetLayout?Depot_Id=FOOTWEAR-<strategy> (recorded 2026-12-27 from this worktree before the reshaping moved into src/core/footwearLayout.js)",
+  "depots": {
+    "FOOTWEAR-RANDOM": {
+      "bytes": 701827,
+      "sha256": "a995dec3f481f3601c7933f4cb4c1144a8c7c7df0cb5814d0a1b3906f673c73a"
+    },
+    "FOOTWEAR-CLASS-BASED": {
+      "bytes": 722462,
+      "sha256": "ec98aa1df185e66cb2eb2d301bb7da58ac2b3156fff0fe10397fd3e220ba64fb"
+    },
+    "FOOTWEAR-DEDICATED": {
+      "bytes": 707819,
+      "sha256": "afb0f6e2f9cf7eb3fbe244110ebd29562d66bdb2382c5f98dabbe1fde7de1287"
+    },
+    "FOOTWEAR-HYBRID": {
+      "bytes": 707786,
+      "sha256": "d6ba658d04b20187c27a4966e2bac7ee42da954830e20bf5983cbca315171bf3"
+    }
+  }
+}
