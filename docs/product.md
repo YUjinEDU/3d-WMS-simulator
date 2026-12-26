@@ -20,7 +20,7 @@ A CSV export is the connector: it works with every WMS, so v1 needs no integrati
 | Question | Answer looks like |
 |---|---|
 | How many people do I need? | "4 pickers finish at 11:25, 5 at 11:10. A sixth saves 1 minute." The smallest crew that meets the deadline, with the range over seeds |
-| Which products should I move, and where? | "Move these 10 products." From, to, expected gain, and what was not counted (the work of moving) |
+| What if I move my shelves? | "With your orders the changed room finishes 14 minutes earlier with the same 3 people." The room as it is beside the room as it would be, the difference with its range, and what was not counted (the work of moving) |
 | Why are we late? | "Aisle 7 was blocked for 14 minutes around 10:40." The 3D view opens at that moment |
 
 What each answer needs from the user:
@@ -28,7 +28,7 @@ What each answer needs from the user:
 | Answer | Order file | Warehouse form | Where each SKU stands (location file) |
 |---|---|---|---|
 | People | required | asked for; a stated default otherwise | optional; without it a stated assumption (best sellers near packing, or random) |
-| Moves | required | required | **required**: without it there is no "from". The tool then only says how a good arrangement compares with a random one |
+| Shelves | required | required, twice: the room now and the changed room | optional; without it both rooms are compared under stated assumptions about where products stand |
 | Why late | required | asked for | optional, as for People |
 
 A spreadsheet can count walking distance. It cannot see people waiting for each other in an aisle; this engine can, and
@@ -40,14 +40,14 @@ that is the reason to use it. The 3D view is there to make an answer believable,
 2. **Say what was assumed.** Every value the user did not give is listed beside the answer.
 3. **Compare, do not promise.** Differences between settings, with their range; never a bare absolute number.
 4. **Refuse rather than guess.** An input the model cannot represent is refused with the reason and the next step.
-5. **An answer is something a person can do tomorrow.** Ten moves, not 1,700.
+5. **An answer is something a person can do tomorrow.** One changed room with its drawing, not 1,700 slot changes.
 6. **Same input, same answer.** Deterministic, on every machine.
 
 ## Version 1 is done when
 
 1. A public page opens and shows a finished example without a click, on an ordinary laptop, with no server behind it.
-2. An unedited shop or WMS order export gives the People and Why answers in the browser in about a minute; with a
-   location file it also gives the Moves answer.
+2. An unedited shop or WMS order export gives the People and Why answers in the browser in about a minute; with the
+   user's own room in the form it also gives the Shelves answer.
 3. The user describes their own rectangular warehouse in a short form (aisles, length, width, levels, cross aisles, where
    packing is), and every layout the form allows passes the movement gates. Plan and evidence:
    [`design/layout-study.md`](design/layout-study.md).
@@ -86,7 +86,7 @@ that is the reason to use it. The 3D view is there to make an answer believable,
   ([exam](data/public-datasets.md)).
 - Pickers rest 15 min about every 2 hours, in a lull when there is one (`breakRule: due`, [account](design/last-orders.md)); packers do not rest in the model, and the answer says so.
 - Nothing shows yet that people want a list of moves: of 48 posts by small owners none asks for one, 17 ask where a product is ([locations](data/locations.md); search excerpts, so weak).
-  The Moves answer waits for the owner's decision and for the user's own layout.
+  The owner therefore chose to compare the room with a changed room ([design](design/two-rooms.md)); a list of products to move is not in version 1.
 - **Meeting others costs too much** ([model check](data/model-check.md)). Against 2 million real picks of another
   warehouse, one person's pace agrees, but a colleague in the same aisle costs 7 s a pick here against 2 s there, and
   entering an aisle where somebody works costs about 50 s here and nothing there. The aisles here are 1.47 m and nobody can
@@ -119,6 +119,9 @@ that is the reason to use it. The 3D view is there to make an answer believable,
 - **What the user did not give is said, not invented.** Without stock figures the answer assumes enough stock and says so.
 - A layout test checks numbers worked out by hand (rack extents, aisle lengths), not only what the generator made itself.
 - The original layout keeps byte-identical golden runs through all steps.
+- **The third answer compares two rooms** (decided by the owner, 2026-12-27): my warehouse as it is and with the shelves moved, on my own orders ([design](design/two-rooms.md)).
+- **Release** (decided by the owner, 2026-12-27): the package is called `warehouse-whatif`. `main` is merged once the answer page, the people answer and the new README are in; the page is
+  published on GitHub Pages right after that. Putting the package on npm is a separate step that the owner starts.
 - **Licence:** MIT (decided by the owner). No upstream file, no run of three equal lines and no equal style rule is left (`node scripts/upstream_remains.js` checks all three and exits 0; its limits and what it cannot see are in the [inventory](design/upstream-inventory.md)). What remains are single lines of the platform's own idiom. Data stays CC BY 4.0.
 - **With only an order file, the record is the shelf** (`stockRule: enough`): no pick goes unrecorded, and every order is packed or named with the reason
   ([unpacked orders](design/unpacked-orders.md)). The original rules keep the old behaviour for the golden runs.
@@ -138,8 +141,8 @@ finer human animation.
 | Data | Public order data for the example, for checking the model and for stress | 265 datasets in [one table](data/public-datasets.md); example that may be shipped: UCI Online Retail II (CC BY 4.0); the open sources go on |
 | Layout | Any rectangular warehouse, more than 8 pickers | the critical path; steps 0 and 1 done (the floor is one object), next the single-block pilot with totes |
 | Model check | Public comparison with a real pick log | done once, published with its disagreements |
-| Answers | The three answers as functions, a command and a report | People (`node lab/cli.js people <file>`) and Why ([how](design/why-late.md), `node lab/cli.js why <file> --pickers 4 --deadline 16:00`) work on the original layout, with enough stock and no reach truck; Moves open |
-| Site | Runs without a server, no inherited demo code or keys | done: `dist/` alone is the page; MIT licence and NOTICE added; publishing it needs the owner |
+| Answers | The three answers as functions, a command and a report | People (`node lab/cli.js people <file>`) and Why ([how](design/why-late.md), `node lab/cli.js why <file> --pickers 4 --deadline 16:00`) work on the original layout, with enough stock and no reach truck; Shelves is designed ([two rooms](design/two-rooms.md)) and waits for the tote pilot |
+| Site | Runs without a server, no inherited demo code or keys | done: `dist/` alone is the page; MIT licence and NOTICE added; published after the merge into `main` (owner, 2026-12-27) |
 | Language | English first, Korean second | under way |
 | Screen | Drop a file, fill the form, read three answers, watch why | at `/ask/`: a dropped file is computed in the browser, equal to the command line down to the trial's end state; an unseen day took 14 s in Chrome on 4 CI cores. Next: the drop zone on the first screen, Korean for a dropped file, Firefox and Safari |
-| Package | One command, small package, release, licence, newer dependencies | built and proven, not published ([package](design/package.md)): `npx <name> people orders.csv` and `npx <name>`, 3.0 MB, webpack 5.114 and Node 20/22/24 in CI, project files; the name, the first release and three.js ([plan](design/three-upgrade-plan.md)) wait for the owner |
+| Package | One command, small package, release, licence, newer dependencies | built and proven, not published ([package](design/package.md)): `npx <name> people orders.csv` and `npx <name>`, 3.0 MB, webpack 5.114 and Node 20/22/24 in CI, project files; named `warehouse-whatif`; the first release on npm and three.js ([plan](design/three-upgrade-plan.md)) wait for the owner |

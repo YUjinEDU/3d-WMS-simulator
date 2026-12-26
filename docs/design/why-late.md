@@ -1,6 +1,6 @@
 # Why are we late? How the answer is made, and what it says on the sample files
 
-The third answer of [`product.md`](../product.md): `node lab/cli.js why orders.csv --pickers 4 --deadline 16:00`.
+The "why are we late" answer of [`product.md`](../product.md): `node lab/cli.js why orders.csv --pickers 4 --deadline 16:00`.
 Code: `lab/lib/orderClock.js` (each order's stages, an observer of the lab's run), `lab/lib/why.js` (late, causes,
 decision; pure), `lab/lib/whyWords.js` (every sentence), `lab/tools/why.js` (the thin tool). Use: [`lab/README.md`](../../lab/README.md).
 
