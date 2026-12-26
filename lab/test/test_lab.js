@@ -884,12 +884,19 @@ test("people: the orders that end the day, from the order clock: how many came i
   const decision = crew.decide(Q(), seen);
   assert.deepEqual([decision.recommended, decision.limit.kind, decision.limit.lastGroup.seed, decision.limit.topGroup?.pickers], [3, "arrivals", 2, undefined]);
   const words = render(decision, { origin: 457, deadline: null, lastArrival: 233, seeds: 3, hi: 8, hours: 8, packers: 4, timeColumn: "time", start: null, clamped: 0, linesPerWave: 24, waveWindowMin: 30 });
-  assert.match(words.limit, /^The finish is set by the orders themselves: 49 orders come in together at 11:30, and it takes the crew until 12:28 to work them off; the last one is an order of 62 pairs \(45 min waiting for a free picker, 8 min walking, 14 min at the shelves, 8 min being packed\)\. Even 8 pickers finish no earlier\.$/);
-  assert.doesNotMatch(words.limit, /already being picked/);
+  // One time (the arrival), and of the last order's time only the part that is more than half of it (45 of 75 min).
+  assert.match(words.limit, /^49 orders come in together at 11:30, and the last of them waits 45 min for a free picker\. Even 8 pickers finish no earlier\.$/);
+  assert.doesNotMatch(words.limit, /already being picked|set by the orders themselves|12:2/);
+  assert.equal(decision.limit.lastGroup.lastOrder.stages.walk, 8, "the whole breakdown stays in the JSON");
+  // No part more than half: no reason given, and still no second time.
+  const even = (stages) => render({ ...decision, limit: { ...decision.limit, lastGroup: { ...decision.limit.lastGroup, lastOrder: { ...decision.limit.lastGroup.lastOrder, stages } } } },
+    { origin: 457, deadline: null, lastArrival: 233, seeds: 3, hi: 8, hours: 8, packers: 4, timeColumn: "time", start: null, clamped: 0, linesPerWave: 24, waveWindowMin: 30 }).limit;
+  assert.match(even({ picker: 20, walk: 10, handle: 15, packing: 8 }), /^49 orders come in together at 11:30, and working them off takes the crew until the end\./);
+  assert.match(even({ picker: 2, walk: 3, handle: 20, packing: 4 }), /the last of them spends 20 min at the shelves\./);
   // On the seed 8 pickers ran (1), half of the group is out 22 min sooner: that is said, and that the last one hardly moves.
   const one = crew.decide(Q({ seeds: [1] }), seen.filter((t) => t.seed === 1));
   const said = render(one, { origin: 457, deadline: null, lastArrival: 233, seeds: 1, hi: 8, hours: 8, packers: 4, timeColumn: "time", start: null, clamped: 0, linesPerWave: 24, waveWindowMin: 30 }).limit;
-  assert.match(said, /With 8 pickers half of them are packed at 11:46 instead of 12:08, but the last one hardly moves\./);
+  assert.match(said, /With 8 pickers half of these orders are packed by 11:46 instead of 12:08, but the very last one is hardly earlier\./);
 });
 
 test("people: too many short picks give no time; 8 still helping is not 'enough'; the 'little' rule is capped or set", () => {

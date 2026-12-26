@@ -32,11 +32,13 @@ const crew = {
   nothing: () => "쓸 수 있는 결과를 준 인원이 없습니다. 아래의 잘못된 실행을 보세요.",
 
   arrivals: (w, last, after, top, k) => `완료는 주문 자체가 정합니다: 마지막 주문이 ${w.when(last, k)} 들어오고 약 ${after} 뒤에 포장됩니다. ${w.pickers(top)}도 더 일찍 끝나지 않습니다.`,
-  lastOrders: (w, g, at, k) => `완료는 주문 자체가 정합니다: ${g.count === 1 ? "마지막 주문이" : `주문 ${g.count}건이 한꺼번에`} ${w.when(at(g.atMin), k)} 들어오고, 인원이 ${g.count === 1 ? "그것을" : "이를 모두"} 처리하는 데 ${at(g.atMin + g.lastMin)}까지 걸립니다. ` +
-    `마지막은 ${g.lastOrder.pairs ?? "?"}켤레짜리 주문입니다${w.spent(g.lastOrder.stages)}.`,
-  spent: (s) => { const parts = [["picker", "빈 피커를 기다림"], ["walk", "이동"], ["handle", "선반에서 작업"], ["others", "피커가 다른 주문을 처리하는 동안"], ["blocked", "통로에서 막힘"], ["bench", "포장 대기"], ["packing", "포장"], ["held", "포장에서 보류"]]
-    .filter(([key]) => s[key] >= 1).map(([key, words]) => `${words} ${Math.round(s[key])}분`); return parts.length ? `(${parts.join(", ")})` : ""; },
-  lastOrdersMore: (w, g, top, at, k) => `${w.pickers(top.pickers)}이면 그 절반이 ${at(g.atMin + g.medianMin)} 대신 ${w.when(at(top.atMin + top.medianMin), k)} 포장되지만, 마지막 주문은 거의 당겨지지 않습니다.`,
+  lastOrders: (w, g, at, k) => `${g.count === 1 ? "마지막 주문이" : `주문 ${g.count}건이 한꺼번에`} ${w.when(at(g.atMin), k)} 들어오고, ` +
+    (w.mostOf(g.lastOrder.stages) ? `${g.count === 1 ? "그 주문은" : "그중 마지막 주문은"} ${w.mostOf(g.lastOrder.stages)}.` : `인원이 ${g.count === 1 ? "그것을" : "이를"} 끝까지 처리합니다.`),
+  mostOf: (s) => { const total = Object.values(s).reduce((n, x) => n + x, 0), [key, min] = Object.entries(s).reduce((a, e) => (e[1] > a[1] ? e : a), ["", 0]), m = Math.round(min);
+    if (!(total > 0) || min * 2 <= total || m < 1) return null;
+    return { picker: `빈 피커를 ${m}분 기다립니다`, walk: `피커의 이동에 ${m}분을 씁니다`, handle: `선반에서 ${m}분을 씁니다`, others: `피커가 다른 주문을 처리하는 동안 ${m}분 기다립니다`,
+      blocked: `통로에서 ${m}분 막힙니다`, bench: `포장을 ${m}분 기다립니다`, packing: `포장에 ${m}분 걸립니다`, held: `포장에서 ${m}분 보류됩니다`, records: `기록을 ${m}분 기다립니다` }[key] ?? null; },
+  lastOrdersMore: (w, g, top, at, k) => `${w.pickers(top.pickers)}이면 이 주문의 절반이 ${at(g.atMin + g.medianMin)} 대신 ${at(top.atMin + top.medianMin)}${k ? "까지" : " 안에"} 포장되지만, 맨 마지막 주문은 거의 당겨지지 않습니다.`,
   lastOrdersSame: (w, top) => `${w.pickers(top)}도 더 일찍 끝나지 않습니다.`,
   packing: (w, picked, packed, n, more, k) => `포장이 병목이라 피커를 늘리는 것은 답이 아닙니다: 피킹은 ${w.when(picked, k)} 끝나지만, ${w.packers(n)}으로는 마지막 주문이 ${w.when(packed, k)}야 포장됩니다. 포장 인원이 한 명 더 있으면 ${w.when(more, k)} 포장됩니다.`,
   packingTail: (w, picked, packed, n, k) => `피킹이 끝난 뒤에도 포장이 이어지지만(피킹은 ${w.when(picked, k)}, 포장은 ${w.packers(n)}으로 ${w.when(packed, k)} 끝남), 포장 인원 한 명을 더 두어도 피커 한 명을 더 두는 것보다 낫지 않습니다.`,

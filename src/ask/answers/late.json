@@ -1,6 +1,6 @@
 {
  "answer": "No crew of up to 8 pickers has every order packed by 12:00: even 8 pickers finish at 12:21. The best plan is 3 pickers, who finish at 12:25 (12:20 to 12:29 over 3 tries); more people save little after that.",
- "limit": "The finish is set by the orders themselves: 49 orders come in together at 11:30, and it takes the crew until 12:28 to work them off; the last one is an order of 1 pair (45 min waiting for a free picker, 3 min walking, 2 min at the shelves, 4 min while its picker took other orders, 2 min waiting at packing, 1 min being packed). With 8 pickers half of them are packed at 11:47 instead of 12:09, but the last one hardly moves.",
+ "limit": "49 orders come in together at 11:30, and the last of them waits 45 min for a free picker. With 8 pickers half of these orders are packed by 11:47 instead of 12:09, but the very last one is hardly earlier.",
  "table": {
   "columns": [
    "Pickers",
@@ -630,7 +630,7 @@
  "words": {
   "en": {
    "answer": "No crew of up to 8 pickers has every order packed by 12:00: even 8 pickers finish at 12:21. The best plan is 3 pickers, who finish at 12:25 (12:20 to 12:29 over 3 tries); more people save little after that.",
-   "limit": "The finish is set by the orders themselves: 49 orders come in together at 11:30, and it takes the crew until 12:28 to work them off; the last one is an order of 1 pair (45 min waiting for a free picker, 3 min walking, 2 min at the shelves, 4 min while its picker took other orders, 2 min waiting at packing, 1 min being packed). With 8 pickers half of them are packed at 11:47 instead of 12:09, but the last one hardly moves.",
+   "limit": "49 orders come in together at 11:30, and the last of them waits 45 min for a free picker. With 8 pickers half of these orders are packed by 11:47 instead of 12:09, but the very last one is hardly earlier.",
    "table": {
     "columns": [
      "Pickers",
@@ -726,7 +726,7 @@
   },
   "ko": {
    "answer": "피커 8명까지 어떤 인원으로도 모든 주문을 12:00까지 포장하지 못합니다: 피커 8명도 12:21에 끝납니다. 가장 좋은 계획은 피커 3명이고, 12:25에 끝납니다 (3번 시도에서 12:20~12:29). 그보다 사람을 늘려도 줄어드는 시간이 작습니다.",
-   "limit": "완료는 주문 자체가 정합니다: 주문 49건이 한꺼번에 11:30에 들어오고, 인원이 이를 모두 처리하는 데 12:28까지 걸립니다. 마지막은 1켤레짜리 주문입니다(빈 피커를 기다림 45분, 이동 3분, 선반에서 작업 2분, 피커가 다른 주문을 처리하는 동안 4분, 포장 대기 2분, 포장 1분). 피커 8명이면 그 절반이 12:09 대신 11:47에 포장되지만, 마지막 주문은 거의 당겨지지 않습니다.",
+   "limit": "주문 49건이 한꺼번에 11:30에 들어오고, 그중 마지막 주문은 빈 피커를 45분 기다립니다. 피커 8명이면 이 주문의 절반이 12:09 대신 11:47까지 포장되지만, 맨 마지막 주문은 거의 당겨지지 않습니다.",
    "table": {
     "columns": [
      "피커",
