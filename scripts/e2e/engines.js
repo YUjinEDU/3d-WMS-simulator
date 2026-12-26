@@ -43,6 +43,13 @@ function cli(file) {
   return { answer, records };
 }
 const strip = (r) => { const x = { ...r }; delete x.cpuSec; delete x.wallSec; return JSON.stringify(x); };
+/** The record's fields that differ, the state digest aside, with both values (at most 20): what a different digest changed. */
+function fields(a, b, where = "", out = []) {
+  if (out.length >= 20 || JSON.stringify(a) === JSON.stringify(b)) return out;
+  if (a && b && typeof a === "object" && typeof b === "object") for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { if (where || k !== "state") fields(a[k], b[k], where ? `${where}.${k}` : k, out); }
+  else out.push({ field: where, commandLine: a, browser: b, delta: typeof a === "number" && typeof b === "number" ? b - a : undefined });
+  return out;
+}
 const KEEP = ["answer", "limit", "table", "problems", "assumptions", "decision", "orders", "trials", "text"]; // as test_ask_engine compares
 
 function compare(want, got) {
@@ -56,7 +63,8 @@ function compare(want, got) {
     const a = want.records[t.id], b = got.records[t.id];
     if (!b) return { pickers: t.pickers, seed: t.seed, id: t.id, browser: "no such trial (another job: the file was read differently)" };
     if (strip(a) === strip(b)) return null;
-    return { pickers: t.pickers, seed: t.seed, id: t.id, state: [a.state, b.state],
+    const { cpuSec, wallSec, ...x } = a, { cpuSec: c2, wallSec: w2, ...y } = b, other = fields(x, y);
+    return { pickers: t.pickers, seed: t.seed, id: t.id, state: [a.state, b.state], otherFields: other.length ? other : "none: only the state digest differs",
       finishedAtMin: [a.metrics.finishedAtMin, b.metrics.finishedAtMin], lastPickAtMin: [a.metrics.lastPickAtMin, b.metrics.lastPickAtMin],
       finishDeltaMin: a.metrics.finishedAtMin !== null && b.metrics.finishedAtMin !== null ? +(b.metrics.finishedAtMin - a.metrics.finishedAtMin).toFixed(2) : null };
   }).filter(Boolean);
@@ -94,7 +102,7 @@ function compare(want, got) {
         if (!result.same) differ++;
         console.log(`${name} ${version}, ${c.name}: ${result.same ? "same" : "DIFFERS"} (${out.cases[c.name].seconds} s)` +
           (result.same ? "" : `; recommended ${result.recommended.join(" vs ")}; ${result.trials.length} of ${result.trialsCompared} trials differ; crews ${result.crews.map((x) => x.pickers).join(", ") || "none"}`));
-        for (const t of result.trials.slice(0, 8)) console.log(`  ${t.pickers} pickers, seed ${t.seed}: finish ${t.finishedAtMin ? t.finishedAtMin.join(" vs ") : "-"} min (${t.finishDeltaMin ?? t.browser})`);
+        for (const t of result.trials.slice(0, 8)) console.log(`  ${t.pickers} pickers, seed ${t.seed}: finish ${t.finishedAtMin ? t.finishedAtMin.join(" vs ") : "-"} min (${t.finishDeltaMin ?? t.browser}); other fields: ${typeof t.otherFields === "string" ? t.otherFields : t.otherFields.map((d) => d.field).join(", ")}`);
       }
       if (errors.length) out.errors = errors;
     } catch (e) {
