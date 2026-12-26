@@ -83,6 +83,32 @@ assert.equal(byVisits.trips, 2, "tripVisits 2");
 assert.ok(byUnits.trips >= 3, "tripUnits 4: " + byUnits.trips);
 for (const r of [byVisits, byUnits, whole]) assert.deepEqual([r.picked, r.packed, r.closure], [11, 11, 0]);
 console.log(`trips: whole ${whole.trips}, tripVisits 2 -> ${byVisits.trips}, tripUnits 4 -> ${byUnits.trips}`);
+// unitsPerBox: pieces per shoe-box place. One order of 60 pieces of one SKU: shoe boxes 27 + 27 + 6 (3 trips); 6 pieces a
+// box, one trip (a trip holds 162, a compartment 24 of one order, filled before the next: 24, 24, 12); 0.5 (an item takes
+// two places) 13 a trip, 5 trips. Every piece is still one box in the tote, picked, packed and in the ledger.
+function space(unitsPerBox, wave = ["W2", "", Array(60).fill(0), [["O9", 60]]]) {
+  const sim = new WarehouseSim({ ...layout, refs: data.refs, demand, waves: [wave], skus, pickerCount: 1, packStationCount: 2, forkliftCount: 0,
+    realism: { enabled: false, seed: 7, stockRule: "enough", lineRule: "visit", ...(unitsPerBox === undefined ? {} : { unitsPerBox }) } });
+  let fill = null, trips = 0, was = 0;
+  for (let t = 0; t < 4 * 3600 / FIXED_DT && sim.wms.metrics.ordersPacked < wave[3].length; t++) {
+    sim.step(FIXED_DT);
+    const p = sim.pickers[0], boxes = p.allocator.totes.map((x) => x.boxes.length);
+    if (boxes.reduce((n, x) => n + x, 0) > was) fill = boxes.filter((x) => x > 0);
+    was = boxes.reduce((n, x) => n + x, 0);
+  }
+  trips = sim.completedTrips;
+  const ledger = unitLedger(sim, { scanCells: true });
+  return { trips, picked: sim.trueInventory.kpi.picked, packed: sim.packStations.reduce((n, x) => n + x.unitsPacked, 0), closure: ledger.closure, lastFill: fill };
+}
+const shoe = space(), small = space(6), big = space(0.5);
+assert.deepEqual([shoe.trips, shoe.picked, shoe.packed, shoe.closure], [3, 60, 60, 0], "shoe boxes " + JSON.stringify(shoe));
+assert.deepEqual([small.trips, small.picked, small.packed, small.closure, small.lastFill], [1, 60, 60, 0, [24, 24, 12]], "6 a box " + JSON.stringify(small));
+assert.deepEqual([big.trips, big.picked, big.packed, big.closure], [5, 60, 60, 0], "half a box " + JSON.stringify(big));
+// Three orders of 20 pieces, 6 a box: one compartment each, so one trip (counted in shoe boxes they would need 15 of 9).
+const three = space(6, ["W3", "", [...Array(20).fill(0), ...Array(20).fill(1), ...Array(20).fill(2)], [["P1", 20], ["P2", 20], ["P3", 20]]]);
+assert.deepEqual([three.trips, three.picked, three.packed, three.closure], [1, 60, 60, 0], "three orders, 6 a box " + JSON.stringify(three));
+console.log(`space: 60 pieces of one order -> trips: shoe box ${shoe.trips}, 6 a box ${small.trips} (compartments ${small.lastFill}), 2 places each ${big.trips}`);
+
 // Fixed at reset(): a recording refuses a change of lineRule mid-run, and a visit run records its settings so a replay
 // gets them back (initialOf leaves out settings the run does not have, such as unitSec when absent).
 const { Recording } = require("../src/core/session/recording");
@@ -91,6 +117,7 @@ const rsim = new WarehouseSim({ ...layout, refs: data.refs, demand, waves: [WAVE
 const rec = new Recording(rsim, "RANDOM");
 assert.deepEqual([rec.initial.settings.lineRule, rec.initial.settings.tripVisits, "unitSec" in rec.initial.settings], ["visit", 3, false]);
 assert.throws(() => rec.issue(rsim, "settings", { lineRule: "original" }), /실행 중에 바꿀 수 없습니다/);
+assert.throws(() => rec.issue(rsim, "settings", { unitsPerBox: 6 }), /실행 중에 바꿀 수 없습니다/);
 rec.issue(rsim, "settings", { unitSec: 1.5 }); // a live setting: read at the next further unit
 assert.equal(rsim.config.unitSec, 1.5);
 console.log("line visit: PASS");
