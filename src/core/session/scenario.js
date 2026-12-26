@@ -48,6 +48,16 @@ const live = {
   /** Fixed for the run like packFlow. Absent = original. "enough": every ordered pair is on its shelf, nothing is
    * replenished or received, and no reach truck is needed (inventory.js stockForOrders). @param {unknown} x */
   stockRule: x => one("stockRule", x, ["original","enough"]),
+  /** Fixed for the run like packFlow. Absent = original (every unit a pick of its own). "visit": the units of one order
+   * and SKU taken at one place are one visit, its further units cost unitSec each (subsystems/picking.js). @param {unknown} x */
+  lineRule: x => one("lineRule", x, ["original","visit"]),
+  /** Seconds a further unit of a visit takes (lineRule "visit"); absent = picking.js VISIT_UNIT_SEC, 0.9 s, measured
+   * for loose pieces (0 to 1.1 s; a whole case about 4.3 s): docs/data/unit-time.md. @param {unknown} x */
+  unitSec: x => range("unitSec", x, 0, 5, false),
+  /** At most this many units on one trip (absent: the trolley's 27). @param {unknown} x */
+  tripUnits: x => range("tripUnits", x, 1, 27),
+  /** At most this many visits (different order, SKU and place) on one trip (absent: no limit but tripUnits). @param {unknown} x */
+  tripVisits: x => range("tripVisits", x, 1, 27),
   /** @param {unknown} x */
   liftRule: x => one("liftRule", x, ["original","two-stop"]),
   autoRelease: flag, enabled: flag,

@@ -12,6 +12,7 @@ const { RunLog } = require("../../src/core/session/runLog");
 const { createMovementWatch } = require("../../scripts/lib/movementWatch");
 const { stateDigest } = require("../../scripts/research/sim_clone");
 const { recordPlacements } = require("./observed");
+const { OrderClock } = require("./orderClock");
 const { readOrders, engineWaves } = require("./orders");
 const { compileLayout, geometryProblems } = require("./layout");
 const { loadUserPolicy, builtIn } = require("./policy");
@@ -27,7 +28,7 @@ const dataset = () => (files ??= { footwear: raw("footwear.json"), cad: raw("cad
 
 // Which code made a run: the engine and its data as scripts/model_version.js sees them, plus the lab files and
 // observers that shape a record.
-const SHAPING = ["lab/lib/engine.js", "lab/lib/orders.js", "lab/lib/csv.js", "lab/lib/layout.js", "lab/lib/policy.js", "lab/lib/observed.js", "lab/lib/stats.js", "src/core/session/runLog.js",
+const SHAPING = ["lab/lib/engine.js", "lab/lib/orders.js", "lab/lib/csv.js", "lab/lib/layout.js", "lab/lib/policy.js", "lab/lib/observed.js", "lab/lib/orderClock.js", "lab/lib/stats.js", "src/core/session/runLog.js",
   "src/core/session/findings.js", "scripts/lib/movementWatch.js", "scripts/research/sim_clone.js",
   "src/core/sim/planning/studyArms.js", "src/core/sim/planning/predictors.js", "research/study1/tuned_matched.json"];
 function versions() {
@@ -80,7 +81,8 @@ function ordersFor(job, inputs, warehouse) {
   if (!read.ok) throw Error("orders: " + read.errors.join("; "));
   const { waves: all, ...report } = read, used = all.slice(from, from + count), t0 = used[0]?.atMin ?? 0;
   if (!used.length) throw Error(`orders: no waves from ${from}; the file has ${all.length}`);
-  return { ...engineWaves(used), times: used.map((w) => w.atMin - t0), report: { ...report, summary: { ...report.summary, wavesUsed: used.length } } };
+  const orderMin = new Map(used.flatMap((w) => w.orders.map((o) => [String(o.id), o.atMin - t0]))); // an order's own time, from minute 0
+  return { ...engineWaves(used), times: used.map((w) => w.atMin - t0), orderMin, report: { ...report, summary: { ...report.summary, wavesUsed: used.length } } };
 }
 
 // The clock's part in the release of waves: one command per wave, "release", or "arrive" when it then waits for a free picker.
@@ -125,6 +127,9 @@ class World {
     this.placed = recordPlacements(this.sim); // tote stamp of each pick, for observed and export_log
     this.recording = new Recording(this.sim, job.strategy);
     this.log = new RunLog(this.sim, { maxWaits: 1 });
+    // Where each order's time went (orderClock.js). Only for own orders released as they arrive or at once: its rule
+    // "not released yet = waiting for a free picker" does not hold when a clock or a person releases the waves.
+    this.clock = job.orders.source === "csv" && ["arrivals", "asap"].includes(job.release.mode) ? new OrderClock(this.sim, orders.orderMin ?? null) : null;
     this.watch = createMovementWatch({ gridlockSec: 600 });
     this.background = false;
     this.edges = new Map(); // waiter, blocker, cause -> seconds
@@ -138,8 +143,9 @@ class World {
   issue({ type, value }) {
     if (type === "externalWave") return this.externalWave(value);
     if (type === "background" || type === "foreground") this.background = type === "background";
-    if (type === "release" || type === "arrive") this.sim.waves.push(...this.toCome.splice(0, 1));
-    if (type === "disrupt" && value.kind === "burst") this.sim.waves.push(...this.toCome.splice(0, value.amount)); // they come early
+    const come = type === "release" || type === "arrive" ? this.toCome.splice(0, 1) : type === "disrupt" && value.kind === "burst" ? this.toCome.splice(0, value.amount) : []; // a burst: they come early
+    this.sim.waves.push(...come);
+    this.clock?.arrive(come, this.sim.tickCount);
     if (type === "arrive") return undefined;
     return this.recording.issue(this.sim, type, value);
   }
@@ -170,6 +176,7 @@ class World {
     s.step(DT);
     if (this.background) s.config.autoRelease = auto;
     this.log.observe(s);
+    this.clock?.observe(s, this.log);
     this.watch.tick(s, DT);
     this.staff.pickers += s.pickerCount * DT;
     this.staff.packers += s.packStationCount * DT;
@@ -250,6 +257,7 @@ class World {
       // Same reading as study 1: gridlock not recovered, or a picker still stuck at the end. Such a run stays in the results.
       status: gridlock || stalled.length ? "stuck" : "ok", stuck: { gridlock, pickers: stalled }, ledgerClosure: closure, finished: this.finished(),
       metrics: this.metrics(from), evidence: this.evidence(), backlog: this.backlog, intervals: intervals(this.picks()), toteIntervals: intervals(this.picks("tote")),
+      orderClock: this.clock ? this.clock.result(sim.tickCount, DT) : null,
       policy: this.policyStats, endTick: sim.tickCount, checkpoint: result, state,
       disruptions: (sim.disruptions?.list || []).map((e) => ({ kind: e.kind, target: e.target ?? null, state: e.state, affected: e.affected })),
       commands: this.recording.commands.slice(),

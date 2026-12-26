@@ -19,6 +19,26 @@ function policyDraw(streams, name, pickerId, tripKey) {
 }
 
 class DispatchMethods {
+  // tripVisits: a trip ends before its visit (order, SKU, place) count would pass the limit; an order may then
+  // continue on the next trip, as batchStops already splits an order larger than the trolley. Absent: unchanged.
+  limitVisits(batches) {
+    const most = this.config.tripVisits;
+    if (most === undefined) return batches;
+    const out = [];
+    for (const batch of batches) {
+      let cur = [], visits = 0, last = null;
+      for (const s of batch) {
+        const key = String(s.orderId) + "\0" + s.loc.id;
+        if (key !== last && visits === most) { out.push(cur); cur = []; visits = 0; last = null; }
+        if (key !== last) visits++;
+        cur.push(s);
+        last = key;
+      }
+      if (cur.length) out.push(cur);
+    }
+    return out;
+  }
+
   // Explicit Supervisor Order Release hook (called automatically if config.autoRelease, or manually from UI).
   releaseNextWave(supervisorActor = this.supervisor) {
     if (this.waveCursor >= this.waves.length) return false;
@@ -91,7 +111,7 @@ class DispatchMethods {
       return true;
     }
 
-    const batches = batchStops(this.stopsByRule(stops), TROLLEY_CAPACITY, TROLLEY_TOTES);
+    const batches = this.limitVisits(batchStops(this.stopsByRule(stops), Math.min(TROLLEY_CAPACITY, this.config.tripUnits ?? TROLLEY_CAPACITY), TROLLEY_TOTES));
     const tracker = {
       waveId,
       date,
