@@ -6,6 +6,7 @@
 // Usage: node scripts/test_line_visit.js   (about 5 s, one process)
 const assert = require("node:assert/strict");
 const { WarehouseSim, FIXED_DT, buildHeadlessLayout, unitLedger } = require("../src/core/sim");
+const { VISIT_UNIT_SEC } = require("../src/core/sim/subsystems/picking");
 const data = require("../data/footwear.json");
 const { demand, skus } = require("../data/waves.json");
 let cad = null;
@@ -53,6 +54,8 @@ for (const x of slow.picks) if (x.further) assert.ok(Math.abs(x.total - 5 / f) <
 // Trip limits: at most 2 visits a trip gives 2 trips (4 visits), at most 4 units a trip at least 3 (11 units); all units still picked.
 const byVisits = run({ lineRule: "visit", tripVisits: 2 }), byUnits = run({ lineRule: "visit", tripUnits: 4 }), whole = run({ lineRule: "visit" });
 assert.equal(whole.trips, 1, "11 units fit one trolley");
+for (const x of whole.picks) if (x.further) assert.ok(Math.abs(x.total - VISIT_UNIT_SEC / f) < 1e-9, "default unit time");
+assert.equal(VISIT_UNIT_SEC, 0.9, "the measured default (docs/data/unit-time.md)");
 assert.equal(byVisits.trips, 2, "tripVisits 2");
 assert.ok(byUnits.trips >= 3, "tripUnits 4: " + byUnits.trips);
 for (const r of [byVisits, byUnits, whole]) assert.deepEqual([r.picked, r.packed, r.closure], [11, 11, 0]);

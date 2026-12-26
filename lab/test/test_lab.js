@@ -442,7 +442,17 @@ test("people: runs that went wrong at the largest crew, a single crew, still imp
   for (const [beyond, model] of Object.entries(cases)) {
     const { decision, words } = ask(Q(), model);
     assert.deepEqual([decision.recommended, decision.limit.kind, decision.limit.beyond], [6, "pickers", beyond], words.limit);
+    // Crowding in this model is a narrow-aisle worst case (docs/data/model-check.md): said once, only when aisles matter.
+    assert.equal((words.limit.match(/worst case for narrow aisles/g) || []).length, beyond === "aisles" ? 1 : 0, words.limit);
   }
+  const crowded = ask(Q(), (p, k, seed) => ({ ...byPickers(p, k, seed), waitPct: 12 }));
+  assert.equal(crowded.decision.limit.beyond === "aisles", false);
+  assert.match(crowded.words.limit, /worst case for narrow aisles where nobody can pass/);
+  // A row with a quantity is one visit; the unit time is the measured default unless given.
+  const units = (unitSec) => render(crowded.decision, { origin: null, deadline: null, lastArrival: 0, seeds: 3, hi: 8, hours: 8, packers: 4, start: null, clamped: 0, hasQuantity: true, unitSec, linesPerWave: 24, waveWindowMin: 30 }).assumptions.join("\n");
+  assert.match(units(null), /A row is one visit to its shelf.*adds 0.9 s \(measured on a real pick log/);
+  assert.match(units(4.3), /adds 4.3 s \(your setting\)/);
+  assert.doesNotMatch(units(null), /Every unit counts as one pick/);
 });
 
 test("people: too many short picks give no time; 8 still helping is not 'enough'; the 'little' rule is capped or set", () => {
@@ -517,7 +527,7 @@ test("line rule visit: units of one order and SKU at one place are one visit, it
   const sum = (xs) => xs.reduce((n, x) => n + x.total, 0), want = visit.picks.filter((x) => !x.further).reduce((n, x) => n + first.get(x.key), 0) + 7 * 2 / f;
   assert.equal(Math.round(sum(visit.picks)), Math.round(want));
   assert.ok(sum(one.picks) > sum(visit.picks) + 7 * 5, `original ${sum(one.picks)} s, visit ${sum(visit.picks)} s`);
-  assert.throws(() => freeze({ rules: { unitSec: 20 } }), /unitSec/);
+  assert.throws(() => freeze({ rules: { unitSec: 6 } }), /unitSec/);
 });
 
 test("files as Excel writes them: cp949, cp1252, UTF-16 and UTF-8 with BOM are read; a workbook is explained", async () => {

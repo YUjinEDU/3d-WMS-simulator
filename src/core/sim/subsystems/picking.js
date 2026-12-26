@@ -11,9 +11,10 @@ const { rerouteVisits } = require("../../footwear/routing");
 const DETOUR_M = 25; // the longest way round, over the way as planned, that beats waiting at a taken aisle
 const REROUTES = 3; // times a trip
 
-// lineRule "visit": seconds for each further unit of one visit (reach, grab, into the tote). A PLACEHOLDER until the
-// real pick log is measured; the setting unitSec (0.5 to 10 s) replaces it.
-const VISIT_UNIT_SEC = 2;
+// lineRule "visit": seconds for each further unit of one visit (reach, grab, into the tote). Measured on a real pick
+// log: a further loose piece 0.88 s at the median (0.84 to 0.95), a whole case 4.3 s; a second log shows about 0 s
+// (docs/data/unit-time.md). The setting unitSec (0 to 5 s) replaces it, e.g. for cases or bulky goods.
+const VISIT_UNIT_SEC = 0.9;
 
 class PickingMethods {
   // lineRule "visit": the stop at index i continues the visit of the stop before it (same order, same cell), so it

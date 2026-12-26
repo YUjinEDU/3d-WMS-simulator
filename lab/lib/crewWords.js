@@ -2,6 +2,7 @@
 // Every sentence of the people answer, in one place. English first; a Korean table can sit beside EN with the same keys.
 // decide() (crew.js) gives codes and minutes; this file only turns them into words. A time arrives here already written
 // ("10:05", or "2 h 04 min" when the file has no clock); `when` puts it in a sentence.
+const { VISIT_UNIT_SEC } = require("../../src/core/sim/subsystems/picking"); // the measured default the engine uses
 const EN = {
   clock: (min) => { const m = ((Math.round(min) % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; },
   duration: (min) => { const m = Math.round(min); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`; },
@@ -40,6 +41,7 @@ const EN = {
   beyondPacking: (w, n, picked, packed, k) => `Beyond that, packing absorbs the gain: with ${w.pickers(n)} picking would end ${w.when(picked, k)}, but the last order would still be packed ${w.when(packed, k)}. More packers, not pickers, would move it.`,
   beyondAisles: (w, from, to) => `Beyond that, pickers wait for each other in the aisles: ${from} % of their time, ${to} % with one more.`,
   beyondWork: (w, n, pct) => `Beyond that, one more picker finds little work: with ${w.pickers(n)} the least busy one picks ${pct} % of the average, because the orders do not split into more trips at once.`,
+  narrow: () => "This is the worst case for narrow aisles where nobody can pass: in aisles wide enough to pass, pickers hold each other up less, so more pickers are worth more than shown here.",
   beyondUnclear: () => "Beyond that, one more picker saves little, and the simulation shows no single cause: packing, waiting in aisles and the share of work stay about the same.",
   noneMeetsAll: (w, hi, deadline, k) => `No crew of up to ${w.pickers(hi)} has every order packed ${w.by(deadline, k)} on every try.`,
   dateOnly: (col) => `The column "${col}" has dates without times: all orders of the day are there at the start and go to pickers as they become free.`,
@@ -59,7 +61,7 @@ const EN = {
   assumedHead: "Assumed:",
   layout: "The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.",
   encoding: (name) => name === "UTF-16" ? "The file is UTF-16 text, as its first bytes say; it was read as such." : `The file is not UTF-8; it was read as ${name}, the encoding that gives known column names.`,
-  units: "Every unit counts as one pick: a row with quantity 3 is three picks.",
+  units: (sec, given) => `A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds ${sec} s (${given ? "your setting" : "measured on a real pick log for loose pieces; give unitSec, e.g. 4.3, for whole cases or bulky goods"}). A pick trip takes at most 27 units and 8 orders, the model's trolley.`,
   timesFrom: (col, first) => `Orders count from their time in the column "${col}"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at ${first}.`,
   startClamp: (start, n) => `Pickers start at ${start}; ${n} order rows placed earlier are waiting for them then.`,
   noStart: (first) => `Pickers start with the first pick trip, at ${first}; give start (e.g. 08:00) if your shift begins later.`,
@@ -110,6 +112,8 @@ function render(decision, ctx, lang = "en") {
       if (L.beyond === "unclear") limit.push(w.beyondUnclear());
       if (n === ctx.hi && !L.up) limit.push(w.noRoom(w, n, ctx.hi < 8));
     }
+    // The model check (docs/data/model-check.md) found meeting others costs 2 to 3 times what it does in a real warehouse.
+    if (L?.beyond === "aisles" || (c.waitPct?.mean ?? 0) >= 10) limit.push(w.narrow());
     const tail = L?.packingTail;
     if (tail && L.beyond !== "packing") limit.push((tail.morePackers ? w.packingTail : w.packingUntested)(w, at(tail.picked.mean), at(tail.packed.mean), ctx.packers, k));
   }
@@ -121,7 +125,7 @@ function render(decision, ctx, lang = "en") {
     ...(ctx.day ? [w.day(ctx.day.used, ctx.day.by, ctx.day.all)] : []),
     ctx.dateOnly ? w.dateOnly(ctx.timeColumn) : ctx.timeColumn ? w.timesFrom(ctx.timeColumn, at(0)) : w.noTimes(ctx.start),
     ...(ctx.clamped ? [w.startClamp(ctx.start, ctx.clamped)] : ctx.timeColumn && k && !ctx.start ? [w.noStart(at(0))] : []),
-    ...(ctx.mapping ? [w.mapping] : []), ...(ctx.encoding ? [w.encoding(ctx.encoding)] : []), ...(ctx.warnings || []), ...(ctx.hasQuantity ? [w.units] : []), w.waves(ctx.linesPerWave, ctx.waveWindowMin), w.staff(ctx.packers),
+    ...(ctx.mapping ? [w.mapping] : []), ...(ctx.encoding ? [w.encoding(ctx.encoding)] : []), ...(ctx.warnings || []), ...(ctx.hasQuantity ? [w.units(ctx.unitSec ?? VISIT_UNIT_SEC, ctx.unitSec !== null && ctx.unitSec !== undefined)] : []), w.waves(ctx.linesPerWave, ctx.waveWindowMin), w.staff(ctx.packers),
     ...(short >= 1 && decision.mode !== "untrusted" ? [w.shortSeen(short)] : []), w.triesNote(ctx.seeds), w.ruleLittle(w.minutes(decision.rule.little), decision.rule.given !== null), w.stoppedEarly];
   return { answer: answer.join(" "), limit: limit.join(" "), table, assumptions, problems: decision.problems.map((p) => w.problem(w, p)) };
 }
