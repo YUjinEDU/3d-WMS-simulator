@@ -13,7 +13,7 @@ const store = require("../lib/store");
 
 const CLOCK = /^(\d{1,2}):(\d{2})$/, DATED = /^(\d{4}[-/.]\d{1,2}[-/.]\d{1,2})/;
 const clockMin = (s) => { const m = CLOCK.exec(s); return m && +m[1] < 24 && +m[2] < 60 ? +m[1] * 60 + +m[2] : null; };
-const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+const hhmm = (min) => `${String(Math.floor((min % 1440) / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
 const pairs = (rows, at) => rows.reduce((n, r) => n + (at.qty === undefined ? 1 : Number(r.cells[at.qty]) || 0), 0);
 
 // The rows of one day, and orders placed before the start moved to the start. Orders stay whole: an order belongs to
@@ -95,7 +95,10 @@ const PEOPLE = {
     const { read } = day.changed ? readTimes(day.text, warehouse, first.mapping ? { ...options, skuMapping: "by-demand" } : options) : first, mapping = first.mapping;
     let file = input.file, baseDir = ctx.baseDir;
     if (day.changed) { file = store.save(store.at("people", sha(day.text).slice(0, 20) + ".csv"), day.text); baseDir = process.cwd(); }
-    const arrivals = read.waves.map((w) => ({ atMin: w.atMin, lines: w.orders.reduce((n, o) => n + o.lines.length, 0) })), lastArrival = timeColumn ? arrivals.at(-1).atMin : 0;
+    // The engine's minute 0 is the first wave going out (engine.js ordersFor), which can be later than the first order.
+    const w0 = read.waves[0].atMin, arrivals = read.waves.map((w) => ({ atMin: w.atMin - w0, lines: w.orders.reduce((n, o) => n + o.lines.length, 0) }));
+    const lastArrival = timeColumn ? arrivals.at(-1).atMin : 0;
+    if (day.origin !== null && timeColumn) day.origin += w0;
 
     let deadline = null;
     if (input.deadline !== undefined) {
@@ -128,7 +131,7 @@ const PEOPLE = {
       decision: { ...decision, deadlineMin: deadline, originClock: day.origin === null ? null : hhmm(day.origin) }, orders: { ...read.summary, wavesUsed: read.waves.length, columns: read.columns, day: day.day },
       trials: seen.map((t, i) => ({ pickers: t.pickers, packers: t.packers, seed: t.seed, id: records[i].key ?? null, status: t.summary.status })) };
     const answer = finish("people", input, output, records, version);
-    return { ...answer, text: text(words) };
+    return { ...answer, text: text(words, input.lang) };
   },
 };
 module.exports = [PEOPLE];

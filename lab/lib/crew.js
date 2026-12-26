@@ -113,22 +113,32 @@ function decide(question, seen) {
     return { ...c, bySeed: undefined, savedByLast: prev, meets: question.deadline === null ? null : meets(c, question.deadline) && c.complete,
       late: question.deadline === null ? null : [...c.bySeed.values()].filter((s) => !usable(s) || s.packedAt > question.deadline).length };
   });
-  const at = step.pick ?? null, c = at === null ? null : crew(at);
-  let limit = null;
-  if (c && c.ok) {
-    const next = tried.includes(at + 1) ? saving(c, crew(at + 1)) : null, more = crewOf(question, seen, at, question.packers + 1);
-    const packerSaving = more.tried ? saving(c, more) : null, xs = [...c.bySeed.values()].filter(usable);
-    const lastArrival = xs[0]?.lastArrival ?? 0;
-    if (packerSaving && packerSaving.mean > (next?.mean ?? 0) && !isLittle(packerSaving, more))
-      limit = { kind: "packing", pickedAt: c.picked, packedAt: c.packed, morePackers: { packers: more.packers, packed: more.packed, saving: packerSaving } };
-    else if (lastArrival > 0 && xs.every((s) => s.waitingAtLastArrival === 0))
-      limit = { kind: "arrivals", lastArrival, afterLast: spread(xs.map((s) => s.packedAt - lastArrival)) };
-    else if (at === question.hi && (step.mode === "none" || (rows.find((r) => r.pickers === at).savedByLast && !isLittle(rows.find((r) => r.pickers === at).savedByLast, c))))
-      limit = { kind: "most-pickers", hi: question.hi };
-    else limit = { kind: "pickers", next, waitPct: c.waitPct, nextWaitPct: tried.includes(at + 1) ? crew(at + 1).waitPct : null };
-    if (limit.kind !== "packing" && packingSuspected(c)) limit.packingTail = { pickedAt: c.picked, packedAt: c.packed, morePackers: more.tried ? { packers: more.packers, packed: more.packed, saving: packerSaving } : null };
-  }
+  const at = step.pick ?? null, c = at === null ? null : crew(at), top = crew(question.hi);
+  const limit = c && c.ok ? limitOf(question, seen, at, rows, step.mode) : null;
   const problems = seen.filter((r) => r.summary.status !== "ok" || !r.summary.finished).map((r) => ({ pickers: r.pickers, packers: r.packers, seed: r.seed, status: r.summary.status, finished: r.summary.finished, error: r.summary.error }));
-  return { mode: step.mode, recommended: step.mode === "none" ? null : at, shown: at, limit, rows, problems, rule: { ...RULE, little: c ? round(littleFor(c), 1) : RULE.littleMin } };
+  return { mode: step.mode, recommended: step.mode === "none" ? null : at, shown: at, limit, rows, problems, top: top.ok ? { pickers: top.pickers, packed: top.packed } : null, rule: { ...RULE, little: c ? round(littleFor(c), 1) : RULE.littleMin } };
+}
+
+const good = (crew) => [...crew.bySeed.values()].filter(usable);
+const facts = (crew) => ({ pickers: crew.pickers, picked: crew.picked, packed: crew.packed, waitPct: crew.waitPct });
+// What sets the finish of the crew at: tested in this order, each from what the simulation did.
+function limitOf(question, seen, at, rows, mode) {
+  const crew = (n, k) => crewOf(question, seen, n, k), c = crew(at), tried = rows.map((r) => r.pickers), little = littleFor(c);
+  const up = tried.includes(at + 1) ? crew(at + 1) : null, next = up ? saving(c, up) : null;
+  const more = crew(at, question.packers + 1), packerSaving = more.tried ? saving(c, more) : null;
+  const top = crew(Math.max(...tried)), lastArrival = good(c)[0]?.lastArrival ?? 0, extra = {};
+  if (packingSuspected(c)) extra.packingTail = { ...facts(c), morePackers: more.tried ? { packers: more.packers, packed: more.packed, saving: packerSaving } : null };
+  // One more packer saves more than one more picker, and not little.
+  if (packerSaving && packerSaving.mean > (next?.mean ?? 0) && !isLittle(packerSaving, more))
+    return { kind: "packing", ...facts(c), morePackers: { packers: more.packers, packed: more.packed, saving: packerSaving } };
+  // The largest crew had nothing else waiting when the last orders came in, and this crew finishes about as early.
+  if (lastArrival > 0 && top.ok && good(top).every((s) => s.waitingAtLastArrival === 0) && c.packed.mean - top.packed.mean < little)
+    return { kind: "arrivals", lastArrival, afterLast: spread(good(c).map((s) => s.packedAt - lastArrival)), top: facts(top), ...extra };
+  const own = rows.find((r) => r.pickers === at);
+  if (at === question.hi && (mode === "none" || (own.savedByLast && !isLittle(own.savedByLast, c)))) return { kind: "most-pickers", hi: question.hi, ...extra };
+  // Past this crew, what eats the gain of one more picker: packing (picking ends earlier, packing not), the aisles, or too little work to share.
+  let beyond = null;
+  if (up?.ok) beyond = c.picked.mean - up.picked.mean >= little && c.packed.mean - up.packed.mean < little ? "packing" : up.waitPct.mean - c.waitPct.mean >= 3 ? "aisles" : "work";
+  return { kind: "pickers", beyond, here: facts(c), up: up?.ok ? facts(up) : null, ...extra };
 }
 module.exports = { RULE, summarize, nextTrials, decide, crewOf, saving };
