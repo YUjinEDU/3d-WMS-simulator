@@ -6,6 +6,7 @@ import { bindTerminal } from "./TerminalWindow";
 import { exportRows } from "./csv";
 import { bundle } from "../session/findings";
 import { t, getLang } from "../words";
+import { switchButton } from "../words/dom";
 
 function element(tag,label) {
   const el=document.createElement(tag);
@@ -79,6 +80,7 @@ export function bindMonitor(w,panel) {
     }
   }));
   q("[data-depot]").textContent=t("mon.depot", { strategy: w.meta.strategy });
+  q(".wm_header").append(switchButton({ confirmText: t("lang.switch.confirm") }));
   q("[data-home]").onclick=()=>legend.querySelector("button").click();
   q("[data-sessions]").onclick=()=>panel.querySelector("[data-session]").click();
   const input=q("input[type=search]"), filter=q("select"), live=q("[data-live]");

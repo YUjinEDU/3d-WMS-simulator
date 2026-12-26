@@ -3,6 +3,7 @@
 //   picker        피커    a person who walks the aisles and takes products for orders. Not "order picker" or "operator".
 //   packer        포장 작업자   a person at a packing bench. Not "packager".
 //   crew          작업조  the pickers and packers of one run, as one number.
+//   try           시드    one run of a setting with its own random draws; the research word is "seed", used only for the Run seed and Stock seed inputs. (Korean here stays 시드; the answer page says 시도.)
 //   pair          켤레    the unit of footwear; "unit" only where a unit is not a pair.
 //   order         주문    what a customer sent; one or more lines.
 //   pick line     피킹 라인  one product and size on an order: the thing a picker picks. "Line" alone where the context is clear.
@@ -31,7 +32,7 @@
 //   stock mismatch 재고 불일치  the shelf holds a different number than the system says.
 //   replay        재현    running the same recorded run again. Recording: the file of a run.
 //   shift, run    실행    one simulated day on screen; "run" in sentences, "simulation" for the program.
-// Research words that do not appear on screen: seed ("try"), arm, strategy, exposure, drift.
+// Research words that do not appear on screen: arm, strategy, exposure, drift.
 
 // The words of the page in English: one flat object, same keys and same {placeholders} as ko.js (scripts/test_words.js checks).
 // A value is a text, or { one, other } where English has a plural: the number is the value named count.
@@ -83,6 +84,7 @@ module.exports = {
   "lang.name.ko": "한국어",
   "lang.switch.en": "Read this page in English",
   "lang.switch.ko": "Read this page in Korean",
+  "lang.switch.confirm": "Changing the language reloads the page, and the run starts again from the beginning. Continue?",
 
   // home
   "home.title": "Warehouse simulator",
@@ -357,7 +359,7 @@ module.exports = {
   "ops.cause.unknown": "Cause unknown",
   "ops.stops": "{stopCursor} / {length} stops",
   "ops.find.runs": { one: "Calculated from {count} run", other: "Calculated from {count} runs" },
-  "ops.find.needrepeat": "Needs repeats",
+  "ops.find.needrepeat": "Needs more tries",
   "ops.find.agree": "{over} of {runs} runs over the limit, the same subject {same} times",
   "ops.find.unchecked": "Not checked yet",
   "ops.view.workers": "Workers · equipment",
@@ -427,7 +429,7 @@ module.exports = {
   "ops.find.found": "Over the limit ({threshold}), so picked as something to look at. This does not mean it is the cause.",
   "ops.find.clear": "Below the limit ({threshold}).",
   "ops.find.calc": "Calculation · {numName} {num} ÷ {denName} {den}",
-  "ops.find.obs.repeat": "Observed · separate repeated runs. The run on screen, its disruptions and changes made during the run are not included",
+  "ops.find.obs.repeat": "Observed · separate tries. The run on screen, its disruptions and changes made during the run are not included",
   "ops.find.obs": "Observed · {from}–{to}, {minutes} min{note}",
   "ops.find.obs.note": ". Note: {missing}",
   "ops.find.counter": "Counter-examples and limits · {list}",
@@ -1377,22 +1379,22 @@ module.exports = {
   "rep.all.better": "All better",
   "rep.all.worse": "All worse",
   "rep.same": "No difference",
-  "rep.intro": "Each condition is run again from the start with the same repeats, and the results are averaged. The run on screen stays as it is, and its disruptions and changes made during the run are not included.",
+  "rep.intro": "Each condition is run again from the start, once for each try. Every condition gets the same tries, and the results are averaged. The run on screen stays as it is, and its disruptions and changes made during the run are not included.",
   "rep.pickers.label": "Number of pickers (up to four)",
   "rep.factor": "Also change",
   "rep.levels": "Values to compare (up to four)",
-  "rep.seeds": "Repeats",
-  "rep.seeds3": "3 repeats",
-  "rep.seeds5": "5 repeats",
+  "rep.seeds": "Tries",
+  "rep.seeds3": "3 tries",
+  "rep.seeds5": "5 tries",
   "rep.minutes": "Length of one run",
   "rep.m30": "30 min",
   "rep.h1": "1 hour",
   "rep.h2": "2 hours",
   "rep.run": "Run the experiment",
   "rep.stop": "Stop calculating",
-  "rep.note": "Large numbers are averages; the brackets show the smallest and the largest value. The line below compares each result with the baseline repeat by repeat. If the direction differs between repeats, do not decide from this experiment alone. Short picks and waiting can fall together when throughput falls, so read them together with picks and shipped.",
-  "rep.runs": "Results by repeat",
-  "rep.col.seed": "Repeat",
+  "rep.note": "Large numbers are averages; the brackets show the smallest and the largest value. The line below compares each result with the baseline try by try. If the direction differs between tries, do not decide from this experiment alone. Short picks and waiting can fall together when throughput falls, so read them together with picks and shipped.",
+  "rep.runs": "Results by try",
+  "rep.col.seed": "Try",
   "rep.col.picked": "Picked (pairs)",
   "rep.col.short": "Short (lines)",
   "rep.col.shipped": "Shipped (orders)",
@@ -1404,7 +1406,7 @@ module.exports = {
   "rep.benches": { one: "{count} bench", other: "{count} benches" },
   "rep.err.none": "Choose at least one condition.",
   "rep.err.many": "You can choose up to four for one item.",
-  "rep.count": "{n} conditions × {seeds} repeats = {runs} runs",
+  "rep.count": "{n} conditions × {seeds} tries = {runs} runs",
   "rep.current": " (current)",
   "rep.stopped": "Calculation stopped.",
   "rep.bench": "Packing bench",
@@ -1417,8 +1419,8 @@ module.exports = {
   "rep.min": "{name} minimum",
   "rep.max": "{name} maximum",
   "rep.delta": "{name} difference from baseline",
-  "rep.better": "{name} repeats that improved",
-  "rep.worse": "{name} repeats that got worse",
+  "rep.better": "{name} tries that improved",
+  "rep.worse": "{name} tries that got worse",
   "rep.yes": "yes",
   "rep.staffing": "Effect of adding pickers · {list}",
   "rep.preparing": "Preparing…",

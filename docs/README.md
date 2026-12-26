@@ -65,6 +65,8 @@ Every document in `docs/` is indexed below by role and topic. Paths are relative
 | [`architecture.md`](architecture.md) | 전체 모듈 지도, 엔진(`src/core/sim`)과 렌더러(`src/core/footwear`) 경계 |
 | [`testing.md`](testing.md) | 빠른 게이트·느린 게이트·브라우저 E2E·변이 테스트 구성 및 소요 시간 |
 | [`design/upstream-inventory.md`](design/upstream-inventory.md) | 업스트림(원본 프로젝트)에서 물려받은 파일과 줄, 제거·교체 단계, `scripts/upstream_remains.js`로 확인하는 방법 |
+| [`glossary.md`](glossary.md) | The words of the English and Korean page: the term chosen and why, and the Korean sentences the engine stores (translated at the screen) |
+| [`design/languages.md`](design/languages.md) | English first, Korean second: which language is chosen, the words in one place, what the engine keeps, what is not translated, the tests |
 | [`design/static-site.md`](design/static-site.md) | 서버 없이 열리는 페이지: 파일 구성, 테스트, 첫 로드 크기(원본·gzip), 하지 않은 개선과 얻을 이득, 브라우저에서만 확인할 것 |
 | [`design/three-upgrade-plan.md`](design/three-upgrade-plan.md) | three.js 0.124에서 최신으로 올리는 계획(아직 하지 않음): 빛과 색이 바뀌는 곳, 단계, 화면으로 확인하는 방법 |
 | [`design/package.md`](design/package.md) | npm 패키지(아직 게시하지 않음): 구성, 크기(3.0 MB)와 데이터 비용, 결과가 저장되는 곳, 검증 방법, 이름 후보 |

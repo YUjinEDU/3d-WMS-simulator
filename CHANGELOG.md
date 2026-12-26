@@ -6,6 +6,9 @@ is under Unreleased.
 ## [Unreleased]
 
 ### Added
+- The page speaks English first, Korean second: `?lang=`, else the choice kept in the browser, else the browser's language, else English; a switch on the home page and in the opened
+  warehouse. The words are in `src/core/words/` (`en.js`, `ko.js`, `t(key, values)`); nothing in the engine changed, and the Korean sentences it stores are translated at the screen.
+  `docs/glossary.md`, `docs/design/languages.md`, `scripts/test_words.js`.
 - `npx <name> people orders.csv` and `npx <name>`: the command of the npm package (`bin/cli.js`), a small local server for the page
   and the lab's tools; the package is 3.0 MB (it was 47.5 MB). Not published. `docs/design/package.md`.
 - The lab keeps its results in `./lab-results` of the working folder when it is installed as a package (`lab/out` in a checkout).

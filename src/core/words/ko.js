@@ -49,6 +49,7 @@ module.exports = {
   "lang.name.ko": "한국어",
   "lang.switch.en": "Read this page in English",
   "lang.switch.ko": "이 페이지를 한국어로 보기",
+  "lang.switch.confirm": "언어를 바꾸면 페이지를 다시 불러오며 실행이 처음부터 다시 시작됩니다. 계속할까요?",
 
   // home
   "home.title": "물류센터 시뮬레이터",
