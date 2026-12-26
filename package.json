@@ -13,7 +13,7 @@
     "logistics",
     "picking",
     "simulator",
-    "discrete-event"
+    "staffing"
   ],
   "homepage": "https://github.com/YUjinEDU/3d-WMS-simulator#readme",
   "bugs": {

@@ -81,8 +81,8 @@ that is the reason to use it. The 3D view is there to make an answer believable,
   header (eleven languages and a few more), lets the cells break ties, joins a date and a clock column, refuses rounded order numbers, and
   begins every answer with `Your file was read as: order number = "...", ...`. When it is not clear it refuses with the candidates and the exact
   setting to type. What it still cannot read: date styles it does not know (two-digit years, `D.2026-11-06`), fractional quantities, headers of
-  hundreds of columns with colons. On 51 real order files kept
-  from its builder it reads 29 right at once (9 before), asks the right question for 12, refuses 8, and reads **2 wrong without a word** (4 before): that comes first
+  hundreds of columns with colons. On 51 files kept
+  from its builder (the headers of real programs, rows made up) it reads 29 right at once (9 before), asks the right question for 12, refuses 8, and reads **2 wrong without a word** (4 before): that comes first
   ([exam](data/public-datasets.md)).
 - Pickers rest 15 min about every 2 hours, in a lull when there is one (`breakRule: due`, [account](design/last-orders.md)); packers do not rest in the model, and the answer says so.
 - Nothing shows yet that people want a list of moves: of 48 posts by small owners none asks for one, 17 ask where a product is ([locations](data/locations.md); search excerpts, so weak).
