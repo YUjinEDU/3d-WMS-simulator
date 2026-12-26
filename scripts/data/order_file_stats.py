@@ -8,7 +8,7 @@ Definitions (the same for every file):
   line      one data row that survives the filters
   order     distinct value of --order
   day       calendar date of --time as written in the file (no time zone shift); without --time there is no day
-  top10 / top1pct   share of ALL lines (not units) held by the 10 busiest SKUs / by the busiest 1 % of SKUs
+  top10 / top1pct / top20pct   share of ALL lines (not units) held by the 10 busiest SKUs / the busiest 1 % / the busiest 20 % of SKUs
   gap       seconds between two consecutive picks of the same worker on the same day (needs --worker and a clock time)
 Filters: --drop-returns drops rows whose order id starts with C or whose quantity is <= 0;
          --drop-nonproduct drops rows whose SKU does not start with 5 digits (UCI fee and postage codes: POST, DOT, M, ...).
@@ -150,6 +150,8 @@ def main():
     out["top10_sku_share_of_lines_pct"] = round(100 * sum(srt[:10]) / max(1, tot), 1)
     k = max(1, len(srt) // 100)
     out["top1pct_sku_share_of_lines_pct"] = round(100 * sum(srt[:k]) / max(1, tot), 1)
+    k20 = max(1, round(len(srt) * 0.2))
+    out["top20pct_sku_share_of_lines_pct"] = round(100 * sum(srt[:k20]) / max(1, tot), 1)
     out["skus_for_80pct_of_lines"] = next((i + 1 for i in range(len(srt)) if sum(srt[:i + 1]) >= 0.8 * tot), None)
     if o.time:
         days = defaultdict(list)

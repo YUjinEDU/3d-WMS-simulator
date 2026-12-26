@@ -4,7 +4,8 @@
 
 Columns used: found_by (A, B, A+B, R3 = found later by the third round), kind, dup_of, access and the four content fields.
 Rules (the same for every stratum):
-  dataset  a row with an empty dup_of (a duplicate row points at the row it repeats)
+  dataset  a row with an empty dup_of (a duplicate row points at the row it repeats) and kind other than GROUP (a row that
+           lists names looked at and set aside)
   open     access starts with "open" and does not mention a login, payment, approval, e-mail, embargo, challenge or membership
   on topic one of orders_sku_lines, sku_locations, layout is yes/partial, or pick_log is not "no" and not a robot log
   A sample = found_by A or A+B; B sample = found_by B or A+B; R3 rows are not in either sample
@@ -46,8 +47,8 @@ def estimate(pop, label):
           f"unseen-by-both={max(0, n_hat - union):3.0f} found-only-in-round-3={r3}")
 
 
-ds = [r for r in rows if not r["dup_of"]]
-print(f"rows {len(rows)}, duplicate rows {len(rows) - len(ds)}, datasets {len(ds)}")
+ds = [r for r in rows if not r["dup_of"] and r["kind"] != "GROUP"]
+print(f"rows {len(rows)}, duplicate rows {sum(1 for r in rows if r['dup_of'])}, group rows (names set aside, not datasets) {sum(1 for r in rows if r['kind'] == 'GROUP')}, datasets {len(ds)}")
 for fb in ("A", "B", "A+B", "R3"):
     print(f"  found_by {fb}: {sum(1 for r in ds if r['found_by'] == fb)} datasets")
 base = [r for r in ds if is_open(r["access"])]
