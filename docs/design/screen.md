@@ -13,21 +13,28 @@ below. The 3D view comes last: it makes the answer believable, it is not the rea
 
 ## Layout (one column on a phone, two from 900 px)
 
-1. **Answer** (top). A label says whose orders these are ("Example: one day of a shoe warehouse"). The answer in one
-   sentence, large. The sentence on what limits the finish. A dot per crew size 1 to 8: when the last order is
-   packed, the range over the tries as a thin line, an open dot for one try only, the deadline as a dashed line. Crew
-   sizes the search did not need say "not simulated", never drawn. The same numbers as a table below the chart (the
-   chart is hidden from screen readers; the table is not).
-2. **And if you stay at 2 pickers?** Under the example only: the why answer for one picker fewer, with the deadline
+The visitor's own file is on the first screen: at 1440x900 the answer, its chart and the drop zone are all in view
+(`scripts/e2e/ask.js` checks it, and that on a phone the drop zone comes right after the chart).
+
+1. **Answer** (left column; top on a phone). A label says whose orders these are ("Example: one day of a shoe
+   warehouse"). The answer in one sentence, large. One line: this is not your warehouse, so read the differences
+   between crew sizes, not the exact times. The sentence on what limits the finish. A dot per crew size 1 to 8: when
+   the last order is packed, the range over the tries as a thin line, an open dot for one try only, the deadline as a
+   dashed line. Crew sizes the search did not need say "not simulated" and are never drawn.
+2. **Your own orders** (right column; after the chart on a phone). The heading and the line that the file is read on
+   this computer and sent nowhere, the drop zone (also a button that opens the file picker), then what a file needs,
+   an optional deadline and a "paste rows" box. Without the engine (`engine.js` not built or not loaded), the stand-in
+   answers and a line before the drop says that own files cannot be played through yet.
+3. **About this answer** (`#ask-more`, under the answer). The same numbers as a table, in a closed `<details>` (the
+   chart is hidden from screen readers; the table is not). Then the full lists **What was assumed** and **What this
+   answer does not cover**.
+4. **And if you stay at 2 pickers?** Under the example only: the why answer for one picker fewer, with the deadline
    the answer's crew meets. The cause in one sentence, the rest, where the late orders' time went as a table.
-3. **What was assumed** and **What this answer does not cover**, as two short lists beside the answer.
-4. **Your own orders.** A drop zone that is also a button (opens the file picker), a "paste rows" box, an optional
-   deadline, and one line: the file is read on this computer and not sent anywhere. Without the engine (`engine.js`
-   not built or not loaded), the stand-in answers and a line before the drop says that own files cannot be played
-   through yet.
 5. **Coming later**: "Which products should I move?", said plainly as not started.
 6. **Watch the day in 3D**: a link to the 3D page.
 7. Footer: data credit (CC BY 4.0), licence, language switch also at the top.
+
+Korean text breaks between words (`word-break: keep-all`, with `overflow-wrap: anywhere` for a long run).
 
 Light and dark follow the system setting. Everything a file brings (file name, column names, order numbers, SKUs,
 the engine's error text) is set as text, never as HTML.
@@ -69,9 +76,10 @@ One region holds the answer; a status line (`aria-live`) says what changed.
 2. **A refusal as data.** A refused file makes the tool throw; the command line prints `Error: …` and gives no JSON.
    The page needs `{ refused: { reasons: [...], next: "..." } }` with a code per reason, and for a missing column the
    file's headers as a list (today they are inside a sentence).
-3. **Partial results per crew.** `onProgress(done, total)` counts trials, and `total` grows round by round, so no
-   percentage can be drawn. The page needs, after each round, the rows of `decide()` so far, and the most trials the
-   search can still ask for.
+3. **Partial results per crew.** Done: after each round `people.js` calls
+   `ctx.onRound({ role, day, decision })` (`decision` in the answer's own shape, with `deadlineMin` and `originClock`;
+   `role` is null until the normal and the busiest day come). The engine keeps the rounds per day, and a round of a new
+   day starts a second chart. Still missing: the most trials the search can still ask for, so the bar has no end.
 4. **Cancel.** `ask(file, options, onProgress)` takes `options.signal` (an `AbortSignal`). The engine ends the running
    trials' workers at once, as `trials.js` kills its processes; finished trials stay in the page's store.
 5. **The orders' own warnings** (`orders.js`: header on line 3, rows left out, dates read day first) reach the page as
@@ -130,10 +138,20 @@ bundle. Addresses are relative to `engine.js`: the data one folder up, the worke
 once (4.4 MB) and posts it to each worker. Workers: one fewer than `navigator.hardwareConcurrency`, at most 8. Sizes:
 `engine.js` 518 KB and `trial.js` 465 KB before compression, on top of the 56 KB page.
 
-**What it does not do yet:** Korean sentences (`run()` gives English and keeps its `ctx`; list item 1). Rows so far
-(`onProgress(done, null)`; item 3). The refusal as data (it is `{ refused: message, header }`, the stand-in's form;
-item 2). Limits shown before it starts (time, background tab, a browser without `DecompressionStream` or `Worker`, a
-file too big).
+**While it runs** `onProgress(done, partial)` gets `partial = { estimate: { rows, jobs, lowSec, highSec }, rounds }`.
+- **Before the first trial**, the page says how long it will take on this computer. The estimate comes from the rows and
+  the trials run at once: about 0.8 s + 1.9 ms per row per trial (measured in Node on one computer). There are about
+  14 trials in two rounds of 8 and 6, each round waiting for its longest trial (x 1.3). The range shown is half to
+  twice that. `engine-timing.json` from CI puts a browser's real time beside it.
+- **The crews** come in round by round, as charts.
+- **Background tab:** Web Workers keep running in a hidden tab. A phone may pause the page while its screen is off,
+  and the page says so.
+- **A missing browser part:** a browser without `Worker` is told so at once, and so is a workbook without
+  `DecompressionStream` (`{ kind: "unsupported", missing }`, never a page that waits for ever).
+- **A file too big:** over 20 MB the page says so before reading it (the lab refuses beyond 50,000 pairs).
+
+**Not yet:** Korean sentences for a visitor's file (`run()` will return its `ctx`; list item 1), and the refusal as
+data (it is `{ refused: message, header }`, the stand-in's form; item 2).
 
 **Same file, same answer in other browsers?** Not promised. ECMA-262 (21.3.2) returns `𝔽(the square root of ℝ(n))`
 for `Math.sqrt`, an exact rounding like `+ - * /`. For `sin`, `cos`, `atan2`, `exp` and `hypot` it returns "an

@@ -182,8 +182,9 @@ function differences(a, b, where = "", out = []) {
 async function compare(name, file, bytes, { refused = false, expectDifferent = false, mutate = null } = {}) {
   const began = Date.now(), cliRun = cli(file), { engine, stats } = page(mutate);
   let progress = 0, answer = null, error = null;
+  const partials = []; // as the page gets them: { done, partial } as JSON (the engine keeps one object and updates it)
   const t0 = performance.now();
-  try { answer = await engine.ask({ name: path.basename(file), bytes: toArrayBuffer(bytes) }, { jobs: 2 }, (done) => { progress = done; }); } catch (e) { error = e; }
+  try { answer = await engine.ask({ name: path.basename(file), bytes: toArrayBuffer(bytes) }, { jobs: 2 }, (done, partial) => { progress = done; partials.push({ done, partial: JSON.parse(JSON.stringify(partial)) }); }); } catch (e) { error = e; }
   const pageSec = (performance.now() - t0) / 1000, line = await cliRun, out = line.out;
   const bad = [], timing = { page: 0, cli: 0 };
   if (error) bad.push(`the page threw: ${error.message}`);
@@ -209,13 +210,21 @@ async function compare(name, file, bytes, { refused = false, expectDifferent = f
     }
     if (!bad.length && records !== want.trials.length) bad.push(`only ${records} of ${want.trials.length} trial records compared`);
     if (progress !== want.trials.length) bad.push(`progress ended at ${progress}, trials ${want.trials.length}`);
+    // While it runs: the estimate before the first trial, the crews round by round, the last round's decision the answer's.
+    const first = partials[0], last = partials.at(-1);
+    if (!first || first.done !== 0 || !first.partial.estimate || !(first.partial.estimate.lowSec < first.partial.estimate.highSec)) bad.push(`no estimate before the first trial: ${JSON.stringify(first)}`);
+    if (!last || last.partial.rounds.length !== 1) bad.push(`rounds of one day: ${last && last.partial.rounds.length}`);
+    else if (JSON.stringify(last.partial.rounds[0].decision) !== JSON.stringify(want.decision)) bad.push(`the last round's decision is not the answer's: ${differences(want.decision, last.partial.rounds[0].decision).join("; ")}`);
+    const roundsSeen = new Set(partials.map((p) => JSON.stringify(p.partial.rounds))).size - 1;
+    if (roundsSeen < 2) bad.push(`the crews came in ${roundsSeen} round(s), not round by round`);
   }
   const head = answer && (answer.answer || answer.refused || "").split("\n")[0];
   if (expectDifferent) ok(bad.length > 0, `${name}: the page agrees with the command line on a file with one number changed, so this check proves nothing`);
   else ok(!bad.length, `${name}:\n  ${bad.join("\n  ")}`);
   console.log(`${bad.length && !expectDifferent ? "differs" : expectDifferent ? (bad.length ? "differs, as it must" : "AGREES") : "same"}  ${name}: ${head}`);
   if (expectDifferent && bad.length) console.log(`  first difference: ${bad[0].slice(0, 300)}`);
-  console.log(`  page ${pageSec.toFixed(1)} s in this Node, ${stats.workers} workers, trials ${timing.page.toFixed(1)} s in them; command line trials ${timing.cli.toFixed(1)} s CPU; both ${((Date.now() - began) / 1000).toFixed(1)} s`);
+  const est = partials[0] && partials[0].partial && partials[0].partial.estimate;
+  console.log(`  page ${pageSec.toFixed(1)} s in this Node (estimate ${est ? `${est.lowSec} to ${est.highSec} s for ${est.rows} rows, ${est.jobs} at once` : "none"}), ${stats.workers} workers, trials ${timing.page.toFixed(1)} s in them; command line trials ${timing.cli.toFixed(1)} s CPU; both ${((Date.now() - began) / 1000).toFixed(1)} s`);
 }
 
 async function main() {

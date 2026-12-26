@@ -128,6 +128,8 @@ const PEOPLE = {
       const before = records.length, done = await runTrials(frozen, { ...ctx, onProgress: (n) => ctx.onProgress?.(before + n, before + frozen.length) });
       version = done.version;
       done.records.forEach((r, i) => { records.push(r); seen.push({ ...next[i], summary: summarize(r, arrivals) }); });
+      // For a page that draws the crews as they come in (src/ask/engine): the decision so far, in the answer's own shape.
+      ctx.onRound?.({ role: null, day: day.day ? day.day.used : null, decision: { ...decide(question, seen), deadlineMin: deadline, originClock: day.origin === null ? null : hhmm(day.origin) } });
     }
     const decision = decide(question, seen);
     const words = render(decision, { origin: day.origin, deadline, deadlineImpossible: question.deadlineImpossible, lastArrival, seeds: seeds.length, hi, hours, packers,

@@ -62,7 +62,7 @@
         (done, partial) => { if (mine === controller) { state = { ...here, kind: "running", done, answer: partial }; draw(false); } });
       state = { ...here, kind: "final", answer };
     } catch (e) {
-      state = e.name === "AbortError" ? { ...here, kind: "cancelled" } : e.kind === "unavailable" ? { ...here, kind: "unavailable" } : { ...here, kind: "error", error: e.message };
+      state = e.name === "AbortError" ? { ...here, kind: "cancelled" } : e.kind === "unavailable" ? { ...here, kind: "unavailable" } : e.kind === "unsupported" ? { ...here, kind: "unavailable", missing: e.missing } : { ...here, kind: "error", error: e.message };
     }
     if (mine === controller) { controller = null; draw(true); }
   }

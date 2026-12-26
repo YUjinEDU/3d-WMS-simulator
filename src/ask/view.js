@@ -85,14 +85,15 @@
       m.caution && el("p", { class: "caution" }, m.caution),
       m.limit && el("p", { class: "limit" }, m.limit),
       m.notice && el("p", { class: "notice" }, m.notice),
-      m.progress && el("div", { class: "progress" }, el("progress", { "aria-labelledby": "ask-head" }), m.headline ? el("p", null, m.progress.text) : null, m.progress.crews && el("p", null, m.progress.crews)),
+      m.progress && el("div", { class: "progress" }, el("progress", { "aria-labelledby": "ask-head" }), m.headline ? el("p", null, m.progress.text) : null, m.progress.crews && el("p", null, m.progress.crews),
+        m.progress.estimate && el("p", { class: "hint" }, m.progress.estimate), m.progress.background && el("p", { class: "hint" }, m.progress.background)),
       m.refusal && (m.columns ? el("details", null, el("summary", null, m.refusal.said), reasons) : reasons),
       m.refusal && m.refusal.next && el("p", null, m.refusal.next),
       m.error && el("p", null, m.error.text),
       m.error && m.error.detail && el("pre", { class: "detail" }, m.error.detail),
       form,
       m.actions.length ? el("p", { class: "actions" }, m.actions.map((a) => button(a, labels[a], a === "retry" ? "primary" : "secondary"))) : null,
-      m.chart && chart(el, m.chart),
+      m.charts ? m.charts.map((c) => chart(el, c)) : m.chart && chart(el, m.chart),
       m.problems && list(el, W.problemsHead, m.problems, "problems")));
   }
 

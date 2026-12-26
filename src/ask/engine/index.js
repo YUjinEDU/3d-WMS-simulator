@@ -20,6 +20,19 @@ const SCRIPT = (typeof document !== "undefined" && document.currentScript && doc
 const DATA_BASE = new URL("../", SCRIPT), WORKER = new URL("trial.js", SCRIPT);
 const plain = new TextDecoder("utf-8", { ignoreBOM: true }); // as Node's readFileSync(file, "utf8")
 const stopped = () => Object.assign(new Error("stopped"), { name: "AbortError" });
+/** The browser lacks something the engine needs: said by name, never a page that waits for ever. */
+const unsupported = (missing) => Object.assign(new Error(`this browser has no ${missing}`), { kind: "unsupported", missing });
+
+/**
+ * How long before it starts, from the rows and the trials at once. Measured on one computer (2026-12-27, the bundle in
+ * Node: 0.9 s a trial for 61 rows, 3.7 s for 1,574): about 0.8 s + 1.9 ms a row. A search takes about 14 trials in two
+ * rounds (8 crew sizes, then the tries around the answer); a round waits for its longest trial (x 1.3). The range is half
+ * to twice that: another computer, another day.
+ */
+function estimate(rows, jobs) {
+  const perTrial = 0.8 + 0.0019 * rows, waves = Math.ceil(8 / jobs) + Math.ceil(6 / jobs), sec = waves * perTrial * 1.3;
+  return { rows, jobs, lowSec: Math.max(5, Math.round(sec / 2)), highSec: Math.max(10, Math.round(sec * 2)) };
+}
 const WORDS = ["answer", "limit", "table", "assumptions", "problems"];
 
 let loading = null, asked = 0;
@@ -50,13 +63,15 @@ async function bytesOf(file) {
 
 /**
  * file: { name, file? (a File), bytes?, text? }   options: { deadline, day, columns, signal, jobs }
- * onProgress(done, partial): trials finished so far; partial is null for now (docs/design/screen.md, list item 3).
+ * onProgress(done, partial): trials finished so far; partial is { estimate: { rows, jobs, lowSec, highSec }, rounds: [{ role,
+ * day, decision }] }, the decision so far of each day (people.js ctx.onRound).
  * Returns people's answer with words: { en }, or { refused, header } when the file cannot be used.
  */
 async function ask(file, options, onProgress) {
   options = options || {};
   const signal = options.signal;
   if (signal && signal.aborted) throw stopped();
+  if (typeof Worker === "undefined") throw unsupported("Web Workers");
   await load();
   const bytes = await bytesOf(file), where = `/visitor/${++asked}/${String(file.name || "orders.csv").replace(/[^\w.-]+/g, "_").slice(-80) || "orders.csv"}`;
   fs.put(where, bytes);
@@ -64,7 +79,19 @@ async function ask(file, options, onProgress) {
   if (signal && signal.aborted) throw stopped();
   const input = { file: where, ...(options.deadline && { deadline: options.deadline }), ...(options.day && { day: options.day }), ...(options.columns && { columns: options.columns }) };
   check(PEOPLE.schema, input, "people"); // as lab/lib/tools.js call()
-  const ctx = { baseDir: "/", jobs: jobsFor(options.jobs), signal, onProgress: (done) => { if (onProgress) onProgress(done, null); } };
+  // What the page draws while it runs: the estimate before the first trial, then the decision after each round, kept per day
+  // (a round of a new day starts a second chart), and the number of trials done.
+  const jobs = jobsFor(options.jobs), rows = Math.max(0, readTextInfo(where, "/").text.split("\n").filter((l) => l.trim() !== "").length - 1);
+  const partial = { estimate: estimate(rows, jobs), rounds: [] };
+  let done = 0;
+  const tell = () => { if (onProgress) try { onProgress(done, partial); } catch (_) { /* the page's own fault; the answer goes on */ } };
+  tell();
+  const ctx = { baseDir: "/", jobs, signal, onProgress: (n) => { done = n; tell(); },
+    onRound: (round) => {
+      const at = partial.rounds.findIndex((r) => r.day === round.day && r.role === round.role);
+      if (at < 0) partial.rounds.push(round); else partial.rounds[at] = round;
+      tell();
+    } };
   let out;
   try { out = await PEOPLE.run(input, ctx); } catch (e) {
     if (signal && signal.aborted) throw stopped();

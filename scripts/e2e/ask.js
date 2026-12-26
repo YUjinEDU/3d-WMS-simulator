@@ -144,8 +144,10 @@ else (async () => {
     };
     assert.equal(await ev("!!window.AskEngine"), true, "the page has no engine (dist/ask/engine.js did not load)");
     // When the first trial ends and when the answer comes, as the page's engine sees them (its onProgress and its promise).
-    await ev(`(() => { const e = window.AskEngine, ask = e.ask; e.ask = (f, o, p) => { const t = window.__timing = { start: performance.now(), first: null, final: null, trials: 0 };
-      return ask(f, o, (d, x) => { if (d > 0 && t.first === null) t.first = performance.now(); t.trials = d; if (p) p(d, x); }).then((a) => { t.final = performance.now(); window.__answer = a; return a; }); }; return true; })()`);
+    await ev(`(() => { const e = window.AskEngine, ask = e.ask; e.ask = (f, o, p) => { const t = window.__timing = { start: performance.now(), first: null, final: null, trials: 0, estimate: null, firstRound: null };
+      return ask(f, o, (d, x) => { if (d > 0 && t.first === null) t.first = performance.now(); t.trials = d;
+        if (x && x.estimate && t.estimate === null) t.estimate = { ...x.estimate, at: performance.now() };
+        if (x && x.rounds && x.rounds.length && t.firstRound === null) t.firstRound = performance.now(); if (p) p(d, x); }).then((a) => { t.final = performance.now(); window.__answer = a; return a; }); }; return true; })()`);
     // Each file starts with no timing, so a wait cannot be met by the run before it.
     const fresh = () => ev("(window.__timing = null, window.__answer = null, true)");
     const done = "window.__timing && window.__timing.final !== null || /^(Error|This file|Something)/.test(document.getElementById('ask-head').textContent)";
@@ -168,10 +170,15 @@ else (async () => {
     await ev("document.getElementById('ask-deadline').value = ''");
     await fresh();
     await choose(unseen["2023-01-16"]);
+    // While it runs: the estimate is said, and the first round's crews are drawn before the answer.
+    await waitFor("!!document.querySelector('.answer.busy .progress .hint') || " + done, 60000);
+    await waitFor("!!document.querySelector('.answer.busy figure.chart') || " + done, 360000);
+    if (await ev("!!document.querySelector('.answer.busy figure.chart')")) await shoot("unseen-running-en-1440-light");
     await waitFor(done, 360000);
     const head = await ev("document.getElementById('ask-head').textContent");
     assert.match(head, /^\d pickers? (is|are) enough|^No crew/, `a day the page has never seen: ${head}`);
     await shoot("unseen-final-en-1440-light");
+    assert.ok(await ev("window.__timing.estimate !== null && window.__timing.firstRound !== null && window.__timing.firstRound < window.__timing.final"), "while it ran: no estimate, or no crews before the answer");
     const timing = JSON.parse(await ev("JSON.stringify(window.__timing)")), about = JSON.parse(await ev("JSON.stringify(window.AskEngine.about())"));
     const memory = await ev(`(async () => {
       const main = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 2 ** 20) : null;
@@ -179,7 +186,8 @@ else (async () => {
       const all = await Promise.race([performance.measureUserAgentSpecificMemory(), new Promise((r) => setTimeout(() => r(null), 30000))]);
       return JSON.stringify({ mainHeapMB: main, allMB: all && Math.round(all.bytes / 2 ** 20), parts: all && all.breakdown.filter((b) => b.bytes).length });
     })()`);
-    const report = { day: "2023-01-16", answer: head, firstTrialSec: +((timing.first - timing.start) / 1000).toFixed(1), answerSec: +((timing.final - timing.start) / 1000).toFixed(1),
+    const report = { day: "2023-01-16", answer: head, firstTrialSec: +((timing.first - timing.start) / 1000).toFixed(1), firstRoundSec: timing.firstRound && +((timing.firstRound - timing.start) / 1000).toFixed(1),
+      answerSec: +((timing.final - timing.start) / 1000).toFixed(1), estimate: timing.estimate && { rows: timing.estimate.rows, jobs: timing.estimate.jobs, lowSec: timing.estimate.lowSec, highSec: timing.estimate.highSec },
       trials: timing.trials, workers: about.workers, jobs: about.jobs, cores: await ev("navigator.hardwareConcurrency"), memory: JSON.parse(memory), lateRun: JSON.parse(late),
       note: "the runner's time, not a visitor's: CI cores, load and headless Chrome; memory read after the answer, not the peak" };
     fs.writeFileSync(path.join(dir, "engine-timing.json"), JSON.stringify(report, null, 1));

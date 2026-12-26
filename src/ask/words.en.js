@@ -59,6 +59,12 @@
   reading: (name) => `Reading ${name} …`,
   running: "Playing the day through with different crew sizes …",
   progress: (done) => `${done} tries done.`,
+  // how long, before it starts: from the rows and the tries run at once, measured on one computer
+  estimate: (low, high, rows, jobs) => `This takes about ${low} to ${high} on this computer: ${rows.toLocaleString("en")} rows, ${jobs} ${jobs === 1 ? "try" : "tries"} at a time. Crew sizes appear as they finish.`,
+  seconds: (s) => (s < 60 ? `${s} s` : `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ""}`),
+  background: "You can use the page or another tab meanwhile. A phone may pause the page while its screen is off or the tab is hidden.",
+  dayChart: (title, day) => `${title}, ${day}`,
+  unsupported: (missing) => `This browser has no ${missing}, which the page needs to play the day through. A current Chrome, Edge, Firefox or Safari has it.`,
   crewsDone: (list) => `Crew sizes with every try done: ${list}.`,
   noneDone: "No crew size is done yet.",
   cancel: "Stop",
