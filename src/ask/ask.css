@@ -91,7 +91,7 @@ input[aria-invalid="true"] { border-color: var(--bad-line); border-width: 2px; }
 .tablewrap { overflow-x: auto; margin: 0.75rem 0; }
 .numbers { margin: 0.75rem 0; }
 .numbers summary { cursor: pointer; font-weight: 600; }
-table { border-collapse: collapse; font-size: 0.9rem; min-width: 34rem; background: var(--bg); }
+table { border-collapse: collapse; font-size: 0.9rem; min-width: min(34rem, 100%); background: var(--bg); }
 caption, th { text-align: left; }
 caption { font-weight: 600; padding: 0.25rem 0; }
 th, td { padding: 0.35rem 0.6rem; border-bottom: 1px solid var(--line); vertical-align: top; }

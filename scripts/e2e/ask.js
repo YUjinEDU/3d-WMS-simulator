@@ -99,6 +99,9 @@ else (async () => {
       // The answer box ends where its text ends (padding aside).
       const empty = await ev("(() => { const a = document.querySelector('.answer'); return Math.round(a.getBoundingClientRect().bottom - Math.max(...[...a.querySelectorAll('*')].map((e) => e.getBoundingClientRect().bottom))); })()");
       if (empty > 40) wrong.push(`${label}: ${empty} px of nothing at the end of the answer box`);
+      // A table of three columns or fewer (the why table) fits the screen; only the wide crew table may scroll sideways.
+      const scrolls = await ev("[...document.querySelectorAll('.tablewrap')].filter((w) => w.offsetParent && w.querySelector('tr').children.length <= 3 && w.scrollWidth > w.clientWidth + 1).length");
+      if (scrolls) wrong.push(`${label}: ${scrolls} narrow table(s) scroll sideways`);
       const unlabelled = await ev("[...document.querySelectorAll('input:not([type=hidden]),select,textarea')].filter((e) => !e.labels || !e.labels.length).map((e) => e.id).join(',')");
       assert.equal(unlabelled, "", `${label}: fields without a label: ${unlabelled}`);
       assert.deepEqual(errors, [], `${label}: console or CSP errors`);
