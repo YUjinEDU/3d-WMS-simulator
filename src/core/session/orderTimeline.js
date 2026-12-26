@@ -1,5 +1,6 @@
 // @ts-check
 "use strict";
+const {t} = require("../words");
 
 // One order's history, joined only by recorded keys: order -> task -> batch, order -> "-BO", order -> carton ->
 // container -> truck. Never by SKU or by time alone. state: done | now | wait (not reached yet) |
@@ -23,13 +24,13 @@ function orderTimeline(sim, soId, log) {
   const add = (stage, state, time, text, more = {}) => rows.push({stage, text, actor:null, loc:null, ref:null, event:null, ...more,
     state:state === "done" && !finite(time) ? "missing" : state, time:finite(time) ? time : null});
 
-  add("방출", "done", so.releasedAt, "웨이브 "+so.waveId+" · 전체 "+Math.max(so.expectedLines || 0, so.orderedQty)+"라인", {ref:id});
+  add(t("ops.col.released"), "done", so.releasedAt, t("tl.release", { waveId: so.waveId, count: Math.max(so.expectedLines || 0, so.orderedQty) }), {ref:id});
 
   // Arrival at the pick location is on the trip log, keyed by the issued plan's task list.
   const arrivals = new Map(), batches = new Map();
-  for (const t of so.taskIds) {
-    const task = wms.pickTasks.get(t);
-    if (!task) { add("피킹", "missing", null, "작업 기록 없음", {ref:t}); continue; }
+  for (const taskId of so.taskIds) {
+    const task = wms.pickTasks.get(taskId);
+    if (!task) { add(t("state.worker.picking"), "missing", null, t("ship.rec.none"), {ref:taskId}); continue; }
     if (!batches.has(task.batchId)) batches.set(task.batchId, []);
     batches.get(task.batchId).push(task);
   }
@@ -38,61 +39,60 @@ function orderTimeline(sim, soId, log) {
     const issued = sim.issuedPlans.get(actor)?.find(p=>p.batchId === batchId);
     const trip = issued && sim.dispatchLog.find(t=>t.pickerId === actor && t.tripSeq === issued.plan.tripSeq);
     if (trip) for (const p of trip.picks) arrivals.set(issued.taskIds[trip.issuedOrder.indexOf(p.taskKey)], p.t);
-    add("배정", batch ? "done" : "missing", batch?.createdAt, (actor || "담당 기록 없음")+"에게 "+tasks.length+"라인",
+    add(t("tl.stage.assign"), batch ? "done" : "missing", batch?.createdAt, t("tl.assign", { actor: actor || t("tl.assign.none"), count: tasks.length }),
       {actor, ref:batchId, event:event("task.created", batchId)});
     const end = wms.batchEndTimes.get(batchId);
-    const queued = new Map((wms.delayedConfirms.get(actor) || []).map(d=>[d.taskId,d.due === undefined ? " · 집품 후 확정 전송 대기" : " · 집품 후 WMS 반영 대기"]));
+    const queued = new Map((wms.delayedConfirms.get(actor) || []).map(d=>[d.taskId,d.due === undefined ? t("tl.queued.send") : t("tl.queued.wms")]));
     for (const task of tasks) {
       const at = arrivals.get(task.id), info = {actor, loc:task.locId, ref:task.id, arrived:at ?? null};
       if (task.status === "SHORT") {
         const e = events.get("pick.short|"+task.id)?.[0];
-        add("부족", "done", e?.simTime ?? at, task.skuKey+(e ? " · WMS 부족 보고" : " · 위치 도착 시각, 보고 시각은 보관되지 않음"), {...info, event:e?.id ?? null});
+        add(t("ops.col.short"), "done", e?.simTime ?? at, task.skuKey+(e ? t("tl.short.reported") : t("tl.short.unkept")), {...info, event:e?.id ?? null});
       } else if (task.status === "PICKED") {
-        add("피킹", "done", wms.confirmTimes.get(task.id), task.skuKey+" · WMS 확정", {...info, event:event("pick.confirmed", task.id)});
+        add(t("state.worker.picking"), "done", wms.confirmTimes.get(task.id), t("tl.confirmed", { skuKey: task.skuKey }), {...info, event:event("pick.confirmed", task.id)});
       } else if (task.status === "PENDING") {
-        add("피킹", queued.has(task.id) || at != null ? "now" : "wait", null, task.skuKey+(queued.has(task.id) ? queued.get(task.id) :
-          at != null ? " · 위치 도착, 확정 전" : " · 미처리"), info);
+        add(t("state.worker.picking"), queued.has(task.id) || at != null ? "now" : "wait", null, task.skuKey+(queued.has(task.id) ? queued.get(task.id) :
+          at != null ? t("tl.arrived") : t("tl.notyet")), info);
       } else {
-        add("취소", "done", end?.t, task.skuKey+(task.status === "RELEASED" ? " · 집품 후 랙으로 반환" : " · 집품 전 취소"), info);
+        add(t("state.task.cancelled"), "done", end?.t, task.skuKey+(task.status === "RELEASED" ? t("tl.released") : t("tl.cancelledBefore")), info);
       }
     }
-    if (end) add(end.cancelled ? "배치 취소" : "인계", "done", end.t, end.cancelled ? "남은 라인은 새 배치로 다시 배정" : "포장장에 하역 완료",
+    if (end) add(end.cancelled ? t("tl.batch.cancelled") : t("tl.handover"), "done", end.t, end.cancelled ? t("tl.batch.again") : t("tl.unloaded"),
       {actor, ref:batchId, event:event("task.completed", batchId)});
   }
 
   const bo = wms.backorders.get(id+"-BO");
   const early = so.lines.filter(l=>!l.taskId && l.qtyShort > 0);
-  if (early.length) add("부족", "missing", null, "배정 전 부족 "+early.length+"라인 · "+early.map(l=>l.skuKey).join(", ")+" · 라인별 시각은 기록되지 않음", {ref:id});
+  if (early.length) add(t("ops.col.short"), "missing", null, t("tl.early", { count: early.length, skus: early.map(l=>l.skuKey).join(", ") }), {ref:id});
   if (bo) {
-    add("미처리 주문", "done", bo.createdAt, bo.qty+"켤레 · 대표 SKU "+bo.skuKey, {ref:bo.id, event:event("backorder.created", bo.id)});
+    add(t("ws.row.backorders"), "done", bo.createdAt, t("tl.bo", { qty: bo.qty, skuKey: bo.skuKey }), {ref:bo.id, event:event("backorder.created", bo.id)});
     const e = events.get("backorder.released|"+bo.id)?.[0];
-    if (bo.releasedAt == null) add("보충", "wait", null, bo.skuKey+" 입고 또는 보충 대기", {ref:bo.id});
+    if (bo.releasedAt == null) add(t("ws.row.refill"), "wait", null, t("tl.bo.wait", { skuKey: bo.skuKey }), {ref:bo.id});
     else {
-      add("보충", "done", bo.releasedAt, bo.skuKey+(/receipt/.test(e?.detail) ? " 입고 적치" : /replenish/.test(e?.detail) ? " 보충" : " 재고")+
-        " 반영으로 대기 해제 · 지게차와 연결된 키는 없음", {ref:bo.id, event:e?.id ?? null});
-      add("부족분 재처리", "none", null, "이 모델에는 해제 후 재피킹·재출고 단계가 없음", {ref:bo.id});
+      add(t("ws.row.refill"), "done", bo.releasedAt, t("tl.bo.freed", { skuKey: bo.skuKey, source: /receipt/.test(e?.detail) ? t("tl.src.receipt") : /replenish/.test(e?.detail) ? t("tl.src.refill") : t("tl.src.stock") }), {ref:bo.id, event:e?.id ?? null});
+      add(t("tl.reprocess"), "none", null, t("tl.reprocess.none"), {ref:bo.id});
     }
   }
 
   for (const e of notes) if (e.type === "message.mispick_return" && e.order === id)
-    add("재작업", "done", e.simTime, "포장 검수에서 오피킹 확인", {actor:e.actorId, ref:e.entityId, event:e.id});
+    add(t("tl.rework"), "done", e.simTime, t("tl.rework.text"), {actor:e.actorId, ref:e.entityId, event:e.id});
 
   const pk = sim.packing, queue = pk.ecomQueues.get(id) || pk.b2bQueues.get(id);
   const jobs = sim.packStations.filter(s=>String(s.activeJob?.orderId) === id);
   const cartons = cartonsOf(sim, id), packed = so.status === "PACKED" || so.status === "SHIPPED";
   const resolved = wms.isOrderResolved(so), nothing = resolved && so.pickedQty <= 0;
-  for (const c of cartons) add("포장", "done", c.packedAt, c.units+"켤레 · "+c.container+" · "+c.place, {actor:c.station, ref:c.id,
+  for (const c of cartons) add(t("tl.stage.pack"), "done", c.packedAt, t("tl.carton", { count: c.units, container: c.container, place: c.place }), {actor:c.station, ref:c.id,
     event:event("pack.confirmed", id, e=>e.actorId === c.station && Math.abs(e.simTime-c.packedAt) < .01)});
-  if (packed && !cartons.length) add("포장", "missing", so.packedAt, "포장 완료 · 상자 기록 없음", {ref:id});
-  if (queue) add("포장", "now", queue.since, queue.count+"켤레 포장장 집결 · "+(resolved ? "포장 순서 대기" : "남은 라인 대기"), {ref:id});
-  for (const s of jobs) add("포장", "now", s.activeJob.since, s.activeJob.count+"켤레 · "+packerWork(sim,s).state, {actor:s.id, ref:id});
-  for (const h of sim.holds.exceptionHold) if (String(h.orderId) === id) add("예외 보류", "now", h.since, h.units+"켤레 · "+h.reason, {ref:h.cartonId || id});
-  if (!packed && !queue && !jobs.length) add("포장", nothing ? "none" : "wait", null, nothing ? "피킹 기록이 0켤레라 포장 대상 없음" : "인계 후 진행", {ref:id});
+  if (packed && !cartons.length) add(t("tl.stage.pack"), "missing", so.packedAt, t("tl.packed.norec"), {ref:id});
+  if (queue) add(t("tl.stage.pack"), "now", queue.since, t("tl.queue", { count: queue.count, state: resolved ? t("tl.queue.turn") : t("tl.queue.lines") }), {ref:id});
+  for (const s of jobs) add(t("tl.stage.pack"), "now", s.activeJob.since, t("tl.job", { count: s.activeJob.count, state: packerWork(sim,s).state }), {actor:s.id, ref:id});
+  for (const h of sim.holds.exceptionHold) if (String(h.orderId) === id) add(t("ship.hold"), "now", h.since, t("tl.holdline", { count: h.units, reason: h.reason }), {ref:h.cartonId || id});
+  if (!packed && !queue && !jobs.length) add(t("tl.stage.pack"), nothing ? "none" : "wait", null, nothing ? t("tl.nothing.pack") : t("tl.after.handover"), {ref:id});
 
   if (so.status === "SHIPPED") {
-    const trucks = [...new Set(cartons.filter(c=>c.truck).map(c=>c.truck.truckId+" "+c.truck.trip+"회차"))];
-    add("출고", "done", so.shippedAt, trucks.length ? trucks.join(", ") : "차량 기록 없음", {ref:id, event:event("ship.confirmed", id)});
-  } else add("출고", nothing ? "none" : "wait", null, nothing ? "출고 대상 없음" : packed ? "차량 출발 대기" : "포장 완료 후 진행", {ref:id});
+    const trucks = [...new Set(cartons.filter(c=>c.truck).map(c=>t("tl.trip", { truckId: c.truck.truckId, trip: c.truck.trip })))];
+    add(t("ops.col.shipped"), "done", so.shippedAt, trucks.length ? trucks.join(", ") : t("tl.notruck"), {ref:id, event:event("ship.confirmed", id)});
+  } else add(t("ops.col.shipped"), nothing ? "none" : "wait", null, nothing ? t("tl.nothing.ship") : packed ? t("tl.truck.wait") : t("tl.after.pack"), {ref:id});
 
   // Timed rows in time order; the rest keep the business order at the end.
   rows.forEach((r,i)=>{r.index = i;});
@@ -100,10 +100,10 @@ function orderTimeline(sim, soId, log) {
   const lines = so.lines.filter(l=>!l.cancelled).length;
   const pickState = resolved ? "done" : so.pickedQty+so.shortQty > 0 ? "now" : "wait";
   return {id, rows, unreleased:Math.max(0,(so.expectedLines || 0)-lines), steps:[
-    ["방출","done",so.releasedAt],
-    ["피킹 "+(so.pickedQty+so.shortQty)+"/"+Math.max(so.expectedLines || 0,so.orderedQty)+(so.shortQty ? " (부족 "+so.shortQty+")" : ""),pickState,so.pickedAt],
-    ["포장",packed ? "done" : nothing ? "none" : queue || jobs.length || cartons.length ? "now" : "wait",so.packedAt],
-    ["출고",so.status === "SHIPPED" ? "done" : nothing ? "none" : "wait",so.shippedAt]
+    [t("ops.col.released"),"done",so.releasedAt],
+    [t("tl.pick.step", { done: so.pickedQty+so.shortQty, total: Math.max(so.expectedLines || 0,so.orderedQty), short: so.shortQty ? t("tl.pick.short", { shortQty: so.shortQty }) : "" }),pickState,so.pickedAt],
+    [t("tl.stage.pack"),packed ? "done" : nothing ? "none" : queue || jobs.length || cartons.length ? "now" : "wait",so.packedAt],
+    [t("ops.col.shipped"),so.status === "SHIPPED" ? "done" : nothing ? "none" : "wait",so.shippedAt]
   ].map(([name,state,time])=>({name, time:time ?? null, state:state === "done" && !finite(time) && !nothing ? "missing" : state}))};
 }
 
