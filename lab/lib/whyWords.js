@@ -55,7 +55,7 @@ const EN = {
 
   // causes
   triedNot: (w, change, rescued, late, newly) => `With ${change} only ${rescued} of ${late} late orders are on time${newly ? ` and ${newly} others become late` : ""}, so that is not it.`,
-  cannot: (w, cause, why) => `${cause} could not be tried: ${why}.`,
+  cannot: (w, cause, why) => `${cause}: ${why}.`,
   next: (w, cause) => `The next largest share, not tried: ${cause.toLowerCase()}.`,
   againstControl: "The routes are compared with the same fixed routes without that rule, since the rule also fixes each route at the start.",
   agree: (w, cause, k, n) => `${cause} is the largest share of the late orders' time on ${k} of ${w.tries(n)} with late orders.`,

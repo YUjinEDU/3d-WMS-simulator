@@ -72,9 +72,10 @@ Waiting for a free picker. With one more picker (4), 95 of 141 late orders are o
   it runs on the same seeds: one more picker, one more packer, trips half as large, or, for waiting in aisles, routes
   that keep out of aisles where others will be (`M2f-L1`, compared with the same fixed routes without it,
   `frozen-shortest`). The answer says how many late orders it put on time, and how many became late instead. A change
-  helps when that puts at least a quarter of the late orders on time; otherwise the next suspect is tried. Two at most.
+  helps when that puts at least a quarter of the late orders on time; otherwise the next suspect is tried. Two causes
+  at most, counting one that cannot be tried (8 pickers is the model's most); the next one is then named.
 - **A place and a moment**: the worst stretch at an aisle that exists on this floor or at the bench, how many late orders
-  it touched, the try and the tick, for the replay (`moment` in `--json`).
+  it touched, the try and the tick (`moment` in `--json`). The browser cannot open runs of your own orders yet.
 - At least three tries; it says on how many the largest share was the same, and "no single cause" when they disagree.
 - Waiting in aisles is a worst case: 1.47 m aisles where nobody passes, and meeting others costs much more here than in
   a real pick log ([model check](../docs/data/model-check.md)).

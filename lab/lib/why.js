@@ -222,7 +222,9 @@ function decide(question, seen) {
   }
   // Agreement: on how many tries with late orders the change that helped helped; else, the largest share.
   const single = helped ? helped.effect.helpedSeeds * 2 > helped.effect.lateSeeds : sus.agree * 2 > sus.lateTries;
-  const next = helped ? null : sus.order.find((k) => !steps.some((s) => s.cause === k)) ?? null; // named, not tried
+  // The next suspect, named but not tried; one whose change has just been tried is not next.
+  const tried = new Set(steps.map((s) => s.change.arm).filter(Boolean));
+  const next = helped ? null : sus.order.find((k) => !steps.some((s) => s.cause === k) && !tried.has(changeFor(question, CAUSES.find((c) => c.key === k).test).arm)) ?? null;
   return { ...common, next, mode: helped ? "found" : steps.some((s) => s.effect) ? "not-found" : "untested", single, agree: sus.agree, of: sus.lateTries, tops: sus.tops, lateTries: sus.lateTries,
     suspects: sus.order.map((k) => ({ cause: k, secPerLate: sus.total[k] / fixable })), causes: steps.map((s) => ({ cause: s.cause, change: s.change.arm ?? null, untestable: s.change.untestable ?? null, effect: s.effect ?? null })),
     main, stretch, table };
