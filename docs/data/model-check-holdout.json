@@ -1,0 +1,226 @@
+{
+ "source": "warehouse-science.com Data set 3. This data courtesy of warehouse-science.com.",
+ "code": "64c426b912dc444958335c10983be83495438987",
+ "part": "holdout",
+ "stamp": "physical",
+ "log": {
+  "steps": 1015148,
+  "days": 85,
+  "Q1": {
+   "nearMedian": 30.0,
+   "farMedian": 34.0,
+   "nNear": 274174,
+   "nFar": 58462,
+   "secPerBay": 0.669,
+   "secPerMetreBand": [
+    0.223,
+    0.558
+   ],
+   "secPerMetreBandFacing": [
+    0.446,
+    1.115
+   ],
+   "nextAisleMedian": 36.0,
+   "nNextAisle": 55541,
+   "nextAisleRatio": 1.2
+  },
+  "Q2": {
+   "withinSmallQty": {
+    "n": 480062,
+    "p10": 13.0,
+    "p50": 31.0,
+    "p90": 103.0,
+    "p10_p50": 0.419,
+    "p90_p50": 3.323
+   },
+   "withinAllQty": {
+    "n": 1015148,
+    "p10": 13.0,
+    "p50": 35.0,
+    "p90": 125.0,
+    "p10_p50": 0.371,
+    "p90_p50": 3.571
+   },
+   "betweenPeople": {
+    "groups": 84,
+    "p75_p25": 1.349
+   },
+   "betweenTrips": {
+    "pickerGroups": 3790,
+    "p75_p25": 1.531
+   }
+  },
+  "Q3": {
+   "all steps (fixed beforehand)": {
+    "share": 0.5051,
+    "E": 0.036,
+    "lo": 0.0295,
+    "hi": 0.0403
+   },
+   "same aisle": {
+    "share": 0.5179,
+    "E": 0.0377,
+    "lo": 0.0311,
+    "hi": 0.042,
+    "extraSec": 2.13,
+    "extraSecLo": 1.55,
+    "extraSecHi": 2.43,
+    "meanAloneSec": 54.2
+   },
+   "near": {
+    "share": 0.1576,
+    "E": 0.0916,
+    "lo": 0.0845,
+    "hi": 0.0946,
+    "extraSec": 5.76,
+    "extraSecLo": 5.17,
+    "extraSecHi": 6.04,
+    "meanAloneSec": 56.0
+   },
+   "same aisle, one other": {
+    "share": 0.3804,
+    "E": 0.0243,
+    "lo": 0.018,
+    "hi": 0.029
+   },
+   "same aisle, two or more": {
+    "share": 0.3152,
+    "E": 0.0638,
+    "lo": 0.0554,
+    "hi": 0.069
+   },
+   "same aisle, other orders only": {
+    "share": 0.5177,
+    "E": 0.0376,
+    "lo": 0.0308,
+    "hi": 0.0408
+   }
+  },
+  "Q3placebo": {
+   "all steps (fixed beforehand)": {
+    "share": 0.4689,
+    "E": 0.0016,
+    "lo": -0.0035,
+    "hi": 0.0061
+   },
+   "same aisle": {
+    "share": 0.481,
+    "E": 0.0019,
+    "lo": -0.0035,
+    "hi": 0.0074,
+    "extraSec": -0.04,
+    "extraSecLo": -0.46,
+    "extraSecHi": 0.3,
+    "meanAloneSec": 55.5
+   },
+   "near": {
+    "share": 0.1411,
+    "E": 0.0105,
+    "lo": 0.0036,
+    "hi": 0.0161,
+    "extraSec": 1.5,
+    "extraSecLo": 1.09,
+    "extraSecHi": 2.04,
+    "meanAloneSec": 56.7
+   },
+   "same aisle, one other": {
+    "share": 0.3473,
+    "E": 0.0012,
+    "lo": -0.004,
+    "hi": 0.006
+   },
+   "same aisle, two or more": {
+    "share": 0.283,
+    "E": 0.0043,
+    "lo": -0.0034,
+    "hi": 0.0106
+   }
+  },
+  "Q3sameDayPlacebo": {
+   "+45 min": {
+    "sameAisle": {
+     "share": 0.4469,
+     "E": 0.0056,
+     "lo": -0.0004,
+     "hi": 0.0104
+    },
+    "near": {
+     "share": 0.1295,
+     "E": 0.0281,
+     "lo": 0.0206,
+     "hi": 0.0335
+    }
+   },
+   "-45 min": {
+    "sameAisle": {
+     "share": 0.4527,
+     "E": 0.0038,
+     "lo": -0.0012,
+     "hi": 0.0084
+    },
+    "near": {
+     "share": 0.1329,
+     "E": 0.0161,
+     "lo": 0.009,
+     "hi": 0.0211
+    }
+   }
+  },
+  "Q3b": {
+   "steps": 128741,
+   "destination": {
+    "share": 0.3895,
+    "E": -0.0095,
+    "lo": -0.0246,
+    "hi": 0.0018,
+    "extraSec": -0.57,
+    "extraSecLo": -1.81,
+    "extraSecHi": 0.33,
+    "meanAloneSec": 64.1
+   }
+  },
+  "Q3bPlacebo": {
+   "steps": 128741,
+   "destination": {
+    "share": 0.3639,
+    "E": -0.0017,
+    "lo": -0.0153,
+    "hi": 0.0111,
+    "extraSec": 0.17,
+    "extraSecLo": -1.21,
+    "extraSecHi": 1.35,
+    "meanAloneSec": 64.3
+   }
+  },
+  "Q4": {
+   "0-9 pickers": {
+    "hours": 153,
+    "linesPerPickerHour": 35.5
+   },
+   "10-19 pickers": {
+    "hours": 320,
+    "linesPerPickerHour": 40.3
+   },
+   "20-29 pickers": {
+    "hours": 135,
+    "linesPerPickerHour": 29.5
+   },
+   "30-39 pickers": {
+    "hours": 333,
+    "linesPerPickerHour": 42.9
+   },
+   "40-49 pickers": {
+    "hours": 229,
+    "linesPerPickerHour": 40.9
+   },
+   "50-59 pickers": {
+    "hours": 75,
+    "linesPerPickerHour": 38.5
+   },
+   "60-69 pickers": {
+    "hours": 2,
+    "linesPerPickerHour": 37.5
+   }
+  }
+ }
+}
