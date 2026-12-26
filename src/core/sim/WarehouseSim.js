@@ -117,7 +117,8 @@ class WarehouseSim {
     this.pickerCount = Math.max(1, Math.min(8, pickerCount));
     this.config = buildDefaultParams(realism);
     this.packStationCount = Math.max(1, Math.min(8, packStationCount ?? this.config.packStationsCount));
-    this.forkliftCount = Math.max(1, Math.min(2, forkliftCount));
+    // stockRule "enough" needs no reach truck, so it accepts none; otherwise at least one.
+    this.forkliftCount = Math.max(this.config.stockRule === "enough" ? 0 : 1, Math.min(2, forkliftCount));
     this.callbacks = callbacks || {};
     // Route decision at dispatch (planning/dispatchPolicies.js): a policy object, or a built-in name; the
     // default (config.dispatchPolicy unset) is "shipped", today's behaviour.
@@ -295,6 +296,13 @@ class WarehouseSim {
     this.refreshPackStationTypes();
   }
 
+  // Pairs per SKU over every wave the run was given (stockRule "enough": the opening stock).
+  orderedPairs() {
+    const need = new Map();
+    for (const w of this.waves) for (const i of w[2]) need.set(this.skus[i], (need.get(this.skus[i]) || 0) + 1);
+    return need;
+  }
+
   reset() {
     this.simTime = 0;
     this._accum = 0;
@@ -324,6 +332,7 @@ class WarehouseSim {
     this.trueInventory = createInventory(this.locs, this.refs, this.demand, stockSeed, {
       pickCapacity: this.pickCapacity,
       caseCapacity: this.caseCapacity,
+      enough: this.config.stockRule === "enough" ? this.orderedPairs() : null,
     });
     this.stagingUnits = 0; // Exact pairs physically sitting in Receiving Staging (conserved!)
     this.incomingReserved = new Map(); // cell -> pairs manifested on truck/staging not yet placed on shelf

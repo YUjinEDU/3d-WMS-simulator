@@ -24,14 +24,22 @@ The finish is set by the orders themselves: the last ones arrive at 09:40 and ar
 ```
 
 - **Finished** means the last order is packed: a picked order still waiting at packing is not done for the customer.
+- **Stock is not your problem here**: every product ordered is on its pick shelf in the ordered quantity from the start,
+  nothing is refilled or received, and no reach truck drives (the engine setting `rules.stockRule: "enough"` with
+  `forklifts: 0`, which any trial can use). If more than 2 % of picks still find no stock on any try, the answer gives
+  no time and says why.
 - **With a deadline** it names the smallest crew that meets it on every try. **Without one**, the crew after which one
-  more picker saves little: under 5 min, or under 5 % of the time from the first order to the finish if that is more.
+  more picker saves little: under 5 min, or under 5 % of the time from the pickers' start to the finish if that is more,
+  but never more than 15 min; `--little 10` sets your own minutes.
 - **What limits the finish**, each found from the simulation: the last orders' arrival (the largest crew had nothing
   else waiting when they came in, and finishes no earlier); packing (one more packer is tried, and saves more than one
   more picker); the aisles (waiting rises with one more picker); too little work to share; or the model's 8 pickers.
 - Times in the file are used as clock times; an order can be picked from its time on. Without times, all orders are
   there at the start. Orders placed before `--start` wait for it. A file with several days: the busiest day, or `--day`.
 - SKUs that are not in this warehouse stand in for its SKUs of the same popularity (`by-demand`), and the answer says so.
+- Files are read as Excel saves them, for every tool: UTF-8 with or without BOM, UTF-16, and Korean (cp949), Western
+  (cp1252) or Japanese (shift_jis) Windows code pages, chosen by which gives known column names; the answer names the
+  encoding when it was not UTF-8. An `.xlsx` workbook is refused with how to save it as CSV.
 - **The warehouse is not yours yet**: it is the footwear layout of the public dataset. Compare crew sizes; do not read
   the times as a promise. At most 8 pickers and 8 packers.
 - It does not simulate every crew: one try per crew finds the way, all tries settle the answer and its neighbours.
