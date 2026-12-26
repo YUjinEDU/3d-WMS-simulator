@@ -1,0 +1,10 @@
+{
+ "refused": "this order file cannot be used yet:\n- no order column in: <img src=x onerror=alert(1)>Beleg, Artikel<script>alert(2)</script>, Menge, Zeit. Name it with columns: {\"order\": \"<header>\"}\n- no sku column in: <img src=x onerror=alert(1)>Beleg, Artikel<script>alert(2)</script>, Menge, Zeit. Name it with columns: {\"sku\": \"<header>\"}\nFix these rows, or name your columns with columns, e.g. {\"order\": \"Order No\", \"sku\": \"Item\"}; check_orders shows how the file is read.",
+ "header": [
+  "<img src=x onerror=alert(1)>Beleg",
+  "Artikel<script>alert(2)</script>",
+  "Menge",
+  "Zeit"
+ ],
+ "source": "node lab/cli.js people src/ask/examples/columns.csv"
+}
