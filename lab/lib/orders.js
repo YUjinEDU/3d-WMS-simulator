@@ -139,7 +139,7 @@ function readOrders(text, warehouse, options = {}) {
       "Starting stock is synthetic: filled from the public dataset's demand and the stock seed, not from your file.",
       ...(mapping ? ["Your SKUs stand in for warehouse SKUs of the same demand rank. Results speak about order shapes and volumes, not your real slotting."] : []),
     ],
-    waves: errors.length ? [] : waves.map((w) => ({ id: w.id, atMin: (w.time ?? 0) - t0, orders: w.orders.map((o) => ({ id: o.id, lines: o.lines })) })),
+    waves: errors.length ? [] : waves.map((w) => ({ id: w.id, atMin: (w.time ?? 0) - t0, orders: w.orders.map((o) => ({ id: o.id, lines: o.lines, atMin: (o.time ?? 0) - t0 })) })),
   });
 }
 
