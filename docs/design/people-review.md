@@ -30,7 +30,7 @@ the row cap a wave closes at: fixed at 24, or growing with the pieces per box as
 | 3 | 72 | 3 | not run | 3 |
 | 4 | 24 / 96 | 2 / 2 | 2 / 2 | 3 / 3 |
 | 6 | 24 / 144 | 2 / 2 | 4 / 2 | 2 / 2 |
-| 10 | 24 / 240 | 2 / 2 | 3 / not finished | 2 / 2 |
+| 10 | 24 / 240 | 2 / 2 | 3 / 3 | 2 / 2 |
 
 - **The wave cap is not the cause.** With settled crews the finish moves by at most 11 min between the two caps (14 min with a single picker); a wave mostly closes at its 30-minute window or
   at one large order, not at the cap.
