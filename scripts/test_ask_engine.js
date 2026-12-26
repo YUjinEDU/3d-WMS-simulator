@@ -9,7 +9,7 @@
 // file the lab refuses. Then a control: the CP949 file with one quantity changed must NOT agree, or the check proves nothing.
 //
 //   node scripts/test_ask_engine.js                    after npm run build; about 2 minutes, two processes (this one and the CLI)
-//   node scripts/test_ask_engine.js --only=cp949       one case
+//   node scripts/test_ask_engine.js --only=cp949       one case (example, cp949, xlsx, days, refused)
 //   node scripts/test_ask_engine.js --mutate=orders    the bundle gets the files with one number changed: every case must fail
 //   node scripts/test_ask_engine.js --mutate=data      the bundle is served waves.json with one number changed: it must refuse
 const fs = require("node:fs");
@@ -128,6 +128,16 @@ function smallRows(orders) {
   const rows = lines.filter((l) => { const o = l.split(",")[0]; if (keep.size < orders) keep.add(o); return keep.has(o); });
   return { head: head.split(","), rows: rows.map((l) => l.split(",")) };
 }
+// Six days of the example's own rows, each day a different number of orders (4, 5, 6, 7, 8, 9): a file of several days, so that the page and the
+// command line both answer a normal day and the busiest day. Order numbers get the day appended, so no order is on two days.
+function daysRows() {
+  const base = smallRows(9), ids = [...new Set(base.rows.map((r) => r[0]))], rows = [];
+  for (let d = 0; d < 6; d++) {
+    const take = new Set(ids.slice(0, 4 + d));
+    for (const r of base.rows) if (take.has(r[0])) rows.push([`${r[0]}-${d + 1}`, r[1], r[2], r[3], r[4].replace("2023-01-12", `2023-01-0${d + 1}`)]);
+  }
+  return { head: base.head, rows };
+}
 // A workbook in a few lines (as lab/test/test_lab.js builds one): a zip of the parts the reader needs, CRCs left 0.
 function zipOf(parts) {
   const zlib = require("node:zlib"), locals = [], central = [];
@@ -237,6 +247,7 @@ async function main() {
     example: { file: EXAMPLE },
     cp949: { file: path.join(dir, "주문.csv"), bytes: encodeCp949(csvText(["주문번호", "상품코드", "size", "수량", "주문일시"])) },
     xlsx: { file: path.join(dir, "orders.xlsx"), bytes: workbook(small) },
+    days: { file: path.join(dir, "days.csv"), bytes: Buffer.from([daysRows().head.join(","), ...daysRows().rows.map((r) => r.join(","))].join("\r\n") + "\r\n") },
     refused: { file: REFUSED, refused: true },
   };
   for (const [name, f] of Object.entries(files)) {

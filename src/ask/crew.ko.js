@@ -22,14 +22,24 @@ const crew = {
   meets: (w, n, latest, earliest, deadline, k) => `${w.pickers(n)}을 계획하세요: 모든 시도에서 마지막 주문이 ${w.by(latest, k)} 포장되므로${earliest ? `(가장 좋은 시도에서는 ${earliest})` : ""} 마감(${deadline})을 지킵니다.`,
   fewerMiss: (w, n, t, k) => `${w.pickers(n)}이면 ${w.when(t, k)} 끝나서 늦습니다.`,
   fewerMissSome: (w, n, late, of) => `${w.pickers(n)}이면 ${of}번 중 ${late}번 늦습니다.`,
-  oneMoreLittle: (w, n, saved, little) => `${w.ordinal(n)} 피커를 더 두어도 ${saved} 앞당겨질 뿐이라 효과가 작습니다(${little} 미만).`,
+  oneMoreLittle: (w, n, saved, little, bad) => bad
+    ? `${w.ordinal(n)} 피커를 더 두면 평균 ${saved} 앞당겨져 효과가 작지만(${little} 미만), 시도 ${bad.of}번 중 ${bad.count}번은 ${bad.most} 앞당겨집니다: 늦은 주문이 손해라면 그날에 맞춰 계획하세요.`
+    : `${w.ordinal(n)} 피커를 더 두어도 ${saved} 앞당겨질 뿐이라 효과가 작습니다(${little} 미만).`,
   impossible: (w, deadline, last, k) => `어떤 인원으로도 모든 주문을 ${w.by(deadline, k)} 포장할 수 없습니다: 마지막 주문이 ${w.when(last, k)}야 들어옵니다.`,
   noneMeets: (w, hi, deadline, top, k) => `${w.pickers(hi)}까지 어떤 인원으로도 모든 주문을 ${w.by(deadline, k)} 포장하지 못합니다: ${w.pickers(hi)}도 ${w.when(top, k)} 끝납니다.`,
   earliest: (w, n, t, range, k) => `가장 좋은 계획은 ${w.pickers(n)}이고, ${w.when(t, k)} 끝납니다${range}. 그보다 사람을 늘려도 줄어드는 시간이 작습니다.`,
   unfinished: (w, hi, hours) => `${w.pickers(hi)}으로도 시뮬레이션 ${hours}시간 안에 모든 주문을 포장하지 못합니다. 파일을 나누거나 check_orders로 확인하세요.`,
   nothing: () => "쓸 수 있는 결과를 준 인원이 없습니다. 아래의 잘못된 실행을 보세요.",
 
-  arrivals: (w, last, after, top, k) => `완료는 주문 자체가 정합니다: 마지막 주문이 ${w.when(last, k)} 들어오고 약 ${after} 뒤에 포장됩니다. ${w.pickers(top)}도 더 일찍 끝나지 않습니다. 그때는 앞선 주문이 모두 이미 피킹되고 있기 때문입니다.`,
+  arrivals: (w, last, after, top, k) => `완료는 주문 자체가 정합니다: 마지막 주문이 ${w.when(last, k)} 들어오고 약 ${after} 뒤에 포장됩니다. ${w.pickers(top)}도 더 일찍 끝나지 않습니다.`,
+  lastOrders: (w, g, at, k) => `${g.count === 1 ? "마지막 주문이" : `주문 ${g.count}건이 한꺼번에`} ${w.when(at(g.atMin), k)} 들어오고, ` +
+    (w.mostOf(g.lastOrder.stages) ? `${g.count === 1 ? "그 주문은" : "그중 마지막 주문은"} ${w.mostOf(g.lastOrder.stages)}.` : `인원이 ${g.count === 1 ? "그것을" : "이를"} 끝까지 처리합니다.`),
+  mostOf: (s) => { const total = Object.values(s).reduce((n, x) => n + x, 0), [key, min] = Object.entries(s).reduce((a, e) => (e[1] > a[1] ? e : a), ["", 0]), m = Math.round(min);
+    if (!(total > 0) || min * 2 <= total || m < 1) return null;
+    return { picker: `빈 피커를 ${m}분 기다립니다`, walk: `피커의 이동에 ${m}분을 씁니다`, handle: `선반에서 ${m}분을 씁니다`, others: `피커가 다른 주문을 처리하는 동안 ${m}분 기다립니다`,
+      blocked: `통로에서 ${m}분 막힙니다`, bench: `포장을 ${m}분 기다립니다`, packing: `포장에 ${m}분 걸립니다`, held: `포장에서 ${m}분 보류됩니다`, records: `기록을 ${m}분 기다립니다` }[key] ?? null; },
+  lastOrdersMore: (w, g, top, at, k) => `${w.pickers(top.pickers)}이면 이 주문의 절반이 ${at(g.atMin + g.medianMin)} 대신 ${at(top.atMin + top.medianMin)}${k ? "까지" : " 안에"} 포장되지만, 맨 마지막 주문은 거의 당겨지지 않습니다.`,
+  lastOrdersSame: (w, top) => `${w.pickers(top)}도 더 일찍 끝나지 않습니다.`,
   packing: (w, picked, packed, n, more, k) => `포장이 병목이라 피커를 늘리는 것은 답이 아닙니다: 피킹은 ${w.when(picked, k)} 끝나지만, ${w.packers(n)}으로는 마지막 주문이 ${w.when(packed, k)}야 포장됩니다. 포장 인원이 한 명 더 있으면 ${w.when(more, k)} 포장됩니다.`,
   packingTail: (w, picked, packed, n, k) => `피킹이 끝난 뒤에도 포장이 이어지지만(피킹은 ${w.when(picked, k)}, 포장은 ${w.packers(n)}으로 ${w.when(packed, k)} 끝남), 포장 인원 한 명을 더 두어도 피커 한 명을 더 두는 것보다 낫지 않습니다.`,
   packingUntested: (w, picked, packed, n, k) => `피킹이 끝난 뒤에도 포장이 이어집니다(피킹은 ${w.when(picked, k)}, 포장은 ${w.packers(n)}으로 ${w.when(packed, k)} 끝남). 이 모델의 포장 인원은 최대 8명입니다.`,
@@ -62,7 +72,14 @@ const crew = {
   startClamp: (start, n) => `피커는 ${start}에 시작합니다. 그보다 앞선 주문 행 ${n}개는 그때 기다리고 있습니다.`,
   noStart: (first) => `피커는 첫 피킹 이동과 함께 ${first}에 시작합니다. 근무가 더 늦게 시작하면 시작 시각(예: 08:00)을 주세요.`,
   noTimes: (start) => `파일에 주문 시각이 없습니다: 모든 주문이 처음부터${start ? `(${start})` : ""} 있고, 피커가 비는 대로 나갑니다.`,
-  waves: (lines, min) => `주문은 최대 ${lines}개(또는 ${min}분 동안 들어온 만큼)씩 피킹 이동으로 묶습니다. 한 번의 이동은 최대 27개, 주문 8건까지로 이 모델의 카트이므로, 더 큰 주문은 여러 번에 나눠 나갑니다.`,
+  waves: (lines, min, perBox = 1) => `피킹 이동 한 번은 주문이 ${lines}개 또는 ${min}분 동안 들어오거나, 카트가 차면(신발 상자 자리 27개에 ${Math.floor(27 * perBox)}개, 주문 8건) 그중 먼저 오는 때에 끝납니다: 피커는 카트가 다 찰 때까지 기다리지 않고, 더 큰 주문은 여러 번에 나눠 나갑니다.`,
+  space: (size, perBox) => size === null ? "상품 하나는 카트에서 신발 상자 하나만큼의 자리를 차지합니다(33 x 20 x 12 cm). 상품이 작으면 한 번에 더 많이 담기므로 필요한 인원이 줄어듭니다: itemSize hand를 주세요."
+    : size === "shoebox" ? "상품 하나는 지정한 대로 카트에서 신발 상자 하나만큼의 자리를 차지합니다(33 x 20 x 12 cm)."
+    : size === "hand" ? `상품이 손에 들어가는 크기입니다: 카트의 신발 상자(33 x 20 x 12 cm) 한 자리에 ${perBox}개가 들어갑니다. 이 수는 잰 값이 아니라 추정입니다(4~10개도 그만큼 그럴듯합니다).`
+    : "상품이 신발 상자보다 큽니다: 하나가 카트에서 신발 상자 두 자리를 차지합니다(잰 값이 아닌 추정).",
+  unpackedWhy: { held: "포장에서 예외로 보류", nothing: "모든 줄이 결품", packing: "실행이 끝날 때 포장되지 않음", picking: "실행이 끝날 때 피킹되지 않음", "not-released": "한 번도 내보내지 않음", other: "집계가 모르는 상태" },
+  allPacked: "파일의 모든 주문이 모든 시도에서 포장됩니다; 완료는 그 마지막 주문입니다.",
+  someUnpacked: (u) => `파일의 주문 ${u.min === u.max ? u.min : `${u.min}~${u.max}`}건은 ${u.min === u.max ? "시도마다" : "어떤 시도에서"} 포장되지 않습니다: 모든 줄이 결품입니다. 완료 시각에서는 빼고 봅니다.`,
   mapping: "여러분의 SKU는 이 창고에 없어서, 각 SKU가 같은 인기 순위의 창고 SKU 자리에 섭니다(by-demand). 이 답은 상품이 어디 있는지가 아니라 주문의 크기와 모양에 대한 것입니다.",
   stock: "재고: 주문한 상품은 모두 처음부터 주문 수량만큼 피킹 선반에 있습니다. 떨어지지도, 다시 채우지도, 입고하지도 않고, 리치 트럭도 다니지 않습니다.",
   staff: (n) => `포장 인원 ${n}명. 모두 처음부터 끝까지 쉬지 않고 있습니다.`,

@@ -20,6 +20,7 @@ const WHY = {
     seeds: { ...SEEDS, minItems: RULE.minSeeds, description: "Tries with different luck, at least 3 (1, 2, 3)" },
     skuMapping: PEOPLE.schema.properties.skuMapping, columns: PEOPLE.schema.properties.columns, dateOrder: PEOPLE.schema.properties.dateOrder,
     linesPerWave: PEOPLE.schema.properties.linesPerWave, waveWindowMin: PEOPLE.schema.properties.waveWindowMin, unitSec: PEOPLE.schema.properties.unitSec,
+    itemSize: PEOPLE.schema.properties.itemSize,
     lang: { enum: ["en"], description: "Language of the answer" } } },
   async run(input, ctx) {
     const seeds = input.seeds ?? [1, 2, 3], pickers = input.pickers ?? 4, packers = input.packers ?? 4;
