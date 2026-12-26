@@ -426,6 +426,61 @@ test("crewDays: a file of several days is answered for a normal day and for the 
   assert.deepEqual([out.includes("== A normal day, 12 March =="), out.includes("== Your busiest day, 27 November =="), out.split("Stock is enough.").length - 1, out.includes("Day two.")], [true, true, 1, true]);
 });
 
+test("columns: names are read by their parts in eleven languages, the cells break ties, and what is not clear is asked with the setting that settles it", () => {
+  const { readColumns, readingSentence, askSentence } = require("../lib/columns"), { when } = require("../lib/csv");
+  const cellOf = (c) => { const a = when(c, "dmy"); return a.kind ? a : when(c, "mdy"); };
+  const read = (header, rows = [], extra = {}) => { const r = readColumns(header, rows.map((cells) => ({ cells })), { when: cellOf, ...extra }); return { ...r, got: Object.fromEntries(r.reading.map((x) => [x.field, x.column])) }; };
+  // [header, what it must be read as]: by the parts of the names, header only
+  const right = [
+    [["Invoice Code", "Item Name", "Item Quantity", "Transaction At"], { order: "Invoice Code", sku: "Item Name", qty: "Item Quantity", time: "Transaction At" }],
+    [["Nomor_Faktur", "Nama_Barang", "Kuantitas", "Tanggal"], { order: "Nomor_Faktur", sku: "Nama_Barang", qty: "Kuantitas", time: "Tanggal" }],
+    [["purchase_order", "commodity", "award_date"], { order: "purchase_order", sku: "commodity", time: "award_date" }],
+    [["product_code", "product_category", "unit_price", "order_date", "order_id", "quantity"], { order: "order_id", sku: "product_code", qty: "quantity", time: "order_date" }],
+    [["Bestellnummer", "Artikelnummer", "Menge", "Bestelldatum", "Kundennummer"], { order: "Bestellnummer", sku: "Artikelnummer", qty: "Menge", time: "Bestelldatum" }],
+    [["N° de commande", "Référence produit", "Quantité", "Date de commande"], { order: "N° de commande", sku: "Référence produit", qty: "Quantité", time: "Date de commande" }],
+    [["Número de pedido", "Código de producto", "Cantidad", "Fecha del pedido", "Precio unitario"], { order: "Número de pedido", sku: "Código de producto", qty: "Cantidad", time: "Fecha del pedido" }],
+    [["Número do pedido", "Código do produto", "Quantidade", "Data do pedido", "Preço"], { order: "Número do pedido", sku: "Código do produto", qty: "Quantidade", time: "Data do pedido" }],
+    [["Numero ordine", "Codice articolo", "Quantità", "Data ordine"], { order: "Numero ordine", sku: "Codice articolo", qty: "Quantità", time: "Data ordine" }],
+    [["注文番号", "商品コード", "数量", "注文日時", "単価"], { order: "注文番号", sku: "商品コード", qty: "数量", time: "注文日時" }],
+    [["주문번호", "상품코드", "수량", "주문일시", "금액"], { order: "주문번호", sku: "상품코드", qty: "수량", time: "주문일시" }],
+    [["订单号", "商品编号", "数量", "下单时间", "单价"], { order: "订单号", sku: "商品编号", qty: "数量", time: "下单时间" }],
+    [["Sipariş No", "Ürün Kodu", "Adet", "Sipariş Tarihi", "Fiyat"], { order: "Sipariş No", sku: "Ürün Kodu", qty: "Adet", time: "Sipariş Tarihi" }],
+    [["Receipt", "EAN", "Units", "Timestamp"], { order: "Receipt", sku: "EAN", qty: "Units", time: "Timestamp" }],
+    [["ORDER_ID", "SKU", "PCS", "DATE"], { order: "ORDER_ID", sku: "SKU", qty: "PCS", time: "DATE" }],
+    [["TicketNo", "MaterialNumber", "Qty", "CreatedAt"], { order: "TicketNo", sku: "MaterialNumber", qty: "Qty", time: "CreatedAt" }],
+    [["Order ID", "Order Date", "Ship Date", "Customer ID", "Product ID", "Quantity", "Sales"], { order: "Order ID", sku: "Product ID", qty: "Quantity", time: "Order Date" }],
+  ];
+  for (const [header, want] of right) { const r = read(header); assert.deepEqual([r.got, r.ask.length], [want, 0], `${header.join(" | ")}: ${JSON.stringify(r.got)} ${r.ask.map((a) => askSentence(a))}`); }
+  // "Never wrong without a word": a second date, a second number that could be the quantity, are named in the answer.
+  const two = read(["Order ID", "Order Date", "Ship Date", "Product ID", "Quantity", "Unit Price"]);
+  assert.deepEqual(two.seen.map((x) => x.column), ["Ship Date"]);
+  assert.match(readingSentence(two), /^Your file was read as: order number = "Order ID", product = "Product ID", quantity = "Quantity", time = "Order Date"; also in the file, not used: "Ship Date" \(looks like a date or time\)\.$/);
+  // Words are not names: a category is not a product, an order date is not an order, a unit price is not a quantity, a stock level is not a SKU.
+  const trap = read(["order_date", "product_category", "unit_price", "customer_name", "in_stock"]);
+  assert.deepEqual([trap.got, trap.ask.map((a) => a.field)], [{ time: "order_date" }, ["order", "sku"]]);
+  // Two columns for date and time belong together (by their cells, not by what they are called).
+  const rows = [["A1", "X", "2026-03-02", "09:15:00", "2"], ["A1", "Y", "2026-03-02", "09:15:00", "1"], ["A2", "X", "2026-03-02", "10:40:00", "1"]];
+  const joined = read(["Transaction", "Item", "Date", "Time", "Quantity"], rows);
+  assert.deepEqual([joined.got.time, joined.joined !== null, joined.ask.length], ["Date + Time", true, 0]);
+  const dmy = read(["Transaction", "Item", "Datum", "Uhrzeit", "Menge"], rows);
+  assert.deepEqual([dmy.got.time, dmy.joined !== null], ["Datum + Uhrzeit", true]);
+  // The cells break a tie, never a name: two quantity-like names, one with decimals and prices in it, are asked.
+  const tie = read(["order", "sku", "qty_ordered", "qty_shipped"], [["1", "A", "2", "2"], ["2", "B", "1", "1"]]);
+  assert.deepEqual([tie.ask.map((a) => a.field), tie.ask[0].candidates.map((c) => c.column)], [["qty"], ["qty_ordered", "qty_shipped"]]);
+  assert.equal(askSentence(tie.ask[0]), 'Is the quantity in "qty_ordered" or "qty_shipped"? Add columns {"qty": "qty_ordered"} to say so.');
+  // A name the cells contradict is asked, not read: a "quantity" of dates.
+  const odd = read(["order", "sku", "quantity"], [["1", "A", "2026-01-01"], ["2", "B", "2026-01-02"]]);
+  assert.deepEqual([odd.got.qty, odd.ask.map((a) => a.field)], [undefined, ["qty"]]);
+  // The caller's own columns win and are said to be asked for; a column that is not in the header is refused.
+  const own = read(["id", "thing", "n"], [], { chosen: { order: "id", sku: "thing", qty: "n" } });
+  assert.deepEqual([own.got, own.reading.map((x) => x.how)], [{ order: "id", sku: "thing", qty: "n" }, ["asked", "asked", "asked"]]);
+  assert.throws(() => read(["a"], [], { chosen: { order: "zzz" } }), /columns: "zzz" is not in the header \(a\)/);
+  assert.throws(() => read(["a"], [], { chosen: { colour: "a" } }), /unknown field "colour"/);
+  // Nothing named at all: asked, with no candidate invented from the cells.
+  const none = read(["x", "y", "z"], [["1", "2", "3"]]);
+  assert.deepEqual([none.ask.map((a) => [a.field, a.candidates.length]), none.reading], [[["order", 0], ["sku", 0]], []]);
+});
+
 test("run: own orders all accounted for, resumed from disk, repeats exactly", async () => {
   const input = { trial: { orders: { file: ORDERS }, pickers: 4 }, seeds: [1, 2], variants: [{ name: "five", pickers: 5 }] };
   const first = await use("run", input), again = await use("run", input);

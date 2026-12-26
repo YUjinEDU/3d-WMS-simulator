@@ -2,6 +2,7 @@
 // P17: a customer's own order file -> the engine's waves, with every assumption written down.
 // Engine fact: one wave line is one pair, so a row of quantity 3 becomes three pick lines.
 const { parse, pickColumns, when, number, dateOrder } = require("./csv");
+const { readColumns, readingSentence, askSentence } = require("./columns");
 
 // Best name first: a shop export has several dates and numbers. Labels are from the shops' own documentation or sample
 // files (docs/data/public-datasets.md says which were seen in a real export): Shopify "Name" and "Lineitem ...", Amazon
@@ -27,11 +28,19 @@ const MAX_VISITS = 50000;
 // skuMapping is left out on purpose: without it, SKUs are used as they are, or all of them by demand when none is the warehouse's.
 const DEFAULTS = { linesPerWave: 24, waveWindowMin: 30 };
 
-// Shopify calls the order number "Name", a word that means a person or a product anywhere else.
-function columnsIn(hdr, chosen) {
-  const found = pickColumns(hdr, FIELDS, chosen);
-  if (found.order === undefined && hdr.some((h) => /^lineitem /i.test(h)) && hdr.indexOf("Name") >= 0) found.order = hdr.indexOf("Name");
-  return found;
+// The columns of a file: the names this reader knows (FIELDS, best first), then the parts of the names and the cells (columns.js). The caller's own
+// choice (chosen) wins. rows is a sample of the file's rows, or [] when only the header is at hand.
+const cellOf = (c) => { const a = when(c, "dmy"); return a.kind ? a : when(c, "mdy"); };
+function knownIn(hdr) {
+  const plain = (s) => s.toLowerCase().replace(/[\s_-]/g, ""), out = {};
+  for (const [field, aliases] of Object.entries(FIELDS)) out[field] = [...new Set(aliases.map((a) => hdr.findIndex((h) => plain(a) === plain(h))).filter((i) => i >= 0))];
+  // Shopify calls the order number "Name", a word that means a person or a product anywhere else.
+  if (!out.order.length && hdr.some((h) => /^lineitem /i.test(h)) && hdr.indexOf("Name") >= 0) out.order = [hdr.indexOf("Name")];
+  return out;
+}
+function columnsIn(hdr, chosen, rows = []) {
+  const r = readColumns(hdr, rows, { chosen: chosen ?? {}, known: knownIn(hdr), when: cellOf });
+  return Object.assign({ ...r.at }, { detail: r });
 }
 /** Do these cells, taken as a header, name an order and a SKU column? (The xlsx reader picks the first sheet that does.) */
 function looksLikeOrders(cells) {
@@ -61,11 +70,20 @@ function readTable(text, options = {}) {
   }
   if (firstError) throw firstError;
   const errors = [], warnings = [], items = [];
-  const table = { errors, warnings, header, at, sep, rows, items, leftOut: { negativeRows: 0, negativeUnits: 0, zeroRows: 0 }, dateOrder: null, headerLine, total: 0, early: true };
+  // Now that the rows are known, the columns again: by the cells as well as the names, and date and time in two columns made one.
+  const detail = readColumns(header, rows, { chosen: columns ?? {}, known: knownIn(header), when: cellOf });
+  at = { ...detail.at };
+  const table = { errors, warnings, header, at, sep, rows, items, leftOut: { negativeRows: 0, negativeUnits: 0, zeroRows: 0 }, dateOrder: null, headerLine, total: 0, early: true, reading: detail.reading, seen: detail.seen, ask: detail.ask };
   if (headerLine > 1) warnings.push(`The header is on line ${headerLine}; the lines above it were ignored.`);
   const bad = (line, what) => { errors.push(`line ${line}: ${what}`); };
-  for (const f of ["order", "sku"]) if (at[f] === undefined) errors.push(`no ${f} column in: ${header.join(", ")}. Name it with columns: {"${f}": "<header>"}`);
+  for (const a of detail.ask) errors.push(a.candidates.length || a.field === "time" ? askSentence(a) : `no ${a.field} column in: ${header.join(", ")}. Name it with columns: {"${a.field}": "<header>"}`);
   if (errors.length) return table;
+  if (detail.joined) { // the date and the clock time of one order in two columns: one time column of their own
+    const { date, clock } = detail.joined, name = `${header[date]} + ${header[clock]}`;
+    header = table.header = [...header, name];
+    for (const r of rows) r.cells.push((r.cells[date] ?? "") && (r.cells[clock] ?? "") ? `${r.cells[date]} ${r.cells[clock]}` : r.cells[date] ?? "");
+    at.time = header.length - 1;
+  }
   // A header written again directly below the first (some exports repeat it, the Georgia Tech pick log with other names): skipped.
   if (rows.length) {
     const top = rows[0].cells, same = (c, i) => c !== "" && c.toLowerCase() === (header[i] ?? "").toLowerCase();
@@ -131,7 +149,7 @@ function readOrders(text, warehouse, options = {}) {
   const { skuMapping, linesPerWave, waveWindowMin } = { ...DEFAULTS, ...options };
   const table = readTable(text, options), { errors, warnings, header, at, rows, items, leftOut, total } = table, order = table.dateOrder;
   const done = (extra = {}) => ({ ok: !errors.length, errors: errors.slice(0, MAX_ERRORS), errorCount: errors.length, warnings, columns:
-    Object.fromEntries(Object.entries(at).map(([k, i]) => [k, header[i]])), waves: [], ...extra });
+    Object.fromEntries(Object.entries(at).map(([k, i]) => [k, header[i]])), reading: table.reading, seen: table.seen, ask: table.ask, waves: [], ...extra });
   if (table.early) return done();
   const orderCount = new Set(items.map((i) => i.order)).size;
   const byVisit = options.countBy === "visits", count = byVisit ? items.length : total, max = byVisit ? MAX_VISITS : MAX_LINES;
