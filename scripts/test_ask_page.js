@@ -176,14 +176,19 @@ for (const f of [...PAGE_FILES, ...ENGINE_FILES]) {
 }
 // ---------- size ----------
 {
-  const sizes = PAGE_FILES.filter((f) => f !== "index.html").map((f) => [f, Buffer.byteLength(read(f).replace(/\r\n/g, "\n"))]), total = sizes.reduce((n, [, b]) => n + b, 0);
+  // What one visitor loads: the shared files and the words of one language (page.js loads only the page's), the larger of the two counted.
+  const bytes = (f) => [f, Buffer.byteLength(read(f).replace(/\r\n/g, "\n"))], words = ["words.en.js", "words.ko.js"].map(bytes).sort((a, b) => b[1] - a[1]);
+  const sizes = [...PAGE_FILES.filter((f) => f !== "index.html").map(bytes), words[0]], total = sizes.reduce((n, [, b]) => n + b, 0);
+  ok(!SCRIPTS.some((f) => /^words\./.test(f)), "index.html loads no words file: page.js loads the page's language only");
   console.log("page script and style, bytes before compression: " + sizes.map(([f, b]) => `${f} ${b}`).join(", ") + `; total ${total} of ${60 * 1024}`);
   ok(total < 60 * 1024, `page script and style are ${total} bytes, more than 60 KB`);
 }
 
 
 // ---------- page.js in a fake window: the wiring of states, buttons and language ----------
-async function pageRun(search, steps, engine) {
+// The page is opened at the site's root while its files stay in ask/ (product-site): every address must come from the script's own.
+const PAGE_AT = "http://site.test/", FILES_AT = "http://site.test/ask/";
+async function pageRun(search, steps, engine, { noWords = false } = {}) {
   const vm = require("node:vm"), doc = fakeDocument(), N = doc.createElement("div").constructor;
   const find = (n, test) => { if (test(n)) return n; for (const c of n.children || []) { const f = c.children && find(c, test); if (f) return f; } return null; };
   N.prototype.querySelector = function (sel) { const m = /^\[data-action="([^"]+)"\]$/.exec(sel); return find(this, (n) => n.attributes && n.attributes["data-action"] === m[1]); };
@@ -191,18 +196,21 @@ async function pageRun(search, steps, engine) {
   Object.defineProperty(N.prototype, "textContent", { set(v) { this.children = [{ nodeType: 3, data: String(v) }]; }, get() { return (this.children || []).map((c) => (c.nodeType === 3 ? c.data : c.textContent)).join(""); } });
   const app = doc.createElement("div"); app.attributes.id = "ask-app";
   Object.assign(doc, { documentElement: { lang: "" }, title: "", activeElement: null, getElementById: (id) => find(app, (n) => n.attributes && n.attributes.id === id) });
-  const fetchFile = async (url) => { const at = path.join(ASK, url); return fs.existsSync(at) ? { ok: true, status: 200, json: async () => JSON.parse(fs.readFileSync(at, "utf8")) } : { ok: false, status: 404 }; };
-  const win = { document: doc, fetch: fetchFile, location: { search }, navigator: { language: "en-GB" }, history: { replaceState() {} }, URLSearchParams, AbortController,
+  const asked = [], local = (url) => { asked.push(String(url)); return String(url).startsWith(FILES_AT) ? path.join(ASK, String(url).slice(FILES_AT.length)) : null; };
+  const fetchFile = async (url) => { const at = local(url); return at && fs.existsSync(at) ? { ok: true, status: 200, json: async () => JSON.parse(fs.readFileSync(at, "utf8")) } : { ok: false, status: 404 }; };
+  const win = { document: doc, fetch: fetchFile, location: { search, href: PAGE_AT + search }, navigator: { language: "en-GB" }, history: { replaceState() {} }, URLSearchParams, URL, AbortController,
     setTimeout: (f) => setImmediate(f), clearTimeout() {}, console, Promise, addEventListener() {} };
+  // A script element added to the head runs the file it names (only the words files are added so), then says load or error.
+  doc.head = { appendChild(n) { const at = local(n.src); setImmediate(() => { if (!noWords && at && fs.existsSync(at)) { vm.runInContext(fs.readFileSync(at, "utf8"), win, { filename: at }); n.listeners.load[0](); } else n.listeners.error[0](); }); return n; } };
   win.window = win; win.self = win;
   if (engine) win.AskEngine = engine; // part 2's engine (src/ask/engine), here a stub that records what it is given
   vm.createContext(win);
-  for (const f of ["words.en.js", "words.ko.js", "content.js", "view.js", "standin.js", "page.js"]) vm.runInContext(read(f), win, { filename: f });
+  for (const f of ["content.js", "view.js", "standin.js", "page.js"]) { doc.currentScript = { src: FILES_AT + f }; vm.runInContext(read(f), win, { filename: f }); doc.currentScript = null; }
   const settle = () => new Promise((r) => setTimeout(r, 30));
   await settle();
   const head = () => doc.getElementById("ask-head").textContent;
   const click = (action) => { const b = doc.getElementById("ask-answer").querySelector(`[data-action="${action}"]`); assert.ok(b, `no ${action} button`); b.listeners.click[0](); };
-  return steps({ doc, head, click, settle, find: (test) => find(app, test), status: () => doc.getElementById("ask-status").textContent });
+  return steps({ doc, asked, win, head, click, settle, find: (test) => find(app, test), status: () => doc.getElementById("ask-status").textContent });
 }
 
 // ---------- stand-in ----------
@@ -221,14 +229,19 @@ async function pageRun(search, steps, engine) {
   const stop = new AbortController(); let calls = 0;
   await assert.rejects(ask({ name: "x.csv", text: example }, { signal: stop.signal }, () => { if (++calls === 2) stop.abort(); }), (e) => e.name === "AbortError"); checks++;
   ok(calls === 2, "stand-in: stops at the next trial after Stop");
-  await pageRun("", async ({ doc, head, status, find, settle }) => {
+  await pageRun("", async ({ doc, asked, head, status, find, settle }) => {
     ok(head() === EXAMPLE_HEAD && status() === EN.status.example && doc.title === EN.title, "page: opens on the example without a click");
+    ok(asked.every((u) => u.startsWith(FILES_AT)) && asked.includes(FILES_AT + "words.en.js") && !asked.includes(FILES_AT + "words.ko.js"), `page: only its own language, every address beside the script: ${asked.join(", ")}`);
+    const href = (cls) => (find((n) => n.tagName === "a" && n.attributes.class === cls) || { attributes: {} }).attributes.href;
+    ok(href("button") === "http://site.test/3d/" && !!find((n) => n.tagName === "a" && n.attributes.href === FILES_AT + "examples/footwear-2023-01-12.csv"), `page: the 3D link and the example file from the script's address (${href("button")})`);
     ok(doc.getElementById("ask-app").attributes["data-ready"] === "example", "page: marks the drawn state for the screenshots");
     ok(doc.getElementById("ask-why").children.length === 1, "page: the why answer follows the example");
     ok(!!find((n) => n.attributes && n.attributes.class === "notice" && n.textContent === EN.standInNote), "page without engine: the stand-in note");
     find((n) => n.tagName === "a" && n.attributes.class === "lang").listeners.click[0]({ preventDefault() {} });
+    await settle();
     ok(doc.documentElement.lang === "ko" && head().startsWith("피커 3명이면 충분합니다"), "page: switches to Korean");
     find((n) => n.tagName === "a" && n.attributes.class === "lang").listeners.click[0]({ preventDefault() {} });
+    await settle();
     // Paste the example with a deadline: reading, running crew by crew, the late answer; then back.
     find((n) => n.attributes && n.attributes.id === "ask-deadline").value = "12:00";
     const paste = find((n) => n.attributes && n.attributes.id === "ask-paste"); paste.value = read("examples/footwear-2023-01-12.csv");
@@ -283,6 +296,10 @@ async function pageRun(search, steps, engine) {
       ok(head() === EXAMPLE_HEAD, `page with engine, Korean page: an answer without words.ko shows the English sentences, not "${head()}"`);
     }, engine);
   }
+  await pageRun("?lang=ko", async ({ doc }) => {
+    const app = doc.getElementById("ask-app");
+    ok(app.attributes["data-ready"] === "no-words" && /reload the page/.test(app.textContent) && /새로 고쳐/.test(app.textContent), "page: words that do not load are said in both languages");
+  }, null, { noWords: true });
   for (const s of ["refused", "columns", "partial", "days", "atmost", "reading", "running", "error", "unavailable", "cancelled"])
     await pageRun(`?state=${s}&hostile&lang=ko`, async ({ head, doc }) => { ok(head().length > 0 && !/undefined/.test(head()), `page: ?state=${s}`); ok(doc.title === KO.title, "page: Korean title"); });
   console.log(`test_ask_page: ${checks} checks passed`);

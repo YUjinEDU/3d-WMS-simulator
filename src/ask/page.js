@@ -3,10 +3,22 @@
 // ?lang=en|ko chooses the language; ?state=<answer or state> shows one state, for the screenshots of scripts/e2e/ask.js.
 (function () {
   "use strict";
-  const LINKS = { exampleFile: "examples/footwear-2023-01-12.csv", threeD: "../index.html" }; // relative: works under a sub-path
-  const MAX_MB = 20, ALL = window.ASK_WORDS, params = new URLSearchParams(location.search);
+  // The page's files are beside this script, wherever the page itself is opened (the site's root or ask/): every address is taken from here.
+  const HERE = (document.currentScript && document.currentScript.src) || location.href, at = (p) => new URL(p, HERE).href;
+  const LINKS = { exampleFile: at("examples/footwear-2023-01-12.csv"), threeD: at("../3d/") };
+  const MAX_MB = 20, ALL = (window.ASK_WORDS = window.ASK_WORDS || {}), params = new URLSearchParams(location.search);
   const engine = window.AskEngine || window.AskStandIn;
-  let lang = ALL[params.get("lang")] ? params.get("lang") : /^ko\b/i.test(navigator.language || "") ? "ko" : "en";
+  let lang = /^(en|ko)$/.test(params.get("lang") || "") ? params.get("lang") : /^ko\b/i.test(navigator.language || "") ? "ko" : "en";
+  // Only the page's language is loaded (words.<lang>.js), the other on a switch. Without its words the page says so in both languages.
+  const NO_WORDS = "The page's words did not load; reload the page. / 페이지 문구를 불러오지 못했습니다. 페이지를 새로 고쳐 주세요.";
+  const wordsOf = (l) => (ALL[l] ? Promise.resolve() : new Promise((done, fail) => {
+    const s = document.createElement("script");
+    s.src = at(`words.${l}.js`);
+    s.addEventListener("load", () => (ALL[l] ? done() : fail(Error(s.src))));
+    s.addEventListener("error", () => fail(Error(s.src)));
+    document.head.appendChild(s);
+  }));
+  const noWords = () => { app.textContent = NO_WORDS; app.setAttribute("data-ready", "no-words"); };
   let state = { kind: "running", label: "example" }, example = null, whyAnswer = null, request = null, controller = null, said = "";
   const W = () => ALL[lang], app = document.getElementById("ask-app");
 
@@ -29,7 +41,7 @@
     app.replaceChildren(AskView.page(document, W(), { ...LINKS, standIn: !window.AskEngine }, act));
     draw(false);
   }
-  const answerFile = (name) => fetch(`answers/${name}.json`).then((r) => { if (!r.ok) throw Error(`answers/${name}.json: ${r.status}`); return r.json(); });
+  const answerFile = (name) => fetch(at(`answers/${name}.json`)).then((r) => { if (!r.ok) throw Error(`answers/${name}.json: ${r.status}`); return r.json(); });
 
   function deadline() {
     const input = document.getElementById("ask-deadline"), hint = document.getElementById("ask-deadline-hint"), v = input.value.trim();
@@ -68,7 +80,7 @@
   }
 
   function act(id, data) {
-    if (id === "lang") { lang = data.lang; history.replaceState(null, "", `?lang=${lang}`); build(); return; }
+    if (id === "lang") { wordsOf(data.lang).then(() => { lang = data.lang; history.replaceState(null, "", `?lang=${lang}`); build(); }, noWords); return; }
     if (id === "cancel") { if (controller) controller.abort(); else showExample(true); return; }
     if (id === "back") { if (controller) controller.abort(); controller = null; showExample(true); return; }
     if (id === "retry" && request) return void run(request);
@@ -86,6 +98,7 @@
   const SHOW = { reading: { kind: "reading" }, running: { kind: "running", done: 3 }, error: { kind: "error", error: "Worker stopped: out of memory" },
     unavailable: { kind: "unavailable" }, cancelled: { kind: "cancelled" } };
   async function start() {
+    try { await wordsOf(lang); } catch (e) { return noWords(); }
     build();
     try { example = await answerFile("example"); } catch (e) { example = null; }
     try { whyAnswer = await answerFile("why"); } catch (e) { whyAnswer = null; }

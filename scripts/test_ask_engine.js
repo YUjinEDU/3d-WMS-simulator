@@ -277,7 +277,7 @@ async function main() {
   fs.rmSync(dir, { recursive: true, force: true });
   for (const f of folders) fs.rmSync(f, { recursive: true, force: true });
 }
-module.exports = { page, workbook, smallRows, encodeCp949, toArrayBuffer };
+module.exports = { page, workbook, smallRows, daysRows, encodeCp949, toArrayBuffer };
 if (require.main === module) main().then(() => {
   console.log(failed ? `ask engine: ${failed} FAILED` : "ask engine: the page's answers are the command line's");
   process.exitCode = failed ? 1 : 0;
