@@ -41,7 +41,7 @@ const EN = {
   beyondPacking: (w, n, picked, packed, k) => `Beyond that, packing absorbs the gain: with ${w.pickers(n)} picking would end ${w.when(picked, k)}, but the last order would still be packed ${w.when(packed, k)}. More packers, not pickers, would move it.`,
   beyondAisles: (w, from, to) => `Beyond that, pickers wait for each other in the aisles: ${from} % of their time, ${to} % with one more.`,
   beyondWork: (w, n, pct) => `Beyond that, one more picker finds little work: with ${w.pickers(n)} the least busy one picks ${pct} % of the average, because the orders do not split into more trips at once.`,
-  narrow: () => "This is the worst case for narrow aisles where nobody can pass: in aisles wide enough to pass, pickers hold each other up less, so more pickers are worth more than shown here.",
+  narrow: (pct) => `Pickers wait ${pct} % of their time in the aisles here, which is the worst case for narrow aisles where nobody can pass: in aisles wide enough to pass they hold each other up less, so more pickers are worth more than shown.`,
   beyondUnclear: () => "Beyond that, one more picker saves little, and the simulation shows no single cause: packing, waiting in aisles and the share of work stay about the same.",
   noneMeetsAll: (w, hi, deadline, k) => `No crew of up to ${w.pickers(hi)} has every order packed ${w.by(deadline, k)} on every try.`,
   dateOnly: (col) => `The column "${col}" has dates without times: all orders of the day are there at the start and go to pickers as they become free.`,
@@ -61,12 +61,12 @@ const EN = {
   assumedHead: "Assumed:",
   layout: "The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.",
   encoding: (name) => name === "UTF-16" ? "The file is UTF-16 text, as its first bytes say; it was read as such." : `The file is not UTF-8; it was read as ${name}, the encoding that gives known column names.`,
-  units: (sec, given) => `A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds ${sec} s (${given ? "your setting" : "measured on a real pick log for loose pieces; give unitSec, e.g. 4.3, for whole cases or bulky goods"}). A pick trip takes at most 27 units and 8 orders, the model's trolley.`,
+  units: (sec, given) => `A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds ${sec} s (${given ? "your setting" : "measured on a real pick log for loose pieces; give unitSec, e.g. 4.3, for whole cases or bulky goods"}).`,
   timesFrom: (col, first) => `Orders count from their time in the column "${col}"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at ${first}.`,
   startClamp: (start, n) => `Pickers start at ${start}; ${n} order rows placed earlier are waiting for them then.`,
   noStart: (first) => `Pickers start with the first pick trip, at ${first}; give start (e.g. 08:00) if your shift begins later.`,
   noTimes: (start) => `The file has no order times: all orders are there at the start${start ? ` (${start})` : ""} and go to pickers as they become free.`,
-  waves: (lines, min) => `Orders are grouped into pick trips of up to ${lines} pairs (or ${min} min of arrivals); an order is never split.`,
+  waves: (lines, min) => `Orders are grouped into pick trips of up to ${lines} units (or ${min} min of arrivals); a trip takes at most 27 units and 8 orders, the model's trolley, so a larger order goes out over several trips.`,
   mapping: "Your SKUs are not in this warehouse, so each stands where a warehouse SKU of the same popularity stands (by-demand). The answer is about the size and shape of your orders, not about where your products are.",
   stock: "Stock: every product you ordered is on its pick shelf in the ordered quantity from the start. Nothing runs out, nothing is refilled or received, and no reach truck drives.",
   staff: (n) => `${n} packers; everyone is there from the start to the end, without breaks.`,
@@ -114,7 +114,7 @@ function render(decision, ctx, lang = "en") {
     }
     // The model check (docs/data/model-check.md) found meeting others costs 2 to 3 times what it does in a real warehouse.
     // Not when packing or the last arrivals set the finish: there more pickers change nothing, crowded or not.
-    if (L?.beyond === "aisles" || ((c.waitPct?.mean ?? 0) >= 10 && !["packing", "arrivals"].includes(L?.kind) && L?.beyond !== "packing")) limit.push(w.narrow());
+    if (L?.beyond === "aisles" || ((c.waitPct?.mean ?? 0) >= 10 && !["packing", "arrivals"].includes(L?.kind) && L?.beyond !== "packing")) limit.push(w.narrow(Math.round(c.waitPct?.mean ?? 0)));
     const tail = L?.packingTail;
     if (tail && L.beyond !== "packing") limit.push((tail.morePackers ? w.packingTail : w.packingUntested)(w, at(tail.picked.mean), at(tail.packed.mean), ctx.packers, k));
   }

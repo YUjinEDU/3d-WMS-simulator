@@ -524,11 +524,11 @@ test("line rule visit: units of one order and SKU at one place are one visit, it
   assert.equal(one.picks.length, 11);
   assert.equal(visit.picks.length, 11);
   assert.equal(visit.picks.filter((x) => !x.further).length, 4);
-  // The first unit of a visit draws the same pick time as in original (event-keyed streams); every further unit is 2 s / speed.
+  // The first unit of a visit draws the same pick time as in original (event-keyed streams); a further unit at most
+  // 2 s / speed (less by what the ticks before it overshot; the clock is checked in scripts/test_line_visit.js).
   const first = new Map(one.picks.map((x) => [x.key, x.total])), f = visit.picks[0].factor;
-  for (const x of visit.picks) assert.ok(Math.abs(x.total - (x.further ? 2 / f : first.get(x.key))) < 1e-9, JSON.stringify(x));
-  const sum = (xs) => xs.reduce((n, x) => n + x.total, 0), want = visit.picks.filter((x) => !x.further).reduce((n, x) => n + first.get(x.key), 0) + 7 * 2 / f;
-  assert.equal(Math.round(sum(visit.picks)), Math.round(want));
+  for (const x of visit.picks) assert.ok(x.further ? x.total <= 2 / f + 1e-9 && x.total > 2 / f - 0.5 : Math.abs(x.total - first.get(x.key)) < 1e-9, JSON.stringify(x));
+  const sum = (xs) => xs.reduce((n, x) => n + x.total, 0);
   assert.ok(sum(one.picks) > sum(visit.picks) + 7 * 5, `original ${sum(one.picks)} s, visit ${sum(visit.picks)} s`);
   assert.throws(() => freeze({ rules: { unitSec: 6 } }), /unitSec/);
 });

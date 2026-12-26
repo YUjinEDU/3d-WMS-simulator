@@ -394,6 +394,7 @@ class WarehouseSim {
         setupDuration: 0,
         pickDuration: 12.0,
         pickComponents: { search: 6, touch: 3.5, scan: 2.5 },
+        visitDue: undefined, // lineRule "visit": the clock time the current visit's last unit should end (subsystems/picking.js)
         unloadDuration: 10.0,
         pickedCurrent: false,
         retryPending: false,
