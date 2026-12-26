@@ -64,10 +64,63 @@ One region holds the answer; a status line (`aria-live`) says what changed.
 5. **The orders' own warnings** (`orders.js`: header on line 3, rows left out, dates read day first) reach the page as
    English sentences inside `assumptions`, so a Korean page shows them in English. They need codes and values.
 6. **A day in the 3D view.** The 3D page has no address for a day of the dataset, so the link opens the depot list.
+7. **The answer as sentences, not one string.** `answer` joins its sentences; the page cuts off the first one at the
+   first full stop outside brackets. An array would be safer.
+8. **Words in the table.** `render()` writes the range as `"12:40 to 13:26"` and percentages as `"26 %"` itself, not
+   through a word key, so a Korean table still says "to".
 
 ## Saved answers
 
-`src/ask/answers/`: `example.json` (the footwear day 2023-01-12, exported by `src/ask/make/footwear_csv.js`),
-`late.json` (a real run where no crew meets the deadline), `refused.json` (the command line's refusal text for a hostile
-file). The other states are made from `lab/lib/crew.js` `decide()` and `crewWords.js` `render()` with hand-made trial
-summaries, so they are the engine's own sentences, but not simulated days; `src/ask/make/answers.js` says which.
+`src/ask/answers/`, written by `node src/ask/make/answers.js` (`--check` compares):
+
+| Answer | Made how |
+|---|---|
+| `example`, `late` | `node lab/cli.js people src/ask/examples/footwear-2023-01-12.csv --jobs 1 --json` (late: `--deadline 12:00`; its 9 trials all came from the store, none was simulated again) |
+| `refused`, `columns` | the command line's refusal of `examples/refused.csv` and `examples/columns.csv`, two hostile files; nothing simulated |
+| `days` | the example's answer, worded as if its file had held three days |
+| `deadline`, `impossible`, `atmost`, `unfinished`, `untrusted`, `stuck`, `partial` | `crew.js` `nextTrials`/`decide` and `crewWords.js` `render` on a made-up shift: the engine's own search and sentences, not a simulated day (field `synthetic`) |
+
+The example file is one lab day of the public dataset written as an order file (`src/ask/make/footwear_csv.js`): 1,574
+of 1,613 pairs; the lines of 16 SKUs that have no pick place in the 3D warehouse are left out, or the tool would map every
+SKU by demand, or count short picks.
+
+## Checks
+
+- `node scripts/test_ask_page.js` (Node, under a second): words of both languages complete, saved answers as the maker
+  writes them and equal to the command line's English, every state in both languages, the view on a fake document with
+  hostile file text (only ever text, never an attribute or HTML), `page.js` in a fake window (opens on the example, language,
+  paste, bad deadline, stop, every state), the stand-in, size (50 KB of 60) and no other host.
+- `node scripts/e2e/ask.js [outDir]` (Chrome, CI): serves `src/ask/` itself, screenshots of the states at 360, 768 and
+  1440 px in light and dark (English, Korean for some), no console or CSP error, no sideways scrolling, labels, Tab order,
+  a chosen file and Stop. `node scripts/e2e/ask.js --serve` only serves it, on `http://localhost:3042/ask/`.
+
+## Sentences that are bad on a page
+
+Not edited; for the owner. From `lab/tools/people.js` and `lab/lib/orders.js`:
+
+- "Fix these rows, or name your columns with columns, e.g. {"order": …}; check_orders shows how the file is read." JSON
+  and a tool name; the page shows its own next step instead.
+- "no order column in: … Name it with columns: {"order": "<header>"}" JSON; the page offers two lists instead.
+- "… 12/22/2026 09:10 AM, 09:10, or minutes)": "or minutes" says nothing to a stranger.
+
+From `lab/lib/crewWords.js`:
+
+- `untrusted`, `unfinished`: "check_orders lists them", "check it with check_orders": a command, on a page.
+- `noStart`: "give start (e.g. 08:00)"; `day`: "give day for another": options of the command line. The page has a day
+  list but no start field.
+- `mapping`: "(by-demand)"; `scout` and the table: "1 (finding the way)"; `stock`: "reach truck", not explained.
+- `waves`: "up to 24 pairs": pairs, for a file that is not shoes; `layout`: "three corridors" beside "aisles".
+- `oneMoreLittle` with a negative saving: "An eighth picker would save 0 min" when 8 finish 11 min *later* on average.
+- `nextHelps` when the next crew had a stuck try: "A sixth picker would still bring it 0 min earlier, if you want room to
+  spare" (`crew.js` `limitOf` leaves `beyond` null when `up` is not ok; see `answers/stuck.json`).
+- `packingUntested`: "8 packers is the most this model has".
+
+## Read as a stranger with an order file and no patience
+
+1. *Why seven?* The table shows 6 pickers finishing later than 5, and 8 later than 7; the tries overlap by half an hour.
+   The sentence is sure, the numbers are not.
+2. *Would 4 do?* Rows 1 to 4 say "not simulated", and nothing says why they could not be the answer.
+3. Five hours for 1,574 pairs with seven people: is this warehouse slow, or is it me? Nothing says what a pick costs.
+4. Ten assumptions, some about options the page does not have (start, day).
+5. "Excel" is welcome in the text; part 1 cannot read any file it has not seen before, and says so only after the drop.
+6. "Pairs", "pick trip", "reach truck": a shoe warehouse's words for someone who sells tea.
