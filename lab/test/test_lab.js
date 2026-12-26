@@ -447,7 +447,8 @@ test("people: runs that went wrong at the largest crew, a single crew, still imp
   }
   const crowded = ask(Q(), (p, k, seed) => ({ ...byPickers(p, k, seed), waitPct: 12 }));
   assert.equal(crowded.decision.limit.beyond === "aisles", false);
-  assert.match(crowded.words.limit, /worst case for narrow aisles where nobody can pass/);
+  assert.match(crowded.words.limit, /Pickers wait 12 % of their time in the aisles here, which is the worst case for narrow aisles where nobody can pass/);
+  assert.match(ask(Q(), cases.aisles).words.limit, /with one more\. This is the worst case for narrow aisles/);
   const packingBound = ask(Q(), (p, k, seed) => ({ pickedAt: 20 + 300 / p + seed, packedAt: Math.max(25 + 300 / p, 200 - 30 * (k - 4)) + seed, waitPct: 30 }));
   assert.equal(packingBound.decision.limit.kind, "packing");
   assert.doesNotMatch(packingBound.words.limit, /narrow aisles/);

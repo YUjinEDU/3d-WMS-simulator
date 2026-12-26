@@ -41,7 +41,7 @@ const EN = {
   beyondPacking: (w, n, picked, packed, k) => `Beyond that, packing absorbs the gain: with ${w.pickers(n)} picking would end ${w.when(picked, k)}, but the last order would still be packed ${w.when(packed, k)}. More packers, not pickers, would move it.`,
   beyondAisles: (w, from, to) => `Beyond that, pickers wait for each other in the aisles: ${from} % of their time, ${to} % with one more.`,
   beyondWork: (w, n, pct) => `Beyond that, one more picker finds little work: with ${w.pickers(n)} the least busy one picks ${pct} % of the average, because the orders do not split into more trips at once.`,
-  narrow: (pct) => `Pickers wait ${pct} % of their time in the aisles here, which is the worst case for narrow aisles where nobody can pass: in aisles wide enough to pass they hold each other up less, so more pickers are worth more than shown.`,
+  narrow: (pct) => `${pct === null ? "This is" : `Pickers wait ${pct} % of their time in the aisles here, which is`} the worst case for narrow aisles where nobody can pass: in aisles wide enough to pass they hold each other up less, so more pickers are worth more than shown.`,
   beyondUnclear: () => "Beyond that, one more picker saves little, and the simulation shows no single cause: packing, waiting in aisles and the share of work stay about the same.",
   noneMeetsAll: (w, hi, deadline, k) => `No crew of up to ${w.pickers(hi)} has every order packed ${w.by(deadline, k)} on every try.`,
   dateOnly: (col) => `The column "${col}" has dates without times: all orders of the day are there at the start and go to pickers as they become free.`,
@@ -114,7 +114,7 @@ function render(decision, ctx, lang = "en") {
     }
     // The model check (docs/data/model-check.md) found meeting others costs 2 to 3 times what it does in a real warehouse.
     // Not when packing or the last arrivals set the finish: there more pickers change nothing, crowded or not.
-    if (L?.beyond === "aisles" || ((c.waitPct?.mean ?? 0) >= 10 && !["packing", "arrivals"].includes(L?.kind) && L?.beyond !== "packing")) limit.push(w.narrow(Math.round(c.waitPct?.mean ?? 0)));
+    if (L?.beyond === "aisles" || ((c.waitPct?.mean ?? 0) >= 10 && !["packing", "arrivals"].includes(L?.kind) && L?.beyond !== "packing")) limit.push(w.narrow(L?.beyond === "aisles" ? null : Math.round(c.waitPct?.mean ?? 0))); // after the aisle sentence its share is said
     const tail = L?.packingTail;
     if (tail && L.beyond !== "packing") limit.push((tail.morePackers ? w.packingTail : w.packingUntested)(w, at(tail.picked.mean), at(tail.packed.mean), ctx.packers, k));
   }
