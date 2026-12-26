@@ -63,8 +63,9 @@ that is the reason to use it. The 3D view is there to make an answer believable,
   and a further loose piece under 1 s ([measured](data/unit-time.md)), so an order for 12 of one small item is overstated
   about eight times. Being built: a row is one visit plus a small time per further unit.
 - At most 8 pickers; three corridors, packing on the centre one, aisles of 1.47 m. Pickers once got stuck when the east
-  block was made shorter: the engine knows places as strips of x, not as areas, so a packing bench could count as a
-  corridor. It no longer shows since the movement rebuild, but the cause is still there until step 1 of the layout plan.
+  block was made shorter, because a packing bench counted as part of the east corridor. A changed layout now reads each
+  corridor as ending where its racks end (`src/core/sim/floorPlan.js`); the CAD plan keeps the old reading for the
+  golden runs.
 - Stock: the people answer assumes that every ordered product is on its shelf in the ordered quantity, and says so
   (`stockRule: enough`, no reach truck). Real stock figures cannot be given yet. More than 2 % empty shelves: no answer.
 - Real files, no options given: 5 of 6 are read, 2 of 6 give a crew size ([table](data/public-datasets.md)). The other

@@ -96,7 +96,8 @@ function deepClone(root, shared = new Set()) {
 // it on one path but not the other would break identity comparisons in the clone. That the inputs really are
 // never written is checked, not assumed: inputsDigest() before and after a run must agree (fork_oracle.js
 // does this around every forked dispatch; test_fork_oracle.js asserts it).
-const INPUT_FIELDS = ["locs", "refs", "demand", "waves", "skus", "supportPoints", "T", "io", "zone", "bounds"];
+// floor: the floor model (src/core/sim/floorPlan.js), fixed for the run like the plan it is built from.
+const INPUT_FIELDS = ["locs", "refs", "demand", "waves", "skus", "supportPoints", "T", "io", "zone", "bounds", "floor"];
 function immutableInputs(sim) {
   const out = new Set();
   const visit = (v) => {
@@ -205,6 +206,9 @@ function digestWriter(shared, strict = false) {
       if ("value" in d && typeof d.value === "function") { fnCount++; continue; }
       if ("value" in d && d.value === undefined) continue; // absent and undefined are one state
       if (!strict && DERIVED_KEYS.has(k)) continue;
+      // The floor model held by a part of the sim (traffic.floor) is the input sim.floor, not state: skipped like the
+      // input field itself, so holding it changes no digest.
+      if (k === "floor" && shared && "value" in d && shared.has(d.value)) continue;
       h.update(String(k) + "=");
       if ("value" in d) w(h, d.value); else h.update("g;");
     }

@@ -245,7 +245,7 @@ class DispatchMethods {
       const drop = this.traffic.packingQueueSpot(p.index % this.packStationCount);
       // Route decision (policy seam): candidate 0 is planWaveRoute's route. The policy sees allow-listed
       // copies only and returns an index; the sim keeps the real candidates (they hold live stop objects).
-      const candidates = enumerateRouteCandidates(stops, this.supportPoints, this.T, this.io, { x: drop.x, z: drop.z });
+      const candidates = enumerateRouteCandidates(stops, this.floor, this.T, this.io, { x: drop.x, z: drop.z });
       const policy = this.dispatchPolicy;
       const views = candidateViews(candidates, stops);
       const choice = policy.choose({

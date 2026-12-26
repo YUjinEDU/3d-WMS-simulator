@@ -23,7 +23,7 @@ const near = (a,b) => assert.ok(Math.abs(a-b) < 1e-6, a+" != "+b);
   const actor = (id,more={}) => ({id,active:true,isBlocked:false,blockedReason:"",x:0,z:0,...more});
   const fake = () => ({tickCount:0,simTime:0,pickers:["P1","P2","P3","P4","P5"].map(id=>actor(id)),forklifts:[actor("FL1")],
     packStations:[], bus:{seq:0,events:[],messages:[]},
-    traffic:{waitState:new Map(),agentQueuedAisle:new Map(),aisleIdAt:()=>null,lcX:-9,ccX:0,rcX:9}});
+    traffic:{waitState:new Map(),agentQueuedAisle:new Map(),aisleIdAt:()=>null,lcX:-9,ccX:0,rcX:9,corridorAt:x=>Math.abs(x+9)<=1.15?"LC":Math.abs(x)<=1.15?"CC":Math.abs(x-9)<=1.15?"RC":null}});
   const set = (sim,id,ws) => { const a=[...sim.pickers,...sim.forklifts].find(a=>a.id===id);
     a.isBlocked=!!ws; a.blockedReason=ws?.reason||""; if(ws) sim.traffic.waitState.set(id,ws); };
   const tick = (sim,log) => { sim.tickCount++; sim.simTime+=.25; log.observe(sim); };
