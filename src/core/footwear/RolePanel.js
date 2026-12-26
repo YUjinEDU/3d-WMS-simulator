@@ -1,5 +1,6 @@
 import { roles, roleView } from "../session/roleView";
 import { exportRows } from "./csv";
+import { t } from "../words";
 
 // A separate workspace drawn only from roleView(). While it is open the researcher screens are not shown or updated,
 // so nothing here depends on hiding single fields.
@@ -7,18 +8,18 @@ const LIMIT = 200;
 export function bindRoles(w, root, el, reopen, onRoleChange) {
   const select = document.createElement("select");
   select.dataset.role = "";
-  select.setAttribute("aria-label","보기 역할");
+  select.setAttribute("aria-label",t("role.label"));
   select.append(...Object.entries(roles).map(([k,name])=>new Option(name,k)));
   el.querySelector("[data-home]").before(select);
   const pane = document.createElement("section");
   pane.className = "wm_role";
   pane.innerHTML = `
-    <div class="role_bar"><strong></strong><label data-who>피커 <select aria-label="피커 선택"></select></label>
-      <button data-role-run></button><button data-role-back>1분 전</button><button data-role-restore hidden>원래 시점</button><span data-role-time></span><button data-role-csv>CSV 저장</button></div>
-    <div class="role_tabs" role="group" aria-label="역할별 자료"></div>
-    <div class="role_find"><label>검색어 <input type="search" maxlength="80"></label><span role="status"></span></div>
+    <div class="role_bar"><strong></strong><label data-who>${t("kind.picker")} <select aria-label="${t("role.picker.label")}"></select></label>
+      <button data-role-run></button><button data-role-back>${t("role.back")}</button><button data-role-restore hidden>${t("role.restore")}</button><span data-role-time></span><button data-role-csv>${t("mon.csv")}</button></div>
+    <div class="role_tabs" role="group" aria-label="${t("role.tabs")}"></div>
+    <div class="role_find"><label>${t("mon.search")} <input type="search" maxlength="80"></label><span role="status"></span></div>
     <p class="role_note"></p>
-    <div class="role_rows" tabindex="0" aria-label="역할별 조회 결과"><table><thead></thead><tbody></tbody></table></div>`;
+    <div class="role_rows" tabindex="0" aria-label="${t("role.results")}"><table><thead></thead><tbody></tbody></table></div>`;
   el.append(pane);
   const q = s=>pane.querySelector(s), who = q("[data-who] select"), find = q("input"), session = w.timeline.session;
   let role = "researcher", subject = "P1", tab, focus = null, shown, lastTick, lastSim, lastDraw = 0, drawn;
@@ -36,13 +37,13 @@ export function bindRoles(w, root, el, reopen, onRoleChange) {
     tab = shown.id;
     const term = find.value.trim().toLowerCase();
     const rows = shown.rows.filter(r=>!term || r.values.join(" ").toLowerCase().includes(term));
-    const known = !focus ? "" : view.tables.some(t=>t.rows.some(r=>r.task === focus)) ? " · 살펴보던 작업 "+focus+" 표시" : " · 살펴보던 작업 "+focus+"은 이 역할이 볼 수 있는 기록에 없음";
-    q("strong").textContent = roles[role]+" 화면";
+    const known = !focus ? "" : view.tables.some(t=>t.rows.some(r=>r.task === focus)) ? t("role.focus.in", { focus }) : t("role.focus.out", { focus });
+    q("strong").textContent = t("role.screen", { role: roles[role] });
     q("[data-role-time]").textContent = "+"+time(view.time);
     q("[data-role-back]").disabled = !sim.tickCount;
     q("[data-role-restore]").hidden = !session.canRestore();
     q(".role_note").textContent = shown.note;
-    q("[role=status]").textContent = rows.length.toLocaleString("ko-KR")+"건"+(rows.length > LIMIT ? " · 앞의 "+LIMIT+"건 표시" : "")+known;
+    q("[role=status]").textContent = t("role.count", { count: rows.length, more: rows.length > LIMIT ? t("role.limit", { limit: LIMIT }) : "", known });
     const next = JSON.stringify([role,subject,tab,focus,rows.slice(0,LIMIT)]);
     if (next === drawn) return;
     drawn = next;
@@ -63,9 +64,9 @@ export function bindRoles(w, root, el, reopen, onRoleChange) {
       if (r.task && r.task === focus) tr.setAttribute("aria-selected","true");
       return tr;
     }));
-    if (!rows.length) q("tbody").replaceChildren(cells("td",["이 시점에 해당하는 기록이 없습니다."]));
+    if (!rows.length) q("tbody").replaceChildren(cells("td",[t("role.empty")]));
   }
-  const time = s=>Math.floor(s/60)+"분 "+String(Math.floor(s%60)).padStart(2,"0")+"초";
+  const time = s=>t("role.time", { min: Math.floor(s/60), sec: String(Math.floor(s%60)).padStart(2,"0") });
   function open(next, task = null, actor = null) {
     if (task) focus = task;
     if (actor) subject = actor;
