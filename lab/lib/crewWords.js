@@ -33,11 +33,15 @@ const EN = {
   // what limits the finish
   arrivals: (w, last, after, top, k) => `The finish is set by the orders themselves: the last ones arrive ${w.when(last, k)} and are packed about ${after} later. Even ${w.pickers(top)} finish no earlier.`,
   // From the order clock: what the orders that come in last spent their time on (crew.js lastOrders).
-  lastOrders: (w, g, at, k) => `The finish is set by the orders themselves: ${g.count === 1 ? "the last order comes in" : `${g.count} orders come in together`} ${w.when(at(g.atMin), k)}, and it takes the crew until ${at(g.atMin + g.lastMin)} to work ${g.count === 1 ? "it" : "them"} off; ` +
-    `the last one is an order of ${g.lastOrder.pairs ?? "?"} ${g.lastOrder.pairs === 1 ? "pair" : "pairs"}${w.spent(g.lastOrder.stages)}.`,
-  spent: (s) => { const parts = [["picker", "waiting for a free picker"], ["walk", "walking"], ["handle", "at the shelves"], ["others", "while its picker took other orders"], ["blocked", "held up in the aisles"], ["bench", "waiting at packing"], ["packing", "being packed"], ["held", "held at packing"]]
-    .filter(([key]) => s[key] >= 1).map(([key, words]) => `${Math.round(s[key])} min ${words}`); return parts.length ? ` (${parts.join(", ")})` : ""; },
-  lastOrdersMore: (w, g, top, at, k) => `With ${w.pickers(top.pickers)} half of ${g.count === 1 ? "it" : "them"} are packed ${w.when(at(top.atMin + top.medianMin), k)} instead of ${at(g.atMin + g.medianMin)}, but the last one hardly moves.`,
+  // From the order clock (crew.js lastOrders): one time only, the arrival; of the last order's time only its largest
+  // part, and only when it is more than half (the whole breakdown is in the JSON and in the why answer).
+  lastOrders: (w, g, at, k) => `${g.count === 1 ? "The last order comes in" : `${g.count} orders come in together`} ${w.when(at(g.atMin), k)}, and ` +
+    (w.mostOf(g.lastOrder.stages) ? `${g.count === 1 ? "it" : "the last of them"} ${w.mostOf(g.lastOrder.stages)}.` : `working ${g.count === 1 ? "it" : "them"} off takes the crew until the end.`),
+  mostOf: (s) => { const total = Object.values(s).reduce((n, x) => n + x, 0), [key, min] = Object.entries(s).reduce((a, e) => (e[1] > a[1] ? e : a), ["", 0]), m = Math.round(min);
+    if (!(total > 0) || min * 2 <= total || m < 1) return null;
+    return { picker: `waits ${m} min for a free picker`, walk: `spends ${m} min on its picker's walk`, handle: `spends ${m} min at the shelves`, others: `waits ${m} min while its picker takes other orders`,
+      blocked: `is held up ${m} min in the aisles`, bench: `waits ${m} min at packing`, packing: `takes ${m} min to pack`, held: `is held ${m} min at packing`, records: `waits ${m} min for its records` }[key] ?? null; },
+  lastOrdersMore: (w, g, top, at, k) => `With ${w.pickers(top.pickers)} half of these orders are packed ${k ? "by " + at(top.atMin + top.medianMin) : w.when(at(top.atMin + top.medianMin), k)} instead of ${at(g.atMin + g.medianMin)}, but the very last one is hardly earlier.`,
   lastOrdersSame: (w, top) => `Even ${w.pickers(top)} finish no earlier.`,
   packing: (w, picked, packed, n, more, k) => `Packing is the bottleneck, so more pickers are the wrong answer: picking ends ${w.when(picked, k)}, but with ${w.packers(n)} the last order is packed only ${w.when(packed, k)}. With one more packer it would be packed ${w.when(more, k)}.`,
   packingTail: (w, picked, packed, n, k) => `Packing runs on after picking (picking ends ${w.when(picked, k)}, packing ${w.when(packed, k)} with ${w.packers(n)}), but one more packer helps no more than one more picker.`,
