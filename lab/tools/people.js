@@ -78,6 +78,7 @@ const PEOPLE = {
     packers: { type: "integer", minimum: 1, maximum: 8, description: "Packers on shift (4)" }, seeds: { ...SEEDS, description: "Tries with different luck (1, 2, 3)" },
     skuMapping: TRIAL_SCHEMA.properties.orders.properties.skuMapping, columns: TRIAL_SCHEMA.properties.orders.properties.columns,
     linesPerWave: TRIAL_SCHEMA.properties.orders.properties.linesPerWave, waveWindowMin: TRIAL_SCHEMA.properties.orders.properties.waveWindowMin,
+    unitSec: { type: "number", minimum: 0, maximum: 5, description: "Seconds each further unit of a row adds to its visit (0.9, measured for loose pieces; about 4.3 for whole cases)" },
     little: { type: "number", minimum: 0, maximum: 120, description: "Minutes below which one more picker saves little (5, or 5 % of the time to the finish, at most 15)" },
     lang: { enum: ["en"], description: "Language of the answer" } } },
   async run(input, ctx) {
@@ -116,7 +117,9 @@ const PEOPLE = {
     const question = { lo, hi, seeds, packers, little: input.little ?? null, deadline, deadlineImpossible: deadline !== null && deadline <= lastArrival };
     // Long enough for a big file: 8 h after the last arrival, or about 150 pairs an hour, at most the engine's 24 h.
     const pairsIn = arrivals.reduce((n, w) => n + w.lines, 0), hours = Math.min(24, Math.ceil(lastArrival / 60 + Math.max(8, pairsIn / 150))), base = { orders: { file, ...options, ...(mapping && { skuMapping: "by-demand" }) },
-      release: { mode: timeColumn ? "arrivals" : "asap" }, packers, hours, forklifts: 0, rules: { stockRule: "enough" } }; // the user gives orders, not stock
+      release: { mode: timeColumn ? "arrivals" : "asap" }, packers, hours, forklifts: 0,
+      // The user gives orders, not stock. A row is one visit: its further units cost unitSec each (docs/data/unit-time.md).
+      rules: { stockRule: "enough", lineRule: "visit", ...(input.unitSec !== undefined && { unitSec: input.unitSec }) } };
 
     const seen = [], records = [];
     let version = null;
@@ -128,7 +131,7 @@ const PEOPLE = {
     }
     const decision = decide(question, seen);
     const words = render(decision, { origin: day.origin, deadline, deadlineImpossible: question.deadlineImpossible, lastArrival, seeds: seeds.length, hi, hours, packers,
-      timeColumn, encoding, dateOnly: day.dateOnly, start: input.start ?? null, clamped: day.clamped, mapping, day: day.day, hasQuantity: read.columns.qty !== undefined,
+      timeColumn, encoding, dateOnly: day.dateOnly, start: input.start ?? null, clamped: day.clamped, mapping, day: day.day, hasQuantity: read.columns.qty !== undefined, unitSec: input.unitSec ?? null,
       warnings: read.warnings.filter((x) => !/^No time column|^Orders span/.test(x)), linesPerWave: options.linesPerWave, waveWindowMin: options.waveWindowMin }, input.lang);
     const output = { answer: words.answer, limit: words.limit, table: words.table, problems: words.problems, assumptions: words.assumptions,
       decision: { ...decision, deadlineMin: deadline, originClock: day.origin === null ? null : hhmm(day.origin) }, orders: { ...read.summary, wavesUsed: read.waves.length, columns: read.columns, day: day.day },
@@ -138,3 +141,4 @@ const PEOPLE = {
   },
 };
 module.exports = [PEOPLE];
+Object.assign(module.exports, { oneDay, readTimes, clockMin, hhmm }); // shared with the why tool until both move into one file

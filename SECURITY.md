@@ -1,0 +1,17 @@
+# Security
+
+## Reporting a vulnerability
+Please do not open a public issue for a vulnerability. Use GitHub's private vulnerability reporting: on the repository page, **Security**,
+then **Report a vulnerability**. Say what you found, how to see it, and what it could do. You will get an answer on the same page.
+
+## What this project is, for the question of what is a vulnerability
+It runs on your own computer and sends nothing anywhere: the page is files served from a local server (`npm start`, or the command
+of the npm package), the lab reads the files you give it and writes its results to a folder on your computer.
+- The local server of the package listens on 127.0.0.1 only (`--host` changes that on purpose), serves nothing but the files of the
+  page and three data files, and answers 404 for any other path, `..` included.
+- The lab and the page take files from you (order files, recordings, JSON). A file that makes them read or write somewhere it should not, run code, or
+  hang the machine is a vulnerability. A file that makes them stop with a clear error is not.
+- A vulnerability in a package we depend on is reported to that package; tell us too if our use makes it reachable.
+
+## Which versions
+There is no release yet. The newest commit of the default branch is the version that is looked after.

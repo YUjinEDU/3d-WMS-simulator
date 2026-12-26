@@ -1,6 +1,5 @@
 // @ts-check
 "use strict";
-const {CORRIDOR_HALF_W} = require("../footwear/TrafficGrid");
 const {Exposure, LONG_WAIT} = require("./findings");
 
 // Passive observer, called once after every engine tick. It reads engine maps with get() only, so watching a run
@@ -12,8 +11,7 @@ function zoneOf(sim, a) {
   const t = sim.traffic;
   const id = t.agentQueuedAisle.get(a.id) || a.waitingAisle || t.aisleIdAt(a.x, a.z);
   if (id) return id;
-  for (const [key,x] of [["LC",t.lcX],["CC",t.ccX],["RC",t.rcX]]) if (Math.abs(a.x-x) <= CORRIDOR_HALF_W) return key;
-  return "OPEN";
+  return t.corridorAt(a.x, a.z) || "OPEN"; // the grid's own test, so a named corridor is one the floor has
 }
 function tally(map, key, seconds, isNew) {
   let row = map.get(key);

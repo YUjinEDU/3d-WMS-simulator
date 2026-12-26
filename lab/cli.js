@@ -5,15 +5,20 @@ const fs = require("node:fs");
 const path = require("node:path");
 const readline = require("node:readline");
 const { TOOLS, call } = require("./lib/tools");
+const store = require("./lib/store");
+// the command as the person started it: `npx <package>` from the package command (bin/cli.js), else the script of a checkout
+const CMD = process.env.WAREHOUSE_LAB_CMD || "node lab/cli.js";
 
 const HELP = `Warehouse lab: simulate a shift, compare settings, keep the evidence.
 
-  node lab/cli.js <tool> [input] [--jobs N] [--out answer.json]
-  node lab/cli.js people orders.csv [--deadline 11:30]   a tool that takes a file takes it alone; --<field> <value> sets one more field
-  node lab/cli.js <tool> --help        the tool's input, as a JSON Schema
-  node lab/cli.js mcp                  MCP server on standard input and output
-  node lab/cli.js wms-connect <name>   keep a WMS session open: one message per line in, one answer per line out
+  ${CMD} <tool> [input] [--jobs N] [--out answer.json]
+  ${CMD} people orders.csv [--deadline 11:30]   a tool that takes a file takes it alone; --<field> <value> sets one more field
+  ${CMD} <tool> --help        the tool's input, as a JSON Schema
+  ${CMD} mcp                  MCP server on standard input and output
+  ${CMD} wms-connect <name>   keep a WMS session open: one message per line in, one answer per line out
 
+Results are kept on this computer: in lab/out of a checkout of the repository; from the npm package in ./lab-results of the folder you
+run it in. WAREHOUSE_LAB_OUT="<folder>" puts them elsewhere.
 input is a JSON file, "-" for standard input, or JSON text. Files named inside a JSON file are looked up beside that file.
 A tool given a plain file (people, check_orders) prints its answer as text; --json prints the whole answer.
 
@@ -30,7 +35,7 @@ function readInput(arg, tool) {
 }
 
 function connectWms(name) {
-  if (!name) throw Error("give the session a name: node lab/cli.js wms-connect <name>");
+  if (!name) throw Error(`give the session a name: ${CMD} wms-connect <name>`);
   const { sendTo } = require("./tools/outside"), lines = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
   console.log = console.error;
   lines.on("line", (line) => {
@@ -69,6 +74,7 @@ async function main(argv) {
   const answer = await call(name, plain ? tool.fromFile(arg, fields) : { ...input, ...fields }, { baseDir, ...(jobs && { jobs }), onProgress: (done, total) => process.stderr.write(`${done} of ${total} trials\n`) });
   const text = plain && !flags.json && !flags.out ? (typeof answer.text === "string" ? answer.text : JSON.stringify(answer, null, 2) + "\n") : JSON.stringify(answer, null, 2) + "\n";
   if (flags.out) fs.writeFileSync(flags.out, text); else process.stdout.write(text);
+  if (store.installed()) process.stderr.write(`Results are kept in ${store.home()} (WAREHOUSE_LAB_OUT changes the place).\n`);
 }
 // A field's value on the command line: JSON if it reads as JSON, 1,2,3 as a list of numbers, otherwise the text itself.
 function value(text) {

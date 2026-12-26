@@ -28,7 +28,6 @@ step() {
   if "$@"; then echo "PASS ($((SECONDS - t0)) s)"; else echo "FAIL ($((SECONDS - t0)) s)"; fail=1; fi
 }
 
-export NODE_OPTIONS=--openssl-legacy-provider
 step "webpack build" sh -c "npx webpack > '$OUT/build.log' 2>&1 && grep -q 'compiled' '$OUT/build.log' && ! grep -q 'ERROR' '$OUT/build.log'"
 # The headless checks are independent processes: single-process checks run VERIFY_JOBS at a time (default: a process per
 # physical core, at most 10; half the threads stand for the cores) and their

@@ -485,6 +485,68 @@ form refusing more than one block until step 5.
    section 4.
 4. Does the picker cap go to 20 at step 0? I would go to 20, the range measured here.
 
+### Steps 0 and 1 as built (2026-12-27)
+
+The owner's decisions are in `docs/product.md`. After the outside review, two things moved out of step 0 to a later
+crew step: generated staging and the cap of 20.
+
+**Step 0.** The floor is one object, `src/core/sim/floorPlan.js`. It is built once per layout and held as `sim.floor`,
+which is listed in `INPUT_FIELDS`. The following read it:
+
+- `TrafficGrid` (corridors and rows);
+- routing (`corridorCoords`);
+- the bench anchors;
+- `session/runLog.js` (zone labels; it no longer labels strips by itself);
+- the browser (`footwear/building.js` and `FootwearSimulator.js`, which now build no copy of their own).
+
+Goldens are byte-identical, state digest included. Two traps for the digest:
+
+- The floor must copy `doorZs`, and `TrafficGrid` must copy the row lists. Otherwise the digest marks them as shared.
+- `floor.racks` is `null` on the CAD plan, so `TrafficGrid.racks` stays `undefined` there. A `null` would be digested.
+
+**Browser and headless geometry, compared before the change.** For all four slottings, every location field, I/O, hall,
+doors, packing zone and `T.z` were the same: maximum difference 0. This assumes the browser gets the same location list.
+
+**Staging above 8 pickers, by counterfactual.** In a copy with the caps at 20 and its own lane for each staging column,
+12 of 12 runs were clean: 10, 12, 16 and 20 pickers, seeds 1–3, 2 h, full watch. With the shared lane, 11 of the 12
+had G1b stalls on P9 and up. The explanation holds. The fix belongs to the crew step.
+
+**Step 1.** When `compileLayout` moves racks, it sets the profile to `"generated"`. Slotting and reserve edits keep the
+CAD profile. In a generated layout:
+
+- **A corridor ends at its last row + 0.78 m**, which is 1.52 m past the outermost rack face. RC ends at the I/O row,
+  where the east block's last aisle opens.
+- **Racks come from the level-1 locations.** CAD bays 25/26 stand above the centre aisle at levels 3–4 only, so they
+  are not solid.
+- **An east point at a row the east block lacks gets no aisle id.** Before, it got a phantom `R:k`.
+
+On the CAD data, the racks from the locations match the derived ones within 1 cm.
+
+**The bench move proposed in section 2 was dropped.** With corridors as regions, the benches stand on open floor.
+Runs with and without the move were the same: east bays 2–4, seeds 1–2, 6 pickers, 2 h, strict watch, all clean.
+Without the z limits the runs were also clean, which is expected because HEAD no longer stalls (above). The z limits
+fix the *labels*, and `scripts/test_floor.js` checks those labels at the old stall points.
+
+The lab offers east bays from 2. One bay stays refused, because movement derives no racks for a block under 5 m.
+
+**Tests.**
+
+- `scripts/test_floor.js` (hand numbers, 1 s) kills three mutations:
+  - no z limits;
+  - no east-row check;
+  - overhead bays treated as solid.
+- `scripts/test_layouts.js --quick` gave 18 of 18 clean. The east 2–4 slice of `--full` gave 24 of 24 clean: 6 and 8
+  pickers, seeds 1–4, 2 h.
+- `eastBays` counts the bay above the centre aisle, so 2 is one bay on the floor. 1 leaves none on the floor and stays
+  refused.
+
+**Not modelled.** A corridor has no approach area beyond its rows. With few south rows, the centre line south of the
+last row is open floor; that line leads to the packing queue, the waiting places and staging. `southAisles: 1` is in
+the quick sweep and runs clean.
+
+**Known and kept.** One waiting place for a table, at (ccX + 1.45, I/O z + 0.7), stands 0.3 m inside the east aisle at
+the I/O row. This is CAD geometry, kept for the goldens, and the floor test names it as its one exception.
+
 ## 6. The form
 
 **Required fields** (no honest default from an order file):

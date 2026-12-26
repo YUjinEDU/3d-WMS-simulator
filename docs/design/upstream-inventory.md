@@ -61,7 +61,7 @@ that needs a person to look at the screenshots of a CI run (`scripts/e2e/out` of
 | 1 | **Done.** Remove the A-J demo: the fake `/api`, uploads, routing demo, filters, history popup, `DataController`, axios, `express`, `util`, the map, `Simulator.js` (`FootwearSimulator` no longer extends it), `server.js`, `start:static`. New `src/core/Page.js` and `src/app.js` (list, loading, legend, reload), written from what the page does. `index.html` and `styles.css` carry only what the page uses. `mock-server.js` is `serve.js` (static files and the stale-bundle guard, no `express`) | about 4,700 lines removed | medium: the scene hangs on DOM ids the old code hid (`#Reload`, `#DepotInfo`) | golden; layout hash; static-site test; CI browser jobs; `upstream_remains.js` counts |
 | 2 | **Done.** `OrbitControls` from `three/examples/jsm/controls/OrbitControls.js` (same version 0.124, the same code); delete `src/lib/OrbitControls.js` and the unused `helvetiker.json` | 2 imports, 1,100 lines removed | low: same code | the browser jobs that move the camera (`observation`, `monitor`) |
 | 3 | **Done.** Own text for what still matched: `styles.css` is `page.css` with only the rules the page uses (the globals it relies on are restated), `webpack.config.js` is a list of copied files, `app.js` starts the page, `FootwearSimulator` takes its container as an element | small | low, visible only as a pixel difference | CI browser jobs; screenshots against an earlier run |
-| 4 | **Done** (see the limits below), the script exits 0: `LICENSE` (MIT, Copyright (c) 2026 the 3D WMS Simulator contributors), `NOTICE.md`, README licence section (English and Korean), `"license": "MIT"` | text | none | the script, `npm run test:docs` |
+| 4 | **Done** (limits and reasons below; after the CSS rewrite the script exits 0 with no CSS pair and no window of three lines left): `LICENSE` (MIT, Copyright (c) 2026 the 3D WMS Simulator contributors), `NOTICE.md`, README licence section (English and Korean), `"license": "MIT"` | text | none | the script, `npm run test:docs` |
 
 ## State after the steps (2026-12-27)
 
@@ -77,26 +77,50 @@ that needs a person to look at the screenshots of a CI run (`scripts/e2e/out` of
 | `package-lock.json` | written by npm, no code |
 | `README.md`, `.gitignore` | `README.md` is ours (0 of 35 lines); `.gitignore` holds no line of 15 characters |
 
-The remaining coincidences are 93 single lines in 53 files, none of them more than 19 in a file:
+The remaining coincidences are 91 single lines in 54 files:
 
 - the idiom of the platform, in the other 48 files: `module.exports = {`, `} from "three";`, `const path = require("path");`, `e.preventDefault();`, `catch (error) {`, `const frames = [];`, `const tr = document.createElement("tr");` and the like. They are in the upstream files because every JavaScript project has them;
-- 19 lines of `page.css`: one CSS declaration each (`position: absolute;`, `border: 1px solid #ccc;`, `cursor: pointer;`);
+- lines of `page.css`: one CSS declaration each (`position: absolute;`, `border: 1px solid #ccc;`, `cursor: pointer;`), found in rules of other selectors;
 - 4 lines of `index.html`: the element ids the page and the e2e scripts use (`SceneDepotSelection`, `SceneSimulation`, `SimulationContainer`) and `<script src="app.js">`;
 - 4 lines of `FootwearSimulator.js`: standard three.js calls (`this.scene = new Scene();`, `this.renderer.render(this.scene, this.camera);`).
 
 None of it is a block, a function or an expression of a design.
 
-**What the comparison cannot see, and who set its limits.** The script counts lines of 15 or more characters that are the same
-after trimming. It is blind to reformatting and to renaming: a rule or statement laid out differently counts as zero, and the renames
-done in `FootwearSimulator.js` (`animate` to `frame`, a container passed as an element) only lowered the count; they are not evidence.
-For CSS it therefore also counts selector and declaration pairs, whatever the layout: **46 of the 620 pairs of `page.css` are also in
-the upstream stylesheet** (251 pairs). They are the 16 rules of the base block at its top, the upstream rules for the elements the page
-still has (the reset, `.closed`, the list and scene layers, the loading cover), restated on one line each because the panels and the
-screen depend on them: `position: absolute;`, `z-index: 9;`, `width: 100vw;`. They are what a full-screen layer is, but they are the
-upstream's values, and a person who wants no overlap at all must redesign them while looking at the screen. The limits of the
-script (25% of a file, 20 lines in a file, `package.json` exempt) are mine, set after seeing the result; the owner's condition for the
-licence files was a clean comparison, and this is the judgement behind "clean". Files of the licence step: `LICENSE`, `NOTICE.md`,
+**What the comparison can and cannot see, and why its limits are what they are.** The first version of the script counted
+single lines of 15 or more characters and gave them limits (25% of a file, 20 lines in a file); I set those after I had seen the
+result, and said so. They are gone. The script (`node scripts/upstream_remains.js`) now exits 1 on three things, each fixed by a
+reason before it was run against the tree:
+
+- **(a)** a file of the tag byte-identical to the file of the same path: a copy by definition;
+- **(b)** three consecutive lines (blanks skipped, 60 characters together) of a tracked file that are also three consecutive lines
+  of an upstream file. Two people write `module.exports = {` alone; they do not write the same three lines in a row. Result: 0.
+  `package.json` is exempt: names and versions of dependencies are facts. Single lines are counted and reported, not limited;
+- **(c)** a CSS selector + declaration pair equal to one of the upstream stylesheet, however ordinary. This is the owner's rule
+  (equal text is not acceptable without upstream's licence) and a stylesheet has no smaller unit. Result: 0 of 611 in `page.css`,
+  0 of 1,644 in `studio.css`. Before the rewrite of its base block it was 46 of 620.
+
+It was run against 40 commits back to show it fails when it should (exit 1: 122 identical files, 38,368 windows, 1,795 CSS pairs).
+It cannot see renaming and reordering: a copied function with other names, a rule with another selector but the same meaning,
+and so on; nor anything that is not text. For CSS it splits a selector list inside parentheses (`:is(th, td)`) at its comma and
+reads @-rules only through the plain rules inside them. What the base block of `page.css` did to reach 0: the rules were written
+again from what the page needs (frame, scene layers, canvas, legend slot, loading cover) on classes of its own (`scene`,
+`legend_slot`, `cover`, ...) in logical properties; what was
+dead was dropped (`a`, `h4`, `fieldset` (the repeat panel's own rule overrides it), the file input (hidden), the font of `body`, all overridden by `studio.css`); the cell padding stays as a base rule because the tables of the role panel (`.role_rows`) have none of their own. A rule that says the same with
+other words is still the same idea; that is what a style sheet is, and the rewrite is the judgement of what is mine. Files of the licence step: `LICENSE`, `NOTICE.md`,
 the licence sections of `README.md` and `README.ko.md`, and `"license"` in `package.json`; remove them if the owner disagrees.
+
+**The page before and after the rewrite of the base block** (CI job `appearance`, `scripts/e2e/appearance.js`, compared with
+`scripts/e2e/appearance_diff.js`; runs 51999832274 and 51999845593 of 2026-12-27; Chrome on Linux, no browser on the development
+PC). It photographs the list at 1280 and 390 px, the loading cover over the scene, and the opened warehouse at 1280 and 390 px, and
+saves the computed style and the box of every element (39 on the list, 1,121 in the warehouse). Result: **no box moved by a
+fraction of a pixel; the screenshots are the same pixel for pixel except the 8 px stamp of the build at the bottom right (270 to 315
+pixels, the commit id in it), which differs just as much between two runs of the same code.** The computed style differs in four
+things, all intended: `transition-timing-function` of every button (the former curve `cubic-bezier(.45, .05, .55, .95)` is now
+`ease-in-out`, 150 ms), `text-align` of the table cells (`left` is now `start`, the same in a left-to-right page), `body` is no longer
+`position: relative` (`html` is, and the body has no margin, so it is the same box), and the hidden cover has `opacity: 1` instead of
+`0` (it is `display: none`). Not photographed: the panels' other tabs, hover and focus, the repeat panel's fieldsets, the narrow
+warehouse with the side panel closed, and anything after the first screen of each; those rest on the selectors being the same and
+on the browser jobs that click through them.
 
 What this does not cover, for the owner to decide:
 
@@ -111,6 +135,5 @@ What this does not cover, for the owner to decide:
    hashes `src/core` as a whole. The fast gate does not compare them (checked by search, not by running it). If the owner wants those records to stay valid, the hash
    must be taken over `src/core/sim` and `src/core/session` instead.
 3. **Look at the page once.** The browser jobs of CI click through the list, the scene and the panels and fail on console errors.
-   They do not compare pixels. The CSS of the removed demo is gone and the globals the panels relied on (`td`, `h4`, `fieldset`,
-   `button`) were restated; a person should open a CI screenshot (or the Pages site) and compare it with an older one.
+   They do not compare pixels; the `appearance` job does (see the paragraph on the page before and after the rewrite of the base block).
 4. `express` stays as a devDependency because `scripts/sentry/fake_sentry.js` needs it; `npm start` no longer does.

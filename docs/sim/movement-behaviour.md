@@ -120,7 +120,7 @@ Run with Node 26. Use the legacy OpenSSL provider for webpack.
 node scripts/test_movement.js
 node scripts/test_inventory.js --all
 node scripts/mutation/run_mutations.js
-NODE_OPTIONS=--openssl-legacy-provider node scripts/e2e/movement.js
+node scripts/e2e/movement.js
 PORT=3041 bash scripts/verify.sh --e2e
 ~~~
 

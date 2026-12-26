@@ -48,6 +48,7 @@ Every document in `docs/` is indexed below by role and topic. Paths are relative
 | [`sim/calibration.md`](sim/calibration.md) | 보행 속도·피킹·포장·승강 시간 파라미터 및 문헌 근거 |
 | [`data/model-check.md`](data/model-check.md) | The model against a real pick log (warehouse-science.com Data set 3): one person's pace agrees with 8 pickers; in that warehouse crowding cost two to three times less than in the model and entering an occupied aisle cost nothing (aisle width unknown) · 실제 피킹 로그와의 대조 결과 |
 | [`data/unit-time.md`](data/unit-time.md) | Time per further unit in two real pick logs: a visit 25–30 s, a further loose piece under 1 s, a further case about 4 s · 수량 1개 추가당 피킹 시간 |
+| [`design/why-late.md`](design/why-late.md) | Why are orders late: each order's stages, a cause tested by running its change on the same seeds, the sample answers, where it and the people answer disagree · 주문 지연 원인 답변 |
 | [`design/aisle-width.md`](design/aisle-width.md) | Design note for review: what makes a picker wait at an occupied aisle, what sources say about passing at 0.9 to 3 m, proposed thresholds and steps · 통로 폭과 교행 설계 메모 |
 | [`design/aisle-width-review.md`](design/aisle-width-review.md) | Outside review of the aisle width note (Codex): build with changes; people with totes first, no sharing without a free way out |
 | [`sim/congestion-baseline.md`](sim/congestion-baseline.md) | 피커 수·배치 전략별 혼잡 손실 기준 측정치 (Step 2.5 이전 기준선) |
@@ -66,6 +67,8 @@ Every document in `docs/` is indexed below by role and topic. Paths are relative
 | [`testing.md`](testing.md) | 빠른 게이트·느린 게이트·브라우저 E2E·변이 테스트 구성 및 소요 시간 |
 | [`design/upstream-inventory.md`](design/upstream-inventory.md) | 업스트림(원본 프로젝트)에서 물려받은 파일과 줄, 제거·교체 단계, `scripts/upstream_remains.js`로 확인하는 방법 |
 | [`design/static-site.md`](design/static-site.md) | 서버 없이 열리는 페이지: 파일 구성, 테스트, 첫 로드 크기(원본·gzip), 하지 않은 개선과 얻을 이득, 브라우저에서만 확인할 것 |
+| [`design/three-upgrade-plan.md`](design/three-upgrade-plan.md) | three.js 0.124에서 최신으로 올리는 계획(아직 하지 않음): 빛과 색이 바뀌는 곳, 단계, 화면으로 확인하는 방법 |
+| [`design/package.md`](design/package.md) | npm 패키지(아직 게시하지 않음): 구성, 크기(3.0 MB)와 데이터 비용, 결과가 저장되는 곳, 검증 방법, 이름 후보 |
 | [`roadmap.md`](roadmap.md) | 전체 마일스톤(Steps 1–8), 현재 수준, 남은 기반 과제 및 미결 결정사항 |
 | [`design/layout-study.md`](design/layout-study.md) | Layout study (read-only): every built-in layout assumption, the root cause of the 2–4 east bay fault, more than 8 pickers, wide and narrow aisles, options and a recommended order of work, the warehouse form |
 | [`design/layout-study-review.md`](design/layout-study-review.md) | Outside review of the layout study (Codex): what holds, what was missed, a smaller first pilot, tests that need their own oracle |
