@@ -51,6 +51,10 @@
         note: kind === "scout" ? W.oneTry : kind === "failed" ? W.failed : d.shown === n ? W.chosen : "", title: W.rowTitle(n, at(p.mean), at(p.min), at(p.max)) });
     }
     if (!values.length) return null;
+    // The scale is set by the answer's crew and the larger ones (and one smaller): a crew far slower is drawn at the edge,
+    // with its time written, so the crews that matter are not squeezed into a few pixels.
+    const drawn = rows.filter((r) => r.kind !== "not"), near = d.shown ? drawn.filter((r) => r.pickers >= d.shown - 1) : drawn;
+    if (near.length >= 2 && near.length < drawn.length) { values.length = 0; for (const r of near) values.push(r.min, r.max); }
     const deadline = d.deadlineMin === null || d.deadlineMin === undefined ? null : { at: d.deadlineMin, text: W.deadline(at(d.deadlineMin)) };
     if (deadline) values.push(deadline.at);
     const lo = Math.min(...values), top = Math.max(...values), span = top - lo;
@@ -61,6 +65,7 @@
     while ((to - from) / step > 5) { step *= 2; [from, to] = edges(); } // at most six ticks: they must fit a phone
     const ticks = [];
     for (let t = from; t <= to + 1e-9; t += step) ticks.push({ at: t, text: at(t) });
+    for (const r of drawn) r.beyond = r.max > to;
     return { title: W.chartTitle, key: W.chartKey, rows, deadline, axis: { from, to, ticks } };
   }
 
@@ -108,5 +113,12 @@
     if (day && day.all && day.all.length > 1) out.days = { head: W.daysHead, intro: W.daysIntro(day.used), run: W.daysRun, options: day.all.map((x) => ({ value: x.day, text: W.dayOption(x.day, x.lines), selected: x.day === day.used })) };
     return out;
   }
-  return { contentOf, firstSentence, chartOf, refusalOf, clock, textKey };
+  /** The why answer below the example: the question, the cause in one sentence, the rest, the stages as a table. */
+  function whyOf(why, W) {
+    const [headline, rest] = firstSentence(why.answer);
+    return { head: W.whyHead(why.pickers), intro: W.whyIntro(why.pickers, why.deadline), headline, rest, causes: why.causes || null, moment: why.moment ? W.whyMoment : null,
+      notice: why.lang === W.lang ? null : W.englishOnly, table: { caption: why.table.columns[0], columns: why.table.columns, rows: why.table.rows, note: why.table.note },
+      assumed: { head: W.whyAssumed, items: why.assumptions }, problems: why.problems && why.problems.length ? why.problems : null };
+  }
+  return { contentOf, whyOf, firstSentence, chartOf, refusalOf, clock, textKey };
 });

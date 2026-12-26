@@ -1,6 +1,6 @@
 {
  "answer": "5 pickers are enough: the last order is packed at 12:14 (12:12 to 12:16 over 3 tries). A sixth picker would save 0 min, which is little (under 14 min).",
- "limit": "The fifth picker still brings the finish 35 min earlier. A sixth picker would still bring it 0 min earlier, if you want room to spare.",
+ "limit": "The fifth picker still brings the finish 35 min earlier. A sixth picker would still bring it 0 min earlier, if you want room to spare. Pickers wait 24 % of their time in the aisles here, which is the worst case for narrow aisles where nobody can pass: in aisles wide enough to pass they hold each other up less, so more pickers are worth more than shown.",
  "table": {
   "columns": [
    "Pickers",
@@ -74,8 +74,8 @@
   "The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.",
   "Orders count from their time in the column \"order_time\"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at 07:30.",
   "Pickers start with the first pick trip, at 07:30; give start (e.g. 08:00) if your shift begins later.",
-  "Every unit counts as one pick: a row with quantity 3 is three picks.",
-  "Orders are grouped into pick trips of up to 24 pairs (or 30 min of arrivals); an order is never split.",
+  "A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds 0.9 s (measured on a real pick log for loose pieces; give unitSec, e.g. 4.3, for whole cases or bulky goods).",
+  "Orders are grouped into pick trips of up to 24 units (or 30 min of arrivals); a trip takes at most 27 units and 8 orders, the model's trolley, so a larger order goes out over several trips.",
   "4 packers; everyone is there from the start to the end, without breaks.",
   "Each crew size is tried 3 times with different luck (walking pace, interruptions); a deadline holds only if it holds on every try.",
   "\"Saves little\" means one more picker brings the finish less than 14 min earlier: 5 min, or 5 % of the time from the pickers' start to the finish if that is more, but never more than 15 min.",
@@ -510,7 +510,7 @@
  "words": {
   "en": {
    "answer": "5 pickers are enough: the last order is packed at 12:14 (12:12 to 12:16 over 3 tries). A sixth picker would save 0 min, which is little (under 14 min).",
-   "limit": "The fifth picker still brings the finish 35 min earlier. A sixth picker would still bring it 0 min earlier, if you want room to spare.",
+   "limit": "The fifth picker still brings the finish 35 min earlier. A sixth picker would still bring it 0 min earlier, if you want room to spare. Pickers wait 24 % of their time in the aisles here, which is the worst case for narrow aisles where nobody can pass: in aisles wide enough to pass they hold each other up less, so more pickers are worth more than shown.",
    "table": {
     "columns": [
      "Pickers",
@@ -584,8 +584,8 @@
     "The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.",
     "Orders count from their time in the column \"order_time\"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at 07:30.",
     "Pickers start with the first pick trip, at 07:30; give start (e.g. 08:00) if your shift begins later.",
-    "Every unit counts as one pick: a row with quantity 3 is three picks.",
-    "Orders are grouped into pick trips of up to 24 pairs (or 30 min of arrivals); an order is never split.",
+    "A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds 0.9 s (measured on a real pick log for loose pieces; give unitSec, e.g. 4.3, for whole cases or bulky goods).",
+    "Orders are grouped into pick trips of up to 24 units (or 30 min of arrivals); a trip takes at most 27 units and 8 orders, the model's trolley, so a larger order goes out over several trips.",
     "4 packers; everyone is there from the start to the end, without breaks.",
     "Each crew size is tried 3 times with different luck (walking pace, interruptions); a deadline holds only if it holds on every try.",
     "\"Saves little\" means one more picker brings the finish less than 14 min earlier: 5 min, or 5 % of the time from the pickers' start to the finish if that is more, but never more than 15 min.",
@@ -597,7 +597,7 @@
   },
   "ko": {
    "answer": "피커 5명이면 충분합니다: 마지막 주문은 12:14에 포장됩니다 (3번 시도에서 12:12~12:16). 6번째 피커를 더 두어도 0분 앞당겨질 뿐이라 효과가 작습니다(14분 미만).",
-   "limit": "5번째 피커도 완료를 35분 앞당깁니다. 여유를 두고 싶다면, 6번째 피커가 완료를 0분 더 앞당깁니다.",
+   "limit": "5번째 피커도 완료를 35분 앞당깁니다. 여유를 두고 싶다면, 6번째 피커가 완료를 0분 더 앞당깁니다. 여기서 피커는 일하는 시간의 24%를 통로에서 기다리는데, 이것은 아무도 지나칠 수 없는 좁은 통로의 가장 나쁜 경우입니다: 지나칠 수 있을 만큼 넓은 통로에서는 서로 덜 막으므로, 피커를 늘리는 가치가 보이는 것보다 큽니다.",
    "table": {
     "columns": [
      "피커",
@@ -671,8 +671,8 @@
     "창고는 여러분의 창고가 아니라 공개 데이터셋의 신발 창고입니다(통로 세 개, 폭 1.47 m 통로, 가운데 포장). 자기 창고 배치는 아직 넣을 수 없습니다. 정확한 시각보다 인원끼리의 차이를 보세요.",
     "주문은 \"order_time\" 열의 시각부터 셉니다. 주문이 들어오고 피커가 비어 있으면 피킹할 수 있습니다. 첫 피킹 이동은 07:30에 나갑니다.",
     "피커는 첫 피킹 이동과 함께 07:30에 시작합니다. 근무가 더 늦게 시작하면 시작 시각(예: 08:00)을 주세요.",
-    "수량 하나를 피킹 한 번으로 셉니다: 수량이 3인 행은 피킹 세 번입니다.",
-    "주문은 최대 24켤레(또는 30분 동안 들어온 만큼)씩 피킹 이동으로 묶습니다. 한 주문은 나누지 않습니다.",
+    "행 하나는 그 선반에 한 번 가는 것입니다: 걸어가기, 찾기, 스캔, 확인은 한 번만 세고, 그 행의 수량이 하나 늘 때마다 0.9초가 더해집니다(실제 피킹 기록에서 낱개로 잰 값. 박스째나 큰 상품이면 unitSec을 주세요, 예: 4.3).",
+    "주문은 최대 24개(또는 30분 동안 들어온 만큼)씩 피킹 이동으로 묶습니다. 한 번의 이동은 최대 27개, 주문 8건까지로 이 모델의 카트이므로, 더 큰 주문은 여러 번에 나눠 나갑니다.",
     "포장 인원 4명. 모두 처음부터 끝까지 쉬지 않고 있습니다.",
     "인원마다 운을 바꿔(걷는 속도, 끼어드는 일) 3번씩 시도합니다. 마감은 모든 시도에서 지킬 때만 지킨다고 봅니다.",
     "\"효과가 작다\"는 한 명을 더 두어도 완료가 14분보다 덜 앞당겨진다는 뜻입니다: 5분, 또는 피커 시작부터 완료까지 시간의 5%가 더 크면 그것, 다만 15분을 넘지 않습니다.",

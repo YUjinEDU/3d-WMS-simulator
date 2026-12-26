@@ -7,7 +7,7 @@
   const MAX_MB = 20, ALL = window.ASK_WORDS, params = new URLSearchParams(location.search);
   const engine = window.AskEngine || window.AskStandIn;
   let lang = ALL[params.get("lang")] ? params.get("lang") : /^ko\b/i.test(navigator.language || "") ? "ko" : "en";
-  let state = { kind: "running", label: "example" }, example = null, request = null, controller = null, said = "";
+  let state = { kind: "running", label: "example" }, example = null, whyAnswer = null, request = null, controller = null, said = "";
   const W = () => ALL[lang], app = document.getElementById("ask-app");
 
   function draw(focus) {
@@ -15,6 +15,8 @@
     const onHead = active && active.getAttribute && active.getAttribute("id") === "ask-head"; // keyboard and screen reader stay on the answer while it redraws
     const model = AskContent.contentOf(state, W());
     slot.replaceChildren(AskView.answer(document, model, W(), act));
+    const whySlot = document.getElementById("ask-why"); // the follow-up belongs to the example only
+    whySlot.replaceChildren(...(state.kind === "example" && whyAnswer ? [AskView.why(document, AskContent.whyOf(whyAnswer, W()), W())] : []));
     if (model.status !== said) { document.getElementById("ask-status").textContent = model.status; said = model.status; }
     const again = had && slot.querySelector(`[data-action="${had}"]`);
     if (again) again.focus();
@@ -82,6 +84,7 @@
   async function start() {
     build();
     try { example = await answerFile("example"); } catch (e) { example = null; }
+    try { whyAnswer = await answerFile("why"); } catch (e) { whyAnswer = null; }
     const want = params.get("state"), name = params.has("hostile") ? '<img src=x onerror="document.title=1">orders.csv' : "orders.csv";
     if (!want || want === "example") { showExample(false); return ready(); }
     if (SHOW[want]) { state = { ...SHOW[want], label: "yours", fileName: name }; draw(false); return ready(); }

@@ -17,6 +17,7 @@ const Content = require("../src/ask/content.js"), View = require("../src/ask/vie
 const crewWords = require("../lab/lib/crewWords");
 const answers = require("../src/ask/make/answers.js");
 let checks = 0;
+const EXAMPLE_HEAD = "3 pickers are enough: the last order is packed at 12:26 (12:20 to 12:29 over 3 tries)."; // the saved example's first sentence (answers/cli/example.json)
 const ok = (cond, msg) => { assert.ok(cond, msg); checks++; };
 const HOSTILE = ['<img src=x onerror=alert(1)>', '<script>alert(3)</script>', '<b>A-1</b>', '<svg onload=alert(3)>', 'Artikel<script>alert(2)</script>', '<img src=x onerror="document.title=1">orders.csv'];
 
@@ -53,12 +54,12 @@ const HOSTILE = ['<img src=x onerror=alert(1)>', '<script>alert(3)</script>', '<
 }
 
 // ---------- content: every state, both languages ----------
-const SAVED = Object.fromEntries(fs.readdirSync(path.join(ASK, "answers")).filter((f) => f.endsWith(".json") && f !== "index.json").map((f) => [f.slice(0, -5), JSON.parse(read("answers/" + f))]));
+const SAVED = Object.fromEntries(fs.readdirSync(path.join(ASK, "answers")).filter((f) => f.endsWith(".json") && f !== "index.json" && f !== "why.json").map((f) => [f.slice(0, -5), JSON.parse(read("answers/" + f))]));
 const STATES = [
   ...Object.entries(SAVED).map(([name, answer]) => ({ name, state: { kind: name === "partial" ? "running" : name === "example" ? "example" : "final", label: name === "example" ? "example" : name === "late" ? "late" : "yours", fileName: HOSTILE[5], answer, done: answer.done } })),
   { name: "reading", state: { kind: "reading", label: "yours", fileName: HOSTILE[5] } },
   { name: "running", state: { kind: "running", label: "yours", fileName: HOSTILE[5], done: 3 } },
-  { name: "running-rows", state: { kind: "running", label: "yours", fileName: HOSTILE[5], done: 7, answer: makeStandIn(null, Content.textKey).partialOf(SAVED.example, 7) } },
+  { name: "running-rows", state: { kind: "running", label: "yours", fileName: HOSTILE[5], done: 10, answer: makeStandIn(null, Content.textKey).partialOf(SAVED.example, 10) } },
   { name: "error", state: { kind: "error", label: "yours", fileName: HOSTILE[5], error: HOSTILE[1] } },
   { name: "unavailable", state: { kind: "unavailable", label: "yours", fileName: HOSTILE[5] } },
   { name: "toobig", state: { kind: "unavailable", label: "yours", fileName: HOSTILE[5], tooBig: "31" } },
@@ -75,17 +76,18 @@ for (const W of [EN, KO]) for (const { name, state } of STATES) {
 }
 {
   const ex = models["en:example"];
-  ok(ex.headline === "7 pickers are enough: the last order is packed at 12:33 (12:15 to 12:45 over 3 tries).", `example headline: ${ex.headline}`);
-  ok(ex.chart.rows.length === 8 && ex.chart.rows.filter((r) => r.kind === "not").length === 4 && ex.chart.rows.find((r) => r.chosen).pickers === 7, "example chart: 8 rows, 4 not simulated, 7 chosen");
-  ok(ex.table.rows.length === 4 && ex.actions.length === 0 && ex.tone === "ok", "example: table of 4 crews, no actions");
-  ok(models["ko:example"].headline.startsWith("피커 7명이면 충분합니다") && models["ko:example"].notice === null, "Korean example headline");
+  ok(ex.headline === EXAMPLE_HEAD, `example headline: ${ex.headline}`);
+  ok(ex.chart.rows.length === 8 && ex.chart.rows.filter((r) => r.kind === "scout").length === 5 && ex.chart.rows.find((r) => r.chosen).pickers === 3, "example chart: 8 rows, 5 with one try, 3 chosen");
+  ok(ex.chart.rows.find((r) => r.pickers === 1).beyond && !ex.chart.rows.find((r) => r.pickers === 3).beyond, "example chart: 1 picker (18:51) at the edge, the scale set by the crews that matter");
+  ok(ex.table.rows.length === 8 && ex.actions.length === 0 && ex.tone === "ok", "example: table of 8 crews, no actions");
+  ok(models["ko:example"].headline.startsWith("피커 3명이면 충분합니다") && models["ko:example"].notice === null, "Korean example headline");
   ok(models["en:late"].tone === "warn" && models["en:late"].chart.deadline.text === "Deadline 12:00", "late: warn, deadline line at 12:00");
   ok(models["en:atmost"].tone === "warn" && /^8 pickers is the most/.test(models["en:atmost"].headline), "8 pickers are not enough");
   for (const n of ["unfinished", "untrusted"]) ok(models[`en:${n}`].tone === "bad", `${n}: bad tone`);
   ok(models["en:untrusted"].chart === null, "untrusted: no times drawn");
   ok(models["en:partial"].headline === null && models["en:partial"].chart && models["en:partial"].actions[0] === "cancel" && models["en:partial"].progress.crews === EN.noneDone && models["en:partial"].chart.rows.filter((r) => r.kind === "scout").length === 4, "partial: the crews found so far (one try each), no sentence yet, offers stop");
   ok(Content.contentOf({ kind: "running", label: "yours", fileName: "x", answer: SAVED.atmost }, EN).notice === EN.soFar, "a sentence that arrives before the end is marked as not final");
-  ok(models["en:running-rows"].chart && models["en:running-rows"].headline === null && models["en:running-rows"].progress.crews.startsWith("Crew sizes with every try done"), "running with rows: chart, no sentence");
+  ok(models["en:running-rows"].chart && models["en:running-rows"].headline === null && models["en:running-rows"].progress.crews === "Crew sizes with every try done: 2.", "running with rows: chart, no sentence");
   ok(models["en:days"].days.options.length === 3 && models["en:days"].days.options.find((o) => o.selected).value === "2023-01-12", "days: three to choose, busiest chosen");
   const refused = models["en:refused"];
   ok(refused.refusal.head === EN.refusedHead && refused.refusal.reasons.length === 3 && refused.refusal.reasons[0] === 'line 3: quantity "<img src=x onerror=alert(2)>" must be a whole number from 1 to 1000', "refused: the reasons of orders.js");
@@ -99,6 +101,16 @@ for (const W of [EN, KO]) for (const { name, state } of STATES) {
   assert.deepEqual(Content.firstSentence("A (1. 2). B c. D"), ["A (1. 2).", "B c. D"]); checks++;
   ok(Content.textKey("a,b\r\n1,2\r\n") === Content.textKey("\uFEFFa,b\n1,2"), "textKey ignores line ends and BOM");
 }
+
+// ---------- why late, below the example ----------
+const WHY = JSON.parse(read("answers/why.json"));
+for (const W of [EN, KO]) {
+  const m = Content.whyOf(WHY, W);
+  for (const s of strings(m)) ok(!/undefined|NaN|\[object /.test(s), `${W.lang} why: broken text "${s.slice(0, 100)}"`);
+  ok(m.headline === "Waiting for a free picker." && m.table.rows.length >= 2 && m.head === W.whyHead(2), `${W.lang} why: cause first, stages as a table`);
+  ok(W.lang === "en" ? m.notice === null : m.notice === KO.englishOnly, `${W.lang} why: says when it is English only`);
+}
+ok(!EN.coming.some((c) => /late/i.test(c.q)) && EN.coming.length === 1, "coming later: only the moves are still missing");
 
 // ---------- view on a fake document ----------
 function fakeDocument() {
@@ -122,6 +134,7 @@ const walk = (n, f) => { f(n); for (const c of n.children || []) walk(c, f); };
 for (const W of [EN, KO]) {
   const doc = fakeDocument(), actions = [];
   View.page(doc, W, { exampleFile: "examples/footwear-2023-01-12.csv", threeD: "../index.html" }, (id, data) => actions.push(id));
+  View.why(doc, Content.whyOf(WHY, W), W);
   for (const { name, state } of STATES) {
     const root = View.answer(doc, Content.contentOf(state, W), W, (id, data) => actions.push([id, data]));
     // Every button can be reached and does something; every select has a label.
@@ -203,16 +216,18 @@ async function pageRun(search, steps) {
   await assert.rejects(ask({ name: "x.csv", text: example }, { signal: stop.signal }, () => { if (++calls === 2) stop.abort(); }), (e) => e.name === "AbortError"); checks++;
   ok(calls === 2, "stand-in: stops at the next trial after Stop");
   await pageRun("", async ({ doc, head, status, find, settle }) => {
-    ok(head() === "7 pickers are enough: the last order is packed at 12:33 (12:15 to 12:45 over 3 tries)." && status() === EN.status.example && doc.title === EN.title, "page: opens on the example without a click");
+    ok(head() === EXAMPLE_HEAD && status() === EN.status.example && doc.title === EN.title, "page: opens on the example without a click");
     ok(doc.getElementById("ask-app").attributes["data-ready"] === "example", "page: marks the drawn state for the screenshots");
+    ok(doc.getElementById("ask-why").children.length === 1, "page: the why answer follows the example");
     find((n) => n.tagName === "a" && n.attributes.class === "lang").listeners.click[0]({ preventDefault() {} });
-    ok(doc.documentElement.lang === "ko" && head().startsWith("피커 7명이면 충분합니다"), "page: switches to Korean");
+    ok(doc.documentElement.lang === "ko" && head().startsWith("피커 3명이면 충분합니다"), "page: switches to Korean");
     find((n) => n.tagName === "a" && n.attributes.class === "lang").listeners.click[0]({ preventDefault() {} });
     // Paste the example with a deadline: reading, running crew by crew, the late answer; then back.
     find((n) => n.attributes && n.attributes.id === "ask-deadline").value = "12:00";
     const paste = find((n) => n.attributes && n.attributes.id === "ask-paste"); paste.value = read("examples/footwear-2023-01-12.csv");
     find((n) => n.tagName === "button" && n.children[0] && n.children[0].data === EN.pasteRun).listeners.click[0]();
     await settle(); await settle();
+    ok(doc.getElementById("ask-why").children.length === 0, "page: no why answer under someone else's file");
     ok(/^No crew of up to 8 pickers/.test(head()) && status() === EN.status.final, `page: pasted example with deadline 12:00 gives the late answer, not "${head()}"`);
   });
   await pageRun("?lang=en", async ({ head, click, find, settle, status }) => {
@@ -225,7 +240,7 @@ async function pageRun(search, steps) {
     find((n) => n.tagName === "button" && n.children[0] && n.children[0].data === EN.pasteRun).listeners.click[0]();
     await settle();
     ok(head() === EN.unavailableHead, "page: an unknown file is said to be not yet possible");
-    click("back"); ok(head().startsWith("7 pickers"), "page: back to the example");
+    click("back"); ok(head() === EXAMPLE_HEAD, "page: back to the example");
     // Stop while it runs.
     find((n) => n.attributes && n.attributes.id === "ask-paste").value = read("examples/footwear-2023-01-12.csv");
     find((n) => n.tagName === "button" && n.children[0] && n.children[0].data === EN.pasteRun).listeners.click[0]();

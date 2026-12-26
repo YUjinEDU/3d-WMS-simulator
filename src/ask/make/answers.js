@@ -1,6 +1,7 @@
 "use strict";
 // Writes src/ask/answers/*.json, the answers the page replays until the engine runs in the page (part 2).
 //   real:      example, late   the command line's JSON (answers/cli/*.json), plus words.ko from the real render()
+//              why             the why tool's JSON for the example with 2 pickers (English only: whyWords.js has no Korean table yet)
 //              refused, columns the command line's refusal text (answers/cli/*.err) for two hostile files
 //   synthetic: every other state, from lab/lib/crew.js nextTrials/decide and crewWords.js render, driven by a made-up
 //              shift (`shift` below) instead of the simulator: the engine's own search and sentences, not a simulated day
@@ -28,7 +29,7 @@ function ctxFor(cli, file) {
   const lastArrival = arrivals.at(-1).atMin, pairs = arrivals.reduce((n, w) => n + w.lines, 0), d = cli.decision, deadline = d.deadlineMin ?? null;
   return { origin: clockMin(d.originClock), deadline, deadlineImpossible: deadline !== null && deadline <= lastArrival, lastArrival, seeds: 3, hi: 8,
     hours: Math.min(24, Math.ceil(lastArrival / 60 + Math.max(8, pairs / 150))), packers: 4, timeColumn: read.columns.time ?? null, encoding: undefined,
-    dateOnly: false, start: null, clamped: 0, mapping: false, day: cli.orders.day, hasQuantity: read.columns.qty !== undefined,
+    dateOnly: false, start: null, clamped: 0, mapping: false, day: cli.orders.day, hasQuantity: read.columns.qty !== undefined, unitSec: null,
     warnings: read.warnings, linesPerWave: 24, waveWindowMin: 30 };
 }
 
@@ -44,7 +45,7 @@ const SYNTHETIC = {
   stuck: { why: "a try in which pickers got stuck in the aisles", shift: (n, seed) => (n === 6 && seed === 2 ? { ...trial(null), status: "stuck", finished: false, packedAt: null, pickedAt: null } : trial(140 + 700 / Math.min(n, 5) + 2 * seed, { waitPct: 9 + 3 * n })) },
 };
 const SYNTHETIC_CTX = { origin: 7 * 60 + 30, lastArrival: 100, seeds: 3, hi: 8, hours: 10, packers: 4, timeColumn: "order_time", encoding: undefined, dateOnly: false,
-  start: null, clamped: 0, mapping: false, day: null, hasQuantity: true, warnings: [], linesPerWave: 24, waveWindowMin: 30 };
+  start: null, clamped: 0, mapping: false, day: null, hasQuantity: true, unitSec: null, warnings: [], linesPerWave: 24, waveWindowMin: 30 };
 
 /** The search of lab/tools/people.js with `shift` in place of the simulator. Returns the answer and one partial answer per round. */
 function play(spec) {
@@ -73,6 +74,13 @@ function build() {
     const a = cli(name), ctx = ctxFor(a, example);
     out[name] = { answer: a.answer, limit: a.limit, table: a.table, problems: a.problems, assumptions: a.assumptions, decision: a.decision, orders: a.orders,
       trials: a.trials, words: wordsOf(a.decision, ctx), source: `node lab/cli.js people src/ask/examples/footwear-2023-01-12.csv${name === "late" ? " --deadline 12:00" : ""} --jobs 1 --json` };
+  }
+  // Why late, for the example: the crew one below the answer, and the deadline the answer's crew meets.
+  {
+    const w = cli("why");
+    out.why = { pickers: 2, deadline: "12:30", answer: w.answer, causes: w.causes, table: w.table, moment: w.moment, problems: w.problems, assumptions: w.assumptions,
+      decision: { mode: w.decision.mode, deadlineMin: w.decision.deadlineMin, originClock: w.decision.originClock }, lang: "en",
+      source: "node lab/cli.js why src/ask/examples/footwear-2023-01-12.csv --pickers 2 --deadline 12:30 --jobs 1 --json" };
   }
   out.refused = { ...refusal(path.join(ANSWERS, "cli/refused.err"), path.join(HERE, "examples/refused.csv")), source: "node lab/cli.js people src/ask/examples/refused.csv" };
   out.columns = { ...refusal(path.join(ANSWERS, "cli/columns.err"), path.join(HERE, "examples/columns.csv")), source: "node lab/cli.js people src/ask/examples/columns.csv" };

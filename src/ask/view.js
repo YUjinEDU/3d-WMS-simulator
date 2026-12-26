@@ -28,12 +28,12 @@
   function chart(el, c) {
     const span = c.axis.to - c.axis.from, x = (m) => (100 * (m - c.axis.from)) / span;
     const line = () => (c.deadline ? el("span", { class: "deadline", style: { left: pct(x(c.deadline.at)) } }) : null);
-    const rows = c.rows.map((r) => el("div", { class: `crow ${r.kind}${r.chosen ? " chosen" : ""}`, title: r.title },
+    const rows = c.rows.map((r) => el("div", { class: `crow ${r.kind}${r.chosen ? " chosen" : ""}${r.beyond ? " beyond" : ""}`, title: r.title },
       el("span", { class: "clabel" }, r.label),
       el("span", { class: "track" }, line(), r.kind === "not" ? el("span", { class: "notext" }, r.note) : null,
         r.kind === "not" ? null : el("span", { class: "range", style: { left: pct(x(r.min)), width: pct(x(r.max) - x(r.min)) } }),
         r.kind === "not" ? null : el("span", { class: "dot", style: { left: pct(x(r.mean)) } })),
-      el("span", { class: "cval" }, r.chosen ? [r.meanText, el("span", { class: "chosenword" }, ` · ${r.note}`)] : null)));
+      el("span", { class: "cval" }, r.chosen ? [r.meanText, el("span", { class: "chosenword" }, ` · ${r.note}`)] : r.beyond ? `→ ${r.meanText}` : null)));
     const axis = el("div", { class: "crow axis" }, el("span", { class: "clabel" }),
       el("span", { class: "track" }, c.axis.ticks.map((t) => el("span", { class: "tick", style: { left: pct(x(t.at)) } }, t.text))), el("span", { class: "cval" }));
     return el("figure", { class: "chart" },
@@ -74,7 +74,8 @@
         on("columns", { order: m.columns.header[+o], sku: m.columns.header[+s] });
       });
     }
-    const reasons = m.refusal && el("ul", { class: "reasons" }, m.refusal.reasons.map((r) => el("li", null, r)), m.refusal.more && el("li", null, m.refusal.more));
+    // The reader's reasons are English for now: marked so, for a screen reader on the Korean page.
+    const reasons = m.refusal && el("ul", { class: "reasons", lang: W.lang === "en" ? null : "en" }, m.refusal.reasons.map((r) => el("li", null, r)), m.refusal.more && el("li", null, m.refusal.more));
     return el("section", { class: `answer ${m.tone}`, "aria-labelledby": "ask-head" },
       m.label && el("p", { class: "label" }, m.label),
       el("h2", { id: "ask-head", tabindex: "-1", class: m.headline ? "headline" : "headline small" }, head),
@@ -92,6 +93,17 @@
       m.table && table(el, m.table),
       m.problems && list(el, W.problemsHead, m.problems, "problems"),
       (m.assumed || m.notCovered) && el("div", { class: "lists" }, list(el, W.assumedHead, m.assumed, "assumed"), list(el, W.notCoveredHead, m.notCovered, "uncovered")));
+  }
+
+  /** The why answer (content.js whyOf). */
+  function why(doc, m, W) {
+    const el = maker(doc);
+    return el("section", { class: "why", "aria-labelledby": "ask-why-head" },
+      el("h2", { id: "ask-why-head" }, m.head), el("p", { class: "label" }, m.intro),
+      m.notice && el("p", { class: "notice" }, m.notice),
+      el("div", { lang: W.lang === "en" ? null : "en" }, el("p", { class: "headline small" }, m.headline), m.rest && el("p", null, m.rest), m.causes && el("p", null, m.causes),
+        m.moment && el("p", { class: "hint" }, m.moment), table(el, m.table), m.problems && list(el, W.problemsHead, m.problems, "problems"),
+        el("details", null, el("summary", null, m.assumed.head), el("ul", null, m.assumed.items.map((i) => el("li", null, i))))));
   }
 
   /** Everything around the answer. on(action, data): lang, file {file}, paste {text}, deadline is read with them. */
@@ -114,6 +126,7 @@
       el("header", { class: "top" }, el("div", null, el("h1", null, W.title), el("p", { class: "tagline" }, W.tagline)), lang),
       el("main", null,
         el("div", { id: "ask-answer", class: "answerslot" }),
+        el("div", { id: "ask-why", class: "answerslot" }),
         el("section", { class: "yours", "aria-labelledby": "ask-yours" },
           el("h2", { id: "ask-yours" }, W.yoursHead), el("p", null, W.yoursIntro), el("p", { class: "privacy" }, W.privacy), links.standIn ? el("p", { class: "notice" }, W.standInNote) : null, zone,
           el("p", { class: "field" }, el("label", { for: "ask-deadline" }, W.deadlineLabel), deadline, el("span", { id: "ask-deadline-hint", class: "hint" }, W.deadlineHint)),
@@ -128,5 +141,5 @@
       el("footer", null, el("p", null, W.credit, " ", el("a", { href: W.creditLink }, W.creditLink)), el("p", null, W.licence)),
       el("p", { id: "ask-status", class: "visually-hidden", role: "status", "aria-live": "polite" }));
   }
-  return { answer, page, maker };
+  return { answer, why, page, maker };
 });

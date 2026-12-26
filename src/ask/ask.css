@@ -74,6 +74,8 @@ input[aria-invalid="true"] { border-color: var(--bad-line); border-width: 2px; }
 .dot { position: absolute; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--series); box-shadow: 0 0 0 2px var(--panel); }
 .crow.scout .dot { background: var(--panel); border: 2px solid var(--series); }
 .crow.failed .dot { background: var(--bad-line); }
+.crow.beyond .range { border-right: 0; background: linear-gradient(to right, var(--range), var(--range) 85%, transparent); }
+.crow.beyond .cval { color: var(--text); }
 .crow.chosen .dot { width: 14px; height: 14px; margin: -7px 0 0 -7px; }
 .deadline { position: absolute; top: 0; bottom: 0; border-left: 1.5px dashed var(--muted); }
 .axis .track { border-left: 0; border-top: 1px solid var(--line); height: 1.6rem; }

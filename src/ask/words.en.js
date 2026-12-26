@@ -18,7 +18,7 @@
   soFar: "Still coming in: the answer can change until every crew size is done.",
 
   chartTitle: "When the last order is packed, by number of pickers",
-  chartKey: "Dot: the mean over the tries. Line: from the earliest to the latest try. Open dot: one try only. Red dot: a try went wrong.",
+  chartKey: "Dot: the mean over the tries. Line: from the earliest to the latest try. Open dot: one try only. Red dot: a try went wrong. An arrow: later than the scale; its time is beside it.",
   duration: (min) => { const m = Math.round(min); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`; },
   pickers: (n) => `${n} picker${n === 1 ? "" : "s"}`,
   chosen: "the answer",
@@ -35,7 +35,7 @@
     "Your own warehouse. The layout is the shoe warehouse of the example; your aisles, shelves and walking distances cannot be entered yet.",
     "Breaks, shifts and people arriving late: everyone works from the first order to the last.",
     "Stock running out, refilling, and goods coming in.",
-    "Several pieces of one product on one order line: 12 pieces count as 12 separate picks, so large quantities make the day look longer than it is.",
+    "The size of your products. Each further piece of an order line adds a little time, measured for loose pieces that fit in a hand; whole cases or bulky goods take longer.",
     "Wide aisles. Here aisles are 1.47 m and nobody can pass, so the time lost waiting for each other is the worst case.",
     "More than 8 pickers or 8 packers.",
   ],
@@ -89,9 +89,12 @@
   englishOnly: "This answer is worded in English only for now.",
   tooBig: (mb) => `The file is ${mb} MB. Keep the rows of one day (filter the date column in your spreadsheet), save, and drop that file.`,
 
+  whyHead: (n) => `And if you stay at ${n} picker${n === 1 ? "" : "s"}?`,
+  whyIntro: (n, deadline) => `The same day with ${n} picker${n === 1 ? "" : "s"}, every order due by ${deadline}: which orders are late, and where their time went.`,
+  whyMoment: "The 3D view will open at that moment; it cannot yet.",
+  whyAssumed: "What this answer assumed",
   comingHead: "Coming later",
   coming: [
-    { q: "Why are we late?", a: "Will show where people waited for each other, and open the 3D view at that moment. Not working yet." },
     { q: "Which products should I move, and where?", a: "Will need a file of where each product stands today. Not started yet." },
   ],
   watchHead: "Watch it in 3D",
