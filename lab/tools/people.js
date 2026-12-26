@@ -86,7 +86,7 @@ const PEOPLE = {
     start: { type: "string", pattern: "^\\d{1,2}:\\d{2}$", description: "When pickers start (HH:MM); earlier orders wait for them. Without times in the file, it only labels the clock" },
     day: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "Which day of a file with several (the busiest)" },
     minPickers: { type: "integer", minimum: 1, maximum: 8, description: "Fewest pickers to consider (1)" }, maxPickers: { type: "integer", minimum: 1, maximum: 8, description: "Most pickers to consider (8, the model's limit)" },
-    packers: { type: "integer", minimum: 1, maximum: 8, description: "Packers on shift (4)" }, seeds: { ...SEEDS, description: "Tries with different luck (1, 2, 3)" },
+    packers: { type: "integer", minimum: 1, maximum: 8, description: "Packers on shift; without it the answer finds the fewest that keep up" }, seeds: { ...SEEDS, description: "Tries with different luck (1, 2, 3)" },
     skuMapping: TRIAL_SCHEMA.properties.orders.properties.skuMapping, columns: TRIAL_SCHEMA.properties.orders.properties.columns,
     linesPerWave: TRIAL_SCHEMA.properties.orders.properties.linesPerWave, waveWindowMin: TRIAL_SCHEMA.properties.orders.properties.waveWindowMin,
     itemSize: { enum: Object.keys(ITEM_SIZES), description: "How big is a typical item? hand: fits in a hand; shoebox: about a shoe box (the model's own, and what is assumed without it); bigger" },
@@ -94,7 +94,7 @@ const PEOPLE = {
     little: { type: "number", minimum: 0, maximum: 120, description: "Minutes below which one more picker saves little (5, or 5 % of the time to the finish, at most 15)" },
     lang: { enum: ["en"], description: "Language of the answer" } } },
   async run(input, ctx) {
-    const seeds = input.seeds ?? [1, 2, 3], lo = input.minPickers ?? 1, hi = input.maxPickers ?? 8, packers = input.packers ?? 4;
+    const seeds = input.seeds ?? [1, 2, 3], lo = input.minPickers ?? 1, hi = input.maxPickers ?? 8, packers = input.packers ?? null; // null: crew.js finds them
     if (lo > hi) throw Error("minPickers must not be above maxPickers");
     if (new Set(seeds).size !== seeds.length) throw Error("seeds must differ");
     for (const s of seeds) freeze({ seed: s }); // refuses the study's reserved seeds
@@ -131,9 +131,10 @@ const PEOPLE = {
     const question = { lo, hi, seeds, packers, little: input.little ?? null, deadline, deadlineImpossible: deadline !== null && deadline <= lastArrival };
     // Long enough for a big file: 8 h after the last arrival, or about 150 pairs an hour, at most the engine's 24 h.
     const pairsIn = arrivals.reduce((n, w) => n + w.lines, 0), hours = Math.min(24, Math.ceil(lastArrival / 60 + Math.max(8, pairsIn / 150))), base = { orders: { file, ...options, ...(mapping && { skuMapping: "by-demand" }) },
-      release: { mode: timeColumn ? "arrivals" : "asap" }, packers, hours, forklifts: 0,
-      // The user gives orders, not stock. A row is one visit: its further units cost unitSec each (docs/data/unit-time.md).
-      rules: { stockRule: "enough", lineRule: "visit", ...(input.unitSec !== undefined && { unitSec: input.unitSec }), ...(size.unitsPerBox !== 1 && { unitsPerBox: size.unitsPerBox }) } };
+      release: { mode: timeColumn ? "arrivals" : "asap" }, hours, forklifts: 0,
+      // The user gives orders, not stock. A row is one visit: its further units cost unitSec each (docs/data/unit-time.md);
+      // a carton holds pieces by space, as the trolley does (docs/data/pack-time.md).
+      rules: { stockRule: "enough", lineRule: "visit", cartonRule: "space", ...(input.unitSec !== undefined && { unitSec: input.unitSec }), ...(size.unitsPerBox !== 1 && { unitsPerBox: size.unitsPerBox }) } };
 
     const seen = [], records = [];
     let version = null;
@@ -144,7 +145,7 @@ const PEOPLE = {
       done.records.forEach((r, i) => { records.push(r); seen.push({ ...next[i], summary: summarize(r, arrivals, pairsOf) }); });
     }
     const decision = decide(question, seen);
-    const words = render(decision, { origin: day.origin, deadline, deadlineImpossible: question.deadlineImpossible, lastArrival, seeds: seeds.length, hi, hours, packers,
+    const words = render(decision, { origin: day.origin, deadline, deadlineImpossible: question.deadlineImpossible, lastArrival, seeds: seeds.length, hi, hours, packers: decision.packers ?? packers,
       timeColumn, encoding, dateOnly: day.dateOnly, start: input.start ?? null, clamped: day.clamped, mapping, day: day.day, hasQuantity: read.columns.qty !== undefined, unitSec: input.unitSec ?? null, itemSize: size.itemSize, unitsPerBox: size.unitsPerBox,
       warnings: read.warnings.filter((x) => !/^No time column|^Orders span/.test(x)), linesPerWave: options.linesPerWave, waveWindowMin: options.waveWindowMin }, input.lang);
     const output = { answer: words.answer, limit: words.limit, table: words.table, problems: words.problems, assumptions: words.assumptions,

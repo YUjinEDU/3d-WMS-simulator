@@ -733,7 +733,8 @@ test("people: without a deadline, the crew after which one more saves little, wi
   // A sixth picker saves 6.1 min, a seventh 3.7: 6 is the crew after which one more saves little (under 5 min).
   const { decision, words } = ask(Q(), (p, k, seed) => ({ pickedAt: 26 + 500 / p ** 2 + seed, packedAt: 30 + 500 / p ** 2 + seed }));
   assert.deepEqual([decision.mode, decision.recommended], ["knee", 6]);
-  assert.match(words.answer, /^6 pickers are enough.*A seventh picker would save 4 min, which is little \(under 5 min\)\.$/);
+  // Each step saves little, but two steps add up to more than little: said, with the larger crew (tried once).
+  assert.match(words.answer, /^6 pickers are enough.*A seventh picker would save 4 min, which is little \(under 5 min\)\. But small steps add up: 8 pickers would have it packed 6 min earlier, at \d\d:\d\d \(one try\)\.$/);
   assert.ok(words.assumptions.some((a) => /"Saves little" means/.test(a)));
 });
 
@@ -752,8 +753,44 @@ test("people: when packing is the bottleneck, the answer says so and shows one m
   const { decision, seen, words } = ask(Q(), model);
   assert.equal(decision.limit.kind, "packing");
   assert.ok(seen.some((r) => r.packers === 5), "the tool did not test one more packer");
-  assert.match(words.limit, /^Packing is the bottleneck, so more pickers are the wrong answer.*With one more packer it would be packed at /);
+  assert.match(words.limit, /^Packing sets the finish, so the answer is one more packer.*With 5 packers it would be packed at /);
   assert.ok(!/more pickers would still help/i.test(words.limit));
+});
+
+test("people: small steps add up (2023-01-16 in Chrome): the table's larger crews are said, not hidden", () => {
+  // 3 pickers 13:02; a fourth saves 9 min (little: 15), but 5 finish at 12:39 and 7 at 12:29. 3 stays the answer.
+  // The day's first trip was an hour before this test's 08:00, so every time here is an hour later.
+  const at = { 1: 760, 2: 460, 3: 362, 4: 353, 5: 339, 6: 337, 7: 329, 8: 327 };
+  const { decision, words } = ask(Q(), (p, k, seed) => ({ pickedAt: at[p] - 4 + seed / 10, packedAt: at[p] + seed / 10 }));
+  assert.deepEqual([decision.mode, decision.recommended, decision.addsUp.pickers], ["knee", 3, 5]);
+  assert.match(words.answer, /^3 pickers are enough: the last order is packed at 14:02.* A fourth picker would save 9 min, which is little \(under 15 min\)\. But small steps add up: 5 pickers would have it packed 23 min earlier, at 13:39 \(one try\)\.$/);
+});
+
+test("people: without packers the answer finds both numbers, fewest people first, and says when one person may do both", () => {
+  const model = (pick, pack) => (p, k, seed) => ({ pickedAt: pick(p) + seed / 10, packedAt: Math.max(pick(p) + 4, pack(k)) + seed / 10, packBusyMin: 60 });
+  // A small shop: orders until minute 100; one picker and one packer keep up.
+  const small = ask(Q({ packers: null }), model((p) => Math.max(106, 20 + 80 / p), (k) => 20 + 60 / k));
+  assert.deepEqual([small.decision.recommended, small.decision.packers, small.decision.packersFound], [1, 1, true]);
+  assert.match(small.words.answer, /^1 picker and 1 packer are enough: the last order is packed at 09:50.*In a shop this small one person often picks and packs\. The model keeps the two jobs apart, so 1 picker and 1 packer means 2 people here/);
+  assert.ok(small.seen.length <= 14, `${small.seen.length} trials`);
+  // Packing-heavy: 300 min of packing work, picking done by 150 from 5 pickers on. The fewest packers that keep up with
+  // 8 pickers are found first (3; none below 300 / (finish + little) is tried), then the pickers at 3, then one packer
+  // fewer at the pick (2: 26 min later, said).
+  const heavy = ask(Q({ packers: null }), (p, k, seed) => ({ pickedAt: Math.max(150, 24 + 600 / p) + seed / 10, packedAt: Math.max(Math.max(150, 24 + 600 / p) + 4, 300 / k + 30) + seed / 10, packBusyMin: 300 }));
+  const d = heavy.decision, tried = new Set(heavy.seen.map((t) => `${t.pickers}/${t.packers}`));
+  assert.deepEqual([d.recommended, d.packers, d.packersFound], [5, 3, true]);
+  assert.match(heavy.words.answer, /With 2 packers it would be 26 min later, at 11:00 \(one try\)\./);
+  assert.ok(!tried.has("8/1"), "a packer count that cannot do the work was tried");
+  assert.ok(d.rows.every((r) => r.packers === d.chartPackers), "the picker rows are at one packer count, as the chart draws them");
+  assert.match(heavy.words.answer, new RegExp(`^${d.recommended} pickers and ${d.packers} packers are enough: `));
+  assert.ok(heavy.words.table.rows.every((r) => /^\d+$/.test(r[1])), "the table has the packers of every crew");
+  assert.ok(heavy.seen.length <= 20, `${heavy.seen.length} trials`);
+  assert.ok(!/wrong answer/.test(heavy.words.limit));
+  // A deadline: the fewest packers that still meet it, then the fewest pickers.
+  const dl = ask(Q({ packers: null, deadline: 160 }), (p, k, seed) => ({ pickedAt: Math.max(150, 24 + 600 / p) + seed / 10, packedAt: Math.max(Math.max(150, 24 + 600 / p) + 4, 300 / k + 30) + seed / 10, packBusyMin: 300 }));
+  assert.deepEqual([dl.decision.mode, dl.decision.recommended, dl.decision.packers], ["deadline", 5, 3]);
+  assert.ok(dl.decision.crew.packed.max <= 160);
+  assert.match(dl.words.answer, new RegExp(`^Plan ${dl.decision.recommended} pickers and ${dl.decision.packers} packers: on every try`));
 });
 
 test("people: one person is enough when nobody saves anything, and a stuck run is reported, not averaged", () => {
@@ -1024,12 +1061,18 @@ test("people: a file without times, a file with several days, a bad file, and th
   assert.deepEqual([again.ran, same(again)], [0, same(b)]);
 });
 
-test("people: on the engine, one packer for the sample shows as packing, four as the last orders' arrival", async () => {
+test("people: on the engine, one packer for the sample shows as packing; packers found, the last orders' arrival", async () => {
   // The sample's last orders arrive 70 min after the first; one packer cannot keep up with three pickers.
-  const one = await people({ file: ORDERS, packers: 1, maxPickers: 4, seeds: [1, 2] }), four = await people({ file: ORDERS, maxPickers: 4, seeds: [1, 2] });
+  const one = await people({ file: ORDERS, packers: 1, maxPickers: 4, seeds: [1, 2] }), found = await people({ file: ORDERS, maxPickers: 4, seeds: [1, 2] });
   assert.equal(one.decision.limit.kind, "packing", one.text);
-  assert.match(one.limit, /more pickers are the wrong answer/);
-  assert.equal(four.decision.limit.kind, "arrivals", four.text);
+  assert.match(one.limit, /^Packing sets the finish, so the answer is one more packer: .* With 2 packers it would be packed at /);
+  assert.ok(!/wrong answer|do not help/.test(one.text), one.text);
+  // Without packers the answer names both numbers, and the fewest packers that keep up are found (2 here, not 1).
+  assert.equal(found.decision.limit.kind, "arrivals", found.text);
+  assert.ok(found.decision.packersFound && found.decision.packers >= 2, found.text);
+  assert.match(found.answer, new RegExp(`^${found.decision.shown} pickers? and ${found.decision.packers} packers are enough: `));
+  assert.deepEqual(found.table.columns.slice(0, 2), ["Pickers", "Packers"]);
+  assert.ok(found.assumptions.some((a) => /^Packers: the fewest found that keep up/.test(a)));
 });
 
 test("people: the command line takes the file alone and prints the answer", () => {

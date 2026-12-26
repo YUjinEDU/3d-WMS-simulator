@@ -18,7 +18,7 @@ const WHY = {
   fromFile: (file, fields) => ({ file, ...fields }),
   schema: { type: "object", additionalProperties: false, required: ["file"], properties: {
     file: PEOPLE.schema.properties.file, deadline: PEOPLE.schema.properties.deadline, start: PEOPLE.schema.properties.start, day: PEOPLE.schema.properties.day,
-    pickers: { type: "integer", minimum: 1, maximum: 8, description: "Pickers on shift (4)" }, packers: PEOPLE.schema.properties.packers,
+    pickers: { type: "integer", minimum: 1, maximum: 8, description: "Pickers on shift (4)" }, packers: { ...PEOPLE.schema.properties.packers, description: "Packers on shift (4)" },
     seeds: { ...SEEDS, minItems: RULE.minSeeds, description: "Tries with different luck, at least 3 (1, 2, 3)" },
     skuMapping: PEOPLE.schema.properties.skuMapping, columns: PEOPLE.schema.properties.columns,
     linesPerWave: PEOPLE.schema.properties.linesPerWave, waveWindowMin: PEOPLE.schema.properties.waveWindowMin, unitSec: PEOPLE.schema.properties.unitSec,

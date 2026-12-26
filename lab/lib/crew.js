@@ -3,6 +3,7 @@
 //   summarize(record, arrivals)  one simulated shift -> the few facts the answer needs
 //   nextTrials(question, seen)   which shifts to simulate next; [] when the answer is known
 //   decide(question, seen)       the shifts so far -> the answer, as codes and minutes (crewWords.js words it)
+// question.packers: the packers the user gave, or null: then the planner finds them too (packersFor), see below.
 // Minutes count from minute 0 of the run: the first order's time, or the start when the file has no times.
 const { mean, round } = require("./stats");
 
@@ -43,10 +44,12 @@ function summarize(record, arrivals, pairsOf = null) {
     unpacked: o ? o.total - o.packed : null, unpackedWhy: r ? Object.keys(r).filter((k) => r[k] > 0) : [],
     packedAt: m.finishedAtMin, pickedAt: m.lastPickAtMin, waitPct: m.waitPct ?? 0, shortPct: m.shortPct ?? 0,
     lastArrival: last, waitingAtLastArrival: handedOut === null ? null : Math.max(0, arrived - handedOut), leastWorkShare: leastShare(record.evidence?.workload?.pickers, record.job?.pickers),
-    lastGroup: lastGroupOf(record.orderClock, pairsOf),
+    lastGroup: lastGroupOf(record.orderClock, pairsOf), packBusyMin: packBusy(record.evidence?.workload?.packers),
   };
 }
 
+// Minutes the packers spent packing, all together; null when the record does not say.
+const packBusy = (packers) => (Array.isArray(packers) && packers.length ? round(packers.reduce((n, p) => n + (p.busyMin ?? 0), 0), 1) : null);
 // Lines of the picker with the least work, as a share of the mean: low when one more picker found little to do.
 // A picker who never worked is missing from the workload list, so the crew size fills it with zeros.
 function leastShare(pickers, size = pickers?.length ?? 0) {
@@ -125,27 +128,114 @@ function knee({ lo, hi }, crew, tried) {
   return { pick: null, mode: "knee" };
 }
 
+// When the user gives no packers, the planner finds both numbers, packers first:
+//  1. With the most pickers (hi), on the first seed: 8 packers, then up from the fewest that could do it to the first
+//     count whose finish is within `little` of 8 packers' (or meets the deadline 8 packers meet). Picks reach packing
+//     fastest with the most pickers, so this many keep up with a smaller crew too: the chart packers.
+//  2. The picker search, at the chart packers.
+//  3. At the chosen pickers, on the first seed: one packer fewer, while that stays within `little` of the chart
+//     packers' finish (or meets the deadline); the fewest is the answer, settled on every seed.
+// "The fewest that could do it": the packing work of a try does not depend on how many share it, so k packers cannot
+// finish it before (busy minutes) / k; fewer than busy / (the finish they must reach) are not tried at all.
+// Fewest people first: no crew with fewer packers or fewer pickers was close on the tries it had.
+const PACKERS_MAX = 8;
+const scoutOf = (question, seen, p, k) => seen.find((r) => r.pickers === p && r.packers === k && r.seed === question.seeds[0])?.summary;
+/** The packers the picker search runs at: { packers } or { need: [packer counts to try at hi pickers] }. */
+function chartPackers(question, seen) {
+  if (question.packers !== null && question.packers !== undefined) return { packers: question.packers };
+  const at = (k) => scoutOf(question, seen, question.hi, k), ref = at(PACKERS_MAX);
+  if (!ref) return { need: [PACKERS_MAX] };
+  if (!usable(ref)) return { packers: PACKERS_MAX }; // the largest crew failed: the picker search says so
+  const close = closeTo(question, ref);
+  for (let k = fewestPossible(question, ref); k < PACKERS_MAX; k++) { const s = at(k); if (!s) return { need: [k] }; if (close(s)) return { packers: k }; }
+  return { packers: PACKERS_MAX };
+}
+// Fewer packers than this cannot finish ref's packing work by the time a close finish needs (closeTo).
+function fewestPossible(question, ref) {
+  if (!(ref.packBusyMin > 0)) return 1;
+  const dl = question.deadline, by = dl !== null && !question.deadlineImpossible && ref.packedAt <= dl ? dl : ref.packedAt + littleOf(question, [ref]);
+  return Math.min(PACKERS_MAX, Math.max(1, Math.ceil(ref.packBusyMin / by - 1e-9)));
+}
+// A finish "as good as" ref: within little of it, or by a deadline that ref meets.
+function closeTo(question, ref) {
+  const little = littleOf(question, [ref]), dl = question.deadline, byDeadline = dl !== null && !question.deadlineImpossible && ref.packedAt <= dl;
+  return (s) => usable(s) && (byDeadline ? s.packedAt <= dl : s.packedAt - ref.packedAt < little);
+}
+/** Step 3: at pickers p, the fewest packers below the chart packers k0 that are as good on the first seed; { need } or { packers }. */
+function fewerPackers(question, seen, p, k0) {
+  const ref = scoutOf(question, seen, p, k0);
+  if (!usable(ref)) return { packers: k0 };
+  const close = closeTo(question, ref);
+  let k = k0;
+  const floor = fewestPossible(question, ref);
+  while (k > floor) { const s = scoutOf(question, seen, p, k - 1); if (!s) return { need: k - 1 }; if (!close(s)) break; k--; }
+  return { packers: k };
+}
+/** From the fewest packers that were close on the first seed up to k0: the first that is close on every seed too
+ * (try by try against k0). { packers } or { need: packers to settle on every seed }. */
+function settledPackers(question, seen, p, from, k0) {
+  const bySeed = (k) => new Map(seen.filter((r) => r.pickers === p && r.packers === k).map((r) => [r.seed, r.summary]));
+  const ref = bySeed(k0);
+  for (let k = from; k < k0; k++) {
+    const own = bySeed(k);
+    if (!question.seeds.every((seed) => own.has(seed))) return { need: k };
+    if (question.seeds.every((seed) => { const r = ref.get(seed); return !usable(r) || closeTo(question, r)(own.get(seed)); })) return { packers: k };
+  }
+  return { packers: k0 };
+}
+/** The packers of the answer at pickers p: the user's, or found (steps 3); { packers } or a trial still needed. */
+function answerPackers(asked, question, seen, p) {
+  if (asked.packers !== null && asked.packers !== undefined) return { packers: asked.packers };
+  const fewer = fewerPackers(question, seen, p, question.packers);
+  if (fewer.need !== undefined) return { scout: fewer.need };
+  return settledPackers(question, seen, p, fewer.packers, question.packers);
+}
+
 const majority = (crew, test) => { const xs = [...crew.bySeed.values()].filter(usable); return xs.length > 0 && xs.filter(test).length * 2 > xs.length; };
 const packingSuspected = (crew) => majority(crew, (s) => s.packedAt - s.pickedAt > RULE.packTailMin);
 
-/** question: { lo, hi, seeds, packers, deadline (min or null), deadlineImpossible }. Returns [{ pickers, packers, seed }]. */
-function nextTrials(question, seen) {
+/** question: { lo, hi, seeds, packers (null: find them), deadline (min or null), deadlineImpossible }. Returns [{ pickers, packers, seed }]. */
+function nextTrials(asked, seen) {
+  if (seen.some((r) => usable(r.summary) && r.summary.shortPct > RULE.shortMaxPct)) return []; // decide() refuses to give times
+  const chart = chartPackers(asked, seen), scout = asked.seeds[0];
+  if (chart.need) return chart.need.map((packers) => ({ pickers: asked.hi, packers, seed: scout }));
+  const question = { ...asked, packers: chart.packers };
   const has = (p, k, seed) => seen.some((r) => r.pickers === p && r.packers === k && r.seed === seed);
   const missing = (p, k = question.packers) => question.seeds.filter((seed) => !has(p, k, seed)).map((seed) => ({ pickers: p, packers: k, seed }));
-  if (seen.some((r) => usable(r.summary) && r.summary.shortPct > RULE.shortMaxPct)) return []; // decide() refuses to give times
-  const scout = question.seeds[0], step = search(question, seen.filter((r) => r.packers === question.packers));
+  const step = search(question, seen.filter((r) => r.packers === question.packers));
   // One seed finds the way; all seeds then settle the crew it points to and its neighbours.
   if (step.need !== undefined) // a crew not tried at all, and the one the search will most likely want next
     return [step.need, step.also].filter((n) => n !== null && n !== undefined && n >= question.lo && n <= question.hi).map((pickers) => ({ pickers, packers: question.packers, seed: scout }));
-  const at = step.pick ?? question.hi, around = [at - 1, at, at + 1].filter((n) => n >= question.lo && n <= question.hi);
+  const at = step.pick ?? question.hi, around = [at - 1, at, at + 1].filter((n) => n >= question.lo && n <= question.hi && (n !== at - 1 || closeBelow(question, seen, at)));
   const unsettled = around.flatMap((n) => missing(n));
   if (unsettled.length) return unsettled;
-  if (question.packers < 8 && packingSuspected(crewOf(question, seen, at))) return missing(at, question.packers + 1);
+  const own = answerPackers(asked, question, seen, at); // step 3: fewer packers at these pickers
+  if (own.scout !== undefined) return [{ pickers: at, packers: own.scout, seed: scout }];
+  if (own.need !== undefined) return missing(at, own.need);
+  if (own.packers === question.packers && question.packers < PACKERS_MAX && packingSuspected(crewOf(question, seen, at))) {
+    // Packers the planner found were already close to 8 at the most pickers: one more is tried once, and settled only
+    // when that try saves more than little.
+    if (asked.packers !== null && asked.packers !== undefined) return missing(at, question.packers + 1);
+    const here = scoutOf(question, seen, at, question.packers), more = scoutOf(question, seen, at, question.packers + 1);
+    if (!more) return [{ pickers: at, packers: question.packers + 1, seed: scout }];
+    if (usable(here) && usable(more) && here.packedAt - more.packedAt >= littleOf(question, [here])) return missing(at, question.packers + 1);
+  }
   return [];
 }
+// The crew one below the pick is settled on every seed only when its first try came close: more than twice little
+// later (or late for the deadline) is a clear no on one try.
+function closeBelow(question, seen, at) {
+  const below = scoutOf(question, seen, at - 1, question.packers), here = scoutOf(question, seen, at, question.packers);
+  if (!usable(below) || !usable(here)) return true;
+  if (question.deadline !== null && !question.deadlineImpossible) return below.packedAt <= question.deadline;
+  return below.packedAt - here.packedAt < 2 * littleOf(question, [here]);
+}
 
-/** The answer in codes and minutes. limit.kind: arrivals, packing, most-pickers, or pickers (more people still help, up to the pick). */
-function decide(question, seen) {
+/** The answer in codes and minutes. limit.kind: arrivals, packing, most-pickers, or pickers (more people still help, up to the pick).
+ * rows: the crews of the picker search, all at chartPackers (one per picker count, as the chart draws them); others:
+ * the other crews tried (fewer packers at the pick, one more packer, the packer search at the most pickers). */
+function decide(asked, seen) {
+  const chart = chartPackers(asked, seen), question = { ...asked, packers: chart.packers ?? PACKERS_MAX };
   const own = seen.filter((r) => r.packers === question.packers), step = search(question, own), crew = (n) => crewOf(question, seen, n);
   const tried = [...new Set(own.map((r) => r.pickers))].sort((a, b) => a - b);
   const rows = tried.map((n) => {
@@ -153,8 +243,12 @@ function decide(question, seen) {
     return { ...c, bySeed: undefined, savedByLast: prev, savedOnAllTries: Boolean(prev && below.complete && c.complete), meets: question.deadline === null ? null : meets(c, question.deadline) && c.complete,
       late: question.deadline === null ? null : [...c.bySeed.values()].filter((s) => !usable(s) || s.packedAt > question.deadline).length };
   });
-  const at = step.pick ?? null, c = at === null ? null : crew(at), top = crew(question.hi);
+  const at = step.pick ?? null, top = crew(question.hi), found = asked.packers === null || asked.packers === undefined;
+  const mine = at === null ? null : answerPackers(asked, question, seen, at), packers = mine?.packers ?? question.packers;
+  const c = at === null ? null : crewOf(question, seen, at, packers);
   const limit = c && c.ok ? limitOf(question, seen, at, rows, step.mode) : null;
+  const others = [...new Set(seen.filter((r) => r.packers !== question.packers).map((r) => `${r.pickers}/${r.packers}`))]
+    .map((key) => key.split("/").map(Number)).sort((a, b) => b[0] - a[0] || a[1] - b[1]).map(([p, k]) => ({ ...crewOf(question, seen, p, k), bySeed: undefined }));
   const problems = seen.filter((r) => r.summary.status !== "ok" || !r.summary.finished).map((r) => ({ pickers: r.pickers, packers: r.packers, seed: r.seed, status: r.summary.status, finished: r.summary.finished, error: r.summary.error, unpacked: r.summary.unpacked ?? null, unpackedWhy: r.summary.unpackedWhy ?? [] }));
   // Safety net: with many short picks the times are too early, so no time is given at all.
   const shortest = Math.max(0, ...seen.filter((r) => usable(r.summary)).map((r) => r.summary.shortPct ?? 0));
@@ -162,7 +256,28 @@ function decide(question, seen) {
   // Orders never packed on the usable tries (null: a record without the count).
   const counts = seen.filter((r) => usable(r.summary)).map((r) => r.summary.unpacked);
   const unpacked = counts.length && counts.every((x) => typeof x === "number") ? { min: Math.min(...counts), max: Math.max(...counts) } : null;
-  return { unpacked, mode: step.mode, recommended: step.mode === "none" ? null : at, shown: at, limit, rows, problems, top: top.ok ? { pickers: top.pickers, packed: top.packed } : null, rule: { ...RULE, little: c ? round(littleFor(c), 1) : RULE.littleMin, given: question.little ?? null } };
+  return { unpacked, mode: step.mode, recommended: step.mode === "none" ? null : at, shown: at, packers, packersFound: found, chartPackers: question.packers,
+    crew: c && c.ok ? { pickers: at, packers, picked: c.picked, packed: c.packed, complete: c.complete } : null, addsUp: c && c.ok && step.mode === "knee" ? addsUp(question, seen, c) : null,
+    fewerPackers: c && c.ok && found ? fewerPackersSaid(question, seen, c) : null,
+    limit, rows, others, problems, top: top.ok ? { pickers: top.pickers, packed: top.packed } : null, rule: { ...RULE, little: c ? round(littleFor(c), 1) : RULE.littleMin, given: question.little ?? null } };
+}
+
+// Small steps add up: of the crews tried with two or more pickers more at the same packers (one more has its own
+// sentence), the smallest that finishes at least little earlier, try by try where both ran.
+function addsUp(question, seen, c) {
+  const little = littleFor(c);
+  const crews = [...new Set(seen.filter((r) => r.packers === c.packers && r.pickers >= c.pickers + 2).map((r) => r.pickers))].sort((a, b) => a - b).map((p) => [p, c.packers]);
+  for (const [p, k] of crews) {
+    const l = crewOf(question, seen, p, k), s = l.ok ? saving(c, l) : null;
+    if (s && s.mean >= little && s.mean !== Infinity) return { pickers: p, packers: k, saving: s, packed: l.packed, tries: s.seeds };
+  }
+  return null;
+}
+// With packers found: what one packer fewer than the answer does at its pickers, from what was tried (a scout).
+function fewerPackersSaid(question, seen, c) {
+  if (c.packers <= 1) return null;
+  const l = crewOf(question, seen, c.pickers, c.packers - 1), s = l.tried ? saving(l, c) : null;
+  return s ? { packers: c.packers - 1, packed: l.packed, later: s, tries: s.seeds } : null;
 }
 
 const good = (crew) => [...crew.bySeed.values()].filter(usable);
