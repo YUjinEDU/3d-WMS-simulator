@@ -736,6 +736,87 @@ the model's numbers below about 2 s say nothing. Not tuned to the real numbers; 
   path (racks and tables from `buildBlockFloor`, the staging column), people drawn without a trolley and with a tote,
   and the lanes. Nothing was checked in a browser (none on this PC).
 
+## 9. Does crowding change what the owner is told? (2026-12-27)
+
+This section can be read alone. It reverses item 3 of the outside review's changed plan
+([aisle-width-review.md](aisle-width-review.md), "Use exit-safe admission for single file and allow passing only where the pilot
+confirms clearance") for the answer `people` gives, if the result below says so.
+
+**Why.** The single-file rules of section 8 did not converge: 3, then 5, then 2 stuck runs as rules were added, and both
+remaining failures (`sweep_tote.js --one 7 4 3 1.6 11037 1 0` and `--one 8 8 6 1.2 11037 1 0`) are outside the aisles.
+A public tool cannot stall on a visitor's file. Lanes (`aislePassing: "lanes"`) are parked as they are, opt-in, not
+worked on. The question that comes first: does the way people get in each other's way change the answer the owner
+gets (how many people, when they finish)? If not, the simplest model wins.
+
+**A third way to move: `aislePassing: "free"`** (opt-in, fixed at `reset()`). People with totes never block each other
+anywhere they walk: aisles, cross aisles, open floor, packing strip. Bodies may overlap. Walls, racks and tables stay
+solid, and the packing tables stay counted queues. Each person walks the same path as when alone: the same keep-right
+lanes in the cross aisles and the same line into an aisle. Leave to go into an aisle is given at once and is kept only
+in the walker's own record. The aisle record that dispatch and picking read (`pickers`, `pickerQueue`, `mode`) stays
+empty. So the look-ahead before a mouth (`picking.js`, `refuses` and the long-pick test) never detours or holds back.
+Dispatch's busy-aisle choice of batch and its stagger of departures are off. A charge `companySec` (seconds, default
+0) is added to a pick when somebody else is in that pick's aisle as the walk to it begins. It is charged once per place
+(a further unit of a visit adds nothing), and the grid counts charged picks (`charged`) and seconds (`chargedSec`).
+With free passing, aisle width changes how far people walk and nothing else.
+
+**The comparison, four arms on the same seeds.**
+
+| Arm | Settings | What it stands for |
+|---|---|---|
+| free, 0 s | `aislePassing: "free"`, `companySec: 0` | nobody costs anybody anything |
+| free, +2 s | `"free"`, `companySec: 2` | the log's cost in the same aisle |
+| free, +6 s | `"free"`, `companySec: 6` | the log's cost within a few bays, an upper case |
+| single file | `"single-file"` (section 8) | what was built; stuck tries stay in as failed tries |
+
+- **Cells:** two order days × two floors × two widths, 8 cells in all.
+  - Days: the bundled example `lab/samples/orders.csv` (200 lines) and the bigger `lab/samples/people/morning_peak.csv`
+    (1030 lines). Neither `lab/test` nor an `examples/` folder holds an order day.
+  - Floors: 4 × 6 and 8 × 6 bays (aisles × bays).
+  - Widths: 1.2 and 1.8 m.
+- **Runs:** crews 1 to 8, 4 packers, seeds 11001 to 11003 in every cell and arm (768 runs).
+- **How:** `scripts/crowd_answer.js` runs them the way `people` does: `question.js` `open`/`base`, `spec.js` `freeze`,
+  `trials.js` `runTrials`, `crew.js` `summarize`/`decide`. The block layout and the arm's rules are added to the job.
+
+**The reading rule (written before the runs).** It reads the answer the owner gets, not seconds per step.
+
+1. **Cases.** Each cell gives deadline cases and one no-deadline case.
+   - A deadline case: a deadline halfway between the mean finish (every order packed) of crew *n* and of crew *n*+1 in the
+     free 0 arm. It is taken only where crew *n*+1 is 5 min or more earlier and the deadline lies after the last order
+     arrives.
+   - The no-deadline case: the crew `people` recommends without a deadline (its knee).
+   - In each case every arm gets `people`'s own answer (`crew.js` `decide`): for a deadline, the smallest crew with every
+     try finished by it; a crew with a stuck try is not recommended.
+2. **Charge.** The charge is 0 ("2 s in the same aisle does not change the answer") if free +2 gives the same crew as
+   free 0 in at least 90 % of the cases. If all three free arms agree in at least 90 % of the cases, crowding up to 6 s
+   per pick with company does not change the answer.
+3. **Single file differs** if it gives another crew than free 0 in more than 10 % of the cases. A stuck try makes a crew
+   unusable under `people`'s rule, so it counts where it changes the answer.
+4. **Finish times** are shown for every crew and arm. A difference under `people`'s "little" (5 min, or 5 % of the time
+   to the finish, at most 15) is not a different answer.
+5. **More seeds** are run only where two arms are within one crew of each other on a deadline that lies within 2 min of a
+   finish. Where they are not run, the report says so.
+
+**Gates for the free mode** (results below):
+- 0 stuck in both `--one … 11037` commands and in the four full sweeps.
+- One picker finishes as in single file, to the tick.
+- With 0 s and no queue at the tables, the time equals a pencil sum.
+- The share of steps with company is about chance.
+- Going into an occupied aisle costs nothing beyond the null crew's interval.
+- Total added seconds = charged picks × `companySec`.
+- The watch's check C (people against people) is off by name, and every other check stays on.
+- A control of its own must fail.
+
+**Words that must stay true.**
+- The log is from a much larger case-picking site whose aisle width nobody knows. It hints at a size, and it is no
+  evidence for a small shop's 1.2 m aisle. The free mode is not said to "match the measured data".
+- The long tail of pick times was itself fitted to real logs, so a charge may count some waiting twice.
+- For the answer page: "Pickers here never wait for each other; the width of the aisles only changes how far they
+  walk."
+
+### Results
+
+{RESULTS}
+
 ## Appendix A. Candidate mechanisms read but not tested
 
 A reading of the movement code listed further ways a short east block *could* hold pickers up. None matched what was
