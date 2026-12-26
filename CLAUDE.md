@@ -99,7 +99,7 @@ keys sorted, an undefined property counts as absent; memo fields must be listed 
   re-record goldens to make a change pass; re-record only for an intended behaviour change, and say so.
 - **Per-tick objects keep one hidden class**: agents, motion states, peers and records declare every field in their
   literal or factory (`undefined` until set); no fields added later, no `delete` (`docs/architecture.md` Performance).
-- **Study records are tied to code.** Run manifests hash `src/core` and `scripts/research`; any change there
+- **Study records are tied to code.** Run manifests hash `src/core`, `scripts/research`, `scripts/lib/movementWatch.js` and `research/m3/train_m3.py`; any change there
   invalidates recorded fit/tune/env-check runs. The study environment as checked is tagged `study-env-2026-12-15`.
 - **The test partition is spent** (study seeds 15001 and up, test tapes): the confirmatory run was done on 2026-12-19. Do not rerun it to tune anything; any later use of it is exploratory and must say so.
   Development seeds 11001–11039, fit 13001–13024, tune 14001–14010.

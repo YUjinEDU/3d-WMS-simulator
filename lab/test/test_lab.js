@@ -211,6 +211,36 @@ test("python and the command line reach the same tools", async () => {
   assert.deepEqual(pipe.stdout.trim().split("\n").map((l) => JSON.parse(l).ok), [true, false]);
 });
 
+test("dataset day: waves come at their own times, unknown before, and wait for a free picker", async () => {
+  const { runJob, World, dataset } = require("../lib/engine"), { freeze } = require("../lib/spec"), DAY = "2023-02-01";
+  const { job, inputs } = freeze({ orders: { day: DAY }, pickers: 2 }), minute = (w) => Number(w[1].slice(11, 13)) * 60 + Number(w[1].slice(14, 16));
+  const waves = dataset().waves.waves.filter((w) => w[1].startsWith(DAY)), start = minute(waves[0]), at = new Map(waves.map((w) => [w[0], (minute(w) - start) * 60]));
+  assert.ok(new Set(at.values()).size >= 3, "the day needs several times for this test");
+  assert.equal(job.release.mode, "arrivals");
+  const world = new World(job, inputs);
+  assert.deepEqual([world.sim.waves.length, world.toCome.length, world.orders.waves.length], [0, waves.length, waves.length]);
+  world.issue({ type: "arrive" });
+  assert.deepEqual(world.sim.waves.map((w) => w[0]), [waves[0][0]]);
+  let seen, early = 0;
+  // The WMS learns of an order when its wave is released; never before the wave exists.
+  const record = runJob(job, inputs, ({ sim }) => {
+    seen = [...sim.wms.salesOrders.values()];
+    for (const b of sim.wms.pickBatches.values()) if (b.createdAt < at.get(String(b.waveId))) early++;
+    assert.deepEqual(sim.waves.map((w) => w[0]), waves.map((w) => w[0]));
+  });
+  assert.equal(early, 0);
+  const late = seen.filter((o) => at.get(String(o.waveId)) > 0);
+  assert.ok(late.length && late.every((o) => o.releasedAt >= at.get(String(o.waveId))), "orders of later waves released before their time");
+  assert.ok(seen.some((o) => o.releasedAt > at.get(String(o.waveId)) + 60), "with two pickers some wave has to wait for one");
+  assert.deepEqual([record.status, record.ledgerClosure, record.finished, record.orders.summary.lines], ["ok", 0, true, waves.reduce((n, w) => n + w[2].length, 0)]);
+  const again = runJob(job, inputs);
+  assert.equal(again.state, record.state);
+  assert.throws(() => freeze({ orders: { day: DAY }, release: { mode: "recorded" } }), /times waves were created/);
+  assert.throws(() => freeze({ orders: { day: DAY, count: 3 } }), /whole day/);
+  assert.throws(() => freeze({ release: { mode: "arrivals" } }), /needs orders.day/);
+  for (const day of ["2023-01-01", "2023-03-29", "2023-10-19"]) assert.throws(() => runJob(...Object.values(freeze({ orders: { day } })).reverse()), /no waves on/); // no work, cut by the limit, study 1's part
+});
+
 (async () => {
   let failed = 0;
   for (const [name, run] of tests.filter(([n]) => n.includes(process.argv[2] ?? ""))) {

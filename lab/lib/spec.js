@@ -30,9 +30,10 @@ const TRIAL_SCHEMA = {
       columns: { type: "object", description: 'Your header names, e.g. {"order": "Order No"}' },
       skuMapping: { enum: ["strict", "by-demand"], description: "strict: SKUs must exist in the racks. by-demand: your SKUs take the place of warehouse SKUs of equal demand rank" },
       linesPerWave: whole(1, 500, "Close a wave at this many lines (24)"), waveWindowMin: { type: "number", minimum: 0, maximum: 1440, description: "or this long after its first order (30)" },
+      day: { type: "string", description: "Public dataset only: the waves of this day, e.g. 2023-01-18, each known from its own time on (release arrivals)" },
       from: whole(0, 1e6, "First wave to use (0)"), count: whole(1, 1e6, "How many waves to use (all)") } },
-    release: { type: "object", additionalProperties: false, description: "asap: next wave whenever a picker is free. recorded: at your file's times. rate: evenly at linesPerHour", properties: {
-      mode: { enum: ["asap", "recorded", "rate"] }, linesPerHour: { type: "number", minimum: 1, maximum: 5000 } } },
+    release: { type: "object", additionalProperties: false, description: "asap: next wave whenever a picker is free. arrivals: the same, but a wave is unknown before its time (dataset day, or your file's time column). recorded: released exactly at your file's times, all at once if they share one. rate: evenly at linesPerHour", properties: {
+      mode: { enum: ["asap", "arrivals", "recorded", "rate"] }, linesPerHour: { type: "number", minimum: 1, maximum: 5000 } } },
     strategy: { enum: ["RANDOM", "CLASS-BASED", "DEDICATED", "HYBRID"], description: "Slotting of the public dataset (CLASS-BASED)" },
     pickers: whole(1, 8, "Pickers (6)"), packers: whole(1, 8, "Packing stations with a packer (4)"), forklifts: whole(1, 2, "Reach trucks (2)"),
     rules: { type: "object", description: "Named work rules and settings: " + RULES.join(", ") },
@@ -40,9 +41,9 @@ const TRIAL_SCHEMA = {
     policy: { type: ["string", "object"], description: 'Route decision at dispatch: a built-in name or {"file": "my-policy.js"}' },
     layout: { type: "object", description: "Rack rows, bays and slotting edits. See the layout tool" },
     seed: whole(0, 15000, "Random seed (1)"), stockSeed: whole(0, 15000, "Seed of the starting stock (follows seed)"),
-    hours: { type: "number", minimum: 0.1, maximum: MAX_HOURS, description: "Longest simulated time (1; with your own orders 8)" },
+    hours: { type: "number", minimum: 0.1, maximum: MAX_HOURS, description: "Longest simulated time (1; with your own orders 8, with a dataset day 12)" },
     warmupMin: { type: "number", minimum: 0, maximum: 600, description: "Leave the first minutes out of the metrics (0)" },
-    stopWhenDone: { type: "boolean", description: "End once every order is packed (true with your own orders)" },
+    stopWhenDone: { type: "boolean", description: "End once every order is packed (true with your own orders or a dataset day)" },
     commands: { type: "array", maxItems: 5000, description: "Changes during the shift", items: { type: "object", additionalProperties: false, required: ["atMin", "type"], properties: {
       atMin: { type: "number", minimum: 0, maximum: MAX_HOURS * 60 }, type: { enum: ["pickers", "packers", "settings", "disrupt", "release"] }, value: {} } } },
   },
@@ -80,9 +81,11 @@ function freeze(spec, baseDir = process.cwd()) {
   const inputs = {};
   const keep = (text) => { const h = sha(text); inputs[h] = text; return h; };
   const own = spec.orders?.file !== undefined, { file, ...orderOptions } = spec.orders || {};
-  if (!own && Object.keys(orderOptions).some((k) => k !== "count" && k !== "from")) throw Error("orders: columns, skuMapping, linesPerWave and waveWindowMin need a file");
-  const release = { mode: "asap", ...spec.release };
-  if (release.mode === "recorded" && !own) throw Error('release "recorded" needs your own orders with a time column');
+  if (!own && Object.keys(orderOptions).some((k) => k !== "count" && k !== "from" && k !== "day")) throw Error("orders: columns, skuMapping, linesPerWave and waveWindowMin need a file");
+  const day = orderOptions.day !== undefined, release = { mode: day ? "arrivals" : "asap", ...spec.release };
+  if (day && (own || Object.keys(orderOptions).length > 1)) throw Error("orders: day takes a whole day of the public dataset; leave out file, from and count");
+  if (release.mode === "recorded" && !own) throw Error('release "recorded" needs your own orders with a time column' + (day ? '; the dataset has the times waves were created, so a day takes "arrivals"' : ""));
+  if (release.mode === "arrivals" && !own && !day) throw Error('release "arrivals" needs orders.day, or your own orders with a time column');
   if ((release.mode === "rate") !== (release.linesPerHour !== undefined)) throw Error('release "rate" needs linesPerHour, and only "rate" takes it');
   const parameters = {};
   for (const [k, v] of Object.entries(spec.parameters || {})) {
@@ -106,7 +109,7 @@ function freeze(spec, baseDir = process.cwd()) {
     if (layout.slotting) layout.slotting = keep(readText(layout.slotting, baseDir));
     normalizeLayout(layout);
   }
-  const hours = spec.hours ?? (own ? 8 : 1), seed = checkSeed("seed", spec.seed ?? 1), warmupMin = spec.warmupMin ?? 0;
+  const hours = spec.hours ?? (own ? 8 : day ? 12 : 1), seed = checkSeed("seed", spec.seed ?? 1), warmupMin = spec.warmupMin ?? 0;
   if (warmupMin >= hours * 60) throw Error("warmupMin must be shorter than the run");
   const commands = (spec.commands || []).map(engineCommand).sort((a, b) => a.tick - b.tick), endTick = Math.round(hours * 60 * TICKS_PER_MIN);
   if (commands.some((c) => c.tick >= endTick)) throw Error("a command lies after the end of the run");
@@ -114,6 +117,6 @@ function freeze(spec, baseDir = process.cwd()) {
     format: FORMAT, orders: own ? { source: "csv", file: keep(readText(file, baseDir)), ...orderOptions } : { source: "dataset", ...orderOptions },
     release, strategy: spec.strategy ?? "CLASS-BASED", pickers: spec.pickers ?? 6, packers: spec.packers ?? 4, forklifts: spec.forklifts ?? 2,
     rules, parameters, policy, layout, seed, stockSeed: checkSeed("stockSeed", spec.stockSeed ?? seed), endTick, warmupTick: Math.round(warmupMin * TICKS_PER_MIN),
-    stopWhenDone: spec.stopWhenDone ?? own, commands, fork: null } };
+    stopWhenDone: spec.stopWhenDone ?? (own || day), commands, fork: null } };
 }
 module.exports = { freeze, engineCommand, checkSeed, readText, sha, TRIAL_SCHEMA, PARAMETERS, NOT_USED, RULES, FORMAT, TICKS_PER_MIN };

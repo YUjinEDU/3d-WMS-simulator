@@ -137,7 +137,7 @@ itself is about 18% cheaper after the object-shape work (`docs/architecture.md`,
 | `test_packing_line.js` | – | 56 wall | – | Flow `line`, every tick with 2, 4, 6 and 8 stations: nobody jumps, spins or touches anything, nobody is stuck, cartons in order and spaced on the line, one truck in the yard, loading only at the door, no carton lost, every order through its door; copies, recording, closed stations, browser rules, `reset()` (`sim/packing-line.md`). `--sweep=A-B`: other days of 4 h, `--field`: with the browser's rules | After any change to packing, dock work, the yard or forklift traffic near the highway run a sweep: it found every hang that the short runs did not |
 | `test_yard.js` | – | 0.3 wall | – | The way of every kind of truck to every door and back: from and to the road, no steeper turn than its wheels allow, ends at the door, touches no hall, fence, booth or other truck (`sim/yard-and-dock.md`) | In `verify.sh` and `npm run test:session` |
 | `test_shipment_trace.js` | – | 19 / 4 | 7 | Handled flow, every tick: each pair arrives as it was put into the tote, is in one place, the picture shows the counts of the ledger, containers neither overlap nor jump; overflow, cancel, outage, closure, clone (`sim/shipment-trace-ko.md`). `--sweep=N`: N other days and staffings | In `npm run test:session` and the mutation runner; run the sweep after a change to packing, bays or packer paths |
-| Mutation runner | 236 s wall | 175 s wall (116 mutants) | 174 on 2026-12-26: 315 s wall with 10 jobs (737 s with 5, without stopping at the first failure) | – | Slow gate; suites in fast-gate form, one worker each |
+| Mutation runner | 236 s wall | 175 s wall (116 mutants) | 174 on 2026-12-26 (177 since 2026-12-27): 315 s wall with 10 jobs (737 s with 5, without stopping at the first failure) | – | Slow gate; suites in fast-gate form, one worker each |
 | e2e: movement screenshots and browser parity | – | 4 s wall | – | Browser motion matches the sim | Slow gate (`--e2e`) |
 | e2e: rendered trolley poses | – | 5 s wall | – | Rendered trolley vs emulation, no rack overlap (`sim/trolley-collision-audit.md`) | Slow gate |
 | e2e: fw2, zero console errors | – | 114 s wall | – | Browser scene loads and runs without errors | Slow gate |
@@ -145,7 +145,7 @@ itself is about 18% cheaper after the object-shape work (`docs/architecture.md`,
 | e2e: flow DEPO-1 | – | 15 s wall | – | Dock-to-dock flow in the browser | Slow gate |
 | e2e: asset gallery | – | 28 s wall | – | Asset models load | Slow gate |
 | `test_fork_oracle.js` (full) | 236 s wall | in slow gate; 212 s wall as three steps side by side on 2026-12-26 (474 s in one piece on the same engine) | – | Replay reproduces the whole-state digest; reversed order identical | Slow gate |
-| `test_study_provenance.js`, `test_study_analysis.js`, `fork_oracle.js --selftest` | – | 6.7 / 4.0, 7.8 / 7.6, 22 / 17 | 1 each (unique) | Manifest binding, panel bootstrap, replay check | Mutation runner only (slow gate), as before |
+| `test_study_provenance.js`, `test_study_analysis.js`, `fork_oracle.js --selftest` | – | 6.7 / 4.0, 7.8 / 7.6, 22 / 17 | 3, 2 and 1 (unique) | Manifest binding, panel bootstrap, replay check | Mutation runner only (slow gate), as before |
 | `scripts/measure_speed.js`, `scripts/trace_putaway.js` | – | deleted | – | – | Dead: nothing runs them, no document names them |
 
 ## Mutation runner per suite

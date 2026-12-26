@@ -49,9 +49,25 @@ function floor(job, inputs) {
   return { data, cad, report, warehouse: { all, face, demand: d.waves.demand } };
 }
 
+const minuteOf = (stamp) => Number(stamp.slice(11, 13)) * 60 + Number(stamp.slice(14, 16));
+// One day of the dataset with its own times, counted from its first wave.
+function datasetDay(day) {
+  const { skus, waves: all } = dataset().waves, isDay = (w) => w[1].slice(0, 10) === day, waves = all.slice(0, DATASET_WAVES).filter(isDay);
+  if (!waves.length || all.slice(DATASET_WAVES).some(isDay)) {
+    const last = all[DATASET_WAVES][1].slice(0, 10);
+    throw Error(`orders: no waves on ${day} that the lab may use; it has the working days from ${all[0][1].slice(0, 10)} up to, not including, ${last}`);
+  }
+  const start = minuteOf(waves[0][1]);
+  return { skus, waves, times: waves.map((w) => minuteOf(w[1]) - start), report: { columns: { time: "wave timestamp" },
+    summary: { source: "public dataset", day, waves: waves.length, lines: waves.reduce((n, w) => n + w[2].length, 0), firstWave: waves[0][1].slice(11), lastWave: waves.at(-1)[1].slice(11) },
+    assumptions: ["Minute 0 is the first wave of the day. The timestamp is when a wave was created, in whole minutes; the dataset does not say when it was picked.",
+      "The dataset has no shift hours: the same people are there from the first wave to the end of the run."] } };
+}
+
 function ordersFor(job, inputs, warehouse) {
   const d = dataset();
   if (job.orders.source === "external") return { skus: [], waves: [], times: [], report: null };
+  if (job.orders.day !== undefined) return datasetDay(job.orders.day);
   if (job.orders.source === "dataset") {
     // Unlimited keeps the full list, as the browser does (an order's line count spans all waves); releases stop at DATASET_WAVES.
     const { from = 0, count } = job.orders, waves = from || count ? d.waves.waves.slice(Math.min(from, DATASET_WAVES), Math.min(from + (count ?? Infinity), DATASET_WAVES)) : d.waves.waves.slice();
@@ -66,12 +82,13 @@ function ordersFor(job, inputs, warehouse) {
   return { ...engineWaves(used), times: used.map((w) => w.atMin - t0), report: { ...report, summary: { ...report.summary, wavesUsed: used.length } } };
 }
 
-// When waves are released by the clock instead of by free pickers: one engine "release" command per wave.
+// The clock's part in the release of waves: one command per wave, "release", or "arrive" when it then waits for a free picker.
+const HOLDS = ["recorded", "arrivals"]; // the modes in which a wave is unknown to the engine before its time
 function releases(job, orders) {
   if (job.release.mode === "asap" || job.release.mode === "manual") return [];
-  if (job.release.mode === "recorded") {
-    if (!orders.report.columns.time) throw Error('release "recorded" needs a time column in the orders');
-    return orders.times.map((min) => ({ tick: Math.round(min * PER_MIN), type: "release" })).filter((c) => c.tick < job.endTick);
+  if (HOLDS.includes(job.release.mode)) {
+    if (!orders.report.columns.time) throw Error(`release "${job.release.mode}" needs a time column in the orders`);
+    return orders.times.map((min) => ({ tick: Math.round(min * PER_MIN), type: job.release.mode === "recorded" ? "release" : "arrive" })).filter((c) => c.tick < job.endTick);
   }
   const out = [];
   let lines = 0;
@@ -92,7 +109,7 @@ class World {
     const orders = ordersFor(job, inputs, warehouse);
     Object.assign(this, { orders, warehouse, layoutReport: report, refs: data.refs });
     const options = engineOptions({ strategy: job.strategy, pickers: job.pickers, packers: job.packers, forklifts: job.forklifts, seed: job.seed, stockSeed: job.stockSeed,
-      rngMode: "isolated", dispatchPolicy: "shipped", freezePlan: false, fifoBatch: false, settings: { ...job.rules, autoRelease: job.release.mode === "asap" } });
+      rngMode: "isolated", dispatchPolicy: "shipped", freezePlan: false, fifoBatch: false, settings: { ...job.rules, autoRelease: ["asap", "arrivals"].includes(job.release.mode) } });
     Object.assign(options.realism, job.parameters);
     const made = typeof job.policy === "string" ? builtIn(job.policy, buildDefaultParams(options.realism)) : loadUserPolicy(inputs[job.policy.source], job.policy.file);
     this.policyStats = made.stats || null;
@@ -101,6 +118,9 @@ class World {
       const problems = geometryProblems(this.sim);
       if (problems.length) throw Error("layout not supported by the engine: " + problems.join("; "));
     }
+    // Held back, or replenishment, which looks one or two waves ahead, would know orders nobody has placed yet.
+    this.toCome = [];
+    if (HOLDS.includes(job.release.mode)) [this.toCome, this.sim.waves] = [this.sim.waves.slice(), []];
     this.recording = new Recording(this.sim, job.strategy);
     this.log = new RunLog(this.sim, { maxWaits: 1 });
     this.watch = createMovementWatch({ gridlockSec: 600 });
@@ -116,6 +136,9 @@ class World {
   issue({ type, value }) {
     if (type === "externalWave") return this.externalWave(value);
     if (type === "background" || type === "foreground") this.background = type === "background";
+    if (type === "release" || type === "arrive") this.sim.waves.push(...this.toCome.splice(0, 1));
+    if (type === "disrupt" && value.kind === "burst") this.sim.waves.push(...this.toCome.splice(0, value.amount)); // they come early
+    if (type === "arrive") return undefined;
     return this.recording.issue(this.sim, type, value);
   }
 

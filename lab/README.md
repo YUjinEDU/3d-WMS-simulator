@@ -47,6 +47,22 @@ SKUs must exist in this warehouse's racks. If yours do not, `"skuMapping": "by-d
 where this warehouse's best seller stands, and so on down the list; the answer then says something about your order
 pattern, not about your slotting. `samples/orders.csv` is synthetic (made by `samples/make_orders.js`).
 
+**When waves go out** (`release`):
+
+| `mode` | A wave is known | It goes out |
+|---|---|---|
+| `asap` (default) | from the start | when a picker is free |
+| `arrivals` (default with `orders.day`) | from its own time on | when a picker is free |
+| `recorded` | from its own time on | at that time, even if ten waves share it |
+| `rate` | from the start | evenly, at `linesPerHour` |
+
+`{"orders": {"day": "2023-01-18"}}` replays one working day of the public dataset (2023-01-05 to 2023-03-28) with its own
+times. They are the minutes in which waves were **created**; the dataset does not say when they were picked, nor who was
+on shift when. A day comes in a few bursts: half of all days have four different minutes or fewer.
+
+Some days are mostly bulk: on 2023-01-10 one shoe size is ordered 330 times and the racks hold 30 of it, so over half of
+the lines are short, with or without the times. Compare settings on such a day; do not read its short rate.
+
 ## From Python
 
 ```python
