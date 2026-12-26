@@ -608,7 +608,7 @@ export default class Picking {
     if (this.active) return;
     const w = this.sim;
     if (!hit || hit.loc.level > 2 || (manual && w.viewMode !== "boxes")) {
-      this.status.textContent = "Choose a shoe box on level 1 or 2 in Boxes view";
+      this.status.textContent = t("pick.choose.box");
       return;
     }
     const { loc, slot } = hit;

@@ -6,7 +6,7 @@ import { orderTrace, destinationText, countText, noteText, recordText } from "..
 import { explore, staffing, agreement, sameSetting, definitions } from "../session/findings";
 import { initialOf } from "../session/recording";
 import { stateOf, time, secs, phase, waitLabel } from "../session/labels";
-import { t } from "../words";
+import { t, shown } from "../words";
 
 // Render text nodes only, including order IDs, SKU and event descriptions.
 const kinds = {picker:t("kind.picker"), forklift:t("kind.forklift"), packer:t("kind.packer"), shuttle:t("kind.shuttle")};
@@ -91,7 +91,7 @@ function refills(w) {
 }
 function events(w) {
   return w.sim.bus.recentEvents(350).reverse().map(e=>row(e.id,
-    [time(e.simTime),e.actorId,e.layer,e.type,e.entityId,e.detail],{event:e,summary:e.detail}));
+    [time(e.simTime),e.actorId,e.layer,e.type,e.entityId,shown(e.detail)],{event:e,summary:shown(e.detail)}));
 }
 function jobs(w) {
   const list=[];

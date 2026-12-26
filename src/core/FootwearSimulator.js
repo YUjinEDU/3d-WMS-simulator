@@ -408,24 +408,24 @@ class FootwearSimulator {
     this.hlBox.scale.set(slot.size.w + 0.01, slot.size.h + 0.01, slot.size.d + 0.01);
 
     const refs = this.meta.refs;
-    const cell = (i) => `${refs[loc.cells[i][0]]} · size ${loc.cells[i][1]}`;
+    const cell = (i) => t("tip.cellSize", { ref: refs[loc.cells[i][0]], size: loc.cells[i][1] });
     const row = (a, b) => `<p><b>${a}</b> ${b}</p>`;
     const sku = this.inventory.locations.get(loc.id)[slot.cells[0]];
     const group = this.inventory.sku.get(sku.key);
     const face = totals(group.face), reserve = totals(group.reserve);
-    const info = loc.level <= 2 ? "1 pair per shoe box (assumed)" :
-      Math.min(6, sku.qty - slot.ordinal * 6) + " of 6 pairs in case";
-    const boxInfo = row("SYNTHETIC", loc.pairs + (loc.level <= 2 ? ` / ${PICK_CAPACITY} pairs` : ` / ${CASE_CAPACITY * SMALL_PER_LARGE} pairs, ` + loc.cartons.length + ` / ${CASE_CAPACITY} cases`)) +
-      (this.viewMode === "blocks" ? "" : row("Cell " + (sku.index + 1), cell(sku.index)) +
-        row("Cell stock", sku.qty + " / " + sku.max + " pairs") + row("Box", info) +
-        row("SKU pick / reserve", face.qty + "/" + face.max + " and " + reserve.qty + "/" + reserve.max));
+    const pairsOf = (qty, max) => qty + " / " + t("pk.pairs", { count: max });
+    const info = loc.level <= 2 ? t("tip.perBox") : t("tip.perCase", { n: Math.min(6, sku.qty - slot.ordinal * 6) });
+    const boxInfo = row(t("tip.synthetic"), loc.level <= 2 ? pairsOf(loc.pairs, PICK_CAPACITY) : pairsOf(loc.pairs, CASE_CAPACITY * SMALL_PER_LARGE) + ", " + t("tip.cartons", { cartons: loc.cartons.length, cases: CASE_CAPACITY })) +
+      (this.viewMode === "blocks" ? "" : row(t("tip.cell", { n: sku.index + 1 }), cell(sku.index)) +
+        row(t("tip.cellStock"), pairsOf(sku.qty, sku.max)) + row(t("tip.box"), info) +
+        row(t("tip.skuStock"), t("tip.skuStockValue", { face: face.qty + "/" + face.max, reserve: reserve.qty + "/" + reserve.max })));
     this.tooltip.innerHTML =
-      row("Loc Id:", loc.id) +
-      row("Aisle code / Column:", `${loc.zone} / ${loc.bay}`) +
-      row("Level / Slot:", `${loc.level} / ${loc.slot === 0 ? "full width" : loc.slot}${loc.level >= 3 ? " (replenishment)" : " (picking)"}`) +
-      (loc.id === "K-23-40" ? row("Inferred level:", "Source Z3 overlaps K-23-30") : "") +
-      row("Class:", loc.code) +
-      row("Picks (history):", loc.picks) +
+      row(t("tip.loc"), loc.id) +
+      row(t("tip.aisleBay"), `${loc.zone} / ${loc.bay}`) +
+      row(t("tip.levelSlot"), `${loc.level} / ${loc.slot === 0 ? t("tip.fullWidth") : loc.slot} ${loc.level >= 3 ? t("tip.forReplenishment") : t("tip.forPicking")}`) +
+      (loc.id === "K-23-40" ? row(t("tip.inferred"), t("tip.inferredWhy")) : "") +
+      row(t("tip.class"), loc.code) +
+      row(t("tip.history"), loc.picks) +
       boxInfo;
     if (walking) {
       this.tooltip.style.left = `${this.container.clientWidth / 2 + 24}px`;

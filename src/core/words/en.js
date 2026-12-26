@@ -1159,6 +1159,11 @@ module.exports = {
   "rp.watch.paused": "{reason} · paused automatically at {simTime} s",
   "rp.watch.handoff": "{id} → packing bench {bench} · {total} pairs",
   "rp.watch.rack": "{id} · {locId} pulling from a top level",
+  "rp.cc08.enough": "CC-08 · Face still covers demand (no forklift needed)",
+  "rp.param.range": "Range {min}–{max} {unit} · {source}",
+  "rp.param.reference": "reference only",
+  "rp.param.referenceTip": "Reference only: not used by the model; compare the simulated output with it by hand",
+  "rp.param.legend": "Source grade: <i class=\"fw_grade a\">A</i> paper <i class=\"fw_grade b\">B</i> vendor/dataset <i class=\"fw_grade bm\">B-</i> small sample <i class=\"fw_grade c\">C</i> rule of thumb",
 
   // pb
   "pb.title": "Picker board",
@@ -1215,6 +1220,7 @@ module.exports = {
   "pick.sim.picking": "Picking {loc} · simulated",
   "pick.sim.return": "Returning to CC-08 · simulated",
   "pick.sim.count": { one: "CC-08 · {count} simulated pick", other: "CC-08 · {count} simulated picks" },
+  "pick.choose.box": "Choose a shoe box on level 1 or 2 in Boxes view",
 
   // obs
   "obs.head": "WMS floor observation notes v1 · The manual command history and the full state are not included.",
@@ -1543,4 +1549,26 @@ module.exports = {
   "hud.follow.id": "Follow {id} V",
   "hud.follow.hint": "{label} · {statusText}   V next · C view · Esc exit",
   "hud.above": "From above",
+
+  // tip
+  "tip.cell": "Cell {n}",
+  "tip.cellSize": "{ref} · size {size}",
+  "tip.cellStock": "Cell stock",
+  "tip.box": "Box",
+  "tip.perBox": "1 pair per shoe box (assumed)",
+  "tip.perCase": "{n} of 6 pairs in case",
+  "tip.synthetic": "SYNTHETIC",
+  "tip.cartons": "{cartons} / {cases} cases",
+  "tip.skuStock": "SKU pick / reserve",
+  "tip.skuStockValue": "{face} and {reserve}",
+  "tip.loc": "Location ID:",
+  "tip.aisleBay": "Aisle / bay:",
+  "tip.levelSlot": "Level / slot:",
+  "tip.fullWidth": "full width",
+  "tip.forReplenishment": "(replenishment)",
+  "tip.forPicking": "(picking)",
+  "tip.inferred": "Inferred level:",
+  "tip.inferredWhy": "Source Z3 overlaps K-23-30",
+  "tip.class": "Class:",
+  "tip.history": "Picks (history):",
 };

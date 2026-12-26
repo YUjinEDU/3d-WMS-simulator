@@ -1,6 +1,6 @@
 import { stockSeedOf } from "../sim/parameters";
 import { locationRows } from "./Inspector";
-import { t } from "../words";
+import { t, shown } from "../words";
 
 // Capture on demand. Never keep live engine references in a shared report.
 export function captureObservation(timeline, depot, build, followId) {
@@ -40,7 +40,7 @@ export function captureObservation(timeline, depot, build, followId) {
   lines.push("", t("obs.events"));
   const events = sim.bus.recentEvents(12);
   if (!events.length) lines.push(t("mv.none"));
-  for (const e of events) lines.push("+" + e.simTime + "s " + e.type + " " + (e.actorId ?? "") + " " + (e.detail ?? ""));
+  for (const e of events) lines.push("+" + e.simTime + "s " + e.type + " " + (e.actorId ?? "") + " " + shown(e.detail ?? ""));
   return lines.join("\n");
 }
 

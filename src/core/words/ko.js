@@ -1125,6 +1125,11 @@ module.exports = {
   "rp.watch.paused": "{reason} · {simTime}초에 자동 정지",
   "rp.watch.handoff": "{id} → 포장대 {bench} · {total}켤레",
   "rp.watch.rack": "{id} · {locId} 상단 인출",
+  "rp.cc08.enough": "CC-08 · 전면 재고로 수요를 충당할 수 있습니다 (지게차 불필요)",
+  "rp.param.range": "범위 {min}–{max} {unit} · {source}",
+  "rp.param.reference": "참고용",
+  "rp.param.referenceTip": "참고용: 모델에는 쓰이지 않습니다. 시뮬레이션 결과와 직접 비교해 보세요",
+  "rp.param.legend": "근거 등급: <i class=\"fw_grade a\">A</i> 논문 <i class=\"fw_grade b\">B</i> 업체·데이터셋 <i class=\"fw_grade bm\">B-</i> 소표본 <i class=\"fw_grade c\">C</i> 경험칙",
 
   // pb
   "pb.title": "피커 현황",
@@ -1181,6 +1186,7 @@ module.exports = {
   "pick.sim.picking": "{loc} 피킹 · 시뮬레이션",
   "pick.sim.return": "CC-08로 복귀 · 시뮬레이션",
   "pick.sim.count": { one: "CC-08 · 시뮬레이션 피킹 {count}회", other: "CC-08 · 시뮬레이션 피킹 {count}회" },
+  "pick.choose.box": "상자 보기에서 1단 또는 2단의 신발 상자를 선택하세요",
 
   // obs
   "obs.head": "WMS 현장 관찰 기록 v1 · 수동 조작 이력과 전체 상태는 포함되지 않습니다.",
@@ -1509,4 +1515,26 @@ module.exports = {
   "hud.follow.id": "추적 {id} V",
   "hud.follow.hint": "{label} · {statusText} 　V 다음 · C 시점 · Esc 종료",
   "hud.above": "위에서",
+
+  // tip
+  "tip.cell": "셀 {n}",
+  "tip.cellSize": "{ref} · 크기 {size}",
+  "tip.cellStock": "셀 재고",
+  "tip.box": "상자",
+  "tip.perBox": "신발 상자당 1켤레 (가정)",
+  "tip.perCase": "카톤 6켤레 중 {n}켤레",
+  "tip.synthetic": "가상 재고",
+  "tip.cartons": "카톤 {cartons} / {cases}",
+  "tip.skuStock": "SKU 피킹 / 보관",
+  "tip.skuStockValue": "{face} 및 {reserve}",
+  "tip.loc": "로케이션 ID:",
+  "tip.aisleBay": "통로 / 열:",
+  "tip.levelSlot": "단 / 슬롯:",
+  "tip.fullWidth": "전체 폭",
+  "tip.forReplenishment": "(보충)",
+  "tip.forPicking": "(피킹)",
+  "tip.inferred": "추정 단:",
+  "tip.inferredWhy": "원본 Z3가 K-23-30과 겹침",
+  "tip.class": "등급:",
+  "tip.history": "피킹 횟수 (이력):",
 };

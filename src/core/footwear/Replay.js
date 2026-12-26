@@ -245,10 +245,10 @@ export default class Replay {
     if (paramsEl) {
       const gradeClass = { A: "a", B: "b", "B-": "bm", C: "c" };
       paramsEl.innerHTML =
-        `<p class="fw_legend_note">Source grade: <i class="fw_grade a">A</i> paper <i class="fw_grade b">B</i> vendor/dataset <i class="fw_grade bm">B-</i> small sample <i class="fw_grade c">C</i> rule of thumb</p>` +
+        `<p class="fw_legend_note">${t("rp.param.legend")}</p>` +
         PARAMETER_SPECS.map((s) =>
-          `<p title="Range ${s.range[0]}–${s.range[1]} ${s.unit} · ${s.source}"><i class="fw_grade ${gradeClass[s.grade] || "c"}">${s.grade}</i>` +
-          `<span>${s.label}${s.role === "benchmark" ? ` <em title="Reference only: not used by the model; compare the simulated output with it by hand">reference only</em>` : ""}</span><b>${s.value} ${s.unit}</b></p>`
+          `<p title="${t("rp.param.range", { min: s.range[0], max: s.range[1], unit: s.unit, source: s.source })}"><i class="fw_grade ${gradeClass[s.grade] || "c"}">${s.grade}</i>` +
+          `<span>${s.label}${s.role === "benchmark" ? ` <em title="${t("rp.param.referenceTip")}">${t("rp.param.reference")}</em>` : ""}</span><b>${s.value} ${s.unit}</b></p>`
         ).join("");
     }
   }
@@ -749,7 +749,7 @@ export default class Replay {
         if (w.picking.job) {
           this.sim.enqueueReplenishment(w.picking.job);
         } else {
-          this.status.textContent = "CC-08 · Face still covers demand (no forklift needed)";
+          this.status.textContent = t("rp.cc08.enough");
         }
         this.display();
       }
