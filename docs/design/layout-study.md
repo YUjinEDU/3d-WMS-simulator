@@ -7,6 +7,125 @@ scripts are in the appendix so they can be repeated.
 **Measured** means a simulator run whose command is given. **Read** means read in the code at HEAD `a4d324e` with file
 and line. **Inferred** means a conclusion from reading that no run has checked.
 
+## 1. Every built-in assumption
+
+### First, the vocabulary: what the engine calls what
+
+The CAD plan is two rack blocks side by side. The picking aisles run **east–west (along x)**, and the three
+"corridors" LC, CC and RC run **north–south (along z)** at the west end, the middle and the east end of the aisles. In
+the words of the user form, **the corridors are cross aisles**. The west block has 17 aisle rows between LC and CC.
+The east block, between CC and RC, has only the 10 rows north of the I/O row (RC points exist for rows 08–17 only).
+I/O is the support point `CC-08`, in the middle of the centre cross aisle, and packing lies south-east of it, where the
+east block has no racks. Measured on the CAD layout: lcX −23.40, ccX 1.86, rcX 23.08, I/O (1.86, 2.97), benches at
+z = 5.97 and 8.97.
+
+"Aisle length" in the form is therefore the number of bays between two corridors: one bay is 147.6 in = 3.75 m. "Number
+of aisles" is the number of rows. The aisle width comes from the row pitch, 118 in = 3.0 m, minus a 60 in rack, which
+gives 1.47 m clear.
+
+### How routes and traffic are built (read)
+
+- **There is no route graph.** `footwear/routing.js:32` `corridorCoords` takes the x of the *first* LC, CC and RC point.
+  `planWaveRoute` (`routing.js:232`) splits the stops into two sides by `s.loc.sx < ccX` (`:241`, `:333`). For each side
+  `solveSide` (`:51`) runs a two-state dynamic programme: after each aisle the picker stands either on CC or on the
+  outer corridor, and each aisle is crossed or done as a U-turn. A change of corridor is costed and walked along the
+  I/O row (`routing.js:92`, "LC-08 or RC-08 always exists at ioZ"). The candidates are the 2 sides × 2 sweep
+  directions × 2 side orders.
+- **Place is decided by x.** `TrafficGrid.classify` (`TrafficGrid.js:232`) gives "corridor" for any |x − lcX|, |x −
+  ccX| or |x − rcX| ≤ 1.15 m, with no z limit. Otherwise `aisleCode` (`:254`) gives an aisle "L:i" or "R:i"
+  (`:287`). Here i is an index into the **west** row list `aisleZs`; the east block is cut off only by
+  `rightMaxZ` (`:112`).
+- **Corridors are not locked.** Pickers there keep right and overtake. An aisle has one direction lock (`mayJoin`,
+  `:475`), a FIFO entry queue, and 1.5 m cell reservations. `front()` (`:196`) is a special one-sided aisle in front of
+  the benches, the east row at I/O.
+- **Rack geometry for movement is not read from the locations.** `movement/rackClearance.js:63` `racksForGrid`
+  rebuilds it from the corridor x values and row gaps. It uses CAD offsets (`lcX + 0.888`, `ccX − 2.012`, `ccX +
+  1.712`, `rcX − 0.888`, `:83`). It only accepts row gaps of 2.5–3.35 m (`:96`), or 3.35–4.5 m for the I/O gap. If
+  either block is under 5 m wide, every rack vanishes (`:77`).
+
+### The inventory
+
+C = **constant**: pass it in. R = **rule**: the logic must be generalised. D = **design decision**: it must be
+replaced. All lines are at HEAD and were checked by grep. "Breaks if" was inferred by reading unless the text says
+measured.
+
+**A. Exactly three corridors, two blocks**
+
+| Where | Used for | Breaks if the layout differs | Class |
+|---|---|---|---|
+| `footwear/TrafficGrid.js:89-112` | lcX, ccX, rcX from the first LC-/CC-/RC- point; `aisleZs` from the LC points; `rightAisleZs` from RC, falling back to all rows | A 4th corridor is ignored. With no RC points the east block silently gets every west row | R |
+| `TrafficGrid.js:232-243`, `:254-262` | classify / aisleCode: corridor strips, two blocks, `rightMaxZ` | Anything placed near a corridor's x counts as corridor at every z; this was the cause of the known fault, see 2. A third block is "open" floor | R |
+| `TrafficGrid.js:287` | aisle id `L:i` / `R:i`, with i indexing the west rows | An east row not aligned with a west row cannot be addressed | R |
+| `footwear/routing.js:32, 51, 92, 184, 232, 241, 333` | route planner (above), `rerouteVisits` | No cross aisle other than the I/O row; no third block; I/O must lie on CC | R |
+| `footwear/CongestionMap.js:26`, `session/floorPlan.js:39` | zone names LC/CC/RC, "west/centre/east corridor" | Display only | R |
+| `movement/rackClearance.js:63-108` | solid racks rebuilt from corridor offsets and row gaps | Other rack depth, aisle pitch or corridor clearance. A 3 m aisle (pitch ≈ 4.5 m) is taken for the I/O gap or dropped. A block < 5 m drops *all* racks | R (must read the racks from the layout) |
+| `movement/routeStep.js:9` `nearestCorridorX`, `:159` `atFront`, `:1109` `narrow` | which corridor to turn into; the front row; when to follow single file | Three corridors, front row east of CC | R |
+| `movement/aside.js:102` | a truck counts as "in its aisle" if it is > 3.5 m from every corridor | A short aisle is never "its aisle" (inferred) | R |
+| `movement/forkliftTraffic.js:115, 177` | a truck in a corridor shuts both aisle mouths at ±1.8 m; corridor band 1.75 m | Aisles not aligned on both sides of a corridor | R |
+| `movement/space.js:28` | measuring aisles for `moveRule: autonomous`, sides L and R only | Other blocks | R |
+| `subsystems/dispatch.js:125`, `planning/workRules.js:28` | batching "near aisles" by side `sx < ccX` | More than two blocks | R |
+| `subsystems/picking.js:479` | unload leg via a corner on CC | Packing not reached from CC | D |
+| `subsystems/disruptions.js:213` | re-routing around a closed aisle returns to CC | — | R |
+| `subsystems/forklifts.js:56` | the truck's trunk is CC (`io.x + 8`, `+ 12`) or the east highway | Other places of I/O or docks | D |
+| `planning/propagate.js:9-10`, `predictors.js:45` | study 1: io z is the last east row; one-way aisle rule | Study code; it can stay as it is for the original layout | — |
+
+**B. I/O and packing on the centre corridor at row 8**
+
+| Where | Used for | Breaks if | Class |
+|---|---|---|---|
+| `sim/layoutData.js:90` | io = support point `CC-08`, falling back to (0, 0) | Any other plan: I/O silently goes to the origin | C |
+| `sim/layoutData.js:102-108` | packing zone at `io.x + 1.8 … + 10.5`, south of the east block (`rightSouth`) | Packing at the front edge, on the west side, or where racks stand | D |
+| `sim/WarehouseSim.js:181-192` (`computeAnchors`) | 8 benches at `zone.x0 + {2.4, 7.2, 12.6, 17.8}`, 2 rows | They do not follow the racks. **Measured:** with 3–4 east bays a bench falls in the RC strip (section 2) | R |
+| `TrafficGrid.js:196` `front()`, `:25` `PLACE_END 5.2` | the one-sided aisle in front of the benches, and the place queue there | Packing not south of the east block | D |
+| `movement/routeStep.js:780-912` | ways round the benches: east of CC, south of io.z | Same | D |
+| `sim/lineLayout.js:6, 12, 16`; `subsystems/dockWork.js:22, 186` | belt, build area, trunk and jack at **absolute** x (5.65–34.8); `w.z > 0` taken as "south of the doors" | Any other plan, or a hall of another size. These are fitted to this CAD | D |
+| `subsystems/packers.js:28, 264` | lanes from the east wall; `packTables[3].x + 4.5` | Fewer than 4 benches west of the bays | R |
+| `FootwearSimulator.js:87`, `footwear/building.js:130`, `Replay.js:78` | the browser computes io, zone, doors and bounds **itself** and passes them into the sim | A second copy of `layoutData.js`, kept in step by hand. Not checked whether they agree today | D |
+| `lab/lib/layout.js:17, 156-163` | `IO_ROW = 8`; checks for a west and an east row at I/O | — | C |
+
+**C. Aisle width 1.47 m, two trolleys cannot pass**
+
+| Where | Used for | Breaks if | Class |
+|---|---|---|---|
+| `sim/layoutData.js:6, 10` | bay pitch 147.6 in, level bases `[9, 54, 99, 174, 240]` in (4 levels) | Other rack sizes. The CAD file has its own values, which are not read | C |
+| `TrafficGrid.js:26-29` | `CELL_SIZE 1.5`, `CORRIDOR_HALF_W 1.15`, `AISLE_Z_TOL 0.78` | Wider aisles: their edges count as open floor. Other corridor widths | C |
+| `TrafficGrid.js:475`, `movement/following.js:41`, `routeStep.js:1109` | one direction per aisle, single-file convoy in every aisle | A 3 m aisle still runs single file. Needs a passing rule, see 4 | D |
+| `footwear/layout.js:18` `AISLE_CLEAR` | rendering only; the sim takes the width from the pitch | — | C |
+
+**D. Names and numbers of aisles, bays and levels**
+
+| Where | Used for | Breaks if | Class |
+|---|---|---|---|
+| support point labels `LC-nn`, `CC-nn`, `RC-nn`, location ids from the CAD | everything above | The user's own naming: the form must *generate* points and ids | C |
+| `subsystems/forklifts.js:851`, `InformationLayer.js`, `rackLift.js:26` | level ≤ 2 is pick face, ≥ 3 reserve; lift time scaled to 4.2 m | Other numbers of pick and reserve levels | R |
+
+**E. At most 8 pickers, 2 forklifts**
+
+| Where | Used for | Breaks if | Class |
+|---|---|---|---|
+| `sim/WarehouseSim.js:117, 277` `Math.min(8, …)`, `:344` 8 picker objects, `:345` trainees at i = 3 and 7, `:313` autonomy ids | the cap | More pickers are cut to 8 *silently* | C |
+| `session/scenario.js:80-82`, `lab/lib/spec.js:38`, `session/findings.js:196` | 1–8 pickers, 1–8 packers, 1–2 trucks | — | C |
+| `subsystems/dispatch.js:193`, `parameters.js:459-466` | trolley pool 8, range 4–12 | It caps concurrent pickers at 8 even if the cap is lifted | C |
+| `TrafficGrid.js:908-927` `stagingSpot` | 4 pickers per column, 5.2 m apart, running east without limit | Above 8, columns run into the packing area (inferred; see 3) | R |
+| `TrafficGrid.js:53` `LANE_BIASES` (8, cycled) | lane offsets in corridors | Pickers 9+ share offsets with 1+ | C |
+| `sim/WarehouseSim.js:120` `Math.min(2, …)`, `:195` 2 charger slots, `subsystems/forklifts.js:719` (`fl.index === 1` does the put-away), `scripts/lib/movementWatch.js:405` (checks only trucks 0 and 1 for overlap) | two trucks | With 1 truck, put-away waits under urgent replenishment. With 3 trucks, two share a charger and the watch misses overlaps | R |
+
+**F. Three dock doors, fixed coordinates of bays, staging and yard**
+
+| Where | Used for | Breaks if | Class |
+|---|---|---|---|
+| `sim/WarehouseSim.js:112` | fewer than 3 doors are *replaced* by 3 invented ones | 1 or 2 doors | D |
+| `sim/WarehouseSim.js:158, 198-200` | dock A/B/C at `B.east − 1.5`, at the door z values | Docks on another wall | D |
+| `subsystems/outbound.js:18`, `InformationLayer.js:146`, `subsystems/yardTrucks.js` | A = parcel/inbound, B = stores, C = overflow, with truck types per door | Another door model | D |
+| `subsystems/inbound.js:105` | inbound always at dock A | — | D |
+| `footwear/layout.js:168-176` | forklift highway at `B.east − 11.2`, 2 charger slots | — | R/C |
+| `sim/yard/site.js:27-28` | the yard always east of the hall, 36 m deep | — | R |
+| `footwear/building.js:130`, `FootwearSimulator.js:95, 184` | 3 doors in the scene and the camera presets | 1 door gives NaN cameras (inferred) | R |
+
+**What follows from the table.** Group A is the core of the work: one rule (three x values) is used in about 15 files.
+Groups B and F hang off it: packing, docks and yard sit where they are because the east block is short. Group C is a
+modelling decision. Group E is cheap to lift, but see section 3: lifting it is not enough.
+
 ## 2. The known fault: 2 to 4 east bays
 
 ### What was claimed
