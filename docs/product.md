@@ -71,14 +71,20 @@ that is the reason to use it. The 3D view is there to make an answer believable,
   golden runs.
 - Stock: the people answer assumes that every ordered product is on its shelf in the ordered quantity, and says so
   (`stockRule: enough`, no reach truck). Real stock figures cannot be given yet. More than 2 % empty shelves: no answer.
-- Real files, no options given: 5 of 6 are read, 2 of 6 give a crew size ([table](data/public-datasets.md)). The other
-  public days are 8 to 44 times a day of the original warehouse, more than 8 pickers can do; one file is refused with the
-  reason. A file of a whole month still has to be cut to a day by hand when it is above 50,000 units.
-- **The order reader knows the files it was built on, not yours.** An exam of 124 headers of real exports in 18 languages (2026-12-27, `lab/test/exam_headers.js`; half of it is
-  kept from the builder): of 51 open order files it read 9 right without help, refused 40 and read 2 wrong without a word; the kept half gave 9, 38 and 4 of 51.
-  Being fixed; wrong without a word comes first.
-- Pickers rest 15 min about every 2 hours; an overdue break used to start only with the next rush ([account](design/last-orders.md)). The rule that puts it in
-  the lull (`breakRule: due`) is built and goes into the answers next.
+- Real files, no options given ([table](data/public-datasets.md)): five were run to the end on 2026-12-27 and all five answer, a whole file
+  of 541,909 lines with a normal day and a busiest day in about 6.5 min; Zenodo, the whole Online Retail II and the Georgia Tech days were not
+  re-run. The public days are 8 to 44 times a day of the original warehouse, so for the busiest day the answer is often "even 8 pickers do not
+  pack every order": that is the model's answer, not a reading fault. The Georgia Tech one-day file is still refused when its dates cannot be told apart.
+  A file of a whole month or year is cut to a day by `lab/lib/orderDay.js` (both whole UCI workbooks: 305 and 604 days): `people` answers
+  for a normal day and for the busiest day the engine takes (a day is taken whole up to 50,000 rows), with fewer than five days for the busiest only.
+- **The order reader reads names by their parts, and says what it read.** It finds the columns of files it has never seen by the words in the
+  header (eleven languages and a few more), lets the cells break ties, joins a date and a clock column, refuses rounded order numbers, and
+  begins every answer with `Your file was read as: order number = "...", ...`. When it is not clear it refuses with the candidates and the exact
+  setting to type. What it still cannot read: date styles it does not know (two-digit years, `D.2026-11-06`), fractional quantities, headers of
+  hundreds of columns with colons. On 51 real order files kept
+  from its builder it reads 29 right at once (9 before), asks the right question for 12, refuses 8, and reads **2 wrong without a word** (4 before): that comes first
+  ([exam](data/public-datasets.md)).
+- Pickers rest 15 min about every 2 hours, in a lull when there is one (`breakRule: due`, [account](design/last-orders.md)); packers do not rest in the model, and the answer says so.
 - Nothing shows yet that people want a list of moves: of 48 posts by small owners none asks for one, 17 ask where a product is ([locations](data/locations.md); search excerpts, so weak).
   The Moves answer waits for the owner's decision and for the user's own layout.
 - **Meeting others costs too much** ([model check](data/model-check.md)). Against 2 million real picks of another
@@ -128,7 +134,7 @@ finer human animation.
 
 | Stream | Result | State |
 |---|---|---|
-| Orders | Shop exports are read unedited; problems are explained | csv, tsv, xlsx, returns, date styles and eight shop formats read; `lab/lib/orderDay.js` takes a day out of a file of months or years; the people command uses it next; a row is one visit |
+| Orders | Shop exports are read unedited; problems are explained | csv, tsv, xlsx, returns, date styles and eight shop formats read; headers read by their parts and said; `lab/lib/orderDay.js` takes a day out of a file of months or years, and `people` and `why` use it; a row is one visit |
 | Data | Public order data for the example, for checking the model and for stress | 265 datasets in [one table](data/public-datasets.md); example that may be shipped: UCI Online Retail II (CC BY 4.0); the open sources go on |
 | Layout | Any rectangular warehouse, more than 8 pickers | the critical path; steps 0 and 1 done (the floor is one object), next the single-block pilot with totes |
 | Model check | Public comparison with a real pick log | done once, published with its disagreements |

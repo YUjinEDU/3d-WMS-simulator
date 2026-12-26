@@ -33,7 +33,7 @@
   notCoveredHead: "What this answer does not cover",
   notCovered: [
     "Your own warehouse. The layout is the shoe warehouse of the example; your aisles, shelves and walking distances cannot be entered yet.",
-    "Breaks, shifts and people arriving late: everyone works from the first order to the last.",
+    "Shifts and people arriving late: everyone is there from the first order to the last. Pickers' breaks are in (see what was assumed); packers' breaks are not.",
     "Stock running out, refilling, and goods coming in.",
     "The size of your products. Each further piece of an order line adds a little time, measured for loose pieces that fit in a hand; whole cases or bulky goods take longer.",
     "Wide aisles. Here aisles are 1.47 m and nobody can pass, so the time lost waiting for each other is the worst case.",

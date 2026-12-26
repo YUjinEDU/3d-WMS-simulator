@@ -211,7 +211,7 @@ function convert(bytes, accept) {
   const first = sheets.find((s) => zip.names.includes(s.path)) ?? sheets[0], xml = part(zip, first.path);
   const all = xml ? [...sheetRows(xml, ctx)].map(line) : [];
   if (!all.length) throw Error(`the sheet "${first.name}" is empty`);
-  return { text: all.join("\n") + "\n", sheet: first.name, sheets: sheets.map((s) => s.name) };
+  return { text: all.join("\n") + "\n", sheet: first.name, read: [first.name], sheets: sheets.map((s) => s.name) };
 }
 
 module.exports = { toCsv, unzip, inflate, serialText, LIMITS };

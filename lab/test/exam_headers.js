@@ -142,7 +142,9 @@ function run(c) {
   if (names(c, "qty").length && !has(names(c, "qty"), got.qty)) bad(got.qty ? `qty=${got.qty}` : "qty dropped", names(c, "qty"));
   // date_optional: a due, delivery or pickup date is not required, and is not wrong to take when the file has no order date.
   const dateNames = [...names(c, "date"), ...names(c, "time")], optional = names(c, "date_optional");
-  if (dateNames.length && !has(dateNames, got.time)) bad(got.time ? `time=${got.time}` : "date dropped", dateNames);
+  // A date and a clock time in two columns, read together, are named "<date column> + <clock column>": right only when both halves are.
+  const halves = String(got.time ?? "").split(" + "), joined = halves.length === 2 && has(names(c, "date"), halves[0]) && has(names(c, "time"), halves[1]);
+  if (dateNames.length && !joined && !has(dateNames, got.time)) bad(got.time ? `time=${got.time}` : "date dropped", dateNames);
   if (!dateNames.length && got.time && !has(optional, got.time)) bad(`time=${got.time} (the file has none)`, []);
   if (got.size && !has(names(c, "variant"), got.size)) bad(`size=${got.size}`, names(c, "variant"));
 

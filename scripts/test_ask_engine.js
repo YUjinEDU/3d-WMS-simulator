@@ -9,7 +9,7 @@
 // file the lab refuses. Then a control: the CP949 file with one quantity changed must NOT agree, or the check proves nothing.
 //
 //   node scripts/test_ask_engine.js                    after npm run build; about 2 minutes, two processes (this one and the CLI)
-//   node scripts/test_ask_engine.js --only=cp949       one case
+//   node scripts/test_ask_engine.js --only=cp949       one case (example, cp949, xlsx, days, refused)
 //   node scripts/test_ask_engine.js --mutate=orders    the bundle gets the files with one number changed: every case must fail
 //   node scripts/test_ask_engine.js --mutate=data      the bundle is served waves.json with one number changed: it must refuse
 const fs = require("node:fs");
@@ -128,6 +128,16 @@ function smallRows(orders) {
   const rows = lines.filter((l) => { const o = l.split(",")[0]; if (keep.size < orders) keep.add(o); return keep.has(o); });
   return { head: head.split(","), rows: rows.map((l) => l.split(",")) };
 }
+// Six days of the example's own rows, each day a different number of orders (4, 5, 6, 7, 8, 9): a file of several days, so that the page and the
+// command line both answer a normal day and the busiest day. Order numbers get the day appended, so no order is on two days.
+function daysRows() {
+  const base = smallRows(9), ids = [...new Set(base.rows.map((r) => r[0]))], rows = [];
+  for (let d = 0; d < 6; d++) {
+    const take = new Set(ids.slice(0, 4 + d));
+    for (const r of base.rows) if (take.has(r[0])) rows.push([`${r[0]}-${d + 1}`, r[1], r[2], r[3], r[4].replace("2023-01-12", `2023-01-0${d + 1}`)]);
+  }
+  return { head: base.head, rows };
+}
 // A workbook in a few lines (as lab/test/test_lab.js builds one): a zip of the parts the reader needs, CRCs left 0.
 function zipOf(parts) {
   const zlib = require("node:zlib"), locals = [], central = [];
@@ -166,7 +176,9 @@ function oneNumberChanged(bytes) {
 }
 
 // ---------- the comparison ----------
-const KEEP = ["answer", "limit", "table", "problems", "assumptions", "decision", "orders", "trials", "text"]; // id, reused and ran name this run, not the answer
+const KEEP = ["answer", "limit", "table", "problems", "assumptions", "decision", "orders", "trials", "parts", "plan", "text"]; // id, reused and ran name this run, not the answer
+// A file of several days answers in parts (a normal day and the busiest day), each with its own trials; one day answers with trials of its own.
+const trialsOf = (a) => a.trials ?? (a.parts ?? []).flatMap((p) => p.trials ?? []);
 const pick = (o) => Object.fromEntries(KEEP.map((k) => [k, o[k]]));
 const recordOf = (text) => { const r = JSON.parse(text); delete r.cpuSec; delete r.wallSec; return JSON.stringify(r); };
 function differences(a, b, where = "", out = []) {
@@ -195,11 +207,12 @@ async function compare(name, file, bytes, { refused = false, expectDifferent = f
     if (answer.header && JSON.stringify([...answer.header]) !== JSON.stringify(header)) bad.push(`header ${JSON.stringify(answer.header)}, file ${JSON.stringify(header)}`);
   } else if (line.code !== 0) bad.push(`the command line failed (exit ${line.code}): ${line.stderr.trim()}`);
   else {
-    const want = JSON.parse(line.stdout), got = JSON.parse(JSON.stringify(answer));
+    const want = JSON.parse(line.stdout); const got = JSON.parse(JSON.stringify(answer));
     bad.push(...differences(pick(want), pick(got)));
     if (JSON.stringify(got.words.en) !== JSON.stringify({ answer: got.answer, limit: got.limit, table: got.table, assumptions: got.assumptions, problems: got.problems })) bad.push("words.en is not the answer's sentences");
     let records = 0;
-    for (const t of want.trials) {
+    const wantTrials = trialsOf(want), lastDay = want.trials ? want.trials.length : (want.parts.filter((p) => p.trials).at(-1)?.trials.length ?? 0); // progress counts the trials of the day being run
+    for (const t of wantTrials) {
       const mine = engine.record(t.id), theirs = path.join(out, "trials", t.id + ".json");
       if (!fs.existsSync(theirs)) continue;
       records++;
@@ -207,8 +220,8 @@ async function compare(name, file, bytes, { refused = false, expectDifferent = f
       if (mine === null) { bad.push(`trial ${t.id}: the page has no such trial`); break; }
       if (recordOf(mine) !== recordOf(fs.readFileSync(theirs, "utf8"))) { bad.push(`trial ${t.id} (${t.pickers} pickers, seed ${t.seed}): records differ: ${differences(JSON.parse(recordOf(fs.readFileSync(theirs, "utf8"))), JSON.parse(recordOf(mine))).join("; ")}`); break; }
     }
-    if (!bad.length && records !== want.trials.length) bad.push(`only ${records} of ${want.trials.length} trial records compared`);
-    if (progress !== want.trials.length) bad.push(`progress ended at ${progress}, trials ${want.trials.length}`);
+    if (!bad.length && records !== wantTrials.length) bad.push(`only ${records} of ${wantTrials.length} trial records compared`);
+    if (progress !== lastDay) bad.push(`progress ended at ${progress}, trials of the last day ${lastDay}`);
   }
   const head = answer && (answer.answer || answer.refused || "").split("\n")[0];
   if (expectDifferent) ok(bad.length > 0, `${name}: the page agrees with the command line on a file with one number changed, so this check proves nothing`);
@@ -237,6 +250,7 @@ async function main() {
     example: { file: EXAMPLE },
     cp949: { file: path.join(dir, "주문.csv"), bytes: encodeCp949(csvText(["주문번호", "상품코드", "size", "수량", "주문일시"])) },
     xlsx: { file: path.join(dir, "orders.xlsx"), bytes: workbook(small) },
+    days: { file: path.join(dir, "days.csv"), bytes: Buffer.from([daysRows().head.join(","), ...daysRows().rows.map((r) => r.join(","))].join("\r\n") + "\r\n") },
     refused: { file: REFUSED, refused: true },
   };
   for (const [name, f] of Object.entries(files)) {

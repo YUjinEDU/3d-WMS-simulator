@@ -2,6 +2,7 @@
 // Every sentence of the "why are we late" answer, in one place. English first; a Korean table can sit beside EN with the
 // same keys. decide() (why.js) gives codes and seconds; this file only turns them into words. Clock, duration, stock and
 // layout sentences are the people answer's own (crewWords.js), so the two answers say them the same way.
+const { BREAK_MIN, EVERY_H } = require("./breaks");
 const crew = require("./crewWords");
 
 const EN = {
@@ -84,7 +85,7 @@ const EN = {
   assumedHead: "Assumed:",
   rule: (w, helps) => `A change "puts orders on time" when, over the same tries, at least ${w.pct(helps)} of the late orders are packed in time, after subtracting orders that become late instead.`,
   trials: (n) => `Each setting is tried ${n} times with different luck (walking pace, interruptions); a change is run on the same tries.`,
-  crewGiven: (w, p, k) => `Crew as you gave it: ${crew.words().pickers(p)} and ${crew.words().packers(k)}, there from start to end without breaks.`,
+  crewGiven: (w, p, k) => `Crew as you gave it: ${crew.words().pickers(p)} and ${crew.words().packers(k)}, there from start to end. Pickers rest ${BREAK_MIN} min about every ${EVERY_H} hours, in a quiet moment when there is one; packers work without breaks.`,
 };
 // Whether every order of the file was packed (the engine's own count), and the held orders' sentence.
 function packedLines(w, d) {
@@ -166,7 +167,7 @@ function groupRows(table) {
 function text(r, lang = "en") {
   const w = words(lang), widths = r.table.columns.map((h, i) => Math.max(h.length, ...r.table.rows.map((x) => x[i].length)));
   const line = (cells) => cells.map((c, i) => c.padEnd(widths[i])).join("  ").trimEnd();
-  return [r.answer, ...(r.causes ? ["", r.causes] : []), ...(r.table.rows.length ? ["", line(r.table.columns), ...r.table.rows.map(line), r.table.note] : []),
+  return [...(r.reading ? [r.reading, ""] : []), r.answer, ...(r.causes ? ["", r.causes] : []), ...(r.table.rows.length ? ["", line(r.table.columns), ...r.table.rows.map(line), r.table.note] : []),
     ...(r.problems.length ? ["", w.problemsHead, ...r.problems.map((p) => "- " + p)] : []),
     "", w.assumedHead, ...r.assumptions.map((a) => "- " + a), ""].join("\n");
 }
