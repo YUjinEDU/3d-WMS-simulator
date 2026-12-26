@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 "use strict";
 // The words of the page (src/core/words): both languages have the same keys and the same {placeholders}; English has no Korean
-// letter; no Korean string literal is left in src/ outside ko.js (comments may stay) except in src/core/sim, the engine, whose own
-// error sentences are translated at the screen (src/core/words/stored.js); the static text of index.html says what en.js says;
+// letter; no Korean string literal is left in src/ outside ko.js (comments may stay) except in the files the model hash covers (src/core/sim,
+// recording.js, scenario.js: their text may not change with the language, or every saved run would stop opening), whose sentences are all
+// listed as "stored.*" keys and given in the language of the page at the screen (words.shown); the static text of index.html says what en.js says;
 // every t("key") in src/ names a key that exists; which language a visitor gets.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -37,12 +38,13 @@ const ok = (name) => { checks++; console.log("ok   " + name); };
 
 // 2. no Korean string literal outside ko.js; every t("key") has its key
 const sources = [];
+const model = new Set(require("./model_version").modelFiles().map((f) => path.relative(root, f).replace(/\\/g, "/")).filter((f) => f.startsWith("src/")));
 (function walk(dir) { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const p = path.join(dir, e.name); if (e.isDirectory()) walk(p); else if (p.endsWith(".js")) sources.push(p); } })(path.join(root, "src"));
 {
-  const found = [], unknown = [];
+  const found = [], unknown = [], pieces = [];
   const visit = (n, file) => {
-    if (n.type === "Literal" && typeof n.value === "string" && KOREAN.test(n.value)) found.push(`${file}:${n.loc.start.line}`);
-    if (n.type === "TemplateElement" && KOREAN.test(n.value.cooked)) found.push(`${file}:${n.loc.start.line}`);
+    if (n.type === "Literal" && typeof n.value === "string" && KOREAN.test(n.value)) { found.push(`${file}:${n.loc.start.line}`); pieces.push([file, n.loc.start.line, n.value]); }
+    if (n.type === "TemplateElement" && KOREAN.test(n.value.cooked)) { found.push(`${file}:${n.loc.start.line}`); pieces.push([file, n.loc.start.line, n.value.cooked]); }
     if (n.type === "CallExpression" && n.callee.type === "Identifier" && n.callee.name === "t" && n.arguments[0]?.type === "Literal" && !has(n.arguments[0].value, "en")) unknown.push(`${file}:${n.loc.start.line} ${n.arguments[0].value}`);
     for (const k in n) { const v = n[k]; if (v && typeof v === "object") { if (Array.isArray(v)) v.forEach((x) => x && typeof x.type === "string" && visit(x, file)); else if (typeof v.type === "string") visit(v, file); } }
   };
@@ -52,10 +54,14 @@ const sources = [];
     const src = fs.readFileSync(f, "utf8");
     let ast;
     try { ast = acorn.parse(src, { ecmaVersion: "latest", sourceType: "module", locations: true }); } catch { ast = acorn.parse(src, { ecmaVersion: "latest", sourceType: "script", locations: true }); }
-    if (rel.startsWith("src/core/sim/")) { const before = found.length; visit(ast, rel); found.length = before; continue; } // the engine keeps its sentences (see the header)
+    if (model.has(rel)) { const before = found.length; visit(ast, rel); found.length = before; continue; } // the model keeps its sentences (see the header)
     visit(ast, rel);
   }
   assert.deepEqual(found, [], "Korean string literals outside ko.js:\n  " + found.join("\n  "));
+  // every Korean piece of text in a model file is part of a "stored.*" sentence, so words.shown() can give it in the other language
+  const storedKo = Object.keys(tables.ko).filter((k) => k.startsWith("stored.")).map((k) => tables.ko[k]).filter((x) => typeof x === "string");
+  const unlisted = pieces.filter(([file, , text]) => model.has(file) && !storedKo.some((x) => x.includes(text.trim()))).map(([file, line, text]) => `${file}:${line} ${text}`);
+  assert.deepEqual(unlisted, [], "Korean text in a model file that no stored.* key holds (add it, docs/glossary.md):\n  " + unlisted.join("\n  "));
   assert.deepEqual(unknown, [], "t() with a key that is not in en.js:\n  " + unknown.join("\n  "));
   ok(`${sources.length} source files: no Korean string literal outside ko.js (the engine excepted), every t("key") exists`);
 }

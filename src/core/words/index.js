@@ -47,10 +47,35 @@ function t(key, values) {
   const message = tables[lang][key] ?? tables[lang === "en" ? "ko" : "en"][key];
   return message === undefined ? key : fill(pick(message, values), values);
 }
+// Sentences the engine and the run log store in Korean (keys "stored.*", the Korean text exactly as stored): src/core/sim, recording.js and scenario.js are
+// what the model hash covers, so their text may not change with the language. shown() gives such a sentence in the language of the page at the
+// screen; anything else comes back unchanged. The list is in docs/glossary.md.
+let reverse = null;
+function buildReverse() {
+  reverse = { exact: new Map(), patterns: [] };
+  for (const [key, text] of Object.entries(tables.ko)) {
+    if (!key.startsWith("stored.") || typeof text !== "string") continue;
+    if (!/\{\w+\}/.test(text)) { reverse.exact.set(text, key); continue; }
+    const names = [];
+    const source = text.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{(\w+)\}/g, (_, n) => { names.push(n); return /^(min|max|count|n)$/.test(n) ? "(-?[\\d.,]+)" : "(.*?)"; }); // a number is a number: two placeholders side by side stay apart
+    reverse.patterns.push({ key, names, re: new RegExp("^" + source + "$") });
+  }
+}
+function shown(text) {
+  if (lang === "ko" || typeof text !== "string") return text;
+  if (!reverse) buildReverse();
+  const key = reverse.exact.get(text);
+  if (key) return t(key);
+  for (const { key: k, names, re } of reverse.patterns) {
+    const m = re.exec(text);
+    if (m) return t(k, Object.fromEntries(names.map((n, i) => [n, shown(m[i + 1])])));
+  }
+  return text;
+}
 /** The text of `key` in Korean, whatever the language of the page is: for what the engine and the run log store (see docs/glossary.md, "Stored sentences"). */
 const stored = (key) => { const m = tables.ko[key]; if (typeof m !== "string") throw Error(`stored text ${key}`); return m; };
 const has = (key, l = lang) => tables[l][key] !== undefined;
 /** A number as the language writes it (1,574 / 1.574 is not used: both write 1,574). */
 const num = (n, options) => new Intl.NumberFormat(lang, options).format(n);
 
-module.exports = { t, stored, has, num, getLang, setLang, resolveLang, LANGS, tables };
+module.exports = { t, stored, shown, has, num, getLang, setLang, resolveLang, LANGS, tables };

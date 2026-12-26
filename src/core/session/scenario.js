@@ -1,6 +1,5 @@
 // @ts-check
 "use strict";
-const {t} = require("../words");
 
 const {names} = require("../sim/planning/workRules");
 // This boundary contains only serializable settings. Study arms/tapes stay in their runner.
@@ -12,17 +11,17 @@ const profiles = Object.freeze({
 /** @param {string} key @param {unknown} x @param {number} min @param {number} max @param {boolean} [integer] */
 function range(key, x, min, max, integer = true) {
   if (typeof x !== "number" || !Number.isFinite(x) || (integer && !Number.isInteger(x)) || x < min || x > max)
-    throw Error(t("scn.err.range", { key, min, max, int: integer ? t("scn.err.integer") : "" }));
+    throw Error(key + " 허용 범위 " + min + " ~ " + max + (integer ? " (정수)" : ""));
   return x;
 }
 /** @param {string} key @param {unknown} value @param {string[]} options */
 function one(key, value, options) {
-  if (typeof value !== "string" || !options.includes(value)) throw Error(t("scn.err.choice", { key }));
+  if (typeof value !== "string" || !options.includes(value)) throw Error(key + " 선택 오류");
   return value;
 }
 /** @param {unknown} value */
 function flag(value) {
-  if (typeof value !== "boolean") throw Error(t("scn.err.bool"));
+  if (typeof value !== "boolean") throw Error("true 또는 false를 입력하세요.");
   return value;
 }
 /** @param {unknown} value */
@@ -65,11 +64,11 @@ const live = {
 };
 /** @param {unknown} input */
 function settings(input) {
-  if (!input || typeof input !== "object" || Array.isArray(input)) throw Error(t("scn.err.format"));
+  if (!input || typeof input !== "object" || Array.isArray(input)) throw Error("설정 형식 오류");
   /** @type {Record<string, boolean|string|number>} */
   const result = {};
   for (const [k,v] of Object.entries(input)) {
-    if (!Object.hasOwn(live,k)) throw Error(t("scn.err.setting", { k }));
+    if (!Object.hasOwn(live,k)) throw Error("지원하지 않는 설정 " + k);
     result[k] = live[/** @type {keyof typeof live} */ (k)](v);
     if (k === "locationAccuracyTarget") result.phantomInitialRate = +(1 - Number(v)).toFixed(4);
   }
@@ -78,7 +77,7 @@ function settings(input) {
 /** @typedef {{strategy:string, pickers:number, packers:number, forklifts:number, seed:number, stockSeed:number, rngMode:string, dispatchPolicy:string, freezePlan:boolean, fifoBatch:boolean, settings:Record<string,unknown>}} Scenario */
 /** @param {Scenario} s */
 function normalize(s) {
-  if (!s || typeof s !== "object") throw Error(t("scn.err.initial"));
+  if (!s || typeof s !== "object") throw Error("초기 설정이 없습니다.");
   const options = {
     strategy: one("strategy", s.strategy, ["RANDOM","CLASS-BASED","DEDICATED","HYBRID"]),
     pickers: range("pickers", s.pickers, 1, 8),
@@ -90,7 +89,7 @@ function normalize(s) {
     freezePlan: flag(s.freezePlan), fifoBatch: flag(s.fifoBatch),
     settings: settings(s.settings)
   };
-  for (const key of Object.keys(s)) if (!Object.hasOwn(options,key)) throw Error(t("scn.err.item", { key }));
+  for (const key of Object.keys(s)) if (!Object.hasOwn(options,key)) throw Error("알 수 없는 항목 " + key);
   delete options.settings.phantomInitialRate;
   return options;
 }
