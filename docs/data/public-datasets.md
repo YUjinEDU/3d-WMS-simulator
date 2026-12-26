@@ -10,8 +10,8 @@ datasets, not their content). No third-party data is committed; downloads live i
 1. **Page example: UCI Online Retail II** (archive.ics.uci.edu/dataset/502, CC BY 4.0 per its page, real UK online retailer,
    2009-12-01 to 2011-12-09, 1,067,371 lines with order number, product code, quantity and a clock time to the minute).
    The UCI page says "licensed under a Creative Commons Attribution 4.0 International (CC BY 4.0) license", which allows a
-   small extract with credit and a note that it was changed. Limits, all tested here: it is **XLSX only**; it contains returns
-   (negative quantities) that the reader refuses; and the engine counts one unit as one pick, so a typical day is far too
+   small extract with credit and a note that it was changed. Limits, all tested here: it is **XLSX only** (the reader opens it since 2026-12-27) and holds returns (negative quantities,
+   left out and counted by the reader); and the engine counts one unit as one pick, so a typical day is far too
    big: the median day is 16,451 units (the smallest 3,783) against 1,005 pick lines for the median footwear day (the largest
    footwear day has 5,854). One run of the smallest day (2010-02-10, 860 lines, 31 invoices; 8 pickers, one seed, one job)
    finished in 24 s: 3,088 lines picked, **695 short (18%)** because wholesale quantities of one product land on a footwear
@@ -53,35 +53,65 @@ all of these: Bartholdi, CorVS, Zenodo 14211836, the UCI sets, Pet Company X.
 
 ## The order reader on real files
 
-`node lab/cli.js check_orders` was run on five files from four data sets (Online Retail and Online Retail II come from one company), each cut to one day (the Shopify file also whole), in three stages:
-as it comes, with `orders.columns`, then with `skuMapping: by-demand`. XLSX files were converted to CSV by a script kept
-outside the repository (the reader does not read XLSX). Header rows and error lines are quoted; data rows are not. Online Retail II was not rerun after removing the returns.
+**The acceptance set** is six real files, kept outside the repository (`external-data/acceptance/`, gitignored): the five day-cuts
+UCI Online Retail (2011-12-05), UCI Online Retail II (2010-12-06), Zenodo 14211836 (2023-11-29), Pet Company X Shopify (2026-02-21)
+and Georgia Tech / Bartholdi dataset 3 (2017-01-10), and the Pet Company X file whole. A cut keeps the header and the rows of that day;
+for the three XLSX files only rows of the sheet were dropped (the shared strings, styles and, for Online Retail II, the second
+sheet stay as they were). `node lab/test/acceptance_orders.js <folder>` reads each file the way `people` does and prints the table;
+with `--people` it runs `node lab/cli.js people <file> --jobs 2` itself and counts a real answer only.
 
-| File (day) | As it comes | With column names | With by-demand | Misread or refused |
-|---|---|---|---|---|
-| Zenodo 14211836 (2023-11-29, 8,106 lines) | refused: `no order column in: Date, Order_Num, Product_ID, Address` and `no sku column` | refused: `1385 of 1385 SKUs are not in this warehouse` | read: 1,471 orders | Every order has the same time (a date, no clock time); the reader said nothing. **Fixed: it now warns.** |
-| UCI Online Retail (2011-12-05, 5,331 lines) | refused: no order, no sku column in `InvoiceNo, StockCode, Description, Quantity, InvoiceDate, UnitPrice, CustomerID, Country` | refused: 30 errors like `quantity "-21" must be a whole number from 1 to 1000` (29 negative rows, 26 of them in `C...` invoices) | read after the returns were removed: 132 orders, 44,664 units from 5,302 lines, 1,769 SKUs | Returns refused (right). **The error now says a negative quantity is usually a return.** Codes like POST, DOT, M and AMAZONFEE are fees, not products; the reader cannot tell. |
-| UCI Online Retail II (2010-12-06, 3,878 lines) | refused (`Invoice, StockCode, ..., Price, Customer ID`) | refused: returns | as above | Same as above. |
-| Pet Company X Shopify (whole file, 1,560 lines; edited by its authors: `Name` renamed `Order ID`, `Email` removed) | read: order `Order ID`, sku `Lineitem sku`, qty `Lineitem quantity`, time `Created at`; 1,265 orders; warns the file spans 180 days | n/a | needed (14 SKUs, none in this warehouse) | Nothing misread. |
-| Bartholdi dataset 3 (2017-01-10, 18,180 lines) | order and sku found; **quantity and time not found**: warnings `No quantity column: every row counts as 1` and `No time column`; header `PICKER,DT_START,SKU,FROM_LOC,TO_LOC,ORDER_ID,ORDER_TYPE,ACT_QTY,REQ_QTY` | refused: `time "01/10/2017 06:01:35 AM" is not YYYY-MM-DD HH:MM, HH:MM or minutes` (30 lines) | not reached | US date with AM/PM refused. Correct under "refuse rather than guess": 01/10 is 10 January or 1 October. A second line right under the header repeats header-like words and is read as data (`quantity "ACT_QTY"`). |
+| File | Before (first reader; `people <file>`, no option) | Now (same command) |
+|---|---|---|
+| UCI Online Retail, 5,331 rows (xlsx) | refused: "this is an Excel workbook (.xlsx) ... save it as CSV UTF-8" | read as `InvoiceNo`, `StockCode`, `Quantity`, `InvoiceDate`; 132 orders, 44,664 pairs; 29 return rows (545 units) left out and said; SKUs mapped by demand and said. Answer after 135 s: "Even 8 pickers do not pack every order within 24 h" (the day is about 44 times the median footwear day) |
+| UCI Online Retail II, 3,878 rows (xlsx, two sheets) | same refusal | first sheet read, the second never unpacked; 108 orders, 21,951 pairs; 56 return rows (532 units) left out. Same kind of answer after 139 s |
+| Zenodo 14211836, 8,106 rows (csv, no quantity, date only) | refused: `no order column in: Date, Order_Num, Product_ID, Address` | read as `Order_Num`, `Product_ID`, `Date`; 1,471 orders, 8,106 pairs; warns that every order has the same time. Answer after 98 s: "8 pickers is the most this model can simulate, and more people would still help: ... 18 h 51 min" |
+| Pet Company X, day, 26 rows (xlsx) | refused (xlsx) | read as `Order ID`, `Lineitem sku`, `Lineitem quantity`, `Created at`; 20 orders, 30 pairs. "1 picker is enough: the last order is packed at 20:10" (14 s) |
+| Pet Company X, whole, 1,560 rows (xlsx) | refused (xlsx) | 1,265 orders, 2,018 pairs; answer in 12 s |
+| Bartholdi dataset 3, 18,180 rows (csv, 12-hour clock, month first, a second header-like row) | **misread without a word**: order and SKU found, quantity (`ACT_QTY`) and time (`DT_START`) not; the second header row counted as a pick; 18,181 pairs; `people` went on to simulate the wrong file | refused with one sentence: the dates (like `01/10/2017` with a 12-hour clock) "can be day first or month first, and nothing in the column decides it", with the two ways out (year first, or `dateOrder`) |
+| (extra) Bartholdi, 2017-01-17, 17,709 rows | as above | refused: the date is settled (17 is a day, so month first), the second header row is skipped and said, but the quantities are units per pick: **635,948 pairs** against the limit of 50,000 |
 
-What this says for version 1, item 2 ("an unedited shop or WMS order export gives the answers in about a minute"): none of
-the files was read without help. The Shopify file came closest: it was read with no column names, but it was an XLSX whose
-header the authors had edited, converted by my script. Every other file needs `columns`, and every file needs `by-demand`
-unless its SKUs are this warehouse's. Two of the four formats are **XLSX only**, which the reader cannot open (decision below).
+**Count, no option:** before, **0 of 6** were read correctly (five refused, one run on a misreading). Now **5 of 6** are read correctly
+and give an answer, but only **2 of 6 give a crew size**, and both are the Pet Company X files, one tiny data set (about 7 orders
+a day). Both UCI days answer "not packed within 24 h even with 8 pickers", Zenodo answers "8 is the most the model can simulate
+and more would still help"; these public order days are 8 to 44 times the median footwear day (1,005 lines), so that is the model's
+answer, not a reading fault. The big ones took 98 to 139 s (first run, 2 simulator processes), not about a minute. The sixth file,
+Bartholdi's one-day cut, is refused because its dates cannot be told apart; settled, it is still above the size limit (decision 4).
 
-Changes made in `lab/lib/orders.js` (one alias list, no per-shop code paths):
+**Not covered by this set:** an unedited export of a shop never seen as a real file (the eBay, Coupang, Cafe24, Smart Store and
+WooCommerce headers are still rebuilt from documentation); whole multi-month files (over 50,000 pairs, or a sheet over 100 MB, they
+are refused with what to do before `people` can pick the busiest day); and **multi-day files whose dates are not year first**: a
+hand-made two-day file with `12/22/2026 08:00:00 AM` dates, which the reader reads correctly, goes through `people` as one stretched
+run ("Even 2 pickers do not pack every order within 24 h"), while the same rows with ISO dates give "1 picker is enough, packed at
+11:51", because `people.js` splits days with its own year-first date test. It needs `oneDay` to take the dates from the reader
+(`readOrders(...).dateOrder`, and `minutes(cell, order)` and `dayOf(cell, order)` from `csv.js`).
 
-- A header is looked for in the first five lines: Smart Store puts a notice above it (and eBay may put a summary), and the
-  reader says which line it used. It must name both an order and a SKU column.
-- **Behaviour change:** an empty order number on a later line is read as the order above when the line carries no time of its
-  own (Odoo leaves order reference and date blank on the second and later lines of an order), also in a file with no time
-  column; the reader counts these rows and says so in a warning, and a test pins it. A row with its own time and no order is
-  still an error. This is the one place where the reader fills a gap instead of refusing.
-- `[CODE] Name` (Odoo's product label) is read as `CODE`.
-- New labels: `amazon-order-id`, `Sale Date`, `Order Lines/Product`, `Order Lines/Product Template`,
-  `Order Lines/Quantity`, `Order Lines/Product/Internal Reference` (unconfirmed), `상품자체코드`, `자체상품코드`, `옵션 ID`.
-- Two messages: a negative quantity is "usually a return", and "every order has the same time" for a file with a date only.
+What the reader does now (`lab/lib/orders.js`, `csv.js`, new `xlsx.js`; one alias list, no per-shop code paths):
+
+- **Headers:** `InvoiceNo`, `Invoice`, `StockCode`, `Order_Num`, `Product_ID`, `ACT_QTY` (the quantity picked; `REQ_QTY` is not an alias),
+  `InvoiceDate`, `DT_START` and the earlier shop labels are in the one alias list. A header is looked for in the first five lines
+  (Smart Store's notice line); a header repeated directly below it is skipped and said (the Bartholdi file has a second row of header-like words under the real header).
+- **Returns:** a negative or zero quantity is left out, not refused, and the answer says how many rows and units (a cancellation
+  invoice `C...` always had negative quantities in both UCI cuts: 26 and 49 rows, none positive, so no prefix rule is needed). A quantity that is not a number
+  stays an error with its line; `1,0` and `1.000,0` count as whole numbers only in a file whose separator is not the comma.
+- **Dates:** `22/12/2026 09:10`, `22.12.2026`, `12/22/2026 09:10 AM`. The order of day and month is decided from the whole column (a first or
+  second number above 12; dots mean day first; else the reading that keeps the file in fewer days), the warning says which reading
+  was used, and a column that cannot be decided is refused with one sentence. A mixed column is refused.
+- **Empty order or SKU:** that row's error only; it no longer also shows as `"" is not in this warehouse`.
+- **SKUs:** when none of the file's SKUs is the warehouse's, all are mapped by demand rank and the answer says so (in `readOrders`, so
+  `check_orders`, `run` and `people` agree). One unknown SKU among known ones is still an error: that is a typo.
+- **XLSX:** the first sheet with an order and a SKU column, shared and inline strings, numbers, dates of the 1900 and the 1904 system
+  to the second in UTC, only the parts needed are unpacked, a sheet over 100 MB (about 300,000 rows) is refused with what to do, a
+  declared size is not believed (the inflate step stops at the bound), a DOCTYPE is refused, and a password-protected workbook (Smart Store)
+  or an old `.xls` gets one sentence. A day of 5,300 rows takes 80 ms; the whole 176 MB Online Retail sheet is refused in under a second
+  without unpacking it. Only `inflate()` uses `node:zlib`, for the browser later. A fuzz of 600 damaged copies gave only readable errors.
+- **Size:** 50,000 rows parse in about 0.04 s and `readOrders` takes about 0.15 s (Node 26 on this PC); above 50,000 pairs the file is
+  refused with the sentence "Keep the rows of one day".
+- **Own additions to what was asked:** dots between the numbers (`22.12.2026`) are read day first without needing a number above 12 (a
+  convention, not a proof); there is no `C...` prefix rule (a negative quantity covers every cancellation row in the two UCI cuts, 26 and 49
+  rows, none positive); `readOrders` now maps an all-foreign SKU list by demand by itself, so `run` does too, not only `check_orders`.
+- Earlier: Odoo's carried-down order number (counted and said), `[CODE] Name` read as `CODE`, and the labels of Shopify, Amazon, eBay, Odoo,
+  Cafe24, Coupang and Smart Store.
+
 
 ## Shop export formats, checked against official documentation and sample files
 
@@ -397,11 +427,14 @@ sample exports from eBay, Odoo, WooCommerce, Magento or BigCommerce on GitHub: d
    (e-mail for an access pass); the industrial data portal idx.or.kr (paid or by inquiry, `info-idx@koiia.or.kr` per the page).
 2. **Terms to ask for:** warehouse-science.com (may an extract of dataset 3 be published, and may its pick statistics be
    compared with ours in public); Zenodo 14211836's author (a licence); Samir Saci (where the 5,000 lines come from).
-3. **XLSX input.** UCI, Roy and Bansal, Naver and Pet Company X are XLSX. The reader reads CSV only. Reading XLSX in the
-   browser needs a small unzip and XML reader (no new dependency is needed for the first sheet, as the converter used here shows).
-4. **File encoding.** `lab/lib/spec.js` reads UTF-8 only. A CSV saved by Excel on Korean Windows is CP949. Either say "CSV UTF-8"
-   in the instructions or detect it there.
-5. **Dates written `MM/DD/YYYY hh:mm AM`** are refused because day-first and month-first cannot be told apart. An explicit
-   `orders.dateFormat` would let the user say which.
+3. **XLSX and the size limit.** The reader opens XLSX now. `people` still reads the whole file before it picks a day, so a whole
+   multi-month file (Online Retail is 541,909 rows, 5.2 million units) is refused with "keep the rows of one day" instead of being
+   cut for the user. Cutting a day inside `people` before the size check needs a change in `lab/tools/people.js`.
+4. **Quantity as units.** The engine counts one unit as one pick, so the Georgia Tech log (units per pick, 17,709 rows a day, 635,948
+   units) cannot be read as picks. Options: refuse (now), count a row as one pick, or cap. Which one is a product decision.
+5. **A one-day file with dates up to 12** (`01/10/2017`) is refused: day first and month first cannot be told apart. The option
+   `dateOrder` (`"dmy"` or `"mdy"`) exists in the reader but not in the tools' input schemas (`lab/lib/spec.js`, `people.js`). A 12-hour
+   clock (AM/PM) is common in US files, but also in Australia and India; reading AM/PM with slashes as month first would be a guess
+   and was not made.
 6. **The test partition and simulators.** `node lab/test/test_lab.js orders` ran four tests, one of them a `run` with `jobs: 4`
    (up to four simulator processes); it was run sequentially, never alongside another.
