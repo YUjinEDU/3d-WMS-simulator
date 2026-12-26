@@ -48,6 +48,7 @@ Every document in `docs/` is indexed below by role and topic. Paths are relative
 | [`sim/calibration.md`](sim/calibration.md) | 보행 속도·피킹·포장·승강 시간 파라미터 및 문헌 근거 |
 | [`data/model-check.md`](data/model-check.md) | The model against a real pick log (warehouse-science.com Data set 3): one person's pace agrees with 8 pickers; in that warehouse crowding cost two to three times less than in the model and entering an occupied aisle cost nothing (aisle width unknown) · 실제 피킹 로그와의 대조 결과 |
 | [`data/unit-time.md`](data/unit-time.md) | Time per further unit in two real pick logs: a visit 25–30 s, a further loose piece under 1 s, a further case about 4 s · 수량 1개 추가당 피킹 시간 |
+| [`design/aisle-width.md`](design/aisle-width.md) | Design note for review: what makes a picker wait at an occupied aisle, what sources say about passing at 0.9 to 3 m, proposed thresholds and steps · 통로 폭과 교행 설계 메모 |
 | [`sim/congestion-baseline.md`](sim/congestion-baseline.md) | 피커 수·배치 전략별 혼잡 손실 기준 측정치 (Step 2.5 이전 기준선) |
 | [`sim/wms-process-reference.md`](sim/wms-process-reference.md), [`sim/dc-process-research.md`](sim/dc-process-research.md) | 물류센터 표준 업무 참조 및 Sentry WMS와의 차이 |
 | [`sim/dataset-findings.md`](sim/dataset-findings.md) | 공개 신발 물류 데이터셋 분석 및 데이터 내 불일치 사항 |
