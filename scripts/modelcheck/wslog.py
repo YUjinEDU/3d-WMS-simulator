@@ -87,10 +87,22 @@ def load(arg, part='explore'):
             d[k] = d[k][keep]
     d['part'] = part
     loc = d['loc']
-    d['aisle'] = np.array([s[:2] for s in loc.tolist()])
-    d['bay'] = np.array([int(s[2:4]) if s[2:4].isdigit() else -1 for s in loc.tolist()])
+    # Location code (step 1 of docs/data/model-check.md): two digits aisle, two digits bay, level, place. In aisle and
+    # bay a 0 as second digit means 10 (bays go ..38, 39, 30, 41..; aisles ..38, 39, 30, 41..). Codes that do not read
+    # this way (the N area, letters, other lengths) get aisle -1 and are left out of distance and crowding measures.
+    def ten(two):
+        return int(two[0]) * 10 + (10 if two[1] == '0' else int(two[1]))
+    ai, ba = [], []
+    for s in loc.tolist():
+        ok = len(s) == 6 and s[:4].isdigit()
+        ai.append(ten(s[:2]) if ok else -1)
+        ba.append(ten(s[2:4]) if ok else -1)
+    d['aisle'] = np.array(ai)
+    d['bay'] = np.array(ba)
     d['level'] = np.array([s[4:5] for s in loc.tolist()])
     d['place'] = np.array([s[5:6] for s in loc.tolist()])
+    d['raw_aisle'] = np.array([int(s[:2]) if s[:2].isdigit() else -1 for s in loc.tolist()])
+    d['raw_bay'] = np.array([int(s[2:4]) if s[2:4].isdigit() else -1 for s in loc.tolist()])
     return d
 
 
