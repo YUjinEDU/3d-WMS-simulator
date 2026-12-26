@@ -353,11 +353,13 @@ Full module map: [`docs/architecture.md`](docs/architecture.md).
 
 ## Research: Study 1
 
-Congestion-aware routing decided once at dispatch: when a picker is sent out, choose the pick route using what the WMS knows about routes already issued, without mid-trip changes. Arms: `F0` (shortest route), `M1` (rule predictor), `M2` (projection predictor); learned arm `M3` is planned.
+Congestion-aware routing decided once at dispatch: when a picker is sent out, choose the pick route using what the WMS knows about routes already issued, without mid-trip changes. Arms: `F0` (shortest route), `M1` (rule predictor), `M2` (projection predictor), `M3` (learned predictor, [`docs/study1/m3.md`](docs/study1/m3.md)).
+
+The confirmatory run was done on 2026-12-19 on the engine of that date and has not been independently reviewed: [`docs/study1/results-2026-12-19.md`](docs/study1/results-2026-12-19.md). The movement model changed on 2026-12-26, so its numbers do not describe the current engine.
 
 - Design &amp; frozen analysis plan: [`docs/study1/experiment-design.md`](docs/study1/experiment-design.md)
 - Roadmap &amp; open steps: [`docs/roadmap.md`](docs/roadmap.md)
-- Seed partitions: development `11001–11039`, fit `13001–13024`, tune `14001–14010`. **Seeds `15001+` are the reserved test partition: do not run or read them before the confirmatory run.**
+- Seed partitions: development `11001–11039`, fit `13001–13024`, tune `14001–14010`. **Seeds `15001+` are the test partition. It was used once, on 2026-12-19; a rerun on it is not a new confirmatory test.**
 
 ## New Here? Start Here
 

@@ -21,29 +21,44 @@
 //
 //   node scripts/research/pilot.js [--jobs 12] [--arms F0,M1-L1,...] [--skip-runs] [--skip-fork] [--summary <file>]
 //   node scripts/research/pilot.js --analyse-only [--summary <file>]
+//
+// scripts/research/confirm.js runs the same analysis on the test role (configure() below: role, arms, modes, run
+// directory, summary file); docs/study1/decisions-2026-12-19.md item 5.
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { runMatrix, codeHash, runFailure } = require("./run_arm");
+const { runMatrix, codeHash, runFailure, cohortDiff, runSummary } = require("./run_arm");
 const { ROLES, TAPE_DAYS, assertRole } = require("./study1_registry");
 const prov = require("./provenance");
 const A = require("./analysis");
 const { mean, sd, quant: q } = A;
-const ROLE = "dev";
+let ROLE = "dev";
 
 const REPO = path.resolve(__dirname, "..", "..");
 const STUDY = path.join(REPO, "research", "study1");
-const RUNS = path.join(STUDY, "out", "pilot");
+let RUNS = path.join(STUDY, "out", "pilot");
 const FORK = path.join(STUDY, "out", "fork");
-const ALL_ARMS = ["F0", "random-tie", "M1-L1", "M1-L2", "M2-L1", "M2-L2", "static", "shuffled"];
+const ALL_ARMS = ["F0", "random-tie", "M1-L1", "M1-L2", "M2-L1", "M2-L2", "static", "shuffled", "M3-L1"];
 const argv = process.argv;
 const arg = (n, d) => { const i = argv.indexOf("--" + n); return i >= 0 ? argv[i + 1] : d; };
 // --arms restricts the arm set (shuffled needs the donor bank of fit_controls.js, which may be absent).
-const ARMS = arg("arms") ? arg("arms").split(",").filter((a) => ALL_ARMS.includes(a)) : ALL_ARMS;
-const REF = arg("arms") ? arg("arms").split(",").filter((a) => ["shipped", "frozen-shipped"].includes(a)) : ["shipped", "frozen-shipped"];
-const SUMMARY = path.resolve(arg("summary", path.join(STUDY, "pilot_summary.json")));
-const BASE = { tape: ROLES[ROLE].tape, tapeDays: TAPE_DAYS, hours: 4, warmupMin: 20, pickers: 6, strategy: "RANDOM", role: ROLE };
-const jobOf = (arm, mode, seed) => ({ ...BASE, arm, mode, seed, entries: mode === "normal" });
+let ARMS = arg("arms") ? arg("arms").split(",").filter((a) => ALL_ARMS.includes(a)) : ALL_ARMS;
+let REF = arg("arms") ? arg("arms").split(",").filter((a) => ["shipped", "frozen-shipped"].includes(a)) : ["shipped", "frozen-shipped"];
+let SUMMARY = path.resolve(arg("summary", path.join(STUDY, "pilot_summary.json")));
+let MODES = ["normal", "no-conflict"];
+let KIND = "study1.pilot", DEVELOPMENT = true;
+const jobOf = (arm, mode, seed) => ({ tape: ROLES[ROLE].tape, tapeDays: TAPE_DAYS, hours: 4, warmupMin: 20, pickers: 6, strategy: "RANDOM", role: ROLE, arm, mode, seed, entries: mode === "normal" });
+// For confirm.js: the same analysis on another role, arm set, mode set, run directory and summary file.
+function configure(o) {
+  if (o.role) ROLE = o.role;
+  if (o.runs) RUNS = o.runs;
+  if (o.arms) ARMS = o.arms;
+  if (o.refs) REF = o.refs;
+  if (o.modes) MODES = o.modes;
+  if (o.summary) SUMMARY = o.summary;
+  if (o.kind) KIND = o.kind;
+  if (o.development !== undefined) DEVELOPMENT = o.development;
+}
 const B = 10000;
 
 
@@ -92,7 +107,7 @@ function analyse(seeds) {
   const units = ROLES[ROLE].units;
   const groups = A.groupsOf(units);
   const runs = {};
-  for (const mode of ["normal", "no-conflict"]) {
+  for (const mode of MODES) {
     runs[mode] = {};
     for (const arm of mode === "normal" ? [...ARMS, ...REF] : ARMS) runs[mode][arm] = seeds.map((s) => loadRun(RUNS, arm, mode, s));
   }
@@ -111,7 +126,7 @@ function analyse(seeds) {
     return { mean: f.estimate, sd: sd(d), lo, hi, se: f.se, rel: f.estimate / mean(yb), containsZero: lo <= 0 && hi >= 0, sdBlock: Math.sqrt(vc.sb2), sdWithin: Math.sqrt(vc.sw2), vc, diffs: d.map((x) => +x.toFixed(3)) };
   };
   const f0Mean = mean(Y("normal", "F0"));
-  const out = { kind: "study1.pilot", version: 2, development: true, role: ROLE, units: units.map((u) => ({ seed: u.seed, block: u.blockId, rep: u.rep })), seeds, tape: ROLES[ROLE].tape,
+  const out = { kind: KIND, version: 2, development: DEVELOPMENT, role: ROLE, units: units.map((u) => ({ seed: u.seed, block: u.blockId, rep: u.rep })), seeds, tape: ROLES[ROLE].tape,
     code: codeHash(), source: prov.sourceHash().hash, f0Mean, f0Sd: sd(Y("normal", "F0")), arms: {}, references: {}, noConflict: {}, contrasts: {} };
   for (const arm of [...ARMS, ...REF]) {
     const rs = runs.normal[arm];
@@ -146,24 +161,53 @@ function analyse(seeds) {
     };
     (REF.includes(arm) ? out.references : out.arms)[arm] = row;
   }
-  // Guardrails: > 2% change in shorts, replenishments or shipped orders against F0 (means over seeds).
+  // Guardrails (design sec. 10 and 10a item 9): an arm that changes shorts, replenishment lead time or shipped orders
+  // by more than 2% against F0 (either direction, on the point estimate) is flagged. Shorts are judged on the COMMON
+  // waves (released by both runs of a unit, same tape index); shorts on the waves only one run released are reported
+  // beside them. Replenishment lead time is the Kaplan-Meier median (requests open at the end censored). Each is a
+  // paired difference per unit with its panel interval (stratified bootstrap, blocks fixed, as item 5). A flag does
+  // not change the Holm decision (v2.3 (b)). The old window counts stay as guardrailsWindowCounts, flagging nothing.
   const g = out.arms.F0.secondary;
-  for (const row of [...Object.values(out.arms), ...Object.values(out.references)]) {
+  const panelCi = (d) => { const f = A.family(A.bootstrap([d], groups, { B, seed: 781, fixedBlocks: true }))[0]; return [f.marginal[0], f.marginal[1]]; };
+  const sumOf = (arm) => runs.normal[arm].map(runSummary);
+  const f0Sum = sumOf("F0");
+  for (const [arm, row] of [...Object.entries(out.arms), ...Object.entries(out.references)]) {
     const s = row.secondary;
-    row.guardrails = Object.fromEntries(["shorts", "replenishments", "ordersShipped"].map((k) => [k, { rel: (s[k] - g[k]) / g[k], flag: Math.abs((s[k] - g[k]) / g[k]) > 0.02 }]));
+    row.guardrailsWindowCounts = Object.fromEntries(["shorts", "replenishments", "ordersShipped"].map((k) => [k, { rel: (s[k] - g[k]) / g[k] }]));
+    if (arm === "F0") { row.guardrails = {}; continue; }
+    const coh = runs.normal[arm].map((r, i) => cohortDiff(r, runs.normal.F0[i]));
+    const gr = {};
+    if (coh.every(Boolean)) {
+      const d = coh.map((x) => x.dCommon_short), base = mean(coh.map((x) => x.f0Common_short));
+      gr.shortsCommonWaves = { mean: mean(d), ci: panelCi(d), f0: base, rel: base ? mean(d) / base : null };
+      const de = coh.map((x) => x.dExtra_short);
+      gr.shortsExtraWaves = { mean: mean(de), ci: panelCi(de), note: "reported, not flagged: follows from releasing more or less demand" };
+    }
+    const sa = sumOf(arm);
+    const lead = sa.map((x, i) => (x.replenLeadMedian == null || f0Sum[i].replenLeadMedian == null ? null : x.replenLeadMedian - f0Sum[i].replenLeadMedian));
+    if (lead.every((x) => x != null)) {
+      const base = mean(f0Sum.map((x) => x.replenLeadMedian));
+      gr.replenLeadMedian = { mean: mean(lead), ci: panelCi(lead), f0: base, rel: mean(lead) / base };
+    } else gr.replenLeadMedian = { mean: null, note: `KM median undefined in ${lead.filter((x) => x == null).length} unit(s)` };
+    const ds = runs.normal[arm].map((r, i) => r.secondary.ordersShipped - runs.normal.F0[i].secondary.ordersShipped);
+    gr.ordersShipped = { mean: mean(ds), ci: panelCi(ds), f0: g.ordersShipped, rel: mean(ds) / g.ordersShipped };
+    for (const k of ["shortsCommonWaves", "replenLeadMedian", "ordersShipped"]) if (gr[k] && gr[k].rel != null) gr[k].flag = Math.abs(gr[k].rel) > 0.02;
+    row.guardrails = gr;
   }
   // Contrasts standing in for the primary family (M3 does not exist yet: M1-L2 and M2-L2 against each other and
   // against F0 give the spread of a predictor-vs-predictor and a predictor-vs-baseline difference).
   const has = (a) => [...ARMS, ...REF].includes(a);
-  for (const [a, b] of [["M2-L1", "F0"], ["M1-L1", "F0"], ["M2-L1", "M1-L1"], ["M2-L2", "M2-L1"], ["M2-L2", "M1-L2"], ["M1-L2", "M1-L1"], ["M2-L2", "F0"], ["M1-L2", "F0"], ["random-tie", "F0"], ["M2-L2", "static"], ["M2-L2", "shuffled"]]) {
+  for (const [a, b] of [["M2-L1", "F0"], ["M1-L1", "F0"], ["M2-L1", "M1-L1"], ["M3-L1", "F0"], ["M3-L1", "M2-L1"], ["M3-L1", "M1-L1"], ["M2-L2", "M2-L1"], ["M2-L2", "M1-L2"], ["M1-L2", "M1-L1"], ["M2-L2", "F0"], ["M1-L2", "F0"], ["random-tie", "F0"], ["M2-L2", "static"], ["M2-L2", "shuffled"]]) {
     if (has(a) && has(b)) out.contrasts[`${a} - ${b}`] = contrast("normal", a, b);
   }
-  // Primary family (design sec. 10a, all at L1): M2 - F0, M3 - F0, M3 - M2. M3 is not built, so M1-L1 - F0 and
-  // M2-L1 - M1-L1 stand in for the two M3 contrasts. Simultaneous max-|t| intervals and Holm, one joint draw.
-  const FAM = [["M2-L1", "F0"], ["M1-L1", "F0"], ["M2-L1", "M1-L1"]].filter(([a, b]) => has(a) && has(b));
+  // Primary family (design sec. 10a item 5, all at L1): M2 - F0, M3 - F0, M3 - M2. Without an M3-L1 run set the old
+  // stand-ins (M1-L1 - F0, M2-L1 - M1-L1) are used. Simultaneous max-|t| intervals and Holm, one joint draw.
+  const withM3 = has("M3-L1");
+  const FAM = (withM3 ? [["M2-L1", "F0"], ["M3-L1", "F0"], ["M3-L1", "M2-L1"]] : [["M2-L1", "F0"], ["M1-L1", "F0"], ["M2-L1", "M1-L1"]]).filter(([a, b]) => has(a) && has(b));
   if (FAM.length) {
     const ds = FAM.map(([a, b]) => Y("normal", a).map((x, i) => x - Y("normal", b)[i]));
-    out.family = { note: "M2-L1 - F0 is primary contrast 1; M1-L1 - F0 and M2-L1 - M1-L1 stand in for M3 - F0 and M3 - M2", alpha: 0.05,
+    out.family = { note: withM3 ? `the primary family of design 10a item 5 (M2-L1 - F0, M3-L1 - F0, M3-L1 - M2-L1), on ${ROLE} units`
+      : "M2-L1 - F0 is primary contrast 1; M1-L1 - F0 and M2-L1 - M1-L1 stand in for M3 - F0 and M3 - M2", alpha: 0.05,
       contrasts: A.family(A.bootstrap(ds, groups, { B, seed: 778 }), { names: FAM.map(([a, b]) => `${a} - ${b}`) }) };
     // Primary analysis of the frozen plan (design sec. 10a): panel estimand, stratified bootstrap (blocks fixed).
     out.family.panel = A.family(A.bootstrap(ds, groups, { B, seed: 780, fixedBlocks: true }), { names: FAM.map(([a, b]) => `${a} - ${b}`) });
@@ -171,6 +215,8 @@ function analyse(seeds) {
     const y40 = (arm) => runs.normal[arm].map((r) => { const b = r.bins.find((x) => Math.abs(x.t - 2400) < 1e-6), e = r.bins[r.bins.length - 1]; return (e.picked - b.picked) / (r.cfg.pickers * (e.t - b.t) / 3600); });
     const d40 = FAM.map(([a, b]) => y40(a).map((x, i) => x - y40(b)[i]));
     out.family.warmup40 = A.family(A.bootstrap(d40, groups, { B, seed: 779 }), { names: FAM.map(([a, b]) => `${a} - ${b}`) });
+    // The same with the primary procedure (panel estimand, blocks fixed): 10a item 3 asks for "the same" analysis.
+    out.family.warmup40Panel = A.family(A.bootstrap(d40, groups, { B, seed: 782, fixedBlocks: true }), { names: FAM.map(([a, b]) => `${a} - ${b}`) });
   }
   // Sample size under the block structure: blocks x seeds per block for 80% power at alpha/3 (Holm first step),
   // for the procedure actually used (two-stage bootstrap) and for an ideal t test, at the point estimates of the
@@ -197,7 +243,9 @@ function analyse(seeds) {
     }
     out.sampleSize.byContrast[name] = row;
   }
-  // No-conflict control.
+  // No-conflict control (not run by confirm.js: decisions-2026-12-19.md item 4, reported from the dev pilot).
+  if (!MODES.includes("no-conflict")) out.noConflict = null;
+  else {
   const ncF0 = Y("no-conflict", "F0");
   out.noConflict.f0Mean = mean(ncF0);
   const ncW = ARMS.flatMap((a) => runs["no-conflict"][a].map((r) => r.secondary.waitSecByBlocker));
@@ -206,6 +254,7 @@ function analyse(seeds) {
   for (const arm of ARMS.filter((a) => a !== "F0")) out.noConflict.arms[arm] = (({ diffs, vc, ...c }) => c)(contrast("no-conflict", arm, "F0"));
   out.noConflict.pass = out.noConflict.pickerByPickerWaitSecMax === 0 && Object.values(out.noConflict.arms).every((c) => c.containsZero);
   out.noConflict.failing = Object.entries(out.noConflict.arms).filter(([, c]) => !c.containsZero).map(([a]) => a);
+  }
   // Candidate diversity (F0 runs, dispatches after warm-up): what the arms choose among.
   const f0dec = runs.normal.F0.flatMap((r) => (r.dispatch.log || []).filter((x) => x.t >= 1200));
   out.diversity = { dispatches: f0dec.length, oneCandidate: f0dec.filter((x) => x.nCand === 1).length / f0dec.length,
@@ -218,7 +267,7 @@ function analyse(seeds) {
     return { tEnd: rs[0].bins[b].t, linesPerPickerHour: mean(lph), sd: sd(lph), wipLines: mean(rs.map((r) => r.bins[b].wip)) };
   });
   const M2 = has("M2-L1") ? "M2-L1" : "M2-L2";
-  out.bins = { F0: binsOf(runs.normal.F0), [M2]: binsOf(runs.normal[M2]), "F0 no-conflict": binsOf(runs["no-conflict"].F0) };
+  out.bins = { F0: binsOf(runs.normal.F0), [M2]: binsOf(runs.normal[M2]), ...(runs["no-conflict"] ? { "F0 no-conflict": binsOf(runs["no-conflict"].F0) } : {}) };
   // Fork oracle: not part of this summary. fork_oracle.js does not go through runMatrix and writes no provenance
   // manifests, so its files cannot be verified, and every input of this summary must be.
   out.forkOracle = null;
@@ -235,7 +284,7 @@ function report(o) {
   const f = (x, d = 2) => (x === null || x === undefined || Number.isNaN(x) ? "n/a" : x.toFixed(d));
   const pct = (x) => (x * 100).toFixed(1) + "%";
   const L = [];
-  L.push(`F0 mean ${f(o.f0Mean)} lines per picker shift-hour (sd across seeds ${f(o.f0Sd)}), ${o.seeds.length} dev seeds on ${new Set(o.units.map((u) => u.block)).size} ${o.tape} blocks`);
+  L.push(`F0 mean ${f(o.f0Mean)} lines per picker shift-hour (sd across seeds ${f(o.f0Sd)}), ${o.seeds.length} ${o.role} seeds on ${new Set(o.units.map((u) => u.block)).size} ${o.tape} blocks`);
   L.push("\n| Arm | Mean | vs F0 | 95% CI | sd of diff | rel. | not cand. 0 | strictly longer | added m/dispatch | infer median / p95 / max ms |");
   L.push("|---|---|---|---|---|---|---|---|---|---|");
   for (const [arm, r] of [...Object.entries(o.arms), ...Object.entries(o.references)]) {
@@ -252,31 +301,38 @@ function report(o) {
     L.push(`| ${k} | ${f(c.mean)} | [${f(c.lo)}, ${f(c.hi)}] | ${f(c.sd)} | ${f(s.sdBlock)} (${f(s.sdBlockUpper80)}) | ${f(s.sdWithin)} | ${n(s["2%"].seedsPerTestBlock)} (${n(s["2%"].seedsPerTestBlockIdealT)}; ${n(s["2%"].seedsPerTestBlockAtSbUpper)}) | ${f(s["2%"].powerAtRegistered)} | ${n(s["5%"].seedsPerTestBlock)} (${n(s["5%"].seedsPerTestBlockIdealT)}; ${n(s["5%"].seedsPerTestBlockAtSbUpper)}) | ${f(s["5%"].powerAtRegistered)} | ${n(s["2%"].blocksNeededAt20Seeds)} / ${n(s["5%"].blocksNeededAt20Seeds)} |`);
   }
   if (o.family) {
-    L.push(`\nstand-in primary family (${o.family.note}): simultaneous 95% intervals (max-|t|, block bootstrap) and Holm`);
+    L.push(`\nprimary family (${o.family.note}): simultaneous 95% intervals (max-|t|, two-stage block bootstrap) and Holm`);
     L.push("| Contrast | estimate | simultaneous 95% | marginal 95% | p | Holm p | reject |");
     L.push("|---|---|---|---|---|---|---|");
     for (const c of o.family.contrasts) L.push(`| ${c.name} | ${f(c.estimate)} | [${f(c.simultaneous[0])}, ${f(c.simultaneous[1])}] | [${f(c.marginal[0])}, ${f(c.marginal[1])}] | ${f(c.p, 4)} | ${f(c.pHolm, 4)} | ${c.reject} |`);
     L.push("primary (panel estimand, stratified bootstrap, blocks fixed): " + o.family.panel.map((c) => `${c.name} ${f(c.estimate)} [${f(c.simultaneous[0])}, ${f(c.simultaneous[1])}] Holm p ${f(c.pHolm, 4)}`).join("; "));
     L.push("panel power: " + Object.entries(o.sampleSize.byContrast).filter(([k]) => o.family.contrasts.some((c) => c.name === k)).map(([k, s]) => `${k}: seeds/block for 2% ${s["2%"].seedsPerTestBlockPanel}, power at ${o.sampleSize.testBlocks} x ${o.sampleSize.testReps} ${f(s["2%"].powerPanelAtRegistered, 3)}`).join("; "));
-    L.push("warm-up 40 min (sensitivity): " + o.family.warmup40.map((c) => `${c.name} ${f(c.estimate)} [${f(c.simultaneous[0])}, ${f(c.simultaneous[1])}]`).join("; "));
+    if (o.family.warmup40Panel) L.push("warm-up 40 min (sensitivity, panel): " + o.family.warmup40Panel.map((c) => `${c.name} ${f(c.estimate)} [${f(c.simultaneous[0])}, ${f(c.simultaneous[1])}] Holm p ${f(c.pHolm, 4)}`).join("; "));
+    L.push("warm-up 40 min (sensitivity, two-stage): " + o.family.warmup40.map((c) => `${c.name} ${f(c.estimate)} [${f(c.simultaneous[0])}, ${f(c.simultaneous[1])}]`).join("; "));
   }
-  L.push(`\nno-conflict: F0 mean ${f(o.noConflict.f0Mean)}; max picker-by-picker wait in any run ${f(o.noConflict.pickerByPickerWaitSecMax, 1)} s; check ${o.noConflict.pass ? "PASS" : "FAIL (" + o.noConflict.failing.join(", ") + ")"}`);
+  if (o.noConflict) {
+  // refugeWaitSec: only in summaries made before 2026-12-26 (their maximum leaves out waits behind a shared refuge).
+  const refuge = o.noConflict.refugeWaitSec;
+  const refugeNote = refuge ? ` (shared aisle-mouth refuge waits excluded, residual picker-on-picker: max ${f(refuge.max, 1)} s, mean ${f(refuge.meanPerRun, 1)} s per run)` : "";
+  L.push(`\nno-conflict: F0 mean ${f(o.noConflict.f0Mean)}; max picker-by-picker wait in any run ${f(o.noConflict.pickerByPickerWaitSecMax, 1)} s${refugeNote}; check ${o.noConflict.pass ? "PASS" : "FAIL (" + o.noConflict.failing.join(", ") + ")"}`);
   L.push("| Arm (no-conflict) | vs F0 | 95% CI | sd |");
   L.push("|---|---|---|---|");
   for (const [arm, c] of Object.entries(o.noConflict.arms)) L.push(`| ${arm} | ${f(c.mean)} | [${f(c.lo)}, ${f(c.hi)}] | ${f(c.sd)} |`);
+  }
   const d = o.diversity;
   L.push(`\ncandidate diversity (F0, ${d.dispatches} dispatches after warm-up): one candidate ${pct(d.oneCandidate)}, ties only ${pct(d.tiesOnly)}, strictly longer options ${pct(d.strictlyLongerOptions)}; mean ${f(d.meanCandidates)} candidates, ${f(d.meanShortest)} tied shortest`);
   L.push("\n| Arm | wait s | picker-by-picker s | forklift s | trip mean s | trip p95 s | shorts | replen. | shipped | WIP start | WIP end | liveness | failed runs (watch / either) | failed minus F0 (arm only / F0 only) | forced back-offs / run | guardrail flags |");
   L.push("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
   for (const [arm, r] of [...Object.entries(o.arms), ...Object.entries(o.references)]) {
     const s = r.secondary;
-    const flags = Object.entries(r.guardrails).filter(([, v]) => v.flag).map(([k, v]) => `${k} ${pct(v.rel)}`).join(", ") || "none";
+    const flags = Object.entries(r.guardrails || {}).filter(([, v]) => v.flag).map(([k, v]) => `${k} ${pct(v.rel)}${v.ci ? ` [${f(v.ci[0], 1)}, ${f(v.ci[1], 1)}]` : ""}`).join(", ") || "none";
     L.push(`| ${arm} | ${f(s.waitTotalSec, 0)} | ${f(s.waitPickerByPickerSec, 0)} | ${f(s.waitForkliftSec, 0)} | ${f(s.tripMean, 0)} | ${f(s.tripP95, 0)} | ${f(s.shorts, 1)} | ${f(s.replenishments, 1)} | ${f(s.ordersShipped, 1)} | ${f(s.wipStart, 1)} | ${f(s.wipEnd, 1)} | ${s.livenessFindings} | ${s.failedRuns == null ? "-" : s.failedRuns} / ${s.failedEitherRuns == null ? "-" : s.failedEitherRuns}${s.unclassifiedRuns ? ` (+${s.unclassifiedRuns} without probes)` : ""} | ${s.failedVsF0 ? `${f(s.failedVsF0.mean, 3)} [${f(s.failedVsF0.lo, 3)}, ${f(s.failedVsF0.hi, 3)}] (${s.failedVsF0.armOnly} / ${s.failedVsF0.f0Only})` : "-"} | ${s.forcedBackoffsPerRun == null ? "null" : f(s.forcedBackoffsPerRun, 1)} | ${flags} |`);
   }
   const m2 = Object.keys(o.bins).find((k) => k.startsWith("M2"));
+  const nc = o.bins["F0 no-conflict"];
   L.push(`\n| bin end (min) | F0 lines/picker-h | sd | F0 WIP | ${m2} lines/picker-h | no-conflict F0 |`);
   L.push("|---|---|---|---|---|---|");
-  o.bins.F0.forEach((b, i) => L.push(`| ${f(b.tEnd / 60, 0)} | ${f(b.linesPerPickerHour, 1)} | ${f(b.sd, 1)} | ${f(b.wipLines, 1)} | ${f(o.bins[m2][i].linesPerPickerHour, 1)} | ${f(o.bins["F0 no-conflict"][i].linesPerPickerHour, 1)} |`));
+  o.bins.F0.forEach((b, i) => L.push(`| ${f(b.tEnd / 60, 0)} | ${f(b.linesPerPickerHour, 1)} | ${f(b.sd, 1)} | ${f(b.wipLines, 1)} | ${f(o.bins[m2][i].linesPerPickerHour, 1)} | ${nc ? f(nc[i].linesPerPickerHour, 1) : "-"} |`));
   if (o.forkOracle) {
     const k = o.forkOracle;
     L.push(`\nfork oracle: ${k.samples} sampled dispatches (${k.seeds} seeds, horizon ${k.horizonSec} s); replay ok ${k.replayOk}/${k.samples}, order ok ${k.orderOk}/${k.samples}; censored candidates ${k.censoredCandidates}`);
@@ -287,7 +343,7 @@ function report(o) {
   return L.join("\n");
 }
 
-module.exports = { failurePaired, report };
+module.exports = { failurePaired, report, configure, analyse, jobOf };
 
 if (require.main === module) {
   if (argv.includes("--analyse-only")) analyse(ROLES[ROLE].seeds);

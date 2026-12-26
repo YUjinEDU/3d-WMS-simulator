@@ -138,6 +138,11 @@ const donorBank = { entries: sim.pickers.slice(0, sim.pickerCount).map((p) => {
   const o = observe(sim, "L2", p.id);
   return { runId: "donor", pickerCount: o.peers.length + 1, open: o.peers.filter((x) => !x.ended).length, now: o.now - 900, walkSpeed: o.walkSpeed, peers: o.peers };
 }) };
+// M3-L1: the tracked model when present, else a fixed synthetic one (the invariance must hold for any weights).
+const m3Model = (() => {
+  const f = require("node:path").join(__dirname, "..", "research", "study1", "m3_model.json");
+  return require("node:fs").existsSync(f) ? JSON.parse(require("node:fs").readFileSync(f, "utf8")) : require("../src/core/sim/planning/m3").syntheticModel(7);
+})();
 function armScores(s, stops, focalId, armIds = ARM_IDS) {
   const drop = s.traffic.packingQueueSpot(0);
   const cands = enumerateRouteCandidates(stops, s.supportPoints, s.T, s.io, { x: drop.x, z: drop.z });
@@ -145,7 +150,7 @@ function armScores(s, stops, focalId, armIds = ARM_IDS) {
   const out = {};
   for (const id of armIds) {
     let rec = null;
-    const arm = makeArm(id, { params, staticTable, donorBank, runId: "test", onDecision: (d) => { rec = d; } });
+    const arm = makeArm(id, { params, staticTable, donorBank, m3Model, runId: "test", onDecision: (d) => { rec = d; } });
     arm.choose({ candidates: views.candidates, observation: observe(s, arm.level, focalId), batch: views.batch, now: s.simTime, planning: s.planning, draw: () => 0.37 });
     const { inferMs, ...stable } = rec;
     out[id] = ser(stable);
@@ -343,8 +348,16 @@ console.log(`forbidden fields randomised jointly, ${TRIALS} trials: ${compared} 
   const runnerArms = ARM_IDS.filter((a) => a !== "shuffled" || fs.existsSync(bankFile));
   if (runnerArms.length < ARM_IDS.length) console.log(`runner path: shuffled skipped (no donor bank at ${bankFile}; node scripts/research/fit_controls.js builds it)`);
   const sharedBank = runnerArms.includes("shuffled") ? JSON.parse(fs.readFileSync(bankFile, "utf8")) : null;
+  // M3-L1 reads its model from a file: the tracked model when present, else the synthetic one written to a temp file.
+  const m3File = (() => {
+    const f = require("./research/run_arm").DEFAULTS.m3File;
+    if (fs.existsSync(f)) return f;
+    const t = require("node:path").join(require("node:os").tmpdir(), `m3_synthetic_${process.pid}.json`);
+    fs.writeFileSync(t, JSON.stringify(m3Model));
+    return t;
+  })();
   for (const arm of runnerArms) {
-    const cfg = { ...cfgBase, arm };
+    const cfg = { ...cfgBase, arm, ...(arm === "M3-L1" ? { m3File } : {}) };
     let k = 0, samples = 0;
     let probeRec = null;
     const probe = buildArmPolicy(cfg, { onDecision: (d) => { probeRec = d; }, donorBank: sharedBank }).policy;
@@ -392,7 +405,7 @@ console.log(`forbidden fields randomised jointly, ${TRIALS} trials: ${compared} 
         });
         if (d.rec !== a.rec) seen.end[arm]++;
         // (e) injected leak: the true x of each peer folded into its dispatch time (and timetable).
-        if (pa) {
+        if (pa || arm === "M3-L1") {
           const leak = (obs, s2) => {
             const o = JSON.parse(JSON.stringify(obs));
             for (const p of o.peers) {

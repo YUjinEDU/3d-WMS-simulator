@@ -1,9 +1,9 @@
 # Experiment design: congestion-aware trip planning at dispatch
 
-> Current version is 2.3 (2026-12-15); the status line below is version 2.2 and the change log at the end records 2.3. The test partition still has not been run.
-
-Status: **version 2.2, 2026-12-15, revised after an independent review and the pilot review. Sections 9a and
-10a (panel, frozen confirmatory analysis plan) added. The test partition has not been run.**
+Status: **version 2.4, 2026-12-18. The confirmatory run was done on 2026-12-19 (`results-2026-12-19.md`, unreviewed; decisions taken before it: `decisions-2026-12-19.md`).** v2.2 added sections 9a and 10a (panel,
+frozen confirmatory analysis plan) after an independent review and the pilot review; v2.3 closed the open items of
+10a; v2.4 adds the learned arm M3 (`m3.md`) and the open decisions found in the review of 2026-12-18
+(`review-2026-12-18.md`). The change log at the end lists each version.
 Review: the independent design review of 2026-12-15 (kept outside the repository) (Codex, GPT 6.2 Sol). Code facts:
 `docs/sim/decision-points.md`. Background: `docs/archive/literature-congestion-routing.md`,
 `docs/sim/congestion-baseline.md`, `docs/roadmap.md`. What changed from version 1 is listed at the end.
@@ -29,7 +29,7 @@ study 1 has been run and reviewed.
 | Decision | Route only (which candidate route is issued) | Release delay (study 2), batch choice (study 3) |
 | Slotting | RANDOM | CLASS-BASED, after the inbound pause is removed and verified inactive |
 | Pickers | 6 | 3, 4, 8, and 5 as a held-out count |
-| Information | L1, L2 | L3, vehicle and stock variants |
+| Information | L1 (L2 postponed, section 4) | L2, L3, vehicle and stock variants |
 | Methods | F0, M1, M2, M3 (section 5) | closed-loop retraining of M3 |
 
 Batch choice is deferred because it has almost no candidates today: 83% of waves form a single batch and
@@ -132,9 +132,9 @@ propagation.
 |---|---|
 | F0 | zero (frozen shortest route): the baseline for every claim |
 | M1 | Rule: other pickers whose issued plan uses that aisle, weighted by direction and by how close in time their planned presence is; a tuned conversion from that score to seconds |
-| M2 | Analytic projection: every other picker's plan rolled forward from its last known state using the conditional mean pick time from the parameter model (modes, interruption tail, level effect) and walking time, with residual spread; waiting from the aisle entry rules. Calibrated on the same data as M3 |
+| M2 | Analytic projection: every other picker's plan rolled forward from its last known state using the conditional mean pick time from the parameter model (modes, interruption tail, level effect) and walking time, with residual spread; waiting from the aisle entry rules. Its coefficients are tuned on the tune role under the equal budget (v2.4: it is not fitted to M3's labels) |
 | M2r | M2 plus a learned residual on the same inputs (exploratory: separates misspecification from learning) |
-| M3 | Learned: a model that maps the same observation and the same aisle-entry query to expected waiting seconds |
+| M3 | Learned: a model that maps the same observation and the same aisle-entry query to expected waiting seconds (`m3.md`: DeepSets over the peers' planned visits in the aisle, L1 only) |
 
 Controls, run with the same candidates:
 
@@ -166,6 +166,10 @@ aisle can be blocked by a waiting forklift.
   from forked runs: at a sampled dispatch the simulator state is cloned and each candidate is run to the
   end of the trip (section 7). Factual occupancy is never used as the wait of an unchosen route.
 - Feature store and label store are separate files; labels are joined only inside the training code.
+- As built (v2.4, `m3.md`): M3 is trained on factual entry labels only, from fit-role runs under three behaviour
+  policies (F0, a uniform draw among all candidates, a uniform draw among the shortest), so unchosen-by-F0 routes are
+  covered by routes that were actually taken. Fork labels (section 7) are not used for training: they exist for dev
+  seeds only, and dev units are the pilot's.
 
 ## 7. Bounds and diagnostics
 
@@ -357,9 +361,9 @@ after a test run is opened makes the study exploratory.
    the point estimate). **Proposed by the 2B worker, not from 2A or section 10, for the owner to confirm:** a
    flag does not change the Holm decision on throughput; a confirmed throughput difference with a flag is
    reported as confirmed together with the flag and its interval, never as an unqualified improvement.
-   Not done: `pilot.js` still flags shorts on window counts, not on common waves, and the guardrail
-   intervals in `--report` are seed bootstraps, not the panel bootstrap; both are to be switched before the
-   test is opened.
+   Done 2026-12-18 (v2.4): `pilot.js` flags shorts on the common waves and reports every guardrail with its panel
+   interval (replenishment lead time as the Kaplan-Meier median); the confirmatory analysis must use that code.
+   `run_arm.js --report` still uses seed bootstraps and is a development view only.
 10. **Liveness failures.** The rule frozen in section 10 (from part 2A, `docs/study1/harness-2a.md` section 5).
    Both stall detectors run on every confirmatory run: the position detector (an active picker in a motion
    phase that does not move for 600 s) and `scripts/lib/movementWatch.js` (no route progress for 600 s,
@@ -392,12 +396,15 @@ after a test run is opened makes the study exploratory.
 
 ## 11. Compute
 
-Rollouts on CPU across 16 processes; fork labels are the expensive part and are budgeted first. Model
-training and batched inference on the GPU (RTX 3090). Decision-time inference is measured on CPU.
+Rollouts on CPU, at most 5 simulator processes at a time (the machine is shared). A 4 h run takes about 4 s.
+Model training on the GPU (RTX 3090). Decision-time inference is measured on CPU.
 
 ## 12. Order of work
 
-1. Environment gates 1 to 5 (in progress on separate tasks).
+Status 2026-12-19: step 6's confirmatory run is done (`results-2026-12-19.md`); its independent review is not. Before that, status 2026-12-18: steps 1 to 5 are done except where `review-2026-12-18.md` lists an open gate (gate 2) or an
+open owner decision. M3 is built and tuned; the development pilot was rerun on the final code with M3.
+
+1. Environment gates 1 to 5.
 2. Decision hook, candidate generator, issued-plan freeze, deviation fix, scan timestamps; gate 6.
 3. Logger for entry attempts and issued plans; fork harness with its two checks.
 4. Constructed cases and controls.
@@ -424,6 +431,12 @@ training and batched inference on the GPU (RTX 3090). Decision-time inference is
 | 10 | Minimal version | Section 2: study 1 is that version |
 
 ## Changelog
+
+- 2026-12-18, v2.4: the learned arm M3-L1 defined, pre-registered (`m3.md`) and tuned under the equal budget (24
+  configurations on the tune role, selection by paired throughput); its training data (section 6, as built);
+  guardrails of 10a item 9 implemented on common waves with panel intervals; status line, section 2 table and
+  section 11 corrected. Open decisions for the study owner listed in `review-2026-12-18.md` (estimand, negative
+  control, gate 2, the passing sensitivity run, the external review). No test partition run.
 
 - 2026-12-15, v2.2: section 9a (tape-block demand panel, estimand) and 10a (frozen confirmatory analysis plan);
   primary contrasts moved to L1 after the owner's scope cut (M2 - F0, M3 - F0, M3 - M2). Answers review

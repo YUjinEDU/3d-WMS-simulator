@@ -74,8 +74,17 @@ const matchedFile = path.join(__dirname, "..", "research", "study1", "tuned_matc
   if (Object.keys(t).length) tuningSets.push(["tuned", t]);
 }
 // The tuned packages and the matched information arms (one frozen set per method at L1, L1E, L1S, L2).
-const ARMS = ["M1-L1", "M1-L2", "M2-L1", "M2-L2", ...MATCHED_ARM_IDS];
+// M3-L1 (the learned arm) joins when a trained model is tracked (research/study1/m3_model.json, scripts/research/
+// tune_m3.js): design sec. 5, every predictor must rank both cases correctly before any run counts.
+const m3File = path.join(__dirname, "..", "research", "study1", "m3_model.json");
+const m3Model = fs.existsSync(m3File) ? JSON.parse(fs.readFileSync(m3File, "utf8")) : null;
+const ARMS = ["M1-L1", "M1-L2", "M2-L1", "M2-L2", ...MATCHED_ARM_IDS, ...(m3Model ? ["M3-L1"] : [])];
+if (!m3Model) console.log("M3-L1 not checked: no trained model at research/study1/m3_model.json");
 function armFor(id, tset) {
+  if (id === "M3-L1") {
+    const decisions = [];
+    return { arm: makeArm(id, { params: sim.config, m3Model, onDecision: (d) => decisions.push(d) }), decisions };
+  }
   const pa = parseArm(id);
   const sel = tset[pa.matched ? pa.method + "f" : id];
   const decisions = [];
@@ -87,7 +96,8 @@ const noDraw = () => { throw new Error("a predictor arm must not draw"); };
 function checkCase(name, focal, peer, now, X, Y) {
   for (const [tname, tset] of tuningSets) {
     for (const id of ARMS) {
-      const level = parseArm(id).level;
+      if (id === "M3-L1" && tname !== "defaults") continue; // M3 has no tuning sets: one model
+      const level = id === "M3-L1" ? "L1" : parseArm(id).level;
       const { arm, decisions } = armFor(id, tset);
       const choice = arm.choose({ candidates: focal.views.candidates, observation: obsOf(level, now, [peer]), batch: focal.views.batch, now, planning, draw: noDraw });
       const d = decisions[0];

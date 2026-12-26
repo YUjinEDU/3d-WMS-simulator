@@ -73,7 +73,10 @@ enters the tote, `subsystems/scanning.js`; `docs/sim/pda-scan-ko.md`. Both setti
 **Planning seam (study 1).** At dispatch a picker gets a pick list + route chosen once and never changed.
 `planning/propagate.js` enumerates route candidates, `observe.js` builds the observation (L1 = issued plans only),
 `predictors.js` estimates aisle-entry waits (M1 rule, M2 projection), `dispatchPolicies.js`/`studyArms.js` define
-the arms (F0 shortest, M1, M2; learned M3 not built). Design: `docs/study1/experiment-design.md`.
+the arms (F0 shortest, M1, M2, and the learned M3 in `planning/m3.js`, trained by `research/m3/train_m3.py`).
+Design: `docs/study1/experiment-design.md`; M3: `docs/study1/m3.md`; decisions before the test:
+`docs/study1/decisions-2026-12-19.md`; confirmatory result (unreviewed): `docs/study1/results-2026-12-19.md`, run by
+`scripts/research/confirm.js` (the only door to the test role; the test partition is now spent).
 
 **Packing flow.** `packFlow` is fixed at `reset()`: `direct` (default; study, headless, goldens), `line` (browser
 default: packers stay at the bench, take-away line, build area, dock workers, trucks over the yard; `subsystems/line.js`,
@@ -98,7 +101,7 @@ keys sorted, an undefined property counts as absent; memo fields must be listed 
   literal or factory (`undefined` until set); no fields added later, no `delete` (`docs/architecture.md` Performance).
 - **Study records are tied to code.** Run manifests hash `src/core` and `scripts/research`; any change there
   invalidates recorded fit/tune/env-check runs. The study environment as checked is tagged `study-env-2026-12-15`.
-- **Never run or read the test partition** (study seeds 15001 and up, test tapes) before the confirmatory run.
+- **The test partition is spent** (study seeds 15001 and up, test tapes): the confirmatory run was done on 2026-12-19. Do not rerun it to tune anything; any later use of it is exploratory and must say so.
   Development seeds 11001–11039, fit 13001–13024, tune 14001–14010.
 - **A run that deadlocks is a failed run and stays in the analysis** (movementWatch decides).
 - **CPU is shared** (10 cores, 20 threads): at most 10 parallel sim processes in total, all agents together; measure speed in CPU time, not wall clock.

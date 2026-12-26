@@ -26,6 +26,13 @@ const GOLDEN_DIR = path.join(__dirname, "golden");
 const POINTS_MIN = [30, 90, 240];
 const MAX_JOBS = 10;
 
+// Predictor coefficients of the study runs, pinned inline (the values these goldens were recorded with) so a retune
+// of research/study1/tuned.json changes no golden: the golden checks code; the tuning is an input. Kept out of the
+// run descriptors, which the golden files record.
+const PINNED_TUNING = {
+  "study_M1-L1_s11001": { M1: { kernelSec: 30.91, sameDirWeight: 0.1223, secPerUnit: 21.45, capSec: 236.1 } },
+  "study_M2-L1_s11020": { M2: { waitScale: 1.521, setupSd: 57.05, speedSd: 0.156, floorAtNow: false } },
+};
 const RUNS = [
   { name: "random_4p_s1", strategy: "RANDOM", pickers: 4, seed: 1 },
   { name: "random_6p_s2", strategy: "RANDOM", pickers: 6, seed: 2 },
@@ -78,7 +85,7 @@ function buildRun(run) {
     // As scripts/test_liveness.js (study block) and scripts/research/run_arm.js build it, without probes and loggers.
     const RA = require("./research/run_arm");
     const { buildSim } = require("./research/log_entries");
-    const acfg = { ...RA.DEFAULTS, arm: run.arm, seed: run.seed, tape: run.tape, hours: 4 };
+    const acfg = { ...RA.DEFAULTS, arm: run.arm, seed: run.seed, tape: run.tape, hours: 4, ...(PINNED_TUNING[run.name] ? { tuning: PINNED_TUNING[run.name] } : {}) };
     const built = RA.buildArmPolicy(acfg, {});
     return buildSim({ strategy: acfg.strategy, pickers: acfg.pickers, seed: acfg.seed, hours: acfg.hours, realism: true, forklifts: acfg.forklifts,
       packers: acfg.packers, tape: acfg.tape, tapeDays: acfg.tapeDays }, null, { realism: built.realism, dispatchPolicy: built.policy }).sim;
