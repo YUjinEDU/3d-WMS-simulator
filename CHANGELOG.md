@@ -6,6 +6,10 @@ is under Unreleased.
 ## [Unreleased]
 
 ### Added
+- The answer page (`/ask/` of the built site): drop an order file and read how many pickers are needed and why orders
+  are late, computed in the browser; the file is not uploaded (`docs/design/screen.md`).
+- `node lab/cli.js people <file>` and `node lab/cli.js why <file> --pickers N`: the same answers in a terminal, with every
+  assumption listed (`lab/README.md`, `docs/design/why-late.md`).
 - `npx <name> people orders.csv` and `npx <name>`: the command of the npm package (`bin/cli.js`), a small local server for the page
   and the lab's tools; the package is 3.0 MB (it was 47.5 MB). Not published. `docs/design/package.md`.
 - The lab keeps its results in `./lab-results` of the working folder when it is installed as a package (`lab/out` in a checkout).
@@ -17,6 +21,8 @@ is under Unreleased.
 - CONTRIBUTING, SECURITY, CODE_OF_CONDUCT, issue and pull request templates, `.editorconfig`.
 
 ### Changed
+- `README.md` and `README.ko.md` are written for the product goal (`docs/product.md`): the answer, how to try it with your
+  own file, what the answer does not cover. The 3D gallery, controls, movement and study 1 moved to `docs/simulator.md`.
 - Licence: MIT (`LICENSE`); `data/` stays CC BY 4.0 (`NOTICE.md`).
 - The page's stylesheet base is written from what the page needs; no style rule equals one of the upstream project.
 - webpack 5.114, webpack-cli 7, copy-webpack-plugin 14, express 5 (tests only); the build needs no `--openssl-legacy-provider`;

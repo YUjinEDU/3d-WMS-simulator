@@ -16,7 +16,8 @@ simulation runs in your browser or in Node, and nothing is uploaded.
 
 ## Try it with your own file
 
-You need [Git](https://git-scm.com/downloads) and [Node.js](https://nodejs.org/) 20 or newer. Open a terminal and run:
+You need [Git](https://git-scm.com/downloads) and [Node.js](https://nodejs.org/) 20 or newer. Open a terminal (on Windows:
+Start, type `cmd`, Enter) and run:
 
 ```bash
 git clone https://github.com/YUjinEDU/3d-WMS-simulator.git
@@ -24,13 +25,14 @@ cd 3d-WMS-simulator
 node lab/cli.js people orders.csv
 ```
 
-Before the last line, copy your export into the new `3d-WMS-simulator` folder as `orders.csv`. Nothing has to be
-installed for this command. It plays the day with 1 to 8 pickers, three tries each, and prints the answer, a table and
-everything it assumed, in about a minute. Two more questions:
+Before the last line, copy your export into the new `3d-WMS-simulator` folder (in the folder the terminal opened in) as
+`orders.csv`; an Excel file as `orders.xlsx`, with that name in the command. Nothing has to be installed for this command. It plays the day with 1 to 8 pickers, three tries each, and prints the answer, a table and
+everything it assumed, in about a minute. Two more questions: the smallest crew that has every order packed by 16:00 when
+the items fit in a hand, and, with 2 pickers, why orders are late and what would help:
 
 ```bash
-node lab/cli.js people orders.csv --deadline 16:00 --itemSize hand   # smallest crew with every order packed by 16:00, small items
-node lab/cli.js why orders.csv --pickers 2 --deadline 16:00          # with 2 pickers: why orders are late, and what would help
+node lab/cli.js people orders.csv --deadline 16:00 --itemSize hand
+node lab/cli.js why orders.csv --pickers 2 --deadline 16:00
 ```
 
 **What the file needs:** one row per order line, with an order number and a product code (SKU); a time and a quantity
@@ -53,9 +55,12 @@ answer as the command. The 3D warehouse is at <http://localhost:3001/>.
 <!-- After the first release (package published, page deployed), uncomment this block and put in the real name and address.
 ## Without cloning
 
+With Node 20 or newer and nothing else: the answer for your file, then the page and the 3D warehouse on
+http://localhost:3001.
+
 ```bash
-npx <name> people orders.csv     # needs only Node 20 or newer
-npx <name>                       # the page and the 3D warehouse on http://localhost:3001
+npx <name> people orders.csv
+npx <name>
 ```
 
 Or open the page, nothing to install: https://<owner>.github.io/<repository>/ask/
@@ -67,13 +72,14 @@ Or open the page, nothing to install: https://<owner>.github.io/<repository>/ask
   warehouse-science.com), one person's pace agrees. A colleague in the same aisle costs 7 s a pick here and 2 s there, so
   read the crowding loss as a worst case for narrow aisles. [Model check](docs/data/model-check.md)
 - **It is not your building yet.** Your orders are played in the footwear warehouse of a public dataset: three corridors,
-  1.47 m aisles that two trolleys cannot pass in, packing in the middle, 1 to 8 pickers and 4 packers. Compare crew sizes
-  with each other; do not read the clock times as a forecast. [Known gaps](docs/product.md#known-gaps-in-the-model)
+  1.47 m aisles that two trolleys cannot pass in, packing in the middle, 1 to 8 pickers and 4 packers. Your products take
+  the places of its products by how often they are ordered. Compare crew sizes with each other; do not read the clock
+  times as a forecast. [Known gaps](docs/product.md#known-gaps-in-the-model)
 - **What you did not give is assumed and listed beside the answer.** Every ordered product is on its shelf, and a piece
   takes the room of a shoe box unless you give `--itemSize`. That room moves the answer most: on one day, 1, 2 or 4 pieces
   in a shoe box's place gave 5, 3 and 2 pickers. [Review of the people answer](docs/design/people-review.md)
 - **The reader knows the exports it was built on, not yours.** In an exam of 51 real order exports it read 9 right,
-  refused 40 with the reason and read 2 wrong without saying so. Look at the column names the answer reports.
+  refused 40 with the reason and read 2 wrong without saying so. Check with `check_orders` which columns it took.
   [Known gaps](docs/product.md#known-gaps-in-the-model)
 
 Not there yet ([product goal](docs/product.md)): which products to move, your own floor plan, and a 3D view that opens at

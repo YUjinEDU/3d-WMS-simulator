@@ -16,8 +16,8 @@
 
 ## 내 파일로 해 보기
 
-[Git](https://git-scm.com/downloads)과 [Node.js](https://nodejs.org/) 20 이상이 필요합니다. 터미널(윈도우는 PowerShell)을
-열고 아래를 차례로 입력합니다.
+[Git](https://git-scm.com/downloads)과 [Node.js](https://nodejs.org/) 20 이상이 필요합니다. 터미널을
+열고 아래를 차례로 입력합니다. 윈도우에서는 시작 메뉴에서 `cmd`를 입력해 명령 프롬프트를 엽니다.
 
 ```bash
 git clone https://github.com/YUjinEDU/3d-WMS-simulator.git
@@ -25,20 +25,22 @@ cd 3d-WMS-simulator
 node lab/cli.js people orders.csv
 ```
 
-마지막 줄을 입력하기 전에, 내려받은 주문 파일을 새로 생긴 `3d-WMS-simulator` 폴더에 `orders.csv`라는 이름으로 복사해
-둡니다. 따로 설치할 것은 없습니다. 같은 날을 피커 1명부터 8명까지 각각 세 번씩 돌려 보고, 1분 안팎이면 답과 표, 그리고
+마지막 줄을 입력하기 전에, 내려받은 주문 파일을 새로 생긴 `3d-WMS-simulator` 폴더(터미널이 처음 열린 폴더 안)에
+`orders.csv`라는 이름으로 복사해 둡니다. 엑셀 파일이면 `orders.xlsx`로 저장하고 명령에도 그 이름을 씁니다.
+따로 설치할 것은 없습니다. 같은 날을 피커 1명부터 8명까지 각각 세 번씩 돌려 보고, 1분 안팎이면 답과 표, 그리고
 가정한 내용을 모두 보여 줍니다. **답은 아직 영어로만 나옵니다.** 한국어 답은 준비 중입니다.
 
-마감 시각이 있거나 상품이 작을 때, 주문이 왜 늦는지 알고 싶을 때는 이렇게 묻습니다.
+첫 줄은 상품이 손에 쥘 만큼 작을 때 16:00까지 모든 주문을 포장하는 가장 작은 인원을, 둘째 줄은 피커 2명일 때 주문이
+늦는 까닭과 도움이 될 변화를 묻습니다.
 
 ```bash
-node lab/cli.js people orders.csv --deadline 16:00 --itemSize hand   # 16:00까지 모든 주문을 포장하는 가장 작은 인원, 손에 쥘 만한 상품
-node lab/cli.js why orders.csv --pickers 2 --deadline 16:00          # 피커 2명일 때 늦는 주문의 원인과 도움이 될 변화
+node lab/cli.js people orders.csv --deadline 16:00 --itemSize hand
+node lab/cli.js why orders.csv --pickers 2 --deadline 16:00
 ```
 
 **파일에 필요한 것:** 주문 상품 한 줄이 한 행이고, 주문번호와 상품코드가 있으면 됩니다. 주문 시각과 수량이 있으면 더
 정확합니다. 카페24, 네이버 스마트스토어, 쿠팡, Shopify, Amazon, eBay, Odoo 내보내기의 열 이름은 알아봅니다
-(`lab/lib/orders.js`). 모르는 열 이름이면 어느 열을 못 찾았는지 말하고 멈춥니다. 그때는 첫 줄(머리글)을
+(`lab/lib/orders.js`). 엑셀에서 저장한 CSV(CP949)도 그대로 읽습니다. 모르는 열 이름이면 어느 열을 못 찾았는지 말하고 멈춥니다. 그때는 첫 줄(머리글)을
 `order_id,sku,qty,order_time`으로 바꿔 주세요. [예시 파일](src/ask/examples/footwear-2023-01-12.csv)이 그 모양입니다.
 `node lab/cli.js check_orders orders.csv`는 시뮬레이션 없이 파일을 어떻게 읽었는지만 보여 줍니다.
 
@@ -57,9 +59,11 @@ npm start
 <!-- 첫 릴리스(패키지 게시, 페이지 배포) 뒤에 이 블록의 주석을 풀고 실제 이름과 주소를 넣으세요.
 ## 내려받지 않고 쓰기
 
+Node 20 이상만 있으면 됩니다. 첫 줄은 내 파일의 답을, 둘째 줄은 답 화면과 3D 창고를 http://localhost:3001 에 엽니다.
+
 ```bash
-npx <name> people orders.csv     # Node 20 이상만 있으면 됩니다
-npx <name>                       # 답 화면과 3D 창고를 http://localhost:3001 에서
+npx <name> people orders.csv
+npx <name>
 ```
 
 설치 없이 페이지를 열 수도 있습니다: https://<owner>.github.io/<repository>/ask/
@@ -71,13 +75,13 @@ npx <name>                       # 답 화면과 3D 창고를 http://localhost:3
   비교하면 한 사람의 작업 속도는 맞습니다. 그런데 같은 통로에 동료가 있을 때 이 모델은 피킹 한 번에 7초를 잃고, 실제로는
   2초였습니다. 혼잡 손실은 좁은 통로에서의 최악의 경우로 읽어 주세요. [모델 검증](docs/data/model-check.md)
 - **아직 내 창고가 아닙니다.** 주문은 공개 데이터셋의 신발 창고에서 돌아갑니다. 통로 셋, 카트 두 대가 비켜 갈 수 없는
-  1.47 m 통로, 가운데 포장대, 피커 1~8명, 포장 작업자 4명입니다. 인원별 차이를 비교하는 데 쓰고, 시각 자체를 예측으로
-  믿지는 마세요. [알려진 한계](docs/product.md#known-gaps-in-the-model)
+  1.47 m 통로, 가운데 포장대, 피커 1~8명, 포장 작업자 4명입니다. 내 상품은 주문이 많은 순서대로 그 창고 상품의 자리에
+  놓입니다. 인원별 차이를 비교하는 데 쓰고, 시각 자체를 예측으로 믿지는 마세요. [알려진 한계](docs/product.md#known-gaps-in-the-model)
 - **주지 않은 값은 가정하고, 그 가정을 답 옆에 적습니다.** 주문한 상품은 모두 선반에 있다고 보고, `--itemSize`를 주지
   않으면 상품 하나가 신발 상자 하나만큼 자리를 차지한다고 봅니다. 이 자리가 답을 가장 크게 바꿉니다. 같은 날이라도 신발
   상자 한 칸에 1개, 2개, 4개가 들어가면 피커 5명, 3명, 2명이 나왔습니다. [피커 답 검토](docs/design/people-review.md)
 - **파일 읽기는 만들 때 본 형식만 압니다.** 실제 주문 파일 51개로 시험했더니 9개를 바르게 읽고, 40개는 이유를 대고
-  거절했고, 2개는 아무 말 없이 잘못 읽었습니다. 답에 나온 열 이름이 내 파일의 열과 맞는지 꼭 확인하세요.
+  거절했고, 2개는 아무 말 없이 잘못 읽었습니다. `check_orders`로 어느 열을 읽었는지 꼭 확인하세요.
   [알려진 한계](docs/product.md#known-gaps-in-the-model)
 
 아직 없는 것([제품 목표](docs/product.md)): 어떤 상품을 어디로 옮길지, 내 창고 평면 입력, 주문이 밀리기 시작한 순간을
