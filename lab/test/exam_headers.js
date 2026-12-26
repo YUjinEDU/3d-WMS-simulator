@@ -5,8 +5,10 @@
 //
 //   node lab/test/exam_headers.js <exam.json> [--detail] [--numbers] [--json] [--check]
 //
-// --check tells the reader the right columns (its own `columns` option) and expects every order-lines case to come out right: it checks the exam
-// itself (the made-up rows against the truth), not the reader. Anything but "right" there is a fault of the exam, to be fixed in the case.
+// --check tells the reader the right columns (its own `columns` option) and scores the order-lines cases again. It checks the exam itself (the
+// made-up rows against the truth), not the reader's eye for columns. What is still not "right" there is either a value the reader cannot read even
+// when told where it is (a date style it does not know, a date and a clock time in two columns: it takes one time column), or a fault of the case.
+// Look at those with --detail: the first kind is the ceiling of the exam for this reader, the second is to be fixed in the case.
 //
 // It writes each case to text and calls the reader as it is: readTable (lab/lib/orders.js) and splitDays (lab/lib/orderDay.js), nothing
 // else of the reader's insides, so that it keeps running when they change. A case is scored in one of four ways:
@@ -84,7 +86,14 @@ function wordsOf(results, cells) {
   }
   return withoutListings(parts.join("\n"), cells);
 }
-const named = (text, list) => list.some((n) => n.length > 1 && text.includes(norm(n)));
+// A name counts as named only when it is set apart: in quotes or backticks, in brackets, or as an item of a list (after a comma, a colon or a line break), and
+// not as the key of a {"key": ...} pair. A column called "Name" or "order" is therefore not named by the prose "Name it with columns: {"order": ...}".
+const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const named = (text, list) => list.some((n) => {
+  const t = norm(n);
+  if (t.length < 2) return false;
+  return new RegExp(`(?:^|[\\n"'\`«»“”‘’(\\[{,;:|])[ \\t]*${esc(t)}[ \\t]*(?=$|[\\n"'\`«»“”‘’)\\]},;|?.!])(?![\"'\`]?\\s*:)`, "u").test(text);
+});
 
 function run(c) {
   const text = textOf(c), headerLine = c.header;
@@ -128,9 +137,10 @@ function run(c) {
   if (!has(names(c, "order"), got.order)) bad(`order=${got.order}`, names(c, "order"));
   if (!has(names(c, "product"), got.product)) bad(`product=${got.product}`, names(c, "product"));
   if (names(c, "qty").length && !has(names(c, "qty"), got.qty)) bad(got.qty ? `qty=${got.qty}` : "qty dropped", names(c, "qty"));
-  const dateNames = [...names(c, "date"), ...names(c, "time")];
+  // date_optional: a due, delivery or pickup date is not required, and is not wrong to take when the file has no order date.
+  const dateNames = [...names(c, "date"), ...names(c, "time")], optional = names(c, "date_optional");
   if (dateNames.length && !has(dateNames, got.time)) bad(got.time ? `time=${got.time}` : "date dropped", dateNames);
-  if (!dateNames.length && got.time) bad(`time=${got.time} (the file has none)`, []);
+  if (!dateNames.length && got.time && !has(optional, got.time)) bad(`time=${got.time} (the file has none)`, []);
   if (got.size && !has(names(c, "variant"), got.size)) bad(`size=${got.size}`, names(c, "variant"));
 
   // Orders, units, days and clock times.

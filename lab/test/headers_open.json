@@ -4,9 +4,9 @@
   "half": "open",
   "split_rule": "The half of a case is decided by its system, not by its file: the first hexadecimal digit of sha256(salt + ':' + lower-case system name) is 0 to 7 for open, 8 to f for sealed. The salt (a random string) was fixed before any case was scored and is kept with the sealed half, so that the sealed systems cannot be worked out from this file. A repository of sample files counts as one system.",
   "about": "Each case is one header row exactly as the source shows it, with 6 to 10 rows MADE UP for this exam in the source's way of writing dates, numbers and order numbers (invented products, no names of people, no copy of any row). truth.orders lists, per order number as written, the units, the day and the clock minute (null when the file has no clock time); truth.days the orders and units per day. Where two columns would both do, all of them are listed.",
-  "cases": 57,
+  "cases": 58,
   "orders": 44,
-  "not_orders": 13
+  "not_orders": 14
  },
  "cases": [
   {
@@ -19,14 +19,14 @@
    "evidence_note": "Test fixture in a public repo with the 70-column Shopify Orders CSV header; the data rows are invented, the header is the Shopify layout.",
    "header": "Name,Email,Financial Status,Paid at,Fulfillment Status,Fulfilled at,Accepts Marketing,Currency,Subtotal,Shipping,Taxes,Total,Discount Code,Discount Amount,Shipping Method,Created at,Lineitem quantity,Lineitem name,Lineitem price,Lineitem compare-at price,Lineitem SKU,Lineitem requires shipping,Lineitem taxable,Lineitem fulfillment status,Billing Name,Billing Street,Billing Address1,Billing Address2,Billing Company,Billing City,Billing Zip,Billing Province,Billing Province Name,Billing Country,Billing Phone,Shipping Name,Shipping Street,Shipping Address1,Shipping Address2,Shipping Company,Shipping City,Shipping Zip,Shipping Province,Shipping Province Name,Shipping Country,Shipping Phone,Notes,Note Attributes,Canceled at,Payment Method,Payment Reference,Payment References,Refunded Amount,Vendor,Outstanding Balance,Employee,Location,Device ID,Id,Tags,Risk Level,Source,Lineitem discount,Tax 1 Name,Tax 1 Value,Phone,Payment ID,Payment terms,Next payment due at,Checkout fees",
    "rows": [
-    "#1010,,shipped,2026-11-10 09:27:43 -0400,shipped,,,EUR,39.68,77.74,58.27,79.28,1,9,4.92,2026-11-10 09:27:43 -0400,3,Desk lamp black,60.52,40.24,BC-286,18.06,64.18,shipped,Customer 2,,,,Customer 2,,,,Desk lamp black,1,,7.89,34.01,64.88,69.95,20.74,58.88,35.48,6.55,38.80,8,26.21,,,2026-11-10 09:27:43 -0400,,BC-286,BC-286,47.75,,paid,,,,,,,,5,30.49,42.15,,,,,42.32",
-    "#1011,,open,2026-11-10 10:37:56 -0400,open,,,EUR,46.68,76.38,77.72,46.87,2,7,25.93,2026-11-10 10:37:56 -0400,4,Candle vanilla,65.31,3.47,LA-548,78.08,18.49,paid,Customer 1,,,,Customer 1,,,,Candle vanilla,1,,47.30,89.55,28.14,90.65,66.45,33.03,55.94,8.91,79.43,3,28.22,,,2026-11-10 10:37:56 -0400,,LA-548,LA-548,71.04,,shipped,,,,,,,,6,82.56,59.10,,,,,78.03",
-    "#1013,,paid,2026-11-10 19:59:36 -0400,shipped,,,EUR,3.04,9.80,86.19,35.72,8,2,6.62,2026-11-10 19:59:36 -0400,2,Candle vanilla,68.75,24.01,LA-548,61.97,14.12,open,Customer 5,,,,Customer 5,,,,Candle vanilla,2,,70.77,66.46,5.94,84.28,33.44,39.02,84.83,52.76,87.50,9,56.77,,,2026-11-10 19:59:36 -0400,,LA-548,LA-548,6.88,,shipped,,,,,,,,5,44.44,72.50,,,,,11.47",
-    "#1013,,open,2026-11-10 19:59:36 -0400,shipped,,,EUR,10.29,85.12,12.22,30.97,8,7,65.05,,1,Desk lamp black,82.61,7.61,BC-286,78.20,27.79,open,Customer 5,,,,Customer 5,,,,Desk lamp black,1,,10.39,25.85,37.14,26.48,50.52,77.43,74.68,48.98,68.34,2,66.09,,,2026-11-10 19:59:36 -0400,,BC-286,BC-286,11.45,,paid,,,,,,,,1,81.68,45.39,,,,,28.92",
-    "#1021,,open,2026-11-17 19:07:59 -0400,open,,,EUR,21.01,48.90,49.67,77.17,7,8,21.01,2026-11-17 19:07:59 -0400,1,Candle vanilla,53.29,30.77,LA-548,26.98,54.85,paid,Customer 3,,,,Customer 3,,,,Candle vanilla,9,,77.91,39.82,32.68,71.13,47.19,58.26,51.84,74.62,87.51,3,50.46,,,2026-11-17 19:07:59 -0400,,LA-548,LA-548,86.52,,shipped,,,,,,,,5,47.47,6.18,,,,,53.35",
-    "#1028,,shipped,2026-11-23 14:39:39 -0400,shipped,,,EUR,18.28,85.50,32.65,25.47,8,6,45.53,2026-11-23 14:39:39 -0400,1,Steel water bottle,4.74,43.39,AL-357,36.08,79.83,paid,Customer 4,,,,Customer 4,,,,Steel water bottle,1,,24.31,11.93,84.51,74.19,4.70,30.52,67.75,21.47,41.19,7,8.49,,,2026-11-23 14:39:39 -0400,,AL-357,AL-357,42.63,,shipped,,,,,,,,5,70.61,67.00,,,,,19.64",
-    "#1028,,paid,2026-11-23 14:39:39 -0400,paid,,,EUR,86.75,29.35,31.08,19.13,3,4,85.91,,1,Wooden spoon set,29.17,85.03,CF-898,58.64,77.58,shipped,Customer 4,,,,Customer 4,,,,Wooden spoon set,4,,65.64,71.87,79.42,30.40,90.97,14.96,50.68,67.54,51.02,2,5.44,,,2026-11-23 14:39:39 -0400,,CF-898,CF-898,8.95,,open,,,,,,,,4,33.18,18.21,,,,,41.68",
-    "#1028,,shipped,2026-11-23 14:39:39 -0400,paid,,,EUR,66.59,66.22,85.13,68.29,7,5,48.60,,2,Tea towel stripe,57.30,38.48,PG-624,32.59,62.47,shipped,Customer 4,,,,Customer 4,,,,Tea towel stripe,1,,85.19,79.26,66.93,37.16,77.86,48.53,37.35,54.01,45.69,9,66.57,,,2026-11-23 14:39:39 -0400,,PG-624,PG-624,7.86,,shipped,,,,,,,,8,28.48,48.63,,,,,16.63"
+    "#1010,,shipped,2026-11-10 09:27:43 -0400,shipped,,,EUR,39.68,77.74,58.27,79.28,1,9,4.92,2026-11-10 09:27:43 -0400,3,Desk lamp black,60.52,40.24,BC-286,18.06,64.18,shipped,Customer 2,,,,Customer 2,,,,Desk lamp black,1,,7.89,34.01,64.88,69.95,20.74,58.88,35.48,6.55,38.80,8,26.21,,,,,BC-286,BC-286,,,shipped,,,,,,,,3,39.98,30.49,,,,,42.15",
+    "#1011,,paid,2026-11-10 10:37:56 -0400,shipped,,,EUR,74.44,70.74,40.75,74.44,2,7,25.93,2026-11-10 10:37:56 -0400,2,Tea towel stripe,65.31,3.47,FT-936,78.08,18.49,paid,Customer 1,,,,Customer 1,,,,Tea towel stripe,1,,47.30,89.55,28.14,90.65,66.45,33.03,55.94,8.91,79.43,3,28.22,,,,,FT-936,FT-936,,,open,,,,,,,,1,36.42,82.56,,,,,59.10",
+    "#1013,,paid,2026-11-10 19:59:36 -0400,paid,,,EUR,30.63,3.04,9.80,86.19,5,8,11.04,2026-11-10 19:59:36 -0400,1,Tea towel stripe,64.92,68.75,PG-624,24.01,61.97,paid,Customer 5,,,,Customer 5,,,,Tea towel stripe,2,,79.87,10.68,79.64,48.03,84.28,33.44,39.02,84.83,52.76,7,69.54,,,,,PG-624,PG-624,,,open,,,,,,,,1,90.62,38.42,,,,,46.89",
+    "#1013,,paid,2026-11-10 19:59:36 -0400,shipped,,,EUR,19.88,64.08,31.83,14.10,3,4,77.72,,4,Tea towel stripe,58.52,65.05,PG-624,82.61,7.61,open,Customer 5,,,,Customer 5,,,,Tea towel stripe,3,,27.79,68.89,7.08,41.23,87.35,16.94,26.48,50.52,77.43,9,48.98,,,,,PG-624,PG-624,,,open,,,,,,,,5,12.64,11.09,,,,,47.09",
+    "#1021,,shipped,2026-11-17 19:07:59 -0400,paid,,,EUR,20.04,71.90,21.01,48.90,6,9,77.17,2026-11-17 19:07:59 -0400,3,Linen cushion cover,57.59,21.01,FB-596,53.29,30.77,open,Customer 3,,,,Customer 3,,,,Linen cushion cover,4,,54.85,8.64,77.91,39.82,32.68,71.13,47.19,58.26,51.84,8,87.51,,,,,FB-596,FB-596,,,paid,,,,,,,,7,48.97,86.52,,,,,57.37",
+    "#1028,,paid,2026-11-23 14:39:39 -0400,paid,,,EUR,53.35,82.86,13.45,42.16,4,7,32.65,2026-11-23 14:39:39 -0400,3,Tea towel stripe,25.47,65.76,FT-936,45.43,55.02,open,Customer 4,,,,Customer 4,,,,Tea towel stripe,6,,41.94,36.08,79.83,3.00,24.31,11.93,84.51,74.19,4.70,4,54.95,,,,,FT-936,FT-936,,,open,,,,,,,,9,77.91,21.47,,,,,41.19",
+    "#1028,,shipped,2026-11-23 14:39:39 -0400,shipped,,,EUR,65.48,39.68,63.65,2.17,9,7,22.18,,1,Wooden spoon set,7.84,77.27,CF-898,37.29,10.17,paid,Customer 4,,,,Customer 4,,,,Wooden spoon set,3,,85.74,88.77,31.83,29.17,85.03,58.64,77.58,53.78,33.93,8,66.69,,,,,CF-898,CF-898,,,open,,,,,,,,6,30.40,90.97,,,,,14.96",
+    "#1028,,open,2026-11-23 14:39:39 -0400,shipped,,,EUR,4.86,10.03,46.06,31.31,3,3,23.39,,4,Wooden spoon set,70.72,41.58,CF-898,26.64,61.64,paid,Customer 4,,,,Customer 4,,,,Wooden spoon set,2,,68.29,52.86,89.33,48.60,57.30,38.48,32.59,62.47,39.06,3,79.26,,,,,CF-898,CF-898,,,open,,,,,,,,5,18.75,88.90,,,,,48.53"
    ],
    "eol": "lf",
    "bom": false,
@@ -47,6 +47,7 @@
     ],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {
      "#1010": {
       "units": 3,
@@ -55,25 +56,25 @@
       "clock": 567
      },
      "#1011": {
-      "units": 4,
+      "units": 2,
       "lines": 1,
       "day": "2026-11-10",
       "clock": 637
      },
      "#1013": {
-      "units": 3,
+      "units": 5,
       "lines": 2,
       "day": "2026-11-10",
       "clock": 1199
      },
      "#1021": {
-      "units": 1,
+      "units": 3,
       "lines": 1,
       "day": "2026-11-17",
       "clock": 1147
      },
      "#1028": {
-      "units": 4,
+      "units": 8,
       "lines": 3,
       "day": "2026-11-23",
       "clock": 879
@@ -88,12 +89,12 @@
      {
       "day": "2026-11-17",
       "orders": 1,
-      "units": 1
+      "units": 3
      },
      {
       "day": "2026-11-23",
       "orders": 1,
-      "units": 4
+      "units": 8
      }
     ]
    },
@@ -140,6 +141,7 @@
     ],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {
      "359-4705420-4703627": {
       "units": 4,
@@ -194,6 +196,42 @@
    "id": "o002"
   },
   {
+   "system": "Amazon",
+   "language": "en",
+   "kind": "not_orders",
+   "sep": "\t",
+   "link": "https://raw.githubusercontent.com/jackheaney95-design/marketplace-settlement-to-xero-myob-specs/HEAD/samples/amazon-v2-settlement-sample.tsv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "Anonymised sample of the Seller Central Settlement Report V2 (flat file); it has order-id, sku and quantity-purchased columns but rows are money postings.",
+   "header": "settlement-id\tsettlement-start-date\tsettlement-end-date\tdeposit-date\ttotal-amount\tcurrency\ttransaction-type\torder-id\tmerchant-order-id\tadjustment-id\tshipment-id\tmarketplace-name\tamount-type\tamount-description\tamount\tfulfillment-id\tposted-date\tposted-date-time\torder-item-code\tmerchant-order-item-id\tmerchant-adjustment-item-id\tsku\tquantity-purchased\tpromotion-id",
+   "rows": [
+    "1000\t\t\t\t53.48\tEUR\t\t1000\t1000\t1000\t1000\tNotebook A5 lined 1\t63.85\tNotebook A5 lined 1\t68.69\t1000\t\t\tNotebook A5 lined 1\tNotebook A5 lined 1\tNotebook A5 lined 1\tMH-7680\t40\t1000",
+    "1003\t\t\t\t38.76\tEUR\t\t1003\t1003\t1003\t1003\tGarden gloves 2\t29.03\tGarden gloves 2\t48.58\t1003\t\t\tGarden gloves 2\tGarden gloves 2\tGarden gloves 2\tHA-3271\t13\t1003",
+    "1006\t\t\t\t46.00\tEUR\t\t1006\t1006\t1006\t1006\tSoap bar lavender 3\t80.88\tSoap bar lavender 3\t61.83\t1006\t\t\tSoap bar lavender 3\tSoap bar lavender 3\tSoap bar lavender 3\tPT-8622\t39\t1006",
+    "1009\t\t\t\t44.82\tEUR\t\t1009\t1009\t1009\t1009\tCandle vanilla 4\t6.56\tCandle vanilla 4\t6.93\t1009\t\t\tCandle vanilla 4\tCandle vanilla 4\tCandle vanilla 4\tTR-1133\t16\t1009",
+    "1012\t\t\t\t4.48\tEUR\t\t1012\t1012\t1012\t1012\tCeramic mug blue 5\t43.78\tCeramic mug blue 5\t41.86\t1012\t\t\tCeramic mug blue 5\tCeramic mug blue 5\tCeramic mug blue 5\tEE-8384\t17\t1012",
+    "1015\t\t\t\t19.77\tEUR\t\t1015\t1015\t1015\t1015\tSteel water bottle 6\t14.15\tSteel water bottle 6\t7.26\t1015\t\t\tSteel water bottle 6\tSteel water bottle 6\tSteel water bottle 6\tLM-3985\t35\t1015",
+    "1018\t\t\t\t71.74\tEUR\t\t1018\t1018\t1018\t1018\tTea towel stripe 7\t66.98\tTea towel stripe 7\t68.93\t1018\t\t\tTea towel stripe 7\tTea towel stripe 7\tTea towel stripe 7\tBH-3616\t25\t1018",
+    "1021\t\t\t\t14.93\tEUR\t\t1021\t1021\t1021\t1021\tNotebook A5 lined 8\t69.82\tNotebook A5 lined 8\t74.29\t1021\t\t\tNotebook A5 lined 8\tNotebook A5 lined 8\tNotebook A5 lined 8\tMH-7687\t1\t1021"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [],
+    "product": [],
+    "qty": [],
+    "date": [],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {},
+    "days": []
+   },
+   "not_orders_because": "settlement report: one row per fee/charge posting (amount-type, amount-description, amount), many rows have no order; bookkeeping, not order lines",
+   "verified": "exact",
+   "id": "o003"
+  },
+  {
    "system": "Shopify",
    "language": "en",
    "kind": "orders",
@@ -203,13 +241,13 @@
    "evidence_note": "Fictional sample of a Shopify Orders CSV (34-column subset, older \"Lineitem compare at price\" spelling) used as test input by a report tool; continuation rows leave the order columns blank.",
    "header": "Name,Email,Financial Status,Paid at,Fulfillment Status,Fulfilled at,Accepts Marketing,Currency,Subtotal,Shipping,Taxes,Total,Discount Code,Discount Amount,Shipping Method,Created at,Lineitem quantity,Lineitem name,Lineitem price,Lineitem compare at price,Lineitem sku,Lineitem requires shipping,Lineitem taxable,Lineitem fulfillment status,Billing Name,Billing City,Billing Province,Shipping Name,Notes,Cancelled at,Payment Method,Refunded Amount,Vendor,Id",
    "rows": [
-    "#1230,,paid,2026-12-08 16:13:30 -0400,paid,,,EUR,43.64,46.26,69.99,27.67,2,6,24.08,2026-12-08 16:13:30 -0400,2,Wooden spoon set,72.10,48.23,SD-292,60.73,85.43,shipped,Customer 2,,,9.82,,2026-12-08 16:13:30 -0400,,56.41,,",
-    "#1213,,shipped,2026-12-08 19:12:11 -0400,shipped,,,EUR,10.46,77.96,51.39,17.31,8,5,12.72,2026-12-08 19:12:11 -0400,1,Notebook A5 lined,56.19,23.04,AG-652,30.08,31.39,paid,Customer 3,,,83.52,,2026-12-08 19:12:11 -0400,,5.35,,",
-    "#1198,,shipped,2026-12-19 19:29:54 -0400,paid,,,EUR,3.86,3.64,86.31,21.68,8,8,71.99,2026-12-19 19:29:54 -0400,1,Desk lamp black,54.54,15.96,ER-228,88.74,43.63,paid,Customer 4,,,15.53,,2026-12-19 19:29:54 -0400,,54.94,,",
-    "#1198,,open,2026-12-19 19:29:54 -0400,paid,,,EUR,38.71,14.82,54.14,59.77,8,5,89.72,,4,Tea towel stripe,57.72,68.78,CE-387,78.03,23.43,open,Customer 4,,,37.17,,2026-12-19 19:29:54 -0400,,52.76,,",
-    "#1198,,open,2026-12-19 19:29:54 -0400,shipped,,,EUR,15.16,66.17,66.63,61.42,2,7,65.51,,4,Tea towel stripe,53.80,35.94,CE-387,15.00,47.84,shipped,Customer 4,,,82.89,,2026-12-19 19:29:54 -0400,,41.84,,",
-    "#1195,,paid,2026-12-27 15:12:59 -0400,open,,,EUR,20.29,5.83,81.99,13.20,3,3,77.97,2026-12-27 15:12:59 -0400,1,Tea towel stripe,56.38,49.52,CE-635,56.73,52.88,paid,Customer 5,,,3.33,,2026-12-27 15:12:59 -0400,,7.65,,",
-    "#1220,,shipped,2026-12-27 16:24:28 -0400,open,,,EUR,66.24,29.22,51.34,57.03,1,5,87.12,2026-12-27 16:24:28 -0400,1,Notebook A5 lined,15.15,90.77,HE-787,28.23,24.71,shipped,Customer 1,,,83.79,,2026-12-27 16:24:28 -0400,,36.42,,"
+    "#1230,,paid,2026-12-08 16:13:30 -0400,paid,,,EUR,43.64,46.26,69.99,27.67,2,6,24.08,2026-12-08 16:13:30 -0400,2,Wooden spoon set,72.10,48.23,SD-292,60.73,85.43,shipped,Customer 2,,,9.82,,,,,,",
+    "#1213,,open,2026-12-08 19:12:11 -0400,open,,,EUR,11.43,59.89,10.46,77.96,7,5,17.31,2026-12-08 19:12:11 -0400,3,Wooden spoon set,60.35,12.72,SD-292,56.19,23.04,paid,Customer 3,,,10.29,,,,,,",
+    "#1198,,paid,2026-12-19 19:29:54 -0400,open,,,EUR,54.03,37.27,90.11,45.00,1,1,66.84,2026-12-19 19:29:54 -0400,2,Tea towel stripe,33.19,70.59,CE-387,65.69,54.54,paid,Customer 4,,,88.74,,,,,,",
+    "#1198,,paid,2026-12-19 19:29:54 -0400,paid,,,EUR,55.52,75.52,75.18,38.71,2,7,16.57,,6,Soap bar lavender,79.60,79.38,CB-896,89.72,57.72,open,Customer 4,,,80.76,,,,,,",
+    "#1198,,shipped,2026-12-19 19:29:54 -0400,open,,,EUR,37.17,52.76,56.87,35.13,3,9,19.64,,1,Notebook A5 lined,65.95,61.42,HE-787,13.51,65.51,shipped,Customer 4,,,82.33,,,,,,",
+    "#1195,,paid,2026-12-27 15:12:59 -0400,shipped,,,EUR,86.35,82.89,41.84,79.04,2,3,31.03,2026-12-27 15:12:59 -0400,1,Notebook A5 lined,85.79,13.20,AG-652,79.99,20.72,open,Customer 5,,,77.21,,,,,,",
+    "#1220,,shipped,2026-12-27 16:24:28 -0400,shipped,,,EUR,54.54,75.50,90.19,3.33,1,9,17.98,2026-12-27 16:24:28 -0400,4,Tea towel stripe,5.34,80.64,CE-635,26.27,24.49,shipped,Customer 1,,,57.03,,,,,,"
    ],
    "eol": "lf",
    "bom": false,
@@ -230,6 +268,7 @@
     ],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {
      "#1230": {
       "units": 2,
@@ -238,7 +277,7 @@
       "clock": 973
      },
      "#1213": {
-      "units": 1,
+      "units": 3,
       "lines": 1,
       "day": "2026-12-08",
       "clock": 1152
@@ -256,7 +295,7 @@
       "clock": 912
      },
      "#1220": {
-      "units": 1,
+      "units": 4,
       "lines": 1,
       "day": "2026-12-27",
       "clock": 984
@@ -266,7 +305,7 @@
      {
       "day": "2026-12-08",
       "orders": 2,
-      "units": 3
+      "units": 5
      },
      {
       "day": "2026-12-19",
@@ -276,12 +315,12 @@
      {
       "day": "2026-12-27",
       "orders": 2,
-      "units": 2
+      "units": 5
      }
     ]
    },
    "verified": "exact",
-   "id": "o003"
+   "id": "o004"
   },
   {
    "system": "JTL-Wawi",
@@ -316,6 +355,7 @@
     "date": [],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {
      "1009": {
       "units": 1,
@@ -345,7 +385,7 @@
     "days": []
    },
    "verified": "exact in page text",
-   "id": "o004"
+   "id": "o005"
   },
   {
    "system": "PrestaShop",
@@ -373,12 +413,13 @@
     "date": [],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {},
     "days": []
    },
    "not_orders_because": "product import list: one row per product, Quantity is stock, no order number or date",
    "verified": "exact",
-   "id": "o005"
+   "id": "o006"
   },
   {
    "system": "Magento",
@@ -390,19 +431,18 @@
    "evidence_note": "Vendor sample (Firebear, public repo) of the Magento 2 order import/export file: 562 columns, sales_order columns first and sales_order_item columns prefixed \"item:\"; the order columns are blank on following item rows.",
    "header": "entity_id,increment_id,state,status,coupon_code,protect_code,shipping_description,is_virtual,store_id,customer_id,base_discount_amount,base_discount_canceled,base_discount_invoiced,base_discount_refunded,base_grand_total,base_shipping_amount,base_shipping_canceled,base_shipping_invoiced,base_shipping_refunded,base_shipping_tax_amount,base_shipping_tax_refunded,base_subtotal,base_subtotal_canceled,base_subtotal_invoiced,base_subtotal_refunded,base_tax_amount,base_tax_canceled,base_tax_invoiced,base_tax_refunded,base_to_global_rate,base_to_order_rate,base_total_canceled,base_total_invoiced,base_total_invoiced_cost,base_total_offline_refunded,base_total_online_refunded,base_total_paid,base_total_qty_ordered,base_total_refunded,discount_amount,discount_canceled,discount_invoiced,discount_refunded,grand_total,shipping_amount,shipping_canceled,shipping_invoiced,shipping_refunded,shipping_tax_amount,shipping_tax_refunded,store_to_base_rate,store_to_order_rate,subtotal,subtotal_canceled,subtotal_invoiced,subtotal_refunded,tax_amount,tax_canceled,tax_invoiced,tax_refunded,total_canceled,total_invoiced,total_offline_refunded,total_online_refunded,total_paid,total_qty_ordered,total_refunded,can_ship_partially,can_ship_partially_item,customer_is_guest,customer_note_notify,billing_address_id,customer_group_id,edit_increment,email_sent,send_email,forced_shipment_with_invoice,payment_auth_expiration,quote_address_id,quote_id,shipping_address_id,adjustment_negative,adjustment_positive,base_adjustment_negative,base_adjustment_positive,base_shipping_discount_amount,base_subtotal_incl_tax,base_total_due,payment_authorization_amount,shipping_discount_amount,subtotal_incl_tax,total_due,weight,customer_dob,applied_rule_ids,base_currency_code,customer_email,customer_firstname,customer_lastname,customer_middlename,customer_prefix,customer_suffix,customer_taxvat,discount_description,ext_customer_id,ext_order_id,global_currency_code,hold_before_state,hold_before_status,order_currency_code,original_increment_id,relation_child_id,relation_child_real_id,relation_parent_id,relation_parent_real_id,remote_ip,shipping_method,store_currency_code,x_forwarded_for,customer_note,created_at,updated_at,total_item_count,customer_gender,discount_tax_compensation_amount,base_discount_tax_compensation_amount,shipping_discount_tax_compensation_amount,base_shipping_discount_tax_compensation_amnt,discount_tax_compensation_invoiced,base_discount_tax_compensation_invoiced,discount_tax_compensation_refunded,base_discount_tax_compensation_refunded,shipping_incl_tax,base_shipping_incl_tax,coupon_rule_name,paypal_ipn_customer_notified,gift_message_id,status_label,item:item_id,item:order_id,item:parent_item_id,item:quote_item_id,item:store_id,item:created_at,item:updated_at,item:product_id,item:product_type,item:product_options,item:weight,item:is_virtual,item:sku,item:name,item:description,item:applied_rule_ids,item:additional_data,item:is_qty_decimal,item:no_discount,item:qty_backordered,item:qty_canceled,item:qty_invoiced,item:qty_ordered,item:qty_refunded,item:qty_shipped,item:base_cost,item:price,item:base_price,item:original_price,item:base_original_price,item:tax_percent,item:tax_amount,item:base_tax_amount,item:tax_invoiced,item:base_tax_invoiced,item:discount_percent,item:discount_amount,item:base_discount_amount,item:discount_invoiced,item:base_discount_invoiced,item:amount_refunded,item:base_amount_refunded,item:row_total,item:base_row_total,item:row_invoiced,item:base_row_invoiced,item:row_weight,item:base_tax_before_discount,item:tax_before_discount,item:ext_order_item_id,item:locked_do_invoice,item:locked_do_ship,item:price_incl_tax,item:base_price_incl_tax,item:row_total_incl_tax,item:base_row_total_incl_tax,item:discount_tax_compensation_amount,item:base_discount_tax_compensation_amount,item:discount_tax_compensation_invoiced,item:base_discount_tax_compensation_invoiced,item:discount_tax_compensation_refunded,item:base_discount_tax_compensation_refunded,item:tax_canceled,item:discount_tax_compensation_canceled,item:tax_refunded,item:base_tax_refunded,item:discount_refunded,item:base_discount_refunded,item:free_shipping,item:gift_message_id,item:gift_message_available,item:weee_tax_applied,item:weee_tax_applied_amount,item:weee_tax_applied_row_amount,item:weee_tax_disposition,item:weee_tax_row_disposition,item:base_weee_tax_applied_amount,item:base_weee_tax_applied_row_amnt,item:base_weee_tax_disposition,item:base_weee_tax_row_disposition,address:entity_id,address:parent_id,address:customer_address_id,address:quote_address_id,address:region_id,address:customer_id,address:fax,address:region,address:postcode,address:lastname,address:street,address:city,address:email,address:telephone,address:country_id,address:firstname,address:address_type,address:prefix,address:middlename,address:suffix,address:company,address:vat_id,address:vat_is_valid,address:vat_request_id,address:vat_request_date,address:vat_request_success,payment:entity_id,payment:parent_id,payment:base_shipping_captured,payment:shipping_captured,payment:amount_refunded,payment:base_amount_paid,payment:amount_canceled,payment:base_amount_authorized,payment:base_amount_paid_online,payment:base_amount_refunded_online,payment:base_shipping_amount,payment:shipping_amount,payment:amount_paid,payment:amount_authorized,payment:base_amount_ordered,payment:base_shipping_refunded,payment:shipping_refunded,payment:base_amount_refunded,payment:amount_ordered,payment:base_amount_canceled,payment:quote_payment_id,payment:additional_data,payment:cc_exp_month,payment:cc_ss_start_year,payment:echeck_bank_name,payment:method,payment:cc_debug_request_body,payment:cc_secure_verify,payment:protection_eligibility,payment:cc_approval,payment:cc_last_4,payment:cc_status_description,payment:echeck_type,payment:cc_debug_response_serialized,payment:cc_ss_start_month,payment:echeck_account_type,payment:last_trans_id,payment:cc_cid_status,payment:cc_owner,payment:cc_type,payment:po_number,payment:cc_exp_year,payment:cc_status,payment:echeck_routing_number,payment:account_status,payment:anet_trans_method,payment:cc_debug_response_body,payment:cc_ss_issue,payment:echeck_account_name,payment:cc_avs_status,payment:cc_number_enc,payment:cc_trans_id,payment:address_status,payment:additional_information,transaction:transaction_id,transaction:parent_id,transaction:order_id,transaction:payment_id,transaction:txn_id,transaction:parent_txn_id,transaction:txn_type,transaction:is_closed,transaction:additional_information,transaction:created_at,shipment:entity_id,shipment:store_id,shipment:total_weight,shipment:total_qty,shipment:email_sent,shipment:send_email,shipment:order_id,shipment:customer_id,shipment:shipping_address_id,shipment:billing_address_id,shipment:shipment_status,shipment:increment_id,shipment:created_at,shipment:updated_at,shipment:packages,shipment:shipping_label,shipment:customer_note,shipment:customer_note_notify,shipment_item:entity_id,shipment_item:parent_id,shipment_item:row_total,shipment_item:price,shipment_item:weight,shipment_item:qty,shipment_item:product_id,shipment_item:order_item_id,shipment_item:additional_data,shipment_item:description,shipment_item:name,shipment_item:sku,shipment_comment:entity_id,shipment_comment:parent_id,shipment_comment:is_customer_notified,shipment_comment:is_visible_on_front,shipment_comment:comment,shipment_comment:created_at,shipment_track:entity_id,shipment_track:parent_id,shipment_track:weight,shipment_track:qty,shipment_track:order_id,shipment_track:track_number,shipment_track:description,shipment_track:title,shipment_track:carrier_code,shipment_track:created_at,shipment_track:updated_at,invoice:entity_id,invoice:store_id,invoice:base_grand_total,invoice:shipping_tax_amount,invoice:tax_amount,invoice:base_tax_amount,invoice:store_to_order_rate,invoice:base_shipping_tax_amount,invoice:base_discount_amount,invoice:base_to_order_rate,invoice:grand_total,invoice:shipping_amount,invoice:subtotal_incl_tax,invoice:base_subtotal_incl_tax,invoice:store_to_base_rate,invoice:base_shipping_amount,invoice:total_qty,invoice:base_to_global_rate,invoice:subtotal,invoice:base_subtotal,invoice:discount_amount,invoice:billing_address_id,invoice:is_used_for_refund,invoice:order_id,invoice:email_sent,invoice:send_email,invoice:can_void_flag,invoice:state,invoice:shipping_address_id,invoice:store_currency_code,invoice:transaction_id,invoice:order_currency_code,invoice:base_currency_code,invoice:global_currency_code,invoice:increment_id,invoice:created_at,invoice:updated_at,invoice:discount_tax_compensation_amount,invoice:base_discount_tax_compensation_amount,invoice:shipping_discount_tax_compensation_amount,invoice:base_shipping_discount_tax_compensation_amnt,invoice:shipping_incl_tax,invoice:base_shipping_incl_tax,invoice:base_total_refunded,invoice:discount_description,invoice:customer_note,invoice:customer_note_notify,invoice_item:entity_id,invoice_item:parent_id,invoice_item:base_price,invoice_item:tax_amount,invoice_item:base_row_total,invoice_item:discount_amount,invoice_item:row_total,invoice_item:base_discount_amount,invoice_item:price_incl_tax,invoice_item:base_tax_amount,invoice_item:base_price_incl_tax,invoice_item:qty,invoice_item:base_cost,invoice_item:price,invoice_item:base_row_total_incl_tax,invoice_item:row_total_incl_tax,invoice_item:product_id,invoice_item:order_item_id,invoice_item:additional_data,invoice_item:description,invoice_item:sku,invoice_item:name,invoice_item:discount_tax_compensation_amount,invoice_item:base_discount_tax_compensation_amount,invoice_item:tax_ratio,invoice_item:weee_tax_applied,invoice_item:weee_tax_applied_amount,invoice_item:weee_tax_applied_row_amount,invoice_item:weee_tax_disposition,invoice_item:weee_tax_row_disposition,invoice_item:base_weee_tax_applied_amount,invoice_item:base_weee_tax_applied_row_amnt,invoice_item:base_weee_tax_disposition,invoice_item:base_weee_tax_row_disposition,invoice_comment:entity_id,invoice_comment:parent_id,invoice_comment:is_customer_notified,invoice_comment:is_visible_on_front,invoice_comment:comment,invoice_comment:created_at,creditmemo:entity_id,creditmemo:store_id,creditmemo:adjustment_positive,creditmemo:base_shipping_tax_amount,creditmemo:store_to_order_rate,creditmemo:base_discount_amount,creditmemo:base_to_order_rate,creditmemo:grand_total,creditmemo:base_adjustment_negative,creditmemo:base_subtotal_incl_tax,creditmemo:shipping_amount,creditmemo:subtotal_incl_tax,creditmemo:adjustment_negative,creditmemo:base_shipping_amount,creditmemo:store_to_base_rate,creditmemo:base_to_global_rate,creditmemo:base_adjustment,creditmemo:base_subtotal,creditmemo:discount_amount,creditmemo:subtotal,creditmemo:adjustment,creditmemo:base_grand_total,creditmemo:base_adjustment_positive,creditmemo:base_tax_amount,creditmemo:shipping_tax_amount,creditmemo:tax_amount,creditmemo:order_id,creditmemo:email_sent,creditmemo:send_email,creditmemo:creditmemo_status,creditmemo:state,creditmemo:shipping_address_id,creditmemo:billing_address_id,creditmemo:invoice_id,creditmemo:store_currency_code,creditmemo:order_currency_code,creditmemo:base_currency_code,creditmemo:global_currency_code,creditmemo:transaction_id,creditmemo:increment_id,creditmemo:created_at,creditmemo:updated_at,creditmemo:discount_tax_compensation_amount,creditmemo:base_discount_tax_compensation_amount,creditmemo:shipping_discount_tax_compensation_amount,creditmemo:base_shipping_discount_tax_compensation_amnt,creditmemo:shipping_incl_tax,creditmemo:base_shipping_incl_tax,creditmemo:discount_description,creditmemo:customer_note,creditmemo:customer_note_notify,creditmemo_item:entity_id,creditmemo_item:parent_id,creditmemo_item:base_price,creditmemo_item:tax_amount,creditmemo_item:base_row_total,creditmemo_item:discount_amount,creditmemo_item:row_total,creditmemo_item:base_discount_amount,creditmemo_item:price_incl_tax,creditmemo_item:base_tax_amount,creditmemo_item:base_price_incl_tax,creditmemo_item:qty,creditmemo_item:base_cost,creditmemo_item:price,creditmemo_item:base_row_total_incl_tax,creditmemo_item:row_total_incl_tax,creditmemo_item:product_id,creditmemo_item:order_item_id,creditmemo_item:additional_data,creditmemo_item:description,creditmemo_item:sku,creditmemo_item:name,creditmemo_item:discount_tax_compensation_amount,creditmemo_item:base_discount_tax_compensation_amount,creditmemo_item:tax_ratio,creditmemo_item:weee_tax_applied,creditmemo_item:weee_tax_applied_amount,creditmemo_item:weee_tax_applied_row_amount,creditmemo_item:weee_tax_disposition,creditmemo_item:weee_tax_row_disposition,creditmemo_item:base_weee_tax_applied_amount,creditmemo_item:base_weee_tax_applied_row_amnt,creditmemo_item:base_weee_tax_disposition,creditmemo_item:base_weee_tax_row_disposition,creditmemo_comment:entity_id,creditmemo_comment:parent_id,creditmemo_comment:is_customer_notified,creditmemo_comment:is_visible_on_front,creditmemo_comment:comment,creditmemo_comment:created_at,status_history:entity_id,status_history:parent_id,status_history:is_customer_notified,status_history:is_visible_on_front,status_history:comment,status_history:status,status_history:created_at,status_history:entity_name,tax:tax_id,tax:order_id,tax:code,tax:title,tax:percent,tax:amount,tax:priority,tax:position,tax:base_amount,tax:process,tax:base_real_amount,tax_item:tax_item_id,tax_item:tax_id,tax_item:item_id,tax_item:tax_percent,tax_item:amount,tax_item:base_amount,tax_item:real_amount,tax_item:real_base_amount,tax_item:associated_item_id,tax_item:taxable_item_type",
    "rows": [
-    ",1222222255,,open,TF-238,TF-238,63.97,,,Customer 4,1,2026-09-06 14:48:27,7,8,50.27,87.83,2026-09-06 14:48:27,44.64,75.77,85.36,49.68,63.76,2026-09-06 14:48:27,57.08,48.79,27.53,2026-09-06 14:48:27,44.50,57.16,19.06,2.30,2026-09-06 14:48:27,25.01,11.30,32.33,24.87,2026-09-06 14:48:27,9,55.49,9,2026-09-06 14:48:27,8,9,34.72,66.94,2026-09-06 14:48:27,88.90,39.91,54.90,43.97,8.17,34.20,48.61,2026-09-06 14:48:27,80.02,16.43,40.66,2026-09-06 14:48:27,60.39,28.80,2026-09-06 14:48:27,54.83,24.87,89.49,2026-09-06 14:48:27,1,49.94,,Candle vanilla,Customer 4,Customer 4,,Customer 4,,,,,,,,3.06,,,,,7,90.31,54.51,88.25,1,46.98,25.68,,Customer 4,,EUR,,Customer 4,Customer 4,Customer 4,Customer 4,Customer 4,53.59,1,Customer 4,,EUR,,paid,EUR,,,,,,,65.35,EUR,,Customer 4,2026-09-06 14:48:27,2026-09-06 14:48:27,1,Customer 4,8,7,1,2,3,5,2,7,59.58,27.08,Candle vanilla,Customer 4,,open,Candle vanilla,1222222255,Candle vanilla,Candle vanilla,Candle vanilla,2026-09-06 14:48:27,2026-09-06 14:48:27,Candle vanilla,Candle vanilla,Candle vanilla,Candle vanilla,Candle vanilla,TF-238,Candle vanilla,Candle vanilla,Candle vanilla,2026-09-06 14:48:27,3,3,5,2026-09-06 14:48:27,2,6,7,2026-09-06 14:48:27,33.36,8.36,72.45,68.23,23.49,84.76,72.85,20.43,69.06,79.39,9,2,5,3,6,44.09,4.79,55.47,45.05,Candle vanilla,Candle vanilla,Candle vanilla,4,4,Candle vanilla,Candle vanilla,Candle vanilla,90.79,79.37,52.86,35.27,7,5,9,7,5,1,2026-09-06 14:48:27,2026-09-06 14:48:27,55.82,75.71,1,1,58.61,Candle vanilla,Candle vanilla,48.04,75.27,7.31,15.86,19.91,27.49,87.20,38.00,15.28,,,Customer 4,,,Customer 4,,,TF-238,Candle vanilla,,,,,8,Candle vanilla,,TF-238,Candle vanilla,,Customer 4,46.49,87.85,79.79,2026-09-06 14:48:27,19.71,,,44.99,70.32,50.77,2026-09-06 14:48:27,2026-09-06 14:48:27,57.26,2026-09-06 14:48:27,81.18,37.21,45.38,2026-09-06 14:48:27,23.05,9.89,65.45,54.88,43.05,63.97,2026-09-06 14:48:27,,2026-09-06 14:48:27,,,Candle vanilla,,,,,,,paid,,,,8,,paid,,,,,shipped,,open,89.03,,,3,paid,,,shipped,,,,,,,,,,,2026-09-06 14:48:27,,,23.20,9,,,,Customer 4,28.61,,open,,2026-09-06 14:48:27,2026-09-06 14:48:27,,53.71,Customer 4,Customer 4,Candle vanilla,Candle vanilla,40.33,42.39,Candle vanilla,6,Candle vanilla,Candle vanilla,2026-09-06 14:48:27,Candle vanilla,Candle vanilla,Candle vanilla,,,Customer 4,,,2026-09-06 14:48:27,,,,4,,,Candle vanilla,Candle vanilla,TF-238,2026-09-06 14:48:27,2026-09-06 14:48:27,,,75.72,85.60,15.73,29.36,81.66,51.24,6,16.01,30.07,67.88,20.75,20.45,13.48,40.90,8,14.32,2.67,41.71,4,,TF-238,,,,,,13.25,EUR,,EUR,EUR,EUR,,2026-09-06 14:48:27,2026-09-06 14:48:27,3,8,3,8,82.72,72.56,27.74,9,Customer 4,Customer 4,Candle vanilla,Candle vanilla,44.37,85.56,23.14,4,50.37,1,16.40,34.64,28.43,4,32.76,22.91,68.81,88.65,Candle vanilla,Candle vanilla,2026-09-06 14:48:27,Candle vanilla,Candle vanilla,Candle vanilla,7,1,51.48,18.28,67.23,86.45,26.67,42.79,38.13,86.30,49.54,19.83,,,Customer 4,,,2026-09-06 14:48:27,,,,23.13,22.64,8,73.56,4.42,,10.17,24.09,44.89,,30.08,65.66,16.01,,39.98,3,57.14,,68.12,,58.21,20.16,32.19,,,,shipped,,51.29,,,EUR,EUR,EUR,EUR,,,2026-09-06 14:48:27,2026-09-06 14:48:27,2,3,8,9,33.24,71.87,7,Customer 4,Customer 4,Candle vanilla,Candle vanilla,64.50,90.62,84.65,7,75.82,6,79.48,13.54,75.85,4,50.03,17.03,42.79,49.52,Candle vanilla,Candle vanilla,2026-09-06 14:48:27,Candle vanilla,Candle vanilla,Candle vanilla,5,1,45.62,35.03,70.24,51.86,75.23,42.61,61.29,66.63,60.87,42.53,,,Customer 4,,,2026-09-06 14:48:27,paid,open,paid,open,open,paid,paid,shipped,34.84,73.82,22.29,12.97,33.85,24.55,57.92,83.40,10.81,53.35,20.41,53.94,4.60,14.69,51.40,74.63,87.68,22.16,32.05,30.29,69.46",
-    ",1222222264,,paid,GP-986,GP-986,20.17,,,Customer 3,8,2026-09-06 16:37:07,2,3,60.43,55.09,2026-09-06 16:37:07,54.36,46.44,12.08,5.92,4.76,2026-09-06 16:37:07,61.59,67.61,7.13,2026-09-06 16:37:07,12.31,16.53,58.68,86.98,2026-09-06 16:37:07,50.71,71.62,46.52,84.83,2026-09-06 16:37:07,1,84.64,1,2026-09-06 16:37:07,1,8,20.48,19.41,2026-09-06 16:37:07,59.15,80.24,75.91,57.29,27.23,3.67,47.65,2026-09-06 16:37:07,78.72,21.93,74.19,2026-09-06 16:37:07,71.49,16.88,2026-09-06 16:37:07,90.57,51.49,52.68,2026-09-06 16:37:07,4,34.06,,Desk lamp black,Customer 3,Customer 3,,Customer 3,,,,,,,,71.51,,,,,8,58.73,14.12,5.05,5,35.68,2.34,,Customer 3,,EUR,,Customer 3,Customer 3,Customer 3,Customer 3,Customer 3,66.03,1,Customer 3,,EUR,,open,EUR,,,,,,,69.37,EUR,,Customer 3,2026-09-06 16:37:07,2026-09-06 16:37:07,5,Customer 3,1,6,9,1,1,3,6,8,69.90,79.54,Desk lamp black,Customer 3,,open,Desk lamp black,1222222264,Desk lamp black,Desk lamp black,Desk lamp black,2026-09-06 16:37:07,2026-09-06 16:37:07,Desk lamp black,Desk lamp black,Desk lamp black,Desk lamp black,Desk lamp black,GP-986,Desk lamp black,Desk lamp black,Desk lamp black,2026-09-06 16:37:07,4,2,8,2026-09-06 16:37:07,6,4,8,2026-09-06 16:37:07,79.71,34.76,88.55,4.08,29.22,19.80,65.61,90.52,31.96,60.57,1,5,5,7,9,67.43,18.76,66.90,63.22,Desk lamp black,Desk lamp black,Desk lamp black,5,7,Desk lamp black,Desk lamp black,Desk lamp black,70.35,41.84,24.20,48.55,6,1,9,2,5,8,2026-09-06 16:37:07,2026-09-06 16:37:07,48.42,2.56,6,7,38.44,Desk lamp black,Desk lamp black,88.92,54.13,89.74,79.13,8.38,68.71,52.17,8.54,80.84,,,Customer 3,,,Customer 3,,,GP-986,Desk lamp black,,,,,1,Desk lamp black,,GP-986,Desk lamp black,,Customer 3,4.09,82.32,26.23,2026-09-06 16:37:07,82.96,,,46.28,53.99,47.04,2026-09-06 16:37:07,2026-09-06 16:37:07,69.92,2026-09-06 16:37:07,21.73,41.42,86.98,2026-09-06 16:37:07,74.01,77.54,22.64,11.12,90.48,51.44,2026-09-06 16:37:07,,2026-09-06 16:37:07,,,Desk lamp black,,,,,,,open,,,,5,,shipped,,,,,paid,,shipped,67.25,,,6,open,,,paid,,,,,,,,,,,2026-09-06 16:37:07,,,45.72,9,,,,Customer 3,79.63,,open,,2026-09-06 16:37:07,2026-09-06 16:37:07,,33.43,Customer 3,Customer 3,Desk lamp black,Desk lamp black,73.26,63.72,Desk lamp black,2,Desk lamp black,Desk lamp black,2026-09-06 16:37:07,Desk lamp black,Desk lamp black,Desk lamp black,,,Customer 3,,,2026-09-06 16:37:07,,,,1,,,Desk lamp black,Desk lamp black,GP-986,2026-09-06 16:37:07,2026-09-06 16:37:07,,,79.75,63.84,78.54,77.73,42.30,54.90,9,46.21,25.42,53.96,66.21,57.02,77.02,14.13,3,64.35,45.70,67.44,5,,GP-986,,,,,,19.97,EUR,,EUR,EUR,EUR,,2026-09-06 16:37:07,2026-09-06 16:37:07,1,3,3,6,30.60,82.97,28.56,3,Customer 3,Customer 3,Desk lamp black,Desk lamp black,4.70,56.39,16.56,3,85.53,3,59.57,26.91,31.00,4,77.75,69.93,10.25,39.04,Desk lamp black,Desk lamp black,2026-09-06 16:37:07,Desk lamp black,Desk lamp black,Desk lamp black,5,2,62.36,7.72,36.82,74.70,81.18,68.57,38.96,56.28,51.95,47.98,,,Customer 3,,,2026-09-06 16:37:07,,,,53.30,42.11,4,6.74,22.68,,13.14,41.64,18.16,,73.73,6.12,40.25,,35.00,7,68.61,,88.73,,78.04,34.56,32.14,,,,open,,84.16,,,EUR,EUR,EUR,EUR,,,2026-09-06 16:37:07,2026-09-06 16:37:07,4,2,2,9,54.35,3.33,9,Customer 3,Customer 3,Desk lamp black,Desk lamp black,72.86,49.42,33.44,2,7.63,1,53.06,20.07,44.07,7,63.99,4.38,11.08,85.52,Desk lamp black,Desk lamp black,2026-09-06 16:37:07,Desk lamp black,Desk lamp black,Desk lamp black,4,9,30.77,13.98,55.10,43.09,26.10,62.14,51.09,57.46,80.33,84.59,,,Customer 3,,,2026-09-06 16:37:07,paid,open,paid,paid,shipped,shipped,paid,shipped,24.34,31.68,75.84,86.97,81.46,66.04,17.19,71.08,36.51,72.63,47.44,44.75,8.33,50.55,57.18,14.99,81.44,24.74,35.11,39.83,56.83",
-    ",1222222243,,paid,GP-986,GP-986,12.42,,,Customer 2,6,2026-09-27 17:34:53,4,2,18.48,83.12,2026-09-27 17:34:53,18.15,6.46,45.66,3.88,67.02,2026-09-27 17:34:53,43.30,29.34,38.42,2026-09-27 17:34:53,38.24,46.29,46.42,61.67,2026-09-27 17:34:53,84.87,55.30,30.82,90.13,2026-09-27 17:34:53,4,40.27,1,2026-09-27 17:34:53,1,8,63.38,9.66,2026-09-27 17:34:53,60.73,31.73,69.35,87.69,14.49,25.78,69.92,2026-09-27 17:34:53,54.82,65.48,78.14,2026-09-27 17:34:53,82.44,8.67,2026-09-27 17:34:53,14.63,21.80,86.07,2026-09-27 17:34:53,4,14.60,,Desk lamp black,Customer 2,Customer 2,,Customer 2,,,,,,,,67.51,,,,,8,39.62,60.26,74.14,5,12.91,35.48,,Customer 2,,EUR,,Customer 2,Customer 2,Customer 2,Customer 2,Customer 2,23.75,1,Customer 2,,EUR,,open,EUR,,,,,,,8.67,EUR,,Customer 2,2026-09-27 17:34:53,2026-09-27 17:34:53,3,Customer 2,1,7,2,6,4,2,1,7,25.12,67.65,Desk lamp black,Customer 2,,open,Desk lamp black,1222222243,Desk lamp black,Desk lamp black,Desk lamp black,2026-09-27 17:34:53,2026-09-27 17:34:53,Desk lamp black,Desk lamp black,Desk lamp black,Desk lamp black,Desk lamp black,GP-986,Desk lamp black,Desk lamp black,Desk lamp black,2026-09-27 17:34:53,6,2,5,2026-09-27 17:34:53,5,1,5,2026-09-27 17:34:53,32.53,24.02,59.17,51.65,66.77,78.46,3.11,8.28,60.20,6.47,1,3,4,7,9,46.45,39.83,73.05,23.73,Desk lamp black,Desk lamp black,Desk lamp black,7,6,Desk lamp black,Desk lamp black,Desk lamp black,6.56,79.52,30.26,68.39,2,8,2,6,7,9,2026-09-27 17:34:53,2026-09-27 17:34:53,24.81,21.84,3,7,32.43,Desk lamp black,Desk lamp black,87.48,90.77,31.85,52.47,14.29,45.44,63.28,21.24,53.36,,,Customer 2,,,Customer 2,,,GP-986,Desk lamp black,,,,,1,Desk lamp black,,GP-986,Desk lamp black,,Customer 2,3.75,23.72,15.65,2026-09-27 17:34:53,87.19,,,59.76,52.14,83.21,2026-09-27 17:34:53,2026-09-27 17:34:53,13.41,2026-09-27 17:34:53,40.71,11.87,20.94,2026-09-27 17:34:53,76.54,55.31,7.51,26.57,77.80,27.21,2026-09-27 17:34:53,,2026-09-27 17:34:53,,,Desk lamp black,,,,,,,shipped,,,,3,,paid,,,,,shipped,,open,11.13,,,1,paid,,,shipped,,,,,,,,,,,2026-09-27 17:34:53,,,21.84,6,,,,Customer 2,52.22,,open,,2026-09-27 17:34:53,2026-09-27 17:34:53,,19.37,Customer 2,Customer 2,Desk lamp black,Desk lamp black,43.43,61.41,Desk lamp black,2,Desk lamp black,Desk lamp black,2026-09-27 17:34:53,Desk lamp black,Desk lamp black,Desk lamp black,,,Customer 2,,,2026-09-27 17:34:53,,,,6,,,Desk lamp black,Desk lamp black,GP-986,2026-09-27 17:34:53,2026-09-27 17:34:53,,,41.68,42.02,27.56,55.25,12.29,34.02,9,55.39,15.95,33.01,83.30,89.62,76.81,35.24,8,34.15,4.45,10.91,3,,GP-986,,,,,,14.07,EUR,,EUR,EUR,EUR,,2026-09-27 17:34:53,2026-09-27 17:34:53,7,4,6,1,16.53,40.00,15.64,9,Customer 2,Customer 2,Desk lamp black,Desk lamp black,51.92,37.56,10.69,7,32.21,5,42.66,82.29,65.16,3,76.38,33.04,16.45,31.77,Desk lamp black,Desk lamp black,2026-09-27 17:34:53,Desk lamp black,Desk lamp black,Desk lamp black,3,8,10.29,45.45,72.36,89.27,23.80,2.87,20.12,69.92,4.99,77.83,,,Customer 2,,,2026-09-27 17:34:53,,,,53.47,30.54,7,31.45,50.75,,69.12,52.32,8.31,,84.37,54.29,17.82,,27.88,1,49.89,,22.04,,24.83,34.86,58.63,,,,shipped,,20.37,,,EUR,EUR,EUR,EUR,,,2026-09-27 17:34:53,2026-09-27 17:34:53,3,3,1,8,39.70,22.03,7,Customer 2,Customer 2,Desk lamp black,Desk lamp black,39.52,27.09,53.40,4,40.23,1,68.57,46.60,22.43,5,41.58,90.70,41.01,88.83,Desk lamp black,Desk lamp black,2026-09-27 17:34:53,Desk lamp black,Desk lamp black,Desk lamp black,4,1,24.57,57.30,74.24,11.87,70.63,71.66,88.08,9.60,60.53,70.18,,,Customer 2,,,2026-09-27 17:34:53,shipped,paid,shipped,open,open,paid,shipped,paid,11.47,30.58,75.21,89.16,5.36,9.31,52.95,25.60,31.53,20.29,38.36,85.44,36.38,84.25,51.90,67.26,36.61,46.96,66.86,50.49,87.03",
-    ",1222222243,,open,GP-986,GP-986,52.85,,,Customer 2,7,2026-09-27 17:34:53,8,7,25.40,84.24,2026-09-27 17:34:53,16.05,52.36,81.44,34.64,36.89,2026-09-27 17:34:53,31.45,65.27,84.32,2026-09-27 17:34:53,21.50,66.20,15.31,17.51,2026-09-27 17:34:53,23.72,45.42,87.56,54.30,2026-09-27 17:34:53,2,85.02,3,2026-09-27 17:34:53,2,8,12.79,9.19,2026-09-27 17:34:53,12.40,20.44,21.87,39.93,13.57,44.72,36.66,2026-09-27 17:34:53,29.80,37.70,67.82,2026-09-27 17:34:53,60.26,79.97,2026-09-27 17:34:53,26.22,68.70,38.34,2026-09-27 17:34:53,7,80.30,,Desk lamp black,Customer 2,Customer 2,,Customer 2,,,,,,,,86.86,,,,,7,55.16,59.01,61.18,8,11.93,6.78,,Customer 2,,EUR,,Customer 2,Customer 2,Customer 2,Customer 2,Customer 2,7.61,8,Customer 2,,EUR,,paid,EUR,,,,,,,62.09,EUR,,Customer 2,,2026-09-27 17:34:53,7,Customer 2,8,7,3,6,3,7,1,9,52.94,79.24,Desk lamp black,Customer 2,,open,Desk lamp black,1222222243,Desk lamp black,Desk lamp black,Desk lamp black,2026-09-27 17:34:53,2026-09-27 17:34:53,Desk lamp black,Desk lamp black,Desk lamp black,Desk lamp black,Desk lamp black,GP-986,Desk lamp black,Desk lamp black,Desk lamp black,2026-09-27 17:34:53,9,5,3,2026-09-27 17:34:53,2,1,4,2026-09-27 17:34:53,8.10,61.17,76.17,57.52,22.54,54.99,6.53,51.08,84.13,34.06,1,9,8,6,1,87.13,42.87,4.96,51.14,Desk lamp black,Desk lamp black,Desk lamp black,9,2,Desk lamp black,Desk lamp black,Desk lamp black,90.58,64.44,6.15,8.56,7,3,6,1,2,7,2026-09-27 17:34:53,2026-09-27 17:34:53,41.29,73.52,9,6,49.33,Desk lamp black,Desk lamp black,42.58,67.81,24.82,78.70,12.09,25.07,70.44,54.89,85.55,,,Customer 2,,,Customer 2,,,GP-986,Desk lamp black,,,,,3,Desk lamp black,,GP-986,Desk lamp black,,Customer 2,57.25,28.82,71.66,2026-09-27 17:34:53,77.44,,,83.63,90.74,11.78,2026-09-27 17:34:53,2026-09-27 17:34:53,7.08,2026-09-27 17:34:53,69.12,44.25,54.68,2026-09-27 17:34:53,29.67,7.55,14.23,31.07,17.06,39.44,2026-09-27 17:34:53,,2026-09-27 17:34:53,,,Desk lamp black,,,,,,,shipped,,,,6,,open,,,,,shipped,,shipped,90.49,,,1,open,,,shipped,,,,,,,,,,,2026-09-27 17:34:53,,,36.91,9,,,,Customer 2,87.51,,shipped,,2026-09-27 17:34:53,2026-09-27 17:34:53,,59.88,Customer 2,Customer 2,Desk lamp black,Desk lamp black,26.66,61.23,Desk lamp black,3,Desk lamp black,Desk lamp black,2026-09-27 17:34:53,Desk lamp black,Desk lamp black,Desk lamp black,,,Customer 2,,,2026-09-27 17:34:53,,,,7,,,Desk lamp black,Desk lamp black,GP-986,2026-09-27 17:34:53,2026-09-27 17:34:53,,,71.51,23.08,57.02,37.02,11.66,31.12,6,52.52,83.81,87.15,73.42,36.69,79.98,22.86,6,59.16,32.18,44.94,8,,GP-986,,,,,,34.31,EUR,,EUR,EUR,EUR,,2026-09-27 17:34:53,2026-09-27 17:34:53,8,3,5,9,2.45,19.36,30.13,3,Customer 2,Customer 2,Desk lamp black,Desk lamp black,42.78,80.86,64.66,9,44.69,2,68.22,36.94,46.89,3,8.60,27.16,53.38,31.37,Desk lamp black,Desk lamp black,2026-09-27 17:34:53,Desk lamp black,Desk lamp black,Desk lamp black,4,4,67.73,76.41,40.50,63.85,89.31,28.42,28.86,2.41,62.15,73.02,,,Customer 2,,,2026-09-27 17:34:53,,,,26.50,7.61,6,73.09,18.71,,19.23,28.84,56.35,,74.89,77.85,90.57,,14.68,3,34.21,,25.78,,6.84,90.63,82.92,,,,shipped,,66.72,,,EUR,EUR,EUR,EUR,,,2026-09-27 17:34:53,2026-09-27 17:34:53,7,8,3,6,52.86,87.47,8,Customer 2,Customer 2,Desk lamp black,Desk lamp black,26.50,25.12,42.88,3,87.53,1,31.85,67.41,47.33,2,16.52,79.09,76.43,27.55,Desk lamp black,Desk lamp black,2026-09-27 17:34:53,Desk lamp black,Desk lamp black,Desk lamp black,6,8,74.42,15.03,54.95,88.71,12.57,88.77,67.27,78.66,20.91,10.33,,,Customer 2,,,2026-09-27 17:34:53,open,shipped,open,open,shipped,open,paid,shipped,68.58,21.43,5.31,21.31,40.30,43.45,37.23,35.24,75.96,64.93,80.49,21.95,20.25,7.70,9.62,51.85,12.15,86.35,27.33,71.29,59.71",
-    ",1222222224,,shipped,FF-558,FF-558,41.92,,,Customer 1,2,2026-09-27 18:48:49,9,7,26.01,85.32,2026-09-27 18:48:49,18.82,89.36,77.44,53.52,47.32,2026-09-27 18:48:49,38.75,38.28,20.14,2026-09-27 18:48:49,13.55,55.71,73.07,45.13,2026-09-27 18:48:49,75.51,55.76,58.86,32.72,2026-09-27 18:48:49,6,87.48,8,2026-09-27 18:48:49,2,2,55.23,53.32,2026-09-27 18:48:49,61.75,25.01,39.30,30.59,81.55,77.16,38.28,2026-09-27 18:48:49,7.75,43.36,45.62,2026-09-27 18:48:49,9.37,13.41,2026-09-27 18:48:49,29.23,20.89,17.01,2026-09-27 18:48:49,1,14.11,,Wooden spoon set,Customer 1,Customer 1,,Customer 1,,,,,,,,58.66,,,,,3,72.48,63.57,4.26,3,16.59,14.00,,Customer 1,,EUR,,Customer 1,Customer 1,Customer 1,Customer 1,Customer 1,59.85,1,Customer 1,,EUR,,paid,EUR,,,,,,,79.80,EUR,,Customer 1,2026-09-27 18:48:49,2026-09-27 18:48:49,6,Customer 1,1,6,1,9,6,3,9,2,29.99,49.78,Wooden spoon set,Customer 1,,open,Wooden spoon set,1222222224,Wooden spoon set,Wooden spoon set,Wooden spoon set,2026-09-27 18:48:49,2026-09-27 18:48:49,Wooden spoon set,Wooden spoon set,Wooden spoon set,Wooden spoon set,Wooden spoon set,FF-558,Wooden spoon set,Wooden spoon set,Wooden spoon set,2026-09-27 18:48:49,1,1,6,2026-09-27 18:48:49,2,1,6,2026-09-27 18:48:49,65.17,35.88,3.67,2.03,78.55,62.38,3.87,38.75,14.34,16.36,5,6,1,1,2,14.62,80.27,53.98,50.85,Wooden spoon set,Wooden spoon set,Wooden spoon set,7,9,Wooden spoon set,Wooden spoon set,Wooden spoon set,73.07,60.19,80.17,2.97,4,2,3,8,2,3,2026-09-27 18:48:49,2026-09-27 18:48:49,38.68,62.34,7,9,90.44,Wooden spoon set,Wooden spoon set,66.82,12.00,55.93,81.35,22.70,60.41,39.05,13.29,82.57,,,Customer 1,,,Customer 1,,,FF-558,Wooden spoon set,,,,,6,Wooden spoon set,,FF-558,Wooden spoon set,,Customer 1,16.07,27.21,34.99,2026-09-27 18:48:49,46.21,,,45.87,25.94,22.24,2026-09-27 18:48:49,2026-09-27 18:48:49,62.58,2026-09-27 18:48:49,86.38,26.34,77.79,2026-09-27 18:48:49,40.34,85.95,22.63,21.12,88.66,21.33,2026-09-27 18:48:49,,2026-09-27 18:48:49,,,Wooden spoon set,,,,,,,shipped,,,,9,,open,,,,,shipped,,shipped,10.37,,,1,paid,,,open,,,,,,,,,,,2026-09-27 18:48:49,,,85.65,5,,,,Customer 1,83.80,,paid,,2026-09-27 18:48:49,2026-09-27 18:48:49,,73.75,Customer 1,Customer 1,Wooden spoon set,Wooden spoon set,47.01,42.83,Wooden spoon set,5,Wooden spoon set,Wooden spoon set,2026-09-27 18:48:49,Wooden spoon set,Wooden spoon set,Wooden spoon set,,,Customer 1,,,2026-09-27 18:48:49,,,,2,,,Wooden spoon set,Wooden spoon set,FF-558,2026-09-27 18:48:49,2026-09-27 18:48:49,,,30.07,84.87,61.36,8.48,81.24,11.22,5,11.89,57.80,72.02,53.57,59.28,39.32,19.36,1,35.16,23.81,31.28,4,,FF-558,,,,,,68.65,EUR,,EUR,EUR,EUR,,2026-09-27 18:48:49,2026-09-27 18:48:49,8,3,2,4,62.87,27.56,39.35,2,Customer 1,Customer 1,Wooden spoon set,Wooden spoon set,19.32,9.48,43.67,5,31.21,3,8.33,30.69,45.73,4,22.54,42.20,39.99,25.90,Wooden spoon set,Wooden spoon set,2026-09-27 18:48:49,Wooden spoon set,Wooden spoon set,Wooden spoon set,8,1,29.77,39.21,19.41,38.84,81.55,4.34,34.33,59.10,57.87,10.09,,,Customer 1,,,2026-09-27 18:48:49,,,,61.11,83.86,8,55.52,65.00,,24.90,64.67,37.16,,54.43,43.89,55.17,,59.82,6,28.81,,36.11,,37.31,21.24,3.15,,,,open,,54.30,,,EUR,EUR,EUR,EUR,,,2026-09-27 18:48:49,2026-09-27 18:48:49,9,8,5,4,71.53,21.75,4,Customer 1,Customer 1,Wooden spoon set,Wooden spoon set,5.99,22.24,60.19,7,69.99,6,64.11,62.64,67.77,6,77.48,50.15,10.29,67.25,Wooden spoon set,Wooden spoon set,2026-09-27 18:48:49,Wooden spoon set,Wooden spoon set,Wooden spoon set,3,9,73.30,35.03,32.88,8.52,69.38,44.73,81.24,64.05,79.67,36.21,,,Customer 1,,,2026-09-27 18:48:49,open,paid,shipped,paid,open,shipped,paid,shipped,30.05,21.59,3.20,86.12,24.98,46.79,31.13,82.88,34.73,87.52,33.22,69.33,68.21,44.79,21.95,60.28,2.21,9.80,20.89,8.40,50.43",
-    ",1222222224,,shipped,FF-558,FF-558,34.35,,,Customer 1,9,2026-09-27 18:48:49,8,6,51.24,84.37,2026-09-27 18:48:49,11.34,72.46,11.39,69.16,10.62,2026-09-27 18:48:49,39.69,31.76,10.67,2026-09-27 18:48:49,49.25,27.84,14.67,2.62,2026-09-27 18:48:49,57.81,19.83,41.29,6.71,2026-09-27 18:48:49,8,72.19,8,2026-09-27 18:48:49,5,9,21.49,13.91,2026-09-27 18:48:49,31.20,82.27,52.16,56.67,44.91,36.17,28.19,2026-09-27 18:48:49,85.52,5.15,75.52,2026-09-27 18:48:49,22.39,50.81,2026-09-27 18:48:49,78.49,57.75,24.21,2026-09-27 18:48:49,8,15.71,,Wooden spoon set,Customer 1,Customer 1,,Customer 1,,,,,,,,82.41,,,,,7,52.20,31.73,6.61,3,14.08,50.32,,Customer 1,,EUR,,Customer 1,Customer 1,Customer 1,Customer 1,Customer 1,31.06,3,Customer 1,,EUR,,paid,EUR,,,,,,,23.01,EUR,,Customer 1,,2026-09-27 18:48:49,5,Customer 1,4,3,1,6,1,6,1,1,87.50,36.77,Wooden spoon set,Customer 1,,paid,Wooden spoon set,1222222224,Wooden spoon set,Wooden spoon set,Wooden spoon set,2026-09-27 18:48:49,2026-09-27 18:48:49,Wooden spoon set,Wooden spoon set,Wooden spoon set,Wooden spoon set,Wooden spoon set,FF-558,Wooden spoon set,Wooden spoon set,Wooden spoon set,2026-09-27 18:48:49,7,4,1,2026-09-27 18:48:49,2,1,5,2026-09-27 18:48:49,61.12,5.54,74.02,84.34,26.29,4.70,21.51,69.80,51.86,56.99,7,6,1,2,4,58.06,17.69,12.27,8.42,Wooden spoon set,Wooden spoon set,Wooden spoon set,2,5,Wooden spoon set,Wooden spoon set,Wooden spoon set,15.40,26.93,48.61,32.03,3,8,7,4,4,1,2026-09-27 18:48:49,2026-09-27 18:48:49,62.57,71.63,2,1,28.47,Wooden spoon set,Wooden spoon set,33.05,19.82,46.56,43.39,68.94,56.97,58.20,7.01,41.26,,,Customer 1,,,Customer 1,,,FF-558,Wooden spoon set,,,,,9,Wooden spoon set,,FF-558,Wooden spoon set,,Customer 1,54.14,2.77,56.17,2026-09-27 18:48:49,52.05,,,76.42,84.12,17.64,2026-09-27 18:48:49,2026-09-27 18:48:49,26.54,2026-09-27 18:48:49,42.77,50.18,5.84,2026-09-27 18:48:49,28.40,31.65,27.85,16.01,76.46,90.43,2026-09-27 18:48:49,,2026-09-27 18:48:49,,,Wooden spoon set,,,,,,,open,,,,9,,shipped,,,,,shipped,,paid,71.95,,,5,shipped,,,paid,,,,,,,,,,,2026-09-27 18:48:49,,,33.31,1,,,,Customer 1,30.94,,paid,,2026-09-27 18:48:49,2026-09-27 18:48:49,,30.88,Customer 1,Customer 1,Wooden spoon set,Wooden spoon set,43.01,38.47,Wooden spoon set,5,Wooden spoon set,Wooden spoon set,2026-09-27 18:48:49,Wooden spoon set,Wooden spoon set,Wooden spoon set,,,Customer 1,,,2026-09-27 18:48:49,,,,8,,,Wooden spoon set,Wooden spoon set,FF-558,2026-09-27 18:48:49,2026-09-27 18:48:49,,,59.22,18.77,77.21,19.36,9.41,68.06,2,82.02,83.92,27.57,89.43,87.66,63.40,27.73,1,49.53,32.25,29.78,1,,FF-558,,,,,,12.07,EUR,,EUR,EUR,EUR,,2026-09-27 18:48:49,2026-09-27 18:48:49,7,4,8,8,87.14,55.96,70.00,6,Customer 1,Customer 1,Wooden spoon set,Wooden spoon set,57.93,43.98,31.02,5,31.81,5,18.68,9.43,55.67,9,53.68,47.01,62.80,21.36,Wooden spoon set,Wooden spoon set,2026-09-27 18:48:49,Wooden spoon set,Wooden spoon set,Wooden spoon set,2,5,43.53,52.96,44.35,44.53,4.01,78.01,67.32,86.42,55.73,66.05,,,Customer 1,,,2026-09-27 18:48:49,,,,39.15,81.99,6,89.42,11.62,,78.58,30.12,59.67,,72.86,38.33,61.34,,49.45,9,72.43,,30.69,,41.26,84.29,32.05,,,,shipped,,75.99,,,EUR,EUR,EUR,EUR,,,2026-09-27 18:48:49,2026-09-27 18:48:49,8,1,2,9,58.21,74.32,7,Customer 1,Customer 1,Wooden spoon set,Wooden spoon set,43.40,73.53,59.27,9,64.75,9,76.19,29.01,62.13,5,70.81,78.86,79.83,89.20,Wooden spoon set,Wooden spoon set,2026-09-27 18:48:49,Wooden spoon set,Wooden spoon set,Wooden spoon set,2,5,25.37,63.93,19.22,28.27,4.49,77.92,73.07,11.13,5.44,12.70,,,Customer 1,,,2026-09-27 18:48:49,open,shipped,open,open,shipped,paid,shipped,paid,71.01,78.54,76.79,33.27,78.66,56.04,71.21,44.52,21.68,4.80,51.08,36.07,77.90,32.74,69.61,58.42,50.60,26.49,46.13,37.87,89.16"
+    ",1222222255,,open,TF-238,TF-238,63.97,,,Customer 4,1,,7,,60.48,29.85,,85.42,,66.89,,75.77,,85.36,,49.68,,63.76,,57.08,48.79,,27.53,44.50,,,2026-09-06 14:48:27,7,,3,,3,,8.00,32.23,,3.09,,32.91,,32.33,24.87,67.53,,51.71,,60.66,,34.72,,,66.94,,,2026-09-06 14:48:27,5,,,Candle vanilla,Customer 4,Customer 4,,Customer 4,,,,,,,,54.90,,,,,6,8.17,34.20,48.61,1,16.43,40.66,,Customer 4,,EUR,,Customer 4,Customer 4,Customer 4,Customer 4,Customer 4,60.39,4,Customer 4,,EUR,,open,EUR,,,,,,,54.83,EUR,,Customer 4,2026-09-06 14:48:27,2026-09-06 14:48:27,3,Customer 4,7,1,6,1,1,7,,,90.31,54.51,Candle vanilla,Customer 4,,open,Candle vanilla,Candle vanilla,Candle vanilla,Candle vanilla,Candle vanilla,2026-09-06 14:48:27,2026-09-06 14:48:27,Candle vanilla,Candle vanilla,Candle vanilla,Candle vanilla,Candle vanilla,TF-238,Candle vanilla,Candle vanilla,Candle vanilla,2026-09-06 14:48:27,4,1,6,,3,6,,2026-09-06 14:48:27,70.51,61.82,2.29,65.35,89.00,64.51,6.10,87.18,37.78,17.55,8,8,4,2,9,,,20.17,74.84,Candle vanilla,Candle vanilla,Candle vanilla,5,2,Candle vanilla,Candle vanilla,Candle vanilla,90.48,33.36,8.36,72.45,9,3,3,7,,,,,,,,,84.76,Candle vanilla,Candle vanilla,72.85,20.43,69.06,79.39,86.71,14.76,86.38,18.40,44.09,,,Customer 4,,,Customer 4,,,TF-238,Candle vanilla,,,,,1,Candle vanilla,,TF-238,Candle vanilla,,Customer 4,81.53,49.96,45.05,2026-09-06 14:48:27,27.29,,,90.79,79.37,,2026-09-06 14:48:27,,52.86,2026-09-06 14:48:27,,35.27,51.93,2026-09-06 14:48:27,35.96,67.51,,,,36.78,,,2026-09-06 14:48:27,,,Candle vanilla,,,,,,,paid,,,,7,,open,,,,,open,,open,73.86,,,1,paid,,,shipped,,,,,,,,,,,2026-09-06 14:48:27,,,63.97,6,,,,Customer 4,6.73,,paid,,2026-09-06 14:48:27,2026-09-06 14:48:27,,7.31,Customer 4,Customer 4,Candle vanilla,Candle vanilla,15.86,19.91,Candle vanilla,4,Candle vanilla,Candle vanilla,2026-09-06 14:48:27,Candle vanilla,Candle vanilla,Candle vanilla,,,Customer 4,,,2026-09-06 14:48:27,,,,7,,,Candle vanilla,Candle vanilla,TF-238,2026-09-06 14:48:27,2026-09-06 14:48:27,,,87.20,38.00,15.28,63.44,51.85,87.77,3,73.42,70.32,50.77,57.26,81.18,37.21,45.38,3,7.07,65.45,54.88,6,,,,,,,,7.95,EUR,,EUR,EUR,EUR,,2026-09-06 14:48:27,2026-09-06 14:48:27,8,2,8,4,60.73,89.03,,3,Customer 4,Customer 4,Candle vanilla,Candle vanilla,15.42,23.20,80.64,4,63.64,7,73.38,35.40,41.47,4,75.72,85.60,15.73,29.36,Candle vanilla,Candle vanilla,2026-09-06 14:48:27,Candle vanilla,Candle vanilla,Candle vanilla,9,7,26.44,16.01,30.07,67.88,20.75,20.45,13.48,40.90,58.12,34.00,,,Customer 4,,,2026-09-06 14:48:27,,,,69.39,73.27,2,27.18,59.22,,90.56,82.72,72.56,,27.74,72.42,39.83,,58.95,3,16.31,,50.37,,3.14,42.32,66.26,,,,shipped,,31.30,,,EUR,EUR,EUR,EUR,,,2026-09-06 14:48:27,2026-09-06 14:48:27,3,9,9,7,9.49,50.16,4,Customer 4,Customer 4,Candle vanilla,Candle vanilla,67.23,86.45,26.67,6,81.36,2,86.30,49.54,19.83,3,15.20,66.83,64.71,58.02,Candle vanilla,Candle vanilla,2026-09-06 14:48:27,Candle vanilla,Candle vanilla,Candle vanilla,6,2,19.22,11.97,44.89,30.08,65.66,16.01,39.98,74.18,57.14,68.12,,,Customer 4,,,2026-09-06 14:48:27,shipped,paid,paid,paid,open,paid,paid,shipped,51.29,12.97,87.89,83.72,19.60,68.31,26.69,89.53,64.50,90.62,84.65,56.73,84.90,46.77,50.11,56.73,87.29,50.03,17.03,42.79,49.52",
+    ",1222222264,,shipped,ME-285,ME-285,64.33,,,Customer 3,1,,9,,26.49,88.73,,25.40,,63.59,,31.64,,65.58,,89.40,,55.21,,33.68,81.15,,24.53,34.84,,,2026-09-06 16:37:07,9,,3,,4,,12.97,33.85,,24.55,,57.92,,83.40,10.81,53.35,,20.41,,53.94,,4.60,,,14.69,,,2026-09-06 16:37:07,7,,,Ceramic mug blue,Customer 3,Customer 3,,Customer 3,,,,,,,,42.72,,,,,8,87.68,22.16,32.05,4,31.67,48.51,,Customer 3,,EUR,,Customer 3,Customer 3,Customer 3,Customer 3,Customer 3,73.95,9,Customer 3,,EUR,,shipped,EUR,,,,,,,3.18,EUR,,Customer 3,2026-09-06 16:37:07,2026-09-06 16:37:07,3,Customer 3,8,2,3,8,6,7,,,11.52,38.44,Ceramic mug blue,Customer 3,,shipped,Ceramic mug blue,Ceramic mug blue,Ceramic mug blue,Ceramic mug blue,Ceramic mug blue,2026-09-06 16:37:07,2026-09-06 16:37:07,Ceramic mug blue,Ceramic mug blue,Ceramic mug blue,Ceramic mug blue,Ceramic mug blue,ME-285,Ceramic mug blue,Ceramic mug blue,Ceramic mug blue,2026-09-06 16:37:07,2,2,1,,1,1,,2026-09-06 16:37:07,78.59,61.93,67.61,7.13,12.31,16.53,58.68,86.98,50.71,71.62,6,7,1,9,1,,,4.61,20.48,Ceramic mug blue,Ceramic mug blue,Ceramic mug blue,3,6,Ceramic mug blue,Ceramic mug blue,Ceramic mug blue,59.15,80.24,75.91,57.29,4,3,1,9,,,,,,,,,47.65,Ceramic mug blue,Ceramic mug blue,78.72,21.93,74.19,71.49,16.88,90.57,51.49,52.68,29.32,,,Customer 3,,,Customer 3,,,ME-285,Ceramic mug blue,,,,,1,Ceramic mug blue,,ME-285,Ceramic mug blue,,Customer 3,71.51,63.56,75.12,2026-09-06 16:37:07,14.03,,,7.37,35.68,,2026-09-06 16:37:07,,2.34,2026-09-06 16:37:07,,66.03,6.71,2026-09-06 16:37:07,69.37,34.05,,,,48.64,,,2026-09-06 16:37:07,,,Ceramic mug blue,,,,,,,paid,,,,1,,paid,,,,,shipped,,open,58.67,,,7,open,,,paid,,,,,,,,,,,2026-09-06 16:37:07,,,11.73,8,,,,Customer 3,47.61,,open,,2026-09-06 16:37:07,2026-09-06 16:37:07,,73.32,Customer 3,Customer 3,Ceramic mug blue,Ceramic mug blue,78.86,57.02,Ceramic mug blue,2,Ceramic mug blue,Ceramic mug blue,2026-09-06 16:37:07,Ceramic mug blue,Ceramic mug blue,Ceramic mug blue,,,Customer 3,,,2026-09-06 16:37:07,,,,4,,,Ceramic mug blue,Ceramic mug blue,ME-285,2026-09-06 16:37:07,2026-09-06 16:37:07,,,24.17,82.63,63.88,54.29,60.57,4.74,5,36.54,83.81,72.65,45.16,78.64,63.22,80.32,7,70.35,41.84,24.20,6,,,,,,,,57.44,EUR,,EUR,EUR,EUR,,2026-09-06 16:37:07,2026-09-06 16:37:07,1,9,2,5,65.46,44.00,,8,Customer 3,Customer 3,Ceramic mug blue,Ceramic mug blue,42.51,38.44,88.92,7,15.87,2,8.38,68.71,52.17,1,56.78,86.81,3.02,11.80,Ceramic mug blue,Ceramic mug blue,2026-09-06 16:37:07,Ceramic mug blue,Ceramic mug blue,Ceramic mug blue,5,4,25.80,46.28,53.99,47.04,69.92,21.73,41.42,86.98,74.01,77.54,,,Customer 3,,,2026-09-06 16:37:07,,,,22.64,11.12,7,51.44,41.44,,17.33,67.25,42.82,,9.43,74.68,79.63,,79.31,6,73.26,,63.72,,16.05,79.75,63.84,,,,open,,56.75,,,EUR,EUR,EUR,EUR,,,2026-09-06 16:37:07,2026-09-06 16:37:07,6,4,7,9,46.21,25.42,7,Customer 3,Customer 3,Ceramic mug blue,Ceramic mug blue,66.21,57.02,77.02,2,15.19,8,37.99,45.70,67.44,5,19.97,2.22,24.91,88.78,Ceramic mug blue,Ceramic mug blue,2026-09-06 16:37:07,Ceramic mug blue,Ceramic mug blue,Ceramic mug blue,6,4,62.80,28.56,19.02,72.54,41.14,58.20,85.53,83.77,24.57,59.24,,,Customer 3,,,2026-09-06 16:37:07,open,paid,paid,paid,open,open,open,open,10.25,39.04,34.74,83.12,62.36,7.72,36.82,74.70,81.18,68.57,38.96,56.28,51.95,47.98,53.30,42.11,74.86,33.04,76.98,22.68,13.14",
+    ",1222222243,,paid,ME-285,ME-285,73.73,,,Customer 2,1,,2,,40.25,35.00,,52.66,,63.86,,75.76,,6.32,,58.30,,16.73,,84.16,30.11,,15.90,72.52,,,2026-09-27 17:34:53,5,,1,,5,,72.70,88.47,,44.31,,46.11,,7.63,9.51,8.18,,9.42,,9.48,,63.99,,,4.38,,,2026-09-27 17:34:53,2,,,Ceramic mug blue,Customer 2,Customer 2,,Customer 2,,,,,,,,10.83,,,,,7,75.24,86.98,71.28,2,55.10,43.09,,Customer 2,,EUR,,Customer 2,Customer 2,Customer 2,Customer 2,Customer 2,26.10,8,Customer 2,,EUR,,paid,EUR,,,,,,,51.09,EUR,,Customer 2,2026-09-27 17:34:53,2026-09-27 17:34:53,7,Customer 2,6,5,8,3,2,1,,,62.56,4.61,Ceramic mug blue,Customer 2,,paid,Ceramic mug blue,Ceramic mug blue,Ceramic mug blue,Ceramic mug blue,Ceramic mug blue,2026-09-27 17:34:53,2026-09-27 17:34:53,Ceramic mug blue,Ceramic mug blue,Ceramic mug blue,Ceramic mug blue,Ceramic mug blue,ME-285,Ceramic mug blue,Ceramic mug blue,Ceramic mug blue,2026-09-27 17:34:53,5,4,9,,6,1,,2026-09-27 17:34:53,66.04,17.19,71.08,36.51,72.63,47.44,44.75,8.33,50.55,57.18,2,6,3,5,2,,,39.83,56.83,Ceramic mug blue,Ceramic mug blue,Ceramic mug blue,8,2,Ceramic mug blue,Ceramic mug blue,Ceramic mug blue,20.10,44.40,89.74,27.13,3,7,2,3,,,,,,,,,17.04,Ceramic mug blue,Ceramic mug blue,48.43,68.01,90.65,4.97,43.30,29.34,38.42,38.24,46.29,,,Customer 2,,,Customer 2,,,ME-285,Ceramic mug blue,,,,,6,Ceramic mug blue,,ME-285,Ceramic mug blue,,Customer 2,44.90,61.67,84.87,2026-09-27 17:34:53,55.30,,,30.82,90.13,,2026-09-27 17:34:53,,85.84,2026-09-27 17:34:53,,83.99,31.38,2026-09-27 17:34:53,29.93,2.84,,,,2.63,,,2026-09-27 17:34:53,,,Ceramic mug blue,,,,,,,shipped,,,,5,,paid,,,,,open,,shipped,75.29,,,9,shipped,,,open,,,,,,,,,,,2026-09-27 17:34:53,,,71.12,7,,,,Customer 2,25.78,,open,,2026-09-27 17:34:53,2026-09-27 17:34:53,,54.82,Customer 2,Customer 2,Ceramic mug blue,Ceramic mug blue,65.48,78.14,Ceramic mug blue,6,Ceramic mug blue,Ceramic mug blue,2026-09-27 17:34:53,Ceramic mug blue,Ceramic mug blue,Ceramic mug blue,,,Customer 2,,,2026-09-27 17:34:53,,,,1,,,Ceramic mug blue,Ceramic mug blue,ME-285,2026-09-27 17:34:53,2026-09-27 17:34:53,,,69.12,65.19,82.84,9.73,29.12,62.65,7,63.37,64.58,28.72,16.35,12.91,35.48,23.75,1,86.96,8.67,23.04,7,,,,,,,,14.45,EUR,,EUR,EUR,EUR,,2026-09-27 17:34:53,2026-09-27 17:34:53,4,2,1,7,25.12,67.65,,9,Customer 2,Customer 2,Ceramic mug blue,Ceramic mug blue,47.79,11.98,40.72,5,34.30,7,24.02,59.17,51.65,9,79.76,48.01,13.06,30.58,Ceramic mug blue,Ceramic mug blue,2026-09-27 17:34:53,Ceramic mug blue,Ceramic mug blue,Ceramic mug blue,3,1,49.03,80.23,27.55,72.44,47.37,85.71,7.21,75.53,78.79,90.42,,,Customer 2,,,2026-09-27 17:34:53,,,,6.56,79.52,4,28.66,41.77,,15.61,17.98,47.50,,71.22,83.93,21.84,,20.54,4,45.96,,87.48,,90.77,31.85,52.47,,,,paid,,31.43,,,EUR,EUR,EUR,EUR,,,2026-09-27 17:34:53,2026-09-27 17:34:53,6,8,4,3,26.51,38.06,1,Customer 2,Customer 2,Ceramic mug blue,Ceramic mug blue,77.21,74.13,67.85,3,59.76,7,16.81,23.11,43.38,9,11.87,20.94,76.54,55.31,Ceramic mug blue,Ceramic mug blue,2026-09-27 17:34:53,Ceramic mug blue,Ceramic mug blue,Ceramic mug blue,1,7,26.57,77.80,27.21,39.22,21.36,79.09,15.76,4.17,34.19,86.42,,,Customer 2,,,2026-09-27 17:34:53,shipped,paid,open,paid,shipped,shipped,shipped,shipped,43.14,88.44,41.68,42.02,27.56,55.25,12.29,34.02,90.74,69.93,55.39,15.95,33.01,83.30,89.62,76.81,35.24,62.32,17.02,47.08,20.12",
+    ",1222222243,,open,HG-570,HG-570,31.41,,,Customer 2,1,,2,,55.38,2.13,,66.65,,51.92,,37.56,,10.69,,54.96,,32.21,,40.40,68.80,,31.91,65.16,,,2026-09-27 17:34:53,3,,5,,4,,6.14,47.29,,79.99,,25.61,,10.29,45.45,72.36,,89.27,,23.80,,2.87,,,20.12,,,2026-09-27 17:34:53,9,,,Wooden spoon set,Customer 2,Customer 2,,Customer 2,,,,,,,,4.99,,,,,7,49.28,56.49,31.45,7,77.67,14.50,,Customer 2,,EUR,,Customer 2,Customer 2,Customer 2,Customer 2,Customer 2,34.06,4,Customer 2,,EUR,,open,EUR,,,,,,,39.52,EUR,,Customer 2,,2026-09-27 17:34:53,4,Customer 2,2,4,1,6,3,1,,,24.83,34.86,Wooden spoon set,Customer 2,,open,Wooden spoon set,Wooden spoon set,Wooden spoon set,Wooden spoon set,Wooden spoon set,2026-09-27 17:34:53,2026-09-27 17:34:53,Wooden spoon set,Wooden spoon set,Wooden spoon set,Wooden spoon set,Wooden spoon set,HG-570,Wooden spoon set,Wooden spoon set,Wooden spoon set,2026-09-27 17:34:53,8,8,6,,3,4,,2026-09-27 17:34:53,39.19,76.75,83.21,4.58,39.70,22.03,50.37,54.25,11.51,42.76,4,5,3,1,9,,,59.97,46.60,Wooden spoon set,Wooden spoon set,Wooden spoon set,3,6,Wooden spoon set,Wooden spoon set,Wooden spoon set,78.78,34.39,60.94,90.70,5,1,4,1,,,,,,,,,24.57,Wooden spoon set,Wooden spoon set,57.30,74.24,11.87,70.63,71.66,88.08,9.60,60.53,70.18,,,Customer 2,,,Customer 2,,,HG-570,Wooden spoon set,,,,,6,Wooden spoon set,,HG-570,Wooden spoon set,,Customer 2,14.40,66.82,12.58,2026-09-27 17:34:53,32.09,,,49.28,60.73,,2026-09-27 17:34:53,,23.87,2026-09-27 17:34:53,,18.03,38.07,2026-09-27 17:34:53,33.50,25.60,,,,31.53,,,2026-09-27 17:34:53,,,Wooden spoon set,,,,,,,paid,,,,4,,shipped,,,,,shipped,,open,46.34,,,5,open,,,paid,,,,,,,,,,,2026-09-27 17:34:53,,,51.90,9,,,,Customer 2,28.34,,shipped,,2026-09-27 17:34:53,2026-09-27 17:34:53,,46.96,Customer 2,Customer 2,Wooden spoon set,Wooden spoon set,66.86,50.49,Wooden spoon set,1,Wooden spoon set,Wooden spoon set,2026-09-27 17:34:53,Wooden spoon set,Wooden spoon set,Wooden spoon set,,,Customer 2,,,2026-09-27 17:34:53,,,,8,,,Wooden spoon set,Wooden spoon set,HG-570,2026-09-27 17:34:53,2026-09-27 17:34:53,,,70.14,76.50,87.55,59.49,25.40,84.24,2,7.50,38.79,46.32,66.34,31.45,65.27,84.32,3,52.64,22.13,33.91,2,,,,,,,,53.21,EUR,,EUR,EUR,EUR,,2026-09-27 17:34:53,2026-09-27 17:34:53,6,6,8,7,32.11,85.02,,3,Customer 2,Customer 2,Wooden spoon set,Wooden spoon set,13.61,12.79,9.19,2,42.18,6,21.87,39.93,13.57,6,74.34,68.90,29.80,37.70,Wooden spoon set,Wooden spoon set,2026-09-27 17:34:53,Wooden spoon set,Wooden spoon set,Wooden spoon set,9,8,28.77,26.22,68.70,38.34,54.95,80.30,86.86,79.74,55.53,18.57,,,Customer 2,,,2026-09-27 17:34:53,,,,3.59,20.60,2,6.78,7.61,,59.16,62.09,89.73,,52.57,53.18,47.21,,56.00,9,52.94,,79.24,,71.97,80.37,19.14,,,,paid,,8.10,,,EUR,EUR,EUR,EUR,,,2026-09-27 17:34:53,2026-09-27 17:34:53,8,3,3,7,54.20,56.52,1,Customer 2,Customer 2,Wooden spoon set,Wooden spoon set,55.49,10.82,15.90,5,8.80,1,66.56,43.01,87.13,6,89.02,51.14,81.94,70.99,Wooden spoon set,Wooden spoon set,2026-09-27 17:34:53,Wooden spoon set,Wooden spoon set,Wooden spoon set,2,8,64.44,6.15,8.56,56.21,44.03,15.50,41.29,73.52,71.76,83.46,,,Customer 2,,,2026-09-27 17:34:53,shipped,shipped,shipped,shipped,open,open,paid,open,78.70,12.09,25.07,70.44,54.89,85.55,19.55,27.26,84.69,68.75,46.81,65.88,76.09,80.05,10.98,69.12,44.25,54.68,29.67,7.55,14.23",
+    ",1222222224,,paid,BF-204,BF-204,8.37,,,Customer 1,6,,6,,42.79,41.39,,90.49,,2.90,,47.34,,73.85,,53.55,,59.88,,26.66,61.23,,90.74,21.52,,,2026-09-27 18:48:49,9,,7,,3,,10.55,4.35,,4.09,,68.29,,14.45,52.52,83.81,,87.15,,73.42,,36.69,,,79.98,,,2026-09-27 18:48:49,3,,,Garden gloves,Customer 1,Customer 1,,Customer 1,,,,,,,,88.42,,,,,8,18.30,20.42,76.63,5,33.57,22.34,,Customer 1,,EUR,,Customer 1,Customer 1,Customer 1,Customer 1,Customer 1,70.96,1,Customer 1,,EUR,,shipped,EUR,,,,,,,19.36,EUR,,Customer 1,2026-09-27 18:48:49,2026-09-27 18:48:49,4,Customer 1,2,3,6,8,9,9,,,44.69,15.66,Garden gloves,Customer 1,,paid,Garden gloves,Garden gloves,Garden gloves,Garden gloves,Garden gloves,2026-09-27 18:48:49,2026-09-27 18:48:49,Garden gloves,Garden gloves,Garden gloves,Garden gloves,Garden gloves,BF-204,Garden gloves,Garden gloves,Garden gloves,2026-09-27 18:48:49,5,6,3,,1,1,,2026-09-27 18:48:49,62.90,27.16,53.38,31.37,84.24,27.65,75.74,43.38,52.61,87.87,4,4,6,4,1,,,43.60,17.71,Garden gloves,Garden gloves,Garden gloves,1,4,Garden gloves,Garden gloves,Garden gloves,52.05,63.44,73.09,18.71,3,3,4,7,,,,,,,,,37.72,Garden gloves,Garden gloves,77.85,90.57,14.68,84.22,34.21,25.78,6.84,90.63,82.92,,,Customer 1,,,Customer 1,,,BF-204,Garden gloves,,,,,7,Garden gloves,,BF-204,Garden gloves,,Customer 1,66.72,54.60,21.46,2026-09-27 18:48:49,52.86,,,87.47,60.24,,2026-09-27 18:48:49,,52.23,2026-09-27 18:48:49,,14.40,90.17,2026-09-27 18:48:49,87.53,77.73,,,,74.01,,,2026-09-27 18:48:49,,,Garden gloves,,,,,,,paid,,,,9,,shipped,,,,,shipped,,shipped,13.14,,,7,open,,,paid,,,,,,,,,,,2026-09-27 18:48:49,,,76.43,4,,,,Customer 1,57.40,,shipped,,2026-09-27 18:48:49,2026-09-27 18:48:49,,74.42,Customer 1,Customer 1,Garden gloves,Garden gloves,15.03,54.95,Garden gloves,9,Garden gloves,Garden gloves,2026-09-27 18:48:49,Garden gloves,Garden gloves,Garden gloves,,,Customer 1,,,2026-09-27 18:48:49,,,,2,,,Garden gloves,Garden gloves,BF-204,2026-09-27 18:48:49,2026-09-27 18:48:49,,,59.86,79.65,29.76,68.18,10.33,69.55,9,44.71,31.61,68.58,21.43,5.31,21.31,40.30,6,47.35,25.33,26.73,8,,,,,,,,80.49,EUR,,EUR,EUR,EUR,,2026-09-27 18:48:49,2026-09-27 18:48:49,3,3,4,1,72.07,64.49,,2,Customer 1,Customer 1,Garden gloves,Garden gloves,17.84,37.98,27.33,9,31.57,9,23.56,41.92,88.08,9,57.24,3.83,34.16,84.87,Garden gloves,Garden gloves,2026-09-27 18:48:49,Garden gloves,Garden gloves,Garden gloves,5,6,53.52,47.32,38.75,38.28,20.14,13.55,55.71,73.07,45.13,75.51,,,Customer 1,,,2026-09-27 18:48:49,,,,55.76,58.86,4,74.46,87.48,,61.11,15.53,25.92,,53.32,61.75,25.01,,39.30,4,61.79,,57.75,,18.36,30.05,77.41,,,,shipped,,45.62,,,EUR,EUR,EUR,EUR,,,2026-09-27 18:48:49,2026-09-27 18:48:49,1,5,2,6,29.23,20.89,2,Customer 1,Customer 1,Garden gloves,Garden gloves,3.72,9.12,13.56,9,19.70,7,63.57,4.26,24.14,8,14.00,59.85,5.10,79.80,Garden gloves,Garden gloves,2026-09-27 18:48:49,Garden gloves,Garden gloves,Garden gloves,6,1,49.03,70.98,49.87,20.96,68.14,29.99,49.78,85.87,6.03,42.13,,,Customer 1,,,2026-09-27 18:48:49,open,shipped,shipped,paid,shipped,open,paid,open,2.03,78.55,62.38,3.87,38.75,14.34,16.36,41.87,44.00,80.06,12.12,64.78,29.51,50.85,56.65,73.07,60.19,80.17,2.97,28.09,22.62",
+    ",1222222224,,paid,TF-238,TF-238,38.68,,,Customer 1,8,,5,,54.67,90.44,,66.82,,12.00,,55.93,,81.35,,22.70,,60.41,,39.05,13.29,,82.57,46.14,,,2026-09-27 18:48:49,1,,4,,3,,34.99,46.21,,45.87,,25.94,,22.24,62.58,86.38,,26.34,,77.79,,40.34,,,85.95,,,2026-09-27 18:48:49,3,,,Candle vanilla,Customer 1,Customer 1,,Customer 1,,,,,,,,65.19,,,,,2,88.66,21.33,44.67,5,46.08,39.04,,Customer 1,,EUR,,Customer 1,Customer 1,Customer 1,Customer 1,Customer 1,23.82,9,Customer 1,,EUR,,shipped,EUR,,,,,,,83.80,EUR,,Customer 1,,2026-09-27 18:48:49,3,Customer 1,9,6,1,6,5,2,,,30.07,84.87,Candle vanilla,Customer 1,,shipped,Candle vanilla,Candle vanilla,Candle vanilla,Candle vanilla,Candle vanilla,2026-09-27 18:48:49,2026-09-27 18:48:49,Candle vanilla,Candle vanilla,Candle vanilla,Candle vanilla,Candle vanilla,TF-238,Candle vanilla,Candle vanilla,Candle vanilla,2026-09-27 18:48:49,5,1,7,,4,1,,2026-09-27 18:48:49,11.22,41.09,57.80,72.02,53.57,59.28,39.32,19.36,83.03,35.16,3,4,4,4,9,,,67.63,76.22,Candle vanilla,Candle vanilla,Candle vanilla,2,4,Candle vanilla,Candle vanilla,Candle vanilla,62.87,27.56,39.35,10.17,5,1,7,6,,,,,,,,,69.38,Candle vanilla,Candle vanilla,31.21,25.06,35.28,71.43,75.95,28.20,56.40,22.99,39.99,,,Customer 1,,,Customer 1,,,TF-238,Candle vanilla,,,,,3,Candle vanilla,,TF-238,Candle vanilla,,Customer 1,60.04,29.77,39.21,2026-09-27 18:48:49,19.41,,,38.84,81.55,,2026-09-27 18:48:49,,4.34,2026-09-27 18:48:49,,34.33,59.10,2026-09-27 18:48:49,57.87,10.09,,,,61.11,,,2026-09-27 18:48:49,,,Candle vanilla,,,,,,,open,,,,8,,shipped,,,,,shipped,,shipped,2.22,,,8,open,,,shipped,,,,,,,,,,,2026-09-27 18:48:49,,,18.52,6,,,,Customer 1,43.89,,shipped,,2026-09-27 18:48:49,2026-09-27 18:48:49,,19.57,Customer 1,Customer 1,Candle vanilla,Candle vanilla,84.89,43.95,Candle vanilla,4,Candle vanilla,Candle vanilla,2026-09-27 18:48:49,Candle vanilla,Candle vanilla,Candle vanilla,,,Customer 1,,,2026-09-27 18:48:49,,,,5,,,Candle vanilla,Candle vanilla,TF-238,2026-09-27 18:48:49,2026-09-27 18:48:49,,,13.35,33.19,26.01,17.83,54.30,72.61,5,32.69,55.19,77.94,33.03,22.24,60.19,56.67,6,64.11,62.64,67.77,6,,,,,,,,77.48,EUR,,EUR,EUR,EUR,,2026-09-27 18:48:49,2026-09-27 18:48:49,7,2,2,4,67.25,21.71,,9,Customer 1,Customer 1,Candle vanilla,Candle vanilla,32.33,5.95,32.88,1,54.67,5,44.73,81.24,64.05,9,36.21,76.02,64.18,76.39,Candle vanilla,Candle vanilla,2026-09-27 18:48:49,Candle vanilla,Candle vanilla,Candle vanilla,2,6,30.05,21.59,3.20,86.12,24.98,46.79,31.13,82.88,34.73,87.52,,,Customer 1,,,2026-09-27 18:48:49,,,,33.22,69.33,9,23.42,81.19,,60.28,2.21,9.80,,20.89,8.40,50.43,,20.97,8,34.35,,69.76,,61.42,51.24,84.37,,,,paid,,36.70,,,EUR,EUR,EUR,EUR,,,2026-09-27 18:48:49,2026-09-27 18:48:49,6,2,5,9,18.08,64.37,9,Customer 1,Customer 1,Candle vanilla,Candle vanilla,31.76,10.67,49.25,4,86.99,2,69.00,64.55,83.17,5,31.04,73.92,58.70,21.58,Candle vanilla,Candle vanilla,2026-09-27 18:48:49,Candle vanilla,Candle vanilla,Candle vanilla,5,9,21.49,13.91,31.20,82.27,52.16,56.67,44.91,36.17,28.19,85.52,,,Customer 1,,,2026-09-27 18:48:49,open,paid,paid,open,shipped,paid,shipped,shipped,83.76,51.55,77.22,23.58,15.71,82.41,55.50,22.29,75.04,63.86,79.22,14.08,50.32,31.06,21.04,23.01,40.29,24.05,47.01,42.87,86.04"
    ],
    "eol": "lf",
    "bom": false,
    "truth": {
     "order": [
-     "increment_id",
-     "item:order_id"
+     "increment_id"
     ],
     "product": [
      "item:sku",
@@ -412,11 +452,11 @@
      "item:qty_ordered"
     ],
     "date": [
-     "created_at",
-     "item:created_at"
+     "created_at"
     ],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {
      "1222222255": {
       "units": 6,
@@ -425,13 +465,13 @@
       "clock": 888
      },
      "1222222264": {
-      "units": 4,
+      "units": 1,
       "lines": 1,
       "day": "2026-09-06",
       "clock": 997
      },
      "1222222243": {
-      "units": 2,
+      "units": 5,
       "lines": 2,
       "day": "2026-09-27",
       "clock": 1054
@@ -447,17 +487,17 @@
      {
       "day": "2026-09-06",
       "orders": 2,
-      "units": 10
+      "units": 7
      },
      {
       "day": "2026-09-27",
       "orders": 2,
-      "units": 4
+      "units": 7
      }
     ]
    },
    "verified": "exact",
-   "id": "o006"
+   "id": "o007"
   },
   {
    "system": "Amazon",
@@ -495,6 +535,7 @@
     ],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {
      "505-8541119-7248753": {
       "units": 4,
@@ -540,7 +581,7 @@
     ]
    },
    "verified": "exact",
-   "id": "o007"
+   "id": "o008"
   },
   {
    "system": "Warexo",
@@ -568,12 +609,13 @@
     "date": [],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {},
     "days": []
    },
    "not_orders_because": "product list with colour/size variants: one row per article/variant, no order number, quantity or date",
    "verified": "exact",
-   "id": "o008"
+   "id": "o009"
   },
   {
    "system": "WooCommerce",
@@ -612,12 +654,13 @@
     ],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {},
     "days": []
    },
    "not_orders_because": "order rows with the items packed into one cell (order_item_1, order_item_2 ...): one row per order, no line per item",
    "verified": "exact",
-   "id": "o009"
+   "id": "o010"
   },
   {
    "system": "store-diagnosis",
@@ -657,6 +700,7 @@
     "variant": [
      "옵션정보"
     ],
+    "date_optional": [],
     "orders": {
      "20261001-0000033": {
       "units": 3,
@@ -708,7 +752,7 @@
     ]
    },
    "verified": "exact",
-   "id": "o010"
+   "id": "o011"
   },
   {
    "system": "Lazada",
@@ -720,23 +764,22 @@
    "evidence_note": "Public Google Sheet that holds only the 76-column Lazada order export header (no data rows); a warehouse app's issue calls the same layout the real Lazada Seller Center export and says it has NO quantity column (one row per unit). Not Excel-damaged: camelCase English names.",
    "header": "orderItemId,orderType,Guarantee,deliveryType,lazadaId,sellerSku,lazadaSku,wareHouse,createTime,updateTime,rtsSla,ttsSla,orderNumber,invoiceRequired,invoiceNumber,deliveredDate,customerName,customerEmail,nationalRegistrationNumber,shippingName,shippingAddress,shippingAddress2,shippingAddress3,shippingAddress4,shippingAddress5,shippingPhone,shippingPhone2,shippingCity,shippingPostCode,shippingCountry,shippingRegion,billingName,billingAddr,billingAddr2,billingAddr3,billingAddr4,billingAddr5,billingPhone,billingPhone2,billingCity,billingPostCode,billingCountry,taxCode,branchNumber,taxInvoiceRequested,payMethod,paidPrice,unitPrice,sellerDiscountTotal,shippingFee,walletCredit,itemName,variation,cdShippingProvider,shippingProvider,shipmentTypeName,shippingProviderType,cdTrackingCode,trackingCode,trackingUrl,shippingProviderFM,trackingCodeFM,trackingUrlFM,promisedShippingTime,premium,status,buyerFailedDeliveryReturnInitiator,buyerFailedDeliveryReason,buyerFailedDeliveryDetail,buyerFailedDeliveryUserName,bundleId,semiManaged,flexibleDeliveryTime,bundleDiscount,refundAmount,sellerNote",
    "rows": [
-    "1005,,,,,MP-802,MP-802,,11 Nov 2026 11:22,11 Nov 2026 11:22,,,1005,,,11 Nov 2026 11:22,Customer 1,,,11.95,28.47,52.18,55.36,59.74,84.37,66.48,57.88,73.94,77.95,8,54.51,Customer 1,,,,,,,,,MP-802,8,13.24,,27.27,,11 Nov 2026 11:22,40.75,8,4.46,,Ceramic mug blue,S,18.99,25.42,Ceramic mug blue,50.58,MP-802,MP-802,,6.17,MP-802,,11 Nov 2026 11:22,,paid,Customer 1,Customer 1,Customer 1,Customer 1,,,11 Nov 2026 11:22,5,63.81,",
-    "1005,,,,,DK-789,DK-789,,11 Nov 2026 11:22,11 Nov 2026 11:22,,,1005,,,11 Nov 2026 11:22,Customer 1,,,77.71,71.06,84.55,79.57,48.35,12.35,12.86,22.12,63.17,33.77,9,42.55,Customer 1,,,,,,,,,DK-789,9,26.52,,39.08,,11 Nov 2026 11:22,63.10,6,61.91,,Candle vanilla,44,81.84,69.11,Candle vanilla,83.02,DK-789,DK-789,,40.73,DK-789,,11 Nov 2026 11:22,,shipped,Customer 1,Customer 1,Customer 1,Customer 1,,,11 Nov 2026 11:22,7,50.91,",
-    "1019,,,,,MP-802,MP-802,,11 Nov 2026 16:20,11 Nov 2026 16:20,,,1019,,,11 Nov 2026 16:20,Customer 4,,,8.33,53.75,61.79,30.17,39.82,23.39,61.74,27.21,88.94,76.49,2,68.33,Customer 4,,,,,,,,,MP-802,7,53.27,,19.08,,11 Nov 2026 16:20,51.25,3,88.37,,Ceramic mug blue,40,76.35,64.00,Ceramic mug blue,28.25,MP-802,MP-802,,87.96,MP-802,,11 Nov 2026 16:20,,shipped,Customer 4,Customer 4,Customer 4,Customer 4,,,11 Nov 2026 16:20,2,3.22,",
-    "1019,,,,,GC-892,GC-892,,11 Nov 2026 16:20,11 Nov 2026 16:20,,,1019,,,11 Nov 2026 16:20,Customer 4,,,37.96,78.44,61.30,77.65,56.68,59.46,79.16,38.71,76.62,22.81,4,82.91,Customer 4,,,,,,,,,GC-892,6,35.00,,37.08,,11 Nov 2026 16:20,45.88,7,55.90,,Desk lamp black,44,84.58,35.59,Desk lamp black,55.19,GC-892,GC-892,,59.98,GC-892,,11 Nov 2026 16:20,,shipped,Customer 4,Customer 4,Customer 4,Customer 4,,,11 Nov 2026 16:20,8,79.46,",
-    "1019,,,,,MP-802,MP-802,,11 Nov 2026 16:20,11 Nov 2026 16:20,,,1019,,,11 Nov 2026 16:20,Customer 4,,,36.50,75.81,72.34,11.08,38.13,42.77,44.70,16.82,19.95,81.08,5,53.10,Customer 4,,,,,,,,,MP-802,7,80.15,,85.39,,11 Nov 2026 16:20,63.82,9,40.29,,Ceramic mug blue,42,85.12,10.04,Ceramic mug blue,24.68,MP-802,MP-802,,13.96,MP-802,,11 Nov 2026 16:20,,shipped,Customer 4,Customer 4,Customer 4,Customer 4,,,11 Nov 2026 16:20,1,58.82,",
-    "1032,,,,,SH-725,SH-725,,11 Nov 2026 16:21,11 Nov 2026 16:21,,,1032,,,11 Nov 2026 16:21,Customer 2,,,49.71,35.31,75.06,55.44,62.55,12.05,24.34,89.27,65.60,3.46,9,3.25,Customer 2,,,,,,,,,SH-725,6,15.70,,77.75,,11 Nov 2026 16:21,19.44,3,33.15,,Ceramic mug blue,XL,41.70,36.70,Ceramic mug blue,85.15,SH-725,SH-725,,31.16,SH-725,,11 Nov 2026 16:21,,shipped,Customer 2,Customer 2,Customer 2,Customer 2,,,11 Nov 2026 16:21,7,40.92,",
-    "1039,,,,,GC-892,GC-892,,20 Nov 2026 13:45,20 Nov 2026 13:45,,,1039,,,20 Nov 2026 13:45,Customer 3,,,71.94,22.08,68.92,29.31,34.49,43.38,25.24,63.85,88.62,68.48,4,36.24,Customer 3,,,,,,,,,GC-892,6,12.70,,85.16,,20 Nov 2026 13:45,24.47,9,88.51,,Desk lamp black,S,46.06,43.98,Desk lamp black,26.47,GC-892,GC-892,,52.49,GC-892,,20 Nov 2026 13:45,,open,Customer 3,Customer 3,Customer 3,Customer 3,,,20 Nov 2026 13:45,6,5.68,",
-    "1030,,,,,SH-725,SH-725,,20 Nov 2026 16:49,20 Nov 2026 16:49,,,1030,,,20 Nov 2026 16:49,Customer 5,,,5.65,85.09,39.97,62.94,84.66,64.22,16.44,26.23,38.71,79.28,7,73.98,Customer 5,,,,,,,,,SH-725,4,2.71,,45.07,,20 Nov 2026 16:49,39.21,7,4.94,,Ceramic mug blue,38,75.72,85.84,Ceramic mug blue,37.71,SH-725,SH-725,,35.09,SH-725,,20 Nov 2026 16:49,,open,Customer 5,Customer 5,Customer 5,Customer 5,,,20 Nov 2026 16:49,2,16.46,",
-    "1030,,,,,CN-282,CN-282,,20 Nov 2026 16:49,20 Nov 2026 16:49,,,1030,,,20 Nov 2026 16:49,Customer 5,,,16.23,46.97,35.99,71.99,54.28,79.55,23.84,15.74,7.24,62.27,9,19.61,Customer 5,,,,,,,,,CN-282,7,53.45,,71.77,,20 Nov 2026 16:49,74.78,6,54.17,,Cotton tote bag,M,73.85,63.61,Cotton tote bag,2.07,CN-282,CN-282,,5.66,CN-282,,20 Nov 2026 16:49,,open,Customer 5,Customer 5,Customer 5,Customer 5,,,20 Nov 2026 16:49,6,80.05,",
-    "1030,,,,,ES-106,ES-106,,20 Nov 2026 16:49,20 Nov 2026 16:49,,,1030,,,20 Nov 2026 16:49,Customer 5,,,76.03,2.43,82.08,85.61,51.33,68.30,79.44,31.89,63.97,69.60,3,8.46,Customer 5,,,,,,,,,ES-106,3,68.61,,43.65,,20 Nov 2026 16:49,49.39,5,78.02,,Soap bar lavender,38,6.61,42.37,Soap bar lavender,23.59,ES-106,ES-106,,54.50,ES-106,,20 Nov 2026 16:49,,open,Customer 5,Customer 5,Customer 5,Customer 5,,,20 Nov 2026 16:49,3,87.17,"
+    "Ceramic mug blue,,,,,MP-802,MP-802,,11 Nov 2026 11:22,11 Nov 2026 11:22,,,1005,,,11 Nov 2026 11:22,Customer 1,,,11.95,28.47,52.18,55.36,59.74,84.37,66.48,57.88,73.94,77.95,8,54.51,Customer 1,,,,,,,,,MP-802,8,13.24,,27.27,,11 Nov 2026 11:22,40.75,8,4.46,,Ceramic mug blue,S,18.99,25.42,Ceramic mug blue,50.58,MP-802,MP-802,,6.17,MP-802,,11 Nov 2026 11:22,,paid,,Customer 1,Customer 1,Customer 1,,,11 Nov 2026 11:22,5,,",
+    "Cotton tote bag,,,,,CN-282,CN-282,,11 Nov 2026 11:22,11 Nov 2026 11:22,,,1005,,,11 Nov 2026 11:22,Customer 1,,,5.75,73.69,8.82,57.77,59.91,48.35,12.35,12.86,22.12,63.17,4,79.66,Customer 1,,,,,,,,,CN-282,6,57.71,,26.52,,11 Nov 2026 11:22,39.08,8,12.43,,Cotton tote bag,44,62.79,86.67,Cotton tote bag,13.97,CN-282,CN-282,,83.02,CN-282,,11 Nov 2026 11:22,,shipped,,Customer 1,Customer 1,Customer 1,,,11 Nov 2026 11:22,7,,",
+    "Cotton tote bag,,,,,CN-282,CN-282,,11 Nov 2026 16:20,11 Nov 2026 16:20,,,1019,,,11 Nov 2026 16:20,Customer 4,,,81.69,19.06,35.51,77.59,81.28,19.37,84.21,41.59,76.25,23.86,7,16.91,Customer 4,,,,,,,,,CN-282,9,35.52,,53.27,,11 Nov 2026 16:20,19.08,7,27.82,,Cotton tote bag,L,88.37,46.74,Cotton tote bag,37.62,CN-282,CN-282,,2.26,CN-282,,11 Nov 2026 16:20,,paid,,Customer 4,Customer 4,Customer 4,,,11 Nov 2026 16:20,6,,",
+    "Steel water bottle,,,,,ET-702,ET-702,,11 Nov 2026 16:20,11 Nov 2026 16:20,,,1019,,,11 Nov 2026 16:20,Customer 4,,,3.22,43.35,78.44,61.30,77.65,56.68,59.46,79.16,38.71,76.62,3,83.28,Customer 4,,,,,,,,,ET-702,6,35.00,,37.08,,11 Nov 2026 16:20,45.88,7,55.90,,Steel water bottle,44,84.58,35.59,Steel water bottle,55.19,ET-702,ET-702,,59.98,ET-702,,11 Nov 2026 16:20,,shipped,,Customer 4,Customer 4,Customer 4,,,11 Nov 2026 16:20,8,,",
+    "Ceramic mug blue,,,,,MP-802,MP-802,,11 Nov 2026 16:20,11 Nov 2026 16:20,,,1019,,,11 Nov 2026 16:20,Customer 4,,,75.57,36.50,75.81,72.34,11.08,38.13,42.77,44.70,16.82,19.95,2,38.51,Customer 4,,,,,,,,,MP-802,2,50.78,,17.83,,11 Nov 2026 16:20,41.61,9,40.29,,Ceramic mug blue,42,85.12,10.04,Ceramic mug blue,24.68,MP-802,MP-802,,13.96,MP-802,,11 Nov 2026 16:20,,shipped,,Customer 4,Customer 4,Customer 4,,,11 Nov 2026 16:20,1,,",
+    "Cotton tote bag,,,,,CN-282,CN-282,,11 Nov 2026 16:21,11 Nov 2026 16:21,,,1032,,,11 Nov 2026 16:21,Customer 2,,,11.90,49.71,35.31,75.06,55.44,62.55,12.05,24.34,89.27,65.60,1,48.64,Customer 2,,,,,,,,,CN-282,1,27.73,,44.13,,11 Nov 2026 16:21,72.75,3,46.20,,Cotton tote bag,XL,17.27,41.70,Cotton tote bag,36.70,CN-282,CN-282,,85.15,CN-282,,11 Nov 2026 16:21,,paid,,Customer 2,Customer 2,Customer 2,,,11 Nov 2026 16:21,3,,",
+    "Soap bar lavender,,,,,ES-106,ES-106,,20 Nov 2026 13:45,20 Nov 2026 13:45,,,1039,,,20 Nov 2026 13:45,Customer 3,,,40.92,62.69,22.08,68.92,29.31,34.49,43.38,25.24,63.85,88.62,9,50.77,Customer 3,,,,,,,,,ES-106,4,36.24,,49.10,,20 Nov 2026 13:45,72.83,3,24.47,,Soap bar lavender,42,68.06,46.06,Soap bar lavender,43.98,ES-106,ES-106,,26.47,ES-106,,20 Nov 2026 13:45,,shipped,,Customer 3,Customer 3,Customer 3,,,20 Nov 2026 13:45,7,,",
+    "Ceramic mug blue,,,,,MP-802,MP-802,,20 Nov 2026 16:49,20 Nov 2026 16:49,,,1030,,,20 Nov 2026 16:49,Customer 5,,,5.68,4.63,5.65,85.09,39.97,62.94,84.66,64.22,16.44,26.23,5,73.97,Customer 5,,,,,,,,,MP-802,4,83.49,,73.98,,20 Nov 2026 16:49,88.24,1,73.93,,Ceramic mug blue,40,9.37,23.51,Ceramic mug blue,4.94,MP-802,MP-802,,35.73,MP-802,,20 Nov 2026 16:49,,open,,Customer 5,Customer 5,Customer 5,,,20 Nov 2026 16:49,5,,",
+    "Ceramic mug blue,,,,,MP-802,MP-802,,20 Nov 2026 16:49,20 Nov 2026 16:49,,,1030,,,20 Nov 2026 16:49,Customer 5,,,11.68,11.14,48.61,38.14,25.44,35.99,71.99,54.28,79.55,23.84,2,76.05,Customer 5,,,,,,,,,MP-802,4,62.27,,67.17,,20 Nov 2026 16:49,63.94,7,53.45,,Ceramic mug blue,40,54.17,17.71,Ceramic mug blue,87.61,MP-802,MP-802,,63.00,MP-802,,20 Nov 2026 16:49,,paid,,Customer 5,Customer 5,Customer 5,,,20 Nov 2026 16:49,1,,",
+    "Ceramic mug blue,,,,,MP-802,MP-802,,20 Nov 2026 16:49,20 Nov 2026 16:49,,,1030,,,20 Nov 2026 16:49,Customer 5,,,80.05,49.68,35.92,76.03,2.43,82.08,85.61,51.33,68.30,79.44,4,63.97,Customer 5,,,,,,,,,MP-802,9,62.23,,8.46,,20 Nov 2026 16:49,21.95,9,63.41,,Ceramic mug blue,40,41.74,86.39,Ceramic mug blue,78.02,MP-802,MP-802,,38.04,MP-802,,20 Nov 2026 16:49,,shipped,,Customer 5,Customer 5,Customer 5,,,20 Nov 2026 16:49,6,,"
    ],
    "eol": "lf",
    "bom": false,
    "truth": {
     "order": [
-     "orderNumber",
-     "orderItemId"
+     "orderNumber"
     ],
     "product": [
      "sellerSku",
@@ -750,6 +793,7 @@
     "variant": [
      "variation"
     ],
+    "date_optional": [],
     "orders": {
      "1005": {
       "units": 2,
@@ -796,7 +840,7 @@
     ]
    },
    "verified": "exact",
-   "id": "o011"
+   "id": "o012"
   },
   {
    "system": "Amazon",
@@ -835,6 +879,7 @@
     ],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {
      "847-2310049-3713902": {
       "units": 6,
@@ -886,7 +931,7 @@
     ]
    },
    "verified": "exact",
-   "id": "o012"
+   "id": "o013"
   },
   {
    "system": "keitaro-dummy-data",
@@ -923,6 +968,7 @@
     ],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {
      "ORD00042": {
       "units": 4,
@@ -957,7 +1003,7 @@
     ]
    },
    "verified": "exact",
-   "id": "o013"
+   "id": "o014"
   },
   {
    "system": "keitaro-dummy-data",
@@ -996,6 +1042,7 @@
     ],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {
      "S00028": {
       "units": 2,
@@ -1042,7 +1089,7 @@
     ]
    },
    "verified": "exact",
-   "id": "o014"
+   "id": "o015"
   },
   {
    "system": "Shopee",
@@ -1081,6 +1128,7 @@
     "variant": [
      "Chi tiết"
     ],
+    "date_optional": [],
     "orders": {
      "5.29102E+13": {
       "units": 3,
@@ -1121,7 +1169,7 @@
     ]
    },
    "verified": "exact",
-   "id": "o015"
+   "id": "o016"
   },
   {
    "system": "Taobao",
@@ -1133,22 +1181,21 @@
    "evidence_note": "WEAK: header taken from the const defaultOrderHeaderList array of the userscript that writes the CSV (the user may reorder titles); I joined the array items with commas; the script writes a UTF-8 CSV for Excel. Buyer-side export of taobao.com orders.",
    "header": "下单日期,订单编号,子订单编号,店铺名称,商品名称,快照名称,分类名称,主图链接,商品链接,快照链接,单价,数量,商品退款状态,订单实付款,订单交易状态,订单详情链接",
    "rows": [
-    "2026-09-06,1027,1027,Tea towel stripe,Tea towel stripe,Tea towel stripe,42,,,,65.29,1,paid,,shipped,",
-    "2026-09-06,1027,1027,Desk lamp black,Desk lamp black,Desk lamp black,42,,,,31.38,1,shipped,,shipped,",
-    "2026-09-14,1010,1010,Wooden spoon set,Wooden spoon set,Wooden spoon set,S,,,,89.39,1,shipped,,shipped,",
-    "2026-09-14,1010,1010,Desk lamp black,Desk lamp black,Desk lamp black,S,,,,69.37,2,open,,open,",
-    "2026-09-14,1010,1010,Desk lamp black,Desk lamp black,Desk lamp black,42,,,,69.60,6,paid,,shipped,",
-    "2026-09-14,1044,1044,Tea towel stripe,Tea towel stripe,Tea towel stripe,XL,,,,24.78,6,shipped,,shipped,",
-    "2026-09-14,1044,1044,Desk lamp black,Desk lamp black,Desk lamp black,S,,,,5.73,2,paid,,shipped,",
-    "2026-09-15,1021,1021,Desk lamp black,Desk lamp black,Desk lamp black,44,,,,22.16,2,open,,shipped,",
-    "2026-09-15,1021,1021,Tea towel stripe,Tea towel stripe,Tea towel stripe,40,,,,7.65,3,shipped,,shipped,"
+    "2026-09-06,1027,,Tea towel stripe,Tea towel stripe,Tea towel stripe,42,,,,65.29,1,,,paid,",
+    "2026-09-06,1027,,Desk lamp black,Desk lamp black,Desk lamp black,S,,,,85.52,4,,,paid,",
+    "2026-09-14,1010,,Tea towel stripe,Tea towel stripe,Tea towel stripe,40,,,,12.78,3,,,open,",
+    "2026-09-14,1010,,Steel water bottle,Steel water bottle,Steel water bottle,S,,,,89.39,1,,,shipped,",
+    "2026-09-14,1010,,Tea towel stripe,Tea towel stripe,Tea towel stripe,44,,,,87.30,6,,,paid,",
+    "2026-09-14,1044,,Steel water bottle,Steel water bottle,Steel water bottle,42,,,,60.48,2,,,open,",
+    "2026-09-14,1044,,Desk lamp black,Desk lamp black,Desk lamp black,38,,,,72.88,2,,,shipped,",
+    "2026-09-15,1021,,Tea towel stripe,Tea towel stripe,Tea towel stripe,L,,,,80.41,2,,,shipped,",
+    "2026-09-15,1021,,Desk lamp black,Desk lamp black,Desk lamp black,S,,,,5.73,2,,,paid,"
    ],
    "eol": "lf",
    "bom": false,
    "truth": {
     "order": [
-     "订单编号",
-     "子订单编号"
+     "订单编号"
     ],
     "product": [
      "商品名称",
@@ -1164,27 +1211,28 @@
     "variant": [
      "分类名称"
     ],
+    "date_optional": [],
     "orders": {
      "1027": {
-      "units": 2,
+      "units": 5,
       "lines": 2,
       "day": "2026-09-06",
       "clock": null
      },
      "1010": {
-      "units": 9,
+      "units": 10,
       "lines": 3,
       "day": "2026-09-14",
       "clock": null
      },
      "1044": {
-      "units": 8,
+      "units": 4,
       "lines": 2,
       "day": "2026-09-14",
       "clock": null
      },
      "1021": {
-      "units": 5,
+      "units": 4,
       "lines": 2,
       "day": "2026-09-15",
       "clock": null
@@ -1194,23 +1242,23 @@
      {
       "day": "2026-09-06",
       "orders": 1,
-      "units": 2
+      "units": 5
      },
      {
       "day": "2026-09-14",
       "orders": 2,
-      "units": 17
+      "units": 14
      },
      {
       "day": "2026-09-15",
       "orders": 1,
-      "units": 5
+      "units": 4
      }
     ]
    },
    "verified": "titles in order on the page (weaker)",
    "format_note": "the source shows no date cell: the date style of the made-up rows is an assumption",
-   "id": "o016"
+   "id": "o017"
   },
   {
    "system": "Taobao",
@@ -1248,6 +1296,7 @@
     ],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {
      "NO.123456789012345717": {
       "units": 12,
@@ -1293,7 +1342,7 @@
     ]
    },
    "verified": "titles in order on the page (weaker)",
-   "id": "o017"
+   "id": "o018"
   },
   {
    "system": "TikTok Shop",
@@ -1305,16 +1354,16 @@
    "evidence_note": "Public Google Sheet with the header row and a second row of field descriptions (no data rows): row 2 is a description row, a trap for header detection. Included as an Asian marketplace sibling of Shopee/Lazada; English names.",
    "header": "Order ID,Order Status,Order Substatus,Cancelation/Return Type,Normal or Pre-order,SKU ID,Seller SKU,Product Name,Variation,Quantity,Sku Quantity of return,SKU Unit Original Price,SKU Subtotal Before Discount,SKU Platform Discount,SKU Seller Discount,SKU Subtotal After Discount,Shipping Fee After Discount,Original Shipping Fee,Shipping Fee Seller Discount,Shipping Fee Platform Discount,Payment platform discount,Taxes,Small Order Fee,Order Amount,Order Refund Amount,Created Time,Paid Time,RTS Time,Shipped Time,Delivered Time,Cancelled Time,Cancel By,Cancel Reason,Fulfillment Type,Warehouse Name,Tracking ID,Delivery Option,Shipping Provider Name,Buyer Message,Buyer Username,Recipient,Phone #,Zipcode,Country,Province,District,Detail Address,Additional address information,Payment Method,Weight(kg),Product Category,Package ID,Seller Note,Checked Status,Checked Marked by",
    "rows": [
-    "1011,shipped,open,05/11/2026 10:00:32,,GA-704,GA-704,Desk lamp black,XL,1,4,58.06,5,5,4,4,9,72.40,7,9,8,85.34,34.16,3.25,36.38,05/11/2026 10:00:32,05/11/2026 10:00:32,05/11/2026 10:00:32,05/11/2026 10:00:32,05/11/2026 10:00:32,05/11/2026 10:00:32,05/11/2026 10:00:32,05/11/2026 10:00:32,,Desk lamp black,,,77.44,Customer 3,Customer 3,Customer 3,,GA-704,7,,,,,,,Desk lamp black,,,paid,",
-    "1011,paid,shipped,05/11/2026 10:00:32,,GA-704,GA-704,Desk lamp black,44,1,8,81.96,5,1,6,5,6,77.45,6,3,3,41.26,9.06,86.77,84.80,05/11/2026 10:00:32,05/11/2026 10:00:32,05/11/2026 10:00:32,05/11/2026 10:00:32,05/11/2026 10:00:32,05/11/2026 10:00:32,05/11/2026 10:00:32,05/11/2026 10:00:32,,Desk lamp black,,,15.09,Customer 3,Customer 3,Customer 3,,GA-704,7,,,,,,,Desk lamp black,,,paid,",
-    "1026,paid,paid,05/11/2026 12:43:32,,KE-206,KE-206,Phone case green,42,6,7,90.44,5,3,6,4,6,66.68,2,9,6,30.81,68.09,40.35,36.60,05/11/2026 12:43:32,05/11/2026 12:43:32,05/11/2026 12:43:32,05/11/2026 12:43:32,05/11/2026 12:43:32,05/11/2026 12:43:32,05/11/2026 12:43:32,05/11/2026 12:43:32,,Phone case green,,,47.53,Customer 5,Customer 5,Customer 5,,KE-206,6,,,,,,,Phone case green,,,shipped,",
-    "1026,paid,paid,05/11/2026 12:43:32,,GA-704,GA-704,Desk lamp black,L,6,4,34.86,2,5,7,2,8,34.25,3,4,2,14.71,47.86,50.28,68.54,05/11/2026 12:43:32,05/11/2026 12:43:32,05/11/2026 12:43:32,05/11/2026 12:43:32,05/11/2026 12:43:32,05/11/2026 12:43:32,05/11/2026 12:43:32,05/11/2026 12:43:32,,Desk lamp black,,,55.12,Customer 5,Customer 5,Customer 5,,GA-704,9,,,,,,,Desk lamp black,,,paid,",
-    "1026,shipped,paid,05/11/2026 12:43:32,,FG-696,FG-696,Phone case green,XL,3,8,41.95,8,5,9,1,9,83.09,5,5,8,9.65,9.61,3.02,27.89,05/11/2026 12:43:32,05/11/2026 12:43:32,05/11/2026 12:43:32,05/11/2026 12:43:32,05/11/2026 12:43:32,05/11/2026 12:43:32,05/11/2026 12:43:32,05/11/2026 12:43:32,,Phone case green,,,58.55,Customer 5,Customer 5,Customer 5,,FG-696,5,,,,,,,Phone case green,,,paid,",
-    "1039,open,shipped,05/11/2026 16:25:36,,HE-723,HE-723,Wooden spoon set,M,6,7,85.48,9,7,4,6,1,44.13,8,9,6,5.78,45.30,65.67,34.52,05/11/2026 16:25:36,05/11/2026 16:25:36,05/11/2026 16:25:36,05/11/2026 16:25:36,05/11/2026 16:25:36,05/11/2026 16:25:36,05/11/2026 16:25:36,05/11/2026 16:25:36,,Wooden spoon set,,,11.20,Customer 4,Customer 4,Customer 4,,HE-723,9,,,,,,,Wooden spoon set,,,paid,",
-    "1033,paid,shipped,23/11/2026 14:17:55,,GA-704,GA-704,Desk lamp black,40,4,7,8.17,7,6,7,3,9,43.58,1,4,3,29.04,56.62,20.36,30.99,23/11/2026 14:17:55,23/11/2026 14:17:55,23/11/2026 14:17:55,23/11/2026 14:17:55,23/11/2026 14:17:55,23/11/2026 14:17:55,23/11/2026 14:17:55,23/11/2026 14:17:55,,Desk lamp black,,,45.96,Customer 2,Customer 2,Customer 2,,GA-704,8,,,,,,,Desk lamp black,,,open,",
-    "1033,shipped,open,23/11/2026 14:17:55,,TL-210,TL-210,Phone case green,XL,6,4,79.26,9,7,5,8,7,53.89,6,4,8,69.15,14.37,35.28,68.27,23/11/2026 14:17:55,23/11/2026 14:17:55,23/11/2026 14:17:55,23/11/2026 14:17:55,23/11/2026 14:17:55,23/11/2026 14:17:55,23/11/2026 14:17:55,23/11/2026 14:17:55,,Phone case green,,,75.92,Customer 2,Customer 2,Customer 2,,TL-210,3,,,,,,,Phone case green,,,paid,",
-    "1027,shipped,paid,24/11/2026 08:26:33,,FG-696,FG-696,Phone case green,42,3,6,58.65,5,8,2,5,9,28.86,2,1,1,59.15,38.13,14.07,22.38,24/11/2026 08:26:33,24/11/2026 08:26:33,24/11/2026 08:26:33,24/11/2026 08:26:33,24/11/2026 08:26:33,24/11/2026 08:26:33,24/11/2026 08:26:33,24/11/2026 08:26:33,,Phone case green,,,74.28,Customer 1,Customer 1,Customer 1,,FG-696,1,,,,,,,Phone case green,,,shipped,",
-    "1027,paid,paid,24/11/2026 08:26:33,,KE-206,KE-206,Phone case green,40,1,9,82.86,8,4,9,2,5,30.74,6,1,4,36.01,63.20,23.85,78.50,24/11/2026 08:26:33,24/11/2026 08:26:33,24/11/2026 08:26:33,24/11/2026 08:26:33,24/11/2026 08:26:33,24/11/2026 08:26:33,24/11/2026 08:26:33,24/11/2026 08:26:33,,Phone case green,,,4.74,Customer 1,Customer 1,Customer 1,,KE-206,8,,,,,,,Phone case green,,,paid,"
+    "1011,shipped,open,,,GA-704,GA-704,Desk lamp black,XL,1,,75.26,8,1,5,5,4,30.83,9,9,6,57.64,60.83,36.32,,05/11/2026 10:00:32,05/11/2026 10:00:32,05/11/2026 10:00:32,05/11/2026 10:00:32,05/11/2026 10:00:32,,,,,Desk lamp black,,,18.01,Customer 3,Customer 3,Customer 3,,GA-704,4,,,,,,,Desk lamp black,,,shipped,",
+    "1011,shipped,paid,,,RG-390,RG-390,Tea towel stripe,44,3,,20.01,5,8,8,5,1,49.35,6,6,6,21.93,18.39,28.07,,05/11/2026 10:00:32,05/11/2026 10:00:32,05/11/2026 10:00:32,05/11/2026 10:00:32,05/11/2026 10:00:32,,,,,Tea towel stripe,,,8.84,Customer 3,Customer 3,Customer 3,,RG-390,2,,,,,,,Tea towel stripe,,,paid,",
+    "1026,paid,open,,,GA-704,GA-704,Desk lamp black,44,1,,14.14,7,7,6,5,3,89.90,6,4,6,66.68,13.85,86.64,,05/11/2026 12:43:32,05/11/2026 12:43:32,05/11/2026 12:43:32,05/11/2026 12:43:32,05/11/2026 12:43:32,,,,,Desk lamp black,,,47.28,Customer 5,Customer 5,Customer 5,,GA-704,9,,,,,,,Desk lamp black,,,paid,",
+    "1026,shipped,shipped,,,RG-390,RG-390,Tea towel stripe,40,2,,55.43,5,7,8,4,4,82.20,4,5,2,37.55,15.60,34.25,,05/11/2026 12:43:32,05/11/2026 12:43:32,05/11/2026 12:43:32,05/11/2026 12:43:32,05/11/2026 12:43:32,,,,,Tea towel stripe,,,21.25,Customer 5,Customer 5,Customer 5,,RG-390,2,,,,,,,Tea towel stripe,,,paid,",
+    "1026,open,shipped,,,TL-210,TL-210,Phone case green,XL,3,,68.54,7,2,9,2,9,43.57,1,4,8,41.95,88.63,36.68,,05/11/2026 12:43:32,05/11/2026 12:43:32,05/11/2026 12:43:32,05/11/2026 12:43:32,05/11/2026 12:43:32,,,,,Phone case green,,,8.79,Customer 5,Customer 5,Customer 5,,TL-210,9,,,,,,,Phone case green,,,open,",
+    "1039,open,shipped,,,HE-723,HE-723,Wooden spoon set,44,2,,9.65,1,8,1,1,4,58.55,5,3,2,64.95,64.68,16.50,,05/11/2026 16:25:36,05/11/2026 16:25:36,05/11/2026 16:25:36,05/11/2026 16:25:36,05/11/2026 16:25:36,,,,,Wooden spoon set,,,85.48,Customer 4,Customer 4,Customer 4,,HE-723,9,,,,,,,Wooden spoon set,,,shipped,",
+    "1033,open,shipped,,,FG-696,FG-696,Phone case green,S,2,,44.13,8,9,6,1,6,32.63,9,5,7,11.20,66.18,59.54,,23/11/2026 14:17:55,23/11/2026 14:17:55,23/11/2026 14:17:55,23/11/2026 14:17:55,23/11/2026 14:17:55,,,,,Phone case green,,,24.54,Customer 2,Customer 2,Customer 2,,FG-696,9,,,,,,,Phone case green,,,shipped,",
+    "1033,paid,paid,,,GE-858,GE-858,Notebook A5 lined,42,4,,42.51,3,9,6,8,1,32.23,4,1,7,64.18,38.28,45.96,,23/11/2026 14:17:55,23/11/2026 14:17:55,23/11/2026 14:17:55,23/11/2026 14:17:55,23/11/2026 14:17:55,,,,,Notebook A5 lined,,,65.81,Customer 2,Customer 2,Customer 2,,GE-858,8,,,,,,,Notebook A5 lined,,,shipped,",
+    "1027,paid,open,,,FG-696,FG-696,Phone case green,XL,2,,66.52,5,8,7,7,6,27.63,9,2,2,39.33,30.66,29.73,,24/11/2026 08:26:33,24/11/2026 08:26:33,24/11/2026 08:26:33,24/11/2026 08:26:33,24/11/2026 08:26:33,,,,,Phone case green,,,20.01,Customer 1,Customer 1,Customer 1,,FG-696,6,,,,,,,Phone case green,,,shipped,",
+    "1027,shipped,shipped,,,HE-723,HE-723,Wooden spoon set,38,4,,59.08,5,9,4,2,1,78.05,8,2,5,15.12,9.20,40.72,,24/11/2026 08:26:33,24/11/2026 08:26:33,24/11/2026 08:26:33,24/11/2026 08:26:33,24/11/2026 08:26:33,,,,,Wooden spoon set,,,30.07,Customer 1,Customer 1,Customer 1,,HE-723,8,,,,,,,Wooden spoon set,,,paid,"
    ],
    "eol": "lf",
    "bom": false,
@@ -1337,33 +1386,34 @@
     "variant": [
      "Variation"
     ],
+    "date_optional": [],
     "orders": {
      "1011": {
-      "units": 2,
+      "units": 4,
       "lines": 2,
       "day": "2026-11-05",
       "clock": 600
      },
      "1026": {
-      "units": 15,
+      "units": 6,
       "lines": 3,
       "day": "2026-11-05",
       "clock": 763
      },
      "1039": {
-      "units": 6,
+      "units": 2,
       "lines": 1,
       "day": "2026-11-05",
       "clock": 985
      },
      "1033": {
-      "units": 10,
+      "units": 6,
       "lines": 2,
       "day": "2026-11-23",
       "clock": 857
      },
      "1027": {
-      "units": 4,
+      "units": 6,
       "lines": 2,
       "day": "2026-11-24",
       "clock": 506
@@ -1373,23 +1423,23 @@
      {
       "day": "2026-11-05",
       "orders": 3,
-      "units": 23
+      "units": 12
      },
      {
       "day": "2026-11-23",
       "orders": 1,
-      "units": 10
+      "units": 6
      },
      {
       "day": "2026-11-24",
       "orders": 1,
-      "units": 4
+      "units": 6
      }
     ]
    },
    "verified": "exact",
    "format_note": "the source shows no date cell: the date style of the made-up rows is an assumption",
-   "id": "o018"
+   "id": "o019"
   },
   {
    "system": "Next Engine",
@@ -1418,12 +1468,13 @@
     "date": [],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {},
     "days": []
    },
    "not_orders_because": "order header list: one row per order slip with amounts and ship-to data, no product, no quantity",
    "verified": "titles in order on the page (weaker)",
-   "id": "o019"
+   "id": "o020"
   },
   {
    "system": "Tiendanube",
@@ -1435,16 +1486,16 @@
    "evidence_note": "Example file of a BI tool whose README calls it a synthetic CSV in Tiendanube format (rows are invented, header follows the Tiendanube export); the file is encoded Latin-1, so accents are single bytes (decode as latin-1 before comparing).",
    "header": "Número de orden;Email;Fecha;Estado de la orden;Estado del pago;Estado del envío;Moneda;Subtotal de productos;Descuento;Costo de envío;Total;Nombre del comprador;Teléfono;Dirección;Ciudad;Provincia o estado;País;Código postal;Medio de envío;Medio de pago;Cupón de descuento;Fecha de pago;Fecha de envío;Nombre del producto;Precio del producto;Cantidad del producto;SKU;Canal;Fecha y hora de cancelación;Motivo de cancelación",
    "rows": [
-    "#1034;;10/11/2026 18:30;shipped;open;open;EUR;81,08;;74,40;20,98;Customer 3;;;;paid;;LR-488;;;;10/11/2026 18:30;10/11/2026 18:30;Linen cushion cover;65,62;1;LR-488;;10/11/2026 18:30;10/11/2026 18:30",
-    "#1023;;10/11/2026 18:54;paid;open;open;EUR;38,33;;10,37;78,26;Customer 4;;;;open;;EA-376;;;;10/11/2026 18:54;10/11/2026 18:54;Candle vanilla;56,72;2;EA-376;;10/11/2026 18:54;10/11/2026 18:54",
-    "#1023;;10/11/2026 18:54;paid;paid;paid;EUR;88,49;;39,99;29,55;Customer 4;;;;shipped;;LR-488;;;;10/11/2026 18:54;10/11/2026 18:54;Linen cushion cover;24,12;6;LR-488;;10/11/2026 18:54;10/11/2026 18:54",
-    "#1023;;10/11/2026 18:54;paid;open;open;EUR;30,56;;41,54;50,94;Customer 4;;;;paid;;BS-888;;;;10/11/2026 18:54;10/11/2026 18:54;Soap bar lavender;71,96;2;BS-888;;10/11/2026 18:54;10/11/2026 18:54",
-    "#1013;;14/11/2026 12:04;shipped;shipped;open;EUR;22,89;;8,10;26,77;Customer 2;;;;open;;DR-561;;;;14/11/2026 12:04;14/11/2026 12:04;Tea towel stripe;51,12;1;DR-561;;14/11/2026 12:04;14/11/2026 12:04",
-    "#1013;;14/11/2026 12:04;paid;open;open;EUR;50,06;;43,03;42,22;Customer 2;;;;open;;GR-479;;;;14/11/2026 12:04;14/11/2026 12:04;Candle vanilla;13,38;2;GR-479;;14/11/2026 12:04;14/11/2026 12:04",
-    "#1007;;25/11/2026 12:46;shipped;open;paid;EUR;65,10;;68,97;53,90;Customer 1;;;;shipped;;DR-561;;;;25/11/2026 12:46;25/11/2026 12:46;Tea towel stripe;28,38;6;DR-561;;25/11/2026 12:46;25/11/2026 12:46",
-    "#1042;;25/11/2026 18:45;shipped;open;shipped;EUR;62,04;;6,49;52,54;Customer 5;;;;open;;RK-862;;;;25/11/2026 18:45;25/11/2026 18:45;Candle vanilla;65,20;2;RK-862;;25/11/2026 18:45;25/11/2026 18:45",
-    "#1042;;25/11/2026 18:45;paid;open;open;EUR;10,62;;24,17;11,25;Customer 5;;;;shipped;;DR-561;;;;25/11/2026 18:45;25/11/2026 18:45;Tea towel stripe;7,67;2;DR-561;;25/11/2026 18:45;25/11/2026 18:45",
-    "#1042;;25/11/2026 18:45;shipped;open;open;EUR;66,50;;20,72;31,29;Customer 5;;;;shipped;;DR-561;;;;25/11/2026 18:45;25/11/2026 18:45;Tea towel stripe;57,28;2;DR-561;;25/11/2026 18:45;25/11/2026 18:45"
+    "#1034;;10/11/2026 18:30;shipped;open;open;EUR;81,08;;74,40;20,98;Customer 3;;;;paid;;LR-488;;;;10/11/2026 18:30;10/11/2026 18:30;Linen cushion cover;65,62;1;LR-488;;;",
+    "#1023;;10/11/2026 18:54;paid;open;open;EUR;38,33;;10,37;78,26;Customer 4;;;;open;;EA-376;;;;10/11/2026 18:54;10/11/2026 18:54;Candle vanilla;56,72;2;EA-376;;;",
+    "#1023;;10/11/2026 18:54;paid;paid;paid;EUR;88,49;;39,99;29,55;Customer 4;;;;shipped;;LR-488;;;;10/11/2026 18:54;10/11/2026 18:54;Linen cushion cover;24,12;6;LR-488;;;",
+    "#1023;;10/11/2026 18:54;paid;open;open;EUR;30,56;;41,54;50,94;Customer 4;;;;paid;;BS-888;;;;10/11/2026 18:54;10/11/2026 18:54;Soap bar lavender;71,96;2;BS-888;;;",
+    "#1013;;14/11/2026 12:04;shipped;shipped;open;EUR;22,89;;8,10;26,77;Customer 2;;;;open;;DR-561;;;;14/11/2026 12:04;14/11/2026 12:04;Tea towel stripe;51,12;1;DR-561;;;",
+    "#1013;;14/11/2026 12:04;paid;open;open;EUR;50,06;;43,03;42,22;Customer 2;;;;open;;GR-479;;;;14/11/2026 12:04;14/11/2026 12:04;Candle vanilla;13,38;2;GR-479;;;",
+    "#1007;;25/11/2026 12:46;shipped;open;paid;EUR;65,10;;68,97;53,90;Customer 1;;;;shipped;;DR-561;;;;25/11/2026 12:46;25/11/2026 12:46;Tea towel stripe;28,38;6;DR-561;;;",
+    "#1042;;25/11/2026 18:45;shipped;open;shipped;EUR;62,04;;6,49;52,54;Customer 5;;;;open;;RK-862;;;;25/11/2026 18:45;25/11/2026 18:45;Candle vanilla;65,20;2;RK-862;;;",
+    "#1042;;25/11/2026 18:45;paid;open;open;EUR;10,62;;24,17;11,25;Customer 5;;;;shipped;;DR-561;;;;25/11/2026 18:45;25/11/2026 18:45;Tea towel stripe;7,67;2;DR-561;;;",
+    "#1042;;25/11/2026 18:45;shipped;open;open;EUR;66,50;;20,72;31,29;Customer 5;;;;shipped;;DR-561;;;;25/11/2026 18:45;25/11/2026 18:45;Tea towel stripe;57,28;2;DR-561;;;"
    ],
    "eol": "lf",
    "bom": false,
@@ -1464,6 +1515,7 @@
     ],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {
      "#1034": {
       "units": 1,
@@ -1515,7 +1567,7 @@
     ]
    },
    "verified": "exact",
-   "id": "o020"
+   "id": "o021"
   },
   {
    "system": "Ozon",
@@ -1546,12 +1598,13 @@
     "date": [],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {},
     "days": []
    },
    "not_orders_because": "accrual (fee/revenue booking) lines per SKU: has Артикул, SKU, Количество and dates but no order number; several rows per accrual ID",
    "verified": "exact",
-   "id": "o021"
+   "id": "o022"
   },
   {
    "system": "SAP",
@@ -1586,63 +1639,48 @@
     "qty": [
      "QUANTITY"
     ],
-    "date": [
-     "DELIVERYDATE"
-    ],
+    "date": [],
     "time": [],
     "variant": [],
+    "date_optional": [
+     "DELIVERYDATE"
+    ],
     "orders": {
      "200000053": {
       "units": 8,
       "lines": 2,
-      "day": "2026-09-05",
+      "day": null,
       "clock": null
      },
      "200000033": {
       "units": 4,
       "lines": 3,
-      "day": "2026-09-23",
+      "day": null,
       "clock": null
      },
      "200000039": {
       "units": 5,
       "lines": 2,
-      "day": "2026-09-25",
+      "day": null,
       "clock": null
      },
      "200000036": {
       "units": 4,
       "lines": 2,
-      "day": "2026-09-25",
+      "day": null,
       "clock": null
      },
      "200000011": {
       "units": 1,
       "lines": 1,
-      "day": "2026-09-25",
+      "day": null,
       "clock": null
      }
     },
-    "days": [
-     {
-      "day": "2026-09-05",
-      "orders": 1,
-      "units": 8
-     },
-     {
-      "day": "2026-09-23",
-      "orders": 1,
-      "units": 4
-     },
-     {
-      "day": "2026-09-25",
-      "orders": 3,
-      "units": 10
-     }
-    ]
+    "days": []
    },
    "verified": "exact",
-   "id": "o022"
+   "id": "o023"
   },
   {
    "system": "SAP",
@@ -1674,12 +1712,13 @@
     "date": [],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {},
     "days": []
    },
    "not_orders_because": "order header list: one row per sales order with partner and amounts, no item/product/quantity columns",
    "verified": "exact",
-   "id": "o023"
+   "id": "o024"
   },
   {
    "system": "Lexware",
@@ -1716,6 +1755,7 @@
     ],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {
      "1041": {
       "units": 2,
@@ -1756,7 +1796,7 @@
    },
    "verified": "exact",
    "format_note": "the source shows no date cell: the date style of the made-up rows is an assumption",
-   "id": "o024"
+   "id": "o025"
   },
   {
    "system": "FacturaScripts",
@@ -1796,6 +1836,7 @@
      "hora"
     ],
     "variant": [],
+    "date_optional": [],
     "orders": {
      "1011": {
       "units": 2,
@@ -1842,7 +1883,7 @@
    },
    "verified": "exact",
    "format_note": "the source shows no date cell: the date style of the made-up rows is an assumption",
-   "id": "o025"
+   "id": "o026"
   },
   {
    "system": "FacturaScripts",
@@ -1854,22 +1895,21 @@
    "evidence_note": "Official CSVimport example file \"Facturas de proveedor\" (supplier invoices with lines) linked from the FacturaScripts publication; header row only, quoted; per the vendor article \"Cómo importar facturas de Excel\", rows with the same codigo form one document.",
    "header": "\"codigo\";\"numero\";\"numproveedor\";\"fecha\";\"hora\";\"codserie\";\"coddivisa\";\"dtopor1\";\"dtopor2\";\"neto\";\"totaliva\";\"totalrecargo\";\"total\";\"oservaciones\";\"nombreproveedor\";\"cifnif\";\"codproveedor\";\"email\";\"telefono1\";\"referencia\";\"descripcion\";\"cantidad\";\"pvpunitario\";\"dtopor\";\"dtopor2\";\"iva\";\"recargo\";\"irpf\";\"suplido\"",
    "rows": [
-    "\"1010\";\"1010\";\"1010\";\"05-12-2026\";\"13:24\";\"\";\"\";\"\";\"\";\"72,60\";\"67,33\";\"72,17\";\"44,04\";\"\";\"Notebook A5 lined\";\"\";\"\";\"\";\"\";\"NM-289\";\"Notebook A5 lined\";\"2\";\"\";\"\";\"\";\"67,83\";\"\";\"\";\"\"",
-    "\"1037\";\"1037\";\"1037\";\"05-12-2026\";\"15:00\";\"\";\"\";\"\";\"\";\"53,03\";\"44,51\";\"71,36\";\"53,47\";\"\";\"Steel water bottle\";\"\";\"\";\"\";\"\";\"DB-508\";\"Steel water bottle\";\"4\";\"\";\"\";\"\";\"28,78\";\"\";\"\";\"\"",
-    "\"1037\";\"1037\";\"1037\";\"05-12-2026\";\"15:00\";\"\";\"\";\"\";\"\";\"41,01\";\"56,33\";\"39,69\";\"21,16\";\"\";\"Garden gloves\";\"\";\"\";\"\";\"\";\"CP-853\";\"Garden gloves\";\"2\";\"\";\"\";\"\";\"79,22\";\"\";\"\";\"\"",
-    "\"1021\";\"1021\";\"1021\";\"05-12-2026\";\"18:03\";\"\";\"\";\"\";\"\";\"87,90\";\"77,56\";\"80,95\";\"31,65\";\"\";\"Steel water bottle\";\"\";\"\";\"\";\"\";\"HN-569\";\"Steel water bottle\";\"2\";\"\";\"\";\"\";\"46,97\";\"\";\"\";\"\"",
-    "\"1021\";\"1021\";\"1021\";\"05-12-2026\";\"18:03\";\"\";\"\";\"\";\"\";\"41,84\";\"87,18\";\"46,62\";\"12,30\";\"\";\"Steel water bottle\";\"\";\"\";\"\";\"\";\"HN-569\";\"Steel water bottle\";\"1\";\"\";\"\";\"\";\"52,25\";\"\";\"\";\"\"",
-    "\"1018\";\"1018\";\"1018\";\"18-12-2026\";\"08:14\";\"\";\"\";\"\";\"\";\"36,37\";\"67,12\";\"40,32\";\"49,53\";\"\";\"Garden gloves\";\"\";\"\";\"\";\"\";\"CP-853\";\"Garden gloves\";\"2\";\"\";\"\";\"\";\"33,92\";\"\";\"\";\"\"",
-    "\"1018\";\"1018\";\"1018\";\"18-12-2026\";\"08:14\";\"\";\"\";\"\";\"\";\"58,92\";\"32,95\";\"45,94\";\"77,49\";\"\";\"Garden gloves\";\"\";\"\";\"\";\"\";\"LF-251\";\"Garden gloves\";\"3\";\"\";\"\";\"\";\"51,35\";\"\";\"\";\"\"",
-    "\"1018\";\"1018\";\"1018\";\"18-12-2026\";\"08:14\";\"\";\"\";\"\";\"\";\"53,90\";\"21,91\";\"76,97\";\"19,57\";\"\";\"Garden gloves\";\"\";\"\";\"\";\"\";\"BR-565\";\"Garden gloves\";\"4\";\"\";\"\";\"\";\"14,11\";\"\";\"\";\"\""
+    "\"1010\";\"1010\";\"\";\"05-12-2026\";\"13:24\";\"\";\"\";\"\";\"\";\"72,60\";\"67,33\";\"72,17\";\"44,04\";\"\";\"Notebook A5 lined\";\"\";\"\";\"\";\"\";\"NM-289\";\"Notebook A5 lined\";\"2\";\"\";\"\";\"\";\"67,83\";\"\";\"\";\"\"",
+    "\"1037\";\"1037\";\"\";\"05-12-2026\";\"15:00\";\"\";\"\";\"\";\"\";\"53,03\";\"44,51\";\"71,36\";\"53,47\";\"\";\"Steel water bottle\";\"\";\"\";\"\";\"\";\"DB-508\";\"Steel water bottle\";\"4\";\"\";\"\";\"\";\"28,78\";\"\";\"\";\"\"",
+    "\"1037\";\"1037\";\"\";\"05-12-2026\";\"15:00\";\"\";\"\";\"\";\"\";\"41,01\";\"56,33\";\"39,69\";\"21,16\";\"\";\"Garden gloves\";\"\";\"\";\"\";\"\";\"CP-853\";\"Garden gloves\";\"2\";\"\";\"\";\"\";\"79,22\";\"\";\"\";\"\"",
+    "\"1021\";\"1021\";\"\";\"05-12-2026\";\"18:03\";\"\";\"\";\"\";\"\";\"87,90\";\"77,56\";\"80,95\";\"31,65\";\"\";\"Steel water bottle\";\"\";\"\";\"\";\"\";\"HN-569\";\"Steel water bottle\";\"2\";\"\";\"\";\"\";\"46,97\";\"\";\"\";\"\"",
+    "\"1021\";\"1021\";\"\";\"05-12-2026\";\"18:03\";\"\";\"\";\"\";\"\";\"41,84\";\"87,18\";\"46,62\";\"12,30\";\"\";\"Steel water bottle\";\"\";\"\";\"\";\"\";\"HN-569\";\"Steel water bottle\";\"1\";\"\";\"\";\"\";\"52,25\";\"\";\"\";\"\"",
+    "\"1018\";\"1018\";\"\";\"18-12-2026\";\"08:14\";\"\";\"\";\"\";\"\";\"36,37\";\"67,12\";\"40,32\";\"49,53\";\"\";\"Garden gloves\";\"\";\"\";\"\";\"\";\"CP-853\";\"Garden gloves\";\"2\";\"\";\"\";\"\";\"33,92\";\"\";\"\";\"\"",
+    "\"1018\";\"1018\";\"\";\"18-12-2026\";\"08:14\";\"\";\"\";\"\";\"\";\"58,92\";\"32,95\";\"45,94\";\"77,49\";\"\";\"Garden gloves\";\"\";\"\";\"\";\"\";\"LF-251\";\"Garden gloves\";\"3\";\"\";\"\";\"\";\"51,35\";\"\";\"\";\"\"",
+    "\"1018\";\"1018\";\"\";\"18-12-2026\";\"08:14\";\"\";\"\";\"\";\"\";\"53,90\";\"21,91\";\"76,97\";\"19,57\";\"\";\"Garden gloves\";\"\";\"\";\"\";\"\";\"BR-565\";\"Garden gloves\";\"4\";\"\";\"\";\"\";\"14,11\";\"\";\"\";\"\""
    ],
    "eol": "lf",
    "bom": false,
    "truth": {
     "order": [
      "codigo",
-     "numero",
-     "numproveedor"
+     "numero"
     ],
     "product": [
      "referencia",
@@ -1885,6 +1925,7 @@
      "hora"
     ],
     "variant": [],
+    "date_optional": [],
     "orders": {
      "1010": {
       "units": 2,
@@ -1926,7 +1967,7 @@
    },
    "verified": "exact",
    "format_note": "the source shows no date cell: the date style of the made-up rows is an assumption",
-   "id": "o026"
+   "id": "o027"
   },
   {
    "system": "FacturaScripts",
@@ -1956,12 +1997,13 @@
     "date": [],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {},
     "days": []
    },
    "not_orders_because": "product variant / stock list: one row per variant with reference, barcode, price and cantidad (stock) per warehouse; no order number and no order date",
    "verified": "exact",
-   "id": "o027"
+   "id": "o028"
   },
   {
    "system": "easybill",
@@ -1998,6 +2040,7 @@
     ],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {
      "1111127": {
       "units": 1,
@@ -2032,7 +2075,7 @@
     ]
    },
    "verified": "exact",
-   "id": "o028"
+   "id": "o029"
   },
   {
    "system": "Altoviz",
@@ -2069,6 +2112,7 @@
     ],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {
      "FA003038": {
       "units": 1,
@@ -2109,7 +2153,7 @@
     ]
    },
    "verified": "exact",
-   "id": "o029"
+   "id": "o030"
   },
   {
    "system": "e-rechnung pro",
@@ -2149,6 +2193,7 @@
     ],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {
      "2026-0832": {
       "units": 4,
@@ -2200,7 +2245,7 @@
     ]
    },
    "verified": "exact",
-   "id": "o030"
+   "id": "o031"
   },
   {
    "system": "Shipwire",
@@ -2236,6 +2281,7 @@
     ],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {
      "1012": {
       "units": 4,
@@ -2275,7 +2321,7 @@
     ]
    },
    "verified": "exact",
-   "id": "o031"
+   "id": "o032"
   },
   {
    "system": "warehouse-damage-intelligence",
@@ -2310,6 +2356,7 @@
     "date": [],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {
      "A041": {
       "units": 3,
@@ -2345,7 +2392,7 @@
     "days": []
    },
    "verified": "exact",
-   "id": "o032"
+   "id": "o033"
   },
   {
    "system": "SOAR",
@@ -2385,6 +2432,7 @@
     ],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {
      "13120193": {
       "units": 9,
@@ -2431,7 +2479,7 @@
     ]
    },
    "verified": "exact",
-   "id": "o033"
+   "id": "o034"
   },
   {
    "system": "folio-orders",
@@ -2443,12 +2491,12 @@
    "evidence_note": "Spanish example order file of an order and partial-delivery tracker; all header cells are quoted and the file starts with a UTF-8 BOM.",
    "header": "\"pedido\",\"cliente\",\"region\",\"fecha\",\"compromiso\",\"material\",\"descripcion\",\"cantidad\",\"precio_unitario\",\"entregado\",\"cancelado\"",
    "rows": [
-    "\"PV-1073\",\"Customer 1\",\"\",\"2026-11-03\",\"\",\"TF-678\",\"Cotton tote bag\",\"2\",\"89.43\",\"\",\"2026-11-03\"",
-    "\"PV-1073\",\"Customer 1\",\"\",\"2026-11-03\",\"\",\"SC-736\",\"Phone case green\",\"3\",\"57.81\",\"\",\"2026-11-03\"",
-    "\"PV-1054\",\"Customer 3\",\"\",\"2026-11-15\",\"\",\"TA-592\",\"Wooden spoon set\",\"1\",\"79.55\",\"\",\"2026-11-15\"",
-    "\"PV-1067\",\"Customer 2\",\"\",\"2026-11-19\",\"\",\"SC-736\",\"Phone case green\",\"1\",\"23.05\",\"\",\"2026-11-19\"",
-    "\"PV-1067\",\"Customer 2\",\"\",\"2026-11-19\",\"\",\"TB-803\",\"Tea towel stripe\",\"1\",\"51.11\",\"\",\"2026-11-19\"",
-    "\"PV-1067\",\"Customer 2\",\"\",\"2026-11-19\",\"\",\"TD-670\",\"Desk lamp black\",\"3\",\"63.77\",\"\",\"2026-11-19\""
+    "\"PV-1073\",\"Customer 1\",\"\",\"2026-11-03\",\"\",\"TF-678\",\"Cotton tote bag\",\"2\",\"89.43\",\"\",\"\"",
+    "\"PV-1073\",\"Customer 1\",\"\",\"2026-11-03\",\"\",\"SC-736\",\"Phone case green\",\"3\",\"57.81\",\"\",\"\"",
+    "\"PV-1054\",\"Customer 3\",\"\",\"2026-11-15\",\"\",\"TA-592\",\"Wooden spoon set\",\"1\",\"79.55\",\"\",\"\"",
+    "\"PV-1067\",\"Customer 2\",\"\",\"2026-11-19\",\"\",\"SC-736\",\"Phone case green\",\"1\",\"23.05\",\"\",\"\"",
+    "\"PV-1067\",\"Customer 2\",\"\",\"2026-11-19\",\"\",\"TB-803\",\"Tea towel stripe\",\"1\",\"51.11\",\"\",\"\"",
+    "\"PV-1067\",\"Customer 2\",\"\",\"2026-11-19\",\"\",\"TD-670\",\"Desk lamp black\",\"3\",\"63.77\",\"\",\"\""
    ],
    "eol": "lf",
    "bom": true,
@@ -2468,6 +2516,7 @@
     ],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {
      "PV-1073": {
       "units": 5,
@@ -2507,7 +2556,7 @@
     ]
    },
    "verified": "exact",
-   "id": "o034"
+   "id": "o035"
   },
   {
    "system": "sales-orders-sample-data",
@@ -2543,6 +2592,7 @@
     ],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {
      "ZAM-1009": {
       "units": 2,
@@ -2577,7 +2627,7 @@
     ]
    },
    "verified": "exact",
-   "id": "o035"
+   "id": "o036"
   },
   {
    "system": "csv-import-demo",
@@ -2609,46 +2659,36 @@
     "qty": [
      "quantity"
     ],
-    "date": [
-     "pickup_date"
-    ],
+    "date": [],
     "time": [],
     "variant": [],
+    "date_optional": [
+     "pickup_date"
+    ],
     "orders": {
      "B39": {
       "units": 9,
       "lines": 3,
-      "day": "2026-11-15",
+      "day": null,
       "clock": null
      },
      "B13": {
       "units": 2,
       "lines": 1,
-      "day": "2026-11-18",
+      "day": null,
       "clock": null
      },
      "B25": {
       "units": 3,
       "lines": 3,
-      "day": "2026-11-18",
+      "day": null,
       "clock": null
      }
     },
-    "days": [
-     {
-      "day": "2026-11-15",
-      "orders": 1,
-      "units": 9
-     },
-     {
-      "day": "2026-11-18",
-      "orders": 2,
-      "units": 5
-     }
-    ]
+    "days": []
    },
    "verified": "exact",
-   "id": "o036"
+   "id": "o037"
   },
   {
    "system": "OpenBoxes",
@@ -2678,12 +2718,13 @@
     "date": [],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {},
     "days": []
    },
    "not_orders_because": "inventory count / stock list: one row per product, lot and bin location, quantity on hand, no order number",
    "verified": "exact",
-   "id": "o037"
+   "id": "o038"
   },
   {
    "system": "simple-wms",
@@ -2713,12 +2754,13 @@
     "date": [],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {},
     "days": []
    },
    "not_orders_because": "product list with stock and location: one row per product (JAN/SKU), no order number",
    "verified": "exact",
-   "id": "o038"
+   "id": "o039"
   },
   {
    "system": "mein-modeshop",
@@ -2730,16 +2772,16 @@
    "evidence_note": "Order-line fact table of a generated German fashion webshop for a Power BI project (the repository ships a data generator script, so data are synthetic); dates are in the separate order header file.",
    "header": "PositionID,BestellID,ProduktID,Menge,Listenpreis,Rabatt_Prozent,Retourmenge",
    "rows": [
-    ",B000011,Notebook A5 lined,2,4.37,,6",
-    ",B000011,Desk lamp black,1,84.78,,2",
-    ",B000011,Linen cushion cover,4,7.11,,5",
-    ",B000032,Notebook A5 lined,1,30.24,,3",
-    ",B000032,Candle vanilla,6,33.50,,1",
-    ",B000023,Candle vanilla,2,80.80,,3",
-    ",B000023,Tea towel stripe,3,42.22,,9",
-    ",B000013,Linen cushion cover,1,14.20,,1",
-    ",B000013,Tea towel stripe,1,72.73,,9",
-    ",B000029,Wooden spoon set,1,22.39,,1"
+    ",B000011,Notebook A5 lined,2,4.37,,",
+    ",B000011,Linen cushion cover,2,73.80,,",
+    ",B000011,Notebook A5 lined,1,35.55,,",
+    ",B000032,Tea towel stripe,1,13.39,,",
+    ",B000032,Notebook A5 lined,1,30.24,,",
+    ",B000023,Tea towel stripe,1,57.59,,",
+    ",B000023,Desk lamp black,4,3.58,,",
+    ",B000013,Desk lamp black,1,45.40,,",
+    ",B000013,Tea towel stripe,1,71.37,,",
+    ",B000029,Notebook A5 lined,1,22.05,,"
    ],
    "eol": "lf",
    "bom": false,
@@ -2756,15 +2798,16 @@
     "date": [],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {
      "B000011": {
-      "units": 7,
+      "units": 5,
       "lines": 3,
       "day": null,
       "clock": null
      },
      "B000032": {
-      "units": 7,
+      "units": 2,
       "lines": 2,
       "day": null,
       "clock": null
@@ -2791,7 +2834,7 @@
     "days": []
    },
    "verified": "exact",
-   "id": "o039"
+   "id": "o040"
   },
   {
    "system": "Data_Science_Fund",
@@ -2828,6 +2871,7 @@
     ],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {
      "SIP101156": {
       "units": 8,
@@ -2862,7 +2906,7 @@
     ]
    },
    "verified": "exact",
-   "id": "o040"
+   "id": "o041"
   },
   {
    "system": "powerbi-retail-analysis",
@@ -2898,6 +2942,7 @@
     "date": [],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {
      "O000017": {
       "units": 1,
@@ -2933,7 +2978,7 @@
     "days": []
    },
    "verified": "exact",
-   "id": "o041"
+   "id": "o042"
   },
   {
    "system": "DPJ",
@@ -2970,6 +3015,7 @@
     "date": [],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {
      "100489": {
       "units": 3,
@@ -3005,7 +3051,7 @@
     "days": []
    },
    "verified": "exact",
-   "id": "o042"
+   "id": "o043"
   },
   {
    "system": "HelMet",
@@ -3040,12 +3086,13 @@
     "date": [],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {},
     "days": []
    },
    "not_orders_because": "loan counts per title and quarter of a library: no order number, no order lines",
    "verified": "exact",
-   "id": "o043"
+   "id": "o044"
   },
   {
    "system": "powerbi-retail-analysis",
@@ -3057,13 +3104,16 @@
    "evidence_note": "Order-header fact table of the same synthetic Chinese learning data set (file starts with a UTF-8 BOM).",
    "header": "订单ID,订单日期,订单时间,客户ID,门店ID,销售渠道,支付方式,订单状态,商品金额,折扣金额,运费,实付金额,退款金额,成本金额,毛利额,是否新客首单",
    "rows": [
-    ",,,,,,,paid,76.88,65.06,,18.29,33.89,85.08,,",
-    ",,,,,,,open,19.79,61.20,,44.41,54.47,82.05,,",
-    ",,,,,,,paid,53.96,51.12,,23.74,68.07,36.63,,",
-    ",,,,,,,active,90.75,41.26,,88.01,85.21,40.62,,",
-    ",,,,,,,open,18.04,9.08,,9.66,75.12,20.12,,",
-    ",,,,,,,open,89.28,36.48,,39.00,34.51,46.17,,",
-    ",,,,,,,paid,80.06,40.67,,17.63,13.15,35.17,,"
+    ",,,,,,,active,43.69,3.05,,90.94,61.61,5.03,,",
+    ",,,,,,,paid,7.15,66.90,,30.99,6.74,90.63,,",
+    ",,,,,,,paid,18.29,33.89,,85.08,58.17,81.59,,",
+    ",,,,,,,paid,44.41,54.47,,82.05,26.51,51.12,,",
+    ",,,,,,,paid,76.66,9.91,,36.63,74.88,77.39,,",
+    ",,,,,,,paid,88.01,85.21,,40.62,55.16,6.07,,",
+    ",,,,,,,paid,9.66,75.12,,20.12,59.87,30.34,,",
+    ",,,,,,,open,39.00,34.51,,46.17,6.78,8.98,,",
+    ",,,,,,,open,69.15,65.11,,17.33,19.36,29.72,,",
+    ",,,,,,,paid,63.09,81.86,,27.51,71.57,40.85,,"
    ],
    "eol": "lf",
    "bom": true,
@@ -3074,12 +3124,13 @@
     "date": [],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {},
     "days": []
    },
    "not_orders_because": "order header: one row per order with date, time, channel, payment and totals, but no product and no quantity",
    "verified": "exact",
-   "id": "o044"
+   "id": "o045"
   },
   {
    "system": "Locaweb hackathon",
@@ -3109,12 +3160,13 @@
     "date": [],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {},
     "days": []
    },
    "not_orders_because": "customer list: one row per customer, no order, product or quantity",
    "verified": "exact",
-   "id": "o045"
+   "id": "o046"
   },
   {
    "system": "ffn-connect",
@@ -3149,6 +3201,7 @@
     "date": [],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {
      "B-2026-0039": {
       "units": 1,
@@ -3178,7 +3231,7 @@
     "days": []
    },
    "verified": "exact",
-   "id": "o046"
+   "id": "o047"
   },
   {
    "system": "Squarespace",
@@ -3190,16 +3243,16 @@
    "evidence_note": "Test data file for a sales-reporting tool, in the format of a Squarespace Commerce order export (matches the column list of Squarespace's help page).",
    "header": "\"Order ID\",\"Email\",\"Financial Status\",\"Paid at\",\"Fulfillment Status\",\"Fulfilled at\",\"Currency\",\"Subtotal\",\"Shipping\",\"Taxes\",\"Amount Refunded\",\"Total\",\"Discount Code\",\"Discount Amount\",\"Shipping Method\",\"Created at\",\"Lineitem quantity\",\"Lineitem name\",\"Lineitem price\",\"Lineitem sku\",\"Lineitem variant\",\"Lineitem requires shipping\",\"Lineitem taxable\",\"Lineitem fulfillment status\",\"Billing Name\",\"Billing Address1\",\"Billing Address2\",\"Billing City\",\"Billing Zip\",\"Billing Province\",\"Billing Country\",\"Billing Phone\",\"Shipping Name\",\"Shipping Address1\",\"Shipping Address2\",\"Shipping City\",\"Shipping Zip\",\"Shipping Province\",\"Shipping Country\",\"Shipping Phone\",\"Cancelled at\",\"Private Notes\",\"Channel Type\",\"Channel Name\",\"Channel Order Number\",\"Payment Method\",\"Payment Reference\"",
    "rows": [
-    "\"05660\",\"\",\"open\",\"2026-11-09 14:52:25 +0100\",\"open\",\"\",\"EUR\",\"87.40\",\"21.04\",\"80.54\",\"21.99\",\"43.78\",\"5\",\"4\",\"51.05\",\"2026-11-09 14:52:25 +0100\",\"6\",\"Wooden spoon set\",\"63.50\",\"LL-762\",\"42\",\"61.20\",\"89.19\",\"paid\",\"Customer 4\",\"\",\"\",\"\",\"\",\"\",\"5\",\"\",\"82.87\",\"49.31\",\"56.16\",\"50.69\",\"19.61\",\"88.10\",\"3\",\"2.75\",\"2026-11-09 14:52:25 +0100\",\"64.59\",\"\",\"Wooden spoon set\",\"\",\"\",\"LL-762\"",
-    "\"05667\",\"\",\"paid\",\"2026-11-09 16:08:17 +0100\",\"paid\",\"\",\"EUR\",\"13.28\",\"63.39\",\"35.89\",\"29.50\",\"8.80\",\"6\",\"1\",\"84.44\",\"2026-11-09 16:08:17 +0100\",\"2\",\"Soap bar lavender\",\"29.94\",\"SF-159\",\"42\",\"17.70\",\"54.63\",\"paid\",\"Customer 2\",\"\",\"\",\"\",\"\",\"\",\"9\",\"\",\"49.15\",\"6.84\",\"72.27\",\"21.94\",\"11.62\",\"9.92\",\"1\",\"50.09\",\"2026-11-09 16:08:17 +0100\",\"69.19\",\"\",\"Soap bar lavender\",\"\",\"\",\"SF-159\"",
-    "\"05667\",\"\",\"shipped\",\"2026-11-09 16:08:17 +0100\",\"paid\",\"\",\"EUR\",\"16.01\",\"12.36\",\"73.55\",\"71.82\",\"70.05\",\"1\",\"5\",\"25.81\",\"2026-11-09 16:08:17 +0100\",\"1\",\"Notebook A5 lined\",\"47.48\",\"BF-399\",\"38\",\"34.57\",\"35.18\",\"paid\",\"Customer 2\",\"\",\"\",\"\",\"\",\"\",\"9\",\"\",\"11.03\",\"14.09\",\"21.61\",\"52.58\",\"84.39\",\"36.25\",\"7\",\"14.77\",\"2026-11-09 16:08:17 +0100\",\"53.18\",\"\",\"Notebook A5 lined\",\"\",\"\",\"BF-399\"",
-    "\"05667\",\"\",\"paid\",\"2026-11-09 16:08:17 +0100\",\"open\",\"\",\"EUR\",\"50.16\",\"80.77\",\"83.36\",\"5.02\",\"62.96\",\"3\",\"6\",\"8.88\",\"2026-11-09 16:08:17 +0100\",\"1\",\"Phone case green\",\"37.79\",\"FF-590\",\"XL\",\"88.78\",\"10.06\",\"open\",\"Customer 2\",\"\",\"\",\"\",\"\",\"\",\"5\",\"\",\"83.95\",\"5.98\",\"16.21\",\"12.32\",\"16.53\",\"51.89\",\"2\",\"11.07\",\"2026-11-09 16:08:17 +0100\",\"41.29\",\"\",\"Phone case green\",\"\",\"\",\"FF-590\"",
-    "\"05647\",\"\",\"paid\",\"2026-11-17 14:18:47 +0100\",\"shipped\",\"\",\"EUR\",\"72.27\",\"73.23\",\"47.12\",\"84.54\",\"25.73\",\"2\",\"4\",\"45.83\",\"2026-11-17 14:18:47 +0100\",\"1\",\"Soap bar lavender\",\"8.41\",\"SF-159\",\"42\",\"76.51\",\"44.84\",\"shipped\",\"Customer 3\",\"\",\"\",\"\",\"\",\"\",\"3\",\"\",\"84.52\",\"55.38\",\"64.48\",\"27.58\",\"40.82\",\"7.03\",\"8\",\"22.75\",\"2026-11-17 14:18:47 +0100\",\"45.35\",\"\",\"Soap bar lavender\",\"\",\"\",\"SF-159\"",
-    "\"05636\",\"\",\"open\",\"2026-11-17 16:26:17 +0100\",\"open\",\"\",\"EUR\",\"11.68\",\"85.74\",\"35.29\",\"85.71\",\"51.58\",\"3\",\"5\",\"18.98\",\"2026-11-17 16:26:17 +0100\",\"2\",\"Wooden spoon set\",\"79.02\",\"MG-914\",\"42\",\"24.99\",\"65.60\",\"open\",\"Customer 5\",\"\",\"\",\"\",\"\",\"\",\"2\",\"\",\"48.38\",\"45.66\",\"90.33\",\"73.63\",\"69.87\",\"38.83\",\"9\",\"31.96\",\"2026-11-17 16:26:17 +0100\",\"18.10\",\"\",\"Wooden spoon set\",\"\",\"\",\"MG-914\"",
-    "\"05636\",\"\",\"shipped\",\"2026-11-17 16:26:17 +0100\",\"open\",\"\",\"EUR\",\"77.49\",\"5.75\",\"48.57\",\"32.73\",\"88.16\",\"4\",\"5\",\"76.43\",\"2026-11-17 16:26:17 +0100\",\"6\",\"Wooden spoon set\",\"49.91\",\"MG-914\",\"XL\",\"19.53\",\"60.64\",\"paid\",\"Customer 5\",\"\",\"\",\"\",\"\",\"\",\"1\",\"\",\"62.41\",\"74.26\",\"19.62\",\"61.13\",\"47.24\",\"17.57\",\"7\",\"76.99\",\"2026-11-17 16:26:17 +0100\",\"15.66\",\"\",\"Wooden spoon set\",\"\",\"\",\"MG-914\"",
-    "\"05636\",\"\",\"open\",\"2026-11-17 16:26:17 +0100\",\"paid\",\"\",\"EUR\",\"55.30\",\"86.16\",\"15.49\",\"32.82\",\"79.37\",\"2\",\"6\",\"34.46\",\"2026-11-17 16:26:17 +0100\",\"3\",\"Wooden spoon set\",\"42.36\",\"MG-914\",\"S\",\"47.94\",\"62.83\",\"open\",\"Customer 5\",\"\",\"\",\"\",\"\",\"\",\"2\",\"\",\"57.86\",\"51.65\",\"24.03\",\"83.41\",\"78.81\",\"47.38\",\"8\",\"20.70\",\"2026-11-17 16:26:17 +0100\",\"24.75\",\"\",\"Wooden spoon set\",\"\",\"\",\"MG-914\"",
-    "\"05670\",\"\",\"paid\",\"2026-11-18 14:05:56 +0100\",\"paid\",\"\",\"EUR\",\"19.50\",\"61.04\",\"33.50\",\"30.67\",\"65.42\",\"2\",\"9\",\"65.30\",\"2026-11-18 14:05:56 +0100\",\"4\",\"Soap bar lavender\",\"5.83\",\"SF-159\",\"44\",\"30.42\",\"36.05\",\"paid\",\"Customer 1\",\"\",\"\",\"\",\"\",\"\",\"8\",\"\",\"26.36\",\"6.35\",\"6.17\",\"75.12\",\"8.08\",\"56.44\",\"9\",\"60.27\",\"2026-11-18 14:05:56 +0100\",\"30.28\",\"\",\"Soap bar lavender\",\"\",\"\",\"SF-159\"",
-    "\"05670\",\"\",\"shipped\",\"2026-11-18 14:05:56 +0100\",\"open\",\"\",\"EUR\",\"14.04\",\"24.52\",\"64.93\",\"29.39\",\"33.97\",\"3\",\"7\",\"33.77\",\"2026-11-18 14:05:56 +0100\",\"1\",\"Soap bar lavender\",\"36.11\",\"SF-159\",\"38\",\"85.27\",\"70.27\",\"shipped\",\"Customer 1\",\"\",\"\",\"\",\"\",\"\",\"4\",\"\",\"14.74\",\"29.93\",\"69.78\",\"85.55\",\"25.72\",\"68.53\",\"7\",\"76.11\",\"2026-11-18 14:05:56 +0100\",\"14.58\",\"\",\"Soap bar lavender\",\"\",\"\",\"SF-159\""
+    "\"05660\",\"\",\"open\",\"2026-11-09 14:52:25 +0100\",\"open\",\"\",\"EUR\",\"87.40\",\"21.04\",\"80.54\",\"\",\"21.99\",\"6\",\"5\",\"29.49\",\"2026-11-09 14:52:25 +0100\",\"6\",\"Wooden spoon set\",\"7.61\",\"LL-762\",\"42\",\"55.59\",\"22.87\",\"paid\",\"Customer 4\",\"\",\"\",\"\",\"\",\"\",\"2\",\"\",\"36.80\",\"89.47\",\"33.54\",\"18.48\",\"71.17\",\"63.86\",\"2\",\"18.00\",\"\",\"77.62\",\"\",\"Wooden spoon set\",\"\",\"\",\"LL-762\"",
+    "\"05667\",\"\",\"paid\",\"2026-11-09 16:08:17 +0100\",\"paid\",\"\",\"EUR\",\"13.28\",\"63.39\",\"35.89\",\"\",\"29.50\",\"1\",\"6\",\"4.82\",\"2026-11-09 16:08:17 +0100\",\"2\",\"Cotton tote bag\",\"46.27\",\"RM-528\",\"42\",\"17.70\",\"54.63\",\"paid\",\"Customer 2\",\"\",\"\",\"\",\"\",\"\",\"9\",\"\",\"49.15\",\"6.84\",\"72.27\",\"21.94\",\"11.62\",\"9.92\",\"1\",\"50.09\",\"\",\"69.19\",\"\",\"Cotton tote bag\",\"\",\"\",\"RM-528\"",
+    "\"05667\",\"\",\"shipped\",\"2026-11-09 16:08:17 +0100\",\"paid\",\"\",\"EUR\",\"16.01\",\"12.36\",\"73.55\",\"\",\"71.82\",\"9\",\"1\",\"3.35\",\"2026-11-09 16:08:17 +0100\",\"1\",\"Notebook A5 lined\",\"25.81\",\"BF-399\",\"40\",\"50.94\",\"34.32\",\"shipped\",\"Customer 2\",\"\",\"\",\"\",\"\",\"\",\"5\",\"\",\"20.31\",\"70.94\",\"11.03\",\"14.09\",\"21.61\",\"52.58\",\"5\",\"36.25\",\"\",\"78.55\",\"\",\"Notebook A5 lined\",\"\",\"\",\"BF-399\"",
+    "\"05667\",\"\",\"paid\",\"2026-11-09 16:08:17 +0100\",\"open\",\"\",\"EUR\",\"17.05\",\"50.16\",\"80.77\",\"\",\"83.36\",\"1\",\"1\",\"62.96\",\"2026-11-09 16:08:17 +0100\",\"4\",\"Wooden spoon set\",\"23.40\",\"LL-762\",\"S\",\"90.35\",\"81.30\",\"open\",\"Customer 2\",\"\",\"\",\"\",\"\",\"\",\"2\",\"\",\"8.65\",\"37.81\",\"5.98\",\"16.21\",\"12.32\",\"16.53\",\"7\",\"13.09\",\"\",\"9.95\",\"\",\"Wooden spoon set\",\"\",\"\",\"LL-762\"",
+    "\"05647\",\"\",\"open\",\"2026-11-17 14:18:47 +0100\",\"paid\",\"\",\"EUR\",\"7.61\",\"72.27\",\"73.23\",\"\",\"47.12\",\"7\",\"3\",\"75.14\",\"2026-11-17 14:18:47 +0100\",\"2\",\"Notebook A5 lined\",\"26.96\",\"BF-399\",\"40\",\"85.06\",\"43.65\",\"open\",\"Customer 3\",\"\",\"\",\"\",\"\",\"\",\"7\",\"\",\"76.51\",\"44.84\",\"42.22\",\"84.52\",\"55.38\",\"64.48\",\"4\",\"60.38\",\"\",\"84.05\",\"\",\"Notebook A5 lined\",\"\",\"\",\"BF-399\"",
+    "\"05636\",\"\",\"shipped\",\"2026-11-17 16:26:17 +0100\",\"paid\",\"\",\"EUR\",\"77.43\",\"37.83\",\"29.76\",\"\",\"73.96\",\"2\",\"9\",\"85.74\",\"2026-11-17 16:26:17 +0100\",\"1\",\"Phone case green\",\"35.29\",\"FF-590\",\"42\",\"60.23\",\"74.39\",\"paid\",\"Customer 5\",\"\",\"\",\"\",\"\",\"\",\"1\",\"\",\"53.22\",\"65.60\",\"83.91\",\"13.46\",\"40.43\",\"68.90\",\"5\",\"73.63\",\"\",\"69.87\",\"\",\"Phone case green\",\"\",\"\",\"FF-590\"",
+    "\"05636\",\"\",\"open\",\"2026-11-17 16:26:17 +0100\",\"open\",\"\",\"EUR\",\"31.96\",\"18.10\",\"89.56\",\"\",\"51.81\",\"7\",\"1\",\"77.46\",\"2026-11-17 16:26:17 +0100\",\"2\",\"Phone case green\",\"59.30\",\"FF-590\",\"L\",\"77.74\",\"29.80\",\"shipped\",\"Customer 5\",\"\",\"\",\"\",\"\",\"\",\"6\",\"\",\"49.91\",\"72.73\",\"83.31\",\"19.53\",\"60.64\",\"14.06\",\"8\",\"43.72\",\"\",\"28.98\",\"\",\"Phone case green\",\"\",\"\",\"FF-590\"",
+    "\"05636\",\"\",\"shipped\",\"2026-11-17 16:26:17 +0100\",\"paid\",\"\",\"EUR\",\"47.24\",\"17.57\",\"51.74\",\"\",\"15.66\",\"6\",\"1\",\"55.30\",\"2026-11-17 16:26:17 +0100\",\"6\",\"Steel water bottle\",\"86.16\",\"BN-911\",\"M\",\"51.30\",\"84.77\",\"shipped\",\"Customer 5\",\"\",\"\",\"\",\"\",\"\",\"2\",\"\",\"81.47\",\"34.46\",\"42.36\",\"70.83\",\"2.45\",\"62.83\",\"9\",\"14.55\",\"\",\"88.93\",\"\",\"Steel water bottle\",\"\",\"\",\"BN-911\"",
+    "\"05670\",\"\",\"paid\",\"2026-11-18 14:05:56 +0100\",\"open\",\"\",\"EUR\",\"43.76\",\"83.45\",\"40.62\",\"\",\"20.70\",\"3\",\"7\",\"7.11\",\"2026-11-18 14:05:56 +0100\",\"1\",\"Cotton tote bag\",\"19.50\",\"RM-528\",\"44\",\"6.31\",\"52.28\",\"open\",\"Customer 1\",\"\",\"\",\"\",\"\",\"\",\"8\",\"\",\"44.13\",\"66.63\",\"32.03\",\"85.60\",\"30.42\",\"36.05\",\"1\",\"60.24\",\"\",\"38.96\",\"\",\"Cotton tote bag\",\"\",\"\",\"RM-528\"",
+    "\"05670\",\"\",\"paid\",\"2026-11-18 14:05:56 +0100\",\"paid\",\"\",\"EUR\",\"75.12\",\"8.08\",\"56.44\",\"\",\"70.58\",\"4\",\"4\",\"30.77\",\"2026-11-18 14:05:56 +0100\",\"2\",\"Wooden spoon set\",\"12.51\",\"LL-762\",\"M\",\"6.22\",\"54.62\",\"open\",\"Customer 1\",\"\",\"\",\"\",\"\",\"\",\"4\",\"\",\"41.31\",\"20.53\",\"33.77\",\"36.11\",\"82.34\",\"85.27\",\"9\",\"29.46\",\"\",\"29.12\",\"\",\"Wooden spoon set\",\"\",\"\",\"LL-762\""
    ],
    "eol": "lf",
    "bom": false,
@@ -3221,6 +3274,7 @@
     "variant": [
      "Lineitem variant"
     ],
+    "date_optional": [],
     "orders": {
      "05660": {
       "units": 6,
@@ -3229,25 +3283,25 @@
       "clock": 892
      },
      "05667": {
-      "units": 4,
+      "units": 7,
       "lines": 3,
       "day": "2026-11-09",
       "clock": 968
      },
      "05647": {
-      "units": 1,
+      "units": 2,
       "lines": 1,
       "day": "2026-11-17",
       "clock": 858
      },
      "05636": {
-      "units": 11,
+      "units": 9,
       "lines": 3,
       "day": "2026-11-17",
       "clock": 986
      },
      "05670": {
-      "units": 5,
+      "units": 3,
       "lines": 2,
       "day": "2026-11-18",
       "clock": 845
@@ -3257,22 +3311,22 @@
      {
       "day": "2026-11-09",
       "orders": 2,
-      "units": 10
+      "units": 13
      },
      {
       "day": "2026-11-17",
       "orders": 2,
-      "units": 12
+      "units": 11
      },
      {
       "day": "2026-11-18",
       "orders": 1,
-      "units": 5
+      "units": 3
      }
     ]
    },
    "verified": "exact",
-   "id": "o047"
+   "id": "o048"
   },
   {
    "system": "Gumroad",
@@ -3284,16 +3338,16 @@
    "evidence_note": "Test data file in the format of a Gumroad sales export: one row per purchase, date and time in separate columns.",
    "header": "Purchase ID,Item Name,Buyer Name,Purchase Email,Buyer Email,Do not contact?,Purchase Date,Purchase Time (UTC timezone),Subtotal ($),Taxes ($),Shipping ($),Sale Price ($),Gumroad Fee ($),Net Total ($),Tax Included in Price?,Street Address,City,Zip Code,State,Country,Referrer,Refunded?,Partial Refund ($),Fully Refunded?,Disputed?,Dispute Won?,Variants,Discount Code,Recurring Charge?,Pre-order authorization?,Product ID,Order Number,Pre-order authorization time (UTC timezone),Custom Fields,Item Price ($),Variants Price ($),Imported Customer?,Giftee Email,SKU ID,Quantity,Recurrence,Affiliate,Affiliate commission ($),Discover?,Subscription Ended Date,Rating,License Key,Payment Type,PayPal Transaction ID",
    "rows": [
-    "417256363,Candle vanilla,Customer 5,,,,2026-09-10,2026-09-10 14:12:08 +0000,83.52,3.22,16.41,5.10,8.18,37.97,37.47,,,DM-717,,1,DM-717,DM-717,DM-717,DM-717,,,40,1,,,Candle vanilla,417256363,,,82.18,74.49,37.74,,DM-717,2,,,53.04,,2026-09-10,,,,",
-    "417256363,Linen cushion cover,Customer 5,,,,2026-09-10,2026-09-10 14:12:08 +0000,21.08,66.15,85.18,12.81,46.27,29.94,64.42,,,BB-852,,6,BB-852,BB-852,BB-852,BB-852,,,40,3,,,Linen cushion cover,417256363,,,22.45,34.94,68.21,,BB-852,2,,,71.00,,2026-09-10,,,,",
-    "417256363,Ceramic mug blue,Customer 5,,,,2026-09-10,2026-09-10 14:12:08 +0000,84.92,4.50,42.97,88.78,42.67,25.62,32.84,,,ES-153,,9,ES-153,ES-153,ES-153,ES-153,,,40,3,,,Ceramic mug blue,417256363,,,50.23,45.76,58.88,,ES-153,1,,,31.44,,2026-09-10,,,,",
-    "417256377,Steel water bottle,Customer 3,,,,2026-09-10,2026-09-10 15:32:48 +0000,28.31,47.77,14.00,45.02,8.41,90.70,13.23,,,FK-651,,1,FK-651,FK-651,FK-651,FK-651,,,XL,3,,,Steel water bottle,417256377,,,87.88,12.22,74.31,,FK-651,1,,,41.28,,2026-09-10,,,,",
-    "417256377,Candle vanilla,Customer 3,,,,2026-09-10,2026-09-10 15:32:48 +0000,76.03,15.28,38.91,35.86,81.96,78.09,47.44,,,DM-717,,3,DM-717,DM-717,DM-717,DM-717,,,42,8,,,Candle vanilla,417256377,,,75.14,18.55,34.83,,DM-717,1,,,47.91,,2026-09-10,,,,",
-    "417256393,Ceramic mug blue,Customer 4,,,,2026-09-26,2026-09-26 11:29:42 +0000,34.28,24.28,72.21,69.18,88.37,49.56,24.10,,,ES-153,,9,ES-153,ES-153,ES-153,ES-153,,,40,3,,,Ceramic mug blue,417256393,,,88.66,45.02,14.34,,ES-153,1,,,77.35,,2026-09-26,,,,",
-    "417256393,Notebook A5 lined,Customer 4,,,,2026-09-26,2026-09-26 11:29:42 +0000,18.87,64.16,35.99,60.90,18.56,62.01,32.51,,,SC-831,,3,SC-831,SC-831,SC-831,SC-831,,,42,4,,,Notebook A5 lined,417256393,,,74.39,57.70,59.56,,SC-831,1,,,66.02,,2026-09-26,,,,",
-    "417256384,Candle vanilla,Customer 1,,,,2026-09-26,2026-09-26 12:30:45 +0000,88.58,81.38,26.41,62.46,76.57,7.62,82.76,,,DM-717,,4,DM-717,DM-717,DM-717,DM-717,,,38,3,,,Candle vanilla,417256384,,,45.04,73.95,18.25,,DM-717,2,,,87.47,,2026-09-26,,,,",
-    "417256384,Steel water bottle,Customer 1,,,,2026-09-26,2026-09-26 12:30:45 +0000,8.37,8.29,36.78,6.59,86.85,43.85,65.37,,,EM-498,,3,EM-498,EM-498,EM-498,EM-498,,,38,5,,,Steel water bottle,417256384,,,9.05,18.39,54.61,,EM-498,1,,,38.11,,2026-09-26,,,,",
-    "417256364,Steel water bottle,Customer 2,,,,2026-09-26,2026-09-26 17:44:24 +0000,45.07,71.76,63.35,59.24,24.45,84.87,47.42,,,FK-651,,3,FK-651,FK-651,FK-651,FK-651,,,42,8,,,Steel water bottle,417256364,,,17.26,58.79,26.06,,FK-651,1,,,42.34,,2026-09-26,,,,"
+    "417256363,Candle vanilla,Customer 5,,,,2026-09-10,2026-09-10 14:12:08 +0000,83.52,3.22,16.41,5.10,8.18,37.97,37.47,,,DM-717,,1,DM-717,,,,,,40,1,,,Candle vanilla,417256363,,,82.18,74.49,37.74,,DM-717,2,,,53.04,,2026-09-10,,,,",
+    "417256363,Linen cushion cover,Customer 5,,,,2026-09-10,2026-09-10 14:12:08 +0000,21.08,66.15,85.18,12.81,46.27,29.94,64.42,,,BB-852,,6,BB-852,,,,,,40,3,,,Linen cushion cover,417256363,,,22.45,34.94,68.21,,BB-852,2,,,71.00,,2026-09-10,,,,",
+    "417256363,Ceramic mug blue,Customer 5,,,,2026-09-10,2026-09-10 14:12:08 +0000,84.92,4.50,42.97,88.78,42.67,25.62,32.84,,,ES-153,,9,ES-153,,,,,,40,3,,,Ceramic mug blue,417256363,,,50.23,45.76,58.88,,ES-153,1,,,31.44,,2026-09-10,,,,",
+    "417256377,Steel water bottle,Customer 3,,,,2026-09-10,2026-09-10 15:32:48 +0000,28.31,47.77,14.00,45.02,8.41,90.70,13.23,,,FK-651,,1,FK-651,,,,,,XL,3,,,Steel water bottle,417256377,,,87.88,12.22,74.31,,FK-651,1,,,41.28,,2026-09-10,,,,",
+    "417256377,Candle vanilla,Customer 3,,,,2026-09-10,2026-09-10 15:32:48 +0000,76.03,15.28,38.91,35.86,81.96,78.09,47.44,,,DM-717,,3,DM-717,,,,,,42,8,,,Candle vanilla,417256377,,,75.14,18.55,34.83,,DM-717,1,,,47.91,,2026-09-10,,,,",
+    "417256393,Ceramic mug blue,Customer 4,,,,2026-09-26,2026-09-26 11:29:42 +0000,34.28,24.28,72.21,69.18,88.37,49.56,24.10,,,ES-153,,9,ES-153,,,,,,40,3,,,Ceramic mug blue,417256393,,,88.66,45.02,14.34,,ES-153,1,,,77.35,,2026-09-26,,,,",
+    "417256393,Notebook A5 lined,Customer 4,,,,2026-09-26,2026-09-26 11:29:42 +0000,18.87,64.16,35.99,60.90,18.56,62.01,32.51,,,SC-831,,3,SC-831,,,,,,42,4,,,Notebook A5 lined,417256393,,,74.39,57.70,59.56,,SC-831,1,,,66.02,,2026-09-26,,,,",
+    "417256384,Candle vanilla,Customer 1,,,,2026-09-26,2026-09-26 12:30:45 +0000,88.58,81.38,26.41,62.46,76.57,7.62,82.76,,,DM-717,,4,DM-717,,,,,,38,3,,,Candle vanilla,417256384,,,45.04,73.95,18.25,,DM-717,2,,,87.47,,2026-09-26,,,,",
+    "417256384,Steel water bottle,Customer 1,,,,2026-09-26,2026-09-26 12:30:45 +0000,8.37,8.29,36.78,6.59,86.85,43.85,65.37,,,EM-498,,3,EM-498,,,,,,38,5,,,Steel water bottle,417256384,,,9.05,18.39,54.61,,EM-498,1,,,38.11,,2026-09-26,,,,",
+    "417256364,Steel water bottle,Customer 2,,,,2026-09-26,2026-09-26 17:44:24 +0000,45.07,71.76,63.35,59.24,24.45,84.87,47.42,,,FK-651,,3,FK-651,,,,,,42,8,,,Steel water bottle,417256364,,,17.26,58.79,26.06,,FK-651,1,,,42.34,,2026-09-26,,,,"
    ],
    "eol": "lf",
    "bom": false,
@@ -3320,6 +3374,7 @@
     "variant": [
      "Variants"
     ],
+    "date_optional": [],
     "orders": {
      "417256363": {
       "units": 5,
@@ -3367,7 +3422,7 @@
    },
    "verified": "exact",
    "format_note": "the source shows no date cell: the date style of the made-up rows is an assumption",
-   "id": "o048"
+   "id": "o049"
   },
   {
    "system": "WisePIM",
@@ -3395,12 +3450,13 @@
     "date": [],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {},
     "days": []
    },
    "not_orders_because": "stock list: one row per product with stock level and reorder point (Bestelpunt, Bestelhoeveelheid are reorder settings), no order number",
    "verified": "exact",
-   "id": "o049"
+   "id": "o050"
   },
   {
    "system": "Trascend",
@@ -3442,6 +3498,7 @@
     "variant": [
      "presentacion"
     ],
+    "date_optional": [],
     "orders": {
      "P-1071": {
       "units": 1,
@@ -3493,7 +3550,7 @@
     ]
    },
    "verified": "exact",
-   "id": "o050"
+   "id": "o051"
   },
   {
    "system": "neologic office-automation sample",
@@ -3527,6 +3584,7 @@
     "date": [],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {
      "ORD-043": {
       "units": 6,
@@ -3550,7 +3608,7 @@
     "days": []
    },
    "verified": "exact",
-   "id": "o051"
+   "id": "o052"
   },
   {
    "system": "Invoice Ninja",
@@ -3587,6 +3645,7 @@
     ],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {
      "PO-019": {
       "units": 3,
@@ -3621,7 +3680,7 @@
     ]
    },
    "verified": "exact",
-   "id": "o052"
+   "id": "o053"
   },
   {
    "system": "FacturaDirecta",
@@ -3662,6 +3721,7 @@
     ],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {
      "19": {
       "units": 1,
@@ -3713,7 +3773,7 @@
     ]
    },
    "verified": "exact",
-   "id": "o053"
+   "id": "o054"
   },
   {
    "system": "Linnworks",
@@ -3750,6 +3810,7 @@
     ],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {
      "SHOP-00030": {
       "units": 1,
@@ -3784,7 +3845,7 @@
     ]
    },
    "verified": "exact",
-   "id": "o054"
+   "id": "o055"
   },
   {
    "system": "Zenventory",
@@ -3823,6 +3884,7 @@
     ],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {
      "sample-21": {
       "units": 9,
@@ -3868,7 +3930,7 @@
     ]
    },
    "verified": "exact",
-   "id": "o055"
+   "id": "o056"
   },
   {
    "system": "Ship.com",
@@ -3909,6 +3971,7 @@
     ],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {
      "INV-2037": {
       "units": 3,
@@ -3961,7 +4024,7 @@
    },
    "verified": "exact",
    "format_note": "the source shows no date cell: the date style of the made-up rows is an assumption",
-   "id": "o056"
+   "id": "o057"
   },
   {
    "system": "Smartfactore",
@@ -3996,6 +4059,7 @@
     "date": [],
     "time": [],
     "variant": [],
+    "date_optional": [],
     "orders": {
      "473": {
       "units": 14,
@@ -4025,7 +4089,7 @@
     "days": []
    },
    "verified": "exact",
-   "id": "o057"
+   "id": "o058"
   }
  ]
 }
