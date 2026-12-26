@@ -118,14 +118,14 @@ const BLOCK = Object.freeze({
   packDepth: 4.0,    // m from the front cross aisle to the east wall: the packing strip
   tableFromWall: 0.6, // m, table centre from the east wall (a 1.6 x 0.8 m table against it)
   unloadFromTable: 0.9, // m west of a table's centre: where the picker stands to unload its tote
-  tablePitch: 1.8,   // m between tables along z, centred on I/O, the middle ones first
+  tablePitch: 1.8,   // m between tables along z, centred on the front of the block, the middle ones first
   stagingPitch: 0.9, // m between waiting places of idle pickers, rows south of the tables
   tables: 8,         // one place per pack station of the sim
   staging: 8,
 });
 
 // Everything a block floor is, from the form values alone: aisles (count), bays (per aisle), aisleWidth (m, clear between
-// the faces), tables (one per packer, the middle ones first). Hand numbers: scripts/test_floor.js.
+// the faces). Hand numbers: scripts/test_floor.js section 6.
 // Racks: one single face against each long wall and a double rack between neighbouring aisles, so the
 // block is aisles x (aisleWidth + 2 faceDepth) deep. Returned in the shape of buildFloor, plus what only a block has.
 function buildBlockFloor({ aisles, bays, aisleWidth }) {
@@ -140,12 +140,14 @@ function buildBlockFloor({ aisles, bays, aisleWidth }) {
     const z0 = r === 0 ? 0 : r * pitch - d, z1 = r === aisles ? depth : r * pitch + d;
     racks.push({ x0: rackX0, x1: rackX1, z0, z1, z: (z0 + z1) / 2 });
   }
-  const io = { x: frontX, z: depth / 2 };
-  // Tables against the east wall, the middle ones first: io.z + 0.9, - 0.9, + 2.7, - 2.7, ...
+  // I/O on the middle aisle row (the south one of the two middle rows when there are an even number): the route solver
+  // crosses between the cross aisles along I/O's row (routing.js solveSide), which must be an aisle, not a rack.
+  const io = { x: frontX, z: rows[Math.floor(aisles / 2)] }, mid = depth / 2;
+  // Tables against the east wall, centred on the front of the block, the middle ones first: + 0.9, - 0.9, + 2.7, ...
   // Always eight places, one per pack station the sim keeps (only the staffed ones are used); the hall holds all eight.
   const tables = Array.from({ length: B.tables }, (_, k) => {
     const off = (Math.floor(k / 2) + 0.5) * B.tablePitch * (k % 2 ? -1 : 1);
-    return { x: eastWall - B.tableFromWall, z: io.z + off };
+    return { x: eastWall - B.tableFromWall, z: mid + off };
   });
   const southOfTables = Math.max(...tables.map((t) => t.z)) + 1.2;
   const staging = Array.from({ length: B.staging }, (_, k) => ({ x: packX0 + 0.6 + (k % 3) * B.stagingPitch, z: southOfTables + Math.floor(k / 3) * B.stagingPitch }));
@@ -159,7 +161,7 @@ function buildBlockFloor({ aisles, bays, aisleWidth }) {
     io, packing: { x0: packX0, x1: eastWall, z0: north, z1: south }, bounds,
     // No dock doors in the pilot (the simple packing flow ends at the tables); three places on the east wall keep the
     // sim's anchors defined.
-    doorZs: [io.z - 1, io.z, io.z + 1], benchX: [],
+    doorZs: [mid - 1, mid, mid + 1], benchX: [],
     racks, aisleWidth: w, aisles: aisleList, tables, staging,
     unload: tables.map((t) => ({ x: t.x - B.unloadFromTable, z: t.z })),
   };
