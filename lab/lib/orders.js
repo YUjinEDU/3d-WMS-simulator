@@ -37,12 +37,13 @@ function looksLikeOrders(cells) {
 /**
  * The first half of reading: the file as typed rows, whatever the warehouse. Finds the header, skips a repeated one, decides the date
  * order of the whole time column, carries an empty order number down (Odoo), leaves returns and empty lines out (counted), and makes
- * each other row an item { line, row, w, order, sku, qty, time, day, wave } (w: the time cell as csv.when() read it). It has no size limit of its own and does not look at
+ * each other row an item { line, row, w, order, sku, qty, time, day, wave } (w: the time cell as csv.when() read it). A quantity above
+ * MAX_QTY is the row's error, unless options.keepBig asks to keep such rows (they stay items, for the caller to refuse where it matters). It has no size limit of its own and does not look at
  * SKUs. Returns { errors, warnings, header, at, sep, rows, items, leftOut, dateOrder, headerLine, total, early } where early is true
  * when nothing could be read (no columns, undecidable dates) and items is then empty.
  */
 function readTable(text, options = {}) {
-  const { columns, dateOrder: forcedOrder } = options;
+  const { columns, dateOrder: forcedOrder, keepBig } = options;
   const { header: first, rows: rest, sep } = parse(text);
   const columnsOf = (hdr) => columnsIn(hdr, columns);
   let header = first, rows = rest, at = {}, headerLine = 1, firstError = null;
@@ -95,7 +96,7 @@ function readTable(text, options = {}) {
     if (!Number.isInteger(qty)) { bad(line, `quantity "${get("qty")}" must be a whole number from 1 to ${MAX_QTY}${/^\d{1,3}([.,]\d{3})+$/.test(get("qty")) ? " (written like that it could be a thousands mark or a decimal one; write it without)" : ""}`); return; }
     if (qty < 0) { negative++; negativeUnits -= qty; return; }
     if (qty === 0) { zero++; return; }
-    if (qty > MAX_QTY) { bad(line, `quantity "${get("qty")}" must be a whole number from 1 to ${MAX_QTY}`); return; }
+    if (qty > MAX_QTY && !keepBig) { bad(line, `quantity "${get("qty")}" must be a whole number from 1 to ${MAX_QTY}`); return; } // keepBig: the caller decides, per day (orderDay.js)
     // Odoo writes a product as "[CODE] Name".
     const base = get("sku").replace(/^\[([^\]]+)\].*$/, "$1"), size = get("size");
     if (!orderId) bad(line, "order is empty");
@@ -213,4 +214,4 @@ function engineWaves(waves) {
   const at = (sku) => { if (!index.has(sku)) { index.set(sku, skus.length); skus.push(sku); } return index.get(sku); };
   return { skus, waves: waves.map((w) => [w.id, "", w.orders.flatMap((o) => o.lines.map(at)), w.orders.map((o) => [o.id, o.lines.length])]) };
 }
-module.exports = { readOrders, readTable, engineWaves, looksLikeOrders, columnsIn, DEFAULTS, MAX_LINES };
+module.exports = { readOrders, readTable, engineWaves, looksLikeOrders, columnsIn, DEFAULTS, MAX_LINES, MAX_QTY };

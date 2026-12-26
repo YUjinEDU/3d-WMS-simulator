@@ -62,8 +62,10 @@ function decode(bytes) {
   // An Excel workbook (a zip file), or the older container Office uses for .xls and for password-protected workbooks:
   // the first sheet with an order and a SKU column becomes CSV text (xlsx.js).
   if ((bytes[0] === 0x50 && bytes[1] === 0x4B && bytes[2] === 0x03 && bytes[3] === 0x04) || (bytes[0] === 0xD0 && bytes[1] === 0xCF && bytes[2] === 0x11 && bytes[3] === 0xE0)) {
-    const { toCsv } = require("./xlsx"), { looksLikeOrders } = require("./orders"), { text, sheet, sheets } = toCsv(bytes, looksLikeOrders);
-    return { text, encoding: null, note: `Read the sheet "${sheet}" of an Excel workbook${sheets.length > 1 ? ` (sheets: ${sheets.join(", ")})` : ""}; dates and numbers are as the sheet shows them.` };
+    const { toCsv } = require("./xlsx"), { looksLikeOrders } = require("./orders"), { text, read, sheets } = toCsv(bytes, looksLikeOrders);
+    const named = read.map((n) => `"${n}"`), others = sheets.filter((n) => !read.includes(n));
+    return { text, encoding: null, note: (read.length > 1 ? `Read the sheets ${named.join(" and ")} of an Excel workbook one after the other (same columns); check that they are not copies of each other` :
+      `Read the sheet ${named[0]} of an Excel workbook`) + (others.length ? ` (not read: ${others.join(", ")})` : "") + "; dates and numbers are as the sheet shows them." };
   }
   if (bytes[0] === 0xFF && bytes[1] === 0xFE) return { text: new TextDecoder("utf-16le").decode(bytes.subarray(2)), encoding: "UTF-16" };
   if (bytes[0] === 0xFE && bytes[1] === 0xFF) return { text: new TextDecoder("utf-16be").decode(bytes.subarray(2)), encoding: "UTF-16" };

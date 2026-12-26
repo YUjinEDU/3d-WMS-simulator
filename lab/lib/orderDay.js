@@ -7,7 +7,9 @@
 //
 // Options (all optional)
 //   day         "YYYY-MM-DD": use this day (an error if the file has no orders on it)
-//   which       "busiest" (default) or "normal": the day to use when none is given and the file has several
+//   which       the day to use when none is given and the file has several: "busiest" (default; refused when it is more than the engine
+//               takes), "normal" (the median day) or "largest" (the busiest day the engine takes: the busiest one when that fits, else the
+//               next, and the notes say so)
 //   start       minutes after midnight when pickers start: orders that arrived earlier are moved to the start
 //   columns     { order, sku, qty, time }: the user's own header names, as for readOrders
 //   dateOrder   "dmy" or "mdy" for dates like 03/04/2026 that nothing in the file decides
@@ -19,8 +21,8 @@
 //   notes[]          sentences for the answer about the choice of day and the file (sourceNote first); print them as they are
 //   columns          { order, sku, qty, time } header names that were read (a field the file lacks is absent)
 //   hasTime          the file has a time column
-//   days[]           every day with orders, oldest first: { day, orders, lines, units, first, last } ("HH:MM" of the first and last
-//                    order); an order belongs to the day of its last row; lines are rows, units are quantities (the engine's picks)
+//   days[]           every day with orders, oldest first: { day, orders, lines, units, oversize, fits, first, last } (oversize: rows above 1000 units; fits: the engine
+//                    takes the day; "HH:MM" of the first and last order); an order belongs to the day of its last row; lines are rows, units are quantities (the engine's picks)
 //   undated          { orders, units } of orders with a time but no date (clock times only), else null
 //   busiest, normal  the days "YYYY-MM-DD" with most units and with the median units (the lower middle; first and last day left out
 //                    of the median when there are four or more, since a file often starts or ends mid-day); null without dates
@@ -35,19 +37,20 @@
 //
 // Size: no limit of its own beyond memory (see MAX_ROWS); the engine's limit of 50,000 pairs is checked by readOrders on the chosen
 // day's text, so a month of 400,000 units is fine when its busiest day is 40,000.
-const { readTable } = require("./orders");
+const { readTable, MAX_LINES, MAX_QTY } = require("./orders");
 const { format } = require("./csv");
 
 const MAX_ROWS = 2000000;
 const hhmm = (min) => `${String(Math.floor((min % 1440) / 60)).padStart(2, "0")}:${String(Math.floor(min % 60)).padStart(2, "0")}`;
 const hms = (min) => { const s = Math.round(min * 60); return `${String(Math.floor(s / 3600)).padStart(2, "0")}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
 const clockOf = (t) => ((t % 1440) + 1440) % 1440;
+const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 const pct = (x) => `${Math.round(x * 100)} %`;
 
 function splitDays(text, options = {}) {
   const { day: given, which = "busiest", start = null, sourceNote } = options;
-  if (which !== "busiest" && which !== "normal") throw Error(`which must be "busiest" or "normal"`);
-  const table = readTable(text, { columns: options.columns, dateOrder: options.dateOrder });
+  if (!["busiest", "normal", "largest"].includes(which)) throw Error(`which must be "busiest", "normal" or "largest"`);
+  const table = readTable(text, { columns: options.columns, dateOrder: options.dateOrder, keepBig: true });
   const { header, at, rows, items, warnings } = table;
   const columns = Object.fromEntries(Object.entries(at).map(([k, i]) => [k, header[i]]));
   const out = { ok: false, errors: table.errors, warnings, notes: [], columns, hasTime: at.time !== undefined, days: [], undated: null, busiest: null, normal: null,
@@ -69,11 +72,11 @@ function splitDays(text, options = {}) {
     const d = last.get(it.order).day;
     if (d === null) { undated.orders.add(it.order); undated.units += it.qty; continue; }
     let e = byDay.get(d);
-    if (!e) byDay.set(d, e = { day: d, orders: new Set(), lines: 0, units: 0, first: Infinity, last: -Infinity });
-    e.orders.add(it.order); e.lines++; e.units += it.qty;
+    if (!e) byDay.set(d, e = { day: d, orders: new Set(), lines: 0, units: 0, oversize: 0, first: Infinity, last: -Infinity });
+    e.orders.add(it.order); e.lines++; e.units += it.qty; if (it.qty > MAX_QTY) e.oversize++;
   }
   for (const [order, o] of last) if (o.day !== null) { const e = byDay.get(o.day), c = clockOf(o.time); if (c < e.first) e.first = c; if (c > e.last) e.last = c; void order; }
-  out.days = [...byDay.values()].sort((a, b) => (a.day < b.day ? -1 : 1)).map((e) => ({ day: e.day, orders: e.orders.size, lines: e.lines, units: e.units, first: hhmm(e.first), last: hhmm(e.last) }));
+  out.days = [...byDay.values()].sort((a, b) => (a.day < b.day ? -1 : 1)).map((e) => ({ day: e.day, orders: e.orders.size, lines: e.lines, units: e.units, oversize: e.oversize, fits: e.units <= MAX_LINES && e.oversize === 0, first: hhmm(e.first), last: hhmm(e.last) }));
   if (undated.orders.size) out.undated = { orders: undated.orders.size, units: undated.units };
   const days = out.days, byUnits = [...days].sort((a, b) => b.units - a.units || (a.day < b.day ? -1 : 1));
   if (days.length) {
@@ -91,11 +94,31 @@ function splitDays(text, options = {}) {
     out.errors.push(days.length ? `the file has no orders on ${given}; its days are ${days.map((d) => d.day).join(", ")}` : "day needs dates in the time column; this file has none");
     return out;
   }
-  if (days.length > 1 || (given && days.length)) { used = given ?? (which === "normal" ? out.normal : out.busiest); by = given ? "given" : which; }
+  if (days.length > 1 || (given && days.length)) {
+    used = given ?? (which === "normal" ? out.normal : which === "largest" ? (byUnits.find((d) => d.fits) ?? byUnits[0]).day : out.busiest);
+    by = given ? "given" : which;
+  }
   const rowsOf = used === null ? items : items.filter((it) => last.get(it.order).day === used);
   if (used !== null) {
     const d = days.find((x) => x.day === used);
     out.chosen = { day: used, by, orders: d.orders, lines: d.lines, units: d.units };
+  }
+
+  // The engine takes up to MAX_LINES units and MAX_QTY units in a row: that holds for the day chosen, not for the file.
+  const units = rowsOf.reduce((n, it) => n + it.qty, 0), big = rowsOf.filter((it) => it.qty > MAX_QTY);
+  const what = used === null ? "This day" : used;
+  if (units > MAX_LINES) {
+    const fits = byUnits.filter((d) => d.fits).slice(0, 3), n = days.find((d) => d.day === out.normal);
+    out.ok = false;
+    out.errors.push(`${what} has ${units} units (every unit counts as one pick); this tool takes up to ${MAX_LINES} units in a day. ` + (used === null ?
+      "Give part of the day (the orders of the morning, say)." : fits.length ? `Days that fit: ${fits.map((d) => `${d.day} (${d.units})`).join(", ")}; ask for one of them with day${n && n.fits ? `, or for the normal day, ${out.normal}` : ""}.` :
+      "No day of the file fits: give part of one day (the orders of the morning, say)."));
+    return out;
+  }
+  if (big.length) {
+    out.ok = false;
+    out.errors.push(`${what} has ${big.length} rows with more than ${MAX_QTY} units in one line (line ${big.slice(0, 3).map((it) => it.line).join(", ")}${big.length > 3 ? ", ..." : ""}); one pick of that size is not a pick in a pick-and-pack warehouse. Cut those rows out of the file, or give another day.`);
+    return out;
   }
 
   // The clock of what is kept, and what happens before the pickers start.
@@ -128,12 +151,14 @@ function splitDays(text, options = {}) {
   if (days.length > 1) {
     const b = byUnits[0], n = days.find((d) => d.day === out.normal), second = byUnits[1];
     const normalSentence = `a normal day (${n.day}, the middle one) has ${pct(n.units / b.units)} of its units`;
-    out.notes.push(`The file has orders on ${days.length} days (${days[0].day} to ${days.at(-1).day}). ` + (used === null ? "" : by === "busiest" ?
-      `This is your busiest day, ${used}: ${out.chosen.units} units in ${out.chosen.orders} orders; ${normalSentence}.` :
-      `This is ${by === "given" ? "the day you gave" : "a normal day"}, ${used}: ${out.chosen.units} units in ${out.chosen.orders} orders; your busiest day is ${b.day} with ${b.units} units, and ${normalSentence}.`));
+    const skipped = by === "largest" && used !== b.day;
+    out.notes.push(`The file has orders on ${days.length} days (${days[0].day} to ${days.at(-1).day}). ` + (used === null ? "" : by === "busiest" || (by === "largest" && !skipped) ?
+      `This is your busiest day, ${used}: ${plural(out.chosen.units, "unit")} in ${plural(out.chosen.orders, "order")}; ${normalSentence}.` : skipped ?
+      `Your busiest day, ${b.day}, has ${b.units} units, more than the ${MAX_LINES} this tool takes in a day; this is the busiest day that fits, ${used}: ${plural(out.chosen.units, "unit")} in ${plural(out.chosen.orders, "order")}. ${normalSentence[0].toUpperCase()}${normalSentence.slice(1)}.` :
+      `This is ${by === "given" ? "the day you gave" : "a normal day"}, ${used}: ${plural(out.chosen.units, "unit")} in ${plural(out.chosen.orders, "order")}; your busiest day is ${b.day} with ${b.units} units, and ${normalSentence}.`));
     if (second.units > 0 && b.units >= 2 * second.units) out.notes.push(`${b.day} stands out: it has ${(b.units / second.units).toFixed(1)} times the units of the next busiest day, so a normal day is the better guide to an ordinary week.`);
   }
-  if (out.undated) out.notes.push(`${out.undated.orders} orders have a clock time but no date; they were counted with the file's first and only day.`);
+  if (out.undated) out.notes.push(`${plural(out.undated.orders, "order")} ${out.undated.orders === 1 ? "has" : "have"} a clock time but no date; ${out.undated.orders === 1 ? "it was" : "they were"} counted with the file's first and only day.`);
   return out;
 }
 

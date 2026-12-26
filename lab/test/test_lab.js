@@ -210,7 +210,7 @@ test("xlsx: the first sheet with an order and a SKU column is read, with dates, 
   // Through the lab: the file is read like any CSV, and says which sheet it took.
   fs.writeFileSync(path.join(home, "orders.xlsx"), bytes);
   const info = readTextInfo("orders.xlsx", home);
-  assert.deepEqual([info.encoding, /Read the sheet "Orders & more" of an Excel workbook \(sheets: Notes, Orders & more\)/.test(info.note)], [null, true]);
+  assert.deepEqual([info.encoding, /Read the sheet "Orders & more" of an Excel workbook \(not read: Notes\)/.test(info.note)], [null, true]);
   const checked = await use("check_orders", { orders: { file: "orders.xlsx" } });
   assert.deepEqual([checked.errors, checked.leftOut.negativeRows, checked.columns.sku], [['line 5: quantity "2.55" must be a whole number from 1 to 1000'], 1, "StockCode"]); // the one row of the sheet that is wrong, with its line
   // Dates: the 1900 system (with its missing 29 February) and the 1904 system, rounded to the second, in UTC whatever the machine's zone.
@@ -225,12 +225,12 @@ test("xlsx: the first sheet with an order and a SKU column is read, with dates, 
 test("xlsx: bad workbooks are refused with one sentence each: too big, a lying size, entities, a password, an old file, not a workbook", async () => {
   const { toCsv, LIMITS } = require("../lib/xlsx"), orders = `<row r="1">${textCell("A1", "order")}${textCell("B1", "sku")}</row>`, ok = () => true;
   // A part whose directory entry claims more than the bound, and one whose entry claims little but unpacks to more (a zip bomb).
-  assert.throws(() => toCsv(workbook([{ name: "S", rows: orders, declared: 300 * 2 ** 20 }]), ok), /the sheet "S" is 300 MB unpacked; this tool reads up to 100 MB .*Keep the rows of one day/);
+  assert.throws(() => toCsv(workbook([{ name: "S", rows: orders, declared: 300 * 2 ** 20 }]), ok), /the sheet "S" is 300 MB unpacked; this tool reads up to 256 MB .*Keep the rows of one period/);
   const bomb = workbook([{ name: "Bomb", rows: "<row r=\"1\"/>" + " ".repeat(LIMITS.part + 4096), declared: 1000 }]);
   assert.ok(bomb.length < 400000, "the test file stays small");
-  assert.throws(() => toCsv(bomb, ok), /the sheet "Bomb" is more than 100 MB unpacked/);
+  assert.throws(() => toCsv(bomb, ok), /the sheet "Bomb" is more than 256 MB unpacked/);
   // The same bound holds for the other parts, and the sentence names the part instead of staying blank.
-  assert.throws(() => toCsv(workbook([{ name: "S", rows: orders }], { shared: ["<t>x</t>"], sharedDeclared: 300 * 2 ** 20 }), ok), /the part "xl\/sharedStrings\.xml" of the workbook is 300 MB unpacked; this tool reads up to 100 MB of a part/);
+  assert.throws(() => toCsv(workbook([{ name: "S", rows: orders }], { shared: ["<t>x</t>"], sharedDeclared: 300 * 2 ** 20 }), ok), /the part "xl\/sharedStrings\.xml" of the workbook is 300 MB unpacked; this tool reads up to 256 MB of a part/);
   // A big first sheet does not stop a small second sheet that has the columns.
   assert.equal(toCsv(workbook([{ name: "Big", rows: orders, declared: 300 * 2 ** 20 }, { name: "Small", rows: orders }]), ok).sheet, "Small");
   // A part nobody reads is never opened, so a DOCTYPE in it does not matter; one in a part that is read is refused.
