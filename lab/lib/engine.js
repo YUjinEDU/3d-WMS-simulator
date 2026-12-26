@@ -11,6 +11,7 @@ const { Recording, checkpoint } = require("../../src/core/session/recording");
 const { RunLog } = require("../../src/core/session/runLog");
 const { createMovementWatch } = require("../../scripts/lib/movementWatch");
 const { stateDigest } = require("../../scripts/research/sim_clone");
+const { recordPlacements } = require("./observed");
 const { readOrders, engineWaves } = require("./orders");
 const { compileLayout, geometryProblems } = require("./layout");
 const { loadUserPolicy, builtIn } = require("./policy");
@@ -121,6 +122,7 @@ class World {
     // Held back, or replenishment, which looks one or two waves ahead, would know orders nobody has placed yet.
     this.toCome = [];
     if (HOLDS.includes(job.release.mode)) [this.toCome, this.sim.waves] = [this.sim.waves.slice(), []];
+    this.placed = recordPlacements(this.sim); // tote stamp of each pick, for observed and export_log
     this.recording = new Recording(this.sim, job.strategy);
     this.log = new RunLog(this.sim, { maxWaits: 1 });
     this.watch = createMovementWatch({ gridlockSec: 600 });
@@ -232,10 +234,11 @@ class World {
     };
   }
 
-  // What a WMS would hold about finished picks: confirmation time, worker, order, SKU, location.
-  picks() {
+  // What a WMS would hold about finished picks: time, worker, order, SKU, location. stamp: "confirm" (the WMS
+  // confirmation) or "tote" (the box went into the tote); lab/lib/observed.js.
+  picks(stamp = "confirm") {
     const { confirmTimes, pickTasks, pickBatches } = this.sim.wms;
-    return [...confirmTimes].map(([id, time]) => { const t = pickTasks.get(id), b = pickBatches.get(t.batchId); return { time, worker: b.actorId, wave: b.waveId, order: t.soId, sku: t.skuKey, location: t.locId }; })
+    return [...confirmTimes].map(([id, time]) => { const t = pickTasks.get(id), b = pickBatches.get(t.batchId); return { time: stamp === "tote" ? this.placed.get(id) ?? time : time, worker: b.actorId, wave: b.waveId, order: t.soId, sku: t.skuKey, location: t.locId }; })
       .sort((a, b) => a.time - b.time || (a.worker < b.worker ? -1 : a.worker > b.worker ? 1 : 0));
   }
 
@@ -246,7 +249,7 @@ class World {
     return {
       // Same reading as study 1: gridlock not recovered, or a picker still stuck at the end. Such a run stays in the results.
       status: gridlock || stalled.length ? "stuck" : "ok", stuck: { gridlock, pickers: stalled }, ledgerClosure: closure, finished: this.finished(),
-      metrics: this.metrics(from), evidence: this.evidence(), backlog: this.backlog, intervals: intervals(this.picks()),
+      metrics: this.metrics(from), evidence: this.evidence(), backlog: this.backlog, intervals: intervals(this.picks()), toteIntervals: intervals(this.picks("tote")),
       policy: this.policyStats, endTick: sim.tickCount, checkpoint: result, state,
       disruptions: (sim.disruptions?.list || []).map((e) => ({ kind: e.kind, target: e.target ?? null, state: e.state, affected: e.affected })),
       commands: this.recording.commands.slice(),
