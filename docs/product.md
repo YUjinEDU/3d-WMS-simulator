@@ -120,7 +120,7 @@ finer human animation.
 | Data | Public order data for the example, for checking the model and for stress | 251 datasets in [one table](data/public-datasets.md); example that may be shipped: UCI Online Retail II (CC BY 4.0); the open sources go on |
 | Layout | Any rectangular warehouse, more than 8 pickers | the critical path; steps 0 and 1 done (the floor is one object), next the single-block pilot with totes |
 | Model check | Public comparison with a real pick log | done once, published with its disagreements |
-| Answers | The three answers as functions, a command and a report | People works on the original layout (`node lab/cli.js people <file>`); with enough stock and no reach truck; Moves and Why open |
+| Answers | The three answers as functions, a command and a report | People (`node lab/cli.js people <file>`) and Why ([how](design/why-late.md), `node lab/cli.js why <file> --pickers 4 --deadline 16:00`) work on the original layout, with enough stock and no reach truck; Moves open |
 | Site | Runs without a server, no inherited demo code or keys | done: `dist/` alone is the page; MIT licence and NOTICE added; publishing it needs the owner |
 | Language | English first, Korean second | under way |
 | Screen | Drop a file, fill the form, read three answers, watch why | first page being built from saved answers; the engine behind it next |

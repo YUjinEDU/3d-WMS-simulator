@@ -19,6 +19,10 @@ const ctx = { baseDir: home, jobs: Number(process.env.LAB_TEST_JOBS) || 4 }, use
 const refuses = (promise, pattern) => assert.rejects(promise, pattern), trialOf = async (id) => use("history", { trial: id });
 const SHORT = { hours: 0.5, pickers: 3, strategy: "RANDOM" };
 const tests = [], test = (name, run) => tests.push([name, run]);
+// An answer is sentences: no piece of code, no missing value, no list item that is not text.
+const inWords = (r) => {
+  for (const s of [r.answer, r.text, ...r.assumptions]) assert.ok(typeof s === "string" && s.trim() !== "" && !/=>|\$\{|undefined|\bNaN\b|\[object|Infinity/.test(s), `not a sentence: ${String(s).slice(0, 200)}`);
+};
 
 test("orders: a good file is read, a bad one is refused by line", async () => {
   const good = await use("check_orders", { orders: { file: ORDERS } });
@@ -493,6 +497,98 @@ test("observed: the tote stamp has no held-back confirmations and is named in th
   await refuses(use("export_log", { trials, stamp: "scan" }), /stamp/);
 });
 
+// ---------------------------------------------------------------- why: late orders, their stages and a tested cause
+const why = require("../lib/why"), whyWords = require("../lib/whyWords"), whyCases = require("./why_cases");
+// A made-up order: stages in seconds; it ends when packed (or at endSec).
+const whyOrder = (id, atSec, packedSec, stages, segments = [], endSec = packedSec) => ({ id, atSec, arriveSec: atSec, packedSec, endSec,
+  stages: { gather: 0, picker: 0, walk: 0, handle: 0, others: 0, blocked: 0, bench: 0, packing: 0, records: 0, held: 0, rest: 0, ...stages }, segments });
+const PLACES = { aisles: { "L:3": ["A", "B"] }, corridors: ["LC", "CC", "RC"], stations: ["PK1"] };
+const whyShift = (orders) => ({ status: "ok", finished: true, error: null, orders, places: PLACES, dt: 0.25 });
+const WQ = { seeds: [1, 2, 3], pickers: 4, packers: 4, deadlineMin: 60, linesPerWave: 24, waveWindowMin: 30, namedWaves: false };
+const whyTries = (make, arm = "base") => WQ.seeds.map((seed) => ({ arm, seed, summary: whyShift(make(seed)) }));
+
+test("why: late is what the user said, orders after the deadline and held orders are apart, nothing late says how much room", () => {
+  const orders = () => [whyOrder("A", 0, 3000, { picker: 2000, walk: 1000 }), whyOrder("B", 0, 4000, { picker: 3000, walk: 1000 }),
+    whyOrder("C", 3700, 4300, { walk: 600 }), whyOrder("H", 0, null, { held: 5000 }, [], 5000)];
+  const l = why.lateOf(WQ, whyShift(orders()));
+  assert.deepEqual([l.late, l.lost, l.fixable, l.held], [["B", "C"], ["C"], ["B"], ["H"]]);
+  const d = why.decide(WQ, whyTries(orders));
+  assert.deepEqual([d.late, d.lost, d.held, d.main], [6, 3, 3, "pickers"]);
+  const said = whyWords.render(d, { origin: 480, question: WQ, assumptions: [] });
+  assert.match(said.answer, /arrive after the deadline/);
+  assert.match(said.answer, /never packed/);
+  const early = why.decide(WQ, whyTries(() => [whyOrder("A", 0, 3000, { walk: 3000 })]));
+  assert.deepEqual([early.mode, early.roomSec], ["on-time", 600]);
+  assert.match(whyWords.render(early, { origin: 480, question: WQ, assumptions: [] }).answer, /^No order is late: .* 10 min before your deadline of 09:00/);
+  const tenth = why.decide({ ...WQ, deadlineMin: null }, whyTries(() => Array.from({ length: 20 }, (_, i) => whyOrder(`T${i}`, 0, 100 * (i + 1), { walk: 100 * (i + 1) }))));
+  assert.deepEqual([tenth.kind, tenth.late], ["tenth", 6]); // two of twenty on each try
+  assert.match(whyWords.render(tenth, { origin: null, question: { ...WQ, deadlineMin: null }, assumptions: [] }).answer, /no deadline, so "late" here means the slowest tenth/);
+});
+
+test("why: a suspect is tested by its change on the same seeds, the next one when it does not help, and a place only if it exists", () => {
+  const base = (seed) => [whyOrder("A", 0, 4000, { bench: 3000, walk: 1000 }, [{ stage: "bench", place: "packing", fromSec: 500, toSec: 3500 }]),
+    whyOrder("B", 0, 3900, { bench: 2000, blocked: 1900 }, [{ stage: "blocked", place: seed === 1 ? "X:99" : "L:3", fromSec: 100, toSec: 2000 }]), whyOrder("C", 0, 1000, { walk: 1000 })];
+  let seen = whyTries(base);
+  assert.deepEqual(why.nextTrials(WQ, seen).map((t) => [t.arm, t.seed]), [["packers+1", 1], ["packers+1", 2], ["packers+1", 3]]);
+  // One more packer: A on time, C late instead. Net nothing, so the next suspect is tried, against its control.
+  seen = seen.concat(whyTries(() => [whyOrder("A", 0, 3000, {}), whyOrder("B", 0, 3900, {}), whyOrder("C", 0, 3800, {})], "packers+1"));
+  const e = why.effect(WQ, seen, "packers+1");
+  assert.deepEqual([e.late, e.rescued, e.newly, e.helps], [6, 3, 3, false]);
+  assert.deepEqual(why.nextTrials(WQ, seen).map((t) => t.arm), ["spread-control", "spread-control", "spread-control", "spread", "spread", "spread"]);
+  seen = seen.concat(whyTries(() => base(2), "spread-control"), whyTries(() => [whyOrder("A", 0, 4000, {}), whyOrder("B", 0, 3000, {}), whyOrder("C", 0, 1000, {})], "spread"));
+  assert.deepEqual(why.nextTrials(WQ, seen), []);
+  const d = why.decide(WQ, seen);
+  assert.deepEqual([d.mode, d.causes.map((c) => [c.cause, c.change, c.effect.helps]), d.stretch.place.kind], ["found", [["packing", "packers+1", false], ["aisles", "spread", true]], "aisle"]);
+  const blocked = why.stretchOf(whyShift(base(1)), why.lateRule(WQ, whyShift(base(1))), "aisles"), real = why.stretchOf(whyShift(base(2)), why.lateRule(WQ, whyShift(base(2))), "aisles");
+  assert.deepEqual([blocked.place.kind, real.place.kind, real.place.id, real.tick, real.orders], ["elsewhere", "aisle", "L:3", 400, 1]);
+  const said = whyWords.render(d, { origin: 480, question: WQ, assumptions: [] });
+  assert.match(said.answer, /^Waiting in the aisles\. With routes that keep out of aisles where others will be, 3 of 6 late orders are on time/);
+  assert.match(said.causes, /With one more packer \(5\) only 3 of 6 late orders are on time and 3 others become late, so that is not it/);
+  assert.match(said.causes, /worst case/);
+  // At the model's limit the change cannot run: the answer says so and goes to the next cause.
+  const most = { ...WQ, packers: 8 };
+  assert.deepEqual(why.nextTrials(most, whyTries(base)).map((t) => t.arm)[0], "spread-control");
+  // Tries that disagree on the largest share: no single cause.
+  const mixed = whyTries((seed) => [whyOrder("A", 0, 4000, seed === 1 ? { picker: 4000 } : seed === 2 ? { bench: 4000 } : { blocked: 4000 })]);
+  const dm = why.decide(WQ, mixed);
+  assert.equal(dm.single, false);
+  assert.match(whyWords.render(dm, { origin: 480, question: WQ, assumptions: [] }).causes, /No single cause/);
+  // A try with nothing late has no say in the agreement, and the answer says on how many tries orders are late.
+  const partly = whyTries((seed) => [whyOrder("A", 0, seed === 3 ? 1000 : 4000, { picker: seed === 3 ? 1000 : 4000 })]), dp = why.decide(WQ, partly);
+  assert.deepEqual([dp.single, dp.agree, dp.lateTries], [true, 2, 2]);
+  assert.match(whyWords.render(dp, { origin: 480, question: WQ, assumptions: [] }).causes, /late on only 2 of 3 tries.*Waiting for a free picker is the largest share .* on 2 of 2 tries/);
+  assert.throws(() => why.nextTrials({ ...WQ, seeds: [1] }, []), /at least 3 seeds/);
+});
+
+test("why: on the engine every second of every order is in one stage, and hand-made cases show their known cause", () => {
+  for (const name of Object.keys(whyCases.CASES)) {
+    let sim;
+    const r = whyCases.run(name, whyCases.SEEDS, (w) => { sim = w.sim; });
+    assert.deepEqual(whyCases.verify(name, r, sim), []);
+  }
+  // Two stages swapped in the clock: the cases must notice.
+  const mutant = spawnSync(process.execPath, [path.join(__dirname, "mutate_why.js"), "bench"], { encoding: "utf8" });
+  assert.equal(mutant.status, 0, mutant.stdout + mutant.stderr);
+  assert.match(mutant.stdout, /^killed/);
+});
+
+test("why: the tool runs the crew, then the change, and says what it gave", async () => {
+  const csvFile = file("why_bench.csv", whyCases.CASES.bench.text);
+  const r = await use("why", { file: csvFile, pickers: 8, packers: 1 });
+  assert.deepEqual([r.decision.mode, r.decision.causes[0].change, r.decision.causes[0].effect.helps], ["found", "packers+1", true]);
+  assert.deepEqual(r.trials.map((t) => t.arm), ["base", "base", "base", "packers+1", "packers+1", "packers+1"]);
+  assert.match(r.text, /^Waiting at packing\. With one more packer \(2\), \d+ of \d+ late orders are on time/);
+  assert.equal(r.moment.place, "packing");
+  inWords(r);
+  const again = await use("why", { file: csvFile, pickers: 8, packers: 1 });
+  assert.deepEqual([again.ran, again.answer], [0, r.answer]);
+  // A file with quantities: a row is one visit, as in the people answer, and the answer says so in words.
+  const qty = file("why_qty.csv", "order,sku,qty\n" + whyCases.CASES.bench.text.trim().split("\n").slice(1, 9).map((l) => l.split(",").slice(0, 2).join(",") + ",12").join("\n") + "\n");
+  const v = await use("why", { file: qty, pickers: 2, unitSec: 1.5 });
+  inWords(v);
+  assert.match(v.assumptions.join("\n"), /each further unit of the row adds 1\.5 s \(your setting\)/);
+});
+
 test("mcp: both protocol eras, errors, progress, cancelling", async () => {
   const child = spawn(process.execPath, [CLI, "mcp"], { cwd: home, stdio: ["pipe", "pipe", "ignore"] }), got = [], waiting = [];
   require("node:readline").createInterface({ input: child.stdout }).on("line", (l) => { got.push(JSON.parse(l)); waiting.splice(0).forEach((f) => f()); });
@@ -800,6 +896,7 @@ test("people: a file without times, a file with several days, a bad file, and th
   const untimed = file("untimed.csv", "order,sku\n" + rows.slice(0, 40).map((r) => `${r[0]},${r[1]}`).join("\n") + "\n");
   const a = await people({ file: untimed, ...QUICK });
   assert.ok(a.text.startsWith(a.answer) && a.table.rows.length >= 1);
+  inWords(a);
   assert.match(a.assumptions.join("\n"), /no order times: all orders are there at the start/);
   assert.match(a.answer, /after \d/); // no clock to show
   await refuses(people({ file: untimed, ...QUICK, deadline: "11:00" }), /no clock times/);

@@ -141,3 +141,4 @@ const PEOPLE = {
   },
 };
 module.exports = [PEOPLE];
+Object.assign(module.exports, { oneDay, readTimes, clockMin, hhmm }); // shared with the why tool until both move into one file
