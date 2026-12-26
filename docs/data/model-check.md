@@ -110,3 +110,50 @@ people; the model's crews take the same orders. Shown as a description only.
 
 `scripts/modelcheck/holdout.py` computes Q1 to Q3 for the log on the held-out days with the same code, once, and writes
 the table into this page by hand from its output. No setting changes after it is run.
+
+### Changes made after step 2, before the held-out days were opened
+
+Each was forced by a check on the model side or by a method check, not by the log's result (the log's crowding
+effect moved from +3.23% to +3.28% through all of them). The version fixed beforehand is still computed and shown.
+
+1. **The model's stamp.** The model's WMS confirmations hold delayed batch confirmations (`batchConfirmProb` 0.14,
+   paper lists, WMS outages): 14% of confirmations come up to 882 s after the box went into the tote, several in the same
+   instant. With them, more than 10% of the model's steps with company last 0 s, and the estimator gave the model a
+   crowding effect of −28% to −36% while the engine's own record showed 5 to 7 s *more* waiting per step with company.
+   The log's DT_START is a physical stamp with no such bursts (two picks in the same second: 0.004%). The model side now
+   uses the physical moment the box goes into the tote (`phys_s`). The confirmation version: `--stamp confirm`.
+2. **Crowding on steps within one aisle.** A step that leaves the aisle was compared without holding where it goes; in
+   the model such steps with company were shorter (33 s against 47 s median) because they lead to nearer aisles. Q3 now
+   uses steps that begin and end in the same aisle. All steps: shown as "fixed beforehand".
+3. **The null crew.** The eight 1-picker runs all took the same orders from the same start and so walked in step; that
+   is not a crew without interaction but eight copies. Each now takes its own stretch of the dataset (`--from` 0, 375,
+   …, 2625; the lab allows waves 0 to 2999). The lockstep version is shown.
+
+Also added, as a reading aid: company of other orders only (a colleague on the same order may be there by design).
+
+## 3. Explore days and the model
+
+Log: 43 explore days, 508,622 steps. Model: 6 runs of 4 h per crew. Aggregates: `model-check-explore.json`.
+
+| | Log (explore) | Model crew 2 | 4 | 6 | 8 |
+|---|---:|---:|---:|---:|---:|
+| **Q1** walking, s per metre | 0.28–0.70 (0.84 s per bay) | 1.10 | 1.14 | 1.14 | 1.28 |
+| Q1b next aisle / near step | 1.20 | 1.99 | 2.04 | 2.11 | 2.33 |
+| **Q2a** p10/p50 of a step (log: ≤ 12 units) | 0.42 | 0.63 | 0.58 | 0.59 | 0.55 |
+| p90/p50 | 3.36 | 2.41 | 2.62 | 2.84 | 3.22 |
+| **Q2b** between people, p75/p25 | 1.34 | – | – | – | 1.27 |
+| **Q2c** between trips, p75/p25 | 1.54 | 1.32 | 1.29 | 1.40 | 1.37 |
+| **Q3** steps with company in the aisle | 52% | 1.6% | 3.7% | 8.0% | 10.4% |
+| extra time, same aisle | **+3.3%** (2.5 to 3.9) | −2% (−33 to +40) | +16% (0 to +29) | **+15%** (+10 to +20) | +6% (−1 to +14) |
+| extra time, within 3 bays (model 2) | **+8.8%** (7.6 to 9.3) | +1% | +32% (+14 to +45) | +16% (+9 to +25) | +8% (0 to +18) |
+| one other / two or more | +1.9% / +6.0% | – | +15% / – | +13% / +78% | +3% / +23% |
+| other orders only | +3.3% (share 52%) | | +7% (0.8%) | +9% (3.4%) | +5% (4.7%) |
+| engine: waiting for pickers per step, with company against alone | – | +5.9 s | +8.6 s | +5.9 s | +6.3 s |
+| fixed beforehand: all steps; model confirmation stamp | +3.2% | −4% | −35% | −28% | −36% |
+
+Method checks: log placebo (company from the next explore day at the same clock time) same aisle +0.6% (−0.2 to +1.5),
+within 3 bays +1.7% (+0.6 to +2.6); both below the limit (2% and 2.9%). Model null crew −1.1% (−4.8 to +2.4): passes.
+Lockstep null crew (fixed beforehand) +3.4% (−2.6 to +10.8): fails the 2% limit, as explained above.
+
+Q4, description only: in the log, lines per picker in a clock hour were 28 with fewer than 10 at work, 41 with 10–19,
+27 with 20–29, 44 with 30–39, 40 with 40–49, 38 with 50–59: no pattern, as expected when the crew follows the work.

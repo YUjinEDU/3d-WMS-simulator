@@ -30,7 +30,7 @@ def log_steps(d):
     lv = d['level'][i]
     return dict(group=day[i], picker=p[i], t0=d['sec'][i].astype(float), t1=d['sec'][i + 1].astype(float),
                 gap=(t[i + 1] - t[i]).astype(float), a0=d['aisle'][i], a1=d['aisle'][i + 1],
-                b0=d['bay'][i].astype(float), b1=d['bay'][i + 1].astype(float), qty=d['qty'][i], trip=trip[i],
+                b0=d['bay'][i].astype(float), b1=d['bay'][i + 1].astype(float), qty=d['qty'][i], trip=trip[i], order=o[i],
                 pick_level=np.isin(lv, ['2', '3']), hour=d['sec'][i] // 3600)
 
 
@@ -68,6 +68,7 @@ def sim_steps(files, null=False):
         out['a0'].append(A[i]); out['a1'].append(A[i + 1]); out['b0'].append(bay[i].astype(float)); out['b1'].append(bay[i + 1].astype(float))
         out['x0'].append(x[i]); out['x1'].append(x[i + 1])
         out['trip'].append(np.array([tr[v] + 100000 * g for v in trip[i]]))
+        out['order'].append(s['order_id'][order][i].astype(np.int64) + (10**7 * g if null else 0))
         out['hour'].append((t[i] // 3600).astype(int))
         out['wait_p'].append(wp[i + 1] - wp[i])
         out['row0'].append(row[i]); out['row1'].append(row[i + 1]); out['side0'].append(side[i]); out['side1'].append(side[i + 1])
@@ -78,7 +79,7 @@ def sim_steps(files, null=False):
 
 
 # ------------------------------------------------------------------ company
-def company(st, near_bays, other=None):
+def company(st, near_bays, other=None, other_orders=False):
     """Number of other pickers in the same aisle when each step begins (and how many within near_bays of it).
     A picker is in an aisle between two successive picks of theirs that are both in it. other: steps of another day
     (placebo) whose presence is used instead, matched by clock time."""
@@ -88,9 +89,9 @@ def company(st, near_bays, other=None):
     n_near = np.zeros(len(st['gap']), int)
     q_key = st['group'] * 1000 + st['a0'] if other is None else st['a0']
     s_key = (src['group'] * 1000 + src['a0'])[inside] if other is None else src['a0'][inside]
-    s_t0, s_t1, s_b, s_p = src['t0'][inside], src['t1'][inside], src['b0'][inside], src['picker'][inside]
+    s_t0, s_t1, s_b, s_p, s_o = src['t0'][inside], src['t1'][inside], src['b0'][inside], src['picker'][inside], src['order'][inside]
     order = np.argsort(s_key, kind='stable')
-    s_key, s_t0, s_t1, s_b, s_p = s_key[order], s_t0[order], s_t1[order], s_b[order], s_p[order]
+    s_key, s_t0, s_t1, s_b, s_p, s_o = s_key[order], s_t0[order], s_t1[order], s_b[order], s_p[order], s_o[order]
     for k in np.unique(q_key):
         qi = np.where(q_key == k)[0]
         lo, hi = np.searchsorted(s_key, k, 'left'), np.searchsorted(s_key, k, 'right')
@@ -98,6 +99,8 @@ def company(st, near_bays, other=None):
             continue
         t = st['t0'][qi][:, None]
         M = (s_t0[lo:hi][None, :] <= t) & (s_t1[lo:hi][None, :] > t) & (s_p[lo:hi][None, :] != st['picker'][qi][:, None])
+        if other_orders:
+            M &= s_o[lo:hi][None, :] != st['order'][qi][:, None]
         pk = s_p[lo:hi]
         u, inv = np.unique(pk, return_inverse=True)
         onehot = np.zeros((len(pk), len(u)), bool); onehot[np.arange(len(pk)), inv] = True
@@ -177,6 +180,13 @@ def crowding(st, real, near_bays, other=None, boot_group=None, counts=None):
         keep = (n_any == 0) | z
         e, lo, hi = effect(y[keep], z[keep], cell[keep], bg[keep])
         out['same aisle, ' + lab] = dict(share=round(float(z.mean()), 4), E=round(np.expm1(e), 4), lo=round(np.expm1(lo), 4), hi=round(np.expm1(hi), 4))
+    if counts is None and other is None:
+        # Sensitivity: company of other orders only (a colleague on the same order may be there by design)
+        full = {k: v for k, v in st.items()}
+        oa, _ = company(full, near_bays, other_orders=True)
+        z = oa > 0
+        e, lo, hi = effect(y, z, cell, bg)
+        out['same aisle, other orders only'] = dict(share=round(float(z.mean()), 4), E=round(np.expm1(e), 4), lo=round(np.expm1(lo), 4), hi=round(np.expm1(hi), 4))
     if 'wait_p' in st and other is None:
         # Engine truth: picker-caused waiting per step, with company against alone, same cells, as share of a step alone
         z = n_any > 0

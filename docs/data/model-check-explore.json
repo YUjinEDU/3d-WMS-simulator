@@ -1,0 +1,594 @@
+{
+ "source": "warehouse-science.com Data set 3. This data courtesy of warehouse-science.com. Model: lab engine, see the page.",
+ "part": "explore",
+ "stamp": "physical",
+ "log": {
+  "steps": 508622,
+  "days": 43,
+  "Q1": {
+   "nearMedian": 30.0,
+   "farMedian": 35.0,
+   "nNear": 137368,
+   "nFar": 29320,
+   "secPerBay": 0.839,
+   "secPerMetreBand": [
+    0.28,
+    0.699
+   ],
+   "nextAisleMedian": 36.0,
+   "nNextAisle": 27749,
+   "nextAisleRatio": 1.2
+  },
+  "Q2": {
+   "withinSmallQty": {
+    "n": 241233,
+    "p10": 13.0,
+    "p50": 31.0,
+    "p90": 104.0,
+    "p10_p50": 0.419,
+    "p90_p50": 3.355
+   },
+   "withinAllQty": {
+    "n": 508622,
+    "p10": 13.0,
+    "p50": 35.0,
+    "p90": 127.0,
+    "p10_p50": 0.371,
+    "p90_p50": 3.629
+   },
+   "betweenPeople": {
+    "groups": 43,
+    "p75_p25": 1.339
+   },
+   "betweenTrips": {
+    "pickerGroups": 1926,
+    "p75_p25": 1.538
+   }
+  },
+  "Q3": {
+   "all steps (fixed beforehand)": {
+    "share": 0.5063,
+    "E": 0.0323,
+    "lo": 0.024,
+    "hi": 0.0387,
+    "steps": 508622
+   },
+   "same aisle": {
+    "share": 0.5197,
+    "E": 0.0328,
+    "lo": 0.0246,
+    "hi": 0.0386,
+    "steps": 444009
+   },
+   "near": {
+    "share": 0.1598,
+    "E": 0.0876,
+    "lo": 0.0764,
+    "hi": 0.0931,
+    "steps": 444009
+   },
+   "same aisle, one other": {
+    "share": 0.2949,
+    "E": 0.019,
+    "lo": 0.0101,
+    "hi": 0.0247
+   },
+   "same aisle, two or more": {
+    "share": 0.2248,
+    "E": 0.0596,
+    "lo": 0.0481,
+    "hi": 0.0714
+   },
+   "same aisle, other orders only": {
+    "share": 0.5195,
+    "E": 0.0328,
+    "lo": 0.024,
+    "hi": 0.0383
+   }
+  },
+  "Q3placebo": {
+   "all steps (fixed beforehand)": {
+    "share": 0.458,
+    "E": 0.0052,
+    "lo": -0.0038,
+    "hi": 0.0135,
+    "steps": 508622
+   },
+   "same aisle": {
+    "share": 0.47,
+    "E": 0.0064,
+    "lo": -0.0032,
+    "hi": 0.0142,
+    "steps": 444009
+   },
+   "near": {
+    "share": 0.1389,
+    "E": 0.0167,
+    "lo": 0.0076,
+    "hi": 0.0273,
+    "steps": 444009
+   },
+   "same aisle, one other": {
+    "share": 0.2694,
+    "E": 0.0036,
+    "lo": -0.0055,
+    "hi": 0.0104
+   },
+   "same aisle, two or more": {
+    "share": 0.2006,
+    "E": 0.0128,
+    "lo": 0.0016,
+    "hi": 0.025
+   }
+  },
+  "Q4": {
+   "0-9 pickers": {
+    "hours": 88,
+    "linesPerPickerHour": 28.0
+   },
+   "10-19 pickers": {
+    "hours": 176,
+    "linesPerPickerHour": 41.2
+   },
+   "20-29 pickers": {
+    "hours": 71,
+    "linesPerPickerHour": 27.0
+   },
+   "30-39 pickers": {
+    "hours": 139,
+    "linesPerPickerHour": 43.6
+   },
+   "40-49 pickers": {
+    "hours": 129,
+    "linesPerPickerHour": 40.1
+   },
+   "50-59 pickers": {
+    "hours": 35,
+    "linesPerPickerHour": 38.3
+   },
+   "60-69 pickers": {
+    "hours": 1,
+    "linesPerPickerHour": 32.5
+   }
+  }
+ },
+ "model": {
+  "crew 2": {
+   "runs": 6,
+   "steps": 3097,
+   "Q1": {
+    "nearMedian": 19.75,
+    "farMedian": 31.5,
+    "nNear": 813,
+    "nFar": 137,
+    "secPerMetre": 1.096,
+    "nextAisleMedian": 39.25,
+    "nNextAisle": 539,
+    "nextAisleRatio": 1.987
+   },
+   "Q2": {
+    "within": {
+     "n": 3097,
+     "p10": 15.5,
+     "p50": 24.8,
+     "p90": 59.6,
+     "p10_p50": 0.626,
+     "p90_p50": 2.408
+    },
+    "betweenPeople": {
+     "groups": 0,
+     "p75_p25": NaN
+    },
+    "betweenTrips": {
+     "pickerGroups": 12,
+     "p75_p25": 1.318
+    }
+   },
+   "Q3": {
+    "all steps (fixed beforehand)": {
+     "share": 0.0132,
+     "E": 0.0548,
+     "lo": -0.2069,
+     "hi": 0.3941,
+     "steps": 3097
+    },
+    "same aisle": {
+     "share": 0.0157,
+     "E": -0.0241,
+     "lo": -0.3317,
+     "hi": 0.3999,
+     "steps": 2101
+    },
+    "near": {
+     "share": 0.0124,
+     "E": 0.01,
+     "lo": -0.39,
+     "hi": 0.7418,
+     "steps": 2101
+    },
+    "same aisle, one other": {
+     "share": 0.0157,
+     "E": -0.0241,
+     "lo": -0.3317,
+     "hi": 0.7418
+    },
+    "same aisle, two or more": {
+     "share": 0.0,
+     "E": NaN,
+     "lo": NaN,
+     "hi": NaN
+    },
+    "same aisle, other orders only": {
+     "share": 0.0024,
+     "E": -0.3154,
+     "lo": -0.5344,
+     "hi": -0.1541
+    },
+    "engine wait for pickers": {
+     "extraSec": 5.86,
+     "lo": 0.0,
+     "hi": 22.03,
+     "asShareOfStep": 0.2187,
+     "meanWaitShare": 0.0036
+    }
+   }
+  },
+  "crew 4": {
+   "runs": 6,
+   "steps": 5437,
+   "Q1": {
+    "nearMedian": 21.25,
+    "farMedian": 33.75,
+    "nNear": 1288,
+    "nFar": 261,
+    "secPerMetre": 1.143,
+    "nextAisleMedian": 43.25,
+    "nNextAisle": 895,
+    "nextAisleRatio": 2.035
+   },
+   "Q2": {
+    "within": {
+     "n": 5437,
+     "p10": 16.2,
+     "p50": 28.0,
+     "p90": 73.2,
+     "p10_p50": 0.58,
+     "p90_p50": 2.616
+    },
+    "betweenPeople": {
+     "groups": 0,
+     "p75_p25": NaN
+    },
+    "betweenTrips": {
+     "pickerGroups": 24,
+     "p75_p25": 1.292
+    }
+   },
+   "Q3": {
+    "all steps (fixed beforehand)": {
+     "share": 0.0316,
+     "E": 0.1217,
+     "lo": -0.0173,
+     "hi": 0.2734,
+     "steps": 5437
+    },
+    "same aisle": {
+     "share": 0.0366,
+     "E": 0.162,
+     "lo": -0.0001,
+     "hi": 0.2857,
+     "steps": 3583
+    },
+    "near": {
+     "share": 0.0248,
+     "E": 0.3158,
+     "lo": 0.1297,
+     "hi": 0.5017,
+     "steps": 3583
+    },
+    "same aisle, one other": {
+     "share": 0.0357,
+     "E": 0.1546,
+     "lo": -0.0415,
+     "hi": 0.265
+    },
+    "same aisle, two or more": {
+     "share": 0.0008,
+     "E": 3.6667,
+     "lo": 3.6667,
+     "hi": 3.6667
+    },
+    "same aisle, other orders only": {
+     "share": 0.0084,
+     "E": 0.0715,
+     "lo": -0.0055,
+     "hi": 0.2821
+    },
+    "engine wait for pickers": {
+     "extraSec": 8.59,
+     "lo": 4.51,
+     "hi": 11.7,
+     "asShareOfStep": 0.3027,
+     "meanWaitShare": 0.0149
+    }
+   }
+  },
+  "crew 6": {
+   "runs": 6,
+   "steps": 7645,
+   "Q1": {
+    "nearMedian": 20.75,
+    "farMedian": 33.0,
+    "nNear": 1768,
+    "nFar": 365,
+    "secPerMetre": 1.137,
+    "nextAisleMedian": 43.75,
+    "nNextAisle": 1249,
+    "nextAisleRatio": 2.108
+   },
+   "Q2": {
+    "within": {
+     "n": 7645,
+     "p10": 16.2,
+     "p50": 27.8,
+     "p90": 78.8,
+     "p10_p50": 0.586,
+     "p90_p50": 2.838
+    },
+    "betweenPeople": {
+     "groups": 0,
+     "p75_p25": NaN
+    },
+    "betweenTrips": {
+     "pickerGroups": 36,
+     "p75_p25": 1.404
+    }
+   },
+   "Q3": {
+    "all steps (fixed beforehand)": {
+     "share": 0.063,
+     "E": 0.1198,
+     "lo": 0.0812,
+     "hi": 0.147,
+     "steps": 7645
+    },
+    "same aisle": {
+     "share": 0.0799,
+     "E": 0.1503,
+     "lo": 0.1026,
+     "hi": 0.2004,
+     "steps": 4908
+    },
+    "near": {
+     "share": 0.0595,
+     "E": 0.1627,
+     "lo": 0.1079,
+     "hi": 0.245,
+     "steps": 4908
+    },
+    "same aisle, one other": {
+     "share": 0.077,
+     "E": 0.1326,
+     "lo": 0.0726,
+     "hi": 0.189
+    },
+    "same aisle, two or more": {
+     "share": 0.0029,
+     "E": 0.7767,
+     "lo": 0.0608,
+     "hi": 1.6001
+    },
+    "same aisle, other orders only": {
+     "share": 0.0338,
+     "E": 0.0877,
+     "lo": -0.0552,
+     "hi": 0.2804
+    },
+    "engine wait for pickers": {
+     "extraSec": 5.88,
+     "lo": 2.11,
+     "hi": 9.53,
+     "asShareOfStep": 0.213,
+     "meanWaitShare": 0.0219
+    }
+   }
+  },
+  "crew 8": {
+   "runs": 6,
+   "steps": 9263,
+   "Q1": {
+    "nearMedian": 21.25,
+    "farMedian": 34.875,
+    "nNear": 2062,
+    "nFar": 426,
+    "secPerMetre": 1.275,
+    "nextAisleMedian": 49.5,
+    "nNextAisle": 1550,
+    "nextAisleRatio": 2.329
+   },
+   "Q2": {
+    "within": {
+     "n": 9263,
+     "p10": 16.2,
+     "p50": 29.8,
+     "p90": 95.8,
+     "p10_p50": 0.546,
+     "p90_p50": 3.218
+    },
+    "betweenPeople": {
+     "groups": 6,
+     "p75_p25": 1.268
+    },
+    "betweenTrips": {
+     "pickerGroups": 48,
+     "p75_p25": 1.366
+    }
+   },
+   "Q3": {
+    "all steps (fixed beforehand)": {
+     "share": 0.0791,
+     "E": 0.0138,
+     "lo": -0.049,
+     "hi": 0.0914,
+     "steps": 9263
+    },
+    "same aisle": {
+     "share": 0.1039,
+     "E": 0.0635,
+     "lo": -0.0068,
+     "hi": 0.143,
+     "steps": 5830
+    },
+    "near": {
+     "share": 0.0803,
+     "E": 0.083,
+     "lo": 0.0095,
+     "hi": 0.1755,
+     "steps": 5830
+    },
+    "same aisle, one other": {
+     "share": 0.0834,
+     "E": 0.027,
+     "lo": -0.0507,
+     "hi": 0.0907
+    },
+    "same aisle, two or more": {
+     "share": 0.0206,
+     "E": 0.2261,
+     "lo": 0.0342,
+     "hi": 0.4693
+    },
+    "same aisle, other orders only": {
+     "share": 0.0468,
+     "E": 0.0544,
+     "lo": -0.0834,
+     "hi": 0.1573
+    },
+    "engine wait for pickers": {
+     "extraSec": 6.27,
+     "lo": 4.35,
+     "hi": 8.1,
+     "asShareOfStep": 0.2152,
+     "meanWaitShare": 0.0321
+    }
+   }
+  },
+  "null crew": {
+   "runs": 8,
+   "Q3": {
+    "all steps (fixed beforehand)": {
+     "share": 0.2639,
+     "E": -0.0185,
+     "lo": -0.0477,
+     "hi": 0.0119,
+     "steps": 2073
+    },
+    "same aisle": {
+     "share": 0.3046,
+     "E": -0.0113,
+     "lo": -0.0482,
+     "hi": 0.0238,
+     "steps": 1382
+    },
+    "near": {
+     "share": 0.2511,
+     "E": -0.0061,
+     "lo": -0.0433,
+     "hi": 0.0399,
+     "steps": 1382
+    },
+    "same aisle, one other": {
+     "share": 0.2648,
+     "E": -0.0316,
+     "lo": -0.0627,
+     "hi": 0.0095
+    },
+    "same aisle, two or more": {
+     "share": 0.0398,
+     "E": 0.1132,
+     "lo": -0.061,
+     "hi": 0.3246
+    },
+    "same aisle, other orders only": {
+     "share": 0.3046,
+     "E": -0.0113,
+     "lo": -0.0447,
+     "hi": 0.0314
+    },
+    "engine wait for pickers": {
+     "extraSec": 0.0,
+     "lo": 0.0,
+     "hi": 0.0,
+     "asShareOfStep": 0.0,
+     "meanWaitShare": 0.0
+    }
+   },
+   "Q2": {
+    "within": {
+     "n": 2073,
+     "p10": 14.2,
+     "p50": 23.2,
+     "p90": 53.9,
+     "p10_p50": 0.613,
+     "p90_p50": 2.32
+    },
+    "betweenPeople": {
+     "groups": 1,
+     "p75_p25": 1.265
+    },
+    "betweenTrips": {
+     "pickerGroups": 8,
+     "p75_p25": 1.428
+    }
+   }
+  }
+ },
+ "null crew, same orders in lockstep (fixed beforehand)": {
+  "all steps (fixed beforehand)": {
+   "share": 0.4367,
+   "E": 0.0223,
+   "lo": -0.0303,
+   "hi": 0.0928,
+   "steps": 2297
+  },
+  "same aisle": {
+   "share": 0.508,
+   "E": 0.0337,
+   "lo": -0.0226,
+   "hi": 0.1112,
+   "steps": 1632
+  },
+  "near": {
+   "share": 0.451,
+   "E": 0.0302,
+   "lo": -0.031,
+   "hi": 0.0949,
+   "steps": 1632
+  },
+  "same aisle, one other": {
+   "share": 0.3309,
+   "E": 0.0341,
+   "lo": -0.0283,
+   "hi": 0.1355
+  },
+  "same aisle, two or more": {
+   "share": 0.1771,
+   "E": 0.0643,
+   "lo": -0.0225,
+   "hi": 0.1341
+  },
+  "same aisle, other orders only": {
+   "share": 0.508,
+   "E": 0.0337,
+   "lo": -0.0202,
+   "hi": 0.1208
+  },
+  "engine wait for pickers": {
+   "extraSec": 0.0,
+   "lo": 0.0,
+   "hi": 0.0,
+   "asShareOfStep": 0.0,
+   "meanWaitShare": 0.0
+  }
+ }
+}
