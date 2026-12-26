@@ -3,7 +3,7 @@
 For the People answer (`docs/product.md`): how many packers a shop needs depends on how long a carton takes and how
 many pieces it holds. The model was built for shoes: a web parcel of up to 3 pairs in 45 to 90 s (`packTimeSimple`, mode
 65 s), a store carton of up to 6 pairs in 58 s + 4.5 s a pair. With small items a parcel holds far more than 3 pieces.
-What is known, and what the engine uses with `packRule: "space"` (`src/core/sim/subsystems/packing.js`).
+What is known, and what the engine uses with `cartonRule: "space"` (`src/core/sim/subsystems/packing.js`).
 
 No packing log was found: every number below is from a published study, a vendor or a model, not from data we measured.
 
@@ -21,7 +21,7 @@ No packing log was found: every number below is from a published study, a vendor
 Hand-sized against bulky: no source separates them. A bulky item takes more room, so fewer go in a carton; its time a
 piece is not known to differ.
 
-## What the engine uses (`packRule: "space"`, opt-in, fixed at reset)
+## What the engine uses (`cartonRule: "space"`, opt-in, fixed at reset)
 
 | | Pieces a carton | Base a carton | A further piece |
 |---|---|---|---|
@@ -34,7 +34,7 @@ piece is not known to differ.
   model, the model's own 4.5 s a pair). `packPieceSec` (0 to 30) sets it.
 - With shoe boxes (`unitsPerBox` 1) a parcel of 3 takes 45 + 10 = 55 s against 65 s today, a store carton of 6
   58 + 25 = 83 s against 85 s: close to the model as it was.
-- One draw a carton under either rule, so a station's random stream keeps its place. Without `packRule` nothing changes
+- One draw a carton under either rule, so a station's random stream keeps its place. Without `cartonRule` nothing changes
   (golden runs byte-identical).
 
 ## Not known

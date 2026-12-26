@@ -6,7 +6,7 @@ const { sampleTriangular } = require("../parameters");
 const { ruled } = require("../planning/workRules");
 
 const SMALL_PER_LARGE = 6; // 6 shoe boxes per B2B master carton
-// packRule "space" (fixed at reset): a carton holds pieces by space, as the trolley does (unitsPerBox pieces where one
+// cartonRule "space" (fixed at reset): a carton holds pieces by space, as the trolley does (unitsPerBox pieces where one
 // shoe box goes): a web parcel 3 shoe boxes' worth, a store carton 6. Its time is a base per carton plus a time per
 // further piece (docs/data/pack-time.md). PACK_PARCEL_SEC: one stopwatch study of an e-commerce pack station, 46.7 s
 // a box; PACK_PIECE_SEC: a guess (2 to 16 s in the sources; the model's own store carton uses 4.5 s a pair).
@@ -121,7 +121,7 @@ class PackingMethods {
       }
       if (this.line && sorted === arr && !this.ownShelfFirst(rec, st)) continue;
       if (rec.at && this.shelfFull(rec)) continue;
-      const space = this.config.packRule === "space", perBox = this.config.unitsPerBox ?? 1, piece = this.config.packPieceSec ?? PACK_PIECE_SEC;
+      const space = this.config.cartonRule === "space", perBox = this.config.unitsPerBox ?? 1, piece = this.config.packPieceSec ?? PACK_PIECE_SEC;
       const take = Math.min(space ? Math.max(1, Math.floor((channel === "ecom" ? 3 : SMALL_PER_LARGE) * perBox)) : channel === "ecom" ? 3 : SMALL_PER_LARGE, rec.count);
       rec.count -= take;
       const from = rec.at ? this.takeFromShelves(rec, take, st) : undefined;

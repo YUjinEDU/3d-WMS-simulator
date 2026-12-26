@@ -57,14 +57,14 @@ const live = {
   unitSec: x => range("unitSec", x, 0, 5, false),
   /** At most this many units on one trip (absent: the trolley's 27). @param {unknown} x */
   tripUnits: x => range("tripUnits", x, 1, 27 * 24),
+  /** Fixed for the run. "space": a carton holds pieces by space (unitsPerBox) and takes a base time plus packPieceSec a
+   * further piece (subsystems/packing.js); absent = original (a web parcel of up to 3, a store carton of up to 6). @param {unknown} x */
+  cartonRule: x => one("cartonRule", x, ["original","space"]),
+  /** Seconds each further piece adds to a carton (cartonRule "space"); absent = packing.js PACK_PIECE_SEC, 5 s (a guess). @param {unknown} x */
+  packPieceSec: x => range("packPieceSec", x, 0, 30, false),
   /** Fixed for the run. How many pieces fit where one shoe box fits on the trolley (absent: 1, a shoe box). 0.5: an item
    * takes two box places. A tote compartment then holds 4 x unitsPerBox pieces of one order, a trip 27 x unitsPerBox
    * (subsystems/dispatch.js). @param {unknown} x */
-  /** Fixed for the run. "space": a carton holds pieces by space (unitsPerBox) and takes a base time plus packPieceSec a
-   * further piece (subsystems/packing.js); absent = original (a web parcel of up to 3, a store carton of up to 6). @param {unknown} x */
-  packRule: x => one("packRule", x, ["original","space"]),
-  /** Seconds each further piece adds to a carton (packRule "space"); absent = packing.js PACK_PIECE_SEC, 5 s (a guess). @param {unknown} x */
-  packPieceSec: x => range("packPieceSec", x, 0, 30, false),
   unitsPerBox: x => x === 0.5 ? 0.5 : range("unitsPerBox", x, 1, 24),
   /** At most this many visits (different order, SKU and place) on one trip (absent: no limit but tripUnits). @param {unknown} x */
   tripVisits: x => range("tripVisits", x, 1, 27),
