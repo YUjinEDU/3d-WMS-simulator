@@ -376,6 +376,51 @@ test("check_orders: a file of several days is cut to a day, over 50,000 units in
   assert.equal((await by({ day: "2027-04-01" })).ok, false);
 });
 
+test("crewDays: a file of several days is answered for a normal day and for the busiest, in words, without an engine", () => {
+  const { plan, secondQuestion, headline, joinText } = require("../lib/crewDays"), { splitDays } = require("../lib/orderDay"), { nextTrials } = require("../lib/crew");
+  const month = (units, fits = units.map(() => true)) => ({ days: units.map((u, i) => ({ day: `2027-03-${String(i + 1).padStart(2, "0")}`, orders: 2, lines: 4, units: u, fits: fits[i] })) });
+  const withNormal = (m) => { const r = splitDays("order,sku,qty,time\n" + m.days.map((d) => `o${d.day},A,${d.units},${d.day} 09:00`).join("\n") + "\n"); return { ...m, normal: r.normal, busiest: r.busiest }; };
+  // Six days: the normal day is the middle of the four inside days, the busiest the biggest.
+  const six = withNormal(month([500, 900, 1200, 3000, 1000, 700]));
+  assert.deepEqual(plan(six).asks.map((a) => [a.role, a.day, a.units]), [["normal", "2027-03-05", 1000], ["busiest", "2027-03-04", 3000]]);
+  // 2 to 4 days: the busiest only, and the reason. One day, none: nothing to choose.
+  const four = withNormal(month([500, 900, 1200, 3000]));
+  assert.deepEqual([plan(four).reason, plan(four).asks.map((a) => a.role), plan(withNormal(month([5]))).asks, plan(withNormal(month([5]))).reason], ["few", ["busiest"], [], "single"]);
+  // day or which asks for one; a day not in the file, or a normal day of 3 days, is said.
+  assert.deepEqual([plan(six, { day: "2027-03-02" }).asks.map((a) => a.role), plan(six, { which: "normal" }).asks.map((a) => a.day), plan(six, { which: "busiest" }).asks.map((a) => a.day)], [["given"], ["2027-03-05"], ["2027-03-04"]]);
+  assert.match(plan(six, { day: "2027-04-01" }).error, /no orders on 2027-04-01/);
+  assert.match(plan(four, { which: "normal" }).error, /too few to say what a normal day is \(it takes at least 5\)/);
+  // The busiest day is above what the engine takes: the largest that fits is answered; none fits: an error; a normal day that does not fit: the busiest only.
+  const big = withNormal(month([500, 900, 1200, 90000, 1000, 700], [true, true, true, false, true, true]));
+  assert.deepEqual(plan(big).asks.map((a) => [a.role, a.day]), [["normal", "2027-03-05"], ["busiest", "2027-03-03"]]);
+  assert.match(plan(withNormal(month([60000, 70000], [false, false]))).error, /no day of the file fits/);
+  assert.deepEqual([plan({ ...six, normal: "2027-03-05", days: six.days.map((d) => ({ ...d, fits: d.day !== "2027-03-05" })) }).reason], ["normal-too-big"]);
+  // The second question starts from the normal day's crew; nothing below it is tried. A normal day no crew did, an untrusted one: the busiest is not simulated.
+  const q = { lo: 1, hi: 8, seeds: [1, 2], packers: 4, deadline: null, deadlineImpossible: false };
+  const two = secondQuestion(q, { recommended: 3, mode: "knee" });
+  assert.deepEqual([two.skip, two.question.lo, two.question.hi, q.lo], [false, 3, 8, 1]);
+  assert.deepEqual([secondQuestion(q, { recommended: null, mode: "unfinished" }), secondQuestion(q, { recommended: null, mode: "none" }), secondQuestion(q, { recommended: 2, mode: "untrusted" })], [{ skip: true, why: "unfinished" }, { skip: true, why: "none" }, { skip: true, why: "untrusted" }]);
+  assert.deepEqual([...new Set(nextTrials(two.question, []).map((t) => t.pickers))].every((n) => n >= 3), true);
+  // The headline: the brief's own sentence, then the same crew once, then the cases that go wrong.
+  const part = (role, day, units, decision, why) => ({ role, day, units, decision, why });
+  const knee = (n, extra = {}) => ({ recommended: n, mode: "knee", limit: null, ...extra });
+  const parts = (a, b) => [part("normal", "2027-03-12", 3412, a), part("busiest", "2027-11-27", 46338, b)];
+  assert.equal(headline(parts(knee(3), knee(6)), { hi: 8 }), "On a normal day (12 March, 3,412 units) 3 pickers are enough; on your busiest day (27 November, 46,338 units) you need 6.");
+  assert.equal(headline(parts(knee(3), knee(3)), { hi: 8 }), "3 pickers are enough on a normal day (12 March, 3,412 units) and on your busiest day (27 November, 46,338 units) alike.");
+  assert.equal(headline(parts(knee(1), knee(1)), { hi: 8, deadline: "11:30" }), "1 picker holds your deadline of 11:30 on a normal day (12 March, 3,412 units) and on your busiest day (27 November, 46,338 units) alike.");
+  assert.match(headline(parts(knee(3), knee(8, { limit: { kind: "most-pickers" } })), { hi: 8 }), /on your busiest day \(27 November, 46,338 units\) 8 pickers is the most this model can simulate, and more would still help\.$/);
+  assert.match(headline(parts(knee(3), { recommended: null, mode: "unfinished" }), { hi: 8 }), /on your busiest day .* even 8 pickers do not pack every order within the time simulated\.$/);
+  assert.match(headline([part("normal", "2027-03-12", 9, { recommended: null, mode: "unfinished" }), part("busiest", "2027-11-27", 99, null, "unfinished")], { hi: 8 }), /which no crew could do, so it was not simulated\.$/);
+  assert.equal(headline([part("busiest", "2027-11-27", 46338, knee(6))], { hi: 8 }), "On your busiest day (27 November, 46,338 units) 6 pickers are enough.");
+  assert.equal(headline([part("both", "2027-11-27", 1, knee(1))], { hi: 8 }), "On your busiest day and a normal day (27 November, 1 unit) 1 picker is enough.");
+  assert.match(headline(parts(knee(3), knee(6)), { hi: 8, withYear: true }), /\(12 March 2027, 3,412 units\).*\(27 November 2027, /);
+  // The text: the headline, each day's answer, and an assumption said once.
+  const w = (answer, extra) => ({ answer, limit: "", table: { columns: ["Pickers"], note: "n", rows: [["3"]] }, problems: [], assumptions: ["Stock is enough.", ...extra] });
+  const out = joinText("HEAD", [{ title: "A normal day, 12 March", words: w("Three.", ["Day one."]) }, { title: "Your busiest day, 27 November", words: w("Six.", ["Day two."]) }]);
+  assert.equal(out.split("\n")[0], "HEAD");
+  assert.deepEqual([out.includes("== A normal day, 12 March =="), out.includes("== Your busiest day, 27 November =="), out.split("Stock is enough.").length - 1, out.includes("Day two.")], [true, true, 1, true]);
+});
+
 test("run: own orders all accounted for, resumed from disk, repeats exactly", async () => {
   const input = { trial: { orders: { file: ORDERS }, pickers: 4 }, seeds: [1, 2], variants: [{ name: "five", pickers: 5 }] };
   const first = await use("run", input), again = await use("run", input);

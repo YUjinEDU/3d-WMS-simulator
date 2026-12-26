@@ -16,6 +16,7 @@
 //   sourceNote  a sentence about where the text came from (readTextInfo's note for a workbook), put first in notes
 //
 // Result
+//   stage            when not ok: "table" (rows the reader refuses: readOrders on the file reports them with the SKU checks too) or "day" (the choice of day)
 //   ok, errors[]     errors are what readOrders would refuse (same sentences); when not ok, nothing else is set but warnings
 //   warnings[]       the reader's own: left-out rows, date order, repeated header, inherited order numbers ("No time column" too)
 //   notes[]          sentences for the answer about the choice of day and the file (sourceNote first); print them as they are
@@ -64,9 +65,9 @@ function splitDays(text, options = {}) {
   const { header, at, rows, items, warnings } = table;
   const columns = Object.fromEntries(Object.entries(at).map(([k, i]) => [k, header[i]]));
   const out = { ok: false, errors: table.errors, warnings, notes: [], columns, hasTime: at.time !== undefined, days: [], undated: null, busiest: null, normal: null,
-    shares: null, chosen: null, text, changed: false, origin: start, clamped: 0, dateOnly: false, leftOut: table.leftOut, dateOrder: table.dateOrder, total: table.total };
+    shares: null, chosen: null, stage: "day", text, changed: false, origin: start, clamped: 0, dateOnly: false, leftOut: table.leftOut, dateOrder: table.dateOrder, total: table.total };
   if (rows.length > MAX_ROWS) table.errors.push(`${rows.length} rows; this tool reads up to ${MAX_ROWS} rows of a file. Cut the file into months and give one`);
-  if (table.errors.length) return out;
+  if (table.errors.length) { out.stage = "table"; return out; }
   out.ok = true;
   if (sourceNote) out.notes.push(sourceNote);
   if (!out.hasTime) {
