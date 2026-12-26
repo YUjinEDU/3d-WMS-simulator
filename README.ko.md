@@ -161,10 +161,10 @@ cd 3d-WMS-simulator
 npm ci
 
 npm run build          # dist/ 번들 빌드
-npm start              # http://localhost:3001 실행
+npm start              # http://localhost:3001 실행 (3D 화면은 /3d/)
 ```
 
-브라우저에서 **http://localhost:3001**을 열고 배치 전략(`RANDOM`, `DEDICATED`, `CLASS-BASED`, `HYBRID`)을 고른 뒤 **재생**을 누르세요.
+브라우저에서 **http://localhost:3001/3d/**을 열고 배치 전략(`RANDOM`, `DEDICATED`, `CLASS-BASED`, `HYBRID`)을 고른 뒤 **재생**을 누르세요.
 
 - **전체 현장 동작 체험**: 상단 **기록 · 실험 → 새 실행 → 현장 동작 선택 → 새 조건으로 초기화** ([상세 안내](docs/field-ko.md))
 - **단축키**: <kbd>T</kbd> 탑뷰 · <kbd>V</kbd> 피커 추적 · <kbd>C</kbd> 추적 각도 전환 · <kbd>F</kbd> 도보 시점 · <kbd>M</kbd> 혼잡 히트맵 · <kbd>1</kbd>–<kbd>5</kbd> 주요 시점(5=관리자 사무실) · <kbd>H</kbd> 도움말

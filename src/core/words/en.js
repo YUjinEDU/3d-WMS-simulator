@@ -100,6 +100,7 @@ module.exports = {
   "home.preview.alt": "The simulator's view of racks, picking aisles, packing benches and docks",
   "home.preview.title": "Footwear warehouse",
   "home.preview.text": "It uses public order and layout data with synthetic stock. Choose a storage method in the list to open that warehouse.",
+  "home.ask": "How many pickers do you need?",
 
   // ws
   "ws.state.ready": "Ready",

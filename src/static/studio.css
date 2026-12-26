@@ -11,6 +11,7 @@ body { font:14px/1.45 "Pretendard Variable","Segoe UI","Malgun Gothic",sans-seri
 
 .wm_header strong { font-size:15px; font-weight:600; padding-left:14px; border-left:1px solid #91918e; }
 .wm_header span { margin-left:auto; }
+.wm_header a.home_ask { color:inherit; font-weight:550; text-decoration:underline; text-underline-offset:3px; white-space:nowrap; }
 .wm_header button { background:transparent; color:white; border-color:#747471; }
 .wm_header button[data-tree] { border:none; font-size:18px; padding:0 3px; }
 #SceneDepotSelection { height:auto; min-height:100vh; padding:12vh 4vw 60px; box-sizing:border-box; background:#f2f2ef; align-items:flex-start; }

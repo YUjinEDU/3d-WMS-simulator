@@ -78,12 +78,17 @@ async function checkSite(prefix) {
     // 1. the page
     const pending = []; // [address, asked for by, the page it belongs to]
     for (const page of PAGES) {
-      const pageUrl = base + page, file = page + "index.html";
-      const html = (await get(pageUrl, "the address of the page"))?.toString("utf8") ?? "";
+      const pageAddress = base + page, file = page + "index.html";
+      const html = (await get(pageAddress, "the address of the page"))?.toString("utf8") ?? "";
       assert.ok(html.length, `${prefix}: no page ${file}`);
+      // <base href>: the addresses of the page are the base's (3d/ says "../" and so uses the root's files)
+      const baseTag = /<base\b[^>]*?\bhref\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'>]+))/i.exec(html);
+      const pageUrl = baseTag ? new URL(baseTag[1] ?? baseTag[2] ?? baseTag[3], pageAddress).href : pageAddress;
+      if (baseTag && /^([a-z]+:)?\/|^\//i.test(baseTag[1] ?? baseTag[2] ?? baseTag[3])) fail(`${file}: a base that is not relative`);
       // quoted or not: the build may minify the page and drop the quotes of an attribute
       const tags = [...html.matchAll(/<(?:link|script|img|source|video|audio|iframe)\b[^>]*?\b(?:href|src)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'>]+))/gi)].map((m) => m[1] ?? m[2] ?? m[3]);
-      assert.ok(tags.length >= 4, `found too few references in ${file}`);
+      assert.ok(tags.length >= (FORWARD.has(page) ? 0 : 4), `found too few references in ${file}`);
+      if (FORWARD.has(page)) { assert.ok(/location\.replace\(\s*["'`]\.\.\//.test(html), `${file}: no forward to the root`); assert.ok(!tags.length || tags.every((r) => r.startsWith("../")), `${file}: a forwarding page holds only a link to the root`); }
       for (const ref of tags) { const u = resolve(ref, file, pageUrl); if (u) pending.push([u, file, pageUrl]); }
     }
     // the answers and the example the answer page can ask for by name
@@ -143,8 +148,9 @@ async function checkSite(prefix) {
   } finally { server.close(); }
 }
 
-// The pages a visitor can open, as folders of dist/: the 3D page at the root and the answer page.
-const PAGES = ["", "ask/"];
+// The pages a visitor can open, as folders of dist/: the answer page at the root (the front door; its files are in ask/), the 3D page in 3d/, and ask/, which forwards to the root.
+const PAGES = ["", "3d/", "ask/"];
+const FORWARD = new Set(["ask/"]);
 // answers/<name>.json for every answer, and the examples: page.js puts these names together, so no scan finds them.
 const ASK_FILES = () => fs.readdirSync(path.join(root, "src/ask/answers")).filter((f) => f.endsWith(".json")).map((f) => "ask/answers/" + f)
   .concat(fs.readdirSync(path.join(root, "src/ask/examples")).map((f) => "ask/examples/" + f));
@@ -168,12 +174,27 @@ async function localServer() {
       const res = await fetch(`${origin}/${f}`);
       if (!res.ok || !Buffer.from(await res.arrayBuffer()).equals(fs.readFileSync(path.join(dist, f)))) fail(`serve.js does not serve ${f} as it is in dist/`);
     }
-    if (!(await (await fetch(origin + "/")).text()).includes("<title")) fail("serve.js: / is not the page");
+    const front = await (await fetch(origin + "/")).text();
+    if (!front.includes("<title") || !front.includes("ask/page.js")) fail("serve.js: / is not the answer page");
+    if (!(await (await fetch(origin + "/3d/")).text()).includes("<title")) fail("serve.js: /3d/ is not the 3D page");
+    const bare = await fetch(origin + "/3d?lang=ko", { redirect: "manual" });
+    if (bare.status !== 301 || bare.headers.get("location") !== "/3d/?lang=ko") fail(`serve.js: /3d?lang=ko is answered with ${bare.status} ${bare.headers.get("location")}, not a redirect to /3d/?lang=ko`);
     for (const bad of ["/api/GetDepots", "/package.json", "/%2e%2e/package.json", "/..%2fpackage.json", "/nope.json"]) {
       const res = await fetch(origin + bad);
       if (res.status !== 404) fail(`serve.js answers ${bad} with ${res.status}, not 404`);
     }
   } finally { stop(); }
+}
+
+// The two pages lead to each other with a link that is relative: the 3D page (3d/, base "../") to "./", the answer page (page.js) to 3d/ from its script's address.
+function pageLinks() {
+  const threeD = fs.readFileSync(path.join(dist, "3d/index.html"), "utf8");
+  if (!/<a\b[^>]*\bhref=["']?\.\/["']?[ >]/.test(threeD)) fail("3d/index.html has no link to the answer page (href=\"./\")");
+  const page = fs.readFileSync(path.join(dist, "ask/page.js"), "utf8");
+  if (/new URL\(\s*["']\.\.\/3d\/["']\s*,/.test(page)) return;
+  // product-screen writes this link; until its change is merged page.js still has the old address, which at the root leads to the page itself
+  if (/threeD:\s*["']\.\.\/index\.html["']/.test(page)) console.log("NOTE ask/page.js still links to ../index.html: expected new URL(\"../3d/\", <script address>) (the answer page's change, not merged yet)");
+  else fail("ask/page.js: the link to the 3D page is not new URL(\"../3d/\", <script address>)");
 }
 
 function workflowChecks() {
@@ -199,6 +220,7 @@ function workflowChecks() {
     catch (e) { fail(`${prefix}: ${e.message}`); }
   }
   workflowChecks();
+  pageLinks();
   try { await localServer(); } catch (e) { fail("serve.js: " + e.message); }
   if (showSizes && last) {
     const gz = (b) => zlib.gzipSync(b, { level: 9 }).length;

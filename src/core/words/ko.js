@@ -65,6 +65,7 @@ module.exports = {
   "home.preview.alt": "랙과 피킹 통로, 포장대 및 도크가 보이는 시뮬레이터 전경",
   "home.preview.title": "신발 물류센터",
   "home.preview.text": "공개 주문·배치 데이터와 합성 재고를 사용합니다. 목록에서 배치 방식을 선택하면 해당 창고가 열립니다.",
+  "home.ask": "피커가 몇 명 필요한가요?",
 
   // ws
   "ws.state.ready": "준비",

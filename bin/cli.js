@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 "use strict";
 // The command of the package (docs/design/package.md):
-//   <command>                          the 3D page, from a small local server on this computer (http://localhost:3001)
+//   <command>                          the answer page (and, one link away, the 3D page), from a small local server on this computer (http://localhost:3001)
 //   <command> people orders.csv        how many pickers are enough; every other tool of the lab works the same way (see --help)
 // Nothing is installed, downloaded or sent anywhere. Results of the lab are kept in ./lab-results of the folder you run it in.
 const fs = require("node:fs");
@@ -15,7 +15,7 @@ process.env.WAREHOUSE_LAB_CMD = name; // the lab's own help names the command th
 
 const SERVE_HELP = `${pkg.name} ${pkg.version}: ${pkg.description}
 
-  ${name}                          open the 3D warehouse in the browser, from a small server on this computer
+  ${name}                          open the page in the browser (how many pickers do you need? and the 3D warehouse), from a small server on this computer
   ${name} serve [--port N] [--no-open] [--host 127.0.0.1]
   ${name} people orders.csv        how many pickers do you need? (see ${name} people --help)
   ${name} --help | --version
@@ -48,7 +48,7 @@ async function serve(args) {
   const fallback = Object.fromEntries(["footwear.json", "cad_layout.json", "waves.json"].map((f) => [f, data(f)]));
   const { start } = require("../serve");
   const { url } = await start({ root, fallback, host, port, tries: port === 0 ? 1 : 20 });
-  console.log(`The 3D warehouse is at ${url}  (Ctrl+C stops it)`);
+  console.log(`The page is at ${url}  (the 3D warehouse: ${new URL("3d/", url).href}; Ctrl+C stops it)`);
   if (!noOpen && process.stdout.isTTY && !process.env.CI) openBrowser(url);
 }
 

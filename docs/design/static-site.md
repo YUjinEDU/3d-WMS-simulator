@@ -11,7 +11,8 @@ Measured 2026-12-27 on the build of this branch.
 | `src/core/footwearLayout.js` | The one reshaping of `footwear.json` + `cad_layout.json` into the layout object (once the body of `/api/GetLayout`). Used by the browser and the tests. |
 | `webpack.config.js` | Writes `footwear-base.json` (what the four depots share, 216 KB) and one `footwear-<STRATEGY>.json` per strategy (about 420 KB each) next to the whole `footwear.json`, which the comparison worker still reads. |
 | `src/core/Page.js` | Lists the four depots itself. Loads one with relative addresses (`fetch("footwear-HYBRID.json")`), and asks for `waves.json` at the same time. |
-| `serve.js` (`npm start`) | Serves `dist/` and nothing else, with the stale-bundle guard. There is no `/api`: the A-J demo depots of the upstream project were removed on 2026-12-27 (`upstream-inventory.md`). |
+| Addresses | `/` is the answer page (`src/ask/index.html`, written to `dist/index.html` with its relative addresses re-based onto `ask/`; its scripts, data and engine stay in `dist/ask/`). `/3d/` is the 3D page (`src/static/index.html` carries `<base href="../">`, so its scripts, styles and data stay at the root of `dist/`). `/ask/` is a forwarder that keeps the query string and the hash. Every address is relative: the same files work at the root of a host, under a sub-path and in the npm package. The two pages link to each other (the 3D page's `./`, the answer page's link to `3d/` made from its own script address). |
+| `serve.js` (`npm start`) | Serves `dist/` and nothing else, with the stale-bundle guard; a folder asked for without its closing slash (`/3d`) is sent on to `/3d/` with the query kept, as every static host does. There is no `/api`: the A-J demo depots of the upstream project were removed on 2026-12-27 (`upstream-inventory.md`). |
 | `.github/workflows/pages.yml` | Builds, uploads `dist/` and deploys it. Started by hand only; the static-site test fails if another trigger is added. |
 
 The e2e scripts, the stale-bundle guard and `scripts/verify.sh` work as before through `serve.js`.
@@ -38,7 +39,7 @@ GitHub Pages compresses text; gzip here is `zlib` level 9, a host may differ by 
 
 | File | Raw | gzip | Needed |
 |---|---:|---:|---|
-| `index.html` | 1,958 | 1,032 | at once |
+| `3d/index.html` | 1,958 | 1,032 | at once |
 | `page.css`, `studio.css`, `type/pretendard.css` | 118,812 | 28,113 | at once |
 | `warehouse.jpg` | 215,691 | 211,513 | at once (the picture; a jpg does not compress) |
 | `app.js` (three.js, scene, engine, UI) | 1,419,042 | 433,984 | at once; the depot list is drawn by it |

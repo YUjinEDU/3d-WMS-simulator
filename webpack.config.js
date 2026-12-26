@@ -19,6 +19,21 @@ function buildInfo() {
   };
 }
 
+// src/ask/index.html is written for ask/: the same page at the root says the same addresses from there ("ask.css" -> "ask/ask.css", "../type/x.css" ->
+// "type/x.css"). Only href and src are read; an address that is not relative, or a page with none to change, is an error.
+function askFrontDoor(content) {
+  const posix = require("path").posix;
+  let changed = 0;
+  const html = content.toString("utf8").replace(/\b(href|src)=("([^"]*)"|'([^']*)')/g, (m, attr, quoted, a, b) => {
+    const ref = a ?? b;
+    if (/^([a-z]+:|\/|#|data:)/i.test(ref)) throw Error(`src/ask/index.html: ${attr}="${ref}" is not a relative address`);
+    changed++;
+    return `${attr}="${posix.normalize(posix.join("ask", ref))}"`;
+  });
+  if (!changed) throw Error("src/ask/index.html: no address to move to the root");
+  return html;
+}
+
 // Files copied next to the bundles. Names are relative to dist/, so the folder works at the root of a host and under a sub-path.
 const copied = [
   // the font and its licence
@@ -29,13 +44,17 @@ const copied = [
   ["node_modules/three/LICENSE", "licenses/three.txt"],
   ["LICENSE", "LICENSE.txt"],
   ["NOTICE.md", "NOTICE.md"],
-  // the page
-  ["src/static/index.html", "index.html"],
+  // the 3D page, in 3d/ (it carries <base href="../">: its scripts, styles and data stay where they are, at the root); ask/ forwards to the root
+  ["src/static/index.html", "3d/index.html"],
+  ["src/static/ask-forward.html", "ask/index.html"],
   ["src/static/page.css", "page.css"],
   ["src/static/studio.css", "studio.css"],
   ["src/static/warehouse.jpg", "warehouse.jpg"],
-  // the answer page (docs/design/screen.md); its makers, the command line's raw answers and the engine's Korean table stay out
-  ["src/ask", "ask", { globOptions: { ignore: ["**/make/**", "**/answers/cli/**", "**/crew.ko.js", "**/engine/**"] } }],
+  // the answer page, the front door (docs/design/screen.md, docs/design/static-site.md): its files stay in ask/; its index.html is built
+  // into the root's with every address taken from ask/ to the root (askFrontDoor), and ask/index.html is a page that forwards to the root.
+  // Its makers, the command line's raw answers and the engine's Korean table stay out
+  ["src/ask/index.html", "index.html", { transform: askFrontDoor }],
+  ["src/ask", "ask", { globOptions: { ignore: ["**/index.html", "**/make/**", "**/answers/cli/**", "**/crew.ko.js", "**/engine/**"] } }],
   // the dataset: whole (the comparison worker reads it) and split for the page, see src/core/footwearLayout.js
   ["data/footwear.json", "footwear.json"],
   ["data/cad_layout.json", "cad_layout.json"],

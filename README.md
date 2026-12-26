@@ -163,10 +163,10 @@ cd 3d-WMS-simulator
 npm ci
 
 npm run build          # bundles dist/ (scopes legacy OpenSSL flag automatically)
-npm start              # mock backend + 3D app on http://localhost:3001
+npm start              # mock backend + 3D app on http://localhost:3001 (the 3D page is at /3d/)
 ```
 
-Open **http://localhost:3001**, select a warehouse strategy (`RANDOM`, `DEDICATED`, `CLASS-BASED`, `HYBRID`), and press **Play**.
+Open **http://localhost:3001/3d/**, select a warehouse strategy (`RANDOM`, `DEDICATED`, `CLASS-BASED`, `HYBRID`), and press **Play**.
 
 <details>
 <summary><b>Try the full field-operations mode (autonomous movement + physical PDA + two-stop lifts + pair trace)</b></summary>
@@ -364,7 +364,7 @@ The confirmatory run was done on 2026-12-19 on the engine of that date and indep
 ## New Here? Start Here
 
 0. **Korean speakers:** start with [`docs/handoff.md`](docs/handoff.md) (한국어 인수인계 안내) or [`docs/start-ko.md`](docs/start-ko.md).
-1. **Run it:** follow [Quick Start](#quick-start), open http://localhost:3001, press **Play**, and try <kbd>T</kbd>, <kbd>V</kbd> and <kbd>1</kbd>–<kbd>5</kbd>.
+1. **Run it:** follow [Quick Start](#quick-start), open http://localhost:3001/3d/, press **Play**, and try <kbd>T</kbd>, <kbd>V</kbd> and <kbd>1</kbd>–<kbd>5</kbd>.
 2. **Read in order:** [`docs/roadmap.md`](docs/roadmap.md) → [`docs/architecture.md`](docs/architecture.md) → [`docs/testing.md`](docs/testing.md) → [`CLAUDE.md`](CLAUDE.md). Full index: [`docs/README.md`](docs/README.md).
 3. **Make a change safely:** work on a branch, run `npm run check` and `npm test` before committing, and `npm run test:full` before merging.
 

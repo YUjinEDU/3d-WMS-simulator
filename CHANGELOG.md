@@ -5,6 +5,10 @@ is under Unreleased.
 
 ## [Unreleased]
 
+### Changed
+- The front door: `/` is the answer page, the 3D page is at `/3d/`, and `/ask/` forwards to `/` with the query string kept. The two pages link to each other;
+  every address stays relative (root of a host, sub-path, npm package). `docs/design/static-site.md`.
+
 ### Added
 - The page speaks English first, Korean second: `?lang=`, else the choice kept in the browser, else the browser's language, else English; a switch on the home page and in the opened
   warehouse. The words are in `src/core/words/` (`en.js`, `ko.js`, `t(key, values)`); nothing in the engine changed, and the Korean sentences it stores are translated at the screen.

@@ -112,7 +112,7 @@ async function words(b, base) {
 }
 
 async function run() {
-  const url = new URL(process.env.BASE_URL || "http://localhost:3001/");
+  const url = new URL("3d/", process.env.BASE_URL || "http://localhost:3001/");
   url.searchParams.set("debug", "1");
   fs.mkdirSync(out, { recursive: true });
   const b = await launch({ bundleOrigin: url.origin, windowSize: "1280,800" });
@@ -146,7 +146,7 @@ async function run() {
     await size(390, 800); await sleep(1500);
     await shot("scene-390"); await keep("scene-390");
     fs.writeFileSync(path.join(out, "styles.json"), JSON.stringify(styles));
-    await words(b, process.env.BASE_URL || "http://localhost:3001/");
+    await words(b, new URL("3d/", process.env.BASE_URL || "http://localhost:3001/").href);
     console.log("appearance:", Object.entries(styles).map(([k, v]) => k + " " + Object.keys(v).length + " elements").join(", "), "->", out);
   } finally { await b.close(); }
 }
