@@ -10,7 +10,7 @@
 </head>
 <body>
   <!-- the warehouses to choose from; the list is filled by src/core/Page.js -->
-  <div id="SceneDepotSelection">
+  <div id="SceneDepotSelection" class="scene scene_list">
     <main class="studio_home">
       <header class="wm_header"><b>WMS</b><strong>물류센터 시뮬레이터</strong><span>연구용 시뮬레이션</span></header>
       <section class="studio_intro">
@@ -31,10 +31,10 @@
   </div>
 
   <!-- the opened warehouse: the 3D scene, and the legend of Page.js inside #DepotInfo -->
-  <div id="SceneSimulation">
-    <div id="Loading" class="closed"><p>Loading...</p></div>
-    <div id="DepotInfo"><p>센터 코드 <span class="depot_id"></span></p></div>
-    <div id="SimulationContainer"></div>
+  <div id="SceneSimulation" class="scene scene_sim">
+    <div id="Loading" class="cover" hidden><p class="cover_card">Loading...</p></div>
+    <div id="DepotInfo" class="legend_slot"><p>센터 코드 <span class="depot_id"></span></p></div>
+    <div id="SimulationContainer" class="viewport"></div>
   </div>
 
   <script src="app.js"></script>

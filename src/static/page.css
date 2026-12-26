@@ -1,24 +1,29 @@
-/* Page base: the reset the panels are written against, and the three full-screen layers of the page
-   (list of warehouses, opened warehouse, loading cover). */
-body { position: relative; margin: 0; font: 12px sans-serif; }
-p, a { margin: 0; }
-a { cursor: pointer; }
-h4 { margin: 0 0 6px; font-size: 14px; }
-fieldset { margin-bottom: 8px; border: 1px solid #aaa; }
-button { transition: .15s cubic-bezier(.45, .05, .55, .95); }
-td { padding: 0 4px 4px 0; text-align: left; }
-form input[type="file"] { width: 100%; }
-.closed { display: none !important; opacity: 0; }
+/* The page frame and its three layers: the list of warehouses, the opened warehouse (3D view + legend) and the loading cover.
+   What each rule is for is said at the rule. Rules of one panel are in the panel's block of studio.css, not here. */
 
-#SceneDepotSelection, #SceneSimulation, #Loading { width: 100vw; height: 100vh; }
-#SceneDepotSelection { display: flex; justify-content: center; align-items: center; }
-#SceneDepotSelection ul li { cursor: pointer; }
-#SceneSimulation { display: none; }
-#SimulationContainer { position: absolute; z-index: 1; width: 100vw; height: 100vh; }
-#DepotInfo { position: absolute; inset: 0 auto auto 0; z-index: 4; padding: 12px 0 0 12px; }
-#DepotInfo p { margin-bottom: 6px; font-size: 14px; }
-#Loading { position: absolute; z-index: 9; display: flex; justify-content: center; align-items: center; background: rgba(0, 0, 0, .2); }
-#Loading p { display: flex; justify-content: center; align-items: center; width: 240px; height: 120px; border: 1px solid #333; background: white; font-size: 14px; }
+/* html is the box the layers and the build stamp are placed against; the body has no margin, so it is the same box. */
+html { position: relative; }
+body { margin-block: 0; margin-inline: 0; }
+/* paragraphs sit in boxes that set their own spacing; the browser's 1em above and below would double it */
+p { margin-block: 0; }
+/* a table cell keeps a little air to its right and below; the sheets and comparison tables set their own */
+td { padding-block: 0 4px; padding-inline: 0 4px; text-align: start; }
+button { transition: all .15s ease-in-out; }
+
+/* a scene fills the window; only one of the two is shown at a time (Page.js sets style.display) */
+.scene { inline-size: 100vw; block-size: 100vh; }
+.scene_list { display: flex; justify-content: center; align-items: center; }
+.scene_list .research_depot { cursor: pointer; }
+.scene_sim { display: none; }
+/* the canvas of the 3D view lies under everything else of the scene */
+.viewport { position: absolute; z-index: 1; inline-size: 100vw; block-size: 100vh; }
+/* the legend sits over the canvas, top left; Monitor.js may move it into the side panel, where it is static */
+.legend_slot { position: absolute; inset: 0 auto auto 0; z-index: 4; padding: 12px 0 0 12px; }
+.legend_slot p { margin-block-end: 6px; font-size: 14px; }
+/* the loading cover dims the whole scene and centres its card; Page.js shows it with the hidden attribute off */
+.cover { position: absolute; z-index: 9; inline-size: 100vw; block-size: 100vh; display: flex; justify-content: center; align-items: center; background: rgba(0, 0, 0, .2); }
+.cover[hidden] { display: none; }
+.cover_card { display: flex; justify-content: center; align-items: center; inline-size: 240px; block-size: 120px; border: 1px solid #333; background: white; font-size: 14px; }
 
 /* footwear dataset depots: legend + colour mode switch (replaces the fill-rate bar) */
 #DepotInfo .footwear_legend {

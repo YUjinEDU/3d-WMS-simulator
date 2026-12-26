@@ -288,6 +288,8 @@ body:has(.wm_monitor) #BuildInfo { bottom:4px; right:7px; color:#666663; backgro
 .wm_compare table { border-collapse:collapse; width:100%; text-align:right; font-variant-numeric:tabular-nums; }
 .wm_compare :is(th,td) { text-align:right; padding:5px 12px; border-bottom:1px solid var(--edge); }
 .wm_compare :is(th,td):first-child { text-align:left; }
+/* the repeat panel groups its choices (pickers, values to compare) in fieldsets */
+.wm_repeat fieldset { margin-bottom:8px; border:1px solid #aaa; }
 .wm_compare th { background:#f3f3f0; }
 .wm_compare details { margin-top:12px; }
 .wm_compare [data-series]>div { display:grid; grid-template-columns:45px 1fr 115px; align-items:center; gap:10px; font-size:12px; margin:4px 0; }
