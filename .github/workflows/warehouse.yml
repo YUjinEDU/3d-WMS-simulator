@@ -19,6 +19,13 @@ jobs:
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        checks:
+          - observation replay monitor
+          - operations roles experiments
+          - autonomous scanning shipment:screen handling
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -45,16 +52,14 @@ jobs:
           done
           export TMPDIR="$(mktemp -d)"
           export CHROME_PATH="$(which google-chrome)"
-          npm run test:observation
-          npm run test:replay
-          npm run test:monitor
-          npm run test:operations
-          npm run test:roles
-          npm run test:experiments
-          npm run test:autonomous
-          npm run test:scanning
-          npm run test:shipment:screen
-          npm run test:handling
+          failed=""
+          for check in ${{ matrix.checks }}; do
+            npm run "test:$check" || failed="$failed $check"
+          done
+          if [ -n "$failed" ]; then
+            echo "::error::Failed:$failed"
+            exit 1
+          fi
           if compgen -G "$TMPDIR/cdp-*" >/dev/null; then
             echo "::error::A test Chrome profile remained after browser shutdown"
             exit 1

@@ -34,7 +34,11 @@ const {reproduce} = require("../session");
     assert(id,"nobody was passed in four hours");
     await ev("q('[data-tab=floor]').click();q('[data-row="+id+"]').click()");
     await waitFor("!q('.plan_move').hidden");
-    assert.match(await ev("q('.plan_move li[aria-current]').textContent"),/왼쪽 줄로 옮기기선택 · 앞 피커를 지나감 \(P\d\)/);
+    // To the left out of the right lane, to the right for one who picked at the left rack: the side the engine chose.
+    const side = await ev("w.sim.traffic.nav.views.get('"+id+"').chosen");
+    assert(["left","right"].includes(side),side);
+    assert.match(await ev("q('.plan_move li[aria-current]').textContent"),
+      new RegExp("^"+(side==="left"?"왼쪽":"오른쪽")+" 줄로 옮기기선택 · 앞 피커를 지나감 \\(P\\d\\)"));
     assert.match(await ev("q('.plan_way').getAttribute('d')"),/^M[\d.]+ [\d.]+L/);
     await ev("q('.plan_move details').open=true");
     assert.deepEqual(await ev("[5,9,13].map(i=>+q('.plan_counts').children[i].textContent)"),

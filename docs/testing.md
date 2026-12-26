@@ -57,6 +57,11 @@ the mutation runner, so no single long one is left at the end. The full fork ora
 `test_walking.js` and `fuzz_movement.js` then stop at their first failure, since one is enough to kill a mutant. The
 control run of the unchanged engine has no failure to stop at, so it still goes through the whole suite.
 
+**The screens' own checks run in CI only** (2026-12-26). `verify.sh --e2e` runs the scene checks (`fw2`, `line`, `flow`,
+`render_pose`, `movement`, `assets`). The ten checks of the panels (`test:monitor`, `test:operations`, `test:autonomous`
+and so on, the `browser` job of `.github/workflows/warehouse.yml`) are not in any local gate: after a change to the engine
+or a panel wait for CI, or run them by name.
+
 ## How "what a test catches" was measured
 
 - **Own mutants** (measured 2026-12-16). The mutation runner (`node scripts/mutation/run_mutations.js --jobs=5`): 101 mutants, each a
