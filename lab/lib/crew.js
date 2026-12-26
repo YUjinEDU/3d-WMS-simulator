@@ -14,17 +14,36 @@ const RULE = Object.freeze({
   shortMaxPct: 2,  // more picks short than this on any try, and the times cannot be trusted
 });
 
-/** arrivals: [{ atMin, lines }] of the waves in the file, in time order. */
-function summarize(record, arrivals) {
+// The orders that come in during the file's last minute, from the record's order clock (lab/lib/orderClock.js): how
+// many, when they are packed after it (first, median, last, in minutes), and the one that ends the day, with where
+// its time went. pairsOf: order id -> pairs, from the file. Null without an order clock.
+const CLOCK_STAGES = ["picker", "walk", "handle", "others", "blocked", "bench", "packing", "held", "records"];
+function lastGroupOf(clock, pairsOf) {
+  if (!clock?.orders?.length) return null;
+  const at = Math.max(...clock.orders.map((o) => o.atSec)), from = Math.floor(at / 60) * 60, group = clock.orders.filter((o) => o.atSec >= from);
+  const after = group.map((o) => (o.packedSec === null ? Infinity : (o.packedSec - at) / 60)).sort((a, b) => a - b);
+  const last = group.reduce((a, o) => (o.endSec > a.endSec ? o : a));
+  return { count: group.length, atMin: round(at / 60, 2), firstMin: round(after[0], 1), medianMin: round(after[(after.length - 1) >> 1], 1), lastMin: round(after.at(-1), 1),
+    lastOrder: { id: last.id, pairs: pairsOf?.get(String(last.id)) ?? null, stages: Object.fromEntries(CLOCK_STAGES.map((s) => [s, round((last.stages[s] ?? 0) / 60, 1)])) } };
+}
+
+/** arrivals: [{ atMin, lines }] of the waves in the file, in time order. pairsOf: order id -> pairs (optional). */
+function summarize(record, arrivals, pairsOf = null) {
   if (!record || record.status === "error") return { status: "error", error: record?.error ?? "no record", finished: false };
   const m = record.metrics, last = arrivals.length ? arrivals.at(-1).atMin : 0, minute = Math.floor(last);
   // Lines that had arrived before the last order's minute but were not yet handed to a picker at that minute.
   const arrived = arrivals.filter((w) => Math.round(w.atMin * 240) < minute * 240).reduce((n, w) => n + w.lines, 0);
   const handedOut = minute >= 1 ? record.backlog[minute - 1]?.[0] ?? null : 0;
+  // The day is done when every order of the file is packed (orderOutcome in the record). An order held at packing or
+  // still open makes the try unfinished; one whose every line is short is counted and said, and counts as done, as
+  // short picks do (shortSeen).
+  const o = record.orderOutcome, r = o?.byReason, open = r ? r.held + r.packing + r.picking + r["not-released"] + r.other : 0;
   return {
-    status: record.status, error: null, finished: record.finished && m.finishedAtMin !== null,
+    status: record.status, error: null, finished: record.finished && m.finishedAtMin !== null && !open,
+    unpacked: o ? o.total - o.packed : null, unpackedWhy: r ? Object.keys(r).filter((k) => r[k] > 0) : [],
     packedAt: m.finishedAtMin, pickedAt: m.lastPickAtMin, waitPct: m.waitPct ?? 0, shortPct: m.shortPct ?? 0,
     lastArrival: last, waitingAtLastArrival: handedOut === null ? null : Math.max(0, arrived - handedOut), leastWorkShare: leastShare(record.evidence?.workload?.pickers, record.job?.pickers),
+    lastGroup: lastGroupOf(record.orderClock, pairsOf),
   };
 }
 
@@ -51,16 +70,19 @@ function crewOf(question, seen, pickers, packers = question.packers) {
   };
 }
 
-// Minutes the larger crew finishes earlier, seed by seed; a crew that did not finish counts as never.
+// Minutes the larger crew finishes earlier, seed by seed; a crew that did not finish counts as never. notLittle: the
+// tries on which the saving is not little although the mean may be (one bad day in three is what a manager plans for).
 function saving(smaller, larger) {
-  const d = [];
+  const d = [], at = [];
   for (const [seed, b] of larger.bySeed) {
     const a = smaller.bySeed.get(seed);
     if (!a || !usable(b) || a.status !== "ok") continue;
     d.push(a.finished ? a.packedAt - b.packedAt : Infinity);
+    at.push(seed);
   }
   if (!d.length) return null;
-  return d.includes(Infinity) ? { mean: Infinity, min: Infinity, max: Infinity, seeds: d.length } : { ...spread(d), seeds: d.length };
+  const notLittle = at.filter((seed, i) => d[i] >= littleFor(larger));
+  return d.includes(Infinity) ? { mean: Infinity, min: Infinity, max: Infinity, seeds: d.length, notLittle } : { ...spread(d), seeds: d.length, notLittle };
 }
 function littleOf(question, good) {
   if (question.little !== undefined && question.little !== null) return question.little;
@@ -133,14 +155,26 @@ function decide(question, seen) {
   });
   const at = step.pick ?? null, c = at === null ? null : crew(at), top = crew(question.hi);
   const limit = c && c.ok ? limitOf(question, seen, at, rows, step.mode) : null;
-  const problems = seen.filter((r) => r.summary.status !== "ok" || !r.summary.finished).map((r) => ({ pickers: r.pickers, packers: r.packers, seed: r.seed, status: r.summary.status, finished: r.summary.finished, error: r.summary.error }));
+  const problems = seen.filter((r) => r.summary.status !== "ok" || !r.summary.finished).map((r) => ({ pickers: r.pickers, packers: r.packers, seed: r.seed, status: r.summary.status, finished: r.summary.finished, error: r.summary.error, unpacked: r.summary.unpacked ?? null, unpackedWhy: r.summary.unpackedWhy ?? [] }));
   // Safety net: with many short picks the times are too early, so no time is given at all.
   const shortest = Math.max(0, ...seen.filter((r) => usable(r.summary)).map((r) => r.summary.shortPct ?? 0));
   if (shortest > RULE.shortMaxPct) return { mode: "untrusted", recommended: null, shown: null, limit: null, rows, problems, top: null, shortPct: round(shortest, 1), rule: { ...RULE, little: RULE.littleMin, given: question.little ?? null } };
-  return { mode: step.mode, recommended: step.mode === "none" ? null : at, shown: at, limit, rows, problems, top: top.ok ? { pickers: top.pickers, packed: top.packed } : null, rule: { ...RULE, little: c ? round(littleFor(c), 1) : RULE.littleMin, given: question.little ?? null } };
+  // Orders never packed on the usable tries (null: a record without the count).
+  const counts = seen.filter((r) => usable(r.summary)).map((r) => r.summary.unpacked);
+  const unpacked = counts.length && counts.every((x) => typeof x === "number") ? { min: Math.min(...counts), max: Math.max(...counts) } : null;
+  return { unpacked, mode: step.mode, recommended: step.mode === "none" ? null : at, shown: at, limit, rows, problems, top: top.ok ? { pickers: top.pickers, packed: top.packed } : null, rule: { ...RULE, little: c ? round(littleFor(c), 1) : RULE.littleMin, given: question.little ?? null } };
 }
 
 const good = (crew) => [...crew.bySeed.values()].filter(usable);
+// What the orders that end the day spent their time on, from the order clock of this crew's middle try (by finish),
+// and whether the largest crew tried on that same seed gets most of them out sooner while the last one hardly moves.
+function lastOrders(c, top, little) {
+  const tries = [...c.bySeed].filter(([, s]) => usable(s) && s.lastGroup).sort(([, a], [, b]) => a.packedAt - b.packedAt);
+  if (!tries.length) return {};
+  const [seed, s] = tries[(tries.length - 1) >> 1], t = top.bySeed.get(seed);
+  const theirs = usable(t) && t.lastGroup ? t.lastGroup : null;
+  return { lastGroup: { ...s.lastGroup, seed }, topGroup: theirs && s.lastGroup.medianMin - theirs.medianMin >= little ? { ...theirs, pickers: top.pickers } : null };
+}
 const facts = (crew) => ({ pickers: crew.pickers, picked: crew.picked, packed: crew.packed, waitPct: crew.waitPct });
 // What sets the finish of the crew at: tested in this order, each from what the simulation did.
 function limitOf(question, seen, at, rows, mode) {
@@ -148,13 +182,20 @@ function limitOf(question, seen, at, rows, mode) {
   const up = tried.includes(at + 1) ? crew(at + 1) : null, next = up ? saving(c, up) : null;
   const more = crew(at, question.packers + 1), packerSaving = more.tried ? saving(c, more) : null;
   const top = crew(Math.max(...tried)), lastArrival = good(c)[0]?.lastArrival ?? 0, extra = {};
+  // Try by try: on every seed of this crew, the largest crew tried on that seed saves little, and at least one larger
+  // crew was tried on it (a crew tried on one seed only says nothing about the others).
+  const larger = tried.filter((n) => n > at).map((n) => crew(n));
+  const sameSeeds = [...c.bySeed].every(([seed, s]) => {
+    const on = larger.filter((l) => usable(l.bySeed.get(seed)));
+    return on.length > 0 && on.every((l) => s.packedAt - l.bySeed.get(seed).packedAt < little) && on.at(-1).bySeed.get(seed).waitingAtLastArrival === 0;
+  });
   if (packingSuspected(c)) extra.packingTail = { ...facts(c), morePackers: more.tried ? { packers: more.packers, packed: more.packed, saving: packerSaving } : null };
   // One more packer saves more than one more picker, and not little.
   if (packerSaving && packerSaving.mean > (next?.mean ?? 0) && !isLittle(packerSaving, more))
     return { kind: "packing", ...facts(c), morePackers: { packers: more.packers, packed: more.packed, saving: packerSaving } };
   // The largest crew had nothing else waiting when the last orders came in, and this crew finishes about as early.
-  if (lastArrival > 0 && top.ok && good(top).every((s) => s.waitingAtLastArrival === 0) && c.packed.mean - top.packed.mean < little)
-    return { kind: "arrivals", lastArrival, afterLast: spread(good(c).map((s) => s.packedAt - lastArrival)), top: facts(top), ...extra };
+  if (lastArrival > 0 && top.ok && good(top).every((s) => s.waitingAtLastArrival === 0) && sameSeeds)
+    return { kind: "arrivals", lastArrival, afterLast: spread(good(c).map((s) => s.packedAt - lastArrival)), top: facts(top), ...lastOrders(c, top, little), ...extra };
   const own = rows.find((r) => r.pickers === at), lastHelped = own.savedByLast && !isLittle(own.savedByLast, c) ? own.savedByLast : null;
   if (at === question.hi && (mode === "none" || lastHelped)) return { kind: "most-pickers", hi: question.hi, ...extra };
   if (next && !isLittle(next, up)) return { kind: "pickers", nextSaves: next, beyond: null, lastHelped, here: facts(c), up: facts(up), ...extra }; // a deadline met with room to spare

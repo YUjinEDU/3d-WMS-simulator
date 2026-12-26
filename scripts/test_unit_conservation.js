@@ -42,7 +42,8 @@
 //   closed while busy), a mid-run orderProfile switch, reset(), and S6: a synthetic freeze that fires G1/G1b
 //   plus an injected stranded-pair defect on a stalled trolley, which must still throw F1.
 //
-// Usage: node scripts/test_unit_conservation.js [--strict] [--strict-movement] [--quick] [--flow=line|handled] [--stock=enough] [--line=visit]
+// Usage: node scripts/test_unit_conservation.js [--strict] [--strict-movement] [--quick] [--flow=line|handled] [--stock=enough] [--line=visit] [--box=N]
+//   --box=N: the same matrix with unitsPerBox N (pieces in one shoe-box place on the trolley).
 //   --line=visit: the same matrix with lineRule "visit" (units of one order and SKU at one place are one visit).
 //   --stock=enough: the same matrix with stockRule "enough" and no reach truck (every ordered pair on its face from the start).
 //   --flow: the same matrix in another packing flow (without the stress group, which is written for the bays of `direct`).
@@ -63,6 +64,7 @@ const QUICK = process.argv.includes("--quick");
 const FLOW = (process.argv.find((a) => a.startsWith("--flow=")) || "").slice(7) || null;
 const STOCK = (process.argv.find((a) => a.startsWith("--stock=")) || "").slice(8) || null;
 const LINE = (process.argv.find((a) => a.startsWith("--line=")) || "").slice(7) || null;
+const BOX = Number((process.argv.find((a) => a.startsWith("--box=")) || "").slice(6)) || null;
 const STRICT_MOVEMENT = process.argv.includes("--strict-movement");
 const GRIDLOCK_SEC = 600; // G1: no picker or forklift progressed for 10 min while one of them should be moving
 const DWELL_BOUND_SEC = 3600; // no pair should wait an hour in any single non-rack stage
@@ -86,7 +88,7 @@ function createSim({ strategy, pickerCount, realism, seed, overrides = {} }) {
   return new WarehouseSim({
     ...layouts[strategy], refs: data.refs, demand, waves, skus,
     pickerCount, packStationCount: 4, forkliftCount: STOCK === "enough" ? 0 : 2,
-    realism: { enabled: realism, seed, ...(FLOW ? { packFlow: FLOW } : {}), ...(STOCK ? { stockRule: STOCK } : {}), ...(LINE ? { lineRule: LINE } : {}), ...overrides },
+    realism: { enabled: realism, seed, ...(FLOW ? { packFlow: FLOW } : {}), ...(STOCK ? { stockRule: STOCK } : {}), ...(LINE ? { lineRule: LINE } : {}), ...(BOX ? { unitsPerBox: BOX } : {}), ...overrides },
   });
 }
 

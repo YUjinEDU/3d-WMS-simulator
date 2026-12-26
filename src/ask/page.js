@@ -49,9 +49,12 @@
       let text = req.text;
       if (text === undefined) {
         if (req.file.size > MAX_MB * 1e6) { state = { ...here, kind: "unavailable", tooBig: (req.file.size / 1e6).toFixed(0) }; return draw(true); }
-        state = { ...here, kind: "reading" }; draw(true);
-        text = /\.xlsx$/i.test(name) ? await req.file.arrayBuffer() : await req.file.text();
-        if (mine.signal.aborted) throw Object.assign(new Error("stopped"), { name: "AbortError" });
+        // The engine reads the file's own bytes (the lab's decode(): CP949, UTF-16, xlsx); only the stand-in wants text.
+        if (!window.AskEngine) {
+          state = { ...here, kind: "reading" }; draw(true);
+          text = /\.xlsx$/i.test(name) ? await req.file.arrayBuffer() : await req.file.text();
+          if (mine.signal.aborted) throw Object.assign(new Error("stopped"), { name: "AbortError" });
+        }
       }
       state = { ...here, kind: "running" }; draw(true);
       const answer = await engine.ask({ name, text, file: req.file || null }, { ...request.options, signal: mine.signal, lang },

@@ -35,6 +35,11 @@ The finish is set by the orders themselves: the last ones arrive at 09:40 and ar
   bulky goods, 0 to 5 s). Every unit is still picked, put in the tote and packed. A trip takes at most 27 units and 8
   orders (the model's trolley). The engine setting is `rules.lineRule: "visit"` with `unitSec`; `tripUnits` and
   `tripVisits` cap a trip further.
+- **How big is a typical item?** `--itemSize hand | shoebox | bigger` (the why tool takes it too). The trolley has 27
+  shoe-box places (33 x 20 x 12 cm) in 9 totes of 4; `hand` puts 6 pieces in a place, `bigger` takes two places a piece
+  (both guesses; engine setting `rules.unitsPerBox`, fixed at reset). Without it a piece is a shoe box, and the answer
+  says that small items need fewer people. A trip ends at 24 shoe boxes' worth of orders, 30 min of them, or a full
+  trolley (8 orders), whichever is first.
 - **With a deadline** it names the smallest crew that meets it on every try. **Without one**, the crew after which one
   more picker saves little: under 5 min, or under 5 % of the time from the pickers' start to the finish if that is more,
   but never more than 15 min; `--little 10` sets your own minutes.

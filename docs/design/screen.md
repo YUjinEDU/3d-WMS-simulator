@@ -22,8 +22,9 @@ below. The 3D view comes last: it makes the answer believable, it is not the rea
    the answer's crew meets. The cause in one sentence, the rest, where the late orders' time went as a table.
 3. **What was assumed** and **What this answer does not cover**, as two short lists beside the answer.
 4. **Your own orders.** A drop zone that is also a button (opens the file picker), a "paste rows" box, an optional
-   deadline, and one line: the file is read on this computer and not sent anywhere. While only the stand-in is
-   there, a line before the drop says that own files cannot be played through yet.
+   deadline, and one line: the file is read on this computer and not sent anywhere. Without the engine (`engine.js`
+   not built or not loaded), the stand-in answers and a line before the drop says that own files cannot be played
+   through yet.
 5. **Coming later**: "Which products should I move?", said plainly as not started.
 6. **Watch the day in 3D**: a link to the 3D page.
 7. Footer: data credit (CC BY 4.0), licence, language switch also at the top.
@@ -71,15 +72,15 @@ One region holds the answer; a status line (`aria-live`) says what changed.
 3. **Partial results per crew.** `onProgress(done, total)` counts trials, and `total` grows round by round, so no
    percentage can be drawn. The page needs, after each round, the rows of `decide()` so far, and the most trials the
    search can still ask for.
-4. **Cancel.** `ask(file, options, onProgress)` takes `options.signal` (an `AbortSignal`); the engine must stop at the
-   next trial.
+4. **Cancel.** `ask(file, options, onProgress)` takes `options.signal` (an `AbortSignal`). The engine ends the running
+   trials' workers at once, as `trials.js` kills its processes; finished trials stay in the page's store.
 5. **The orders' own warnings** (`orders.js`: header on line 3, rows left out, dates read day first) reach the page as
    English sentences inside `assumptions`, so a Korean page shows them in English. They need codes and values.
 6. **A day in the 3D view.** The 3D page has no address for a day of the dataset, so the link opens the depot list.
 7. **The answer as sentences, not one string.** `answer` joins its sentences; the page cuts off the first one at the
    first full stop outside brackets. An array would be safer.
-8. **The file's bytes.** The page reads a file as UTF-8 text and also passes the `File` (`file.file`); the lab reads
-   cp949, UTF-16 and other code pages. Part 2 must decode from the bytes, as `readTextInfo` does.
+8. **The file's bytes.** Done: with the engine the page passes the `File` and reads no text itself; the engine hands
+   its bytes to the lab's `readTextInfo` (`decode()`: CP949, UTF-16, xlsx). Only the stand-in still reads text.
 9. **Why late in Korean**, and its moment as a clock time: `whyWords.js` has no Korean table, so the why answer says
    "English only" on the Korean page; `moment` has seconds and a tick, the page needs the clock time and an address
    in the 3D view.
@@ -102,15 +103,86 @@ The example file is one lab day of the public dataset written as an order file (
 of 1,613 pairs; the lines of 16 SKUs that have no pick place in the 3D warehouse are left out, or the tool would map every
 SKU by demand, or count short picks.
 
+## The engine on the page
+
+`window.AskEngine.ask(file, options, onProgress)` (`src/ask/engine/index.js`, built to `dist/ask/engine.js`) gives
+what `node lab/cli.js people <file> --json` gives, computed in the browser. It is the lab's own code bundled by webpack,
+with nothing copied. The file's bytes go to `spec.js` `readTextInfo`, the input is checked against `people.js`'s
+schema as `lab/lib/tools.js` `call()` does, and `people.js` `run()` does the rest. Trials run in Web Workers
+(`dist/ask/trial.js`: `engine.runJob(job, inputs)`, as `lab/lib/worker.js`).
+
+**The seam** is one list in `webpack.config.js` (`askEngine`) and one folder:
+
+| Node part | On the page | Why it is enough |
+|---|---|---|
+| `node:fs` | `src/ask/engine/node/fs.js`: files in memory. `/data` holds the three data files, `/visitor` the dropped file, `/out` the store's trials and results | `engine.js` `raw()`, `spec.js`, `store.js` and `people.js` run unchanged |
+| `node:path` | `node/path.js`, POSIX, working folder `/` (`__dirname` is `/` too) | |
+| `node:crypto` | `node/crypto.js`: `createHash("sha256")` in plain JS, synchronous as Node's (WebCrypto is asynchronous) | trial and input names, the state digest; equal to `node:crypto`, checked byte for byte through the digests |
+| `node:zlib` | `node/zlib.js`: `inflateRawSync` answered from parts that `DecompressionStream("deflate-raw")` unpacked beforehand (`prepare()` runs `readTextInfo` until no part is missing), with the same `RangeError` past the bound | `decode()` stays synchronous |
+| `node:vm` | `node/vm.js` refuses: the page has no policy file of its own | |
+| `process` | `node/process.js`: `env` empty, `cwd()` `/`, `pid` 1 | |
+| `lab/lib/trials.js` | `src/ask/engine/trials.js`: the same `runTrials` contract with a pool of Web Workers, `cpuSec` null and `wallSec` instead | a trial's name, the cache, error records, order, cancel |
+| `engine.versions()` | stamped in at build (`__LAB_VERSIONS__`), with the sha256 of the three data files (`__DATA_SHA__`); data that does not match is refused | a trial here has the name it has on the command line |
+
+Two build settings matter for equality. The minifier keeps class and function names, because `sim_clone.js` digests a
+state by its constructors' names. `sim_clone.js`'s own check (`require.main`) does not pull the data files into the
+bundle. Addresses are relative to `engine.js`: the data one folder up, the worker beside it. The page fetches the data
+once (4.4 MB) and posts it to each worker. Workers: one fewer than `navigator.hardwareConcurrency`, at most 8. Sizes:
+`engine.js` 518 KB and `trial.js` 465 KB before compression, on top of the 56 KB page.
+
+**What it does not do yet:** Korean sentences (`run()` gives English and keeps its `ctx`; list item 1). Rows so far
+(`onProgress(done, null)`; item 3). The refusal as data (it is `{ refused: message, header }`, the stand-in's form;
+item 2). Limits shown before it starts (time, background tab, a browser without `DecompressionStream` or `Worker`, a
+file too big).
+
+**Same file, same answer in other browsers?** Not promised. ECMA-262 (21.3.2) returns `𝔽(the square root of ℝ(n))`
+for `Math.sqrt`, an exact rounding like `+ - * /`. For `sin`, `cos`, `atan2`, `exp` and `hypot` it returns "an
+implementation-approximated Number value", and the same holds for `**` (Number::exponentiate, 6.1.6.1.3, not read
+word for word). So two engines, or two versions of one engine, may differ in the last bit. One run of the example
+(3 pickers, seed 1, 69,840 ticks) makes these calls per tick:
+
+| sin | cos | atan2 | hypot | sqrt | atan | log1p | exp | log | tan |
+|---|---|---|---|---|---|---|---|---|---|
+| 29.4 | 27.9 | 20.5 | 11.7 | 2.6 | 0.9 | 0.6 | 0.4 | 0.1 | under 0.1 |
+
+`**` appears at 110 places in the code on top of these. That is about 6 million approximated calls per trial. One
+last-bit difference that flips a comparison (who reaches an aisle first) sends a trial down another path: a valid try,
+but not the same one.
+
+What is known:
+- The bundle in Node equals the command line in Node, because it is one V8 build (`scripts/test_ask_engine.js`).
+- V8 computes `sin`/`cos` with code it bundles, the same on every system. Today that is a copy of llvm-libc
+  (`src/base/ieee754.cc`); fdlibm was used before. So the routine depends on the V8 version.
+- The goldens are byte-identical on Node 20, 22 and 24 in CI, three V8 versions.
+- `ask:screen` compares the whole late answer computed in CI's Chrome with the command line's.
+- Firefox (SpiderMonkey) uses the system's library for `sin`/`cos`/`tan` unless fingerprinting protection is on (then
+  fdlibm). Safari (JavaScriptCore) uses the system's. Neither has been run.
+
+The page therefore says "computed in your browser", never "the same answer everywhere". Running `test_ask_engine`'s
+comparison in Firefox and WebKit (for example Playwright in CI) would settle it; the engine stays as it is.
+
 ## Checks
 
 - `node scripts/test_ask_page.js` (Node, under a second): words of both languages complete, saved answers as the maker
   writes them and equal to the command line's English, every state in both languages, the view on a fake document with
   hostile file text (only ever text, never an attribute or HTML), `page.js` in a fake window (opens on the example, language,
   paste, bad deadline, stop, every state), the stand-in, size (50 KB of 60) and no other host.
-- `node scripts/e2e/ask.js [outDir]` (Chrome, CI): serves `src/ask/` itself, screenshots of the states at 360, 768 and
+- `node scripts/test_ask_engine.js` (`npm run test:ask:engine`, after `npm run build`, about 2 minutes, two processes):
+  runs the built `dist/ask/engine.js` and `trial.js` in contexts without `require`, `process` or `Buffer` (`fetch`
+  serves `dist/`, `Worker` is a second context). Four cases go in as bytes: the example, a CP949 file, the same rows as an
+  xlsx, and a refused file. Each is compared with `node lab/cli.js people --json --jobs 1`: the whole answer, the trial
+  names and every trial record (state digest included). A control with one quantity changed must differ.
+  `--mutate=orders` changes one number in every file for the page, so every case must fail. `--mutate=data` serves
+  `waves.json` with one digit changed, so the page must refuse it. Changing one constant inside `dist/ask/trial.js` also
+  fails it.
+- `node scripts/e2e/ask.js [outDir]` (Chrome, CI): serves `src/ask/` itself and the built engine and data from `dist/`, screenshots of the states at 360, 768 and
   1440 px in light and dark (English, Korean for some), no console or CSP error, no sideways scrolling, labels, Tab order,
-  a chosen file and Stop. `node scripts/e2e/ask.js --serve` only serves it, on `http://localhost:3042/ask/`.
+  a chosen file and Stop. With the engine: the example with deadline 12:00 is computed in Chrome, and its whole answer
+  must equal `answers/cli/late.json` (it fails when that file is stale, which `make/answers.js` does not check). The first
+  30 orders of an unseen day as UTF-8, CP949 and xlsx must give one decision in Chrome's own decoders. A day the page has never seen (2023-01-16) is answered and timed, written to `engine-timing.json` (time to the
+  first finished trial and to the answer, workers, memory with the workers through `measureUserAgentSpecificMemory`;
+  the server sends COOP/COEP for it). Another unseen day is stopped after its first trial. The runner's times are not a
+  visitor's. `node scripts/e2e/ask.js --serve` only serves it, on `http://localhost:3042/ask/`.
 
 ## Sentences that are bad on a page
 
@@ -143,7 +215,7 @@ From `lab/lib/whyWords.js` (the example's why answer):
 
 ## Read as a stranger with an order file and no patience
 
-On the example as made again (3 pickers, 12:26):
+On the example as made again (3 pickers, 12:26 then; 12:25 since every order is packed, 2026-12-27):
 
 1. *Why 56 minutes?* "The last ones arrive at 11:30 and are packed about 56 min later. Even 8 pickers finish no
    earlier." Nothing says what fills those 56 minutes, so the visitor cannot tell whether it is the warehouse or the model.
