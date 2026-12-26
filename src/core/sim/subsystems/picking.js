@@ -331,6 +331,13 @@ class PickingMethods {
         }
         continue;
       }
+      // breakRule "due": a break that is due starts while there is no work, not with the trip after the lull. Same
+      // length; the next one is due an interval after it (above), as for a break taken after a trip.
+      if (!p.active && this.config.breakRule === "due" && this.config.humanVariance && (p.phase === "idle" || p.phase === "off_shift") && this.simTime >= p.nextBreakAt && !this.isOut(p.id)) {
+        p.phase = "break";
+        p.breakRemaining = BREAK_SECONDS;
+        continue;
+      }
       if (!p.active) continue;
 
       // Return-to-staging walk (after unload/cancel -> off_shift, idle, or break)
