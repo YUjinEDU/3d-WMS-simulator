@@ -54,10 +54,11 @@ async function run() {
     await shot("list-390"); await keep("list-390");
     await size(1280, 800);
     // the loading cover over the list
-    await ev("document.getElementById('Loading').classList.remove('closed'); document.getElementById('SceneSimulation').style.display='block'");
+    // shown the way the page shows it: by the class `closed` (before the stylesheet rewrite) or the attribute hidden (after)
+    await ev("{ const c = document.getElementById('Loading'); c.hidden = false; c.classList.remove('closed'); document.getElementById('SceneSimulation').style.display = 'block'; }");
     await sleep(300);
     await keep("cover"); await shot("cover");
-    await ev("document.getElementById('Loading').classList.add('closed'); document.getElementById('SceneSimulation').style.display=''");
+    await ev("{ const c = document.getElementById('Loading'); c.hidden = true; c.classList.add('closed'); document.getElementById('SceneSimulation').style.display = ''; }");
     // the opened warehouse, paused at a fixed moment
     await ev(`window.q=s=>document.querySelector(s);q('#DepotSearch').value='random';q('#DepotSearch').oninput()`);
     await ev("q('#Depots li:not([hidden]) button').click()");
