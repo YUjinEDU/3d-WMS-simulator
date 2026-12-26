@@ -1,0 +1,141 @@
+"use strict";
+// Every sentence of the "why are we late" answer, in one place. English first; a Korean table can sit beside EN with the
+// same keys. decide() (why.js) gives codes and seconds; this file only turns them into words. Clock, duration, stock and
+// layout sentences are the people answer's own (crewWords.js), so the two answers say them the same way.
+const crew = require("./crewWords");
+
+const EN = {
+  orders: (n) => `${n} order${n === 1 ? "" : "s"}`,
+  tries: (n) => `${n} tr${n === 1 ? "y" : "ies"}`,
+  pct: (x) => `${Math.round(100 * x)} %`,
+  cause: {
+    pickers: "Waiting for a free picker",
+    packing: "Waiting at packing",
+    trips: "Long trips",
+    aisles: "Waiting in the aisles",
+    work: "The order's own picking",
+    records: "Waiting for pick confirmations",
+    held: "Held as an exception",
+    rest: "Time the engine does not record",
+  },
+  // How a stage group reads in the table.
+  stage: {
+    pickers: "waiting for a free picker", packing: "waiting at the packing bench and being packed", trips: "trip put together, walking, other orders' stops on the trip",
+    aisles: "standing, waiting for others in the aisles", work: "picking its own lines, trip start and unloading", records: "waiting for the WMS to take the pick confirmations",
+    held: "held as an exception (a line short with its pair at packing, or a carton refused)", rest: "not recorded by the engine",
+  },
+  change: {
+    "pickers+1": (q) => `one more picker (${q.pickers + 1})`, "packers+1": (q) => `one more packer (${q.packers + 1})`,
+    "smaller-trips": (q) => `trips half as large (up to ${Math.max(1, Math.floor(q.linesPerWave / 2))} pairs or ${Math.floor(q.waveWindowMin / 2)} min of orders)`,
+    spread: () => "routes that keep out of aisles where others will be",
+  },
+  untestable: {
+    "most-pickers": "8 pickers is the most this model has, so one more cannot be tried",
+    "most-packers": "8 packers is the most this model has, so one more cannot be tried",
+    "named-waves": "your file names its own waves, so smaller trips cannot be tried without changing the file",
+    "smallest-trips": "the trips are already as small as they can be",
+    nothing: "there is nothing to try for it here",
+  },
+
+  // headline
+  onTime: (w, last, room, deadline, n) => `No order is late: on all ${w.tries(n)} the last one is packed ${last}, ${room} before your deadline of ${deadline}.`,
+  arriveLate: (w, lost, deadline) => `${w.orders(lost)} arrive${lost === 1 ? "s" : ""} only after your deadline of ${deadline}, so nothing can put ${lost === 1 ? "it" : "them"} on time. Every other order is packed in time.`,
+  found: (w, cause, change, rescued, late, n) => `${cause}. With ${change}, ${rescued} of ${late} late orders are on time (${w.tries(n)} with the same luck).`,
+  notFound: (w, cause) => `The late orders spend most of their time on: ${cause.toLowerCase()}. No change that was tried puts enough of them on time.`,
+  untested: (w, cause, why) => `The late orders spend most of their time on: ${cause.toLowerCase()}. It was not tried: ${why}.`,
+  nothing: () => "No try gave a usable result; see the runs that went wrong below.",
+  lateCount: (w, late, total, n, deadline) => `${late} of ${total} orders over ${w.tries(n)} are packed after ${deadline}.`,
+  tenth: (w, leadMin) => `You gave no deadline, so "late" here means the slowest tenth of the orders: ${leadMin} or more from arrival to packed.`,
+  lost: (w, lost) => `${w.orders(lost)} arrive after the deadline; nothing can put them on time, and they are left out below.`,
+
+  // causes
+  tried: (w, change, rescued, late, newly) => `With ${change}: ${rescued} of ${late} late orders on time${newly ? `, ${newly} others late instead` : ""}.`,
+  triedNot: (w, change, rescued, late, newly) => `With ${change} only ${rescued} of ${late} late orders are on time${newly ? ` and ${newly} others become late` : ""}, so that is not it.`,
+  nextOne: (w, cause, why) => `The next largest share is ${cause.toLowerCase()}; ${why}.`,
+  againstControl: "The routes are compared with the same fixed routes without that rule, since the rule also fixes each route at the start.",
+  agree: (w, k, n) => `On ${k} of ${w.tries(n)} this is the largest share of the late orders' time.`,
+  disagree: (w, k, n, list) => `No single cause: the tries disagree on the largest share (${list}); only ${k} of ${n} agree.`,
+  failedTries: (w, n) => `${w.tries(n)} of the change did not finish usefully and ${n === 1 ? "is" : "are"} left out.`,
+
+  // the place and the moment
+  place: (s, racks) => s.kind === "aisle" ? `the aisle at racks ${racks.join(", ")} (${s.id})` : s.kind === "corridor" ? `the ${({ LC: "west", CC: "centre", RC: "east" })[s.id]} corridor` : s.kind === "packing" ? "the packing bench" : s.kind === "start" ? "the start, with no picker free" : "open floor",
+  stretch: (w, cause, place, from, to, covered, orders, seed, tick) => `Worst stretch: ${place}, ${from} to ${to} (${covered} of waiting), ${w.orders(orders)} late, try ${seed}. The replay opens at tick ${tick}.`,
+  pickerStretch: (w, from, to, orders, seed, tick) => `Longest stretch without a free picker for the late orders: ${from} to ${to}, ${w.orders(orders)} waiting, try ${seed}. The replay opens at tick ${tick}.`,
+  held: (w, n) => `${w.orders(n)} ${n === 1 ? "is" : "are"} never packed: a line was reported short though its pair was picked, so the order is held as an exception. No change of crew or trips helps; they are left out below.`,
+  aislesWorst: "Aisle waiting is a worst case: aisles here are 1.47 m and nobody can pass. Against a real pick log, meeting others cost much less than in this model (docs/data/model-check.md).",
+
+  // table
+  head: ["Where the late orders' time went", "Per late order", "Share"],
+  tableNote: (n, kind) => `Mean over the late orders of ${n === 1 ? "the try" : `all ${n} tries`}${kind === "tenth" ? " (the slowest tenth)" : ""}, from the order's own time in the file to packed. The stages add up to that time exactly.`,
+
+  // assumptions
+  assumedHead: "Assumed:",
+  rule: (w, helps) => `A change "puts orders on time" when, over the same tries, at least ${w.pct(helps)} of the late orders are packed in time, after subtracting orders that become late instead.`,
+  trials: (n) => `Each setting is tried ${n} times with different luck (walking pace, interruptions); a change is run on the same tries.`,
+  crewGiven: (w, p, k) => `Crew as you gave it: ${crew.words().pickers(p)} and ${crew.words().packers(k)}, there from start to end without breaks.`,
+};
+const LANGS = { en: EN };
+const words = (lang = "en") => ({ ...crew.words(lang), ...EN, ...(LANGS[lang] || {}) });
+
+/** decision from why.decide; ctx: what the tool knows (origin, question, assumptions from the file). Returns { answer, causes, table, assumptions, problems, moment }. */
+function render(decision, ctx, lang = "en") {
+  const w = words(lang), q = ctx.question, k = ctx.origin !== null, at = (sec) => (k ? w.clock(ctx.origin + sec / 60) : w.duration(sec / 60));
+  const dur = (sec) => w.duration(sec / 60), deadline = q.deadlineMin === null ? null : at(q.deadlineMin * 60);
+  const answer = [], causes = [];
+  let moment = null;
+  const n = decision.tries.length;
+  if (decision.mode === "nothing") answer.push(w.nothing());
+  else if (decision.mode === "on-time") {
+    const last = Math.max(...decision.tries.map((t) => t.lastPackedSec));
+    answer.push(w.onTime(w, w.when(at(last), k), dur(decision.roomSec), deadline, n));
+  } else if (decision.mode === "arrive-late") answer.push(w.arriveLate(w, decision.lost, deadline));
+  if (decision.held && (decision.mode === "on-time" || decision.mode === "arrive-late")) answer.push(w.held(w, decision.held));
+  else {
+    const changeText = (c) => w.change[c.change](q);
+    const tested = decision.causes.filter((c) => c.effect), found = tested.find((c) => c.effect.helps);
+    if (found) answer.push(w.found(w, w.cause[found.cause], changeText(found), found.effect.rescued, found.effect.late, found.effect.seeds));
+    else if (tested.length) answer.push(w.notFound(w, w.cause[decision.main]));
+    else answer.push(w.untested(w, w.cause[decision.main], w.untestable[decision.causes[0]?.untestable ?? "nothing"]));
+    if (decision.kind === "deadline") answer.push(w.lateCount(w, decision.late, decision.tries.reduce((x, t) => x + t.orders, 0), n, deadline));
+    else answer.push(w.tenth(w, dur(Math.min(...decision.tries.map((t) => t.rule.leadSec)))));
+    if (decision.lost) answer.push(w.lost(w, decision.lost));
+    if (decision.held) answer.push(w.held(w, decision.held));
+    // One sentence per cause, two at most.
+    for (const c of decision.causes) {
+      if (c.effect) {
+        const say = c.effect.helps ? w.tried : w.triedNot;
+        if (!(found && c === found)) causes.push(say(w, changeText(c), c.effect.rescued, c.effect.late, c.effect.newly) + (c.change === "spread" ? " " + w.againstControl : ""));
+        else if (c.change === "spread") causes.push(w.againstControl);
+        if (c.effect.failed) causes.push(w.failedTries(w, c.effect.failed));
+      } else if (c.untestable && c !== decision.causes[0]) causes.push(w.nextOne(w, w.cause[c.cause], w.untestable[c.untestable]));
+    }
+    if (decision.single) causes.push(w.agree(w, decision.agree, decision.of));
+    else causes.push(w.disagree(w, decision.agree, decision.of, decision.tops.map((t) => (t ? w.cause[t].toLowerCase() : "none")).join("; ")));
+    const s = decision.stretch;
+    if (s) {
+      moment = { seed: s.seed, tick: s.tick, fromSec: s.fromSec, toSec: s.toSec, place: s.place.kind === "aisle" || s.place.kind === "corridor" ? s.place.id : s.place.kind, orders: s.orders };
+      causes.push(s.place.kind === "start" ? w.pickerStretch(w, at(s.fromSec), at(s.toSec), s.orders, s.seed, s.tick)
+        : w.stretch(w, w.cause[s.cause], w.place(s.place, s.place.racks ?? []), at(s.fromSec), at(s.toSec), dur(s.coveredSec), s.orders, s.seed, s.tick));
+    }
+    if (decision.main === "aisles" || s?.cause === "aisles" || decision.causes.some((c) => c.cause === "aisles" && (c.effect || c.untestable))) causes.push(w.aislesWorst);
+  }
+  const rows = decision.table ? groupRows(decision.table) : [];
+  const total = rows.reduce((x, r) => x + r[1], 0);
+  const table = { columns: w.head, note: w.tableNote(n, decision.kind), rows: rows.filter((r) => r[1] >= 30 || r[1] / total >= 0.01).map(([g, sec]) => [w.stage[g], dur(sec), total ? w.pct(sec / total) : "–"]) };
+  const assumptions = [w.crewGiven(w, q.pickers, q.packers), ...ctx.assumptions, w.trials(q.seeds.length), w.rule(w, decision.rule.helps)];
+  return { answer: answer.join(" "), causes: causes.join(" "), table, assumptions, moment, problems: decision.problems.map((p) => `try ${p.seed}: ${p.status === "stuck" ? "pickers got stuck in the aisles; this try is left out" : p.error ?? p.status}`) };
+}
+const why = require("./why");
+function groupRows(table) {
+  return why.CAUSES.map((c) => [c.key, c.stages.reduce((x, s) => x + (table[s] || 0), 0)]).filter((r) => r[1] > 0).sort((a, b) => b[1] - a[1]);
+}
+
+/** The whole answer as plain text for a terminal. */
+function text(r, lang = "en") {
+  const w = words(lang), widths = r.table.columns.map((h, i) => Math.max(h.length, ...r.table.rows.map((x) => x[i].length)));
+  const line = (cells) => cells.map((c, i) => c.padEnd(widths[i])).join("  ").trimEnd();
+  return [r.answer, ...(r.causes ? ["", r.causes] : []), ...(r.table.rows.length ? ["", line(r.table.columns), ...r.table.rows.map(line), r.table.note] : []),
+    ...(r.problems.length ? ["", w.problemsHead, ...r.problems.map((p) => "- " + p)] : []),
+    "", w.assumedHead, ...r.assumptions.map((a) => "- " + a), ""].join("\n");
+}
+module.exports = { render, text, words, LANGS };

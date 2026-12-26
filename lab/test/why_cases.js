@@ -1,0 +1,57 @@
+"use strict";
+// Hand-made order files whose cause of lateness is known before the run, for the why answer (lab/lib/why.js).
+// Used by test_lab.js and by mutate_why.js, which checks that a clock with two stages swapped fails these cases.
+// Each case runs in this process (no worker), on three seeds, about a second a run.
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { floor, runJob } = require("../lib/engine");
+const { freeze } = require("../lib/spec");
+const { write } = require("../lib/csv");
+const why = require("../lib/why");
+
+const { data, warehouse: { face, demand } } = floor({ strategy: "CLASS-BASED", layout: null }, {});
+const popular = [...face].sort((a, b) => (demand[b] || 0) - (demand[a] || 0) || (a < b ? -1 : 1));
+const clock = (min) => `2026-11-02 ${String(Math.floor(min / 60)).padStart(2, "0")}:${String(Math.floor(min % 60)).padStart(2, "0")}`;
+const SEEDS = [1, 2, 3];
+// One pick location with at least four products on it: every order of the "place" case needs it.
+const SHELF = data.locations.find((l) => l.level <= 2 && data.strategies["CLASS-BASED"][l.id].cells.length >= 4);
+const ON_SHELF = data.strategies["CLASS-BASED"][SHELF.id].cells.slice(0, 4).map(([r, size]) => `${data.refs[r]}|${size}`);
+
+// rows: [order, sku, time or undefined]
+const csv = (rows) => write(rows[0][2] === undefined ? ["order", "sku", "qty"] : ["order", "sku", "qty", "time"], rows.map(([o, s, t]) => (t === undefined ? [o, s, 1] : [o, s, 1, t])));
+const spreadSkus = (i, n) => Array.from({ length: n }, (_, l) => popular[(i * 7 + l * 31) % 300]);
+
+const CASES = {
+  // One packer for eight pickers: the pairs are picked quickly and wait at the bench.
+  bench: { pickers: 8, packers: 1, deadlineMin: null, text: csv(Array.from({ length: 40 }, (_, i) => spreadSkus(i, 2).map((s) => [`B${i + 1}`, s])).flat()) },
+  // One picker for a morning's orders, all there at the start.
+  picker: { pickers: 1, packers: 4, deadlineMin: null, text: csv(Array.from({ length: 40 }, (_, i) => spreadSkus(i, 2).map((s) => [`P${i + 1}`, s])).flat()) },
+  // The last orders arrive after the deadline: nothing can put them on time.
+  arrival: { pickers: 4, packers: 4, deadlineMin: 75, waveWindowMin: 0, text: csv(Array.from({ length: 12 }, (_, i) => [`A${i + 1}`, popular[i * 13], clock(480 + (i < 9 ? i * 8 : 60 + i * 8))])) },
+  // Every order needs four products of one shelf, in trips of one order: everybody goes to the same place.
+  place: { pickers: 8, packers: 4, deadlineMin: null, linesPerWave: 4, text: csv(Array.from({ length: 48 }, (_, i) => ON_SHELF.map((s) => [`S${i + 1}`, s, clock(480 + i * 1.5)])).flat()) },
+  // Plenty of people and a late deadline: nothing is late.
+  onTime: { pickers: 4, packers: 4, deadlineMin: 240, text: csv(Array.from({ length: 10 }, (_, i) => spreadSkus(i, 2).map((s) => [`N${i + 1}`, s])).flat()) },
+};
+
+/** The base trial of a case, as the why tool builds it (stock enough, no reach truck, the people tool's shape). */
+function trial(c, seed) {
+  const timed = /,time\r?\n/.test(c.text.split("\n")[0] + "\n");
+  return { orders: { file: "case.csv", linesPerWave: c.linesPerWave ?? 24, waveWindowMin: c.waveWindowMin ?? 30 }, release: { mode: timed ? "arrivals" : "asap" },
+    packers: c.packers, hours: 4, forklifts: 0, rules: { stockRule: "enough" }, pickers: c.pickers, seed };
+}
+/** Runs a case on the seeds here and returns the trials as the why tool keeps them, plus the question. */
+function run(name, seeds = SEEDS, onEnd) {
+  const c = CASES[name], question = { seeds, pickers: c.pickers, packers: c.packers, deadlineMin: c.deadlineMin, linesPerWave: c.linesPerWave ?? 24, waveWindowMin: c.waveWindowMin ?? 30, namedWaves: false };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "why-case-"));
+  fs.writeFileSync(path.join(dir, "case.csv"), c.text);
+  const seen = seeds.map((seed) => {
+    const { job, inputs } = freeze(trial(c, seed), dir);
+    const record = runJob(job, inputs, onEnd);
+    return { arm: "base", seed, record, summary: why.summarize(record) };
+  });
+  fs.rmSync(dir, { recursive: true, force: true });
+  return { question, seen, decision: why.decide(question, seen) };
+}
+module.exports = { CASES, SEEDS, run, trial, popular, SHELF, ON_SHELF };

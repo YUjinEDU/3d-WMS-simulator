@@ -10,11 +10,12 @@
 //       at a shelf: a line of this order -> handle, a line of another order -> others
 //       walking -> walk
 //   not on a trip, some of its lines not given to a picker yet -> picker
-//   at a packing station -> packing; its picks not all in the WMS -> records; otherwise waiting at packing -> bench
+//   at a packing station -> packing; held as an exception (a line found short with its pair here, a carton refused) -> held;
+//   its picks not all in the WMS -> records; otherwise waiting at packing -> bench
 //   anything else -> rest (named: the engine has no state for it)
 // Before its wave is released an order waits for a free picker: the engine releases a wave only when one is free.
 // The time from the order's own time in the file to its wave going out ("gather") is the file's, not the engine's.
-const STAGES = Object.freeze(["gather", "picker", "walk", "handle", "others", "blocked", "bench", "packing", "records", "rest"]);
+const STAGES = Object.freeze(["gather", "picker", "walk", "handle", "others", "blocked", "bench", "packing", "records", "held", "rest"]);
 const AT = Object.fromEntries(STAGES.map((s, i) => [s, i]));
 const KEPT = new Set(["picker", "blocked", "bench", "packing"]); // stages whose stretches are kept, with their place
 const MAX_SEGMENTS = 400;                                          // per order; more are merged into the last one
@@ -61,6 +62,7 @@ class OrderClock {
     }
     for (const b of sim.pendingBatches) for (const s of b.stops) pending.add(String(s.orderId));
     for (const st of sim.packStations) if (st.activeJob) packing.set(String(st.activeJob.orderId), st.id);
+    const held = new Set(sim.holds.exceptionHold.map((h) => String(h.orderId)));
     for (const [id, row] of this.open) {
       const so = wms.salesOrders.get(id);
       let stage, place = null;
@@ -76,6 +78,7 @@ class OrderClock {
       } else if (pending.has(id)) stage = "picker";
       else if (packing.has(id)) [stage, place] = ["packing", packing.get(id)];
       else if (so && so.packedAt !== null && so.packedAt !== undefined) stage = row.last ?? "packing"; // packed in this tick
+      else if (held.has(id)) stage = "held";
       else if (so && so.status === "OPEN") stage = "records";
       else if (so && so.status === "PICKED") [stage, place] = ["bench", "packing"];
       else stage = "rest";
