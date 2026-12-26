@@ -180,7 +180,15 @@ The page therefore says "computed in your browser", never "the same answer every
 (`scripts/e2e/engines.js`, Playwright pinned in the job, not a dependency) computes the example and a 30-order file in
 Firefox and WebKit on Linux and compares each with the command line's answer, every trial record and state digest included.
 Where they differ, its report (`engines-report` artifact) says what changes: the recommended crew, each crew's finish
-(mean, earliest, latest), and per trial its finish and last pick in minutes. The sentence on the page waits for that result.
+(mean, earliest, latest), and per trial its finish, its last pick and every other record field that differs.
+
+First result (CI runs 52017917805 and 52022577530, 2026-12-27, Linux runner, Playwright 1.66.1): Firefox 162.0.1 and
+WebKit 27.2 give the command line's whole answer for both files, the recommended crew, every crew's row and every trial's
+summary. The final state digest differs in 41 of 56 trials (Firefox 10 of 14 and 7 of 14, WebKit 12 of 14 and 12 of 14);
+in each of them every other field of the record is equal, the metrics as the record keeps them (finish and last pick to
+0.01 min). Several of those digests are the same in Firefox and WebKit, which both use the system's `sin`/`cos` (glibc
+here) where V8 has its own: last bits of positions differ, no event did. The job stays red while any digest differs; the
+sentence on the page is the owner's decision.
 
 ## Checks
 
