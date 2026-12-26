@@ -2,7 +2,7 @@
 // Methods of WarehouseSim, moved verbatim from WarehouseSim.js (roadmap step 5.5) and attached to its prototype there
 // (subsystems/shared.js attachMethods). They run with `this` = the simulator; this class is never instantiated.
 const { skuDemandAhead, planReplenishment, isFaceOnly, needsReceipt, pick } = require("../../footwear/inventory");
-const { TROLLEY_CAPACITY, TROLLEY_TOTES, enumerateRouteCandidates, batchStops } = require("../../footwear/routing");
+const { TROLLEY_CAPACITY, TROLLEY_TOTES, TOTE_CAPACITY, enumerateRouteCandidates, batchStops } = require("../../footwear/routing");
 const { candidateViews, makeIssuedPlan, observe } = require("../planning/observe");
 const { DEVICE_TYPES } = require("../constants");
 const { sampleTriangular } = require("../parameters");
@@ -111,7 +111,9 @@ class DispatchMethods {
       return true;
     }
 
-    const batches = this.limitVisits(batchStops(this.stopsByRule(stops), Math.min(TROLLEY_CAPACITY, this.config.tripUnits ?? TROLLEY_CAPACITY), TROLLEY_TOTES));
+    // unitsPerBox: a trip holds 27 shoe boxes' worth of pieces, a compartment 4 boxes' worth of one order.
+    const perBox = this.config.unitsPerBox ?? 1, full = Math.floor(TROLLEY_CAPACITY * perBox);
+    const batches = this.limitVisits(batchStops(this.stopsByRule(stops), Math.min(full, this.config.tripUnits ?? full), TROLLEY_TOTES, TOTE_CAPACITY * perBox));
     const tracker = {
       waveId,
       date,

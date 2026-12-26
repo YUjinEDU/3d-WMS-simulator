@@ -1,5 +1,6 @@
 {
  "decision": {
+  "unpacked": null,
   "mode": "deadline",
   "recommended": 5,
   "shown": null,
@@ -9,14 +10,20 @@
     "mean": 30,
     "min": 30,
     "max": 30,
-    "seeds": 1
+    "seeds": 1,
+    "notLittle": [
+     1
+    ]
    },
    "beyond": null,
    "lastHelped": {
     "mean": 45,
     "min": 45,
     "max": 45,
-    "seeds": 1
+    "seeds": 1,
+    "notLittle": [
+     1
+    ]
    },
    "here": {
     "pickers": 5,
@@ -135,7 +142,10 @@
      "mean": 45,
      "min": 45,
      "max": 45,
-     "seeds": 1
+     "seeds": 1,
+     "notLittle": [
+      1
+     ]
     },
     "savedOnAllTries": false,
     "meets": false,
@@ -180,7 +190,10 @@
      "mean": 30,
      "min": 30,
      "max": 30,
-     "seeds": 1
+     "seeds": 1,
+     "notLittle": [
+      1
+     ]
     },
     "savedOnAllTries": false,
     "meets": false,
