@@ -793,7 +793,11 @@ With free passing, aisle width changes how far people walk and nothing else.
    unusable under `people`'s rule, so it counts where it changes the answer.
 4. **Finish times** are shown for every crew and arm. A difference under `people`'s "little" (5 min, or 5 % of the time
    to the finish, at most 15) is not a different answer.
-5. **More seeds** are run only where two arms are within one crew of each other on a deadline that lies within 2 min of a
+5. **Cases that say nothing.** A case where free 0 gives no crew is not a case. Where another arm gives none against a
+   crew, the answers differ. With fewer than 6 deadline cases over all cells the rule says "cannot decide", not
+   "charge 0". The last pick is shown beside the last packed order: where the four packers, not the pickers, set the
+   finish, agreement says nothing about crowding, and the report says which cells those are.
+6. **More seeds** are run only where two arms are within one crew of each other on a deadline that lies within 2 min of a
    finish. Where they are not run, the report says so.
 
 **Gates for the free mode** (results below):
