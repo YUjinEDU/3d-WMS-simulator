@@ -246,17 +246,104 @@ answer, not a reading fault. The big ones took 98 to 139 s (first run, 2 simulat
 Bartholdi's one-day cut, is refused because its dates cannot be told apart; settled, it is still above the size limit (decision 4).
 
 **Not covered by this set:** an unedited export of a shop never seen as a real file (the eBay, Coupang, Cafe24, Smart Store and
-WooCommerce headers are still rebuilt from documentation). Whole multi-month files and month-first dates are now handled by
-`lab/lib/orderDay.js` (next section); `people.js` still has its own `oneDay` until its branch is merged, so `people <whole file>` is
-refused there until it takes `splitDays` instead.
+WooCommerce headers are still rebuilt from documentation). Whole multi-month files and month-first dates are handled by
+`lab/lib/orderDay.js` (next section), and `people` and `why` take their file through it (`lab/lib/question.js`). Headers the table above
+had not seen are read by their parts (section "Headers it has not seen" below).
+
+### `people <file>` with no option on whole files (2026-12-27, 2 simulator processes, the code before the last reader changes)
+
+The run was stopped before it was finished, so this is what finished, not the whole table. `node lab/test/acceptance_orders.js external-data/acceptance --people`
+runs `people` with only the file; the time is the wall time between two results.
+
+| File | Answer | Time |
+|---|---|---|
+| Pet Company X, one day, 26 rows (xlsx) | "1 picker is enough: the last order is packed at 20:10", 13 h 56 min of picking, so plan two shifts | under 1 min |
+| Pet Company X, whole, 1,560 rows (xlsx), 2 days to 5 | "1 picker is enough on a normal day (4 June, 10 units) and on your busiest day (17 June, 38 units) alike" | 19 s |
+| UCI Online Retail, one day, 5,331 rows (xlsx) | "Even 8 pickers do not pack every order within 24 h of simulated time" | about 3 min |
+| UCI Online Retail, **whole**, 541,909 lines (xlsx, 305 days) | "On a normal day (13 July 2011, 16,300 units) 8 pickers are enough; on your busiest day (5 October 2011, 46,338 units) even 8 pickers do not pack every order within the time simulated" | about 6.5 min |
+| UCI Online Retail II, first sheet cut to one day, **second sheet whole** (xlsx, 19 MB: the cut kept the second sheet as it was, so this is a year of days) | "On a normal day (13 July 2011, 16,300 units) 7 pickers are enough; on your busiest day (5 October 2011, 46,338 units) no crew gave a usable answer" | about 5 min |
+
+Not finished: UCI Online Retail II whole (1,050,926 lines), Zenodo 14211836 one day, both Georgia Tech days. So the earlier statement "5 of 6 are read,
+2 of 6 give a crew size" no longer holds as written: more files answer, and the answer is now two days (a normal day and the busiest one); it was
+not re-counted. A whole file costs the reading (7 to 15 s for the big workbooks) plus two day-runs of 20 s to 5 min.
+
+### Headers it has not seen (`lab/lib/columns.js`)
+
+The first reader found columns by an alias list, so a header outside the list was refused or, worse, read as something else. The reader now
+splits a header into words (English, Korean, German, French, Spanish, Portuguese, Italian, Japanese, Chinese, Turkish, Indonesian), takes
+a **kind** (order, invoice, receipt, transaction; sku, product, item, article, part, barcode; quantity, pieces, units) and a **side**
+(number, code, id, name, date, price, category), and lets the cells break ties (an order number repeats in neighbouring rows, a product
+repeats across orders, a quantity is a small whole number, a date parses). `product_category` is not a product, `order_date` not an order,
+`unit_price` not a quantity. A date column and a clock column beside it are joined (`Date + Time`). A header line of sentences (a data
+dictionary, a README) is text, not names. Every answer starts with `Your file was read as: order number = "...", product = "...", ...`, and
+columns that looked as if they mattered but were not used are named after it. When a field is not clear the file is refused with the
+candidates and the exact setting (`Is the quantity in "A" or "B"? Add columns {"qty": "A"} to say so.`); `check_orders` returns the same
+as data (`ask: [{field, candidates, best, option}]`).
+
+Eight real files from the catalogue that the first reader misread or refused, now read with no option. They are the failures that were reported, so
+this table is **not an independent check** (the word lists were extended by language and by word, not by file name, but these files were in view;
+`node lab/test/columns_exam.js` scores header cases the same way); the reading is checked by eye against what the file means:
+
+| File (catalogue folder) | Now |
+|---|---|
+| fashion retail, `sales_lines.csv` | read: `order_id`, `product_code`, `order_date`; no quantity column (a row is one unit) |
+| bakery, `b.csv` (date and time in two columns) | `Order_ID`, `Product`, `Quantity`, `Date + Time`; `Hour`, `Units_Produced`, `Units_Sold`, `Unsold_Units` named as not used |
+| figshare lines, `lines.csv` (`date`, `time`) | `order`, `sku`, `qty`, `date + time` |
+| Saci picking route, `df_lines.csv` | `OrderNumber`, `SKU`, `PCS`, `DATE`; `ReferenceID` named as not used |
+| Saci gist, `1-2017.csv` | `ORDER_NUMBER`, `SKU`, `PCS`, `DATE FORMAT` |
+| Indonesian tyre shop, `sales.csv` | `Nomor_Faktur`, `Nama_Barang`, `Kuantitas`, `Tanggal` |
+| small business POS, `msme.csv` | columns right (`Invoice Code`, `Item Name`, `Item Quantity`, `Transaction At`); **refused on line 5: quantity "4.4"** (fractional quantities are not picks) |
+| purchase orders, `po.csv` | columns right (`purchase_order`, `commodity`, `quantity`, `award_date`); **refused on line 27: quantity "12.62"** |
+
+The README and the data-dictionary files of the same folders are refused (they are not order files), with the candidates asked about.
+
+**The exam (`node lab/test/exam_headers.js lab/test/headers_open.json --detail`).** The open half has 66 cases: headers of real exports in 18
+languages with invented rows, 51 with order lines and 15 that are not orders. The sealed half is run once by the coordinator, so what was
+changed here was changed by *kind*, not by case. The reader before this work and after (51 files with order lines in each half; the sealed half
+as numbers only, 2026-12-27):
+
+| | Open, before | Open, after | Sealed, before | Sealed, after |
+|---|---|---|---|---|
+| right without any option | 9 | 35 | 9 | 29 |
+| refused, but the right column is named in quotes (and as data: `ask`) | - | 15 | - | 12 |
+| refused without the right column | 40 | 1 | 38 | 8 |
+| **wrong without a word** | 2 | **0** | 4 | **2** |
+
+The sealed half is spent with that score and open since (`lab/test/headers_opened_1.json`); a new sealed half from other systems replaces it.
+So for a file nobody has shown it, expect the sealed column: a bit more than half are read at once, a quarter need one answer, and about one in 25 is read
+wrong without a word. The reader fits the open half better than new files, and that is the part still to be worked on.
+
+The 15 files that are not orders (customer list, stock list, one row per order without products) are all refused; before, 14.
+
+What was changed, by kind: names read by their parts and more languages (a quantity named `Menge`, `antal`, `ilosc`, `Số lượng`); a unit of
+measure is not a quantity (`Mengen-Einheit`); "order reference number" is an order, not a product, and `Channel SKU` is a SKU; `sales order id`
+is an id, not money; a date column beside a column with the date and the clock: the second one is the time; a date column and a clock column are
+joined; a column named only `num` that holds small repeating whole numbers is asked about, not silently dropped; order numbers a spreadsheet has
+rounded (`5.29102E+13`) are refused; a header line of sentences is text; unused columns that look like a quantity or a date are named in the
+warning with the exact setting to type. Every answer starts with the reading.
+
+What is left out on purpose: date styles the reader does not know (two-digit years such as `11/3/26`, `D.2026-11-06`: the file is refused and the
+column is named); fractional quantities (`4.4`, `12.62`: refused with the line); a word added only because one case has it (`下单日期`);
+reading a bare name column (`bezeichnung`, `상품명`) as the product without asking; picking one of two equally strong columns (`sellerSku` or
+`lazadaSku`): they are asked; headers of 500 columns with colons (Magento) are asked, not read.
+
+A date and a clock time in two columns are read together as `<date column> + <clock column>`; the exam counts that as right only when both halves are the right
+columns (case o066, bakery; the runner did not know such names at first). With the right columns given by hand (`--check`) the reader gets 47 of 51
+right, 0 wrong, and the 4 it refuses are date styles it does not know. The Taobao refusal (`D.2026-11-06`) offers a `columns` setting that
+will fail again: the date style, not the column, is the problem. My own 49 invented header cases (`lab/test/columns_cases.json`,
+`node lab/test/columns_exam.js lab/test/columns_cases.json`) were written by the same hand as the word lists: a regression guard, not a score.
 
 ### A whole month or year in, one day out (`lab/lib/orderDay.js`)
 
 `splitDays(text, options)` reads the file once with the reader's own date test (`dateOrder`, `csv.when`), lists the days (orders, lines,
 units each), picks one (`day` given, else `which`: `busiest`, `normal` = the median day by units, or `largest` = the busiest the
 engine takes), and returns that day's whole orders as text for the engine, with the notes the answer should print. An order belongs
-to the day of its last row. The size limits hold for the day chosen: **50,000 units** (one unit of quantity is one pick) and at most
-1,000 units in a row; a row above 1,000 does not stop the file, it only makes its day unusable.
+to the day of its last row. The size limits hold for the day chosen: **50,000 rows** (a row is one visit to a shelf; since the engine
+counts a visit once and adds 0.9 s per further unit, the cost follows rows, not units: the Georgia Tech day of 17,709 rows and 635,948 units
+ran one crew in 66 s) and at most 1,000 units in a row; a row above 1,000 does not stop the file, it only makes its day unusable.
+Days are ranked (busiest, normal) by units but *fit* by rows, so "the busiest the engine takes" can be a day that is not the biggest in
+units. A normal day is spoken of only from **five days**: with fewer, the middle one is not a normal day, so `people` answers the busiest
+and says why; with five or more the first and the last day (often half days) are left out of the median.
 
 Both whole UCI workbooks, no option (`node lab/test/acceptance_orders.js external-data/acceptance --days`, one process, Node 22 on
 the 20-thread development PC):
@@ -268,7 +355,7 @@ the 20-thread development PC):
 
 Both sheets of Online Retail II are read one after the other, because the second has the same header; the note says which sheets
 and asks to check they are not copies. The busiest day is often a wholesale day (2011-12-09: 44 orders of 1,625 lines carry 93,979
-units, a few rows above 1,000 units each), so the units, not the lines, say what the engine must pick. Left out as returns: 10,624 rows
+units, a few rows above 1,000 units each), so the units say how big a day is, and the rows say whether the engine takes it. Left out as returns: 10,624 rows
 (484,531 units) and 22,950 rows (1,064,078 units).
 
 **Limits and what a laptop does:** the reader holds the file as text and as rows, about **0.9 MB of memory per 1,000 rows** and about
@@ -733,14 +820,12 @@ sample exports from eBay, Odoo, WooCommerce, Magento or BigCommerce on GitHub: d
    (job 3). Also say whether the Kaggle pages may keep being read through a page reader.
 2. **Terms to ask for:** the questions to authors in the same section (warehouse-science.com, the author of Zenodo 14211836,
    Samir Saci, the women's clothing author, the pick-log authors).
-3. **XLSX and the size limit.** The reader opens XLSX now. `people` still reads the whole file before it picks a day, so a whole
-   multi-month file (Online Retail is 541,909 rows, 5.2 million units) is refused with "keep the rows of one day" instead of being
-   cut for the user. Cutting a day inside `people` before the size check needs a change in `lab/tools/people.js`.
-4. **Quantity as units.** The engine counts one unit as one pick, so the Georgia Tech log (units per pick, 17,709 rows a day, 635,948
-   units) cannot be read as picks. Options: refuse (now), count a row as one pick, or cap. Which one is a product decision.
-5. **A one-day file with dates up to 12** (`01/10/2017`) is refused: day first and month first cannot be told apart. The option
-   `dateOrder` (`"dmy"` or `"mdy"`) exists in the reader but not in the tools' input schemas (`lab/lib/spec.js`, `people.js`). A 12-hour
-   clock (AM/PM) is common in US files, but also in Australia and India; reading AM/PM with slashes as month first would be a guess
-   and was not made.
+3. **XLSX and the size limit: settled.** `people` cuts a whole file to days itself (`splitDays`) and answers a normal day and the busiest
+   day the engine takes; the limit counts rows (visits), not units.
+4. **Quantity as units: settled.** A row is one visit; further units cost 0.9 s each (`unitSec` changes it). The Georgia Tech log is
+   no longer refused for its units; it is refused only when a day has more than 50,000 rows.
+5. **A one-day file with dates up to 12** (`01/10/2017`) is refused: day first and month first cannot be told apart. `dateOrder`
+   (`"dmy"` or `"mdy"`) is now in the schemas of `people`, `why` and `check_orders`. A 12-hour clock (AM/PM) is common in US files, but
+   also in Australia and India; reading AM/PM with slashes as month first would be a guess and was not made.
 6. **The test partition and simulators.** `node lab/test/test_lab.js orders` ran four tests, one of them a `run` with `jobs: 4`
    (up to four simulator processes); it was run sequentially, never alongside another.

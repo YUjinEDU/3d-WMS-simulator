@@ -3,6 +3,7 @@ import { planView, spread } from "../session/floorPlan";
 import { moveView, moveCounts } from "../session/moveText";
 import { bindCongestion } from "./CongestionMap";
 import { RACK_DEPTH } from "./layout";
+import { t } from "../words";
 
 const NS = "http://www.w3.org/2000/svg";
 function svg(tag, attrs = {}, text) {
@@ -20,14 +21,14 @@ const badge = {
 // Selection is the followed worker: the picker board, this plan and the 3D camera always point at the same one.
 export function bindFloor(w, pane, {count, track, location, order, wait, terminal}) {
   pane.innerHTML = `
-    <div class="plan_map"><svg role="group" aria-label="창고 평면도. 화살표 키로 작업자를 옮겨 선택합니다.">
+    <div class="plan_map"><svg role="group" aria-label="${t("fv.aria")}">
       <defs><marker id="plan_arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 8 4 0 8z"/></marker></defs>
       <g class="plan_base"></g><g class="plan_heat"></g><g class="plan_closed"></g><path class="plan_route"/><path class="plan_way"/><g class="plan_waits"></g><g class="plan_actors"></g></svg></div>
     <div class="plan_side">
-      <div class="plan_mode" role="group" aria-label="평면도 표시"><button type="button" data-mode="workers">작업자 위치</button><button type="button" data-mode="heat">혼잡 지도</button></div>
-      <section class="plan_detail" aria-label="선택한 작업자"><h3></h3><p data-trace></p><dl></dl><div class="plan_move" hidden><h4></h4><ul></ul><details><summary>이 피커의 이동 결과</summary><div class="plan_counts"></div><p></p></details></div><div data-actions></div></section>
-      <div class="plan_list" role="group" aria-label="작업자·장비 목록"></div>
-      <p class="plan_key">○ 피커 · □ 지게차 · ▢ 포장 작업자. 붉은색은 대기나 양보 이동, 점선은 기록된 차단 대상 방향. 겹치는 표식은 벌려 그리고 가는 선으로 실제 위치를 잇습니다.</p>
+      <div class="plan_mode" role="group" aria-label="${t("fv.mode")}"><button type="button" data-mode="workers">${t("fv.mode.workers")}</button><button type="button" data-mode="heat">${t("fv.mode.heat")}</button></div>
+      <section class="plan_detail" aria-label="${t("fv.selected")}"><h3></h3><p data-trace></p><dl></dl><div class="plan_move" hidden><h4></h4><ul></ul><details><summary>${t("fv.moves")}</summary><div class="plan_counts"></div><p></p></details></div><div data-actions></div></section>
+      <div class="plan_list" role="group" aria-label="${t("fv.list")}"></div>
+      <p class="plan_key">${t("fv.key")}</p>
     </div>`;
   const q = s=>pane.querySelector(s);
   const map = q("svg"), base = q(".plan_base"), links = q(".plan_waits"), layer = q(".plan_actors"), list = q(".plan_list");
@@ -62,10 +63,10 @@ export function bindFloor(w, pane, {count, track, location, order, wait, termina
       box("plan_area",Math.min(...s.map(p=>p.x))-1,Math.max(...s.map(p=>p.x))+1,Math.min(...s.map(p=>p.z))-1,Math.max(...s.map(p=>p.z))+1));
     // Labels need about 5 px per metre; below that the rack letters would run into each other.
     if (scale > 5) {
-      items.push(text(tables[0].x-1.8,last.z+2.8,"포장대","start"), text(s[1].x-.8,s[4].z-2.1,"입고 대기"),
-        text(anchors.chargerSlots[0].x,anchors.chargerSlots[0].z-2.4,"충전"));
-      const role = lineOf() ? [" 입고"," 매장"," 택배"] : ["","",""];
-      [["A",anchors.dockA],["B",anchors.dockB],["C",anchors.dockC]].forEach(([name,d],i)=>items.push(text(east+.6,d.z,"도크 "+name+role[i],"start")));
+      items.push(text(tables[0].x-1.8,last.z+2.8,t("fv.benches"),"start"), text(s[1].x-.8,s[4].z-2.1,t("fv.staging")),
+        text(anchors.chargerSlots[0].x,anchors.chargerSlots[0].z-2.4,t("fv.charging")));
+      const role = lineOf() ? [t("fv.dock.in"),t("fv.dock.store"),t("fv.dock.parcel")] : ["","",""];
+      [["A",anchors.dockA],["B",anchors.dockB],["C",anchors.dockC]].forEach(([name,d],i)=>items.push(text(east+.6,d.z,t("fv.dock", { name, role: role[i] }),"start")));
     }
     // packFlow "line": the take-away line, the places of the build area and the lanes at doors B and C.
     const line = lineOf();
@@ -74,11 +75,11 @@ export function bindFloor(w, pane, {count, track, location, order, wait, termina
       items.push(box("plan_area",belt.x0,belt.x1,belt.z-belt.width/2,belt.z+belt.width/2));
       for (const p of places) items.push(box("plan_area",p.x-.45,p.x+.45,p.z-.45,p.z+.45));
       for (const [list,h] of [[lanes.B,.55],[lanes.C,.42]]) for (const s of list) items.push(box("plan_area",s.x-h,s.x+h,s.z-.55,s.z+.55));
-      if (scale > 7) items.push(text(belt.x0+6,belt.z+1.1,"포장 라인"), text(places[0].x,places[0].z-1,"출고 작업장"));
+      if (scale > 7) items.push(text(belt.x0+6,belt.z+1.1,t("fv.line")), text(places[0].x,places[0].z-1,t("fv.workstation")));
     }
     if (scale > 7) for (const [ids,at] of [["L",traffic.lcX-2],["R",traffic.rcX+2]]) traffic.aisleZs.forEach((az,i)=>{
-      const name = w.zoneName(ids+":"+i);
-      if (!name.startsWith("통로")) items.push(text(at,az,name.split(" ")[0]));
+      const letters = w.zoneName.letters(ids+":"+i);
+      if (letters) items.push(text(at,az,letters));
     });
     base.replaceChildren(...items);
     heat.base(view);
@@ -122,9 +123,9 @@ export function bindFloor(w, pane, {count, track, location, order, wait, termina
     for (const d of lineOf()?.workers || []) bodies.set(d.id,d);
     return w.timeline.getAgents().filter(a=>a.id === "DS" ? a.active : a.kind === "packer" || rows.has(a.id) || a.kind === "forklift")
       .map(a=>{
-        const [,name,state,wave,so,loc,info] = rows.get(a.id)?.values || [a.id,a.kind === "forklift" ? "지게차" : "","대기",null,null,null,""];
+        const [,name,state,wave,so,loc,info] = rows.get(a.id)?.values || [a.id,a.kind === "forklift" ? t("kind.forklift") : "",t("state.worker.idle"),null,null,null,""];
         const wait = log.current.get(a.id), at = bodies.get(a.id) || a.pos;
-        return {id:a.id, kind:a.kind in badge ? a.kind : "forklift", name, state:wait && !wait.stopped ? "양보 이동" : state,
+        return {id:a.id, kind:a.kind in badge ? a.kind : "forklift", name, state:wait && !wait.stopped ? t("fv.aside") : state,
           walking:!!at.path && at.pathIdx < at.path.length, wave, so, loc, info:wait ? waitReason(wait) : info, wait, active:a.active,
           x:view.x(at.x), y:view.z(at.z), turn:-(at.heading ?? a.heading)*180/Math.PI};
       });
@@ -141,21 +142,21 @@ export function bindFloor(w, pane, {count, track, location, order, wait, termina
   function drawDetail(a) {
     const [title,facts,actions] = [q("h3"),q("dl"),q("[data-actions]")];
     const focused = actions.contains(document.activeElement) ? document.activeElement.textContent : null;
-    title.textContent = a ? a.id+" "+a.name+" · "+a.state+(a.wait ? " "+secs(a.wait.seconds) : "") : "작업자를 선택하세요";
-    q("[data-trace]").textContent = !a ? "평면도의 표식이나 아래 목록에서 고릅니다." : a.wait ? traceText(w,a.id) : "";
+    title.textContent = a ? a.id+" "+a.name+" · "+a.state+(a.wait ? " "+secs(a.wait.seconds) : "") : t("fv.pick");
+    q("[data-trace]").textContent = !a ? t("fv.pick.hint") : a.wait ? traceText(w,a.id) : "";
     const picker = a && w.sim.pickers.find(p=>p.id === a.id);
     const rest = picker?.active ? new Set(picker.orderedStops.slice(picker.stopCursor).map(s=>s.orderId)).size : 0;
-    const rows = !a ? [] : [["웨이브",a.wave],["다음 주문",a.so],["지시 위치",a.loc],[a.wait ? "사유" : "진행",a.info],
-      ["관련 구역",a.wait && w.zoneName(a.wait.zone)],["남은 배정",rest ? "주문 "+rest+"건"+(a.wait ? " (지연 확정 아님)" : "") : null]];
+    const rows = !a ? [] : [[t("ops.col.wave"),a.wave],[t("ops.col.nextOrder"),a.so],[t("ops.col.target"),a.loc],[a.wait ? t("ops.col.reason") : t("fv.progress"),a.info],
+      [t("ops.col.zone"),a.wait && w.zoneName(a.wait.zone)],[t("fv.left"),rest ? t("fv.left.text", { count: rest, note: a.wait ? t("fv.left.note") : "" }) : null]];
     facts.replaceChildren(...rows.filter(r=>r[1]).flatMap(([k,v])=>{
       const dt = document.createElement("dt"), dd = document.createElement("dd");
       dt.textContent = k; dd.textContent = v;
       return [dt,dd];
     }));
-    const list = !a ? [] : [["3D로 추적",()=>track(a.id)], picker && ["PDA 화면",()=>terminal(a.id)], a.wait && ["대기 분석",()=>wait(a.id)],
-      a.wait && ["조건 비교",()=>w.timeline.openComparison(a.id+" "+Math.floor(a.wait.seconds)+"초 · "+w.zoneName(a.wait.zone)+" · "+waitReason(a.wait))],
-      a.so && ["주문 처리 과정",()=>order(a.so)], a.loc && ["위치 재고",()=>location(a.loc)],
-      ["선택 해제",()=>{w.nav.clearFollow();update(true);}]].filter(Boolean);
+    const list = !a ? [] : [[t("fv.follow"),()=>track(a.id)], picker && [t("fv.pda"),()=>terminal(a.id)], a.wait && [t("ops.view.waits"),()=>wait(a.id)],
+      a.wait && [t("cg.compare"),()=>w.timeline.openComparison(t("fv.cmp", { id: a.id, seconds: Math.floor(a.wait.seconds), zone: w.zoneName(a.wait.zone), reason: waitReason(a.wait) }))],
+      a.so && [t("fv.order"),()=>order(a.so)], a.loc && [t("fv.stock"),()=>location(a.loc)],
+      [t("fv.clear"),()=>{w.nav.clearFollow();update(true);}]].filter(Boolean);
     actions.replaceChildren(...list.map(([label,fn])=>{
       const b = document.createElement("button");
       b.type = "button"; b.textContent = label; b.onclick = fn;
@@ -171,21 +172,21 @@ export function bindFloor(w, pane, {count, track, location, order, wait, termina
     box.hidden = !tally;
     q(".plan_way").setAttribute("d",decision ? "M"+decision.path.map(p=>x(p.x).toFixed(1)+" "+z(p.z).toFixed(1)).join("L") : "");
     if (!tally) return;
-    box.querySelector("h4").textContent = decision ? "최근 판단 · "+(decision.aisle ? w.zoneName(decision.aisle) : "모퉁이")+" · "+(decision.age < 1 ? "지금" : Math.floor(decision.age)+"초 전") : "최근 20초 안에 고른 길 없음";
+    box.querySelector("h4").textContent = decision ? t("fv.decision", { where: decision.aisle ? w.zoneName(decision.aisle) : t("fv.corner"), when: decision.age < 1 ? t("fv.now") : t("fv.ago", { seconds: Math.floor(decision.age) }) }) : t("fv.nodecision");
     box.querySelector("ul").replaceChildren(...(decision ? decision.options : []).map(o=>{
       const li = document.createElement("li"), name = document.createElement("b");
       name.textContent = o.name;
-      li.append(name,[o.chosen && "선택",o.why || (!o.chosen && "가능")].filter(Boolean).join(" · "));
+      li.append(name,[o.chosen && t("fv.chosen"),o.why || (!o.chosen && t("fv.possible"))].filter(Boolean).join(" · "));
       if (o.chosen) li.setAttribute("aria-current","true");
       return li;
     }));
     const {rows,held,across} = moveCounts(tally);
-    box.querySelector(".plan_counts").replaceChildren(...[["","시작","완료","중단"],...rows].flat().map(v=>{
+    box.querySelector(".plan_counts").replaceChildren(...[["",t("ops.col.start"),t("rv.count.done"),t("fv.aborted")],...rows].flat().map(v=>{
       const cell = document.createElement("span");
       cell.textContent = v;
       return cell;
     }));
-    box.querySelector("details p").textContent = "넓은 통로에서 기다림 "+held+(across ? " · 자리가 차서 맞은편 줄에서 피킹 "+across+"회" : "");
+    box.querySelector("details p").textContent = t("fv.held", { held, more: across ? t("fv.across", { count: across }) : "" });
   }
 
   // Closed aisles come from the engine's own list, so the plan cannot show one that is open again.
@@ -193,7 +194,7 @@ export function bindFloor(w, pane, {count, track, location, order, wait, termina
     const shut = [...(w.sim.traffic.closed || [])], {lcX,ccX,rcX,aisleZs} = w.sim.traffic;
     q(".plan_closed").replaceChildren(...shut.flatMap(id=>{
       const z = view.z(aisleZs[+id.slice(2)]), [x0,x1] = (id[0] === "L" ? [lcX,ccX] : [ccX,rcX]).map(view.x);
-      return [svg("line",{x1:x0+8,y1:z,x2:x1-8,y2:z}),svg("text",{x:(x0+x1)/2,y:z+4,"text-anchor":"middle"},"폐쇄")];
+      return [svg("line",{x1:x0+8,y1:z,x2:x1-8,y2:z}),svg("text",{x:(x0+x1)/2,y:z+4,"text-anchor":"middle"},t("fv.closed"))];
     }));
   }
 
@@ -237,7 +238,7 @@ export function bindFloor(w, pane, {count, track, location, order, wait, termina
       n.g.setAttribute("tabindex",on || (!selected && !i) ? 0 : -1);
       n.btn.classList.toggle("waiting",!!a.wait);
       n.btn.children[1].textContent = a.state;
-      n.btn.children[2].textContent = (a.wait ? Math.floor(a.wait.seconds)+"초 · " : "")+(a.info || a.loc || "");
+      n.btn.children[2].textContent = (a.wait ? t("fv.seconds", { seconds: Math.floor(a.wait.seconds) }) : "")+(a.info || a.loc || "");
       n.btn.title = label;
       for (const e of [n.g,n.btn]) e.setAttribute("aria-pressed",String(on));
     });
@@ -251,9 +252,7 @@ export function bindFloor(w, pane, {count, track, location, order, wait, termina
     drawDetail(selected);
     map.dataset.actorTick = String(sim.tickCount);
     const held = shown.filter(a=>a.wait), waiting = held.filter(a=>a.wait.stopped).length;
-    count.textContent = "+"+Math.floor(sim.simTime)+"초 · 작업 중 "+shown.filter(a=>a.active).length+" · 교통 대기 "+waiting+
-      (held.length > waiting ? " · 양보 이동 "+(held.length-waiting) : "")+(cycle.size ? " · 순환 "+cycle.size : "")+
-      (sim.disruptions?.list.some(e=>e.state === "active") ? " · 장애 진행 "+sim.disruptions.list.filter(e=>e.state === "active").length : "");
+    count.textContent = t("fv.count", { seconds: Math.floor(sim.simTime), working: shown.filter(a=>a.active).length, waiting, aside: held.length > waiting ? t("fv.count.aside", { count: held.length-waiting }) : "", cycle: cycle.size ? t("fv.count.cycle", { size: cycle.size }) : "", disruption: sim.disruptions?.list.some(e=>e.state === "active") ? t("fv.count.disruptions", { count: sim.disruptions.list.filter(e=>e.state === "active").length }) : "" });
   }
   // Asking for a worker means the worker view.
   return {update(force, id) { if (id && heated) mode(false); update(force); }};

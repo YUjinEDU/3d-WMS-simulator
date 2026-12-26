@@ -28,12 +28,14 @@
   failed: "a try went wrong",
   rowTitle: (n, mean, min, max) => `${n} picker${n === 1 ? "" : "s"}: ${mean}` + (min !== max ? `, ${min} to ${max}` : ""),
   tableCaption: "The same numbers as a table",
+  caution: "This is not your warehouse: read the differences between crew sizes, not the exact times.",
+  moreHead: "About this answer",
 
   assumedHead: "What was assumed",
   notCoveredHead: "What this answer does not cover",
   notCovered: [
     "Your own warehouse. The layout is the shoe warehouse of the example; your aisles, shelves and walking distances cannot be entered yet.",
-    "Breaks, shifts and people arriving late: everyone works from the first order to the last.",
+    "Shifts and people arriving late: everyone is there from the first order to the last. Pickers' breaks are in (see what was assumed); packers' breaks are not.",
     "Stock running out, refilling, and goods coming in.",
     "The size of your products. Each further piece of an order line adds a little time, measured for loose pieces that fit in a hand; whole cases or bulky goods take longer.",
     "Wide aisles. Here aisles are 1.47 m and nobody can pass, so the time lost waiting for each other is the worst case.",
@@ -57,6 +59,12 @@
   reading: (name) => `Reading ${name} …`,
   running: "Playing the day through with different crew sizes …",
   progress: (done) => `${done} tries done.`,
+  // how long, before it starts: from the rows and the tries run at once, measured on one computer
+  estimate: (low, high, rows, jobs) => `This takes about ${low} to ${high} on this computer: ${rows.toLocaleString("en")} rows, ${jobs} ${jobs === 1 ? "try" : "tries"} at a time. Crew sizes appear as they finish.`,
+  seconds: (s) => (s < 60 ? `${s} s` : `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ""}`),
+  background: "You can use the page or another tab meanwhile. A phone may pause the page while its screen is off or the tab is hidden.",
+  dayChart: (title, day) => `${title}, ${day}`,
+  unsupported: (missing) => `This browser has no ${missing}, which the page needs to play the day through. A current Chrome, Edge, Firefox or Safari has it.`,
   crewsDone: (list) => `Crew sizes with every try done: ${list}.`,
   noneDone: "No crew size is done yet.",
   cancel: "Stop",

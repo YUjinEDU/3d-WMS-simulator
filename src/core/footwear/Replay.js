@@ -12,6 +12,7 @@ import { engineOptions, profiles } from "../session/scenario";
 import { RunLog } from "../session/runLog";
 import { makeOrderPicker, makeCaseLoad } from "./assets";
 import { makeSideTransfer, syncLift, liftText } from "./sideTransfer";
+import { t } from "../words";
 import {
   FIXED_DT,
   PARAMETER_SPECS,
@@ -244,10 +245,10 @@ export default class Replay {
     if (paramsEl) {
       const gradeClass = { A: "a", B: "b", "B-": "bm", C: "c" };
       paramsEl.innerHTML =
-        `<p class="fw_legend_note">Source grade: <i class="fw_grade a">A</i> paper <i class="fw_grade b">B</i> vendor/dataset <i class="fw_grade bm">B-</i> small sample <i class="fw_grade c">C</i> rule of thumb</p>` +
+        `<p class="fw_legend_note">${t("rp.param.legend")}</p>` +
         PARAMETER_SPECS.map((s) =>
-          `<p title="Range ${s.range[0]}–${s.range[1]} ${s.unit} · ${s.source}"><i class="fw_grade ${gradeClass[s.grade] || "c"}">${s.grade}</i>` +
-          `<span>${s.label}${s.role === "benchmark" ? ` <em title="Reference only: not used by the model; compare the simulated output with it by hand">reference only</em>` : ""}</span><b>${s.value} ${s.unit}</b></p>`
+          `<p title="${t("rp.param.range", { min: s.range[0], max: s.range[1], unit: s.unit, source: s.source })}"><i class="fw_grade ${gradeClass[s.grade] || "c"}">${s.grade}</i>` +
+          `<span>${s.label}${s.role === "benchmark" ? ` <em title="${t("rp.param.referenceTip")}">${t("rp.param.reference")}</em>` : ""}</span><b>${s.value} ${s.unit}</b></p>`
         ).join("");
     }
   }
@@ -273,7 +274,7 @@ export default class Replay {
     // The line flow: no more than there is room for in this run; the rest comes with a reset.
     const now = this.sim && this.sim.line ? this.sim.packStationCount : this.packStationCount;
     if (now < this.packStationCount) {
-      this.watchNote.textContent = `지금은 포장대 ${now}대까지 놓을 수 있습니다. 초기화하면 최대 6대까지 놓습니다.`;
+      this.watchNote.textContent = t("rp.watch.benches", { now });
       this.noteUntil = performance.now() + 8000;
     }
     this.packing.syncFromSim(this.sim, 0, 0);
@@ -412,7 +413,7 @@ export default class Replay {
   }
 
   loadScenario(initial, file, tick) {
-    if (initial.strategy !== this.w.meta.strategy) throw Error("FOOTWEAR-" + initial.strategy + " 창고에서 열어 주세요.");
+    if (initial.strategy !== this.w.meta.strategy) throw Error(t("rp.err.strategy", { strategy: initial.strategy }));
     const options = engineOptions(initial);
     this.w.nav.clearFollow();
     this.pickerCount = options.pickerCount;
@@ -441,14 +442,14 @@ export default class Replay {
   }
 
   manual(hit) {
-    if (this.running || this.busy) { this.status.textContent = "진행 중인 작업을 마치거나 초기화한 뒤 사용하세요."; return; }
+    if (this.running || this.busy) { this.status.textContent = t("rp.busy"); return; }
     this.ensureMapHook();
     this.paused = false;
     this.manualActive = true;
     this.w.picking.start(hit);
     if (this.w.picking.active) {
       this.manualCell = this.w.picking.cell;
-      this.recording.unsupported = "수동 상자 피킹은 재현할 수 없습니다. 관찰 기록을 사용하세요.";
+      this.recording.unsupported = t("rp.manual.unsupported");
     }
     else this.manualActive = false;
     this.display();
@@ -494,44 +495,43 @@ export default class Replay {
     const primary = (tracked?.active && sim.activeWaves.has(tracked.waveId) && tracked) ||
       activePickers.find((p) => !p.manual && sim.activeWaves.has(p.waveId)) || activePickers[0] || null;
     const nextWave = this.data.waves[sim.waveCursor];
-    const shownId = primary?.waveId || sim.lastWaveInfo?.waveId || (nextWave ? nextWave[0] : "완료");
+    const shownId = primary?.waveId || sim.lastWaveInfo?.waveId || (nextWave ? nextWave[0] : t("rp.done"));
     const shownDate = (primary && sim.activeWaves.get(primary.waveId)?.date) || sim.lastWaveInfo?.date || (nextWave ? nextWave[1] : "");
     const mins = Math.floor(sim.simTime / 60);
-    this.play.textContent = (this.running || this.busy) && !this.paused ? "일시 정지" : "재생";
+    this.play.textContent = (this.running || this.busy) && !this.paused ? t("rp.pause") : t("ws.play");
     const runState = this.panel.querySelector("[data-run-state]");
-    const state = this.paused ? "일시 정지" : (this.running || this.busy) ? "재생 중" : "준비";
+    const state = this.paused ? t("rp.state.paused") : (this.running || this.busy) ? t("rp.state.running") : t("ws.state.ready");
     if (runState && runState.textContent !== state) runState.textContent = state;
     this.setStat("clock", String(shownDate || "").replace("T", " ") +
       "  +" + mins + ":" + String(Math.floor(sim.simTime % 60)).padStart(2, "0"));
 
     const set = (k, v) => this.setStat(k, v);
-    const avgDist = sim.completedWaves ? `평균 ${(sim.totalWaveDistance / sim.completedWaves).toFixed(0)} m` : "";
+    const avgDist = sim.completedWaves ? t("rp.avg", { distance: (sim.totalWaveDistance / sim.completedWaves).toFixed(0) }) : "";
     if (primary && !primary.manual && sim.activeWaves.has(primary.waveId)) {
       const tr = sim.activeWaves.get(primary.waveId);
       const done = tr.pickedLines + tr.shortLines;
-      set("waveLabel", `웨이브 #${tr.waveId}`);
-      set("waveLines", `${done} / ${tr.totalLines} 라인`);
+      set("waveLabel", t("rp.wave", { waveId: tr.waveId }));
+      set("waveLines", t("rp.wave.lines", { done, totalLines: tr.totalLines }));
       set("waveBar", tr.totalLines ? Math.round((100 * done) / tr.totalLines) : 100);
       const openWaves = sim.activeWaves.size;
-      set("waveSub", `피킹 ${tr.pickedLines} · 부족 ${tr.shortLines} · 작업 중 ${activePickers.length}명` +
-        (openWaves > 1 ? ` · ${openWaves}개 웨이브 진행 중` : ""));
+      set("waveSub", t("rp.wave.sub", { pickedLines: tr.pickedLines, shortLines: tr.shortLines, count: activePickers.length, more: openWaves > 1 ? t("rp.waves.open", { count: openWaves }) : "" }));
       set("travel", `${primary.agentId} · ${primary.walkedDistance.toFixed(0)} / ${primary.plannedDistance.toFixed(0)} m${avgDist ? " · " + avgDist : ""}`);
       set("waveTime", sim.completedWaves
-        ? `지난 웨이브 ${sim.lastWaveActual.toFixed(0)}초 · 대기가 없다면 ${sim.lastWaveIdeal.toFixed(0)}초`
-        : `${primary.actualDuration.toFixed(0)}초 · 대기가 없다면 ${primary.idealDuration.toFixed(0)}초`);
+        ? t("rp.time.last", { actual: sim.lastWaveActual.toFixed(0), ideal: sim.lastWaveIdeal.toFixed(0) })
+        : t("rp.time.now", { actual: primary.actualDuration.toFixed(0), ideal: primary.idealDuration.toFixed(0) }));
     } else if (sim.lastWaveInfo) {
       const overhead = sim.lastWaveIdeal > 0 ? Math.max(0, Math.round(100 * (sim.lastWaveActual / sim.lastWaveIdeal - 1))) : 0;
-      set("waveLabel", `웨이브 #${sim.lastWaveInfo.waveId}`);
-      set("waveLines", `${sim.lastWaveInfo.done} / ${sim.lastWaveInfo.total} 라인`);
+      set("waveLabel", t("rp.wave", { waveId: sim.lastWaveInfo.waveId }));
+      set("waveLines", t("rp.wave.lines2", { done: sim.lastWaveInfo.done, total: sim.lastWaveInfo.total }));
       set("waveBar", 100);
-      set("waveSub", `피킹 ${sim.lastWaveInfo.done - sim.lastWaveInfo.short} · 부족 ${sim.lastWaveInfo.short} · 완료`);
-      set("travel", `지난 웨이브 ${sim.lastWaveDistance.toFixed(0)} m${avgDist ? " · " + avgDist : ""}`);
-      set("waveTime", `${sim.lastWaveActual.toFixed(0)}초 · 대기가 없다면 ${sim.lastWaveIdeal.toFixed(0)}초 (+${overhead}%)`);
+      set("waveSub", t("rp.wave.done", { picked: sim.lastWaveInfo.done - sim.lastWaveInfo.short, short: sim.lastWaveInfo.short }));
+      set("travel", t("rp.travel.last", { distance: sim.lastWaveDistance.toFixed(0), avg: avgDist ? " · " + avgDist : "" }));
+      set("waveTime", t("rp.time.last2", { actual: sim.lastWaveActual.toFixed(0), ideal: sim.lastWaveIdeal.toFixed(0), overhead }));
     } else {
-      set("waveLabel", `웨이브 #${shownId}`);
-      set("waveLines", `0 / ${nextWave ? nextWave[2].length : 0} 라인`);
+      set("waveLabel", t("rp.wave", { waveId: shownId }));
+      set("waveLines", t("rp.wave.zero", { total: nextWave ? nextWave[2].length : 0 }));
       set("waveBar", 0);
-      set("waveSub", `시작 전 · 카트당 최대 ${TROLLEY_CAPACITY}켤레 · 토트 ${TROLLEY_TOTES}개`);
+      set("waveSub", t("rp.wave.before", { capacity: TROLLEY_CAPACITY, totes: TROLLEY_TOTES }));
       set("travel", "—");
       set("waveTime", "—");
     }
@@ -540,8 +540,8 @@ export default class Replay {
     const moving = fleet.walkTime + fleet.pickTime + fleet.waitTime > 0.05;
     set("wait", !moving ? "—" : fleet.waitTime > 0 && fleet.waitPct < 1 ? "<1%" : `${fleet.waitPct.toFixed(0)}%`);
     this.setTileState("wait", !moving ? "" : fleet.waitPct >= 30 ? "alert" : fleet.waitPct >= 15 ? "warn" : "");
-    set("split", moving ? `${fleet.walkPct.toFixed(0)}% 이동 · ${fleet.pickPct.toFixed(0)}% 피킹 · ${fleet.waitPct.toFixed(0)}% 대기` : "—");
-    set("blocked", `${fleet.blockedEvents}건 · ${fleet.waitTime.toFixed(0)}초${fleet.activeBlocked > 0 ? ` · ${fleet.activeBlocked}명 대기 중` : ""}`);
+    set("split", moving ? t("rp.split", { walk: fleet.walkPct.toFixed(0), pick: fleet.pickPct.toFixed(0), wait: fleet.waitPct.toFixed(0) }) : "—");
+    set("blocked", t("rp.blocked", { count: fleet.blockedEvents, seconds: fleet.waitTime.toFixed(0), active: fleet.activeBlocked > 0 ? t("rp.blocked.active", { activeBlocked: fleet.activeBlocked }) : "" }));
 
     const openRefills = sim.replenishQueue.length + sim.forklifts.reduce((s, f) => s + (f.service === "replenish" ? f.tasks.length : 0), 0);
 
@@ -575,24 +575,24 @@ export default class Replay {
     set("packq", pk.waitingBoxes);
 
     // Picking & traffic
-    set("carts", `${sim.trolleysInUse} / ${sim.config.trolleyPoolSize || 8} 사용 중`);
+    set("carts", t("rp.carts", { used: sim.trolleysInUse, total: sim.config.trolleyPoolSize || 8 }));
     // Stock & replenishment
     set("shortWhy", kpi.short
-      ? `${kpi.shortWaitingReplenish} 보충 대기 · ${kpi.shortStockout} 품절 · ${kpi.shortNoPickFace} 피킹 위치 없음 · ${kpi.shortUnslotted} 미배치`
-      : "없음");
-    set("refill", `${openRefills}건 · 지게차 ${kpi.forkliftTrips}회`);
-    set("inbound", `${kpi.receipts}대 · ${stgWait} 팔레트 대기 · ${sim.putawaysCompleted} 적치 완료 · 입고→적치 ${d2s}`);
+      ? t("rp.shortWhy", { waitingReplenish: kpi.shortWaitingReplenish, stockout: kpi.shortStockout, noPickFace: kpi.shortNoPickFace, unslotted: kpi.shortUnslotted })
+      : t("mv.none"));
+    set("refill", t("rp.refill", { openRefills, forkliftTrips: kpi.forkliftTrips }));
+    set("inbound", t("rp.inbound", { receipts: kpi.receipts, stgWait, putawaysCompleted: sim.putawaysCompleted, d2s }));
     set("mhe", battStr || "—");
     set("fill", levels.map((l, i) => `L${i + 1} ${Math.round((100 * l.qty) / l.max)}%`).join(" · "));
-    set("iraDetail", `${ira.toFixed(2)}% · 위치 기준 ${acc.locationAccuracyPct.toFixed(1)}% · 불일치 ${acc.driftRecords ?? acc.driftBins}건`);
+    set("iraDetail", t("rp.ira", { pct: ira.toFixed(2), locPct: acc.locationAccuracyPct.toFixed(1), drift: acc.driftRecords ?? acc.driftBins }));
     // Packing & shipping
-    set("pack", `${sim.packStationCount}대 · 가동률 ${packUtil}%`);
-    set("packed", `택배 ${pk.ecomPacked} · 매장 ${pk.b2bPacked}`);
-    set("supplies", `${pk.supplies.cartons} 상자 · 팔레트 ${pk.supplies.pallets}개`);
-    set("orders", `${wm.ordersShipped} 출고 / ${wm.ordersPacked} 포장 / ${wm.ordersPicked} 피킹 · 소요 ${cycleAvg} · 납기 준수 ${onTime}`);
-    set("backorders", `${boOpen}건 · 관리자 조치 ${sim.bus.counters.supervisorInterventions}건`);
-    set("channels", `택배 ${ch.ecom.orders}건 (${ch.ecom.lines}라인) · 매장 ${ch.b2b.orders}건 (${ch.b2b.lines}라인)`);
-    set("outbound", `A 롤케이지 ${ob.bayA.cagesLoaded}개 (담는 중 ${ob.bayA.parcelsInCage}) · B 팔레트 ${ob.bayB.palletsLoaded}개 (쌓는 중 ${ob.bayB.cartonsOnPallet}/8) · 출발 ${ob.trucksDeparted}대 · 이월 ${ob.rolledOverCartons}상자`);
+    set("pack", t("rp.pack", { packStationCount: sim.packStationCount, packUtil }));
+    set("packed", t("rp.packed", { ecomPacked: pk.ecomPacked, b2bPacked: pk.b2bPacked }));
+    set("supplies", t("rp.supplies", { cartons: pk.supplies.cartons, pallets: pk.supplies.pallets }));
+    set("orders", t("rp.orders", { ordersShipped: wm.ordersShipped, ordersPacked: wm.ordersPacked, ordersPicked: wm.ordersPicked, cycleAvg, onTime }));
+    set("backorders", t("rp.backorders", { boOpen, supervisorInterventions: sim.bus.counters.supervisorInterventions }));
+    set("channels", t("rp.channels", { ecomOrders: ch.ecom.orders, ecomLines: ch.ecom.lines, storeOrders: ch.b2b.orders, storeLines: ch.b2b.lines }));
+    set("outbound", t("rp.outbound", { cagesLoaded: ob.bayA.cagesLoaded, parcelsInCage: ob.bayA.parcelsInCage, palletsLoaded: ob.bayB.palletsLoaded, cartonsOnPallet: ob.bayB.cartonsOnPallet, trucksDeparted: ob.trucksDeparted, rolledOverCartons: ob.rolledOverCartons }));
 
     set("logCount", `(${sim.bus.counters.eventsTotal})`);
   }
@@ -618,15 +618,15 @@ export default class Replay {
     return this.sim.forklifts.map((fl, i) => {
       const view = this.orderPickers[i];
       const statusText = fl.service === "putaway" && fl.pallet
-        ? `입고 적치 ${fl.pallet.id} → ${fl.pallet.targetLoc.id}`
+        ? t("rp.fl.putaway", { id: fl.pallet.id, target: fl.pallet.targetLoc.id })
         : fl.service === "replenish" && fl.tasks.length
           ? liftText(fl)
           : fl.service === "charge"
-            ? `충전 ${Math.round(fl.batteryPct)}%`
-            : `대기 · 보충 ${this.sim.replenishQueue.length}건, 적치 ${this.sim.putawayQueue.length}건 남음`;
+            ? t("rp.fl.charge", { pct: Math.round(fl.batteryPct) })
+            : t("rp.fl.idle", { refills: this.sim.replenishQueue.length, putaways: this.sim.putawayQueue.length });
       return {
         id: fl.id,
-        label: `지게차 ${fl.id}`,
+        label: t("rp.fl.label", { id: fl.id }),
         kind: "forklift",
         color: fl.service === "putaway" ? "#f97316" : "#eab308",
         pos: view.asset.group.position,
@@ -671,12 +671,12 @@ export default class Replay {
       if (mode==="handoff" || mode==="rack") {
         reason=this.observeTransfer(mode);
       } else if (!prior) {
-        if (sim.trueInventory.kpi.short > initialShort) reason="피킹 부족 발생";
+        if (sim.trueInventory.kpi.short > initialShort) reason=t("rp.watch.short");
       } else {
         for (let i=0;i<sim.pickers.length;i++) {
           const duration=wait(sim.pickers[i]);
           if (prior[i]<limit && duration>=limit) {
-            reason=sim.pickers[i].id+" 교통 대기 "+limit+"초";
+            reason=t("rp.watch.wait", { id: sim.pickers[i].id, limit });
             break;
           }
           prior[i]=duration;
@@ -684,7 +684,7 @@ export default class Replay {
       }
       if (reason) {
         this.paused=true;
-        this.watchNote.textContent=reason+" · "+sim.simTime+"초에 자동 정지";
+        this.watchNote.textContent=t("rp.watch.paused", { reason, simTime: sim.simTime });
         break;
       }
     }
@@ -701,14 +701,14 @@ export default class Replay {
       if (!state) return "";
       const {x,z}=sim.packStations[state.table];
       w.flyTo(point(x-3.6,2.6,z-2.6),point(x-1,.9,z-1));
-      return p.id+" → 포장대 "+(state.table+1)+" · "+state.total+"켤레";
+      return t("rp.watch.handoff", { id: p.id, bench: state.table+1, total: state.total });
     }
     const fl=sim.forklifts.find(f=>f.rackVisit?.pickup && f.rackVisit.level>=3 && f.elapsed===0);
     if (!fl) return "";
     const r=fl.rackVisit;
     const dir=Math.cos(fl.heading)<0 ? -1 : 1;
     w.flyTo(point(fl.x+dir*3.4,r.height+.85,fl.z),point(fl.x,r.height,fl.z));
-    return fl.id+" · "+r.locId+" 상단 인출";
+    return t("rp.watch.rack", { id: fl.id, locId: r.locId });
   }
 
   // Pause, then run tick by tick until test(sim) holds, at most `limit` seconds. False when it never did. An automatic
@@ -749,7 +749,7 @@ export default class Replay {
         if (w.picking.job) {
           this.sim.enqueueReplenishment(w.picking.job);
         } else {
-          this.status.textContent = "CC-08 · Face still covers demand (no forklift needed)";
+          this.status.textContent = t("rp.cc08.enough");
         }
         this.display();
       }

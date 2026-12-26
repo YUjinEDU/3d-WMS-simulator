@@ -1,6 +1,7 @@
 {
   "name": "3d-wms-simulator",
   "version": "0.0.1",
+  "private": true,
   "description": "Drop in an order file and see how many pickers you need: a 3D footwear-warehouse simulator and a local what-if lab. Runs on your computer; nothing is sent anywhere.",
   "keywords": [
     "warehouse",
@@ -43,6 +44,7 @@
     "lab/README.md",
     "src/core/sim/",
     "src/core/session/",
+    "src/core/words/",
     "src/core/footwear/inventory.js",
     "src/core/footwear/routing.js",
     "src/core/footwear/TrafficGrid.js",
@@ -60,7 +62,7 @@
   "scripts": {
     "doctor": "node scripts/doctor.js",
     "check:types": "tsc --allowJs --checkJs --strict --noEmit --skipLibCheck --target es2022 --module commonjs src/core/session/scenario.js && tsc -p tsconfig.session.json",
-    "check": "npm run check:types && node scripts/check_doc_links.js && node scripts/test_clearance.js && node scripts/test_footwear_layout.js && node scripts/test_floor.js && node scripts/test_ask_page.js && node scripts/test_golden.js --only=random_4p_s1,class_6p_s9173 && npm run build && node scripts/test_static_site.js",
+    "check": "npm run check:types && node scripts/check_doc_links.js && node scripts/test_words.js && node scripts/test_clearance.js && node scripts/test_footwear_layout.js && node scripts/test_floor.js && node scripts/test_ask_page.js && node scripts/test_golden.js --only=random_4p_s1,class_6p_s9173 && npm run build && node scripts/test_static_site.js",
     "test:ask": "node scripts/test_ask_page.js",
     "test:ask:engine": "node scripts/test_ask_engine.js",
     "test:ask:screen": "node scripts/e2e/ask.js",
@@ -81,6 +83,8 @@
     "test:mutation": "node scripts/mutation/run_mutations.js --jobs=10",
     "test:docs": "node scripts/check_doc_links.js",
     "test:static": "node scripts/test_footwear_layout.js && node scripts/test_static_site.js",
+    "test:words": "node scripts/test_words.js",
+    "test:words:screen": "node scripts/e2e/words.js",
     "test:wms": "node scripts/test_wms_adapter.js",
     "sim": "node scripts/sim_headless.js",
     "reproduce": "node scripts/session.js",
@@ -109,6 +113,7 @@
     "test:package": "node scripts/test_package.js"
   },
   "devDependencies": {
+    "acorn": "^8.19.2",
     "copy-webpack-plugin": "^14.0.0",
     "express": "^5.3.0",
     "pretendard": "^1.3.9",
