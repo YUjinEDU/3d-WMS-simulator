@@ -64,3 +64,37 @@ jobs:
             echo "::error::A test Chrome profile remained after browser shutdown"
             exit 1
           fi
+
+  # What the page looks like, as files: screenshots and the computed style of every element. Two runs are compared with
+  # scripts/e2e/appearance_diff.js (download the artifact of each run with gh run download).
+  appearance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run build
+      - name: Photograph the page in Chrome
+        run: |
+          node serve.js &
+          server=$!
+          trap 'kill "$server"' EXIT
+          for attempt in {1..30}; do
+            if curl -fs --max-time 2 http://localhost:3001/ >/dev/null; then break; fi
+            if [ "$attempt" = 30 ]; then echo "::error::Server did not become ready"; exit 1; fi
+            sleep 1
+          done
+          export TMPDIR="$(mktemp -d)"
+          export CHROME_PATH="$(which google-chrome)"
+          export APPEARANCE_OUT="$GITHUB_WORKSPACE/appearance"
+          npm run test:appearance
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: appearance
+          path: appearance
+          if-no-files-found: warn
+          retention-days: 30

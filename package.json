@@ -7,6 +7,7 @@
     "check:types": "tsc --allowJs --checkJs --strict --noEmit --skipLibCheck --target es2022 --module commonjs src/core/session/scenario.js && tsc -p tsconfig.session.json",
     "check": "npm run check:types && node scripts/check_doc_links.js && node scripts/test_clearance.js && node scripts/test_footwear_layout.js && node scripts/test_golden.js --only=random_4p_s1,class_6p_s9173 && npm run build && node scripts/test_static_site.js",
     "test:monitor": "node scripts/e2e/monitor.js",
+    "test:appearance": "node scripts/e2e/appearance.js",
     "test:observation": "node scripts/e2e/observation.js",
     "build": "node --openssl-legacy-provider node_modules/webpack-cli/bin/cli.js",
     "start": "node serve.js",
