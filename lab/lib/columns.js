@@ -30,7 +30,7 @@ const LEX = {
   ctxt: W(`created placed booked recorded opened issued`), // a name that is the date of the order on its own ("Created", "Opened")
   doc: W(`doc docs document documents documento documentos documenti dokument dokumente`), // a document number: an order, a delivery note, ...: asked, not read
   strong: W(`sku skus barcode barcodes ean upc gtin isbn asin partno stockcode`), // a name that means a product code on its own
-  qty: W(`qty quantity quantities quantite qte quantidade qtd cantidad cant cantidades quantita menge anzahl anz stuck stuckzahl stueck pcs pc pieces piece units count nb nbr kuantitas jumlah adet miktar qnt qnty
+  qty: W(`qty quantity quantities quantite qte quantidade qtd cantidad cant cantidades quantita menge anzahl anz stuck stuckzahl stueck pcs pc pieces piece units unidades unidad unites unite unita unidade count nb nbr kuantitas jumlah adet miktar qnt qnty
     수량 개수 구매수 数量 數量 数目 数 个数 個数 点数`),
   unit: W(`unit`), // a quantity only when nothing says otherwise (unit price, unit of measure)
   when: W(`date dates datetime timestamp time times hour hora heure uhrzeit zeit datum fecha fechas data tanggal tgl tarih waktu jam saat zaman at dt ts stamp
@@ -52,7 +52,7 @@ const LEX = {
   filler: W(`on de del of the la le du di da do des und and 의 の 的 y e`),
 };
 const TAGS = Object.keys(LEX);
-const JOIN = [["stock", "code", "stockcode"], ["part", "no", "partno"], ["part", "number", "partno"], ["part", "num", "partno"]]; // two words that mean one
+const JOIN = [["stock", "code", "stockcode"], ["stok", "kodu", "stockcode"], ["stok", "kod", "stockcode"], ["stock", "kode", "stockcode"], ["part", "no", "partno"], ["part", "number", "partno"], ["part", "num", "partno"]]; // two words that mean one
 const OF = new Map(); // word -> tags
 for (const tag of TAGS) for (const w of LEX[tag]) { if (!OF.has(w)) OF.set(w, new Set()); OF.get(w).add(tag); }
 // A word as it is: lower case, accents off, ß as ss (German), dotless i (Turkish).
@@ -98,7 +98,8 @@ function wordsOf(header) {
 /** What the words of a header say: a set of tags with a few flags. */
 function tagsOf(header) {
   const t = Object.fromEntries(TAGS.map((k) => [k, 0]));
-  const words = wordsOf(header);
+  const sentence = String(header).length > 60 || String(header).trim().split(/\s+/).length >= 7; // a sentence is text of a README or a data dictionary, not the name of a column
+  const words = sentence ? [] : wordsOf(header);
   for (const w of words) for (const tag of OF.get(w) ?? []) t[tag]++;
   t.words = words;
   return t;
@@ -106,6 +107,7 @@ function tagsOf(header) {
 
 const CODE_WORDS = new Set(W(`code cod codigo codice kode kodu 코드 コード 编码 代码 key`)), NUMBER_WORDS = new Set(W(`no nr num number numero nummer nomor 번호 番号 编号 号码 号`));
 const ID_ONLY = new Set([...CODE_WORDS, ...NUMBER_WORDS, "id", "ids"]);
+const DATE_WORDS = new Set(W(`date dates datum fecha data tanggal tgl tarih 일자 날짜 日付 日期`)), CLOCK_WORDS = new Set(W(`time times uhrzeit zeit waktu jam saat 시각 시간 時刻 時間 时间`));
 // ---- what a name says about each field, 0 to 1 (0: the name rules it out)
 function nameScores(t) {
   const none = t.money || t.moneyw || t.attr;
@@ -198,6 +200,9 @@ function readColumns(header, rows, { chosen = {}, known = {}, when } = {}) {
       const c = partner >= 0 ? partner : header.findIndex((_, j) => j !== at.time && clockAt(j) && !tags[j].second);
       if (c >= 0) joined = { date: at.time, clock: c };
     }
+  } else if (!sample.length && !noClock) { // no cells to look at: a column that is only a date and a column that is only a clock time, by their names
+    const only = (j, set) => tags[j].words.length > 0 && tags[j].words.every((w) => set.has(w)) && !taken.has(j), ds = header.map((_, j) => j).filter((j) => only(j, DATE_WORDS)), cs = header.map((_, j) => j).filter((j) => only(j, CLOCK_WORDS));
+    if (ds.length === 1 && cs.length === 1) joined = { date: ds[0], clock: cs[0] };
   } else if (!header.some((_, j) => cells[j].date - cells[j].dateOnly >= 0.5)) { // a column with date and clock together needs no partner
     const ds = header.map((_, j) => j).filter((j) => dateOnlyAt(j) && !taken.has(j)), cs = header.map((_, j) => j).filter((j) => clockAt(j) && !taken.has(j));
     if (ds.length && cs.length && !noClock) {

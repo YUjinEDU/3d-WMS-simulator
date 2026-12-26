@@ -426,6 +426,16 @@ test("crewDays: a file of several days is answered for a normal day and for the 
   assert.deepEqual([out.includes("== A normal day, 12 March =="), out.includes("== Your busiest day, 27 November =="), out.split("Stock is enough.").length - 1, out.includes("Day two.")], [true, true, 1, true]);
 });
 
+test("columns: the exam of invented header cases has no column read as something it is not, and a sentence is not a column name", () => {
+  const out = spawnSync(process.execPath, [path.join(__dirname, "columns_exam.js"), path.join(__dirname, "columns_cases.json")], { encoding: "utf8" });
+  assert.equal(out.status, 0, out.stdout);
+  assert.match(out.stdout, /wrong without a word 0\n?$/);
+  assert.match(out.stdout, /refused badly 0,/);
+  // A data dictionary (a header line of sentences) is not an order file: nothing is read from its sentences.
+  const { readTable } = require("../lib/orders"), dd = readTable("Column_Name,Data_Type,Description,Example\nInvoiceNo,String,\"Unique invoice identifier from the POS system (e.g., SI.1). Many lines can share one invoice number.\",SI.1\n");
+  assert.ok(dd.errors.length > 0 && !(dd.reading ?? []).some((x) => x.field === "sku" && /Unique invoice/.test(x.column)), JSON.stringify(dd.reading));
+});
+
 test("columns: names are read by their parts in eleven languages, the cells break ties, and what is not clear is asked with the setting that settles it", () => {
   const { readColumns, readingSentence, askSentence } = require("../lib/columns"), { when } = require("../lib/csv");
   const cellOf = (c) => { const a = when(c, "dmy"); return a.kind ? a : when(c, "mdy"); };
@@ -927,7 +937,7 @@ test("people: runs that went wrong at the largest crew, a single crew, still imp
   assert.equal(packingBound.decision.limit.kind, "packing");
   assert.doesNotMatch(packingBound.words.limit, /narrow aisles/);
   // A row with a quantity is one visit; the unit time is the measured default unless given.
-  const units = (unitSec) => render(crowded.decision, { origin: null, deadline: null, lastArrival: 0, seeds: 3, hi: 8, hours: 8, packers: 4, start: null, clamped: 0, file: [crewWordsOf("en").units(unitSec ?? crewWordsOf("en").visitUnitSec, unitSec !== undefined)] }).assumptions.join("\n");
+  const units = (unitSec) => render(crowded.decision, { origin: null, deadline: null, lastArrival: 0, seeds: 3, hi: 8, hours: 8, packers: 4, start: null, clamped: 0, file: [crewWordsOf("en").units(unitSec ?? crewWordsOf("en").visitUnitSec, unitSec != null)] }).assumptions.join("\n");
   assert.match(units(null), /A row is one visit to its shelf.*adds 0.9 s \(measured on a real pick log/);
   assert.match(units(4.3), /adds 4.3 s \(your setting\)/);
   assert.doesNotMatch(units(null), /Every unit counts as one pick/);

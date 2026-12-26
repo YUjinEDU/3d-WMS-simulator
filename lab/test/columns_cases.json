@@ -564,5 +564,245 @@
    "qty": null,
    "time": null
   }
+ },
+ {
+  "header": [
+   "Order ID",
+   "Order Date",
+   "Ship Date",
+   "Product ID",
+   "Product Name",
+   "Sales",
+   "Quantity",
+   "Discount",
+   "Profit"
+  ],
+  "answer": {
+   "order": "Order ID",
+   "sku": "Product ID",
+   "qty": "Quantity",
+   "time": "Order Date"
+  }
+ },
+ {
+  "header": [
+   "order_id",
+   "customer_id",
+   "product_id",
+   "order_date",
+   "quantity",
+   "unit_price",
+   "total_price"
+  ],
+  "answer": {
+   "order": "order_id",
+   "sku": "product_id",
+   "qty": "quantity",
+   "time": "order_date"
+  }
+ },
+ {
+  "header": [
+   "Invoice No",
+   "Date",
+   "Customer",
+   "Item Code",
+   "Item Description",
+   "Qty",
+   "Rate",
+   "Amount"
+  ],
+  "answer": {
+   "order": "Invoice No",
+   "sku": "Item Code",
+   "qty": "Qty",
+   "time": "Date"
+  }
+ },
+ {
+  "header": [
+   "Receipt Number",
+   "Category",
+   "Item",
+   "Quantity Sold",
+   "Date",
+   "Hour"
+  ],
+  "answer": {
+   "order": "Receipt Number",
+   "sku": "Item",
+   "qty": "Quantity Sold",
+   "time": "Date"
+  }
+ },
+ {
+  "header": [
+   "PO Number",
+   "Vendor",
+   "Part No",
+   "Qty",
+   "Due Date",
+   "Order Date"
+  ],
+  "answer": {
+   "order": "PO Number",
+   "sku": "Part No",
+   "qty": "Qty",
+   "time": "Order Date"
+  }
+ },
+ {
+  "header": [
+   "주문번호",
+   "상품번호",
+   "상품명",
+   "주문수량",
+   "주문일자",
+   "배송일자"
+  ],
+  "answer": {
+   "order": "주문번호",
+   "sku": "상품번호",
+   "qty": "주문수량",
+   "time": "주문일자"
+  }
+ },
+ {
+  "header": [
+   "Bestellnummer",
+   "Artikelnummer",
+   "Artikelbezeichnung",
+   "Bestellmenge",
+   "Bestelldatum",
+   "Lieferdatum"
+  ],
+  "answer": {
+   "order": "Bestellnummer",
+   "sku": "Artikelnummer",
+   "qty": "Bestellmenge",
+   "time": "Bestelldatum"
+  }
+ },
+ {
+  "header": [
+   "Pedido",
+   "SKU",
+   "Descripción",
+   "Unidades",
+   "Fecha pedido",
+   "Fecha entrega"
+  ],
+  "answer": {
+   "order": "Pedido",
+   "sku": "SKU",
+   "qty": "Unidades",
+   "time": "Fecha pedido"
+  }
+ },
+ {
+  "header": [
+   "订单号",
+   "商品编码",
+   "商品名称",
+   "购买数量",
+   "下单时间",
+   "发货时间"
+  ],
+  "answer": {
+   "order": "订单号",
+   "sku": "商品编码",
+   "qty": "购买数量",
+   "time": "下单时间"
+  }
+ },
+ {
+  "header": [
+   "Sipariş No",
+   "Stok Kodu",
+   "Ürün Adı",
+   "Adet",
+   "Sipariş Tarihi",
+   "Tutar"
+  ],
+  "answer": {
+   "order": "Sipariş No",
+   "sku": "Stok Kodu",
+   "qty": "Adet",
+   "time": "Sipariş Tarihi"
+  }
+ },
+ {
+  "header": [
+   "No. Transaksi",
+   "Kode Produk",
+   "Nama Produk",
+   "Qty",
+   "Waktu Transaksi",
+   "Harga Satuan"
+  ],
+  "answer": {
+   "order": "No. Transaksi",
+   "sku": "Kode Produk",
+   "qty": "Qty",
+   "time": "Waktu Transaksi"
+  }
+ },
+ {
+  "header": [
+   "Date",
+   "Time",
+   "Product",
+   "Qty",
+   "Receipt"
+  ],
+  "answer": {
+   "order": "Receipt",
+   "sku": "Product",
+   "qty": "Qty",
+   "time": "Date + Time"
+  }
+ },
+ {
+  "header": [
+   "Datum",
+   "Uhrzeit",
+   "Artikel",
+   "Menge",
+   "Bestellung"
+  ],
+  "answer": {
+   "order": "Bestellung",
+   "sku": "Artikel",
+   "qty": "Menge",
+   "time": "Datum + Uhrzeit"
+  }
+ },
+ {
+  "header": [
+   "customer",
+   "product",
+   "amount",
+   "date"
+  ],
+  "answer": {
+   "order": null,
+   "sku": "product",
+   "qty": null,
+   "time": "date"
+  }
+ },
+ {
+  "header": [
+   "session_id",
+   "product_id",
+   "event_time",
+   "event_type"
+  ],
+  "answer": {
+   "order": null,
+   "sku": "product_id",
+   "qty": null,
+   "time": "event_time"
+  }
  }
 ]

@@ -44,7 +44,11 @@ The finish is set by the orders themselves: the last ones arrive at 09:40 and ar
   case for narrow aisles where nobody can pass: the model check (`docs/data/model-check.md`) found meeting others costs
   two to three times what it did in a real warehouse.
 - Times in the file are used as clock times; an order can be picked from its time on. Without times, all orders are
-  there at the start. Orders placed before `--start` wait for it. A file with several days: the busiest day, or `--day`.
+  there at the start. Orders placed before `--start` wait for it. A file with several days (a month is fine): `people` answers for a normal day and for the
+  busiest day the engine takes, normal day first, under one headline (equal crews are said once; the second question starts from the
+  first crew; runs already done are not repeated). `--day 2026-03-05` or `--which normal|busiest` asks for one. With fewer than five days
+  there is no normal day to speak of: it answers the busiest and says so. `why` answers one day (the busiest that fits unless told).
+  Days are ranked by units, but the limit counts rows (visits), so the day taken is the busiest *that fits*.
 - SKUs that are not in this warehouse stand in for its SKUs of the same popularity (`by-demand`), and the answer says so.
 - Files are read as Excel saves them, for every tool: UTF-8 with or without BOM, UTF-16, and Korean (cp949), Western
   (cp1252) or Japanese (shift_jis) Windows code pages, chosen by which gives known column names; the answer names the
@@ -127,8 +131,15 @@ JSON text. Files named inside a JSON file are looked up beside that file.
 
 ## Your orders
 
-A CSV or an Excel workbook (`.xlsx`) with an order number and a SKU; quantity, time, wave and size are optional. Common English and
-Korean headers are recognised, among them the headers of Shopify, Amazon, eBay, Odoo, Cafe24, Coupang and Naver Smart Store
+A CSV or an Excel workbook (`.xlsx`) with an order number and a SKU; quantity, time, wave and size are optional. Headers are read by their parts (a kind: order, invoice,
+receipt, sku, product, item, article, part, barcode, quantity, pieces ...; a side: number, code, id, name, date, price, category), in English, Korean,
+German, French, Spanish, Portuguese, Italian, Japanese, Chinese, Turkish and Indonesian, so `Nomor_Faktur`, `Artikelnummer`, `Quantité`, `受注番号` and
+`Kuantitas` are found, while `product_category` is not a product, `order_date` not an order and `unit_price` not a quantity. The cells have a say
+when names tie or contradict each other (an order number repeats in neighbouring rows, a quantity is a small whole number, a date parses); a date
+column and a clock column beside it are joined. **The first lines of every answer say which column was read as what**, and columns that look as if
+they mattered (a second date, another number that could be the quantity) are named. When it is not clear, the file is refused with the best
+candidates and the exact setting to type (`columns {"qty": "Menge"}`); `check_orders` returns the same as data in `ask`. Among the headers
+recognised are the headers of Shopify, Amazon, eBay, Odoo, Cafe24, Coupang and Naver Smart Store
 exports as their documentation or sample files give them, and of the public files tried (Online Retail `InvoiceNo`/`StockCode`/
 `InvoiceDate`, Online Retail II `Invoice`, `Order_Num`/`Product_ID`, the Georgia Tech pick log `ORDER_ID`/`SKU`/`ACT_QTY`/`DT_START`;
 what was and was not seen in a real file: [`docs/data/public-datasets.md`](../docs/data/public-datasets.md)); name others through
@@ -151,8 +162,10 @@ below it is skipped. What the reader does for you, each said in the answer's war
 - **SKUs that are none of this warehouse's** are mapped by demand rank without being asked (`"skuMapping": "strict"` turns
   this off); one unknown SKU among known ones is still an error, since that is a typo.
 - Odoo leaves the order reference empty after the first line of an order (the reader carries it down); an empty order or SKU is
-  that row's error and is not counted again as an unknown SKU. The engine takes up to 50,000 pairs (a unit of quantity is a pair), about one busy day: a file with several days is cut to one day
-  first (`lib/orderDay.js`; busiest, a normal day, or a day given), and the limit holds for that day, not the file. A day above it is refused with the days that fit.
+  that row's error and is not counted again as an unknown SKU. The engine takes up to **50,000 rows** (each row is one visit to a shelf, the units of a row are extra seconds: a day of 17,709 rows and 635,948
+  units ran in 66 s for one crew), about one busy day: a file with several days is cut to one day
+  first (`lib/orderDay.js`; a normal day, the busiest, or a day given), and the limit holds for that day, not the file. A day above it is refused with the days that fit.
+  A row above 1,000 units is an error with its line.
   A file is read up to 2,000,000 rows (about 0.9 MB of memory per 1,000 rows and 4 s per million rows) and a workbook up to 256 MB of unpacked XML per sheet. Reading 50,000 rows takes about 0.2 s, parsing alone 0.05 s (measured here; the test allows 5 s).
 - WooCommerce's own Analytics download has no SKU (use an order-export plugin that does).
 
