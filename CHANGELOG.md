@@ -1,0 +1,28 @@
+# Changelog
+
+All notable changes. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); there is no release yet, so everything
+is under Unreleased.
+
+## [Unreleased]
+
+### Added
+- `npx <name> people orders.csv` and `npx <name>`: the command of the npm package (`bin/cli.js`), a small local server for the page
+  and the lab's tools; the package is 3.0 MB (it was 47.5 MB). Not published. `docs/design/package.md`.
+- The lab keeps its results in `./lab-results` of the working folder when it is installed as a package (`lab/out` in a checkout).
+- The page runs from any static web host, without our server: shared layout loader, one data file per layout
+  (`docs/design/static-site.md`).
+- CI: the quick job on Node 20, 22 and 24; a `package` job (Linux, Windows); an `appearance` job that stores screenshots and the
+  computed style of the page.
+- `docs/design/three-upgrade-plan.md`: the plan for the jump from three.js 0.124.
+- CONTRIBUTING, SECURITY, CODE_OF_CONDUCT, issue and pull request templates, `.editorconfig`.
+
+### Changed
+- Licence: MIT (`LICENSE`); `data/` stays CC BY 4.0 (`NOTICE.md`).
+- The page's stylesheet base is written from what the page needs; no style rule equals one of the upstream project.
+- webpack 5.114, webpack-cli 7, copy-webpack-plugin 14, express 5 (tests only); the build needs no `--openssl-legacy-provider`;
+  `dist/` is cleaned by the build; Node 20 or newer.
+- Loading cover shown with the `hidden` attribute instead of the class `closed`.
+
+### Removed
+- The demo of the upstream project (its A-J routing demo, history popup, mock `/api`, `axios`, `server.js`, `express` in the page's
+  server, the copy of `OrbitControls`, the font file `helvetiker.json`) and every file of it. `docs/design/upstream-inventory.md`.
