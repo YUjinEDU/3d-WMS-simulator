@@ -224,12 +224,37 @@ answer, not a reading fault. The big ones took 98 to 139 s (first run, 2 simulat
 Bartholdi's one-day cut, is refused because its dates cannot be told apart; settled, it is still above the size limit (decision 4).
 
 **Not covered by this set:** an unedited export of a shop never seen as a real file (the eBay, Coupang, Cafe24, Smart Store and
-WooCommerce headers are still rebuilt from documentation); whole multi-month files (over 50,000 pairs, or a sheet over 100 MB, they
-are refused with what to do before `people` can pick the busiest day); and **multi-day files whose dates are not year first**: a
-hand-made two-day file with `12/22/2026 08:00:00 AM` dates, which the reader reads correctly, goes through `people` as one stretched
-run ("Even 2 pickers do not pack every order within 24 h"), while the same rows with ISO dates give "1 picker is enough, packed at
-11:51", because `people.js` splits days with its own year-first date test. It needs `oneDay` to take the dates from the reader
-(`readOrders(...).dateOrder`, and `minutes(cell, order)` and `dayOf(cell, order)` from `csv.js`).
+WooCommerce headers are still rebuilt from documentation). Whole multi-month files and month-first dates are now handled by
+`lab/lib/orderDay.js` (next section); `people.js` still has its own `oneDay` until its branch is merged, so `people <whole file>` is
+refused there until it takes `splitDays` instead.
+
+### A whole month or year in, one day out (`lab/lib/orderDay.js`)
+
+`splitDays(text, options)` reads the file once with the reader's own date test (`dateOrder`, `csv.when`), lists the days (orders, lines,
+units each), picks one (`day` given, else `which`: `busiest`, `normal` = the median day by units, or `largest` = the busiest the
+engine takes), and returns that day's whole orders as text for the engine, with the notes the answer should print. An order belongs
+to the day of its last row. The size limits hold for the day chosen: **50,000 units** (one unit of quantity is one pick) and at most
+1,000 units in a row; a row above 1,000 does not stop the file, it only makes its day unusable.
+
+Both whole UCI workbooks, no option (`node lab/test/acceptance_orders.js external-data/acceptance --days`, one process, Node 22 on
+the 20-thread development PC):
+
+| Whole file | Days | Units per day (min / median / max) | Days over 50,000 units | Day taken (`largest`) | Time |
+|---|---|---|---|---|---|
+| UCI Online Retail, 541,909 lines, 176 MB sheet | 305 | 2,048 / 16,349 / 93,979 | 2 | 2011-10-05, 46,338 units (the busiest, 2011-12-09, has 93,979); a normal day has 17 % of it | read 6.7 s, cut 2.7 s, peak 620 MB |
+| UCI Online Retail II, 1,050,926 lines, two sheets of a year each (149 and 160 MB) | 604 | 2,048 / 16,261 / 126,182 | 14 | the same day; the busiest, 2010-09-27, has 126,182 units; a normal day has 13 % | read 15 s, cut 4.9 s, peak 960 MB |
+
+Both sheets of Online Retail II are read one after the other, because the second has the same header; the note says which sheets
+and asks to check they are not copies. The busiest day is often a wholesale day (2011-12-09: 44 orders of 1,625 lines carry 93,979
+units, a few rows above 1,000 units each), so the units, not the lines, say what the engine must pick. Left out as returns: 10,624 rows
+(484,531 units) and 22,950 rows (1,064,078 units).
+
+**Limits and what a laptop does:** the reader holds the file as text and as rows, about **0.9 MB of memory per 1,000 rows** and about
+**4 s per million rows** for parsing and cutting (measured on a 960,000-row, 69 MB CSV with 31 days: 3.6 s, 880 MB peak). The tool
+reads up to **2,000,000 rows** (about 1.8 GB; a browser tab may stop earlier) and, for an `.xlsx`, **256 MB of unpacked XML per sheet**
+(the widest real sheet seen, 160 MB; a bound is kept so a zip bomb stops); a file as text cannot pass about 500 MB, the longest string
+Node holds. A bigger file is refused in one sentence with what to do (one month at a time). Reading a workbook costs about 6 s per
+100 MB of sheet XML: the larger part of the 15 s above.
 
 What the reader does now (`lab/lib/orders.js`, `csv.js`, new `xlsx.js`; one alias list, no per-shop code paths):
 

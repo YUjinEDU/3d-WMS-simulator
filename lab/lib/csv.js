@@ -87,33 +87,36 @@ function stamp(y, mo, d, h, mi, s, ap) {
   const t = Date.UTC(y, mo - 1, d, h, mi, s), back = new Date(t);
   return back.getUTCMonth() === mo - 1 && back.getUTCDate() === d && h < 24 && mi < 60 && s < 60 ? t / 60000 : NaN;
 }
-// Minutes on a shared clock from "2025-03-04 09:15[:30]", ISO, "09:15" or a plain number of minutes. A 12-hour clock
-// ("09:15 PM") is read as one. A time zone ("Z", "+09:00", " +0900", " UTC") is accepted and dropped: the clock counts as written.
-// A date that starts with the day or the month ("22/12/2026", "12/22/2026") needs order "dmy" or "mdy" (see dateOrder).
-function minutes(text, order) {
-  if (/^-?\d+(\.\d+)?$/.test(text)) return Number(text);
+// One time cell read once: { t, day, clock, kind }. t is minutes on a shared clock (NaN when it cannot be read); kind is "date"
+// (a calendar date, with or without a clock time), "clock" ("09:15", "9:15 PM") or "minutes" (a plain number); day is "YYYY-MM-DD" for a
+// date, else null; clock is the minutes since midnight when the cell has a clock time, else null (a date alone, or plain minutes).
+// A 12-hour clock ("09:15 PM") is read as one. A time zone ("Z", "+09:00", " +0900", " UTC") is accepted and dropped: the clock counts
+// as written. A date that starts with the day or the month ("22/12/2026", "12/22/2026") needs order "dmy" or "mdy" (see dateOrder).
+const NOT = Object.freeze({ t: NaN, day: null, clock: null, kind: null });
+function when(text, order) {
+  if (/^-?\d+(\.\d+)?$/.test(text)) return { t: Number(text), day: null, clock: null, kind: "minutes" };
   let m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*([AaPp])\.?[Mm]\.?)?$/.exec(text);
   if (m) {
     let h = +m[1]; const mi = +m[2], s = +(m[3] || 0);
-    if (m[4]) { if (h < 1 || h > 12) return NaN; h = (h % 12) + (/p/i.test(m[4]) ? 12 : 0); }
-    return h < 24 && mi < 60 && s < 60 ? h * 60 + mi + s / 60 : NaN;
+    if (m[4]) { if (h < 1 || h > 12) return NOT; h = (h % 12) + (/p/i.test(m[4]) ? 12 : 0); }
+    if (!(h < 24 && mi < 60 && s < 60)) return NOT;
+    const t = h * 60 + mi + s / 60;
+    return { t, day: null, clock: t, kind: "clock" };
   }
-  if ((m = YEAR_FIRST.exec(text))) { const [y, mo, d, h, mi, s] = m.slice(1, 7).map((x) => Number(x || 0)); return stamp(y, mo, d, h, mi, s, m[7]); }
-  if ((m = PART.exec(text)) && order) {
-    const [a, , b, y, h, mi, s] = [m[1], m[2], m[3], m[4], m[5], m[6], m[7]].map((x) => Number(x || 0));
-    return order === "mdy" ? stamp(y, a, b, h, mi, s, m[8]) : stamp(y, b, a, h, mi, s, m[8]);
-  }
-  return NaN;
+  let y, mo, d, h, mi, s, ap;
+  if ((m = YEAR_FIRST.exec(text))) { [y, mo, d, h, mi, s] = m.slice(1, 7).map((x) => Number(x || 0)); ap = m[7]; }
+  else if ((m = PART.exec(text)) && order) {
+    const [a, , b, yy, hh, mm, ss] = [m[1], m[2], m[3], m[4], m[5], m[6], m[7]].map((x) => Number(x || 0));
+    [y, mo, d, h, mi, s, ap] = order === "mdy" ? [yy, a, b, hh, mm, ss, m[8]] : [yy, b, a, hh, mm, ss, m[8]];
+  } else return NOT;
+  const t = stamp(y, mo, d, h, mi, s, ap);
+  if (Number.isNaN(t)) return NOT;
+  const hasClock = YEAR_FIRST.test(text) ? m[4] !== undefined : m[5] !== undefined;
+  return { t, day: `${String(y).padStart(4, "0")}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`, clock: hasClock ? t - Date.UTC(y, mo - 1, d) / 60000 : null, kind: "date" };
 }
-
+const minutes = (text, order) => when(text, order).t;
 // The calendar day of a time cell as "YYYY-MM-DD", or null when it has none or is not a real date. order as for minutes().
-function dayOf(text, order) {
-  if (Number.isNaN(minutes(text, order))) return null;
-  const y = YEAR_FIRST.exec(text), m = y ?? (order ? PART.exec(text) : null);
-  if (!m) return null;
-  const [yy, mo, d] = y ? [m[1], m[2], m[3]] : order === "mdy" ? [m[4], m[1], m[3]] : [m[4], m[3], m[1]];
-  return `${yy}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-}
+const dayOf = (text, order) => when(text, order).day;
 
 /**
  * Which of "dmy" and "mdy" a column of dates written "a/b/year" follows, decided from the whole column: a first number above
@@ -150,4 +153,10 @@ function dateOrder(cells, forced) {
   return { error: `The dates (${example}) can be day first or month first, and nothing in the column decides it: no number goes above 12 and both readings cover the same ${dmy + 1} day(s). Write them year first (${/[ap]m/i.test(example) ? "2026-12-22 09:10" : "2026-12-22"}), or give orders.dateOrder: "dmy" or "mdy".` };
 }
 
-module.exports = { parse, pickColumns, write, minutes, dayOf, number, dateOrder };
+// Rows as CSV text exactly as given: a cell is quoted only when it needs it, and nothing is changed (write() above guards a
+// spreadsheet against formulas, which would change a SKU such as "-5X").
+function format(rows) {
+  const cell = (v) => (/[",;\n\r]/.test(v) || v !== v.trim() ? '"' + v.replace(/"/g, '""') + '"' : v);
+  return rows.map((r) => r.map(cell).join(",")).join("\n") + "\n";
+}
+module.exports = { parse, pickColumns, write, format, minutes, dayOf, when, number, dateOrder };

@@ -14,7 +14,8 @@
 // which is asynchronous, so toCsv would become async too. Nothing else here is Node-specific (bytes are a Uint8Array).
 const zlib = require("node:zlib");
 
-const LIMITS = { part: 100 * 2 ** 20, entries: 500, rows: 1048576 };
+// part: unpacked bytes of one XML part (a 176 MB sheet of 540,000 rows converts in 6 s and about 0.7 GB peak memory); rows: all order sheets together.
+const LIMITS = { part: 256 * 2 ** 20, entries: 500, rows: 2000000 };
 const MB = (n) => Math.round(n / 2 ** 20);
 
 /** The one step that needs zlib: raw deflate bytes to bytes, never above max (it throws a RangeError instead). */
@@ -144,7 +145,7 @@ const line = (cells) => cells.map(quote).join(",");
 
 /**
  * bytes: the file. accept(cells): does this row work as a header? (the first sheet with such a row in its first five is read.)
- * Returns { text, sheet, sheets }: the CSV text, the name of the sheet read and all sheet names.
+ * Returns { text, sheet, read, sheets }: the CSV text, the first sheet read, all sheets read (later sheets with the same header row follow the first), all names.
  */
 function toCsv(bytes, accept = () => true) {
   try { return convert(bytes, accept); } catch (e) {
@@ -182,19 +183,30 @@ function convert(bytes, accept) {
       ctx.dates.push(custom.has(id) ? isDateCode(custom.get(id)) : BUILT_IN_DATES.has(id));
     }
   }
-  let tooBig = null;
+  // The first sheet with an order and a SKU column is read whole. A workbook often has one sheet per month or year with the same
+  // columns (Online Retail II: a year each): every later sheet whose header row is the same is read after it, and the note says so.
+  let tooBig = null, header = null;
+  const lines = [], read = [], big = (sheet, size) => `the sheet "${sheet.name}" is ${size ? MB(size) + " MB" : "more than " + MB(LIMITS.part) + " MB"} unpacked; this tool reads up to ${MB(LIMITS.part)} MB of a sheet (about ${Math.round(LIMITS.part / 330 / 1000) * 1000} rows). Keep the rows of one period (filter the date column in Excel), save the workbook, and give that file`;
   for (const sheet of sheets) {
     let xml;
-    try { xml = part(zip, sheet.path); } catch (e) { if (e instanceof TooBig) { tooBig ??= { sheet, size: e.size }; continue; } throw e; }
+    try { xml = part(zip, sheet.path); } catch (e) { if (e instanceof TooBig) { if (header) throw Error(big(sheet, e.size)); tooBig ??= { sheet, size: e.size }; continue; } throw e; }
     if (xml === null) continue;
     const rows = sheetRows(xml, ctx), head = [];
     while (head.length < 5) { const r = rows.next(); if (r.done) break; head.push(r.value); }
-    if (!head.some((cells) => accept(cells))) continue;
-    const lines = head.map(line);
-    for (const cells of rows) lines.push(line(cells));
-    return { text: lines.join("\n") + "\n", sheet: sheet.name, sheets: sheets.map((s) => s.name) };
+    if (!header) {
+      if (!head.some((cells) => accept(cells))) continue;
+      header = line(head.find((cells) => accept(cells))).toLowerCase();
+      for (const cells of head) lines.push(line(cells));
+    } else {
+      const at = head.findIndex((cells) => line(cells).toLowerCase() === header);
+      if (at < 0) continue;
+      for (const cells of head.slice(at + 1)) lines.push(line(cells));
+    }
+    read.push(sheet.name);
+    for (const cells of rows) { lines.push(line(cells)); if (lines.length > LIMITS.rows) throw Error(`the workbook has more than ${LIMITS.rows} rows in its order sheets; keep one period of it and give that file`); }
   }
-  if (tooBig) throw Error(`the sheet "${tooBig.sheet.name}" is ${tooBig.size ? MB(tooBig.size) + " MB" : "more than " + MB(LIMITS.part) + " MB"} unpacked; this tool reads up to ${MB(LIMITS.part)} MB of a sheet (about 300,000 rows). Keep the rows of one day (filter the date column in Excel), save the workbook, and give that file`);
+  if (read.length) return { text: lines.join("\n") + "\n", sheet: read[0], read, sheets: sheets.map((s) => s.name) };
+  if (tooBig) throw Error(big(tooBig.sheet, tooBig.size));
   // No sheet looks like orders: hand the first sheet over so the order reader can say what is wrong with its header.
   const first = sheets.find((s) => zip.names.includes(s.path)) ?? sheets[0], xml = part(zip, first.path);
   const all = xml ? [...sheetRows(xml, ctx)].map(line) : [];

@@ -39,7 +39,7 @@ The finish is set by the orders themselves: the last ones arrive at 09:40 and ar
 - SKUs that are not in this warehouse stand in for its SKUs of the same popularity (`by-demand`), and the answer says so.
 - Files are read as Excel saves them, for every tool: UTF-8 with or without BOM, UTF-16, and Korean (cp949), Western
   (cp1252) or Japanese (shift_jis) Windows code pages, chosen by which gives known column names; the answer names the
-  encoding when it was not UTF-8. An `.xlsx` workbook is refused with how to save it as CSV.
+  encoding when it was not UTF-8. An `.xlsx` workbook is read too (the first sheet with an order and a SKU column, and every later sheet with the same header, a year each); the note says which sheets.
 - **The warehouse is not yours yet**: it is the footwear layout of the public dataset. Compare crew sizes; do not read
   the times as a promise. At most 8 pickers and 8 packers.
 - It does not simulate every crew: one try per crew finds the way, all tries settle the answer and its neighbours.
@@ -103,13 +103,14 @@ below it is skipped. What the reader does for you, each said in the answer's war
 - **Dates** may be year first (`2026-12-22 09:10`, `2022.05.19 11:15`), `22/12/2026 09:10`, `22.12.2026`, or `12/22/2026 09:10 AM`.
   Day or month first is decided from the whole column (a first or second number above 12; dots mean day first; else the reading
   that keeps the orders in fewer days) and the warning says which. When nothing decides it (one day, all numbers up to 12)
-  the file is refused with one sentence; write the dates year first, or set `dateOrder` to `"dmy"` or `"mdy"` (an option of the reader; the tools' input schemas do not carry it yet).
+  the file is refused with one sentence; write the dates year first, or set `dateOrder` to `"dmy"` or `"mdy"` (`orders.dateOrder` in the trial; the answer says which was read).
   A file with a date only gives every order the same time. A time zone in the file is dropped: times count as written.
 - **SKUs that are none of this warehouse's** are mapped by demand rank without being asked (`"skuMapping": "strict"` turns
   this off); one unknown SKU among known ones is still an error, since that is a typo.
 - Odoo leaves the order reference empty after the first line of an order (the reader carries it down); an empty order or SKU is
-  that row's error and is not counted again as an unknown SKU. A file of more than 50,000 pairs (a unit of quantity is a pair)
-  is refused with what to do: the engine takes about one busy day. Reading 50,000 rows takes about 0.2 s, parsing alone 0.05 s (measured here; the test allows 5 s).
+  that row's error and is not counted again as an unknown SKU. The engine takes up to 50,000 pairs (a unit of quantity is a pair), about one busy day: a file with several days is cut to one day
+  first (`lib/orderDay.js`; busiest, a normal day, or a day given), and the limit holds for that day, not the file. A day above it is refused with the days that fit.
+  A file is read up to 2,000,000 rows (about 0.9 MB of memory per 1,000 rows and 4 s per million rows) and a workbook up to 256 MB of unpacked XML per sheet. Reading 50,000 rows takes about 0.2 s, parsing alone 0.05 s (measured here; the test allows 5 s).
 - WooCommerce's own Analytics download has no SKU (use an order-export plugin that does).
 
 `check_orders` lists errors by line and every assumption. `node lab/test/acceptance_orders.js <folder>` runs every order file in a

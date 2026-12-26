@@ -210,7 +210,7 @@ test("xlsx: the first sheet with an order and a SKU column is read, with dates, 
   // Through the lab: the file is read like any CSV, and says which sheet it took.
   fs.writeFileSync(path.join(home, "orders.xlsx"), bytes);
   const info = readTextInfo("orders.xlsx", home);
-  assert.deepEqual([info.encoding, /Read the sheet "Orders & more" of an Excel workbook \(sheets: Notes, Orders & more\)/.test(info.note)], [null, true]);
+  assert.deepEqual([info.encoding, /Read the sheet "Orders & more" of an Excel workbook \(not read: Notes\)/.test(info.note)], [null, true]);
   const checked = await use("check_orders", { orders: { file: "orders.xlsx" } });
   assert.deepEqual([checked.errors, checked.leftOut.negativeRows, checked.columns.sku], [['line 5: quantity "2.55" must be a whole number from 1 to 1000'], 1, "StockCode"]); // the one row of the sheet that is wrong, with its line
   // Dates: the 1900 system (with its missing 29 February) and the 1904 system, rounded to the second, in UTC whatever the machine's zone.
@@ -225,12 +225,12 @@ test("xlsx: the first sheet with an order and a SKU column is read, with dates, 
 test("xlsx: bad workbooks are refused with one sentence each: too big, a lying size, entities, a password, an old file, not a workbook", async () => {
   const { toCsv, LIMITS } = require("../lib/xlsx"), orders = `<row r="1">${textCell("A1", "order")}${textCell("B1", "sku")}</row>`, ok = () => true;
   // A part whose directory entry claims more than the bound, and one whose entry claims little but unpacks to more (a zip bomb).
-  assert.throws(() => toCsv(workbook([{ name: "S", rows: orders, declared: 300 * 2 ** 20 }]), ok), /the sheet "S" is 300 MB unpacked; this tool reads up to 100 MB .*Keep the rows of one day/);
+  assert.throws(() => toCsv(workbook([{ name: "S", rows: orders, declared: 300 * 2 ** 20 }]), ok), /the sheet "S" is 300 MB unpacked; this tool reads up to 256 MB .*Keep the rows of one period/);
   const bomb = workbook([{ name: "Bomb", rows: "<row r=\"1\"/>" + " ".repeat(LIMITS.part + 4096), declared: 1000 }]);
   assert.ok(bomb.length < 400000, "the test file stays small");
-  assert.throws(() => toCsv(bomb, ok), /the sheet "Bomb" is more than 100 MB unpacked/);
+  assert.throws(() => toCsv(bomb, ok), /the sheet "Bomb" is more than 256 MB unpacked/);
   // The same bound holds for the other parts, and the sentence names the part instead of staying blank.
-  assert.throws(() => toCsv(workbook([{ name: "S", rows: orders }], { shared: ["<t>x</t>"], sharedDeclared: 300 * 2 ** 20 }), ok), /the part "xl\/sharedStrings\.xml" of the workbook is 300 MB unpacked; this tool reads up to 100 MB of a part/);
+  assert.throws(() => toCsv(workbook([{ name: "S", rows: orders }], { shared: ["<t>x</t>"], sharedDeclared: 300 * 2 ** 20 }), ok), /the part "xl\/sharedStrings\.xml" of the workbook is 300 MB unpacked; this tool reads up to 256 MB of a part/);
   // A big first sheet does not stop a small second sheet that has the columns.
   assert.equal(toCsv(workbook([{ name: "Big", rows: orders, declared: 300 * 2 ** 20 }, { name: "Small", rows: orders }]), ok).sheet, "Small");
   // A part nobody reads is never opened, so a DOCTYPE in it does not matter; one in a part that is read is refused.
@@ -245,6 +245,101 @@ test("xlsx: bad workbooks are refused with one sentence each: too big, a lying s
   // The same through the file path the tools use.
   fs.writeFileSync(path.join(home, "locked.xlsx"), locked);
   await refuses(use("check_orders", { orders: { file: "locked.xlsx" } }), /password protected/);
+});
+
+test("xlsx: sheets with the same header (a year each) are read one after the other, a sheet with another header is not", async () => {
+  const { toCsv } = require("../lib/xlsx"), { readTextInfo } = require("../lib/spec");
+  const head = `<row r="1">${textCell("A1", "order")}${textCell("B1", "sku")}${textCell("C1", "qty")}</row>`, one = (r, o, q) => `<row r="${r}">${textCell("A" + r, o)}${textCell("B" + r, "X")}${cell("C" + r, q)}</row>`;
+  const bytes = workbook([{ name: "Year A", rows: head + one(2, "1", 2) }, { name: "Year B", rows: head + one(2, "2", 3) + one(3, "3", 1) },
+    { name: "Other", rows: `<row r="1">${textCell("A1", "name")}${textCell("B1", "sku")}${textCell("C1", "qty")}</row>${one(2, "9", 9)}` }, { name: "Notes", rows: "<row r=\"1\"/>" }]);
+  const read = toCsv(bytes, (cells) => cells.includes("order"));
+  assert.deepEqual([read.text, read.read, read.sheets], ["order,sku,qty\n1,X,2\n2,X,3\n3,X,1\n", ["Year A", "Year B"], ["Year A", "Year B", "Other", "Notes"]]);
+  fs.writeFileSync(path.join(home, "years.xlsx"), bytes);
+  assert.match(readTextInfo("years.xlsx", home).note, /Read the sheets "Year A" and "Year B" of an Excel workbook one after the other \(same columns\); check that they are not copies of each other \(not read: Other, Notes\)/);
+});
+
+test("orderDay: a month with one busy day gives the day, the normal day and what to say about both", () => {
+  const { splitDays } = require("../lib/orderDay"), { readOrders } = require("../lib/orders");
+  const stub = { all: new Set(), face: new Set(["A", "B", "C"]), demand: {} };
+  // Each order has its rows under one number.
+  let text = "order,sku,qty,time\n", n = 0;
+  for (let d = 1; d <= 30; d++) for (let o = 0; o < (d === 12 ? 12 : 2 + (d % 3)); o++) { n++; for (const sku of d === 12 ? ["A", "B", "C"] : ["A", "B"]) text += `N${n},${sku},1,2027-03-${String(d).padStart(2, "0")} ${String(8 + (o % 8)).padStart(2, "0")}:15\n`; }
+  const r = splitDays(text);
+  assert.deepEqual([r.ok, r.days.length, r.busiest, r.chosen.day, r.chosen.orders, r.chosen.lines, r.chosen.units], [true, 30, "2027-03-12", "2027-03-12", 12, 36, 36]);
+  assert.equal(r.days[0].day, "2027-03-01"); assert.equal(r.days[0].units, 2 * 3); // 1 % 3 = 1 → 3 orders of 2 lines
+  assert.ok(r.normal !== "2027-03-12" && r.shares.normalOfBusiest > 0.1 && r.shares.normalOfBusiest < 0.5, `normal ${r.normal} ${r.shares.normalOfBusiest}`);
+  assert.match(r.notes[0], /The file has orders on 30 days \(2027-03-01 to 2027-03-30\)\. This is your busiest day, 2027-03-12: 36 units in 12 orders; a normal day \(2027-03-\d\d, the middle one\) has \d+ % of its units\./);
+  assert.match(r.notes[1], /2027-03-12 stands out: it has \d\.\d times the units of the next busiest day/);
+  // The rows go on as they are: only the orders of that day, whole, and the reader takes them.
+  assert.equal(r.changed, true);
+  const read = readOrders(r.text, stub);
+  assert.deepEqual([read.ok, read.summary.pairs, read.summary.orders], [true, 36, 12]);
+  // The normal day, and a day given.
+  const normal = splitDays(text, { which: "normal" });
+  assert.deepEqual([normal.chosen.day === r.normal, normal.chosen.by, /This is a normal day, 2027-03-\d\d: \d+ units in \d+ orders; your busiest day is 2027-03-12 with 36 units/.test(normal.notes[0])], [true, "normal", true]);
+  const given = splitDays(text, { day: "2027-03-05" });
+  assert.deepEqual([given.chosen.day, given.chosen.by, /the day you gave/.test(given.notes[0])], ["2027-03-05", "given", true]);
+  const missing = splitDays(text, { day: "2027-04-01" });
+  assert.deepEqual([missing.ok, /the file has no orders on 2027-04-01; its days are 2027-03-01, 2027-03-02/.test(missing.errors[0])], [false, true]);
+  assert.throws(() => splitDays(text, { which: "tomorrow" }), /which must be/);
+});
+
+test("orderDay: month-first dates over two days, an order over midnight, a first day half there, times before the start", () => {
+  const { splitDays } = require("../lib/orderDay");
+  // Month first and nothing above 12: the reader takes the reading that gives the short span; the answer carries its warning, not a stretched 31-day run.
+  const amb = splitDays("order,sku,qty,time\n1,A,1,03/04/2027 08:00\n2,A,1,03/05/2027 09:00\n3,A,2,03/05/2027 10:00\n");
+  assert.deepEqual([amb.ok, amb.dateOrder, amb.days.map((d) => d.day), /read month first, because no number goes above 12/.test(amb.warnings[0])], [true, "mdy", ["2027-03-04", "2027-03-05"], true]);
+  assert.deepEqual(splitDays("order,sku,qty,time\n1,A,1,03/04/2027 08:00\n2,A,1,03/05/2027 09:00\n", { dateOrder: "dmy" }).days.map((d) => d.day), ["2027-04-03", "2027-05-03"]);
+  assert.deepEqual(splitDays("order,sku,qty,time\n1,A,1,13/03/2027 08:00\n2,A,1,14/03/2027 09:00\n").days.map((d) => d.day), ["2027-03-13", "2027-03-14"]);
+  // An order that runs over midnight belongs to the day of its last row, whole; the clock goes on past 24:00 in its times.
+  const over = splitDays("order,sku,qty,time\n1,A,1,2027-03-01 09:00\n2,A,1,2027-03-01 23:50\n2,B,1,2027-03-02 00:10\n3,A,1,2027-03-02 09:00\n3,B,1,2027-03-02 09:30\n3,C,1,2027-03-02 10:00\n", { day: "2027-03-02" });
+  assert.deepEqual([over.days.map((d) => [d.day, d.orders, d.lines, d.units]), over.chosen.lines], [[["2027-03-01", 1, 1, 1], ["2027-03-02", 2, 5, 5]], 5]);
+  assert.match(over.text, /^order,sku,qty,time\n2,A,1,2027-03-01 23:50:00\n2,B,1,2027-03-02 00:10:00\n3,A,1,2027-03-02 09:00:00\n/);
+  assert.equal(over.origin, 10); // an order arrives with its last row (00:10), as the reader counts it, so the run starts at the earliest such arrival
+  // A first day that is only half there (the file starts at noon): the normal day does not use it, nor the last day.
+  let half = "order,sku,qty,time\n";
+  const day = (d, orders, h) => { for (let o = 0; o < orders; o++) half += `${d}-${o},A,1,2027-03-${d} ${String(h + (o % 4)).padStart(2, "0")}:00\n`; };
+  day("01", 1, 12); day("02", 10, 8); day("03", 12, 8); day("04", 8, 8); day("05", 30, 8); day("06", 9, 8);
+  const h = splitDays(half);
+  assert.deepEqual([h.busiest, h.normal, h.shares.normalOfBusiest], ["2027-03-05", "2027-03-02", 10 / 30]); // days 2 to 5 have 10, 12, 8 and 30 units: the lower middle of 8, 10, 12, 30 is 10
+});
+
+test("orderDay: before the start moved to the start, clock times only, no dates, dates only, and what the answer says when the day is too big", () => {
+  const { splitDays } = require("../lib/orderDay"), { readOrders } = require("../lib/orders");
+  const stub = { all: new Set(), face: new Set(["A", "B"]), demand: {} };
+  // Orders before the start move to it (the clock of the first order stays the start), and the change is counted.
+  const early = splitDays("order,sku,qty,time\n1,A,1,2027-03-01 06:30\n2,B,2,2027-03-01 09:00\n3,A,1,2027-03-02 07:00\n4,A,1,2027-03-02 10:00\n", { day: "2027-03-01", start: 8 * 60 });
+  assert.deepEqual([early.ok, early.clamped, early.origin, early.changed], [true, 1, 480, true]);
+  assert.match(early.text, /\n1,A,1,2027-03-01 08:00\n2,B,2,2027-03-01 09:00:00\n$/);
+  assert.equal(readOrders(early.text, stub).waves.length > 0, true);
+  // One day, no start: nothing changes, the text is the file's own and the origin is the clock of the first order.
+  const same = splitDays("order,sku,qty,time\n1,A,1,2027-03-01 09:00\n2,B,2,2027-03-01 10:30\n");
+  assert.deepEqual([same.changed, same.days.length, same.chosen, same.origin, same.notes], [false, 1, null, 9 * 60, []]);
+  // Clock times only: no day to choose; before-start orders are moved as well.
+  const clock = splitDays("order,sku,qty,time\n1,A,1,06:30\n2,B,2,09:00\n", { start: 7 * 60 });
+  assert.deepEqual([clock.days.length, clock.clamped, clock.origin, clock.changed, clock.notes], [0, 1, 420, true, []]);
+  // Dates only: no clock to move, the pickers' start stays what was asked.
+  const dateOnly = splitDays("order,sku,qty,time\n1,A,1,2027-03-01\n2,B,2,2027-03-02\n3,A,1,2027-03-02\n", { start: 8 * 60 });
+  assert.deepEqual([dateOnly.dateOnly, dateOnly.clamped, dateOnly.origin, dateOnly.chosen.day], [true, 0, 480, "2027-03-02"]);
+  // No time column: nothing to cut; a day asked for is refused in a sentence.
+  const none = splitDays("order,sku,qty\n1,A,1\n2,B,2\n");
+  assert.deepEqual([none.ok, none.hasTime, none.changed, none.days.length], [true, false, false, 0]);
+  const asked = splitDays("order,sku,qty\n1,A,1\n", { day: "2027-03-01" });
+  assert.deepEqual([asked.ok, /day needs a time column with dates/.test(asked.errors[0])], [false, true]);
+  // A day over what the engine takes: says so with the days that fit; "largest" takes the busiest that fits and says it skipped one.
+  let huge = "order,sku,qty,time\n";
+  for (let i = 0; i < 51; i++) huge += `big${i},A,1000,2027-03-02 ${String(8 + (i % 8)).padStart(2, "0")}:00\n`;
+  huge += "s1,A,5,2027-03-01 09:00\ns2,A,7,2027-03-03 09:00\ns3,A,3,2027-03-03 10:00\n";
+  const tooBig = splitDays(huge);
+  assert.match(tooBig.errors[0], /2027-03-02 has 51000 units \(every unit counts as one pick\); this tool takes up to 50000 units in a day\. Days that fit: 2027-03-03 \(10\), 2027-03-01 \(5\); ask for one of them with day, or for the normal day, 2027-03-03\./);
+  const largest = splitDays(huge, { which: "largest" });
+  assert.deepEqual([largest.ok, largest.chosen.day, largest.chosen.by], [true, "2027-03-03", "largest"]);
+  assert.match(largest.notes[0], /Your busiest day, 2027-03-02, has 51000 units, more than the 50000 this tool takes in a day; this is the busiest day that fits, 2027-03-03: 10 units in 2 orders\./);
+  // A row above 1000 units in the day chosen is named by its line; elsewhere in the file it does not stop the other days.
+  const wholesale = splitDays("order,sku,qty,time\n1,A,5,2027-03-01 09:00\n2,A,2400,2027-03-02 09:00\n3,A,4,2027-03-03 09:00\n", { day: "2027-03-03" });
+  assert.deepEqual([wholesale.ok, wholesale.days.map((d) => d.fits)], [true, [true, false, true]]);
+  const wsDay = splitDays("order,sku,qty,time\n1,A,5,2027-03-01 09:00\n2,A,2400,2027-03-02 09:00\n", { day: "2027-03-02" });
+  assert.match(wsDay.errors[0], /2027-03-02 has 1 row with more than 1000 units in one line \(line 3\)/);
 });
 
 test("run: own orders all accounted for, resumed from disk, repeats exactly", async () => {
