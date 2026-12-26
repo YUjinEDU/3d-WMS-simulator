@@ -95,17 +95,15 @@ function batchProps(group, ceiling, mark) {
   });
 }
 
-export function buildBuilding({ bounds, bays, io, aisleSigns, cad }) {
+// floor: the floor model (sim/floorPlan.js): hall, doors and packing zone come from it, never computed here.
+export function buildBuilding({ bounds, bays, io, aisleSigns, cad, floor: plan }) {
   const group = new Group();
   const ceiling = new Group(); // hidden when the camera is above the roof, so the overview stays clear
   group.add(ceiling);
   const colliders = [];
 
   // scene z = -plan y (north is -z)
-  const hall = cad && cad.hall;
-  const B = hall
-    ? { west: hall.west, east: hall.east, north: -hall.north, south: -hall.south }
-    : { west: bounds.minX - 5, east: bounds.maxX + 20, north: bounds.minZ - 6, south: bounds.maxZ + 12 };
+  const B = plan.bounds;
   const BW = B.east - B.west, BD = B.south - B.north;
   const cx = (B.west + B.east) / 2, cz = (B.north + B.south) / 2;
   const H = WALL_H;
@@ -125,9 +123,7 @@ export function buildBuilding({ bounds, bays, io, aisleSigns, cad }) {
   group.add(floor);
 
   // Dock door Z centres from CAD (needed here so the east wall leaves real openings at Bays A/B/C)
-  const doorZs = cad && cad.dockDoors && cad.dockDoors.length
-    ? cad.dockDoors.map((d) => -d.y).sort((a, b) => a - b)
-    : [0.165, 0.255, 0.346].map((f) => B.north + BD * f);
+  const doorZs = plan.doorZs.slice(); // a copy: the sim keeps doorZs as its own state
 
   // ---------- walls (north/south/west single-sided inward; east wall has real openings at Bays A/B/C) ----------
   const wallTex = wallPanelTexture();
@@ -250,8 +246,7 @@ export function buildBuilding({ bounds, bays, io, aisleSigns, cad }) {
     lines.push({ x: (r.x0 + r.x1) / 2, y: 0.005, z: r.z + f * (RACK_DEPTH / 2 + 0.15), sx: r.x1 - r.x0, sy: 0.004, sz: 0.07 })));
 
   // ---------- I/O picking station (centre, CC-08) ----------
-  const rightSouth = Math.max(...bays.filter((b) => b.x0 > io.x).map((b) => b.z)) + RACK_DEPTH / 2;
-  const zone = { x0: io.x + 1.8, x1: io.x + 10.5, z0: Math.max(io.z, rightSouth) + 1.6, z1: Math.max(io.z, rightSouth) + 7.6 };
+  const zone = plan.packing;
   const hz = lambert(0xffffff, { map: texClone(hazardTexture(), 12, 1) });
   const zx = (zone.x0 + zone.x1) / 2, zz = (zone.z0 + zone.z1) / 2, zw = zone.x1 - zone.x0, zd = zone.z1 - zone.z0;
   group.add(instancedBoxes(hz, [

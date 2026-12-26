@@ -10,6 +10,7 @@ import {
 } from "./footwear/layout";
 import { buildRacks } from "./footwear/racks";
 import { buildBuilding, WALL_H } from "./footwear/building";
+import { buildFloor, floorGeometry } from "./sim/floorPlan";
 import { buildExterior } from "./footwear/exterior";
 import NavigationControls from "./footwear/NavigationControls";
 import StockRacks from "./footwear/StockRacks";
@@ -84,11 +85,12 @@ class FootwearSimulator extends Simulator {
     this.bays = computeBays(this.locs);
     this.rows = computeRows(this.bays);
     this.bounds = sceneBounds(this.bays);
-    const cc8 = this.meta.supportPoints.find((p) => p.label === "CC-08");
-    this.io = cc8 ? { x: this.T.x(cc8.x), z: this.T.z(cc8.y) } : { x: 0, z: 0 };
+    const plan = { locs: this.locs, supportPoints: this.meta.supportPoints, T: this.T, cad: this.meta.cad };
+    this.floor = buildFloor({ ...plan, ...floorGeometry(plan), profile: (this.meta.cad && this.meta.cad.floorProfile) || "cad" });
+    this.io = this.floor.io;
 
     this.racks = buildRacks(this.bays, this.rows, this.locs);
-    this.building = buildBuilding({ bounds: this.bounds, bays: this.bays, io: this.io, aisleSigns: this.aisleSigns(), cad: this.meta.cad });
+    this.building = buildBuilding({ bounds: this.bounds, bays: this.bays, io: this.io, aisleSigns: this.aisleSigns(), cad: this.meta.cad, floor: this.floor });
     this.scene.add(this.racks.group, this.building.group);
     this.exterior = buildExterior({ bounds: this.building.bounds, doorZs: this.building.doorZs });
     this.scene.add(this.exterior.group);

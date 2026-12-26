@@ -78,6 +78,7 @@ export default class Replay {
       zone: w.building.zone,
       bounds: w.building.bounds,
       doorZs: w.building.doorZs,
+      floor: w.floor,
       pickCapacity: PICK_CAPACITY,
       caseCapacity: CASE_CAPACITY,
       pickerCount: this.pickerCount,
