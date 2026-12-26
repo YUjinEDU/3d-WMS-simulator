@@ -202,5 +202,5 @@ shared computer.
 `lib/engine.js` the only file that runs the simulator · `lib/store.js` what is kept · `python/` · `samples/` ·
 `benchmarks/` · `test/`
 
-Tests, about a minute: `node lab/test/test_lab.js`. A new tool is one object in `tools/`, listed in `lib/tools.js`; the command line, Python and MCP
+Tests, about three minutes: `node lab/test/test_lab.js`. A new tool is one object in `tools/`, listed in `lib/tools.js`; the command line, Python and MCP
 pick it up from there. A tool with `fromFile` takes a plain file on the command line and prints its `text`.
