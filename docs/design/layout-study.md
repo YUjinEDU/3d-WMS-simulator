@@ -608,6 +608,48 @@ the I/O row. This is CAD geometry, kept for the goldens, and the floor test name
   - whether the engine runs cleanly without replenishment;
   - the candidate mechanisms in appendix A.
 
+## 8. The pilot: one block, pickers with totes (design, 2026-12-27)
+
+The pilot is one block of shelving with a front and a back cross aisle, and packing at the front in the middle. Pickers
+carry a tote. Everything is opt-in and fixed at `reset()`; the CAD plan and the goldens are untouched. This note was
+written before any code.
+
+**Built-in assumptions the pilot meets, and how it goes round each:**
+
+| Assumption | Where (read) | The pilot |
+|---|---|---|
+| Three corridors LC, CC, RC | `buildFloor` throws without RC; `rcX` is read in `TrafficGrid` (strips, aisle codes, `placeTaken`, waits), `routeStep.js:300, 917`, `aside.js:102`, `space.js:29`, `forkliftTraffic.js:181`, `dispatch.js:144`, `picking.js:106, 236`, `routing.js` R side | Floor profile `"block"`: corridors back (LC) and front (CC) only. The inherited code sees `rcX = Infinity`: no strip matches, and no nearest-corridor choice picks it (`NaN` would, in `nearestCorridorX`) |
+| Two blocks, sides L/R | `routing.js` groups stops by `sx < ccX` | The block is the engine's left block. Routing's single-side sweep between front and back is used unchanged |
+| An aisle is ±0.78 m of its line, aisles are 1.47 m | `AISLE_Z_TOL`, `CORRIDOR_HALF_W`, literals in `routeStep`, `space.js` | The pilot labels places from the floor's own aisle width and racks |
+| The picker is a trolley with a person at its bar | `cart.js`; `routeStep` (`stepAgent` `cart: true`, gaps between trolleys, making room, reversal); `rackClearance` trolley boxes; the trolley pool in `dispatch.js:193`; "trolley first" waiting places at the tables | Not used. A body and a tote, with the dimensions in one named place |
+| One crew per aisle, or same-direction through trips | `mayJoin`, `claimAisle`, `mayNotEnter`, the mouth queue, 1.5 m cell ownership, the stand check, give-way pockets (`TrafficGrid.js:475-551, 620-645, 803-813`; `routeStep.js:1177-1207`) | Replaced by an exit-safe admission rule (single file) and by passing where the free strip fits both |
+| Dispatch and look-ahead read the lock | `dispatch.js:170-237` counts pickers in and before an aisle; `picking.js:608` reads `aisle.mode/dir` | Aisle membership is kept in the same `aisles` map, so dispatch counts it. The look-ahead asks the grid's own admission rule (a call-site change of one line) |
+
+**Recommendation: a second movement path, and I am building it.** Every rule in `routeStep` moves a trolley. A
+body-only branch would touch nearly every function there, put the goldens at risk, and still leave a model shaped like a
+trolley.
+
+The pilot's grid, `ToteGrid`, extends `TrafficGrid` and overrides only what moves people and admits them:
+
+- `walk`, `tryStepPicker`, `holdForPick`, the release functions, place labels, staging and packing spots.
+
+It keeps the interface `picking.js` already calls. What a run measures stays on the real picking path:
+
+- dispatch, routing, pick times, the WMS, totes, packing and the ledger.
+
+**Single file** (aisles too narrow to pass). Each picker in an aisle has its remaining stretch: where it is, its stops,
+and the end it leaves by. People in one aisle never change order. A newcomer is admitted only if, against everyone
+already inside, one of these holds (in all other cases it waits outside the mouth):
+
+- Both leave by the newcomer's end, and the newcomer's whole stretch lies nearer that end than all of the other's. The
+  deeper one waits behind and follows it out.
+- The newcomer leaves by its own end, the other by the far end, and the stretches do not overlap.
+- Both leave by the far end, and the one ahead only moves away. They leave in order.
+
+Waits then point one way only, so they end. The rule is re-checked on a reroute and on a cancelled trip.
+
+**Passing** (Part B) is allowed where the clear strip holds two bodies with their totes and the margins.
+
 ## Appendix A. Candidate mechanisms read but not tested
 
 A reading of the movement code listed further ways a short east block *could* hold pickers up. None matched what was
