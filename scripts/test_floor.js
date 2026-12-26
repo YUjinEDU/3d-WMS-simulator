@@ -17,9 +17,10 @@ const os = require("node:os");
 const path = require("node:path");
 const { World, runJob } = require("../lab/lib/engine");
 const { freeze } = require("../lab/lib/spec");
-const { racksForGrid } = require("../src/core/sim/movement/rackClearance");
+const { racksForGrid, trolleyRackOverlap } = require("../src/core/sim/movement/rackClearance");
 
 const BAY_M = 147.6 * 0.0254; // one bay of the CAD plan, 3.749 m
+const RUN_GAP = 5 * 0.0254;   // a run of n bays is n bays less one upright gap: 5 in (3 CAD bays: 11.12 m)
 const SMALL = { northAisles: 2, southAisles: 2, westBays: 3, eastBays: 3 };
 const world = (layout) => { const { job, inputs } = freeze({ layout, seed: 1, hours: 0.2, pickers: 2 }); return new World(job, inputs); };
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a.toFixed(3)}, expected ${b.toFixed(3)} (±${tol})`);
@@ -48,10 +49,13 @@ const small = world(SMALL).sim, wide = world({ ...SMALL, westBays: 10 }).sim;
   assert.equal(t.aisleZs.length, 5);
   assert.equal(t.rightAisleZs.length, 3);
   near(t.rightAisleZs[2], small.io.z, 0.01, "east block ends at the I/O row");
-  // Racks: one rack line between two neighbouring rows, west 4 lines, east 2, each 3 bays long.
+  // Racks: one rack line between two neighbouring rows, west 4 lines, east 2. West 3 bays on the floor; east 3 counts the
+  // bay above the centre aisle (levels 3-4 only, lab/lib/layout.js), so 2 on the floor.
   const racks = racksForGrid(t), west = racks.filter((r) => r.x1 < t.ccX), east = racks.filter((r) => r.x0 > t.ccX);
   assert.equal(west.length, 4);
   assert.equal(east.length, 2);
+  for (const r of west) near(r.x1 - r.x0, 3 * BAY_M - RUN_GAP, 0.02, "west rack, 3 bays");
+  for (const r of east) near(r.x1 - r.x0, 2 * BAY_M - RUN_GAP, 0.02, "east rack, 2 floor bays");
   // 7 more west bays: the west cross aisle moves 7 x 147.6 in, the west racks grow by as much, nothing else moves.
   const tw = wide.traffic, wideWest = racksForGrid(tw).filter((r) => r.x1 < tw.ccX);
   near(t.lcX - tw.lcX, 7 * BAY_M, 0.005, "west cross aisle moved");
@@ -85,8 +89,9 @@ for (const [name, s] of [["small", small], ["eastBays 3", world({ eastBays: 3 })
 // ---------- 4. racks solid, corridors end at the racks, anchors in their own place ----------
 for (const [name, s] of [["CAD", world({}).sim], ["small", small], ["eastBays 2", world({ eastBays: 2 }).sim], ["eastBays 4", world({ eastBays: 4 }).sim]]) {
   const t = s.traffic, racks = racksForGrid(t);
-  const loose = s.locs.filter((l) => l.level === 1 && !racks.some((r) => inside(r, l.sx, l.rackZ)));
-  assert.equal(loose.length, 0, `${name}: ${loose.length} level-1 locations stand outside every solid rack, e.g. ${loose[0]?.id}`);
+  // Solid as movement sees it: a trolley set down on the location hits a rack in the collision test routeStep uses.
+  const loose = s.locs.filter((l) => l.level === 1 && !trolleyRackOverlap(l.sx, l.rackZ, 0, racks).box);
+  assert.equal(loose.length, 0, `${name}: ${loose.length} level-1 locations a trolley could stand on, e.g. ${loose[0]?.id}`);
   // A cross aisle is free floor along its whole line (the CAD bays 25/26 stand above the centre one at levels 3-4 only).
   for (const c of s.floor.corridors) for (let z = Math.max(c.zs[0], c.z0); z <= c.zs[c.zs.length - 1]; z += 0.25) {
     assert.ok(!racks.some((r) => inside(r, c.x, z)), `${name}: ${c.id} is blocked by a rack at z ${z.toFixed(2)}`);

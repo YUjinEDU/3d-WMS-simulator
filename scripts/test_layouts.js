@@ -6,10 +6,12 @@
 // D fail the sweep only above 1% of the runs, as in test_liveness.js. A run that deadlocks stays a failed run.
 //
 //   --quick  (default) seeds 1 and 2, 6 pickers, 1 h: the CAD plan, 2/3/4 east bays (the old stall), the small 2+2 layout,
-//            10 west bays, 14 north rows, and 2 east bays at 8 pickers. About a minute with 2 jobs.
+//            10 west bays, 14 north rows, 1 south row (the centre corridor ends close south of I/O), and 2 east bays at
+//            8 pickers. About a minute with 2 jobs.
 //   --full   every range end and the steps between (east 2-10, west 2-10, north and south rows, reserve 1, mixed),
 //            seeds 1-4, 6 and 8 pickers, 2 h. For the supervisor: about 224 runs.
-// Usage: node scripts/test_layouts.js [--quick | --full] [--jobs=N] [--json=file]
+//   --check-plan  builds every layout of the chosen form once (no run) and reports any that is refused or unreached.
+// Usage: node scripts/test_layouts.js [--quick | --full] [--check-plan] [--jobs=N] [--json=file]
 const { fork } = require("node:child_process");
 const fs = require("node:fs");
 
@@ -22,7 +24,7 @@ const SMALL = { northAisles: 2, southAisles: 2, westBays: 3, eastBays: 3 };
 function plan() {
   if (!process.argv.includes("--full")) {
     const one = (layout, pickers = 6) => [1, 2].map((seed) => ({ layout, seed, pickers, hours: 1 }));
-    return [one({}), one({ eastBays: 2 }), one({ eastBays: 3 }), one({ eastBays: 4 }), one(SMALL), one({ westBays: 10 }), one({ northAisles: 14 }), one({ eastBays: 2 }, 8)].flat();
+    return [one({}), one({ eastBays: 2 }), one({ eastBays: 3 }), one({ eastBays: 4 }), one(SMALL), one({ westBays: 10 }), one({ northAisles: 14 }), one({ southAisles: 1 }), one({ eastBays: 2 }, 8)].flat();
   }
   const layouts = [{}];
   for (let n = 2; n <= 10; n++) layouts.push({ eastBays: n });
@@ -45,8 +47,8 @@ function runOne(cfg) {
   watch = null;
   const { freeze } = require("../lab/lib/spec"), { runJob } = require("../lab/lib/engine"), { geometryProblems } = require("../lab/lib/layout");
   const { job, inputs } = freeze({ layout: cfg.layout, seed: cfg.seed, hours: cfg.hours, pickers: cfg.pickers });
-  let problems = [];
-  const rec = runJob(job, inputs, (w) => { problems = Object.keys(cfg.layout).length ? geometryProblems(w.sim) : []; });
+  let problems = [], streak = 0;
+  const rec = runJob(job, inputs, (w) => { problems = Object.keys(cfg.layout).length ? geometryProblems(w.sim) : []; streak = w.sim.traffic.maxBackoffStreak; });
   if (!watch) throw Error("the lab run did not use the full watch");
   const f = [];
   for (const p of problems) f.push("GEO " + p);
@@ -59,13 +61,35 @@ function runOne(cfg) {
   if (watch.personHitTicks) f.push(`P ${watch.personHitTicks} ticks, first: ${JSON.stringify(watch.personHits[0])}`);
   for (const k of ["C", "K", "J", "X", "D", "S"]) if (watch.found[k].ticks) f.push(`${k} ${watch.found[k].ticks} ticks, first: ${JSON.stringify(watch.found[k].first)}`);
   if (watch.gapViolationTicks) f.push(`V ${watch.gapViolationTicks} ticks of overlapping forklifts`);
+  if (streak > 3) f.push(`B ${streak} back-offs in a row for one wait cycle`); // as test_liveness.js MAX_BACKOFF_STREAK
   if (rec.ledgerClosure !== 0) f.push(`U ledger does not close: ${rec.ledgerClosure}`);
   return { ...cfg, failures: f, picked: rec.metrics.pickedLines, short: rec.metrics.shortLines, status: rec.status };
 }
 
-if (process.argv[2] === "--worker") {
+if (process.argv.includes("--check-plan")) {
+  const { freeze } = require("../lab/lib/spec"), { World } = require("../lab/lib/engine"), { geometryProblems } = require("../lab/lib/layout");
+  const seen = new Set();
+  let bad = 0;
+  for (const c of plan()) {
+    const key = JSON.stringify(c.layout);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    let why = [];
+    try { const { job, inputs } = freeze({ layout: c.layout, seed: 1, hours: 0.1, pickers: c.pickers }); why = geometryProblems(new World(job, inputs).sim); } catch (e) { why = [e.message]; }
+    if (why.length) bad++;
+    console.log(`${why.length ? "FAIL" : "ok  "} ${key}${why.length ? ": " + why.join("; ") : ""}`);
+  }
+  console.log(`Layout plan: ${seen.size} layouts, ${bad} refused or unreached`);
+  if (bad) process.exitCode = 1;
+} else if (process.argv[2] === "--worker") {
   fullWatch();
-  process.on("message", (cfg) => { const c0 = process.cpuUsage(); const r = runOne(cfg); const c = process.cpuUsage(c0); r.cpuSec = (c.user + c.system) / 1e6; process.send(r); });
+  // A run that throws is a failed run with its error, so the sweep still ends with its summary.
+  process.on("message", (cfg) => {
+    const c0 = process.cpuUsage();
+    let r;
+    try { r = runOne(cfg); } catch (e) { r = { ...cfg, failures: ["E " + String(e && e.stack || e).split("\n").slice(0, 3).join(" | ")], picked: 0, short: 0, status: "error" }; }
+    const c = process.cpuUsage(c0); r.cpuSec = (c.user + c.system) / 1e6; process.send(r);
+  });
 } else {
   const cfgs = plan(), jobs = Math.max(1, Math.min(cfgs.length, Number(arg("jobs", "2"))));
   const results = [], t0 = Date.now(), queue = [...cfgs];

@@ -5,10 +5,11 @@
 const { parse, pickColumns, write } = require("./csv");
 
 const CAD = Object.freeze({ northAisles: 9, southAisles: 7, westBays: 6, eastBays: 6, reserveLevels: 2 });
-// East bays from 2: the old stalls at 2-4 bays (a bench or staging point read as the endless east corridor) are gone
-// since the movement rebuild, and a moved layout now reads corridors as regions that end at their racks
-// (sim/floorPlan.js, docs/design/layout-study.md). 1 bay stays refused: the east block is then under 5 m wide and
-// movement derives no racks for it. scripts/test_layouts.js sweeps the range.
+// eastBays counts the bay above the centre aisle (levels 3-4 only), as the CAD plan's 6 do: n east bays leave n - 1 on
+// the floor. From 2 (one floor bay): the old stalls at 2-4 (a bench or staging point read as the endless east
+// corridor) are gone since the movement rebuild, and a moved layout reads corridors as regions that end at their racks
+// (sim/floorPlan.js, docs/design/layout-study.md). 1 stays refused: it leaves no east bay on the floor, a one-block
+// hall the engine does not build yet (step 2 of the layout plan). scripts/test_layouts.js sweeps the range.
 const RANGE = Object.freeze({ northAisles: [2, 14], southAisles: [1, 7], westBays: [2, 10], eastBays: [2, 10], reserveLevels: [1, 2] });
 const UNSUPPORTED = {
   aisleWidthM: "the engine models 1.47 m aisles, where two trolleys cannot pass; wider or narrower aisles need the movement work of phases 10-16",
