@@ -59,7 +59,7 @@ const live = {
   /** Fixed for the run. How many pieces fit where one shoe box fits on the trolley (absent: 1, a shoe box). 0.5: an item
    * takes two box places. A tote compartment then holds 4 x unitsPerBox pieces of one order, a trip 27 x unitsPerBox
    * (subsystems/dispatch.js). @param {unknown} x */
-  unitsPerBox: x => { if (x !== 0.5) range("unitsPerBox", x, 1, 24); return x; },
+  unitsPerBox: x => x === 0.5 ? 0.5 : range("unitsPerBox", x, 1, 24),
   /** At most this many visits (different order, SKU and place) on one trip (absent: no limit but tripUnits). @param {unknown} x */
   tripVisits: x => range("tripVisits", x, 1, 27),
   /** @param {unknown} x */
