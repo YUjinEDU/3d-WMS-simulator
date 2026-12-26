@@ -1,4 +1,4 @@
-# 3D WMS Simulator
+# warehouse-whatif
 
 **English** · [한국어](README.ko.md)
 
@@ -59,15 +59,15 @@ npm start
 Open <http://localhost:3001/ask/> and drop your file on the page. CI checks in Chrome that a dropped file gives the same
 answer as the command. The 3D warehouse is at <http://localhost:3001/>.
 
-<!-- After the first release (package published, page deployed), uncomment this block and put in the real name and address.
+<!-- After the first release (package published, page deployed), uncomment this block and put in the real address.
 ## Without cloning
 
 With Node 20 or newer and nothing else: the answer for your file, then the page and the 3D warehouse on
 http://localhost:3001.
 
 ```bash
-npx <name> people orders.csv
-npx <name>
+npx warehouse-whatif people orders.csv
+npx warehouse-whatif
 ```
 
 Or open the page, nothing to install: https://<owner>.github.io/<repository>/ask/
@@ -85,13 +85,14 @@ Or open the page, nothing to install: https://<owner>.github.io/<repository>/ask
 - **What you did not give is assumed and listed beside the answer.** Every ordered product is on its shelf, and a piece
   takes the room of a shoe box unless you give `--itemSize`. That room moves the answer most: on one day, 1, 2 or 4 pieces
   in a shoe box's place gave 5, 3 and 2 pickers. [Review of the people answer](docs/design/people-review.md)
-- **The reader can still misread your file.** Of 51 real order exports it had never seen, it read 29 right at once,
-  asked the right question for 12, refused 8 and read 2 wrong without saying so. Every answer begins with the columns it
+- **The reader can still misread your file.** We tested it on 51 exports it had never seen: the column names of real
+  shop and warehouse programs, with rows we made up. It read 29 right at once, asked the right question for 12, refused 8
+  and read 2 wrong without saying so. Every answer begins with the columns it
   read: check them.
   [Known gaps](docs/product.md#known-gaps-in-the-model)
 
-Not there yet ([product goal](docs/product.md)): which products to move, your own floor plan, and a 3D view that opens at
-the moment orders fell behind.
+Not there yet ([product goal](docs/product.md)): your own room, compared with the same room after you move the
+shelves ([design](docs/design/two-rooms.md)), and a 3D view that opens at the moment orders fell behind.
 
 ## What is inside, for developers
 
