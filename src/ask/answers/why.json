@@ -1,7 +1,7 @@
 {
  "pickers": 2,
  "deadline": "12:30",
- "answer": "Waiting for a free picker. With one more picker (3), 182 of 183 late orders are on time (3 tries with the same luck); 1 still late. 183 of 624 orders over 3 tries are packed after 12:30. Some orders are never packed (1 to 2 per try): the engine holds them as an exception (\"pack queue: no recorded pick\"). No change of crew or trips helps; they are left out below.",
+ "answer": "Waiting for a free picker. With one more picker (3), 184 of 184 late orders are on time (3 tries with the same luck). 184 of 624 orders over 3 tries are packed after 12:30. Every order of the file is packed on each of the 3 tries.",
  "causes": "The change helps on 3 of 3 tries with late orders. Longest stretch without a free picker for the late orders: 07:38 to 14:54, 86 orders waiting, try 2, tick 240.",
  "table": {
   "columns": [
@@ -29,7 +29,7 @@
    [
     "waiting at the packing bench and being packed",
     "2 min",
-    "2 %"
+    "1 %"
    ]
   ]
  },

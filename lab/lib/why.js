@@ -32,7 +32,15 @@ const groupOf = Object.fromEntries(CAUSES.flatMap((c) => c.stages.map((s) => [s,
 function summarize(record) {
   if (!record || record.status === "error" || !record.orderClock) return { status: "error", error: record?.error ?? "no order clock in the record", orders: [], places: null };
   const c = record.orderClock;
-  return { status: record.status, finished: record.finished, error: null, orders: c.orders, places: c.places, dt: c.dt };
+  return { status: record.status, finished: record.finished, error: null, orders: c.orders, places: c.places, dt: c.dt, outcome: unpackedOf(record.orderOutcome) };
+}
+
+// The orders the engine names as never packed (src/core/session/orderOutcome.js), in three groups: held at packing,
+// every line short, and still open when the run ended (picking, packing, not released).
+function unpackedOf(o) {
+  if (!o) return null;
+  const r = o.byReason;
+  return { total: o.total, packed: o.packed, held: r.held, short: r.nothing, open: r.picking + r.packing + r["not-released"] + r.other };
 }
 
 const usable = (s) => s && s.status === "ok";
@@ -198,7 +206,10 @@ function decide(question, seen) {
   const lateN = per.reduce((n, p) => n + p.late.length, 0), lost = per.reduce((n, p) => n + p.lost.length, 0), fixable = per.reduce((n, p) => n + p.fixable.length, 0);
   const held = per.reduce((n, p) => n + p.held.length, 0), heldWhy = [...new Set(good.flatMap((t) => t.summary.orders.filter(isHeld).flatMap((o) => o.segments.filter((g) => g.stage === "held").map((g) => g.place))))].filter(Boolean);
   const tryRows = per.map((p) => ({ seed: p.seed, orders: p.orders, held: p.held.length, late: p.late.length, lost: p.lost.length, lastPackedSec: p.lastPacked, unpacked: p.unpacked, rule: p.rule }));
-  const common = { problems, tries: tryRows, rule: RULE, late: lateN, lost, fixable, held, heldWhy, perTry: { late: per.map((p) => p.late.length), lost: per.map((p) => p.lost.length), held: per.map((p) => p.held.length) }, kind: per[0].rule.kind };
+  // Every order of the file packed, or how many were not: the day is done only when every order is packed.
+  const outs = good.map((t) => t.summary.outcome).filter(Boolean);
+  const neverPacked = outs.length < good.length ? null : ["held", "short", "open"].reduce((m, k) => ({ ...m, [k]: outs.map((o) => o[k]) }), { orders: outs.map((o) => o.total) });
+  const common = { problems, tries: tryRows, rule: RULE, late: lateN, lost, fixable, held, heldWhy, neverPacked, perTry: { late: per.map((p) => p.late.length), lost: per.map((p) => p.lost.length), held: per.map((p) => p.held.length) }, kind: per[0].rule.kind };
   if (!lateN) return { ...common, mode: "on-time", roomSec: Math.min(...per.map((p) => question.deadlineMin * 60 - p.lastPacked)), causes: [], stretch: null };
   // Where the late orders' time went, summed over the tries, per late order.
   const stages = {};

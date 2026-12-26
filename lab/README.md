@@ -26,7 +26,9 @@ The finish is set by the orders themselves: the last ones arrive at 09:40 and ar
 - **Finished** means the last order is packed: a picked order still waiting at packing is not done for the customer.
 - **Stock is not your problem here**: every product ordered is on its pick shelf in the ordered quantity from the start,
   nothing is refilled or received, and no reach truck drives (the engine setting `rules.stockRule: "enough"` with
-  `forklifts: 0`, which any trial can use). If more than 2 % of picks still find no stock on any try, the answer gives
+  `forklifts: 0`, which any trial can use). The record is the shelf: no pick goes unrecorded and no phantom stock is
+  counted, so no order is held at packing for a record error (`docs/design/unpacked-orders.md`); wrong scans and the
+  like still cost their time. A record's `orderOutcome` names every order that was not packed, and why. If more than 2 % of picks still find no stock on any try, the answer gives
   no time and says why.
 - **A row is one visit**: a row of quantity 12 is one walk, search, scan and confirmation, then 0.9 s for each further
   unit (measured on a real pick log for loose pieces, `docs/data/unit-time.md`; `--unitSec 4.3` for whole cases or

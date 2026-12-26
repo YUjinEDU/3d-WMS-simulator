@@ -93,7 +93,7 @@ else (async () => {
     assert.deepEqual(wrong, [], "layout");
     // The example opens without a click, and its answer is the saved one.
     await open("?lang=en", 1440, "light");
-    assert.match(await ev("document.getElementById('ask-head').textContent"), /^3 pickers are enough: the last order is packed at 12:26/);
+    assert.match(await ev("document.getElementById('ask-head').textContent"), /^3 pickers are enough: the last order is packed at 12:25/);
     // Keyboard alone: Tab reaches the language link, the file chooser, the deadline, the paste box and its button, the 3D link.
     const reached = new Set();
     for (let i = 0; i < 40; i++) {

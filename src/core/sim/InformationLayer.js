@@ -93,7 +93,8 @@ class InformationLayer {
     // Initialize SYSTEM stock from physical trueInventory, seeding phantom stock on a tiny fraction of bins.
     // D3: phantom stock belongs to the initial stock: one draw per cell, keyed by the cell under the stock
     // seed (isolated mode), so it is part of "same initial conditions" and no cell's draw moves another's.
-    const phantomRate = this.config.enabled ? (this.config.phantomInitialRate || 0) : 0;
+    // stockRule "enough": the record starts equal to the shelf (no phantom units). The draw is keyed by cell, so leaving it out moves no other draw.
+    const phantomRate = this.config.enabled ? (this.config.stockRule === "enough" ? 0 : this.config.phantomInitialRate || 0) : 0;
     for (const cells of trueInventory.locations.values()) {
       for (const c of cells) {
         const cid = cellId(c);

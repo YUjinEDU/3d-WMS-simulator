@@ -143,7 +143,7 @@ From `lab/lib/whyWords.js` (the example's why answer):
 
 ## Read as a stranger with an order file and no patience
 
-On the example as made again (3 pickers, 12:26):
+On the example as made again (3 pickers, 12:26 then; 12:25 since every order is packed, 2026-12-27):
 
 1. *Why 56 minutes?* "The last ones arrive at 11:30 and are packed about 56 min later. Even 8 pickers finish no
    earlier." Nothing says what fills those 56 minutes, so the visitor cannot tell whether it is the warehouse or the model.

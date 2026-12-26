@@ -78,7 +78,7 @@ class ScanningMethods {
   }
 
   grabBox(p, stop, d, at, c) {
-    if (d.attempt === 0) d.unscanned = Boolean(this.config.enabled) && this.streams.get("pick.unrecordedMove", p.id)() < (this.config.unrecordedMoveProb || 0);
+    if (d.attempt === 0) d.unscanned = Boolean(this.config.enabled) && this.streams.get("pick.unrecordedMove", p.id)() < (this.config.stockRule === "enough" ? 0 : this.config.unrecordedMoveProb || 0); // "enough": none
     // The original pick draws one wrong scan per line from this stream; here it is the first try that goes wrong.
     d.fault = null;
     if (d.attempt === 0 && !d.unscanned && !d.paper && this.config.enabled && this.streams.get("pick.wrongScan", p.id)() < (this.config.wrongScanProb || 0))
