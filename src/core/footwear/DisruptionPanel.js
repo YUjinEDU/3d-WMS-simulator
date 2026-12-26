@@ -1,6 +1,7 @@
 import { FIXED_DT } from "../sim";
 import { kinds, states, minutes, describe } from "../session/disruptionText";
 import { time } from "../session/labels";
+import { t, getLang } from "../words";
 
 const TICKS = 60/FIXED_DT;
 // Schedule, withdraw and end disturbances of the run on screen, or compare a run with and without one.
@@ -9,22 +10,22 @@ export function bindDisruptions(dialog, t, {note, changed, compare}) {
   pane.className = "wm_compare wm_disrupt";
   pane.hidden = true;
   pane.innerHTML = `
-    <h3>장애 실험 <span data-now></span></h3>
+    <h3>${t("dp.title")} <span data-now></span></h3>
     <form>
-      <label>종류<select data-kind></select></label>
-      <label data-target-label>대상<select data-target></select></label>
+      <label>${t("dp.kind")}<select data-kind></select></label>
+      <label data-target-label>${t("dp.target")}<select data-target></select></label>
       <label data-sku-label>SKU<input data-sku list="disrupt_skus" maxlength="60" size="14"><datalist id="disrupt_skus"></datalist></label>
       <label data-amount-label><span></span><input data-amount type="number"></label>
-      <label>시작 (분 뒤)<input data-after type="number" min="0" max="600" step="0.5" value="1" required></label>
-      <label data-length-label>지속 (분)<input data-length type="number" min="0.5" max="240" step="0.5" value="15"></label>
-      <button class="accent">장애 없는 경우와 비교</button>
-      <button type="button" data-apply>현재 실행에 넣기</button>
+      <label>${t("dp.after")}<input data-after type="number" min="0" max="600" step="0.5" value="1" required></label>
+      <label data-length-label>${t("dp.length")}<input data-length type="number" min="0.5" max="240" step="0.5" value="15"></label>
+      <button class="accent">${t("dp.compare")}</button>
+      <button type="button" data-apply>${t("dp.apply")}</button>
     </form>
     <p data-effect></p>
-    <h3>이 실행의 장애</h3>
-    <div data-list><table><thead><tr><th>번호</th><th>장애</th><th>시작</th><th>해제</th><th>상태</th><th>영향</th><th>남은 작업</th><th>회복까지</th><th></th></tr></thead><tbody></tbody></table></div>
-    <p>회복까지는 해제 시점부터 이 장애로 끊긴 작업이 모두 끝날 때까지의 시간입니다. 전체 대기나 처리량이 예전 수준으로 돌아왔다는 뜻은 아닙니다. 넣지 않으면 어떤 실행에도 장애가 생기지 않습니다.</p>
-    <button data-return>실험 목록으로</button>`;
+    <h3>${t("dp.list")}</h3>
+    <div data-list><table><thead><tr><th>${t("dp.col.no")}</th><th>${t("dp.col.disruption")}</th><th>${t("dp.col.start")}</th><th>${t("dp.col.end")}</th><th>${t("mon.state")}</th><th>${t("dp.col.effect")}</th><th>${t("dp.col.left")}</th><th>${t("dp.col.recover")}</th><th></th></tr></thead><tbody></tbody></table></div>
+    <p>${t("dp.note")}</p>
+    <button data-return>${t("dp.back")}</button>`;
   const body = dialog.querySelector(".wh_session_body");
   body.after(pane);
   const q = s=>pane.querySelector(s), kind = q("[data-kind]"), target = q("[data-target]"), amount = q("[data-amount]");
@@ -35,7 +36,7 @@ export function bindDisruptions(dialog, t, {note, changed, compare}) {
     const {sim} = t;
     if (kind.value === "aisle") {
       const ids = new Set(sim.locs.filter(l=>Math.abs(sim.T.z(l.aisleY)-sim.io.z) > 1).map(l=>sim.traffic.aisleIdAt(l.sx,sim.T.z(l.aisleY))).filter(Boolean));
-      return [...ids].map(id=>[id,zone(id)]).sort((a,b)=>a[1].localeCompare(b[1],"ko",{numeric:true}));
+      return [...ids].map(id=>[id,zone(id)]).sort((a,b)=>a[1].localeCompare(b[1],getLang(),{numeric:true}));
     }
     const list = {picker:sim.pickers.slice(0,sim.pickerCount),forklift:sim.forklifts,station:sim.packStations.slice(0,sim.packStationCount)}[kind.value] || [];
     return list.map(a=>[a.id,a.id]);
@@ -51,7 +52,7 @@ export function bindDisruptions(dialog, t, {note, changed, compare}) {
     q("[data-amount-label]").hidden = !range;
     amount.disabled = !range;
     if (range) [amount.min,amount.max,amount.value] = range;
-    q("[data-amount-label] span").textContent = {stock:"켤레",burst:"웨이브",lag:"확정마다 늦는 시간 (초)"}[k] || "";
+    q("[data-amount-label] span").textContent = {stock:t("unit.pairs"),burst:t("unit.waves"),lag:t("dp.lag")}[k] || "";
     q("[data-effect]").textContent = kinds[k].rule;
   }
   kind.onchange = choices;
@@ -64,25 +65,25 @@ export function bindDisruptions(dialog, t, {note, changed, compare}) {
     return v;
   }
   function list() {
-    q("[data-now]").textContent = "현재 +"+time(t.sim.simTime);
+    q("[data-now]").textContent = t("dp.now", { time: time(t.sim.simTime) });
     const rows = (t.sim.disruptions?.list || []).map(e=>{
       const tr = document.createElement("tr"), at = tick=>tick == null ? "—" : "+"+time(tick*FIXED_DT);
       const cells = [e.id,describe(e,zone),at(e.startedAt ?? e.start),at(e.endedAt ?? e.end),states[e.state],
         e.startedAt == null ? "—" : kinds[e.kind].affected+" "+e.affected,e.state === "recovering" ? t.sim.disruptionBacklog(e) : "—",
-        e.recoveredAt == null ? "—" : minutes(e.recoveredAt-e.endedAt)+"분"];
+        e.recoveredAt == null ? "—" : t("common.minutes", { minutes: minutes(e.recoveredAt-e.endedAt) })];
       for (const c of cells) tr.insertCell().textContent = c;
       const act = tr.insertCell();
       if (e.state === "scheduled" || e.state === "active") {
         const b = document.createElement("button");
-        b.textContent = e.state === "scheduled" ? "예약 취소" : "지금 해제";
-        b.onclick = ()=>{ if (send("restore",e.id)) note(describe(e,zone)+(e.state === "cancelled" ? " 예약을 취소했습니다." : "을(를) 해제합니다. 창을 닫고 재생하세요.")); };
+        b.textContent = e.state === "scheduled" ? t("dp.cancel") : t("dp.release");
+        b.onclick = ()=>{ if (send("restore",e.id)) note(t(e.state === "cancelled" ? "dp.cancelled" : "dp.released", { what: describe(e,zone) })); };
         act.append(b);
       }
       return tr;
     });
     if (!rows.length) {
       const tr = document.createElement("tr"), td = tr.insertCell();
-      td.colSpan = 9; td.textContent = "넣은 장애가 없습니다.";
+      td.colSpan = 9; td.textContent = t("dp.none");
       rows.push(tr);
     }
     q("tbody").replaceChildren(...rows);
@@ -96,7 +97,7 @@ export function bindDisruptions(dialog, t, {note, changed, compare}) {
   q("[data-apply]").onclick = ()=>{
     if (!q("form").reportValidity()) return;
     const v = value();
-    if (send("disrupt",v)) note(describe(v,zone)+" 예약했습니다. 창을 닫고 재생하면 "+time(v.start*FIXED_DT)+"에 시작합니다.");
+    if (send("disrupt",v)) note(t("dp.scheduled", { what: describe(v,zone), time: time(v.start*FIXED_DT) }));
   };
   q("form").onsubmit = e=>{
     e.preventDefault();
@@ -112,7 +113,7 @@ export function bindDisruptions(dialog, t, {note, changed, compare}) {
     body.hidden = true;
     pane.hidden = false;
     choices(); list();
-    note("현재 실행에 넣으면 저장 파일에도 남아 그대로 재현됩니다.");
+    note(t("dp.saved"));
     kind.focus();
   }
   dialog.querySelector("[data-disrupt]").onclick = show;

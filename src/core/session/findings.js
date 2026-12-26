@@ -1,6 +1,6 @@
 // @ts-check
 "use strict";
-const {t} = require("../words");
+const {t, num} = require("../words");
 // Candidate patterns worth a look, computed from what the run log measured. Each one carries its window, numerator,
 // denominator, threshold, evidence, and what speaks against it. None of them says why something happened.
 const {zoneNames} = require("./floorPlan");
@@ -60,7 +60,7 @@ class Exposure {
 }
 
 const pct = x => Math.round(x*100)+"%";
-const one = x => (Math.round(x*10)/10).toLocaleString("ko-KR");
+const one = x => num(Math.round(x*10)/10);
 const top = (o, n) => Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,n);
 const definitions = {
   "aisle-wait":{name:t("find.aisle.name"), numerator:t("find.aisle.num", { limit: secs(LONG_WAIT) }), denominator:t("find.aisle.den"),
