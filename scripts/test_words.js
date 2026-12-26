@@ -41,16 +41,27 @@ const sources = [];
 const model = new Set(require("./model_version").modelFiles().map((f) => path.relative(root, f).replace(/\\/g, "/")).filter((f) => f.startsWith("src/")));
 (function walk(dir) { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const p = path.join(dir, e.name); if (e.isDirectory()) walk(p); else if (p.endsWith(".js")) sources.push(p); } })(path.join(root, "src"));
 {
-  const found = [], unknown = [], pieces = [];
+  const found = [], unknown = [], pieces = [], wrong = [];
   const visit = (n, file) => {
     if (n.type === "Literal" && typeof n.value === "string" && KOREAN.test(n.value)) { found.push(`${file}:${n.loc.start.line}`); pieces.push([file, n.loc.start.line, n.value]); }
     if (n.type === "TemplateElement" && KOREAN.test(n.value.cooked)) { found.push(`${file}:${n.loc.start.line}`); pieces.push([file, n.loc.start.line, n.value.cooked]); }
     if (n.type === "CallExpression" && n.callee.type === "Identifier" && n.callee.name === "t" && n.arguments[0]?.type === "Literal" && !has(n.arguments[0].value, "en")) unknown.push(`${file}:${n.loc.start.line} ${n.arguments[0].value}`);
+    if (n.type === "CallExpression" && n.callee.type === "Identifier" && n.callee.name === "t" && n.arguments[0]?.type === "Literal" && has(n.arguments[0].value, "en")) {
+      // a call gives every {placeholder} of its message (and a plural message gets a count)
+      const key = n.arguments[0].value, text = (m) => (typeof m === "string" ? m : Object.values(m).join(" "));
+      const need = [...new Set([...text(tables.en[key]).matchAll(/\{(\w+)\}/g)].map((m) => m[1]))];
+      const arg = n.arguments[1];
+      if (!arg ? need.length : arg.type === "ObjectExpression" && !arg.properties.some((p) => p.type !== "Property")) {
+        const given = (arg?.properties || []).map((p) => p.key.name ?? p.key.value);
+        const lacking = need.filter((k) => !given.includes(k)), extra = given.filter((k) => !need.includes(k));
+        if (lacking.length || extra.length) wrong.push(`${file}:${n.loc.start.line} ${key} lacks [${lacking}] extra [${extra}]`);
+      }
+    }
     for (const k in n) { const v = n[k]; if (v && typeof v === "object") { if (Array.isArray(v)) v.forEach((x) => x && typeof x.type === "string" && visit(x, file)); else if (typeof v.type === "string") visit(v, file); } }
   };
   for (const f of sources) {
     const rel = path.relative(root, f).replace(/\\/g, "/");
-    if (rel === "src/core/words/ko.js") continue;
+    if (rel === "src/core/words/ko.js" || rel === "src/core/words/en.js") continue; // en.js is checked above (only the name of a language is Korean there)
     const src = fs.readFileSync(f, "utf8");
     let ast;
     try { ast = acorn.parse(src, { ecmaVersion: "latest", sourceType: "module", locations: true }); } catch { ast = acorn.parse(src, { ecmaVersion: "latest", sourceType: "script", locations: true }); }
@@ -63,6 +74,7 @@ const model = new Set(require("./model_version").modelFiles().map((f) => path.re
   const unlisted = pieces.filter(([file, , text]) => model.has(file) && !storedKo.some((x) => x.includes(text.trim()))).map(([file, line, text]) => `${file}:${line} ${text}`);
   assert.deepEqual(unlisted, [], "Korean text in a model file that no stored.* key holds (add it, docs/glossary.md):\n  " + unlisted.join("\n  "));
   assert.deepEqual(unknown, [], "t() with a key that is not in en.js:\n  " + unknown.join("\n  "));
+  assert.deepEqual(wrong, [], "t() whose values do not match the {placeholders} of its message:\n  " + wrong.join("\n  "));
   ok(`${sources.length} source files: no Korean string literal outside ko.js (the engine excepted), every t("key") exists`);
 }
 

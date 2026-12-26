@@ -17,6 +17,7 @@ import AgentMarkers from "./footwear/AgentMarkers";
 import CongestionOverlay from "./footwear/CongestionOverlay";
 import { createInventory, totals } from "./footwear/inventory";
 import { hashString, disposeObject } from "./footwear/util3d";
+import { t } from "./words";
 
 export const CLASS_COLORS = {
   A: "#d64545", B: "#e8a33d", C: "#5aa469",
@@ -189,12 +190,12 @@ class FootwearSimulator {
     const hz = this.T.z(hotY);
     const off = this.building.office, deskX = (off.x0+off.x1)/2;
     return {
-      1: { label: "전체", pos: new Vector3(cx + 14, 57, B.south + 29), target: new Vector3(cx + 4, 0, cz + 6) },
-      2: { label: "인계장", pos: new Vector3(zx - 7, 4.5, zz + 10), target: new Vector3(zx, 1, zz - 1) },
-      3: { label: "출고장", pos: new Vector3(B.east - 17, 6, dz + 12), target: new Vector3(B.east - 4, 1.5, dz) },
-      4: { label: "다빈도 통로", pos: new Vector3(this.bounds.minX - 3.5, 1.7, hz), target: new Vector3(this.bounds.minX + 8, 1.4, hz) },
-      5: { label: "관리자 사무실", pos: new Vector3(deskX,1.95,off.z0+.7), target: new Vector3(deskX,1.49,off.z1-.2) },
-      6: { label: "야드", pos: new Vector3(B.east + 36, 8.6, this.building.doorZs[2] + 36), target: new Vector3(B.east + 2, 0.4, this.building.doorZs[1] + 6) },
+      1: { label: t("cam.all"), pos: new Vector3(cx + 14, 57, B.south + 29), target: new Vector3(cx + 4, 0, cz + 6) },
+      2: { label: t("cam.handoff"), pos: new Vector3(zx - 7, 4.5, zz + 10), target: new Vector3(zx, 1, zz - 1) },
+      3: { label: t("cam.ship"), pos: new Vector3(B.east - 17, 6, dz + 12), target: new Vector3(B.east - 4, 1.5, dz) },
+      4: { label: t("cam.busy"), pos: new Vector3(this.bounds.minX - 3.5, 1.7, hz), target: new Vector3(this.bounds.minX + 8, 1.4, hz) },
+      5: { label: t("mon.office"), pos: new Vector3(deskX,1.95,off.z0+.7), target: new Vector3(deskX,1.49,off.z1-.2) },
+      6: { label: t("cam.yard"), pos: new Vector3(B.east + 36, 8.6, this.building.doorZs[2] + 36), target: new Vector3(B.east + 2, 0.4, this.building.doorZs[1] + 6) },
     };
   }
 
@@ -509,19 +510,19 @@ class FootwearSimulator {
     hud.className = "fw_hud";
     hud.innerHTML =
       `<div class="fw_buttons">` +
-      `<button data-act="walk">보행 F</button>` +
-      `<button data-act="top">평면 T</button>` +
-      `<button data-act="follow">추적 V</button>` +
+      `<button data-act="walk">${t("hud.walk")}</button>` +
+      `<button data-act="top">${t("hud.top")}</button>` +
+      `<button data-act="follow">${t("hud.follow")}</button>` +
       `<button data-act="follow-style" style="display:none">Cam: Shoulder (C)</button>` +
-      `<button data-act="heatmap">혼잡 M</button>` +
+      `<button data-act="heatmap">${t("hud.heat")}</button>` +
       Object.entries(this.presets).map(([n, p]) => `<button data-preset="${n}">${n} ${p.label}</button>`).join("") +
-      `<button data-act="help">도움말 H</button></div>` +
+      `<button data-act="help">${t("hud.help")}</button></div>` +
       `<div class="fw_help">` +
-      `<p><b>회전</b> 왼쪽 드래그로 회전, 오른쪽 드래그로 이동, 휠로 확대합니다. WASD 또는 방향키로 이동하고 Q와 E로 높이를 조절합니다.</p>` +
-      `<p><b>평면 T</b> 위에서 작업자와 방문 순서를 확인합니다. 드래그로 이동하고 휠로 확대합니다.</p>` +
-      `<p><b>추적 V</b> 작업자나 장비를 클릭해 따라갑니다. C로 시점을 바꾸고 Esc로 종료합니다.</p>` +
-      `<p><b>혼잡 M</b> 통행 대기가 잦은 구역을 바닥에 표시합니다.</p>` +
-      `<p><b>보행 F</b> 1인칭으로 이동합니다. 숫자 1~4로 시점을 옮기고 위치를 더블클릭해 재고를 확인합니다.</p></div>`;
+      `<p><b>${t("hud.orbit")}</b> ${t("hud.orbit.text")}</p>` +
+      `<p><b>${t("hud.top")}</b> ${t("hud.top.text")}</p>` +
+      `<p><b>${t("hud.follow")}</b> ${t("hud.follow.text")}</p>` +
+      `<p><b>${t("hud.heat")}</b> ${t("hud.heat.text")}</p>` +
+      `<p><b>${t("hud.walk")}</b> ${t("hud.walk.text")}</p></div>`;
     this.container.appendChild(hud);
     this.hud = hud;
     this.crosshair = document.createElement("div");
@@ -585,18 +586,18 @@ class FootwearSimulator {
     this.camera = this.nav.activeCamera;
     const walk = mode === "walk";
     const top = mode === "top";
-    this.hud.querySelector('[data-act="walk"]').textContent = walk ? "회전 F" : "보행 F";
+    this.hud.querySelector('[data-act="walk"]').textContent = walk ? t("hud.orbit.btn") : t("hud.walk");
     const topBtn = this.hud.querySelector('[data-act="top"]');
     if (topBtn) {
-      topBtn.textContent = top ? "입체 T" : "평면 T";
+      topBtn.textContent = top ? t("hud.3d") : t("hud.top");
       topBtn.style.background = top ? "#42433f" : "";
       topBtn.style.color = top ? "#ffffff" : "";
     }
     this.crosshair.style.display = walk ? "block" : "none";
     this.walkHint.style.display = walk ? "block" : "none";
     this.walkHint.textContent = locked
-      ? "보행 · 마우스로 둘러보기 · Esc 마우스 해제 · F 종료"
-      : "보행 · 클릭 또는 끌어 둘러보기 · WASD 이동 · F 종료";
+      ? t("hud.walk.lock")
+      : t("hud.walk.free");
     if (this.stock) this.applyStyle();
     this.hoverDirty = true;
   }
@@ -606,17 +607,17 @@ class FootwearSimulator {
     if (!this.hud) return;
     const fBtn = this.hud.querySelector('[data-act="follow"]');
     const sBtn = this.hud.querySelector('[data-act="follow-style"]');
-    const labelMap = { shoulder: "어깨 시점", behind: "뒤에서", top: "위에서" };
+    const labelMap = { shoulder: t("ins.shoulder"), behind: t("hud.behind"), top: t("hud.above") };
     if (agent) {
-      fBtn.textContent = `추적 ${agent.id} V`;
+      fBtn.textContent = t("hud.follow.id", { id: agent.id });
       fBtn.style.background = "#42433f";
       fBtn.style.color = "#ffffff";
       sBtn.style.display = "";
       sBtn.textContent = `${labelMap[style] || style} C`;
       this.followHint.style.display = "block";
-      this.followHint.textContent = `${agent.label} · ${agent.statusText} 　V 다음 · C 시점 · Esc 종료`;
+      this.followHint.textContent = t("hud.follow.hint", { label: agent.label, statusText: agent.statusText });
     } else {
-      fBtn.textContent = "추적 V";
+      fBtn.textContent = t("hud.follow");
       fBtn.style.background = "";
       fBtn.style.color = "";
       sBtn.style.display = "none";
@@ -657,7 +658,7 @@ class FootwearSimulator {
       const fresh = agents.find((a) => a.id === this.nav.followAgent.id);
       if (fresh) {
         this.nav.updateFollow(dt, fresh);
-        this.followHint.textContent = `${fresh.label} · ${fresh.statusText} 　V 다음 · C 시점 · Esc 종료`;
+        this.followHint.textContent = t("hud.follow.hint", { label: fresh.label, statusText: fresh.statusText });
       }
     }
 

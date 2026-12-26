@@ -1467,4 +1467,80 @@ module.exports = {
   "fv.count.aside": " · moving aside {count}",
   "fv.count.cycle": " · deadlock of {size}",
   "fv.count.disruptions": " · disruptions active {count}",
+
+  // sign
+  "sign.parcel.c1": "Parcel C1",
+  "sign.parcel.c2": "Parcel C2",
+  "sign.store.p1": "Store P1",
+  "sign.store.p2": "Store P2",
+  "sign.empty": "Empty pallets · folded cages",
+  "sign.store": "Store ",
+  "sign.parcel": "Parcel ",
+  "sign.door.in": "① Inbound A",
+  "sign.door.store": "② Store shipping B",
+  "sign.door.parcel": "③ Parcel shipping C",
+  "sign.company": "WMS Logistics Center",
+  "sign.wait": "WAIT",
+  "sign.entry": "ENTRANCE  IN",
+  "sign.exit": "EXIT  OUT",
+  "sign.office": "OFFICE",
+  "sign.guard": "GATEHOUSE",
+  "sign.parking": "Staff parking  P",
+
+  // office
+  "office.title": "Shipping office   /   WMS",
+  "office.basis": "Based on WMS confirmations  ·  per order",
+  "office.screen": "Supervisor screen",
+
+  // door
+  "door.in": "1  Inbound",
+  "door.store": "2  Store shipping",
+  "door.parcel": "3  Parcel shipping",
+
+  // pg
+  "pg.over": "Over the shelf +{over} pairs",
+
+  // ps
+  "ps.mixed": "Mixed",
+  "ps.label": "Packing {id} ({typeLabel})",
+  "ps.dockworker": "Dock worker {id}",
+  "ps.carrier": "Pallet carrier DS",
+  "ps.loading": "Loading pallets onto the dock B truck · {count} loaded",
+
+  // lift
+  "lift.text": "Level {level} {phase} {height}m",
+  "lift.up": "rising",
+  "lift.pull": "pulling",
+  "lift.load": "loading",
+  "lift.down": "lowering",
+  "lift.refill": "replenishing",
+  "lift.pairs": " · {pairs} pairs",
+
+  // cam
+  "cam.all": "Overview",
+  "cam.handoff": "Hand-over area",
+  "cam.ship": "Shipping area",
+  "cam.busy": "Busiest aisle",
+  "cam.yard": "Yard",
+
+  // hud
+  "hud.walk": "Walk F",
+  "hud.top": "Plan T",
+  "hud.follow": "Follow V",
+  "hud.heat": "Congestion M",
+  "hud.help": "Help H",
+  "hud.orbit": "Orbit",
+  "hud.orbit.text": "Drag with the left button to rotate, drag with the right button to move, and scroll to zoom. Move with WASD or the arrow keys and change height with Q and E.",
+  "hud.top.text": "See the workers and the order of visits from above. Drag to move and scroll to zoom.",
+  "hud.follow.text": "Click a worker or a vehicle to follow it. Change the viewpoint with C and stop with Esc.",
+  "hud.heat.text": "Shows the areas with frequent traffic waits on the floor.",
+  "hud.walk.text": "Move in first person. Use the keys 1–4 to change viewpoint and double-click a location to check its stock.",
+  "hud.orbit.btn": "Orbit F",
+  "hud.3d": "3D T",
+  "hud.walk.lock": "Walking · look around with the mouse · Esc releases the mouse · F to exit",
+  "hud.walk.free": "Walking · click or drag to look around · WASD to move · F to exit",
+  "hud.behind": "From behind",
+  "hud.follow.id": "Follow {id} V",
+  "hud.follow.hint": "{label} · {statusText}   V next · C view · Esc exit",
+  "hud.above": "From above",
 };

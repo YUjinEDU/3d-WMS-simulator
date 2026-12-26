@@ -193,7 +193,7 @@ export function bindComparison(dialog,tl,now,current,download,loadPreview) {
       arms.append(row);
     }
     q("[data-diff-count]").textContent=t("cmp.count", { total: orders.total, compared: orders.compared, more: orders.total>orders.rows.length ? t("cmp.more", { count: orders.rows.length }) : "" });
-    const outcome=o=>o ? t("cmp.outcome", { v: stateOf(o.status), pickedQty: o.pickedQty, shortQty: o.shortQty }) : t("cmp.unreleased");
+    const outcome=o=>o ? t("cmp.outcome", { state: stateOf(o.status), pickedQty: o.pickedQty, shortQty: o.shortQty }) : t("cmp.unreleased");
     q("[data-orders] tbody").replaceChildren(...orders.rows.map(o=>{
       const tr=document.createElement("tr");
       for(const text of [o.id,outcome(o.a),outcome(o.b)]) tr.insertCell().textContent=text;

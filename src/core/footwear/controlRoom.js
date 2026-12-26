@@ -1,6 +1,7 @@
 import {CanvasTexture, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry} from "three";
 import {instancedBoxes} from "./util3d";
 import {roleView} from "../session/roleView";
+import { t } from "../words";
 
 // Middle room in the existing south office strip. Local +z points towards the back wall.
 export function controlRoom(parent, office) {
@@ -68,7 +69,7 @@ export function controlRoom(parent, office) {
       ctx.fillText(String(value),x,y);
     }
     ctx.fillStyle="#273138";ctx.fillRect(0,0,1280,98);
-    text("출고 운영실   /   WMS",42,66,44,"white");
+    text(t("office.title"),42,66,44,"white");
     if (allowed) {
       const summary=roleView(sim,"supervisor").tables.find(t=>t.id==="summary");
       text("+"+[Math.floor(sec/3600),Math.floor(sec/60)%60,sec%60].map(n=>String(n).padStart(2,"0")).join(":"),969,65,42,"#ffac68");
@@ -76,8 +77,8 @@ export function controlRoom(parent, office) {
         const x=48+i%3*408,y=164+Math.floor(i/3)*202;
         text(name,x,y,34,"#586269");text(count,x,y+98,76);
       });
-      text("전산 확정 기준  ·  주문 단위",168,562,32,"#56626b");
-    } else text("관리자 화면",48,207,52);
+      text(t("office.basis"),168,562,32,"#56626b");
+    } else text(t("office.screen"),48,207,52);
     map.needsUpdate=true;
   }
   room.visible=false;

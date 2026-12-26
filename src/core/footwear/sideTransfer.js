@@ -2,6 +2,7 @@ import {BoxGeometry,Group,Mesh,MeshLambertMaterial,Vector3} from "three";
 import {cardboardTexture} from "./textures";
 import {FIXED_DT} from "../sim";
 import {visitPose} from "../sim/rackLift";
+import { t } from "../words";
 
 export function makeSideTransfer(asset) {
   const slides=new Group();
@@ -31,8 +32,8 @@ export function makeSideTransfer(asset) {
 export function liftText(fl) {
   const {source,target}=fl.tasks[0];
   const r=fl.rackVisit;
-  const phase=r ? r.level+"층 "+(fl.elapsed<r.up?"상승":fl.elapsed<r.up+r.transfer?(r.pickup?"인출":"적재"):"하강")+" "+fl.liftY.toFixed(1)+"m" : "보충";
-  return phase+" · "+source.loc.id+" → "+target.loc.id+(fl.rackCargo?" · "+fl.rackCargo.pairs+"켤레":"");
+  const phase=r ? t("lift.text", { level: r.level, phase: fl.elapsed<r.up?t("lift.up"):fl.elapsed<r.up+r.transfer?(r.pickup?t("lift.pull"):t("lift.load")):t("lift.down"), height: fl.liftY.toFixed(1) }) : t("lift.refill");
+  return phase+" · "+source.loc.id+" → "+target.loc.id+(fl.rackCargo?t("lift.pairs", { pairs: fl.rackCargo.pairs }):"");
 }
 
 export function syncLift({asset,load,side},fl,sim,simDt,realDt) {

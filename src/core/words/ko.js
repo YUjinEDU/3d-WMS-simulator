@@ -806,7 +806,7 @@ module.exports = {
   "cmp.save": "{name} 실행 저장",
   "cmp.count": "{total}건 / {compared}건{more}",
   "cmp.more": " · 앞의 {count}건 표시",
-  "cmp.outcome": "{v} · 피킹 {pickedQty} · 부족 {shortQty}",
+  "cmp.outcome": "{state} · 피킹 {pickedQty} · 부족 {shortQty}",
   "cmp.unreleased": "아직 방출되지 않음",
   "cmp.view": "{name}에서 보기",
   "cmp.pair": "동일한 시작 기록에서 계산한 한 쌍의 결과입니다. 반복 실험의 평균이나 인과 효과로 해석하지 마세요.",
@@ -1433,4 +1433,80 @@ module.exports = {
   "fv.count.aside": " · 양보 이동 {count}",
   "fv.count.cycle": " · 순환 {size}",
   "fv.count.disruptions": " · 장애 진행 {count}",
+
+  // sign
+  "sign.parcel.c1": "택배 C1",
+  "sign.parcel.c2": "택배 C2",
+  "sign.store.p1": "매장 P1",
+  "sign.store.p2": "매장 P2",
+  "sign.empty": "빈 팔레트 · 접은 케이지",
+  "sign.store": "매장 ",
+  "sign.parcel": "택배 ",
+  "sign.door.in": "① 입고 A",
+  "sign.door.store": "② 매장 출고 B",
+  "sign.door.parcel": "③ 택배 출고 C",
+  "sign.company": "WMS 물류센터",
+  "sign.wait": "대 기",
+  "sign.entry": "입구  IN",
+  "sign.exit": "출구  OUT",
+  "sign.office": "사무동  OFFICE",
+  "sign.guard": "경비실",
+  "sign.parking": "직원 주차장  P",
+
+  // office
+  "office.title": "출고 운영실   /   WMS",
+  "office.basis": "전산 확정 기준  ·  주문 단위",
+  "office.screen": "관리자 화면",
+
+  // door
+  "door.in": "1  입고",
+  "door.store": "2  매장 출고",
+  "door.parcel": "3  택배 출고",
+
+  // pg
+  "pg.over": "선반 밖 +{over}켤레",
+
+  // ps
+  "ps.mixed": "혼합",
+  "ps.label": "포장 {id} ({typeLabel})",
+  "ps.dockworker": "상하차 {id}",
+  "ps.carrier": "팔레트 운반 DS",
+  "ps.loading": "도크 B 트럭에 팔레트 싣는 중 · {count}개 실음",
+
+  // lift
+  "lift.text": "{level}층 {phase} {height}m",
+  "lift.up": "상승",
+  "lift.pull": "인출",
+  "lift.load": "적재",
+  "lift.down": "하강",
+  "lift.refill": "보충",
+  "lift.pairs": " · {pairs}켤레",
+
+  // cam
+  "cam.all": "전체",
+  "cam.handoff": "인계장",
+  "cam.ship": "출고장",
+  "cam.busy": "다빈도 통로",
+  "cam.yard": "야드",
+
+  // hud
+  "hud.walk": "보행 F",
+  "hud.top": "평면 T",
+  "hud.follow": "추적 V",
+  "hud.heat": "혼잡 M",
+  "hud.help": "도움말 H",
+  "hud.orbit": "회전",
+  "hud.orbit.text": "왼쪽 드래그로 회전, 오른쪽 드래그로 이동, 휠로 확대합니다. WASD 또는 방향키로 이동하고 Q와 E로 높이를 조절합니다.",
+  "hud.top.text": "위에서 작업자와 방문 순서를 확인합니다. 드래그로 이동하고 휠로 확대합니다.",
+  "hud.follow.text": "작업자나 장비를 클릭해 따라갑니다. C로 시점을 바꾸고 Esc로 종료합니다.",
+  "hud.heat.text": "통행 대기가 잦은 구역을 바닥에 표시합니다.",
+  "hud.walk.text": "1인칭으로 이동합니다. 숫자 1~4로 시점을 옮기고 위치를 더블클릭해 재고를 확인합니다.",
+  "hud.orbit.btn": "회전 F",
+  "hud.3d": "입체 T",
+  "hud.walk.lock": "보행 · 마우스로 둘러보기 · Esc 마우스 해제 · F 종료",
+  "hud.walk.free": "보행 · 클릭 또는 끌어 둘러보기 · WASD 이동 · F 종료",
+  "hud.behind": "뒤에서",
+  "hud.follow.id": "추적 {id} V",
+  "hud.follow.hint": "{label} · {statusText} 　V 다음 · C 시점 · Esc 종료",
+  "hud.above": "위에서",
 };
