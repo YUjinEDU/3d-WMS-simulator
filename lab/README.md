@@ -85,8 +85,13 @@ JSON text. Files named inside a JSON file are looked up beside that file.
 ## Your orders
 
 A CSV with an order number and a SKU; quantity, time, wave and size are optional. Common English and Korean headers are
-recognised, and header names used by Shopify, Amazon and Smart Store exports (not yet checked against real files); name
-others through `orders.columns`.
+recognised, among them the headers of Shopify, Amazon, eBay, Odoo, Cafe24, Coupang and Naver Smart Store exports as their
+documentation or sample files give them (what was and was not seen in a real file: [`docs/data/public-datasets.md`](../docs/data/public-datasets.md));
+name others through `orders.columns`. What to know about the shops: WooCommerce's own Analytics download has no SKU (use an
+order-export plugin that does); Smart Store gives XLSX only, with a notice line above the header, so remove its password and
+save as CSV UTF-8; XLSX is not read in general; Odoo leaves the order reference empty after the first line of an order (the
+reader carries it down and says so); a negative quantity (a return) and a time written `MM/DD/YYYY hh:mm AM` are refused.
+Times are `YYYY-MM-DD HH:MM[:SS]` (or `HH:MM`, or `2022.05.19 11:15`); a file with a date only gives every order the same time.
 `check_orders` lists errors by line and every assumption. Times count as written: a time zone in the file is dropped.
 
 SKUs must exist in this warehouse's racks. If yours do not, `"skuMapping": "by-demand"` lets your best seller stand

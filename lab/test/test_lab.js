@@ -1,5 +1,6 @@
 "use strict";
-// End to end checks of the lab, about two minutes: node lab/test/test_lab.js [part of a test name]
+// End to end checks of the lab, about three minutes: node lab/test/test_lab.js [part of a test name | 1/4]
+// 1/4 to 4/4 together are the whole suite, for four processes side by side (each has its own folder).
 // They check properties (repeats exactly, starts from the same state, hides true stock), never KPI values, so an
 // intended engine change does not break them.
 const assert = require("node:assert/strict");
@@ -37,15 +38,58 @@ test("orders: shop exports are read as they come, and what is wrong is said inst
   const foreign = await check("foreign.csv", "order,sku\nO1,TEA-1\n", {});
   assert.deepEqual([foreign.ok, /by-demand/.test(foreign.errors[0])], [false, true]);
 
-  // The order number is "Name", the second row of an order has no time, and times carry a zone.
-  const shopify = await check("shopify.csv", "Name,Email,Paid at,Created at,Lineitem quantity,Lineitem name,Lineitem sku\n" +
-    "#1001,a@example.com,2026-11-02 10:30:00 +0900,2026-11-02 09:00:00 +0900,2,Green tea,TEA-1\n#1001,,,,1,Cup,CUP-1\n#1002,b@example.com,,2026-11-02 09:20:00 +0900,1,Cup,CUP-1\n");
+  // Header rows follow the shops' documentation or sample files (docs/data/public-datasets.md says which were seen in a real export; the Coupang, Smart Store,
+  // Cafe24 and WooCommerce-plugin ones are partial or rebuilt from guides); the data rows are invented.
+  // Shopify: the order number is "Name", and times carry a zone. On the second row of an order a real sample (Zenodo 24670807) repeats
+  // the order number and "Created at" and blanks the rest; Shopify's help page and one sample file leave "Created at" blank too.
+  const SHOPIFY = "Name,Email,Financial Status,Paid at,Fulfillment Status,Fulfilled at,Accepts Marketing,Currency,Subtotal,Shipping,Taxes,Total,Discount Code," +
+    "Discount Amount,Shipping Method,Created at,Lineitem quantity,Lineitem name,Lineitem price,Lineitem compare at price,Lineitem sku,Lineitem requires shipping,Lineitem taxable,Lineitem fulfillment status";
+  const shopify = await check("shopify.csv", SHOPIFY + "\n" +
+    "#1001,a@example.com,paid,2026-11-02 10:30:00 +0900,,,no,KRW,9,1,0,10,,0,,2026-11-02 09:00:00 +0900,2,Green tea,4,,TEA-1,true,true,pending\n" +
+    "#1001,,,,,,,,,,,,,,,2026-11-02 09:00:00 +0900,1,Cup,1,,CUP-1,true,true,pending\n" +
+    "#1002,b@example.com,paid,,,,no,KRW,1,0,0,1,,0,,2026-11-02 09:20:00 +0900,1,Cup,1,,CUP-1,true,true,pending\n");
   assert.deepEqual([shopify.errors, shopify.columns], [[], { order: "Name", sku: "Lineitem sku", qty: "Lineitem quantity", time: "Created at" }]);
   assert.deepEqual([shopify.summary.orders, shopify.summary.pairs, shopify.summary.spanMin], [2, 4, 20]);
-  const amazon = await check("amazon.txt", "order-id\torder-item-id\tpurchase-date\tsku\tquantity-purchased\n1-1\t9\t2026-11-02T09:00:00+00:00\tA\t1\n1-2\t8\t2026-11-02T09:05:00Z\tB\t3\n");
-  assert.deepEqual([amazon.errors, amazon.summary.pairs, amazon.summary.spanMin], [[], 4, 5]);
-  const korean = await check("smartstore.csv", "상품주문번호,주문번호,주문일시,상품번호,판매자 상품코드,수량\n11,1,2026-11-02 09:00,777,T1,1\n12,1,2026-11-02 09:00,778,T2,2\n");
-  assert.deepEqual([korean.errors, korean.columns.order, korean.columns.sku, korean.summary.orders], [[], "주문번호", "판매자 상품코드", 1]);
+  const blank = await check("shopify_blank.csv", "Name,Created at,Lineitem quantity,Lineitem sku\n#1,2026-11-02 09:00:00 +0900,1,A\n#1,,1,B\n#2,2026-11-02 09:10:00 +0900,1,A\n");
+  assert.deepEqual([blank.errors, blank.summary.orders, blank.summary.spanMin], [[], 2, 10]);
+  // Amazon: tab separated, order id on every row. "All Orders" and "Order Report" name the id and the quantity differently.
+  const amazon = await check("amazon.txt", "amazon-order-id\tmerchant-order-id\tpurchase-date\tlast-updated-date\torder-status\tfulfillment-channel\tsales-channel\torder-channel\t" +
+    "ship-service-level\tproduct-name\tsku\tasin\titem-status\tquantity\tcurrency\titem-price\n" +
+    "111-1\t\t2026-11-02T09:00:00+00:00\t2026-11-02T09:10:00+00:00\tShipped\tMerchant\tAmazon.com\t\tStd\tTea\tA\tB0\tShipped\t1\tUSD\t4\n" +
+    "111-2\t\t2026-11-02T09:05:00Z\t2026-11-02T09:10:00Z\tShipped\tMerchant\tAmazon.com\t\tStd\tCup\tB\tB1\tShipped\t3\tUSD\t1\n");
+  assert.deepEqual([amazon.errors, amazon.columns.order, amazon.columns.qty, amazon.summary.pairs, amazon.summary.spanMin], [[], "amazon-order-id", "quantity", 4, 5]);
+  const report = await check("amazon_report.txt", "order-id\torder-item-id\tpurchase-date\tpayments-date\tbuyer-email\tbuyer-name\tsku\tproduct-name\tquantity-purchased\n1-1\t9\t2026-11-02T09:00:00-08:00\t\tx\ty\tA\tTea\t2\n");
+  assert.deepEqual([report.errors, report.columns.order, report.columns.qty], [[], "order-id", "quantity-purchased"]);
+  // eBay: the seller's own SKU is "Custom Label"; only the columns up to Sold For and the Sale Date were taken from the help page (the date format was not seen).
+  const ebay = await check("ebay.csv", "Sales Record Number,Order Number,Buyer Username,Item Number,Item Title,Custom Label,Quantity,Sold For,Sale Date\n1,27-001,bob,111,Tea,TEA-1,2,8,2026-11-02\n");
+  assert.ok(ebay.warnings.length === 0 && (await check("one_day.csv", "order,sku,date\nO1,AAA,2026-11-02\nO2,BBB,2026-11-02\n")).warnings.some((w) => /same time/.test(w)));
+  assert.deepEqual([ebay.errors, ebay.columns], [[], { order: "Order Number", sku: "Custom Label", qty: "Quantity", time: "Sale Date" }]);
+  // Odoo: the order reference and date stay empty on the second and later lines, and a product reads "[code] name".
+  const odoo = await check("odoo.csv", "Activities,Company,Customer,Order Date,Order Reference,Pricelist,Order Lines/Product Template,Order Lines/Quantity,Order Lines/Unit Price,Order Lines/Discount (%),Order Lines/Taxes\n" +
+    ",My Company,Ready Mat,2026-11-02 10:30:00,S00003,Public Pricelist,[FURN_7777] Office Chair,10,30.75,0,Tax 10%\n,,,,,,[FURN_6666] Desk,1,70,0,Tax 10%\n,,,,,,Deposit,5,150,0,\n" +
+    ",My Company,Ready Mat,2026-11-02 10:50:00,S00004,Public Pricelist,[FURN_7777] Office Chair,2,30.75,0,\n");
+  assert.deepEqual([odoo.errors, odoo.summary.orders, odoo.summary.pairs, odoo.summary.spanMin, Object.keys(odoo.mapping).sort(), odoo.warnings.length],
+    [[], 2, 18, 20, ["Deposit", "FURN_6666", "FURN_7777"], 1]);
+  // Behaviour change: with no time column, an empty order number also joins the order above, and the reader says how many rows it did so for.
+  const odooNoDate = await check("odoo_nodate.csv", "Order Reference,Order Lines/Product,Order Lines/Quantity\nS1,[A] Tea,1\n,[B] Cup,2\n");
+  assert.deepEqual([odooNoDate.errors, odooNoDate.summary.orders, odooNoDate.summary.pairs, odooNoDate.warnings.filter((w) => /no order number/.test(w)).length], [[], 1, 3, 1]);
+  // A row with its own time and no order is still an error.
+  assert.match((await check("odoo_bad.csv", "Order Reference,Order Date,Order Lines/Product,Order Lines/Quantity\nS1,2026-11-02 10:30,A,1\n,2026-11-02 10:40,B,1\n")).errors[0], /^line 3: order is empty/);
+  // WooCommerce: the Analytics download has no SKU (items are one text cell) and is refused; a plugin export with SKU and "first row only" order columns is read.
+  const woo = await check("woo_core.csv", "Date,Order #,N. Revenue (formatted),Status,Customer,Customer type,Product(s),Items sold,Coupon(s),Net Sales,Attribution,Payment method\n2026-11-02,1,10,paid,Kim,new,2× Tea,2,,10,,card\n");
+  assert.equal(woo.ok, false);
+  const plugin = await check("woo_plugin.csv", "Order Number,Order Date,Item #,SKU,Item Name,Quantity\n55,2026-11-02 09:00,1,TEA-1,Tea,2\n,,2,CUP-1,Cup,1\n");
+  assert.deepEqual([plugin.errors, plugin.summary.orders, plugin.summary.pairs], [[], 1, 3]);
+  // Korean shops. Smart Store gives XLSX only, with a notice line above the header; once saved as CSV the header is on line 2. Times read "2022.05.19 11:15:21".
+  const korean = await check("smartstore.csv", "발주(주문)확인/발송관리 안내문\n상품주문번호,주문번호,배송방법,주문일시,상품번호,판매자 상품코드,수량\n" +
+    "11,1,택배,2026.11.02 09:00:00,777,T1,1\n12,1,택배,2026.11.02 09:00:00,778,T2,2\n");
+  assert.deepEqual([korean.errors, korean.columns.order, korean.columns.sku, korean.columns.time, korean.summary.orders, /line 2/.test(korean.warnings[0])], [[], "주문번호", "판매자 상품코드", "주문일시", 1, true]);
+  assert.match((await check("notice_only.csv", "안내문\n주문번호,수량\n1,1\n")).errors[0], /no order column in: 안내문/);
+  // Cafe24 (CSV, UTF-8) repeats the order number on every item; these labels are from its import template, the export header itself was not seen. Coupang's "옵션 ID" stands in for a seller code.
+  const cafe = await check("cafe24.csv", "주문번호,주문일시,주문자명,주문상품명,상품옵션,수량,상품고유번호,상품자체코드\nO1,2026-11-02 09:00:00,김,차,,1,P1,TEA\nO1,2026-11-02 09:00:00,김,컵,,2,P2,CUP\n");
+  assert.deepEqual([cafe.errors, cafe.columns.sku, cafe.summary.orders, cafe.summary.pairs], [[], "상품자체코드", 1, 3]);
+  const coupang = await check("coupang.csv", "번호,묶음배송번호,주문번호,택배사,옵션 ID,노출상품명(옵션명),구매수(수량)\n1,9,100,CJ,5001,차,2\n");
+  assert.deepEqual([coupang.errors, coupang.columns.sku, coupang.columns.qty], [[], "옵션 ID", "구매수(수량)"]);
 
   // "Name" alone is not an order number, and the best date wins whatever the column order.
   assert.equal((await check("people.csv", "Name,sku\nKim,AAA\n")).ok, false);
@@ -478,14 +522,18 @@ test("people: the command line takes the file alone and prints the answer", () =
   assert.equal(JSON.parse(json.stdout).decision.mode, "knee");
   const bad = spawnSync(process.execPath, [CLI, "people", ORDERS, "--nonsense", "1"], { encoding: "utf8" });
   assert.match(bad.stderr, /nonsense is unknown\. Known: file, deadline/);
-  const check = spawnSync(process.execPath, [CLI, "check_orders", path.join(home, "foreign.csv"), "--skuMapping", "by-demand"], { encoding: "utf8", env: process.env });
+  const check = spawnSync(process.execPath, [CLI, "check_orders", path.join(home, file("foreign_cli.csv", "order,sku\nO1,TEA-1\n")), "--skuMapping", "by-demand"], { encoding: "utf8", env: process.env });
   assert.equal(check.status, 0, check.stderr);
   assert.equal(JSON.parse(check.stdout).ok, true);
 });
 
 (async () => {
   let failed = 0;
-  for (const [name, run] of tests.filter(([n]) => n.includes(process.argv[2] ?? ""))) {
+  const which = process.argv[2] ?? "", part = /^(\d+)\/(\d+)$/.exec(which);
+  if (part && !(+part[1] >= 1 && +part[1] <= +part[2])) throw Error(`no part ${which}`);
+  const chosen = tests.filter(([n], i) => (part ? i % +part[2] === +part[1] - 1 : n.includes(which)));
+  if (!chosen.length) throw Error(`no test matches "${which}"`);
+  for (const [name, run] of chosen) {
     const t = Date.now();
     try { await run(); console.log(`ok    ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`); }
     catch (e) { failed++; console.log(`FAIL  ${name}\n${e.stack}`); }

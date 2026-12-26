@@ -67,6 +67,13 @@ that is the reason to use it. The 3D view is there to make an answer believable,
 - Stock: the people answer assumes that every ordered product is on its shelf in the ordered quantity, and says so
   (`stockRule: enough`, no reach truck). Real stock figures cannot be given yet. More than 2 % empty shelves: no answer.
 - `.xlsx` files are not read yet; the tool says to save them as CSV. Excel's own CSV forms (cp949, UTF-16) are read.
+- **Meeting others costs too much** ([model check](data/model-check.md)). Against 2 million real picks of another
+  warehouse, one person's pace agrees, but a colleague in the same aisle costs 7 s a pick here against 2 s there, and
+  entering an aisle where somebody works costs about 50 s here and nothing there. The aisles here are 1.47 m and nobody can
+  pass; how wide theirs were is unknown. So a crowding loss is a worst case for narrow aisles until the user can give the
+  aisle width, and the people answer has to say so.
+- No public file has worker, time, location and layout together for a crew of 4 to 8, so crowding in a *small* warehouse
+  stays unchecked ([public datasets](data/public-datasets.md)).
 - A day with 20 pickers costs about two minutes of processor time per run, so large crews need fewer or smarter runs.
 
 ## Decisions
@@ -100,10 +107,10 @@ finer human animation.
 
 | Stream | Result | State |
 |---|---|---|
-| Orders | Shop exports are read unedited; problems are explained | first fix done 2026-12-27; shop headers still to be checked against real exports; quantity per line open |
-| Data | Public order data for the example, for checking the model and for stress | started |
+| Orders | Shop exports are read unedited; problems are explained | headers of eight shops from their documentation, one real Shopify export read; returns, US dates, xlsx and quantity per line open |
+| Data | Public order data for the example, for checking the model and for stress | 218 records in one table; a second list of 51 still to be merged; example: UCI Online Retail II (CC BY 4.0) |
 | Layout | Any rectangular warehouse, more than 8 pickers | the critical path; study done, step 0 started |
-| Model check | Public comparison with a real pick log | started |
+| Model check | Public comparison with a real pick log | done once, published with its disagreements |
 | Answers | The three answers as functions, a command and a report | People works on the original layout (`node lab/cli.js people <file>`); with enough stock and no reach truck; Moves and Why open |
 | Site | Runs without a server, no inherited demo code or keys | started |
 | Language | English first, Korean second | after Site |

@@ -64,6 +64,7 @@ Every document in `docs/` is indexed below by role and topic. Paths are relative
 | [`roadmap.md`](roadmap.md) | 전체 마일스톤(Steps 1–8), 현재 수준, 남은 기반 과제 및 미결 결정사항 |
 | [`design/layout-study.md`](design/layout-study.md) | Layout study (read-only): every built-in layout assumption, the root cause of the 2–4 east bay fault, more than 8 pickers, wide and narrow aisles, options and a recommended order of work, the warehouse form |
 | [`design/layout-study-review.md`](design/layout-study-review.md) | Outside review of the layout study (Codex): what holds, what was missed, a smaller first pilot, tests that need their own oracle |
+| [`data/public-datasets.md`](data/public-datasets.md) | 공개 주문·피킹 데이터 조사(페이지 예제 · 모델 검증 · 스트레스), 독립 검증 가능 여부, 쇼핑몰 주문 파일 형식 확인. 표는 [`data/public-datasets.csv`](data/public-datasets.csv) |
 | [`development-ko.md`](development-ko.md) | Phase 0~9 개발 완료 기록, 검증 근거 및 남은 한계 |
 | [`plan-ko.md`](plan-ko.md) | Phase 10~32(자율 이동 · 로컬 연구 도구 · PDA · 양팔 IK) 설계 및 인수 기준 |
 
