@@ -1,5 +1,0 @@
-blank_issues_enabled: false
-contact_links:
-  - name: A security problem
-    url: https://github.com/YUjinEDU/3d-WMS-simulator/security/advisories/new
-    about: Please report it privately here, not as an issue.

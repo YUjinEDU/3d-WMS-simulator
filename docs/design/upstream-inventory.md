@@ -104,8 +104,8 @@ It cannot see renaming and reordering: a copied function with other names, a rul
 and so on; nor anything that is not text. For CSS it splits a selector list inside parentheses (`:is(th, td)`) at its comma and
 reads @-rules only through the plain rules inside them. What the base block of `page.css` did to reach 0: the rules were written
 again from what the page needs (frame, scene layers, canvas, legend slot, loading cover) on classes of its own (`scene`,
-`legend_slot`, `cover`, ...) in logical properties; what belongs to one panel moved to it (`fieldset` to `.wm_repeat`); what was
-dead was dropped (`a`, `h4`, the file input, the font of `body`, all overridden by `studio.css`). A rule that says the same with
+`legend_slot`, `cover`, ...) in logical properties; what was
+dead was dropped (`a`, `h4`, `fieldset` (the repeat panel's own rule overrides it), the file input (hidden), the font of `body`, all overridden by `studio.css`); the cell padding stays as a base rule because the tables of the role panel (`.role_rows`) have none of their own. A rule that says the same with
 other words is still the same idea; that is what a style sheet is, and the rewrite is the judgement of what is mine. Files of the licence step: `LICENSE`, `NOTICE.md`,
 the licence sections of `README.md` and `README.ko.md`, and `"license"` in `package.json`; remove them if the owner disagrees.
 
@@ -135,6 +135,5 @@ What this does not cover, for the owner to decide:
    hashes `src/core` as a whole. The fast gate does not compare them (checked by search, not by running it). If the owner wants those records to stay valid, the hash
    must be taken over `src/core/sim` and `src/core/session` instead.
 3. **Look at the page once.** The browser jobs of CI click through the list, the scene and the panels and fail on console errors.
-   They do not compare pixels. The CSS of the removed demo is gone and the globals the panels relied on (`td`, `h4`, `fieldset`,
-   `button`) were restated; a person should open a CI screenshot (or the Pages site) and compare it with an older one.
+   They do not compare pixels; the `appearance` job does (see the paragraph on the page before and after the rewrite of the base block).
 4. `express` stays as a devDependency because `scripts/sentry/fake_sentry.js` needs it; `npm start` no longer does.

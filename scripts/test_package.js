@@ -7,7 +7,7 @@
 //   3. the same after `npm install <tarball>` and with the package folder read-only (POSIX: chmod; everywhere: nothing in it changed);
 //   4. `npx <tarball>` serves the page: the page, its scripts, the three data files (from the package's data/) and nothing outside;
 //   5. the package holds no `dependencies` (three.js is in the bundle) and the bin and files named in package.json exist.
-// Run:  node scripts/test_package.js [--keep]      (takes about a minute; no browser, one simulator process at a time)
+// Run:  node scripts/test_package.js [--keep]      (takes about a minute; no browser, one simulator process: the people runs take --jobs 1)
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -80,7 +80,7 @@ async function main() {
     fs.mkdirSync(empty);
     fs.copyFileSync(orders, path.join(empty, "orders.csv"));
     // `npx <absolute path of a tarball>` does nothing, silently, on Windows (npm 11): the tarball is named with --package
-    const a = answers(empty, ["--yes", "--package", tarball, "--", pkg.name, "people", "orders.csv", "--seeds", "1,2", "--maxPickers", "4"], "npx people");
+    const a = answers(empty, ["--yes", "--package", tarball, "--", pkg.name, "people", "orders.csv", "--seeds", "1,2", "--maxPickers", "4", "--jobs", "1"], "npx people");
     assert.ok(fs.existsSync(path.join(empty, "lab-results", "results")), "no results in ./lab-results of the working folder");
     assert.match(a.err, /Results are kept in .*lab-results/);
     console.log(`2. npx <tarball> people orders.csv: exit 0, ${a.out.split("\n")[0]}\n   results in ${path.join("empty", "lab-results")}`);
@@ -98,7 +98,7 @@ async function main() {
     // a write into the folder must now fail, or the proof below proves nothing
     if (locked) assert.throws(() => fs.writeFileSync(path.join(home, "probe.txt"), "x"), /EACCES|EPERM/, "the package folder is still writable");
     try {
-      const b = answers(install, ["--no-install", pkg.name, "people", "orders.csv", "--seeds", "1,2", "--maxPickers", "4"], "installed people");
+      const b = answers(install, ["--no-install", pkg.name, "people", "orders.csv", "--seeds", "1,2", "--maxPickers", "4", "--jobs", "1"], "installed people");
       console.log(`3. installed, ${locked ? "folder not writable, " : ""}run in another folder: exit 0, ${b.out.split("\n")[0]}`);
     } finally { readOnly(home, false); }
     assert.equal(listing(home), before, "something in the package folder was written or changed");

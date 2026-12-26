@@ -1,7 +1,9 @@
 # three.js: the jump from 0.124 to current (plan, not done)
 
 Today `three` is **0.124** (December 2020). The current release is 0.188, and the audit lists one advisory for it (a denial of
-service, fixed from 0.188). It stays at 0.124 for now because the jump changes how light and colour come out of the renderer,
+service in parsing colour strings, affecting versions before 0.125; `npm audit fix --force` would install 0.188). It is not reachable here:
+the only colour strings the code gives to `new Color` are built from numbers (`hsl(${...}, 90%, ...%)` in `FootwearSimulator.js`, `#e2e2e2`), never
+from a file or from text a person types. It stays at 0.124 for now because the jump changes how light and colour come out of the renderer,
 and a person must look at the result. This is what to do, in the order to do it, and what each step costs.
 
 ## What the code uses (2026-12-27)

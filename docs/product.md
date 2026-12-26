@@ -115,4 +115,4 @@ finer human animation.
 | Site | Runs without a server, no inherited demo code or keys | done: `dist/` alone is the page; MIT licence and NOTICE added; publishing it needs the owner |
 | Language | English first, Korean second | after Site |
 | Screen | Drop a file, fill the form, read three answers, watch why | after Layout and Answers |
-| Package | One command, small package, release, licence, newer dependencies | after Site |
+| Package | One command, small package, release, licence, newer dependencies | built and proven, not published ([package](design/package.md)): `npx <name> people orders.csv` and `npx <name>`, 3.0 MB, webpack 5.114 and Node 20/22/24 in CI, project files; the name, the first release and three.js ([plan](design/three-upgrade-plan.md)) wait for the owner |

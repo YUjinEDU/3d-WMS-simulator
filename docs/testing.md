@@ -62,6 +62,8 @@ control run of the unchanged engine has no failure to stop at, so it still goes 
 and so on, the `browser` job of `.github/workflows/warehouse.yml`) are not in any local gate: after a change to the engine
 or a panel wait for CI, or run them by name.
 
+**The package and the page's looks** (2026-12-27). `npm run test:package` (`scripts/test_package.js`, about 40 s, CI job `package` on Linux and Windows) packs the repository, installs the tarball in an empty folder outside it and runs the command there (size under 5 MB, `people` on a sample with the package folder unwritable, the page from the local server); it does not belong to the gates above. `npm run test:appearance` (CI job `appearance`, needs Chrome and `npm start`) saves screenshots and the computed style of the page; `node scripts/e2e/appearance_diff.js <before> <after>` compares two runs. The CI quick job runs on Node 20, 22 and 24; the browser jobs on 22 (the Chrome driver needs the global `WebSocket`). Times of the quick job's steps on the Windows runner: `check` 30 s, `test:session` 4 min, `test:gates` 6 min, `test:lab` 5 min.
+
 ## How "what a test catches" was measured
 
 - **Own mutants** (measured 2026-12-16). The mutation runner (`node scripts/mutation/run_mutations.js --jobs=5`): 101 mutants, each a

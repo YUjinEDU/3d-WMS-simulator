@@ -19,10 +19,10 @@ Chrome is needed only for the browser checks (`CHROME_PATH`); they also run in C
 ## Tests, by how long they take
 | command | time | when |
 |---|---|---|
-| `npm run check` | about 30 s | on every save: types, doc links, clearance, two goldens, build, static site |
+| `npm run check` | about 30 s | on every change: types, doc links, clearance, two goldens, build, static site |
 | `npm run test:golden` | 12 s | before every commit that touches `src/core/sim` or `src/core/session` |
 | `npm test` | about 3 min | before every push: the goldens and the headless checks in reduced form |
-| `npm run test:session`, `test:gates`, `test:lab` | 1 to 5 min each | what CI runs besides the above; `test:lab` can be held to few processes (`LAB_TEST_JOBS=1`) |
+| `npm run test:session`, `test:gates`, `test:lab` | about 4, 6 and 5 min (CI, Windows runner) | what CI runs besides the above; `test:lab` can be held to few processes (`LAB_TEST_JOBS=1`) |
 | `npm run test:package` | 40 s | a change of `package.json`, `bin/`, `serve.js` or the lab's files |
 | `npm run test:full` | about 20 min | before a merge: the full forms, the mutation runner, the browser checks |
 
