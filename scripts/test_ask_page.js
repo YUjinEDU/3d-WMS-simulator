@@ -137,6 +137,7 @@ for (const W of [EN, KO]) {
   View.why(doc, Content.whyOf(WHY, W), W);
   for (const { name, state } of STATES) {
     const root = View.answer(doc, Content.contentOf(state, W), W, (id, data) => actions.push([id, data]));
+    View.more(doc, Content.contentOf(state, W), W); // the table and the lists, below the drop zone: under the same hostile-text checks
     // Every button can be reached and does something; every select has a label.
     walk(root, (n) => { if (n.tagName === "button" && n.attributes.type === "button") ok(n.listeners.click && n.listeners.click.length, `${W.lang} ${name}: a button without action`); });
     if (name === "columns") {

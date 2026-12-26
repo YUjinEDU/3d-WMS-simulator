@@ -83,18 +83,23 @@
 
   const TONE = { none: "warn", unfinished: "bad", untrusted: "bad" };
   function contentOf(state, W) {
-    const base = { kind: state.kind, tone: "ok", label: null, headline: null, rest: null, limit: null, notice: null, chart: null, table: null,
+    const base = { kind: state.kind, tone: "ok", label: null, headline: null, rest: null, limit: null, caution: null, notice: null, chart: null, table: null,
       assumed: null, notCovered: null, problems: null, days: null, refusal: null, columns: null, progress: null, error: null, actions: [], status: "" };
     const label = state.label === "example" ? W.exampleLabel : state.label === "late" ? W.lateLabel : W.yoursLabel(String(state.fileName || W.pastedName));
     if (state.kind === "reading") return { ...base, tone: "busy", label, progress: { text: W.reading(String(state.fileName || W.pastedName)), crews: null }, actions: ["cancel"], status: W.reading(String(state.fileName || W.pastedName)) };
     if (state.kind === "cancelled") return { ...base, tone: "warn", label, headline: W.cancelled, actions: ["back"], status: W.cancelled };
     if (state.kind === "error") return { ...base, tone: "bad", label, error: { head: W.errorHead, text: W.errorText, detail: String(state.error || "") }, actions: ["retry", "back"], status: W.errorHead };
-    if (state.kind === "unavailable") return { ...base, tone: "warn", label, error: { head: W.unavailableHead, text: state.tooBig ? W.tooBig(state.tooBig) : W.unavailableText, detail: "" }, actions: ["back"], status: W.unavailableHead };
+    if (state.kind === "unavailable") return { ...base, tone: "warn", label, error: { head: W.unavailableHead, text: state.tooBig ? W.tooBig(state.tooBig) : state.missing ? W.unsupported(String(state.missing)) : W.unavailableText, detail: "" }, actions: ["back"], status: W.unavailableHead };
     const progressText = [W.running, state.done ? W.progress(state.done) : ""].filter(Boolean).join(" ");
-    const crewsDone = (answer) => { const c = ((answer && answer.decision.rows) || []).filter((r) => r.complete).map((r) => r.pickers); return c.length ? W.crewsDone(c.join(", ")) : W.noneDone; };
+    // The engine's partial is { estimate, rounds: [{ role, day, decision }] }; the stand-in's is one { decision }.
+    const roundsOf = (p) => (!p ? [] : p.rounds ? p.rounds : p.decision ? [p] : []);
+    const crewsDone = (answer) => { const last = roundsOf(answer).at(-1), c = ((last && last.decision.rows) || []).filter((r) => r.complete).map((r) => r.pickers); return c.length ? W.crewsDone(c.join(", ")) : W.noneDone; };
     if (state.kind === "running" && !(state.answer && (state.answer.words || state.answer.answer))) {
-      // Rows so far, and no sentence yet: the answer is worded when the search ends.
-      return { ...base, tone: "busy", label, progress: { text: progressText, crews: crewsDone(state.answer) }, chart: state.answer ? chartOf(state.answer, W) : null, actions: ["cancel"], status: W.running };
+      // Rows so far, and no sentence yet: the answer is worded when the search ends. One chart per day (a second day starts a second).
+      const rounds = roundsOf(state.answer), e = state.answer && state.answer.estimate;
+      const charts = rounds.map((r) => { const c = chartOf(r, W); return r.day && rounds.length > 1 ? { ...c, title: W.dayChart(c.title, String(r.day)) } : c; });
+      return { ...base, tone: "busy", label, chart: charts[0] || null, charts: charts.length > 1 ? charts : null, actions: ["cancel"], status: W.running,
+        progress: { text: progressText, crews: crewsDone(state.answer), estimate: e ? W.estimate(W.seconds(e.lowSec), W.seconds(e.highSec), e.rows, e.jobs) : null, background: e ? W.background : null } };
     }
     const answer = state.answer;
     if (answer.refused !== undefined) {
@@ -104,8 +109,9 @@
     const { words, notice } = wordsFor(answer, W), d = answer.decision, [headline, rest] = firstSentence(words.answer);
     const partial = state.kind === "partial" || state.kind === "running";
     const out = { ...base, tone: TONE[d.mode] || (d.limit && d.limit.kind === "most-pickers" && d.shown === 8 ? "warn" : "ok"), label, headline, rest, limit: words.limit || null,
-      notice: [partial ? W.soFar : null, notice].filter(Boolean).join(" ") || null, chart: chartOf(answer, W),
-      table: { caption: W.tableCaption, columns: words.table.columns, rows: words.table.rows, note: words.table.note },
+      notice: [partial ? W.soFar : null, notice].filter(Boolean).join(" ") || null, chart: chartOf(answer, W), caution: W.caution,
+      // behind a closed <details>: its summary says what it is, so the caption is for screen readers only
+      table: { caption: W.tableCaption, columns: words.table.columns, rows: words.table.rows, note: words.table.note, closed: true },
       assumed: words.assumptions, notCovered: W.notCovered, problems: words.problems.length ? words.problems : null,
       actions: partial ? ["cancel"] : state.label === "yours" ? ["back"] : [], status: partial ? W.status.partial : state.label === "yours" ? W.status.final : W.status.example };
     if (partial) out.progress = { text: progressText, crews: crewsDone(answer) };
@@ -117,7 +123,7 @@
   function whyOf(why, W) {
     const [headline, rest] = firstSentence(why.answer);
     return { head: W.whyHead(why.pickers), intro: W.whyIntro(why.pickers, why.deadline), headline, rest, causes: why.causes || null, moment: why.moment ? W.whyMoment : null,
-      notice: why.lang === W.lang ? null : W.englishOnly, table: { caption: why.table.columns[0], columns: why.table.columns, rows: why.table.rows, note: why.table.note },
+      notice: why.lang === W.lang ? null : W.englishOnly, table: { caption: why.table.columns[0], columns: why.table.columns, rows: why.table.rows, note: why.table.note, hideCaption: true }, // the first column says it already
       assumed: { head: W.whyAssumed, items: why.assumptions }, problems: why.problems && why.problems.length ? why.problems : null };
   }
   return { contentOf, whyOf, firstSentence, chartOf, refusalOf, clock, textKey };
