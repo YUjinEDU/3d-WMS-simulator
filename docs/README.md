@@ -51,6 +51,7 @@ Every document in `docs/` is indexed below by role and topic. Paths are relative
 | [`data/unit-time.md`](data/unit-time.md) | Time per further unit in two real pick logs: a visit 25–30 s, a further loose piece under 1 s, a further case about 4 s · 수량 1개 추가당 피킹 시간 |
 | [`design/why-late.md`](design/why-late.md) | Why are orders late: each order's stages, a cause tested by running its change on the same seeds, the sample answers, where it and the people answer disagree · 주문 지연 원인 답변 |
 | [`design/two-rooms.md`](design/two-rooms.md) | The third answer, designed and not built: my room beside my room with the shelves moved, on my own orders · 세 번째 답의 설계: 내 창고와 선반을 옮긴 창고를 내 주문으로 비교 |
+| [`design/two-rooms-review.md`](design/two-rooms-review.md) | Outside review of the two rooms design (Codex): a guessed shelf map can reverse the winner, five pairs prove little, count first · 두 창고 비교 설계의 외부 검토 |
 | [`design/unpacked-orders.md`](design/unpacked-orders.md) | Orders picked and never packed: the cause followed on one order, what stock "enough" means, every order packed or named · 포장되지 않은 주문 |
 | [`design/last-orders.md`](design/last-orders.md) | Why the day ends 55 min after the last order: the account minute by minute, the suspects tested one at a time, breakRule "due" · 마지막 주문 이후 |
 | [`design/people-review.md`](design/people-review.md) | Outside review of the people answer (Codex) and what was measured after it: pieces per shoe box, wave size, rest owed and taken · 인원 답변 외부 검토 |
