@@ -208,7 +208,7 @@ class World {
       ordersReleased: d.released, ordersPacked: d.packed, ordersShipped: d.shipped, orderLeadP50Min: leads.length ? round(quantile(leads, 0.5)) : null,
       orderLeadP90Min: leads.length ? round(quantile(leads, 0.9)) : null, waitPct: per(100 * d.wait, d.active), waitHours: round(d.wait / 3600, 3),
       plannedMetresPerLine: per(plans.reduce((n, p) => n + p.totalDistance, 0), stops), backlogLines: Math.max(0, this.releasedLines - now.picked - now.short),
-      finishedAtMin: this.doneAt ?? null,
+      finishedAtMin: this.doneAt ?? null, lastPickAtMin: lastPick(s),
     };
   }
 
@@ -252,6 +252,13 @@ class World {
       commands: this.recording.commands.slice(),
     };
   }
+}
+
+// When the last pick confirmation of the run was applied, in minutes; null without one.
+function lastPick(sim) {
+  let last = -Infinity;
+  for (const t of sim.wms.confirmTimes.values()) if (t > last) last = t;
+  return Number.isFinite(last) ? round(last / 60) : null;
 }
 
 // Seconds between one worker's successive pick confirmations. Longer than gapSec is a break or a new trip.
