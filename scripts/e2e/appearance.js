@@ -81,6 +81,14 @@ async function words(b, base) {
       await ev("(() => { const w = __wms, t = w.timeline; q('[data-play]').click(); t.update(180); t.paused = true; t.display(); w.hoverDirty = true; })()");
       await sleep(1500);
       await shot("scene"); await clipped("scene");
+      // every section of the side panel open, in a window tall enough to show them (they are closed by default)
+      await ev("document.querySelectorAll('.fw_tools details').forEach((d) => { d.open = true; })");
+      await send("Emulation.setDeviceMetricsOverride", { width, height: 2400, mobile: false, deviceScaleFactor: 1 });
+      await sleep(500);
+      await shot("panels"); await clipped("panels");
+      await ev("document.querySelectorAll('.fw_tools details').forEach((d) => { d.open = false; })");
+      await send("Emulation.setDeviceMetricsOverride", { width, height, mobile: false, deviceScaleFactor: 1 });
+      await sleep(300);
       for (const tab of await ev("[...document.querySelectorAll('[data-tab]')].map(x => x.dataset.tab)")) {
         await ev(`q('[data-tab="${tab}"]')?.click()`);
         await sleep(500);
