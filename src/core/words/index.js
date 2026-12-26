@@ -1,0 +1,54 @@
+"use strict";
+// The words of the page, in one place: en.js and ko.js hold one plain object each (same keys, same {placeholders}), and t() looks a key up in
+// the language of the page. No dependency. The language is fixed when this file is first loaded (the switch on the page reloads it), so a
+// text made at the top of a module is in the right language too.
+//
+//   t("monitor.picker.count", { count: 3 })     "3 pickers" / "피커 3명"   a message may be a string or { one, other } (plural of the language)
+//   t("monitor.tab.orders")                      a plain text
+//
+// Which language: ?lang=en|ko, else the visitor's own choice (localStorage "wms-lang", set by the switch), else the first of the
+// browser's languages that is Korean or English, else English. Code that runs in Node (tests, the lab) has no page: Korean as it always was, WMS_LANG=en for English.
+const tables = { en: require("./en"), ko: require("./ko") };
+const LANGS = Object.freeze(["en", "ko"]);
+
+/** The language for a given place: pure, so a test can ask it about any URL, stored choice and browser setting. */
+function resolveLang({ search = "", stored = null, browser = [] } = {}) {
+  const asked = new URLSearchParams(search).get("lang");
+  if (LANGS.includes(asked)) return asked;
+  if (LANGS.includes(stored)) return stored;
+  for (const l of Array.isArray(browser) ? browser : [browser]) { // the first language the browser asks for that the page has
+    if (/^ko\b/i.test(String(l))) return "ko";
+    if (/^en\b/i.test(String(l))) return "en";
+  }
+  return "en";
+}
+
+function detect() {
+  if (typeof process !== "undefined" && process.versions && process.versions.node) return process.env.WMS_LANG === "en" ? "en" : "ko";
+  let stored = null;
+  try { stored = localStorage.getItem("wms-lang"); } catch (e) { /* no storage: private window, worker */ }
+  const nav = typeof navigator !== "undefined" ? navigator : {};
+  return resolveLang({ search: typeof location !== "undefined" ? location.search : "", stored, browser: nav.languages && nav.languages.length ? nav.languages : nav.language });
+}
+
+let lang = detect();
+const getLang = () => lang;
+/** For tests and the worker only: a page never changes language without reloading. */
+const setLang = (l) => { if (!LANGS.includes(l)) throw Error(`language ${l}`); lang = l; };
+
+const fill = (text, values) => (values ? text.replace(/\{(\w+)\}/g, (m, k) => (k in values ? String(values[k]) : m)) : text);
+function pick(message, values) {
+  if (typeof message !== "object" || message === null) return message;
+  const n = values && typeof values.count === "number" ? values.count : 0;
+  return message[new Intl.PluralRules(lang).select(n)] ?? message.other;
+}
+/** The text of `key` in the page's language; the other language if this one lacks it; the key itself if neither has it (a test finds that). */
+function t(key, values) {
+  const message = tables[lang][key] ?? tables[lang === "en" ? "ko" : "en"][key];
+  return message === undefined ? key : fill(pick(message, values), values);
+}
+const has = (key, l = lang) => tables[l][key] !== undefined;
+/** A number as the language writes it (1,574 / 1.574 is not used: both write 1,574). */
+const num = (n, options) => new Intl.NumberFormat(lang, options).format(n);
+
+module.exports = { t, has, num, getLang, setLang, resolveLang, LANGS, tables };
