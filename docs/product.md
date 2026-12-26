@@ -67,7 +67,9 @@ that is the reason to use it. The 3D view is there to make an answer believable,
   corridor. It no longer shows since the movement rebuild, but the cause is still there until step 1 of the layout plan.
 - Stock: the people answer assumes that every ordered product is on its shelf in the ordered quantity, and says so
   (`stockRule: enough`, no reach truck). Real stock figures cannot be given yet. More than 2 % empty shelves: no answer.
-- `.xlsx` files are not read yet; the tool says to save them as CSV. Excel's own CSV forms (cp949, UTF-16) are read.
+- Real files, no options given: 5 of 6 are read, 2 of 6 give a crew size ([table](data/public-datasets.md)). The other
+  public days are 8 to 44 times a day of the original warehouse, more than 8 pickers can do; one file is refused with the
+  reason. A file of a whole month still has to be cut to a day by hand when it is above 50,000 units.
 - **Meeting others costs too much** ([model check](data/model-check.md)). Against 2 million real picks of another
   warehouse, one person's pace agrees, but a colleague in the same aisle costs 7 s a pick here against 2 s there, and
   entering an aisle where somebody works costs about 50 s here and nothing there. The aisles here are 1.47 m and nobody can
@@ -111,7 +113,7 @@ finer human animation.
 
 | Stream | Result | State |
 |---|---|---|
-| Orders | Shop exports are read unedited; problems are explained | headers of eight shops from their documentation, one real Shopify export read; returns, US dates, xlsx and quantity per line open |
+| Orders | Shop exports are read unedited; problems are explained | csv, tsv, xlsx, returns, date styles and eight shop formats read; a whole month and quantity per line open |
 | Data | Public order data for the example, for checking the model and for stress | 218 records in one table; a second list of 51 still to be merged; example: UCI Online Retail II (CC BY 4.0) |
 | Layout | Any rectangular warehouse, more than 8 pickers | the critical path; steps 0 and 1 under way, then the single-block pilot |
 | Model check | Public comparison with a real pick log | done once, published with its disagreements |

@@ -36,8 +36,10 @@ test("orders: shop exports are read as they come, and what is wrong is said inst
   const check = (name, text, extra = { skuMapping: "by-demand" }) => use("check_orders", { orders: { file: file(name, text), ...extra } });
   const none = await check("no_order.csv", "customer,sku\nKim,AAA\n", {});
   assert.deepEqual([none.ok, none.waves, /no order column/.test(none.errors[0])], [false, [], true]);
+  // Nobody's SKUs are ours: they stand in by demand rank without being asked, and the reader says so. One unknown SKU among known ones is still an error (bad.csv).
   const foreign = await check("foreign.csv", "order,sku\nO1,TEA-1\n", {});
-  assert.deepEqual([foreign.ok, /by-demand/.test(foreign.errors[0])], [false, true]);
+  assert.deepEqual([foreign.ok, Object.keys(foreign.mapping), foreign.warnings.some((w) => /None of your 1 SKUs.*by demand/.test(w))], [true, ["TEA-1"], true]);
+  assert.equal((await check("foreign_strict.csv", "order,sku\nO1,TEA-1\n", { skuMapping: "strict" })).ok, false);
 
   // Header rows follow the shops' documentation or sample files (docs/data/public-datasets.md says which were seen in a real export; the Coupang, Smart Store,
   // Cafe24 and WooCommerce-plugin ones are partial or rebuilt from guides); the data rows are invented.
@@ -97,6 +99,152 @@ test("orders: shop exports are read as they come, and what is wrong is said inst
   assert.equal((await check("dates.csv", "order,sku,date,released_at\nO1,AAA,2026-11-01,2026-11-02 08:00\n")).columns.time, "released_at");
   const late = await check("no_time.csv", "order,sku,time\nO1,AAA,\n");
   assert.ok(!late.ok && late.errors[0].startsWith("line 2: time"));
+});
+
+// What the five real files taught (docs/data/public-datasets.md): the headers, the oddities and the dates, rebuilt by hand with invented rows.
+test("orders: returns left out and counted, quantities in the file's own number style, empty rows not blamed on the SKU", async () => {
+  const check = (name, text, extra = {}) => use("check_orders", { orders: { file: file(name, text), ...extra } });
+  // Online Retail: InvoiceNo/StockCode/InvoiceDate; a cancellation is an invoice "C..." with a negative quantity; a fee code is a SKU like any other.
+  const retail = await check("retail.csv", "InvoiceNo,StockCode,Description,Quantity,InvoiceDate,UnitPrice,CustomerID,Country\n" +
+    "900101,30001A,TEST ITEM ONE,6,2026-01-04 08:26:00,1.5,40001,Testland\n900101,30002,TEST ITEM TWO,3,2026-01-04 08:26:00,2,40001,Testland\n" +
+    "C900105,D,Discount,-1,2026-01-04 09:41:00,9,40002,Testland\n900106,POST,POSTAGE,0,2026-01-04 09:50:00,1,40003,Testland\n900107,30003,TEST ITEM THREE,4,2026-01-04 09:55:00,3,,Testland\n");
+  assert.deepEqual([retail.ok, retail.columns, retail.leftOut, retail.summary.orders, retail.summary.pairs], [true, { order: "InvoiceNo", sku: "StockCode", qty: "Quantity", time: "InvoiceDate" }, { negativeRows: 1, negativeUnits: 1, zeroRows: 1 }, 2, 13]);
+  assert.ok(retail.warnings.some((w) => /^Left out: 1 rows with a negative quantity \(returns or cancellations; 1 units\) and 1 rows with quantity 0\.$/.test(w)));
+  // Online Retail II names them Invoice/Price/Customer ID; Zenodo 14211836 has a date and no quantity; the Georgia Tech log has ORDER_ID/SKU/ACT_QTY/DT_START.
+  assert.deepEqual((await check("retail2.csv", "Invoice,StockCode,Description,Quantity,InvoiceDate,Price,Customer ID,Country\n900201,30004,TEST ITEM FOUR,12,2026-01-04 07:45:00,1.5,40004,Testland\n")).columns, { order: "Invoice", sku: "StockCode", qty: "Quantity", time: "InvoiceDate" });
+  const dated = await check("dateonly.csv", "Date,Order_Num,Product_ID,Address\n2023-11-29,1,AAA,A-1\n2023-11-29,1,BBB,A-2\n2023-11-29,2,CCC,A-3\n");
+  assert.deepEqual([dated.ok, dated.columns, dated.summary.orders, dated.summary.pairs, dated.warnings.some((w) => /same time/.test(w))], [true, { order: "Order_Num", sku: "Product_ID", time: "Date" }, 2, 3, true]);
+  // The pick log: a second header-like row, 12-hour clock dates written month first (decided by the 17th), the quantity picked (not requested).
+  const LOG = "PICKER,DT_START,SKU,FROM_LOC,TO_LOC,ORDER_ID,ORDER_TYPE,ACT_QTY,REQ_QTY\nNAME_A,DT_START,NAME_B,NAME_C,TO_LOC,NAME_D,,ACT_QTY,ORIG_QTY\n";
+  const log = await check("picklog.csv", LOG + "501,01/17/2017 06:23:27 AM,DC-1,7001,TRUCK,60001,normal,4,4\n502,01/17/2017 06:25:29 PM,A39,7002,TRUCK,60002,normal,1,3\n");
+  assert.deepEqual([log.ok, log.columns, log.summary.orders, log.summary.pairs, log.summary.spanMin], [true, { order: "ORDER_ID", sku: "SKU", qty: "ACT_QTY", time: "DT_START" }, 2, 5, 722]);
+  assert.ok(log.warnings.some((w) => /^Line 2 repeats the header row and was skipped\.$/.test(w)));
+  assert.ok(log.warnings.some((w) => /^Dates like "01\/17\/2017 06:23:27 AM" were read month first, because the second number goes above 12 \(01\/17\/2017/.test(w)));
+  // A day whose dates could be either way is refused with one sentence that names the way out; the option settles it, and the warning says which way was used.
+  const flat = LOG + "501,01/10/2017 06:23:27 AM,DC-1,7001,TRUCK,60001,normal,4,4\n502,01/10/2017 07:25:29 AM,A39,7002,TRUCK,60002,normal,1,3\n";
+  const refused = await check("picklog_flat.csv", flat);
+  assert.deepEqual([refused.ok, refused.errors.length, /day first or month first.*dateOrder: "dmy" or "mdy"/.test(refused.errors[0])], [false, 1, true]);
+  const { readOrders } = require("../lib/orders"), stub = { all: new Set(), face: new Set(["F1", "F2", "F3", "F4"]), demand: {} };
+  const asDay = readOrders(flat, stub, { dateOrder: "dmy" }), asMonth = readOrders(flat, stub, { dateOrder: "mdy" });
+  assert.deepEqual([asDay.ok, asMonth.ok, asDay.summary.spanMin, asDay.warnings.some((w) => /read day first, because as you asked/.test(w)), asMonth.warnings.some((w) => /read month first/.test(w))], [true, true, 62, true, true]);
+  // Fewest days decides when no number goes above 12 but the dates are several; dots are written day first; 22.12.2026 and 22/12/2026 are day first by the 22.
+  const few = readOrders("order,sku,date\nA,X,01/02/2026\nB,X,02/02/2026\nC,X,03/02/2026\n", stub);
+  assert.deepEqual([few.ok, few.dateOrder, few.summary.spanMin], [true, "dmy", 2 * 1440]);
+  assert.equal(readOrders("order,sku,date\nA,X,04.05.2026 10:00\nB,X,05.05.2026 11:00\n", stub).dateOrder, "dmy");
+  assert.deepEqual(readOrders("order,sku,date\nA,X,22/12/2026 09:10\nB,X,23/12/2026 09:10\n", stub).summary.spanMin, 1440);
+  assert.match(readOrders("order,sku,date\nA,X,22/12/2026\nB,X,12/22/2026\n", stub).errors[0], /mixes day-first and month-first/);
+  const { dayOf } = require("../lib/csv");
+  assert.deepEqual([dayOf("12/22/2026 09:10 AM", "mdy"), dayOf("22/12/2026", "dmy"), dayOf("2026.5.3 10:00"), dayOf("22/12/2026"), dayOf("31/02/2026", "dmy"), dayOf("09:10")], ["2026-12-22", "2026-12-22", "2026-05-03", null, null, null]);
+
+  // Quantities: the file's separator decides whether "1,0" is a decimal. A whole decimal is a whole number; anything else is the row's own error, with its line.
+  const semi = await check("semi.csv", "order;sku;qty\nA;X;1,0\nA;Y;2.0\nB;X;1.000,0\nB;Y;3\n");
+  assert.deepEqual([semi.ok, semi.summary.pairs], [true, 1 + 2 + 1000 + 3]);
+  const unclear = await check("semi_bad.csv", "order;sku;qty\nA;X;1.000\nA;Y;1.000,5\nA;Z;x\nA;W;1,5\n");
+  assert.deepEqual([unclear.ok, unclear.errors.map((e) => e.slice(0, 6))], [false, ["line 2", "line 3", "line 4", "line 5"]]);
+  assert.match(unclear.errors[0], /thousands mark or a decimal one/);
+  const commas = await check("comma_bad.csv", 'order,sku,qty\nA,X,"1,0"\nA,Y,2.0\n');
+  assert.deepEqual([commas.ok, commas.errors.length, /^line 2: quantity "1,0"/.test(commas.errors[0])], [false, 1, true]);
+  // Empty order or SKU is that row's error and the row does not go on to "is not in this warehouse".
+  const holes = await check("holes.csv", "order,sku,qty\n,X,1\nA,,1\nB,Y,1\n", { skuMapping: "strict" });
+  assert.deepEqual(holes.errors.filter((e) => /not in this warehouse/.test(e)).length, 1);
+  assert.deepEqual(holes.errors.slice(0, 2), ["line 2: order is empty", "line 3: sku is empty"]);
+  assert.ok(!holes.errors.some((e) => /""/.test(e)));
+});
+
+test("orders: 50,000 rows read in under a few seconds, and a bigger file is refused with what to do", async () => {
+  const { parse } = require("../lib/csv"), { readOrders } = require("../lib/orders"), stub = { all: new Set(), face: new Set(Array.from({ length: 3000 }, (_, i) => "F" + i)), demand: {} };
+  const line = (i) => `O${Math.floor(i / 3)},S${i % 2500},1,2026-11-02 ${String(8 + Math.floor(i / 20000)).padStart(2, "0")}:${String(Math.floor(i / 340) % 60).padStart(2, "0")}\n`;
+  let text = "order,sku,qty,time\n";
+  for (let i = 0; i < 50000; i++) text += line(i);
+  const t0 = process.hrtime.bigint(), parsed = parse(text), t1 = process.hrtime.bigint(), read = readOrders(text, stub), t2 = process.hrtime.bigint();
+  assert.deepEqual([parsed.rows.length, read.ok, read.summary.pairs], [50000, true, 50000]);
+  const parseMs = Number(t1 - t0) / 1e6, readMs = Number(t2 - t1) / 1e6;
+  assert.ok(parseMs < 3000 && readMs < 5000, `parse ${parseMs.toFixed(0)} ms, readOrders ${readMs.toFixed(0)} ms`);
+  const big = readOrders(text + line(50000), stub);
+  assert.deepEqual([big.ok, big.waves.length, /50001 pairs.*up to 50000 per file.*Keep the rows of one day/.test(big.errors[0])], [false, 0, true]);
+});
+
+// A workbook in a few lines: a zip with the parts the reader needs (the reader does not check CRCs, so they are left 0).
+const zipOf = (parts) => {
+  const zlib = require("node:zlib"), locals = [], central = [];
+  let offset = 0;
+  for (const { name, data, declared } of parts) {
+    const raw = Buffer.from(data), packed = zlib.deflateRawSync(raw), nameBuf = Buffer.from(name);
+    const local = Buffer.alloc(30), cd = Buffer.alloc(46);
+    local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(8, 8); local.writeUInt32LE(packed.length, 18); local.writeUInt32LE(raw.length, 22); local.writeUInt16LE(nameBuf.length, 26);
+    cd.writeUInt32LE(0x02014b50, 0); cd.writeUInt16LE(8, 10); cd.writeUInt32LE(packed.length, 20); cd.writeUInt32LE(declared ?? raw.length, 24); cd.writeUInt16LE(nameBuf.length, 28); cd.writeUInt32LE(offset, 42);
+    locals.push(local, nameBuf, packed); central.push(cd, nameBuf);
+    offset += 30 + nameBuf.length + packed.length;
+  }
+  const directory = Buffer.concat(central), end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(parts.length, 8); end.writeUInt16LE(parts.length, 10); end.writeUInt32LE(directory.length, 12); end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, directory, end]);
+};
+const NS = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+const workbook = (sheets, { date1904 = false, shared = [], sharedDeclared, extra = [] } = {}) => zipOf([
+  { name: "xl/workbook.xml", data: `<?xml version="1.0"?><workbook ${NS}><workbookPr${date1904 ? ' date1904="1"' : ""}/><sheets>${sheets.map((s, i) => `<sheet name="${s.name}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets></workbook>` },
+  { name: "xl/_rels/workbook.xml.rels", data: `<Relationships>${sheets.map((s, i) => `<Relationship Id="rId${i + 1}" Type="x" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}</Relationships>` },
+  { name: "xl/sharedStrings.xml", data: `<sst ${NS}>${shared.map((t) => `<si>${t}</si>`).join("")}</sst>`, declared: sharedDeclared },
+  { name: "xl/styles.xml", data: `<styleSheet ${NS}><numFmts count="2"><numFmt numFmtId="164" formatCode="yyyy\\-mm\\-dd\\ hh:mm"/><numFmt numFmtId="165" formatCode="0.00&quot;d&quot;"/></numFmts>` +
+    `<cellXfs count="5"><xf numFmtId="0"/><xf numFmtId="22"/><xf numFmtId="164"/><xf numFmtId="14"/><xf numFmtId="165"/></cellXfs></styleSheet>` },
+  ...sheets.map((s, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, data: `<worksheet ${NS}><sheetData>${s.rows}</sheetData></worksheet>`, declared: s.declared })), ...extra]);
+const cell = (ref, v, { t, s } = {}) => `<c r="${ref}"${t ? ` t="${t}"` : ""}${s !== undefined ? ` s="${s}"` : ""}><v>${v}</v></c>`;
+const textCell = (ref, v) => `<c r="${ref}" t="inlineStr"><is><t>${v}</t></is></c>`;
+
+test("xlsx: the first sheet with an order and a SKU column is read, with dates, strings, numbers and gaps as the sheet shows them", async () => {
+  const { readTextInfo } = require("../lib/spec"), { serialText, toCsv } = require("../lib/xlsx");
+  const shared = ["<t>Notes only</t>", "<t>InvoiceNo</t>", "<t>StockCode</t>", "<t>Quantity</t>", "<t>InvoiceDate</t>", '<t>A&amp;B &#233;</t><rPh sb="0" eb="1"><t>phonetic</t></rPh>', "<t>30001A</t>", '<r><t>CAN</t></r><r><t>DLE</t></r>'];
+  const bytes = workbook([
+    { name: "Notes", rows: `<row r="1">${cell("A1", 0, { t: "s" })}</row>` },
+    { name: "Orders & more", rows: `<row r="1">${cell("A1", 1, { t: "s" })}${cell("B1", 2, { t: "s" })}${cell("C1", 3, { t: "s" })}${cell("D1", 4, { t: "s" })}</row>` +
+      `<row r="2">${cell("A2", 900101)}${cell("B2", 6, { t: "s" })}${cell("C2", 6)}${cell("D2", 40882.5, { s: 1 })}</row>` +
+      `<row r="3">${textCell("A3", "C900105")}${cell("B3", "POST", { t: "str" })}${cell("C3", "-1")}${cell("D3", 40882.75, { s: 2 })}</row>` +
+      `<row r="4">${cell("A4", 900102)}${cell("B4", 5, { t: "s" })}${cell("C4", "2.0")}${cell("D4", 40882, { s: 3 })}</row>` +
+      `<row r="5">${cell("A5", 900103)}${cell("B5", 7, { t: "s" })}${cell("C5", "2.5499999999999998", { s: 4 })}${cell("D5", 40882.5, { s: 1 })}${cell("E5", 1, { t: "b" })}</row>` +
+      `<row r="7">${cell("D7", 40883.25, { s: 1 })}${cell("C7", 3)}${cell("A7", 900104)}${textCell("B7", "X")}</row><row r="9"/>` },
+  ], { shared });
+  const read = toCsv(bytes, (cells) => cells.includes("InvoiceNo"));
+  assert.deepEqual([read.sheet, read.sheets], ["Orders & more", ["Notes", "Orders & more"]]);
+  assert.equal(read.text, "InvoiceNo,StockCode,Quantity,InvoiceDate\n900101,30001A,6,2011-12-05 12:00:00\nC900105,POST,-1,2011-12-05 18:00:00\n900102,A&B é,2,2011-12-05\n" +
+    "900103,CANDLE,2.55,2011-12-05 12:00:00,TRUE\n900104,X,3,2011-12-06 06:00:00\n");
+  // Through the lab: the file is read like any CSV, and says which sheet it took.
+  fs.writeFileSync(path.join(home, "orders.xlsx"), bytes);
+  const info = readTextInfo("orders.xlsx", home);
+  assert.deepEqual([info.encoding, /Read the sheet "Orders & more" of an Excel workbook \(sheets: Notes, Orders & more\)/.test(info.note)], [null, true]);
+  const checked = await use("check_orders", { orders: { file: "orders.xlsx" } });
+  assert.deepEqual([checked.errors, checked.leftOut.negativeRows, checked.columns.sku], [['line 5: quantity "2.55" must be a whole number from 1 to 1000'], 1, "StockCode"]); // the one row of the sheet that is wrong, with its line
+  // Dates: the 1900 system (with its missing 29 February) and the 1904 system, rounded to the second, in UTC whatever the machine's zone.
+  assert.deepEqual([serialText(45000.5, false), serialText(0.5, false), serialText(1, false), serialText(59, false), serialText(61, false), serialText(1.25, true), serialText(0, true), serialText(45000.000011574, false)],
+    ["2023-03-15 12:00:00", "12:00:00", "1900-01-01", "1900-02-28", "1900-03-01", "1904-01-02 06:00:00", "1904-01-01", "2023-03-15 00:00:01"]);
+  const one4 = toCsv(workbook([{ name: "S", rows: `<row r="1">${textCell("A1", "order")}${textCell("B1", "sku")}${textCell("C1", "when")}</row><row r="2">${textCell("A2", "1")}${textCell("B2", "X")}${cell("C2", 40000, { s: 3 })}</row>` }], { date1904: true }), () => true);
+  assert.equal(one4.text.split("\n")[1], "1,X,2013-07-07"); // 40000 days after 1904-01-01 (the 1900 system would say 2009-07-06)
+  // No sheet with the columns: the first sheet goes through so the order reader can say what its header lacks.
+  assert.equal(toCsv(workbook([{ name: "Only", rows: `<row r="1">${textCell("A1", "name")}</row>` }]), () => false).sheet, "Only");
+});
+
+test("xlsx: bad workbooks are refused with one sentence each: too big, a lying size, entities, a password, an old file, not a workbook", async () => {
+  const { toCsv, LIMITS } = require("../lib/xlsx"), orders = `<row r="1">${textCell("A1", "order")}${textCell("B1", "sku")}</row>`, ok = () => true;
+  // A part whose directory entry claims more than the bound, and one whose entry claims little but unpacks to more (a zip bomb).
+  assert.throws(() => toCsv(workbook([{ name: "S", rows: orders, declared: 300 * 2 ** 20 }]), ok), /the sheet "S" is 300 MB unpacked; this tool reads up to 100 MB .*Keep the rows of one day/);
+  const bomb = workbook([{ name: "Bomb", rows: "<row r=\"1\"/>" + " ".repeat(LIMITS.part + 4096), declared: 1000 }]);
+  assert.ok(bomb.length < 400000, "the test file stays small");
+  assert.throws(() => toCsv(bomb, ok), /the sheet "Bomb" is more than 100 MB unpacked/);
+  // The same bound holds for the other parts, and the sentence names the part instead of staying blank.
+  assert.throws(() => toCsv(workbook([{ name: "S", rows: orders }], { shared: ["<t>x</t>"], sharedDeclared: 300 * 2 ** 20 }), ok), /the part "xl\/sharedStrings\.xml" of the workbook is 300 MB unpacked; this tool reads up to 100 MB of a part/);
+  // A big first sheet does not stop a small second sheet that has the columns.
+  assert.equal(toCsv(workbook([{ name: "Big", rows: orders, declared: 300 * 2 ** 20 }, { name: "Small", rows: orders }]), ok).sheet, "Small");
+  // A part nobody reads is never opened, so a DOCTYPE in it does not matter; one in a part that is read is refused.
+  assert.equal(toCsv(workbook([{ name: "S", rows: orders }], { extra: [{ name: "xl/theme.xml", data: "<!DOCTYPE x [<!ENTITY a SYSTEM \"file:///etc/passwd\">]><x>&a;</x>" }] }), ok).sheet, "S");
+  assert.throws(() => toCsv(zipOf([{ name: "xl/workbook.xml", data: `<!DOCTYPE w [<!ENTITY a "b">]><workbook ${NS}><sheets/></workbook>` }]), ok), /document type or entity declaration/);
+  const locked = Buffer.concat([Buffer.from("d0cf11e0a1b11ae1", "hex"), Buffer.alloc(64), Buffer.from("EncryptedPackage", "utf16le")]);
+  assert.throws(() => toCsv(locked, ok), /password protected.*remove the password.*CSV UTF-8/);
+  assert.throws(() => toCsv(Buffer.concat([Buffer.from("d0cf11e0a1b11ae1", "hex"), Buffer.alloc(64)]), ok), /old Excel file \(\.xls\)/);
+  assert.throws(() => toCsv(zipOf([{ name: "word/document.xml", data: "<w/>" }]), ok), /not an Excel workbook/);
+  assert.throws(() => toCsv(zipOf([{ name: "xl/workbook.bin", data: "x" }]), ok), /binary Excel workbook \(\.xlsb\)/);
+  assert.throws(() => toCsv(Buffer.from("504b0304" + "00".repeat(40), "hex"), ok), /not a readable zip file/);
+  // The same through the file path the tools use.
+  fs.writeFileSync(path.join(home, "locked.xlsx"), locked);
+  await refuses(use("check_orders", { orders: { file: "locked.xlsx" } }), /password protected/);
 });
 
 test("run: own orders all accounted for, resumed from disk, repeats exactly", async () => {
@@ -481,7 +629,7 @@ test("stock enough: hand-made orders are picked and packed pair for pair, with n
   assert.throws(() => freeze({ forklifts: 0 }), /needs rules.stockRule "enough"/);
 });
 
-test("files as Excel writes them: cp949, cp1252, UTF-16 and UTF-8 with BOM are read; a workbook is explained", async () => {
+test("files as Excel writes them: cp949, cp1252, UTF-16 and UTF-8 with BOM are read; a cut-short workbook is explained", async () => {
   const { readTextInfo } = require("../lib/spec"), bytes = (name, buf) => { fs.writeFileSync(path.join(home, name), buf); return name; };
   const korean = Buffer.concat([Buffer.from("c1d6b9aeb9f8c8a32cbbf3c7b0c4dab5e52cbcf6b7ae0a", "hex"), Buffer.from("O1,X,1\n")]); // 주문번호,상품코드,수량 in cp949
   const cp = readTextInfo(bytes("cp949.csv", korean), home);
@@ -491,7 +639,7 @@ test("files as Excel writes them: cp949, cp1252, UTF-16 and UTF-8 with BOM are r
   const wide = readTextInfo(bytes("utf16.csv", Buffer.from("\uFEFForder\tsku\r\nO1\tX\r\n", "utf16le")), home);
   assert.deepEqual([wide.encoding, wide.text], ["UTF-16", "order\tsku\nO1\tX\n"]);
   assert.deepEqual(readTextInfo(bytes("bom.csv", Buffer.from("\uFEFForder,sku\n", "utf8")), home).encoding, null);
-  assert.throws(() => readTextInfo(bytes("book.xlsx", Buffer.from("504b0304140000000800", "hex")), home), /Excel workbook \(\.xlsx\).*save it as CSV UTF-8/);
+  assert.throws(() => readTextInfo(bytes("book.xlsx", Buffer.from("504b0304140000000800", "hex")), home), /not a readable zip file/); // a workbook is read since the xlsx tests below; this one is cut short
   const checked = await use("check_orders", { orders: { file: "cp949.csv", skuMapping: "by-demand", columns: { sku: "상품코드" } } });
   assert.deepEqual([checked.encoding, checked.columns.order], ["cp949", "주문번호"]);
 });

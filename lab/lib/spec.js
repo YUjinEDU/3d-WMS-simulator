@@ -59,8 +59,12 @@ const sha = (text) => createHash("sha256").update(text).digest("hex");
 // the legacy code page whose header gives the most known order columns (Excel on Korean, Western or Japanese Windows).
 const LEGACY = [["cp949", "euc-kr"], ["cp1252", "windows-1252"], ["shift_jis", "shift_jis"]];
 function decode(bytes) {
-  if (bytes[0] === 0x50 && bytes[1] === 0x4B && bytes[2] === 0x03 && bytes[3] === 0x04)
-    throw Error("this is an Excel workbook (.xlsx) or another zip file, not text. Open it in Excel and save it as CSV UTF-8 (File, Save As, CSV UTF-8), then give that file");
+  // An Excel workbook (a zip file), or the older container Office uses for .xls and for password-protected workbooks:
+  // the first sheet with an order and a SKU column becomes CSV text (xlsx.js).
+  if ((bytes[0] === 0x50 && bytes[1] === 0x4B && bytes[2] === 0x03 && bytes[3] === 0x04) || (bytes[0] === 0xD0 && bytes[1] === 0xCF && bytes[2] === 0x11 && bytes[3] === 0xE0)) {
+    const { toCsv } = require("./xlsx"), { looksLikeOrders } = require("./orders"), { text, sheet, sheets } = toCsv(bytes, looksLikeOrders);
+    return { text, encoding: null, note: `Read the sheet "${sheet}" of an Excel workbook${sheets.length > 1 ? ` (sheets: ${sheets.join(", ")})` : ""}; dates and numbers are as the sheet shows them.` };
+  }
   if (bytes[0] === 0xFF && bytes[1] === 0xFE) return { text: new TextDecoder("utf-16le").decode(bytes.subarray(2)), encoding: "UTF-16" };
   if (bytes[0] === 0xFE && bytes[1] === 0xFF) return { text: new TextDecoder("utf-16be").decode(bytes.subarray(2)), encoding: "UTF-16" };
   try { return { text: new TextDecoder("utf-8", { fatal: true }).decode(bytes), encoding: null }; } catch { /* not UTF-8: a legacy code page */ }
@@ -71,12 +75,12 @@ function decode(bytes) {
   const best = tried.sort((a, b) => b.known - a.known || a.bad - b.bad || a.i - b.i)[0];
   return { text: best.text, encoding: best.name };
 }
-/** { text, encoding }: encoding is null for UTF-8, else the name of the one used. */
+/** { text, encoding, note }: encoding is null for UTF-8, else the name of the one used; note says which sheet of a workbook was read (else absent). */
 const readTextInfo = (file, baseDir) => {
   const full = path.resolve(baseDir, file);
   if (!fs.existsSync(full)) throw Error(`file not found: ${full}`);
-  const { text, encoding } = decode(fs.readFileSync(full));
-  return { text: text.replace(/\r\n/g, "\n"), encoding };
+  const { text, encoding, note } = decode(fs.readFileSync(full));
+  return { text: text.replace(/\r\n/g, "\n"), encoding, ...(note && { note }) };
 };
 const readText = (file, baseDir) => readTextInfo(file, baseDir).text;
 
