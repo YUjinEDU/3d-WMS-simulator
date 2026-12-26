@@ -84,19 +84,40 @@ JSON text. Files named inside a JSON file are looked up beside that file.
 
 ## Your orders
 
-A CSV with an order number and a SKU; quantity, time, wave and size are optional. Common English and Korean headers are
-recognised, among them the headers of Shopify, Amazon, eBay, Odoo, Cafe24, Coupang and Naver Smart Store exports as their
-documentation or sample files give them (what was and was not seen in a real file: [`docs/data/public-datasets.md`](../docs/data/public-datasets.md));
-name others through `orders.columns`. What to know about the shops: WooCommerce's own Analytics download has no SKU (use an
-order-export plugin that does); Smart Store gives XLSX only, with a notice line above the header, so remove its password and
-save as CSV UTF-8; XLSX is not read in general; Odoo leaves the order reference empty after the first line of an order (the
-reader carries it down and says so); a negative quantity (a return) and a time written `MM/DD/YYYY hh:mm AM` are refused.
-Times are `YYYY-MM-DD HH:MM[:SS]` (or `HH:MM`, or `2022.05.19 11:15`); a file with a date only gives every order the same time.
-`check_orders` lists errors by line and every assumption. Times count as written: a time zone in the file is dropped.
+A CSV or an Excel workbook (`.xlsx`) with an order number and a SKU; quantity, time, wave and size are optional. Common English and
+Korean headers are recognised, among them the headers of Shopify, Amazon, eBay, Odoo, Cafe24, Coupang and Naver Smart Store
+exports as their documentation or sample files give them, and of the public files tried (Online Retail `InvoiceNo`/`StockCode`/
+`InvoiceDate`, Online Retail II `Invoice`, `Order_Num`/`Product_ID`, the Georgia Tech pick log `ORDER_ID`/`SKU`/`ACT_QTY`/`DT_START`;
+what was and was not seen in a real file: [`docs/data/public-datasets.md`](../docs/data/public-datasets.md)); name others through
+`orders.columns`. A header may sit on any of the first five lines (Smart Store's notice line); a header written again directly
+below it is skipped. What the reader does for you, each said in the answer's warnings:
 
-SKUs must exist in this warehouse's racks. If yours do not, `"skuMapping": "by-demand"` lets your best seller stand
-where this warehouse's best seller stands, and so on down the list; the answer then says something about your order
-pattern, not about your slotting. `samples/orders.csv` is synthetic (made by `samples/make_orders.js`).
+- **Excel workbooks** are read with no unzipping tool: the first sheet that has an order and a SKU column, with dates as
+  `YYYY-MM-DD HH:MM:SS` (1900 and 1904 calendars) and numbers as the sheet shows them. A sheet that unpacks beyond 100 MB
+  (about 300,000 rows) is refused, with what to do (keep one day); a workbook with a DTD, a password (Smart Store), or an old
+  `.xls` gets one sentence. Excel CSV from Korean or Western Windows (CP949, CP1252) is read too.
+- **Returns are left out, not refused:** a row with a negative quantity (also a cancellation invoice such as `C123456`) or a
+  quantity of 0 is skipped, and the answer says how many rows and units. A quantity that is not a whole number stays an
+  error with its line. `1,0` and `1.000,0` are whole numbers in a `;` or tab file, where the comma is the decimal mark;
+  in a `,` file `1.0` is, and `1,000` is refused (thousands mark or decimal?). `1.000` in a `;` file is refused for the same reason.
+- **Dates** may be year first (`2026-12-22 09:10`, `2022.05.19 11:15`), `22/12/2026 09:10`, `22.12.2026`, or `12/22/2026 09:10 AM`.
+  Day or month first is decided from the whole column (a first or second number above 12; dots mean day first; else the reading
+  that keeps the orders in fewer days) and the warning says which. When nothing decides it (one day, all numbers up to 12)
+  the file is refused with one sentence; write the dates year first, or set `dateOrder` to `"dmy"` or `"mdy"` (an option of the reader; the tools' input schemas do not carry it yet).
+  A file with a date only gives every order the same time. A time zone in the file is dropped: times count as written.
+- **SKUs that are none of this warehouse's** are mapped by demand rank without being asked (`"skuMapping": "strict"` turns
+  this off); one unknown SKU among known ones is still an error, since that is a typo.
+- Odoo leaves the order reference empty after the first line of an order (the reader carries it down); an empty order or SKU is
+  that row's error and is not counted again as an unknown SKU. A file of more than 50,000 pairs (a unit of quantity is a pair)
+  is refused with what to do: the engine takes about one busy day. Reading 50,000 rows takes about 0.2 s, parsing alone 0.05 s (measured here; the test allows 5 s).
+- WooCommerce's own Analytics download has no SKU (use an order-export plugin that does).
+
+`check_orders` lists errors by line and every assumption. `node lab/test/acceptance_orders.js <folder>` runs every order file in a
+folder through the reader (add `--people` for the real answers) and prints one table: how many are read as they come, with no option.
+
+SKUs that exist in this warehouse's racks are used as they are. If none of yours do, they are mapped by demand (see above): your best
+seller stands where this warehouse's best seller stands, and so on down the list; the answer then says something about your order
+pattern, not about your slotting. `"skuMapping": "by-demand"` asks for this when only some of yours are known. `samples/orders.csv` is synthetic (made by `samples/make_orders.js`).
 
 **When waves go out** (`release`):
 
