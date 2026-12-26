@@ -798,6 +798,30 @@ test("people: runs that went wrong at the largest crew, a single crew, still imp
   assert.doesNotMatch(units(null), /Every unit counts as one pick/);
 });
 
+test("people: morning_peak.csv at 4 pickers, try by try: the bad try is said, and not 'even 8 finish no earlier'", () => {
+  // The summaries of lab/samples/people/morning_peak.csv as the people tool ran them (lineRule visit, seeds 1-3):
+  // [pickers, seed, packedAt, pickedAt, waitPct, waitingAtLastArrival, leastWorkShare]. 8 pickers ran on seed 1 only;
+  // on seed 2 a fifth picker saves 26.5 min while the mean saving is under the 13 min that is "little".
+  const rows = [[8, 1, 244.17, 242.6, 25.32, 0, 0.69], [7, 1, 244, 241.55, 18.69, 0, 0.62], [6, 1, 244, 241.55, 14.65, 0, 0.67], [5, 1, 244.17, 241.81, 13.24, 0, 0.66], [4, 1, 244, 241.77, 10.37, 0, 0.7], [3, 1, 247.5, 244.1, 3.64, 0, 0.98], [2, 1, 363.33, 361.71, 1.23, 330, 0.97], [1, 1, null, 719.32, 0, 688, null], [2, 2, 481, 479.64, 1.85, 535, 0.99], [2, 3, 385.83, 381.16, 3.63, 352, 0.98], [3, 2, 308.33, 305.83, 5.23, 219, 0.91], [3, 3, 278.33, 276.25, 5.02, 85, 0.91], [4, 2, 277.5, 274.3, 11.3, 105, 0.9], [4, 3, 244.17, 242.75, 7.59, 0, 0.75], [5, 2, 251, 246.33, 16.89, 0, 0.87], [5, 3, 244.33, 241.83, 15.33, 0, 0.76]];
+  const seen = rows.map(([pickers, seed, packedAt, pickedAt, waitPct, waitingAtLastArrival, leastWorkShare]) => ({ pickers, packers: 4, seed,
+    summary: { status: "ok", error: null, finished: packedAt !== null, packedAt, pickedAt, waitPct, shortPct: 0, lastArrival: 236, waitingAtLastArrival, leastWorkShare } }));
+  const ctx = { origin: 420, deadline: null, lastArrival: 236, seeds: 3, hi: 8, hours: 8, packers: 4, timeColumn: "time", start: null, clamped: 0, linesPerWave: 24, waveWindowMin: 30 };
+  const decision = crew.decide(Q(), seen);
+  assert.deepEqual([decision.mode, decision.recommended], ["knee", 4]);
+  assert.notEqual(decision.limit.kind, "arrivals", "8 pickers on one seed cannot speak for the other two");
+  const five = decision.rows.find((r) => r.pickers === 5).savedByLast;
+  assert.deepEqual([five.notLittle, Math.round(five.max * 10) / 10], [[2], 26.5]);
+  const words = render(decision, ctx);
+  assert.match(words.answer, /A fifth picker would save 9 min on average, which is little \(under 13 min\), but on 1 of 3 tries it saves 27 min: plan for that day/);
+  assert.doesNotMatch(words.limit, /Even 8 pickers finish no earlier/);
+  // With seed 2 like the others, the orders' own arrival is the limit again.
+  const even = seen.map((t) => t.pickers === 4 && t.seed === 2 ? { ...t, summary: { ...t.summary, packedAt: 245, waitingAtLastArrival: 0 } } : t);
+  const calm = crew.decide(Q(), even);
+  assert.equal(calm.limit.kind, "arrivals");
+  assert.match(render(calm, ctx).limit, /Even 8 pickers finish no earlier/);
+  assert.doesNotMatch(render(calm, ctx).answer, /tries it saves/);
+});
+
 test("people: too many short picks give no time; 8 still helping is not 'enough'; the 'little' rule is capped or set", () => {
   const short = ask(Q(), (p, k, seed) => ({ ...byPickers(p, k, seed), shortPct: p === 8 ? 5 : 0 }));
   assert.deepEqual([short.decision.mode, short.decision.recommended, short.seen.length], ["untrusted", null, 2]); // stopped after the first batch

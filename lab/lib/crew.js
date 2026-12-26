@@ -51,16 +51,19 @@ function crewOf(question, seen, pickers, packers = question.packers) {
   };
 }
 
-// Minutes the larger crew finishes earlier, seed by seed; a crew that did not finish counts as never.
+// Minutes the larger crew finishes earlier, seed by seed; a crew that did not finish counts as never. notLittle: the
+// tries on which the saving is not little although the mean may be (one bad day in three is what a manager plans for).
 function saving(smaller, larger) {
-  const d = [];
+  const d = [], at = [];
   for (const [seed, b] of larger.bySeed) {
     const a = smaller.bySeed.get(seed);
     if (!a || !usable(b) || a.status !== "ok") continue;
     d.push(a.finished ? a.packedAt - b.packedAt : Infinity);
+    at.push(seed);
   }
   if (!d.length) return null;
-  return d.includes(Infinity) ? { mean: Infinity, min: Infinity, max: Infinity, seeds: d.length } : { ...spread(d), seeds: d.length };
+  const notLittle = at.filter((seed, i) => d[i] >= littleFor(larger));
+  return d.includes(Infinity) ? { mean: Infinity, min: Infinity, max: Infinity, seeds: d.length, notLittle } : { ...spread(d), seeds: d.length, notLittle };
 }
 function littleOf(question, good) {
   if (question.little !== undefined && question.little !== null) return question.little;
@@ -148,12 +151,19 @@ function limitOf(question, seen, at, rows, mode) {
   const up = tried.includes(at + 1) ? crew(at + 1) : null, next = up ? saving(c, up) : null;
   const more = crew(at, question.packers + 1), packerSaving = more.tried ? saving(c, more) : null;
   const top = crew(Math.max(...tried)), lastArrival = good(c)[0]?.lastArrival ?? 0, extra = {};
+  // Try by try: on every seed of this crew, the largest crew tried on that seed saves little, and at least one larger
+  // crew was tried on it (a crew tried on one seed only says nothing about the others).
+  const larger = tried.filter((n) => n > at).map((n) => crew(n));
+  const sameSeeds = [...c.bySeed].every(([seed, s]) => {
+    const on = larger.filter((l) => usable(l.bySeed.get(seed)));
+    return on.length > 0 && on.every((l) => s.packedAt - l.bySeed.get(seed).packedAt < little) && on.at(-1).bySeed.get(seed).waitingAtLastArrival === 0;
+  });
   if (packingSuspected(c)) extra.packingTail = { ...facts(c), morePackers: more.tried ? { packers: more.packers, packed: more.packed, saving: packerSaving } : null };
   // One more packer saves more than one more picker, and not little.
   if (packerSaving && packerSaving.mean > (next?.mean ?? 0) && !isLittle(packerSaving, more))
     return { kind: "packing", ...facts(c), morePackers: { packers: more.packers, packed: more.packed, saving: packerSaving } };
   // The largest crew had nothing else waiting when the last orders came in, and this crew finishes about as early.
-  if (lastArrival > 0 && top.ok && good(top).every((s) => s.waitingAtLastArrival === 0) && c.packed.mean - top.packed.mean < little)
+  if (lastArrival > 0 && top.ok && good(top).every((s) => s.waitingAtLastArrival === 0) && sameSeeds)
     return { kind: "arrivals", lastArrival, afterLast: spread(good(c).map((s) => s.packedAt - lastArrival)), top: facts(top), ...extra };
   const own = rows.find((r) => r.pickers === at), lastHelped = own.savedByLast && !isLittle(own.savedByLast, c) ? own.savedByLast : null;
   if (at === question.hi && (mode === "none" || lastHelped)) return { kind: "most-pickers", hi: question.hi, ...extra };

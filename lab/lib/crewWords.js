@@ -22,7 +22,8 @@ const EN = {
   meets: (w, n, latest, earliest, deadline, k) => `Plan ${w.pickers(n)}: on every try the last order is packed ${w.by(latest, k)}${earliest ? ` (${earliest} on the best try)` : ""}, so your deadline of ${deadline} holds.`,
   fewerMiss: (w, n, t, k) => `With ${w.pickers(n)} it would be ${w.when(t, k)}, too late.`,
   fewerMissSome: (w, n, late, of) => `With ${w.pickers(n)} it is too late on ${late} of ${of} tries.`,
-  oneMoreLittle: (w, n, saved, little) => `${/^[aeiou]/.test(w.ordinal(n)) ? "An" : "A"} ${w.ordinal(n)} picker would save ${saved}, which is little (under ${little}).`,
+  oneMoreLittle: (w, n, saved, little, bad) => `${/^[aeiou]/.test(w.ordinal(n)) ? "An" : "A"} ${w.ordinal(n)} picker would save ${saved}` +
+    (bad ? ` on average, which is little (under ${little}), but on ${bad.count} of ${bad.of} tries it saves ${bad.most}: plan for that day if a late order costs you.` : `, which is little (under ${little}).`),
   impossible: (w, deadline, last, k) => `No crew can have every order packed ${w.by(deadline, k)}: the last orders only arrive ${w.when(last, k)}.`,
   noneMeets: (w, hi, deadline, top, k) => `No crew of up to ${w.pickers(hi)} has every order packed ${w.by(deadline, k)}: even ${w.pickers(hi)} finish ${w.when(top, k)}.`,
   earliest: (w, n, t, range, k) => `The best plan is ${w.pickers(n)}, who finish${n === 1 ? "es" : ""} ${w.when(t, k)}${range}; more people save little after that.`,
@@ -99,7 +100,8 @@ function render(decision, ctx, lang = "en") {
     else answer.push(w.enough(w, n, at(c.packed.mean), range(c.packed), k));
     if (c.packed.mean > 600) answer.push(w.longDay(w.duration(c.packed.mean)));
     const more = row(n + 1);
-    if (decision.mode !== "none" && more?.savedByLast && more.savedByLast.mean < decision.rule.little) answer.push(w.oneMoreLittle(w, n + 1, w.minutes(Math.max(0, more.savedByLast.mean)), w.minutes(decision.rule.little)));
+    if (decision.mode !== "none" && more?.savedByLast && more.savedByLast.mean < decision.rule.little) answer.push(w.oneMoreLittle(w, n + 1, w.minutes(Math.max(0, more.savedByLast.mean)), w.minutes(decision.rule.little),
+      more.savedByLast.notLittle?.length ? { count: more.savedByLast.notLittle.length, of: more.savedByLast.seeds, most: w.minutes(more.savedByLast.max) } : null));
     if (L?.kind === "packing") limit.push(w.packing(w, at(L.picked.mean), at(L.packed.mean), L.morePackers.packers - 1, at(L.morePackers.packed.mean), k));
     else if (L?.kind === "arrivals") limit.push(w.arrivals(w, at(L.lastArrival), w.minutes(L.afterLast.mean), L.top.pickers, k));
     else if (L?.kind === "most-pickers" && !(decision.mode === "knee" && n === 8)) limit.push(w.mostPickers(w, L.hi));
