@@ -65,6 +65,13 @@ function verify(name, { seen, decision: d }, sim) {
       say(Object.values(o.stages).every((v) => v >= 0), `try ${t.seed}, order ${o.id}: a negative stage`);
     }
   }
+  // Every order of the file packed or named, and here (stock enough) packed; the answer says so from the same count.
+  for (const t of seen) {
+    const oc = t.record.orderOutcome, named = oc ? Object.values(oc.byReason).reduce((x, v) => x + v, 0) : NaN;
+    say(Boolean(oc) && oc.packed + named === oc.total && oc.total === t.summary.orders.length, `try ${t.seed}: orders not accounted for (${JSON.stringify(oc && { total: oc.total, packed: oc.packed, byReason: oc.byReason })}, clock ${t.summary.orders.length})`);
+    say(Boolean(oc) && oc.packed === oc.total, `try ${t.seed}: ${oc && oc.total - oc.packed} orders never packed (${JSON.stringify(oc?.unpacked.slice(0, 3))})`);
+  }
+  say(Boolean(d.neverPacked) && ["held", "short", "open"].every((k) => d.neverPacked[k].every((x) => x === 0)), `the answer does not count every order packed: ${JSON.stringify(d.neverPacked)}`);
   // The clock's packed time is the engine's own, for the last try (the simulator handed in).
   for (const o of seen.at(-1).summary.orders) {
     const so = sim.wms.salesOrders.get(o.id);

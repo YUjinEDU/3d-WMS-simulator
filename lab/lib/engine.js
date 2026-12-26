@@ -13,6 +13,7 @@ const { createMovementWatch } = require("../../scripts/lib/movementWatch");
 const { stateDigest } = require("../../scripts/research/sim_clone");
 const { recordPlacements } = require("./observed");
 const { OrderClock } = require("./orderClock");
+const { orderOutcomes } = require("../../src/core/session/orderOutcome");
 const { readOrders, engineWaves } = require("./orders");
 const { compileLayout, geometryProblems } = require("./layout");
 const { loadUserPolicy, builtIn } = require("./policy");
@@ -29,7 +30,7 @@ const dataset = () => (files ??= { footwear: raw("footwear.json"), cad: raw("cad
 // Which code made a run: the engine and its data as scripts/model_version.js sees them, plus the lab files and
 // observers that shape a record.
 const SHAPING = ["lab/lib/engine.js", "lab/lib/orders.js", "lab/lib/csv.js", "lab/lib/layout.js", "lab/lib/policy.js", "lab/lib/observed.js", "lab/lib/orderClock.js", "lab/lib/stats.js", "src/core/session/runLog.js",
-  "src/core/session/findings.js", "scripts/lib/movementWatch.js", "scripts/research/sim_clone.js",
+  "src/core/session/findings.js", "src/core/session/orderOutcome.js", "scripts/lib/movementWatch.js", "scripts/research/sim_clone.js",
   "src/core/sim/planning/studyArms.js", "src/core/sim/planning/predictors.js", "research/study1/tuned_matched.json"];
 function versions() {
   const key = require.resolve("../../scripts/model_version");
@@ -192,7 +193,8 @@ class World {
     }
   }
 
-  // Every released order packed (or found short in full), and nothing left to release.
+  // Nothing more can happen: every released order packed, or found short in full, or held at packing (nothing
+  // releases such a hold), and nothing left to release. Which orders were never packed: orderOutcome in the record.
   finished() {
     const s = this.sim;
     if (this.toCome.length || s.waveCursor < s.waves.length || s.pendingBatches.length || s.activeWaves.size) return false;
@@ -258,6 +260,8 @@ class World {
       status: gridlock || stalled.length ? "stuck" : "ok", stuck: { gridlock, pickers: stalled }, ledgerClosure: closure, finished: this.finished(),
       metrics: this.metrics(from), evidence: this.evidence(), backlog: this.backlog, intervals: intervals(this.picks()), toteIntervals: intervals(this.picks("tote")),
       orderClock: this.clock ? this.clock.result(sim.tickCount, DT) : null,
+      // Every order the run was given: packed, or named with why not (src/core/session/orderOutcome.js); 50 listed.
+      orderOutcome: orderOutcomes(sim, undefined, 50),
       policy: this.policyStats, endTick: sim.tickCount, checkpoint: result, state,
       disruptions: (sim.disruptions?.list || []).map((e) => ({ kind: e.kind, target: e.target ?? null, state: e.state, affected: e.affected })),
       commands: this.recording.commands.slice(),

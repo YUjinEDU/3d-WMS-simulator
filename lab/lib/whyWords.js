@@ -51,6 +51,11 @@ const EN = {
   lateCount: (w, late, total, n, deadline) => `${late} of ${total} orders over ${w.tries(n)} are packed after ${deadline}.`,
   tenth: (w, leadMin) => `You gave no deadline, so "late" here means the slowest tenth of the orders: ${leadMin} or more from arrival to packed.`,
   lost: (w, per) => `Orders that arrive after the deadline (${w.perTry(per)}) cannot be on time and are left out below.`,
+  allPacked: (w, n) => `Every order of the file is packed on ${n === 1 ? "the try" : `each of the ${n} tries`}.`,
+  notAllPacked: (w, parts) => `Not every order of the file is packed: ${parts.join("; ")}.`,
+  neverShort: (w, per) => `${w.perTry(per)} with every line short (nothing to pack)`,
+  neverOpen: (w, per) => `${w.perTry(per)} still open when the run ended`,
+  neverHeld: (w, per) => `${w.perTry(per)} held as an exception at packing`,
   held: (w, per, why) => `Some orders are never packed (${w.perTry(per)}): the engine holds them as an exception${why.length ? ` (${why.map((x) => `"${x}"`).join(", ")})` : ""}. No change of crew or trips helps; they are left out below.`,
 
   // causes
@@ -81,6 +86,18 @@ const EN = {
   trials: (n) => `Each setting is tried ${n} times with different luck (walking pace, interruptions); a change is run on the same tries.`,
   crewGiven: (w, p, k) => `Crew as you gave it: ${crew.words().pickers(p)} and ${crew.words().packers(k)}, there from start to end without breaks.`,
 };
+// Whether every order of the file was packed (the engine's own count), and the held orders' sentence.
+function packedLines(w, d) {
+  const np = d.neverPacked, out = [];
+  if (np) {
+    const any = (xs) => xs.some((x) => x > 0);
+    const parts = [any(np.held) && w.neverHeld(w, np.held), any(np.short) && w.neverShort(w, np.short), any(np.open) && w.neverOpen(w, np.open)].filter(Boolean);
+    out.push(parts.length ? w.notAllPacked(w, parts) : w.allPacked(w, np.orders.length));
+  }
+  if (d.held) out.push(w.held(w, d.perTry.held, d.heldWhy));
+  return out;
+}
+
 const LANGS = { en: EN };
 const words = (lang = "en") => ({ ...crew.words(lang), ...EN, ...(LANGS[lang] || {}) });
 
@@ -95,10 +112,10 @@ function render(decision, ctx, lang = "en") {
   else if (decision.mode === "on-time") {
     const last = Math.max(...decision.tries.map((t) => t.lastPackedSec));
     answer.push(w.onTime(w, w.when(at(last), k), dur(decision.roomSec), deadline, n));
-    if (decision.held) answer.push(w.held(w, decision.perTry.held, decision.heldWhy));
+    answer.push(...packedLines(w, decision));
   } else if (decision.mode === "arrive-late") {
     answer.push(w.arriveLate(w, decision.perTry.lost, deadline));
-    if (decision.held) answer.push(w.held(w, decision.perTry.held, decision.heldWhy));
+    answer.push(...packedLines(w, decision));
   } else {
     const changeText = (c) => w.change[c.change](q);
     const tested = decision.causes.filter((c) => c.effect), found = tested.find((c) => c.effect.helps);
@@ -108,7 +125,7 @@ function render(decision, ctx, lang = "en") {
     if (decision.kind === "deadline") answer.push(w.lateCount(w, decision.late, decision.tries.reduce((x, t) => x + t.orders, 0), n, deadline));
     else answer.push(w.tenth(w, dur(Math.min(...decision.tries.map((t) => t.rule.leadSec)))));
     if (decision.lost) answer.push(w.lost(w, decision.perTry.lost));
-    if (decision.held) answer.push(w.held(w, decision.perTry.held, decision.heldWhy));
+    answer.push(...packedLines(w, decision));
     if (decision.lateTries < n) causes.push(w.fewTries(w, decision.lateTries, n));
     if (found) causes.push(w.helpedOn(w, found.effect.helpedSeeds, found.effect.lateSeeds));
     else if (decision.single) causes.push(w.agree(w, w.cause[decision.suspects[0].cause], decision.agree, decision.of));

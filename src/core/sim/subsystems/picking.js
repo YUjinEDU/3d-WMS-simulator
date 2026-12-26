@@ -464,7 +464,8 @@ class PickingMethods {
         this.restockAfterPick(stop.cell, job, remDemand);
 
         // Physical vs Information layer realistic exceptions
-        const unrecorded = this.config.enabled && this.streams.get("pick.unrecordedMove", p.id)() < (this.config.unrecordedMoveProb || 0);
+        // stockRule "enough": the record is the shelf, so no pick goes unrecorded; the draw is still taken (same streams).
+        const unrecorded = this.config.enabled && this.streams.get("pick.unrecordedMove", p.id)() < (this.config.stockRule === "enough" ? 0 : this.config.unrecordedMoveProb || 0);
         if (unrecorded) {
           this.unrecordedPick(p, stop, taskId);
         } else {

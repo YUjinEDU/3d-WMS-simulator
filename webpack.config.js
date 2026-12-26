@@ -1,4 +1,4 @@
-const { join } = require("path");
+const { join, relative, resolve } = require("path");
 const { execFileSync } = require("child_process");
 const webpack = require("webpack");
 const CopyPlugin = require("copy-webpack-plugin");
@@ -34,6 +34,8 @@ const copied = [
   ["src/static/page.css", "page.css"],
   ["src/static/studio.css", "studio.css"],
   ["src/static/warehouse.jpg", "warehouse.jpg"],
+  // the answer page (docs/design/screen.md); its makers, the command line's raw answers and the engine's Korean table stay out
+  ["src/ask", "ask", { globOptions: { ignore: ["**/make/**", "**/answers/cli/**", "**/crew.ko.js", "**/engine/**"] } }],
   // the dataset: whole (the comparison worker reads it) and split for the page, see src/core/footwearLayout.js
   ["data/footwear.json", "footwear.json"],
   ["data/cad_layout.json", "cad_layout.json"],
@@ -59,7 +61,8 @@ function packagePatterns() {
   ];
 }
 
-module.exports = (env = {}) => ({
+const site = (env) => ({
+  name: "site",
   mode: "production",
   entry: { app: "./src/app.js", comparison: "./src/core/session/comparison.worker.js" },
   // clean: dist/ is what is served and packed; a chunk of an older build must not stay in it
@@ -71,3 +74,40 @@ module.exports = (env = {}) => ({
   watch: false,
   devtool: false,
 });
+
+// The answer page's engine (docs/design/screen.md, "The engine on the page"): the lab's own files for a browser, built into ask/
+// after the site (whose clean would remove them otherwise). The seam is this list: what is bound to Node gets a second form
+// from src/ask/engine/node/, the process pool lab/lib/trials.js becomes src/ask/engine/trials.js (Web Workers), and the
+// engine's versions and the data's hashes are stamped in, so a trial here has the name it has on the command line.
+const ASK_DATA = ["footwear.json", "cad_layout.json", "waves.json"];
+function askEngine(env) {
+  const { createHash } = require("crypto");
+  const shim = (name) => join(__dirname, "src/ask/engine/node", name + ".js");
+  const dataSha = Object.fromEntries(ASK_DATA.map((n) => [n, createHash("sha256").update(require("fs").readFileSync(join(__dirname, "data", n))).digest("hex")]));
+  return {
+    name: "ask",
+    dependencies: ["site"],
+    mode: "production",
+    entry: { engine: "./src/ask/engine/index.js", trial: "./src/ask/engine/trial.worker.js" },
+    output: { filename: "[name].js", path: join(__dirname, env.package ? "dist-package" : "dist", "ask"), clean: false, globalObject: "self" },
+    plugins: [
+      new webpack.NormalModuleReplacementPlugin(/^node:(fs|path|crypto|zlib|vm)$/, (r) => { r.request = shim(r.request.slice(5)); }),
+      new webpack.NormalModuleReplacementPlugin(/trials(\.js)?$/, (r) => { if (/^lab[\\/]lib[\\/]trials(\.js)?$/.test(relative(__dirname, resolve(r.context, r.request)))) r.request = join(__dirname, "src/ask/engine/trials.js"); }),
+      // sim_clone.js's own check (require.main === module) reads the data files; the page gives them to the engine instead
+      new webpack.IgnorePlugin({ resourceRegExp: /^\.\.\/\.\.\/data\/.*\.json$/, contextRegExp: /scripts[\\/]research$/ }),
+      new webpack.ProvidePlugin({ process: shim("process") }),
+      new webpack.DefinePlugin({ __LAB_VERSIONS__: JSON.stringify(require("./lab/lib/engine").versions()), __DATA_SHA__: JSON.stringify(dataSha) }),
+    ],
+    node: { global: false, __filename: "mock", __dirname: "mock" },
+    // engine.js versions() reloads scripts/model_version by a name it computes; the page never calls it (its versions are stamped)
+    ignoreWarnings: [{ module: /lab[\\/]lib[\\/]engine\.js$/, message: /Critical dependency/ }],
+    // Class and function names kept: scripts/research/sim_clone.js digests a state by its constructors' names, and a trial's
+    // record holds that digest (scripts/test_ask_engine.js compares it with the command line's)
+    optimization: { minimizeOptions: { javascript: { keep_classnames: true, keep_fnames: true, compress: { passes: 2, keep_classnames: true, keep_fnames: true }, mangle: { keep_classnames: true, keep_fnames: true } } } },
+    performance: { hints: false },
+    watch: false,
+    devtool: false,
+  };
+}
+
+module.exports = (env = {}) => [site(env), askEngine(env)];

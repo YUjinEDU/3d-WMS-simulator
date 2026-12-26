@@ -525,6 +525,18 @@ test("run: own orders all accounted for, resumed from disk, repeats exactly", as
   assert.ok(page.includes(first.id) && !/<script/i.test(page));
 });
 
+test("run: every order of each sample file is packed or named, and with stock enough packed", () => {
+  // The rules of the people and why answers; every order released at once, so a file of two days is one run.
+  const { freeze } = require("../lib/spec"), { runJob } = require("../lib/engine");
+  for (const [name, pickers] of [["morning_peak", 4], ["long_orders", 7], ["single_lines", 5], ["webshop", 1]]) {
+    const orders = { file: `samples/people/${name}.csv`, ...(name === "webshop" ? { skuMapping: "by-demand" } : {}) };
+    const { job, inputs } = freeze({ orders, release: { mode: "asap" }, pickers, packers: 4, hours: 12, forklifts: 0, rules: { stockRule: "enough", lineRule: "visit" }, seed: 1 }, lab);
+    const r = runJob(job, inputs), o = r.orderOutcome, named = Object.values(o.byReason).reduce((x, v) => x + v, 0);
+    assert.equal(o.packed + named, o.total, `${name}: ${o.total} orders, ${o.packed} packed, ${named} named`);
+    assert.deepEqual([name, r.status, r.finished, o.total - o.packed, o.unpacked.slice(0, 3)], [name, "ok", true, 0, []]);
+  }
+});
+
 test("movement and PDA: preserve both rules through replay and browser export", async () => {
   const rules = { moveRule: "autonomous-styles", scanRule: "physical" };
   const run = await use("run", { trial: { ...SHORT, rules }, seeds: [17] });
