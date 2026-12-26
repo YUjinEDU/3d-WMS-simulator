@@ -1094,7 +1094,10 @@ test("people: the orders that end the day, from the order clock: how many came i
   assert.deepEqual([decision.recommended, decision.limit.kind, decision.limit.lastGroup.seed, decision.limit.topGroup?.pickers], [3, "arrivals", 2, undefined]);
   const words = render(decision, { origin: 457, deadline: null, lastArrival: 233, seeds: 3, hi: 8, hours: 8, packers: 4, timeColumn: "time", start: null, clamped: 0, linesPerWave: 24, waveWindowMin: 30 });
   // One time (the arrival), and of the last order's time only the part that is more than half of it (45 of 75 min).
-  assert.match(words.limit, /^49 orders come in together at 11:30, and the last of them waits 45 min for a free picker\. Even 8 pickers finish no earlier\.$/);
+  // 8 pickers (one try) finish 7 min before 3 on the same try: said as a number, not as "no earlier".
+  assert.match(words.limit, /^49 orders come in together at 11:30, and the last of them waits 45 min for a free picker\. Even 8 pickers finish only 7 min earlier\.$/);
+  const ko = { ...require("../lib/crewWords").words("en"), ...require("../../src/ask/crew.ko.js") };
+  assert.deepEqual([ko.evenTop(ko, 8, 7.2), ko.evenTop(ko, 8, 0.4)], ["피커 8명도 7분 일찍 끝날 뿐입니다.", "피커 8명도 더 일찍 끝나지 않습니다."]);
   assert.doesNotMatch(words.limit, /already being picked|set by the orders themselves|12:2/);
   assert.equal(decision.limit.lastGroup.lastOrder.stages.walk, 8, "the whole breakdown stays in the JSON");
   // No part more than half: no reason given, and still no second time.

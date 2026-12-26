@@ -36,7 +36,7 @@ const crew = {
   unfinished: (w, hi, hours) => `${w.pickers(hi)}으로도 시뮬레이션 ${hours}시간 안에 모든 주문을 포장하지 못합니다. 파일을 나누거나 check_orders로 확인하세요.`,
   nothing: () => "쓸 수 있는 결과를 준 인원이 없습니다. 아래의 잘못된 실행을 보세요.",
 
-  arrivals: (w, last, after, top, k) => `완료는 주문 자체가 정합니다: 마지막 주문이 ${w.when(last, k)} 들어오고 약 ${after} 뒤에 포장됩니다. ${w.pickers(top)}도 더 일찍 끝나지 않습니다.`,
+  arrivals: (w, last, after, top, k, saves) => `완료는 주문 자체가 정합니다: 마지막 주문이 ${w.when(last, k)} 들어오고 약 ${after} 뒤에 포장됩니다. ${w.evenTop(w, top, saves)}`,
   lastOrders: (w, g, at, k) => `${g.count === 1 ? "마지막 주문이" : `주문 ${g.count}건이 한꺼번에`} ${w.when(at(g.atMin), k)} 들어오고, ` +
     (w.mostOf(g.lastOrder.stages) ? `${g.count === 1 ? "그 주문은" : "그중 마지막 주문은"} ${w.mostOf(g.lastOrder.stages)}.` : `인원이 ${g.count === 1 ? "그것을" : "이를"} 끝까지 처리합니다.`),
   mostOf: (s) => { const total = Object.values(s).reduce((n, x) => n + x, 0), [key, min] = Object.entries(s).reduce((a, e) => (e[1] > a[1] ? e : a), ["", 0]), m = Math.round(min);
@@ -44,7 +44,8 @@ const crew = {
     return { picker: `빈 피커를 ${m}분 기다립니다`, walk: `피커의 이동에 ${m}분을 씁니다`, handle: `선반에서 ${m}분을 씁니다`, others: `피커가 다른 주문을 처리하는 동안 ${m}분 기다립니다`,
       blocked: `통로에서 ${m}분 막힙니다`, bench: `포장을 ${m}분 기다립니다`, packing: `포장에 ${m}분 걸립니다`, held: `포장에서 ${m}분 보류됩니다`, records: `기록을 ${m}분 기다립니다` }[key] ?? null; },
   lastOrdersMore: (w, g, top, at, k) => `${w.pickers(top.pickers)}이면 이 주문의 절반이 ${at(g.atMin + g.medianMin)} 대신 ${at(top.atMin + top.medianMin)}${k ? "까지" : " 안에"} 포장되지만, 맨 마지막 주문은 거의 당겨지지 않습니다.`,
-  lastOrdersSame: (w, top) => `${w.pickers(top)}도 더 일찍 끝나지 않습니다.`,
+  lastOrdersSame: (w, top, saves) => w.evenTop(w, top, saves),
+  evenTop: (w, top, saves) => (saves === null || saves === undefined || Math.round(saves) <= 0 ? `${w.pickers(top)}도 더 일찍 끝나지 않습니다.` : `${w.pickers(top)}도 ${w.minutes(saves)} 일찍 끝날 뿐입니다.`),
   packing: (w, picked, packed, n, more, k) => `완료는 포장이 정하므로, 답은 포장 인원 한 명 더입니다: 피킹은 ${w.when(picked, k)} 끝나지만, ${w.packers(n)}으로는 마지막 주문이 ${w.when(packed, k)}야 포장됩니다. ${w.packers(n + 1)}이면 ${w.when(more, k)} 포장됩니다.`,
   packingTail: (w, picked, packed, n, k) => `피킹이 끝난 뒤에도 포장이 이어지지만(피킹은 ${w.when(picked, k)}, 포장은 ${w.packers(n)}으로 ${w.when(packed, k)} 끝남), 포장 인원 한 명을 더 두어도 피커 한 명을 더 두는 것보다 낫지 않습니다.`,
   packingUntested: (w, picked, packed, n, k) => `피킹이 끝난 뒤에도 포장이 이어집니다(피킹은 ${w.when(picked, k)}, 포장은 ${w.packers(n)}으로 ${w.when(packed, k)} 끝남). 이 모델의 포장 인원은 최대 8명입니다.`,

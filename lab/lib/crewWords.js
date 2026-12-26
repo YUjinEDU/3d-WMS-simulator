@@ -39,7 +39,7 @@ const EN = {
   nothing: () => "No crew size gave a usable result; see the runs that went wrong below.",
 
   // what limits the finish
-  arrivals: (w, last, after, top, k) => `The finish is set by the orders themselves: the last ones arrive ${w.when(last, k)} and are packed about ${after} later. Even ${w.pickers(top)} finish no earlier.`,
+  arrivals: (w, last, after, top, k, saves) => `The finish is set by the orders themselves: the last ones arrive ${w.when(last, k)} and are packed about ${after} later. ${w.evenTop(w, top, saves)}`,
   // From the order clock: what the orders that come in last spent their time on (crew.js lastOrders).
   // From the order clock (crew.js lastOrders): one time only, the arrival; of the last order's time only its largest
   // part, and only when it is more than half (the whole breakdown is in the JSON and in the why answer).
@@ -50,7 +50,9 @@ const EN = {
     return { picker: `waits ${m} min for a free picker`, walk: `spends ${m} min on its picker's walk`, handle: `spends ${m} min at the shelves`, others: `waits ${m} min while its picker takes other orders`,
       blocked: `is held up ${m} min in the aisles`, bench: `waits ${m} min at packing`, packing: `takes ${m} min to pack`, held: `is held ${m} min at packing`, records: `waits ${m} min for its records` }[key] ?? null; },
   lastOrdersMore: (w, g, top, at, k) => `With ${w.pickers(top.pickers)} half of these orders are packed ${k ? "by " + at(top.atMin + top.medianMin) : w.when(at(top.atMin + top.medianMin), k)} instead of ${at(g.atMin + g.medianMin)}, but the very last one is hardly earlier.`,
-  lastOrdersSame: (w, top) => `Even ${w.pickers(top)} finish no earlier.`,
+  lastOrdersSame: (w, top, saves) => w.evenTop(w, top, saves),
+  // saves: minutes the largest crew finishes earlier (crew.js limit.topSaves, try by try); "no earlier" only when it rounds to 0.
+  evenTop: (w, top, saves) => (saves === null || saves === undefined || Math.round(saves) <= 0 ? `Even ${w.pickers(top)} finish no earlier.` : `Even ${w.pickers(top)} finish only ${w.minutes(saves)} earlier.`),
   packing: (w, picked, packed, n, more, k) => `Packing sets the finish, so the answer is one more packer: picking ends ${w.when(picked, k)}, but with ${w.packers(n)} the last order is packed only ${w.when(packed, k)}. With ${w.packers(n + 1)} it would be packed ${w.when(more, k)}.`,
   packingTail: (w, picked, packed, n, k) => `Packing runs on after picking (picking ends ${w.when(picked, k)}, packing ${w.when(packed, k)} with ${w.packers(n)}), but one more packer helps no more than one more picker.`,
   packingUntested: (w, picked, packed, n, k) => `Packing runs on after picking (picking ends ${w.when(picked, k)}, packing ${w.when(packed, k)} with ${w.packers(n)}); 8 packers is the most this model has.`,
@@ -141,8 +143,8 @@ function render(decision, ctx, lang = "en") {
     if (fp) answer.push(w.fewerPackers(w, fp.packers, w.minutes(fp.later.mean), at(fp.packed.mean), fp.tries < ctx.seeds, k));
     if (n + packers <= 2) answer.push(w.bothJobs(w, n, packers));
     if (L?.kind === "packing") limit.push(w.packing(w, at(L.picked.mean), at(L.packed.mean), L.morePackers.packers - 1, at(L.morePackers.packed.mean), k));
-    else if (L?.kind === "arrivals" && L.lastGroup) limit.push(w.lastOrders(w, L.lastGroup, at, k), L.topGroup ? w.lastOrdersMore(w, L.lastGroup, L.topGroup, at, k) : w.lastOrdersSame(w, L.top.pickers));
-    else if (L?.kind === "arrivals") limit.push(w.arrivals(w, at(L.lastArrival), w.minutes(L.afterLast.mean), L.top.pickers, k));
+    else if (L?.kind === "arrivals" && L.lastGroup) limit.push(w.lastOrders(w, L.lastGroup, at, k), L.topGroup ? w.lastOrdersMore(w, L.lastGroup, L.topGroup, at, k) : w.lastOrdersSame(w, L.top.pickers, L.topSaves?.mean));
+    else if (L?.kind === "arrivals") limit.push(w.arrivals(w, at(L.lastArrival), w.minutes(L.afterLast.mean), L.top.pickers, k, L.topSaves?.mean));
     else if (L?.kind === "most-pickers" && !(decision.mode === "knee" && n === 8)) limit.push(w.mostPickers(w, L.hi));
     else if (L?.kind === "pickers") {
       if (L.lastHelped) limit.push(w.lastHelped(w, n, w.minutes(L.lastHelped.mean)));
