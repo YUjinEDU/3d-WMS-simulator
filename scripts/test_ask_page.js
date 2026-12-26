@@ -157,8 +157,12 @@ for (const W of [EN, KO]) {
 }
 
 // ---------- source: no HTML from strings, no other host ----------
-const PAGE_FILES = ["index.html", "ask.css", ...[...read("index.html").matchAll(/<script src="([^"]+)"/g)].map((m) => m[1])];
-for (const f of PAGE_FILES) {
+// engine.js is built (src/ask/engine/, webpack); its sources are scanned here, its size and answers by scripts/test_ask_engine.js
+const BUILT = ["engine.js"], SCRIPTS = [...read("index.html").matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
+const PAGE_FILES = ["index.html", "ask.css", ...SCRIPTS.filter((f) => !BUILT.includes(f))];
+const ENGINE_FILES = fs.readdirSync(path.join(ASK, "engine"), { recursive: true }).filter((f) => f.endsWith(".js")).map((f) => "engine/" + f.replace(/\\/g, "/"));
+ok(SCRIPTS.indexOf("engine.js") >= 0 && SCRIPTS.indexOf("engine.js") < SCRIPTS.indexOf("page.js"), "index.html: engine.js loads before page.js");
+for (const f of [...PAGE_FILES, ...ENGINE_FILES]) {
   const text = read(f);
   ok(!/\binnerHTML\b|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function/.test(text.replace(/\/\/.*$/gm, "")), `${f}: builds HTML from strings or runs strings as code`);
   const urls = [...text.matchAll(/(https?:)?\/\/[a-z0-9.-]+\.[a-z]{2,}[^\s"'`)]*/gi)].map((m) => m[0]).filter((u) => !/^\/\/ /.test(u));

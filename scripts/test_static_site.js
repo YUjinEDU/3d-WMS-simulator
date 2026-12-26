@@ -88,6 +88,8 @@ async function checkSite(prefix) {
     }
     // the answers and the example the answer page can ask for by name
     for (const f of ASK_FILES()) pending.push([base + f, "ask/page.js", base + "ask/"]);
+    // the engine's worker and the warehouse data, at the addresses src/ask/engine/index.js makes from its own
+    for (const f of ["ask/trial.js", "footwear.json", "cad_layout.json", "waves.json"]) pending.push([base + f, "ask/engine.js", base + "ask/"]);
     // 2. what the page references, followed to the end
     for (let i = 0; i < pending.length; i++) {
       const [url, from, pageUrl] = pending[i];
@@ -148,7 +150,15 @@ const ASK_FILES = () => fs.readdirSync(path.join(root, "src/ask/answers")).filte
   .concat(fs.readdirSync(path.join(root, "src/ask/examples")).map((f) => "ask/examples/" + f));
 
 // Names the scan of the bundles may meet that are not requests of the page. Each with its reason.
-const ALLOWED_NAMES = new Set([]);
+const ALLOWED_NAMES = new Set([
+  // the answer page's engine (ask/engine.js, ask/trial.js) is the lab's own code: lab/lib/engine.js lists the files that shape
+  // a run (SHAPING, hashed at build time, never read by the page), and these are names in its messages, not addresses
+  "lab/lib/engine.js", "lab/lib/orders.js", "lab/lib/csv.js", "lab/lib/layout.js", "lab/lib/policy.js", "lab/lib/observed.js", "lab/lib/orderClock.js",
+  "lab/lib/stats.js", "src/core/session/runLog.js", "src/core/session/findings.js", "scripts/lib/movementWatch.js", "scripts/research/sim_clone.js",
+  "src/core/sim/planning/studyArms.js", "src/core/sim/planning/predictors.js", "research/study1/tuned_matched.json",
+  "policy.js", "my-policy.js", // lab/lib/policy.js and spec.js: the name of a researcher's own policy file in a message
+  "index.js", // scripts/model_version.js: how a folder's file is found on disk (not run on the page)
+]);
 
 // `npm start` (serve.js) serves the files of dist/ and nothing else: no API, nothing outside dist/.
 async function localServer() {

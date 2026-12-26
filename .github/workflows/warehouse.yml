@@ -18,6 +18,8 @@ jobs:
       - run: npm ci
       - run: npm run doctor
       - run: npm run check
+      # the answer page's engine, built by check, against the command line (about 2 minutes)
+      - run: npm run test:ask:engine
       - run: npm run test:session
       - run: npm run test:gates
       - run: npm run test:lab
