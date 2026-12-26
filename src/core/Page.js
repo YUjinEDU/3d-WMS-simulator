@@ -28,7 +28,7 @@ export default class Page {
   constructor({ listScene, simScene, container, depotInfo }) {
     this.listScene = byId(listScene);
     this.simScene = byId(simScene);
-    this.containerId = container;
+    this.container = byId(container);
     this.depotInfo = byId(depotInfo);
     this.cover = byId("Loading");
     this.coverText = this.cover.querySelector("p");
@@ -144,7 +144,7 @@ export default class Page {
     this.simulator = new FootwearSimulator({
       data: layout.data,
       meta: { ...layout.meta, strategy: this.depotId.slice("FOOTWEAR-".length) },
-      containerId: this.containerId,
+      container: this.container,
     });
     this.simulator.reloadLayout = () => this.reloadLayout();
 

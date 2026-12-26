@@ -30,8 +30,8 @@ const KRAFT = "#b88b58";
 // The footwear dataset in a full warehouse: real-proportion racks (paper sec. 3.1), one shoe box per
 // "Reference;Size" cell, building interior after the paper's Fig. 3, and free keyboard/mouse navigation.
 class FootwearSimulator {
-  constructor({ containerId, data, meta }) {
-    this.container = document.getElementById(containerId);
+  constructor({ container, data, meta }) {
+    this.container = container;
     this.renderer = new WebGLRenderer({ antialias: true });
     this.scene = new Scene();
     this.camera = null; // init()
@@ -46,8 +46,7 @@ class FootwearSimulator {
   }
 
   init() {
-    const width = this.container.clientWidth;
-    const height = this.container.clientHeight;
+    const { clientWidth: width, clientHeight: height } = this.container;
     const r = this.renderer;
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     r.setSize(width, height);
@@ -111,7 +110,7 @@ class FootwearSimulator {
 
     this.agentMarkers = new AgentMarkers(this.scene);
     this.congestionOverlay = new CongestionOverlay(this.scene);
-    this.createTooltip();
+    this.buildTooltip();
     this.createHud();
     this.drawMap = setupWorkspace(this);
     this.controls.addEventListener("start", () => { this.flight = null; });
@@ -132,7 +131,7 @@ class FootwearSimulator {
     if (new URLSearchParams(location.search).has("debug")) window.__wms = this; // inspection handle (used by the automated UI checks)
     if (/[?&]debug/.test(location.search) && /[?&]assets/.test(location.search)) import("./footwear/assets/gallery").then((m) => m.default(this)); // ?debug&assets asset gallery
     this.clock = new Clock();
-    this.animate();
+    this.frame();
   }
 
   addLights() {
@@ -323,7 +322,7 @@ class FootwearSimulator {
     this.scene.add(this.hlLoc, this.hlBox);
   }
 
-  createTooltip() {
+  buildTooltip() {
     this.tooltip = document.createElement("div");
     this.tooltip.id = "Tooltip";
     this.tooltip.className = "fw_tooltip";
@@ -625,8 +624,8 @@ class FootwearSimulator {
   }
 
   // ---------- loop ----------
-  animate() {
-    requestAnimationFrame(() => this.animate());
+  frame() {
+    requestAnimationFrame(() => this.frame());
     const dt = Math.min(0.5, this.clock.getDelta());
     if (this.flight && this.nav.mode === "orbit") {
       const f = this.flight;

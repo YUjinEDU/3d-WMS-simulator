@@ -57,10 +57,47 @@ that needs a person to look at the screenshots of a CI run (`scripts/e2e/out` of
 | # | Step | Size | Risk | Proof |
 |---|---|---|---|---|
 | 1 | **Done.** Remove the A-J demo: the fake `/api`, uploads, routing demo, filters, history popup, `DataController`, axios, `express`, `util`, the map, `Simulator.js` (`FootwearSimulator` no longer extends it), `server.js`, `start:static`. New `src/core/Page.js` and `src/app.js` (list, loading, legend, reload), written from what the page does. `index.html` and `styles.css` carry only what the page uses. `mock-server.js` is `serve.js` (static files and the stale-bundle guard, no `express`) | about 4,700 lines removed | medium: the scene hangs on DOM ids the old code hid (`#Reload`, `#DepotInfo`) | golden; layout hash; static-site test; CI browser jobs; `upstream_remains.js` counts |
-| 2 | `OrbitControls` from `three/examples/jsm/controls/OrbitControls.js` (same version 0.124, the same code); delete `src/lib/OrbitControls.js` and the unused `helvetiker.json` | 2 imports, 1,100 lines removed | low: same code | the browser jobs that move the camera (`observation`, `monitor`) |
-| 3 | Rewrite what is still upstream text: the lines of `styles.css`, `index.html`, `app.js`, `webpack.config.js` and `package.json` that match | small | low, visible only as a pixel difference | CI screenshots against an earlier run |
-| 4 | `LICENSE` (MIT), a NOTICE file, README licence section, `"license": "MIT"` | text | none; done only when `upstream_remains.js` is clean | the script, `npm run test:docs` |
+| 2 | **Done.** `OrbitControls` from `three/examples/jsm/controls/OrbitControls.js` (same version 0.124, the same code); delete `src/lib/OrbitControls.js` and the unused `helvetiker.json` | 2 imports, 1,100 lines removed | low: same code | the browser jobs that move the camera (`observation`, `monitor`) |
+| 3 | **Done.** Own text for what still matched: `styles.css` is `page.css` with only the rules the page uses (the globals it relies on are restated), `webpack.config.js` is a list of copied files, `app.js` starts the page, `FootwearSimulator` takes its container as an element | small | low, visible only as a pixel difference | CI browser jobs; screenshots against an earlier run |
+| 4 | **Done** when the script says nothing remains: `LICENSE` (MIT, Copyright (c) 2026 the 3D WMS Simulator contributors), `NOTICE.md`, README licence section (English and Korean), `"license": "MIT"` | text | none | the script, `npm run test:docs` |
 
-## State after the steps
+## State after the steps (2026-12-27)
 
-(see the end of this file, written when the last step was done)
+`node scripts/upstream_remains.js`, working tree against tag `upstream-confxsd`:
+
+| File of the tag | Now |
+|---|---|
+| `server.js`, `src/core/DataController.js`, `Manager.js`, `Simulator.js`, `src/lib/OBJLoader.js`, `OrbitControls.js`, `src/maps/LAYOUT_CORRIDOR_MAP.js`, `src/static/collector_guy.obj`, `helvetiker.json`, `styles.css`, `src/util/index.js` | not in the tree |
+| `src/app.js` | rewritten; 0 of its 9 lines remain |
+| `src/static/index.html` | rewritten; 4 of 82 lines remain (below) |
+| `webpack.config.js` | rewritten; 2 of 10 lines remain (below) |
+| `package.json` | the same project name is gone, `axios` is gone; 7 of 17 lines remain: the JSON frame and the names and version ranges of `three`, `webpack`, `webpack-cli` and `copy-webpack-plugin`, which we use as well. Dependency names are facts, not text |
+| `package-lock.json` | written by npm, no code |
+| `README.md`, `.gitignore` | `README.md` is ours (0 of 35 lines); `.gitignore` holds no line of 15 characters |
+
+The remaining coincidences are 93 single lines in 53 files, none of them more than 19 in a file:
+
+- the idiom of the platform, in the other 48 files: `module.exports = {`, `} from "three";`, `const path = require("path");`, `e.preventDefault();`, `catch (error) {`, `const frames = [];`, `const tr = document.createElement("tr");` and the like. They are in the upstream files because every JavaScript project has them;
+- 19 lines of `page.css`: one CSS declaration each (`position: absolute;`, `border: 1px solid #ccc;`, `cursor: pointer;`);
+- 4 lines of `index.html`: the element ids the page and the e2e scripts use (`SceneDepotSelection`, `SceneSimulation`, `SimulationContainer`) and `<script src="app.js">`;
+- 4 lines of `FootwearSimulator.js`: standard three.js calls (`this.scene = new Scene();`, `this.renderer.render(this.scene, this.camera);`).
+
+None of it is a block, a function or an expression of a design. Rewording a `;` would not make the repository any
+more ours, so it is left, and this file says so. The script exits 0 under its limits (no file of the tag identical, none
+keeping over a quarter of its lines, no tracked file sharing over 20 lines) and 1 over them; it is not a legal opinion.
+
+What this does not cover, for the owner to decide:
+
+1. **Git history keeps the upstream files**, among them the nine request keys of `DataController.js` (in every commit up to the
+   removal, and in the tag). They belonged to the upstream author's Azure backend, which is offline. They are not in the working tree
+   and were not printed anywhere in this work. If the repository is public, treat them as published. Rewriting history was not
+   asked and not done.
+2. **`src/core` changed, so recorded study runs no longer match the code hash** (`CLAUDE.md`, rule on study records): `Page.js`,
+   `footwearLayout.js`, `FootwearSimulator.js` and the worker are under `src/core`. The simulator core and the goldens are untouched
+   (byte-identical after every step); the manifests of fit, tune and env-check runs name the code they ran on, and `scripts/research`
+   hashes `src/core` as a whole. The fast gate does not compare them (checked by search, not by running it). If the owner wants those records to stay valid, the hash
+   must be taken over `src/core/sim` and `src/core/session` instead.
+3. **Look at the page once.** The browser jobs of CI click through the list, the scene and the panels and fail on console errors.
+   They do not compare pixels. The CSS of the removed demo is gone and the globals the panels relied on (`td`, `h4`, `fieldset`,
+   `button`) were restated; a person should open a CI screenshot (or the Pages site) and compare it with an older one.
+4. `express` stays as a devDependency because `scripts/sentry/fake_sentry.js` needs it; `npm start` no longer does.

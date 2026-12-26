@@ -45,7 +45,7 @@
     "verify:e2e": "bash scripts/verify.sh --e2e"
   },
   "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "dependencies": {
     "three": "^0.124.0"
   },
