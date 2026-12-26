@@ -2,6 +2,7 @@
 // Every sentence of the people answer, in one place. English first; a Korean table can sit beside EN with the same keys.
 // decide() (crew.js) gives codes and minutes; this file only turns them into words. A time arrives here already written
 // ("10:05", or "2 h 04 min" when the file has no clock); `when` puts it in a sentence.
+const { BREAK_MIN, EVERY_H } = require("./breaks");
 const EN = {
   clock: (min) => { const m = ((Math.round(min) % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; },
   duration: (min) => { const m = Math.round(min); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`; },
@@ -87,7 +88,7 @@ const EN = {
     : "Items are bigger than a shoe box: each takes two shoe-box places on the trolley (a guess, not measured).",
   mapping: "Your SKUs are not in this warehouse, so each stands where a warehouse SKU of the same popularity stands (by-demand). The answer is about the size and shape of your orders, not about where your products are.",
   stock: "Stock: every product you ordered is on its pick shelf in the ordered quantity from the start. Nothing runs out, nothing is refilled or received, and no reach truck drives.",
-  staff: (n) => `${n} packers; everyone is there from the start to the end, without breaks.`,
+  staff: (n, minutes, hours) => `${n} packers, there from the start to the end. Pickers rest ${minutes} min about every ${hours} hours, in a quiet moment when there is one. Packers work without breaks.`,
   shortSeen: (pct) => `${pct} % of picks still found no stock (SKUs without a pick place); they count as done, so the finish is that much early.`,
   triesNote: (n) => `Each crew size is tried ${n} times with different luck (walking pace, interruptions); a deadline holds only if it holds on every try.`,
   day: (used, by, list) => `The file has orders on ${list.length} days (${list.length > 8 ? `${list[0].day} to ${list.at(-1).day}` : list.map((d) => `${d.day}: ${d.lines} pairs`).join(", ")}); this answer is for ${used}, ` + ({
@@ -144,7 +145,7 @@ function render(decision, ctx, lang = "en") {
     r.packed && r.tried > 1 ? `${at(r.packed.min)} to ${at(r.packed.max)}` : w.none, r.savedOnAllTries ? w.minutes(Math.max(0, r.savedByLast.mean)) : w.none,
     r.waitPct ? `${Math.round(r.waitPct.mean)} %` : w.none, w.tries(r)]) };
   const short = Math.round(Math.max(0, ...decision.rows.map((r) => r.shortPct?.mean ?? 0)));
-  const assumptions = [w.stock, w.layout, ...(typeof ctx.file === "function" ? ctx.file(w) : ctx.file ?? []), w.staff(ctx.packers), // ctx.file: what is said about the file, from question.js fileSentences() (a function of the language's words, or the sentences)
+  const assumptions = [w.stock, w.layout, ...(typeof ctx.file === "function" ? ctx.file(w) : ctx.file ?? []), w.staff(ctx.packers, BREAK_MIN, EVERY_H), // ctx.file: what is said about the file, from question.js fileSentences() (a function of the language's words, or the sentences)
     ...(decision.unpacked ? [decision.unpacked.max ? w.someUnpacked(decision.unpacked) : w.allPacked] : []),
     ...(short >= 1 && decision.mode !== "untrusted" ? [w.shortSeen(short)] : []), w.triesNote(ctx.seeds), w.ruleLittle(w.minutes(decision.rule.little), decision.rule.given !== null), w.stoppedEarly];
   return { answer: answer.join(" "), limit: limit.join(" "), table, assumptions, problems: decision.problems.map((p) => w.problem(w, p)) };
