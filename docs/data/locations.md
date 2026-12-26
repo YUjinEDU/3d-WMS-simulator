@@ -284,6 +284,31 @@ What the posts show, and what they do not:
   Korean voices describe repeat SKUs. The zero for "moves" may also come from my search words (they find vendor advice,
   not people asking). I did not find a post by a footwear shop with about 500 pairs and a file.
 
+### The eleven who wanted a plan or moved things: what they had, what they decided, what a simulator would have had to show
+
+Read again from the excerpts only (not the pages), the 7 who want a plan for the room (a French shop with 480 references in a house,
+three JTL users, a hobby reseller with stacked boxes, a seller leaving a garage, a Korean owner expanding a logistics office) and the 4 who
+moved stock (a train-model seller, the electrical shop with 15,000 SKUs, a Rakuten seller, a one-person shop).
+
+- **What they had before.** The seven planners had **no place numbers or a new, empty room**: cartons marked with a keyword ("bracelet
+  hibou"), unnumbered shelves, "for years we worked without a storage location" (JTL, 2016, translated), a move into a new hall "everything still looks
+  a bit chaotic" (JTL, 2019), a garage. None of them mentions an order file; the trigger is a change of the room or of the people (temps, one more
+  packer), not a number. Of the four who moved things only the electrical shop had measured anything: a month of counting purchase
+  frequency. The Rakuten seller knew the best sellers from daily work; the other two went by feel.
+- **What they decided on.** Not individual products. The planners decided a **numbering scheme** (`G1R1F1`, `KL R1-F5-P3`, `1-01-05-02-03`, an
+  `A-1-2` on the barcode) and print it on invoices or pick lists. The movers decided a **zone rule**: best sellers near the entrance, the
+  packing area or the work table ("placing the racks themselves by purchase frequency"; "I brought the best sellers near my desk"), done by
+  hand in one session, tied to goods-in. The Rakuten seller did it twice (2022, 2023) and put it off once because the shelf numbers had to change too.
+- **What a simulator would have had to show them.** (1) **Their room as a plan with the zones drawn in** (where the best sellers stand,
+  where the table is), because both groups decide about areas and shelves, not about one product. (2) **The numbering applied to that plan**:
+  which code every shelf gets, in walking order, as a printable list; for the planners this is the result, and the shelf-number **update list**
+  is also the cost the Rakuten seller named. (3) **The walk, in steps or minutes a day on their own orders**, which only the one who measured
+  could have checked; the others would need it computed from the order file. (4) Nothing about stock levels or capacity was asked, except by
+  the one with stacked containers (does it fit and can I reach the bottom one?).
+- **What this says about "ten moves".** The movers' own step was, in effect, a short list ("best sellers to the table"), but they took it from the
+  rule, not from a tool, and the planners want a scheme, not a list. A list of ten is the smallest first piece of the zone answer, and the
+  place list with the update instructions is part of it. This is a reading of 11 excerpts. It does not show that anyone would use a tool for it.
+
 ## 6. What I would build first (ten lines)
 
 1. **Do not start with the Moves answer.** Start with the **location file reader**, the sibling of the order reader:
@@ -330,6 +355,34 @@ What the posts show, and what they do not:
   Kaggle pages were not read.
 - A "computed estimate" of metres saved says nothing about **how long the update of the shelf numbers takes**, which
   is the cost the owners name.
+
+## 8. An exam for the reader of such files (the reader does not exist yet)
+
+Whoever writes the reader of "product, place" files can be tested before anything is built:
+[lab/test/locations_open.json](../../lab/test/locations_open.json) (open half), the runner
+[lab/test/exam_locations.js](../../lab/test/exam_locations.js) and three toy readers
+[lab/test/toy_location_readers.js](../../lab/test/toy_location_readers.js). The sealed half is outside every repository.
+
+- **Cases.** 70 in all (34 open, 36 sealed; 17 languages, 58 systems): 40 location files and 30 that are not (places without products,
+  stock totals per product, price lists, order lines, lists of other things). A case is one header as its source shows it, 6 to 10 made-up rows in
+  that system's way, and the truth: the product column(s), the place column, the quantity column if any, every row, and the structure of the codes. 23 of the
+  70 headers are from real sample or template files, the rest are from help pages; for 35 cases the delimiter and the order of rows are
+  an assumption (the source shows the columns on a page), and the case says so.
+- **Truth about codes.** Per code either its parts (aisle, bay, level, position) or "cannot be known from the file: ask". Only 4 of the 40
+  location cases are of the first kind (codes that carry their own labels: `Aisle5-Rack3`, `RM1-RACK1-SHELF1`, `Aisle 3 - Shelf 4`, with the rule
+  rack = bay, shelf = level); in the other 36 the file does not say, and a reader that gives parts for them without asking is counted as guessing
+  (the exam is strict here on purpose: a reader may give parts and ask as well).
+- **Scoring**, as in the exam for the order reader: *right*, *asked* (did not finish but named the right columns, or asked for the parts
+  of labelled codes), *refused*, *wrong without a word*. A file that is not a location file is right when refused.
+- **The runner against three toys** (`node lab/test/exam_locations.js --self-test`, exit 0): a reader that guesses the parts is right on 8 of 34, wrong without a word on 24;
+  one that finds the columns and asks the one question is right on 27, asked on 3, refused 2, wrong on 2 (two files that are not location files); one that always asks is right
+  on the 10 non-location files, refuses the other 24, and is never wrong without a word. `--check` lets an oracle read the truth and must give 34 of 34
+  (and 36 of 36 on the sealed half); with a planted wrong quantity and a planted wrong level in a copy it fails with exit 1.
+- **Weak points.** The reader's interface (what `readLocations` returns) is my invention and its author may need to change it. The exam is mostly
+  of one kind (36 of 40 "ask"), so it rewards honesty about codes more than reading skill; the one hint the page found for the aisle (a field whose number of values equals the aisle
+  count) is not accepted as knowledge by the exam. The place codes in the rows come from one to three printed examples per system: a template, not knowledge of real exports,
+  which may have blank places, free text, several places in a cell or a decimal comma. Cases with a place spread over several columns, and files with
+  two warehouses, are not in it. The toys only show that the runner can tell three behaviours apart; they say nothing about a real reader.
 
 ## How this page was made
 
