@@ -58,7 +58,7 @@ const EN = {
   // assumptions
   assumedHead: "Assumed:",
   layout: "The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.",
-  encoding: (name) => `The file is not UTF-8; it was read as ${name}, the encoding that gives known column names.`,
+  encoding: (name) => name === "UTF-16" ? "The file is UTF-16 text, as its first bytes say; it was read as such." : `The file is not UTF-8; it was read as ${name}, the encoding that gives known column names.`,
   units: "Every unit counts as one pick: a row with quantity 3 is three picks.",
   timesFrom: (col, first) => `Orders count from their time in the column "${col}"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at ${first}.`,
   startClamp: (start, n) => `Pickers start at ${start}; ${n} order rows placed earlier are waiting for them then.`,
