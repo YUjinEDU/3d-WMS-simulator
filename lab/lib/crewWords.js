@@ -32,6 +32,7 @@ const EN = {
   packingUntested: (w, picked, packed, n, k) => `Packing runs on after picking (picking ends ${w.when(picked, k)}, packing ${w.when(packed, k)} with ${w.packers(n)}); 8 packers is the most this model has.`,
   mostPickers: (w, hi) => `More pickers would still help: ${w.pickers(hi)} is the most ${hi < 8 ? "in the range you gave" : "this model can simulate"}.`,
   lastHelped: (w, n, saved) => `The ${w.ordinal(n)} picker still brings the finish ${saved} earlier.`,
+  noRoom: (w, n, range) => `${w.pickers(n)} is the most ${range ? "in the range you gave" : "this model can simulate"}, so there is no larger crew to fall back on.`,
   nextHelps: (w, n, saved) => `${/^[aeiou]/.test(w.ordinal(n)) ? "An" : "A"} ${w.ordinal(n)} picker would still bring it ${saved} earlier, if you want room to spare.`,
   beyondPacking: (w, n, picked, packed, k) => `Beyond that, packing absorbs the gain: with ${w.pickers(n)} picking would end ${w.when(picked, k)}, but the last order would still be packed ${w.when(packed, k)}. More packers, not pickers, would move it.`,
   beyondAisles: (w, from, to) => `Beyond that, pickers wait for each other in the aisles: ${from} % of their time, ${to} % with one more.`,
@@ -99,6 +100,7 @@ function render(decision, ctx, lang = "en") {
       if (L.beyond === "aisles") limit.push(w.beyondAisles(w, Math.round(L.here.waitPct.mean), Math.round(L.up.waitPct.mean)));
       if (L.beyond === "work") limit.push(w.beyondWork(w, L.up.pickers, Math.round(100 * L.up.leastWorkShare.mean)));
       if (L.beyond === "unclear") limit.push(w.beyondUnclear());
+      if (n === ctx.hi && !L.up) limit.push(w.noRoom(w, n, ctx.hi < 8));
     }
     const tail = L?.packingTail;
     if (tail && L.beyond !== "packing") limit.push((tail.morePackers ? w.packingTail : w.packingUntested)(w, at(tail.picked.mean), at(tail.packed.mean), ctx.packers, k));
