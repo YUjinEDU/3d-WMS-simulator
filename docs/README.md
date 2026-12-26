@@ -8,8 +8,6 @@ Every document in `docs/` is indexed below by role and topic. Paths are relative
 
 > **[Product goal](product.md)** · 제품 목표: 내 주문 파일만 넣으면, 사람을 더 뽑거나 선반을 옮기기 전에 결과를 미리 보여준다.
 
-> **[Public datasets](data/public-datasets.md)** · 공개 데이터: 페이지 예제, 모델 검증, 스트레스용 공개 주문·피킹 데이터 조사와 쇼핑몰 주문 파일 형식 확인 ([표 CSV](data/public-datasets.csv))
-
 ## 1. Getting Started · 시작하기
 
 | Document | Audience | Summary |
@@ -63,6 +61,7 @@ Every document in `docs/` is indexed below by role and topic. Paths are relative
 | [`architecture.md`](architecture.md) | 전체 모듈 지도, 엔진(`src/core/sim`)과 렌더러(`src/core/footwear`) 경계 |
 | [`testing.md`](testing.md) | 빠른 게이트·느린 게이트·브라우저 E2E·변이 테스트 구성 및 소요 시간 |
 | [`roadmap.md`](roadmap.md) | 전체 마일스톤(Steps 1–8), 현재 수준, 남은 기반 과제 및 미결 결정사항 |
+| [`data/public-datasets.md`](data/public-datasets.md) | 공개 주문·피킹 데이터 조사(페이지 예제 · 모델 검증 · 스트레스), 독립 검증 가능 여부, 쇼핑몰 주문 파일 형식 확인. 표는 [`data/public-datasets.csv`](data/public-datasets.csv) |
 | [`development-ko.md`](development-ko.md) | Phase 0~9 개발 완료 기록, 검증 근거 및 남은 한계 |
 | [`plan-ko.md`](plan-ko.md) | Phase 10~32(자율 이동 · 로컬 연구 도구 · PDA · 양팔 IK) 설계 및 인수 기준 |
 

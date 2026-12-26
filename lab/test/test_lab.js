@@ -37,7 +37,8 @@ test("orders: shop exports are read as they come, and what is wrong is said inst
   const foreign = await check("foreign.csv", "order,sku\nO1,TEA-1\n", {});
   assert.deepEqual([foreign.ok, /by-demand/.test(foreign.errors[0])], [false, true]);
 
-  // Header rows below are the shops' own (docs/data/public-datasets.md says which were seen in a real export); the data rows are invented.
+  // Header rows follow the shops' documentation or sample files (docs/data/public-datasets.md says which were seen in a real export; the Coupang, Smart Store,
+  // Cafe24 and WooCommerce-plugin ones are partial or rebuilt from guides); the data rows are invented.
   // Shopify: the order number is "Name", and times carry a zone. On the second row of an order a real sample (Zenodo 24670807) repeats
   // the order number and "Created at" and blanks the rest; Shopify's help page and one sample file leave "Created at" blank too.
   const SHOPIFY = "Name,Email,Financial Status,Paid at,Fulfillment Status,Fulfilled at,Accepts Marketing,Currency,Subtotal,Shipping,Taxes,Total,Discount Code," +
@@ -68,7 +69,10 @@ test("orders: shop exports are read as they come, and what is wrong is said inst
     ",My Company,Ready Mat,2026-11-02 10:50:00,S00004,Public Pricelist,[FURN_7777] Office Chair,2,30.75,0,\n");
   assert.deepEqual([odoo.errors, odoo.summary.orders, odoo.summary.pairs, odoo.summary.spanMin, Object.keys(odoo.mapping).sort(), odoo.warnings.length],
     [[], 2, 18, 20, ["Deposit", "FURN_6666", "FURN_7777"], 1]);
-  // Odoo leaves a missing order number blank too, so a row with its own time and no order is still an error.
+  // Behaviour change: with no time column, an empty order number also joins the order above, and the reader says how many rows it did so for.
+  const odooNoDate = await check("odoo_nodate.csv", "Order Reference,Order Lines/Product,Order Lines/Quantity\nS1,[A] Tea,1\n,[B] Cup,2\n");
+  assert.deepEqual([odooNoDate.errors, odooNoDate.summary.orders, odooNoDate.summary.pairs, odooNoDate.warnings.filter((w) => /no order number/.test(w)).length], [[], 1, 3, 1]);
+  // A row with its own time and no order is still an error.
   assert.match((await check("odoo_bad.csv", "Order Reference,Order Date,Order Lines/Product,Order Lines/Quantity\nS1,2026-11-02 10:30,A,1\n,2026-11-02 10:40,B,1\n")).errors[0], /^line 3: order is empty/);
   // WooCommerce: the Analytics download has no SKU (items are one text cell) and is refused; a plugin export with SKU and "first row only" order columns is read.
   const woo = await check("woo_core.csv", "Date,Order #,N. Revenue (formatted),Status,Customer,Customer type,Product(s),Items sold,Coupon(s),Net Sales,Attribution,Payment method\n2026-11-02,1,10,paid,Kim,new,2× Tea,2,,10,,card\n");
