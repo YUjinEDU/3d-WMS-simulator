@@ -9,7 +9,8 @@
 //   node src/ask/make/answers.js            write;  --check  exit 1 if a file differs (scripts/test_ask_page.js)
 const fs = require("node:fs");
 const path = require("node:path");
-const { readOrders } = require("../../../lab/lib/orders");
+const { open } = require("../../../lab/lib/question");
+const { VISIT_UNIT_SEC } = require("../../../src/core/sim/visitUnit");
 const { parse } = require("../../../lab/lib/csv");
 const { nextTrials, decide } = require("../../../lab/lib/crew");
 const crewWords = require("../../../lab/lib/crewWords");
@@ -21,16 +22,14 @@ const json = (x) => JSON.parse(JSON.stringify(x)); // as the command line writes
 const clockMin = (s) => { const [h, m] = s.split(":").map(Number); return h * 60 + m; };
 const wordsOf = (decision, ctx) => Object.fromEntries(["en", "ko"].map((lang) => [lang, json(crewWords.render(decision, ctx, lang))]));
 
-/** render()'s ctx for an answer of the command line, rebuilt as lab/tools/people.js builds it (one day, no options but deadline). */
-function ctxFor(cli, file) {
+/** render()'s ctx for an answer of the command line, rebuilt as lab/tools/people.js builds it (one day, no options but deadline): the reading
+ *  of the file is lab/lib/question.js, the same code the tool runs. `days` words the file as if it held more days (a day object for the day sentence). */
+function ctxFor(cli, file, days) {
   const { warehouse } = require("../../../lab/lib/engine").floor({ strategy: "CLASS-BASED", layout: null }, {});
-  const read = readOrders(fs.readFileSync(file, "utf8"), warehouse, { linesPerWave: 24, waveWindowMin: 30 });
-  const w0 = read.waves[0].atMin, arrivals = read.waves.map((w) => ({ atMin: w.atMin - w0, lines: w.orders.reduce((n, o) => n + o.lines.length, 0) }));
-  const lastArrival = arrivals.at(-1).atMin, pairs = arrivals.reduce((n, w) => n + w.lines, 0), d = cli.decision, deadline = d.deadlineMin ?? null;
-  return { origin: clockMin(d.originClock), deadline, deadlineImpossible: deadline !== null && deadline <= lastArrival, lastArrival, seeds: 3, hi: 8,
-    hours: Math.min(24, Math.ceil(lastArrival / 60 + Math.max(8, pairs / 150))), packers: 4, timeColumn: read.columns.time ?? null, encoding: undefined,
-    dateOnly: false, start: null, clamped: 0, mapping: false, day: cli.orders.day, hasQuantity: read.columns.qty !== undefined, unitSec: null,
-    warnings: read.warnings, linesPerWave: 24, waveWindowMin: 30 };
+  const q = open({ text: fs.readFileSync(file, "utf8") }, {}, warehouse), day = q.forDay(q.asks.at(-1)), d = cli.decision, deadline = d.deadlineMin ?? null;
+  const said = days ? { ...day, day: days } : day;
+  return { origin: clockMin(d.originClock), deadline, deadlineImpossible: deadline !== null && deadline <= day.lastArrival, lastArrival: day.lastArrival, seeds: 3, hi: 8,
+    hours: day.hours, packers: 4, file: (w) => q.fileSentences(w, said, { noStart: true }) };
 }
 
 // A made-up shift for the synthetic states: what one trial of the simulator would summarise (crew.js summarize()).
@@ -44,8 +43,8 @@ const SYNTHETIC = {
   untrusted: { why: "a file whose SKUs often find no stock", shift: (n, seed) => trial(150 + 600 / n + seed, { shortPct: 6.5 }) },
   stuck: { why: "a try in which pickers got stuck in the aisles", shift: (n, seed) => (n === 6 && seed === 2 ? { ...trial(null), status: "stuck", finished: false, packedAt: null, pickedAt: null } : trial(140 + 700 / Math.min(n, 5) + 2 * seed, { waitPct: 9 + 3 * n })) },
 };
-const SYNTHETIC_CTX = { origin: 7 * 60 + 30, lastArrival: 100, seeds: 3, hi: 8, hours: 10, packers: 4, timeColumn: "order_time", encoding: undefined, dateOnly: false,
-  start: null, clamped: 0, mapping: false, day: null, hasQuantity: true, unitSec: null, warnings: [], linesPerWave: 24, waveWindowMin: 30 };
+const SYNTHETIC_CTX = { origin: 7 * 60 + 30, lastArrival: 100, seeds: 3, hi: 8, hours: 10, packers: 4,
+  file: (w) => [w.timesFrom("order_time", w.clock(7 * 60 + 30)), w.noStart(w.clock(7 * 60 + 30)), w.units(VISIT_UNIT_SEC, false), w.space(null, 1), w.waves(24, 30, 1)] };
 
 /** The search of lab/tools/people.js with `shift` in place of the simulator. Returns the answer and one partial answer per round. */
 function play(spec) {
@@ -87,7 +86,7 @@ function build() {
   // Several days: the example's own answer, worded as if the file had held two more days (their sizes are the dataset's 11 and 13 January).
   {
     const a = cli("example"), day = { used: "2023-01-12", by: "busiest", all: [{ day: "2023-01-11", lines: 690 }, { day: "2023-01-12", lines: 1574 }, { day: "2023-01-13", lines: 545 }] };
-    const ctx = { ...ctxFor(a, example), day }, words = wordsOf(a.decision, ctx);
+    const ctx = ctxFor(a, example, day), words = wordsOf(a.decision, ctx);
     out.days = { ...words.en, decision: a.decision, orders: { ...a.orders, day }, trials: a.trials, words, synthetic: "the example's answer, worded as if its file had held three days" };
   }
   for (const [name, spec] of Object.entries(SYNTHETIC)) {
