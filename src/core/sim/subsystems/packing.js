@@ -6,6 +6,11 @@ const { sampleTriangular } = require("../parameters");
 const { ruled } = require("../planning/workRules");
 
 const SMALL_PER_LARGE = 6; // 6 shoe boxes per B2B master carton
+// packRule "space" (fixed at reset): a carton holds pieces by space, as the trolley does (unitsPerBox pieces where one
+// shoe box goes): a web parcel 3 shoe boxes' worth, a store carton 6. Its time is a base per carton plus a time per
+// further piece (docs/data/pack-time.md). PACK_PARCEL_SEC: one stopwatch study of an e-commerce pack station, 46.7 s
+// a box; PACK_PIECE_SEC: a guess (2 to 16 s in the sources; the model's own store carton uses 4.5 s a pair).
+const PACK_PARCEL_SEC = 45, PACK_PIECE_SEC = 5;
 
 class PackingMethods {
   refreshPackStationTypes() {
@@ -116,7 +121,8 @@ class PackingMethods {
       }
       if (this.line && sorted === arr && !this.ownShelfFirst(rec, st)) continue;
       if (rec.at && this.shelfFull(rec)) continue;
-      const take = Math.min(channel === "ecom" ? 3 : SMALL_PER_LARGE, rec.count);
+      const space = this.config.packRule === "space", perBox = this.config.unitsPerBox ?? 1, piece = this.config.packPieceSec ?? PACK_PIECE_SEC;
+      const take = Math.min(space ? Math.max(1, Math.floor((channel === "ecom" ? 3 : SMALL_PER_LARGE) * perBox)) : channel === "ecom" ? 3 : SMALL_PER_LARGE, rec.count);
       rec.count -= take;
       const from = rec.at ? this.takeFromShelves(rec, take, st) : undefined;
       const pairs = from ? this.pairsFor(rec, from) : undefined;
@@ -127,11 +133,14 @@ class PackingMethods {
 
       const rework = Boolean(so && so.misPicked);
       const packRng = this.streams.get("pack.time", st.id);
+      // One draw a carton under either rule, so the station's stream keeps its place.
       const duration = rework
         ? sampleTriangular(packRng, 120, this.config.packTimeRework, 180)
-        : (channel === "ecom"
-          ? sampleTriangular(packRng, 45, this.config.packTimeSimple, 90)
-          : sampleTriangular(packRng, 40, 58, 82) + take * 4.5);
+        : space
+          ? (channel === "ecom" ? sampleTriangular(packRng, 30, PACK_PARCEL_SEC, 75) : sampleTriangular(packRng, 40, 58, 82)) + (take - 1) * piece
+          : (channel === "ecom"
+            ? sampleTriangular(packRng, 45, this.config.packTimeSimple, 90)
+            : sampleTriangular(packRng, 40, 58, 82) + take * 4.5);
       return { orderId: id, channel, count: take, elapsed: 0, duration, rework, since: this.simTime,
         from, table: from ? st.index : undefined, pairs };
     }
@@ -246,4 +255,4 @@ class PackingMethods {
   }
 }
 
-module.exports = { PackingMethods };
+module.exports = { PackingMethods, PACK_PARCEL_SEC, PACK_PIECE_SEC };

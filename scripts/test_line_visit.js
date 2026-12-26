@@ -8,6 +8,7 @@
 const assert = require("node:assert/strict");
 const { WarehouseSim, FIXED_DT, buildHeadlessLayout, unitLedger } = require("../src/core/sim");
 const { VISIT_UNIT_SEC } = require("../src/core/sim/subsystems/picking");
+const { PACK_PIECE_SEC } = require("../src/core/sim/subsystems/packing");
 const data = require("../data/footwear.json");
 const { demand, skus } = require("../data/waves.json");
 let cad = null;
@@ -109,6 +110,32 @@ const three = space(6, ["W3", "", [...Array(20).fill(0), ...Array(20).fill(1), .
 assert.deepEqual([three.trips, three.picked, three.packed, three.closure], [1, 60, 60, 0], "three orders, 6 a box " + JSON.stringify(three));
 console.log(`space: 60 pieces of one order -> trips: shoe box ${shoe.trips}, 6 a box ${small.trips} (compartments ${small.lastFill}), 2 places each ${big.trips}`);
 
+// packRule "space": a carton holds pieces by space. 12 pieces of one order (a store carton: more than 3 lines): today 2
+// cartons of 6; at 6 a box one carton of up to 36, taking its base + 11 x packPieceSec. 2 pieces (a web parcel) stay one.
+function cartons(rules, wave) {
+  const sim = new WarehouseSim({ ...layout, refs: data.refs, demand, waves: [wave], skus, pickerCount: 1, packStationCount: 1, forkliftCount: 0,
+    realism: { enabled: false, seed: 7, stockRule: "enough", lineRule: "visit", ...rules } });
+  const jobs = [];
+  for (let t = 0; t < 4 * 3600 / FIXED_DT && sim.wms.metrics.ordersPacked < wave[3].length; t++) {
+    sim.step(FIXED_DT);
+    for (const st of sim.packStations) if (st.activeJob && !jobs.includes(st.activeJob)) jobs.push(st.activeJob);
+  }
+  return { cartons: sim.packing.cartonsPacked, sizes: jobs.map((j) => j.count), durations: jobs.map((j) => j.duration), packed: sim.packStations.reduce((n, x) => n + x.unitsPacked, 0), closure: unitLedger(sim, { scanCells: true }).closure };
+}
+const TWELVE = ["W4", "", Array(12).fill(0), [["Q1", 12]]], TWO = ["W5", "", [0, 1], [["Q2", 2]]];
+const today = cartons({}, TWELVE), bySpace = cartons({ unitsPerBox: 6, packRule: "space" }, TWELVE), shoeSpace = cartons({ packRule: "space" }, TWELVE);
+assert.deepEqual([today.cartons, today.sizes, today.packed, today.closure], [2, [6, 6], 12, 0], "today " + JSON.stringify(today));
+assert.deepEqual([bySpace.cartons, bySpace.sizes, bySpace.packed, bySpace.closure], [1, [12], 12, 0], "by space " + JSON.stringify(bySpace));
+assert.deepEqual(shoeSpace.sizes, [6, 6], "space with shoe boxes keeps 6 a store carton");
+const base = bySpace.durations[0] - 11 * PACK_PIECE_SEC;
+assert.ok(base >= 40 && base <= 82, "store carton base 40 to 82 s: " + base);
+const slow = cartons({ unitsPerBox: 6, packRule: "space", packPieceSec: 10 }, TWELVE);
+assert.ok(Math.abs(slow.durations[0] - bySpace.durations[0] - 11 * 5) < 1e-9, "packPieceSec is read, one draw a carton under either value");
+const parcel = cartons({ unitsPerBox: 6, packRule: "space" }, TWO);
+assert.deepEqual([parcel.cartons, parcel.sizes], [1, [2]]);
+assert.ok(parcel.durations[0] - PACK_PIECE_SEC >= 30 && parcel.durations[0] - PACK_PIECE_SEC <= 75, "web parcel base 30 to 75 s");
+console.log(`cartons: 12 pieces today ${today.cartons} (${today.durations.map((d) => d.toFixed(0)).join(" + ")} s), by space ${bySpace.cartons} (${bySpace.durations[0].toFixed(0)} s); a 2-piece parcel ${parcel.durations[0].toFixed(0)} s`);
+
 // Fixed at reset(): a recording refuses a change of lineRule mid-run, and a visit run records its settings so a replay
 // gets them back (initialOf leaves out settings the run does not have, such as unitSec when absent).
 const { Recording } = require("../src/core/session/recording");
@@ -118,6 +145,7 @@ const rec = new Recording(rsim, "RANDOM");
 assert.deepEqual([rec.initial.settings.lineRule, rec.initial.settings.tripVisits, "unitSec" in rec.initial.settings], ["visit", 3, false]);
 assert.throws(() => rec.issue(rsim, "settings", { lineRule: "original" }), /실행 중에 바꿀 수 없습니다/);
 assert.throws(() => rec.issue(rsim, "settings", { unitsPerBox: 6 }), /실행 중에 바꿀 수 없습니다/);
+assert.throws(() => rec.issue(rsim, "settings", { packRule: "space" }), /실행 중에 바꿀 수 없습니다/);
 rec.issue(rsim, "settings", { unitSec: 1.5 }); // a live setting: read at the next further unit
 assert.equal(rsim.config.unitSec, 1.5);
 console.log("line visit: PASS");

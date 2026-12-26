@@ -160,6 +160,9 @@ const suites = {
     [sub_dispatch,"full = Math.floor(TROLLEY_CAPACITY * perBox);","full = TROLLEY_CAPACITY;"],
     [route,"for (const n of map.values()) sum += Math.ceil(n / toteCapacity);","for (const n of map.values()) sum += Math.ceil(n / TOTE_CAPACITY);"],
     [sim,"TOTE_CAPACITY * (this.config.unitsPerBox ?? 1)","TOTE_CAPACITY"],
+    // packRule "space": cartons by space switched off; the time per further piece not read.
+    [sub_packing,"const space = this.config.packRule === \"space\",","const space = false,"],
+    [sub_packing,"piece = this.config.packPieceSec ?? PACK_PIECE_SEC;","piece = PACK_PIECE_SEC;"],
   ],
   test_pda_scan: [
     [scanning,"if (answer.ok) {","if (true) {"],
