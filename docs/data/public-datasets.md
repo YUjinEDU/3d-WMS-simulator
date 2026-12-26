@@ -1,13 +1,20 @@
 # Public datasets for the product
 
 Written 2026-12-27, merged the same day from two independent searches (A: 219 rows; B: 82 names, 65 of them confirmed) and a
-third round that went looking for what both missed. Goal: [`product.md`](../product.md): drop in an order file and see what
+round 4 that went looking for what both missed. Goal: [`product.md`](../product.md): drop in an order file and see what
 happens. The owner has no order file from a real warehouse, so public data has to carry three jobs: an example that opens on
 the page, a check of the model against reality, and stress cases. The table is also in [`public-datasets.csv`](public-datasets.csv)
 (our own table about the datasets, not their content). No third-party data is committed; downloads live in the gitignored
 `external-data/`. Numbers on this page come from the files themselves, counted with one script
 ([`scripts/data/order_file_stats.py`](../../scripts/data/order_file_stats.py), definitions in its header); the overlap numbers
 come from [`scripts/data/catalogue_overlap.py`](../../scripts/data/catalogue_overlap.py) run on the CSV.
+
+**In short.** (1) Page example: UCI Online Retail II and Pet Company X open and may be shipped; the better one, the REES46
+jewelry shop, needs your Kaggle account. (2) Orders with real SKU locations: the footwear dataset, then Samir Saci's sample
+(origin unconfirmed); Zenodo 14211836 is generated. (3) A pick log of a small crew: none is public; Bartholdi (130 pickers) checks
+unit times only. (4) Two things need you for a minute each: the Kaggle download and the Hugging Face access request
+([list](#what-needs-your-account-or-your-browser)). (5) The catalogue has 251 datasets; the overlap numbers say about 119 open
+on-topic ones exist, but that estimate is a floor, because the two searches share their blind spots.
 
 ## Recommendation
 
@@ -16,7 +23,7 @@ layout data that open without a login, and none of those is a real pick log of a
 
 1. **Page example (order, SKU, quantity, clock time, a licence that allows shipping).** No public file has all of: a small shop,
    many SKUs, goods taken from shelves, a clock time and a clear licence. The best two that open here and may be shipped:
-   **UCI Online Retail II** (CC BY 4.0, a real UK online wholesaler; 307 days; the quietest days have 290 lines; needs the
+   **UCI Online Retail II** (CC BY 4.0, a real UK online wholesaler; 307 days; the quietest day has 293 lines; needs the
    returns and fee codes removed and an XLSX reader) and **Pet Company X** (CC BY 4.0, a real Shopify shop: right file format,
    but 14 SKUs and 6 orders a day). Two more small shops open here but are weaker: a printing shop (Zenodo 20790646, CC BY 4.0,
    clock times, 273 items that are print jobs, not shelf goods) and a bakery set (Zenodo 24014716, CC BY 4.0, 35 products, but its
@@ -31,15 +38,16 @@ layout data that open without a login, and none of those is a real pick log of a
 3. **Pick logs with worker, time and place from a small crew: none is public.** The two real ones are not small or not real
    work: Bartholdi dataset 3 (130 pickers, 81 on a typical day; no licence) and DaRA (a staged lab, 6 people a session, 270 picks;
    its inter-pick spread is already in the model). The footwear file has an operator column (7 on a typical day) but its time is
-   the release time of the order, not the time of a pick, so it is not a pick log. Real small-crew logs exist in papers
-   (40 pickers in a German frozen-food warehouse; 156 pickers in an AGV pilot) and are not public as far as found (the first
-   says its data are confidential). That is a finding for
+   the release time of the order, not the time of a pick, so it is not a pick log. Real pick logs exist in papers
+   (40 pickers in a frozen-food warehouse; 156 pickers in an AGV pilot) and are not public as far as found (the first
+   says its data are confidential). The one open lead is the gated Hugging Face movements set (operator, terminal, clock time,
+   location), which needs your account and approval ([list](#what-needs-your-account-or-your-browser), row 4). That is a finding for
    `product.md` item 4 of "Version 1 is done when": the model can be checked against **unit times**, not against **congestion in a
    small warehouse**.
 4. **The search is as complete as it can be from here, and the number of what is still missing is not small.** The two searches
    found the same 49 of about 110 open on-topic datasets; a capture-recapture estimate says about 119 exist and 7 were missed by
-   both, but the third round alone found 12 more in that group, so the true number is larger ([section](#two-searches-one-list)).
-   The real-data part is where it fails: the estimate says nothing is missing, and the third round found 3 more open and 4 more
+   both, but the round 4 alone found 12 more in that group, so the true number is larger ([section](#two-searches-one-list)).
+   The real-data part is where it fails: the estimate says nothing is missing, and the round 4 found 3 more open and 4 more
    behind logins, because shop and point-of-sale data is not described with warehouse words.
 
 **Model check: Georgia Tech / Bartholdi "dataset 3"** (a real wholesale distributor): the one public file with a real
@@ -69,16 +77,23 @@ of the lines. "Median day" is over days that have at least one line.
 | **(b) Footwear, `Customer_Order.csv`** (CC BY 4.0) | 122,370; 32,634; 2,517 (reference + size) | 2023-01-05 to 10-19, 178 | 590 / 164 / 294 (up to 3,028 lines) | 1 (8); 59% | 1 (3); mean 1.9 | 8.3%, 543 SKUs | release time; real pick locations in `Picking_Wave.csv`, 24 operators |
 | **(b) Saci `picking-route` sample** (MIT) | 5,000; 3,584; 1,050 | 2018-12-01 to 12-16, 16 | 339 / 240 / 203 | 1 (2); 74% | 1 (1); mean 1.1 | 22.7%, 322 SKUs | date only; one location with x,y per SKU |
 | (b, local only) Zenodo 14211836 (no licence) | 721,905; 131,766; 1,426 | 2023-10-26 to 2024-01-24, 91 | 7,937 / 1,453 / 1,387 | 5 (9); 10% | 1 (1) | 2.7%, 901 SKUs | date only; one address per SKU |
+| (b, rack faces only) ezegrenat `shelf-selection-optimizer`, `backlog.json` + `stock.json` (no licence) | 390,855; 130,144; 59,589 | one day, 2025-10-09 | 390,855 / 130,144 / 59,589 | 3 (5); 20% | 1 (1) | 0.08%, 34,118 SKUs | to the microsecond (28,800 distinct stamps); rack, face, level, position per SKU, no coordinates |
 | (b, no locations) Saci gist `1-2017.csv` (no licence) | 144,339; 59,372; 4,864 | 2017-01-01 to 01-31, 31 | 4,891 / 1,979 / 1,252 | 1 (5); 51% | 1 (1) | 20.6%, 662 SKUs | date only; none |
 | **(c) Bartholdi dataset 3** (no licence) | 2,079,011; 106,090; 3,294 | 2017-01-03 to 05-31, 129 | 16,822 / 863 / 1,899 | 10 (39); 9% | 12 (72); mean 34.5 | 4.1%, 890 SKUs | to the second; 130 pickers, median 81 a day; gap between a picker's picks: median 39 s, p90 176 s; 16,326 locations |
 | **(c) DaRA `WMS__movement_data.csv`** (CC BY-NC 4.0) | 270 picks (540 rows); 15 SKUs | 2024-05-22 to 05-24, 3 sessions | 90 picks per day | one pick per movement | 1 (1) (quantities are negative on the rack side) | n/a | to the second; 18 subjects, 6 per session, 15 picks each; gap median 35 s |
+
+Two more open candidates for (b) were opened to make sure the ranking is not missing one: **ezegrenat** (above: one day, quantity
+always 1, flat over the 24 hours, top 10 SKUs hold 0.08%, no licence; it looks generated or scaled, so it does not displace the
+Saci sample) and **margaritavit** `min_order_picking_path` (MIT; 25,291 pick slips of aircraft parts; opened by a search agent:
+no quantity, time or location). The second place of (b) is still the Saci sample, whose origin is unconfirmed; the
+gated Hugging Face and Kaggle files in the owner list were not opened and could displace it.
 
 What each one is good for, in one sentence:
 
 - **UCI Online Retail II:** a real day of a wholesaler in the page example, with the quantities scaled or the quietest days used (the
   engine counts one unit as one pick; the median day here is 16,372 units against 1,110 for the median footwear day), and a
   stress file with wholesale quantities and big orders. UCI figures cover sheet 1 only (the second sheet, 2010-12 to 2011-12, was
-  not profiled); the earlier check on its smallest day is in the next section.
+  not profiled); an earlier run of the simulator on the smallest day of the whole file (2010-02-10, 860 raw lines, 31 invoices; counted before the cleaning above, so not the 293 of the table), 8 pickers, one seed, one job, finished in 24 s with 3,088 lines picked, **695 short (18%)** because wholesale quantities of one product land on a footwear size with little stock, and 30 of 31 orders shipped. A normal day is untested.
 - **Pet Company X:** proof that an unedited Shopify export is read; it is too small to show congestion.
 - **Footwear:** the Moves answer ("move these 10 products") can be demonstrated and tested on real locations: compare the real
   slotting with the class-based and random ones in the same dataset; stock is synthetic and the dates are release dates.
@@ -104,10 +119,10 @@ separate datasets. Matching used DOI, URL, concept record and name. A has **219 
 **210 datasets**: rows 31/77, 32/78, 30/173, 39/183, 40/41 (one dataset, two versions), 45/46, 50/51, 73/182 and 216 (inside 177)
 repeat each other. B has **82 names** (65 confirmed sets and 17 "not confirmed" leads): **67 are in A**, **15 are new**, of which
 two (`felilama/...` and `prunett/SLAPRP1`) are dead links (HTTP 404, checked here), so 13 new rows. One of B's "new" sets was A's
-row 56 under another record number (Zenodo 8273636 and 8273635 share a concept record). The third round added **28** datasets
+row 56 under another record number (Zenodo 8273636 and 8273635 share a concept record). The round 4 added **28** datasets
 that neither search had.
 
-| Group of datasets (open, on topic: orders, SKU places, layouts or pick logs) | A found | B found | both | union | Estimate of how many exist | Missed by both (estimate) | Found only in round 3 |
+| Group of datasets (open, on topic: orders, SKU places, layouts or pick logs) | A found | B found | both | union | Estimate of how many exist | Missed by both (estimate) | Found only in round 4 |
 |---|---|---|---|---|---|---|---|
 | All kinds | 106 | 55 | 49 | 112 | 119 | 7 | **12** |
 | Synthetic and benchmark sets | 59 | 31 | 27 | 63 | 68 | 5 | 5 |
@@ -118,9 +133,9 @@ How the estimate is made, and why it is a floor: this is Chapman's form of the c
 independent and that every dataset is equally easy to find. Neither is true: both searchers used the same indexes (Zenodo,
 Mendeley, GitHub, DataCite) and warehouse words, famous sets are found by everyone, B kept only open sets so its list is
 a sub-list of A in kind, B's "not confirmed" names count as found, and `kind` was assigned after both lists were known. The
-third round used **shop, point-of-sale and ledger words that neither search used** and found 12 more in the all-kinds
-group and 3 in the real group, while the real-group estimate says 0. So read the table as: **at least** the union plus round 3
-(124 in all-kinds), the real part (21 open and 18 behind a login or another gate, counting the third round) is incomplete by an amount we
+round 4 used **shop, point-of-sale and ledger words that neither search used** and found 12 more in the all-kinds
+group and 3 in the real group, while the real-group estimate says 0. So read the table as: **at least** the union plus round 4
+(124 in all-kinds), the real part (21 open and 18 behind a login or another gate, counting round 4; these 18 are described as real by their pages and were not opened, so some may not be) is incomplete by an amount we
 cannot measure from three searches that share their blind spots. The numbers are recomputed from the CSV by `scripts/data/catalogue_overlap.py`.
 
 ## Where search A and search B disagree, settled
@@ -149,7 +164,7 @@ page, what the file would give, and whether it is worth the minute. Ordered by h
 
 | # | Page | What it would give | Your action | Worth it? |
 |---|---|---|---|---|
-| 1 | `kaggle.com/datasets/mkechinov/ecommerce-purchase-history-from-jewelry-store` (REES46 / Open CDP; `rees46.com/en/datasets` links here) | A real small online shop: order, product, quantity, order time to the second, 13.6 MB; the page says "free to use, mention the source". The best page example found, if its columns are as described (read only through a page reader) | Kaggle login, download the one file into a new folder; tell me the folder | **Yes**: the only candidate for job 1 that is a shop and has a clear free-use sentence |
+| 1 | `kaggle.com/datasets/mkechinov/ecommerce-purchase-history-from-jewelry-store` (REES46 / Open CDP; `rees46.com/en/datasets` links here) | A real small online shop: order, product, quantity, order time to the second, 13.6 MB; the page says "free to use, mention the source". The best page example found, if its columns are as described (read only through a page reader) | Kaggle login, download the one file into a new folder; tell me the folder | **Yes**: the only candidate for job 1 that is a real shop with clock times to the second and a free-use sentence (UCI and Pet Company X are CC BY too, but one is a wholesaler and the other tiny) |
 | 2 | `kaggle.com/datasets/shilongzhuang/-women-clothing-ecommerce-sales-data` | 273 orders, 531 lines, Jun to Sep 2022, a clothing shop. Licence "Other (specified in description)" and the description gives no terms | Kaggle login; and a message to the author asking for terms | Only after the author answers |
 | 3 | Mendeley Data `doi:10.17632/ggbkd8ck3x` (Roy and Bansal) and `doi:10.17632/8gx2fvg2k6` (DataCo) | Roy and Bansal: 100,000 real e-commerce records with `order_date`, `shipped_at`, `prod_sku`, `prod_qty`. DataCo: a supply-chain set that B's own evidence suggests is a teaching set | Open the page in a browser and press Download (the file server shows a Cloudflare check to scripts) | Roy and Bansal yes (an XLSX; the reader needs the XLSX input in decision 3); DataCo low |
 | 4 | `huggingface.co/datasets/VillanovaAI/Temporal_Logistics_Inventory_Movements` | Warehouse movements with operator, terminal, clock time and location: the only public-looking pick log that might fit a small crew | Hugging Face login and a request for access (manual approval; terms not visible until you ask) | **Yes if you accept the terms**: it is the one lead for job 3 |
@@ -180,7 +195,7 @@ CAD layout), THOR (walking speed, passing), Task Interleaving (forklift element 
 and **DaRA**: `docs/sim/calibration.md` section 1 took the inter-pick p90/p50 = 2.71 from `WMS__movement_data.csv` (270 picks,
 18 pickers) and `scripts/test_congestion.js` enforces it, so that file is not independent (the BLE, IMU and video files were
 not used). Leroy et al. 2025 (voice picking, route deviations) is a paper, used for the size of route deviations only. Independent of
-all of these: Bartholdi, CorVS, Zenodo 14211836, the UCI sets, Pet Company X.
+all of these: Bartholdi, CorVS, the UCI sets, Pet Company X. (Zenodo 14211836 is also outside them, but it is generated, so it is not a check of reality.)
 
 ## The order reader on real files
 
@@ -473,7 +488,7 @@ metadata read here; PAGE = a search agent read the page and it was not re-checke
 | 225 | PhilippXXY/on-line-order-batching (Henn 2012 unit-test data) (`github.com/PhilippXXY/on-line-order-batching`) | "Other" / NOASSERTION (GitHub API) | 597 KB repo; warehouse_positions.csv 10.5 KB, test_orders.json 7.2 KB; none | yes (test orders) / no | yes (x,y,z per item) | no | no | SYNTHETIC (unit-test data of a paper re-implementation) | open | B B40 | SYNTHETIC | API (repo metadata and file list read here) | nothing |
 | 226 | DataCo Smart Supply Chain for Big Data Analysis (Mendeley) (`doi:10.17632/8gx2fvg2k6`) | CC BY 4.0 (Mendeley API) | 182.5 MB: DataCoSupplyChainDataset.csv 95.9 MB, clickstream 95.5 MB; 2015-2018; 2015-2018 | yes (order items) / order and shipping dates / date and time (per B) | no | no | no | UNCLEAR: B saw masked fields (XXXXXXXXX) and placeholder shop URLs in the rows; a supply-chain teaching set | the Mendeley file server answers scripts with a Cloudflare challenge (HTTP 403 here, 2026-12-27); not worked around | B B45 | UNCLEAR | API (metadata read here; the files could not be opened) | nothing (not a picking set) |
 | 227 | Olist Transactional Evidence Benchmark (OTEB, Andriyadi) (`zenodo.org/records/23121289`) | Zenodo says CC BY 4.0, but the content is derived from Olist, which A lists as CC BY-NC-SA 4.0 (secondary page): the licence conflict is unsettled | 21.6 MB zip (22.7 MB); derived from 2016-2018 | yes (94,791 reconciled orders) / unconfirmed | no | no | no | real-derived (Olist), with injected conflicts | open | B B47 | REAL-DERIVED | API (record read here; zip not opened) | nothing; not shippable until the Olist licence is settled |
-| 228 | Worker fatigue on put-wall order batching, instances (Mendeley) (`doi:10.17632/bsgfd7tvg9`) | CC BY 4.0 (B) | 109 KB 7z; unknown | yes (instances) / no | no | no | no | SYNTHETIC (instances) | open | B Bx1 | SYNTHETIC | PAGE (search B) | nothing |
+| 228 | Worker fatigue on put-wall order batching, instances (Mendeley) (`doi:10.17632/bsgfd7tvg9`) | CC BY 4.0 (B) | 109 KB 7z; unknown | yes (instances) / no | no | no | no | SYNTHETIC (instances) | open | B Bx1 | SYNTHETIC | API (Mendeley record read here: instances and pseudocode, as B said) | nothing |
 | 229 | Joint batching and routing under uncertainty (Ge) (`zenodo.org/records/19440609`) | CC BY 4.0 (Zenodo API) | 3.8 MB zip; record description empty; published 2026-04-06 | unconfirmed / unconfirmed | unconfirmed | unconfirmed | no | unconfirmed | open | B Bx4 | UNCLEAR | API (record read here; zip not opened) | nothing |
 | 230 | warehouse items assignment (p-dispersion assignment.xlsx, Rybickova) (`zenodo.org/records/10469084`) | CC BY 4.0 (Zenodo API) | 348 KB xlsx, 24 sheets; published 2024-01-08 | no / no | yes (address list, 20 aisles; same address style 01A01016 as Zenodo 14211836) | yes (sections, aisles) | no | unconfirmed; same author as Zenodo 14211836 and the same address scheme, no statement of origin | open | B Bx6 | UNCLEAR | OPENED (sheet names and strings read here) | context for row 8 |
 | 231 | Ta Feng Grocery Dataset (Kaggle upload) (`kaggle.com/datasets/chiranjivdas09/ta-feng-grocery-dataset`) | unknown | unknown; 2000-11 to 2001-02 (as commonly described; not checked here) | yes (grocery baskets) / date | no | no | no | real (as commonly described) | Kaggle login/captcha; B could not open the page | B N6 | REAL-ORDERS | PAGE (B, blocked) | NOT REACHABLE |
@@ -494,7 +509,7 @@ metadata read here; PAGE = a search agent read the page and it was not re-checke
 | 246 | weztcy/Warehouse-Product-Demand-and-Forecasting-Analysis (mirror of a Kaggle demand file) (`github.com/weztcy/Warehouse-Product-Demand-and-Forecasting-Analysis`) | repo MIT; the licence of the original data is unverified | raw csv 50.2 MB, 1,048,575 rows (not downloaded); derived SKU profile 181 KB; 2011-01-08 to 2017-01-09 | demand lines per SKU, warehouse and day (no order id) / day | no | no | no | looks real (anonymised ids, 2,160 SKUs, 4 warehouses); not verified against an original | open | R3 | REAL-ORDERS | OPENED (header range and the derived file, by a search agent) | SKU popularity / ABC only |
 | 247 | margaritavit/min_order_picking_path (aircraft-maintenance pick slips) (`github.com/margaritavit/min_order_picking_path`) | MIT (LICENSE file read) | nodes.csv 576 KB, edges.csv 2.5 MB; 25,291 pick slips, 19,607 parts; 2023 (not stated) | pick-list contents only (no quantity) / no | no | no | no | probably real (skewed part frequencies, no generator); origin not stated | open | R3 | REAL-ORDERS | OPENED (downloaded by a search agent) | STRESS (pick-list shapes) |
 | 248 | mercadolibre/challenge-sbpo-2025 (wave order picking challenge instances) (`github.com/mercadolibre/challenge-sbpo-2025`) | none | a: 2.1 MB, b: 10.3 MB, x: 16.2 MB; up to 68,000 orders; 2024-2025 | yes (order by item counts) / no | aisle membership only | no | no | unclear (may be derived from marketplace orders) | open | R3 | UNCLEAR | OPENED (one instance, by a search agent) | CHECK BY HAND |
-| 249 | ezegrenat/shelf-selection-optimizer (backlog and rack-face stock) (`github.com/ezegrenat/shelf-selection-optimizer`) | none | data.zip 7.1 MB; 2025 | yes (orders with creation and due time) / yes (creation time) | rack faces | no | no | "anonymised, a realistic scenario of a large company" | open | R3 | UNCLEAR | PAGE (README; zip not opened) | CHECK BY HAND |
+| 249 | ezegrenat/shelf-selection-optimizer (backlog and rack-face stock) (`github.com/ezegrenat/shelf-selection-optimizer`) | none | data.zip 7.1 MB: backlog.json 390,855 order lines, 130,144 orders (3 lines median, 20% single), 59,589 SKUs, quantity always 1; stock.json 2,087 racks; one day, 2025-10-09 | yes (item, quantity, creation and due time to the microsecond) / yes (creation time, 28,800 distinct stamps) | yes (rack, face, level, position per SKU; no coordinates) | no | no | unclear: README says anonymised and realistic; lines are flat over the 24 hours (15,400 to 17,100 an hour), the top 10 SKUs hold 0.08% of the lines | open | R3 | UNCLEAR | OPENED here (2026-12-27) | NO (no licence; one day only; flat profile suggests it is generated or scaled) |
 | 250 | TildaWi/fulfillment-layout-project (pick, receiving and location tables) (`github.com/TildaWi/fulfillment-layout-project`) | none | picking_1..5.csv 1 MB each; dc_locations 461 KB; no dates | yes / no | yes (65,856 location codes) | no | worker, product, quantity, location, task (no time) | SYNTHETIC-looking (invented products, 9,056 distinct locations in 9,056 rows, even staff shares) | open | R3 | SYNTHETIC | OPENED (three files, by a search agent) | schema example only |
 | 251 | MYusril0354/storeman-performance-analysis (storemanpicking.sqlite) (`github.com/MYusril0354/storeman-performance-analysis`) | none | 274 KB sqlite; 2,000 rows; 2026-06-01 to 2026-06-18 | yes (one line per order) / assign, start and end time | rack location | no | yes (4 pickers, start and end) | SYNTHETIC (6 SKUs, even shares) | open | R3 | SYNTHETIC | OPENED (by a search agent) | schema example only |
 | 252 | A.Iwaniuk/order-picking (a picker's own diary, GitLab) (`gitlab.com/A.Iwaniuk/order-picking`) | none | 721 B, 69 lines; 2021-12 to 2022-01 | no / day | no | no | daily speed, hall and hours of one person | real (one worker's notes) | open | R3 | REAL-OTHER | OPENED (by a search agent) | nothing |
@@ -511,9 +526,9 @@ metadata read here; PAGE = a search agent read the page and it was not re-checke
 
 ## What was searched, and how far
 
-Six searchers worked in parallel in a first round, two more in a second round on the sources that were not finished, and one in a third round (Asian portals, Korean gaps, cited-by); each kept a log, and counts are results looked at, rounded. English everywhere; Korean,
+Search A was run in three rounds (six searchers in parallel, two more on the unfinished sources, one on Asian portals, Korean gaps and cited-by); each kept a log, and counts are results looked at, rounded. Search B was a separate run. The round after the merge is called **round 4** (`R3` in the CSV column `found_by` means found after both searches, that is in round 4). English everywhere; Korean,
 Chinese, Japanese, German, Spanish and Portuguese where the source has such content; French and Italian once each.
-Nothing was downloaded by them and no one logged in; every download above was done and read here. "Stop" says whether two
+In search A nothing was downloaded by the searchers and no one logged in; every download from it was done and read here. In round 4 my four agents downloaded small public files into their own folders (the Saci gist, a SQLite file, a POS set, GitHub CSVs); nobody logged in and nothing was bypassed. "Stop" says whether two
 further searches brought nothing new.
 
 **Stop rule not met** (it needs two further searches with nothing new): GitHub in English (60 queries by the last
@@ -521,8 +536,8 @@ searcher; the last eight in a row found nothing, then eight broad ones found thr
 account; pages were read through a third-party page reader, Exa, and that is not extended without your agreement), the
 JavaScript-only portals (Tianchi, DataFountain, SIGNATE, DataON and the Seoul and Gyeonggi result lists, the Shanghai,
 Zhejiang, Guizhou, Shenzhen and Beijing portals), Gitee and Codeberg (blocked), Harvard Dataverse (blocked), GitHub code
-search (login only), and cited-by tracing (OpenAlex answered 429 after 26 queries; done for 5 of 11 anchors: footwear 16
-citers, DaRA 2, Zenodo 14211836 0, KIT 0, Pet Company X 0). Chinese, Japanese and German coverage on GitHub is thin. Round 4
+search (login only), and cited-by tracing (OpenAlex answered 429 after 26 queries and will not answer before about 11:10 UTC on 2026-12-27, which had not come when this was written; done for 5 of 11 anchors: footwear 16
+citers, DaRA 2, Zenodo 14211836 0, KIT 0, Pet Company X 0). Still open from search A and not repeated in round 4: J-STAGE and the Japanese logistics society (one search), movingai map names, the Mendeley file lists (the file server blocks scripts), DataCite and B2FIND beyond page 1, Heywhale, AI Studio, DataFountain, Huawei Cloud, CNKI, SIGNATE, Nishika, AI Hub and Hong Kong (the old table below marks them no), and the cited-by tracing of Henn and Waescher (100 of 210 citers read) and Valle (100 of 166). Chinese, Japanese and German coverage on GitHub is thin. Round 4
 found **no paper that releases a real pick log**. A page read by an agent says PAGE in the table; one opened here says OPENED.
 
 **Round 4 (2026-12-27): four search agents and my own queries.** Counts are queries run and results looked at; "new" is
@@ -558,9 +573,9 @@ The older tables follow unchanged.
 | Chinese and Japanese sources | Tianchi, Heywhale, AI Studio, DataFountain, Huawei Cloud, ScienceDB, CNKI, IDR/NII, SIGNATE, Nishika, AIST, Frameworx, Taiwan, Hong Kong | about 270 | AIST PDR/xDR (access pass), Frameworx (withdrawn), ScienceDB (synthetic) | AIST, Tianchi yes; **Heywhale, AI Studio, DataFountain, Huawei, CNKI, SIGNATE, Nishika, Hong Kong no** |
 | German, Spanish, Portuguese, French, Italian | 34 searches (Kommissionierung, preparacion de pedidos, separacao de pedidos, ...) incl. DaRUS, RADAR4KIT, mediaTUM, TUdatalib, dados.gov.br, Brazilian and Portuguese university repositories | about 10 each | KIT, Hamburg, Soto-Pinedo, Olist | de, es, pt yes; fr and it one search each |
 
-| Third round: Tianchi, Heywhale, AI Studio, DataFountain, Huawei Cloud, CNKI, ScienceDB, PKU ORD, data.gov.hk, data.gov.tw, SIGNATE, Nishika, AIST, NII IDR, MLIT, METI, e-Stat, Japanese corporates, JD/Cainiao/SF/Meituan | 仓储 拣选 订单 货位 库存 SKU 出库; 物流 倉庫 ピッキング 在庫 受注 出荷; 5 to 6 queries each | about 120 | OpenPack (packing only), Cainiao MSOM (closed), two small Chinese GitHub samples, Chinese-author Mendeley sets | yes for the open-data hubs; **no** for the JavaScript-only portals listed above |
-| Third round: data.go.kr, idx.or.kr, AI Hub, KISTI, Korean contests | 피킹 물류센터 WMS 로케이션 풀필먼트 출고 입출고 | about 45 | inbound-only and flow sets (강원랜드, 수협, 소방안전원); ECGLS pages show metadata only, no columns, paid or by inquiry | yes (last 3 lists empty); bigdata-dx.kr did not resolve |
-| Third round: INFORMS RAS, Edelman, EURO, ROADEF, ICAPS and MAPF, Amazon, Flipkart, Ocado, Zindi, AIcrowd, DrivenData | each name | about 40 | MAPD benchmark sets (synthetic) | yes, except movingai |
+| A's third round: Tianchi, Heywhale, AI Studio, DataFountain, Huawei Cloud, CNKI, ScienceDB, PKU ORD, data.gov.hk, data.gov.tw, SIGNATE, Nishika, AIST, NII IDR, MLIT, METI, e-Stat, Japanese corporates, JD/Cainiao/SF/Meituan | 仓储 拣选 订单 货位 库存 SKU 出库; 物流 倉庫 ピッキング 在庫 受注 出荷; 5 to 6 queries each | about 120 | OpenPack (packing only), Cainiao MSOM (closed), two small Chinese GitHub samples, Chinese-author Mendeley sets | yes for the open-data hubs; **no** for the JavaScript-only portals listed above |
+| A's third round: data.go.kr, idx.or.kr, AI Hub, KISTI, Korean contests | 피킹 물류센터 WMS 로케이션 풀필먼트 출고 입출고 | about 45 | inbound-only and flow sets (강원랜드, 수협, 소방안전원); ECGLS pages show metadata only, no columns, paid or by inquiry | yes (last 3 lists empty); bigdata-dx.kr did not resolve |
+| A's third round: INFORMS RAS, Edelman, EURO, ROADEF, ICAPS and MAPF, Amazon, Flipkart, Ocado, Zindi, AIcrowd, DrivenData | each name | about 40 | MAPD benchmark sets (synthetic) | yes, except movingai |
 
 **Searched without result**: DataON (47,199 datasets, none about warehouses), KOTI/KLNET/KTDB/NLIC (freight flows,
 registries), 한국물류협회, Seoul and Gyeonggi open data, Naver/Coupang/Kurly/Lotte (blogs and papers only), JD/Cainiao/Tianchi (no
@@ -579,13 +594,13 @@ sample exports from eBay, Odoo, WooCommerce, Magento or BigCommerce on GitHub: d
 - The columns and time format of the Mendeley, ECGLS, Villanova, Swiggy, Olist and Dos Pinos files: none opened.
 - eBay, Coupang, Cafe24, Godomall and WooCommerce exports (see the shop table).
 - Whether Pet Company X's file is unchanged beyond the two edits visible in the header.
-- Third-round records marked PAGE or API (B2B-Parts-Rec, MAPD sets, Amazon Bin Image, the two Chinese GitHub samples, Korean data.go.kr sets): metadata only. The agent's Zenodo numbers 20159707 and 4677293 did not resolve here (20159708 is the MAPD record already listed).
+- Records marked PAGE or API from search A's third round (B2B-Parts-Rec, MAPD sets, Amazon Bin Image, the two Chinese GitHub samples, Korean data.go.kr sets): metadata only. The agent's Zenodo numbers 20159707 and 4677293 did not resolve here (20159708 is the MAPD record already listed).
 - **Stellenbosch picking line sets A and B**: not read; the pages timed out here and are known only from archive snapshots.
 - **Oxenstierna L17_533** was opened: generated, no licence; closed.
 - Where Saci's `picking-route` sample and the gist come from (likely real, unconfirmed); the licence of the gist.
 - DataCo (file server blocked); the licence of OTEB (derived from Olist, so CC BY-NC-SA applies if either claim is right).
-- Round-4 leads not opened: the demand mirror (data licence unverified), pick slips (25,291 slips, MIT repo), SBPO 2025
-  instances (no licence), the shelf-selection zip (7.1 MB), the data.go.kr ledgers and the DANS lab set (CC BY 4.0).
+- Round-4 leads not opened: the demand mirror (data licence unverified), SBPO 2025
+  instances (no licence), the data.go.kr ledgers and the DANS lab set (CC BY 4.0).
 - Everything read from Kaggle (REES46 jewelry, women's clothing, Bread Basket, Indonesia): through a third-party page reader, not
   from the files. UCI figures are for sheet 1 only. Zenodo 14211836 "generated" is a finding from the file's statistics, not
   something its author said.
