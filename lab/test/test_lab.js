@@ -332,13 +332,14 @@ test("orderDay: before the start moved to the start, clock times only, no dates,
   assert.deepEqual([asked.ok, /day needs a time column with dates/.test(asked.errors[0])], [false, true]);
   // A day over what the engine takes: says so with the days that fit; "largest" takes the busiest that fits and says it skipped one.
   let huge = "order,sku,qty,time\n";
-  for (let i = 0; i < 51; i++) huge += `big${i},A,1000,2027-03-02 ${String(8 + (i % 8)).padStart(2, "0")}:00\n`;
+  for (let i = 0; i < 50001; i++) huge += `big${i},A,1,2027-03-02 ${String(8 + (i % 8)).padStart(2, "0")}:00\n`; // 50,001 rows: one more than a day the engine takes
   huge += "s1,A,5,2027-03-01 09:00\ns2,A,7,2027-03-03 09:00\ns3,A,3,2027-03-03 10:00\n";
   const tooBig = splitDays(huge);
-  assert.match(tooBig.errors[0], /2027-03-02 has 51000 units \(every unit counts as one pick\); this tool takes up to 50000 units in a day\. Days that fit: 2027-03-03 \(10\), 2027-03-01 \(5\); ask for one of them with day\./);
+  assert.match(tooBig.errors[0], /2027-03-02 has 50001 rows \(each row is one visit; 50001 units\); this tool takes up to 50000 rows in a day\. Days that fit: 2027-03-03 \(2 rows\), 2027-03-01 \(1 row\); ask for one of them with day\./);
+  assert.equal(splitDays(huge, { countBy: "units" }).ok, false); // counted in units the day is over as well
   const largest = splitDays(huge, { which: "largest" });
   assert.deepEqual([largest.ok, largest.chosen.day, largest.chosen.by], [true, "2027-03-03", "largest"]);
-  assert.match(largest.notes[0], /Your busiest day, 2027-03-02, has 51000 units, more than the 50000 this tool takes in a day; this is the busiest day that fits, 2027-03-03: 10 units in 2 orders\./);
+  assert.match(largest.notes[0], /Your busiest day, 2027-03-02, has 50001 units in 50001 rows, more than the 50000 rows this tool takes in a day; this is the busiest day that fits, 2027-03-03: 10 units in 2 orders\./);
   // Few days: no normal day and no "stands out" (a file of 2 to 4 days has no middle); the notes say so, with singular words for 1.
   const two = splitDays("order,sku,qty,time\n1,A,1,2027-03-01 09:00\n2,A,1,2027-03-02 09:00\n3,A,1,2027-03-02 10:00\n");
   assert.deepEqual([two.normal, two.shares, two.notes.length, two.chosen.day], [null, null, 1, "2027-03-02"]);
@@ -365,16 +366,16 @@ test("orderDay: before the start moved to the start, clock times only, no dates,
   assert.match(wsDay.errors[0], /2027-03-02 has 1 row with more than 1000 units in one line \(line 3\)/);
 });
 
-test("check_orders: a file of several days is cut to a day, over 50,000 units in the file does not refuse it, and the days are listed", async () => {
+test("check_orders: a file of several days is cut to a day, over 50,000 rows in the file do not refuse it, and the days are listed", async () => {
   let text = "order,sku,qty,time\n";
-  for (let i = 0; i < 55; i++) text += `W${i},AAA,1000,2027-03-01 ${String(8 + (i % 8)).padStart(2, "0")}:00\n`;
+  for (let i = 0; i < 50001; i++) text += `W${i},AAA,1,2027-03-01 ${String(8 + (i % 8)).padStart(2, "0")}:00\n`;
   text += "S1,BBB,2,2027-03-02 09:00\nS2,AAA,1,2027-03-02 10:00\nS3,BBB,5,2027-03-03 09:00\n";
   const by = (extra) => use("check_orders", { orders: { file: file("several.csv", text), skuMapping: "by-demand" }, ...extra });
   const a = await by({});
   assert.deepEqual([a.ok, a.days.count, a.days.chosen.day, a.days.chosen.by, a.summary.pairs, a.days.list.map((d) => d.fits)], [true, 3, "2027-03-03", "largest", 5, [false, true, true]]);
-  assert.match(a.days.notes[0], /Your busiest day, 2027-03-01, has 55000 units, more than the 50000 this tool takes in a day; this is the busiest day that fits, 2027-03-03: 5 units in 1 order\./);
+  assert.match(a.days.notes[0], /Your busiest day, 2027-03-01, has 50001 units in 50001 rows, more than the 50000 rows this tool takes in a day; this is the busiest day that fits, 2027-03-03: 5 units in 1 order\./);
   const busiest = await by({ which: "busiest" });
-  assert.deepEqual([busiest.ok, /2027-03-01 has 55000 units.*Days that fit: 2027-03-03 \(5\), 2027-03-02 \(3\)/.test(busiest.errors[0])], [false, true]);
+  assert.deepEqual([busiest.ok, /2027-03-01 has 50001 rows.*Days that fit: 2027-03-03 \(1 row\), 2027-03-02 \(2 rows\)/.test(busiest.errors[0])], [false, true]);
   const asked = await by({ day: "2027-03-02" });
   assert.deepEqual([asked.ok, asked.summary.pairs, asked.days.chosen.by], [true, 3, "given"]);
   assert.equal((await by({ day: "2027-04-01" })).ok, false);

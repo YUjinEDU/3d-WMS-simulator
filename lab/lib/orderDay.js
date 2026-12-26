@@ -13,6 +13,7 @@
 //   start       minutes after midnight when pickers start: orders that arrived earlier are moved to the start
 //   columns     { order, sku, qty, time }: the user's own header names, as for readOrders
 //   dateOrder   "dmy" or "mdy" for dates like 03/04/2026 that nothing in the file decides
+//   countBy     "visits" (default: the engine takes 50,000 rows a day, a row being one visit) or "units" (50,000 units, a unit being a pick)
 //   sourceNote  a sentence about where the text came from (readTextInfo's note for a workbook), put first in notes
 //
 // Result
@@ -48,7 +49,7 @@
 // and add dateOrder next to skuMapping/columns in its input schema: TRIAL_SCHEMA.properties.orders.properties.dateOrder (spec.js).
 // Proposed default which: "largest" (the busiest day the engine takes, with the normal day's share in the notes): pickers are hired
 // for the peak, and the engine cannot take a wholesale peak of 94,000 units; "normal" is for a question about an ordinary week.
-const { readTable, MAX_LINES, MAX_QTY } = require("./orders");
+const { readTable, MAX_LINES, MAX_VISITS, MAX_QTY } = require("./orders");
 const { format } = require("./csv");
 
 const MAX_ROWS = 2000000, MIN_DAYS_NORMAL = 5;
@@ -60,6 +61,8 @@ const pct = (x) => `${Math.round(x * 100)} %`;
 
 function splitDays(text, options = {}) {
   const { day: given, which = "busiest", start = null, sourceNote } = options;
+  // What the engine takes in a day: 50,000 rows when a row is one visit (the default; what people and why run), else 50,000 units.
+  const byVisit = options.countBy !== "units", cap = byVisit ? MAX_VISITS : MAX_LINES, capWords = byVisit ? `${MAX_VISITS} rows` : `${MAX_LINES} units`;
   if (!["busiest", "normal", "largest"].includes(which)) throw Error(`which must be "busiest", "normal" or "largest"`);
   const table = readTable(text, { columns: options.columns, dateOrder: options.dateOrder, keepBig: true });
   const { header, at, rows, items, warnings } = table;
@@ -87,7 +90,7 @@ function splitDays(text, options = {}) {
     e.orders.add(it.order); e.lines++; e.units += it.qty; if (it.qty > MAX_QTY) e.oversize++;
   }
   for (const [order, o] of last) if (o.day !== null) { const e = byDay.get(o.day), c = clockOf(o.time); if (c < e.first) e.first = c; if (c > e.last) e.last = c; void order; }
-  out.days = [...byDay.values()].sort((a, b) => (a.day < b.day ? -1 : 1)).map((e) => ({ day: e.day, orders: e.orders.size, lines: e.lines, units: e.units, oversize: e.oversize, fits: e.units <= MAX_LINES && e.oversize === 0, first: hhmm(e.first), last: hhmm(e.last) }));
+  out.days = [...byDay.values()].sort((a, b) => (a.day < b.day ? -1 : 1)).map((e) => ({ day: e.day, orders: e.orders.size, lines: e.lines, units: e.units, oversize: e.oversize, fits: (byVisit ? e.lines : e.units) <= cap && e.oversize === 0, first: hhmm(e.first), last: hhmm(e.last) }));
   if (undated.orders.size) out.undated = { orders: undated.orders.size, units: undated.units };
   const days = out.days, byUnits = [...days].sort((a, b) => b.units - a.units || (a.day < b.day ? -1 : 1));
   if (days.length) {
@@ -123,14 +126,14 @@ function splitDays(text, options = {}) {
     out.chosen = { day: used, by, orders: d.orders, lines: d.lines, units: d.units };
   }
 
-  // The engine takes up to MAX_LINES units and MAX_QTY units in a row: that holds for the day chosen, not for the file.
+  // The engine takes up to a number of rows (visits) or units a day, and MAX_QTY units in a row: that holds for the day chosen, not for the file.
   const units = rowsOf.reduce((n, it) => n + it.qty, 0), big = rowsOf.filter((it) => it.qty > MAX_QTY);
   const what = used === null ? "This day" : used;
-  if (units > MAX_LINES) {
+  if ((byVisit ? rowsOf.length : units) > cap) {
     const fits = byUnits.filter((d) => d.fits).slice(0, 3), n = days.find((d) => d.day === out.normal);
     out.ok = false;
-    out.errors.push(`${what} has ${units} units (every unit counts as one pick); this tool takes up to ${MAX_LINES} units in a day. ` + (used === null ?
-      "Give part of the day (the orders of the morning, say)." : fits.length ? `Days that fit: ${fits.map((d) => `${d.day} (${d.units})`).join(", ")}; ask for one of them with day${n && n.fits ? `, or for the normal day, ${out.normal}` : ""}.` :
+    out.errors.push(`${what} has ${byVisit ? `${plural(rowsOf.length, "row")} (each row is one visit; ${plural(units, "unit")})` : `${units} units (every unit counts as one pick)`}; this tool takes up to ${capWords} in a day. ` + (used === null ?
+      "Give part of the day (the orders of the morning, say)." : fits.length ? `Days that fit: ${fits.map((d) => `${d.day} (${byVisit ? plural(d.lines, "row") : plural(d.units, "unit")})`).join(", ")}; ask for one of them with day${n && n.fits ? `, or for the normal day, ${out.normal}` : ""}.` :
       "No day of the file fits: give part of one day (the orders of the morning, say)."));
     return out;
   }
@@ -175,7 +178,7 @@ function splitDays(text, options = {}) {
     const few = n ? "" : ` ${days.length} days are too few to say what a normal day is (it takes at least ${MIN_DAYS_NORMAL}), so only the busiest day is answered.`;
     let said;
     if (used === null) said = "";
-    else if (skipped) said = `Your busiest day, ${b.day}, has ${U(b.units)}, more than the ${MAX_LINES} this tool takes in a day; this is the busiest day that fits, ${used}: ${U(c.units)} in ${O(c.orders)}.` + (n ? ` A normal day (${n.day}, the middle one) has ${pct(n.units / b.units)} of the busiest day's units.` : "");
+    else if (skipped) said = `Your busiest day, ${b.day}, has ${U(b.units)} in ${plural(b.lines, "row")}, more than the ${capWords} this tool takes in a day; this is the busiest day that fits, ${used}: ${U(c.units)} in ${O(c.orders)}.` + (n ? ` A normal day (${n.day}, the middle one) has ${pct(n.units / b.units)} of the busiest day's units.` : "");
     else if (by === "busiest" || by === "largest") said = `This is your busiest day, ${used}: ${U(c.units)} in ${O(c.orders)}` + (n ? `; ${normalSentence}.` : ".");
     else if (by === "normal") said = `This is a normal day (the middle one), ${used}: ${U(c.units)} in ${O(c.orders)}, ${pct(c.units / b.units)} of your busiest day, ${b.day}, with ${U(b.units)}.`;
     else said = `This is ${by === "given" ? "the day you gave" : "a normal day"}, ${used}: ${U(c.units)} in ${O(c.orders)}; your busiest day is ${b.day} with ${U(b.units)}` + (n ? `, and ${normalSentence}.` : ".");

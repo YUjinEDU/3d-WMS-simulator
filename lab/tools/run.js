@@ -34,15 +34,15 @@ module.exports = [{
     if (!orders.file) throw Error("orders.file is required");
     const { job, inputs } = freeze({ orders, ...(strategy && { strategy }), ...(layout && { layout }) }, ctx.baseDir), { source, file, from, count, ...options } = job.orders;
     const info = readTextInfo(orders.file, ctx.baseDir), { encoding } = info;
-    // One reader for the days (orderDay.js): the limit of 50,000 units holds for the day read, not for the file.
+    // One reader for the days (orderDay.js): the limit (50,000 rows, a row being one visit, as people and why run) holds for the day read, not for the file.
     const d = splitDays(inputs[file], { day, which: which ?? "largest", columns: options.columns, dateOrder: options.dateOrder, sourceNote: info.note });
     const days = { count: d.days.length, list: d.days.map(({ day: x, orders: o, lines, units, fits }) => ({ day: x, orders: o, lines, units, fits })), busiest: d.busiest, normal: d.normal, chosen: d.chosen, notes: d.notes };
     if (!d.ok && d.stage === "table") { // rows the reader refuses: its own report (it also checks the SKUs)
-      const { waves, ...result } = readOrders(inputs[file], floor(job, inputs).warehouse, options);
+      const { waves, ...result } = readOrders(inputs[file], floor(job, inputs).warehouse, { ...options, countBy: "visits" });
       return { ...result, days, encoding: encoding ?? "UTF-8", waves: waves.slice(0, 5) };
     }
     if (!d.ok) return { ok: false, errors: d.errors, warnings: d.warnings, days, encoding: encoding ?? "UTF-8", waves: [] };
-    const { waves, ...result } = readOrders(d.text, floor(job, inputs).warehouse, options);
+    const { waves, ...result } = readOrders(d.text, floor(job, inputs).warehouse, { ...options, countBy: "visits" });
     return { ...result, warnings: [...d.warnings.filter((w) => !result.warnings.includes(w)), ...result.warnings], days, encoding: encoding ?? "UTF-8", waves: waves.slice(0, 5).map((w) => ({ id: w.id, atMin: w.atMin, orders: w.orders.length, lines: w.orders.reduce((n, o) => n + o.lines.length, 0) })) };
   },
 }, {

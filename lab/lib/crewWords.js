@@ -2,7 +2,7 @@
 // Every sentence of the people answer, in one place. English first; a Korean table can sit beside EN with the same keys.
 // decide() (crew.js) gives codes and minutes; this file only turns them into words. A time arrives here already written
 // ("10:05", or "2 h 04 min" when the file has no clock); `when` puts it in a sentence.
-const { VISIT_UNIT_SEC } = require("../../src/core/sim/subsystems/picking"); // the measured default the engine uses
+const { VISIT_UNIT_SEC } = require("../../src/core/sim/visitUnit"); // the measured default the engine uses
 const EN = {
   clock: (min) => { const m = ((Math.round(min) % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; },
   duration: (min) => { const m = Math.round(min); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`; },

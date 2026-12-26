@@ -20,6 +20,10 @@ const FIELDS = {
   wave: ["wave", "wave_id", "웨이브"],
 };
 const MAX_LINES = 50000, MAX_ERRORS = 30, MAX_QTY = 1000;
+// What the engine takes in a file: 50,000 units when every unit is a pick of its own (lineRule "original"), and 50,000 rows when a row is
+// one visit (lineRule "visit", what `people` and `why` use): measured, one day of 17,709 rows and 635,948 units runs a crew for 24 h of
+// simulated time in about a minute, so the cost follows the rows. options.countBy: "visits" counts rows, else units.
+const MAX_VISITS = 50000;
 // skuMapping is left out on purpose: without it, SKUs are used as they are, or all of them by demand when none is the warehouse's.
 const DEFAULTS = { linesPerWave: 24, waveWindowMin: 30 };
 
@@ -130,8 +134,10 @@ function readOrders(text, warehouse, options = {}) {
     Object.fromEntries(Object.entries(at).map(([k, i]) => [k, header[i]])), waves: [], ...extra });
   if (table.early) return done();
   const orderCount = new Set(items.map((i) => i.order)).size;
-  if (total > MAX_LINES) {
-    errors.push(`${total} pairs in ${items.length} rows (each unit of a quantity counts as one pair); this tool takes up to ${MAX_LINES} per file, about a busy day. Keep the rows of one day (filter the date column in a spreadsheet, save, and give that file)`);
+  const byVisit = options.countBy === "visits", count = byVisit ? items.length : total, max = byVisit ? MAX_VISITS : MAX_LINES;
+  if (count > max) {
+    errors.push(byVisit ? `${items.length} rows (each row is one visit, ${total} units); this tool takes up to ${MAX_VISITS} rows per file, about a busy day. Keep the rows of one day (filter the date column in a spreadsheet, save, and give that file)`
+      : `${total} pairs in ${items.length} rows (each unit of a quantity counts as one pair); this tool takes up to ${MAX_LINES} per file, about a busy day. Keep the rows of one day (filter the date column in a spreadsheet, save, and give that file)`);
     return done({ summary: { rows: rows.length, orders: orderCount, pairs: total, skus: new Set(items.map((i) => i.sku)).size, waves: 0, spanMin: 0 }, leftOut, dateOrder: order });
   }
 
@@ -214,4 +220,4 @@ function engineWaves(waves) {
   const at = (sku) => { if (!index.has(sku)) { index.set(sku, skus.length); skus.push(sku); } return index.get(sku); };
   return { skus, waves: waves.map((w) => [w.id, "", w.orders.flatMap((o) => o.lines.map(at)), w.orders.map((o) => [o.id, o.lines.length])]) };
 }
-module.exports = { readOrders, readTable, engineWaves, looksLikeOrders, columnsIn, DEFAULTS, MAX_LINES, MAX_QTY };
+module.exports = { readOrders, readTable, engineWaves, looksLikeOrders, columnsIn, DEFAULTS, MAX_LINES, MAX_VISITS, MAX_QTY };
