@@ -66,6 +66,6 @@ can still refuse a name that is too like an existing one when it is published):
 `3d-wms-simulator` (the working name) is free too but names the page, not the thing a person runs. My choice: `warehouse-lab`.
 
 ## What the owner has to decide before a first publish
-The name; `private: true` is not set (so a `npm publish` by mistake would publish); the `author` field is left out on purpose; the
+The name; `private: true` is set, so that nobody publishes by mistake (take it out for the release); the `author` field is left out on purpose; the
 version (0.0.1); whether the licence of the fonts (OFL, `type/LICENSE.txt`) and of three.js (`licenses/three.txt`) in `dist-package/`
 are enough next to `LICENSE` and `NOTICE.md` (they are copied the same way as for the static site).

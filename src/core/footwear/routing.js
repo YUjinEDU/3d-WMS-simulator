@@ -474,7 +474,8 @@ function validateCandidate(candidate, stops, opts = {}) {
 // - trolley item capacity (<= 27 items, paper sec. 3.2)
 // - order segregation (<= TROLLEY_TOTES distinct orders per trip and <= TOTAL_COMPARTMENTS 4-box tote slots).
 // Keeps stops of the same customer order together in the same trip whenever possible.
-function batchStops(stops, capacity = TROLLEY_CAPACITY, maxOrders = TROLLEY_TOTES) {
+// toteCapacity: pieces one compartment holds (4 shoe boxes; more when pieces are small, setting unitsPerBox).
+function batchStops(stops, capacity = TROLLEY_CAPACITY, maxOrders = TROLLEY_TOTES, toteCapacity = TOTE_CAPACITY) {
   if (!stops.length) return [];
   const hasOrders = stops.some((s) => s.orderId !== undefined && s.orderId !== null);
   if (!hasOrders) {
@@ -511,7 +512,7 @@ function batchStops(stops, capacity = TROLLEY_CAPACITY, maxOrders = TROLLEY_TOTE
   let curOrders = new Map(); // orderId -> item count in current batch
   const usedSlots = (map) => {
     let sum = 0;
-    for (const n of map.values()) sum += Math.ceil(n / TOTE_CAPACITY);
+    for (const n of map.values()) sum += Math.ceil(n / toteCapacity);
     return sum;
   };
 
@@ -520,8 +521,8 @@ function batchStops(stops, capacity = TROLLEY_CAPACITY, maxOrders = TROLLEY_TOTE
     const prevOrderCount = curOrders.get(ch.orderId) || 0;
     const nextDistinct = prevOrderCount > 0 ? curOrders.size : curOrders.size + 1;
     const nextSlots = usedSlots(curOrders)
-      - (prevOrderCount > 0 ? Math.ceil(prevOrderCount / TOTE_CAPACITY) : 0)
-      + Math.ceil((prevOrderCount + addCount) / TOTE_CAPACITY);
+      - (prevOrderCount > 0 ? Math.ceil(prevOrderCount / toteCapacity) : 0)
+      + Math.ceil((prevOrderCount + addCount) / toteCapacity);
 
     if (
       curStops.length > 0 &&

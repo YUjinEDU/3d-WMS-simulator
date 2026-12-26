@@ -50,6 +50,8 @@ Every document in `docs/` is indexed below by role and topic. Paths are relative
 | [`data/unit-time.md`](data/unit-time.md) | Time per further unit in two real pick logs: a visit 25–30 s, a further loose piece under 1 s, a further case about 4 s · 수량 1개 추가당 피킹 시간 |
 | [`design/why-late.md`](design/why-late.md) | Why are orders late: each order's stages, a cause tested by running its change on the same seeds, the sample answers, where it and the people answer disagree · 주문 지연 원인 답변 |
 | [`design/unpacked-orders.md`](design/unpacked-orders.md) | Orders picked and never packed: the cause followed on one order, what stock "enough" means, every order packed or named · 포장되지 않은 주문 |
+| [`design/last-orders.md`](design/last-orders.md) | Why the day ends 55 min after the last order: the account minute by minute, the suspects tested one at a time, breakRule "due" · 마지막 주문 이후 |
+| [`design/people-review.md`](design/people-review.md) | Outside review of the people answer (Codex) and what was measured after it: pieces per shoe box, wave size, rest owed and taken · 인원 답변 외부 검토 |
 | [`design/aisle-width.md`](design/aisle-width.md) | Design note for review: what makes a picker wait at an occupied aisle, what sources say about passing at 0.9 to 3 m, proposed thresholds and steps · 통로 폭과 교행 설계 메모 |
 | [`design/aisle-width-review.md`](design/aisle-width-review.md) | Outside review of the aisle width note (Codex): build with changes; people with totes first, no sharing without a free way out |
 | [`sim/congestion-baseline.md`](sim/congestion-baseline.md) | 피커 수·배치 전략별 혼잡 손실 기준 측정치 (Step 2.5 이전 기준선) |
@@ -67,6 +69,8 @@ Every document in `docs/` is indexed below by role and topic. Paths are relative
 | [`architecture.md`](architecture.md) | 전체 모듈 지도, 엔진(`src/core/sim`)과 렌더러(`src/core/footwear`) 경계 |
 | [`testing.md`](testing.md) | 빠른 게이트·느린 게이트·브라우저 E2E·변이 테스트 구성 및 소요 시간 |
 | [`design/upstream-inventory.md`](design/upstream-inventory.md) | 업스트림(원본 프로젝트)에서 물려받은 파일과 줄, 제거·교체 단계, `scripts/upstream_remains.js`로 확인하는 방법 |
+| [`glossary.md`](glossary.md) | The words of the English and Korean page: the term chosen and why, and the Korean sentences the engine stores (translated at the screen) |
+| [`design/languages.md`](design/languages.md) | English first, Korean second: which language is chosen, the words in one place, what the engine keeps, what is not translated, the tests |
 | [`design/static-site.md`](design/static-site.md) | 서버 없이 열리는 페이지: 파일 구성, 테스트, 첫 로드 크기(원본·gzip), 하지 않은 개선과 얻을 이득, 브라우저에서만 확인할 것 |
 | [`design/three-upgrade-plan.md`](design/three-upgrade-plan.md) | three.js 0.124에서 최신으로 올리는 계획(아직 하지 않음): 빛과 색이 바뀌는 곳, 단계, 화면으로 확인하는 방법 |
 | [`design/package.md`](design/package.md) | npm 패키지(아직 게시하지 않음): 구성, 크기(3.0 MB)와 데이터 비용, 결과가 저장되는 곳, 검증 방법, 이름 후보 |

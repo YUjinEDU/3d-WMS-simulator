@@ -42,12 +42,14 @@
       el("p", { class: "key" }, c.key, c.deadline ? ` ${c.deadline.text}.` : null));
   }
 
+  /** t.closed: inside a closed <details> whose summary is the caption; t.hideCaption: the caption for screen readers only. */
   function table(el, t) {
-    return el("div", { class: "tablewrap", role: "region", "aria-label": t.caption, tabindex: "0" },
-      el("table", null, el("caption", null, t.caption),
+    const wrap = el("div", { class: "tablewrap", role: "region", "aria-label": t.caption, tabindex: "0" },
+      el("table", null, el("caption", { class: t.closed || t.hideCaption ? "visually-hidden" : null }, t.caption),
         el("thead", null, el("tr", null, t.columns.map((h) => el("th", { scope: "col" }, h)))),
         el("tbody", null, t.rows.map((r) => el("tr", null, r.map((cell, i) => (i === 0 ? el("th", { scope: "row" }, cell) : el("td", null, cell))))))),
       el("p", { class: "note" }, t.note));
+    return t.closed ? el("details", { class: "numbers" }, el("summary", null, t.caption), wrap) : wrap;
   }
   const list = (el, head, items, cls) => (items && items.length ? el("section", { class: cls }, el("h3", null, head), el("ul", null, items.map((i) => el("li", null, i)))) : null);
 
@@ -80,18 +82,27 @@
       m.label && el("p", { class: "label" }, m.label),
       el("h2", { id: "ask-head", tabindex: "-1", class: m.headline ? "headline" : "headline small" }, head),
       m.rest && el("p", { class: "rest" }, m.rest),
+      m.caution && el("p", { class: "caution" }, m.caution),
       m.limit && el("p", { class: "limit" }, m.limit),
       m.notice && el("p", { class: "notice" }, m.notice),
-      m.progress && el("div", { class: "progress" }, el("progress", { "aria-labelledby": "ask-head" }), m.headline ? el("p", null, m.progress.text) : null, m.progress.crews && el("p", null, m.progress.crews)),
+      m.progress && el("div", { class: "progress" }, el("progress", { "aria-labelledby": "ask-head" }), m.headline ? el("p", null, m.progress.text) : null, m.progress.crews && el("p", null, m.progress.crews),
+        m.progress.estimate && el("p", { class: "hint" }, m.progress.estimate), m.progress.background && el("p", { class: "hint" }, m.progress.background)),
       m.refusal && (m.columns ? el("details", null, el("summary", null, m.refusal.said), reasons) : reasons),
       m.refusal && m.refusal.next && el("p", null, m.refusal.next),
       m.error && el("p", null, m.error.text),
       m.error && m.error.detail && el("pre", { class: "detail" }, m.error.detail),
       form,
       m.actions.length ? el("p", { class: "actions" }, m.actions.map((a) => button(a, labels[a], a === "retry" ? "primary" : "secondary"))) : null,
-      m.chart && chart(el, m.chart),
+      m.charts ? m.charts.map((c) => chart(el, c)) : m.chart && chart(el, m.chart),
+      m.problems && list(el, W.problemsHead, m.problems, "problems")));
+  }
+
+  /** Below the drop zone: the numbers as a table (closed) and the full lists of what was assumed and not covered. */
+  function more(doc, m, W) {
+    if (!m.table && !m.assumed && !m.notCovered) return null;
+    const el = maker(doc);
+    return el("section", { class: "more", "aria-labelledby": "ask-more-head" }, el("h2", { id: "ask-more-head" }, W.moreHead),
       m.table && table(el, m.table),
-      m.problems && list(el, W.problemsHead, m.problems, "problems")),
       (m.assumed || m.notCovered) && el("div", { class: "lists" }, list(el, W.assumedHead, m.assumed, "assumed"), list(el, W.notCoveredHead, m.notCovered, "uncovered")));
   }
 
@@ -125,13 +136,16 @@
       el("a", { href: "#ask-answer", class: "skip" }, W.skip),
       el("header", { class: "top" }, el("div", null, el("h1", null, W.title), el("p", { class: "tagline" }, W.tagline)), lang),
       el("main", null,
+        // The answer, then the visitor's own file (beside it from 900 px, right after the chart on a phone), then the rest.
         el("div", { id: "ask-answer", class: "answerslot" }),
-        el("div", { id: "ask-why", class: "answerslot" }),
         el("section", { class: "yours", "aria-labelledby": "ask-yours" },
-          el("h2", { id: "ask-yours" }, W.yoursHead), el("p", null, W.yoursIntro), el("p", { class: "privacy" }, W.privacy), links.standIn ? el("p", { class: "notice" }, W.standInNote) : null, zone,
+          el("h2", { id: "ask-yours" }, W.yoursHead), el("p", { class: "privacy" }, W.privacy), links.standIn ? el("p", { class: "notice" }, W.standInNote) : null, zone,
+          el("p", null, W.yoursIntro),
           el("p", { class: "field" }, el("label", { for: "ask-deadline" }, W.deadlineLabel), deadline, el("span", { id: "ask-deadline-hint", class: "hint" }, W.deadlineHint)),
           el("p", { class: "field" }, el("label", { for: "ask-paste" }, W.pasteLabel), paste, pasteRun),
           el("p", null, el("a", { href: links.exampleFile, download: "" }, W.exampleFile))),
+        el("div", { id: "ask-more", class: "answerslot" }),
+        el("div", { id: "ask-why", class: "answerslot" }),
         el("section", { class: "coming", "aria-labelledby": "ask-coming" }, el("h2", { id: "ask-coming" }, W.comingHead),
           el("dl", null, W.coming.map((c) => [el("dt", null, c.q), el("dd", null, c.a)]))),
         el("section", { class: "watch", "aria-labelledby": "ask-watch" }, el("h2", { id: "ask-watch" }, W.watchHead), el("p", null, W.watchText),
@@ -141,5 +155,5 @@
       el("footer", null, el("p", null, W.credit, " ", el("a", { href: W.creditLink }, W.creditLink)), el("p", null, W.licence)),
       el("p", { id: "ask-status", class: "visually-hidden", role: "status", "aria-live": "polite" }));
   }
-  return { answer, why, page, maker };
+  return { answer, more, why, page, maker };
 });

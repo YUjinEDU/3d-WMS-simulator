@@ -75,8 +75,9 @@
   "Orders count from their time in the column \"order_time\"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at 07:30.",
   "Pickers start with the first pick trip, at 07:30; give start (e.g. 08:00) if your shift begins later.",
   "A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds 0.9 s (measured on a real pick log for loose pieces; give unitSec, e.g. 4.3, for whole cases or bulky goods).",
-  "Orders are grouped into pick trips of up to 24 units (or 30 min of arrivals); a trip takes at most 27 units and 8 orders, the model's trolley, so a larger order goes out over several trips.",
-  "4 packers; everyone is there from the start to the end, without breaks.",
+  "Each piece takes the space of a shoe box on the trolley (33 x 20 x 12 cm). If your items are small, a trip takes more of them and fewer people are needed: give itemSize hand.",
+  "A pick trip ends when 24 units or 30 min of orders have come in, or when the trolley is full (27 pieces in 27 shoe-box places, 8 orders), whichever is first: a picker does not wait for a full trolley, and a larger order goes out over several trips.",
+  "4 packers, there from the start to the end. Pickers rest 15 min about every 2 hours, in a quiet moment when there is one. Packers work without breaks.",
   "Each crew size is tried 3 times with different luck (walking pace, interruptions); a deadline holds only if it holds on every try.",
   "\"Saves little\" means one more picker brings the finish less than 14 min earlier: 5 min, or 5 % of the time from the pickers' start to the finish if that is more, but never more than 15 min.",
   "Crew sizes that clearly could not be the answer were not simulated."
@@ -85,6 +86,7 @@
   "6 pickers, 4 packers, try 2: pickers got stuck in the aisles; this try counts as a failure, not as a time"
  ],
  "decision": {
+  "unpacked": null,
   "mode": "knee",
   "recommended": 5,
   "shown": 5,
@@ -94,14 +96,20 @@
     "mean": 0,
     "min": 0,
     "max": 0,
-    "seeds": 2
+    "seeds": 2,
+    "notLittle": []
    },
    "beyond": null,
    "lastHelped": {
     "mean": 35,
     "min": 35,
     "max": 35,
-    "seeds": 3
+    "seeds": 3,
+    "notLittle": [
+     1,
+     2,
+     3
+    ]
    },
    "here": {
     "pickers": 5,
@@ -203,7 +211,10 @@
      "mean": 58.3,
      "min": 58.3,
      "max": 58.3,
-     "seeds": 1
+     "seeds": 1,
+     "notLittle": [
+      1
+     ]
     },
     "savedOnAllTries": false,
     "meets": null,
@@ -248,7 +259,12 @@
      "mean": 35,
      "min": 35,
      "max": 35,
-     "seeds": 3
+     "seeds": 3,
+     "notLittle": [
+      1,
+      2,
+      3
+     ]
     },
     "savedOnAllTries": true,
     "meets": null,
@@ -293,7 +309,8 @@
      "mean": 0,
      "min": 0,
      "max": 0,
-     "seeds": 2
+     "seeds": 2,
+     "notLittle": []
     },
     "savedOnAllTries": true,
     "meets": null,
@@ -338,7 +355,8 @@
      "mean": 0,
      "min": 0,
      "max": 0,
-     "seeds": 1
+     "seeds": 1,
+     "notLittle": []
     },
     "savedOnAllTries": false,
     "meets": null,
@@ -383,7 +401,8 @@
      "mean": 0,
      "min": 0,
      "max": 0,
-     "seeds": 1
+     "seeds": 1,
+     "notLittle": []
     },
     "savedOnAllTries": false,
     "meets": null,
@@ -397,7 +416,9 @@
     "seed": 2,
     "status": "stuck",
     "finished": false,
-    "error": null
+    "error": null,
+    "unpacked": null,
+    "unpackedWhy": []
    }
   ],
   "top": {
@@ -585,8 +606,9 @@
     "Orders count from their time in the column \"order_time\"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at 07:30.",
     "Pickers start with the first pick trip, at 07:30; give start (e.g. 08:00) if your shift begins later.",
     "A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds 0.9 s (measured on a real pick log for loose pieces; give unitSec, e.g. 4.3, for whole cases or bulky goods).",
-    "Orders are grouped into pick trips of up to 24 units (or 30 min of arrivals); a trip takes at most 27 units and 8 orders, the model's trolley, so a larger order goes out over several trips.",
-    "4 packers; everyone is there from the start to the end, without breaks.",
+    "Each piece takes the space of a shoe box on the trolley (33 x 20 x 12 cm). If your items are small, a trip takes more of them and fewer people are needed: give itemSize hand.",
+    "A pick trip ends when 24 units or 30 min of orders have come in, or when the trolley is full (27 pieces in 27 shoe-box places, 8 orders), whichever is first: a picker does not wait for a full trolley, and a larger order goes out over several trips.",
+    "4 packers, there from the start to the end. Pickers rest 15 min about every 2 hours, in a quiet moment when there is one. Packers work without breaks.",
     "Each crew size is tried 3 times with different luck (walking pace, interruptions); a deadline holds only if it holds on every try.",
     "\"Saves little\" means one more picker brings the finish less than 14 min earlier: 5 min, or 5 % of the time from the pickers' start to the finish if that is more, but never more than 15 min.",
     "Crew sizes that clearly could not be the answer were not simulated."
@@ -672,8 +694,9 @@
     "주문은 \"order_time\" 열의 시각부터 셉니다. 주문이 들어오고 피커가 비어 있으면 피킹할 수 있습니다. 첫 피킹 이동은 07:30에 나갑니다.",
     "피커는 첫 피킹 이동과 함께 07:30에 시작합니다. 근무가 더 늦게 시작하면 시작 시각(예: 08:00)을 주세요.",
     "행 하나는 그 선반에 한 번 가는 것입니다: 걸어가기, 찾기, 스캔, 확인은 한 번만 세고, 그 행의 수량이 하나 늘 때마다 0.9초가 더해집니다(실제 피킹 기록에서 낱개로 잰 값. 박스째나 큰 상품이면 unitSec을 주세요, 예: 4.3).",
-    "주문은 최대 24개(또는 30분 동안 들어온 만큼)씩 피킹 이동으로 묶습니다. 한 번의 이동은 최대 27개, 주문 8건까지로 이 모델의 카트이므로, 더 큰 주문은 여러 번에 나눠 나갑니다.",
-    "포장 인원 4명. 모두 처음부터 끝까지 쉬지 않고 있습니다.",
+    "상품 하나는 카트에서 신발 상자 하나만큼의 자리를 차지합니다(33 x 20 x 12 cm). 상품이 작으면 한 번에 더 많이 담기므로 필요한 인원이 줄어듭니다: itemSize hand를 주세요.",
+    "피킹 이동 한 번은 주문이 24개 또는 30분 동안 들어오거나, 카트가 차면(신발 상자 자리 27개에 27개, 주문 8건) 그중 먼저 오는 때에 끝납니다: 피커는 카트가 다 찰 때까지 기다리지 않고, 더 큰 주문은 여러 번에 나눠 나갑니다.",
+    "포장 인원 4명, 처음부터 끝까지 있습니다. 피커는 약 2시간마다 15분 쉬며, 한가한 때가 있으면 그때 쉽니다. 포장 인원은 쉬지 않고 일합니다.",
     "인원마다 운을 바꿔(걷는 속도, 끼어드는 일) 3번씩 시도합니다. 마감은 모든 시도에서 지킬 때만 지킨다고 봅니다.",
     "\"효과가 작다\"는 한 명을 더 두어도 완료가 14분보다 덜 앞당겨진다는 뜻입니다: 5분, 또는 피커 시작부터 완료까지 시간의 5%가 더 크면 그것, 다만 15분을 넘지 않습니다.",
     "답이 될 수 없는 것이 분명한 인원은 시뮬레이션하지 않았습니다."

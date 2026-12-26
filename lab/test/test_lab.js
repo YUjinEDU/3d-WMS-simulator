@@ -280,7 +280,7 @@ test("orderDay: a month with one busy day gives the day, the normal day and what
   assert.deepEqual([read.ok, read.summary.pairs, read.summary.orders], [true, 36, 12]);
   // The normal day, and a day given.
   const normal = splitDays(text, { which: "normal" });
-  assert.deepEqual([normal.chosen.day === r.normal, normal.chosen.by, /This is a normal day, 2027-03-\d\d: \d+ units in \d+ orders; your busiest day is 2027-03-12 with 36 units/.test(normal.notes[0])], [true, "normal", true]);
+  assert.deepEqual([normal.chosen.day === r.normal, normal.chosen.by, /This is a normal day \(the middle one\), 2027-03-\d\d: \d+ units in \d+ orders, \d+ % of your busiest day, 2027-03-12, with 36 units\./.test(normal.notes[0])], [true, "normal", true]);
   const given = splitDays(text, { day: "2027-03-05" });
   assert.deepEqual([given.chosen.day, given.chosen.by, /the day you gave/.test(given.notes[0])], ["2027-03-05", "given", true]);
   const missing = splitDays(text, { day: "2027-04-01" });
@@ -332,18 +332,190 @@ test("orderDay: before the start moved to the start, clock times only, no dates,
   assert.deepEqual([asked.ok, /day needs a time column with dates/.test(asked.errors[0])], [false, true]);
   // A day over what the engine takes: says so with the days that fit; "largest" takes the busiest that fits and says it skipped one.
   let huge = "order,sku,qty,time\n";
-  for (let i = 0; i < 51; i++) huge += `big${i},A,1000,2027-03-02 ${String(8 + (i % 8)).padStart(2, "0")}:00\n`;
+  for (let i = 0; i < 50001; i++) huge += `big${i},A,1,2027-03-02 ${String(8 + (i % 8)).padStart(2, "0")}:00\n`; // 50,001 rows: one more than a day the engine takes
   huge += "s1,A,5,2027-03-01 09:00\ns2,A,7,2027-03-03 09:00\ns3,A,3,2027-03-03 10:00\n";
   const tooBig = splitDays(huge);
-  assert.match(tooBig.errors[0], /2027-03-02 has 51000 units \(every unit counts as one pick\); this tool takes up to 50000 units in a day\. Days that fit: 2027-03-03 \(10\), 2027-03-01 \(5\); ask for one of them with day, or for the normal day, 2027-03-03\./);
+  assert.match(tooBig.errors[0], /2027-03-02 has 50001 rows \(each row is one visit; 50001 units\); this tool takes up to 50000 rows in a day\. Days that fit: 2027-03-03 \(2 rows\), 2027-03-01 \(1 row\); ask for one of them with day\./);
+  assert.equal(splitDays(huge, { countBy: "units" }).ok, false); // counted in units the day is over as well
   const largest = splitDays(huge, { which: "largest" });
   assert.deepEqual([largest.ok, largest.chosen.day, largest.chosen.by], [true, "2027-03-03", "largest"]);
-  assert.match(largest.notes[0], /Your busiest day, 2027-03-02, has 51000 units, more than the 50000 this tool takes in a day; this is the busiest day that fits, 2027-03-03: 10 units in 2 orders\./);
+  assert.match(largest.notes[0], /Your busiest day, 2027-03-02, has 50001 units in 50001 rows, more than the 50000 rows this tool takes in a day; this is the busiest day that fits, 2027-03-03: 10 units in 2 orders\./);
+  // Few days: no normal day and no "stands out" (a file of 2 to 4 days has no middle); the notes say so, with singular words for 1.
+  const two = splitDays("order,sku,qty,time\n1,A,1,2027-03-01 09:00\n2,A,1,2027-03-02 09:00\n3,A,1,2027-03-02 10:00\n");
+  assert.deepEqual([two.normal, two.shares, two.notes.length, two.chosen.day], [null, null, 1, "2027-03-02"]);
+  assert.equal(two.notes[0], "The file has orders on 2 days (2027-03-01 to 2027-03-02). This is your busiest day, 2027-03-02: 2 units in 2 orders. 2 days are too few to say what a normal day is (it takes at least 5), so only the busiest day is answered.");
+  assert.equal(splitDays("order,sku,qty,time\n1,A,1,2027-03-01 09:00\n2,A,1,2027-03-02 09:00\n", { day: "2027-03-01" }).notes[0], "The file has orders on 2 days (2027-03-01 to 2027-03-02). This is the day you gave, 2027-03-01: 1 unit in 1 order; your busiest day is 2027-03-01 with 1 unit. 2 days are too few to say what a normal day is (it takes at least 5), so only the busiest day is answered.");
+  const noNormal = splitDays("order,sku,qty,time\n1,A,1,2027-03-01 09:00\n2,A,1,2027-03-02 09:00\n", { which: "normal" });
+  assert.deepEqual([noNormal.ok, /too few to say what a normal day is \(it takes at least 5\)/.test(noNormal.errors[0])], [false, true]);
+  const four = splitDays(["order,sku,qty,time", ...[1, 2, 3, 4].flatMap((d) => Array.from({ length: d === 4 ? 9 : 1 }, (_, i) => `${d}-${i},A,1,2027-03-0${d} 09:00`))].join("\n") + "\n");
+  assert.deepEqual([four.normal, four.notes.length], [null, 1]); // 9 against 1 is nine times, and still no "stands out" with 4 days
+  const five = splitDays(["order,sku,qty,time", ...[1, 2, 3, 4, 5].flatMap((d) => Array.from({ length: d === 4 ? 9 : 2 }, (_, i) => `${d}-${i},A,1,2027-03-0${d} 09:00`))].join("\n") + "\n");
+  assert.deepEqual([five.normal, five.notes.length, /stands out: it has 4\.5 times/.test(five.notes[1])], ["2027-03-03", 2, true]);
+  // Orders with a clock time and no date: with one day they are that day's; with several they belong to none, and the note says they are left out, with their units.
+  const mixed = "order,sku,qty,time\n1,A,2,2027-03-01 09:00\n2,A,1,2027-03-02 09:00\n3,A,3,2027-03-02 10:00\n4,A,4,11:30\n4,B,1,11:45\n5,B,6,09:15\n";
+  const m = splitDays(mixed);
+  assert.deepEqual([m.undated, m.chosen.day, m.chosen.units, /^order,sku,qty,time\n2,A,1,.*\n3,A,3,.*\n$/.test(m.text)], [{ orders: 2, units: 11 }, "2027-03-02", 4, true]);
+  assert.equal(m.notes.at(-1), "2 orders (11 units) have a clock time but no date, so they belong to no day; they are left out of 2027-03-02.");
+  const m1 = splitDays("order,sku,qty,time\n1,A,2,2027-03-01 09:00\n4,A,4,11:30\n");
+  assert.equal(m1.notes.at(-1), "1 order (4 units) has a clock time but no date; it is counted with the file's one day.");
+  assert.equal(m1.changed, false);
   // A row above 1000 units in the day chosen is named by its line; elsewhere in the file it does not stop the other days.
   const wholesale = splitDays("order,sku,qty,time\n1,A,5,2027-03-01 09:00\n2,A,2400,2027-03-02 09:00\n3,A,4,2027-03-03 09:00\n", { day: "2027-03-03" });
   assert.deepEqual([wholesale.ok, wholesale.days.map((d) => d.fits)], [true, [true, false, true]]);
   const wsDay = splitDays("order,sku,qty,time\n1,A,5,2027-03-01 09:00\n2,A,2400,2027-03-02 09:00\n", { day: "2027-03-02" });
   assert.match(wsDay.errors[0], /2027-03-02 has 1 row with more than 1000 units in one line \(line 3\)/);
+});
+
+test("check_orders: a file of several days is cut to a day, over 50,000 rows in the file do not refuse it, and the days are listed", async () => {
+  let text = "order,sku,qty,time\n";
+  for (let i = 0; i < 50001; i++) text += `W${i},AAA,1,2027-03-01 ${String(8 + (i % 8)).padStart(2, "0")}:00\n`;
+  text += "S1,BBB,2,2027-03-02 09:00\nS2,AAA,1,2027-03-02 10:00\nS3,BBB,5,2027-03-03 09:00\n";
+  const by = (extra) => use("check_orders", { orders: { file: file("several.csv", text), skuMapping: "by-demand" }, ...extra });
+  const a = await by({});
+  assert.deepEqual([a.ok, a.days.count, a.days.chosen.day, a.days.chosen.by, a.summary.pairs, a.days.list.map((d) => d.fits)], [true, 3, "2027-03-03", "largest", 5, [false, true, true]]);
+  assert.match(a.days.notes[0], /Your busiest day, 2027-03-01, has 50001 units in 50001 rows, more than the 50000 rows this tool takes in a day; this is the busiest day that fits, 2027-03-03: 5 units in 1 order\./);
+  const busiest = await by({ which: "busiest" });
+  assert.deepEqual([busiest.ok, /2027-03-01 has 50001 rows.*Days that fit: 2027-03-03 \(1 row\), 2027-03-02 \(2 rows\)/.test(busiest.errors[0])], [false, true]);
+  const asked = await by({ day: "2027-03-02" });
+  assert.deepEqual([asked.ok, asked.summary.pairs, asked.days.chosen.by], [true, 3, "given"]);
+  assert.equal((await by({ day: "2027-04-01" })).ok, false);
+});
+
+test("crewDays: a file of several days is answered for a normal day and for the busiest, in words, without an engine", () => {
+  const { plan, secondQuestion, headline, joinText } = require("../lib/crewDays"), { splitDays } = require("../lib/orderDay"), { nextTrials } = require("../lib/crew");
+  const month = (units, fits = units.map(() => true)) => ({ days: units.map((u, i) => ({ day: `2027-03-${String(i + 1).padStart(2, "0")}`, orders: 2, lines: 4, units: u, fits: fits[i] })) });
+  const withNormal = (m) => { const r = splitDays("order,sku,qty,time\n" + m.days.map((d) => `o${d.day},A,${d.units},${d.day} 09:00`).join("\n") + "\n"); return { ...m, normal: r.normal, busiest: r.busiest }; };
+  // Six days: the normal day is the middle of the four inside days, the busiest the biggest.
+  const six = withNormal(month([500, 900, 1200, 3000, 1000, 700]));
+  assert.deepEqual(plan(six).asks.map((a) => [a.role, a.day, a.units]), [["normal", "2027-03-05", 1000], ["busiest", "2027-03-04", 3000]]);
+  // 2 to 4 days: the busiest only, and the reason. One day, none: nothing to choose.
+  const four = withNormal(month([500, 900, 1200, 3000]));
+  assert.deepEqual([plan(four).reason, plan(four).asks.map((a) => a.role), plan(withNormal(month([5]))).asks, plan(withNormal(month([5]))).reason], ["few", ["busiest"], [], "single"]);
+  // day or which asks for one; a day not in the file, or a normal day of 3 days, is said.
+  assert.deepEqual([plan(six, { day: "2027-03-02" }).asks.map((a) => a.role), plan(six, { which: "normal" }).asks.map((a) => a.day), plan(six, { which: "busiest" }).asks.map((a) => a.day)], [["given"], ["2027-03-05"], ["2027-03-04"]]);
+  assert.match(plan(six, { day: "2027-04-01" }).error, /no orders on 2027-04-01/);
+  assert.match(plan(four, { which: "normal" }).error, /too few to say what a normal day is \(it takes at least 5\)/);
+  // The busiest day is above what the engine takes: the largest that fits is answered; none fits: an error; a normal day that does not fit: the busiest only.
+  const big = withNormal(month([500, 900, 1200, 90000, 1000, 700], [true, true, true, false, true, true]));
+  assert.deepEqual(plan(big).asks.map((a) => [a.role, a.day]), [["normal", "2027-03-05"], ["busiest", "2027-03-03"]]);
+  assert.match(plan(withNormal(month([60000, 70000], [false, false]))).error, /no day of the file fits/);
+  assert.deepEqual([plan({ ...six, normal: "2027-03-05", days: six.days.map((d) => ({ ...d, fits: d.day !== "2027-03-05" })) }).reason], ["normal-too-big"]);
+  // The second question starts from the normal day's crew; nothing below it is tried. A normal day no crew did, an untrusted one: the busiest is not simulated.
+  const q = { lo: 1, hi: 8, seeds: [1, 2], packers: 4, deadline: null, deadlineImpossible: false };
+  const two = secondQuestion(q, { recommended: 3, mode: "knee" });
+  assert.deepEqual([two.skip, two.question.lo, two.question.hi, q.lo], [false, 3, 8, 1]);
+  assert.deepEqual([secondQuestion(q, { recommended: null, mode: "unfinished" }), secondQuestion(q, { recommended: null, mode: "none" }), secondQuestion(q, { recommended: 2, mode: "untrusted" })], [{ skip: true, why: "unfinished" }, { skip: true, why: "none" }, { skip: true, why: "untrusted" }]);
+  assert.deepEqual([...new Set(nextTrials(two.question, []).map((t) => t.pickers))].every((n) => n >= 3), true);
+  // The headline: the brief's own sentence, then the same crew once, then the cases that go wrong.
+  const part = (role, day, units, decision, why) => ({ role, day, units, decision, why });
+  const knee = (n, extra = {}) => ({ recommended: n, mode: "knee", limit: null, ...extra });
+  const parts = (a, b) => [part("normal", "2027-03-12", 3412, a), part("busiest", "2027-11-27", 46338, b)];
+  assert.equal(headline(parts(knee(3), knee(6)), { hi: 8 }), "On a normal day (12 March, 3,412 units) 3 pickers are enough; on your busiest day (27 November, 46,338 units) you need 6.");
+  assert.equal(headline(parts(knee(3), knee(3)), { hi: 8 }), "3 pickers are enough on a normal day (12 March, 3,412 units) and on your busiest day (27 November, 46,338 units) alike.");
+  assert.equal(headline(parts(knee(1), knee(1)), { hi: 8, deadline: "11:30" }), "1 picker holds your deadline of 11:30 on a normal day (12 March, 3,412 units) and on your busiest day (27 November, 46,338 units) alike.");
+  assert.match(headline(parts(knee(3), knee(8, { limit: { kind: "most-pickers" } })), { hi: 8 }), /on your busiest day \(27 November, 46,338 units\) 8 pickers is the most this model can simulate, and more would still help\.$/);
+  assert.match(headline(parts(knee(3), { recommended: null, mode: "unfinished" }), { hi: 8 }), /on your busiest day .* even 8 pickers do not pack every order within the time simulated\.$/);
+  assert.match(headline([part("normal", "2027-03-12", 9, { recommended: null, mode: "unfinished" }), part("busiest", "2027-11-27", 99, null, "unfinished")], { hi: 8 }), /which no crew could do, so it was not simulated\.$/);
+  assert.equal(headline([part("busiest", "2027-11-27", 46338, knee(6))], { hi: 8 }), "On your busiest day (27 November, 46,338 units) 6 pickers are enough.");
+  assert.equal(headline([part("both", "2027-11-27", 1, knee(1))], { hi: 8 }), "On your busiest day and a normal day (27 November, 1 unit) 1 picker is enough.");
+  assert.match(headline(parts(knee(3), knee(6)), { hi: 8, withYear: true }), /\(12 March 2027, 3,412 units\).*\(27 November 2027, /);
+  // The text: the headline, each day's answer, and an assumption said once.
+  const w = (answer, extra) => ({ answer, limit: "", table: { columns: ["Pickers"], note: "n", rows: [["3"]] }, problems: [], assumptions: ["Stock is enough.", ...extra] });
+  const out = joinText("HEAD", [{ title: "A normal day, 12 March", words: w("Three.", ["Day one."]) }, { title: "Your busiest day, 27 November", words: w("Six.", ["Day two."]) }]);
+  assert.equal(out.split("\n")[0], "HEAD");
+  assert.deepEqual([out.includes("== A normal day, 12 March =="), out.includes("== Your busiest day, 27 November =="), out.split("Stock is enough.").length - 1, out.includes("Day two.")], [true, true, 1, true]);
+});
+
+test("columns: the exam of invented header cases has no column read as something it is not, and a sentence is not a column name", () => {
+  const out = spawnSync(process.execPath, [path.join(__dirname, "columns_exam.js"), path.join(__dirname, "columns_cases.json")], { encoding: "utf8" });
+  assert.equal(out.status, 0, out.stdout);
+  assert.match(out.stdout, /wrong without a word 0\n?$/);
+  assert.match(out.stdout, /refused badly 0,/);
+  // A data dictionary (a header line of sentences) is not an order file: nothing is read from its sentences.
+  const { readTable } = require("../lib/orders"), dd = readTable("Column_Name,Data_Type,Description,Example\nInvoiceNo,String,\"Unique invoice identifier from the POS system (e.g., SI.1). Many lines can share one invoice number.\",SI.1\n");
+  assert.ok(dd.errors.length > 0 && !(dd.reading ?? []).some((x) => x.field === "sku" && /Unique invoice/.test(x.column)), JSON.stringify(dd.reading));
+});
+
+test("columns: nothing is dropped without a word: a weakly named quantity is asked, rounded numbers are refused, the date with a clock beats a date alone", () => {
+  const { readTable } = require("../lib/orders"), csv = (h, rows) => [h, ...rows].join("\n") + "\n";
+  // "num" holds small whole numbers that repeat: probably the quantity, but it is asked, not read, and the answer says what to type.
+  const num = readTable(csv("pick_order_id,num,generate_time,sku_id", ["9001,6,2026-09-21 11:59:33,PT-1", "9001,3,2026-09-21 11:59:33,PT-2", "9002,6,2026-09-21 13:16:50,PT-1", "9003,1,2026-09-22 09:00:00,PT-3"]));
+  assert.match(num.errors.join("\n"), /Is the quantity in "num"\? Add columns \{"qty": "num"\}/);
+  // With the column named, the quantity is read and the file passes.
+  const named = readTable(csv("pick_order_id,num,generate_time,sku_id", ["9001,6,2026-09-21 11:59:33,PT-1", "9002,3,2026-09-21 13:16:50,PT-2"]), { columns: { qty: "num" } });
+  assert.deepEqual([named.errors.length, named.items.map((x) => x.qty)], [0, [6, 3]]);
+  // Order numbers a spreadsheet rounded cannot be told apart: refused, with what to do.
+  const sci = readTable(csv("OrderID,Product,Qty", ["5.29102E+13,A,1", "5.29102E+13,B,2", "5.29102E+13,A,1"]));
+  assert.match(sci.errors.join("\n"), /order numbers in "OrderID" look rounded by a spreadsheet \(like "5\.29102E\+13"\).*Export that column as text/);
+  // A date column and another column with the date and the clock: the second is the time, the first is named as not used.
+  const two = readTable(csv("Order Number,Description,SKU ID,Qty,Sale Date,Sale Time (UTC)", ["A1,Mug,MG-1,1,2026-09-10,2026-09-10 14:12:08 +0000", "A1,Cup,CP-1,2,2026-09-10,2026-09-10 14:12:08 +0000", "A2,Mug,MG-1,1,2026-09-11,2026-09-11 08:30:00 +0000"]));
+  assert.deepEqual(Object.fromEntries(two.reading.map((r) => [r.field, r.column])), { order: "Order Number", sku: "SKU ID", qty: "Qty", time: "Sale Time (UTC)" });
+  // An "order reference number" is an order, not a product; the SKU beside an "item number" wins on its name.
+  const ref = readTable(csv("Order Reference Number,Channel SKU,Line Reference,Item Quantity,Order Received Date", ["R1,CS-1,100,2,2026-03-01", "R1,CS-2,101,1,2026-03-01", "R2,CS-1,100,5,2026-03-02"]));
+  assert.deepEqual(Object.fromEntries(ref.reading.map((r) => [r.field, r.column])), { order: "Order Reference Number", sku: "Channel SKU", qty: "Item Quantity", time: "Order Received Date" });
+  // A clock named alone is joined with the date beside it, so that the date is not dropped; a shipped-at column with a clock never replaces the order date.
+  const clock = readTable(csv("Order,SKU,Qty,Date,Time", ["1,A,1,2026-03-01,09:10", "1,B,2,2026-03-01,09:10", "2,A,1,2026-03-02,10:20"]), { columns: { time: "Time" } });
+  assert.deepEqual([clock.errors.length, clock.reading.find((r) => r.field === "time").column, clock.items.map((x) => x.day)], [0, "Date + Time", ["2026-03-01", "2026-03-01", "2026-03-02"]]);
+  const shipped = readTable(csv("Order,SKU,Qty,Order Date,Shipped At", ["1,A,1,2026-03-01,2026-03-03 09:10:00", "1,B,2,2026-03-01,2026-03-03 09:10:00", "2,A,1,2026-03-02,2026-03-04 10:20:00"]));
+  assert.equal(shipped.reading.find((r) => r.field === "time").column, "Order Date");
+  // A quantity that is only in a column the reader did not take is said in the warning, with the setting to type.
+  const miss = readTable(csv("order,sku,zxq,when_", ["1,A,2,2026-03-01", "1,B,1,2026-03-01", "2,A,2,2026-03-02", "3,A,1,2026-03-02"]));
+  assert.match(miss.warnings.join("\n"), /No quantity column: every row counts as 1 pair\. "zxq" looks like a quantity: if it is, say so with columns \{"qty": "zxq"\}/);
+});
+
+test("columns: names are read by their parts in eleven languages, the cells break ties, and what is not clear is asked with the setting that settles it", () => {
+  const { readColumns, readingSentence, askSentence } = require("../lib/columns"), { when } = require("../lib/csv");
+  const cellOf = (c) => { const a = when(c, "dmy"); return a.kind ? a : when(c, "mdy"); };
+  const read = (header, rows = [], extra = {}) => { const r = readColumns(header, rows.map((cells) => ({ cells })), { when: cellOf, ...extra }); return { ...r, got: Object.fromEntries(r.reading.map((x) => [x.field, x.column])) }; };
+  // [header, what it must be read as]: by the parts of the names, header only
+  const right = [
+    [["Invoice Code", "Item Name", "Item Quantity", "Transaction At"], { order: "Invoice Code", sku: "Item Name", qty: "Item Quantity", time: "Transaction At" }],
+    [["Nomor_Faktur", "Nama_Barang", "Kuantitas", "Tanggal"], { order: "Nomor_Faktur", sku: "Nama_Barang", qty: "Kuantitas", time: "Tanggal" }],
+    [["purchase_order", "commodity", "award_date"], { order: "purchase_order", sku: "commodity", time: "award_date" }],
+    [["product_code", "product_category", "unit_price", "order_date", "order_id", "quantity"], { order: "order_id", sku: "product_code", qty: "quantity", time: "order_date" }],
+    [["Bestellnummer", "Artikelnummer", "Menge", "Bestelldatum", "Kundennummer"], { order: "Bestellnummer", sku: "Artikelnummer", qty: "Menge", time: "Bestelldatum" }],
+    [["N° de commande", "Référence produit", "Quantité", "Date de commande"], { order: "N° de commande", sku: "Référence produit", qty: "Quantité", time: "Date de commande" }],
+    [["Número de pedido", "Código de producto", "Cantidad", "Fecha del pedido", "Precio unitario"], { order: "Número de pedido", sku: "Código de producto", qty: "Cantidad", time: "Fecha del pedido" }],
+    [["Número do pedido", "Código do produto", "Quantidade", "Data do pedido", "Preço"], { order: "Número do pedido", sku: "Código do produto", qty: "Quantidade", time: "Data do pedido" }],
+    [["Numero ordine", "Codice articolo", "Quantità", "Data ordine"], { order: "Numero ordine", sku: "Codice articolo", qty: "Quantità", time: "Data ordine" }],
+    [["注文番号", "商品コード", "数量", "注文日時", "単価"], { order: "注文番号", sku: "商品コード", qty: "数量", time: "注文日時" }],
+    [["주문번호", "상품코드", "수량", "주문일시", "금액"], { order: "주문번호", sku: "상품코드", qty: "수량", time: "주문일시" }],
+    [["订单号", "商品编号", "数量", "下单时间", "单价"], { order: "订单号", sku: "商品编号", qty: "数量", time: "下单时间" }],
+    [["Sipariş No", "Ürün Kodu", "Adet", "Sipariş Tarihi", "Fiyat"], { order: "Sipariş No", sku: "Ürün Kodu", qty: "Adet", time: "Sipariş Tarihi" }],
+    [["Receipt", "EAN", "Units", "Timestamp"], { order: "Receipt", sku: "EAN", qty: "Units", time: "Timestamp" }],
+    [["ORDER_ID", "SKU", "PCS", "DATE"], { order: "ORDER_ID", sku: "SKU", qty: "PCS", time: "DATE" }],
+    [["TicketNo", "MaterialNumber", "Qty", "CreatedAt"], { order: "TicketNo", sku: "MaterialNumber", qty: "Qty", time: "CreatedAt" }],
+    [["Order ID", "Order Date", "Ship Date", "Customer ID", "Product ID", "Quantity", "Sales"], { order: "Order ID", sku: "Product ID", qty: "Quantity", time: "Order Date" }],
+  ];
+  for (const [header, want] of right) { const r = read(header); assert.deepEqual([r.got, r.ask.length], [want, 0], `${header.join(" | ")}: ${JSON.stringify(r.got)} ${r.ask.map((a) => askSentence(a))}`); }
+  // "Never wrong without a word": a second date, a second number that could be the quantity, are named in the answer.
+  const two = read(["Order ID", "Order Date", "Ship Date", "Product ID", "Quantity", "Unit Price"]);
+  assert.deepEqual(two.seen.map((x) => x.column), ["Ship Date"]);
+  assert.match(readingSentence(two), /^Your file was read as: order number = "Order ID", product = "Product ID", quantity = "Quantity", time = "Order Date"; also in the file, not used: "Ship Date" \(looks like a date or time\)\.$/);
+  // Words are not names: a category is not a product, an order date is not an order, a unit price is not a quantity, a stock level is not a SKU.
+  const trap = read(["order_date", "product_category", "unit_price", "customer_name", "in_stock"]);
+  assert.deepEqual([trap.got, trap.ask.map((a) => a.field)], [{ time: "order_date" }, ["order", "sku"]]);
+  // Two columns for date and time belong together (by their cells, not by what they are called).
+  const rows = [["A1", "X", "2026-03-02", "09:15:00", "2"], ["A1", "Y", "2026-03-02", "09:15:00", "1"], ["A2", "X", "2026-03-02", "10:40:00", "1"]];
+  const joined = read(["Transaction", "Item", "Date", "Time", "Quantity"], rows);
+  assert.deepEqual([joined.got.time, joined.joined !== null, joined.ask.length], ["Date + Time", true, 0]);
+  const dmy = read(["Transaction", "Item", "Datum", "Uhrzeit", "Menge"], rows);
+  assert.deepEqual([dmy.got.time, dmy.joined !== null], ["Datum + Uhrzeit", true]);
+  // The cells break a tie, never a name: two quantity-like names, one with decimals and prices in it, are asked.
+  const tie = read(["order", "sku", "qty_ordered", "qty_shipped"], [["1", "A", "2", "2"], ["2", "B", "1", "1"]]);
+  assert.deepEqual([tie.ask.map((a) => a.field), tie.ask[0].candidates.map((c) => c.column)], [["qty"], ["qty_ordered", "qty_shipped"]]);
+  assert.equal(askSentence(tie.ask[0]), 'Is the quantity in "qty_ordered" or "qty_shipped"? Add columns {"qty": "qty_ordered"} to say so.');
+  // A name the cells contradict is asked, not read: a "quantity" of dates.
+  const odd = read(["order", "sku", "quantity"], [["1", "A", "2026-01-01"], ["2", "B", "2026-01-02"]]);
+  assert.deepEqual([odd.got.qty, odd.ask.map((a) => a.field)], [undefined, ["qty"]]);
+  // The caller's own columns win and are said to be asked for; a column that is not in the header is refused.
+  const own = read(["id", "thing", "n"], [], { chosen: { order: "id", sku: "thing", qty: "n" } });
+  assert.deepEqual([own.got, own.reading.map((x) => x.how)], [{ order: "id", sku: "thing", qty: "n" }, ["asked", "asked", "asked"]]);
+  assert.throws(() => read(["a"], [], { chosen: { order: "zzz" } }), /columns: "zzz" is not in the header \(a\)/);
+  assert.throws(() => read(["a"], [], { chosen: { colour: "a" } }), /unknown field "colour"/);
+  // Nothing named at all: asked, with no candidate invented from the cells.
+  const none = read(["x", "y", "z"], [["1", "2", "3"]]);
+  assert.deepEqual([none.ask.map((a) => [a.field, a.candidates.length]), none.reading], [[["order", 0], ["sku", 0]], []]);
 });
 
 test("run: own orders all accounted for, resumed from disk, repeats exactly", async () => {
@@ -603,7 +775,7 @@ test("why: the tool runs the crew, then the change, and says what it gave", asyn
   const r = await use("why", { file: csvFile, pickers: 8, packers: 1 });
   assert.deepEqual([r.decision.mode, r.decision.causes[0].change, r.decision.causes[0].effect.helps], ["found", "packers+1", true]);
   assert.deepEqual(r.trials.map((t) => t.arm), ["base", "base", "base", "packers+1", "packers+1", "packers+1"]);
-  assert.match(r.text, /^Waiting at packing\. With one more packer \(2\), \d+ of \d+ late orders are on time/);
+  assert.match(r.text.replace(/^Your file was read as:.*\n\n/, ""), /^Waiting at packing\. With one more packer \(2\), \d+ of \d+ late orders are on time/);
   assert.equal(r.moment.place, "packing");
   inWords(r);
   const again = await use("why", { file: csvFile, pickers: 8, packers: 1 });
@@ -705,7 +877,7 @@ test("dataset day: waves come at their own times, unknown before, and wait for a
 });
 
 // ---------------------------------------------------------------- people: the pure parts on made-up shifts
-const crew = require("../lib/crew"), { render } = require("../lib/crewWords");
+const crew = require("../lib/crew"), { render, words: crewWordsOf } = require("../lib/crewWords");
 // model(pickers, packers, seed) -> { pickedAt, packedAt, waitingAtLastArrival, lastArrival }; the planner asks, the model answers.
 function ask(question, model) {
   const seen = [];
@@ -780,6 +952,24 @@ test("people: one person is enough when nobody saves anything, and a stuck run i
   assert.equal(decision.rows.find((r) => r.pickers === 7).stuck, 1);
 });
 
+test("people: orders never packed are counted and said; held ones make the try unfinished, short ones do not", () => {
+  const sentences = (r) => inWords({ ...r, text: [r.answer, r.limit, ...r.problems].join(" ") });
+  const rec = (byReason, packed) => ({ status: "ok", finished: true, metrics: { finishedAtMin: 90, lastPickAtMin: 80 }, backlog: [], evidence: {},
+    orderOutcome: { total: 10, packed, byReason: { held: 0, nothing: 0, packing: 0, picking: 0, "not-released": 0, other: 0, ...byReason } } });
+  assert.deepEqual([crew.summarize(rec({}, 10), []).finished, crew.summarize(rec({}, 10), []).unpacked], [true, 0]);
+  assert.deepEqual([crew.summarize(rec({ held: 2 }, 8), []).finished, crew.summarize(rec({ held: 2 }, 8), []).unpacked], [false, 2]);
+  assert.equal(crew.summarize(rec({ nothing: 1 }, 9), []).finished, true);
+  const all = ask(Q(), (p, k, seed) => ({ ...byPickers(p, k, seed), unpacked: 0 }));
+  assert.ok(all.words.assumptions.includes("Every order of the file is packed on every try; the finish is the last one."));
+  sentences(all.words);
+  const held = ask(Q(), (p, k, seed) => ({ ...byPickers(p, k, seed), unpacked: 0, ...(p === 8 && seed === 1 && { finished: false, unpacked: 2, unpackedWhy: ["held"] }) }));
+  assert.match(held.words.problems.join("\n"), /8 pickers, 4 packers, try 1: 2 orders of the file never packed \(held as an exception at packing\); this try counts as not finished/);
+  sentences(held.words);
+  const short = ask(Q(), (p, k, seed) => ({ ...byPickers(p, k, seed), unpacked: 1, unpackedWhy: ["nothing"] }));
+  assert.ok(short.words.assumptions.some((a) => /^1 order of the file is never packed on each try: every line short/.test(a)));
+  sentences(short.words);
+});
+
 test("people: runs that went wrong at the largest crew, a single crew, still improving at 8, and why one more saves little", () => {
   const broken = (status) => (p, k, seed) => ({ ...byPickers(p, k, seed), ...(p === 8 && seed === 1 && { status, ...(status === "ok" && { finished: false, packedAt: null }) }) });
   for (const status of ["stuck", "error", "ok"]) for (const deadline of [null, 60]) {
@@ -818,10 +1008,81 @@ test("people: runs that went wrong at the largest crew, a single crew, still imp
   assert.equal(packingBound.decision.limit.kind, "packing");
   assert.doesNotMatch(packingBound.words.limit, /narrow aisles/);
   // A row with a quantity is one visit; the unit time is the measured default unless given.
-  const units = (unitSec) => render(crowded.decision, { origin: null, deadline: null, lastArrival: 0, seeds: 3, hi: 8, hours: 8, packers: 4, start: null, clamped: 0, hasQuantity: true, unitSec, linesPerWave: 24, waveWindowMin: 30 }).assumptions.join("\n");
+  const units = (unitSec) => render(crowded.decision, { origin: null, deadline: null, lastArrival: 0, seeds: 3, hi: 8, hours: 8, packers: 4, start: null, clamped: 0, file: [crewWordsOf("en").units(unitSec ?? require("../../src/core/sim/visitUnit").VISIT_UNIT_SEC, unitSec != null)] }).assumptions.join("\n");
   assert.match(units(null), /A row is one visit to its shelf.*adds 0.9 s \(measured on a real pick log/);
   assert.match(units(4.3), /adds 4.3 s \(your setting\)/);
   assert.doesNotMatch(units(null), /Every unit counts as one pick/);
+});
+
+test("people: morning_peak.csv at 4 pickers, try by try: the bad try is said, and not 'even 8 finish no earlier'", () => {
+  // The summaries of lab/samples/people/morning_peak.csv as the people tool ran them (lineRule visit, seeds 1-3):
+  // [pickers, seed, packedAt, pickedAt, waitPct, waitingAtLastArrival, leastWorkShare]. 8 pickers ran on seed 1 only;
+  // on seed 2 a fifth picker saves 26.5 min while the mean saving is under the 13 min that is "little".
+  const rows = [[8, 1, 244.17, 242.6, 25.32, 0, 0.69], [7, 1, 244, 241.55, 18.69, 0, 0.62], [6, 1, 244, 241.55, 14.65, 0, 0.67], [5, 1, 244.17, 241.81, 13.24, 0, 0.66], [4, 1, 244, 241.77, 10.37, 0, 0.7], [3, 1, 247.5, 244.1, 3.64, 0, 0.98], [2, 1, 363.33, 361.71, 1.23, 330, 0.97], [1, 1, null, 719.32, 0, 688, null], [2, 2, 481, 479.64, 1.85, 535, 0.99], [2, 3, 385.83, 381.16, 3.63, 352, 0.98], [3, 2, 308.33, 305.83, 5.23, 219, 0.91], [3, 3, 278.33, 276.25, 5.02, 85, 0.91], [4, 2, 277.5, 274.3, 11.3, 105, 0.9], [4, 3, 244.17, 242.75, 7.59, 0, 0.75], [5, 2, 251, 246.33, 16.89, 0, 0.87], [5, 3, 244.33, 241.83, 15.33, 0, 0.76]];
+  const seen = rows.map(([pickers, seed, packedAt, pickedAt, waitPct, waitingAtLastArrival, leastWorkShare]) => ({ pickers, packers: 4, seed,
+    summary: { status: "ok", error: null, finished: packedAt !== null, packedAt, pickedAt, waitPct, shortPct: 0, lastArrival: 236, waitingAtLastArrival, leastWorkShare } }));
+  const ctx = { origin: 420, deadline: null, lastArrival: 236, seeds: 3, hi: 8, hours: 8, packers: 4, timeColumn: "time", start: null, clamped: 0, linesPerWave: 24, waveWindowMin: 30 };
+  const decision = crew.decide(Q(), seen);
+  assert.deepEqual([decision.mode, decision.recommended], ["knee", 4]);
+  assert.notEqual(decision.limit.kind, "arrivals", "8 pickers on one seed cannot speak for the other two");
+  const five = decision.rows.find((r) => r.pickers === 5).savedByLast;
+  assert.deepEqual([five.notLittle, Math.round(five.max * 10) / 10], [[2], 26.5]);
+  const words = render(decision, ctx);
+  assert.match(words.answer, /A fifth picker would save 9 min on average, which is little \(under 13 min\), but on 1 of 3 tries it saves 27 min: plan for that day/);
+  assert.doesNotMatch(words.limit, /Even 8 pickers finish no earlier/);
+  // With seed 2 like the others, the orders' own arrival is the limit again.
+  const even = seen.map((t) => t.pickers === 4 && t.seed === 2 ? { ...t, summary: { ...t.summary, packedAt: 245, waitingAtLastArrival: 0 } } : t);
+  const calm = crew.decide(Q(), even);
+  assert.equal(calm.limit.kind, "arrivals");
+  assert.match(render(calm, ctx).limit, /Even 8 pickers finish no earlier/);
+  assert.doesNotMatch(render(calm, ctx).answer, /tries it saves/);
+});
+
+test("people: the size of an item sets the trolley's space, and without it the answer says small items need fewer people", () => {
+  const { itemSpace } = require("../lib/question");
+  assert.deepEqual([itemSpace({}), itemSpace({ itemSize: "hand" }), itemSpace({ itemSize: "bigger" }), itemSpace({ itemSize: "hand", linesPerWave: 50 })].map((x) => [x.unitsPerBox, x.linesPerWave]),
+    [[1, 24], [6, 144], [0.5, 12], [6, 50]]);
+  const { decision } = ask(Q(), byPickers), ctx = { origin: null, deadline: null, lastArrival: 0, seeds: 3, hi: 8, hours: 8, packers: 4, start: null, clamped: 0, linesPerWave: 24, waveWindowMin: 30 };
+  const said = (e) => render(decision, { ...ctx, file: (w) => [w.space(e.itemSize ?? null, e.unitsPerBox ?? 1), w.waves(e.linesPerWave ?? 24, 30, e.unitsPerBox ?? 1)] }).assumptions.join("\n"); // the file's sentences come from question.js
+  assert.match(said({}), /Each piece takes the space of a shoe box on the trolley \(33 x 20 x 12 cm\)\. If your items are small, a trip takes more of them and fewer people are needed: give itemSize hand\./);
+  assert.match(said({}), /A pick trip ends when 24 units or 30 min of orders have come in, or when the trolley is full \(27 pieces in 27 shoe-box places, 8 orders\), whichever is first/);
+  const hand = said({ itemSize: "hand", unitsPerBox: 6, linesPerWave: 144 });
+  assert.match(hand, /Items fit in a hand: 6 go where one shoe box .* That number is a guess/);
+  assert.match(hand, /when 144 units or 30 min of orders have come in, or when the trolley is full \(162 pieces in 27 shoe-box places, 8 orders\)/);
+  assert.match(said({ itemSize: "bigger", unitsPerBox: 0.5, linesPerWave: 12 }), /each takes two shoe-box places.*trolley is full \(13 pieces/s);
+});
+
+test("people: the orders that end the day, from the order clock: how many came in together, where the last one's time went", () => {
+  // As on the page's example: 49 orders at minute 233 (11:30 from 07:37); with 3 pickers half are packed 39 min later, the
+  // last after 58 (an order of 62 pairs that waited 45 min for a picker); with 8 half after 17, the last after 51.
+  const clockOf = (median, last) => ({ orders: [{ id: "early", atSec: 600, packedSec: 900, endSec: 900, stages: {} },
+    ...Array.from({ length: 49 }, (_, i) => { const after = i === 48 ? last : i < 25 ? median - 1 : median + 1; return { id: "o" + i, atSec: 233 * 60, packedSec: (233 + after) * 60, endSec: (233 + after) * 60,
+      stages: { picker: (i === 48 ? 45 : 10) * 60, walk: 8 * 60, handle: 14 * 60, packing: 8 * 60 } }; })] });
+  const pairsOf = new Map([["o48", 62]]);
+  const rec = (packedAt, clock) => ({ status: "ok", finished: true, metrics: { finishedAtMin: packedAt, lastPickAtMin: packedAt - 5, waitPct: 5, shortPct: 0 }, backlog: [], orderClock: clock });
+  const g = crew.summarize(rec(291, clockOf(39, 58)), [{ atMin: 233, lines: 400 }], pairsOf).lastGroup;
+  assert.deepEqual([g.count, g.atMin, g.medianMin, g.lastMin, g.lastOrder.id, g.lastOrder.pairs, g.lastOrder.stages.picker], [49, 233, 38, 58, "o48", 62, 45]);
+  assert.equal(crew.summarize(rec(291, null), [{ atMin: 233, lines: 400 }]).lastGroup, null);
+  // The decision: 3 pickers settle at about 291; 8 pickers, tried once, finish at 284: within little, so the orders set it.
+  const seen = [];
+  for (const [p, packed, clock] of [[1, 600, null], [2, 330, clockOf(80, 97)], [3, 291, clockOf(39, 58)], [4, 290, clockOf(36, 57)], [5, 288, clockOf(30, 55)], [6, 287, clockOf(25, 54)], [7, 286, clockOf(20, 53)], [8, 284, clockOf(17, 51)]])
+    for (const seed of [2, 3, 4].includes(p) ? [1, 2, 3] : [1]) seen.push({ pickers: p, packers: 4, seed, summary: { ...crew.summarize(rec(packed, clock), [{ atMin: 233, lines: 400 }], pairsOf), waitingAtLastArrival: 0 } });
+  const decision = crew.decide(Q(), seen);
+  assert.deepEqual([decision.recommended, decision.limit.kind, decision.limit.lastGroup.seed, decision.limit.topGroup?.pickers], [3, "arrivals", 2, undefined]);
+  const words = render(decision, { origin: 457, deadline: null, lastArrival: 233, seeds: 3, hi: 8, hours: 8, packers: 4, timeColumn: "time", start: null, clamped: 0, linesPerWave: 24, waveWindowMin: 30 });
+  // One time (the arrival), and of the last order's time only the part that is more than half of it (45 of 75 min).
+  assert.match(words.limit, /^49 orders come in together at 11:30, and the last of them waits 45 min for a free picker\. Even 8 pickers finish no earlier\.$/);
+  assert.doesNotMatch(words.limit, /already being picked|set by the orders themselves|12:2/);
+  assert.equal(decision.limit.lastGroup.lastOrder.stages.walk, 8, "the whole breakdown stays in the JSON");
+  // No part more than half: no reason given, and still no second time.
+  const even = (stages) => render({ ...decision, limit: { ...decision.limit, lastGroup: { ...decision.limit.lastGroup, lastOrder: { ...decision.limit.lastGroup.lastOrder, stages } } } },
+    { origin: 457, deadline: null, lastArrival: 233, seeds: 3, hi: 8, hours: 8, packers: 4, timeColumn: "time", start: null, clamped: 0, linesPerWave: 24, waveWindowMin: 30 }).limit;
+  assert.match(even({ picker: 20, walk: 10, handle: 15, packing: 8 }), /^49 orders come in together at 11:30, and working them off takes the crew until the end\./);
+  assert.match(even({ picker: 2, walk: 3, handle: 20, packing: 4 }), /the last of them spends 20 min at the shelves\./);
+  // On the seed 8 pickers ran (1), half of the group is out 22 min sooner: that is said, and that the last one hardly moves.
+  const one = crew.decide(Q({ seeds: [1] }), seen.filter((t) => t.seed === 1));
+  const said = render(one, { origin: 457, deadline: null, lastArrival: 233, seeds: 1, hi: 8, hours: 8, packers: 4, timeColumn: "time", start: null, clamped: 0, linesPerWave: 24, waveWindowMin: 30 }).limit;
+  assert.match(said, /With 8 pickers half of these orders are packed by 11:46 instead of 12:08, but the very last one is hardly earlier\./);
 });
 
 test("people: too many short picks give no time; 8 still helping is not 'enough'; the 'little' rule is capped or set", () => {
@@ -921,7 +1182,7 @@ test("people: a file without times, a file with several days, a bad file, and th
   const rows = fs.readFileSync(ORDERS, "utf8").trim().split("\n").slice(1).map((l) => l.split(","));
   const untimed = file("untimed.csv", "order,sku\n" + rows.slice(0, 40).map((r) => `${r[0]},${r[1]}`).join("\n") + "\n");
   const a = await people({ file: untimed, ...QUICK });
-  assert.ok(a.text.startsWith(a.answer) && a.table.rows.length >= 1);
+  assert.ok(a.text.includes("\n\n" + a.answer) && a.table.rows.length >= 1);
   inWords(a);
   assert.match(a.assumptions.join("\n"), /no order times: all orders are there at the start/);
   assert.match(a.answer, /after \d/); // no clock to show
@@ -954,13 +1215,14 @@ test("people: on the engine, one packer for the sample shows as packing, four as
   const one = await people({ file: ORDERS, packers: 1, maxPickers: 4, seeds: [1, 2] }), four = await people({ file: ORDERS, maxPickers: 4, seeds: [1, 2] });
   assert.equal(one.decision.limit.kind, "packing", one.text);
   assert.match(one.limit, /more pickers are the wrong answer/);
-  assert.equal(four.decision.limit.kind, "arrivals", four.text);
+  // With breakRule "due" (the people tools' base job) the pickers rest in a lull, not together in the rush: the last orders still arrive late, but the finish no longer sits on them alone.
+  assert.ok(["arrivals", "pickers"].includes(four.decision.limit.kind), four.text);
 });
 
 test("people: the command line takes the file alone and prints the answer", () => {
   const out = spawnSync(process.execPath, [CLI, "people", ORDERS, "--jobs", "2", "--maxPickers", "2", "--seeds", "1,2"], { encoding: "utf8", env: process.env });
   assert.equal(out.status, 0, out.stderr);
-  assert.match(out.stdout, /^\d picker/);
+  assert.match(out.stdout, /^Your file was read as: order number = "order_id", product = "sku", quantity = "qty", time = "released_at"\.\n\n\d picker/);
   assert.match(out.stdout, /\nAssumed:\n- Stock: every product you ordered is on its pick shelf\n?.*\n- The warehouse is not yours/);
   const json = spawnSync(process.execPath, [CLI, "people", ORDERS, "--json", "--jobs", "2", "--maxPickers", "2", "--seeds", "[1,2]"], { encoding: "utf8", env: process.env });
   assert.equal(JSON.parse(json.stdout).decision.mode, "knee");

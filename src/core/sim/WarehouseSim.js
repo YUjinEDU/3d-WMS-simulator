@@ -21,6 +21,8 @@ const {
 const {
   OrderToteAllocator,
   planWaveRoute,
+  TOTAL_COMPARTMENTS,
+  TOTE_CAPACITY,
 } = require("../footwear/routing");
 const { nominalPlanning } = require("./planning/observe");
 const { resolvePolicy } = require("./planning/dispatchPolicies");
@@ -422,7 +424,8 @@ class WarehouseSim {
         idealDuration: 0,
         actualDuration: 0,
         stalledSeconds: 0,
-        allocator: new OrderToteAllocator(),
+        // unitsPerBox (fixed at reset): pieces in one shoe-box place, so a compartment holds 4 x that of one order.
+        allocator: new OrderToteAllocator(TOTAL_COMPARTMENTS, TOTE_CAPACITY * (this.config.unitsPerBox ?? 1)),
         // Set at dispatch (stepDispatch); declared here so every picker keeps one
         // hidden class (undefined reads and digests as absent).
         tripSeq: undefined,

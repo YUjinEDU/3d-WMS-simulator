@@ -7,6 +7,7 @@ import { cardboardTexture } from "./textures";
 import { cartonSize, pairInCarton, stack, FLOOR } from "../session/packingView";
 import { SHELF, PAIR } from "../sim/shelfLayout";
 import { Kit, instanced, setInstance, commit, palletParts, makeRollCage, OUT_SPOT, PALLET_TOP, ROLL_CAGE } from "./assets";
+import { t } from "../words";
 
 const BENCH_TOP = 0.92, CARTON_X = 0.3, CARTON_Z = 0.15, WAIT_X = [-0.72, -0.37], CART_DECK = 0.225, CART_X = 0.85;
 const KRAFT = 0xb88b58, KRAFT_DARK = 0xa07444, TAPE = 0xd9c08c, PAPER = 0xfafaf5, INK = 0x1d1f21;
@@ -109,7 +110,7 @@ export default class PackingGoods {
     const sign = this.signs[i] || (this.signs[i] = textSprite());
     if (!sign.sprite.parent) this.group.add(sign.sprite);
     sign.sprite.position.set(st.x + SHELF.x, SHELF.top + 0.35, st.z + SHELF.z);
-    sign.set(v.shelf.over ? `선반 밖 +${v.shelf.over}켤레` : "");
+    sign.set(v.shelf.over ? t("pg.over", { over: v.shelf.over }) : "");
     if (outPile) this.pile(v.outgoing, FLOOR.PALLET, { x: st.x + OUT_SPOT.x, z: st.z + OUT_SPOT.z }, PALLET_TOP);
     if (v.bench) this.bench(st, v.bench, packer);
   }

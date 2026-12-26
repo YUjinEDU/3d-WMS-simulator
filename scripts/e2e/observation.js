@@ -9,7 +9,7 @@ async function run() {
   const { send, ev, waitFor } = browser;
   try {
     const debug = new URL(url);
-    debug.searchParams.set("debug", "1");
+    debug.searchParams.set("debug", "1"); debug.searchParams.set("lang", "ko"); // this check reads Korean text
     await send("Page.navigate", { url: debug.href });
     const depot = "[...document.querySelectorAll('#Depots li')].find(l=>l.textContent==='FOOTWEAR-RANDOM')";
     await waitFor("!!" + depot);

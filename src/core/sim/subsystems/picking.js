@@ -11,10 +11,7 @@ const { rerouteVisits } = require("../../footwear/routing");
 const DETOUR_M = 25; // the longest way round, over the way as planned, that beats waiting at a taken aisle
 const REROUTES = 3; // times a trip
 
-// lineRule "visit": seconds for each further unit of one visit (reach, grab, into the tote). Measured on a real pick
-// log: a further loose piece 0.88 s at the median (0.84 to 0.95), a whole case 4.3 s; a second log shows about 0 s
-// (docs/data/unit-time.md). The setting unitSec (0 to 5 s) replaces it, e.g. for cases or bulky goods.
-const VISIT_UNIT_SEC = 0.9;
+const { VISIT_UNIT_SEC } = require("../visitUnit"); // lineRule "visit": seconds for each further unit of one visit
 
 class PickingMethods {
   // lineRule "visit": the stop at index i continues the visit of the stop before it (same order, same cell), so it
@@ -332,6 +329,13 @@ class PickingMethods {
           p.breakCount++;
           p.nextBreakAt = this.simTime + this.breakIntervalSec() - BREAK_SECONDS;
         }
+        continue;
+      }
+      // breakRule "due": a break that is due starts while there is no work, not with the trip after the lull. Same
+      // length; the next one is due an interval after it (above), as for a break taken after a trip.
+      if (!p.active && this.config.breakRule === "due" && this.config.humanVariance && (p.phase === "idle" || p.phase === "off_shift") && this.simTime >= p.nextBreakAt && !this.isOut(p.id)) {
+        p.phase = "break";
+        p.breakRemaining = BREAK_SECONDS;
         continue;
       }
       if (!p.active) continue;

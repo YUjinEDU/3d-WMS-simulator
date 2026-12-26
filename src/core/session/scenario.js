@@ -52,11 +52,19 @@ const live = {
   /** Fixed for the run like packFlow. Absent = original (every unit a pick of its own). "visit": the units of one order
    * and SKU taken at one place are one visit, its further units cost unitSec each (subsystems/picking.js). @param {unknown} x */
   lineRule: x => one("lineRule", x, ["original","visit"]),
+  /** Fixed for the run like packFlow. Absent = original (a break that is due starts only when a trip ends). "due": a
+   * picker without work starts a break that is due at once, in the lull, not with the next rush (subsystems/picking.js,
+   * docs/design/last-orders.md). @param {unknown} x */
+  breakRule: x => one("breakRule", x, ["original","due"]),
   /** Seconds a further unit of a visit takes (lineRule "visit"); absent = picking.js VISIT_UNIT_SEC, 0.9 s, measured
    * for loose pieces (0 to 1.1 s; a whole case about 4.3 s): docs/data/unit-time.md. @param {unknown} x */
   unitSec: x => range("unitSec", x, 0, 5, false),
   /** At most this many units on one trip (absent: the trolley's 27). @param {unknown} x */
-  tripUnits: x => range("tripUnits", x, 1, 27),
+  tripUnits: x => range("tripUnits", x, 1, 27 * 24),
+  /** Fixed for the run. How many pieces fit where one shoe box fits on the trolley (absent: 1, a shoe box). 0.5: an item
+   * takes two box places. A tote compartment then holds 4 x unitsPerBox pieces of one order, a trip 27 x unitsPerBox
+   * (subsystems/dispatch.js). @param {unknown} x */
+  unitsPerBox: x => x === 0.5 ? 0.5 : range("unitsPerBox", x, 1, 24),
   /** At most this many visits (different order, SKU and place) on one trip (absent: no limit but tripUnits). @param {unknown} x */
   tripVisits: x => range("tripVisits", x, 1, 27),
   /** Fixed for the run like packFlow. Absent = trolley. "tote": people walk with a tote, no trolley, on the block floor

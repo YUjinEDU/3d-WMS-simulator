@@ -15,6 +15,7 @@
     const onHead = active && active.getAttribute && active.getAttribute("id") === "ask-head"; // keyboard and screen reader stay on the answer while it redraws
     const model = AskContent.contentOf(state, W());
     slot.replaceChildren(AskView.answer(document, model, W(), act));
+    document.getElementById("ask-more").replaceChildren(...[AskView.more(document, model, W())].filter(Boolean));
     const whySlot = document.getElementById("ask-why"); // the follow-up belongs to the example only
     whySlot.replaceChildren(...(state.kind === "example" && whyAnswer ? [AskView.why(document, AskContent.whyOf(whyAnswer, W()), W())] : []));
     if (model.status !== said) { document.getElementById("ask-status").textContent = model.status; said = model.status; }
@@ -49,16 +50,19 @@
       let text = req.text;
       if (text === undefined) {
         if (req.file.size > MAX_MB * 1e6) { state = { ...here, kind: "unavailable", tooBig: (req.file.size / 1e6).toFixed(0) }; return draw(true); }
-        state = { ...here, kind: "reading" }; draw(true);
-        text = /\.xlsx$/i.test(name) ? await req.file.arrayBuffer() : await req.file.text();
-        if (mine.signal.aborted) throw Object.assign(new Error("stopped"), { name: "AbortError" });
+        // The engine reads the file's own bytes (the lab's decode(): CP949, UTF-16, xlsx); only the stand-in wants text.
+        if (!window.AskEngine) {
+          state = { ...here, kind: "reading" }; draw(true);
+          text = /\.xlsx$/i.test(name) ? await req.file.arrayBuffer() : await req.file.text();
+          if (mine.signal.aborted) throw Object.assign(new Error("stopped"), { name: "AbortError" });
+        }
       }
       state = { ...here, kind: "running" }; draw(true);
       const answer = await engine.ask({ name, text, file: req.file || null }, { ...request.options, signal: mine.signal, lang },
         (done, partial) => { if (mine === controller) { state = { ...here, kind: "running", done, answer: partial }; draw(false); } });
       state = { ...here, kind: "final", answer };
     } catch (e) {
-      state = e.name === "AbortError" ? { ...here, kind: "cancelled" } : e.kind === "unavailable" ? { ...here, kind: "unavailable" } : { ...here, kind: "error", error: e.message };
+      state = e.name === "AbortError" ? { ...here, kind: "cancelled" } : e.kind === "unavailable" ? { ...here, kind: "unavailable" } : e.kind === "unsupported" ? { ...here, kind: "unavailable", missing: e.missing } : { ...here, kind: "error", error: e.message };
     }
     if (mine === controller) { controller = null; draw(true); }
   }
