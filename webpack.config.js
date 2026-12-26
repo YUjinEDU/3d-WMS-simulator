@@ -34,6 +34,8 @@ const copied = [
   ["src/static/page.css", "page.css"],
   ["src/static/studio.css", "studio.css"],
   ["src/static/warehouse.jpg", "warehouse.jpg"],
+  // the answer page (docs/design/screen.md); its makers, the command line's raw answers and the engine's Korean table stay out
+  ["src/ask", "ask", { globOptions: { ignore: ["**/make/**", "**/answers/cli/**", "**/crew.ko.js"] } }],
   // the dataset: whole (the comparison worker reads it) and split for the page, see src/core/footwearLayout.js
   ["data/footwear.json", "footwear.json"],
   ["data/cad_layout.json", "cad_layout.json"],
