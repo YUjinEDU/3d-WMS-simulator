@@ -44,9 +44,12 @@ for (const f of fs.readdirSync(before).filter((n) => n.endsWith(".png"))) {
   if (!fs.existsSync(path.join(after, f))) { console.log(f, "missing after"); differ++; continue; }
   const p = png(fs.readFileSync(path.join(before, f))), q = png(fs.readFileSync(path.join(after, f)));
   if (p.width !== q.width || p.height !== q.height) { console.log(f, "size differs"); differ++; continue; }
-  let px = 0;
-  for (let i = 0; i < p.data.length; i += p.bpp) if (p.data[i] !== q.data[i] || p.data[i + 1] !== q.data[i + 1] || p.data[i + 2] !== q.data[i + 2]) px++;
-  console.log(`${f}: ${px} of ${p.width * p.height} pixels differ`);
+  let px = 0, x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1; // bounding box of the pixels that differ
+  for (let i = 0; i < p.data.length; i += p.bpp) if (p.data[i] !== q.data[i] || p.data[i + 1] !== q.data[i + 1] || p.data[i + 2] !== q.data[i + 2]) {
+    px++; const x = (i / p.bpp) % p.width, y = Math.floor(i / p.bpp / p.width);
+    x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+  }
+  console.log(`${f}: ${px} of ${p.width * p.height} pixels differ` + (px ? `, inside x ${x0}-${x1}, y ${y0}-${y1}` : ""));
   differ += px ? 1 : 0;
 }
 process.exit(differ ? 1 : 0);
