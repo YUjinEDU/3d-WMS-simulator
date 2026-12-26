@@ -436,6 +436,28 @@ test("columns: the exam of invented header cases has no column read as something
   assert.ok(dd.errors.length > 0 && !(dd.reading ?? []).some((x) => x.field === "sku" && /Unique invoice/.test(x.column)), JSON.stringify(dd.reading));
 });
 
+test("columns: nothing is dropped without a word: a weakly named quantity is asked, rounded numbers are refused, the date with a clock beats a date alone", () => {
+  const { readTable } = require("../lib/orders"), csv = (h, rows) => [h, ...rows].join("\n") + "\n";
+  // "num" holds small whole numbers that repeat: probably the quantity, but it is asked, not read, and the answer says what to type.
+  const num = readTable(csv("pick_order_id,num,generate_time,sku_id", ["9001,6,2026-09-21 11:59:33,PT-1", "9001,3,2026-09-21 11:59:33,PT-2", "9002,6,2026-09-21 13:16:50,PT-1", "9003,1,2026-09-22 09:00:00,PT-3"]));
+  assert.match(num.errors.join("\n"), /Is the quantity in "num"\? Add columns \{"qty": "num"\}/);
+  // With the column named, the quantity is read and the file passes.
+  const named = readTable(csv("pick_order_id,num,generate_time,sku_id", ["9001,6,2026-09-21 11:59:33,PT-1", "9002,3,2026-09-21 13:16:50,PT-2"]), { columns: { qty: "num" } });
+  assert.deepEqual([named.errors.length, named.items.map((x) => x.qty)], [0, [6, 3]]);
+  // Order numbers a spreadsheet rounded cannot be told apart: refused, with what to do.
+  const sci = readTable(csv("OrderID,Product,Qty", ["5.29102E+13,A,1", "5.29102E+13,B,2", "5.29102E+13,A,1"]));
+  assert.match(sci.errors.join("\n"), /order numbers in "OrderID" look rounded by a spreadsheet \(like "5\.29102E\+13"\).*Export that column as text/);
+  // A date column and another column with the date and the clock: the second is the time, the first is named as not used.
+  const two = readTable(csv("Order Number,Description,SKU ID,Qty,Sale Date,Sale Time (UTC)", ["A1,Mug,MG-1,1,2026-09-10,2026-09-10 14:12:08 +0000", "A1,Cup,CP-1,2,2026-09-10,2026-09-10 14:12:08 +0000", "A2,Mug,MG-1,1,2026-09-11,2026-09-11 08:30:00 +0000"]));
+  assert.deepEqual(Object.fromEntries(two.reading.map((r) => [r.field, r.column])), { order: "Order Number", sku: "SKU ID", qty: "Qty", time: "Sale Time (UTC)" });
+  // An "order reference number" is an order, not a product; the SKU beside an "item number" wins on its name.
+  const ref = readTable(csv("Order Reference Number,Channel SKU,Line Reference,Item Quantity,Order Received Date", ["R1,CS-1,100,2,2026-03-01", "R1,CS-2,101,1,2026-03-01", "R2,CS-1,100,5,2026-03-02"]));
+  assert.deepEqual(Object.fromEntries(ref.reading.map((r) => [r.field, r.column])), { order: "Order Reference Number", sku: "Channel SKU", qty: "Item Quantity", time: "Order Received Date" });
+  // A quantity that is only in a column the reader did not take is said in the warning, with the setting to type.
+  const miss = readTable(csv("order,sku,zxq,when_", ["1,A,2,2026-03-01", "1,B,1,2026-03-01", "2,A,2,2026-03-02", "3,A,1,2026-03-02"]));
+  assert.match(miss.warnings.join("\n"), /No quantity column: every row counts as 1 pair\. "zxq" looks like a quantity: if it is, say so with columns \{"qty": "zxq"\}/);
+});
+
 test("columns: names are read by their parts in eleven languages, the cells break ties, and what is not clear is asked with the setting that settles it", () => {
   const { readColumns, readingSentence, askSentence } = require("../lib/columns"), { when } = require("../lib/csv");
   const cellOf = (c) => { const a = when(c, "dmy"); return a.kind ? a : when(c, "mdy"); };

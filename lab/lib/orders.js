@@ -92,8 +92,15 @@ function readTable(text, options = {}) {
       rows = table.rows = rows.slice(1);
     }
   }
-  if (at.qty === undefined) warnings.push("No quantity column: every row counts as 1 pair.");
-  if (at.time === undefined) warnings.push("No time column: orders keep file order and have no arrival times.");
+  const seenLike = (re) => detail.seen.filter((x) => re.test(x.why)).slice(0, 3).map((x) => `"${x.column}"`);
+  const qtyLike = seenLike(/quantity/), timeLike = seenLike(/date or time/);
+  if (at.qty === undefined) warnings.push(`No quantity column: every row counts as 1 pair.${qtyLike.length ? ` ${qtyLike.join(", ")} look${qtyLike.length === 1 ? "s" : ""} like a quantity: if it is, say so with columns {"qty": ${qtyLike[0]}}.` : ""}`);
+  if (at.time === undefined) warnings.push(`No time column: orders keep file order and have no arrival times.${timeLike.length ? ` ${timeLike.join(", ")} look${timeLike.length === 1 ? "s" : ""} like a date or time: if it is, say so with columns {"time": ${timeLike[0]}}.` : ""}`);
+  // Order numbers or SKUs a spreadsheet has rounded ("5.29102E+13") cannot be told apart: different orders would become one.
+  for (const f of ["order", "sku"]) if (at[f] !== undefined) {
+    const cellsOf_ = rows.slice(0, 3000).map((r) => r.cells[at[f]] ?? "").filter(Boolean), sci = cellsOf_.filter((c) => /^\d(\.\d+)?E[+-]?\d+$/i.test(c));
+    if (cellsOf_.length && sci.length / cellsOf_.length >= 0.2) { errors.push(`the ${f === "order" ? "order numbers" : "product codes"} in "${header[at[f]]}" look rounded by a spreadsheet (like "${sci[0]}"), so different ones cannot be told apart. Export that column as text and try again.`); return table; }
+  }
 
   // Dates that start with the day or the month: one reading for the whole column, said in the warnings.
   let order = null;
