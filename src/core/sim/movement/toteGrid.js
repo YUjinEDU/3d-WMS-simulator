@@ -11,7 +11,10 @@
 // - Along a cross aisle everybody keeps to the right of its line (two lanes, CROSS lanes), so two who meet there pass.
 // - Nobody stops in front of the mouth of an aisle it is not going into while the way beyond is not free.
 // - In an aisle people walk in single file on its centre line and keep SPACING to the one ahead; nobody passes.
-// - Going into an aisle needs leave, asked TOTE.ask before its mouth, given in the order asked (one queue per aisle,
+// - Where the aisle holds two (PASS_WIDTH), people pass in it: each keeps to the right of its line on its own lane, and
+//   picks standing at the shelf it picks from; two keep SPACING front to back and NEAR side by side. Leave is then
+//   given at once.
+// - Going into a narrower aisle needs leave, asked TOTE.ask before its mouth, given in the order asked (one queue per aisle,
 //   both ends): the newcomer's stretch of the aisle (from the mouth over its places to the end it leaves by) must be
 //   apart from everybody else's by SPACING, or both walk one way out of the same end and never turn (then the one behind
 //   only follows). So whoever is in there can always get out, and two never stand face to face. Who has to wait stands
@@ -35,6 +38,10 @@ const TOTE = Object.freeze({
 const R = TOTE.bodyW / 2;
 const NEAR = 2 * R + TOTE.gap;
 const SPACING = TOTE.bodyL + TOTE.follow;
+// Clear aisle width from which two pass in an aisle: two bodies with their totes, the gap between them, and each one's
+// distance from its shelf (Part B; scripts/test_tote.js checks it with footprints of its own at 1.2 to 2.4 m).
+const PASS_WIDTH = 2 * TOTE.bodyW + TOTE.gap + 2 * TOTE.wallKeep;
+const LANE_AHEAD = 0.6; // m ahead on a lane it aims at while it is not on it yet
 const EPS = 1e-6;
 // Ways round, the right first (x east, z south: +angle turns right): two who meet both step right and pass.
 const TURNS = [1, -1, 2, -2, 3, -3].map((k) => k * Math.PI / 6);
@@ -58,7 +65,12 @@ class ToteGrid extends TrafficGrid {
       packX0: f.packing.x0, walls: f.walls, walkX: f.walkX, racks: f.racks, staging: f.staging,
       cross: f.corridors.map((c) => ({ id: c.id, x: c.x, x0: c.x - c.width / 2, x1: c.x + c.width / 2, z0: c.z0, z1: c.z1,
         off: Math.min(0.5, c.width / 2 - R - TOTE.wallKeep - 0.02) })), // lanes 2 cm clear of what the walker keeps from
+      laneOff: Math.max(0, f.aisleWidth / 2 - R - TOTE.wallKeep - 0.02), // in an aisle where two pass: each lane at a shelf
     };
+    // Where the floor lets two pass (the two lanes NEAR apart), and whether they do: WarehouseSim.reset, the setting
+    // aislePassing "lanes" (opt-in; scripts/test_tote.js sets it for its checks).
+    this.canPass = f.aisleWidth >= PASS_WIDTH - EPS && 2 * this.blk.laneOff >= NEAR - EPS;
+    this.passing = false;
   }
 
   reset() {
@@ -76,6 +88,7 @@ class ToteGrid extends TrafficGrid {
     this.flips = 0; // a member whose way out changed ends while somebody else had leave (a cancelled trip): counted
     this.progress = new Map(); // agentId -> progressOf record
     this.roomsMade = 0; // times one stood aside for another (walk)
+    this.leavesGivenBack = 0; // leave not used, given back to one waiting in front of it (walk)
   }
   // How it gets on: its waypoint step, the nearest it has come to it, ticks since, where it walks to now, and whether it
   // stands aside for somebody (until, for whom, where).
@@ -85,7 +98,8 @@ class ToteGrid extends TrafficGrid {
     return p;
   }
   // Where it can stand off the other's way: the nearest free place 0.7-1.4 m off, a body width from the line the other
-  // walks (from where it is to where it goes), reached in a straight line. null if there is none.
+  // walks (from where it is to where it goes), reached in a straight line that comes no closer to the other. null if
+  // there is none.
   roomPlace(id, x, z, oid) {
     const o = this.bodies.get(oid), og = this.progressOf(oid);
     const offLine = (qx, qz) => { // distance from the other's way
@@ -99,6 +113,7 @@ class ToteGrid extends TrafficGrid {
       for (const f of [0.25, 0.5, 0.75, 1]) {
         const px = x + (qx - x) * f, py = z + (qz - z) * f;
         if (this.penetration(px, py) > 0 || this.aisleCode(px, py) >= 0) { ok = false; break; }
+        if (Math.hypot(px - o.x, py - o.z) < Math.min(NEAR, Math.hypot(x - o.x, z - o.z)) - EPS) { ok = false; break; } // not past the other
       }
       for (const [bid, q] of this.bodies) if (ok && bid !== id && Math.hypot(q.x - qx, q.z - qz) < NEAR) ok = false;
       if (ok) return { x: qx, z: qz };
@@ -189,6 +204,20 @@ class ToteGrid extends TrafficGrid {
   admissible(m) {
     const inside = this.members.get(m.k);
     if (!inside) return true;
+    if (this.passing) {
+      // Lanes. One at a time through the front mouth: nobody else from the front has leave and is not in yet (a crowd on
+      // the packing strip would stand in the way of those coming out; at the back the lane they come along is the queue).
+      // And no two whose turns cross the other way: one turning
+      // from the north lane to the south waits for the south lane, one turning south to north for the north lane.
+      const mt = this.turns(m);
+      for (const o of inside.values()) {
+        if (o.id === m.id) continue;
+        if (!o.inside && o.entry === m.entry && m.entry > 0) return false;
+        const ot = this.turns(o);
+        if ((mt.ns && ot.sn) || (mt.sn && ot.ns)) return false;
+      }
+      return true;
+    }
     if (this.admission === "mouth") { // negative control: only nobody at the mouth
       const mouth = m.entry < 0 ? this.blk.x0 : this.blk.x1;
       for (const o of inside.values()) { const q = this.bodies.get(o.id); if (q && Math.abs(q.x - mouth) < SPACING) return false; }
@@ -196,6 +225,23 @@ class ToteGrid extends TrafficGrid {
     }
     for (const o of inside.values()) if (!this.compatible(m, o)) return false;
     return true;
+  }
+  // The turns a member still makes in an aisle where two pass: from the north lane to the south one (ns: it walked towards
+  // the back and turns towards the front) or the other way (sn). From where it stands, or its entry end, over its places
+  // left, to the end it leaves by.
+  turns(m) {
+    const b = this.blk, end = (e) => (e < 0 ? b.x0 : b.x1), body = this.bodies.get(m.id), row = b.rows[m.k];
+    let x = m.inside && body ? body.x : end(m.entry), d = m.inside && body ? (body.z > row ? 1 : -1) : -m.entry, i = m.step, ns = false, sn = false;
+    if (!m.inside) while (i < m.wps.length && this.aisleOfPoint(m.wps[i]) !== m.k) i++;
+    const xs = [];
+    for (; i < m.wps.length && this.aisleOfPoint(m.wps[i]) === m.k; i++) xs.push(m.wps[i].x);
+    xs.push(end(m.exit) + m.exit * R);
+    for (const nx of xs) {
+      const nd = Math.sign(nx - x);
+      if (nd && nd !== d) { if (d < 0) ns = true; else sn = true; d = nd; }
+      if (nd) x = nx;
+    }
+    return { ns, sn };
   }
   // Ask for aisle k (in the queue in the order asked); true once leave is given.
   ask(id, k, waypoints, first) {
@@ -299,11 +345,16 @@ class ToteGrid extends TrafficGrid {
     if (qk >= 0) { // in an aisle: only with leave, and only on its line
       const mk = this.memberOf.get(id);
       if (mk !== qk >> 1) return this.queueHeadOf(qk >> 1) || "aisle";
-      if (Math.abs(qz - this.blk.rows[mk]) > EPS) return "rack";
+      if (!this.passing && Math.abs(qz - this.blk.rows[mk]) > EPS) return "rack";
     }
-    const lineK = qk >= 0 && Math.abs(qz - this.blk.rows[qk >> 1]) < EPS ? qk >> 1 : k; // single file where it steps to
+    const lineK = this.passing ? -1 : qk >= 0 && Math.abs(qz - this.blk.rows[qk >> 1]) < EPS ? qk >> 1 : k; // single file where it steps to
     for (const [oid, o] of this.bodies) {
       if (oid === id) continue;
+      if (this.passing && this.sameLaneZone(qx, qz, o.x, o.z)) { // two in an aisle where they pass, or at its mouth: boxes
+        const then = this.boxOverlap(o.x - qx, o.z - qz), now = this.boxOverlap(o.x - x, o.z - z);
+        if (then > now + EPS) return oid; // closer in their boxes; across at the same distance along is allowed
+        continue;
+      }
       if (lineK >= 0 && Math.abs(o.z - this.blk.rows[lineK]) < EPS && this.inRacks(o.x) && this.inRacks(qx)) {
         const now = Math.abs(o.x - x), then = Math.abs(o.x - qx);
         if (then < SPACING - EPS && then < now - EPS) return oid;
@@ -313,6 +364,18 @@ class ToteGrid extends TrafficGrid {
       if (then < NEAR - EPS && then < now - EPS) return oid;
     }
     return null;
+  }
+  // Both in aisle k's stretch (its rows' band, from SPACING before one mouth to SPACING beyond the other), one of them
+  // in the aisle itself: then they keep their boxes (one stepping in at a mouth, one turning near it).
+  sameLaneZone(ax, az, ox, oz) {
+    const b = this.blk, k = this.rowAt(az);
+    if (k < 0 || this.rowAt(oz) !== k) return false;
+    const near = (x) => x > b.x0 - SPACING && x < b.x1 + SPACING;
+    return near(ax) && near(ox) && (this.inRacks(ax) || this.inRacks(ox));
+  }
+  // How far two bodies in one aisle overlap, front to back SPACING and side by side NEAR (0 apart): the smaller share.
+  boxOverlap(dx, dz) {
+    return Math.max(0, Math.min((SPACING - Math.abs(dx)) / SPACING, (NEAR - Math.abs(dz)) / NEAR));
   }
   queueHeadOf(k) {
     const a = this.aisles.get(this.aisleId(k));
@@ -343,7 +406,7 @@ class ToteGrid extends TrafficGrid {
     const dx = gx - x, dz = gz - z, d = Math.hypot(dx, dz);
     if (d < EPS) return { x, z, moved: 0, arrived: true, blocker: null };
     const ux = dx / d, uz = dz / d;
-    const single = k >= 0 && Math.abs(z - this.blk.rows[k]) < EPS && Math.abs(gz - z) < EPS && this.inRacks(x);
+    const single = !this.passing && k >= 0 && Math.abs(z - this.blk.rows[k]) < EPS && Math.abs(gz - z) < EPS && this.inRacks(x);
     let blocker = null;
     for (const f of [1, 0.5, 0.25]) { // straight on, shorter when somebody is close ahead
       const s = Math.min(reach, d) * f, qx = x + ux * s, qz = z + uz * s;
@@ -352,7 +415,8 @@ class ToteGrid extends TrafficGrid {
       if (box && f === 1) return { x, z, moved: 0, arrived: false, blocker: box }; // waits before the mouth: no way round
       blocker = blocker || hit || box;
     }
-    if (single || blocker === "aisle") return { x, z, moved: 0, arrived: false, blocker }; // round a rack end it may slide
+    // Single file, a lane of an aisle where two pass: it waits. Round a rack end it may slide.
+    if (single || blocker === "aisle" || (this.passing && this.aisleCode(x, z) >= 0)) return { x, z, moved: 0, arrived: false, blocker };
     const o = this.bodies.get(blocker);
     // It stands where this one is going (a real goal, not a point aimed at): wait behind it, unless it waits for this one
     // too; then the one with the higher id goes round.
@@ -392,7 +456,7 @@ class ToteGrid extends TrafficGrid {
     if (queued && (need < 0 || queued !== this.aisleId(need))) this.leaveQueue(id);
     if (m && !m.inside && m.k !== need) { this.leave(id); m = undefined; mk = undefined; } // rerouted before going in
     // Where it walks to: the waypoint, a lane of a cross aisle along it, or where it waits.
-    let gx = wp.x, gz = wp.z, isWp = true, waitFor = null, aimed = false;
+    let gx = wp.x, gz = wp.z, isWp = true, waitFor = null, aimed = false, lane = null;
     if (need >= 0 && !this.ask(id, need, waypoints, first)) {
       // The first in the queue waits beside the mouth; at the front the others wait at their staging place, off every
       // way (a crowd there would stand in the way of I/O and the packing strip), at the back in the lane behind it.
@@ -404,6 +468,9 @@ class ToteGrid extends TrafficGrid {
       // Leave given, but one given it earlier at the same end is not in yet: it goes first (both want the same spot).
       const ahead = this.aheadAtMouth(id, need), spot = this.waitSpot(need, this.members.get(need).get(id).entry, (waypoints[step - 1] || { z }).z);
       gx = spot.x; gz = spot.z; isWp = false; waitFor = ahead;
+    } else if (this.passing && (mk !== undefined || need >= 0) && (lane = this.laneGoal(id, x, z, wp, mk !== undefined ? mk : need))) {
+      // In or into an aisle where two pass: on its own lane (the right of the line it walks), to the shelf it picks.
+      gx = lane.x; gz = lane.z; isWp = lane.isWp; aimed = lane.aimed;
     } else if (need >= 0 && this.inRacks(wp.x) && Math.abs(z - b.rows[need]) > EPS) {
       // Leave given, not yet on the aisle's line: to its line just outside the mouth first.
       const side = this.newMember(id, need, waypoints, first).entry;
@@ -441,16 +508,25 @@ class ToteGrid extends TrafficGrid {
         const op = this.progress.get(oid);
         if (oid === id || !op || op.still < STUCK_TICKS || op.until > this.now || Math.hypot(o.x - r.x, o.z - r.z) > NEAR + 0.3) continue;
         const rank = (a) => (this.memberOf.has(a) ? 0 : 1);
-        if (rank(id) < rank(oid) || (rank(id) === rank(oid) && id < oid)) continue; // the other stands aside
-        const place = this.roomPlace(id, r.x, r.z, oid);
-        if (place) { pr.until = this.now + ROOM_SEC; pr.from = oid; pr.yx = place.x; pr.yz = place.z; pr.still = 0; this.roomsMade++; }
+        // The other stands aside (also one waiting in a queue, which does not ask itself), if it has a place to; if it has
+        // none, this one does.
+        const first = rank(id) < rank(oid) || (rank(id) === rank(oid) && id < oid), theirs = first ? this.roomPlace(oid, o.x, o.z, id) : null;
+        const [who, q, place] = theirs ? [oid, op, theirs] : [id, pr, this.roomPlace(id, r.x, r.z, oid)];
+        if (place) { q.until = this.now + ROOM_SEC; q.from = who === id ? oid : id; q.yx = place.x; q.yz = place.z; q.still = 0; this.roomsMade++; }
         break;
       }
+    }
+    // Leave not used yet, and stuck behind one who waits in the queue for the same aisle (at the back the queue stands
+    // in the lane it comes along): it gives the leave back and queues behind that one, who goes first.
+    if (m && !m.inside && pr.still >= STUCK_TICKS && r.blocker && this.agentQueuedAisle.get(r.blocker) === this.aisleId(m.k)) {
+      this.leave(id);
+      m = undefined;
+      this.leavesGivenBack++;
     }
     const nx = r.x, nz = r.z;
     // In once in the racks, out once a body beyond the mouth.
     if (m) {
-      if (this.inRacks(nx) && Math.abs(nz - row) < EPS) { m.inside = true; this.agentAisle.set(id, { aisleId: this.aisleId(m.k), cz: row }); }
+      if (this.inRacks(nx) && (this.passing ? this.rowAt(nz) === m.k : Math.abs(nz - row) < EPS)) { m.inside = true; this.agentAisle.set(id, { aisleId: this.aisleId(m.k), cz: row }); }
       else if (m.inside && (nx < b.x0 - R || nx > b.x1 + R)) this.leave(id);
     }
     this.bodies.set(id, { x: nx, z: nz });
@@ -473,6 +549,29 @@ class ToteGrid extends TrafficGrid {
       nx, nz, travel: r.moved, heading: st.heading ?? 0, yielding: false, arrived: isWp && (r.arrived || Boolean(through)),
       stoppedBehind: named, limiter: named || undefined, reversing: false,
     };
+  }
+
+  // Where one walks in aisle k where two pass, or null for the plain waypoint. Two one-way single files: towards the
+  // front on the south lane, towards the back on the north one, and it picks standing in its own lane. The one change of
+  // lane is a U-turn, straight across (it waits there till the other lane is clear SPACING either way: blockedAt).
+  laneGoal(id, x, z, wp, k) {
+    const b = this.blk, row = b.rows[k], off = b.laneOff, lane = (d) => row + d * off;
+    const stop = wp.stopIndex >= 0 && this.aisleOfPoint(wp) === k;
+    const to = stop ? wp.x : wp.x > (b.x0 + b.x1) / 2 ? b.x1 + R : b.x0 - R;
+    if (!this.inRacks(x)) { // at the mouth: first before it on its lane's line (off the other lane's way out), then in
+      const mouth = x > b.x1 ? b.x1 : b.x0, inward = mouth === b.x1 ? -1 : 1, lz = lane(inward);
+      if (Math.abs(z - row) > b.half + R) return null; // not yet at this aisle: the waypoint (the cross aisle's turn)
+      if (!stop && this.aisleOfLeg({ x, z }, wp) < 0) return null; // walking away from it
+      if ((wp.x - x) * inward <= 0) return null; // out and going on
+      const sx = mouth - inward * (R + TOTE.wallKeep + 0.05);
+      if (Math.abs(z - lz) > EPS) return { x: sx, z: lz, isWp: false, aimed: true };
+      return { x: mouth + inward * 0.3, z: lz, isWp: false, aimed: false }; // straight in, when its lane there is clear
+    }
+    const dir = Math.abs(to - x) < EPS ? (z > row ? 1 : -1) : Math.sign(to - x), lz = lane(dir);
+    if (Math.abs(z - lz) > EPS) return { x, z: lz, isWp: false, aimed: true }; // a U-turn: straight across
+    if (stop) return { x: wp.x, z: lz, isWp: true, aimed: false };
+    if (!this.inRacks(x + dir * LANE_AHEAD)) return { x: to, z: lz, isWp: false, aimed: true }; // and out of the aisle
+    return { x: x + dir * LANE_AHEAD, z: lz, isWp: false, aimed: true };
   }
 
   tryStepPicker(agentId, x, z, nx, nz) {
@@ -499,6 +598,14 @@ class ToteGrid extends TrafficGrid {
   detectAndResolveDeadlocks() { return []; }
   verifyInvariants() {
     for (const [k, inside] of this.members) {
+      if (this.passing) { // single file in each lane
+        for (const d of [-1, 1]) {
+          const lz = this.blk.rows[k] + d * this.blk.laneOff;
+          const xs = [...inside.values()].map((m) => this.bodies.get(m.id)).filter((q) => q && this.inRacks(q.x) && Math.abs(q.z - lz) < 1e-3).map((q) => q.x).sort((u, v) => u - v);
+          for (let i = 1; i < xs.length; i++) if (xs[i] - xs[i - 1] < SPACING - 1e-3) throw new Error(`Single file broken in a lane of aisle ${this.aisleId(k)}: ${xs.join(", ")}`);
+        }
+        continue;
+      }
       const xs = [...inside.values()].filter((m) => m.inside).map((m) => this.bodies.get(m.id)).filter((q) => q && this.inRacks(q.x)).map((q) => q.x).sort((u, v) => u - v);
       for (let i = 1; i < xs.length; i++) if (xs[i] - xs[i - 1] < SPACING - 1e-3) throw new Error(`Single file broken in aisle ${this.aisleId(k)}: ${xs.join(", ")}`);
     }
@@ -543,4 +650,4 @@ class ToteGrid extends TrafficGrid {
   southOfTables() { return false; }
 }
 
-module.exports = { ToteGrid, TOTE, R, NEAR, SPACING };
+module.exports = { ToteGrid, TOTE, R, NEAR, SPACING, PASS_WIDTH };
