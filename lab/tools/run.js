@@ -49,7 +49,7 @@ module.exports = [{
   name: "history", description: "Saved results, newest first, or one of them in full (id), or one trial with its evidence (trial).", readOnly: true,
   schema: { type: "object", additionalProperties: false, properties: { id: { type: "string" }, trial: { type: "string" }, tool: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 500 } } },
   run({ id, trial, tool, limit = 20 }) {
-    if (trial) { const { intervals, backlog, ...r } = readTrial(trial); return r; }
+    if (trial) { const { intervals, toteIntervals, backlog, ...r } = readTrial(trial); return r; }
     if (id) { const r = store.readResult(id); if (!r) throw Error(`no saved result ${id}`); return { ...r, sameEngineNow: JSON.stringify(r.versions) === JSON.stringify(versions()) }; }
     const all = store.listResults().filter((r) => !tool || r.tool === tool);
     return { total: all.length, results: all.slice(0, limit), folder: store.home() };

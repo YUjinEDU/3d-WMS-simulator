@@ -122,6 +122,13 @@ test("movement and PDA: preserve both rules through replay and browser export", 
   for (const key of Object.keys(rules)) assert.equal(saved.initial.settings[key], rules[key]);
 });
 
+test("run: a saved run is tied to every lab file the engine loads", () => {
+  const source = fs.readFileSync(path.join(lab, "lib/engine.js"), "utf8"), listed = /const SHAPING = \[([^\]]*)\]/.exec(source)[1];
+  const loaded = [...source.matchAll(/require\("\.\/([a-z]+)"\)/g)].map((m) => `lab/lib/${m[1]}.js`);
+  assert.ok(loaded.length >= 5, loaded.join()); // else the pattern above no longer finds them
+  assert.deepEqual(loaded.filter((f) => !listed.includes(`"${f}"`)), []);
+});
+
 test("run: an interrupted study continues from what is saved", async () => {
   const stop = new AbortController(), input = { trial: SHORT, seeds: [1, 2, 3, 4] };
   await refuses(call("run", input, { ...ctx, jobs: 1, signal: stop.signal, onProgress: (done) => { if (done === 2) stop.abort(); } }), /cancelled/);
@@ -224,6 +231,23 @@ test("observed: finds a known value again on shifts it was not fitted on", async
   assert.ok(r.fitted === 0.18 && r.equallyGood[0] > 0.05, JSON.stringify([r.fitted, r.equallyGood, r.curve]));
   assert.ok(r.holdout.distanceFittedSec < r.holdout.distanceDefaultSec);
   await refuses(use("observed", { file: file("log.csv", "time_s,worker,order_id\n1,a,b\n") }), /no sku column/);
+});
+
+test("observed: the tote stamp has no held-back confirmations and is named in the output", async () => {
+  const run = await use("run", { trial: { hours: 1, pickers: 3, strategy: "RANDOM" }, seeds: [41, 42] }), trials = run.settings[0].trials.map((t) => t.id);
+  const confirm = await use("export_log", { trials }), tote = await use("export_log", { trials, stamp: "tote" });
+  assert.equal(confirm.stamp, "confirm");
+  assert.equal(tote.stamp, "tote");
+  assert.notEqual(confirm.file, tote.file);
+  assert.equal(confirm.picks, tote.picks);
+  // Same worker, same second, twice in a row: a burst of held-back confirmations.
+  const bursts = (f) => { const rows = fs.readFileSync(f, "utf8").trim().split(/\r?\n/).slice(1).map((l) => l.split(",")), last = new Map(); let n = 0;
+    for (const [shift, t, w] of rows.sort((a, b) => a[0].localeCompare(b[0]) || a[2].localeCompare(b[2]) || a[1] - b[1])) { const k = shift + w; if (last.get(k) === t) n++; last.set(k, t); } return n; };
+  assert.ok(bursts(confirm.file) > bursts(tote.file), JSON.stringify([bursts(confirm.file), bursts(tote.file)]));
+  const r = await use("observed", { file: tote.file, trial: { strategy: "RANDOM" }, seeds: [1], stamp: "tote" });
+  assert.equal(r.stamp, "tote");
+  assert.match(r.measured, /tote/);
+  await refuses(use("export_log", { trials, stamp: "scan" }), /stamp/);
 });
 
 test("mcp: both protocol eras, errors, progress, cancelling", async () => {
