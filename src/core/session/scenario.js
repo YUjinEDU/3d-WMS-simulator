@@ -46,7 +46,8 @@ const live = {
   /** Fixed for the run like packFlow. Absent = original. @param {unknown} x */
   scanRule: x => one("scanRule", x, ["original","physical"]),
   /** Fixed for the run like packFlow. Absent = original. "enough": every ordered pair is on its shelf, nothing is
-   * replenished or received, and no reach truck is needed (inventory.js stockForOrders). @param {unknown} x */
+   * replenished or received, and no reach truck is needed (inventory.js stockForOrders); the record is the shelf: no
+   * unrecorded pick or unscanned box, no phantom units at the start (docs/design/unpacked-orders.md). @param {unknown} x */
   stockRule: x => one("stockRule", x, ["original","enough"]),
   /** Fixed for the run like packFlow. Absent = original (every unit a pick of its own). "visit": the units of one order
    * and SKU taken at one place are one visit, its further units cost unitSec each (subsystems/picking.js). @param {unknown} x */

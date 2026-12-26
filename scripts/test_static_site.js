@@ -76,24 +76,28 @@ async function checkSite(prefix) {
   };
   try {
     // 1. the page
-    const indexUrl = base;
-    const html = (await get(indexUrl, "the address of the site"))?.toString("utf8") ?? "";
-    assert.ok(html.length, `${prefix}: no page`);
-    // quoted or not: the build may minify the page and drop the quotes of an attribute
-    const tags = [...html.matchAll(/<(?:link|script|img|source|video|audio|iframe)\b[^>]*?\b(?:href|src)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'>]+))/gi)].map((m) => m[1] ?? m[2] ?? m[3]);
-    assert.ok(tags.length >= 4, "found too few references in index.html");
-    const pending = [];
-    for (const ref of tags) { const u = resolve(ref, "index.html", indexUrl); if (u) pending.push([u, "index.html"]); }
+    const pending = []; // [address, asked for by, the page it belongs to]
+    for (const page of PAGES) {
+      const pageUrl = base + page, file = page + "index.html";
+      const html = (await get(pageUrl, "the address of the page"))?.toString("utf8") ?? "";
+      assert.ok(html.length, `${prefix}: no page ${file}`);
+      // quoted or not: the build may minify the page and drop the quotes of an attribute
+      const tags = [...html.matchAll(/<(?:link|script|img|source|video|audio|iframe)\b[^>]*?\b(?:href|src)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'>]+))/gi)].map((m) => m[1] ?? m[2] ?? m[3]);
+      assert.ok(tags.length >= 4, `found too few references in ${file}`);
+      for (const ref of tags) { const u = resolve(ref, file, pageUrl); if (u) pending.push([u, file, pageUrl]); }
+    }
+    // the answers and the example the answer page can ask for by name
+    for (const f of ASK_FILES()) pending.push([base + f, "ask/page.js", base + "ask/"]);
     // 2. what the page references, followed to the end
     for (let i = 0; i < pending.length; i++) {
-      const [url, from] = pending[i];
+      const [url, from, pageUrl] = pending[i];
       const buf = await get(url, from);
       if (!buf) continue;
       const name = url.slice(base.length);
       if (url.endsWith(".css")) {
         const css = buf.toString("utf8");
         const refs = [...css.matchAll(/url\(\s*(["']?)([^)"']+)\1\s*\)/g)].map((m) => m[2]).concat([...css.matchAll(/@import\s+(["'])([^"']+)\1/g)].map((m) => m[2]));
-        for (const ref of refs) { const u = resolve(ref, name, url); if (u) pending.push([u, name]); }
+        for (const ref of refs) { const u = resolve(ref, name, url); if (u) pending.push([u, name, pageUrl]); }
       }
       if (url.endsWith(".js")) {
         const js = buf.toString("utf8");
@@ -101,15 +105,15 @@ async function checkSite(prefix) {
         const nameOf = /\.u=\(?(\w+)\)?=>([^,;}]+)/.exec(js);
         const ids = [...js.matchAll(/\.e\((\d+)\)/g)].map((m) => m[1]);
         if (ids.length && !nameOf) fail(`${name}: loads chunks but its chunk name function was not found`);
-        for (const id of new Set(ids)) pending.push([new URL(new Function(nameOf[1], "return " + nameOf[2])(id), url).href, `${name} (chunk ${id})`]);
+        for (const id of new Set(ids)) pending.push([new URL(new Function(nameOf[1], "return " + nameOf[2])(id), url).href, `${name} (chunk ${id})`, pageUrl]);
         if (/\.p="\/[^"]*"/.test(js) || /publicPath\s*[:=]\s*["']\//.test(js)) fail(`${name}: a fixed root-absolute public path`);
         // literal addresses: fetch("x.json"), new Worker("x.js")
-        for (const m of js.matchAll(/(?:fetch|new Worker|importScripts)\(\s*"([^"]+)"/g)) { const u = resolve(m[1], name, indexUrl); if (u) pending.push([u, `${name} (${m[0].slice(0, 30)}...)`]); }
+        for (const m of js.matchAll(/(?:fetch|new Worker|importScripts)\(\s*"([^"]+)"/g)) { const u = resolve(m[1], name, pageUrl); if (u) pending.push([u, `${name} (${m[0].slice(0, 30)}...)`, pageUrl]); }
         // anything else that is spelled like a file of the site and is not there (a font, a texture, a model)
         for (const m of js.matchAll(/["']([\w-]+(?:\/[\w.-]+)*\.(?:json|js|css|jpg|jpeg|png|webp|svg|gif|woff2?|ttf|obj|mtl|glb|gltf|mp3|wav|ogg|ico))["']/g)) {
           const file = m[1];
           if (/^(three|\.\/|\.\.)/.test(file) || file.includes("node_modules") || ALLOWED_NAMES.has(file)) continue;
-          if (!fs.existsSync(path.join(dist, file))) fail(`${name}: spells a file "${file}" that dist/ does not have (add it, or if it is not a request add it to ALLOWED_NAMES with the reason)`);
+          if (!fs.existsSync(path.join(dist, file)) && !fs.existsSync(path.join(dist, path.dirname(name), file))) fail(`${name}: spells a file "${file}" that dist/ does not have (add it, or if it is not a request add it to ALLOWED_NAMES with the reason)`);
         }
       }
     }
@@ -136,6 +140,12 @@ async function checkSite(prefix) {
     return { sizes, files: seen.size };
   } finally { server.close(); }
 }
+
+// The pages a visitor can open, as folders of dist/: the 3D page at the root and the answer page.
+const PAGES = ["", "ask/"];
+// answers/<name>.json for every answer, and the examples: page.js puts these names together, so no scan finds them.
+const ASK_FILES = () => fs.readdirSync(path.join(root, "src/ask/answers")).filter((f) => f.endsWith(".json")).map((f) => "ask/answers/" + f)
+  .concat(fs.readdirSync(path.join(root, "src/ask/examples")).map((f) => "ask/examples/" + f));
 
 // Names the scan of the bundles may meet that are not requests of the page. Each with its reason.
 const ALLOWED_NAMES = new Set([]);

@@ -31,6 +31,7 @@ jobs:
           - observation replay monitor
           - operations roles experiments
           - autonomous scanning shipment:screen handling
+          - ask:screen
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -69,6 +70,13 @@ jobs:
             echo "::error::A test Chrome profile remained after browser shutdown"
             exit 1
           fi
+      - name: Keep the answer page screenshots
+        if: always() && contains(matrix.checks, 'ask:screen')
+        uses: actions/upload-artifact@v4
+        with:
+          name: ask-page-screenshots
+          path: scripts/e2e/out/ask/
+          if-no-files-found: warn
 
   # What the page looks like, as files: screenshots and the computed style of every element. Two runs are compared with
   # scripts/e2e/appearance_diff.js (download the artifact of each run with gh run download).

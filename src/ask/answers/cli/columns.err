@@ -1,0 +1,4 @@
+Error: this order file cannot be used yet:
+- no order column in: <img src=x onerror=alert(1)>Beleg, Artikel<script>alert(2)</script>, Menge, Zeit. Name it with columns: {"order": "<header>"}
+- no sku column in: <img src=x onerror=alert(1)>Beleg, Artikel<script>alert(2)</script>, Menge, Zeit. Name it with columns: {"sku": "<header>"}
+Fix these rows, or name your columns with columns, e.g. {"order": "Order No", "sku": "Item"}; check_orders shows how the file is read.
