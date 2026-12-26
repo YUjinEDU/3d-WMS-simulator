@@ -38,15 +38,18 @@ test("orders: shop exports are read as they come, and what is wrong is said inst
   assert.deepEqual([foreign.ok, /by-demand/.test(foreign.errors[0])], [false, true]);
 
   // Header rows below are the shops' own (docs/data/public-datasets.md says which were seen in a real export); the data rows are invented.
-  // Shopify: the order number is "Name", the second row of an order has no time (sources disagree on which cells stay filled), and times carry a zone.
+  // Shopify: the order number is "Name", and times carry a zone. On the second row of an order a real sample (Zenodo 24670807) repeats
+  // the order number and "Created at" and blanks the rest; Shopify's help page and one sample file leave "Created at" blank too.
   const SHOPIFY = "Name,Email,Financial Status,Paid at,Fulfillment Status,Fulfilled at,Accepts Marketing,Currency,Subtotal,Shipping,Taxes,Total,Discount Code," +
     "Discount Amount,Shipping Method,Created at,Lineitem quantity,Lineitem name,Lineitem price,Lineitem compare at price,Lineitem sku,Lineitem requires shipping,Lineitem taxable,Lineitem fulfillment status";
   const shopify = await check("shopify.csv", SHOPIFY + "\n" +
     "#1001,a@example.com,paid,2026-11-02 10:30:00 +0900,,,no,KRW,9,1,0,10,,0,,2026-11-02 09:00:00 +0900,2,Green tea,4,,TEA-1,true,true,pending\n" +
-    "#1001,,,,,,,,,,,,,,,,1,Cup,1,,CUP-1,true,true,pending\n" +
+    "#1001,,,,,,,,,,,,,,,2026-11-02 09:00:00 +0900,1,Cup,1,,CUP-1,true,true,pending\n" +
     "#1002,b@example.com,paid,,,,no,KRW,1,0,0,1,,0,,2026-11-02 09:20:00 +0900,1,Cup,1,,CUP-1,true,true,pending\n");
   assert.deepEqual([shopify.errors, shopify.columns], [[], { order: "Name", sku: "Lineitem sku", qty: "Lineitem quantity", time: "Created at" }]);
   assert.deepEqual([shopify.summary.orders, shopify.summary.pairs, shopify.summary.spanMin], [2, 4, 20]);
+  const blank = await check("shopify_blank.csv", "Name,Created at,Lineitem quantity,Lineitem sku\n#1,2026-11-02 09:00:00 +0900,1,A\n#1,,1,B\n#2,2026-11-02 09:10:00 +0900,1,A\n");
+  assert.deepEqual([blank.errors, blank.summary.orders, blank.summary.spanMin], [[], 2, 10]);
   // Amazon: tab separated, order id on every row. "All Orders" and "Order Report" name the id and the quantity differently.
   const amazon = await check("amazon.txt", "amazon-order-id\tmerchant-order-id\tpurchase-date\tlast-updated-date\torder-status\tfulfillment-channel\tsales-channel\torder-channel\t" +
     "ship-service-level\tproduct-name\tsku\tasin\titem-status\tquantity\tcurrency\titem-price\n" +
