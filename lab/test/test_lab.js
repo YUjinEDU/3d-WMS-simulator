@@ -448,6 +448,9 @@ test("people: runs that went wrong at the largest crew, a single crew, still imp
   const crowded = ask(Q(), (p, k, seed) => ({ ...byPickers(p, k, seed), waitPct: 12 }));
   assert.equal(crowded.decision.limit.beyond === "aisles", false);
   assert.match(crowded.words.limit, /worst case for narrow aisles where nobody can pass/);
+  const packingBound = ask(Q(), (p, k, seed) => ({ pickedAt: 20 + 300 / p + seed, packedAt: Math.max(25 + 300 / p, 200 - 30 * (k - 4)) + seed, waitPct: 30 }));
+  assert.equal(packingBound.decision.limit.kind, "packing");
+  assert.doesNotMatch(packingBound.words.limit, /narrow aisles/);
   // A row with a quantity is one visit; the unit time is the measured default unless given.
   const units = (unitSec) => render(crowded.decision, { origin: null, deadline: null, lastArrival: 0, seeds: 3, hi: 8, hours: 8, packers: 4, start: null, clamped: 0, hasQuantity: true, unitSec, linesPerWave: 24, waveWindowMin: 30 }).assumptions.join("\n");
   assert.match(units(null), /A row is one visit to its shelf.*adds 0.9 s \(measured on a real pick log/);

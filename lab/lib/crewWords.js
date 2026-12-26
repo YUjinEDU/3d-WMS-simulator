@@ -113,7 +113,8 @@ function render(decision, ctx, lang = "en") {
       if (n === ctx.hi && !L.up) limit.push(w.noRoom(w, n, ctx.hi < 8));
     }
     // The model check (docs/data/model-check.md) found meeting others costs 2 to 3 times what it does in a real warehouse.
-    if (L?.beyond === "aisles" || (c.waitPct?.mean ?? 0) >= 10) limit.push(w.narrow());
+    // Not when packing or the last arrivals set the finish: there more pickers change nothing, crowded or not.
+    if (L?.beyond === "aisles" || ((c.waitPct?.mean ?? 0) >= 10 && !["packing", "arrivals"].includes(L?.kind) && L?.beyond !== "packing")) limit.push(w.narrow());
     const tail = L?.packingTail;
     if (tail && L.beyond !== "packing") limit.push((tail.morePackers ? w.packingTail : w.packingUntested)(w, at(tail.picked.mean), at(tail.packed.mean), ctx.packers, k));
   }

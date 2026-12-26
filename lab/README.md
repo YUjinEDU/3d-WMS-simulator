@@ -39,7 +39,8 @@ The finish is set by the orders themselves: the last ones arrive at 09:40 and ar
 - **What limits the finish**, each found from the simulation: the last orders' arrival (the largest crew had nothing
   else waiting when they came in, and finishes no earlier); packing (one more packer is tried, and saves more than one
   more picker); the aisles (waiting rises with one more picker); too little work to share; or the model's 8 pickers.
-  When aisles set the limit or pickers wait in them 10 % of their time or more, the answer adds that this is the worst
+  When aisles set the limit, or pickers wait in them 10 % of their time or more while pickers (not packing or the last
+  arrivals) set the finish, the answer adds that this is the worst
   case for narrow aisles where nobody can pass: the model check (`docs/data/model-check.md`) found meeting others costs
   two to three times what it did in a real warehouse.
 - Times in the file are used as clock times; an order can be picked from its time on. Without times, all orders are
