@@ -79,6 +79,7 @@
     "test:docs": "node scripts/check_doc_links.js",
     "test:static": "node scripts/test_footwear_layout.js && node scripts/test_static_site.js",
     "test:words": "node scripts/test_words.js",
+    "test:words:screen": "node scripts/e2e/words.js",
     "test:wms": "node scripts/test_wms_adapter.js",
     "sim": "node scripts/sim_headless.js",
     "reproduce": "node scripts/session.js",

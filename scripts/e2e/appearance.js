@@ -34,6 +34,66 @@ const snapshot = `(() => {
   return rows;
 })()`;
 
+// Text that does not fit its box: an element that hides what overflows it (or cuts it with an ellipsis) and holds more text than it shows, or text
+// that runs outside the window. English words are longer than Korean ones, so the page is shot in both languages at two widths (docs/design/languages.md).
+const CLIPPED = `(() => {
+  const rows = [], seen = new Set();
+  const name = (el) => el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (el.classList.length ? "." + [...el.classList].join(".") : "");
+  for (const el of document.querySelectorAll("body *")) {
+    if (/^(SCRIPT|STYLE|CANVAS|SVG|PATH)$/i.test(el.tagName) || !el.offsetParent) continue;
+    const direct = [...el.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim());
+    if (!direct) continue;
+    const cs = getComputedStyle(el), r = el.getBoundingClientRect();
+    const hidden = /hidden|clip|auto|scroll/.test(cs.overflowX);
+    const cut = el.scrollWidth > el.clientWidth + 1 && (hidden || cs.textOverflow === "ellipsis") && cs.display !== "inline";
+    const out = r.right > innerWidth + 1 || r.left < -1;
+    if (!cut && !out) continue;
+    const text = el.textContent.trim().replace(/\s+/g, " ").slice(0, 60), k = name(el) + "|" + text;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    rows.push({ kind: out ? "outside the window" : "cut", el: name(el), text, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, right: Math.round(r.right) });
+  }
+  return JSON.stringify(rows);
+})()`;
+
+async function words(b, base) {
+  const { send, ev, waitFor, sleep } = b;
+  const dir = path.join(out, "words");
+  fs.mkdirSync(dir, { recursive: true });
+  const report = {};
+  for (const lang of ["en", "ko"]) {
+    const url = new URL(base);
+    url.searchParams.set("debug", "1");
+    url.searchParams.set("lang", lang);
+    for (const width of [1440, 1024]) {
+      const height = width === 1440 ? 900 : 768, tag = lang + "-" + width;
+      await send("Emulation.setDeviceMetricsOverride", { width, height, mobile: false, deviceScaleFactor: 1 });
+      const shot = async (name) => { const s = await send("Page.captureScreenshot", { format: "png" }); fs.writeFileSync(path.join(dir, tag + "-" + name + ".png"), Buffer.from(s.data, "base64")); };
+      const clipped = async (name) => { const rows = JSON.parse(await ev(CLIPPED)); if (rows.length) (report[tag] = report[tag] || {})[name] = rows; };
+      await send("Page.navigate", { url: url.href });
+      await waitFor("!!document.querySelector('#Depots li')");
+      await sleep(400);
+      await shot("list"); await clipped("list");
+      await ev(`window.q=s=>document.querySelector(s);q('#DepotSearch').value='random';q('#DepotSearch').oninput()`);
+      await ev("q('#Depots li:not([hidden]) button').click()");
+      await waitFor("!!window.__wms?.timeline");
+      await ev("(() => { const w = __wms, t = w.timeline; q('[data-play]').click(); t.update(180); t.paused = true; t.display(); w.hoverDirty = true; })()");
+      await sleep(1500);
+      await shot("scene"); await clipped("scene");
+      for (const tab of await ev("[...document.querySelectorAll('[data-tab]')].map(x => x.dataset.tab)")) {
+        await ev(`q('[data-tab="${tab}"]')?.click()`);
+        await sleep(500);
+        await shot("tab-" + tab); await clipped("tab-" + tab);
+      }
+      for (const [name, sel] of [["session", "[data-sessions]"], ["pda", "[data-terminal]"]]) {
+        if (await ev(`!!q(${JSON.stringify(sel)})`)) { await ev(`q(${JSON.stringify(sel)}).click()`); await sleep(600); await shot(name); await clipped(name); }
+      }
+    }
+  }
+  fs.writeFileSync(path.join(dir, "clipped.json"), JSON.stringify(report, null, 1));
+  console.log("words:", Object.entries(report).map(([tag, screens]) => tag + " " + Object.values(screens).reduce((n, r) => n + r.length, 0) + " cut or outside").join(", ") || "nothing cut", "->", dir);
+}
+
 async function run() {
   const url = new URL(process.env.BASE_URL || "http://localhost:3001/");
   url.searchParams.set("debug", "1");
@@ -69,6 +129,7 @@ async function run() {
     await size(390, 800); await sleep(1500);
     await shot("scene-390"); await keep("scene-390");
     fs.writeFileSync(path.join(out, "styles.json"), JSON.stringify(styles));
+    await words(b, process.env.BASE_URL || "http://localhost:3001/");
     console.log("appearance:", Object.entries(styles).map(([k, v]) => k + " " + Object.keys(v).length + " elements").join(", "), "->", out);
   } finally { await b.close(); }
 }
