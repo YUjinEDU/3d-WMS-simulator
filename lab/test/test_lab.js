@@ -270,6 +270,128 @@ test("dataset day: waves come at their own times, unknown before, and wait for a
   for (const day of ["2023-01-01", "2023-03-29", "2023-10-19"]) assert.throws(() => runJob(...Object.values(freeze({ orders: { day } })).reverse()), /no waves on/); // no work, cut by the limit, study 1's part
 });
 
+// ---------------------------------------------------------------- people: the pure parts on made-up shifts
+const crew = require("../lib/crew"), { render } = require("../lib/crewWords");
+// model(pickers, packers, seed) -> { pickedAt, packedAt, waitingAtLastArrival, lastArrival }; the planner asks, the model answers.
+function ask(question, model) {
+  const seen = [];
+  for (let next = crew.nextTrials(question, seen), n = 0; next.length; next = crew.nextTrials(question, seen), n++) {
+    assert.ok(n < 40, "the planner does not stop");
+    for (const t of next) {
+      assert.ok(!seen.some((r) => r.pickers === t.pickers && r.packers === t.packers && r.seed === t.seed), "a trial asked for twice");
+      const m = model(t.pickers, t.packers, t.seed);
+      seen.push({ ...t, summary: { status: m.status ?? "ok", error: null, finished: true, waitPct: 5, shortPct: 0, lastArrival: 0, waitingAtLastArrival: 12, ...m } });
+    }
+  }
+  const decision = crew.decide(question, seen);
+  return { decision, seen, words: render(decision, { origin: 480, deadline: question.deadline, deadlineImpossible: question.deadlineImpossible, lastArrival: 0, seeds: question.seeds.length, hi: question.hi, hours: 8, packers: question.packers, timeColumn: "time", start: null, clamped: 0, mapping: false, day: null, linesPerWave: 24, waveWindowMin: 30 }) };
+}
+const Q = (extra = {}) => ({ lo: 1, hi: 8, seeds: [1, 2, 3], packers: 4, deadline: null, deadlineImpossible: false, ...extra });
+const byPickers = (p, k, seed) => ({ pickedAt: 20 + 600 / p + seed, packedAt: 24 + 600 / p + seed }); // each picker helps less than the last
+
+test("people: a deadline met names the smallest crew, and says the one below is late", () => {
+  const { decision, seen, words } = ask(Q({ deadline: 160 }), byPickers);
+  assert.deepEqual([decision.mode, decision.recommended], ["deadline", 5]); // 24 + 120 + 3 = 147 <= 160; with 4: 177
+  assert.ok(seen.length < 8 * 3, "the search ran every crew on every seed");
+  assert.match(words.answer, /^Plan 5 pickers.*deadline of 10:40 holds\. With 4 pickers it would be at \d\d:\d\d, too late\.$/);
+});
+
+test("people: a deadline no crew meets is said, with the best crew and what limits it", () => {
+  const { decision, words } = ask(Q({ deadline: 60 }), byPickers);
+  assert.deepEqual([decision.mode, decision.recommended], ["none", null]);
+  assert.ok(decision.shown >= 4 && decision.shown <= 8);
+  assert.match(words.answer, /^No crew of up to 8 pickers has every order packed by 09:00: even 8 pickers finish at /);
+  const late = ask(Q({ deadline: 60, deadlineImpossible: true }), byPickers).words; // the last orders arrive after it
+  assert.match(late.answer, /^No crew can have every order packed by 09:00: the last orders only arrive/);
+});
+
+test("people: without a deadline, the crew after which one more saves little, with the rule", () => {
+  // A sixth picker saves 6.1 min, a seventh 3.7: 6 is the crew after which one more saves little (under 5 min).
+  const { decision, words } = ask(Q(), (p, k, seed) => ({ pickedAt: 26 + 500 / p ** 2 + seed, packedAt: 30 + 500 / p ** 2 + seed }));
+  assert.deepEqual([decision.mode, decision.recommended], ["knee", 6]);
+  assert.match(words.answer, /^6 pickers are enough.*A seventh picker would save 4 min, which is little \(under 5 min\)\.$/);
+  assert.ok(words.assumptions.some((a) => /"Saves little" means/.test(a)));
+});
+
+test("people: when the last orders set the finish, more pickers are not the advice", () => {
+  // Last orders at minute 100; from 3 pickers on nothing else is waiting then, and the finish stays at 112.
+  const model = (p, k, seed) => ({ lastArrival: 100, waitingAtLastArrival: p >= 3 ? 0 : 30, pickedAt: Math.max(108, 20 + 300 / p) + seed / 10, packedAt: Math.max(112, 24 + 300 / p) + seed / 10 });
+  const { decision, words } = ask(Q(), model);
+  assert.equal(decision.limit.kind, "arrivals");
+  assert.equal(decision.recommended, 4); // the fourth still saves 12 min, the fifth nothing
+  assert.match(words.limit, /set by the orders themselves: the last ones arrive at 09:40/);
+});
+
+test("people: when packing is the bottleneck, the answer says so and shows one more packer", () => {
+  // Picking ends early with any crew of 3 or more; packing with 4 packers ends at 200, with 5 at 170.
+  const model = (p, k, seed) => ({ pickedAt: 20 + 300 / p + seed, packedAt: Math.max(25 + 300 / p, 200 - 30 * (k - 4)) + seed });
+  const { decision, seen, words } = ask(Q(), model);
+  assert.equal(decision.limit.kind, "packing");
+  assert.ok(seen.some((r) => r.packers === 5), "the tool did not test one more packer");
+  assert.match(words.limit, /^Packing is the bottleneck, so more pickers are the wrong answer.*With one more packer it would be packed at /);
+  assert.ok(!/more pickers would still help/i.test(words.limit));
+});
+
+test("people: one person is enough when nobody saves anything, and a stuck run is reported, not averaged", () => {
+  const model = (p, k, seed) => ({ lastArrival: 40, waitingAtLastArrival: 0, pickedAt: 46 + seed, packedAt: 50 + seed, ...(p === 7 && seed === 1 && { status: "stuck" }) });
+  const { decision, words } = ask(Q(), model);
+  assert.deepEqual([decision.recommended, decision.limit.kind], [1, "arrivals"]);
+  assert.match(words.answer, /^1 picker is enough/);
+  assert.deepEqual(decision.problems.map((p) => [p.pickers, p.seed, p.status]), [[7, 1, "stuck"]]);
+  assert.match(words.problems[0], /^7 pickers, 4 packers, try 1: pickers got stuck/);
+  assert.equal(decision.rows.find((r) => r.pickers === 7).stuck, 1);
+});
+
+// ---------------------------------------------------------------- people: the tool on small files
+const two = { baseDir: home, jobs: 2 }, people = (input) => call("people", input, two);
+const QUICK = { minPickers: 1, maxPickers: 3, seeds: [1, 2] };
+test("people: a file without times, a file with several days, a bad file, and the same answer again", async () => {
+  const rows = fs.readFileSync(ORDERS, "utf8").trim().split("\n").slice(1).map((l) => l.split(","));
+  const untimed = file("untimed.csv", "order,sku\n" + rows.slice(0, 40).map((r) => `${r[0]},${r[1]}`).join("\n") + "\n");
+  const a = await people({ file: untimed, ...QUICK });
+  assert.ok(a.text.startsWith(a.answer) && a.table.rows.length >= 1);
+  assert.match(a.assumptions.join("\n"), /no order times: all orders are there at the start/);
+  assert.match(a.answer, /after \d/); // no clock to show
+  await refuses(people({ file: untimed, ...QUICK, deadline: "11:00" }), /no clock times/);
+
+  const days = file("days.csv", "order_id,sku,qty,released_at\n" + rows.slice(0, 60).map((r, i) => `${r[0]},${r[1]},1,${i < 20 ? "2025-12-01" : "2025-12-02"} ${r[3].slice(11)}`).join("\n") + "\n");
+  const b = await people({ file: days, ...QUICK });
+  assert.deepEqual([b.orders.day.used, b.orders.day.by, b.orders.day.all.length], ["2025-12-02", "busiest", 2]);
+  assert.match(b.assumptions.join("\n"), /orders on 2 days .* this answer is for 2025-12-02, the busiest/);
+  assert.equal((await people({ file: days, ...QUICK, day: "2025-12-01" })).orders.day.used, "2025-12-01");
+  await refuses(people({ file: days, day: "2025-12-09" }), /no orders on 2025-12-09/);
+
+  const foreign = await people({ file: file("foreign.csv", "order,sku\nA,TEA-1\nB,TEA-2\nB,TEA-1\n"), ...QUICK });
+  assert.match(foreign.assumptions.join("\n"), /by-demand/);
+  await refuses(people({ file: file("broken.csv", "order,sku,qty\nO1,AAA,2\nO2,BBB,x\n") }), /cannot be used yet:\n- line 3: quantity "x"/);
+  await refuses(people({ file: file("nocol.csv", "customer,item_name\nKim,tea\n") }), /no order column/);
+
+  // Same input, same answer: again from what is saved, and again from nothing in another folder.
+  const again = await people({ file: days, ...QUICK }), keep = process.env.WAREHOUSE_LAB_OUT, same = (x) => JSON.stringify([x.answer, x.limit, x.table, x.assumptions, x.problems, x.decision]);
+  process.env.WAREHOUSE_LAB_OUT = path.join(home, "fresh");
+  try { const fresh = await people({ file: days, ...QUICK }); assert.ok(fresh.ran > 0); assert.equal(same(fresh), same(b)); } finally { process.env.WAREHOUSE_LAB_OUT = keep; }
+  assert.deepEqual([again.ran, same(again)], [0, same(b)]);
+});
+
+test("people: on the engine, one packer for the sample shows as packing, four as the last orders' arrival", async () => {
+  // The sample's last orders arrive 70 min after the first; one packer cannot keep up with three pickers.
+  const one = await people({ file: ORDERS, packers: 1, maxPickers: 4, seeds: [1, 2] }), four = await people({ file: ORDERS, maxPickers: 4, seeds: [1, 2] });
+  assert.equal(one.decision.limit.kind, "packing", one.text);
+  assert.match(one.limit, /more pickers are the wrong answer/);
+  assert.equal(four.decision.limit.kind, "arrivals", four.text);
+});
+
+test("people: the command line takes the file alone and prints the answer", () => {
+  const out = spawnSync(process.execPath, [CLI, "people", ORDERS, "--jobs", "2", "--maxPickers", "2", "--seeds", "1,2"], { encoding: "utf8", env: process.env });
+  assert.equal(out.status, 0, out.stderr);
+  assert.match(out.stdout, /^\d picker/);
+  assert.match(out.stdout, /\nAssumed:\n- The warehouse is not yours/);
+  const json = spawnSync(process.execPath, [CLI, "people", ORDERS, "--json", "--jobs", "2", "--maxPickers", "2", "--seeds", "[1,2]"], { encoding: "utf8", env: process.env });
+  assert.equal(JSON.parse(json.stdout).decision.mode, "knee");
+  const bad = spawnSync(process.execPath, [CLI, "people", ORDERS, "--nonsense", "1"], { encoding: "utf8" });
+  assert.match(bad.stderr, /unknown option --nonsense; people takes --file, --deadline/);
+});
+
 (async () => {
   let failed = 0;
   for (const [name, run] of tests.filter(([n]) => n.includes(process.argv[2] ?? ""))) {
