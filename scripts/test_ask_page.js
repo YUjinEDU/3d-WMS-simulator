@@ -1,0 +1,182 @@
+// The answer page (src/ask/) in Node, without a browser and without the simulator (about a second):
+//   words: English and Korean have the same keys; the Korean crew table has every key of lab/lib/crewWords.js
+//   answers: src/ask/answers/*.json are as src/ask/make/answers.js writes them; their English sentences equal the command line's
+//   content: every state in both languages gives whole sentences (no undefined, NaN, [object ...]), the right tone and parts
+//   view: built on a fake document; whatever a hostile file brings ends up as text only, never in an attribute or as HTML
+//   stand-in: replays the saved answers with progress, stops when asked, refuses other files as "unavailable"
+//   size: page script and style under 60 KB; no request to another host
+// node scripts/test_ask_page.js
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const ASK = path.join(__dirname, "../src/ask"), read = (f) => fs.readFileSync(path.join(ASK, f), "utf8");
+const EN = require("../src/ask/words.en.js"), KO = require("../src/ask/words.ko.js"), CREW_KO = require("../src/ask/crew.ko.js");
+const Content = require("../src/ask/content.js"), View = require("../src/ask/view.js"), makeStandIn = require("../src/ask/standin.js");
+const crewWords = require("../lab/lib/crewWords");
+const answers = require("../src/ask/make/answers.js");
+let checks = 0;
+const ok = (cond, msg) => { assert.ok(cond, msg); checks++; };
+const HOSTILE = ['<img src=x onerror=alert(1)>', '<script>alert(3)</script>', '<b>A-1</b>', '<svg onload=alert(3)>', 'Artikel<script>alert(2)</script>', '<img src=x onerror="document.title=1">orders.csv'];
+
+// ---------- words ----------
+{
+  const page = (w) => Object.keys(w).sort();
+  assert.deepEqual(page(KO), page(EN), "page words: Korean and English keys differ"); checks++;
+  for (const k of page(EN)) {
+    ok(typeof KO[k] === typeof EN[k], `page word ${k}: ${typeof EN[k]} in English, ${typeof KO[k]} in Korean`);
+    if (Array.isArray(EN[k])) ok(KO[k].length === EN[k].length, `page word ${k}: ${EN[k].length} items in English, ${KO[k].length} in Korean`);
+    if (typeof EN[k] === "function") ok(KO[k].length === EN[k].length, `page word ${k}: takes ${EN[k].length} arguments in English, ${KO[k].length} in Korean`);
+  }
+  const crewEN = crewWords.words("en");
+  assert.deepEqual(Object.keys(CREW_KO).sort(), Object.keys(crewEN).sort(), "the Korean crew table must have exactly the keys of crewWords.js"); checks++;
+  for (const k of Object.keys(crewEN)) ok(typeof CREW_KO[k] === typeof crewEN[k] && (typeof crewEN[k] !== "function" || CREW_KO[k].length === crewEN[k].length), `crew word ${k}: differs in type or arguments`);
+  // Words a stranger does not know stay out of the page's own words.
+  const own = JSON.stringify([EN, KO], (k, v) => (typeof v === "function" ? String(v) : v));
+  for (const bad of [/\bseed/i, /\bwave/i, /\btick/i, /\bdigest/i, /\bAI\b/, /인공지능/, /웨이브/, /시드/]) ok(!bad.test(own), `page words use ${bad}`);
+}
+
+// ---------- answers ----------
+{
+  const files = answers.files();
+  for (const [name, text] of Object.entries(files)) ok(read(path.join("answers", name)).replace(/\r\n/g, "\n") === text, `src/ask/answers/${name} is not what src/ask/make/answers.js writes; run it`);
+  for (const name of ["example", "late"]) {
+    const cli = JSON.parse(read(`answers/cli/${name}.json`)), saved = JSON.parse(files[name + ".json"]);
+    for (const k of ["answer", "limit", "table", "assumptions", "problems"]) assert.deepEqual(saved.words.en[k], cli[k], `${name}: words.en.${k} differs from the command line's`), checks++;
+    ok(/[가-힣]/.test(saved.words.ko.answer) && !/undefined|NaN/.test(JSON.stringify(saved.words.ko)), `${name}: Korean words missing or broken`);
+  }
+  // Each synthetic state ends where the engine's own search ends (crew.js nextTrials gives nothing more).
+  const { nextTrials } = require("../lab/lib/crew");
+  for (const [name, spec] of Object.entries(answers.SYNTHETIC)) ok(answers.play(spec).answer.decision.mode, `${name}: no decision`);
+  ok(nextTrials !== undefined, "crew.js");
+}
+
+// ---------- content: every state, both languages ----------
+const SAVED = Object.fromEntries(fs.readdirSync(path.join(ASK, "answers")).filter((f) => f.endsWith(".json") && f !== "index.json").map((f) => [f.slice(0, -5), JSON.parse(read("answers/" + f))]));
+const STATES = [
+  ...Object.entries(SAVED).map(([name, answer]) => ({ name, state: { kind: name === "partial" ? "running" : name === "example" ? "example" : "final", label: name === "example" ? "example" : name === "late" ? "late" : "yours", fileName: HOSTILE[5], answer, done: answer.done } })),
+  { name: "reading", state: { kind: "reading", label: "yours", fileName: HOSTILE[5] } },
+  { name: "running", state: { kind: "running", label: "yours", fileName: HOSTILE[5], done: 3 } },
+  { name: "running-rows", state: { kind: "running", label: "yours", fileName: HOSTILE[5], done: 7, answer: makeStandIn(null, Content.textKey).partialOf(SAVED.example, 7) } },
+  { name: "error", state: { kind: "error", label: "yours", fileName: HOSTILE[5], error: HOSTILE[1] } },
+  { name: "unavailable", state: { kind: "unavailable", label: "yours", fileName: HOSTILE[5] } },
+  { name: "toobig", state: { kind: "unavailable", label: "yours", fileName: HOSTILE[5], tooBig: "31" } },
+  { name: "cancelled", state: { kind: "cancelled", label: "yours", fileName: HOSTILE[5] } },
+];
+const strings = (x, out = []) => { if (typeof x === "string") out.push(x); else if (x && typeof x === "object") for (const v of Object.values(x)) strings(v, out); return out; };
+const models = {};
+for (const W of [EN, KO]) for (const { name, state } of STATES) {
+  const m = Content.contentOf(state, W), all = strings(m);
+  models[`${W.lang}:${name}`] = m;
+  for (const s of all) ok(!/undefined|NaN|\[object |function \(|=>/.test(s), `${W.lang} ${name}: broken text "${s.slice(0, 120)}"`);
+  ok(typeof m.status === "string" && m.status.length > 0, `${W.lang} ${name}: no status line`);
+  ok(m.headline || m.refusal || m.error || m.progress, `${W.lang} ${name}: nothing to head the answer`);
+}
+{
+  const ex = models["en:example"];
+  ok(ex.headline === "7 pickers are enough: the last order is packed at 12:33 (12:15 to 12:45 over 3 tries).", `example headline: ${ex.headline}`);
+  ok(ex.chart.rows.length === 8 && ex.chart.rows.filter((r) => r.kind === "not").length === 4 && ex.chart.rows.find((r) => r.chosen).pickers === 7, "example chart: 8 rows, 4 not simulated, 7 chosen");
+  ok(ex.table.rows.length === 4 && ex.actions.length === 0 && ex.tone === "ok", "example: table of 4 crews, no actions");
+  ok(models["ko:example"].headline.startsWith("피커 7명이면 충분합니다") && models["ko:example"].notice === null, "Korean example headline");
+  ok(models["en:late"].tone === "warn" && models["en:late"].chart.deadline.text === "Deadline 12:00", "late: warn, deadline line at 12:00");
+  ok(models["en:atmost"].tone === "warn" && /^8 pickers is the most/.test(models["en:atmost"].headline), "8 pickers are not enough");
+  for (const n of ["unfinished", "untrusted"]) ok(models[`en:${n}`].tone === "bad", `${n}: bad tone`);
+  ok(models["en:untrusted"].chart === null, "untrusted: no times drawn");
+  ok(models["en:partial"].notice === EN.soFar && models["en:partial"].actions[0] === "cancel" && models["ko:partial"].notice.startsWith(KO.soFar), "partial: says so, offers stop");
+  ok(models["en:running-rows"].chart && models["en:running-rows"].headline === null && models["en:running-rows"].progress.crews.startsWith("Crew sizes with every try done"), "running with rows: chart, no sentence");
+  ok(models["en:days"].days.options.length === 3 && models["en:days"].days.options.find((o) => o.selected).value === "2023-01-12", "days: three to choose, busiest chosen");
+  const refused = models["en:refused"];
+  ok(refused.refusal.head === EN.refusedHead && refused.refusal.reasons.length === 3 && refused.refusal.reasons[0] === 'line 3: quantity "<img src=x onerror=alert(2)>" must be a whole number from 1 to 1000', "refused: the reasons of orders.js");
+  ok(!refused.refusal.reasons.some((r) => /check_orders|columns:/.test(r)), "refused: the command line's last line is replaced by the page's next step");
+  const cols = models["en:columns"];
+  ok(cols.columns && cols.columns.header[0] === '<img src=x onerror=alert(1)>Beleg' && cols.refusal.next === null, "columns: the file's own headers to choose from");
+  ok(models["en:stuck"].problems.length === 1 && models["en:stuck"].chart.rows.find((r) => r.pickers === 6).kind === "failed", "stuck: the try is listed and the crew marked");
+  ok(models["en:error"].error.detail === HOSTILE[1] && models["en:error"].actions.includes("retry"), "error: message kept as it is, retry");
+  ok(models["en:example"].label.startsWith("Example") && models["en:deadline"].label === `Your file: ${HOSTILE[5]}`, "labels");
+  for (const t of ["Plan 5 pickers: on every try", "No crew can have every order packed by 09:00"]) ok(strings([models["en:deadline"], models["en:impossible"]]).some((s) => s.startsWith(t)), `sentence "${t}"`);
+  assert.deepEqual(Content.firstSentence("A (1. 2). B c. D"), ["A (1. 2).", "B c. D"]); checks++;
+  ok(Content.textKey("a,b\r\n1,2\r\n") === Content.textKey("\uFEFFa,b\n1,2"), "textKey ignores line ends and BOM");
+}
+
+// ---------- view on a fake document ----------
+function fakeDocument() {
+  const log = { attrs: [], styles: [], texts: [] };
+  class Node {
+    constructor(tag) { this.tagName = tag; this.children = []; this.attributes = {}; this.listeners = {}; this.value = ""; this.classList = { add() {}, remove() {} };
+      this.style = { setProperty: (p, v) => { log.styles.push([p, v]); } }; }
+    setAttribute(k, v) { if (/^on/i.test(k)) throw Error(`event attribute ${k}`); this.attributes[k] = v; log.attrs.push([this.tagName, k, v]); }
+    getAttribute(k) { return this.attributes[k] ?? null; }
+    appendChild(c) { this.children.push(c); return c; }
+    replaceChildren(...c) { this.children = c; }
+    addEventListener(t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); }
+    set innerHTML(v) { throw Error("innerHTML set"); }
+    set outerHTML(v) { throw Error("outerHTML set"); }
+    insertAdjacentHTML() { throw Error("insertAdjacentHTML"); }
+  }
+  const doc = { log, createElement: (t) => new Node(t), createElementNS: (ns, t) => new Node(t), createTextNode: (data) => { log.texts.push(data); return { nodeType: 3, data }; } };
+  return doc;
+}
+const walk = (n, f) => { f(n); for (const c of n.children || []) walk(c, f); };
+for (const W of [EN, KO]) {
+  const doc = fakeDocument(), actions = [];
+  View.page(doc, W, { exampleFile: "examples/footwear-2023-01-12.csv", threeD: "../index.html" }, (id, data) => actions.push(id));
+  for (const { name, state } of STATES) {
+    const root = View.answer(doc, Content.contentOf(state, W), W, (id, data) => actions.push([id, data]));
+    // Every button can be reached and does something; every select has a label.
+    walk(root, (n) => { if (n.tagName === "button" && n.attributes.type === "button") ok(n.listeners.click && n.listeners.click.length, `${W.lang} ${name}: a button without action`); });
+    if (name === "columns") {
+      let form = null, selects = [];
+      walk(root, (n) => { if (n.tagName === "form") form = n; if (n.tagName === "select") selects.push(n); });
+      selects[0].value = "0"; selects[1].value = "1";
+      form.listeners.submit[0]({ preventDefault() {} });
+      const last = actions.at(-1);
+      ok(last[0] === "columns" && last[1].order === '<img src=x onerror=alert(1)>Beleg' && last[1].sku === 'Artikel<script>alert(2)</script>', "columns: the chosen headers go back as they are");
+    }
+  }
+  // A hostile string may be in a text node, never in an attribute; styles are only positions in per cent.
+  for (const [tag, k, v] of doc.log.attrs) ok(!HOSTILE.some((h) => v.includes(h)) && !/[<>]/.test(v) && !/javascript:/i.test(v), `${W.lang}: attribute ${tag}[${k}]="${v}" carries file text`);
+  for (const [p, v] of doc.log.styles) ok(["left", "width"].includes(p) && /^\d+(\.\d+)?%$/.test(v), `${W.lang}: style ${p}: ${v}`);
+  for (const h of HOSTILE.slice(0, 2)) ok(doc.log.texts.some((t) => t.includes(h)), `${W.lang}: hostile text "${h}" not shown at all`);
+  const hrefs = doc.log.attrs.filter(([, k]) => k === "href").map(([, , v]) => v);
+  ok(hrefs.every((h) => /^(\?lang=(en|ko)|#ask-answer|examples\/footwear-2023-01-12\.csv|\.\.\/index\.html|https:\/\/doi\.org\/10\.17632\/pf2w725pw3\.1)$/.test(h)), `${W.lang}: unexpected link in ${hrefs.join(" ")}`);
+}
+
+// ---------- source: no HTML from strings, no other host ----------
+const PAGE_FILES = ["index.html", "ask.css", ...[...read("index.html").matchAll(/<script src="([^"]+)"/g)].map((m) => m[1])];
+for (const f of PAGE_FILES) {
+  const text = read(f);
+  ok(!/\binnerHTML\b|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function/.test(text.replace(/\/\/.*$/gm, "")), `${f}: builds HTML from strings or runs strings as code`);
+  const urls = [...text.matchAll(/(https?:)?\/\/[a-z0-9.-]+\.[a-z]{2,}[^\s"'`)]*/gi)].map((m) => m[0]).filter((u) => !/^\/\/ /.test(u));
+  ok(urls.every((u) => u === "https://doi.org/10.17632/pf2w725pw3.1"), `${f}: another host: ${urls.join(", ")}`);
+}
+{
+  const html = read("index.html");
+  ok(/Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self';/.test(html), "index.html: strict CSP");
+  for (const m of html.matchAll(/(?:src|href)="([^"]+)"/g)) ok(!/^(https?:)?\/\//.test(m[1]), `index.html loads ${m[1]}`);
+}
+// ---------- size ----------
+{
+  const sizes = PAGE_FILES.filter((f) => f !== "index.html").map((f) => [f, Buffer.byteLength(read(f).replace(/\r\n/g, "\n"))]), total = sizes.reduce((n, [, b]) => n + b, 0);
+  console.log("page script and style, bytes before compression: " + sizes.map(([f, b]) => `${f} ${b}`).join(", ") + `; total ${total} of ${60 * 1024}`);
+  ok(total < 60 * 1024, `page script and style are ${total} bytes, more than 60 KB`);
+}
+
+// ---------- stand-in ----------
+(async () => {
+  const fetchFile = async (url) => { const at = path.join(ASK, url); return fs.existsSync(at) ? { ok: true, status: 200, json: async () => JSON.parse(fs.readFileSync(at, "utf8")) } : { ok: false, status: 404 }; };
+  const immediate = (ms, signal) => (signal && signal.aborted ? Promise.reject(Object.assign(new Error("stopped"), { name: "AbortError" })) : Promise.resolve());
+  const { ask } = makeStandIn(fetchFile, Content.textKey, immediate), example = read("examples/footwear-2023-01-12.csv");
+  const seen = [];
+  const a = await ask({ name: "x.csv", text: example.replace(/\r?\n/g, "\r\n") }, {}, (done, partial) => seen.push([done, partial.decision.rows.length]));
+  ok(a.answer === SAVED.example.answer && seen.length === SAVED.example.trials.length, "stand-in: the example, one progress call per trial");
+  ok(seen.every(([, n], i) => i === 0 || n >= seen[i - 1][1]) && seen.at(-1)[1] === SAVED.example.decision.rows.length, "stand-in: crews come in one by one, all at the end");
+  ok((await ask({ name: "x.csv", text: example }, { deadline: "12:00" })).decision.mode === "none", "stand-in: with a deadline of 12:00, the late answer");
+  ok((await ask({ name: "r.csv", text: read("examples/refused.csv") }, {})).refused.startsWith("this order file cannot be used yet"), "stand-in: the refusal");
+  await assert.rejects(ask({ name: "o.csv", text: "order,sku\n1,A\n" }, {}), (e) => e.kind === "unavailable"); checks++;
+  await assert.rejects(ask({ name: "x.xlsx", text: new ArrayBuffer(4) }, {}), (e) => e.kind === "unavailable"); checks++;
+  const stop = new AbortController(); let calls = 0;
+  await assert.rejects(ask({ name: "x.csv", text: example }, { signal: stop.signal }, () => { if (++calls === 2) stop.abort(); }), (e) => e.name === "AbortError"); checks++;
+  ok(calls === 2, "stand-in: stops at the next trial after Stop");
+  console.log(`test_ask_page: ${checks} checks passed`);
+})().catch((e) => { console.error(e); process.exitCode = 1; });

@@ -12,10 +12,10 @@ const { readOrders } = require("../../../lab/lib/orders");
 const { parse } = require("../../../lab/lib/csv");
 const { nextTrials, decide } = require("../../../lab/lib/crew");
 const crewWords = require("../../../lab/lib/crewWords");
-const KO = require("../words.ko.js");
+const KO = require("../crew.ko.js");
 
 const HERE = path.join(__dirname, ".."), ANSWERS = path.join(HERE, "answers");
-crewWords.LANGS.ko = KO.crew; // the Korean table, registered without editing lab/
+crewWords.LANGS.ko = KO; // the Korean table, registered without editing lab/
 const json = (x) => JSON.parse(JSON.stringify(x)); // as the command line writes it: Infinity becomes null, undefined goes
 const clockMin = (s) => { const [h, m] = s.split(":").map(Number); return h * 60 + m; };
 const wordsOf = (decision, ctx) => Object.fromEntries(["en", "ko"].map((lang) => [lang, json(crewWords.render(decision, ctx, lang))]));
@@ -90,8 +90,15 @@ function build() {
   return out;
 }
 
+// Which file and deadline replays which answer (src/ask/standin.js), by a key of the file's text.
+function index() {
+  const { textKey } = require("../content.js"), key = (f) => textKey(fs.readFileSync(path.join(HERE, "examples", f), "utf8"));
+  return { files: [{ name: "footwear-2023-01-12.csv", key: key("footwear-2023-01-12.csv"), answer: "example" },
+    { name: "footwear-2023-01-12.csv", key: key("footwear-2023-01-12.csv"), deadline: "12:00", answer: "late" },
+    { name: "refused.csv", key: key("refused.csv"), answer: "refused" }, { name: "columns.csv", key: key("columns.csv"), answer: "columns" }] };
+}
 function files() {
-  return Object.fromEntries(Object.entries(build()).map(([name, a]) => [name + ".json", JSON.stringify(a, null, 1) + "\n"]));
+  return Object.fromEntries(Object.entries({ ...build(), index: index() }).map(([name, a]) => [name + ".json", JSON.stringify(a, null, 1) + "\n"]));
 }
 if (require.main === module) {
   const check = process.argv.includes("--check"), wrong = [];

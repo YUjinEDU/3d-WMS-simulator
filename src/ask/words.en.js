@@ -19,6 +19,7 @@
 
   chartTitle: "When the last order is packed, by number of pickers",
   chartKey: "Dot: the mean over the tries. Line: from the earliest to the latest try.",
+  duration: (min) => { const m = Math.round(min); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`; },
   pickers: (n) => `${n} picker${n === 1 ? "" : "s"}`,
   chosen: "the answer",
   deadline: (t) => `Deadline ${t}`,

@@ -50,7 +50,7 @@ One region holds the answer; a status line (`aria-live`) says what changed.
 
 1. **Korean.** The JSON carries finished English sentences, and the tool takes `lang: "en"` only. A page in Korean
    needs either the sentences in the page's language (the tool's `lang` accepting `ko`, with the Korean table of
-   `src/ask/words.ko.js`, key for key the one of `crewWords.js`), or `render()`'s `ctx` beside `decision`, so that the
+   `src/ask/crew.ko.js`, key for key the one of `crewWords.js`), or `render()`'s `ctx` beside `decision`, so that the
    page can word the decision itself. The saved answers here carry `words.ko`, made by `src/ask/make/answers.js` with
    the real `render()` and a rebuilt `ctx`.
 2. **A refusal as data.** A refused file makes the tool throw; the command line prints `Error: …` and gives no JSON.
