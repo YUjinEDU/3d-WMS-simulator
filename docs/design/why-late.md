@@ -102,13 +102,9 @@ last one is not a sample: it is the only run that reaches the aisle change on th
 - **Who blocked whom for an order** is the run log's blocker at the moment. "Waiting in the aisles" is also counted
   when a picker makes room (yields) and when it waits at an aisle mouth for the one-way lock. They are named by reason
   in the run log, not split here.
-- **Short reports with the pair picked.** With `stockRule enough`, about 1 % of orders in single_lines (10 of 1200 over three
-  tries) are never packed. Seen in the one-shelf case: the physical count says every line was picked (`kpi.picked` 48 of 48,
-  `kpi.short` 0), while the WMS has 2 of the 48 lines as SHORT ("Short at D-13-13 … found 0"). The pair then reaches
-  packing with no recorded pick and goes to the exception hold. Where the false short comes from is not established;
-  one candidate is the initial phantom stock (`phantomInitialRate` 0.01 is still in the config). The people tool's
-  `finished()` counts such an order as resolved, so its "last order packed" leaves them out silently. The engine
-  should record why a short was reported, and the people answer should count these orders.
+- **Short reports with the pair picked.** Found and fixed for `stockRule enough`: an unrecorded pick reports the line
+  short with the pair in the tote, and packing holds the order for ever. Not phantom stock. The original rules keep
+  it; `docs/design/unpacked-orders.md`. The answer now says how many orders of the file were not packed.
 - **A packing job's start per order** is read from the stations' `activeJob` each tick; the carton keeps only `packedAt`.
   Enough for the stages; a carton field `startedAt` would make it readable from a saved run alone.
 - **The time an order arrives in the engine** is known to the lab (the command that pushes its wave), not to the engine.

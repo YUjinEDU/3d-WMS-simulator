@@ -52,6 +52,7 @@ const { WarehouseSim, FIXED_DT, buildHeadlessLayout, unitLedger, LEDGER_STAGES, 
 const { expandWaveOrders } = require("../src/core/sim/wms/mapping");
 const { createMovementWatch } = require("./lib/movementWatch");
 const { containerPlaces } = require("../src/core/session/shipment");
+const { orderOutcomes } = require("../src/core/session/orderOutcome");
 const data = require("../data/footwear.json");
 const { demand, waves, skus } = require("../data/waves.json");
 let cad = null;
@@ -267,7 +268,26 @@ function run(cfg, hoursList, { name = null, events = [], onTick = null } = {}) {
       snaps[h] = snap;
     }
   }
-  return { label, cfg, snaps, g1: mv.g1, stalls: mv.episodes, flStalls: mv.forkliftEpisodes, occupancy: mv.occupancyEpisodes, endT: sim.simTime, sim: name ? sim : null }; // keep only stress sims alive
+  return { label, cfg, snaps, outcome: checkOutcomes(sim, label), g1: mv.g1, stalls: mv.episodes, flStalls: mv.forkliftEpisodes, occupancy: mv.occupancyEpisodes, endT: sim.simTime, sim: name ? sim : null }; // keep only stress sims alive
+}
+
+// O1: every order of the run is packed or named with a reason (orderOutcome.js), and the orders named "held" are
+// exactly the orders in exceptionHold. O2 (stockRule "enough"): no order is held or left with nothing picked.
+function checkOutcomes(sim, where) {
+  const o = orderOutcomes(sim, undefined, Infinity);
+  const named = Object.values(o.byReason).reduce((a, b) => a + b, 0);
+  assert.equal(o.packed + named, o.total, `O1 ${o.total} orders, ${o.packed} packed + ${named} named at end of ${where}`);
+  assert.equal(o.total, sim.orderLines.size, `O1 outcome covers ${o.total} of ${sim.orderLines.size} orders at end of ${where}`);
+  const heldIds = new Set(sim.holds.exceptionHold.filter((h) => h.orderId != null).map((h) => String(h.orderId)));
+  const namedHeld = o.unpacked.filter((u) => u.reason === "held").map((u) => u.id);
+  assert.deepEqual([...namedHeld].sort(), [...heldIds].sort(), `O1 held orders differ from exceptionHold at end of ${where}`);
+  if (STOCK === "enough") {
+    assert.equal(o.byReason.held, 0, `O2 ${o.byReason.held} orders held under stockRule enough at end of ${where}: ${JSON.stringify(o.unpacked.filter((u) => u.reason === "held").slice(0, 5))}`);
+    // An order for products with no pick shelf in the layout is short whatever the stock (dataset SKUs not slotted).
+    const short = o.unpacked.filter((u) => u.reason === "nothing" && u.detail !== "no shelf");
+    assert.equal(short.length, 0, `O2 ${short.length} orders short although their products have a shelf, under stockRule enough at end of ${where}: ${short.slice(0, 5).map((u) => u.id)}`);
+  }
+  return o;
 }
 
 // F1b, F5, F6 (hard at every snapshot).
@@ -423,7 +443,16 @@ console.log(`Hard assertions PASS on ${results.length}${QUICK ? " + 1 forced-can
   "  every tick: closure == 0, no negative stage, shipped monotone, identities I1-I3\n" +
   "  every 10 s: carton identity, F1 (no pair waits for a PACKED/SHIPPED order), F2 (ship only when every carton\n" +
   "              has departed; manifest pairs == packedQty; no refused pack-verify), wave trackers balance\n" +
-  "  snapshots:  F1b (no orphaned OPEN order), F5 (no pair from nothing, no sink), F6 (line qtyPicked == pickedQty)");
+  "  snapshots:  F1b (no orphaned OPEN order), F5 (no pair from nothing, no sink), F6 (line qtyPicked == pickedQty)\n" +
+  `  run end:    O1 (every order packed or named; held == exceptionHold)${STOCK === "enough" ? ", O2 (none held, none short that has a shelf)" : ""}`);
+{
+  const sum = (k) => results.reduce((n, r) => n + (k === "packed" || k === "packedShort" ? r.outcome[k] : r.outcome.byReason[k]), 0);
+  console.log(`  orders at run end, all runs: ${sum("packed")} packed (${sum("packedShort")} with a short line), ` +
+    ["held", "nothing", "packing", "picking", "not-released", "other"].map((k) => `${sum(k)} ${k}`).join(", "));
+  const noShelf = results.reduce((n, r) => n + r.outcome.unpacked.filter((u) => u.detail === "no shelf").length, 0);
+  console.log(`    of the "nothing" orders, ${noShelf} ask only for products with no pick shelf in the layout`);
+  for (const r of results) if (r.outcome.byReason.held) console.log(`    ${r.label}: ${r.outcome.byReason.held} held (${[...new Set(r.outcome.unpacked.filter((u) => u.reason === "held").map((u) => u.detail))].join("; ")})`);
+}
 
 // ---- Findings ----
 const flagged = [];
