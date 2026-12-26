@@ -169,7 +169,7 @@ True stock and positions are never sent.
 
 ## What is kept
 
-Everything is under `lab/out/` (or the folder in `WAREHOUSE_LAB_OUT`); delete it to start over.
+Everything is under `lab/out/` of a checkout of the repository, or `lab-results/` in the folder you run the npm package in (never inside the package), or the folder in `WAREHOUSE_LAB_OUT`; delete it to start over. See [the package](../docs/design/package.md).
 
 - `results/` one answer each: input, output, the trials used, hashes of the engine, data and lab.
 - `trials/` one simulated shift each, named by the hash of its settings and code. The same question is not computed

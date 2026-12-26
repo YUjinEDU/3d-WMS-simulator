@@ -103,3 +103,21 @@ jobs:
           path: appearance
           if-no-files-found: warn
           retention-days: 30
+
+  # The npm package as a person gets it: npm pack, a new empty folder outside the repository, `npx` and the installed package with a
+  # folder that cannot be written (scripts/test_package.js). Nothing is published.
+  package:
+    name: package (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run test:package
