@@ -95,6 +95,8 @@ async function checkSite(prefix) {
     for (const f of ASK_FILES()) pending.push([base + f, "ask/page.js", base + "ask/"]);
     // the engine's worker and the warehouse data, at the addresses src/ask/engine/index.js makes from its own
     for (const f of ["ask/trial.js", "footwear.json", "cad_layout.json", "waves.json"]) pending.push([base + f, "ask/engine.js", base + "ask/"]);
+    // the language files words.js writes into the 3D page (src/core/words/loader.js)
+    for (const f of ["words-en.js", "words-ko.js"]) pending.push([base + f, "words.js", base + "3d/"]);
     // 2. what the page references, followed to the end
     for (let i = 0; i < pending.length; i++) {
       const [url, from, pageUrl] = pending[i];
@@ -197,6 +199,38 @@ function pageLinks() {
   else fail("ask/page.js: the link to the 3D page is not new URL(\"../3d/\", <script address>)");
 }
 
+// One language per visit (docs/design/languages.md): words.js writes the tag of the file of the visit before app.js, the file holds that language's table
+// (English also the Korean stored.* sentences), and neither bundle holds a table.
+function languageFiles() {
+  const vm = require("vm");
+  const { tables, resolveLang } = require("../src/core/words");
+  const page = fs.readFileSync(path.join(dist, "3d/index.html"), "utf8");
+  const at = (n) => page.search(new RegExp(`<script[^>]*\\bsrc=["']?${n}\\.js`));
+  if (at("words") < 0 || at("words") > at("app")) fail("3d/index.html: words.js must be a script before app.js");
+  const loader = fs.readFileSync(path.join(dist, "words.js"), "utf8");
+  for (const [search, stored, browser, want] of [["?lang=ko", null, ["en"], "ko"], ["?lang=en", "ko", ["ko"], "en"], ["", "ko", ["en"], "ko"], ["", null, ["ko-KR"], "ko"], ["", null, ["fr", "en"], "en"], ["", null, [], "en"]]) {
+    const written = [];
+    const ctx = { document: { currentScript: { src: "https://host.example/some-repo/words.js" }, write: (s) => written.push(s) }, location: { search }, navigator: { languages: browser, language: browser[0] }, localStorage: { getItem: () => stored }, URL };
+    vm.runInNewContext(loader, ctx);
+    const wanted = resolveLang({ search, stored, browser });
+    if (wanted !== want) fail(`test: resolveLang ${search} is ${wanted}, not ${want}`);
+    if (written.join("") !== `<script src="https://host.example/some-repo/words-${want}.js"></script>`) fail(`words.js with ${JSON.stringify({ search, stored, browser })} wrote ${written.join("")}, expected the ${want} file next to it`);
+  }
+  const run = (file) => { const self = {}; self.self = self; vm.runInNewContext(fs.readFileSync(path.join(dist, file), "utf8"), self); return self.__wmsWords; };
+  const en = run("words-en.js"), ko = run("words-ko.js");
+  const storedKeys = Object.keys(tables.ko).filter((k) => k.startsWith("stored."));
+  if (JSON.stringify(en.en) !== JSON.stringify(tables.en)) fail("words-en.js: the English table differs from en.js");
+  if (JSON.stringify(Object.keys(en.ko)) !== JSON.stringify(storedKeys) || storedKeys.some((k) => en.ko[k] !== tables.ko[k])) fail("words-en.js: the Korean part must be the stored.* sentences of ko.js, and only them");
+  if (JSON.stringify(ko.ko) !== JSON.stringify(tables.ko) || ko.en !== undefined) fail("words-ko.js: must hold the whole Korean table and no English");
+  for (const bundle of ["app.js", "comparison.js"]) {
+    const js = fs.readFileSync(path.join(dist, bundle), "utf8");
+    // the longest few texts of each table are in a bundle only if the table is (the Korean the engine stores is in the code anyway, so stored.* is left out)
+    const longest = (table, skip) => Object.entries(table).filter(([k, v]) => typeof v === "string" && !skip(k)).sort((a, b) => b[1].length - a[1].length).slice(0, 5).map(([, v]) => JSON.stringify(v).slice(1, -1));
+    const inside = [...longest(tables.en, () => false), ...longest(tables.ko, (k) => k.startsWith("stored."))].filter((s) => js.includes(s));
+    if (inside.length) fail(`${bundle} still holds words: ${inside[0].slice(0, 50)}`);
+  }
+}
+
 function workflowChecks() {
   const dir = path.join(root, ".github", "workflows");
   const pages = path.join(dir, "pages.yml");
@@ -221,6 +255,7 @@ function workflowChecks() {
   }
   workflowChecks();
   pageLinks();
+  try { languageFiles(); } catch (e) { fail("language files: " + e.message); }
   try { await localServer(); } catch (e) { fail("serve.js: " + e.message); }
   if (showSizes && last) {
     const gz = (b) => zlib.gzipSync(b, { level: 9 }).length;

@@ -132,4 +132,17 @@ const model = new Set(require("./model_version").modelFiles().map((f) => path.re
   } finally { delete tables.en["test.n"]; delete tables.ko["test.n"]; setLang("ko"); void keep; void keepKo; }
   ok("t(): plural of each language, placeholders, a missing key is visible");
 }
+// 6. the Korean-only file the engine of the answer page is built with (webpack.config.js) answers as the words do in Korean, for every key
+{
+  const k = require("../src/core/words/korean");
+  setLang("ko");
+  const values = { count: 1234, n: 2, min: 3, max: 4, a: "x", b: "y", name: "z", picker: "P1", order: "O-1" };
+  const different = Object.keys(ko).filter((key) => k.t(key, values) !== t(key, values) || k.t(key) !== t(key));
+  assert.deepEqual(different, [], "korean.js and index.js differ in Korean for: " + different.slice(0, 5).join(", "));
+  assert.equal(k.t("no.such.key"), "no.such.key");
+  for (const key of Object.keys(ko).filter((x) => x.startsWith("stored."))) assert.equal(k.stored(key), require("../src/core/words").stored(key));
+  assert.equal(k.num(1234567.5), require("../src/core/words").num(1234567.5));
+  assert.equal(k.getLang(), "ko");
+  ok("korean.js (the engine's words) equals index.js in Korean for all " + Object.keys(ko).length + " keys");
+}
 console.log(`words: all passed (${checks} checks)`);

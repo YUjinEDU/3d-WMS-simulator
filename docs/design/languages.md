@@ -19,6 +19,20 @@ so a `t()` call at the top of a module is right. The comparison worker gets the 
 
 Where there is no page (Node: tests, the lab, the CLI; a worker; a context a test builds) the default is Korean, as before, so nothing that reads a Korean sentence changed, the engine of the answer page (`src/ask/engine`) included; `WMS_LANG=en` gives English, and a worker follows the `?lang=` of its own address.
 
+## Where the words are loaded from
+
+- **The 3D page: one table per visit** (measured 2026-12-27). `words.js` (1 KB) is the first script of `3d/index.html`; it writes the tag of `words-en.js` or `words-ko.js`
+  (76 KB / 25 KB gzip each), chosen by the same `lang.js` the words use, so the file is read and run before `app.js` and there is no flash of the other language
+  (it is a blocking script, not a swap afterwards). The English file also holds the Korean `stored.*` sentences, which `shown()` needs. `app.js` went from
+  1,539,679 to 1,390,835 bytes (gzip 465,842 to 416,108) and `comparison.js` from 535,878 to 387,051 (183,481 to 134,138); with the file of the visit a visitor
+  downloads 71 KB less raw, 24 KB less gzip, and one more request. The comparison worker (`comparison.js?lang=`) loads the same file with `importScripts`.
+  `src/core/words/tables.browser.js` is what the page build puts in place of `tables.js`; Node and the tests still have both tables. `scripts/test_static_site.js` runs `words.js`
+  in a context for six language cases and compares the files with the tables, and fails if a bundle holds a table again.
+- **The answer page's engine** (`dist/ask/engine.js`, `trial.js`) is built with `src/core/words/korean.js`, the same calls in Korean only (the engine says what it says
+  on the command line, and a trial's record holds those sentences): 708,093 to 632,409 bytes and 635,525 to 559,843, where it was 557 and 485 KB before the words
+  came into `src/core/session`. The 75 KB left is the whole Korean table; cutting it to the keys the engine can reach needs a list that grows stale
+  (keys are also made from variables), so it is not done. `scripts/test_words.js` checks `korean.js` against `index.js` for every key.
+
 ## Words in code
 
 - `t("key", { values })` returns the text; `{name}` is filled from `values`. A text is a string, or `{ one, other }` for a plural (the number is `count`; a `{count}` in

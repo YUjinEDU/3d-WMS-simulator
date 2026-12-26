@@ -83,11 +83,14 @@ function packagePatterns() {
 const site = (env) => ({
   name: "site",
   mode: "production",
-  entry: { app: "./src/app.js", comparison: "./src/core/session/comparison.worker.js" },
+  // words.js writes the tag of the language file of the visit (words-en.js or words-ko.js) before app.js: one table per visit, not both inside app.js and comparison.js
+  entry: { app: "./src/app.js", comparison: "./src/core/session/comparison.worker.js", words: "./src/core/words/loader.js", "words-en": "./src/core/words/file.en.js", "words-ko": "./src/core/words/file.ko.js" },
   // clean: dist/ is what is served and packed; a chunk of an older build must not stay in it
   output: { filename: "[name].js", path: join(__dirname, env.package ? "dist-package" : "dist"), clean: true },
   plugins: [
     new webpack.DefinePlugin({ __BUILD_INFO__: JSON.stringify(buildInfo()) }),
+    // the page reads its tables from the language file of the visit, not from inside the bundle (src/core/words/tables.browser.js)
+    new webpack.NormalModuleReplacementPlugin(/tables(\.js)?$/, (r) => { if (resolve(r.context, r.request).replace(/\\/g, "/").replace(/\.js$/, "") === join(__dirname, "src/core/words/tables").replace(/\\/g, "/")) r.request = join(__dirname, "src/core/words/tables.browser.js"); }),
     new CopyPlugin({ patterns: [...(env.package ? packagePatterns() : copied), ...splitFiles] }),
   ],
   watch: false,
@@ -112,6 +115,9 @@ function askEngine(env) {
     plugins: [
       new webpack.NormalModuleReplacementPlugin(/^node:(fs|path|crypto|zlib|vm)$/, (r) => { r.request = shim(r.request.slice(5)); }),
       new webpack.NormalModuleReplacementPlugin(/trials(\.js)?$/, (r) => { if (/^lab[\\/]lib[\\/]trials(\.js)?$/.test(relative(__dirname, resolve(r.context, r.request)))) r.request = join(__dirname, "src/ask/engine/trials.js"); }),
+      // The words of the page (src/core/words) are two tables, a language choice and a reverse lookup; the engine says what it says on the command line,
+      // in Korean (its records hold those sentences), so it gets the Korean-only file with the same calls (docs/design/languages.md)
+      new webpack.NormalModuleReplacementPlugin(/words(\/index(\.js)?)?$/, (r) => { if (resolve(r.context, r.request).replace(/\\/g, "/").replace(/\/index\.js$/, "") === join(__dirname, "src/core/words").replace(/\\/g, "/")) r.request = join(__dirname, "src/core/words/korean.js"); }),
       // sim_clone.js's own check (require.main === module) reads the data files; the page gives them to the engine instead
       new webpack.IgnorePlugin({ resourceRegExp: /^\.\.\/\.\.\/data\/.*\.json$/, contextRegExp: /scripts[\\/]research$/ }),
       new webpack.ProvidePlugin({ process: shim("process") }),
