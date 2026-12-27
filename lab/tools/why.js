@@ -12,7 +12,7 @@ const { record } = require("../lib/sayLater");
 const { words: crewWords } = require("../lib/crewWords");
 const store = require("../lib/store");
 const PEOPLE = require("./people")[0];
-const { roomSentences, errorWords: roomPeopleErrors } = require("../lib/peopleRoomWords");
+const { withRoom, errorWords: roomPeopleErrors } = require("../lib/peopleRoomWords");
 const { errorWords: roomErrors } = require("../lib/roomWords");
 const { RoomError } = require("../lib/rooms");
 
@@ -51,7 +51,7 @@ const WHY = {
       done.records.forEach((r, i) => { records.push(r); seen.push({ arm: next[i].arm, seed: next[i].seed, summary: summarize(r) }); });
     }
     const decision = decide(question, seen), w = words(input.lang);
-    const assumptions = [w.stock, ...(day.room ? roomSentences(day.room.data, input.lang) : [w.layout]), ...q.fileSentences(w, day)]; // a room: its own sentences (peopleRoomWords.js)
+    const said0 = [w.stock, ...(day.room ? [] : [w.layout]), ...q.fileSentences(w, day)], assumptions = day.room ? withRoom(said0, day.room.data, input.lang, { after: w.stock }).assumptions : said0; // a room: its own sentences after stock (peopleRoomWords.js), as answerWords does
     const said = render(decision, { origin: day.origin, question, assumptions }, input.lang);
     said.reading = day.reading;
     if (day.workday) said.answer = `${crewWords(input.lang).workday(day.workday)} ${said.answer}`; // first: what a day of work is here
