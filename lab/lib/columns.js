@@ -502,6 +502,7 @@ const CANCEL_WORD = /cancel|annul|storn|void|anulad|anulac|취소|キャンセ�
 const TIME_WORD = /(^|[^a-z])(at|on|date|time|datum|dt|day|timestamp|am|le|fecha|data|data)([^a-z]|$)|일시|일자|일$|시각|시간|日|時/;
 const NOT_A_MARK = /reason|request|why|note|grund|motivo|raison|사유|요청|철회|신청|fee|amount|total|price|금액|수수료|비용|quantity|qty|수량|\bby\b/;
 const STATUS_WORD = /status|state|statut|estado|stato|zustand|상태|ステータス|状態|状态/;
+const LINE_WORD = /claim|\bitem|\bline|클레임|품목|상품/; // the column speaks of one line of an order, whatever else the file writes once
 const flat = (s) => fold(String(s)).replace(/[\s_\-./:()]+/g, "");
 const CANCELLED_VALUES = new Set(["cancelled", "canceled", "cancel", "ordercancelled", "ordercanceled", "voided", "void", "wccancelled", "storniert", "storno", "annule", "annulee", "commandeannulee",
   "cancelado", "cancelada", "anulado", "anulada", "annullato", "cancellato", "geannuleerd", "취소", "취소완료", "주문취소", "취소됨", "전체취소", "취소처리완료", "취소완", "キャンセル", "キャンセル済み", "取消", "取消済み", "已取消", "已取消订单"].map(flat));
@@ -527,7 +528,7 @@ function cancelColumns(header, rows, chosen) {
   const says = (kind, cell) => (kind === "date" ? dateMark(cell) : kind === "status" ? CANCELLED_VALUES.has(flat(cell)) : dateMark(cell) || CANCELLED_VALUES.has(flat(cell)) || TRUE_VALUES.has(flat(cell)));
   const marks = new Map(), used = new Set();
   rows.forEach((r, row) => { for (const c of found) if (says(c.kind, r.cells[c.index])) { if (!marks.has(row)) marks.set(row, []); marks.get(row).push(c.index); used.add(c.index); } });
-  return { off: false, columns: found.filter((c) => used.has(c.index)), marks };
+  return { off: false, columns: found.filter((c) => used.has(c.index)).map((c) => ({ ...c, line: LINE_WORD.test(headerWords(c.name)) })), marks };
 }
 
 /**

@@ -152,14 +152,17 @@ function readTable(text, options = {}) {
     const once = orderFieldsOnce(header, cellsOf, [...byOrder.values()], cancel);
     for (const [k, by] of cancel.marks) {
       const id = ids[k]; if (!id) continue;
-      const mates = byOrder.get(id), empty = (m) => by.every((c) => (cellsOf[m][c] ?? "").trim() === "");
-      const whole = mates.every((m) => cancel.marks.has(m) || (once && empty(m)));
+      const mates = byOrder.get(id), own = by.filter((c) => !cancel.columns.find((x) => x.index === c).line), empty = (m) => own.every((c) => (cellsOf[m][c] ?? "").trim() === "");
+      const whole = mates.every((m) => cancel.marks.has(m) || (once && own.length > 0 && empty(m)));
       for (const m of whole ? mates : [k]) cancelRows.add(m);
       cancelIds.set(k, id);
     }
   }
   const timeOf = new Map(); // exports may give an order's time on its first row only: order -> its last reading
   let total = 0, previous = "", inherited = 0, negative = 0, negativeUnits = 0, zero = 0, since = 0;
+  // A row left out (cancelled, a return, a quantity of 0) may be the one that holds its order's time: the first row that stays gets it, in its cell too, so
+  // that a day cut from the file (orderDay.js) has it.
+  const leftTime = new Map(), keepTime = (id, cell) => { if (id && cell !== "" && !timeOf.has(id) && !leftTime.has(id) && !Number.isNaN(reading(cell).t)) leftTime.set(id, cell); };
   const notOrders = []; // lines that are a total, a subtotal or a note and not an order line: left out, said with their lines
   rows.forEach(({ line, cells }, row) => {
     const get = (f) => (at[f] === undefined ? "" : cells[at[f]] ?? "");
@@ -175,13 +178,14 @@ function readTable(text, options = {}) {
     previous = orderId || previous;
     if (cancelRows.has(row) && orderId) { // said by the file: not counted, not an error
       const q = at.qty === undefined ? 1 : number(get("qty"), sep);
-      cancelUnits += Number.isInteger(q) && q > 0 ? q : 0; cancelOrders.add(orderId); cancelTouched.add(row); return;
+      cancelUnits += Number.isInteger(q) && q > 0 ? q : 0; cancelOrders.add(orderId); cancelTouched.add(row);
+      keepTime(orderId, get("time")); return;
     }
     // A quantity that is not a number is the row's error. A return (negative) or an empty line (0) is left out and counted.
     const qty = at.qty === undefined ? 1 : number(get("qty"), sep);
     if (!Number.isInteger(qty)) { bad(line, `quantity "${get("qty")}" must be a whole number from 1 to ${MAX_QTY}${/^\d{1,3}([.,]\d{3})+$/.test(get("qty")) ? " (written like that it could be a thousands mark or a decimal one; write it without)" : /^[+-]?\d+[.,]\d+$/.test(get("qty")) ? " (a quantity with decimals is a weight, a length or a volume, not a number of pieces: the engine picks whole pieces, so give a column with the pieces, or round them yourself)" : ""}`); return; }
-    if (qty < 0) { negative++; negativeUnits -= qty; return; }
-    if (qty === 0) { zero++; return; }
+    if (qty < 0) { negative++; negativeUnits -= qty; keepTime(orderId, get("time")); return; }
+    if (qty === 0) { zero++; keepTime(orderId, get("time")); return; }
     if (qty > MAX_QTY && !keepBig) { bad(line, `quantity "${get("qty")}" must be a whole number from 1 to ${MAX_QTY}`); return; } // keepBig: the caller decides, per day (orderDay.js)
     // Odoo writes a product as "[CODE] Name".
     const base = get("sku").replace(/^\[([^\]]+)\].*$/, "$1"), size = get("size");
@@ -190,6 +194,7 @@ function readTable(text, options = {}) {
     if (!orderId || !base) return; // an empty order or SKU is that row's error, not a SKU the warehouse lacks
     let when_ = NO_TIME;
     if (at.time !== undefined) {
+      if (get("time") === "" && !timeOf.has(orderId) && leftTime.has(orderId)) cells[at.time] = leftTime.get(orderId);
       const cell = get("time");
       when_ = cell === "" && timeOf.has(orderId) ? timeOf.get(orderId) : reading(cell);
       timeOf.set(orderId, when_);

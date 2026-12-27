@@ -55,6 +55,10 @@ let loading = null, asked = 0, races = [], last = null; // last: the output of t
 const kept = new Set(), reading = new Set();
 let newest = null;
 function letGo() { for (const p of kept) if (p !== newest && !reading.has(p)) { fs.drop(p); fs.drop(`${p}.where.csv`); kept.delete(p); } }
+/** What the lab's store keeps of the questions before: the days cut from a file (people.js) and the inputs of trials, each as long as the file. The
+ * trials' records stay, and an answer on the page holds its own inputs (races). Only while no other question runs. */
+const inputs = () => (fs.existsSync(store.at("inputs")) ? fs.readdirSync(store.at("inputs")) : []);
+function letInputsGo() { if (reading.size <= 1) for (const name of inputs()) fs.drop(store.at("inputs", name)); }
 const cores = () => (typeof navigator !== "undefined" && navigator.hardwareConcurrency) || 2;
 /** What a round runs, per crew: [[pickers, packers, tries]] in the order first asked (the page says "3 pickers with 2 packers (3 tries)"). */
 const crewsOf = (list) => { const by = new Map(); for (const c of list) { const k = `${c.pickers}/${c.packers}`; by.set(k, [c.pickers, c.packers, (by.get(k) || [0, 0, 0])[2] + 1]); } return by.size ? [...by.values()] : null; };
@@ -103,7 +107,7 @@ async function ask(file, options, onProgress) {
   await load();
   const bytes = await bytesOf(file), where = `/visitor/${++asked}/${String(file.name || "orders.csv").replace(/[^\w.-]+/g, "_").slice(-80) || "orders.csv"}`;
   fs.put(where, bytes);
-  kept.add(where); reading.add(where); newest = where; letGo();
+  kept.add(where); reading.add(where); newest = where; letGo(); letInputsGo();
   try { return await askOf(where, file, options, onProgress); } finally { reading.delete(where); letGo(); }
 }
 async function askOf(where, file, options, onProgress) {
@@ -206,7 +210,7 @@ const canWatch = () => !watchNot();
 /** The text the 3D page reads for the crew the answer names (watchDay.js), or throws one sentence why not. The page keeps it (localStorage) and opens 3d/. */
 const watch = (pickers) => { const w = watched(); return watchDay({ race: w && w.race, answer: w && w.answer, runTrials: trials.runTrials, versions: trials.versions(), pickers }); };
 
-const about = () => ({ versions: trials.versions(), data: DATA, workers: trials.stats.workers(), jobs: jobsFor() });
+const about = () => ({ inputs: inputs().length, versions: trials.versions(), data: DATA, workers: trials.stats.workers(), jobs: jobsFor() });
 /** A finished trial's whole record as JSON text (as lab/out/trials/<key>.json holds it), or null: for checks and for a closer look. */
 const record = (key) => { const f = store.trialFile(key); return fs.existsSync(f) ? fs.readFileSync(f, "utf8") : null; };
 // prepare: fetch the warehouse data now (the page calls it when the visitor reaches for a file); ask() does it too.
