@@ -92,6 +92,15 @@ else (async () => {
       if (await ev("document.getElementById('ask-app').getAttribute('data-ready') === 'example'")) await waitFor("!!document.querySelector('#ask-race .race[data-ready]')", 20000);
       await ev("document.fonts.ready.then(() => true)");
     };
+    // The race's lanes: each crew's time stands the same way in every lane, under the crew on a phone, at its right from 600 px
+    // (race.css), never alone on a line under a long name while the others stand beside theirs.
+    const laneTimes = async (tag, width) => {
+      const lanes = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('#ask-race .room .crew')].map((p) => { const b = p.querySelector('b').getBoundingClientRect(), c = p.querySelector('.count').getBoundingClientRect(); return { label: p.querySelector('b').textContent, bTop: b.top, bBottom: b.bottom, bRight: b.right, cTop: c.top, cLeft: c.left, cH: c.height }; }))"));
+      for (const l of lanes) {
+        if (width < 600) assert.ok(l.cTop >= l.bBottom - 2, `${tag}: ${l.label}: its time is not on a line under the crew`);
+        else assert.ok(l.cTop < l.bTop + l.cH && l.cLeft >= l.bRight - 1, `${tag}: ${l.label}: its time is not beside the crew, at its right (${JSON.stringify(l)})`);
+      }
+    };
     const shoot = async (name) => {
       const height = await ev("Math.ceil(document.documentElement.scrollHeight)");
       await send("Emulation.setDeviceMetricsOverride", { width: asked, height: Math.min(height, 6000), deviceScaleFactor: 1, mobile: asked < 600 });
@@ -196,6 +205,7 @@ else (async () => {
       assert.equal(await ev("document.querySelectorAll('#ask-race .room').length"), 3, `race ${lang} ${width}: not three rooms`);
       assert.equal(await ev("[...document.querySelectorAll('#ask-race .room .done')].every((d) => !d.hidden)"), true, `race ${lang} ${width}: with reduced motion the last picture shows every room done`);
       assert.equal(await ev("[...document.querySelectorAll('#ask-race .room .at')].map((e) => e.textContent).join(',')"), finishes, `race ${lang} ${width}: the finishes are not the trace's`);
+      await laneTimes(`race ${lang} ${width}`, width);
       const box = await ev("(() => { const r = document.querySelector('#ask-race .race').getBoundingClientRect(), c = document.querySelector('#ask-race canvas').getBoundingClientRect(); return [Math.round(r.width), Math.round(c.width), Math.round(c.height)].join(' x '); })()");
       console.log(`race ${lang} ${width} ${scheme}: box, room ${box} px; finishes ${finishes}`);
       await ev("(() => { const r = document.querySelector('#ask-race input[type=range]'); r.value = String(r.min * 1 + (r.max - r.min) * 0.55); r.dispatchEvent(new Event('input')); return true; })()");
@@ -368,6 +378,7 @@ else (async () => {
         asked = width;
         await send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
         await ev("document.getElementById('ask-race').scrollIntoView(), true");
+        await laneTimes(`race of a climb day ${width}`, width);
         await shoot(`race-climb-en-${width}-light`);
       }
       asked = 1440;
