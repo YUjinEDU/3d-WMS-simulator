@@ -154,6 +154,17 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
     ok(say(p).startsWith(w.refusedHolds(w, "now", { places: 144, products: 260, spare: -116 }, null, "m").slice(0, 20)), `${lang} too small: the rooms tool refuses the room as given: "${say(p)}"`);
     wholeText(p, `${lang} too small`);
   }
+  // Too small, with the people button: it waits, says why, and the smallest change is a button that makes it; then it asks.
+  {
+    const p = page("example", { lang, search: "?room=4-3.6-1.5-1-6-m-u", people: true }), fix = p.one("rm-makeroom"), people = p.one("rm-people");
+    ok(people.disabled && p.one("rm-people-short").textContent === W.peopleShort && !fix.hidden && Object.values(W.makeRoom).some((f) => fix.textContent.startsWith(f(1).slice(0, 4))), `${lang} too small: the people button waits, the change is offered ("${fix.textContent}")`);
+    p.press(people);
+    ok(!p.asked.length, `${lang} too small: the people button asks nothing while the products do not fit`);
+    p.press(fix);
+    ok(!p.one("rm-fit").attributes.class.includes("rm-bad") && !people.disabled && fix.hidden && p.one("rm-people-short").textContent === "", `${lang} too small: the change makes room ("${p.one("rm-fit").textContent}")`);
+    p.press(people);
+    ok(p.asked.length === 1, `${lang} too small: after the change the people button asks`);
+  }
   // The changed room refused: one shelf instead of two.
   {
     const p = page("example", { lang });
@@ -351,8 +362,9 @@ function timing() {
   ok(/Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self';/.test(read("src/ask/make/room.html")), "room.html: the page's CSP");
   const bytes = ["src/ask/room.js", "src/ask/room.css"].map((f) => Buffer.byteLength(read(f).replace(/\r\n/g, "\n")));
   // What the form adds to a visit when it is plugged in, before compression (roomlab.js, the count, comes on top: about 105 KB built).
-  // 52,000 until 2026-12-27; 68,000 since the drawing became a room (walls, racks, measures, one round of the file) and the form three steps.
-  ok(bytes[0] + bytes[1] < 68000, `room.js and room.css are ${bytes[0] + bytes[1]} bytes, more than 68,000`);
+  // 52,000 until 2026-12-27; 68,000 since the drawing became a room (walls, racks, measures, one round of the file) and the form three steps;
+  // 69,000 for the button that makes room for the file's products and the people button that waits for it.
+  ok(bytes[0] + bytes[1] < 69000, `room.js and room.css are ${bytes[0] + bytes[1]} bytes, more than 69,000`);
   console.log(`room.js ${bytes[0]} and room.css ${bytes[1]} bytes; a key press ${times[15].toFixed(1)} ms (median of 30, the example)`);
   console.log(`test_ask_room: ${checks} checks passed`);
 }

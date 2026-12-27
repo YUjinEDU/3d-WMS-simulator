@@ -42,7 +42,8 @@
     if (!raceShown) raceShown = { data: want, slot, view: window.AskRace.mount(slot, want, { ...W(), ...RW(lang) }) };
   }
   function ownRace(s) {
-    const c = (raceCtl = new AbortController()), put = (d) => { if (c === raceCtl && state === s) { s.race = d; race(); } };
+    // one crew alone is no race: its place stays empty, and nothing is said of it (a file of few orders)
+    const c = (raceCtl = new AbortController()), put = (d) => { if (c === raceCtl && state === s) { s.race = d && d.crews && d.crews.length < 2 ? null : d; race(); } };
     put("preparing");
     engine.race({ signal: c.signal }).then(put, () => put(null));
   }
@@ -122,7 +123,7 @@
   async function run(req) {
     const due = req.options ? req.options.deadline : deadline();
     if (due === undefined) return;
-    request = { ...req, options: { ...(req.options || (room && stepNow ? { room: stepNow.people() } : {})), deadline: due } }; // a new file: in the visitor's room once there is one
+    request = { ...req, options: { ...(req.options || (room && stepNow ? { room: stepNow.people(), unit: room.unit } : {})), deadline: due } }; // a new file: in the visitor's room once there is one
     if (controller) controller.abort();
     if (raceCtl) raceCtl.abort();
     const mine = (controller = new AbortController()), name = req.name, here = { label: "yours", fileName: name, inRoom: !!request.options.room, exampleOrders: !!req.exampleOrders };

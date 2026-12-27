@@ -61,6 +61,7 @@ EN.page = {
     oneDay: () => "The file has one day, so its best sellers cannot be told from other days: products stand in no order (one map). A file of several days can place the best sellers.",
   },
   products: (file, kept) => kept ? EN.products(file, kept) : `The room holds the file's ${num(file)} products and no others.`,
+  tooSmall: "This room does not hold every product of your file. Under \"Your warehouse\" the form says how many places are short and has a button for the change that makes room.",
 };
 KO.page = {
   carry: (n, given) => given ? KO.carry(n, given)
@@ -71,17 +72,20 @@ KO.page = {
     oneDay: () => "파일이 하루뿐이라 다른 날로 잘 팔리는 상품을 알 수 없어, 상품을 순서 없이 놓았습니다(지도 하나). 여러 날의 파일이면 잘 팔리는 상품을 앞에 둘 수 있습니다.",
   },
   products: (file, kept) => kept ? KO.products(file, kept) : `방에는 파일의 상품 ${num(file)}가지만 있습니다.`,
+  tooSmall: "이 방에는 파일의 상품이 다 들어가지 않습니다. \"우리 창고\" 양식이 자리가 몇 개 모자라는지 알려 주고, 자리를 만드는 단추도 있습니다.",
 };
 
 const LANGS = { en: EN, ko: { ...EN, ...KO, places: { ...EN.places, ...KO.places }, error: { ...EN.error, ...KO.error }, page: { ...EN.page, ...KO.page, places: { ...EN.page.places, ...KO.page.places } } } };
 const words = (lang = "en", { page = false } = {}) => { const w = LANGS[lang] || EN; return page ? { ...w, ...w.page, places: { ...w.places, ...w.page.places } } : w; };
 
-const notesOf = (r, rw) => r.notes.map((n) => rw.note[n.code]?.(rw, n, r.unit)).filter(Boolean);
+const notesOf = (r, rw, unit = r.unit) => r.notes.map((n) => rw.note[n.code]?.(rw, n, unit)).filter(Boolean);
 /** The room's sentences for the "Assumed:" list, from ctx.room (question.js roomData). */
-function roomSentences(r, lang = "en", { page = false } = {}) {
+// unit: the lengths said in that unit instead of the room's own (the page's form, where the visitor chose feet; the data stays in metres).
+function roomSentences(r, lang = "en", { page = false, unit = null } = {}) {
   const w = words(lang, { page }), rw = roomWords.words(lang, { page });
   const pl = r.places.oneDay ? w.places.oneDay(r.places.seed) : r.places.rule === "scattered" ? w.places.scattered(r.places.given, r.places.seed) : w.places[r.places.rule](r.places.given);
-  return [rw.room(rw, r.form, r.unit), ...notesOf(r, rw), w.yours, w.carry(r.carry, r.carryGiven),
+  const u = unit || r.unit;
+  return [rw.room(rw, r.form, u), ...notesOf(r, rw, u), w.yours, w.carry(r.carry, r.carryGiven),
     w.trips(r.linesPerWave, r.waveWindowMin, r.carry), pl, w.products(r.products, r.kept), ...(r.slow ? [w.slow(r.slow)] : [])];
 }
 
@@ -90,8 +94,8 @@ function roomSentences(r, lang = "en", { page = false } = {}) {
  * people), or right after `after` (the stock sentence, for why, which says no layout with a room). One place for the tool and
  * for the page's answer worded again (answerWords.js). open: the page's open flags beside them (the room's: what it guessed).
  */
-function withRoom(assumptions, room, lang = "en", { replace = null, after = null, open = null, page = false } = {}) {
-  const said = roomSentences(room, lang, { page }), r = replace === null ? -1 : assumptions.indexOf(replace), a = after === null ? -1 : assumptions.indexOf(after);
+function withRoom(assumptions, room, lang = "en", { replace = null, after = null, open = null, page = false, unit = null } = {}) {
+  const said = roomSentences(room, lang, { page, unit }), r = replace === null ? -1 : assumptions.indexOf(replace), a = after === null ? -1 : assumptions.indexOf(after);
   if (r < 0 && a < 0) throw Error("withRoom: neither the sentence to replace nor the one to follow is among the assumptions");
   const i = r >= 0 ? r : a + 1, drop = r >= 0 ? 1 : 0;
   const out = { assumptions: [...assumptions.slice(0, i), ...said, ...assumptions.slice(i + drop)] };

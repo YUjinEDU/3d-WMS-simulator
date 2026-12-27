@@ -60,8 +60,9 @@
         return;
       }
       if (field) { field.setAttribute("aria-invalid", "false"); hint.textContent = W().roomStep.deadlineHint; }
-      if (own) return void page.run({ ...request, options: { ...request.options, deadline: due, room: people() } });
-      fetch(page.exampleFile).then((r) => r.text()).then((text) => page.run({ text, name: page.exampleName, exampleOrders: true, options: { deadline: due, room: people() } }),
+      const unit = page.room().unit;
+      if (own) return void page.run({ ...request, options: { ...request.options, deadline: due, room: people(), unit } });
+      fetch(page.exampleFile).then((r) => r.text()).then((text) => page.run({ text, name: page.exampleName, exampleOrders: true, options: { deadline: due, room: people(), unit } }),
         (e) => page.show({ label: "yours", inRoom: true, exampleOrders: true, kind: "error", error: e.message }));
     }
     /** A room in the address (?room=, the visitor's own, from a link or a reload): said in step 2 before the form opens. */

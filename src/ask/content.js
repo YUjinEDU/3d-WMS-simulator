@@ -104,7 +104,7 @@
     const own = answer.words && answer.words[W.lang] && answer.words[W.lang].refused, kind = answer.refused.split("\n").filter((l) => l.startsWith("- ")).map((l) => l.slice(2));
     const lines = (own || answer.refused).split("\n"), reasons = lines.filter((l) => l.startsWith("- ")).map((l) => l.slice(2));
     const more = reasons.length && /^and \d+ more$/.test(reasons.at(-1)) ? Number(/\d+/.exec(reasons.pop())[0]) : 0;
-    const list = reasons.length ? reasons : [answer.refused];
+    const list = reasons.length ? reasons : [own || answer.refused]; // one sentence: the page's words of it too
     // A needed column nothing in the file looks like cannot be asked with buttons: then the form with the whole header asks for both.
     const open = answer.ask || [], blank = open.some((x) => (x.field === "order" || x.field === "sku") && !(x.candidates && x.candidates.length));
     const asks = blank ? [] : open.filter((x) => x.candidates && x.candidates.length);

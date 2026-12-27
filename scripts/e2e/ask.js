@@ -310,10 +310,14 @@ else (async () => {
     console.log(`ask page engine: in the visitor's room: ${inRoom.head} ${inRoom.said}`);
     await ev("document.getElementById('ask-answer').scrollIntoView(), true");
     await shoot("room-answer-en-1440-light");
+    // The race of the room's day: left out when only one crew could run (a file of few orders), so it is shot only if it came.
     if (/^\d pickers? /.test(inRoom.head)) {
-      await waitFor("!!document.querySelector('#ask-race .race[data-ready]')", 240000);
-      await ev("document.getElementById('ask-race').scrollIntoView(), true");
-      await shoot("room-race-en-1440-light");
+      await waitFor("!document.querySelector('#ask-race .race.preparing')", 240000);
+      if (await ev("!!document.querySelector('#ask-race .race[data-ready]')")) {
+        await ev("document.getElementById('ask-race').scrollIntoView(), true");
+        await shoot("room-race-en-1440-light");
+      } else console.log("ask page engine: the room's day has no race (one crew only), and the page says nothing of it");
+      assert.ok(await ev("!document.querySelector('#ask-race .race:not([data-ready])')"), "the room's race: something half-made in its place");
     }
     // Stop while it runs: another unseen day, stopped after its first trial.
     await fresh();
