@@ -19,6 +19,7 @@ const { words: crewWords } = require("../lib/crewWords");
 const { wordsOf, whyWordsOf } = require("../lib/answerWords");
 const pace = require("../lib/pace");
 const { buildDefaultParams } = require("../../src/core/sim/parameters");
+const { roomHolds } = require("../../src/core/sim/floorPlan");
 const { roomSentences, roomOpen } = require("../lib/peopleRoomWords");
 const root = path.resolve(__dirname, "../.."), samples = path.join(root, "lab/samples");
 const WEBSHOP = path.join(samples, "people/webshop.csv"), ONE_DAY = path.join(samples, "orders.csv");
@@ -137,7 +138,8 @@ const notYours = /not yours|1\.47 m|three corridors|narrow aisles|trolley/;
   // now and carried into the changed one as the rooms tool carries them (roomCount carryInto), the seconds a pick the room now's.
   const EXAMPLE = path.join(root, "src/ask/examples/footwear-2023-01-12.csv");
   const answer = (file, room, then, extra = {}) => { const q = open({ text: text(file), encoding: null, ...extra.source }, { room, ...(then !== undefined && { then }), ...extra.input }, null), day = q.forDay(q.asks.at(-1));
-    return { data: day.room.data, map: new Map(q.base("day.csv", day, { packers: 2 }).layout.placement.map(([id, p]) => [p, id])) }; };
+    const layout = q.base("day.csv", day, { packers: 2 }).layout;
+    return { data: day.room.data, map: new Map(layout.placement.map(([id, p]) => [p, id])), layout, holds: q.holds }; };
   const sorted = (m) => JSON.stringify([...m].sort());
   // A moved table: every product where it stood (the example of the page, and webshop.csv); alone, placed again around the new table.
   for (const [name, file, room] of [["the example", EXAMPLE, { aisles: 12, aisleLengthM: 14.4, aisleWidthM: 1.5, levels: 4, productsPerShelf: 2 }], ["webshop.csv", WEBSHOP, OBJECT]]) {
@@ -165,6 +167,14 @@ const notYours = /not yours|1\.47 m|three corridors|narrow aisles|trolley/;
       const page = answer(WEBSHOP, { ...then, roomNow: R }, undefined, listed), cli = answer(WEBSHOP, R, change, listed);
       const same = [...want].filter(([x, id]) => page.map.get(x) === id).length;
       assert.ok(want.size === 58 && same === 58 && sorted(cli.map) === sorted(page.map), `${name}: ${same} of ${want.size} products where compareRooms puts them`);
+      // on the folded floor (floorPlan.js buildBlockFloor): the room played is the changed one, its crew limit and the legs at packing
+      // the count walks are that floor's (2 aisles of 1.5 m fold: 10.30 m a trip, not the 10.84 m of a room where nothing folds)
+      const played = page.layout, side = played.packing.replace(/^front-/, ""), legs = rc.packingLegsOf({ aisles: played.aisles, aisleWidthM: played.aisleWidthM, packing: side });
+      assert.ok(played.aisles === then.aisles && played.aisleLengthM === then.aisleLengthM && side === (then.packing ?? "middle"), `${name}: the room played is not the changed room (${JSON.stringify(played).slice(0, 160)})`);
+      assert.equal(c.changed.geometry.legsM, legs, `${name}: the count's legs at packing are not the played floor's`);
+      if (name === "one bay more") assert.ok(Math.abs(legs - 10.3) < 1e-9 && legs < rc.PACKING_LEGS_M, `${name}: the floor did not fold (${legs} m)`);
+      const holds = roomHolds({ aisles: played.aisles, aisleWidth: played.aisleWidthM, packing: played.packing });
+      assert.deepEqual(page.holds, holds, `${name}: the crew limit is not the changed room's`); assert.deepEqual(cli.holds, holds);
       assert.ok(page.data.pace.pickSec === nowAnswer.data.pace.pickSec && page.data.pace.roomNow, `${name}: ${page.data.pace.pickSec} s a pick against ${nowAnswer.data.pace.pickSec} s in the room now`);
       assert.equal(!!page.data.places.listGone, gone, `${name}: the list said to be another room (${JSON.stringify(page.data.places.listGone)})`);
       const en = roomSentences(page.data, "en").some((x) => /Your list describes a room of 2 aisles, not this one of 3: its products go over into it in their order along the walk from packing/.test(x));
@@ -175,7 +185,7 @@ const notYours = /not yours|1\.47 m|three corridors|narrow aisles|trolley/;
     const closed = answer(WEBSHOP, { ...R, aisles: 3, products: "closed-up", roomNow: R }, undefined, listed), closedCli = answer(WEBSHOP, R, "aisles=3 products=closed-up", listed);
     assert.ok(closed.data.places.rule === "closed-up" && sorted(closed.map) === sorted(closedCli.map) && roomSentences(closed.data, "en").some((x) => /stand closed up towards packing/.test(x)), "closed up: not counted as the rooms tool closes them up");
   }
-  ok("a changed room with the shop's list (3 aisles, one bay more, the table moved): 58 of 58 products where compareRooms puts them, the pick of the room now, the list said to be another room only with 3 aisles; closed up as rooms closes them");
+  ok("a changed room with the shop's list (3 aisles, one bay more, the table moved): 58 of 58 products where compareRooms puts them on the folded floor played (its legs at packing, its crew limit), the pick of the room now, the list said to be another room only with 3 aisles; closed up as rooms closes them");
 
   // ---- with the engine ----
   const quick = { maxPickers: 3, seeds: [1, 2] };
@@ -225,7 +235,7 @@ const notYours = /not yours|1\.47 m|three corridors|narrow aisles|trolley/;
   // The room holds its crew (floorPlan.js roomHolds): the garage of the browser check (2 aisles of 1.2 m) has space for 2 packing
   // tables and 3 pickers. With the example's orders more pickers would still help, so the search stops at the room's crew and one
   // line says why; a crew the visitor gives is still tried, without that line (two-rooms.md, "the room holds its crew").
-  const EXAMPLE = path.join(root, "src/ask/examples/footwear-2023-01-12.csv"), BOX = "aisles=2 length=4.8 width=1.2 shelves=4 per-shelf=12";
+  const BOX = "aisles=2 length=4.8 width=1.2 shelves=4 per-shelf=12";
   const cut = await call("people", { file: EXAMPLE, room: BOX, seeds: [1, 2] }, ctx), line = "This room has space for 2 packing tables and 3 pickers, so larger crews were not tried.";
   assert.ok(cut.trials.length && cut.trials.every((t) => t.pickers <= 3 && t.packers <= 2), JSON.stringify(cut.trials));
   assert.deepEqual(cut.ctx.roomCut, { packers: 2, pickers: 3, pickersCut: true });
@@ -251,5 +261,20 @@ const notYours = /not yours|1\.47 m|three corridors|narrow aisles|trolley/;
   const crewNone = (m) => (m.crewNone || Object.values(m).find((v) => v && v.crewNone).crewNone);
   assert.equal(crewNone(page.en)(3), "no crew of up to 3 pickers finishes"); assert.equal(crewNone(page.ko)(3), "피커 3명까지 어느 인원도 끝내지 못함");
   ok("no crew of up to the room's 3 pickers and 2 packers: the sentence says the limit tried (en, ko, the page's room step)");
+  // "How many people would the changed room need?": the limit is the changed room's (q.holds of the room played), both ways.
+  // The garage (3 pickers, 2 tables) changed to 4 aisles (7 and 3): the 4th picker is tried and no line about the garage's limit;
+  // 4 aisles changed to the garage: the search stops at 3 and 2 and says so, as for the garage asked alone.
+  const BIG = "aisles=4 length=4.8 width=1.2 shelves=4 per-shelf=12";
+  const more = await call("people", { file: EXAMPLE, room: BOX, then: "aisles=4", seeds: [1, 2] }, ctx);
+  assert.equal(more.ctx.hi, 7); assert.equal(more.ctx.packersMax, 3);
+  assert.ok(more.trials.some((t) => t.pickers > 3) && more.trials.every((t) => t.pickers <= 7 && t.packers <= 3), JSON.stringify(more.trials));
+  assert.ok(!more.text.includes("2 packing tables and 3 pickers"), more.limit);
+  const less = await call("people", { file: EXAMPLE, room: BIG, then: "aisles=2", seeds: [1, 2] }, ctx);
+  assert.equal(less.ctx.hi, 3); assert.equal(less.ctx.packersMax, 2);
+  assert.deepEqual(less.ctx.roomCut, { packers: 2, pickers: 3, pickersCut: true });
+  assert.ok(less.trials.every((t) => t.pickers <= 3 && t.packers <= 2) && less.limit.includes(line), less.limit);
+  const lessKo = await call("people", { file: EXAMPLE, room: BIG, then: "aisles=2", seeds: [1, 2], lang: "ko" }, ctx);
+  assert.ok(lessKo.limit.includes("이 방에는 포장대 2개와 피커 3명이 설 자리가 있어서, 더 큰 인원은 시도하지 않았습니다."), lessKo.limit);
+  ok("a changed room's limit is the changed room's: the garage made 4 aisles tries a 4th picker, 4 aisles made the garage stops at 3 and 2 and says so (en, ko)");
   console.log(`test_people_room: ${checks} checks passed`);
 })().catch((e) => { console.error(e); process.exitCode = 1; });
