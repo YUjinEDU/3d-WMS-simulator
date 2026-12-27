@@ -126,7 +126,7 @@ const PEOPLE = {
     // Several days answered: one headline over them, then each day's answer (what the file says is said once).
     const withYear = q.split.days.length > 0 && q.split.days[0].day.slice(0, 4) !== q.split.days.at(-1).day.slice(0, 4);
     const topCtx = { hi, deadline: input.deadline === undefined ? null : typeof input.deadline === "number" ? `${input.deadline} min` : /^\d+(\.\d+)?$/.test(input.deadline) ? `${input.deadline} min` : input.deadline, withYear };
-    const top = headline(parts.map((p) => ({ role: p.ask.role, day: p.ask.day, units: p.ask.units, decision: p.decision, why: p.why })), topCtx, input.lang);
+    const top = headline(parts.map((p) => ({ role: p.ask.role, day: p.ask.day, units: p.ask.units, decision: p.output ? p.output.decision : p.decision, why: p.why })), topCtx, input.lang); // the decision as saved (with originClock), as the page words it again (answerWords.js)
     const said = dayWords(input.lang), title = (p) => said.title(p.ask.role, p.ask.day, withYear);
     const sections = parts.map((p) => ({ title: title(p), ...(p.words ? { words: p.words } : { said: said.skipped(p.why) }) }));
     const output = { reading: parts[0].day.reading, answer: top, ctx: topCtx, parts: parts.map((p) => ({ role: p.ask.role, day: p.ask.day, units: p.ask.units, ...(p.output ?? { skipped: p.why, answer: said.skipped(p.why) }) })),

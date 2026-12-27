@@ -16,7 +16,10 @@ function raceOf(answer) {
   if (!d || !Number.isInteger(n)) return null;
   if (d.mode === "climb") return climbRace(answer);
   const packers = d.packers ?? d.chartPackers, rows = rowsOf(d), row = (p) => rows.find((r) => r.pickers === p && r.packers === packers);
-  const crews = [n - 1, n, n + 1].filter((p) => p >= 1 && p <= 8 && (p === n || (row(p) && row(p).packed)));
+  // A neighbour not run at the answer's packers (the chart at other packers, crew.js chartPackers) is a lane too when it finished
+  // at the chart's: traced fresh, without a try of its own; one that ran and did not finish is left out.
+  const chartRow = (p) => rows.find((r) => r.pickers === p && r.packers === d.chartPackers);
+  const crews = [n - 1, n, n + 1].filter((p) => p >= 1 && p <= 8 && (p === n || (row(p) ? !!row(p).packed : !!(chartRow(p) && chartRow(p).packed))));
   const tries = (answer.trials || []).filter((t) => t.packers === packers && t.status === "ok" && typeof t.packedAt === "number");
   const at = (p, seed) => tries.find((t) => t.pickers === p && t.seed === seed);
   const seeds = [...new Set(tries.filter((t) => t.pickers === n).map((t) => t.seed))].sort((a, b) => a - b);
