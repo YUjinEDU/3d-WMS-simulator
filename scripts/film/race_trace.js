@@ -22,7 +22,7 @@ const { fork } = require("node:child_process");
 const ROOT = path.resolve(__dirname, "../..");
 const FILE = "src/ask/examples/footwear-2023-01-12.csv";          // the example of the answer page, as example.json's "source" runs it
 const ANSWER = path.join(ROOT, "src/ask/answers/example.json");
-const PACKERS = 4;                                                  // people.js default, as the example was asked
+let PACKERS = 4; // the packers of every crew: those of the answer's recommended crew (main), people.js's default 4 until the answer names them
 const EVERY = 4;                                                    // ticks between samples: 1 s of the day
 
 const args = process.argv.slice(2), opt = (name, d) => { const i = args.indexOf(`--${name}`); return i < 0 ? d : args[i + 1]; };
@@ -85,7 +85,12 @@ const clock = (min) => { const m = Math.round(min); return `${String(Math.floor(
 
 async function main() {
   const { round, mean } = require("../../lab/lib/stats");
-  const answer = JSON.parse(fs.readFileSync(ANSWER, "utf8")), d = answer.decision, rec = d.recommended;
+  const answer = JSON.parse(fs.readFileSync(ANSWER, "utf8")), d = answer.decision;
+  // The answer recommends pickers, and perhaps packers too ({ pickers, packers } or decision.packers); otherwise the crews
+  // keep the packers the answer tried them with.
+  const named = d.recommended && typeof d.recommended === "object" ? d.recommended : null, rec = named ? named.pickers : d.recommended;
+  const recPackers = named?.packers ?? d.packers ?? null;
+  PACKERS = recPackers ?? (d.rows.filter((r) => r.pickers === rec).sort((a, b) => b.tried - a.tried)[0]?.packers ?? PACKERS);
   if (!Number.isInteger(rec)) throw Error("the example answer recommends no crew; there is nothing to race");
   const crews = opt("crews", null)?.split(",").map(Number) ?? [rec - 1, rec, rec + 1];
   const seedsOf = (c) => answer.trials.filter((t) => t.pickers === c && t.packers === PACKERS).map((t) => t.seed);
@@ -97,7 +102,7 @@ async function main() {
   const jobs = Math.max(1, Math.min(2, Number(opt("jobs", 2)))), started = process.cpuUsage();
   const queue = crews.flatMap((c) => seeds.map((s) => [c, s]));
   const runOne = ([c, s, bare]) => new Promise((resolve, reject) => {
-    const child = fork(__filename, ["--one", String(c), String(s), "--out", OUT, ...(bare ? ["--bare"] : [])], { stdio: "inherit" });
+    const child = fork(__filename, ["--one", String(c), String(s), "--packers", String(PACKERS), "--out", OUT, ...(bare ? ["--bare"] : [])], { stdio: "inherit" });
     child.on("exit", (code) => (code === 0 ? resolve() : reject(Error(`${c} pickers, seed ${s}: the run ended with code ${code}`))));
   });
   const runAll = () => Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, async () => { for (let x; (x = queue.shift());) await runOne(x); }));
@@ -134,7 +139,7 @@ async function main() {
   for (const c of crews) fs.copyFileSync(runFile(c, shown), path.join(OUT, `trace-${c}.json`));
   const { user, system } = process.cpuUsage(started);
   const race = {
-    file: FILE, packers: PACKERS, seeds, seed: shown, origin, originClock: clock(origin), totalOrders: first.totalOrders, recommended: rec, answer: answer.answer,
+    file: FILE, packers: PACKERS, packersRecommended: recPackers !== null, seeds, seed: shown, origin, originClock: clock(origin), totalOrders: first.totalOrders, recommended: rec, answer: answer.answer,
     crews: crews.map((c) => ({ pickers: c, packedAt: ends[c][shown], packedClock: clock(origin + ends[c][shown]), waitPct: read(c, shown).waitPct,
       answerMean: clock(origin + round(meanOf(c), 1)), tries: Object.fromEntries(seeds.map((s) => [s, clock(origin + ends[c][s])])) })),
     problems, cpuSec: { runs: +cpu.reduce((a, b) => a + b, 0).toFixed(1), parent: +((user + system) / 1e6).toFixed(1) },
@@ -143,7 +148,7 @@ async function main() {
   const shownMin = (x) => Math.round(origin + x); // the minute a clock shows
   const numbers = {
     _: "Written by scripts/film/race_trace.js (npm run film:race) beside the race film; never typed. Times are clock times of the try shown (seed). savedMin: minutes between the clocks shown for one picker fewer and this crew, on the same seed; savedByLastMin: the same before the clocks round it. waitPct: share of the pickers' time spent waiting (the answer's \"Waiting in aisles\"). earliest/latest: over the answer's seeds, for the crews in the film.",
-    file: FILE, seed: shown, seeds, start: clock(origin), recommended: rec, film: crews,
+    file: FILE, seed: shown, seeds, start: clock(origin), recommended: rec, packers: PACKERS, packersRecommended: recPackers !== null, film: crews,
     crews: table.map((c) => {
       const t = endAt(c), prev = c > 1 ? endAt(c - 1) : null, row = d.rows.find((r) => r.pickers === c && r.packers === PACKERS);
       return { pickers: c, finish: clock(origin + t.packedAt), finishMin: round(t.packedAt, 1),
@@ -165,5 +170,5 @@ async function main() {
   console.log("same as the example answer: mean, earliest and latest end of every crew");
 }
 
-if (args[0] === "--one") one(Number(args[1]), Number(args[2]), args.includes("--bare"));
+if (args[0] === "--one") PACKERS = Number(opt("packers", PACKERS)), one(Number(args[1]), Number(args[2]), args.includes("--bare"));
 else main().catch((e) => { console.error(e.message); process.exit(1); });

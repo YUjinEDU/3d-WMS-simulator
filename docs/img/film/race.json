@@ -9,6 +9,8 @@
  ],
  "start": "07:37",
  "recommended": 3,
+ "packers": 4,
+ "packersRecommended": false,
  "film": [
   2,
   3,
