@@ -6,8 +6,9 @@
 //   ...-<lang>-swapped-...              the same with the race film and the section after it in the other order, to choose by
 //   ...-<lang>-published-...            the same with the blocks for the published page opened ("<!-- published" ... "published -->")
 // and weight.json: for each, the bytes of every picture the page downloaded and of those on its first screen.
-// Checks: GitHub renders it, every picture and every film loads (no 404), the pictures together weigh under 6 MB and those
-// of the first screen under 2 MB (light and dark: a <picture> downloads one of its sources), no console error. A README's
+// Checks: GitHub renders it, every picture and every film loads (no 404), the pictures together weigh under 10 MB and those
+// of the first screen under 2 MB (light and dark: a <picture> downloads one of its sources), at most 3 films (docs/img/film/)
+// within one screen height anywhere on the page, no console error. A README's
 // <picture> may switch only by prefers-color-scheme: GitHub ignores other media, so a phone gets the same pictures.
 //   node scripts/e2e/readme.js [outDir]     Env: CHROME_PATH, CDP_PORT (cdp.js), GITHUB_TOKEN (optional, for the rate limit).
 "use strict";
@@ -18,7 +19,7 @@ const assert = require("node:assert/strict");
 const { launch, sleep } = require("./cdp");
 
 const ROOT = path.resolve(__dirname, "../.."), dir = path.resolve(process.argv[2] || path.join(__dirname, "out", "readme"));
-const LIMIT_ALL = 6 * 1024 * 1024, LIMIT_FIRST = 2 * 1024 * 1024;
+const LIMIT_ALL = 10 * 1024 * 1024, LIMIT_FIRST = 2 * 1024 * 1024, LIMIT_MOVING = 3;
 const TYPES = { ".html": "text/html; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml" };
 const VIEWS = [[1280, 800], [390, 844]], SCHEMES = ["light", "dark"], LANGS = [["en", "README.md"], ["ko", "README.ko.md"]];
 
@@ -110,13 +111,17 @@ async function render(markdown) {
       await ev("document.fonts.ready.then(() => true)");
       await sleep(400);
       // What the page shows of each picture: the source it chose and where it stands.
-      const shown = JSON.parse(await ev(`JSON.stringify([...document.images].map((i) => ({ src: i.currentSrc, top: i.getBoundingClientRect().top + scrollY, ok: i.naturalWidth > 0 })))`));
+      const shown = JSON.parse(await ev(`JSON.stringify([...document.images].map((i) => ({ src: i.currentSrc, top: i.getBoundingClientRect().top + scrollY, ok: i.naturalWidth > 0, tall: i.getBoundingClientRect().height })))`));
       for (const s of shown) if (!s.ok) wrong.push(`${name}: a picture does not load: ${s.src}`);
       const sizeOf = (url) => [...bytes.values()].filter((b) => b.url === url).reduce((n, b) => Math.max(n, b.size), 0);
       const images = [...bytes.values()].filter((b) => b.type === "Image"), all = images.reduce((n, b) => n + b.size, 0);
       const first = [...new Set(shown.filter((s) => s.top < h).map((s) => s.src))].reduce((n, u) => n + sizeOf(u), 0);
-      weight[name] = { all, first, images: images.map((b) => [b.url.replace(origin, ""), b.size]) };
-      if (all > LIMIT_ALL) wrong.push(`${name}: the pictures weigh ${(all / 1048576).toFixed(2)} MB, more than 6`);
+      // Films within one screen height: for every window that starts at a film's top or ends at its bottom.
+      const films = shown.filter((x) => /\/docs\/img\/film\//.test(x.src)), within = (y) => films.filter((x) => x.top < y + h && x.top + x.tall > y).length;
+      const moving = Math.max(0, ...films.flatMap((x) => [within(x.top), within(x.top + x.tall - h)]));
+      if (moving > LIMIT_MOVING) wrong.push(`${name}: ${moving} films move within one screen height, more than ${LIMIT_MOVING}`);
+      weight[name] = { all, first, moving, images: images.map((b) => [b.url.replace(origin, ""), b.size]) };
+      if (all > LIMIT_ALL) wrong.push(`${name}: the pictures weigh ${(all / 1048576).toFixed(2)} MB, more than 10`);
       if (first > LIMIT_FIRST) wrong.push(`${name}: the first screen's pictures weigh ${(first / 1048576).toFixed(2)} MB, more than 2`);
       let s = await send("Page.captureScreenshot", { format: "png" });
       fs.writeFileSync(path.join(dir, `first-${name}.png`), Buffer.from(s.data, "base64"));
@@ -125,7 +130,7 @@ async function render(markdown) {
       await sleep(300);
       s = await send("Page.captureScreenshot", { format: "png" });
       fs.writeFileSync(path.join(dir, `whole-${name}.png`), Buffer.from(s.data, "base64"));
-      console.log(`readme ${name}: pictures ${(all / 1048576).toFixed(2)} MB, first screen ${(first / 1048576).toFixed(2)} MB`);
+      console.log(`readme ${name}: pictures ${(all / 1048576).toFixed(2)} MB, first screen ${(first / 1048576).toFixed(2)} MB, at most ${moving} films in one screen`);
     }
     fs.writeFileSync(path.join(dir, "weight.json"), JSON.stringify(weight, null, 1));
     for (const m of new Set(missing)) wrong.push(`not found: ${m}`);

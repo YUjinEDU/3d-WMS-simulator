@@ -392,6 +392,7 @@ for (const W of [EN, KO]) {
     `${W.lang} climb: the crews named are marked, each beside its own time (${marked.map((x) => x.label)})`);
   const doc = fakeDocument(), fig = []; walk(View.answer(doc, m, W, () => {}), (n) => { if (n.tagName === "figure") fig.push(n.attributes.class); });
   ok(fig.length === 1 && fig[0] === "chart crews", `${W.lang} climb: the chart has the wide label column (${fig})`);
+  ok(W.crewLabel(2, 1).split(", ").every((half) => !/ /.test(half)), `${W.lang} climb: a crew's label breaks only at its comma (${JSON.stringify(W.crewLabel(2, 1))})`);
   const ex = []; walk(View.answer(doc, Content.contentOf({ kind: "example", label: "example", answer: SAVED.example }, W), W, () => {}), (n) => { if (n.tagName === "figure") ex.push(n.attributes.class); });
   ok(ex.join() === "chart", `${W.lang}: the example's chart keeps the narrow one (${ex})`);
 }

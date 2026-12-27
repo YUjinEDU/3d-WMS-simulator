@@ -17,11 +17,14 @@ def main(folder, out, width, quality, ms, kmax):
     if not files:
         raise SystemExit("no frames in " + folder)
 
+    # Every frame at the size of the first at that width (a picture a pixel larger or smaller, as a scaled screenshot can
+    # come out, would make the animation fail).
+    first = Image.open(files[0])
+    size = (width, round(first.height * width / first.width / 2) * 2)
+
     def load(f):
         im = Image.open(f).convert("RGB")
-        if im.width != width:
-            im = im.resize((width, round(im.height * width / im.width / 2) * 2), Image.LANCZOS)
-        return im
+        return im if im.size == size else im.resize(size, Image.LANCZOS)
 
     frames = [load(f) for f in files]
     frames[0].save(out, format="WEBP", save_all=True, append_images=frames[1:], duration=ms, loop=0, quality=quality,
