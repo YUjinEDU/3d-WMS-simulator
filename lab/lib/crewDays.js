@@ -74,20 +74,21 @@ function verdict(decision, hi) {
 
 /**
  * parts: [{ role, day, units, decision }] in the order of plan(); a part skipped by secondQuestion() has decision null and why.
- * ctx: { hi (most pickers tried), deadline (clock text or null), withYear, days (how many days the file has) }.
+ * ctx: { hi (most pickers tried), deadline (clock text or null), withYear, days (how many days the file has), room (the crew a
+ * room has room for when it set hi: floorPlan.js roomHolds; people.js), packersMax (the most packers tried when a room set it; 8) }.
  * Returns the headline as text (the example of the brief: "On a normal day (12 March) 3 pickers are enough; on your busiest day (27 November) you need 6.").
  */
 function headline(parts, ctx, lang = "en") {
   if (lang === "ko") return headlineKo(parts, ctx);
-  const w = words(lang), hi = ctx.hi ?? 8, dl = ctx.deadline ?? null;
+  const w = words(lang), hi = ctx.hi ?? 8, kMax = ctx.packersMax ?? 8, dl = ctx.deadline ?? null;
   const label = (p) => p.role === "normal" ? `a normal day (${dayName(p.day, ctx.withYear)}, ${plural(p.units, "unit")})` : p.role === "given" ? `${dayName(p.day, ctx.withYear)} (${plural(p.units, "unit")})`
     : p.role === "both" ? `your busiest day and a normal day (${dayName(p.day, ctx.withYear)}, ${plural(p.units, "unit")})` : `your busiest day (${dayName(p.day, ctx.withYear)}, ${plural(p.units, "unit")})`;
   const done = (v) => (v.origin !== null ? `by ${w.clock(v.origin + v.at)}` : `in ${w.duration(v.at)}`);
   const say = (p, v, first) => { // what happens on this day, as a clause after "on <label>"
-    if (v.kind === "climb") return v.fits ? `${w.crew(w, v.pickers, v.packers)} ${one(v) ? "is" : "are"} done ${done(v)}` : `no crew of up to ${v.packers === null ? w.pickers(8) : "8 and 8"} gets it out in a working day of 8 hours (the largest that still helps, ${w.crew(w, v.pickers, v.packers)}, is done ${done(v)})`;
+    if (v.kind === "climb") return v.fits ? `${w.crew(w, v.pickers, v.packers)} ${one(v) ? "is" : "are"} done ${done(v)}` : `no crew of up to ${v.packers === null ? w.pickers(hi) : `${hi} and ${kMax}`} gets it out in a working day of 8 hours (the largest that still helps, ${w.crew(w, v.pickers, v.packers)}, is done ${done(v)})`;
     if (v.kind === "none") return !p.decision ? "it has more work than the normal day, which no crew could do, so it was not simulated" : v.mode === "unfinished" ? `even ${w.pickers(hi)} do not pack every order within the time simulated`
       : dl ? `no crew of up to ${w.pickers(hi)} holds your deadline of ${dl}` : "no crew gave a usable answer";
-    if (v.kind === "most") return `${w.pickers(v.pickers)} is the most this model can simulate, and more would still help`;
+    if (v.kind === "most") return `${w.pickers(v.pickers)} is the most ${ctx.room ? "this room has space for" : "this model can simulate"}, and more would still help`;
     return first ? `${w.crew(w, v.pickers, v.packers)} ${one(v) ? (dl ? "holds" : "is") : (dl ? "hold" : "are")} ${dl ? `your deadline of ${dl}` : "enough"}` : `you need ${v.packers === null ? v.pickers : w.crew(w, v.pickers, v.packers)}`;
   };
   const one = (v) => v.pickers === 1 && v.packers === null;
@@ -108,14 +109,14 @@ function headline(parts, ctx, lang = "en") {
 const dayNameKo = (iso, withYear = false) => { const [y, m, d] = iso.split("-").map(Number); return `${withYear ? `${y}년 ` : ""}${m}월 ${d}일`; };
 function headlineKo(parts, ctx) {
   const doneKo = (v) => (v.origin !== null ? `${w.clock(v.origin + v.at)}까지` : `${w.duration(v.at)} 안에`);
-  const w = words("ko"), hi = ctx.hi ?? 8, dl = ctx.deadline ?? null, units = (n) => `${thousands(n)}개`;
+  const w = words("ko"), hi = ctx.hi ?? 8, kMax = ctx.packersMax ?? 8, dl = ctx.deadline ?? null, units = (n) => `${thousands(n)}개`;
   const label = (p) => { const at = `(${dayNameKo(p.day, ctx.withYear)}, ${units(p.units)})`; return p.role === "normal" ? `평소 하루${at}` : p.role === "given" ? `${dayNameKo(p.day, ctx.withYear)}(${units(p.units)})` : p.role === "both" ? `가장 바쁜 날이자 평소 하루${at}` : `가장 바쁜 날${at}`; };
   const enough = (n, k = null) => `${w.crew(w, n, k)}이면 ${dl ? `마감 ${dl}을 지킵니다` : "충분합니다"}`;
   const say = (p, v, first) => {
-    if (v.kind === "climb") return v.fits ? `${w.crew(w, v.pickers, v.packers)}이면 ${doneKo(v)} 모두 포장됩니다` : `${v.packers === null ? w.pickers(8) : "피커 8명과 포장 인원 8명"}까지 어떤 인원도 하루 근무 8시간 안에 내보내지 못합니다(아직 도움이 되는 가장 큰 인원인 ${w.crew(w, v.pickers, v.packers)}이면 ${doneKo(v)} 끝납니다)`;
+    if (v.kind === "climb") return v.fits ? `${w.crew(w, v.pickers, v.packers)}이면 ${doneKo(v)} 모두 포장됩니다` : `${v.packers === null ? w.pickers(hi) : `피커 ${hi}명과 포장 인원 ${kMax}명`}까지 어떤 인원도 하루 근무 8시간 안에 내보내지 못합니다(아직 도움이 되는 가장 큰 인원인 ${w.crew(w, v.pickers, v.packers)}이면 ${doneKo(v)} 끝납니다)`;
     if (v.kind === "none") return !p.decision ? "평소 하루보다 일이 많은데 평소 하루를 해낸 인원이 없어 시뮬레이션하지 않았습니다" : v.mode === "unfinished" ? `${w.pickers(hi)}으로도 시뮬레이션한 시간 안에 모든 주문을 포장하지 못합니다`
       : dl ? `${w.pickers(hi)}까지 어떤 인원도 마감 ${dl}을 지키지 못합니다` : "쓸 만한 답을 준 인원이 없습니다";
-    if (v.kind === "most") return `${w.pickers(v.pickers)}이 이 모델이 시뮬레이션할 수 있는 최대이고, 더 늘려도 도움이 됩니다`;
+    if (v.kind === "most") return `${w.pickers(v.pickers)}이 ${ctx.room ? "이 방에 설 자리가 있는" : "이 모델이 시뮬레이션할 수 있는"} 최대이고, 더 늘려도 도움이 됩니다`;
     return first ? enough(v.pickers, v.packers) : `${w.crew(w, v.pickers, v.packers)}이 필요합니다`;
   };
   const vs = parts.map((p) => verdict(p.decision, hi)), asks = vs.some((v) => v.kind === "climb" && v.fits) ? ASK.ko : "";

@@ -167,6 +167,9 @@ const notYours = /not yours|1\.47 m|three corridors|narrow aisles|trolley/;
   // 4 pickers given: tried; packing runs on after picking at the room's 2 tables, so only the packers were cut, and the line says that
   assert.ok(wide.trials.some((t) => t.pickers === 4) && !wide.text.includes("larger crews were not tried"), "a crew the visitor gives is tried, without the room's line about pickers");
   assert.ok(wide.trials.every((t) => t.packers <= 2) && (wide.ctx.roomCut === undefined || wide.limit.includes("This room has space for 2 packing tables, so more packers were not tried.")), wide.limit);
-  ok("the garage holds 2 packers and 3 pickers: the search stops there and says so in one line (en, ko); --max-pickers 4 is still tried");
+  // 2 packers given, the room's tables: no third packer is tried for a table the room lacks, and "8 packers is the most" is not said
+  const two = await call("people", { file: EXAMPLE, room: BOX, seeds: [1], packers: 2 }, ctx);
+  assert.ok(two.trials.every((t) => t.packers === 2 && t.pickers <= 3) && !/8 packers/.test(two.text) && two.text.split("This room has space for").length === 2, two.limit);
+  ok("the garage holds 2 packers and 3 pickers: the search stops there and says so in one line (en, ko); --max-pickers 4 is still tried; --packers 2 tries no third");
   console.log(`test_people_room: ${checks} checks passed`);
 })().catch((e) => { console.error(e); process.exitCode = 1; });

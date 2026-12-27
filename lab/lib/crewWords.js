@@ -90,7 +90,8 @@ const EN = {
   packing: (w, picked, packed, n, more, k) => `Packing sets the finish, so the answer is one more packer: picking ends ${w.when(picked, k)}, but with ${w.packers(n)} the last order is packed only ${w.when(packed, k)}. With ${w.packers(n + 1)} it would be packed ${w.when(more, k)}.`,
   packingTaken: (w, picked, packed, n, more, k, answer) => `Packing sets the finish, so the answer has ${answer === n + 1 ? "one more packer" : w.packers(answer)}: picking ends ${w.when(picked, k)}; with ${w.packers(n)} the last order would be packed only ${w.when(packed, k)}, with ${w.packers(n + 1)} ${w.when(more, k)}.`,
   packingTail: (w, picked, packed, n, k) => `Packing runs on after picking (picking ends ${w.when(picked, k)}, packing ${w.when(packed, k)} with ${w.packers(n)}), but one more packer helps no more than one more picker.`,
-  packingUntested: (w, picked, packed, n, k) => `Packing runs on after picking (picking ends ${w.when(picked, k)}, packing ${w.when(packed, k)} with ${w.packers(n)}); 8 packers is the most this model has.`,
+  // tables: a room's packing tables (the most packers tried there); said: the room's line says them already.
+  packingUntested: (w, picked, packed, n, k, tables, said) => `Packing runs on after picking (picking ends ${w.when(picked, k)}, packing ${w.when(packed, k)} with ${w.packers(n)})${said ? "" : tables ? `; this room has space for ${tables} packing table${tables === 1 ? "" : "s"}` : "; 8 packers is the most this model has"}.`,
   // The people search in a room stopped at the crew it has room for (floorPlan.js roomHolds; people.js roomCut).
   roomHolds: (w, k, n) => `This room has space for ${k} packing table${k === 1 ? "" : "s"} and ${w.pickers(n)}, so larger crews were not tried.`,
   roomTables: (w, k) => `This room has space for ${k} packing table${k === 1 ? "" : "s"}, so more packers were not tried.`,
@@ -220,7 +221,7 @@ function render(decision, ctx, lang = "en") {
     if (L?.beyond === "aisles" || ((c.waitPct?.mean ?? 0) >= 10 && !["packing", "arrivals"].includes(L?.kind) && L?.beyond !== "packing")) limit.push(w.narrow(L?.beyond === "aisles" ? null : Math.round(c.waitPct?.mean ?? 0))); // after the aisle sentence its share is said
     const tail = L?.packingTail;
     // Found packers: one fewer and one more were tried already, and the answer says what one fewer does.
-    if (tail && L.beyond !== "packing" && !decision.packersFound) limit.push((tail.morePackers ? w.packingTail : w.packingUntested)(w, at(tail.picked.mean), at(tail.packed.mean), ctx.packers, k));
+    if (tail && L.beyond !== "packing" && !decision.packersFound) limit.push((tail.morePackers ? w.packingTail : w.packingUntested)(w, at(tail.picked.mean), at(tail.packed.mean), ctx.packers, k, ctx.roomTables, Boolean(ctx.roomCut)));
   }
   // The answer first: the crew with the times assumed inside it; then which day this is and why, then the day of work.
   if (c && c.ok && k && answer.length && ctx.workday && (ctx.workday.assumed.start || ctx.workday.assumed.cutoff) && !climb) answer[0] = w.ifDay(answer[0], ctx.workday);

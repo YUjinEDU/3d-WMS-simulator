@@ -67,9 +67,11 @@ const PEOPLE = {
     try { q = open(withList(info, input, ctx), input, warehouse); } catch (e) { throw e instanceof RoomError ? roomSaid(e, input.lang) : e; }
     const { options } = q;
     // In a room the search stops at the crew it has room for (q.holds, floorPlan.js roomHolds); a crew the visitor gives
-    // (maxPickers, minPickers above it, packers) is still tried. roomHi / roomK: the bound the room set, or null.
+    // (maxPickers; minPickers above the room's, then that crew alone; packers) is still tried. roomHi / roomK: the bound the
+    // room set, or null. kRoom: the most packers tried in a room (its tables, or the visitor's packers when more).
     const roomHi = q.holds && input.maxPickers === undefined && q.holds.pickers < 8 && lo <= q.holds.pickers ? q.holds.pickers : null;
-    const hi = roomHi ?? input.maxPickers ?? 8, roomK = q.holds && packers === null && q.holds.packers < 8 ? q.holds.packers : null;
+    const hi = roomHi ?? input.maxPickers ?? (q.holds && lo > q.holds.pickers ? lo : 8), roomK = q.holds && packers === null && q.holds.packers < 8 ? q.holds.packers : null;
+    const kRoom = q.holds && q.holds.packers < 8 ? Math.max(q.holds.packers, packers ?? 0) : null;
 
     const parts = [], allRecords = [];
     let version = null;
@@ -77,7 +79,7 @@ const PEOPLE = {
       let day;
       try { day = q.forDay(ask); } catch (e) { throw e instanceof RoomError ? roomSaid(e, input.lang) : e; } // a room that does not fit the building
       const deadline = q.deadlineOf(day, "first order");
-      let question = { lo, hi, seeds, packers, ...(roomK !== null && { packersMax: roomK }), little: input.little ?? null, deadline, deadlineImpossible: deadline !== null && deadline <= day.lastArrival,
+      let question = { lo, hi, seeds, packers, ...(kRoom !== null && { packersMax: kRoom }), little: input.little ?? null, deadline, deadlineImpossible: deadline !== null && deadline <= day.lastArrival,
         climb: deadline === null && day.lastArrival <= 0 }; // every order there at the start and no deadline: the answer names crews and asks (crew.js climbOf)
       if (ask?.role === "busiest" && parts.length) { // the busiest day needs at least the normal day's crew: it starts there
         const next = secondQuestion(question, parts[0].decision);
@@ -117,7 +119,7 @@ const PEOPLE = {
       allRecords.push(...records);
       // The words' ctx as plain data beside the decision (said: the sentences about the file, sayLater.js), so a page can word the answer in another language without computing again.
       const fileOf = (w) => q.fileSentences(w, day, { noStart: true });
-      const wordsCtx = { ...(day.room && { room: day.room.data }), ...(roomCut && { roomCut }), origin: day.origin, deadline, deadlineImpossible: question.deadlineImpossible, lastArrival: day.lastArrival, seeds: seeds.length, hi, hours: day.hours, packers: decision.packers ?? packers, said: record(fileOf), lead: null, also: q.also(day), ...(day.workday && { workday: day.workday }) };
+      const wordsCtx = { ...(day.room && { room: day.room.data }), ...(roomCut && { roomCut }), ...(kRoom !== null && { roomTables: q.holds.packers }), origin: day.origin, deadline, deadlineImpossible: question.deadlineImpossible, lastArrival: day.lastArrival, seeds: seeds.length, hi, hours: day.hours, packers: decision.packers ?? packers, said: record(fileOf), lead: null, also: q.also(day), ...(day.workday && { workday: day.workday }) };
       const words = render(decision, { ...wordsCtx, file: fileOf }, input.lang);
       if (day.room) { // the room's sentences instead of "the warehouse is not yours" (peopleRoomWords.js); ctx.room keeps them as data
         words.assumptions = withRoom(words.assumptions, day.room.data, input.lang, { replace: wordsOf(input.lang).layout }).assumptions;
@@ -149,7 +151,7 @@ const PEOPLE = {
     }
     // Several days answered: one headline over them, then each day's answer (what the file says is said once).
     const withYear = q.split.days.length > 0 && q.split.days[0].day.slice(0, 4) !== q.split.days.at(-1).day.slice(0, 4);
-    const topCtx = { hi, deadline: input.deadline === undefined ? null : typeof input.deadline === "number" ? `${input.deadline} min` : /^\d+(\.\d+)?$/.test(input.deadline) ? `${input.deadline} min` : input.deadline, withYear };
+    const topCtx = { hi, ...(roomHi !== null && { room: { ...q.holds } }), ...(roomK !== null && { packersMax: roomK }), deadline: input.deadline === undefined ? null : typeof input.deadline === "number" ? `${input.deadline} min` : /^\d+(\.\d+)?$/.test(input.deadline) ? `${input.deadline} min` : input.deadline, withYear };
     const top = headline(parts.map((p) => ({ role: p.ask.role, day: p.ask.day, units: p.ask.units, decision: p.output ? p.output.decision : p.decision, why: p.why })), topCtx, input.lang); // the decision as saved (with originClock), as the page words it again (answerWords.js)
     const said = dayWords(input.lang), title = (p) => said.title(p.ask.role, p.ask.day, withYear);
     // The list is the same on every day: how it was read is said once, under the headline, not again in each day.
