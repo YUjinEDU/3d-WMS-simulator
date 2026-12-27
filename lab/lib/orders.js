@@ -230,8 +230,11 @@ function readOrders(text, warehouse, options = {}) {
   let mapping = null;
   if (byDemand) {
     if (skuMapping === undefined) warnings.push(`None of your ${wanted.size} SKUs is in this warehouse, so your products take the places of this warehouse's products: your best sellers the places of its best sellers (skuMapping "by-demand", chosen for you).`);
-    const rank = (keys, n) => keys.sort((a, b) => n(b) - n(a) || (a < b ? -1 : 1));
-    const mine = rank([...wanted.keys()], (k) => wanted.get(k)), theirs = rank([...warehouse.face], (k) => warehouse.demand[k] || 0);
+    // Ties (many products sell the same number of units) are broken by when a product first appears in the file, then by its row, never by its spelling: renaming the codes of a file must not change the answer.
+    const firstAt = new Map();
+    items.forEach((it, row) => { const t = it.time ?? Number.MAX_SAFE_INTEGER, f = firstAt.get(it.sku); if (!f) firstAt.set(it.sku, { t, row }); else if (t < f.t) f.t = t; });
+    const mine = [...wanted.keys()].sort((a, b) => wanted.get(b) - wanted.get(a) || firstAt.get(a).t - firstAt.get(b).t || firstAt.get(a).row - firstAt.get(b).row);
+    const theirs = [...warehouse.face].sort((a, b) => (warehouse.demand[b] || 0) - (warehouse.demand[a] || 0) || (a < b ? -1 : 1)); // the warehouse's own names are fixed: they may break its ties
     if (mine.length > theirs.length) errors.push(`${mine.length} different SKUs, but only ${theirs.length} have a pick location in this warehouse`);
     else {
       mapping = Object.fromEntries(mine.map((k, i) => [k, theirs[i]]));

@@ -907,6 +907,24 @@ test("locations: the five opened cases of the sealed half are read, not asked, a
   assert.match(readLocations(csv("Naam,Bovenliggende locatie,Actief", R(12, (i) => `Rek ${i},A-0${1 + i % 4}-01,ja`))).errors[0] ?? "", /Is the product in/);
 });
 
+test("orders: the same file with other product codes gives the same mapping onto the warehouse (ties go by first appearance, not by spelling)", () => {
+  const { readOrders } = require("../lib/orders");
+  const wh = { all: new Set(["A", "B", "C", "D", "E", "F"]), face: new Set(["A", "B", "C", "D", "E", "F"]), demand: { A: 6, B: 5, C: 4, D: 3, E: 2, F: 1 } };
+  // Four products sell one unit each or two (ties), one sells three; the codes are renamed in two ways that put the names in opposite orders.
+  const rows = [["1", "p1", 1], ["1", "p2", 1], ["2", "p3", 1], ["2", "p4", 3], ["3", "p5", 1], ["3", "p1", 1]];
+  const text = (name, clock) => (clock ? "order,sku,qty,time\n" : "order,sku,qty\n") + rows.map(([o, s, q], i) => `${o},${name[s]},${q}${clock ? `,2026-03-0${1 + (i % 2)} ${String(8 + i).padStart(2, "0")}:00` : ""}`).join("\n") + "\n";
+  const up = { p1: "a", p2: "b", p3: "c", p4: "d", p5: "e" }, down = { p1: "z5", p2: "z4", p3: "z3", p4: "z2", p5: "z1" };
+  const lines = (r) => JSON.stringify(r.waves.map((w) => w.orders.map((o) => o.lines)));
+  for (const clock of [true, false]) {
+    const x = readOrders(text(up, clock), wh), y = readOrders(text(down, clock), wh);
+    assert.deepEqual([x.errors, y.errors], [[], []]);
+    assert.equal(lines(x), lines(y), `clock ${clock}: other names, same places`);
+  }
+  // The product that sells most (p4, three units) stands in the warehouse's best place; p1 (two units) in the next; the tied ones in order of appearance.
+  const r = readOrders(text(down, true), wh), all = r.waves.flatMap((w) => w.orders.flatMap((o) => o.lines));
+  assert.deepEqual([all.filter((l) => l === "A").length, all.filter((l) => l === "B").length], [3, 2]);
+});
+
 test("columns: names are read by their parts in eleven languages, the cells break ties, and what is not clear is asked with the setting that settles it", () => {
   const { readColumns, readingSentence, askSentence } = require("../lib/columns"), { when } = require("../lib/csv");
   const cellOf = (c) => { const a = when(c, "dmy"); return a.kind ? a : when(c, "mdy"); };
