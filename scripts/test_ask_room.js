@@ -110,7 +110,7 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
     wholeText(p, `${lang} no file`);
     ok(p.one("rm-fit").textContent === W.fit.noFile(lab.roomWords.words(lang).num(places.aisles * 2 * places.bays * places.levels * places.perShelf)), `${lang} no file: places line`);
     ok(say(p) === W.noFileLine && p.ready()[2].disabled, `${lang} no file: no walking line, products change off`);
-    ok(p.byClass("rm-s0").length + p.byClass("rm-s4").length === 0, `${lang} no file: no shades`);
+    ok(p.byClass("rm-face").every((n) => n.attributes.class === "rm-face") && p.byClass("rm-key").every((n) => n.hidden), `${lang} no file: no shades, no key`);
     ok(!p.one("rm-people"), `${lang}: no people button without its callback`);
   }
   // One day: the products in no order, the third ready change closes them up, the line is the rooms tool's.
@@ -136,7 +136,7 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
     ok(!p.one("rm-where").hidden && p.ready()[2].textContent === W.ready.sellers, `${lang} webshop: the question and best sellers offered`);
     p.doc.byId("rm-where-beside-packing").checked = true; p.doc.byId("rm-where-beside-packing").fire("change"); p.run();
     ok(p.ready()[2].textContent === W.ready.closedUp, `${lang} webshop: best sellers there already, closed up offered instead`);
-    ok(p.one("rm-shades").textContent === W.shades.sellers && p.byClass("rm-s4").length > 0, `${lang} webshop: drawn by best sellers`);
+    ok(p.one("rm-shades").textContent === W.shades.sellers && p.byClass("rm-face").some((n) => /rm-s4/.test(n.attributes.class)) && p.byClass("rm-key").every((n) => !n.hidden), `${lang} webshop: drawn by best sellers, with the key`);
     p.press(p.ready()[0]); wholeText(p, `${lang} webshop`);
   }
   // No dates: one day.

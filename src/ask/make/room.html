@@ -13,12 +13,12 @@
 <body>
   <!-- The room form on a page of its own, until it is plugged into the answer page (scripts/e2e/room.js takes its pictures). -->
   <div class="page">
-    <main>
-      <section class="rm-try" aria-label="Order file">
-        <p><label for="rm-try-file">An order file (it stays on this computer):</label> <input type="file" id="rm-try-file" accept=".csv,.tsv,.txt"></p>
-      </section>
+    <div class="rm-demo">
+      <p class="rm-try">
+        <label for="rm-try-file">An order file (it stays on this computer):</label> <input type="file" id="rm-try-file" accept=".csv,.tsv,.txt">
+      </p>
       <div id="rm-slot"></div>
-    </main>
+    </div>
   </div>
   <script src="../words.en.js"></script>
   <script src="../words.ko.js"></script>
