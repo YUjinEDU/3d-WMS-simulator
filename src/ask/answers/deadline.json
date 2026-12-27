@@ -61,6 +61,7 @@
    ]
   ]
  },
+ "problems": [],
  "assumptions": [
   "Stock: every product you ordered is on its pick shelf in the ordered quantity from the start. Nothing runs out, nothing is refilled or received, and no reach truck drives.",
   "The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.",
@@ -75,8 +76,6 @@
   "\"Saves little\" means one more picker brings the finish less than 15 min earlier: 5 min, or 5 % of the time from the pickers' start to the finish if that is more, but never more than 15 min.",
   "Crew sizes that clearly could not be the answer were not simulated."
  ],
- "problems": [],
- "also": [],
  "decision": {
   "unpacked": null,
   "mode": "deadline",
@@ -570,7 +569,20 @@
     "Crew sizes that clearly could not be the answer were not simulated."
    ],
    "problems": [],
-   "also": []
+   "open": [
+    false,
+    true,
+    true,
+    true,
+    false,
+    false,
+    false,
+    true,
+    false,
+    false,
+    false,
+    false
+   ]
   },
   "ko": {
    "answer": "피커 5명을 계획하세요: 모든 시도에서 마지막 주문이 12:39까지 포장되므로(가장 좋은 시도에서는 12:33) 마감(13:00)을 지킵니다. 피커 4명이면 13:18에 끝나서 늦습니다.",
@@ -597,7 +609,7 @@
       "46.4시간",
       "–",
       "–",
-      "16 %",
+      "16%",
       "1 (길 찾기용)"
      ],
      [
@@ -606,9 +618,9 @@
       "12:32",
       "12:36",
       "45.9시간",
-      "12:33 to 12:39",
+      "12:33~12:39",
       "–",
-      "18 %",
+      "18%",
       "3번 정상"
      ],
      [
@@ -617,9 +629,9 @@
       "12:02",
       "12:06",
       "46.0시간",
-      "12:03 to 12:09",
+      "12:03~12:09",
       "30분",
-      "20 %",
+      "20%",
       "3번 정상"
      ],
      [
@@ -630,7 +642,7 @@
       "47.1시간",
       "–",
       "–",
-      "24 %",
+      "24%",
       "1 (길 찾기용)"
      ]
     ]
@@ -650,7 +662,20 @@
     "답이 될 수 없는 것이 분명한 인원은 시뮬레이션하지 않았습니다."
    ],
    "problems": [],
-   "also": []
+   "open": [
+    false,
+    true,
+    true,
+    true,
+    false,
+    false,
+    false,
+    true,
+    false,
+    false,
+    false,
+    false
+   ]
   }
  },
  "synthetic": "a deadline that 5 pickers meet on every try"

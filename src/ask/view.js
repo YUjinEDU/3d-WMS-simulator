@@ -37,7 +37,7 @@
     const axis = el("div", { class: "crow axis" }, el("span", { class: "clabel" }),
       el("span", { class: "track" }, c.axis.ticks.map((t) => el("span", { class: "tick", style: { left: pct(x(t.at)) } }, t.text))), el("span", { class: "cval" }));
     return el("figure", { class: "chart" },
-      c.title && el("figcaption", null, c.title),
+      (c.title || c.packers) && el("figcaption", null, [c.title, c.packers].filter(Boolean).join(" ")),
       el("div", { class: "plot", "aria-hidden": "true" }, rows, axis),
       (c.key || c.deadline) && el("p", { class: "key" }, c.key, c.deadline ? `${c.key ? " " : ""}${c.deadline.text}.` : null));
   }
@@ -51,6 +51,10 @@
       el("p", { class: "note" }, t.note));
     return t.closed ? el("details", { class: "numbers" }, el("summary", null, t.caption), wrap) : wrap;
   }
+  // A list whose first sentences are open and the rest behind one line that says how many (content.js folded).
+  const foldList = (el, head, f, cls) => (f && (f.open.length || f.more.length) ? el("section", { class: cls }, el("h3", null, head),
+    f.open.length ? el("ul", null, f.open.map((i) => el("li", null, i))) : null,
+    f.more.length ? el("details", { class: "fold" }, el("summary", null, f.moreText), el("ul", null, f.more.map((i) => el("li", null, i)))) : null) : null);
   const list = (el, head, items, cls) => (items && items.length ? el("section", { class: cls }, el("h3", null, head), el("ul", null, items.map((i) => el("li", null, i)))) : null);
 
   /**
@@ -103,7 +107,7 @@
       m.caution && el("p", { class: "caution" }, m.caution),
       m.limit && el("p", { class: "limit" }, m.limit),
       m.notice && el("p", { class: "notice" }, m.notice),
-      m.progress && el("div", { class: "progress" }, el("progress", { "aria-labelledby": "ask-head" }), m.headline ? el("p", null, m.progress.text) : null, m.progress.crews && el("p", null, m.progress.crews),
+      m.progress && el("div", { class: "progress" }, el("progress", { "aria-labelledby": "ask-head" }), m.headline ? el("p", null, m.progress.text) : null, m.progress.crews && el("p", null, m.progress.crews), m.progress.trying && el("p", null, m.progress.trying),
         m.progress.estimate && el("p", { class: "hint" }, m.progress.estimate), m.progress.background && el("p", { class: "hint" }, m.progress.background)),
       ask,
       m.refusal && (m.columns || m.ask ? el("details", null, el("summary", null, m.refusal.said), reasons) : reasons),
@@ -124,7 +128,7 @@
     const el = maker(doc);
     return el("section", { class: "more", "aria-labelledby": "ask-more-head" }, el("h2", { id: "ask-more-head" }, W.moreHead),
       (m.tables || [m.table]).filter(Boolean).map((t) => table(el, t)),
-      (m.assumed || m.notCovered) && el("div", { class: "lists" }, list(el, W.assumedHead, m.assumed, "assumed"), list(el, W.notCoveredHead, m.notCovered, "uncovered")));
+      (m.assumed || m.notCovered) && el("div", { class: "lists" }, foldList(el, W.assumedHead, m.assumed, "assumed"), foldList(el, W.notCoveredHead, m.notCovered, "uncovered")));
   }
 
   /** The why answer (content.js whyOf). */
@@ -133,7 +137,7 @@
     return el("section", { class: "why", "aria-labelledby": "ask-why-head" },
       el("h2", { id: "ask-why-head" }, m.head), el("p", { class: "label" }, m.intro),
       m.notice && el("p", { class: "notice" }, m.notice),
-      el("div", { lang: W.lang === "en" ? null : "en" }, el("p", { class: "headline small" }, m.headline), m.rest && el("p", null, m.rest), m.causes && el("p", null, m.causes),
+      el("div", { lang: m.lang === W.lang ? null : m.lang }, el("p", { class: "headline small" }, m.headline), m.rest && el("p", null, m.rest), m.causes && el("p", null, m.causes),
         m.moment && el("p", { class: "hint" }, m.moment), table(el, m.table), m.problems && list(el, W.problemsHead, m.problems, "problems"),
         el("details", null, el("summary", null, m.assumed.head), el("ul", null, m.assumed.items.map((i) => el("li", null, i))))));
   }
@@ -157,8 +161,9 @@
       el("a", { href: "#ask-answer", class: "skip" }, W.skip),
       el("header", { class: "top" }, el("div", null, el("h1", null, W.title), el("p", { class: "tagline" }, W.tagline)), lang),
       el("main", null,
-        // The answer, then the visitor's own file (beside it from 900 px, right after the chart on a phone), then the rest.
+        // The answer, the day played through (race.js, mounted by page.js), then the visitor's own file (beside them from 900 px), then the rest.
         el("div", { id: "ask-answer", class: "answerslot" }),
+        el("div", { id: "ask-race", class: "answerslot" }),
         el("section", { class: "yours", "aria-labelledby": "ask-yours" },
           el("h2", { id: "ask-yours" }, W.yoursHead), el("p", { class: "privacy" }, W.privacy), links.standIn ? el("p", { class: "notice" }, W.standInNote) : null, zone,
           el("p", null, W.yoursIntro),

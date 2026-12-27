@@ -694,85 +694,97 @@
    "pickers": 8,
    "packers": 8,
    "seed": 1,
-   "id": "f3c7b2c52cfb44b5920a",
-   "status": "ok"
+   "id": "950696aefac8c0d4fdc3",
+   "status": "ok",
+   "packedAt": 264.67
   },
   {
    "pickers": 8,
    "packers": 2,
    "seed": 1,
-   "id": "4d802e74897aa21e1733",
-   "status": "ok"
+   "id": "552cc138715d5b551364",
+   "status": "ok",
+   "packedAt": 277.5
   },
   {
    "pickers": 7,
    "packers": 2,
    "seed": 1,
-   "id": "fa002651b01c03743a75",
-   "status": "ok"
+   "id": "84481ff1d38f39f86296",
+   "status": "ok",
+   "packedAt": 277.67
   },
   {
    "pickers": 6,
    "packers": 2,
    "seed": 1,
-   "id": "1e36606b17ac513a1d2d",
-   "status": "ok"
+   "id": "455dd77b27403b8f6a6e",
+   "status": "ok",
+   "packedAt": 279.17
   },
   {
    "pickers": 5,
    "packers": 2,
    "seed": 1,
-   "id": "70d8425bcbd5ad99100b",
-   "status": "ok"
+   "id": "fd92a189d3c9c54e7011",
+   "status": "ok",
+   "packedAt": 280.5
   },
   {
    "pickers": 4,
    "packers": 2,
    "seed": 1,
-   "id": "48fb68ecce8064b4a84a",
-   "status": "ok"
+   "id": "b7e435dbabf295a7153d",
+   "status": "ok",
+   "packedAt": 281.33
   },
   {
    "pickers": 3,
    "packers": 2,
    "seed": 1,
-   "id": "ef55df8461d0f5628259",
-   "status": "ok"
+   "id": "46a2d4d105f65e7e3586",
+   "status": "ok",
+   "packedAt": 280.17
   },
   {
    "pickers": 2,
    "packers": 2,
    "seed": 1,
-   "id": "fcd60c23250711a98c07",
-   "status": "ok"
+   "id": "6e8de7a12b0b5dbbc8ed",
+   "status": "ok",
+   "packedAt": 355.5
   },
   {
    "pickers": 3,
    "packers": 2,
    "seed": 2,
-   "id": "2ce71dc604261f00bc2f",
-   "status": "ok"
+   "id": "559c9bf8b100deb7ff54",
+   "status": "ok",
+   "packedAt": 295.33
   },
   {
    "pickers": 3,
    "packers": 2,
    "seed": 3,
-   "id": "0b6521c6225f2652605c",
-   "status": "ok"
+   "id": "6a33333c0f433c574946",
+   "status": "ok",
+   "packedAt": 285.17
   },
   {
    "pickers": 4,
    "packers": 2,
    "seed": 2,
-   "id": "50b2188dbda99b88a3fd",
-   "status": "ok"
+   "id": "664ab4ee193903af4dd4",
+   "status": "ok",
+   "packedAt": 283.83
   },
   {
    "pickers": 4,
    "packers": 2,
    "seed": 3,
-   "id": "a14d1f9379d46097c0e3",
-   "status": "ok"
+   "id": "0c2123daa9136d607c5e",
+   "status": "ok",
+   "packedAt": 280.67
   }
  ],
  "header": [
@@ -905,7 +917,22 @@
     "\"Saves little\" means one more picker brings the finish less than 14 min earlier: 5 min, or 5 % of the time from the pickers' start to the finish if that is more, but never more than 15 min.",
     "Crew sizes that clearly could not be the answer were not simulated."
    ],
-   "problems": []
+   "problems": [],
+   "open": [
+    false,
+    true,
+    true,
+    true,
+    false,
+    false,
+    false,
+    true,
+    false,
+    false,
+    false,
+    false,
+    false
+   ]
   },
   "ko": {
    "answer": "피커 8명까지 어떤 인원으로도 모든 주문을 12:00까지 포장하지 못합니다: 피커 8명과 포장 인원 8명도 12:02에 끝납니다. 가장 좋은 계획은 피커 3명과 포장 인원 2명이고, 12:24에 끝납니다 (3번 시도에서 12:17~12:32). 그보다 사람을 늘려도 줄어드는 시간이 작습니다.",
@@ -932,7 +959,7 @@
       "23.7시간",
       "–",
       "–",
-      "3 %",
+      "3%",
       "1 (길 찾기용)"
      ],
      [
@@ -941,9 +968,9 @@
       "12:16",
       "12:24",
       "23.9시간",
-      "12:17 to 12:32",
+      "12:17~12:32",
       "–",
-      "5 %",
+      "5%",
       "3번 정상"
      ],
      [
@@ -952,9 +979,9 @@
       "12:06",
       "12:19",
       "28.2시간",
-      "12:18 to 12:21",
+      "12:18~12:21",
       "5분",
-      "8 %",
+      "8%",
       "3번 정상"
      ],
      [
@@ -965,7 +992,7 @@
       "32.7시간",
       "–",
       "–",
-      "12 %",
+      "12%",
       "1 (길 찾기용)"
      ],
      [
@@ -976,7 +1003,7 @@
       "37.2시간",
       "–",
       "–",
-      "13 %",
+      "13%",
       "1 (길 찾기용)"
      ],
      [
@@ -987,7 +1014,7 @@
       "41.7시간",
       "–",
       "–",
-      "20 %",
+      "20%",
       "1 (길 찾기용)"
      ],
      [
@@ -998,7 +1025,7 @@
       "46.3시간",
       "–",
       "–",
-      "23 %",
+      "23%",
       "1 (길 찾기용)"
      ],
      [
@@ -1009,7 +1036,7 @@
       "70.6시간",
       "–",
       "–",
-      "23 %",
+      "23%",
       "1 (길 찾기용)"
      ]
     ]
@@ -1029,7 +1056,22 @@
     "\"효과가 작다\"는 한 명을 더 두어도 완료가 14분보다 덜 앞당겨진다는 뜻입니다: 5분, 또는 피커 시작부터 완료까지 시간의 5%가 더 크면 그것, 다만 15분을 넘지 않습니다.",
     "답이 될 수 없는 것이 분명한 인원은 시뮬레이션하지 않았습니다."
    ],
-   "problems": []
+   "problems": [],
+   "open": [
+    false,
+    true,
+    true,
+    true,
+    false,
+    false,
+    false,
+    true,
+    false,
+    false,
+    false,
+    false,
+    false
+   ]
   }
  },
  "source": "node lab/cli.js people src/ask/examples/footwear-2023-01-12.csv --deadline 12:00 --jobs 1 --json"

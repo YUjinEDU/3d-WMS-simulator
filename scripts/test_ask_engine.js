@@ -10,6 +10,7 @@
 //
 //   node scripts/test_ask_engine.js                    after npm run build; about 2 minutes, two processes (this one and the CLI)
 //   node scripts/test_ask_engine.js --only=cp949       one case (example, cp949, xlsx, days, refused, noday)
+//   node scripts/test_ask_engine.js --timeline         also when each trial finished, to set the page's estimate again
 //   node scripts/test_ask_engine.js --mutate=orders    the bundle gets the files with one number changed: every case must fail
 //   node scripts/test_ask_engine.js --mutate=data      the bundle is served waves.json with one number changed: it must refuse
 const fs = require("node:fs");
@@ -17,6 +18,8 @@ const os = require("node:os");
 const path = require("node:path");
 const vm = require("node:vm");
 const { spawn } = require("node:child_process");
+const { wordsOf: answerWords } = require("../lab/lib/answerWords");
+const TIMELINE = process.argv.includes("--timeline"); // when each trial finished, to set the estimate again (src/ask/engine/index.js)
 
 const ROOT = path.resolve(__dirname, "..");
 const DIST = path.join(ROOT, "dist");
@@ -197,8 +200,9 @@ async function compare(name, file, bytes, { refused = false, expectDifferent = f
   let progress = 0, answer = null, error = null;
   const partials = []; // as the page gets them: { done, partial } as JSON (the engine keeps one object and updates it)
   const t0 = performance.now();
-  try { answer = await engine.ask({ name: path.basename(file), bytes: toArrayBuffer(bytes) }, { jobs: 2, ...(day && { day }) }, (done, partial) => { progress = done; partials.push({ done, partial: JSON.parse(JSON.stringify(partial)) }); }); } catch (e) { error = e; }
+  try { answer = await engine.ask({ name: path.basename(file), bytes: toArrayBuffer(bytes) }, { jobs: 2, ...(day && { day }) }, (done, partial) => { progress = done; partials.push({ done, at: (performance.now() - t0) / 1000, partial: JSON.parse(JSON.stringify(partial)) }); }); } catch (e) { error = e; }
   const pageSec = (performance.now() - t0) / 1000, line = await cliRun, out = line.out;
+  if (TIMELINE) console.log(`  ${name} timeline (trials done at s): ${partials.filter((p, i) => i === 0 || p.done !== partials[i - 1].done).map((p) => `${p.done}@${p.at.toFixed(1)}`).join(" ")}; ${pageSec.toFixed(1)} s`);
   const bad = [], timing = { page: 0, cli: 0 };
   if (error) bad.push(`the page threw: ${error.message}`);
   else if (refused) {
@@ -215,11 +219,14 @@ async function compare(name, file, bytes, { refused = false, expectDifferent = f
   else {
     const want = JSON.parse(line.stdout); const got = JSON.parse(JSON.stringify(answer));
     bad.push(...differences(pick(want), pick(got)));
-    // words.en, worded again from the answer's data (lab/lib/answerWords.js), is the answer's own sentences; words.ko the same shape, all sentences.
-    const five = (o) => JSON.stringify({ answer: o.answer, limit: o.limit, table: o.table, assumptions: o.assumptions, problems: o.problems });
-    const enOk = got.parts ? got.words.en.answer === got.answer && got.parts.every((p, i) => (p.decision ? five(got.words.en.parts[i]) === five(p) : got.words.en.parts[i].answer === p.answer))
-      : five(got.words.en) === five(got);
-    if (!enOk) bad.push("words.en is not the answer's sentences");
+    // Worded again from the answer's data (lab/lib/answerWords.js) it is the answer's own sentences; words.en, the page's, the
+    // same but for the settings to type (the assumptions); words.ko the same shape, all sentences.
+    const five = (o, all = true) => JSON.stringify({ answer: o.answer, limit: o.limit, table: o.table, assumptions: all ? o.assumptions : o.assumptions.length, problems: o.problems });
+    const same = (w, all) => (got.parts ? w.answer === got.answer && got.parts.every((p, i) => (p.decision ? five(w.parts[i], all) === five(p, all) : w.parts[i].answer === p.answer)) : five(w, all) === five(got, all));
+    if (!same(answerWords(got, "en"), true)) bad.push("worded again, the answer is not its own sentences");
+    if (!same(got.words.en, false)) bad.push("words.en is not the answer's sentences");
+    const setting = JSON.stringify(got.words).match(/\b(unitSec|itemSize|skuMapping|perShoeBox)\b|by-demand|give (start|day)\b/);
+    if (setting) bad.push(`the page's words name a setting: ${setting[0]}`);
     const ko = JSON.stringify(got.words.ko || null);
     if (!got.words.ko || /undefined|NaN|\[object/.test(ko) || (got.parts ? got.words.ko.parts.length !== got.parts.length : !got.words.ko.table)) bad.push(`words.ko is not a whole answer: ${ko.slice(0, 200)}`);
     if (!Array.isArray(got.header) || !got.header.length) bad.push("no header with the answer (the column form needs it)");
@@ -236,6 +243,8 @@ async function compare(name, file, bytes, { refused = false, expectDifferent = f
     if (!bad.length && records !== wantTrials.length) bad.push(`only ${records} of ${wantTrials.length} trial records compared`);
     if (progress !== lastDay) bad.push(`progress ended at ${progress}, trials of the last day ${lastDay}`);
     // While it runs: the estimate before the first trial, the crews round by round, the last round's decision the answer's.
+    const told = partials.find((p) => p.partial.trying);
+    if (!told || !(told.done === 0 && told.partial.trying.length > 0 && told.partial.trying.every(([pickers]) => pickers === 8))) bad.push(`what runs first is not said, or not the most pickers: ${JSON.stringify(told && told.partial.trying)}`);
     const first = partials[0], last = partials.at(-1);
     if (!first || first.done !== 0 || !first.partial.estimate || !(first.partial.estimate.lowSec < first.partial.estimate.highSec)) bad.push(`no estimate before the first trial: ${JSON.stringify(first)}`);
     const decisions = want.trials ? [want.decision] : want.parts.filter((p) => p.trials).map((p) => p.decision); // one per day answered, in the order they are run
@@ -243,6 +252,13 @@ async function compare(name, file, bytes, { refused = false, expectDifferent = f
     else decisions.forEach((d, i) => { if (JSON.stringify(last.partial.rounds[i].decision) !== JSON.stringify(d)) bad.push(`day ${i + 1}: the last round's decision is not the answer's: ${differences(d, last.partial.rounds[i].decision).join("; ")}`); });
     const roundsSeen = new Set(partials.map((p) => JSON.stringify(p.partial.rounds))).size - 1;
     if (roundsSeen < 2) bad.push(`the crews came in ${roundsSeen} round(s), not round by round`);
+  }
+  // The three rooms for a visitor's file: the answer's tries traced again in the workers are the example's race.json, made in Node.
+  if (name === "example" && !mutate && !bad.length) {
+    const t = performance.now(), got = await engine.race({}), want = JSON.parse(fs.readFileSync(path.join(ROOT, "src/ask/answers/race.json"), "utf8"));
+    const keep = (r) => JSON.stringify({ origin: r.origin, seed: r.seed, seeds: r.seeds, answer: r.answer, packers: r.packers, crews: r.crews });
+    if (!got || keep(got) !== keep(want)) bad.push(`the page's race is not race.json: ${got ? differences(JSON.parse(keep(want)), JSON.parse(keep(got))) : "none"}`);
+    console.log(`  race: ${got ? got.crews.map((c) => c.pickers).join(", ") : "none"} pickers traced in ${((performance.now() - t) / 1000).toFixed(1)} s`);
   }
   const head = answer && (answer.answer || answer.refused || "").split("\n")[0];
   if (expectDifferent) ok(bad.length > 0, `${name}: the page agrees with the command line on a file with one number changed, so this check proves nothing`);

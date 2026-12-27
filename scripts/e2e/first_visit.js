@@ -78,7 +78,9 @@ const sum = (list) => ({ requests: list.length, bytes: list.reduce((a, e) => a +
       while (Date.now() - quiet < 1000) { await sleep(100); if (log.length !== seen) { seen = log.length; quiet = Date.now(); } }
       await ev("document.fonts.ready.then(() => true)");
       const idleLog = log.slice(), idle = sum(idleLog);
-      // a dropped file: the page reacts, the engine computes its first trial
+      // a dropped file: the page reacts, the engine computes its first trial. The engine loads after the example shows
+      // (page.js), so it may still be on its way on a slow network: wait for it before reading its first trial.
+      await waitFor("!!window.AskEngine", 120000);
       await ev(`(() => { const e = window.AskEngine, ask = e && e.ask; window.__first = null; if (!ask) return false; e.ask = (f, o, p) => ask(f, o, (d, x) => { if (d > 0 && window.__first === null) window.__first = performance.now(); if (p) p(d, x); }); return true; })()`);
       const { root } = await send("DOM.getDocument", { depth: -1 }), { nodeId } = await send("DOM.querySelector", { nodeId: root.nodeId, selector: "#ask-file" });
       const before = log.length, tDrop = Date.now();
