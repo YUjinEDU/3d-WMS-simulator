@@ -41,7 +41,6 @@ function normalizePatch(patch) {
   if (Object.hasOwn(result,"stockRule")) throw Error("재고 방식은 실행 중에 바꿀 수 없습니다.");
   if (Object.hasOwn(result,"liftRule")) throw Error("지게차 보충 방식은 실행 중에 바꿀 수 없습니다.");
   if (Object.hasOwn(result,"carrier")) throw Error("운반 방식은 실행 중에 바꿀 수 없습니다.");
-  if (Object.hasOwn(result,"aislePassing")) throw Error("통로에서 지나가기 규칙은 실행 중에 바꿀 수 없습니다.");
   if (Object.hasOwn(result,"companySec")) throw Error("같은 통로 비용은 실행 중에 바꿀 수 없습니다.");
   delete result.phantomInitialRate;
   return result;

@@ -821,8 +821,9 @@ With free passing, aisle width changes how far people walk and nothing else.
 
 Run 2026-12-27 at the code of `1ed801f`: `node scripts/crowd_answer.js --dir=<folder> --jobs=2` (768 runs, about 15 min
 wall with 2 jobs), then the reading with `--read`. Every try finished with no stuck try in any arm (the lab engine's
-watch: gridlock and stalls of 600 s). In every cell the last pick comes about 2 min before the last order is packed:
-the pickers set the finish, not the four packers. In the free arms, crews of 5 or more on the bigger day finish when
+watch: gridlock and stalls of 600 s). In every cell the last pick comes about 2 min before the last order is packed.
+That fits the pickers setting the finish but does not show it: a packing queue that empties just after the last trip
+looks the same, and no run with more packers was made to tell the two apart. In the free arms, crews of 5 or more on the bigger day finish when
 the last order arrives (236 min) plus about 4 min; single file's crews 5 to 8 finish at 278 to 353 min.
 
 **How it was run, in order** (so the reader can judge "written before the runs"):
@@ -884,7 +885,9 @@ The three free arms give the same crew at every deadline. Single file gives the 
 it needs one to three more people (4 or 5 for 3, 5 for 4, 8 for 5). At 13 no crew of up to 8 meets the deadline, among
 them every deadline between crews 3/4 and 4/5 on the bigger day.
 
-**What the rule says** (3 seeds, 36 cases, 28 of them with a deadline, none dropped):
+**What the rule says** (3 seeds, 36 cases, 28 of them with a deadline, none dropped). 34 of 36 is a count on this grid
+(two synthetic days, three seeds shared by all cells of a day, deadlines drawn from the free 0 arm where it shows a
+gap): it is not an agreement rate for other shops and carries no confidence level.
 
 | | same crew as free 0 | share | rule |
 |---|---|---|---|
@@ -927,7 +930,8 @@ the spread of one crew's finishes) but moves the finish of crews 3 and 4 on the 
 - Single file: the same file is answered with one to three more people at 7 of the 28 deadlines, and with "no crew of
   up to 8" at 13 of them.
 
-**Gates for the free mode** (`test_tote_free.js` and the comparison at `1ed801f`; the sweeps below as said):
+**Gates for the free mode** (`test_tote_free.js` and the comparison at `1ed801f`; the sweeps below as said; the scripts
+named here were removed with single file and are in the history at `564e4eb`, see "Decided" below):
 - **No stuck runs.** Both `sweep_tote.js --one … 11037 1 2` runs finish (166 and 162 trips). The four full sweeps
   (`sweep_tote.js --free --shift=0, 17, 29, 7`) give 0 failed of 120 each, 480 runs, with the strict watch and its
   check C off by name. These ran before the last change (company read on the tick's starting positions), which only
@@ -981,6 +985,34 @@ fill ToteGrid's 658 lines.
   twice.
 - **What `people` gets.** `people` does not take a layout yet (another worker), so the owner does not get this answer
   yet.
+
+### Decided (owner, 2026-12-27)
+
+- **Free, 0 s is the rule** for shops where people with totes can pass each other: nobody blocks anybody and nothing
+  is charged. Single file and lanes are removed from `src/core`, the settings, the words and the tests; the block
+  floor has one way of moving, and no setting `aislePassing` remains. The last commit with both rules and the scripts
+  that ran this section (`crowd_answer.js`, `sweep_tote.js`, `test_tote_free.js`, `modelcheck/tote_runs.js`,
+  `tote_crowding.py`) is `564e4eb`. `toteGrid.js` went from 697 lines to 327; the removal is behaviour-preserving for
+  the free mode (per-tick positions, phases and KPIs hashed for seven rooms and crews, identical before and after).
+- **`companySec` stays** as the one knob (default 0, 0–30 s). The answer runs the recommended crew once more with 6 s
+  and names that finish as the slow case; `people` does not build it in, it is asked for with the lab rule
+  `companySec: 6`.
+- **Shops where only one person fits in an aisle**: this engine gives no number of people for them. The form asks,
+  and the count (`lab/lib/roomCount.js`) gives the busiest aisle's minutes as a lower limit (product-rooms).
+- **Tests.** `scripts/test_tote.js` now holds the free mode's checks. The yardsticks that leaned on single file are
+  replaced: one picker against a pencil sum (two orders, 38.60 m walked against 36.91 m on the lines plus at most 0.6 m
+  on each of four lane legs), and planted errors that must fail (a step 10 % short, people blocking a step, a picker
+  counting itself as company).
+
+**Answer to the outside review** ([crowding-review.md](crowding-review.md)). We take its verdict as written: free
+passing at 0 s is a stated estimate for shops where tote pickers can pass, not a validated one for narrow, busy shops.
+34 of 36 is now said, where it stands, to be a count on this grid; the sentence on the 2-minute gap from last pick to
+packed is weakened to what it shows. The 6 s run stays as the slow case, which answers its point 3 (a finish alone is
+not honest) with a range of two finishes. Its point 5 (narrow shops) is met by refusing them a crew from this engine
+rather than keeping single file, whose answer also changed dispatch and never converged; the count's busiest-aisle
+minutes are the lower limit for them. A recording that names `aislePassing` is refused in words rather than replayed
+with another rule. Its point 6 (order times are not release times) is not answered here: it belongs to the form
+(product-people) and stays open.
 
 ## Appendix A. Candidate mechanisms read but not tested
 

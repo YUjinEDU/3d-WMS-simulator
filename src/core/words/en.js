@@ -1118,7 +1118,6 @@ module.exports = {
   "stored.rec.err.lineRule": "The pick unit rule cannot be changed during a run.",
   "stored.rec.err.breakRule": "The break rule cannot be changed during a run.",
   "stored.rec.err.carrier": "The carrier cannot be changed during a run.",
-  "stored.rec.err.aislePassing": "The rule for passing in an aisle cannot be changed during a run.",
   "stored.rec.err.companySec": "The cost of company in an aisle cannot be changed during a run.",
 
   // rp

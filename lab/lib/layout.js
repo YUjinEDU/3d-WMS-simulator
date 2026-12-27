@@ -79,7 +79,7 @@ function compileBlock(refs, demand, strategy, input, staffed) {
       notes: [
         `One block: ${spec.aisles} aisles of ${spec.bays} shelf bays (${(spec.bays * BAY_LEN_M).toFixed(1)} m), ${spec.aisleWidth} m clear, ${spec.levels} shelves, a 1.5 m cross aisle at the back and a 2.5 m one at the front, packing against the front wall in the middle.`,
         `A shelf of one bay holds ${CELLS_PER_SHELF} shoe boxes, one product each; ${stocked} of ${layout.locs.length} shelves hold a product, the most-demanded nearest the front (a guess, not the dataset's slotting).`,
-        "Pickers walk with a tote of 4 shoe-box places at 1.2 m/s (guesses; settings tripUnits and walkSpeedTote); two in one aisle walk in single file and nobody goes in while that could leave someone without a way out.",
+        "Pickers walk with a tote of 4 shoe-box places at 1.2 m/s (guesses; settings tripUnits and walkSpeedTote); people pass each other freely and nothing is charged for it (setting companySec, default 0); walls, racks and tables stay solid.",
       ] },
   };
 }

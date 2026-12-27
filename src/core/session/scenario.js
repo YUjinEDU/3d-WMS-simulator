@@ -72,13 +72,8 @@ const live = {
   carrier: x => one("carrier", x, ["trolley","tote"]),
   /** m/s walking with a tote (carrier "tote"); absent = toteGrid.js TOTE.speed, 1.2, a guess. @param {unknown} x */
   walkSpeedTote: x => range("walkSpeedTote", x, 0.5, 2, false),
-  /** Fixed for the run (carrier "tote"). Absent = "single-file": nobody passes in an aisle. "lanes": where the aisle
-   * holds two (toteGrid.js PASS_WIDTH) people pass on two one-way lanes; a trial, not yet free of deadlocks
-   * (scripts/sweep_tote.js --passing). "free": nobody blocks anybody anywhere (bodies may overlap), the packing tables
-   * stay queues; a pick costs companySec more when somebody else is in its aisle (layout-study.md section 9). @param {unknown} x */
-  aislePassing: x => one("aislePassing", x, ["single-file","lanes","free"]),
-  /** Seconds added to a pick (aislePassing "free") when somebody else is in its aisle as the walk to it begins;
-   * absent = 0. @param {unknown} x */
+  /** Fixed for the run (carrier "tote"). Seconds added to a pick when somebody else is in its aisle as the walk to it
+   * begins; absent = 0 (people pass each other freely, layout-study.md section 9; 6 s is the slow case). @param {unknown} x */
   companySec: x => range("companySec", x, 0, 30, false),
   /** @param {unknown} x */
   liftRule: x => one("liftRule", x, ["original","two-stop"]),

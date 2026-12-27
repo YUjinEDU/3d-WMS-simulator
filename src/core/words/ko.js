@@ -1083,7 +1083,6 @@ module.exports = {
   "stored.rec.err.lineRule": "피킹 단위 방식은 실행 중에 바꿀 수 없습니다.",
   "stored.rec.err.breakRule": "휴식 방식은 실행 중에 바꿀 수 없습니다.",
   "stored.rec.err.carrier": "운반 방식은 실행 중에 바꿀 수 없습니다.",
-  "stored.rec.err.aislePassing": "통로에서 지나가기 규칙은 실행 중에 바꿀 수 없습니다.",
   "stored.rec.err.companySec": "같은 통로 비용은 실행 중에 바꿀 수 없습니다.",
 
   // rp

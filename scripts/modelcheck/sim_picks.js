@@ -6,7 +6,7 @@
 // Needs no outside data. Usage:
 //   node scripts/modelcheck/sim_picks.js --pickers 6 --seed 1 --hours 4 [--from <first wave>] [--layout '<json>'] --out <file.csv>
 // --layout: a lab layout (lab/lib/layout.js), e.g. the pilot's block '{"aisles":6,"aisleLengthM":9.6,"aisleWidthM":1.8}';
-// --rules: lab rules, e.g. '{"aislePassing":"lanes"}'.
+// --rules: lab rules, e.g. '{"companySec":6}'.
 // About 1 minute for 4 h with 6 pickers. Runs the lab engine as it is; nothing in lab/ or src/ is changed.
 const fs = require("fs");
 const path = require("path");

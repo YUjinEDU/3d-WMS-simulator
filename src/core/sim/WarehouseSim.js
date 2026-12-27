@@ -442,9 +442,7 @@ class WarehouseSim {
     if (this.traffic.carrier === "tote") { // each one's speed factor, and the speed with a tote
       this.traffic.people = new Map(this.pickers.map((p) => [p.id, p]));
       this.traffic.walkSpeed = this.config.walkSpeedTote ?? TOTE.speed;
-      this.traffic.passing = this.traffic.canPass && this.config.aislePassing === "lanes"; // opt-in: not yet live (sweep_tote.js)
-      this.traffic.free = this.config.aislePassing === "free"; // opt-in: nobody blocks anybody (layout-study.md section 9)
-      this.traffic.companySec = this.traffic.free ? this.config.companySec ?? 0 : 0;
+      this.traffic.companySec = this.config.companySec ?? 0; // seconds a pick with company in its aisle costs (toteGrid.js)
     }
 
     // de Koster (2007) time breakdown accumulators

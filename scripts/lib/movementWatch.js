@@ -38,7 +38,7 @@
 //   D    to and fro: within DITHER.sec no trolley changes direction, rolling or turning, DITHER.times times or more.
 //   S    nobody starts to pick or to unload further than REACH from the point of its route for it.
 //
-// off: checks switched off by name (only "C" may be: aislePassing "free", where bodies may overlap by design;
+// off: checks switched off by name (only "C" may be: tote pickers (toteGrid.js) pass each other and their bodies may overlap by design;
 // w.off lists them so that a runner prints what it did not check).
 //
 // Pickers watched: the first pickerCount, plus any picker beyond it that is still active (taken off shift
