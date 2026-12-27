@@ -109,7 +109,8 @@ else (async () => {
       await ev("document.fonts.ready.then(() => true)");
     };
     const click = (selector) => ev(`(() => { const b = document.querySelector(${JSON.stringify(selector)}); if (!b || b.disabled) return false; b.click(); return true; })()`);
-    const typeIn = (id, v) => ev(`(() => { const i = document.getElementById(${JSON.stringify(id)}); if (!i) return false; i.focus(); i.value = ${JSON.stringify(v)}; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+    // typed without focus: a focused field is scrolled under the sticky drawing on a phone, and the state is shot from the top
+    const typeIn = (id, v) => ev(`(() => { const i = document.getElementById(${JSON.stringify(id)}); if (!i) return false; i.value = ${JSON.stringify(v)}; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
     const act = async (todo) => {
       for (const a of (todo || "").split(" ").filter(Boolean)) {
         const [k, v] = a.split(":");

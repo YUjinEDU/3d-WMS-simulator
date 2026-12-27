@@ -72,10 +72,10 @@ function paceIn(fill, asked, carry, unitSec, fixed = null) {
   const { parts, own: mean, ...b } = pace.paceHere(fill.day, fill.count, carry, unitSec), own = round(mean);
   if (asked === undefined) return { given: false, perHour: own, pickSec: null, own, lo: round(b.lo), hi: round(b.hi) };
   // The same people on every day answered: the seconds a pick found on the first day (the normal one) are kept for the next.
-  if (fixed !== null) return { given: true, perHour: asked, pickSec: fixed, own, lo: round(b.lo), hi: round(b.hi), on: round(pace.perHourFor(parts, fixed)) };
+  if (fixed !== null) return { given: true, perHour: asked, pickSec: fixed, own, lo: round(b.lo), hi: round(b.hi), on: round(pace.perHourFor(parts, fixed)), slow: fixed > pace.PICK_SEC.slow };
   const s = pace.pickSecFor(parts, asked);
   if (s === null) throw new RoomError(asked > b.hi ? "paceHigh" : "paceLow", { pace: asked, lo: Math.ceil(b.lo), hi: Math.floor(b.hi), carry }, false);
-  return { given: true, perHour: asked, pickSec: round(s, 2), own, lo: round(b.lo), hi: round(b.hi) };
+  return { given: true, perHour: asked, pickSec: round(s, 2), own, lo: round(b.lo), hi: round(b.hi), slow: s > pace.PICK_SEC.slow };
 }
 
 // Where the products stand, as roomCount's rules: by the file's other days, or in no order on one map (a file of one day has no other days).

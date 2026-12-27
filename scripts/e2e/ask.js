@@ -156,9 +156,10 @@ else (async () => {
     }
     assert.deepEqual(wrong, [], "layout");
     // The visitor's own file is on the first screen: at 1440x900 the answer, the chart and the drop zone are all in view;
-    // on a phone the example's day played through comes right after the chart (only the end of the answer box between them),
+    // on a phone the example's day played through comes right after the chart and the reason under it (only the end of the
+    // answer box between them),
     // and the drop zone right after it.
-    const where = "JSON.stringify(Object.fromEntries([['head', '#ask-head'], ['chart', '#ask-answer figure.chart'], ['race', '#ask-race'], ['drop', '#ask-drop']].map(([k, s]) => { const r = document.querySelector(s).getBoundingClientRect(); return [k, { top: Math.round(r.top + scrollY), bottom: Math.round(r.bottom + scrollY) }]; })))";
+    const where = "JSON.stringify(Object.fromEntries([['head', '#ask-head'], ['chart', '#ask-answer figure.chart'], ['reason', '#ask-answer .said > .limit'], ['race', '#ask-race'], ['drop', '#ask-drop']].map(([k, s]) => { const n = document.querySelector(s); if (!n) return [k, null]; const r = n.getBoundingClientRect(); return [k, { top: Math.round(r.top + scrollY), bottom: Math.round(r.bottom + scrollY) }]; })))";
     for (const lang of ["en", "ko"]) {
       await open(`?lang=${lang}`, 1440, "light");
       const at = JSON.parse(await ev(where));
@@ -167,7 +168,8 @@ else (async () => {
       await open(`?lang=${lang}`, 360, "light");
       const phone = JSON.parse(await ev(where));
       console.log(`ask page, 360 px ${lang}: chart ends at ${phone.chart.bottom}, the race ${phone.race.top}-${phone.race.bottom}, drop zone starts at ${phone.drop.top} px`);
-      assert.ok(phone.race.bottom - phone.race.top > 200 && phone.race.top > phone.chart.bottom && phone.race.top - phone.chart.bottom < 320, `360 px ${lang}: the day played through is not right after the chart (chart ends ${phone.chart.bottom}, race ${phone.race.top}-${phone.race.bottom})`);
+      const said = Math.max(phone.chart.bottom, phone.reason ? phone.reason.bottom : 0); // the chart, then the reason under it
+      assert.ok(phone.race.bottom - phone.race.top > 200 && phone.race.top > said && phone.race.top - said < 320, `360 px ${lang}: the day played through is not right after the chart and its reason (chart ends ${phone.chart.bottom}, reason ${phone.reason && phone.reason.bottom}, race ${phone.race.top}-${phone.race.bottom})`);
       assert.ok(phone.drop.top > phone.race.bottom && phone.drop.top - phone.race.bottom < 320, `360 px ${lang}: the drop zone is not right after the day played through (race ends ${phone.race.bottom}, drop at ${phone.drop.top})`);
     }
     // A file of several days (a real week of the dataset): the headline, the first day's chart and the drop zone on the first
