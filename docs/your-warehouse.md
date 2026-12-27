@@ -80,13 +80,13 @@ The page opens on a finished example; what you fill in stands beside it, on a ph
    Fill in 1 to 5 of the table with the **+** and **−** buttons or by typing (metres or feet), then step 2 *People and packing* (6; the lines an hour may stay empty, the packing table is in the middle until you say otherwise) and the
    question about the best sellers (7).
 
-   <img src="img/your-warehouse/form-en.png" alt="The room form of My orders: the plan of the room at the top, five numbers (aisles, length, width, shelves, products on a shelf), the question about the best sellers, what people carry, and below them the line with the number of places and the button How many people does this room need?" width="480">
+   <img src="img/your-warehouse/form-en.png" alt="The room form of My orders with its first guess: on the left five numbers (aisles, length, width, shelves, products on a shelf), what one person carries, the lines an hour, the place of the packing table, the number of places and the button How many people does this room need?; on the right the plan of the room, 49 ft across and 58 ft deep." width="640">
 
    Check three lines before you go on: **"The floor with packing: X across, Y deep"** is the size of the room the tool built: compare it with your building;
    **"N places. Your file has M products: …"** says whether your products fit; if they do not, it says which one number would make them fit.
 3. **How many people does this room need?** Press the button. The answer is the same sentence as on the command line, with the chart of the crews (the deadline is asked once more just above the button):
 
-   <img src="img/your-warehouse/answer-en.png" alt="The answer for a room, as the page was on the morning of 2026-12-27: 3 pickers and 2 packers are enough, the last order is packed at 07:55, the line 'This is your room on a few guesses', and the chart of the crews." width="480">
+   <img src="img/your-warehouse/answer-en.png" alt="The answer for a room, with a small sample file: 2 pickers and 1 packer are enough, the last order is packed at 08:10, the button Watch this day in 3D, the line This is your room on a few guesses, and the chart of the crews." width="640">
 
 4. Open **What it assumes, and its limits** (below the answer) before you trust a number: its first lines, "The room: …" and "People carry …", repeat your room in words. Compare them with your plan.
 5. **What if I change it?** (under the form) fills a second room with one change (one aisle more and each shorter, wider aisles, best sellers next to packing) and counts how far people walk in each.
@@ -96,7 +96,7 @@ The page opens on a finished example; what you fill in stands beside it, on a ph
 6. **Watch this day in 3D** (under the answer) opens your room as the form drew it, with your crew and your orders coming in at their times. It has no door, windows or columns, the shelves are the
    engine's (a shoe box of one size to a product) and are empty at the end, because nobody refills. [What is weak](design/room-in-3d.md#what-is-weak)
 
-*The pictures are of the page on the morning of 2026-12-27 (a form with its first guess, not your room). Since then the first sentence of an answer is the crew, and the deadline is asked once more above the button; the words under the pictures, and the quotes below, are of the page and the tool as they are now.*
+*The pictures are the page as the check in Chrome takes it: the form with its first guess, and the answer for a sample file in a small room. They are not your room, and not one of the three below.*
 
 ## 3. Three rooms, three runs
 
