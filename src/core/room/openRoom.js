@@ -56,7 +56,7 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = "./
   const { layout } = roomLayout(seen.floor, seen.initial.strategy), f = layout.floor, spec = seen.floor.spec;
   const scene = new Scene();
   scene.background = new Color(0xe4e6e9);
-  const room = buildRoom(layout, spec.levels, seen.crew.pickers), W = room.walls; // the walls as the form draws them (wallsOf)
+  const room = buildRoom(layout, spec.levels), W = room.walls; // the walls as the form draws them (roomWalls.js)
   scene.add(room.root);
   const packers = buildPackers(layout, room.root);
   const stock = new RoomStock(room.root, spec.productsPerShelf);
@@ -92,7 +92,8 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = "./
   // From above: from the front corner on the drawing's right, as near as lets the whole room (walls and shelf tops) fill about
   // 80 % of the picture's width, or its height less the bar where that is tighter, centred a little below the middle.
   const corners = [];
-  for (const x of [W.west, W.east]) for (const z of [W.north, W.south]) for (const y of [0, room.top]) corners.push(toWorld(x, y, z));
+  const tall = Math.max(3, room.top + 1); // the back and left walls (3 m) and the aisle numbers over the shelves
+  for (const x of [W.west, W.east]) for (const z of [W.north, W.south]) for (const y of [0, tall]) corners.push(toWorld(x, y, z));
   const seenBox = () => {
     camera.updateMatrixWorld();
     const b = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity }, v = new Vector3();
@@ -175,6 +176,7 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = "./
   resize();
   function sayWho() {
     who.textContent = state.view === "follow" ? t("room.following", { id: people.poseOf(state.who)?.id ?? "" }) : state.view === "aisle" ? t("room.aisle", { n: state.aisle + 1 }) : "";
+    host.style.setProperty("--bar", bar.offsetHeight + "px"); // the line can wrap the bar taller on a phone
   }
 
   // The card, as the hall's own day has it, with the room's note.
