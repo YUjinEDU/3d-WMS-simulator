@@ -31,7 +31,7 @@ module.exports = {
   },
   rule: { "beside-packing": "잘 팔리는 상품이 포장대 옆 통로에", fronts: "잘 팔리는 상품이 모든 통로 앞쪽에", scattered: "상품이 순서 없이", unknown: "모름", given: "지금 상품이 있는 그 자리에" },
   ruleShort: { "beside-packing": "포장대 옆", fronts: "통로 앞쪽", scattered: "순서 없이", given: "지금 자리" },
-  withList: (w, C) => `${C}, 상품은 지금 있는 그 자리에`,
+  withList: (w, C, onlyProducts) => (onlyProducts ? `지금 상품이 있는 자리에서 ${C}` : `${C}, 상품은 지금 있는 그 자리에`),
   numbering: (w, C, groups) => `${C}: 목록의 칸 번호가 어떻게 매겨졌느냐에 달려 있습니다. ${groups.join(" ")} 어느 쪽인지 알려 주면 정해집니다.`,
   wayGroup: (w, way, v, pct) => `${w.wayName(w, way)}: ${v === "same" ? "거의 같게 걷습니다" : v === "unclear" ? "알 수 없습니다" : `${pct} ${v === "less" ? "덜" : "더"} 걷습니다`}.`,
   wayName: (w, way) => [way.bay1 === undefined ? "" : way.bay1 === "packing" ? "1번 칸이 포장대 쪽" : "1번 칸이 뒤쪽", way.sides === undefined ? "" : way.sides === "odd-even" ? "홀수 칸과 짝수 칸이 통로를 사이에 두고 마주 봄" : "양쪽이 각각 따로 번호를 매김", way.several === "farthest" ? "상품마다 가장 먼 자리에서 꺼냄" : ""].filter(Boolean).join(", "),

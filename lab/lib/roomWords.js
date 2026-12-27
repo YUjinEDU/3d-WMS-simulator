@@ -24,7 +24,7 @@ const EN = {
   rule: { "beside-packing": "best sellers in the aisles beside packing", fronts: "best sellers at the front of every aisle", scattered: "products in no order", unknown: "not known", given: "your products where they stand today" },
   ruleShort: { "beside-packing": "beside packing", fronts: "at the aisle fronts", scattered: "scattered", given: "where they stand" },
   // The shop's own list (--where): one rule, said in the first line.
-  withList: (w, C) => `${C}, with your products where they stand today`,
+  withList: (w, C, onlyProducts) => (onlyProducts ? `${C}, from where your products stand today` : `${C}, with your products where they stand today`),
   numbering: (w, C, groups) => `${C}: it turns on how the bays of your list are numbered. ${w.cap(groups.join("; "))}. Say which to settle it.`,
   wayGroup: (w, way, v, pct) => `${w.wayName(w, way)}: ${v === "same" ? "about the same" : v === "unclear" ? "cannot tell" : `${pct} ${v}`}`,
   wayName: (w, way) => [way.bay1 === undefined ? "" : way.bay1 === "packing" ? "bay 1 at packing" : "bay 1 at the back", way.sides === undefined ? "" : way.sides === "odd-even" ? "odd and even bays facing each other" : "each side numbered on its own", way.several === "farthest" ? "each product picked from its farthest place" : ""].filter(Boolean).join(", "),
@@ -224,7 +224,7 @@ function changeWords(w, changes, unit) {
 
 /** The first line from the rules' verdicts. */
 function answerLine(w, d) {
-  const C = d.where ? w.withList(w, changeWords(w, d.changes, d.unit)) : changeWords(w, d.changes, d.unit), onlyProducts = d.changes.every((c) => c.code === "products"), noShelf = onlyProducts;
+  const onlyProducts = d.changes.every((c) => c.code === "products"), C = d.where ? w.withList(w, changeWords(w, d.changes, d.unit), onlyProducts) : changeWords(w, d.changes, d.unit), noShelf = onlyProducts;
   const rs = d.rules, means = rs.map((r) => r.pct.mean), mins = rs.map((r) => r.minutes.mean);
   const lo = (x) => x.reduce((a, b) => (Math.abs(b) < Math.abs(a) ? b : a)), hi = (x) => x.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a));
   if (d.verdict === "same") return w.same(w, C, onlyProducts); // the number is in the table

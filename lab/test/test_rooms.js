@@ -266,8 +266,8 @@ test("the order of rows and the products' names change nothing", async () => {
 // The shop's own list (--where): written here from one of the block's own placements, with invented codes. Aisles "G07",
 // "G09", ... (named, not 1 to n, and put in number order), bays numbered from packing with odd and even facing each other,
 // shelves A, B, C from the floor up.
-function listOf(room, seed, { drop = 0, aisleNames = null, bayOf = null } = {}) {
-  const items = readTable(readTextInfo(SHOP, home).text, { keepBig: true }).items, inputs = rc.dayInputs(items);
+function listOf(room, seed, { drop = 0, aisleNames = null, bayOf = null, file = SHOP } = {}) {
+  const items = readTable(readTextInfo(file, home).text, { keepBig: true }).items, inputs = rc.dayInputs(items);
   const day = rc.prepareDay(inputs, rc.chooseDays(inputs, rooms.DAYS).chosen[0].day), a = rc.countRoom(room, day, { rule: "scattered", seed });
   const locs = rc.placesOf(a.room, a.geometry).locs, own = {}, rows = [];
   for (const [p, k] of a.slotOf) own[p] = locs[Math.floor(k / a.room.productsPerShelf)].id;
@@ -300,6 +300,12 @@ test("--where: a list made from the block's own placement gives back exactly the
   assert.match(said.answer, /^One aisle more, each 1\.2 m shorter, with your products where they stand today: /);
   near(said.data.rules[0].perDay[0].nowM, d.rules[0].perDay[0].nowM, 1e-9, "bay=1.2 is the same aisle of 5 bays: ");
   assert.ok(said.assumptions.some((x) => /5 bays of 1\.2 m: 6 m/.test(x)));
+  // A file whose products are "base|size" (the bundled example): a list by size is matched on the whole key.
+  const ex = listOf(rooms.readRoom("aisles=6 length=7.2 shelves=2").room, 2, { file: ONE_DAY });
+  fs.writeFileSync(path.join(home, "sizes.csv"), ex.text);
+  const bySize = (await call("rooms", { file: ONE_DAY, where: "sizes.csv", parts: PARTS, now: "length=7.2", then: "products=closed-up" }, { baseDir: home }));
+  assert.equal(bySize.data.where.unplaced, 0, JSON.stringify(bySize.data.where));
+  assert.match(bySize.answer, /^Products closed up towards packing, from where your products stand today: /);
   const ko = await ask({ where: "stock.csv", parts: PARTS, now: "length=6", then: "aisles=5 length=4.8" }, "ko");
   assert.ok(HANGUL.test(ko.answer) && KO.given.test(ko.answer), ko.answer);
 });
