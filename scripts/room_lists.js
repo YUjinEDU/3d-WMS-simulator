@@ -27,7 +27,10 @@
 // - Reported per day: the crew named (pickers + packers) and its finish (the mean last order packed, over the 3 tries), and
 //   the count's walking for that day in the room as played (km). The table says whether a list changes the crew.
 //   Added after the first full run (it showed crews that move): for a list, the finish at the crew our rule names on that
-//   day, when the search tried it, and on how many of the 3 tries it did not finish.
+//   day, when the search tried it, and on how many of the 3 tries it did not finish. Corrected after review of that run:
+//   a finish is the mean of the answer's own tries at that crew when all 3 ran it; otherwise the search's row at that many
+//   pickers, and the table names the packers it is at (the first table gave the week's busiest day at 3 packers under a
+//   crew of 2, without saying so).
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -104,22 +107,30 @@ async function main() {
         const fill = fillRoom({ ...f.room, packing: "middle" }, text, { day: d.day?.used ?? null, places: { rule: "given", list }, read: {}, start: q.start, cutoff: q.cutoff, toteUnits: 4 });
         return { km: fill.count.walking.metres / 1000, where: d.room.data.where ?? null };
       };
-      const days = r.parts ? r.parts.map((p, i) => ({ role: p.role, day: p.day, decision: p.decision, ask: q.asks[i] })) : [{ role: null, day: r.decision && r.orders?.day?.used, decision: r.decision, ask: q.asks.at(-1) }];
+      const days = r.parts ? r.parts.map((p, i) => ({ role: p.role, day: p.day, decision: p.decision, trials: p.trials, ask: q.asks[i] })) : [{ role: null, day: r.decision && r.orders?.day?.used, decision: r.decision, trials: r.trials, ask: q.asks.at(-1) }];
+      // The finish at a crew: the mean over the tries that ran it (the answer's own trials), with how many did not finish;
+      // only when every try ran it, else the search's row at that many pickers, at the packers the row has (said in the table).
+      const at = (d, n, k) => {
+        const t = d.trials.filter((x) => x.pickers === n && x.packers === k), done = t.filter((x) => x.status === "ok" && x.packedAt !== null);
+        if (t.length >= 3) return { pickers: n, packers: k, packedMin: done.length ? done.reduce((a, x) => a + x.packedAt, 0) / done.length : null, unfinished: t.length - done.length, tries: t.length };
+        const row = d.decision.rows.find((x) => x.pickers === n && x.packers === k) ?? d.decision.rows.find((x) => x.pickers === n);
+        return row ? { pickers: n, packers: row.packers, packedMin: row.packed.mean, unfinished: row.unfinished, tries: row.tried } : null;
+      };
       for (const d of days) {
-        const dec = d.decision, row = dec.rows.find((x) => x.pickers === dec.shown && x.packers === dec.packers) ?? dec.rows.find((x) => x.pickers === dec.shown);
+        const dec = d.decision, row = at(d, dec.shown, dec.packers);
         const w = walkOf(d.ask);
-        const ours = rows.find((x) => x.file === f.name && x.day === (d.role ?? "the day") && x.arm === "rule"), atOurs = ours && dec.rows.find((x) => x.pickers === ours.pickers && x.packers === ours.packers);
-        rows.push({ file: f.name, day: d.role ?? "the day", arm, pickers: dec.shown, packers: dec.packers, packedMin: row?.packed.mean ?? null, packedAt: row ? clock(dec.originClock, row.packed.mean) : null, walkKm: +w.km.toFixed(2),
-          unfinished: row?.unfinished ?? null, atRule: arm === "rule" || !atOurs ? null : { crew: `${ours.pickers} + ${ours.packers}`, packedAt: clock(dec.originClock, atOurs.packed.mean), packedMin: atOurs.packed.mean, unfinished: atOurs.unfinished },
+        const ours = rows.find((x) => x.file === f.name && x.day === (d.role ?? "the day") && x.arm === "rule"), atOurs = ours && arm !== "rule" ? at(d, ours.pickers, ours.packers) : null;
+        rows.push({ file: f.name, day: d.role ?? "the day", arm, pickers: dec.shown, packers: dec.packers, finishAt: row && `${row.pickers} + ${row.packers}`, packedMin: row?.packedMin ?? null, packedAt: row?.packedMin != null ? clock(dec.originClock, row.packedMin) : null, walkKm: +w.km.toFixed(2),
+          unfinished: row?.unfinished ?? null, atRule: !atOurs ? null : { crew: `${atOurs.pickers} + ${atOurs.packers}`, packedAt: atOurs.packedMin != null ? clock(dec.originClock, atOurs.packedMin) : null, packedMin: atOurs.packedMin, unfinished: atOurs.unfinished, tries: atOurs.tries },
           placed: w.where?.placed ?? null, moved: w.where?.moved ?? null });
-        console.error(`${f.name} ${d.role ?? ""} ${arm}: ${dec.shown} + ${dec.packers}, packed ${rows.at(-1).packedAt}, ${rows.at(-1).walkKm} km`);
+        console.error(`${f.name} ${d.role ?? ""} ${arm}: ${dec.shown} + ${dec.packers}, packed ${rows.at(-1).packedAt} (at ${rows.at(-1).finishAt}), ${rows.at(-1).walkKm} km`);
       }
     }
   }
   if (JSON_OUT) { process.stdout.write(JSON.stringify(rows, null, 2) + "\n"); return; }
   console.log("| file | day | products | crew | last order packed | walking (count) | at our rule's crew |");
   console.log("|---|---|---|---|---|---|---|");
-  for (const r of rows) console.log(`| ${r.file} | ${r.day} | ${r.arm} | ${r.pickers} + ${r.packers} | ${r.packedAt} | ${r.walkKm} km | ${r.atRule ? `${r.atRule.crew}: ${r.atRule.packedAt}${r.atRule.unfinished ? `, ${r.atRule.unfinished} of 3 not done` : ""}` : ""} |`);
+  for (const r of rows) console.log(`| ${r.file} | ${r.day} | ${r.arm} | ${r.pickers} + ${r.packers} | ${r.packedAt}${r.finishAt !== `${r.pickers} + ${r.packers}` ? ` (at ${r.finishAt})` : ""} | ${r.walkKm} km | ${r.atRule ? `${r.atRule.crew}: ${r.atRule.packedAt}${r.atRule.unfinished ? `, ${r.atRule.unfinished} of 3 not done` : ""}` : ""} |`);
 }
 module.exports = { FILES, listsOf, PARTS, NUMBERING };
 if (require.main === module) main().then(() => fs.rmSync(out, { recursive: true, force: true }), (e) => { console.error(e); process.exit(1); });

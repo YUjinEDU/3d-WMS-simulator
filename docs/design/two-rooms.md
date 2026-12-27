@@ -1212,25 +1212,27 @@ three lists written by the script, each filling the room in one order:
 - **grouped**: by family, as small shops shelve. Footwear keeps a style's sizes together; webshop goes by SKU number. The
   families run in the shop's order of places with the free places spread between them.
 
-Each cell: the crew people names (pickers + packers), when the last order is packed (mean of 3 tries), and the count's
-walking that day.
+Each cell: the crew people names (pickers + packers), when the last order is packed at that crew (mean of its 3 tries), and
+the count's walking that day. In brackets, where the crew differs from our rule's: the finish at our rule's pickers, at the
+packers named (a row of the search, whose packers are its chart's).
 
 | File, day | Our rule | By sales | Scattered | Grouped |
 |---|---|---|---|---|
 | webshop, busiest | 1+1, 10:03, 1.0 km | 1+1, 10:03, 1.0 km | 1+1, 10:08, 1.3 km | 1+1, 10:07, 1.3 km |
-| single_lines | 2+1, 341 min, 4.4 km | **1+1**, 395 min (2+1: 341), 3.5 km | 2+1, 341 min, 4.6 km | 2+1, 341 min, 4.6 km |
+| single_lines | 2+1, 341 min, 4.4 km | **1+1**, 395 min (2+1: 341 min), 3.5 km | 2+1, 341 min, 4.6 km | 2+1, 341 min, 4.6 km |
 | week, normal | 3+2, 13:54, 11.9 km | 3+2, 13:54, 7.3 km | 3+2, 13:55, 12.6 km | 3+2, 13:54, 10.2 km |
-| week, busiest | 4+2, 12:20, 12.6 km | 4+2, 12:17, 10.4 km | **5+2**, 12:09 (4 pickers: 12:44), 18.1 km | **5+2**, 12:10 (4 pickers: 12:32), 17.3 km |
+| week, busiest | 4+2, 12:26, 12.6 km | 4+2, 12:24, 10.4 km | **5+2**, 12:14 (4+3: 12:44), 18.1 km | **5+2**, 12:13 (4+3: 12:32), 17.3 km |
 
 **What it says.**
 - **Walking moves a lot.** Against our rule it runs from 38 % less to 44 % more.
 - **The crew mostly does not move.** In 9 of the 12 lists the crew is our rule's, and the finish moves by at most 5 min. Nothing moves on webshop or the week's normal day.
-- **On the week's busiest day it moves by one picker.** With the products scattered or grouped, 4 pickers finish 12 to 24 min
-  later than under our rule, and a fifth saves 22 to 36 min. That is more than the 15 min below which one more saves little,
-  so people names 5. Under our rule the fifth saves 9 min.
-- **On single_lines the list decides whether one picker manages the day.** Under our rule, one of the three tries with a
-  single picker does not finish in the run's hours. With the products by sales all three finish (348 to 475 min), so people
-  names 1 picker. The crew stays 2+1 for the other two lists.
+- **On the week's busiest day it moves by one picker.** people searches the pickers at its chart's 3 packers. There a fifth
+  picker saves 36 min with the products scattered and 22 min grouped, more than the 15 min below which one more saves little,
+  so people names 5 (then 2 packers). Under our rule the fifth saves 9 min, and people names 4+2 (by sales too). With the person
+  more, the two lists finish about 12 min before our rule's 4+2 (12:14 and 12:13 against 12:26).
+- **On single_lines the list decides whether one picker manages the day, by a few minutes.** Under our rule, one of the three
+  tries with a single picker does not finish within the 8-hour day. With the products by sales all three finish (348 to
+  475 min), so people names 1 picker; its slowest try is 5 min inside the 480. The crew stays 2+1 for the other two lists.
 
 **So this is mostly about trust and about walking, not about the crew.** The page should say it that way: where the products
 stand changes the walking a lot, the crew only on a busy day and then by one picker. A visitor whose shelves are not as our
@@ -1240,7 +1242,9 @@ rule guesses should give the list before trusting a crew of a busy day.
 - One room per file and one draw for scattered.
 - By sales knows the day answered.
 - The crew moves at thresholds: the 15 min "little", and whether a try finishes in the run's hours. A walking difference
-  that crosses one of them moves a whole person; one that does not moves nothing.
+  that crosses one of them moves a whole person; one that does not moves nothing. single_lines' 1+1 by sales hangs on one try
+  5 min inside the day; with other seeds it may not hold.
+- 3 tries, as the page runs.
 
 Found on the way: filled from aisle 1, the grouped list left webshop's third aisle empty. people refuses a list with fewer
 aisles than the room (as `rooms --where` does), so a shop with an empty aisle has to leave it out of the room.
