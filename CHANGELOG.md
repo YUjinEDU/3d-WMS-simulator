@@ -43,6 +43,8 @@ pickers and packers you need, why orders are late, and whether moving shelves wo
 - Stock: every ordered product is assumed to be on its shelf; nobody refills.
 
 **Known faults**
+- In a very small room the answer can name more people than there is space for: 1 to 8 pickers are tried whatever the room. For the example's 208 orders in a room of
+  2 aisles of 4.8 m it names 4 pickers and 2 packers (last order packed at 12:18); the front of that room holds 3 pickers and 2 tables, and with those it is about 13:02.
 - The rooms line "closing up all N products on the N places nearest packing would walk X % less" counts only the products in your file unless you say how
   many you keep (`--products`); it says so, but the form has no place for the number yet, so do not act on it when you keep many more.
 - The form has no place for your own list of where products stand (`--where`) or for the place of the packing table; the terminal has.
