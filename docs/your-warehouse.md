@@ -21,15 +21,13 @@ Stand where finished orders are packed, with your back to the front wall, and wa
 *Not to scale. The dashed line is one round of one person. The shelves are shaded darker the nearer they are to packing, where the best
 sellers stand if you say so (7).*
 
-| # | In the form | What to measure | On the command line |
-|---|---|---|---|
-| 1 | **Aisles** | Count the walkways people pick from. Two shelf rows facing one walkway are one aisle; two racks back to back serve two aisles. Cross walkways along the ends do not count: the tool always puts one at the back (1.5 m) and one at the front (2.5 m). | `aisles=6` |
-| 2 | **Length of an aisle** | Metres of shelf along one aisle, one side only. A pace is about 0.75 m; a tape is better. It is counted in shelf bays of 1.2 m, so 7 m is read as 7.2 m. Feet are fine (the form has a switch *m / ft*). Aisles of different lengths: use the typical one. | `length=7.2` or `length=24ft` |
-| 3 | **Width of an aisle** | The clear floor between two facing shelves, not counting the shelves. The tool takes 1.2 m to 2.4 m; the form starts at 1.5 m. | `width=1.5` |
-| 4 | **Shelves one above the other** | Shelves one above another that a person reaches without a ladder. | `shelves=3` |
-| 5 | **Products on one shelf** | How many different products stand side by side on one 1.2 m of one shelf (the same product in three boxes is one). The form starts at 6. | `per-shelf=6` |
-| 6 | **What does one person carry** | What one person takes on one round, counted in shoe boxes (33 × 20 × 12 cm, or the same volume of your goods): a basket about 4, a big tote or crate 8, a cart about 24. | `carry=4` |
-| 7 | **Do your best sellers stand next to packing** | In the aisles next to packing, at the front of every aisle, or in no order. If you do not know, say so: the form then counts both. | `products=scattered` |
+1. **Aisles.** Count the walkways people pick from. Two shelf rows facing one walkway are one aisle; two racks back to back serve two aisles. Cross walkways along the ends do not count: the tool always puts one at the back (1.5 m) and one at the front (2.5 m). *Command line:* `aisles=6`
+2. **Length of an aisle.** Metres of shelf along one aisle, one side only. A pace is about 0.75 m; a tape is better. It is counted in shelf bays of 1.2 m, so 7 m is read as 7.2 m. Feet are fine (the form has a switch *m / ft*). Aisles of different lengths: use the typical one. *Command line:* `length=7.2` or `length=24ft`
+3. **Width of an aisle.** The clear floor between two facing shelves, not counting the shelves. The tool takes 1.2 m to 2.4 m; the form starts at 1.5 m. *Command line:* `width=1.5`
+4. **Shelves one above the other.** Shelves one above another that a person reaches without a ladder. *Command line:* `shelves=3`
+5. **Products on one shelf.** How many different products stand side by side on one 1.2 m of one shelf (the same product in three boxes is one). The form starts at 6. *Command line:* `per-shelf=6`
+6. **What does one person carry.** What one person takes on one round, counted in shoe boxes (33 × 20 × 12 cm, or the same volume of your goods): a basket about 4, a big tote or crate 8, a cart about 24. *Command line:* `carry=4`
+7. **Do your best sellers stand next to packing.** In the aisles next to packing, at the front of every aisle, or in no order. If you do not know, say so: the form then counts both. *Command line:* `products=scattered`
 
 Two more things the room does not tell the tool, and they move the answer more than most of the room does:
 
@@ -181,14 +179,12 @@ node lab/cli.js rooms lab/samples/people/morning_peak.csv --now "aisles=12 lengt
 The tool counts **one rectangular block**: parallel aisles with shelves on both sides, a cross aisle at the back and at the front, packing in the middle of the front wall.
 The form says it too: "Two blocks, an L-shape or packing at the side cannot be drawn here yet." For each shape that is not that, what comes nearest, and which way the answer is wrong.
 
-| Your room | Nearest today | The answer errs |
-|---|---|---|
-| **Two blocks** (two halls, a wall with a door between) | One block with all the aisles; each aisle as long as the typical one. | **Low:** the walk between the blocks, and through the door, is not in it. If the blocks are in different buildings it cannot be done: run each on its own orders. |
-| **An L** | A rectangle with the same number of aisles, each as long as the average aisle (weigh by where the best sellers stand). | **Slightly low:** the walk round the corner is not in it. How much depends on the arm; not measured. |
-| **Packing at the side or in a corner** | The tool always puts packing in the middle of the front wall. | **Low:** each round gains the walk from the middle of the front to your table and back. Arithmetic: with 8 aisles (about 20 m across), a table in the corner adds about 20 m, 17 s, to every round. It cannot be set. |
-| **Shelves along the walls only** | Count every walkway as an aisle (even with one shelf side) and halve *products on one shelf*, so that the places are as many as yours. Do **not** pair two walls into one aisle. | About right. Paired, the count walks 28 % less on `single_lines` (8 one-sided walkways of 7.2 m against 4 two-sided aisles) than counting each walkway. |
-| **Pallets on the floor** | 1 shelf, 1 product on a shelf (one pallet to a 1.2 m bay), width 2.4 m, and `--unitSec 4.3` for whole cases (command line). | **Low:** no forklift or pallet jack, no waiting for a pallet to be brought down; aisles wider than 2.4 m cannot be given. |
-| **Two storeys** | Cannot be done. *Shelves one above the other* are shelves, not a second floor with stairs. | If you count only the floor where most picks happen, **low** by the trips to the other floor. |
+- **Two blocks (two halls, a wall with a door between).** Nearest today: one block with all the aisles; each aisle as long as the typical one. The answer errs: **Low:** the walk between the blocks, and through the door, is not in it. If the blocks are in different buildings it cannot be done: run each on its own orders.
+- **An L.** Nearest today: a rectangle with the same number of aisles, each as long as the average aisle (weigh by where the best sellers stand). The answer errs: **Slightly low:** the walk round the corner is not in it. How much depends on the arm; not measured.
+- **Packing at the side or in a corner.** Nearest today: the tool always puts packing in the middle of the front wall. The answer errs: **Low:** each round gains the walk from the middle of the front to your table and back. Arithmetic: with 8 aisles (about 20 m across), a table in the corner adds about 20 m, 17 s, to every round. It cannot be set.
+- **Shelves along the walls only.** Nearest today: count every walkway as an aisle (even with one shelf side) and halve *products on one shelf*, so that the places are as many as yours. Do **not** pair two walls into one aisle. The answer errs: About right. Paired, the count walks 28 % less on `single_lines` (8 one-sided walkways of 7.2 m against 4 two-sided aisles) than counting each walkway.
+- **Pallets on the floor.** Nearest today: 1 shelf, 1 product on a shelf (one pallet to a 1.2 m bay), width 2.4 m, and `--unitSec 4.3` for whole cases (command line). The answer errs: **Low:** no forklift or pallet jack, no waiting for a pallet to be brought down; aisles wider than 2.4 m cannot be given.
+- **Two storeys.** Nearest today: cannot be done. *Shelves one above the other* are shelves, not a second floor with stairs. The answer errs: If you count only the floor where most picks happen, **low** by the trips to the other floor.
 
 ## 5. What the answer does not know about your room
 
