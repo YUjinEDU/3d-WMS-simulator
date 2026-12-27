@@ -37,21 +37,42 @@
     const axis = el("div", { class: "crow axis" }, el("span", { class: "clabel" }),
       el("span", { class: "track" }, c.axis.ticks.map((t) => el("span", { class: "tick", style: { left: pct(x(t.at)) } }, t.text))), el("span", { class: "cval" }));
     return el("figure", { class: "chart" },
-      el("figcaption", null, c.title),
+      c.title && el("figcaption", null, c.title),
       el("div", { class: "plot", "aria-hidden": "true" }, rows, axis),
-      el("p", { class: "key" }, c.key, c.deadline ? ` ${c.deadline.text}.` : null));
+      (c.key || c.deadline) && el("p", { class: "key" }, c.key, c.deadline ? `${c.key ? " " : ""}${c.deadline.text}.` : null));
   }
 
+  /** t.closed: inside a closed <details> whose summary is the caption; t.hideCaption: the caption for screen readers only. */
   function table(el, t) {
-    return el("div", { class: "tablewrap", role: "region", "aria-label": t.caption, tabindex: "0" },
-      el("table", null, el("caption", null, t.caption),
+    const wrap = el("div", { class: "tablewrap", role: "region", "aria-label": t.caption, tabindex: "0" },
+      el("table", null, el("caption", { class: t.closed || t.hideCaption ? "visually-hidden" : null }, t.caption),
         el("thead", null, el("tr", null, t.columns.map((h) => el("th", { scope: "col" }, h)))),
         el("tbody", null, t.rows.map((r) => el("tr", null, r.map((cell, i) => (i === 0 ? el("th", { scope: "row" }, cell) : el("td", null, cell))))))),
       el("p", { class: "note" }, t.note));
+    return t.closed ? el("details", { class: "numbers" }, el("summary", null, t.caption), wrap) : wrap;
   }
   const list = (el, head, items, cls) => (items && items.length ? el("section", { class: cls }, el("h3", null, head), el("ul", null, items.map((i) => el("li", null, i)))) : null);
 
-  /** The answer region. on(action, data) receives: back, cancel, retry, day {day}, columns {order, sku}. */
+  /**
+   * The column form (content.js columnForm): one select per field, the file's own headers as options; order and product needed.
+   * Sends { field: header, ... } for the fields chosen.
+   */
+  function columnsForm(el, f, W, on, id) {
+    const selects = f.fields.map((x) => el("select", { id: `${id}-${x.field}` }, el("option", { value: "" }, x.need ? f.none : f.keep), f.header.map((h, i) => el("option", { value: String(i), selected: i === x.at }, h))));
+    const say = el("p", { class: "formerror", role: "alert" });
+    const form = el("form", { class: "choose" }, f.intro && el("p", null, f.intro), f.fields.map((x, i) => el("label", { for: `${id}-${x.field}` }, x.label, selects[i])), say, el("button", { type: "submit" }, f.run));
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const chosen = {};
+      f.fields.forEach((x, i) => { if (selects[i].value !== "") chosen[x.field] = f.header[+selects[i].value]; });
+      const used = Object.values(chosen);
+      if (!chosen.order || !chosen.sku || new Set(used).size !== used.length) { say.textContent = W.columnsSame; return; }
+      on("columns", chosen);
+    });
+    return form;
+  }
+
+  /** The answer region. on(action, data) receives: back, cancel, retry, day {day} ("" for no day), columns { field: header }. */
   function answer(doc, m, W, on) {
     const el = maker(doc), head = m.headline || (m.refusal && m.refusal.head) || (m.error && m.error.head) || (m.progress && m.progress.text) || "";
     const button = (id, text, cls) => { const b = el("button", { type: "button", class: cls || "secondary", "data-action": id }, text); b.addEventListener("click", () => on(id)); return b; };
@@ -62,36 +83,47 @@
       form = el("form", { class: "choose" }, el("h3", null, m.days.head), el("label", { for: "ask-day" }, m.days.intro), select, el("button", { type: "submit" }, m.days.run));
       form.addEventListener("submit", (e) => { e.preventDefault(); on("day", { day: select.value }); });
     }
-    if (m.columns) {
-      const select = (id) => el("select", { id }, el("option", { value: "" }, m.columns.none), m.columns.header.map((h, i) => el("option", { value: String(i) }, h)));
-      const order = select("ask-col-order"), sku = select("ask-col-sku"), pick = (s, text) => el("label", { for: s.getAttribute("id") }, text, s);
-      const say = el("p", { class: "formerror", role: "alert" });
-      form = el("form", { class: "choose" }, el("p", null, m.columns.intro), pick(order, m.columns.order), pick(sku, m.columns.sku), say, el("button", { type: "submit" }, m.columns.run));
-      form.addEventListener("submit", (e) => {
-        e.preventDefault();
-        const o = order.value, s = sku.value;
-        if (o === "" || s === "" || o === s) { say.textContent = W.columnsSame; return; }
-        on("columns", { order: m.columns.header[+o], sku: m.columns.header[+s] });
-      });
-    }
+    if (m.columns) form = columnsForm(el, m.columns, W, on, "ask-col");
+    // What the reader is not sure of: the question, and one button per column that could be meant (it runs again with that column).
+    const ask = m.ask && el("div", { class: "ask" }, el("p", null, m.ask.intro), m.ask.questions.map((q) => el("div", { class: "question" }, el("h3", null, q.text),
+      el("ul", { class: "choices" }, q.choices.map((c) => { const b = el("button", { type: "button", class: "primary" }, c.text); b.addEventListener("click", () => on("columns", c.option));
+        return el("li", null, b, el("span", { class: "hint" }, [c.why, c.samples].filter(Boolean).join(". "))); })))));
+    const reading = m.reading && el("div", { class: "reading" }, el("p", null, m.reading.text),
+      m.reading.fix && el("details", null, el("summary", null, m.reading.fix.summary), columnsForm(el, m.reading.fix, W, on, "ask-fix")));
+    // A file of several days: each day's answer under its title, its chart on the scale of the other.
+    const parts = m.parts && m.parts.map((p) => el("section", { class: `part ${p.tone}` }, el("h3", null, p.title), el("p", { class: "partline" }, p.headline),
+      p.chart && chart(el, p.chart), p.rest && el("p", { class: "rest" }, p.rest), p.limit && el("p", { class: "limit" }, p.limit)));
     // The reader's reasons are English for now: marked so, for a screen reader on the Korean page.
     const reasons = m.refusal && el("ul", { class: "reasons", lang: W.lang === "en" ? null : "en" }, m.refusal.reasons.map((r) => el("li", null, r)), m.refusal.more && el("li", null, m.refusal.more));
     return el("section", { class: `answer ${m.tone}`, "aria-labelledby": "ask-head" }, el("div", { class: "said" },
       m.label && el("p", { class: "label" }, m.label),
+      reading,
       el("h2", { id: "ask-head", tabindex: "-1", class: m.headline ? "headline" : "headline small" }, head),
       m.rest && el("p", { class: "rest" }, m.rest),
+      m.caution && el("p", { class: "caution" }, m.caution),
       m.limit && el("p", { class: "limit" }, m.limit),
       m.notice && el("p", { class: "notice" }, m.notice),
-      m.progress && el("div", { class: "progress" }, el("progress", { "aria-labelledby": "ask-head" }), m.headline ? el("p", null, m.progress.text) : null, m.progress.crews && el("p", null, m.progress.crews)),
-      m.refusal && (m.columns ? el("details", null, el("summary", null, m.refusal.said), reasons) : reasons),
+      m.progress && el("div", { class: "progress" }, el("progress", { "aria-labelledby": "ask-head" }), m.headline ? el("p", null, m.progress.text) : null, m.progress.crews && el("p", null, m.progress.crews),
+        m.progress.estimate && el("p", { class: "hint" }, m.progress.estimate), m.progress.background && el("p", { class: "hint" }, m.progress.background)),
+      ask,
+      m.refusal && (m.columns || m.ask ? el("details", null, el("summary", null, m.refusal.said), reasons) : reasons),
       m.refusal && m.refusal.next && el("p", null, m.refusal.next),
       m.error && el("p", null, m.error.text),
       m.error && m.error.detail && el("pre", { class: "detail" }, m.error.detail),
+      // the charts first: they are the answer; the day select and the buttons after them (the first screen holds the chart)
+      parts,
+      m.charts ? m.charts.map((c) => chart(el, c)) : m.chart && chart(el, m.chart),
       form,
       m.actions.length ? el("p", { class: "actions" }, m.actions.map((a) => button(a, labels[a], a === "retry" ? "primary" : "secondary"))) : null,
-      m.chart && chart(el, m.chart),
-      m.table && table(el, m.table),
-      m.problems && list(el, W.problemsHead, m.problems, "problems")),
+      m.problems && list(el, W.problemsHead, m.problems, "problems")));
+  }
+
+  /** Below the drop zone: the numbers as a table (closed) and the full lists of what was assumed and not covered. */
+  function more(doc, m, W) {
+    if (!m.table && !m.tables && !m.assumed && !m.notCovered) return null;
+    const el = maker(doc);
+    return el("section", { class: "more", "aria-labelledby": "ask-more-head" }, el("h2", { id: "ask-more-head" }, W.moreHead),
+      (m.tables || [m.table]).filter(Boolean).map((t) => table(el, t)),
       (m.assumed || m.notCovered) && el("div", { class: "lists" }, list(el, W.assumedHead, m.assumed, "assumed"), list(el, W.notCoveredHead, m.notCovered, "uncovered")));
   }
 
@@ -125,13 +157,16 @@
       el("a", { href: "#ask-answer", class: "skip" }, W.skip),
       el("header", { class: "top" }, el("div", null, el("h1", null, W.title), el("p", { class: "tagline" }, W.tagline)), lang),
       el("main", null,
+        // The answer, then the visitor's own file (beside it from 900 px, right after the chart on a phone), then the rest.
         el("div", { id: "ask-answer", class: "answerslot" }),
-        el("div", { id: "ask-why", class: "answerslot" }),
         el("section", { class: "yours", "aria-labelledby": "ask-yours" },
-          el("h2", { id: "ask-yours" }, W.yoursHead), el("p", null, W.yoursIntro), el("p", { class: "privacy" }, W.privacy), links.standIn ? el("p", { class: "notice" }, W.standInNote) : null, zone,
+          el("h2", { id: "ask-yours" }, W.yoursHead), el("p", { class: "privacy" }, W.privacy), links.standIn ? el("p", { class: "notice" }, W.standInNote) : null, zone,
+          el("p", null, W.yoursIntro),
           el("p", { class: "field" }, el("label", { for: "ask-deadline" }, W.deadlineLabel), deadline, el("span", { id: "ask-deadline-hint", class: "hint" }, W.deadlineHint)),
           el("p", { class: "field" }, el("label", { for: "ask-paste" }, W.pasteLabel), paste, pasteRun),
           el("p", null, el("a", { href: links.exampleFile, download: "" }, W.exampleFile))),
+        el("div", { id: "ask-more", class: "answerslot" }),
+        el("div", { id: "ask-why", class: "answerslot" }),
         el("section", { class: "coming", "aria-labelledby": "ask-coming" }, el("h2", { id: "ask-coming" }, W.comingHead),
           el("dl", null, W.coming.map((c) => [el("dt", null, c.q), el("dd", null, c.a)]))),
         el("section", { class: "watch", "aria-labelledby": "ask-watch" }, el("h2", { id: "ask-watch" }, W.watchHead), el("p", null, W.watchText),
@@ -141,5 +176,5 @@
       el("footer", null, el("p", null, W.credit, " ", el("a", { href: W.creditLink }, W.creditLink)), el("p", null, W.licence)),
       el("p", { id: "ask-status", class: "visually-hidden", role: "status", "aria-live": "polite" }));
   }
-  return { answer, why, page, maker };
+  return { answer, more, why, page, maker };
 });

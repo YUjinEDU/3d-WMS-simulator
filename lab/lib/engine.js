@@ -15,7 +15,7 @@ const { recordPlacements } = require("./observed");
 const { OrderClock } = require("./orderClock");
 const { orderOutcomes } = require("../../src/core/session/orderOutcome");
 const { readOrders, engineWaves } = require("./orders");
-const { compileLayout, geometryProblems } = require("./layout");
+const { compileLayout, compileBlock, isBlock, geometryProblems } = require("./layout");
 const { loadUserPolicy, builtIn } = require("./policy");
 const { quantile, round } = require("./stats");
 
@@ -40,16 +40,27 @@ function versions() {
   return { model, data, lab: h.digest("hex") };
 }
 
+// A block may hold the file's own products (layout.placement, lab/lib/roomFill.js): product p is the engine's ref p with no
+// size, its stock key "p|". The orders are then read against those products and nothing is mapped (ordersFor).
+const ownKey = (p) => p + "|";
 function floor(job, inputs) {
   const d = dataset();
-  let data = d.footwear, cad = d.cad, report = null;
-  if (job.layout) ({ data, cad, report } = compileLayout(data, cad, job.strategy, d.waves.demand, { ...job.layout, ...(job.layout.slotting && { slotting: inputs[job.layout.slotting] }) }));
+  let data = d.footwear, cad = d.cad, report = null, layout = null;
+  const placement = isBlock(job.layout) && typeof job.layout.placement === "string" ? JSON.parse(inputs[job.layout.placement] ?? "null") : null;
+  if (isBlock(job.layout) && job.layout.placement !== undefined && !placement) throw Error("layout: placement names an input that is not there");
+  if (placement) {
+    ({ data, layout, report } = compileBlock([], {}, job.strategy, job.layout, job.packers, placement));
+    const all = new Set(data.refs);
+    return { data, cad, report, layout, warehouse: { all, face: all, demand: {}, own: true } };
+  }
+  if (isBlock(job.layout)) ({ data, layout, report } = compileBlock(data.refs, d.waves.demand, job.strategy, job.layout, job.packers));
+  else if (job.layout) ({ data, cad, report } = compileLayout(data, cad, job.strategy, d.waves.demand, { ...job.layout, ...(job.layout.slotting && { slotting: inputs[job.layout.slotting] }) }));
   const all = new Set(), face = new Set();
   for (const l of data.locations) for (const [r, size] of data.strategies[job.strategy][l.id].cells) {
     all.add(`${data.refs[r]}|${size}`);
     if (l.level <= 2) face.add(`${data.refs[r]}|${size}`);
   }
-  return { data, cad, report, warehouse: { all, face, demand: d.waves.demand } };
+  return { data, cad, report, layout, warehouse: { all, face, demand: d.waves.demand } };
 }
 
 const minuteOf = (stamp) => Number(stamp.slice(11, 13)) * 60 + Number(stamp.slice(14, 16));
@@ -78,12 +89,16 @@ function ordersFor(job, inputs, warehouse) {
     return { skus: d.waves.skus, waves, times: null, report: { summary: { source: "public dataset", waves: waves.length }, assumptions: ["Waves keep the dataset's order; its dates are not used."] } };
   }
   const { source, file, from = 0, count = Infinity, ...options } = job.orders;
-  const read = readOrders(inputs[file], warehouse, options);
+  if (warehouse.own && options.skuMapping === "by-demand") throw Error('orders: skuMapping "by-demand" has nothing to map: the shelves hold the file\'s own products (layout.placement). Leave it out (question.js open() takes the room\'s warehouse, roomFill.js fill.warehouse)');
+  const read = readOrders(inputs[file], warehouse, { ...options, countBy: job.rules?.lineRule === "visit" ? "visits" : "units" }); // the size limit counts what the engine expands
   if (!read.ok) throw Error("orders: " + read.errors.join("; "));
-  const { waves: all, ...report } = read, used = all.slice(from, from + count), t0 = used[0]?.atMin ?? 0;
+  const { waves: read0, ...report } = read, t0 = 0;
+  // Own products: the engine's keys are "p|" (floor above); the reader saw the products as the file writes them.
+  const all = warehouse.own ? read0.map((w) => ({ ...w, orders: w.orders.map((o) => ({ ...o, lines: o.lines.map(ownKey) })) })) : read0;
+  const used = all.slice(from, from + count), start = used[0]?.atMin ?? t0;
   if (!used.length) throw Error(`orders: no waves from ${from}; the file has ${all.length}`);
-  const orderMin = new Map(used.flatMap((w) => w.orders.map((o) => [String(o.id), o.atMin - t0]))); // an order's own time, from minute 0
-  return { ...engineWaves(used), times: used.map((w) => w.atMin - t0), orderMin, report: { ...report, summary: { ...report.summary, wavesUsed: used.length } } };
+  const orderMin = new Map(used.flatMap((w) => w.orders.map((o) => [String(o.id), o.atMin - start]))); // an order's own time, from minute 0
+  return { ...engineWaves(used), times: used.map((w) => w.atMin - start), orderMin, report: { ...report, summary: { ...report.summary, wavesUsed: used.length } } };
 }
 
 // The clock's part in the release of waves: one command per wave, "release", or "arrive" when it then waits for a free picker.
@@ -109,7 +124,7 @@ function releases(job, orders) {
 class World {
   constructor(job, inputs = {}) {
     this.job = job;
-    const { data, cad, report, warehouse } = floor(job, inputs);
+    const { data, cad, report, layout, warehouse } = floor(job, inputs);
     const orders = ordersFor(job, inputs, warehouse);
     Object.assign(this, { orders, warehouse, layoutReport: report, refs: data.refs });
     const options = engineOptions({ strategy: job.strategy, pickers: job.pickers, packers: job.packers, forklifts: job.forklifts, seed: job.seed, stockSeed: job.stockSeed,
@@ -117,7 +132,7 @@ class World {
     Object.assign(options.realism, job.parameters);
     const made = typeof job.policy === "string" ? builtIn(job.policy, buildDefaultParams(options.realism)) : loadUserPolicy(inputs[job.policy.source], job.policy.file);
     this.policyStats = made.stats || null;
-    this.sim = new WarehouseSim({ ...buildHeadlessLayout(data, job.strategy, cad), refs: data.refs, demand: warehouse.demand, waves: orders.waves, skus: orders.skus, ...options, dispatchPolicy: made.policy });
+    this.sim = new WarehouseSim({ ...(layout || buildHeadlessLayout(data, job.strategy, cad)), refs: data.refs, demand: warehouse.demand, waves: orders.waves, skus: orders.skus, ...options, dispatchPolicy: made.policy });
     if (job.layout) {
       const problems = geometryProblems(this.sim);
       if (problems.length) throw Error("layout not supported by the engine: " + problems.join("; "));
@@ -247,7 +262,8 @@ class World {
   // confirmation) or "tote" (the box went into the tote); lab/lib/observed.js.
   picks(stamp = "confirm") {
     const { confirmTimes, pickTasks, pickBatches } = this.sim.wms;
-    return [...confirmTimes].map(([id, time]) => { const t = pickTasks.get(id), b = pickBatches.get(t.batchId); return { time: stamp === "tote" ? this.placed.get(id) ?? time : time, worker: b.actorId, wave: b.waveId, order: t.soId, sku: t.skuKey, location: t.locId }; })
+    const own = this.warehouse.own; // the file's own products: "p|" is shown as p
+    return [...confirmTimes].map(([id, time]) => { const t = pickTasks.get(id), b = pickBatches.get(t.batchId); return { time: stamp === "tote" ? this.placed.get(id) ?? time : time, worker: b.actorId, wave: b.waveId, order: t.soId, sku: own ? t.skuKey.slice(0, -1) : t.skuKey, location: t.locId }; })
       .sort((a, b) => a.time - b.time || (a.worker < b.worker ? -1 : a.worker > b.worker ? 1 : 0));
   }
 

@@ -14,13 +14,14 @@ node lab/cli.js people my_orders.csv --deadline 11:30        # the smallest crew
 node lab/cli.js people my_orders.csv --start 08:00 --packers 3 --maxPickers 6 --seeds 1,2,3,4,5
 ```
 
-It answers in one or two sentences, then a table (pickers, last pick, last order packed, range over tries, time saved by
-the last picker added, share of time waiting in aisles), what limits the finish, runs that went wrong, and what was assumed:
+It answers in one or two sentences, then a table (pickers, packers, last pick, last order packed, range over tries, time saved by
+the last picker added, share of time waiting in aisles), what limits the finish, runs that went wrong, and what was assumed. For
+`src/ask/examples/footwear-2023-01-12.csv`:
 
 ```
-3 pickers are enough: the last order is packed at 09:56 (09:53 to 10:01 over 3 tries). A fourth picker would save 1 min, which is little (under 5 min).
+3 pickers and 2 packers are enough: the last order is packed at 12:24 (12:17 to 12:32 over 3 tries). A fourth picker would save 5 min, which is little (under 14 min). The earliest finish tried is at 12:02, with 8 pickers and 8 packers (one try).
 
-The finish is set by the orders themselves: the last ones arrive at 09:40 and are packed about 16 min later. Even 8 pickers finish no earlier, because by then every earlier order is already being picked.
+49 orders come in together at 11:30, and the last of them waits 35 min for a free picker. Even 8 pickers and 2 packers finish only 3 min earlier.
 ```
 
 - **Finished** means the last order is packed: a picked order still waiting at packing is not done for the customer.
@@ -35,11 +36,11 @@ The finish is set by the orders themselves: the last ones arrive at 09:40 and ar
   bulky goods, 0 to 5 s). Every unit is still picked, put in the tote and packed. A trip takes at most 27 units and 8
   orders (the model's trolley). The engine setting is `rules.lineRule: "visit"` with `unitSec`; `tripUnits` and
   `tripVisits` cap a trip further.
-- **How big is a typical item?** `--itemSize hand | shoebox | bigger` (the why tool takes it too). The trolley has 27
-  shoe-box places (33 x 20 x 12 cm) in 9 totes of 4; `hand` puts 6 pieces in a place, `bigger` takes two places a piece
-  (both guesses; engine setting `rules.unitsPerBox`, fixed at reset). Without it a piece is a shoe box, and the answer
-  says that small items need fewer people. A trip ends at 24 shoe boxes' worth of orders, 30 min of them, or a full
-  trolley (8 orders), whichever is first.
+- **How many of your typical item fit in a shoe box?** `--perShoeBox 4` (the why tool takes it too): 0.5 when an item
+  takes two places, or a whole number 1 to 24; 1 when not given, and the answer says so. The trolley has 27 shoe-box
+  places (33 x 20 x 12 cm) in 9 totes of 4, so a trip takes 27 x perShoeBox pieces; parcels and cartons hold the same
+  multiple (engine settings `rules.unitsPerBox` and `rules.cartonRule: "space"`, fixed at reset). A trip ends at 24 shoe
+  boxes' worth of orders, 30 min of them, or a full trolley (8 orders), whichever is first.
 - **With a deadline** it names the smallest crew that meets it on every try. **Without one**, the crew after which one
   more picker saves little: under 5 min, or under 5 % of the time from the pickers' start to the finish if that is more,
   but never more than 15 min; `--little 10` sets your own minutes.
@@ -51,7 +52,11 @@ The finish is set by the orders themselves: the last ones arrive at 09:40 and ar
   case for narrow aisles where nobody can pass: the model check (`docs/data/model-check.md`) found meeting others costs
   two to three times what it did in a real warehouse.
 - Times in the file are used as clock times; an order can be picked from its time on. Without times, all orders are
-  there at the start. Orders placed before `--start` wait for it. A file with several days: the busiest day, or `--day`.
+  there at the start. Orders placed before `--start` wait for it. A file with several days (a month is fine): `people` answers for a normal day and for the
+  busiest day the engine takes, normal day first, under one headline (equal crews are said once; the second question starts from the
+  first crew; runs already done are not repeated). `--day 2026-03-05` or `--which normal|busiest` asks for one. With fewer than five days
+  there is no normal day to speak of: it answers the busiest and says so. `why` answers one day (the busiest that fits unless told).
+  Days are ranked by units, but the limit counts rows (visits), so the day taken is the busiest *that fits*.
 - SKUs that are not in this warehouse stand in for its SKUs of the same popularity (`by-demand`), and the answer says so.
 - Files are read as Excel saves them, for every tool: UTF-8 with or without BOM, UTF-16, and Korean (cp949), Western
   (cp1252) or Japanese (shift_jis) Windows code pages, chosen by which gives known column names; the answer names the
@@ -100,7 +105,7 @@ Waiting for a free picker. With one more picker (4), 95 of 141 late orders are o
 
 ## Start
 
-Tested with Node 20, 22, 24 (CI) and 26, and Python 3.14. No install step. Run from the repository folder, or with `npx <name>` from the npm package (not published yet).
+Tested with Node 20, 22, 24 (CI) and 26, and Python 3.14. No install step. Run from the repository folder, or with `npx warehouse-whatif` from the npm package (not published yet).
 
 ```bash
 node lab/cli.js                                 # list of tools
@@ -108,11 +113,20 @@ node lab/cli.js run lab/samples/study.json      # synthetic orders: 4 pickers, 5
 node lab/cli.js run lab/samples/field_modes.json # compare autonomous movement, physical PDA and two-stop rack lift
 node lab/cli.js training                        # list training scenarios (hidden disturbances sealed until evaluated)
 node lab/cli.js report                          # a page listing all saved results
-node lab/cli.js run --help                      # everything the run tool accepts
+node lab/cli.js run --help                      # what the run tool accepts, in words; --schema as a JSON Schema
 ```
 
 Input is a JSON file, `-` for standard input, or JSON text. Prefer a file: Windows PowerShell changes quotes in
 JSON text. Files named inside a JSON file are looked up beside that file.
+
+With an order file, `--column order=Nr` says which column is which without quotes inside (repeat it for each column;
+`--column "order=Order No"` for a name with spaces); it works the same in Command Prompt, PowerShell and bash, where
+`--columns '{"order": "Nr"}'` loses its quotes in Windows PowerShell 5.1. `--key=value` is `--key value`. In Windows
+PowerShell send an answer into a file with `--out answer.txt` (`.json` for JSON), not `>`, which garbles letters
+outside ASCII. Exit codes: 0 an answer (also `check_orders` on a file with problems: the problems are its answer), 1 the
+file or question could not be answered (a refusal, with the reader's words), 2 wrong use (an unknown tool or option, a
+file that is missing, a folder, empty or a picture, a value the tool does not take), each in one or two lines with what
+to type. `--version` names the package, the engine and its data; `--json` output carries the same as `versions`.
 
 | Question | Tool |
 |---|---|
@@ -134,8 +148,15 @@ JSON text. Files named inside a JSON file are looked up beside that file.
 
 ## Your orders
 
-A CSV or an Excel workbook (`.xlsx`) with an order number and a SKU; quantity, time, wave and size are optional. Common English and
-Korean headers are recognised, among them the headers of Shopify, Amazon, eBay, Odoo, Cafe24, Coupang and Naver Smart Store
+A CSV or an Excel workbook (`.xlsx`) with an order number and a SKU; quantity, time, wave and size are optional. Headers are read by their parts (a kind: order, invoice,
+receipt, sku, product, item, article, part, barcode, quantity, pieces ...; a side: number, code, id, name, date, price, category), in English, Korean,
+German, French, Spanish, Portuguese, Italian, Japanese, Chinese, Turkish and Indonesian, so `Nomor_Faktur`, `Artikelnummer`, `Quantité`, `受注番号` and
+`Kuantitas` are found, while `product_category` is not a product, `order_date` not an order and `unit_price` not a quantity. The cells have a say
+when names tie or contradict each other (an order number repeats in neighbouring rows, a quantity is a small whole number, a date parses); a date
+column and a clock column beside it are joined. **The first lines of every answer say which column was read as what**, and columns that look as if
+they mattered (a second date, another number that could be the quantity) are named. When it is not clear, the file is refused with the best
+candidates and the exact setting to type (`columns {"qty": "Menge"}`); `check_orders` returns the same as data in `ask`. Among the headers
+recognised are the headers of Shopify, Amazon, eBay, Odoo, Cafe24, Coupang and Naver Smart Store
 exports as their documentation or sample files give them, and of the public files tried (Online Retail `InvoiceNo`/`StockCode`/
 `InvoiceDate`, Online Retail II `Invoice`, `Order_Num`/`Product_ID`, the Georgia Tech pick log `ORDER_ID`/`SKU`/`ACT_QTY`/`DT_START`;
 what was and was not seen in a real file: [`docs/data/public-datasets.md`](../docs/data/public-datasets.md)); name others through
@@ -158,12 +179,16 @@ below it is skipped. What the reader does for you, each said in the answer's war
 - **SKUs that are none of this warehouse's** are mapped by demand rank without being asked (`"skuMapping": "strict"` turns
   this off); one unknown SKU among known ones is still an error, since that is a typo.
 - Odoo leaves the order reference empty after the first line of an order (the reader carries it down); an empty order or SKU is
-  that row's error and is not counted again as an unknown SKU. The engine takes up to 50,000 pairs (a unit of quantity is a pair), about one busy day: a file with several days is cut to one day
-  first (`lib/orderDay.js`; busiest, a normal day, or a day given), and the limit holds for that day, not the file. A day above it is refused with the days that fit.
+  that row's error and is not counted again as an unknown SKU. The engine takes up to **50,000 rows** (each row is one visit to a shelf, the units of a row are extra seconds: a day of 17,709 rows and 635,948
+  units ran in 66 s for one crew), about one busy day: a file with several days is cut to one day
+  first (`lib/orderDay.js`; a normal day, the busiest, or a day given), and the limit holds for that day, not the file. A day above it is refused with the days that fit.
+  A row above 1,000 units is an error with its line.
   A file is read up to 2,000,000 rows (about 0.9 MB of memory per 1,000 rows and 4 s per million rows) and a workbook up to 256 MB of unpacked XML per sheet. Reading 50,000 rows takes about 0.2 s, parsing alone 0.05 s (measured here; the test allows 5 s).
 - WooCommerce's own Analytics download has no SKU (use an order-export plugin that does).
 
-`check_orders` lists errors by line and every assumption. `node lab/test/acceptance_orders.js <folder>` runs every order file in a
+`check_orders` lists errors by line and every assumption; given a file on the command line it says, in words, which column was read as
+what, the rows, orders, products, days and clock, what was left out, the warnings and the first problems by line, then the command
+to type next (with `--column` for what it could not tell); `--json` gives the data. `node lab/test/acceptance_orders.js <folder>` runs every order file in a
 folder through the reader (add `--people` for the real answers) and prints one table: how many are read as they come, with no option.
 
 SKUs that exist in this warehouse's racks are used as they are. If none of yours do, they are mapped by demand (see above): your best
@@ -267,6 +292,13 @@ shared computer.
   the tool refuses. A changed layout reads each cross aisle as ending where its racks end; the old stalls at 2 to 4 east
   bays (a packing bench read as part of the east cross aisle) are gone (`docs/design/layout-study.md`). `layout` runs two test shifts with 6 pickers
   before it says "supported"; that is not proof for every load.
+- **A block of shop shelving** (the pilot, `docs/design/layout-study.md` section 8): `"layout": {"aisles": 6, "aisleLengthM": 9.6,
+  "aisleWidthM": 1.5, "levels": 4, "packing": "front-middle"}` instead of the keys above. Aisles 4 to 12, 3.6 to 12 m long
+  in 1.2 m bays, 1.2 to 2.4 m clear, 1 to 6 shelves, all of them pick shelves; a cross aisle at the back (1.5 m) and the
+  front (2.5 m), packing against the front wall. It runs with no reach truck, `stockRule "enough"`, `lineRule "visit"`
+  and pickers who walk with a tote of 4 shoe boxes at 1.2 m/s (`carrier "tote"`; capacity and speed are guesses, the
+  rules `tripUnits` and `walkSpeedTote` change them). Checked for 1 to 8 pickers. Where products stand is generated
+  (most demanded nearest the front), not the dataset's. `people` does not take a layout yet.
 - **Slotting.** `affinity` does not count the work of moving stock.
 - **Capacity** is the range between the last rate that keeps up and the first that does not, in this model.
 - **Futures** replay the run from its start and check that every branch begins in the same state. They cannot start from
@@ -286,8 +318,9 @@ shared computer.
 ## Files
 
 `cli.js` entry point · `mcp.js` MCP server · `tools/` the tools · `lib/crew.js` and `lib/crewWords.js` the people answer (pure; words in one place) · `lib/why.js` and `lib/whyWords.js` the why answer, `lib/orderClock.js` each order's stages · `lib/spec.js` turns a question into a frozen job ·
+`lib/roomCount.js` what a room holds and how far people walk in it, counted without the simulator (pure; [two rooms](../docs/design/two-rooms.md#the-count-step-2-built-2026-12-27)) ·
 `lib/engine.js` the only file that runs the simulator · `lib/store.js` what is kept · `python/` · `samples/` ·
 `benchmarks/` · `test/`
 
-Tests, about three minutes: `node lab/test/test_lab.js`. A new tool is one object in `tools/`, listed in `lib/tools.js`; the command line, Python and MCP
+Tests, about three minutes: `node lab/test/test_lab.js`; the room count alone, about five seconds: `node lab/test/test_room_count.js`. A new tool is one object in `tools/`, listed in `lib/tools.js`; the command line, Python and MCP
 pick it up from there. A tool with `fromFile` takes a plain file on the command line and prints its `text`.

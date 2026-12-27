@@ -73,6 +73,7 @@ pstep "walking with a trolley: constructed situations, both move rules; the watc
 pstep "pickers and a truck put down at random round aisle mouths: everybody gets there" node scripts/fuzz_movement.js --most 7 --n $([ "$FULL" = 1 ] && echo 400 || echo 50)
 pstep "drawn frames: nobody hops and no trolley is away from its picker between two ticks" node scripts/test_drawn_frames.js
 pstep "docs: every relative link and docs/ path resolves" node scripts/check_doc_links.js
+pstep "words: both languages have the same keys and placeholders, no Korean text outside ko.js, every t() call fits its message" node scripts/test_words.js
 pstep "footwear layout: the reshaping of the dataset into the layout equals what /api sent before, in all three ways it is built" node scripts/test_footwear_layout.js
 pstep "static site: every file the page asks for is in dist/, at the root and under a sub-path, no request to an API" node scripts/test_static_site.js
 pstep "dataset invariants (findings in $OUT/dataset.log)" sh -c "node scripts/validate_dataset.js > '$OUT/dataset.log' 2>&1 || { tail -40 '$OUT/dataset.log'; exit 1; }"

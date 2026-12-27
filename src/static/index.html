@@ -1,9 +1,10 @@
 <!doctype html>
-<html lang="ko">
+<html lang="en">
 <head>
   <meta charset="utf-8">
+  <base href="../"> <!-- this page is 3d/index.html; its scripts, styles and data are the root's, so every address below is the root's -->
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>WMS · 창고 운영 모니터</title>
+  <title data-t="page.title">WMS · Warehouse operations monitor</title>
   <link rel="stylesheet" href="page.css">
   <link rel="stylesheet" href="type/pretendard.css">
   <link rel="stylesheet" href="studio.css">
@@ -12,20 +13,20 @@
   <!-- the warehouses to choose from; the list is filled by src/core/Page.js -->
   <div id="SceneDepotSelection" class="scene scene_list">
     <main class="studio_home">
-      <header class="wm_header"><b>WMS</b><strong>물류센터 시뮬레이터</strong><span>연구용 시뮬레이션</span></header>
+      <header class="wm_header"><b>WMS</b><strong data-t="home.title">Warehouse simulator</strong><span data-t="home.tagline">Research simulation</span><a class="home_ask" href="./" data-t="home.ask">How many pickers do you need?</a></header>
       <section class="studio_intro">
-        <h1>물류센터 선택</h1>
+        <h1 data-t="home.heading">Choose a warehouse</h1>
         <div class="depot_filter">
-          <label>검색어 <input type="search" id="DepotSearch" placeholder="센터 코드 또는 배치 방식"></label>
-          <button id="DepotClear">초기화</button>
+          <label><span data-t="home.search">Search</span> <input type="search" id="DepotSearch" placeholder="Warehouse code or storage method" data-t-placeholder="home.search.placeholder"></label>
+          <button id="DepotClear" data-t="home.clear">Clear</button>
         </div>
-        <div class="depot_columns"><span>센터 코드</span><span>배치 방식</span><span>구분</span></div>
-        <ul id="Depots" aria-label="창고 선택"></ul>
-        <p id="DepotNotice" role="status">창고 목록을 불러오는 중…</p>
+        <div class="depot_columns"><span data-t="home.col.code">Warehouse code</span><span data-t="home.col.storage">Storage method</span><span data-t="home.col.kind">Type</span></div>
+        <ul id="Depots" aria-label="Choose a warehouse" data-t-aria-label="page.list.label"></ul>
+        <p id="DepotNotice" role="status" data-t="home.loading">Loading the list of warehouses…</p>
       </section>
       <figure class="studio_preview">
-        <img src="warehouse.jpg" alt="랙과 피킹 통로, 포장대 및 도크가 보이는 시뮬레이터 전경">
-        <figcaption><strong>신발 물류센터</strong>공개 주문·배치 데이터와 합성 재고를 사용합니다. 목록에서 배치 방식을 선택하면 해당 창고가 열립니다.</figcaption>
+        <img src="warehouse.jpg" alt="The simulator's view of racks, picking aisles, packing benches and docks" data-t-alt="home.preview.alt">
+        <figcaption><strong data-t="home.preview.title">Footwear warehouse</strong><span data-t="home.preview.text">It uses public order and layout data with synthetic stock. Choose a storage method in the list to open that warehouse.</span></figcaption>
       </figure>
     </main>
   </div>
@@ -33,10 +34,11 @@
   <!-- the opened warehouse: the 3D scene, and the legend of Page.js inside #DepotInfo -->
   <div id="SceneSimulation" class="scene scene_sim">
     <div id="Loading" class="cover" hidden><p class="cover_card">Loading...</p></div>
-    <div id="DepotInfo" class="legend_slot"><p>센터 코드 <span class="depot_id"></span></p></div>
+    <div id="DepotInfo" class="legend_slot"><p><span data-t="legend.code">Warehouse code</span> <span class="depot_id"></span></p></div>
     <div id="SimulationContainer" class="viewport"></div>
   </div>
 
+  <script src="words.js"></script> <!-- writes the tag of this visit's language file (words-en.js or words-ko.js) -->
   <script src="app.js"></script>
 </body>
 </html>

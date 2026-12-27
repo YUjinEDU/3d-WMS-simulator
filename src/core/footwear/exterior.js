@@ -16,12 +16,13 @@ import { buildSite } from "../sim/yard/site";
 import { Kit, QuadKit, instanced, commit, rng } from "./assets/kit";
 import { wallPanelTexture, dockDoorTexture } from "./textures";
 import { aabb } from "./util3d";
+import { t } from "../words";
 
 export const EAVES = 10;          // = WALL_H of building.js
 const PARAPET = 10.8;
 const SKIN = 0.1;                 // m the outer skin stands off the hall bounds (east: clear of the wall panels, short of a docked tail at 0.15)
 const FAR = 700;                  // m the ground reaches from the hall; the fog ends before it
-export const DOOR_NAMES = ["1  입고", "2  매장 출고", "3  택배 출고"];
+export const DOOR_NAMES = [t("door.in"), t("door.store"), t("door.parcel")];
 
 const P = {
   concrete: 0xaaa9a3, joint: 0x76766f, asphalt: 0x585b60, road: 0x46494e, paving: 0x9d9890, kerb: 0xbfbdb6, grass: 0x71855a,
@@ -106,10 +107,10 @@ function lettering() {
     if (bg) { g.fillStyle = bg; g.fillRect(0, 0, w, h); }
     g.fillStyle = fg;
     let px = size;
-    do { g.font = `bold ${px}px "Pretendard", "Malgun Gothic", Arial, sans-serif`; px -= 4; } while (g.measureText(s).width > w - 30 && px > 20);
+    do { g.font = `bold ${px}px "Pretendard Variable", "Malgun Gothic", Arial, sans-serif`; px -= 4; } while (g.measureText(s).width > w - 30 && px > 20);
     g.fillText(s, w / 2, h / 2 + 4);
   };
-  cell("company", 0, 0, 1024, 192, (w, h) => text("WMS 물류센터", w, h, "#1f4266", "#f4f5f3", 140));
+  cell("company", 0, 0, 1024, 192, (w, h) => text(t("sign.company"), w, h, "#1f4266", "#f4f5f3", 140));
   DOOR_NAMES.forEach((name, i) => cell("door" + i, 0, 200 + i * 128, 512, 120, (w, h) => text(name, w, h, "#ffffff", "#1f4266", 84)));
   [1, 2, 3].forEach((n, i) => cell("n" + i, 512 + i * 128, 200, 128, 160, (w, h) => text(String(n), w, h, "#dca81a", null, 150)));
   cell("speed", 512, 380, 200, 200, () => {
@@ -117,12 +118,12 @@ function lettering() {
     g.fillStyle = "#ffffff"; g.beginPath(); g.arc(100, 100, 76, 0, 7); g.fill();
     g.translate(0, 0); g.fillStyle = "#17191b"; g.font = "bold 92px Arial"; g.fillText("10", 100, 106);
   });
-  cell("wait", 512, 600, 384, 128, (w, h) => text("대 기", w, h, "#e9e9e4", null, 100));
-  cell("entry", 0, 600, 384, 128, (w, h) => text("입구  IN", w, h, "#ffffff", "#2f6f4e", 76));
-  cell("exit", 0, 740, 384, 128, (w, h) => text("출구  OUT", w, h, "#ffffff", "#8c3a2b", 76));
-  cell("office", 400, 740, 512, 128, (w, h) => text("사무동  OFFICE", w, h, "#ffffff", "#1f2933", 70));
-  cell("guard", 0, 880, 384, 120, (w, h) => text("경비실", w, h, "#ffffff", "#1f2933", 76));
-  cell("staff", 400, 880, 512, 120, (w, h) => text("직원 주차장  P", w, h, "#ffffff", "#24598c", 72));
+  cell("wait", 512, 600, 384, 128, (w, h) => text(t("sign.wait"), w, h, "#e9e9e4", null, 100));
+  cell("entry", 0, 600, 384, 128, (w, h) => text(t("sign.entry"), w, h, "#ffffff", "#2f6f4e", 76));
+  cell("exit", 0, 740, 384, 128, (w, h) => text(t("sign.exit"), w, h, "#ffffff", "#8c3a2b", 76));
+  cell("office", 400, 740, 512, 128, (w, h) => text(t("sign.office"), w, h, "#ffffff", "#1f2933", 70));
+  cell("guard", 0, 880, 384, 120, (w, h) => text(t("sign.guard"), w, h, "#ffffff", "#1f2933", 76));
+  cell("staff", 400, 880, 512, 120, (w, h) => text(t("sign.parking"), w, h, "#ffffff", "#24598c", 72));
   const map = new CanvasTexture(c);
   map.anisotropy = 8;
   return { map, rects };

@@ -4,14 +4,14 @@ const path = require("path");
 const { launch, sleep } = require("./cdp");
 const dir = path.resolve(process.argv[2] || path.join(__dirname, "out"));
 fs.mkdirSync(dir, { recursive: true });
-const url = new URL(process.env.BASE_URL || "http://localhost:3041/");
+const url = new URL("3d/", process.env.BASE_URL || "http://localhost:3041/");
 url.searchParams.set("debug", "1");
 const depot = process.argv[3] || "FOOTWEAR-CLASS-BASED";
 let cdp;
 (async () => {
   let logs = [];
   const errors = [];
-  cdp = await launch({ dir, bundleOrigin: url.origin, onEvent: (d, { send }) => {
+  cdp = await launch({ dir, bundleOrigin: url.origin, dialogs: false, onEvent: (d, { send }) => {
     if (d.method === "Log.entryAdded") {
       const { level, text, url: resource } = d.params.entry;
       // Chromium probes the default icon and reports readback stalls under SwiftShader.
@@ -667,12 +667,12 @@ let cdp;
   for (const strategy of ["RANDOM", "CLASS-BASED", "DEDICATED", "HYBRID"]) {
     const name = "FOOTWEAR-" + strategy;
     if (name === depot) continue;
-    await openDepot(url.origin + "/?debug&test=" + strategy, name);
+    await openDepot(url.origin + "/3d/?debug&test=" + strategy, name);
     const result = await ev("[__wms.locs.length, __wms.stock.counts(), document.querySelector('.coverage').innerText]");
     console.log(name, result);
     require("node:assert/strict").equal(result[0], 2292);
   }
-  await openDepot(url.origin + "/?test=production", "FOOTWEAR-RANDOM", false);
+  await openDepot(url.origin + "/3d/?test=production", "FOOTWEAR-RANDOM", false);
   const production = await ev("[!!document.querySelector('.fw_tools'),typeof window.__wms]");
   console.log("production HUD and debug:", production);
   require("node:assert/strict").deepEqual(production, [true, "undefined"]);

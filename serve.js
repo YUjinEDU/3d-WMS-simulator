@@ -73,6 +73,10 @@ function createServer({ root, fallback = {}, stale = false }) {
     const headers = stale ? { "X-Build-Stale": "1" } : {};
     let rel;
     try { rel = decodeURIComponent(new URL(req.url, "http://localhost").pathname); } catch (e) { rel = null; }
+    if (rel !== null && !rel.endsWith("/")) { // a folder asked for without its slash (/3d): a static host sends the visitor to /3d/, and so does this, because the page's relative addresses need the slash
+      const dir = path.join(root, rel);
+      if ((dir + path.sep).startsWith(root + path.sep) && fs.existsSync(dir) && fs.statSync(dir).isDirectory()) { res.writeHead(301, { ...headers, Location: rel + "/" + new URL(req.url, "http://localhost").search }); res.end(); return; }
+    }
     if (rel !== null && rel.endsWith("/")) rel += "index.html";
     let file = rel === null ? null : path.join(root, rel);
     const inside = file !== null && (file === root || file.startsWith(root + path.sep));

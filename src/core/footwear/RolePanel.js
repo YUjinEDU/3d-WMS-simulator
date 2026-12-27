@@ -1,5 +1,6 @@
 import { roles, roleView } from "../session/roleView";
 import { exportRows } from "./csv";
+import { t, num, shown } from "../words";
 
 // A separate workspace drawn only from roleView(). While it is open the researcher screens are not shown or updated,
 // so nothing here depends on hiding single fields.
@@ -7,21 +8,21 @@ const LIMIT = 200;
 export function bindRoles(w, root, el, reopen, onRoleChange) {
   const select = document.createElement("select");
   select.dataset.role = "";
-  select.setAttribute("aria-label","보기 역할");
+  select.setAttribute("aria-label",t("role.label"));
   select.append(...Object.entries(roles).map(([k,name])=>new Option(name,k)));
   el.querySelector("[data-home]").before(select);
   const pane = document.createElement("section");
   pane.className = "wm_role";
   pane.innerHTML = `
-    <div class="role_bar"><strong></strong><label data-who>피커 <select aria-label="피커 선택"></select></label>
-      <button data-role-run></button><button data-role-back>1분 전</button><button data-role-restore hidden>원래 시점</button><span data-role-time></span><button data-role-csv>CSV 저장</button></div>
-    <div class="role_tabs" role="group" aria-label="역할별 자료"></div>
-    <div class="role_find"><label>검색어 <input type="search" maxlength="80"></label><span role="status"></span></div>
+    <div class="role_bar"><strong></strong><label data-who>${t("kind.picker")} <select aria-label="${t("role.picker.label")}"></select></label>
+      <button data-role-run></button><button data-role-back>${t("role.back")}</button><button data-role-restore hidden>${t("role.restore")}</button><span data-role-time></span><button data-role-csv>${t("mon.csv")}</button></div>
+    <div class="role_tabs" role="group" aria-label="${t("role.tabs")}"></div>
+    <div class="role_find"><label>${t("mon.search")} <input type="search" maxlength="80"></label><span role="status"></span></div>
     <p class="role_note"></p>
-    <div class="role_rows" tabindex="0" aria-label="역할별 조회 결과"><table><thead></thead><tbody></tbody></table></div>`;
+    <div class="role_rows" tabindex="0" aria-label="${t("role.results")}"><table><thead></thead><tbody></tbody></table></div>`;
   el.append(pane);
   const q = s=>pane.querySelector(s), who = q("[data-who] select"), find = q("input"), session = w.timeline.session;
-  let role = "researcher", subject = "P1", tab, focus = null, shown, lastTick, lastSim, lastDraw = 0, drawn;
+  let role = "researcher", subject = "P1", tab, focus = null, tableNow, lastTick, lastSim, lastDraw = 0, drawn;
 
   function draw() {
     const {sim} = w;
@@ -32,17 +33,17 @@ export function bindRoles(w, root, el, reopen, onRoleChange) {
     who.value = subject;
     q("[data-who]").hidden = role !== "picker";
     const view = roleView(sim,role,subject);
-    shown = view.tables.find(t=>t.id === tab) || view.tables[0];
-    tab = shown.id;
+    tableNow = view.tables.find(t=>t.id === tab) || view.tables[0];
+    tab = tableNow.id;
     const term = find.value.trim().toLowerCase();
-    const rows = shown.rows.filter(r=>!term || r.values.join(" ").toLowerCase().includes(term));
-    const known = !focus ? "" : view.tables.some(t=>t.rows.some(r=>r.task === focus)) ? " · 살펴보던 작업 "+focus+" 표시" : " · 살펴보던 작업 "+focus+"은 이 역할이 볼 수 있는 기록에 없음";
-    q("strong").textContent = roles[role]+" 화면";
+    const rows = tableNow.rows.filter(r=>!term || r.values.join(" ").toLowerCase().includes(term));
+    const known = !focus ? "" : view.tables.some(t=>t.rows.some(r=>r.task === focus)) ? t("role.focus.in", { focus }) : t("role.focus.out", { focus });
+    q("strong").textContent = t("role.screen", { role: roles[role] });
     q("[data-role-time]").textContent = "+"+time(view.time);
     q("[data-role-back]").disabled = !sim.tickCount;
     q("[data-role-restore]").hidden = !session.canRestore();
-    q(".role_note").textContent = shown.note;
-    q("[role=status]").textContent = rows.length.toLocaleString("ko-KR")+"건"+(rows.length > LIMIT ? " · 앞의 "+LIMIT+"건 표시" : "")+known;
+    q(".role_note").textContent = tableNow.note;
+    q("[role=status]").textContent = t("role.count", { count: rows.length, more: rows.length > LIMIT ? t("role.limit", { limit: LIMIT }) : "", known });
     const next = JSON.stringify([role,subject,tab,focus,rows.slice(0,LIMIT)]);
     if (next === drawn) return;
     drawn = next;
@@ -50,22 +51,22 @@ export function bindRoles(w, root, el, reopen, onRoleChange) {
     q(".role_tabs").replaceChildren(...view.tables.map(t=>{
       const b = document.createElement("button");
       b.type = "button"; b.dataset.roleTab = t.id;
-      b.textContent = t.title+" "+(["me","summary"].includes(t.id) ? "" : t.rows.length.toLocaleString("ko-KR"));
-      b.setAttribute("aria-pressed",String(t === shown));
+      b.textContent = t.title+" "+(["me","summary"].includes(t.id) ? "" : num(t.rows.length));
+      b.setAttribute("aria-pressed",String(t === tableNow));
       b.onclick = ()=>{ tab = t.id; find.value = ""; q(".role_rows").scrollTop = 0; draw(); };
       return b;
     }));
     if (pressed) q(".role_tabs [aria-pressed=true]").focus();
     const cells = (tag,values)=>{ const tr = document.createElement("tr"); for (const v of values) { const c = document.createElement(tag); c.textContent = v; tr.append(c); } return tr; };
-    q("thead").replaceChildren(cells("th",shown.columns));
+    q("thead").replaceChildren(cells("th",tableNow.columns));
     q("tbody").replaceChildren(...rows.slice(0,LIMIT).map(r=>{
       const tr = cells("td",r.values);
       if (r.task && r.task === focus) tr.setAttribute("aria-selected","true");
       return tr;
     }));
-    if (!rows.length) q("tbody").replaceChildren(cells("td",["이 시점에 해당하는 기록이 없습니다."]));
+    if (!rows.length) q("tbody").replaceChildren(cells("td",[t("role.empty")]));
   }
-  const time = s=>Math.floor(s/60)+"분 "+String(Math.floor(s%60)).padStart(2,"0")+"초";
+  const time = s=>t("role.time", { min: Math.floor(s/60), sec: String(Math.floor(s%60)).padStart(2,"0") });
   function open(next, task = null, actor = null) {
     if (task) focus = task;
     if (actor) subject = actor;
@@ -84,10 +85,10 @@ export function bindRoles(w, root, el, reopen, onRoleChange) {
   find.oninput = draw;
   const play = w.timeline.panel.querySelector("[data-play]");
   q("[data-role-run]").onclick = ()=>play.click();
-  const jump = fn => ()=>{ try { fn(); draw(); } catch (err) { q("[role=status]").textContent = err.message; } };
+  const jump = fn => ()=>{ try { fn(); draw(); } catch (err) { q("[role=status]").textContent = shown(err.message); } };
   q("[data-role-back]").onclick = jump(()=>session.back(60));
   q("[data-role-restore]").onclick = jump(()=>session.restore());
-  q("[data-role-csv]").onclick = ()=>exportRows(role+"-"+shown.id+"-"+lastTick,[shown.columns,...shown.rows.map(r=>r.values)]);
+  q("[data-role-csv]").onclick = ()=>exportRows(role+"-"+tableNow.id+"-"+lastTick,[tableNow.columns,...tableNow.rows.map(r=>r.values)]);
   // Returns true while a role view is open: the caller must not update anything else.
   return {open, current:()=>({role,subject}), update() {
     if (role === "researcher") return false;

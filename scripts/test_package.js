@@ -70,7 +70,7 @@ async function main() {
     const answers = (cwd, args, label) => {
       const r = run("npx", args, { cwd, env, timeout: 600000 });
       assert.equal(r.code, 0, `${label} exited ${r.code}:\n${r.err}\n${r.out}`);
-      assert.match(r.out, /pickers? (are|is) enough/, `${label}: no answer in\n${r.out}`);
+      assert.match(r.out, /pickers? (and \d packers? )?(are|is) enough/, `${label}: no answer in\n${r.out}`);
       return r;
     };
 
@@ -119,6 +119,11 @@ async function main() {
       const get = async (p) => { const r = await fetch(url + p); return { status: r.status, type: r.headers.get("content-type"), body: Buffer.from(await r.arrayBuffer()) }; };
       const index = await get("/");
       assert.equal(index.status, 200); assert.match(index.type, /text\/html/);
+      assert.match(index.body.toString("utf8"), /ask\/page\.js/, "/ is not the answer page");
+      const three = await get("/3d/");
+      assert.equal(three.status, 200); assert.match(three.type, /text\/html/);
+      assert.match(three.body.toString("utf8"), /<base href=["']?\.\.\//, "/3d/ is not the 3D page");
+      assert.equal((await get("/ask/")).status, 200, "/ask/ (the forwarder)");
       for (const p of ["/app.js", "/comparison.js", "/page.css", "/studio.css", "/type/pretendard.css", "/footwear-base.json", "/footwear-RANDOM.json", "/warehouse.jpg"]) assert.equal((await get(p)).status, 200, p);
       for (const p of ["/footwear.json", "/waves.json", "/cad_layout.json"]) { const r = await get(p); assert.equal(r.status, 200, p); JSON.parse(r.body.toString("utf8")); }
       assert.equal(JSON.stringify(JSON.parse((await get("/footwear.json")).body)), JSON.stringify(JSON.parse(fs.readFileSync(path.join(repo, "data", "footwear.json"), "utf8"))), "footwear.json differs from the repository's");

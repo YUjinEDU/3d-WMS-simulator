@@ -4,12 +4,12 @@ const assert = require("node:assert/strict");
 const { launch } = require("./cdp");
 
 async function run() {
-  const url = process.env.BASE_URL || "http://localhost:3001/";
+  const url = new URL("3d/", process.env.BASE_URL || "http://localhost:3001/").href;
   const browser = await launch({ bundleOrigin: url });
   const { send, ev, waitFor } = browser;
   try {
     const debug = new URL(url);
-    debug.searchParams.set("debug", "1");
+    debug.searchParams.set("debug", "1"); debug.searchParams.set("lang", "ko"); // this check reads Korean text
     await send("Page.navigate", { url: debug.href });
     const depot = "[...document.querySelectorAll('#Depots li')].find(l=>l.textContent==='FOOTWEAR-RANDOM')";
     await waitFor("!!" + depot);

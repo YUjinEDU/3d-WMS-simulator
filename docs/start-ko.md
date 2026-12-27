@@ -8,7 +8,7 @@
 
 > AGENTS.md를 읽고 내 컴퓨터에서 이 창고를 실행해 줘. 처음 설치라면 Node와 npm을 확인하고 필요한 패키지를 설치해 줘. 내가 열 주소와 어떤 창고를 고를지 알려줘. 기존 작업은 보존해 줘.
 
-직접 실행한다면 저장소 루트에서 처음 한 번 `npm ci`, 이후 `npm run dev`를 사용합니다. Windows PowerShell에서 npm 실행이 차단되면 `npm.cmd`를 사용하세요. 터미널을 열어 둔 채 [로컬 창고](http://localhost:3001/)를 엽니다. 종료는 실행한 터미널에서 Ctrl+C입니다.
+직접 실행한다면 저장소 루트에서 처음 한 번 `npm ci`, 이후 `npm run dev`를 사용합니다. Windows PowerShell에서 npm 실행이 차단되면 `npm.cmd`를 사용하세요. 터미널을 열어 둔 채 [로컬 창고](http://localhost:3001/3d/)를 엽니다. 종료는 실행한 터미널에서 Ctrl+C입니다.
 
 ## 2. 피커 한 명 따라가기
 

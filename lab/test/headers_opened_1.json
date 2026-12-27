@@ -1,0 +1,4161 @@
+{
+ "meta": {
+  "format": "exam_headers/1",
+  "half": "opened",
+  "split_rule": "The half of a case is decided by its system, not by its file: the first hexadecimal digit of sha256(salt + ':' + lower-case system name) is 0 to 7 for open, 8 to f for sealed. The salt (a random string) was fixed before any case was scored and is kept with the sealed half, so that the sealed systems cannot be worked out from this file. A repository of sample files counts as one system.",
+  "about": "Each case is one header row exactly as the source shows it, with 6 to 10 rows MADE UP for this exam in the source's way of writing dates, numbers and order numbers (invented products, no names of people, no copy of any row). truth.orders lists, per order number as written, the units, the day and the clock minute (null when the file has no clock time); truth.days the orders and units per day. Where two columns would both do, all of them are listed.",
+  "cases": 58,
+  "orders": 51,
+  "not_orders": 7,
+  "opened": "2026-12-27: sealed until the reader was declared finished, scored once (order lines 29 right, 12 helped, 8 refused, 2 wrong without a word of 51; 7 of 7 other files refused), then opened for work. A new sealed half replaces it."
+ },
+ "cases": [
+  {
+   "system": "eBay",
+   "language": "en",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://raw.githubusercontent.com/future-6/ebay-nl-sales-analyst/d14e9d676ec37cb3422f6db5c22eac52636cf3a2/sample_data/demo_ebay_orders.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "Seller Hub Orders report layout (82 columns); the file has a title line and a blank line above the header row (header is line 3); rows are synthetic.",
+   "header": "Sales Record Number,Order Number,Buyer Username,Buyer Name,Buyer Email,Buyer Note,Buyer Address 1,Buyer Address 2,Buyer City,Buyer State,Buyer Zip,Buyer Country,Buyer Tax Identifier Name,Buyer Tax Identifier Value,Ship To Name,Ship To Phone,Ship To Address 1,Ship To Address 2,Ship To City,Ship To State,Ship To Zip,Ship To Country,Item Number,Item Title,Custom Label,Sold Via Promoted Listings,Quantity,Sold For,Shipping And Handling,Item Location,Item Zip Code,Item Country,eBay Collect And Remit Tax Rate,eBay Collect And Remit Tax Type,eBay Reference Name,eBay Reference Value,Tax Status,Seller Collected Tax,eBay Collected Tax,Electronic Waste Recycling Fee,Mattress Recycling Fee,Battery Recycling Fee,White Goods Disposal Tax,Tire Recycling Fee,Additional Fee,Lumber Fee,Prepaid Wireless Fee,Road Improvement And Food Delivery Fee,eBay Collected Charges,Total Price,eBay Collected Tax and Fees Included in Total,Payment Method,Sale Date,Paid On Date,Ship By Date,Minimum Estimated Delivery Date,Maximum Estimated Delivery Date,Shipped On Date,Feedback Left,Feedback Received,My Item Note,PayPal Transaction ID,Shipping Service,Tracking Number,Transaction ID,Variation Details,Global Shipping Program,Global Shipping Reference ID,Click And Collect,Click And Collect Reference Number,eBay Plus,Authenticity Verification Program,Authenticity Verification Status,Authenticity Verification Outcome Reason,PSA Vault Program,Vault Fulfillment Type,eBay Fulfillment Program,Tax City,Tax State,Tax Zip,Tax Country,eBay International Shipping",
+   "rows": [
+    ",57-27542-79261,Customer 3,Customer 3,,Customer 3,Customer 3,Customer 3,Customer 3,Customer 3,Customer 3,4,6.17,32.44,Customer 3,,,,,,,1,Ceramic mug blue,Ceramic mug blue,TE-535,,1,,84.29,Ceramic mug blue,Ceramic mug blue,4,3.12,37.86,Ceramic mug blue,TE-535,shipped,80.88,40.27,60.33,66.74,83.75,57.12,16.72,26.49,46.22,Sep-08-26,24.38,,78.30,9.50,,Sep-08-26,Sep-08-26,Sep-08-26,Sep-08-26,Sep-08-26,Sep-08-26,31.62,26.32,Ceramic mug blue,,74.15,,,42,45.68,20.05,,TE-535,,,open,,,,,38.42,52.67,85.87,6,72.84",
+    ",89-55085-35864,Customer 2,Customer 2,,Customer 2,Customer 2,Customer 2,Customer 2,Customer 2,Customer 2,1,63.43,84.38,Customer 2,,,,,,,3,Phone case green,Phone case green,NN-490,,2,,59.32,Phone case green,Phone case green,2,67.78,45.10,Phone case green,NN-490,shipped,17.49,13.26,23.65,70.46,51.69,12.52,26.07,63.92,55.22,Sep-20-26,62.26,,75.07,64.04,,Sep-20-26,Sep-20-26,Sep-20-26,Sep-20-26,Sep-20-26,Sep-20-26,65.34,60.61,Phone case green,,45.68,,,S,33.16,72.95,,NN-490,,,shipped,,,,,52.89,18.03,61.13,7,69.96",
+    ",89-55085-35864,Customer 2,Customer 2,,Customer 2,Customer 2,Customer 2,Customer 2,Customer 2,Customer 2,2,68.05,59.16,Customer 2,,,,,,,6,Phone case green,Phone case green,NN-490,,3,,4.88,Phone case green,Phone case green,3,72.24,36.60,Phone case green,NN-490,paid,49.21,73.51,7.80,4.79,10.02,13.52,16.47,52.82,45.26,Sep-20-26,34.50,,2.36,46.12,,Sep-20-26,Sep-20-26,Sep-20-26,Sep-20-26,Sep-20-26,Sep-20-26,72.81,7.69,Phone case green,,31.62,,,38,45.19,48.52,,NN-490,,,paid,,,,,14.44,85.29,20.84,1,67.79",
+    ",94-17892-65659,Customer 1,Customer 1,,Customer 1,Customer 1,Customer 1,Customer 1,Customer 1,Customer 1,9,12.73,87.85,Customer 1,,,,,,,2,Garden gloves,Garden gloves,GF-693,,1,,13.35,Garden gloves,Garden gloves,6,72.95,38.19,Garden gloves,GF-693,open,76.09,67.84,53.30,62.39,43.89,28.51,67.78,56.86,61.78,Sep-23-26,49.58,,56.06,83.35,,Sep-23-26,Sep-23-26,Sep-23-26,Sep-23-26,Sep-23-26,Sep-23-26,59.22,43.24,Garden gloves,,23.92,,,38,77.70,62.90,,GF-693,,,paid,,,,,67.99,59.02,78.07,8,42.56",
+    ",94-17892-65659,Customer 1,Customer 1,,Customer 1,Customer 1,Customer 1,Customer 1,Customer 1,Customer 1,8,31.42,54.40,Customer 1,,,,,,,8,Cotton tote bag,Cotton tote bag,FH-435,,2,,47.97,Cotton tote bag,Cotton tote bag,9,50.81,62.91,Cotton tote bag,FH-435,open,82.32,36.38,62.15,16.67,68.89,37.10,53.44,90.65,81.50,Sep-23-26,52.60,,8.38,45.93,,Sep-23-26,Sep-23-26,Sep-23-26,Sep-23-26,Sep-23-26,Sep-23-26,42.11,11.07,Cotton tote bag,,23.39,,,S,69.84,37.55,,FH-435,,,shipped,,,,,16.40,22.66,41.59,9,79.75",
+    ",94-17892-65659,Customer 1,Customer 1,,Customer 1,Customer 1,Customer 1,Customer 1,Customer 1,Customer 1,2,6.46,7.44,Customer 1,,,,,,,6,Phone case green,Phone case green,NN-490,,4,,50.95,Phone case green,Phone case green,2,61.26,58.23,Phone case green,NN-490,shipped,68.23,47.33,25.40,88.05,79.47,43.84,39.12,18.10,72.06,Sep-23-26,28.29,,11.21,57.33,,Sep-23-26,Sep-23-26,Sep-23-26,Sep-23-26,Sep-23-26,Sep-23-26,53.87,67.10,Phone case green,,34.47,,,S,20.54,14.51,,NN-490,,,shipped,,,,,51.74,55.76,13.67,5,41.65"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "Order Number"
+    ],
+    "product": [
+     "Custom Label",
+     "Item Number",
+     "Item Title"
+    ],
+    "qty": [
+     "Quantity"
+    ],
+    "date": [
+     "Sale Date"
+    ],
+    "time": [],
+    "variant": [
+     "Variation Details"
+    ],
+    "date_optional": [],
+    "orders": {
+     "57-27542-79261": {
+      "units": 1,
+      "lines": 1,
+      "day": "2026-09-08",
+      "clock": null
+     },
+     "89-55085-35864": {
+      "units": 5,
+      "lines": 2,
+      "day": "2026-09-20",
+      "clock": null
+     },
+     "94-17892-65659": {
+      "units": 7,
+      "lines": 3,
+      "day": "2026-09-23",
+      "clock": null
+     }
+    },
+    "days": [
+     {
+      "day": "2026-09-08",
+      "orders": 1,
+      "units": 1
+     },
+     {
+      "day": "2026-09-20",
+      "orders": 1,
+      "units": 5
+     },
+     {
+      "day": "2026-09-23",
+      "orders": 1,
+      "units": 7
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "s001"
+  },
+  {
+   "system": "Etsy",
+   "language": "en",
+   "kind": "not_orders",
+   "sep": ",",
+   "link": "https://raw.githubusercontent.com/jackheaney95-design/marketplace-settlement-to-xero-myob-specs/HEAD/samples/etsy-statement-sample.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "Sample of the Etsy monthly payment statement CSV; Order # is only inside the Title/Info text.",
+   "header": "Date,Type,Title,Info,Currency,Amount,Fees & Taxes,Net,Tax Details",
+   "rows": [
+    ",,Linen cushion cover 1,,EUR,34.09,42.93,21.42,36.72",
+    ",,Garden gloves 2,,EUR,60.95,48.78,60.54,31.24",
+    ",,Tea towel stripe 3,,EUR,34.60,47.75,66.33,42.87",
+    ",,Steel water bottle 4,,EUR,75.57,12.01,45.89,48.45",
+    ",,Phone case green 5,,EUR,88.70,56.45,27.37,90.48",
+    ",,Notebook A5 lined 6,,EUR,26.43,37.81,57.99,59.65"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [],
+    "product": [],
+    "qty": [],
+    "date": [],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {},
+    "days": []
+   },
+   "not_orders_because": "payment statement: one row per sale/fee/payout posting with order number embedded in free text, no product or quantity columns",
+   "verified": "exact",
+   "id": "s002"
+  },
+  {
+   "system": "Shopware",
+   "language": "en",
+   "kind": "orders",
+   "sep": ";",
+   "link": "https://raw.githubusercontent.com/firebearstudio/shopware6-import-export-sample-files/main/Improved%20Import%2C%20Export%20%26%20Mass%20Actions%20sample%20files/Shopware6_order_export.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "Vendor sample of a Shopware 6 order export (44 columns, semicolon) produced by a third-party export app; first row of an order is the head row (lineType=order), following rows are lineItems.* rows.",
+   "header": "orderNumber;orderStatus;deliveryStatus;paymentStatus;amountTotal;amountNet;shippingTotal;currency;salesChannel;language;paymentMethodName;paymentMethodId;shippingMethodName;shippingMethodId;shippingDateEarliest;shippingDateLatest;shippingAddressFirstName;shippingAddressLastName;shippingAddressStreet;shippingAddressZipcode;shippingAddressCity;shippingAddressCompany;shippingAddressDepartment;shippingAddressPhoneNumber;billingAddressFirstName;billingAddressLastName;billingAddressStreet;billingAddressZipcode;billingAddressCity;billingAddressCompany;billingAddressDepartment;billingAddressPhoneNumber;email;customerNumber;createdAt;updatedAt;lineType;lineItems.id;lineItems.label;lineItems.productId;lineItems.price;lineItems.quantity;lineItems.totalPrice;lineItems.vat",
+   "rows": [
+    "10021;open;open;shipped;21.76;90.01;34.96;EUR;;;Linen cushion cover;;13.36;89.94;2026-12-12T08:42:04.000+00:00;2026-12-12T08:42:04.000+00:00;73.90;78.92;57.94;36.44;68.85;38.31;50.85;50.57;Linen cushion cover;Linen cushion cover;;DM-131;;Customer 3;;;;Customer 3;2026-12-12T08:42:04.000+00:00;2026-12-12T08:42:04.000+00:00;43.13;Linen cushion cover;Linen cushion cover;Linen cushion cover;89.11;6;10.31;52.17",
+    "10021;shipped;open;shipped;90.94;83.56;32.67;EUR;;;Ceramic mug blue;;15.69;50.13;2026-12-12T08:42:04.000+00:00;2026-12-12T08:42:04.000+00:00;54.21;52.65;65.20;39.24;53.59;29.40;4.49;89.22;Ceramic mug blue;Ceramic mug blue;;TS-951;;Customer 3;;;;Customer 3;;2026-12-12T08:42:04.000+00:00;21.69;Ceramic mug blue;Ceramic mug blue;Ceramic mug blue;22.14;3;56.20;49.01",
+    "10041;shipped;shipped;shipped;66.45;72.68;66.03;EUR;;;Desk lamp black;;43.41;46.64;2026-12-23T10:28:18.000+00:00;2026-12-23T10:28:18.000+00:00;67.29;37.64;71.94;55.70;41.55;69.99;77.39;90.90;Desk lamp black;Desk lamp black;;LH-580;;Customer 1;;;;Customer 1;2026-12-23T10:28:18.000+00:00;2026-12-23T10:28:18.000+00:00;38.07;Desk lamp black;Desk lamp black;Desk lamp black;20.23;6;44.94;74.63",
+    "10041;paid;open;open;44.57;71.95;18.59;EUR;;;Tea towel stripe;;60.89;52.52;2026-12-23T10:28:18.000+00:00;2026-12-23T10:28:18.000+00:00;12.96;39.41;84.81;2.08;21.39;76.91;15.27;32.62;Tea towel stripe;Tea towel stripe;;DE-766;;Customer 1;;;;Customer 1;;2026-12-23T10:28:18.000+00:00;16.72;Tea towel stripe;Tea towel stripe;Tea towel stripe;6.19;1;89.54;54.07",
+    "10037;open;paid;shipped;68.96;83.31;16.95;EUR;;;Desk lamp black;;31.06;10.16;2026-12-23T12:27:25.000+00:00;2026-12-23T12:27:25.000+00:00;3.50;23.54;53.65;60.68;47.02;3.53;48.30;80.71;Desk lamp black;Desk lamp black;;LH-580;;Customer 2;;;;Customer 2;2026-12-23T12:27:25.000+00:00;2026-12-23T12:27:25.000+00:00;79.21;Desk lamp black;Desk lamp black;Desk lamp black;62.23;1;90.24;51.70",
+    "10037;open;paid;paid;35.83;38.55;18.22;EUR;;;Linen cushion cover;;41.55;70.68;2026-12-23T12:27:25.000+00:00;2026-12-23T12:27:25.000+00:00;51.72;53.28;60.19;60.96;14.69;52.11;81.74;85.67;Linen cushion cover;Linen cushion cover;;DB-927;;Customer 2;;;;Customer 2;;2026-12-23T12:27:25.000+00:00;53.18;Linen cushion cover;Linen cushion cover;Linen cushion cover;10.50;1;67.92;15.47"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "orderNumber"
+    ],
+    "product": [
+     "lineItems.productId",
+     "lineItems.label"
+    ],
+    "qty": [
+     "lineItems.quantity"
+    ],
+    "date": [
+     "createdAt"
+    ],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "10021": {
+      "units": 9,
+      "lines": 2,
+      "day": "2026-12-12",
+      "clock": 522
+     },
+     "10037": {
+      "units": 2,
+      "lines": 2,
+      "day": "2026-12-23",
+      "clock": 747
+     },
+     "10041": {
+      "units": 7,
+      "lines": 2,
+      "day": "2026-12-23",
+      "clock": 628
+     }
+    },
+    "days": [
+     {
+      "day": "2026-12-12",
+      "orders": 1,
+      "units": 9
+     },
+     {
+      "day": "2026-12-23",
+      "orders": 2,
+      "units": 9
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "s003"
+  },
+  {
+   "system": "Coupang",
+   "language": "ko",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://raw.githubusercontent.com/ctaleez51-art/sales-analysis/main/part5/test-csv/coupang_orders_2026_09.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "Test CSV of a Korean sales-analysis web app whose columns follow the Coupang WING delivery list (묶음배송번호, 옵션ID, 구매수(수량)); personal columns are removed and the rows are synthetic, so it is modelled on the real export, not a raw export. File starts with a UTF-8 BOM (not in header text).",
+   "header": "번호,묶음배송번호,주문번호,택배사,운송장번호,주문일,결제일,출고예정일,주문상태,등록상품명,등록옵션명,노출상품ID,옵션ID,판매자상품코드,구매수(수량),옵션판매가(판매단가),결제액,배송비",
+   "rows": [
+    ",,10000000000042,,,2026-12-16 13:04:41,,,shipped,Garden gloves,S,,MS-925,MS-925,1,,,",
+    ",,10000000000042,,,2026-12-16 13:04:41,,,open,Garden gloves,40,,MS-925,MS-925,1,,,",
+    ",,10000000000042,,,2026-12-16 13:04:41,,,shipped,Notebook A5 lined,L,,CK-480,CK-480,4,,,",
+    ",,10000000000029,,,2026-12-16 14:57:11,,,shipped,Linen cushion cover,S,,KC-538,KC-538,1,,,",
+    ",,10000000000019,,,2026-12-27 10:01:00,,,open,Garden gloves,S,,MS-925,MS-925,2,,,",
+    ",,10000000000041,,,2026-12-27 11:49:48,,,paid,Cotton tote bag,M,,AS-757,AS-757,2,,,",
+    ",,10000000000013,,,2026-12-27 14:14:29,,,open,Desk lamp black,S,,FR-431,FR-431,6,,,",
+    ",,10000000000013,,,2026-12-27 14:14:29,,,paid,Linen cushion cover,42,,KC-538,KC-538,2,,,"
+   ],
+   "eol": "lf",
+   "bom": true,
+   "truth": {
+    "order": [
+     "주문번호"
+    ],
+    "product": [
+     "판매자상품코드",
+     "옵션ID",
+     "등록상품명"
+    ],
+    "qty": [
+     "구매수(수량)"
+    ],
+    "date": [
+     "주문일"
+    ],
+    "time": [],
+    "variant": [
+     "등록옵션명"
+    ],
+    "date_optional": [],
+    "orders": {
+     "10000000000042": {
+      "units": 6,
+      "lines": 3,
+      "day": "2026-12-16",
+      "clock": 784
+     },
+     "10000000000029": {
+      "units": 1,
+      "lines": 1,
+      "day": "2026-12-16",
+      "clock": 897
+     },
+     "10000000000019": {
+      "units": 2,
+      "lines": 1,
+      "day": "2026-12-27",
+      "clock": 601
+     },
+     "10000000000041": {
+      "units": 2,
+      "lines": 1,
+      "day": "2026-12-27",
+      "clock": 709
+     },
+     "10000000000013": {
+      "units": 8,
+      "lines": 2,
+      "day": "2026-12-27",
+      "clock": 854
+     }
+    },
+    "days": [
+     {
+      "day": "2026-12-16",
+      "orders": 2,
+      "units": 7
+     },
+     {
+      "day": "2026-12-27",
+      "orders": 3,
+      "units": 12
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "s004"
+  },
+  {
+   "system": "Naver Smart Store",
+   "language": "ko",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://raw.githubusercontent.com/ctaleez51-art/sales-analysis/main/part5/test-csv/naver_orders_2026_09.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "Test CSV of a Korean sales-analysis web app (PR describes it as a Naver store order export with personal columns removed, 22 columns in the real file, 19 here); rows synthetic. UTF-8 BOM not in header text. 상품주문번호 is the line id, 주문번호 the order id.",
+   "header": "상품주문번호,주문번호,주문일시,결제일,주문상태,클레임상태,상품번호,상품명,옵션정보,수량,상품가격,옵션가격,상품별 할인액,최종 상품별 총 주문금액,배송비 합계,결제수단,택배사,송장번호,발송일",
+   "rows": [
+    ",1041,2026-11-03 10:37:47,2026-11-03 10:37:47,open,shipped,TD-339,Candle vanilla,38,6,,,,52.09,,,,,",
+    ",1024,2026-11-24 11:09:55,2026-11-24 11:09:55,open,shipped,PD-143,Garden gloves,S,2,,,,18.34,,,,,",
+    ",1024,2026-11-24 11:09:55,2026-11-24 11:09:55,shipped,paid,MR-833,Notebook A5 lined,38,2,,,,79.10,,,,,",
+    ",1022,2026-11-24 12:43:50,2026-11-24 12:43:50,shipped,shipped,PD-143,Garden gloves,40,1,,,,63.77,,,,,",
+    ",1022,2026-11-24 12:43:50,2026-11-24 12:43:50,shipped,open,PD-143,Garden gloves,S,1,,,,53.18,,,,,",
+    ",1046,2026-11-24 16:33:54,2026-11-24 16:33:54,open,paid,ET-703,Steel water bottle,M,1,,,,5.41,,,,,",
+    ",1014,2026-11-25 13:24:52,2026-11-25 13:24:52,open,open,TD-339,Candle vanilla,42,2,,,,46.47,,,,,",
+    ",1014,2026-11-25 13:24:52,2026-11-25 13:24:52,open,shipped,NP-600,Notebook A5 lined,L,1,,,,32.90,,,,,",
+    ",1014,2026-11-25 13:24:52,2026-11-25 13:24:52,paid,shipped,NP-600,Notebook A5 lined,40,1,,,,16.19,,,,,"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "주문번호"
+    ],
+    "product": [
+     "상품번호",
+     "상품명"
+    ],
+    "qty": [
+     "수량"
+    ],
+    "date": [
+     "주문일시",
+     "결제일"
+    ],
+    "time": [],
+    "variant": [
+     "옵션정보"
+    ],
+    "date_optional": [],
+    "orders": {
+     "1014": {
+      "units": 4,
+      "lines": 3,
+      "day": "2026-11-25",
+      "clock": 804
+     },
+     "1022": {
+      "units": 2,
+      "lines": 2,
+      "day": "2026-11-24",
+      "clock": 763
+     },
+     "1024": {
+      "units": 4,
+      "lines": 2,
+      "day": "2026-11-24",
+      "clock": 669
+     },
+     "1041": {
+      "units": 6,
+      "lines": 1,
+      "day": "2026-11-03",
+      "clock": 637
+     },
+     "1046": {
+      "units": 1,
+      "lines": 1,
+      "day": "2026-11-24",
+      "clock": 993
+     }
+    },
+    "days": [
+     {
+      "day": "2026-11-03",
+      "orders": 1,
+      "units": 6
+     },
+     {
+      "day": "2026-11-24",
+      "orders": 3,
+      "units": 7
+     },
+     {
+      "day": "2026-11-25",
+      "orders": 1,
+      "units": 4
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "s005"
+  },
+  {
+   "system": "order-integration-v1",
+   "language": "ko",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://raw.githubusercontent.com/gohwansok-max/order-integration-v1/main/examples/%EA%B0%80%EC%83%81_%EC%B9%B4%ED%8E%9824.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "File named 가상_카페24 (virtual Cafe24) in a purchase-order integration app; Cafe24 column names (품목별 주문번호, 상품옵션, 결제일시(입금확인일)) with synthetic rows; many header cells are a single blank \" \" (quoted), which is a trap for header detection. UTF-8 BOM not in header text.",
+   "header": "\" \",\" \",\" \",\" \",\"결제일시(입금확인일)\",\" \",\"주문경로\",\"결제수단\",\"상품명(한국어 쇼핑몰)\",\"상품옵션\",\"수량\",\" \",\"상품구매금액\",\"총 실결제금액(최초정보) (KRW)\",\"품목별 결제금액\",\"상품 쿠폰 할인금액\",\" \",\"공급원가\",\" \",\" \",\" \",\" \",\" \",\" \",\" \",\"주문자명\",\"주문자 휴대전화\",\"수령인\",\"수령인 휴대전화\",\"수령인 우편번호\",\"수령인 주소(전체)\",\"배송메시지\",\" \",\" \",\" \",\"주문번호\",\"품목별 주문번호\",\" \",\"주문상품명\"",
+   "rows": [
+    "\"\",\"\",\"\",\"\",\"2026-09-05 10:24:07\",\"\",\"\",\"\",\"Wooden spoon set\",\"44\",\"2\",\"\",\"72.36\",\"27.69\",\"43.72\",\"73.54\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"Customer 2\",\"Customer 2\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"20261126-0000171\",\"\",\"\",\"Wooden spoon set\"",
+    "\"\",\"\",\"\",\"\",\"2026-09-05 10:24:07\",\"\",\"\",\"\",\"Notebook A5 lined\",\"38\",\"1\",\"\",\"63.10\",\"76.21\",\"26.35\",\"4.44\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"Customer 2\",\"Customer 2\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"20261126-0000171\",\"\",\"\",\"Notebook A5 lined\"",
+    "\"\",\"\",\"\",\"\",\"2026-09-05 13:03:27\",\"\",\"\",\"\",\"Candle vanilla\",\"XL\",\"4\",\"\",\"11.69\",\"8.61\",\"78.49\",\"84.56\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"Customer 3\",\"Customer 3\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"20261126-0000166\",\"\",\"\",\"Candle vanilla\"",
+    "\"\",\"\",\"\",\"\",\"2026-09-24 19:49:37\",\"\",\"\",\"\",\"Notebook A5 lined\",\"L\",\"2\",\"\",\"49.29\",\"53.67\",\"28.21\",\"53.06\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"Customer 1\",\"Customer 1\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"20261126-0000176\",\"\",\"\",\"Notebook A5 lined\"",
+    "\"\",\"\",\"\",\"\",\"2026-09-24 19:49:37\",\"\",\"\",\"\",\"Notebook A5 lined\",\"38\",\"6\",\"\",\"81.78\",\"72.52\",\"27.18\",\"7.48\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"Customer 1\",\"Customer 1\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"20261126-0000176\",\"\",\"\",\"Notebook A5 lined\"",
+    "\"\",\"\",\"\",\"\",\"2026-09-24 19:49:37\",\"\",\"\",\"\",\"Notebook A5 lined\",\"40\",\"1\",\"\",\"58.42\",\"68.26\",\"9.87\",\"3.75\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"Customer 1\",\"Customer 1\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"20261126-0000176\",\"\",\"\",\"Notebook A5 lined\""
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "주문번호"
+    ],
+    "product": [
+     "주문상품명",
+     "상품명(한국어 쇼핑몰)"
+    ],
+    "qty": [
+     "수량"
+    ],
+    "date": [
+     "결제일시(입금확인일)"
+    ],
+    "time": [],
+    "variant": [
+     "상품옵션"
+    ],
+    "date_optional": [],
+    "orders": {
+     "20261126-0000171": {
+      "units": 3,
+      "lines": 2,
+      "day": "2026-09-05",
+      "clock": 624
+     },
+     "20261126-0000166": {
+      "units": 4,
+      "lines": 1,
+      "day": "2026-09-05",
+      "clock": 783
+     },
+     "20261126-0000176": {
+      "units": 9,
+      "lines": 3,
+      "day": "2026-09-24",
+      "clock": 1189
+     }
+    },
+    "days": [
+     {
+      "day": "2026-09-05",
+      "orders": 2,
+      "units": 7
+     },
+     {
+      "day": "2026-09-24",
+      "orders": 1,
+      "units": 9
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "s006"
+  },
+  {
+   "system": "Mercado Livre",
+   "language": "pt",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://raw.githubusercontent.com/renato-perussi/seller_analytics_mercado_livre/HEAD/data/sales_2023.csv",
+   "evidence": "file in a public repository exported by a real shop",
+   "evidence_note": "Default dataset (99 orders, 28 columns, UTF-8) of a seller-analytics repo, described there as a CSV in the Mercado Livre standard; cells look cleaned (ISO dates, ID_Cliente replaces the buyer), so it is a processed Mercado Livre sales report, not the raw download.",
+   "header": "N.º de venda,Data da venda,Status,Descrição do status,Pacote de diversos produtos,Unidades,Receita por produtos (BRL),Receita por envio (BRL),Tarifa de venda e impostos,Tarifas de envio,Cancelamentos e reembolsos (BRL),Total (BRL),Venda por publicidade,SKU,# de anúncio,Título do anúncio,Variação,Preço unitário de venda do anúncio (BRL),Tipo de anúncio,ID_Cliente,Estado,País,Forma de entrega,Data a caminho completa,Data de entrega completa,Reclamação aberta,Reclamação encerrada,Em mediação",
+   "rows": [
+    "2000004826452568,2026-09-20 13:40:52,paid,open,,3.0,,,,,,74.81,,RM-138,RM-138,RM-138,38,,,Customer 3,open,,,2026-09-20 13:40:52,2026-09-20 13:40:52,,,",
+    "2000004826452540,2026-09-20 17:26:43,paid,paid,,1.0,,,,,,90.11,,LG-133,LG-133,LG-133,XL,,,Customer 1,shipped,,,2026-09-20 17:26:43,2026-09-20 17:26:43,,,",
+    "2000004826452540,2026-09-20 17:26:43,open,shipped,,1.0,,,,,,62.28,,LT-787,LT-787,LT-787,44,,,Customer 1,open,,,2026-09-20 17:26:43,2026-09-20 17:26:43,,,",
+    "2000004826452553,2026-09-21 10:40:49,shipped,paid,,4.0,,,,,,89.72,,RN-530,RN-530,RN-530,S,,,Customer 2,paid,,,2026-09-21 10:40:49,2026-09-21 10:40:49,,,",
+    "2000004826452553,2026-09-21 10:40:49,shipped,paid,,3.0,,,,,,51.19,,RM-138,RM-138,RM-138,M,,,Customer 2,paid,,,2026-09-21 10:40:49,2026-09-21 10:40:49,,,",
+    "2000004826452553,2026-09-21 10:40:49,paid,paid,,1.0,,,,,,35.42,,BH-500,BH-500,BH-500,S,,,Customer 2,shipped,,,2026-09-21 10:40:49,2026-09-21 10:40:49,,,"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "N.º de venda"
+    ],
+    "product": [
+     "SKU",
+     "# de anúncio",
+     "Título do anúncio"
+    ],
+    "qty": [
+     "Unidades"
+    ],
+    "date": [
+     "Data da venda"
+    ],
+    "time": [],
+    "variant": [
+     "Variação"
+    ],
+    "date_optional": [],
+    "orders": {
+     "2000004826452568": {
+      "units": 3,
+      "lines": 1,
+      "day": "2026-09-20",
+      "clock": 820
+     },
+     "2000004826452540": {
+      "units": 2,
+      "lines": 2,
+      "day": "2026-09-20",
+      "clock": 1046
+     },
+     "2000004826452553": {
+      "units": 8,
+      "lines": 3,
+      "day": "2026-09-21",
+      "clock": 640
+     }
+    },
+    "days": [
+     {
+      "day": "2026-09-20",
+      "orders": 2,
+      "units": 5
+     },
+     {
+      "day": "2026-09-21",
+      "orders": 1,
+      "units": 8
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "s007"
+  },
+  {
+   "system": "Odoo",
+   "language": "en",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://raw.githubusercontent.com/odoo/documentation/19.0/content/applications/essentials/export_import_data/o2m-quotations-order-lines.csv",
+   "evidence": "official import/export template",
+   "evidence_note": "Example file for importing quotations with one-to-many order lines, in the official Odoo documentation repository.",
+   "header": "Activities,Company,Customer,Order Date,Order Reference,Pricelist,Order Lines/Product Template,Order Lines/Quantity,Order Lines/Unit Price,Order Lines/Discount (%),Order Lines/Taxes",
+   "rows": [
+    ",Customer 3,Customer 3,2026-11-02 10:43:42,S00021,13.85,Phone case green,2,78.02,9,54.02",
+    ",Customer 3,Customer 3,,,29.44,Phone case green,1,63.27,3,17.28",
+    ",Customer 3,Customer 3,,,4.67,Candle vanilla,4,4.46,8,3.38",
+    ",Customer 1,Customer 1,2026-11-22 10:05:45,S00037,75.85,Notebook A5 lined,6,86.43,1,27.24",
+    ",Customer 1,Customer 1,,,25.72,Garden gloves,1,3.35,1,80.30",
+    ",Customer 4,Customer 4,2026-11-22 10:54:53,S00026,47.68,Notebook A5 lined,3,59.18,5,18.78",
+    ",Customer 2,Customer 2,2026-11-22 11:29:32,S00040,65.09,Phone case green,2,78.12,5,4.10",
+    ",Customer 2,Customer 2,,,62.61,Wooden spoon set,3,54.81,7,76.48",
+    ",Customer 2,Customer 2,,,9.87,Candle vanilla,2,60.51,1,34.20",
+    ",Customer 5,Customer 5,2026-11-22 13:39:21,S00042,47.14,Notebook A5 lined,1,47.41,8,73.70"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "Order Reference"
+    ],
+    "product": [
+     "Order Lines/Product Template"
+    ],
+    "qty": [
+     "Order Lines/Quantity"
+    ],
+    "date": [
+     "Order Date"
+    ],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "S00021": {
+      "units": 7,
+      "lines": 3,
+      "day": "2026-11-02",
+      "clock": 643
+     },
+     "S00037": {
+      "units": 7,
+      "lines": 2,
+      "day": "2026-11-22",
+      "clock": 605
+     },
+     "S00026": {
+      "units": 3,
+      "lines": 1,
+      "day": "2026-11-22",
+      "clock": 654
+     },
+     "S00040": {
+      "units": 7,
+      "lines": 3,
+      "day": "2026-11-22",
+      "clock": 689
+     },
+     "S00042": {
+      "units": 1,
+      "lines": 1,
+      "day": "2026-11-22",
+      "clock": 819
+     }
+    },
+    "days": [
+     {
+      "day": "2026-11-02",
+      "orders": 1,
+      "units": 7
+     },
+     {
+      "day": "2026-11-22",
+      "orders": 4,
+      "units": 18
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "s008"
+  },
+  {
+   "system": "Odoo",
+   "language": "en",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://raw.githubusercontent.com/odoo/documentation/19.0/content/applications/essentials/export_import_data/o2m-purchase-order-lines.csv",
+   "evidence": "official import/export template",
+   "evidence_note": "Example file for importing purchase orders with order lines, in the official Odoo documentation repository.",
+   "header": "Order Date,Order Reference,Supplier,Destination,Pricelist,Order Lines / Product,Order Lines / Quantity",
+   "rows": [
+    "2026-10-07,PO00050,,,13.61,Phone case green,4",
+    ",,,,11.24,Notebook A5 lined,4",
+    ",,,,2.11,Notebook A5 lined,2",
+    "2026-10-18,PO00039,,,70.16,Phone case green,3",
+    "2026-10-18,PO00019,,,3.38,Notebook A5 lined,2",
+    ",,,,61.39,Steel water bottle,1",
+    ",,,,2.59,Notebook A5 lined,3",
+    "2026-10-22,PO00017,,,6.71,Notebook A5 lined,2"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "Order Reference"
+    ],
+    "product": [
+     "Order Lines / Product"
+    ],
+    "qty": [
+     "Order Lines / Quantity"
+    ],
+    "date": [
+     "Order Date"
+    ],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "PO00050": {
+      "units": 10,
+      "lines": 3,
+      "day": "2026-10-07",
+      "clock": null
+     },
+     "PO00039": {
+      "units": 3,
+      "lines": 1,
+      "day": "2026-10-18",
+      "clock": null
+     },
+     "PO00019": {
+      "units": 6,
+      "lines": 3,
+      "day": "2026-10-18",
+      "clock": null
+     },
+     "PO00017": {
+      "units": 2,
+      "lines": 1,
+      "day": "2026-10-22",
+      "clock": null
+     }
+    },
+    "days": [
+     {
+      "day": "2026-10-07",
+      "orders": 1,
+      "units": 10
+     },
+     {
+      "day": "2026-10-18",
+      "orders": 2,
+      "units": 9
+     },
+     {
+      "day": "2026-10-22",
+      "orders": 1,
+      "units": 2
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "s009"
+  },
+  {
+   "system": "Odoo",
+   "language": "en",
+   "kind": "orders",
+   "sep": ";",
+   "link": "https://raw.githubusercontent.com/CodeAtRoost/codewander.com-odoo-pos-talend-job/master/orderlines.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "Odoo point-of-sale order lines extracted by a Talend job and committed to a public repository (pos.order.line columns, SQL-style names).",
+   "header": "order_line_id;company_id;order_line_name;order_line_notice;product_id;order_line_price_unit;order_line_qty;order_line_price_subtotal;order_line_price_subtotal_incl;order_line_discount;order_id;order_line_create_uid;order_line_create_date;order_line_write_uid;order_line_write_date;product_name;product_type;product_category_id;product_list_price;product_uom_id;product_pos_categ_id;product_uom_name;product_uom_category_name;product_category_name;product_category_complete_name",
+   "rows": [
+    ";Customer 2;Phone case green;;Phone case green;31.09;2;16.70;21.64;8;33;;2026-10-12 12:06:14;;2026-10-12 12:06:14;Phone case green;Phone case green;Phone case green;6.02;Phone case green;Phone case green;Phone case green;Phone case green;Phone case green;Phone case green",
+    ";Customer 2;Candle vanilla;;Candle vanilla;76.80;2;20.42;88.01;8;;;;;2026-10-12 12:06:14;Candle vanilla;Candle vanilla;Candle vanilla;54.10;Candle vanilla;Candle vanilla;Candle vanilla;Candle vanilla;Candle vanilla;Candle vanilla",
+    ";Customer 2;Garden gloves;;Garden gloves;44.98;2;20.15;83.44;4;;;;;2026-10-12 12:06:14;Garden gloves;Garden gloves;Garden gloves;71.12;Garden gloves;Garden gloves;Garden gloves;Garden gloves;Garden gloves;Garden gloves",
+    ";Customer 1;Soap bar lavender;;Soap bar lavender;9.77;2;11.48;5.77;3;38;;2026-10-12 14:48:23;;2026-10-12 14:48:23;Soap bar lavender;Soap bar lavender;Soap bar lavender;34.34;Soap bar lavender;Soap bar lavender;Soap bar lavender;Soap bar lavender;Soap bar lavender;Soap bar lavender",
+    ";Customer 4;Notebook A5 lined;;Notebook A5 lined;88.89;1;8.01;70.79;4;15;;2026-10-17 19:38:00;;2026-10-17 19:38:00;Notebook A5 lined;Notebook A5 lined;Notebook A5 lined;61.08;Notebook A5 lined;Notebook A5 lined;Notebook A5 lined;Notebook A5 lined;Notebook A5 lined;Notebook A5 lined",
+    ";Customer 4;Linen cushion cover;;Linen cushion cover;62.17;2;16.71;39.79;5;;;;;2026-10-17 19:38:00;Linen cushion cover;Linen cushion cover;Linen cushion cover;32.27;Linen cushion cover;Linen cushion cover;Linen cushion cover;Linen cushion cover;Linen cushion cover;Linen cushion cover",
+    ";Customer 3;Notebook A5 lined;;Notebook A5 lined;43.24;1;21.52;40.62;6;26;;2026-10-23 18:43:34;;2026-10-23 18:43:34;Notebook A5 lined;Notebook A5 lined;Notebook A5 lined;18.14;Notebook A5 lined;Notebook A5 lined;Notebook A5 lined;Notebook A5 lined;Notebook A5 lined;Notebook A5 lined",
+    ";Customer 3;Notebook A5 lined;;Notebook A5 lined;21.62;3;28.86;53.08;5;;;;;2026-10-23 18:43:34;Notebook A5 lined;Notebook A5 lined;Notebook A5 lined;39.69;Notebook A5 lined;Notebook A5 lined;Notebook A5 lined;Notebook A5 lined;Notebook A5 lined;Notebook A5 lined"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "order_id"
+    ],
+    "product": [
+     "product_id",
+     "product_name"
+    ],
+    "qty": [
+     "order_line_qty"
+    ],
+    "date": [
+     "order_line_create_date"
+    ],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "15": {
+      "units": 3,
+      "lines": 2,
+      "day": "2026-10-17",
+      "clock": 1178
+     },
+     "26": {
+      "units": 4,
+      "lines": 2,
+      "day": "2026-10-23",
+      "clock": 1123
+     },
+     "33": {
+      "units": 6,
+      "lines": 3,
+      "day": "2026-10-12",
+      "clock": 726
+     },
+     "38": {
+      "units": 2,
+      "lines": 1,
+      "day": "2026-10-12",
+      "clock": 888
+     }
+    },
+    "days": [
+     {
+      "day": "2026-10-12",
+      "orders": 2,
+      "units": 8
+     },
+     {
+      "day": "2026-10-17",
+      "orders": 1,
+      "units": 3
+     },
+     {
+      "day": "2026-10-23",
+      "orders": 1,
+      "units": 4
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "s010"
+  },
+  {
+   "system": "DATEV",
+   "language": "de",
+   "kind": "not_orders",
+   "sep": ";",
+   "link": "https://raw.githubusercontent.com/ledermann/datev/master/examples/EXTF_Stammdaten.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "Example DATEV-Format (EXTF 700) Debitoren/Kreditoren master-data file shipped with the datev Ruby gem. (file is Windows-1252 encoded; decoded here to UTF-8) (header is line 2 of the file; the lines before it are metadata/comment lines)",
+   "header": "Konto;Name (Adressatentyp Unternehmen);Unternehmensgegenstand;Name (Adressatentyp natürl. Person);Vorname (Adressatentyp natürl. Person);Name (Adressatentyp keine Angabe);Adressatentyp;Kurzbezeichnung;EU-Land;EU-USt-IdNr.;Anrede;Titel/Akad. Grad;Adelstitel;Namensvorsatz;Adressart;Straße;Postfach;Postleitzahl;Ort;Land;Versandzusatz;Adresszusatz;Abweichende Anrede;Abw. Zustellbezeichnung 1;Abw. Zustellbezeichnung 2;Kennz. Korrespondenzadresse;Adresse Gültig von;Adresse Gültig bis;Telefon;Bemerkung (Telefon);Telefon Geschäftsleitung;Bemerkung (Telefon GL);E-Mail;Bemerkung (E-Mail);Internet;Bemerkung (Internet);Fax;Bemerkung (Fax);Sonstige;Bemerkung (Sonstige);Bankleitzahl 1;Bankbezeichnung 1;Bankkonto-Nummer 1;Länderkennzeichen 1;IBAN 1;Leerfeld 1;SWIFT-Code 1;Abw. Kontoinhaber 1;Kennz. Haupt-Bankverb. 1;Bankverb. 1 Gültig von;Bankverb. 1 Gültig bis;Bankleitzahl 2;Bankbezeichnung 2;Bankkonto-Nummer 2;Länderkennzeichen 2;IBAN 2;Leerfeld 2;SWIFT-Code 2;Abw. Kontoinhaber 2;Kennz. Haupt-Bankverb. 2;Bankverb. 2 Gültig von;Bankverb. 2 Gültig bis;Bankleitzahl 3;Bankbezeichnung 3;Bankkonto-Nummer 3;Länderkennzeichen 3;IBAN 3;Leerfeld 3;SWIFT-Code 3;Abw. Kontoinhaber 3;Kennz. Haupt-Bankverb. 3;Bankverb. 3 Gültig von;Bankverb. 3 Gültig bis;Bankleitzahl 4;Bankbezeichnung 4;Bankkonto-Nummer 4;Länderkennzeichen 4;IBAN 4;Leerfeld 4;SWIFT-Code 4;Abw. Kontoinhaber 4;Kennz. Haupt-Bankverb. 4;Bankverb. 4 Gültig von;Bankverb. 4 Gültig bis;Bankleitzahl 5;Bankbezeichnung 5;Bankkonto-Nummer 5;Länderkennzeichen 5;IBAN 5;Leerfeld 5;SWIFT-Code 5;Abw. Kontoinhaber 5;Kennz. Haupt-Bankverb. 5;Bankverb. 5 Gültig von;Bankverb. 5 Gültig bis;Leerfeld 11;Briefanrede;Grußformel;Kundennummer;Steuernummer;Sprache;Ansprechpartner;Vertreter;Sachbearbeiter;Diverse-Konto;Ausgabeziel;Währungssteuerung;Kreditlimit (Debitor);Zahlungsbedingung;Fälligkeit in Tagen (Debitor);Skonto in Prozent (Debitor);Kreditoren-Ziel 1 (Tage);Kreditoren-Skonto 1 (%);Kreditoren-Ziel 2 (Tage);Kreditoren-Skonto 2 (%);Kreditoren-Ziel 3 Brutto (Tage);Kreditoren-Ziel 4 (Tage);Kreditoren-Skonto 4 (%);Kreditoren-Ziel 5 (Tage);Kreditoren-Skonto 5 (%);Mahnung;Kontoauszug;Mahntext;Mahntext 2;Mahntext 3;Kontoauszugstext;Mahnlimit Betrag;Mahnlimit %;Zinsberechnung;Mahnzinssatz 1;Mahnzinssatz 2;Mahnzinssatz 3;Lastschrift;Verfahren;Mandantenbank;Zahlungsträger;Indiv. Feld 1;Indiv. Feld 2;Indiv. Feld 3;Indiv. Feld 4;Indiv. Feld 5;Indiv. Feld 6;Indiv. Feld 7;Indiv. Feld 8;Indiv. Feld 9;Indiv. Feld 10;Indiv. Feld 11;Indiv. Feld 12;Indiv. Feld 13;Indiv. Feld 14;Indiv. Feld 15;Abweichende Anrede (Rechnungsadresse);Adressart (Rechnungsadresse);Straße (Rechnungsadresse);Postfach (Rechnungsadresse);Postleitzahl (Rechnungsadresse);Ort (Rechnungsadresse);Land (Rechnungsadresse);Versandzusatz (Rechnungsadresse);Adresszusatz (Rechnungsadresse);Abw. Zustellbezeichnung 1 (Rechnungsadresse);Abw. Zustellbezeichnung 2 (Rechnungsadresse);Adresse Gültig von (Rechnungsadresse);Adresse Gültig bis (Rechnungsadresse);Bankleitzahl 6;Bankbezeichnung 6;Bankkonto-Nummer 6;Länderkennzeichen 6;IBAN 6;Leerfeld 6;SWIFT-Code 6;Abw. Kontoinhaber 6;Kennz. Haupt-Bankverb. 6;Bankverb. 6 Gültig von;Bankverb. 6 Gültig bis;Bankleitzahl 7;Bankbezeichnung 7;Bankkonto-Nummer 7;Länderkennzeichen 7;IBAN 7;Leerfeld 7;SWIFT-Code 7;Abw. Kontoinhaber 7;Kennz. Haupt-Bankverb. 7;Bankverb. 7 Gültig von;Bankverb. 7 Gültig bis;Bankleitzahl 8;Bankbezeichnung 8;Bankkonto-Nummer 8;Länderkennzeichen 8;IBAN 8;Leerfeld 8;SWIFT-Code 8;Abw. Kontoinhaber 8;Kennz. Haupt-Bankverb. 8;Bankverb. 8 Gültig von;Bankverb. 8 Gültig bis;Bankleitzahl 9;Bankbezeichnung 9;Bankkonto-Nummer 9;Länderkennzeichen 9;IBAN 9;Leerfeld 9;SWIFT-Code 9;Abw. Kontoinhaber 9;Kennz. Haupt-Bankverb. 9;Bankverb. 9 Gültig von;Bankverb. 9 Gültig bis;Bankleitzahl 10;Bankbezeichnung 10;Bankkonto-Nummer 10;Länderkennzeichen 10;IBAN 10;Leerfeld 10;SWIFT-Code 10;Abw. Kontoinhaber 10;Kennz. Haupt-Bankverb. 10;Bankverb. 10 Gültig von;Bankverb. 10 Gültig bis;Nummer Fremdsystem;Insolvent;SEPA-Mandatsreferenz 1;SEPA-Mandatsreferenz 2;SEPA-Mandatsreferenz 3;SEPA-Mandatsreferenz 4;SEPA-Mandatsreferenz 5;SEPA-Mandatsreferenz 6;SEPA-Mandatsreferenz 7;SEPA-Mandatsreferenz 8;SEPA-Mandatsreferenz 9;SEPA-Mandatsreferenz 10;Verknüpftes OPOS-Konto;Mahnsperre bis;Lastschriftsperre bis;Zahlungssperre bis;Gebührenberechnung;Mahngebühr 1;Mahngebühr 2;Mahngebühr 3;Pauschalberechnung;Verzugspauschale 1;Verzugspauschale 2;Verzugspauschale 3;Alternativer Suchname;Status;Anschrift manuell geändert (Korrespondenzadresse);Anschrift individuell (Korrespondenzadresse);Anschrift manuell geändert (Rechnungsadresse);Anschrift individuell (Rechnungsadresse);Fristberechnung bei Debitor;Mahnfrist 1;Mahnfrist 2;Mahnfrist 3;Letzte Frist",
+   "rows": [
+    ";Linen cushion cover 1;active;Linen cushion cover 1;Linen cushion cover 1;Linen cushion cover 1;;Linen cushion cover 1;;1000;1000;;;Linen cushion cover 1;;;;;;;;;1000;Linen cushion cover 1;Linen cushion cover 1;;;;;;;;;;22,37;53,55;;;;;;Linen cushion cover 1;1000;;;;RR-8620;;;;;;Linen cushion cover 1;1000;;;;RR-8620;;;;;;Linen cushion cover 1;1000;;;;RR-8620;;;;;;Linen cushion cover 1;1000;;;;RR-8620;;;;;;Linen cushion cover 1;1000;;;;RR-8620;;;;;;1000;;1000;1000;;;;;;;EUR;;;;;;;;;77,77;;;;;;;;;;;54,42;;;;;;;;;;;;;;;;;;;;;;;;;1000;;;;;;;;;Linen cushion cover 1;Linen cushion cover 1;;;;Linen cushion cover 1;1000;;;;RR-8620;;;;;;Linen cushion cover 1;1000;;;;RR-8620;;;;;;Linen cushion cover 1;1000;;;;RR-8620;;;;;;Linen cushion cover 1;1000;;;;RR-8620;;;;;;Linen cushion cover 1;1000;;;;RR-8620;;;;;1000;;RR-8620;RR-8620;RR-8620;RR-8620;RR-8620;RR-8620;RR-8620;RR-8620;RR-8620;RR-8620;;;;;;;;;;;;;Linen cushion cover 1;active;;;;;;;;;",
+    ";Steel water bottle 2;paid;Steel water bottle 2;Steel water bottle 2;Steel water bottle 2;;Steel water bottle 2;;1003;1003;;;Steel water bottle 2;;;;;;;;;1003;Steel water bottle 2;Steel water bottle 2;;;;;;;;;;29,86;27,86;;;;;;Steel water bottle 2;1003;;;;EF-5851;;;;;;Steel water bottle 2;1003;;;;EF-5851;;;;;;Steel water bottle 2;1003;;;;EF-5851;;;;;;Steel water bottle 2;1003;;;;EF-5851;;;;;;Steel water bottle 2;1003;;;;EF-5851;;;;;;1003;;1003;1003;;;;;;;EUR;;;;;;;;;71,63;;;;;;;;;;;87,63;;;;;;;;;;;;;;;;;;;;;;;;;1003;;;;;;;;;Steel water bottle 2;Steel water bottle 2;;;;Steel water bottle 2;1003;;;;EF-5851;;;;;;Steel water bottle 2;1003;;;;EF-5851;;;;;;Steel water bottle 2;1003;;;;EF-5851;;;;;;Steel water bottle 2;1003;;;;EF-5851;;;;;;Steel water bottle 2;1003;;;;EF-5851;;;;;1003;;EF-5851;EF-5851;EF-5851;EF-5851;EF-5851;EF-5851;EF-5851;EF-5851;EF-5851;EF-5851;;;;;;;;;;;;;Steel water bottle 2;paid;;;;;;;;;",
+    ";Soap bar lavender 3;open;Soap bar lavender 3;Soap bar lavender 3;Soap bar lavender 3;;Soap bar lavender 3;;1006;1006;;;Soap bar lavender 3;;;;;;;;;1006;Soap bar lavender 3;Soap bar lavender 3;;;;;;;;;;26,03;44,36;;;;;;Soap bar lavender 3;1006;;;;FC-1282;;;;;;Soap bar lavender 3;1006;;;;FC-1282;;;;;;Soap bar lavender 3;1006;;;;FC-1282;;;;;;Soap bar lavender 3;1006;;;;FC-1282;;;;;;Soap bar lavender 3;1006;;;;FC-1282;;;;;;1006;;1006;1006;;;;;;;EUR;;;;;;;;;11,38;;;;;;;;;;;39,97;;;;;;;;;;;;;;;;;;;;;;;;;1006;;;;;;;;;Soap bar lavender 3;Soap bar lavender 3;;;;Soap bar lavender 3;1006;;;;FC-1282;;;;;;Soap bar lavender 3;1006;;;;FC-1282;;;;;;Soap bar lavender 3;1006;;;;FC-1282;;;;;;Soap bar lavender 3;1006;;;;FC-1282;;;;;;Soap bar lavender 3;1006;;;;FC-1282;;;;;1006;;FC-1282;FC-1282;FC-1282;FC-1282;FC-1282;FC-1282;FC-1282;FC-1282;FC-1282;FC-1282;;;;;;;;;;;;;Soap bar lavender 3;active;;;;;;;;;",
+    ";Candle vanilla 4;active;Candle vanilla 4;Candle vanilla 4;Candle vanilla 4;;Candle vanilla 4;;1009;1009;;;Candle vanilla 4;;;;;;;;;1009;Candle vanilla 4;Candle vanilla 4;;;;;;;;;;67,36;74,98;;;;;;Candle vanilla 4;1009;;;;NG-4453;;;;;;Candle vanilla 4;1009;;;;NG-4453;;;;;;Candle vanilla 4;1009;;;;NG-4453;;;;;;Candle vanilla 4;1009;;;;NG-4453;;;;;;Candle vanilla 4;1009;;;;NG-4453;;;;;;1009;;1009;1009;;;;;;;EUR;;;;;;;;;4,73;;;;;;;;;;;42,84;;;;;;;;;;;;;;;;;;;;;;;;;1009;;;;;;;;;Candle vanilla 4;Candle vanilla 4;;;;Candle vanilla 4;1009;;;;NG-4453;;;;;;Candle vanilla 4;1009;;;;NG-4453;;;;;;Candle vanilla 4;1009;;;;NG-4453;;;;;;Candle vanilla 4;1009;;;;NG-4453;;;;;;Candle vanilla 4;1009;;;;NG-4453;;;;;1009;;NG-4453;NG-4453;NG-4453;NG-4453;NG-4453;NG-4453;NG-4453;NG-4453;NG-4453;NG-4453;;;;;;;;;;;;;Candle vanilla 4;open;;;;;;;;;",
+    ";Phone case green 5;active;Phone case green 5;Phone case green 5;Phone case green 5;;Phone case green 5;;1012;1012;;;Phone case green 5;;;;;;;;;1012;Phone case green 5;Phone case green 5;;;;;;;;;;82,61;66,03;;;;;;Phone case green 5;1012;;;;NK-1784;;;;;;Phone case green 5;1012;;;;NK-1784;;;;;;Phone case green 5;1012;;;;NK-1784;;;;;;Phone case green 5;1012;;;;NK-1784;;;;;;Phone case green 5;1012;;;;NK-1784;;;;;;1012;;1012;1012;;;;;;;EUR;;;;;;;;;84,81;;;;;;;;;;;45,98;;;;;;;;;;;;;;;;;;;;;;;;;1012;;;;;;;;;Phone case green 5;Phone case green 5;;;;Phone case green 5;1012;;;;NK-1784;;;;;;Phone case green 5;1012;;;;NK-1784;;;;;;Phone case green 5;1012;;;;NK-1784;;;;;;Phone case green 5;1012;;;;NK-1784;;;;;;Phone case green 5;1012;;;;NK-1784;;;;;1012;;NK-1784;NK-1784;NK-1784;NK-1784;NK-1784;NK-1784;NK-1784;NK-1784;NK-1784;NK-1784;;;;;;;;;;;;;Phone case green 5;active;;;;;;;;;",
+    ";Wooden spoon set 6;active;Wooden spoon set 6;Wooden spoon set 6;Wooden spoon set 6;;Wooden spoon set 6;;1015;1015;;;Wooden spoon set 6;;;;;;;;;1015;Wooden spoon set 6;Wooden spoon set 6;;;;;;;;;;75,91;18,04;;;;;;Wooden spoon set 6;1015;;;;MF-5225;;;;;;Wooden spoon set 6;1015;;;;MF-5225;;;;;;Wooden spoon set 6;1015;;;;MF-5225;;;;;;Wooden spoon set 6;1015;;;;MF-5225;;;;;;Wooden spoon set 6;1015;;;;MF-5225;;;;;;1015;;1015;1015;;;;;;;EUR;;;;;;;;;78,91;;;;;;;;;;;22,31;;;;;;;;;;;;;;;;;;;;;;;;;1015;;;;;;;;;Wooden spoon set 6;Wooden spoon set 6;;;;Wooden spoon set 6;1015;;;;MF-5225;;;;;;Wooden spoon set 6;1015;;;;MF-5225;;;;;;Wooden spoon set 6;1015;;;;MF-5225;;;;;;Wooden spoon set 6;1015;;;;MF-5225;;;;;;Wooden spoon set 6;1015;;;;MF-5225;;;;;1015;;MF-5225;MF-5225;MF-5225;MF-5225;MF-5225;MF-5225;MF-5225;MF-5225;MF-5225;MF-5225;;;;;;;;;;;;;Wooden spoon set 6;open;;;;;;;;;",
+    ";Garden gloves 7;paid;Garden gloves 7;Garden gloves 7;Garden gloves 7;;Garden gloves 7;;1018;1018;;;Garden gloves 7;;;;;;;;;1018;Garden gloves 7;Garden gloves 7;;;;;;;;;;63,00;31,18;;;;;;Garden gloves 7;1018;;;;MK-5256;;;;;;Garden gloves 7;1018;;;;MK-5256;;;;;;Garden gloves 7;1018;;;;MK-5256;;;;;;Garden gloves 7;1018;;;;MK-5256;;;;;;Garden gloves 7;1018;;;;MK-5256;;;;;;1018;;1018;1018;;;;;;;EUR;;;;;;;;;88,00;;;;;;;;;;;6,75;;;;;;;;;;;;;;;;;;;;;;;;;1018;;;;;;;;;Garden gloves 7;Garden gloves 7;;;;Garden gloves 7;1018;;;;MK-5256;;;;;;Garden gloves 7;1018;;;;MK-5256;;;;;;Garden gloves 7;1018;;;;MK-5256;;;;;;Garden gloves 7;1018;;;;MK-5256;;;;;;Garden gloves 7;1018;;;;MK-5256;;;;;1018;;MK-5256;MK-5256;MK-5256;MK-5256;MK-5256;MK-5256;MK-5256;MK-5256;MK-5256;MK-5256;;;;;;;;;;;;;Garden gloves 7;paid;;;;;;;;;",
+    ";Linen cushion cover 8;open;Linen cushion cover 8;Linen cushion cover 8;Linen cushion cover 8;;Linen cushion cover 8;;1021;1021;;;Linen cushion cover 8;;;;;;;;;1021;Linen cushion cover 8;Linen cushion cover 8;;;;;;;;;;72,34;58,78;;;;;;Linen cushion cover 8;1021;;;;RR-8627;;;;;;Linen cushion cover 8;1021;;;;RR-8627;;;;;;Linen cushion cover 8;1021;;;;RR-8627;;;;;;Linen cushion cover 8;1021;;;;RR-8627;;;;;;Linen cushion cover 8;1021;;;;RR-8627;;;;;;1021;;1021;1021;;;;;;;EUR;;;;;;;;;2,76;;;;;;;;;;;16,68;;;;;;;;;;;;;;;;;;;;;;;;;1021;;;;;;;;;Linen cushion cover 8;Linen cushion cover 8;;;;Linen cushion cover 8;1021;;;;RR-8627;;;;;;Linen cushion cover 8;1021;;;;RR-8627;;;;;;Linen cushion cover 8;1021;;;;RR-8627;;;;;;Linen cushion cover 8;1021;;;;RR-8627;;;;;;Linen cushion cover 8;1021;;;;RR-8627;;;;;1021;;RR-8627;RR-8627;RR-8627;RR-8627;RR-8627;RR-8627;RR-8627;RR-8627;RR-8627;RR-8627;;;;;;;;;;;;;Linen cushion cover 8;open;;;;;;;;;",
+    ";Steel water bottle 9;open;Steel water bottle 9;Steel water bottle 9;Steel water bottle 9;;Steel water bottle 9;;1024;1024;;;Steel water bottle 9;;;;;;;;;1024;Steel water bottle 9;Steel water bottle 9;;;;;;;;;;50,98;52,53;;;;;;Steel water bottle 9;1024;;;;EF-5858;;;;;;Steel water bottle 9;1024;;;;EF-5858;;;;;;Steel water bottle 9;1024;;;;EF-5858;;;;;;Steel water bottle 9;1024;;;;EF-5858;;;;;;Steel water bottle 9;1024;;;;EF-5858;;;;;;1024;;1024;1024;;;;;;;EUR;;;;;;;;;19,94;;;;;;;;;;;42,30;;;;;;;;;;;;;;;;;;;;;;;;;1024;;;;;;;;;Steel water bottle 9;Steel water bottle 9;;;;Steel water bottle 9;1024;;;;EF-5858;;;;;;Steel water bottle 9;1024;;;;EF-5858;;;;;;Steel water bottle 9;1024;;;;EF-5858;;;;;;Steel water bottle 9;1024;;;;EF-5858;;;;;;Steel water bottle 9;1024;;;;EF-5858;;;;;1024;;EF-5858;EF-5858;EF-5858;EF-5858;EF-5858;EF-5858;EF-5858;EF-5858;EF-5858;EF-5858;;;;;;;;;;;;;Steel water bottle 9;open;;;;;;;;;",
+    ";Soap bar lavender 10;open;Soap bar lavender 10;Soap bar lavender 10;Soap bar lavender 10;;Soap bar lavender 10;;1027;1027;;;Soap bar lavender 10;;;;;;;;;1027;Soap bar lavender 10;Soap bar lavender 10;;;;;;;;;;49,73;53,71;;;;;;Soap bar lavender 10;1027;;;;FC-1289;;;;;;Soap bar lavender 10;1027;;;;FC-1289;;;;;;Soap bar lavender 10;1027;;;;FC-1289;;;;;;Soap bar lavender 10;1027;;;;FC-1289;;;;;;Soap bar lavender 10;1027;;;;FC-1289;;;;;;1027;;1027;1027;;;;;;;EUR;;;;;;;;;5,80;;;;;;;;;;;15,84;;;;;;;;;;;;;;;;;;;;;;;;;1027;;;;;;;;;Soap bar lavender 10;Soap bar lavender 10;;;;Soap bar lavender 10;1027;;;;FC-1289;;;;;;Soap bar lavender 10;1027;;;;FC-1289;;;;;;Soap bar lavender 10;1027;;;;FC-1289;;;;;;Soap bar lavender 10;1027;;;;FC-1289;;;;;;Soap bar lavender 10;1027;;;;FC-1289;;;;;1027;;FC-1289;FC-1289;FC-1289;FC-1289;FC-1289;FC-1289;FC-1289;FC-1289;FC-1289;FC-1289;;;;;;;;;;;;;Soap bar lavender 10;active;;;;;;;;;"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [],
+    "product": [],
+    "qty": [],
+    "date": [],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {},
+    "days": []
+   },
+   "not_orders_because": "customer/supplier master data (Debitoren/Kreditoren): one row per account with address and bank fields; no orders or items",
+   "verified": "exact",
+   "id": "s011"
+  },
+  {
+   "system": "ERPNext",
+   "language": "en",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://discuss.frappe.io/t/sales-order-wrong-status-after-import-process/93689",
+   "evidence": "file posted in the public Frappe/ERPNext forum",
+   "evidence_note": "Sales Order data-import CSV (ERPNext template columns) posted in a public forum thread; header copied from the thread text. In the posted file the ID column is blank (series naming fills it on import).",
+   "header": "ID,Series,Customer,Order Type,Company,Date,Delivery Date,Currency,Exchange Rate,Price List,Price List Currency,Price List Exchange Rate,Status,% Amount Billed,%  Delivered,ID (Sales Taxes and Charges),Type (Sales Taxes and Charges),Account Head (Sales Taxes and Charges),Description (Sales Taxes and Charges),Rate (Sales Taxes and Charges),ID (Items),Item Code (Items),Item Name (Items),Description (Items),Quantity (Items),UOM (Items),UOM Conversion Factor (Items),Quotation (Items)",
+   "rows": [
+    "1048,,Customer 5,,Customer 5,2026-11-12,2026-11-12,EUR,83.75,23.78,EUR,62.21,shipped,58.31,,18.28,22.50,5,30.42,90.09,Ceramic mug blue,AF-245,Ceramic mug blue,Ceramic mug blue,1,Ceramic mug blue,Ceramic mug blue,Ceramic mug blue",
+    "1010,,Customer 1,,Customer 1,2026-11-16,2026-11-16,EUR,80.36,22.75,EUR,85.34,open,51.96,,27.30,3.27,9,79.84,9.15,Linen cushion cover,MT-307,Linen cushion cover,Linen cushion cover,4,Linen cushion cover,Linen cushion cover,Linen cushion cover",
+    "1022,,Customer 2,,Customer 2,2026-11-22,2026-11-22,EUR,86.33,47.13,EUR,30.29,paid,65.46,,76.76,86.86,3,13.68,43.91,Candle vanilla,PS-849,Candle vanilla,Candle vanilla,2,Candle vanilla,Candle vanilla,Candle vanilla",
+    ",,Customer 2,,Customer 2,,2026-11-22,EUR,16.28,20.99,EUR,48.84,shipped,14.01,,84.81,35.71,5,78.92,47.12,Linen cushion cover,MT-307,Linen cushion cover,Linen cushion cover,1,Linen cushion cover,Linen cushion cover,Linen cushion cover",
+    ",,Customer 2,,Customer 2,,2026-11-22,EUR,84.50,46.81,EUR,32.41,open,32.61,,87.13,55.38,5,75.23,31.75,Ceramic mug blue,AF-245,Ceramic mug blue,Ceramic mug blue,3,Ceramic mug blue,Ceramic mug blue,Ceramic mug blue",
+    "1030,,Customer 4,,Customer 4,2026-11-22,2026-11-22,EUR,31.98,2.75,EUR,81.42,open,39.95,,49.82,52.02,7,29.18,50.21,Linen cushion cover,MT-307,Linen cushion cover,Linen cushion cover,2,Linen cushion cover,Linen cushion cover,Linen cushion cover",
+    ",,Customer 4,,Customer 4,,2026-11-22,EUR,79.70,65.86,EUR,15.01,open,62.94,,52.50,7.16,2,67.88,43.84,Cotton tote bag,HH-509,Cotton tote bag,Cotton tote bag,1,Cotton tote bag,Cotton tote bag,Cotton tote bag",
+    "1032,,Customer 3,,Customer 3,2026-11-22,2026-11-22,EUR,67.77,90.20,EUR,73.35,paid,48.55,,43.59,70.53,7,81.29,46.96,Phone case green,DB-490,Phone case green,Phone case green,4,Phone case green,Phone case green,Phone case green"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "ID"
+    ],
+    "product": [
+     "Item Code (Items)",
+     "Item Name (Items)"
+    ],
+    "qty": [
+     "Quantity (Items)"
+    ],
+    "date": [
+     "Date"
+    ],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "1010": {
+      "units": 4,
+      "lines": 1,
+      "day": "2026-11-16",
+      "clock": null
+     },
+     "1022": {
+      "units": 6,
+      "lines": 3,
+      "day": "2026-11-22",
+      "clock": null
+     },
+     "1030": {
+      "units": 3,
+      "lines": 2,
+      "day": "2026-11-22",
+      "clock": null
+     },
+     "1032": {
+      "units": 4,
+      "lines": 1,
+      "day": "2026-11-22",
+      "clock": null
+     },
+     "1048": {
+      "units": 1,
+      "lines": 1,
+      "day": "2026-11-12",
+      "clock": null
+     }
+    },
+    "days": [
+     {
+      "day": "2026-11-12",
+      "orders": 1,
+      "units": 1
+     },
+     {
+      "day": "2026-11-16",
+      "orders": 1,
+      "units": 4
+     },
+     {
+      "day": "2026-11-22",
+      "orders": 3,
+      "units": 13
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "s012"
+  },
+  {
+   "system": "ERPNext",
+   "language": "en",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://discuss.frappe.io/t/sales-order-wrong-status-after-import-process/93689",
+   "evidence": "file posted in the public Frappe/ERPNext forum",
+   "evidence_note": "Sales Invoice data-import CSV (ERPNext template columns) posted in the same public forum thread; header copied from the thread text. Sales Order link per line is in \"Sales Order (Items)\".",
+   "header": "ID,Series,Company,Date,Payment Due Date,Status,Currency,Exchange Rate,Price List,Price List Currency,Price List Exchange Rate,Net Total (Company Currency),Grand Total (Company Currency),Grand Total,Debit To,Customer,Customer Name,ID (Sales Taxes and Charges),Type (Sales Taxes and Charges),Account Head (Sales Taxes and Charges),Description (Sales Taxes and Charges),Rate (Sales Taxes and Charges),ID (Items),Item Name (Items),Description (Items),UOM (Items),\" Stock UOM (Items)\",UOM Conversion Factor (Items),Sales Order (Items),Quantity (Items),Rate (Items),Amount (Items),Rate (Company Currency) (Items),Amount (Company Currency) (Items),Income Account (Items),Cost Center (Items)",
+   "rows": [
+    "SAL-ORD-2022-00022,,Customer 2,2026-10-21,2026-10-21,shipped,EUR,66.30,86.80,EUR,65.17,EUR,EUR,82.67,,Customer 2,Customer 2,72.67,86.43,7,63.93,60.61,Ceramic mug blue,Ceramic mug blue,Ceramic mug blue,Ceramic mug blue,7,Ceramic mug blue,Ceramic mug blue,4,27.50,37.11,EUR,EUR,8,44.64",
+    "SAL-ORD-2022-00031,,Customer 3,2026-10-25,2026-10-25,shipped,EUR,29.82,74.45,EUR,76.07,EUR,EUR,21.12,,Customer 3,Customer 3,11.21,73.92,9,9.76,57.91,Cotton tote bag,Cotton tote bag,Cotton tote bag,Cotton tote bag,6,Cotton tote bag,Cotton tote bag,1,56.61,79.10,EUR,EUR,6,56.09",
+    ",,Customer 3,,2026-10-25,shipped,EUR,88.07,21.68,EUR,40.16,EUR,EUR,4.31,,Customer 3,Customer 3,18.18,44.85,7,69.70,65.98,Candle vanilla,Candle vanilla,Candle vanilla,Candle vanilla,4,Candle vanilla,Candle vanilla,2,73.90,17.75,EUR,EUR,2,28.94",
+    "SAL-ORD-2022-00036,,Customer 1,2026-10-25,2026-10-25,shipped,EUR,68.75,18.19,EUR,62.15,EUR,EUR,21.92,,Customer 1,Customer 1,37.81,7.67,1,18.42,28.98,Candle vanilla,Candle vanilla,Candle vanilla,Candle vanilla,7,Candle vanilla,Candle vanilla,1,81.91,34.83,EUR,EUR,5,60.64",
+    ",,Customer 1,,2026-10-25,open,EUR,69.99,57.93,EUR,72.63,EUR,EUR,90.62,,Customer 1,Customer 1,78.88,44.74,8,8.67,76.59,Desk lamp black,Desk lamp black,Desk lamp black,Desk lamp black,1,Desk lamp black,Desk lamp black,1,7.32,36.83,EUR,EUR,6,40.12",
+    ",,Customer 1,,2026-10-25,shipped,EUR,90.57,35.66,EUR,67.76,EUR,EUR,57.59,,Customer 1,Customer 1,40.06,39.48,2,59.26,76.08,Notebook A5 lined,Notebook A5 lined,Notebook A5 lined,Notebook A5 lined,5,Notebook A5 lined,Notebook A5 lined,2,25.22,60.20,EUR,EUR,3,26.27"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "ID"
+    ],
+    "product": [
+     "Item Name (Items)"
+    ],
+    "qty": [
+     "Quantity (Items)"
+    ],
+    "date": [
+     "Date"
+    ],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "SAL-ORD-2022-00022": {
+      "units": 4,
+      "lines": 1,
+      "day": "2026-10-21",
+      "clock": null
+     },
+     "SAL-ORD-2022-00031": {
+      "units": 3,
+      "lines": 2,
+      "day": "2026-10-25",
+      "clock": null
+     },
+     "SAL-ORD-2022-00036": {
+      "units": 4,
+      "lines": 3,
+      "day": "2026-10-25",
+      "clock": null
+     }
+    },
+    "days": [
+     {
+      "day": "2026-10-21",
+      "orders": 1,
+      "units": 4
+     },
+     {
+      "day": "2026-10-25",
+      "orders": 2,
+      "units": 7
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "s013"
+  },
+  {
+   "system": "inFlow",
+   "language": "en",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://www.inflowinventory.com/downloads/support/how-do-i-import-data-to-inflow/inFlow_SalesOrder_Sample.csv",
+   "evidence": "official import/export template",
+   "evidence_note": "Sales order example CSV published by inFlow Inventory on its import help page.",
+   "header": "OrderNumber,InventoryStatus,PaymentStatus,Customer,ContactName,Phone,Email,BillingAddress1,BillingAddress2,BillingCity,BillingState,BillingCountry,BillingPostalCode,BillingAddressRemarks,,ShippingAddress1,ShippingAddress2,ShippingCity,ShippingState,ShippingCountry,ShippingPostalCode,ShippingAddressRemarks,CurrencyCode,ExchangeRate,NonCustomerCost,OrderDate,OrderRemarks,Freight,InvoicedDate,DueDate,DatePaid,AmountPaid,RequestedShipDate,PONumber,SalesRep,Location,PricingScheme,PaymentTerms,PaymentMethod,TaxingScheme,Tax1Rate,Tax2Rate,CalculateTax2OnTax1,Tax1Name,Tax2Name,Tax1OnShipping,Tax2OnShipping,Custom1,Custom2,Custom3,Custom4,Custom5,Custom6,Custom7,Custom8,Custom9,Custom10,ProductName,ProductDescription,ProductQuantity,ProductQuantityUoM,ProductUnitPrice,ProductDiscount,ProductSubtotal,ProductSerials,SpecialTaxRate,IsQuote,IsCancelled",
+   "rows": [
+    "SO-000046,open,paid,Customer 3,Cotton tote bag,,,,,,,7,HR-233,,,63.59,88.64,63.91,48.80,1,44.89,25.78,EUR,30.80,53.54,11/09/2026 11:25:22 AM,,,11/09/2026 11:25:22 AM,11/09/2026 11:25:22 AM,11/09/2026 11:25:22 AM,11/09/2026 11:25:22 AM,11/09/2026 11:25:22 AM,,,,,,,29.95,6.85,29.24,69.93,33.11,70.33,60.48,77.03,,,,,,,,,,,Cotton tote bag,Cotton tote bag,6,7,56.84,1,22.22,Cotton tote bag,28.69,,",
+    "SO-000019,shipped,open,Customer 4,Steel water bottle,,,,,,,3,GH-420,,,33.34,41.67,68.95,10.61,7,68.67,33.30,EUR,66.03,70.96,11/09/2026 6:18:09 PM,,,11/09/2026 6:18:09 PM,11/09/2026 6:18:09 PM,11/09/2026 6:18:09 PM,11/09/2026 6:18:09 PM,11/09/2026 6:18:09 PM,,,,,,,33.94,26.54,66.97,89.89,76.40,86.44,15.16,37.82,,,,,,,,,,,Steel water bottle,Steel water bottle,1,5,12.65,1,60.19,Steel water bottle,85.12,,",
+    "SO-000019,open,open,Customer 4,Desk lamp black,,,,,,,7,ES-600,,,2.35,77.56,40.53,35.08,2,19.04,66.95,EUR,46.08,11.31,11/09/2026 6:18:09 PM,,,11/09/2026 6:18:09 PM,11/09/2026 6:18:09 PM,11/09/2026 6:18:09 PM,11/09/2026 6:18:09 PM,11/09/2026 6:18:09 PM,,,,,,,34.09,6.38,8.94,9.54,6.37,13.27,38.58,71.05,,,,,,,,,,,Desk lamp black,Desk lamp black,2,2,31.59,4,19.52,Desk lamp black,87.20,,",
+    "SO-000019,shipped,shipped,Customer 4,Desk lamp black,,,,,,,7,ES-600,,,74.73,39.40,70.55,10.47,7,63.75,10.69,EUR,82.27,3.01,11/09/2026 6:18:09 PM,,,11/09/2026 6:18:09 PM,11/09/2026 6:18:09 PM,11/09/2026 6:18:09 PM,11/09/2026 6:18:09 PM,11/09/2026 6:18:09 PM,,,,,,,82.40,84.46,8.11,62.94,79.51,53.52,38.89,31.36,,,,,,,,,,,Desk lamp black,Desk lamp black,1,5,66.22,1,24.45,Desk lamp black,57.79,,",
+    "SO-000015,shipped,open,Customer 1,Steel water bottle,,,,,,,4,GH-420,,,89.23,4.68,31.56,85.05,3,67.90,72.32,EUR,54.13,77.77,11/14/2026 11:23:00 AM,,,11/14/2026 11:23:00 AM,11/14/2026 11:23:00 AM,11/14/2026 11:23:00 AM,11/14/2026 11:23:00 AM,11/14/2026 11:23:00 AM,,,,,,,54.19,77.15,57.82,74.49,6.09,48.04,87.53,9.90,,,,,,,,,,,Steel water bottle,Steel water bottle,1,8,15.38,1,83.41,Steel water bottle,58.36,,",
+    "SO-000035,paid,open,Customer 5,Cotton tote bag,,,,,,,2,MP-314,,,59.18,72.99,72.28,16.95,4,20.93,47.90,EUR,72.17,74.72,11/14/2026 12:15:50 PM,,,11/14/2026 12:15:50 PM,11/14/2026 12:15:50 PM,11/14/2026 12:15:50 PM,11/14/2026 12:15:50 PM,11/14/2026 12:15:50 PM,,,,,,,77.32,82.30,45.32,83.40,25.77,22.22,43.66,77.09,,,,,,,,,,,Cotton tote bag,Cotton tote bag,1,7,77.12,4,22.00,Cotton tote bag,7.33,,",
+    "SO-000007,paid,open,Customer 2,Steel water bottle,,,,,,,3,GH-420,,,73.15,60.95,12.56,11.27,3,76.36,43.24,EUR,15.33,38.18,11/18/2026 3:59:27 PM,,,11/18/2026 3:59:27 PM,11/18/2026 3:59:27 PM,11/18/2026 3:59:27 PM,11/18/2026 3:59:27 PM,11/18/2026 3:59:27 PM,,,,,,,31.73,35.36,47.50,3.93,23.97,27.27,83.86,27.71,,,,,,,,,,,Steel water bottle,Steel water bottle,3,9,68.30,1,46.43,Steel water bottle,66.29,,"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "OrderNumber"
+    ],
+    "product": [
+     "ProductName"
+    ],
+    "qty": [
+     "ProductQuantity"
+    ],
+    "date": [
+     "OrderDate"
+    ],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "SO-000046": {
+      "units": 6,
+      "lines": 1,
+      "day": "2026-11-09",
+      "clock": 685
+     },
+     "SO-000019": {
+      "units": 4,
+      "lines": 3,
+      "day": "2026-11-09",
+      "clock": 1098
+     },
+     "SO-000015": {
+      "units": 1,
+      "lines": 1,
+      "day": "2026-11-14",
+      "clock": 683
+     },
+     "SO-000035": {
+      "units": 1,
+      "lines": 1,
+      "day": "2026-11-14",
+      "clock": 735
+     },
+     "SO-000007": {
+      "units": 3,
+      "lines": 1,
+      "day": "2026-11-18",
+      "clock": 959
+     }
+    },
+    "days": [
+     {
+      "day": "2026-11-09",
+      "orders": 2,
+      "units": 10
+     },
+     {
+      "day": "2026-11-14",
+      "orders": 2,
+      "units": 2
+     },
+     {
+      "day": "2026-11-18",
+      "orders": 1,
+      "units": 3
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "s014"
+  },
+  {
+   "system": "inFlow",
+   "language": "en",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://www.inflowinventory.com/downloads/support/how-do-i-import-data-to-inflow/inFlow_PurchaseOrder_Sample.csv",
+   "evidence": "official import/export template",
+   "evidence_note": "Purchase order example CSV published by inFlow Inventory on its import help page.",
+   "header": "OrderNumber,InventoryStatus,PaymentStatus,Vendor,ContactName,Phone,Email,VendorAddress1,VendorAddress2,VendorCity,VendorState,VendorCountry,VendorPostalCode,VendorAddressRemarks,ShipToCompanyName,ShipToAddress1,ShipToAddress2,ShipToCity,ShipToState,ShipToCountry,ShipToPostalCode,ShipToAddressRemarks,CurrencyCode,ExchangeRate,NonVendorCost,OrderDate,OrderRemarks,Freight,DueDate,DatePaid,AmountPaid,RequestedShipDate,VendorOrderNumber,Location,PaymentTerms,PaymentMethod,TaxingScheme,Tax1Rate,Tax2Rate,CalculateTax2OnTax1,Tax1Name,Tax2Name,Tax1OnShipping,Tax2OnShipping,Custom1,Custom2,Custom3,ProductName,ProductDescription,ProductQuantity,ProductQuantityUoM,ProductUnitPrice,ProductDiscount,VendorProductCode,ProductSubtotal,ProductSerials,SpecialTaxRate,IsCancelled",
+   "rows": [
+    "PO-000016,shipped,paid,,Garden gloves,,,,,,,5,HA-120,,Customer 2,,,,,4,HA-120,,EUR,45.70,67.15,11/23/2026 16:06,,,11/23/2026 16:06,11/23/2026 16:06,11/23/2026 16:06,11/23/2026 16:06,,,,,28.22,39.95,78.98,60.65,80.32,64.66,9.22,42.17,,,,Garden gloves,Garden gloves,1,7,41.61,8,Garden gloves,61.11,Garden gloves,68.41,",
+    "PO-000016,shipped,paid,,Garden gloves,,,,,,,5,HA-120,,Customer 2,,,,,1,HA-120,,EUR,4.20,67.69,11/23/2026 16:06,,,11/23/2026 16:06,11/23/2026 16:06,11/23/2026 16:06,11/23/2026 16:06,,,,,8.35,48.73,88.24,65.62,13.39,22.85,73.76,57.48,,,,Garden gloves,Garden gloves,3,7,28.13,3,Garden gloves,29.88,Garden gloves,52.25,",
+    "PO-000016,shipped,open,,Linen cushion cover,,,,,,,5,SN-790,,Customer 2,,,,,4,SN-790,,EUR,11.72,49.83,11/23/2026 16:06,,,11/23/2026 16:06,11/23/2026 16:06,11/23/2026 16:06,11/23/2026 16:06,,,,,40.43,27.97,69.37,75.36,8.53,40.20,68.40,49.58,,,,Linen cushion cover,Linen cushion cover,3,6,66.42,2,Linen cushion cover,11.41,Linen cushion cover,43.51,",
+    "PO-000004,shipped,paid,,Garden gloves,,,,,,,5,HA-120,,Customer 1,,,,,9,HA-120,,EUR,63.21,40.63,11/23/2026 18:30,,,11/23/2026 18:30,11/23/2026 18:30,11/23/2026 18:30,11/23/2026 18:30,,,,,54.49,80.00,6.00,73.56,78.65,75.39,46.45,72.48,,,,Garden gloves,Garden gloves,2,5,73.22,2,Garden gloves,17.72,Garden gloves,5.08,",
+    "PO-000004,open,paid,,Soap bar lavender,,,,,,,6,SD-542,,Customer 1,,,,,2,SD-542,,EUR,18.38,35.48,11/23/2026 18:30,,,11/23/2026 18:30,11/23/2026 18:30,11/23/2026 18:30,11/23/2026 18:30,,,,,29.19,19.83,55.63,47.19,6.24,73.25,37.31,43.15,,,,Soap bar lavender,Soap bar lavender,2,8,87.88,2,Soap bar lavender,37.74,Soap bar lavender,67.34,",
+    "PO-000036,shipped,open,,Candle vanilla,,,,,,,8,AN-863,,Customer 3,,,,,7,AN-863,,EUR,57.26,30.66,11/23/2026 19:24,,,11/23/2026 19:24,11/23/2026 19:24,11/23/2026 19:24,11/23/2026 19:24,,,,,62.34,26.99,55.39,76.25,15.54,48.78,62.13,27.98,,,,Candle vanilla,Candle vanilla,3,7,33.33,3,Candle vanilla,75.66,Candle vanilla,8.40,"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "OrderNumber"
+    ],
+    "product": [
+     "ProductName"
+    ],
+    "qty": [
+     "ProductQuantity"
+    ],
+    "date": [
+     "OrderDate"
+    ],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "PO-000016": {
+      "units": 7,
+      "lines": 3,
+      "day": "2026-11-23",
+      "clock": 966
+     },
+     "PO-000004": {
+      "units": 4,
+      "lines": 2,
+      "day": "2026-11-23",
+      "clock": 1110
+     },
+     "PO-000036": {
+      "units": 3,
+      "lines": 1,
+      "day": "2026-11-23",
+      "clock": 1164
+     }
+    },
+    "days": [
+     {
+      "day": "2026-11-23",
+      "orders": 3,
+      "units": 14
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "s015"
+  },
+  {
+   "system": "Northwind",
+   "language": "en",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://raw.githubusercontent.com/neo4j-contrib/northwind-neo4j/master/data/order-details.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "Northwind (the Microsoft Access/SQL Server sample database) \"Order Details\" table as CSV in the neo4j-contrib/northwind-neo4j repository; the column names (orderID, productID, ...) are that repository's, not a direct Access export.",
+   "header": "orderID,productID,unitPrice,quantity,discount",
+   "rows": [
+    "10267,Tea towel stripe,72.18,3,7",
+    "10271,Wooden spoon set,38.79,4,4",
+    "10290,Tea towel stripe,52.74,1,3",
+    "10258,Steel water bottle,22.96,1,2",
+    "10258,Wooden spoon set,46.65,1,7",
+    "10277,Steel water bottle,52.57,2,5"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "orderID"
+    ],
+    "product": [
+     "productID"
+    ],
+    "qty": [
+     "quantity"
+    ],
+    "date": [],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "10258": {
+      "units": 2,
+      "lines": 2,
+      "day": null,
+      "clock": null
+     },
+     "10267": {
+      "units": 3,
+      "lines": 1,
+      "day": null,
+      "clock": null
+     },
+     "10271": {
+      "units": 4,
+      "lines": 1,
+      "day": null,
+      "clock": null
+     },
+     "10277": {
+      "units": 2,
+      "lines": 1,
+      "day": null,
+      "clock": null
+     },
+     "10290": {
+      "units": 1,
+      "lines": 1,
+      "day": null,
+      "clock": null
+     }
+    },
+    "days": []
+   },
+   "verified": "exact",
+   "id": "s016"
+  },
+  {
+   "system": "Xero",
+   "language": "en",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://syslumelab.com/assets/demo/sample-export-xero.csv",
+   "evidence": "third-party sample file reproducing the official Xero template",
+   "evidence_note": "Third-party demo file (fictional data) that carries the 27 column headings of Xero's sales invoice import template, as described on Xero Central and on that site; not downloaded from Xero itself.",
+   "header": "*ContactName,EmailAddress,POAddressLine1,POAddressLine2,POAddressLine3,POAddressLine4,POCity,PORegion,POPostalCode,POCountry,*InvoiceNumber,Reference,*InvoiceDate,*DueDate,InventoryItemCode,*Description,*Quantity,*UnitAmount,Discount,*AccountCode,*TaxType,TrackingName1,TrackingOption1,TrackingName2,TrackingOption2,Currency,BrandingTheme",
+   "rows": [
+    "Phone case green,,,,,,,,FC-626,6,SO-00029,FC-626,08/10/2026,08/10/2026,FC-626,Phone case green,2,61.67,7,4,46.09,Phone case green,,Phone case green,,EUR,",
+    "Cotton tote bag,,,,,,,,CB-267,8,SO-00023,CB-267,16/10/2026,16/10/2026,CB-267,Cotton tote bag,2,12.56,8,9,59.29,Cotton tote bag,,Cotton tote bag,,EUR,",
+    "Tea towel stripe,,,,,,,,GB-634,5,SO-00023,GB-634,16/10/2026,16/10/2026,GB-634,Tea towel stripe,6,77.16,5,2,24.19,Tea towel stripe,,Tea towel stripe,,EUR,",
+    "Phone case green,,,,,,,,FC-626,5,SO-00038,FC-626,16/10/2026,16/10/2026,FC-626,Phone case green,2,85.83,9,9,73.56,Phone case green,,Phone case green,,EUR,",
+    "Cotton tote bag,,,,,,,,CB-267,7,SO-00040,CB-267,16/10/2026,16/10/2026,CB-267,Cotton tote bag,3,2.19,7,6,37.36,Cotton tote bag,,Cotton tote bag,,EUR,",
+    "Cotton tote bag,,,,,,,,CB-267,6,SO-00040,CB-267,16/10/2026,16/10/2026,CB-267,Cotton tote bag,1,25.76,1,1,68.02,Cotton tote bag,,Cotton tote bag,,EUR,"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "*InvoiceNumber"
+    ],
+    "product": [
+     "InventoryItemCode",
+     "*Description"
+    ],
+    "qty": [
+     "*Quantity"
+    ],
+    "date": [
+     "*InvoiceDate"
+    ],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "SO-00029": {
+      "units": 2,
+      "lines": 1,
+      "day": "2026-10-08",
+      "clock": null
+     },
+     "SO-00023": {
+      "units": 8,
+      "lines": 2,
+      "day": "2026-10-16",
+      "clock": null
+     },
+     "SO-00038": {
+      "units": 2,
+      "lines": 1,
+      "day": "2026-10-16",
+      "clock": null
+     },
+     "SO-00040": {
+      "units": 4,
+      "lines": 2,
+      "day": "2026-10-16",
+      "clock": null
+     }
+    },
+    "days": [
+     {
+      "day": "2026-10-08",
+      "orders": 1,
+      "units": 2
+     },
+     {
+      "day": "2026-10-16",
+      "orders": 3,
+      "units": 14
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "s017"
+  },
+  {
+   "system": "Starshipit",
+   "language": "en",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://support.starshipit.com/articles/14700000000041-import-and-export-wms-data-by-csv",
+   "evidence": "official help page",
+   "evidence_note": "Help page states 'The canonical header order is:' followed by this header line for the WMS order CSV import; each row is one order line.",
+   "header": "orderReference,recipientName,email,phone,company,building,street,suburb,city,state,postCode,country,deliveryInstructions,sku,quantity,tags",
+   "rows": [
+    "1011,Customer 3,,,Customer 3,,,,,,FL-515,4,,FL-515,1,",
+    "1033,Customer 1,,,Customer 1,,,,,,AH-923,1,,AH-923,3,",
+    "1014,Customer 2,,,Customer 2,,,,,,FL-515,5,,FL-515,1,",
+    "1016,Customer 4,,,Customer 4,,,,,,AH-923,4,,AH-923,1,",
+    "1026,Customer 5,,,Customer 5,,,,,,KN-191,9,,KN-191,2,",
+    "1026,Customer 5,,,Customer 5,,,,,,DB-658,3,,DB-658,1,",
+    "1026,Customer 5,,,Customer 5,,,,,,KN-191,8,,KN-191,3,"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "orderReference"
+    ],
+    "product": [
+     "sku"
+    ],
+    "qty": [
+     "quantity"
+    ],
+    "date": [],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "1011": {
+      "units": 1,
+      "lines": 1,
+      "day": null,
+      "clock": null
+     },
+     "1014": {
+      "units": 1,
+      "lines": 1,
+      "day": null,
+      "clock": null
+     },
+     "1016": {
+      "units": 1,
+      "lines": 1,
+      "day": null,
+      "clock": null
+     },
+     "1026": {
+      "units": 6,
+      "lines": 3,
+      "day": null,
+      "clock": null
+     },
+     "1033": {
+      "units": 3,
+      "lines": 1,
+      "day": null,
+      "clock": null
+     }
+    },
+    "days": []
+   },
+   "verified": "exact",
+   "id": "s018"
+  },
+  {
+   "system": "Veeqo",
+   "language": "en",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://static.veeqo.com/static_content/import_csv_templates/orders_sample.csv",
+   "evidence": "official import/export template",
+   "evidence_note": "Official Veeqo order CSV sample linked from the help article 'Importing and Exporting Orders by CSV'; header only, no example row.",
+   "header": "id,number,receipt_printed,status,total_price,marketplace_fees,gross_profit_value,gross_profit_percent,cost_price,cost_of_goods,subtotal_price,total_tax,delivery_cost,total_discounts,total_discounts_legacy,created_at,delivery_method,payment_type,payment_created_at,shipped_at,cancelled_at,cancel_reason,notes,customer_note,channel_type,channel,channel_id,customer_email,customer_phone,customer_mobile,customer_remote_id,billing_address_first_name,billing_address_last_name,billing_address_company,billing_address_address1,billing_address_address2,billing_address_city,billing_address_country,billing_address_state,billing_address_zip,billing_address_phone,shipping_address_first_name,shipping_address_last_name,shipping_address_company,shipping_address_address1,shipping_address_address2,shipping_address_city,shipping_address_country,shipping_address_state,shipping_address_zip,number_of_lines,sku,upc,quantity,quantity_shipped,price_per_unit,price_per_unit_including_tax,product_title,variant_title,order_remote_id,additional_options,variant_weight,tracking_number,due_date,tags",
+   "rows": [
+    ",1010,,shipped,62.48,87.26,57.69,28.07,85.77,67.45,72.83,87.97,41.05,5,5,2026-12-09 14:12:40,,,2026-12-09 14:12:40,2026-12-09 14:12:40,,,,Customer 2,,,,,Customer 2,Customer 2,Customer 2,Cotton tote bag,Cotton tote bag,Customer 2,,,,4,,,,37.74,82.37,84.58,25.60,64.26,37.45,9,7.36,40.42,,AL-975,,1,2026-12-09 14:12:40,53.43,41.43,Cotton tote bag,44,,,,,2026-12-09 14:12:40,",
+    ",1010,,paid,9.42,25.55,30.94,5.71,42.44,74.48,31.19,88.91,11.14,3,1,2026-12-09 14:12:40,,,2026-12-09 14:12:40,2026-12-09 14:12:40,,,,Customer 2,,,,,Customer 2,Customer 2,Customer 2,Tea towel stripe,Tea towel stripe,Customer 2,,,,5,,,,18.00,85.11,9.62,26.57,42.10,85.01,3,61.33,31.52,,SR-633,,1,2026-12-09 14:12:40,8.65,44.20,Tea towel stripe,44,,,,,2026-12-09 14:12:40,",
+    ",1031,,shipped,13.78,56.86,50.45,30.44,37.08,25.60,58.33,59.60,46.49,2,8,2026-12-09 19:40:17,,,2026-12-09 19:40:17,2026-12-09 19:40:17,,,,Customer 3,,,,,Customer 3,Customer 3,Customer 3,Candle vanilla,Candle vanilla,Customer 3,,,,6,,,,27.14,62.43,52.34,18.41,3.80,26.89,8,64.88,37.53,,KE-195,,3,2026-12-09 19:40:17,15.82,9.38,Candle vanilla,L,,,,,2026-12-09 19:40:17,",
+    ",1020,,open,6.26,51.23,37.51,46.83,61.42,24.79,87.74,20.18,7.13,3,7,2026-12-17 15:26:36,,,2026-12-17 15:26:36,2026-12-17 15:26:36,,,,Customer 1,,,,,Customer 1,Customer 1,Customer 1,Candle vanilla,Candle vanilla,Customer 1,,,,7,,,,73.87,4.22,32.56,88.29,64.62,21.04,7,64.65,14.61,,KE-195,,2,2026-12-17 15:26:36,47.75,61.23,Candle vanilla,L,,,,,2026-12-17 15:26:36,",
+    ",1020,,open,59.68,74.14,81.87,66.12,81.94,6.31,39.57,67.35,34.82,7,8,2026-12-17 15:26:36,,,2026-12-17 15:26:36,2026-12-17 15:26:36,,,,Customer 1,,,,,Customer 1,Customer 1,Customer 1,Wooden spoon set,Wooden spoon set,Customer 1,,,,1,,,,75.62,59.48,85.11,26.48,57.20,66.55,7,26.65,27.44,,GS-305,,2,2026-12-17 15:26:36,27.28,56.13,Wooden spoon set,XL,,,,,2026-12-17 15:26:36,",
+    ",1015,,paid,83.65,34.12,59.22,7.39,8.86,5.42,30.13,57.62,56.06,6,9,2026-12-17 19:27:30,,,2026-12-17 19:27:30,2026-12-17 19:27:30,,,,Customer 4,,,,,Customer 4,Customer 4,Customer 4,Candle vanilla,Candle vanilla,Customer 4,,,,1,,,,64.58,3.26,51.10,21.19,25.98,39.78,5,56.31,31.37,,KK-843,,4,2026-12-17 19:27:30,72.59,13.81,Candle vanilla,L,,,,,2026-12-17 19:27:30,",
+    ",1015,,paid,24.07,42.12,79.35,53.94,73.72,17.54,74.02,20.85,83.44,9,4,2026-12-17 19:27:30,,,2026-12-17 19:27:30,2026-12-17 19:27:30,,,,Customer 4,,,,,Customer 4,Customer 4,Customer 4,Candle vanilla,Candle vanilla,Customer 4,,,,6,,,,34.72,36.39,38.80,83.09,28.31,13.33,4,69.14,87.05,,KK-843,,1,2026-12-17 19:27:30,25.48,40.78,Candle vanilla,44,,,,,2026-12-17 19:27:30,",
+    ",1024,,paid,71.13,56.78,7.21,76.25,53.53,14.22,4.65,22.19,53.18,7,4,2026-12-26 11:11:06,,,2026-12-26 11:11:06,2026-12-26 11:11:06,,,,Customer 5,,,,,Customer 5,Customer 5,Customer 5,Cotton tote bag,Cotton tote bag,Customer 5,,,,5,,,,44.91,37.93,62.71,4.00,31.23,15.58,4,16.55,37.07,,AL-975,,4,2026-12-26 11:11:06,13.03,43.52,Cotton tote bag,XL,,,,,2026-12-26 11:11:06,",
+    ",1024,,shipped,11.08,73.97,29.79,41.97,25.32,35.32,10.15,86.01,20.49,4,6,2026-12-26 11:11:06,,,2026-12-26 11:11:06,2026-12-26 11:11:06,,,,Customer 5,,,,,Customer 5,Customer 5,Customer 5,Cotton tote bag,Cotton tote bag,Customer 5,,,,1,,,,56.08,5.90,30.95,7.10,15.07,7.89,4,25.94,56.51,,AL-975,,2,2026-12-26 11:11:06,29.09,74.21,Cotton tote bag,XL,,,,,2026-12-26 11:11:06,",
+    ",1024,,paid,74.14,29.57,66.90,66.99,48.81,82.82,64.52,72.00,58.32,9,8,2026-12-26 11:11:06,,,2026-12-26 11:11:06,2026-12-26 11:11:06,,,,Customer 5,,,,,Customer 5,Customer 5,Customer 5,Wooden spoon set,Wooden spoon set,Customer 5,,,,6,,,,4.17,78.00,19.69,11.49,69.92,25.12,4,65.00,65.65,,GS-305,,3,2026-12-26 11:11:06,64.02,42.80,Wooden spoon set,M,,,,,2026-12-26 11:11:06,"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "number"
+    ],
+    "product": [
+     "sku",
+     "product_title"
+    ],
+    "qty": [
+     "quantity"
+    ],
+    "date": [
+     "created_at"
+    ],
+    "time": [],
+    "variant": [
+     "variant_title"
+    ],
+    "date_optional": [],
+    "orders": {
+     "1010": {
+      "units": 2,
+      "lines": 2,
+      "day": "2026-12-09",
+      "clock": 852
+     },
+     "1015": {
+      "units": 5,
+      "lines": 2,
+      "day": "2026-12-17",
+      "clock": 1167
+     },
+     "1020": {
+      "units": 4,
+      "lines": 2,
+      "day": "2026-12-17",
+      "clock": 926
+     },
+     "1024": {
+      "units": 9,
+      "lines": 3,
+      "day": "2026-12-26",
+      "clock": 671
+     },
+     "1031": {
+      "units": 3,
+      "lines": 1,
+      "day": "2026-12-09",
+      "clock": 1180
+     }
+    },
+    "days": [
+     {
+      "day": "2026-12-09",
+      "orders": 2,
+      "units": 5
+     },
+     {
+      "day": "2026-12-17",
+      "orders": 2,
+      "units": 9
+     },
+     {
+      "day": "2026-12-26",
+      "orders": 1,
+      "units": 9
+     }
+    ]
+   },
+   "verified": "exact",
+   "format_note": "the source shows no date cell: the date style of the made-up rows is an assumption",
+   "id": "s019"
+  },
+  {
+   "system": "LagerApp",
+   "language": "en",
+   "kind": "orders",
+   "sep": ";",
+   "link": "https://raw.githubusercontent.com/The-Lady-Janna/LagerApp/main/docs/samples/orders.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "Sample import file of the self-hosted WMS LagerApp (docs/samples); file starts with a UTF-8 BOM, data are German demo values.",
+   "header": "OrderNumber;Sku;Quantity;CustomerReference;Priority;DueDate;ExternalReference",
+   "rows": [
+    "DEMO-B-1032;KT-511;2;Customer 3;;2026-09-05;KT-511",
+    "DEMO-B-1032;TR-886;1;Customer 3;;2026-09-05;TR-886",
+    "DEMO-B-1021;KT-511;6;Customer 2;;2026-09-15;KT-511",
+    "DEMO-B-1021;PL-751;6;Customer 2;;2026-09-15;PL-751",
+    "DEMO-B-1021;MF-854;1;Customer 2;;2026-09-15;MF-854",
+    "DEMO-B-1022;MF-854;1;Customer 1;;2026-09-15;MF-854"
+   ],
+   "eol": "lf",
+   "bom": true,
+   "truth": {
+    "order": [
+     "OrderNumber"
+    ],
+    "product": [
+     "Sku"
+    ],
+    "qty": [
+     "Quantity"
+    ],
+    "date": [],
+    "time": [],
+    "variant": [],
+    "date_optional": [
+     "DueDate"
+    ],
+    "orders": {
+     "DEMO-B-1032": {
+      "units": 3,
+      "lines": 2,
+      "day": null,
+      "clock": null
+     },
+     "DEMO-B-1021": {
+      "units": 13,
+      "lines": 3,
+      "day": null,
+      "clock": null
+     },
+     "DEMO-B-1022": {
+      "units": 1,
+      "lines": 1,
+      "day": null,
+      "clock": null
+     }
+    },
+    "days": []
+   },
+   "verified": "exact",
+   "id": "s020"
+  },
+  {
+   "system": "warehouse-optimization",
+   "language": "en",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://raw.githubusercontent.com/Priyanshu560/warehouse-optimization/main/src/data/orders.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "Sample order file of a warehouse batching/routing project (src/data/orders.csv), one row per order item.",
+   "header": "order_id,customer,priority,due_date,item_id,quantity",
+   "rows": [
+    "ORD-0043,Customer 4,,2026-10-07,Ceramic mug blue,1",
+    "ORD-0043,Customer 4,,2026-10-07,Candle vanilla,1",
+    "ORD-0031,Customer 1,,2026-10-07,Ceramic mug blue,1",
+    "ORD-0031,Customer 1,,2026-10-07,Notebook A5 lined,2",
+    "ORD-0031,Customer 1,,2026-10-07,Notebook A5 lined,2",
+    "ORD-0023,Customer 3,,2026-10-24,Candle vanilla,4",
+    "ORD-0023,Customer 3,,2026-10-24,Candle vanilla,1",
+    "ORD-0019,Customer 2,,2026-10-24,Notebook A5 lined,2",
+    "ORD-0019,Customer 2,,2026-10-24,Candle vanilla,2"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "order_id"
+    ],
+    "product": [
+     "item_id"
+    ],
+    "qty": [
+     "quantity"
+    ],
+    "date": [],
+    "time": [],
+    "variant": [],
+    "date_optional": [
+     "due_date"
+    ],
+    "orders": {
+     "ORD-0043": {
+      "units": 2,
+      "lines": 2,
+      "day": null,
+      "clock": null
+     },
+     "ORD-0031": {
+      "units": 5,
+      "lines": 3,
+      "day": null,
+      "clock": null
+     },
+     "ORD-0023": {
+      "units": 5,
+      "lines": 2,
+      "day": null,
+      "clock": null
+     },
+     "ORD-0019": {
+      "units": 4,
+      "lines": 2,
+      "day": null,
+      "clock": null
+     }
+    },
+    "days": []
+   },
+   "verified": "exact",
+   "id": "s021"
+  },
+  {
+   "system": "picking-route",
+   "language": "en",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://raw.githubusercontent.com/samirsaci/picking-route/main/static/in/df_lines.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "Order-line file of a warehouse order-batching study; first column of the header is empty (pandas index).",
+   "header": ",DATE,OrderNumber,SKU,PCS,ReferenceID,Location,Alley_Number,Cellule,Coord,AlleyCell",
+   "rows": [
+    "0,02/11/2026,3780715,HK-865,2,HK-865,,,,,",
+    "1,02/11/2026,3780715,TL-680,1,TL-680,,,,,",
+    "2,19/11/2026,3780710,RP-624,2,RP-624,,,,,",
+    "3,27/11/2026,3780721,LD-841,1,LD-841,,,,,",
+    "4,27/11/2026,3780721,NK-458,1,NK-458,,,,,",
+    "5,27/11/2026,3780721,MB-346,3,MB-346,,,,,",
+    "6,27/11/2026,3780706,KM-299,1,KM-299,,,,,"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "OrderNumber"
+    ],
+    "product": [
+     "SKU",
+     "ReferenceID"
+    ],
+    "qty": [
+     "PCS"
+    ],
+    "date": [
+     "DATE"
+    ],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "3780706": {
+      "units": 1,
+      "lines": 1,
+      "day": "2026-11-27",
+      "clock": null
+     },
+     "3780710": {
+      "units": 2,
+      "lines": 1,
+      "day": "2026-11-19",
+      "clock": null
+     },
+     "3780715": {
+      "units": 3,
+      "lines": 2,
+      "day": "2026-11-02",
+      "clock": null
+     },
+     "3780721": {
+      "units": 5,
+      "lines": 3,
+      "day": "2026-11-27",
+      "clock": null
+     }
+    },
+    "days": [
+     {
+      "day": "2026-11-02",
+      "orders": 1,
+      "units": 3
+     },
+     {
+      "day": "2026-11-19",
+      "orders": 1,
+      "units": 2
+     },
+     {
+      "day": "2026-11-27",
+      "orders": 2,
+      "units": 6
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "s022"
+  },
+  {
+   "system": "donneesdistribuees",
+   "language": "fr",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://raw.githubusercontent.com/geradoli/donneesdistribuees/main/rejets_order_lines.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "French reject file of order lines that failed a database load (order_id, product_id, quantite, price and an error text).",
+   "header": "order_id,product_id,quantite,prix_unitaire,erreur",
+   "rows": [
+    "O0000041,Candle vanilla,2,34.48,",
+    "O0000041,Candle vanilla,2,57.29,",
+    "O0000056,Candle vanilla,2,81.08,",
+    "O0000069,Candle vanilla,3,27.66,",
+    "O0000069,Phone case green,2,64.45,",
+    "O0000069,Candle vanilla,6,78.92,"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "order_id"
+    ],
+    "product": [
+     "product_id"
+    ],
+    "qty": [
+     "quantite"
+    ],
+    "date": [],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "O0000041": {
+      "units": 4,
+      "lines": 2,
+      "day": null,
+      "clock": null
+     },
+     "O0000056": {
+      "units": 2,
+      "lines": 1,
+      "day": null,
+      "clock": null
+     },
+     "O0000069": {
+      "units": 11,
+      "lines": 3,
+      "day": null,
+      "clock": null
+     }
+    },
+    "days": []
+   },
+   "verified": "exact",
+   "id": "s023"
+  },
+  {
+   "system": "dispatch-check-lite",
+   "language": "en",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://raw.githubusercontent.com/eugene000517/dispatch-check-lite/main/orders.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "Order file of a CLI that reconciles orders against dispatch by SKU; the README requires exactly this header.",
+   "header": "order,sku,qty",
+   "rows": [
+    "PO-721,HC-418,1",
+    "PO-742,HC-418,6",
+    "PO-735,GB-501,1",
+    "PO-735,HC-418,1",
+    "PO-735,GB-501,6",
+    "PO-713,HC-418,1",
+    "PO-713,RD-824,6",
+    "PO-713,ER-331,2",
+    "PO-733,LB-316,1",
+    "PO-733,LM-596,1"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "order"
+    ],
+    "product": [
+     "sku"
+    ],
+    "qty": [
+     "qty"
+    ],
+    "date": [],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "PO-721": {
+      "units": 1,
+      "lines": 1,
+      "day": null,
+      "clock": null
+     },
+     "PO-742": {
+      "units": 6,
+      "lines": 1,
+      "day": null,
+      "clock": null
+     },
+     "PO-735": {
+      "units": 8,
+      "lines": 3,
+      "day": null,
+      "clock": null
+     },
+     "PO-713": {
+      "units": 9,
+      "lines": 3,
+      "day": null,
+      "clock": null
+     },
+     "PO-733": {
+      "units": 2,
+      "lines": 2,
+      "day": null,
+      "clock": null
+     }
+    },
+    "days": []
+   },
+   "verified": "exact",
+   "id": "s024"
+  },
+  {
+   "system": "product_tracking",
+   "language": "en",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://raw.githubusercontent.com/mohit-thakur09/product_tracking/main/order_lines.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "Order-line file of a picking-service exercise: every row is one physical item of an order, so there is no quantity column.",
+   "header": "id,order_id,product_id",
+   "rows": [
+    ",33,Phone case green",
+    ",33,Linen cushion cover",
+    ",33,Tea towel stripe",
+    ",36,Phone case green",
+    ",26,Wooden spoon set",
+    ",26,Wooden spoon set",
+    ",26,Phone case green"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "order_id"
+    ],
+    "product": [
+     "product_id"
+    ],
+    "qty": [],
+    "date": [],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "26": {
+      "units": 3,
+      "lines": 3,
+      "day": null,
+      "clock": null
+     },
+     "33": {
+      "units": 3,
+      "lines": 3,
+      "day": null,
+      "clock": null
+     },
+     "36": {
+      "units": 1,
+      "lines": 1,
+      "day": null,
+      "clock": null
+     }
+    },
+    "days": []
+   },
+   "verified": "exact",
+   "id": "s025"
+  },
+  {
+   "system": "donneesdistribuees",
+   "language": "fr",
+   "kind": "not_orders",
+   "sep": ",",
+   "link": "https://raw.githubusercontent.com/geradoli/donneesdistribuees/main/rejets_orders.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "French reject file of order headers that failed a database load; has order_id, order date and nb_articles but no product column.",
+   "header": "order_id,user_id,montant,statut,date_commande,nb_articles,erreur",
+   "rows": [
+    ",,,,,,",
+    ",,,,,,",
+    ",,,,,,",
+    ",,,,,,",
+    ",,,,,,",
+    ",,,,,,",
+    ",,,,,,",
+    ",,,,,,"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [],
+    "product": [],
+    "qty": [],
+    "date": [],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {},
+    "days": []
+   },
+   "not_orders_because": "order headers without items: one row per order, only a count of articles, no product",
+   "verified": "exact",
+   "id": "s026"
+  },
+  {
+   "system": "sample-csvq",
+   "language": "ja",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://raw.githubusercontent.com/katoy/sample-csvq/master/sample.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "Japanese sales sample converted from an xlsx sample into CSV for a csvq demo; header is as in the file (file starts with a UTF-8 BOM); data are demo values.",
+   "header": "注文日,注文番号,商品,単価,販売数量,売上金額",
+   "rows": [
+    "2026/10/7,A28581,LD-376,,2,40.34",
+    "2026/10/7,A28581,DB-612,,2,40.26",
+    "2026/10/7,A28581,PG-590,,2,67.22",
+    "2026/10/26,A28600,LD-376,,1,69.27",
+    "2026/10/26,A28592,PG-590,,4,49.89",
+    "2026/10/26,A28592,AS-453,,2,72.05",
+    "2026/10/26,A28592,AA-224,,2,52.32"
+   ],
+   "eol": "lf",
+   "bom": true,
+   "truth": {
+    "order": [
+     "注文番号"
+    ],
+    "product": [
+     "商品"
+    ],
+    "qty": [
+     "販売数量"
+    ],
+    "date": [
+     "注文日"
+    ],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "A28581": {
+      "units": 6,
+      "lines": 3,
+      "day": "2026-10-07",
+      "clock": null
+     },
+     "A28600": {
+      "units": 1,
+      "lines": 1,
+      "day": "2026-10-26",
+      "clock": null
+     },
+     "A28592": {
+      "units": 8,
+      "lines": 3,
+      "day": "2026-10-26",
+      "clock": null
+     }
+    },
+    "days": [
+     {
+      "day": "2026-10-07",
+      "orders": 1,
+      "units": 6
+     },
+     {
+      "day": "2026-10-26",
+      "orders": 2,
+      "units": 9
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "s027"
+  },
+  {
+   "system": "datos.gov.co",
+   "language": "es",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://www.datos.gov.co/resource/usqp-5nsn.csv?%24limit=2",
+   "evidence": "file published on an open data portal",
+   "evidence_note": "Dataset TVEC - Items: order lines of the Colombian state virtual store (Tienda Virtual del Estado Colombiano) published by the national open data portal; header is the CSV API export (lower-case field names).",
+   "header": "\"orden\",\"linea\",\"item\",\"precio\",\"cantidad\",\"uom\",\"total\",\"cdp\",\"id_entidad\"",
+   "rows": [
+    "\"161118\",\"\",\"Ceramic mug blue\",\"88.63\",\"1\",\"\",\"81.69\",\"\",\"\"",
+    "\"161135\",\"\",\"Garden gloves\",\"43.29\",\"1\",\"\",\"11.78\",\"\",\"\"",
+    "\"161123\",\"\",\"Garden gloves\",\"65.76\",\"2\",\"\",\"37.94\",\"\",\"\"",
+    "\"161123\",\"\",\"Garden gloves\",\"78.75\",\"3\",\"\",\"40.47\",\"\",\"\"",
+    "\"161116\",\"\",\"Phone case green\",\"54.00\",\"2\",\"\",\"54.16\",\"\",\"\"",
+    "\"161116\",\"\",\"Cotton tote bag\",\"38.46\",\"1\",\"\",\"77.42\",\"\",\"\""
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "orden"
+    ],
+    "product": [
+     "item"
+    ],
+    "qty": [
+     "cantidad"
+    ],
+    "date": [],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "161116": {
+      "units": 3,
+      "lines": 2,
+      "day": null,
+      "clock": null
+     },
+     "161118": {
+      "units": 1,
+      "lines": 1,
+      "day": null,
+      "clock": null
+     },
+     "161123": {
+      "units": 5,
+      "lines": 2,
+      "day": null,
+      "clock": null
+     },
+     "161135": {
+      "units": 1,
+      "lines": 1,
+      "day": null,
+      "clock": null
+     }
+    },
+    "days": []
+   },
+   "verified": "exact",
+   "id": "s028"
+  },
+  {
+   "system": "datos.gov.co",
+   "language": "es",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://www.datos.gov.co/resource/3hdv-smhz.csv?%24limit=2",
+   "evidence": "file published on an open data portal",
+   "evidence_note": "Dataset TVEC - Compras por item: purchases per item of the Colombian state virtual store, published on the national open data portal; mixed Spanish/English field names (price, qty, line_total).",
+   "header": "\"orden_de_compra\",\"fecha\",\"entidad\",\"nit_entidad\",\"provedor\",\"nit_proveedor\",\"item\",\"price\",\"qty\",\"unidad_de_medida\",\"line_total\",\"cdp\"",
+   "rows": [
+    "\"122745\",\"2026-10-10T15:33:35.000\",\"2026-10-10T15:33:35.000\",\"2026-10-10T15:33:35.000\",\"\",\"\",\"Ceramic mug blue\",\"72.68\",\"2\",\"\",\"33.52\",\"\"",
+    "\"122723\",\"2026-10-20T09:04:12.000\",\"2026-10-20T09:04:12.000\",\"2026-10-20T09:04:12.000\",\"\",\"\",\"Ceramic mug blue\",\"50.98\",\"2\",\"\",\"56.10\",\"\"",
+    "\"122723\",\"2026-10-20T09:04:12.000\",\"2026-10-20T09:04:12.000\",\"2026-10-20T09:04:12.000\",\"\",\"\",\"Tea towel stripe\",\"69.17\",\"2\",\"\",\"59.83\",\"\"",
+    "\"122723\",\"2026-10-20T09:04:12.000\",\"2026-10-20T09:04:12.000\",\"2026-10-20T09:04:12.000\",\"\",\"\",\"Cotton tote bag\",\"68.74\",\"6\",\"\",\"36.22\",\"\"",
+    "\"122756\",\"2026-10-20T16:22:09.000\",\"2026-10-20T16:22:09.000\",\"2026-10-20T16:22:09.000\",\"\",\"\",\"Tea towel stripe\",\"80.99\",\"6\",\"\",\"87.34\",\"\"",
+    "\"122756\",\"2026-10-20T16:22:09.000\",\"2026-10-20T16:22:09.000\",\"2026-10-20T16:22:09.000\",\"\",\"\",\"Desk lamp black\",\"57.48\",\"1\",\"\",\"53.11\",\"\"",
+    "\"122725\",\"2026-10-24T15:24:41.000\",\"2026-10-24T15:24:41.000\",\"2026-10-24T15:24:41.000\",\"\",\"\",\"Steel water bottle\",\"58.03\",\"3\",\"\",\"48.82\",\"\""
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "orden_de_compra"
+    ],
+    "product": [
+     "item"
+    ],
+    "qty": [
+     "qty"
+    ],
+    "date": [
+     "fecha"
+    ],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "122723": {
+      "units": 10,
+      "lines": 3,
+      "day": "2026-10-20",
+      "clock": 544
+     },
+     "122725": {
+      "units": 3,
+      "lines": 1,
+      "day": "2026-10-24",
+      "clock": 924
+     },
+     "122745": {
+      "units": 2,
+      "lines": 1,
+      "day": "2026-10-10",
+      "clock": 933
+     },
+     "122756": {
+      "units": 7,
+      "lines": 2,
+      "day": "2026-10-20",
+      "clock": 982
+     }
+    },
+    "days": [
+     {
+      "day": "2026-10-10",
+      "orders": 1,
+      "units": 2
+     },
+     {
+      "day": "2026-10-20",
+      "orders": 2,
+      "units": 17
+     },
+     {
+      "day": "2026-10-24",
+      "orders": 1,
+      "units": 3
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "s029"
+  },
+  {
+   "system": "LieferCheck",
+   "language": "de",
+   "kind": "orders",
+   "sep": ";",
+   "link": "https://raw.githubusercontent.com/canerconnect/LieferCheck/HEAD/beispiele/bestellungen.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "German example file in a delivery-reconciliation tool (invented sample data in the beispiele folder); the same repository has a matching lieferungen.csv.",
+   "header": "auftrag;artikel;menge",
+   "rows": [
+    "B-128;BP-216;2",
+    "B-124;BP-216;1",
+    "B-124;LB-150;2",
+    "B-124;LB-150;4",
+    "B-125;EF-185;1",
+    "B-125;RD-640;1",
+    "B-125;RL-217;4"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "auftrag"
+    ],
+    "product": [
+     "artikel"
+    ],
+    "qty": [
+     "menge"
+    ],
+    "date": [],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "B-128": {
+      "units": 2,
+      "lines": 1,
+      "day": null,
+      "clock": null
+     },
+     "B-124": {
+      "units": 7,
+      "lines": 3,
+      "day": null,
+      "clock": null
+     },
+     "B-125": {
+      "units": 6,
+      "lines": 3,
+      "day": null,
+      "clock": null
+     }
+    },
+    "days": []
+   },
+   "verified": "exact",
+   "id": "s030"
+  },
+  {
+   "system": "analise-vendas-clientes",
+   "language": "pt",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://raw.githubusercontent.com/leopelegrini-dev/analise-vendas-clientes/HEAD/data/itens_pedido.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "Order-item table of a Portuguese retail sales analysis project with PostgreSQL/Pandas (generated sample data with example e-mails); the order date is in pedidos.csv.",
+   "header": "id_pedido,id_produto,quantidade,preco_unitario",
+   "rows": [
+    "5,EA-168,6,",
+    "5,DS-687,1,",
+    "22,MK-783,1,",
+    "10,BC-152,4,",
+    "10,MK-783,2,",
+    "29,MK-783,1,",
+    "29,DS-687,2,",
+    "17,BC-152,2,",
+    "17,BC-152,4,",
+    "17,MK-783,1,"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "id_pedido"
+    ],
+    "product": [
+     "id_produto"
+    ],
+    "qty": [
+     "quantidade"
+    ],
+    "date": [],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "5": {
+      "units": 7,
+      "lines": 2,
+      "day": null,
+      "clock": null
+     },
+     "10": {
+      "units": 6,
+      "lines": 2,
+      "day": null,
+      "clock": null
+     },
+     "17": {
+      "units": 7,
+      "lines": 3,
+      "day": null,
+      "clock": null
+     },
+     "22": {
+      "units": 1,
+      "lines": 1,
+      "day": null,
+      "clock": null
+     },
+     "29": {
+      "units": 3,
+      "lines": 2,
+      "day": null,
+      "clock": null
+     }
+    },
+    "days": []
+   },
+   "verified": "exact",
+   "id": "s031"
+  },
+  {
+   "system": "analise-faturamento-vendas-pandas",
+   "language": "pt",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://raw.githubusercontent.com/felipehuayra/analise-faturamento-vendas-pandas/HEAD/vendas_tech.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "Raw store order list of a pandas learning exercise (stores in Sao Paulo, products such as mouse); data look generated for the exercise.",
+   "header": "ID_Pedido,Data,Loja,Produto,Preco_Unitario,Qtd,Cliente,Data_Base",
+   "rows": [
+    "32,2026-09-14,,ED-713,,1,Customer 2,2026-09-14",
+    "32,2026-09-14,,ED-713,,2,Customer 2,2026-09-14",
+    "32,2026-09-14,,HS-703,,6,Customer 2,2026-09-14",
+    "38,2026-09-14,,HS-703,,2,Customer 3,2026-09-14",
+    "38,2026-09-14,,FP-115,,1,Customer 3,2026-09-14",
+    "28,2026-09-14,,KP-857,,2,Customer 1,2026-09-14"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "ID_Pedido"
+    ],
+    "product": [
+     "Produto"
+    ],
+    "qty": [
+     "Qtd"
+    ],
+    "date": [
+     "Data"
+    ],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "28": {
+      "units": 2,
+      "lines": 1,
+      "day": "2026-09-14",
+      "clock": null
+     },
+     "32": {
+      "units": 9,
+      "lines": 3,
+      "day": "2026-09-14",
+      "clock": null
+     },
+     "38": {
+      "units": 3,
+      "lines": 2,
+      "day": "2026-09-14",
+      "clock": null
+     }
+    },
+    "days": [
+     {
+      "day": "2026-09-14",
+      "orders": 3,
+      "units": 14
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "s032"
+  },
+  {
+   "system": "MODEL-DATA",
+   "language": "vi",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://raw.githubusercontent.com/KMA-K/MODEL-DATA/HEAD/public/sample-data/du_lieu_ban_hang_mau.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "Vietnamese sample sales file shipped with a sales-report web app (about 5,000 rows; demo data; file starts with a UTF-8 BOM).",
+   "header": "Mã đơn hàng,Ngày bán,Mã khách hàng,Tên khách hàng,Mã sản phẩm,Tên sản phẩm,Danh mục,Số lượng,Đơn giá,Giá vốn,Doanh thu",
+   "rows": [
+    "DH-10010,2026-09-03,Customer 3,Customer 3,TB-792,Ceramic mug blue,,3,2.60,39.65,",
+    "DH-10051,2026-09-03,Customer 5,Customer 5,HN-873,Garden gloves,,3,44.46,35.28,",
+    "DH-10051,2026-09-03,Customer 5,Customer 5,CM-262,Cotton tote bag,,4,53.39,60.58,",
+    "DH-10051,2026-09-03,Customer 5,Customer 5,HS-811,Desk lamp black,,4,50.11,68.05,",
+    "DH-10022,2026-09-03,Customer 4,Customer 4,HN-873,Garden gloves,,1,27.99,44.95,",
+    "DH-10022,2026-09-03,Customer 4,Customer 4,HN-873,Garden gloves,,4,65.51,52.28,",
+    "DH-10034,2026-09-17,Customer 1,Customer 1,CM-262,Cotton tote bag,,6,31.90,56.86,",
+    "DH-10016,2026-09-23,Customer 2,Customer 2,HN-873,Garden gloves,,2,38.57,75.24,"
+   ],
+   "eol": "lf",
+   "bom": true,
+   "truth": {
+    "order": [
+     "Mã đơn hàng"
+    ],
+    "product": [
+     "Mã sản phẩm",
+     "Tên sản phẩm"
+    ],
+    "qty": [
+     "Số lượng"
+    ],
+    "date": [
+     "Ngày bán"
+    ],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "DH-10010": {
+      "units": 3,
+      "lines": 1,
+      "day": "2026-09-03",
+      "clock": null
+     },
+     "DH-10051": {
+      "units": 11,
+      "lines": 3,
+      "day": "2026-09-03",
+      "clock": null
+     },
+     "DH-10022": {
+      "units": 5,
+      "lines": 2,
+      "day": "2026-09-03",
+      "clock": null
+     },
+     "DH-10034": {
+      "units": 6,
+      "lines": 1,
+      "day": "2026-09-17",
+      "clock": null
+     },
+     "DH-10016": {
+      "units": 2,
+      "lines": 1,
+      "day": "2026-09-23",
+      "clock": null
+     }
+    },
+    "days": [
+     {
+      "day": "2026-09-03",
+      "orders": 3,
+      "units": 19
+     },
+     {
+      "day": "2026-09-17",
+      "orders": 1,
+      "units": 6
+     },
+     {
+      "day": "2026-09-23",
+      "orders": 1,
+      "units": 2
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "s033"
+  },
+  {
+   "system": "majer-eshop",
+   "language": "cs",
+   "kind": "orders",
+   "sep": ";",
+   "link": "https://raw.githubusercontent.com/lucny/majer-eshop/HEAD/csv/objednavky_nenormalizovane.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "Unnormalised e-shop order export used to teach database normalisation (invented customers); one row per ordered product with order number repeated.",
+   "header": "Číslo objednávky;Datum objednávky;Způsob platby;Stav objednávky;Jméno zákazníka;Adresa zákazníka;Telefonní čísla;E-mail zákazníka;Název produktu;Kategorie produktu;Žánry;Cena za kus;Počet kusů;Název dodavatele;Město dodavatele",
+   "rows": [
+    "1038;8.9.2026;;;;;;;Linen cushion cover;Linen cushion cover;;42,69;1;23,52;39,75",
+    "1038;8.9.2026;;;;;;;Tea towel stripe;Tea towel stripe;;9,28;4;19,73;37,00",
+    "1038;8.9.2026;;;;;;;Steel water bottle;Steel water bottle;;27,34;6;31,66;33,82",
+    "1045;8.9.2026;;;;;;;Linen cushion cover;Linen cushion cover;;57,25;4;68,72;60,86",
+    "1034;14.9.2026;;;;;;;Steel water bottle;Steel water bottle;;69,54;1;29,66;53,14",
+    "1037;14.9.2026;;;;;;;Linen cushion cover;Linen cushion cover;;82,55;2;4,49;20,61"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "Číslo objednávky"
+    ],
+    "product": [
+     "Název produktu"
+    ],
+    "qty": [
+     "Počet kusů"
+    ],
+    "date": [
+     "Datum objednávky"
+    ],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "1034": {
+      "units": 1,
+      "lines": 1,
+      "day": "2026-09-14",
+      "clock": null
+     },
+     "1037": {
+      "units": 2,
+      "lines": 1,
+      "day": "2026-09-14",
+      "clock": null
+     },
+     "1038": {
+      "units": 11,
+      "lines": 3,
+      "day": "2026-09-08",
+      "clock": null
+     },
+     "1045": {
+      "units": 4,
+      "lines": 1,
+      "day": "2026-09-08",
+      "clock": null
+     }
+    },
+    "days": [
+     {
+      "day": "2026-09-08",
+      "orders": 2,
+      "units": 15
+     },
+     {
+      "day": "2026-09-14",
+      "orders": 2,
+      "units": 3
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "s034"
+  },
+  {
+   "system": "autoparts-dwh",
+   "language": "da",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://raw.githubusercontent.com/EgelundJonas/autoparts-dwh/HEAD/data/raw/2026-01/ordrelinjer.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "Order-line file from the monthly raw folder of a Danish auto-parts data-warehouse demo (synthetic); order date is in the sibling ordrer.csv.",
+   "header": "ordre_nr,linje_nr,vare_nr,antal,listepris,nettopris,kostpris",
+   "rows": [
+    "100034,,SL-726,3,,2.33,",
+    "100047,,AP-861,2,,17.09,",
+    "100039,,ET-810,1,,46.64,",
+    "100039,,SL-726,2,,57.69,",
+    "100023,,ET-810,1,,82.07,",
+    "100023,,KA-150,1,,3.17,",
+    "100023,,SL-726,6,,5.64,"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "ordre_nr"
+    ],
+    "product": [
+     "vare_nr"
+    ],
+    "qty": [
+     "antal"
+    ],
+    "date": [],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "100023": {
+      "units": 8,
+      "lines": 3,
+      "day": null,
+      "clock": null
+     },
+     "100034": {
+      "units": 3,
+      "lines": 1,
+      "day": null,
+      "clock": null
+     },
+     "100039": {
+      "units": 3,
+      "lines": 2,
+      "day": null,
+      "clock": null
+     },
+     "100047": {
+      "units": 2,
+      "lines": 1,
+      "day": null,
+      "clock": null
+     }
+    },
+    "days": []
+   },
+   "verified": "exact",
+   "id": "s035"
+  },
+  {
+   "system": "Etsy",
+   "language": "en",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://www.shopping-cart-migration.com/csv-examples/etsy_orderitems.csv",
+   "evidence": "sample file on a migration vendor website (not a repository)",
+   "evidence_note": "Etsy EtsySoldOrderItems. Sample file of the Etsy Sold Order Items download (one row per item sold), published by a shopping-cart migration vendor; the file holds the header line only.",
+   "header": "Sale Date,Item Name,Buyer,Quantity,Price,Coupon Code,Coupon Details,Coupon Discount,Order Shipping,Order Sales Tax,Item Total,Currency,Transaction ID,Listing ID,Date Paid,Date Shipped,Ship Name,Ship Address1,Ship Address2,Ship City,Ship State,Ship Zipcode,Ship Country,Order ID,Variations,Order Type,Listings Type,Payment Type,InPerson Discount,InPerson Location,VAT Paid by Buyer",
+   "rows": [
+    "9/6/2026,Steel water bottle,Customer 2,6,26.51,TF-481,,1,33.06,85.19,76.37,EUR,,TF-481,9/6/2026,9/6/2026,Customer 2,,,,,TF-481,7,1028,44,,,,2,,9/6/2026",
+    "9/6/2026,Wooden spoon set,Customer 2,1,55.78,HM-679,,7,43.74,78.72,55.76,EUR,,HM-679,9/6/2026,9/6/2026,Customer 2,,,,,HM-679,8,1028,44,,,,3,,9/6/2026",
+    "9/14/2026,Phone case green,Customer 1,2,55.65,ND-897,,8,56.66,64.16,43.32,EUR,,ND-897,9/14/2026,9/14/2026,Customer 1,,,,,ND-897,3,1037,XL,,,,7,,9/14/2026",
+    "9/15/2026,Steel water bottle,Customer 3,2,47.92,MD-952,,9,67.96,64.77,36.21,EUR,,MD-952,9/15/2026,9/15/2026,Customer 3,,,,,MD-952,8,1025,40,,,,9,,9/15/2026",
+    "9/15/2026,Steel water bottle,Customer 3,2,20.15,TF-481,,9,33.00,45.30,61.62,EUR,,TF-481,9/15/2026,9/15/2026,Customer 3,,,,,TF-481,7,1025,M,,,,3,,9/15/2026",
+    "9/15/2026,Phone case green,Customer 3,2,40.61,ND-897,,1,54.07,8.22,10.88,EUR,,ND-897,9/15/2026,9/15/2026,Customer 3,,,,,ND-897,3,1025,L,,,,8,,9/15/2026"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "Order ID"
+    ],
+    "product": [
+     "Listing ID",
+     "Item Name"
+    ],
+    "qty": [
+     "Quantity"
+    ],
+    "date": [
+     "Sale Date"
+    ],
+    "time": [],
+    "variant": [
+     "Variations"
+    ],
+    "date_optional": [],
+    "orders": {
+     "1025": {
+      "units": 6,
+      "lines": 3,
+      "day": "2026-09-15",
+      "clock": null
+     },
+     "1028": {
+      "units": 7,
+      "lines": 2,
+      "day": "2026-09-06",
+      "clock": null
+     },
+     "1037": {
+      "units": 2,
+      "lines": 1,
+      "day": "2026-09-14",
+      "clock": null
+     }
+    },
+    "days": [
+     {
+      "day": "2026-09-06",
+      "orders": 1,
+      "units": 7
+     },
+     {
+      "day": "2026-09-14",
+      "orders": 1,
+      "units": 2
+     },
+     {
+      "day": "2026-09-15",
+      "orders": 1,
+      "units": 6
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "s036"
+  },
+  {
+   "system": "Etsy",
+   "language": "en",
+   "kind": "not_orders",
+   "sep": ",",
+   "link": "https://www.shopping-cart-migration.com/csv-examples/etsy_orders.csv",
+   "evidence": "sample file on a migration vendor website (not a repository)",
+   "evidence_note": "Etsy EtsySoldOrders. Sample file of the Etsy Sold Orders download (one row per order), same vendor; header only.",
+   "header": "Sale Date,Order ID,Buyer User ID,Full Name,First Name,Last Name,Number of Items,Payment Method,Date Shipped,Street 1,Street 2,Ship City,Ship State,Ship Zipcode,Ship Country,Currency,Order Value,Coupon Code,Coupon Details,Shipping,Sales Tax,Order Total,Status,Card Processing Fees,Order Net,Adjusted Order Total,Adjusted Card Processing Fees,Adjusted Net Order Amount,Buyer,Order Type,Payment Type,InPerson Discount,InPerson Location",
+   "rows": [
+    ",1000,1000,Notebook A5 lined 1,Notebook A5 lined 1,Notebook A5 lined 1,Notebook A5 lined 1,,,,,,,BK-2020,24,EUR,,BK-2020,,70.36,66.82,36.69,active,84.63,46.03,66.88,60.25,12.45,,,,19,",
+    ",1003,1003,Steel water bottle 2,Steel water bottle 2,Steel water bottle 2,Steel water bottle 2,,,,,,,LF-8531,35,EUR,,LF-8531,,10.62,13.57,54.22,open,89.51,28.83,69.24,47.26,41.06,,,,7,",
+    ",1006,1006,Tea towel stripe 3,Tea towel stripe 3,Tea towel stripe 3,Tea towel stripe 3,,,,,,,RT-6792,22,EUR,,RT-6792,,73.96,26.49,89.48,active,86.00,15.82,47.01,55.05,76.78,,,,10,",
+    ",1009,1009,Candle vanilla 4,Candle vanilla 4,Candle vanilla 4,Candle vanilla 4,,,,,,,HS-6913,16,EUR,,HS-6913,,68.27,55.40,25.38,open,2.63,37.56,10.27,29.63,30.14,,,,19,",
+    ",1012,1012,Tea towel stripe 5,Tea towel stripe 5,Tea towel stripe 5,Tea towel stripe 5,,,,,,,LF-6574,18,EUR,,LF-6574,,13.10,13.44,9.46,open,66.70,58.73,6.02,71.93,69.96,,,,21,",
+    ",1015,1015,Notebook A5 lined 6,Notebook A5 lined 6,Notebook A5 lined 6,Notebook A5 lined 6,,,,,,,TM-7535,2,EUR,,TM-7535,,69.30,12.70,82.02,active,77.87,36.41,5.83,17.69,4.65,,,,20,",
+    ",1018,1018,Candle vanilla 7,Candle vanilla 7,Candle vanilla 7,Candle vanilla 7,,,,,,,RE-5276,38,EUR,,RE-5276,,73.76,5.06,22.83,paid,88.50,85.67,15.51,16.88,47.04,,,,7,",
+    ",1021,1021,Notebook A5 lined 8,Notebook A5 lined 8,Notebook A5 lined 8,Notebook A5 lined 8,,,,,,,BK-2027,38,EUR,,BK-2027,,57.07,63.22,70.22,paid,67.19,18.98,9.22,78.47,3.56,,,,34,",
+    ",1024,1024,Steel water bottle 9,Steel water bottle 9,Steel water bottle 9,Steel water bottle 9,,,,,,,LF-8538,13,EUR,,LF-8538,,57.57,40.00,17.00,active,15.29,90.64,88.78,64.63,87.57,,,,3,"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [],
+    "product": [],
+    "qty": [],
+    "date": [],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {},
+    "days": []
+   },
+   "not_orders_because": "order headers without items: one row per order with Number of Items and totals, no product or SKU column",
+   "verified": "exact",
+   "id": "s037"
+  },
+  {
+   "system": "zenfulfillment",
+   "language": "de",
+   "kind": "orders",
+   "sep": ";",
+   "link": "https://zenfulfillment.com/assets/downloads/Bestelldatenexport_Vorlage.csv?v=09f0ee4c44",
+   "evidence": "official import/export template",
+   "evidence_note": "Downloadable template CSV of a German e-commerce fulfilment provider for sending order data (one row per order line).",
+   "header": "Bestellnummer;Bestelldatum;Lieferland;PLZ (2 Stellen);SKU;Artikelname;Menge",
+   "rows": [
+    "10045;2026-12-05 08:05;;;CG-710;CG-710;4",
+    "10008;2026-12-05 15:07;;;CG-710;CG-710;1",
+    "10008;2026-12-05 15:07;;;NG-404;NG-404;1",
+    "10051;2026-12-05 15:56;;;ER-413;ER-413;6",
+    "10020;2026-12-23 10:34;;;PB-181;PB-181;1",
+    "10020;2026-12-23 10:34;;;CG-710;CG-710;1"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "Bestellnummer"
+    ],
+    "product": [
+     "SKU",
+     "Artikelname"
+    ],
+    "qty": [
+     "Menge"
+    ],
+    "date": [
+     "Bestelldatum"
+    ],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "10008": {
+      "units": 2,
+      "lines": 2,
+      "day": "2026-12-05",
+      "clock": 907
+     },
+     "10020": {
+      "units": 2,
+      "lines": 2,
+      "day": "2026-12-23",
+      "clock": 634
+     },
+     "10045": {
+      "units": 4,
+      "lines": 1,
+      "day": "2026-12-05",
+      "clock": 485
+     },
+     "10051": {
+      "units": 6,
+      "lines": 1,
+      "day": "2026-12-05",
+      "clock": 956
+     }
+    },
+    "days": [
+     {
+      "day": "2026-12-05",
+      "orders": 3,
+      "units": 12
+     },
+     {
+      "day": "2026-12-23",
+      "orders": 1,
+      "units": 2
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "s038"
+  },
+  {
+   "system": "StockFlow",
+   "language": "fr",
+   "kind": "orders",
+   "sep": ";",
+   "link": "https://www.stockflowsystems.com/templates/fr/modele-bon-de-commande.csv",
+   "evidence": "official import/export template",
+   "evidence_note": "Free CSV template of a stock-management vendor: a supplier purchase-order log with one row per ordered item.",
+   "header": "Num_commande;Date_commande;Fournisseur;Reference;Nom_produit;Quantite_commandee;Cout_achat;Total_ligne;Date_livraison;Statut",
+   "rows": [
+    "CMD-2026-0183;2026-11-10;;CF-510;Notebook A5 lined;2;;58,07;2026-11-10;",
+    "CMD-2026-0175;2026-11-10;;FK-249;Tea towel stripe;1;;71,07;2026-11-10;",
+    "CMD-2026-0175;2026-11-10;;HB-320;Candle vanilla;1;;7,31;2026-11-10;",
+    "CMD-2026-0145;2026-11-21;;AP-771;Wooden spoon set;4;;65,93;2026-11-21;",
+    "CMD-2026-0145;2026-11-21;;HB-320;Candle vanilla;2;;42,89;2026-11-21;",
+    "CMD-2026-0145;2026-11-21;;AP-771;Wooden spoon set;2;;44,75;2026-11-21;"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "Num_commande"
+    ],
+    "product": [
+     "Reference",
+     "Nom_produit"
+    ],
+    "qty": [
+     "Quantite_commandee"
+    ],
+    "date": [
+     "Date_commande"
+    ],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "CMD-2026-0183": {
+      "units": 2,
+      "lines": 1,
+      "day": "2026-11-10",
+      "clock": null
+     },
+     "CMD-2026-0175": {
+      "units": 2,
+      "lines": 2,
+      "day": "2026-11-10",
+      "clock": null
+     },
+     "CMD-2026-0145": {
+      "units": 8,
+      "lines": 3,
+      "day": "2026-11-21",
+      "clock": null
+     }
+    },
+    "days": [
+     {
+      "day": "2026-11-10",
+      "orders": 2,
+      "units": 4
+     },
+     {
+      "day": "2026-11-21",
+      "orders": 1,
+      "units": 8
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "s039"
+  },
+  {
+   "system": "assistent.eu",
+   "language": "fr",
+   "kind": "not_orders",
+   "sep": ";",
+   "link": "https://assistent.eu/vorlagen/schnellbestellung-fr.csv",
+   "evidence": "official import/export template",
+   "evidence_note": "assistent.eu Schnellbestellung template, FR. Downloadable quick-order template of a B2B ordering assistant, French version.",
+   "header": "Référence;Quantité",
+   "rows": [
+    "BM-3140;15",
+    "RE-1361;19",
+    "KC-3452;16",
+    "LM-8973;19",
+    "AM-5814;26",
+    "PN-7145;1"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [],
+    "product": [],
+    "qty": [],
+    "date": [],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {},
+    "days": []
+   },
+   "not_orders_because": "quick-order list: only an item reference and a quantity per row, no order number and no date",
+   "verified": "exact",
+   "id": "s040"
+  },
+  {
+   "system": "ekontoret NemImport",
+   "language": "da",
+   "kind": "orders",
+   "sep": ";",
+   "link": "https://ekontoret.dk/wp-content/uploads/NemImportDemo.csv",
+   "evidence": "official import/export template",
+   "evidence_note": "Official demo file of a Danish accounting-import tool: sales order lines with customer data repeated on each line.",
+   "header": "Ordrenummer;varenummer;varetekst;antal;nettopris;rabat i %;kundenummer;kundegruppe;Navn;leveringsadresse;leveringspostnummer;leveringsby;leveringsland;TelefonFax;Email;Hjemmeside;Valuta;CVR-nr.;EANLokationsNr;betalings betingelser;AnsvarligMedarbejder;Attention;DeresRef;KonteringsNr;KreditGraense;Layout",
+   "rows": [
+    "1388;LP-677;LP-677;1;76,75;;Customer 2;Customer 2;;;;;;;;;EUR;;;;;;LP-677;;;",
+    "1388;ML-624;ML-624;4;9,96;;Customer 2;Customer 2;;;;;;;;;EUR;;;;;;ML-624;;;",
+    "1419;AS-516;AS-516;1;52,22;;Customer 1;Customer 1;;;;;;;;;EUR;;;;;;AS-516;;;",
+    "1392;BG-484;BG-484;2;41,61;;Customer 3;Customer 3;;;;;;;;;EUR;;;;;;BG-484;;;",
+    "1392;EN-927;EN-927;4;61,89;;Customer 3;Customer 3;;;;;;;;;EUR;;;;;;EN-927;;;",
+    "1392;BG-484;BG-484;3;32,28;;Customer 3;Customer 3;;;;;;;;;EUR;;;;;;BG-484;;;",
+    "1411;MA-894;MA-894;1;16,34;;Customer 4;Customer 4;;;;;;;;;EUR;;;;;;MA-894;;;"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "Ordrenummer"
+    ],
+    "product": [
+     "varenummer",
+     "varetekst"
+    ],
+    "qty": [
+     "antal"
+    ],
+    "date": [],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "1388": {
+      "units": 5,
+      "lines": 2,
+      "day": null,
+      "clock": null
+     },
+     "1392": {
+      "units": 9,
+      "lines": 3,
+      "day": null,
+      "clock": null
+     },
+     "1411": {
+      "units": 1,
+      "lines": 1,
+      "day": null,
+      "clock": null
+     },
+     "1419": {
+      "units": 1,
+      "lines": 1,
+      "day": null,
+      "clock": null
+     }
+    },
+    "days": []
+   },
+   "verified": "exact",
+   "id": "s041"
+  },
+  {
+   "system": "baserCMS BcCsvImport sample plugin",
+   "language": "ja",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://raw.githubusercontent.com/kaburk/BcCsvImportSampleOrderDetails/main/README.md",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "Template CSV header printed in README of an open-source sample plugin: one-to-many order import sample, one row per order line; synthetic sample, not a marketplace export.",
+   "header": "受注番号,顧客名,メールアドレス,電話番号,ステータス,受注日時,商品コード,商品名,数量,単価",
+   "rows": [
+    "1030,Customer 2,,,,2026-11-10 09:44:10,FS-549,Garden gloves,1,",
+    "1030,Customer 2,,,,2026-11-10 09:44:10,DR-844,Desk lamp black,2,",
+    "1045,Customer 3,,,,2026-11-10 15:10:26,FS-549,Garden gloves,2,",
+    "1045,Customer 3,,,,2026-11-10 15:10:26,HF-599,Desk lamp black,4,",
+    "1045,Customer 3,,,,2026-11-10 15:10:26,DR-844,Desk lamp black,1,",
+    "1033,Customer 4,,,,2026-11-17 19:35:38,FS-549,Garden gloves,6,",
+    "1033,Customer 4,,,,2026-11-17 19:35:38,TD-541,Steel water bottle,2,",
+    "1016,Customer 1,,,,2026-11-22 15:18:18,LE-970,Linen cushion cover,1,",
+    "1016,Customer 1,,,,2026-11-22 15:18:18,BH-762,Desk lamp black,1,",
+    "1016,Customer 1,,,,2026-11-22 15:18:18,HF-599,Desk lamp black,2,"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "受注番号"
+    ],
+    "product": [
+     "商品コード",
+     "商品名"
+    ],
+    "qty": [
+     "数量"
+    ],
+    "date": [
+     "受注日時"
+    ],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "1016": {
+      "units": 4,
+      "lines": 3,
+      "day": "2026-11-22",
+      "clock": 918
+     },
+     "1030": {
+      "units": 3,
+      "lines": 2,
+      "day": "2026-11-10",
+      "clock": 584
+     },
+     "1033": {
+      "units": 8,
+      "lines": 2,
+      "day": "2026-11-17",
+      "clock": 1175
+     },
+     "1045": {
+      "units": 7,
+      "lines": 3,
+      "day": "2026-11-10",
+      "clock": 910
+     }
+    },
+    "days": [
+     {
+      "day": "2026-11-10",
+      "orders": 2,
+      "units": 10
+     },
+     {
+      "day": "2026-11-17",
+      "orders": 1,
+      "units": 8
+     },
+     {
+      "day": "2026-11-22",
+      "orders": 1,
+      "units": 4
+     }
+    ]
+   },
+   "verified": "exact",
+   "format_note": "the source shows no date cell: the date style of the made-up rows is an assumption",
+   "id": "s042"
+  },
+  {
+   "system": "FreshBooks",
+   "language": "en",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://raw.githubusercontent.com/invoiceninja/invoiceninja/v5-develop/tests/Feature/Import/freshbooks_invoices.csv",
+   "evidence": "file in a public repository",
+   "evidence_note": "FreshBooks invoice export (one row per invoice item) kept as an import test file in the Invoice Ninja repository.",
+   "header": "Client Name,Invoice #,Date Issued,Invoice Status,Date Paid,Item Name,Item Description,Rate,Quantity,Discount Percentage,Line Subtotal,Tax 1 Type,Tax 1 Amount,Tax 2 Type,Tax 2 Amount,Line Total,Currency",
+   "rows": [
+    "Customer 1,0000006,2026-10-02,open,2026-10-02,Wooden spoon set,Wooden spoon set,18.05,1,8,67.85,36.69,3.66,90.59,39.06,12.45,EUR",
+    "Customer 3,0000048,2026-10-24,shipped,2026-10-24,Wooden spoon set,Wooden spoon set,46.84,2,5,59.09,21.01,57.20,51.89,55.49,83.75,EUR",
+    "Customer 3,0000048,2026-10-24,paid,2026-10-24,Steel water bottle,Steel water bottle,25.43,6,2,69.32,36.06,59.84,10.67,76.00,87.74,EUR",
+    "Customer 3,0000048,2026-10-24,open,2026-10-24,Cotton tote bag,Cotton tote bag,61.33,2,9,48.83,85.62,19.71,5.46,29.65,15.40,EUR",
+    "Customer 2,0000045,2026-10-24,paid,2026-10-24,Phone case green,Phone case green,75.73,2,4,58.62,21.03,6.55,20.22,3.94,22.45,EUR",
+    "Customer 2,0000045,2026-10-24,shipped,2026-10-24,Wooden spoon set,Wooden spoon set,9.77,2,6,54.44,75.04,47.50,71.18,84.74,50.96,EUR"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "Invoice #"
+    ],
+    "product": [
+     "Item Name"
+    ],
+    "qty": [
+     "Quantity"
+    ],
+    "date": [
+     "Date Issued"
+    ],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "0000006": {
+      "units": 1,
+      "lines": 1,
+      "day": "2026-10-02",
+      "clock": null
+     },
+     "0000048": {
+      "units": 10,
+      "lines": 3,
+      "day": "2026-10-24",
+      "clock": null
+     },
+     "0000045": {
+      "units": 4,
+      "lines": 2,
+      "day": "2026-10-24",
+      "clock": null
+     }
+    },
+    "days": [
+     {
+      "day": "2026-10-02",
+      "orders": 1,
+      "units": 1
+     },
+     {
+      "day": "2026-10-24",
+      "orders": 2,
+      "units": 14
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "s043"
+  },
+  {
+   "system": "Zoho Invoice",
+   "language": "en",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://raw.githubusercontent.com/invoiceninja/invoiceninja/v5-develop/tests/Feature/Import/zoho_invoices.csv",
+   "evidence": "file in a public repository",
+   "evidence_note": "Zoho Invoice/Books invoice export with item columns, kept as an import test file in the Invoice Ninja repository.",
+   "header": "Invoice Date,Invoice ID,Invoice Number,Estimate Number,Invoice Status,Customer Name,Company Name,Customer ID,Branch ID,Branch Name,Due Date,Expected Payment Date,PurchaseOrder,Template Name,Currency Code,Exchange Rate,Discount Type,Is Discount Before Tax,Entity Discount Percent,Entity Discount Amount,Item Name,Item Desc,Quantity,Usage unit,Item Price,Discount,Discount Amount,Expense Reference ID,Project ID,Project Name,Item Total,SubTotal,Total,Balance,Shipping Charge,Adjustment,Adjustment Description,Round Off,Sales person,Payment Terms,Payment Terms Label,Last Payment Date,Notes,Terms & Conditions,Subject,LateFee Name,LateFee Type,LateFee Rate,LateFee Amount,LateFee Frequency,WriteOff Date,WriteOff Exchange Rate,WriteOff Amount,Recurrence Name,PayPal,Authorize.Net,Google Checkout,Payflow Pro,Stripe,2Checkout,Braintree,Forte,WorldPay,Payments Pro,Square,WePay,Razorpay,GoCardless,Partial Payments,Billing Address,Billing City,Billing State,Billing Country,Billing Code,Billing Fax,Billing Phone,Shipping Address,Shipping City,Shipping State,Shipping Country,Shipping Code,Shipping Fax,Shipping Phone Number",
+   "rows": [
+    "2026-10-12,,INV-000046,,shipped,Customer 3,Customer 3,Customer 3,,Linen cushion cover,2026-10-12,2026-10-12,,Linen cushion cover,EUR,62.50,9,4,7,5,Linen cushion cover,Linen cushion cover,1,,37.85,8,9,NB-537,,Linen cushion cover,35.10,50.35,72.64,,33.91,,Linen cushion cover,,,,,2026-10-12,,,,69.88,8.49,43.11,74.60,55.43,2026-10-12,43.86,86.87,Linen cushion cover,,77.16,,,,,,,,,,,,,,,,,4,NB-537,,,15.21,7.33,42.11,8,27.25,12.08,62.99",
+    "2026-10-12,,INV-000046,,shipped,Customer 3,Customer 3,Customer 3,,Steel water bottle,2026-10-12,2026-10-12,,Steel water bottle,EUR,31.90,8,7,3,6,Steel water bottle,Steel water bottle,1,,58.21,2,2,KS-918,,Steel water bottle,30.50,66.23,77.45,,43.54,,Steel water bottle,,,,,2026-10-12,,,,79.44,12.86,66.83,88.73,15.75,2026-10-12,60.27,27.95,Steel water bottle,,36.05,,,,,,,,,,,,,,,,,5,KS-918,,,36.90,54.23,56.81,2,13.65,43.67,49.93",
+    "2026-10-12,,INV-000048,,paid,Customer 4,Customer 4,Customer 4,,Notebook A5 lined,2026-10-12,2026-10-12,,Notebook A5 lined,EUR,84.54,6,4,3,3,Notebook A5 lined,Notebook A5 lined,4,,55.21,5,8,MT-346,,Notebook A5 lined,35.09,53.89,48.93,,44.83,,Notebook A5 lined,,,,,2026-10-12,,,,57.89,81.61,19.84,11.21,29.24,2026-10-12,78.05,13.54,Notebook A5 lined,,27.73,,,,,,,,,,,,,,,,,9,MT-346,,,66.35,4.48,71.20,4,46.12,4.26,37.82",
+    "2026-10-12,,INV-000016,,open,Customer 1,Customer 1,Customer 1,,Steel water bottle,2026-10-12,2026-10-12,,Steel water bottle,EUR,14.68,9,7,2,1,Steel water bottle,Steel water bottle,2,,64.44,9,6,KS-918,,Steel water bottle,68.07,55.47,30.73,,3.83,,Steel water bottle,,,,,2026-10-12,,,,14.76,76.04,65.82,42.11,19.69,2026-10-12,52.67,24.83,Steel water bottle,,6.69,,,,,,,,,,,,,,,,,1,KS-918,,,58.38,33.29,37.34,4,58.43,2.27,48.15",
+    "2026-10-17,,INV-000022,,shipped,Customer 2,Customer 2,Customer 2,,Candle vanilla,2026-10-17,2026-10-17,,Candle vanilla,EUR,81.01,2,2,8,6,Candle vanilla,Candle vanilla,1,,35.20,7,5,BB-582,,Candle vanilla,38.76,36.91,52.25,,89.84,,Candle vanilla,,,,,2026-10-17,,,,77.39,66.94,46.91,6.21,72.82,2026-10-17,3.67,4.12,Candle vanilla,,60.96,,,,,,,,,,,,,,,,,3,BB-582,,,25.10,51.04,34.23,7,27.55,31.40,36.00",
+    "2026-10-17,,INV-000022,,shipped,Customer 2,Customer 2,Customer 2,,Soap bar lavender,2026-10-17,2026-10-17,,Soap bar lavender,EUR,46.01,8,5,8,3,Soap bar lavender,Soap bar lavender,4,,77.94,1,9,PC-385,,Soap bar lavender,5.22,52.04,19.30,,3.96,,Soap bar lavender,,,,,2026-10-17,,,,42.10,63.74,33.56,53.21,73.70,2026-10-17,10.98,82.10,Soap bar lavender,,89.87,,,,,,,,,,,,,,,,,6,PC-385,,,26.85,63.93,84.36,9,70.78,4.87,71.01",
+    "2026-10-17,,INV-000022,,shipped,Customer 2,Customer 2,Customer 2,,Notebook A5 lined,2026-10-17,2026-10-17,,Notebook A5 lined,EUR,27.15,3,8,3,6,Notebook A5 lined,Notebook A5 lined,1,,29.24,3,5,MT-346,,Notebook A5 lined,74.87,3.90,77.70,,4.38,,Notebook A5 lined,,,,,2026-10-17,,,,38.06,90.15,69.67,67.51,13.61,2026-10-17,55.43,58.16,Notebook A5 lined,,46.88,,,,,,,,,,,,,,,,,3,MT-346,,,62.86,41.47,13.62,8,13.86,54.75,79.04"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "Invoice Number"
+    ],
+    "product": [
+     "Item Name"
+    ],
+    "qty": [
+     "Quantity"
+    ],
+    "date": [
+     "Invoice Date"
+    ],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "INV-000046": {
+      "units": 2,
+      "lines": 2,
+      "day": "2026-10-12",
+      "clock": null
+     },
+     "INV-000048": {
+      "units": 4,
+      "lines": 1,
+      "day": "2026-10-12",
+      "clock": null
+     },
+     "INV-000016": {
+      "units": 2,
+      "lines": 1,
+      "day": "2026-10-12",
+      "clock": null
+     },
+     "INV-000022": {
+      "units": 6,
+      "lines": 3,
+      "day": "2026-10-17",
+      "clock": null
+     }
+    },
+    "days": [
+     {
+      "day": "2026-10-12",
+      "orders": 3,
+      "units": 8
+     },
+     {
+      "day": "2026-10-17",
+      "orders": 1,
+      "units": 6
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "s044"
+  },
+  {
+   "system": "Xatumia generic order CSV",
+   "language": "it",
+   "kind": "orders",
+   "sep": ";",
+   "link": "https://xatumia.com/assets/esempi/ordine_20261116_ESEMPIO-XATUMIA.csv",
+   "evidence": "official import/export template",
+   "evidence_note": "Generic order CSV published as an example by the integration vendor Xatumia (Italian column names, UTF-8 BOM).",
+   "header": "Codice cliente;Ragione sociale;Riferimento;Data;Codice articolo;Descrizione;Quantità;UM;Prezzo;Sconto;Totale riga",
+   "rows": [
+    "Customer 1;;1014;06/11/2026;BC-291;Ceramic mug blue;6;;86,90;;15,73",
+    "Customer 2;;1019;06/11/2026;FF-913;Desk lamp black;2;;52,01;;26,43",
+    "Customer 2;;1019;06/11/2026;BN-302;Steel water bottle;6;;74,32;;68,95",
+    "Customer 3;;1016;16/11/2026;BN-302;Steel water bottle;3;;24,60;;47,24",
+    "Customer 3;;1016;16/11/2026;RS-986;Linen cushion cover;1;;22,66;;63,11",
+    "Customer 3;;1016;16/11/2026;GC-677;Garden gloves;6;;18,98;;84,13"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "Riferimento"
+    ],
+    "product": [
+     "Codice articolo",
+     "Descrizione"
+    ],
+    "qty": [
+     "Quantità"
+    ],
+    "date": [
+     "Data"
+    ],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "1014": {
+      "units": 6,
+      "lines": 1,
+      "day": "2026-11-06",
+      "clock": null
+     },
+     "1016": {
+      "units": 10,
+      "lines": 3,
+      "day": "2026-11-16",
+      "clock": null
+     },
+     "1019": {
+      "units": 8,
+      "lines": 2,
+      "day": "2026-11-06",
+      "clock": null
+     }
+    },
+    "days": [
+     {
+      "day": "2026-11-06",
+      "orders": 2,
+      "units": 14
+     },
+     {
+      "day": "2026-11-16",
+      "orders": 1,
+      "units": 10
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "s045"
+  },
+  {
+   "system": "Care4iT",
+   "language": "nl",
+   "kind": "orders",
+   "sep": ";",
+   "link": "http://cloud.care4it.nl/Docs/downloads/imexport/C4-Orders-Example-v1-20230926.csv",
+   "evidence": "official import/export template",
+   "evidence_note": "Example file for the sales-order CSV import in the Care4iT (Care4Fresh) user guide, Dutch column names.",
+   "header": "OrderNummer;GewensteLeverdatum;OrderOpmerking;KlantNaam;DebiteurNummer;Aantal;ArtikelCode;ArtikelNaam;RegelOpmerking",
+   "rows": [
+    "220043;;;;;1;NT-264;NT-264;",
+    "220045;;;;;4;FB-203;FB-203;",
+    "220045;;;;;2;MS-328;MS-328;",
+    "220045;;;;;3;NT-264;NT-264;",
+    "220028;;;;;2;NT-264;NT-264;",
+    "220028;;;;;1;NT-264;NT-264;"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "OrderNummer"
+    ],
+    "product": [
+     "ArtikelCode",
+     "ArtikelNaam"
+    ],
+    "qty": [
+     "Aantal"
+    ],
+    "date": [],
+    "time": [],
+    "variant": [],
+    "date_optional": [
+     "GewensteLeverdatum"
+    ],
+    "orders": {
+     "220028": {
+      "units": 3,
+      "lines": 2,
+      "day": null,
+      "clock": null
+     },
+     "220043": {
+      "units": 1,
+      "lines": 1,
+      "day": null,
+      "clock": null
+     },
+     "220045": {
+      "units": 9,
+      "lines": 3,
+      "day": null,
+      "clock": null
+     }
+    },
+    "days": []
+   },
+   "verified": "exact",
+   "id": "s046"
+  },
+  {
+   "system": "Care4iT",
+   "language": "en",
+   "kind": "orders",
+   "sep": ";",
+   "link": "http://cloud.care4it.nl/Docs/downloads/imexport/C4-Orders-Template-v1-20230926.csv",
+   "evidence": "official import/export template",
+   "evidence_note": "Official CSV template for the Care4iT sales-order import (English column names, 40 columns, one order row per line).",
+   "header": "OrderNumber;OrderDate;OrderDesiredDeliveryDate;OrderDeliveryTimeAfter;OrderDeliveryTimeBefore;OrderDeliveryType;OrderNote;OrderAcknowledgementReceiptRequired;CustomerCode;CustomerName;CustomerDebtorNumber;CustomerGs1Gln;AddressCode;AddressNameAddress;AddressPostalZone;AddressCityName;AddressCountryName;AddressCountryCode;AddressGs1Gln;UltimateAddressCode;UltimateAddressName;UltimateAddress;UltimateAddressPostalZone;UltimateAddressCityName;UltimateAddressCountryName;UltimateAddressCountryCode;UltimateAddressGs1Gln;OrderRowNumber;OrderRowBarcode;OrderRowOrderedQuantity;OrderRowPrice;OrderRowPriceBase;OrderRowVatPercent;OrderRowNote;ProductCode;ProductCodeCustomer;ProductName;ProductCompositionUnit;ProductCompositionVolume;ProductIsWeightUnit",
+   "rows": [
+    "220042;6-10-2026;6-10-2026;6-10-2026;6-10-2026;;;;Customer 1;Customer 1;Customer 1;Customer 1;GR-174;Desk lamp black;;Desk lamp black;3;9;;GR-174;Desk lamp black;;;Desk lamp black;2;6;;;GR-174;3,00;12.41;82.82;40.86;;GR-174;Customer 1;Desk lamp black;Desk lamp black;Desk lamp black;Desk lamp black",
+    "220042;6-10-2026;6-10-2026;6-10-2026;6-10-2026;;;;Customer 1;Customer 1;Customer 1;Customer 1;MB-255;Notebook A5 lined;;Notebook A5 lined;6;7;;MB-255;Notebook A5 lined;;;Notebook A5 lined;7;7;;;MB-255;6,00;77.76;33.52;23.97;;MB-255;Customer 1;Notebook A5 lined;Notebook A5 lined;Notebook A5 lined;Notebook A5 lined",
+    "220042;6-10-2026;6-10-2026;6-10-2026;6-10-2026;;;;Customer 1;Customer 1;Customer 1;Customer 1;LE-176;Phone case green;;Phone case green;4;2;;LE-176;Phone case green;;;Phone case green;7;8;;;LE-176;4,00;56.61;38.61;15.78;;LE-176;Customer 1;Phone case green;Phone case green;Phone case green;Phone case green",
+    "220033;6-10-2026;6-10-2026;6-10-2026;6-10-2026;;;;Customer 5;Customer 5;Customer 5;Customer 5;MB-255;Notebook A5 lined;;Notebook A5 lined;4;5;;MB-255;Notebook A5 lined;;;Notebook A5 lined;5;7;;;MB-255;3,00;16.80;44.19;67.68;;MB-255;Customer 5;Notebook A5 lined;Notebook A5 lined;Notebook A5 lined;Notebook A5 lined",
+    "220033;6-10-2026;6-10-2026;6-10-2026;6-10-2026;;;;Customer 5;Customer 5;Customer 5;Customer 5;GR-174;Desk lamp black;;Desk lamp black;4;2;;GR-174;Desk lamp black;;;Desk lamp black;5;2;;;GR-174;1,00;6.81;3.99;11.78;;GR-174;Customer 5;Desk lamp black;Desk lamp black;Desk lamp black;Desk lamp black",
+    "220011;6-10-2026;6-10-2026;6-10-2026;6-10-2026;;;;Customer 3;Customer 3;Customer 3;Customer 3;GR-174;Desk lamp black;;Desk lamp black;6;9;;GR-174;Desk lamp black;;;Desk lamp black;3;6;;;GR-174;6,00;40.88;58.94;80.88;;GR-174;Customer 3;Desk lamp black;Desk lamp black;Desk lamp black;Desk lamp black",
+    "220039;6-10-2026;6-10-2026;6-10-2026;6-10-2026;;;;Customer 2;Customer 2;Customer 2;Customer 2;BP-854;Tea towel stripe;;Tea towel stripe;1;6;;BP-854;Tea towel stripe;;;Tea towel stripe;8;9;;;BP-854;2,00;29.10;7.75;41.14;;BP-854;Customer 2;Tea towel stripe;Tea towel stripe;Tea towel stripe;Tea towel stripe",
+    "220039;6-10-2026;6-10-2026;6-10-2026;6-10-2026;;;;Customer 2;Customer 2;Customer 2;Customer 2;GR-174;Desk lamp black;;Desk lamp black;4;9;;GR-174;Desk lamp black;;;Desk lamp black;8;2;;;GR-174;1,00;90.57;68.14;82.65;;GR-174;Customer 2;Desk lamp black;Desk lamp black;Desk lamp black;Desk lamp black",
+    "220039;6-10-2026;6-10-2026;6-10-2026;6-10-2026;;;;Customer 2;Customer 2;Customer 2;Customer 2;NP-545;Ceramic mug blue;;Ceramic mug blue;4;5;;NP-545;Ceramic mug blue;;;Ceramic mug blue;5;5;;;NP-545;1,00;64.06;82.77;82.85;;NP-545;Customer 2;Ceramic mug blue;Ceramic mug blue;Ceramic mug blue;Ceramic mug blue",
+    "220025;17-10-2026;17-10-2026;17-10-2026;17-10-2026;;;;Customer 4;Customer 4;Customer 4;Customer 4;FL-758;Steel water bottle;;Steel water bottle;3;5;;FL-758;Steel water bottle;;;Steel water bottle;1;3;;;FL-758;3,00;21.57;78.98;8.33;;FL-758;Customer 4;Steel water bottle;Steel water bottle;Steel water bottle;Steel water bottle"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "OrderNumber"
+    ],
+    "product": [
+     "ProductCode",
+     "ProductName"
+    ],
+    "qty": [
+     "OrderRowOrderedQuantity"
+    ],
+    "date": [
+     "OrderDate"
+    ],
+    "time": [],
+    "variant": [],
+    "date_optional": [
+     "OrderDesiredDeliveryDate"
+    ],
+    "orders": {
+     "220011": {
+      "units": 6,
+      "lines": 1,
+      "day": "2026-10-06",
+      "clock": null
+     },
+     "220025": {
+      "units": 3,
+      "lines": 1,
+      "day": "2026-10-17",
+      "clock": null
+     },
+     "220033": {
+      "units": 4,
+      "lines": 2,
+      "day": "2026-10-06",
+      "clock": null
+     },
+     "220039": {
+      "units": 4,
+      "lines": 3,
+      "day": "2026-10-06",
+      "clock": null
+     },
+     "220042": {
+      "units": 13,
+      "lines": 3,
+      "day": "2026-10-06",
+      "clock": null
+     }
+    },
+    "days": [
+     {
+      "day": "2026-10-06",
+      "orders": 4,
+      "units": 27
+     },
+     {
+      "day": "2026-10-17",
+      "orders": 1,
+      "units": 3
+     }
+    ]
+   },
+   "verified": "exact",
+   "format_note": "the source shows no date cell: the date style of the made-up rows is an assumption",
+   "id": "s047"
+  },
+  {
+   "system": "Polpoo",
+   "language": "en",
+   "kind": "orders",
+   "sep": ";",
+   "link": "https://documentacion.polpoo.com/ejemplos/excel_albaranes_plantilla.csv",
+   "evidence": "official import/export template",
+   "evidence_note": "Official sample template for importing delivery notes (albaranes) in the Polpoo documentation; camelCase English names, Spanish content.",
+   "header": "id;deliveryNoteCode;code;name;quantity;price;taxPercent;measure;deliveryNotesObservation;promptPayDiscountPercent;discountPercent;grossMass;netMass;Observation;lotCode;equivalencePercent;deliveryIdentifier",
+   "rows": [
+    ";ALB-260407-020;FH-406;Soap bar lavender;1;9.83;42.25;;55.59;4;7;75.22;73.05;4.95;FH-406;52.20;",
+    ";ALB-260407-020;AK-997;Desk lamp black;4;50.40;18.40;;70.23;1;5;78.15;66.81;82.36;AK-997;54.12;",
+    ";ALB-260407-020;TF-133;Notebook A5 lined;1;34.53;11.27;;82.73;8;1;8.48;45.57;80.33;TF-133;38.01;",
+    ";ALB-260407-037;FR-944;Notebook A5 lined;1;5.93;87.75;;9.01;4;2;76.76;10.90;63.76;FR-944;20.33;",
+    ";ALB-260407-043;LL-714;Notebook A5 lined;4;7.83;17.09;;73.42;7;1;42.31;50.88;34.66;LL-714;6.49;",
+    ";ALB-260407-008;FH-406;Soap bar lavender;4;42.53;48.46;;17.12;6;8;38.94;80.09;45.59;FH-406;24.39;"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "deliveryNoteCode"
+    ],
+    "product": [
+     "code",
+     "name"
+    ],
+    "qty": [
+     "quantity"
+    ],
+    "date": [],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "ALB-260407-020": {
+      "units": 6,
+      "lines": 3,
+      "day": null,
+      "clock": null
+     },
+     "ALB-260407-037": {
+      "units": 1,
+      "lines": 1,
+      "day": null,
+      "clock": null
+     },
+     "ALB-260407-043": {
+      "units": 4,
+      "lines": 1,
+      "day": null,
+      "clock": null
+     },
+     "ALB-260407-008": {
+      "units": 4,
+      "lines": 1,
+      "day": null,
+      "clock": null
+     }
+    },
+    "days": []
+   },
+   "verified": "exact",
+   "id": "s048"
+  },
+  {
+   "system": "MyRecords",
+   "language": "en",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://myrecords.cloud/templates/delivery-note.csv",
+   "evidence": "official import/export template",
+   "evidence_note": "Downloadable delivery-note CSV template of the MyRecords document service; delivery-note fields repeat on every item line.",
+   "header": "Delivery note number,Date,Customer order,Our order,Shipped from,Customer name,Deliver to,Carrier and packages,Line no,Item code,Description,Quantity ordered,Quantity delivered,Unit,To follow,Received by,Received on",
+   "rows": [
+    "NL-DN-2026-0217,2026-12-18,NL-DN-2026-0217,NL-DN-2026-0217,2026-12-18,Customer 4,,,,MN-195,Wooden spoon set,1,1,,,,",
+    "NL-DN-2026-0217,2026-12-18,NL-DN-2026-0217,NL-DN-2026-0217,2026-12-18,Customer 4,,,,KH-966,Desk lamp black,6,6,,,,",
+    "NL-DN-2026-0222,2026-12-18,NL-DN-2026-0222,NL-DN-2026-0222,2026-12-18,Customer 1,,,,KH-966,Desk lamp black,1,1,,,,",
+    "NL-DN-2026-0222,2026-12-18,NL-DN-2026-0222,NL-DN-2026-0222,2026-12-18,Customer 1,,,,EE-565,Desk lamp black,2,2,,,,",
+    "NL-DN-2026-0222,2026-12-18,NL-DN-2026-0222,NL-DN-2026-0222,2026-12-18,Customer 1,,,,DB-389,Linen cushion cover,6,6,,,,",
+    "NL-DN-2026-0235,2026-12-26,NL-DN-2026-0235,NL-DN-2026-0235,2026-12-26,Customer 3,,,,EE-565,Desk lamp black,4,4,,,,",
+    "NL-DN-2026-0238,2026-12-26,NL-DN-2026-0238,NL-DN-2026-0238,2026-12-26,Customer 5,,,,MN-195,Wooden spoon set,2,2,,,,",
+    "NL-DN-2026-0238,2026-12-26,NL-DN-2026-0238,NL-DN-2026-0238,2026-12-26,Customer 5,,,,NC-516,Wooden spoon set,2,2,,,,",
+    "NL-DN-2026-0238,2026-12-26,NL-DN-2026-0238,NL-DN-2026-0238,2026-12-26,Customer 5,,,,KH-966,Desk lamp black,6,6,,,,",
+    "NL-DN-2026-0215,2026-12-26,NL-DN-2026-0215,NL-DN-2026-0215,2026-12-26,Customer 2,,,,KM-540,Soap bar lavender,6,6,,,,"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "Delivery note number",
+     "Customer order",
+     "Our order"
+    ],
+    "product": [
+     "Item code",
+     "Description"
+    ],
+    "qty": [
+     "Quantity delivered",
+     "Quantity ordered"
+    ],
+    "date": [
+     "Date"
+    ],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "NL-DN-2026-0217": {
+      "units": 7,
+      "lines": 2,
+      "day": "2026-12-18",
+      "clock": null
+     },
+     "NL-DN-2026-0222": {
+      "units": 9,
+      "lines": 3,
+      "day": "2026-12-18",
+      "clock": null
+     },
+     "NL-DN-2026-0235": {
+      "units": 4,
+      "lines": 1,
+      "day": "2026-12-26",
+      "clock": null
+     },
+     "NL-DN-2026-0238": {
+      "units": 10,
+      "lines": 3,
+      "day": "2026-12-26",
+      "clock": null
+     },
+     "NL-DN-2026-0215": {
+      "units": 6,
+      "lines": 1,
+      "day": "2026-12-26",
+      "clock": null
+     }
+    },
+    "days": [
+     {
+      "day": "2026-12-18",
+      "orders": 2,
+      "units": 16
+     },
+     {
+      "day": "2026-12-26",
+      "orders": 3,
+      "units": 20
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "s049"
+  },
+  {
+   "system": "public gist (goods issue)",
+   "language": "de",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://gist.githubusercontent.com/alchaplinsky/e3c09abcda98cf3dc25463ed7127de8c/raw",
+   "evidence": "file in a public repository",
+   "evidence_note": "Goods-issue (Warenausgang) line export posted as a public gist; mixed German/English header; SKU can be empty on some lines.",
+   "header": "Warenausgang,SKU,Quantity,Order,Status,Herkunft,Lager,OrderItem.id,Order.typeId",
+   "rows": [
+    "2026-09-04 13:23:21,PA-685,1,483872,paid,,,Tea towel stripe,",
+    "2026-09-17 17:09:47,NF-278,6,483866,open,,,Cotton tote bag,",
+    "2026-09-17 19:58:55,ER-811,6,483875,paid,,,Phone case green,",
+    "2026-09-17 19:58:55,TE-575,3,483875,paid,,,Ceramic mug blue,",
+    "2026-09-17 19:58:55,FM-773,6,483875,open,,,Cotton tote bag,",
+    "2026-09-27 09:46:52,NF-278,6,483900,shipped,,,Cotton tote bag,",
+    "2026-09-27 09:46:52,NF-278,1,483900,paid,,,Cotton tote bag,",
+    "2026-09-27 12:43:37,ER-811,6,483882,open,,,Phone case green,"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "Order"
+    ],
+    "product": [
+     "SKU"
+    ],
+    "qty": [
+     "Quantity"
+    ],
+    "date": [
+     "Warenausgang"
+    ],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "483866": {
+      "units": 6,
+      "lines": 1,
+      "day": "2026-09-17",
+      "clock": 1029
+     },
+     "483872": {
+      "units": 1,
+      "lines": 1,
+      "day": "2026-09-04",
+      "clock": 803
+     },
+     "483875": {
+      "units": 15,
+      "lines": 3,
+      "day": "2026-09-17",
+      "clock": 1198
+     },
+     "483882": {
+      "units": 6,
+      "lines": 1,
+      "day": "2026-09-27",
+      "clock": 763
+     },
+     "483900": {
+      "units": 7,
+      "lines": 2,
+      "day": "2026-09-27",
+      "clock": 586
+     }
+    },
+    "days": [
+     {
+      "day": "2026-09-04",
+      "orders": 1,
+      "units": 1
+     },
+     {
+      "day": "2026-09-17",
+      "orders": 2,
+      "units": 21
+     },
+     {
+      "day": "2026-09-27",
+      "orders": 2,
+      "units": 13
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "s050"
+  },
+  {
+   "system": "Gestan",
+   "language": "fr",
+   "kind": "orders",
+   "sep": "\t",
+   "link": "https://wiki.gestan.fr/doku.php?id=wiki%3Aextensmetierv15%3Aexportmystock",
+   "evidence": "official help page",
+   "evidence_note": "Sample 'Export MyStock' file shown on the Gestan wiki page (tab-separated, header line plus example order lines).",
+   "header": "N°commande\tNom\tPrénom\tadresse 1\tadresse 2\tadresse 3\tCode postal\tVille\tPays\tCode pays\tdate heure commande\ttéléphone fixe\ttéléphone mobile\tRéférence produit\tDescription produit\tquantité\tCode barre\tEmail\ttransporteur (facultatif)\tsociete",
+   "rows": [
+    "C126025\tCeramic mug blue\tCeramic mug blue\t\t\t\tKP-485\t\t\tKP-485\t11/11/2026 11:32\t\t\tKP-485\tCeramic mug blue\t1\tKP-485\t\t\t",
+    "C126025\tCeramic mug blue\tCeramic mug blue\t\t\t\tKP-485\t\t\tKP-485\t11/11/2026 11:32\t\t\tKP-485\tCeramic mug blue\t3\tKP-485\t\t\t",
+    "C126001\tNotebook A5 lined\tNotebook A5 lined\t\t\t\tHH-807\t\t\tHH-807\t11/11/2026 13:59\t\t\tHH-807\tNotebook A5 lined\t1\tHH-807\t\t\t",
+    "C126006\tGarden gloves\tGarden gloves\t\t\t\tNT-329\t\t\tNT-329\t18/11/2026 14:35\t\t\tNT-329\tGarden gloves\t1\tNT-329\t\t\t",
+    "C126006\tGarden gloves\tGarden gloves\t\t\t\tNT-329\t\t\tNT-329\t18/11/2026 14:35\t\t\tNT-329\tGarden gloves\t2\tNT-329\t\t\t",
+    "C126029\tDesk lamp black\tDesk lamp black\t\t\t\tPB-466\t\t\tPB-466\t23/11/2026 11:43\t\t\tPB-466\tDesk lamp black\t4\tPB-466\t\t\t",
+    "C126029\tDesk lamp black\tDesk lamp black\t\t\t\tPS-237\t\t\tPS-237\t23/11/2026 11:43\t\t\tPS-237\tDesk lamp black\t6\tPS-237\t\t\t"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "N°commande"
+    ],
+    "product": [
+     "Référence produit",
+     "Code barre",
+     "Description produit"
+    ],
+    "qty": [
+     "quantité"
+    ],
+    "date": [
+     "date heure commande"
+    ],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "C126025": {
+      "units": 4,
+      "lines": 2,
+      "day": "2026-11-11",
+      "clock": 692
+     },
+     "C126001": {
+      "units": 1,
+      "lines": 1,
+      "day": "2026-11-11",
+      "clock": 839
+     },
+     "C126006": {
+      "units": 3,
+      "lines": 2,
+      "day": "2026-11-18",
+      "clock": 875
+     },
+     "C126029": {
+      "units": 10,
+      "lines": 2,
+      "day": "2026-11-23",
+      "clock": 703
+     }
+    },
+    "days": [
+     {
+      "day": "2026-11-11",
+      "orders": 2,
+      "units": 5
+     },
+     {
+      "day": "2026-11-18",
+      "orders": 1,
+      "units": 3
+     },
+     {
+      "day": "2026-11-23",
+      "orders": 1,
+      "units": 10
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "s051"
+  },
+  {
+   "system": "Gestan",
+   "language": "fr",
+   "kind": "orders",
+   "sep": ";",
+   "link": "https://wiki.gestan.fr/doku.php?id=wiki%3Aextensmetierv15%3Aexportmystock",
+   "evidence": "official help page",
+   "evidence_note": "Header line of the Gestan 'EXPORTMYSTOCK' output format, listed on the Gestan wiki page (one row per invoice line).",
+   "header": "NOM_LABORATOIRE;NOM_COMMERCIAL;PRENOM_COMMERCIAL;NOM_CLIENT;ADRESSE_CLIENT_1;ADRESSE_CLIENT_2;CODE_POSTAL_CLIENT;VILLE_CLIENT;TELEPHONE_CLIENT;FAX_CLIENT;CODE_CIP_CLIENT;IBAN_CLIENT;BIC_CLIENT;NOM_BANQUE_CLIENT;REFERENCE_COMMANDE_LIBRE;TYPE_PAIEMENT;DELAI_PAIEMENT;DATE_LIVRAISON_SOUHAITEE;COMMENTAIRE_COMMANDE_LIBRE;ADRESSE_LIVRAISON_INTITULE;ADRESSE_LIVRAISON_ 1;ADRESSE_LIVRAISON_ 2;CODE_POSTAL_LIVRAISON;VILLE_LIVRAISON;TELEPHONE_LIVRAISON;FAX_LIVRAISON;EMAIL_LIVRAISON;CODE_ ARTICLE_LABORATOIRE;CODE_EAN_ARTICLE;DESIGNATION_ARTICLE;QUANTITE;PRIX_UNITAIRE_HT;REMISE",
+   "rows": [
+    ";;;Customer 3;Customer 3;Customer 3;Customer 3;Customer 3;Customer 3;Customer 3;Customer 3;Customer 3;Customer 3;Customer 3;1013;;;;;;;;AE-213;;;;;AE-213;AE-213;AE-213;4;70,97;",
+    ";;;Customer 3;Customer 3;Customer 3;Customer 3;Customer 3;Customer 3;Customer 3;Customer 3;Customer 3;Customer 3;Customer 3;1013;;;;;;;;BS-949;;;;;BS-949;BS-949;BS-949;1;44,89;",
+    ";;;Customer 1;Customer 1;Customer 1;Customer 1;Customer 1;Customer 1;Customer 1;Customer 1;Customer 1;Customer 1;Customer 1;1030;;;;;;;;FB-922;;;;;FB-922;FB-922;FB-922;2;40,90;",
+    ";;;Customer 2;Customer 2;Customer 2;Customer 2;Customer 2;Customer 2;Customer 2;Customer 2;Customer 2;Customer 2;Customer 2;1036;;;;;;;;FB-922;;;;;FB-922;FB-922;FB-922;2;74,93;",
+    ";;;Customer 2;Customer 2;Customer 2;Customer 2;Customer 2;Customer 2;Customer 2;Customer 2;Customer 2;Customer 2;Customer 2;1036;;;;;;;;DD-948;;;;;DD-948;DD-948;DD-948;2;69,48;",
+    ";;;Customer 4;Customer 4;Customer 4;Customer 4;Customer 4;Customer 4;Customer 4;Customer 4;Customer 4;Customer 4;Customer 4;1034;;;;;;;;DD-948;;;;;DD-948;DD-948;DD-948;1;38,59;",
+    ";;;Customer 4;Customer 4;Customer 4;Customer 4;Customer 4;Customer 4;Customer 4;Customer 4;Customer 4;Customer 4;Customer 4;1034;;;;;;;;FB-922;;;;;FB-922;FB-922;FB-922;1;61,53;",
+    ";;;Customer 4;Customer 4;Customer 4;Customer 4;Customer 4;Customer 4;Customer 4;Customer 4;Customer 4;Customer 4;Customer 4;1034;;;;;;;;AE-213;;;;;AE-213;AE-213;AE-213;1;6,85;"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "REFERENCE_COMMANDE_LIBRE"
+    ],
+    "product": [
+     "CODE_ ARTICLE_LABORATOIRE",
+     "CODE_EAN_ARTICLE",
+     "DESIGNATION_ARTICLE"
+    ],
+    "qty": [
+     "QUANTITE"
+    ],
+    "date": [],
+    "time": [],
+    "variant": [],
+    "date_optional": [
+     "DATE_LIVRAISON_SOUHAITEE"
+    ],
+    "orders": {
+     "1013": {
+      "units": 5,
+      "lines": 2,
+      "day": null,
+      "clock": null
+     },
+     "1030": {
+      "units": 2,
+      "lines": 1,
+      "day": null,
+      "clock": null
+     },
+     "1034": {
+      "units": 3,
+      "lines": 3,
+      "day": null,
+      "clock": null
+     },
+     "1036": {
+      "units": 4,
+      "lines": 2,
+      "day": null,
+      "clock": null
+     }
+    },
+    "days": []
+   },
+   "verified": "exact",
+   "id": "s052"
+  },
+  {
+   "system": "DOPHIS fictitious sales-management data",
+   "language": "fr",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://static.data.gouv.fr/resources/donnees-fictives-de-gestion-commerciale/20261022-192004/t-lignes-commandes.csv",
+   "evidence": "file published on an open data portal",
+   "evidence_note": "Order-line table T_lignes_commandes.csv of a dataset declared fictitious by its publisher DOPHIS on data.gouv.fr; line table has no date (the date is in T_commandes.csv via commande_id).",
+   "header": "\"ligne_commande_id\",\"commande_id\",\"reference_produit\",\"quantite\",\"prix_unitaire_ht\",\"remise_pourcentage\",\"taux_tva\",\"cout_unitaire_ht\"",
+   "rows": [
+    "\"\",\"27\",\"MH-842\",\"1\",\"37.58\",\"\",\"42.46\",\"\"",
+    "\"\",\"26\",\"GP-411\",\"1\",\"85.60\",\"\",\"36.42\",\"\"",
+    "\"\",\"42\",\"PP-875\",\"1\",\"24.46\",\"\",\"79.00\",\"\"",
+    "\"\",\"42\",\"MH-842\",\"2\",\"31.20\",\"\",\"6.69\",\"\"",
+    "\"\",\"15\",\"HS-471\",\"6\",\"85.18\",\"\",\"29.68\",\"\"",
+    "\"\",\"56\",\"MB-164\",\"2\",\"63.36\",\"\",\"32.58\",\"\""
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "commande_id"
+    ],
+    "product": [
+     "reference_produit"
+    ],
+    "qty": [
+     "quantite"
+    ],
+    "date": [],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "15": {
+      "units": 6,
+      "lines": 1,
+      "day": null,
+      "clock": null
+     },
+     "26": {
+      "units": 1,
+      "lines": 1,
+      "day": null,
+      "clock": null
+     },
+     "27": {
+      "units": 1,
+      "lines": 1,
+      "day": null,
+      "clock": null
+     },
+     "42": {
+      "units": 3,
+      "lines": 2,
+      "day": null,
+      "clock": null
+     },
+     "56": {
+      "units": 2,
+      "lines": 1,
+      "day": null,
+      "clock": null
+     }
+    },
+    "days": []
+   },
+   "verified": "exact",
+   "id": "s053"
+  },
+  {
+   "system": "DOPHIS fictitious sales-management data",
+   "language": "fr",
+   "kind": "not_orders",
+   "sep": ",",
+   "link": "https://static.data.gouv.fr/resources/donnees-fictives-de-gestion-commerciale/20261022-192004/t-commandes.csv",
+   "evidence": "file published on an open data portal",
+   "evidence_note": "Order-header table T_commandes.csv from the same fictitious dataset on data.gouv.fr: one row per order, no items.",
+   "header": "\"commande_id\",\"numero_commande\",\"client_id\",\"date_commande\",\"date_livraison_prevue\",\"date_livraison_reelle\",\"commercial\",\"canal_vente\",\"statut_commande\"",
+   "rows": [
+    "\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\"",
+    "\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\"",
+    "\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\"",
+    "\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\"",
+    "\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\"",
+    "\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\"",
+    "\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\"",
+    "\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\"",
+    "\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\""
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [],
+    "product": [],
+    "qty": [],
+    "date": [],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {},
+    "days": []
+   },
+   "not_orders_because": "order headers: one row per order (number, dates, status), no product and no quantity",
+   "verified": "exact",
+   "id": "s054"
+  },
+  {
+   "system": "restaurant sales export",
+   "language": "pt",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://raw.githubusercontent.com/LufeCovizzi/analise-vendas-restaurante/HEAD/vendas_restaurante.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "vendas_restaurante.csv in a public data-analysis repository: one row per item sold with order id, date and separate time of day (data may be synthetic).",
+   "header": "id_pedido,data,hora,canal,item,categoria,quantidade,preco_unitario,valor_total,forma_pagamento",
+   "rows": [
+    "1105,2026-09-03,17:12,,Cotton tote bag,,2,,54.34,",
+    "1105,2026-09-03,17:12,,Tea towel stripe,,2,,50.86,",
+    "1088,2026-09-20,11:29,,Steel water bottle,,2,,11.38,",
+    "1088,2026-09-20,11:29,,Ceramic mug blue,,1,,69.32,",
+    "1088,2026-09-20,11:29,,Cotton tote bag,,2,,82.64,",
+    "1087,2026-09-20,11:29,,Ceramic mug blue,,6,,57.64,",
+    "1107,2026-09-20,12:05,,Desk lamp black,,3,,45.90,",
+    "1107,2026-09-20,12:05,,Tea towel stripe,,3,,23.87,",
+    "1107,2026-09-20,12:05,,Cotton tote bag,,1,,34.78,"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "id_pedido"
+    ],
+    "product": [
+     "item"
+    ],
+    "qty": [
+     "quantidade"
+    ],
+    "date": [
+     "data"
+    ],
+    "time": [
+     "hora"
+    ],
+    "variant": [],
+    "date_optional": [],
+    "orders": {
+     "1087": {
+      "units": 6,
+      "lines": 1,
+      "day": "2026-09-20",
+      "clock": 689
+     },
+     "1088": {
+      "units": 5,
+      "lines": 3,
+      "day": "2026-09-20",
+      "clock": 689
+     },
+     "1105": {
+      "units": 4,
+      "lines": 2,
+      "day": "2026-09-03",
+      "clock": 1032
+     },
+     "1107": {
+      "units": 7,
+      "lines": 3,
+      "day": "2026-09-20",
+      "clock": 725
+     }
+    },
+    "days": [
+     {
+      "day": "2026-09-03",
+      "orders": 1,
+      "units": 4
+     },
+     {
+      "day": "2026-09-20",
+      "orders": 3,
+      "units": 18
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "s055"
+  },
+  {
+   "system": "SalesManagement_SysDev_WPF",
+   "language": "ja",
+   "kind": "orders",
+   "sep": ",",
+   "link": "https://raw.githubusercontent.com/Maw-Maw-Htay/SalesManagement_SysDev_WPF/HEAD/%E5%8F%97%E6%B3%A8CSV_%E3%82%B5%E3%83%B3%E3%83%97%E3%83%AB_20261030.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "Sample order import CSV for a Japanese WPF sales app: 外部受注番号 repeats per product line, with 受注日 and 納期.",
+   "header": "外部受注番号,受注日,納期,営業所ID,担当者ID,顧客ID,商品ID,数量,単価",
+   "rows": [
+    "SAMPLE-CSV-20261030-030,2026/11/8,,,,Customer 5,DN-197,4,",
+    "SAMPLE-CSV-20261030-030,2026/11/8,,,,Customer 5,AT-602,1,",
+    "SAMPLE-CSV-20261030-030,2026/11/8,,,,Customer 5,HT-155,4,",
+    "SAMPLE-CSV-20261030-050,2026/11/8,,,,Customer 3,DN-197,1,",
+    "SAMPLE-CSV-20261030-039,2026/11/8,,,,Customer 1,HM-349,1,",
+    "SAMPLE-CSV-20261030-009,2026/11/17,,,,Customer 2,DN-197,1,",
+    "SAMPLE-CSV-20261030-009,2026/11/17,,,,Customer 2,HM-349,2,",
+    "SAMPLE-CSV-20261030-043,2026/11/23,,,,Customer 4,HT-155,1,"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "外部受注番号"
+    ],
+    "product": [
+     "商品ID"
+    ],
+    "qty": [
+     "数量"
+    ],
+    "date": [
+     "受注日"
+    ],
+    "time": [],
+    "variant": [],
+    "date_optional": [
+     "納期"
+    ],
+    "orders": {
+     "SAMPLE-CSV-20261030-030": {
+      "units": 9,
+      "lines": 3,
+      "day": "2026-11-08",
+      "clock": null
+     },
+     "SAMPLE-CSV-20261030-050": {
+      "units": 1,
+      "lines": 1,
+      "day": "2026-11-08",
+      "clock": null
+     },
+     "SAMPLE-CSV-20261030-039": {
+      "units": 1,
+      "lines": 1,
+      "day": "2026-11-08",
+      "clock": null
+     },
+     "SAMPLE-CSV-20261030-009": {
+      "units": 3,
+      "lines": 2,
+      "day": "2026-11-17",
+      "clock": null
+     },
+     "SAMPLE-CSV-20261030-043": {
+      "units": 1,
+      "lines": 1,
+      "day": "2026-11-23",
+      "clock": null
+     }
+    },
+    "days": [
+     {
+      "day": "2026-11-08",
+      "orders": 3,
+      "units": 11
+     },
+     {
+      "day": "2026-11-17",
+      "orders": 1,
+      "units": 3
+     },
+     {
+      "day": "2026-11-23",
+      "orders": 1,
+      "units": 1
+     }
+    ]
+   },
+   "verified": "exact",
+   "id": "s056"
+  },
+  {
+   "system": "Olist",
+   "language": "en",
+   "kind": "not_orders",
+   "sep": ";",
+   "link": "https://raw.githubusercontent.com/Hiflylabs/data-analytics-interview/HEAD/data/olist_orders_dataset.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "Modified Olist orders table in a Hungarian company's interview repo: semicolon separated with extra campaign columns and trailing empty columns.",
+   "header": "order_id;customer_id;order_status;order_purchase_timestamp;order_approved_at;order_delivered_carrier_date;order_delivered_customer_date;order_estimated_delivery_date;campaign;campaign_type;;;;;;;",
+   "rows": [
+    ";;open;;;;;;;;;;;;;;",
+    ";;active;;;;;;;;;;;;;;",
+    ";;active;;;;;;;;;;;;;;",
+    ";;paid;;;;;;;;;;;;;;",
+    ";;paid;;;;;;;;;;;;;;",
+    ";;open;;;;;;;;;;;;;;",
+    ";;paid;;;;;;;;;;;;;;",
+    ";;active;;;;;;;;;;;;;;",
+    ";;open;;;;;;;;;;;;;;",
+    ";;active;;;;;;;;;;;;;;"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [],
+    "product": [],
+    "qty": [],
+    "date": [],
+    "time": [],
+    "variant": [],
+    "date_optional": [],
+    "orders": {},
+    "days": []
+   },
+   "not_orders_because": "order headers: one row per order (status, timestamps, campaign), no product and no quantity",
+   "verified": "exact",
+   "id": "s057"
+  },
+  {
+   "system": "Olist",
+   "language": "en",
+   "kind": "orders",
+   "sep": ";",
+   "link": "https://raw.githubusercontent.com/Hiflylabs/data-analytics-interview/HEAD/data/olist_order_items_dataset.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "Olist order-items table of the same interview repo: one row per item, no quantity column (order_item_id numbers the line), headers with padding spaces and trailing separator.",
+   "header": "order_id;order_item_id;product_id;seller_id;shipping_limit_date; selling_price ; freight_value ; cost_price ; payment value map ;",
+   "rows": [
+    "00010242fe8c5a6d1ba2dd792cb16245;Wooden spoon set;Wooden spoon set;;02.09.26 09:52;50.12;;7.65;;",
+    "00010242fe8c5a6d1ba2dd792cb16245;Tea towel stripe;Tea towel stripe;;02.09.26 09:52;84.20;;40.07;;",
+    "00010242fe8c5a6d1ba2dd792cb16245;Garden gloves;Garden gloves;;02.09.26 09:52;68.93;;56.13;;",
+    "00010242fe8c5a6d1ba2dd792cb16249;Tea towel stripe;Tea towel stripe;;23.09.26 14:34;39.59;;18.25;;",
+    "00010242fe8c5a6d1ba2dd792cb16222;Notebook A5 lined;Notebook A5 lined;;27.09.26 10:15;65.19;;18.09;;",
+    "00010242fe8c5a6d1ba2dd792cb16222;Ceramic mug blue;Ceramic mug blue;;27.09.26 10:15;2.59;;11.14;;",
+    "00010242fe8c5a6d1ba2dd792cb16236;Ceramic mug blue;Ceramic mug blue;;27.09.26 11:10;45.59;;23.33;;",
+    "00010242fe8c5a6d1ba2dd792cb16236;Ceramic mug blue;Ceramic mug blue;;27.09.26 11:10;64.01;;38.14;;"
+   ],
+   "eol": "lf",
+   "bom": false,
+   "truth": {
+    "order": [
+     "order_id"
+    ],
+    "product": [
+     "product_id"
+    ],
+    "qty": [],
+    "date": [],
+    "time": [],
+    "variant": [],
+    "date_optional": [
+     "shipping_limit_date"
+    ],
+    "orders": {
+     "00010242fe8c5a6d1ba2dd792cb16245": {
+      "units": 3,
+      "lines": 3,
+      "day": null,
+      "clock": null
+     },
+     "00010242fe8c5a6d1ba2dd792cb16249": {
+      "units": 1,
+      "lines": 1,
+      "day": null,
+      "clock": null
+     },
+     "00010242fe8c5a6d1ba2dd792cb16222": {
+      "units": 2,
+      "lines": 2,
+      "day": null,
+      "clock": null
+     },
+     "00010242fe8c5a6d1ba2dd792cb16236": {
+      "units": 2,
+      "lines": 2,
+      "day": null,
+      "clock": null
+     }
+    },
+    "days": []
+   },
+   "verified": "exact",
+   "id": "s058"
+  }
+ ]
+}

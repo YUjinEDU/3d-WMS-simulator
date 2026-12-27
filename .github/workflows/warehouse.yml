@@ -2,49 +2,79 @@ name: Warehouse checks
 on: [push, pull_request]
 permissions:
   contents: read
-# A newer commit on a work branch stops the checks of the older one; on main and the integration branch every commit is checked.
-concurrency:
-  group: checks-${{ github.workflow }}-${{ github.ref }}-${{ contains(fromJSON('["refs/heads/main","refs/heads/YUjinEDU/selkie"]'), github.ref) && github.sha || 'latest' }}
-  cancel-in-progress: true
+# No run is stopped by a newer commit: a stopped run is reported as "cancelled", and nobody learns whether that commit was good.
+# Work branches get a short list instead (job "plan", scripts/ci_plan.js): Node 22 and the screens they changed. main, the
+# integration branch, pull requests and a commit message with [full] get everything.
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      nodes: ${{ steps.plan.outputs.nodes }}
+      browser: ${{ steps.plan.outputs.browser }}
+      engines: ${{ steps.plan.outputs.engines }}
+      appearance: ${{ steps.plan.outputs.appearance }}
+      package: ${{ steps.plan.outputs.package }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - id: plan
+        env: # as variables, never pasted into the script: a branch name or a message is somebody's text
+          CI_REF: ${{ github.ref_name }}
+          CI_EVENT: ${{ github.event_name }}
+          CI_MESSAGE: ${{ github.event.head_commit.message }}
+        run: node scripts/ci_plan.js --ref="$CI_REF" --event="$CI_EVENT" | tee -a "$GITHUB_OUTPUT"
+  # Four parts that need nothing from each other, each on its own machine: about 8 minutes instead of 24 (measured 2026-12-27).
   quick:
-    name: quick (node ${{ matrix.node }})
+    name: quick (node ${{ matrix.node }}, ${{ matrix.part.name }})
+    needs: plan
     runs-on: windows-latest
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        node: [20, 22, 24]
+        node: ${{ fromJSON(needs.plan.outputs.nodes) }}
+        part:
+          # check builds the page; test:ask:engine compares that build's engine with the command line
+          - { name: check, scripts: "doctor check test:ask:engine" }
+          - { name: session, scripts: "test:session" }
+          - { name: gates, scripts: "test:gates" }
+          - { name: lab, scripts: "test:lab" }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
       - run: npm ci
-      - run: npm run doctor
-      - run: npm run check
-      # the answer page's engine, built by check, against the command line (about 2 minutes)
-      - run: npm run test:ask:engine
-      - run: npm run test:session
-      - run: npm run test:gates
-      - run: npm run test:lab
+      - name: Run ${{ matrix.part.scripts }}
+        shell: bash
+        run: |
+          for script in ${{ matrix.part.scripts }}; do
+            echo "::group::npm run $script"
+            npm run "$script"
+            echo "::endgroup::"
+          done
   browser:
+    needs: plan
+    if: needs.plan.outputs.browser != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        checks:
-          - observation replay monitor
-          - operations roles experiments
-          - autonomous scanning shipment:screen handling
-          - ask:screen
+        checks: ${{ fromJSON(needs.plan.outputs.browser) }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: npm ci
       - run: npm run build
+      - name: ffmpeg for the film of the answer page
+        if: contains(matrix.checks, 'ask:film')
+        run: command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
       - name: Observe the warehouse in Chrome
         run: |
           node serve.js &
@@ -78,20 +108,62 @@ jobs:
           fi
       - name: Keep the answer page screenshots
         if: always() && contains(matrix.checks, 'ask:screen')
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ask-page-screenshots
           path: scripts/e2e/out/ask/
+          if-no-files-found: warn
+      - name: Keep the film of the answer page
+        if: always() && contains(matrix.checks, 'ask:film')
+        uses: actions/upload-artifact@v7
+        with:
+          name: ask-film
+          path: |
+            scripts/e2e/out/film/*.gif
+            scripts/e2e/out/film/*.mp4
+            scripts/e2e/out/film/film.json
+          if-no-files-found: warn
+
+  # The answer page's engine in Firefox and WebKit: the example and a 30-order file, each compared with the command line's
+  # answer, trial digests included (scripts/e2e/engines.js). Playwright is not a dependency: only this job installs it.
+  engines:
+    needs: plan
+    if: needs.plan.outputs.engines == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      PLAYWRIGHT_VERSION: 1.66.1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run build
+      - name: Install Playwright with Firefox and WebKit (not saved to package.json)
+        run: |
+          npm install --no-save --no-package-lock "playwright@$PLAYWRIGHT_VERSION"
+          npx --no-install playwright install --with-deps firefox webkit
+      - name: Compute the answers in Firefox and WebKit and compare with the command line
+        run: node scripts/e2e/engines.js firefox webkit
+      - name: Keep the comparison
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: engines-report
+          path: scripts/e2e/out/engines/
           if-no-files-found: warn
 
   # What the page looks like, as files: screenshots and the computed style of every element. Two runs are compared with
   # scripts/e2e/appearance_diff.js (download the artifact of each run with gh run download).
   appearance:
+    needs: plan
+    if: needs.plan.outputs.appearance == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: npm ci
@@ -110,7 +182,7 @@ jobs:
           export CHROME_PATH="$(which google-chrome)"
           export APPEARANCE_OUT="$GITHUB_WORKSPACE/appearance"
           npm run test:appearance
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: appearance
@@ -121,6 +193,8 @@ jobs:
   # The npm package as a person gets it: npm pack, a new empty folder outside the repository, `npx` and the installed package with a
   # folder that cannot be written (scripts/test_package.js). Nothing is published.
   package:
+    needs: plan
+    if: needs.plan.outputs.package == 'true'
     name: package (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
@@ -129,8 +203,8 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: npm ci

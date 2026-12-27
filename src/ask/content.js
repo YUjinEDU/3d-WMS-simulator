@@ -38,87 +38,153 @@
     return { words: en, notice: W.lang === "en" ? null : W.englishOnly };
   }
 
-  /** The chart: one row per crew size from 1 to the largest; minutes from the first pick trip, written as clock times. */
-  function chartOf(answer, W) {
-    const d = answer.decision, origin = minuteOf(d.originClock), at = (min) => (origin === null ? W.duration(min) : clock(origin + min));
-    const byCrew = new Map((d.rows || []).map((r) => [r.pickers, r])), hi = Math.max(8, ...byCrew.keys()), rows = [], values = [];
-    for (let n = 1; n <= hi; n++) {
-      const r = byCrew.get(n), p = r && r.packed;
-      if (!r || !p || d.mode === "untrusted") { rows.push({ pickers: n, label: W.pickers(n), kind: "not", note: r && !p ? W.failed : W.notSimulated, title: `${W.pickers(n)}: ${r && !p ? W.failed : W.notSimulated}` }); continue; }
-      const kind = !r.ok ? "failed" : r.tried === 1 ? "scout" : "done";
-      values.push(p.min, p.max);
-      rows.push({ pickers: n, label: W.pickers(n), kind, mean: p.mean, min: p.min, max: p.max, meanText: at(p.mean), chosen: d.shown === n,
-        note: kind === "scout" ? W.oneTry : kind === "failed" ? W.failed : d.shown === n ? W.chosen : "", title: W.rowTitle(n, at(p.mean), at(p.min), at(p.max)) });
+  /**
+   * Charts, one per decision, on one scale: rows per crew size from 1 to the largest, in clock minutes (minutes since the first
+   * pick trip when the file has no clock), so two days of one file are read against the same ticks. list: [{ decision, title }].
+   */
+  function chartsOf(list, W, running) { // running: the search goes on, so a crew without a try has not had its turn yet
+    const charts = [], values = [];
+    let timed = false;
+    for (const { decision: d, title } of list) {
+      const origin = minuteOf(d.originClock), o = origin === null ? 0 : origin;
+      timed = timed || origin !== null;
+      const byCrew = new Map((d.rows || []).map((r) => [r.pickers, r])), hi = Math.max(8, ...byCrew.keys()), rows = [];
+      for (let n = 1; n <= hi; n++) {
+        const r = byCrew.get(n), p = r && r.packed;
+        if (!r || !p || d.mode === "untrusted") { const note = r && !p ? W.failed : running ? W.notYet : W.notSimulated; rows.push({ pickers: n, label: W.pickers(n), kind: "not", note, title: `${W.pickers(n)}: ${note}` }); continue; }
+        rows.push({ pickers: n, label: W.pickers(n), kind: !r.ok ? "failed" : r.tried === 1 ? "scout" : "done", mean: o + p.mean, min: o + p.min, max: o + p.max, chosen: d.shown === n });
+      }
+      const drawn = rows.filter((r) => r.kind !== "not");
+      if (!drawn.length) { charts.push(null); continue; }
+      // The scale is set by the answer's crew and the larger ones (and one smaller): a crew far slower is drawn at the edge,
+      // with its time written, so the crews that matter are not squeezed into a few pixels.
+      const near = d.shown ? drawn.filter((r) => r.pickers >= d.shown - 1) : drawn;
+      for (const r of near.length >= 2 ? near : drawn) values.push(r.min, r.max);
+      const deadline = d.deadlineMin === null || d.deadlineMin === undefined ? null : { at: o + d.deadlineMin };
+      if (deadline) values.push(deadline.at);
+      charts.push({ title, rows, drawn, deadline });
     }
-    if (!values.length) return null;
-    // The scale is set by the answer's crew and the larger ones (and one smaller): a crew far slower is drawn at the edge,
-    // with its time written, so the crews that matter are not squeezed into a few pixels.
-    const drawn = rows.filter((r) => r.kind !== "not"), near = d.shown ? drawn.filter((r) => r.pickers >= d.shown - 1) : drawn;
-    if (near.length >= 2 && near.length < drawn.length) { values.length = 0; for (const r of near) values.push(r.min, r.max); }
-    const deadline = d.deadlineMin === null || d.deadlineMin === undefined ? null : { at: d.deadlineMin, text: W.deadline(at(d.deadlineMin)) };
-    if (deadline) values.push(deadline.at);
-    const lo = Math.min(...values), top = Math.max(...values), span = top - lo;
+    if (!values.length) return list.map(() => null);
+    const at = (t) => (timed ? clock(t) : W.duration(t)), lo = Math.min(...values), top = Math.max(...values), span = top - lo;
     let step = span > 360 ? 120 : span > 150 ? 60 : span > 50 ? 30 : 15;
-    // Ticks on whole clock steps (07:30, 08:00 ...), not on whole minutes since the first trip.
-    const shift = origin === null ? 0 : origin, edges = () => [Math.floor((lo + shift - step / 3) / step) * step - shift, Math.ceil((top + shift + step / 3) / step) * step - shift];
+    // Ticks on whole clock steps (07:30, 08:00 ...), at most six: they must fit a phone.
+    const edges = () => [Math.floor((lo - step / 3) / step) * step, Math.ceil((top + step / 3) / step) * step];
     let [from, to] = edges();
-    while ((to - from) / step > 5) { step *= 2; [from, to] = edges(); } // at most six ticks: they must fit a phone
+    while ((to - from) / step > 5) { step *= 2; [from, to] = edges(); }
     const ticks = [];
     for (let t = from; t <= to + 1e-9; t += step) ticks.push({ at: t, text: at(t) });
-    for (const r of drawn) r.beyond = r.max > to;
-    return { title: W.chartTitle, key: W.chartKey, rows, deadline, axis: { from, to, ticks } };
+    return charts.map((c, i) => {
+      if (!c) return null;
+      for (const r of c.drawn) Object.assign(r, { meanText: at(r.mean), beyond: r.max > to, note: r.kind === "scout" ? W.oneTry : r.kind === "failed" ? W.failed : r.chosen ? W.chosen : "", title: W.rowTitle(r.pickers, at(r.mean), at(r.min), at(r.max)) });
+      return { title: c.title, key: i === list.length - 1 ? W.chartKey : null, rows: c.rows, deadline: c.deadline && { at: c.deadline.at, text: W.deadline(at(c.deadline.at)) }, axis: { from, to, ticks } };
+    });
+  }
+  const chartOf = (answer, W, running) => chartsOf([{ decision: answer.decision, title: W.chartTitle }], W, running)[0];
+
+  // The fields a visitor can name, in the reader's order (lab/lib/columns.js); order and product are needed, the rest help.
+  const FIELDS = ["order", "sku", "size", "qty", "time"];
+  /** The column form: the file's header, and per field the column chosen now (its index in the header, or -1). */
+  const columnForm = (header, chosen, W, intro, fields) => ({ intro, header: header.map(String), none: W.columnNone, keep: W.columnKeep, run: W.columnsRun,
+    fields: fields.map((f) => ({ field: f, label: W.fields[f], need: f === "order" || f === "sku", at: chosen[f] === undefined ? -1 : header.map(String).indexOf(String(chosen[f])) })) });
+
+  /** "Your file was read as: ...", and the form to correct it when the file's header came with the answer. */
+  function readingOf(answer, W) {
+    const cols = (answer.orders && answer.orders.columns) || {}, pairs = FIELDS.filter((f) => cols[f] !== undefined && cols[f] !== null).map((f) => [W.fields[f], String(cols[f])]);
+    if (!pairs.length) return null;
+    const header = Array.isArray(answer.header) && answer.header.length ? answer.header : null;
+    return { text: W.readAs(pairs), fix: header ? { summary: W.readFix, ...columnForm(header, cols, W, null, FIELDS) } : null };
   }
 
-  /** A refusal of the command line: "this order file cannot be used yet:\n- reason\n- reason\nnext step". */
+  /**
+   * A refusal: "this order file cannot be used yet:\n- reason\n- reason\nnext step", or one sentence about the day or the
+   * deadline. With ask (what the reader is not sure of) it is a question with one button per column that could be meant.
+   */
   function refusalOf(answer, W) {
     const lines = answer.refused.split("\n"), reasons = lines.filter((l) => l.startsWith("- ")).map((l) => l.slice(2));
     const more = reasons.length && /^and \d+ more$/.test(reasons.at(-1)) ? Number(/\d+/.exec(reasons.pop())[0]) : 0;
     const list = reasons.length ? reasons : [answer.refused];
-    const columns = list.length > 0 && list.every((r) => /^no (order|sku) column in: /.test(r));
+    // A needed column nothing in the file looks like cannot be asked with buttons: then the form with the whole header asks for both.
+    const open = answer.ask || [], blank = open.some((x) => (x.field === "order" || x.field === "sku") && !(x.candidates && x.candidates.length));
+    const asks = blank ? [] : open.filter((x) => x.candidates && x.candidates.length);
+    const columns = blank || (!asks.length && list.length > 0 && list.every((r) => /^no (order number|product) column found: /.test(r)));
+    const ask = asks.length ? { intro: W.askIntro, questions: asks.map((x) => ({ text: W.askQuestion(W.fields[x.label === "date" ? "date" : x.field] || String(x.label)),
+      choices: x.candidates.map((c) => ({ text: W.askUse(String(c.column)), why: W.askWhy(String(c.why || "")), samples: Array.isArray(c.samples) && c.samples.length ? W.samples(c.samples.slice(0, 4).map(String)) : null,
+        option: { ...(x.option || {}), [x.field]: String(c.column) } })) })) } : null;
     return {
-      refusal: { head: columns ? W.columnsHead : W.refusedHead, reasons: list, more: more ? W.refusedMore(more) : null, next: columns ? null : W.refusedNext, said: W.readerSaid },
-      columns: columns ? { intro: W.columnsIntro, header: (answer.header || []).map(String), order: W.orderColumn, sku: W.skuColumn, none: W.columnNone, run: W.columnsRun } : null,
+      refusal: { head: ask ? W.askHead : columns ? W.columnsHead : W.refusedHead, reasons: list, more: more ? W.refusedMore(more) : null, next: columns || ask ? null : W.refusedNext, said: W.readerSaid },
+      columns: columns ? columnForm(answer.header || [], {}, W, W.columnsIntro, ["order", "sku"]) : null, ask,
     };
   }
 
-  const TONE = { none: "warn", unfinished: "bad", untrusted: "bad" };
+  const TONE = { none: "warn", unfinished: "bad", untrusted: "bad" }, RANK = { ok: 0, warn: 1, bad: 2 };
+  const toneOf = (d) => TONE[d.mode] || (d.limit && d.limit.kind === "most-pickers" && d.shown === 8 ? "warn" : "ok");
+  const unique = (lists) => [...new Set(lists.flat())];
+  /** The day select: the file's days; for an answer of two days, or a file with enough days for one, also "a normal day and the busiest day" (no day). */
+  function daysOf(answer, W, both) {
+    const day = answer.orders && answer.orders.day;
+    if (!day || !day.all || day.all.length < 2) return null;
+    const options = day.all.map((x) => ({ value: x.day, text: W.dayOption(x.day, x.lines), selected: !both && x.day === day.used }));
+    if (both || day.all.length >= 5) options.unshift({ value: "", text: W.daysBoth, selected: both }); // 5 days: what a normal day takes (lab/lib/orderDay.js)
+    return { head: W.daysHead, intro: both ? W.daysIntroBoth : W.daysIntro(day.used, day.by), run: W.daysRun, options };
+  }
+
   function contentOf(state, W) {
-    const base = { kind: state.kind, tone: "ok", label: null, headline: null, rest: null, limit: null, notice: null, chart: null, table: null,
-      assumed: null, notCovered: null, problems: null, days: null, refusal: null, columns: null, progress: null, error: null, actions: [], status: "" };
+    const base = { kind: state.kind, tone: "ok", label: null, reading: null, headline: null, rest: null, limit: null, caution: null, notice: null, chart: null, charts: null, parts: null, table: null, tables: null,
+      assumed: null, notCovered: null, problems: null, days: null, refusal: null, columns: null, ask: null, progress: null, error: null, actions: [], status: "" };
     const label = state.label === "example" ? W.exampleLabel : state.label === "late" ? W.lateLabel : W.yoursLabel(String(state.fileName || W.pastedName));
     if (state.kind === "reading") return { ...base, tone: "busy", label, progress: { text: W.reading(String(state.fileName || W.pastedName)), crews: null }, actions: ["cancel"], status: W.reading(String(state.fileName || W.pastedName)) };
     if (state.kind === "cancelled") return { ...base, tone: "warn", label, headline: W.cancelled, actions: ["back"], status: W.cancelled };
     if (state.kind === "error") return { ...base, tone: "bad", label, error: { head: W.errorHead, text: W.errorText, detail: String(state.error || "") }, actions: ["retry", "back"], status: W.errorHead };
-    if (state.kind === "unavailable") return { ...base, tone: "warn", label, error: { head: W.unavailableHead, text: state.tooBig ? W.tooBig(state.tooBig) : W.unavailableText, detail: "" }, actions: ["back"], status: W.unavailableHead };
+    if (state.kind === "unavailable") return { ...base, tone: "warn", label, error: { head: W.unavailableHead, text: state.tooBig ? W.tooBig(state.tooBig) : state.missing ? W.unsupported(String(state.missing)) : W.unavailableText, detail: "" }, actions: ["back"], status: W.unavailableHead };
     const progressText = [W.running, state.done ? W.progress(state.done) : ""].filter(Boolean).join(" ");
-    const crewsDone = (answer) => { const c = ((answer && answer.decision.rows) || []).filter((r) => r.complete).map((r) => r.pickers); return c.length ? W.crewsDone(c.join(", ")) : W.noneDone; };
+    // The engine's partial is { estimate, rounds: [{ role, day, decision }] }; the stand-in's is one { decision }.
+    const roundsOf = (p) => (!p ? [] : p.rounds ? p.rounds : p.decision ? [p] : []);
+    // Crews with every try done; before any, tries already in are first results (one try each), not nothing.
+    const crewsDone = (answer) => { const last = roundsOf(answer).at(-1), rows = (last && last.decision.rows) || [], c = rows.filter((r) => r.complete).map((r) => r.pickers); return c.length ? W.crewsDone(c.join(", ")) : rows.some((r) => r.packed) ? W.firstResults : W.noneDone; };
     if (state.kind === "running" && !(state.answer && (state.answer.words || state.answer.answer))) {
-      // Rows so far, and no sentence yet: the answer is worded when the search ends.
-      return { ...base, tone: "busy", label, progress: { text: progressText, crews: crewsDone(state.answer) }, chart: state.answer ? chartOf(state.answer, W) : null, actions: ["cancel"], status: W.running };
+      // Rows so far, and no sentence yet: the answer is worded when the search ends. One chart per day, on one scale.
+      const rounds = roundsOf(state.answer), e = state.answer && state.answer.estimate;
+      const charts = chartsOf(rounds.map((r) => ({ decision: r.decision, title: r.role && rounds.length > 1 ? W.partTitle(r.role, String(r.day)) : W.chartTitle })), W, true).filter(Boolean);
+      return { ...base, tone: "busy", label, chart: charts[0] || null, charts: charts.length > 1 ? charts : null, actions: ["cancel"], status: W.running,
+        progress: { text: progressText, crews: crewsDone(state.answer), estimate: e ? W.estimate(W.seconds(e.lowSec), W.seconds(e.highSec), e.rows, e.jobs) : null, background: e ? W.background : null } };
     }
     const answer = state.answer;
     if (answer.refused !== undefined) {
       const r = refusalOf(answer, W);
       return { ...base, tone: "bad", label, ...r, actions: ["back"], status: r.refusal.head };
     }
-    const { words, notice } = wordsFor(answer, W), d = answer.decision, [headline, rest] = firstSentence(words.answer);
-    const partial = state.kind === "partial" || state.kind === "running";
-    const out = { ...base, tone: TONE[d.mode] || (d.limit && d.limit.kind === "most-pickers" && d.shown === 8 ? "warn" : "ok"), label, headline, rest, limit: words.limit || null,
-      notice: [partial ? W.soFar : null, notice].filter(Boolean).join(" ") || null, chart: chartOf(answer, W),
-      table: { caption: W.tableCaption, columns: words.table.columns, rows: words.table.rows, note: words.table.note },
-      assumed: words.assumptions, notCovered: W.notCovered, problems: words.problems.length ? words.problems : null,
-      actions: partial ? ["cancel"] : state.label === "yours" ? ["back"] : [], status: partial ? W.status.partial : state.label === "yours" ? W.status.final : W.status.example };
+    const { words, notice } = wordsFor(answer, W), partial = state.kind === "partial" || state.kind === "running";
+    const done = { label, reading: readingOf(answer, W), caution: W.caution, notCovered: W.notCovered, actions: partial ? ["cancel"] : state.label === "yours" ? ["back"] : [],
+      status: partial ? W.status.partial : state.label === "yours" ? W.status.final : W.status.example };
+    if (answer.parts) {
+      // A file of several days: one headline over the days, then each day's answer and chart (one scale); what is assumed is said once.
+      const each = answer.parts.map((p, i) => ({ p, w: (words.parts && words.parts[i]) || { ...p, title: W.partTitle(p.role, p.day) } }));
+      const charts = chartsOf(each.filter((x) => x.p.decision).map((x) => ({ decision: x.p.decision, title: null })), W);
+      let k = 0;
+      const parts = each.map(({ p, w }) => { const [h, rest] = firstSentence(w.answer || ""); return { title: w.title, headline: h, rest: rest || null, limit: (p.decision && w.limit) || null, chart: p.decision ? charts[k++] : null, tone: p.decision ? toneOf(p.decision) : "warn" }; });
+      const simulated = each.filter((x) => x.p.decision);
+      const problems = unique(simulated.map((x) => x.w.problems || []));
+      return { ...base, ...done, tone: parts.reduce((t, p) => (RANK[p.tone] > RANK[t] ? p.tone : t), "ok"), headline: words.answer, notice, parts,
+        tables: simulated.map(({ w }) => ({ caption: W.tableFor(w.title), columns: w.table.columns, rows: w.table.rows, note: w.table.note, closed: true })),
+        // What both days assume is said once; what differs (the day, its clock) under the day's title.
+        assumed: (() => { const all = simulated.map((x) => x.w.assumptions), common = all[0].filter((a) => all.every((l) => l.includes(a)));
+          return [...common, ...simulated.flatMap((x) => x.w.assumptions.filter((a) => !common.includes(a)).map((a) => W.forDay(x.w.title, a)))]; })(), problems: problems.length ? problems : null, days: daysOf(answer, W, true) };
+    }
+    const d = answer.decision, [headline, rest] = firstSentence(words.answer);
+    const out = { ...base, ...done, tone: toneOf(d), headline, rest, limit: words.limit || null,
+      notice: [partial ? W.soFar : null, notice].filter(Boolean).join(" ") || null, chart: chartOf(answer, W, partial),
+      // behind a closed <details>: its summary says what it is, so the caption is for screen readers only
+      table: { caption: W.tableCaption, columns: words.table.columns, rows: words.table.rows, note: words.table.note, closed: true },
+      assumed: words.assumptions, problems: words.problems.length ? words.problems : null, days: daysOf(answer, W, false) };
     if (partial) out.progress = { text: progressText, crews: crewsDone(answer) };
-    const day = answer.orders && answer.orders.day;
-    if (day && day.all && day.all.length > 1) out.days = { head: W.daysHead, intro: W.daysIntro(day.used), run: W.daysRun, options: day.all.map((x) => ({ value: x.day, text: W.dayOption(x.day, x.lines), selected: x.day === day.used })) };
     return out;
   }
   /** The why answer below the example: the question, the cause in one sentence, the rest, the stages as a table. */
   function whyOf(why, W) {
     const [headline, rest] = firstSentence(why.answer);
     return { head: W.whyHead(why.pickers), intro: W.whyIntro(why.pickers, why.deadline), headline, rest, causes: why.causes || null, moment: why.moment ? W.whyMoment : null,
-      notice: why.lang === W.lang ? null : W.englishOnly, table: { caption: why.table.columns[0], columns: why.table.columns, rows: why.table.rows, note: why.table.note },
+      notice: why.lang === W.lang ? null : W.englishOnly, table: { caption: why.table.columns[0], columns: why.table.columns, rows: why.table.rows, note: why.table.note, hideCaption: true }, // the first column says it already
       assumed: { head: W.whyAssumed, items: why.assumptions }, problems: why.problems && why.problems.length ? why.problems : null };
   }
-  return { contentOf, whyOf, firstSentence, chartOf, refusalOf, clock, textKey };
+  return { contentOf, whyOf, firstSentence, chartOf, chartsOf, refusalOf, clock, textKey };
 });

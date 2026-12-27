@@ -2,11 +2,14 @@
 // P17 and P18: check your orders, run trials, look back at them, prove that a saved one still repeats.
 const { freeze, readTextInfo, TRIAL_SCHEMA, PARAMETERS, NOT_USED, RULES } = require("../lib/spec");
 const { readOrders } = require("../lib/orders");
+const { splitDays } = require("../lib/orderDay");
+const { readingSentence, askSentence } = require("../lib/columns");
+const { hhmm } = require("../lib/question");
 const { runJob, versions, floor } = require("../lib/engine");
 const { compare, verdict, GOOD, MEANING } = require("../lib/compare");
 const { patch, runArms, finish, oneSeed, SEEDS } = require("../lib/experiment");
 const { BUILT_IN, STUDY_LEVELS } = require("../lib/policy");
-const { RANGE, CAD, UNSUPPORTED } = require("../lib/layout");
+const { RANGE, CAD, UNSUPPORTED, BLOCK_KEYS, BLOCK_RULES } = require("../lib/layout");
 const { RULES: WORK_RULES } = require("../../src/core/sim/planning/workRules");
 const { KINDS } = require("../../src/core/sim/subsystems/disruptions");
 const store = require("../lib/store");
@@ -21,18 +24,31 @@ module.exports = [{
   schema: { type: "object", additionalProperties: false, properties: {} }, readOnly: true,
   run: () => ({ parameters: PARAMETERS, parametersWithoutEffect: [...NOT_USED], rules: { ...Object.fromEntries(Object.entries(WORK_RULES).map(([k, v]) => [k, Object.keys(v)])),
     facePolicy: ["original", "recorded-first"], packFlow: ["direct", "handled", "line"], other: RULES.filter((k) => !(k in WORK_RULES) && k !== "facePolicy" && k !== "packFlow") },
-    policies: BUILT_IN, policyObservationLevels: STUDY_LEVELS, layout: { range: RANGE, cad: CAD, unsupported: UNSUPPORTED },
+    policies: BUILT_IN, policyObservationLevels: STUDY_LEVELS, layout: { range: RANGE, cad: CAD, unsupported: UNSUPPORTED, block: { keys: BLOCK_KEYS, rules: BLOCK_RULES, forklifts: 0 } },
     disturbances: Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, { target: v.target ?? null, amount: v.amount ?? null, needsMinutes: !v.instant }])),
     metrics: Object.fromEntries(Object.entries(GOOD).map(([k, v]) => [k, (v > 0 ? "more is better" : "less is better") + (MEANING[k] ? ": " + MEANING[k] : "")])), versions: versions(), limits: LIMITS }),
 }, {
-  name: "check_orders", description: "Read an order CSV without simulating: errors by line, how it will be interpreted, which SKUs the racks do not hold.", readOnly: true,
-  fromFile: (file, { strategy, layout, ...orders }) => ({ orders: { file, ...orders }, ...(strategy && { strategy }), ...(layout && { layout }) }),
-  schema: { type: "object", additionalProperties: false, required: ["orders"], properties: { orders: TRIAL_SCHEMA.properties.orders, strategy: TRIAL_SCHEMA.properties.strategy, layout: TRIAL_SCHEMA.properties.layout } },
-  run({ orders, strategy, layout }, ctx) {
+  name: "check_orders", description: "Read an order file (CSV or Excel) without simulating: errors by line, how it will be interpreted, which SKUs the racks do not hold. A file of several days is cut to one day, as people does: the days are listed, with the day read (day, or which: largest, busiest, normal).", readOnly: true,
+  fromFile: (file, { strategy, layout, day, which, ...orders }) => ({ orders: { file, ...orders }, ...(strategy && { strategy }), ...(layout && { layout }), ...(day && { day }), ...(which && { which }) }),
+  schema: { type: "object", additionalProperties: false, required: ["orders"], properties: { orders: TRIAL_SCHEMA.properties.orders, strategy: TRIAL_SCHEMA.properties.strategy, layout: TRIAL_SCHEMA.properties.layout,
+    day: { type: "string", description: "A file of several days: read this day (YYYY-MM-DD)" }, which: { enum: ["largest", "busiest", "normal"], description: "Without day: the busiest day the engine takes (largest, default), the busiest, or the normal day (the median; needs 5 days)" } } },
+  run({ orders, strategy, layout, day, which }, ctx) {
     if (!orders.file) throw Error("orders.file is required");
     const { job, inputs } = freeze({ orders, ...(strategy && { strategy }), ...(layout && { layout }) }, ctx.baseDir), { source, file, from, count, ...options } = job.orders;
-    const { waves, ...result } = readOrders(inputs[file], floor(job, inputs).warehouse, options), { encoding } = readTextInfo(orders.file, ctx.baseDir);
-    return { ...result, encoding: encoding ?? "UTF-8", waves: waves.slice(0, 5).map((w) => ({ id: w.id, atMin: w.atMin, orders: w.orders.length, lines: w.orders.reduce((n, o) => n + o.lines.length, 0) })) };
+    const info = readTextInfo(orders.file, ctx.baseDir), { encoding } = info;
+    // One reader for the days (orderDay.js): the limit (50,000 rows, a row being one visit, as people and why run) holds for the day read, not for the file.
+    const d = splitDays(inputs[file], { day, which: which ?? "largest", columns: options.columns, dateOrder: options.dateOrder, sourceNote: info.note });
+    const days = { count: d.days.length, list: d.days.map(({ day: x, orders: o, lines, units, fits }) => ({ day: x, orders: o, lines, units, fits })), busiest: d.busiest, normal: d.normal, chosen: d.chosen, notes: d.notes };
+    if (!d.ok && d.stage === "table") { // rows the reader refuses: its own report (it also checks the SKUs)
+      const { waves, ...result } = readOrders(inputs[file], floor(job, inputs).warehouse, { ...options, countBy: "visits" });
+      return { ...result, days, encoding: encoding ?? "UTF-8", waves: waves.slice(0, 5) };
+    }
+    if (!d.ok) return { ok: false, errors: d.errors, warnings: d.warnings, days, encoding: encoding ?? "UTF-8", waves: [] };
+    const { waves, ...result } = readOrders(d.text, floor(job, inputs).warehouse, { ...options, countBy: "visits" });
+    // The clock of the day read: its first and last order, when the file has clock times.
+    const clock = d.origin !== null && result.columns.time && !d.dateOnly ? { first: hhmm(Math.round(d.origin)), last: hhmm(Math.round(d.origin + result.summary.spanMin)) } : null;
+    const notes = [...new Set([...(d.readNotes ?? []), ...(result.notes ?? [])])]; // said in the reading line, not again in the warnings
+    return { ...result, notes, readingText: readingSentence({ ...result, notes }), clock, warnings: [...d.warnings.filter((w) => !result.warnings.includes(w)), ...result.warnings].filter((w) => !notes.includes(w)), days, encoding: encoding ?? "UTF-8", waves: waves.slice(0, 5).map((w) => ({ id: w.id, atMin: w.atMin, orders: w.orders.length, lines: w.orders.reduce((n, o) => n + o.lines.length, 0) })) };
   },
 }, {
   name: "run", description: "Simulate a shift, on several seeds, optionally against variants. Results are saved; asking again reuses finished trials.",

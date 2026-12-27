@@ -11,10 +11,7 @@ const { rerouteVisits } = require("../../footwear/routing");
 const DETOUR_M = 25; // the longest way round, over the way as planned, that beats waiting at a taken aisle
 const REROUTES = 3; // times a trip
 
-// lineRule "visit": seconds for each further unit of one visit (reach, grab, into the tote). Measured on a real pick
-// log: a further loose piece 0.88 s at the median (0.84 to 0.95), a whole case 4.3 s; a second log shows about 0 s
-// (docs/data/unit-time.md). The setting unitSec (0 to 5 s) replaces it, e.g. for cases or bulky goods.
-const VISIT_UNIT_SEC = 0.9;
+const { VISIT_UNIT_SEC } = require("../visitUnit"); // lineRule "visit": seconds for each further unit of one visit
 
 class PickingMethods {
   // lineRule "visit": the stop at index i continues the visit of the stop before it (same order, same cell), so it
@@ -633,7 +630,8 @@ class PickingMethods {
               }
             }
           }
-          const locked = aisle && (aisle.forklift || aisle.forkliftWaiters.size > 0 ||
+          // A grid with an admission rule of its own (carrier "tote", movement/toteGrid.js) says whether it would wait.
+          const locked = this.traffic.refuses ? this.traffic.refuses(p.id, targetAisleId, p.waypoints, p.step) : aisle && (aisle.forklift || aisle.forkliftWaiters.size > 0 ||
             (aisle.pickers.size > 0 && !aisle.pickers.has(p.id) && (aisle.mode === "uturn" || aisle.dir !== entryDir)));
           if (locked || longPickAhead) {
             const curCorrX = this.nearestCorridorX(p.x);
@@ -729,7 +727,8 @@ class PickingMethods {
           const comp = unit !== null ? { search: 0, touch: unit, scan: 0, interruption: 0, total: unit }
             : samplePickComponents(this.streams.event("pick.time", p.id, stop.taskKey), stop.slot.y, this.config, p.pickFactor, interruptionRng);
           p.pickComponents = comp;
-          p.pickDuration = comp.total;
+          // A grid that charges company in the aisle (toteGrid.js, setting companySec) adds it here.
+          p.pickDuration = this.traffic.companyCharge ? comp.total + this.traffic.companyCharge(p.id, unit === null) : comp.total;
           p.phase = "transfer";
           p.elapsed = 0;
           p.pickedCurrent = false;

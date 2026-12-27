@@ -100,13 +100,13 @@ class TrafficGrid {
     this._front = undefined;
     this.lcX = lc.x;
     this.ccX = cc.x;
-    this.rcX = rc.x;
+    this.rcX = rc ? rc.x : Infinity; // a floor of one block (profile "block") has no east corridor
     // z extent of each corridor [z0, z1, ...] in LC, CC, RC order when the floor says they end (profile "generated");
     // undefined: each is a band of x over the whole hall, as on the CAD plan.
     this.corridorZ = this.floor.profile === "generated" ? this.floor.corridors.flatMap((c) => [c.z0, c.z1]) : undefined;
     this.aisleZs = this.floor.blocks[0].rows.slice();
     this.leftAisleZs = this.aisleZs;
-    this.rightAisleZs = rc.zs.length ? rc.zs.slice() : this.aisleZs;
+    this.rightAisleZs = !rc ? [] : rc.zs.length ? rc.zs.slice() : this.aisleZs;
     // Generated floor: which rows of aisleZs the east block has (an east point at a missing row is no aisle), and the
     // racks from the locations (rackClearance.racksForGrid takes them). undefined on the CAD plan.
     this.rightRowOk = this.corridorZ === undefined ? undefined : this.aisleZs.map((z) => this.rightAisleZs.some((r) => Math.abs(r - z) < 0.01));
@@ -1392,6 +1392,7 @@ module.exports = {
   CORRIDOR_HALF_W,
   CORRIDOR_USABLE_HALF_W,
   PERSONAL_RADIUS,
+  Cell, // movement/toteGrid.js classifies with it
   MIN_SEPARATION,
   laneBiasFor,
   TrafficGrid,

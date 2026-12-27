@@ -4,6 +4,7 @@
 import { CanvasTexture, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneBufferGeometry, RepeatWrapping } from "three";
 import { signTexture } from "../textures";
 import { C, Kit, QuadKit, labelAtlas, atlasMaterial } from "./kit";
+import { t } from "../../words";
 
 export const TURNTABLE_H = 0.06, TURNTABLE_R = 0.64;
 const MAST_X = 0.72; // m east of the column
@@ -158,11 +159,11 @@ export function makeBuildArea(line, wallH) {
   group.add(flat.mesh(undefined, { cast: false }));
 
   const texts = [
-    { text: "택배 C1", bg: "#0e6b60", fg: "#ffffff" }, { text: "택배 C2", bg: "#0e6b60", fg: "#ffffff" },
-    { text: "매장 P1", bg: "#8a4a12", fg: "#ffffff" }, { text: "매장 P2", bg: "#8a4a12", fg: "#ffffff" },
-    { text: "빈 팔레트 · 접은 케이지" }, { text: "출고 작업장", bg: "#1f2933", fg: "#ffffff" },
+    { text: t("sign.parcel.c1"), bg: "#0e6b60", fg: "#ffffff" }, { text: t("sign.parcel.c2"), bg: "#0e6b60", fg: "#ffffff" },
+    { text: t("sign.store.p1"), bg: "#8a4a12", fg: "#ffffff" }, { text: t("sign.store.p2"), bg: "#8a4a12", fg: "#ffffff" },
+    { text: t("sign.empty") }, { text: t("fv.workstation"), bg: "#1f2933", fg: "#ffffff" },
   ];
-  const atlas = labelAtlas(texts, { cols: 3, font: "bold 46px sans-serif" }), q = new QuadKit();
+  const atlas = labelAtlas(texts, { cols: 3, font: 'bold 46px "Pretendard Variable", sans-serif' }), q = new QuadKit();
   line.places.forEach((p, i) => decal(q, atlas, i, colX + 1.15, p.z, 0.62, 0.23));
   decal(q, atlas, 4, sx - 0.8, sz, 1.0, 0.32);
   // hanging board over the column, both faces
@@ -192,11 +193,11 @@ export function makeLanes(lanes) {
       const w = Math.min(1.14, Math.abs(spots[1].x - spots[0].x) - 0.08); // cages stand closer than pallets
       for (const s of spots) paint(k, s.x, s.z, w, 1.16, 0xf4f4f4, 0.025, 0.0055);
       q.push({ x: x0 - 0.32, z });
-      texts.push({ text: (bay === "B" ? "매장 " : "택배 ") + bay + (side < 0 ? "-1" : "-2"), bg: bay === "B" ? "#8a4a12" : "#0e6b60", fg: "#ffffff" });
+      texts.push({ text: (bay === "B" ? t("sign.store") : t("sign.parcel")) + bay + (side < 0 ? "-1" : "-2"), bg: bay === "B" ? "#8a4a12" : "#0e6b60", fg: "#ffffff" });
     }
   }
   group.add(k.mesh(undefined, { cast: false }));
-  const atlas = labelAtlas(texts, { cols: 2, font: "bold 52px sans-serif" }), quads = new QuadKit();
+  const atlas = labelAtlas(texts, { cols: 2, font: 'bold 52px "Pretendard Variable", sans-serif' }), quads = new QuadKit();
   q.forEach((p, i) => decal(quads, atlas, i, p.x, p.z, 0.95, 0.36));
   group.add(quads.mesh(atlasMaterial(atlas.texture), { cast: false, receive: false }));
   return group;
@@ -204,7 +205,7 @@ export function makeLanes(lanes) {
 
 // Door sign textures by role (the sign boards are the building's).
 let roleSigns = null;
-export const doorSignMaps = () => roleSigns || (roleSigns = ["① 입고 A", "② 매장 출고 B", "③ 택배 출고 C"].map((t) => signTexture(t, { bg: "#0d3b66" })));
+export const doorSignMaps = () => roleSigns || (roleSigns = [t("sign.door.in"), t("sign.door.store"), t("sign.door.parcel")].map((t) => signTexture(t, { bg: "#0d3b66" })));
 
 export const filmMaterial = () => new MeshLambertMaterial({ color: 0xe8f0f6, transparent: true, opacity: 0.5, depthWrite: false });
 export const strapMaterial = () => new MeshBasicMaterial({ color: 0xffffff });
