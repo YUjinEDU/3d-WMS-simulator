@@ -383,11 +383,52 @@ Proposed sentences for the page (not yet in `src/core/words/`, there is no rooms
 - **Best sellers next to packing** has two readings, and both are built: *the aisles next to packing are filled first* (the pilot's; it puts about 40 % of the day's work into one aisle) and *the fronts of all aisles are filled first* (`fronts`).
   A shop may do either, so the form offers both by a drawing, and the comparison of a room under the two rules is itself an answer: moving products costs less than moving shelves.
 
+## The same room under the two readings (counting only, 2026-12-27)
+
+`node scripts/room_rules.js`: the room as it is (`nowRoom` of `room_days.js`), its products scattered, beside packing first
+(the pilot's) or at the fronts of all aisles; 20 days of each file, scattered the mean of three maps. Fixed before the run, in
+the header of the script.
+
+| File | Scattered to beside packing | Scattered to fronts | Beside packing to fronts | Busiest aisle's share: scattered / beside packing / fronts |
+|---|---|---|---|---|
+| footwear | −51.0 % (−64.9 to −8.0), −105 min a day | −42.5 %, −88 min | +18.0 % (4.1 to 31.4), +17 min | 13 / 41 / 19 % |
+| UCI | −54.6 % (−67.8 to −37.2), −915 min | −47.2 %, −796 min | +16.5 %, +119 min | 11 / 40 / 20 % |
+
+So the answer that costs no shelf is large on both files: best sellers by the other days walk about half of a scattered
+room. Fronts walk about a sixth more than beside packing and halve the busiest aisle's share; which one is better turns on
+whether one aisle is a queue, which only the simulation says (`pass`, [above](#when-only-one-person-fits-in-an-aisle-counting-only-2026-12-27)).
+
+## The rooms tool (counting only, 2026-12-27)
+
+`node lab/cli.js rooms orders.csv --now "aisles=8 length=12 shelves=5" --then "aisles=9 length=10.8"`, the same as an MCP
+tool and from Python (`lab.rooms(file=..., now=..., then=...)`). What it does:
+
+- **The room as typed.** `aisles`, `length` (along one aisle), `shelves` (one above the other) are needed; `per-shelf` (6),
+  `width` (1.5 m) and `building=WxD` are optional; lengths in m or ft, said back in the unit given; a length is counted
+  in whole shelf bays of 1.2 m and the answer says so. `--then` holds only what changes, or `products=fronts` /
+  `products=closed-up`. `products=` in `--now` says where products stand (`beside-packing`, `fronts`, `scattered`); unknown
+  runs all three.
+- **No room:** it says what to measure (five numbers and a drawing) and the places the file's products need; nothing is guessed.
+- **Days:** at most 20, chosen as `room_days.js` chooses them; the answer is the mean over them, with the range, in per cent
+  and in walking minutes a day for all people together. Best sellers are ranked by the other days of the file, so a file of
+  one day gets products in no order only, and says so.
+- **Verdicts:** less or more beyond 2 %, *about the same* below it; *cannot tell* when one scattered map falls on the other
+  side or inside the margin; *it depends* when the rules disagree, and then the line says what would settle it (where the
+  products stand). No better room is named then.
+- **Refusals:** a room that cannot hold the products, or shelves that do not fit the building, are refused with the number
+  missing and the smallest single change (or that none exists); exit 1. Wrong input is exit 2.
+- **Near the answer, always:** *This counts steps; it does not play the day. It was never checked against a real move.*
+- **Time:** the one-day example 0.3 s a call. On UCI (4,984 products, 88,645 trips over the 20 days) the count takes about
+  3 s of CPU (7.7 s before the places were cached per room and the trips' maps reused; byte-identical counts), but
+  reading the 45 MB workbook takes 26 s first. Closing up (the note that costs no shelf) is counted on the first
+  scattered map only.
+- **Tests:** `lab/test/test_rooms.js` in `npm run test:lab`.
+
 ## Interfaces
 
 - `people` takes `room` (`lab/lib/layout.js` block keys, plus products on a shelf and the rule for places) and hands it on through `question.js base()`.
 - `lab/lib/roomCount.js`: fit, floor, spare places, walking distance; pure, fast enough to follow the form as it is typed.
-- `lab/tools/rooms.js`: the inputs of `people` plus `now`, `changed` and optionally `locations`; returns the counts, the two people answers, the paired difference with its verdict, `assumed`, `notCounted`. `node lab/cli.js rooms orders.csv --now '{"aisles":6}' --changed '{"aisles":7}'`.
+- `lab/tools/rooms.js` (built, counting only; [below](#the-rooms-tool-counting-only-2026-12-27)): the order file, `now`, `then` (only what changes), `products`, `pass`; returns the answer, the limits, a table, the assumptions and `data`. `node lab/cli.js rooms orders.csv --now "aisles=8 length=12 shelves=5" --then "aisles=9 length=10.8"`. The finish time and the crew (step 5) are to come as further fields beside the walking (`data.rules[].finish`), without changing what is there.
 - The page asks the same functions in the same workers; nothing leaves the computer.
 
 ### No room stalls (liveness, 2026-12-27)
@@ -472,6 +513,6 @@ for (const ask of q.asks) {
 - The busiest aisle's minutes rest on 15.1 s a visit, a mean; the order of trips within the day (who waits for whom in
   that aisle) is not counted, so the real finish with one person to an aisle is later, by how much only a simulation says.
 - Best sellers are ranked by the pilot's distance, which fills the aisle level with packing first. A shop that spreads its
-  best sellers along the front of every aisle would crowd one aisle far less, at some cost in walking that was not
-  counted; the count has no such rule.
+  best sellers along the front of every aisle crowds one aisle far less (`fronts`, built since: the busiest share falls from
+  about 40 % to 20 %) at about a sixth more walking ([the two readings](#the-same-room-under-the-two-readings-counting-only-2026-12-27)).
 - An owner with only an order file may know neither how many products they keep nor how many stand on a shelf, above all with mixed sizes.

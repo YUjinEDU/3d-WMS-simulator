@@ -101,7 +101,7 @@ const ANSWER = "2026-01-05";
 run("relations: equal rooms give exactly 0, for every rule", () => {
   const day = prep(randomFile(1));
   for (const room of [FOUR, NARROW, WIDE, { aisles: 12, aisleLengthM: 12, aisleWidthM: 2.4, levels: 6 }]) {
-    for (const places of [{ rule: "sellers" }, { rule: "scattered", seed: 1 }, { rule: "scattered", seed: 2 }]) {
+    for (const places of [{ rule: "sellers" }, { rule: "fronts" }, { rule: "scattered", seed: 1 }, { rule: "scattered", seed: 2 }]) {
       const c = rc.compareRooms(room, { ...room }, day, places);
       for (const [k, v] of Object.entries(c.diff)) assert.ok(v === 0, `${places.rule}: ${k} differs by ${v}`);
     }
@@ -176,7 +176,7 @@ run("relations: the difference in two parts, from the number of places and from 
   const rooms = [{ aisles: 8, aisleLengthM: 8.4, aisleWidthM: 1.5, levels: 3 }, { aisles: 9, aisleLengthM: 7.2, aisleWidthM: 1.5, levels: 3 }, { aisles: 8, aisleLengthM: 8.4, aisleWidthM: 2.0, levels: 3 },
     { aisles: 7, aisleLengthM: 8.4, aisleWidthM: 1.5, levels: 3 }, { aisles: 6, aisleLengthM: 9.6, aisleWidthM: 1.5, levels: 4 }];
   let n = 0;
-  for (const places of [{ rule: "sellers" }, { rule: "scattered", seed: 2 }, { rule: "scattered", seed: 7 }]) for (const now of rooms) for (const changed of rooms) {
+  for (const places of [{ rule: "sellers" }, { rule: "fronts" }, { rule: "scattered", seed: 2 }, { rule: "scattered", seed: 7 }]) for (const now of rooms) for (const changed of rooms) {
     const c = rc.compareRooms(now, changed, day, places);
     // The parts add up to the whole, to 1e-9 m.
     for (const k of ["metres", "perOrderM", "perTripM", "minutes"]) near(c.parts.places[k] + c.parts.shape[k], c.diff[k], 1e-9, `${places.rule}: parts of ${k}`);
@@ -188,7 +188,7 @@ run("relations: the difference in two parts, from the number of places and from 
     if (c.now.fit.places === c.changed.fit.places) assert.ok(c.parts.exact);
     // Best sellers already stand closed up from packing: the close-up gain is 0. (The places part is not 0 under best
     // sellers: the middle room has shorter aisles than the larger room.)
-    if (places.rule === "sellers" && c.closeUp) assert.equal(c.closeUp.diff.metres, 0);
+    if ((places.rule === "sellers" || places.rule === "fronts") && c.closeUp) assert.equal(c.closeUp.diff.metres, 0);
     n++;
   }
   console.log(`     ${n} pairs of rooms: the parts add up, equal places give 0 for the first part, equal rooms 0 for both`);
@@ -210,16 +210,35 @@ run("relations: longer aisles and wider aisles never walk less for the same plac
   console.log(`     best sellers, 6 aisles of 3.6 / 6 / 8.4 / 12 m: ${s.map((m) => m.toFixed(1)).join(" / ")} m`);
 });
 
+run("relations: best sellers, either reading, never walk more than scattered on days that sell like the days before", () => {
+  // randomFile draws every day from the same sales, so the answered day sells like the others. Each reading against the
+  // shortest of five scattered maps; the busiest aisle's share under each is printed.
+  let worst = { sellers: 0, fronts: 0 };
+  const share = { sellers: [], fronts: [], scattered: [] };
+  for (const seed of [1, 2, 3]) for (const room of [FOUR, NARROW, { aisles: 8, aisleLengthM: 12, aisleWidthM: 1.5, levels: 2 }, { aisles: 12, aisleLengthM: 3.6, aisleWidthM: 1.5, levels: 2 }]) {
+    const day = prep(randomFile(seed)), sc = [1, 2, 3, 4, 5].map((k) => rc.countRoom(room, day, { rule: "scattered", seed: k }));
+    const best = Math.min(...sc.map((c) => c.walking.metres));
+    share.scattered.push(...sc.map((c) => c.occupancy.busiest.share));
+    for (const rule of ["sellers", "fronts"]) {
+      const c = rc.countRoom(room, day, { rule });
+      assert.ok(c.walking.metres <= best, `${rule}, ${room.aisles} aisles, file ${seed}: ${c.walking.metres} m against ${best} m scattered`);
+      worst[rule] = Math.max(worst[rule], c.walking.metres / best); share[rule].push(c.occupancy.busiest.share);
+    }
+  }
+  const pct = (x) => `${(100 * x.reduce((a, b) => a + b, 0) / x.length).toFixed(0)} %`;
+  console.log(`     at most ${(100 * worst.sellers).toFixed(0)} % (beside packing first) and ${(100 * worst.fronts).toFixed(0)} % (fronts) of the best scattered map; busiest aisle's share ${pct(share.sellers)} / ${pct(share.fronts)} / ${pct(share.scattered)}`);
+});
+
 run("relations: the order of rows and the names of products change nothing", () => {
   const rows = randomFile(3), day = prep(rows), r = rng(33);
   const shuffled = prep(shuffle(rows, r));
   const room = { aisles: 7, aisleLengthM: 7.2, aisleWidthM: 1.5, levels: 4 };
-  for (const places of [{ rule: "sellers" }, { rule: "scattered", seed: 4 }]) {
+  for (const places of [{ rule: "sellers" }, { rule: "fronts" }, { rule: "scattered", seed: 4 }]) {
     assert.equal(rc.countRoom(room, shuffled, places).walking.metres, rc.countRoom(room, day, places).walking.metres, `${places.rule}: shuffled rows`);
   }
   // Names that keep their order (a prefix): exactly equal under every rule.
   const renamed = prep(rows.map(([o, p, ...rest]) => [o, "shop-" + p, ...rest]));
-  for (const places of [{ rule: "sellers" }, { rule: "scattered", seed: 4 }]) {
+  for (const places of [{ rule: "sellers" }, { rule: "fronts" }, { rule: "scattered", seed: 4 }]) {
     assert.equal(rc.countRoom(room, renamed, places).walking.metres, rc.countRoom(room, day, places).walking.metres, `${places.rule}: renamed`);
   }
   // Names in another order: a name decides only between products that sold exactly alike (units, rows, first sale); what
