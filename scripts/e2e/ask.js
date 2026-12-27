@@ -196,7 +196,7 @@ else (async () => {
     if (await ev("!!document.querySelector('.answer.busy figure.chart')")) await shoot("unseen-running-en-1440-light");
     await waitFor(done, 360000);
     const head = await ev("document.getElementById('ask-head').textContent");
-    assert.match(head, /^\d pickers? (is|are) enough|^No crew/, `a day the page has never seen: ${head}`);
+    assert.match(head, /^\d pickers?( and \d packers?)? (is|are) enough|^No crew/, `a day the page has never seen: ${head}`);
     await shoot("unseen-final-en-1440-light");
     assert.ok(await ev("window.__timing.estimate !== null && window.__timing.firstRound !== null && window.__timing.firstRound < window.__timing.final"), "while it ran: no estimate, or no crews before the answer");
     const timing = JSON.parse(await ev("JSON.stringify(window.__timing)")), about = JSON.parse(await ev("JSON.stringify(window.AskEngine.about())"));
