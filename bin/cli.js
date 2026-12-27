@@ -13,22 +13,32 @@ const pkg = require("../package.json");
 const name = `npx ${pkg.name}`;
 process.env.WAREHOUSE_LAB_CMD = name; // the lab's own help names the command the way it was started
 
-const SERVE_HELP = `${pkg.name} ${pkg.version}: ${pkg.description}
+const wrap = (text, width = 80) => text.split(" ").reduce((lines, w) => ((lines.at(-1) + " " + w).length > width ? lines.push(w) : (lines[lines.length - 1] = lines.at(-1) ? lines.at(-1) + " " + w : w), lines), [""]).join("\n");
+const SERVE_HELP = `${wrap(`${pkg.name} ${pkg.version}: ${pkg.description}`)}
 
-  ${name}                          open the page in the browser (how many pickers do you need? and the 3D warehouse), from a small server on this computer
+  ${name} people orders.csv
+      how many pickers you need, and when the last order is packed
+  ${name} check_orders orders.csv
+      how your file is read, before anything runs
+  ${name}
+      the answer page in your browser (the 3D warehouse one link away), from a small server on this computer
+
+  ${name} lab-help
+      options such as --deadline 11:30 and --column, and the other tools
   ${name} serve [--port N] [--no-open] [--host 127.0.0.1]
-  ${name} people orders.csv        how many pickers do you need? (see ${name} people --help)
-  ${name} --help | --version
+  ${name} --version
+      the version of the package, the engine and its data, for a bug report
 
-Without a command, or with "serve", the page is served on localhost:3001, or the next free port. Only this computer can reach it
-unless you pass --host. The lab (every other command) is listed by ${name} lab-help.
+The page is served on localhost:3001, or the next free port; only this computer
+can reach it unless you pass --host.
 `;
 
+class WrongUse extends Error {} // exit 2, as the lab's own command line (lab/cli.js)
 function option(args, flag, takesValue) {
   const i = args.indexOf(flag);
   if (i < 0) return undefined;
   if (!takesValue) { args.splice(i, 1); return true; }
-  if (args[i + 1] === undefined) throw Error(`${flag} needs a value`);
+  if (args[i + 1] === undefined) throw new WrongUse(`${flag} needs a value, e.g. ${flag} 3001`);
   return args.splice(i, 2)[1];
 }
 
@@ -39,8 +49,8 @@ function openBrowser(url) {
 
 async function serve(args) {
   const noOpen = option(args, "--no-open", false), host = option(args, "--host", true) || "127.0.0.1", port = Number(option(args, "--port", true) ?? process.env.PORT ?? 3001);
-  if (args.length) throw Error(`unknown argument ${args[0]}; see ${name} --help`);
-  if (!Number.isInteger(port) || port < 0 || port > 65535) throw Error("--port must be a number from 0 to 65535");
+  if (args.length) throw new WrongUse(`unknown argument ${args[0]} for serve; see ${name} --help`);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new WrongUse("--port must be a number from 0 to 65535");
   // the web part of the package, or (in a checkout) the static-site build
   const root = [path.join(pkgRoot, "dist-package"), path.join(pkgRoot, "dist")].find((d) => fs.existsSync(path.join(d, "index.html")));
   if (!root) throw Error("the page is not built here (run `npm run build` in the repository, or use the package)");
@@ -54,10 +64,13 @@ async function serve(args) {
 
 async function main(argv) {
   const [first, ...rest] = argv;
-  if (first === "--version" || first === "-v") return void console.log(pkg.version);
-  if (first === undefined || first === "serve" || first.startsWith("--port") || first === "--no-open" || first === "--host") return serve(first === "serve" ? rest : argv);
-  if (first === "--help" || first === "-h" || first === "help") return void process.stdout.write(SERVE_HELP);
+  if (first === "--version" || first === "-v") process.argv.splice(2, 1, "--version"); // the lab says it, with the engine and data versions
+  else if (first === undefined || first === "serve" || first.startsWith("--port") || first === "--no-open" || first === "--host") return serve(first === "serve" ? rest : argv);
+  else if (first === "--help" || first === "-h" || first === "help" || first === "/?") return void process.stdout.write(SERVE_HELP);
   if (first === "lab-help") process.argv.splice(2, 1); // the lab's own list of tools
   require("../lab/cli.js"); // runs on load, with the arguments it was given
 }
-main(process.argv.slice(2)).catch((e) => { process.stderr.write(`Error: ${e.message}\n`); process.exitCode = 1; });
+main(process.argv.slice(2)).catch((e) => {
+  process.stderr.write(`Error: ${e.code === "EADDRINUSE" ? "that port is taken; give another with --port, e.g. --port 3002" : e.message}\n`);
+  process.exitCode = e instanceof WrongUse ? 2 : 1;
+});

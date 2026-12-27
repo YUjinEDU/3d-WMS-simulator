@@ -104,7 +104,7 @@ on it. Summary: [`simulator.md`](simulator.md#research-study-1).
 | [`reports/inbound-concurrent-report.md`](reports/inbound-concurrent-report.md), [`reports/dispatch-hook-report.md`](reports/dispatch-hook-report.md), [`reports/predictors-m1-m2.md`](reports/predictors-m1-m2.md), [`reports/rng-stage2-report.md`](reports/rng-stage2-report.md) | Reports of single steps: inbound during picking, the dispatch hook, predictors M1 and M2, random streams stage 2 |
 | [`archive/literature-congestion-routing.md`](archive/literature-congestion-routing.md) | First literature draft of 2026-12-14, replaced by `literature/` |
 
-Pictures: `img/ask/` (the front page's answer, cut from CI screenshots), `img/intro/` and `img/movement/` (the 3D pages), `img/monitor/`.
+Pictures: `img/readme/` (the front page: films and pictures made in CI, clips cut from `img/intro/`), `img/intro/` and `img/movement/` (the 3D pages), `img/monitor/`.
 Measurements: `measurements/` (`baseline.jsonl`, `engine.json`, `monitor.jsonl`).
 
 Archived experiment branches, kept as tags (`git checkout -b <name> archive/<name>` restores one): `archive/harness-h2c-controls`

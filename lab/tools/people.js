@@ -8,9 +8,10 @@ const { runTrials } = require("../lib/trials");
 const { finish, SEEDS } = require("../lib/experiment");
 const { summarize, nextTrials, decide } = require("../lib/crew");
 const { render, text, words: wordsOf } = require("../lib/crewWords");
-const { open, hhmm, ITEM_SIZES } = require("../lib/question");
-const { secondQuestion, headline, joinText, dayName } = require("../lib/crewDays");
+const { open, hhmm, PER_SHOE_BOX } = require("../lib/question");
+const { secondQuestion, headline, joinText, dayWords } = require("../lib/crewDays");
 const store = require("../lib/store");
+const { record } = require("../lib/sayLater");
 
 const PEOPLE = {
   name: "people", description: "How many pickers do I need, and when is every order packed? Give an order file; optional deadline, crew range and seeds. Answers in plain words with the assumptions.",
@@ -22,15 +23,15 @@ const PEOPLE = {
     day: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "Which day of a file with several (without day or which: a normal day and the busiest one the engine takes)" },
     which: { enum: ["normal", "busiest"], description: "Only the normal day, or only the busiest day, of a file with several" },
     minPickers: { type: "integer", minimum: 1, maximum: 8, description: "Fewest pickers to consider (1)" }, maxPickers: { type: "integer", minimum: 1, maximum: 8, description: "Most pickers to consider (8, the model's limit)" },
-    packers: { type: "integer", minimum: 1, maximum: 8, description: "Packers on shift (4)" }, seeds: { ...SEEDS, description: "Tries with different luck (1, 2, 3)" },
+    packers: { type: "integer", minimum: 1, maximum: 8, description: "Packers on shift; without it the answer finds the fewest that keep up" }, seeds: { ...SEEDS, description: "Tries with different luck (1, 2, 3)" },
     skuMapping: TRIAL_SCHEMA.properties.orders.properties.skuMapping, columns: TRIAL_SCHEMA.properties.orders.properties.columns, dateOrder: TRIAL_SCHEMA.properties.orders.properties.dateOrder,
     linesPerWave: TRIAL_SCHEMA.properties.orders.properties.linesPerWave, waveWindowMin: TRIAL_SCHEMA.properties.orders.properties.waveWindowMin,
-    itemSize: { enum: Object.keys(ITEM_SIZES), description: "How big is a typical item? hand: fits in a hand; shoebox: about a shoe box (the model's own, and what is assumed without it); bigger" },
+    perShoeBox: { enum: PER_SHOE_BOX, description: "How many of your typical item fit in a shoe box (33 x 20 x 12 cm)? 0.5 when it takes two, or 1 to 24 (1 when not given); parcels and cartons hold as many times more" },
     unitSec: { type: "number", minimum: 0, maximum: 5, description: "Seconds each further unit of a row adds to its visit (0.9, measured for loose pieces; about 4.3 for whole cases)" },
     little: { type: "number", minimum: 0, maximum: 120, description: "Minutes below which one more picker saves little (5, or 5 % of the time to the finish, at most 15)" },
-    lang: { enum: ["en"], description: "Language of the answer" } } },
+    lang: { enum: ["en", "ko"], description: "Language of the answer (en, or ko for Korean)" } } },
   async run(input, ctx) {
-    const seeds = input.seeds ?? [1, 2, 3], lo = input.minPickers ?? 1, hi = input.maxPickers ?? 8, packers = input.packers ?? 4;
+    const seeds = input.seeds ?? [1, 2, 3], lo = input.minPickers ?? 1, hi = input.maxPickers ?? 8, packers = input.packers ?? null; // null: crew.js finds them
     if (lo > hi) throw Error("minPickers must not be above maxPickers");
     if (new Set(seeds).size !== seeds.length) throw Error("seeds must differ");
     for (const s of seeds) freeze({ seed: s }); // refuses the study's reserved seeds
@@ -60,39 +61,34 @@ const PEOPLE = {
       }
       allRecords.push(...records);
       const decision = decide(question, seen);
-      const words = render(decision, { origin: day.origin, deadline, deadlineImpossible: question.deadlineImpossible, lastArrival: day.lastArrival, seeds: seeds.length, hi, hours: day.hours, packers,
-        file: (w) => q.fileSentences(w, day, { noStart: true }) }, input.lang);
+      // The words' ctx as plain data beside the decision (said: the sentences about the file, sayLater.js), so a page can word the answer in another language without computing again.
+      const fileOf = (w) => q.fileSentences(w, day, { noStart: true });
+      const wordsCtx = { origin: day.origin, deadline, deadlineImpossible: question.deadlineImpossible, lastArrival: day.lastArrival, seeds: seeds.length, hi, hours: day.hours, packers: decision.packers ?? packers, said: record(fileOf), lead: null };
+      const words = render(decision, { ...wordsCtx, file: fileOf }, input.lang);
       const output = { answer: words.answer, limit: words.limit, table: words.table, problems: words.problems, assumptions: words.assumptions,
-        decision: { ...decision, deadlineMin: deadline, originClock: day.origin === null ? null : hhmm(day.origin) }, orders: { ...day.read.summary, wavesUsed: day.read.waves.length, columns: day.read.columns, day: day.day },
+        decision: { ...decision, deadlineMin: deadline, originClock: day.origin === null ? null : hhmm(day.origin) }, ctx: wordsCtx, orders: { ...day.read.summary, wavesUsed: day.read.waves.length, columns: day.read.columns, day: day.day },
         trials: seen.map((t, i) => ({ pickers: t.pickers, packers: t.packers, seed: t.seed, id: records[i].key ?? null, status: t.summary.status })) };
       words.reading = output.reading = day.reading; // the first line of the answer: which column was read as what
       parts.push({ ask, day, decision, words, output });
     }
 
     if (parts.length === 1) {
-      const { words, output, day } = parts[0], why = reasonSentence(q, parts[0]);
-      if (why) { words.answer = `${why} ${words.answer}`; output.answer = words.answer; }
+      // A file of several days answered on one day only, when the choice was the tool's (the user gave neither day nor which): one sentence says why.
+      const { words, output } = parts[0], lead = { reason: q.plan.reason, days: q.split.days.length, day: parts[0].ask?.day ?? null, units: parts[0].ask?.units ?? null }, why = parts[0].ask ? dayWords(input.lang).lead(lead) : "";
+      if (why) { words.answer = `${why} ${words.answer}`; output.answer = words.answer; output.ctx.lead = lead; }
       const answer = finish("people", input, output, allRecords, version);
       return { ...answer, text: text(words, input.lang) };
     }
     // Several days answered: one headline over them, then each day's answer (what the file says is said once).
     const withYear = q.split.days.length > 0 && q.split.days[0].day.slice(0, 4) !== q.split.days.at(-1).day.slice(0, 4);
-    const top = headline(parts.map((p) => ({ role: p.ask.role, day: p.ask.day, units: p.ask.units, decision: p.decision, why: p.why })),
-      { hi, deadline: input.deadline === undefined ? null : typeof input.deadline === "number" ? `${input.deadline} min` : /^\d+(\.\d+)?$/.test(input.deadline) ? `${input.deadline} min` : input.deadline, withYear }, input.lang);
-    const title = (p) => `${p.ask.role === "normal" ? "A normal day" : "Your busiest day"}, ${dayName(p.ask.day, withYear)}`;
-    const sections = parts.map((p) => ({ title: title(p), ...(p.words ? { words: p.words } : { said: skippedSentence(p) }) }));
-    const output = { reading: parts[0].day.reading, answer: top, parts: parts.map((p) => ({ role: p.ask.role, day: p.ask.day, units: p.ask.units, ...(p.output ?? { skipped: p.why, answer: skippedSentence(p) }) })),
+    const topCtx = { hi, deadline: input.deadline === undefined ? null : typeof input.deadline === "number" ? `${input.deadline} min` : /^\d+(\.\d+)?$/.test(input.deadline) ? `${input.deadline} min` : input.deadline, withYear };
+    const top = headline(parts.map((p) => ({ role: p.ask.role, day: p.ask.day, units: p.ask.units, decision: p.decision, why: p.why })), topCtx, input.lang);
+    const said = dayWords(input.lang), title = (p) => said.title(p.ask.role, p.ask.day, withYear);
+    const sections = parts.map((p) => ({ title: title(p), ...(p.words ? { words: p.words } : { said: said.skipped(p.why) }) }));
+    const output = { reading: parts[0].day.reading, answer: top, ctx: topCtx, parts: parts.map((p) => ({ role: p.ask.role, day: p.ask.day, units: p.ask.units, ...(p.output ?? { skipped: p.why, answer: said.skipped(p.why) }) })),
       orders: parts.at(-1).output?.orders ?? parts[0].output.orders, plan: { reason: q.plan.reason, days: q.split.days.length } };
     const answer = finish("people", input, output, allRecords, version);
     return { ...answer, text: `${parts[0].day.reading}\n\n${joinText(top, sections, input.lang)}` };
   },
 };
-// One sentence for a file of several days answered on one day only, when the choice was the tool's (the user gave neither day nor which).
-function reasonSentence(q, part) {
-  const n = q.split.days.length;
-  if (q.plan.reason === "few") return `The file has orders on ${n} days, too few to say what a normal day is, so this answer is for the busiest day, ${dayName(part.ask.day)} (${part.ask.units} units).`;
-  if (q.plan.reason === "normal-too-big") return `The normal day of this file has more than the engine takes in a day, so this answer is for the busiest day that fits, ${dayName(part.ask.day)} (${part.ask.units} units).`;
-  return "";
-}
-const skippedSentence = (p) => `The busiest day has more work than the normal day, which ${p.why === "untrusted" ? "gave no trusted time" : "no crew could do"}, so it was not simulated.`;
 module.exports = [PEOPLE];

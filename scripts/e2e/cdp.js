@@ -94,11 +94,13 @@ async function launch({ dir, windowSize = "1400,900", bundleOrigin, onEvent, har
       return r.result.value;
     };
     const shot = async (name) => { const s = await send("Page.captureScreenshot", { format: "png" }); fs.writeFileSync(`${dir}/${name}.png`, Buffer.from(s.data, "base64")); };
-    // Poll a page expression until truthy; throws on timeout.
+    // Poll a page expression until truthy; throws on timeout. A question asked while the page is being replaced (right after
+    // Page.navigate) is lost with the old page: that is "not yet", and it is asked again.
+    const between = (e) => /Inspected target navigated or closed|Execution context was destroyed|Cannot find context/.test(e.message);
     const waitFor = async (predicate, timeout = 45000) => {
       const deadline = Date.now() + timeout;
       do {
-        if (await ev(predicate)) return;
+        if (await ev(predicate).catch((e) => { if (between(e)) return false; throw e; })) return;
         await sleep(150);
       } while (Date.now() < deadline);
       throw Error("Timed out waiting for " + predicate + " at " + await ev("location.href"));

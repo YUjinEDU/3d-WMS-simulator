@@ -222,9 +222,10 @@ async function checkSite(prefix) {
 // The pages a visitor can open, as folders of dist/: the answer page at the root (the front door; its files are in ask/), the 3D page in 3d/, and ask/, which forwards to the root.
 const PAGES = ["", "3d/", "ask/"];
 const FORWARD = new Set(["ask/"]);
-// answers/<name>.json for every answer, and the examples: page.js puts these names together, so no scan finds them.
+// answers/<name>.json for every answer, the examples, and the words of each language (page.js loads words.<lang>.js itself):
+// page.js puts these names together, so no scan finds them.
 const ASK_FILES = () => fs.readdirSync(path.join(root, "src/ask/answers")).filter((f) => f.endsWith(".json")).map((f) => "ask/answers/" + f)
-  .concat(fs.readdirSync(path.join(root, "src/ask/examples")).map((f) => "ask/examples/" + f));
+  .concat(fs.readdirSync(path.join(root, "src/ask/examples")).map((f) => "ask/examples/" + f), ["ask/words.en.js", "ask/words.ko.js"]);
 
 // Names the scan of the bundles may meet that are not requests of the page. Each with its reason.
 const ENGINE_BUNDLES = ["ask/engine.js", "ask/trial.js"];

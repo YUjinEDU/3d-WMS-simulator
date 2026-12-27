@@ -1081,6 +1081,7 @@ module.exports = {
   "stored.sim.overlap": "같은 대상에 겹치는 장애가 있습니다.",
   "stored.sim.release": "해제할 수 있는 장애가 아닙니다 · {id}",
   "stored.sim.lift": "{truck} · {loc} · {sku} · {pairs}켤레",
+  "stored.rec.err.cartonRule": "포장 공간 방식은 실행 중에 바꿀 수 없습니다.",
   "stored.rec.err.unitsPerBox": "트롤리 칸당 개수는 실행 중에 바꿀 수 없습니다.",
   "stored.rec.err.lineRule": "피킹 단위 방식은 실행 중에 바꿀 수 없습니다.",
   "stored.rec.err.breakRule": "휴식 방식은 실행 중에 바꿀 수 없습니다.",

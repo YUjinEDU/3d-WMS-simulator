@@ -70,7 +70,7 @@ async function main() {
     const answers = (cwd, args, label) => {
       const r = run("npx", args, { cwd, env, timeout: 600000 });
       assert.equal(r.code, 0, `${label} exited ${r.code}:\n${r.err}\n${r.out}`);
-      assert.match(r.out, /pickers? (are|is) enough/, `${label}: no answer in\n${r.out}`);
+      assert.match(r.out, /pickers? (and \d packers? )?(are|is) enough/, `${label}: no answer in\n${r.out}`);
       return r;
     };
 

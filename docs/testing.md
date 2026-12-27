@@ -9,7 +9,7 @@ Which command (moved here from the front page on 2026-12-27; the full list is in
 | `npm run test:gates` | Dispatch policy, floor and layouts, collision gate, quick liveness, walking, movement fuzz, field-mode settings (no bash; CI runs it) |
 | `npm test` | All 11 golden runs byte-identical, build, headless verification (fast gate, about 3 min) |
 | `npm run test:full` | Slow gate before a merge: full liveness sweep, mutation runner, browser checks (about 20 min) |
-| `npm run test:lab` | The lab: CLI, Python, MCP, the people and why tools |
+| `npm run test:lab` | The room count (`lab/test/test_room_count.js`: hand cases, the engine's route, published formulas, planted errors; about 5 s), then the lab: CLI, Python, MCP, the people and why tools |
 | `npm run test:docs` | Every relative link and `docs/` path in `README.md` and `docs/` resolves |
 
 Two gates (2026-12-16):
@@ -73,6 +73,13 @@ control run of the unchanged engine has no failure to stop at, so it still goes 
 `render_pose`, `movement`, `assets`). The ten checks of the panels (`test:monitor`, `test:operations`, `test:autonomous`
 and so on, the `browser` job of `.github/workflows/warehouse.yml`) are not in any local gate: after a change to the engine
 or a panel wait for CI, or run them by name.
+
+## What CI runs
+
+`scripts/ci_plan.js` decides per commit. `main`, the integration branch, pull requests and a commit message with `[full]` get every job on Node
+20, 22 and 24. Any other branch gets the `quick` job on Node 22 and the browser checks of the screens it changed; the rest runs when
+the work is merged. No run is stopped by a newer commit, so every red mark is a check that failed. A check that fails now and then is
+repaired, not repeated: wait for a state, never for a time (`settle()` in `scripts/test_ask_page.js`, `waitFor()` in `scripts/e2e/cdp.js`).
 
 **The package and the page's looks** (2026-12-27). `npm run test:package` (`scripts/test_package.js`, about 40 s, CI job `package` on Linux and Windows) packs the repository, installs the tarball in an empty folder outside it and runs the command there (size under 5 MB, `people` on a sample with the package folder unwritable, the page from the local server); it does not belong to the gates above. `npm run test:appearance` (CI job `appearance`, needs Chrome and `npm start`) saves screenshots and the computed style of the page; `node scripts/e2e/appearance_diff.js <before> <after>` compares two runs. The CI quick job runs on Node 20, 22 and 24; the browser jobs on 22 (the Chrome driver needs the global `WebSocket`). Times of the quick job's steps on the Windows runner: `check` 30 s, `test:session` 4 min, `test:gates` 6 min, `test:lab` 5 min.
 

@@ -2,7 +2,7 @@
 // P17: a customer's own order file -> the engine's waves, with every assumption written down.
 // Engine fact: one wave line is one pair, so a row of quantity 3 becomes three pick lines.
 const { parse, pickColumns, when, number, dateOrder } = require("./csv");
-const { readColumns, readingSentence, askSentence } = require("./columns");
+const { readColumns, readingSentence, askSentence, columnsSetting } = require("./columns");
 
 // Best name first: a shop export has several dates and numbers. Labels are from the shops' own documentation or sample
 // files (docs/data/public-datasets.md says which were seen in a real export): Shopify "Name" and "Lineitem ...", Amazon
@@ -20,6 +20,9 @@ const FIELDS = {
   time: ["released_at", "release_time", "created_at", "order_time", "order_date", "purchase_date", "sale_date", "invoice_date", "dt_start", "time", "date", "출고지시시각", "주문시각", "주문일시", "주문일"],
   wave: ["wave", "wave_id", "웨이브"],
 };
+// The label of a total or a subtotal row, in the languages of the word lists.
+const plain = (s) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const TOTAL_LABEL = /(^|[^a-z])(totals?|subtotals?|sub-totals?|grand|totale|totaal|totalt|summe|gesamt\w*|zwischensumme|somme|razem|celkem|toplam|jumlah|itogo|total\w*)([^a-z]|$)|合計|合计|總計|总计|小计|小計|합계|소계|총계|총합|итого|всего/;
 const MAX_LINES = 50000, MAX_ERRORS = 30, MAX_QTY = 1000;
 // What the engine takes in a file: 50,000 units when every unit is a pick of its own (lineRule "original"), and 50,000 rows when a row is
 // one visit (lineRule "visit", what `people` and `why` use): measured, one day of 17,709 rows and 635,948 units runs a crew for 24 h of
@@ -68,6 +71,13 @@ function readTable(text, options = {}) {
       if (found.order !== undefined && found.sku !== undefined) { header = rest[k].cells; at = found; rows = rest.slice(k + 1); headerLine = rest[k].line; firstError = null; break; }
     }
   }
+  if ((at.order === undefined || at.sku === undefined) && headerLine === 1) { // no header whose names say order and product: a title above a header in words nobody knows is found by its shape
+    const all = [{ line: 1, cells: first }, ...rest].slice(0, 40), width = (r) => r.cells.filter((c) => c !== "").length, count = new Map();
+    for (const r of all) count.set(width(r), (count.get(width(r)) ?? 0) + 1);
+    const modal = [...count.entries()].filter(([w]) => w >= 3).sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? 0;
+    const k = all.findIndex((r) => width(r) >= Math.max(3, 0.8 * modal) && !r.cells.some((c) => /^[+-]?\d+([.,]\d+)?$/.test(c)));
+    if (modal && k > 0 && width(all[0]) < 0.6 * modal) { header = all[k].cells; rows = all.slice(k + 1).concat(rest.slice(all.length - 1)); headerLine = all[k].line; try { at = columnsOf(header); firstError = null; } catch (e) { firstError = e; } }
+  }
   if (firstError) throw firstError;
   const errors = [], warnings = [], items = [];
   // Now that the rows are known, the columns again: by the cells as well as the names, and date and time in two columns made one.
@@ -76,7 +86,7 @@ function readTable(text, options = {}) {
   const table = { errors, warnings, header, at, sep, rows, items, leftOut: { negativeRows: 0, negativeUnits: 0, zeroRows: 0 }, dateOrder: null, headerLine, total: 0, early: true, reading: detail.reading, seen: detail.seen, ask: detail.ask };
   if (headerLine > 1) warnings.push(`The header is on line ${headerLine}; the lines above it were ignored.`);
   const bad = (line, what) => { errors.push(`line ${line}: ${what}`); };
-  for (const a of detail.ask) errors.push(a.candidates.length || a.field === "time" ? askSentence(a) : `no ${a.field} column in: ${header.join(", ")}. Name it with columns: {"${a.field}": "<header>"}`);
+  for (const a of detail.ask) errors.push(a.candidates.length || a.field === "time" ? askSentence(a) : `no ${a.label} column found: no column's name says it, and no column's cells look like one. Name it with ${columnsSetting({ [a.field]: "<header>" })}.`);
   if (errors.length) return table;
   if (detail.joined) { // the date and the clock time of one order in two columns: one time column of their own
     const { date, clock } = detail.joined, name = `${header[date]} + ${header[clock]}`;
@@ -84,18 +94,17 @@ function readTable(text, options = {}) {
     for (const r of rows) r.cells.push((r.cells[date] ?? "") && (r.cells[clock] ?? "") ? `${r.cells[date]} ${r.cells[clock]}` : r.cells[date] ?? "");
     at.time = header.length - 1;
   }
-  // A header written again directly below the first (some exports repeat it, the Georgia Tech pick log with other names): skipped.
-  if (rows.length) {
-    const top = rows[0].cells, same = (c, i) => c !== "" && c.toLowerCase() === (header[i] ?? "").toLowerCase();
-    if (top.filter(same).length >= 2 || (at.qty !== undefined && same(top[at.qty], at.qty)) || (at.time !== undefined && same(top[at.time], at.time))) {
-      warnings.push(`Line ${rows[0].line} repeats the header row and was skipped.`);
-      rows = table.rows = rows.slice(1);
-    }
+  // A header written again (some exports repeat it, the Georgia Tech pick log with other names, and every printed page): skipped, with its line.
+  const isHeader = ({ cells }) => { const same = (c, i) => typeof c === "string" && c !== "" && c.toLowerCase() === (header[i] ?? "").toLowerCase(); return cells.filter(same).length >= 2 || (at.qty !== undefined && same(cells[at.qty], at.qty)) || (at.time !== undefined && same(cells[at.time], at.time)); };
+  const repeated = rows.filter(isHeader);
+  if (repeated.length) {
+    warnings.push(`${repeated.length === 1 ? "Line" : "Lines"} ${repeated.slice(0, 6).map((r) => r.line).join(", ")}${repeated.length > 6 ? ` and ${repeated.length - 6} more` : ""} repeat${repeated.length === 1 ? "s" : ""} the header row and ${repeated.length === 1 ? "was" : "were"} skipped.`);
+    rows = table.rows = rows.filter((r) => !isHeader(r));
   }
   const seenLike = (re) => detail.seen.filter((x) => re.test(x.why)).slice(0, 3).map((x) => `"${x.column}"`);
   const qtyLike = seenLike(/quantity/), timeLike = seenLike(/date or time/);
-  if (at.qty === undefined) warnings.push(`No quantity column: every row counts as 1 pair.${qtyLike.length ? ` ${qtyLike.join(", ")} look${qtyLike.length === 1 ? "s" : ""} like a quantity: if it is, say so with columns {"qty": ${qtyLike[0]}}.` : ""}`);
-  if (at.time === undefined) warnings.push(`No time column: orders keep file order and have no arrival times.${timeLike.length ? ` ${timeLike.join(", ")} look${timeLike.length === 1 ? "s" : ""} like a date or time: if it is, say so with columns {"time": ${timeLike[0]}}.` : ""}`);
+  if (at.qty === undefined) warnings.push(`No quantity column: every row counts as 1 pair.${qtyLike.length ? ` ${qtyLike.join(", ")} look${qtyLike.length === 1 ? "s" : ""} like a quantity: if it is, say so with ${columnsSetting({ qty: qtyLike[0].slice(1, -1) })}.` : ""}`);
+  if (at.time === undefined) warnings.push(`No time column: orders keep file order and have no arrival times.${timeLike.length ? ` ${timeLike.join(", ")} look${timeLike.length === 1 ? "s" : ""} like a date or time: if it is, say so with ${columnsSetting({ time: timeLike[0].slice(1, -1) })}.` : ""}`);
   // Order numbers or SKUs a spreadsheet has rounded ("5.29102E+13") cannot be told apart: different orders would become one.
   for (const f of ["order", "sku"]) if (at[f] !== undefined) {
     const cellsOf_ = rows.slice(0, 3000).map((r) => r.cells[at[f]] ?? "").filter(Boolean), sci = cellsOf_.filter((c) => /^\d(\.\d+)?E[+-]?\d+$/i.test(c));
@@ -108,21 +117,28 @@ function readTable(text, options = {}) {
     const decided = dateOrder(rows.map((r) => r.cells[at.time] ?? "").filter(Boolean), forcedOrder);
     if (decided.error) { errors.push(decided.error); return table; }
     order = table.dateOrder = decided.order;
-    if (order) warnings.push(`Dates like "${rows.find((r) => /^\d{1,2}[-/.]\d{1,2}[-/.]\d{4}/.test(r.cells[at.time]))?.cells[at.time]}" were read ${order === "dmy" ? "day" : "month"} first, because ${decided.why}.`);
+    if (order) warnings.push(`Dates like "${rows.find((r) => /^\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}/.test(r.cells[at.time]))?.cells[at.time]}" were read ${order === "dmy" ? "day" : "month"} first, because ${decided.why}.`);
   }
   const timeCache = new Map(), reading = (cell) => { let r = timeCache.get(cell); if (r === undefined) timeCache.set(cell, r = when(cell, order)); return r; };
 
   const timeOf = new Map(); // exports may give an order's time on its first row only: order -> its last reading
-  let total = 0, previous = "", inherited = 0, negative = 0, negativeUnits = 0, zero = 0;
+  let total = 0, previous = "", inherited = 0, negative = 0, negativeUnits = 0, zero = 0, since = 0;
+  const notOrders = []; // lines that are a total, a subtotal or a note and not an order line: left out, said with their lines
   rows.forEach(({ line, cells }, row) => {
     const get = (f) => (at[f] === undefined ? "" : cells[at[f]] ?? "");
+    if (!get("sku").replace(/^\[([^\]]+)\].*$/, "$1") && at.sku !== undefined) {
+      const filled = cells.filter((c) => c !== ""), label = filled.slice(0, 3).find((c) => TOTAL_LABEL.test(plain(c))), q = at.qty === undefined ? NaN : number(get("qty"), sep);
+      if (label) { notOrders.push({ line, what: `"${label}"`, kind: "a total" }); since = 0; return; }
+      if (Number.isInteger(q) && q > 0 && q === since && items.length >= 2) { notOrders.push({ line, what: `the quantity ${q}, the sum of the rows above`, kind: "a total" }); since = 0; return; }
+      if (filled.length === 1) { notOrders.push({ line, what: `"${filled[0]}"`, kind: "a note" }); return; }
+    }
     // Odoo leaves the order reference and date empty on the second and later lines of an order.
     let orderId = get("order");
     if (!orderId && previous && !(at.time !== undefined && get("time"))) { orderId = previous; inherited++; }
     previous = orderId || previous;
     // A quantity that is not a number is the row's error. A return (negative) or an empty line (0) is left out and counted.
     const qty = at.qty === undefined ? 1 : number(get("qty"), sep);
-    if (!Number.isInteger(qty)) { bad(line, `quantity "${get("qty")}" must be a whole number from 1 to ${MAX_QTY}${/^\d{1,3}([.,]\d{3})+$/.test(get("qty")) ? " (written like that it could be a thousands mark or a decimal one; write it without)" : ""}`); return; }
+    if (!Number.isInteger(qty)) { bad(line, `quantity "${get("qty")}" must be a whole number from 1 to ${MAX_QTY}${/^\d{1,3}([.,]\d{3})+$/.test(get("qty")) ? " (written like that it could be a thousands mark or a decimal one; write it without)" : /^[+-]?\d+[.,]\d+$/.test(get("qty")) ? " (a quantity with decimals is a weight, a length or a volume, not a number of pieces: the engine picks whole pieces, so give a column with the pieces, or round them yourself)" : ""}`); return; }
     if (qty < 0) { negative++; negativeUnits -= qty; return; }
     if (qty === 0) { zero++; return; }
     if (qty > MAX_QTY && !keepBig) { bad(line, `quantity "${get("qty")}" must be a whole number from 1 to ${MAX_QTY}`); return; } // keepBig: the caller decides, per day (orderDay.js)
@@ -138,9 +154,12 @@ function readTable(text, options = {}) {
       timeOf.set(orderId, when_);
       if (Number.isNaN(when_.t)) bad(line, `time "${cell}" is not a date and time I can read (2026-12-22 09:10, 22/12/2026 09:10, 12/22/2026 09:10 AM, 09:10, or minutes)`);
     }
-    total += qty;
+    total += qty; since += qty;
     items.push({ line, row, w: when_, order: orderId, sku: size ? `${base}|${size}` : base, qty, time: at.time === undefined ? null : when_.t, day: when_.day, wave: get("wave") });
   });
+  if (notOrders.length) warnings.push(`Left out as not order lines: ${notOrders.slice(0, 5).map((x) => `line ${x.line} (${x.kind}: ${x.what})`).join(", ")}${notOrders.length > 5 ? `, and ${notOrders.length - 5} more` : ""}.`);
+  const shortYear = items.find((i) => i.w.short);
+  if (shortYear) warnings.push(`Years written with two digits (like "${rows[shortYear.row].cells[at.time]}") were read as 20xx.`);
   if (inherited) warnings.push(`${inherited} rows had no order number and were counted with the order above them (as Odoo exports write continuation lines).`);
   if (negative || zero) warnings.push(`Left out: ${[negative && `${negative} rows with a negative quantity (returns or cancellations; ${negativeUnits} units)`, zero && `${zero} rows with quantity 0`].filter(Boolean).join(" and ")}.`);
   table.leftOut = { negativeRows: negative, negativeUnits, zeroRows: zero };
@@ -180,7 +199,7 @@ function readOrders(text, warehouse, options = {}) {
   const byDemand = skuMapping === "by-demand" || (skuMapping === undefined && wanted.size > 0 && unknown.length === wanted.size);
   let mapping = null;
   if (byDemand) {
-    if (skuMapping === undefined) warnings.push(`None of your ${wanted.size} SKUs is in this warehouse, so they stand in for its SKUs by demand rank (skuMapping "by-demand", chosen for you).`);
+    if (skuMapping === undefined) warnings.push(`None of your ${wanted.size} SKUs is in this warehouse, so your products take the places of this warehouse's products: your best sellers the places of its best sellers (skuMapping "by-demand", chosen for you).`);
     const rank = (keys, n) => keys.sort((a, b) => n(b) - n(a) || (a < b ? -1 : 1));
     const mine = rank([...wanted.keys()], (k) => wanted.get(k)), theirs = rank([...warehouse.face], (k) => warehouse.demand[k] || 0);
     if (mine.length > theirs.length) errors.push(`${mine.length} different SKUs, but only ${theirs.length} have a pick location in this warehouse`);
