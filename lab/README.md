@@ -299,8 +299,9 @@ shared computer.
 ## Files
 
 `cli.js` entry point · `mcp.js` MCP server · `tools/` the tools · `lib/crew.js` and `lib/crewWords.js` the people answer (pure; words in one place) · `lib/why.js` and `lib/whyWords.js` the why answer, `lib/orderClock.js` each order's stages · `lib/spec.js` turns a question into a frozen job ·
+`lib/roomCount.js` what a room holds and how far people walk in it, counted without the simulator (pure; [two rooms](../docs/design/two-rooms.md#the-count-step-2-built-2026-12-27)) ·
 `lib/engine.js` the only file that runs the simulator · `lib/store.js` what is kept · `python/` · `samples/` ·
 `benchmarks/` · `test/`
 
-Tests, about three minutes: `node lab/test/test_lab.js`. A new tool is one object in `tools/`, listed in `lib/tools.js`; the command line, Python and MCP
+Tests, about three minutes: `node lab/test/test_lab.js`; the room count alone, about five seconds: `node lab/test/test_room_count.js`. A new tool is one object in `tools/`, listed in `lib/tools.js`; the command line, Python and MCP
 pick it up from there. A tool with `fromFile` takes a plain file on the command line and prints its `text`.
