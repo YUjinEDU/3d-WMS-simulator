@@ -9,7 +9,7 @@ const path = require("node:path");
 const readline = require("node:readline");
 const { TOOLS, call } = require("./lib/tools");
 const { check } = require("./lib/schema");
-const { checkText } = require("./lib/checkWords");
+const { checkText, quote } = require("./lib/checkWords");
 const store = require("./lib/store");
 // the command as the person started it: `npx <package>` from the package command (bin/cli.js), else the script of a checkout
 const CMD = process.env.WAREHOUSE_LAB_CMD || "node lab/cli.js";
@@ -45,7 +45,8 @@ The file is CSV or Excel, one row per order line. Options:
   --deadline 11:30, --start 08:00, --maxPickers 6, ...
                               any field of the tool (people --help lists them)
   --json                      the whole answer as JSON
-  --out answer.txt            the answer into a file (JSON if it ends in .json)
+  --out answer.txt            the answer into a file (JSON if it ends in .json);
+                              in Windows PowerShell use it, not >, which garbles letters
   --jobs N                    trials at once, 1 to 5 (3)
 
   ${CMD} --version
@@ -75,8 +76,8 @@ function versionsNow() {
 }
 const versionLine = (v) => `${PACKAGE.name} ${v.package} (engine ${v.model.slice(0, 12)}, data ${v.data.slice(0, 12)}, lab ${v.lab.slice(0, 12)})\n`;
 
-// The nearest tool name: one letter wrong, missing, extra or two swapped.
-function nearest(name) {
+// The nearest name: one letter wrong, missing, extra or two swapped (one more per four letters), else one it starts.
+function nearest(name, names) {
   const d = (a, b) => {
     const m = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
     for (let j = 1; j <= b.length; j++) m[0][j] = j;
@@ -86,11 +87,12 @@ function nearest(name) {
     }
     return m[a.length][b.length];
   };
-  const lower = name.toLowerCase().replace(/-/g, "_"), best = TOOLS.map((t) => [d(lower, t.name), t.name]).sort((a, b) => a[0] - b[0])[0];
-  if (best[0] <= Math.max(1, Math.floor(name.length / 4))) return best[1];
-  return lower.length >= 4 ? TOOLS.find((t) => t.name.startsWith(lower))?.name ?? null : null; // "check" is check_orders
+  const lower = name.toLowerCase().replace(/-/g, "_"), best = names.map((n) => [d(lower, n.toLowerCase()), n]).sort((a, b) => a[0] - b[0])[0];
+  if (best && best[0] <= Math.max(1, Math.floor(name.length / 4))) return best[1];
+  return lower.length >= 4 ? names.find((n) => n.toLowerCase().startsWith(lower)) ?? null : null; // "check" is check_orders
 }
 
+const q = (text) => `"${text}"`; // a file name in a message, as it would be typed (no JSON escapes in Windows paths)
 const ORDER_FILE = /\.(csv|tsv|txt|xlsx|xlsm)$/i;
 const filesIn = (dir) => { try { return fs.readdirSync(dir).filter((f) => ORDER_FILE.test(f)).slice(0, 5); } catch { return []; } };
 const PICTURES = [["PNG", [0x89, 0x50, 0x4e, 0x47]], ["JPEG", [0xff, 0xd8, 0xff]], ["GIF", [0x47, 0x49, 0x46, 0x38]], ["PDF", [0x25, 0x50, 0x44, 0x46]], ["WebP", [0x52, 0x49, 0x46, 0x46]]];
@@ -100,27 +102,27 @@ function checkFile(arg) {
   let stat;
   try { stat = fs.statSync(full); } catch {
     const near = filesIn(here);
-    throw wrong(`there is no file ${JSON.stringify(arg)} in ${here}.\n` + (near.length ? `Order files there: ${near.join(", ")}.` : "Check the name, or give the whole path; put it in quotes if it has spaces."));
+    throw wrong(`there is no file ${q(arg)} in ${here}.\n` + (near.length ? `Order files there: ${near.join(", ")}.` : "Check the name, or give the whole path; put it in quotes if it has spaces."));
   }
   if (stat.isDirectory()) {
     const inside = filesIn(full);
-    throw wrong(`${JSON.stringify(arg)} is a folder; give an order file${inside.length ? `, e.g. ${CMD} people ${JSON.stringify(path.join(arg, inside[0]))}` : " in it"}.`);
+    throw wrong(`${q(arg)} is a folder; give an order file${inside.length ? `, e.g. ${CMD} people ${q(path.join(arg, inside[0]))}` : " in it"}.`);
   }
-  if (stat.size === 0) throw wrong(`${JSON.stringify(arg)} is empty (0 bytes). If it is still open in Excel, save it there first.`);
+  if (stat.size === 0) throw wrong(`${q(arg)} is empty (0 bytes). If it is still open in Excel, save it there first.`);
   let head = Buffer.alloc(0);
   try { const fd = fs.openSync(full, "r"); try { head = Buffer.alloc(8); fs.readSync(fd, head, 0, 8, 0); } finally { fs.closeSync(fd); } }
   catch (e) { throw plainError(e, arg); }
   const picture = PICTURES.find(([, magic]) => magic.every((b, i) => head[i] === b));
-  if (picture) throw wrong(`${JSON.stringify(arg)} is a ${picture[0]} file, not a list of orders. Export the orders from your shop or spreadsheet as CSV or Excel and give that file.`);
+  if (picture) throw wrong(`${q(arg)} is a ${picture[0]} file, not a list of orders. Export the orders from your shop or spreadsheet as CSV or Excel and give that file.`);
 }
 
 // A file error in words: what is wrong and what to do (no stack, no error code alone).
 function plainError(e, file) {
-  const name = JSON.stringify(e.path ? path.basename(e.path) : file ?? "the file");
+  const name = e.path ? q(path.basename(e.path)) : file ? q(file) : "the file";
   if (e.code === "EBUSY" || (process.platform === "win32" && e.code === "EPERM" && !e.syscall?.startsWith("mkdir")))
     return Error(`${name} is open in another program (Excel?) that keeps others out. Close it there, or save a copy under another name, and try again.`);
   if (e.code === "EACCES" || e.code === "EPERM") return Error(`${name} cannot be opened: this user may not read or write it. Copy it to a folder of your own and try again.`);
-  if (e.code === "ENOENT") return wrong(`there is no file or folder ${JSON.stringify(e.path ?? file)}. Check the name.`);
+  if (e.code === "ENOENT") return wrong(`there is no file or folder ${q(e.path ?? file)}. Check the name.`);
   if (e.code === "EISDIR") return wrong(`${name} is a folder; give a file.`);
   if (e.code === "ENOSPC") return Error("the disk is full: there is no room for the results.");
   return e;
@@ -150,7 +152,11 @@ function connectWms(name) {
 }
 
 const OWN = ["jobs", "out", "help", "json", "column", "version"];
-const known = (tool) => Object.keys(tool.schema.properties || {}).filter((k) => !(tool.fromFile && k === "file")).map((k) => "--" + k).join(", ");
+const options = (tool, plain) => {
+  const top = Object.keys(tool.schema.properties || {}), orders = tool.schema.properties?.orders?.properties;
+  return plain ? [...top, ...Object.keys(orders || {})].filter((k) => k !== "file" && k !== "orders") : top;
+};
+const known = (tool) => options(tool, !!tool.fromFile).map((k) => "--" + k).join(", ");
 /** --column order=Nr: one column of the file, the part before the first = names what it holds, the rest is the header. */
 function column(text) {
   const at = text.indexOf("=");
@@ -185,16 +191,18 @@ async function main(argv) {
   if (name === "mcp") return require("./mcp").serve();
   if (name === "wms-connect") return connectWms(arg);
   if (!tool) {
-    const near = nearest(name);
-    if (near) throw wrong(`there is no tool "${name}". Did you mean ${near}? ${CMD} ${near}${arg ? " " + arg : ""}`);
-    if (ORDER_FILE.test(name) || fs.existsSync(name)) throw wrong(`say what to do with the file first: ${CMD} people ${JSON.stringify(name)} (or check_orders, why).`);
+    const near = nearest(name, TOOLS.map((t) => t.name));
+    if (near) throw wrong(`there is no tool "${name}". Did you mean ${near}? ${CMD} ${near}${arg ? " " + quote(arg) : ""}`);
+    if (ORDER_FILE.test(name) || fs.existsSync(name)) throw wrong(`say what to do with the file first: ${CMD} people ${q(name)} (or check_orders, why).`);
     throw wrong(`there is no tool "${name}". The tools are listed by ${CMD} --help; most people want ${CMD} people orders.csv`);
   }
   if (flags.help) return void process.stdout.write(`${tool.name}: ${tool.description}\n\n${JSON.stringify(tool.schema, null, 2)}\n`);
-  if (args.length > 2) throw wrong(`one input at most, got ${args.length - 1}: ${args.slice(1).map((a) => JSON.stringify(a)).join(" ")}. Put a file name with spaces in quotes.`);
+  if (args.length > 2) throw wrong(`one input at most, got ${args.length - 1}: ${args.slice(1).map(q).join(" ")}. Put a file name with spaces in quotes.`);
   const jobs = flags.jobs === undefined ? undefined : Number(flags.jobs);
   if (jobs !== undefined && !(Number.isInteger(jobs) && jobs >= 1 && jobs <= 5)) throw wrong("--jobs must be a whole number from 1 to 5.");
   const { input, baseDir, plain } = readInput(arg, tool);
+  // Windows PowerShell 5.1 drops the quotes inside '{"order":"Nr"}' on the way to a program: say what works there.
+  if (typeof fields.columns === "string" && fields.columns.trim().startsWith("{")) throw wrong(`--columns lost the quotes inside its JSON on the way (Windows PowerShell does that). Write each column as --column order=Nr, e.g. --column "order=Order No".`);
   // --column fills columns: for a plain file the tool places it (check_orders puts it under orders); in JSON it is a top-level field.
   if (Object.keys(columns).length) {
     if (!plain && !Object.hasOwn(tool.schema.properties || {}, "columns")) throw wrong(`--column goes with an order file: ${CMD} ${tool.fromFile ? tool.name : "people"} orders.csv --column order=Nr`);
@@ -204,9 +212,10 @@ async function main(argv) {
   }
   if (plain) checkFile(arg);
   else if (arg === undefined && tool.fromFile) throw wrong(`${tool.name} needs an order file: ${CMD} ${tool.name} orders.csv`);
-  // With a plain file the tool places the options itself; otherwise they are top-level fields.
-  const unknown = plain ? [] : Object.keys(fields).filter((k) => !Object.hasOwn(tool.schema.properties || {}, k));
-  if (unknown.length) throw wrong(`unknown option --${unknown[0]}. ${tool.name} takes ${known(tool)}`);
+  // An option the tool does not take, with the nearest one it does. With a plain file the tool places the options itself
+  // (check_orders puts most under orders), so those count too.
+  const takes = options(tool, plain), unknown = Object.keys(fields).filter((k) => !takes.includes(k));
+  if (unknown.length) { const near = nearest(unknown[0], takes); throw wrong(`unknown option --${unknown[0]}.${near ? ` Did you mean --${near}?` : ""} ${tool.name} takes ${takes.map((k) => "--" + k).join(", ")}`); }
   const request = plain ? tool.fromFile(arg, fields) : { ...input, ...fields };
   try { check(tool.schema, request, name); } catch (e) { throw wrong(`${e.message}. ${CMD} ${name} --help shows what it takes.`); }
   // Ctrl+C: say what is kept. Trials that finished are saved one by one and are not run again when the same is asked.
