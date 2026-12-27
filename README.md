@@ -117,4 +117,5 @@ reduced, the stock quantities synthetic. Third-party parts: [NOTICE.md](NOTICE.m
 
 <!-- Every number above, with the command that makes it again: node scripts/readme_numbers.js.
      Stills docs/img/readme/{floor,heat,office}-*.webp: CI job readme-stills (scripts/e2e/readme_stills.js); compare-*: CI artifact appearance (words/*-compare-result.png).
+     Films 3d-{hall,packing,wait,lift,pda}.webp: the frames of CI run 52110718469 (film-3d, src-*/*.jpg) encoded again to stay under 2 MB, hall and packing at every second frame (7.5 a second), hall 800 px, the others 600 px; film:3d's own WebP of hall and packing is over its limit.
      The check of this page as GitHub shows it: npm run test:readme:screen (CI artifact readme-screenshots). -->

@@ -117,4 +117,5 @@ Warehouse of a Footwear Manufacturing Company* (Version 1), Mendeley Data, https
 
 <!-- 위의 모든 숫자와 그 숫자를 다시 만드는 명령: node scripts/readme_numbers.js.
      정지 화면 docs/img/readme/{floor,heat,office}-*.webp: CI 작업 readme-stills(scripts/e2e/readme_stills.js). compare-*: CI 아티팩트 appearance(words/*-compare-result.png).
+     필름 3d-{hall,packing,wait,lift,pda}.webp: CI 실행 52110718469(film-3d, src-*/*.jpg)의 프레임을 2 MB 아래로 다시 인코딩. hall과 packing은 두 프레임에 하나(초당 7.5장), hall 800 px, 나머지 600 px. film:3d가 직접 만든 hall, packing WebP는 한도를 넘는다.
      GitHub이 보여 주는 대로 이 페이지를 검사: npm run test:readme:screen(CI 아티팩트 readme-screenshots). -->
