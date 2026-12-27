@@ -34,30 +34,46 @@ published -->
 
 ## 내 주문, 우리 창고
 
-<!-- 그림: CI 아티팩트 "ask-page-screenshots"(room/candles-1440-*.png)에서 잘라냄. 화면 영상(npm run film:page)이 확정되면 이 자리에 들어갑니다. -->
+<!-- 영상: CI 작업 film-page(npm run film:page, docs/img/film/page-*; 화면의 기다림을 얼마나 줄였는지는 page.json에). -->
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/room-dark.webp">
-  <img src="docs/img/readme/room-light.webp" alt="'우리 창고' 양식: 차고 안의 3.6 m 통로 4개와 선반 3단, 그리고 파일의 실제 피킹 한 바퀴를 그 안에 그린 평면도" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/film/page-room-dark-ko.webp">
+  <img src="docs/img/film/page-room-light-ko.webp" alt="답 화면: 양초 가게 파일을 마감 16:00과 함께 놓으면 양식대로 차고가 그려지고(3.6 m 통로 4개, 파일의 실제 피킹 한 바퀴), 이어서 답이 나온다" width="100%">
 </picture>
 
-쇼핑몰이나 WMS에서 내려받은 CSV, 엑셀 파일을 화면에 놓고 창고를 알려 주세요. 통로 수, 통로 길이와 폭, 선반 단수, 그리고
-한 사람이 한 번에 들고 다니는 것(바구니, 토트, 카트)이면 됩니다. 숫자를 바꿀 때마다 그림이 따라 바뀌고, 답도 그 창고에 맞춰 나옵니다.
+<sub>영상은 화면 그대로이고, 기다리는 시간만 줄였습니다. 통로를 하나 더하고, 통로를 한 칸 늘리고(4.8 m), 카트를 고릅니다.</sub>
+
+**카트냐 바구니냐:** 영상의 차고에서 카트를 쓰면 *"평소 하루(12월 16일, 360개)와 가장 바쁜 날(12월 14일, 506개) 모두 피커 1명과
+포장 인원 1명이면 마감 16:00을 지킵니다."* 아무것도 고르지 않았을 때 화면이 세는 작은 바구니(4개)라면, 가장 바쁜 날에는 피커 2명과
+포장 인원 2명이 필요합니다.
+
+```bash
+node lab/cli.js people candles.csv --room "aisles=5 length=4.8 width=1.2 shelves=3 per-shelf=6 carry=24" --deadline 16:00 --lang ko   # 카트
+node lab/cli.js people candles.csv --room "aisles=5 length=4.8 width=1.2 shelves=3 per-shelf=6" --deadline 16:00 --lang ko            # 바구니(4개)
+```
+
+쇼핑몰이나 WMS에서 내려받은 CSV, 엑셀 파일을 화면에 놓고 창고를 알려 주세요. 통로 수, 통로 길이와 폭, 선반 단수, 한 사람이
+한 번에 들고 다니는 것(바구니, 토트, 카트), 그리고 알고 있다면 한 사람이 한 시간에 집는 주문 줄 수면 됩니다. 숫자를 바꿀 때마다 그림이 따라 바뀌고, 답도 그 창고에 맞춰 나옵니다.
 **파일은 내 컴퓨터 밖으로 나가지 않습니다.** 계산이 브라우저 탭 안에서 모두 끝나기 때문에 서버도, 회원 가입도 없습니다.
 
 **무엇을 재나:** 숫자 일곱 개입니다. 줄자나 걸음으로 10분이면 됩니다. [내 창고 넣기](docs/your-warehouse.ko.md)
 
-<!-- room3d: 3D로 보는 우리 창고(product-race)가 selkie에 들어오고 CI가 초록이면 주석을 풉니다.
 **그다음 3D로:** 답의 하루를 내가 그린 창고에서 그대로 재생합니다. 사람을 따라가거나, 통로를 걷거나, 위에서 내려다보세요.
-room3d -->
 
-<sub>그림 속 양초 가게는 지어낸 가게입니다. 크리스마스를 앞둔 닷새 동안 하루 주문 158~236건, 상품 65가지입니다. 파일은 <code>node src/ask/make/candles_csv.js candles.csv</code>로 만들 수 있습니다.</sub>
+<!-- 영상: CI 작업 film-room3d(npm run film:room3d, docs/img/film/room3d-*): 방문자의 창고, 9.6 m 통로 6개, 예시의 하루. -->
+<picture>
+  <img src="docs/img/film/room3d-ko.webp" alt="양식에 그린 통로 6개짜리 창고가 3D로 서고 위에서 내려다보인다. 토트를 든 피커들이 통로를 걷고, 포장대에서 두 사람이 일한다" width="100%">
+</picture>
+
+<sub>영상: 양식에 그린 9.6 m 통로 6개짜리 창고에서 예시의 하루(피커 5명, 포장 인원 2명)를 60배속으로.</sub>
+
+<sub>영상 속 양초 가게는 지어낸 가게입니다. 크리스마스를 앞둔 닷새 동안 하루 주문 158~236건, 상품 65가지입니다. 파일은 <code>node src/ask/make/candles_csv.js candles.csv</code>로 만들 수 있습니다.</sub>
 
 ## 이런 질문에 답합니다
 
 ### 몇 명이 필요한가?
 
-*"피커 3명과 포장 인원 2명이면 충분합니다. 마지막 주문은 12:24에 포장됩니다."* 양초 가게 차고에서 택배 차가 16:00에
-온다면, 평소에는 피커 1명과 포장 인원 1명, 가장 바쁜 날에는 2명씩이면 됩니다.
+*"피커 3명과 포장 인원 2명이면 충분합니다. 마지막 주문은 12:24에 포장됩니다."* 양초 가게 차고에서 바구니를 들고 일하고 택배 차가
+16:00에 온다면, 평소에는 피커 1명과 포장 인원 1명, 가장 바쁜 날에는 2명씩이면 됩니다(카트를 쓰면 달라집니다. 위 영상).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/answer-dark-ko.webp">
@@ -66,8 +82,9 @@ room3d -->
 
 ### 주문이 왜 늦나?
 
-피커 2명으로 모든 주문을 12:30까지 내보내려 하면, 늦는 주문은 시간의 93 %를 <em>빈 피커를 기다리며</em> 보냅니다. 한 명을
-더 두면 늦던 주문이 모두 제때 나갑니다.
+예시 하루를 피커 2명과 포장 인원 4명으로 12:30까지 내보내려 하면, 늦는 주문은 시간의 93 %를 <em>빈 피커를 기다리며</em>
+보냅니다. 피커를 한 명 더 두면 늦던 주문이 모두 제때 나갑니다. 화면에는 예시의 답만 나오고, 내 파일은 명령 하나로 물어봅니다:
+`node lab/cli.js why orders.csv --pickers 2 --deadline 12:30 --lang ko`
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/why-dark-ko.webp">
@@ -77,11 +94,11 @@ room3d -->
 ### 선반을 옮기면?
 
 <em>바꾸면 어떻게 될까?</em>를 누르면 바꾼 창고가 지금 창고 옆에 나란히 그려지고, 내 주문으로 둘을 비교합니다. 차고에 상품이
-아무렇게나 놓여 있다면, 잘 팔리는 상품을 포장대 옆 통로로 옮기기만 해도 걷는 시간이 하루 46분에서 24분으로 절반쯤 줄어듭니다.
+아무렇게나 놓여 있다면, 잘 팔리는 상품을 포장대 옆 통로로 옮기기만 해도 걷는 거리가 49% 줄어, 모든 사람을 합쳐 하루 약 23분 덜 걷습니다.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/whatif-dark.webp">
-  <img src="docs/img/readme/whatif-light.webp" alt="지금 창고와 바꾼 창고를 나란히 놓고, 같은 피킹 한 바퀴를 양쪽에 그린 그림">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/film/page-whatif-dark-ko.webp">
+  <img src="docs/img/film/page-whatif-light-ko.webp" alt="바꾸면 어떻게 될까?를 누르고 '잘 팔리는 상품을 포장대 옆으로'를 고르면, 바꾼 창고가 지금 창고 옆에 같은 피킹 한 바퀴와 함께 그려지고 답이 나온다: 걷는 거리 49% 감소" width="100%">
 </picture>
 
 ## 내 주문으로 해 보기
@@ -104,7 +121,7 @@ node lab/cli.js people orders.csv
 [예시 하루](src/ask/examples/footwear-2023-01-12.csv)로 해 볼 수 있습니다:
 `node lab/cli.js people src/ask/examples/footwear-2023-01-12.csv`. 이 명령은 따로 설치할 것이 없습니다.
 
-**우리 창고로:** `node lab/cli.js people orders.csv --room "aisles=8 length=12 shelves=3 carry=24" --deadline 16:00`
+**우리 창고로:** `node lab/cli.js people orders.csv --room "aisles=8 length=12 shelves=3 carry=24 pace=80" --deadline 16:00`
 
 **브라우저에서** 그림 속 화면과 3D 창고를 보려면:
 
@@ -157,8 +174,9 @@ npx warehouse-whatif
   비켜 지나가고, 누구도 누구를 기다리지 않습니다. 통로에 사람 한 명이나 카트 한 대만 들어갈 수 있다면 답이 실제보다 좋게
   나온 것이니, 사람이 더 필요할 수 있습니다. 예시의 신발 창고에서는 카트 두 대가 서로 비켜 가지 못하고, 사람끼리 마주칠
   때 잃는 시간도 실제 기록(아래)보다 큽니다. 거기서는 좁은 통로의 가장 나쁜 경우로 읽어 주세요.
-- **작업 속도는 실제 창고 수준입니다.** 선반에서 집는 피킹은 한 시간에 주문 라인 50~100개가 보통입니다. 여기 피커는
-  토트를 들면 약 72라인, 카트를 끌면 약 117라인을 집습니다. [측정 자료](docs/data/pick-rates.md)
+- **작업 속도는 알려 주시면 그 속도로 셉니다.** 한 사람이 한 시간에 주문 몇 줄을 집는지 넣으면 그 빠르기로 하루를 돌립니다.
+  넣지 않으면 실제 창고의 속도를 씁니다. 선반 피킹은 한 시간에 50~100줄이 보통이고, 여기 피커는 토트를 들면 약 72줄,
+  카트를 끌면 약 117줄을 집습니다. [측정 자료](docs/data/pick-rates.md)
 - **실제 피킹 200만 건과 맞춰 봤습니다.** 만들 때 한 번도 쓰지 않은 다른 창고의 기록입니다(129일, 하루 피커 80명쯤). 한
   사람의 속도는 맞고, 같은 통로에 동료가 있을 때 잃는 시간은 그곳이 피킹 한 번에 2초, 여기가 7초였습니다.
   [어떻게 확인했나](docs/data/model-check.md)
@@ -172,7 +190,8 @@ npx warehouse-whatif
 ## 개발자를 위한 안내
 
 ```python
-from warehouse_lab import Lab            # lab/python/warehouse_lab.py, 표준 라이브러리만 사용
+import sys; sys.path.insert(0, "lab/python")    # 저장소 폴더에서 실행; 표준 라이브러리만 사용
+from warehouse_lab import Lab
 print(Lab().people("orders.csv", deadline="16:00")["text"])
 ```
 
@@ -194,5 +213,5 @@ Warehouse of a Footwear Manufacturing Company* (Version 1), Mendeley Data, https
 합성한 값입니다. 함께 배포하는 외부 구성요소와 이 프로젝트의 출발점은 [NOTICE.md](NOTICE.md)에 있습니다.
 
 <!-- 위의 숫자는 모두 node scripts/readme_numbers.js 가 만드는 명령과 함께 보여 줍니다(--run 이면 차고도 돌림).
-     그림: docs/img/readme/{answer,why,room,whatif}-*.webp 는 CI 아티팩트 ask-page-screenshots 에서 잘라낸 것.
+     그림: docs/img/readme/{answer,why}-*.webp 는 CI 아티팩트 ask-page-screenshots 에서 잘라낸 것.
      GitHub에서 보이는 모습 확인: npm run test:readme:screen(CI 아티팩트 readme-screenshots). -->

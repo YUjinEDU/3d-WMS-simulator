@@ -7,8 +7,8 @@
   window.AskRoomStep = function (page) {
     const W = page.W, RMW = (l) => (window.ASK_ROOM_WORDS || {})[l];
     let style = null, shown = null, orders = null, both = null;
-    // The last answer asked in each room (the people buttons): { name, room as asked, crew and finish in words }; both said
-    // under the changed room's button when both are for the same file and the rooms are still as asked.
+    // The last answer asked in each room (the people buttons): { which, key (keyOf), room as asked, crew and finish in words };
+    // both said under the changed room's button when all but the room was the same and the rooms are still as asked.
     const asked = { now: null, then: null };
     const files = () => {
       style = style || document.head.appendChild(Object.assign(document.createElement("link"), { rel: "stylesheet", href: page.at("room.css") }));
@@ -65,9 +65,28 @@
       const t = Math.round(c.packed.mean), at = d.originClock ? (([h, m]) => h * 60 + m)(d.originClock.split(":").map(Number)) + t : null;
       return w.crewAt(c.pickers, c.packers, at === null ? W().duration(t) : `${String(Math.floor(at / 60) % 24).padStart(2, "0")}:${String(at % 60).padStart(2, "0")}`);
     }
+    // What an answer was asked with besides the room: the same File (or text), deadline, day, columns, day of work.
+    const keyOf = (r) => { const { room, unit, where, ...o } = r.options || {}; return { file: r.file, text: r.text, o: JSON.stringify(o) }; };
+    const sameAsk = (a, b) => a.file === b.file && a.text === b.text && a.o === b.o;
+    const now = (x) => !!x && JSON.stringify(x.room) === JSON.stringify(people(x.which));
     function sayBoth() {
-      const n = asked.now, t = asked.then, w = RMW(page.lang()), now = (x) => x && JSON.stringify(x.room) === JSON.stringify(people(x.which));
-      if (both) both.textContent = n && t && w && n.name === t.name && now(n) && now(t) ? w.bothRooms(n.crew, t.crew) : "";
+      const n = asked.now, t = asked.then, w = RMW(page.lang());
+      const r = page.request(), of = r && keyOf(r); // of the file and settings on the page now: another file's pair goes
+      if (both) both.textContent = n && t && w && of && sameAsk(n.key, t.key) && sameAsk(n.key, of) && now(n) && now(t) ? w.bothRooms(n.crew, t.crew) : "";
+    }
+    /** An answer in the visitor's room after the room (or what people carry, the pace, where products stand) changed: said
+     * at its head, with the button to ask again; gone when the room is as asked again. page.js roomLine calls it. */
+    function mark() {
+      sayBoth();
+      const slot = document.getElementById("ask-answer"), sec = slot && slot.firstChild, s = page.state(), r = page.request(), w = RMW(page.lang());
+      const old = sec && sec.firstChild;
+      if (old && old.getAttribute && old.getAttribute("id") === "ask-stale") sec.removeChild(old);
+      if (!sec || !w || !w.stale || !s.inRoom || !/^(final|running)$/.test(s.kind) || !r || !r.options || !r.options.room) return;
+      const which = r.changed ? "then" : "now";
+      if (now({ room: r.options.room, which })) return;
+      const el = window.AskView.maker(document), again = el("button", { type: "button", class: "secondary" }, w.staleAgain);
+      again.addEventListener("click", () => ask(which));
+      sec.insertBefore(el("p", { id: "ask-stale", class: "notice", role: "status" }, w.stale, " ", again), sec.firstChild);
     }
     // "How many people does this room need?": the visitor's own file shown above in their room, or the example's orders when
     // they gave none yet. Every later file is asked in the room too (page.js run).
@@ -82,11 +101,12 @@
       }
       if (field) { field.setAttribute("aria-invalid", "false"); hint.textContent = W().roomStep.deadlineHint; }
       const unit = page.room().unit, room = people(which), changed = which === "then";
-      // the answer kept for the line on both rooms, once it is final and for one day
-      const kept = (name) => () => { const s = page.state(); if (s.kind === "final" && s.answer && s.answer.decision && !s.answer.parts) asked[which] = { which, name, room, crew: crewOf(s.answer.decision) }; sayBoth(); };
-      if (own) return void page.run({ ...request, changed, options: { ...request.options, deadline: due, room, unit } }).then(kept(request.name));
-      fetch(page.exampleFile).then((r) => r.text()).then((text) => page.run({ text, name: page.exampleName, exampleOrders: true, changed, options: { deadline: due, room, unit } }).then(kept(page.exampleName)),
-        (e) => page.show({ label: "yours", inRoom: true, exampleOrders: true, kind: "error", error: e.message }));
+      // the answer run() gives for this request (none when a newer one took over), kept once it is final and for one day
+      const kept = (got) => { const s = got && got.state; if (s && s.kind === "final" && s.answer && s.answer.decision && !s.answer.parts) asked[which] = { which, key: keyOf(got.request), room, crew: crewOf(s.answer.decision) }; sayBoth(); };
+      if (own) return void page.run({ ...request, changed, options: { ...request.options, deadline: due, room, unit } }).then(kept);
+      const shown = page.state(), still = () => page.request() === request && page.state() === shown; // a file dropped (or Back) while the example's comes is newer
+      fetch(page.exampleFile).then((r) => r.text()).then((text) => still() && page.run({ text, name: page.exampleName, exampleOrders: true, changed, options: { deadline: due, room, unit } }).then(kept),
+        (e) => still() && page.show({ label: "yours", inRoom: true, exampleOrders: true, kind: "error", error: e.message }));
     }
     /** A room in the address (?room=, the visitor's own, from a link or a reload): said in step 2 before the form opens. */
     function ofAddress() {
@@ -95,6 +115,6 @@
         if (d && !page.room()) page.setRoom({ room: { ...window.AskRoom.formOfRoom(rc, d.room), carry: d.room.carry, pace: d.room.pace }, unit: d.unit || "m", where: d.products });
       }, () => {});
     }
-    return { form, people, ofAddress };
+    return { form, people, ofAddress, mark };
   };
 })();

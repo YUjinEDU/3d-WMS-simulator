@@ -6,6 +6,7 @@
 // lab/test/test_lab.js says each entry's example, so a reader sentence that changes shows up there.
 //   pageNote("No quantity column: every row counts as 1 pair.", "ko")
 const and = (list) => list.replace(/ and /g, ", ");
+const by = (cols) => cols.replace(/" and "/g, '", "');
 const NOTES = [
   { re: /^Read the sheet (".+?") of an Excel workbook(?: \(not read: (.+)\))?; dates and numbers are as the sheet shows them\.$/,
     ex: 'Read the sheet "Orders" of an Excel workbook (not read: Notes); dates and numbers are as the sheet shows them.',
@@ -33,6 +34,16 @@ const NOTES = [
   { re: /^Left out: (?:(\d+) rows with a negative quantity \(returns or cancellations; (-?\d+) units\))?(?: and )?(?:(\d+) rows with quantity 0)?\.$/,
     ex: "Left out: 3 rows with a negative quantity (returns or cancellations; -5 units) and 2 rows with quantity 0.",
     en: null, ko: (m) => `뺀 행: ${[m[1] && `수량이 음수인 행 ${m[1]}개(반품이나 취소, ${m[2]}개)`, m[3] && `수량이 0인 행 ${m[3]}개`].filter(Boolean).join(", ")}.` },
+  // orders the file says are cancelled (orders.js): left out before anything is counted, said first
+  { re: /^Left out: (\d+) cancelled orders? \((\d+) rows?, (\d+) units?\), by (.+)\.$/, ex: 'Left out: 1 cancelled order (1 row, 8 units), by "Cancelled at".',
+    en: null, ko: (m) => `뺀 것: 취소된 주문 ${m[1]}건(${m[2]}행, ${m[3]}개). ${by(m[4])} 열이 취소라고 말합니다.` },
+  { re: /^Left out: (\d+) cancelled rows? of (\d+) orders? \((\d+) units?\), by (.+)\.$/, ex: 'Left out: 1 cancelled row of 1 order (2 units), by "주문상태".',
+    en: null, ko: (m) => `뺀 것: 주문 ${m[2]}건 가운데 취소된 행 ${m[1]}개(${m[3]}개). ${by(m[4])} 열이 취소라고 말합니다.` },
+  { re: /^Left out: (\d+) cancelled orders?, and cancelled rows in (\d+) other orders? \((\d+) rows? in all, (\d+) units?\), by (.+)\.$/, ex: 'Left out: 1 cancelled order, and cancelled rows in 1 other order (2 rows in all, 5 units), by "Order Status".',
+    en: null, ko: (m) => `뺀 것: 취소된 주문 ${m[1]}건과, 다른 주문 ${m[2]}건 안의 취소된 행(모두 ${m[3]}행, ${m[4]}개). ${by(m[5])} 열이 취소라고 말합니다.` },
+  { re: /^every order in this file is cancelled \((.+?), by (.+)\), so there is nothing to count\. If they are not, say so with .+$/,
+    ex: 'every order in this file is cancelled (2 orders, by "Cancelled at"), so there is nothing to count. If they are not, say so with --column "cancelled=none"',
+    en: (m) => `Every order in this file is cancelled (${m[1]}, by ${m[2]}), so there is nothing to count.`, ko: (m) => `이 파일의 주문은 모두 취소되었습니다(${m[1].replace(/^(\d+) orders?$/, "주문 $1건")}, ${by(m[2])}). 셀 것이 없습니다.` },
   { re: /^None of your (\d+) SKUs is in this warehouse, so .+\(skuMapping "by-demand", chosen for you\)\.$/,
     ex: 'None of your 48 SKUs is in this warehouse, so your products take the places of this warehouse\'s products: your best sellers the places of its best sellers (skuMapping "by-demand", chosen for you).',
     en: (m) => `None of your ${m[1]} product codes is in the model warehouse, so your best seller takes the place of its best seller, your second of its second, and so on.`,

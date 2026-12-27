@@ -160,7 +160,6 @@
   watchDay: "Watch this day in 3D",
   watchWhat: "Plays one try of the answer above in the shoe warehouse, with the crew the answer names. The day stays in this browser: nothing is sent.",
   watchBusy: "Getting the day ready…",
-  watchRoom: "The 3D view shows the shoe warehouse; the day of your own room is not played there.",
   watchBlocked: "This browser did not keep the day for the 3D page (site data is switched off or full). The answer stays here: allow site data or free some space, then press the button again.",
   watchFailed: (why) => `This day could not be made ready for the 3D page (${why}).`,
   watchLink: "Open the 3D warehouse",

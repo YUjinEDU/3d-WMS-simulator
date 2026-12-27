@@ -309,6 +309,24 @@ async function compare(name, file, bytes, { refused = false, expectDifferent = f
       console.log(`  day to watch: ${day.length} characters in ${((performance.now() - w) / 1000).toFixed(1)} s`);
     }
   }
+  // "Watch this day in 3D" in the visitor's room: the day left for the 3D page has that room as its floor (readDay); of
+  // several days, the busiest day's crew is played.
+  if ((name === "room" || name === "days") && !mutate && !bad.length) {
+    const { readDay } = require("../src/core/session/yourDay");
+    if (!engine.canWatch()) bad.push(`no day to watch after the answer (${engine.watchNot()})`);
+    else {
+      const seen = readDay(await engine.watch(), engine.about().versions), want = room && room.object;
+      if (!seen.ok) bad.push(`the day to watch is not read by readDay (${seen.why})`);
+      else if (want && (!seen.floor || seen.floor.kind !== "room" || seen.floor.spec.aisles !== want.aisles || seen.floor.spec.levels !== want.levels || seen.floor.spec.productsPerShelf !== want.productsPerShelf)) bad.push(`the day's floor is not the room asked: ${JSON.stringify(seen.floor && seen.floor.spec)}`);
+      else if (!want && seen.floor) bad.push("a day of the shoe warehouse has a floor of a room");
+      else if (!want) { const busy = answer.parts.find((p) => p.role === "busiest"); if (!busy || !busy.decision || seen.crew.pickers !== busy.decision.crew.pickers) bad.push(`the day played is not the busiest's crew (${JSON.stringify(seen.crew)})`); }
+      // the next question lets the inputs of this one go (each is as long as the file); the trials' records stay
+      const held = engine.about().inputs;
+      await engine.ask({ name: "next.csv", bytes: toArrayBuffer(Buffer.from("nothing,here\n1,2\n")) }, {}).catch(() => null);
+      if ((name === "days" && !(held > 0)) || engine.about().inputs !== 0) bad.push(`the store keeps ${engine.about().inputs} of ${held} inputs of an earlier question`);
+      console.log(`  day to watch: ${seen.ok ? (seen.floor ? `room of ${seen.floor.spec.aisles} aisles` : "shoe warehouse") : seen.why}, ${seen.crew ? seen.crew.pickers : "?"} pickers`);
+    }
+  }
   const head = answer && (answer.answer || answer.refused || "").split("\n")[0];
   if (expectDifferent) ok(bad.length > 0, `${name}: the page agrees with the command line on a file with one number changed, so this check proves nothing`);
   else ok(!bad.length, `${name}:\n  ${bad.join("\n  ")}`);

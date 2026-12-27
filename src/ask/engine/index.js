@@ -51,6 +51,14 @@ function estimate(rows, jobs, room) {
 }
 
 let loading = null, asked = 0, races = [], last = null; // last: the output of the last answer, for watch()
+// The visitor's files in memory: only the newest question's, and any an older run still reads (dropped when it ends).
+const kept = new Set(), reading = new Set();
+let newest = null;
+function letGo() { for (const p of kept) if (p !== newest && !reading.has(p)) { fs.drop(p); fs.drop(`${p}.where.csv`); kept.delete(p); } }
+/** What the lab's store keeps of the questions before: the days cut from a file (people.js) and the inputs of trials, each as long as the file. The
+ * trials' records stay, and an answer on the page holds its own inputs (races). Only while no other question runs. */
+const inputs = () => (fs.existsSync(store.at("inputs")) ? fs.readdirSync(store.at("inputs")) : []);
+function letInputsGo() { if (reading.size <= 1) for (const name of inputs()) fs.drop(store.at("inputs", name)); }
 const cores = () => (typeof navigator !== "undefined" && navigator.hardwareConcurrency) || 2;
 /** What a round runs, per crew: [[pickers, packers, tries]] in the order first asked (the page says "3 pickers with 2 packers (3 tries)"). */
 const crewsOf = (list) => { const by = new Map(); for (const c of list) { const k = `${c.pickers}/${c.packers}`; by.set(k, [c.pickers, c.packers, (by.get(k) || [0, 0, 0])[2] + 1]); } return by.size ? [...by.values()] : null; };
@@ -94,12 +102,16 @@ async function bytesOf(file) {
  */
 async function ask(file, options, onProgress) {
   options = options || {};
-  const signal = options.signal;
-  if (signal && signal.aborted) throw stopped();
+  if (options.signal && options.signal.aborted) throw stopped();
   if (typeof Worker === "undefined") throw unsupported("Web Workers");
   await load();
   const bytes = await bytesOf(file), where = `/visitor/${++asked}/${String(file.name || "orders.csv").replace(/[^\w.-]+/g, "_").slice(-80) || "orders.csv"}`;
   fs.put(where, bytes);
+  kept.add(where); reading.add(where); newest = where; letGo(); letInputsGo();
+  try { return await askOf(where, file, options, onProgress); } finally { reading.delete(where); letGo(); }
+}
+async function askOf(where, file, options, onProgress) {
+  const signal = options.signal;
   const list = options.where ? `${where}.where.csv` : null; // without a room people refuses it (whereNeedsRoom), as the command line does
   if (list) fs.put(list, await bytesOf(options.where));
   let done = 0, rounds = 0;
@@ -156,8 +168,8 @@ async function ask(file, options, onProgress) {
 async function text(file) {
   const where = `/visitor/read/${++asked}.${/\.xlsx$/i.test(file.name || "") ? "xlsx" : "csv"}`;
   fs.put(where, await bytesOf(file));
-  await zlib.prepare(() => readTextInfo(where, "/"));
-  return readTextInfo(where, "/").text;
+  try { await zlib.prepare(() => readTextInfo(where, "/")); return readTextInfo(where, "/").text; } finally { fs.drop(where); } // read once, not kept
+
 }
 
 /**
@@ -179,13 +191,27 @@ async function race(options) {
   return { origin: p.origin, seed: p.seed, seeds: p.seeds, answer: p.answer, packers: p.packers, ...(p.climb && { climb: true }), crews };
 }
 
-/** "Watch this day in 3D" (docs/design/see-your-day.md): is there a day of the last answer to play (one day, in the page's own warehouse), and the text for it. */
-const canWatch = () => !!last && races.length === 1;
+/** "Watch this day in 3D" (docs/design/see-your-day.md): the day of the last answer to play, its one day or, of several, the busiest
+ * ({ race, answer: that day's output }), or null. */
+function watched() {
+  if (!last) return null;
+  const i = last.parts ? last.parts.findIndex((p) => p.role === "busiest") : races.length === 1 ? 0 : -1, r = i < 0 ? null : races[i];
+  return r ? { race: r, answer: last.parts ? last.parts[i] : last } : null;
+}
+/** Why the last answer's day cannot be played in 3D, as a word the page says in its language (src/core/session/yourDay.js refuses
+ * the same): "none" (no day with a crew), "room" (a room without its products placed), "packing" (a packing table the 3D page
+ * does not build), or null when it can. */
+function watchNot() {
+  const w = watched(), job = w && w.race.frozen[0] && w.race.frozen[0].job;
+  if (!job) return "none";
+  return !job.layout ? null : job.layout.placement === undefined ? "room" : (job.layout.packing ?? "front-middle") !== "front-middle" ? "packing" : null;
+}
+const canWatch = () => !watchNot();
 /** The text the 3D page reads for the crew the answer names (watchDay.js), or throws one sentence why not. The page keeps it (localStorage) and opens 3d/. */
-const watch = (pickers) => watchDay({ race: races.length === 1 ? races[0] : null, answer: last, runTrials: trials.runTrials, versions: trials.versions(), pickers });
+const watch = (pickers) => { const w = watched(); return watchDay({ race: w && w.race, answer: w && w.answer, runTrials: trials.runTrials, versions: trials.versions(), pickers }); };
 
-const about = () => ({ versions: trials.versions(), data: DATA, workers: trials.stats.workers(), jobs: jobsFor() });
+const about = () => ({ inputs: inputs().length, versions: trials.versions(), data: DATA, workers: trials.stats.workers(), jobs: jobsFor() });
 /** A finished trial's whole record as JSON text (as lab/out/trials/<key>.json holds it), or null: for checks and for a closer look. */
 const record = (key) => { const f = store.trialFile(key); return fs.existsSync(f) ? fs.readFileSync(f, "utf8") : null; };
 // prepare: fetch the warehouse data now (the page calls it when the visitor reaches for a file); ask() does it too.
-self.AskEngine = { ask, race, canWatch, watch, text, prepare: () => load(), about, record };
+self.AskEngine = { ask, race, canWatch, watchNot, watch, text, prepare: () => load(), about, record };

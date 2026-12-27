@@ -35,6 +35,7 @@ say("Tools for an AI agent (MCP)", `${TOOLS.length}: ${TOOLS.map((t) => t.name).
 
 // The garage of the README with the candle shop's file: a count of steps, no simulation.
 const { csv, GARAGE } = require(path.join(ROOT, "src/ask/make/candles_csv"));
+const FILM_ROOM = "aisles=5 length=4.8 width=1.2 shelves=3 per-shelf=6"; // the garage after the page film's changes
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "readme-numbers-")), file = path.join(dir, "candles.csv");
 fs.writeFileSync(file, csv());
 const lab = (args) => {
@@ -53,6 +54,12 @@ for (const then of ["products=beside-packing", "width=1.7", "aisles=5 length=3"]
 }
 if (RUN) {
   for (const lang of ["en", "ko"]) say(`The garage, how many people [${lang}]`, para(lab(["people", file, "--room", GARAGE.room, "--deadline", "16:00", "--jobs", "1", "--lang", lang]))[0], `node lab/cli.js people candles.csv --room "${GARAGE.room}" --deadline 16:00${lang === "ko" ? " --lang ko" : ""}`);
-} else console.log("(--run also plays the garage: people --room, about two minutes)\n");
+  // The room the page film ends in (scripts/e2e/film_page.js: one aisle more, aisles one bay longer, "A cart"), with the
+  // cart and with the basket of 4 the page counts when nothing is chosen: the two sentences beside the film.
+  for (const carry of [" carry=24", ""]) for (const lang of ["en", "ko"]) {
+    const room = FILM_ROOM + carry;
+    say(`The film's room, ${carry ? "a cart" : "a basket (no carry=)"} [${lang}]`, para(lab(["people", file, "--room", room, "--deadline", "16:00", "--jobs", "1", "--lang", lang]))[0], `node lab/cli.js people candles.csv --room "${room}" --deadline 16:00${lang === "ko" ? " --lang ko" : ""}`);
+  }
+} else console.log("(--run also plays the garage and the page film's room: people --room, about six minutes)\n");
 console.log(`The garage on the page: ?file=… &room=${GARAGE.address}`);
 fs.rmSync(dir, { recursive: true, force: true });

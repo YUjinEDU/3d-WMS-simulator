@@ -296,6 +296,8 @@ function fakeDocument() {
     getAttribute(k) { return this.attributes[k] ?? null; }
     get firstChild() { return this.children[0] || null; }
     appendChild(c) { if (!c || (!(c instanceof Node) && c.nodeType !== 3)) throw TypeError("appendChild: not a node"); this.children.push(c); return c; }
+    insertBefore(c, ref) { const i = this.children.indexOf(ref); this.children.splice(i < 0 ? this.children.length : i, 0, c); return c; }
+    removeChild(c) { this.children = this.children.filter((x) => x !== c); return c; }
     replaceChildren(...c) { for (const x of c) if (!(x instanceof Node) && x.nodeType !== 3) throw TypeError("replaceChildren: not a node"); this.children = c; }
     addEventListener(t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); }
     set innerHTML(v) { throw Error("innerHTML set"); }
@@ -474,7 +476,7 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
     setTimeout: later, clearTimeout() {}, console, Promise, addEventListener() {} };
   // A script element added to the head runs the file it names, then says load or error. Only the page's words (and roomstep.js) run here: the
   // day played through (race.js, its words and style) needs a canvas, so it fails as if missing (the browser checks show it).
-  doc.head = { appendChild(n) { if (!n.src) return n; const at = local(n.src); later(() => { if (!noWords && at && /[\\/](words\.(en|ko)|roomstep|watch|times|times\.words\.(en|ko)|take|take\.words\.(en|ko))\.js$/.test(at) && fs.existsSync(at)) { vm.runInContext(fs.readFileSync(at, "utf8"), win, { filename: at }); n.listeners.load[0](); } else n.listeners.error[0](); }); return n; } };
+  doc.head = { appendChild(n) { if (!n.src) return n; const at = local(n.src); later(() => { if (!noWords && at && /[\\/](words\.(en|ko)|roomstep|watch|times|times\.words\.(en|ko)|take|take\.words\.(en|ko)|watch\.words\.(en|ko))\.js$/.test(at) && fs.existsSync(at)) { vm.runInContext(fs.readFileSync(at, "utf8"), win, { filename: at }); n.listeners.load[0](); } else n.listeners.error[0](); }); return n; } };
   win.window = win; win.self = win;
   if (engine) win.AskEngine = engine; // part 2's engine (src/ask/engine), here a stub that records what it is given
   vm.createContext(win);
@@ -698,8 +700,8 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
       ok(calls.length === 1 && calls[0].f.name === "footwear-2023-01-12.csv" && /^order_id,/.test(calls[0].f.text) && JSON.stringify(calls[0].options.room) === JSON.stringify({ ...cart, products: "fronts" }),
         `page: the people button asks the example's orders in the room as people takes it (${JSON.stringify(calls[0] && calls[0].options.room)})`);
       const label = () => find((n) => n.attributes && n.attributes.class === "label").textContent;
-      ok(label() === EN.exampleRoomLabel && find((n) => n.tagName === "a" && n.attributes.href === "#ask-step-room").textContent === EN.cautionRoom && id("ask-room-note").textContent === "" && id("ask-watch-room").textContent === EN.watchRoom && id("ask-watch-day").hidden === true,
-        `page: an answer in the room says so (label "${label()}"), its caution, no "not played" note, the 3D note`);
+      ok(label() === EN.exampleRoomLabel && find((n) => n.tagName === "a" && n.attributes.href === "#ask-step-room").textContent === EN.cautionRoom && id("ask-room-note").textContent === "" && id("ask-watch-room").textContent === "" && id("ask-watch-day").hidden === true,
+        `page: an answer in the room says so (label "${label()}"), its caution, no "not played" note, no 3D button without a day`);
       pick(find); await settle();
       ok(calls.length === 2 && calls[1].f.file === file && JSON.stringify(calls[1].options.room) === JSON.stringify(calls[0].options.room) && label() === EN.roomLabel("주문.csv"), `page: a later file is asked in the room too (${calls.length}, ${calls[1] && JSON.stringify(calls[1].options.room)}, "${label()}")`);
       click("back"); await settle();
@@ -743,6 +745,120 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
       calls.length = 0;
       win.AskEngine = undefined;
     }, engine);
+    // The page's four faults of the first-day review (findings 2 to 5).
+    {
+      const RW = require("../src/ask/room.words.en.js"), VW = require("../src/ask/watch.words.en.js"), cart = { aisles: 7, aisleLengthM: 9.6, aisleWidthM: 1.5, levels: 4, productsPerShelf: 6, carry: 24 };
+      const ex = () => JSON.parse(JSON.stringify({ ...SAVED.example, words: { en: SAVED.example.words.en } }));
+      const asks = [], texts = [];
+      let cw = false, wn = null, answerOf = () => Promise.resolve(ex()), textOf = (f) => Promise.resolve("order_id\n" + f.name);
+      const eng = { ask(f, options, onProgress) { asks.push({ f, options }); onProgress(0, null); return answerOf(f, options); }, text(f) { texts.push(f); return textOf(f); }, canWatch: () => cw, watchNot: () => wn, watch: async () => "DAY" };
+      const stub = (win, keep) => Object.assign(win, { AskRoomLab: { rc: {} }, ASK_ROOM_WORDS: { en: RW }, AskRoom: { decode: () => null, mount(slot, orders, o) { keep.o = o; keep.orders.push(orders); slot.replaceChildren(o.beforePeople, o.afterThen); o.onRoom({ room: cart, unit: "m", guessed: false });
+        return { state: () => ({ where: "fronts" }) }; } } });
+      const choose = (find, file) => { const input = find((n) => n.attributes && n.attributes.id === "ask-file"); input.files = [file]; input.listeners.change[0](); };
+      const csv = (name, size = 2000) => ({ name, size, text() { throw Error("the page read the file as text"); }, arrayBuffer() { throw Error("the page read the bytes itself"); } });
+      // 1. the day in the visitor's room can be watched; of several days the busiest; why not, in one sentence (watch.words)
+      await pageRun("?lang=en", async ({ doc, win, find, settle }) => {
+        const id = (x) => doc.getElementById(x), keep = { orders: [] };
+        stub(win, keep);
+        id("ask-room-open").listeners.click[0](); await settle();
+        cw = true; keep.o.onPeople({ room: cart, unit: "m" }); await settle();
+        ok(id("ask-watch-day").hidden === false && id("ask-watch-what").textContent === VW.room && id("ask-watch-room").textContent === "", `watch: an answer in the room offers its day, with the room's sentence ("${id("ask-watch-what").textContent}")`);
+        cw = false; wn = "packing"; keep.o.onPeople({ room: cart, unit: "m" }); await settle();
+        ok(id("ask-watch-day").hidden === true && id("ask-watch-room").textContent === VW.not.packing, `watch: a room the 3D page cannot build says why ("${id("ask-watch-room").textContent}")`);
+        cw = true; wn = null; answerOf = () => Promise.resolve(JSON.parse(JSON.stringify(SAVED.week)));
+        choose(find, csv("week.csv")); await settle();
+        ok(id("ask-watch-day").hidden === false && id("ask-watch-what").textContent === VW.busiest("2023-01-12"), `watch: several days offer the busiest, named ("${id("ask-watch-what").textContent}")`);
+        answerOf = () => Promise.resolve(ex()); cw = false; win.AskEngine = undefined;
+      }, eng);
+      // 2. an old request touches nothing: a slow first file answering (and read) after a second one
+      await pageRun("?lang=en", async ({ doc, win, head, find, settle }) => {
+        const id = (x) => doc.getElementById(x), keep = { orders: [] }, late = [];
+        stub(win, keep);
+        id("ask-room-open").listeners.click[0](); await settle();
+        answerOf = (f) => f.file.name === "old.csv" ? new Promise((r) => late.push(() => r(JSON.parse(JSON.stringify({ refused: SAVED.refused.refused, header: SAVED.refused.header }))))) : Promise.resolve(ex());
+        textOf = (f) => f.name === "old.csv" ? new Promise((r) => late.push(() => r("order_id\nold"))) : Promise.resolve("order_id\nnew");
+        choose(find, csv("old.csv")); await settle();
+        choose(find, csv("new.csv")); await settle();
+        const before = keep.orders.length;
+        for (const go of late) go();
+        await settle();
+        ok(head() === EXAMPLE_HEAD && find((n) => n.attributes && n.attributes.class === "label").textContent === EN.roomLabel("new.csv"), `old request: a slow old answer does not take the page ("${head()}")`);
+        ok(keep.orders.length === before && !keep.orders.some((o) => o && o.text === "order_id\nold"), "old request: a slow old file's text does not fill the room form");
+        answerOf = () => Promise.resolve(ex()); textOf = (f) => Promise.resolve("order_id\n" + f.name); win.AskEngine = undefined;
+      }, eng);
+      // 3. an answer for another room says so at its head, with the button to ask again; gone when the room is back
+      await pageRun("?lang=en", async ({ doc, win, find, settle }) => {
+        const id = (x) => doc.getElementById(x), keep = { orders: [] };
+        stub(win, keep);
+        id("ask-room-open").listeners.click[0](); await settle();
+        keep.o.onPeople({ room: cart, unit: "m" }); await settle();
+        const mark = () => find((n) => n.attributes && n.attributes.id === "ask-stale");
+        ok(!mark(), "changed room: no mark while the room is the one asked");
+        keep.o.onRoom({ room: { ...cart, aisles: 8 }, unit: "m", guessed: false });
+        ok(mark() && mark().textContent.startsWith(RW.stale) && id("ask-answer").firstChild.children[0] === mark(), `changed room: the answer is marked at its head ("${mark() && mark().textContent}")`);
+        keep.o.onRoom({ room: { ...cart, carry: 12 }, unit: "m", guessed: false });
+        ok(!!mark(), "changed room: what people carry counts too");
+        keep.o.onRoom({ room: cart, unit: "m", guessed: false });
+        ok(!mark(), "changed room: the mark goes when the room is changed back");
+        keep.o.onRoom({ room: { ...cart, aisles: 8 }, unit: "m", guessed: false });
+        const n0 = asks.length;
+        find((n) => n.tagName === "button" && n.textContent === RW.staleAgain).listeners.click[0](); await settle();
+        ok(asks.length === n0 + 1 && asks.at(-1).options.room.aisles === 8 && !mark(), `changed room: its button asks again in the room as it is, and the mark goes (${asks.length - n0})`);
+        win.AskEngine = undefined;
+      }, eng);
+      // 4. the line on both rooms: only when all but the room is the same (two files of one name, another deadline: none)
+      await pageRun("?lang=en", async ({ doc, win, find, settle }) => {
+        const id = (x) => doc.getElementById(x), keep = { orders: [] };
+        stub(win, keep);
+        choose(find, csv("orders.csv")); await settle();
+        id("ask-room-open").listeners.click[0](); await settle();
+        const changed = { room: cart, unit: "m", guessed: false, then: { ...cart, aisles: 9 } };
+        keep.o.onPeople(changed, "now"); await settle();
+        choose(find, csv("orders.csv")); await settle(); // another file of the same name
+        keep.o.onPeople(changed, "then"); await settle();
+        ok(keep.o.afterThen.textContent === "", `both rooms: two files of one name are not compared ("${keep.o.afterThen.textContent}")`);
+        keep.o.onPeople(changed, "now"); await settle();
+        ok(keep.o.afterThen.textContent !== "", "both rooms: the same file in both rooms is compared");
+        id("ask-room-deadline").value = "11:00"; id("ask-room-deadline").listeners.input[0]();
+        keep.o.onPeople(changed, "then"); await settle();
+        ok(keep.o.afterThen.textContent === "", `both rooms: another deadline is not compared ("${keep.o.afterThen.textContent}")`);
+        win.AskEngine = undefined;
+      }, eng);
+      // 2 and 4 again (first-day recheck): the example's orders come late, after the visitor's own file; and another file, the room as it was
+      await pageRun("?lang=en", async ({ doc, win, find, settle }) => {
+        const id = (x) => doc.getElementById(x), keep = { orders: [] };
+        stub(win, keep);
+        const fetch0 = win.fetch; let release;
+        win.fetch = (url) => (String(url).endsWith(".csv") ? new Promise((done) => { release = () => fetch0(url).then(done); }) : fetch0(url));
+        id("ask-room-open").listeners.click[0](); await settle();
+        keep.o.onPeople({ room: cart, unit: "m" }); await settle();
+        choose(find, csv("latest.csv")); await settle();
+        const n = asks.length; release(); await settle();
+        ok(asks.length === n && asks.at(-1).f.file && asks.at(-1).f.name === "latest.csv", `an example fetched late does not take the page from the visitor's file (${asks.length - n} more, ${asks.at(-1).f.name})`);
+        win.AskEngine = undefined;
+      }, eng);
+      await pageRun("?lang=en", async ({ doc, win, find, settle }) => {
+        const id = (x) => doc.getElementById(x), keep = { orders: [] }, changed = { room: cart, unit: "m", guessed: false, then: { ...cart, aisles: 9 } };
+        stub(win, keep);
+        choose(find, csv("compared.csv")); await settle();
+        id("ask-room-open").listeners.click[0](); await settle();
+        keep.o.onPeople(changed, "now"); await settle();
+        keep.o.onPeople(changed, "then"); await settle();
+        const before = keep.o.afterThen.textContent;
+        choose(find, csv("replacement.csv")); await settle();
+        ok(before !== "" && keep.o.afterThen.textContent === "", `both rooms: another file takes the line away ("${before}", then "${keep.o.afterThen.textContent}")`);
+        win.AskEngine = undefined;
+      }, eng);
+      // 5. the size limit before any reading: a file over it is not read (no text(), no ask()); pasted text too
+      await pageRun("?lang=en", async ({ head, find, settle }) => {
+        asks.length = 0; texts.length = 0;
+        choose(find, csv("big.csv", 21e6)); await settle();
+        ok(head() === EN.unavailableHead && !texts.length && !asks.length, `size: a file over the limit is refused before any reading (${texts.length} text, ${asks.length} ask, "${head()}")`);
+        find((n) => n.attributes && n.attributes.id === "ask-paste").value = "x".repeat(20e6 + 1);
+        find((n) => n.tagName === "button" && n.children[0] && n.children[0].data === EN.pasteRun).listeners.click[0](); await settle();
+        ok(head() === EN.unavailableHead && !asks.length && find((n) => n.textContent === EN.tooBig("20")), `size: pasted text over the limit too ("${head()}")`);
+      }, eng);
+    }
     // A question of the reader: a button runs again with that column; a second answer keeps the first; "both days" drops the day.
     await pageRun("?lang=en", async ({ head, find, settle }) => {
       calls.length = 0;
