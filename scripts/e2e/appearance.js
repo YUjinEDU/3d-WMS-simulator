@@ -251,7 +251,7 @@ async function words(b, base) {
 
 // The front page, the simulator at /, as a visitor lands in it (the day running, the card): a picture in both languages at five widths (front/<lang>-<width>.png) and one fact each, which
 // fails the job: the header keeps its entries inside the window, on one row (the wordmark, "My orders", Enlarge on a phone too), with the name it should have at that width
-// (the whole name from 1280 px, "3D WMS" below, the mark alone on a phone: docs/design/static-site.md).
+// (the whole name from 1280 px and from 800 to 1100 px, "3D WMS" between and below, the mark alone on a phone: docs/design/static-site.md).
 async function front(b, base) {
   const { send, ev, waitFor, sleep } = b, dir = path.join(out, "front"), rows = [], problems = [];
   fs.mkdirSync(dir, { recursive: true });
@@ -273,7 +273,8 @@ async function front(b, base) {
         items: [...h.children].filter(shown).map((e) => ({ text: (e.innerText || e.textContent || e.tagName).trim().slice(0, 20), ...at(e) })),
         orders: shown(h.querySelector('[data-orders]')), enlarge: shown(h.querySelector('[data-view-all]')) };
     })())`));
-    const want = width >= 1280 ? (lang === "en" ? "3D WMS Simulator" : "3D WMS 시뮬레이터") : width > 480 ? "3D WMS" : "";
+    const whole = width >= 1280 || (width >= 800 && width <= 1100); // the tabs take the room between 1101 and 1279 px
+    const want = whole ? (lang === "en" ? "3D WMS Simulator" : "3D WMS 시뮬레이터") : width > 480 ? "3D WMS" : "";
     const bad = [];
     if (seen.name !== want) bad.push(`the wordmark says "${seen.name}", not "${want}"`);
     if (!seen.markShown) bad.push("the mark of the wordmark is not there");
