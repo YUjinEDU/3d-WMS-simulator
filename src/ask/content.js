@@ -103,8 +103,10 @@
     const lines = answer.refused.split("\n"), reasons = lines.filter((l) => l.startsWith("- ")).map((l) => l.slice(2));
     const more = reasons.length && /^and \d+ more$/.test(reasons.at(-1)) ? Number(/\d+/.exec(reasons.pop())[0]) : 0;
     const list = reasons.length ? reasons : [answer.refused];
-    const asks = (answer.ask || []).filter((x) => x.candidates && x.candidates.length);
-    const columns = !asks.length && list.length > 0 && list.every((r) => /^no (order|sku) column in: /.test(r));
+    // A needed column nothing in the file looks like cannot be asked with buttons: then the form with the whole header asks for both.
+    const open = answer.ask || [], blank = open.some((x) => (x.field === "order" || x.field === "sku") && !(x.candidates && x.candidates.length));
+    const asks = blank ? [] : open.filter((x) => x.candidates && x.candidates.length);
+    const columns = blank || (!asks.length && list.length > 0 && list.every((r) => /^no (order number|product) column found: /.test(r)));
     const ask = asks.length ? { intro: W.askIntro, questions: asks.map((x) => ({ text: W.askQuestion(W.fields[x.label === "date" ? "date" : x.field] || String(x.label)),
       choices: x.candidates.map((c) => ({ text: W.askUse(String(c.column)), why: W.askWhy(String(c.why || "")), samples: Array.isArray(c.samples) && c.samples.length ? W.samples(c.samples.slice(0, 4).map(String)) : null,
         option: { ...(x.option || {}), [x.field]: String(c.column) } })) })) } : null;

@@ -39,10 +39,10 @@ test("orders: a good file is read, a bad one is refused by line", async () => {
 test("orders: shop exports are read as they come, and what is wrong is said instead of a crash", async () => {
   const check = (name, text, extra = { skuMapping: "by-demand" }) => use("check_orders", { orders: { file: file(name, text), ...extra } });
   const none = await check("no_order.csv", "customer,sku\nKim,AAA\n", {});
-  assert.deepEqual([none.ok, none.waves, /no order column/.test(none.errors[0])], [false, [], true]);
+  assert.deepEqual([none.ok, none.waves, /no order number column found/.test(none.errors[0])], [false, [], true]);
   // Nobody's SKUs are ours: they stand in by demand rank without being asked, and the reader says so. One unknown SKU among known ones is still an error (bad.csv).
   const foreign = await check("foreign.csv", "order,sku\nO1,TEA-1\n", {});
-  assert.deepEqual([foreign.ok, Object.keys(foreign.mapping), foreign.warnings.some((w) => /None of your 1 SKUs.*by demand/.test(w))], [true, ["TEA-1"], true]);
+  assert.deepEqual([foreign.ok, Object.keys(foreign.mapping), foreign.warnings.some((w) => /None of your 1 SKUs is in this warehouse, so your products take the places of this warehouse's products: your best sellers the places of its best sellers/.test(w))], [true, ["TEA-1"], true]);
   assert.equal((await check("foreign_strict.csv", "order,sku\nO1,TEA-1\n", { skuMapping: "strict" })).ok, false);
 
   // Header rows follow the shops' documentation or sample files (docs/data/public-datasets.md says which were seen in a real export; the Coupang, Smart Store,
@@ -91,7 +91,7 @@ test("orders: shop exports are read as they come, and what is wrong is said inst
   const korean = await check("smartstore.csv", "발주(주문)확인/발송관리 안내문\n상품주문번호,주문번호,배송방법,주문일시,상품번호,판매자 상품코드,수량\n" +
     "11,1,택배,2026.11.02 09:00:00,777,T1,1\n12,1,택배,2026.11.02 09:00:00,778,T2,2\n");
   assert.deepEqual([korean.errors, korean.columns.order, korean.columns.sku, korean.columns.time, korean.summary.orders, /line 2/.test(korean.warnings[0])], [[], "주문번호", "판매자 상품코드", "주문일시", 1, true]);
-  assert.match((await check("notice_only.csv", "안내문\n주문번호,수량\n1,1\n")).errors[0], /no order column in: 안내문/);
+  assert.match((await check("notice_only.csv", "안내문\n주문번호,수량\n1,1\n")).errors[0], /no order number column found/);
   // Cafe24 (CSV, UTF-8) repeats the order number on every item; these labels are from its import template, the export header itself was not seen. Coupang's "옵션 ID" stands in for a seller code.
   const cafe = await check("cafe24.csv", "주문번호,주문일시,주문자명,주문상품명,상품옵션,수량,상품고유번호,상품자체코드\nO1,2026-11-02 09:00:00,김,차,,1,P1,TEA\nO1,2026-11-02 09:00:00,김,컵,,2,P2,CUP\n");
   assert.deepEqual([cafe.errors, cafe.columns.sku, cafe.summary.orders, cafe.summary.pairs], [[], "상품자체코드", 1, 3]);
@@ -124,10 +124,14 @@ test("orders: returns left out and counted, quantities in the file's own number 
   assert.deepEqual([log.ok, log.columns, log.summary.orders, log.summary.pairs, log.summary.spanMin], [true, { order: "ORDER_ID", sku: "SKU", qty: "ACT_QTY", time: "DT_START" }, 2, 5, 722]);
   assert.ok(log.warnings.some((w) => /^Line 2 repeats the header row and was skipped\.$/.test(w)));
   assert.ok(log.warnings.some((w) => /^Dates like "01\/17\/2017 06:23:27 AM" were read month first, because the second number goes above 12 \(01\/17\/2017/.test(w)));
-  // A day whose dates could be either way is refused with one sentence that names the way out; the option settles it, and the warning says which way was used.
+  // Dates that could be either way are refused with one sentence that names the way out, when two ways give different days; the option settles it, and the warning says which way was used.
   const flat = LOG + "501,01/10/2017 06:23:27 AM,DC-1,7001,TRUCK,60001,normal,4,4\n502,01/10/2017 07:25:29 AM,A39,7002,TRUCK,60002,normal,1,3\n";
-  const refused = await check("picklog_flat.csv", flat);
+  const either = LOG + "501,01/10/2017 06:23:27 AM,DC-1,7001,TRUCK,60001,normal,4,4\n502,10/01/2017 07:25:29 AM,A39,7002,TRUCK,60002,normal,1,3\n";
+  const refused = await check("picklog_either.csv", either);
   assert.deepEqual([refused.ok, refused.errors.length, /day first or month first.*dateOrder: "dmy" or "mdy"/.test(refused.errors[0])], [false, 1, true]);
+  // One date in the whole file (one day of a pick log): either way gives the same crews, so it is read, and the warning says how the day is named.
+  const oneDay = await check("picklog_flat.csv", flat);
+  assert.deepEqual([oneDay.ok, oneDay.warnings.some((w) => /^Dates like "01\/10\/2017 06:23:27 AM" were read month first, because the file has one date \(01\/10\/2017\).*as 10 January 2017/.test(w))], [true, true]);
   const { readOrders } = require("../lib/orders"), stub = { all: new Set(), face: new Set(["F1", "F2", "F3", "F4"]), demand: {} };
   const asDay = readOrders(flat, stub, { dateOrder: "dmy" }), asMonth = readOrders(flat, stub, { dateOrder: "mdy" });
   assert.deepEqual([asDay.ok, asMonth.ok, asDay.summary.spanMin, asDay.warnings.some((w) => /read day first, because as you asked/.test(w)), asMonth.warnings.some((w) => /read month first/.test(w))], [true, true, 62, true, true]);
@@ -216,7 +220,8 @@ test("xlsx: the first sheet with an order and a SKU column is read, with dates, 
   const info = readTextInfo("orders.xlsx", home);
   assert.deepEqual([info.encoding, /Read the sheet "Orders & more" of an Excel workbook \(not read: Notes\)/.test(info.note)], [null, true]);
   const checked = await use("check_orders", { orders: { file: "orders.xlsx" } });
-  assert.deepEqual([checked.errors, checked.leftOut.negativeRows, checked.columns.sku], [['line 5: quantity "2.55" must be a whole number from 1 to 1000'], 1, "StockCode"]); // the one row of the sheet that is wrong, with its line
+  assert.deepEqual([checked.errors.map((x) => x.replace(/ \(a quantity with decimals.*$/, "")), checked.leftOut.negativeRows, checked.columns.sku], [['line 5: quantity "2.55" must be a whole number from 1 to 1000'], 1, "StockCode"]);
+  assert.match(checked.errors[0], /a quantity with decimals is a weight, a length or a volume, not a number of pieces/); // the one row of the sheet that is wrong, with its line
   // Dates: the 1900 system (with its missing 29 February) and the 1904 system, rounded to the second, in UTC whatever the machine's zone.
   assert.deepEqual([serialText(45000.5, false), serialText(0.5, false), serialText(1, false), serialText(59, false), serialText(61, false), serialText(1.25, true), serialText(0, true), serialText(45000.000011574, false)],
     ["2023-03-15 12:00:00", "12:00:00", "1900-01-01", "1900-02-28", "1900-03-01", "1904-01-02 06:00:00", "1904-01-01", "2023-03-15 00:00:01"]);
@@ -440,7 +445,7 @@ test("columns: nothing is dropped without a word: a weakly named quantity is ask
   const { readTable } = require("../lib/orders"), csv = (h, rows) => [h, ...rows].join("\n") + "\n";
   // "num" holds small whole numbers that repeat: probably the quantity, but it is asked, not read, and the answer says what to type.
   const num = readTable(csv("pick_order_id,num,generate_time,sku_id", ["9001,6,2026-09-21 11:59:33,PT-1", "9001,3,2026-09-21 11:59:33,PT-2", "9002,6,2026-09-21 13:16:50,PT-1", "9003,1,2026-09-22 09:00:00,PT-3"]));
-  assert.match(num.errors.join("\n"), /Is the quantity in "num"\? Add columns \{"qty": "num"\}/);
+  assert.match(num.errors.join("\n"), /Is the quantity in "num" \(6, 3\)\? Add --column "qty=num" to say so/);
   // With the column named, the quantity is read and the file passes.
   const named = readTable(csv("pick_order_id,num,generate_time,sku_id", ["9001,6,2026-09-21 11:59:33,PT-1", "9002,3,2026-09-21 13:16:50,PT-2"]), { columns: { qty: "num" } });
   assert.deepEqual([named.errors.length, named.items.map((x) => x.qty)], [0, [6, 3]]);
@@ -460,7 +465,115 @@ test("columns: nothing is dropped without a word: a weakly named quantity is ask
   assert.equal(shipped.reading.find((r) => r.field === "time").column, "Order Date");
   // A quantity that is only in a column the reader did not take is said in the warning, with the setting to type.
   const miss = readTable(csv("order,sku,zxq,when_", ["1,A,2,2026-03-01", "1,B,1,2026-03-01", "2,A,2,2026-03-02", "3,A,1,2026-03-02"]));
-  assert.match(miss.warnings.join("\n"), /No quantity column: every row counts as 1 pair\. "zxq" looks like a quantity: if it is, say so with columns \{"qty": "zxq"\}/);
+  assert.match(miss.warnings.join("\n"), /No quantity column: every row counts as 1 pair\. "zxq" looks like a quantity: if it is, say so with --column "qty=zxq"\./);
+});
+
+test("columns: with no name known the cells give the candidates and never the reading; a name that is only half a product is not read over a real one", () => {
+  const { readColumns, askSentence } = require("../lib/columns"), { when } = require("../lib/csv");
+  const cellOf = (c) => { const a = when(c, "dmy"); return a.kind ? a : when(c, "mdy"); };
+  const read = (header, rows) => readColumns(header, rows.map((cells) => ({ cells })), { when: cellOf });
+  // Header words nobody knows (invented). Orders of 1 to 3 rows, a customer who repeats and has a name with a space, products that change inside an order, a quantity, a price.
+  const rows = [["K100", "Zed 1", "2026-03-02", "AB-1", "2", "4.50"], ["K100", "Zed 1", "2026-03-02", "CD-2", "1", "9.99"], ["K101", "Zed 2", "2026-03-02", "AB-1", "3", "4.50"],
+    ["K102", "Zed 1", "2026-03-03", "EF-3", "1", "7.25"], ["K102", "Zed 1", "2026-03-03", "AB-1", "6", "4.50"], ["K102", "Zed 1", "2026-03-03", "CD-2", "2", "9.99"], ["K103", "Zed 3", "2026-03-03", "GH-4", "1", "1.10"]];
+  const r = read(["qzx", "wvu", "ptl", "mnb", "hjk", "dfg"], rows);
+  assert.deepEqual([r.reading, r.seen.map((x) => x.column)], [[], ["hjk", "ptl"]], "nothing is read from cells alone; the quantity-like column and the date are named as seen");
+  const order = r.ask.find((a) => a.field === "order"), sku = r.ask.find((a) => a.field === "sku");
+  assert.equal(order.best, "qzx", JSON.stringify(order));
+  assert.deepEqual([sku.best, sku.candidates.length <= 3, sku.candidates.every((c) => c.samples.length > 0 && c.samples.length <= 2)], ["mnb", true, true]);
+  assert.match(askSentence(order), /^Is the order number in "qzx" \(K100, K101\)/);
+  assert.ok(!sku.candidates.some((c) => ["hjk", "dfg", "ptl"].includes(c.column)), "a quantity, a price and a date are not product candidates");
+  // A column empty in most rows, a constant column and a name with spaces that never changes inside an order do not rank high.
+  const shape = read(["aa", "bb", "cc", "dd"], [["10", "", "x1", "Customer 4"], ["10", "", "x2", "Customer 4"], ["11", "", "x1", "Customer 5"], ["11", "", "x3", "Customer 5"], ["12", "", "x4", "Customer 6"]]);
+  assert.deepEqual([shape.ask.find((a) => a.field === "order").best, shape.ask.find((a) => a.field === "sku").best], ["aa", "cc"]);
+  // Half a product: "reference" or "model" with an unknown word before it, a name that is also the order ("OrderRowBarcode"), "item" alone (the line, not the product).
+  const codes = (n) => rows.map((x, i) => [x[0], x[3], `${n}${i}`]);
+  const weak = read(["Order No", "Expense Reference ID", "Item Name"], rows.map((x) => [x[0], x[3], "Thing " + x[3]]));
+  assert.deepEqual([weak.reading.find((x) => x.field === "sku")?.column, weak.ask.map((a) => a.field)], ["Item Name", []]);
+  const mixed = read(["OrderNumber", "OrderRowBarcode", "ProductCode"], rows.map((x) => [x[0], x[3], x[3]]));
+  assert.deepEqual([mixed.reading.find((x) => x.field === "sku")?.column], ["ProductCode"]);
+  const line = read(["OrderNumber", "lineItems.id", "lineItems.productId"], rows.map((x) => [x[0], "L" + x[3], x[3]]));
+  assert.deepEqual([line.reading.find((x) => x.field === "sku")?.column], ["lineItems.productId"]);
+  void codes;
+  // Two columns with the same cells give one answer whichever is read: not rivals (but two rows of sameness prove nothing).
+  const twin = read(["Order No", "Item Name", "Item Desc"], rows.map((x) => [x[0], x[3], x[3]]));
+  assert.deepEqual([twin.reading.find((x) => x.field === "sku")?.column, twin.ask.length], ["Item Name", 0]);
+  const few = read(["Order No", "Item Name", "Item Desc"], rows.slice(0, 2).map((x) => [x[0], x[3], x[3]]));
+  assert.deepEqual(few.ask.map((a) => a.field), ["sku"]);
+});
+
+test("dates: month names in the languages of the word lists, two-digit years (said in a warning), a letter before the date, East Asian dates", () => {
+  const { when, dateOrder } = require("../lib/csv"), { readTable } = require("../lib/orders");
+  const day = (c, o) => when(c, o).day;
+  assert.deepEqual(["Sep-08-26", "8 Sep 2026", "08-Sep-26 09:10", "2026-Sep-08", "Sept 8, 2026", "8. září 2026", "8 set 2026", "3 ocak 2026", "12 Dez 2026", "20 Okt. 2026", "5 mai 2026", "D.2026-09-08", "2026년 9월 8일"].map((c) => day(c)),
+    ["2026-09-08", "2026-09-08", "2026-09-08", "2026-09-08", "2026-09-08", "2026-09-08", "2026-09-08", "2026-01-03", "2026-12-12", "2026-10-20", "2026-05-05", "2026-09-08", "2026-09-08"]);
+  assert.equal(when("08-Sep-26 09:10").clock, 550);
+  // Not dates: a code with a month in it, a prefix two months share ("jui": juin, juillet), a name that is no month.
+  assert.deepEqual(["SKU-12 Sep", "jui 3 2026", "8 Foo 2026", "Order 12 2026"].map((c) => when(c).kind), [null, null, null, null]);
+  // Two-digit years with numbers only: day or month first is asked as for four digits.
+  assert.equal(when("11/3/26", "mdy").day, "2026-11-03");
+  assert.equal(when("11/3/26", "dmy").day, "2026-03-11");
+  assert.match(dateOrder(["11/3/26", "3/11/26"]).error, /can be day first or month first/);
+  // One date in the whole file (one day of a pick log): which way it is read changes no crew, so it is read, and the warning says how and what it would be the other way.
+  const one = dateOrder(["01/10/2017 06:01:35 AM", "01/10/2017 07:00:00 AM"]);
+  assert.deepEqual([one.order, /^the file has one date \(01\/10\/2017\).*as 10 January 2017: give dateOrder/.test(one.why)], ["mdy", true]);
+  assert.equal(dateOrder(["01.10.2017"]).order, "dmy");
+  assert.equal(dateOrder(["25/3/26", "9/4/26"]).order, "dmy");
+  const csv = (rows) => ["order,sku,qty,date", ...rows].join("\n") + "\n";
+  const t = readTable(csv(["1,A,1,Sep-08-26", "1,B,2,Sep-08-26", "2,A,1,Sep-09-26"]));
+  assert.deepEqual([t.errors, t.items.map((i) => i.day)], [[], ["2026-09-08", "2026-09-08", "2026-09-09"]]);
+  assert.match(t.warnings.join("\n"), /Years written with two digits \(like "Sep-08-26"\) were read as 20xx/);
+  const d = readTable(csv(["1,A,1,25/3/26", "2,A,1,9/4/26"]));
+  assert.match(d.warnings.join("\n"), /Dates like "25\/3\/26" were read day first/);
+  assert.deepEqual(readTable(csv(["1,A,1,2026-09-08"])).warnings.filter((w) => /two digits/.test(w)), []);
+});
+
+test("orders: what stands around the table (titles, a header in unknown words under a title, totals, notes, a header on every page, thousands marks) is read or left out with its line", () => {
+  const { readTable } = require("../lib/orders");
+  const body = ["1001,A-1,2,2026-09-08", "1001,B-2,1,2026-09-08", "1002,A-1,3,2026-09-09", "1003,C-3,1,2026-09-09", "1003,B-2,2,2026-09-10"], H = "Order No,SKU,Qty,Date";
+  const read = (lines) => readTable(lines.join("\n") + "\n");
+  const sums = (t) => [t.errors.length, t.items.length, t.total];
+  for (const lines of [["Sales report", H, ...body], ["Company", "Report: orders, by line", "Printed 2026-09-12", "", H, ...body]]) assert.deepEqual(sums(read(lines)), [0, 5, 9]);
+  // totals: by the label ("Total", "Summe", "合計"), by the sum of the rows above, subtotals too; a page note
+  for (const [label, row] of [["total", "Total,,9,"], ["grand", "Grand total,,9,"], ["no label", ",,9,"], ["cjk", "合計,,9,"]]) {
+    const t = read([H, ...body, row]);
+    assert.deepEqual([label, ...sums(t)], [label, 0, 5, 9]);
+    assert.match(t.warnings.join("\n"), /Left out as not order lines: line 7 \(a total: /);
+  }
+  const sub = read([H, body[0], body[1], "Subtotal 1001,,3,", body[2], "Subtotal 1002,,3,"]);
+  assert.deepEqual(sums(sub), [0, 3, 6]);
+  assert.match(sub.warnings.join("\n"), /line 4 \(a total: "Subtotal 1001"\), line 6/);
+  const page = read([H, body[0], body[1], "Page 2 of 3", H, body[2], body[3], body[4]]);
+  assert.deepEqual(sums(page), [0, 5, 9]);
+  assert.match(page.warnings.join("\n"), /Line 5 repeats the header row.*line 4 \(a note: "Page 2 of 3"\)/s);
+  assert.match(read([H, body[0], H, body[1], H, body[2]]).warnings.join("\n"), /Lines 3, 5 repeat the header row and were skipped/);
+  // a row with a product but a wrong quantity is not a total: it stays an error with its line
+  assert.match(read([H, body[0], "1002,B-2,x,2026-09-09"]).errors[0], /^line 3: quantity "x"/);
+  // a header in words nobody knows under a title: found by its shape, then asked from the cells
+  const t = read(["Report 2026", "qzx,mnb,hjk,ptl", "K100,AB-1,2,2026-03-02", "K100,CD-2,1,2026-03-02", "K101,AB-1,3,2026-03-02"]);
+  assert.deepEqual([t.items.length, t.ask.map((a) => [a.field, a.best])], [0, [["order", "qzx"], ["sku", "mnb"]]]);
+  assert.match(t.warnings.join("\n"), /The header is on line 2/);
+  // thousands marks: a space or an apostrophe is only a thousands mark; a comma or a dot alone is asked
+  assert.equal(sums(read([H, "1,A,1 000,2026-09-08"]))[2], 1000);
+  assert.match(read([H, "1,A,\"1,000\",2026-09-08"]).errors[0], /^line 2: quantity "1,000" must be a whole number.*thousands mark or a decimal one/);
+});
+
+test("columns: one unclear file says what to type once, at the command line, in both tools, and never as a columns object", async () => {
+  const csv = "Codice cliente;Riferimento;Data;Codice articolo;Quantità\nCustomer 1;1014;06/11/2026;AB-1;2\nCustomer 1;1014;06/11/2026;CD-2;1\nCustomer 2;1019;06/11/2026;AB-1;3\nCustomer 2;1019;06/11/2026;EF-3;1\n";
+  const f = path.join(home, file("unclear.csv", csv)), cli = (...args) => spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8" });
+  const check = cli("check_orders", f), people = cli("people", f);
+  for (const out of [check.stdout, people.stderr]) {
+    assert.match(out, /Is the order number in "Riferimento" \(1014, 1019\)/);
+    assert.ok(!/columns \{|tool call/.test(out), out);
+  }
+  const typed = (s) => [...s.matchAll(/--column "?order=Riferimento"?/g)].length;
+  assert.equal(typed(check.stdout), 1, check.stdout); // the question, then one "Next" line: the instruction is not in the problem as well
+  assert.equal(typed(people.stderr), 1, people.stderr);
+  // and the command it prints works when typed
+  const next = /Next, to say which column is which: node \S+ check_orders (.+?) --column order=Riferimento/.exec(check.stdout);
+  assert.ok(next, check.stdout);
+  const again = cli("check_orders", f, "--column", "order=Riferimento");
+  assert.equal(again.status, 0);
+  assert.match(again.stdout, /order number = "Riferimento"/);
 });
 
 test("columns: names are read by their parts in eleven languages, the cells break ties, and what is not clear is asked with the setting that settles it", () => {
@@ -504,7 +617,8 @@ test("columns: names are read by their parts in eleven languages, the cells brea
   // The cells break a tie, never a name: two quantity-like names, one with decimals and prices in it, are asked.
   const tie = read(["order", "sku", "qty_ordered", "qty_shipped"], [["1", "A", "2", "2"], ["2", "B", "1", "1"]]);
   assert.deepEqual([tie.ask.map((a) => a.field), tie.ask[0].candidates.map((c) => c.column)], [["qty"], ["qty_ordered", "qty_shipped"]]);
-  assert.equal(askSentence(tie.ask[0]), 'Is the quantity in "qty_ordered" or "qty_shipped"? Add columns {"qty": "qty_ordered"} to say so.');
+  assert.equal(askSentence(tie.ask[0]), 'Is the quantity in "qty_ordered" (2, 1) or "qty_shipped" (2, 1)? Add --column "qty=qty_ordered" to say so.');
+  assert.equal(askSentence(tie.ask[0], false), 'Is the quantity in "qty_ordered" (2, 1) or "qty_shipped" (2, 1)? Set columns {"qty": "qty_ordered"} to say so.'); // the page asks with the object, not the command line
   // A name the cells contradict is asked, not read: a "quantity" of dates.
   const odd = read(["order", "sku", "quantity"], [["1", "A", "2026-01-01"], ["2", "B", "2026-01-02"]]);
   assert.deepEqual([odd.got.qty, odd.ask.map((a) => a.field)], [undefined, ["qty"]]);
@@ -1192,7 +1306,7 @@ test("people: a file without times, a file with several days, a bad file, and th
   const foreign = await people({ file: file("foreign.csv", "order,sku\nA,TEA-1\nB,TEA-2\nB,TEA-1\n"), ...QUICK });
   assert.match(foreign.assumptions.join("\n"), /by-demand/);
   await refuses(people({ file: file("broken.csv", "order,sku,qty\nO1,AAA,2\nO2,BBB,x\n") }), /cannot be used yet:\n- line 3: quantity "x"/);
-  await refuses(people({ file: file("nocol.csv", "customer,item_name\nKim,tea\n") }), /no order column/);
+  await refuses(people({ file: file("nocol.csv", "customer,item_name\nKim,tea\n") }), /no order number column found/);
 
   // Same input, same answer: again from what is saved, and again from nothing in another folder.
   const again = await people({ file: days, ...QUICK }), keep = process.env.WAREHOUSE_LAB_OUT, same = (x) => JSON.stringify([x.answer, x.limit, x.table, x.assumptions, x.problems, x.decision]);

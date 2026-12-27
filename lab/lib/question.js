@@ -18,7 +18,7 @@ const { readOrders, DEFAULTS } = require("./orders");
 const { VISIT_UNIT_SEC } = require("../../src/core/sim/visitUnit"); // the measured default the engine uses
 const { splitDays } = require("./orderDay");
 const { plan } = require("./crewDays");
-const { readingSentence } = require("./columns");
+const { readingSentence, columnsSetting } = require("./columns");
 
 const CLOCK = /^(\d{1,2}):(\d{2})$/;
 const clockMin = (s) => { const m = CLOCK.exec(s); return m && +m[1] < 24 && +m[2] < 60 ? +m[1] * 60 + +m[2] : null; };
@@ -26,15 +26,16 @@ const hhmm = (min) => `${String(Math.floor((min % 1440) / 60)).padStart(2, "0")}
 
 /** readOrders on a text, then by demand when the SKUs are none of the warehouse's; throws one sentence listing what is wrong. */
 function readTimes(textIn, warehouse, options) {
-  let read = readOrders(textIn, warehouse, options), mapping = false;
+  // A row is one visit (the base job's lineRule): the size limit counts rows, as splitDays does, not the units a row holds. (countBy is not an option of the trial, so it is added here.)
+  let read = readOrders(textIn, warehouse, { ...options, countBy: "visits" }), mapping = false;
   if (!read.ok && options.skuMapping === undefined) {
-    const mapped = readOrders(textIn, warehouse, { ...options, skuMapping: "by-demand" });
+    const mapped = readOrders(textIn, warehouse, { ...options, countBy: "visits", skuMapping: "by-demand" });
     if (mapped.ok) [read, mapping] = [mapped, true];
     else if (read.errors.every((e) => /not in this warehouse/.test(e))) read = mapped;
   }
   if (!read.ok) {
-    const e = Error(`this order file cannot be used yet:\n- ${read.errors.join("\n- ")}${read.errorCount > read.errors.length ? `\n- and ${read.errorCount - read.errors.length} more` : ""}\n`
-      + "Fix these rows, or name your columns with columns, e.g. {\"order\": \"Order No\", \"sku\": \"Item\"}; check_orders shows how the file is read.");
+    const e = Error((`this order file cannot be used yet:\n- ${read.errors.join("\n- ")}${read.errorCount > read.errors.length ? `\n- and ${read.errorCount - read.errors.length} more` : ""}\n`
+      + ((read.ask ?? []).some((a) => a?.option) ? "" : `Fix these rows, or name your columns with ${columnsSetting({ order: "Order No", sku: "Item" })}; check_orders shows how the file is read.`)).replace(/\n$/, "")); 
     e.ask = read.ask ?? []; // what is not clear, as data: the columns that could be it and the setting that settles it
     throw e;
   }

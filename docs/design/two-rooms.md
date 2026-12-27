@@ -309,6 +309,9 @@ Proposed sentences for the page (not yet in `src/core/words/`, there is no rooms
 - **"Fits your building"** is said only as far as it is known. The count knows the shelves, the aisles and the packing strip; the tables may need more width than a narrow block has. So when the block does not fit, the page says *does not fit*; when it does,
   it says *the shelves fit* and gives the metres left beside them, never *your warehouse fits*.
 - **Margin for walking:** 2 %, the same as for finish times. Below it the page says *about the same*. Walking alone never names a winner; it says what changes and why.
+- **The two parts of the difference** (places, shape) are shown only when the room in between is a real one (`parts.exact`). Otherwise the page gives the difference alone.
+- **Best sellers next to packing** has two readings, and both are built: *the aisles next to packing are filled first* (the pilot's; it puts about 40 % of the day's work into one aisle) and *the fronts of all aisles are filled first* (`fronts`).
+  A shop may do either, so the form offers both by a drawing, and the comparison of a room under the two rules is itself an answer: moving products costs less than moving shelves.
 
 ## Interfaces
 
