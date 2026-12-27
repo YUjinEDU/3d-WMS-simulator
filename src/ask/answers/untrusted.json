@@ -39,6 +39,7 @@
    ]
   ]
  },
+ "problems": [],
  "assumptions": [
   "Stock: every product you ordered is on its pick shelf in the ordered quantity from the start. Nothing runs out, nothing is refilled or received, and no reach truck drives.",
   "The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.",
@@ -53,8 +54,6 @@
   "\"Saves little\" means one more picker brings the finish less than 5 min earlier: 5 min, or 5 % of the time from the pickers' start to the finish if that is more, but never more than 15 min.",
   "Crew sizes that clearly could not be the answer were not simulated."
  ],
- "problems": [],
- "also": [],
  "decision": {
   "mode": "untrusted",
   "recommended": null,
@@ -299,7 +298,20 @@
     "Crew sizes that clearly could not be the answer were not simulated."
    ],
    "problems": [],
-   "also": []
+   "open": [
+    false,
+    true,
+    true,
+    true,
+    false,
+    false,
+    false,
+    true,
+    false,
+    false,
+    false,
+    false
+   ]
   },
   "ko": {
    "answer": "이 답은 믿을 수 없어서 시간을 주지 않습니다: 몇몇 시도에서 피킹의 6.5%가 재고를 찾지 못했고, 그러면 모든 완료가 너무 이르게 나옵니다. 보통 파일의 몇몇 SKU가 이 창고에 피킹 위치가 없어서입니다. check_orders가 그 목록을 보여 줍니다.",
@@ -326,7 +338,7 @@
       "43.4시간",
       "–",
       "–",
-      "12 %",
+      "12%",
       "1 (길 찾기용)"
      ],
      [
@@ -337,7 +349,7 @@
       "45.2시간",
       "–",
       "–",
-      "12 %",
+      "12%",
       "1 (길 찾기용)"
      ]
     ]
@@ -357,7 +369,20 @@
     "답이 될 수 없는 것이 분명한 인원은 시뮬레이션하지 않았습니다."
    ],
    "problems": [],
-   "also": []
+   "open": [
+    false,
+    true,
+    true,
+    true,
+    false,
+    false,
+    false,
+    true,
+    false,
+    false,
+    false,
+    false
+   ]
   }
  },
  "synthetic": "a file whose SKUs often find no stock"

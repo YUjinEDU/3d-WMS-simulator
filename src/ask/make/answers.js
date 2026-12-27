@@ -2,7 +2,7 @@
 // Writes src/ask/answers/*.json, the answers the page replays until the engine runs in the page (part 2).
 //   real:      example, late, week   the command line's JSON (answers/cli/*.json), worded in English and Korean from its own data
 //              (lab/lib/answerWords.js: each day's decision and ctx); week is a file of five days, answered for two
-//              why             the why tool's JSON for the example with 2 pickers (English only: whyWords.js has no Korean table yet)
+//              why             the why tool's JSON for the example with 2 pickers, worded in English and Korean from its decision and ctx
 //              refused, columns the command line's refusal text (answers/cli/*.err) for two hostile files
 //   synthetic: every other state, from lab/lib/crew.js nextTrials/decide and crewWords.js render, driven by a made-up
 //              shift (`shift` below) instead of the simulator: the engine's own search and sentences, not a simulated day
@@ -13,17 +13,17 @@ const path = require("node:path");
 const { VISIT_UNIT_SEC } = require("../../../src/core/sim/visitUnit");
 const { parse } = require("../../../lab/lib/csv");
 const { nextTrials, decide } = require("../../../lab/lib/crew");
-const crewWords = require("../../../lab/lib/crewWords");
-const { wordsOf: answerWords } = require("../../../lab/lib/answerWords");
+const { wordsOf: answerWords, whyWordsOf } = require("../../../lab/lib/answerWords");
 const { record } = require("../../../lab/lib/sayLater");
 const { secondQuestion, headline, dayWords } = require("../../../lab/lib/crewDays");
 const { readTimes } = require("../../../lab/lib/question");
+const { pageRefusal } = require("../../../lab/lib/noteWords");
+const refusalWords = (message) => ({ en: { refused: pageRefusal(message, "en") }, ko: { refused: pageRefusal(message, "ko") } });
 const { readTable } = require("../../../lab/lib/orders");
 
 const HERE = path.join(__dirname, ".."), ANSWERS = path.join(HERE, "answers");
 const json = (x) => JSON.parse(JSON.stringify(x)); // as the command line writes it: Infinity becomes null, undefined goes
 const clockMin = (s) => { const [h, m] = s.split(":").map(Number); return h * 60 + m; };
-const wordsOf = (decision, ctx) => Object.fromEntries(["en", "ko"].map((lang) => [lang, json(crewWords.render(decision, ctx, lang))]));
 
 // A made-up shift for the synthetic states: what one trial of the simulator would summarise (crew.js summarize()).
 const trial = (packedAt, more = {}) => ({ status: "ok", error: null, finished: true, packedAt, pickedAt: packedAt - 4, waitPct: 12, shortPct: 0,
@@ -50,8 +50,10 @@ function play(spec) {
     rounds.push(seen.length);
   }
   const answerAt = (upTo) => {
-    const decision = json({ ...decide(question, seen.slice(0, upTo)), deadlineMin: question.deadline, originClock: "07:30" }), words = wordsOf(decision, ctx);
-    return { ...words.en, decision, ctx: { ...SYNTHETIC_DATA, deadline: question.deadline, deadlineImpossible: question.deadlineImpossible }, orders: null, trials: seen.slice(0, upTo).map(({ pickers, packers, seed, summary }) => ({ pickers, packers, seed, id: null, status: summary.status })), words };
+    const decision = json({ ...decide(question, seen.slice(0, upTo)), deadlineMin: question.deadline, originClock: "07:30" }), a = { decision, ctx: { ...SYNTHETIC_DATA, deadline: ctx.deadline, deadlineImpossible: ctx.deadlineImpossible } };
+    // the command line's sentences (with its settings to type), and the page's words in both languages
+    const said = json(answerWords(a, "en")), cliSaid = Object.fromEntries(["answer", "limit", "table", "problems", "assumptions"].map((k) => [k, said[k]]));
+    return { ...cliSaid, ...a, orders: null, trials: seen.slice(0, upTo).map(({ pickers, packers, seed, summary }) => ({ pickers, packers, seed, id: null, status: summary.status })), words: bothWords(a) };
   };
   return { answer: answerAt(seen.length), partial: rounds.slice(0, -1).map((n) => ({ ...answerAt(n), done: n })) };
 }
@@ -59,7 +61,7 @@ function play(spec) {
 // The synthetic ctx as plain data (what people.js returns beside a decision): the file's sentences recorded, not a function.
 const SYNTHETIC_DATA = { ...SYNTHETIC_CTX, file: undefined, deadline: null, deadlineImpossible: false, said: record(SYNTHETIC_CTX.file), lead: null };
 delete SYNTHETIC_DATA.file;
-const bothWords = (a) => ({ en: json(answerWords(a, "en")), ko: json(answerWords(a, "ko")) });
+const bothWords = (a) => ({ en: json(answerWords(a, "en", { page: true })), ko: json(answerWords(a, "ko", { page: true })) });
 const FIVE_DAYS = [["2023-03-06", 1180], ["2023-03-07", 1240], ["2023-03-08", 1310], ["2023-03-09", 1295], ["2023-03-10", 2210]];
 /** A file of several days, made up: the normal day and the busiest one played with their own shifts, the busiest from the normal day's crew (crewDays.js). */
 function playDays(normal, busiest, why) {
@@ -74,7 +76,7 @@ function playDays(normal, busiest, why) {
 function refusal(errFile, csvFile) {
   const message = fs.readFileSync(errFile, "utf8").replace(/\r\n/g, "\n").replace(/^Error: /, "").trimEnd();
   const text = fs.readFileSync(csvFile, "utf8");
-  return { refused: message, header: parse(text).header, ask: readTable(text).ask }; // ask: what the reader is not sure of, as the engine returns it
+  return { refused: message, header: parse(text).header, ask: readTable(text).ask, words: refusalWords(message) }; // ask: what the reader is not sure of, as the engine returns it
 }
 
 function build() {
@@ -91,6 +93,7 @@ function build() {
     const w = cli("why");
     out.why = { pickers: 2, deadline: "12:30", answer: w.answer, causes: w.causes, table: w.table, moment: w.moment, problems: w.problems, assumptions: w.assumptions,
       decision: { mode: w.decision.mode, deadlineMin: w.decision.deadlineMin, originClock: w.decision.originClock }, lang: "en",
+      words: { en: json(whyWordsOf(w, "en", { page: true })), ko: json(whyWordsOf(w, "ko", { page: true })) },
       source: "node lab/cli.js why src/ask/examples/footwear-2023-01-12.csv --pickers 2 --deadline 12:30 --jobs 1 --json" };
   }
   out.refused = { ...refusal(path.join(ANSWERS, "cli/refused.err"), path.join(HERE, "examples/refused.csv")), source: "node lab/cli.js people src/ask/examples/refused.csv" };
@@ -99,7 +102,7 @@ function build() {
   {
     const a = cli("example"), day = { used: "2023-01-12", by: "busiest", all: [{ day: "2023-01-11", lines: 690 }, { day: "2023-01-12", lines: 1574 }, { day: "2023-01-13", lines: 545 }] };
     const b = { ...a, ctx: { ...a.ctx, said: [{ $w: "day", args: [day.used, day.by, day.all] }, ...a.ctx.said] }, orders: { ...a.orders, day } }, words = bothWords(b);
-    out.days = { ...words.en, decision: a.decision, ctx: b.ctx, orders: b.orders, trials: a.trials, header, words, synthetic: "the example's answer, worded as if its file had held three days" };
+    out.days = { ...json(answerWords(b, "en")), open: undefined, decision: a.decision, ctx: b.ctx, orders: b.orders, trials: a.trials, header, words, synthetic: "the example's answer, worded as if its file had held three days" };
   }
   // A real file of several days: five days of the dataset (9 to 13 January 2023), answered for a normal day and for the busiest (12 January, the example's day).
   {
@@ -117,7 +120,7 @@ function build() {
     let e = null;
     try { readTimes(text, warehouse, {}); } catch (x) { e = x; }
     if (!e || !e.ask || !e.ask.length) throw Error("the ask case no longer asks: choose another header");
-    out.ask = { refused: e.message, header: parse(text).header, ask: e.ask, synthetic: "a file whose transaction and basket columns could both be the order number" };
+    out.ask = { refused: e.message, header: parse(text).header, ask: e.ask, words: refusalWords(e.message), synthetic: "a file whose transaction and basket columns could both be the order number" };
   }
   for (const [name, spec] of Object.entries(SYNTHETIC)) {
     const { answer, partial } = play(spec);

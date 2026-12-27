@@ -83,6 +83,9 @@
    ]
   ]
  },
+ "problems": [
+  "6 pickers, 4 packers, try 2: pickers got stuck in the aisles; this try counts as a failure, not as a time"
+ ],
  "assumptions": [
   "Stock: every product you ordered is on its pick shelf in the ordered quantity from the start. Nothing runs out, nothing is refilled or received, and no reach truck drives.",
   "The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.",
@@ -97,10 +100,6 @@
   "\"Saves little\" means one more picker brings the finish less than 14 min earlier: 5 min, or 5 % of the time from the pickers' start to the finish if that is more, but never more than 15 min.",
   "Crew sizes that clearly could not be the answer were not simulated."
  ],
- "problems": [
-  "6 pickers, 4 packers, try 2: pickers got stuck in the aisles; this try counts as a failure, not as a time"
- ],
- "also": [],
  "decision": {
   "unpacked": null,
   "mode": "knee",
@@ -720,7 +719,20 @@
    "problems": [
     "6 pickers, 4 packers, try 2: pickers got stuck in the aisles; this try counts as a failure, not as a time"
    ],
-   "also": []
+   "open": [
+    false,
+    true,
+    true,
+    true,
+    false,
+    false,
+    false,
+    true,
+    false,
+    false,
+    false,
+    false
+   ]
   },
   "ko": {
    "answer": "피커 5명이면 충분합니다: 마지막 주문은 12:14에 포장됩니다 (3번 시도에서 12:12~12:16). 6번째 피커를 더 두어도 0분 앞당겨질 뿐이라 효과가 작습니다(14분 미만).",
@@ -747,7 +759,7 @@
       "43.8시간",
       "–",
       "–",
-      "18 %",
+      "18%",
       "1 (길 찾기용)"
      ],
      [
@@ -758,7 +770,7 @@
       "42.3시간",
       "–",
       "–",
-      "21 %",
+      "21%",
       "1 (길 찾기용)"
      ],
      [
@@ -767,9 +779,9 @@
       "12:10",
       "12:14",
       "42.6시간",
-      "12:12 to 12:16",
+      "12:12~12:16",
       "–",
-      "24 %",
+      "24%",
       "3번 정상"
      ],
      [
@@ -778,9 +790,9 @@
       "12:10",
       "12:14",
       "47.3시간",
-      "12:12 to 12:16",
+      "12:12~12:16",
       "0분",
-      "27 %",
+      "27%",
       "2번 정상, 1번 멈춤"
      ],
      [
@@ -791,7 +803,7 @@
       "51.7시간",
       "–",
       "–",
-      "30 %",
+      "30%",
       "1 (길 찾기용)"
      ],
      [
@@ -802,7 +814,7 @@
       "56.4시간",
       "–",
       "–",
-      "33 %",
+      "33%",
       "1 (길 찾기용)"
      ]
     ]
@@ -824,7 +836,20 @@
    "problems": [
     "피커 6명, 포장 인원 4명, 시도 2: 피커들이 통로에서 꼼짝 못 했습니다. 이 시도는 시간이 아니라 실패로 셉니다"
    ],
-   "also": []
+   "open": [
+    false,
+    true,
+    true,
+    true,
+    false,
+    false,
+    false,
+    true,
+    false,
+    false,
+    false,
+    false
+   ]
   }
  },
  "synthetic": "a try in which pickers got stuck in the aisles"
