@@ -165,7 +165,7 @@
       if (!window.AskEngine && !engineGone) show({ ...here, kind: "reading" }); // the engine still loading
       await engineReady();
       if (!cur()) return;
-      if (here.inRoom && !window.AskEngine) return void show({ ...here, kind: "unavailable" }); // the stand-in: the example's hall only
+      if (here.inRoom && !window.AskEngine) return void show({ ...here, kind: "unavailable" }); // the stand-in: the example's only
       let text = req.text;
       // the room form counts the file as the engine reads it
       const cols = req.options && req.options.columns, read = text !== undefined ? Promise.resolve(text) : engine.text ? engine.text({ name, file: req.file }) : null;
