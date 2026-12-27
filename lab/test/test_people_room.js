@@ -96,11 +96,36 @@ const notYours = /not yours|1\.47 m|three corridors|narrow aisles|trolley/;
   await refuses({ products: 800 }, /room/, "products without a room");
   await refuses({ room: "aisles=6 length=7.2" }, /shelves/, "a room without shelves");
   await refuses({ room: ROOM + " carry=48" }, /carry=48: a trip here takes at most 24 shoe boxes\. The simulated trip holds at most 27 boxes and 8 orders/, "a cart above 24, with the reason");
-  await refuses({ room: ROOM + " pace=500" }, /500 order lines an hour cannot be picked in this room with 4 shoe boxes on a trip: even at 3 s a pick, the walk and the start and end of each trip leave \d+ at most\. More on one trip \(carry=\), or a shorter walk/, "a pace the room does not allow, with the most it allows");
-  await refuses({ room: ROOM + " pace=5" }, /5 order lines an hour would leave more than two minutes for each product taken from a shelf: at two minutes a pick this room still gives \d+/, "a pace beyond two minutes a pick");
+  await refuses({ room: ROOM + " pace=500" }, /500 order lines an hour cannot be picked in this room with 4 shoe boxes on a trip: even at 3 s a pick, the walk and the start and end of each trip leave \d+ at most on 2026-11-03, the day your pace is counted on\. More on one trip \(carry=\), or a shorter walk/, "a pace the room does not allow, with the most it allows");
+  await refuses({ room: ROOM + " pace=5" }, /5 order lines an hour would leave more than two minutes for each product taken from a shelf: at two minutes a pick this room still gives \d+ on 2026-11-03, the day your pace is counted on\./, "a pace beyond two minutes a pick");
   await refuses({ room: ROOM + " pace=fast" }, /pace=fast must be a number from 1 to 1000/, "pace not a number");
   await refuses({ room: ROOM + " pace=500", lang: "ko" }, /주문 500줄은 피킹할 수 없습니다/, "the pace refused in Korean");
   await assert.rejects(call("why", { file: WEBSHOP, room: ROOM + " pace=500", pickers: 2, packers: 2 }, ctx), /cannot be picked in this room/, "why: the same");
+  // A pace on a file of several days: people counts it on its first day (the normal one) and keeps the seconds a pick for the
+  // busiest; why, which answers the busiest only, counts it on the same day, so both take a pace to the same seconds and refuse
+  // the same paces, and the refusal says the day (first-day review 7). Six days of growing orders: the normal day allows more.
+  {
+    const lines = text(ONE_DAY).trim().split(/\r?\n/), rows = lines.slice(1).map((l) => l.split(",")), ids = [...new Set(rows.map((r) => r[0]))], out = [lines[0]];
+    for (let d = 0; d < 6; d++) { const take = new Set(ids.slice(0, 10 + 6 * d)); for (const r of rows) if (take.has(r[0])) out.push([`${r[0]}-${d + 1}`, r[1], r[2], r[3].replace("2025-12-01", `2025-12-0${d + 1}`)].join(",")); }
+    const days = out.join("\n") + "\n", opened = (pace) => open({ text: days, encoding: null }, { room: ROOM + ` pace=${pace}` }, null);
+    const q0 = opened(100), [normal, busiest] = q0.asks;
+    assert.deepEqual(q0.asks.map((x) => x.role), ["normal", "busiest"]);
+    const hiOf = (ask) => { const q = open({ text: days, encoding: null }, { room: ROOM }, null); return Math.floor(q.forDay(ask).room.data.pace.hi); };
+    const hiN = hiOf(normal), hiB = hiOf(busiest), between = hiB + 1;
+    assert.ok(hiN > between, `the normal day allows more than the busiest (${hiN} against ${hiB})`);
+    const asPeople = opened(between); asPeople.forDay(normal); const peopleSec = asPeople.forDay(busiest).room.data.pace.pickSec;
+    const asWhy = opened(between); asWhy.paceDay(); const whySec = asWhy.forDay(busiest).room.data.pace.pickSec;
+    assert.equal(whySec, peopleSec, "why takes the pace to people's seconds a pick on the busiest day");
+    assert.throws(() => opened(between).forDay(busiest), /paceHigh|pace/, "counted on the busiest day alone it would be refused: the check means something");
+    const file = path.join(os.tmpdir(), `people-room-days-${process.pid}.csv`);
+    fs.writeFileSync(file, days);
+    try {
+      const said = (tool) => call(tool, { file, room: ROOM + ` pace=${hiN + 2}`, ...(tool === "why" && { pickers: 2, packers: 2 }) }, ctx).then(() => "answered", (e) => e.message);
+      const p = await said("people"), w = await said("why");
+      assert.ok(p === w && new RegExp(`${hiN + 2} order lines an hour cannot be picked.* on ${normal.day}, the day your pace is counted on\\.`).test(p), `people and why refuse pace=${hiN + 2} alike, with the day:\n  people ${p}\n  why    ${w}`);
+    } finally { fs.rmSync(file, { force: true }); }
+    ok(`a pace on several days: why takes pace=${between} to people's ${peopleSec} s a pick (the busiest day alone allows ${hiB}), and both refuse pace=${hiN + 2} saying ${normal.day}`);
+  }
   ok("refused in words: too many aisles, too narrow as an object, perShoeBox with a room, products without one, no shelves, a cart above 24 (with why), a pace too fast or too slow for the room (in Korean too, and by why), a pace not a number");
   const GARAGE = "aisles=2 length=7.2 width=1.2 shelves=4 building=10x6", tooSmall = /do not fit your building: they need 4\.4 m across and 15\.2 m in depth with packing, the building is 10 m x 6 m/;
   await refuses({ room: GARAGE }, tooSmall, "people: shelves that do not fit the building");

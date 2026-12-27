@@ -65,16 +65,17 @@ function listOf(source, input, text, read) {
 }
 /**
  * The pace in a filled room (roomFill.js): the lines an hour asked (or null) and the seconds a pick they give, the engine's own
- * lines an hour here, and the most and least the room allows with this carrier. A pace outside them is refused in words.
+ * lines an hour here, and the most and least the room allows with this carrier. A pace outside them is refused in words; on: the day
+ * it is counted on, said in the refusal when the file has several (people and why count it on the same day: q.paceDay).
  */
 const round = (x, d = 1) => Math.round(x * 10 ** d) / 10 ** d;
-function paceIn(fill, asked, carry, unitSec, fixed = null) {
+function paceIn(fill, asked, carry, unitSec, fixed = null, on = null) {
   const { parts, own: mean, ...b } = pace.paceHere(fill.day, fill.count, carry, unitSec), own = round(mean);
   if (asked === undefined) return { given: false, perHour: own, pickSec: null, own, lo: round(b.lo), hi: round(b.hi) };
   // The same people on every day answered: the seconds a pick found on the first day (the normal one) are kept for the next.
   if (fixed !== null) return { given: true, perHour: asked, pickSec: fixed, own, lo: round(b.lo), hi: round(b.hi), on: round(pace.perHourFor(parts, fixed)), slow: fixed > pace.PICK_SEC.slow };
   const s = pace.pickSecFor(parts, asked);
-  if (s === null) throw new RoomError(asked > b.hi ? "paceHigh" : "paceLow", { pace: asked, lo: Math.ceil(b.lo), hi: Math.floor(b.hi), carry }, false);
+  if (s === null) throw new RoomError(asked > b.hi ? "paceHigh" : "paceLow", { pace: asked, lo: Math.ceil(b.lo), hi: Math.floor(b.hi), carry, day: on }, false);
   return { given: true, perHour: asked, pickSec: round(s, 2), own, lo: round(b.lo), hi: round(b.hi), slow: s > pace.PICK_SEC.slow };
 }
 
@@ -155,7 +156,7 @@ function open(source, input, warehouseIn) {
   const asks = chosen.asks.length ? chosen.asks : [null];
   const days = first.days;
   // The room filled with the whole file's products for one day (roomFill.js): its day of work as people's (start, cutoff), its trips by what people carry.
-  const paceOnce = (fill) => { const p = paceIn(fill, room.values.pace, carry, input.unitSec, pickSec); if (p.pickSec !== null) pickSec = p.pickSec; return p; };
+  const paceOnce = (fill, on) => { const p = paceIn(fill, room.values.pace, carry, input.unitSec, pickSec, days.length > 1 ? on : null); if (p.pickSec !== null) pickSec = p.pickSec; return p; };
   let pickSec = null; // the visitor's pace as seconds a pick, found on the first day answered and kept (paceIn)
   const roomFor = (d) => {
     if (!room) return null;
@@ -167,13 +168,16 @@ function open(source, input, warehouseIn) {
     // A building given that the room does not fit is refused as the rooms tool refuses it (not run in a room that is not there).
     const f = fill.count.fit, g = fill.count.geometry;
     if (f.fitsBuilding === false) throw new RoomError("buildingFit", { unit: room.unit, fit: { ...f, leftM: f.building ? { across: f.building.widthM - g.widthM, depth: f.building.depthM - g.depthM } : null, change: fill.count.change?.best ?? null } });
-    return { layout: fill.layout, data: { form: room.values, unit: room.unit, notes: room.notes, carry, carryGiven: room.values.carry !== undefined, pace: paceOnce(fill), linesPerWave: options.linesPerWave, waveWindowMin: options.waveWindowMin,
+    return { layout: fill.layout, data: { form: room.values, unit: room.unit, notes: room.notes, carry, carryGiven: room.values.carry !== undefined, pace: paceOnce(fill, d.chosen?.day ?? null), linesPerWave: options.linesPerWave, waveWindowMin: options.waveWindowMin,
       orderCap: ORDERS_A_TRIP, byOrders: fill.day.byOrders, trips: fill.day.trips.length, mostTrips: fill.count.occupancy.mostTrips,
       places: { rule: pl.rule, given: pl.given, oneDay: pl.oneDay, seed: pl.seed }, ...(placed && { where: whereData(listed, placed, form, fill) }), products: fill.count.fit.products, kept: kept && kept > fill.count.fit.products ? kept : null, slow: null } };
   };
 
   return {
     options, start, cutoff, encoding, note, split: first, plan: chosen, asks, room,
+    /** The day a pace given in the room is counted on: the first one answered (people's normal day), whichever day a tool then
+     * answers, so that people and why take the same pace to the same seconds a pick and refuse the same paces. */
+    paceDay() { return room && room.values.pace !== undefined && pickSec === null && asks.length > 1 ? this.forDay(asks[0]) : null; },
     /** The text, clock and arrivals of one ask (null: the file's only day). */
     forDay(ask) {
       const d = ask === null || (first.chosen && ask.day === first.chosen.day) ? first : cut({ day: ask.day });
