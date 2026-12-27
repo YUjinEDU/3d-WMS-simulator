@@ -73,9 +73,7 @@
     document.getElementById("ask-room").hidden = !roomOpen;
     document.getElementById("ask-main").setAttribute("class", roomOpen ? "room-open" : "");
   }
-  // "Watch this day in 3D": the button is there when the answer shown has a day to play: the example's (days/example.json) or the engine's last
-  // answer of one day in the shoe warehouse (AskEngine.canWatch); for the visitor's own room only the sentence that the 3D view shows the shoe warehouse.
-  const DAY_KEY = "warehouse-day"; // src/core/session/yourDay.js KEY (scripts/test_watch_day.js compares)
+  // "Watch this day in 3D": there when the answer shown has a day (the example's, or AskEngine.canWatch); in the visitor's own room only the sentence
   const watchable = () => !state.inRoom && (state.kind === "example" || (state.kind === "final" && !!engine.canWatch && engine.canWatch()));
   function watchLine() {
     const button = document.getElementById("ask-watch-day"), what = document.getElementById("ask-watch-what"), room = document.getElementById("ask-watch-room");
@@ -86,17 +84,10 @@
     room.textContent = state.inRoom ? W().watchRoom : "";
     if (!yes) document.getElementById("ask-watch-note").textContent = "";
   }
-  async function watchDay() {
-    const button = document.getElementById("ask-watch-day"), note = document.getElementById("ask-watch-note"), here = state;
-    button.disabled = true;
-    note.textContent = W().watchBusy;
-    try {
-      let text;
-      if (here.kind === "example") { const r = await fetch(at("days/example.json")); if (!r.ok) throw Error(`days/example.json: ${r.status}`); text = await r.text(); } else text = await engine.watch();
-      if (state !== here) return; // another answer came while the day was made: this one is not on the page any more
-      try { localStorage.setItem(DAY_KEY, text); } catch (e) { note.textContent = W().watchBlocked; return; } // refused or full: the answer stays
-      location.assign(`${LINKS.threeD}?lang=${lang}`); // the language of this page goes with the visitor; the day itself is in the browser's storage, not in the address
-    } catch (e) { if (state === here) note.textContent = W().watchFailed(e.message); } finally { button.disabled = false; }
+  // watch.js hands the day over: "day" is the button above, "why" is "Show me in 3D"
+  function watchGo(kind, button, note) {
+    const here = state, still = () => state === here;
+    script("watch.js", () => window.AskWatch).then(() => window.AskWatch.go({ button, note, W: W(), lang, at, engine, kind, here, still, threeD: LINKS.threeD }), () => { note.textContent = W().watchFailed("watch.js"); });
   }
   function roomForm(orders, whatIf) {
     if (orders !== undefined) roomOrders = orders;
@@ -121,7 +112,7 @@
     slot.replaceChildren(AskView.answer(document, model, W(), act));
     document.getElementById("ask-more").replaceChildren(...[AskView.more(document, model, W())].filter(Boolean));
     const whySlot = document.getElementById("ask-why"); // the follow-up belongs to the example only
-    whySlot.replaceChildren(...(state.kind === "example" && whyAnswer ? [AskView.why(document, AskContent.whyOf(whyAnswer, W()), W())] : []));
+    whySlot.replaceChildren(...(state.kind === "example" && whyAnswer ? [AskView.why(document, AskContent.whyOf(whyAnswer, W()), W(), act)] : []));
     race();
     timesBox();
     roomLine();
@@ -193,7 +184,8 @@
 
   function act(id, data) {
     if (id === "room") return void toggleRoom(data.open, data.whatIf);
-    if (id === "watch") return void watchDay();
+    if (id === "watch") return void watchGo("day", document.getElementById("ask-watch-day"), document.getElementById("ask-watch-note"));
+    if (id === "moment") return void watchGo("why", data.button, data.note);
     if (id === "lang") { wordsOf(data.lang).then(() => { lang = data.lang; const q = new URLSearchParams(location.search); q.set("lang", lang); history.replaceState(null, "", `?${q}`); build(); }, noWords); return; }
     if (id === "cancel") { if (controller) controller.abort(); else showExample(true); return; }
     if (id === "back") { if (controller) controller.abort(); if (raceCtl) raceCtl.abort(); controller = null; showExample(true); return; }

@@ -39,7 +39,12 @@
   "fromSec": 60,
   "toSec": 26225.25,
   "place": "start",
-  "orders": 85
+  "orders": 85,
+  "peak": {
+   "sec": 15195.63,
+   "tick": 60783,
+   "count": 85
+  }
  },
  "problems": [],
  "assumptions": [

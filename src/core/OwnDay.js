@@ -10,7 +10,7 @@
 // give the scene that builds it; the card, the lock, the end and the reading stay as they are.
 // Plain CommonJS, as session/yourDay.js, so that scripts/test_own_day.js reads it in Node.
 "use strict";
-const { readDay, clockOf, KEY } = require("./session/yourDay");
+const { readDay, clockOf, KEY, TICKS_PER_MIN } = require("./session/yourDay");
 const { t, getLang } = require("./words");
 
 const DAY_KEY = KEY;
@@ -49,6 +49,40 @@ const finishText = (clock, minutes) => clock || t("day.after", { min: Math.round
 /** The orders of the day, counted as the sim counts them. */
 const ordersIn = (seen) => seen.day.waves.reduce((n, w) => n + w[3].length, 0);
 
+/**
+ * What waits at the moment a day is shown from (seen.moment), counted in the sim at that tick, not taken from the answer's text. The same stages as the order clock
+ * of the lab (lab/lib/orderClock.js) reads: "start" is orders that wait for a free picker (their wave not out yet, or their batch not taken), and the pickers out on a trip;
+ * "packing" is picked orders that wait for a bench, and the benches that are packing; "aisle" is the pickers the run log has waiting in that aisle.
+ * { kind, count, out, of, busy, place }. log: the run log's current waits (Replay.log.current), a Map of picker id to { reason, zone }.
+ */
+function momentNow(sim, moment, log) {
+  const { kind, place } = moment, wms = sim.wms;
+  if (kind === "start") {
+    const ids = new Set(), out = sim.pickers.filter((p) => p.batchId && !wms.batchEndTimes.has(p.batchId) && p.orderedStops).length;
+    for (const w of sim.waves.slice(sim.waveCursor)) for (const [id] of w[3] || []) ids.add(String(id));
+    for (const b of sim.pendingBatches) for (const s of b.stops) ids.add(String(s.orderId));
+    return { kind, count: ids.size, out, of: sim.pickerCount, busy: 0, place: null };
+  }
+  if (kind === "packing") {
+    const active = new Set(sim.packStations.filter((s) => s.activeJob).map((s) => String(s.activeJob.orderId)));
+    let count = 0;
+    for (const [id, o] of wms.salesOrders) if (o.status === "PICKED" && !active.has(String(id)) && (o.packedAt === null || o.packedAt === undefined)) count++;
+    return { kind, count, out: 0, of: sim.packStationCount, busy: active.size, place: null };
+  }
+  let count = 0;
+  for (const w of log ? log.values() : []) if (w.reason !== "packing queue" && w.zone === place) count++;
+  return { kind, count, out: 0, of: sim.pickerCount, busy: 0, place };
+}
+
+/** The one sentence of the card for those numbers: "10:40: 31 orders wait for a free picker. All 2 pickers are out on trips." */
+function momentSentence(seen, now) {
+  const m = seen.moment, min = m.tick / TICKS_PER_MIN, at = finishText(clockOf(min, seen.origin), min), count = now.count;
+  if (!count) return t("day.see.none", { at });
+  if (now.kind === "start") return t("day.see.start", { at, count }) + " " + (now.out === now.of ? t("day.see.out", { count: now.of }) : t("day.see.some", { out: now.out, of: now.of }));
+  if (now.kind === "packing") return t("day.see.packing", { at, count }) + " " + (now.busy === now.of ? t("day.see.busyAll", { count: now.of }) : t("day.see.busy", { busy: now.busy, of: now.of }));
+  return t("day.see.aisle", { at, count, place: now.place });
+}
+
 // What changes the run while a day plays: the crew, the rules, Step and Release, the settings, the disruptions, a file of another run. A changed crew
 // would still stop at the try's tick, unfinished, and the end would say it is not the answer's try; locking says so before.
 const LOCKED = ["[data-pickers]", "[data-packers]", "[data-step]", "[data-release]", "[data-autorelease]", "[data-realism]", "[data-profile]", "[data-pick]",
@@ -73,32 +107,44 @@ function dayCard(seen, { home = "./", again, reduced = false } = {}) {
   card.setAttribute("aria-label", t("day.label"));
   close.className = "close"; close.textContent = "×"; close.setAttribute("aria-label", t("welcome.close")); close.onclick = () => { card.hidden = true; };
   line.className = "line";
-  line.textContent = t("day.line", { pickers: seen.crew.pickers, packers: seen.crew.packers, orders: number(ordersIn(seen)) });
+  const m = seen.moment, mMin = m ? m.tick / TICKS_PER_MIN : 0, at = m ? finishText(clockOf(mMin, seen.origin), mMin) : "";
+  // a day shown from a moment (the answer to "Why are we late?") says from when, and what the answer found there
+  const openLine = () => (m ? t("day.moment.line", { at, pickers: seen.crew.pickers, packers: seen.crew.packers, orders: number(ordersIn(seen)) }) : t("day.line", { pickers: seen.crew.pickers, packers: seen.crew.packers, orders: number(ordersIn(seen)) }));
+  line.textContent = openLine();
   note.className = "note";
   const clock = clockOf(seen.minute, seen.origin), sd = seen.said;
   const s = sd && { tries: sd.tries, mean: clockOf(sd.mean, seen.origin), lo: clockOf(sd.lo, seen.origin), hi: clockOf(sd.hi, seen.origin), meanMin: sd.mean, loMin: sd.lo, hiMin: sd.hi };
   const saidText = () => (s ? " " + t("day.said", { tries: s.tries, mean: finishText(s.mean, s.meanMin), lo: finishText(s.lo, s.loMin), hi: finishText(s.hi, s.hiMin) }) : "");
   const finish = finishText(clock, seen.minute);
-  note.textContent = t("day.note", { finish }) + saidText() + (reduced ? " " + t("welcome.still") : "");
+  const late = m && m.deadline !== null ? " " + t("day.moment.late", { deadline: finishText(clockOf(m.deadline, seen.origin), m.deadline) }) : "";
+  const openNote = () => (m ? t("day.moment." + m.kind, { place: m.place }) + late : t("day.note", { finish }) + saidText());
+  note.textContent = openNote() + (reduced ? " " + t("welcome.still") : "");
+  const see = document.createElement("p");
+  see.className = "see"; see.hidden = true;
   const play = document.createElement("button"), back = document.createElement("a");
   play.className = "primary"; play.setAttribute("data-day-again", ""); play.textContent = t("day.again"); play.hidden = true; play.onclick = () => again();
   back.href = home; back.setAttribute("data-day-back", ""); back.textContent = t("day.back");
   go.className = "go"; go.append(play, back);
-  card.append(close, line, note, go);
+  card.append(close, line, note, see, go);
   return {
     element: card,
+    /** Getting to the moment: how far the day has been played without drawing (0 to 1). */
+    seeking(fraction) { see.hidden = false; see.textContent = t("day.moment.seek", { at, percent: Math.round(fraction * 100) }); },
+    /** At the moment: what waits there, counted in the sim. */
+    seen(now) { see.hidden = false; see.textContent = momentSentence(seen, now); },
     /** At the try's end: matched says the sim is at the try's last tick with its checkpoint, the claim is made only then. */
     finish(end) {
       card.hidden = false;
       card.dataset.end = end.matched ? "matched" : "mismatch";
       line.textContent = end.matched ? t("day.end", { finish: finishText(end.clock, end.minute) }) : t("day.mismatch");
       note.textContent = end.matched ? saidText().trim() : "";
+      see.hidden = true;
       play.hidden = false;
       play.textContent = t("day.again");
     },
     /** The card of a day that comes again. */
-    reopen() { card.hidden = false; card.removeAttribute("data-end"); line.textContent = t("day.line", { pickers: seen.crew.pickers, packers: seen.crew.packers, orders: number(ordersIn(seen)) }); note.textContent = t("day.note", { finish }) + saidText(); play.hidden = true; },
+    reopen() { card.hidden = false; card.removeAttribute("data-end"); line.textContent = openLine(); note.textContent = openNote(); see.hidden = true; play.hidden = true; },
   };
 }
 
-module.exports = { DAY_KEY, floorOf, takeDay, cannot, ordersIn, lockDay, dayCard };
+module.exports = { DAY_KEY, floorOf, takeDay, cannot, ordersIn, lockDay, dayCard, momentNow, momentSentence };

@@ -145,6 +145,8 @@
 
     whyHead: (n) => `피커 ${n}명으로 계속하면요?`,
     whyIntro: (n, deadline) => `같은 날을 피커 ${n}명으로, 모든 주문의 마감을 ${deadline}로 했을 때: 어떤 주문이 늦고, 그 시간이 어디에 쓰였는지.`,
+    whyShow: "3D로 보여 주세요",
+    whyShowHint: "이 주문이 가장 많이 기다리는 시각에 3D 창고를 엽니다.",
     whyAssumed: "이 답이 가정한 것",
 
     shelvesHead: "선반을 옮기면 어떻게 될까요?",

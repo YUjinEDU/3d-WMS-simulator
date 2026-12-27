@@ -146,7 +146,7 @@ function render(decision, ctx, lang = "en") {
     if (decision.next) causes.push(w.next(w, w.cause[decision.next]));
     const s = decision.stretch;
     if (s) {
-      moment = { seed: s.seed, tick: s.tick, fromSec: s.fromSec, toSec: s.toSec, place: s.place.kind === "aisle" || s.place.kind === "corridor" ? s.place.id : s.place.kind, orders: s.orders };
+      moment = { seed: s.seed, tick: s.tick, fromSec: s.fromSec, toSec: s.toSec, place: s.place.kind === "aisle" || s.place.kind === "corridor" ? s.place.id : s.place.kind, orders: s.orders, ...(s.peak && { peak: s.peak }) };
       causes.push(s.place.kind === "start" ? w.pickerStretch(w, at(s.fromSec), at(s.toSec), s.orders, s.seed, s.tick)
         : w.stretch(w, w.cause[s.cause], w.place(s.place, s.place.racks ?? []), at(s.fromSec), at(s.toSec), dur(s.coveredSec), s.orders, s.seed, s.tick));
     }
