@@ -17,12 +17,13 @@ const { placeList } = require("./roomWhere");
 const WAYS = Object.freeze([{ bay1: "packing", sides: "odd-even" }, { bay1: "back", sides: "odd-even" }, { bay1: "packing", sides: "along" }, { bay1: "back", sides: "along" }]);
 
 // SIMULATED: the largest difference in walking of the 18 simulated pairs (docs/design/two-rooms.md "The first result", 1 to 8 %).
+const CARRY = [1, 60]; // shoe boxes on one trip: one in the hand to a cart of 60 (the footwear trolley holds 27)
 const FT = 0.3048, MARGIN = 0.02, SMALL = 0.05, SIMULATED = 0.08, DAYS = 20, SEEDS = [1, 2, 3], WIDTH = 1.5, PER_SHELF = rc.PILOT.productsPerShelf;
 const RULES = ["beside-packing", "fronts", "scattered"];
 const WHERE = new Set([...RULES, "unknown"]), WHERE_THEN = new Set([...RULES, "closed-up"]);
 const KEYS = { aisles: "aisles", aisle: "aisles", length: "length", aislelength: "length", long: "length", width: "width", aislewidth: "width", wide: "width",
   shelves: "shelves", shelf: "shelves", levels: "shelves", high: "shelves", pershelf: "perShelf", productspershelf: "perShelf", onashelf: "perShelf",
-  bay: "bayLength", baylength: "bayLength", building: "building", buildingwidth: "buildingWidth", buildingdepth: "buildingDepth", products: "products", stand: "products", unit: "unit" };
+  bay: "bayLength", baylength: "bayLength", carry: "carry", carries: "carry", tote: "carry", building: "building", buildingwidth: "buildingWidth", buildingdepth: "buildingDepth", products: "products", stand: "products", unit: "unit" };
 const RULE_NAMES = { "beside-packing": "beside-packing", besidepacking: "beside-packing", nearest: "beside-packing", sellers: "beside-packing", fronts: "fronts", front: "fronts",
   scattered: "scattered", random: "scattered", unknown: "unknown", "closed-up": "closed-up", closedup: "closed-up" };
 
@@ -86,6 +87,9 @@ function readRoom(spec, base = null, { defaults = {}, bays: listBays = null } = 
   const v = { ...was };
   if (f.aisles !== undefined) v.aisles = wholeOf("aisles", f.aisles, rc.LIMITS.aisles[0], rc.LIMITS.aisles[1]);
   if (f.shelves !== undefined) v.shelves = wholeOf("shelves", f.shelves, rc.LIMITS.levels[0], rc.LIMITS.levels[1]);
+  if (f.carry !== undefined) v.carry = wholeOf("carry", f.carry, CARRY[0], CARRY[1]);
+  // What people carry is the same before and after: the count compares rooms, not totes.
+  if (base && f.carry !== undefined && v.carry !== (base.values.carry ?? rc.TOTE_UNITS)) throw new RoomError("carryThen", { from: base.values.carry ?? rc.TOTE_UNITS, to: v.carry });
   if (f.perShelf !== undefined) v.perShelf = wholeOf("perShelf", f.perShelf, rc.LIMITS.productsPerShelf[0], rc.LIMITS.productsPerShelf[1]);
   for (const k of Object.keys(len)) v[k] = len[k].m;
   // bay=: one bay's length, times the bays along an aisle in the shop's list.
@@ -149,11 +153,14 @@ function fitOf(room, day, kept) {
  * The comparison: on the file's days (at most 20, as room_days.js chooses them), each rule for where products stand now
  * (all three when unknown; best sellers need other days), the room now and the room after the change. Returns plain data.
  */
-function compare(inputs, now, then, { productsKept = null, pass = null, where = null, numbering = null } = {}) {
-  const { chosen } = rc.chooseDays(inputs, DAYS), first = rc.prepareDay(inputs, chosen[0].day);
+function compare(inputs, now, then, { productsKept = null, pass = null, where = null, numbering = null, toteUnits = null } = {}) {
+  // What one person carries on a trip: the caller's (the page's form), else carry= in the room, else the count's tote of 4.
+  const tote = toteUnits ?? now.values.carry ?? rc.TOTE_UNITS, toteGiven = toteUnits !== null || now.values.carry !== undefined;
+  if (!Number.isInteger(tote) || tote < CARRY[0] || tote > CARRY[1]) throw new RoomError("outOfRange", { key: "carry", value: tote, lo: CARRY[0], hi: CARRY[1] });
+  const { chosen } = rc.chooseDays(inputs, DAYS), first = rc.prepareDay(inputs, chosen[0].day, { toteUnits: tote });
   const kept = productsKept && productsKept > inputs.products.length ? productsKept : null;
   const nowRoom = { ...now.room, ...(kept && { productsKept: kept }) };
-  const out = { products: inputs.products.length, productsKept, kept, oneDay: !first.otherDays, allDays: inputs.days.length, workday: inputs.workday ? { ...inputs.workday, firstDayOrders: first.orders.length } : null, days: [], rules: [], unit: then?.unit ?? now.unit,
+  const out = { products: inputs.products.length, productsKept, kept, oneDay: !first.otherDays, allDays: inputs.days.length, workday: inputs.workday ? { ...inputs.workday, firstDayOrders: first.orders.length } : null, days: [], rules: [], toteUnits: tote, toteGiven, unit: then?.unit ?? now.unit,
     now: { form: now.values, fit: fitOf(now.room, first, kept), notes: now.notes }, then: null, changes: [], refused: null, pass };
   if (!out.now.fit.holds || out.now.fit.fitsBuilding === false) { out.refused = { which: "now", fit: out.now.fit }; return out; }
   if (!then) return out; // the room alone: what it holds; the change is asked for
@@ -167,7 +174,7 @@ function compare(inputs, now, then, { productsKept = null, pass = null, where = 
   const rules = asked.filter((r) => r === "scattered" || r === "given" || !out.oneDay); // best sellers need other days; the list does not
   if (!rules.length || (out.oneDay && (target === "beside-packing" || target === "fronts"))) throw new RoomError("bestNeedsDays", { rule: rules.length ? target : now.products }, false);
   out.skipped = asked.filter((r) => !rules.includes(r));
-  const days = chosen.map((d) => (d === chosen[0] ? first : rc.prepareDay(inputs, d.day)));
+  const days = chosen.map((d) => (d === chosen[0] ? first : rc.prepareDay(inputs, d.day, { toteUnits: tote })));
   out.days = days.map((d) => ({ day: d.day, orders: d.orders.length, units: d.units, trips: d.trips.length }));
   // One rule on the days: plOf(seed) -> the places of the room now (a rule, or the shop's own list as "given").
   const ruleOf = (r, plOf) => {
@@ -245,4 +252,4 @@ function need(inputs, productsKept = null) {
   return { products: inputs.products.length, productsKept, places: Math.max(inputs.products.length, productsKept ?? 0), days: inputs.days.length, chosenDays: chosen.length };
 }
 
-module.exports = { readRoom, compare, need, changesOf, RoomError, RULES, WAYS, MARGIN, SMALL, SIMULATED, FT, DAYS, SEEDS };
+module.exports = { readRoom, compare, need, changesOf, RoomError, RULES, WAYS, MARGIN, SMALL, SIMULATED, CARRY, FT, DAYS, SEEDS };
