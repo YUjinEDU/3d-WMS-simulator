@@ -1431,7 +1431,21 @@
       "\"Saves little\" means one more picker brings the finish less than 14 min earlier: 5 min, or 5 % of the time from the pickers' start to the finish if that is more, but never more than 15 min.",
       "Crew sizes that clearly could not be the answer were not simulated."
      ],
-     "problems": []
+     "problems": [],
+     "open": [
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false
+     ]
     },
     {
      "title": "Your busiest day, 10 March",
@@ -1511,7 +1525,21 @@
       "\"Saves little\" means one more picker brings the finish less than 15 min earlier: 5 min, or 5 % of the time from the pickers' start to the finish if that is more, but never more than 15 min.",
       "Crew sizes that clearly could not be the answer were not simulated."
      ],
-     "problems": []
+     "problems": [],
+     "open": [
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false
+     ]
     }
    ]
   },
@@ -1544,7 +1572,7 @@
         "52.6시간",
         "–",
         "–",
-        "8 %",
+        "8%",
         "1 (길 찾기용)"
        ],
        [
@@ -1555,7 +1583,7 @@
         "37.0시간",
         "–",
         "–",
-        "10 %",
+        "10%",
         "1 (길 찾기용)"
        ],
        [
@@ -1564,9 +1592,9 @@
         "12:10",
         "12:14",
         "33.2시간",
-        "12:12 to 12:16",
+        "12:12~12:16",
         "–",
-        "12 %",
+        "12%",
         "3번 정상"
        ],
        [
@@ -1575,9 +1603,9 @@
         "12:09",
         "12:13",
         "37.8시간",
-        "12:11 to 12:15",
+        "12:11~12:15",
         "1분",
-        "14 %",
+        "14%",
         "3번 정상"
        ],
        [
@@ -1588,7 +1616,7 @@
         "42.0시간",
         "–",
         "–",
-        "16 %",
+        "16%",
         "1 (길 찾기용)"
        ],
        [
@@ -1599,7 +1627,7 @@
         "46.5시간",
         "–",
         "–",
-        "18 %",
+        "18%",
         "1 (길 찾기용)"
        ],
        [
@@ -1610,7 +1638,7 @@
         "51.0시간",
         "–",
         "–",
-        "20 %",
+        "20%",
         "1 (길 찾기용)"
        ],
        [
@@ -1621,7 +1649,7 @@
         "55.5시간",
         "–",
         "–",
-        "22 %",
+        "22%",
         "1 (길 찾기용)"
        ]
       ]
@@ -1640,7 +1668,21 @@
       "\"효과가 작다\"는 한 명을 더 두어도 완료가 14분보다 덜 앞당겨진다는 뜻입니다: 5분, 또는 피커 시작부터 완료까지 시간의 5%가 더 크면 그것, 다만 15분을 넘지 않습니다.",
       "답이 될 수 없는 것이 분명한 인원은 시뮬레이션하지 않았습니다."
      ],
-     "problems": []
+     "problems": [],
+     "open": [
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false
+     ]
     },
     {
      "title": "가장 바쁜 날, 3월 10일",
@@ -1668,7 +1710,7 @@
         "68.7시간",
         "–",
         "–",
-        "18 %",
+        "18%",
         "1 (길 찾기용)"
        ],
        [
@@ -1677,9 +1719,9 @@
         "14:16",
         "14:20",
         "68.3시간",
-        "14:17 to 14:23",
+        "14:17~14:23",
         "–",
-        "20 %",
+        "20%",
         "3번 정상"
        ],
        [
@@ -1688,9 +1730,9 @@
         "14:15",
         "14:19",
         "75.0시간",
-        "14:16 to 14:22",
+        "14:16~14:22",
         "1분",
-        "22 %",
+        "22%",
         "3번 정상"
        ],
        [
@@ -1701,7 +1743,7 @@
         "81.0시간",
         "–",
         "–",
-        "24 %",
+        "24%",
         "1 (길 찾기용)"
        ]
       ]
@@ -1720,7 +1762,21 @@
       "\"효과가 작다\"는 한 명을 더 두어도 완료가 15분보다 덜 앞당겨진다는 뜻입니다: 5분, 또는 피커 시작부터 완료까지 시간의 5%가 더 크면 그것, 다만 15분을 넘지 않습니다.",
       "답이 될 수 없는 것이 분명한 인원은 시뮬레이션하지 않았습니다."
      ],
-     "problems": []
+     "problems": [],
+     "open": [
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false
+     ]
     }
    ]
   }

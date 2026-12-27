@@ -886,99 +886,113 @@
      "pickers": 8,
      "packers": 8,
      "seed": 1,
-     "id": "97d714359898afb1dfaf",
-     "status": "ok"
+     "id": "6187b5a1b30c02b5d7c1",
+     "status": "ok",
+     "packedAt": 382.5
     },
     {
      "pickers": 8,
      "packers": 2,
      "seed": 1,
-     "id": "31e892dd23403cacf3dd",
-     "status": "ok"
+     "id": "7861828655ede93665d1",
+     "status": "ok",
+     "packedAt": 388.5
     },
     {
      "pickers": 7,
      "packers": 2,
      "seed": 1,
-     "id": "42588b81809aa823624e",
-     "status": "ok"
+     "id": "19c08c0f018ce6e1b3a1",
+     "status": "ok",
+     "packedAt": 388.67
     },
     {
      "pickers": 6,
      "packers": 2,
      "seed": 1,
-     "id": "91a9825132dc760ab315",
-     "status": "ok"
+     "id": "d318da07ec171a146193",
+     "status": "ok",
+     "packedAt": 388.5
     },
     {
      "pickers": 5,
      "packers": 2,
      "seed": 1,
-     "id": "af159f47728c85d37363",
-     "status": "ok"
+     "id": "4f5692d773df338689ea",
+     "status": "ok",
+     "packedAt": 388.17
     },
     {
      "pickers": 4,
      "packers": 2,
      "seed": 1,
-     "id": "c55bd558620c36645cca",
-     "status": "ok"
+     "id": "b65441d9f1c47bf7d911",
+     "status": "ok",
+     "packedAt": 388.67
     },
     {
      "pickers": 3,
      "packers": 2,
      "seed": 1,
-     "id": "ddcc13a69aeaaca0fb96",
-     "status": "ok"
+     "id": "69545795c8fe98d071e9",
+     "status": "ok",
+     "packedAt": 388
     },
     {
      "pickers": 2,
      "packers": 2,
      "seed": 1,
-     "id": "e793e3fed2807de0e6b3",
-     "status": "ok"
+     "id": "1b1aa910a247d4e28634",
+     "status": "ok",
+     "packedAt": 389.67
     },
     {
      "pickers": 1,
      "packers": 2,
      "seed": 1,
-     "id": "4b8e720ae67e6902cc9a",
-     "status": "ok"
+     "id": "050a65ac310876b2181a",
+     "status": "ok",
+     "packedAt": 498.5
     },
     {
      "pickers": 2,
      "packers": 2,
      "seed": 2,
-     "id": "2bc9be4e005cd9b79560",
-     "status": "ok"
+     "id": "aac4a1e88d0861a173d3",
+     "status": "ok",
+     "packedAt": 392
     },
     {
      "pickers": 2,
      "packers": 2,
      "seed": 3,
-     "id": "d7aa38733a8312dc49fe",
-     "status": "ok"
+     "id": "656650b2e946b67a84fd",
+     "status": "ok",
+     "packedAt": 387.67
     },
     {
      "pickers": 3,
      "packers": 2,
      "seed": 2,
-     "id": "7d7e241d9e8d450ba022",
-     "status": "ok"
+     "id": "f2666e45e2b339f4e4c1",
+     "status": "ok",
+     "packedAt": 387.67
     },
     {
      "pickers": 3,
      "packers": 2,
      "seed": 3,
-     "id": "8233add52f86ecbf8a0c",
-     "status": "ok"
+     "id": "244fa597e11beac293bb",
+     "status": "ok",
+     "packedAt": 385.67
     },
     {
      "pickers": 2,
      "packers": 1,
      "seed": 1,
-     "id": "90c3a084b9b5ce7c083a",
-     "status": "ok"
+     "id": "d48bf290116de971fa5c",
+     "status": "ok",
+     "packedAt": 450.83
     }
    ],
    "reading": "Your file was read as: order number = \"order_id\", product = \"sku\", size = \"size\", quantity = \"qty\", time = \"order_time\"."
@@ -1761,85 +1775,97 @@
      "pickers": 8,
      "packers": 8,
      "seed": 1,
-     "id": "b67c40e546466a17bfd1",
-     "status": "ok"
+     "id": "f3c99a6581c36fd08ec6",
+     "status": "ok",
+     "packedAt": 264.67
     },
     {
      "pickers": 8,
      "packers": 2,
      "seed": 1,
-     "id": "e71312cf686519b0a1b3",
-     "status": "ok"
+     "id": "93d4c000e9820f167462",
+     "status": "ok",
+     "packedAt": 277.5
     },
     {
      "pickers": 7,
      "packers": 2,
      "seed": 1,
-     "id": "bcd9063c6fd3d326cc0f",
-     "status": "ok"
+     "id": "50a21349bb5a13c3dd85",
+     "status": "ok",
+     "packedAt": 277.67
     },
     {
      "pickers": 6,
      "packers": 2,
      "seed": 1,
-     "id": "a9bc5cf3996332c82eed",
-     "status": "ok"
+     "id": "f9790e25e645d98f1d08",
+     "status": "ok",
+     "packedAt": 279.17
     },
     {
      "pickers": 5,
      "packers": 2,
      "seed": 1,
-     "id": "530867d21ba083f6c7e0",
-     "status": "ok"
+     "id": "49f78b4c0aa10fbfe921",
+     "status": "ok",
+     "packedAt": 280.5
     },
     {
      "pickers": 4,
      "packers": 2,
      "seed": 1,
-     "id": "5658df34b21e4b679e40",
-     "status": "ok"
+     "id": "32de926112ccd0623611",
+     "status": "ok",
+     "packedAt": 281.33
     },
     {
      "pickers": 3,
      "packers": 2,
      "seed": 1,
-     "id": "854a0acdeb7679a0659e",
-     "status": "ok"
+     "id": "c737d61da5bbcfe9576b",
+     "status": "ok",
+     "packedAt": 280.17
     },
     {
      "pickers": 2,
      "packers": 2,
      "seed": 1,
-     "id": "dfe4af230f8aca7d3f33",
-     "status": "ok"
+     "id": "d61e9d088b4d896c6493",
+     "status": "ok",
+     "packedAt": 355.5
     },
     {
      "pickers": 3,
      "packers": 2,
      "seed": 2,
-     "id": "266c0b7e5545f0759eba",
-     "status": "ok"
+     "id": "14ec3c57f396c21af0f1",
+     "status": "ok",
+     "packedAt": 295.33
     },
     {
      "pickers": 3,
      "packers": 2,
      "seed": 3,
-     "id": "b3378c96f95e8391446e",
-     "status": "ok"
+     "id": "642d9d32ff8ef85bf5d1",
+     "status": "ok",
+     "packedAt": 285.17
     },
     {
      "pickers": 4,
      "packers": 2,
      "seed": 2,
-     "id": "2a8642a422e0537020f1",
-     "status": "ok"
+     "id": "7b97308f42134c70fc79",
+     "status": "ok",
+     "packedAt": 283.83
     },
     {
      "pickers": 4,
      "packers": 2,
      "seed": 3,
-     "id": "4e9bf89b4c0816939c43",
-     "status": "ok"
+     "id": "be12da8931cf90ff1610",
+     "status": "ok",
+     "packedAt": 280.67
     }
    ],
    "reading": "Your file was read as: order number = \"order_id\", product = \"sku\", size = \"size\", quantity = \"qty\", time = \"order_time\"."
@@ -2050,7 +2076,23 @@
       "\"Saves little\" means one more picker brings the finish less than 15 min earlier: 5 min, or 5 % of the time from the pickers' start to the finish if that is more, but never more than 15 min.",
       "Crew sizes that clearly could not be the answer were not simulated."
      ],
-     "problems": []
+     "problems": [],
+     "open": [
+      false,
+      true,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+     ]
     },
     {
      "title": "Your busiest day, 12 January",
@@ -2176,7 +2218,23 @@
       "\"Saves little\" means one more picker brings the finish less than 14 min earlier: 5 min, or 5 % of the time from the pickers' start to the finish if that is more, but never more than 15 min.",
       "Crew sizes that clearly could not be the answer were not simulated."
      ],
-     "problems": []
+     "problems": [],
+     "open": [
+      false,
+      true,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+     ]
     }
    ]
   },
@@ -2209,7 +2267,7 @@
         "24.9시간",
         "–",
         "–",
-        "0 %",
+        "0%",
         "1 (길 찾기용)"
        ],
        [
@@ -2218,9 +2276,9 @@
         "13:55",
         "14:01",
         "26.0시간",
-        "13:59 to 14:03",
+        "13:59~14:03",
         "–",
-        "2 %",
+        "2%",
         "3번 정상"
        ],
        [
@@ -2229,9 +2287,9 @@
         "13:52",
         "13:58",
         "32.3시간",
-        "13:57 to 13:59",
+        "13:57~13:59",
         "3분",
-        "4 %",
+        "4%",
         "3번 정상"
        ],
        [
@@ -2242,7 +2300,7 @@
         "38.9시간",
         "–",
         "–",
-        "6 %",
+        "6%",
         "1 (길 찾기용)"
        ],
        [
@@ -2253,7 +2311,7 @@
         "45.3시간",
         "–",
         "–",
-        "8 %",
+        "8%",
         "1 (길 찾기용)"
        ],
        [
@@ -2264,7 +2322,7 @@
         "51.8시간",
         "–",
         "–",
-        "13 %",
+        "13%",
         "1 (길 찾기용)"
        ],
        [
@@ -2275,7 +2333,7 @@
         "58.3시간",
         "–",
         "–",
-        "14 %",
+        "14%",
         "1 (길 찾기용)"
        ],
        [
@@ -2286,7 +2344,7 @@
         "64.8시간",
         "–",
         "–",
-        "19 %",
+        "19%",
         "1 (길 찾기용)"
        ],
        [
@@ -2297,7 +2355,7 @@
         "102.0시간",
         "–",
         "–",
-        "21 %",
+        "21%",
         "1 (길 찾기용)"
        ],
        [
@@ -2308,7 +2366,7 @@
         "22.5시간",
         "–",
         "–",
-        "2 %",
+        "2%",
         "1 (길 찾기용)"
        ]
       ]
@@ -2329,7 +2387,23 @@
       "\"효과가 작다\"는 한 명을 더 두어도 완료가 15분보다 덜 앞당겨진다는 뜻입니다: 5분, 또는 피커 시작부터 완료까지 시간의 5%가 더 크면 그것, 다만 15분을 넘지 않습니다.",
       "답이 될 수 없는 것이 분명한 인원은 시뮬레이션하지 않았습니다."
      ],
-     "problems": []
+     "problems": [],
+     "open": [
+      false,
+      true,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+     ]
     },
     {
      "title": "가장 바쁜 날, 1월 12일",
@@ -2357,7 +2431,7 @@
         "23.7시간",
         "–",
         "–",
-        "3 %",
+        "3%",
         "1 (길 찾기용)"
        ],
        [
@@ -2366,9 +2440,9 @@
         "12:16",
         "12:24",
         "23.9시간",
-        "12:17 to 12:32",
+        "12:17~12:32",
         "–",
-        "5 %",
+        "5%",
         "3번 정상"
        ],
        [
@@ -2377,9 +2451,9 @@
         "12:06",
         "12:19",
         "28.2시간",
-        "12:18 to 12:21",
+        "12:18~12:21",
         "5분",
-        "8 %",
+        "8%",
         "3번 정상"
        ],
        [
@@ -2390,7 +2464,7 @@
         "32.7시간",
         "–",
         "–",
-        "12 %",
+        "12%",
         "1 (길 찾기용)"
        ],
        [
@@ -2401,7 +2475,7 @@
         "37.2시간",
         "–",
         "–",
-        "13 %",
+        "13%",
         "1 (길 찾기용)"
        ],
        [
@@ -2412,7 +2486,7 @@
         "41.7시간",
         "–",
         "–",
-        "20 %",
+        "20%",
         "1 (길 찾기용)"
        ],
        [
@@ -2423,7 +2497,7 @@
         "46.3시간",
         "–",
         "–",
-        "23 %",
+        "23%",
         "1 (길 찾기용)"
        ],
        [
@@ -2434,7 +2508,7 @@
         "70.6시간",
         "–",
         "–",
-        "23 %",
+        "23%",
         "1 (길 찾기용)"
        ]
       ]
@@ -2455,7 +2529,23 @@
       "\"효과가 작다\"는 한 명을 더 두어도 완료가 14분보다 덜 앞당겨진다는 뜻입니다: 5분, 또는 피커 시작부터 완료까지 시간의 5%가 더 크면 그것, 다만 15분을 넘지 않습니다.",
       "답이 될 수 없는 것이 분명한 인원은 시뮬레이션하지 않았습니다."
      ],
-     "problems": []
+     "problems": [],
+     "open": [
+      false,
+      true,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+     ]
     }
    ]
   }

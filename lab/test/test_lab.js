@@ -1309,6 +1309,13 @@ test("crewWords: the Korean table (crewWords.ko.js) has exactly the English keys
   const EN = require("../lib/crewWords").LANGS.en, KO = require("../lib/crewWords.ko");
   assert.deepEqual(Object.keys(KO).sort(), Object.keys(EN).sort(), "the Korean crew table must have exactly the keys of crewWords.js");
   for (const k of Object.keys(EN)) assert.ok(typeof KO[k] === typeof EN[k] && (typeof EN[k] !== "function" || KO[k].length === EN[k].length), `crew word ${k}: differs in type or arguments`);
+  // the why answer's table (whyWords.ko.js) the same way, its groups of words included
+  const WEN = require("../lib/whyWords").LANGS.en, WKO = require("../lib/whyWords.ko");
+  assert.deepEqual(Object.keys(WKO).sort(), Object.keys(WEN).sort(), "the Korean why table must have exactly the keys of whyWords.js");
+  for (const k of Object.keys(WEN)) {
+    assert.ok(typeof WKO[k] === typeof WEN[k] && (typeof WEN[k] !== "function" || WKO[k].length === WEN[k].length), `why word ${k}: differs in type or arguments`);
+    if (WEN[k] && typeof WEN[k] === "object" && !Array.isArray(WEN[k])) assert.deepEqual(Object.keys(WKO[k]).sort(), Object.keys(WEN[k]).sort(), `why words ${k}: other keys`);
+  }
 });
 // model(pickers, packers, seed) -> { pickedAt, packedAt, waitingAtLastArrival, lastArrival }; the planner asks, the model answers.
 function ask(question, model) {
