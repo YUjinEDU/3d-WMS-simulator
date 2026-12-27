@@ -68,6 +68,7 @@
     "test:ask:screen": "node scripts/e2e/ask.js",
     "test:ask:room": "node scripts/test_ask_room.js",
     "test:room:screen": "node scripts/e2e/room.js",
+    "test:readme:screen": "node scripts/e2e/readme.js",
     "test:ask:film": "node scripts/e2e/film_ask.js",
     "film:3d": "node scripts/e2e/film_3d.js",
     "film:race": "node scripts/film/race.js",
