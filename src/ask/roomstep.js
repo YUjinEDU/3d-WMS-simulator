@@ -20,15 +20,17 @@
      * they changed a number of it or the address had one; until then it is the form's guess, kept only to say it and to ask in
      * it when the people button is pressed, out of the address, and guessed again for every file (page.js run asks a later file
      * in the visitor's room only). */
-    function form(o) {
+    // whatIf: with "What if I change it?" open (the page's "Try a change")
+    function form(o, whatIf) {
       if (o !== undefined) orders = o;
       const slot = document.getElementById("ask-room-form"), lang = page.lang();
-      if (!page.open() || !slot || (shown && shown.slot === slot && same(shown.orders, orders) && shown.lang === lang)) return;
-      if (!window.AskRoom || !window.AskRoomLab || !RMW(lang)) return void files().then(() => form(), () => { slot.textContent = W().roomStep.notLoaded; });
+      if (!page.open() || !slot) return;
+      if (shown && shown.slot === slot && same(shown.orders, orders) && shown.lang === lang) { const a = shown.api, s = a && (a.inner ? a.inner() : a); if (whatIf && s && s.whatIf) s.whatIf(); return; }
+      if (!window.AskRoom || !window.AskRoomLab || !RMW(lang)) return void files().then(() => form(undefined, whatIf), () => { slot.textContent = W().roomStep.notLoaded; });
       shown = { slot, orders, lang };
       const where = () => { const a = shown.api, s = a && (a.inner ? a.inner() : a); return s && s.state ? s.state().where : null; };
       const keep = (r) => page.setRoom({ ...r, where: where() ?? (page.room() && page.room().where) });
-      shown.api = window.AskRoom.mount(slot, orders, { lang, words: RMW(lang), address: true, beforePeople: deadlineField(),
+      shown.api = window.AskRoom.mount(slot, orders, { lang, words: RMW(lang), address: true, whatIf: !!whatIf, beforePeople: deadlineField(),
         onRoom: (r) => { if (!r.guessed) return keep(r); unsaid(); if (page.room() && page.room().guessed) keep(r); },
         onPeople: (r) => { keep(r); ask(); } });
     }

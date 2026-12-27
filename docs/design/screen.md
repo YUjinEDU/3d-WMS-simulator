@@ -78,8 +78,10 @@ The visitor's own file is on the first screen: at 1440x900 the answer, its chart
    says "give unitSec (e.g. 4.3)"; the page leaves the hint out: `how` in `lab/lib/crewWords.js`).
 6. **And if you stay at 2 pickers?** Under the example only: the why answer for one picker fewer, with the deadline
    the answer's crew meets. The cause in one sentence, the rest, where the late orders' time went as a table.
-7. **Coming later**: "What if I move my shelves?" (the owner's third answer, chosen 2026-12-27): your room
-   beside the changed room on your own orders, said as designed, not built.
+7. **What if I move my shelves?** (the owner's third answer, chosen 2026-12-27): two sentences on what the form does
+   (your room beside the changed room on your own orders: whether everything fits, how far people walk, and its button
+   plays the day in your room) and a button "Try a change" that opens the form with "What if I change it?" open. The page
+   says what it does, not what it cannot do yet.
 8. **Watch the day in 3D**: a link to the 3D page.
 9. Footer: data credit (CC BY 4.0), licence, language switch also at the top.
 

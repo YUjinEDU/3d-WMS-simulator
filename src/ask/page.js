@@ -4,7 +4,7 @@
 // ?lang=en|ko chooses the language; ?state=<answer or state> shows one state, for the screenshots of scripts/e2e/ask.js.
 (function () {
   "use strict";
-  // The page's files are beside this script, wherever the page itself is opened (the site's root or ask/): every address is taken from here.
+  // The page's files are beside this script, wherever the page is opened (the root or ask/): every address is from here.
   const HERE = (document.currentScript && document.currentScript.src) || location.href, at = (p) => new URL(p, HERE).href;
   const LINKS = { exampleFile: at("examples/footwear-2023-01-12.csv"), threeD: at("../3d/") }, EXAMPLE_NAME = "footwear-2023-01-12.csv";
   const MAX_MB = 20, ALL = (window.ASK_WORDS = window.ASK_WORDS || {}), params = new URLSearchParams(location.search);
@@ -73,14 +73,14 @@
     document.getElementById("ask-room").hidden = !roomOpen;
     document.getElementById("ask-main").setAttribute("class", roomOpen ? "room-open" : "");
   }
-  function roomForm(orders) {
+  function roomForm(orders, whatIf) {
     if (orders !== undefined) roomOrders = orders;
-    if (roomOpen) step().then((s) => s.form(roomOrders), () => { document.getElementById("ask-room-form").textContent = W().roomStep.notLoaded; });
+    if (roomOpen) step().then((s) => s.form(roomOrders, whatIf), () => { document.getElementById("ask-room-form").textContent = W().roomStep.notLoaded; });
   }
-  function toggleRoom(open) {
+  function toggleRoom(open, whatIf) {
     roomOpen = open;
     roomLine();
-    roomForm();
+    roomForm(undefined, whatIf);
     document.getElementById(open ? "ask-room" : "ask-room-open").focus();
   }
   const roomOfAddress = () => { if (params.get("room")) step().then((s) => s.ofAddress(), () => {}); };
@@ -141,7 +141,7 @@
       await engineReady();
       if (here.inRoom && !window.AskEngine) { state = { ...here, kind: "unavailable" }; return draw(true); } // the stand-in has the example's warehouse only
       let text = req.text;
-      // the room form counts the same file, as the engine reads it (CP949, UTF-16, xlsx): its text, never the page's reading
+      // the room form counts the file as the engine reads it (CP949, UTF-16, xlsx), not as the page did
       const cols = req.options && req.options.columns, read = text !== undefined ? Promise.resolve(text) : engine.text ? engine.text({ name, file: req.file }) : null;
       if (read) read.then((t) => roomForm({ text: t, columns: cols }), () => {});
       if (text === undefined) {
@@ -167,7 +167,7 @@
   }
 
   function act(id, data) {
-    if (id === "room") return void toggleRoom(data.open);
+    if (id === "room") return void toggleRoom(data.open, data.whatIf);
     if (id === "lang") { wordsOf(data.lang).then(() => { lang = data.lang; const q = new URLSearchParams(location.search); q.set("lang", lang); history.replaceState(null, "", `?${q}`); build(); }, noWords); return; }
     if (id === "cancel") { if (controller) controller.abort(); else showExample(true); return; }
     if (id === "back") { if (controller) controller.abort(); if (raceCtl) raceCtl.abort(); controller = null; showExample(true); return; }
