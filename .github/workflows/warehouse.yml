@@ -60,7 +60,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.browser != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # room3d asks three rooms in Chrome and in Node and plays each to its end (about 15 min); the other groups take under 10
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -122,6 +123,14 @@ jobs:
           name: yourday
           path: scripts/e2e/out/yourday/
           if-no-files-found: warn
+      - name: Keep the pictures of the room in 3D
+        if: always() && contains(matrix.checks, 'room3d')
+        uses: actions/upload-artifact@v7
+        with:
+          name: room3d
+          path: scripts/e2e/out/room3d/
+          if-no-files-found: warn
+          retention-days: 30
       - name: Keep the pictures of the READMEs
         if: always() && contains(matrix.checks, 'readme:screen')
         uses: actions/upload-artifact@v7

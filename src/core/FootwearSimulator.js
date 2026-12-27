@@ -219,11 +219,30 @@ class FootwearSimulator {
     this.hoverDirty = true;
   }
 
+  // The day opens behind the first picker out (Page.ownDay): somebody pushing a trolley is always in the picture, where the overview is mostly bare floor.
+  followFirstPicker() {
+    const agents = this.timeline.getAgents();
+    const out = agents.find((a) => /^P\d+$/.test(a.id) && a.active);
+    this.followAgent(out ? out.id : "P1", "behind");
+  }
+
+  // The packing benches the day has (their number changes where they stand), from the side the welcome looks from.
+  goBenches() {
+    const sim = this.timeline.sim, tables = (sim.anchors?.packTables || []).slice(0, sim.packStationCount);
+    if (!tables.length) return this.goWelcome();
+    const x0 = Math.min(...tables.map((p) => p.x)), x1 = Math.max(...tables.map((p) => p.x)), z = tables.reduce((s, p) => s + p.z, 0) / tables.length, span = x1 - x0;
+    const cx = (x0 + x1) / 2;
+    this.nav.goTo(new Vector3(cx + 5.8 + span * 0.4, 2.7 + span * 0.1, z + 5.6 + span * 0.4), new Vector3(cx, 1.05, z));
+    this.camera = this.nav.activeCamera;
+    this.hoverDirty = true;
+  }
+
   // The camera for a day shown from a moment (Page.ownDay; payload moment { kind, place }): where it happens, set at once. The start, where pickers are waited for: the whole floor,
   // to see how many are out; the packing benches (the welcome's view); an aisle: from its end, looking along it as the busiest-aisle preset does.
   goMoment(moment) {
     this.focus = null;
-    if (moment.kind === "packing") return this.goWelcome();
+    if (moment.kind === "start") return this.followFirstPicker();
+    if (moment.kind === "packing") return this.goBenches();
     let view = this.presets[1];
     if (moment.kind === "aisle") {
       const traffic = this.timeline.sim.traffic, mine = this.locs.filter((l) => traffic.aisleIdAt(l.sx, this.T.z(l.aisleY)) === moment.place);
@@ -442,7 +461,7 @@ class FootwearSimulator {
     const face = totals(group.face), reserve = totals(group.reserve);
     const pairsOf = (qty, max) => qty + " / " + t("pk.pairs", { count: max });
     const info = loc.level <= 2 ? t("tip.perBox") : t("tip.perCase", { n: Math.min(6, sku.qty - slot.ordinal * 6) });
-    const boxInfo = row(t("tip.synthetic"), loc.level <= 2 ? pairsOf(loc.pairs, PICK_CAPACITY) : pairsOf(loc.pairs, CASE_CAPACITY * SMALL_PER_LARGE) + ", " + t("tip.cartons", { cartons: loc.cartons.length, cases: CASE_CAPACITY })) +
+    const boxInfo = this.stock.isScenery(sku) ? row(t("tip.synthetic"), t("tip.notOrdered")) : row(t("tip.synthetic"), loc.level <= 2 ? pairsOf(loc.pairs, PICK_CAPACITY) : pairsOf(loc.pairs, CASE_CAPACITY * SMALL_PER_LARGE) + ", " + t("tip.cartons", { cartons: loc.cartons.length, cases: CASE_CAPACITY })) +
       (this.viewMode === "blocks" ? "" : row(t("tip.cell", { n: sku.index + 1 }), cell(sku.index)) +
         row(t("tip.cellStock"), pairsOf(sku.qty, sku.max)) + row(t("tip.box"), info) +
         row(t("tip.skuStock"), t("tip.skuStockValue", { face: face.qty + "/" + face.max, reserve: reserve.qty + "/" + reserve.max })));
