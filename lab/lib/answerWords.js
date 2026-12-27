@@ -14,7 +14,7 @@ const { headline, dayWords } = require("./crewDays");
 const { pageNote } = require("./noteWords");
 const why = require("./whyWords");
 const { words: crewWords } = require("./crewWords");
-const { withRoom } = require("./peopleRoomWords");
+const { withRoom, listRead } = require("./peopleRoomWords");
 
 const KEYS = ["answer", "limit", "table", "assumptions", "problems"];
 const START = new Set(["timesFrom", "noTimes", "startClamp", "noStart", "dateOnly"]);
@@ -31,6 +31,7 @@ function dayOf(part, lang, page, unit = null) {
   const f = said.length;
   out.open = r.assumptions.map((_, i) => i === 1 || i === 2 + f || (i >= 2 && i < 2 + f && !!said[i - 2] && START.has(said[i - 2].$w)));
   if (part.ctx.room) Object.assign(out, withRoom(out.assumptions, part.ctx.room, lang, { replace: crewWords(lang).layout, open: out.open, page, unit })); // the visitor's room instead of the dataset's (peopleRoomWords.js)
+  if (part.ctx.room?.where) out.listRead = listRead(part.ctx.room, lang, { page }); // under the answer: how the list was read
   if (page) {
     out.assumptions = out.assumptions.map((a) => a.replace(/ ?\(by-demand\)/, ""));
     out.table = cells(out.table, lang);
@@ -47,13 +48,15 @@ function wordsOf(answer, lang = "en", { page = false, unit = null } = {}) {
     return r;
   }
   const top = headline(answer.parts.map((p) => ({ role: p.role, day: p.day, units: p.units, decision: p.decision ?? null, why: p.skipped })), answer.ctx, lang);
-  return { answer: top, parts: answer.parts.map((p) => ({ title: said.title(p.role, p.day, answer.ctx.withYear), ...(p.decision ? dayOf(p, lang, page, unit) : { answer: said.skipped(p.skipped) }) })) };
+  const room = answer.parts.find((p) => p.ctx?.room?.where)?.ctx.room, unread = ({ listRead: _, ...rest }) => rest; // said once, under the headline (people.js)
+  const days = answer.parts.map((p) => ({ title: said.title(p.role, p.day, answer.ctx.withYear), ...(p.decision ? unread(dayOf(p, lang, page, unit)) : { answer: said.skipped(p.skipped) }) }));
+  return { answer: top, ...(room && { listRead: listRead(room, lang, { page }) }), parts: days };
 }
 
 /** The why answer (lab/tools/why.js) worded again: { answer, causes, table, assumptions, problems }. */
 function whyWordsOf(answer, lang = "en", { page = false } = {}) {
   const c = answer.ctx, r = why.render(answer.decision, { origin: c.origin, question: c.question, assumptions: fileOf(c.said, lang, page) }, lang);
-  const out = { answer: r.answer, causes: r.causes, table: r.table, assumptions: c.room ? withRoom(r.assumptions, c.room, lang, { after: why.words(lang).stock, page }).assumptions : r.assumptions, problems: r.problems };
+  const out = { answer: r.answer, ...(c.room?.where && { listRead: listRead(c.room, lang, { page }) }), causes: r.causes, table: r.table, assumptions: c.room ? withRoom(r.assumptions, c.room, lang, { after: why.words(lang).stock, page }).assumptions : r.assumptions, problems: r.problems };
   if (page) { out.assumptions = out.assumptions.map((a) => a.replace(/ ?\(by-demand\)/, "")); out.table = cells(out.table, lang); }
   return out;
 }

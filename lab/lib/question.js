@@ -242,7 +242,15 @@ function whereData(listed, placed, form, fill) {
     if (c.ok) { const pct = (c.walking.metres - base) / base; lo = Math.min(lo, pct); hi = Math.max(hi, pct); }
   }
   return { placed: w.places.size, unplaced: w.unplaced.length, moved: placed.moved, several: w.several, notFollowing: w.notFollowing.length, notFollowingFirst: w.notFollowing.slice(0, 3),
-    how: w.codes?.how ?? null, example: w.codes?.example ?? null, way: listed.way, wayGiven: listed.wayGiven, ways: listed.wayGiven ? null : { lo, hi, matters: hi - lo > MARGIN } };
+    how: w.codes?.how ?? null, example: w.codes?.example ?? null, way: listed.way, wayGiven: listed.wayGiven, ways: listed.wayGiven ? null : { lo, hi, matters: hi - lo > MARGIN }, read: readIn(w, form, listed.way) };
+}
+// The code of w.read in this room: placed alone (no shelf full, so nothing moved), its place id read back. Ids count bays from
+// the back wall (roomCount placesOf), aisles from the left; the sentence counts bays from packing.
+function readIn(w, form, way) {
+  if (!w.read) return null;
+  const { room } = rc.normalizeRoom(form), id = placeList({ ...w, places: new Map([["", [w.read.at]]]) }, form, way).list[""];
+  const [aisle, , bay, shelf] = id.split("-").map((x) => (/^\d+$/.test(x) ? Number(x) : x));
+  return { code: w.read.code, aisle: w.read.aisle, bay: w.read.bay, shelf: w.read.shelf, in: { aisle, aisles: room.aisles, fromPacking: room.bays + 1 - bay, bays: room.bays, shelf, shelves: room.levels, id } };
 }
 
 module.exports = { open, readTimes, clockMin, hhmm, itemSpace, workdayOf, roomOf, slowChanges, COMPANY_SEC, PER_SHOE_BOX };

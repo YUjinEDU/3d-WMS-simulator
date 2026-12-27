@@ -51,6 +51,7 @@ function table(t, width, note = true, legendToo = true) {
 
 function section(p, width, w, note, legendToo = true) {
   const out = [wrap(p.answer, width)];
+  if (p.listRead) out.push(wrap(p.listRead, width)); // how the visitor's list was read: never held back for --all
   if (p.limit) out.push(wrap(p.limit, width));
   if (p.table) out.push(table(p.table, width, note, legendToo));
   if (p.problems?.length) out.push(`${w.problemsHead}\n${list(p.problems, width)}`);
@@ -67,6 +68,7 @@ function peoplePage(answer, { width = 80, screen = false, words: w, title, cmd =
   const add = (xs) => { for (const a of xs || []) if (!assumed.includes(a)) assumed.push(a); };
   if (answer.parts) {
     out.push(wrap(answer.answer, width));
+    if (answer.listRead) out.push(wrap(answer.listRead, width));
     let tables = 0; // the legend under the first table only
     for (const p of answer.parts) {
       out.push(`== ${ascii(title(p))} ==`);

@@ -127,4 +127,8 @@ const errorWords = (e, lang = "en") => {
   return words(lang).error[e.code] ?? null;
 };
 
-module.exports = { roomSentences, withRoom, roomOpen, words, errorWords, CART };
+// How one of the visitor's codes was read and where it stands in the room (ctx.room.where.read, question.js): the first thing
+// under the answer (people's and why's listRead), because a list read wrongly gives a confident wrong room. null: no list.
+const listRead = (r, lang = "en", { page = false } = {}) => { const x = r?.where?.read, rw = roomWords.words(lang, { page }); return x ? rw.listRead(rw, x) : null; };
+
+module.exports = { roomSentences, withRoom, roomOpen, words, errorWords, listRead, CART };

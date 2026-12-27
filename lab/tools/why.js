@@ -12,7 +12,7 @@ const { record } = require("../lib/sayLater");
 const { words: crewWords } = require("../lib/crewWords");
 const store = require("../lib/store");
 const PEOPLE = require("./people")[0], { withList } = require("./people");
-const { withRoom, errorWords: roomPeopleErrors } = require("../lib/peopleRoomWords");
+const { withRoom, errorWords: roomPeopleErrors, listRead } = require("../lib/peopleRoomWords");
 const { errorWords: roomErrors } = require("../lib/roomWords");
 const { RoomError } = require("../lib/rooms");
 
@@ -58,8 +58,9 @@ const WHY = {
     const said0 = [w.stock, ...(day.room ? [] : [w.layout]), ...q.fileSentences(w, day)], assumptions = day.room ? withRoom(said0, day.room.data, input.lang, { after: w.stock }).assumptions : said0; // a room: its own sentences after stock (peopleRoomWords.js), as answerWords does
     const said = render(decision, { origin: day.origin, question, assumptions }, input.lang);
     said.reading = day.reading;
+    if (day.room?.data.where) said.listRead = listRead(day.room.data, input.lang); // under the answer: how the list was read
     if (day.workday) said.answer = `${crewWords(input.lang).workday(day.workday)} ${said.answer}`; // first: what a day of work is here
-    const output = { reading: day.reading, answer: said.answer, causes: said.causes, table: said.table, moment: said.moment, problems: said.problems, assumptions: said.assumptions,
+    const output = { reading: day.reading, answer: said.answer, ...(said.listRead && { listRead: said.listRead }), causes: said.causes, table: said.table, moment: said.moment, problems: said.problems, assumptions: said.assumptions,
       decision: { ...decision, deadlineMin, originClock: day.origin === null ? null : hhmm(day.origin) }, ...(day.workday && { workday: day.workday }), orders: { ...read.summary, wavesUsed: read.waves.length, columns: read.columns, day: day.day },
       trials: seen.map((t, i) => ({ arm: t.arm, seed: t.seed, id: records[i].key ?? null, status: t.summary.status })),
       // what the answer is worded from, as plain data: another language says it again (lab/lib/answerWords.js whyWordsOf)
