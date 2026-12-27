@@ -824,6 +824,31 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
         ok(keep.o.afterThen.textContent === "", `both rooms: another deadline is not compared ("${keep.o.afterThen.textContent}")`);
         win.AskEngine = undefined;
       }, eng);
+      // 2 and 4 again (first-day recheck): the example's orders come late, after the visitor's own file; and another file, the room as it was
+      await pageRun("?lang=en", async ({ doc, win, find, settle }) => {
+        const id = (x) => doc.getElementById(x), keep = { orders: [] };
+        stub(win, keep);
+        const fetch0 = win.fetch; let release;
+        win.fetch = (url) => (String(url).endsWith(".csv") ? new Promise((done) => { release = () => fetch0(url).then(done); }) : fetch0(url));
+        id("ask-room-open").listeners.click[0](); await settle();
+        keep.o.onPeople({ room: cart, unit: "m" }); await settle();
+        choose(find, csv("latest.csv")); await settle();
+        const n = asks.length; release(); await settle();
+        ok(asks.length === n && asks.at(-1).f.file && asks.at(-1).f.name === "latest.csv", `an example fetched late does not take the page from the visitor's file (${asks.length - n} more, ${asks.at(-1).f.name})`);
+        win.AskEngine = undefined;
+      }, eng);
+      await pageRun("?lang=en", async ({ doc, win, find, settle }) => {
+        const id = (x) => doc.getElementById(x), keep = { orders: [] }, changed = { room: cart, unit: "m", guessed: false, then: { ...cart, aisles: 9 } };
+        stub(win, keep);
+        choose(find, csv("compared.csv")); await settle();
+        id("ask-room-open").listeners.click[0](); await settle();
+        keep.o.onPeople(changed, "now"); await settle();
+        keep.o.onPeople(changed, "then"); await settle();
+        const before = keep.o.afterThen.textContent;
+        choose(find, csv("replacement.csv")); await settle();
+        ok(before !== "" && keep.o.afterThen.textContent === "", `both rooms: another file takes the line away ("${before}", then "${keep.o.afterThen.textContent}")`);
+        win.AskEngine = undefined;
+      }, eng);
       // 5. the size limit before any reading: a file over it is not read (no text(), no ask()); pasted text too
       await pageRun("?lang=en", async ({ head, find, settle }) => {
         asks.length = 0; texts.length = 0;
