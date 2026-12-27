@@ -37,6 +37,19 @@ The visitor's own file is on the first screen: at 1440x900 the answer, its chart
    scale, in clock time, so the dots compare. A day not simulated says why and has no chart. What both days assume is said
    once; what differs (the day sentence) under the day's title. A table per day is under "About this answer". The day
    select and the buttons come after the charts and offer "a normal day and the busiest day" (chosen) and each day. At 1440x900 the headline, the first day's chart and the drop zone are in view.
+   **The answer to take along** (`take.js`, with `take.words.<lang>.js` and `take.css`, loaded once an answer with its numbers
+   is there, the example too; not while it runs, nor under a refusal or an error): one quiet line at the end of the answer,
+   "Copy as text" and "Print", for whoever has to show "do I need a fourth picker" to a boss or a partner. The text is the
+   page's own sentences, nothing new to translate: the label (the file's name, or the example's day), the day chosen of
+   several, the headline and the rest of its paragraph, each day's first sentence, the line on what limits the finish, the
+   room the answer was asked in (in step 2's words), the caution, the numbers as one line per crew ("Pickers: 3 · Packers: 2 ·
+   Last order packed: 12:24 · …", the table's own headers), everything assumed, and the page's title, tagline and address.
+   Left out: the reading line (it quotes the file's headers) and the problems (they can quote its rows); a one-day file's
+   date is not in the answer, so it is not in the text either. Where the browser does not let the page copy, the text is shown
+   selected for Ctrl+C. Print uses the browser's own window (no library): A4, light whatever the screen, the title, the
+   answer and its chart, the drawing of the room the answer was asked in (when the form still shows that room), the numbers
+   and what was assumed unfolded, the example's source; no form, buttons, day played through or 3D section. Nothing is sent:
+   the clipboard and the print window are the visitor's.
 2. **Your own orders** (right column; after the day played through on a phone). The heading and the line that the file is read on
    this computer and sent nowhere, the drop zone (also a button that opens the file picker), then what a file needs,
    an optional deadline and a "paste rows" box. Without the engine (`engine.js` not built or not loaded), the stand-in
@@ -279,7 +292,10 @@ Firefox on Windows use other system libraries and were not run; a day where two 
   30 orders of an unseen day as UTF-8, CP949 and xlsx must give one decision in Chrome's own decoders. A day the page has never seen (2023-01-16) is answered and timed, written to `engine-timing.json` (time to the
   first finished trial and to the answer, workers, memory with the workers through `measureUserAgentSpecificMemory`;
   the server sends COOP/COEP for it). Another unseen day is stopped after its first trial. The runner's times are not a
-  visitor's. `node scripts/e2e/ask.js --serve` only serves it, on `http://localhost:3042/ask/`.
+  visitor's. `node scripts/e2e/ask.js --serve` only serves it, on `http://localhost:3042/ask/`. Printed (print media, `Page.printToPDF`): the
+  example from a dark screen, in Korean, a late day and the answer in the visitor's room, each on one or two A4 pages, the
+  answer, chart and assumptions shown, the form, buttons, race and 3D section not, the room's drawing only for the room; the
+  PDFs are kept beside the pictures.
 
 ## Sentences that are bad on a page
 

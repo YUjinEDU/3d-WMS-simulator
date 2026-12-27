@@ -1,10 +1,8 @@
-// The page: which state is shown, and what the buttons do. content.js decides what to say, view.js builds it.
-// The engine (engine.js, window.AskEngine) loads once the example is drawn (it does not need it); until then,
-// or when it cannot load, the stand-in answers. A file chosen earlier waits for it.
-// ?lang=en|ko chooses the language; ?state=<answer or state> shows one state, for the screenshots of scripts/e2e/ask.js.
+// The page: the state shown and what the buttons do (content.js says, view.js builds). The engine loads after the example
+// is drawn; the stand-in answers until then or without it. ?lang=en|ko; ?state=<name>: one state (scripts/e2e/ask.js).
 (function () {
   "use strict";
-  // The page's files are beside this script, wherever the page is opened (the root or ask/): every address is from here.
+  // every address from this script's folder (the page may be at the root or in ask/)
   const HERE = (document.currentScript && document.currentScript.src) || location.href, at = (p) => new URL(p, HERE).href;
   const LINKS = { exampleFile: at("examples/footwear-2023-01-12.csv"), threeD: at("../3d/") }, EXAMPLE_NAME = "footwear-2023-01-12.csv";
   const MAX_MB = 20, ALL = (window.ASK_WORDS = window.ASK_WORDS || {}), params = new URLSearchParams(location.search);
@@ -18,16 +16,15 @@
     s.addEventListener("error", no);
     document.head.appendChild(s);
   })));
-  // Only the page's language loads (words.<lang>.js), the other on a switch; without words, both languages say so.
+  // the page's language only, the other on a switch
   const NO_WORDS = "The page's words did not load; reload the page. / 페이지 문구를 불러오지 못했습니다. 페이지를 새로 고쳐 주세요.";
   const wordsOf = (l) => script(`words.${l}.js`, () => ALL[l]);
   const engineReady = () => script("engine.js", () => window.AskEngine).then(() => (engine = window.AskEngine), () => { if (!engineGone) { engineGone = true; build(); } return engine; });
-  // The visitor reaches for a file: the engine fetches the warehouse data meanwhile (AskEngine.prepare).
+  // a file coming: the engine fetches its data meanwhile
   const prepare = () => engineReady().then((e) => e.prepare && e.prepare().catch(() => {}));
   const noWords = () => { app.textContent = NO_WORDS; app.setAttribute("data-ready", "no-words"); };
   let state = { kind: "running", label: "example" }, example = null, whyAnswer = null, request = null, controller = null, said = "";
-  // The day played through, after the page (race.js, .css, .words.<lang>.js, answers/race.json); for a file of one day the
-  // engine traces the answer's tries again (state.race: "preparing", then the data).
+  // The day played through (race.js, .css, words, answers/race.json); a one-day file's tries traced again (state.race).
   let raceData = null, raceShown = null, raceStyle = null, raceCtl = null;
   const RW = (l) => (window.ASK_RACE_WORDS || {})[l];
   const raceFiles = (l) => {
@@ -42,24 +39,28 @@
     if (!raceShown) raceShown = { data: want, slot, view: window.AskRace.mount(slot, want, { ...W(), ...RW(lang) }) };
   }
   function ownRace(s) {
-    // one crew alone is no race: its place stays empty, and nothing is said of it (a file of few orders)
+    // one crew alone is no race: nothing shown
     const c = (raceCtl = new AbortController()), put = (d) => { if (c === raceCtl && state === s) { s.race = d && d.crews && d.crews.length < 2 ? null : d; race(); } };
     put("preparing");
     engine.race({ signal: c.signal }).then(put, () => put(null));
   }
-  // Step 2: a line says which room is played, a button opens the form; the rest is roomstep.js (then, or for ?room=).
-  // room: { room, unit, where, guessed, then }, kept for ask(file, { room }).
+  // Step 2: its line and button; the rest is roomstep.js. room: { room, unit, where, guessed, then }.
   let room = null, roomOpen = false, roomOrders, stepNow = null;
   const step = () => script("roomstep.js", () => window.AskRoomStep).then(() => (stepNow = stepNow || window.AskRoomStep({ W, lang: () => lang, state: () => state, request: () => request,
     run, deadline, show: (s) => { state = s; draw(true); }, room: () => room, setRoom: (r) => { room = r; roomLine(); }, open: () => roomOpen, params, at, script, exampleFile: LINKS.exampleFile, exampleName: EXAMPLE_NAME })));
   const FT = 0.3048, len = (m, unit) => (unit === "ft" ? `${(m / FT).toFixed(m / FT >= 20 ? 0 : 1)} ft` : `${+m.toFixed(1)} m`);
-  // The day of work (times.js): given once, kept for every later file and the room, as the deadline is.
+  // The day of work (times.js), kept like the deadline.
   let times = {};
-  const TW = () => (window.ASK_TIMES_WORDS || {})[lang];
+  const TW = () => (window.ASK_TIMES_WORDS || {})[lang], KW = () => (window.ASK_TAKE_WORDS || {})[lang];
+  const late = (n, g, k) => Promise.all([script(`${n}.js`, () => window[g]), script(`${n}.words.${lang}.js`, k)]);
   function timesBox() {
     const slot = document.getElementById("ask-times");
-    if (slot) Promise.all([script("times.js", () => window.AskTimes), script(`times.words.${lang}.js`, TW)]).then(() => document.getElementById("ask-times") === slot && AskTimes.mount(slot, state.answer.workday, times, TW(),
+    if (slot) late("times", "AskTimes", TW).then(() => document.getElementById("ask-times") === slot && AskTimes.mount(slot, state.answer.workday, times, TW(),
       (t) => { times = t; const { start, cutoff, ...o } = request.options; run({ ...request, options: { ...o, ...t } }); }), () => {});
+  }
+  // Copy as text, Print (take.js): under a finished answer
+  function take(m, sec) {
+    if (/^(example|final)$/.test(state.kind) && (m.table || m.tables)) late("take", "AskTake", KW).then(() => document.getElementById("ask-answer").firstChild === sec && AskTake.mount(sec, m, W(), KW(), state, request), () => {});
   }
   function roomLine() {
     const line = document.getElementById("ask-room-line"), note = document.getElementById("ask-room-note"), button = document.getElementById("ask-room-open"), w = W().roomStep;
@@ -124,6 +125,7 @@
     whySlot.replaceChildren(...(state.kind === "example" && whyAnswer ? [AskView.why(document, AskContent.whyOf(whyAnswer, W()), W())] : []));
     race();
     timesBox();
+    take(model, slot.firstChild);
     roomLine();
     if (model.status !== said) { document.getElementById("ask-status").textContent = model.status; said = model.status; }
     const again = had && slot.querySelector(`[data-action="${had}"]`);

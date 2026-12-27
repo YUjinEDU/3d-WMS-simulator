@@ -100,6 +100,32 @@ else (async () => {
       fs.writeFileSync(path.join(dir, name + ".png"), Buffer.from(s.data, "base64"));
       shots++;
     };
+    // The answer to take along (take.js): the copied text holds the page's own sentences; printed (print media, the folds opened
+    // as the Print button and beforeprint do), the answer and its chart show and the form, the buttons, the day played through
+    // and the 3D section do not, on one or two A4 pages. The PDF is kept beside the pictures; whether its text can be searched
+    // is looked at there first (Chrome's PDF text is compressed).
+    const printed = async (name, { scheme = "light", room = false } = {}) => {
+      await waitFor("!!document.querySelector('#ask-answer .take') && !!window.AskTake", 30000);
+      const copy = JSON.parse(await ev("JSON.stringify({ text: AskTake.copyText(), head: document.getElementById('ask-head').textContent, rest: (document.querySelector('#ask-answer .rest') || {}).textContent || '', label: (document.querySelector('#ask-answer .label') || {}).textContent || '' })"));
+      const lines = copy.text.split("\n");
+      assert.ok(lines.includes(copy.head) && (!copy.rest || lines.includes(copy.rest)) && (!copy.label || lines.includes(copy.label)), `${name}: the copied text lacks the page's sentences: ${JSON.stringify(copy).slice(0, 600)}`);
+      await ev("AskTake.prepare(), true");
+      await send("Emulation.setEmulatedMedia", { media: "print", features: [{ name: "prefers-color-scheme", value: scheme }, { name: "prefers-reduced-motion", value: "reduce" }] });
+      const seen = JSON.parse(await ev(`JSON.stringify((() => { const shown = (q) => { const n = document.querySelector(q); return !!n && getComputedStyle(n).display !== "none" && n.getClientRects().length > 0; };
+        return { head: shown("#ask-head"), chart: shown("#ask-answer figure.chart"), assumed: shown("#ask-more .assumed li"), room: shown("#ask-answer .take-room svg"), form: shown(".yours"), take: shown(".take"), race: shown("#ask-race"), watch: shown(".watch"),
+          bg: getComputedStyle(document.body).backgroundColor }; })())`));
+      console.log(`ask page, printed ${name}: ${JSON.stringify(seen)}`);
+      assert.ok(seen.head && seen.chart && seen.assumed && !seen.form && !seen.take && !seen.race && !seen.watch && seen.room === room && /255, 255, 255/.test(seen.bg), `${name}: printed, the page shows ${JSON.stringify(seen)}`);
+      await shoot(name);
+      const pdf = Buffer.from((await send("Page.printToPDF", { preferCSSPageSize: true, printBackground: false })).data, "base64");
+      fs.writeFileSync(path.join(dir, name + ".pdf"), pdf);
+      const raw = pdf.toString("latin1"), counts = [...raw.matchAll(/\/Type\s*\/Pages\b[^>]*?\/Count\s+(\d+)|\/Count\s+(\d+)[^>]*?\/Type\s*\/Pages\b/g)].map((m) => +(m[1] || m[2]));
+      const pages = counts.length ? Math.max(...counts) : (raw.match(/\/Type\s*\/Page(?!s)\b/g) || []).length;
+      console.log(`ask page, printed ${name}: ${pages} A4 page(s), ${pdf.length} bytes`);
+      assert.ok(pages >= 1 && pages <= 2, `${name}: printed on ${pages} pages, not one or two`);
+      await send("Emulation.setEmulatedMedia", { media: "", features: [{ name: "prefers-color-scheme", value: scheme }, { name: "prefers-reduced-motion", value: "reduce" }] });
+      await ev("AskTake.restore(), true");
+    };
     // What every state must hold, in the browser. Layout faults are collected, so that every picture is still taken.
     const wrong = [];
     const sound = async (label) => {
@@ -153,6 +179,11 @@ else (async () => {
       console.log(`ask page, several days, 1440x900 ${lang}: headline ${at.head.top}-${at.head.bottom}, first chart ${at.chart.top}-${at.chart.bottom}, second chart ends ${second}, drop zone ${at.drop.top}-${at.drop.bottom} px`);
       assert.ok(second > 0, `several days ${lang}: not two charts`);
       for (const k of ["head", "chart", "drop"]) assert.ok(at[k].top >= 0 && at[k].bottom <= 900, `several days, 1440x900 ${lang}: the ${k} is not on the first screen (${at[k].top} to ${at[k].bottom} px)`);
+    }
+    // Printed: the example (from a dark screen: the paper is light), in Korean, and a late day.
+    for (const [query, name, scheme] of [["?lang=en", "print-example-en", "dark"], ["?lang=ko", "print-example-ko", "light"], ["?state=late&lang=en", "print-late-en", "light"]]) {
+      await open(query, 1440, scheme);
+      await printed(name, { scheme });
     }
     // The day played through: three rooms under one clock, each ending at its own finish; one moment of the day by the
     // slider, the last picture with reduced motion, and without it the clock runs by itself once the rooms are in view.
@@ -353,6 +384,7 @@ else (async () => {
     assert.ok(marked === null || inRoom.head.includes(marked), `the room's chart marks ${marked} as the answer, the sentence says: ${inRoom.head}`);
     await ev("document.getElementById('ask-answer').scrollIntoView(), true");
     await shoot("room-answer-en-1440-light");
+    await printed("print-room-en", { room: true });
     // The race of the room's day: left out when only one crew could run (a file of few orders), so it is shot only if it came.
     if (/^\d pickers? /.test(inRoom.head)) {
       await waitFor("!document.querySelector('#ask-race .race.preparing')", 240000);
@@ -371,8 +403,11 @@ else (async () => {
     await ev("document.querySelector('#ask-room .rm-people-then').click(), true");
     await waitFor(done, 240000);
     await waitFor("document.querySelector('#ask-room .rm-both').textContent !== ''", 10000);
-    const both = JSON.parse(await ev("JSON.stringify({ label: document.querySelector('.answer .label').textContent, both: document.querySelector('#ask-room .rm-both').textContent })"));
+    const both = JSON.parse(await ev("JSON.stringify({ head: document.getElementById('ask-head').textContent, label: document.querySelector('.answer .label').textContent, both: document.querySelector('#ask-room .rm-both').textContent })"));
     assert.ok(both.label === ROOM_WORDS.roomLabel("small.xlsx") + ROOM_WORDS.changedRoom && /^Your room as it is: .+\. As you would change it: .+\.$/.test(both.both), `the changed room's answer: ${JSON.stringify(both)}`);
+    // the changed room's crew is the one its headline names, with its finish (a chart row at other packers once said "no crew")
+    const thenCrew = both.both.split("As you would change it: ")[1], named = /^(\d+ pickers?) and \d+ packers?, the last order packed at \d\d:\d\d\.$/.exec(thenCrew);
+    assert.ok(/^No crew/.test(both.head) || (named && both.head.includes(named[1])), `the changed room's crew is not the headline's: ${JSON.stringify(both)}`);
     console.log(`ask page engine: both rooms: ${both.both}`);
     await ev("document.querySelector('#ask-room .rm-people-then').scrollIntoView({ block: 'center' }), true");
     await shoot("room-both-en-1440-light");
