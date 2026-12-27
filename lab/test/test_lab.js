@@ -169,7 +169,7 @@ test("orders: 50,000 rows read in under a few seconds, and a bigger file is refu
   const parseMs = Number(t1 - t0) / 1e6, readMs = Number(t2 - t1) / 1e6;
   assert.ok(parseMs < 3000 && readMs < 5000, `parse ${parseMs.toFixed(0)} ms, readOrders ${readMs.toFixed(0)} ms`);
   const big = readOrders(text + line(50000), stub);
-  assert.deepEqual([big.ok, big.waves.length, /50001 pairs.*up to 50000 per file.*Keep the rows of one day/.test(big.errors[0])], [false, 0, true]);
+  assert.deepEqual([big.ok, big.waves.length, /50001 units.*up to 50000 per file.*Keep the rows of one day/.test(big.errors[0])], [false, 0, true]);
 });
 
 // A workbook in a few lines: a zip with the parts the reader needs (the reader does not check CRCs, so they are left 0).
