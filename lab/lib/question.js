@@ -30,18 +30,19 @@ const { fillRoom, productsWarehouse } = require("./roomFill");
 const { readRoom, RoomError, partsOf, numberingOf, WAYS, MARGIN } = require("./rooms");
 const rc = require("./roomCount");
 const { TOTE_UNITS, ORDERS_A_TRIP } = rc;
-const { readLocations } = require("./locations");
-const { whereOf, placeList } = require("./roomWhere");
+const { placeList } = require("./roomWhere");
+const { listWhere, listOn } = require("./listPlace");
 const pace = require("./pace");
 const { roomHolds } = require("../../src/core/sim/floorPlan");
 
 // The object form's keys, as readRoom names them: the same limits and the same refusals as the text.
 const OBJECT_KEYS = { aisleLengthM: "length", aisleWidthM: "width", levels: "shelves", productsPerShelf: "perShelf" };
 /** The room as given (text or object) -> readRoom's answer; throws a RoomError (roomWords.js errorWords words it). */
-function roomOf(spec, opts = {}) {
-  if (spec && typeof spec === "object" && !Array.isArray(spec)) return readRoom(Object.fromEntries(Object.entries(spec).map(([k, v]) => [OBJECT_KEYS[k] ?? k, v])), null, opts);
+// base: the room now, when spec is only what changes (then=, as rooms --then).
+function roomOf(spec, opts = {}, base = null) {
+  if (spec && typeof spec === "object" && !Array.isArray(spec)) return readRoom(Object.fromEntries(Object.entries(spec).map(([k, v]) => [OBJECT_KEYS[k] ?? k, v])), base, opts);
   if (typeof spec !== "string") throw new RoomError("notPair", { token: String(spec) });
-  return readRoom(spec, null, opts);
+  return readRoom(spec, base, opts);
 }
 
 /**
@@ -56,26 +57,24 @@ function listOf(source, input, text, read) {
     return null;
   }
   if (input.room === undefined) throw new RoomError("whereNeedsRoom", {});
-  const places = partsOf(input.parts), numbering = numberingOf(input.numbering), table = readTable(text, { ...read, keepBig: true });
+  partsOf(input.parts); numberingOf(input.numbering); // a wrong --parts or --numbering is refused before the order file is read
+  const table = readTable(text, { ...read, keepBig: true });
   if (table.errors.length) return { unread: table.errors }; // the order file's own refusal comes first, from its reader (open)
-  const L = readLocations(source.where.text, { columns: input.whereColumns, ...(places !== undefined && { places }) });
-  const where = whereOf(L, table.items, { gapsEmpty: numbering.gaps });
-  if (where.refused) throw new RoomError(where.refused.code, where.refused);
-  if (where.ask) throw new RoomError("listAsk", { ask: where.ask, question: where.question });
-  return { where, way: numbering.way ?? WAYS[0], wayGiven: !!numbering.way };
+  return listWhere(source.where.text, table.items, { parts: input.parts, numbering: input.numbering, columns: input.whereColumns });
 }
 /**
  * The pace in a filled room (roomFill.js): the lines an hour asked (or null) and the seconds a pick they give, the engine's own
- * lines an hour here, and the most and least the room allows with this carrier. A pace outside them is refused in words.
+ * lines an hour here, and the most and least the room allows with this carrier. A pace outside them is refused in words; on: the day
+ * it is counted on, said in the refusal when the file has several (people and why count it on the same day: q.paceDay).
  */
 const round = (x, d = 1) => Math.round(x * 10 ** d) / 10 ** d;
-function paceIn(fill, asked, carry, unitSec, fixed = null) {
+function paceIn(fill, asked, carry, unitSec, fixed = null, on = null) {
   const { parts, own: mean, ...b } = pace.paceHere(fill.day, fill.count, carry, unitSec), own = round(mean);
   if (asked === undefined) return { given: false, perHour: own, pickSec: null, own, lo: round(b.lo), hi: round(b.hi) };
   // The same people on every day answered: the seconds a pick found on the first day (the normal one) are kept for the next.
   if (fixed !== null) return { given: true, perHour: asked, pickSec: fixed, own, lo: round(b.lo), hi: round(b.hi), on: round(pace.perHourFor(parts, fixed)), slow: fixed > pace.PICK_SEC.slow };
   const s = pace.pickSecFor(parts, asked);
-  if (s === null) throw new RoomError(asked > b.hi ? "paceHigh" : "paceLow", { pace: asked, lo: Math.ceil(b.lo), hi: Math.floor(b.hi), carry }, false);
+  if (s === null) throw new RoomError(asked > b.hi ? "paceHigh" : "paceLow", { pace: asked, lo: Math.ceil(b.lo), hi: Math.floor(b.hi), carry, day: on }, false);
   return { given: true, perHour: asked, pickSec: round(s, 2), own, lo: round(b.lo), hi: round(b.hi), slow: s > pace.PICK_SEC.slow };
 }
 
@@ -133,7 +132,25 @@ function open(source, input, warehouseIn) {
   // With a list, its aisles and shelves are the room's until typed, and bay= counts its bays (as rooms --where).
   const listBays = listed ? ((listed.way.sides === "odd-even") ? listed.where.room.bays.parity : listed.where.room.bays.along) : null;
   // An order file its reader refuses is refused first: without it the list gives no aisles, and the room's own refusal would hide the file's.
-  const room = input.room === undefined || unread ? null : roomOf(input.room, listed ? { defaults: { aisles: listed.where.room.aisles, shelves: listed.where.room.shelves }, bays: listBays } : {});
+  const listOpts = listed ? { defaults: { aisles: listed.where.room.aisles, shelves: listed.where.room.shelves }, bays: listBays } : {};
+  if (input.then !== undefined && input.room === undefined) throw new RoomError("thenNeedsRoom", {});
+  // The answer for a changed room: the room now with then= (as rooms --then, only what changes), or the changed room with the
+  // room now in it as roomNow (an object, as the page's form sends it). The products are placed in the room now, by its rule or
+  // the list, and carried into the changed room as the rooms tool carries them (roomCount carryInto, in roomFill); the seconds
+  // a pick are found in the room now (the same people and goods). target: the rule the change places the products by, if any.
+  const asked = input.room === undefined || unread ? null : input.room, withNow = asked && typeof asked === "object" && !Array.isArray(asked) && asked.roomNow !== undefined;
+  let room = null, before = null, target = null;
+  if (withNow) {
+    const { roomNow, ...changedSpec } = asked, closed = changedSpec.products === "closed-up";
+    if (closed) delete changedSpec.products; // closed up is a change of the room now's products, not a rule of a room alone
+    before = roomOf(roomNow, listOpts); room = roomOf(changedSpec, listOpts);
+    // the page gives the changed room the room now's rule when the change is not one of where products stand
+    target = closed ? "closed-up" : changedSpec.products !== undefined && room.products !== before.products ? room.products : null;
+  } else if (asked !== null) {
+    room = roomOf(asked, listOpts);
+    if (input.then !== undefined) { const t = roomOf(input.then, listOpts, room); before = room; room = { ...t, notes: [...before.notes, ...t.notes] }; target = t.values.products; }
+  }
+  const products = before ? before.products : room?.products;
   if (listed && room.values.shelves !== listed.where.room.shelves) room.notes.push({ code: "listShelves", list: listed.where.room.shelves, room: room.values.shelves });
   if (room && input.perShoeBox !== undefined) throw new RoomError("perShoeBoxRoom", {});
   if (input.products !== undefined && !room) throw new RoomError("productsNeedRoom", {});
@@ -156,21 +173,39 @@ function open(source, input, warehouseIn) {
   const asks = chosen.asks.length ? chosen.asks : [null];
   const days = first.days;
   // The room filled with the whole file's products for one day (roomFill.js): its day of work as people's (start, cutoff), its trips by what people carry.
-  const paceOnce = (fill) => { const p = paceIn(fill, room.values.pace, carry, input.unitSec, pickSec); if (p.pickSec !== null) pickSec = p.pickSec; return p; };
+  // fitIn: the fill of the room the seconds a pick are found in, when not the room answered (its lines an hour are then said for this room).
+  // on: the day it is counted on, said in a refusal when the file has several (q.paceDay).
+  const paceOnce = (fill, fitIn, on) => {
+    const at = days.length > 1 ? on : null;
+    if (fitIn && pickSec === null && room.values.pace !== undefined) pickSec = paceIn(fitIn(), room.values.pace, carry, input.unitSec, null, at).pickSec;
+    const p = paceIn(fill, room.values.pace, carry, input.unitSec, pickSec, at);
+    if (p.pickSec !== null) pickSec = p.pickSec;
+    return fitIn && p.given ? { ...p, roomNow: true } : p;
+  };
   let pickSec = null; // the visitor's pace as seconds a pick, found on the first day answered and kept (paceIn)
   const roomFor = (d) => {
     if (!room) return null;
-    const kept = input.products ?? null, form = { ...room.room, ...(kept && { productsKept: kept }) };
-    const placed = listed ? placeList(listed.where, room.room, listed.way) : null;
-    if (placed && !placed.ok) throw new RoomError(placed.problem === "aisles" ? "listAisles" : "listFull", { list: listed.where.room.aisles, room: room.room.aisles });
-    const pl = placed ? { rule: "given", given: true, oneDay: false, seed: null, count: { rule: "given", list: placed.list } } : placesFor(room.products, days.length <= 1);
-    const fill = fillRoom(form, text, { day: d.chosen?.day ?? null, places: pl.count, read, start, cutoff, toteUnits: carry });
+    const kept = input.products ?? null, withKept = (r) => ({ ...r, ...(kept && { productsKept: kept }) }), form = withKept(room.room);
+    // The list on the room it describes: the room now when the answer is for a changed one.
+    const listRoom = before ? before.room : room.room, placed = listed ? listOn(listed, listRoom) : null;
+    if (placed && !placed.ok) throw new RoomError(placed.problem === "aisles" ? "listAisles" : "listFull", { list: listed.where.room.aisles, room: listRoom.aisles });
+    const pl = placed ? { rule: "given", given: true, oneDay: false, seed: null, count: { rule: "given", list: placed.list } } : placesFor(products, days.length <= 1);
+    // A change that places the products by a rule of its own (rooms: a rule typed again for the same products moves them as anew).
+    const same = target !== null && target !== "closed-up" && !placed && (target === "unknown" ? "beside-packing" : target) === (products === "unknown" ? "beside-packing" : products);
+    const own = target === null || same ? null : target === "closed-up" ? { rule: "closed-up", given: true, oneDay: false, seed: null } : placesFor(target, days.length <= 1);
+    const from = before && { room: withKept(before.room), keep: target === null, target: own ? (own.rule === "closed-up" ? "closed-up" : own.count) : null };
+    const fill = fillRoom(form, text, { day: d.chosen?.day ?? null, places: pl.count, read, start, cutoff, toteUnits: carry, from });
+    if (fill.before && !fill.before.count.ok) throw Error("room now: " + (fill.before.count.problems.join("; ") || "the count could not place the products"));
+    // With a list, when the changed room no longer has the list's room: said (the products went over in their order along the walk).
+    const listGone = before && placed && !own && !fill.kept && !listOn(listed, room.room).ok ? { list: listed.where.room.aisles, room: room.room.aisles } : null;
+    const shown = own ?? pl;
     // A building given that the room does not fit is refused as the rooms tool refuses it (not run in a room that is not there).
     const f = fill.count.fit, g = fill.count.geometry;
     if (f.fitsBuilding === false) throw new RoomError("buildingFit", { unit: room.unit, fit: { ...f, leftM: f.building ? { across: f.building.widthM - g.widthM, depth: f.building.depthM - g.depthM } : null, change: fill.count.change?.best ?? null } });
-    return { layout: fill.layout, data: { form: room.values, unit: room.unit, notes: room.notes, carry, carryGiven: room.values.carry !== undefined, pace: paceOnce(fill), linesPerWave: options.linesPerWave, waveWindowMin: options.waveWindowMin,
+    return { layout: fill.layout, data: { form: room.values, unit: room.unit, notes: room.notes, carry, carryGiven: room.values.carry !== undefined, pace: paceOnce(fill, fill.before && (() => fill.before), d.chosen?.day ?? null), linesPerWave: options.linesPerWave, waveWindowMin: options.waveWindowMin,
       orderCap: ORDERS_A_TRIP, byOrders: fill.day.byOrders, trips: fill.day.trips.length, mostTrips: fill.count.occupancy.mostTrips,
-      places: { rule: pl.rule, given: pl.given, oneDay: pl.oneDay, seed: pl.seed }, ...(placed && { where: whereData(listed, placed, form, fill) }), products: fill.count.fit.products, kept: kept && kept > fill.count.fit.products ? kept : null, slow: null } };
+      places: { rule: shown.rule, given: shown.given, oneDay: shown.oneDay, seed: shown.seed, ...(fill.kept && { tableFrom: before.values.packing ?? "middle" }), ...(listGone && { listGone }) },
+      ...(placed && { where: whereData(listed, placed, before ? withKept(before.room) : form, fill.before ?? fill) }), products: fill.count.fit.products, kept: kept && kept > fill.count.fit.products ? kept : null, slow: null } };
   };
 
   // The crew the room has room for (floorPlan.js roomHolds: the packing tables and waiting places inside its width), or null in the
@@ -178,6 +213,9 @@ function open(source, input, warehouseIn) {
   const holds = room ? roomHolds({ aisles: room.room.aisles, aisleWidth: room.room.aisleWidthM, packing: "front-" + (room.room.packing ?? "middle") }) : null;
   return {
     options, start, cutoff, encoding, note, split: first, plan: chosen, asks, room, holds,
+    /** The day a pace given in the room is counted on: the first one answered (people's normal day), whichever day a tool then
+     * answers, so that people and why take the same pace to the same seconds a pick and refuse the same paces. */
+    paceDay() { return room && room.values.pace !== undefined && pickSec === null && asks.length > 1 ? this.forDay(asks[0]) : null; },
     /** The text, clock and arrivals of one ask (null: the file's only day). */
     forDay(ask) {
       const d = ask === null || (first.chosen && ask.day === first.chosen.day) ? first : cut({ day: ask.day });

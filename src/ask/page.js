@@ -103,7 +103,7 @@
     roomForm(undefined, whatIf);
     document.getElementById(open ? "ask-room" : "ask-room-open").focus();
   }
-  const roomOfAddress = () => { if (params.get("room")) step().then((s) => s.ofAddress(), () => {}); };
+  const roomOfAddress = () => { if (/room=/.test(location.search + location.hash)) step().then((s) => s.ofAddress(), () => {}); };
   function loadRace() {
     Promise.all([raceFiles(lang), answerFile("race")]).then(([, data]) => { raceData = data; race(); }, () => { raceData = null; });
   }
@@ -153,7 +153,7 @@
     const due = req.options ? req.options.deadline : deadline();
     if (due === undefined) return;
     // a new file: in the visitor's room once there is one (not in a guess: the form guesses again)
-    request = { ...req, options: { ...times, ...(req.options || (room && !room.guessed && stepNow ? { room: stepNow.people(), unit: room.unit } : {})), deadline: due } };
+    request = { ...req, options: { ...times, ...(req.options || (room && !room.guessed && stepNow ? stepNow.options() : {})), deadline: due } };
     if (controller) controller.abort();
     if (raceCtl) raceCtl.abort();
     // after a newer request (or Back) no step of this one touches the page; resolves to { state, request }
@@ -165,7 +165,7 @@
       if (!window.AskEngine && !engineGone) show({ ...here, kind: "reading" }); // the engine still loading
       await engineReady();
       if (!cur()) return;
-      if (here.inRoom && !window.AskEngine) return void show({ ...here, kind: "unavailable" }); // the stand-in: the example's hall only
+      if (here.inRoom && !window.AskEngine) return void show({ ...here, kind: "unavailable" }); // the stand-in: the example's only
       let text = req.text;
       // the room form counts the file as the engine reads it
       const cols = req.options && req.options.columns, read = text !== undefined ? Promise.resolve(text) : engine.text ? engine.text({ name, file: req.file }) : null;
@@ -194,7 +194,7 @@
     if (id === "room") return void toggleRoom(data.open, data.whatIf);
     if (id === "watch") return void watchGo("day", document.getElementById("ask-watch-day"), document.getElementById("ask-watch-note"));
     if (id === "moment") return void watchGo("why", data.button, data.note);
-    if (id === "lang") { wordsOf(data.lang).then(() => { lang = data.lang; const q = new URLSearchParams(location.search); q.set("lang", lang); history.replaceState(null, "", `?${q}`); build(); }, noWords); return; }
+    if (id === "lang") { wordsOf(data.lang).then(() => { lang = data.lang; const q = new URLSearchParams(location.search); q.set("lang", lang); history.replaceState(null, "", `?${q}${location.hash}`); build(); }, noWords); return; }
     if (id === "cancel") { if (controller) controller.abort(); else showExample(true); return; }
     if (id === "back") { asking++; if (controller) controller.abort(); if (raceCtl) raceCtl.abort(); controller = null; showExample(true); return; }
     if (id === "retry" && request) return void run(request);

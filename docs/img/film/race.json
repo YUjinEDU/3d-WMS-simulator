@@ -27,9 +27,7 @@
    "earliest": "13:33",
    "latest": "15:06",
    "answerTried": false,
-   "answerSeeds": [
-    1
-   ]
+   "answerSeeds": []
   },
   {
    "pickers": 3,
@@ -70,9 +68,11 @@
    "savedMin": -1,
    "savedByLastMin": -1.2,
    "waitPct": 22.1,
-   "answerTried": false,
+   "answerTried": true,
    "answerSeeds": [
-    1
+    1,
+    2,
+    3
    ]
   }
  ]

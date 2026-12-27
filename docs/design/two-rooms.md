@@ -33,7 +33,7 @@ something, and sees both rooms side by side on their own orders. Second version,
    the owner has moved it to the back. So:
    - *With a location file*, products stand where they stand today, and in the changed room they keep their order along the walk. Only then does the page say **"your room"**.
    - *Without one* the page says "a room of this shape", asks "Do your best sellers stand next to packing?", and with *I don't know* (the default) runs both rules: by the sales of the other days of the file (never of the day answered, that would be
-     hindsight), and scattered by the seed. **When the rules disagree about the winner, no winner is named**; the page says what would settle it.
+     hindsight), and scattered by the seed. **When the rules disagree about the winner, no winner is named**; the page says what would settle it. (So the rooms tool still does; the page's form, since 2026-12-27, counts the room people play, best sellers beside packing, and says it assumed so: "I don't know" in the form, below.)
    - When one product carries more than a tenth of the day's trips, the page names it and says that its place alone can turn the answer.
 3. **A room that cannot hold the products is refused** with the number that is missing and what would give it ("two shelves more in each bay, or one aisle more").
 4. **Three verdicts, not two (R).** Runs are paired by seed. Equal signs in 5 of 5 pairs happen by luck in one case of 16, so there are at least 10 pairs, and fixed before the first run: a margin of 5 minutes or 2 % of the working day, whichever is larger.
@@ -992,6 +992,10 @@ Opt-in. When nothing is said the table stands in the middle as before: the block
 | left on their shelves | 11 % (scattered) to 95 % (best sellers) more |
 | best sellers placed again beside the table | about the same |
 
+**A changed room in people (2026-12-27).** The room the form counts is the room people play, with every product on the same shelf. People are given the room now with the change: `people --room … --then …` (only what changes, as `rooms --then`), or, from the page, the changed room with the room now in it as `roomNow` (an object). They place the products in the room now, by its rule or the shop's list, and carry them into the changed room with the rooms tool's own function (`roomCount.js carryInto`, which `compareRooms` and `rooms.js compare` use too): a moved table keeps them on their shelves ("They stand where they stood with the packing table in the middle of the front wall: only the table moved."), a list and a map in no order keep their order along the walk, best sellers are ranked the same, `products=` in the change places them by that rule, and `closed-up` closes the room now's products up. The seconds a pick are found in the room now (`docs/design/pace.md` section 3). When the shop's list describes another room than the changed one the answer says so in one sentence. `test_people_room.js` checks 58 of 58 products where `compareRooms` puts them with `webshop_places.csv` (3 aisles, one bay more, the table moved), and the example's and `webshop.csv`'s moved table; `test_ask_room.js` checks every ready change of the form on the example and on `webshop.csv` (in no order, best sellers, with its list), product by product. "I don't know" on a file of several days included. Without a changed room nothing changes (the engine cases, the saved answers, the goldens).
+
+**"I don't know" in the form (2026-12-27).** On a file of several days the form draws and counts it as people play it, best sellers beside packing ranked by the other days (`placesFor` in `room.js`, `question.js placesFor`), and says so beside the drawing before anything is pressed, with the way to change it: "We assumed your best sellers stand next to packing, ranked by the other days of your file, and people are counted so too. If they stand elsewhere, answer where your best sellers stand, or give your list of places." The changes are counted from that room, the rooms line too. "Best sellers next to packing" then moves nothing; it is not a silent 0 %: the line says "We assumed your best sellers already stand next to packing, so moving them there changes nothing in this count." and what the change is worth from products in no order (the rooms tool's count of that rule): "If your products stand in no order now, it is 71 % less walking, about 20 minutes a day for everybody together." (`webshop.csv`). On a file of one day it stays in no order, as in people.
+
 **One aisle that takes most trips.** When the aisle the most trips go into takes more than half of them, `rooms` and `people --room` say so: "Aisle 4 is entered on 100 % of the trips. People pass each other freely here; where two cannot pass in an aisle they would wait for each other there, and the count does not show it." This is true with the table in the middle too: `webshop.csv`'s 58 products fit in one aisle beside packing.
 
 **A side wall** stays out. The refusal of any other `packing=` value says: "take the nearer end of the front wall".
@@ -1252,6 +1256,22 @@ move it. `test_people_where.js` checks one code of each of the three lists by ha
 The list it gives `ask()` places every product where the command line's input places it (checked on the three lists).
 `src/ask/room.js` is not touched: the field is built there from this shape.
 Without `--where` nothing changes: the goldens, the saved answers and test:lab are as they were.
+
+**The list in the form (2026-12-27, the data; its questions follow).** `api.setList(text, { parts, numbering, columns })`
+of `AskRoom.mount` reads the list against the file's products with `listForm`, and `lab/lib/listPlace.js` reads it once more
+(`listWhere`, the steps people take, now shared with `question.js`) to place it on each room the form counts (`listOn`). Read,
+it fills the room: the list's aisles and shelves, its bays along an aisle (the ones people take) at 1.2 m each, the most
+products it puts on a shelf, each within the form's limits; the visitor corrects the length. No bay-length field: `placeList`
+spreads the list's bays in proportion over the room's own 1.2 m bays, as people do.
+
+- **Used** means the list places on the room now (its aisles, and enough shelves). Then the count, the drawing, the round
+  and the pace place every product where people place it (`test_ask_room.js` checks it product by product on `webshop.csv`
+  with `webshop_places.csv`), the rooms tool's line is counted with `where` and the list's numbering, and `payload()` gives
+  `list` (listForm's `where`, as `ask()` takes it) and `guessed: false`. Not used, or removed (`setList(null)`), nothing of it
+  is sent. The list is not in the address.
+- **The changed room** is counted as the rooms tool counts it: the products go over in their order along the walk (a moved
+  table keeps them on their shelves). The list goes with the changed room too, and people carry its products from the room
+  now the same way (`then.roomNow`, "A changed room in people" above).
 
 ## Order of work
 

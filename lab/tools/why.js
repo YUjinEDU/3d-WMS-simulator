@@ -39,7 +39,7 @@ const WHY = {
     try { q = open(withList(info, input, ctx), input, warehouse); } catch (e) { if (!(e instanceof RoomError)) throw e; const out = Error(roomPeopleErrors(e, input.lang) ?? roomErrors(e, input.lang)); out.usage = e.usage; throw out; }
     const roomRefused = (e) => { if (!(e instanceof RoomError)) return e; const out = Error(roomPeopleErrors(e, input.lang) ?? roomErrors(e, input.lang)); out.usage = e.usage; return out; };
     let day;
-    try { day = q.forDay(q.asks.at(-1)); } catch (e) { throw roomRefused(e); }
+    try { q.paceDay(); day = q.forDay(q.asks.at(-1)); } catch (e) { throw roomRefused(e); } // a pace counted on people's first day, as people counts it
     const { options } = q, deadlineMin = q.deadlineOf(day, "first pick trip");
     let file = input.file, baseDir = ctx.baseDir;
     if (day.changed) { file = store.save(store.at("inputs", sha(day.text)), day.text); baseDir = process.cwd(); }

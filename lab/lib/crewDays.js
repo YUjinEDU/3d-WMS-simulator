@@ -11,7 +11,7 @@
 // What the caller (people.js) does with it: splitDays(text, { which: "largest" }) -> plan -> for each ask, splitDays(text, { day }) gives
 // that day's text; crew.js decides the first day (the normal one), secondQuestion() shapes the question of the second, crewWords.render()
 // words each, headline() and joinText() put them together. Runs already done are kept by content (trials.js), so asking again repeats nothing.
-const { MIN_DAYS_NORMAL } = require("./orderDay");
+const { plan } = require("./orderDay"); // which days to answer: in orderDay.js, so that the page's room form (roomlab.js) takes the same day without the words
 const { words, text: textOf } = require("./crewWords");
 
 const ASK = { en: " Say when it has to be out and the answer names the crew.", ko: " 언제까지 내보내야 하는지 알려 주시면 그에 맞는 인원을 답합니다." };
@@ -20,34 +20,6 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 const dayName = (iso, withYear = false) => { const [y, m, d] = iso.split("-").map(Number); return `${d} ${MONTHS[m - 1]}${withYear ? " " + y : ""}`; };
 const thousands = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 const plural = (n, one) => `${thousands(n)} ${one}${n === 1 ? "" : "s"}`;
-
-/**
- * split: splitDays' result for the whole file (days, normal, busiest). input: { day, which } as the user gave them.
- * Returns { asks, reason, error }: asks is [{ role: "normal" | "busiest" | "given" | "both", day, units, orders }], normal first.
- *   reason: "given" (day asked for), "which" (which asked for), "single" (one day or none: nothing to choose), "few" (2 to 4 days: no normal day,
- *   the busiest only), "same" (the normal day is the busiest the engine takes: one answer for both), "normal-too-big" (the normal day does
- *   not fit the engine: the busiest only), or null (two days answered).
- */
-function plan(split, { day, which } = {}) {
-  const days = split.days, info = (d, role) => ({ role, day: d.day, units: d.units, orders: d.orders });
-  if (day) {
-    const d = days.find((x) => x.day === day);
-    return d ? { asks: [info(d, "given")], reason: "given", error: null } : { asks: [], reason: "given", error: `the file has no orders on ${day}; its days are ${days.map((x) => x.day).join(", ")}` };
-  }
-  if (days.length < 2) return { asks: [], reason: "single", error: null };
-  const byUnits = [...days].sort((a, b) => b.units - a.units || (a.day < b.day ? -1 : 1)), largest = byUnits.find((d) => d.fits);
-  if (!largest) return { asks: [], reason: null, error: "no day of the file fits the engine: give part of one day (the orders of the morning, say)" };
-  const normal = split.normal ? days.find((d) => d.day === split.normal) : null;
-  if (which) {
-    const d = which === "normal" ? normal : which === "busiest" ? byUnits[0] : largest;
-    if (!d) return { asks: [], reason: "which", error: `the file has ${days.length} days, too few to say what a normal day is (it takes at least ${MIN_DAYS_NORMAL}); give a day, or ask for the busiest` };
-    return { asks: [info(d, which === "normal" ? "normal" : "busiest")], reason: "which", error: null };
-  }
-  if (!normal) return { asks: [info(largest, "busiest")], reason: "few", error: null };
-  if (!normal.fits) return { asks: [info(largest, "busiest")], reason: "normal-too-big", error: null };
-  if (normal.day === largest.day) return { asks: [info(largest, "both")], reason: "same", error: null };
-  return { asks: [info(normal, "normal"), info(largest, "busiest")], reason: null, error: null };
-}
 
 /**
  * The busiest day has at least the work of a normal day, so it needs at least the normal day's crew: its question starts there instead of

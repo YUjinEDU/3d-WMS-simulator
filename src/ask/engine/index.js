@@ -21,7 +21,8 @@ const { RoomError } = require("../../../lab/lib/rooms");
 const roomWords = require("../../../lab/lib/roomWords");
 const peopleRoomWords = require("../../../lab/lib/peopleRoomWords");
 // A room the count cannot take, in each language and in the page's form (the form has the fields; nothing to type).
-const roomRefusal = (e) => { const say = (l) => peopleRoomWords.errorWords(e, l) ?? roomWords.errorWords(e, l, { page: true }); return { refused: say("en"), words: { en: { refused: say("en") }, ko: { refused: say("ko") } } }; };
+// code: which of the room's entries was refused (RoomError code: paceHigh, paceLow, ...), for the form to say it at its field
+const roomRefusal = (e) => { const say = (l) => peopleRoomWords.errorWords(e, l) ?? roomWords.errorWords(e, l, { page: true }); return { refused: say("en"), code: e.code, words: { en: { refused: say("en") }, ko: { refused: say("ko") } } }; };
 // The reasons as the page says them, in each language (the page's own words give the head and the next step).
 const refusalWords = (message) => ({ en: { refused: pageRefusal(message, "en") }, ko: { refused: pageRefusal(message, "ko") } });
 
@@ -136,7 +137,9 @@ async function askOf(where, file, options, onProgress) {
       ...(list && { where: list, ...Object.fromEntries(["parts", "numbering", "columns"].filter((k) => options.where[k] !== undefined).map((k) => [k === "columns" ? "whereColumns" : k, options.where[k]])) }) };
     check(PEOPLE.schema, input, "people"); // as lab/lib/tools.js call()
     // With a list its aisles and shelves come from it: people checks the room then.
-    if (input.room && !input.where) try { roomOf(input.room); } catch (e) { if (e instanceof RoomError) return { ...roomRefusal(e), header: headerOf(), ask: [] }; throw e; }
+    // A changed room carries the room now in it (roomNow, as the form sends it): each is checked as people (question.js open) reads them.
+    const rm = input.room, rooms = rm && typeof rm === "object" && rm.roomNow !== undefined ? (({ roomNow, products, ...r }) => [roomNow, { ...r, ...(products !== undefined && products !== "closed-up" && { products }) }])(rm) : [rm];
+    if (input.room && !input.where) try { for (const r of rooms) roomOf(r); } catch (e) { if (e instanceof RoomError) return { ...roomRefusal(e), header: headerOf(), ask: [] }; throw e; }
     jobs = jobsFor(options.jobs); rows = Math.max(0, readTextInfo(where, "/").text.split("\n").filter((l) => l.trim() !== "").length - 1);
   } catch (e) { const r = refusal(e); if (r) return r; throw e; }
   // What the page draws while it runs: the estimate before the first trial, then the decision after each round, kept per day
