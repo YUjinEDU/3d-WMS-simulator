@@ -831,21 +831,22 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
         ok(keep.o.afterThen.textContent === "", `both rooms: another deadline is not compared ("${keep.o.afterThen.textContent}")`);
         win.AskEngine = undefined;
       }, eng);
-      // the visitor's list of where products stand (room.js payload list, thenList): asked beside the room, for a later file too;
-      // for the changed room only when it places there; an answer asked with a list is marked when the list goes
+      // the visitor's list of where products stand (room.js payload list): asked beside the room, for a later file too, and for
+      // the changed room as well (people place it on its roomNow); an answer asked with a list is marked when the list goes
       await pageRun("?lang=en", async ({ doc, win, find, settle }) => {
         const id = (x) => doc.getElementById(x), keep = { orders: [] }, list = { text: "sku,location\nA,A-01-1", parts: "aisle-bay-level" };
         stub(win, keep);
         choose(find, csv("orders.csv")); await settle();
         id("ask-room-open").listeners.click[0](); await settle();
         asks.length = 0;
-        const withList = { room: cart, unit: "m", guessed: false, list, then: { ...cart, aisles: 9 } };
+        const withList = { room: cart, unit: "m", guessed: false, list, then: { ...cart, aisles: 9, roomNow: cart } };
         keep.o.onPeople(withList, "now"); await settle();
         ok(JSON.stringify(asks.at(-1).options.where) === JSON.stringify(list) && asks.at(-1).options.room.aisles === 7, `list: the people button asks with the list beside the room (${JSON.stringify(asks.at(-1).options.where)})`);
         keep.o.onPeople(withList, "then"); await settle();
-        ok(asks.at(-1).options.where === undefined && asks.at(-1).options.room.aisles === 9, "list: the changed room without thenList is asked without it");
-        keep.o.onPeople({ ...withList, thenList: true }, "then"); await settle();
-        ok(JSON.stringify(asks.at(-1).options.where) === JSON.stringify(list), "list: the changed room with thenList is asked with it");
+        ok(JSON.stringify(asks.at(-1).options.where) === JSON.stringify(list) && asks.at(-1).options.room.aisles === 9 && JSON.stringify(asks.at(-1).options.room.roomNow) === JSON.stringify(cart),
+          `list: the changed room is asked with the list and its roomNow as the form gives it (${JSON.stringify(asks.at(-1).options.room)})`);
+        keep.o.onPeople({ room: cart, unit: "m", guessed: false, then: { ...cart, aisles: 9, roomNow: cart } }, "then"); await settle();
+        ok(asks.at(-1).options.where === undefined, "list: no list, none asked for the changed room");
         keep.o.onPeople(withList, "now"); await settle();
         choose(find, csv("later.csv")); await settle();
         ok(JSON.stringify(asks.at(-1).options.where) === JSON.stringify(list) && asks.at(-1).f.file.name === "later.csv", "list: a later file is asked with the list too");

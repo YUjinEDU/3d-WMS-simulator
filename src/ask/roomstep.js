@@ -58,10 +58,11 @@
       return { ...r, ...(carry && { carry }), ...(pace && { pace }), ...(where && where !== "unknown" && { products: where }) };
     }
     /** The visitor's list of where products stand, as people takes it (room.js payload list: { text, parts?, numbering?,
-     * columns? }), or null: while the form uses it, and for the changed room only when it places there too (thenList). */
+     * columns? }), or null: while the form uses it, for both rooms (people place it on the room now, roomNow of the changed
+     * room, and carry the products into the changed one). which: as people(), the same list for both. */
     function list(which) {
       const r = page.room();
-      return (r && r.list && (which !== "then" || r.thenList) && r.list) || null;
+      return (r && r.list) || null;
     }
     /** What a later file is asked with in the visitor's room (page.js run). */
     const options = () => ({ room: people("now"), unit: page.room().unit, ...(list("now") && { where: list("now") }) });
