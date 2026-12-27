@@ -147,6 +147,10 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
     { const f = Room.readOrders(lab, { text: FILES.webshop }), st = p.api.state(), r = Room.lineOf(lab, lang, st, f), none = Room.lineOf(lab, lang, { ...st, where: "scattered" }, f);
       ok(r.kind === "assumed" && say(p) === Room.lineSaid(W, r) && say(p).startsWith(W.assumed.now + " ") && r.assumed.verdict === none.kind && none.text.includes(r.assumed.pct), `${lang} webshop, I don't know: best sellers moved said as "${say(p)}" (in no order: "${none.text}")`);
       wholeText(p, `${lang} webshop assumed`); }
+    // and a shelf changed on top: counted from the assumed room, not said as nothing moving
+    p.press(p.doc.find((n) => n.attributes["aria-label"] === `${W.colThen}: ${W.fields.aisles.more}`));
+    { const st = p.api.state(), r = Room.lineOf(lab, lang, st, Room.readOrders(lab, { text: FILES.webshop }));
+      ok(st.change.products === "beside-packing" && st.change.aisles && r.kind !== "assumed" && !say(p).startsWith(W.assumed.now) && say(p) === r.text, `${lang} webshop, I don't know: best sellers and an aisle more said as "${say(p)}"`); }
     p.press(p.one("rm-back"));
     p.doc.byId("rm-where-beside-packing").checked = true; p.doc.byId("rm-where-beside-packing").fire("change"); p.run();
     ok(p.ready()[2].textContent === W.ready.closedUp, `${lang} webshop: best sellers there already, closed up offered instead`);

@@ -33,7 +33,7 @@ something, and sees both rooms side by side on their own orders. Second version,
    the owner has moved it to the back. So:
    - *With a location file*, products stand where they stand today, and in the changed room they keep their order along the walk. Only then does the page say **"your room"**.
    - *Without one* the page says "a room of this shape", asks "Do your best sellers stand next to packing?", and with *I don't know* (the default) runs both rules: by the sales of the other days of the file (never of the day answered, that would be
-     hindsight), and scattered by the seed. **When the rules disagree about the winner, no winner is named**; the page says what would settle it.
+     hindsight), and scattered by the seed. **When the rules disagree about the winner, no winner is named**; the page says what would settle it. (So the rooms tool still does; the page's form, since 2026-12-27, counts the room people play, best sellers beside packing, and says it assumed so: "I don't know" in the form, below.)
    - When one product carries more than a tenth of the day's trips, the page names it and says that its place alone can turn the answer.
 3. **A room that cannot hold the products is refused** with the number that is missing and what would give it ("two shelves more in each bay, or one aisle more").
 4. **Three verdicts, not two (R).** Runs are paired by seed. Equal signs in 5 of 5 pairs happen by luck in one case of 16, so there are at least 10 pairs, and fixed before the first run: a margin of 5 minutes or 2 % of the working day, whichever is larger.
