@@ -25,7 +25,7 @@ class Lab:
     def _node(self, *args, text=None):
         done = subprocess.run([self.node, str(CLI), *args], input=text, capture_output=True, encoding="utf-8", cwd=self.folder)
         if done.returncode:
-            lines = [line for line in done.stderr.splitlines() if not line.endswith(" trials")]
+            lines = [line for line in done.stderr.splitlines() if not line.endswith((" trials", " tries done"))]
             raise LabError("\n".join(lines).removeprefix("Error: ") or f"node ended with code {done.returncode}")
         return done.stdout
 

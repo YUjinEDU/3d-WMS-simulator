@@ -1216,7 +1216,7 @@ test("people: the command line takes the file alone and prints the answer", () =
   assert.match(bad.stderr, /unknown option --nonsense\. .* people --help lists what people takes\./);
   const check = spawnSync(process.execPath, [CLI, "check_orders", path.join(home, file("foreign_cli.csv", "order,sku\nO1,TEA-1\n")), "--skuMapping", "by-demand"], { encoding: "utf8", env: process.env });
   assert.equal(check.status, 0, check.stderr);
-  assert.match(check.stdout, /^Your file was read as: .*\n\n1 row: 1 order, 1 product, 1 unit, without dates\.\n[^]*The file can be used\. Next: .* people /);
+  assert.match(check.stdout, /^Your file was read as: .*\n\n1 row, 1 order, 1 product, 1 unit; the file has no dates\.\n[^]*The file can be used\. Next: .* people /);
   const checkJson = spawnSync(process.execPath, [CLI, "check_orders", path.join(home, "foreign_cli.csv"), "--skuMapping", "by-demand", "--json"], { encoding: "utf8", env: process.env });
   assert.deepEqual([JSON.parse(checkJson.stdout).ok, typeof JSON.parse(checkJson.stdout).versions.data], [true, "string"]);
 });

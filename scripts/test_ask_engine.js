@@ -103,7 +103,7 @@ function cli(file) {
     let stdout = "", stderr = "";
     child.stdout.on("data", (d) => { stdout += d; });
     child.stderr.on("data", (d) => { stderr += d; });
-    child.on("close", (code) => resolve({ out, code, stdout, stderr: stderr.split("\n").filter((l) => !/^\d+ of \d+ trials$/.test(l)).join("\n") }));
+    child.on("close", (code) => resolve({ out, code, stdout, stderr: stderr.split("\n").filter((l) => !/^\d+ of \d+ (trials|tries done)$/.test(l)).join("\n") }));
   });
   asked.set(file, run);
   return run;

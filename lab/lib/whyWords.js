@@ -29,7 +29,7 @@ const EN = {
   },
   change: {
     "pickers+1": (q) => `one more picker (${q.pickers + 1})`, "packers+1": (q) => `one more packer (${q.packers + 1})`,
-    "smaller-trips": (q) => `trips half as large (up to ${Math.max(1, Math.floor(q.linesPerWave / 2))} pairs or ${Math.floor(q.waveWindowMin / 2)} min of orders)`,
+    "smaller-trips": (q) => `trips half as large (up to ${Math.max(1, Math.floor(q.linesPerWave / 2))} pieces or ${Math.floor(q.waveWindowMin / 2)} min of orders)`,
     spread: () => "routes that keep out of aisles where others will be",
   },
   untestable: {
@@ -44,8 +44,8 @@ const EN = {
   perTry: (xs) => { const lo = Math.min(...xs), hi = Math.max(...xs); return lo === hi ? `${lo} on each try` : `${lo} to ${hi} per try`; },
   onTime: (w, last, room, deadline, n) => `No order is late: on all ${w.tries(n)} the last one is packed ${last}, ${room} before your deadline of ${deadline}.`,
   arriveLate: (w, per, deadline) => `Some orders arrive only after your deadline of ${deadline} (${w.perTry(per)}), so nothing can put them on time. Every other order is packed in time.`,
-  found: (w, cause, change, rescued, late, n, newly) => `${cause}. With ${change}, ${rescued} of ${late} late orders are on time (${w.tries(n)} with the same luck)` +
-    `${late > rescued ? `; ${late - rescued} still late` : ""}${newly ? `; ${newly} others late instead` : ""}.`,
+  found: (w, cause, change, rescued, late, n, newly) => `${cause}. With ${change}, ${rescued} of ${late} late orders are on time (on the same ${w.tries(n)})` +
+    `${late > rescued ? `; ${late - rescued} still late` : ""}${newly ? `; ${w.orders(newly)} late instead` : ""}.`,
   notFound: (w, cause) => `The late orders spend most of their time on: ${cause.toLowerCase()}. No change that was tried puts enough of them on time.`,
   untested: (w, cause, why) => `The late orders spend most of their time on: ${cause.toLowerCase()}. It was not tried: ${why}.`,
   nothing: () => "No try gave a usable result; see the runs that went wrong below.",
@@ -57,7 +57,7 @@ const EN = {
   neverShort: (w, per) => `${w.perTry(per)} with every line short (nothing to pack)`,
   neverOpen: (w, per) => `${w.perTry(per)} still open when the run ended`,
   neverHeld: (w, per) => `${w.perTry(per)} held as an exception at packing`,
-  held: (w, per, why) => `Some orders are never packed (${w.perTry(per)}): the engine holds them as an exception${why.length ? ` (${why.map((x) => `"${x}"`).join(", ")})` : ""}. No change of crew or trips helps; they are left out below.`,
+  held: (w, per, why) => `Some orders are never packed (${w.perTry(per)}): they are held back at packing${why.length ? ` (${why.map((x) => `"${x}"`).join(", ")})` : ""}. No change of crew or trips helps; they are left out below.`,
 
   // causes
   triedNot: (w, change, rescued, late, newly) => `With ${change} only ${rescued} of ${late} late orders are on time${newly ? ` and ${newly} others become late` : ""}, so that is not it.`,
@@ -71,11 +71,10 @@ const EN = {
   failedTries: (w, n) => `${w.tries(n)} of the change did not finish usefully and ${n === 1 ? "is" : "are"} left out.`,
 
   // the place and the moment
-  place: (s, racks) => s.kind === "aisle" ? `the aisle at racks ${racks.join(", ")} (${s.id})` : s.kind === "corridor" ? `the ${({ LC: "west", CC: "centre", RC: "east" })[s.id]} corridor` : s.kind === "packing" ? "the packing bench" : s.kind === "start" ? "the start, with no picker free" : "open floor",
-  stretch: (w, cause, place, from, to, covered, orders, seed, tick) => `Worst stretch: ${place}, ${from} to ${to} (${covered} of waiting), ${w.orders(orders)} late, try ${seed}, tick ${tick}.`,
-  pickerStretch: (w, from, to, orders, seed, tick) => `Longest stretch without a free picker for the late orders: ${from} to ${to}, ${w.orders(orders)} waiting, try ${seed}, tick ${tick}.`,
+  place: (s, racks) => s.kind === "aisle" ? `the aisle at racks ${racks.join(", ")}` : s.kind === "corridor" ? `the ${({ LC: "west", CC: "centre", RC: "east" })[s.id]} corridor` : s.kind === "packing" ? "the packing bench" : s.kind === "start" ? "the start, with no picker free" : "open floor",
+  stretch: (w, cause, place, from, to, covered, orders, seed, tick) => `Worst stretch: ${place}, ${from} to ${to} (${covered} of waiting), ${w.orders(orders)} late, on try ${seed}.`,
+  pickerStretch: (w, from, to, orders, seed, tick) => `Longest stretch without a free picker for the late orders: ${from} to ${to}, ${w.orders(orders)} waiting, on try ${seed}.`,
   aislesWorst: "Aisle waiting is a worst case: aisles here are 1.47 m and nobody can pass. Against a real pick log, meeting others cost much less than in this model (docs/data/model-check.md).",
-  tick: "The tick is where the 3D replay will open; runs of your own orders cannot be opened in the browser yet.",
 
   // table
   head: ["Where the late orders' time went", "Per late order", "Share"],
@@ -155,7 +154,7 @@ function render(decision, ctx, lang = "en") {
   const table = { columns: w.head, note: w.tableNote(n, decision.kind), rows: rows.filter((r) => r[1] >= 30 || r[1] / total >= 0.01).map(([g, sec]) => [w.stage[g], dur(sec), total ? w.pct(sec / total) : "-"]) };
   const aisles = table.rows.some((r) => r[0] === w.stage.aisles);
   const assumptions = [w.crewGiven(w, q.pickers, q.packers), ...ctx.assumptions, w.trials(q.seeds.length), w.rule(w, decision.rule.helps),
-    ...(aisles && !causes.includes(w.aislesWorst) ? [w.aislesWorst] : []), ...(moment ? [w.tick] : [])];
+    ...(aisles && !causes.includes(w.aislesWorst) ? [w.aislesWorst] : [])];
   return { answer: answer.join(" "), causes: causes.join(" "), table, assumptions, moment, problems: decision.problems.map((p) => `try ${p.seed}: ${p.status === "stuck" ? "pickers got stuck in the aisles; this try is left out" : p.error ?? p.status}`) };
 }
 const why = require("./why");
