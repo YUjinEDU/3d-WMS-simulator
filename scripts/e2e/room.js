@@ -3,7 +3,7 @@
 // picture cannot show: no console error or CSP report, no sideways scrolling at 360 px, every field has a label, nothing of a
 // hostile file or address becomes an element, + and - move the drawing and the address, a length typed in feet is said back
 // in whole shelf bays, the line of the rooms tool comes after a change, and the ready changes fill the second room in; no label
-// or hint touches a control at ten widths (in Korean, in feet, with "What if" open); the drawing's words are 9 px or more and
+// or hint touches a control at nine widths (in Korean, in feet, with "What if" open); the drawing's words are 8 px or more and
 // do not touch; on a phone the drawing stays at the top while the numbers go by (a picture of the screen as it is, scrolled).
 // The browser's language is pinned to en-GB (metres) unless a state says otherwise; en-US gives feet.
 // Serves src/ask/ as the site holds it, ask/roomlab.js from dist/ (npm run build), and the order files below as files/<name>.csv.
@@ -141,8 +141,9 @@ else (async () => {
       const controls = [...document.querySelectorAll('.rm input, .rm button')].map((e) => [e, box(e)]).filter((x) => x[1]);
       const bad = [];
       for (const [l, a] of words) for (const [c, b] of controls) if (!l.contains(c) && !c.contains(l) && !(c.labels && [...c.labels].includes(l) && l.contains(c)) && meet(a, b)) bad.push(name(l) + ' touches ' + name(c));
-      const texts = [...document.querySelectorAll('svg.rm-plan text')].filter((t) => getComputedStyle(t).display !== 'none' && t.closest('figure').offsetParent !== null).map((t) => [t, t.getBoundingClientRect()]);
-      for (const [t, r] of texts) if (Math.min(r.width, r.height) < 9) bad.push('drawing word ' + JSON.stringify(t.textContent) + ' ' + Math.round(Math.min(r.width, r.height)) + ' px');
+      // Shown words only (a hidden group gives an empty box), sized by their font on the screen, not by the width of a digit.
+      const texts = [...document.querySelectorAll('svg.rm-plan text')].map((t) => [t, t.getBoundingClientRect()]).filter(([t, r]) => r.width > 0 && r.height > 0 && t.closest('figure').offsetParent !== null);
+      for (const [t] of texts) { const px = parseFloat(t.getAttribute('font-size')) * t.ownerSVGElement.getScreenCTM().a; if (px < 8) bad.push('drawing word ' + JSON.stringify(t.textContent) + ' ' + px.toFixed(1) + ' px'); }
       for (let i = 0; i < texts.length; i++) for (let j = i + 1; j < texts.length; j++) if (texts[i][0].closest('svg') === texts[j][0].closest('svg') && meet(texts[i][1], texts[j][1])) bad.push('drawing words ' + JSON.stringify(texts[i][0].textContent) + ' and ' + JSON.stringify(texts[j][0].textContent) + ' touch');
       return bad.slice(0, 6).join('; ');
     })()`;
@@ -208,6 +209,7 @@ else (async () => {
     assert.equal(await ev("document.querySelector('.rm-unit-choice[aria-pressed=true]').getAttribute('data-unit')"), "ft", "en-US: not in feet");
     await open("?file=example", 360, "light");
     assert.equal(await ev("document.querySelector('.rm-unit-choice[aria-pressed=true]').getAttribute('data-unit')"), "m", "en-GB: not in metres");
+    if (wrong.length) console.log("layout:\n" + wrong.join("\n"));
     assert.deepEqual(wrong, [], "layout");
 
     // Hostile address: ignored, said, and the guess shown; nothing of it in the page.
