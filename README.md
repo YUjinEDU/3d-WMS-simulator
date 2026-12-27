@@ -1,6 +1,6 @@
 <h1 align="center">warehouse-whatif</h1>
 
-<p align="center"><b>Drop in your order file. See what happens before you hire people or move shelves.</b></p>
+<p align="center"><b>Drop in your order file, draw your warehouse, and see how the day goes before you hire people or move shelves.</b></p>
 
 <p align="center">
   <a href="#try-it-with-your-own-orders">Try it</a> ·
@@ -21,34 +21,67 @@
 
 ### The third picker saves 79 minutes. The fourth saves 4.
 
-That is one real day of a shoe warehouse: 208 orders, played through person by person. Which picker is the last one worth
-hiring in *your* warehouse? Give it a day of your orders and it tells you, in a minute or two, on your own computer.
+One real day of a shoe warehouse, 208 orders, played person by person with 2, 3 and 4 pickers. Which person is the last
+one worth hiring in *your* warehouse? Give it a day of your orders and the size of your room, and it tells you in a minute
+or two, on your own computer.
 
 <sub>The film shows one try of three. Over all three, 3 pickers and 2 packers are done at 12:24 (12:17 to 12:32) and a fourth picker saves 5 minutes. <a href="src/ask/answers/example.json">The full answer</a>.</sub>
 
-## Drop a file, read the answer
+## Your orders, your room
 
-<!-- Film: CI artifact "ask-film" (npm run test:ask:film). It is taken again when the page changes. -->
-<img src="docs/img/readme/ask-en.gif" alt="An order file is dropped on the page, results appear crew by crew, then the answer: how many pickers and packers are enough" width="100%">
+<!-- Picture: CI artifact "ask-page-screenshots" (room/candles-1440-*.png), cropped. The page film (npm run film:page) takes this place when it is final. -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/room-dark.webp">
+  <img src="docs/img/readme/room-light.webp" alt="The form Your warehouse: four aisles of 3.6 m in a garage, three shelves, and the drawing of the room with one real round of the file walked through it" width="100%">
+</picture>
 
-<sub>A day this page had never seen. Shortened: the page worked 40 s on this file, the film shows it in 6 s.</sub>
+Drop a CSV or Excel export from your shop or WMS on the page, then give the room: how many aisles, how long and wide,
+how many shelves one above the other, and what people carry. The drawing follows every number, and the answer is for
+that room. **Your file never leaves your computer:** the whole simulation runs in the browser tab, with no server and no
+account.
 
-A CSV or Excel export from your shop or WMS is enough. **Your file never leaves your computer:** the whole simulation runs
-in the browser tab, there is no server behind it and no account.
+<sub>The candle shop in the pictures is made up: 5 days before Christmas, 158 to 236 orders a day, 65 products. Make its file with <code>node src/ask/make/candles_csv.js candles.csv</code>.</sub>
 
-## What a spreadsheet cannot see
+## Three questions it answers
 
-<img src="docs/img/readme/wait.webp" alt="Two pickers with trolleys want the same aisle; the second waits outside until the first has come out" width="100%">
+<table>
+<tr><td width="50%" valign="top">
 
-A spreadsheet adds up metres and minutes. It does not see two people who want the same narrow aisle, the 49 orders that
-come in together at 11:30, or the picker who takes a break just before them. Here every
-picker walks, waits, picks and brings the orders to packing, step by step, for the whole day.
+**How many people do I need?**
 
-| You ask | It answers, for the example day | |
-|---|---|---|
-| **How many people do I need?** | *3 pickers and 2 packers are enough: the last order is packed at 12:24.* | works |
-| **Why are my orders late?** | *With 2 pickers, a late order spends 91 % of its time waiting for a free picker. With a third, 185 of 191 late orders are on time.* | works |
-| **What if I move my shelves?** | Your room beside your room after the change, on your own orders. | [being built](docs/design/two-rooms.md) |
+*"3 pickers and 2 packers are enough: the last order is packed at 12:24."* For the candle shop's garage, with the van
+at 16:00: 1 picker and 1 packer on a normal day, 2 and 2 on the busiest.
+
+</td><td width="50%">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/answer-dark-en.webp">
+  <img src="docs/img/readme/answer-light-en.webp" alt="The answer card: 3 pickers and 2 packers are enough, and when the last order is packed for 1 to 8 pickers" width="100%">
+</picture>
+</td></tr>
+<tr><td valign="top">
+
+**Why are my orders late?**
+
+With 2 pickers and every order due by 12:30, a late order spends 93 % of its time *waiting for a free picker*. With a
+third picker, every one of them is on time.
+
+</td><td>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/why-dark-en.webp">
+  <img src="docs/img/readme/why-light-en.webp" alt="Where the late orders' time went: waiting for a free picker 2 h 23 min, 93 %; walking 4 %; picking 2 %; packing 1 %" width="100%">
+</picture>
+</td></tr>
+<tr><td valign="top">
+
+**What if I move my shelves?**
+
+Press *What if I change it?* and the changed room stands beside yours, on your own orders. In the garage, best sellers
+moved into the aisles beside packing walk about half as far as products in no order: 24 minutes a day instead of 46.
+
+</td><td>
+<img src="docs/img/readme/whatif-light.webp" alt="Your room and the changed room side by side, the same round of the file drawn through both" width="100%">
+</td></tr>
+</table>
 
 ## Try it with your own orders
 
@@ -64,7 +97,9 @@ node lab/cli.js people orders.csv
 [example day](src/ask/examples/footwear-2023-01-12.csv): `node lab/cli.js people src/ask/examples/footwear-2023-01-12.csv`.
 There is nothing to install for this command.
 
-**In your browser**, with the page from the film and the 3D warehouse:
+**In your own room:** `node lab/cli.js people orders.csv --room "aisles=8 length=12 shelves=3 carry=24" --deadline 16:00`
+
+**In your browser**, with the page from the pictures and the 3D warehouse:
 
 ```bash
 npm ci
@@ -82,15 +117,16 @@ Then open <http://localhost:3001/> and drop your file. The 3D warehouse is at <h
   If the reader does not know yours, it stops and names the column it could not find. Then rename those headers to
   `order_id`, `sku`, `qty` and `order_time`.
 - **See how a file is read,** without simulating: `node lab/cli.js check_orders orders.csv`
-- **Everything packed by 16:00, six of your items to a shoe box:** `node lab/cli.js people orders.csv --deadline 16:00 --perShoeBox 6`
 - **Why orders are late with 2 pickers, and what would help:** `node lab/cli.js why orders.csv --pickers 2 --deadline 16:00`
+- **Whether a change to the room makes people walk less:** `node lab/cli.js rooms orders.csv --now "aisles=8 length=12 shelves=5" --then aisles=9`
 - **Windows:** press Start, type `cmd`, press Enter, and use that window.
 
 </details>
 
-<!-- When the page is published and the package is on npm, uncomment this block, put in the real address, and move it to the top of this section.
-**Nothing to install:** open https://<owner>.github.io/<repository>/ and drop your file. Or, with Node 20 or newer:
-
+<!-- When the page is published, uncomment this block, put in the real address, and move it to the top of this section.
+**Nothing to install:** open https://<owner>.github.io/<repository>/ and drop your file.
+-->
+<!-- When the package is on npm (not decided), add:
 ```bash
 npx warehouse-whatif people orders.csv
 npx warehouse-whatif
@@ -99,30 +135,14 @@ npx warehouse-whatif
 
 ## Walk through the warehouse
 
-The answers come from this simulator, not from a formula. Open it, follow one picker, look from above, or speed the day up.
-It is the shoe warehouse of a public dataset, with its real racks, products and orders.
+The answers come from a simulator, not from a formula. Open it and the day is already running: follow one picker, look
+from above, or speed the day up. It is the shoe warehouse of a public dataset, with its real racks, products and orders.
 
-<!-- Picture: CI artifact "appearance" (words/en-1440-scene.png), cropped to the 3D view. -->
-<img src="docs/img/readme/hall.jpg" alt="The simulated shoe warehouse with its roof off: racks, packing benches, pallets, docks and the yard" width="100%">
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/img/readme/corner.webp" alt="Following a picker who turns a trolley into an aisle" width="100%"></td>
-    <td width="50%"><img src="docs/img/readme/packing.webp" alt="Packing benches with people and trolleys" width="100%"></td>
-  </tr>
-  <tr>
-    <td align="center"><b>Follow a picker</b> round the corner and into the aisle</td>
-    <td align="center"><b>Packing benches</b> fill up when everybody comes back at once</td>
-  </tr>
-  <tr>
-    <td><img src="docs/img/readme/scan.webp" alt="A picker takes a box from the shelf, scans it and puts it on the trolley" width="100%"></td>
-    <td><img src="docs/img/readme/dock.webp" alt="A fork truck and the shipping doors" width="100%"></td>
-  </tr>
-  <tr>
-    <td align="center"><b>Reach, scan, tote:</b> every pick is played, one by one</td>
-    <td align="center"><b>Trucks and docks:</b> cartons leave by the shipping doors</td>
-  </tr>
-</table>
+<!-- Film: CI job film-3d (docs/img/film/3d-picker.*). -->
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/img/film/3d-picker.jpg">
+  <img src="docs/img/film/3d-picker.webp" alt="Following a picker with a trolley through the aisles of the simulated shoe warehouse, picking boxes from the shelves" width="100%">
+</picture>
 
 Controls, more pictures and a three-minute video: [docs/simulator.md](docs/simulator.md).
 
@@ -130,14 +150,18 @@ Controls, more pictures and a three-minute video: [docs/simulator.md](docs/simul
 
 We would rather tell you than have you find out.
 
-- **It is not your building yet.** Your orders are played in the shoe warehouse above: 1.47 m aisles, 1 to 8 pickers and as many packers.
-  Compare crew sizes with each other; do not read the clock times as a forecast.
-- **Checked against 2 million real picks.** One person's pace agrees. A colleague in the same aisle costs 7 s a pick here and
-  2 s there, so read our crowding as the worst case, for narrow aisles. [How we checked](docs/data/model-check.md)
+- **Your room is drawn, not your building.** Aisles, shelves and what people carry are yours; walls, doors, stock and
+  refilling are not in it. Compare crew sizes with each other; read the clock times as a guide, not a forecast.
+- **People pass each other freely in a drawn room.** So a cart in a narrow aisle is the best case: if your aisles take
+  one person at a time, you may need more people than it says.
+- **The pace is a real warehouse's.** 50 to 100 order lines an hour of picking is ordinary on shelves; ours picks about 72
+  with a tote, about 117 with a cart. [The measurements](docs/data/pick-rates.md)
+- **Checked against 2 million real picks** in the shoe warehouse: one person's pace agrees, and crowding comes out
+  stronger than measured, so read it as the worst case. [How we checked](docs/data/model-check.md)
 - **The size of your items can halve the answer.** For one day of a [gift shop](docs/data/public-datasets.md), 6 pickers when one item fills a shoe box, 3 when
   four fit in it. Say it with `--perShoeBox`. [What moves the answer](docs/design/people-review.md)
-- **The reader can misread a file.** On 57 exports it had never seen (column names of real programs, rows we made up) it read
-  27 right at once, asked the right question for 21, refused 6 and got 3 wrong without saying so (repaired since). Every answer begins with the columns it read: check them.
+- **The reader can misread a file.** On 57 exports it had never seen, it read 27 right at once, asked the right question
+  for 21, refused 6 and got 3 wrong without saying so (repaired since). Every answer begins with the columns it read: check them.
 
 Everything you did not give is listed beside the answer. All known gaps: [docs/product.md](docs/product.md#known-gaps-in-the-model).
 
@@ -149,10 +173,10 @@ print(Lab().people("orders.csv", deadline="16:00")["text"])
 ```
 
 ```bash
-claude mcp add warehouse-lab -- node lab/cli.js mcp    # the same 20 tools for an AI agent
+claude mcp add warehouse-lab -- node lab/cli.js mcp    # the same 21 tools for an AI agent
 ```
 
-- **One engine** behind the page, the command line, Python and MCP: plain JavaScript, no dependencies at run time, never touches the page. [Architecture](docs/architecture.md)
+- **One engine** behind the page, the command line, Python and MCP: plain JavaScript, no dependencies at run time. [Architecture](docs/architecture.md)
 - **Same file, same answer,** on every machine: a 0.25 s tick and named random streams, held by 11 runs that must stay byte-identical. [Testing](docs/testing.md)
 - **Swap the rules:** write your own dispatch policy and compare it with ours on the same luck. [lab/README.md](lab/README.md)
 
@@ -165,3 +189,7 @@ Code: [MIT](LICENSE). The warehouse in `data/` and the example day are derived f
 https://doi.org/10.17632/pf2w725pw3.1, licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The files
 were converted and reduced, and the stock quantities are synthetic. Third-party parts we ship and where the project
 started: [NOTICE.md](NOTICE.md).
+
+<!-- Every number above, with the command that makes it again: node scripts/readme_numbers.js (--run also plays the garage).
+     Pictures: docs/img/readme/{answer,why,room,whatif}-*.webp are crops of the CI artifact ask-page-screenshots;
+     the check of this page as GitHub shows it: npm run test:readme:screen (CI artifact readme-screenshots). -->
