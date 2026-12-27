@@ -195,10 +195,15 @@ async function film(cdp, url, lang, text, day, moment, keep) {
   const pad = 24, x0 = Math.min(at.stage.x, at.row.x) - pad, x1 = Math.max(at.stage.x + at.stage.w, at.row.x + at.row.w) + pad;
   const y0 = Math.min(at.stage.y, at.row.y) - pad, y1 = Math.max(at.stage.y + at.stage.h, at.row.y + at.row.h) + pad;
   const w = Math.min(VW, (VH * FW) / FH, Math.max(640, x1 - x0, ((y1 - y0) * FW) / FH)), h = (w * FH) / FW;
-  // from the form's left edge (the column left of it, the file's, stays out), what the 16:9 box has over to the right of the drawing
-  // (no closer than the form's own edge, so no half words of the file's column show; the row and the drawing still whole)
-  const box = { x: Math.max(0, Math.min(VW - w, x0 + pad, Math.max(x0, at.form.x))), y: Math.max(0, Math.min(VH - h, y1 - y0 > h ? y0 : (y0 + y1) / 2 - h / 2)), w, h };
+  // from the form's left edge, what the 16:9 box has over to the right of the drawing
+  const box = { x: Math.max(0, Math.min(VW - w, x0)), y: Math.max(0, Math.min(VH - h, y1 - y0 > h ? y0 : (y0 + y1) / 2 - h / 2)), w, h };
   if (x1 - x0 > w + 1 || y1 - y0 > h + 1) throw Error(`room3d ${lang}: the drawing and the aisles do not fit one picture (${Math.round(x1 - x0)} x ${Math.round(y1 - y0)})`);
+  // The box is as tall as the drawing, so 16:9 takes in the column left of the form, the file's, cut through its words:
+  // that strip is laid over with the page's own ground for the cut (a film-only element; the form itself is untouched).
+  const cover = await read(`(() => { const x = ${Math.round(x0)}; if (x <= ${Math.round(box.x)}) return 0;
+    const c = document.createElement("div"); c.id = "film-cover";
+    Object.assign(c.style, { position: "fixed", left: "0", top: "0", bottom: "0", width: x + "px", background: [document.body, document.documentElement].map((e) => getComputedStyle(e).backgroundColor).find((b) => b && !/^(transparent|rgba\\(.*, 0\\))$/.test(b)) || "#fff", zIndex: "50", pointerEvents: "none" });
+    document.body.append(c); return x; })()`);
   const clip = () => ({ x: box.x, y: at.scroll + box.y, width: box.w, height: box.h, scale: FW / box.w });
   const plus = await read("(() => { const r = document.querySelector('#rm-now-aisles ~ .rm-plus').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()");
   const hold = async (sec, note) => { for (let i = 0, n = Math.round(sec * FPS); i < n; i++) await shot("form", clip(), { note: i === 0 ? note : undefined }); };
@@ -225,7 +230,7 @@ async function film(cdp, url, lang, text, day, moment, keep) {
   const kept = { lang, room: ROOM, from, formRoom, fps: FPS, size: [FW, FH], speed: SPEED, start: START, still, found,
     follow: { gap: follow.followGap, clear: follow.followClear, zone: follow.followZone }, crew: over.facts.crew, room3d: over.facts.room,
     answerCrew: { pickers: day.scenario.pickers, packers: day.scenario.packers }, endTick: over.facts.endTick, bar: over.bar.replace(/\s+/g, " ").trim(), cardOpen: over.card,
-    ticks: [over.facts.tick, end.tick], formBox: box, drawing: fits, frames: frames.map(({ file, t, cut, note, tick }) => ({ file, t, cut, note, tick })) };
+    ticks: [over.facts.tick, end.tick], formBox: box, formCover: cover, drawing: fits, frames: frames.map(({ file, t, cut, note, tick }) => ({ file, t, cut, note, tick })) };
   fs.writeFileSync(path.join(keep, "frames.json"), JSON.stringify(kept, null, 1));
   console.log(`room3d ${lang}: ${frames.length} pictures, ${(frames.length / FPS).toFixed(1)} s (follow ${cuts.follow.length}, form ${cuts.form.length}, over ${cuts.over.length}); `
     + `following ${found.id} at tick ${found.tick} (gap ${follow.followGap} m); form ${from} -> ${formRoom}; crew ${JSON.stringify(over.facts.crew)}, answer ${JSON.stringify(kept.answerCrew)}; bar "${kept.bar}"`);
