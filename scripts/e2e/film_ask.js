@@ -146,7 +146,8 @@ async function record() {
       await send("Page.navigate", { url: url + PAGE.path + PAGE.query(lang) });
       await waitFor(`document.readyState === 'complete' && ${PAGE.ready}`, 30000);
       await ev("document.fonts.ready.then(() => true)");
-      if (!(await ev("!!window.AskEngine"))) throw Error("the page has no engine (dist/ask/engine.js did not load)");
+      // the engine loads once the page is drawn (page.js ready), so it may come a moment after data-ready
+      try { await waitFor("!!window.AskEngine", 30000); } catch (e) { throw Error("the page has no engine (dist/ask/engine.js did not load)"); }
       // The engine's own promise tells when the answer is final; its progress, when trials end.
       await ev(`(() => { const e = window.AskEngine, ask = e.ask; window.__film = { final: null, trials: 0 };
         e.ask = (f, o, p) => ask(f, o, (d, x) => { window.__film.trials = d; if (p) p(d, x); }).then((a) => { window.__film.final = performance.now(); window.__film.answer = a && a.answer; return a; }); return true; })()`);

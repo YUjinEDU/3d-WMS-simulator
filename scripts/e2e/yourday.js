@@ -111,7 +111,7 @@ async function run() {
 
     // an answer with no day to play (a question about a column) shows no button and no empty line, as the visitor sees it: hidden is hidden, not drawn
     { const u = new URL(answerAt("en")); u.searchParams.set("state", "columns"); await go(u.href); await waitFor(READY, 120000);
-      const none = await read("({ button: document.getElementById('ask-watch-day').offsetParent !== null, note: document.getElementById('ask-watch-note').offsetParent !== null, link: !!document.querySelector('#ask-watch-day ~ a, .watch a.button') })");
+      const none = await read("({ button: !!document.getElementById('ask-watch-day') && document.getElementById('ask-watch-day').offsetParent !== null, note: !!document.getElementById('ask-watch-note') && document.getElementById('ask-watch-note').offsetParent !== null, link: !!document.querySelector('#ask-watch-day ~ a, .watch a.button') })");
       assert.deepEqual([none.button, none.note], [false, false], "no day to watch: no button, no empty line: " + JSON.stringify(none)); }
 
     for (const lang of ["en", "ko"]) {
