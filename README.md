@@ -79,7 +79,7 @@ off the shelf.
 
 **In your browser:** <https://yujinedu.github.io/3d-WMS-simulator/>. Nothing to install; the day is already running.
 
-**On your computer,** with [Git](https://git-scm.com/downloads) and [Node.js](https://nodejs.org/) 20 or newer:
+**On your computer,** with [Git](https://git-scm.com/downloads) and [Node.js](https://nodejs.org/) 20.9 or newer:
 
 ```bash
 git clone --depth 1 https://github.com/YUjinEDU/3d-WMS-simulator.git

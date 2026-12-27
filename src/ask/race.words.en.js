@@ -15,6 +15,7 @@
   raceEarlier: (d, n) => `${d} min earlier than ${n}`,
   raceSame: (n) => `the same minute as ${n}`,
   raceShort: (d) => (d === 0 ? "±0 min" : `${d > 0 ? "+" : "−"}${Math.abs(d)} min`),
+  raceOne: (k) => (k ? `Each crew with ${k} packer${k === 1 ? "" : "s"}, on one try.` : "One try of each crew."),
   raceCaption: (tries, off) => `One of the ${tries} tries, the one nearest to the answer above, which is the mean of all ${tries}${off ? ` (this try ${off.shown}, the mean ${off.mean})` : ""}.`,
   raceFresh: (list, k) => `The answer did not try ${list.join(" and ")} picker${list.length === 1 && list[0] === 1 ? "" : "s"} with ${k} packer${k === 1 ? "" : "s"}; here ${list.length === 1 ? "that crew is" : "they are"} played with ${k}, on this try.`,
   raceExtra: (list) => `The answer tried ${list.join(" and ")} picker${list.length === 1 && list[0] === 1 ? "" : "s"} on another try only; here ${list.length === 1 ? "that crew is" : "they are"} played on this one.`,

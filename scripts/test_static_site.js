@@ -288,6 +288,13 @@ async function localServer() {
     if (!front.includes("<title") || !/<script src="?app\.js/.test(front)) fail("serve.js: / is not the simulator");
     if (!(await (await fetch(origin + "/ask/")).text()).includes("page.js")) fail("serve.js: /ask/ is not the people page");
     if (!(await (await fetch(origin + "/3d/")).text()).includes("location.replace")) fail("serve.js: /3d/ does not forward");
+    // old addresses: a link with a room of the time when My orders was the root goes on to ask/; every other address of the simulator stays where it is
+    const inline = /<script>([^<]*location\.replace[^<]*)<\/script>/.exec(front)?.[1] ?? "";
+    const sentTo = (search, hash) => { let to = null; require("node:vm").runInNewContext(inline, { location: { search, hash, replace: (x) => { to = x; } } }); return to; };
+    for (const [search, hash, to] of [["?room=6-9.6-1.5-4-6-m-u&lang=ko", "", "ask/?room=6-9.6-1.5-4-6-m-u&lang=ko"], ["?lang=en", "#room=6-9.6-1.5-4-6-m-u&then=7-9.6-1.5-4-6-u", "ask/?lang=en#room=6-9.6-1.5-4-6-m-u&then=7-9.6-1.5-4-6-u"],
+      ["", "", null], ["?depot=RANDOM&lang=ko", "", null], ["?list", "", null], ["?debug=1", "#x", null]]) {
+      if (!inline || sentTo(search, hash) !== to) fail(`/ with "${search}${hash}" is sent to ${inline ? sentTo(search, hash) : "(no script)"}, not ${to}`);
+    }
     for (const folder of ["3d", "ask"]) {
       const bare = await fetch(`${origin}/${folder}?lang=ko`, { redirect: "manual" });
       if (bare.status !== 301 || bare.headers.get("location") !== `/${folder}/?lang=ko`) fail(`serve.js: /${folder}?lang=ko is answered with ${bare.status} ${bare.headers.get("location")}, not a redirect to /${folder}/?lang=ko`);

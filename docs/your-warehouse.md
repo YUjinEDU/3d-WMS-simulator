@@ -32,22 +32,22 @@ sellers stand if you say so (7).*
 6. **What does one person carry.** What one person takes on one round, counted in shoe boxes (33 × 20 × 12 cm, or the same volume of your goods): a basket about 4, a big tote or crate 8, a cart about 24. *Command line:* `carry=4`
 7. **Do your best sellers stand next to packing.** In the aisles next to packing, at the front of every aisle, or in no order. If you do not know, say so: the form then counts both. *Command line:* `products=scattered`
 
-**Packing not in the middle** (command line only; the form draws it in the middle). The table can stand at the left or the right end of the front wall: `packing=left` or `packing=right`
+**Packing not in the middle.** The table can stand at the left or the right end of the front wall: the form asks it under *2. People and packing*, the command line takes `packing=left` or `packing=right`
 in `--room` or `--now` (`middle` is the default). Left and right are as the plan shows them: the front wall at the bottom, aisle 1 on the left. A table on a side wall: take the nearer end of the front wall.
 In the shop below the table at the left end gives the same slowest try (4 h 13 min, so the deadline of 8 h 00 min holds; the best try 3 h 06 min instead of 3 h 05 min), and `rooms --then packing=left` counts 6 % more walking, about 4 minutes a day.
 
 Three more things the room does not tell the tool, and they move the answer more than most of the room does:
 
 - **A deadline.** The page asks "Every order packed by (optional)"; the command line takes `--deadline 12:00`, or minutes after the start.
-  Give the one you really have. Without one the answer lists up to three crews and when each would be done, and asks you to say when it has to be out
-  (the first two examples show it).
+  Give the one you really have. Without one the answer names the crew after which another person saves little (under 15 minutes) or, when every further person still saves time, lists up to three crews
+  and when each would be done, and asks you to say when it has to be out (the first two examples show it).
 - **How many different products you keep in all.** The file shows only what was ordered; products nobody ordered also take up shelves.
   The form counts with the products of your file, so with a file of one day the walking comes out too short. The command line takes
   `--products 600`.
 - **How many order lines one person picks in an hour of picking** (breaks and other jobs not counted). Take yesterday's pick lists and
   the clock: a stretch in which one person only picked, the lines on the lists they finished, divided by the hours. A line is one product on one
   order, whatever the quantity. Between 50 and 100 is ordinary for shelves ([why those numbers, and what real people do](data/pick-rates.md)).
-  The form asks it under *What people carry, and how fast*; the command line takes `pace=50` in `--room`. Left empty, the simulation's own pace (15 s at a shelf) is used, and the answer
+  The form asks it under *2. People and packing*; the command line takes `pace=50` in `--room`. Left empty, the simulation's own pace (15 s at a shelf) is used, and the answer
   says what that makes in your room: "One person picks about 83 order lines an hour here, a guess" (the garage below; the shop 72, the company 106).
   The examples show how much it moves. At 50 lines an hour the garage's plan finishes by 11:44 instead of 10:20 (the deadline of 12:00 still holds), the shop's within 5 h 51 min instead of 4 h 13 min,
   and the small company, which meets 11:30 at its own 106, cannot with any crew of up to 8 pickers (it finishes at 11:24 at best). Your hour of picking holds waiting that the simulation adds again,
@@ -202,7 +202,7 @@ node lab/cli.js people lab/samples/people/morning_peak.csv --room "aisles=12 len
 ### If you know where your products stand
 
 Without a list the tool puts your best sellers next to packing (ranked by the sales of the file's other days) or, if you say so, in no order. If you keep a list of where each product stands today
-(a stock list: the product as in your orders, and its place code), give it with `--where`; `people`, `why` and `rooms` take it; the form has no place for it yet (command line only).
+(a stock list: the product as in your orders, and its place code), give it: in the form, once your order file is dropped, under *Or give your list of where each product stands*; on the command line with `--where` (`people`, `why` and `rooms` take it).
 [`lab/samples/people/webshop_places.csv`](../lab/samples/people/webshop_places.csv) is an invented one for `webshop.csv` (58 products in the order of their names, 2 aisles of 7 bays of 4 shelves, codes like `A-01-1`).
 With a list the room needs only the length of an aisle and its width: the aisles and shelves are the list's.
 

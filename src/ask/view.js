@@ -163,7 +163,7 @@
     lang.addEventListener("click", (e) => { e.preventDefault(); on("lang", { lang: W.other }); });
     const input = el("input", { type: "file", id: "ask-file", accept: ".csv,.tsv,.txt,.xlsx,text/csv", class: "visually-hidden" });
     input.addEventListener("change", () => { if (input.files && input.files[0]) on("file", { file: input.files[0] }); input.value = ""; });
-    const deadline = el("input", { id: "ask-deadline", type: "text", inputmode: "numeric", autocomplete: "off", placeholder: "15:00", "aria-describedby": "ask-deadline-hint", size: "6" });
+    const deadline = el("input", { id: "ask-deadline", type: "text", inputmode: "numeric", autocomplete: "off", placeholder: W.deadlineExample, "aria-describedby": "ask-deadline-hint", size: "6" });
     const zone = el("div", { class: "drop", id: "ask-drop" }, el("p", { class: "droptext" }, W.drop), input, el("label", { for: "ask-file", class: "button" }, W.choose));
     for (const t of ["dragenter", "dragover"]) zone.addEventListener(t, (e) => { e.preventDefault(); zone.classList.add("over"); });
     zone.addEventListener("dragleave", () => zone.classList.remove("over"));

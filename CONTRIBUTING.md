@@ -5,7 +5,7 @@ happens before hiring people or moving shelves. A change that serves it is welco
 stands: the table "Work" at the end of the same page. All documents: [`docs/README.md`](docs/README.md).
 
 ## Set up
-[Git](https://git-scm.com/downloads) and [Node.js](https://nodejs.org/) 20 or newer (CI runs 20, 22 and 24), and nothing else for the simulator and the lab.
+[Git](https://git-scm.com/downloads) and [Node.js](https://nodejs.org/) 20.9 or newer (CI runs the latest 20, 22 and 24), and nothing else for the simulator and the lab.
 
 ```bash
 git clone https://github.com/YUjinEDU/3d-WMS-simulator.git

@@ -70,7 +70,7 @@
     change: "Change your warehouse",
     close: "Close the form",
     notLoaded: "The room form did not load; reload the page.",
-    deadlineHint: "A clock time such as 15:00. Without it the answer can only list the crews and when each finishes.",
+    deadlineHint: "A clock time such as 15:00. Without it the answer compares crews and says when each finishes.",
   },
   help: "CSV or Excel, one row per order line with an order number and a product code. It is read in this page and sent nowhere.",
   standInNote: "This version of the page plays through only its own example files. Playing your own file through in the page comes in the next version.",
@@ -81,6 +81,7 @@
   pasteRun: "Use the pasted rows",
   deadlineLabel: "Every order packed by (optional)",
   deadlineHint: "A clock time such as 15:00",
+  deadlineExample: "e.g. 15:00",
   deadlineBad: (t) => `"${t}" is not a clock time like 15:00.`,
   exampleFile: "Download the example file",
 

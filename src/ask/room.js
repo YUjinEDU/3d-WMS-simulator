@@ -713,14 +713,13 @@
     // Too few places for the file: the smallest change as a button, and the people button waits for it (said why).
     const makeRoom = el("button", { type: "button", class: "rm-makeroom secondary" }), peopleShort = p("rm-people-short");
     makeRoom.addEventListener("click", () => { const f = drawn && drawn.now.fix; if (f) { apply("now", f.set); update(null); } });
-    const stage = el("div", { class: "rm-stage" }, el("div", { class: "rm-stage-bar" }, el("div", { class: "rm-units", role: "group", "aria-label": W.unit }, unitButtons)), el("div", { class: "rm-drawings" }, fig.now.node, fig.then.node));
+    const stage = el("div", { class: "rm-stage" }, el("div", { class: "rm-stage-bar" }, floorP, el("div", { class: "rm-units", role: "group", "aria-label": W.unit }, unitButtons)), el("div", { class: "rm-drawings" }, fig.now.node, fig.then.node));
     const stepOf = (n, head, ...kids) => el("section", { class: "rm-stepbox", "aria-labelledby": `rm-step${n}` }, el("h3", { id: `rm-step${n}` }, head), ...kids);
 
-    // The drawing first, and it stays: on a phone at the top of the screen while the numbers go by below it (its notes after
-    // the steps); where the part is wide (a container query in room.css) at the right, beside the three steps, its notes under it.
+    // The drawing first: on a phone it stays at the top, its notes after the steps; where there is room (room.css) at the right.
     element.replaceChildren(el("section", { class: "rm", "aria-labelledby": "rm-head" },
       el("h2", { id: "rm-head" }, W.head), intro, note,
-      el("div", { class: "rm-body" }, el("div", { class: "rm-side" }, stage, el("div", { class: "rm-small" }, floorP, shadesP, key, countedP, cannotP)),
+      el("div", { class: "rm-body" }, el("div", { class: "rm-side" }, stage, el("div", { class: "rm-small" }, shadesP, key, countedP, cannotP)),
         el("div", { class: "rm-steps" },
           stepOf(1, W.steps.room, el("form", { class: "rm-form" }, cols, KEYS.map(row)), whereSet, oneDay, listSet),
           stepOf(2, W.steps.carry, carrySet, paceBox, tableSet),

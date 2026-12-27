@@ -79,7 +79,7 @@
 
 **브라우저에서:** <https://yujinedu.github.io/3d-WMS-simulator/?lang=ko>. 설치할 것이 없고, 열면 하루가 이미 돌아가고 있습니다.
 
-**내 컴퓨터에서:** [Git](https://git-scm.com/downloads)과 [Node.js](https://nodejs.org/) 20 이상이 있으면 됩니다.
+**내 컴퓨터에서:** [Git](https://git-scm.com/downloads)과 [Node.js](https://nodejs.org/) 20.9 이상이 있으면 됩니다.
 
 ```bash
 git clone --depth 1 https://github.com/YUjinEDU/3d-WMS-simulator.git

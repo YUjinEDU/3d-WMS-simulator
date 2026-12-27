@@ -35,8 +35,9 @@
 .rm-stage:not(.rm-two) .rm-cap { display: none; }
 .rm-drawing { line-height: 0; }
 .rm-plan { width: 100%; height: auto; max-height: min(36vh, 300px); display: block; }
-.rm-stage-bar { display: flex; justify-content: flex-end; margin-bottom: 0.25rem; }
-.rm-units { display: flex; border: 1px solid var(--line); border-radius: 3px; overflow: hidden; background: var(--bg); }
+.rm-stage-bar { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; margin-bottom: 0.25rem; }
+.rm-stage-bar .rm-floor-line { margin: 0; }
+.rm-units { flex: none; display: flex; border: 1px solid var(--line); border-radius: 3px; overflow: hidden; background: var(--bg); }
 .rm-unit-choice { min-width: 44px; min-height: 44px; padding: 0 0.5rem; border: 0; border-radius: 0; font-size: 0.85rem; font-weight: 400; }
 
 /* The steps. */
