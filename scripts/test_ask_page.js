@@ -111,6 +111,15 @@ for (const W of [EN, KO]) for (const name of ["example", "week"]) {
   const m = Content.contentOf({ kind: "final", label: "yours", fileName: "x", answer: SAVED[name] }, W), charts = m.chart ? [m.chart] : m.parts.map((p) => p.chart).filter(Boolean);
   ok(charts.length > 0 && charts.every((c) => c.packers === W.chartPackers(2)), `${W.lang} ${name}: the chart says with how many packers`);
 }
+// "the answer" is written only beside the sentence's own time: a chart of other packers than the answer's (a room's) marks no
+// row and says both numbers; with the answer's packers the marked row's time is the headline's.
+for (const W of [EN, KO]) {
+  const ex = SAVED.example, other = { ...ex, decision: { ...ex.decision, chartPackers: 4 } };
+  const m = Content.contentOf({ kind: "final", label: "yours", fileName: "x", answer: other }, W), mine = Content.contentOf({ kind: "final", label: "yours", fileName: "x", answer: ex }, W);
+  ok(!m.chart.rows.some((r) => r.chosen) && m.chart.packers === W.chartPackers(4, 2), `${W.lang}: a chart of 4 packers beside an answer of 2 marks a row as the answer (${m.chart.packers})`);
+  const marked = mine.chart.rows.find((r) => r.chosen), clockOf = (t) => `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(Math.round(t % 60)).padStart(2, "0")}`;
+  ok(marked && mine.headline.includes(clockOf(marked.mean)), `${W.lang}: the marked time ${marked && clockOf(marked.mean)} is not the headline's (${mine.headline})`);
+}
 // The day played through (race.js over answers/race.json): the trace reads back, the rooms end at the answer's finishes, and the
 // words around the picture are whole in both languages.
 {

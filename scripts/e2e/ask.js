@@ -347,6 +347,9 @@ else (async () => {
     const inRoom = JSON.parse(await ev("JSON.stringify({ label: document.querySelector('.answer .label').textContent, caution: document.querySelector('.answer .caution').textContent, room: !!(window.__answer && window.__answer.ctx && window.__answer.ctx.room), head: document.getElementById('ask-head').textContent, watch: document.getElementById('ask-watch-room').textContent, said: (window.__answer && window.__answer.words.en.assumptions || []).find((a) => a.startsWith('The room: ')) || null })"));
     assert.ok(inRoom.room && inRoom.label === ROOM_WORDS.roomLabel("small.xlsx") && inRoom.caution === ROOM_WORDS.cautionRoom && inRoom.watch === ROOM_WORDS.watchRoom && inRoom.said, `the people button: not an answer in the room (${JSON.stringify(inRoom)})`);
     console.log(`ask page engine: in the visitor's room: ${inRoom.head} ${inRoom.said}`);
+    // "the answer" stands only beside the sentence's own time (a chart of other packers marks no row)
+    const marked = await ev("(() => { const v = document.querySelector('#ask-answer .crow.chosen .cval'); return v ? v.firstChild.textContent.trim() : null; })()");
+    assert.ok(marked === null || inRoom.head.includes(marked), `the room's chart marks ${marked} as the answer, the sentence says: ${inRoom.head}`);
     await ev("document.getElementById('ask-answer').scrollIntoView(), true");
     await shoot("room-answer-en-1440-light");
     // The race of the room's day: left out when only one crew could run (a file of few orders), so it is shot only if it came.

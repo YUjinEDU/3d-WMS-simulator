@@ -19,7 +19,7 @@
     soFar: "아직 들어오는 중입니다: 모든 인원이 끝날 때까지 답이 바뀔 수 있습니다.",
 
     chartTitle: "피커 수별, 마지막 주문이 포장되는 시각.",
-    chartPackers: (n) => `포장 인원은 모두 ${n}명.`,
+    chartPackers: (n, a) => `포장 인원은 모두 ${n}명${a ? `(위 답은 ${a}명)` : ""}.`,
     chartKey: "점: 시도의 평균. 선: 가장 이른 시도부터 가장 늦은 시도까지. 빈 점: 시도 1번뿐. 빨간 점: 잘못된 시도 있음. 화살표: 눈금보다 늦음, 시각은 옆에.",
     duration: (min) => { const m = Math.round(min); return m < 60 ? `${m}분` : `${Math.floor(m / 60)}시간 ${String(m % 60).padStart(2, "0")}분`; },
     pickers: (n) => `피커 ${n}명`,
