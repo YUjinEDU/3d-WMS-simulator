@@ -67,7 +67,53 @@ up to 60 orders and the recommended crew on larger ones): every picker
 has taken each 15 min rest that came due before the finish (first at 60 min plus 260 s a picker, then every 2 h; a rest
 in progress counts), and with one more order 2 h after the last nobody takes fewer.
 
-## Results on the code as pushed
+## Results on selkie d33c3f99 (merged as of 2026-12-27)
+
+On this code "little" is 15 min whatever the length of the day, a crew can be a close call (the answer says so:
+`decision.closeCall`), by-demand ties go by first appearance in the file, and a day whose orders are all there at the
+start and that has no deadline is a climb (the answer names crews and asks; no crew is "enough"). A climb's crew and a
+knee's are not comparable, so a pair of one of each is counted apart. The clock relation is not comparable where the
+answer assumed the working day (a round-the-clock file, start and cutoff 08:00, `docs/design/workday.md`): an hour later
+moves orders across the cutoff into another day. The 12 repository files, 2 processes; 256 checks.
+
+| Relation | Files | Holds | Broken | Not comparable | Broken on |
+|---|---|---|---|---|---|
+| orders renamed | 12 | 12 | 0 | 0 |  |
+| orders renamed, reverse sort | 12 | 12 | 0 | 0 |  |
+| another date | 11 | 11 | 0 | 0 |  |
+| columns in another place | 12 | 12 | 0 | 0 |  |
+| rows of an order reversed (within the spread) | 12 | 11 | 1 | 0 | morning_peak |
+| orders of one minute reversed (within the spread) | 11 | 9 | 2 | 0 | morning_peak, footwear-2023-01-12 |
+| Korean header, UTF-8 and CP949 | 11 | 11 | 0 | 0 |  |
+| the same file as xlsx | 12 | 12 | 0 | 0 |  |
+| clock an hour later | 11 | 10 | 0 | 1 |  |
+| busy half doubled | 12 | 12 | 0 | 0 |  |
+| one more order | 12 | 12 | 0 | 0 |  |
+| quantities doubled | 12 | 12 | 0 | 0 |  |
+| item size 6 -> 1 a shoe box | 12 | 12 | 0 | 0 |  |
+| item size 1 -> 0.5 a shoe box | 12 | 12 | 0 | 0 |  |
+| more pickers never much later | 12 | 11 | 1 | 0 | long_orders |
+| no answer beats the work itself | 11 | 11 | 0 | 0 |  |
+| not twice as slow as a plain estimate | 11 | 11 | 0 | 0 |  |
+| two halves with a long gap | 10 | 6 | 0 | 4 |  |
+| why agrees with people | 12 | 12 | 0 | 0 |  |
+| smaller items never finish later | 12 | 11 | 1 | 0 | long_orders |
+| smaller items never need more than one more picker | 12 | 12 | 0 | 0 |  |
+| rest owed is taken (breakRule due) | 11 | 11 | 0 | 0 |  |
+| SKUs renamed (by demand) | 1 | 1 | 0 | 0 |  |
+
+Five breaks, in `relations_known.json`; none changes a crew:
+
+| Break | Owner | Smallest file | What it is |
+|---|---|---|---|
+| rows of an order reversed, orders of one minute reversed: `morning_peak` (4 pickers either way; 6 pickers 244.7 → 250.5 min with the orders of a minute reversed), the example (3 pickers either way; 6 pickers 273.7 → 266.5) | nobody: the noise of a day (decision 2026-12-27: the reader does not sort rows) | the example, 13 orders | a finish moves beyond the spread of three tries; the crew and the close call stay |
+| more pickers never much later: `long_orders`, 8 pickers 118.8 min against 7 pickers 111.8 min (2 packers), try 1 | engine, to look at | (no smaller file keeps it) | |
+| smaller items never finish later: `long_orders`, 5 pickers, 6 a box 124.8 min, 10 a box 145.5 min | people, suspected (the wave size follows `perShoeBox`) | `long_orders`, 4 orders | the crew half holds |
+
+Gone since d93a913b: the SKU rename (ties by first appearance), two halves and one more order (15 min little; where the
+day is a climb on one side the pair is not comparable), bigger items needing fewer pickers, the made-up files' noise.
+
+## Older: results on d93a913b
 
 The made-up files `one_order`, `one_row`, `order_500` (20 rows of 25), `orders_300_one_minute`, `one_shelf` (40 orders
 at one shelf), `morning_and_evening` (08:00 and 20:00), `thirty_orders`; the samples `single_lines`, `morning_peak`,
@@ -107,7 +153,7 @@ coordinator saw before is not there on this code). `relations_known.json` lists 
 only on a new one. The smallest files are in `lab/out/relations/`, named by file and relation; each was found by running
 its own relation on it with the same seeds. Those of `uci2_2010-08-06` are cut from third-party data and stay there.
 
-## Whose each break is
+## Whose each break was (older, d93a913b)
 
 | Break | Owner | Smallest file | What it is |
 |---|---|---|---|
