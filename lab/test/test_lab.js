@@ -1277,9 +1277,16 @@ test("command line: --column, text from check_orders, exit codes and messages fo
   assert.match(cli("--version").stdout, /^warehouse-whatif \d+\.\d+\.\d+ \(engine [0-9a-f]{12}, data [0-9a-f]{12}, lab [0-9a-f]{12}\)\n$/);
   assert.match(cli("--help").stdout, /^Warehouse lab: .*\n\n {2}.* people orders\.csv\n/);
   assert.ok(cli().stdout === cli("--help").stdout && cli("--help").status === 0);
-  // A tool's --help: one line of words, a blank line, then only the schema (the Python client's schema() reads it so).
-  const toolHelp = cli("people", "--help").stdout;
-  assert.equal(JSON.parse(toolHelp.slice(toolHelp.indexOf("\n\n") + 2)).required[0], "file");
+  // A tool's --help is words: every option it lists is one the tool takes, every field is listed or named, 80 columns;
+  // --schema is the JSON Schema alone (the Python client's schema() reads it).
+  const { TOOLS } = require("../lib/tools"), { fields, PAGES } = require("../lib/toolHelp");
+  for (const t of TOOLS) {
+    const h = cli(t.name, "--help").stdout, takes = new Set([...fields(t), "out", "json", "jobs", "column"]);
+    assert.ok(h.split("\n").every((l) => l.length <= 80) && !/^\s*\{/m.test(h), `${t.name} --help:\n${h}`);
+    for (const k of fields(t)) assert.ok(h.includes("--" + k + " ") || h.includes("--" + k + ",") || h.includes("--" + k + ".") || h.includes(`  ${k} `), `${t.name} --help does not name ${k}`);
+    for (const [k] of PAGES[t.name]?.options ?? []) assert.ok(takes.has(k), `${t.name} --help lists --${k}, which it does not take`);
+    assert.deepEqual(JSON.parse(cli(t.name, "--schema").stdout), t.schema);
+  }
 });
 
 (async () => {

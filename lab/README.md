@@ -112,7 +112,7 @@ node lab/cli.js run lab/samples/study.json      # synthetic orders: 4 pickers, 5
 node lab/cli.js run lab/samples/field_modes.json # compare autonomous movement, physical PDA and two-stop rack lift
 node lab/cli.js training                        # list training scenarios (hidden disturbances sealed until evaluated)
 node lab/cli.js report                          # a page listing all saved results
-node lab/cli.js run --help                      # everything the run tool accepts
+node lab/cli.js run --help                      # what the run tool accepts, in words; --schema as a JSON Schema
 ```
 
 Input is a JSON file, `-` for standard input, or JSON text. Prefer a file: Windows PowerShell changes quotes in

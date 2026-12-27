@@ -39,7 +39,7 @@ class Lab:
         return json.loads(self._node(tool, "-", "--jobs", str(self.jobs), text=json.dumps(given)))
 
     def schema(self, tool):
-        return json.loads(self._node(tool, "--help").split("\n\n", 1)[1])
+        return json.loads(self._node(tool, "--schema"))
 
     def __getattr__(self, tool):
         if tool.startswith("_"):

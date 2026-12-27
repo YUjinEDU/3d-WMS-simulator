@@ -10,6 +10,7 @@ const readline = require("node:readline");
 const { TOOLS, call } = require("./lib/tools");
 const { check } = require("./lib/schema");
 const { checkText, quote } = require("./lib/checkWords");
+const { toolHelp } = require("./lib/toolHelp");
 const store = require("./lib/store");
 // the command as the person started it: `npx <package>` from the package command (bin/cli.js), else the script of a checkout
 const CMD = process.env.WAREHOUSE_LAB_CMD || "node lab/cli.js";
@@ -54,7 +55,7 @@ The file is CSV or Excel, one row per order line. Options:
   ${CMD} <tool> input.json
       every other tool: JSON in a file, - for standard input, or the text itself
   ${CMD} <tool> --help
-      a tool's input, as a JSON Schema
+      a tool's options with examples (--schema: as a JSON Schema)
   ${CMD} mcp
       the tools for an MCP client, on standard input and output
   ${CMD} wms-connect <name>
@@ -151,7 +152,7 @@ function connectWms(name) {
   });
 }
 
-const OWN = ["jobs", "out", "help", "json", "column", "version"];
+const OWN = ["jobs", "out", "help", "json", "column", "version", "schema"];
 const options = (tool, plain) => {
   const top = Object.keys(tool.schema.properties || {}), orders = tool.schema.properties?.orders?.properties;
   return plain ? [...top, ...Object.keys(orders || {})].filter((k) => k !== "file" && k !== "orders") : top;
@@ -195,6 +196,7 @@ async function main(argv) {
       if (arg === "--column") { const [k, v] = column(next); columns[k] = v; }
       else if (field) fields[key] = value(next); else flags[key] = next;
     } else if (arg === "--help" || arg === "-h" || arg === "/?") flags.help = true;
+    else if (arg === "--schema") flags.schema = true;
     else if (arg === "--json") flags.json = true;
     else if (arg === "--version" || arg === "-v") flags.version = true;
     else if (tool && options(tool, true).includes(key)) throw wrong(`${arg} needs a value, e.g. ${EXAMPLE[key] ? `${arg} ${EXAMPLE[key]}` : `${arg} <value>; ${CMD} ${tool.name} --help says what it takes`}.`);
@@ -207,7 +209,8 @@ async function main(argv) {
   if (name === "mcp") return require("./mcp").serve();
   if (name === "wms-connect") return connectWms(arg);
   if (!tool) throw unknownTool(name, arg);
-  if (flags.help) return void process.stdout.write(`${tool.name}: ${tool.description}\n\n${JSON.stringify(tool.schema, null, 2)}\n`);
+  if (flags.schema) return void process.stdout.write(JSON.stringify(tool.schema, null, 2) + "\n"); // the Python client's schema() reads this
+  if (flags.help) return void process.stdout.write(toolHelp(tool, CMD, Math.max(50, Math.min(process.stdout.columns || 80, 100))));
   if (args.length > 2) throw wrong(`one input at most, got ${args.length - 1}: ${args.slice(1).map(q).join(" ")}. Put a file name with spaces in quotes.`);
   const jobs = flags.jobs === undefined ? undefined : Number(flags.jobs);
   if (jobs !== undefined && !(Number.isInteger(jobs) && jobs >= 1 && jobs <= 5)) throw wrong("--jobs must be a whole number from 1 to 5.");
