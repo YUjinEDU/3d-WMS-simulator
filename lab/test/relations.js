@@ -77,6 +77,10 @@ const close = (a, b) => a.decision?.recommended === b.decision?.recommended &&
   [...rowsOf(a)].every(([k, r]) => { const x = rowsOf(b).get(k); return !x || Math.abs(x.packed.mean - r.packed.mean) <= Math.max(1, r.packed.max - r.packed.min, x.packed.max - x.packed.min); });
 // closeCall: the answer itself says the crew is a close call (crew.js closeCallOf); a flip it announces is not a fault.
 const closeOf = (a) => (a.decision?.closeCall ? `, close call ${JSON.stringify(a.decision.closeCall)}` : "");
+// A day whose orders are all there at the start and that has no deadline is a climb: no crew is "enough", the answer
+// names crews and asks (crew.js climbOf), and "recommended" is the first named. Its crew is not comparable with a knee's.
+const otherMode = (a, b) => !a.error && !b.error && a.decision?.mode !== b.decision?.mode && (a.decision?.mode === "climb" || b.decision?.mode === "climb");
+const NA = (a, b) => ({ ok: true, na: true, detail: `not comparable: ${brief(b)} -> ${brief(a)}`, worst: 0 });
 const brief = (a) => (a.error ? `error: ${a.error}` : `${a.decision.recommended ?? "-"} pickers (${a.decision.mode}${closeOf(a)}), ${[...rowsOf(a)].map(([k, r]) => `${k}:${r.packed.mean}`).join(" ")}`);
 
 // ------------------------------------------------------------------ the relations
@@ -132,6 +136,7 @@ function more(name, transform, applies, note, crewOnly = false) {
   rel(name, "more work", applies, async (t, c, base) => {
     const ch = await transform(t, c), a = await people(ch.table ?? t, ch.extra ?? {}, ch.tag ?? name.replace(/\W+/g, "_")), b = ch.base ?? base;
     if (a.error || b.error) return { ok: false, detail: a.error || b.error, worst: 1 };
+    if (otherMode(a, b)) return NA(a, b);
     const fewer = (a.decision.recommended ?? 9) < (b.decision.recommended ?? 9);
     let worst = 0, at = null;
     // The spread of either answer: both carry the noise of their own tries.
@@ -230,6 +235,7 @@ rel("not twice as slow as a plain estimate", "bounds", (c) => c.spanMin < 1440 &
 rel("two halves with a long gap", "two halves", (c) => c.time >= 0 && c.spanMin <= 600, async (t, c, base) => {
   const span = c.spanMin, gap = span + 240, later = t.rows.map((r) => Object.assign(r.slice(), { [c.order]: "H-" + r[c.order], [c.time]: shiftTime(r[c.time], gap) }));
   const a = await people(clone(t, [...t.rows.map((r) => r.slice()), ...later]), {}, "halves");
+  if (otherMode(a, base)) return NA(a, base);
   const ok = !a.error && a.decision.recommended === base.decision.recommended;
   return { ok, detail: ok ? "" : `${brief(base)} -> ${brief(a)}`, worst: ok ? 0 : Math.abs((a.decision?.recommended ?? 0) - (base.decision.recommended ?? 0)) };
 });
@@ -378,17 +384,17 @@ fs.mkdirSync(OUT, { recursive: true });
       if (!r.applies(c)) continue;
       let res;
       try { res = await r.check(t, c, base); } catch (e) { res = { ok: false, detail: "crashed: " + String(e.message).split("\n")[0], worst: 1 }; }
-      const row = { relation: r.name, group: r.group, file: t.name, ok: res.ok, detail: res.detail, worst: res.worst, known: KNOWN.has(`${r.name}\0${t.name}`) };
+      const row = { relation: r.name, group: r.group, file: t.name, ok: res.ok, detail: res.detail, worst: res.worst, known: KNOWN.has(`${r.name}\0${t.name}`), na: res.na === true };
       if (!res.ok && !row.known) row.smallest = await shrink(t, c, r, base).catch((e) => "shrink failed: " + e.message);
       results.push(row);
-      process.stderr.write(`${res.ok ? "holds " : row.known ? "known " : "BROKEN"} ${r.name} on ${t.name}${res.ok ? "" : ": " + res.detail}\n`);
+      process.stderr.write(`${res.na ? "n/a   " : res.ok ? "holds " : row.known ? "known " : "BROKEN"} ${r.name} on ${t.name}${res.ok ? "" : ": " + res.detail}\n`);
     }
   }
   // The table: relation, files, holds, broken, worst case.
   const by = new Map();
-  for (const r of results) { const e = by.get(r.relation) || { files: 0, holds: 0, broken: 0, worst: null }; e.files++; if (r.ok) e.holds++; else { e.broken++; if (!e.worst || (r.worst ?? 0) > (e.worst.worst ?? 0)) e.worst = r; } by.set(r.relation, e); }
-  const lines = ["| Relation | Files | Holds | Broken | Worst case |", "|---|---|---|---|---|",
-    ...[...by].map(([n, e]) => `| ${n} | ${e.files} | ${e.holds} | ${e.broken} | ${e.worst ? `${e.worst.file}${e.worst.known ? " (known)" : ""}: ${e.worst.detail}${e.worst.smallest ? `; smallest: ${e.worst.smallest}` : ""}` : ""} |`)];
+  for (const r of results) { const e = by.get(r.relation) || { files: 0, holds: 0, broken: 0, na: 0, worst: null }; e.files++; if (r.na) e.na++; else if (r.ok) e.holds++; else { e.broken++; if (!e.worst || (r.worst ?? 0) > (e.worst.worst ?? 0)) e.worst = r; } by.set(r.relation, e); }
+  const lines = ["| Relation | Files | Holds | Broken | Not comparable | Worst case |", "|---|---|---|---|---|---|",
+    ...[...by].map(([n, e]) => `| ${n} | ${e.files} | ${e.holds} | ${e.broken} | ${e.na} | ${e.worst ? `${e.worst.file}${e.worst.known ? " (known)" : ""}: ${e.worst.detail}${e.worst.smallest ? `; smallest: ${e.worst.smallest}` : ""}` : ""} |`)];
   const report = lines.join("\n");
   fs.writeFileSync(path.join(OUT, QUICK ? "quick.md" : "report.md"), report + "\n");
   fs.writeFileSync(path.join(OUT, QUICK ? "quick.json" : "report.json"), JSON.stringify(results, null, 1));
