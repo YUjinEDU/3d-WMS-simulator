@@ -37,9 +37,13 @@ def main(argv):
     if '--json' in argv:
         open(argv[argv.index('--json') + 1], 'w').write(text)
     for w, rows in out['widths'].items():
+        null = rows.get('null crew')
         for crew, r in rows.items():
+            if null and crew != 'null crew' and null['shareWithCompany']:
+                r['againstChance'] = r['shareWithCompany'] / null['shareWithCompany']  # model-check.md Q3c: the null crew is chance
             print(f"{w:>6} {crew:>9}: same aisle {r['sameAisleExtraSec'][0]:+6.2f} s ({r['sameAisleExtraSec'][1]:+.2f} to {r['sameAisleExtraSec'][2]:+.2f}), "
-                  f"entering {r['enteringExtraSec'][0]:+6.2f} s, company {100 * r['shareWithCompany']:.0f} % of steps, alone {r['meanAloneSec']} s"
+                  f"entering {r['enteringExtraSec'][0]:+6.2f} s ({r['enteringExtraSec'][1]:+.2f} to {r['enteringExtraSec'][2]:+.2f}), company {100 * r['shareWithCompany']:.1f} % of steps"
+                  + (f" ({r['againstChance']:.2f} of chance)" if 'againstChance' in r else '') + f", alone {r['meanAloneSec']} s"
                   + (f", engine wait {r['engineWaitForPickersSec'][0]:+.2f} s" if 'engineWaitForPickersSec' in r else ''))
     print(f"log: same aisle {LOG['same aisle, extra s']:+.1f} s, entering {LOG['entering occupied aisle, extra s']:+.1f} s")
 

@@ -62,7 +62,7 @@
   "scripts": {
     "doctor": "node scripts/doctor.js",
     "check:types": "tsc --allowJs --checkJs --strict --noEmit --skipLibCheck --target es2022 --module commonjs src/core/session/scenario.js && tsc -p tsconfig.session.json",
-    "check": "npm run check:types && node scripts/check_doc_links.js && node scripts/test_words.js && node scripts/test_clearance.js && node scripts/test_footwear_layout.js && node scripts/test_floor.js && node scripts/test_tote.js && node scripts/test_ask_page.js && node scripts/test_golden.js --only=random_4p_s1,class_6p_s9173 && npm run build && node scripts/test_static_site.js",
+    "check": "npm run check:types && node scripts/check_doc_links.js && node scripts/test_words.js && node scripts/test_clearance.js && node scripts/test_footwear_layout.js && node scripts/test_floor.js && node scripts/test_tote.js && node scripts/test_tote_free.js && node scripts/test_ask_page.js && node scripts/test_golden.js --only=random_4p_s1,class_6p_s9173 && npm run build && node scripts/test_static_site.js",
     "test:ask": "node scripts/test_ask_page.js",
     "test:ask:engine": "node scripts/test_ask_engine.js",
     "test:ask:screen": "node scripts/e2e/ask.js",
@@ -77,7 +77,7 @@
     "test:golden": "node scripts/test_golden.js",
     "test:e2e": "bash scripts/verify.sh --e2e",
     "test:full": "node scripts/test_golden.js && bash scripts/verify.sh --full --e2e",
-    "test:gates": "node scripts/test_dispatch_policy.js && node scripts/test_floor.js && node scripts/test_tote.js && node scripts/test_layouts.js --quick --jobs=2 && node scripts/audit_trolley_collisions.js --gate --hours 0.5 --jobs 4 && node scripts/test_liveness.js --quick --jobs=4 && node scripts/test_walking.js && node scripts/fuzz_movement.js --most 7 --n 50 && node scripts/test_movement_watch.js && node scripts/test_drawn_frames.js && npm run test:field",
+    "test:gates": "node scripts/test_dispatch_policy.js && node scripts/test_floor.js && node scripts/test_tote.js && node scripts/test_tote_free.js && node scripts/test_layouts.js --quick --jobs=2 && node scripts/audit_trolley_collisions.js --gate --hours 0.5 --jobs 4 && node scripts/test_liveness.js --quick --jobs=4 && node scripts/test_walking.js && node scripts/fuzz_movement.js --most 7 --n 50 && node scripts/test_movement_watch.js && node scripts/test_drawn_frames.js && npm run test:field",
     "test:field": "node scripts/test_rack_lift.js && node scripts/test_liveness.js --seeds=1-6 --jobs=4 --rule=moveRule=autonomous-styles,packFlow=handled,scanRule=physical,liftRule=two-stop && node scripts/test_liveness.js --seeds=1-6 --jobs=4 --rule=moveRule=autonomous,packFlow=line,scanRule=physical,liftRule=two-stop",
     "test:liveness": "node scripts/test_liveness.js --full --jobs=10",
     "test:mutation": "node scripts/mutation/run_mutations.js --jobs=10",

@@ -8,6 +8,7 @@
 // width. The block: 6 aisles of 8 bays (9.6 m), 4 shelves, packing at the front; widths 1.2, 1.4, 1.6, 1.8, 2.4 m.
 // From 1.4 m with aislePassing "lanes" (people pass there; opt-in, not free of deadlocks yet) in folders w<width>;
 // 1.2 m and 1.8 m single file as well (folders w<width>-single), for the same floor without passing.
+// --free: instead only 1.2 m and 1.8 m with aislePassing "free" (folders w<width>-free; section 9).
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -16,13 +17,14 @@ const out = arg("out"), jobs = Math.min(Number(arg("jobs", 2)), 10), hours = Num
 if (!out) { console.error("--out <folder> is required"); process.exit(2); }
 const seeds = arg("seeds", "101,102,103").split(",").map(Number);
 const CREWS = [2, 4, 6, 8], NULL = [201, 202, 203, 204, 205, 206, 207, 208];
-const SETS = [[1.2, false], [1.8, false], [1.4, true], [1.6, true], [1.8, true], [2.4, true]];
+const SETS = process.argv.includes("--free") ? [[1.2, "free"], [1.8, "free"]]
+  : [[1.2, "single"], [1.8, "single"], [1.4, "lanes"], [1.6, "lanes"], [1.8, "lanes"], [2.4, "lanes"]];
 const runs = [];
-for (const [w, lanes] of SETS) {
-  const dir = path.join(out, "w" + w + (lanes ? "" : "-single"));
+for (const [w, mode] of SETS) {
+  const dir = path.join(out, "w" + w + (mode === "lanes" ? "" : "-" + mode));
   fs.mkdirSync(dir, { recursive: true });
   const layout = JSON.stringify({ aisles: 6, aisleLengthM: 9.6, aisleWidthM: w, levels: 4, packing: "front-middle" });
-  const rules = lanes ? ["--rules", JSON.stringify({ aislePassing: "lanes" })] : [];
+  const rules = mode === "single" ? [] : ["--rules", JSON.stringify({ aislePassing: mode })];
   for (const c of CREWS) for (const s of seeds) runs.push({ w, args: ["--pickers", c, "--seed", s, "--hours", hours, "--layout", layout, ...rules, "--out", path.join(dir, `p${c}_s${s}.csv`)] });
   for (const s of NULL) runs.push({ w, args: ["--pickers", 1, "--seed", s, "--hours", hours, "--layout", layout, ...rules, "--out", path.join(dir, `p1_s${s}.csv`)] });
 }

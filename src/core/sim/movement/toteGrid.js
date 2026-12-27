@@ -517,7 +517,7 @@ class ToteGrid extends TrafficGrid {
       else pr.until = -1;
     }
     pr.gx = gx; pr.gz = gz;
-    if (this.free && pr.step !== step) pr.company = this.companyIn(id, wp); // the walk to this waypoint begins
+    if (this.free && pr.step !== step) pr.company = this.companyIn(id, wp, peers); // the walk to this waypoint begins
     const r = this.stepTo(id, x, z, gx, gz, reach, k, aimed ? wp.z : gz, !aimed);
     // Two next to each other who have both got no nearer their waypoints for STUCK_TICKS: the one with less right of way
     // (no leave in hand before the other, then the higher id) stands aside, off the other's way.
@@ -598,11 +598,12 @@ class ToteGrid extends TrafficGrid {
     return { x: x + dir * LANE_AHEAD, z: lz, isWp: false, aimed: true };
   }
 
-  // Free: somebody else in the aisle of the pick waypoint wp, now.
-  companyIn(id, wp) {
+  // Free: somebody else in the aisle of the pick waypoint wp as the tick began (peers: picking.js's snapshot, so the
+  // order in which people walk within a tick does not matter).
+  companyIn(id, wp, peers) {
     const k = wp.stopIndex >= 0 ? this.aisleOfPoint(wp) : -1;
     if (k < 0) return false;
-    for (const [oid, o] of this.bodies) if (oid !== id && this.aisleCode(o.x, o.z) >= 0 && this.rowAt(o.z) === k) return true;
+    for (const o of peers) if (o.id !== id && this.aisleCode(o.x, o.z) >= 0 && this.rowAt(o.z) === k) return true;
     return false;
   }
   // Seconds a pick that starts now costs on top (picking.js): companySec once, if its walk began with company and it is
