@@ -145,7 +145,9 @@ else (async () => {
     await shoot("reading-fix-en-1440-light");
     // The example opens without a click, and its answer is the saved one.
     await open("?lang=en", 1440, "light");
-    assert.match(await ev("document.getElementById('ask-head').textContent"), /^3 pickers are enough: the last order is packed at 12:20/);
+    // (its first sentence from the saved answer, src/ask/answers/cli/example.json, so a change of the answer's words cannot leave it stale)
+    const savedHead = JSON.parse(fs.readFileSync(path.join(ROOT, "src/ask/answers/cli/example.json"), "utf8")).answer.split(/(?<=\.) /)[0], shownHead = await ev("document.getElementById('ask-head').textContent");
+    assert.ok(shownHead.startsWith(savedHead), `the example's answer is not the saved one: ${shownHead}`);
     // Keyboard alone: Tab reaches the language link, the file chooser, the deadline, the paste box and its button, the 3D link.
     const reached = new Set();
     for (let i = 0; i < 40; i++) {
