@@ -16,7 +16,7 @@
 .rm [hidden] { display: none !important; }
 .rm-note:empty, .rm-products-then:empty, .rm-counted:empty, .rm-round:empty, .rm-fit:empty, .rm-line:empty { display: none; }
 .rm-note, .rm-cannot, .rm-counted, .rm-shades, .rm-floor-line { color: var(--muted); font-size: 0.9rem; margin: 0.25rem 0; }
-.rm-cannot { margin-top: 1.25rem; }
+.rm-cannot { margin-top: 0.5rem; }
 .rm-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .rm button:disabled { opacity: 0.4; cursor: not-allowed; }
 
@@ -31,10 +31,10 @@
 .rm-stage:not(.rm-two) .rm-cap { display: none; }
 .rm-drawing { line-height: 0; }
 .rm-plan { width: 100%; height: auto; max-height: min(36vh, 300px); display: block; }
-.rm-units { position: absolute; top: 0.4rem; right: 0; z-index: 1; display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--bg); }
+.rm-stage-bar { display: flex; justify-content: flex-end; margin-bottom: 0.25rem; }
+.rm-units { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--bg); }
 .rm-unit-choice { min-width: 44px; min-height: 44px; padding: 0 0.5rem; border: 0; border-radius: 0; background: transparent; color: var(--accent); font-size: 0.85rem; }
 .rm-unit-choice[aria-pressed="true"] { background: var(--accent); color: var(--bg); }
-.rm-two .rm-units { top: auto; bottom: 0.5rem; }
 
 /* The steps. */
 .rm-steps { display: grid; gap: 1rem; min-width: 0; container: steps / inline-size; }
@@ -45,14 +45,14 @@
 
 /* Step 1: a row a number: the label, then the room's stepper and, when "What if" is open, the changed room's. */
 .rm-form { display: grid; gap: 0.6rem; }
-.rm-cols, .rm-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.2rem 0.75rem; align-items: center; }
+.rm-cols, .rm-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.2rem 0.5rem; align-items: center; }
 .rm-cols { color: var(--muted); font-size: 0.82rem; font-weight: 600; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .rm-cols-gap { display: none; }
 .rm-form:has(.rm-cell-then:not([hidden])) .rm-field { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .rm-field-label { font-weight: 600; grid-column: 1 / -1; }
 .rm-unit { color: var(--muted); font-weight: 400; }
 .rm-cell { min-width: 0; display: grid; gap: 0.15rem; }
-.rm-cell-then .rm-step { border-left: 3px solid var(--rm-route); padding-left: 0.35rem; }
+.rm-cell-then input[type="text"] { border-color: var(--rm-route); box-shadow: inset 0 -3px 0 var(--rm-route); }
 .rm-hint { color: var(--muted); font-size: 0.82rem; }
 .rm-hint:empty { display: none; }
 .rm-step { display: flex; align-items: center; gap: 0.3rem; }
@@ -98,7 +98,9 @@
 .rm-line.rm-quiet, .rm-line.rm-busy { font-weight: 400; color: var(--muted); font-size: 0.95rem; }
 .rm-line.rm-refused, .rm-line.rm-error { border-left: 4px solid var(--warn-line); padding-left: 0.6rem; }
 .rm-products-then { font-weight: 600; }
-.rm-people { justify-self: start; min-height: 48px; }
+.rm-people { justify-self: start; min-height: 48px; margin-top: 0.25rem; }
+.rm-small { display: grid; gap: 0.1rem; }
+.rm-small .rm-key { margin: 0.2rem 0; }
 
 /* The plan. Its numbers are in metres: text is sized against the room, and hidden where the drawing is too small to read it. */
 .rm-floor { fill: var(--rm-floor); }
@@ -123,7 +125,7 @@
 .rm-dim path { fill: none; stroke: var(--rm-ink); }
 .rm-dim text { fill: var(--rm-ink); font-family: inherit; font-variant-numeric: tabular-nums; }
 @container stage (max-width: 300px) { .rm-dim text, .rm-num, .rm-label { display: none; } }
-@container stage (max-width: 520px) { .rm-two .rm-dim text, .rm-two .rm-num, .rm-two .rm-label { display: none; } }
+@container stage (max-width: 640px) { .rm-two .rm-dim text, .rm-two .rm-num, .rm-two .rm-label { display: none; } }
 
 @container steps (min-width: 440px) {
   .rm-carry { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -146,8 +148,6 @@
   .rm-steps { order: 1; }
   .rm-plan { max-height: min(calc(100vh - 3rem), 780px); }
   .rm-two .rm-plan { max-height: min(calc(100vh - 5rem), 640px); }
-  .rm-units { top: 0; }
-  .rm-two .rm-units { top: 0; bottom: auto; }
 }
 @media (forced-colors: active) {
   .rm-face, .rm-s0, .rm-s1, .rm-s2, .rm-s3, .rm-s4 { fill: CanvasText; } .rm-empty, .rm-floor { fill: Canvas; } .rm-wall, .rm-route { stroke: CanvasText; }

@@ -225,16 +225,17 @@
     // The round: from the table to the front cross aisle, through the aisles, and back (its metres are the count's, legs at packing included).
     const route = round && round.points.length ? [[io, table.y], ...round.points.map(at), [io, table.y]] : null;
     const stand = route && round.at.length ? at(round.at[0]) : [ox + g.rows[Math.max(0, g.ioRow)], y0 + len * 0.45];
-    const m = view.m, dims = [
-      { x1: ox, y1: oy - m * 0.45, x2: ox + g.widthM, y2: oy - m * 0.45, text: view.len(g.widthM) },
+    const m = view.m, wall = Math.max(0.15, fs * 0.35), dims = [
+      { x1: ox, y1: oy - 0.2 - 1.9 * fs, x2: ox + g.widthM, y2: oy - 0.2 - 1.9 * fs, text: view.len(g.widthM) },
       { x1: ox - m * 0.45, y1: y0, x2: ox - m * 0.45, y2: y0 + len, text: view.len(len) },
       { x1: ox + g.widthM + m * 0.45, y1: oy, x2: ox + g.widthM + m * 0.45, y2: oy + g.depthM, text: view.len(g.depthM) },
     ];
     return {
-      W: view.W, D: view.D, walls: { x: ox, y: oy, w: g.widthM, h: g.depthM }, wall: Math.max(0.15, fs * 0.35), faces, runs, shaded: value.size > 0,
+      W: view.W, D: view.D, walls: { x: ox, y: oy, w: g.widthM, h: g.depthM }, wall, faces, runs, shaded: value.size > 0,
       strip: { x: ox, y: front, w: g.widthM, h: B.packDepth }, table, packer: { x: io, y: table.y + table.h + 0.35, carry: 0 },
       person: { x: stand[0], y: stand[1], carry: view.carry || rc.TOTE_UNITS }, route, stops: route ? round.at.map(at) : [],
-      nums: g.rows.map((z, i) => ({ x: ox + z, y: oy + g.backX + fs * 0.35, text: String(i + 1) })), dims,
+      // The aisle numbers outside the back wall, over each aisle: no round passes there.
+      nums: g.rows.map((z, i) => ({ x: ox + z, y: oy - wall - 0.12, text: String(i + 1) })), dims,
       bar: { x: ox + 0.5, y: front + B.packDepth - 0.5, len: 1 },
       label: { x: io - tableW / 2 - 0.4, y: table.y + 0.4 + fs * 0.35 }, font: fs,
     };
@@ -242,7 +243,7 @@
   /** The shared view of both drawings: one scale, the larger of the two rooms, with room around it for the measures. */
   function viewOf(rc, forms) {
     const gs = forms.map((f) => rc.geometryOf(rc.normalizeRoom(f).room)), w = Math.max(...gs.map((g) => g.widthM)), d = Math.max(...gs.map((g) => g.depthM));
-    const font = Math.max(w, d) / 30, m = 0.4 + 2.4 * font; // a measure line and its number beside the walls
+    const font = Math.max(w, d) / 26, m = 0.4 + 3.2 * font; // the measure lines and their numbers beside the walls, the aisle numbers above
     return { W: w + 2 * m, D: d + m + 0.5, m, font };
   }
 
@@ -461,14 +462,14 @@
       s("g", {}, ...dr.faces.map((f) => rect(shade(f), f))),
       s("path", { class: "rm-upright", d: uprights, "stroke-width": fs * 0.05 }),
       s("g", { class: "rm-rack" }, ...dr.runs.map((r) => rect("", r, { "stroke-width": fs * 0.06 }))),
-      s("g", { class: "rm-num" }, ...dr.nums.map((n) => s("text", { x: n.x, y: n.y, "font-size": fs * 0.9, "text-anchor": "middle" }, n.text))),
+      s("g", { class: "rm-num" }, ...dr.nums.map((n) => s("text", { x: n.x, y: n.y, "font-size": fs * 0.85, "text-anchor": "middle" }, n.text))),
       rect("rm-table", dr.table, { rx: 0.08 }),
       s("text", { class: "rm-label", x: dr.label.x, y: dr.label.y, "font-size": fs, "text-anchor": "end" }, W.key.packing),
       ...(dr.route ? [s("polyline", { class: "rm-route", points: dr.route.map(([x, y]) => `${fix(x)},${fix(y)}`).join(" "), "stroke-width": fs * 0.16 }),
         s("g", { class: "rm-stop" }, ...dr.stops.map(([x, y]) => s("circle", { cx: x, cy: y, r: fs * 0.2 })))] : []),
       personOf(s, dr.packer, "rm-person rm-packer"), personOf(s, p, "rm-person rm-picker"),
       s("g", { class: "rm-bar" }, s("rect", { x: b.x, y: b.y - 0.06, width: b.len, height: 0.12 }), s("text", { class: "rm-label", x: b.x + b.len + 0.25, y: b.y + fs * 0.35, "font-size": fs }, W.key.metre)),
-      rect("rm-wall", dr.walls, { "stroke-width": dr.wall }),
+      rect("rm-wall", { x: dr.walls.x - dr.wall / 2, y: dr.walls.y - dr.wall / 2, w: dr.walls.w + dr.wall, h: dr.walls.h + dr.wall }, { "stroke-width": dr.wall }),
       ...dr.dims.map(dim));
   }
 
@@ -597,7 +598,7 @@
     const panel = el("div", { id: "rm-whatif", class: "rm-whatif-panel" }, el("div", { class: "rm-readies", role: "group", "aria-label": W.thenHead }, ready, back), productsThen, line, lineNote, fitThen, roundThen);
     const people = o.onPeople ? el("button", { type: "button", class: "rm-people primary" }, W.people) : null;
     if (people) people.addEventListener("click", () => o.onPeople(payload()));
-    const stage = el("div", { class: "rm-stage" }, el("div", { class: "rm-units", role: "group", "aria-label": W.unit }, unitButtons), el("div", { class: "rm-drawings" }, fig.now.node, fig.then.node));
+    const stage = el("div", { class: "rm-stage" }, el("div", { class: "rm-stage-bar" }, el("div", { class: "rm-units", role: "group", "aria-label": W.unit }, unitButtons)), el("div", { class: "rm-drawings" }, fig.now.node, fig.then.node));
     const stepOf = (n, head, ...kids) => el("section", { class: "rm-stepbox", "aria-labelledby": `rm-step${n}` }, el("h3", { id: `rm-step${n}` }, head), ...kids);
 
     // The drawing first, and it stays: on a phone at the top of the screen while the numbers go by below it; where the part
@@ -608,9 +609,10 @@
         el("div", { class: "rm-steps" },
           stepOf(1, W.steps.room, el("form", { class: "rm-form" }, cols, KEYS.map(row)), whereSet, oneDay),
           stepOf(2, W.steps.carry, carrySet),
-          stepOf(3, W.steps.answer, fitP, floorP, roundP, shadesP, key, countedP),
+          // Step 3 is the answer: what the room holds and walks in two lines, then the question of the people it needs.
+          stepOf(3, W.steps.answer, fitP, roundP, people),
           el("section", { class: "rm-stepbox rm-whatif-box" }, toggle, panel),
-          people, cannotP))));
+          el("div", { class: "rm-small" }, floorP, shadesP, key, countedP, cannotP)))));
 
     function typed(which, k, raw, final) {
       const v = readValue(rc, k, raw, st.unit), input = inputs[which][k];
