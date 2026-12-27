@@ -134,7 +134,6 @@ function proposal(example, following) {
   const v = pieces.map((_, k) => k).filter((k) => vary[k]);
   if (v.length >= 3) return { aisle: v[0], bay: v[1], level: v[2] };
   if (v.length === 2) return { aisle: v[0], bay: v[1], level: null };
-  if (v.length === 1) return { aisle: v[0], bay: null, level: null };
   return { aisle: null, bay: null, level: null };
 }
 
@@ -153,7 +152,7 @@ function partsAsk(codes, pat) {
 function cutAsk(codes, pat) {
   const code = pat.example, cut = proposeCut(code), pieces = slices(code, cut), proposalOf = { cut, aisle: cut.length > 0 ? 0 : null, bay: cut.length > 1 ? 1 : null, level: cut.length > 2 ? 2 : null };
   const lens = [...new Set(pat.following.map((c) => c.length))];
-  const what = /^\d+$/.test(code) ? `${code.length} digits with nothing between them` : `${quote(code)} has no mark between its numbers`;
+  const what = /^\d+$/.test(code) ? `${code.length} digits with nothing between them` : "a code with no mark between its numbers";
   const sizes = proposalOf.level !== null ? `${cut[0]}, ${cut[1]} and ${cut[2]}` : cut.join(" and ");
   const question = `The parts of ${quote(code)}, the first place of your file, cannot be seen: it is ${what}${lens.length > 1 ? " (your places are not all as long)" : ""}. How many characters has the aisle, how many the bay and how many the shelf (the level)? My proposal, to be confirmed: ${sizes} ("${pieces.slice(0, 3).join('", "')}"). Say so with places ${JSON.stringify({ cut, aisle: proposalOf.aisle, bay: proposalOf.bay, level: proposalOf.level })} (the pieces of the cut are numbered from 0; null: it has none).`;
   return { ask: { field: "places", kind: "cut", label: "aisle, bay and shelf", code, parts: pieces, questions: [], candidates: [], best: proposalOf, option: { places: proposalOf }, samples: pat.following.slice(0, 3) }, question };
@@ -206,8 +205,8 @@ function roomOf(items, codes, parts, pat, how) {
     if (hasBay) { const bays = [...asl.values()].map((s) => s.size); room.baysPerAisle = { min: Math.min(...bays), median: median(bays), max: Math.max(...bays) }; }
     if (hasLevel) { room.levels = lv.size; room.shelvesAbove = Math.max(...[...above.values()].map((s) => s.size)); }
   }
-  said.push(`${nice(room.placesInUse)} places hold products${room.known && room.aisles !== null ? `, in ${nice(room.aisles)} ${room.aisles === 1 ? "aisle" : "aisles"}` : ""}${room.baysPerAisle ? `, ${room.baysPerAisle.min === room.baysPerAisle.max ? room.baysPerAisle.max : `${room.baysPerAisle.min} to ${room.baysPerAisle.max}`} bays along an aisle` : ""}${room.shelvesAbove ? `, up to ${room.shelvesAbove} ${room.shelvesAbove === 1 ? "shelf" : "shelves"} one above the other` : ""}.`);
-  said.push(`${nice(room.products)} products stand in ${room.productsPerPlace.max <= 1 ? "one place each" : `${nice(room.placesInUse)} places, at most ${room.productsPerPlace.max} in one place`}; ${nice(several)} of them in more than one place.`);
+  said.push(`${nice(room.placesInUse)} ${room.placesInUse === 1 ? "place holds" : "places hold"} products${room.known && room.aisles !== null ? `, in ${nice(room.aisles)} ${room.aisles === 1 ? "aisle" : "aisles"}` : ""}${room.baysPerAisle ? `, ${room.baysPerAisle.min === room.baysPerAisle.max ? room.baysPerAisle.max : `${room.baysPerAisle.min} to ${room.baysPerAisle.max}`} bays along an aisle` : ""}${room.shelvesAbove ? `, up to ${room.shelvesAbove} ${room.shelvesAbove === 1 ? "shelf" : "shelves"} one above the other` : ""}.`);
+  said.push(`${nice(room.products)} ${room.products === 1 ? "product" : "products"}: ${nice(several)} stand${several === 1 ? "s" : ""} in more than one place; the busiest place holds ${nice(room.productsPerPlace.max)}.`);
   if (how === "unknown") said.push("Aisles, bays and shelves can be counted when it is known which part of a code is which (the question above).");
   if (pat.notFollowing.length) said.push(`${nice(pat.notFollowing.length)} ${pat.notFollowing.length === 1 ? "code does" : "codes do"} not look like the others (${pat.notFollowing.slice(0, 5).map(quote).join(", ")}${pat.notFollowing.length > 5 ? ", ..." : ""}), so ${pat.notFollowing.length === 1 ? "it is" : "they are"} left out of the count of aisles, bays and shelves; ${pat.notFollowing.length === 1 ? "its rows stay" : "their rows stay"} in the list.`);
   room.said = said;
@@ -255,6 +254,9 @@ function readLocations(text, options = {}) {
   if (badQty.length) res.warnings.push(`The quantity of ${lines(badQty)} is not a number; those rows are read without a quantity.`);
   if (at.qty === undefined) res.warnings.push("No quantity column: the file says where a product stands and not how many.");
   if (!res.items.length) { res.errors.push("no rows with a product and a place"); return res; }
+  const distinct = new Set(res.items.map((i) => i.place));
+  if (distinct.size === 1 && res.items.length >= 3) { res.errors.push(`every row has the same place (${quote([...distinct][0])} in "${header[at.place]}"): that is a warehouse, not a bin, so the file does not say where each product stands. Name the column that does with ${columnsSetting({ place: "<header>" })}.`); return res; }
+  if (distinct.size === 2 && res.items.length >= 6) res.warnings.push(`Only two different places (${[...distinct].map(quote).join(" and ")}): they look like warehouses or zones more than shelves.`);
   Object.defineProperty(res, "table", { value: { header, rows, sep }, enumerable: false });
 
   // The codes.

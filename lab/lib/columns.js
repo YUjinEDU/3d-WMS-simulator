@@ -84,9 +84,9 @@ const MORE = {
 // quantities that are something else (a minimum, a count, a reorder point). Same sources as above: the help pages of the systems that publish such an import
 // (OpenBoxes, NetSuite, Business Central, Odoo, JTL, Visma, Etibas, Shopify ...) and the translations of their words. A word of these groups changes nothing in a
 // file of orders: the order reader never asks for the tags place, locw, wh, stockq, avail, lnot.
-MORE.place = W(`bin bins shelf shelves rack racks slot slots cell cells kiste kisten raf raflar rak regal regale stellplatz stellplaetze fach lagerplatz lagerplatze lagerplats lagerplads lagerplass lagerort lagerorte
+MORE.place = W(`platz plaetze placement placements bin bins shelf shelves rack racks slot slots cell cells kiste kisten raf raflar rak regal regale stellplatz stellplaetze fach lagerplatz lagerplatze lagerplats lagerplads lagerplass lagerort lagerorte
     scaffale scaffali estante estantes prateleira prateleiras etagere etageres casier bac hylly hylla uloziste police regalu 库位 庫位 货位 貨位 仓位 倉位 储位 儲位 保管場所 置場 棚番 棚 적재위치 보관위치 ячейка ячейки`);
-MORE.locw = W(`location locations loc locn locatie locaties ubicacion ubicaciones ubicazione ubicazioni emplacement emplacements lokasyon lokasi lokalizacja lokacija lokacije lokasjon lokation lokalisation standort
+MORE.locw = W(`place places storage localizacao localizacion localizzazione localisation local locais ตำแหน่ง location locations loc locn locatie locaties ubicacion ubicaciones ubicazione ubicazioni emplacement emplacements lokasyon lokasi lokalizacja lokacija lokacije lokasjon lokation lokalisation standort
     sijainti placering ubicacao polozenie polozenia position positionen plaats plek vitri miejsce umisteni pozice 位置 로케이션 ロケーション 위치`);
 MORE.wh = W(`warehouse warehouses depot depots depo almacen almacenes magazzino magazyn magazijn entrepot lager lagret kho sklad site hub 仓库 倉庫 창고 склад armazem deposito magasin`);
 MORE.stockq = W(`stock stocks stok stoc existencias existencia inventory inventario onhand qoh voorraad bestand lagerbestand saldo stan stav 在庫 現在庫 库存 庫存 재고 재고수량 estoque`);
@@ -233,12 +233,12 @@ function locationScores(t) {
   if (placeWord) s.sku = 0; // "Product Location"
   if ((t.qty > 0 || t.stockq > 0) && !t.money && !t.moneyw && !placeWord && !t.when) s.qty = t.lnot ? 0.35 : t.avail ? 0.75 : t.unit || t.uom ? 0.5 : t.qty ? 0.9 : 0.8; // "Quantity On Hand", "Available Quantity", "Min. Qty.", "Counted"
   else if (t.unit && !t.money && !t.product && !placeWord && t.words.length <= 2) s.qty = 0.5;
-  if (t.place > 0) s.place = 0.95; else if (t.locw > 0 && !wh) s.place = 0.7; // "Bin", "Lagerplatz", "库位" say a place; "Location" may be the warehouse
+  if (t.place > 0) s.place = 0.95; else if (t.locw > 0) s.place = wh ? 0.55 : 0.7; // "Pozice ve skladu" (position in the warehouse) is a place, "Warehouse location" may be the warehouse: the cells say // "Bin", "Lagerplatz", "库位" say a place; "Location" may be the warehouse
   if (s.place) {
     if (t.words.some((w) => META.has(w))) s.place = Math.min(s.place, 0.3); // "Bin Type Code", "Zone Code", "Location Status"
     if (t.words.some((w) => !OF.has(w) && !/^\d+$/.test(w))) s.place -= 0.15; // a word nobody knows beside it ("Bin Rankin")
     if (t.id) s.place += 0.02;
-    if (t.product || t.qty || t.when || t.money) s.place = Math.min(s.place, 0.3);
+    if (t.qty || t.when || t.money) s.place = Math.min(s.place, 0.3);
   }
   return s;
 }
