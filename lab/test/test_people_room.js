@@ -108,44 +108,49 @@ const notYours = /not yours|1\.47 m|three corridors|narrow aisles|trolley/;
   await assert.rejects(call("why", { file: WEBSHOP, room: GARAGE, pickers: 2, packers: 2 }, ctx), tooSmall, "why: the same");
   ok("a room that does not fit its building is refused by people and why in the words of rooms (the garage: 10 m x 6 m)");
 
-  // packingFrom: only the table moved, so every product stands where it stood (the example of the page, and webshop.csv);
-  // without it the products are placed again around the new table, which is what the key is there to stop.
+  // A changed room (roomNow, as the page's form sends it, or then=, as on the command line): the products placed in the room
+  // now and carried into the changed one as the rooms tool carries them (roomCount carryInto), the seconds a pick the room now's.
   const EXAMPLE = path.join(root, "src/ask/examples/footwear-2023-01-12.csv");
+  const answer = (file, room, then, extra = {}) => { const q = open({ text: text(file), encoding: null, ...extra.source }, { room, ...(then !== undefined && { then }), ...extra.input }, null), day = q.forDay(q.asks.at(-1));
+    return { data: day.room.data, map: new Map(q.base("day.csv", day, { packers: 2 }).layout.placement.map(([id, p]) => [p, id])) }; };
+  const sorted = (m) => JSON.stringify([...m].sort());
+  // A moved table: every product where it stood (the example of the page, and webshop.csv); alone, placed again around the new table.
   for (const [name, file, room] of [["the example", EXAMPLE, { aisles: 12, aisleLengthM: 14.4, aisleWidthM: 1.5, levels: 4, productsPerShelf: 2 }], ["webshop.csv", WEBSHOP, OBJECT]]) {
-    const at = (r) => { const q = open({ text: text(file), encoding: null }, { room: r }, null), day = q.forDay(q.asks.at(-1)); return { data: day.room.data, map: new Map(q.base("day.csv", day, { packers: 2 }).layout.placement.map(([id, p]) => [p, id])) }; };
-    const was = at(room), kept = at({ ...room, packing: "left", packingFrom: "middle" }), again = at({ ...room, packing: "left" });
-    assert.ok(was.map.size > 0);
-    assert.deepEqual([...kept.map].sort(), [...was.map].sort(), `${name}: the same list of places before and after the table moved`);
-    assert.notDeepEqual([...again.map].sort(), [...was.map].sort(), `${name}: placed again around the new table without packingFrom`);
-    assert.equal(kept.data.places.tableFrom, "middle");
-    assert.equal(at({ ...room, packingFrom: "middle" }).data.places.tableFrom, undefined, "a table where it stood moved nothing");
+    const was = answer(file, room), kept = answer(file, { ...room, packing: "left", roomNow: room }), cli = answer(file, room, "packing=left"), again = answer(file, { ...room, packing: "left" });
+    assert.ok(was.map.size > 0 && sorted(kept.map) === sorted(was.map) && sorted(cli.map) === sorted(was.map), `${name}: not the same places before and after the table moved`);
+    assert.notEqual(sorted(again.map), sorted(was.map), `${name}: a room alone with the table moved is placed again around it`);
+    assert.ok(kept.data.places.tableFrom === "middle" && cli.data.places.tableFrom === "middle" && again.data.places.tableFrom === undefined);
     assert.ok(roomSentences(kept.data, "en").some((x) => / They stand where they stood with the packing table in the middle of the front wall: only the table moved\./.test(x)));
     assert.ok(roomSentences(kept.data, "ko").some((x) => /포장대가 앞벽 가운데에 있을 때의 자리에 그대로 있고/.test(x)));
     assert.ok(!roomSentences(again.data, "en").some((x) => /only the table moved/.test(x)));
   }
-  // A pace typed for the room now, the answer for a changed room (then=, or the page's paceIn): the same people, so the same
-  // seconds a pick; the lines an hour that follow there are said. Without it a longer walk is taken back by a faster pick.
+  ok("a moved table (roomNow, then=): the example's and webshop.csv's products on the same places before and after, said in both languages; a room alone placed again");
+  // By the shelf, with the shop's list (webshop_places.csv, a room of 2 aisles and 4 bays): 3 aisles, one bay more, the table
+  // moved; every product where compareRooms (its moves) puts it, the seconds a pick the room now's, and the list said to be
+  // another room only where it is.
   {
-    const R = { aisles: 6, aisleLengthM: 7.2, aisleWidthM: 1.5, levels: 4, productsPerShelf: 2, pace: 60 }, S = { ...R, products: "scattered" };
-    const pick = (room, then) => { const q = open({ text: shop, encoding: null }, { room, ...(then !== undefined && { then }) }, null), day = q.forDay(q.asks.at(-1)); return day.room.data; };
-    const now = pick(R).pace, moved = pick(R, "packing=left"), movedPage = pick({ ...R, packing: "left", packingFrom: "middle", paceIn: R }), alone = pick({ ...R, packing: "left" }).pace;
-    assert.equal(now.pickSec, 28.9);
-    assert.ok(moved.pace.pickSec === now.pickSec && movedPage.pace.pickSec === now.pickSec && moved.pace.roomNow && movedPage.pace.roomNow && alone.pickSec < now.pickSec, `the table moved: ${moved.pace.pickSec} and ${movedPage.pace.pickSec} s against ${now.pickSec} s now (${alone.pickSec} s fitted again)`);
-    assert.equal(moved.places.tableFrom, "middle", "then= packing= alone keeps the products on their shelves");
-    assert.ok(moved.pace.on < 60, `the longer walk gives fewer lines an hour (${moved.pace.on})`);
-    const sNow = pick(S).pace, more = pick(S, { aisles: 7 }), morePage = pick({ ...S, aisles: 7, paceIn: S }), moreAlone = pick({ ...S, aisles: 7 }).pace;
-    assert.ok(more.pace.pickSec === sNow.pickSec && morePage.pace.pickSec === sNow.pickSec && moreAlone.pickSec !== sNow.pickSec, `one more aisle, products in no order: ${more.pace.pickSec} and ${morePage.pace.pickSec} s against ${sNow.pickSec} s now (${moreAlone.pickSec} s fitted again)`);
-    assert.equal(more.form.aisles, 7, "then= answers the changed room");
-    assert.equal(more.places.rule, "scattered", "then= keeps the rule of the room now");
-    assert.ok(roomSentences(more, "en").some((x) => /^One person picks 60 order lines in an hour of picking in the room now, as you said: that is [\d.]+ s a pick at the shelf\. The same people pick as fast in this room, where its walk makes that about (\d+) lines an hour\./.test(x) && x.includes(`about ${Math.round(more.pace.on)} lines`)));
-    assert.ok(roomSentences(more, "ko").some((x) => x.startsWith("지금 방에서 한 사람이 피킹하는 한 시간에 주문 60줄을 집습니다") && x.includes(`약 ${Math.round(more.pace.on)}줄`)));
-    assert.ok(!pick({ ...S, aisles: 7, paceIn: S, pace: undefined }).pace.roomNow, "no pace typed: nothing kept, the engine's own");
+    const LIST = text(path.join(samples, "people/webshop_places.csv")), parts = "aisle=1 bay=2 shelf=3", listed = { source: { where: { text: LIST } }, input: { parts } };
+    const R = { aisles: 2, aisleLengthM: 4.8, aisleWidthM: 1.5, levels: 4, productsPerShelf: 2, pace: 60 }, rc = require("../lib/roomCount"), { readTable } = require("../lib/orders");
+    const { listWhere, listOn } = require("../lib/listPlace"), items = readTable(shop, { keepBig: true }).items, lw = listWhere(LIST, items, { parts });
+    const { room: nowRoom } = rc.normalizeRoom(R), inputs = rc.dayInputs(items), day = rc.prepareDay(inputs, inputs.days[0].day), list = listOn(lw, nowRoom).list;
+    const nowAnswer = answer(WEBSHOP, R, undefined, listed);
+    for (const [name, change, gone] of [["3 aisles", { aisles: 3 }, true], ["one bay more", { aisleLengthM: 6 }, false], ["the table at the left", { packing: "left" }, false]]) {
+      const then = { ...R, ...change }, c = rc.compareRooms(nowRoom, rc.normalizeRoom(then).room, day, { rule: "given", list }, { parts: false, closeUp: false });
+      const want = new Map(c.moves.length ? c.moves.map((m) => [m.product, m.to]) : Object.entries(list));
+      const page = answer(WEBSHOP, { ...then, roomNow: R }, undefined, listed), cli = answer(WEBSHOP, R, change, listed);
+      const same = [...want].filter(([x, id]) => page.map.get(x) === id).length;
+      assert.ok(want.size === 58 && same === 58 && sorted(cli.map) === sorted(page.map), `${name}: ${same} of ${want.size} products where compareRooms puts them`);
+      assert.ok(page.data.pace.pickSec === nowAnswer.data.pace.pickSec && page.data.pace.roomNow, `${name}: ${page.data.pace.pickSec} s a pick against ${nowAnswer.data.pace.pickSec} s in the room now`);
+      assert.equal(!!page.data.places.listGone, gone, `${name}: the list said to be another room (${JSON.stringify(page.data.places.listGone)})`);
+      const en = roomSentences(page.data, "en").some((x) => /Your list describes a room of 2 aisles, not this one of 3: its products go over into it in their order along the walk from packing/.test(x));
+      const ko = roomSentences(page.data, "ko").some((x) => /목록은 통로 2개의 방을 적은 것이라 통로 3개인 이 방과 다릅니다/.test(x));
+      assert.ok(en === gone && ko === gone, `${name}: the list's sentence ${gone ? "missing" : "said"}`);
+    }
+    // closed up towards packing, a change of the room now's products: as the rooms tool closes them up
+    const closed = answer(WEBSHOP, { ...R, aisles: 3, products: "closed-up", roomNow: R }, undefined, listed), closedCli = answer(WEBSHOP, R, "aisles=3 products=closed-up", listed);
+    assert.ok(closed.data.places.rule === "closed-up" && sorted(closed.map) === sorted(closedCli.map) && roomSentences(closed.data, "en").some((x) => /stand closed up towards packing/.test(x)), "closed up: not counted as the rooms tool closes them up");
   }
-  await refuses({ then: "aisles=7" }, /then \(only what changes in the room\) goes with a room/, "then= without a room");
-  await refuses({ room: ROOM, then: "products=closed-up" }, /closed-up/, "then= closed-up: people do not close the products up");
-  ok("a pace for the room now and the answer for a changed room (then=, the page's paceIn): webshop.csv's 28.9 s a pick kept with the table moved, and with one more aisle and products in no order; the lines an hour said there, in both languages");
-  await refuses({ room: ROOM + " packing=left packing-from=nowhere" }, /packing=nowhere/, "packingFrom not a side");
-  ok("a moved table (packingFrom): the example's and webshop.csv's products on the same places before and after, said in both languages; placed again without it");
+  ok("a changed room with the shop's list (3 aisles, one bay more, the table moved): 58 of 58 products where compareRooms puts them, the pick of the room now, the list said to be another room only with 3 aisles; closed up as rooms closes them");
 
   // ---- with the engine ----
   const quick = { maxPickers: 3, seeds: [1, 2] };

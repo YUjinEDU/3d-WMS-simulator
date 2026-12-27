@@ -270,11 +270,11 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
     p.press(p.ready()[0]);
     const f = Room.readOrders(lab, { text: FILES.example }), st = p.api.state(), line = Room.lineOf(lab, lang, st, f);
     ok(p.api.payload().then.pace === 150 && line.kind !== "refused" && say(p) === line.text, `${lang} pace: not in the changed room, or the line not the rooms tool's with it: "${say(p)}"`);
-    // People for the changed room keep the seconds a pick of the room now (paceIn), as roomstep.js people() sends the room.
+    // People for the changed room keep the seconds a pick of the room now (roomNow), as roomstep.js people() sends the room.
     const tp = p.api.payload().then, as = ({ carry, pace, ...r }) => ({ ...r, ...(carry && { carry }), ...(pace && { pace }) });
     const pick = (room) => { const q = open({ text: FILES.example, encoding: null }, { room }, null); return q.forDay(q.asks.at(-1)).room.data.pace; };
-    const inNow = pick(as({ ...tp.paceIn, carry: tp.carry, pace: tp.pace })), inThen = pick(as(tp));
-    ok(tp.paceIn && tp.paceIn.aisles === st.now.aisles && inThen.roomNow && inThen.pickSec === inNow.pickSec && inThen.perHour === 150, `${lang} pace: people fit the pick again in the changed room (${inThen.pickSec} s against ${inNow.pickSec} s in the room now)`);
+    const inNow = pick(as({ ...tp.roomNow, carry: tp.carry, pace: tp.pace })), inThen = pick(as(tp));
+    ok(tp.roomNow && tp.roomNow.aisles === st.now.aisles && inThen.roomNow && inThen.pickSec === inNow.pickSec && inThen.perHour === 150, `${lang} pace: people fit the pick again in the changed room (${inThen.pickSec} s against ${inNow.pickSec} s in the room now)`);
     for (const [pace, carry] of [[900, 24], [30, null]]) {
       const far = Room.lineOf(lab, lang, { ...st, now: { ...st.now, pace, carry } }, f);
       ok(far.kind === "refused" && !broken(far.text) && !/pace=|--now|--then/.test(far.text) && (lang === "en" ? new RegExp(`\\b${pace}\\b`).test(far.text) : hangul(far.text)), `${lang} pace: ${pace} not refused in the page's words: "${far.text}"`);
@@ -311,11 +311,9 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
     ok(both.then.count.ok && ids(both.then.count) === ids(both.now.count) && both.then.count.walking.metres !== both.now.count.walking.metres, `${lang} table moved: the products did not stay on their shelves, or the walk did not move`);
     ok(line.kind !== "refused" && say(p) === line.text, `${lang} table moved: the line not the rooms tool's: "${say(p)}"`);
     const tp = p.api.payload().then;
-    ok(tp.packing === "left" && tp.packingFrom === "middle", `${lang} table moved: people not told where it stood (packingFrom ${tp.packingFrom}), so they would place the products again`);
-    ok(!tp.paceIn, `${lang} table moved: a room for the pace sent without a pace`);
+    ok(tp.packing === "left" && tp.roomNow && tp.roomNow.packing === undefined, `${lang} table moved: people not told where it stood (roomNow ${JSON.stringify(tp.roomNow)}), so they would place the products again`);
     p.press(p.doc.find((n) => n.attributes["aria-label"] === `${W.colThen}: ${W.fields.aisles.more}`));
     ok(p.api.state().change.packing === undefined && p.api.state().change.aisles !== undefined && p.ready()[3].attributes["aria-pressed"] === "false", `${lang} table: a shelf changed after the table moved did not drop it`);
-    ok(p.api.payload().then.packingFrom === undefined, `${lang} table: packingFrom sent without a moved table`);
     const lst = Room.readyOf(rc, { ...st, now: { ...st.now, packing: "right" }, change: {} }, f)[3];
     ok(lst.id === "tableMiddle" && lst.change.packing === "middle", `${lang} table at an end: the ready change is not back to the middle`);
     wholeText(p, `${lang} table`);
@@ -329,9 +327,9 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
 }
 
 // ---------- the visitor's list of where products stand ----------
-// Read (setList), it fills the room and is sent as payload.list while it is used (placed on the room now); payload.thenList
-// while it fits the changed room too and the products are not placed by another rule; the count places every product on
-// the shelf people place it on (lab/lib/listPlace.js); removed or not fitting, nothing of it is sent.
+// Read (setList), it fills the room and is sent as payload.list while it is used (placed on the room now), with the changed
+// room too (people carry its products from the room now, then.roomNow); the count places every product on the shelf people
+// place it on (lab/lib/listPlace.js); removed or not fitting, nothing of it is sent.
 {
   const LIST = read("lab/samples/people/webshop_places.csv"), W = EN;
   const p = page("webshop", { lang: "en", people: true }), more = (k) => p.press(p.doc.find((n) => n.attributes["aria-label"] === `${W.colThen}: ${W.fields[k].more}`));
@@ -339,21 +337,50 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
   ok(asked && !asked.ok && asked.parts && !p.api.payload().list && p.api.payload().guessed === true, "list: the parts question not asked, or the list sent before it is answered");
   const parts = asked.parts.guess, f = p.api.setList(LIST, { parts }), st = p.api.state(), pay = p.api.payload();
   ok(f.ok && st.now.aisles === 2 && st.now.bays === 4 && st.now.levels === 4 && st.now.perShelf === 2, `list: the room not filled from it: ${JSON.stringify(st.now)}`);
-  ok(pay.list && pay.list.text === LIST && pay.list.parts === parts && pay.guessed === false && !pay.thenList && !/list|places/.test(p.location.search), `list: not sent as read (${JSON.stringify(pay.list && { ...pay.list, text: pay.list.text.length })}), or in the address`);
+  ok(pay.list && pay.list.text === LIST && pay.list.parts === parts && pay.guessed === false && !/list|places/.test(p.location.search), `list: not sent as read (${JSON.stringify(pay.list && { ...pay.list, text: pay.list.text.length })}), or in the address`);
   const fl = Room.readOrders(lab, { text: FILES.webshop }), lw = lab.listWhere(LIST, fl.items, { parts }), both = Room.countBoth(lab, st, fl, lw);
   const q = open({ text: FILES.webshop, encoding: null, where: { text: LIST } }, { room: (({ carry, pace, ...r }) => r)(pay.room), parts }, null), day = q.forDay(q.asks.at(-1));
   const people = new Map(q.base("day.csv", day, { packers: 2 }).layout.placement.map(([id, x]) => [x, id])), pl = rc.placesOf(both.now.count.room, both.now.count.geometry);
   const counted = new Map([...both.now.count.slotOf].map(([x, k]) => [x, pl.locs[Math.floor(k / both.now.count.room.productsPerShelf)].id]));
   ok(both.list && people.size > 0 && JSON.stringify([...counted].sort()) === JSON.stringify([...people].sort()), `list: the form's count does not put the products where people put them (${counted.size} and ${people.size})`);
   ok(day.room.data.where, "list: people did not use it");
-  more("length"); ok(p.api.payload().thenList === true && p.api.payload().list, `list: a longer aisle is not counted with the list (thenList ${p.api.payload().thenList})`);
+  more("length"); ok(p.api.payload().list && p.api.payload().then.roomNow.aisleLengthM === 4.8, "list: a longer aisle, the list or the room now not sent with it");
   const line = Room.lineOf(lab, "en", p.api.state(), fl, lw), plain = Room.lineOf(lab, "en", p.api.state(), fl);
   ok(line.kind !== "refused" && line.text !== plain.text && p.one("rm-line").textContent === line.text, `list: the rooms tool's line not counted with it: "${line.text}" (without: "${plain.text}")`);
-  more("aisles"); ok(p.api.payload().list && p.api.payload().thenList === undefined, "list: a third aisle, which the list does not have, said to fit it");
-  p.api.setList(null); ok(!p.api.payload().list && p.api.payload().thenList === undefined, "list: removed, still sent");
+  more("aisles"); ok(p.api.payload().list && p.api.payload().then.roomNow.aisles === 2, "list: a third aisle, the list no longer sent with the room now it describes");
+  p.api.setList(null); ok(!p.api.payload().list, "list: removed, still sent");
   const big = page("webshop", { lang: "en" }); big.api.setList(LIST, { parts });
   big.press(big.doc.find((n) => n.attributes["aria-label"] === W.fields.aisles.more));
   ok(!big.api.payload().list, "list: sent with a room of more aisles than it has (people would refuse it)");
+}
+
+// ---------- the changed room the form counts is the one people play ----------
+// Each ready change (one aisle more, wider, best sellers, closed up, the table moved) and a change of shelves, on the example
+// (one day: products in no order) and on webshop.csv with its list: the room as roomstep.js people() sends it (then, with
+// roomNow, carry and pace only when said, products where they stand, the list as where), every product on the shelf the form
+// counts it on (countBoth), and the seconds a pick those of the room now.
+{
+  const LIST = read("lab/samples/people/webshop_places.csv"), parts = "aisle=1 bay=2 shelf=3";
+  const sent = (pay, which, now) => { const room = which === "then" && pay.then, { carry, pace, ...r } = room || pay.room, where = (room && pay.thenWhere) || now || "unknown";
+    return { ...r, ...(carry && { carry }), ...(pace && { pace }), ...(where !== "unknown" && { products: where }) }; };
+  const placed = (file, room, list) => { const q = open({ text: FILES[file], encoding: null, ...(list && { where: { text: list.text } }) }, { room, ...(list && { parts: list.parts }) }, null), day = q.forDay(q.asks.at(-1));
+    return { map: new Map(q.base("day.csv", day, { packers: 2 }).layout.placement.map(([id, x]) => [x, id])), pace: day.room.data.pace }; };
+  const ids = (c) => { const pl = rc.placesOf(c.room, c.geometry); return new Map([...c.slotOf].map(([x, k]) => [x, pl.locs[Math.floor(k / c.room.productsPerShelf)].id])); };
+  // ("I don't know" on a file of several days is not among them: the form draws it in no order, people take best sellers.)
+  for (const [file, withList, where] of [["example", false], ["webshop", false, "scattered"], ["webshop", false, "beside-packing"], ["webshop", true]]) for (const press of [0, 1, 2, 3, "levels"]) {
+    const p = page(file, { lang: "en", more: { readFile: async (f) => f.content } });
+    if (withList) p.api.setList(LIST, { parts });
+    if (where) { const r = p.doc.byId(`rm-where-${where}`); r.checked = true; r.fire("change"); p.run(); }
+    p.type("rm-pace", "60", false);
+    if (press === "levels") p.press(p.doc.find((n) => n.attributes["aria-label"] === `${EN.colThen}: ${EN.fields.levels.more}`));
+    else { const r = p.ready()[press]; if (!r || r.disabled) continue; p.press(r); }
+    const pay = p.api.payload(), st = p.api.state(), fl = Room.readOrders(lab, { text: FILES[file] });
+    if (!pay.then) continue;
+    const both = Room.countBoth(lab, st, fl, withList ? lab.listWhere(LIST, fl.items, { parts }) : null), form = ids(both.then.count);
+    const people = placed(file, sent(pay, "then", where), pay.list), now = placed(file, sent(pay, "now", where), pay.list), same = [...form].filter(([x, id]) => people.map.get(x) === id).length;
+    ok(both.then.count.ok && same === form.size && same === people.map.size, `${file} ${where || ""} ${press}: ${same} of ${form.size} products where the form counts them (${JSON.stringify(st.change)})`);
+    ok(people.pace.pickSec === now.pace.pickSec && people.pace.roomNow, `${file} ${press}: ${people.pace.pickSec} s a pick in the changed room, ${now.pace.pickSec} s in the room now`);
+  }
 }
 
 // ---------- "What if" closed, the unit, the carry field, the limits sentence ----------

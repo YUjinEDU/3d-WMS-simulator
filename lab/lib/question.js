@@ -131,18 +131,24 @@ function open(source, input, warehouseIn) {
   const listBays = listed ? ((listed.way.sides === "odd-even") ? listed.where.room.bays.parity : listed.where.room.bays.along) : null;
   // An order file its reader refuses is refused first: without it the list gives no aisles, and the room's own refusal would hide the file's.
   const listOpts = listed ? { defaults: { aisles: listed.where.room.aisles, shelves: listed.where.room.shelves }, bays: listBays } : {};
-  const now = input.room === undefined || unread ? null : roomOf(input.room, listOpts);
   if (input.then !== undefined && input.room === undefined) throw new RoomError("thenNeedsRoom", {});
-  // then= (as rooms --then: only what changes): the answer is for the changed room; products stand by the rule of the room now
-  // unless then= says otherwise, and the seconds a pick are the room now's (paceRoom below).
-  const changed = now && input.then !== undefined ? roomOf(input.then, listOpts, now) : null;
-  if (changed && changed.values.products === "closed-up") throw new RoomError("notWhere", { value: "closed-up" });
-  const room = changed ? { ...changed, notes: [...now.notes, ...changed.notes] } : now, products = changed ? changed.products ?? now.products : now?.products;
-  // The room the seconds a pick are found in when the answer is for a changed room (the same people and goods): the room now
-  // (then=), or the one the page's form sends with its changed room (paceIn, the room now as an object). A moved table alone
-  // (packingFrom) is the same room with the table where it stood (roomFor).
-  const paceSpec = !changed && input.room && typeof input.room === "object" ? input.room.paceIn : undefined;
-  const paceRoom = changed ? now : paceSpec !== undefined ? roomOf(paceSpec, listOpts) : null;
+  // The answer for a changed room: the room now with then= (as rooms --then, only what changes), or the changed room with the
+  // room now in it as roomNow (an object, as the page's form sends it). The products are placed in the room now, by its rule or
+  // the list, and carried into the changed room as the rooms tool carries them (roomCount carryInto, in roomFill); the seconds
+  // a pick are found in the room now (the same people and goods). target: the rule the change places the products by, if any.
+  const asked = input.room === undefined || unread ? null : input.room, withNow = asked && typeof asked === "object" && !Array.isArray(asked) && asked.roomNow !== undefined;
+  let room = null, before = null, target = null;
+  if (withNow) {
+    const { roomNow, ...changedSpec } = asked, closed = changedSpec.products === "closed-up";
+    if (closed) delete changedSpec.products; // closed up is a change of the room now's products, not a rule of a room alone
+    before = roomOf(roomNow, listOpts); room = roomOf(changedSpec, listOpts);
+    // the page gives the changed room the room now's rule when the change is not one of where products stand
+    target = closed ? "closed-up" : changedSpec.products !== undefined && room.products !== before.products ? room.products : null;
+  } else if (asked !== null) {
+    room = roomOf(asked, listOpts);
+    if (input.then !== undefined) { const t = roomOf(input.then, listOpts, room); before = room; room = { ...t, notes: [...before.notes, ...t.notes] }; target = t.values.products; }
+  }
+  const products = before ? before.products : room?.products;
   if (listed && room.values.shelves !== listed.where.room.shelves) room.notes.push({ code: "listShelves", list: listed.where.room.shelves, room: room.values.shelves });
   if (room && input.perShoeBox !== undefined) throw new RoomError("perShoeBoxRoom", {});
   if (input.products !== undefined && !room) throw new RoomError("productsNeedRoom", {});
@@ -176,27 +182,26 @@ function open(source, input, warehouseIn) {
   const roomFor = (d) => {
     if (!room) return null;
     const kept = input.products ?? null, withKept = (r) => ({ ...r, ...(kept && { productsKept: kept }) }), form = withKept(room.room);
-    // Only the table moved (packingFrom, or then= packing= without products=): the products stand where they stood with the
-    // table there (as the rooms tool's "What if" keeps them).
-    const from = room.values.packingFrom ?? (changed && changed.values.products === null ? now.values.packing ?? "middle" : undefined);
-    const moved = from !== undefined && from !== (room.values.packing ?? "middle") ? from : null;
-    const placed = listed ? listOn(listed, moved ? { ...room.room, packing: moved } : room.room) : null;
-    if (placed && !placed.ok) throw new RoomError(placed.problem === "aisles" ? "listAisles" : "listFull", { list: listed.where.room.aisles, room: room.room.aisles });
-    let pl = placed ? { rule: "given", given: true, oneDay: false, seed: null, count: { rule: "given", list: placed.list } } : placesFor(products, days.length <= 1);
-    const fillAt = (r, places) => fillRoom(r, text, { day: d.chosen?.day ?? null, places, read, start, cutoff, toteUnits: carry });
-    const was = moved && !placed ? fillAt({ ...form, packing: moved }, pl.count) : null;
-    if (was) pl = { ...pl, count: { rule: "given", list: Object.fromEntries(was.layout.placement.map(([id, p]) => [p, id])) } };
-    const fill = fillAt(form, pl.count);
-    // The room the seconds a pick are found in, filled for the same day: paceRoom, else the room with the table where it stood.
-    const placeIn = (r) => { const p = listOn(listed, r); if (!p.ok) throw new RoomError(p.problem === "aisles" ? "listAisles" : "listFull", { list: listed.where.room.aisles, room: r.aisles }); return { rule: "given", list: p.list }; };
-    const fitIn = paceRoom ? () => fillAt(withKept(paceRoom.room), listed ? placeIn(paceRoom.room) : placesFor(paceRoom.products ?? products, days.length <= 1).count)
-      : moved ? () => was ?? fillAt({ ...form, packing: moved }, pl.count) : null;
+    // The list on the room it describes: the room now when the answer is for a changed one.
+    const listRoom = before ? before.room : room.room, placed = listed ? listOn(listed, listRoom) : null;
+    if (placed && !placed.ok) throw new RoomError(placed.problem === "aisles" ? "listAisles" : "listFull", { list: listed.where.room.aisles, room: listRoom.aisles });
+    const pl = placed ? { rule: "given", given: true, oneDay: false, seed: null, count: { rule: "given", list: placed.list } } : placesFor(products, days.length <= 1);
+    // A change that places the products by a rule of its own (rooms: a rule typed again for the same products moves them as anew).
+    const same = target !== null && target !== "closed-up" && !placed && (target === "unknown" ? "beside-packing" : target) === (products === "unknown" ? "beside-packing" : products);
+    const own = target === null || same ? null : target === "closed-up" ? { rule: "closed-up", given: true, oneDay: false, seed: null } : placesFor(target, days.length <= 1);
+    const from = before && { room: withKept(before.room), keep: target === null, target: own ? (own.rule === "closed-up" ? "closed-up" : own.count) : null };
+    const fill = fillRoom(form, text, { day: d.chosen?.day ?? null, places: pl.count, read, start, cutoff, toteUnits: carry, from });
+    if (fill.before && !fill.before.count.ok) throw Error("room now: " + (fill.before.count.problems.join("; ") || "the count could not place the products"));
+    // With a list, when the changed room no longer has the list's room: said (the products went over in their order along the walk).
+    const listGone = before && placed && !own && !fill.kept && !listOn(listed, room.room).ok ? { list: listed.where.room.aisles, room: room.room.aisles } : null;
+    const shown = own ?? pl;
     // A building given that the room does not fit is refused as the rooms tool refuses it (not run in a room that is not there).
     const f = fill.count.fit, g = fill.count.geometry;
     if (f.fitsBuilding === false) throw new RoomError("buildingFit", { unit: room.unit, fit: { ...f, leftM: f.building ? { across: f.building.widthM - g.widthM, depth: f.building.depthM - g.depthM } : null, change: fill.count.change?.best ?? null } });
-    return { layout: fill.layout, data: { form: room.values, unit: room.unit, notes: room.notes, carry, carryGiven: room.values.carry !== undefined, pace: paceOnce(fill, fitIn), linesPerWave: options.linesPerWave, waveWindowMin: options.waveWindowMin,
+    return { layout: fill.layout, data: { form: room.values, unit: room.unit, notes: room.notes, carry, carryGiven: room.values.carry !== undefined, pace: paceOnce(fill, fill.before && (() => fill.before)), linesPerWave: options.linesPerWave, waveWindowMin: options.waveWindowMin,
       orderCap: ORDERS_A_TRIP, byOrders: fill.day.byOrders, trips: fill.day.trips.length, mostTrips: fill.count.occupancy.mostTrips,
-      places: { rule: pl.rule, given: pl.given, oneDay: pl.oneDay, seed: pl.seed, ...(moved && !placed && { tableFrom: moved }) }, ...(placed && { where: whereData(listed, placed, form, fill) }), products: fill.count.fit.products, kept: kept && kept > fill.count.fit.products ? kept : null, slow: null } };
+      places: { rule: shown.rule, given: shown.given, oneDay: shown.oneDay, seed: shown.seed, ...(fill.kept && { tableFrom: before.values.packing ?? "middle" }), ...(listGone && { listGone }) },
+      ...(placed && { where: whereData(listed, placed, before ? withKept(before.room) : form, fill.before ?? fill) }), products: fill.count.fit.products, kept: kept && kept > fill.count.fit.products ? kept : null, slow: null } };
   };
 
   return {

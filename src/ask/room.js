@@ -734,9 +734,10 @@
       const s = live(), t = changed(s) ? formOf(rc, thenOf(s)) : null;
       // guessed: the form's own first room for the file, until a number of it is changed (or the address had a room)
       const used = !!listOn(lab, lwOf(), s.now);
-      return { room: roomOf(rc, s.now), places: placesFor(s.where, ok), ...(used && { list: list.form.where }), ...(used && t && !s.change.products && listOn(lab, lwOf(), thenOf(s)) && { thenList: true }), then: t && { ...t, carry: s.now.carry ?? null, pace: s.now.pace ?? null, ...(s.change.packing && !s.change.products && { packingFrom: s.now.packing || "middle" }),
-        // the seconds a pick are found in the room now (the same people): people count the changed room with them
-        ...(s.now.pace && { paceIn: { ...formOf(rc, s.now), ...(s.where && s.where !== "unknown" && { products: s.where }) } }) }, thenPlaces: s.change.products ? placesFor(s.change.products, ok) : null, unit: s.unit, guessed: !!s.guessed && !used, thenWhere: s.change.products || null };
+      // then.roomNow: people place the products in the room now (its rule, or the list) and carry them into the changed room as
+      // the rooms tool does, with the room now's seconds a pick (question.js); the list goes with both rooms
+      return { room: roomOf(rc, s.now), places: placesFor(s.where, ok), ...(used && { list: list.form.where }), then: t && { ...t, carry: s.now.carry ?? null, pace: s.now.pace ?? null,
+        roomNow: { ...formOf(rc, s.now), ...(s.where && s.where !== "unknown" && { products: s.where }) } }, thenPlaces: s.change.products ? placesFor(s.change.products, ok) : null, unit: s.unit, guessed: !!s.guessed && !used, thenWhere: s.change.products || null };
     }
 
     function update(typing) {

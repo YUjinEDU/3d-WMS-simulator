@@ -27,7 +27,7 @@ const RULES = ["beside-packing", "fronts", "scattered"];
 const WHERE = new Set([...RULES, "unknown"]), WHERE_THEN = new Set([...RULES, "closed-up"]);
 const KEYS = { aisles: "aisles", aisle: "aisles", length: "length", aislelength: "length", long: "length", width: "width", aislewidth: "width", wide: "width",
   shelves: "shelves", shelf: "shelves", levels: "shelves", high: "shelves", pershelf: "perShelf", productspershelf: "perShelf", onashelf: "perShelf",
-  bay: "bayLength", baylength: "bayLength", carry: "carry", carries: "carry", tote: "carry", pace: "pace", linesanhour: "pace", building: "building", buildingwidth: "buildingWidth", buildingdepth: "buildingDepth", products: "products", stand: "products", unit: "unit", packing: "packing", table: "packing", packingfrom: "packingFrom", tablefrom: "packingFrom", pacein: "paceIn" };
+  bay: "bayLength", baylength: "bayLength", carry: "carry", carries: "carry", tote: "carry", pace: "pace", linesanhour: "pace", building: "building", buildingwidth: "buildingWidth", buildingdepth: "buildingDepth", products: "products", stand: "products", unit: "unit", packing: "packing", table: "packing" };
 // Where the packing table stands on the front wall (roomCount PACKING_SIDES), as the page draws the room: packing at the bottom, aisle 1 on the left.
 const PACKING_NAMES = { middle: "middle", centre: "middle", center: "middle", mid: "middle", left: "left", right: "right", frontmiddle: "middle", frontleft: "left", frontright: "right" };
 const RULE_NAMES = { "beside-packing": "beside-packing", besidepacking: "beside-packing", nearest: "beside-packing", sellers: "beside-packing", fronts: "fronts", front: "fronts",
@@ -110,12 +110,6 @@ function readRoom(spec, base = null, { defaults = {}, bays: listBays = null } = 
     const p = PACKING_NAMES[String(f.packing).toLowerCase().replace(/[-_\s]/g, "")];
     if (!p) throw new RoomError("notPacking", { value: String(f.packing) });
     v.packing = p;
-  }
-  // packingFrom (people): where the table stood before it moved; the products stay on the shelves they had then (question.js).
-  if (f.packingFrom !== undefined) {
-    const p = PACKING_NAMES[String(f.packingFrom).toLowerCase().replace(/[-_\s]/g, "")];
-    if (!p) throw new RoomError("notPacking", { value: String(f.packingFrom) });
-    v.packingFrom = p;
   }
   if (f.perShelf !== undefined) v.perShelf = wholeOf("perShelf", f.perShelf, rc.LIMITS.productsPerShelf[0], rc.LIMITS.productsPerShelf[1]);
   for (const k of Object.keys(len)) v[k] = len[k].m;
@@ -219,7 +213,7 @@ function compare(inputs, now, then, { productsKept = null, pass = null, where = 
   out.days = days.map((d) => ({ day: d.day, orders: d.orders.length, units: d.units, trips: d.trips.length, byOrders: d.byOrders }));
   // One rule on the days: plOf(seed) -> the places of the room now (a rule, or the shop's own list as "given").
   const ruleOf = (r, plOf) => {
-    const seeds = r === "scattered" ? SEEDS : [null], per = [], carried = r === "scattered" || r === "given";
+    const seeds = r === "scattered" ? SEEDS : [null], per = [];
     for (const day of days) {
       const runs = seeds.map((seed) => {
         const pl = plOf(seed);
@@ -227,9 +221,7 @@ function compare(inputs, now, then, { productsKept = null, pass = null, where = 
           const c = rc.compareRooms(nowRoom, thenRoom, day, pl, { parts: "exact", closeUp: (r === "scattered" && seed === SEEDS[0]) || r === "given", moves: false, keep: !target });
           return { now: c.now, then: c.changed, parts: c.parts && c.parts.exact ? c.parts : null, closeUp: c.closeUp };
         }
-        const a = rc.countRoom(nowRoom, day, pl);
-        const b = target === "closed-up" ? (carried ? rc.countRoom(thenRoom, day, pl, rc.closeUpOf(a)) : rc.countRoom(thenRoom, day, pl))
-          : rc.countRoom(thenRoom, day, placesOf(target, seed ?? 1));
+        const { a, b } = rc.carryInto(nowRoom, thenRoom, day, pl, { target: target === "closed-up" ? target : placesOf(target, seed ?? 1) });
         return { now: a, then: b, parts: null, closeUp: null };
       });
       if (runs.some((x) => !x.now.ok || !x.then.ok)) throw Error((runs.find((x) => !x.now.ok) ?? runs.find((x) => !x.then.ok))[runs.some((x) => !x.now.ok) ? "now" : "then"].problems.join("; "));

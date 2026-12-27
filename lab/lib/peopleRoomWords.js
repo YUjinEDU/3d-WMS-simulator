@@ -32,9 +32,12 @@ const EN = {
     fronts: () => "Products stand by the sales of the file's other days, the best sellers at the front of every aisle, as you said.",
     scattered: (given, seed) => `Products stand in no order (one map, seed ${seed})${given ? ", as you said" : ""}.`,
     oneDay: (seed) => `The file has one day, so its best sellers cannot be told from other days: products stand in no order (one map, seed ${seed}). Say products=beside-packing with a file of several days.`,
+    "closed-up": () => "The products of the room now stand closed up towards packing, on the nearest places in their order along the walk, as you said.",
   },
-  // packingFrom: the table moved, the products did not (question.js places them with the table where it stood).
+  // A changed room (roomNow, then=): the table moved, the products did not (roomCount carryInto keeps their shelves).
   tableFrom: (from) => ` They stand where they stood with the packing table ${{ left: "at the left end of the front wall", middle: "in the middle of the front wall", right: "at the right end of the front wall" }[from]}: only the table moved.`,
+  // A changed room with the visitor's list: the list's room is not this one, so its products went over in their order along the walk.
+  listGone: (g) => ` Your list describes a room of ${g.list} aisle${g.list === 1 ? "" : "s"}, not this one of ${g.room}: its products go over into it in their order along the walk from packing, as the rooms tool carries them.`,
   products: (file, kept) => kept ? `${num(kept)} products stand in the room: the file's ${num(file)}, and the others you keep in between.` : `The room holds the file's ${nOf(file, "product", "products")} and no others (say --products if you keep more).`,
   slow: (s) => `If people lose 6 s whenever somebody else is in their aisle, ${s.late ? `${nOf(s.was, "picker", "pickers")} ${s.was === 1 ? "misses" : "miss"} the deadline` : `a picker more than ${s.was} saves ${s.saves} min, more than the ${s.little} min below which one more saves little`}: then ${nOf(s.pickers, "picker", "pickers")} rather than ${s.was}.`,
   error: {
@@ -62,8 +65,10 @@ const KO = {
     fronts: () => "상품은 파일의 다른 날 판매량 순으로, 잘 팔리는 것이 모든 통로 앞쪽에 있습니다(말씀하신 대로).",
     scattered: (given, seed) => `상품은 순서 없이 놓여 있습니다(지도 하나, 시드 ${seed})${given ? "(말씀하신 대로)" : ""}.`,
     oneDay: (seed) => `파일이 하루뿐이라 다른 날로 잘 팔리는 상품을 알 수 없어, 상품을 순서 없이 놓았습니다(지도 하나, 시드 ${seed}). 여러 날의 파일이면 products=beside-packing 을 쓸 수 있습니다.`,
+    "closed-up": () => "지금 방의 상품을 포장 쪽으로 모아, 걷는 순서대로 가장 가까운 자리에 두었습니다(말씀하신 대로).",
   },
   tableFrom: (from) => ` 상품은 포장대가 앞벽 ${{ left: "왼쪽 끝", middle: "가운데", right: "오른쪽 끝" }[from]}에 있을 때의 자리에 그대로 있고, 포장대만 옮겼습니다.`,
+  listGone: (g) => ` 목록은 통로 ${g.list}개의 방을 적은 것이라 통로 ${g.room}개인 이 방과 다릅니다: 목록의 상품은 포장에서 걷는 순서대로 이 방으로 옮겨 놓았습니다(rooms 도구가 옮기는 대로).`,
   products: (file, kept) => kept ? `방에 상품 ${num(kept)}가지가 있습니다: 파일의 ${num(file)}가지와, 그 사이에 두는 나머지.` : `방에는 파일의 상품 ${num(file)}가지만 있습니다(더 두면 --products).`,
   slow: (s) => `통로에 다른 사람이 있을 때마다 6초씩 잃는다면 ${s.late ? `피커 ${s.was}명으로는 마감을 넘기므로` : `피커를 ${s.was}명보다 한 명 늘리면 ${s.saves}분 줄어 '조금'의 기준 ${s.little}분보다 많으므로`}, 피커 ${s.was}명이 아니라 ${s.pickers}명입니다.`,
   error: {
@@ -112,8 +117,10 @@ const notesOf = (r, rw, unit = r.unit) => r.notes.map((n) => rw.note[n.code]?.(r
 // unit: the lengths said in that unit instead of the room's own (the page's form, where the visitor chose feet; the data stays in metres).
 function roomSentences(r, lang = "en", { page = false, unit = null } = {}) {
   const w = words(lang, { page }), rw = roomWords.words(lang, { page }), cap = r.orderCap ?? ORDERS_A_TRIP;
-  const said = r.where ? whereSaid(r.where, rw, r.form.perShelf) : r.places.oneDay ? w.places.oneDay(r.places.seed) : r.places.rule === "scattered" ? w.places.scattered(r.places.given, r.places.seed) : w.places[r.places.rule](r.places.given);
-  const pl = said + (r.places.tableFrom ? w.tableFrom(r.places.tableFrom) : "");
+  const rule = () => (r.places.oneDay ? w.places.oneDay(r.places.seed) : r.places.rule === "scattered" ? w.places.scattered(r.places.given, r.places.seed) : w.places[r.places.rule](r.places.given));
+  // With a list: what it says; and when a changed room places the products by a rule of its own, that rule too.
+  const said = r.where ? whereSaid(r.where, rw, r.form.perShelf) + (r.places.rule !== "given" ? " " + rule() : "") : rule();
+  const pl = said + (r.places.tableFrom ? w.tableFrom(r.places.tableFrom) : "") + (r.places.listGone ? w.listGone(r.places.listGone) : "");
   const u = unit || r.unit;
   return [rw.room(rw, r.form, u), ...notesOf(r, rw, u), w.yours, w.carry(r.carry, r.carryGiven), ...(r.pace ? [w.pace(r.pace)] : []),
     w.trips(r.linesPerWave, r.waveWindowMin, r.carry, cap) + (r.byOrders > 0 ? " " + rw.cartOrders(rw, cap) : ""), pl, w.products(r.products, r.kept), ...(busy(r) ? [rw.mostTrips(rw, r.mostTrips.aisle, r.mostTrips.share)] : []), ...(r.slow ? [w.slow(r.slow)] : [])];
