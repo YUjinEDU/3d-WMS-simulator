@@ -18,6 +18,7 @@ const { wordsOf: answerWords } = require("../../../lab/lib/answerWords");
 const { record } = require("../../../lab/lib/sayLater");
 const { secondQuestion, headline, dayWords } = require("../../../lab/lib/crewDays");
 const { readTimes } = require("../../../lab/lib/question");
+const { readTable } = require("../../../lab/lib/orders");
 
 const HERE = path.join(__dirname, ".."), ANSWERS = path.join(HERE, "answers");
 const json = (x) => JSON.parse(JSON.stringify(x)); // as the command line writes it: Infinity becomes null, undefined goes
@@ -72,7 +73,8 @@ function playDays(normal, busiest, why) {
 
 function refusal(errFile, csvFile) {
   const message = fs.readFileSync(errFile, "utf8").replace(/\r\n/g, "\n").replace(/^Error: /, "").trimEnd();
-  return { refused: message, header: parse(fs.readFileSync(csvFile, "utf8")).header };
+  const text = fs.readFileSync(csvFile, "utf8");
+  return { refused: message, header: parse(text).header, ask: readTable(text).ask }; // ask: what the reader is not sure of, as the engine returns it
 }
 
 function build() {
@@ -109,7 +111,8 @@ function build() {
   out.skipped = playDays(SYNTHETIC.unfinished, SYNTHETIC.busy, "a normal day that no crew finishes, so the busiest is not simulated");
   // What the reader is not sure of: two columns that could both be the order number (lab/lib/columns.js asks), as the engine returns it.
   {
-    const text = ["transaction,basket,sku,size,qty,time", ...fs.readFileSync(example, "utf8").replace(/\r\n/g, "\n").trim().split("\n").slice(1, 40).map((l) => { const c = l.split(","); return [c[0], c[0], ...c.slice(1)].join(","); })].join("\n");
+    const baskets = new Set(); // a basket number per transaction: two numbers that both name an order
+    const text = ["transaction,basket,sku,size,qty,time", ...fs.readFileSync(example, "utf8").replace(/\r\n/g, "\n").trim().split("\n").slice(1, 40).map((l) => { const c = l.split(","); return [c[0], `B-${7000 + baskets.add(c[0]).size}`, ...c.slice(1)].join(","); })].join("\n");
     const { warehouse } = require("../../../lab/lib/engine").floor({ strategy: "CLASS-BASED", layout: null }, {});
     let e = null;
     try { readTimes(text, warehouse, {}); } catch (x) { e = x; }

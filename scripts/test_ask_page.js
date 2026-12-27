@@ -136,6 +136,9 @@ for (const W of [EN, KO]) for (const { name, state } of STATES) {
   ok(ask.refusal.head === EN.askHead && ask.ask.questions.length === 1 && ask.ask.questions[0].text === "Which column holds the order number?", `ask: the question (${ask.ask && ask.ask.questions[0].text})`);
   ok(ask.ask.questions[0].choices.map((c) => c.option.order).join(",") === "transaction,basket", "ask: one button per candidate, each with its own setting");
   ok(models["ko:ask"].ask.questions[0].text === "어느 열이 주문번호인가요?" && models["ko:ask"].ask.questions[0].choices[0].why === "이름과 값이 맞습니다", "ko ask: the question and the reason in Korean");
+  // Every reason the reader can give (lab/lib/columns.js) has its Korean, and a needed column nothing looks like gets the form, not half a question.
+  for (const why of new Set([...fs.readFileSync(path.join(__dirname, "../lab/lib/columns.js"), "utf8").matchAll(/"(its? (?:name|cells|holds)[^"]*)"/g)].map((x) => x[1]))) ok(/[가-힣]/.test(KO.askWhy(why)), `ko ask: no Korean for the reader's reason "${why}"`);
+  ok(models["en:columns"].columns && !models["en:columns"].ask && models["en:columns"].refusal.head === EN.columnsHead, "columns: a needed column with no candidate gets the form");
   ok(models["en:ask-hostile"].ask.questions[0].choices[0].samples === `e.g. ${HOSTILE[3]}, ${HOSTILE[4]}`, "ask: sample values shown when they are there");
   ok(Content.textKey("a,b\r\n1,2\r\n") === Content.textKey("\uFEFFa,b\n1,2"), "textKey ignores line ends and BOM");
 }
