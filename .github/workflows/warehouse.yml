@@ -16,7 +16,7 @@ jobs:
       appearance: ${{ steps.plan.outputs.appearance }}
       package: ${{ steps.plan.outputs.package }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           filter: blob:none
@@ -43,8 +43,8 @@ jobs:
           - { name: gates, scripts: "test:gates" }
           - { name: lab, scripts: "test:lab" }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
       - run: npm ci
@@ -66,8 +66,8 @@ jobs:
       matrix:
         checks: ${{ fromJSON(needs.plan.outputs.browser) }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: npm ci
@@ -108,14 +108,14 @@ jobs:
           fi
       - name: Keep the answer page screenshots
         if: always() && contains(matrix.checks, 'ask:screen')
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ask-page-screenshots
           path: scripts/e2e/out/ask/
           if-no-files-found: warn
       - name: Keep the film of the answer page
         if: always() && contains(matrix.checks, 'ask:film')
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ask-film
           path: |
@@ -134,8 +134,8 @@ jobs:
     env:
       PLAYWRIGHT_VERSION: 1.66.1
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: npm ci
@@ -148,7 +148,7 @@ jobs:
         run: node scripts/e2e/engines.js firefox webkit
       - name: Keep the comparison
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: engines-report
           path: scripts/e2e/out/engines/
@@ -162,8 +162,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: npm ci
@@ -182,7 +182,7 @@ jobs:
           export CHROME_PATH="$(which google-chrome)"
           export APPEARANCE_OUT="$GITHUB_WORKSPACE/appearance"
           npm run test:appearance
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: appearance
@@ -203,8 +203,8 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: npm ci

@@ -12,7 +12,7 @@ import { engineOptions, profiles } from "../session/scenario";
 import { RunLog } from "../session/runLog";
 import { makeOrderPicker, makeCaseLoad } from "./assets";
 import { makeSideTransfer, syncLift, liftText } from "./sideTransfer";
-import { t } from "../words";
+import { t, has } from "../words";
 import {
   FIXED_DT,
   PARAMETER_SPECS,
@@ -248,7 +248,7 @@ export default class Replay {
         `<p class="fw_legend_note">${t("rp.param.legend")}</p>` +
         PARAMETER_SPECS.map((s) =>
           `<p title="${t("rp.param.range", { min: s.range[0], max: s.range[1], unit: s.unit, source: s.source })}"><i class="fw_grade ${gradeClass[s.grade] || "c"}">${s.grade}</i>` +
-          `<span>${s.label}${s.role === "benchmark" ? ` <em title="${t("rp.param.referenceTip")}">${t("rp.param.reference")}</em>` : ""}</span><b>${s.value} ${s.unit}</b></p>`
+          `<span>${has("param." + s.key) ? t("param." + s.key) : s.label}${s.role === "benchmark" ? ` <em title="${t("rp.param.referenceTip")}">${t("rp.param.reference")}</em>` : ""}</span><b>${s.value} ${s.unit}</b></p>`
         ).join("");
     }
   }

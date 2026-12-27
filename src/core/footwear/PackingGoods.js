@@ -56,7 +56,7 @@ function textSprite() {
     shown = text;
     const c = canvas.getContext("2d");
     c.fillStyle = "#7a2f14"; c.fillRect(0, 0, 256, 64);
-    c.fillStyle = "#fff"; c.font = "bold 34px sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
+    c.fillStyle = "#fff"; c.font = "bold 34px \"Pretendard Variable\", sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
     c.fillText(text, 128, 34);
     texture.needsUpdate = true;
   } };

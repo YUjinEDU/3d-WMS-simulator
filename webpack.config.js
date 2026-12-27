@@ -19,6 +19,26 @@ function buildInfo() {
   };
 }
 
+// What a link to the page shows, and the page for a missing address (scripts/lib/pagesMeta.js): relative, or absolute when PAGES_BASE_URL says where the site will be
+const pagesMeta = require("./scripts/lib/pagesMeta");
+const publicSite = pagesMeta.siteFrom(process.env.PAGES_BASE_URL);
+const stampPage = (dir, prepare = (c) => c) => (content) => pagesMeta.stamp(prepare(content.toString("utf8")), dir, publicSite);
+
+// src/ask/index.html is written for ask/: the same page at the root says the same addresses from there ("ask.css" -> "ask/ask.css", "../type/x.css" ->
+// "type/x.css"). Only href and src are read; an address that is not relative, or a page with none to change, is an error.
+function askFrontDoor(content) {
+  const posix = require("path").posix;
+  let changed = 0;
+  const html = content.toString("utf8").replace(/\b(href|src)=("([^"]*)"|'([^']*)')/g, (m, attr, quoted, a, b) => {
+    const ref = a ?? b;
+    if (/^([a-z]+:|\/|#|data:)/i.test(ref)) throw Error(`src/ask/index.html: ${attr}="${ref}" is not a relative address`);
+    changed++;
+    return `${attr}="${posix.normalize(posix.join("ask", ref))}"`;
+  });
+  if (!changed) throw Error("src/ask/index.html: no address to move to the root");
+  return html;
+}
+
 // Files copied next to the bundles. Names are relative to dist/, so the folder works at the root of a host and under a sub-path.
 const copied = [
   // the font and its licence
@@ -29,13 +49,19 @@ const copied = [
   ["node_modules/three/LICENSE", "licenses/three.txt"],
   ["LICENSE", "LICENSE.txt"],
   ["NOTICE.md", "NOTICE.md"],
-  // the page
-  ["src/static/index.html", "index.html"],
+  // the 3D page, in 3d/ (it carries <base href="../">: its scripts, styles and data stay where they are, at the root); ask/ forwards to the root
+  ["src/static/index.html", "3d/index.html", { transform: stampPage("3d/") }],
+  ["src/static/og.jpg", "og.jpg"],
+  ["src/static/404.html", "404.html", { transform: (content) => pagesMeta.notFound(content.toString("utf8"), publicSite) }],
+  ["src/static/ask-forward.html", "ask/index.html"],
   ["src/static/page.css", "page.css"],
   ["src/static/studio.css", "studio.css"],
   ["src/static/warehouse.jpg", "warehouse.jpg"],
-  // the answer page (docs/design/screen.md); its makers, the command line's raw answers and the engine's Korean table stay out
-  ["src/ask", "ask", { globOptions: { ignore: ["**/make/**", "**/answers/cli/**", "**/crew.ko.js", "**/engine/**"] } }],
+  // the answer page, the front door (docs/design/screen.md, docs/design/static-site.md): its files stay in ask/; its index.html is built
+  // into the root's with every address taken from ask/ to the root (askFrontDoor), and ask/index.html is a page that forwards to the root.
+  // Its makers, the command line's raw answers and the engine's Korean table stay out
+  ["src/ask/index.html", "index.html", { transform: stampPage("", askFrontDoor) }],
+  ["src/ask", "ask", { globOptions: { ignore: ["**/index.html", "**/make/**", "**/answers/cli/**", "**/crew.ko.js", "**/engine/**"] } }],
   // the dataset: whole (the comparison worker reads it) and split for the page, see src/core/footwearLayout.js
   ["data/footwear.json", "footwear.json"],
   ["data/cad_layout.json", "cad_layout.json"],
@@ -64,11 +90,14 @@ function packagePatterns() {
 const site = (env) => ({
   name: "site",
   mode: "production",
-  entry: { app: "./src/app.js", comparison: "./src/core/session/comparison.worker.js" },
+  // words.js writes the tag of the language file of the visit (words-en.js or words-ko.js) before app.js: one table per visit, not both inside app.js and comparison.js
+  entry: { app: "./src/app.js", comparison: "./src/core/session/comparison.worker.js", words: "./src/core/words/loader.js", "words-en": "./src/core/words/file.en.js", "words-ko": "./src/core/words/file.ko.js" },
   // clean: dist/ is what is served and packed; a chunk of an older build must not stay in it
   output: { filename: "[name].js", path: join(__dirname, env.package ? "dist-package" : "dist"), clean: true },
   plugins: [
     new webpack.DefinePlugin({ __BUILD_INFO__: JSON.stringify(buildInfo()) }),
+    // the page reads its tables from the language file of the visit, not from inside the bundle (src/core/words/tables.browser.js)
+    new webpack.NormalModuleReplacementPlugin(/tables(\.js)?$/, (r) => { if (resolve(r.context, r.request).replace(/\\/g, "/").replace(/\.js$/, "") === join(__dirname, "src/core/words/tables").replace(/\\/g, "/")) r.request = join(__dirname, "src/core/words/tables.browser.js"); }),
     new CopyPlugin({ patterns: [...(env.package ? packagePatterns() : copied), ...splitFiles] }),
   ],
   watch: false,
@@ -93,6 +122,9 @@ function askEngine(env) {
     plugins: [
       new webpack.NormalModuleReplacementPlugin(/^node:(fs|path|crypto|zlib|vm)$/, (r) => { r.request = shim(r.request.slice(5)); }),
       new webpack.NormalModuleReplacementPlugin(/trials(\.js)?$/, (r) => { if (/^lab[\\/]lib[\\/]trials(\.js)?$/.test(relative(__dirname, resolve(r.context, r.request)))) r.request = join(__dirname, "src/ask/engine/trials.js"); }),
+      // The words of the page (src/core/words) are two tables, a language choice and a reverse lookup; the engine says what it says on the command line,
+      // in Korean (its records hold those sentences), so it gets the Korean-only file with the same calls (docs/design/languages.md)
+      new webpack.NormalModuleReplacementPlugin(/words(\/index(\.js)?)?$/, (r) => { if (resolve(r.context, r.request).replace(/\\/g, "/").replace(/\/index\.js$/, "") === join(__dirname, "src/core/words").replace(/\\/g, "/")) r.request = join(__dirname, "src/core/words/korean.js"); }),
       // sim_clone.js's own check (require.main === module) reads the data files; the page gives them to the engine instead
       new webpack.IgnorePlugin({ resourceRegExp: /^\.\.\/\.\.\/data\/.*\.json$/, contextRegExp: /scripts[\\/]research$/ }),
       new webpack.ProvidePlugin({ process: shim("process") }),

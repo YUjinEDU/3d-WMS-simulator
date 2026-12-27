@@ -73,7 +73,7 @@ npm run build
 npm start
 ```
 
-<http://localhost:3001/ask/?lang=ko>를 열고 파일을 놓으면 됩니다. 3D 창고는 <http://localhost:3001/>에 있습니다.
+<http://localhost:3001/?lang=ko>를 열고 파일을 놓으면 됩니다. 3D 창고는 <http://localhost:3001/3d/?lang=ko>에 있습니다.
 
 <details>
 <summary><b>파일에 필요한 것과 다른 질문들</b></summary>

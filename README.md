@@ -72,7 +72,7 @@ npm run build
 npm start
 ```
 
-Then open <http://localhost:3001/ask/> and drop your file. The 3D warehouse is at <http://localhost:3001/>.
+Then open <http://localhost:3001/> and drop your file. The 3D warehouse is at <http://localhost:3001/3d/>.
 
 <details>
 <summary><b>What the file needs, other questions, and Windows</b></summary>

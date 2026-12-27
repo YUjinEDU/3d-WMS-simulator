@@ -107,7 +107,7 @@ function lettering() {
     if (bg) { g.fillStyle = bg; g.fillRect(0, 0, w, h); }
     g.fillStyle = fg;
     let px = size;
-    do { g.font = `bold ${px}px "Pretendard", "Malgun Gothic", Arial, sans-serif`; px -= 4; } while (g.measureText(s).width > w - 30 && px > 20);
+    do { g.font = `bold ${px}px "Pretendard Variable", "Malgun Gothic", Arial, sans-serif`; px -= 4; } while (g.measureText(s).width > w - 30 && px > 20);
     g.fillText(s, w / 2, h / 2 + 4);
   };
   cell("company", 0, 0, 1024, 192, (w, h) => text(t("sign.company"), w, h, "#1f4266", "#f4f5f3", 140));
