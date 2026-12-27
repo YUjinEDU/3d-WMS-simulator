@@ -222,7 +222,7 @@
       table: { x: io - tableW / 2, y: front + 0.7, w: tableW, h: 0.8 },
       person: { x: Math.min(ox + g.widthM - 0.5, io + tableW / 2 + 0.9), y: oy + g.frontX, carry: view.carry || rc.TOTE_UNITS },
       bar: { x: ox + 0.5, y: oy + g.depthM - 0.6, len: 1 },
-      label: { x: io, y: front + 2.5 }, font: Math.max(0.35, view.W / 30),
+      label: { x: io, y: front + 2.5 }, font: Math.max(0.4, view.W / 24),
     };
   }
   /** The shared view of both drawings: one scale, the larger of the two rooms with a margin. */
@@ -405,7 +405,14 @@
       plus.addEventListener("click", () => step(which, key, 1));
       return el("div", { class: "rm-field" }, el("label", { for: id }, F.label), el("div", { class: "rm-step" }, minus, input, unit, plus), hint);
     }
-    const figure = () => { const f = { svg: el("div", { class: "rm-drawing" }), fit: el("p", { class: "rm-fit" }), floor: el("p", { class: "rm-floor-line" }), shades: el("p", { class: "rm-shades" }) }; f.node = el("figure", { class: "rm-figure" }, f.svg, el("figcaption", null, f.fit, f.floor, f.shades)); return f; };
+    // The key of the shades: five swatches from seldom to often ordered, and the empty places (shown only when shelves are shaded).
+    const swatch = (c) => { const g = doc.createElementNS(SVG, "svg"); g.setAttribute("viewBox", "0 0 10 10"); g.setAttribute("class", "rm-swatch"); g.setAttribute("aria-hidden", "true"); const r = doc.createElementNS(SVG, "rect"); r.setAttribute("class", c); r.setAttribute("width", "10"); r.setAttribute("height", "10"); g.appendChild(r); return g; };
+    const figure = () => {
+      const f = { svg: el("div", { class: "rm-drawing" }), fit: el("p", { class: "rm-fit" }), floor: el("p", { class: "rm-floor-line" }), shades: el("p", { class: "rm-shades" }),
+        key: el("p", { class: "rm-key" }, el("span", null, W.key.seldom), [0, 1, 2, 3, 4].map((k) => swatch(`rm-s${k}`)), el("span", null, W.key.often), swatch("rm-empty"), el("span", null, W.key.empty)) };
+      f.node = el("figure", { class: "rm-figure" }, f.svg, el("figcaption", null, f.key, f.fit, f.floor, f.shades));
+      return f;
+    };
     const fig = { now: figure(), then: figure() };
     const unitButtons = ["m", "ft"].map((u) => { const b = el("button", { type: "button", class: "rm-unit-choice", "data-unit": u }, u === "m" ? W.metres : W.feet); b.addEventListener("click", () => { st.unit = u; update(); }); return b; });
     // What people carry: four choices, each with a small picture, and a number for "another".
@@ -448,15 +455,16 @@
     const people = o.onPeople ? el("button", { type: "button", class: "rm-people primary" }, W.people) : null;
     if (people) people.addEventListener("click", () => o.onPeople(payload()));
 
-    // In the order a phone shows them; from 900 px room.css sets the two rooms side by side, the drawings level with each other.
+    // In the order a phone shows them. What both rooms share (what people carry, the unit) comes first; where the part is 760 px
+    // wide or more (a container query in room.css) the two rooms stand side by side, their drawings level with each other.
     element.replaceChildren(el("section", { class: "rm", "aria-labelledby": "rm-head" },
-      el("h2", { id: "rm-head" }, W.head), cannotP,
+      el("h2", { id: "rm-head" }, W.head), intro, note, cannotP,
+      el("div", { class: "rm-shared" }, carrySet, el("div", { class: "rm-units", role: "group", "aria-label": W.unit }, el("span", { class: "rm-units-label" }, W.unit), unitButtons)),
       el("div", { class: "rm-pair" },
         el("h3", { id: "rm-now-head", class: "rm-t1" }, W.nowHead),
-        el("div", { class: "rm-n1" }, intro, note, carrySet,
-          el("div", { class: "rm-units", role: "group", "aria-label": W.unit }, el("span", { class: "rm-units-label" }, W.unit), unitButtons), oneDay),
+        el("div", { class: "rm-n1" }, whereSet, oneDay),
         el("div", { class: "rm-f1" }, fig.now.node),
-        el("form", { class: "rm-form rm-x1", "aria-labelledby": "rm-now-head" }, KEYS.map((k) => field("now", k)), whereSet),
+        el("form", { class: "rm-form rm-x1", "aria-labelledby": "rm-now-head" }, KEYS.map((k) => field("now", k))),
         el("h3", { id: "rm-then-head", class: "rm-t2" }, W.thenHead),
         el("div", { class: "rm-r2" }, line, lineNote, el("div", { class: "rm-readies", role: "group", "aria-labelledby": "rm-then-head" }, ready, back), productsThen),
         el("div", { class: "rm-f2" }, fig.then.node),
@@ -509,7 +517,7 @@
       for (const which of ["now", "then"]) {
         const f = fig[which], x = m[which];
         f.svg.replaceChildren(svgOf(doc, x.drawing, x.picture, W));
-        f.fit.textContent = x.fit; f.floor.textContent = x.floor; f.shades.textContent = x.shades;
+        f.fit.textContent = x.fit; f.floor.textContent = x.floor; f.shades.textContent = x.shades; flag(f.key, "hidden", !x.drawing.shaded);
         f.node.setAttribute("class", `rm-figure${x.holds ? "" : " rm-short"}`);
       }
       drawn = m;
