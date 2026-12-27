@@ -46,6 +46,17 @@
     put("preparing");
     engine.race({ signal: c.signal }).then(put, () => put(null));
   }
+  // The visitor's room (room.js; its style and count load with it), with the orders of their file once there is one; the
+  // room is kept for the answer to come (ask(file, { room })).
+  let roomOrders = null, roomShown = null, room = null;
+  function roomForm(orders) {
+    if (orders !== undefined) roomOrders = orders;
+    const slot = document.getElementById("ask-room");
+    if (!window.AskRoom) return void script("room.js", () => window.AskRoom).then(() => roomForm(), () => {});
+    if (!slot || (roomShown && roomShown.slot === slot && roomShown.orders === roomOrders && roomShown.lang === lang)) return;
+    roomShown = { slot, orders: roomOrders, lang };
+    window.AskRoom.mount(slot, roomOrders, { lang, words: W(), address: true, onRoom: (r) => { room = r; } });
+  }
   function loadRace() {
     Promise.all([raceFiles(lang), answerFile("race")]).then(([, data]) => { raceData = data; race(); }, () => { raceData = null; });
   }
@@ -73,6 +84,7 @@
     const zone = document.getElementById("ask-drop");
     if (zone) for (const t of ["pointerdown", "focusin"]) zone.addEventListener(t, prepare, { once: true });
     said = ""; // a new status line: say it again
+    if (window.AskRoom) roomForm();
     draw(false);
   }
   const answerFile = (name) => fetch(at(`answers/${name}.json`)).then((r) => { if (!r.ok) throw Error(`answers/${name}.json: ${r.status}`); return r.json(); });
@@ -97,6 +109,9 @@
       if (!window.AskEngine && !engineGone) { state = { ...here, kind: "reading" }; draw(true); } // the engine still loading
       await engineReady();
       let text = req.text;
+      // the room form counts the same file, as the engine reads it (CP949, UTF-16, xlsx): its text, never the page's reading
+      const cols = req.options && req.options.columns, read = text !== undefined ? Promise.resolve(text) : engine.text ? engine.text({ name, file: req.file }) : null;
+      if (read) read.then((t) => roomForm({ text: t, columns: cols }), () => {});
       if (text === undefined) {
         if (req.file.size > MAX_MB * 1e6) { state = { ...here, kind: "unavailable", tooBig: (req.file.size / 1e6).toFixed(0) }; return draw(true); }
         // The engine reads the file's own bytes (the lab's decode(): CP949, UTF-16, xlsx); only the stand-in wants text.
@@ -153,7 +168,7 @@
     draw(false);
     ready();
   }
-  const ready = () => { app.setAttribute("data-ready", state.kind); engineReady(); }; // the page is there: now the engine
+  const ready = () => { app.setAttribute("data-ready", state.kind); engineReady(); roomForm(); }; // the page is there: now the engine and the room
   for (const t of ["dragover", "drop"]) window.addEventListener(t, (e) => e.preventDefault());
   window.addEventListener("dragenter", prepare, { once: true });
   start();

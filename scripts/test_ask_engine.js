@@ -253,6 +253,11 @@ async function compare(name, file, bytes, { refused = false, expectDifferent = f
     const roundsSeen = new Set(partials.map((p) => JSON.stringify(p.partial.rounds))).size - 1;
     if (roundsSeen < 2) bad.push(`the crews came in ${roundsSeen} round(s), not round by round`);
   }
+  // The room form's text of the file: as the lab reads it (CP949, a workbook), not as a page would read it.
+  if ((name === "cp949" || name === "xlsx") && !mutate && !expectDifferent) {
+    const got = await engine.text({ name: path.basename(file), bytes: toArrayBuffer(bytes) }), want = require("../lab/lib/spec").readTextInfo(path.resolve(file), "/").text;
+    if (got !== want) bad.push(`the engine's text of the file is not the lab's (${got.length} against ${want.length} characters)`);
+  }
   // The three rooms for a visitor's file: the answer's tries traced again in the workers are the example's race.json, made in Node.
   if (name === "example" && !mutate && !bad.length) {
     const t = performance.now(), got = await engine.race({}), want = JSON.parse(fs.readFileSync(path.join(ROOT, "src/ask/answers/race.json"), "utf8"));

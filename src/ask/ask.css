@@ -139,6 +139,7 @@ footer { margin-top: 1.5rem; padding-top: 0.75rem; border-top: 1px solid var(--l
   .yours { grid-column: 2; grid-row: 1 / span 2; }
   #ask-race { grid-column: 1; grid-row: 2; }
   #ask-more { grid-column: 1; grid-row: 3; }
+  #ask-room { grid-column: 2; grid-row: 3; }
   #ask-why { grid-column: 1 / -1; }
 }
 

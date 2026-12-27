@@ -18,7 +18,7 @@ const { launch, sleep } = require("./cdp");
 const ROOT = path.resolve(__dirname, "../.."), SERVE = process.argv.includes("--serve");
 const dir = path.resolve((!SERVE && process.argv[2]) || path.join(__dirname, "out", "ask"));
 const FONT = path.join(ROOT, "node_modules/pretendard/dist/web/variable");
-const DIST = path.join(ROOT, "dist"), BUILT = ["/ask/engine.js", "/ask/trial.js", "/footwear.json", "/cad_layout.json", "/waves.json"];
+const DIST = path.join(ROOT, "dist"), BUILT = ["/ask/engine.js", "/ask/trial.js", "/ask/roomlab.js", "/footwear.json", "/cad_layout.json", "/waves.json"];
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8", ".csv": "text/csv; charset=utf-8", ".woff2": "font/woff2" };
 function fileFor(url) {
   const p = decodeURIComponent(new URL(url, "http://x").pathname);
@@ -159,6 +159,14 @@ else (async () => {
       const undone = await ev("[...document.querySelectorAll('#ask-race .room .done')].filter((d) => d.hidden).length");
       assert.equal(undone, 3, `race ${lang} ${width}: the slider at 55 % of the day (clock ${mid}) leaves ${undone} of 3 rooms still working`);
       await shoot(`race-${mid.replace(":", "")}-${lang}-${width}-${scheme}`);
+    }
+    // The visitor's room on the answer page (room.js, mounted by page.js after the page): its drawing, under the own orders.
+    for (const [lang, width] of [["en", 1440], ["ko", 360]]) {
+      await open(`?lang=${lang}`, width, "light");
+      await waitFor("!!document.querySelector('#ask-room svg.rm-plan') || document.getElementById('ask-room').getAttribute('data-room') === 'no-lab'", 30000);
+      assert.ok(await ev("!!document.querySelector('#ask-room svg.rm-plan')"), `room ${lang} ${width}: the form did not draw the room on the answer page`);
+      await ev("document.getElementById('ask-room').scrollIntoView(), true");
+      await shoot(`room-on-page-${lang}-${width}-light`);
     }
     await open("?lang=en", 1440, "light", true);
     await ev("document.querySelector('#ask-race').scrollIntoView(), true");
