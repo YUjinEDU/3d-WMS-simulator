@@ -2,7 +2,8 @@
 
 Which facts about somebody's own warehouse change the answer "how many people"? A form field that does not move the
 answer costs visitors and gives nothing back. Measured 2026-12-27, before the form was finished; exploratory, development
-seeds from 11001.
+seeds from 11001. Made again the same day by `scripts/room_inputs.js` with the engine's rule for the seconds a pick
+([pace.md](pace.md)); the crews came out the same, the picking work moved (below).
 
 **In short: what people carry, and how fast they pick, decide the crew. The shape of the room hardly does.** The form asks
 those two beside the measurements of the room; the measurements stay because without them the walk is not the visitor's, and because he
@@ -27,29 +28,37 @@ Every order there from the first minute, 4 pickers and 4 packers, 3 seeds: the m
 
 | One thing changed | `webshop` | `morning_peak` | `long_orders` | `single_lines` |
 |---|---|---|---|---|
-| nothing | 23.1 min | 270.3 min | 160.6 min | 106.6 min |
-| tote of 8 boxes | -15 % | -19 % | -19 % | -14 % |
-| cart of 24 boxes | -13 % | -38 % | -32 % | -14 % |
-| 7.5 s a pick | -22 % | -19 % | -21 % | -18 % |
-| 10 s a pick | -7 % | -12 % | -13 % | -11 % |
-| 22 s a pick | +19 % | +21 % | +26 % | +19 % |
-| 7.5 s a pick and the cart | -35 % | -58 % | -60 % | -46 % |
-| walking 0.9 m/s instead of 1.2 | +15 % | +8 % | +9 % | +7 % |
-| 12 aisles instead of 6 | +5 % | +8 % | +9 % | +10 % |
-| aisles 12 m long instead of 7.2 | +3 % | +4 % | +5 % | +6 % |
-| aisles 2.4 m wide instead of 1.5 | -1 % | +3 % | +4 % | +6 % |
-| five shelves, products spread over them | -1 % | +1 % | +2 % | 0 % |
-| 6 s lost whenever somebody else is in the aisle | +1 % | +2 % | +3 % | +4 % |
+| nothing | 22.4 min | 268.4 min | 159.8 min | 107.6 min |
+| tote of 8 boxes | -11 % | -19 % | -20 % | -15 % |
+| cart of 24 boxes | -12 % | -38 % | -31 % | -15 % |
+| 7.5 s a pick | -3 % | -13 % | -14 % | -15 % |
+| 10 s a pick | -5 % | -9 % | -10 % | -10 % |
+| 22 s a pick | +26 % | +12 % | +17 % | +12 % |
+| 7.5 s a pick and the cart | -25 % | -51 % | -53 % | -44 % |
+| walking 0.9 m/s instead of 1.2 | +11 % | +9 % | +8 % | +6 % |
+| 12 aisles instead of 6 | +8 % | +8 % | +10 % | +5 % |
+| aisles 12 m long instead of 7.2 | +5 % | +4 % | +5 % | +2 % |
+| aisles 2.4 m wide instead of 1.5 | 0 % | +2 % | +3 % | +4 % |
+| five shelves, products spread over them | +1 % | 0 % | 0 % | 0 % |
+| 6 s lost whenever somebody else is in the aisle | +1 % | +2 % | +3 % | -1 % |
 
-Differences of 2 or 3 % are within what 3 seeds can tell.
+Differences of 2 or 3 % are within what 3 seeds can tell. webshop is a short day (55 orders, 22 min of picking): its rows for
+the pick do not follow the other days (7.5 s a pick saving less than 10 s), and are not read here.
+
+**Corrected 2026-12-27.** The first measurement changed the seconds a pick from outside, by dividing every draw of the pick,
+interruptions too, and held the pickers' waiting places still (a fault since fixed). With the engine's rule the
+interruptions (9.5 % of picks, median 44 s) stay what they are, as a faster hand is not asked fewer questions, so the pick
+moves the work less: 7.5 s a pick saves 13 to 15 % on the three larger days, not 18 to 21 %; 22 s costs 12 to 17 % there, not 19 to
+26 % (webshop +26 %, from +19 %). The other rows moved by 0 to 5 points. The crews are the same, and so is what follows: what people
+carry moves the work most, the pick next, the shape of the room little.
 
 ## What follows
 
 1. **"What do people carry?"** is a question of the form (how many orders or pieces fit on one trip).
 2. **"How many order lines does one person pick in an hour today?"** is one too. An owner knows it; nobody knows his seconds a
    pick. With the room, the orders and the carrier given, the seconds a pick follow by arithmetic from the count
-   ([two-rooms.md](two-rooms.md)). When the number cannot come out (less than about 3 s left for a pick), the form says so:
-   either more fits on one trip than he said, or the walk is shorter.
+   ([pace.md](pace.md) section 2, checked against the engine within 3 %). When the number cannot come out (less than 3 s
+   left for a pick), the answer says so: either more fits on one trip than he said, or the walk is shorter.
 3. Not asked: walking speed, how long people wait for each other, the order of the shelves.
 4. Without an answer to 1 and 2 the page still answers, and says that these two are guesses and how far the crew would move.
 
@@ -59,6 +68,5 @@ Differences of 2 or 3 % are within what 3 seeds can tell.
   1.5 m aisle, so the gain of a cart is an upper limit.
 - Sorting: 24 boxes of several orders on one cart need a place for each order; the time to choose the right one is not in it.
 - Larger days than these four files, and more than one block of shelves.
-- The pickers' waiting places were held still for this (a packer more used to move them, a fault found the same day and being
-  fixed). The seconds a pick were changed from outside, by dividing the engine's own draws. A rule for it, and a script that
-  makes these tables again, come with the question about the pace.
+- `scripts/room_inputs.js` makes both tables again (`--out=` a folder, `--shard=0/2` and `1/2` for two processes, `--table=`
+  the folder prints them): the work about 2 min of CPU, the crews about 4 min.

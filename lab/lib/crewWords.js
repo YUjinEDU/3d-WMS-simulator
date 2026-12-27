@@ -177,7 +177,7 @@ function render(decision, ctx, lang = "en") {
       w.earliest(w, n, at(c.packed.mean), range(c.packed), k, pk));
     else if (decision.mode === "deadline") {
       answer.push(w.meets(w, n, at(c.packed.max), c.packed.max - c.packed.min >= 1 ? at(c.packed.min) : null, deadline, k, pk));
-      const fewer = row(n - 1);
+      const fewer = decision.fewerAtOwn ?? row(n - 1); // at the answer's own packers when the chart has others (crew.js)
       if (fewer && fewer.tried) answer.push(fewer.late === fewer.tried && fewer.packed ? w.fewerMiss(w, n - 1, at(fewer.packed.mean), k) : w.fewerMissSome(w, n - 1, fewer.late, fewer.tried));
     } else if (L?.kind === "most-pickers" && n === 8) answer.push(w.atMost(w, n, at(c.packed.mean), range(c.packed), k, pk));
     else answer.push(w.enough(w, n, at(c.packed.mean), range(c.packed), k, pk));
@@ -244,7 +244,7 @@ function render(decision, ctx, lang = "en") {
 function text(r, lang = "en") {
   const w = words(lang), widths = r.table.columns.map((h, i) => Math.max(h.length, ...r.table.rows.map((x) => x[i].length)));
   const line = (cells) => cells.map((c, i) => c.padEnd(widths[i])).join("  ").trimEnd();
-  return [...(r.reading ? [r.reading, ""] : []), r.answer, ...(r.limit ? ["", r.limit] : []), "", line(r.table.columns), ...r.table.rows.map(line), r.table.note,
+  return [...(r.reading ? [r.reading, ""] : []), r.answer, ...(r.listRead ? ["", r.listRead] : []), ...(r.limit ? ["", r.limit] : []), "", line(r.table.columns), ...r.table.rows.map(line), r.table.note,
     ...(r.problems.length ? ["", w.problemsHead, ...r.problems.map((p) => "- " + p)] : []),
     "", w.assumedHead, ...r.assumptions.map((a) => "- " + a), ...(r.also?.length ? ["", w.also(r.also)] : []), ""].join("\n");
 }

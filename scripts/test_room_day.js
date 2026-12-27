@@ -37,7 +37,7 @@ const ROOMS = [
   { name: "packing at the right end, 2 aisles", file: WEBSHOP, room: { aisles: 2, aisleLengthM: 4.8, aisleWidthM: 1.2, levels: 4, productsPerShelf: 12, packing: "right" }, pickers: 3, packers: 1, seed: 1 },
   { name: "packing at the left end, 6 aisles", file: EXAMPLE, room: { aisles: 6, aisleLengthM: 9.6, aisleWidthM: 1.5, levels: 4, productsPerShelf: 6, packing: "left" }, pickers: 3, packers: 2, seed: 1 },
   { name: "the form's default", file: EXAMPLE, room: { aisles: 6, aisleLengthM: 9.6, aisleWidthM: 1.5, levels: 4, productsPerShelf: 6 }, pickers: 3, packers: 2, seed: 3 },
-  { name: "12 aisles", file: EXAMPLE, room: { aisles: 12, aisleLengthM: 14.4, aisleWidthM: 1.5, levels: 5, productsPerShelf: 6, carry: 24 }, pickers: 4, packers: 2, seed: 2 },
+  { name: "12 aisles", file: EXAMPLE, room: { aisles: 12, aisleLengthM: 14.4, aisleWidthM: 1.5, levels: 5, productsPerShelf: 6, carry: 24, pace: 120 }, pickers: 4, packers: 2, seed: 2 },
   { name: "the largest, 20 aisles of 30 m", file: EXAMPLE, room: { aisles: 20, aisleLengthM: 30, aisleWidthM: 2.4, levels: 6, productsPerShelf: 40 }, pickers: 4, packers: 2, seed: 1 },
 ];
 const only = process.argv.find((a) => a.startsWith("--only="))?.slice(7);
@@ -92,6 +92,9 @@ for (const d of ROOMS) {
   const drawn = wallsOf(roomLayout(seen.floor, seen.initial.strategy).layout.floor, seen.crew.pickers), width = spec.aisles * (spec.aisleWidth + 1);
   if (d.beyond) assert.ok(drawn.extra > 0, `${d.name}: a crew beyond the room's is played in a room wider than the drawing (the card says so from 0.3 m), not ${JSON.stringify(drawn)}`);
   else assert.deepEqual([drawn.north, drawn.south, drawn.extra], [0, width, 0], `${d.name}: the walls are the drawing's (0 to ${width} m), not ${JSON.stringify(drawn)}`);
+  // the visitor's pace (docs/design/pace.md) goes with the day: without it the 3D room would play other people than the answer did
+  assert.equal(seen.initial.settings.pickSec, job.rules.pickSec);
+  assert.equal(job.rules.pickSec !== undefined, d.room.pace !== undefined, `${d.name}: the pace reaches the engine`);
 
   // tick by tick: the lab's try, to the digest
   t = cpu();

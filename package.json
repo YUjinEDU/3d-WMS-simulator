@@ -63,7 +63,7 @@
   "scripts": {
     "doctor": "node scripts/doctor.js",
     "check:types": "tsc --allowJs --checkJs --strict --noEmit --skipLibCheck --target es2022 --module commonjs src/core/session/scenario.js && tsc -p tsconfig.session.json",
-    "check": "npm run check:types && node scripts/check_doc_links.js && node scripts/test_words.js && node scripts/test_clearance.js && node scripts/test_footwear_layout.js && node scripts/test_floor.js && node scripts/test_tote.js && node scripts/test_ask_page.js && node scripts/test_ask_room.js && node scripts/test_golden.js --only=random_4p_s1,class_6p_s9173 && npm run build && node scripts/test_static_site.js",
+    "check": "npm run check:types && node scripts/check_doc_links.js && node scripts/test_words.js && node scripts/test_clearance.js && node scripts/test_footwear_layout.js && node scripts/test_floor.js && node scripts/test_tote.js && node scripts/test_ask_page.js && node scripts/test_ask_room.js && node scripts/test_golden.js --only=random_4p_s1,class_6p_s9173 && npm run build && node scripts/test_static_site.js && node scripts/test_check_published.js",
     "test:ask": "node scripts/test_ask_page.js",
     "test:ask:engine": "node scripts/test_ask_engine.js && node scripts/test_race.js && node src/ask/make/race.js --check",
     "test:ask:screen": "node scripts/e2e/ask.js",
@@ -105,7 +105,7 @@
     "test:mix": "node scripts/test_disruption_mix.js",
     "test:operations": "node scripts/e2e/operations.js",
     "test:handling": "node scripts/e2e/handling.js",
-    "test:lab": "node lab/test/test_room_count.js && node lab/test/test_room_fill.js && node lab/test/test_rooms.js && node lab/test/test_people_room.js && node lab/test/test_room_trips.js && node lab/test/test_people_where.js && node lab/test/test_lab.js",
+    "test:lab": "node lab/test/test_room_count.js && node lab/test/test_pace.js && node lab/test/test_room_fill.js && node lab/test/test_rooms.js && node lab/test/test_people_room.js && node lab/test/test_room_trips.js && node lab/test/test_people_where.js && node lab/test/test_lab.js",
     "test:layouts": "node scripts/test_layouts.js --quick --jobs=2",
     "test:layouts:full": "node scripts/test_layouts.js --full",
     "lab": "node lab/cli.js",

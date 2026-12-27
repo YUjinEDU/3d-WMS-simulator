@@ -22,9 +22,9 @@
   main, #ask-main { display: block; margin: 0.5rem 0 0; }
   main > section, .answer, .more { background: none; border-radius: 0; padding: 0; margin: 0 0 0.75rem; }
   .answer { border-left: 0; }
-  .skip, .lang, .tojump, .yours, #ask-room, #ask-race, #ask-why, .coming, .watch, .glossary, .take, .reading, #ask-times, .said .actions, .uncovered, #ask-status { display: none !important; }
+  .skip, .lang, .tojump, .yours, #ask-room, #ask-race, #ask-why, .coming, .watch, .glossary, .take, .reading, #ask-times, .said .actions, .said form, .uncovered, #ask-status { display: none !important; }
   .top { padding-bottom: 0.4rem; }
-  :focus, :focus-visible { outline: none; } /* the headline has the focus after an answer */
+  * { outline: none !important; } /* the headline has the focus after an answer */
   h1 { font-size: 15pt; }
   .headline { font-size: 13pt; }
   .caution a { color: inherit; text-decoration: none; }
@@ -32,6 +32,8 @@
   .take-room .rm-figure { display: block; margin: 0 0 0.5rem; }
   .take-room .rm-cap { display: block; }
   .take-room .rm-plan { width: auto; max-width: 100%; max-height: 60mm; margin: 0 auto; }
+  .crow { grid-template-columns: 6.5rem minmax(0, 1fr) 10rem; }
+  .crews .crow { grid-template-columns: 10.5rem minmax(0, 1fr) 10rem; } /* "10:06 · named above" whole */
   .chart, .crow, figure, tr, li, .part { break-inside: avoid; }
   .chart, .chart * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .tablewrap { overflow: visible; }

@@ -104,9 +104,9 @@
       reading,
       el("h2", { id: "ask-head", tabindex: "-1", class: m.headline ? "headline" : "headline small" }, head),
       m.rest && el("p", { class: "rest" }, m.rest),
+      m.listRead && el("p", { class: "rest" }, m.listRead), // how one code of the visitor's list was read
       m.times && el("div", { id: "ask-times" }),
       m.caution && el("p", { class: "caution" }, el("a", { href: "#ask-step-room" }, m.caution)), // the way in to step 2, your warehouse
-      m.limit && el("p", { class: "limit" }, m.limit),
       m.notice && el("p", { class: "notice" }, m.notice),
       m.progress && el("div", { class: "progress" }, el("progress", { "aria-labelledby": "ask-head" }), m.headline ? el("p", null, m.progress.text) : null, m.progress.crews && el("p", null, m.progress.crews), m.progress.trying && el("p", null, m.progress.trying),
         m.progress.estimate && el("p", { class: "hint" }, m.progress.estimate), m.progress.background && el("p", { class: "hint" }, m.progress.background)),
@@ -118,6 +118,7 @@
       // the charts first (the answer, on the first screen); the day select and the buttons after them
       parts,
       m.charts ? m.charts.map((c) => chart(el, c)) : m.chart && chart(el, m.chart),
+      m.limit && el("p", { class: "limit" }, m.limit), // answer, picture, reason
       form,
       m.actions.length ? el("p", { class: "actions" }, m.actions.map((a) => button(a, labels[a], a === "retry" ? "primary" : "secondary"))) : null,
       m.problems && list(el, W.problemsHead, m.problems, "problems")));

@@ -9,7 +9,7 @@ Paths are relative to `docs/`. Pages marked **(Korean)** exist only in Korean. `
 | Page | What you get from it |
 |---|---|
 | [`product.md`](product.md) | What the tool answers, for whom, what version 1 needs, the known gaps of the model, and the decisions taken |
-| [`your-warehouse.md`](your-warehouse.md), [`your-warehouse.ko.md`](your-warehouse.ko.md) | Put in your own warehouse: what to measure in the order one walks through the room, three runs on a garage, a shop and a small company, what to do when the room is not one block, what the answer does not know · 내 창고 넣기 |
+| [`your-warehouse.md`](your-warehouse.md), [`your-warehouse.ko.md`](your-warehouse.ko.md) | Put in your own warehouse: what to measure in the order one walks through the room, three runs on a garage, a shop and a small company, what to do when the room is not one block, the packing table at an end, your own list of where products stand, what the answer does not know · 내 창고 넣기 |
 | [`../lab/README.md`](../lab/README.md) | The commands: `people` and `why` on your order file, every option, the Python module and the MCP server ([recipes](../lab/recipes/en.md), [Korean recipes](../lab/recipes/ko.md)) |
 | [`data/model-check.md`](data/model-check.md) | How far to trust it: the model against 2 million real picks of another warehouse, where it agrees and where it does not |
 | [`simulator.md`](simulator.md) | The 3D simulator behind the answers: what it shows, how to run and drive it, how pickers move and wait, its limits |
@@ -19,6 +19,7 @@ Paths are relative to `docs/`. Pages marked **(Korean)** exist only in Korean. `
 
 | Page | Summary |
 |---|---|
+| [`design/pace.md`](design/pace.md) | The visitor's lines an hour: the rule pickSec, the arithmetic from the count, the check against the engine |
 | [`design/screen.md`](design/screen.md) | The answer page: what a visitor sees, the engine that runs in the browser, what CI checks |
 | [`design/why-late.md`](design/why-late.md) | Why orders are late: each order's stages, a cause tested by running its change on the same seeds |
 | [`design/people-review.md`](design/people-review.md) | Outside review of the people answer, and what was measured after it: pieces per shoe box, wave size, rest |

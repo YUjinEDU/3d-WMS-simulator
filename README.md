@@ -48,6 +48,10 @@ account.
 
 **What to measure:** seven numbers, ten minutes with a tape measure or your own steps. [Put in your own warehouse](docs/your-warehouse.md)
 
+<!-- room3d: open when the room in 3D (product-race) is in selkie with its CI green.
+**Then watch it:** the answer's day is played in 3D in the room you drew. Follow a person, walk an aisle, or look from above.
+room3d -->
+
 <sub>The candle shop in the pictures is made up: 5 days before Christmas, 158 to 236 orders a day, 65 products. Make its file with <code>node src/ask/make/candles_csv.js candles.csv</code>.</sub>
 
 ## Three questions it answers

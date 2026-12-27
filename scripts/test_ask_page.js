@@ -155,6 +155,14 @@ for (const W of [EN, KO]) {
     if (W === KO) ok(!all.some((s) => ENGLISH.test(s)), `race ko: an English sentence (${all.find((s) => ENGLISH.test(s))})`);
     ok(w.rooms.filter((r) => r.answer).length === 1 && w.rooms.every((r) => w.summary.includes(r.finish)), `race ${W.lang}: the sentence for a screen reader names each room's finish`);
   }
+  // the caption says what the answer tried: a crew never run with these packers (the example's 2 and 4 pickers, run at the
+  // chart's 3) is not "tried on another try only"; one tried with them on other tries is
+  for (const W of [{ ...EN, ...RACE.en }, { ...KO, ...RACE.ko }]) {
+    const never = data.crews.filter((c) => !c.tried && c.mean === null).map((c) => c.pickers), w = Race.wordsOf(data, W);
+    ok(never.length > 0 && w.caption.includes(W.raceFresh(never, data.packers)) && !w.caption.includes(W.raceExtra(never)), `race ${W.lang}: crews never tried with ${data.packers} packers said so (${w.caption})`);
+    const other = { ...data, crews: data.crews.map((c) => (c.tried ? c : { ...c, mean: 300 })) }, w2 = Race.wordsOf(other, W);
+    ok(w2.caption.includes(W.raceExtra(never)) && !w2.caption.includes(W.raceFresh(never, data.packers)), `race ${W.lang}: crews tried with them on other tries said so`);
+  }
 }
 // A day that climbs (answers/climb.json): the chart has a row per crew, pickers and packers, the crews named marked; the race
 // plays the crews named, marks none of them as the answer and sets each against the first.
@@ -186,8 +194,9 @@ for (const W of [EN, KO]) for (const { name, state } of STATES) {
   ok(ex.chart.rows.length === 8 && ex.chart.rows.filter((r) => r.kind === "scout").length === 4 && !ex.chart.rows.some((r) => r.chosen) && ex.chart.packers === EN.chartPackers(3, 2), "example chart: 8 rows, 4 with one try, none marked as the answer (the chart at 3 packers, the answer at 2)");
   // The chart is at 3 packers (decision.chartPackers): 2 pickers are far slower than 3 (13:24 against 12:16), 1 picker is not simulated, and every drawn crew fits the scale.
   ok(ex.chart.rows.find((r) => r.pickers === 1).kind === "not" && ex.chart.rows.filter((r) => r.kind !== "not").every((r) => !r.beyond), "example chart: 1 picker not simulated, every crew drawn inside the scale");
-  // 10 crews: 2 to 8 pickers at the chart's 3 packers, 8+2, 8+8 (the most packers) and the answer, 3+2 (crew.js chartPackers).
-  ok(ex.table.rows.length === 10 && ex.table.rows.some((r) => r[0] === "3" && r[1] === "2") && ex.actions.length === 0 && ex.tone === "ok", "example: table of 10 crews, no actions");
+  // 11 crews: 2 to 8 pickers at the chart's 3 packers, 8+2, 8+8 (the most packers), the answer, 3+2, and 4+2, one more picker at
+  // the answer's own packers on every try (crew.js chartPackers, ownPackersTrials).
+  ok(ex.table.rows.length === 11 && ex.table.rows.some((r) => r[0] === "3" && r[1] === "2") && ex.table.rows.some((r) => r[0] === "4" && r[1] === "2") && ex.actions.length === 0 && ex.tone === "ok", "example: table of 11 crews, no actions");
   ok(models["ko:example"].headline.startsWith("피커 3명과 포장 인원 2명이면 충분합니다") && models["ko:example"].notice === null, "Korean example headline");
   ok(models["en:late"].tone === "warn" && models["en:late"].chart.deadline.text === "Deadline 12:00", "late: warn, deadline line at 12:00");
   ok(models["en:atmost"].tone === "warn" && /^8 pickers is the most/.test(models["en:atmost"].headline), "8 pickers are not enough");
@@ -364,7 +373,9 @@ for (const f of [...PAGE_FILES, ...ENGINE_FILES]) {
   // days/example.json, or the engine's own day, under the key the 3D page reads), which the example needs without the engine.
   // 2026-12-27: + 1,500 bytes for a day that climbs (every order there at the start and no deadline, lab/lib/crew.js climbOf): its chart
   // has a row per crew, pickers and packers, with the crews named marked, and the words for it in the language loaded.
-  const LIMIT = 72000 + 7437 + 800 + 3000 + 400 + 1500; // + 400: the css that keeps the button hidden when the answer has no day, and the empty lines out of sight
+  // 2026-12-27: + 141 bytes for the line on how one code of the visitor's list of places was read (answer.words.<lang>.listRead,
+  // product-layout-study): the model's field and the line under the answer's paragraph.
+  const LIMIT = 72000 + 7437 + 800 + 3000 + 400 + 1500 + 141; // + 400: the css that keeps the button hidden when the answer has no day, and the empty lines out of sight
   console.log("page script and style, bytes before compression: " + sizes.map(([f, b]) => `${f} ${b}`).join(", ") + `; total ${total} of ${LIMIT}`);
   ok(total < LIMIT, `page script and style are ${total} bytes, more than ${LIMIT}`);
 }
@@ -381,8 +392,24 @@ for (const W of [EN, KO]) {
     `${W.lang} climb: the crews named are marked, each beside its own time (${marked.map((x) => x.label)})`);
   const doc = fakeDocument(), fig = []; walk(View.answer(doc, m, W, () => {}), (n) => { if (n.tagName === "figure") fig.push(n.attributes.class); });
   ok(fig.length === 1 && fig[0] === "chart crews", `${W.lang} climb: the chart has the wide label column (${fig})`);
+  ok(W.crewLabel(2, 1).split(", ").every((half) => !/ /.test(half)), `${W.lang} climb: a crew's label breaks only at its comma (${JSON.stringify(W.crewLabel(2, 1))})`);
   const ex = []; walk(View.answer(doc, Content.contentOf({ kind: "example", label: "example", answer: SAVED.example }, W), W, () => {}), (n) => { if (n.tagName === "figure") ex.push(n.attributes.class); });
   ok(ex.join() === "chart", `${W.lang}: the example's chart keeps the narrow one (${ex})`);
+}
+
+// How one code of the visitor's list of places was read (answer.words.<lang>.listRead): a line after the answer's paragraph, for one
+// day and once over several days, in the copied text too.
+{
+  const Take = require("../src/ask/take.js");
+  for (const W of [EN, KO]) for (const name of ["example", "twodays"]) {
+    const said = W.lang === "en" ? '"B-03-4" was read as aisle B, bay 3, shelf 4' : '"B-03-4"는 통로 B, 3번 칸, 4번째 선반으로 읽었습니다';
+    const a = JSON.parse(JSON.stringify(SAVED[name])); a.words[W.lang].listRead = said;
+    const m = Content.contentOf({ kind: "final", label: "yours", fileName: "x.csv", answer: a }, W), shown = [];
+    walk(View.answer(fakeDocument(), m, W, () => {}), (n) => { if (n.tagName === "p" && (n.children || []).some((c) => c.data === said)) shown.push(n); });
+    const without = Content.contentOf({ kind: "final", label: "yours", fileName: "x.csv", answer: SAVED[name] }, W);
+    ok(m.listRead === said && shown.length === 1 && Take.text(m, W, null, "x").split("\n").includes(said) && without.listRead === null,
+      `${W.lang} ${name}: the list's reading is one line of the answer and of the copied text, and nothing without a list`);
+  }
 }
 
 // ---------- the answer to take along (take.js): the copied text is the page's own sentences ----------

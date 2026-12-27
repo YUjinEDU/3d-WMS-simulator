@@ -1138,6 +1138,9 @@ for the tools and for the answer worded again (`answerWords.js`, the page's othe
   - Guessed: said as a guess, with how far it moves the crew (what-to-ask.md: 5 pickers with a tote of 4, 3 with a cart of 24).
   - Above 8: the sentence adds that somebody with a cart passes others here as freely as somebody with a tote, so this is
     the best case for a cart.
+- How fast people pick (`pace=`, order lines one person picks in an hour; [pace.md](pace.md) section 3): given, said back
+  with the seconds a pick it leaves at the shelf; not given, the engine's own lines an hour in the room, said as a guess with
+  which way the crew moves. A pace the room cannot give is refused with the most (or least) it allows.
 - The trip sentence: by the waves or the shoe boxes carried. The trolley of 27 is not mentioned.
 - Where the products stand.
   - `products=beside-packing` (the default, assumed and said) or `fronts`: by the sales of the file's other days.
@@ -1211,6 +1214,32 @@ order file's, which `rooms --where` named by mistake until now), on the page wit
 refuses is refused by it first, with a list as with a full room. `scripts/test_ask_engine.js` cases `room-where`,
 `room-where-ask` and `where-no-room` hold the page and the command line to the same answer. The reader's own sentence about a
 list stays English in the Korean answer, as in `rooms`.
+
+**How one code was read, under the answer (2026-12-27).** A list whose codes are read wrongly gives a confident wrong
+room, so the answer says how it read one of the visitor's own codes. The line comes straight under the answer: in the text,
+in the terminal's page (never held back for `--all`), in JSON as `listRead`, and on the page as `words.en.listRead` and
+`words.ko.listRead`, without a setting to type. A file of several days says it once, under the headline. Example:
+
+> "Q-C-2" was read as aisle Q, bay C, shelf 2: in the room the 2nd of 3 aisles from the left, the 3rd bay from packing, the
+> 2nd of 4 shelves. If your codes do not run so, this answer is for another room: say how they run with --parts and
+> --numbering.
+
+The code is the one where a wrong reading would show most: a bay and a shelf other than 1 and unlike each other, in an aisle
+other than the first. Where it stands is found by placing that code alone in the room (`placeList`), so a full shelf cannot
+move it. `test_people_where.js` checks one code of each of the three lists by hand.
+
+**The list for the page's form (2026-12-27).** `AskRoomLab.listForm(listText, items, { parts, numbering, columns })`
+(`lab/lib/listForm.js`; its shape is written at the top of `src/ask/make/room_lab.js`) gives the form what the list says:
+- aisles; bays along an aisle, counted both ways (each side on its own, or odd and even facing), with the one people takes;
+- shelves, and the most products the list puts on one shelf of a bay;
+- what is still to be measured (bay length, aisle width);
+- one code as read;
+- the question about the parts of a code, with a choice per part, or about a column, with a choice per column;
+- refusals in the page's words, in both languages;
+- the list in the shape `ask()` takes (`where`).
+
+The list it gives `ask()` places every product where the command line's input places it (checked on the three lists).
+`src/ask/room.js` is not touched: the field is built there from this shape.
 Without `--where` nothing changes: the goldens, the saved answers and test:lab are as they were.
 
 ## Order of work

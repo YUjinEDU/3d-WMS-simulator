@@ -154,7 +154,6 @@
   "packers": 2,
   "packersFound": true,
   "chartPackers": 3,
-  "together": null,
   "crew": {
    "pickers": 3,
    "packers": 2,
@@ -174,6 +173,8 @@
   "earliest": null,
   "fewerPeople": null,
   "shortDay": null,
+  "nextAtOwn": null,
+  "fewerAtOwn": null,
   "closeCall": null,
   "fewerPackers": null,
   "nearBelow": null,
@@ -800,7 +801,7 @@
    "pickers": 8,
    "packers": 8,
    "seed": 1,
-   "id": "c5e4028ac53af9124455",
+   "id": "fbc74fdbbcd396eb116c",
    "status": "ok",
    "packedAt": 264.67
   },
@@ -808,7 +809,7 @@
    "pickers": 8,
    "packers": 2,
    "seed": 1,
-   "id": "d7d24eb7b49002e3dfa6",
+   "id": "b6522f967fecaeca4473",
    "status": "ok",
    "packedAt": 277.5
   },
@@ -816,7 +817,7 @@
    "pickers": 8,
    "packers": 2,
    "seed": 2,
-   "id": "fbb23833ab817d5a38a3",
+   "id": "d090923def7012984da0",
    "status": "ok",
    "packedAt": 279.5
   },
@@ -824,7 +825,7 @@
    "pickers": 8,
    "packers": 8,
    "seed": 2,
-   "id": "2b59ffe170892dbac75c",
+   "id": "4ecb1d796dedad768ec5",
    "status": "ok",
    "packedAt": 263.17
   },
@@ -832,7 +833,7 @@
    "pickers": 8,
    "packers": 2,
    "seed": 3,
-   "id": "a11a87707be17e480ce9",
+   "id": "f1f79dd6ea5ffa7d2a13",
    "status": "ok",
    "packedAt": 282.83
   },
@@ -840,7 +841,7 @@
    "pickers": 8,
    "packers": 8,
    "seed": 3,
-   "id": "e5e0716add1ac3838586",
+   "id": "413884196241884c47d9",
    "status": "ok",
    "packedAt": 266
   },
@@ -848,7 +849,7 @@
    "pickers": 8,
    "packers": 3,
    "seed": 1,
-   "id": "aea470640e5846b29095",
+   "id": "ac66953f818508570744",
    "status": "ok",
    "packedAt": 276.17
   },
@@ -856,7 +857,7 @@
    "pickers": 8,
    "packers": 3,
    "seed": 2,
-   "id": "e626d9885b7d2956e6af",
+   "id": "43d64d5e40c478b3c2fc",
    "status": "ok",
    "packedAt": 269.67
   },
@@ -864,7 +865,7 @@
    "pickers": 8,
    "packers": 3,
    "seed": 3,
-   "id": "598d51fdfe7db27e470e",
+   "id": "e539a63cb3abc614b81b",
    "status": "ok",
    "packedAt": 277.67
   },
@@ -872,7 +873,7 @@
    "pickers": 7,
    "packers": 3,
    "seed": 1,
-   "id": "647f33d276b27b8f0aaf",
+   "id": "750ab2317865c6e74d40",
    "status": "ok",
    "packedAt": 274.67
   },
@@ -880,7 +881,7 @@
    "pickers": 6,
    "packers": 3,
    "seed": 1,
-   "id": "31635dc587d3e84dc05f",
+   "id": "6b1773f40aa1e3e2ae43",
    "status": "ok",
    "packedAt": 273.67
   },
@@ -888,7 +889,7 @@
    "pickers": 5,
    "packers": 3,
    "seed": 1,
-   "id": "7e60480717f06ad8ed12",
+   "id": "969eea60bc144d2d4553",
    "status": "ok",
    "packedAt": 284
   },
@@ -896,7 +897,7 @@
    "pickers": 4,
    "packers": 3,
    "seed": 1,
-   "id": "c2867710cf3e2664b7dc",
+   "id": "24ca93f5ab4be919a3b6",
    "status": "ok",
    "packedAt": 282.67
   },
@@ -904,7 +905,7 @@
    "pickers": 3,
    "packers": 3,
    "seed": 1,
-   "id": "492677f239eb951d9421",
+   "id": "654294f0f352cba5ec33",
    "status": "ok",
    "packedAt": 279.5
   },
@@ -912,7 +913,7 @@
    "pickers": 2,
    "packers": 3,
    "seed": 1,
-   "id": "82ac9e8b0c04fa80c18e",
+   "id": "9c23b82f33e2decbe774",
    "status": "ok",
    "packedAt": 349.83
   },
@@ -920,7 +921,7 @@
    "pickers": 3,
    "packers": 3,
    "seed": 2,
-   "id": "0657bb62efb1a96cf20c",
+   "id": "b5214171fc53a0a42ef1",
    "status": "ok",
    "packedAt": 295.67
   },
@@ -928,7 +929,7 @@
    "pickers": 3,
    "packers": 3,
    "seed": 3,
-   "id": "51be86d19f18d62c3f3e",
+   "id": "4d30e3bb47f3d9100a2d",
    "status": "ok",
    "packedAt": 286.33
   },
@@ -936,7 +937,7 @@
    "pickers": 4,
    "packers": 3,
    "seed": 2,
-   "id": "5725367cc8b2e704349a",
+   "id": "1b614a43438277abe6a8",
    "status": "ok",
    "packedAt": 279.33
   },
@@ -944,7 +945,7 @@
    "pickers": 4,
    "packers": 3,
    "seed": 3,
-   "id": "46114ab368b79baa5522",
+   "id": "ac6f09f793699ae9b720",
    "status": "ok",
    "packedAt": 280.67
   },
@@ -952,7 +953,7 @@
    "pickers": 3,
    "packers": 2,
    "seed": 1,
-   "id": "ee4fee25cfc715477c89",
+   "id": "880dc2edba2808a343e1",
    "status": "ok",
    "packedAt": 280.17
   },
@@ -960,7 +961,7 @@
    "pickers": 3,
    "packers": 2,
    "seed": 2,
-   "id": "e181c8acfefb2e59bf2f",
+   "id": "503bfea8dd1829e6edff",
    "status": "ok",
    "packedAt": 295.33
   },
@@ -968,7 +969,7 @@
    "pickers": 3,
    "packers": 2,
    "seed": 3,
-   "id": "b1656fd5936b7271ad26",
+   "id": "910f0542201532acced7",
    "status": "ok",
    "packedAt": 285.17
   }
