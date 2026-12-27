@@ -156,7 +156,13 @@ const options = (tool, plain) => {
   const top = Object.keys(tool.schema.properties || {}), orders = tool.schema.properties?.orders?.properties;
   return plain ? [...top, ...Object.keys(orders || {})].filter((k) => k !== "file" && k !== "orders") : top;
 };
-const known = (tool) => options(tool, !!tool.fromFile).map((k) => "--" + k).join(", ");
+const EXAMPLE = { deadline: "11:30", start: "08:00", day: "2026-03-05", which: "busiest", pickers: "3", minPickers: "2", maxPickers: "6", packers: "3", seeds: "1,2,3", itemSize: "hand", unitSec: "4.3", little: "10", skuMapping: "by-demand", dateOrder: "dmy", columns: "'{\"order\": \"Nr\"}'" };
+// An option the tool does not take: the nearest it does (--column among them), else where the list is; one line either way.
+function unknownOption(arg, tool, first, takes = tool ? options(tool, !!tool.fromFile) : []) {
+  if (!tool) return wrong(`unknown option ${arg}.${first ? ` Start with a tool: ${CMD} people orders.csv` : ""}`);
+  const near = arg.startsWith("--") ? nearest(arg.slice(2), [...takes, ...OWN]) : null;
+  return wrong(`unknown option ${arg}. ${near ? `Did you mean --${near}?` : `${CMD} ${tool.name} --help lists what ${tool.name} takes.`}`);
+}
 /** --column order=Nr: one column of the file, the part before the first = names what it holds, the rest is the header. */
 function column(text) {
   const at = text.indexOf("=");
@@ -191,9 +197,9 @@ async function main(argv) {
     } else if (arg === "--help" || arg === "-h" || arg === "/?") flags.help = true;
     else if (arg === "--json") flags.json = true;
     else if (arg === "--version" || arg === "-v") flags.version = true;
-    else if (arg.startsWith("--") || (arg.startsWith("-") && arg.length > 1 && arg !== "-")) {
-      throw wrong(`unknown option ${arg}.${tool ? ` ${tool.name} takes ${known(tool)}` : ""}${!tool && args.length === 0 ? ` Start with a tool: ${CMD} people orders.csv` : ""}`);
-    } else args.push(arg);
+    else if (tool && options(tool, true).includes(key)) throw wrong(`${arg} needs a value, e.g. ${EXAMPLE[key] ? `${arg} ${EXAMPLE[key]}` : `${arg} <value>; ${CMD} ${tool.name} --help says what it takes`}.`);
+    else if (arg.startsWith("--") || (arg.startsWith("-") && arg.length > 1 && arg !== "-")) throw unknownOption(arg, tool, args.length === 0);
+    else args.push(arg);
   }
   const [name, arg] = args;
   if (flags.version) return void process.stdout.write(versionLine(versionsNow()));
@@ -220,7 +226,12 @@ async function main(argv) {
   // An option the tool does not take, with the nearest one it does. With a plain file the tool places the options itself
   // (check_orders puts most under orders), so those count too.
   const takes = options(tool, plain), unknown = Object.keys(fields).filter((k) => !takes.includes(k));
-  if (unknown.length) { const near = nearest(unknown[0], takes); throw wrong(`unknown option --${unknown[0]}.${near ? ` Did you mean --${near}?` : ""} ${tool.name} takes ${takes.map((k) => "--" + k).join(", ")}`); }
+  if (unknown.length) throw unknownOption("--" + unknown[0], tool, false, takes);
+  // One value for a list option is a list of one: --seeds 1 is --seeds [1].
+  for (const [k, v] of Object.entries(fields)) {
+    const spec = tool.schema.properties?.[k] ?? tool.schema.properties?.orders?.properties?.[k];
+    if (spec?.type === "array" && !Array.isArray(v)) fields[k] = [v];
+  }
   const request = plain ? tool.fromFile(arg, fields) : { ...input, ...fields };
   try { check(tool.schema, request, name); } catch (e) { throw wrong(`${e.message}. ${CMD} ${name} --help shows what it takes.`); }
   // Ctrl+C: say what is kept. Trials that finished are saved one by one and are not run again when the same is asked.

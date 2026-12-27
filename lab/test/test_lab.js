@@ -1213,7 +1213,7 @@ test("people: the command line takes the file alone and prints the answer", () =
   const json = spawnSync(process.execPath, [CLI, "people", ORDERS, "--json", "--jobs", "2", "--maxPickers", "2", "--seeds", "[1,2]"], { encoding: "utf8", env: process.env });
   assert.equal(JSON.parse(json.stdout).decision.mode, "knee");
   const bad = spawnSync(process.execPath, [CLI, "people", ORDERS, "--nonsense", "1"], { encoding: "utf8" });
-  assert.match(bad.stderr, /unknown option --nonsense\. people takes --deadline, --start/);
+  assert.match(bad.stderr, /unknown option --nonsense\. .* people --help lists what people takes\./);
   const check = spawnSync(process.execPath, [CLI, "check_orders", path.join(home, file("foreign_cli.csv", "order,sku\nO1,TEA-1\n")), "--skuMapping", "by-demand"], { encoding: "utf8", env: process.env });
   assert.equal(check.status, 0, check.stderr);
   assert.match(check.stdout, /^Your file was read as: .*\n\n1 row: 1 order, 1 product, 1 unit, without dates\.\n[^]*The file can be used\. Next: .* people /);
@@ -1232,6 +1232,13 @@ test("command line: --column, text from check_orders, exit codes and messages fo
   assert.deepEqual(json(spaced, "--column", "order=Order No", "--column", "sku=Item").columns, { order: "Order No", sku: "Item", qty: "Anzahl" });
   const v = json(odd, "--column", "order=Nr", "--column", "sku=Teil", "--column", "time=Wann");
   assert.deepEqual([v.clock, Object.keys(v.versions)], [{ first: "08:31", last: "09:10" }, ["package", "model", "data", "lab"]]);
+  // people and why answer with --column, as they do with columns in JSON (--seeds 1 is a list of one).
+  const jobs = String(Math.min(2, ctx.jobs)), given = ["--column", "order=Nr", "--column", "sku=Teil", "--column", "time=Wann", "--jobs", jobs, "--json"];
+  for (const [tool, more] of [["people", ["--maxPickers", "2", "--seeds", "1"]], ["why", ["--pickers", "2"]]]) {
+    const r = cli(tool, odd, ...given, ...more);
+    assert.equal(r.status, 0, `${tool}: ${r.stderr}`);
+    assert.deepEqual(JSON.parse(r.stdout).orders.columns, { order: "Nr", sku: "Teil", qty: "Anzahl", time: "Wann" }, tool);
+  }
   // A file that is not clear is an answer (exit 0, as the Python client expects): what is wrong, then the command to type next with what the reader proposes.
   const unclear = cli("check_orders", odd);
   assert.equal(unclear.status, 0, unclear.stderr);
@@ -1247,9 +1254,9 @@ test("command line: --column, text from check_orders, exit codes and messages fo
   file("empty.csv", ""); fs.writeFileSync(path.join(home, "picture.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]));
   for (const [args, said] of [[["peple", spaced], /Did you mean people\? .* people "odd spaced\.csv"$/m], [["check", odd], /Did you mean check_orders\?/], [["peple", odd, "--deadline", "11:30"], /Did you mean people\?/], [[odd], /people "odd_cli\.csv"/], [["nonsense"], /no tool "nonsense"/],
     [["people"], /people needs an order file/], [["people", "missing.csv"], /no file "missing\.csv"/], [["people", "a folder"], /is a folder/], [["people", "empty.csv"], /is empty/],
-    [["people", "picture.png"], /PNG file, not a list of orders/], [["people", odd, "--nonsense", "1"], /unknown option --nonsense\./], [["people", odd, "--dedline", "11:30"], /Did you mean --deadline\?/], [["check_orders", odd, "--skumapping", "by-demand"], /Did you mean --skuMapping\?/], [["people", odd, "-x"], /unknown option -x/],
+    [["people", "picture.png"], /PNG file, not a list of orders/], [["people", odd, "--nonsense", "1"], /unknown option --nonsense\./], [["people", odd, "--dedline", "11:30"], /Did you mean --deadline\?/], [["people", odd, "--colum", "order=Nr"], /Did you mean --column\?/], [["people", odd, "--deadline"], /--deadline needs a value, e.g\. --deadline 11:30/], [["check_orders", odd, "--skumapping", "by-demand"], /Did you mean --skuMapping\?/], [["people", odd, "-x"], /unknown option -x/],
     [["people", odd, "--maxPickers", "99"], /maxPickers/], [["people", odd, "--column", "order"], /--column takes what=header/], [["people", odd, "--column"], /--column needs a value/],
-    [["people", odd, "x.csv"], /one input at most/], [["people", odd, "--jobs", "9"], /--jobs must be/], [["run", "{bad json"], /not valid JSON/], [["run", "--column", "order=Nr"], /--column goes with an order file/]]) {
+    [["people", odd, "x.csv"], /one input at most/], [["people", odd, "--jobs", "9"], /--jobs must be/], [["why", odd, "--seeds", "1"], /seeds must have 3/], [["run", "{bad json"], /not valid JSON/], [["run", "--column", "order=Nr"], /--column goes with an order file/]]) {
     const r = cli(...args);
     assert.equal(r.status, 2, `${args.join(" ")}: exit ${r.status}\n${r.stderr}`);
     assert.match(r.stderr, said, args.join(" "));
