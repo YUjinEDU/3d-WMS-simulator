@@ -248,13 +248,20 @@ that is real.
 **The count.** `PACKING_LEGS_M` is now the leg from the first waiting place to the first table and back: 10.8358 m a trip
 (0.8 m out of the strip, 1.2 m to I/O's row and 2.55 m to the walkway at the cross aisle; 2.15 m + hypot(1.6, 0.9) to the
 unload place; 2.3 m back). `test_room_count.js` measures it in 45 rooms, `room_metres.js` in the engine in 20. Not counted:
-the waiting places of the second and later pickers, 0.9 m further out each.
+the waiting places of the second and later pickers lie further out, and their legs are longer by 0, 1.8, 1.8, 3.6, 3.6, 5.4,
+5.4 and 7.2 m a trip for pickers 1 to 8. For a crew of n pickers whose trips are spread evenly, the count therefore
+leaves out 0.9 m a trip with 2 pickers, 1.8 with 4, 2.7 with 6 and 3.6 with 8, whatever the number of packers; the outer
+tables add 0.07 m more (room_packers below). In a comparison of two rooms at the same crew this is the same in both, so the
+metres between them do not move; for the metres of one room, or between crews, it is more than the 1 m a trip the
+coordinator allowed. Whether the count should take the number of pickers is open (asked 2026-12-27).
 
-**The check that would have caught it.** `lab/test/room_packers.js`: long_orders.csv in one room (6 aisles of 7.2 m,
-scattered places), 6 pickers, 1 to 8 packers, seeds 11001 to 11003. The pickers' metres a trip may grow only by the way to
-the outer tables (worked out from the floor, from any picker's waiting place, + 0.6 m of lanes). The mean finish may not be
-later than the best with fewer packers by more than decision 4's margin (5 min or 2 %). On the floor before the fix it
-fails (5 packers finish at 122.3 min, 3 at 117.2; the walk a trip grew by 1.5 m at 3 packers and 10.5 m at 8). After:
+**The check that would have caught it.** `lab/test/room_packers.js` runs long_orders.csv in one room (6 aisles of 7.2 m,
+scattered places) with 6 pickers, 1 to 8 packers and seeds 11001 to 11003. Each time a picker stands at table k's unload place, its
+trip may walk what table k costs more than the first table, from that picker's own waiting place on the floor with one
+packer. The pickers' metres a trip may grow by that and 0.6 m of lanes, no more. The mean finish may be later than the best
+with fewer packers by at most decision 4's margin (5 min or 2 %). On the floor before the fix it fails 7 times. Walking
+fails at 3 to 8 packers (+1.52 to +10.51 m a trip, with at most 0.17 m allowed by the tables used), and the finish fails at
+5 packers (122.3 min against 117.2 with 3). After the fix it passes (tables used allow +0.07 m):
 
 | packers | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -267,7 +274,10 @@ and 5 packers is 2.6 and 2.4 min later than at 3, with the walk flat; that is wh
 
 What moved with it:
 - `test_floor.js` section 6: staging at (10.5, 7.45); staging to I/O 4.55 m; packing to A, B or C and back at least 34.0 /
-  19.4 / 24.2 m. It also checks that the waiting places and the walls with 8 tables staffed equal those with 1.
+  19.4 / 24.2 m. It also checks that the waiting places and the walls with 8 tables staffed equal those with 1, and that a body at any waiting place
+  clears by a body's width (0.6 m) every way somebody else walks there with all eight tables staffed: the last legs to the
+  unload places, the unload places, and the other pickers' walks to I/O and back (the nearest is 0.68 m). The liveness
+  sweep's watch has check C, people against people, off by name, so it does not show this; this check does.
 - `test_tote.js` A: the pencil 35.64 m, walked 37.33 m (the 1.69 m of lanes is unchanged).
 - The count's own pencils add 10.8358 m a trip.
 - Results recorded before with more than 2 packers walked the longer legs; they are not run again here. The decision-7 pairs
@@ -812,13 +822,13 @@ hours without a finding, all crew 1 on the long days as before (`long_orders` 6,
 
 **Again after the waiting places were fixed (2026-12-27).** Every room's waiting places moved ([the waiting
 places](#the-waiting-places-found-and-fixed-2026-12-27)), so the whole sample ran again (`sweep_rooms.js --run`, 1 process):
-**0 of 320 stuck, short or thrown**, 5.3 min of CPU. Nobody at an unload place or on the way to a table is overlapped by a
-waiting place in any run. 13 ran out of hours without a finding, all crew 1 on the long days as before.
+**0 of 320 stuck, short or thrown**, 5.3 min of CPU. (The watch has people against people off; that nobody at a waiting place stands in a way is
+checked on the floor, test_floor.js section 6.) 13 ran out of hours without a finding, all crew 1 on the long days as before.
 
 ### What `people` has to pass to run in a room (hand-over, 2026-12-27)
 
-`lab/tools/people.js`, `question.js` and `crew.js` are not changed here. `lab/test/test_room_fill.js` part 4 makes this
-call and runs it.
+Written before `people --room` was built (it is, [below](#people-in-the-visitors-own-room-people---room-why---room-2026-12-27): `question.js` does this now).
+`lab/test/test_room_fill.js` part 4 makes this call and runs it.
 
 ```js
 const { fillRoom, productsWarehouse } = require("../lib/roomFill");
@@ -849,6 +859,82 @@ for (const ask of q.asks) {
   - `skuMapping: "by-demand"` with such a room.
 - A shop where only one person fits in an aisle gets no crew from this engine (layout-study.md section 9, "Decided"):
   the form asks, and the count's busiest aisle gives the lower limit.
+
+### People in the visitor's own room (`people --room`, `why --room`, 2026-12-27)
+
+```bash
+node lab/cli.js people orders.csv --room "aisles=8 length=12 shelves=5 carry=24"    # typed as the rooms tool's --now
+node lab/cli.js people orders.csv --room "aisles=8 length=12 shelves=5" --products 800
+```
+
+MCP and Python take the same text, or an object `{ aisles, aisleLengthM, aisleWidthM, levels, productsPerShelf, products,
+carry }`. The object is read by the same `readRoom` under the same limits, and refused in the same words. The path is
+`lab/lib/question.js`:
+- `open` reads the room (`roomOf`) and builds the warehouse of the file's own products.
+- `forDay` fills the room for the day (`fillRoom` with the shop's start and cutoff, and `toteUnits` = carry).
+- `base` adds the block layout and `rules.tripUnits` = carry.
+
+That path reads no file and no process, so the page can run it in a Web Worker (`test_people_room.js` checks the
+modules). The sentences are in `lab/lib/peopleRoomWords.js` (English and Korean). They replace crewWords' "the warehouse
+is not yours" and its trolley sentences, and they come from `ctx.room`, which is data, so the page can word them again.
+
+**What is said, given or assumed.**
+- The room as typed, with readRoom's notes (a width or products per shelf assumed, a length counted as whole bays).
+- What is assumed: shelf bays of 1.2 m, and people pass each other freely, with no cost for company.
+- What is not in the room: stock and refilling, the building's walls and doors, sorting orders on a cart.
+- What people carry (`carry=`, 1 to 27, default a tote of 4).
+  - Given: said back.
+  - Guessed: said as a guess, with how far it moves the crew (what-to-ask.md: 5 pickers with a tote of 4, 3 with a cart of 24).
+  - Above 8: the sentence adds that somebody with a cart passes others here as freely as somebody with a tote, so this is
+    the best case for a cart.
+- The trip sentence: by the waves or the shoe boxes carried. The trolley of 27 is not mentioned.
+- Where the products stand.
+  - `products=beside-packing` (the default, assumed and said) or `fronts`: by the sales of the file's other days.
+  - `products=scattered`: one map, seed 1.
+  - A file of one day: in no order, one map, seed 1, and said so.
+- The products kept (`--products`).
+
+The three crowding sentences about 1.47 m aisles do not come: in a room nobody waits in an aisle (0 % in every run
+below), so crewWords never says them. The visitor's own list (`rooms --where`) is not taken by `people` yet.
+
+**The slow case.** The recommended crew and one picker more run once more with `companySec` 6 (6 s lost whenever
+somebody else is in the aisle). One sentence is said only when that changes the crew. With 6 s lost, the crew misses
+the deadline, or one more picker saves more than the answer's "little" (`people.js` `slowChanges`). Below it changed
+the crew once: on `single_lines`, with 6 s lost, an eighth picker saves 5.2 min, just over the 5 min of "little", so the
+answer adds that 8 pickers would be needed instead of 7. On `morning_peak` it did not. On `long_orders` the crew is
+already 8, the model's most, so it is not run.
+
+**The shoe warehouse and a room, side by side.** By hand, 2026-12-27, the default seeds 1 to 3. The room is 6 aisles of
+7.2 m, 1.5 m clear, 1 shelf, 5 products a shelf, products beside packing, and a tote of 4 (all defaults). Exploratory.
+
+| File | Shoe warehouse | Last order packed | Room | Last order packed |
+|---|---|---|---|---|
+| `morning_peak` | 4 + 2 | 11:19 (11:07–11:42) | 5 + 2 | 11:04 (11:03–11:06) |
+| `long_orders` | 7 + 2 | 10:13 (09:57–10:23); pickers wait 28 % in aisles | 8 + 3, and more would still help | 09:30 (09:21–09:37) |
+| `single_lines` | 7 + 4 | after 1 h 44 min | 7 + 7, packing bound | after 56 min |
+| `webshop` (busiest day, its own day of work) | – | – | 4 + 3 | 08:30 (08:27–08:33) |
+
+Which differences an owner would believe:
+- **The finish comes earlier in the small room.** 15 min to 48 min earlier. That is the room's walk: 6 aisles of 7.2 m
+  against three corridors of a large warehouse. An owner whose shop is that small would believe it.
+- **More pickers with a tote than with the dataset's trolley.** In `morning_peak` and `long_orders` the room needs one
+  picker more, although the walk is shorter. A tote of 4 makes several times the trips of a trolley of 27. This is the
+  difference the carry sentence names, and an owner who uses a cart would say so (`carry=24`). Believable once said, and
+  the reason the form asks it.
+- **Packers become the limit.** In `single_lines` it takes 7 packers, not 4: when picking is fast, packing is what is left.
+  Believable, and the answer names packing as the limit.
+- **Nobody ever waits in an aisle.** That is the assumption (people pass freely), not a finding. It is the least
+  believable part for a narrow shop, and so it is said under "Assumed". A shop where only one person fits in an aisle
+  gets no crew from this engine (above).
+- **The tries agree more closely in the room.** The range of `morning_peak` is 3 min, not 35. That follows from nobody
+  waiting. An owner should read it as the model's calm, not as a promise.
+
+The check is `lab/test/test_people_room.js`:
+- Without the engine: the text and the object give the same job, and `carry=24` gives 38 → 6 trips in the count. In the
+  engine, 40 → 11 trips: the waves of 24 lines or 30 min still cut them.
+- The refusals are in words, and the path is pure.
+- With the engine: `webshop.csv` without a midnight pin (the shop's day as `people` cuts it); a file of one day; Korean;
+  and `why --room`.
 
 ## Order of work
 
