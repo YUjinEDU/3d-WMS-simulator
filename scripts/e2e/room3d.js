@@ -138,6 +138,9 @@ async function run() {
         // the camera keeps up with the person it follows while the day plays at 20 times (8 % a frame left it metres behind)
         const gap = await read("__room.facts().followGap");
         assert.ok(gap !== null && gap < 6, `${tag}: following, the camera is ${gap} m from the person`);
+        // the person and the label over the head stand below the bar and the card (at 390 px the card covered them, run 52080260045)
+        const clear = await read("__room.facts().followClear");
+        assert.ok(clear !== null && clear > 0, `${tag}: following, the label over the person is ${clear} px under the bar or the card`);
         await ev(`__room.view('aisle', ${Math.floor(seen.facts.room.aisles / 2)}), true`); await sleep(1500);
         await shot(`${tag}-aisle`);
         await ev("__room.view('over'), true");
