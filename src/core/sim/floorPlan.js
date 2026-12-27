@@ -135,7 +135,12 @@ const BLOCK = Object.freeze({
 // the faces). Hand numbers: scripts/test_floor.js section 6.
 // Racks: one single face against each long wall and a double rack between neighbouring aisles, so the
 // block is aisles x (aisleWidth + 2 faceDepth) deep. Returned in the shape of buildFloor, plus what only a block has.
-function buildBlockFloor({ aisles, bays, aisleWidth, tables: staffed = BLOCK.tables }) {
+// packing: where the tables stand on the front wall. "front-middle" (the default) as before; "front-left" level with aisle 1
+// (the first row, z smallest) and "front-right" level with the last aisle: left and right as the page draws the room (packing
+// at the bottom, aisle 1 on the left), which is also left and right standing at the table looking at the shelves.
+const PACKING = Object.freeze(["front-middle", "front-left", "front-right"]);
+function buildBlockFloor({ aisles, bays, aisleWidth, tables: staffed = BLOCK.tables, packing = "front-middle" }) {
+  if (!PACKING.includes(packing)) throw Error(`block floor: packing ${JSON.stringify(packing)}; it must be one of ${PACKING.join(", ")}`);
   const B = BLOCK, d = B.faceDepth, w = aisleWidth, pitch = w + 2 * d, depth = aisles * pitch, len = bays * B.bayLen;
   const rackX0 = B.backCross, rackX1 = rackX0 + len, backX = B.backCross / 2, frontX = rackX1 + B.frontCross / 2;
   const packX0 = rackX1 + B.frontCross, eastWall = packX0 + B.packDepth;
@@ -152,11 +157,16 @@ function buildBlockFloor({ aisles, bays, aisleWidth, tables: staffed = BLOCK.tab
   // Tables, unload places, staging and doors are centred on I/O, not on the depth of the block (two-rooms.md, "the packing
   // legs"): the walk from I/O to a table and back is then the same in every room. With an odd number of aisles I/O is
   // the middle of the block anyway; with an even number everything at packing stands half an aisle pitch further south.
-  const io = { x: frontX, z: rows[Math.floor(aisles / 2)] }, mid = io.z;
+  // At an end of the front wall I/O is level with the outer aisle, and the tables and waiting places stand round it as they
+  // stand round I/O in the middle (mirrored at the right end, so the first table and waiting place are on the inside): every
+  // walk at packing is the middle's, so the packing legs and the clearances are the same; the even-numbered tables and
+  // places stand beyond the side of the shelves, and the hall holds them (two-rooms.md, "the packing table at an end").
+  const inward = packing === "front-right" ? -1 : 1;
+  const io = { x: frontX, z: rows[packing === "front-left" ? 0 : packing === "front-right" ? aisles - 1 : Math.floor(aisles / 2)] }, mid = io.z;
   // Tables against the east wall, centred on I/O, the middle ones first: + 0.9, - 0.9, + 2.7, ...
   // Always eight places, one per pack station the sim keeps (only the staffed ones are used); the hall holds all eight.
   const tables = Array.from({ length: B.tables }, (_, k) => {
-    const off = (Math.floor(k / 2) + 0.5) * B.tablePitch * (k % 2 ? -1 : 1);
+    const off = (Math.floor(k / 2) + 0.5) * B.tablePitch * (k % 2 ? -1 : 1) * inward;
     const x = eastWall - B.tableFromWall, z = mid + off;
     return { x, z, x0: x - B.tableW / 2, x1: x + B.tableW / 2, z0: z - B.tableL / 2, z1: z + B.tableL / 2 };
   });
@@ -165,7 +175,7 @@ function buildBlockFloor({ aisles, bays, aisleWidth, tables: staffed = BLOCK.tab
   // table (picking.js leads along I/O's row to 1.6 m short of the unload place, 0.9 m into the strip, then straight) and of
   // the walkway people come back along (1.3 m into the strip); a packer more staffs a table, it moves nobody's place.
   const n = Math.max(1, Math.min(B.tables, staffed));
-  const staging = Array.from({ length: B.staging }, (_, k) => ({ x: packX0 + B.stagingFromCross, z: io.z + (k % 2 ? -1 : 1) * (B.stagingGap + Math.floor(k / 2) * B.stagingPitch) }));
+  const staging = Array.from({ length: B.staging }, (_, k) => ({ x: packX0 + B.stagingFromCross, z: io.z + (k % 2 ? -1 : 1) * inward * (B.stagingGap + Math.floor(k / 2) * B.stagingPitch) }));
   // The hall holds the block, all eight tables and the waiting places, so it does not change with the staffing either.
   const north = Math.min(0, ...tables.map((t) => t.z0 - 0.3), ...staging.map((s) => s.z - 0.6)), south = Math.max(depth, ...tables.map((t) => t.z1 + 0.3), ...staging.map((s) => s.z + 0.6));
   const walls = { west: 0, east: eastWall, north, south }; // the hall; bounds one wall column further out (see BLOCK)
@@ -184,4 +194,4 @@ function buildBlockFloor({ aisles, bays, aisleWidth, tables: staffed = BLOCK.tab
   };
 }
 
-module.exports = { buildFloor, floorGeometry, racksOf, baysOf, buildBlockFloor, BLOCK, CORRIDOR_HALF_W, AISLE_Z_TOL };
+module.exports = { buildFloor, floorGeometry, racksOf, baysOf, buildBlockFloor, BLOCK, PACKING, CORRIDOR_HALF_W, AISLE_Z_TOL };

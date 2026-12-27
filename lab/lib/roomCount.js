@@ -11,7 +11,8 @@
 // room: { aisles 1-20, aisleLengthM (whole 1.2 m bays, 2-25), aisleWidthM 1.2-2.4, levels 1-6, productsPerShelf (default 6),
 //         buildingWidthM, buildingDepthM (optional: inside the walls; width along the wall packing stands at, depth from it to
 //         the back wall), productsKept (optional: how many different products the shop holds, if more than the file shows),
-//         packingAt: "pilot" (default) | "middle" }
+//         packingAt: "pilot" (default) | "middle", packing: "middle" (default) | "left" | "right" (where the table stands on the
+//         front wall, PACKING_SIDES) }
 // places: { rule: "sellers" | "fronts" | "scattered" | "given", seed (scattered, default 1), list ({ product: place id }, given) }
 //   Two readings of "best sellers next to packing", both ranked by the sales of the other days: "sellers", the pilot's (each
 //   product to the free place nearest packing by the walk there, so the aisles beside packing fill first, front to back), and
@@ -104,7 +105,7 @@ const byKey = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** The room as the form gives it -> { room, problems }: problems are sentences, and the room is null when there are any. */
 function normalizeRoom(input = {}) {
-  const v = { productsPerShelf: PILOT.productsPerShelf, packingAt: "pilot", ...input }, problems = [];
+  const v = { productsPerShelf: PILOT.productsPerShelf, packingAt: "pilot", packing: "middle", ...input }, problems = [];
   const num = (k) => typeof v[k] === "number" && Number.isFinite(v[k]);
   const whole = (k, [lo, hi], what) => { if (!Number.isInteger(v[k]) || v[k] < lo || v[k] > hi) problems.push(`${k} is ${JSON.stringify(v[k])}; it must be ${what}, a whole number from ${lo} to ${hi}`); };
   whole("aisles", LIMITS.aisles, "how many aisles");
@@ -124,10 +125,12 @@ function normalizeRoom(input = {}) {
   if ((v.buildingWidthM == null) !== (v.buildingDepthM == null)) problems.push("give the building's inside width and depth both, or neither");
   if (v.productsKept !== undefined && v.productsKept !== null && !(Number.isInteger(v.productsKept) && v.productsKept >= 0)) problems.push(`productsKept is ${JSON.stringify(v.productsKept)}; it must be a whole number of products, or left out`);
   if (v.packingAt !== "pilot" && v.packingAt !== "middle") problems.push(`packingAt is ${JSON.stringify(v.packingAt)}; it must be "pilot" or "middle"`);
+  if (!PACKING_SIDES.includes(v.packing)) problems.push(`packing is ${JSON.stringify(v.packing)}; it must be ${PACKING_SIDES.join(", ")}: where the packing table stands on the front wall`);
+  else if (v.packing !== "middle" && v.packingAt !== "pilot") problems.push(`packing ${v.packing} stands at an end of the front wall; packingAt "middle" is a reading of the middle only`);
   if (problems.length) return { room: null, problems };
   return {
     room: { aisles: v.aisles, bays, aisleLengthM: bays * PILOT.bayLen, aisleWidthM: v.aisleWidthM, levels: v.levels, productsPerShelf: v.productsPerShelf,
-      building: v.buildingWidthM == null ? null : { widthM: v.buildingWidthM, depthM: v.buildingDepthM }, productsKept: v.productsKept ?? null, packingAt: v.packingAt },
+      building: v.buildingWidthM == null ? null : { widthM: v.buildingWidthM, depthM: v.buildingDepthM }, productsKept: v.productsKept ?? null, packingAt: v.packingAt, packing: v.packing },
     problems,
   };
 }
@@ -137,7 +140,7 @@ function geometryOf(room) {
   const B = PILOT, d = B.faceDepth, w = room.aisleWidthM, pitch = w + 2 * d, depth = room.aisles * pitch, len = room.bays * B.bayLen;
   const rackX0 = B.backCross, rackX1 = rackX0 + len, backX = B.backCross / 2, frontX = rackX1 + B.frontCross / 2;
   const rows = Array.from({ length: room.aisles }, (_, i) => d + w / 2 + i * pitch);
-  const pilotZ = rows[Math.floor(room.aisles / 2)];
+  const pilotZ = rows[room.packing === "left" ? 0 : room.packing === "right" ? room.aisles - 1 : Math.floor(room.aisles / 2)]; // floorPlan.js buildBlockFloor's I/O
   const ioZ = room.packingAt === "middle" ? depth / 2 : pilotZ;
   const ioRow = rows.findIndex((z) => Math.abs(z - ioZ) < EPS); // the aisle level with packing, or -1
   return { pitch, rows, rackX0, rackX1, backX, frontX, span: frontX - backX, ioZ, ioRow, widthM: depth, depthM: rackX1 + B.frontCross + B.packDepth };
@@ -150,7 +153,7 @@ function geometryOf(room) {
  */
 const PLACES = new Map(); // room form -> its places (frozen: the same for every count of that room)
 function placesOf(room, g) {
-  const key = [room.aisles, room.bays, room.aisleWidthM, room.levels, room.productsPerShelf, room.packingAt].join(" ");
+  const key = [room.aisles, room.bays, room.aisleWidthM, room.levels, room.productsPerShelf, room.packingAt, room.packing].join(" ");
   const known = PLACES.get(key);
   if (known) return known;
   if (PLACES.size > 64) PLACES.clear();
@@ -460,7 +463,7 @@ function smallestChange(room, products) {
 }
 
 function formOf(room) {
-  return { aisles: room.aisles, aisleLengthM: room.aisleLengthM, aisleWidthM: room.aisleWidthM, levels: room.levels, productsPerShelf: room.productsPerShelf, packingAt: room.packingAt,
+  return { aisles: room.aisles, aisleLengthM: room.aisleLengthM, aisleWidthM: room.aisleWidthM, levels: room.levels, productsPerShelf: room.productsPerShelf, packingAt: room.packingAt, packing: room.packing,
     ...(room.building && { buildingWidthM: room.building.widthM, buildingDepthM: room.building.depthM }), ...(room.productsKept !== null && { productsKept: room.productsKept }) };
 }
 
@@ -638,5 +641,9 @@ function compareRooms(now, changed, day, places = { rule: "sellers" }, { parts: 
   return { now: strip(a), changed: strip(b), diff, parts, closeUp, moves };
 }
 
+// Where the packing table stands on the front wall, as the page draws the room (packing at the bottom, aisle 1 on the left):
+// in the middle (level with the middle aisle), or at the left or right end (level with aisle 1 or the last); floorPlan.js
+// "front-middle", "front-left", "front-right".
+const PACKING_SIDES = Object.freeze(["middle", "left", "right"]);
 const ORDERS_A_TRIP = TROLLEY_TOTES; // orders one trip takes at most, each in its own box (the engine's number)
-module.exports = { PILOT, PACKING_LEGS_M, LIMITS, ORDERS_A_TRIP, WALK_SPEED, TOTE_UNITS, CARRIES, VISIT_SEC, UNIT_SEC, chooseDays, normalizeRoom, geometryOf, placesOf, dayInputs, prepareDay, rankProducts, countRoom, compareRooms, tripLength, smallestChange };
+module.exports = { PILOT, PACKING_LEGS_M, LIMITS, ORDERS_A_TRIP, PACKING_SIDES, WALK_SPEED, TOTE_UNITS, CARRIES, VISIT_SEC, UNIT_SEC, chooseDays, normalizeRoom, geometryOf, placesOf, dayInputs, prepareDay, rankProducts, countRoom, compareRooms, tripLength, smallestChange };

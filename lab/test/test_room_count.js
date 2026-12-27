@@ -278,24 +278,25 @@ run("the pilot's geometry, when its branch is in this tree", () => {
   const legs = [];
   const { buildBlockLayout, CELLS_PER_SHELF } = require(layoutFile);
   assert.equal(rc.PILOT.productsPerShelf, CELLS_PER_SHELF);
-  for (const input of ROOMS) {
-    const room = rc.normalizeRoom({ ...input, levels: 4 }).room, g = rc.geometryOf(room), f = plan.buildBlockFloor({ aisles: room.aisles, bays: room.bays, aisleWidth: room.aisleWidthM });
+  // Every room with the table in the middle and at both ends of the front wall (floorPlan.js packing front-middle/-left/-right).
+  for (const input of ROOMS) for (const side of rc.PACKING_SIDES) {
+    const packing = "front-" + side, room = rc.normalizeRoom({ ...input, levels: 4, packing: side }).room, g = rc.geometryOf(room), f = plan.buildBlockFloor({ aisles: room.aisles, bays: room.bays, aisleWidth: room.aisleWidthM, packing });
     assert.deepEqual([g.rows, g.backX, g.frontX, g.ioZ, g.widthM, g.rackX0, g.rackX1], [f.aisles.map((a) => a.z), f.corridors[0].x, f.corridors[1].x, f.io.z, f.racks.at(-1).z1, f.racks[0].x0, f.racks[0].x1]);
     near(g.depthM, f.walls.east - f.walls.west, 1e-9, "west wall to the front wall");
     // The same places in the same order: the pilot fills by demand; give it a demand that is the walk order.
     const pl = rc.placesOf(room, g), n = pl.slots, refs = Array.from({ length: n }, (_, k) => "R" + k), demand = Object.fromEntries(refs.map((x, k) => [x + "|1", n - k]));
-    const { layout } = buildBlockLayout({ aisles: room.aisles, bays: room.bays, aisleWidth: room.aisleWidthM, levels: 4 }, refs, demand);
+    const { layout } = buildBlockLayout({ aisles: room.aisles, bays: room.bays, aisleWidth: room.aisleWidthM, levels: 4, packing }, refs, demand);
     const at = new Map();
     for (const l of layout.locs) for (const [ref] of l.cells) at.set(ref, l.id);
     for (let k = 0; k < n; k += 7) assert.equal(at.get(k), pl.locs[Math.floor(k / room.productsPerShelf)].id, `place ${k}`);
     // The packing legs of one trip on the pilot's floor with one table (room_metres.js: U + A + B - D, picking.js' lead).
-    const one = buildBlockLayout({ aisles: room.aisles, bays: room.bays, aisleWidth: room.aisleWidthM, levels: 4, tables: 1 }, [], {}).layout;
+    const one = buildBlockLayout({ aisles: room.aisles, bays: room.bays, aisleWidth: room.aisleWidthM, levels: 4, tables: 1, packing }, [], {}).layout;
     const t = new ToteGrid(one); t.packTables = one.floor.tables.slice(0, 1);
     const io = one.floor.io, spot = t.packingQueueSpot(0), dx = Math.abs(spot.x - io.x), dz = Math.abs(spot.z - io.z);
     const m = polylineLength(t.stagingApproachWaypoints(0)) + (dx - rc.PILOT.lead) + Math.hypot(rc.PILOT.lead, dz) + polylineLength([spot, ...t.stagingReturnWaypoints(0, spot.x, spot.z)]);
-    near(m, rc.PACKING_LEGS_M, 1e-9, `packing legs, ${room.aisles} aisles of ${room.aisleWidthM} m`); legs.push(m);
+    near(m, rc.PACKING_LEGS_M, 1e-9, `packing legs, ${room.aisles} aisles of ${room.aisleWidthM} m, packing ${side}`); legs.push(m);
   }
-  console.log(`     the pilot's BLOCK, floors and place order (${root === path.join(__dirname, "../..") ? "this tree" : root}) agree with PILOT in ${ROOMS.length} rooms; the packing legs ${rc.PACKING_LEGS_M.toFixed(4)} m a trip in all of them (${Math.min(...legs).toFixed(9)} to ${Math.max(...legs).toFixed(9)})`);
+  console.log(`     the pilot's BLOCK, floors and place order (${root === path.join(__dirname, "../..") ? "this tree" : root}) agree with PILOT in ${ROOMS.length} rooms, each with the table in the middle and at both ends; the packing legs ${rc.PACKING_LEGS_M.toFixed(4)} m a trip in all of them (${Math.min(...legs).toFixed(9)} to ${Math.max(...legs).toFixed(9)})`);
 });
 
 run("a key press: 2,000 order rows in a room of 8,640 places, well under 50 ms", () => {
