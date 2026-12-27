@@ -109,12 +109,12 @@ function build() {
   out.skipped = playDays(SYNTHETIC.unfinished, SYNTHETIC.busy, "a normal day that no crew finishes, so the busiest is not simulated");
   // What the reader is not sure of: two columns that could both be the order number (lab/lib/columns.js asks), as the engine returns it.
   {
-    const text = ["transaction,basket,sku,size,qty,time", ...fs.readFileSync(example, "utf8").replace(/\r\n/g, "\n").trim().split("\n").slice(1, 40).map((l) => { const c = l.split(","); return [c[0], c[0], ...c.slice(1)].join(","); })].join("\n");
+    const text = ["transaction,basket,sku,size,qty,time", ...fs.readFileSync(example, "utf8").replace(/\r\n/g, "\n").trim().split("\n").slice(1, 40).map((l) => { const c = l.split(","); return [c[0], "B" + c[0], ...c.slice(1)].join(","); })].join("\n");
     const { warehouse } = require("../../../lab/lib/engine").floor({ strategy: "CLASS-BASED", layout: null }, {});
     let e = null;
     try { readTimes(text, warehouse, {}); } catch (x) { e = x; }
     if (!e || !e.ask || !e.ask.length) throw Error("the ask case no longer asks: choose another header");
-    out.ask = { refused: e.message, header: parse(text).header, ask: e.ask, synthetic: "a file whose transaction and basket columns could both be the order number" };
+    out.ask = { refused: e.message, header: parse(text).header, ask: e.ask, synthetic: "a file whose transaction and basket columns could both be the order number (a basket number that is not the transaction's: with the same numbers in both, the reader would take either)" };
   }
   for (const [name, spec] of Object.entries(SYNTHETIC)) {
     const { answer, partial } = play(spec);
