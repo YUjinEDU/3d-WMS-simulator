@@ -6,7 +6,7 @@
 // engine would give decide() on the trials so far; see docs/design/screen.md).
 (function (root, make) {
   if (typeof module === "object" && module.exports) module.exports = make;
-  else root.AskStandIn = make(root.fetch.bind(root), root.AskContent.textKey);
+  else { const here = (root.document && root.document.currentScript && root.document.currentScript.src) || root.location.href; root.AskStandIn = make((u) => root.fetch(new URL(u, here).href), root.AskContent.textKey); } // answers/ beside this script
 })(this, function (load, textKey, wait) {
   "use strict";
   wait = wait || ((ms, signal) => new Promise((resolve, reject) => {
@@ -20,7 +20,8 @@
 
   function partialOf(answer, done) {
     const counts = new Map();
-    for (const t of answer.trials.slice(0, done)) if (t.packers === 4) counts.set(t.pickers, (counts.get(t.pickers) || 0) + 1);
+    const chart = answer.decision.chartPackers === undefined ? 4 : answer.decision.chartPackers; // the packers of the picker rows
+    for (const t of answer.trials.slice(0, done)) if (t.packers === chart) counts.set(t.pickers, (counts.get(t.pickers) || 0) + 1);
     const rows = answer.decision.rows.filter((r) => counts.get(r.pickers) === r.tried);
     return { decision: { ...answer.decision, rows, shown: null, deadlineMin: answer.decision.deadlineMin }, orders: answer.orders, trials: answer.trials.slice(0, done) };
   }

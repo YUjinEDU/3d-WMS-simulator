@@ -2,18 +2,39 @@ name: Warehouse checks
 on: [push, pull_request]
 permissions:
   contents: read
-# A newer commit on a work branch stops the checks of the older one; on main and the integration branch every commit is checked.
-concurrency:
-  group: checks-${{ github.workflow }}-${{ github.ref }}-${{ contains(fromJSON('["refs/heads/main","refs/heads/YUjinEDU/selkie"]'), github.ref) && github.sha || 'latest' }}
-  cancel-in-progress: true
+# No run is stopped by a newer commit: a stopped run is reported as "cancelled", and nobody learns whether that commit was good.
+# Work branches get a short list instead (job "plan", scripts/ci_plan.js): Node 22 and the screens they changed. main, the
+# integration branch, pull requests and a commit message with [full] get everything.
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      nodes: ${{ steps.plan.outputs.nodes }}
+      browser: ${{ steps.plan.outputs.browser }}
+      engines: ${{ steps.plan.outputs.engines }}
+      appearance: ${{ steps.plan.outputs.appearance }}
+      package: ${{ steps.plan.outputs.package }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - id: plan
+        env: # as variables, never pasted into the script: a branch name or a message is somebody's text
+          CI_REF: ${{ github.ref_name }}
+          CI_EVENT: ${{ github.event_name }}
+          CI_MESSAGE: ${{ github.event.head_commit.message }}
+        run: node scripts/ci_plan.js --ref="$CI_REF" --event="$CI_EVENT" | tee -a "$GITHUB_OUTPUT"
   quick:
     name: quick (node ${{ matrix.node }})
+    needs: plan
     runs-on: windows-latest
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        node: [20, 22, 24]
+        node: ${{ fromJSON(needs.plan.outputs.nodes) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -28,18 +49,14 @@ jobs:
       - run: npm run test:gates
       - run: npm run test:lab
   browser:
+    needs: plan
+    if: needs.plan.outputs.browser != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        checks:
-          - observation replay monitor
-          - operations roles experiments
-          - autonomous scanning shipment:screen handling
-          - words:screen
-          - ask:screen
-          - ask:film
+        checks: ${{ fromJSON(needs.plan.outputs.browser) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -152,6 +169,8 @@ jobs:
   # The answer page's engine in Firefox and WebKit: the example and a 30-order file, each compared with the command line's
   # answer, trial digests included (scripts/e2e/engines.js). Playwright is not a dependency: only this job installs it.
   engines:
+    needs: plan
+    if: needs.plan.outputs.engines == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -180,6 +199,8 @@ jobs:
   # What the page looks like, as files: screenshots and the computed style of every element. Two runs are compared with
   # scripts/e2e/appearance_diff.js (download the artifact of each run with gh run download).
   appearance:
+    needs: plan
+    if: needs.plan.outputs.appearance == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -214,6 +235,8 @@ jobs:
   # The npm package as a person gets it: npm pack, a new empty folder outside the repository, `npx` and the installed package with a
   # folder that cannot be written (scripts/test_package.js). Nothing is published.
   package:
+    needs: plan
+    if: needs.plan.outputs.package == 'true'
     name: package (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15

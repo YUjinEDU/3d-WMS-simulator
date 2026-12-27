@@ -18,7 +18,7 @@ const { readOrders, DEFAULTS } = require("./orders");
 const { VISIT_UNIT_SEC } = require("../../src/core/sim/visitUnit"); // the measured default the engine uses
 const { splitDays } = require("./orderDay");
 const { plan } = require("./crewDays");
-const { readingSentence } = require("./columns");
+const { readingSentence, columnsSetting } = require("./columns");
 
 const CLOCK = /^(\d{1,2}):(\d{2})$/;
 const clockMin = (s) => { const m = CLOCK.exec(s); return m && +m[1] < 24 && +m[2] < 60 ? +m[1] * 60 + +m[2] : null; };
@@ -26,30 +26,30 @@ const hhmm = (min) => `${String(Math.floor((min % 1440) / 60)).padStart(2, "0")}
 
 /** readOrders on a text, then by demand when the SKUs are none of the warehouse's; throws one sentence listing what is wrong. */
 function readTimes(textIn, warehouse, options) {
-  let read = readOrders(textIn, warehouse, options), mapping = false;
+  // A row is one visit (the base job's lineRule): the size limit counts rows, as splitDays does, not the units a row holds. (countBy is not an option of the trial, so it is added here.)
+  let read = readOrders(textIn, warehouse, { ...options, countBy: "visits" }), mapping = false;
   if (!read.ok && options.skuMapping === undefined) {
-    const mapped = readOrders(textIn, warehouse, { ...options, skuMapping: "by-demand" });
+    const mapped = readOrders(textIn, warehouse, { ...options, countBy: "visits", skuMapping: "by-demand" });
     if (mapped.ok) [read, mapping] = [mapped, true];
     else if (read.errors.every((e) => /not in this warehouse/.test(e))) read = mapped;
   }
   if (!read.ok) {
-    const e = Error(`this order file cannot be used yet:\n- ${read.errors.join("\n- ")}${read.errorCount > read.errors.length ? `\n- and ${read.errorCount - read.errors.length} more` : ""}\n`
-      + "Fix these rows, or name your columns with columns, e.g. {\"order\": \"Order No\", \"sku\": \"Item\"}; check_orders shows how the file is read.");
+    const e = Error((`this order file cannot be used yet:\n- ${read.errors.join("\n- ")}${read.errorCount > read.errors.length ? `\n- and ${read.errorCount - read.errors.length} more` : ""}\n`
+      + ((read.ask ?? []).some((a) => a?.option) ? "" : `Fix these rows, or name your columns with ${columnsSetting({ order: "Order No", sku: "Item" })}; check_orders shows how the file is read.`)).replace(/\n$/, "")); 
     e.ask = read.ask ?? []; // what is not clear, as data: the columns that could be it and the setting that settles it
     throw e;
   }
   return { read, mapping };
 }
 
-// How big a typical item is, in the words a manager can answer, and the engine's unitsPerBox behind each word: how
-// many pieces fit where one shoe box (33 x 20 x 12 cm, 7.9 L) fits on the trolley. Only "shoebox" is measured (the model
-// was built for it); "hand" and "bigger" are guesses: a hand-sized piece is up to about 12 x 8 x 8 cm (0.8 L), loose
-// pieces fill a place to about 55 %, so 7.9 x 0.55 / 0.8 is about 5 to 6 (4 to 10 is as likely); a bigger item takes
-// two places. A wave closes at 24 shoe boxes' worth (the dataset's own trips), a trip at the trolley's 27.
-const ITEM_SIZES = Object.freeze({ hand: 6, shoebox: 1, bigger: 0.5 });
+// How many of a typical item fit where one shoe box (33 x 20 x 12 cm) fits on the trolley: the engine's unitsPerBox,
+// asked as such (a manager can answer it; docs/design/people-review.md). 0.5: an item takes two places; 1 when not
+// given (the model's own shoe box). Parcels and cartons hold the same multiple (cartonRule "space"). A wave closes at
+// 24 shoe boxes' worth (the dataset's own trips), a trip at the trolley's 27.
+const PER_SHOE_BOX = Object.freeze([0.5, ...Array.from({ length: 24 }, (_, i) => i + 1)]);
 function itemSpace(input) {
-  const unitsPerBox = ITEM_SIZES[input.itemSize ?? "shoebox"];
-  return { itemSize: input.itemSize ?? null, unitsPerBox, linesPerWave: input.linesPerWave ?? Math.min(500, Math.round(DEFAULTS.linesPerWave * unitsPerBox)) };
+  const unitsPerBox = input.perShoeBox ?? 1;
+  return { perShoeBox: input.perShoeBox ?? null, unitsPerBox, linesPerWave: input.linesPerWave ?? Math.min(500, Math.round(DEFAULTS.linesPerWave * unitsPerBox)) };
 }
 
 function open(source, input, warehouse) {
@@ -84,7 +84,8 @@ function open(source, input, warehouse) {
       const lastArrival = timeColumn ? arrivals.at(-1).atMin : 0;
       const origin = d.origin !== null && timeColumn && !d.dateOnly ? d.origin + w0 : d.origin;
       const pairsIn = arrivals.reduce((n, w) => n + w.lines, 0), hours = Math.min(24, Math.ceil(lastArrival / 60 + Math.max(8, pairsIn / 150)));
-      const used = d.chosen, by = used && used.by === "largest" && used.day === d.busiest ? "busiest" : used?.by;
+      // A day of a two-day answer is named by its role (a normal day, the busiest), not as a day the user chose.
+      const used = d.chosen, by = ask && (ask.role === "normal" || ask.role === "busiest") ? ask.role : used && used.by === "largest" && used.day === d.busiest ? "busiest" : used?.by;
       return {
         role: ask?.role ?? null, reading: readingSentence({ reading: read.reading, seen: read.seen }), text: d.text, changed: d.changed, read, mapping, timeColumn, origin, clamped: d.clamped, dateOnly: d.dateOnly, w0, arrivals, pairsOf, lastArrival, hours, warnings,
         day: used && { used: used.day, by, all: days.map((x) => ({ day: x.day, lines: x.units })), units: used.units, orders: used.orders },
@@ -108,7 +109,7 @@ function open(source, input, warehouse) {
     /** The job for freeze(): the orders are the day's text (file: where it is kept), a row is one visit, nobody refills (the user gives orders, not stock). */
     base(file, day, { packers, pickers } = {}) {
       return { orders: { file, ...options, ...(day.mapping && { skuMapping: "by-demand" }) }, release: { mode: day.timeColumn ? "arrivals" : "asap" }, packers, hours: day.hours, forklifts: 0,
-        ...(pickers !== undefined && { pickers }), rules: { stockRule: "enough", lineRule: "visit", breakRule: "due", ...(input.unitSec !== undefined && { unitSec: input.unitSec }), ...(size.unitsPerBox !== 1 && { unitsPerBox: size.unitsPerBox }) } };
+        ...(pickers !== undefined && { pickers }), rules: { stockRule: "enough", lineRule: "visit", breakRule: "due", cartonRule: "space", ...(input.unitSec !== undefined && { unitSec: input.unitSec }), ...(size.unitsPerBox !== 1 && { unitsPerBox: size.unitsPerBox }) } };
     },
     /** What the answer says about the file (after the stock and layout sentences): the sheet, the day, the clock, the start, the SKUs, the encoding, the reader's warnings, units, waves. */
     fileSentences(w, day, { noStart = false, at } = {}) {
@@ -117,9 +118,9 @@ function open(source, input, warehouse) {
         day.dateOnly ? w.dateOnly(day.timeColumn) : day.timeColumn ? w.timesFrom(day.timeColumn, clock(0)) : w.noTimes(input.start ?? null),
         ...(day.clamped ? [w.startClamp(input.start, day.clamped)] : noStart && day.timeColumn && k && !input.start ? [w.noStart(clock(0))] : []),
         ...(day.mapping ? [w.mapping] : []), ...(encoding ? [w.encoding(encoding)] : []), ...day.warnings.filter((x) => !/^No time column|^Orders span/.test(x)),
-        ...(day.read.columns.qty !== undefined ? [w.units(input.unitSec ?? VISIT_UNIT_SEC, input.unitSec !== undefined)] : []), w.space(size.itemSize, size.unitsPerBox), w.waves(options.linesPerWave, options.waveWindowMin, size.unitsPerBox)];
+        ...(day.read.columns.qty !== undefined ? [w.units(input.unitSec ?? VISIT_UNIT_SEC, input.unitSec !== undefined)] : []), w.space(size.perShoeBox, size.unitsPerBox), w.waves(options.linesPerWave, options.waveWindowMin, size.unitsPerBox)];
     },
   };
 }
 
-module.exports = { open, readTimes, clockMin, hhmm, itemSpace, ITEM_SIZES };
+module.exports = { open, readTimes, clockMin, hhmm, itemSpace, PER_SHOE_BOX };

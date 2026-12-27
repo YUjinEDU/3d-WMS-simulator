@@ -9,7 +9,7 @@
 // file the lab refuses. Then a control: the CP949 file with one quantity changed must NOT agree, or the check proves nothing.
 //
 //   node scripts/test_ask_engine.js                    after npm run build; about 2 minutes, two processes (this one and the CLI)
-//   node scripts/test_ask_engine.js --only=cp949       one case (example, cp949, xlsx, days, refused)
+//   node scripts/test_ask_engine.js --only=cp949       one case (example, cp949, xlsx, days, refused, noday)
 //   node scripts/test_ask_engine.js --mutate=orders    the bundle gets the files with one number changed: every case must fail
 //   node scripts/test_ask_engine.js --mutate=data      the bundle is served waves.json with one number changed: it must refuse
 const fs = require("node:fs");
@@ -94,18 +94,19 @@ function page(mutate) {
 // ---------- the command line ----------
 // One run per file, kept for the control (which asks the same file of the command line); the folders go at the end.
 const asked = new Map(), folders = [];
-function cli(file) {
-  if (asked.has(file)) return asked.get(file);
+function cli(file, day) {
+  const key = `${file}|${day || ""}`;
+  if (asked.has(key)) return asked.get(key);
   const out = fs.mkdtempSync(path.join(os.tmpdir(), "ask-engine-"));
   folders.push(out);
   const run = new Promise((resolve) => {
-    const child = spawn(process.execPath, [path.join(ROOT, "lab/cli.js"), "people", file, "--json", "--jobs", "1"], { env: { ...process.env, WAREHOUSE_LAB_OUT: out }, windowsHide: true });
+    const child = spawn(process.execPath, [path.join(ROOT, "lab/cli.js"), "people", file, "--json", "--jobs", "1", ...(day ? ["--day", day] : [])], { env: { ...process.env, WAREHOUSE_LAB_OUT: out }, windowsHide: true });
     let stdout = "", stderr = "";
     child.stdout.on("data", (d) => { stdout += d; });
     child.stderr.on("data", (d) => { stderr += d; });
-    child.on("close", (code) => resolve({ out, code, stdout, stderr: stderr.split("\n").filter((l) => !/^\d+ of \d+ trials$/.test(l)).join("\n") }));
+    child.on("close", (code) => resolve({ out, code, stdout, stderr: stderr.split("\n").filter((l) => !/^\d+ of \d+ (trials|tries done)$/.test(l)).join("\n") }));
   });
-  asked.set(file, run);
+  asked.set(key, run);
   return run;
 }
 
@@ -191,26 +192,37 @@ function differences(a, b, where = "", out = []) {
   return out;
 }
 
-async function compare(name, file, bytes, { refused = false, expectDifferent = false, mutate = null } = {}) {
-  const began = Date.now(), cliRun = cli(file), { engine, stats } = page(mutate);
+async function compare(name, file, bytes, { refused = false, expectDifferent = false, mutate = null, day = null } = {}) {
+  const began = Date.now(), cliRun = cli(file, day), { engine, stats } = page(mutate);
   let progress = 0, answer = null, error = null;
   const partials = []; // as the page gets them: { done, partial } as JSON (the engine keeps one object and updates it)
   const t0 = performance.now();
-  try { answer = await engine.ask({ name: path.basename(file), bytes: toArrayBuffer(bytes) }, { jobs: 2 }, (done, partial) => { progress = done; partials.push({ done, partial: JSON.parse(JSON.stringify(partial)) }); }); } catch (e) { error = e; }
+  try { answer = await engine.ask({ name: path.basename(file), bytes: toArrayBuffer(bytes) }, { jobs: 2, ...(day && { day }) }, (done, partial) => { progress = done; partials.push({ done, partial: JSON.parse(JSON.stringify(partial)) }); }); } catch (e) { error = e; }
   const pageSec = (performance.now() - t0) / 1000, line = await cliRun, out = line.out;
   const bad = [], timing = { page: 0, cli: 0 };
   if (error) bad.push(`the page threw: ${error.message}`);
   else if (refused) {
     if (line.code !== 1) bad.push(`the command line did not refuse (exit ${line.code})`);
     if (answer.refused === undefined) bad.push("the page did not refuse");
+    else if (!Array.isArray(answer.ask)) bad.push("a refusal without ask (what the reader is not sure of, [] when nothing)");
     else if (`Error: ${answer.refused}\n` !== line.stderr) bad.push(`refusals differ:\n  command line ${JSON.stringify(line.stderr)}\n  page         ${JSON.stringify(answer.refused)}`);
     const header = fs.readFileSync(file, "utf8").split(/\r?\n/)[0].split(",");
     if (answer.header && JSON.stringify([...answer.header]) !== JSON.stringify(header)) bad.push(`header ${JSON.stringify(answer.header)}, file ${JSON.stringify(header)}`);
+    // The question as data, for the page to show one click per candidate: what the lab's own reader asks of this file.
+    const lab = require("../lab/lib/orders").readTable(fs.readFileSync(file, "utf8")).ask;
+    if (JSON.stringify(answer.ask) !== JSON.stringify(lab)) bad.push(`ask differs:\n  command line ${JSON.stringify(lab)}\n  page         ${JSON.stringify(answer.ask)}`);
   } else if (line.code !== 0) bad.push(`the command line failed (exit ${line.code}): ${line.stderr.trim()}`);
   else {
     const want = JSON.parse(line.stdout); const got = JSON.parse(JSON.stringify(answer));
     bad.push(...differences(pick(want), pick(got)));
-    if (JSON.stringify(got.words.en) !== JSON.stringify({ answer: got.answer, limit: got.limit, table: got.table, assumptions: got.assumptions, problems: got.problems })) bad.push("words.en is not the answer's sentences");
+    // words.en, worded again from the answer's data (lab/lib/answerWords.js), is the answer's own sentences; words.ko the same shape, all sentences.
+    const five = (o) => JSON.stringify({ answer: o.answer, limit: o.limit, table: o.table, assumptions: o.assumptions, problems: o.problems });
+    const enOk = got.parts ? got.words.en.answer === got.answer && got.parts.every((p, i) => (p.decision ? five(got.words.en.parts[i]) === five(p) : got.words.en.parts[i].answer === p.answer))
+      : five(got.words.en) === five(got);
+    if (!enOk) bad.push("words.en is not the answer's sentences");
+    const ko = JSON.stringify(got.words.ko || null);
+    if (!got.words.ko || /undefined|NaN|\[object/.test(ko) || (got.parts ? got.words.ko.parts.length !== got.parts.length : !got.words.ko.table)) bad.push(`words.ko is not a whole answer: ${ko.slice(0, 200)}`);
+    if (!Array.isArray(got.header) || !got.header.length) bad.push("no header with the answer (the column form needs it)");
     let records = 0;
     const wantTrials = trialsOf(want), lastDay = want.trials ? want.trials.length : (want.parts.filter((p) => p.trials).at(-1)?.trials.length ?? 0); // progress counts the trials of the day being run
     for (const t of wantTrials) {
@@ -262,6 +274,8 @@ async function main() {
     xlsx: { file: path.join(dir, "orders.xlsx"), bytes: workbook(small) },
     days: { file: path.join(dir, "days.csv"), bytes: Buffer.from([daysRows().head.join(","), ...daysRows().rows.map((r) => r.join(","))].join("\r\n") + "\r\n") },
     refused: { file: REFUSED, refused: true },
+    // A sentence about the question, not the rows: a day the file does not have is refused as the command line refuses it, not an error of the page.
+    noday: { file: path.join(dir, "days-one.csv"), bytes: Buffer.from([daysRows().head.join(","), ...daysRows().rows.map((r) => r.join(","))].join("\r\n") + "\r\n"), refused: true, day: "2023-02-01" },
   };
   for (const [name, f] of Object.entries(files)) {
     if (ONLY && ONLY !== name) continue;
@@ -270,14 +284,14 @@ async function main() {
     if (MUTATE === "orders") {
       const changed = name === "xlsx" ? workbook({ ...small, rows: small.rows.map((r, i) => (i === 1 ? [...r.slice(0, 3), String(+r[3] + 1), r[4]] : r)) }) : oneNumberChanged(bytes);
       await compare(`${name} with one number changed for the page`, f.file, changed, { refused: f.refused });
-    } else await compare(name, f.file, bytes, { refused: f.refused });
+    } else await compare(name, f.file, bytes, { refused: f.refused, day: f.day });
   }
   // The control: one quantity of the CP949 file raised by one for the page only.
   if (!MUTATE && (!ONLY || ONLY === "cp949")) await compare("control: cp949 with one quantity changed for the page", files.cp949.file, oneNumberChanged(files.cp949.bytes), { expectDifferent: true });
   fs.rmSync(dir, { recursive: true, force: true });
   for (const f of folders) fs.rmSync(f, { recursive: true, force: true });
 }
-module.exports = { page, workbook, smallRows, encodeCp949, toArrayBuffer };
+module.exports = { page, workbook, smallRows, daysRows, encodeCp949, toArrayBuffer };
 if (require.main === module) main().then(() => {
   console.log(failed ? `ask engine: ${failed} FAILED` : "ask engine: the page's answers are the command line's");
   process.exitCode = failed ? 1 : 0;

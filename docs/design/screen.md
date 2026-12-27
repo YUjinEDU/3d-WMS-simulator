@@ -17,10 +17,18 @@ The visitor's own file is on the first screen: at 1440x900 the answer, its chart
 (`scripts/e2e/ask.js` checks it, and that on a phone the drop zone comes right after the chart).
 
 1. **Answer** (left column; top on a phone). A label says whose orders these are ("Example: one day of a shoe
-   warehouse"). The answer in one sentence, large. One line: this is not your warehouse, so read the differences
+   warehouse"). Small, above the headline: "Your file was read as: order number = …, product = …", with a closed
+   "Read a column wrongly?" that opens the column form on what was read (order, product, size, quantity, time; a column
+   named there or by a button stays named for the next run). The answer in one sentence, large. One line: this is not your warehouse, so read the differences
    between crew sizes, not the exact times. The sentence on what limits the finish. A dot per crew size 1 to 8: when
    the last order is packed, the range over the tries as a thin line, an open dot for one try only, the deadline as a
-   dashed line. Crew sizes the search did not need say "not simulated" and are never drawn.
+   dashed line. Crew sizes the search did not need say "not simulated" and are never drawn; while it runs they say
+   "not yet", and tries already in are "first results, each from one try".
+   **A file of several days** (`people` answers a normal day and the busiest one, `parts`): one headline over both, then
+   each day under its title ("A normal day, 10 January") with its first sentence and its chart. Both charts are on one
+   scale, in clock time, so the dots compare. A day not simulated says why and has no chart. What both days assume is said
+   once; what differs (the day sentence) under the day's title. A table per day is under "About this answer". The day
+   select and the buttons come after the charts and offer "a normal day and the busiest day" (chosen) and each day. At 1440x900 the headline, the first day's chart and the drop zone are in view.
 2. **Your own orders** (right column; after the chart on a phone). The heading and the line that the file is read on
    this computer and sent nowhere, the drop zone (also a button that opens the file picker), then what a file needs,
    an optional deadline and a "paste rows" box. Without the engine (`engine.js` not built or not loaded), the stand-in
@@ -30,7 +38,8 @@ The visitor's own file is on the first screen: at 1440x900 the answer, its chart
    answer does not cover**.
 4. **And if you stay at 2 pickers?** Under the example only: the why answer for one picker fewer, with the deadline
    the answer's crew meets. The cause in one sentence, the rest, where the late orders' time went as a table.
-5. **Coming later**: "Which products should I move?", said plainly as not started.
+5. **Coming later**: "What if I move my shelves?" (the owner's third answer, chosen 2026-12-27): your room
+   beside the changed room on your own orders, said as designed, not built.
 6. **Watch the day in 3D**: a link to the 3D page.
 7. Footer: data credit (CC BY 4.0), licence, language switch also at the top.
 
@@ -49,7 +58,10 @@ One region holds the answer; a status line (`aria-live`) says what changed.
 | reading | "Reading orders.csv …" | cancel |
 | refused | the reason(s) from `lab/lib/orders.js`, as a list | fix the rows, or choose the columns |
 | columns | "Which column is the order, which the product?" two lists of the file's own headers | run with these |
-| days | the answer for the busiest day, and the other days with their pairs | run another day |
+| question | what the reader is not sure of ("Which column holds the order number?"), a button per column that could be meant, with why and sample values when given | run with that column |
+| several days | one headline, a normal day and the busiest day each with its chart on one scale | run one day |
+| days | the answer for one day of several, and the other days with their pairs | run another day, or both again |
+| refused day or deadline | the sentence of the question (a day the file does not have, a deadline before the first order), as the command line says it | change it |
 | running | which crew sizes are done, progress by trials, cancel | cancel |
 | coming in | the chart fills crew by crew (one try each at first: the search scouts, then settles), no sentence until the search ends | wait or cancel |
 | final | as the example, with "your file" as the label | back to the example |
@@ -59,23 +71,21 @@ One region holds the answer; a status line (`aria-live`) says what changed.
 
 ## Next, already announced
 
-- **Two answers side by side.** A file of several days will be answered for a normal day and for the busiest day
-  together. The answer slot takes one `answer` section today; it becomes a row of two from 900 px (one under the other
-  on a phone), each with its own label ("A normal day: …", "The busiest day: …"), one chart scale for both so the dots
-  compare, and one list of assumptions under both.
 - **One question before the answer**: how big is a typical item (fits in a hand, about a shoe box, bigger). Three
   buttons above the drop zone, the first chosen; it sets `unitSec` and the assumption sentence says which.
 
 ## What the page needs that `people --json` does not give
 
-1. **Korean.** The JSON carries finished English sentences, and the tool takes `lang: "en"` only. A page in Korean
-   needs either the sentences in the page's language (the tool's `lang` accepting `ko`, with the Korean table of
-   `src/ask/crew.ko.js`, key for key the one of `crewWords.js`), or `render()`'s `ctx` beside `decision`, so that the
-   page can word the decision itself. The saved answers here carry `words.ko`, made by `src/ask/make/answers.js` with
-   the real `render()` and a rebuilt `ctx`.
-2. **A refusal as data.** A refused file makes the tool throw; the command line prints `Error: …` and gives no JSON.
-   The page needs `{ refused: { reasons: [...], next: "..." } }` with a code per reason, and for a missing column the
-   file's headers as a list (today they are inside a sentence).
+1. **Korean.** Done: `people.js` returns each day's `ctx` beside its `decision` as plain data. The sentences about the
+   file are kept as calls of the words table (`lab/lib/sayLater.js`: `{ $w: "units", args: [0.9, false] }`), and
+   `lab/lib/answerWords.js` words any answer again in either language from the answer alone. The Korean table is
+   `lab/lib/crewWords.ko.js` (registered in `crewWords.js`, its keys checked by `test_lab`). `crewDays.js` gives the
+   headline over days, the day titles, the day not simulated and the lead sentence in Korean. The engine returns
+   `words: { en, ko }`, and `words.en` is the command line's own sentences (checked on every case). Still in English on a
+   Korean page: the reader's own notes and warnings (item 5), the table's "to" and "%" (item 10), and why late (item 9).
+2. **A refusal as data.** Partly: the engine gives `{ refused, header, ask }`, where `ask` is what the reader is not sure
+   of (`[{ field, label, candidates: [{ column, why, samples? }], best, option }]`), shown as a question with buttons.
+   The reasons are still one English sentence each, without a code.
 3. **Partial results per crew.** Done: after each round `people.js` calls
    `ctx.onRound({ role, day, decision })` (`decision` in the answer's own shape, with `deadlineMin` and `originClock`;
    `role` is null until the normal and the busiest day come). The engine keeps the rounds per day, and a round of a new
@@ -104,7 +114,10 @@ One region holds the answer; a status line (`aria-live`) says what changed.
 | `example`, `late` | `node lab/cli.js people src/ask/examples/footwear-2023-01-12.csv --jobs 1 --json` (14 trials; late: `--deadline 12:00`, its 13 trials all from the store). Made again after a row became one visit (2026-12-27) |
 | `why` | `node lab/cli.js why src/ask/examples/footwear-2023-01-12.csv --pickers 2 --deadline 12:30 --jobs 1 --json` (6 trials) |
 | `refused`, `columns` | the command line's refusal of `examples/refused.csv` and `examples/columns.csv`, two hostile files; nothing simulated |
-| `days` | the example's answer, worded as if its file had held three days |
+| `days` | the example's answer, worded as if its file had held three days (one day of several) |
+| `week` | `node src/ask/make/footwear_csv.js week.csv 2023-01-09 … 2023-01-13`, then `node lab/cli.js people week.csv --jobs 1 --json` (`answers/cli/week.json`): five days of the dataset, a normal day (10 January, 2 pickers) and the busiest (12 January, 3) |
+| `twodays`, `skipped` | two made-up files of five days: 3 pickers on the normal day and 6 on the busiest; a normal day no crew finishes, so the busiest is not simulated |
+| `ask` | the reader's own question (`lab/lib/columns.js`) for a file whose transaction and basket columns could both be the order number; nothing simulated |
 | `deadline`, `impossible`, `atmost`, `unfinished`, `untrusted`, `stuck`, `partial` | `crew.js` `nextTrials`/`decide` and `crewWords.js` `render` on a made-up shift: the engine's own search and sentences, not a simulated day (field `synthetic`) |
 
 The example file is one lab day of the public dataset written as an order file (`src/ask/make/footwear_csv.js`): 1,574
@@ -150,8 +163,9 @@ once (4.4 MB) and posts it to each worker. Workers: one fewer than `navigator.ha
   `DecompressionStream` (`{ kind: "unsupported", missing }`, never a page that waits for ever).
 - **A file too big:** over 20 MB the page says so before reading it (the lab refuses beyond 50,000 pairs).
 
-**Not yet:** Korean sentences for a visitor's file (`run()` will return its `ctx`; list item 1), and the refusal as
-data (it is `{ refused: message, header }`, the stand-in's form; item 2).
+**Refusals:** a plain sentence about the file or the question thrown before any trial (the reader's, the day's, the
+deadline's) is `{ refused, header, ask }`; anything else, or anything once trials run, is the engine's fault and shown as
+one. A visitor's file is answered in Korean on the Korean page from first to last sentence, the reader's own notes aside.
 
 **Same file, same answer in other browsers?** Not promised. ECMA-262 (21.3.2) returns `𝔽(the square root of ℝ(n))`
 for `Math.sqrt`, an exact rounding like `+ - * /`. For `sin`, `cos`, `atan2`, `exp` and `hypot` it returns "an
@@ -196,11 +210,14 @@ Firefox on Windows use other system libraries and were not run; a day where two 
 - `node scripts/test_ask_page.js` (Node, under a second): words of both languages complete, saved answers as the maker
   writes them and equal to the command line's English, every state in both languages, the view on a fake document with
   hostile file text (only ever text, never an attribute or HTML), `page.js` in a fake window (opens on the example, language,
-  paste, bad deadline, stop, every state), the stand-in, size (50 KB of 60) and no other host.
+  paste, bad deadline, stop, every state, a column chosen by a button kept for the next, both days again), the stand-in,
+  only the page's language loaded and every address taken from the script's own (the page may open at the site's root
+  while its files stay in `ask/`), and size: what one visitor loads (the shared files and the larger language) against
+  a limit set to what is needed plus 10 %.
 - `node scripts/test_ask_engine.js` (`npm run test:ask:engine`, after `npm run build`, about 2 minutes, two processes):
   runs the built `dist/ask/engine.js` and `trial.js` in contexts without `require`, `process` or `Buffer` (`fetch`
-  serves `dist/`, `Worker` is a second context). Four cases go in as bytes: the example, a CP949 file, the same rows as an
-  xlsx, and a refused file. Each is compared with `node lab/cli.js people --json --jobs 1`: the whole answer, the trial
+  serves `dist/`, `Worker` is a second context). The cases go in as bytes: the example, a CP949 file, the same rows as an
+  xlsx, six days (a normal day and the busiest), a refused file, and a day the file does not have (refused by the question). Each is compared with `node lab/cli.js people --json --jobs 1`: the whole answer, the trial
   names and every trial record (state digest included). A control with one quantity changed must differ.
   `--mutate=orders` changes one number in every file for the page, so every case must fail. `--mutate=data` serves
   `waves.json` with one digit changed, so the page must refuse it. Changing one constant inside `dist/ask/trial.js` also
@@ -218,9 +235,9 @@ Firefox on Windows use other system libraries and were not run; a day where two 
 
 Not edited; for the owner. From `lab/tools/people.js` and `lab/lib/orders.js`:
 
-- "Fix these rows, or name your columns with columns, e.g. {"order": …}; check_orders shows how the file is read." JSON
+- "Fix these rows, or name your columns with --column "order=…"; check_orders shows how the file is read." JSON
   and a tool name; the page shows its own next step instead.
-- "no order column in: … Name it with columns: {"order": "<header>"}" JSON; the page offers two lists instead.
+- "no order number column found: no column's name says it, and no column's cells look like one. Name it with --column "order=<header>"." JSON; the page offers two lists instead. When a name or the cells give candidates the sentence is "Is the order number in "A" (sample, sample) or "B" (…)? Add --column "order=A" to say so." and the same question is the `ask` list of the refusal (field, candidates with samples, best, option).
 - "… 12/22/2026 09:10 AM, 09:10, or minutes)": "or minutes" says nothing to a stranger.
 
 From `lab/lib/crewWords.js`:
