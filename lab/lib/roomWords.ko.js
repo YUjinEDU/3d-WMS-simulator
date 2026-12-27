@@ -44,6 +44,7 @@ module.exports = {
   listMoved: (w, n, per) => `상품 ${num(n)}가지는 계산의 방에서 제 선반에 들어가지 않아(한 칸에 상품 ${per}가지) 가장 가까운 빈 선반에 놓습니다.`,
   listWays: (w, x, lo, hi) => `목록만으로는 통로의 어느 끝이 1번 칸인지, 홀수 칸과 짝수 칸이 통로를 사이에 두고 마주 보는지 알 수 없습니다. 경우마다 세어 보아도 답은 같습니다(${walkRange(lo, hi, "걸음")}). 1번 칸은 포장대 쪽, 홀수와 짝수는 마주 본다고 봅니다.`,
   listWay: (w, way) => `알려 준 칸 번호: ${w.wayName(w, way)}.`,
+  listWaysWalk: (w, x) => `목록에는 통로의 어느 끝이 1번 칸인지, 홀수 칸과 짝수 칸이 통로를 사이에 두고 마주 보는지가 없습니다. ${w.wayName(w, x.way)}(으)로 보았습니다. 다른 방식으로 읽으면 이날 걷는 거리는 ${x.ways.matters ? `${w.signed(w, x.ways.lo)}~${w.signed(w, x.ways.hi)}입니다: 칸 번호가 어떻게 매겨지는지 알려 주세요` : "거의 같습니다"}.`,
   listLabels: (w, ex) => `코드에 각 부분의 이름이 붙어 있어("${ex}"처럼) 그 이름대로 읽습니다.`,
   listRoom: (w, r) => `목록에 통로 ${r.aisles}개, 통로마다 칸이 최대 ${r.bays.along}개, 선반 ${r.shelves}단이 있습니다. 두 가지를 재어 주세요: 선반 한 칸의 길이와 통로 폭. --now "bay=1.2 width=1.5"처럼 쓰면 됩니다(통로 전체 길이는 length=).`,
   listRoomSides: (w, r) => `홀수 칸과 짝수 칸이 통로를 사이에 두고 마주 본다면 통로마다 ${r.bays.parity}칸이고, bay=는 그렇게 셉니다. 그렇지 않다면 length=로 알려 주세요.`,
@@ -156,7 +157,7 @@ module.exports = {
     crossAisle: (w, v) => `목록의 칸 번호가 모든 통로에서 ${v.from}부터 ${v.to}까지 비어 있고, 그 앞뒤 칸은 쓰입니다: 가운데 횡단 통로로 보이는데, 이 계산은 횡단 통로 없는 한 덩어리만 셉니다. 무엇이 어디 있는지 적은 목록으로는 빈 칸과 횡단 통로를 구별할 수 없습니다: 그 칸들이 그냥 비어 있는 것이라면 --numbering gaps=empty로 알려 주세요.`,
     listAisles: (w, v) => `목록에는 통로가 ${v.list}개, --now에는 ${v.room}개입니다: 같은 수를 주거나 --now에서 aisles를 빼세요.`,
     listFull: () => "방의 선반에 목록의 상품이 다 들어가지 않습니다: 선반 단수나 한 칸의 상품 수(per-shelf=)를 늘려 주세요.",
-    listUnread: (w, v) => `목록을 아직 읽을 수 없습니다: ${v.errors[0]}`,
+    listUnread: (w, v) => `목록을 아직 읽을 수 없습니다: ${w.listSays(v.errors[0])}`,
     listFew: (w, v) => `주문된 상품 ${v.ordered}가지 가운데 ${v.placed}가지만 목록에 자리가 있습니다(절반이 안 됨): 두 파일에서 상품 이름이 다르게 적혀 있을 수 있습니다. 두 파일의 상품 열을 확인해 주세요.`,
     notParts: (w, v) => `--parts ${v.value}: "aisle=1 bay=2 shelf=3"처럼 어느 부분이 무엇인지 쓰세요(부분은 1부터 셈, 없는 것은 none).`,
     notNumbering: (w, v) => `--numbering ${v.value}: bay1=packing 또는 bay1=back, 그리고 sides=odd-even 또는 sides=along으로 쓰고, 어느 통로도 쓰지 않는 칸이 그냥 비어 있다면 gaps=empty를 쓰세요.`,
@@ -176,6 +177,7 @@ module.exports = {
     listRoom: (w, r) => `목록에 통로 ${r.aisles}개, 통로마다 칸이 최대 ${r.bays.along}개, 선반 ${r.shelves}단이 있습니다. 두 가지를 재어 주세요: 선반 한 칸의 길이와 통로 폭.`,
     listRoomSides: (w, r) => `홀수 칸과 짝수 칸이 통로를 사이에 두고 마주 본다면 통로마다 ${r.bays.parity}칸입니다.`,
     listAskHow: () => "어느 부분이 무엇인지 알려 주세요.",
+    listSays: (s) => String(s).replace(/ (?:Add|Name it with|say so with) --column .*?(?: to say so)?\.(?= |$)/g, "").replace(/--column "(\w+)=([^"]*)"/g, '"$2" as the $1'), // the reader's sentence without its setting, as in roomWords.js
     note: {
       widthAssumed: (w, n, unit) => `통로 폭은 ${w.len(n.m, unit)}로 봅니다(폭을 알려 주면 바뀝니다).`,
       perShelfAssumed: (w, n, unit) => `${w.len(1.2, unit)} 선반 한 칸에 상품 ${n.n}가지가 들어간다고 봅니다(몇 가지인지 알려 주면 바뀝니다).`,
