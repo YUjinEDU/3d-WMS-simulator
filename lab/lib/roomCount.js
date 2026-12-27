@@ -165,6 +165,26 @@ function dayInputs(items) {
   return { days, sales, ordersByDay, products: [...sales.keys()].sort(byKey) };
 }
 
+// A sale's stamp: day, then time, as text that sorts as they do ("~" sorts after every stamp: no sale).
+const stampOf = (d, t) => `${d ?? ""} ${t === null ? "" : t.toFixed(3).padStart(12, "0")}`;
+const TOTALS = new WeakMap(); // inputs -> Map product -> { units, lines, first, firstDay, second } over all days
+function salesTotals(inputs) {
+  let m = TOTALS.get(inputs);
+  if (m) return m;
+  m = new Map();
+  for (const p of inputs.products) {
+    const t = { units: 0, lines: 0, first: "~", firstDay: undefined, second: "~" };
+    for (const [d, x] of inputs.sales.get(p)) {
+      t.units += x.units; t.lines += x.lines;
+      const f = stampOf(d, x.first);
+      if (f < t.first) { t.second = t.first; t.first = f; t.firstDay = d; } else if (f < t.second) t.second = f;
+    }
+    m.set(p, t);
+  }
+  TOTALS.set(inputs, m);
+  return m;
+}
+
 /**
  * One day, ready for any room: the orders in time order, the trips as pieces of orders (the same in every room), and the
  * sales of the other days (never the day answered) for the best-sellers rule. toteUnits: shoe boxes a tote holds.
@@ -190,16 +210,15 @@ function prepareDay(inputs, day, { toteUnits = TOTE_UNITS, visitSec = VISIT_SEC,
   // Sales of each product on the other days: what "best sellers next to packing" can know without hindsight; and on all
   // days, the order a scattered map is drawn from. Both rank by units, then rows, then the first sale, so that a product's
   // name decides only between products that sold exactly alike (renaming then moves nothing else).
-  const others = new Map(), all = new Map();
+  // All days are summed once per file (salesTotals); the other days are all days less the one answered, and their first
+  // sale is the earliest of the product's days unless that is the day answered, then the second earliest.
+  const others = new Map(), all = new Map(), totals = salesTotals(inputs), key = day ?? null;
   let otherDays = 0;
-  for (const d of inputs.days) if (d.day !== (day ?? null)) otherDays++;
-  const stamp = (d, t) => `${d ?? ""} ${t === null ? "" : t.toFixed(3).padStart(12, "0")}`;
+  for (const d of inputs.days) if (d.day !== key) otherDays++;
   for (const p of inputs.products) {
-    const o = { units: 0, lines: 0, first: "~" }, a = { units: 0, lines: 0, first: "~" };
-    for (const [d, x] of inputs.sales.get(p)) {
-      for (const sum of d !== (day ?? null) ? [o, a] : [a]) { sum.units += x.units; sum.lines += x.lines; const f = stamp(d, x.first); if (f < sum.first) sum.first = f; }
-    }
-    others.set(p, o); all.set(p, a);
+    const t = totals.get(p), x = inputs.sales.get(p).get(key);
+    all.set(p, { units: t.units, lines: t.lines, first: t.first });
+    others.set(p, x ? { units: t.units - x.units, lines: t.lines - x.lines, first: t.firstDay === key ? t.second : t.first } : { units: t.units, lines: t.lines, first: t.first });
   }
   const rows = orders.reduce((n, o) => n + o.lines.length, 0), units = orders.reduce((n, o) => n + o.units, 0);
   return { day: day ?? null, orders, trips, toteUnits, visitSec, unitSec, products: inputs.products, others, all, otherDays, rows, units };
