@@ -167,7 +167,7 @@
       el("main", { id: "ask-main" },
         // The answer, the day played through (race.js, mounted by page.js), then the visitor's own orders and room (beside them from 900 px), then the rest.
         el("div", { id: "ask-answer", class: "answerslot" }),
-        // the visitor's room (room.js, mounted by page.js when step 2 opens it): over the page's width, under the answer
+        // the visitor's room (room.js, mounted by page.js when step 2 opens it): directly under the answer, in its column
         el("div", { id: "ask-room", class: "answerslot", tabindex: "-1", hidden: true }, el("p", { class: "roomclose" }, roomClose), el("div", { id: "ask-room-form" })),
         el("div", { id: "ask-race", class: "answerslot" }),
         el("section", { class: "yours", "aria-labelledby": "ask-yours" },

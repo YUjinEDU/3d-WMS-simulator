@@ -50,7 +50,7 @@ The visitor's own file is on the first screen: at 1440x900 the answer, its chart
    two steps one below the other. **1 Your orders**: the drop zone, the deadline, paste. **2 Your warehouse**: one line
    that says which room is played ("Played: the shoe warehouse of the example." or "Your room: 7 aisles of 9.6 m, 4 shelves,
    a cart.", with the note that the answer cannot take it yet) and a button. The button opens the room form (`#ask-room`,
-   `room.js`, `docs/design/two-rooms.md`) over both columns, directly under the answer, with the file the visitor chose (its
+   `room.js`, `docs/design/two-rooms.md`) directly under the answer, in its column (the steps stay beside both; the form lays itself out by its own width), with the file the visitor chose (its
    text as the engine reads it, `AskEngine.text`) or none; "Close the form" closes it back to the line. The form's script,
    count, style and words (`room.words.<lang>.js`) load only then, or at once for a room in the address (`?room=`), which the
    line then says. The form's first guess is not the visitor's room: the page takes it out of the address again; a changed

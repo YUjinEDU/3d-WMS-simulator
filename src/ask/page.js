@@ -47,7 +47,7 @@
     engine.race({ signal: c.signal }).then(put, () => put(null));
   }
   // Step 2, the visitor's room: one line says which room is played, a button opens the form (room.js, its lab and style
-  // load then, or at once for a room in the address) over the page's width under the answer. room: the visitor's own, once
+  // load then, or at once for a room in the address) directly under the answer. room: the visitor's own, once
   // they changed the form or the address had one (not the form's first guess); kept for the answer (ask(file, { room })).
   let roomOrders = null, roomShown = null, room = null, roomOpen = false, roomStyle = null;
   const roomFiles = () => { roomStyle = roomStyle || document.head.appendChild(Object.assign(document.createElement("link"), { rel: "stylesheet", href: at("room.css") }));

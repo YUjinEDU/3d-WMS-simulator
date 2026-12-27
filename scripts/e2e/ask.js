@@ -160,7 +160,7 @@ else (async () => {
       assert.equal(undone, 3, `race ${lang} ${width}: the slider at 55 % of the day (clock ${mid}) leaves ${undone} of 3 rooms still working`);
       await shoot(`race-${mid.replace(":", "")}-${lang}-${width}-${scheme}`);
     }
-    // Step 2, the visitor's room: one line and a button; the form (room.js, mounted by page.js) opens over the page's width under
+    // Step 2, the visitor's room: one line and a button; the form (room.js, mounted by page.js) opens directly under
     // the answer, a changed number is said in the line, and the form closes back to it. The caution line links to the step.
     const STEP = { en: require("../../src/ask/words.en.js").roomStep, ko: require("../../src/ask/words.ko.js").roomStep };
     for (const [lang, width] of [["en", 1440], ["ko", 360]]) {
@@ -175,9 +175,9 @@ else (async () => {
       await waitFor("!!document.querySelector('#ask-room svg.rm-plan') || document.getElementById('ask-room-form').getAttribute('data-room') === 'no-lab'", 30000);
       assert.ok(await ev("!!document.querySelector('#ask-room svg.rm-plan')"), `room ${lang} ${width}: the form did not draw the room on the answer page`);
       assert.equal(await ev("document.getElementById('ask-room-open').getAttribute('aria-expanded')"), "true", `room ${lang} ${width}: the button does not say the form is open`);
-      // Under the first row: the answer and, beside it from 900 px, the two steps; the row is as tall as the taller of them.
-      const across = await ev("(() => { const b = (id) => document.getElementById(id).getBoundingClientRect(), m = b('ask-main'), r = b('ask-room'), a = b('ask-answer'), y = document.querySelector('.yours').getBoundingClientRect(), row = innerWidth >= 900 ? Math.max(a.bottom, y.bottom) : a.bottom; return [Math.round(r.width - m.width), Math.round(r.top - row), Math.round(y.bottom - a.bottom)]; })()");
-      if (!(Math.abs(across[0]) <= 1 && across[1] >= 0 && across[1] < 40)) wrong.push(`room ${lang} ${width}: the form is not over the page's width right under the first row (width ${across[0]} px off, ${across[1]} px below it; the steps end ${across[2]} px below the answer)`);
+      // Directly under the answer, as wide as it (from 900 px the steps stand beside both).
+      const across = await ev("(() => { const b = (id) => document.getElementById(id).getBoundingClientRect(), r = b('ask-room'), a = b('ask-answer'); return [Math.round(r.left - a.left), Math.round(r.width - a.width), Math.round(r.top - a.bottom)]; })()");
+      if (!(Math.abs(across[0]) <= 1 && Math.abs(across[1]) <= 1 && across[2] >= 0 && across[2] < 40)) wrong.push(`room ${lang} ${width}: the form is not directly under the answer and as wide (left ${across[0]}, width ${across[1]}, ${across[2]} px below it)`);
       await ev("document.getElementById('ask-room').scrollIntoView(), true");
       await shoot(`room-open-${lang}-${width}-light`);
       await ev("document.querySelector('#ask-room .rm-plus').click(), true"); // one aisle more: now the visitor's own room
