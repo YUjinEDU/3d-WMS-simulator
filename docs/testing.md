@@ -78,11 +78,11 @@ or a panel wait for CI, or run them by name.
 ## What CI runs
 
 `scripts/ci_plan.js` decides per commit. `main`, the integration branch, pull requests and a commit message with `[full]` get every job on Node
-20, 22 and 24. Any other branch gets the `quick` job on Node 22 and the browser checks of the screens it changed; the rest runs when
+20, 22 and 24. The `quick` job is four parts side by side (`check`, `session`, `gates`, `lab`). Any other branch gets them on Node 22 and the browser checks of the screens it changed; the rest runs when
 the work is merged. No run is stopped by a newer commit, so every red mark is a check that failed. A check that fails now and then is
 repaired, not repeated: wait for a state, never for a time (`settle()` in `scripts/test_ask_page.js`, `waitFor()` in `scripts/e2e/cdp.js`).
 
-**The package and the page's looks** (2026-12-27). `npm run test:package` (`scripts/test_package.js`, about 40 s, CI job `package` on Linux and Windows) packs the repository, installs the tarball in an empty folder outside it and runs the command there (size under 5 MB, `people` on a sample with the package folder unwritable, the page from the local server); it does not belong to the gates above. `npm run test:appearance` (CI job `appearance`, needs Chrome and `npm start`) saves screenshots and the computed style of the page; `node scripts/e2e/appearance_diff.js <before> <after>` compares two runs. The CI quick job runs on Node 20, 22 and 24; the browser jobs on 22 (the Chrome driver needs the global `WebSocket`). Times of the quick job's steps on the Windows runner: `check` 30 s, `test:session` 4 min, `test:gates` 6 min, `test:lab` 5 min.
+**The package and the page's looks** (2026-12-27). `npm run test:package` (`scripts/test_package.js`, about 40 s, CI job `package` on Linux and Windows) packs the repository, installs the tarball in an empty folder outside it and runs the command there (size under 5 MB, `people` on a sample with the package folder unwritable, the page from the local server); it does not belong to the gates above. `npm run test:appearance` (CI job `appearance`, needs Chrome and `npm start`) saves screenshots and the computed style of the page; `node scripts/e2e/appearance_diff.js <before> <after>` compares two runs. The CI quick job runs on Node 20, 22 and 24; the browser jobs on 22 (the Chrome driver needs the global `WebSocket`). Times on the Windows runner (2026-12-27): `check` 42 s, `test:ask:engine` 3.5 min, `test:session` 5 min, `test:gates` 8 min, `test:lab` 7 min; each part adds about 30 s to set up.
 
 ## How "what a test catches" was measured
 

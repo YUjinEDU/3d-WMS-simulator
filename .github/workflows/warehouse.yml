@@ -26,28 +26,36 @@ jobs:
           CI_EVENT: ${{ github.event_name }}
           CI_MESSAGE: ${{ github.event.head_commit.message }}
         run: node scripts/ci_plan.js --ref="$CI_REF" --event="$CI_EVENT" | tee -a "$GITHUB_OUTPUT"
+  # Four parts that need nothing from each other, each on its own machine: about 8 minutes instead of 24 (measured 2026-12-27).
   quick:
-    name: quick (node ${{ matrix.node }})
+    name: quick (node ${{ matrix.node }}, ${{ matrix.part.name }})
     needs: plan
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         node: ${{ fromJSON(needs.plan.outputs.nodes) }}
+        part:
+          # check builds the page; test:ask:engine compares that build's engine with the command line
+          - { name: check, scripts: "doctor check test:ask:engine" }
+          - { name: session, scripts: "test:session" }
+          - { name: gates, scripts: "test:gates" }
+          - { name: lab, scripts: "test:lab" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
       - run: npm ci
-      - run: npm run doctor
-      - run: npm run check
-      # the answer page's engine, built by check, against the command line (about 2 minutes)
-      - run: npm run test:ask:engine
-      - run: npm run test:session
-      - run: npm run test:gates
-      - run: npm run test:lab
+      - name: Run ${{ matrix.part.scripts }}
+        shell: bash
+        run: |
+          for script in ${{ matrix.part.scripts }}; do
+            echo "::group::npm run $script"
+            npm run "$script"
+            echo "::endgroup::"
+          done
   browser:
     needs: plan
     if: needs.plan.outputs.browser != '[]'
