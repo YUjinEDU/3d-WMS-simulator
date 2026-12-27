@@ -207,6 +207,22 @@ on `uci2_2010-08-06` one more order made 3 pickers 61 min earlier, and 6 pickers
 | rest owed is taken (breakRule due) | 15 | 15 | 0 |  |
 | SKUs renamed (by demand) | 6 | 0 | 6 | webshop, wholesale, zipf_day, uci2_2009-12-05, uci2_2010-08-06, uci2_2011-02-06 |
 
+## Causes looked at (2026-12-27, selkie d33c3f99, no repair)
+
+**8 pickers later than 7 on the same seed** (`order_500`, `long_orders`): the trips are cut the same way at 7 and 8
+(the same trip keys and sizes; only their release times move), so the eighth picker does not change the wave cuts. It
+changes the aisle waits: on `long_orders` the time spent giving way at an aisle end grows from 115-166 to 153-252 min
+of picker time (all waits 165-241 to 245-353 min), on `order_500` (4 packers) from 25-38 to 34-49 min. Over seeds 1 to 6
+the eighth is later on three and earlier on three; the means are equal (`long_orders` 132.6 and 133.4 min, `order_500`
+87.0 and 87.0). So it is the luck of a try on a day where one more picker adds as much waiting as it adds hands; the
+try that broke the relation was 7 pickers' luckiest (111.8 min against 130 to 145 on the other five).
+
+**One more order and every crew of `thirty_orders` 1.3 min earlier** (d93a913b): not the engine. Like for like (the same
+pickers, packers and seed) the extra order makes every crew 1 to 2 min later, on d93a913b and on d33c3f99 alike; only
+the last trip differs (12 stops, then 15, released at the same time). The answer for the file with one more order drew
+its table at 2 packers, the base file's at 1 (`chartPackers`; the crew is 1 and 1 in both), and the relation then
+compared rows by pickers only: 2 packers against 1. Fixed in the relation (rows by pickers and packers).
+
 ## What this does not check
 
 - Three seeds a try: a spread of three is a small sample, so "within the spread" is loose on noisy files and strict on
