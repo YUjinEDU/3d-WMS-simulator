@@ -1,5 +1,5 @@
 {
-  "id": "people-20261227061604-d8594",
+  "id": "people-20261227080441-4039e",
   "answer": "No crew of up to 8 pickers has every order packed by 12:00: even 8 pickers and 8 packers finish at 12:02. The best plan is 3 pickers and 2 packers, who finish at 12:24 (12:17 to 12:32 over 3 tries); more people save little after that.",
   "limit": "The third picker still brings the finish 70 min earlier. Beyond that, pickers wait for each other in the aisles: 5 % of their time, 8 % with one more. This is the worst case for narrow aisles where nobody can pass: in aisles wide enough to pass they hold each other up less, so more pickers are worth more than shown.",
   "table": {
@@ -155,7 +155,6 @@
     "packers": 2,
     "packersFound": true,
     "chartPackers": 3,
-    "together": null,
     "crew": {
       "pickers": 3,
       "packers": 2,
@@ -175,6 +174,8 @@
     "earliest": null,
     "fewerPeople": null,
     "shortDay": null,
+    "nextAtOwn": null,
+    "fewerAtOwn": null,
     "closeCall": null,
     "fewerPackers": null,
     "nearBelow": null,
@@ -801,7 +802,7 @@
       "pickers": 8,
       "packers": 8,
       "seed": 1,
-      "id": "c5e4028ac53af9124455",
+      "id": "fbc74fdbbcd396eb116c",
       "status": "ok",
       "packedAt": 264.67
     },
@@ -809,7 +810,7 @@
       "pickers": 8,
       "packers": 2,
       "seed": 1,
-      "id": "d7d24eb7b49002e3dfa6",
+      "id": "b6522f967fecaeca4473",
       "status": "ok",
       "packedAt": 277.5
     },
@@ -817,7 +818,7 @@
       "pickers": 8,
       "packers": 2,
       "seed": 2,
-      "id": "fbb23833ab817d5a38a3",
+      "id": "d090923def7012984da0",
       "status": "ok",
       "packedAt": 279.5
     },
@@ -825,7 +826,7 @@
       "pickers": 8,
       "packers": 8,
       "seed": 2,
-      "id": "2b59ffe170892dbac75c",
+      "id": "4ecb1d796dedad768ec5",
       "status": "ok",
       "packedAt": 263.17
     },
@@ -833,7 +834,7 @@
       "pickers": 8,
       "packers": 2,
       "seed": 3,
-      "id": "a11a87707be17e480ce9",
+      "id": "f1f79dd6ea5ffa7d2a13",
       "status": "ok",
       "packedAt": 282.83
     },
@@ -841,7 +842,7 @@
       "pickers": 8,
       "packers": 8,
       "seed": 3,
-      "id": "e5e0716add1ac3838586",
+      "id": "413884196241884c47d9",
       "status": "ok",
       "packedAt": 266
     },
@@ -849,7 +850,7 @@
       "pickers": 8,
       "packers": 3,
       "seed": 1,
-      "id": "aea470640e5846b29095",
+      "id": "ac66953f818508570744",
       "status": "ok",
       "packedAt": 276.17
     },
@@ -857,7 +858,7 @@
       "pickers": 8,
       "packers": 3,
       "seed": 2,
-      "id": "e626d9885b7d2956e6af",
+      "id": "43d64d5e40c478b3c2fc",
       "status": "ok",
       "packedAt": 269.67
     },
@@ -865,7 +866,7 @@
       "pickers": 8,
       "packers": 3,
       "seed": 3,
-      "id": "598d51fdfe7db27e470e",
+      "id": "e539a63cb3abc614b81b",
       "status": "ok",
       "packedAt": 277.67
     },
@@ -873,7 +874,7 @@
       "pickers": 7,
       "packers": 3,
       "seed": 1,
-      "id": "647f33d276b27b8f0aaf",
+      "id": "750ab2317865c6e74d40",
       "status": "ok",
       "packedAt": 274.67
     },
@@ -881,7 +882,7 @@
       "pickers": 6,
       "packers": 3,
       "seed": 1,
-      "id": "31635dc587d3e84dc05f",
+      "id": "6b1773f40aa1e3e2ae43",
       "status": "ok",
       "packedAt": 273.67
     },
@@ -889,7 +890,7 @@
       "pickers": 5,
       "packers": 3,
       "seed": 1,
-      "id": "7e60480717f06ad8ed12",
+      "id": "969eea60bc144d2d4553",
       "status": "ok",
       "packedAt": 284
     },
@@ -897,7 +898,7 @@
       "pickers": 4,
       "packers": 3,
       "seed": 1,
-      "id": "c2867710cf3e2664b7dc",
+      "id": "24ca93f5ab4be919a3b6",
       "status": "ok",
       "packedAt": 282.67
     },
@@ -905,7 +906,7 @@
       "pickers": 3,
       "packers": 3,
       "seed": 1,
-      "id": "492677f239eb951d9421",
+      "id": "654294f0f352cba5ec33",
       "status": "ok",
       "packedAt": 279.5
     },
@@ -913,7 +914,7 @@
       "pickers": 2,
       "packers": 3,
       "seed": 1,
-      "id": "82ac9e8b0c04fa80c18e",
+      "id": "9c23b82f33e2decbe774",
       "status": "ok",
       "packedAt": 349.83
     },
@@ -921,7 +922,7 @@
       "pickers": 3,
       "packers": 3,
       "seed": 2,
-      "id": "0657bb62efb1a96cf20c",
+      "id": "b5214171fc53a0a42ef1",
       "status": "ok",
       "packedAt": 295.67
     },
@@ -929,7 +930,7 @@
       "pickers": 3,
       "packers": 3,
       "seed": 3,
-      "id": "51be86d19f18d62c3f3e",
+      "id": "4d30e3bb47f3d9100a2d",
       "status": "ok",
       "packedAt": 286.33
     },
@@ -937,7 +938,7 @@
       "pickers": 4,
       "packers": 3,
       "seed": 2,
-      "id": "5725367cc8b2e704349a",
+      "id": "1b614a43438277abe6a8",
       "status": "ok",
       "packedAt": 279.33
     },
@@ -945,7 +946,7 @@
       "pickers": 4,
       "packers": 3,
       "seed": 3,
-      "id": "46114ab368b79baa5522",
+      "id": "ac6f09f793699ae9b720",
       "status": "ok",
       "packedAt": 280.67
     },
@@ -953,7 +954,7 @@
       "pickers": 3,
       "packers": 2,
       "seed": 1,
-      "id": "ee4fee25cfc715477c89",
+      "id": "880dc2edba2808a343e1",
       "status": "ok",
       "packedAt": 280.17
     },
@@ -961,7 +962,7 @@
       "pickers": 3,
       "packers": 2,
       "seed": 2,
-      "id": "e181c8acfefb2e59bf2f",
+      "id": "503bfea8dd1829e6edff",
       "status": "ok",
       "packedAt": 295.33
     },
@@ -969,7 +970,7 @@
       "pickers": 3,
       "packers": 2,
       "seed": 3,
-      "id": "b1656fd5936b7271ad26",
+      "id": "910f0542201532acced7",
       "status": "ok",
       "packedAt": 285.17
     }
@@ -980,8 +981,8 @@
   "text": "Your file was read as: order number = \"order_id\", product = \"sku\", size = \"size\", quantity = \"qty\", time = \"order_time\".\n\nNo crew of up to 8 pickers has every order packed by 12:00: even 8 pickers and 8 packers finish at 12:02. The best plan is 3 pickers and 2 packers, who finish at 12:24 (12:17 to 12:32 over 3 tries); more people save little after that.\n\nThe third picker still brings the finish 70 min earlier. Beyond that, pickers wait for each other in the aisles: 5 % of their time, 8 % with one more. This is the worst case for narrow aisles where nobody can pass: in aisles wide enough to pass they hold each other up less, so more pickers are worth more than shown.\n\nPickers  Packers  Last pick  Last order packed  Hours paid  Range over tries  Saved by the last picker  Waiting in aisles  Tries\n2        3        13:24      13:27              29.1 h      –                 –                         3 %                1 (finding the way)\n3        3        12:16      12:24              28.7 h      12:17 to 12:33    –                         5 %                3 ok\n4        3        12:06      12:18              32.8 h      12:16 to 12:20    6 min                     8 %                3 ok\n5        3        12:05      12:21              37.9 h      –                 –                         12 %               1 (finding the way)\n6        3        12:03      12:11              41.1 h      –                 –                         16 %               1 (finding the way)\n7        3        11:56      12:12              45.8 h      –                 –                         19 %               1 (finding the way)\n8        3        11:58      12:12              50.3 h      12:07 to 12:15    –                         25 %               3 ok\n8        2        11:58      12:17              46.6 h      12:15 to 12:20    –                         22 %               3 ok\n8        8        11:57      12:02              70.6 h      12:00 to 12:03    –                         24 %               3 ok\n3        2        12:16      12:24              23.9 h      12:17 to 12:32    –                         5 %                3 ok\nTimes are clock times, the mean over tries. A crew with 1 try was only used to find the way; time saved is shown between crews tried on every try. \"Finished\" means the last order is packed, ready to ship: an order picked but still waiting at packing is not done for your customer. Hours paid: pickers and packers together, times the time from the start to the last order packed.\n\nAssumed:\n- Packers: the fewest found that keep up, 2 here: with the most pickers, and again with the pickers of the answer, one packer fewer would finish 15 min or more later (or miss the deadline). Everyone is there from the start to the end. Pickers rest 15 min about every 2 hours, in a quiet moment when there is one. Packers work without breaks.\n- Each item takes the space of a shoe box on the trolley (33 x 20 x 12 cm), as nothing else was said. If yours are smaller and several fit in a shoe box, a trip takes more of them, and fewer people are needed.\n- Pickers start with the first pick trip, at 07:37, as no other start was said.\n- A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds 0.9 s (measured on a real pick log for loose pieces; whole cases or bulky goods take longer, about 4.3 s).\n- A pick trip ends when 24 units or 30 min of orders have come in, or when the trolley is full (27 pieces in 27 shoe-box places, 8 orders), whichever is first: a picker does not wait for a full trolley, and a larger order goes out over several trips.\n- Orders count from their time in the column \"order_time\"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at 07:37.\n- With 2 or more packers, half pack web orders (up to 3 lines, a parcel) and half store orders (a carton); one with nothing to do helps the other side when 4 orders wait there. One packer packs both.\n- Stock: every product you ordered is on its pick shelf in the ordered quantity from the start. Nothing runs out, nothing is refilled or received, and no reach truck drives.\n- The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Read the differences between crew sizes, not the exact times. Give your own room with --room (aisles, length, shelves; docs/your-warehouse.md).\n- Every order of the file is packed on every try; the finish is the last one.\n- Each crew size is tried 3 times with different luck (walking pace, interruptions); a deadline holds only if it holds on every try.\n- \"Saves little\" means one more picker or packer brings the finish less than 15 min earlier.\n- Crew sizes that clearly could not be the answer were not simulated.\n\nYou can also say: --start 08:00 (when work starts), --unitSec 4.3 (seconds each further unit of a row adds), --perShoeBox 2 (how many items fit in a shoe box).\n",
   "versions": {
     "package": "0.0.1",
-    "model": "6b655177337bc0cbb61b026f57661c9421e382b5a9cefea42fedba8b1039632f",
+    "model": "1d81649a1971948e5e97b4991d923c771c6a5ac6def77f925988f7f71c382229",
     "data": "a777dc44514669d46b0eea88394d315d6242aae88a2b181e38b4fcf6728bf730",
-    "lab": "13cb002c2786535b71a8f2a38ce8a11e61247e506827974321153dcd71012dac"
+    "lab": "be74979583cc703b7b20c786084f912707d3e6deb6d72b2941a340fd3eee16df"
   }
 }
