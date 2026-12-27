@@ -216,14 +216,21 @@ else (async () => {
     // the steps (on a phone under its button), a changed number is said in the line, and the form closes back to it. The
     // caution line links to the step.
     const STEP = { en: require("../../src/ask/words.en.js").roomStep, ko: require("../../src/ask/words.ko.js").roomStep };
-    for (const [lang, width] of [["en", 1440], ["ko", 360]]) {
+    const RW = { en: require("../../src/ask/room.words.en.js"), ko: require("../../src/ask/room.words.ko.js") };
+    // The buttons of the open form whose background is the page's accent (filled), by class.
+    const filled = async () => JSON.parse(await ev(`(() => { const probe = document.createElement('i'); probe.style.background = 'var(--accent)'; document.getElementById('ask-room').appendChild(probe);
+      const accent = getComputedStyle(probe).backgroundColor; probe.remove();
+      return JSON.stringify([...document.querySelectorAll('#ask-room button, #ask-room .button')].filter((b) => b.offsetParent !== null && getComputedStyle(b).backgroundColor === accent).map((b) => b.className)); })()`));
+    for (const [lang, width, scheme] of [["en", 1440, "light"], ["ko", 1440, "dark"], ["en", 360, "dark"], ["ko", 360, "light"]]) {
       const w = STEP[lang];
-      await open(`?lang=${lang}`, width, "light");
+      await open(`?lang=${lang}`, width, scheme);
+      // the headline the program gives the focus to is not a control: no ring round it
+      assert.equal(await ev("(document.getElementById('ask-head').focus(), getComputedStyle(document.getElementById('ask-head')).outlineStyle)"), "none", `room ${lang} ${width}: the focused headline has a ring`);
       assert.equal(await ev("document.querySelector('.caution a').getAttribute('href')"), "#ask-step-room", `room ${lang} ${width}: the caution line is not the way in to step 2`);
       assert.equal(await ev("document.getElementById('ask-room-line').textContent"), w.example, `room ${lang} ${width}: step 2 does not say the example's room is played`);
       assert.equal(await ev("document.getElementById('ask-room').hidden"), true, `room ${lang} ${width}: the form is open before anybody asked`);
       await ev("document.getElementById('ask-step-room').scrollIntoView(), true");
-      await shoot(`room-step-${lang}-${width}-light`);
+      await shoot(`room-step-${lang}-${width}-${scheme}`);
       await ev("document.getElementById('ask-room-open').click(), true");
       await waitFor("!!document.querySelector('#ask-room svg.rm-plan') || document.getElementById('ask-room-form').getAttribute('data-room') === 'no-lab'", 30000);
       assert.ok(await ev("!!document.querySelector('#ask-room svg.rm-plan')"), `room ${lang} ${width}: the form did not draw the room on the answer page`);
@@ -235,7 +242,19 @@ else (async () => {
       const at = width >= 900 ? Math.abs(across.below) <= 2 && across.answer >= 0 && across.plan >= 400 : across.below >= 0 && across.below < 40;
       if (!(Math.abs(across.left) <= 1 && Math.abs(across.right) <= 1 && at)) wrong.push(`room ${lang} ${width}: the form is not beside the steps above the answer (from 900 px) or under them (${JSON.stringify(across)})`);
       await ev("document.getElementById('ask-room').scrollIntoView(), true");
-      await shoot(`room-open-${lang}-${width}-light`);
+      await shoot(`room-open-${lang}-${width}-${scheme}`);
+      // One filled button in the open form, "How many people does this room need?"; the steppers, the units, "What if" and its
+      // ready changes are quiet, the chosen ones too (said by aria-pressed). The list's field is the page's file button.
+      const quiet = (got, when) => { if (!(got.length === 1 && /\brm-people\b/.test(got[0]))) wrong.push(`room ${lang} ${width} ${when}: ${got.length} filled buttons in the open form (${got.join(" | ")}); one is meant, How many people`); };
+      quiet(await filled(), "open");
+      const list = JSON.parse(await ev("JSON.stringify((() => { const i = document.getElementById('rm-list-file'), l = document.querySelector('.rm-list label.button[for=rm-list-file]'); return i && { hidden: i.getBoundingClientRect().width <= 1, label: l && l.textContent, shown: !!l && l.offsetParent !== null }; })())"));
+      if (list && !(list.hidden && list.shown && list.label === RW[lang].list.choose)) wrong.push(`room ${lang} ${width}: the list's field is not the page's file button (${JSON.stringify(list)})`);
+      await ev("(() => { document.querySelector('#ask-room .rm-whatif').click(); const b = [...document.querySelectorAll('#ask-room .rm-ready')].find((x) => !x.disabled); if (b) b.click(); return true; })()");
+      assert.ok(await ev("!!document.querySelector('#ask-room .rm-ready[aria-pressed=true]') && !!document.querySelector('#ask-room [data-unit][aria-pressed=true]')"), `room ${lang} ${width}: no ready change or unit pressed`);
+      quiet(await filled(), "a ready change pressed");
+      await ev("document.querySelector('#ask-room .rm-readies').scrollIntoView({ block: 'center' }), true");
+      await shoot(`room-whatif-${lang}-${width}-${scheme}`);
+      await ev("(() => { document.querySelector('#ask-room .rm-back').click(); document.querySelector('#ask-room .rm-whatif').click(); return true; })()");
       await ev("document.querySelector('#ask-room .rm-plus').click(), true"); // one aisle more: now the visitor's own room
       await waitFor(`document.getElementById('ask-room-line').textContent !== ${JSON.stringify(w.example)}`, 5000);
       const line = await ev("document.getElementById('ask-room-line').textContent");
@@ -243,7 +262,7 @@ else (async () => {
       await ev("document.querySelector('#ask-room .roomclose button').click(), true");
       assert.equal(await ev("document.getElementById('ask-room').hidden && document.activeElement === document.getElementById('ask-room-open')"), true, `room ${lang} ${width}: closing leaves the form open or the focus elsewhere`);
       await ev("document.getElementById('ask-step-room').scrollIntoView(), true");
-      await shoot(`room-changed-${lang}-${width}-light`);
+      await shoot(`room-changed-${lang}-${width}-${scheme}`);
     }
     // A room in the address (a link, a reload): said in step 2 before the form opens.
     await open("?lang=en&room=6-9.6-1.5-4-6-m-u-c24", 1440, "light");

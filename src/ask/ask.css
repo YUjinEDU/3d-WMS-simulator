@@ -2,14 +2,14 @@
    as the one accent; light and dark follow the system. The chart's one series stays blue (docs/design/screen.md). */
 :root {
   --bg: #ffffff; --panel: #f6f6f3; --text: #262724; --muted: #5c5c59; --line: #deded9; --series: #257de0; --range: #84b9f3;
-  --accent: #b83b0e; --on-accent: #ffffff; --warn-bg: #fff6dc; --warn-line: #b07800; --bad-bg: #fdecec; --bad-line: #b3261e; --focus: #b83b0e;
+  --accent: #b83b0e; --on-accent: #ffffff; --warn-bg: #fff6dc; --warn-line: #b07800; --bad-bg: #fdecec; --bad-line: #b3261e; --focus: #b83b0e; --tint: #fbefe9;
   color-scheme: light dark;
   font-family: "Pretendard Variable", Pretendard, "Malgun Gothic", system-ui, sans-serif; -webkit-font-smoothing: antialiased;
   font-variant-numeric: tabular-nums; line-height: 1.5; background: var(--bg); color: var(--text);
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #191919; --panel: #232322; --text: #ececea; --muted: #a8a8a3; --line: #3a3a37; --series: #338ced; --range: #1b64be;
-    --accent: #f0875a; --on-accent: #191919; --warn-bg: #3a2f10; --warn-line: #fbb315; --bad-bg: #3b1d1d; --bad-line: #f28b82; --focus: #f0875a; }
+    --accent: #f0875a; --on-accent: #191919; --warn-bg: #3a2f10; --warn-line: #fbb315; --bad-bg: #3b1d1d; --bad-line: #f28b82; --focus: #f0875a; --tint: #36241b; }
 }
 * { box-sizing: border-box; }
 body { margin-block: 0; margin-inline: 0; font-size: 0.95rem; }
@@ -37,7 +37,8 @@ main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; paddi
 .answerslot:empty { display: none; }
 .answers { min-width: 0; border-top: 1px solid var(--line); padding-top: 1rem; }
 #ask-race, #ask-more { margin-top: 1rem; }
-.yours { display: grid; gap: 1rem; align-content: start; }
+.yours { display: grid; gap: 0.75rem; align-content: start; }
+.yours > h1 { margin: 0; }
 #ask-step-room { border-top: 1px solid var(--line); padding-top: 0.9rem; }
 .answer.warn, .answer.bad, .answer.busy { border-left: 3px solid var(--warn-line); padding-left: 0.8rem; }
 .answer.bad { border-left-color: var(--bad-line); }
@@ -45,8 +46,8 @@ main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; paddi
 .label { margin: 0 0 0.25rem; color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
 .headline { font-size: 1.3rem; line-height: 1.35; margin: 0 0 0.6rem; overflow-wrap: anywhere; }
 .headline.small { font-size: 1.1rem; }
-.headline:focus { outline: none; }
-.headline:focus-visible { outline: 3px solid var(--focus); }
+/* a heading or a part the program moves the focus to is not a control: no ring there (every control keeps its own) */
+[tabindex="-1"]:focus { outline: none; }
 .rest, .limit { margin: 0 0 0.5rem; max-width: 52rem; }
 .watch { margin: 0 0 0.6rem; }
 .watch p { margin: 0.3rem 0 0; }
@@ -77,6 +78,7 @@ progress { width: 100%; max-width: 24rem; height: 0.6rem; accent-color: var(--ac
 button, .button { font: inherit; font-size: 0.9rem; font-weight: 600; padding: 0.4rem 0.85rem; border-radius: 3px; border: 1px solid var(--accent); cursor: pointer; display: inline-block; text-decoration: none; }
 button, .button { background: var(--accent); color: var(--on-accent); }
 .secondary { background: var(--bg); color: var(--text); border-color: var(--line); }
+.secondary:hover:not(:disabled) { background: var(--panel); border-color: var(--muted); }
 [hidden] { display: none; }
 select, input[type="text"], textarea { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--muted); border-radius: 3px; padding: 0.35rem 0.5rem; max-width: 100%; }
 textarea { width: 100%; font-family: ui-monospace, Consolas, monospace; font-size: 0.85rem; }

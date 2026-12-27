@@ -16,7 +16,10 @@ below. The 3D view comes last: it makes the answer believable, it is not the rea
 The owner's decision of 2026-12-27: plain, short and visibly a part of the simulator. At the top the simulator's own
 header (`src/static/studio.css` `.wm_header`, copied into `ask.css` rather than loaded: the logo, "3D WMS Simulator", "3D
 warehouse" back to the root with `?lang=`, the language), white with hairlines, the orange `#b83b0e` the one accent (a lighter
-`#f0875a` on the dark page); the chart's one series stays blue. The title is a page title, "My orders". The inputs come first:
+`#f0875a` on the dark page); the chart's one series stays blue. One filled button in view at a time: the room form's is "How
+many people does this room need?", its steppers, units, "What if" and ready changes are quiet (a chosen one by an orange
+edge, weight and a light tint, and aria-pressed), and its list of places has the page's file button, not the browser's.
+A headline or part the program gives the focus to has no ring; every control keeps its own. The title is a page title, "My orders". The inputs come first:
 the drop zone with one line of help, the deadline, "Describe your warehouse"; then the answer, beside them from 900 px. Under
 the answer only closed folds with plain headings. At 1440x900 the answer, its chart and the drop zone are all in view; on a
 phone the drop zone is first, on the first screen, and the example's day played through comes right after the chart
