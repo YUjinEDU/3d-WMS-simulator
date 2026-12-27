@@ -294,4 +294,24 @@ function engineWaves(waves) {
   const at = (sku) => { if (!index.has(sku)) { index.set(sku, skus.length); skus.push(sku); } return index.get(sku); };
   return { skus, waves: waves.map((w) => [w.id, "", w.orders.flatMap((o) => o.lines.map(at)), w.orders.map((o) => [o.id, o.lines.length])]) };
 }
-module.exports = { findTable, readOrders, readTable, engineWaves, looksLikeOrders, columnsIn, knownIn, DEFAULTS, MAX_LINES, MAX_VISITS, MAX_QTY };
+// A block's own products are the engine's refs with no size: product p has the stock key "p|" (engine.js floor).
+const ownKey = (p) => p + "|";
+/**
+ * The engine's day of a job with its own orders (engine.js ordersFor, and src/core/session/yourDay.js through the page): the
+ * waves in the engine's form, each wave's minute from the first (times), each order's own minute, and what the reader said.
+ * Pure: the job, the texts by hash (inputs) and the warehouse the orders are read against.
+ */
+function ownOrders(job, inputs, warehouse) {
+  const { source, file, from = 0, count = Infinity, ...options } = job.orders;
+  if (warehouse.own && options.skuMapping === "by-demand") throw Error('orders: skuMapping "by-demand" has nothing to map: the shelves hold the file\'s own products (layout.placement). Leave it out (question.js open() takes the room\'s warehouse, roomFill.js fill.warehouse)');
+  const read = readOrders(inputs[file], warehouse, { ...options, countBy: job.rules?.lineRule === "visit" ? "visits" : "units" }); // the size limit counts what the engine expands
+  if (!read.ok) throw Error("orders: " + read.errors.join("; "));
+  const { waves: read0, ...report } = read, t0 = 0;
+  // Own products: the engine's keys are "p|" (engine.js floor); the reader saw the products as the file writes them.
+  const all = warehouse.own ? read0.map((w) => ({ ...w, orders: w.orders.map((o) => ({ ...o, lines: o.lines.map(ownKey) })) })) : read0;
+  const used = all.slice(from, from + count), start = used[0]?.atMin ?? t0;
+  if (!used.length) throw Error(`orders: no waves from ${from}; the file has ${all.length}`);
+  const orderMin = new Map(used.flatMap((w) => w.orders.map((o) => [String(o.id), o.atMin - start]))); // an order's own time, from minute 0
+  return { ...engineWaves(used), times: used.map((w) => w.atMin - start), orderMin, report: { ...report, summary: { ...report.summary, wavesUsed: used.length } } };
+}
+module.exports = { findTable, readOrders, readTable, engineWaves, ownOrders, ownKey, looksLikeOrders, columnsIn, knownIn, DEFAULTS, MAX_LINES, MAX_VISITS, MAX_QTY };
