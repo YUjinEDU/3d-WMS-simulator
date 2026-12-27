@@ -31,7 +31,7 @@ const PAGE = {
   ready: "!!(window.__wms && window.__wms.timeline && window.__wms.timeline.sim)",
 };
 const FPS = 20;                      // drawn frames per film second (WebP, MP4); the GIF takes every second one
-const LIMIT = { bytes: 1.8 * 1024 * 1024, still: 250 * 1024, minSec: 5, maxSec: 8 };
+const LIMIT = { bytes: 1.8e6, still: 250e3, minSec: 5, maxSec: 8 };
 const RUN = { strategy: "RANDOM", seed: 9173, pickers: 6 }; // the page's default run, with six pickers
 
 // ---------------------------------------------------------------- the shots
@@ -41,7 +41,7 @@ const RUN = { strategy: "RANDOM", seed: 9173, pickers: 6 }; // the page's defaul
 // subjects(w): sim agents whose place on the screen is measured (in frame, step per frame).
 const SHOTS = [
   {
-    name: "arrival", tick: 7300, speed: 1, sec: 8.5, fps: 15, size: [1200, 514], still: 0.99, hide: ["pickNumbers"], maxBytes: 2.5 * 1024 * 1024, maxSec: 9,
+    name: "arrival", tick: 7300, speed: 1, sec: 8.5, fps: 15, size: [1200, 514], still: 0.99, hide: ["pickNumbers"], maxBytes: 2.5e6, maxSec: 9,
     // Over the yard with the trucks at the docks, over the east wall above the eaves (the roof is off from up there) midway
     // between two of its columns (z -1.3 and 6.3; over one, its top fills the picture), into the hall through the gap in
     // the line of columns at x 29 (none between z -8.3 and 14.2; 10 m from both), below the eaves only once inside and
@@ -52,7 +52,8 @@ const SHOTS = [
       const B = w.building.bounds, fly = 7.5, k = [
         [[B.east + 30, 24, 2], [B.east - 6, 0, -8]],
         [[B.east + 7, 17.5, 2.5], [32, 0, -1]],
-        [[30.5, 10.3, 3.8], [24.5, 0.5, 6.0]],
+        [[31.5, 10.0, 3.2], [25, 0.5, 3.8]],
+        [[26.0, 5.6, 3.0], [19.5, 0.8, 4.8]],
         [[22.8, 2.7, 10.6], [17.0, 1.05, 5.0]],
       ], u = Math.min(1, f.sec / fly);
       return { ...S.lib.spline(k, 1 - (1 - u) * (1 - u)), fov: 50 };
@@ -73,7 +74,7 @@ const SHOTS = [
     subjects: (w, S) => [S.shot.picker],
   },
   {
-    name: "wait", tick: 13855, speed: 2, sec: 7, size: [1200, 675], still: 0.43, hide: ["pickNumbers"], waiter: "P2", blocker: "P6",
+    name: "wait", tick: 13855, speed: 2, sec: 7, size: [1200, 675], still: 0.29, hide: ["pickNumbers"], waiter: "P2", blocker: "P6",
     // P2 comes north along the east corridor (x 24) and gives way at z -7 (tick 13860 to 13882) while P6 comes out of
     // aisle R:4 (z -12.7) and turns north; then P2 walks on and turns into R:4 (13908). Close, from the east, in front of
     // the columns of x 29.

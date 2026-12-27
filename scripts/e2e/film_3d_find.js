@@ -96,6 +96,15 @@ function frame(name, every) {
   for (const z of sim.traffic.aisleZs) for (let x = rx[0] + 2; x < rx[1]; x += 6) ceiling.push([x, 8.2, z]);
   for (let x = rx[1] + 4; x < B.east - 2; x += 6) for (let z = B.north + 4; z < B.south - 2; z += 7) ceiling.push([x, 8.2, z]);
   for (let z = B.north + 1.9; z < B.south; z += 7.6) for (let x = B.west; x < B.east; x += 1) ceiling.push([x, 8.75, z]);
+  // The board over the build area and its two rods to the roof (line.js makeBuildArea, wall 10 m): thin, so the colliders
+  // of the floor do not have them, and close to the camera they cross the picture as bars.
+  const hang = [];
+  if (sim.line) {
+    const P = sim.line.places, colX = P[0].x, cz = P.filter((p) => p.kind === "CAGE")[0].z, pz = P.filter((p) => p.kind === "PALLET")[1].z;
+    const boardZ = (cz + pz) / 2;
+    for (const dz of [-0.8, 0.8]) hang.push({name: "rod", x: colX, z: boardZ + dz, y0: 3.86, y1: 9.4});
+    for (let dz = -1; dz <= 1; dz += 0.25) hang.push({name: "board", x: colX, z: boardZ + dz, y0: 3.14, y1: 3.86});
+  }
   let acc = 0, wasY = Infinity;
   for (let i = 0; i < n; i++) {
     S.lib.dt = 1 / fps;
@@ -116,6 +125,12 @@ function frame(name, every) {
           const v = new Vector3(x, Math.min(9.5, c.pos[1]), z), d = Math.hypot(c.pos[0] - x, c.pos[1] - Math.min(10, c.pos[1]), c.pos[2] - z), q = v.clone().project(cam);
           if (d < 6 && q.z < 1 && Math.abs(q.x) < 1.2) row.push(`COLUMN ${x},${z} ${d.toFixed(1)} m at x${q.x.toFixed(2)}`);
         }
+        let near = null; // the nearest point of the board or a rod that is in the picture
+        for (const h of hang) for (let yy = h.y0; yy <= h.y1 + 1e-9; yy += 0.2) {
+          const d = Math.hypot(c.pos[0] - h.x, c.pos[1] - yy, c.pos[2] - h.z), q = new Vector3(h.x, yy, h.z).project(cam);
+          if (d < 5 && q.z < 1 && Math.abs(q.x) < 1 && Math.abs(q.y) < 1 && (!near || d < near.d)) near = {d, h};
+        }
+        if (near) row.push(`SIGN ${near.h.name} ${near.h.x.toFixed(1)},${near.h.z.toFixed(1)} ${near.d.toFixed(1)} m`);
         for (const id of shot.subjects(w, S)) {
           const a = at(id);
           if (!a) continue;
