@@ -309,6 +309,8 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
         const formTakes = form !== W.pace.roomHigh(String(pace), String(mm.hi)) && form !== W.pace.roomLow(String(pace), String(mm.lo));
         // and the rooms tool's line in "What if" (rooms.js compare on the same day, placed as people place it)
         const line = file === "example" ? null : Room.lineOf(lab, lang, { ...s1, change: { widthM: Math.round((s1.now.widthM + 0.1) * 10) / 10 } }, fl), lineTakes = line ? line.kind !== "refused" : takes;
+        // best sellers moved alone with "I don't know": said as assumed with any pace the field takes (worth counted from no order)
+        if (where === "unknown" && takes && file !== "example") { const a = Room.lineOf(lab, lang, { ...s1, change: { products: "beside-packing" } }, fl); ok(a.kind === "assumed", `pace ${file} ${carry} ${pace}: best sellers moved said as "${a.text}"`); }
         ok(formTakes === takes && people === takes && lineTakes === takes, `pace ${file} ${where} ${carry} ${pace}: the form ${formTakes ? "takes" : "refuses"} it, people ${people ? "take" : "refuse"} it, the line: "${line && line.text}"`);
       }
     }

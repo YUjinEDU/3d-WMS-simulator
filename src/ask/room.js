@@ -190,7 +190,7 @@
       // How fast people pick goes with the room now (the same people after the change): seconds a pick from the first day there.
       // "I don't know" as drawn and played (best sellers beside packing); with those moved there, from products in no order (lineSaid).
       const listed = listOn(lab, lw, st.now) && { where: lw.where, numbering: lw.numbering }, sellers = !listed && !file.oneDay && st.where === "unknown", worth = sellers && st.change.products === "beside-packing" && Object.keys(st.change).length === 1;
-      const now = lab.rooms.readRoom({ ...spec(st.now), products: worth ? "scattered" : sellers ? "beside-packing" : whereCounted(st, file), unit, ...(st.now.pace && { pace: st.now.pace }) });
+      const now = lab.rooms.readRoom({ ...spec(st.now), products: worth ? "scattered" : sellers ? "beside-packing" : whereCounted(st, file), unit, ...(st.now.pace && !worth && { pace: st.now.pace }) }); // the walk does not move with a pace
       const t = thenOf(st), all = spec(t), then = {};
       if (st.change.aisles !== undefined) then.aisles = all.aisles;
       if (st.change.bays !== undefined) then.length = all.length;
