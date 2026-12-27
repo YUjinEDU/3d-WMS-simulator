@@ -22,9 +22,11 @@
 //      equal that, as in phase 1, and the difference to the one-day count is what waves cost.
 // Rules and days: best sellers on webshop.csv 2026-11-03 (ranked by its other day), scattered (a seed per room) and a
 // given list (the places of another seed, written out) on orders.csv 2025-12-01 (18 of its 60 orders are larger than a tote).
-// Rooms: 20 drawn by seed 20261227 from the form's range (4-12 aisles, 3-10 bays, 1.2-2.4 m, 1-6 shelves, 2/3/6/10 products a
+// Rooms: 20 drawn by seed 20261227 from the form's range as it was (4-12 aisles, 3-10 bays, 1.2-2.4 m, 1-6 shelves, 2/3/6/10 products a
 // shelf); a draw that cannot hold orders.csv's 117 products is drawn again and counted. 120 runs, one process, a few minutes.
-// Usage: node lab/test/room_metres.js [--rooms=N] [--quiet]. Exit 1 when a term does not hold.
+// --wide (2026-12-27, the form widened): 20 rooms drawn by seed 20261229 from 1-20 aisles and 2-25 bays, each with a side
+// outside the old range (a draw inside it is drawn again), the rest as above.
+// Usage: node lab/test/room_metres.js [--rooms=N] [--wide] [--quiet]. Exit 1 when a term does not hold.
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -47,11 +49,13 @@ function mulberry32(seed) {
   let a = seed >>> 0;
   return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
-const r = mulberry32(20261227), pick = (lo, hi) => lo + Math.floor(r() * (hi - lo + 1));
+const WIDE = process.argv.includes("--wide"), r = mulberry32(WIDE ? 20261229 : 20261227), pick = (lo, hi) => lo + Math.floor(r() * (hi - lo + 1));
 const rooms = [];
 let redrawn = 0;
 while (rooms.length < ROOMS) {
-  const room = { aisles: pick(4, 12), aisleLengthM: +(pick(3, 10) * 1.2).toFixed(1), aisleWidthM: pick(12, 24) / 10, levels: pick(1, 6), productsPerShelf: [2, 3, 6, 10][pick(0, 3)] };
+  const aisles = WIDE ? pick(1, 20) : pick(4, 12), bays = WIDE ? pick(2, 25) : pick(3, 10);
+  if (WIDE && aisles >= 4 && aisles <= 12 && bays >= 3 && bays <= 10) continue; // the old range: the plain draw covers it
+  const room = { aisles, aisleLengthM: +(bays * 1.2).toFixed(1), aisleWidthM: pick(12, 24) / 10, levels: pick(1, 6), productsPerShelf: [2, 3, 6, 10][pick(0, 3)] };
   if (room.aisles * 2 * Math.round(room.aisleLengthM / 1.2) * room.levels * room.productsPerShelf < 117) { redrawn++; continue; }
   rooms.push(room);
 }

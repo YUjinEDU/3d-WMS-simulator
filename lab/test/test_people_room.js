@@ -16,6 +16,7 @@ const { call } = require("../lib/tools");
 const { open } = require("../lib/question");
 const { fillRoom, productsWarehouse } = require("../lib/roomFill");
 const { words: crewWords } = require("../lib/crewWords");
+const { wordsOf, whyWordsOf } = require("../lib/answerWords");
 const root = path.resolve(__dirname, "../.."), samples = path.join(root, "lab/samples");
 const WEBSHOP = path.join(samples, "people/webshop.csv"), ONE_DAY = path.join(samples, "orders.csv");
 const ctx = { baseDir: home, jobs: Number(process.env.LAB_TEST_JOBS) || 2 };
@@ -43,6 +44,9 @@ const notYours = /not yours|1\.47 m|three corridors|narrow aisles|trolley/;
   const trips = (n) => fillRoom(OBJECT, shop, { day: a.day.day.used, places: { rule: "sellers" }, start: a.q.start, cutoff: a.q.cutoff, toteUnits: n }).day.trips.length;
   assert.ok(trips(24) < trips(4), `a cart of 24 makes fewer trips than a tote of 4 (${trips(24)} against ${trips(4)})`);
   ok(`carry=24: tripUnits 24 in the job, and the count's trips ${trips(4)} -> ${trips(24)}`);
+  const filled = fillRoom(OBJECT, shop, { day: a.day.day.used, places: { rule: "sellers" }, start: a.q.start, cutoff: a.q.cutoff }).day.orders.length;
+  assert.equal(filled, a.day.read.summary.orders, "the room is filled for people's own day of work, not the calendar day");
+  ok(`the room's day is people's day of work: ${filled} orders (no start, no cutoff given)`);
 
   // The room's path is pure: the modules question.js loads for it neither read files nor touch the process.
   const mine = Object.keys(require.cache).filter((f) => /[\\/]lab[\\/]lib[\\/](question|roomFill|rooms|roomWhere|roomCount|peopleRoomWords|roomWords)(\.ko)?\.js$/.test(f));
@@ -82,10 +86,16 @@ const notYours = /not yours|1\.47 m|three corridors|narrow aisles|trolley/;
   const ko = await call("people", { file: WEBSHOP, room: ROOM, ...quick, lang: "ko" }, ctx);
   assert.ok(ko.assumptions.some((s) => /신발 상자 4개짜리 토트/.test(s)) && !ko.assumptions.includes(crewWords("ko").layout));
   ok("in Korean: the room's sentences, not the dataset's");
+  // The page words a saved answer again from its data (answerWords.js): the same room sentences, never the dataset's.
+  assert.deepEqual(wordsOf(r, "en").assumptions, r.assumptions);
+  assert.deepEqual(wordsOf(r, "ko").assumptions, ko.assumptions);
+  assert.equal(wordsOf(r, "en").open.length, r.assumptions.length);
+  ok("worded again from its data (answerWords.js), in English and Korean: the tool's own assumptions");
 
   const why = await call("why", { file: WEBSHOP, room: ROOM, pickers: 2, packers: 2 }, ctx);
   assert.ok(why.assumptions.some((s) => /^The room: 6 aisles/.test(s)) && !why.assumptions.some((s) => notYours.test(s)), why.assumptions.join("\n"));
-  ok("why --room: the same room, its sentences");
+  assert.deepEqual(whyWordsOf(why, "en").assumptions, why.assumptions, "why worded again from its data");
+  ok("why --room: the same room, its sentences, and worded again the same");
 
   fs.rmSync(home, { recursive: true, force: true });
   console.log(`test_people_room: ${checks} checks passed`);

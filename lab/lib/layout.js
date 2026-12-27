@@ -3,6 +3,7 @@
 // slotting edits, so it always keeps what the engine requires: three corridors (west, centre, east), I/O on the centre
 // corridor, picking aisles between them, three dock doors. Anything else is refused, never approximated.
 const { parse, pickColumns, write } = require("./csv");
+const { LIMITS } = require("./roomCount"); // the form's range, written once
 
 const CAD = Object.freeze({ northAisles: 9, southAisles: 7, westBays: 6, eastBays: 6, reserveLevels: 2 });
 // eastBays counts the bay above the centre aisle (levels 3-4 only), as the CAD plan's 6 do: n east bays leave n - 1 on
@@ -25,8 +26,8 @@ const isFace = (l) => l.level <= 2;
 // back and one at the front, packing at the front in the middle, pickers with a tote. Written as a shop owner would
 // fill it in; any of these keys makes the layout a block, and then the CAD keys above do not apply.
 const BLOCK_KEYS = Object.freeze({
-  aisles: "how many picking aisles, whole number 4 to 12",
-  aisleLengthM: "how long each aisle is in metres, 3.6 to 12 (shelf bays of 1.2 m: 3 to 10 bays)",
+  aisles: `how many picking aisles, whole number ${LIMITS.aisles[0]} to ${LIMITS.aisles[1]}`,
+  aisleLengthM: `how long each aisle is in metres, ${(LIMITS.bays[0] * 1.2).toFixed(1)} to ${LIMITS.bays[1] * 1.2} (shelf bays of 1.2 m: ${LIMITS.bays[0]} to ${LIMITS.bays[1]} bays)`,
   aisleWidthM: "metres clear between the shelves of an aisle, 1.2 to 2.4",
   levels: "shelves one above the other, 1 to 6, every one a pick shelf (no reserve above)",
   packing: '"front-middle": packing tables against the front wall, in the middle (the only place the pilot builds)',
@@ -44,11 +45,11 @@ function normalizeBlock(input) {
   const wrong = [];
   for (const k of Object.keys(input)) if (!(k in BLOCK_KEYS)) wrong.push(`${k} is not a block layout key (${k in RANGE || k in UNSUPPORTED ? "it belongs to the CAD warehouse, not to a block" : "unknown"}); the keys are ${Object.keys(BLOCK_KEYS).join(", ")}`);
   const v = { ...BLOCK_DEFAULT, ...input }, num = (k) => typeof v[k] === "number" && Number.isFinite(v[k]);
-  if (!Number.isInteger(v.aisles) || v.aisles < 4 || v.aisles > 12) wrong.push(`aisles is ${JSON.stringify(v.aisles)}; it must be ${BLOCK_KEYS.aisles}`);
+  if (!Number.isInteger(v.aisles) || v.aisles < LIMITS.aisles[0] || v.aisles > LIMITS.aisles[1]) wrong.push(`aisles is ${JSON.stringify(v.aisles)}; it must be ${BLOCK_KEYS.aisles}`);
   const bays = num("aisleLengthM") ? Math.round(v.aisleLengthM / BAY_LEN_M) : NaN;
   if (!num("aisleLengthM")) wrong.push(`aisleLengthM is ${JSON.stringify(v.aisleLengthM)}; it must be ${BLOCK_KEYS.aisleLengthM}`);
   else if (Math.abs(bays * BAY_LEN_M - v.aisleLengthM) > 1e-6) wrong.push(`aisleLengthM ${v.aisleLengthM} m is not a whole number of 1.2 m shelf bays (${(v.aisleLengthM / BAY_LEN_M).toFixed(2)}); say ${(Math.floor(v.aisleLengthM / BAY_LEN_M) * BAY_LEN_M).toFixed(1)} or ${(Math.ceil(v.aisleLengthM / BAY_LEN_M) * BAY_LEN_M).toFixed(1)} m`);
-  else if (bays < 3 || bays > 10) wrong.push(`aisleLengthM ${v.aisleLengthM} m is ${bays} bays; it must be ${BLOCK_KEYS.aisleLengthM}`);
+  else if (bays < LIMITS.bays[0] || bays > LIMITS.bays[1]) wrong.push(`aisleLengthM ${v.aisleLengthM} m is ${bays} bays; it must be ${BLOCK_KEYS.aisleLengthM}`);
   if (!num("aisleWidthM") || v.aisleWidthM < 1.2 || v.aisleWidthM > 2.4) wrong.push(`aisleWidthM is ${JSON.stringify(v.aisleWidthM)}; it must be ${BLOCK_KEYS.aisleWidthM} (narrower than 1.2 m a person with a tote cannot turn round; wider than 2.4 m is not checked)`);
   if (!Number.isInteger(v.levels) || v.levels < 1 || v.levels > 6) wrong.push(`levels is ${JSON.stringify(v.levels)}; it must be ${BLOCK_KEYS.levels}`);
   if (v.packing !== "front-middle") wrong.push(`packing is ${JSON.stringify(v.packing)}; it must be ${BLOCK_KEYS.packing}`);
