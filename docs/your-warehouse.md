@@ -29,7 +29,7 @@ sellers stand if you say so (7).*
 6. **What does one person carry.** What one person takes on one round, counted in shoe boxes (33 × 20 × 12 cm, or the same volume of your goods): a basket about 4, a big tote or crate 8, a cart about 24. *Command line:* `carry=4`
 7. **Do your best sellers stand next to packing.** In the aisles next to packing, at the front of every aisle, or in no order. If you do not know, say so: the form then counts both. *Command line:* `products=scattered`
 
-Two more things the room does not tell the tool, and they move the answer more than most of the room does:
+Three more things the room does not tell the tool, and they move the answer more than most of the room does:
 
 - **A deadline.** The page asks "Every order packed by (optional)"; the command line takes `--deadline 12:00`, or minutes after the start.
   Give the one you really have. Without one the answer names the crew that clears the whole day soonest, which is not the smallest crew
@@ -61,7 +61,7 @@ So even the smallest room is 10.4 m deep (2.4 m of shelf and 8 m of ends); a bui
 
 ## 2. In the page
 
-Open the answer page of this project (`npm start` shows it on http://localhost:3001; the published page has the same address as the project's page).
+Open the answer page of this project (the published page, or `npm start` and http://localhost:3001).
 It opens on a finished example. Under **Try your own orders and warehouse**:
 
 1. **Your orders.** Drop your order file on the dashed box (CSV or Excel; it stays on your computer), and, if you have one, type the deadline.
