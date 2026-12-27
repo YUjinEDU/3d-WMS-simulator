@@ -18,7 +18,10 @@
 .room .vs { font-size: 0.75rem; color: var(--muted); line-height: 1.2; word-break: keep-all; }
 .room .vs:empty { display: none; }
 .room .vs:not(.short) { display: none; }
-.room .crew { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 0.4rem; margin: 0.35rem 0 0.2rem; font-size: 0.85rem; }
+/* the crew, then its time: on a phone the time on a line of its own in every lane; from 600 px always at the right, the name wrapping
+   beside it, so no lane's time stands alone under a long name while the others' stand beside theirs */
+.room .crew { display: flex; flex-direction: column; gap: 0 0.4rem; margin: 0.35rem 0 0.2rem; font-size: 0.85rem; }
+.room .crew .count { white-space: nowrap; }
 .room .count { color: var(--muted); font-variant-numeric: tabular-nums; }
 .room .bar { position: relative; height: 0.4rem; border-radius: 0.2rem; background: var(--line); overflow: hidden; }
 .room .bar span { position: absolute; left: 0; top: 0; bottom: 0; width: 0; }
@@ -33,4 +36,4 @@
 .racekey .packedKey::before, .racekey .cameKey::before { border-radius: 0.2rem; width: 1rem; height: 0.4rem; }
 .racekey .cameKey::before { background: var(--muted); opacity: 0.45; }
 @media (prefers-color-scheme: dark) { .race { --race-rack: #3e4756; --race-bench: #5a6472; } }
-@media (min-width: 600px) { .room .vs:not(.short):not(:empty) { display: block; } .room .vs.short { display: none; } .raceclock { font-size: 2.6rem; } .room .at { font-size: 1.5rem; } .room .vs { font-size: 0.85rem; } .room .crew { font-size: 0.95rem; } }
+@media (min-width: 600px) { .room .vs:not(.short):not(:empty) { display: block; } .room .vs.short { display: none; } .raceclock { font-size: 2.6rem; } .room .at { font-size: 1.5rem; } .room .vs { font-size: 0.85rem; } .room .crew { font-size: 0.95rem; flex-direction: row; justify-content: space-between; align-items: baseline; } .room .crew b { min-width: 0; } .room .crew .count { flex: none; } }

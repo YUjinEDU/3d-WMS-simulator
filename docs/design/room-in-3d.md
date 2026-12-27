@@ -36,7 +36,8 @@ The import is dynamic: the room's code (16 kB) is not part of the welcome's firs
 ### The scene (`roomScene.js`)
 
 - From the sim's own layout: floor, walls, shelving (uprights at every bay end, a board under every shelf at the engine's heights `SHELF_Y`, a kick plate, a thin back), the staffed packing tables with a packer each, yellow lines along the aisles. No mark at I/O: it said nothing to a stranger.
-- The walls are the form's (`roomWalls.js wallsOf`): across, the shelving's width, as the drawing measures it. The engine's hall is wider: it holds all eight tables and all eight waiting places, whatever the crew. The engine gives the traffic only the staffed tables (`subsystems/packing.js`); a picker waits at its own place, or, queued beyond the tables, at the place of its position in the queue, which is below the crew's size too. The sim's pickers beyond the crew stand at the other places all day and are not drawn. So the walls drawn hold the shelving, the staffed tables and the crew's waiting places. In a narrow room that row along the front is still longer than the shelving is wide (the garage of 2 aisles of 1.2 m with 4 pickers: 1.6 m), and the card then says by how much the room is wider than the drawing, and why. `test_room_day.js` holds every picker of the crew inside these walls on every frame. (b7826e92 drew the walls round all eight places, because the sim's parked pickers stood at the far ones; that made the garage 4.6 m wider for people nobody sees.)
+- The walls are the drawing's (`roomWalls.js wallsOf`): across, the shelving's width, as the form measures it. The floor folds the packing tables and the waiting places into that width (`floorPlan.js buildBlockFloor`, two-rooms.md [the room holds its crew](two-rooms.md#the-room-holds-its-crew-2026-12-27)), and `roomHolds` says how many people the room has room for. The engine gives the traffic only the staffed tables (`subsystems/packing.js`); a picker waits at its own place, or, queued beyond the tables, at the place of its position in the queue, which is below the crew's size too. The sim's pickers beyond the crew stand at the other places all day and are not drawn. So for every crew the room holds, in every room the form takes and with packing in the middle or at either end, the walls drawn are the drawing's and hold the crew. A crew larger than the room holds, which the visitor can give themselves (`--pickers`, `--packers`), stands partly beyond the shelving's width; the walls take those places in, and from 0.3 m the card says the room is wider than the drawing, and why (the garage of 2 aisles of 1.2 m holds 3 pickers; with 4 its walls are 0.1 m wider, which the card does not mention). `test_room_day.js` checks the walls against the drawing in every room the crew fits and holds every picker of the crew inside the walls on every frame. (b7826e92 drew the walls round all eight places; 4c0e190f round the crew's places, 1.6 m wider than the garage with 4 pickers; the fold made both unneeded.)
+- Packing at an end of the front wall: `yourDay.js` writes it in the payload (`floor.packing`, left out for the middle as days were written before) and the room builds it there.
 - The form's drawing (`src/ask/room.js drawingOf`) is a plan with packing at the bottom and the aisles numbered 1, 2, 3 from its left, which is the engine's z growing to the right. Seen from the packing side in a right-handed 3D world z grows to the left, the mirror of the drawing. So the whole room stands in one group mirrored in z (`root.scale.z = -1`), and the numbers are the drawing's: aisle i of the engine is number i + 1, over the aisle by the back wall, where the drawing writes them outside it. Signs face the camera, so they are not mirrored.
 - The first view is from above, over the front corner on the drawing's right; the two walls near it (the front and the right) are 0.4 m high, the back and the left 3 m.
 - The grey bands of the spike (the rack backs casting long shadows across the aisles from a low sun) are gone: the light comes from high above and along the aisles, the backs stop below the top shelf and cast no shadow.
@@ -52,37 +53,42 @@ The 3D page's own figure (`footwear/human.js`) for every picker and packer, pose
 ### The views
 
 - **From above**: the first picture, as above. The camera comes as near as lets the whole room, walls and shelf tops, fill about 80 % of the picture's width (or its height under the bar, where that is tighter), a little below the middle. Drag turns, the wheel zooms.
-- **Follow a person**: 3.2 m behind the person and 1.6 m above the top shelf, held inside the walls, looking at the person; pressing it again follows the next one. The camera eases after the person with a time constant of 0.6 s of the day, so it keeps the same distance at every speed. In 461066f it moved 8 % of the way each frame: at 20 times and the few frames a second of CI's Chrome it fell metres behind and went through the shelves. The browser check holds the camera within 6 m of the person. Anybody else within 2.2 m of the camera is left out of the picture while that lasts.
+- **Follow a person**: 3.2 m behind the person (4.2 m on a screen taller than wide) and 1.6 m above the top shelf, held inside the walls, looking at the person; pressing it again follows the next one. The picture is shifted down so that the person, feet to the label over the head, stands in the middle of what the bar and the card leave free, the label at least 6 px under them (at 390 px the card spans the width and covered the head and the label in run 52080260045); the CI check asserts the label is below them (`followClear` > 0). The camera eases after the person with a time constant of 0.6 s of the day, so it keeps the same distance at every speed. In 461066f it moved 8 % of the way each frame: at 20 times and the few frames a second of CI's Chrome it fell metres behind and went through the shelves. The browser check holds the camera within 6 m of the person. Anybody else within 2.2 m of the camera is left out of the picture while that lasts.
 - **Walk an aisle**: at eye height down an aisle and back at walking pace; pressing it again takes the next aisle.
 
 ## The proof
 
 | | What | Where |
 |---|---|---|
-| Node | five rooms, each one try in the lab, its payload through JSON and `readDay`, the sim from it played tick by tick (checkpoint, state digest, the minute of the last packed order) and by `RoomPlayer` itself in frames at 20 times, and in uneven frames with pauses, speeds 1 to 60 and single ticks (checkpoint, digest without `_accum`), every picker inside the walls drawn on every frame; a damaged room; the garage's people answer through `watchDay` played to its try's end | `scripts/test_room_day.js` (`test:day`, `test:session`) |
+| Node | eight rooms (among them the narrowest the form takes, 1 aisle of 1.2 m, and packing at either end), each one try in the lab, its payload through JSON and `readDay`, the sim from it played tick by tick (checkpoint, state digest, the minute of the last packed order) and by `RoomPlayer` itself in frames at 20 times, and in uneven frames with pauses, speeds 1 to 60 and single ticks (checkpoint, digest without `_accum`), the walls the drawing's for a crew the room holds, every picker inside the walls drawn on every frame; a damaged room; the garage's people answer through `watchDay` played to its try's end | `scripts/test_room_day.js` (`test:day`, `test:session`) |
 | Chrome (CI) | three rooms from the form (a garage of 2 aisles, the form's first guess for the example, 12 aisles carrying 24), the people button, the answer in the room; the same answer in Node must be the page's and `watchDay` makes its text; the button (or its two steps by hand while the page has none); the 3D room with the answer's crew, moving; pictures from above, following and in an aisle at 1440 and 390 px in English and Korean; the jump to the end, equal to the payload's (tick, checkpoint, minute, the card's finish); the largest room's cost | `scripts/e2e/room3d.js` (`test:room3d`, CI browser job `room3d`, artifact `room3d`) |
 
-Node, 2026-12-27 (one process, CPU):
+Node, 2026-12-27 (one process, CPU; the garage's minutes since the fold):
 
 | Room | Shelves (with a product) | Crew | Last order packed | Payload | lab try | playTo | as the player |
 |---|---|---|---|---|---|---|---|
-| garage, 2 aisles of 4.8 m, webshop.csv | 64 (5) | 1+1 | minute 100.17 | 4.0 kB | 0.9 s | 0.2 s | 0.3 s |
-| the same garage, the example, 4 pickers (every waiting place used) | 64 (64) | 4+2 | minute 275.83 | 15.3 kB | 3.5 s | 1.2 s | |
+| garage, 2 aisles of 4.8 m, webshop.csv | 64 (5) | 1+1 | minute 99.83 | 4.0 kB | 1.0 s | 0.3 s | 0.4 s |
+| the same garage, the example, 4 pickers (one more than it holds) | 64 (64) | 4+2 | minute 277.17 | 15.3 kB | 2.4 s | 1.2 s | |
+| the narrowest, 1 aisle of 2.4 m and 1.2 m wide, webshop.csv | 16 (2) | 2+1 | minute 72.83 | 4.2 kB | 0.4 s | 0.1 s | |
+| the garage with packing at the right end, webshop.csv | 64 (5) | 3+1 | minute 73 | 4.5 kB | 0.5 s | 0.0 s | |
+| 6 of 9.6 m with packing at the left end, the example | 384 (186) | 3+2 | minute 343.67 | 15.5 kB | 1.5 s | 0.5 s | |
 | the form's default, 6 of 9.6 m, the example | 384 (186) | 3+2 | minute 353.5 | 15.5 kB | 2.0 s | 0.7 s | 0.6 s |
 | 12 aisles of 14.4 m, carry 24 | 1,440 (241) | 4+2 | minute 276.67 | 16.1 kB | 1.8 s | 0.8 s | 0.5 s |
 | the largest, 20 aisles of 30 m, 6 shelves, 40 to a shelf | 6,000 (257) | 4+2 | minute 402.83 | 16.1 kB | 1.9 s | 0.9 s | 0.9 s |
 
-Chrome in CI, run 52076549633 (25f8e2a; the answer page's own button carried the day over), the example's orders in each room as the form draws it:
+Chrome in CI, run 52094081224 (b2c726a2: the fold and the crew limit; the answer page's own button carried the day over), the example's orders in each room as the form draws it. The walls are the drawing's in all three (`wider` 0):
 
 | Room | The page's answer | Its try in 3D | Payload | Draw calls | Triangles |
 |---|---|---|---|---|---|
-| garage, 2 aisles | 4+2, 12:18 (12:13 to 12:27 over 3 tries), 9 s | packed 12:16, matched | 15.3 kB | 12 | 10,574 |
-| the form's default, 6 aisles | 5+2, 12:13, 9 s | packed 12:14, matched | 16.1 kB | 16 | 12,118 |
-| 12 aisles, carry 24 | 3+2, 12:16, 8 s | packed 12:15, matched | 15.8 kB | 22 | 15,406 |
+| garage, 2 aisles | 3+2, 13:02 (12:27 to 13:44 over 3 tries; the room holds 3 pickers) | packed 12:55, matched | | 24 | 25,316 |
+| the form's default, 6 aisles | 5+2, 12:13 | packed 12:14, matched | | 16 | 12,118 |
+| 12 aisles, carry 24 | 3+2, 12:16 | packed 12:15, matched | | 22 | 15,406 |
 | the largest, 20 aisles of 30 m, 6 shelves (a Node try) | 6+2 | packed 12:20 | 16.6 kB | 53 | 61,010 |
 
+Before the crew limit (run 52076549633, 25f8e2a) the garage's answer was 4+2 at 12:18 (12:13 to 12:27), packed 12:16 in 3D, 12 draw calls and 10,574 triangles at the end.
+
 **Drawing cost of the largest room** (hall 38 × 68 m, 6,000 shelves, 497 boxes at the start): 53 draw calls and 61,010 triangles,
-about 1.1 ms a frame of script time in CI's software Chrome (30 renders; the GPU's own time is not in it). The racks are instanced, so the cost
+about 1.2 ms a frame of script time in CI's software Chrome (run 52094081224, 30 renders; the GPU's own time is not in it). The racks are instanced, so the cost
 grows with the number of kinds of part, not with the number of shelves.
 
 ## What is weak

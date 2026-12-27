@@ -304,7 +304,7 @@ function fakeDocument() {
     set outerHTML(v) { throw Error("outerHTML set"); }
     insertAdjacentHTML() { throw Error("insertAdjacentHTML"); }
   }
-  const doc = { log, createElement: (t) => new Node(t), createElementNS: (ns, t) => new Node(t), createTextNode: (data) => { log.texts.push(data); return { nodeType: 3, data }; } };
+  const doc = { log, listeners: {}, addEventListener(t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); }, createElement: (t) => new Node(t), createElementNS: (ns, t) => new Node(t), createTextNode: (data) => { log.texts.push(data); return { nodeType: 3, data }; } };
   return doc;
 }
 const walk = (n, f) => { f(n); for (const c of n.children || []) walk(c, f); };
@@ -472,7 +472,7 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
   const fetchFile = async (url) => { const at = local(url); return at && fs.existsSync(at) ? { ok: true, status: 200, json: async () => JSON.parse(fs.readFileSync(at, "utf8")), text: async () => fs.readFileSync(at, "utf8") } : { ok: false, status: 404 }; };
   let waiting = 0; // the page's timers and scripts still to come: settle() waits for them, not for a time (30 ms were too few on a slow CI computer)
   const later = (f) => { waiting++; return setImmediate(() => { waiting--; f(); }); };
-  const win = { document: doc, fetch: fetchFile, location: { search, href: PAGE_AT + search }, navigator: { language: "en-GB" }, history: { replaced: [], replaceState(_, __, url) { this.replaced.push(String(url)); } }, URLSearchParams, URL, AbortController,
+  const win = { document: doc, fetch: fetchFile, location: { search: search.split("#")[0], hash: search.includes("#") ? search.slice(search.indexOf("#")) : "", href: PAGE_AT + search }, navigator: { language: "en-GB" }, history: { replaced: [], replaceState(_, __, url) { this.replaced.push(String(url)); } }, URLSearchParams, URL, AbortController,
     setTimeout: later, clearTimeout() {}, console, Promise, addEventListener() {} };
   // A script element added to the head runs the file it names, then says load or error. Only the page's words (and roomstep.js) run here: the
   // day played through (race.js, its words and style) needs a canvas, so it fails as if missing (the browser checks show it).
@@ -538,6 +538,13 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
     const q = new URLSearchParams((win.history.replaced[0] || "").slice(1));
     ok(q.get("lang") === "ko" && q.get("room") === "r1=aisles:6" && q.get("then") === "more", `page: the language switch keeps the other parameters (${win.history.replaced[0]})`);
   });
+  // The room behind the # (src/ask/room.js addressWith): the language switch keeps it there, out of the query.
+  await pageRun("?lang=en#room=4-3.6-1.5-1-6-m-u&then=5-3.6-1.5-1-6-u", async ({ win, find, settle }) => {
+    find((n) => n.tagName === "a" && n.attributes.class === "lang").listeners.click[0]({ preventDefault() {} });
+    await settle();
+    const url = win.history.replaced[0] || "";
+    ok(url === "?lang=ko#room=4-3.6-1.5-1-6-m-u&then=5-3.6-1.5-1-6-u", `page: the language switch keeps the room behind the # (${url})`);
+  });
   // Step 2, the visitor's room: the line, the form opened under the answer (its files only then), the first guess not kept, a
   // change said in the line, closed back to the step. room.js itself runs in scripts/test_ask_room.js; here a stand-in.
   await pageRun("?lang=en", async ({ doc, asked, win, find, settle }) => {
@@ -552,11 +559,14 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
     find((n) => n.tagName === "p" && n.attributes.class === "roomclose").children[0].listeners.click[0]();
     ok(id("ask-room").hidden === true && id("ask-main").attributes.class === "" && doc.activeElement === id("ask-room-open"), "page: closing goes back to the step");
     const guess = { room: { aisles: 6, aisleLengthM: 9.6, aisleWidthM: 1.5, levels: 4, productsPerShelf: 6, carry: null }, unit: "m", guessed: true };
-    win.location.search = "?lang=en&room=6-9.6-1.5-4-6-m-u";
+    win.location.search = "?lang=en"; win.location.hash = "#room=6-9.6-1.5-4-6-m-u&then=7-9.6-1.5-4-6-u"; // as room.js writes it
     Object.assign(win, { AskRoomLab: { rc: {} }, ASK_ROOM_WORDS: { en: {} }, AskRoom: { decode: () => null, mount(slot, orders, o) { win.roomSaid = o.onRoom; o.onRoom(guess); } } });
     id("ask-room-open").listeners.click[0]();
     await settle();
-    ok(id("ask-room-line").textContent === EN.roomStep.example && win.history.replaced.at(-1) === "?lang=en", `page: the form's first guess is not the visitor's room, and leaves the address (${win.history.replaced.at(-1)})`);
+    ok(id("ask-room-line").textContent === EN.roomStep.example && win.history.replaced.at(-1) === "?lang=en", `page: the form's first guess is not the visitor's room, and leaves the address, behind the # too (${win.history.replaced.at(-1)})`);
+    win.location.search = "?lang=en&room=6-9.6-1.5-4-6-m-u"; win.location.hash = "#ask-answer"; win.roomSaid(guess); // an older link, and a place in the page
+    ok(win.history.replaced.at(-1) === "?lang=en#ask-answer", `page: a guess leaves ?room= of an older link, a # place in the page stays (${win.history.replaced.at(-1)})`);
+    win.location.search = "?lang=en"; win.location.hash = "";
     win.roomSaid({ room: { ...guess.room, aisles: 7, carry: 24 }, unit: "m" });
     ok(id("ask-room-line").textContent === EN.roomStep.yours(7, "9.6 m", 4, EN.roomStep.carry[24]) && id("ask-room-note").textContent === EN.roomStep.notPlayed && id("ask-room-open").textContent === EN.roomStep.change,
       `page: a change is the visitor's room, said in step 2 ("${id("ask-room-line").textContent}")`);
@@ -745,6 +755,31 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
       calls.length = 0;
       win.AskEngine = undefined;
     }, engine);
+    // The changed room's own limit on the page: when no crew finishes there, the line names the most pickers tried in the changed
+    // room (its answer's ctx.hi: the garage's 3, or 7 in 4 aisles), not the room now's, both ways (roomstep.js crewOf).
+    await pageRun("?lang=en", async ({ doc, win, find, settle }) => {
+      const id = (x) => doc.getElementById(x), cart = { aisles: 2, aisleLengthM: 4.8, aisleWidthM: 1.2, levels: 4, productsPerShelf: 12 }, RW = require("../src/ask/room.words.en.js");
+      let said = null;
+      Object.assign(win, { AskRoomLab: { rc: {} }, ASK_ROOM_WORDS: { en: RW }, AskRoom: { decode: () => null, mount(slot, orders, o) { said = o; slot.replaceChildren(o.beforePeople, o.afterThen); o.onRoom({ room: cart, unit: "m", guessed: false });
+        return { state: () => ({ where: "fronts" }) }; } } });
+      const answer = (hi, none) => () => Promise.resolve(JSON.parse(JSON.stringify({ ...SAVED.example, words: { en: SAVED.example.words.en } }))).then((a) => {
+        a.ctx = { ...a.ctx, hi }; if (none) a.decision.crew = { ...a.decision.crew, packed: null }; return a; });
+      reply = answer(8, false);
+      pick(find); await settle();
+      id("ask-room-open").listeners.click[0](); await settle();
+      const d = SAVED.example.decision;
+      for (const [nowHi, thenHi, then] of [[3, 7, { ...cart, aisles: 4 }], [7, 3, { ...cart }]]) {
+        const changed = { room: nowHi === 3 ? cart : { ...cart, aisles: 4 }, unit: "m", guessed: false, then, thenWhere: "fronts" };
+        said.onRoom(changed);
+        calls.length = 0;
+        reply = answer(nowHi, false); said.onPeople(changed, "now"); await settle();
+        reply = answer(thenHi, true); said.onPeople(changed, "then"); await settle();
+        ok(calls.length === 2 && said.afterThen.textContent === RW.bothRooms(RW.crewAt(d.crew.pickers, d.crew.packers, "12:24"), RW.crewNone(thenHi)),
+          `changed room of ${then.aisles} aisles: no crew finishes there, said with its own limit of ${thenHi} pickers ("${said.afterThen.textContent}")`);
+      }
+      calls.length = 0;
+      win.AskEngine = undefined;
+    }, engine);
     // The page's four faults of the first-day review (findings 2 to 5).
     {
       const RW = require("../src/ask/room.words.en.js"), VW = require("../src/ask/watch.words.en.js"), cart = { aisles: 7, aisleLengthM: 9.6, aisleWidthM: 1.5, levels: 4, productsPerShelf: 6, carry: 24 };
@@ -824,6 +859,34 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
         ok(keep.o.afterThen.textContent === "", `both rooms: another deadline is not compared ("${keep.o.afterThen.textContent}")`);
         win.AskEngine = undefined;
       }, eng);
+      // the visitor's list of where products stand (room.js payload list): asked beside the room, for a later file too, and for
+      // the changed room as well (people place it on its roomNow); an answer asked with a list is marked when the list goes
+      await pageRun("?lang=en", async ({ doc, win, find, settle }) => {
+        const id = (x) => doc.getElementById(x), keep = { orders: [] }, list = { text: "sku,location\nA,A-01-1", parts: "aisle-bay-level" };
+        stub(win, keep);
+        choose(find, csv("orders.csv")); await settle();
+        id("ask-room-open").listeners.click[0](); await settle();
+        asks.length = 0;
+        const withList = { room: cart, unit: "m", guessed: false, list, then: { ...cart, aisles: 9, roomNow: cart } };
+        keep.o.onPeople(withList, "now"); await settle();
+        ok(JSON.stringify(asks.at(-1).options.where) === JSON.stringify(list) && asks.at(-1).options.room.aisles === 7, `list: the people button asks with the list beside the room (${JSON.stringify(asks.at(-1).options.where)})`);
+        keep.o.onPeople(withList, "then"); await settle();
+        ok(JSON.stringify(asks.at(-1).options.where) === JSON.stringify(list) && asks.at(-1).options.room.aisles === 9 && JSON.stringify(asks.at(-1).options.room.roomNow) === JSON.stringify(cart),
+          `list: the changed room is asked with the list and its roomNow as the form gives it (${JSON.stringify(asks.at(-1).options.room)})`);
+        keep.o.onPeople({ room: cart, unit: "m", guessed: false, then: { ...cart, aisles: 9, roomNow: cart } }, "then"); await settle();
+        ok(asks.at(-1).options.where === undefined, "list: no list, none asked for the changed room");
+        keep.o.onPeople(withList, "now"); await settle();
+        choose(find, csv("later.csv")); await settle();
+        ok(JSON.stringify(asks.at(-1).options.where) === JSON.stringify(list) && asks.at(-1).f.file.name === "later.csv", "list: a later file is asked with the list too");
+        const mark = () => find((n) => n.attributes && n.attributes.id === "ask-stale");
+        keep.o.onRoom(withList); // the stub's form, mounted again for the new file, said the room without the list
+        ok(!mark(), "list: no mark while the list is the one asked");
+        keep.o.onRoom({ room: cart, unit: "m", guessed: false });
+        ok(!!mark(), "list: the answer is marked when the list goes");
+        keep.o.onRoom({ room: cart, unit: "m", guessed: false, list });
+        ok(!mark(), "list: the mark goes when the list is back");
+        win.AskEngine = undefined;
+      }, eng);
       // 2 and 4 again (first-day recheck): the example's orders come late, after the visitor's own file; and another file, the room as it was
       await pageRun("?lang=en", async ({ doc, win, find, settle }) => {
         const id = (x) => doc.getElementById(x), keep = { orders: [] };
@@ -847,6 +910,41 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
         const before = keep.o.afterThen.textContent;
         choose(find, csv("replacement.csv")); await settle();
         ok(before !== "" && keep.o.afterThen.textContent === "", `both rooms: another file takes the line away ("${before}", then "${keep.o.afterThen.textContent}")`);
+        win.AskEngine = undefined;
+      }, eng);
+      // a pace people refuse (engine code paceHigh): said at the form's pace field as well, aria-invalid, the focus there
+      await pageRun("?lang=en", async ({ doc, win, head, settle }) => {
+        const id = (x) => doc.getElementById(x), keep = { orders: [] };
+        Object.assign(win, { AskRoomLab: { rc: {} }, ASK_ROOM_WORDS: { en: RW }, AskRoom: { decode: () => null, mount(slot, orders, o) { keep.o = o;
+          const pace = doc.createElement("input"), ask = doc.createElement("p"); pace.attributes.id = "rm-pace"; ask.attributes.id = "rm-pace-ask";
+          slot.replaceChildren(o.beforePeople, o.afterThen, pace, ask); o.onRoom({ room: { ...cart, pace: 500 }, unit: "m", guessed: false }); return { state: () => ({ where: "fronts" }) }; } } });
+        id("ask-room-open").listeners.click[0](); await settle();
+        const said = "500 order lines an hour cannot be picked in this room with 24 shoe boxes on a trip: even at 3 s a pick, the walk and the start and end of each trip leave 90 at most.";
+        answerOf = () => Promise.resolve({ refused: said, code: "paceHigh", header: [], ask: [], words: { en: { refused: said }, ko: { refused: "한국어" } } });
+        keep.o.onPeople({ room: { ...cart, pace: 500 }, unit: "m" }); await settle();
+        ok(head() === EN.refusedHead && id("rm-pace").attributes["aria-invalid"] === "true" && id("rm-pace-ask").textContent === said && doc.activeElement === id("rm-pace"),
+          `pace: the refusal is said at the form's pace field, the focus there ("${id("rm-pace-ask").textContent}", ${doc.activeElement && doc.activeElement.attributes.id})`);
+        id("rm-pace").attributes["aria-invalid"] = "false"; id("rm-pace-ask").textContent = "";
+        answerOf = () => Promise.resolve({ refused: "aisles", code: "aisles", header: [], ask: [], words: { en: { refused: "aisles" } } });
+        keep.o.onPeople({ room: cart, unit: "m" }); await settle();
+        ok(id("rm-pace").attributes["aria-invalid"] === "false" && id("rm-pace-ask").textContent === "", "pace: another refusal leaves the pace field alone");
+        answerOf = () => Promise.resolve(ex()); win.AskEngine = undefined;
+      }, eng);
+      // a link inside the page while the room is in the address (#room=): to its place and focused, the address kept for a reload
+      await pageRun("?lang=en#room=7-9.6-1.5-4-6-m-u", async ({ doc, win, find, settle }) => {
+        const id = (x) => doc.getElementById(x), keep = { orders: [] };
+        stub(win, keep);
+        id("ask-room-open").listeners.click[0](); await settle();
+        keep.o.onPeople({ room: cart, unit: "m" }); await settle();
+        const link = find((n) => n.tagName === "a" && n.attributes.href === "#ask-step-room"), hash = win.location.hash;
+        let prevented = false;
+        const click = (target) => { prevented = false; for (const f of doc.listeners.click || []) f({ target: { closest: () => target }, button: 0, preventDefault() { prevented = true; } }); };
+        click(link);
+        ok(!!link && prevented && win.location.hash === hash && doc.activeElement === id("ask-step-room") && id("ask-step-room").attributes.tabindex === "-1",
+          `hash: the link to step 2 goes there and keeps the room in the address (${prevented}, ${win.location.hash})`);
+        win.location.hash = "";
+        click(link);
+        ok(!prevented, "hash: without a room in the address the link does what links do");
         win.AskEngine = undefined;
       }, eng);
       // 5. the size limit before any reading: a file over it is not read (no text(), no ask()); pasted text too

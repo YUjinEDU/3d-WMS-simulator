@@ -33,7 +33,7 @@ something, and sees both rooms side by side on their own orders. Second version,
    the owner has moved it to the back. So:
    - *With a location file*, products stand where they stand today, and in the changed room they keep their order along the walk. Only then does the page say **"your room"**.
    - *Without one* the page says "a room of this shape", asks "Do your best sellers stand next to packing?", and with *I don't know* (the default) runs both rules: by the sales of the other days of the file (never of the day answered, that would be
-     hindsight), and scattered by the seed. **When the rules disagree about the winner, no winner is named**; the page says what would settle it.
+     hindsight), and scattered by the seed. **When the rules disagree about the winner, no winner is named**; the page says what would settle it. (So the rooms tool still does; the page's form, since 2026-12-27, counts the room people play, best sellers beside packing, and says it assumed so: "I don't know" in the form, below.)
    - When one product carries more than a tenth of the day's trips, the page names it and says that its place alone can turn the answer.
 3. **A room that cannot hold the products is refused** with the number that is missing and what would give it ("two shelves more in each bay, or one aisle more").
 4. **Three verdicts, not two (R).** Runs are paired by seed. Equal signs in 5 of 5 pairs happen by luck in one case of 16, so there are at least 10 pairs, and fixed before the first run: a margin of 5 minutes or 2 % of the working day, whichever is larger.
@@ -182,7 +182,7 @@ Every term below holds in all 120 runs. The terms are named and counted from the
 | U | every plan walks on from I/O to the unload place at the table: plan = the count's walk over the plan's own stops + U, to 1e-9 on every trip | in the packing legs |
 | A, B | staging to I/O, and the unload place back to staging, once a trip | in the packing legs |
 | D | `picking.js` leads the last leg to the table straight for its last 1.6 m, not on the plan's L: saved once a trip | in the packing legs |
-| packing legs U + A + B − D | together; now counted by the count (`PACKING_LEGS_M`), 10.8358 m a trip in all 20 rooms (13.4358 m before the waiting places were fixed) | 21.6 % (25.0 %), inside the count |
+| packing legs U + A + B − D | together; now counted by the count (the room's `geometryOf(room).legsM`), 10.8358 m a trip in every room whose first table and waiting place stand where they did before [the fold](#the-room-holds-its-crew-2026-12-27) (13.4358 m before the waiting places were fixed) | 21.6 % (25.0 %), inside the count |
 | lanes | a leg along a cross aisle walks 0.5 m beside the line and steps on and off it: the leftover lies in [0, 0.6 m × lane legs] | 2.0 % |
 | large orders | trips holding a piece of an order larger than the tote: the engine cuts such an order in file order, the count along the walk. Each such trip walks exactly what the count gives for the same pieces cut in file order (to 1e-6 m); every other trip walks exactly the count's metres for it | 2.2 % (on orders.csv −1.1 to +6.0 % of the count; −1.7 to +8.0 % of the count without its legs) |
 | waves | `people`'s waves never share a tote: the count made again wave by wave equals the engine's trips one by one | +0.1 to +15.4 % more metres than one wave of the day (−0.3 to +15.4 %; a wave's extra trips now carry their legs too) |
@@ -214,8 +214,8 @@ on I/O, not on the depth of the block. With an odd number of aisles nothing move
 even number everything at packing stands half an aisle pitch further south, and the hall's south wall follows (4 aisles
 of 1.2 m: 10.9 m instead of 10.0). U + A + B − D is then 13.4358 m a trip in every room of the form (4 to 12 aisles, 1.2 to
 2.4 m; `test_room_count.js` measures it on the pilot's floor in 45 rooms, `room_metres.js` in the engine in 20).
-`roomCount.js` counts it once a trip (`PACKING_LEGS_M`, worked out from PILOT's numbers; 10.8358 m since the waiting
-places were fixed, [below](#the-waiting-places-found-and-fixed-2026-12-27)), so its metres and per cents are of nearly all the walking (the
+`roomCount.js` counts it once a trip (`packingLegsOf`, read off the floor's first table and waiting place; 10.8358 m since the waiting
+places were fixed, except in narrow rooms that fold them in ([the room holds its crew](#the-room-holds-its-crew-2026-12-27)), [below](#the-waiting-places-found-and-fixed-2026-12-27)), so its metres and per cents are of nearly all the walking (the
 lanes and the large-order cut are what is left). A difference between two rooms in metres is unchanged by it (the trips are
 the same in both rooms); a difference in per cent is smaller, since it is now of more metres.
 
@@ -245,7 +245,7 @@ each, by turns. The hall is drawn round the block, all eight tables and the wait
 staffing either. What may still change with the crew is only the walk to a table further out (tables 3 to 8), because
 that is real.
 
-**The count.** `PACKING_LEGS_M` is now the leg from the first waiting place to the first table and back: 10.8358 m a trip
+**The count.** The count's packing legs are now the leg from the first waiting place to the first table and back: 10.8358 m a trip
 (0.8 m out of the strip, 1.2 m to I/O's row and 2.55 m to the walkway at the cross aisle; 2.15 m + hypot(1.6, 0.9) to the
 unload place; 2.3 m back). `test_room_count.js` measures it in 45 rooms, `room_metres.js` in the engine in 20. Not counted:
 the waiting places of the second and later pickers lie further out, and their legs are longer by 0, 1.8, 1.8, 3.6, 3.6, 5.4,
@@ -276,12 +276,96 @@ What moved with it:
 - `test_floor.js` section 6: staging at (10.5, 7.45); staging to I/O 4.55 m; packing to A, B or C and back at least 34.0 /
   19.4 / 24.2 m. It also checks that the waiting places and the walls with 8 tables staffed equal those with 1, and that a body at any waiting place
   clears by a body's width (0.6 m) every way somebody else walks there with all eight tables staffed: the last legs to the
-  unload places, the unload places, and the other pickers' walks to I/O and back (the nearest is 0.68 m). The liveness
+  unload places, the unload places, and the other pickers' walks to I/O and back (the nearest was 0.68 m; since the fold it is checked for the crew each room holds, with its tables staffed, and the nearest is 0.60 m). The liveness
   sweep's watch has check C, people against people, off by name, so it does not show this; this check does.
 - `test_tote.js` A: the pencil 35.64 m, walked 37.33 m (the 1.69 m of lanes is unchanged).
 - The count's own pencils add 10.8358 m a trip.
 - Results recorded before with more than 2 packers walked the longer legs; they are not run again here. The decision-7 pairs
   run again once the crew search is fixed ([below](#does-the-simulation-earn-its-place-the-first-result-2026-12-27)).
+
+### The room holds its crew (2026-12-27)
+
+**What was wrong.** The tables and waiting places stood round I/O by turns, 1.8 m and 0.9 m apart, whatever the width of
+the room. In a narrow room the outer ones stood beyond the side of the shelving: in the garage (2 aisles of 1.2 m, 4.4 m
+wide) the fourth waiting place stood 1.2 m outside it, and 8 tables reached about 6 m past a block at an end of the front.
+The 3D room drew its walls round them, so the visitor saw a room wider than the one they drew. A table outside the wall was
+never right.
+
+**The fold.** `floorPlan.js buildBlockFloor` folds the tables and waiting places into the width, in order, first the tables:
+- A place is kept where it was when it fits: a table 0.3 m inside each side wall (`FOLD_TABLE_MARGIN`), a waiting place 0.4 m
+  (`FOLD_WAIT_MARGIN`), a waiting place also 0.6 m clear of I/O's row and of the last leg to every table inside the width,
+  and none nearer than a pitch to a place before it (1.8 m for tables, 0.9 m for waiting places).
+- A place that does not fit goes to the free place that fits nearest to where packing stands (I/O's row for waiting places,
+  the middle of the tables for tables), on a 0.05 m grid, the inner side first on a tie.
+- A place with no room left steps outward a pitch at a time from where it was, as before. It lies outside the margins, and no
+  crew the room holds uses it.
+
+Every room the form takes, with any staffing, whose places all fitted is unchanged: all 1,536 room and staffing
+combinations checked against the floor before the fold (1 to 20 aisles, 1.2 to 2.4 m, the three packing places, 1 to 8
+tables). The hall (CAD) is untouched and the goldens are byte-identical. `test_floor.js` checks the floor by hand (4 aisles
+of 1.5 m with packing in the middle: tables at z 7.15, 5.35, 3.55 and 1.75; 8.95 is within 0.3 m of the side wall) and that a
+body at any of the eight waiting places (the crew's, and the far ones where the sim's pickers beyond the crew stand all day)
+clears every way the crew the room holds walks there by 0.6 m (nearest 0.60).
+
+**`roomHolds(room)`** (`floorPlan.js`, beside `buildBlockFloor`) gives the crew a room has room for: `{ packers, pickers }`,
+the leading tables and waiting places inside the width. It depends on the aisles, their width and where packing stands, not
+on their length. One aisle of 1.2 m holds 1 packer and 2 pickers, the garage 2 and 3 (1 and 3 with packing at an end), the
+form's default (6 aisles of 1.5 m) 7 and 8, and from 7 aisles of 1.2 m up (8 with packing at an end) every room holds 8 and 8. A room never holds fewer
+as its aisles get wider or it gets another aisle (`test_floor.js`, 1 to 20 aisles of 1.2 to 2.4 m at all three places).
+The rule: a room holds the crew it has room for, and the answer does not name a crew that cannot stand in it. A crew the
+visitor gives themselves (`--pickers`, `--packers`) is still played; its outer places stand outside the shelving's width and
+the 3D room's walls take them in, with the card's sentence that the room is wider than the drawing (from 0.3 m).
+
+**The people answer stops there** (`question.js` gives `q.holds`, `people.js` cuts the search, `crew.js` takes the room's
+tables as the most packers, `question.packersMax`). In a room the pickers tried go up to the room's pickers and the packers up to
+its tables. A crew the visitor gives (`--max-pickers`, a `--min-pickers` above the room's, `--packers`) is still tried as given.
+When the answer reaches the room's limit (its pickers are all the room has, or its packers all the tables, or no crew tried
+meets the question), one line says so in place of "the most in the range you gave": "This room has space for 2 packing
+tables and 3 pickers, so larger crews were not tried." When only the packers were cut (the visitor gave the pickers, and
+packing runs on at all the room's tables) it says "This room has space for 2 packing tables, so more packers were not
+tried." The chart and the other sentences speak of the crews tried. In the
+garage with the example's orders the answer was 4 pickers and 2 packers at 12:18 (12:13 to 12:27); it is now 3 and 2 at 13:02
+(12:27 to 13:44), a finish 44 minutes later because the room holds 3 pickers, not because of the fold.
+
+**The count's packing legs** are read off the folded floor (`packingLegsOf`, `geometryOf(room).legsM`): 10.8358 m where the
+first table and waiting place did not move, 10.30 to 11.50 m in the narrow rooms that fold them (`test_room_count.js`, 150
+rooms at all three places, measured on the engine's floor; `room_metres.js` in the engine).
+
+**What it moves.** Only rooms whose places folded walk differently. The folded places stand further along the front than the
+outward ones stood, so walks to the tables and queues at them change. Ten rooms, seed 1, minute of the last packed order:
+
+| room | crew | before | after |
+|---|---|---:|---:|
+| 1 aisle of 1.2 m, middle (webshop) | 1+1 | 100.17 | 99.83 |
+| 2 aisles of 1.2 m, middle (webshop) | 1+1 | 100.17 | 99.83 |
+| 2 aisles of 1.2 m, middle | 4+2 | 275.83 | 277.17 |
+| 3 aisles of 1.2 m, middle | 2+2 | 468.5 | 468.5 |
+| 6 aisles of 1.5 m, middle (the form's default) | 3+2 | 320.83 | 320.83 |
+| 6 aisles of 1.5 m, middle | 5+2 | 274.5 | 274.5 |
+| 6 aisles of 1.5 m, left end | 3+2 | 333.83 | 343.67 |
+| 6 aisles of 1.5 m, right end | 3+2 | 346.33 | 332.5 |
+| 4 aisles of 2.4 m, right end | 3+3 | 313.33 | 311.5 |
+| 12 aisles of 1.5 m, left end, carry 24 | 4+2 | 276.83 | 280.17 |
+
+The four rooms with packing at an end moved by up to 4 % on seed 1, so they were run on seeds 1 to 5 (the example's orders,
+2 processes). Mean and range of the minute:
+
+| room | crew | before | after | mean |
+|---|---|---|---|---:|
+| 6 aisles of 1.5 m, left end | 3+2 | 380.4 (333.83 to 414.67) | 382.3 (343.67 to 410.5) | +0.5 % |
+| 6 aisles of 1.5 m, right end | 3+2 | 384.7 (346.33 to 414.67) | 379.0 (332.5 to 407.17) | −1.5 % |
+| 4 aisles of 2.4 m, right end | 3+3 | 368.1 (313.33 to 394.33) | 369.2 (311.5 to 396.83) | +0.3 % |
+| 12 aisles of 1.5 m, left end, carry 24 | 4+2 | 278.3 (276.83 to 282.67) | 279.4 (277.33 to 282.83) | +0.4 % |
+
+The means move by −1.5 to +0.5 %, inside the seed ranges and below 5 %. At an end the even-numbered places used to stand
+beyond the side; folded in they stand further along the front on the inside, so the walks to them and the order in which
+people reach the tables change; on one seed that is enough to move the finish by 4 %, and over five seeds it evens out. The fold is kept for the ends:
+the room the visitor drew decides, and no published answer has packing at an end yet.
+
+**Liveness again after the fold** (the committed samples, unchanged, 2 processes): the first sample (seed 20261228) 0 of 320
+stuck, short or thrown, 6.9 min of CPU; the wide one (1 to 20 aisles, seed 20261229) 0 of 200, 5.3 min; the ends (seed
+20261230) 0 of 76, 2.6 min. The runs that ran out of people's hours (13, 12 and 19, crews of 1 or 2) are not findings. The
+samples' crews of 8 in narrow rooms are larger than those rooms hold; they ran too.
 
 ## How often can the page name a winner? (counting only, 2026-12-27)
 
@@ -893,10 +977,11 @@ Opt-in. When nothing is said the table stands in the middle as before: the block
 | room text (`rooms.js` `readRoom`) | `packing=left\|middle\|right` (also `table=`; centre, center, front-left, ...) |
 | the object the page sends | `{ ..., packing: "left" }`: the same keys as the text |
 
-**The floor.** Only I/O moves, to the outer aisle's row. The tables and waiting places stand round it exactly as they stand round I/O in the middle, mirrored at the right end, so the first table and the first waiting place are on the inside.
-- Every walk at packing is the middle's: the packing legs (10.8358 m a trip, measured on the engine's floor at both ends in 150 rooms), the waiting-place clearances (`scripts/test_floor.js`: nearest 0.68 m, both ends in 1–6 aisles) and `room_packers.js`'s bounds.
-- The price: the even-numbered tables and waiting places stand beyond the side of the shelves, and the hall holds them. With 8 tables that is about 6 m past the side of the block, as the middle's hall already reaches past a small block.
-- The other way (the tables in one row inwards from the end) was tried first. It put the last leg to the far tables across the column of waiting places (0.54–0.59 m, below the 0.6 m of a body), and it would have made the further tables and places twice as far. That would need a change of the lead in `picking.js`, which the CAD floor shares.
+**The floor.** I/O moves to the outer aisle's row. The tables and waiting places stand round it as they stand round I/O in the middle, mirrored at the right end, so the first table and the first waiting place are on the inside; those that would stand beyond the side of the shelves fold inwards ([the room holds its crew](#the-room-holds-its-crew-2026-12-27)).
+- Every walk at packing is the middle's while the room is wide enough: the packing legs (10.8358 m a trip, measured on the engine's floor at both ends in 150 rooms; the rooms that fold walk their own, 10.30 to 11.50 m), the waiting-place clearances (`scripts/test_floor.js`: nearest 0.60 m for the crew each room holds, both ends in 1–6 aisles) and `room_packers.js`'s bounds.
+- Before the fold the even-numbered tables and waiting places stood beyond the side of the shelves, about 6 m past it with 8 tables, and the hall held them. Now they fold in, and a room at an end holds fewer than one in the middle when it is narrow (the garage 1 packer and 3 pickers against 2 and 3).
+- A row inwards from the end without the rule against the legs was tried first. It put the last leg to the far tables across the column of waiting places (0.54–0.59 m, below the 0.6 m of a body). The fold keeps the waiting places 0.6 m clear of the last leg to every table inside the width.
+- The 3D room builds packing at either end (`yourDay.js` writes `floor.packing` for an end and leaves it out for the middle, as days were written before).
 
 **The count** takes the table's row as I/O's (`geometryOf`). The engine's route equals the count's in 27,000 random trips over the 150 rooms of `test_room_count.js` with the table in the middle and at both ends. "Best sellers beside packing" means beside the table where it now stands: the walk order follows I/O.
 
@@ -906,6 +991,10 @@ Opt-in. When nothing is said the table stands in the middle as before: the block
 |---|---|
 | left on their shelves | 11 % (scattered) to 95 % (best sellers) more |
 | best sellers placed again beside the table | about the same |
+
+**A changed room in people (2026-12-27).** The room the form counts is the room people play, with every product on the same shelf. People are given the room now with the change: `people --room … --then …` (only what changes, as `rooms --then`), or, from the page, the changed room with the room now in it as `roomNow` (an object). They place the products in the room now, by its rule or the shop's list, and carry them into the changed room with the rooms tool's own function (`roomCount.js carryInto`, which `compareRooms` and `rooms.js compare` use too): a moved table keeps them on their shelves ("They stand where they stood with the packing table in the middle of the front wall: only the table moved."), a list and a map in no order keep their order along the walk, best sellers are ranked the same, `products=` in the change places them by that rule, and `closed-up` closes the room now's products up. The seconds a pick are found in the room now (`docs/design/pace.md` section 3). When the shop's list describes another room than the changed one the answer says so in one sentence. `test_people_room.js` checks 58 of 58 products where `compareRooms` puts them with `webshop_places.csv` (3 aisles, one bay more, the table moved), and the example's and `webshop.csv`'s moved table; `test_ask_room.js` checks every ready change of the form on the example and on `webshop.csv` (in no order, best sellers, with its list), product by product. "I don't know" on a file of several days included. Without a changed room nothing changes (the engine cases, the saved answers, the goldens).
+
+**"I don't know" in the form (2026-12-27).** On a file of several days the form draws and counts it as people play it, best sellers beside packing ranked by the other days (`placesFor` in `room.js`, `question.js placesFor`), and says so beside the drawing before anything is pressed, with the way to change it: "We assumed your best sellers stand next to packing, ranked by the other days of your file, and people are counted so too. If they stand elsewhere, answer where your best sellers stand, or give your list of places." The changes are counted from that room, the rooms line too. "Best sellers next to packing" then moves nothing; it is not a silent 0 %: the line says "We assumed your best sellers already stand next to packing, so moving them there changes nothing in this count." and what the change is worth from products in no order (the rooms tool's count of that rule): "If your products stand in no order now, it is 71 % less walking, about 20 minutes a day for everybody together." (`webshop.csv`). On a file of one day it stays in no order, as in people.
 
 **One aisle that takes most trips.** When the aisle the most trips go into takes more than half of them, `rooms` and `people --room` say so: "Aisle 4 is entered on 100 % of the trips. People pass each other freely here; where two cannot pass in an aisle they would wait for each other there, and the count does not show it." This is true with the table in the middle too: `webshop.csv`'s 58 products fit in one aisle beside packing.
 
@@ -1007,8 +1096,9 @@ The aim was real small shops: 1 to 20 aisles, 2.4 to 30 m, crews 1 to 8. The for
 limits were untested, not real. What was found at each:
 - **Aisles 1 to 20, bays 2 to 25 (2.4 to 30 m): now taken.** `roomCount.js LIMITS` is the one place the range is written;
   `layout.js` and the rooms words read it, and `smallestChange` never suggests a room outside it.
-  - The floor builds at every corner. With 1 to 3 aisles the hall reaches north of the block, round the tables and waiting places.
-  - The packing legs are 10.8358 m a trip in all 150 rooms of `test_room_count.js` (1, 2, 3, 4, 5, 7, 8, 12, 13 and 20
+  - The floor builds at every corner. With 1 to 3 aisles the hall reaches north of the block, round the tables and waiting places
+    that do not fit; since the fold those are only places beyond the crew the room holds ([the room holds its crew](#the-room-holds-its-crew-2026-12-27)).
+  - The packing legs were 10.8358 m a trip in all 150 rooms of `test_room_count.js` before the fold (now 10.30 to 11.50 m in the narrow rooms that fold) (1, 2, 3, 4, 5, 7, 8, 12, 13 and 20
     aisles of 2.4, 3.6, 7.2, 12 and 30 m, three widths), and the engine's route equals the count's there.
   - `room_metres.js --wide` (20 rooms by seed 20261229, each with a side outside the old range, 120 runs): every term holds;
     the count is 97.0 % of what is walked (95.7 % in the old range: longer aisles make the packing legs a smaller share).
@@ -1166,6 +1256,22 @@ move it. `test_people_where.js` checks one code of each of the three lists by ha
 The list it gives `ask()` places every product where the command line's input places it (checked on the three lists).
 `src/ask/room.js` is not touched: the field is built there from this shape.
 Without `--where` nothing changes: the goldens, the saved answers and test:lab are as they were.
+
+**The list in the form (2026-12-27, the data; its questions follow).** `api.setList(text, { parts, numbering, columns })`
+of `AskRoom.mount` reads the list against the file's products with `listForm`, and `lab/lib/listPlace.js` reads it once more
+(`listWhere`, the steps people take, now shared with `question.js`) to place it on each room the form counts (`listOn`). Read,
+it fills the room: the list's aisles and shelves, its bays along an aisle (the ones people take) at 1.2 m each, the most
+products it puts on a shelf, each within the form's limits; the visitor corrects the length. No bay-length field: `placeList`
+spreads the list's bays in proportion over the room's own 1.2 m bays, as people do.
+
+- **Used** means the list places on the room now (its aisles, and enough shelves). Then the count, the drawing, the round
+  and the pace place every product where people place it (`test_ask_room.js` checks it product by product on `webshop.csv`
+  with `webshop_places.csv`), the rooms tool's line is counted with `where` and the list's numbering, and `payload()` gives
+  `list` (listForm's `where`, as `ask()` takes it) and `guessed: false`. Not used, or removed (`setList(null)`), nothing of it
+  is sent. The list is not in the address.
+- **The changed room** is counted as the rooms tool counts it: the products go over in their order along the walk (a moved
+  table keeps them on their shelves). The list goes with the changed room too, and people carry its products from the room
+  now the same way (`then.roomNow`, "A changed room in people" above).
 
 ## Order of work
 

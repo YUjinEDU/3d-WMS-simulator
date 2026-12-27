@@ -31,7 +31,7 @@ sellers stand if you say so (7).*
 
 **Packing not in the middle** (command line only; the form draws it in the middle). The table can stand at the left or the right end of the front wall: `packing=left` or `packing=right`
 in `--room` or `--now` (`middle` is the default). Left and right are as the plan shows them: the front wall at the bottom, aisle 1 on the left. A table on a side wall: take the nearer end of the front wall.
-In the shop below the table at the left end gives the same slowest try (4 h 13 min, so the deadline of 8 h 00 min holds; the best try 3 h 07 min instead of 3 h 05 min), and `rooms --then packing=left` counts 5 % more walking, about 3 minutes a day.
+In the shop below the table at the left end gives the same slowest try (4 h 13 min, so the deadline of 8 h 00 min holds; the best try 3 h 06 min instead of 3 h 05 min), and `rooms --then packing=left` counts 6 % more walking, about 4 minutes a day.
 
 Three more things the room does not tell the tool, and they move the answer more than most of the room does:
 
@@ -46,7 +46,7 @@ Three more things the room does not tell the tool, and they move the answer more
   order, whatever the quantity. Between 50 and 100 is ordinary for shelves ([why those numbers, and what real people do](data/pick-rates.md)).
   The form asks it under *What people carry, and how fast*; the command line takes `pace=50` in `--room`. Left empty, the simulation's own pace (15 s at a shelf) is used, and the answer
   says what that makes in your room: "One person picks about 83 order lines an hour here, a guess" (the garage below; the shop 72, the company 106).
-  The examples show how much it moves. At 50 lines an hour the garage's plan finishes by 11:45 instead of 10:20 (the deadline of 12:00 still holds), the shop's within 5 h 51 min instead of 4 h 13 min,
+  The examples show how much it moves. At 50 lines an hour the garage's plan finishes by 11:44 instead of 10:20 (the deadline of 12:00 still holds), the shop's within 5 h 51 min instead of 4 h 13 min,
   and the small company, which meets 11:30 at its own 106, cannot with any crew of up to 8 pickers (it finishes at 11:24 at best). Your hour of picking holds waiting that the simulation adds again,
   so the answer says that the crew errs on the side of one too many. A pace higher than the room can give (a pick would take under 3 s) is refused in words, with the most it gives.
 
@@ -74,7 +74,7 @@ It opens on a finished example. Under **Try your own orders and warehouse**:
 1. **Your orders.** Drop your order file on the dashed box (CSV or Excel; it stays on your computer), and, if you have one, type the deadline.
    Without a file you can still describe a room: the page then plays the example's orders in it.
 2. **Your warehouse.** Press *Describe your warehouse*. The form opens with a first guess; the drawing follows every number you change.
-   Fill in 1 to 5 of the table with the **+** and **−** buttons or by typing (metres or feet), then step 2 *What people carry, and how fast* (6; the lines an hour may stay empty) and the
+   Fill in 1 to 5 of the table with the **+** and **−** buttons or by typing (metres or feet), then step 2 *People and packing* (6; the lines an hour may stay empty, the packing table is in the middle until you say otherwise) and the
    question about the best sellers (7).
 
    <img src="img/your-warehouse/form-en.png" alt="The room form of the answer page: the plan of the room at the top, five numbers (aisles, length, width, shelves, products on a shelf), the question about the best sellers, what people carry, and below them the line with the number of places and the button How many people does this room need?" width="480">
@@ -116,16 +116,16 @@ It does not matter much here: with your best sellers next to packing (what the a
 
 **Without a deadline** the answer lists crews and when each is done:
 
-> 1 picker and 1 packer get this day out by 09:56, 2 and 1 by 09:15, 2 and 2 by 08:50, if work starts at 08:00 and orders after 08:00 go out the next day. Say when it has to be out and the answer names the crew.
+> 1 picker and 1 packer get this day out by 09:56, 2 and 1 by 09:14, 2 and 2 by 08:49, if work starts at 08:00 and orders after 08:00 go out the next day. Say when it has to be out and the answer names the crew.
 
 **Would I believe it? As far as it goes.** One person to pick and one to pack, done before ten on the busiest day (133 units), is plausible; the second picker brings it 42 minutes earlier, the second packer 25 more.
 The clock is not yours: the answer says the orders come in round the clock (46 % between 22:00 and 06:00) and asks when you start. With the deadline you really have, 12:00:
 
-> Plan 1 picker and 1 packer: on every try the last order is packed by 10:20 (09:41 on the best try), so your deadline of 12:00 holds, if work starts at 08:00 and orders after 08:00 go out the next day. In a shop this small one person often picks and packs. The model keeps the two jobs apart, so 1 picker and 1 packer means 2 people here, not 2 jobs one person shares. … A second picker would still bring it 42 min earlier, if you want room to spare.
+> Plan 1 picker and 1 packer: on every try the last order is packed by 10:20 (09:40 on the best try), so your deadline of 12:00 holds, if work starts at 08:00 and orders after 08:00 go out the next day. In a shop this small one person often picks and packs. The model keeps the two jobs apart, so 1 picker and 1 packer means 2 people here, not 2 jobs one person shares. … A second picker would still bring it 41 min earlier, if you want room to spare.
 
-**What you would do with it.** One person picks and packs and is done in the morning; a second brings the finish 42 minutes earlier. What moves it more than the room is what the person
-carries: with a basket of 8 instead of 4 the same plan finishes by 09:58 instead of 10:20 on the slowest try, and 17 minutes earlier on average. Walking is small:
-the rooms tool counts 8 minutes of walking for the whole day (17 if products stand in no order; it says that the answer depends on where they stand) against about two hours of picking. Moving shelves in a garage is not worth it.
+**What you would do with it.** One person picks and packs and is done in the morning; a second brings the finish 41 minutes earlier. What moves it more than the room is what the person
+carries: with a basket of 8 instead of 4 the same plan finishes by 09:58 instead of 10:20 on the slowest try, and 18 minutes earlier on average. Walking is small:
+the rooms tool counts 7 minutes of walking for the whole day (17 if products stand in no order; it says that the answer depends on where they stand) against about two hours of picking. Moving shelves in a garage is not worth it.
 
 <details><summary>The commands for this example</summary>
 
@@ -215,19 +215,20 @@ The answer then says, near the top, how it read one code of your list, and under
 
 > "B-02-3" was read as aisle B, bay 2, shelf 3: in the room the 2nd of 2 aisles from the left, the 1st bay from packing, the 3rd of 4 shelves. If your codes do not run so, this answer is for another room: say how they run with --parts and --numbering.
 >
-> Your list gives a place to 58 of the 58 products ordered. Your list does not say which end of an aisle is bay 1, nor whether odd and even bays face each other across it; taken: bay 1 at packing, odd and even bays facing each other. Read the other ways, the walking of this day is 0.0 % more to 10 % more: say how your bays run.
+> Your list gives a place to 58 of the 58 products ordered. Your list does not say which end of an aisle is bay 1, nor whether odd and even bays face each other across it; taken: bay 1 at packing, odd and even bays facing each other. Read the other ways, the walking of this day is 0.0 % more to 11 % more: say how your bays run.
 
-On this list (products by name, not by sales) the same plan finishes by 10:32 on the slowest try instead of 10:20. If the answer says "say how your bays run", it is telling you the walking changes by more than 2 % with the reading it could not know:
+On this list (products by name, not by sales) the same plan finishes by 10:31 on the slowest try instead of 10:20. If the answer says "say how your bays run", it is telling you the walking changes by more than 2 % with the reading it could not know:
 add `--numbering bay1=back` (bay 1 is at the back wall) and the answer is counted that way. [How the list is read](design/two-rooms.md#the-visitors-own-list-in-people-people---room----where-stockcsv-2026-12-27)
 
 ## 4. My room is not like that
 
-The tool counts **one rectangular block**: parallel aisles with shelves on both sides, a cross aisle at the back and at the front, packing at the front wall (in the middle, or at its left or right end on the command line).
+The tool counts **one rectangular block**: parallel aisles with shelves on both sides, a cross aisle at the back and at the front, packing on the front wall (in the middle, or at the end of the first or the last aisle).
 The form says it too: "The form draws one block of shelves with packing in front of it." For each shape that is not that, what comes nearest, and which way the answer is wrong.
 
 - **Two blocks (two halls, a wall with a door between).** Nearest today: one block with all the aisles; each aisle as long as the typical one. The answer errs: **Low:** the walk between the blocks, and through the door, is not in it. If the blocks are in different buildings it cannot be done: run each on its own orders.
 - **An L.** Nearest today: a rectangle with the same number of aisles, each as long as the average aisle (weigh by where the best sellers stand). The answer errs: **Slightly low:** the walk round the corner is not in it. How much depends on the arm; not measured.
-- **Packing at the side or in a corner.** Nearest today: `packing=left` or `packing=right` puts the table at an end of the front wall (command line; the form draws it in the middle). A table on a side wall: take the nearer end of the front wall. The answer errs: **not measured**; by how much depends on where on the side wall your table stands.
+- **Packing in a corner of the front wall.** Choose it in step 2: the end of aisle 1, the middle or the end of the last aisle; the drawing, the walk and the people follow. With 8 aisles (about 20 m across), a table in the corner adds about 20 m, 17 s, to every round against the middle. In *What if I change it?* a moved table is a change of its own: the products stay on their shelves.
+- **Packing on a side wall.** Nearest today: the end of the front wall nearer it. The answer errs: **Low:** the walk along the side wall to your table is not in it.
 - **Shelves along the walls only.** Nearest today: count every walkway as an aisle (even with one shelf side) and halve *products on one shelf*, so that the places are as many as yours. Do **not** pair two walls into one aisle. The answer errs: About right. Paired, the count walks 28 % less on `single_lines` (8 one-sided walkways of 7.2 m against 4 two-sided aisles) than counting each walkway.
 - **Pallets on the floor.** Nearest today: 1 shelf, 1 product on a shelf (one pallet to a 1.2 m bay), width 2.4 m, and `--unitSec 4.3` for whole cases (command line). The answer errs: **Low:** no forklift or pallet jack, no waiting for a pallet to be brought down; aisles wider than 2.4 m cannot be given.
 - **Two storeys.** Nearest today: cannot be done. *Shelves one above the other* are shelves, not a second floor with stairs. The answer errs: If you count only the floor where most picks happen, **low** by the trips to the other floor.

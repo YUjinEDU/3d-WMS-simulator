@@ -8,7 +8,7 @@
 //   A, B  each trip begins at the picker's staging place (to I/O, A) and ends there (from the unload place, B).
 //   D  picking.js leads the last leg to the table along I/O's row to 1.6 m short of it and then straight (not the
 //      plan's L): D = U - that walk, saved once a trip.
-//   U + A + B - D is the count's PACKING_LEGS_M (10.84 m), counted once a trip: checked on every run, the same in every room
+//   U + A + B - D is the count's legs (geometry legsM, 10.84 m where nothing folded), counted once a trip: checked on every run
 //      since the tables and the waiting places stand centred on I/O, the waiting places fixed whatever the staffing (floorPlan.js).
 //   L  a leg along a cross aisle walks on its keep-right lane, 0.5 m beside the line, and steps on and off it: at most
 //      0.6 m a leg (scripts/test_tote.js A). The leftover, walked - plans - trips x (A + B - D), lies in [0, 0.6 x legs].
@@ -121,8 +121,8 @@ function terms(label, { fill, record, sim, walked: walkedM }, countTrips, countM
   const spot = t.packingQueueSpot(0), U = Math.abs(spot.x - io.x) + Math.abs(spot.z - io.z);
   const A = polylineLength(t.stagingApproachWaypoints(0)), B = polylineLength([spot, ...t.stagingReturnWaypoints(0, spot.x, spot.z)]);
   const D = U - ((Math.abs(spot.x - io.x) - 1.6) + Math.hypot(1.6, Math.abs(spot.z - io.z)));
-  if (Math.abs(U + A + B - D - rc.PACKING_LEGS_M) > 1e-9) fails.push(`packing legs: U + A + B - D = ${(U + A + B - D).toFixed(4)} m, the count has ${rc.PACKING_LEGS_M.toFixed(4)} m a trip`);
-  const countAisles = countMetres - countTrips.length * rc.PACKING_LEGS_M; // the count without its packing legs
+  if (Math.abs(U + A + B - D - g.legsM) > 1e-9) fails.push(`packing legs: U + A + B - D = ${(U + A + B - D).toFixed(4)} m, the count has ${g.legsM.toFixed(4)} m a trip`);
+  const countAisles = countMetres - countTrips.length * g.legsM; // the count without its packing legs
   let planSum = 0, engineSum = 0, legs = 0, worstU = 0;
   const lengths = plans.map((pl) => {
     const stops = new Map();
@@ -153,7 +153,7 @@ function terms(label, { fill, record, sim, walked: walkedM }, countTrips, countM
   if (!sameOrders) fails.push(`trips: ${plans.length} in the engine against ${countTrips.length} counted, or not the same orders one by one`);
   if (!countTrips.some((x) => x.big) && Math.abs(diff) > EPS) fails.push(`trips: same trips, no large order, and still ${diff.toFixed(3)} m apart`);
   bigDiff = diff; // all of it sits in trips with a piece of a large order (the trips without one are equal, checked above)
-  return { label, fails, trips: plans.length, countTrips: countTrips.length, bigTrips, U, A, B, D, legs, left, walked: walkedM, planSum, engineSum, countMetres, countLegs: countTrips.length * rc.PACKING_LEGS_M, diff, bigDiff };
+  return { label, fails, trips: plans.length, countTrips: countTrips.length, bigTrips, U, A, B, D, legs, left, walked: walkedM, planSum, engineSum, countMetres, countLegs: countTrips.length * g.legsM, diff, bigDiff };
 }
 
 // ---------- the runs ----------

@@ -338,9 +338,9 @@ async function film(cdp, url, name, device, scheme, lang, keep) {
     await hold(3, "what it saves");
     answer = await ev(`document.querySelector(${JSON.stringify(PAGE.line)}).textContent`);
   }
-  // The room the answer was given for, as the page itself writes it in its address (room.js searchWith: ?room= the room,
-  // ?then= the changed one).
-  const address = JSON.parse(await ev(`JSON.stringify((() => { const p = new URLSearchParams(location.search); return { room: p.get("room"), then: p.get("then") }; })())`));
+  // The room the answer was given for, as the page itself writes it in its address (room.js addressWith: #room= the room,
+  // then= the changed one, behind the #).
+  const address = JSON.parse(await ev(`JSON.stringify((() => { const p = new URLSearchParams(location.hash.slice(1)); return { room: p.get("room"), then: p.get("then") }; })())`));
   fs.writeFileSync(path.join(keep, "frames.json"), JSON.stringify({ film: name, device, scheme, lang, fps: D.fps, size: D.film, room: ROOM, address, file: FILE, deadline: DEADLINE, answer, chosen, tried, marks, frames }, null, 1));
   console.log(`${name} ${device} ${scheme} ${lang}: ${frames.length} pictures, ${(frames.length / D.fps).toFixed(1)} s; ${marks.map((m) => `${m.note} ${m.workSec} s shown in ${m.shownSec} s`).join("; ")}; ${String(answer).split(/(?<=[.다])\s/)[0]}`);
 }

@@ -158,3 +158,5 @@
 @media (forced-colors: active) {
   .rm-face, .rm-s0, .rm-s1, .rm-s2, .rm-s3, .rm-s4 { fill: CanvasText; } .rm-empty, .rm-floor { fill: Canvas; } .rm-wall, .rm-route { stroke: CanvasText; }
 }
+.rm-list { margin: 0.75rem 0 0; }
+.rm-list-no { color: var(--bad-line, #b3261e); font-size: 0.82rem; }

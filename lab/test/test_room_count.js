@@ -294,9 +294,9 @@ run("the pilot's geometry, when its branch is in this tree", () => {
     const t = new ToteGrid(one); t.packTables = one.floor.tables.slice(0, 1);
     const io = one.floor.io, spot = t.packingQueueSpot(0), dx = Math.abs(spot.x - io.x), dz = Math.abs(spot.z - io.z);
     const m = polylineLength(t.stagingApproachWaypoints(0)) + (dx - rc.PILOT.lead) + Math.hypot(rc.PILOT.lead, dz) + polylineLength([spot, ...t.stagingReturnWaypoints(0, spot.x, spot.z)]);
-    near(m, rc.PACKING_LEGS_M, 1e-9, `packing legs, ${room.aisles} aisles of ${room.aisleWidthM} m, packing ${side}`); legs.push(m);
+    near(m, g.legsM, 1e-9, `packing legs, ${room.aisles} aisles of ${room.aisleWidthM} m, packing ${side}`); legs.push(m);
   }
-  console.log(`     the pilot's BLOCK, floors and place order (${root === path.join(__dirname, "../..") ? "this tree" : root}) agree with PILOT in ${ROOMS.length} rooms, each with the table in the middle and at both ends; the packing legs ${rc.PACKING_LEGS_M.toFixed(4)} m a trip in all of them (${Math.min(...legs).toFixed(9)} to ${Math.max(...legs).toFixed(9)})`);
+  console.log(`     the pilot's BLOCK, floors and place order (${root === path.join(__dirname, "../..") ? "this tree" : root}) agree with PILOT in ${ROOMS.length} rooms, each with the table in the middle and at both ends; the packing legs as the engine walks them in all of them, ${Math.min(...legs).toFixed(4)} to ${Math.max(...legs).toFixed(4)} m a trip (${rc.PACKING_LEGS_M.toFixed(4)} m where nothing folded)`);
 });
 
 run("a key press: 2,000 order rows in a room of 8,640 places, well under 50 ms", () => {

@@ -234,4 +234,32 @@ function splitDays(text, options = {}) {
   return out;
 }
 
-module.exports = { splitDays, workdays, MAX_ROWS, MIN_DAYS_NORMAL, NIGHT_MAX };
+/**
+ * split: splitDays' result for the whole file (days, normal, busiest). input: { day, which } as the user gave them.
+ * Returns { asks, reason, error }: asks is [{ role: "normal" | "busiest" | "given" | "both", day, units, orders }], normal first.
+ *   reason: "given" (day asked for), "which" (which asked for), "single" (one day or none: nothing to choose), "few" (2 to 4 days: no normal day,
+ *   the busiest only), "same" (the normal day is the busiest the engine takes: one answer for both), "normal-too-big" (the normal day does
+ *   not fit the engine: the busiest only), or null (two days answered).
+ */
+function plan(split, { day, which } = {}) {
+  const days = split.days, info = (d, role) => ({ role, day: d.day, units: d.units, orders: d.orders });
+  if (day) {
+    const d = days.find((x) => x.day === day);
+    return d ? { asks: [info(d, "given")], reason: "given", error: null } : { asks: [], reason: "given", error: `the file has no orders on ${day}; its days are ${days.map((x) => x.day).join(", ")}` };
+  }
+  if (days.length < 2) return { asks: [], reason: "single", error: null };
+  const byUnits = [...days].sort((a, b) => b.units - a.units || (a.day < b.day ? -1 : 1)), largest = byUnits.find((d) => d.fits);
+  if (!largest) return { asks: [], reason: null, error: "no day of the file fits the engine: give part of one day (the orders of the morning, say)" };
+  const normal = split.normal ? days.find((d) => d.day === split.normal) : null;
+  if (which) {
+    const d = which === "normal" ? normal : which === "busiest" ? byUnits[0] : largest;
+    if (!d) return { asks: [], reason: "which", error: `the file has ${days.length} days, too few to say what a normal day is (it takes at least ${MIN_DAYS_NORMAL}); give a day, or ask for the busiest` };
+    return { asks: [info(d, which === "normal" ? "normal" : "busiest")], reason: "which", error: null };
+  }
+  if (!normal) return { asks: [info(largest, "busiest")], reason: "few", error: null };
+  if (!normal.fits) return { asks: [info(largest, "busiest")], reason: "normal-too-big", error: null };
+  if (normal.day === largest.day) return { asks: [info(largest, "both")], reason: "same", error: null };
+  return { asks: [info(normal, "normal"), info(largest, "busiest")], reason: null, error: null };
+}
+
+module.exports = { splitDays, workdays, plan, MAX_ROWS, MIN_DAYS_NORMAL, NIGHT_MAX };

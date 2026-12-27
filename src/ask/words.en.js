@@ -8,7 +8,7 @@
 })(this, {
   lang: "en", other: "ko", otherName: "한국어", otherLabel: "Read this page in Korean",
   title: "How many pickers do you need?",
-  tagline: "Give it a day of your orders. It plays the day through with 1 to 8 pickers and shows when the last order is packed.",
+  tagline: "Give it a day of your orders. It plays the day through with 1 picker, then one more at a time, and shows when the last order is packed.",
   skip: "Skip to the answer",
 
   exampleLabel: "Example: one day of a shoe warehouse, 12 January 2023, 1,574 pairs in 208 orders",

@@ -9,7 +9,7 @@
 // file the lab refuses. Then a control: the CP949 file with one quantity changed must NOT agree, or the check proves nothing.
 //
 //   node scripts/test_ask_engine.js                    after npm run build; about 2 minutes, two processes (this one and the CLI)
-//   node scripts/test_ask_engine.js --only=cp949       one case (example, cp949, xlsx, days, refused, room, room-small, room-pace, room-2, room-14, webshop, room-where, room-where-ask, where-no-room, noday)
+//   node scripts/test_ask_engine.js --only=cp949       one case (example, cp949, xlsx, days, refused, room, room-then, room-then-more, room-then-less, room-small, room-pace, room-2, room-14, webshop, room-where, room-where-ask, where-no-room, noday)
 //   node scripts/test_ask_engine.js --timeline         also when each trial finished, to set the page's estimate again
 //   node scripts/test_ask_engine.js --mutate=orders    the bundle gets the files with one number changed: every case must fail
 //   node scripts/test_ask_engine.js --mutate=data      the bundle is served waves.json with one number changed: it must refuse
@@ -29,6 +29,7 @@ const arg = (name) => { const a = process.argv.find((x) => x.startsWith(`--${nam
 const ONLY = arg("only"), MUTATE = arg("mutate");
 let failed = 0;
 // unit: the visitor chose feet in the form; the page's words say feet, the answer's data stays in metres (the command line's).
+const GARAGE = { text: "aisles=2 length=4.8 width=1.2 shelves=4 per-shelf=12", object: { aisles: 2, aisleLengthM: 4.8, aisleWidthM: 1.2, levels: 4, productsPerShelf: 12 } };
 const ROOM = { text: "aisles=6 length=7.2 width=1.5 shelves=2 per-shelf=5 carry=24", object: { aisles: 6, aisleLengthM: 7.2, aisleWidthM: 1.5, levels: 2, productsPerShelf: 5, carry: 24 }, unit: "ft" };
 // Rooms at the ends of the form's range (roomCount LIMITS, the one place it is written): 2 and 14 aisles, outside the old 4 to
 // 12, asked as soon as the limits take them (until then said and left out).
@@ -104,13 +105,13 @@ function page(mutate) {
 // ---------- the command line ----------
 // One run per file, kept for the control (which asks the same file of the command line); the folders go at the end.
 const asked = new Map(), folders = [];
-function cli(file, day, room, where = null, times = {}) {
-  const key = `${file}|${day || ""}|${room || ""}|${where ? where.file + "|" + (where.parts || "") : ""}|${JSON.stringify(times)}`;
+function cli(file, day, room, where = null, times = {}, then = null) {
+  const key = `${file}|${day || ""}|${room || ""}|${then || ""}|${where ? where.file + "|" + (where.parts || "") : ""}|${JSON.stringify(times)}`;
   if (asked.has(key)) return asked.get(key);
   const out = fs.mkdtempSync(path.join(os.tmpdir(), "ask-engine-"));
   folders.push(out);
   const run = new Promise((resolve) => {
-    const child = spawn(process.execPath, [path.join(ROOT, "lab/cli.js"), "people", file, "--json", "--jobs", "1", ...(day ? ["--day", day] : []), ...(room ? ["--room", room] : []), ...Object.entries(times).flatMap(([k, v]) => [`--${k}`, v]), ...(where ? ["--where", where.file, ...(where.parts ? ["--parts", where.parts] : [])] : [])], { env: { ...process.env, WAREHOUSE_LAB_OUT: out }, windowsHide: true });
+    const child = spawn(process.execPath, [path.join(ROOT, "lab/cli.js"), "people", file, "--json", "--jobs", "1", ...(day ? ["--day", day] : []), ...(room ? ["--room", room] : []), ...(then ? ["--then", then] : []), ...Object.entries(times).flatMap(([k, v]) => [`--${k}`, v]), ...(where ? ["--where", where.file, ...(where.parts ? ["--parts", where.parts] : [])] : [])], { env: { ...process.env, WAREHOUSE_LAB_OUT: out }, windowsHide: true });
     let stdout = "", stderr = "";
     child.stdout.on("data", (d) => { stdout += d; });
     child.stderr.on("data", (d) => { stderr += d; });
@@ -205,7 +206,7 @@ function differences(a, b, where = "", out = []) {
 }
 
 async function compare(name, file, bytes, { refused = false, expectDifferent = false, mutate = null, day = null, room = null, where = null, times = {} } = {}) {
-  const began = Date.now(), cliRun = cli(file, day, room && room.text, where, times), { engine, stats } = page(mutate);
+  const began = Date.now(), cliRun = cli(file, day, room && room.text, where, times, room && room.then), { engine, stats } = page(mutate);
   let progress = 0, answer = null, error = null;
   const partials = []; // as the page gets them: { done, partial } as JSON (the engine keeps one object and updates it)
   const t0 = performance.now();
@@ -278,8 +279,9 @@ async function compare(name, file, bytes, { refused = false, expectDifferent = f
     if (progress !== lastDay) bad.push(`progress ended at ${progress}, trials of the last day ${lastDay}`);
     // While it runs: the estimate before the first trial, the crews round by round, the last round's decision the answer's.
     const told = partials.find((p) => p.partial.trying);
-    // A day that climbs (every order there at the start and no deadline, crew.js climbOf) starts from 1 picker and 1 packer, any other at the most pickers.
-    const climbs = (got.parts ? got.parts.map((p) => p.decision) : [got.decision]).filter(Boolean)[0]?.mode === "climb", firstPickers = climbs ? 1 : 8;
+    // A day that climbs (every order there at the start and no deadline, crew.js climbOf) starts from 1 picker and 1 packer, any other at the most pickers
+    // (8, or the most the room has space for: ctx.hi).
+    const climbs = (got.parts ? got.parts.map((p) => p.decision) : [got.decision]).filter(Boolean)[0]?.mode === "climb", firstPickers = climbs ? 1 : (got.ctx && got.ctx.hi) || 8;
     if (!told || !(told.done === 0 && told.partial.trying.length > 0 && told.partial.trying.every(([pickers]) => pickers === firstPickers))) bad.push(`what runs first is not said, or not ${climbs ? "1 picker on a day that climbs" : "the most pickers"}: ${JSON.stringify(told && told.partial.trying)}`);
     const first = partials[0], last = partials.at(-1);
     if (!first || first.done !== 0 || !first.partial.estimate || !(first.partial.estimate.lowSec < first.partial.estimate.highSec)) bad.push(`no estimate before the first trial: ${JSON.stringify(first)}`);
@@ -308,6 +310,17 @@ async function compare(name, file, bytes, { refused = false, expectDifferent = f
       if (day !== file) bad.push(`the page's day is not days/example.json (${day.length} against ${file.length} characters)`);
       console.log(`  day to watch: ${day.length} characters in ${((performance.now() - w) / 1000).toFixed(1)} s`);
     }
+  }
+  // The crew limit of a changed room (room.holds): the page's answer tried no larger crew than the changed room has space for, and
+  // says the room's line exactly when the search stopped there (en, ko); the command line's answer is the same (above).
+  if (room && room.holds && !refused && !mutate && answer && !bad.length) {
+    const h = room.holds, c = answer.ctx || {}, enLine = "This room has space for 2 packing tables and 3 pickers, so larger crews were not tried.";
+    const koLine = "이 방에는 포장대 2개와 피커 3명이 설 자리가 있어서, 더 큰 인원은 시도하지 않았습니다.";
+    if (c.hi !== h.hi || c.packersMax !== h.packersMax) bad.push(`the changed room's limit: hi ${c.hi}, packersMax ${c.packersMax}; want ${h.hi} and ${h.packersMax}`);
+    if ((answer.trials || []).some((t) => t.pickers > h.hi || t.packers > h.packersMax)) bad.push(`a crew larger than the changed room has space for was tried: ${JSON.stringify(answer.trials)}`);
+    const en = JSON.stringify(answer.words && answer.words.en).includes(enLine), ko = JSON.stringify(answer.words && answer.words.ko).includes(koLine);
+    if (en !== h.cut || ko !== h.cut || !!c.roomCut !== h.cut) bad.push(`the room's line ${h.cut ? "missing" : "said"} (en ${en}, ko ${ko}, roomCut ${JSON.stringify(c.roomCut)})`);
+    console.log(`  the changed room's limit: ${c.hi} pickers and ${c.packersMax} packers${c.roomCut ? ", the search stopped there and says so" : ""}`);
   }
   // "Watch this day in 3D" in the visitor's room: the day left for the 3D page has that room as its floor (readDay); of
   // several days, the busiest day's crew is played.
@@ -359,6 +372,12 @@ async function main() {
     refused: { file: REFUSED, refused: true },
     // The visitor's own room, as the page's form gives it (an object, lengths in metres, a cart of 24) and as the command line takes it (text).
     room: { file: path.join(dir, "room.csv"), bytes: Buffer.from(csvText(small.head)), room: ROOM },
+    // A changed room as the form's "What if" sends it (the changed room with the room now in it, roomNow) and as the command line asks it (--room, --then).
+    "room-then": { file: path.join(dir, "room.csv"), bytes: Buffer.from(csvText(small.head)), room: { ...ROOM, then: "aisles=7 length=6", object: { ...ROOM.object, aisles: 7, aisleLengthM: 6, roomNow: (({ carry, ...r }) => r)(ROOM.object) } } },
+    // The garage (2 aisles of 1.2 m: 3 pickers, 2 tables) changed to 4 aisles (7 and 3), and the other way round, on the example's
+    // orders: the limit is the changed room's (q.holds of the room played), in the answer's ctx and in its sentences, en and ko.
+    "room-then-more": { file: EXAMPLE, room: { text: GARAGE.text, then: "aisles=4", object: { ...GARAGE.object, aisles: 4, roomNow: GARAGE.object }, holds: { hi: 7, packersMax: 3, cut: false } } },
+    "room-then-less": { file: EXAMPLE, room: { text: GARAGE.text.replace("aisles=2", "aisles=4"), then: "aisles=2", object: { ...GARAGE.object, roomNow: { ...GARAGE.object, aisles: 4 } }, holds: { hi: 3, packersMax: 2, cut: true } } },
     // A room too small for the file's products: refused as the command line refuses it, and on the page in both languages with the way out.
     "room-small": { file: path.join(dir, "room.csv"), bytes: Buffer.from(csvText(small.head)), refused: true, room: { text: "aisles=4 length=3.6 width=1.5 shelves=1 per-shelf=1", object: { aisles: 4, aisleLengthM: 3.6, aisleWidthM: 1.5, levels: 1, productsPerShelf: 1 } } },
     // A pace the room does not allow (lab/lib/pace.js): refused while the day is read, by the command line and on the page in both languages.

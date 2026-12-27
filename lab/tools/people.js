@@ -43,22 +43,23 @@ const PEOPLE = {
     cutoff: { type: "string", pattern: "^\\d{1,2}:\\d{2}$", description: "Orders placed until then (HH:MM) go out that day, later ones the next (a file of one day: they wait at the start). Times round the clock: the start when not given" },
     day: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "Which day of a file with several (without day or which: a normal day and the busiest one the engine takes)" },
     which: { enum: ["normal", "busiest"], description: "Only the normal day, or only the busiest day, of a file with several" },
-    minPickers: { type: "integer", minimum: 1, maximum: 8, description: "Fewest pickers to consider (1)" }, maxPickers: { type: "integer", minimum: 1, maximum: 8, description: "Most pickers to consider (8, the model's limit)" },
-    packers: { type: "integer", minimum: 1, maximum: 8, description: "Packers on shift; without it the answer finds the fewest that keep up" }, seeds: { ...SEEDS, description: "Tries with different luck (1, 2, 3)" },
+    minPickers: { type: "integer", minimum: 1, maximum: 8, description: "Fewest pickers to consider (1)" }, maxPickers: { type: "integer", minimum: 1, maximum: 8, description: "Most pickers to consider (8, the model's limit; in a room, the pickers it has room for)" },
+    packers: { type: "integer", minimum: 1, maximum: 8, description: "Packers on shift; without it the answer finds the fewest that keep up (in a room, up to its packing tables)" }, seeds: { ...SEEDS, description: "Tries with different luck (1, 2, 3)" },
     skuMapping: TRIAL_SCHEMA.properties.orders.properties.skuMapping, columns: TRIAL_SCHEMA.properties.orders.properties.columns, dateOrder: TRIAL_SCHEMA.properties.orders.properties.dateOrder,
     linesPerWave: TRIAL_SCHEMA.properties.orders.properties.linesPerWave, waveWindowMin: TRIAL_SCHEMA.properties.orders.properties.waveWindowMin,
     perShoeBox: { enum: PER_SHOE_BOX, description: "How many of your typical item fit in a shoe box (33 x 20 x 12 cm)? 0.5 when it takes two, or 1 to 24 (1 when not given); parcels and cartons hold as many times more" },
     unitSec: { type: "number", minimum: 0, maximum: 5, description: "Seconds each further unit of a row adds to its visit (0.9, measured for loose pieces; about 4.3 for whole cases)" },
     little: { type: "number", minimum: 0, maximum: 120, description: "Minutes below which one more picker or packer saves little (15)" },
     room: { type: ["string", "object"], description: 'Your own room instead of the dataset\'s warehouse, typed as the rooms tool\'s --now: "aisles=8 length=12 shelves=5 carry=24" (lengths in m, or 40ft; width=, per-shelf=, products= where products stand, carry= the shoe boxes one person carries on a trip), or an object { aisles, aisleLengthM, aisleWidthM, levels, productsPerShelf, products, carry }' },
+    then: { type: ["string", "object"], description: 'With room: only what changes, as the rooms tool\'s --then ("aisles=9", "packing=left", products= where products stand after it); the answer is for the changed room, with the seconds a pick of the room now (the same people) and, when only the table moves, the products on the shelves they had' },
     products: { type: "integer", minimum: 1, maximum: 100000, description: "With room: how many different products you keep, if more than the file shows (they stand in between)" },
     // The shop's own list of where each product stands, read as rooms --where reads it (the rooms tool's own descriptions).
     where: { type: "string", description: "With room: your own list of where each product stands (CSV or Excel: a product and a place column, like stock.csv); the products stand where it says, its aisles and shelves are the room's unless given" },
     whereColumns: ROOMS_SCHEMA.whereColumns, parts: ROOMS_SCHEMA.parts, numbering: ROOMS_SCHEMA.numbering,
     lang: { enum: ["en", "ko"], description: "Language of the answer (en, or ko for Korean)" } } },
   async run(input, ctx) {
-    const seeds = input.seeds ?? [1, 2, 3], lo = input.minPickers ?? 1, hi = input.maxPickers ?? 8, packers = input.packers ?? null; // null: crew.js finds them
-    if (lo > hi) throw Error("minPickers must not be above maxPickers");
+    const seeds = input.seeds ?? [1, 2, 3], lo = input.minPickers ?? 1, packers = input.packers ?? null; // null: crew.js finds them
+    if (input.maxPickers !== undefined && lo > input.maxPickers) throw Error("minPickers must not be above maxPickers");
     if (new Set(seeds).size !== seeds.length) throw Error("seeds must differ");
     for (const s of seeds) freeze({ seed: s }); // refuses the study's reserved seeds
     // In a room the warehouse is the file's own products (question.js builds it); otherwise the dataset's footwear warehouse.
@@ -66,6 +67,12 @@ const PEOPLE = {
     let q;
     try { q = open(withList(info, input, ctx), input, warehouse); } catch (e) { throw e instanceof RoomError ? roomSaid(e, input.lang) : e; }
     const { options } = q;
+    // In a room the search stops at the crew it has room for (q.holds, floorPlan.js roomHolds); a crew the visitor gives
+    // (maxPickers; minPickers above the room's, then that crew alone; packers) is still tried. roomHi / roomK: the bound the
+    // room set, or null. kRoom: the most packers tried in a room (its tables, or the visitor's packers when more).
+    const roomHi = q.holds && input.maxPickers === undefined && q.holds.pickers < 8 && lo <= q.holds.pickers ? q.holds.pickers : null;
+    const hi = roomHi ?? input.maxPickers ?? (q.holds && lo > q.holds.pickers ? lo : 8), roomK = q.holds && packers === null && q.holds.packers < 8 ? q.holds.packers : null;
+    const kRoom = q.holds && q.holds.packers < 8 ? Math.max(q.holds.packers, packers ?? 0) : null;
 
     const parts = [], allRecords = [];
     let version = null;
@@ -73,7 +80,7 @@ const PEOPLE = {
       let day;
       try { day = q.forDay(ask); } catch (e) { throw e instanceof RoomError ? roomSaid(e, input.lang) : e; } // a room that does not fit the building
       const deadline = q.deadlineOf(day, "first order");
-      let question = { lo, hi, seeds, packers, little: input.little ?? null, deadline, deadlineImpossible: deadline !== null && deadline <= day.lastArrival,
+      let question = { lo, hi, seeds, packers, ...(kRoom !== null && { packersMax: kRoom }), little: input.little ?? null, deadline, deadlineImpossible: deadline !== null && deadline <= day.lastArrival,
         climb: deadline === null && day.lastArrival <= 0 }; // every order there at the start and no deadline: the answer names crews and asks (crew.js climbOf)
       if (ask?.role === "busiest" && parts.length) { // the busiest day needs at least the normal day's crew: it starts there
         const next = secondQuestion(question, parts[0].decision);
@@ -93,6 +100,13 @@ const PEOPLE = {
         ctx.onRound?.({ role: ask?.role ?? null, day: ask?.day ?? null, decision: { ...decide(question, seen), deadlineMin: deadline, originClock: day.origin === null ? null : hhmm(day.origin) } }); // the page shows the crews so far
       }
       const decision = decide(question, seen);
+      // The search was cut short by the room: the answer (or the last crew named, or no crew at all) is at the room's pickers, or
+      // its packers are all the room's tables while packing sets the finish (where crew.js would try one more packer). Said in
+      // one line (crewWords roomHolds); null otherwise.
+      const reached = decision.shown ?? decision.climb?.named?.at(-1)?.pickers ?? null, theirK = decision.packers ?? decision.climb?.named?.at(-1)?.packers ?? null;
+      const packing = ["packing", "packing-taken"].includes(decision.limit?.kind) || Boolean(decision.limit?.packingTail);
+      const pickersCut = roomHi !== null && (reached === null || reached >= roomHi), packersCut = roomK !== null && theirK !== null && theirK >= roomK && packing;
+      const roomCut = pickersCut || packersCut ? { ...q.holds, pickersCut } : null; // pickersCut false: only more packers were not tried
       // The slow case, at the crew and one picker more: the answer's crew, or on a day that climbs the last crew named.
       const slowAt = decision.mode === "climb" ? decision.climb?.named.at(-1) ?? null : decision.shown !== null ? { pickers: decision.shown, packers: decision.packers ?? packers } : null;
       if (day.room && slowAt && slowAt.pickers < hi) {
@@ -106,7 +120,7 @@ const PEOPLE = {
       allRecords.push(...records);
       // The words' ctx as plain data beside the decision (said: the sentences about the file, sayLater.js), so a page can word the answer in another language without computing again.
       const fileOf = (w) => q.fileSentences(w, day, { noStart: true });
-      const wordsCtx = { ...(day.room && { room: day.room.data }), origin: day.origin, deadline, deadlineImpossible: question.deadlineImpossible, lastArrival: day.lastArrival, seeds: seeds.length, hi, hours: day.hours, packers: decision.packers ?? packers, said: record(fileOf), lead: null, also: q.also(day), ...(day.workday && { workday: day.workday }) };
+      const wordsCtx = { ...(day.room && { room: day.room.data }), ...(roomCut && { roomCut }), ...(kRoom !== null && { roomTables: q.holds.packers, packersMax: kRoom }), origin: day.origin, deadline, deadlineImpossible: question.deadlineImpossible, lastArrival: day.lastArrival, seeds: seeds.length, hi, hours: day.hours, packers: decision.packers ?? packers, said: record(fileOf), lead: null, also: q.also(day), ...(day.workday && { workday: day.workday }) };
       const words = render(decision, { ...wordsCtx, file: fileOf }, input.lang);
       if (day.room) { // the room's sentences instead of "the warehouse is not yours" (peopleRoomWords.js); ctx.room keeps them as data
         words.assumptions = withRoom(words.assumptions, day.room.data, input.lang, { replace: wordsOf(input.lang).layout }).assumptions;
@@ -138,7 +152,7 @@ const PEOPLE = {
     }
     // Several days answered: one headline over them, then each day's answer (what the file says is said once).
     const withYear = q.split.days.length > 0 && q.split.days[0].day.slice(0, 4) !== q.split.days.at(-1).day.slice(0, 4);
-    const topCtx = { hi, deadline: input.deadline === undefined ? null : typeof input.deadline === "number" ? `${input.deadline} min` : /^\d+(\.\d+)?$/.test(input.deadline) ? `${input.deadline} min` : input.deadline, withYear };
+    const topCtx = { hi, ...(roomHi !== null && { room: { ...q.holds } }), ...(roomK !== null && { packersMax: roomK }), deadline: input.deadline === undefined ? null : typeof input.deadline === "number" ? `${input.deadline} min` : /^\d+(\.\d+)?$/.test(input.deadline) ? `${input.deadline} min` : input.deadline, withYear };
     const top = headline(parts.map((p) => ({ role: p.ask.role, day: p.ask.day, units: p.ask.units, decision: p.output ? p.output.decision : p.decision, why: p.why })), topCtx, input.lang); // the decision as saved (with originClock), as the page words it again (answerWords.js)
     const said = dayWords(input.lang), title = (p) => said.title(p.ask.role, p.ask.day, withYear);
     // The list is the same on every day: how it was read is said once, under the headline, not again in each day.

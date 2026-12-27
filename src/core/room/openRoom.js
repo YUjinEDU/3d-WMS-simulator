@@ -123,7 +123,7 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = "./
   function placeFollow(snap, daySeconds = 0) {
     const p = people.poseOf(state.who);
     if (!p) return;
-    const fx = Math.cos(p.h), fz = -Math.sin(p.h), back = 3.2;
+    const fx = Math.cos(p.h), fz = -Math.sin(p.h), back = camera.aspect < 1 ? 4.2 : 3.2; // a phone held upright sees little across: a step further back
     const ex = Math.min(W.east - 0.3, Math.max(W.west + 0.3, p.x - fx * back)), ez = Math.min(W.south - 0.3, Math.max(W.north + 0.3, p.z - fz * back));
     toWorld(ex, Math.max(room.top + 1.6, 3.4), ez, tmpEye); toWorld(p.x, 0.9, p.z, tmpAt);
     const k = snap ? 1 : 1 - Math.exp(-daySeconds / 0.6);
@@ -131,6 +131,13 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = "./
     orbit.target.lerp(tmpAt, snap ? 1 : 1 - Math.exp(-daySeconds / 0.3));
     camera.lookAt(orbit.target);
     hideNear(state.who);
+  }
+  /** Pixels between what covers the middle of the screen and the top of the label over the person followed (the check holds it above 0). */
+  function followClear() {
+    const p = people.poseOf(state.who);
+    if (!p) return null;
+    const head = toWorld(p.x, 2.25, p.z, new Vector3()).project(camera), h = view.clientHeight || innerHeight;
+    return Math.round((1 - head.y) / 2 * h - coveredTop());
   }
   /** Metres from the camera to the person followed (the check holds it near). */
   function followGap() {
@@ -152,13 +159,44 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = "./
     const c = camera.position, figures = [...people.pickers.map((u, k) => ({ g: u.rig, k })), ...packers.map((p) => ({ g: p.human.group, k: -1 }))];
     for (const { g, k } of figures) { toWorld(g.position.x, 1.5, g.position.z, near); g.visible = k === keep || keep === null || near.distanceTo(c) > 2.2; }
   }
+  // The follow view puts its person, feet to the label over the head, in the middle of what the bar and the card leave free (at
+  // 390 px the card spans the width and covered the head and the label, run 52080260045), the label at least 6 px under them:
+  // the picture is shifted down (a view offset, a pure shift of the picture). The other views are fitted on their own (over()
+  // counts the bar), so they get no shift.
+  let shiftKey = "", shiftDy = 0;
+  const feet = new Vector3(), label = new Vector3();
+  /** Pixels from the top of the view that the bar and the card cover over the middle of the screen. */
+  function coveredTop() {
+    const w = view.clientWidth || innerWidth, v = view.getBoundingClientRect(), mid = v.left + w / 2, band = w * 0.15;
+    let top = 0;
+    for (const n of [bar, host.querySelector(".fw_welcome")]) {
+      const r = n ? n.getBoundingClientRect() : null;
+      if (r && r.height > 0 && r.left < mid + band && r.right > mid - band) top = Math.max(top, r.bottom - v.top);
+    }
+    return top;
+  }
+  function frameFor(name) {
+    const w = view.clientWidth || innerWidth, h = view.clientHeight || innerHeight, p = name === "follow" ? people.poseOf(state.who) : null;
+    let dy = 0;
+    if (p) {
+      camera.updateMatrixWorld();
+      const px = (/** @type {Vector3} */ v) => (1 - v.project(camera).y) / 2 * h - shiftDy; // where it stands without the shift
+      const top = Math.min(h * 0.6, coveredTop()), yl = px(toWorld(p.x, 2.25, p.z, label)), yf = px(toWorld(p.x, 0, p.z, feet));
+      dy = Math.round(Math.max(0, Math.min(h * 0.45, Math.max((top + h) / 2 - (yl + yf) / 2, top + 6 - yl))));
+    }
+    const key = `${w} ${h} ${dy}`;
+    if (key === shiftKey) return;
+    shiftKey = key; shiftDy = dy;
+    if (dy > 0) camera.setViewOffset(w, h, 0, -dy, w, h); else camera.clearViewOffset();
+  }
   function setView(name) {
+    frameFor(name === "follow" ? "" : name); // no shift while the view is placed (over() fits without one)
     if (name !== "follow") hideNear(null);
     state.view = name;
     for (const b of bar.querySelectorAll("[data-view]")) b.setAttribute("aria-pressed", String(b.dataset.view === name));
     orbit.enabled = name === "over";
     if (name === "over") over();
-    if (name === "follow") placeFollow(true);
+    if (name === "follow") { placeFollow(true); frameFor(name); }
     if (name === "aisle") { state.walk = 0; state.dir = 1; placeAisle(0); }
     sayWho();
   }
@@ -209,7 +247,7 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = "./
   function draw(dt, daySeconds = 0) {
     stock.sync();
     people.update();
-    if (state.view === "follow") placeFollow(false, daySeconds);
+    if (state.view === "follow") { placeFollow(false, daySeconds); frameFor("follow"); }
     else if (state.view === "aisle") placeAisle(dt);
     else orbit.update();
     showClock();
@@ -236,9 +274,11 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = "./
     jump: (simSeconds) => { player.advance(simSeconds); draw(0, simSeconds); return player.sim.tickCount; },
     stop: () => { running = false; },
     facts: () => ({
-      lang: getLang(), room: { aisles: spec.aisles, bays: spec.bays, aisleWidth: spec.aisleWidth, levels: spec.levels, perShelf: spec.productsPerShelf, hall: [+(W.east - W.west).toFixed(2), +(W.south - W.north).toFixed(2)] },
+      lang: getLang(), room: { aisles: spec.aisles, bays: spec.bays, aisleWidth: spec.aisleWidth, levels: spec.levels, perShelf: spec.productsPerShelf, packing: spec.packing ?? "front-middle", hall: [+(W.east - W.west).toFixed(2), +(W.south - W.north).toFixed(2)] },
+      // the staffed tables across the room, 0 at its left wall and 1 at its right (packing at an end stands in its third)
+      tables: f.tables.slice(0, f.staffed).map((tb) => +((tb.z - W.north) / (W.south - W.north)).toFixed(3)),
       shelves: layout.locs.length, products: seen.floor.placement.length, boxes: stock.mesh.count, pairs: stock.pairs(), carry: seen.floor.carry, cart: people.cart,
-      crew: seen.crew, tick: player.sim.tickCount, endTick: player.endTick, minute: +player.minute.toFixed(2), view: state.view, followGap: state.view === "follow" ? followGap() : null, wider: W.extra,
+      crew: seen.crew, tick: player.sim.tickCount, endTick: player.endTick, minute: +player.minute.toFixed(2), view: state.view, followGap: state.view === "follow" ? followGap() : null, followClear: state.view === "follow" ? followClear() : null, wider: W.extra,
       // from above: the share of the picture's width and height the room takes
       fill: state.view === "over" ? (({ x0, x1, y0, y1 }) => [+((x1 - x0) / 2).toFixed(2), +((y1 - y0) / 2).toFixed(2)])(seenBox()) : null,
       people: people.pickers.map((u) => ({ id: u.sp.id, phase: u.sp.phase, x: +u.sp.x.toFixed(2), z: +u.sp.z.toFixed(2) })),

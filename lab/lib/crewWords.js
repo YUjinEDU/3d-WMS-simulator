@@ -63,7 +63,8 @@ const EN = {
   climbAt: (t, clock) => (clock ? `by ${t}` : `in ${t}`),
   climb: (w, crews, k, fewerOut, close) => `${crews.map((c, i) => (i === 0 ? `${w.crew(w, c.n, c.pk)} get${w.many(c.n, c.pk) ? "" : "s"} this day out ${w.climbAt(c.t, k)}${fewerOut ? " (fewer do not get it done in a working day)" : ""}`
     : `${c.pk === null || c.pk === undefined ? c.n : `${c.n} and ${c.pk}`} ${w.climbAt(c.t, k)}`)).join(", ")}${close ? ` (${w.closeWho(w, close)} is a close call)` : ""}. Say when it has to be out and the answer names the crew.`,
-  climbNone: (w, n, pk, t, k, little, top) => `No crew of up to ${pk === null || pk === undefined ? w.pickers(8) : "8 and 8"} gets this day out in a working day of 8 hours. The largest that ${top ? "this model has" : "still helps"}, ${w.crew(w, n, pk)}, is done ${w.when(t, k)}.`,
+  // hi, kMax: the most pickers and packers tried (8, or what the room has space for: people.js); room: the search stopped at the room's limit
+  climbNone: (w, n, pk, t, k, little, top, hi = 8, kMax = 8, room = false) => `No crew of up to ${pk === null || pk === undefined ? w.pickers(hi) : `${w.pickers(hi)} and ${w.packers(kMax)}`} gets this day out in a working day of 8 hours. The largest that ${top ? (room ? "this room has space for" : "this model has") : "still helps"}, ${w.crew(w, n, pk)}, is done ${w.when(t, k)}.`,
   // One more person whose saving on average is within a minute of little (crew.js closeCall), said inside the first sentence.
   closeWho: (w, c) => `${/^[aeiou]/.test(w.ordinal(c.n)) ? "an" : "a"} ${w.ordinal(c.n)} ${c.role}`,
   closeCall: (w, s, c) => s.replace(/\.$/, `; ${w.closeWho(w, c)} is a close call.`),
@@ -90,7 +91,11 @@ const EN = {
   packing: (w, picked, packed, n, more, k) => `Packing sets the finish, so the answer is one more packer: picking ends ${w.when(picked, k)}, but with ${w.packers(n)} the last order is packed only ${w.when(packed, k)}. With ${w.packers(n + 1)} it would be packed ${w.when(more, k)}.`,
   packingTaken: (w, picked, packed, n, more, k, answer) => `Packing sets the finish, so the answer has ${answer === n + 1 ? "one more packer" : w.packers(answer)}: picking ends ${w.when(picked, k)}; with ${w.packers(n)} the last order would be packed only ${w.when(packed, k)}, with ${w.packers(n + 1)} ${w.when(more, k)}.`,
   packingTail: (w, picked, packed, n, k) => `Packing runs on after picking (picking ends ${w.when(picked, k)}, packing ${w.when(packed, k)} with ${w.packers(n)}), but one more packer helps no more than one more picker.`,
-  packingUntested: (w, picked, packed, n, k) => `Packing runs on after picking (picking ends ${w.when(picked, k)}, packing ${w.when(packed, k)} with ${w.packers(n)}); 8 packers is the most this model has.`,
+  // tables: a room's packing tables (the most packers tried there); said: the room's line says them already.
+  packingUntested: (w, picked, packed, n, k, tables, said) => `Packing runs on after picking (picking ends ${w.when(picked, k)}, packing ${w.when(packed, k)} with ${w.packers(n)})${said ? "" : tables ? `; this room has space for ${tables} packing table${tables === 1 ? "" : "s"}` : "; 8 packers is the most this model has"}.`,
+  // The people search in a room stopped at the crew it has room for (floorPlan.js roomHolds; people.js roomCut).
+  roomHolds: (w, k, n) => `This room has space for ${k} packing table${k === 1 ? "" : "s"} and ${w.pickers(n)}, so larger crews were not tried.`,
+  roomTables: (w, k) => `This room has space for ${k} packing table${k === 1 ? "" : "s"}, so more packers were not tried.`,
   mostPickers: (w, hi) => `More pickers would still help: ${w.pickers(hi)} is the most ${hi < 8 ? "in the range you gave" : "this model can simulate"}.`,
   lastHelped: (w, n, saved) => `The ${w.ordinal(n)} picker still brings the finish ${saved} earlier.`,
   noRoom: (w, n, range) => `${w.pickers(n)} is the most ${range ? "in the range you gave" : "this model can simulate"}, so there is no larger crew to fall back on.`,
@@ -169,7 +174,7 @@ function render(decision, ctx, lang = "en") {
   else if (climb) { // a day that climbs: the crews named and the question (crew.js climbOf); nothing is "enough"
     const pkOf = (r) => (decision.packersFound ? r.packers : null), last = climb.named.at(-1);
     answer.push(climb.fits ? w.climb(w, climb.named.map((r) => ({ n: r.pickers, pk: pkOf(r), t: at(r.packed.mean) })), k, climb.fewerOut, decision.closeCall)
-      : w.climbNone(w, last.pickers, pkOf(last), at(last.packed.mean), k, w.minutes(decision.rule.little), climb.stop?.kind === "top"));
+      : w.climbNone(w, last.pickers, pkOf(last), at(last.packed.mean), k, w.minutes(decision.rule.little), climb.stop?.kind === "top", ctx.hi ?? 8, ctx.packersMax ?? 8, !!ctx.roomCut));
     if (n + packers <= 2) answer.push(w.bothJobs(w, n, packers));
   }
   else {
@@ -202,7 +207,7 @@ function render(decision, ctx, lang = "en") {
     else if (L?.kind === "packing") limit.push(w.packing(w, at(L.picked.mean), at(L.packed.mean), L.morePackers.packers - 1, at(L.morePackers.packed.mean), k));
     else if (L?.kind === "arrivals" && L.lastGroup) limit.push(w.lastOrders(w, L.lastGroup, at, k), L.topGroup ? w.lastOrdersMore(w, L.lastGroup, L.topGroup, at, k) : w.lastOrdersSame(w, L.top.pickers, L.topSaves?.mean, pk === null ? null : chart, L.topSaves?.seeds === 1 && ctx.seeds > 1));
     else if (L?.kind === "arrivals") limit.push(w.arrivals(w, at(L.lastArrival), w.minutes(L.afterLast.mean), L.top.pickers, k, L.topSaves?.mean, pk === null ? null : chart, L.topSaves?.seeds === 1 && ctx.seeds > 1));
-    else if (L?.kind === "most-pickers" && !(decision.mode === "knee" && n === 8)) limit.push(w.mostPickers(w, L.hi));
+    else if (L?.kind === "most-pickers" && !(decision.mode === "knee" && n === 8)) { if (!ctx.roomCut) limit.push(w.mostPickers(w, L.hi)); } // in a room cut short the room's line says it
     else if (L?.kind === "pickers") {
       if (L.lastHelped) limit.push(w.lastHelped(w, n, w.minutes(L.lastHelped.mean)));
       if (L.beyond === null && L.nextSaves) limit.push(w.nextHelps(w, n + 1, w.minutes(L.nextSaves.mean)));
@@ -210,14 +215,14 @@ function render(decision, ctx, lang = "en") {
       if (L.beyond === "aisles") limit.push(w.beyondAisles(w, Math.round(L.here.waitPct.mean), Math.round(L.up.waitPct.mean)));
       if (L.beyond === "work") limit.push(w.beyondWork(w, L.up.pickers, Math.round(100 * L.up.leastWorkShare.mean)));
       if (L.beyond === "unclear") limit.push(w.beyondUnclear());
-      if (n === ctx.hi && !L.up) limit.push(w.noRoom(w, n, ctx.hi < 8));
+      if (n === ctx.hi && !L.up && !ctx.roomCut) limit.push(w.noRoom(w, n, ctx.hi < 8));
     }
     // The model check (docs/data/model-check.md) found meeting others costs 2 to 3 times what it does in a real warehouse.
     // Not when packing or the last arrivals set the finish: there more pickers change nothing, crowded or not.
     if (L?.beyond === "aisles" || ((c.waitPct?.mean ?? 0) >= 10 && !["packing", "arrivals"].includes(L?.kind) && L?.beyond !== "packing")) limit.push(w.narrow(L?.beyond === "aisles" ? null : Math.round(c.waitPct?.mean ?? 0))); // after the aisle sentence its share is said
     const tail = L?.packingTail;
     // Found packers: one fewer and one more were tried already, and the answer says what one fewer does.
-    if (tail && L.beyond !== "packing" && !decision.packersFound) limit.push((tail.morePackers ? w.packingTail : w.packingUntested)(w, at(tail.picked.mean), at(tail.packed.mean), ctx.packers, k));
+    if (tail && L.beyond !== "packing" && !decision.packersFound) limit.push((tail.morePackers ? w.packingTail : w.packingUntested)(w, at(tail.picked.mean), at(tail.packed.mean), ctx.packers, k, ctx.roomTables, Boolean(ctx.roomCut)));
   }
   // The answer first: the crew with the times assumed inside it; then which day this is and why, then the day of work.
   if (c && c.ok && k && answer.length && ctx.workday && (ctx.workday.assumed.start || ctx.workday.assumed.cutoff) && !climb) answer[0] = w.ifDay(answer[0], ctx.workday);
@@ -237,6 +242,7 @@ function render(decision, ctx, lang = "en") {
   // The options the sentences are about (question.js also), and start and cutoff when the late arrivals are why nobody finishes.
   const also = [...(ctx.also ?? [])];
   if (decision.mode === "unfinished" && ctx.hours >= 24 && ctx.lastArrival / 60 > ctx.hours - 8) for (const [option, example] of [["start", "08:00"], ["cutoff", "15:00"]]) if (!also.some((o) => o.option === option)) also.push({ option, example });
+  if (ctx.roomCut) limit.push(ctx.roomCut.pickersCut === false ? w.roomTables(w, ctx.roomCut.packers) : w.roomHolds(w, ctx.roomCut.packers, ctx.roomCut.pickers)); // once, whatever the answer was
   return { answer: answer.join(" "), limit: limit.join(" "), table, assumptions, problems: decision.problems.map((p) => w.problem(w, p)), also };
 }
 

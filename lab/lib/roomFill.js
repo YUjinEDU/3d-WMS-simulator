@@ -15,7 +15,7 @@
 // productsKept, buildingWidthM/buildingDepthM, packing ("middle", "left", "right": the engine's front-middle, -left, -right),
 // packingAt. The engine builds packing where the pilot has it, so packingAt "middle" is refused here. The building is the count's business (fit); the engine's floor is the block and its strip.
 const { readTable } = require("./orders");
-const { countRoom, dayInputs, prepareDay, placesOf } = require("./roomCount");
+const { countRoom, carryInto, dayInputs, prepareDay, placesOf } = require("./roomCount");
 
 function tableOf(text, read) {
   const table = readTable(text, read);
@@ -32,21 +32,24 @@ function productsWarehouse(text, read = {}) {
 /**
  * -> { layout, count, warehouse, products, day }; throws one sentence naming what is wrong. day: the day answered, "YYYY-MM-DD";
  * null for a file of one day (its one day is used). toteUnits: the shoe boxes one person carries on a trip (roomCount's 4 when not given).
+ * from: { room (the room now, roomCount's form), keep, target } when room is a changed one: places are the room now's, and the
+ * products are carried into room as the rooms tool carries them (roomCount carryInto); then before is the room now's
+ * { count, day } and kept says the table moved and the products stayed on their shelves.
  */
-function fillRoom(room, text, { day = null, places = { rule: "sellers" }, read = {}, start = null, cutoff = null, toteUnits } = {}) {
+function fillRoom(room, text, { day = null, places = { rule: "sellers" }, read = {}, start = null, cutoff = null, toteUnits, from = null } = {}) {
   if (!room || typeof room !== "object") throw Error("room: give the room as aisles, aisleLengthM, aisleWidthM, levels and productsPerShelf");
   if (room.packingAt !== undefined && room.packingAt !== "pilot") throw Error(`room: packingAt ${JSON.stringify(room.packingAt)}; the simulation builds packing at the front, level with the middle aisle ("pilot"), so the count must use the same`);
   const inputs = dayInputs(tableOf(text, read).items, { start, cutoff }); // the shop's day of work, as people cuts it (orderDay.js)
   if (day === null && inputs.days.length > 1) throw Error(`orders: the file has orders on ${inputs.days.length} days; say which day is answered`);
   const answered = day ?? inputs.days[0].day, day0 = prepareDay(inputs, answered, { ...(toteUnits !== undefined && { toteUnits }) });
-  const count = countRoom(room, day0, places);
+  const c = from ? carryInto(from.room, room, day0, places, from) : null, count = c ? c.b : countRoom(room, day0, places);
   if (!count.ok) throw Error("room: " + (count.problems.length ? count.problems.join("; ") : "the count could not place the products"));
   const r = count.room, pl = placesOf(r, count.geometry), per = r.productsPerShelf;
   const placement = [...count.slotOf].sort((a, b) => a[1] - b[1]).map(([product, k]) => [pl.locs[Math.floor(k / per)].id, product]);
   const products = placement.map(([, p]) => p);
   return {
     layout: { aisles: r.aisles, aisleLengthM: r.aisleLengthM, aisleWidthM: r.aisleWidthM, levels: r.levels, packing: "front-" + r.packing, productsPerShelf: per, placement },
-    count, products, warehouse: warehouseOf(products), day: day0,
+    count, products, warehouse: warehouseOf(products), day: day0, ...(c && { before: { count: c.a, day: day0 }, kept: c.kept }),
   };
 }
 

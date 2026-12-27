@@ -61,5 +61,5 @@ if (RUN) {
     say(`The film's room, ${carry ? "a cart" : "a basket (no carry=)"} [${lang}]`, para(lab(["people", file, "--room", room, "--deadline", "16:00", "--jobs", "1", "--lang", lang]))[0], `node lab/cli.js people candles.csv --room "${room}" --deadline 16:00${lang === "ko" ? " --lang ko" : ""}`);
   }
 } else console.log("(--run also plays the garage and the page film's room: people --room, about six minutes)\n");
-console.log(`The garage on the page: ?file=… &room=${GARAGE.address}`);
+console.log(`The garage on the page: #room=${GARAGE.address} (behind the #: the host is never sent it)`);
 fs.rmSync(dir, { recursive: true, force: true });

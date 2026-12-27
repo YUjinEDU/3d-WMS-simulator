@@ -14,7 +14,7 @@ const MUTANTS = {
   // the other days' sales taken as all days', the day answered among them
   hindsight: ["others.set(p, x ? { units: t.units - x.units, lines: t.lines - x.lines, first: t.firstDay === key ? t.second : t.first } : { units: t.units, lines: t.lines, first: t.first });", "others.set(p, { units: t.units, lines: t.lines, first: t.first });"],
   // The packing legs without the half table pitch from I/O to the first table (as if the table stood level with I/O).
-  "packing-legs": ["dz = P.tablePitch / 2;", "dz = 0;"],
+  "packing-legs": ["Math.hypot(P.lead, Math.abs(dzTable))", "Math.hypot(P.lead, 0)"],
 };
 const name = process.argv[2], mutant = MUTANTS[name];
 if (!mutant) { console.error(`mutants: ${Object.keys(MUTANTS).join(", ")}`); process.exit(2); }

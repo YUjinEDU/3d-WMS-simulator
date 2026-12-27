@@ -181,8 +181,10 @@ for (const [name, s] of [["CAD", world({}).sim], ["small", small], ["eastBays 2"
   eq(f.corridors[0].x, 0.75, "back cross aisle line"); eq(f.corridors[1].x, 8.75, "front cross aisle line");
   assert.equal(f.corridors.length, 2, "no third cross aisle");
   assert.deepEqual([f.io.x, f.io.z], [8.75, 6.25], "I/O on the front cross aisle, on the south of the two middle rows");
-  // Tables 0.6 m off the east wall at x 10 + 4 = 14, centred on I/O (z 6.25, not the block's middle 5), the middle ones first.
-  assert.deepEqual(f.tables.slice(0, 4).map((t) => [t.x, t.z]), [[13.4, 7.15], [13.4, 5.35], [13.4, 8.95], [13.4, 3.55]]);
+  // Tables 0.6 m off the east wall at x 10 + 4 = 14, centred on I/O (z 6.25, not the block's middle 5), the middle ones first:
+  // 7.15, 5.35, then 8.95, whose south end (9.75) is closer than 0.3 m to the side wall at 10, so it folds in to the free place
+  // nearest I/O, 3.55, and the fourth, whose place that was, to the next one, 1.75 (floorPlan.js foldInto).
+  assert.deepEqual(f.tables.slice(0, 4).map((t) => [t.x, t.z]), [[13.4, 7.15], [13.4, 5.35], [13.4, 3.55], [13.4, 1.75]]);
   ok("block floor: racks, aisle lines, cross aisles, I/O and tables by hand");
 
   // Three named places: their numbers by hand, then the way from I/O and back.
@@ -243,40 +245,65 @@ for (const [name, s] of [["CAD", world({}).sim], ["small", small], ["eastBays 2"
   const eight = buildBlockLayout({ aisles: 4, bays: 5, aisleWidth: 1.5, levels: 4, tables: 8 }, [], {}).layout.floor;
   assert.deepEqual(eight.staging, one.floor.staging, "waiting places with 8 tables staffed");
   assert.deepEqual(eight.walls, one.floor.walls, "the hall with 8 tables staffed");
-  // Nobody stands in a way: a body (0.6 m across) at any of the eight waiting places clears by a body's width every way
-  // somebody else walks there with all eight tables staffed: the last leg to each unload place as picking.js leads it (along
-  // I/O's row, or a second row's own, to 1.6 m short, then straight), the unload places, and every other picker's walk from
-  // its waiting place to I/O and from each unload place back to its waiting place.
-  // The same with the table at either end of the front wall (packing front-left / front-right), in 1 to 6 aisles.
+  // Nobody stands in a way: a body (0.6 m across) at any of the eight waiting places (the crew's, and the far ones where the sim's
+  // pickers beyond the crew stand all day) clears, for the crew the room holds (roomHolds), by a body's
+  // width every way somebody else walks there with every table it holds staffed: the last leg to each unload place as
+  // picking.js leads it (along I/O's row, or a second row's own, to 1.6 m short, then straight), the unload places, and every
+  // other picker's walk from its waiting place to I/O and from each unload place back to its waiting place. Packing in the
+  // middle and at either end of the front wall (front-left / front-right), in 1 to 6 aisles of 1.2 to 2.4 m: the rooms whose front
+  // folds in.
   const BODY = 0.6, segDist = (p, a, b) => {
     const dx = b.x - a.x, dz = b.z - a.z, L = dx * dx + dz * dz, t = L ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / L)) : 0;
     return Math.hypot(p.x - a.x - t * dx, p.z - a.z - t * dz);
   };
   const ways = (i) => {
     const out = [];
-    for (let k = 0; k < 8; k++) {
+    for (let k = 0; k < held.packers; k++) {
       const drop = g8.packingQueueSpot(k), row = g8.rowLane(k) !== null ? drop.z : io8.z;
       out.push([`the last leg to table ${k + 1}`, [{ x: g8.ccX, z: row }, { x: drop.x - 1.6, z: row }, drop]], [`table ${k + 1}'s unload place`, [drop, drop]]);
-      for (let j = 0; j < 8; j++) if (j !== i) out.push([`picker ${j + 1} back from table ${k + 1}`, [drop, ...g8.stagingReturnWaypoints(j, drop.x, drop.z)]]);
+      for (let j = 0; j < held.pickers; j++) if (j !== i) out.push([`picker ${j + 1} back from table ${k + 1}`, [drop, ...g8.stagingReturnWaypoints(j, drop.x, drop.z)]]);
     }
-    for (let j = 0; j < 8; j++) if (j !== i) out.push([`picker ${j + 1} to I/O`, g8.stagingApproachWaypoints(j)]);
+    for (let j = 0; j < held.pickers; j++) if (j !== i) out.push([`picker ${j + 1} to I/O`, g8.stagingApproachWaypoints(j)]);
     return out;
   };
-  let tightest = Infinity, g8, io8;
-  const floors = [[4, "front-middle"], ...[1, 2, 3, 4, 5, 6].flatMap((a) => [[a, "front-left"], [a, "front-right"]])];
-  for (const [aisles, packing] of floors) {
-    const lay = buildBlockLayout({ aisles, bays: 5, aisleWidth: 1.5, levels: 4, tables: 8, packing }, [], {}).layout;
-    g8 = new ToteGrid(lay); g8.packTables = lay.floor.tables; io8 = lay.floor.io;
-    for (let i = 0; i < 8; i++) {
+  let tightest = Infinity, g8, io8, held;
+  const { roomHolds } = require("../src/core/sim/floorPlan");
+  const floors = [1.2, 1.5, 1.8, 2.4].flatMap((w) => [1, 2, 3, 4, 5, 6].flatMap((a) => [[a, w, "front-middle"], [a, w, "front-left"], [a, w, "front-right"]]));
+  for (const [aisles, width, packing] of floors) {
+    held = roomHolds({ aisles, aisleWidth: width, packing });
+    const lay = buildBlockLayout({ aisles, bays: 5, aisleWidth: width, levels: 4, tables: held.packers, packing }, [], {}).layout;
+    g8 = new ToteGrid(lay); g8.packTables = lay.floor.tables.slice(0, held.packers); io8 = lay.floor.io;
+    for (let i = 0; i < lay.floor.staging.length; i++) { // the crew's places and the far ones, where the sim's pickers beyond the crew stand all day
       const s = g8.stagingSpot(i);
       for (const [name, w] of ways(i)) for (let n = 0; n + 1 < w.length; n++) {
         const d = segDist(s, w[n], w[n + 1]);
         tightest = Math.min(tightest, d);
-        assert.ok(d >= BODY - 1e-9, `${aisles} aisles, ${packing}: waiting place ${i + 1} (${s.x}, ${s.z}) is ${d.toFixed(2)} m from ${name}`);
+        assert.ok(d >= BODY - 1e-9, `${aisles} aisles of ${width} m, ${packing}: waiting place ${i + 1} (${s.x}, ${s.z}) is ${d.toFixed(2)} m from ${name}`);
       }
     }
   }
-  ok(`block floor: no waiting place stands in a way somebody walks, the table in the middle and at both ends (the nearest ${tightest.toFixed(2)} m, a body is ${BODY} m)`);
+  ok(`block floor: no waiting place (the crew's or a far one, where the sim's pickers beyond the crew stand) is in a way the crew the room holds walks, packing in the middle and at both ends, 1 to 6 aisles of 1.2 to 2.4 m (the nearest ${tightest.toFixed(2)} m, a body is ${BODY} m)`);
   ok("block floor: from staging by packing to I/O 4.55 m, unload place back to staging 2.3 m; waiting places and hall the same with 1 or 8 tables");
+  // The crew a room holds (roomHolds): the leading tables 0.3 m and waiting places 0.4 m inside the room's width, so the
+  // first place that is not is where the crew stops. By hand: 1 aisle of 1.2 m (2.2 m wide) holds one table (1.6 m long and
+  // 0.3 m from each side wall) and two waiting places; 2 aisles of 1.2 m in the middle 2 and 3; 6 of 1.5 m (the form's
+  // default) 7 and 8; at an end of the front 2 aisles of 1.2 m hold 1 and 3. A room never holds fewer as it gets wider
+  // or gets another aisle, and it does not depend on the aisles' length.
+  const HAND = [[1, 1.2, "front-middle", 1, 2], [2, 1.2, "front-middle", 2, 3], [3, 1.2, "front-middle", 2, 4], [4, 1.2, "front-middle", 3, 7],
+    [6, 1.5, "front-middle", 7, 8], [7, 1.5, "front-middle", 8, 8], [2, 2.4, "front-middle", 3, 5], [2, 1.2, "front-left", 1, 3],
+    [2, 1.2, "front-right", 1, 3], [3, 1.5, "front-left", 3, 7], [12, 1.5, "front-left", 8, 8]];
+  for (const [aisles, aisleWidth, packing, packers, pickers] of HAND) assert.deepEqual(roomHolds({ aisles, aisleWidth, packing }), { packers, pickers }, `${aisles} aisles of ${aisleWidth} m, ${packing}`);
+  const { buildBlockFloor: blockFloor, FOLD_TABLE_MARGIN, FOLD_WAIT_MARGIN } = require("../src/core/sim/floorPlan");
+  for (const packing of ["front-middle", "front-left", "front-right"]) for (const aisleWidth of [1.2, 1.5, 1.8, 2.1, 2.4]) for (let aisles = 1; aisles <= 20; aisles++) {
+    const h = roomHolds({ aisles, aisleWidth, packing }), at = `${aisles} aisles of ${aisleWidth} m, ${packing}`;
+    assert.ok(h.packers >= 1 && h.pickers >= 2, `${at} holds ${h.packers} and ${h.pickers}`);
+    for (const [other, why] of [[aisles > 1 && roomHolds({ aisles: aisles - 1, aisleWidth, packing }), "an aisle fewer"], [aisleWidth > 1.2 && roomHolds({ aisles, aisleWidth: +(aisleWidth - 0.3).toFixed(1), packing }), "0.3 m narrower aisles"]])
+      if (other) assert.ok(other.packers <= h.packers && other.pickers <= h.pickers, `${at} holds ${h.packers}/${h.pickers}, with ${why} ${other.packers}/${other.pickers}`);
+    const f = blockFloor({ aisles, bays: 25, aisleWidth, packing }), depth = f.racks.at(-1).z1;
+    f.tables.slice(0, h.packers).forEach((t, k) => assert.ok(t.z0 >= FOLD_TABLE_MARGIN - 1e-9 && t.z1 <= depth - FOLD_TABLE_MARGIN + 1e-9, `${at}: table ${k + 1} of the crew outside the width`));
+    f.staging.slice(0, h.pickers).forEach((s, k) => assert.ok(s.z >= FOLD_WAIT_MARGIN - 1e-9 && s.z <= depth - FOLD_WAIT_MARGIN + 1e-9, `${at}: waiting place ${k + 1} of the crew outside the width`));
+    assert.deepEqual(roomHolds({ aisles, aisleWidth, packing }), h, `${at}: the same answer twice`);
+  }
+  ok("block floor: the crew a room holds (roomHolds) by hand in 11 rooms; at least 1 table and 2 waiting places, never fewer in a wider room or with another aisle, every place of the crew inside the width (1 to 20 aisles of 1.2 to 2.4 m, packing in the middle and at both ends)");
 }
 console.log(`test_floor: ${checks} checks passed`);

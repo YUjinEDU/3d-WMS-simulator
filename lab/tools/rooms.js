@@ -5,6 +5,7 @@
 // fields of this answer (data.rules[i].finish), beside the walking, without changing what is here.
 const { readTextInfo, TRIAL_SCHEMA } = require("../lib/spec");
 const { readTable } = require("../lib/orders");
+const { splitDays, plan } = require("../lib/orderDay");
 const rc = require("../lib/roomCount");
 const rooms = require("../lib/rooms");
 const { clockMin } = require("../lib/question");
@@ -69,7 +70,10 @@ const ROOMS = {
     }
     if (!now) data = { need: rooms.need(inputs, input.products ?? null), unit: "m" };
     else {
-      try { data = rooms.compare(inputs, now, then, { productsKept: input.products ?? null, pass, where, numbering: numbering.way }); } catch (e) { throw e instanceof rooms.RoomError ? say(e) : e; }
+      // a pace is counted on people's first day answered (orderDay plan), so that rooms and people take the same paces
+      const split = now.values.pace !== undefined ? splitDays(info.text, { which: "largest", start, cutoff, columns: input.columns, dateOrder: input.dateOrder }) : null;
+      const paceDay = split && split.ok ? (plan(split, {}).asks[0]?.day ?? null) : null;
+      try { data = rooms.compare(inputs, now, then, { productsKept: input.products ?? null, pass, where, numbering: numbering.way, paceDay }); } catch (e) { throw e instanceof rooms.RoomError ? say(e) : e; }
       if (data.refused) {
         const { which, fit } = data.refused, w = require("../lib/roomWords").words(lang), unit = data.unit;
         throw Error(!fit.holds ? w.refusedHolds(w, which, fit, fit.change, unit) : w.refusedBuilding(w, which, fit, fit.change, unit));
