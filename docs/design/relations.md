@@ -1,0 +1,92 @@
+# Catching wrong answers without knowing the right one
+
+Status 2026-12-27. `lab/test/relations.js` changes an order file in a way whose consequence is known, asks `people`
+again (seeds 1, 2, 3; crews 1 to 8) and reports every relation that breaks, with the smallest file that still shows it
+(orders halved while the break stays, up to 6 steps). Results go to `lab/out/relations/` (`report` .md and .json,
+`*_smallest.csv`); trials come from the lab's own cache, so a second run only reads.
+
+```bash
+node lab/test/relations.js --quick            # 2 made-up files, 7 relations, crews up to 3; in npm run test:lab
+node lab/test/relations.js [file ...]         # the made-up files, the samples and the example, plus any files given
+node lab/test/relations.js --only "two halves with a long gap" file.csv
+```
+
+Exit 1 when a relation breaks that `lab/test/relations_known.json` does not list as known (entries `{relation, file}`).
+A known break still shows in the table, marked `(known)`.
+
+## The relations, and what was thrown out
+
+**Same day, same answer exactly** (mode, crew, and every row's mean, min and max): orders renamed (in the same and in the
+reverse sort order), another date (+7 days), columns in another place, Korean header in UTF-8 and in CP949, the same file
+as xlsx, the clock an hour later (the same answer, and the reported start an hour later).
+
+Weakened or thrown out:
+
+- **Rows reordered within a minute: not exact, only within the spread.** The engine fills trips in file order, so the
+  order of rows is part of the input; nothing promises that two exports of the same day in another row order give the
+  same draws. Kept as "same crew, every mean within the larger min-max spread (at least 1 min)", in two forms: rows of an
+  order reversed (the first row of an order stays first: a Shopify export gives the time only there), and orders that
+  share a clock minute reversed. Both still break (below).
+- **SKUs renamed: exact only for files that use their own SKUs.** When the SKUs go by demand, ties of the same demand are
+  broken by name, so a rename moves picks to other shelves. Kept, applied only to files mapped by demand; it breaks on
+  every such file by under 2 min.
+- **Item size, finish half: not true.** From shoebox to bigger the items are bigger but the trips are more and smaller,
+  and more trips spread over more pickers: 7 pickers on `single_lines` finish 2.6 min earlier with bigger items. Only the
+  crew half is kept ("bigger items never need fewer people").
+- **"Never earlier by more than the spread"** uses the larger of the two spreads (before and after), at least 1 min.
+  Three tries give a small spread; a 0.1 min overshoot (quantities doubled, `orders_300_one_minute`, 8 pickers) is
+  reported and left as noise.
+
+**More work never needs fewer people**, and no crew finishes earlier by more than the spread: the busy half of the day
+doubled, one more order (the last one twice), quantities doubled, item size hand → shoebox and shoebox → bigger (crew
+only, see above).
+
+**More pickers never finish much later**: over all crews tried, on the same seed, a larger crew may be at most 5 min or
+5 % later than a smaller one.
+
+**Bounds by pencil** (files under a day): *no answer beats the work itself*, a lower bound from arrivals, the fastest
+visit (6.9 s, 0.9 s a further unit), packing at its fastest and the last order's own work; *not twice as slow as a plain
+estimate*, mean visit times, the planned metres a line, setup per 24 units, breaks as 0.875 of capacity. A file is
+listed only when the answer is over twice the estimate and more than 5 min above it (one order of 3.5 min that takes 7 is
+not news).
+
+**Two halves with a long gap**: the day, and then the same day again 4 h after its end (orders renamed), needs the same
+crew. Applied to files of at most 10 h.
+
+**The why answer agrees with people**: `why` at the recommended crew with the deadline at people's own slowest finish
+says "on-time".
+
+**Smaller items never finish later** (coordinator): at the recommended crew, 1, 2, 3, 4, 6 and 10 pieces a box
+(`unitsPerBox`); each step's mean may not be later than the step before beyond the larger spread (at least 1 min).
+Reported apart from the crew, which product-people is changing.
+
+**Rest owed is taken** (coordinator, `breakRule: "due"`, engine in process, seed 1, the recommended crew): every picker
+has taken each 15 min rest that came due before the finish (first at 60 min plus 260 s a picker, then every 2 h; a rest
+in progress counts), and with one more order 2 h after the last nobody takes fewer.
+
+## Results
+
+Files: the made-up `one_order`, `one_row`, `order_500` (20 rows of 25), `orders_300_one_minute`, `one_shelf` (40
+orders at one shelf), `morning_and_evening` (08:00 and 20:00), `thirty_orders`; the samples `single_lines`,
+`morning_peak`, `long_orders`, `webshop`; the example `footwear-2023-01-12`; and, given as arguments (third-party, not in
+the repository), `wholesale`, `zipf_day` and three UCI days.
+
+RESULTS_TABLE
+
+## Whose each break is
+
+| Break | Owner | Smallest file | What it is |
+|---|---|---|---|
+OWNERS_TABLE
+
+Fixed here (mine, small): the plain estimate flagged a single order of 3.5 min that took 7 (now needs 5 min above twice
+the estimate); reversing rows of a Shopify export left an order's first row without a time (the reader rightly refused
+it; the first row now stays first); the "earlier than the spread" tolerance now takes the larger spread.
+
+## What this does not check
+
+- Three seeds a try: a spread of three is a small sample, so "within the spread" is loose on noisy files and strict on
+  quiet ones.
+- Rest owed is checked on seed 1 at the recommended crew only, not over every crew.
+- The quick form (in `test:lab`) uses crews up to 3 and two files; it guards the plumbing, not the search.
+- Files over a day skip the bounds; files without a clock skip the clock relations.

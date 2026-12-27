@@ -97,8 +97,9 @@ identity("another date", (t, c) => ({ table: clone(t, t.rows.map((r) => Object.a
 identity("columns in another place", (t) => { const ix = t.header.map((_, i) => i).reverse(); return { table: clone(t, t.rows.map((r) => ix.map((i) => r[i])), ix.map((i) => t.header[i])) }; });
 identity("rows of an order reversed (within the spread)", (t, c) => {
   const by = new Map(); for (const r of t.rows) { if (!by.has(r[c.order])) by.set(r[c.order], []); by.get(r[c.order]).push(r); }
-  return { table: clone(t, [...by.values()].flatMap((rs) => rs.slice().reverse()).map((r) => r.slice())) };
-}, () => true, close, "within the spread, not exactly");
+  // The first row stays first: a Shopify export gives the time only on an order's first row.
+  return { table: clone(t, [...by.values()].flatMap((rs) => [rs[0], ...rs.slice(1).reverse()]).map((r) => r.slice())) };
+}, () => true, close, "within the spread, not exactly; the first row of an order stays first");
 identity("orders of one minute reversed (within the spread)", (t, c) => {
   // Orders keep their rows together; the orders that share a clock minute come in the opposite order.
   const by = new Map(); for (const r of t.rows) { if (!by.has(r[c.order])) by.set(r[c.order], []); by.get(r[c.order]).push(r); }
