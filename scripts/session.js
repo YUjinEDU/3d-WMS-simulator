@@ -3,13 +3,15 @@ const fs = require("node:fs");
 const {WarehouseSim, buildHeadlessLayout} = require("../src/core/sim");
 const {engineOptions} = require("../src/core/session/scenario");
 const {playTo, validate, checkpoint} = require("../src/core/session/recording");
+const {roomSim} = require("../src/core/room/roomSim");
 const data = require("../data/footwear.json");
 const {demand,waves,skus} = require("../data/waves.json");
 const cad = require("../data/cad_layout.json");
 
 // day: a day of one's own (recording.js normalizeDay, src/core/session/yourDay.js) instead of the dataset's waves; the demand that
 // slots the racks stays the dataset's, as in the lab.
-function create(initial, day) {
+function create(initial, day, floor) {
+  if (floor) return roomSim(initial, day, floor); // the visitor's own room (session/yourDay.js readDay floor)
   const options = engineOptions(initial);
   return new WarehouseSim({...buildHeadlessLayout(data,initial.strategy,cad),refs:data.refs,demand,waves:day ? day.waves : waves,skus:day ? day.skus : skus,...options});
 }
