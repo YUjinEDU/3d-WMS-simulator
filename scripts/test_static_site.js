@@ -9,6 +9,10 @@
 // footwear depots through the loader of the browser against that server. No browser. Run after `npm run build`.
 //   node scripts/test_static_site.js            check
 //   node scripts/test_static_site.js --sizes    also print what a visitor downloads (raw, gzip)
+//   node scripts/test_static_site.js --no-public  without the second build below (a minute less)
+// Then the dry run of .github/workflows/pages.yml: dist/ built as the workflow builds it (PAGES_BASE_URL set to an address with a sub-path), into a folder of its own, served
+// under that sub-path, and the same checks run on it, with every absolute address of the pages required to be the site's. With PAGES_BASE_URL set in the environment (what
+// pages.yml does for its own test step) the dist/ that was built is that build, and only the sub-path of the address is served.
 const assert = require("assert");
 const crypto = require("crypto");
 const fs = require("fs");
@@ -19,7 +23,9 @@ const L = require("../src/core/footwearLayout");
 const { startStaticServer } = require("./lib/staticServer");
 
 const root = path.join(__dirname, "..");
-const dist = path.join(root, "dist");
+const dist = process.env.WMS_TEST_DIST ? path.resolve(process.env.WMS_TEST_DIST) : path.join(root, "dist");
+// the public address of the site this build was made for (a build with PAGES_BASE_URL), or null: a build whose addresses are all relative
+const PUBLIC = process.env.PAGES_BASE_URL ? require("./lib/pagesMeta").siteFrom(process.env.PAGES_BASE_URL) : null;
 const showSizes = process.argv.includes("--sizes");
 const recorded = JSON.parse(fs.readFileSync(path.join(__dirname, "golden", "footwear_layout_api.json"), "utf8")).depots;
 if (!fs.existsSync(path.join(dist, "index.html"))) { console.error("dist/ is not built: run `npm run build` first."); process.exit(2); }
@@ -91,7 +97,12 @@ async function previewOf(page, html, pageAddress, base, get, prefix) {
   if (!image) { fail(`${where}: no og:image`); return; }
   // relative: from the page's own address, never from its <base>; a program that reads the preview does not know the base either
   // absolute: the build was given PAGES_BASE_URL (pages.yml); the picture is then the file of this build under that address
-  const stamped = process.env.PAGES_BASE_URL ? require("./lib/pagesMeta").siteFrom(process.env.PAGES_BASE_URL) : null;
+  const stamped = PUBLIC;
+  if (stamped) {
+    for (const m of meta) for (const [k, v] of Object.entries(m)) if (/^https?:\/\//i.test(v) && !v.startsWith(stamped)) fail(`${where}: ${k}="${v}" is an address outside the site ${stamped}`);
+    const canonical = meta.find((m) => m.rel === "canonical")?.href;
+    if (canonical !== stamped + page) fail(`${where}: canonical is ${canonical}, expected ${stamped + page}`);
+  } else if (meta.some((m) => m.rel === "canonical" || m.property === "og:url")) fail(`${where}: a canonical or og:url address in a build that was given no PAGES_BASE_URL`);
   let url;
   if (/^https?:/i.test(image)) {
     if (!stamped || !image.startsWith(stamped)) { fail(`${where}: the picture ${image} is absolute but not under PAGES_BASE_URL${stamped ? " " + stamped : " (not set)"}`); return; }
@@ -135,6 +146,9 @@ async function notFoundPage(base, get, prefix) {
   const links = [...html.matchAll(/<a\b[^>]*?\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi)].map((m) => m[1] ?? m[2] ?? m[3]);
   if (!links.length) fail(`${prefix} 404.html: no way back`);
   for (const l of links) if (!/^(\/|https?:\/\/)/.test(l)) fail(`${prefix} 404.html: the link ${l} is relative, so it breaks at any other depth`);
+  // the host shows this page at any address, so its links and its sign are the site's own: the public address, or the root of a host that was told none
+  const own = PUBLIC || "/";
+  for (const a of [...links, ...icons.map((m) => m.href)]) if (!a.startsWith(own)) fail(`${prefix} 404.html: ${a} is not under ${own}`);
 }
 
 async function checkSite(prefix) {
@@ -382,18 +396,38 @@ function workflowChecks() {
   if (!/actions\/configure-pages@/.test(text) || !/PAGES_BASE_URL:\s*\$\{\{\s*steps\.\w+\.outputs\.base_url\s*\}\}/.test(text)) fail("pages.yml must give the build PAGES_BASE_URL from the base_url of configure-pages (the picture of a link preview needs an absolute address)");
 }
 
+// The dry run of pages.yml: the build it makes (PAGES_BASE_URL with a sub-path), into a folder of its own, and these checks on it, served under that sub-path.
+// It is what was once tried by hand: the real build with the variable set, the test with the variable set, the sub-path, the absolute addresses and the 404 page.
+// What it cannot show is the host: GitHub's own headers and compression, the redirect of /3d to /3d/, and what configure-pages really answers (its base_url is taken
+// to be the address of the site, with or without a closing slash).
+function publicBuild() {
+  const { spawnSync } = require("child_process"), os = require("os");
+  const site = "https://owner.github.io/some-repo/", out = fs.mkdtempSync(path.join(os.tmpdir(), "wms-pages-"));
+  try {
+    const env = { ...process.env, PAGES_BASE_URL: site.slice(0, -1), WMS_OUT_DIR: out }; // without the closing slash, as a user's own page may be given
+    const built = spawnSync(process.execPath, [require.resolve("webpack-cli/bin/cli.js")], { cwd: root, env, encoding: "utf8", maxBuffer: 1 << 28 });
+    if (built.status !== 0) { fail(`the build for Pages (PAGES_BASE_URL=${site}) failed: ${(built.stderr || built.stdout || "").split("\n").filter((l) => /error/i.test(l)).slice(0, 3).join(" | ")}`); return; }
+    const run = spawnSync(process.execPath, [__filename], { cwd: root, env: { ...env, WMS_TEST_DIST: out }, encoding: "utf8", maxBuffer: 1 << 26 });
+    for (const line of (run.stdout || "").split("\n").filter((l) => /^(PASS|FAIL) /.test(l))) { console.log(`  Pages build: ${line}`); if (line.startsWith("FAIL ")) fail(`Pages build: ${line.slice(5)}`); }
+    if (run.status !== 0 && !problems.some((p) => p.startsWith("Pages build"))) fail(`the test of the Pages build exited with ${run.status}: ${(run.stderr || "").slice(0, 300)}`);
+  } finally { fs.rmSync(out, { recursive: true, force: true }); }
+}
+
 (async () => {
   let last;
-  for (const prefix of ["/", "/some-repo/", "/a-user/Some_Repo.v2/"]) {
+  for (const prefix of PUBLIC ? [new URL(PUBLIC).pathname] : ["/", "/some-repo/", "/a-user/Some_Repo.v2/"]) {
     const before = problems.length;
     try { last = await checkSite(prefix); console.log(`${problems.length === before ? "PASS" : "FAIL"} ${prefix}: ${last.files} files asked for, ${problems.length - before} problem(s)`); }
     catch (e) { fail(`${prefix}: ${e.message}`); }
   }
-  workflowChecks();
-  try { stampTests(); } catch (e) { fail("previews: " + e.message); }
-  pageLinks();
-  try { languageFiles(); } catch (e) { fail("language files: " + e.message); }
-  try { await localServer(); } catch (e) { fail("serve.js: " + e.message); }
+  if (!PUBLIC) { // what is about the source and the relative build is checked once; the Pages build is only served and asked for its files
+    workflowChecks();
+    try { stampTests(); } catch (e) { fail("previews: " + e.message); }
+    pageLinks();
+    try { languageFiles(); } catch (e) { fail("language files: " + e.message); }
+    try { await localServer(); } catch (e) { fail("serve.js: " + e.message); }
+    if (!process.argv.includes("--no-public")) publicBuild();
+  }
   if (showSizes && last) {
     const gz = (b) => zlib.gzipSync(b, { level: 9 }).length;
     const rows = last.sizes.filter(([n]) => !n.startsWith("type/woff2")).map(([n, b]) => [n, b.length, gz(b)]);
