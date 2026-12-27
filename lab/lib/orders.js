@@ -218,8 +218,10 @@ function readOrders(text, warehouse, options = {}) {
   let mapping = null;
   if (byDemand) {
     if (skuMapping === undefined) warnings.push(`None of your ${wanted.size} SKUs is in this warehouse, so your products take the places of this warehouse's products: your best sellers the places of its best sellers (skuMapping "by-demand", chosen for you).`);
-    const rank = (keys, n) => keys.sort((a, b) => n(b) - n(a) || (a < b ? -1 : 1));
-    const mine = rank([...wanted.keys()], (k) => wanted.get(k)), theirs = rank([...warehouse.face], (k) => warehouse.demand[k] || 0);
+    // Ours: by demand, ties in the order the file first names them (a stable sort over the file's order), so renaming
+    // products cannot change an answer. Theirs: by demand, ties by name, fixed by the warehouse.
+    const mine = [...wanted.keys()].sort((a, b) => wanted.get(b) - wanted.get(a));
+    const theirs = [...warehouse.face].sort((a, b) => (warehouse.demand[b] || 0) - (warehouse.demand[a] || 0) || (a < b ? -1 : 1));
     if (mine.length > theirs.length) errors.push(`${mine.length} different SKUs, but only ${theirs.length} have a pick location in this warehouse`);
     else {
       mapping = Object.fromEntries(mine.map((k, i) => [k, theirs[i]]));
