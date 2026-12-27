@@ -230,7 +230,7 @@ async function checkSite(prefix) {
     // 3a. the licence texts that must travel with the files
     for (const f of ["LICENSE.txt", "NOTICE.md", "licenses/three.txt", "type/LICENSE.txt"]) await get(base + f, "the licences");
     // 3. the data the code names (constants of the one module the page and the worker read)
-    const data = [L.FILES.base, L.FILES.cad, L.FILES.waves, ...L.STRATEGIES.map(L.FILES.strategy), ...L.FILES.worker.map((n) => n + ".json")];
+    const data = [L.FILES.base, L.FILES.cad, L.FILES.waves, L.FILES.wavesFirst, ...L.STRATEGIES.map(L.FILES.strategy), ...L.FILES.worker.map((n) => n + ".json")];
     for (const f of data) await get(base + f, "src/core/footwearLayout.js");
     // 4. the four depots, opened the way the browser opens them, from this server
     for (const id of L.depotIds()) {
@@ -242,6 +242,12 @@ async function checkSite(prefix) {
     }
     const waves = JSON.parse(seen.get(base + L.FILES.waves).toString("utf8"));
     for (const key of ["waves", "skus", "demand", "pickLines"]) if (!(key in waves)) fail(`waves.json has no "${key}"`);
+    // the welcome's file: the first day of waves.json, the rest of it whole (src/core/footwearLayout.js firstDay)
+    const first = JSON.parse(seen.get(base + L.FILES.wavesFirst).toString("utf8"));
+    if (!first.waves.length || first.waves.length >= waves.waves.length) fail(`${L.FILES.wavesFirst} holds ${first.waves.length} of the ${waves.waves.length} waves: it must be the first day only`);
+    if (JSON.stringify(first.waves) !== JSON.stringify(waves.waves.slice(0, first.waves.length))) fail(`${L.FILES.wavesFirst}: its waves are not the first of waves.json`);
+    if (first.waves.some((w) => String(w[1]).slice(0, 10) !== String(first.waves[0][1]).slice(0, 10)) || String(waves.waves[first.waves.length][1]).slice(0, 10) === String(first.waves[0][1]).slice(0, 10)) fail(`${L.FILES.wavesFirst}: not exactly one day`);
+    for (const key of Object.keys(waves)) if (key !== "waves" && JSON.stringify(first[key]) !== JSON.stringify(waves[key])) fail(`${L.FILES.wavesFirst}: "${key}" differs from waves.json`);
     for (const p of requests) {
       if (!p.startsWith(prefix)) fail(`${prefix}: request outside the sub-path ${p}`);
       if (/\/api(\/|$)/i.test(p)) fail(`${prefix}: request to an API ${p}`);

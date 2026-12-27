@@ -114,7 +114,8 @@ export default class Page {
       this.simScene.style.display = "block";
       this.setCover(true, t("page.cover.layout"));
       // the order waves are needed next: ask for them while the layout loads
-      const waves = fetch(FILES.waves);
+      // the welcome plays the first day only: the file of that day (21 kB) instead of the whole dataset (2.4 MB, 545 kB sent); a warehouse opened by name has all of it
+      const waves = fetch(welcome ? FILES.wavesFirst : FILES.waves);
       waves.catch(() => {});
       const layout = await this.load();
       mark("layout");
@@ -122,7 +123,7 @@ export default class Page {
       const response = await waves;
       if (!response.ok) {
         this.setCover(true, t("page.cover.waves.missing"));
-        throw new Error(t("page.load.file", { name: FILES.waves, status: response.status }));
+        throw new Error(t("page.load.file", { name: welcome ? FILES.wavesFirst : FILES.waves, status: response.status }));
       }
       layout.meta.replay = await response.json();
       // the demand stays the dataset's; the waves and the products are the visitor's (docs/design/see-your-day.md, 2)
@@ -297,8 +298,9 @@ export default class Page {
 
   introCard(layout, reduced, trouble = "") {
     const sim = this.simulator, timeline = sim.timeline, waves = layout.meta.replay.waves;
-    const day = ((waves[0] || [])[1] || "").slice(0, 10), orders = new Set();
-    if (day) for (const wave of waves) { if (wave[1].slice(0, 10) !== day) break; for (const order of wave[3]) orders.add(order[0]); }
+    const day = ((waves[0] || [])[1] || "").slice(0, 10);
+    // the orders the sim plays: those with at least one line it can pick (the data names 269 order numbers that day, 254 have lines); the sim holds the whole day since the welcome loads that day only
+    const orders = { size: timeline.sim.orderLines.size };
     const date = day ? new Date(day + "T00:00:00Z").toLocaleDateString(getLang() === "ko" ? "ko-KR" : "en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : "";
     const card = document.createElement("aside"), close = document.createElement("button"), line = document.createElement("p"), note = document.createElement("p"), go = document.createElement("p");
     card.className = "fw_welcome";

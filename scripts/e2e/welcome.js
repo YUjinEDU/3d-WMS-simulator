@@ -32,6 +32,8 @@ async function run() {
     assert.ok(later.t > first.t, `the day does not move by itself (tick ${first.t} -> ${later.t})`);
     assert.ok(later.t > 2000, `the day must start where work is going on, not at the first second (tick ${later.t})`);
     assert.equal(first.speed, "5", "the welcome plays at 5x");
+    const waveCount = Number(await ev("__wms.timeline.data.waves.length"));
+    assert.ok(waveCount > 0 && waveCount < 500, `the welcome plays the first day only (waves-first.json), not the whole dataset: ${waveCount} waves`);
     assert.equal(first.paused, false);
     assert.match(first.line, /One day of a shoe warehouse/);
     assert.match(first.line, /\d+ pickers, \d+ packers, \d+ orders/, `the line must say how much there is: ${first.line}`);
@@ -63,6 +65,7 @@ async function run() {
     await sleep(1500);
     assert.equal(Number(await ev("__wms.sim.tickCount")), t0, "a named warehouse must stand still at the start");
     assert.equal(await ev("!!document.querySelector('.fw_welcome')"), false, "a named warehouse opens without the card");
+    assert.ok(Number(await ev("__wms.timeline.data.waves.length")) > 9000, "a named warehouse has the whole dataset");
 
     // 5. the list: ?list and an unknown name
     for (const query of [{ list: "1" }, { depot: "NO-SUCH-WAREHOUSE" }]) {
