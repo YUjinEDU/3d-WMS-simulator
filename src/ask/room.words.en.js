@@ -108,6 +108,9 @@
   peopleThen: "How many people would the changed room need?",
   // after both rooms were asked for the same file: their crews and finishes side by side
   bothRooms: (now, then) => `Your room as it is: ${now}. As you would change it: ${then}.`,
+  // at the head of an answer in the room after the room was changed (roomstep.js mark)
+  stale: "This answer is for your room before your change.",
+  staleAgain: "Ask again for the room as it is now",
   crewAt: (n, k, at) => `${n} picker${n === 1 ? "" : "s"} and ${k} packer${k === 1 ? "" : "s"}, the last order packed at ${at}`,
   crewNone: "no crew of up to 8 pickers finishes",
 });

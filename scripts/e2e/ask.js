@@ -359,6 +359,20 @@ else (async () => {
     await waitFor(done, 240000);
     assert.ok(await ev("window.__answer.workday.assumed.start === true"), "a web shop's file: emptied, the start is not assumed again");
     await printed("print-webshop-en"); // a day that climbs (no deadline): the crews named, copied and printed
+    // its race: a lane per crew named, at their end (reduced motion), seen once at 1440 and 360 px
+    await waitFor("!document.querySelector('#ask-race .race.preparing')", 240000);
+    if (await ev("!!document.querySelector('#ask-race .race[data-ready]')")) {
+      const lanes = JSON.parse(await ev("JSON.stringify([document.querySelectorAll('#ask-race .room').length, window.__answer.decision.mode, ((window.__answer.decision.climb || {}).named || []).length])"));
+      assert.ok(lanes[1] !== "climb" || lanes[0] === lanes[2], `the race of a day that climbs: ${lanes[0]} lanes for ${lanes[2]} crews named`);
+      for (const width of [1440, 360]) {
+        asked = width;
+        await send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
+        await ev("document.getElementById('ask-race').scrollIntoView(), true");
+        await shoot(`race-climb-en-${width}-light`);
+      }
+      asked = 1440;
+      await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    } else console.log("ask page engine: the web shop's day has no race");
     // Three forms of the same rows give one answer in Chrome.
     const small = {};
     for (const name of ["small.csv", "작은.csv", "small.xlsx"]) {
@@ -379,8 +393,9 @@ else (async () => {
     await fresh();
     await ev("document.querySelector('#ask-room .rm-people').click(), true");
     await waitFor(done, 240000);
-    const inRoom = JSON.parse(await ev("JSON.stringify({ label: document.querySelector('.answer .label').textContent, caution: document.querySelector('.answer .caution').textContent, room: !!(window.__answer && window.__answer.ctx && window.__answer.ctx.room), head: document.getElementById('ask-head').textContent, watch: document.getElementById('ask-watch-room').textContent, said: (window.__answer && window.__answer.words.en.assumptions || []).find((a) => a.startsWith('The room: ')) || null })"));
-    assert.ok(inRoom.room && inRoom.label === ROOM_WORDS.roomLabel("small.xlsx") && inRoom.caution === ROOM_WORDS.cautionRoom && inRoom.watch === ROOM_WORDS.watchRoom && inRoom.said, `the people button: not an answer in the room (${JSON.stringify(inRoom)})`);
+    await waitFor("!!(document.getElementById('ask-watch-what').textContent || document.getElementById('ask-watch-room').textContent)", 30000); // watch.words loads after the answer
+    const inRoom = JSON.parse(await ev("JSON.stringify({ label: document.querySelector('.answer .label').textContent, caution: document.querySelector('.answer .caution').textContent, room: !!(window.__answer && window.__answer.ctx && window.__answer.ctx.room), head: document.getElementById('ask-head').textContent, watch: document.getElementById('ask-watch-day').hidden ? document.getElementById('ask-watch-room').textContent : document.getElementById('ask-watch-what').textContent, said: (window.__answer && window.__answer.words.en.assumptions || []).find((a) => a.startsWith('The room: ')) || null })"));
+    assert.ok(inRoom.room && inRoom.label === ROOM_WORDS.roomLabel("small.xlsx") && inRoom.caution === ROOM_WORDS.cautionRoom && (inRoom.watch === require("../../src/ask/watch.words.en.js").room || Object.values(require("../../src/ask/watch.words.en.js").not).includes(inRoom.watch)) && inRoom.said, `the people button: not an answer in the room (${JSON.stringify(inRoom)})`);
     console.log(`ask page engine: in the visitor's room: ${inRoom.head} ${inRoom.said}`);
     // "the answer" stands only beside the sentence's own time (a chart of other packers marks no row)
     const marked = await ev("(() => { const v = document.querySelector('#ask-answer .crow.chosen .cval'); return v ? v.firstChild.textContent.trim() : null; })()");

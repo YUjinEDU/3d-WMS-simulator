@@ -2,7 +2,7 @@
 // P17: a customer's own order file -> the engine's waves, with every assumption written down.
 // Engine fact: one wave line is one pair, so a row of quantity 3 becomes three pick lines.
 const { parse, pickColumns, when, number, dateOrder } = require("./csv");
-const { compactDates, readColumns, readingSentence, askSentence, columnsSetting } = require("./columns");
+const { compactDates, readColumns, readingSentence, askSentence, columnsSetting, cancelColumns, orderFieldsOnce } = require("./columns");
 
 // Best name first: a shop export has several dates and numbers. Labels are from the shops' own documentation or sample
 // files (docs/data/public-datasets.md says which were seen in a real export): Shopify "Name" and "Lineitem ...", Amazon
@@ -41,8 +41,10 @@ function knownIn(hdr) {
   if (!out.order.length && hdr.some((h) => /^lineitem /i.test(h)) && hdr.indexOf("Name") >= 0) out.order = [hdr.indexOf("Name")];
   return out;
 }
+// "cancelled" in the caller's columns is not a field the engine reads but the column that says an order is cancelled (or "none"): the reader of cancellations takes it.
+const withoutCancelled = (chosen) => { if (!chosen || !("cancelled" in chosen)) return chosen ?? {}; const { cancelled, ...rest } = chosen; return rest; };
 function columnsIn(hdr, chosen, rows = []) {
-  const r = readColumns(hdr, rows, { chosen: chosen ?? {}, known: knownIn(hdr), when: cellOf });
+  const r = readColumns(hdr, rows, { chosen: withoutCancelled(chosen), known: knownIn(hdr), when: cellOf });
   return Object.assign({ ...r.at }, { detail: r });
 }
 /** Do these cells, taken as a header, name an order and a SKU column? (The xlsx reader picks the first sheet that does.) */
@@ -94,7 +96,7 @@ function readTable(text, options = {}) {
   const errors = [], warnings = [], items = [];
   // Now that the rows are known, the columns again: by the cells as well as the names, and date and time in two columns made one.
   const compact = compactDates(header, rows); // "20260907" in a column named as a date: rewritten as a date, and said
-  const detail = readColumns(header, rows, { chosen: columns ?? {}, known: knownIn(header), when: cellOf });
+  const detail = readColumns(header, rows, { chosen: withoutCancelled(columns), known: knownIn(header), when: cellOf });
   detail.notes = [...compact.map((c) => `"${c.column}" holds dates written without separators (${c.form}, like "${c.sample}"); they are read as dates (${c.as}).`), ...detail.notes];
   at = { ...detail.at };
   const table = { errors, warnings, header, at, sep, rows, items, leftOut: { negativeRows: 0, negativeUnits: 0, zeroRows: 0 }, dateOrder: null, headerLine, total: 0, early: true, reading: detail.reading, seen: detail.seen, ask: detail.ask, notes: detail.notes };
@@ -137,6 +139,25 @@ function readTable(text, options = {}) {
   }
   const timeCache = new Map(), reading = (cell) => { let r = timeCache.get(cell); if (r === undefined) timeCache.set(cell, r = when(cell, order)); return r; };
 
+  // Orders the file says are cancelled (a filled cancellation date, a status that plainly says cancelled): left out before anything is counted. Where the
+  // file writes an order's fields on one of its rows only (Shopify; columns.js orderFieldsOnce), a mark with the order's other rows empty is the whole order's.
+  // Everywhere else (Naver, Coupang, Cafe24) it is that row's only: there an empty cell beside it says that the other line was not cancelled. A visitor's own word is
+  // columns.cancelled: a header, or "none".
+  const cancel = cancelColumns(header, rows, columns?.cancelled), cancelIds = new Map(), cancelRows = new Set(), cancelOrders = new Set(), cancelTouched = new Set();
+  let cancelUnits = 0;
+  if (cancel.marks.size) {
+    const ids = [], cellsOf = []; let prev = "";
+    rows.forEach(({ cells }) => { const sku = at.sku === undefined ? "x" : cells[at.sku] ?? ""; let id = at.order === undefined ? "" : cells[at.order] ?? ""; if (!id && prev && !(at.time !== undefined && (cells[at.time] ?? ""))) id = prev; prev = id || prev; ids.push(sku || id ? id : ""); cellsOf.push(cells); });
+    const byOrder = new Map(); ids.forEach((id, k) => { if (!id) return; if (!byOrder.has(id)) byOrder.set(id, []); byOrder.get(id).push(k); });
+    const once = orderFieldsOnce(header, cellsOf, [...byOrder.values()], cancel);
+    for (const [k, by] of cancel.marks) {
+      const id = ids[k]; if (!id) continue;
+      const mates = byOrder.get(id), empty = (m) => by.every((c) => (cellsOf[m][c] ?? "").trim() === "");
+      const whole = mates.every((m) => cancel.marks.has(m) || (once && empty(m)));
+      for (const m of whole ? mates : [k]) cancelRows.add(m);
+      cancelIds.set(k, id);
+    }
+  }
   const timeOf = new Map(); // exports may give an order's time on its first row only: order -> its last reading
   let total = 0, previous = "", inherited = 0, negative = 0, negativeUnits = 0, zero = 0, since = 0;
   const notOrders = []; // lines that are a total, a subtotal or a note and not an order line: left out, said with their lines
@@ -152,6 +173,10 @@ function readTable(text, options = {}) {
     let orderId = get("order");
     if (!orderId && previous && !(at.time !== undefined && get("time"))) { orderId = previous; inherited++; }
     previous = orderId || previous;
+    if (cancelRows.has(row) && orderId) { // said by the file: not counted, not an error
+      const q = at.qty === undefined ? 1 : number(get("qty"), sep);
+      cancelUnits += Number.isInteger(q) && q > 0 ? q : 0; cancelOrders.add(orderId); cancelTouched.add(row); return;
+    }
     // A quantity that is not a number is the row's error. A return (negative) or an empty line (0) is left out and counted.
     const qty = at.qty === undefined ? 1 : number(get("qty"), sep);
     if (!Number.isInteger(qty)) { bad(line, `quantity "${get("qty")}" must be a whole number from 1 to ${MAX_QTY}${/^\d{1,3}([.,]\d{3})+$/.test(get("qty")) ? " (written like that it could be a thousands mark or a decimal one; write it without)" : /^[+-]?\d+[.,]\d+$/.test(get("qty")) ? " (a quantity with decimals is a weight, a length or a volume, not a number of pieces: the engine picks whole pieces, so give a column with the pieces, or round them yourself)" : ""}`); return; }
@@ -173,6 +198,16 @@ function readTable(text, options = {}) {
     total += qty; since += qty;
     items.push({ line, row, w: when_, order: orderId, sku: size ? `${base}|${size}` : base, qty, time: at.time === undefined ? null : when_.t, day: when_.day, wave: get("wave") });
   });
+  if (cancelTouched.size) { // first among the notes, so that nothing is counted silently
+    const names = cancel.columns.map((c) => `"${c.name}"`), by = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
+    const left = new Set(items.map((i) => i.order)), whole = [...cancelOrders].filter((o) => !left.has(o)).length, part = cancelOrders.size - whole, rowsN = cancelTouched.size;
+    const s = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+    const said = `Left out: ${part === 0 ? `${s(whole, "cancelled order")} (${s(rowsN, "row")}, ${s(cancelUnits, "unit")})` : whole === 0 ? `${s(rowsN, "cancelled row")} of ${s(part, "order")} (${s(cancelUnits, "unit")})`
+      : `${s(whole, "cancelled order")}, and cancelled rows in ${s(part, "other order")} (${s(rowsN, "row")} in all, ${s(cancelUnits, "unit")})`}, by ${by}.`;
+    table.notes.unshift(said); warnings.unshift(said);
+    for (let k = detail.seen.length - 1; k >= 0; k--) if (cancel.columns.some((c) => c.name === detail.seen[k].column)) detail.seen.splice(k, 1);
+    table.cancelled = { orders: whole, partOrders: part, rows: rowsN, units: cancelUnits, columns: cancel.columns.map((c) => c.name) };
+  }
   if (notOrders.length) warnings.push(`Left out as not order lines: ${notOrders.slice(0, 5).map((x) => `line ${x.line} (${x.kind}: ${x.what})`).join(", ")}${notOrders.length > 5 ? `, and ${notOrders.length - 5} more` : ""}.`);
   { // doubts that are not worth a question, said so that nothing is silent
     const minutes = items.filter((i) => i.w.kind === "minutes");
@@ -195,7 +230,7 @@ function readTable(text, options = {}) {
   table.leftOut = { negativeRows: negative, negativeUnits, zeroRows: zero };
   table.total = total;
   table.early = false;
-  if (!items.length && !errors.length) errors.push("no order rows");
+  if (!items.length && !errors.length) errors.push(cancelTouched.size ? `every order in this file is cancelled (${cancelOrders.size === 1 ? "1 order" : `${cancelOrders.size} orders`}, by ${cancel.columns.map((c) => `"${c.name}"`).join(" and ")}), so there is nothing to count. If they are not, say so with ${columnsSetting({ cancelled: "none" })}` : "no order rows");
   return table;
 }
 const NO_TIME = Object.freeze({ t: null, day: null, clock: null, kind: null });

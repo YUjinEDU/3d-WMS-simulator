@@ -84,8 +84,9 @@ the van at 16:00: 1 picker and 1 packer on a normal day, 2 and 2 on the busiest 
 
 ### Why are my orders late?
 
-With 2 pickers and every order due by 12:30, a late order spends 93 % of its time *waiting for a free picker*. With a
-third picker, every one of them is on time.
+The example day with 2 pickers, 4 packers and every order due by 12:30: a late order spends 93 % of its time *waiting for
+a free picker*. With a third picker, every one of them is on time. The page shows this for the example; for your own file it
+is one command: `node lab/cli.js why orders.csv --pickers 2 --deadline 12:30`.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/why-dark-en.webp">
@@ -193,7 +194,8 @@ Everything you did not give is listed beside the answer. All known gaps: [docs/p
 ## For developers
 
 ```python
-from warehouse_lab import Lab            # lab/python/warehouse_lab.py, standard library only
+import sys; sys.path.insert(0, "lab/python")    # run from the repository's folder; standard library only
+from warehouse_lab import Lab
 print(Lab().people("orders.csv", deadline="16:00")["text"])
 ```
 
