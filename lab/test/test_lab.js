@@ -216,7 +216,8 @@ test("xlsx: the first sheet with an order and a SKU column is read, with dates, 
   const info = readTextInfo("orders.xlsx", home);
   assert.deepEqual([info.encoding, /Read the sheet "Orders & more" of an Excel workbook \(not read: Notes\)/.test(info.note)], [null, true]);
   const checked = await use("check_orders", { orders: { file: "orders.xlsx" } });
-  assert.deepEqual([checked.errors, checked.leftOut.negativeRows, checked.columns.sku], [['line 5: quantity "2.55" must be a whole number from 1 to 1000'], 1, "StockCode"]); // the one row of the sheet that is wrong, with its line
+  assert.deepEqual([checked.errors.map((x) => x.replace(/ \(a quantity with decimals.*$/, "")), checked.leftOut.negativeRows, checked.columns.sku], [['line 5: quantity "2.55" must be a whole number from 1 to 1000'], 1, "StockCode"]);
+  assert.match(checked.errors[0], /a quantity with decimals is a weight, a length or a volume, not a number of pieces/); // the one row of the sheet that is wrong, with its line
   // Dates: the 1900 system (with its missing 29 February) and the 1904 system, rounded to the second, in UTC whatever the machine's zone.
   assert.deepEqual([serialText(45000.5, false), serialText(0.5, false), serialText(1, false), serialText(59, false), serialText(61, false), serialText(1.25, true), serialText(0, true), serialText(45000.000011574, false)],
     ["2023-03-15 12:00:00", "12:00:00", "1900-01-01", "1900-02-28", "1900-03-01", "1904-01-02 06:00:00", "1904-01-01", "2023-03-15 00:00:01"]);
