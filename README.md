@@ -7,9 +7,7 @@
 
 <p align="center"><b>Drop in your order file, draw your warehouse, and see how the day goes before you hire people or move shelves.</b></p>
 
-<!-- published: open both blocks marked so (here and at the top of "Try it") when the page answers at its address.
 <h3 align="center"><a href="https://yujinedu.github.io/3d-WMS-simulator/">Open it in your browser</a></h3>
-published -->
 
 <p align="center">
   <a href="#try-it-with-your-own-orders">Try it</a> ·
@@ -106,11 +104,9 @@ products stand in no particular order today, moving the best sellers into the ai
 
 ## Try it with your own orders
 
-<!-- published
 **Nothing to install:** open <https://yujinedu.github.io/3d-WMS-simulator/> and drop your file. It runs in your browser tab, and the file stays on your computer.
 
 **Or on your computer,** with the command line and the same engine:
-published -->
 You need [Git](https://git-scm.com/downloads) and [Node.js](https://nodejs.org/) 20 or newer.
 
 ```bash

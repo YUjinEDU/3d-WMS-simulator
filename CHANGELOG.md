@@ -8,6 +8,8 @@ is under Unreleased.
 The first release. You give it a day of your orders and your room, and it plays the day through, person by person, to answer: how many
 pickers and packers you need, why orders are late, and whether moving shelves would change how far people walk.
 
+**Open it:** <https://yujinedu.github.io/3d-WMS-simulator/>, nothing to install.
+
 **What you can do**
 - **Drop a day of orders** (CSV or Excel, from a shop or a WMS) on the answer page and read the crew that packs every order by your deadline (without a deadline: up to three crews and when each is done),
   with the range over three tries, a chart by crew size, and everything that was assumed. *Copy as text* and *Print* take the answer along. With a deadline: which orders are late and
@@ -41,6 +43,8 @@ pickers and packers you need, why orders are late, and whether moving shelves wo
 - Stock: every ordered product is assumed to be on its shelf; nobody refills.
 
 **Known faults**
+- In a very small room the answer can name more people than there is space for: 1 to 8 pickers are tried whatever the room. For the example's 208 orders in a room of
+  2 aisles of 4.8 m it names 4 pickers and 2 packers (last order packed at 12:18); the front of that room holds 3 pickers and 2 tables, and with those it is about 13:02.
 - The rooms line "closing up all N products on the N places nearest packing would walk X % less" counts only the products in your file unless you say how
   many you keep (`--products`); it says so, but the form has no place for the number yet, so do not act on it when you keep many more.
 - The form has no place for your own list of where products stand (`--where`) or for the place of the packing table; the terminal has.

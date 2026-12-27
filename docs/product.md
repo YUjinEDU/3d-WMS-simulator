@@ -135,8 +135,8 @@ that is the reason to use it. The 3D view is there to make an answer believable,
 - A layout test checks numbers worked out by hand (rack extents, aisle lengths), not only what the generator made itself.
 - The original layout keeps byte-identical golden runs through all steps.
 - **The third answer compares two rooms** (decided by the owner, 2026-12-27): my warehouse as it is and with the shelves moved, on my own orders ([design](design/two-rooms.md)).
-- **Release** (decided by the owner, 2026-12-27): the package is called `warehouse-whatif`. `main` is merged once the answer page, the people answer and the new README are in; the page is
-  published on GitHub Pages right after that. Putting the package on npm is a separate step that the owner starts.
+- **Release** (decided by the owner, 2026-12-27): the package is called `warehouse-whatif`. `main` was merged once the answer page, the people answer and the new README were in (2026-12-27), and the page is
+  at <https://yujinedu.github.io/3d-WMS-simulator/>; it is published again by hand (`pages.yml`). Putting the package on npm is a separate step that the owner starts.
 - **Licence:** MIT (decided by the owner). No upstream file, no run of three equal lines and no equal style rule is left (`node scripts/upstream_remains.js` checks all three and exits 0; its limits and what it cannot see are in the [inventory](design/upstream-inventory.md)). What remains are single lines of the platform's own idiom. Data stays CC BY 4.0.
 - **With only an order file, the record is the shelf** (`stockRule: enough`): no pick goes unrecorded, and every order is packed or named with the reason
   ([unpacked orders](design/unpacked-orders.md)). The original rules keep the old behaviour for the golden runs.
