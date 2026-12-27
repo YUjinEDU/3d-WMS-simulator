@@ -105,7 +105,7 @@
   back: "Back to the example",
   status: { example: "Showing the example.", final: "The answer for your file is ready.", partial: "New results came in." },
 
-  refusedHead: "This file cannot be used yet",
+  refusedHead: "This file cannot be used as it is",
   roomShortHead: "Your room is too small for this file",
   refusedNext: "Fix the rows named above in your spreadsheet, save it, and drop the file again.",
   refusedMore: (n) => `and ${n} more`,
@@ -136,7 +136,7 @@
   errorHead: "Something went wrong on our side",
   errorText: "The simulation stopped with an error. Your file did not cause this by being wrong. Try again; if it happens again, please report it with the message below.",
   retry: "Try again",
-  unavailableHead: "This page cannot play your file through yet",
+  unavailableHead: "This page cannot play your file through",
   unavailableText: "The page can read files, but simulating them in the page comes in the next version. Today the same answer comes from the command line of the project: node lab/cli.js people your-orders.csv",
   englishOnly: "This answer is worded in English only for now.",
   tooBig: (mb) => `The file is ${mb} MB. Keep the rows of one day (filter the date column in your spreadsheet), save, and drop that file.`,

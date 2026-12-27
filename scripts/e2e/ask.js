@@ -387,7 +387,7 @@ else (async () => {
     await waitFor("!document.querySelector('#ask-room .rm-people').disabled && document.querySelector('#ask-room .rm-makeroom').hidden", 10000);
     // A hostile refused file chosen by hand.
     await choose("refused.csv");
-    await waitFor("document.getElementById('ask-head').textContent === 'This file cannot be used yet'", 10000);
+    await waitFor(`document.getElementById('ask-head').textContent === ${JSON.stringify(ROOM_WORDS.refusedHead)}`, 10000);
     await sound("refused, chosen");
     console.log(`ask page: ${shots} screenshots in ${dir}; keyboard reached ${reached.size} controls; all checks passed`);
   } finally {

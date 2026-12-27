@@ -101,7 +101,7 @@
     back: "예시로 돌아가기",
     status: { example: "예시를 보여 줍니다.", final: "내 파일의 답이 나왔습니다.", partial: "새 결과가 들어왔습니다." },
 
-    refusedHead: "이 파일은 아직 쓸 수 없습니다",
+    refusedHead: "이 파일은 이대로는 쓸 수 없습니다",
     roomShortHead: "우리 창고가 이 파일에는 작습니다",
     refusedNext: "위에 적힌 행을 스프레드시트에서 고치고 저장한 다음, 파일을 다시 끌어다 놓으세요.",
     refusedMore: (n) => `그리고 ${n}개 더`,
@@ -137,7 +137,7 @@
     errorHead: "저희 쪽에서 문제가 생겼습니다",
     errorText: "시뮬레이션이 오류로 멈췄습니다. 파일이 잘못되어서 생긴 일이 아닙니다. 다시 해 보시고, 또 그러면 아래 메시지와 함께 알려 주세요.",
     retry: "다시 해 보기",
-    unavailableHead: "이 페이지는 아직 내 파일을 돌려 볼 수 없습니다",
+    unavailableHead: "이 페이지에서는 내 파일을 돌려 볼 수 없습니다",
     unavailableText: "페이지는 파일을 읽을 수 있지만, 페이지 안에서 시뮬레이션하는 것은 다음 버전에 들어옵니다. 지금은 이 프로젝트의 명령줄에서 같은 답이 나옵니다: node lab/cli.js people your-orders.csv",
     englishOnly: "이 답은 지금은 영어로만 쓰여 있습니다.",
     tooBig: (mb) => `파일이 ${mb} MB입니다. 하루치 행만 남기고(스프레드시트에서 날짜 열로 거르기) 저장한 다음, 그 파일을 끌어다 놓으세요.`,
