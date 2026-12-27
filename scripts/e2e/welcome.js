@@ -93,9 +93,9 @@ async function run() {
     await media(false);
 
     // 7. the old address forwards, with the query and the hash kept
-    await go(new URL("?depot=RANDOM&lang=en#x", oldThreeD("http://localhost:3001/")).href);
+    await go(new URL("?depot=RANDOM&debug=1&lang=en#x", oldThreeD("http://localhost:3001/")).href);
     await waitFor("!!window.__wms?.timeline");
-    assert.equal(await ev("location.pathname + location.search + location.hash"), base.pathname + "?depot=RANDOM&lang=en#x", "3d/ forwards to the root with the query and the hash");
+    assert.equal(await ev("location.pathname + location.search + location.hash"), base.pathname + "?depot=RANDOM&debug=1&lang=en#x", "3d/ forwards to the root with the query and the hash");
 
     // 8. a device with no WebGL: one sentence and the link to ask/, and no warehouse
     const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: "HTMLCanvasElement.prototype.getContext = function () { return null; };" });
