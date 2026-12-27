@@ -25,6 +25,13 @@
 //        A' and the shelves of A' chosen as A's are; the parts are against A'
 //   A change "moves walking" when the mean over the days of a part is more than 2 % either way; the days on which a part
 //   passes 2 % are counted as well.
+// Changed after the first run (2026-12-27), and why: roomCount's first middle room was A with only B's number of places in
+// use, the farthest along the walk left empty. That leaves a ragged edge near packing (places in use reach far down the
+// aisles in front of packing and stop short in the outer ones), and charged B's straight back edge as a cost of shape. It was
+// not close on UCI: places -4.7 % against -3.3 % from A to C (gap -1.4 points, days -1.9 to -0.6), shape +1.7 % against +0.3 %
+// (gap +1.5). On footwear the gaps were +0.5 and -0.3 points. The middle room is now the larger room's aisles shortened to the
+// fewest whole bays that hold the smaller room's places, the few left over empty in the back bay row; where C exists it is C.
+// The method above is otherwise unchanged; the second run is the one reported.
 const path = require("node:path");
 const rc = require("../lab/lib/roomCount");
 const { load, chooseDays, nowRoom, baysToHold, placesOf } = require("./lib/roomDays");
