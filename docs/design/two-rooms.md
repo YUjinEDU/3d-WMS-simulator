@@ -717,18 +717,54 @@ tool and from Python (`lab.rooms(file=..., now=..., then=...)`). What it does:
 - **No room:** it says what to measure (five numbers and a drawing) and the places the file's products need; nothing is guessed.
 - **Days:** at most 20, chosen as `room_days.js` chooses them; the answer is the mean over them, with the range, in per cent
   and in walking minutes a day for all people together. Best sellers are ranked by the other days of the file, so a file of
-  one day gets products in no order only, and says so.
+  one day gets products in no order only, and says so. A day is the shop's day of work, cut at its cutoff as `people` cuts it
+  (`docs/design/workday.md`, `orderDay.js` `workdays`; `--start`, `--cutoff`): the webshop's 3 November is 78 orders, not
+  the 55 placed between midnight and midnight.
 - **Verdicts:** less or more beyond 2 %, *about the same* below it; *cannot tell* when one scattered map falls on the other
   side or inside the margin; *it depends* when the rules disagree, and then the line says what would settle it (where the
-  products stand). No better room is named then.
+  products stand). No better room is named then. When the rules give only *about the same* and *cannot tell*, and no map of
+  any rule moves walking by more than 5 % either way, the line says *not worth moving shelves for on what this count can
+  see*. The first line carries no parenthesis and no how-to; what else can be said comes last ("You can also say: ...").
 - **Refusals:** a room that cannot hold the products, or shelves that do not fit the building, are refused with the number
   missing and the smallest single change (or that none exists); exit 1. Wrong input is exit 2.
 - **Near the answer, always:** *This counts steps; it does not play the day. It was never checked against a real move.*
+  Before it, for a change of shelves where every map of every rule is within 8 %: *On the days we simulated, a difference
+  of this size changed neither the finish nor the number of people.* 8 % and not 10: the 18 simulated pairs of "The first
+  result" ran from 1 to 8 % of walking, and the sentence says no more than they measured (`rooms.SIMULATED`).
 - **Time:** the one-day example 0.3 s a call. On UCI (4,984 products, 88,645 trips over the 20 days) the count takes about
   3 s of CPU (7.7 s before the places were cached per room and the trips' maps reused; byte-identical counts), but
   reading the 45 MB workbook takes 26 s first. Closing up (the note that costs no shelf) is counted on the first
   scattered map only.
 - **Tests:** `lab/test/test_rooms.js` in `npm run test:lab`.
+
+### The shop's own list (`--where stock.csv`, 2026-12-27)
+
+`rooms orders.csv --where stock.csv --now "bay=1.2 width=1.5" --then "aisles=9 length=10.8"`, also as MCP arguments
+(`where`, `whereColumns`, `parts`, `numbering`). The list is read by `lab/lib/locations.js` (`docs/data/locations.md`) and
+put on the block's places by `lab/lib/roomWhere.js`. Then there is one rule instead of three, `given`, and the first line
+says "with your products where they stand today"; in the changed room each product keeps its place as the scattered rule
+keeps it.
+
+- **The parts of a code** are asked in the reader's words, with the command line that answers: `--parts "aisle=2 bay=3
+  shelf=4"` (counted from 1; `cut=2,2,2` first when nothing stands between the parts; `none`). Exit 0: a question is an answer.
+- **The room from the list.** Without `--now`: "Your list has 4 aisles with up to 10 bays and 3 shelves. Measure two things:
+  how long a bay is and how wide an aisle." With it, the list's aisles and shelves are the defaults; `bay=` is one bay's
+  length times the list's bays. A different number of aisles is refused; a different number of shelves is said.
+- **Real places on the block's.** Aisles in the order of their names. Bays in proportion along the aisle (a shop's bay is not
+  the count's 1.2 m). Shelf and side change no walking, only which shelf fills up; a full shelf sends a product to the nearest
+  free one, counted and said. What a code does not say is counted, not asked: which end is bay 1 (`bay1=packing` taken, as
+  the guides number them, or `back`), whether odd and even bays face each other (`sides=odd-even` taken, or `along`), and
+  for products with several places, the nearest (taken) or the farthest. Only when one of these turns the verdict is it
+  asked (verdict `numbering`: "it turns on how the bays of your list are numbered. Bay 1 at packing: 2 % more; bay 1 at the
+  back: 3 % less. Say which to settle it."), and `--numbering bay1=back` settles it to that way's own count.
+- **Said with numbers:** ordered products without a place (on free shelves in no order, seed 7001), codes that do not follow
+  the pattern, products in several places, products moved off a full shelf.
+- **Refused in words:** no aisle part; fewer than 4 or more than 12 aisles (two blocks are only caught this way); bay numbers
+  that no aisle uses between ones all aisles use, as a cross aisle in the middle. A stock list cannot tell empty bays from
+  a cross aisle, so `--numbering gaps=empty` says they are empty. Fewer than half the ordered products found in the list:
+  the names are written another way (as `joinOrders` refuses).
+- **Test:** a list written from one of the block's own placements with invented codes (`G07-03-B`) puts every product on the
+  shelf it came from and gives the count of that placement to 1e-9 m on every day (`test_rooms.js`).
 
 ## Interfaces
 

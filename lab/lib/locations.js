@@ -328,6 +328,9 @@ function readLocations(text, options = {}) {
 // ---- joined with an order file
 const key = (s) => String(s).trim().toLowerCase();
 const noZeros = (s) => key(s).replace(/^0+(?=.)/, "");
+// How a product of the order file is found in the list: as written (case aside), or without the zeros in front. joinOrders and roomWhere.js both use it.
+const NORMS = Object.freeze([["as written", key], ["without the zeros in front", noZeros]]);
+const normsOf = () => NORMS;
 /**
  * How much of what was ordered has a place. `locations` is what readLocations returned; `orders` is the text of an order file (or what readTable returned).
  * { ok, errors, said, ordered: { products, rows }, withPlace: { products, rows, share }, without: { products, rows, first }, matchedBy, other }
@@ -342,7 +345,7 @@ function joinOrders(locations, orders, options = {}) {
   for (const it of table.items) { const p = String(it.sku).split("|")[0]; rowsOf.set(p, (rowsOf.get(p) ?? 0) + 1); }
   const totalRows = [...rowsOf.values()].reduce((a, b) => a + b, 0);
   const share = (norm, products) => { const have = new Set(products.map(norm)); let rows = 0, n = 0; for (const [p, r] of rowsOf) if (have.has(norm(p))) { rows += r; n++; } return { rows, products: n, share: totalRows ? rows / totalRows : 0 }; };
-  const norms = [["as written", key], ["without the zeros in front", noZeros]];
+  const norms = NORMS;
   const own = locations.items.map((i) => i.product);
   let best = null;
   for (const [name, f] of norms) { const s = share(f, own); if (!best || s.share > best.share + 1e-9) best = { ...s, name, norm: f }; }
@@ -387,4 +390,4 @@ function looksLikeLocations(cells) {
   try { const r = readColumns(cells, [], { chosen: {}, known: knownIn(cells), when: cellOf, profile: "locations" }).at; return r.sku !== undefined && r.place !== undefined; } catch { return false; }
 }
 
-module.exports = { readLocations, joinOrders, labelsOf, piecesOf, looksLikeLocations };
+module.exports = { readLocations, joinOrders, labelsOf, piecesOf, looksLikeLocations, normsOf };

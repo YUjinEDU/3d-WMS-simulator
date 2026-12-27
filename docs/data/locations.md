@@ -396,6 +396,8 @@ Whoever writes the reader of "product, place" files can be tested before anythin
 
 ### The reader that now exists: `lab/lib/locations.js` (2026-12-27)
 
+Used by `rooms --where` (`lab/lib/roomWhere.js` puts the places on the count's block; `docs/design/two-rooms.md`, "The shop's own list").
+
 `readLocations(text, { columns, places })` and `joinOrders(locations, orderText)`, built on the parts the order reader has: the words and scores of `columns.js` (a profile
 `locations`: product, place, quantity; its own words for places, warehouses, stock, and the quantities that are something else), `orders.js` `findTable` (the header under a title, the
 separator), `csv.js` (cells, numbers). What it does, in the order of the exam's contract:

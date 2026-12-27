@@ -67,7 +67,7 @@ function run(file, wanted, room, places, oneWave) {
   const text = sample(file), input = { start: "00:00", cutoff: "24:00", ...(wanted && { day: wanted }), ...(oneWave && { linesPerWave: 500, waveWindowMin: 1440 }) };
   const q = open({ text, encoding: null }, input, productsWarehouse(text));
   const day = q.forDay(q.asks.find((a) => !wanted || a?.day === wanted) ?? q.asks[0]);
-  const fill = fillRoom(room, text, { day: day.day ? day.day.used : null, places });
+  const fill = fillRoom(room, text, { day: day.day ? day.day.used : null, places, start: q.start, cutoff: q.cutoff });
   const name = `${path.basename(file, ".csv")}.csv`;
   fs.writeFileSync(path.join(tmp, name), day.text);
   const base = q.base(name, day, { packers: 1 });

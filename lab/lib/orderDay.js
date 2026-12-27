@@ -69,6 +69,32 @@ const clockOf = (t) => ((t % 1440) + 1440) % 1440;
 const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 const pct = (x) => `${Math.round(x * 100)} %`;
 
+/**
+ * The day of work of every order: the one definition (splitDays and the room count, lab/lib/roomCount.js, both use it).
+ * items: readTable's items. options: start, cutoff as for splitDays (minutes; cutoff 0 or 1440 is midnight).
+ * -> { orders: Map order -> { time, day, clock, late }, start, cutoff, assumed: { start, cutoff }, roundTheClock, night }
+ * An order belongs to the day of its last row; after the cutoff (late) to the next calendar day of a file of several days,
+ * or it stays on a file's one day and waits at the start. Times round the clock: start and cutoff 08:00 when not given.
+ */
+function workdays(items, options = {}) {
+  let start = options.start ?? null, cutoff = options.cutoff === undefined || options.cutoff === null ? null : options.cutoff % 1440 || 1440;
+  // An order belongs to the day of its last row (the latest time; the first of equal ones), as readOrders counts its arrival.
+  const last = new Map();
+  for (const it of items) { const o = last.get(it.order); if (!o || it.time > o.time) last.set(it.order, { time: it.time, day: it.day, clock: it.w?.kind === "clock" ? it.time : it.w?.kind === "date" ? it.w.clock : null, late: false }); }
+  // The day of work: the night share decides, once for the whole file, whether the times are a working day or customers' (docs/design/workday.md).
+  // Orders placed before a given start are left out of the share: they wait for it whatever their time.
+  const clocks = [...last.values()].map((o) => o.clock).filter((c) => c !== null && Number.isFinite(c)).map(clockOf).filter((c) => start === null || c >= start);
+  const night = clocks.length ? clocks.filter((c) => c >= NIGHT_FROM || c < NIGHT_TO).length / clocks.length : 0, round = clocks.length >= NIGHT_MIN_ORDERS && night > NIGHT_MAX;
+  const assumed = { start: false, cutoff: false };
+  if (round) { if (start === null) { start = ROUND_START; assumed.start = true; } if (cutoff === null) { cutoff = start; assumed.cutoff = true; } }
+  if (cutoff !== null && cutoff < 1440) {
+    // After the cutoff: the next calendar day of a file of several days, or the start of a file's one day (last evening's orders).
+    const dates = new Set([...last.values()].map((o) => o.day).filter((d) => d !== null));
+    for (const o of last.values()) if (o.clock !== null && clockOf(o.clock) > cutoff) { o.late = true; if (o.day !== null && dates.size > 1) o.day = nextDay(o.day); }
+  }
+  return { orders: last, start, cutoff, assumed, roundTheClock: round, night };
+}
+
 function splitDays(text, options = {}) {
   const { day: given, which = "busiest", sourceNote } = options;
   let start = options.start ?? null, cutoff = options.cutoff === undefined || options.cutoff === null ? null : options.cutoff % 1440 || 1440;
@@ -89,20 +115,8 @@ function splitDays(text, options = {}) {
     return out;
   }
 
-  // An order belongs to the day of its last row (the latest time; the first of equal ones), as readOrders counts its arrival.
-  const last = new Map();
-  for (const it of items) { const o = last.get(it.order); if (!o || it.time > o.time) last.set(it.order, { time: it.time, day: it.day, clock: it.w.kind === "clock" ? it.time : it.w.kind === "date" ? it.w.clock : null, late: false }); }
-  // The day of work: the night share decides, once for the whole file, whether the times are a working day or customers' (docs/design/workday.md).
-  // Orders placed before a given start are left out of the share: they wait for it whatever their time.
-  const clocks = [...last.values()].map((o) => o.clock).filter((c) => c !== null && Number.isFinite(c)).map(clockOf).filter((c) => start === null || c >= start);
-  const night = clocks.length ? clocks.filter((c) => c >= NIGHT_FROM || c < NIGHT_TO).length / clocks.length : 0, round = clocks.length >= NIGHT_MIN_ORDERS && night > NIGHT_MAX;
-  const assumed = { start: false, cutoff: false };
-  if (round) { if (start === null) { start = ROUND_START; assumed.start = true; } if (cutoff === null) { cutoff = start; assumed.cutoff = true; } }
-  if (cutoff !== null && cutoff < 1440) {
-    // After the cutoff: the next calendar day of a file of several days, or the start of a file's one day (last evening's orders).
-    const dates = new Set([...last.values()].map((o) => o.day).filter((d) => d !== null));
-    for (const o of last.values()) if (o.clock !== null && clockOf(o.clock) > cutoff) { o.late = true; if (o.day !== null && dates.size > 1) o.day = nextDay(o.day); }
-  }
+  const wd = workdays(items, { start, cutoff }), last = wd.orders, assumed = wd.assumed, round = wd.roundTheClock, night = wd.night;
+  start = wd.start; cutoff = wd.cutoff;
   const byDay = new Map(), undated = { orders: new Set(), units: 0 };
   for (const it of items) {
     const d = last.get(it.order).day;
@@ -220,4 +234,4 @@ function splitDays(text, options = {}) {
   return out;
 }
 
-module.exports = { splitDays, MAX_ROWS, MIN_DAYS_NORMAL, NIGHT_MAX };
+module.exports = { splitDays, workdays, MAX_ROWS, MIN_DAYS_NORMAL, NIGHT_MAX };
