@@ -7,6 +7,7 @@ const fs = require("node:fs");
 const { simulator } = require("./addresses");
 const path = require("node:path");
 const { launch } = require("./cdp");
+const { openingView } = require("../../src/core/openingView");
 
 const out = process.env.APPEARANCE_OUT || path.join(__dirname, "out", "appearance");
 const PROPS = ["display", "position", "top", "right", "bottom", "left", "z-index", "float", "width", "height", "min-width", "min-height",
@@ -273,6 +274,18 @@ async function front(b, base) {
         items: [...h.children].filter(shown).map((e) => ({ text: (e.innerText || e.textContent || e.tagName).trim().slice(0, 20), ...at(e) })),
         orders: shown(h.querySelector('[data-orders]')), enlarge: shown(h.querySelector('[data-view-all]')) };
     })())`));
+    // the first picture: somebody at work, head and hands, is in the part of it the card does not cover (the people's positions through the camera, not pixels)
+    const crowd = JSON.parse(await ev(`JSON.stringify((() => {
+      const w = window.__wms, cam = w.nav.activeCamera, box = (e) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; };
+      cam.updateMatrixWorld();
+      const view = box(w.renderer.domElement), card = box(document.querySelector('.fw_welcome'));
+      const at = (a, y) => { const p = cam.position.clone().set(a.pos.x, y, a.pos.z).project(cam); return p.z > 1 || p.z < -1 ? null : { x: Math.round(view.left + (p.x + 1) / 2 * (view.right - view.left)), y: Math.round(view.top + (1 - p.y) / 2 * (view.bottom - view.top)) }; };
+      return { view, card, people: w.timeline.getAgents().filter((a) => (a.kind === 'picker' || a.kind === 'packer') && a.visible !== false && a.pos).map((a) => ({ id: a.id, head: at(a, 1.75), hands: at(a, 1.0), feet: at(a, 0) })) };
+    })())`));
+    const inView = (p) => p && p.x >= crowd.view.left && p.x <= crowd.view.right && p.y >= crowd.view.top && p.y <= crowd.view.bottom;
+    const underCard = (p) => p.x >= crowd.card.left && p.x <= crowd.card.right && p.y >= crowd.card.top && p.y <= crowd.card.bottom;
+    const large = (p) => (p.feet.y - p.head.y) >= 0.25 * (crowd.view.bottom - crowd.view.top);
+    const free = crowd.people.filter((p) => p.head && p.hands && p.feet && inView(p.head) && inView(p.hands) && !underCard(p.head) && !underCard(p.hands) && large(p));
     const whole = width >= 1280 || (width >= 800 && width <= 1100); // the tabs take the room between 1101 and 1279 px
     const want = whole ? (lang === "en" ? "3D WMS Simulator" : "3D WMS 시뮬레이터") : width > 480 ? "3D WMS" : "";
     const bad = [];
@@ -283,12 +296,39 @@ async function front(b, base) {
     if (seen.scroll > seen.window + 1) bad.push(`the header is ${seen.scroll} px wide in a ${seen.window} px window`);
     if (seen.height > 60) bad.push(`the header is ${seen.height} px high: an entry is on a second row`);
     for (const it of seen.items) if (it.right > seen.window + 1 || it.left < -1) bad.push(`"${it.text}" is outside the window (${it.left}..${it.right})`);
-    rows.push({ lang, width, ...seen, bad });
+    const portrait = crowd.view.right - crowd.view.left < crowd.view.bottom - crowd.view.top; // the canvas has a view of its own (src/core/openingView.js); a wide one keeps the view of the wide screen, listed in front.json
+    if (portrait && !free.length) bad.push(`nobody is large in the free part of the first picture (${crowd.people.length} people, the canvas ${Math.round(crowd.view.right - crowd.view.left)}x${Math.round(crowd.view.bottom - crowd.view.top)}, the card to y ${Math.round(crowd.card.bottom)})`);
+    rows.push({ lang, width, ...seen, portrait, crowd, free: free.map((p) => p.id), bad });
     for (const m of bad) problems.push(`${lang}-${width}: ${m}`);
   }
+  await candidates(b, base, dir); // TEMPORARY: pictures of other places for the camera
   fs.writeFileSync(path.join(dir, "front.json"), JSON.stringify(rows, null, 1));
   console.log("front:", rows.map((r) => `${r.lang}-${r.width} "${r.name}"${r.bad.length ? " BAD" : ""}`).join(", "), "->", dir);
   if (problems.length) throw Error("the header of the front page:\n  " + problems.join("\n  "));
+}
+
+// TEMPORARY (removed once the place of the camera is chosen from the pictures): the first picture at 390 px from other sides of the same packer
+async function candidates(b, base, dir) {
+  const { send, ev, waitFor, sleep } = b, folder = path.join(dir, "candidates");
+  fs.mkdirSync(folder, { recursive: true });
+  const url = new URL(base);
+  url.searchParams.set("debug", "1"); url.searchParams.set("lang", "en");
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, mobile: false, deviceScaleFactor: 1 });
+  await send("Page.navigate", { url: url.href });
+  await waitFor("!!document.querySelector('.fw_welcome') && !!window.__wms?.timeline");
+  await sleep(3000);
+  const tables = JSON.parse(await ev("JSON.stringify(__wms.timeline.sim.anchors.packTables.slice(0, __wms.timeline.sim.packStationCount))"));
+  const box = JSON.parse(await ev("JSON.stringify((() => { const r = __wms.renderer.domElement.getBoundingClientRect(); return { width: r.width, height: r.height }; })())"));
+  const near = tables.reduce((a, c) => (Math.hypot(c.x - 22.8, c.z - 10.6) < Math.hypot(a.x - 22.8, a.z - 10.6) ? c : a));
+  const person = { x: near.x, z: near.z + 0.7 }, base0 = Math.atan2(10.6 - person.z, 22.8 - person.x);
+  const sides = { "se": 0, "s-sw": -0.5, "ssw": -0.9, "e": 0.6, "e0": Math.atan2(0, 1) - base0, "sw": -1.4, "s": Math.atan2(1, 0) - base0 };
+  for (const [name, turn] of Object.entries(sides)) {
+    const angle = base0 + turn, view = openingView({ ...box, person, from: { x: person.x + Math.cos(angle) * 10, z: person.z + Math.sin(angle) * 10 } });
+    await ev(`(() => { const w = __wms, n = w.nav; n.goTo(n.camera.position.clone().set(${view.position}), n.target.clone().set(${view.target})); w.hoverDirty = true; })()`);
+    await sleep(700);
+    const s = await send("Page.captureScreenshot", { format: "png" });
+    fs.writeFileSync(path.join(folder, `${name}.png`), Buffer.from(s.data, "base64"));
+  }
 }
 
 async function run() {
