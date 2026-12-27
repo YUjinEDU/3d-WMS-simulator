@@ -79,8 +79,8 @@ const notYours = /not yours|1\.47 m|three corridors|narrow aisles|trolley/;
   // Slow but possible (a small shop picking by hand): over 60 s a pick and up to the engine's 120 s, counted and said to be slow, never refused.
   const slowPace = Math.round((pace.perHourFor(parts, 70) + pace.perHourFor(parts, 110)) / 2), slow = jobOf(ROOM + ` pace=${slowPace}`), sp = slow.day.room.data.pace;
   assert.ok(sp.slow && sp.pickSec > 60 && sp.pickSec <= 120 && slow.base.rules.pickSec === sp.pickSec && !p.slow, `pace=${slowPace}: ${sp.pickSec} s a pick, slow ${sp.slow}`);
-  assert.match(roomSentences(slow.day.room.data, "en").join(" "), new RegExp(`That is ${sp.pickSec.toFixed(1)} s for each product taken from a shelf, slow for picking from shelves: count the lines of the hours of picking only`));
-  assert.match(roomSentences(slow.day.room.data, "ko").join(" "), /선반 피킹으로는 느립니다/);
+  assert.match(roomSentences(slow.day.room.data, "en").join(" "), new RegExp(`that is ${sp.pickSec.toFixed(1)} s a pick at the shelf; .* That is slow for each product taken from a shelf \\(in shelf picking it is under a minute\\): count the lines of the hours of picking only`));
+  assert.match(roomSentences(slow.day.room.data, "ko").join(" "), /선반 피킹에서는 1분 안쪽입니다/);
   ok(`pace=${slowPace}: ${sp.pickSec} s a pick, counted and said to be slow in both languages`);
   ok(`pace=60: ${p.pickSec} s a pick in the job (60.0 lines an hour by the count), the object form the same, kept on ${other.day}; without it ${a.day.room.data.pace.own} an hour, a guess`);
 
