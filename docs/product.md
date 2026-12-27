@@ -100,7 +100,7 @@ that is the reason to use it. The 3D view is there to make an answer believable,
 
 ## Decisions
 
-2026-12-27, by the supervising agent under the owner's delegation; the owner can change any of them.
+2026-12-27. Those marked "owner" were made by the owner of the project; the others can be changed by them at any time.
 
 - **Layout:** the floor becomes data and the present engine is generalised in steps (option b of the study), not replaced.
   Version 1 ships after step 4: one block of racks, packing at the front (middle or an end), narrow or wide aisles, up to

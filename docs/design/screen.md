@@ -188,7 +188,7 @@ summary. The final state digest differs in 41 of 56 trials (Firefox 10 of 14 and
 in each of them every other field of the record is equal, the metrics as the record keeps them (finish and last pick to
 0.01 min). Several of those digests are the same in Firefox and WebKit, which both use the system's `sin`/`cos` (glibc
 here) where V8 has its own: last bits of positions differ, no event did. So the job fails when a
-sentence, a crew or any field of a trial record differs, and only counts the digests (supervising agent, 2026-12-27). Safari on a Mac and
+sentence, a crew or any field of a trial record differs, and only counts the digests (decided 2026-12-27). Safari on a Mac and
 Firefox on Windows use other system libraries and were not run; a day where two events nearly tie could still come out differently there.
 
 ## Checks

@@ -8,11 +8,14 @@ It is for the person who runs a small or medium warehouse where orders are picke
 spreadsheet today. The order file is a CSV or Excel export of your shop or WMS. It stays on your computer: the
 simulation runs in your browser or in Node, and nothing is uploaded.
 
-<!-- Picture: CI of branch YUjinEDU/selkie, artifact ask-page-screenshots (gh run download <id> -n ask-page-screenshots),
+<!-- Picture: CI (workflow Warehouse checks), artifact ask-page-screenshots (gh run download <id> -n ask-page-screenshots),
      example-en-1440-light.png cropped to the box (120, 0, 1310, 668) with Pillow, saved as PNG. -->
 <img src="docs/img/ask/answer-en.png" alt="The answer page: how many pickers a day of orders needs, one dot per crew size from 1 to 8, with what was assumed beside it" width="100%">
 
 <sub>The built-in example, one real day of a shoe warehouse (12 January 2023, 208 orders): <b>3 pickers are enough, the last order is packed at 12:20 (12:13 to 12:29 over 3 tries), and a fourth picker would save 7 min</b> (<code>src/ask/answers/example.json</code>).</sub>
+
+<!-- Film, after the answer page and the site are merged: ask-en.gif of the CI artifact ask-film (npm run test:ask:film) as
+     docs/img/ask/film-en.gif under the picture, and under it the "readme" sentence of its film.json ("Shortened: ..."). -->
 
 ## Try it with your own file
 
