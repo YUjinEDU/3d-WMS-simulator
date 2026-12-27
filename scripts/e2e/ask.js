@@ -33,7 +33,7 @@ function fileFor(url) {
 }
 const server = http.createServer((req, res) => {
   const f = fileFor(req.url) && path.resolve(fileFor(req.url)), ask = path.join(ROOT, "src/ask") + path.sep;
-  const inside = f && ((f.startsWith(ask) && !f.startsWith(path.join(ask, "answers/cli"))) || f.startsWith(FONT + path.sep) || f === path.join(ROOT, "src/static/index.html") || BUILT.some((b) => f === path.join(DIST, b)));
+  const inside = f && ((f.startsWith(ask) && !f.startsWith(path.join(ask, "answers", "cli") + path.sep)) || f.startsWith(FONT + path.sep) || f === path.join(ROOT, "src/static/index.html") || BUILT.some((b) => f === path.join(DIST, b)));
   if (!inside || !fs.existsSync(f) || !fs.statSync(f).isFile()) { res.writeHead(404); return res.end("not found"); }
   // Isolated (COOP and COEP), so that performance.measureUserAgentSpecificMemory() can count the workers' memory too; the page
   // asks nothing of another origin, so this changes nothing else.
