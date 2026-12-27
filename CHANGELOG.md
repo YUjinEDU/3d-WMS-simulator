@@ -10,6 +10,8 @@ is under Unreleased.
   every address stays relative (root of a host, sub-path, npm package). `docs/design/static-site.md`.
 
 ### Added
+- Link previews and a 404 page for the public site: title, description and a 1200 x 630 picture (`og.jpg`) for `/` and `/3d/`, a self-contained `404.html`, absolute addresses when `PAGES_BASE_URL` is set;
+  `pages.yml` on current actions (`checkout` v7, `setup-node` v7, `configure-pages` v6, `upload-pages-artifact` v5, `deploy-pages` v5). `docs/design/static-site.md`.
 - The page speaks English first, Korean second: `?lang=`, else the choice kept in the browser, else the browser's language, else English; a switch on the home page and in the opened
   warehouse. The words are in `src/core/words/` (`en.js`, `ko.js`, `t(key, values)`); nothing in the engine changed, and the Korean sentences it stores are translated at the screen.
   `docs/glossary.md`, `docs/design/languages.md`, `scripts/test_words.js`.

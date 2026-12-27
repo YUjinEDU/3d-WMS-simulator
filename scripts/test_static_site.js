@@ -26,6 +26,24 @@ if (!fs.existsSync(path.join(dist, "index.html"))) { console.error("dist/ is not
 
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".jpg": "image/jpeg", ".woff2": "font/woff2", ".txt": "text/plain" };
 
+// The tags of a page's <head>: every <meta> and <link> with its attributes, quoted or not (the build minifies the page and may drop the quotes)
+function headTags(html) {
+  const head = (/<head\b[^>]*>([\s\S]*?)<\/head>/i.exec(html) || [, ""])[1];
+  return [...head.matchAll(/<(meta|link)\b([^>]*)>/gi)].map((m) => Object.fromEntries([["tag", m[1].toLowerCase()], ...[...m[2].matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g)].map((a) => [a[1].toLowerCase(), a[2] ?? a[3] ?? a[4]])]));
+}
+// width and height of a JPEG or PNG, read from its header
+function imageSize(buf) {
+  if (buf[0] === 0x89 && buf.toString("latin1", 1, 4) === "PNG") return [buf.readUInt32BE(16), buf.readUInt32BE(20)];
+  if (buf[0] === 0xff && buf[1] === 0xd8) for (let i = 2; i + 9 < buf.length;) {
+    if (buf[i] !== 0xff) { i++; continue; }
+    const marker = buf[i + 1];
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) return [buf.readUInt16BE(i + 7), buf.readUInt16BE(i + 5)];
+    i += 2 + buf.readUInt16BE(i + 2);
+  }
+  return null;
+}
+const PREVIEW_LIMIT = 300 * 1024; // the picture of a link preview: under 300 kB
+
 // A host that serves files and nothing else.
 function serve(prefix, requests) {
   const exact = (rel) => { // every segment must match a name in its directory with the same letters (Pages is case-sensitive)
@@ -53,6 +71,54 @@ function serve(prefix, requests) {
 
 const problems = [];
 const fail = (msg) => problems.push(msg);
+
+// What a link to the page shows: a title, a description, and a picture that is there, under 300 kB, of the size it says, found from the address of the page
+// (relative in this build; the address that is stamped in the build for Pages is tested below, stampTests)
+async function previewOf(page, html, pageAddress, base, get, prefix) {
+  const where = `${prefix} ${page || "/"}`;
+  const meta = headTags(html), og = (k) => meta.find((m) => m.property === "og:" + k)?.content;
+  const named = (n) => meta.find((m) => m.name === n)?.content;
+  const title = /<title\b[^>]*>([^<]+)<\/title>/i.exec(html)?.[1].trim();
+  if (!title) fail(`${where}: no <title>`);
+  const description = named("description");
+  if (!description || description.length < 60 || description.length > 200) fail(`${where}: the description must be 60 to 200 characters (it is ${description ? description.length : "missing"})`);
+  if (og("title") !== title) fail(`${where}: og:title is not the title of the page`);
+  if (og("description") !== description) fail(`${where}: og:description is not the description`);
+  if (og("type") !== "website") fail(`${where}: og:type`);
+  if (!og("site_name")) fail(`${where}: og:site_name`);
+  if (named("twitter:card") !== "summary_large_image") fail(`${where}: twitter:card`);
+  const image = og("image");
+  if (!image) { fail(`${where}: no og:image`); return; }
+  // relative: from the page's own address, never from its <base>; a program that reads the preview does not know the base either
+  // absolute: the build was given PAGES_BASE_URL (pages.yml); the picture is then the file of this build under that address
+  const stamped = process.env.PAGES_BASE_URL ? require("./lib/pagesMeta").siteFrom(process.env.PAGES_BASE_URL) : null;
+  let url;
+  if (/^https?:/i.test(image)) {
+    if (!stamped || !image.startsWith(stamped)) { fail(`${where}: the picture ${image} is absolute but not under PAGES_BASE_URL${stamped ? " " + stamped : " (not set)"}`); return; }
+    if (og("url") !== stamped + page) fail(`${where}: og:url is ${og("url")}, expected ${stamped + page}`);
+    url = base + image.slice(stamped.length);
+  } else url = new URL(image, pageAddress).href;
+  const buf = await get(url, `og:image of ${where}`);
+  if (!buf) return;
+  if (buf.length >= PREVIEW_LIMIT) fail(`${where}: the preview picture is ${buf.length} bytes, the limit is ${PREVIEW_LIMIT}`);
+  const size = imageSize(buf);
+  if (!size || size.join("x") !== `${og("image:width")}x${og("image:height")}` || size.join("x") !== "1200x630") fail(`${where}: the picture is ${size ? size.join("x") : "not a JPEG or PNG"}, og:image:width/height say ${og("image:width")}x${og("image:height")}, 1200x630 is what link previews want`);
+  if (og("image:type") !== (buf[0] === 0xff ? "image/jpeg" : "image/png")) fail(`${where}: og:image:type does not match the file`);
+  if (!og("image:alt")) fail(`${where}: og:image:alt`);
+  if (!url.startsWith(base)) fail(`${where}: the picture is outside the site (${url})`);
+}
+
+// 404.html: for any address that is not a file, at that address, so it has to be self-contained and its links cannot be relative
+async function notFoundPage(base, get, prefix) {
+  const buf = await get(base + "404.html", "the host's page for a missing address");
+  if (!buf) return;
+  const html = buf.toString("utf8");
+  if (!/<title\b[^>]*>[^<]+<\/title>/i.test(html)) fail(`${prefix} 404.html: no title`);
+  if (/\b(?:src)=/i.test(html) || headTags(html).some((m) => m.tag === "link" && m.rel !== "canonical")) fail(`${prefix} 404.html: a script, picture or stylesheet to load; it must be self-contained`);
+  const links = [...html.matchAll(/<a\b[^>]*?\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi)].map((m) => m[1] ?? m[2] ?? m[3]);
+  if (!links.length) fail(`${prefix} 404.html: no way back`);
+  for (const l of links) if (!/^(\/|https?:\/\/)/.test(l)) fail(`${prefix} 404.html: the link ${l} is relative, so it breaks at any other depth`);
+}
 
 async function checkSite(prefix) {
   const requests = [];
@@ -86,11 +152,14 @@ async function checkSite(prefix) {
       const pageUrl = baseTag ? new URL(baseTag[1] ?? baseTag[2] ?? baseTag[3], pageAddress).href : pageAddress;
       if (baseTag && /^([a-z]+:)?\/|^\//i.test(baseTag[1] ?? baseTag[2] ?? baseTag[3])) fail(`${file}: a base that is not relative`);
       // quoted or not: the build may minify the page and drop the quotes of an attribute
-      const tags = [...html.matchAll(/<(?:link|script|img|source|video|audio|iframe)\b[^>]*?\b(?:href|src)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'>]+))/gi)].map((m) => m[1] ?? m[2] ?? m[3]);
+      // the canonical address is the public one, stamped by the build for Pages: it is not a file the page loads
+      const tags = [...html.replace(/<link\b[^>]*\brel=["']?canonical["']?[^>]*>/gi, "").matchAll(/<(?:link|script|img|source|video|audio|iframe)\b[^>]*?\b(?:href|src)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'>]+))/gi)].map((m) => m[1] ?? m[2] ?? m[3]);
       assert.ok(tags.length >= (FORWARD.has(page) ? 0 : 4), `found too few references in ${file}`);
       if (FORWARD.has(page)) { assert.ok(/location\.replace\(\s*["'`]\.\.\//.test(html), `${file}: no forward to the root`); assert.ok(!tags.length || tags.every((r) => r.startsWith("../")), `${file}: a forwarding page holds only a link to the root`); }
       for (const ref of tags) { const u = resolve(ref, file, pageUrl); if (u) pending.push([u, file, pageUrl]); }
+      if (!FORWARD.has(page)) await previewOf(page, html, pageAddress, base, get, prefix);
     }
+    await notFoundPage(base, get, prefix);
     // the answers and the example the answer page can ask for by name
     for (const f of ASK_FILES()) pending.push([base + f, "ask/page.js", base + "ask/"]);
     // the engine's worker and the warehouse data, at the addresses src/ask/engine/index.js makes from its own
@@ -231,6 +300,29 @@ function languageFiles() {
   }
 }
 
+// What the build writes when PAGES_BASE_URL is set (pages.yml sets it from configure-pages): absolute addresses for the picture, the page and the way back from 404.html
+function stampTests() {
+  const meta = require("./lib/pagesMeta");
+  const site = "https://owner.github.io/some-repo/";
+  assert.equal(meta.siteFrom("https://owner.github.io/some-repo"), site);
+  assert.equal(meta.siteFrom(site), site);
+  assert.equal(meta.siteFrom(undefined), null);
+  assert.equal(meta.siteFrom(""), null);
+  for (const bad of ["owner.github.io/x", "ftp://x/", "https://x/?a=1", "https://x/#a"]) assert.throws(() => meta.siteFrom(bad), /PAGES_BASE_URL/, bad);
+  const page = "<!doctype html><html><head><meta charset=utf-8><title>A page</title></head><body></body></html>";
+  for (const [dir, relative] of [["", "og.jpg"], ["3d/", "../og.jpg"]]) {
+    const tags = headTags(meta.stamp(page, dir, site)), og = (k) => tags.find((m) => m.property === "og:" + k)?.content;
+    if (og("image") !== site + "og.jpg" || og("url") !== site + dir || tags.find((m) => m.rel === "canonical")?.href !== site + dir) fail(`stamp ${dir || "/"}: the picture, og:url and canonical must be absolute under ${site}`);
+    const local = headTags(meta.stamp(page, dir, null)), pic = local.find((m) => m.property === "og:image")?.content;
+    if (pic !== relative || local.some((m) => m.property === "og:url" || m.rel === "canonical")) fail(`stamp ${dir || "/"}: with no address the picture is "${relative}" and there is no og:url (got ${pic})`);
+  }
+  assert.throws(() => meta.stamp("<html><head></head></html>", "", null), /<title>/);
+  assert.throws(() => meta.stamp(meta.stamp(page, "", null), "", null), /already/);
+  const out = meta.notFound(fs.readFileSync(path.join(root, "src/static/404.html"), "utf8"), site);
+  if (/__SITE__/.test(out) || !out.includes(`href="${site}"`) || !out.includes(`href="${site}3d/"`)) fail("404.html: the links are not the site's address");
+  if (!meta.notFound("<a href=__SITE__>", null).includes('href=/')) fail("404.html: with no address the links go to /");
+}
+
 function workflowChecks() {
   const dir = path.join(root, ".github", "workflows");
   const pages = path.join(dir, "pages.yml");
@@ -244,6 +336,7 @@ function workflowChecks() {
     if (f !== "pages.yml" && /deploy-pages|upload-pages-artifact|configure-pages/.test(fs.readFileSync(path.join(dir, f), "utf8"))) fail(`${f} publishes to Pages; only pages.yml may, and only by hand`);
   }
   if (!/actions\/deploy-pages/.test(text) || !/actions\/upload-pages-artifact/.test(text) || !/npm run build/.test(text)) fail("pages.yml must build, upload and deploy");
+  if (!/actions\/configure-pages@/.test(text) || !/PAGES_BASE_URL:\s*\$\{\{\s*steps\.\w+\.outputs\.base_url\s*\}\}/.test(text)) fail("pages.yml must give the build PAGES_BASE_URL from the base_url of configure-pages (the picture of a link preview needs an absolute address)");
 }
 
 (async () => {
@@ -254,6 +347,7 @@ function workflowChecks() {
     catch (e) { fail(`${prefix}: ${e.message}`); }
   }
   workflowChecks();
+  try { stampTests(); } catch (e) { fail("previews: " + e.message); }
   pageLinks();
   try { languageFiles(); } catch (e) { fail("language files: " + e.message); }
   try { await localServer(); } catch (e) { fail("serve.js: " + e.message); }

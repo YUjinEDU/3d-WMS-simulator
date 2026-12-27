@@ -19,6 +19,11 @@ function buildInfo() {
   };
 }
 
+// What a link to the page shows, and the page for a missing address (scripts/lib/pagesMeta.js): relative, or absolute when PAGES_BASE_URL says where the site will be
+const pagesMeta = require("./scripts/lib/pagesMeta");
+const publicSite = pagesMeta.siteFrom(process.env.PAGES_BASE_URL);
+const stampPage = (dir, prepare = (c) => c) => (content) => pagesMeta.stamp(prepare(content.toString("utf8")), dir, publicSite);
+
 // src/ask/index.html is written for ask/: the same page at the root says the same addresses from there ("ask.css" -> "ask/ask.css", "../type/x.css" ->
 // "type/x.css"). Only href and src are read; an address that is not relative, or a page with none to change, is an error.
 function askFrontDoor(content) {
@@ -45,7 +50,9 @@ const copied = [
   ["LICENSE", "LICENSE.txt"],
   ["NOTICE.md", "NOTICE.md"],
   // the 3D page, in 3d/ (it carries <base href="../">: its scripts, styles and data stay where they are, at the root); ask/ forwards to the root
-  ["src/static/index.html", "3d/index.html"],
+  ["src/static/index.html", "3d/index.html", { transform: stampPage("3d/") }],
+  ["src/static/og.jpg", "og.jpg"],
+  ["src/static/404.html", "404.html", { transform: (content) => pagesMeta.notFound(content.toString("utf8"), publicSite) }],
   ["src/static/ask-forward.html", "ask/index.html"],
   ["src/static/page.css", "page.css"],
   ["src/static/studio.css", "studio.css"],
@@ -53,7 +60,7 @@ const copied = [
   // the answer page, the front door (docs/design/screen.md, docs/design/static-site.md): its files stay in ask/; its index.html is built
   // into the root's with every address taken from ask/ to the root (askFrontDoor), and ask/index.html is a page that forwards to the root.
   // Its makers, the command line's raw answers and the engine's Korean table stay out
-  ["src/ask/index.html", "index.html", { transform: askFrontDoor }],
+  ["src/ask/index.html", "index.html", { transform: stampPage("", askFrontDoor) }],
   ["src/ask", "ask", { globOptions: { ignore: ["**/index.html", "**/make/**", "**/answers/cli/**", "**/crew.ko.js", "**/engine/**"] } }],
   // the dataset: whole (the comparison worker reads it) and split for the page, see src/core/footwearLayout.js
   ["data/footwear.json", "footwear.json"],
