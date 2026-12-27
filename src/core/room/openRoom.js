@@ -23,15 +23,18 @@ const CSS = `
 .room_day .room_view { position:absolute; inset:0; }
 .room_day .room_view canvas { display:block; width:100%; height:100%; touch-action:none; }
 .room_day .room_bar { position:absolute; left:0; right:0; top:0; z-index:9; display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:7px 12px;
-  background:rgba(250,250,248,.94); border-bottom:1px solid #deded9; font:13px/1.3 system-ui, sans-serif; color:#262724; }
-.room_day .room_bar h1 { font-size:14px; font-weight:650; margin:0 8px 0 0; }
-.room_day .room_bar button, .room_day .room_bar select { font:inherit; padding:4px 9px; border:1px solid #c8c8c2; border-radius:4px; background:#fff; color:inherit; cursor:pointer; }
-.room_day .room_bar button[aria-pressed="true"] { background:#373834; border-color:#373834; color:#fff; }
+  background:rgba(255,255,255,.95); border-bottom:1px solid #d6d9de; color:#171a1f;
+  font:14px/1.35 "Pretendard Variable", Pretendard, system-ui, -apple-system, "Segoe UI", sans-serif; } /* the answer page's font and buttons (src/ask/ask.css) */
+.room_day .room_bar h1 { font-size:15px; font-weight:650; margin:0 8px 0 0; }
+.room_day .room_bar button { font:inherit; padding:5px 11px; border:1px solid #1757ac; border-radius:6px; background:transparent; color:#1757ac; cursor:pointer; }
+.room_day .room_bar button[data-room-play], .room_day .room_bar button[aria-pressed="true"] { background:#1757ac; color:#fff; }
+.room_day .room_bar select { font:inherit; color:#171a1f; background:#fff; border:1px solid #545a63; border-radius:6px; padding:4px 6px; }
+.room_day .room_bar :focus-visible { outline:2px solid #1757ac; outline-offset:2px; }
 .room_day .room_bar .clock { font-variant-numeric:tabular-nums; min-width:7em; }
-.room_day .room_bar .who { color:#565752; }
+.room_day .room_bar .who { color:#545a63; }
 .room_day .room_bar .views { display:flex; gap:4px; }
 .room_day.footwear .fw_welcome { top:calc(var(--bar, 46px) + 10px); }
-@media (max-width:600px) { .room_day .room_bar { padding:6px 8px; gap:5px 6px; } .room_day .room_bar h1 { width:100%; } .room_day .room_bar button { padding:4px 6px; } }
+@media (max-width:600px) { .room_day .room_bar { padding:6px 8px; gap:5px 6px; } .room_day .room_bar h1 { width:100%; } .room_day .room_bar button { padding:4px 7px; } }
 `;
 
 const el = (tag, attrs = {}, ...kids) => { const n = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); n.append(...kids); return n; };
@@ -50,10 +53,10 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = "./
   host.append(view, bar);
 
   // The scene: the room's layout as the sim has it (the same call roomSim makes), mirrored as the form draws it.
-  const { layout } = roomLayout(seen.floor, seen.initial.strategy), f = layout.floor, W = f.walls, spec = seen.floor.spec;
+  const { layout } = roomLayout(seen.floor, seen.initial.strategy), f = layout.floor, spec = seen.floor.spec;
   const scene = new Scene();
   scene.background = new Color(0xe4e6e9);
-  const room = buildRoom(layout, spec.levels);
+  const room = buildRoom(layout, spec.levels, seen.crew.pickers), W = room.walls; // the walls as the form draws them (wallsOf)
   scene.add(room.root);
   const packers = buildPackers(layout, room.root);
   const stock = new RoomStock(room.root, spec.productsPerShelf);
@@ -86,10 +89,30 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = "./
   // Walk an aisle: at eye height down an aisle and back, at walking pace.
   const state = { view: "over", who: 0, aisle: Math.floor(f.aisles.length / 2), walk: 0, dir: 1 };
   const tmpEye = new Vector3(), tmpAt = new Vector3();
+  // From above: from the front corner on the drawing's right, as near as lets the whole room (walls and shelf tops) fill about
+  // 80 % of the picture's width, or its height less the bar where that is tighter, centred a little below the middle.
+  const corners = [];
+  for (const x of [W.west, W.east]) for (const z of [W.north, W.south]) for (const y of [0, room.top]) corners.push(toWorld(x, y, z));
+  const seenBox = () => {
+    camera.updateMatrixWorld();
+    const b = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity }, v = new Vector3();
+    for (const c of corners) { v.copy(c).project(camera); b.x0 = Math.min(b.x0, v.x); b.x1 = Math.max(b.x1, v.x); b.y0 = Math.min(b.y0, v.y); b.y1 = Math.max(b.y1, v.y); }
+    return b;
+  };
   function over() {
-    const portrait = camera.aspect < 1, far = portrait ? 1.35 : 0.8;
-    toWorld(W.east + span * 0.32 * far, span * 0.72 * far + 2, W.south + span * 0.42 * far, camera.position);
-    toWorld(centre.x, 0, centre.z, orbit.target);
+    const target = toWorld(centre.x, 0, centre.z), dir = toWorld(W.east - centre.x + span * 0.32, span * 0.72 + 2, W.south - centre.z + span * 0.42).normalize();
+    const barN = 2 * (bar.offsetHeight || 40) / Math.max(1, view.clientHeight || innerHeight), wide = 1.6, high = 1.86 - barN;
+    const place = (dist) => { camera.position.copy(target).addScaledVector(dir, dist); camera.lookAt(target); return seenBox(); };
+    for (let round = 0; round < 3; round++) {
+      let lo = 1, hi = span * 6 + 30;
+      for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2, b = place(mid); if (b.x1 - b.x0 > wide || b.y1 - b.y0 > high) lo = mid; else hi = mid; }
+      const b = place(hi), dist = hi, halfH = dist * Math.tan((camera.fov * Math.PI) / 360), halfW = halfH * camera.aspect;
+      const right = new Vector3().setFromMatrixColumn(camera.matrixWorld, 0), up = new Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+      const dx = (b.x0 + b.x1) / 2, dy = (b.y0 + b.y1) / 2 + barN / 2 + 0.02; // the middle of what is left under the bar
+      target.addScaledVector(right, dx * halfW).addScaledVector(up, dy * halfH);
+      place(dist);
+    }
+    orbit.target.copy(target);
     orbit.enabled = true;
     orbit.update();
   }
@@ -101,11 +124,12 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = "./
     if (!p) return;
     const fx = Math.cos(p.h), fz = -Math.sin(p.h), back = 3.2;
     const ex = Math.min(W.east - 0.3, Math.max(W.west + 0.3, p.x - fx * back)), ez = Math.min(W.south - 0.3, Math.max(W.north + 0.3, p.z - fz * back));
-    toWorld(ex, room.top + 1.6, ez, tmpEye); toWorld(p.x, 0.9, p.z, tmpAt);
+    toWorld(ex, Math.max(room.top + 1.6, 3.4), ez, tmpEye); toWorld(p.x, 0.9, p.z, tmpAt);
     const k = snap ? 1 : 1 - Math.exp(-daySeconds / 0.6);
     camera.position.lerp(tmpEye, k);
     orbit.target.lerp(tmpAt, snap ? 1 : 1 - Math.exp(-daySeconds / 0.3));
     camera.lookAt(orbit.target);
+    hideNear(state.who);
   }
   /** Metres from the camera to the person followed (the check holds it near). */
   function followGap() {
@@ -120,7 +144,15 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = "./
     toWorld(x, 1.62, a.z, camera.position); toWorld(x + ahead * 3, 1.3, a.z, orbit.target);
     camera.lookAt(orbit.target);
   }
+  // Anybody but the person followed within 2.2 m of the camera is left out of the picture while that lasts (a cap filled a
+  // quarter of it in 461066f's pictures).
+  const near = new Vector3();
+  function hideNear(keep) {
+    const c = camera.position, figures = [...people.pickers.map((u, k) => ({ g: u.rig, k })), ...packers.map((p) => ({ g: p.human.group, k: -1 }))];
+    for (const { g, k } of figures) { toWorld(g.position.x, 1.5, g.position.z, near); g.visible = k === keep || keep === null || near.distanceTo(c) > 2.2; }
+  }
   function setView(name) {
+    if (name !== "follow") hideNear(null);
     state.view = name;
     for (const b of bar.querySelectorAll("[data-view]")) b.setAttribute("aria-pressed", String(b.dataset.view === name));
     orbit.enabled = name === "over";
@@ -151,7 +183,8 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = "./
   function roomNote() {
     const s = seen.said, note = card.element.querySelector(".note");
     const said = s ? " " + t("day.said", { tries: s.tries, mean: finishText(clockOf(s.mean, seen.origin), s.mean), lo: finishText(clockOf(s.lo, seen.origin), s.lo), hi: finishText(clockOf(s.hi, seen.origin), s.hi) }) : "";
-    note.textContent = t("room.note", { finish: finishText(clockOf(seen.minute, seen.origin), seen.minute) }) + said + (reduced ? " " + t("welcome.still") : "");
+    const wider = W.extra > 0.3 ? " " + t("room.wider", { m: W.extra.toFixed(1) }) : "";
+    note.textContent = t("room.note", { finish: finishText(clockOf(seen.minute, seen.origin), seen.minute) }) + wider + said + (reduced ? " " + t("welcome.still") : "");
   }
   roomNote();
   host.append(card.element);
@@ -203,7 +236,9 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = "./
     facts: () => ({
       lang: getLang(), room: { aisles: spec.aisles, bays: spec.bays, aisleWidth: spec.aisleWidth, levels: spec.levels, perShelf: spec.productsPerShelf, hall: [+(W.east - W.west).toFixed(2), +(W.south - W.north).toFixed(2)] },
       shelves: layout.locs.length, products: seen.floor.placement.length, boxes: stock.mesh.count, pairs: stock.pairs(), carry: seen.floor.carry, cart: people.cart,
-      crew: seen.crew, tick: player.sim.tickCount, endTick: player.endTick, minute: +player.minute.toFixed(2), view: state.view, followGap: state.view === "follow" ? followGap() : null,
+      crew: seen.crew, tick: player.sim.tickCount, endTick: player.endTick, minute: +player.minute.toFixed(2), view: state.view, followGap: state.view === "follow" ? followGap() : null, wider: W.extra,
+      // from above: the share of the picture's width and height the room takes
+      fill: state.view === "over" ? (({ x0, x1, y0, y1 }) => [+((x1 - x0) / 2).toFixed(2), +((y1 - y0) / 2).toFixed(2)])(seenBox()) : null,
       people: people.pickers.map((u) => ({ id: u.sp.id, phase: u.sp.phase, x: +u.sp.x.toFixed(2), z: +u.sp.z.toFixed(2) })),
       drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles, numbers: room.numbers.length,
     }),

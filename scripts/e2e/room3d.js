@@ -130,6 +130,9 @@ async function run() {
         assert.ok(t1 > t0, `${tag}: the day does not move (${t0} -> ${t1}); the page threw: ${errors.map((e) => String(e).split("\n").slice(0, 3).join(" / ")).join(" | ") || "nothing"}`);
         await ev("__room.jump(1200), true"); // twenty minutes in: people out in the aisles
         await shot(`${tag}-over`); room3d.shots.push(`${tag}-over`);
+        const over = await read("__room.facts()");
+        room3d.fill = room3d.fill || {}; room3d.fill[tag] = over.fill; room3d.wider = over.wider;
+        assert.ok(over.fill && (over.fill[0] >= 0.7 || over.fill[1] >= 0.8), `${tag}: from above the room takes only ${JSON.stringify(over.fill)} of the picture`);
         await ev("__room.view('follow', 0), true"); await sleep(600);
         await shot(`${tag}-follow`);
         // the camera keeps up with the person it follows while the day plays at 20 times (8 % a frame left it metres behind)

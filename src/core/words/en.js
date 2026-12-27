@@ -80,6 +80,7 @@ module.exports = {
   "day.why.blocked": "the browser keeps nothing between the pages",
   "room.label": "Your room in 3D",
   "room.note": "One try from the answer page, played in your own room as the form drew it. In this try the last order is packed at {finish}.",
+  "room.wider": "The room is {m} m wider than your drawing: the packing tables and the places where people wait stand in a row along the front, and here the row is longer than the shelves are wide.",
   "room.play": "Play",
   "room.pause": "Pause",
   "room.speed": "Speed",
