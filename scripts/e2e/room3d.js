@@ -3,8 +3,8 @@
 //   1. the answer page: a room from the form (a garage of 2 aisles and 12 aisles from the address, the form's own first guess for the
 //      example), its people button, the answer in that room; the same answer in Node (lab/tools/people.js) must be the page's, and its
 //      text for the 3D page is src/ask/engine/watchDay.js's, as the page's button makes it;
-//   2. the button "Watch this day in 3D" ([data-watch-day]) when the page has it; otherwise its two steps by hand (the text under the
-//      key warehouse-day, then 3d/);
+//   2. the button "Watch this day in 3D" ([data-watch-day]), which the page shows in a room: one press to the 3D page (the other
+//      languages and sizes by hand: the text under the key warehouse-day, then 3d/);
 //   3. the 3D page: the room's own scene, the answer's crew, the card; it moves; pictures from above, following a person and walking an
 //      aisle, at 1440 and 390 px in English and Korean; then the jump to the end, which must be the payload's: the try's last tick, its
 //      checkpoint (endOf matched) and the card's finish;
@@ -89,7 +89,7 @@ async function run() {
       await ev("document.querySelector('#ask-room .rm-people').click(), true");
       try { await waitFor(done, 480000); } catch (e) { await shot(`${r.name}-answer-timeout`); throw e; }
       const answerSec = Math.round((Date.now() - asked) / 1000);
-      const page = await read("({ decision: window.__answer && window.__answer.decision, room: window.__answer && window.__answer.ctx && window.__answer.ctx.room, head: document.getElementById('ask-head').textContent, button: !!document.querySelector('[data-watch-day]') })");
+      const page = await read("({ decision: window.__answer && window.__answer.decision, room: window.__answer && window.__answer.ctx && window.__answer.ctx.room, head: document.getElementById('ask-head').textContent, button: !!document.querySelector('[data-watch-day]:not([hidden])'), not: document.getElementById('ask-watch-room').textContent })");
       assert.ok(page.room && page.decision, `${r.name}: no answer in the room (${page.head})`);
       page.address = addressOf(page.room); // the room the page asked, as the form writes it
       await shot(`${r.name}-answer-en-1440`);
@@ -101,18 +101,17 @@ async function run() {
       const payload = JSON.parse(text);
       log.push(`${r.name}: room ${page.address}, answer in Chrome ${answerSec} s: ${page.head}; payload ${(text.length / 1000).toFixed(1)} kB, crew ${payload.scenario.pickers}+${payload.scenario.packers}, end tick ${payload.trial.endTick}`);
 
-      // 2. the button, or its two steps by hand
-      if (page.button) {
-        await ev("document.querySelector('[data-watch-day]').click()");
-        await waitFor("location.pathname.endsWith('/3d/') && !!window.__room && window.__room.ready", 120000);
-        log.push(`${r.name}: the page's own button took the day to the 3D room`);
-      } else log.push(`${r.name}: the page has no [data-watch-day] yet; its two steps done by hand (the text under the key, then 3d/)`);
+      // 2. the page's button in the room: one press from the answer to the 3D page, where the room is (step 3 at en 1440 checks its aisles)
+      assert.ok(page.button, `${r.name}: no "Watch this day in 3D" under the answer in the room (${page.not})`);
+      await ev("document.querySelector('[data-watch-day]').click()");
+      await waitFor("location.pathname.endsWith('/3d/') && !!window.__room && window.__room.ready", 120000);
+      log.push(`${r.name}: the page's own button took the day to the 3D room`);
 
       const room3d = { address: page.address, answer: page.head, crew: [payload.scenario.pickers, payload.scenario.packers], endTick: payload.trial.endTick, minute: payload.trial.minute, shots: [] };
       for (const lang of ["en", "ko"]) for (const width of [1440, 390]) {
         const tag = `${r.name}-${lang}-${width}`;
         await size(width);
-        if (!(page.button && lang === "en" && width === 1440)) await handOver(lang, text);
+        if (!(lang === "en" && width === 1440)) await handOver(lang, text);
         // 3. its own scene, the answer's crew, the card, nothing of the hall
         const seen = await read("({ facts: __room.facts(), line: document.querySelector('.fw_day .line').textContent, note: document.querySelector('.fw_day .note').textContent, key: localStorage.getItem('warehouse-day'), hall: !!document.querySelector('[data-storage], [data-pickers], .wh_session'), bar: document.querySelector('.room_bar').textContent })");
         assert.equal(seen.key, null, "the key is read once and removed");
