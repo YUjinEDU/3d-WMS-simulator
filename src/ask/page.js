@@ -4,7 +4,7 @@
 // ?lang=en|ko chooses the language; ?state=<answer or state> shows one state, for the screenshots of scripts/e2e/ask.js.
 (function () {
   "use strict";
-  // The page's files are beside this script, wherever the page itself is opened (the site's root or ask/): every address is taken from here.
+  // The page's files are beside this script, wherever the page is opened (the root or ask/): every address is from here.
   const HERE = (document.currentScript && document.currentScript.src) || location.href, at = (p) => new URL(p, HERE).href;
   const LINKS = { exampleFile: at("examples/footwear-2023-01-12.csv"), threeD: at("../3d/") }, EXAMPLE_NAME = "footwear-2023-01-12.csv";
   const MAX_MB = 20, ALL = (window.ASK_WORDS = window.ASK_WORDS || {}), params = new URLSearchParams(location.search);
@@ -53,6 +53,14 @@
   const step = () => script("roomstep.js", () => window.AskRoomStep).then(() => (stepNow = stepNow || window.AskRoomStep({ W, lang: () => lang, state: () => state, request: () => request,
     run, deadline, show: (s) => { state = s; draw(true); }, room: () => room, setRoom: (r) => { room = r; roomLine(); }, open: () => roomOpen, params, at, script, exampleFile: LINKS.exampleFile, exampleName: EXAMPLE_NAME })));
   const FT = 0.3048, len = (m, unit) => (unit === "ft" ? `${(m / FT).toFixed(m / FT >= 20 ? 0 : 1)} ft` : `${+m.toFixed(1)} m`);
+  // The day of work (times.js): given once, kept for every later file and the room, as the deadline is.
+  let times = {};
+  const TW = () => (window.ASK_TIMES_WORDS || {})[lang];
+  function timesBox() {
+    const slot = document.getElementById("ask-times");
+    if (slot) Promise.all([script("times.js", () => window.AskTimes), script(`times.words.${lang}.js`, TW)]).then(() => document.getElementById("ask-times") === slot && AskTimes.mount(slot, state.answer.workday, times, TW(),
+      (t) => { times = t; const { start, cutoff, ...o } = request.options; run({ ...request, options: { ...o, ...t } }); }), () => {});
+  }
   function roomLine() {
     const line = document.getElementById("ask-room-line"), note = document.getElementById("ask-room-note"), button = document.getElementById("ask-room-open"), w = W().roomStep;
     if (!line) return;
@@ -65,14 +73,14 @@
     document.getElementById("ask-room").hidden = !roomOpen;
     document.getElementById("ask-main").setAttribute("class", roomOpen ? "room-open" : "");
   }
-  function roomForm(orders) {
+  function roomForm(orders, whatIf) {
     if (orders !== undefined) roomOrders = orders;
-    if (roomOpen) step().then((s) => s.form(roomOrders), () => { document.getElementById("ask-room-form").textContent = W().roomStep.notLoaded; });
+    if (roomOpen) step().then((s) => s.form(roomOrders, whatIf), () => { document.getElementById("ask-room-form").textContent = W().roomStep.notLoaded; });
   }
-  function toggleRoom(open) {
+  function toggleRoom(open, whatIf) {
     roomOpen = open;
     roomLine();
-    roomForm();
+    roomForm(undefined, whatIf);
     document.getElementById(open ? "ask-room" : "ask-room-open").focus();
   }
   const roomOfAddress = () => { if (params.get("room")) step().then((s) => s.ofAddress(), () => {}); };
@@ -90,6 +98,7 @@
     const whySlot = document.getElementById("ask-why"); // the follow-up belongs to the example only
     whySlot.replaceChildren(...(state.kind === "example" && whyAnswer ? [AskView.why(document, AskContent.whyOf(whyAnswer, W()), W())] : []));
     race();
+    timesBox();
     roomLine();
     if (model.status !== said) { document.getElementById("ask-status").textContent = model.status; said = model.status; }
     const again = had && slot.querySelector(`[data-action="${had}"]`);
@@ -123,7 +132,7 @@
     const due = req.options ? req.options.deadline : deadline();
     if (due === undefined) return;
     // a new file: in the visitor's room once there is one (not in a guess: the form guesses again)
-    request = { ...req, options: { ...(req.options || (room && !room.guessed && stepNow ? { room: stepNow.people(), unit: room.unit } : {})), deadline: due } };
+    request = { ...req, options: { ...times, ...(req.options || (room && !room.guessed && stepNow ? { room: stepNow.people(), unit: room.unit } : {})), deadline: due } };
     if (controller) controller.abort();
     if (raceCtl) raceCtl.abort();
     const mine = (controller = new AbortController()), name = req.name, here = { label: "yours", fileName: name, inRoom: !!request.options.room, exampleOrders: !!req.exampleOrders };
@@ -132,7 +141,7 @@
       await engineReady();
       if (here.inRoom && !window.AskEngine) { state = { ...here, kind: "unavailable" }; return draw(true); } // the stand-in has the example's warehouse only
       let text = req.text;
-      // the room form counts the same file, as the engine reads it (CP949, UTF-16, xlsx): its text, never the page's reading
+      // the room form counts the file as the engine reads it (CP949, UTF-16, xlsx), not as the page did
       const cols = req.options && req.options.columns, read = text !== undefined ? Promise.resolve(text) : engine.text ? engine.text({ name, file: req.file }) : null;
       if (read) read.then((t) => roomForm({ text: t, columns: cols }), () => {});
       if (text === undefined) {
@@ -158,7 +167,7 @@
   }
 
   function act(id, data) {
-    if (id === "room") return void toggleRoom(data.open);
+    if (id === "room") return void toggleRoom(data.open, data.whatIf);
     if (id === "lang") { wordsOf(data.lang).then(() => { lang = data.lang; const q = new URLSearchParams(location.search); q.set("lang", lang); history.replaceState(null, "", `?${q}`); build(); }, noWords); return; }
     if (id === "cancel") { if (controller) controller.abort(); else showExample(true); return; }
     if (id === "back") { if (controller) controller.abort(); if (raceCtl) raceCtl.abort(); controller = null; showExample(true); return; }

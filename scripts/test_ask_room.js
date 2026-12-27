@@ -85,12 +85,12 @@ const FILES = {
 }
 
 // ---------- the fake page ----------
-function page(name, { lang = "en", search = "", people = false, open = true, locale = "en-GB" } = {}) {
+function page(name, { lang = "en", search = "", people = false, open = true, locale = "en-GB", whatIf = false } = {}) {
   const doc = makeDoc(), slot = doc.createElement("div"), queue = [], replaced = [], rooms = [], asked = [], before = doc.createElement("p");
   doc.body.appendChild(slot);
   const location = { search, hash: "" }, history = { state: null, replaceState: (s, t, url) => { replaced.push(url); location.search = url; } };
   const api = Room.mount(slot, name ? { text: FILES[name] } : null, { lab, words: lang === "en" ? EN : KO, lang, document: doc, address: true, location, history,
-    schedule: (f) => { queue.push(f); return () => {}; }, onRoom: (r) => rooms.push(r), locale, ...(people && { onPeople: (r) => asked.push(r), beforePeople: before }) });
+    schedule: (f) => { queue.push(f); return () => {}; }, onRoom: (r) => rooms.push(r), locale, whatIf, ...(people && { onPeople: (r) => asked.push(r), beforePeople: before }) });
   const run = () => { while (queue.length) queue.shift()(); };
   run();
   if (open && !api.open()) { doc.find((n) => (n.attributes.class || "") === "rm-whatif").fire("click"); run(); }
@@ -244,6 +244,9 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
   ok(p.ready()[0].attributes["aria-pressed"] === "true" && /then=/.test(p.location.search), `${lang} open again: the change was not kept`);
   // The address with a changed room opens it.
   ok(page("example", { lang, open: false, search: p.location.search }).api.open(), `${lang}: an address with then= did not open "What if"`);
+  // The page's "Try a change": the form opens with "What if" open, or opens it when the form is there already.
+  { const w = page("example", { lang, open: false, whatIf: true }), c = page("example", { lang, open: false }), wasOpen = c.api.open(); c.api.whatIf();
+    ok(w.api.open() && !wasOpen && c.api.open() && c.one("rm-whatif").attributes["aria-expanded"] === "true", `${lang}: "Try a change" does not open "What if"`); }
   // "Another number": its field only once it is chosen, and the sentence about a piece once.
   const q = page("example", { lang, open: false }), box = q.one("rm-carry-other");
   ok(hidden(box), `${lang} carry: the field for another number shown before it is chosen`);

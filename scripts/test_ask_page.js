@@ -111,6 +111,15 @@ for (const W of [EN, KO]) for (const name of ["example", "week"]) {
   const m = Content.contentOf({ kind: "final", label: "yours", fileName: "x", answer: SAVED[name] }, W), charts = m.chart ? [m.chart] : m.parts.map((p) => p.chart).filter(Boolean);
   ok(charts.length > 0 && charts.every((c) => c.packers === W.chartPackers(2)), `${W.lang} ${name}: the chart says with how many packers`);
 }
+// "the answer" is written only beside the sentence's own time: a chart of other packers than the answer's (a room's) marks no
+// row and says both numbers; with the answer's packers the marked row's time is the headline's.
+for (const W of [EN, KO]) {
+  const ex = SAVED.example, other = { ...ex, decision: { ...ex.decision, chartPackers: 4 } };
+  const m = Content.contentOf({ kind: "final", label: "yours", fileName: "x", answer: other }, W), mine = Content.contentOf({ kind: "final", label: "yours", fileName: "x", answer: ex }, W);
+  ok(!m.chart.rows.some((r) => r.chosen) && m.chart.packers === W.chartPackers(4, 2), `${W.lang}: a chart of 4 packers beside an answer of 2 marks a row as the answer (${m.chart.packers})`);
+  const marked = mine.chart.rows.find((r) => r.chosen), clockOf = (t) => `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(Math.round(t % 60)).padStart(2, "0")}`;
+  ok(marked && mine.headline.includes(clockOf(marked.mean)), `${W.lang}: the marked time ${marked && clockOf(marked.mean)} is not the headline's (${mine.headline})`);
+}
 // The day played through (race.js over answers/race.json): the trace reads back, the rooms end at the answer's finishes, and the
 // words around the picture are whole in both languages.
 {
@@ -125,6 +134,12 @@ for (const W of [EN, KO]) for (const name of ["example", "week"]) {
     const row = ex.decision.rows.find((x) => x.pickers === c.pickers && x.packers === data.packers && c.tried);
     if (row) ok(Math.abs(row.packed.mean - c.mean) < 0.01, `race ${c.pickers}: the mean beside the picture is the answer's`);
   }
+  // the working day's words (times.js, loaded with it): the same keys and arguments in both languages, none the page's own
+  const TW = { en: require("../src/ask/times.words.en.js"), ko: require("../src/ask/times.words.ko.js") };
+  assert.deepEqual(Object.keys(TW.ko).sort(), Object.keys(TW.en).sort(), "times words: Korean and English keys differ"); checks++;
+  for (const k of Object.keys(TW.en)) ok(typeof TW.en[k] !== "function" || TW.ko[k].length === TW.en[k].length, `times word ${k}: other arguments in Korean`);
+  ok(!Object.keys(TW.en).some((k) => k in EN), "times words: a key the page's own words have too");
+  for (const bad of [/\bseed/i, /\bwave/i, /\btick/i, /\bdigest/i, /\bAI\b/, /인공지능/, /웨이브/, /시드/, /start=|cutoff=|--start|--cutoff/]) ok(!bad.test(JSON.stringify(TW, (k, v) => (typeof v === "function" ? String(v) : v))), `times words use ${bad}`);
   const RACE = { en: require("../src/ask/race.words.en.js"), ko: require("../src/ask/race.words.ko.js") };
   // its words load with it (race.words.<lang>.js), the same keys and arguments in both languages, none the page's own
   assert.deepEqual(Object.keys(RACE.ko).sort(), Object.keys(RACE.en).sort(), "race words: Korean and English keys differ"); checks++;
@@ -237,8 +252,9 @@ for (const W of [EN, KO]) {
   if (W.lang === "ko") ok(![m.headline, m.rest, m.causes, ...m.table.rows.flat(), m.table.note, ...m.assumed.items].some((s) => s && ENGLISH.test(s.replace(/"[^"]*"/g, ""))), "ko why: no English sentence");
 }
 // Coming later: the third answer the owner chose (2026-12-27, docs/design/two-rooms.md), the two rooms, in both languages.
-ok(EN.coming.length === 1 && EN.coming[0].q === "What if I move my shelves?" && /room/.test(EN.coming[0].a) && /not played yet/.test(EN.coming[0].a), "coming later: what if I move my shelves (two rooms): the form has them side by side, the finish of the changed room not yet");
-ok(KO.coming.length === 1 && /선반을 옮기면/.test(KO.coming[0].q) && /나란히/.test(KO.coming[0].a), "coming later in Korean: the two rooms");
+// The page says what it does: no "not yet" in the words of the section on moving shelves (it opens the form, "What if" open).
+ok(EN.shelvesHead === "What if I move my shelves?" && /room/.test(EN.shelvesText) && !/\byet\b|later/i.test(EN.shelvesText + EN.shelvesHead) && !("coming" in EN), "moving shelves: two sentences and a button, nothing it cannot do");
+ok(/선반을 옮기면/.test(KO.shelvesHead) && /나란히/.test(KO.shelvesText) && !/아직/.test(KO.shelvesText), "moving shelves in Korean: the two rooms");
 
 // ---------- view on a fake document ----------
 function fakeDocument() {
@@ -319,7 +335,10 @@ for (const f of [...PAGE_FILES, ...ENGINE_FILES]) {
   // the two steps beside the answer (orders, warehouse) and the newer reader sentences.
   // The page's half of step 2 beyond its line (the form mounted, the room kept, the answer asked in it) is roomstep.js, loaded
   // with the form: not counted here.
-  const LIMIT = 72000 + 7437;
+  // 2026-12-27: + 800 bytes for the web shop's working day: the slot under the answer's sentences and the lines that load
+  // times.js and its words (times.words.<lang>.js) for an answer that has a day of work; the fields and their words are
+  // there, not counted here.
+  const LIMIT = 72000 + 7437 + 800;
   console.log("page script and style, bytes before compression: " + sizes.map(([f, b]) => `${f} ${b}`).join(", ") + `; total ${total} of ${LIMIT}`);
   ok(total < LIMIT, `page script and style are ${total} bytes, more than ${LIMIT}`);
 }
@@ -344,7 +363,7 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
     setTimeout: later, clearTimeout() {}, console, Promise, addEventListener() {} };
   // A script element added to the head runs the file it names, then says load or error. Only the page's words (and roomstep.js) run here: the
   // day played through (race.js, its words and style) needs a canvas, so it fails as if missing (the browser checks show it).
-  doc.head = { appendChild(n) { if (!n.src) return n; const at = local(n.src); later(() => { if (!noWords && at && /[\\/](words\.(en|ko)|roomstep)\.js$/.test(at) && fs.existsSync(at)) { vm.runInContext(fs.readFileSync(at, "utf8"), win, { filename: at }); n.listeners.load[0](); } else n.listeners.error[0](); }); return n; } };
+  doc.head = { appendChild(n) { if (!n.src) return n; const at = local(n.src); later(() => { if (!noWords && at && /[\\/](words\.(en|ko)|roomstep|times|times\.words\.(en|ko))\.js$/.test(at) && fs.existsSync(at)) { vm.runInContext(fs.readFileSync(at, "utf8"), win, { filename: at }); n.listeners.load[0](); } else n.listeners.error[0](); }); return n; } };
   win.window = win; win.self = win;
   if (engine) win.AskEngine = engine; // part 2's engine (src/ask/engine), here a stub that records what it is given
   vm.createContext(win);
@@ -465,6 +484,34 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
       pick(find); await settle();
       find((n) => n.attributes && n.attributes["data-action"] === "cancel").listeners.click[0](); await settle();
       ok(head() === EN.cancelled, `page with engine: Stop gives cancelled, not "${head()}"`);
+    }, engine);
+    // A web shop's times (round the clock): people assumed the day of work; the answer asks it under its sentences, a wrong
+    // time is said there and runs nothing, the times given play the day again and stay for every later file; a working day's
+    // own times ask nothing.
+    const TIMES = require("../src/ask/times.words.en.js"), shop = (assumed) => ({ ...SAVED.example, words: { en: SAVED.example.words.en },
+      workday: { start: assumed ? "08:00" : "07:00", cutoff: assumed ? "08:00" : "14:00", assumed: { start: assumed, cutoff: assumed }, roundTheClock: true } });
+    await pageRun("?lang=en", async ({ doc, find, settle }) => {
+      const id = (x) => doc.getElementById(x);
+      calls.length = 0;
+      reply = () => Promise.resolve(JSON.parse(JSON.stringify({ ...shop(false), workday: { ...shop(false).workday, assumed: { start: false, cutoff: false }, roundTheClock: false } })));
+      pick(find); await settle();
+      ok(!!id("ask-times") && !id("ask-start"), "times: a working day's own times ask nothing");
+      reply = () => Promise.resolve(JSON.parse(JSON.stringify(shop(true))));
+      pick(find); await settle();
+      ok(id("ask-start") && id("ask-start").value === "08:00" && id("ask-cutoff").value === "08:00" && find((n) => n.tagName === "p" && n.textContent === TIMES.timesAssumed), "times: the assumed day of work is asked under the answer, filled with what was assumed");
+      const run = find((n) => n.tagName === "button" && n.textContent === TIMES.timesRun), n0 = calls.length;
+      id("ask-start").value = "25:99"; run.listeners.click[0](); await settle();
+      ok(calls.length === n0 && id("ask-start").attributes["aria-invalid"] === "true" && id("ask-start-hint").textContent === TIMES.timesBad("25:99"), "times: a wrong time is said beside its field, nothing runs");
+      id("ask-start").value = "07:00"; id("ask-cutoff").value = "14:00";
+      reply = () => Promise.resolve(JSON.parse(JSON.stringify(shop(false))));
+      run.listeners.click[0](); await settle();
+      const last = () => calls[calls.length - 1].options;
+      ok(calls.length === n0 + 1 && last().start === "07:00" && last().cutoff === "14:00" && calls[calls.length - 1].f.file === file, `times: the button plays the same file with them (${JSON.stringify(last())})`);
+      ok(id("ask-start").value === "07:00" && find((n) => n.tagName === "p" && n.textContent === TIMES.timesGiven), "times: the answer says the day of work given");
+      pick(find); await settle();
+      ok(last().start === "07:00" && last().cutoff === "14:00", `times: a later file is played with them too (${JSON.stringify(last())})`);
+      id("ask-cutoff").value = ""; find((n) => n.tagName === "button" && n.textContent === TIMES.timesRun).listeners.click[0](); await settle();
+      ok(last().start === "07:00" && last().cutoff === undefined, `times: an empty field is left to people again (${JSON.stringify(last())})`);
     }, engine);
     // "How many people does this room need?" (the form's onPeople): the example's orders in the visitor's room before any file,
     // then the visitor's own file in it, and every later file too; the answer says so; the room as people takes it.

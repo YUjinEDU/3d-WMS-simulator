@@ -110,7 +110,8 @@ async function ask(file, options, onProgress) {
   try {
     await zlib.prepare(() => readTextInfo(where, "/")); // the lab's reader, which decode()s the bytes; a workbook's parts are unpacked here first
     if (signal && signal.aborted) throw stopped();
-    input = { file: where, ...(options.deadline && { deadline: options.deadline }), ...(options.day && { day: options.day }), ...(options.columns && { columns: options.columns }), ...(options.room && { room: options.room }) };
+    // start, cutoff: the visitor's day of work (HH:MM), as people --start --cutoff take them (docs/design/workday.md)
+    input = { file: where, ...(options.deadline && { deadline: options.deadline }), ...(options.start && { start: options.start }), ...(options.cutoff && { cutoff: options.cutoff }), ...(options.day && { day: options.day }), ...(options.columns && { columns: options.columns }), ...(options.room && { room: options.room }) };
     check(PEOPLE.schema, input, "people"); // as lab/lib/tools.js call()
     if (input.room) try { roomOf(input.room); } catch (e) { if (e instanceof RoomError) return { ...roomRefusal(e), header: headerOf(), ask: [] }; throw e; }
     jobs = jobsFor(options.jobs); rows = Math.max(0, readTextInfo(where, "/").text.split("\n").filter((l) => l.trim() !== "").length - 1);

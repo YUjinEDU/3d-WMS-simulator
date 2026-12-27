@@ -20,7 +20,7 @@
   soFar: "Still coming in: the answer can change until every crew size is done.",
 
   chartTitle: "When the last order is packed, by number of pickers.",
-  chartPackers: (n) => `Each crew with ${n} packer${n === 1 ? "" : "s"}.`,
+  chartPackers: (n, a) => `Each crew with ${n} packer${n === 1 ? "" : "s"}${a ? `; the answer above has ${a}` : ""}.`,
   chartKey: "Dot: the mean over the tries. Line: from the earliest to the latest try. Open dot: one try only. Red dot: a try went wrong. An arrow: later than the scale; its time is beside it.",
   duration: (min) => { const m = Math.round(min); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`; },
   pickers: (n) => `${n} picker${n === 1 ? "" : "s"}`,
@@ -146,10 +146,9 @@
   whyMoment: "The 3D view will open at that moment; it cannot yet.",
   whyAssumed: "What this answer assumed",
 
-  comingHead: "Coming later",
-  coming: [
-    { q: "What if I move my shelves?", a: "Under \"Your warehouse\" your room as it is stands beside the room you would change, on your own orders: whether everything fits and how far people walk. When the last order is packed in the changed room is not played yet." },
-  ],
+  shelvesHead: "What if I move my shelves?",
+  shelvesText: "Under \"Your warehouse\" your room as it is stands beside the room you would change, on your own orders. It says whether everything fits and how far people walk, and its button plays the day in your room.",
+  shelvesOpen: "Try a change",
   watchHead: "Watch it in 3D",
   watchRoom: "The 3D warehouse is the shoe warehouse of the example: your room cannot be watched in 3D yet.",
   watchText: "The 3D warehouse shows pickers, aisles and packing as they move, at work from the moment it opens. This example's day cannot be chosen from here yet.",
