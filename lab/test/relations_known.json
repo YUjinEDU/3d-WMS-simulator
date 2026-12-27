@@ -1,0 +1,7 @@
+[
+  {"relation":"rows of an order reversed (within the spread)","file":"morning_peak"},
+  {"relation":"orders of one minute reversed (within the spread)","file":"morning_peak"},
+  {"relation":"more pickers never much later","file":"long_orders"},
+  {"relation":"smaller items never finish later","file":"long_orders"},
+  {"relation":"orders of one minute reversed (within the spread)","file":"footwear-2023-01-12"}
+]

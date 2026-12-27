@@ -74,6 +74,25 @@ So with the rule the page may say: the last orders arrive together at 11:30, and
 take. Without the rule its sentence "even 8 pickers finish no earlier" is true only because the 8 rest at the same
 moment. With the rule it is not true any more (12:06 against 12:20): that sentence is in `crewWords.js`, not changed here.
 
+## A roster (`breakRule: "roster"`, measured, not adopted)
+
+Decision asked 2026-12-27: a rest is due every 2 h of the working day counted from the start (the first at 60 min plus
+260 s a picker), taken in the next quiet moment; a rest taken late moves no later one, and one missed altogether is not
+made up. With `due` the next rest is due 2 h after the last one began, so a late one moves every later one. `roster` is
+opt-in in `scenario.js` and `subsystems/picking.js` (the goldens and the people answer keep `due`); measured on selkie
+d33c3f99 at each answer's recommended crew, seeds 1 to 3, the answer's own trials rerun in process (rests owed: roster
+times before the finish, a rest in progress counted):
+
+| File | Crew, due → roster | Finish, due | Finish, roster | Rests taken of owed, due | roster |
+|---|---|---|---|---|---|
+| the example (and the week's 12 January, the same day) | 3 pickers, 2 packers → same | 286.9 (280.2–295.3) | 288.8 (280.2–297.0) | 18 of 18 | 18 of 18 |
+| `webshop` (a climb) | 1 and 1 → same | 125.9 (110.8–150.3) | 125.9 (110.8–150.3) | 3 of 3 | 3 of 3 |
+| the week, 10 January | 2 and 2 → same | 389.8 (387.7–392.0) | 389.7 (387.7–391.8) | 18 of 18 | 18 of 18 |
+| `uci2_2010-08-06` | 7 and 6 → same | 588.2 (577.0–599.3) | 591.2 (578.0–602.5) | 102 of 105 (3 pickers one short) | 105 of 105 |
+
+The crew does not move on these files; the finish moves by up to 3 min on the mean, within the spread; only the long
+UCI day had rests short under `due`, and none under `roster`.
+
 ## Weak points
 
 - `zipf_day` changes its crew on the edge of the "saves little" rule: one more seed could flip it back.

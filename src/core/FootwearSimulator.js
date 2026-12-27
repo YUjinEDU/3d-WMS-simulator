@@ -20,6 +20,7 @@ import { hashString, disposeObject } from "./footwear/util3d";
 import { warehouseEnvironment, warehouseLights, SKY, EXPOSURE } from "./footwear/lighting";
 import { SHOEBOX_COLORS } from "./footwear/palette";
 import { t } from "./words";
+import { openingView } from "./openingView";
 
 // A phone has no keyboard: on a narrow screen the buttons of the camera row say "Plan", not "Plan T" (the letter is the shortcut at the end of the words).
 const narrowScreen = () => typeof matchMedia === "function" && matchMedia("(max-width: 720px)").matches;
@@ -50,6 +51,7 @@ class FootwearSimulator {
     this.locs = enrichLocations(data, meta.supportPoints, this.T);
     this.mouse = null;
     this.hoverDirty = false;
+    this.opening = null; // where goWelcome put the camera: { position, target } until somebody moves it (reopen)
   }
 
   init() {
@@ -116,6 +118,7 @@ class FootwearSimulator {
       const w = this.container.clientWidth, h = this.container.clientHeight;
       this.nav.resize(w, h);
       r.setSize(w, h);
+      this.reopen();
       this.hoverDirty = true;
     };
     window.addEventListener("resize", this.onResize);
@@ -182,12 +185,35 @@ class FootwearSimulator {
     else this.flyTo(p.pos, p.target);
   }
 
-  // The first view a visitor gets (Page.welcome): low in the packing area, the benches and the take-away line in front of the lens, the racks behind (where the film of the arrival ends)
+  // The first view a visitor gets (Page.welcome): low in the packing area, the benches and the take-away line in front of the lens, the racks behind (where the film of the arrival ends).
+  // On a canvas that is taller than wide (a phone upright, a narrow window) that view shows the take-away line and an empty bench, the people being off to the right: the camera then
+  // stands in the same hall at the packer closest to the place of the wide view, a person at work large under the card (openingView.js; docs/design/static-site.md, First sight).
   goWelcome() {
     this.focus = null;
-    this.nav.goTo(new Vector3(22.8, 2.7, 10.6), new Vector3(17, 1.05, 5.0));
+    this.placeOpening();
     this.camera = this.nav.activeCamera;
     this.hoverDirty = true;
+  }
+
+  placeOpening() {
+    const wide = { position: new Vector3(22.8, 2.7, 10.6), target: new Vector3(17, 1.05, 5.0) };
+    const sim = this.timeline && this.timeline.sim, from = { x: wide.position.x, z: wide.position.z };
+    const benches = ((sim && sim.anchors && sim.anchors.packTables) || []).slice(0, (sim && sim.packStationCount) || 0);
+    const bench = benches.reduce((a, b) => (!a || Math.hypot(b.x - from.x, b.z - from.z) < Math.hypot(a.x - from.x, a.z - from.z) ? b : a), null);
+    // only in the hall the wide view is made for: a bench farther off is another room (the visitor's own), where the wide view stays as it was
+    const view = bench && Math.hypot(bench.x - from.x, bench.z - from.z) < 8 && openingView({ width: this.container.clientWidth, height: this.container.clientHeight, person: { x: bench.x - 0.1, z: bench.z + 0.7 } }); // where the packer stands at the bench (BENCH_X, BENCH_Z of sim/subsystems/line.js)
+    this.nav.goTo(view ? new Vector3(...view.position) : wide.position, view ? new Vector3(...view.target) : wide.target);
+    this.opening = { position: this.nav.camera.position.clone(), target: this.nav.target.clone() }; // where it stands, to see whether somebody has moved it since (reopen)
+  }
+
+  // The canvas changed its shape (the phone is turned, the window resized): a camera still where the opening view put it is put where the opening view of the new shape is; one that has been
+  // touched since (dragged, zoomed, keys, a preset, Follow, a flight) stays where the visitor left it.
+  reopen() {
+    const o = this.opening, nav = this.nav;
+    if (!o) return;
+    const here = nav.mode === "orbit" && !nav.followAgent && !this.flight && nav.camera.position.distanceToSquared(o.position) < 1e-6 && nav.target.distanceToSquared(o.target) < 1e-6;
+    if (here) this.placeOpening(); else this.opening = null;
+    if (here) this.camera = nav.activeCamera;
   }
 
   // The day opens behind the first picker out (Page.ownDay): somebody pushing a trolley is always in the picture, where the overview is mostly bare floor.

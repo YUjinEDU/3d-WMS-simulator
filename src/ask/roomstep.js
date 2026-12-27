@@ -61,7 +61,7 @@
     // without one the answer can only list the crews.
     function deadlineField() {
       const el = window.AskView.maker(document), pageField = document.getElementById("ask-deadline"), w = W();
-      const input = el("input", { id: "ask-room-deadline", type: "text", inputmode: "numeric", autocomplete: "off", placeholder: "15:00", "aria-describedby": "ask-room-deadline-hint", size: "6" });
+      const input = el("input", { id: "ask-room-deadline", type: "text", inputmode: "numeric", autocomplete: "off", placeholder: w.deadlineExample, "aria-describedby": "ask-room-deadline-hint", size: "6" });
       input.value = pageField ? pageField.value : "";
       input.addEventListener("input", () => { const p = document.getElementById("ask-deadline"); if (p) p.value = input.value; });
       if (pageField) pageField.addEventListener("input", () => { input.value = pageField.value; });

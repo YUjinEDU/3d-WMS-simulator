@@ -1256,6 +1256,12 @@ test("why: the tool runs the crew, then the change, and says what it gave", asyn
   assert.match(v.text, /\nYou can also say: --[^\n]*\.\n$/);
 });
 
+test("relations: changed files whose answer is known to follow hold on two small files (relations.js --quick)", () => {
+  const out = spawnSync(process.execPath, [path.join(__dirname, "relations.js"), "--quick", "--jobs", String(Math.min(2, ctx.jobs))], { encoding: "utf8", env: process.env });
+  assert.equal(out.status, 0, out.stdout + out.stderr.split("\n").filter((l) => !/trials$/.test(l)).join("\n"));
+  assert.match(out.stdout, /\| why agrees with people \| 2 \| 2 \| 0 \|/);
+});
+
 test("mcp: both protocol eras, errors, progress, cancelling", async () => {
   const child = spawn(process.execPath, [CLI, "mcp"], { cwd: home, stdio: ["pipe", "pipe", "ignore"] }), got = [], waiting = [];
   require("node:readline").createInterface({ input: child.stdout }).on("line", (l) => { got.push(JSON.parse(l)); waiting.splice(0).forEach((f) => f()); });

@@ -63,7 +63,7 @@ from the same `WarehouseSim` instance as headless runs.
 ├── lab/                   Local lab: CLI (lab/cli.js), Python module, MCP server, the people and why answers
 ├── src/
 │   ├── app.js             Browser entry of the 3D page
-│   ├── ask/               The answer page (/, the front door): drop a file, read the answer; its engine runs the lab in the browser
+│   ├── ask/               My orders (/ask/, a function of the simulator): drop a file, read the answer; its engine runs the lab in the browser
 │   ├── static/            index.html, styles, font
 │   └── core/
 │       ├── FootwearSimulator.js, Page.js, footwearLayout.js   3D scene, list of warehouses, layout loader

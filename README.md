@@ -25,7 +25,7 @@
 
 Drop an order file from your shop or WMS, draw your room in seven numbers, and the simulator plays your day: how many
 people you need, why orders are late, and what changes if the shelves move. Your file stays on your computer.
-[Put in your own warehouse](docs/your-warehouse.md)
+**[Try it with your orders](https://yujinedu.github.io/3d-WMS-simulator/ask/)** · [What to measure in your warehouse](docs/your-warehouse.md)
 
 <!-- Film: npm run film:room3d (scripts/e2e/film_room3d.js); its room and numbers are in docs/img/film/room3d.json. -->
 <img src="docs/img/film/room3d-en.webp" alt="Three cuts of your own room: in 3D a picker followed from behind takes a box from the shelf into the tote; on the people page the aisles are pressed up from 3 to 6 and the drawing grows; the same room in 3D from above with the crew of the answer at work" width="100%">
@@ -79,7 +79,7 @@ off the shelf.
 
 **In your browser:** <https://yujinedu.github.io/3d-WMS-simulator/>. Nothing to install; the day is already running.
 
-**On your computer,** with [Git](https://git-scm.com/downloads) and [Node.js](https://nodejs.org/) 20 or newer:
+**On your computer,** with [Git](https://git-scm.com/downloads) and [Node.js](https://nodejs.org/) 20.9 or newer:
 
 ```bash
 git clone --depth 1 https://github.com/YUjinEDU/3d-WMS-simulator.git

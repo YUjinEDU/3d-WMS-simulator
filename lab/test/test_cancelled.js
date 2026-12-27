@@ -4,6 +4,7 @@
 const assert = require("node:assert/strict");
 const { readTable } = require("../lib/orders");
 const { pageNote, pageRefusal, NOTES } = require("../lib/noteWords");
+const { readingSentence } = require("../lib/columns");
 
 const read = (text, columns) => readTable(text, columns ? { columns } : {});
 const orders = (t) => new Set(t.items.map((i) => i.order)).size, units = (t) => t.items.reduce((s, i) => s + i.qty, 0);
@@ -136,6 +137,15 @@ ok("a yes/no column named cancelled: Y/N, TRUE/FALSE, 1/0, 예/아니오 each ca
   }
   const some = read(FLAGS("Cancelled", "Y", "", "", "")); // a yes on one line and nothing on the others: the file does not write order fields once, so it is that line only
   assert.equal(orders(some), 3); assert.equal(units(some), 9);
+});
+ok("1 and 0 under a name that speaks of units is a count, whatever its values: a line of five with one unit cancelled is not left out", () => {
+  const PARTIAL = (head, one) => `Order No,SKU,Qty,Order Date,${head}\nA1,TEA-1,5,2026-12-28 08:15,${one}\nA1,TEA-2,2,2026-12-28 08:15,0\nA2,TEA-3,1,2026-12-28 08:16,0\n`;
+  for (const head of ["Cancelled Units", "Cancelled pcs", "Cancelled count", "Units cancelled", "Cancelled items", "취소 개수", "취소건수", "취소수"]) for (const one of ["1", "2"]) {
+    const t = read(PARTIAL(head, one)); assert.equal(t.cancelled, undefined, `${head} ${one}`); assert.equal(units(t), 8, `${head} ${one}`);
+  }
+  const said = read(PARTIAL("Cancelled Units", "1")); assert.match(readingSentence(said), /"Cancelled Units" \(looks like a quantity\)/, "the column is named as one that was not used");
+  for (const head of ["Cancelled", "Cancelled?", "is_cancelled", "Order cancelled", "Cancelled flag", "Cancelled (Y/N)", "취소", "취소여부", "주문취소여부"]) assert.equal(units(read(PARTIAL(head, "1"))), 3, head);
+  assert.equal(units(read(PARTIAL("Cancelled Units", "1"), { cancelled: "Cancelled Units" })), 3, "the visitor can still name it as the mark");
 });
 ok("a count named cancelled stays a count; one value that is no yes or no, and all-no, mark nothing", () => {
   for (const v of [["0", "1", "2", "0"], ["0", "3", "0", "0"], ["N", "n/a", "N", "N"], ["N", "2026-12-02", "N", "N"], ["N", "N", "N", "N"], ["", "", "", ""]]) {

@@ -32,22 +32,22 @@ sellers stand if you say so (7).*
 6. **What does one person carry.** What one person takes on one round, counted in shoe boxes (33 × 20 × 12 cm, or the same volume of your goods): a basket about 4, a big tote or crate 8, a cart about 24. *Command line:* `carry=4`
 7. **Do your best sellers stand next to packing.** In the aisles next to packing, at the front of every aisle, or in no order. If you do not know, say so: the form then counts both. *Command line:* `products=scattered`
 
-**Packing not in the middle** (command line only; the form draws it in the middle). The table can stand at the left or the right end of the front wall: `packing=left` or `packing=right`
+**Packing not in the middle.** The table can stand at the left or the right end of the front wall: the form asks it under *2. People and packing*, the command line takes `packing=left` or `packing=right`
 in `--room` or `--now` (`middle` is the default). Left and right are as the plan shows them: the front wall at the bottom, aisle 1 on the left. A table on a side wall: take the nearer end of the front wall.
 In the shop below the table at the left end gives the same slowest try (4 h 13 min, so the deadline of 8 h 00 min holds; the best try 3 h 06 min instead of 3 h 05 min), and `rooms --then packing=left` counts 6 % more walking, about 4 minutes a day.
 
 Three more things the room does not tell the tool, and they move the answer more than most of the room does:
 
 - **A deadline.** The page asks "Every order packed by (optional)"; the command line takes `--deadline 12:00`, or minutes after the start.
-  Give the one you really have. Without one the answer lists up to three crews and when each would be done, and asks you to say when it has to be out
-  (the first two examples show it).
+  Give the one you really have. Without one the answer names the crew after which another person saves little (under 15 minutes) or, when every further person still saves time, lists up to three crews
+  and when each would be done, and asks you to say when it has to be out (the first two examples show it).
 - **How many different products you keep in all.** The file shows only what was ordered; products nobody ordered also take up shelves.
   The form counts with the products of your file, so with a file of one day the walking comes out too short. The command line takes
   `--products 600`.
 - **How many order lines one person picks in an hour of picking** (breaks and other jobs not counted). Take yesterday's pick lists and
   the clock: a stretch in which one person only picked, the lines on the lists they finished, divided by the hours. A line is one product on one
   order, whatever the quantity. Between 50 and 100 is ordinary for shelves ([why those numbers, and what real people do](data/pick-rates.md)).
-  The form asks it under *What people carry, and how fast*; the command line takes `pace=50` in `--room`. Left empty, the simulation's own pace (15 s at a shelf) is used, and the answer
+  The form asks it under *2. People and packing*; the command line takes `pace=50` in `--room`. Left empty, the simulation's own pace (15 s at a shelf) is used, and the answer
   says what that makes in your room: "One person picks about 83 order lines an hour here, a guess" (the garage below; the shop 72, the company 106).
   The examples show how much it moves. At 50 lines an hour the garage's plan finishes by 11:44 instead of 10:20 (the deadline of 12:00 still holds), the shop's within 5 h 51 min instead of 4 h 13 min,
   and the small company, which meets 11:30 at its own 106, cannot with any crew of up to 8 pickers (it finishes at 11:24 at best). Your hour of picking holds waiting that the simulation adds again,
@@ -71,8 +71,8 @@ So even the smallest room is 10.4 m deep (2.4 m of shelf and 8 m of ends); a bui
 
 ## 2. In the page
 
-Open the answer page of this project (the published page, or `npm start` and http://localhost:3001).
-It opens on a finished example. Under **Try your own orders and warehouse**:
+Open the [simulator](https://yujinedu.github.io/3d-WMS-simulator/) (or `npm start` and http://localhost:3001) and press **My orders** at the top.
+The page opens on a finished example; what you fill in stands beside it, on a phone above it:
 
 1. **Your orders.** Drop your order file on the dashed box (CSV or Excel; it stays on your computer), and, if you have one, type the deadline.
    Without a file you can still describe a room: the page then plays the example's orders in it.
@@ -80,15 +80,15 @@ It opens on a finished example. Under **Try your own orders and warehouse**:
    Fill in 1 to 5 of the table with the **+** and **−** buttons or by typing (metres or feet), then step 2 *People and packing* (6; the lines an hour may stay empty, the packing table is in the middle until you say otherwise) and the
    question about the best sellers (7).
 
-   <img src="img/your-warehouse/form-en.png" alt="The room form of the answer page: the plan of the room at the top, five numbers (aisles, length, width, shelves, products on a shelf), the question about the best sellers, what people carry, and below them the line with the number of places and the button How many people does this room need?" width="480">
+   <img src="img/your-warehouse/form-en.png" alt="The room form of My orders with its first guess: on the left five numbers (aisles, length, width, shelves, products on a shelf), what one person carries, the lines an hour, the place of the packing table, the number of places and the button How many people does this room need?; on the right the plan of the room, 49 ft across and 58 ft deep." width="640">
 
    Check three lines before you go on: **"The floor with packing: X across, Y deep"** is the size of the room the tool built: compare it with your building;
    **"N places. Your file has M products: …"** says whether your products fit; if they do not, it says which one number would make them fit.
 3. **How many people does this room need?** Press the button. The answer is the same sentence as on the command line, with the chart of the crews (the deadline is asked once more just above the button):
 
-   <img src="img/your-warehouse/answer-en.png" alt="The answer for a room, as the page was on the morning of 2026-12-27: 3 pickers and 2 packers are enough, the last order is packed at 07:55, the line 'This is your room on a few guesses', and the chart of the crews." width="480">
+   <img src="img/your-warehouse/answer-en.png" alt="The answer for a room, with a small sample file: 2 pickers and 1 packer are enough, the last order is packed at 08:10, the button Watch this day in 3D, the line This is your room on a few guesses, and the chart of the crews." width="640">
 
-4. Read **What was assumed** (below the answer) before you trust a number: its first lines, "The room: …" and "People carry …", repeat your room in words. Compare them with your plan.
+4. Open **What it assumes, and its limits** (below the answer) before you trust a number: its first lines, "The room: …" and "People carry …", repeat your room in words. Compare them with your plan.
 5. **What if I change it?** (under the form) fills a second room with one change (one aisle more and each shorter, wider aisles, best sellers next to packing) and counts how far people walk in each.
    Then **How many people would the changed room need?** asks the question of step 3 for the changed room, with your file and your deadline, and puts both crews on one line: "Your room as it is: …. As you would change it: …."
    The button stays dim until the changed room holds your products. On the command line it is the same command with the other room (the shop below: 7 aisles of 6 m instead of 6 of 7.2 m: 2 pickers and 2 packers in both, within 4 h 04 min on the slowest try instead of 4 h 13 min).
@@ -96,7 +96,7 @@ It opens on a finished example. Under **Try your own orders and warehouse**:
 6. **Watch this day in 3D** (under the answer) opens your room as the form drew it, with your crew and your orders coming in at their times. It has no door, windows or columns, the shelves are the
    engine's (a shoe box of one size to a product) and are empty at the end, because nobody refills. [What is weak](design/room-in-3d.md#what-is-weak)
 
-*The pictures are of the page on the morning of 2026-12-27 (a form with its first guess, not your room). Since then the first sentence of an answer is the crew, and the deadline is asked once more above the button; the words under the pictures, and the quotes below, are of the page and the tool as they are now.*
+*The pictures are the page as the check in Chrome takes it: the form with its first guess, and the answer for a sample file in a small room. They are not your room, and not one of the three below.*
 
 ## 3. Three rooms, three runs
 
@@ -202,7 +202,7 @@ node lab/cli.js people lab/samples/people/morning_peak.csv --room "aisles=12 len
 ### If you know where your products stand
 
 Without a list the tool puts your best sellers next to packing (ranked by the sales of the file's other days) or, if you say so, in no order. If you keep a list of where each product stands today
-(a stock list: the product as in your orders, and its place code), give it with `--where`; `people`, `why` and `rooms` take it; the form has no place for it yet (command line only).
+(a stock list: the product as in your orders, and its place code), give it: in the form, once your order file is dropped, under *Or give your list of where each product stands*; on the command line with `--where` (`people`, `why` and `rooms` take it).
 [`lab/samples/people/webshop_places.csv`](../lab/samples/people/webshop_places.csv) is an invented one for `webshop.csv` (58 products in the order of their names, 2 aisles of 7 bays of 4 shelves, codes like `A-01-1`).
 With a list the room needs only the length of an aisle and its width: the aisles and shelves are the list's.
 

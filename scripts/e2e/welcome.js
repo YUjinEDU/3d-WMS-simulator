@@ -97,6 +97,10 @@ async function run() {
     await go(new URL("?depot=RANDOM&debug=1&lang=en#x", oldThreeD("http://localhost:3001/")).href);
     await waitFor("!!window.__wms?.timeline");
     assert.equal(await ev("location.pathname + location.search + location.hash"), base.pathname + "?depot=RANDOM&debug=1&lang=en#x", "3d/ forwards to the root with the query and the hash");
+    // and a link with a room of the time when My orders was the root: on to ask/, the room and the language kept, the form open on it or one press away
+    await go(at({}) + (at({}).includes("?") ? "&" : "?") + "lang=en&room=6-9.6-1.5-4-6-m-u");
+    await waitFor("location.pathname.endsWith('/ask/') && !!document.getElementById('ask-app')");
+    assert.ok(await ev("/lang=en/.test(location.search) && /[?#&]room=6-9\\.6/.test(location.search + location.hash)"), "a root link with a room arrives at My orders with the room: " + await ev("location.href"));
 
     // 8. a device with no WebGL: one sentence and the link to ask/, and no warehouse
     const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: "HTMLCanvasElement.prototype.getContext = function () { return null; };" });

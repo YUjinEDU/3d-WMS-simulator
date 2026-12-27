@@ -3,6 +3,7 @@
 .race.preparing { min-height: 18rem; color: var(--muted); }
 .racetop { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; }
 .racetop h2 { margin: 0; }
+.race .raceone { margin: 0.15rem 0 0; }
 .raceclock { margin: 0; font-size: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
 .rooms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; margin-top: 0.75rem; }
 .room .map { position: relative; border: 2px solid var(--line); border-radius: 3px; background: var(--bg); }
