@@ -137,7 +137,9 @@
   function contentOf(state, W) {
     const base = { kind: state.kind, tone: "ok", label: null, reading: null, headline: null, rest: null, limit: null, caution: null, notice: null, chart: null, charts: null, parts: null, table: null, tables: null,
       assumed: null, notCovered: null, problems: null, days: null, refusal: null, columns: null, ask: null, progress: null, error: null, actions: [], status: "" };
-    const label = state.label === "example" ? W.exampleLabel : state.label === "late" ? W.lateLabel : W.yoursLabel(String(state.fileName || W.pastedName));
+    // inRoom: asked with the visitor's room (page.js); exampleOrders: the example's orders in it, no file of their own yet
+    const label = state.inRoom ? (state.exampleOrders ? W.exampleRoomLabel : W.roomLabel(String(state.fileName || W.pastedName)))
+      : state.label === "example" ? W.exampleLabel : state.label === "late" ? W.lateLabel : W.yoursLabel(String(state.fileName || W.pastedName));
     if (state.kind === "reading") return { ...base, tone: "busy", label, progress: { text: W.reading(String(state.fileName || W.pastedName)), crews: null }, actions: ["cancel"], status: W.reading(String(state.fileName || W.pastedName)) };
     if (state.kind === "cancelled") return { ...base, tone: "warn", label, headline: W.cancelled, actions: ["back"], status: W.cancelled };
     if (state.kind === "error") return { ...base, tone: "bad", label, error: { head: W.errorHead, text: W.errorText, detail: String(state.error || "") }, actions: ["retry", "back"], status: W.errorHead };
@@ -161,7 +163,8 @@
       return { ...base, tone: "bad", label, ...r, actions: ["back"], status: r.refusal.head };
     }
     const { words, notice } = wordsFor(answer, W), partial = state.kind === "partial" || state.kind === "running";
-    const done = { label, reading: readingOf(answer, W), caution: W.caution, notCovered: { open: [], more: W.notCovered, moreText: W.moreNotCovered(W.notCovered.length) }, actions: partial ? ["cancel"] : state.label === "yours" ? ["back"] : [],
+    const notCovered = state.inRoom ? W.notCoveredRoom : W.notCovered;
+    const done = { label, reading: readingOf(answer, W), caution: state.inRoom ? W.cautionRoom : W.caution, notCovered: { open: [], more: notCovered, moreText: W.moreNotCovered(notCovered.length) }, actions: partial ? ["cancel"] : state.label === "yours" ? ["back"] : [],
       status: partial ? W.status.partial : state.label === "yours" ? W.status.final : W.status.example };
     if (answer.parts) {
       // A file of several days: one headline over the days, then each day's answer and chart (one scale); what is assumed is said once.
