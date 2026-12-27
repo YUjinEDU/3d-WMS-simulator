@@ -4,6 +4,7 @@
 // corridor, picking aisles between them, three dock doors. Anything else is refused, never approximated.
 const { parse, pickColumns, write } = require("./csv");
 const { LIMITS } = require("./roomCount"); // the form's range, written once
+const { PACKING } = require("../../src/core/sim/floorPlan"); // where the tables stand: the floor's own list
 
 const CAD = Object.freeze({ northAisles: 9, southAisles: 7, westBays: 6, eastBays: 6, reserveLevels: 2 });
 // eastBays counts the bay above the centre aisle (levels 3-4 only), as the CAD plan's 6 do: n east bays leave n - 1 on
@@ -30,7 +31,7 @@ const BLOCK_KEYS = Object.freeze({
   aisleLengthM: `how long each aisle is in metres, ${(LIMITS.bays[0] * 1.2).toFixed(1)} to ${LIMITS.bays[1] * 1.2} (shelf bays of 1.2 m: ${LIMITS.bays[0]} to ${LIMITS.bays[1]} bays)`,
   aisleWidthM: "metres clear between the shelves of an aisle, 1.2 to 2.4",
   levels: "shelves one above the other, 1 to 6, every one a pick shelf (no reserve above)",
-  packing: '"front-middle": packing tables against the front wall, in the middle (the only place the pilot builds)',
+  packing: '"front-middle" (default), "front-left" or "front-right": the packing tables against the front wall, in the middle or at the end level with aisle 1 (left) or the last aisle (right), seen from above with packing at the bottom',
   productsPerShelf: "how many different products stand on one shelf of 1.2 m, 1 to 40 (default 6)",
   placement: "the file's own products in their places, [[place id, product], ...], as lab/lib/roomFill.js gives them; absent: the dataset's footwear by demand",
 });
@@ -52,7 +53,7 @@ function normalizeBlock(input) {
   else if (bays < LIMITS.bays[0] || bays > LIMITS.bays[1]) wrong.push(`aisleLengthM ${v.aisleLengthM} m is ${bays} bays; it must be ${BLOCK_KEYS.aisleLengthM}`);
   if (!num("aisleWidthM") || v.aisleWidthM < 1.2 || v.aisleWidthM > 2.4) wrong.push(`aisleWidthM is ${JSON.stringify(v.aisleWidthM)}; it must be ${BLOCK_KEYS.aisleWidthM} (narrower than 1.2 m a person with a tote cannot turn round; wider than 2.4 m is not checked)`);
   if (!Number.isInteger(v.levels) || v.levels < 1 || v.levels > 6) wrong.push(`levels is ${JSON.stringify(v.levels)}; it must be ${BLOCK_KEYS.levels}`);
-  if (v.packing !== "front-middle") wrong.push(`packing is ${JSON.stringify(v.packing)}; it must be ${BLOCK_KEYS.packing}`);
+  if (!PACKING.includes(v.packing)) wrong.push(`packing is ${JSON.stringify(v.packing)}; it must be ${BLOCK_KEYS.packing}`);
   const per = v.productsPerShelf ?? 6;
   if (!Number.isInteger(per) || per < 1 || per > 40) wrong.push(`productsPerShelf is ${JSON.stringify(v.productsPerShelf)}; it must be ${BLOCK_KEYS.productsPerShelf}`);
   // A placement is the list, or (in a frozen job, spec.js freeze) the hash of its text among the inputs.
@@ -89,7 +90,7 @@ function compileBlock(refs, demand, strategy, input, staffed, placement = null) 
       parameters: { ...shown, bays: spec.bays, ...(own && { placedProducts: own.length }) }, changed: Object.keys(shown), pickLocations: layout.locs.length, reserveLocations: 0, addedLocations: 0, editedLocations: 0,
       hallM: { long: +(f.walls.east - f.walls.west).toFixed(2), deep: +(f.walls.south - f.walls.north).toFixed(2) },
       notes: [
-        `One block: ${spec.aisles} aisles of ${spec.bays} shelf bays (${(spec.bays * BAY_LEN_M).toFixed(1)} m), ${spec.aisleWidth} m clear, ${spec.levels} shelves, a 1.5 m cross aisle at the back and a 2.5 m one at the front, packing against the front wall in the middle.`,
+        `One block: ${spec.aisles} aisles of ${spec.bays} shelf bays (${(spec.bays * BAY_LEN_M).toFixed(1)} m), ${spec.aisleWidth} m clear, ${spec.levels} shelves, a 1.5 m cross aisle at the back and a 2.5 m one at the front, packing against the front wall ${{ "front-middle": "in the middle", "front-left": "at the left end, level with aisle 1", "front-right": `at the right end, level with aisle ${spec.aisles}` }[spec.packing]}.`,
         own ? `The shelves hold the ${own.length} products of your file, up to ${spec.productsPerShelf} on a shelf, in the places the count gives them (lab/lib/roomCount.js); ${stocked} of ${layout.locs.length} shelves hold a product.`
           : `A shelf of one bay holds ${CELLS_PER_SHELF} shoe boxes, one product each; ${stocked} of ${layout.locs.length} shelves hold a product, the most-demanded nearest the front (a guess, not the dataset's slotting).`,
         "Pickers walk with a tote of 4 shoe-box places at 1.2 m/s (guesses; settings tripUnits and walkSpeedTote); people pass each other freely and nothing is charged for it (setting companySec, default 0); walls, racks and tables stay solid.",
