@@ -132,12 +132,12 @@ function buildShelving(root, f, levels, top) {
   );
 }
 
-/** The floor: the hall's concrete in 4 m slabs, its baked shade (pools of light along the aisles, contact shade under racks and tables). */
+/** The floor: the hall's concrete in 3 m slabs (a shop's floor is cut finer than the hall's 6 m), its baked shade (pools of light along the aisles, contact shade under racks and tables). */
 function buildFloor(root, f, W) {
   const w = W.east - W.west + 2 * T, d = W.south - W.north + 2 * T, cx = (W.west + W.east) / 2, cz = (W.north + W.south) / 2;
   const geo = new PlaneGeometry(w, d);
   geo.rotateX(-Math.PI / 2);
-  const floor = new Mesh(geo, concreteMaterial(w / 4, d / 4));
+  const floor = new Mesh(geo, concreteMaterial(w / 3, d / 3));
   floor.position.set(cx, 0, cz);
   floor.receiveShadow = true;
   root.add(floor);

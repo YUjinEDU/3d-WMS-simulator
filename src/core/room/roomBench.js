@@ -4,13 +4,13 @@
 // while the station packs, filling with the job's pairs as the job goes (packStations[k].activeJob), and under the bench the totes of the
 // orders waiting to be packed (the sim's packing queues, spread over the staffed tables).
 import { Group, MeshLambertMaterial } from "three";
-import { Kit, C, instanced as pool, setInstance, commit, bodyMat } from "../footwear/assets/kit";
+import { Kit, QuadKit, C, instanced as pool, setInstance, commit, bodyMat, labelAtlas, atlasMaterial } from "../footwear/assets/kit";
 import { bench, monitor, scanner, labelPrinter, tapeDispenser } from "../footwear/assets/packing";
 import { cardboardTexture } from "../footwear/textures";
 import { SHOEBOX_COLORS } from "../footwear/palette";
 import { hashString } from "../footwear/util3d";
 
-const W = 1.6, D = 0.8, TOP = 0.92; // the bench along the table (local x = the engine's z), its depth (local -z towards the wall), its top
+const W = 1.6, D = 0.8, TOP = 0.92, BOARD_Y = 2.12; // the bench along the table (local x = the engine's z), its depth (local -z towards the wall), its top
 const CARTON = { x: 0.32, z: 0.1, w: 0.5, d: 0.36, h: 0.26 }; // the open carton in front of the packer (who stands at local x 0.45)
 const PAIR = { w: 0.155, h: 0.11, d: 0.32 };
 const TOTE = { w: 0.6, h: 0.24, d: 0.4 }, TOTES = [[-0.38, 0], [0.38, 0], [-0.38, 1], [0.38, 1]]; // under the bench, two side by side, two high
@@ -53,6 +53,20 @@ export default class RoomBenches {
       root.add(g);
       return { group: g, carton, table: tb, shown: -1, waiting: -1 };
     });
+    // Each bench's board, teal as the hall's packing station sign (building.js "I/O PICKING STATION"), on two rods from its upper
+    // frame: "PACK 1", "PACK 2" ... in the hall's English, as all its signs are. Drawn after the mirror (their text must read), so the
+    // boards are the scene's (this.signs), at the bench's place in the scene's coordinates.
+    const atlas = labelAtlas(this.tables.map((tb, k) => ({ text: `PACK ${k + 1}`, bg: "#138a8a", fg: "#ffffff" })), { cellW: 256, cellH: 80, cols: 4, font: 'bold 50px "Pretendard Variable", Arial' });
+    const faces = new QuadKit(), plates = new Kit(), rods = new Kit();
+    this.tables.forEach((tb, k) => {
+      const x = tb.x + D / 2 - 0.08, z = -tb.z; // the scene's coordinates: over the bench's back posts (z mirrored)
+      plates.box(0.03, 0.26, 0.82, x, BOARD_Y, z, 0x0e6d6d);
+      faces.quad(0.8, 0.24, x - 0.017, BOARD_Y, z, atlas.rect(k), { ry: -Math.PI / 2 });
+      faces.quad(0.8, 0.24, x + 0.017, BOARD_Y, z, atlas.rect(k), { ry: Math.PI / 2 });
+      for (const dz of [-0.3, 0.3]) rods.box(0.015, BOARD_Y - 0.13 - 1.9, 0.015, x, (BOARD_Y - 0.13 + 1.9) / 2, z + dz, C.galvDark);
+    });
+    this.signs = new Group();
+    this.signs.add(plates.mesh(bodyMat(), { cast: false }), rods.mesh(bodyMat(), { cast: false }), faces.mesh(atlasMaterial(atlas.texture), { cast: false, receive: false }));
     this.pairs = pool(new MeshLambertMaterial({ color: 0xffffff, map: cardboardTexture() }), 6 * this.benches.length);
     this.totes = pool(new MeshLambertMaterial({ color: 0xffffff }), TOTES.length * this.benches.length);
     root.add(this.pairs, this.totes);

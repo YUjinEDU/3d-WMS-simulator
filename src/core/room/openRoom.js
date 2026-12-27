@@ -55,12 +55,14 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = "./
   host.append(view, bar);
 
   // The scene: the room's layout as the sim has it (the same call roomSim makes), mirrored as the form draws it.
+  const marks = { open: Math.round(performance.now()) }; // ms since the page's navigation: the room's code here, the scene built, its environment, every program compiled
   const { layout } = roomLayout(seen.floor, seen.initial.strategy), f = layout.floor, spec = seen.floor.spec;
   const scene = new Scene();
   scene.background = new Color(SKY);
   const room = buildRoom(layout, spec.levels, seen.crew.pickers), W = room.walls; // the walls as the form draws them (roomWalls.js)
   scene.add(room.root, room.signs);
   const packers = buildPackers(layout, room.root), benches = new RoomBenches(room.root, f);
+  scene.add(benches.signs);
   benches.cartons.forEach((c, k) => { if (packers[k]) packers[k].carton = c; });
   const stock = new RoomStock(room.root, spec.productsPerShelf);
   const people = new RoomPeople(room.root, seen.floor.carry, { tags: true });
@@ -72,7 +74,9 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = "./
   // The hall's light (footwear/lighting.js): its environment for the steel and the polished floor, sky and ground fill, the warm key light
   // with soft shadows and the cool fill. The key comes from high over the packing side and a little from the drawing's right, so the
   // shelving's shadows fall mostly along the aisles (a low sun across them drew grey bands in the spike).
+  marks.built = Math.round(performance.now());
   scene.environment = warehouseEnvironment(renderer);
+  marks.environment = Math.round(performance.now());
   const { centre, span } = room, far = span * 1.4 + 14;
   warehouseLights(scene, toWorld(centre.x, 0, centre.z), {
     key: toWorld(0.42 * far, 0.86 * far, 0.22 * far), fill: toWorld(-0.5 * far, 0.6 * far, -0.6 * far),
@@ -261,7 +265,7 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = "./
   let last = performance.now(), running = true;
   // What the first visit costs (docs/design/room-in-3d.md, the table of the largest room): ms after the page's navigation began
   // until the first picture and the first picture that moved, and the bytes the page fetched until then.
-  const timing = { firstPictureMs: null, firstMoveMs: null, bytes: null };
+  const timing = { firstPictureMs: null, firstMoveMs: null, bytes: null, marks: marks };
   const fetched = () => (performance.getEntriesByType ? performance.getEntriesByType("resource").concat(performance.getEntriesByType("navigation")) : []).reduce((n, e) => n + (e.transferSize || e.encodedBodySize || 0), 0);
   function loop(now) {
     if (!running) return;
@@ -279,6 +283,7 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = "./
   for (const c of benches.cartons) c.visible = true;
   for (const u of people.pickers) if (u.carrier.load) u.carrier.load.visible = true;
   renderer.render(scene, camera);
+  marks.compiled = Math.round(performance.now());
   draw(0);
   cover(false);
   timing.firstPictureMs = Math.round(performance.now());
