@@ -27,26 +27,25 @@ pickers and packers you need, why orders are late, and whether moving shelves wo
   Orders placed round the clock wait for the morning: you say when work starts and when the day's orders close, and the answer says
   how many hours each crew is paid.
 - **Watch the day in a 3D warehouse**: `/3d/` opens by itself on a warehouse already at work, on a phone too. Drive the same engine
-  from Python or an AI agent (MCP).
+  from Python or an AI agent (MCP). Under an answer for your own orders and room, *Watch this day in 3D* opens **your** room as the form drew it, with your crew and your orders coming in at their times.
 - How fast do people really pick, and what does our picker do beside them: `docs/data/pick-rates.md`.
 
 **What it does not do**
 - Every room is **one rectangular block** of parallel aisles with packing at the front wall (in the middle, or at either end on the command line): two blocks, an L, packing
   at the side, pallets on the floor and two storeys are not drawn, and `docs/your-warehouse.md` says which way the answer errs for each.
   People pass each other in the aisles at no cost. 1 to 8 pickers and as many packers; a person carries 1 to 24 boxes (more is refused: a trip is closed after 24 units of orders).
-- The 3D warehouse shows the footwear warehouse of the example, not your room. An answer for a file without a room is played in that
-  warehouse too (three corridors, 1.47 m aisles, packing in the middle); compare crew sizes with each other rather than reading the
+- The 3D view of your own room has no door, windows or columns, the shelves are the engine's (bays of 1.2 m, a shoe box of one size to a product), they are empty at the end because nobody refills, and a cart is a picture.
+  An answer for a file without a room is played in the footwear warehouse of the example (three corridors, 1.47 m aisles, packing in the middle); compare crew sizes with each other rather than reading the
   clock times as a forecast.
-- Moving shelves is counted in steps walked, not played through: when the last order is packed in the changed room is not simulated.
+- Moving shelves is counted in steps walked. The crew and the finish of the changed room come from asking the question of it (a second day played), and no single answer sets the two finishes side by side with a range.
 - Stock: every ordered product is assumed to be on its shelf; nobody refills.
 - How fast your people pick is not an input yet; the answer uses the pace of a real shoe warehouse (about 70 lines an hour with a tote,
   115 with a cart).
 
 **Known faults**
-- Without a deadline the answer can only list crews and when each is done; it cannot say which you need. Give your deadline.
 - The rooms line "closing up all N products on the N places nearest packing would walk X % less" counts only the products in your file unless you say how
-  many you keep (`--products`); it says so, but the page's form has no place for the number yet, so do not act on it when you keep many more.
-- The page does not take your own list of where products stand (`--where`) or the place of the packing table; the terminal does.
+  many you keep (`--products`); it says so, but the form has no place for the number yet, so do not act on it when you keep many more.
+- The form has no place for your own list of where products stand (`--where`) or for the place of the packing table; the terminal has.
 - Crowding costs too much in the example warehouse: against a real pick log, a colleague in the same aisle costs 7 s a pick here and
   2 s there (`docs/data/model-check.md`). Read a crowding loss as a worst case for narrow aisles.
 - The order reader can be wrong without saying so: 2 of 51 test files with real programs' column names. Check the columns named

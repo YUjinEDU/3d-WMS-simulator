@@ -29,7 +29,7 @@
 
 **포장대가 가운데가 아닐 때**(명령어에서만 됩니다. 양식은 가운데로 그립니다). 포장대는 앞벽의 왼쪽 끝이나 오른쪽 끝에 둘 수 있습니다. `--room`이나 `--now`에 `packing=left` 또는 `packing=right`를 쓰세요(기본은 `middle`).
 왼쪽과 오른쪽은 평면도에 보이는 대로입니다. 앞벽이 아래, 1번 통로가 왼쪽입니다. 옆벽에 있는 포장대는 앞벽에서 더 가까운 쪽 끝으로 잡으세요.
-아래 가게에서는 포장대를 왼쪽 끝에 두어도 답이 분 단위까지 같고(4시간 13분, 마감 8시간 00분을 지킵니다), `rooms --then packing=left`는 걷는 거리가 5% 늘어 하루 약 3분 더 걷는다고 셉니다.
+아래 가게에서는 포장대를 왼쪽 끝에 두어도 가장 느린 시도가 같고(4시간 13분, 마감 8시간 00분을 지킵니다. 가장 좋은 시도는 3시간 05분 대신 3시간 07분), `rooms --then packing=left`는 걷는 거리가 5% 늘어 하루 약 3분 더 걷는다고 셉니다.
 
 공간만으로는 도구가 알 수 없고, 공간의 대부분보다 답을 더 크게 움직이는 것이 몇 가지 더 있습니다.
 
@@ -76,7 +76,7 @@
    **"자리 N개. 파일의 상품은 M가지라서 …"** 는 상품이 다 들어가는지 말해 주고, 안 들어가면 어느 숫자 하나를 바꾸면 들어가는지 알려 줍니다.
 3. **이 창고에는 몇 명이 필요할까?** 단추를 누릅니다. 답은 명령어의 답과 같은 문장이고, 인원별 차트가 따라옵니다(마감은 단추 바로 위에서 한 번 더 묻습니다). 영어 화면의 예:
 
-   <img src="img/your-warehouse/answer-en.png" alt="한 창고에 대한 답(영어 화면): 피커 3명과 포장 인원 2명이면 충분하다, 마지막 주문은 07:55에 포장된다, '이것은 몇 가지 짐작으로 만든 여러분의 창고다'라는 줄, 인원별 차트." width="480">
+   <img src="img/your-warehouse/answer-en.png" alt="한 창고에 대한 답(영어 화면, 2026-12-27 오전의 페이지): 피커 3명과 포장 인원 2명이면 충분하다, 마지막 주문은 07:55에 포장된다, '이것은 몇 가지 짐작으로 만든 여러분의 창고다'라는 줄, 인원별 차트." width="480">
 
 4. 답을 믿기 전에 그 아래의 **가정한 것**을 읽으세요. 그 가운데 "방: …"과 "한 번에 신발 상자 … 나릅니다" 줄이 여러분의 창고를 말로 되풀이합니다. 평면도와 견주어 보세요.
 5. 양식 아래의 **바꾸면 어떻게 될까?** 는 두 번째 창고를 하나만 바꾸어(통로 하나 더 두고 대신 짧게, 더 넓은 통로, 잘 팔리는 상품을 포장대 옆으로) 채우고, 두 창고에서 사람이 얼마나 걷는지 셉니다.
@@ -84,7 +84,7 @@
    바꾼 창고에 상품이 다 들어가기 전에는 단추가 흐립니다. 명령어에서는 방만 바꾸어 같은 명령어를 쓰면 됩니다(아래 가게에서 7.2m 통로 6개 대신 6m 통로 7개로 하면 둘 다 피커 2명과 포장 인원 2명이고, 가장 느린 시도에서 4시간 13분 대신 4시간 04분 안에 끝납니다).
    페이지 주소에 여러분의 창고가 들어 있으니, 주소를 복사해 보내거나 나중에 돌아올 수 있습니다.
 
-*그림은 2026-12-27의 페이지입니다(처음 짐작한 창고이지 여러분의 창고가 아닙니다).*
+*그림은 2026-12-27 오전의 페이지입니다(처음 짐작한 창고이지 여러분의 창고가 아닙니다). 그 뒤로 답의 첫 문장은 인원이고, 마감은 단추 위에서 한 번 더 묻습니다. 그림 아래 설명과 아래의 인용은 지금의 페이지와 도구입니다.*
 
 ## 3. 세 공간, 세 번의 실행
 
@@ -126,6 +126,9 @@ node lab/cli.js people lab/samples/people/webshop.csv --room "aisles=2 length=8.
 node lab/cli.js people lab/samples/people/webshop.csv --room "aisles=2 length=8.4 width=1.2 shelves=4 per-shelf=8 carry=4" --deadline 12:00 --seeds 1,2,3 --jobs 2 --lang ko
 node lab/cli.js people lab/samples/people/webshop.csv --room "aisles=2 length=8.4 width=1.2 shelves=4 per-shelf=8 carry=8" --deadline 12:00 --seeds 1,2,3 --jobs 2 --lang ko
 node lab/cli.js rooms lab/samples/people/webshop.csv --now "aisles=2 length=8.4 width=1.2 shelves=4 per-shelf=8 carry=4" --then products=fronts --lang ko
+node lab/cli.js people lab/samples/people/webshop.csv --room "aisles=2 length=8.4 width=1.2 shelves=4 per-shelf=8 carry=4 products=scattered" --deadline 12:00 --seeds 1,2,3 --jobs 2 --lang ko
+node lab/cli.js people lab/samples/people/webshop.csv --room "aisles=20 length=30 width=1.2 shelves=4 per-shelf=8 carry=4" --deadline 12:00 --seeds 1,2,3 --jobs 2 --lang ko
+node lab/cli.js people lab/samples/people/webshop.csv --room "aisles=20 length=30 width=1.2 shelves=4 per-shelf=8 carry=4 products=scattered" --deadline 12:00 --seeds 1,2,3 --jobs 2 --lang ko
 ```
 </details>
 
@@ -156,6 +159,11 @@ node lab/cli.js rooms lab/samples/people/webshop.csv --now "aisles=2 length=8.4 
 node lab/cli.js people lab/samples/people/single_lines.csv --room "aisles=6 length=7.2 width=1.5 shelves=3 carry=4" --seeds 1,2,3 --jobs 2 --lang ko
 node lab/cli.js people lab/samples/people/single_lines.csv --room "aisles=6 length=7.2 width=1.5 shelves=3 carry=4" --deadline 480 --seeds 1,2,3 --jobs 2 --lang ko
 node lab/cli.js rooms lab/samples/people/single_lines.csv --now "aisles=6 length=7.2 width=1.5 shelves=3" --then "aisles=7 length=6" --products 600 --lang ko
+node lab/cli.js people lab/samples/people/single_lines.csv --room "aisles=7 length=6 width=1.5 shelves=3 carry=4" --deadline 480 --seeds 1,2,3 --jobs 2 --lang ko
+node lab/cli.js people lab/samples/people/single_lines.csv --room "aisles=6 length=7.2 width=1.5 shelves=3 carry=4 packing=left" --deadline 480 --seeds 1,2,3 --jobs 2 --lang ko
+node lab/cli.js rooms lab/samples/people/single_lines.csv --now "aisles=6 length=7.2 width=1.5 shelves=3" --then packing=left --products 600 --lang ko
+node lab/cli.js rooms lab/samples/people/single_lines.csv --now "aisles=6 length=7.2 width=1.5 shelves=3" --then "aisles=7 length=6" --products 216 --lang ko
+node lab/cli.js rooms lab/samples/people/single_lines.csv --now "aisles=6 length=7.2 width=1.5 shelves=3" --then "aisles=7 length=6" --products 1250 --lang ko
 ```
 </details>
 
@@ -176,20 +184,22 @@ node lab/cli.js rooms lab/samples/people/single_lines.csv --now "aisles=6 length
 ```
 node lab/cli.js people lab/samples/people/morning_peak.csv --room "aisles=12 length=9.6 width=1.5 shelves=4 carry=24" --deadline 11:30 --start 07:30 --seeds 1,2,3 --jobs 2 --lang ko
 node lab/cli.js rooms lab/samples/people/morning_peak.csv --now "aisles=12 length=9.6 width=1.5 shelves=4" --then "aisles=10 length=11.4" --pass no --lang ko
+node lab/cli.js people lab/samples/people/morning_peak.csv --room "aisles=12 length=9.6 width=1.5 shelves=4 carry=48" --deadline 11:30 --start 07:30 --seeds 1,2,3 --jobs 2 --lang ko
 ```
 </details>
 
 ### 상품이 실제로 어디 있는지 안다면
 
 목록이 없으면 도구는 잘 팔리는 상품을 포장대 옆에(파일의 다른 날 판매로 순위를 매겨) 두거나, 그렇다고 답하면 순서 없이 놓습니다. 지금 각 상품이 어디 있는지 적은 목록(재고 목록: 주문 파일과 같은 상품 이름, 그리고 자리 코드)이 있으면
-`--where`로 주세요. `people`, `why`, `rooms`가 받고, 페이지는 아직 받지 않습니다(명령어에서만).
+`--where`로 주세요. `people`, `why`, `rooms`가 받습니다. 양식에는 아직 넣을 자리가 없습니다(명령어에서만).
 [`lab/samples/people/webshop_places.csv`](../lab/samples/people/webshop_places.csv)는 `webshop.csv`를 위해 지어 낸 목록입니다(상품 58가지, 이름순, 7칸 × 4단의 통로 2개, `A-01-1` 같은 코드).
 목록이 있으면 방에는 통로 길이와 폭만 있으면 됩니다. 통로 수와 선반 단수는 목록의 것을 씁니다.
 
 도구는 코드의 어느 부분이 통로인지 알아야 합니다. 첫 코드를 잘라 보고 물어봅니다. *목록의 자리는 "A-01-1"처럼 생겼습니다. … 부분은 1 "A", 2 "01", 3 "1"입니다. 추측: 통로 1, 칸 2, 선반 3.*
-`--parts "aisle=1 bay=2 shelf=3"`로 한 번 알려 주세요.
+아래 첫 명령어가 묻고, 둘째가 `--parts "aisle=1 bay=2 shelf=3"`로 한 번 알려 주며 하루를 돌립니다:
 
 ```
+node lab/cli.js rooms lab/samples/people/webshop.csv --where lab/samples/people/webshop_places.csv --now "bay=1.2 width=1.2" --lang ko
 node lab/cli.js people lab/samples/people/webshop.csv --room "length=8.4 width=1.2 carry=4" --where lab/samples/people/webshop_places.csv --parts "aisle=1 bay=2 shelf=3" --deadline 12:00 --seeds 1,2,3 --jobs 2 --lang ko
 ```
 

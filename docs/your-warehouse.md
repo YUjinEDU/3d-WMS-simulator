@@ -31,7 +31,7 @@ sellers stand if you say so (7).*
 
 **Packing not in the middle** (command line only; the form draws it in the middle). The table can stand at the left or the right end of the front wall: `packing=left` or `packing=right`
 in `--room` or `--now` (`middle` is the default). Left and right are as the plan shows them: the front wall at the bottom, aisle 1 on the left. A table on a side wall: take the nearer end of the front wall.
-In the shop below the table at the left end gives the same answer to the minute (4 h 13 min, deadline 8 h 00 min holds), and `rooms --then packing=left` counts 5 % more walking, about 3 minutes a day.
+In the shop below the table at the left end gives the same slowest try (4 h 13 min, so the deadline of 8 h 00 min holds; the best try 3 h 07 min instead of 3 h 05 min), and `rooms --then packing=left` counts 5 % more walking, about 3 minutes a day.
 
 Three more things the room does not tell the tool, and they move the answer more than most of the room does:
 
@@ -80,7 +80,7 @@ It opens on a finished example. Under **Try your own orders and warehouse**:
    **"N places. Your file has M products: …"** says whether your products fit; if they do not, it says which one number would make them fit.
 3. **How many people does this room need?** Press the button. The answer is the same sentence as on the command line, with the chart of the crews (the deadline is asked once more just above the button):
 
-   <img src="img/your-warehouse/answer-en.png" alt="The answer for a room: 3 pickers and 2 packers are enough, the last order is packed at 07:55, the line 'This is your room on a few guesses', and the chart of the crews." width="480">
+   <img src="img/your-warehouse/answer-en.png" alt="The answer for a room, as the page was on the morning of 2026-12-27: 3 pickers and 2 packers are enough, the last order is packed at 07:55, the line 'This is your room on a few guesses', and the chart of the crews." width="480">
 
 4. Read **What was assumed** (below the answer) before you trust a number: its first lines, "The room: …" and "People carry …", repeat your room in words. Compare them with your plan.
 5. **What if I change it?** (under the form) fills a second room with one change (one aisle more and each shorter, wider aisles, best sellers next to packing) and counts how far people walk in each.
@@ -88,7 +88,7 @@ It opens on a finished example. Under **Try your own orders and warehouse**:
    The button stays dim until the changed room holds your products. On the command line it is the same command with the other room (the shop below: 7 aisles of 6 m instead of 6 of 7.2 m: 2 pickers and 2 packers in both, within 4 h 04 min on the slowest try instead of 4 h 13 min).
    The address of the page holds your room: copy it to send it, or to come back.
 
-*The pictures are of the page as of 2026-12-27 (a form with its first guess, not your room).*
+*The pictures are of the page on the morning of 2026-12-27 (a form with its first guess, not your room). Since then the first sentence of an answer is the crew, and the deadline is asked once more above the button; the words under the pictures, and the quotes below, are of the page and the tool as they are now.*
 
 ## 3. Three rooms, three runs
 
@@ -130,6 +130,9 @@ node lab/cli.js people lab/samples/people/webshop.csv --room "aisles=2 length=8.
 node lab/cli.js people lab/samples/people/webshop.csv --room "aisles=2 length=8.4 width=1.2 shelves=4 per-shelf=8 carry=4" --deadline 12:00 --seeds 1,2,3 --jobs 2
 node lab/cli.js people lab/samples/people/webshop.csv --room "aisles=2 length=8.4 width=1.2 shelves=4 per-shelf=8 carry=8" --deadline 12:00 --seeds 1,2,3 --jobs 2
 node lab/cli.js rooms lab/samples/people/webshop.csv --now "aisles=2 length=8.4 width=1.2 shelves=4 per-shelf=8 carry=4" --then products=fronts
+node lab/cli.js people lab/samples/people/webshop.csv --room "aisles=2 length=8.4 width=1.2 shelves=4 per-shelf=8 carry=4 products=scattered" --deadline 12:00 --seeds 1,2,3 --jobs 2
+node lab/cli.js people lab/samples/people/webshop.csv --room "aisles=20 length=30 width=1.2 shelves=4 per-shelf=8 carry=4" --deadline 12:00 --seeds 1,2,3 --jobs 2
+node lab/cli.js people lab/samples/people/webshop.csv --room "aisles=20 length=30 width=1.2 shelves=4 per-shelf=8 carry=4 products=scattered" --deadline 12:00 --seeds 1,2,3 --jobs 2
 ```
 </details>
 
@@ -160,6 +163,11 @@ with 216 (the file's own) 47 %, with 1,250 products in the room of 1,296 places 
 node lab/cli.js people lab/samples/people/single_lines.csv --room "aisles=6 length=7.2 width=1.5 shelves=3 carry=4" --seeds 1,2,3 --jobs 2
 node lab/cli.js people lab/samples/people/single_lines.csv --room "aisles=6 length=7.2 width=1.5 shelves=3 carry=4" --deadline 480 --seeds 1,2,3 --jobs 2
 node lab/cli.js rooms lab/samples/people/single_lines.csv --now "aisles=6 length=7.2 width=1.5 shelves=3" --then "aisles=7 length=6" --products 600
+node lab/cli.js people lab/samples/people/single_lines.csv --room "aisles=7 length=6 width=1.5 shelves=3 carry=4" --deadline 480 --seeds 1,2,3 --jobs 2
+node lab/cli.js people lab/samples/people/single_lines.csv --room "aisles=6 length=7.2 width=1.5 shelves=3 carry=4 packing=left" --deadline 480 --seeds 1,2,3 --jobs 2
+node lab/cli.js rooms lab/samples/people/single_lines.csv --now "aisles=6 length=7.2 width=1.5 shelves=3" --then packing=left --products 600
+node lab/cli.js rooms lab/samples/people/single_lines.csv --now "aisles=6 length=7.2 width=1.5 shelves=3" --then "aisles=7 length=6" --products 216
+node lab/cli.js rooms lab/samples/people/single_lines.csv --now "aisles=6 length=7.2 width=1.5 shelves=3" --then "aisles=7 length=6" --products 1250
 ```
 </details>
 
@@ -179,20 +187,22 @@ far below the morning, so a cart that blocks an aisle is not what limits this sh
 ```
 node lab/cli.js people lab/samples/people/morning_peak.csv --room "aisles=12 length=9.6 width=1.5 shelves=4 carry=24" --deadline 11:30 --start 07:30 --seeds 1,2,3 --jobs 2
 node lab/cli.js rooms lab/samples/people/morning_peak.csv --now "aisles=12 length=9.6 width=1.5 shelves=4" --then "aisles=10 length=11.4" --pass no
+node lab/cli.js people lab/samples/people/morning_peak.csv --room "aisles=12 length=9.6 width=1.5 shelves=4 carry=48" --deadline 11:30 --start 07:30 --seeds 1,2,3 --jobs 2
 ```
 </details>
 
 ### If you know where your products stand
 
 Without a list the tool puts your best sellers next to packing (ranked by the sales of the file's other days) or, if you say so, in no order. If you keep a list of where each product stands today
-(a stock list: the product as in your orders, and its place code), give it with `--where`; `people`, `why` and `rooms` take it, the page does not yet (command line only).
+(a stock list: the product as in your orders, and its place code), give it with `--where`; `people`, `why` and `rooms` take it; the form has no place for it yet (command line only).
 [`lab/samples/people/webshop_places.csv`](../lab/samples/people/webshop_places.csv) is an invented one for `webshop.csv` (58 products in the order of their names, 2 aisles of 7 bays of 4 shelves, codes like `A-01-1`).
 With a list the room needs only the length of an aisle and its width: the aisles and shelves are the list's.
 
 The tool must know which part of a code is the aisle. It cuts the first code and asks: *Your list's places look like "A-01-1". … It is cut into 1 "A", 2 "01", 3 "1". My guess: aisle 1, bay 2, shelf 3.*
-Say it once with `--parts "aisle=1 bay=2 shelf=3"`:
+The first command below asks; the second says it once with `--parts "aisle=1 bay=2 shelf=3"` and plays the day:
 
 ```
+node lab/cli.js rooms lab/samples/people/webshop.csv --where lab/samples/people/webshop_places.csv --now "bay=1.2 width=1.2"
 node lab/cli.js people lab/samples/people/webshop.csv --room "length=8.4 width=1.2 carry=4" --where lab/samples/people/webshop_places.csv --parts "aisle=1 bay=2 shelf=3" --deadline 12:00 --seeds 1,2,3 --jobs 2
 ```
 
