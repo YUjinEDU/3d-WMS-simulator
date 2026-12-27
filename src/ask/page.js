@@ -1,5 +1,5 @@
 // The page: which state is shown, and what the buttons do. content.js decides what to say, view.js builds it.
-// The engine (engine.js, window.AskEngine) loads once the example is drawn, not before: the example does not need it; until then,
+// The engine (engine.js, window.AskEngine) loads once the example is drawn (it does not need it); until then,
 // or when it cannot load, the stand-in answers. A file chosen earlier waits for it.
 // ?lang=en|ko chooses the language; ?state=<answer or state> shows one state, for the screenshots of scripts/e2e/ask.js.
 (function () {
@@ -18,7 +18,7 @@
     s.addEventListener("error", no);
     document.head.appendChild(s);
   })));
-  // Only the page's language is loaded (words.<lang>.js), the other on a switch. Without its words the page says so in both languages.
+  // Only the page's language loads (words.<lang>.js), the other on a switch; without words, both languages say so.
   const NO_WORDS = "The page's words did not load; reload the page. / 페이지 문구를 불러오지 못했습니다. 페이지를 새로 고쳐 주세요.";
   const wordsOf = (l) => script(`words.${l}.js`, () => ALL[l]);
   const engineReady = () => script("engine.js", () => window.AskEngine).then(() => (engine = window.AskEngine), () => { if (!engineGone) { engineGone = true; build(); } return engine; });
@@ -47,8 +47,8 @@
     put("preparing");
     engine.race({ signal: c.signal }).then(put, () => put(null));
   }
-  // Step 2: one line says which room is played, a button opens the form; the rest is roomstep.js, loaded then or for a room
-  // in the address. room: { room, unit, where, guessed }, kept for the answer (ask(file, { room })).
+  // Step 2: a line says which room is played, a button opens the form; the rest is roomstep.js (then, or for ?room=).
+  // room: { room, unit, where, guessed, then }, kept for ask(file, { room }).
   let room = null, roomOpen = false, roomOrders, stepNow = null;
   const step = () => script("roomstep.js", () => window.AskRoomStep).then(() => (stepNow = stepNow || window.AskRoomStep({ W, lang: () => lang, state: () => state, request: () => request,
     run, deadline, show: (s) => { state = s; draw(true); }, room: () => room, setRoom: (r) => { room = r; roomLine(); }, open: () => roomOpen, params, at, script, exampleFile: LINKS.exampleFile, exampleName: EXAMPLE_NAME })));
@@ -171,7 +171,7 @@
       if (read) read.then((t) => roomForm({ text: t, columns: cols }), () => {});
       if (text === undefined) {
         if (req.file.size > MAX_MB * 1e6) { state = { ...here, kind: "unavailable", tooBig: (req.file.size / 1e6).toFixed(0) }; return draw(true); }
-        // The engine reads the file's own bytes (the lab's decode(): CP949, UTF-16, xlsx); only the stand-in wants text.
+        // The engine reads the file's bytes (decode(): CP949, UTF-16, xlsx); only the stand-in wants text.
         if (!window.AskEngine) {
           state = { ...here, kind: "reading" }; draw(true);
           text = /\.xlsx$/i.test(name) ? await req.file.arrayBuffer() : await req.file.text();

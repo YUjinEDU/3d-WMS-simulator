@@ -115,7 +115,7 @@
       m.refusal && m.refusal.next && el("p", null, m.refusal.next),
       m.error && el("p", null, m.error.text),
       m.error && m.error.detail && el("pre", { class: "detail" }, m.error.detail),
-      // the charts first: they are the answer; the day select and the buttons after them (the first screen holds the chart)
+      // the charts first (the answer, on the first screen); the day select and the buttons after them
       parts,
       m.charts ? m.charts.map((c) => chart(el, c)) : m.chart && chart(el, m.chart),
       form,
