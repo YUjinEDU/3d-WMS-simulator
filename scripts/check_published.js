@@ -36,6 +36,9 @@ const LATER = [
 ];
 const LICENCES = ["LICENSE.txt", "NOTICE.md", "licenses/three.txt", "type/LICENSE.txt"];
 
+const TEXT = new Set([".html", ".js", ".css", ".json", ".svg", ".csv", ".txt", ".md"]);
+// The size of a built file as the site has it: a build made on Windows may hold a carriage return at every line end of a text file, the site's build has none
+const sizeOf = (file) => { const size = fs.statSync(file).size; return TEXT.has(path.extname(file).toLowerCase()) ? size - (fs.readFileSync(file, "latin1").match(/\r\n/g) || []).length : size; };
 const extOf = (p) => path.posix.extname(p.split("?")[0]).toLowerCase();
 const human = (n) => (n >= 1 << 20 ? (n / (1 << 20)).toFixed(1) + " MB" : n >= 1024 ? Math.round(n / 1024) + " kB" : n + " B");
 
@@ -108,8 +111,9 @@ async function checkPublished(address, options = {}) {
     if (!res.buf.length) return "empty";
     const file = distFile(url);
     if (file) {
-      const have = fs.statSync(file).size, page = [".html", ".js", ".css"].includes(extOf(url)); // a page or a script differs a little from build to build (stamp, addresses)
-      if (Math.abs(res.buf.length - have) > Math.max(page ? 600 : 64, have * (page ? 0.1 : 0.05))) return `${res.buf.length} bytes, dist/ has ${have}: a cut or another build`;
+      const have = sizeOf(file), page = [".html", ".js", ".css"].includes(extOf(url)); // a page or a script differs a little from build to build (stamp, addresses)
+      const got = TEXT.has(extOf(url)) ? res.buf.length - (res.buf.toString("latin1").match(/\r\n/g) || []).length : res.buf.length;
+      if (Math.abs(got - have) > Math.max(page ? 600 : 64, have * (page ? 0.1 : 0.05))) return `${res.buf.length} bytes, dist/ has ${have}: a cut or another build`;
     }
     return "";
   };

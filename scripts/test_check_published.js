@@ -105,6 +105,11 @@ const stampOf = /commit:"([0-9a-f]+)"/.exec(dist0("app.js"))[1];
       check(`found: ${name}`, r.problems > 0 && expect.test(t), t.slice(0, 300) || "nothing was found");
     } finally { server.close(); }
   }
+  // a build made on Windows has other line ends than the site's: not a fault, whichever side has them (one byte a line is 6 % of ask/answers/partial.json)
+  for (const [name, end] of [["the site's lines end in LF", "\n"], ["the site's lines end in CR LF", "\r\n"]]) {
+    const { server, address } = await host((rel) => (rel === "ask/answers/partial.json" ? { type: "application/json", body: dist0(rel).replace(/\r?\n/g, end) } : null), true);
+    try { const r = await checkPublished(address, { dist }); check(`no fault: ${name}`, r.problems === 0, text(r)); } finally { server.close(); }
+  }
   // a plain local build (no address stamped) is tolerated on a local port, and only there: the check of the real site wants whole addresses
   {
     const { server, address } = await host(() => null, false);
