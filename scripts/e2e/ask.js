@@ -311,8 +311,8 @@ else (async () => {
     await choose(path.join(ROOT, "lab/samples/people/webshop.csv"));
     await waitFor(done, 240000);
     await waitFor("!!document.getElementById('ask-start')", 20000);
-    const asked = JSON.parse(await ev("JSON.stringify({ start: document.getElementById('ask-start').value, cutoff: document.getElementById('ask-cutoff').value, assumed: window.__answer.workday.assumed })"));
-    assert.ok(asked.start === "08:00" && asked.cutoff === "08:00" && asked.assumed.start && asked.assumed.cutoff, `a web shop's file: the day of work not asked as assumed (${JSON.stringify(asked)})`);
+    const shopDay = JSON.parse(await ev("JSON.stringify({ start: document.getElementById('ask-start').value, cutoff: document.getElementById('ask-cutoff').value, assumed: window.__answer.workday.assumed })"));
+    assert.ok(shopDay.start === "08:00" && shopDay.cutoff === "08:00" && shopDay.assumed.start && shopDay.assumed.cutoff, `a web shop's file: the day of work not asked as assumed (${JSON.stringify(shopDay)})`);
     await ev("document.getElementById('ask-times').scrollIntoView(), true");
     await shoot("times-en-1440-light");
     await fresh();
