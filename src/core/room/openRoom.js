@@ -274,7 +274,9 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = "./
     jump: (simSeconds) => { player.advance(simSeconds); draw(0, simSeconds); return player.sim.tickCount; },
     stop: () => { running = false; },
     facts: () => ({
-      lang: getLang(), room: { aisles: spec.aisles, bays: spec.bays, aisleWidth: spec.aisleWidth, levels: spec.levels, perShelf: spec.productsPerShelf, hall: [+(W.east - W.west).toFixed(2), +(W.south - W.north).toFixed(2)] },
+      lang: getLang(), room: { aisles: spec.aisles, bays: spec.bays, aisleWidth: spec.aisleWidth, levels: spec.levels, perShelf: spec.productsPerShelf, packing: spec.packing ?? "front-middle", hall: [+(W.east - W.west).toFixed(2), +(W.south - W.north).toFixed(2)] },
+      // the staffed tables across the room, 0 at its left wall and 1 at its right (packing at an end stands in its third)
+      tables: f.tables.slice(0, f.staffed).map((tb) => +((tb.z - W.north) / (W.south - W.north)).toFixed(3)),
       shelves: layout.locs.length, products: seen.floor.placement.length, boxes: stock.mesh.count, pairs: stock.pairs(), carry: seen.floor.carry, cart: people.cart,
       crew: seen.crew, tick: player.sim.tickCount, endTick: player.endTick, minute: +player.minute.toFixed(2), view: state.view, followGap: state.view === "follow" ? followGap() : null, followClear: state.view === "follow" ? followClear() : null, wider: W.extra,
       // from above: the share of the picture's width and height the room takes

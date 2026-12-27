@@ -8,7 +8,9 @@
 //   3. the 3D page: the room's own scene, the answer's crew, the card; it moves; pictures from above, following a person and walking an
 //      aisle, at 1440 and 390 px in English and Korean; then the jump to the end, which must be the payload's: the try's last tick, its
 //      checkpoint (endOf matched) and the card's finish;
-//   4. the largest room the form takes (20 aisles of 30 m, 6 shelves, 40 to a shelf): what drawing it costs (draw calls, triangles, ms a frame).
+//   4. packing at an end of the front wall (packing=left; the form has no place for it): the answer made in Node, the 3D room with its
+//      tables in the left third, played to the payload's end;
+//   5. the largest room the form takes (20 aisles of 30 m, 6 shelves, 40 to a shelf): what drawing it costs (draw calls, triangles, ms a frame).
 // Pictures and facts.json into APPEARANCE_OUT/room3d (or scripts/e2e/out/room3d).
 // Run: node scripts/e2e/room3d.js   Env: BASE_URL (default http://localhost:3001/), CHROME_PATH, APPEARANCE_OUT, LAB_TEST_JOBS (Node's trials, default 2)
 const assert = require("node:assert/strict");
@@ -36,6 +38,8 @@ const ROOMS = [
   { name: "default", address: null },
   { name: "12aisles", address: "12-14.4-1.5-5-6-m-c24" },
 ];
+// Packing at the left end of the front wall: the film's room (scripts/e2e/film_room3d.js), which holds 6 pickers and 8 packers so.
+const END_ROOM = { name: "packing-left", address: "6-9.6-1.5-4-6-m", packing: "left" };
 // The room the answer was asked for (ctx.room: the rooms tool's values, lab/lib/rooms.js readRoom), as the form's address writes it.
 function addressOf(ctx) {
   const f = ctx.form, where = { "beside-packing": "b", fronts: "f", scattered: "s", "closed-up": "c" }[f.products];
@@ -164,7 +168,34 @@ async function run() {
       facts.rooms[r.name] = room3d;
     }
 
-    // 4. the largest room: what drawing it costs
+    // 4. packing at an end of the front wall (command line only: the form draws it in the middle), the answer made in Node as the page's
+    //    button makes it, then the 3D room: the tables in the left third, the answer's crew, the end equal to the payload's
+    await size(1440);
+    {
+      const races = [], room = { ...roomOf(END_ROOM.address), packing: END_ROOM.packing };
+      const answer = await PEOPLE.run({ file: EXAMPLE, room }, { baseDir: ROOT, jobs: JOBS, onRace: (i, x) => { races[i] = x; } });
+      const text = await watchDay({ race: races[0], answer, versions, runTrials: async (list) => ({ records: list.map((f) => runJob(f.job, f.inputs)) }) });
+      const payload = JSON.parse(text), crew = [payload.scenario.pickers, payload.scenario.packers];
+      assert.equal(payload.floor.packing, "front-" + END_ROOM.packing, "the payload says where packing stands");
+      await handOver("en", text);
+      const seen = await read("__room.facts()");
+      assert.equal(seen.room.packing, "front-" + END_ROOM.packing);
+      assert.deepEqual([seen.crew.pickers, seen.crew.packers], crew);
+      assert.equal(seen.tables.length, crew[1], "one table for each packer");
+      assert.ok(seen.tables.every((z) => z < 1 / 3), `packing at the left: the tables stand at ${JSON.stringify(seen.tables)} of the room's width`);
+      await ev("__room.jump(1200), true"); await shot(`${END_ROOM.name}-en-1440-over`);
+      for (let i = 0; i < 200 && !(await ev("!!__room.end")); i++) await ev("__room.jump(1800), true");
+      const end = await read("({ end: __room.end, tick: __room.player.sim.tickCount, facts: __room.facts() })");
+      assert.ok(end.end && end.end.matched, `${END_ROOM.name}: the 3D room did not end where the answer's try ended`);
+      assert.equal(end.tick, payload.trial.endTick);
+      await shot(`${END_ROOM.name}-en-1440-end`);
+      facts.rooms[END_ROOM.name] = { address: END_ROOM.address, packing: seen.room.packing, answer: answer.text.split("\n").find((l) => /picker/.test(l)) || null, crew, tables: seen.tables, endTick: end.tick,
+        "end-en": { tick: end.tick, clock: end.end.clock, minute: end.end.minute, drawCalls: end.facts.drawCalls, triangles: end.facts.triangles } };
+      log.push(`${END_ROOM.name}: room ${END_ROOM.address} packing ${END_ROOM.packing}, crew ${crew.join("+")}, tables at ${seen.tables.join(", ")} of the width, end at tick ${end.tick}, matched`);
+      await ev("__room.stop(), true");
+    }
+
+    // 5. the largest room: what drawing it costs
     await size(1440);
     const big = { aisles: 20, aisleLengthM: 30, aisleWidthM: 2.4, levels: 6, productsPerShelf: 40 };
     const q = open(readTextInfo(EXAMPLE, ROOT), { file: EXAMPLE, room: big }, null), day = q.forDay(q.asks[0]);
@@ -185,7 +216,7 @@ async function run() {
     for (const e of errors) assert.fail("exception: " + String(e).split("\n")[0]);
     fs.writeFileSync(path.join(OUT, "facts.json"), JSON.stringify(facts, null, 1));
     console.log(log.join("\n"));
-    console.log("room in 3D: the form's room, the answer, the button (or its steps), the 3D room playing the answer's try, the end equal to the payload's; three rooms, two languages, 1440 and 390; the largest room's cost");
+    console.log("room in 3D: the form's room, the answer, the button (or its steps), the 3D room playing the answer's try, the end equal to the payload's; three rooms, two languages, 1440 and 390; packing at the left end; the largest room's cost");
   } finally { await b.close(); }
 }
 run().catch((e) => { console.error(e); process.exit(1); });
