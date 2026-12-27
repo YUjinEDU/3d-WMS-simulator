@@ -39,7 +39,7 @@ const SPEED = { follow: 5, over: 60 }; // seconds of the day a film second: spee
 const SEC = { follow: 3.2, hold: 0.5, press: 0.55, end: 0.8, over: 3.0 };
 const NEAR = 1.5, AFTER = 1.0; // m: nobody else this near the person followed; s: the cut goes on at least this long after the box is in the tote
 const LIMIT = { webp: 0.9e6, still: 250e3, minSec: 8, maxSec: 10 };
-const LADDER = [[1080, 72], [1080, 64], [960, 64], [960, 56], [880, 56], [880, 48]];
+const LADDER = [[1080, 72], [1080, 64], [960, 64], [960, 56], [880, 56], [880, 48], [800, 48], [720, 48]];
 const TICK = 0.25;
 const has = (cmd, a) => spawnSync(cmd, a, { stdio: "ignore" }).status === 0;
 const PYTHON = process.env.PYTHON || ["python3", "python"].find((p) => has(p, ["-I", "-c", "import PIL"])) || null;
@@ -161,11 +161,14 @@ async function film(cdp, url, lang, text, day, moment, keep) {
   await ev(`(__room.view("over"), __room.jump(${START}), true)`);
   await settle();
   const over = await read("({ facts: __room.facts(), bar: (document.querySelector('.room_bar') || {}).textContent || '', card: !!document.querySelector('.fw_day:not([hidden])') })");
+  // At half the film's pictures a second (each picture shown twice): from above the people are small, and the weight is the follow's.
   const nOver = Math.round(SEC.over * FPS);
   for (let i = 0; i < nOver; i++) {
-    await ev(`(__room.jump(${SPEED.over / FPS}), true)`);
-    await settle();
-    await shot("over", null, { note: i === 0 ? "the room from above" : undefined, tick: Number(await ev("__room.player.sim.tickCount")) });
+    if (i % 2 === 0) {
+      await ev(`(__room.jump(${(2 * SPEED.over) / FPS}), true)`);
+      await settle();
+      await shot("over", null, { note: i === 0 ? "the room from above" : undefined, tick: Number(await ev("__room.player.sim.tickCount")) });
+    } else cuts.over.push({ ...cuts.over[cuts.over.length - 1], note: undefined });
   }
   const end = await read("__room.facts()");
 
@@ -191,7 +194,8 @@ async function film(cdp, url, lang, text, day, moment, keep) {
   const pad = 24, x0 = Math.min(at.stage.x, at.row.x) - pad, x1 = Math.max(at.stage.x + at.stage.w, at.row.x + at.row.w) + pad;
   const y0 = Math.min(at.stage.y, at.row.y) - pad, y1 = Math.max(at.stage.y + at.stage.h, at.row.y + at.row.h) + pad;
   const w = Math.min(VW, (VH * FW) / FH, Math.max(640, x1 - x0, ((y1 - y0) * FW) / FH)), h = (w * FH) / FW;
-  const box = { x: Math.max(0, Math.min(VW - w, (x0 + x1) / 2 - w / 2)), y: Math.max(0, Math.min(VH - h, y1 - y0 > h ? y0 : (y0 + y1) / 2 - h / 2)), w, h };
+  // from the form's left edge (the column left of it, the file's, stays out), what the 16:9 box has over to the right of the drawing
+  const box = { x: Math.max(0, Math.min(VW - w, x0)), y: Math.max(0, Math.min(VH - h, y1 - y0 > h ? y0 : (y0 + y1) / 2 - h / 2)), w, h };
   if (x1 - x0 > w + 1 || y1 - y0 > h + 1) throw Error(`room3d ${lang}: the drawing and the aisles do not fit one picture (${Math.round(x1 - x0)} x ${Math.round(y1 - y0)})`);
   const clip = () => ({ x: box.x, y: at.scroll + box.y, width: box.w, height: box.h, scale: FW / box.w });
   const plus = await read("(() => { const r = document.querySelector('#rm-now-aisles ~ .rm-plus').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()");
