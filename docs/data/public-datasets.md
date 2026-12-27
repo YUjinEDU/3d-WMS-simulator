@@ -205,8 +205,17 @@ page, what the file would give, and whether it is worth the minute. Ordered by h
 - Author of the women's clothing set (item 2); the authors of Rymarczyk et al. 2024 (data statement); and for pick logs from a small crew,
   the authors of the frozen-food warehouse study (Ranasinghe, Loske, Grosse) and of the voice-picking study (Leroy et al., Hasselt).
 
-**To retry later, no account needed:** OpenAlex or Semantic Scholar "cited by" for Henn and Waescher, Valle, UCI II, SmartWMS, Saci's picking-route and
-Bartholdi (the anonymous pool answered 429 until about 11:10 UTC on 2026-12-27); GitHub code search (needs a login);
+**Cited-by, done 2026-12-27 (evening, OpenAlex, nothing new):** eight OpenAlex requests, one at a time, none answered 429. Citers of Henn and Waescher 2012
+(OpenAlex W1988119270, 221 citers) and of Valle et al. 2017 (W2603290257, 177) were filtered to those whose title or abstract names a data set,
+benchmark or real data (27 and 43 papers), and those of UCI Online Retail II (W6963889901, 68) to the 8 that mention a warehouse, picking or a new
+data set. **No public order lines or storage locations that this file does not already name.** What came up: the B2B-Parts-Rec data paper (arXiv
+2612.36801, KDD 2027) is row 205 already; the integrated returns-and-orders paper (arXiv 1909.01794) publishes 12 instances, but its own text says
+they are generated (random locations and quantities); the nested-annealing papers and the Networks 2026, HAL 2026 and arXiv 2604.27622 papers
+name new or randomly generated benchmarks (abstracts only, not opened); the papers with "real data" in the abstract (an e-commerce warehouse, a Riyadh grocery store, an auto-parts warehouse,
+a Pakistani cement firm) do not name a public copy. Not done: SmartWMS (no paper in OpenAlex), Saci's picking-route (no paper) and Bartholdi (the book
+is not indexed); the other citers of Henn and Waescher (about 190) and Valle (about 130) have no data word in the title or abstract and were not read.
+
+**To retry later, no account needed:** Semantic Scholar "cited by" for SmartWMS, Saci's picking-route and Bartholdi; GitHub code search (needs a login);
 Codeberg and Gitee (blocked to scripts); Harvard Dataverse (HTTP 403 to scripts); `datos.gob.es`, `data.gov.tw`, `data.gov.hk`,
 `data.go.jp`, `dados.gov.br` and `dados.ufv.br` (not reachable by plain HTTP from here).
 
@@ -904,7 +913,7 @@ The older tables follow unchanged.
 | Kaggle | 4 warehouse and e-commerce queries, targeted pages | about 30 pages | Swiggy, small IoT sets, Olist, Instacart | **no**; no es, pt or zh queries; two pages returned "too many requests" |
 | UCI, OpenML, data.world | 12 terms on UCI (all hits), 9 names and 9 tags on OpenML, 1 on data.world | all | UCI 352, 502 (and 409, 585, 396 as daily series); nothing else | UCI yes; OpenML weak (name match is exact); data.world no |
 | Data papers and OR benchmarks | about 25 English queries x 10, 12 queries in zh, ja, de, es, pt, ko | 10 each | KIT, Hamburg, Arbex, Henn-Waescher, Zalando, Oxenstierna, SPRP-SS, Dos Pinos, SPR, Bartholdi 1 to 3 | English yes; **not** for competitions, Theys, Zulj, Cergibozan, Menendez, Briant's host, RAWSim-O |
-| Cited-by (OpenAlex, Semantic Scholar, Crossref) | footwear paper (16 citers), LARa (15), KIT, SLAPRP, CorVS (0) | listed only | no new picking dataset | **no**: two citing papers not opened; Henn-Waescher and Valle cited-by not done |
+| Cited-by (OpenAlex, Semantic Scholar, Crossref) | footwear paper (16 citers), LARa (15), KIT, SLAPRP, CorVS (0) | listed only | no new picking dataset | **partly**: two citing papers not opened; Henn-Waescher, Valle and UCI II done in the evening of 2026-12-27 with a data-word filter, nothing new (see the note after the first table) |
 | Korean sources | data.go.kr, AI Hub, idx.or.kr, DACON, DataON, KOTI/KLNET/KTDB, Seoul/Gyeonggi, company programs, university repositories; Korean and English | about 220 | one lead: ECGLS extracts on idx.or.kr (paid, columns unknown); CJ challenge data not public | DataON, KOTI/KLNET, DACON, company programs, university repositories yes; **data.go.kr, AI Hub, idx.or.kr, Kaggle no** |
 | Chinese and Japanese sources | Tianchi, Heywhale, AI Studio, DataFountain, Huawei Cloud, ScienceDB, CNKI, IDR/NII, SIGNATE, Nishika, AIST, Frameworx, Taiwan, Hong Kong | about 270 | AIST PDR/xDR (access pass), Frameworx (withdrawn), ScienceDB (synthetic) | AIST, Tianchi yes; **Heywhale, AI Studio, DataFountain, Huawei, CNKI, SIGNATE, Nishika, Hong Kong no** |
 | German, Spanish, Portuguese, French, Italian | 34 searches (Kommissionierung, preparacion de pedidos, separacao de pedidos, ...) incl. DaRUS, RADAR4KIT, mediaTUM, TUdatalib, dados.gov.br, Brazilian and Portuguese university repositories | about 10 each | KIT, Hamburg, Soto-Pinedo, Olist | de, es, pt yes; fr and it one search each |
