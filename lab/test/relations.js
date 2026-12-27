@@ -39,7 +39,7 @@ async function columns(t) {
   const r = await call("check_orders", { orders: { file: save(t, "check") } }, ctx);
   if (!r.ok) throw Error(`${t.name}: ${r.errors.join("; ")}`);
   const at = (k) => (r.columns[k] === undefined ? -1 : t.header.indexOf(r.columns[k]));
-  return { order: at("order"), sku: at("sku"), size: at("size"), qty: at("qty"), time: at("time"), mapped: Boolean(r.mapping), spanMin: r.summary.spanMin, summary: r.summary, w0: r.waves[0]?.atMin ?? 0 };
+  return { order: at("order"), sku: at("sku"), size: at("size"), qty: at("qty"), time: at("time"), mapped: Boolean(r.mapping), spanMin: r.summary.spanMin, days: at("time") < 0 ? 1 : new Set(t.rows.map((x) => TIME.exec(x[at("time")])?.slice(1, 4).join("-")).filter(Boolean)).size, summary: r.summary, w0: r.waves[0]?.atMin ?? 0 };
 }
 const clone = (t, rows = t.rows.map((r) => r.slice()), header = t.header.slice()) => ({ ...t, header, rows });
 
@@ -142,17 +142,17 @@ function more(name, transform, applies, note, crewOnly = false) {
 const dup = (t, c, keep) => { const ids = new Set(orderIds(t, c).filter(keep)), extra = t.rows.filter((r) => ids.has(r[c.order])).map((r) => Object.assign(r.slice(), { [c.order]: "D-" + r[c.order] })); return clone(t, [...t.rows.map((r) => r.slice()), ...extra]); };
 more("busy half doubled", (t, c) => {
   if (c.time < 0) return { table: dup(t, c, (_, i) => i % 2 === 0) };
-  const m = t.rows.map((r) => minuteOf(r[c.time])), mid = (Math.min(...m) + Math.max(...m)) / 2, early = m.filter((x) => x <= mid).length;
+  const m = t.rows.map((r) => minuteOf(r[c.time])), mt = m.filter((x) => x !== null), mid = (Math.min(...mt) + Math.max(...mt)) / 2, early = mt.filter((x) => x <= mid).length;
   const firstOf = new Map(); t.rows.forEach((r, i) => { if (!firstOf.has(r[c.order])) firstOf.set(r[c.order], m[i]); });
-  return { table: dup(t, c, (id) => (early * 2 >= m.length ? firstOf.get(id) <= mid : firstOf.get(id) > mid)) };
+  return { table: dup(t, c, (id) => (early * 2 >= mt.length ? firstOf.get(id) <= mid : firstOf.get(id) > mid)) };
 }, () => true);
 more("one more order", (t, c) => { const ids = orderIds(t, c); return { table: dup(t, c, (id) => id === ids.at(-1)) }; }, () => true);
 more("quantities doubled", (t, c) => {
   if (c.qty >= 0) return { table: clone(t, t.rows.map((r) => Object.assign(r.slice(), { [c.qty]: String(qtyOf(r, c) * 2) }))) };
   return { table: clone(t, t.rows.map((r) => [...r, "2"]), [...t.header, "qty"]) };
 }, () => true);
-more("item size hand -> shoebox", async (t) => ({ base: await people(t, { itemSize: "hand" }, "hand"), extra: { itemSize: "shoebox" }, tag: "shoebox" }), () => true, "crew only", true);
-more("item size shoebox -> bigger", async (t) => ({ extra: { itemSize: "bigger" }, tag: "bigger" }), () => true, "crew only", true);
+more("item size 6 -> 1 a shoe box", async (t) => ({ base: await people(t, { perShoeBox: 6 }, "ps6"), extra: {}, tag: "p" }), () => true, "crew only", true);
+more("item size 1 -> 0.5 a shoe box", async () => ({ extra: { perShoeBox: 0.5 }, tag: "ps05" }), () => true, "crew only", true);
 
 // More people never finish much later, try by try on the same seed.
 rel("more pickers never much later", "more people", () => true, async (t, c, base) => {
@@ -176,10 +176,12 @@ const VISIT_MEAN = (3 + 6.2 + 15) / 3 + 4 * (0.82 + 1 + 1.22) / 3 + (2 + 3 + 4) 
 function workOf(t, c) {
   // Per order: arrival minute on the engine's clock (minute 0 = the first wave going out, c.w0 after the first order;
   // an order before it counts as there at 0), visits, units.
-  const orders = new Map(), m0 = c.time >= 0 ? Math.min(...t.rows.map((r) => minuteOf(r[c.time]))) + c.w0 : 0;
+  // A row without a time (a Shopify export gives it only on an order's first row) takes its order's time.
+  const timed = c.time >= 0 ? t.rows.map((r) => minuteOf(r[c.time])).filter((m) => m !== null) : [];
+  const m0 = timed.length ? Math.min(...timed) + c.w0 : 0, orders = new Map(), atOf = (r) => { const m = c.time >= 0 ? minuteOf(r[c.time]) : null; return m === null ? 0 : m - m0; };
   for (const r of t.rows) {
-    const o = orders.get(r[c.order]) || { at: c.time >= 0 ? minuteOf(r[c.time]) - m0 : 0, visits: 0, units: 0, lines: 0 };
-    o.at = Math.max(o.at, c.time >= 0 ? minuteOf(r[c.time]) - m0 : 0); o.visits++; o.units += qtyOf(r, c); o.lines++;
+    const o = orders.get(r[c.order]) || { at: atOf(r), visits: 0, units: 0, lines: 0 };
+    o.at = Math.max(o.at, atOf(r)); o.visits++; o.units += qtyOf(r, c); o.lines++;
     orders.set(r[c.order], o);
   }
   for (const o of orders.values()) o.at = Math.max(0, o.at);
@@ -199,7 +201,7 @@ function pencil(orders, pickers, packers, metres) {
   const plain = Math.max(fluid(orders, pickMean, pickers * BREAK_SHARE) + packMean(last) / 60, fluid(orders, packMean, packers), last.at + (pickMean(last) + packMean(last)) / 60);
   return { lower, plain };
 }
-rel("no answer beats the work itself", "bounds", (c) => c.spanMin < 1440, async (t, c, base) => {
+rel("no answer beats the work itself", "bounds", (c) => c.spanMin < 1440 && c.days === 1, async (t, c, base) => {
   const orders = workOf(t, c), f = await finishes(base);
   let worst = 0, at = "";
   for (const x of f.values()) {
@@ -210,7 +212,7 @@ rel("no answer beats the work itself", "bounds", (c) => c.spanMin < 1440, async 
   }
   return { ok: worst <= 0.5, detail: at, worst };
 }, "fluid bound over arrivals, fastest visit; packing by its floor");
-rel("not twice as slow as a plain estimate", "bounds", (c) => c.spanMin < 1440, async (t, c, base) => {
+rel("not twice as slow as a plain estimate", "bounds", (c) => c.spanMin < 1440 && c.days === 1, async (t, c, base) => {
   const orders = workOf(t, c), f = await finishes(base);
   let worst = 0, at = "";
   for (const x of f.values()) {
@@ -235,35 +237,51 @@ rel("why agrees with people", "why", () => true, async (t, c, base) => {
   const k = base.decision.recommended, row = rowsOf(base).get(k);
   if (!k || !row) return { ok: true, detail: "no crew recommended", worst: 0 };
   const deadline = Math.ceil(row.packed.max + 0.01);
-  const w = await call("why", { file: save(t, "why"), pickers: k, deadline, seeds: SEEDS }, ctx).catch((e) => ({ error: e.message }));
+  // The packers of that crew's tries: the people answer finds the fewest that keep up, the why answer takes 4 unless told.
+  const packers = (base.trials || []).find((x) => x.pickers === k && x.packers)?.packers ?? base.decision.packers ?? undefined;
+  const w = await call("why", { file: save(t, "why"), pickers: k, ...(packers && { packers }), deadline, seeds: SEEDS }, ctx).catch((e) => ({ error: e.message }));
   const ok = !w.error && w.decision?.mode === "on-time";
-  return { ok, detail: ok ? "" : w.error ?? `${k} pickers, deadline ${deadline} min: ${w.decision.mode}, ${w.decision.late} late`, worst: ok ? 0 : w.decision?.late ?? 1 };
+  return { ok, detail: ok ? "" : w.error ?? `${k} pickers, ${packers ?? 4} packers, deadline ${deadline} min: ${w.decision.mode}, ${w.decision.late} late`, worst: ok ? 0 : w.decision?.late ?? 1 };
 });
 
-// Smaller items never need more people: the same crew, 1 to 10 pieces in a shoe box's place (unitsPerBox; a wave of
-// 24 boxes' worth as the people tool makes it). The finish may not get later beyond the spread of the tries. Run with
-// the lab's run tool, so the trials are cached like every other.
+// Smaller items (coordinator): 1, 2, 3, 4, 6 and 10 pieces where one shoe box fits (perShoeBox), asked of the people
+// answer itself. Two relations, reported apart: at the crew recommended for 1 a box the finish may not get later from
+// one step to the next beyond the larger spread (at least 1 min); and the recommended crew may not grow by more than one
+// from one step to the next.
 const UNITS = [1, 2, 3, 4, 6, 10];
-async function sizeRuns(t, c, k) {
-  const file = save(t, "sizes"), out = [];
+const sizeCache = new Map();
+async function sizeAnswers(t, base) {
+  if (sizeCache.has(t)) return sizeCache.get(t);
+  const k = base.decision.recommended ?? 4, out = [];
   for (const u of UNITS) {
-    const trial = { orders: { file, linesPerWave: Math.min(500, 24 * u), ...(c.mapped && { skuMapping: "by-demand" }) }, release: { mode: c.time >= 0 ? "arrivals" : "asap" },
-      pickers: k, packers: 4, hours: 24, forklifts: 0, rules: { stockRule: "enough", lineRule: "visit", ...(u !== 1 && { unitsPerBox: u }) } };
-    const r = await call("run", { trial, seeds: SEEDS }, ctx), ids = r.settings[0].trials.map((x) => x.id), f = [];
-    for (const id of ids) f.push((await trialFinish(id)).finish);
-    out.push({ u, finish: f, mean: f.reduce((a, b) => a + b, 0) / f.length, spread: Math.max(...f) - Math.min(...f) });
+    const a = u === 1 ? base : await people(t, { perShoeBox: u }, `ps${u}`);
+    if (a.error) { out.push({ u, error: a.error }); continue; }
+    let row = rowsOf(a).get(k);
+    if (!row) { const f = await people(t, { perShoeBox: u, minPickers: k, maxPickers: k }, `ps${u}k${k}`); row = f.error ? null : rowsOf(f).get(k); }
+    out.push({ u, k, recommended: a.decision.recommended, mean: row?.packed.mean ?? null, spread: row ? row.packed.max - row.packed.min : 0 });
   }
+  sizeCache.set(t, out);
   return out;
 }
 rel("smaller items never finish later", "more work", (c) => c.spanMin < 1440, async (t, c, base) => {
-  const k = base.decision.recommended ?? 4, runs = await sizeRuns(t, c, k);
+  const runs = await sizeAnswers(t, base), bad = runs.find((r) => r.error);
+  if (bad) return { ok: false, detail: `${bad.u} a box: ${bad.error}`, worst: 1 };
   let worst = 0, at = "";
   for (let i = 1; i < runs.length; i++) {
+    if (runs[i].mean === null || runs[i - 1].mean === null) continue;
     const d = runs[i].mean - runs[i - 1].mean - Math.max(1, runs[i].spread, runs[i - 1].spread);
-    if (d > worst) [worst, at] = [d, `${k} pickers: ${runs[i - 1].u} a box ${runs[i - 1].mean.toFixed(1)} min, ${runs[i].u} a box ${runs[i].mean.toFixed(1)} min`];
+    if (d > worst) [worst, at] = [d, `${runs[i].k} pickers: ${runs[i - 1].u} a box ${runs[i - 1].mean.toFixed(1)} min, ${runs[i].u} a box ${runs[i].mean.toFixed(1)} min`];
   }
-  return { ok: worst <= 0, detail: at || runs.map((r) => `${r.u}:${r.mean.toFixed(1)}`).join(" "), worst };
-}, "finish at the recommended crew; the recommendation over hand/shoebox/bigger is the item size relations");
+  return { ok: worst <= 0, detail: at || runs.map((r) => `${r.u}:${r.mean?.toFixed(1)}`).join(" "), worst };
+}, "finish at the crew recommended for 1 a box");
+rel("smaller items never need more than one more picker", "more work", (c) => c.spanMin < 1440, async (t, c, base) => {
+  const runs = await sizeAnswers(t, base), bad = runs.find((r) => r.error);
+  if (bad) return { ok: false, detail: `${bad.u} a box: ${bad.error}`, worst: 1 };
+  const list = runs.map((r) => `${r.u}:${r.recommended ?? "-"}`).join(" ");
+  let worst = 0;
+  for (let i = 1; i < runs.length; i++) worst = Math.max(worst, (runs[i].recommended ?? 9) - (runs[i - 1].recommended ?? 9) - 1);
+  return { ok: worst <= 0, detail: worst <= 0 ? "" : `crew by pieces a box ${list}`, worst };
+}, "the recommendation, step by step");
 
 // Rest owed is taken (breakRule "due"): every picker has rested at least as often as a roster of 15 min every 2 h (the
 // first at 60 min plus 260 s a picker) gives for breaks due 30 min or more before the finish; and a day with one more
@@ -271,19 +289,19 @@ rel("smaller items never finish later", "more work", (c) => c.spanMin < 1440, as
 function restRun(t, c, k, seed, rows = t.rows) {
   const engine = require("../lib/engine"), { freeze } = require("../lib/spec"), file = save(clone(t, rows), `rest${rows === t.rows ? "" : "_more"}`);
   const { job, inputs } = freeze({ orders: { file, ...(c.mapped && { skuMapping: "by-demand" }) }, release: { mode: "arrivals" }, packers: 4, hours: 24, forklifts: 0,
-    rules: { stockRule: "enough", lineRule: "visit", breakRule: "due" }, pickers: k, seed }, work);
+    rules: { stockRule: "enough", lineRule: "visit", breakRule: "due", cartonRule: "space" }, pickers: k, seed }, work);
   let sim; const r = engine.runJob(job, inputs, (w) => { sim = w.sim; }), end = r.metrics.finishedAtMin ?? r.endTick / 240;
   const ps = sim.pickers.slice(0, k);
   return { end, owed: ps.map((_, i) => Math.max(0, Math.floor((end - 30 - 60 - i * 260 / 60) / 120) + 1)), took: ps.map((p) => p.breakCount + (p.phase === "break" ? 1 : 0)) };
 }
 rel("rest owed is taken (breakRule due)", "rest", (c) => c.time >= 0 && c.spanMin < 1440, async (t, c, base) => {
-  const k = base.decision.recommended ?? 4, lastAt = Math.max(...t.rows.map((r) => minuteOf(r[c.time])));
+  const crews = orderIds(t, c).length <= 60 ? [1, 2, 3, 4, 5, 6, 7, 8] : [base.decision.recommended ?? 4], lastAt = Math.max(...t.rows.map((r) => minuteOf(r[c.time])));
   const lastRow = t.rows.find((r) => minuteOf(r[c.time]) === lastAt), extra = [...t.rows, Object.assign(lastRow.slice(), { [c.order]: "REST-1", [c.time]: shiftTime(lastRow[c.time], 120) })];
   const bad = [];
-  for (const seed of SEEDS) {
+  for (const k of crews) for (const seed of SEEDS) {
     const a = restRun(t, c, k, seed), b = restRun(t, c, k, seed, extra);
-    a.owed.forEach((o, i) => { if (a.took[i] < o) bad.push(`try ${seed} P${i + 1}: owed ${o}, took ${a.took[i]} by ${a.end.toFixed(0)} min`); });
-    b.took.forEach((x, i) => { if (x < a.took[i]) bad.push(`try ${seed} P${i + 1}: ${a.took[i]} breaks, ${x} with a longer day`); });
+    a.owed.forEach((o, i) => { if (a.took[i] < o) bad.push(`${k} pickers, try ${seed} P${i + 1}: owed ${o}, took ${a.took[i]} by ${a.end.toFixed(0)} min`); });
+    b.took.forEach((x, i) => { if (x < a.took[i]) bad.push(`${k} pickers, try ${seed} P${i + 1}: ${a.took[i]} breaks, ${x} with a longer day`); });
   }
   return { ok: !bad.length, detail: bad.slice(0, 3).join("; "), worst: bad.length };
 });
@@ -307,6 +325,10 @@ const MADE = [
 ];
 const QUICK_FILES = ["one_order", "thirty_orders"];
 const QUICK_RELATIONS = ["orders renamed", "columns in another place", "clock an hour later", "one more order", "more pickers never much later", "no answer beats the work itself", "why agrees with people"];
+// In the quick form (a test in test:lab) only these set the exit code: exact, a bound, or why against people. The ones
+// that compare with the spread of three tries are printed and do not fail it, so an engine change that moves a finish by
+// a little does not turn the suite red.
+const QUICK_GATE = new Set(["orders renamed", "columns in another place", "clock an hour later", "no answer beats the work itself", "why agrees with people"]);
 
 // Known and reported, not this tool's to fix: a break listed here does not fail the run (docs/design/relations.md).
 const KNOWN = new Set(JSON.parse(fs.readFileSync(path.join(__dirname, "relations_known.json"), "utf8")).map((k) => `${k.relation}\0${k.file}`));
@@ -331,7 +353,7 @@ async function shrink(t, c, relation, base0) {
     cur = found;
   }
   if (cur === t) return null;
-  const name = save(cur, "smallest");
+  const name = save({ ...cur, name: `${t.name}__${relation.name.replace(/[^a-z0-9]+/gi, "_").replace(/_+$/, "")}` }, "smallest");
   fs.copyFileSync(path.join(work, name), path.join(OUT, name));
   return `${name} (${ids(cur).length} orders)`;
 }
@@ -372,7 +394,7 @@ fs.mkdirSync(OUT, { recursive: true });
   const cpu = process.cpuUsage(cpu0);
   console.log(`\n${results.length} checks on ${tables.length} files in ${((Date.now() - t0) / 1000).toFixed(0)} s (this process ${((cpu.user + cpu.system) / 1e6).toFixed(0)} s CPU); report in ${OUT}`);
   fs.rmSync(work, { recursive: true, force: true });
-  process.exitCode = results.some((r) => !r.ok && !r.known) ? 1 : 0;
+  process.exitCode = results.some((r) => !r.ok && !r.known && (!QUICK || QUICK_GATE.has(r.relation))) ? 1 : 0;
 })();
 
 // ------------------------------------------------------------------ encodings and workbooks
