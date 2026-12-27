@@ -57,30 +57,29 @@ The owner's decision: main is merged once the answer page, the people answer and
   The build job has `pages: write` (configure-pages reads the Pages settings); the other workflow file, `warehouse.yml`, still uses v4 of `checkout`, `setup-node` and `upload-artifact`, which work.
 - **Not done:** `/favicon.ico` (browsers that find the `<link>` do not ask for it); a Korean description (a static tag); `robots.txt` and a sitemap.
 
-## The first visit to the answer page (measured 2026-12-27)
+## The first visit to the people page, `ask/` (measured 2026-12-27; it was the front page `/` until the evening)
 
 `scripts/e2e/first_visit.js` (`npm run test:visit`; CI only, in the appearance job, the tables and the raw list of requests in the artifact of that job) serves `dist/` as Pages does, from the root, text gzipped (level 6), nothing cached, and counts every request, the workers' too,
 with the bytes sent (the body; headers add about 300 bytes a request). The network is the script's: *4G* is 9 Mbit/s and 170 ms before each answer, *slow* 1.6 Mbit/s and 300 ms, the bandwidth shared by all requests. Chrome says when the page shows its example answer
 and when a dropped file (`footwear-2023-01-12.csv`) has its first trial computed. The times are what a CI machine did with that network: the bytes and the requests are exact, the seconds of the last column are mostly computing, not downloading.
-Run 52047099700, commit f6afe1b, page at `/`. The bytes and the requests were the same in the next run (52048873358, commit b7c8e91, one request fewer in two cells when a font came a moment later); the seconds moved by up to a quarter (first trial 3.9 to 5.2 s and 9.7 to 10.0 s, example 0.4 to 5.8 s):
+Run 52109373660, commit a697ed5a, page at `ask/` (the numbers before, run 52047099700, commit f6afe1b, were taken with the engine loaded before the page; one run each, the seconds move by up to a quarter between runs):
 
 | Visit | Network | Until the example shows: requests, kB | seconds | Dropped file, added: requests, kB | page reacts | first trial |
 |---|---|---:|---:|---:|---:|---:|
-| English | none | 17, 407 | 0.4 | 4, 1,087 | 0.2 s | 5.8 s |
-| English | 4G | 17, 407 | 2.0 | 4, 1,087 | 0.01 s | 6.8 s |
-| English | slow | 16, 407 | 4.4 | 4, 1,087 | 0.01 s | 11.8 s |
-| Korean | none | 29, 727 | 0.4 | 4, 1,087 | 0.05 s | 5.5 s |
-| Korean | 4G | 29, 727 | 2.4 | 4, 1,087 | 0.01 s | 6.6 s |
-| Korean | slow | 28, 727 | 5.8 | 4, 1,087 | 0.01 s | 11.7 s |
+| English | none | 24, 537 | 0.3 | 4, 1,100 | 0.2 s | 5.8 s |
+| English | 4G | 20, 154 | 1.6 | 4, 1,100 | 0.02 s | 6.8 s |
+| English | slow | 20, 211 | 2.9 | 4, 1,100 | 0.02 s | 11.5 s |
+| Korean | none | 33, 780 | 0.3 | 4, 1,100 | 0.02 s | 5.4 s |
+| Korean | 4G | 31, 455 | 2.2 | 4, 1,100 | 0.01 s | 6.5 s |
+| Korean | slow | 30, 479 | 4.3 | 4, 1,100 | 0.01 s | 11.9 s |
 
-What is in the 407 kB of the English visit: `ask/engine.js` 242 kB (59 %), five Pretendard subsets 128 kB (31 %), eleven small files 37 kB (the page, `pretendard.css` 13 kB, the example's answer 6 kB, the page's scripts and words). The Korean visit asks for 17 font subsets (446 kB) instead of 5.
-A dropped file adds `waves.json` 545 kB, `footwear.json` 318 kB, `cad_layout.json` 17 kB and the worker `ask/trial.js` 207 kB.
+The engine (`ask/engine.js`, now 325 kB sent) no longer comes before the example: on a network with a delay the example shows with 154 kB (English, 4G; it was 407 kB) and the engine follows; the "none" rows are a machine that has the engine too before the page says it is ready (24 requests, 537 kB). The Korean visit asks for more font subsets (the Hangul).
+The people page's own files have grown with the answers it shows (`ask/answers/race.json` 33 kB sent for the three rooms). A dropped file adds `waves.json` 545 kB, `footwear.json` 318 kB, `cad_layout.json` 17 kB and the worker `ask/trial.js` 221 kB.
 
 **The largest thing a visitor waits for, and whether he needs it.**
-- *Before the example:* the engine, 242 kB, a script that is read before `page.js` runs. The example answer is a file of 6 kB made beforehand: the engine is needed only when a file is dropped. On a slow phone it is 1.2 of the 4.4 seconds.
-  Loading it after the example is drawn (or on the first touch of the file chooser) needs `page.js` to look the engine up when a file arrives, not when it starts (it takes `window.AskEngine || window.AskStandIn` once, at the start): the answer page's change. Made on 2026-12-27 (YUjinEDU/product-screen): `index.html` no longer loads `engine.js`; `page.js` loads it once the example is drawn, a file chosen earlier waits for it, and touching the file chooser or dragging a file over the page has the engine fetch the warehouse data (`AskEngine.prepare`). The table above is from before; the next run of `first_visit.js` measures it again.
+- *Before the example:* nothing that is only for a dropped file any more. The engine was a script read before `page.js` ran (242 kB then, 1.2 of 4.4 seconds on a slow phone) and the example answer is a file made beforehand. Made on 2026-12-27 (YUjinEDU/product-screen): `index.html` no longer loads `engine.js`; `page.js` loads it once the example is drawn, a file chosen earlier waits for it, and touching the file chooser or dragging a file over the page has the engine fetch the warehouse data (`AskEngine.prepare`). Measured above: the example shows after 2.9 s on the slow network, it was 4.4.
 - *For Korean:* the Hangul font subsets (446 kB, a visit with no Korean text asks for none of them). They are needed for the text to show in Pretendard; until they arrive the browser shows its own font.
-- *For a dropped file:* 1.09 MB, of which the worker (207 kB) and the data (880 kB). The engine reads all three data files (`lab/lib/engine.js`); whether an answer needs all of `waves.json` (545 kB) was not checked. These could be fetched while the visitor chooses a file.
+- *For a dropped file:* 1.1 MB, of which the worker (221 kB) and the data (880 kB). The engine reads all three data files (`lab/lib/engine.js`); whether an answer needs all of `waves.json` (545 kB) was not checked. These could be fetched while the visitor chooses a file.
 - *Not counted:* parsing and running, which is the 5.5 to 11.8 seconds of the last column.
 
 ## First sight of the simulator (measured 2026-12-27, twice; the page was `3d/` then and is `/` now)
@@ -91,15 +90,16 @@ The page marks `wms:open`, `layout`, `waves`, `built` (the scene is there), `war
 
 **The welcome plays one day, from a file of one day.** `waves.json` is 545 kB sent of 2.36 MB, 39 % of the bytes of the first visit, and the first picture needs 94 waves of it (21 kB). The welcome now fetches `waves-first.json` (`firstDay()` of `src/core/footwearLayout.js`, written by webpack: `waves.json` with its first day only, 57 kB sent) and plays that day; where the day ends the sim stands idle ("all done"), as a day does. Everything that reads many days still has them: a warehouse opened by name (`?depot=`), the comparison, repeat and disruption windows (their workers read `waves.json`). The sim builds its per-order tables from the waves it is given, so adding the rest of the waves later is not safe without a change in `src/core/sim`, which would change the model version; a day that ends is the honest form.
 
-| Visit | Network | Requests | kB (gzip) | Until the first moving picture | scene built at | before (the whole `waves.json`: kB, s) |
+| Visit | Network | Requests | kB (gzip) | Until the first moving picture | scene built at | before (run 52061916329, the page at `3d/`: s) |
 |---|---|---:|---:|---:|---:|---|
-| English | none | 21 | 905 | 4.2 s | 3.6 s | 1,389, 6.5 s |
-| English | 4G | 21 | 905 | 4.3 s | 3.3 s | 1,389, 5.9 s |
-| English | slow | 21 | 905 | 7.4 s | 6.9 s | 1,389, 11.9 s |
-| Korean | none | 25 | 1,014 | 3.6 s | 3.3 s | 1,498, 4.6 s |
-| Korean | 4G | 24 | 1,014 | 4.9 s | 4.5 s | 1,498, 6.8 s |
+| English | none | 21 | 911 | 7.3 s | 4.8 s | 4.2 |
+| English | 4G | 21 | 911 | 7.1 s | 3.9 s | 4.3 |
+| English | slow | 21 | 911 | 10.6 s | 8.1 s | 7.4 |
+| Korean | none | 25 | 1,020 | 6.0 s | 2.6 s | 3.6 |
+| Korean | 4G | 24 | 1,020 | 7.4 s | 6.8 s | 4.9 |
 
-Run 52061916329, commit 38018b2, page at `/3d/` (before: run 52055836451, commit c6212e9). The Korean slow line is not taken (the job has a time limit). The seconds move between runs by a third or more; the bytes and requests are exact.
+Run 52109373660, commit a697ed5a, page at `/` (the same page that was at `3d/`; before: run 52061916329, commit 38018b2). The Korean slow line is not taken (the job has a time limit). The seconds move between runs by a third or more; the bytes and requests are exact.
+**What changed in the table:** the bytes are the same as before to 6 kB (the header's new entry, the address helper), the requests are the same. The seconds are 1.6 to 3.1 s more on every line, more than the usual movement. The run just before the move of the pages (52086318722, commit 798e3cea, the same full shelves) had the first moving picture at 4.0 s (English, no network) and the people page's first trial at 3.3 s, which is 5.8 s in this run: both pages are 2 to 3 seconds slower, so part of it may be the machine of that run. What is not explained is the gap between the scene's warm-up and the first tick that moves after a frame (0.1 s before, 1.6 s here, English, no network). The next run says whether it stays.
 
 **The largest thing now, and whether the first picture needs it.** `app.js` (416 kB sent of 1.38 MB: the three.js scene and the page; needed), then `footwear-CLASS-BASED.json` (105 kB, needed), `waves-first.json` (57 kB), the words file (27 kB English); Korean adds four fonts. In time the largest thing is not a download at all: building the scene takes 2.8 to 5 s of the 3.6 to 4.9 on this CI machine (the three.js geometry, textures and racks), a phone will be slower, and during it the page shows the words "Opening the warehouse…". What would shorten it, not done: building the scene in parts (the racks in view first).
 Not looked at: a real phone (touch, a slower processor), the page with a warm cache.

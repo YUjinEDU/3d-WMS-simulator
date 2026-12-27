@@ -16,7 +16,11 @@ function stampBuild() {
 
 // A device with no WebGL cannot show the warehouse: it gets one sentence and the way to the people page, which needs none.
 function hasWebGL() {
-  try { const canvas = document.createElement("canvas"); return !!(canvas.getContext("webgl2") || canvas.getContext("webgl")); } catch (e) { return false; }
+  try {
+    const canvas = document.createElement("canvas"), gl = canvas.getContext("webgl2") || canvas.getContext("webgl");
+    if (gl) { const lose = gl.getExtension("WEBGL_lose_context"); if (lose) lose.loseContext(); } // the probe is not kept: the scene makes its own
+    return !!gl;
+  } catch (e) { return false; }
 }
 function withoutWebGL() {
   const sentence = document.createElement("p"), link = document.createElement("a");
