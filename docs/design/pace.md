@@ -21,3 +21,56 @@ byte-identical: the scale is 1, and `x * 1` is `x`.
 - The dispatch's estimate of a stop (`dispatch.js`, the trip's planned length) scales with it. The study's predictors
   (`planning/predictors.js`, M1 and M2) do not: they are pure and take a fixed list of parameters, and the study arms
   never set a pace.
+
+## 2. Lines an hour to seconds a pick (`lab/lib/pace.js`, 2026-12-27)
+
+The visitor knows his lines an hour (yesterday's lines over the hours of picking); nobody knows his seconds a pick. With
+the room, the orders and the carrier given, one follows from the other by arithmetic from the count, with no engine run:
+
+    seconds a line = perLine + pickSec x shelf          pickSec = (3600 / lines an hour - perLine) / shelf
+
+`paceParts(day, counted, params)` gives the two numbers for one counted day; `pickSecFor`, `perHourFor` and `paceBounds`
+turn them. Each term is the engine's own mean, where the engine spends it:
+
+| Term | What the engine does | Where |
+|---|---|---|
+| walk | the trips of the count, walked at 1.2 m/s, the packing legs once a trip. An order larger than the carrier is cut in file order, as the engine cuts it, not along the walk as the count does: on long_orders with a tote that walks a fifth more | `routing.js` batchStops; `two-rooms.md`, "large orders" |
+| setup | at the start of every trip, triangular(60, 110, 150) s scaled by the trip's units over 18 (0.4 to 1) | `dispatch.js` |
+| unloading | at the end of every trip, 6.5 s an order on it, at least 6 s | `picking.js` |
+| picks | one draw a visit (the first unit of a product for an order on the trip), the further units 0.9 s each; a line is a row of the file | `picking.js` furtherUnit, makeStop |
+| shelf | the hand goes to 0.65 m on shelves 1 and 2 (the low touch) and 1.75 m above (the high touch); no pick in the block is at waist height, so `shelf` weighs each pick against the waist | `picking.js` makeStop, `blockLayout.js` level |
+| interruptions, wrong scans | 9.5 % of picks, a clipped lognormal of median 44 s; 2.5 % of picks, 2.4 s | `parameters.js`, `InformationLayer.js` |
+
+A line costs more than its pick: in a room of 6 aisles of 7.2 m with a tote of 4, on morning_peak, 34 s of a line's 50 s
+are not at the shelf. That is why the asked pace has bounds.
+
+**The bounds.** `pickSec` must lie between 3 s (nobody finds, takes and scans a box faster) and 60 s (slower is not shelf
+picking). `paceBounds` gives the lines an hour these allow in the visitor's room with his carrier. Above the highest, the
+words say that so many lines cannot be picked here with this carrier: more must go on a trip, or the walk must be shorter,
+and they give the highest the room allows. Below the lowest, they say it is slower than shelf picking and give the lowest.
+With a tote of 4 in 10 aisles of 12 m, 85 lines an hour is the most; the usual 50 to 100 do not all fit every room.
+
+**Checked against the engine** (`lab/test/room_pace.js`, by hand, one process, about 40 s): 3 files (morning_peak,
+long_orders, single_lines) x 3 rooms (6 aisles of 7.2 m with one shelf; 10 of 12 m with three; 4 of 4.8 m, 2.4 m wide,
+with five) x a tote of 4 and a cart of 24, each asking 50, 75 or 100 lines an hour in turn; a pace the room does not
+allow must be refused, and the nearest it allows is asked instead (3 runs). One picker, the job as `people` builds it with
+every wave released at once, the picker's own speed set to 1. Measured 2026-12-27: 15 of 18 come back within 3 % (−3.0 to
++1.9 %). The 3 others are single_lines on the cart: the count closed a trip at 24 units only, the engine also at 8 orders
+(17 trips against 50); product-layout-study's count closes it there too, and with it these 3 come back as the rest.
+
+**What the arithmetic leaves out, and which way it errs.**
+- The keep-right lanes of the cross aisles and the turns: about 3 s a trip the count does not walk. The engine comes back
+  0.5 to 3 % slower than asked, more with a tote (more trips) than with a cart.
+- People's waves: the engine never puts two waves in one tote, so a day of small waves makes more trips than the count
+  (`two-rooms.md`, "waves": +0.1 to +15 % of the metres). With a tote it is a few trips (337 against 332 on morning_peak);
+  slower, again.
+- A crew's speed: each picker draws a factor normal(1, 0.1), clipped to 0.8 to 1.2; the check pins it to 1. A crew is
+  about 1 % slower than its mean picker, since the slow ones take longer than the fast ones save.
+
+**What a real picker's hour holds that ours does not.** The visitor's hour of picking holds short breaks, waiting for work
+(no orders yet, waiting for a wave), waiting for each other, a word with a colleague, a box put back. The engine's picker
+has none of these in the pace: the arithmetic gives the seconds a pick at which a picker who never waits makes the
+visitor's lines an hour. The engine then adds its own waiting (for orders, for an aisle, at the table) on top. So the
+pick it is given is slower than his people's really is, by the share of his hour that was not picking, and the crew comes
+out larger: the error is on the side of too many people, not too few. Breaks are left out on both sides: the form asks for
+the hours of picking, and the engine's breaks (`breakRule`) are not in the hour it is checked on.
