@@ -22,6 +22,13 @@
 
 ## What you can do in it
 
+<table>
+  <tr>
+    <td width="50%" valign="top"><b>Floor plan</b><br>Where everybody is, who waits for whom, and why.<br><img src="docs/img/readme/floor-en.webp" alt="The floor plan: racks as grey rows, pickers as numbered dots, the list of workers and what each one is doing" width="100%"></td>
+    <td width="50%" valign="top"><b>Congestion map</b><br>The minutes lost in each aisle, darker where people waited longest.<br><img src="docs/img/readme/heat-en.webp" alt="The congestion map: aisles coloured by the waiting in them, and the list of aisles with their minutes" width="100%"></td>
+  </tr>
+</table>
+
 ### Follow a picker
 
 Every picker is a person with a trolley, a pick list and a route. Follow one through the aisles and watch every box come
@@ -38,8 +45,8 @@ off the shelf.
 
 <table>
   <tr>
-    <td width="50%" valign="top"><b>Floor plan</b><br>Where everybody is, who waits for whom, and why.<br><img src="docs/img/readme/floor-en.webp" alt="The floor plan: racks as grey rows, pickers as numbered dots, the list of workers and what each one is doing" width="100%"></td>
-    <td width="50%" valign="top"><b>Congestion map</b><br>The minutes lost in each aisle, darker where people waited longest.<br><img src="docs/img/readme/heat-en.webp" alt="The congestion map: aisles coloured by the waiting in them, and the list of aisles with their minutes" width="100%"></td>
+    <td width="50%" valign="top"><b>The supervisor's office</b><br>The WMS board on the wall shows what the system knows, not what is true.<br><img src="docs/img/readme/office-en.webp" alt="The supervisor office in 3D: desks with screens and a wall board with orders released, in progress, packed and short" width="100%"></td>
+    <td width="50%" valign="top"><b>Compare two runs</b><br>Change one thing, such as one picker more, and see both days side by side.<br><img src="docs/img/readme/compare-en.webp" alt="The comparison of two runs, 6 pickers against 7: picks, short picks, packed and shipped orders and the pickers' waiting of both, with the difference" width="100%"></td>
   </tr>
 </table>
 
@@ -47,13 +54,6 @@ off the shelf.
   <tr>
     <td width="50%" valign="top"><b>Pick box by box</b><br>A box counts once its label is scanned on the PDA, and the WMS can be wrong about what is on the shelf.<br><img src="docs/img/film/3d-pda.webp" alt="Close up: a picker at the shelf takes shoe boxes one by one and puts them into the totes on the trolley" width="100%"></td>
     <td width="50%" valign="top"><b>Pack and ship</b><br>Packers at their benches, and a belt that takes the cartons to the build area.<br><img src="docs/img/film/3d-packing.webp" alt="Packers working at a row of packing benches; boxes ride a belt behind them towards the cages and pallets of the build area" width="100%"></td>
-  </tr>
-</table>
-
-<table>
-  <tr>
-    <td width="50%" valign="top"><b>The supervisor's office</b><br>The WMS board on the wall shows what the system knows, not what is true.<br><img src="docs/img/readme/office-en.webp" alt="The supervisor office in 3D: desks with screens and a wall board with orders released, in progress, packed and short" width="100%"></td>
-    <td width="50%" valign="top"><b>Compare two runs</b><br>Change one thing, such as one picker more, and see both days side by side.<br><img src="docs/img/readme/compare-en.webp" alt="The comparison of two runs, 6 pickers against 7: picks, short picks, packed and shipped orders and the pickers' waiting of both, with the difference" width="100%"></td>
   </tr>
 </table>
 

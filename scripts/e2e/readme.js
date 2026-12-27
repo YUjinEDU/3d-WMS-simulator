@@ -8,7 +8,9 @@
 // and weight.json: for each, the bytes of every picture the page downloaded and of those on its first screen.
 // Checks: GitHub renders it, every picture and every film loads (no 404), the pictures together weigh under 12 MB, each
 // film under 2 MB and those of the first screen under 2 MB (light and dark: a <picture> downloads one of its sources), no
-// picture drawn out of its proportions, at most 3 films (docs/img/film/) within one screen height anywhere on the page, no
+// picture drawn out of its proportions, films (docs/img/film/) within one screen height anywhere on the page
+// covering at most 3 times the largest film's area (two films side by side in a table count about half of one drawn the
+// column's width), no
 // console error, and each <picture> shows the source of the theme on screen. The weight counts only what the page on screen
 // asked for (its loader), so pictures the page before it was still fetching are not counted twice. A README's
 // <picture> may switch only by prefers-color-scheme: GitHub ignores other media, so a phone gets the same pictures.
@@ -132,10 +134,12 @@ async function render(markdown) {
       const sizeOf = (url) => [...bytes.values()].filter((b) => b.url === url && b.loader === loaderId).reduce((n, b) => Math.max(n, b.size), 0);
       const images = [...bytes.values()].filter((b) => b.type === "Image" && b.loader === loaderId), all = images.reduce((n, b) => n + b.size, 0);
       const first = [...new Set(shown.filter((s) => s.top < h).map((s) => s.src))].reduce((n, u) => n + sizeOf(u), 0);
-      // Films within one screen height: for every window that starts at a film's top or ends at its bottom.
-      const films = shown.filter((x) => /\/docs\/img\/film\//.test(x.src)), within = (y) => films.filter((x) => x.top < y + h && x.top + x.tall > y).length;
-      const moving = Math.max(0, ...films.flatMap((x) => [within(x.top), within(x.top + x.tall - h)]));
-      if (moving > LIMIT_MOVING) wrong.push(`${name}: ${moving} films move within one screen height, more than ${LIMIT_MOVING}`);
+      // Films within one screen height, by the area they are drawn at (the largest film = 1): for every window that starts
+      // at a film's top or ends at its bottom.
+      const films = shown.filter((x) => /\/docs\/img\/film\//.test(x.src)), unit = Math.max(1, ...films.map((x) => x.wide * x.tall));
+      const within = (y) => films.filter((x) => x.top < y + h && x.top + x.tall > y).reduce((n, x) => n + x.wide * x.tall / unit, 0);
+      const moving = Math.round(100 * Math.max(0, ...films.flatMap((x) => [within(x.top), within(x.top + x.tall - h)]))) / 100;
+      if (moving > LIMIT_MOVING) wrong.push(`${name}: films of ${moving} times the largest film's area move within one screen height, more than ${LIMIT_MOVING}`);
       weight[name] = { all, first, moving, images: images.map((b) => [b.url.replace(origin, ""), b.size]) };
       for (const b of images) if (/\/docs\/img\/film\//.test(b.url) && b.size > LIMIT_FILM) wrong.push(`${name}: ${b.url.replace(origin, "")} weighs ${(b.size / 1048576).toFixed(2)} MB, more than 2`);
       if (all > LIMIT_ALL) wrong.push(`${name}: the pictures weigh ${(all / 1048576).toFixed(2)} MB, more than 12`);
@@ -154,7 +158,7 @@ async function render(markdown) {
       await sleep(300);
       s = await send("Page.captureScreenshot", { format: "png" });
       fs.writeFileSync(path.join(dir, `whole-${name}.png`), Buffer.from(s.data, "base64"));
-      console.log(`readme ${name}: pictures ${(all / 1048576).toFixed(2)} MB, first screen ${(first / 1048576).toFixed(2)} MB, at most ${moving} films in one screen`);
+      console.log(`readme ${name}: pictures ${(all / 1048576).toFixed(2)} MB, first screen ${(first / 1048576).toFixed(2)} MB, films of at most ${moving} times the largest in one screen`);
     }
     fs.writeFileSync(path.join(dir, "weight.json"), JSON.stringify(weight, null, 1));
     for (const m of new Set(missing)) wrong.push(`not found: ${m}`);

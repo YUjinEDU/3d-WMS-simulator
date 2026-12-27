@@ -22,6 +22,13 @@
 
 ## 할 수 있는 것
 
+<table>
+  <tr>
+    <td width="50%" valign="top"><b>평면도</b><br>누가 어디 있고, 누가 누구를 왜 기다리는지 한눈에 봅니다.<br><img src="docs/img/readme/floor-ko.webp" alt="평면도: 회색 줄로 그린 선반, 번호가 붙은 피커 점, 작업자마다 하고 있는 일의 목록" width="100%"></td>
+    <td width="50%" valign="top"><b>혼잡 지도</b><br>통로마다 기다리느라 잃은 시간을, 오래 기다린 곳일수록 진하게 칠합니다.<br><img src="docs/img/readme/heat-ko.webp" alt="혼잡 지도: 기다린 시간만큼 색을 칠한 통로와, 통로별 대기 시간 목록" width="100%"></td>
+  </tr>
+</table>
+
 ### 피커를 따라가기
 
 피커 한 명 한 명이 카트와 피킹 목록, 동선을 가진 사람입니다. 한 사람을 따라 통로를 걸으며 상자가 선반에서 나오는 순간을
@@ -38,8 +45,8 @@
 
 <table>
   <tr>
-    <td width="50%" valign="top"><b>평면도</b><br>누가 어디 있고, 누가 누구를 왜 기다리는지 한눈에 봅니다.<br><img src="docs/img/readme/floor-ko.webp" alt="평면도: 회색 줄로 그린 선반, 번호가 붙은 피커 점, 작업자마다 하고 있는 일의 목록" width="100%"></td>
-    <td width="50%" valign="top"><b>혼잡 지도</b><br>통로마다 기다리느라 잃은 시간을, 오래 기다린 곳일수록 진하게 칠합니다.<br><img src="docs/img/readme/heat-ko.webp" alt="혼잡 지도: 기다린 시간만큼 색을 칠한 통로와, 통로별 대기 시간 목록" width="100%"></td>
+    <td width="50%" valign="top"><b>관리자 사무실</b><br>벽의 WMS 현황판은 실제가 아니라 시스템이 아는 숫자를 보여 줍니다.<br><img src="docs/img/readme/office-ko.webp" alt="3D로 본 관리자 사무실: 모니터가 놓인 책상과, 출고 지시·작업 중·포장 완료·부족 주문을 보여 주는 벽 현황판" width="100%"></td>
+    <td width="50%" valign="top"><b>두 실행 비교</b><br>피커 한 명 더처럼 한 가지만 바꾸고 두 하루를 나란히 봅니다.<br><img src="docs/img/readme/compare-ko.webp" alt="두 실행의 비교, 피커 6명과 7명: 양쪽의 피킹 수, 부족 피킹, 포장·출고 주문 수, 피커 대기 시간과 그 차이" width="100%"></td>
   </tr>
 </table>
 
@@ -47,13 +54,6 @@
   <tr>
     <td width="50%" valign="top"><b>한 상자씩 피킹</b><br>상자는 PDA로 라벨을 스캔해야 집은 것으로 셉니다. 선반에 무엇이 있는지 WMS가 틀릴 수도 있습니다.<br><img src="docs/img/film/3d-pda.webp" alt="가까이에서 본 피킹: 피커가 선반 앞에서 신발 상자를 하나씩 꺼내 카트의 토트에 넣는다" width="100%"></td>
     <td width="50%" valign="top"><b>포장과 출고</b><br>포장대에서 일하는 포장 담당과, 상자를 상차 준비 구역으로 옮기는 컨베이어.<br><img src="docs/img/film/3d-packing.webp" alt="줄지어 선 포장대에서 포장 담당들이 일하고, 뒤쪽 컨베이어를 따라 상자가 상차 준비 구역의 케이지와 팔레트 쪽으로 간다" width="100%"></td>
-  </tr>
-</table>
-
-<table>
-  <tr>
-    <td width="50%" valign="top"><b>관리자 사무실</b><br>벽의 WMS 현황판은 실제가 아니라 시스템이 아는 숫자를 보여 줍니다.<br><img src="docs/img/readme/office-ko.webp" alt="3D로 본 관리자 사무실: 모니터가 놓인 책상과, 출고 지시·작업 중·포장 완료·부족 주문을 보여 주는 벽 현황판" width="100%"></td>
-    <td width="50%" valign="top"><b>두 실행 비교</b><br>피커 한 명 더처럼 한 가지만 바꾸고 두 하루를 나란히 봅니다.<br><img src="docs/img/readme/compare-ko.webp" alt="두 실행의 비교, 피커 6명과 7명: 양쪽의 피킹 수, 부족 피킹, 포장·출고 주문 수, 피커 대기 시간과 그 차이" width="100%"></td>
   </tr>
 </table>
 
