@@ -618,22 +618,37 @@ function assumedOf(room, day, places) {
  */
 // keep (default true): when only the table moves (packing), the products stay on their shelves, carried by place id; false:
 // placed again by the rule for the moved table (what the caller asks when the change also names where products stand).
-function compareRooms(now, changed, day, places = { rule: "sellers" }, { parts: wantParts = true, closeUp: wantCloseUp = true, moves: wantMoves = true, keep = true } = {}) {
-  const a = countRoom(now, day, places);
+/**
+ * The room now and the changed room, the products carried into the changed one as "What if" carries them: a moved table
+ * (keep) leaves them on their shelves; a list and a map in no order keep their order along the walk; best sellers fill both
+ * rooms by the same ranking, which is the same thing. target, when the change places them by another rule: "closed-up" (the
+ * products of the room now on the nearest places, closeUpOf; best sellers stand so already) or that rule's places. One
+ * function for compareRooms, rooms.js compare and people in a changed room (roomFill.js, question.js), so all three put a
+ * product on the same shelf. -> { a, b (countRoom's answers, with slotOf), carried (a list or a map in no order), kept (the
+ * table moved, the shelves kept) }
+ */
+function carryInto(now, changed, day, places = { rule: "sellers" }, { keep = true, target = null } = {}) {
+  const a = countRoom(now, day, places), carried = places.rule === "given" || places.rule === "scattered";
+  if (target === "closed-up") return { a, b: carried ? countRoom(changed, day, places, closeUpOf(a)) : countRoom(changed, day, places), carried, kept: false };
+  if (target) return { a, b: countRoom(changed, day, target), carried, kept: false };
   const tableMoved = (now.packing ?? "middle") !== (changed.packing ?? "middle");
   if (tableMoved && keep && a.ok) {
     const pl = placesOf(a.room, a.geometry), per = a.room.productsPerShelf, list = {};
     for (const [p, s] of a.slotOf) list[p] = pl.locs[Math.floor(s / per)].id;
-    const b = countRoom(changed, day, { rule: "given", list }), strip = (r) => { const { slotOf, ...rest } = r; return rest; };
+    return { a, b: countRoom(changed, day, { rule: "given", list }), carried, kept: true };
+  }
+  return { a, b: carried && a.ok ? countRoom(changed, day, places, { slotOf: a.slotOf, limit: undefined }) : countRoom(changed, day, places), carried, kept: false };
+}
+
+function compareRooms(now, changed, day, places = { rule: "sellers" }, { parts: wantParts = true, closeUp: wantCloseUp = true, moves: wantMoves = true, keep = true } = {}) {
+  const { a, b, carried, kept } = carryInto(now, changed, day, places, { keep });
+  if (kept) {
+    const strip = (r) => { const { slotOf, ...rest } = r; return rest; };
     const walk = (x, y) => ({ metres: y.walking.metres - x.walking.metres, perOrderM: y.walking.perOrderM - x.walking.perOrderM, perTripM: y.walking.perTripM - x.walking.perTripM, minutes: y.walking.minutes - x.walking.minutes });
     const diff = b.ok ? { places: b.fit.places - a.fit.places, spare: b.fit.spare - a.fit.spare, widthM: 0, depthM: 0, ...walk(a, b) } : null;
     return { now: strip(a), changed: strip(b), diff, parts: null, closeUp: null, moves: wantMoves && b.ok ? [] : null };
   }
-  // A list and a scattered map are carried over (products keep their order along the walk); best sellers fill both rooms
-  // by the same ranking, which is the same thing.
-  const carried = places.rule === "given" || places.rule === "scattered";
-  const carry = (limit) => (carried && a.ok ? { slotOf: a.slotOf, limit } : null);
-  const b = carried && a.ok ? countRoom(changed, day, places, carry()) : countRoom(changed, day, places);
+  // A list and a scattered map were carried over (products keep their order along the walk), best sellers ranked the same (carryInto).
   const walk = (x, y) => ({ metres: y.walking.metres - x.walking.metres, perOrderM: y.walking.perOrderM - x.walking.perOrderM, perTripM: y.walking.perTripM - x.walking.perTripM, minutes: y.walking.minutes - x.walking.minutes });
   const diff = a.ok && b.ok ? {
     places: b.fit.places - a.fit.places, spare: b.fit.spare - a.fit.spare, widthM: b.fit.floor.widthM - a.fit.floor.widthM, depthM: b.fit.floor.depthM - a.fit.floor.depthM, ...walk(a, b),
@@ -676,4 +691,4 @@ function compareRooms(now, changed, day, places = { rule: "sellers" }, { parts: 
 // "front-middle", "front-left", "front-right".
 const PACKING_SIDES = Object.freeze(["middle", "left", "right"]);
 const ORDERS_A_TRIP = TROLLEY_TOTES; // orders one trip takes at most, each in its own box (the engine's number)
-module.exports = { PILOT, PACKING_LEGS_M, LIMITS, ORDERS_A_TRIP, PACKING_SIDES, WALK_SPEED, TOTE_UNITS, CARRIES, VISIT_SEC, UNIT_SEC, chooseDays, normalizeRoom, geometryOf, placesOf, dayInputs, prepareDay, rankProducts, countRoom, compareRooms, closeUpOf, tripLength, smallestChange };
+module.exports = { PILOT, PACKING_LEGS_M, LIMITS, ORDERS_A_TRIP, PACKING_SIDES, WALK_SPEED, TOTE_UNITS, CARRIES, VISIT_SEC, UNIT_SEC, chooseDays, normalizeRoom, geometryOf, placesOf, dayInputs, prepareDay, rankProducts, countRoom, carryInto, compareRooms, closeUpOf, tripLength, smallestChange };

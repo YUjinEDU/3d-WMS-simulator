@@ -27,6 +27,8 @@ const { rows, csv } = require("../../src/ask/make/footwear_csv");
 const HOSTILE = ['<img src=x onerror="document.title=1">', "<script>document.title=2</script>", '<svg onload="document.title=3">'];
 const FILES = {
   example: fs.readFileSync(path.join(ROOT, "src/ask/examples/footwear-2023-01-12.csv"), "utf8"),
+  // a web shop of two days and its list of where products stand (the list goes in the form's list field: list:places)
+  webshop: fs.readFileSync(path.join(ROOT, "lab/samples/people/webshop.csv"), "utf8"), places: fs.readFileSync(path.join(ROOT, "lab/samples/people/webshop_places.csv"), "utf8"),
   week: csv(rows(["2023-01-09", "2023-01-10", "2023-01-11", "2023-01-12", "2023-01-13"]).list),
   // A candle shop in a garage (src/ask/make/candles_csv.js): a made-up web shop before Christmas, 65 products, 5 days of 158 to 236 orders.
   candles: require("../../src/ask/make/candles_csv").csv(),
@@ -77,6 +79,10 @@ const STATES = [
   ["candles-sellers-ko", "?file=candles&room=4-3.6-1.2-3-6-m-u&lang=ko", "ready:2", "all"], // and its changed room
   ["candles-guess", "?file=candles", "carry:basket", "some"],
   ["example-pace", "?file=example", "carry:cart pace:400", "some"],
+  ["example-table", "?file=example", "table:left", "some"],
+  ["example-table-moved", "?file=example", "ready:3", "some"],
+  ["webshop-list", "?file=webshop", "list:places", "some"],
+  ["ko-webshop-list", "?file=webshop&lang=ko", "list:places", "some"],
   ["us", "?file=example&locale=en-US", null, "narrow"],
   ["hostile", `?file=hostile&room=${encodeURIComponent(HOSTILE[0])}&then=${encodeURIComponent(HOSTILE[1])}`, null, "narrow"],
 ];
@@ -110,13 +116,16 @@ else (async () => {
     };
     const click = (selector) => ev(`(() => { const b = document.querySelector(${JSON.stringify(selector)}); if (!b || b.disabled) return false; b.click(); return true; })()`);
     // typed without focus: a focused field is scrolled under the sticky drawing on a phone, and the state is shot from the top
+    // a list file chosen in the list's field, as a visitor chooses one (fetched from this server, given to the input)
+    const listIn = async (name) => (await ev(`(async () => { const i = document.getElementById('rm-list-file'); if (!i) return false; const t = await (await fetch('files/${name}.csv')).text();
+      const d = new DataTransfer(); d.items.add(new File([t], '${name}.csv', { type: 'text/csv' })); i.files = d.files; i.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`)) && waitFor("!!document.querySelector('.rm-list-remove')", 20000).then(() => true);
     const typeIn = (id, v) => ev(`(() => { const i = document.getElementById(${JSON.stringify(id)}); if (!i) return false; i.value = ${JSON.stringify(v)}; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
     const act = async (todo) => {
       for (const a of (todo || "").split(" ").filter(Boolean)) {
         const [k, v] = a.split(":");
         if ((k === "ready" || k === "whatif") && await ev("document.querySelector('.rm-whatif').getAttribute('aria-expanded') !== 'true'")) await click(".rm-whatif");
         const done = k === "ready" ? await click(`.rm-readies .rm-ready:nth-of-type(${+v + 1})`) : k === "where" ? await click(`#rm-where-${v}`) : k === "unit" ? await click(`.rm-unit-choice[data-unit="${v}"]`)
-          : k === "carry" ? await click(`#rm-carry-${v}`) : k === "pace" ? await typeIn("rm-pace", v) : k === "whatif";
+          : k === "carry" ? await click(`#rm-carry-${v}`) : k === "pace" ? await typeIn("rm-pace", v) : k === "table" ? await click(`#rm-table-${v}`) : k === "list" ? await listIn(v) : k === "whatif";
         assert.ok(done, `${a}: nothing to press`);
         await waitFor(settled, 20000);
       }

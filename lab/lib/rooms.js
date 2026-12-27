@@ -213,7 +213,7 @@ function compare(inputs, now, then, { productsKept = null, pass = null, where = 
   out.days = days.map((d) => ({ day: d.day, orders: d.orders.length, units: d.units, trips: d.trips.length, byOrders: d.byOrders }));
   // One rule on the days: plOf(seed) -> the places of the room now (a rule, or the shop's own list as "given").
   const ruleOf = (r, plOf) => {
-    const seeds = r === "scattered" ? SEEDS : [null], per = [], carried = r === "scattered" || r === "given";
+    const seeds = r === "scattered" ? SEEDS : [null], per = [];
     for (const day of days) {
       const runs = seeds.map((seed) => {
         const pl = plOf(seed);
@@ -221,9 +221,7 @@ function compare(inputs, now, then, { productsKept = null, pass = null, where = 
           const c = rc.compareRooms(nowRoom, thenRoom, day, pl, { parts: "exact", closeUp: (r === "scattered" && seed === SEEDS[0]) || r === "given", moves: false, keep: !target });
           return { now: c.now, then: c.changed, parts: c.parts && c.parts.exact ? c.parts : null, closeUp: c.closeUp };
         }
-        const a = rc.countRoom(nowRoom, day, pl);
-        const b = target === "closed-up" ? (carried ? rc.countRoom(thenRoom, day, pl, rc.closeUpOf(a)) : rc.countRoom(thenRoom, day, pl))
-          : rc.countRoom(thenRoom, day, placesOf(target, seed ?? 1));
+        const { a, b } = rc.carryInto(nowRoom, thenRoom, day, pl, { target: target === "closed-up" ? target : placesOf(target, seed ?? 1) });
         return { now: a, then: b, parts: null, closeUp: null };
       });
       if (runs.some((x) => !x.now.ok || !x.then.ok)) throw Error((runs.find((x) => !x.now.ok) ?? runs.find((x) => !x.then.ok))[runs.some((x) => !x.now.ok) ? "now" : "then"].problems.join("; "));
