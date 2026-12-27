@@ -71,17 +71,17 @@ Node, 2026-12-27 (one process, CPU):
 | 12 aisles of 14.4 m, carry 24 | 1,440 (241) | 4+2 | minute 276.67 | 16.1 kB | 1.8 s | 0.8 s | 0.5 s |
 | the largest, 20 aisles of 30 m, 6 shelves, 40 to a shelf | 6,000 (257) | 4+2 | minute 402.83 | 16.1 kB | 1.9 s | 0.9 s | 0.9 s |
 
-Chrome in CI, run 52070985765 (461066f), the example's orders in each room as the form draws it:
+Chrome in CI, run 52076549633 (25f8e2a; the answer page's own button carried the day over), the example's orders in each room as the form draws it:
 
 | Room | The page's answer | Its try in 3D | Payload | Draw calls | Triangles |
 |---|---|---|---|---|---|
-| garage, 2 aisles | 4+2, 12:18 (12:13 to 12:27 over 3 tries), 10 s | packed 12:16, matched | 15.3 kB | 13 | 10,586 |
-| the form's default, 6 aisles | 5+2, 12:13, 10 s | packed 12:14, matched | 16.1 kB | 17 | 12,130 |
-| 12 aisles, carry 24 | 3+2, 12:16, 9 s | packed 12:15, matched | 15.8 kB | 23 | 15,418 |
-| the largest, 20 aisles of 30 m, 6 shelves (a Node try) | 6+2 | packed 12:20 | 16.6 kB | 54 | 61,022 |
+| garage, 2 aisles | 4+2, 12:18 (12:13 to 12:27 over 3 tries), 9 s | packed 12:16, matched | 15.3 kB | 12 | 10,574 |
+| the form's default, 6 aisles | 5+2, 12:13, 9 s | packed 12:14, matched | 16.1 kB | 16 | 12,118 |
+| 12 aisles, carry 24 | 3+2, 12:16, 8 s | packed 12:15, matched | 15.8 kB | 22 | 15,406 |
+| the largest, 20 aisles of 30 m, 6 shelves (a Node try) | 6+2 | packed 12:20 | 16.6 kB | 53 | 61,010 |
 
-**Drawing cost of the largest room** (hall 38 × 68 m, 6,000 shelves, 497 boxes at the start): 54 draw calls and 61,022 triangles,
-about 1 ms a frame of script time in CI's software Chrome (30 renders; the GPU's own time is not in it). The racks are instanced, so the cost
+**Drawing cost of the largest room** (hall 38 × 68 m, 6,000 shelves, 497 boxes at the start): 53 draw calls and 61,010 triangles,
+about 1.1 ms a frame of script time in CI's software Chrome (30 renders; the GPU's own time is not in it). The racks are instanced, so the cost
 grows with the number of kinds of part, not with the number of shelves.
 
 ## What is weak
@@ -90,5 +90,5 @@ grows with the number of kinds of part, not with the number of shelves.
 - **Empty at the end**: with nobody refilling and stock equal to what the day orders, the shelves are empty when the last order is packed. A real room has stock left over; the engine does not know how much.
 - **No door, no windows, no columns**: the block has none.
 - **The cart is a picture**: the engine walks every block picker with a tote; above 8 boxes a trip the figure pushes a trolley the engine does not have, so the trolley may pass through a rack corner when the person turns.
-- **The answer page's button**: until the page has `[data-watch-day]` the browser check does the button's two steps by hand; it checks the page's answer against Node's and uses `watchDay` as the button will.
+- **The products a visitor keeps beside the file's** (the form's `productsKept`): the count leaves their shelves empty between the file's products, but they have no ids and their slots come from the lab's fill order, which the payload does not carry; they are not drawn.
 - **Both pages read the key once**: switching the language of the 3D page reloads it without the day.
