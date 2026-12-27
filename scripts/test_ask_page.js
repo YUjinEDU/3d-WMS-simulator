@@ -264,6 +264,7 @@ function fakeDocument() {
       this.style = { setProperty: (p, v) => { log.styles.push([p, v]); } }; }
     setAttribute(k, v) { if (/^on/i.test(k)) throw Error(`event attribute ${k}`); this.attributes[k] = v; log.attrs.push([this.tagName, k, v]); }
     getAttribute(k) { return this.attributes[k] ?? null; }
+    get firstChild() { return this.children[0] || null; }
     appendChild(c) { if (!c || (!(c instanceof Node) && c.nodeType !== 3)) throw TypeError("appendChild: not a node"); this.children.push(c); return c; }
     replaceChildren(...c) { for (const x of c) if (!(x instanceof Node) && x.nodeType !== 3) throw TypeError("replaceChildren: not a node"); this.children = c; }
     addEventListener(t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); }
@@ -346,6 +347,48 @@ for (const f of [...PAGE_FILES, ...ENGINE_FILES]) {
 }
 
 
+// ---------- the answer to take along (take.js): the copied text is the page's own sentences ----------
+// For the example, a room, a late day, a file of several days and a day chosen of several, in both languages: every sentence the
+// answer region shows of these (the label, the headline, the rest, the caution, each day's lines) is a line of the text as the
+// fake document has it, and so are the room in step 2's words, one line per crew from the table and everything assumed; the
+// reading line (the file's headers) and the problems (rows of the file) are not in it. A climb day: once people's is merged.
+{
+  const Take = require("../src/ask/take.js"), TAKE = { en: require("../src/ask/take.words.en.js"), ko: require("../src/ask/take.words.ko.js") };
+  ok(JSON.stringify(Object.keys(TAKE.en).sort()) === JSON.stringify(Object.keys(TAKE.ko).sort()), "take: the same words in both languages");
+  const ROOM = { room: { aisles: 7, aisleLengthM: 9.6, aisleWidthM: 1.5, levels: 4, productsPerShelf: 6, carry: 24 }, unit: "m" };
+  const cases = [
+    ["example", { kind: "example", label: "example", answer: SAVED.example }, null],
+    ["room", { kind: "final", label: "yours", fileName: "주문.csv", inRoom: true, answer: SAVED.example }, ROOM],
+    ["room-ft", { kind: "final", label: "yours", fileName: "orders.csv", inRoom: true, answer: SAVED.example }, { ...ROOM, unit: "ft" }],
+    ["late", { kind: "final", label: "late", answer: SAVED.late }, null],
+    ["twodays", { kind: "final", label: "yours", fileName: "orders.csv", answer: SAVED.twodays }, null],
+    ["days", { kind: "final", label: "yours", fileName: "orders.csv", answer: SAVED.days }, null],
+    ["stuck", { kind: "final", label: "yours", fileName: "orders.csv", answer: SAVED.stuck }, null],
+  ];
+  for (const W of [EN, KO]) for (const [name, state, asked] of cases) {
+    const m = Content.contentOf(state, W), t = Take.text(m, W, asked, "https://site.test/"), lines = t.split("\n");
+    const doc = fakeDocument(), sec = View.answer(doc, m, W, () => {}), shown = [];
+    const textOf = (n) => (n.nodeType === 3 ? n.data : (n.children || []).map(textOf).join(""));
+    walk(sec, (n) => { const c = n.attributes && n.attributes.class; if ((n.tagName === "h2" && n.attributes.id === "ask-head") || ["label", "rest", "limit"].includes(c)) shown.push(textOf(n)); if (c === "caution") shown.push(textOf(n)); });
+    if (m.parts) for (const p of m.parts) shown.push(`${p.title}: ${p.headline}`);
+    const missing = shown.filter((s) => s && !lines.includes(s));
+    ok(missing.length === 0, `take ${W.lang} ${name}: every sentence of the answer is a line of the text (missing: ${JSON.stringify(missing)})`);
+    const tables = (m.tables || [m.table]).filter(Boolean), rows = tables.flatMap((x) => x.rows.map((r) => `${x.columns[0]}: ${r[0]} · ${x.columns[1]}: ${r[1]}`));
+    ok(tables.every((x) => lines.includes(x.caption)) && rows.every((r) => lines.some((l) => l.startsWith(r))), `take ${W.lang} ${name}: one line per crew under the table's caption`);
+    const assumed = [...m.assumed.open, ...m.assumed.more];
+    ok(lines.includes(W.assumedHead) && assumed.every((a) => lines.includes(`- ${a}`)), `take ${W.lang} ${name}: everything assumed, folded or not`);
+    ok(lines.includes(`${W.title} ${W.tagline}`) && lines.at(-1) === "https://site.test/", `take ${W.lang} ${name}: the page's title, its tagline and address at the end`);
+    const room = asked && W.roomStep.yours(7, asked.unit === "ft" ? "31 ft" : "9.6 m", 4, W.roomStep.carry[24]);
+    ok(asked ? lines.includes(room) : !lines.some((l) => l.startsWith(W.roomStep.yours(1, "", 1, null).slice(0, 8))), `take ${W.lang} ${name}: the room in step 2's words when it was asked in one (${room})`);
+    const day = m.days && m.days.options.find((o) => o.selected && o.value);
+    ok(!day || lines.includes(day.text), `take ${W.lang} ${name}: the day chosen (${day && day.text})`);
+    const hidden = [m.reading && m.reading.text, ...(m.problems || [])].filter(Boolean);
+    ok(hidden.every((s) => !t.includes(s)), `take ${W.lang} ${name}: neither the reading line nor the problems`);
+    ok(!/\n\n\n/.test(t) && !/undefined|null|\[object/.test(t), `take ${W.lang} ${name}: no empty run of lines, no undefined`);
+  }
+}
+
+
 // ---------- page.js in a fake window: the wiring of states, buttons and language ----------
 // The page is opened at the site's root while its files stay in ask/ (product-site): every address must come from the script's own.
 const PAGE_AT = "http://site.test/", FILES_AT = "http://site.test/ask/";
@@ -365,7 +408,7 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
     setTimeout: later, clearTimeout() {}, console, Promise, addEventListener() {} };
   // A script element added to the head runs the file it names, then says load or error. Only the page's words (and roomstep.js) run here: the
   // day played through (race.js, its words and style) needs a canvas, so it fails as if missing (the browser checks show it).
-  doc.head = { appendChild(n) { if (!n.src) return n; const at = local(n.src); later(() => { if (!noWords && at && /[\\/](words\.(en|ko)|roomstep|times|times\.words\.(en|ko))\.js$/.test(at) && fs.existsSync(at)) { vm.runInContext(fs.readFileSync(at, "utf8"), win, { filename: at }); n.listeners.load[0](); } else n.listeners.error[0](); }); return n; } };
+  doc.head = { appendChild(n) { if (!n.src) return n; const at = local(n.src); later(() => { if (!noWords && at && /[\\/](words\.(en|ko)|roomstep|times|times\.words\.(en|ko)|take|take\.words\.(en|ko))\.js$/.test(at) && fs.existsSync(at)) { vm.runInContext(fs.readFileSync(at, "utf8"), win, { filename: at }); n.listeners.load[0](); } else n.listeners.error[0](); }); return n; } };
   win.window = win; win.self = win;
   if (engine) win.AskEngine = engine; // part 2's engine (src/ask/engine), here a stub that records what it is given
   vm.createContext(win);
@@ -395,6 +438,31 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
   const stop = new AbortController(); let calls = 0;
   await assert.rejects(ask({ name: "x.csv", text: example }, { signal: stop.signal }, () => { if (++calls === 2) stop.abort(); }), (e) => e.name === "AbortError"); checks++;
   ok(calls === 2, "stand-in: stops at the next trial after Stop");
+  // The line under a finished answer (take.js, loaded once there is one): two buttons; "Copy as text" puts the page's text on the
+  // clipboard, or, when the browser has none for the page, shows it selected; nothing while the answer runs.
+  await pageRun("?lang=en", async ({ doc, win, find, settle }) => {
+    const TAKE = require("../src/ask/take.words.en.js"), take = () => find((n) => n.attributes && n.attributes.class === "take");
+    doc.createElement("div").constructor.prototype.select = function () { this.selected = true; };
+    const buttons = take() ? [] : null;
+    walk(take() || { children: [] }, (n) => { if (n.tagName === "button") buttons.push(n); });
+    ok(!!take() && buttons.map((b) => b.textContent).join("|") === `${TAKE.copy}|${TAKE.print}`, `take: under the example, "${TAKE.copy}" and "${TAKE.print}" (${buttons && buttons.map((b) => b.textContent)})`);
+    buttons[0].listeners.click[0]();
+    const area = find((n) => n.tagName === "textarea" && n.attributes["aria-label"] === TAKE.textLabel);
+    ok(!!area && area.value === win.AskTake.copyText() && area.value.includes(doc.getElementById("ask-head").textContent) && area.selected && find((n) => n.attributes && n.attributes.role === "status" && n.textContent === TAKE.copyBy),
+      "take: without a clipboard the text is shown, selected, and said so");
+    const copied = [];
+    win.navigator.clipboard = { writeText: (t) => { copied.push(t); return Promise.resolve(); } };
+    buttons[0].listeners.click[0](); await settle();
+    ok(copied.length === 1 && copied[0] === area.value && !find((n) => n.tagName === "textarea" && n.attributes["aria-label"] === TAKE.textLabel) && !!find((n) => n.attributes && n.attributes.role === "status" && n.textContent === TAKE.copied), "take: with a clipboard the same text is copied and said so");
+    delete win.navigator.clipboard;
+  });
+  // only under a finished answer: not while it runs, not under a refusal or an error; under a late day and two days, yes
+  for (const [want, has] of [["running", false], ["partial", false], ["refused", false], ["error", false], ["late", true], ["twodays", true], ["unfinished", true], ["untrusted", true]]) {
+    await pageRun(`?lang=ko&state=${want}`, async ({ find }) => {
+      const line = find((n) => n.attributes && n.attributes.class === "take");
+      ok(!!line === has, `take: ${want} ${has ? "has" : "has no"} the line`);
+    });
+  }
   // The language switch changes lang only: the visitor's room (?room=, ?then=, src/ask/room.js) stays in the address.
   await pageRun("?room=r1%3Daisles%3A6&then=more&lang=en", async ({ win, find, settle }) => {
     find((n) => n.tagName === "a" && n.attributes.class === "lang").listeners.click[0]({ preventDefault() {} });
