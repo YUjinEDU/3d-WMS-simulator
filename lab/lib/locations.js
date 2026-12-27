@@ -27,7 +27,7 @@
 // What is not written again: the parts of a name (columns.js, profile "locations"), the header and separator (orders.js findTable, csv.js), the cell readers.
 
 const { parse, number, when } = require("./csv");
-const { readColumns, askSentence, columnsSetting } = require("./columns");
+const { readColumns, askSentence, columnsSetting, tagsOf, nameScores } = require("./columns");
 const { findTable, readTable } = require("./orders");
 
 const cellOf = (c) => { const a = when(c, "dmy"); return a.kind ? a : when(c, "mdy"); };
@@ -54,6 +54,7 @@ function chosenOf(columns) {
   }
   return chosen;
 }
+const questionOfAsk = (x) => askSentence(x);
 const asked = (a) => ({ ...a, field: OUT_FIELD[a.field] ?? a.field, option: a.option ? Object.fromEntries(Object.entries(a.option).map(([k, v]) => [OUT_FIELD[k] ?? k, v])) : a.option });
 
 // ---- the parts of a code
@@ -234,9 +235,14 @@ function readLocations(text, options = {}) {
   for (const a of detail.ask) {
     const x = asked(a);
     res.ask.push(x);
+    if (a.field === "qty") { res.warnings.push(`${questionOfAsk(x)} Without it every row counts as a product that stands there, with no quantity.`); continue; } // a quantity helps and is not needed
     res.errors.push(a.candidates.length ? askSentence(x) : `no ${a.label} column found: no column's name says it, and no column's cells look like one. Name it with ${columnsSetting({ [OUT_FIELD[a.field] ?? a.field]: "<header>" })}.`);
   }
   if (res.errors.length) return res;
+  // A file with an order number is a file of orders, whatever a column called "Item Location" says: its places are where the goods ship from, not where they stand.
+  const orderCol = header.findIndex((h, j) => j !== detail.at.sku && j !== detail.at.place && nameScores(tagsOf(h)).order >= 0.85);
+  const withDigit = rows.filter((r) => /\d/.test(r.cells[detail.at.place] ?? "")).length / Math.max(1, rows.length); // a bin has a number in it; a city or a country does not
+  if (orderCol >= 0 && !(tagsOf(header[detail.at.place]).place > 0) && withDigit < 0.5) { res.errors.push(`this looks like a file of orders (the column "${header[orderCol]}" holds order numbers), not a list of where products stand. Give the file that has a product and its place.`); return res; }
   // The rows.
   const at = detail.at, noPlace = [], noProduct = [], badQty = [];
   for (const { line, cells } of rows) {
@@ -310,7 +316,7 @@ function joinOrders(locations, orders, options = {}) {
   out.without = { products: without.length, rows: totalRows - best.rows, first: without.sort((a, b) => b[1] - a[1]).slice(0, 5).map(([p]) => p) };
   out.matchedBy = best.name;
   if (best.name !== norms[0][0] && best.share > share(key, own).share) out.said.push(`The product numbers match only when the zeros in front are left out (a spreadsheet drops them): ${pct(best.share)} of your order rows against ${pct(share(key, own).share)} as written.`);
-  out.said.push(`${g(best.products)} of the ${g(rowsOf.size)} products you ordered have a place (${pct(best.share)} of the ${g(totalRows)} order rows). ${g(out.without.rows)} ${out.without.rows === 1 ? "trip falls" : "trips fall"} on ${g(without.length)} ${without.length === 1 ? "product" : "products"} without one${without.length ? `, the first ${Math.min(5, without.length)}: ${out.without.first.map(quote).join(", ")}` : ""}.`);
+  out.said.push(`${g(best.products)} of the ${g(rowsOf.size)} products you ordered have a place (${pct(best.share)} of the ${g(totalRows)} order rows). ${without.length ? `${g(out.without.rows)} ${out.without.rows === 1 ? "trip falls" : "trips fall"} on ${g(without.length)} ${without.length === 1 ? "product" : "products"} without one, the first ${Math.min(5, without.length)}: ${out.without.first.map(quote).join(", ")}.` : "Every trip falls on a product with a place."}`);
   if (best.share < 0.9) {
     // The likeliest reason: another column of the location file holds what the order file calls the product.
     const tab = locations.table, other = [];
@@ -324,14 +330,14 @@ function joinOrders(locations, orders, options = {}) {
       });
     }
     other.sort((a, b) => b.share - a.share);
-    out.other = other.slice(0, 3);
+    out.other = other.filter((o, k) => other.findIndex((x) => x.column === o.column) === k).slice(0, 3);
     const hint = other.length ? ` The column ${quote(other[0].column)} of your location file would match ${pct(other[0].share)}${other[0].how === "as written" ? "" : ` (${other[0].how})`}: is that the product? Say so with ${columnsSetting({ product: other[0].column })}.` : " No other column of your location file matches better.";
     if (best.share < 0.5) {
-      out.errors.push(`Only ${pct(best.share)} of your order rows have a place in the location file, so the two files probably do not name products the same way.${hint}`);
+      out.errors.push(`Only ${pct(best.share)} of your order rows have a place in the location file, so the two files probably do not name products the same way (I tried the product numbers as written and without the zeros in front).${hint}`);
       out.said.push(`The two files do not fit: ${out.errors[0]}`);
       return out;
     }
-    out.warnings.push(`Only ${pct(best.share)} of your order rows have a place: the answer about "your room" would rest on the rest as if they did not exist.${hint}`);
+    out.warnings.push(`Only ${pct(best.share)} of your order rows have a place: the other ${pct(1 - best.share)} cannot be put in "your room".${hint}`);
     out.said.push(out.warnings[0]);
   }
   out.ok = true;

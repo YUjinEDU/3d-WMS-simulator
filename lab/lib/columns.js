@@ -55,7 +55,7 @@ const LEX = {
   attr: W(`category categories cat categorie categoria kategorie kategori type typ tipo tip group gruppe groupe grupo class family status state statut estado priority prio prioritat prioridad channel canal source country pays pais land city ville ciudad
     stadt region zip postal address adresse customer client cliente kunde kundin user buyer shopper member store shop warehouse location supplier vendor brand marke marca color colour farbe weight volume length width
     height comment note remark remarks method language lang phone email mail gender age stock 분류 카테고리 유형 상태 고객 国家 会员 客户 类别 分类 カテゴリ 種別 状態 顧客`),
-  filler: W(`on de del of the la le du di da do des und and 의 の 的 y e`),
+  filler: W(`on de del of the la le du di da do des und and 의 の 的 y e dell dello della delle dei degli ve`),
 };
 // More words, for the languages of small web shops that the first lists lack: Czech, Slovak, Danish, Norwegian, Swedish, Finnish, Dutch, Croatian, Slovenian,
 // Hungarian, Romanian, Greek, Bulgarian, Ukrainian, Vietnamese, Thai and more of Polish, Italian, Turkish and Indonesian. Source: the short terms of the Sales
@@ -236,7 +236,7 @@ function locationScores(t) {
   if (t.place > 0) s.place = 0.95; else if (t.locw > 0) s.place = wh ? 0.55 : 0.7; // "Pozice ve skladu" (position in the warehouse) is a place, "Warehouse location" may be the warehouse: the cells say // "Bin", "Lagerplatz", "库位" say a place; "Location" may be the warehouse
   if (s.place) {
     if (t.words.some((w) => META.has(w))) s.place = Math.min(s.place, 0.3); // "Bin Type Code", "Zone Code", "Location Status"
-    if (t.words.some((w) => !OF.has(w) && !/^\d+$/.test(w))) s.place -= 0.15; // a word nobody knows beside it ("Bin Rankin")
+    if (t.words.some((w) => !OF.has(w) && !/^\d+$/.test(w))) s.place -= 0.1; // a word nobody knows beside it ("Bin Rankin")
     if (t.id) s.place += 0.02;
     if (t.qty || t.when || t.money) s.place = Math.min(s.place, 0.3);
   }
