@@ -230,7 +230,7 @@ class FootwearSimulator {
     const benches = ((sim && sim.anchors && sim.anchors.packTables) || []).slice(0, (sim && sim.packStationCount) || 0);
     const bench = benches.reduce((a, b) => (!a || Math.hypot(b.x - from.x, b.z - from.z) < Math.hypot(a.x - from.x, a.z - from.z) ? b : a), null);
     // only in the hall the wide view is made for: a bench farther off is another room (the visitor's own), where the wide view stays as it was
-    const view = bench && Math.hypot(bench.x - from.x, bench.z - from.z) < 8 && openingView({ width: this.container.clientWidth, height: this.container.clientHeight, person: { x: bench.x, z: bench.z + 0.7 } }); // the packer stands 0.7 m south of the bench (PackingStation)
+    const view = bench && Math.hypot(bench.x - from.x, bench.z - from.z) < 8 && openingView({ width: this.container.clientWidth, height: this.container.clientHeight, person: { x: bench.x - 0.1, z: bench.z + 0.7 } }); // where the packer stands at the bench (BENCH_X, BENCH_Z of sim/subsystems/line.js)
     this.nav.goTo(view ? new Vector3(...view.position) : wide.position, view ? new Vector3(...view.target) : wide.target);
     this.opening = { position: this.nav.camera.position.clone(), target: this.nav.target.clone() }; // where it stands, to see whether somebody has moved it since (reopen)
   }

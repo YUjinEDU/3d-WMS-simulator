@@ -8,7 +8,9 @@ const WIDE = 1; // a canvas at least as wide as high keeps the opening view of t
 const HEIGHT = 1.75; // a person, head to feet
 const EYE = 1.7; // the camera at the height of a standing person's eyes: the hands at work are below, the racks behind come up to the top of the picture
 const CARD = 190; // px from the top of the canvas to the bottom of the card (4 lines of English at 390 px: 175, at 768 px: 183)
-const RIGHT = 0.15; // the person stands a little right of the middle of the picture (the belt and the benches fill the left)
+// The packer stands at the bench, and turns to the line with the carton 0.76 m south of it (PUT_Z - BENCH_Z of sim/subsystems/line.js), which is to the left in this view: the bench place is
+// right of the middle of the picture and the place at the line is left of it, both with the width of a person carrying a carton inside the picture.
+const RIGHT = 0.4;
 // Where the camera stands, seen from the person: east along the bench row, a little south (the belt runs beside the row, between the benches and the camera). The person is then seen
 // from the side with the hands at the bench, the other benches and packers recede to the left, the racks stand behind. Chosen from pictures of seven sides (CI, 2026-12-28): from the
 // south-east, where the wide view stands, the packer is seen from the back; from the south, the same.
