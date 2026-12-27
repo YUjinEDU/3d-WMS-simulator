@@ -182,7 +182,7 @@ Every term below holds in all 120 runs. The terms are named and counted from the
 | U | every plan walks on from I/O to the unload place at the table: plan = the count's walk over the plan's own stops + U, to 1e-9 on every trip | in the packing legs |
 | A, B | staging to I/O, and the unload place back to staging, once a trip | in the packing legs |
 | D | `picking.js` leads the last leg to the table straight for its last 1.6 m, not on the plan's L: saved once a trip | in the packing legs |
-| packing legs U + A + B − D | together; now counted by the count (`PACKING_LEGS_M`), 13.4358 m a trip in all 20 rooms | 25.0 % (24 %), inside the count |
+| packing legs U + A + B − D | together; now counted by the count (`PACKING_LEGS_M`), 10.8358 m a trip in all 20 rooms (13.4358 m before the waiting places were fixed) | 21.6 % (25.0 %), inside the count |
 | lanes | a leg along a cross aisle walks 0.5 m beside the line and steps on and off it: the leftover lies in [0, 0.6 m × lane legs] | 2.0 % |
 | large orders | trips holding a piece of an order larger than the tote: the engine cuts such an order in file order, the count along the walk. Each such trip walks exactly what the count gives for the same pieces cut in file order (to 1e-6 m); every other trip walks exactly the count's metres for it | 2.2 % (on orders.csv −1.1 to +6.0 % of the count; −1.7 to +8.0 % of the count without its legs) |
 | waves | `people`'s waves never share a tote: the count made again wave by wave equals the engine's trips one by one | +0.1 to +15.4 % more metres than one wave of the day (−0.3 to +15.4 %; a wave's extra trips now carry their legs too) |
@@ -190,10 +190,10 @@ Every term below holds in all 120 runs. The terms are named and counted from the
 So the two agree: the engine's trips are the count's trips (one by one, the same orders in the same order) and walk the
 count's metres, apart from the large-order cut and the terms above.
 
-With `people`'s waves: 95.9 % of what is walked, of it 25.5 % packing legs; lanes 2.0 %; large orders 2.1 %. The 95.8 % is
-for one picker and one table staffed, as the check runs it. With more tables staffed the waiting places stand beyond them:
-the legs from the first table are 17.0, 20.6 and 24.2 m a trip with 2, 3 and 4 tables (the same in every room as well); the
-count keeps 13.44 m, so for a crew it counts less than all of the packing walk.
+With `people`'s waves: 95.7 % of what is walked, of it 21.6 % packing legs; lanes 2.1 %; large orders 2.2 % (one wave of
+the day: 95.6 %). That is for one picker and one table staffed, as the check runs it. With more packers the engine staffs
+more tables, but the waiting places no longer move with them ([the waiting places](#the-waiting-places-found-and-fixed-2026-12-27)),
+and the pickers' walk a trip does not grow with the packers: `lab/test/room_packers.js` measures it with 6 pickers.
 
 ### The packing legs (found 2026-12-27, fixed the same day)
 
@@ -214,8 +214,8 @@ on I/O, not on the depth of the block. With an odd number of aisles nothing move
 even number everything at packing stands half an aisle pitch further south, and the hall's south wall follows (4 aisles
 of 1.2 m: 10.9 m instead of 10.0). U + A + B − D is then 13.4358 m a trip in every room of the form (4 to 12 aisles, 1.2 to
 2.4 m; `test_room_count.js` measures it on the pilot's floor in 45 rooms, `room_metres.js` in the engine in 20).
-`roomCount.js` counts it once a trip (`PACKING_LEGS_M`, worked out from PILOT's numbers: 5.85 m from the waiting place to
-I/O, 2.15 m + hypot(1.6, 0.9) to the table, 3.6 m back), so its metres and per cents are of nearly all the walking (the
+`roomCount.js` counts it once a trip (`PACKING_LEGS_M`, worked out from PILOT's numbers; 10.8358 m since the waiting
+places were fixed, [below](#the-waiting-places-found-and-fixed-2026-12-27)), so its metres and per cents are of nearly all the walking (the
 lanes and the large-order cut are what is left). A difference between two rooms in metres is unchanged by it (the trips are
 the same in both rooms); a difference in per cent is smaller, since it is now of more metres.
 
@@ -228,6 +228,50 @@ What moved with it:
   aisles) had the tables half a pitch further north; they are not run again.
 - Liveness: the runs of the sample with an even number of aisles again ([below](#no-room-stalls-liveness-2026-12-27)).
 - The winner table: counted again ([below](#how-often-can-the-page-name-a-winner-counting-only-2026-12-27)).
+
+### The waiting places (found and fixed 2026-12-27)
+
+**What was wrong.** The engine staffs one packing table for each packer, and the pickers' waiting places stood beyond
+the staffed tables. Each pair of packers therefore moved every picker's waiting place 1.8 m further out, and every trip of
+every picker walked 3.6 m more, at the first table too. Picker 0's legs were 13.44 m with 1 or 2 packers, 17.04 with 3 or 4,
+20.64 with 5 or 6 and 24.24 with 7 or 8, in every room. So a packer more cost the pickers walking. Found in the decision-7
+runs: on seed 11001, 8 pickers with 8 packers finished later than with 3 in all four rooms. The count kept 13.44 m, so it
+counted less than the walk at any crew with more than 2 packers. Nobody's building moves its waiting place when one more
+packer comes in, so this is the same kind of fault as the even aisles.
+
+**Fixed at the source.** `floorPlan.js buildBlockFloor` stands the waiting places at fixed places that depend on neither
+the staffing nor the room: a column 0.5 m into the packing strip, 1.2 m south of I/O's row, 1.2 m north, then 0.9 m further
+each, by turns. The hall is drawn round the block, all eight tables and the waiting places, so it does not change with the
+staffing either. What may still change with the crew is only the walk to a table further out (tables 3 to 8), because
+that is real.
+
+**The count.** `PACKING_LEGS_M` is now the leg from the first waiting place to the first table and back: 10.8358 m a trip
+(0.8 m out of the strip, 1.2 m to I/O's row and 2.55 m to the walkway at the cross aisle; 2.15 m + hypot(1.6, 0.9) to the
+unload place; 2.3 m back). `test_room_count.js` measures it in 45 rooms, `room_metres.js` in the engine in 20. Not counted:
+the waiting places of the second and later pickers, 0.9 m further out each.
+
+**The check that would have caught it.** `lab/test/room_packers.js`: long_orders.csv in one room (6 aisles of 7.2 m,
+scattered places), 6 pickers, 1 to 8 packers, seeds 11001 to 11003. The pickers' metres a trip may grow only by the way to
+the outer tables (worked out from the floor, from any picker's waiting place, + 0.6 m of lanes). The mean finish may not be
+later than the best with fewer packers by more than decision 4's margin (5 min or 2 %). On the floor before the fix it
+fails (5 packers finish at 122.3 min, 3 at 117.2; the walk a trip grew by 1.5 m at 3 packers and 10.5 m at 8). After:
+
+| packers | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| last order packed (min, mean of 3 seeds) | 178.1 | 117.9 | 115.0 | 117.6 | 117.4 | 115.4 | 115.4 | 115.1 |
+| metres a trip, all pickers | 57.20 | 56.04 | 56.03 | 56.00 | 56.00 | 56.00 | 56.00 | 56.00 |
+
+From 2 to 8 packers the walk a trip moves by at most 0.04 m, and from 1 to 2 it falls by 1.2 m. So the count does not need
+the number of packers: at 3 or more it is off from the walk by what it is off at 2, within 0.04 m a trip. The finish at 4
+and 5 packers is 2.6 and 2.4 min later than at 3, with the walk flat; that is who packs what, inside the margin.
+
+What moved with it:
+- `test_floor.js` section 6: staging at (10.5, 7.45); staging to I/O 4.55 m; packing to A, B or C and back at least 34.0 /
+  19.4 / 24.2 m. It also checks that the waiting places and the walls with 8 tables staffed equal those with 1.
+- `test_tote.js` A: the pencil 35.64 m, walked 37.33 m (the 1.69 m of lanes is unchanged).
+- The count's own pencils add 10.8358 m a trip.
+- Results recorded before with more than 2 packers walked the longer legs; they are not run again here. The decision-7 pairs
+  run again once the crew search is fixed ([below](#does-the-simulation-earn-its-place-the-first-result-2026-12-27)).
 
 ## How often can the page name a winner? (counting only, 2026-12-27)
 
@@ -252,7 +296,8 @@ first run's numbers stand in brackets.
 | the footwear warehouse (`data/waves.json`) | 20 | 4 / 15 / 1 (1 / 17 / 2) | 15 / 5 (6 / 14) | 2 (1) | 14 | 3 | 1 (0) | 4 |
 | `src/ask/examples/footwear-2023-01-12.csv` alone | 1 | refused (one day) | 1 / 0 (1 / 0) | - | 1 | - | - | 0 |
 
-**Counted again with the packing legs (2026-12-27).** The count now adds 13.44 m a trip at packing
+**Counted again with the packing legs (2026-12-27).** The count then added 13.44 m a trip at packing (10.84 m since the
+waiting places were fixed; not counted again)
 ([above](#the-packing-legs-found-2026-12-27-fixed-the-same-day)). The room now has 8 aisles and the changed room 9, so
 before the fix the changed room was also charged 1.32 to 1.75 m a trip less at packing (an odd number of aisles); that is
 gone, and every per cent is now of more metres. Same method, days and seeds. The run before was made again from `HEAD`
@@ -602,6 +647,12 @@ of one seed at 8 pickers came out faster there. The difference lies in the path 
 page would have said "two people more" for a room that needs none more. It is a fault of `crew.js` (it tries one more
 packer only at the crew it picked), and it is the product-people worker's to settle.
 
+The floor has a part in it too, found in review of these runs. On seed 11001, 8 pickers with 8 packers finish later than
+with 3 in all four rooms (94.7 against 89.8, 93.3 against 86.3, 105.5 against 90.2, 92.0 against 83.2 min): the pickers'
+waiting places stood beyond the staffed tables, so a packer more was walking for every picker. Fixed the same day
+([the waiting places](#the-waiting-places-found-and-fixed-2026-12-27)). These 18 pairs run again once the crew search is
+fixed, once for both faults.
+
 **Settled (2026-12-27, exploratory).** When the search is done and the packers were found, `crew.js` (`diagonalOf`) tries one
 more picker and one more packer together on the first seed, settles that crew on every seed unless the one try saves less
 than half of "little", and takes it when it saves at least "little" (15 min) on average; then again from there. Measured with
@@ -640,8 +691,8 @@ seeds when it is settled. The page asks 3 seeds, not 10.
 - People pass freely (`companySec` 0). A room then reaches the finish only through walking, so *same* is partly by
   construction. The slow case (`companySec` 6) was not run.
 - One map for each scattered day; the room now has one shelf; no deadline.
-- The crew search is path-dependent (above). Whether a room "needs one person fewer" cannot be trusted from `crew.js` until
-  it is fixed, in either direction.
+- The crew search is path-dependent, and a packer more makes the pickers walk further (above). Whether a room "needs one
+  person fewer" cannot be trusted from `crew.js` until both are fixed, in either direction.
 
 The coordinator moved this measurement behind `people` in the visitor's room (2026-12-27). It is to be run again with
 `people --room` as its tool, on larger days.
@@ -684,18 +735,60 @@ tool and from Python (`lab.rooms(file=..., now=..., then=...)`). What it does:
 - **No room:** it says what to measure (five numbers and a drawing) and the places the file's products need; nothing is guessed.
 - **Days:** at most 20, chosen as `room_days.js` chooses them; the answer is the mean over them, with the range, in per cent
   and in walking minutes a day for all people together. Best sellers are ranked by the other days of the file, so a file of
-  one day gets products in no order only, and says so.
+  one day gets products in no order only, and says so. A day is the shop's day of work, cut at its cutoff as `people` cuts it
+  (`docs/design/workday.md`, `orderDay.js` `workdays`; `--start`, `--cutoff`): the webshop's 3 November is 78 orders, not
+  the 55 placed between midnight and midnight.
 - **Verdicts:** less or more beyond 2 %, *about the same* below it; *cannot tell* when one scattered map falls on the other
   side or inside the margin; *it depends* when the rules disagree, and then the line says what would settle it (where the
-  products stand). No better room is named then.
+  products stand). No better room is named then. When the rules give only *about the same* and *cannot tell*, and no map of
+  any rule moves walking by more than 5 % either way, the line says *not worth moving shelves for on what this count can
+  see*. The first line carries no parenthesis and no how-to; what else can be said comes last ("You can also say: ...").
 - **Refusals:** a room that cannot hold the products, or shelves that do not fit the building, are refused with the number
   missing and the smallest single change (or that none exists); exit 1. Wrong input is exit 2.
 - **Near the answer, always:** *This counts steps; it does not play the day. It was never checked against a real move.*
+  Before it, for a change of shelves where every map of every rule is within 8 %: *On the days we simulated, a difference
+  of this size changed neither the finish nor the number of people.* 8 % and not 10: the 18 simulated pairs of "The first
+  result" ran from 1 to 8 % of walking, and the sentence says no more than they measured (`rooms.SIMULATED`).
 - **Time:** the one-day example 0.3 s a call. On UCI (4,984 products, 88,645 trips over the 20 days) the count takes about
   3 s of CPU (7.7 s before the places were cached per room and the trips' maps reused; byte-identical counts), but
   reading the 45 MB workbook takes 26 s first. Closing up (the note that costs no shelf) is counted on the first
   scattered map only.
 - **Tests:** `lab/test/test_rooms.js` in `npm run test:lab`.
+
+**What people carry** (`carry=24` in `--now`; the page's form passes `compare(..., { toteUnits })`): trips are cut with it
+(`prepareDay`'s `toteUnits`), `data.toteUnits` gives it back and the assumptions say whether it was given. It is the same
+before and after; `--then carry=` with another number is refused. **The page's form** speaks without the command line's
+options: `render(d, { page: true })` and `errorWords(e, lang, { page: true })` take the `page` table of `roomWords.js` and
+`.ko.js` (`test_rooms.js` checks every sentence and every refusal in both languages).
+
+### The shop's own list (`--where stock.csv`, 2026-12-27)
+
+`rooms orders.csv --where stock.csv --now "bay=1.2 width=1.5" --then "aisles=9 length=10.8"`, also as MCP arguments
+(`where`, `whereColumns`, `parts`, `numbering`). The list is read by `lab/lib/locations.js` (`docs/data/locations.md`) and
+put on the block's places by `lab/lib/roomWhere.js`. Then there is one rule instead of three, `given`, and the first line
+says "with your products where they stand today"; in the changed room each product keeps its place as the scattered rule
+keeps it.
+
+- **The parts of a code** are asked in the reader's words, with the command line that answers: `--parts "aisle=2 bay=3
+  shelf=4"` (counted from 1; `cut=2,2,2` first when nothing stands between the parts; `none`). Exit 0: a question is an answer.
+- **The room from the list.** Without `--now`: "Your list has 4 aisles with up to 10 bays and 3 shelves. Measure two things:
+  how long a bay is and how wide an aisle." With it, the list's aisles and shelves are the defaults; `bay=` is one bay's
+  length times the list's bays. A different number of aisles is refused; a different number of shelves is said.
+- **Real places on the block's.** Aisles in the order of their names. Bays in proportion along the aisle (a shop's bay is not
+  the count's 1.2 m). Shelf and side change no walking, only which shelf fills up; a full shelf sends a product to the nearest
+  free one, counted and said. What a code does not say is counted, not asked: which end is bay 1 (`bay1=packing` taken, as
+  the guides number them, or `back`), whether odd and even bays face each other (`sides=odd-even` taken, or `along`), and
+  for products with several places, the nearest (taken) or the farthest. Only when one of these turns the verdict is it
+  asked (verdict `numbering`: "it turns on how the bays of your list are numbered. Bay 1 at packing: 2 % more; bay 1 at the
+  back: 3 % less. Say which to settle it."), and `--numbering bay1=back` settles it to that way's own count.
+- **Said with numbers:** ordered products without a place (on free shelves in no order, seed 7001), codes that do not follow
+  the pattern, products in several places, products moved off a full shelf.
+- **Refused in words:** no aisle part; fewer than 4 or more than 12 aisles (two blocks are only caught this way); bay numbers
+  that no aisle uses between ones all aisles use, as a cross aisle in the middle. A stock list cannot tell empty bays from
+  a cross aisle, so `--numbering gaps=empty` says they are empty. Fewer than half the ordered products found in the list:
+  the names are written another way (as `joinOrders` refuses).
+- **Test:** a list written from one of the block's own placements with invented codes (`G07-03-B`) puts every product on the
+  shelf it came from and gives the count of that placement to 1e-9 m on every day (`test_rooms.js`).
 
 ## Interfaces
 
@@ -734,6 +827,11 @@ and waiting places half an aisle pitch further south now ([the packing legs](#th
 the odd rooms did not change. The 187 runs of the same sample with an even number of aisles ran again
 (`sweep_rooms.js --run --aisles=even`, 1 process): **0 of 187 stuck, short or thrown**, 5.5 min of CPU. 12 ran out of
 hours without a finding, all crew 1 on the long days as before (`long_orders` 6, `morning_peak` 5, `single_lines` 1).
+
+**Again after the waiting places were fixed (2026-12-27).** Every room's waiting places moved ([the waiting
+places](#the-waiting-places-found-and-fixed-2026-12-27)), so the whole sample ran again (`sweep_rooms.js --run`, 1 process):
+**0 of 320 stuck, short or thrown**, 5.3 min of CPU. Nobody at an unload place or on the way to a table is overlapped by a
+waiting place in any run. 13 ran out of hours without a finding, all crew 1 on the long days as before.
 
 ### What `people` has to pass to run in a room (hand-over, 2026-12-27)
 

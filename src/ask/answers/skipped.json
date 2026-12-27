@@ -426,6 +426,20 @@
       "7 pickers, 4 packers, try 3: not finished when the run ended",
       "8 pickers, 4 packers, try 2: not finished when the run ended",
       "8 pickers, 4 packers, try 3: not finished when the run ended"
+     ],
+     "open": [
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false
      ]
     },
     {
@@ -500,6 +514,20 @@
       "피커 7명, 포장 인원 4명, 시도 3: 실행이 끝날 때까지 다 끝나지 않았습니다",
       "피커 8명, 포장 인원 4명, 시도 2: 실행이 끝날 때까지 다 끝나지 않았습니다",
       "피커 8명, 포장 인원 4명, 시도 3: 실행이 끝날 때까지 다 끝나지 않았습니다"
+     ],
+     "open": [
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false
      ]
     },
     {

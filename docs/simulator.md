@@ -78,6 +78,16 @@ prints KPIs as JSON (lines per hour, picker wait share, short lines, shipped ord
 
 More pictures: `img/intro/` (picker close-ups, crouching at the lowest level, cornering) and `img/movement/`.
 
+Three moments that look alive, filmed for `img/film/3d-*` by `scripts/e2e/film_3d.js` (where the exact cameras are): random
+slotting, seed 9173, **6 pickers** (the page starts with 3), the line packing flow of the page, light theme. The minute counts
+from the start of the shift (tick 0.25 s); the page reaches it with the same run.
+
+| Film | Minute (tick) | Camera (x, y, z in m) | What happens |
+|---|---|---|---|
+| `3d-arrival` | 30:25 (7300), 7 s at 1x | from (62, 16, -2) over the yard to (22.8, 2.7, 10.6) looking at (17, 1.05, 5) | trucks at doors B and C, over the east wall into the hall, down to the packers at benches 3 and 4, the belt busy |
+| `3d-picker` | 1:17 (308), 8 s at 1.85x | follows P2 2.5 m behind, 1.95 m high, along aisle R:9 (z 2.26) | P2 walks to x 10.3, searches, takes a shoe box from the shelf, scans it into the tote |
+| `3d-wait` | 57:44 (13855), 7 s at 2x | fixed at (28.3, 2.8, -9.4) looking at (23.3, 0.9, -9.6), fov 60 | P2 waits under WAIT at the end of aisle R:4 while P6 comes out with its trolley; then P2 goes in |
+
 ## How pickers move and wait
 
 Each picker pushes or pulls a 1.20 × 0.66 m trolley through two-way aisles of 1.47 m, shared with other pickers and up to

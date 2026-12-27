@@ -39,6 +39,7 @@
    ]
   ]
  },
+ "problems": [],
  "assumptions": [
   "4 packers, there from the start to the end. Pickers rest 15 min about every 2 hours, in a quiet moment when there is one. Packers work without breaks.",
   "Orders count from their time in the column \"order_time\"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at 07:30.",
@@ -53,8 +54,6 @@
   "\"Saves little\" means one more picker or packer brings the finish less than 15 min earlier.",
   "Crew sizes that clearly could not be the answer were not simulated."
  ],
- "problems": [],
- "also": [],
  "decision": {
   "unpacked": null,
   "mode": "knee",
@@ -350,7 +349,20 @@
     "Crew sizes that clearly could not be the answer were not simulated."
    ],
    "problems": [],
-   "also": []
+   "open": [
+    false,
+    true,
+    true,
+    true,
+    false,
+    false,
+    false,
+    true,
+    false,
+    false,
+    false,
+    false
+   ]
   },
   "ko": {
    "answer": "피커 8명이 이 모델로 시뮬레이션할 수 있는 최대인데, 사람이 더 있으면 여전히 빨라집니다: 8명이면 마지막 주문은 15:58에 포장됩니다 (3번 시도에서 15:54~16:02).",
@@ -377,7 +389,7 @@
       "100.3시간",
       "–",
       "–",
-      "17 %",
+      "17%",
       "1 (길 찾기용)"
      ],
      [
@@ -386,9 +398,9 @@
       "15:54",
       "15:58",
       "101.6시간",
-      "15:54 to 16:02",
+      "15:54~16:02",
       "–",
-      "18 %",
+      "18%",
       "3번 정상"
      ]
     ]
@@ -408,7 +420,20 @@
     "답이 될 수 없는 것이 분명한 인원은 시뮬레이션하지 않았습니다."
    ],
    "problems": [],
-   "also": []
+   "open": [
+    false,
+    true,
+    true,
+    true,
+    false,
+    false,
+    false,
+    true,
+    false,
+    false,
+    false,
+    false
+   ]
   }
  },
  "synthetic": "a day so large that an eighth picker still saves much"

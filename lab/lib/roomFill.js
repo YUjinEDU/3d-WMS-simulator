@@ -4,7 +4,8 @@
 // rules through countRoom itself: best sellers by the file's other days (never the day answered), scattered by a seed,
 // or a given list. One placing, not two copies: the engine gets the places the count walks to, as data.
 //
-//   const fill = fillRoom(room, wholeFileText, { day: "2010-12-06", places: { rule: "sellers" }, read: { columns, dateOrder } });
+//   const fill = fillRoom(room, wholeFileText, { day: "2010-12-06", places: { rule: "sellers" }, read: { columns, dateOrder }, start, cutoff });
+//   (day: a day of work as question.js open() cuts it; start and cutoff in minutes, as open() has them: q.start, q.cutoff)
 //   job.layout = fill.layout;     // block keys (lab/lib/layout.js) with placement: [[place id, product], ...] in walk order
 //   fill.count                    // countRoom's answer for the same room and day: fit, walking, the products that carry the day
 //   fill.warehouse                // { all, face, demand } of the file's products, for readOrders / question.js open()
@@ -32,10 +33,10 @@ function productsWarehouse(text, read = {}) {
  * -> { layout, count, warehouse, products, day }; throws one sentence naming what is wrong. day: the day answered, "YYYY-MM-DD";
  * null for a file of one day (its one day is used).
  */
-function fillRoom(room, text, { day = null, places = { rule: "sellers" }, read = {} } = {}) {
+function fillRoom(room, text, { day = null, places = { rule: "sellers" }, read = {}, start = null, cutoff = null } = {}) {
   if (!room || typeof room !== "object") throw Error("room: give the room as aisles, aisleLengthM, aisleWidthM, levels and productsPerShelf");
   if (room.packingAt !== undefined && room.packingAt !== "pilot") throw Error(`room: packingAt ${JSON.stringify(room.packingAt)}; the simulation builds packing at the front, level with the middle aisle ("pilot"), so the count must use the same`);
-  const inputs = dayInputs(tableOf(text, read).items);
+  const inputs = dayInputs(tableOf(text, read).items, { start, cutoff }); // the shop's day of work, as people cuts it (orderDay.js)
   if (day === null && inputs.days.length > 1) throw Error(`orders: the file has orders on ${inputs.days.length} days; say which day is answered`);
   const answered = day ?? inputs.days[0].day, day0 = prepareDay(inputs, answered);
   const count = countRoom(room, day0, places);

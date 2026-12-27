@@ -32,6 +32,8 @@ the row cap a wave closes at: fixed at 24, or growing with the pieces per box as
 | 6 | 24 / 144 | 2 / 2 | 4 / 2 | 2 / 2 |
 | 10 | 24 / 240 | 2 / 2 | 3 / 3 | 2 / 2 |
 
+**The same file, other product codes (2026-12-27).** The products of a file that are not the warehouse's are mapped onto its products by sales, and products with the same sales were ordered by their code: renaming the codes (nothing else) moved the answer. Three days above (2009-12-05, 2010-08-06, 2011-02-06), 3 pickers, 4 packers, seeds 1 to 3, the file and ten random renamings of StockCode: the last order packed moved by 6, 13 and 11 minutes between renamings (sd 1.8, 4.5, 3.2 min); with ties broken by first appearance in time, then the row, it moves by 0 on all three. The answer for the unchanged files moved from 18:48 to 18:49, 23:09 to 23:12 and 16:57 to 17:06 (clock minutes after midnight 1128 to 1129, 1389 to 1392, 1017 to 1026). `lab/lib/orders.js`, one place; the warehouse's own names still break its ties.
+
 - **The wave cap is not the cause.** With settled crews the finish moves by at most 11 min between the two caps (14 min with a single picker); a wave mostly closes at its 30-minute window or
   at one large order, not at the cap.
 - **4 to 10 matters less than 1 to 4.** From 4 up the crew is 2 or 3, apart from the next point. The step is between one and four pieces, and the

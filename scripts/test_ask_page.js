@@ -16,6 +16,12 @@ const EN = require("../src/ask/words.en.js"), KO = require("../src/ask/words.ko.
 const Content = require("../src/ask/content.js"), View = require("../src/ask/view.js"), makeStandIn = require("../src/ask/standin.js");
 const crewWords = require("../lab/lib/crewWords");
 const answers = require("../src/ask/make/answers.js");
+const { wordsOf: answerWords, whyWordsOf } = require("../lab/lib/answerWords");
+// Settings a visitor of the page cannot type (the command line names them; the page must not), and an English sentence
+// (five English words in a row) where the page is Korean.
+const SETTING = /\b(unitSec|itemSize|skuMapping|perShoeBox|dateOrder|linesPerWave)\b|by-demand|give (start|day)\b|columns \{|"qty":/;
+const ENGLISH = /[A-Za-z]{2,}(?:[ ,;:'-]+[A-Za-z]{2,}){4,}/;
+const texts = (x) => (typeof x === "string" ? [x] : Array.isArray(x) ? x.flatMap(texts) : x && typeof x === "object" ? Object.values(x).flatMap(texts) : []);
 let checks = 0;
 const EXAMPLE_HEAD = "3 pickers and 2 packers are enough: the last order is packed at 12:24 (12:17 to 12:32 over 3 tries)."; // the saved example's first sentence (answers/cli/example.json)
 const ok = (cond, msg) => { assert.ok(cond, msg); checks++; };
@@ -41,15 +47,36 @@ const HOSTILE = ['<img src=x onerror=alert(1)>', '<script>alert(3)</script>', '<
   for (const [name, text] of Object.entries(files)) ok(read(path.join("answers", name)).replace(/\r\n/g, "\n") === text, `src/ask/answers/${name} is not what src/ask/make/answers.js writes; run it`);
   for (const name of ["example", "late"]) {
     const cli = JSON.parse(read(`answers/cli/${name}.json`)), saved = JSON.parse(files[name + ".json"]);
-    for (const k of ["answer", "limit", "table", "assumptions", "problems"]) assert.deepEqual(saved.words.en[k], cli[k], `${name}: words.en.${k} differs from the command line's`), checks++;
+    // worded again from its data it is the command line's; the page's words are the same but for the settings to type
+    for (const k of ["answer", "limit", "table", "assumptions", "problems"]) assert.deepEqual(answerWords(cli, "en")[k], cli[k], `${name}: ${k} worded again differs from the command line's`), checks++;
+    for (const k of ["answer", "limit", "table", "problems"]) assert.deepEqual(saved.words.en[k], cli[k], `${name}: words.en.${k} differs from the command line's`), checks++;
+    ok(saved.words.en.assumptions.length === cli.assumptions.length && cli.ctx.also.length > 0 && !cli.assumptions.some((a) => SETTING.test(a)), `${name}: the command line names its settings after the sentences (also), not in them; the page has the same sentences`);
+    ok(saved.words.en.open.filter(Boolean).length >= 3 && saved.words.en.open.filter(Boolean).length < cli.assumptions.length / 2, `${name}: few assumptions open (${saved.words.en.open.filter(Boolean).length} of ${cli.assumptions.length})`);
+    const opened = saved.words.en.assumptions.filter((_, i) => saved.words.en.open[i]).join(" ");
+    ok(/The warehouse is not yours/.test(opened) && /packers/i.test(opened) && /Pickers start|Orders count from their time/.test(opened), `${name}: open are the warehouse, the packers and the start: ${opened.slice(0, 200)}`);
     ok(/[가-힣]/.test(saved.words.ko.answer) && !/undefined|NaN/.test(JSON.stringify(saved.words.ko)), `${name}: Korean words missing or broken`);
   }
   // The file of several days: its English, worded again from its data, is the command line's, day by day.
   {
     const cli = JSON.parse(read("answers/cli/week.json")), saved = JSON.parse(files["week.json"]);
     ok(saved.words.en.answer === cli.answer && saved.words.en.parts.length === 2, "week: the headline over the days is the command line's");
-    cli.parts.forEach((p, i) => { for (const k of ["answer", "limit", "table", "assumptions", "problems"]) assert.deepEqual(saved.words.en.parts[i][k], p[k], `week ${p.role}: words.en.${k} differs from the command line's`), checks++; });
+    cli.parts.forEach((p, i) => { for (const k of ["answer", "limit", "table", "assumptions", "problems"]) assert.deepEqual(answerWords(cli, "en").parts[i][k], p[k], `week ${p.role}: ${k} worded again differs from the command line's`), checks++; });
+    cli.parts.forEach((p, i) => { for (const k of ["answer", "limit", "table", "problems"]) assert.deepEqual(saved.words.en.parts[i][k], p[k], `week ${p.role}: words.en.${k} differs from the command line's`), checks++; });
     ok(/[가-힣]/.test(saved.words.ko.answer) && saved.words.ko.parts.every((p) => /[가-힣]/.test(p.title) && /[가-힣]/.test(p.answer)), "week: Korean headline, titles and answers");
+  }
+  // The why answer: worded again in English it is the command line's; the page has it in Korean too.
+  {
+    const cli = JSON.parse(read("answers/cli/why.json")), again = whyWordsOf(cli, "en"), saved = JSON.parse(files["why.json"]);
+    for (const k of ["answer", "causes", "table", "assumptions", "problems"]) assert.deepEqual(again[k], cli[k], `why: ${k} worded again differs from the command line's`), checks++;
+    ok(/[가-힣]/.test(saved.words.ko.answer) && /[가-힣]/.test(saved.words.ko.causes) && saved.words.ko.table.columns.every((c) => /[가-힣]/.test(c)), "why: Korean answer, causes and table");
+  }
+  // No saved answer shows a setting to type, and the Korean words hold no English sentence.
+  for (const [name, text] of Object.entries(files)) {
+    const a = JSON.parse(text);
+    if (!a.words) continue;
+    for (const lang of ["en", "ko"]) { const bad = texts(a.words[lang]).find((s) => SETTING.test(s)); ok(!bad, `${name} ${lang}: the page names a setting: ${bad}`); }
+    const english = texts(a.words.ko).find((s) => ENGLISH.test(s.replace(/"[^"]*"/g, "")));
+    ok(!english, `${name} ko: an English sentence: ${english}`);
   }
   // Each synthetic state ends where the engine's own search ends (crew.js nextTrials gives nothing more).
   const { nextTrials } = require("../lab/lib/crew");
@@ -58,7 +85,7 @@ const HOSTILE = ['<img src=x onerror=alert(1)>', '<script>alert(3)</script>', '<
 }
 
 // ---------- content: every state, both languages ----------
-const SAVED = Object.fromEntries(fs.readdirSync(path.join(ASK, "answers")).filter((f) => f.endsWith(".json") && f !== "index.json" && f !== "why.json").map((f) => [f.slice(0, -5), JSON.parse(read("answers/" + f))]));
+const SAVED = Object.fromEntries(fs.readdirSync(path.join(ASK, "answers")).filter((f) => f.endsWith(".json") && f !== "index.json" && f !== "why.json" && f !== "race.json").map((f) => [f.slice(0, -5), JSON.parse(read("answers/" + f))]));
 const STATES = [
   ...Object.entries(SAVED).map(([name, answer]) => ({ name, state: { kind: name === "partial" ? "running" : name === "example" ? "example" : "final", label: name === "example" ? "example" : name === "late" ? "late" : "yours", fileName: HOSTILE[5], answer, done: answer.done } })),
   { name: "reading", state: { kind: "reading", label: "yours", fileName: HOSTILE[5] } },
@@ -73,6 +100,46 @@ const STATES = [
   { name: "read-hostile", state: { kind: "final", label: "yours", fileName: HOSTILE[5], answer: { ...SAVED.example, header: HOSTILE.slice(0, 5), orders: { ...SAVED.example.orders, columns: { order: HOSTILE[0], sku: HOSTILE[4], qty: HOSTILE[2] } } } } },
 ];
 const strings = (x, out = []) => { if (typeof x === "string") out.push(x); else if (x && typeof x === "object") for (const v of Object.values(x)) strings(v, out); return out; };
+// While it runs, what runs now: one sentence, a crew tried on several tries said once with how many.
+for (const W of [EN, KO]) {
+  const m = Content.contentOf({ kind: "running", label: "yours", fileName: "x", done: 2, answer: { estimate: null, rounds: [], trying: [[3, 2, 2], [4, 2, 1]] } }, W);
+  ok(m.progress.trying === W.trying([[3, 2, 2], [4, 2, 1]]) && /3/.test(m.progress.trying) && /4/.test(m.progress.trying), `${W.lang}: what runs now (${m.progress.trying})`);
+  ok(Content.contentOf({ kind: "running", label: "yours", fileName: "x", done: 0, answer: { estimate: null, rounds: [], trying: null } }, W).progress.trying === null, `${W.lang}: nothing said to run before the first round`);
+}
+// The chart counts pickers; its caption says with how many packers (the answer's, decision.chartPackers), each day too.
+for (const W of [EN, KO]) for (const name of ["example", "week"]) {
+  const m = Content.contentOf({ kind: "final", label: "yours", fileName: "x", answer: SAVED[name] }, W), charts = m.chart ? [m.chart] : m.parts.map((p) => p.chart).filter(Boolean);
+  ok(charts.length > 0 && charts.every((c) => c.packers === W.chartPackers(2)), `${W.lang} ${name}: the chart says with how many packers`);
+}
+// The day played through (race.js over answers/race.json): the trace reads back, the rooms end at the answer's finishes, and the
+// words around the picture are whole in both languages.
+{
+  const Race = require("../src/ask/race.js"), data = JSON.parse(read("answers/race.json")), ex = SAVED.example;
+  ok(data.answer === ex.decision.recommended && data.packers === ex.decision.packers && data.crews.map((c) => c.pickers).join() === [data.answer - 1, data.answer, data.answer + 1].filter((n) => n >= 1).join(), "race: one picker fewer, the answer, one more");
+  for (const c of data.crews) {
+    const r = Race.decode(c.trace), room = { ...c, trace: r };
+    ok(r.people.length === c.pickers && r.people.every((p) => p.x.length === r.frames && p.z.length === r.frames && p.s.length === r.frames), `race ${c.pickers}: a place and a state per sample`);
+    ok(Math.round(r.packed[r.frames - 1]) === r.total && r.came[r.frames - 1] >= r.total, `race ${c.pickers}: every order packed by the end of the trace`);
+    const end = Race.at(room, c.packedAt * 60 + 1, 30), before = Race.at(room, c.packedAt * 60 - 120, 30);
+    ok(end.done && !before.done && before.packed < r.total, `race ${c.pickers}: the room stops at its finish`);
+    const row = ex.decision.rows.find((x) => x.pickers === c.pickers && x.packers === data.packers && c.tried);
+    if (row) ok(Math.abs(row.packed.mean - c.mean) < 0.01, `race ${c.pickers}: the mean beside the picture is the answer's`);
+  }
+  const RACE = { en: require("../src/ask/race.words.en.js"), ko: require("../src/ask/race.words.ko.js") };
+  // its words load with it (race.words.<lang>.js), the same keys and arguments in both languages, none the page's own
+  assert.deepEqual(Object.keys(RACE.ko).sort(), Object.keys(RACE.en).sort(), "race words: Korean and English keys differ"); checks++;
+  for (const k of Object.keys(RACE.en)) ok(typeof RACE.en[k] !== "function" || RACE.ko[k].length === RACE.en[k].length, `race word ${k}: other arguments in Korean`);
+  ok(!Object.keys(RACE.en).some((k) => k in EN), "race words: a key the page's own words have too");
+  const own = JSON.stringify(RACE, (k, v) => (typeof v === "function" ? String(v) : v));
+  for (const bad of [/\bseed/i, /\bwave/i, /\btick/i, /\bdigest/i, /\bAI\b/, /인공지능/, /웨이브/, /시드/]) ok(!bad.test(own), `race words use ${bad}`);
+  for (const W of [{ ...EN, ...RACE.en }, { ...KO, ...RACE.ko }]) {
+    const w = Race.wordsOf(data, W), all = strings(w);
+    for (const s of all) ok(!/undefined|NaN|\[object |=>/.test(s), `race ${W.lang}: broken text "${s}"`);
+    for (const bad of [/\bseed/i, /\bwave/i, /\btick/i, /\bAI\b/, /시드/]) ok(!all.some((s) => bad.test(s)), `race ${W.lang}: ${bad}`);
+    if (W === KO) ok(!all.some((s) => ENGLISH.test(s)), `race ko: an English sentence (${all.find((s) => ENGLISH.test(s))})`);
+    ok(w.rooms.filter((r) => r.answer).length === 1 && w.rooms.every((r) => w.summary.includes(r.finish)), `race ${W.lang}: the sentence for a screen reader names each room's finish`);
+  }
+}
 const models = {};
 for (const W of [EN, KO]) for (const { name, state } of STATES) {
   const m = Content.contentOf(state, W), all = strings(m);
@@ -121,8 +188,22 @@ for (const W of [EN, KO]) for (const { name, state } of STATES) {
   ok(JSON.stringify(week.parts[0].chart.axis) === JSON.stringify(week.parts[1].chart.axis), "week: the two charts share one scale");
   ok(week.parts[0].title === "A normal day, 10 January" && week.parts[1].title === "Your busiest day, 12 January", `week: day titles (${week.parts.map((p) => p.title)})`);
   const said = wk.parts.reduce((n, p) => n + p.assumptions.length, 0);
-  ok(new Set(week.assumed).size === week.assumed.length && week.assumed.length < said, `week: what is assumed is said once (${week.assumed.length} of ${said})`);
-  ok(week.assumed.filter((a) => /^(A normal day|Your busiest day), /.test(a)).length >= 2 && !week.assumed.some((a) => /the day you chose/.test(a)), "week: what differs by day is said under the day's title, and no day is called chosen");
+  const weekAll = [...week.assumed.open, ...week.assumed.more];
+  ok(new Set(weekAll).size === weekAll.length && weekAll.length < said, `week: what is assumed is said once (${weekAll.length} of ${said})`);
+  ok(weekAll.filter((a) => /^(A normal day|Your busiest day), /.test(a)).length >= 2 && !weekAll.some((a) => /the day you chose/.test(a)), "week: what differs by day is said under the day's title, and no day is called chosen");
+  ok(week.assumed.open.some((a) => /^A normal day, 10 January: (Pickers start|Orders count)/.test(a)) && week.assumed.open.some((a) => /^The warehouse is not yours/.test(a)) && week.assumed.open.length <= 1 + 3 * wk.parts.length, `week: open are the warehouse, the packers and each day's start (${week.assumed.open.length})`);
+  // What few people read is behind one line that says how many; the decision's own assumptions stay open.
+  for (const W of [EN, KO]) {
+    const m = models[`${W.lang}:example`];
+    ok(m.assumed.open.length >= 3 && m.assumed.open.length <= 5 && m.assumed.more.length >= 6 && m.assumed.moreText === W.moreAssumed(m.assumed.more.length), `${W.lang} example: ${m.assumed.open.length} assumptions open, ${m.assumed.more.length} behind "${m.assumed.moreText}"`);
+    ok(m.notCovered.open.length === 0 && m.notCovered.more.length === W.notCovered.length && m.notCovered.moreText === W.moreNotCovered(W.notCovered.length), `${W.lang}: what is not covered, behind one line`);
+  }
+  ok(models["en:example"].assumed.open[0].startsWith("The warehouse is not yours") && models["ko:example"].assumed.open.every((a) => /[가-힣]/.test(a)), "the open assumptions: the warehouse first; Korean in Korean");
+  // The notes of the reader: each example of noteWords.js is known and said in Korean, and the page's English names no setting.
+  for (const n of require("../lab/lib/noteWords").NOTES) {
+    const { pageNote } = require("../lab/lib/noteWords");
+    ok(n.re.test(n.ex) && /[가-힣]/.test(pageNote(n.ex, "ko")) && !/undefined/.test(pageNote(n.ex, "ko")) && !SETTING.test(pageNote(n.ex, "en")), `noteWords: ${n.ex}`);
+  }
   ok(week.tables.length === 2 && week.tables[0].caption === EN.tableFor("A normal day, 10 January"), "week: a table for each day");
   ok(week.days.options[0].value === "" && week.days.options[0].selected && week.days.options.length === 6, "week: the select offers both days (chosen) and each of the five");
   ok(models["ko:week"].headline.startsWith("평소 하루(1월 10일") && models["ko:week"].parts[0].title === "평소 하루, 1월 10일", `ko week: ${models["ko:week"].headline}`);
@@ -150,8 +231,9 @@ const WHY = JSON.parse(read("answers/why.json"));
 for (const W of [EN, KO]) {
   const m = Content.whyOf(WHY, W);
   for (const s of strings(m)) ok(!/undefined|NaN|\[object /.test(s), `${W.lang} why: broken text "${s.slice(0, 100)}"`);
-  ok(m.headline === "Waiting for a free picker." && m.table.rows.length >= 2 && m.head === W.whyHead(2), `${W.lang} why: cause first, stages as a table`);
-  ok(W.lang === "en" ? m.notice === null : m.notice === KO.englishOnly, `${W.lang} why: says when it is English only`);
+  ok(m.headline === (W.lang === "en" ? "Waiting for a free picker." : "빈 피커를 기다림.") && m.table.rows.length >= 2 && m.head === W.whyHead(2), `${W.lang} why: cause first, stages as a table (${m.headline})`);
+  ok(m.notice === null && m.lang === W.lang, `${W.lang} why: in the page's language`);
+  if (W.lang === "ko") ok(![m.headline, m.rest, m.causes, ...m.table.rows.flat(), m.table.note, ...m.assumed.items].some((s) => s && ENGLISH.test(s.replace(/"[^"]*"/g, ""))), "ko why: no English sentence");
 }
 // Coming later: the third answer the owner chose (2026-12-27, docs/design/two-rooms.md), the two rooms, in both languages.
 ok(EN.coming.length === 1 && EN.coming[0].q === "What if I move my shelves?" && /room/.test(EN.coming[0].a) && /not built/.test(EN.coming[0].a), "coming later: what if I move my shelves (two rooms), not built");
@@ -207,7 +289,7 @@ for (const W of [EN, KO]) {
 const BUILT = ["engine.js"], SCRIPTS = [...read("index.html").matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
 const PAGE_FILES = ["index.html", "ask.css", ...SCRIPTS.filter((f) => !BUILT.includes(f))];
 const ENGINE_FILES = fs.readdirSync(path.join(ASK, "engine"), { recursive: true }).filter((f) => f.endsWith(".js")).map((f) => "engine/" + f.replace(/\\/g, "/"));
-ok(SCRIPTS.indexOf("engine.js") >= 0 && SCRIPTS.indexOf("engine.js") < SCRIPTS.indexOf("page.js"), "index.html: engine.js loads before page.js");
+ok(!SCRIPTS.includes("engine.js") && /script\("engine\.js"/.test(read("page.js")), "index.html loads no engine: page.js loads it once the page is there (the example does not need it)");
 for (const f of [...PAGE_FILES, ...ENGINE_FILES]) {
   const text = read(f);
   ok(!/\binnerHTML\b|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function/.test(text.replace(/\/\/.*$/gm, "")), `${f}: builds HTML from strings or runs strings as code`);
@@ -228,7 +310,10 @@ for (const f of [...PAGE_FILES, ...ENGINE_FILES]) {
   // What is needed plus 10 %: 63,229 bytes on 2026-12-27, with a file of several days, what was read, the reader's question and
   // "not yet" while it runs, the Korean words loaded alone. The 10 % is for the item question that comes next; a page that
   // needs more is a page that says too much on its first screen, so raise this only with a reason written here.
-  const LIMIT = 69552;
+  // Raised to 72,000 on 2026-12-27 (70,504 needed): the room kept for the item question went to the day played through (its
+  // loading, and the race of own files) and to loading the engine after the page: engine.js, 242 kB that the example does not
+  // need, left the first download for 930 bytes of page.js. The rest is for the item question.
+  const LIMIT = 72000;
   console.log("page script and style, bytes before compression: " + sizes.map(([f, b]) => `${f} ${b}`).join(", ") + `; total ${total} of ${LIMIT}`);
   ok(total < LIMIT, `page script and style are ${total} bytes, more than ${LIMIT}`);
 }
@@ -249,10 +334,11 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
   const fetchFile = async (url) => { const at = local(url); return at && fs.existsSync(at) ? { ok: true, status: 200, json: async () => JSON.parse(fs.readFileSync(at, "utf8")) } : { ok: false, status: 404 }; };
   let waiting = 0; // the page's timers and scripts still to come: settle() waits for them, not for a time (30 ms were too few on a slow CI computer)
   const later = (f) => { waiting++; return setImmediate(() => { waiting--; f(); }); };
-  const win = { document: doc, fetch: fetchFile, location: { search, href: PAGE_AT + search }, navigator: { language: "en-GB" }, history: { replaceState() {} }, URLSearchParams, URL, AbortController,
+  const win = { document: doc, fetch: fetchFile, location: { search, href: PAGE_AT + search }, navigator: { language: "en-GB" }, history: { replaced: [], replaceState(_, __, url) { this.replaced.push(String(url)); } }, URLSearchParams, URL, AbortController,
     setTimeout: later, clearTimeout() {}, console, Promise, addEventListener() {} };
-  // A script element added to the head runs the file it names (only the words files are added so), then says load or error.
-  doc.head = { appendChild(n) { const at = local(n.src); later(() => { if (!noWords && at && fs.existsSync(at)) { vm.runInContext(fs.readFileSync(at, "utf8"), win, { filename: at }); n.listeners.load[0](); } else n.listeners.error[0](); }); return n; } };
+  // A script element added to the head runs the file it names, then says load or error. Only the page's words run here: the
+  // day played through (race.js, its words and style) needs a canvas, so it fails as if missing (the browser checks show it).
+  doc.head = { appendChild(n) { if (!n.src) return n; const at = local(n.src); later(() => { if (!noWords && at && /[\\/]words\.(en|ko)\.js$/.test(at) && fs.existsSync(at)) { vm.runInContext(fs.readFileSync(at, "utf8"), win, { filename: at }); n.listeners.load[0](); } else n.listeners.error[0](); }); return n; } };
   win.window = win; win.self = win;
   if (engine) win.AskEngine = engine; // part 2's engine (src/ask/engine), here a stub that records what it is given
   vm.createContext(win);
@@ -282,7 +368,14 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
   const stop = new AbortController(); let calls = 0;
   await assert.rejects(ask({ name: "x.csv", text: example }, { signal: stop.signal }, () => { if (++calls === 2) stop.abort(); }), (e) => e.name === "AbortError"); checks++;
   ok(calls === 2, "stand-in: stops at the next trial after Stop");
-  await pageRun("", async ({ doc, asked, head, status, find, settle }) => {
+  // The language switch changes lang only: the visitor's room (?room=, ?then=, src/ask/room.js) stays in the address.
+  await pageRun("?room=r1%3Daisles%3A6&then=more&lang=en", async ({ win, find, settle }) => {
+    find((n) => n.tagName === "a" && n.attributes.class === "lang").listeners.click[0]({ preventDefault() {} });
+    await settle();
+    const q = new URLSearchParams((win.history.replaced[0] || "").slice(1));
+    ok(q.get("lang") === "ko" && q.get("room") === "r1=aisles:6" && q.get("then") === "more", `page: the language switch keeps the other parameters (${win.history.replaced[0]})`);
+  });
+  await pageRun("", async ({ doc, asked, win, head, status, find, settle }) => {
     ok(head() === EXAMPLE_HEAD && status() === EN.status.example && doc.title === EN.title, "page: opens on the example without a click");
     ok(asked.every((u) => u.startsWith(FILES_AT)) && asked.includes(FILES_AT + "words.en.js") && !asked.includes(FILES_AT + "words.ko.js"), `page: only its own language, every address beside the script: ${asked.join(", ")}`);
     const href = (cls) => (find((n) => n.tagName === "a" && n.attributes.class === cls) || { attributes: {} }).attributes.href;
@@ -295,6 +388,7 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
     ok(doc.documentElement.lang === "ko" && head().startsWith("피커 3명과 포장 인원 2명이면 충분합니다"), "page: switches to Korean");
     find((n) => n.tagName === "a" && n.attributes.class === "lang").listeners.click[0]({ preventDefault() {} });
     await settle();
+    ok(win.history.replaced.length === 2 && new URLSearchParams(win.history.replaced[0].slice(1)).get("lang") === "ko", `page: the address says the language (${win.history.replaced})`);
     // Paste the example with a deadline: reading, running crew by crew, the late answer; then back.
     find((n) => n.attributes && n.attributes.id === "ask-deadline").value = "12:00";
     const paste = find((n) => n.attributes && n.attributes.id === "ask-paste"); paste.value = read("examples/footwear-2023-01-12.csv");

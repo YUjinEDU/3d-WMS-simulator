@@ -71,13 +71,16 @@ else (async () => {
   const { send, ev, waitFor } = cdp;
   let shots = 0, asked = 0;
   try {
-    const open = async (query, width, scheme) => {
+    // motion: false asks for reduced motion, so the day played through (race.js) shows its last picture and a picture is the same every time
+    const open = async (query, width, scheme, motion = false) => {
       asked = width;
       await send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
-      await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] });
+      await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }, { name: "prefers-reduced-motion", value: motion ? "no-preference" : "reduce" }] });
       await send("Page.navigate", { url: `${origin}/ask/${query}` });
       // page.js sets data-ready once start() has drawn the state the address asks for (before that a placeholder shows)
       await waitFor("document.readyState === 'complete' && !!document.getElementById('ask-app').getAttribute('data-ready')", 20000);
+      // the example's day played through comes after the page (race.js and answers/race.json)
+      if (await ev("document.getElementById('ask-app').getAttribute('data-ready') === 'example'")) await waitFor("!!document.querySelector('#ask-race .race[data-ready]')", 20000);
       await ev("document.fonts.ready.then(() => true)");
     };
     const shoot = async (name) => {
@@ -116,8 +119,9 @@ else (async () => {
     }
     assert.deepEqual(wrong, [], "layout");
     // The visitor's own file is on the first screen: at 1440x900 the answer, the chart and the drop zone are all in view;
-    // on a phone the drop zone comes right after the chart (only the end of the answer box between them).
-    const where = "JSON.stringify(Object.fromEntries([['head', '#ask-head'], ['chart', '#ask-answer figure.chart'], ['drop', '#ask-drop']].map(([k, s]) => { const r = document.querySelector(s).getBoundingClientRect(); return [k, { top: Math.round(r.top + scrollY), bottom: Math.round(r.bottom + scrollY) }]; })))";
+    // on a phone the example's day played through comes right after the chart (only the end of the answer box between them),
+    // and the drop zone right after it.
+    const where = "JSON.stringify(Object.fromEntries([['head', '#ask-head'], ['chart', '#ask-answer figure.chart'], ['race', '#ask-race'], ['drop', '#ask-drop']].map(([k, s]) => { const r = document.querySelector(s).getBoundingClientRect(); return [k, { top: Math.round(r.top + scrollY), bottom: Math.round(r.bottom + scrollY) }]; })))";
     for (const lang of ["en", "ko"]) {
       await open(`?lang=${lang}`, 1440, "light");
       const at = JSON.parse(await ev(where));
@@ -125,8 +129,9 @@ else (async () => {
       for (const k of ["head", "chart", "drop"]) assert.ok(at[k].top >= 0 && at[k].bottom <= 900, `1440x900 ${lang}: the ${k} is not on the first screen (${at[k].top} to ${at[k].bottom} px)`);
       await open(`?lang=${lang}`, 360, "light");
       const phone = JSON.parse(await ev(where));
-      console.log(`ask page, 360 px ${lang}: chart ends at ${phone.chart.bottom}, drop zone starts at ${phone.drop.top} px`);
-      assert.ok(phone.drop.top > phone.chart.bottom && phone.drop.top - phone.chart.bottom < 320, `360 px ${lang}: the drop zone is not right after the chart (chart ends ${phone.chart.bottom}, drop at ${phone.drop.top})`);
+      console.log(`ask page, 360 px ${lang}: chart ends at ${phone.chart.bottom}, the race ${phone.race.top}-${phone.race.bottom}, drop zone starts at ${phone.drop.top} px`);
+      assert.ok(phone.race.bottom - phone.race.top > 200 && phone.race.top > phone.chart.bottom && phone.race.top - phone.chart.bottom < 320, `360 px ${lang}: the day played through is not right after the chart (chart ends ${phone.chart.bottom}, race ${phone.race.top}-${phone.race.bottom})`);
+      assert.ok(phone.drop.top > phone.race.bottom && phone.drop.top - phone.race.bottom < 320, `360 px ${lang}: the drop zone is not right after the day played through (race ends ${phone.race.bottom}, drop at ${phone.drop.top})`);
     }
     // A file of several days (a real week of the dataset): the headline, the first day's chart and the drop zone on the first
     // screen at 1440x900; where the second day's chart ends is reported.
@@ -138,6 +143,31 @@ else (async () => {
       assert.ok(second > 0, `several days ${lang}: not two charts`);
       for (const k of ["head", "chart", "drop"]) assert.ok(at[k].top >= 0 && at[k].bottom <= 900, `several days, 1440x900 ${lang}: the ${k} is not on the first screen (${at[k].top} to ${at[k].bottom} px)`);
     }
+    // The day played through: three rooms under one clock, each ending at its own finish; one moment of the day by the
+    // slider, the last picture with reduced motion, and without it the clock runs by itself once the rooms are in view.
+    const RACE = require("../../src/ask/answers/race.json"), clockOf = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(Math.round(m) % 60).padStart(2, "0")}`;
+    const finishes = RACE.crews.map((c) => clockOf(RACE.origin + Math.round(c.packedAt))).join(",");
+    for (const [lang, width, scheme] of [["en", 1440, "light"], ["en", 1440, "dark"], ["ko", 360, "light"], ["en", 360, "dark"]]) {
+      await open(`?lang=${lang}`, width, scheme);
+      assert.equal(await ev("document.querySelectorAll('#ask-race .room').length"), 3, `race ${lang} ${width}: not three rooms`);
+      assert.equal(await ev("[...document.querySelectorAll('#ask-race .room .done')].every((d) => !d.hidden)"), true, `race ${lang} ${width}: with reduced motion the last picture shows every room done`);
+      assert.equal(await ev("[...document.querySelectorAll('#ask-race .room .at')].map((e) => e.textContent).join(',')"), finishes, `race ${lang} ${width}: the finishes are not the trace's`);
+      const box = await ev("(() => { const r = document.querySelector('#ask-race .race').getBoundingClientRect(), c = document.querySelector('#ask-race canvas').getBoundingClientRect(); return [Math.round(r.width), Math.round(c.width), Math.round(c.height)].join(' x '); })()");
+      console.log(`race ${lang} ${width} ${scheme}: box, room ${box} px; finishes ${finishes}`);
+      await ev("(() => { const r = document.querySelector('#ask-race input[type=range]'); r.value = String(r.min * 1 + (r.max - r.min) * 0.55); r.dispatchEvent(new Event('input')); return true; })()");
+      const mid = await ev("document.querySelector('#ask-race .race').getAttribute('data-at')");
+      const undone = await ev("[...document.querySelectorAll('#ask-race .room .done')].filter((d) => d.hidden).length");
+      assert.equal(undone, 3, `race ${lang} ${width}: the slider at 55 % of the day (clock ${mid}) leaves ${undone} of 3 rooms still working`);
+      await shoot(`race-${mid.replace(":", "")}-${lang}-${width}-${scheme}`);
+    }
+    await open("?lang=en", 1440, "light", true);
+    await ev("document.querySelector('#ask-race').scrollIntoView(), true");
+    const t1 = await ev("document.querySelector('#ask-race .race').getAttribute('data-at')");
+    await sleep(2500);
+    const t2 = await ev("document.querySelector('#ask-race .race').getAttribute('data-at')"), label = await ev("document.querySelector('#ask-race .racecontrols button').textContent");
+    console.log(`race in motion: ${t1} then ${t2} after 2.5 s, button "${label}"`);
+    assert.ok(t2 > t1 && label === "Pause", `race: the clock does not run by itself once in view (${t1}, then ${t2}; ${label})`);
+    await shoot("race-moving-en-1440-light");
     // What was read, with the form to correct it opened on what was read.
     await open("?lang=en", 1440, "light");
     await ev("document.querySelector('#ask-answer .reading details').open = true");
@@ -161,6 +191,7 @@ else (async () => {
       const { root } = await send("DOM.getDocument", { depth: -1 }), { nodeId } = await send("DOM.querySelector", { nodeId: root.nodeId, selector: "#ask-file" });
       await send("DOM.setFileInputFiles", { nodeId, files: [path.isAbsolute(file) ? file : path.join(ROOT, "src/ask/examples", file)] });
     };
+    await waitFor("!!window.AskEngine", 30000); // loaded once the page is there (page.js), not with it
     assert.equal(await ev("!!window.AskEngine"), true, "the page has no engine (dist/ask/engine.js did not load)");
     // When the first trial ends and when the answer comes, as the page's engine sees them (its onProgress and its promise).
     await ev(`(() => { const e = window.AskEngine, ask = e.ask; e.ask = (f, o, p) => { const t = window.__timing = { start: performance.now(), first: null, final: null, trials: 0, estimate: null, firstRound: null };
@@ -197,6 +228,16 @@ else (async () => {
     const head = await ev("document.getElementById('ask-head').textContent");
     assert.match(head, /^\d pickers? (and \d packers? )?(is|are) enough|^No crew/, `a day the page has never seen: ${head}`);
     await shoot("unseen-final-en-1440-light");
+    // The visitor's own day played through: its place says it is being prepared, then the three plans of the answer's tries.
+    if (/^\d pickers? /.test(head)) {
+      assert.ok(await ev("!!document.querySelector('#ask-race .race.preparing, #ask-race .race[data-ready]')"), "the own file's race: nothing in its place once the answer is there");
+      const began = Date.now();
+      await waitFor("!!document.querySelector('#ask-race .race[data-ready]')", 240000);
+      const rooms = await ev("[...document.querySelectorAll('#ask-race .room .crew b, #ask-race .room .crew strong')].map((e) => e.textContent).join(', ') || document.querySelectorAll('#ask-race .room').length");
+      assert.ok(await ev("document.querySelectorAll('#ask-race .room').length >= 2 && document.querySelectorAll('#ask-race .room.chosen').length === 1"), `the own file's race: rooms ${rooms}`);
+      console.log(`ask page engine: the own day's race (${rooms}) came ${((Date.now() - began) / 1000).toFixed(1)} s after the answer`);
+      await shoot("unseen-race-en-1440-light");
+    }
     assert.ok(await ev("window.__timing.estimate !== null && window.__timing.firstRound !== null && window.__timing.firstRound < window.__timing.final"), "while it ran: no estimate, or no crews before the answer");
     const timing = JSON.parse(await ev("JSON.stringify(window.__timing)")), about = JSON.parse(await ev("JSON.stringify(window.AskEngine.about())"));
     const memory = await ev(`(async () => {
