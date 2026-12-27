@@ -42,7 +42,7 @@ test("orders: shop exports are read as they come, and what is wrong is said inst
   assert.deepEqual([none.ok, none.waves, /no order number column found/.test(none.errors[0])], [false, [], true]);
   // Nobody's SKUs are ours: they stand in by demand rank without being asked, and the reader says so. One unknown SKU among known ones is still an error (bad.csv).
   const foreign = await check("foreign.csv", "order,sku\nO1,TEA-1\n", {});
-  assert.deepEqual([foreign.ok, Object.keys(foreign.mapping), foreign.warnings.some((w) => /None of your 1 SKUs.*by demand/.test(w))], [true, ["TEA-1"], true]);
+  assert.deepEqual([foreign.ok, Object.keys(foreign.mapping), foreign.warnings.some((w) => /None of your 1 SKUs is in this warehouse, so your products take the places of this warehouse's products: your best sellers the places of its best sellers/.test(w))], [true, ["TEA-1"], true]);
   assert.equal((await check("foreign_strict.csv", "order,sku\nO1,TEA-1\n", { skuMapping: "strict" })).ok, false);
 
   // Header rows follow the shops' documentation or sample files (docs/data/public-datasets.md says which were seen in a real export; the Coupang, Smart Store,
@@ -124,10 +124,14 @@ test("orders: returns left out and counted, quantities in the file's own number 
   assert.deepEqual([log.ok, log.columns, log.summary.orders, log.summary.pairs, log.summary.spanMin], [true, { order: "ORDER_ID", sku: "SKU", qty: "ACT_QTY", time: "DT_START" }, 2, 5, 722]);
   assert.ok(log.warnings.some((w) => /^Line 2 repeats the header row and was skipped\.$/.test(w)));
   assert.ok(log.warnings.some((w) => /^Dates like "01\/17\/2017 06:23:27 AM" were read month first, because the second number goes above 12 \(01\/17\/2017/.test(w)));
-  // A day whose dates could be either way is refused with one sentence that names the way out; the option settles it, and the warning says which way was used.
+  // Dates that could be either way are refused with one sentence that names the way out, when two ways give different days; the option settles it, and the warning says which way was used.
   const flat = LOG + "501,01/10/2017 06:23:27 AM,DC-1,7001,TRUCK,60001,normal,4,4\n502,01/10/2017 07:25:29 AM,A39,7002,TRUCK,60002,normal,1,3\n";
-  const refused = await check("picklog_flat.csv", flat);
+  const either = LOG + "501,01/10/2017 06:23:27 AM,DC-1,7001,TRUCK,60001,normal,4,4\n502,10/01/2017 07:25:29 AM,A39,7002,TRUCK,60002,normal,1,3\n";
+  const refused = await check("picklog_either.csv", either);
   assert.deepEqual([refused.ok, refused.errors.length, /day first or month first.*dateOrder: "dmy" or "mdy"/.test(refused.errors[0])], [false, 1, true]);
+  // One date in the whole file (one day of a pick log): either way gives the same crews, so it is read, and the warning says how the day is named.
+  const oneDay = await check("picklog_flat.csv", flat);
+  assert.deepEqual([oneDay.ok, oneDay.warnings.some((w) => /^Dates like "01\/10\/2017 06:23:27 AM" were read month first, because the file has one date \(01\/10\/2017\).*as 10 January 2017/.test(w))], [true, true]);
   const { readOrders } = require("../lib/orders"), stub = { all: new Set(), face: new Set(["F1", "F2", "F3", "F4"]), demand: {} };
   const asDay = readOrders(flat, stub, { dateOrder: "dmy" }), asMonth = readOrders(flat, stub, { dateOrder: "mdy" });
   assert.deepEqual([asDay.ok, asMonth.ok, asDay.summary.spanMin, asDay.warnings.some((w) => /read day first, because as you asked/.test(w)), asMonth.warnings.some((w) => /read month first/.test(w))], [true, true, 62, true, true]);

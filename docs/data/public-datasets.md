@@ -252,7 +252,7 @@ had not seen are read by their parts (section "Headers it has not seen" below).
 
 ### `people <file>` with no option on whole files (2026-12-27, 2 simulator processes, the code before the last reader changes)
 
-The run was stopped before it was finished, so this is what finished, not the whole table. `node lab/test/acceptance_orders.js external-data/acceptance --people`
+First run (the code before the second round of the reader); the rest of the table is below. `node lab/test/acceptance_orders.js external-data/acceptance --people`
 runs `people` with only the file; the time is the wall time between two results.
 
 | File | Answer | Time |
@@ -263,9 +263,23 @@ runs `people` with only the file; the time is the wall time between two results.
 | UCI Online Retail, **whole**, 541,909 lines (xlsx, 305 days) | "On a normal day (13 July 2011, 16,300 units) 8 pickers are enough; on your busiest day (5 October 2011, 46,338 units) even 8 pickers do not pack every order within the time simulated" | about 6.5 min |
 | UCI Online Retail II, first sheet cut to one day, **second sheet whole** (xlsx, 19 MB: the cut kept the second sheet as it was, so this is a year of days) | "On a normal day (13 July 2011, 16,300 units) 7 pickers are enough; on your busiest day (5 October 2011, 46,338 units) no crew gave a usable answer" | about 5 min |
 
-Not finished: UCI Online Retail II whole (1,050,926 lines), Zenodo 14211836 one day, both Georgia Tech days. So the earlier statement "5 of 6 are read,
-2 of 6 give a crew size" no longer holds as written: more files answer, and the answer is now two days (a normal day and the busiest one); it was
-not re-counted. A whole file costs the reading (7 to 15 s for the big workbooks) plus two day-runs of 20 s to 5 min.
+The rest, run the same way later the same day (one `people` process pair at a time, `--jobs 2`; `--seconds 2400`):
+
+| File | Answer | Time |
+|---|---|---|
+| UCI Online Retail II, **whole**, 1,050,926 lines (xlsx, 45 MB) | "On a normal day (23 June 2010, 16,258 units) 6 pickers are enough; on your busiest day (1 December 2010, 54,014 units) even 8 pickers do not pack every order within the time simulated" | about 8 min |
+| Zenodo 14211836 picking, one day (csv) | "8 pickers is the most this model can simulate, and more people would still help: with 8 the last order is packed after 19 h 20 min (18 h 22 min to 20 h 21 min over 3 tries)" | under 2 min |
+| Georgia Tech pick log, Bartholdi data set 3, day 1 (csv, `01/10/2017 06:01:35 AM`) | "Even 8 pickers do not pack every order within 24 h of simulated time" | under 4 min |
+| Georgia Tech pick log, day 2 (csv, 17,644 rows, 635,948 units) | the same sentence | under 4 min |
+
+Two things were found by these runs and fixed (the first runs of the Georgia Tech days were refused in one second): (1) a file whose dates are all one day
+written `01/10/2017` cannot be told day first from month first, but then the answer does not depend on it, so it is read (month first with an AM/PM clock, else day
+first) and the warning says how the day is named and how to say otherwise (`dateOrder`); (2) the size limit of `people` counted units (50,000) and not rows (50,000)
+at the stage where the day is read, so a day of 17,644 rows with 635,948 units was refused although the engine takes it. All 9 files of the acceptance set
+(`external-data/acceptance`, each given to `people` with no option) now give an answer: 5 give a crew size for a normal day (Pet Company X day and whole, UCI Online Retail whole,
+UCI Online Retail II first sheet cut and whole), and 4 say that even 8 pickers are not enough (UCI Online Retail one day, Zenodo 14211836, both Georgia Tech days): the answer there is
+"plan more people or two shifts", not a crew size. Not re-run after these two fixes: the first four rows above (they ran with the code before the second round of the reader; the
+reading of those files is the same, but the times are not re-measured).
 
 ### Headers it has not seen (`lab/lib/columns.js`)
 
