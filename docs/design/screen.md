@@ -129,7 +129,7 @@ One region holds the answer; a status line (`aria-live`) says what changed.
 
 | Answer | Made how |
 |---|---|
-| `example`, `late` | `node lab/cli.js people src/ask/examples/footwear-2023-01-12.csv --jobs 1 --json` (14 trials; late: `--deadline 12:00`, its 13 trials all from the store). Made again after a row became one visit (2026-12-27) |
+| `example`, `late` | `node lab/cli.js people src/ask/examples/footwear-2023-01-12.csv --jobs 1 --json` (13 trials, one of them one more picker and packer together, not taken; late: `--deadline 12:00`, its 12 trials all from the store). Made again after a row became one visit, and after "little" became 15 min (2026-12-27) |
 | `why` | `node lab/cli.js why src/ask/examples/footwear-2023-01-12.csv --pickers 2 --deadline 12:30 --jobs 1 --json` (6 trials) |
 | `refused`, `columns` | the command line's refusal of `examples/refused.csv` and `examples/columns.csv`, two hostile files; nothing simulated |
 | `days` | the example's answer, worded as if its file had held three days (one day of several) |

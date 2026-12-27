@@ -1621,6 +1621,9 @@ test("people: packers found, a picker worth nothing with 2 packers but much with
   const twice = render({ ...a.decision, together: { ...a.decision.together, steps: [{}, {}] } }, { origin: 480, deadline: null, lastArrival: 0, seeds: 3, hi: 8, hours: 8, packers: null, timeColumn: "time", start: null, clamped: 0, linesPerWave: 24, waveWindowMin: 30 }).answer;
   assert.match(twice, /one more picker and one more packer together, 2 times, bring it that much earlier, each time at least "little"\./);
   assert.equal(a.decision.together.steps.length, 1);
+  // The packers' assumption says how they were found: with one more picker, not "one packer fewer would finish later".
+  assert.match(a.words.assumptions[0], /^Packers: 3 here, taken together with one more picker from 7 pickers and 2 packers: the two together finish 15 min or more earlier\. Everyone is there/);
+  assert.doesNotMatch(a.words.assumptions[0], /one packer fewer/);
   // Where it saves little (packers do not matter here; one more picker saves 14 min): settled on every seed, as its one try is
   // not a clear no (under half of little), and not taken. Given packers or a deadline: not tried.
   const plain = ask(Q({ packers: null, little: undefined }), (p, k, seed) => ({ pickedAt: 20 + 600 / p + seed, packedAt: 24 + 600 / p + seed }));
