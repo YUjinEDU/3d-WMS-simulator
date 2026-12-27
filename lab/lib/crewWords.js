@@ -39,6 +39,16 @@ const EN = {
   // With packers found (crew.js fewerPackersSaid): one packer fewer at the same pickers.
   fewerPackers: (w, pk, later, t, one, k) => `With ${w.packers(pk)} it would be ${later} later, ${w.when(t, k)}${one ? " (one try)" : ""}.`,
   bothJobs: (w, n, pk) => `In a shop this small one person often picks and packs. The model keeps the two jobs apart, so ${w.crew(w, n, pk)} means ${n + pk} people here, not ${n + pk} jobs one person shares.`,
+  // The day of work when it is not the calendar day from the first order (question.js workdayOf; docs/design/workday.md).
+  workday: (d) => {
+    const as = (x) => (x ? " (assumed)" : ""), were = d.carried === 1 ? "was" : "were";
+    return [d.roundTheClock && `Your orders come in round the clock (${d.nightPct} % of them between 22:00 and 06:00): their times are when customers ordered, not when your people work.`,
+      d.start !== null && `Work starts at ${d.start}${as(d.assumed.start)}, with the orders placed before it waiting.`,
+      d.cutoff !== null && (d.oneDay ? (d.carried ? `${d.carried} of the ${d.orders} orders ${were} placed after the cutoff at ${d.cutoff}${as(d.assumed.cutoff)}: they stand for last evening's and wait at the start too.` : "")
+        : `Orders placed after the cutoff at ${d.cutoff}${as(d.assumed.cutoff)} go out the next day` + (d.carried ? `, so ${d.carried} of this day's ${d.orders} orders come from the day before and wait at the start.` : ".")),
+      d.assumed.start || d.assumed.cutoff ? "If your day is different, say when work starts and when the day's orders close." : ""].filter(Boolean).join(" ");
+  },
+  unfinishedArrivals: (w, hi, hours, last, after, start) => `Even ${w.pickers(hi)} do not pack every order within ${hours} h of simulated time, because orders keep coming in until ${last}, ${after} after work starts at ${start}. If these are the times customers ordered, say when work starts and when the day's orders close (start and cutoff).`,
   unfinished: (w, hi, hours) => `Even ${w.pickers(hi)} do not pack every order within ${hours} h of simulated time. Split the file, or check it with check_orders.`,
   nothing: () => "No crew size gave a usable result; see the runs that went wrong below.",
 
@@ -126,8 +136,10 @@ function render(decision, ctx, lang = "en") {
   const chart = decision.chartPackers ?? ctx.packers, packers = decision.packers ?? chart, pk = decision.packersFound ? packers : null;
   const crewRow = (p, k) => (k === chart ? row(p) : (decision.others || []).find((r) => r.pickers === p && r.packers === k));
   const answer = [], limit = [], n = decision.shown, c = n === null ? null : crewRow(n, packers), L = decision.limit;
+  if (ctx.workday) answer.push(w.workday(ctx.workday)); // first: what a day of work is here
   if (decision.mode === "untrusted") answer.push(w.untrusted(w, decision.shortPct));
-  else if (decision.mode === "unfinished") answer.push(w.unfinished(w, ctx.hi, ctx.hours));
+  // Orders that keep coming in to the end of the 24 h simulated (the hours are capped because of them): the arrivals are why, and start and cutoff are the cure.
+  else if (decision.mode === "unfinished") answer.push(ctx.hours >= 24 && ctx.lastArrival / 60 > ctx.hours - 8 ? w.unfinishedArrivals(w, ctx.hi, ctx.hours, at(ctx.lastArrival), w.duration(ctx.lastArrival), at(0)) : w.unfinished(w, ctx.hi, ctx.hours));
   else if (!c || !c.ok) answer.push(w.nothing());
   else {
     if (decision.mode === "none") answer.push(ctx.deadlineImpossible ? w.impossible(w, deadline, at(ctx.lastArrival), k) : decision.top ? w.noneMeets(w, ctx.hi, deadline, at(decision.top.packed.mean), k, decision.top.packers) : w.noneMeetsAll(w, ctx.hi, deadline, k),

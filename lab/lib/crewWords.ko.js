@@ -34,6 +34,15 @@ const crew = {
   nearBelow: (w, n, later, noise, one) => `${w.pickers(n)}이면 마지막 주문이 ${later} 늦게 포장됩니다${one ? "(시도 1번)" : ""}. 시도끼리 차이 나는 ${noise} 안입니다.`,
   fewerPackers: (w, pk, later, t, one, k) => `${w.packers(pk)}이면 ${later} 늦은 ${w.when(t, k)} 끝납니다${one ? "(시도 1번)" : ""}.`,
   bothJobs: (w, n, pk) => `이렇게 작은 곳에서는 한 사람이 피킹과 포장을 함께 하기도 합니다. 이 모델은 두 일을 나눠 두므로, ${w.crew(w, n, pk)}은 여기서 ${n + pk}명이지, 한 사람이 나눠 맡는 일 ${n + pk}개가 아닙니다.`,
+  workday: (d) => {
+    const as = (x) => (x ? "(가정)" : "");
+    return [d.roundTheClock && `주문이 하루 종일 들어옵니다(22:00~06:00 사이가 ${d.nightPct}%). 이 시각은 고객이 주문한 시각이지 직원이 일하는 시각이 아닙니다.`,
+      d.start !== null && `작업은 ${d.start}${as(d.assumed.start)}에 시작하고, 그 전에 들어온 주문은 그때 기다리고 있습니다.`,
+      d.cutoff !== null && (d.oneDay ? (d.carried ? `주문 ${d.orders}건 중 ${d.carried}건은 마감 ${d.cutoff}${as(d.assumed.cutoff)} 뒤에 들어와 어젯밤 주문으로 보고, 역시 시작 때 기다립니다.` : "")
+        : `마감 ${d.cutoff}${as(d.assumed.cutoff)} 뒤에 들어온 주문은 다음 날 나갑니다.` + (d.carried ? ` 그래서 이 날의 주문 ${d.orders}건 중 ${d.carried}건은 전날 들어온 것으로, 시작 때 기다립니다.` : "")),
+      d.assumed.start || d.assumed.cutoff ? "하루가 다르면 작업 시작 시각과 그날 주문 마감 시각을 알려 주세요." : ""].filter(Boolean).join(" ");
+  },
+  unfinishedArrivals: (w, hi, hours, last, after, start) => `${w.pickers(hi)}으로도 시뮬레이션 ${hours}시간 안에 모든 주문을 포장하지 못합니다. 주문이 ${last}까지 계속 들어오기 때문이며, 작업 시작 ${start}에서 ${after} 뒤입니다. 이 시각이 고객의 주문 시각이라면 작업 시작 시각과 그날 주문 마감 시각을 알려 주세요(start와 cutoff).`,
   unfinished: (w, hi, hours) => `${w.pickers(hi)}으로도 시뮬레이션 ${hours}시간 안에 모든 주문을 포장하지 못합니다. 파일을 나누거나 check_orders로 확인하세요.`,
   nothing: () => "쓸 수 있는 결과를 준 인원이 없습니다. 아래의 잘못된 실행을 보세요.",
 

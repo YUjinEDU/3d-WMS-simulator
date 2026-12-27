@@ -293,6 +293,44 @@ test("orderDay: a month with one busy day gives the day, the normal day and what
   assert.throws(() => splitDays(text, { which: "tomorrow" }), /which must be/);
 });
 
+test("orderDay: the day of work: times round the clock wait at the start, a cutoff moves orders to the next day, none lost or doubled", () => {
+  const { splitDays } = require("../lib/orderDay");
+  const lines = (t) => t.replace(/\r/g, "").replace(/(\d\d:\d\d):00\b/g, "$1").trim().split("\n"); // 08:00 and 08:00:00 are read as the same minute
+  const ex = fs.readFileSync(path.join(__dirname, "../../src/ask/examples/footwear-2023-01-12.csv"), "utf8");
+  // The bundled example looks like a working day (07:36 to 11:30): nothing changes, not a byte.
+  const plain = splitDays(ex);
+  assert.deepEqual([plain.changed, plain.text === ex, plain.origin, plain.workday.roundTheClock, plain.workday.start, plain.workday.cutoff], [false, true, 456, false, null, null]);
+  // The same orders placed round the clock (as webshop.csv: 07:36 -> 00:10, 11:30 -> 23:40) give the engine the rows it gets when all of them wait at 08:00.
+  const round = splitDays(ex.replace(/ 07:3\d/g, " 00:10").replace(/ 11:(29|30)/g, " 23:40")), waiting = ex.replace(/ (07:3\d|11:29|11:30)/g, " 08:00");
+  assert.deepEqual([round.workday.roundTheClock, round.workday.assumed, round.workday.start, round.workday.cutoff, round.workday.carried, round.origin], [true, { start: true, cutoff: true }, 480, 480, 59, 480]);
+  assert.deepEqual(lines(round.text), lines(waiting));
+  // Moving every order placed before the start to any earlier time changes nothing.
+  for (const early of ["06:30", "03:00", "00:01"]) {
+    const moved = splitDays(ex.replace(/ 07:3\d/g, ` ${early}`), { start: 480 });
+    assert.deepEqual([lines(moved.text), moved.origin, moved.workday.roundTheClock], [lines(splitDays(ex, { start: 480 }).text), 480, false], early);
+  }
+  // A file cut by calendar day: five days, orders at 09:00, 14:00 and 16:30.
+  let week = "order,sku,qty,time\n", n = 0;
+  for (let d = 1; d <= 5; d++) for (const t of ["09:00", "14:00", "16:30"]) { n++; week += `N${n},A,1,2027-03-0${d} ${t}\nN${n},B,2,2027-03-0${d} ${t}\n`; }
+  const days = (r) => r.days.map((d) => [d.day, d.orders, d.units]);
+  // A cutoff at midnight changes nothing.
+  const cal = splitDays(week), midnight = splitDays(week, { cutoff: 0 });
+  assert.deepEqual(days(midnight), days(cal));
+  for (const d of cal.days) assert.equal(splitDays(week, { day: d.day, cutoff: 1440 }).text, splitDays(week, { day: d.day }).text, d.day);
+  // A cutoff at 15:00: the 16:30 orders go out the next day (the last one's makes a day of its own), every order once.
+  const cut = splitDays(week, { cutoff: 900 });
+  assert.deepEqual(days(cut), [["2027-03-01", 2, 6], ["2027-03-02", 3, 9], ["2027-03-03", 3, 9], ["2027-03-04", 3, 9], ["2027-03-05", 3, 9], ["2027-03-06", 1, 3]]);
+  assert.equal(cut.days.reduce((s, d) => s + d.orders, 0), 15);
+  const tue = splitDays(week, { cutoff: 900, day: "2027-03-02" });
+  assert.deepEqual([tue.origin, tue.workday.carried, lines(tue.text).slice(1).map((l) => l.split(",")[3])], [540, 1, ["2027-03-02 09:00", "2027-03-02 09:00", "2027-03-02 09:00", "2027-03-02 09:00", "2027-03-02 14:00", "2027-03-02 14:00"]]);
+  // One day with a cutoff: the late orders stand for last evening's and wait at the start; the day keeps every order.
+  const one = splitDays("order,sku,qty,time\n1,A,1,2027-03-01 09:00\n2,A,1,2027-03-01 16:30\n", { cutoff: 900, start: 480 });
+  assert.deepEqual([one.days.map((d) => d.orders), one.workday.carried, one.origin, lines(one.text).slice(1)], [[2], 1, 480, ["1,A,1,2027-03-01 09:00", "2,A,1,2027-03-01 08:00"]]);
+  // The line: more than 5 % of the orders between 22:00 and 06:00. One of 20 at night is a working day; two of 20 are round the clock.
+  const share = (k) => splitDays("order,sku,qty,time\n" + Array.from({ length: 20 }, (_, i) => `${i},A,1,2027-03-01 ${i < k ? "23:00" : "10:00"}`).join("\n") + "\n").workday;
+  assert.deepEqual([share(1).roundTheClock, share(1).nightPct, share(2).roundTheClock, share(2).nightPct], [false, 5, true, 10]);
+});
+
 test("orderDay: month-first dates over two days, an order over midnight, a first day half there, times before the start", () => {
   const { splitDays } = require("../lib/orderDay");
   // Month first and nothing above 12: the reader takes the reading that gives the short span; the answer carries its warning, not a stretched 31-day run.

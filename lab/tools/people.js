@@ -13,13 +13,18 @@ const { secondQuestion, headline, joinText, dayWords } = require("../lib/crewDay
 const store = require("../lib/store");
 const { record } = require("../lib/sayLater");
 
+// The day of work assumed, as a question the page can ask (the reader's ask shape, docs/design/workday.md): one entry per option assumed.
+const askOf = (wd) => [["start", "when work starts"], ["cutoff", "when the day's orders close"]].filter(([k]) => wd.assumed[k])
+  .map(([field, label]) => ({ field, label, best: wd[field], assumed: true, option: { [field]: wd[field] } }));
+
 const PEOPLE = {
   name: "people", description: "How many pickers do I need, and when is every order packed? Give an order file; optional deadline, crew range and seeds. Answers in plain words with the assumptions.",
   fromFile: (file, fields) => ({ file, ...fields }),
   schema: { type: "object", additionalProperties: false, required: ["file"], properties: {
     file: { type: "string", description: "Order CSV: an order and a sku column; quantity, time and wave are optional" },
     deadline: { type: ["string", "number"], description: 'Every order packed by this clock time ("11:30"), or this many minutes after the start' },
-    start: { type: "string", pattern: "^\\d{1,2}:\\d{2}$", description: "When pickers start (HH:MM); earlier orders wait for them. Without times in the file, it only labels the clock" },
+    start: { type: "string", pattern: "^\\d{1,2}:\\d{2}$", description: "When pickers start (HH:MM); earlier orders wait for them. Without times in the file, it only labels the clock. Times round the clock: 08:00 when not given" },
+    cutoff: { type: "string", pattern: "^\\d{1,2}:\\d{2}$", description: "Orders placed until then (HH:MM) go out that day, later ones the next (a file of one day: they wait at the start). Times round the clock: the start when not given" },
     day: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "Which day of a file with several (without day or which: a normal day and the busiest one the engine takes)" },
     which: { enum: ["normal", "busiest"], description: "Only the normal day, or only the busiest day, of a file with several" },
     minPickers: { type: "integer", minimum: 1, maximum: 8, description: "Fewest pickers to consider (1)" }, maxPickers: { type: "integer", minimum: 1, maximum: 8, description: "Most pickers to consider (8, the model's limit)" },
@@ -63,10 +68,10 @@ const PEOPLE = {
       const decision = decide(question, seen);
       // The words' ctx as plain data beside the decision (said: the sentences about the file, sayLater.js), so a page can word the answer in another language without computing again.
       const fileOf = (w) => q.fileSentences(w, day, { noStart: true });
-      const wordsCtx = { origin: day.origin, deadline, deadlineImpossible: question.deadlineImpossible, lastArrival: day.lastArrival, seeds: seeds.length, hi, hours: day.hours, packers: decision.packers ?? packers, said: record(fileOf), lead: null };
+      const wordsCtx = { origin: day.origin, deadline, deadlineImpossible: question.deadlineImpossible, lastArrival: day.lastArrival, seeds: seeds.length, hi, hours: day.hours, packers: decision.packers ?? packers, said: record(fileOf), lead: null, ...(day.workday && { workday: day.workday }) };
       const words = render(decision, { ...wordsCtx, file: fileOf }, input.lang);
       const output = { answer: words.answer, limit: words.limit, table: words.table, problems: words.problems, assumptions: words.assumptions,
-        decision: { ...decision, deadlineMin: deadline, originClock: day.origin === null ? null : hhmm(day.origin) }, ctx: wordsCtx, orders: { ...day.read.summary, wavesUsed: day.read.waves.length, columns: day.read.columns, day: day.day },
+        decision: { ...decision, deadlineMin: deadline, originClock: day.origin === null ? null : hhmm(day.origin) }, ctx: wordsCtx, ...(day.workday && { workday: day.workday, ask: askOf(day.workday) }), orders: { ...day.read.summary, wavesUsed: day.read.waves.length, columns: day.read.columns, day: day.day },
         trials: seen.map((t, i) => ({ pickers: t.pickers, packers: t.packers, seed: t.seed, id: records[i].key ?? null, status: t.summary.status })) };
       words.reading = output.reading = day.reading; // the first line of the answer: which column was read as what
       parts.push({ ask, day, decision, words, output });

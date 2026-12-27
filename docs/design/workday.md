@@ -33,3 +33,36 @@ Given one of the two, the other is still assumed this way.
 
 A file that looks like a working day (the bundled example, 07:36 to 11:30) is answered as before, byte for byte: the
 pickers start with the first order, and the day is the calendar day.
+
+Changed after the measurement, because an older test failed and not because of the data: the share counts only when at
+least 20 orders have a clock time (one order over midnight in a file of three is a late shift, not a web shop), and when
+a start is given, the orders placed before it are left out, because they wait for it whatever their time. Neither change
+moves a row of the table below.
+
+## The files measured
+
+The share of orders by the hour of the order's last row, read by the lab's own reader (`readTable`), and what the rule
+says. Hours with no orders are left out; the shares are of the file's orders with a clock time.
+
+| File | Orders with a clock | 22:00 to 06:00 | Orders by hour | The rule says |
+| --- | --- | --- | --- | --- |
+| Footwear example, 2023-01-12 (bundled) | 208 | 0 % | 07: 72 %, 11: 28 % | working day |
+| `webshop.csv` (the example placed 00:10 to 23:40) | 208 | 100 % | 00: 72 %, 23: 28 % | round the clock |
+| UCI Online Retail II (wholesale invoices) | 41,944 | 0 % | 08 to 19, most 10 to 15 (12 to 16 % an hour) | working day |
+| UCI Online Retail | 20,728 | 0 % | the same | working day |
+| Pet Company X (Shopify export, "Created at") | 1,265 | 6.7 % | every hour; 10: 35 %, otherwise 1 to 6 % an hour | round the clock |
+| Fabric warehouse lines (figshare 35347872) | 6,038 | 0 % | 10 to 20; 15 and 16: 27 % each | working day |
+| Bakery sales (Zenodo 24014716) | 6,576 | 0 % | 07 to 21, most 08 to 18 | working day |
+| Seattle library checkouts, July 2026 (one checkout = one order) | 252,922 | 0 % (under 0.05) | 10 to 19 | working day |
+| Georgia Tech pick log (dataset 3, a pick's start) | 106,068 | 0 % | 07 to 20 | working day |
+| Tire shop, Zenodo 14211836, Saci sample | | | dates only | no clock: the rule does not apply |
+
+Pet Company X is the one real web shop among them, and it is near the line: 6.7 % at night, against 0 % for every
+file of a shop's or warehouse's own times. A web shop with fewer night orders than 5 % is read as a working day and
+answered as before; its answer then says that pickers start with the first order, and start and cutoff change it.
+
+## Not now: several releases a day
+
+"We print at 10 and at 14" would be a list of cutoffs, each with the time its orders are given to the people: the
+orders placed after one cutoff and up to the next arrive at that next release. It fits the same place (`splitDays`
+moves each order to its release time instead of to the start) and the same words; it is left for later.
