@@ -3,6 +3,14 @@
 // checks), so that render(data, ctx, "ko") words the rooms answer in Korean.
 const FT = 0.3048;
 const num = (n) => Math.round(n).toLocaleString("ko-KR");
+const pctOf = (x) => { const a = Math.abs(100 * x); return `${a >= 1 ? a.toFixed(0) : a.toFixed(1)}%`; };
+const dir = (x) => (x < 0 ? "덜" : "더");
+/** A range of differences as a person says it: "2~4% 더 걷습니다", across zero "1% 덜 걷거나 3% 더 걷습니다". end: the verb. */
+function walkRange(lo, hi, end = "걷습니다") {
+  if ((lo < 0) !== (hi < 0)) return `${pctOf(lo)} 덜 걷거나 ${pctOf(hi)} 더 ${end}`;
+  const [a, b] = [pctOf(lo), pctOf(hi)].sort((p, q) => parseFloat(p) - parseFloat(q));
+  return `${a === b ? a : `${a.replace("%", "")}~${b}`} ${dir(hi)} ${end}`;
+}
 const FIELD = { aisles: "통로 수", length: "통로 길이", width: "통로 폭", shelves: "선반 단수", perShelf: "한 칸의 상품 수", carry: "나르는 양", buildingWidth: "건물", buildingDepth: "건물", bayLength: "칸 길이", "--now": "지금의 방" };
 module.exports = {
   len: (m, unit) => (unit === "ft" ? `${(m / FT).toFixed(m / FT >= 20 ? 0 : 1)}ft` : `${+m.toFixed(1)}m`),
@@ -24,14 +32,14 @@ module.exports = {
   rule: { "beside-packing": "잘 팔리는 상품이 포장대 옆 통로에", fronts: "잘 팔리는 상품이 모든 통로 앞쪽에", scattered: "상품이 순서 없이", unknown: "모름", given: "지금 상품이 있는 그 자리에" },
   ruleShort: { "beside-packing": "포장대 옆", fronts: "통로 앞쪽", scattered: "순서 없이", given: "지금 자리" },
   withList: (w, C) => `${C}, 상품은 지금 있는 그 자리에`,
-  numbering: (w, C, groups) => `${C}: 목록의 칸 번호가 어떻게 매겨졌느냐에 달려 있습니다. ${groups.join("; ")}. 어느 쪽인지 알려 주면 정해집니다.`,
-  wayGroup: (w, way, v, pct) => `${w.wayName(w, way)}: ${v === "same" ? "거의 같음" : v === "unclear" ? "알 수 없음" : `${pct} ${v === "less" ? "적게" : "많이"} 걸음`}`,
+  numbering: (w, C, groups) => `${C}: 목록의 칸 번호가 어떻게 매겨졌느냐에 달려 있습니다. ${groups.join(" ")} 어느 쪽인지 알려 주면 정해집니다.`,
+  wayGroup: (w, way, v, pct) => `${w.wayName(w, way)}: ${v === "same" ? "거의 같게 걷습니다" : v === "unclear" ? "알 수 없습니다" : `${pct} ${v === "less" ? "덜" : "더"} 걷습니다`}.`,
   wayName: (w, way) => [way.bay1 === undefined ? "" : way.bay1 === "packing" ? "1번 칸이 포장대 쪽" : "1번 칸이 뒤쪽", way.sides === undefined ? "" : way.sides === "odd-even" ? "홀수 칸과 짝수 칸이 통로를 사이에 두고 마주 봄" : "양쪽이 각각 따로 번호를 매김", way.several === "farthest" ? "상품마다 가장 먼 자리에서 꺼냄" : ""].filter(Boolean).join(", "),
   listPlaced: (w, x) => `주문된 상품 ${num(x.placed + x.unplaced)}가지 가운데 ${num(x.placed)}가지가 목록에 자리가 있습니다${x.unplaced ? `. 나머지 ${num(x.unplaced)}가지는 자리가 없어 빈 선반에 순서 없이 놓습니다` : ""}.`,
   listNotFollowing: (w, x) => `코드 ${num(x.notFollowing)}개가 다른 코드와 모양이 다릅니다(${x.notFollowingFirst.map((c) => `"${c}"`).join(", ")}${x.notFollowing > 3 ? ", ..." : ""}). 그 상품은 자리가 없는 것으로 셉니다.`,
   listSeveral: (w, n) => `상품 ${num(n)}가지는 자리가 두 곳 이상입니다. 그 가운데 포장대에서 가장 가까운 자리에서 꺼낸다고 봅니다.`,
   listMoved: (w, n, per) => `상품 ${num(n)}가지는 계산의 방에서 제 선반에 들어가지 않아(한 칸에 상품 ${per}가지) 가장 가까운 빈 선반에 놓습니다.`,
-  listWays: (w, x, lo, hi) => `목록만으로는 통로의 어느 끝이 1번 칸인지, 홀수 칸과 짝수 칸이 통로를 사이에 두고 마주 보는지 알 수 없습니다. 경우마다 세어 보아도 답은 같습니다(${lo === hi ? lo : `${lo}~${hi}`}). 1번 칸은 포장대 쪽, 홀수와 짝수는 마주 본다고 봅니다.`,
+  listWays: (w, x, lo, hi) => `목록만으로는 통로의 어느 끝이 1번 칸인지, 홀수 칸과 짝수 칸이 통로를 사이에 두고 마주 보는지 알 수 없습니다. 경우마다 세어 보아도 답은 같습니다(${walkRange(lo, hi, "걸음")}). 1번 칸은 포장대 쪽, 홀수와 짝수는 마주 본다고 봅니다.`,
   listWay: (w, way) => `알려 준 칸 번호: ${w.wayName(w, way)}.`,
   listLabels: (w, ex) => `코드에 각 부분의 이름이 붙어 있어("${ex}"처럼) 그 이름대로 읽습니다.`,
   listRoom: (w, r) => `목록에 통로 ${r.aisles}개, 통로마다 칸이 최대 ${r.bays.along}개, 선반 ${r.shelves}단이 있습니다. 두 가지를 재어 주세요: 선반 한 칸의 길이와 통로 폭. --now "bay=1.2 width=1.5"처럼 쓰면 됩니다(통로 전체 길이는 length=).`,
@@ -41,17 +49,17 @@ module.exports = {
   listAskHow: (w, t) => `--parts "${t}"로 알려 주세요(부분은 1부터 셈, 없는 것은 none).`,
 
   same: (w, C, onlyProducts) => `${C}: 걷는 거리는 거의 같습니다. ${onlyProducts ? "상품을" : "선반을"} 옮길 만한 차이가 아닙니다.`,
-  notWorth: (w, C, groups, onlyProducts) => `${C}: 이 계산이 볼 수 있는 것으로는 ${onlyProducts ? "상품을" : "선반을"} 옮길 만한 차이가 아닙니다. ${groups.join("; ")}.`,
-  less: (w, C, pct, min, noShelf) => `${C}: 걷는 거리가 ${pct} 줄어, 모든 사람을 합쳐 하루 ${w.about(min)}${noShelf ? "이고, 선반은 하나도 옮기지 않습니다" : "입니다"}.`,
-  more: (w, C, pct, min, why) => `${C}: 걷는 거리가 ${pct} 늘어, 모든 사람을 합쳐 하루 ${w.about(min)} 더 걷습니다.${why ? " " + why : ""}`,
+  notWorth: (w, C, groups, onlyProducts) => `${C}: 이 계산이 볼 수 있는 것으로는 ${onlyProducts ? "상품을" : "선반을"} 옮길 만한 차이가 아닙니다. ${groups.join(" ")}`,
+  less: (w, C, pct, min, noShelf) => `${C}: 걷는 거리가 ${pct} 줄어듭니다. 모든 사람을 합쳐 하루 ${w.about(min)} 덜 걷습니다${noShelf ? ". 선반은 하나도 옮기지 않습니다" : ""}.`,
+  more: (w, C, pct, min, why) => `${C}: 걷는 거리가 ${pct} 늘어납니다. 모든 사람을 합쳐 하루 ${w.about(min)} 더 걷습니다.${why ? " " + why : ""}`,
   moreWidth: "넓은 통로는 서로 비켜 지나가기 위한 것인데, 이 계산은 그것을 보지 못합니다.",
-  unclear: (w, C, lo, hi) => `${C}: 알 수 없습니다. 상품이 순서 없이 놓이면 각 상품이 정확히 어디 있느냐에 달려, 배치 세 가지에서 ${lo}부터 ${hi}까지 나옵니다.`,
-  signed: (w, x) => `${w.pct(x)} ${x < 0 ? "적게" : "많이"}`,
-  depends: (w, C, groups) => `${C}: 상품이 어디 있느냐에 달려 있습니다. ${groups.join("; ")}. 상품이 어디 있는지 알려 주면 정해집니다.`,
-  group: (w, rules, v, pct) => `${rules.map((r) => w.rule[r]).join(" 또는 ")} 있으면 ${v === "same" ? "거의 같음" : v === "unclear" ? `${pct}, 각 상품이 마침 어디 있느냐에 따라` : `${pct} ${v === "less" ? "적게" : "많이"} 걸음`}`,
+  unclear: (w, C, lo, hi) => `${C}: 알 수 없습니다. 상품이 순서 없이 놓이면 각 상품이 정확히 어디 있느냐에 달려 있어, 배치 세 가지에서 ${walkRange(lo, hi)}.`,
+  signed: (w, x) => `${w.pct(x)} ${dir(x)} 걸음`,
+  depends: (w, C, groups) => `${C}: 상품이 어디 있느냐에 달려 있습니다. ${groups.join(" ")} 상품이 어디 있는지 알려 주면 정해집니다.`,
+  group: (w, rules, v, pct) => `${rules.map((r) => `${w.rule[r]} 놓여 있`).join("거나 ")}으면 ${v === "same" ? "거의 같게 걷습니다" : v === "unclear" ? `각 상품이 마침 어디 있느냐에 따라 ${pct}` : `${pct} ${v === "less" ? "덜" : "더"} 걷습니다`}.`,
   pctRange: (w, a, b) => { const [x, y] = [Math.abs(a), Math.abs(b)].sort((p, q) => p - q); return w.pct(x) === w.pct(y) ? w.pct(y) : `${w.pct(x).replace("%", "")}~${w.pct(y)}`; },
   byWhere: "범위는 상품이 어디 있느냐에 따른 것입니다.",
-  seedRange: (w, xs) => `${w.signed(w, Math.min(...xs))}에서 ${w.signed(w, Math.max(...xs))}까지`,
+  seedRange: (w, xs) => walkRange(Math.min(...xs), Math.max(...xs)),
   about: (s) => (/미만|최대/.test(s) ? s : `약 ${s}`),
   minRange: (w, a, b) => { const [x, y] = [Math.round(Math.abs(a)), Math.round(Math.abs(b))].sort((p, q) => p - q); return x === y ? w.minutes(y) : x === 0 ? `최대 ${w.minutes(y)}` : `${x}~${w.minutes(y)}`; },
 
@@ -63,10 +71,10 @@ module.exports = {
   fits: (w, which, f, unit) => `${which === "now" ? "지금" : "바꾼 뒤"} 선반이 건물에 들어갑니다: 가로로 ${w.len(f.leftM.across, unit)}, 깊이로 ${w.len(f.leftM.depth, unit)} 남습니다.`,
   turned: (w, f, unit) => `통로를 건물 안에서 반대 방향으로 돌려야만 선반이 들어갑니다(${w.len(f.floor.widthM, unit)} x ${w.len(f.floor.depthM, unit)}).`,
   spare: (w, f) => (f.spare > 0 ? `바꾼 뒤 방에는 상품 ${num(f.places)}개 자리가 있어 ${num(f.spare)}자리가 남습니다.` : `바꾼 뒤 방의 자리 수는 상품 수와 꼭 같습니다(${num(f.places)}).`),
-  parts: (w, p, r) => { const t = (x) => `${w.pct(x)} ${x < 0 ? "감소" : "증가"}`; return `${r ? `${w.rule[r]} 있을 때, ` : ""}이 차이 가운데 ${t(p.places)}는 쓰는 자리 수에서, ${t(p.shape)}는 모양에서 옵니다.`; },
-  closeUp: (w, s, rule) => `선반을 옮기지 않고도: ${rule === "given" ? "지금 자리에 있는 상품을" : "순서 없이 놓인 상품을"} 포장대 쪽으로 모으면(먼 자리는 비워 두고) 걷는 거리가 ${w.pct(s.mean)} 줄어듭니다${w.pct(s.max) === w.pct(s.min) ? "" : `(날마다 ${w.pct(s.max)}~${w.pct(s.min)})`}.`,
+  parts: (w, p, r) => `${r ? `${w.rule[r]} 놓여 있을 때, ` : ""}이 차이 가운데 쓰는 자리 수 때문에 ${w.pct(p.places)} ${p.places < 0 ? "줄고" : "늘고"}, 모양 때문에 ${w.pct(p.shape)} ${p.shape < 0 ? "줍니다" : "늡니다"}.`,
+  closeUp: (w, s, rule) => `선반을 옮기지 않고도: ${rule === "given" ? "지금 자리에 있는 상품을" : "순서 없이 놓인 상품을"} 포장대 쪽으로 모으면(먼 자리는 비워 두고) 걷는 거리가 ${w.pct(s.mean)} 줄어듭니다${w.pct(s.max) === w.pct(s.min) ? "" : `(날마다 ${w.pct(s.max).replace("%", "")}~${w.pct(s.min)})`}.`,
   passNo: (w, r, b) => `통로에 한 사람만 들어갈 수 있다면(${w.rule[r]}): 가장 붐비는 통로 하나만 해도 지금 하루 약 ${Math.round(b.now.mean)}분, 바꾼 뒤 ${Math.round(b.then.mean)}분 동안 사람이 있어야 합니다(한 번 들를 때 15.1초로 셈). 사람을 몇 명 더 두어도 마지막 주문은 시작 후 그보다 일찍 포장할 수 없습니다.`,
-  also: (w, list) => `이렇게도 알려 줄 수 있습니다: ${list.map((o) => `${o.example}(${w.alsoWhat[o.option]})`).join(", ")}.`,
+  also: (w, list) => `이렇게도 알려 줄 수 있습니다: ${list.map((o) => `${o.in ? `${o.in}에 ` : ""}${o.example}(${w.alsoWhat[o.option]})`).join(", ")}.`,
   alsoWhat: { carry: "한 사람이 한 번에 나르는 신발 상자 수", numbering: "통로의 어느 끝이 1번 칸인지, 홀수 칸과 짝수 칸이 마주 보는지", parts: "자리 코드의 어느 부분이 통로, 칸, 선반인지", where: "상품이 있는 곳: beside-packing, fronts 또는 scattered", list: "상품마다 어디 있는지 적은 목록", pass: "통로에서 두 사람이 비켜 지나갈 수 없음: 그러면 가장 붐비는 통로가 한계를 정합니다", start: "작업 시작 시각", cutoff: "그날 주문 마감 시각" },
 
   head: ["상품 위치", "지금 걷는 시간, 하루 분", "바꾼 뒤", "차이", "날마다", "2% 넘는 날", "가장 붐비는 통로의 몫 지금 / 바꾼 뒤"],
@@ -85,7 +93,7 @@ module.exports = {
   },
   products: (w, d) => `파일의 모든 상품에 자리가 있습니다: 상품 ${num(d.kept ?? d.products)}가지${d.kept ? `(보관 ${num(d.kept)}가지, 파일에는 ${num(d.products)}가지)` : ""}.`,
   days: (w, n, all) => (all === 1 ? "날짜: 파일의 하루." : `날짜: 파일의 ${all}일 중 ${n}일${n < all ? "(첫날과 마지막 날을 빼고 고르게 뽑음)" : ""}. 답은 이 날들에 대한 것입니다.`),
-  rules: (w, rules) => `상품 위치: ${rules.map((r) => w.rule[r]).join("; ")}${rules.includes("given") ? ", 목록에 따라" : ""}.${rules.some((r) => r !== "scattered" && r !== "given") ? " 잘 팔리는 상품은 파일의 다른 날 판매로 정합니다." : ""}${rules.includes("scattered") ? " 순서 없는 배치는 세 가지로 세며, 바꾼 뒤의 방에서도 각 상품은 동선상의 순번을 지킵니다." : ""}`,
+  rules: (w, rules) => `상품 위치: ${rules.map((r) => `${w.rule[r]} 놓인 경우`).join(", ")}${rules.includes("given") ? "(목록에 따라)" : ""}.${rules.some((r) => r !== "scattered" && r !== "given") ? " 잘 팔리는 상품은 파일의 다른 날 판매로 정합니다." : ""}${rules.includes("scattered") ? " 순서 없는 배치는 세 가지로 세며, 바꾼 뒤의 방에서도 각 상품은 동선상의 순번을 지킵니다." : ""}`,
   tote: (w, n, given) => `${given ? `사람은 한 번에 신발 상자 ${num(n)}개를 나릅니다(알려 준 대로).` : `사람은 신발 상자 ${n}개가 드는 토트를 듭니다(가정).`} 초속 1.2m로 걷고, 모든 이동은 포장대에서 시작해 포장대에서 끝나며, 주문은 시간 순서대로 토트에 담깁니다.`,
   notCounted: "이동마다 함께 센 것: 대기 자리에서 포장대까지 오가는 걸음(어느 방에서나 같음). 세지 않은 것: 피킹하는 시간, 서로 기다리는 시간.",
 
