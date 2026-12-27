@@ -7,7 +7,7 @@
 //
 // What kind of floor a day can be shown on is decided in one place, floorOf(): the hall of the dataset (the class-based warehouse), or the visitor's own
 // room, whose numbers the payload carries (its own scene, src/core/room/openRoom.js; docs/design/room-in-3d.md). The reading and the refusals are the same.
-// Plain CommonJS, as session/yourDay.js, so that scripts/test_own_day.js reads it in Node.
+// Plain CommonJS, as session/yourDay.js, so that scripts/test_watch_day.js reads it in Node.
 "use strict";
 const { readDay, clockOf, KEY, TICKS_PER_MIN } = require("./session/yourDay");
 const { t, getLang } = require("./words");
