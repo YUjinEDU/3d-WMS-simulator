@@ -90,9 +90,18 @@ Chrome in CI, run 52094081224 (b2c726a2: the fold and the crew limit; the answer
 
 Before the crew limit (run 52076549633, 25f8e2a) the garage's answer was 4+2 at 12:18 (12:13 to 12:27), packed 12:16 in 3D, 12 draw calls and 10,574 triangles at the end.
 
-**Drawing cost of the largest room** (hall 38 × 68 m, 6,000 shelves, 497 boxes at the start): 53 draw calls and 61,010 triangles,
-about 1.2 ms a frame of script time in CI's software Chrome (run 52094081224, 30 renders; the GPU's own time is not in it). The racks are instanced, so the cost
-grows with the number of kinds of part, not with the number of shelves.
+**What the hall's look costs** (CI's Chrome without a GPU, software WebGL; before: run 52106608567 of 92eb711d, the grey room with its timing marks; after: run 52115744928 of 23505a8b). Draw calls and triangles are from above at the end of the day (the largest: at the start), ms a picture is `__room.drawMs` (10 pictures from above drawn to the end, `gl.finish`), first picture and first moving picture are ms from the page's navigation as the answer page's button opens it:
+
+| Room | Draw calls before / after | Triangles before / after | ms a picture after | First picture before / after | First moving picture before / after |
+|---|---|---|---|---|---|
+| garage, 2 aisles | 24 / 39 | 25,316 / 28,182 | 1.2 | 679 / 3,371 ms | 706 / 3,391 ms |
+| the form's default, 6 aisles | 16 / 24 | 12,118 / 18,452 | 1.0 | 612 / 2,518 ms | 634 / 2,539 ms |
+| 12 aisles, carry 24 | 22 / 24 | 15,406 / 29,228 | 0.7 | 508 / 2,474 ms | 529 / 2,487 ms |
+| the largest, 20 aisles of 30 m (hall 38 × 68 m, 6,000 shelves, 497 boxes) | 53 / 51 | 61,010 / 98,124 | 0.5 (script time 1.7 → 0.9 ms a frame, 30 renders) | 546 / 2,796 ms | 561 / 2,808 ms |
+
+- **Seconds**: about 2 to 2.7 s more until the first moving picture in CI, nearly all of it the one warm-up picture that compiles every program the day needs (the hall's standard materials with soft shadows; `timing.marks`: built at 150 to 250 ms, the environment 10 to 40 ms later, compiled at 2.5 to 3.4 s). Without it, round 1 compiled them mid-day and the day stood still for seconds. In run 52109532730 (254b547b) the same pictures took 5.1 to 6.4 s; CI's runners vary that much. The hall's own first moving picture in CI is 5.1 to 6.1 s (`appearance`, first-visit.md). A visitor's GPU compiles in a fraction of that.
+- **Bytes**: the room's chunk grew from 20,174 to 32,065 B (it is `dist/724.js` now), the hall's `app.js` by about 1.7 kB (the light, the palette, the bench and the beam label split out of the hall's files), no new file and nothing fetched from outside; the page fetched 1,687,322 B before and 1,702,375 B after (the rest of the difference is product-screen's header and words merged in).
+- **The largest room stays usable**: the racks, decks, beams, boxes, guards and signs are instanced or merged, so the cost grows with the kinds of part, not the number of shelves; its triangles grew most (the beams with their labels and the wire decks), its draw calls did not.
 
 ## What is weak
 
@@ -101,4 +110,5 @@ grows with the number of kinds of part, not with the number of shelves.
 - **No door, no windows, no columns**: the block has none.
 - **The cart is a picture**: the engine walks every block picker with a tote; above 8 boxes a trip the figure pushes a trolley the engine does not have, so the trolley may pass through a rack corner when the person turns.
 - **The products a visitor keeps beside the file's** (the form's `productsKept`): the count leaves their shelves empty between the file's products, but they have no ids and their slots come from the lab's fill order, which the payload does not carry; they are not drawn.
+- **Still poorer than the hall** (CI pictures of 23505a8b beside the hall's): the shelves hold few boxes, because the stock is the day's own and nothing is invented; the wire decks shimmer in the distance (alpha-tested mesh, no mipmapped coverage); where the follow view cuts a shelf away its cut is open, a shelf seen from inside; the slab joints barely read from above; there are no columns, dock doors, lamps or office, as the room has none; the first picture comes 2 to 3 s later than the grey room's in CI.
 - **Both pages read the key once**: switching the language of the 3D page reloads it without the day.
