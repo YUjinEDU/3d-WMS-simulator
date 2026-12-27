@@ -83,4 +83,9 @@
   counting: "Counting...",
   countFailed: (why) => `The count stopped with an error: ${why}`,
   people: "How many people does this room need?",
+  peopleThen: "How many people would the changed room need?",
+  // after both rooms were asked for the same file: their crews and finishes side by side
+  bothRooms: (now, then) => `Your room as it is: ${now}. As you would change it: ${then}.`,
+  crewAt: (n, at) => `${n} picker${n === 1 ? "" : "s"}, the last order packed at ${at}`,
+  crewNone: "no crew of up to 8 pickers finishes",
 });

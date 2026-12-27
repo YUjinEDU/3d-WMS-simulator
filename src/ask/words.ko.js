@@ -14,6 +14,7 @@
     lateLabel: "같은 날, 마감을 12:00로 했을 때",
     roomLabel: (name) => `내 파일: ${name}, 우리 창고에서`,
     exampleRoomLabel: "예시의 주문(2023년 1월 12일), 우리 창고에서",
+    changedRoom: ", 바꾼 모습으로",
     yoursLabel: (name) => `내 파일: ${name}`,
     pastedName: "붙여 넣은 행",
     soFar: "아직 들어오는 중입니다: 모든 인원이 끝날 때까지 답이 바뀔 수 있습니다.",

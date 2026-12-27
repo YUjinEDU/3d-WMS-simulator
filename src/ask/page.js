@@ -135,7 +135,7 @@
     request = { ...req, options: { ...times, ...(req.options || (room && !room.guessed && stepNow ? { room: stepNow.people(), unit: room.unit } : {})), deadline: due } };
     if (controller) controller.abort();
     if (raceCtl) raceCtl.abort();
-    const mine = (controller = new AbortController()), name = req.name, here = { label: "yours", fileName: name, inRoom: !!request.options.room, exampleOrders: !!req.exampleOrders };
+    const mine = (controller = new AbortController()), name = req.name, here = { label: "yours", fileName: name, inRoom: !!request.options.room, changed: !!req.changed, exampleOrders: !!req.exampleOrders };
     try {
       if (!window.AskEngine && !engineGone) { state = { ...here, kind: "reading" }; draw(true); } // the engine still loading
       await engineReady();

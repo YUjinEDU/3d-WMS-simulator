@@ -90,7 +90,7 @@ function page(name, { lang = "en", search = "", people = false, open = true, loc
   doc.body.appendChild(slot);
   const location = { search, hash: "" }, history = { state: null, replaceState: (s, t, url) => { replaced.push(url); location.search = url; } };
   const api = Room.mount(slot, name ? { text: FILES[name] } : null, { lab, words: lang === "en" ? EN : KO, lang, document: doc, address: true, location, history,
-    schedule: (f) => { queue.push(f); return () => {}; }, onRoom: (r) => rooms.push(r), locale, whatIf, ...(people && { onPeople: (r) => asked.push(r), beforePeople: before }) });
+    schedule: (f) => { queue.push(f); return () => {}; }, onRoom: (r) => rooms.push(r), locale, whatIf, ...(people && { onPeople: (r, which) => asked.push(which ? { ...r, which } : r), beforePeople: before, afterThen: doc.createElement("p") }) });
   const run = () => { while (queue.length) queue.shift()(); };
   run();
   if (open && !api.open()) { doc.find((n) => (n.attributes.class || "") === "rm-whatif").fire("click"); run(); }
@@ -173,6 +173,17 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
     ok(people.disabled && !fix.hidden && fix.textContent.startsWith(longer), `${lang} too small, shelves at their most: longer aisles offered ("${fix.textContent}")`);
     p.press(fix);
     ok(!people.disabled && fix.hidden, `${lang} too small, shelves at their most: the longer aisles make room ("${p.one("rm-fit").textContent}")`);
+  }
+  // The changed room's people button: off until the change differs and holds the products, then it asks with "then".
+  {
+    const p = page("example", { lang, people: true }), then = p.one("rm-people-then");
+    ok(then && then.disabled && then.textContent === W.peopleThen, `${lang} changed room's people: off before a change`);
+    p.press(then); ok(!p.asked.length, `${lang} changed room's people: asks nothing before a change`);
+    p.press(p.ready()[0]);
+    ok(!then.disabled, `${lang} changed room's people: on once the change holds the products`);
+    p.press(then);
+    const a = p.asked.at(-1);
+    ok(p.asked.length === 1 && a.which === "then" && a.then && a.then.aisles === p.api.payload().then.aisles, `${lang} changed room's people: asks with the changed room (${JSON.stringify(a && a.then)})`);
   }
   // The changed room refused: one shelf instead of two.
   {
@@ -377,8 +388,9 @@ function timing() {
   const bytes = ["src/ask/room.js", "src/ask/room.css"].map((f) => Buffer.byteLength(read(f).replace(/\r\n/g, "\n")));
   // What the form adds to a visit when it is plugged in, before compression (roomlab.js, the count, comes on top: about 105 KB built).
   // 52,000 until 2026-12-27; 68,000 since the drawing became a room (walls, racks, measures, one round of the file) and the form three steps;
-  // 69,000 for the button that makes room for the file's products and the people button that waits for it.
-  ok(bytes[0] + bytes[1] < 69000, `room.js and room.css are ${bytes[0] + bytes[1]} bytes, more than 69,000`);
+  // 69,000 for the button that makes room for the file's products and the people button that waits for it; 70,000 (2026-12-27)
+  // for "Try a change" (whatIf) and the changed room's people button.
+  ok(bytes[0] + bytes[1] < 70000, `room.js and room.css are ${bytes[0] + bytes[1]} bytes, more than 70,000`);
   console.log(`room.js ${bytes[0]} and room.css ${bytes[1]} bytes; a key press ${times[15].toFixed(1)} ms (median of 30, the example)`);
   console.log(`test_ask_room: ${checks} checks passed`);
 }
