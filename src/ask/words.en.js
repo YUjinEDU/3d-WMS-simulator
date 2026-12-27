@@ -22,7 +22,7 @@
 
   chartTitle: "When the last order is packed, by number of pickers.",
   chartTitleClimb: "When the last order is packed, by crew.",
-  crewLabel: (p, k) => `${p} picker${p === 1 ? "" : "s"}, ${k} packer${k === 1 ? "" : "s"}`,
+  crewLabel: (p, k) => `${p}\u00a0picker${p === 1 ? "" : "s"}, ${k}\u00a0packer${k === 1 ? "" : "s"}`, // a line breaks only at the comma
   named: "named above",
   rowTitleCrew: (crew, mean, min, max) => `${crew}: ${mean}` + (min !== max ? `, ${min} to ${max}` : ""),
   chartPackers: (n, a) => `Each crew with ${n} packer${n === 1 ? "" : "s"}${a ? `; the answer above has ${a}` : ""}.`,
