@@ -93,17 +93,24 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = "./
     orbit.enabled = true;
     orbit.update();
   }
-  function placeFollow(snap) {
+  // Follow: 3.2 m behind and 1.6 m above the top shelf, held inside the walls, looking at the person. The smoothing is a time constant of
+  // the day, not a share of each frame: 8 % a frame left the camera metres behind at 20 times and few frames a second (CI pictures of
+  // 461066f had the camera in a shelf), so the lag is now the same at every speed.
+  function placeFollow(snap, daySeconds = 0) {
     const p = people.poseOf(state.who);
     if (!p) return;
-    // Above the shelf tops and behind, held inside the walls: at eye height the camera went into a shelf when the person turned at
-    // an aisle's end or backed a cart out (CI pictures of 461066f).
     const fx = Math.cos(p.h), fz = -Math.sin(p.h), back = 3.2;
     const ex = Math.min(W.east - 0.3, Math.max(W.west + 0.3, p.x - fx * back)), ez = Math.min(W.south - 0.3, Math.max(W.north + 0.3, p.z - fz * back));
-    toWorld(ex, room.top + 1.6, ez, tmpEye); toWorld(p.x + fx * 1.2, 0.8, p.z + fz * 1.2, tmpAt);
-    if (snap) camera.position.copy(tmpEye); else camera.position.lerp(tmpEye, 0.08);
-    orbit.target.lerp(tmpAt, snap ? 1 : 0.12);
+    toWorld(ex, room.top + 1.6, ez, tmpEye); toWorld(p.x, 0.9, p.z, tmpAt);
+    const k = snap ? 1 : 1 - Math.exp(-daySeconds / 0.6);
+    camera.position.lerp(tmpEye, k);
+    orbit.target.lerp(tmpAt, snap ? 1 : 1 - Math.exp(-daySeconds / 0.3));
     camera.lookAt(orbit.target);
+  }
+  /** Metres from the camera to the person followed (the check holds it near). */
+  function followGap() {
+    const p = people.poseOf(state.who);
+    return p ? +camera.position.distanceTo(toWorld(p.x, 0.9, p.z, new Vector3())).toFixed(2) : null;
   }
   function placeAisle(dt) {
     const a = f.aisles[state.aisle], from = a.x1 + 1.6, to = a.x0 + 0.4;
@@ -164,10 +171,10 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = "./
     const m = player.minute, c = clockOf(m, seen.origin);
     clock.textContent = player.ended ? t("room.done") + " · " + (c || t("room.minute", { min: Math.round(m) })) : c ? t("room.clock", { clock: c }) : t("room.minute", { min: Math.floor(m) });
   }
-  function draw(dt) {
+  function draw(dt, daySeconds = 0) {
     stock.sync();
     people.update();
-    if (state.view === "follow") placeFollow(false);
+    if (state.view === "follow") placeFollow(false, daySeconds);
     else if (state.view === "aisle") placeAisle(dt);
     else orbit.update();
     showClock();
@@ -179,8 +186,9 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = "./
     if (!running) return;
     const dt = Math.min(0.25, (now - last) / 1000);
     last = now;
+    const moving = !player.paused && !player.ended;
     player.frame(dt);
-    draw(dt);
+    draw(dt, moving ? dt * player.speed : 0); // the day's seconds of this frame (the player caps a frame at the same 0.25 s)
     requestAnimationFrame(loop);
   }
   setView("over");
@@ -190,12 +198,12 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = "./
     ready: true, player, end: null, renderer,
     view: (name, k) => { if (k !== undefined) { if (name === "follow") state.who = k; if (name === "aisle") state.aisle = k; } setView(name); draw(0); },
     /** Plays `simSeconds` at once (a check's jump) and draws. */
-    jump: (simSeconds) => { player.advance(simSeconds); draw(0); return player.sim.tickCount; },
+    jump: (simSeconds) => { player.advance(simSeconds); draw(0, simSeconds); return player.sim.tickCount; },
     stop: () => { running = false; },
     facts: () => ({
       lang: getLang(), room: { aisles: spec.aisles, bays: spec.bays, aisleWidth: spec.aisleWidth, levels: spec.levels, perShelf: spec.productsPerShelf, hall: [+(W.east - W.west).toFixed(2), +(W.south - W.north).toFixed(2)] },
       shelves: layout.locs.length, products: seen.floor.placement.length, boxes: stock.mesh.count, pairs: stock.pairs(), carry: seen.floor.carry, cart: people.cart,
-      crew: seen.crew, tick: player.sim.tickCount, endTick: player.endTick, minute: +player.minute.toFixed(2), view: state.view,
+      crew: seen.crew, tick: player.sim.tickCount, endTick: player.endTick, minute: +player.minute.toFixed(2), view: state.view, followGap: state.view === "follow" ? followGap() : null,
       people: people.pickers.map((u) => ({ id: u.sp.id, phase: u.sp.phase, x: +u.sp.x.toFixed(2), z: +u.sp.z.toFixed(2) })),
       drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles, numbers: room.numbers.length,
     }),

@@ -51,7 +51,7 @@ The 3D page's own figure (`footwear/human.js`) for every picker and packer, pose
 ### The views
 
 - **From above**: the first picture, as above; drag turns, the wheel zooms.
-- **Follow a person**: 3.2 m behind the person and 1.6 m above the top shelf, held inside the walls; pressing it again follows the next one. (At eye height the camera went into a shelf when the person turned at an aisle's end; CI pictures of 461066f.)
+- **Follow a person**: 3.2 m behind the person and 1.6 m above the top shelf, held inside the walls, looking at the person; pressing it again follows the next one. The camera eases after the person with a time constant of 0.6 s of the day, so it keeps the same distance at every speed. In 461066f it moved 8 % of the way each frame: at 20 times and the few frames a second of CI's Chrome it fell metres behind and went through the shelves. The browser check holds the camera within 6 m of the person.
 - **Walk an aisle**: at eye height down an aisle and back at walking pace; pressing it again takes the next aisle.
 
 ## The proof

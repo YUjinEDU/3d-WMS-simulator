@@ -76,7 +76,8 @@ async function run() {
   try {
     await size(1440);
     for (const r of ROOMS) {
-      // 1. the answer page: the form's room, its people button, the answer in the room
+      // 1. the answer page: the form's room, its people button, the answer in the room (at 1440: the room before ended at 390)
+      await size(1440);
       await go(answerAt("en", r.address));
       await waitFor("!!document.getElementById('ask-app') && !!document.getElementById('ask-app').getAttribute('data-ready')", 120000);
       await waitFor("!!window.AskEngine", 60000);
@@ -131,6 +132,9 @@ async function run() {
         await shot(`${tag}-over`); room3d.shots.push(`${tag}-over`);
         await ev("__room.view('follow', 0), true"); await sleep(600);
         await shot(`${tag}-follow`);
+        // the camera keeps up with the person it follows while the day plays at 20 times (8 % a frame left it metres behind)
+        const gap = await read("__room.facts().followGap");
+        assert.ok(gap !== null && gap < 6, `${tag}: following, the camera is ${gap} m from the person`);
         await ev(`__room.view('aisle', ${Math.floor(seen.facts.room.aisles / 2)}), true`); await sleep(1500);
         await shot(`${tag}-aisle`);
         await ev("__room.view('over'), true");
