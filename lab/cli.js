@@ -40,6 +40,8 @@ const help = () => `Warehouse lab: drop in a day of orders, see what happens bef
       how the file is read, before anything runs
   ${CMD} why orders.csv --pickers 2
       why the last order is packed when it is
+  ${CMD} rooms orders.csv --now "aisles=8 length=12 shelves=5" --then aisles=9
+      whether a change to the room makes people walk less (a count, no sim)
 
 The file is CSV or Excel, one row per order line. Options:
   --column "order=Order No"   which column is which: order, sku, qty, time
@@ -157,7 +159,7 @@ const options = (tool, plain) => {
   const top = Object.keys(tool.schema.properties || {}), orders = tool.schema.properties?.orders?.properties;
   return plain ? [...top, ...Object.keys(orders || {})].filter((k) => k !== "file" && k !== "orders") : top;
 };
-const EXAMPLE = { deadline: "11:30", start: "08:00", day: "2026-03-05", which: "busiest", pickers: "3", minPickers: "2", maxPickers: "6", packers: "3", seeds: "1,2,3", itemSize: "hand", unitSec: "4.3", little: "10", skuMapping: "by-demand", dateOrder: "dmy", columns: "'{\"order\": \"Nr\"}'" };
+const EXAMPLE = { deadline: "11:30", start: "08:00", day: "2026-03-05", which: "busiest", pickers: "3", minPickers: "2", maxPickers: "6", packers: "3", seeds: "1,2,3", itemSize: "hand", unitSec: "4.3", little: "10", skuMapping: "by-demand", dateOrder: "dmy", now: '"aisles=8 length=12 shelves=5"', then: '"aisles=9 length=10.8"', products: "800", pass: "no", columns: "'{\"order\": \"Nr\"}'" };
 // An option the tool does not take: the nearest it does (--column among them), else where the list is; one line either way.
 function unknownOption(arg, tool, first, takes = tool ? options(tool, !!tool.fromFile) : []) {
   if (!tool) return wrong(`unknown option ${arg}.${first ? ` Start with a tool: ${CMD} people orders.csv` : ""}`);

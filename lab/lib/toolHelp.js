@@ -5,7 +5,7 @@
 // is either listed or named there (lab/test/test_lab.js checks it).
 
 // [option, example, words]. "column" is the command line's own (lab/cli.js); out, json and jobs too. Each fits one line
-// of 80 columns beside the widest example.
+// of 80 columns beside the widest example; an example command may be longer (it stays on one line, to be copied).
 const OWN = [["out", "answer.txt", "the answer into a file (.json: as JSON)"], ["json", "", "the whole answer as JSON, for a program"],
   ["jobs", "2", "tries run at once, 1 to 5 (3)"]];
 const COLUMN = ["column", "order=Nr", "which column is which: order, sku, qty, time (repeat)"];
@@ -39,6 +39,17 @@ const PAGES = {
       SHARED.skuMapping, SHARED.dateOrder],
     examples: ["{file}", "{file} --column order=Nr --column sku=No", "{file} --day 2026-03-05 --json"],
   },
+  rooms: {
+    what: "whether a change to your room makes people walk less, counted on your orders.",
+    options: [["now", '"aisles=8 length=12 shelves=5"', "your room: aisles, metres of shelving along one aisle, shelves one above the other; also per-shelf= (6), width= of the aisle (1.5), building=30x20, lengths in m or ft (40ft)"],
+      ["then", '"aisles=9 length=10.8"', "only what changes; or products=fronts, products=closed-up"],
+      ["products", "800", "how many products you keep, if more than the file shows"],
+      ["pass", "no", "can two people pass each other in your aisles? yes or no"], COLUMN, SHARED.dateOrder],
+    examples: ['{file} --now "aisles=8 length=12 shelves=5" --then "aisles=9 length=10.8"',
+      '{file} --now "aisles=8 length=12 shelves=5" --then "products=closed-up"',
+      '{file} --now "aisles=6 length=40ft shelves=4 width=5ft" --then "width=6ft"', "{file}"],
+    jobs: false, // a count, no tries to run at once
+  },
 };
 const HIDE = new Set(["file", "orders", "lang"]); // the file is the input; orders holds the fields listed; lang has one value
 
@@ -71,7 +82,7 @@ function toolHelp(tool, cmd, width = 80) {
     out.push("", `Exactly, as a JSON Schema: ${cmd} ${tool.name} --schema`);
     return out.join("\n") + "\n";
   }
-  const listed = new Set(page.options.map(([k]) => k)), rows = [...page.options, ...OWN];
+  const listed = new Set(page.options.map(([k]) => k)), rows = [...page.options, ...OWN.filter(([k]) => k !== "jobs" || page.jobs !== false)];
   const left = rows.map(([k, ex]) => `--${k}${ex ? " " + ex : ""}`), w = Math.max(...left.map((l) => l.length)) + 2;
   out.push(`${tool.name}: ${page.what}`, "", `  ${cmd} ${tool.name} orders.csv [options]`, "", "Options:");
   rows.forEach(([, , words], i) => out.push(wrap(`  ${left[i].padEnd(w)}`, words, width)));

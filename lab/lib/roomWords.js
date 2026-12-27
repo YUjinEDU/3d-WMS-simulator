@@ -28,8 +28,8 @@ const EN = {
   same: (w, C, x, onlyProducts) => `${C}: people walk about the same (${x}). Not worth moving ${onlyProducts ? "products" : "shelves"} for.`,
   sameOne: (w, pct, dir, min) => `${pct} ${dir}, ${min} a day for everybody together`,
   sameMixed: () => "less than 2 % either way",
-  less: (w, C, pct, min, noShelf) => `${C}: ${pct} less walking, about ${min} a day for everybody together${noShelf ? ", and no shelf moves" : ""}.`,
-  more: (w, C, pct, min, why) => `${C}: ${pct} more walking, about ${min} a day more for everybody together.${why ? " " + why : ""}`,
+  less: (w, C, pct, min, noShelf) => `${C}: ${pct} less walking, ${w.about(min)} a day for everybody together${noShelf ? ", and no shelf moves" : ""}.`,
+  more: (w, C, pct, min, why) => `${C}: ${pct} more walking, ${w.about(min)} a day more for everybody together.${why ? " " + why : ""}`,
   moreWidth: "Wider aisles are for passing each other, which this count does not see.",
   unclear: (w, C, lo, hi) => `${C}: cannot tell. With products in no order it turns on exactly where each one stands: over three maps of them, from ${lo} to ${hi}.`,
   signed: (w, x) => `${w.pct(x)} ${x < 0 ? "less" : "more"}`,
@@ -37,7 +37,8 @@ const EN = {
   group: (w, rules, v, pct) => `${rules.map((r) => w.rule[r]).join(" or ")}: ${v === "same" ? "about the same" : v === "unclear" ? "cannot tell" : `${pct} ${v}`}`,
   // Two numbers of the same sign as one size: "3 %", or "3 to 4 %" (the rules' means when they agree).
   pctRange: (w, a, b) => { const [x, y] = [Math.abs(a), Math.abs(b)].sort((p, q) => p - q); return w.pct(x) === w.pct(y) ? w.pct(y) : `${w.pct(x).replace(" %", "")} to ${w.pct(y)}`; },
-  minRange: (w, a, b) => { const [x, y] = [Math.round(Math.abs(a)), Math.round(Math.abs(b))].sort((p, q) => p - q); return x === y ? w.minutes(y) : `${x} to ${w.minutes(y)}`; },
+  about: (s) => (/^(under|up to)/.test(s) ? s : `about ${s}`), // "about 4 minutes", but "under a minute"
+  minRange: (w, a, b) => { const [x, y] = [Math.round(Math.abs(a)), Math.round(Math.abs(b))].sort((p, q) => p - q); return x === y ? w.minutes(y) : x === 0 ? `up to ${w.minutes(y)}` : `${x} to ${w.minutes(y)}`; },
 
   // always near the answer
   counted: "This counts steps; it does not play the day. It was never checked against a real move.",
@@ -47,7 +48,7 @@ const EN = {
   fits: (w, which, f, unit) => `The shelves fit ${which === "now" ? "now" : "after the change"}: ${w.len(f.leftM.across, unit)} left across and ${w.len(f.leftM.depth, unit)} in depth.`,
   turned: (w, f, unit) => `The shelves fit only with the aisles turned the other way in the building (${w.len(f.floor.widthM, unit)} x ${w.len(f.floor.depthM, unit)}).`,
   spare: (w, f) => (f.spare > 0 ? `After the change the room has places for ${num(f.places)} products, ${num(f.spare)} to spare.` : `After the change the room has exactly as many places as products (${num(f.places)}).`),
-  parts: (w, p) => `Of that, ${w.signed(w, p.places)} comes from the number of places in use and ${w.signed(w, p.shape)} from the shape.`,
+  parts: (w, p, r) => `${r ? `With ${w.rule[r]}, of` : "Of"} that, ${w.signed(w, p.places)} comes from the number of places in use and ${w.signed(w, p.shape)} from the shape.`,
   closeUp: (w, s) => `Without moving a shelf: with products in no order, closing them up towards packing (the far places left empty) would walk ${w.pct(s.mean)} less${w.pct(s.max) === w.pct(s.min) ? "" : ` (${w.pct(s.max).replace(" %", "")} to ${w.pct(s.min)} over the days)`}.`,
   passNo: (w, r, b) => `If only one person fits in an aisle (${w.rule[r]}): the busiest aisle alone is in use about ${Math.round(b.now.mean)} minutes a day now and ${Math.round(b.then.mean)} after the change, at 15.1 s a visit. However many people you add, the last order cannot be packed sooner than that after the start.`,
   passAsk: "Can two people pass each other in your aisles? If not, give --pass no: the busiest aisle then sets a limit.",
@@ -63,7 +64,7 @@ const EN = {
   room: (w, f, unit) => `The room: ${f.aisles} aisles of ${w.len(f.length, unit)}, ${w.len(f.width, unit)} clear between the shelves, ${f.shelves} shelves one above the other with ${f.perShelf} products on each shelf of ${w.len(1.2, unit)}; one cross aisle at the back (${w.len(1.5, unit)}) and one at the front (${w.len(2.5, unit)}), packing in front of it, level with the middle aisle.`,
   note: {
     widthAssumed: (w, n, unit) => `The aisles are taken as ${w.len(n.m, unit)} clear (give width= to change it).`,
-    perShelfAssumed: (w, n) => `Each shelf of 1.2 m is taken to hold ${n.n} different products (give per-shelf= to change it).`,
+    perShelfAssumed: (w, n, unit) => `Each shelf of ${w.len(1.2, unit)} is taken to hold ${n.n} different products (give per-shelf= to change it).`,
     lengthBays: (w, n, unit) => `An aisle of ${w.len(n.m, unit)} is counted as ${n.bays} shelf bays of 1.2 m: ${w.len(n.as, unit)}.`,
   },
   products: (w, d) => `Every product of the file has a place: ${num(d.kept ?? d.products)} products${d.kept ? ` (you keep ${num(d.kept)}; the file has ${num(d.products)})` : ""}.`,
@@ -170,7 +171,7 @@ function render(d, ctx = {}, lang = "en") {
   if (f.leftM) limit.push(f.fitsBuilding ? w.fits(w, "then", f, unit) : w.turned(w, f, unit));
   limit.push(w.spare(w, f));
   const sc = d.rules.find((r) => r.rule === "scattered");
-  if (d.then.fit.places !== d.now.fit.places) for (const r of d.rules) if (r.parts && d.changes.some((c) => c.code !== "products")) { limit.push(w.parts(w, r.parts)); break; }
+  if (d.then.fit.places !== d.now.fit.places) for (const r of d.rules) if (r.parts && r.verdict !== "same" && d.changes.some((c) => c.code !== "products")) { limit.push(w.parts(w, r.parts, d.rules.length > 1 ? r.rule : null)); break; } // the split of a change that is about nothing is noise
   if (sc?.closeUp && !d.changes.some((c) => c.code === "products")) limit.push(w.closeUp(w, sc.closeUp));
   if (d.pass === false) for (const r of d.rules) limit.push(w.passNo(w, r.rule, r.busiest));
   else if (d.pass === null) limit.push(w.passAsk);

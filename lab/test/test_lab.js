@@ -1401,7 +1401,8 @@ test("command line: --column, text from check_orders, exit codes and messages fo
   const { TOOLS } = require("../lib/tools"), { fields, PAGES } = require("../lib/toolHelp");
   for (const t of TOOLS) {
     const h = cli(t.name, "--help").stdout, takes = new Set([...fields(t), "out", "json", "jobs", "column"]);
-    assert.ok(h.split("\n").every((l) => l.length <= 80) && !/^\s*\{/m.test(h), `${t.name} --help:\n${h}`);
+    // words wrap at 80; a command to copy stays on one line
+    assert.ok(h.split("\n").every((l) => l.length <= 80 || l.startsWith(`  node lab/cli.js ${t.name} `)) && !/^\s*\{/m.test(h), `${t.name} --help:\n${h}`);
     for (const k of fields(t)) assert.ok(h.includes("--" + k + " ") || h.includes("--" + k + ",") || h.includes("--" + k + ".") || h.includes(`  ${k} `), `${t.name} --help does not name ${k}`);
     for (const [k] of PAGES[t.name]?.options ?? []) assert.ok(takes.has(k), `${t.name} --help lists --${k}, which it does not take`);
     assert.deepEqual(JSON.parse(cli(t.name, "--schema").stdout), t.schema);

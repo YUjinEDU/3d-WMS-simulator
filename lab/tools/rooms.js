@@ -16,7 +16,8 @@ const ROOMS = {
   fromFile: (file, fields) => ({ file, ...fields }),
   schema: { type: "object", additionalProperties: false, required: ["file"], properties: {
     file: { type: "string", description: "Order CSV or Excel: an order and a product column; quantity and date make it better" },
-    now: ROOM("The room as it is now"), then: ROOM("Only what changes, e.g. \"aisles=9 length=10.8\", or products=fronts or products=closed-up"),
+    now: ROOM("The room as it is now"),
+    then: { type: ["string", "object"], description: "Only what changes, as text or an object of the same keys: \"aisles=9 length=10.8\", \"width=6ft\", or products=fronts or products=closed-up (where products stand)" },
     products: { type: "integer", minimum: 1, maximum: 100000, description: "How many different products you keep, if more than the file shows (products never ordered stand in between too)" },
     pass: { type: ["string", "boolean"], description: "Can two people pass each other in your aisles? yes or no; for no, the busiest aisle's minutes are given" },
     columns: TRIAL_SCHEMA.properties.orders.properties.columns, dateOrder: TRIAL_SCHEMA.properties.orders.properties.dateOrder,
