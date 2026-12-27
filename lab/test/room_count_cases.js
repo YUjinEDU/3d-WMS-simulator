@@ -212,7 +212,7 @@ test("pencil: best sellers at the fronts of all aisles, against the aisles besid
 });
 
 test("refused in words: numbers the form does not allow", () => {
-  const p = rc.countRoom({ aisles: 3, aisleLengthM: 7, aisleWidthM: 3, levels: 9 }, prep([["A", "a", 1]]), { rule: "scattered" }).problems;
+  const p = rc.countRoom({ aisles: 21, aisleLengthM: 7, aisleWidthM: 3, levels: 9 }, prep([["A", "a", 1]]), { rule: "scattered" }).problems;
   assert.equal(p.length, 4);
   for (const s of p) assert.ok(typeof s === "string" && !/undefined|NaN/.test(s), s);
 });

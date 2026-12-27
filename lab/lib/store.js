@@ -27,7 +27,8 @@ const trialKey = (job, versions) => sha(JSON.stringify([versions, job])).slice(0
 const trialFile = (key) => at("trials", safe(key) + ".json");
 const saveInputs = (inputs) => { for (const [h, text] of Object.entries(inputs)) if (!fs.existsSync(at("inputs", h))) save(at("inputs", h), text); };
 function readInputs(job) {
-  const names = [job.orders.file, typeof job.policy === "object" ? job.policy.source : null, job.layout?.slotting].filter(Boolean);
+  // layout.placement: a block room filled with the file's own products (roomFill.js), kept as an input like the orders
+  const names = [job.orders.file, typeof job.policy === "object" ? job.policy.source : null, job.layout?.slotting, typeof job.layout?.placement === "string" ? job.layout.placement : null].filter(Boolean);
   return Object.fromEntries(names.map((h) => {
     if (!/^[0-9a-f]{64}$/.test(h)) throw Error("damaged job: bad input name");
     const file = at("inputs", h);

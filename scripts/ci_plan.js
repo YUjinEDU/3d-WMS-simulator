@@ -6,10 +6,11 @@
 //   node scripts/ci_plan.js --ref=YUjinEDU/x --event=push --message="..." [--base=origin/YUjinEDU/selkie] [--files=a,b]
 const { execFileSync } = require("node:child_process");
 
-const BROWSER = ["observation replay monitor", "operations roles experiments", "autonomous scanning shipment:screen handling", "words:screen", "ask:screen", "ask:film", "yourday"];
+// The room form's pictures (room:screen) go with the answer page's, into the same kept folder (scripts/e2e/out/ask/room/).
+const BROWSER = ["observation replay monitor", "operations roles experiments", "autonomous scanning shipment:screen handling", "words:screen", "ask:screen room:screen", "ask:film", "yourday"];
 // What a changed file can break on a screen. The answer page is src/ask with the lab behind it; the 3D page is the rest of src.
 const RULES = [
-  { when: /^(src\/ask\/|lab\/(lib|tools)\/|scripts\/e2e\/ask\.js)/, checks: ["ask:screen"] },
+  { when: /^(src\/ask\/|lab\/(lib|tools)\/|scripts\/e2e\/(ask|room)\.js)/, checks: ["ask:screen room:screen"] },
   { when: /^(src\/ask\/|scripts\/e2e\/film)/, checks: ["ask:film"] },
   { when: /^src\/(?!ask\/)|^src\/ask\/(engine\/watchDay|days\/|make\/day)|^scripts\/e2e\/yourday\.js/, checks: ["yourday"] },
   { when: /^src\/core\/words\/|^scripts\/e2e\/words\.js/, checks: ["words:screen"] },

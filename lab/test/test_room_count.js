@@ -30,7 +30,8 @@ function randomTrip(room, g, r, n) {
   return { places, stops };
 }
 const ROOMS = [];
-for (const aisles of [4, 5, 7, 8, 12]) for (const aisleLengthM of [3.6, 7.2, 12]) for (const aisleWidthM of [1.2, 1.8, 2.4]) ROOMS.push({ aisles, aisleLengthM, aisleWidthM, levels: 2 });
+// Over the form's range (1 to 20 aisles of 2.4 to 30 m since 2026-12-27) and inside it.
+for (const aisles of [1, 2, 3, 4, 5, 7, 8, 12, 13, 20]) for (const aisleLengthM of [2.4, 3.6, 7.2, 12, 30]) for (const aisleWidthM of [1.2, 1.8, 2.4]) ROOMS.push({ aisles, aisleLengthM, aisleWidthM, levels: 2 });
 
 run("the engine's route (routing.js planWaveRoute) on the same places: equal", () => {
   // One block as planWaveRoute reads it: LC is the back line, CC the front, no third line (every place is west of CC).

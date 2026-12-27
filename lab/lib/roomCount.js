@@ -8,7 +8,7 @@
 //   const r = countRoom(room, day, { rule: "sellers" }); // per key press: fit, floor, walking, the products that carry the day
 //   const c = compareRooms(now, changed, day, places);   // both, the differences, and where products go in the changed room
 //
-// room: { aisles 4-12, aisleLengthM (whole 1.2 m bays, 3-10), aisleWidthM 1.2-2.4, levels 1-6, productsPerShelf (default 6),
+// room: { aisles 1-20, aisleLengthM (whole 1.2 m bays, 2-25), aisleWidthM 1.2-2.4, levels 1-6, productsPerShelf (default 6),
 //         buildingWidthM, buildingDepthM (optional: inside the walls; width along the wall packing stands at, depth from it to
 //         the back wall), productsKept (optional: how many different products the shop holds, if more than the file shows),
 //         packingAt: "pilot" (default) | "middle" }
@@ -70,7 +70,9 @@ const PACKING_LEGS_M = (() => {
   const toWalkway = P.packDepth - P.tableFromWall - P.unloadFromTable - P.walkway, inStrip = P.walkway - P.stagingFromCross;
   return (inStrip + P.stagingGap + P.frontCross / 2 + P.walkway) + (dx - P.lead + Math.hypot(P.lead, dz)) + (toWalkway + Math.abs(P.stagingGap - dz) + inStrip);
 })();
-const LIMITS = Object.freeze({ aisles: [4, 12], bays: [3, 10], aisleWidthM: [1.2, 2.4], levels: [1, 6], productsPerShelf: [1, 40] });
+// The form's range, the one place it is written (lab/lib/layout.js and roomWords.js read it): 1 to 20 aisles of 2.4 to 30 m,
+// the small shops the page is for (two-rooms.md "the form's limits"); width 1.2 to 2.4 m with its reasons there.
+const LIMITS = Object.freeze({ aisles: [1, 20], bays: [2, 25], aisleWidthM: [1.2, 2.4], levels: [1, 6], productsPerShelf: [1, 40] });
 const WALK_SPEED = 1.2;  // m/s with a tote (the task's number; the pilot's TOTE.speed is a setting, walkSpeedTote)
 const TOTE_UNITS = 4;    // shoe boxes a tote holds (lab/lib/layout.js BLOCK_RULES.tripUnits)
 const CARRIES = 0.1;     // a product on more than this share of the trips carries the day (two-rooms.md decision 2)
@@ -110,7 +112,7 @@ function normalizeRoom(input = {}) {
     if (Math.abs(bays * PILOT.bayLen - v.aisleLengthM) > 1e-6) {
       const lo = Math.floor(v.aisleLengthM / PILOT.bayLen) * PILOT.bayLen, hi = Math.ceil(v.aisleLengthM / PILOT.bayLen) * PILOT.bayLen;
       problems.push(`aisleLengthM ${v.aisleLengthM} m is not a whole number of 1.2 m shelf bays; say ${lo.toFixed(1)} or ${hi.toFixed(1)} m`);
-    } else if (bays < LIMITS.bays[0] || bays > LIMITS.bays[1]) problems.push(`aisleLengthM ${v.aisleLengthM} m is ${bays} bays; it must be 3 to 10 bays (3.6 to 12 m)`);
+    } else if (bays < LIMITS.bays[0] || bays > LIMITS.bays[1]) problems.push(`aisleLengthM ${v.aisleLengthM} m is ${bays} bays; it must be ${LIMITS.bays[0]} to ${LIMITS.bays[1]} bays (${(LIMITS.bays[0] * PILOT.bayLen).toFixed(1)} to ${(LIMITS.bays[1] * PILOT.bayLen).toFixed(1)} m)`);
   }
   if (!num("aisleWidthM") || v.aisleWidthM < LIMITS.aisleWidthM[0] - EPS || v.aisleWidthM > LIMITS.aisleWidthM[1] + EPS) problems.push(`aisleWidthM is ${JSON.stringify(v.aisleWidthM)}; it must be the metres clear between the shelves, 1.2 to 2.4`);
   for (const k of ["buildingWidthM", "buildingDepthM"]) if (v[k] !== undefined && v[k] !== null && !(num(k) && v[k] > 0)) problems.push(`${k} is ${JSON.stringify(v[k])}; it must be metres inside the walls, or left out`);
