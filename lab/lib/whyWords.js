@@ -152,7 +152,7 @@ function render(decision, ctx, lang = "en") {
   }
   const rows = decision.table ? groupRows(decision.table) : [];
   const total = rows.reduce((x, r) => x + r[1], 0);
-  const table = { columns: w.head, note: w.tableNote(n, decision.kind), rows: rows.filter((r) => r[1] >= 30 || r[1] / total >= 0.01).map(([g, sec]) => [w.stage[g], dur(sec), total ? w.pct(sec / total) : "–"]) };
+  const table = { columns: w.head, note: w.tableNote(n, decision.kind), rows: rows.filter((r) => r[1] >= 30 || r[1] / total >= 0.01).map(([g, sec]) => [w.stage[g], dur(sec), total ? w.pct(sec / total) : "-"]) };
   const aisles = table.rows.some((r) => r[0] === w.stage.aisles);
   const assumptions = [w.crewGiven(w, q.pickers, q.packers), ...ctx.assumptions, w.trials(q.seeds.length), w.rule(w, decision.rule.helps),
     ...(aisles && !causes.includes(w.aislesWorst) ? [w.aislesWorst] : []), ...(moment ? [w.tick] : [])];

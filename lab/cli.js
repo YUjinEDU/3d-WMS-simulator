@@ -164,6 +164,15 @@ function unknownOption(arg, tool, first, takes = tool ? options(tool, !!tool.fro
   const near = arg.startsWith("--") ? nearest(arg.slice(2), [...takes, ...OWN]) : null;
   return wrong(`unknown option ${arg}. ${near ? `Did you mean --${near}?` : `${CMD} ${tool.name} --help lists what ${tool.name} takes.`}`);
 }
+// A value an option does not take, in words: what it takes and an example, not the schema's pattern.
+function refusedValue(tool, fields, e) {
+  const k = Object.keys(fields).find((f) => e.message.startsWith(`${tool.name}.${f} `) || e.message.startsWith(`${tool.name}.orders.${f} `) || e.message.startsWith(`${tool.name}.${f}[`));
+  if (!k) return `${e.message}. ${CMD} ${tool.name} --help shows what it takes.`;
+  const spec = tool.schema.properties?.[k] ?? tool.schema.properties?.orders?.properties?.[k] ?? {}, v = fields[k];
+  const takes = spec.enum ? `one of ${spec.enum.join(", ")}` : spec.minItems ? `at least ${spec.minItems} numbers` : spec.minimum !== undefined && spec.maximum !== undefined ? `a number from ${spec.minimum} to ${spec.maximum}` : null;
+  const shown = Array.isArray(v) ? v.join(",") : typeof v === "object" ? JSON.stringify(v) : String(v);
+  return `--${k} ${shown} is not what it takes${takes ? `: ${takes}` : ""}.${EXAMPLE[k] ? ` For example --${k} ${EXAMPLE[k]}.` : ""} ${CMD} ${tool.name} --help lists the options.`;
+}
 /** --column order=Nr: one column of the file, the part before the first = names what it holds, the rest is the header. */
 function column(text) {
   const at = text.indexOf("=");
@@ -236,7 +245,7 @@ async function main(argv) {
     if (spec?.type === "array" && !Array.isArray(v)) fields[k] = [v];
   }
   const request = plain ? tool.fromFile(arg, fields) : { ...input, ...fields };
-  try { check(tool.schema, request, name); } catch (e) { throw wrong(`${e.message}. ${CMD} ${name} --help shows what it takes.`); }
+  try { check(tool.schema, request, name); } catch (e) { throw wrong(plain ? refusedValue(tool, fields, e) : `${e.message}. ${CMD} ${name} --help shows what it takes.`); }
   // Ctrl+C: say what is kept. Trials that finished are saved one by one and are not run again when the same is asked.
   process.once("SIGINT", () => { process.stderr.write("\nStopped. Trials that finished are kept; ask the same again and it goes on from there.\n"); process.exit(130); });
   const answer = await call(name, request, { baseDir, ...(jobs && { jobs }), onProgress: (done, total) => process.stderr.write(`${done} of ${total} trials\n`) });
