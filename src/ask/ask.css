@@ -145,13 +145,12 @@ footer { margin-top: 1.5rem; padding-top: 0.75rem; border-top: 1px solid var(--l
   .page { padding: 1.5rem 2rem; }
   h1 { font-size: 2rem; }
   .headline { font-size: 1.8rem; }
-  /* the answer and the visitor's own file side by side, so both are on the first screen; the rest under the answer */
+  /* the answer and the visitor's own file side by side and as tall, both on the first screen; the rest under the answer */
   main { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
-  #ask-answer { grid-column: 1; grid-row: 1; }
-  .yours { grid-column: 2; grid-row: 1 / span 2; }
-  /* the room form directly under the answer, in its column (the form lays itself out by its own width); the steps stay
-     beside both, and the rest moves one row down */
-  #ask-room { grid-column: 1; grid-row: 2; }
+  #ask-answer { grid-column: 1; grid-row: 1; align-self: stretch; display: grid; }
+  .yours { grid-column: 2; grid-row: 1; align-self: stretch; }
+  /* the room form under both, across the page (its wide layout); the rest one row down */
+  #ask-room { grid-column: 1 / -1; grid-row: 2; }
   .room-open #ask-race { grid-row: 3; }
   .room-open #ask-more { grid-row: 4; }
   #ask-race { grid-column: 1; grid-row: 2; }

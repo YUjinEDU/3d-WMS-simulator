@@ -53,6 +53,13 @@
     length: (len) => `Aisles ${len} longer would hold them.`,
     none: "No single number of the form holds them; change two.",
   },
+  // the button that makes the count's smallest change (step 3), and why the people button waits for it
+  makeRoom: {
+    aisles: (k) => (k === 1 ? "Add one aisle" : `Add ${k} aisles`),
+    levels: (k) => (k === 1 ? "Add one shelf to each bay" : `Add ${k} shelves to each bay`),
+    length: (len) => `Make every aisle ${len} longer`,
+  },
+  peopleShort: "The answer needs every product of your file on a shelf: make room for them first.",
   floor: (across, deep) => `The floor with packing: ${across} across, ${deep} deep.`,
   shades: {
     none: "Each block is one shelf bay seen from above; packing is in front.",

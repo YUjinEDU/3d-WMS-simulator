@@ -86,11 +86,11 @@ const FILES = {
 
 // ---------- the fake page ----------
 function page(name, { lang = "en", search = "", people = false, open = true, locale = "en-GB" } = {}) {
-  const doc = makeDoc(), slot = doc.createElement("div"), queue = [], replaced = [], rooms = [], asked = [];
+  const doc = makeDoc(), slot = doc.createElement("div"), queue = [], replaced = [], rooms = [], asked = [], before = doc.createElement("p");
   doc.body.appendChild(slot);
   const location = { search, hash: "" }, history = { state: null, replaceState: (s, t, url) => { replaced.push(url); location.search = url; } };
   const api = Room.mount(slot, name ? { text: FILES[name] } : null, { lab, words: lang === "en" ? EN : KO, lang, document: doc, address: true, location, history,
-    schedule: (f) => { queue.push(f); return () => {}; }, onRoom: (r) => rooms.push(r), locale, ...(people && { onPeople: (r) => asked.push(r) }) });
+    schedule: (f) => { queue.push(f); return () => {}; }, onRoom: (r) => rooms.push(r), locale, ...(people && { onPeople: (r) => asked.push(r), beforePeople: before }) });
   const run = () => { while (queue.length) queue.shift()(); };
   run();
   if (open && !api.open()) { doc.find((n) => (n.attributes.class || "") === "rm-whatif").fire("click"); run(); }
@@ -100,7 +100,7 @@ function page(name, { lang = "en", search = "", people = false, open = true, loc
   const ready = () => byClass("rm-ready");
   const press = (node) => { node.fire("click"); run(); };
   const type = (id, v, final = true) => { const i = doc.byId(id); i.value = v; i.fire("input"); if (final) i.fire("change"); run(); };
-  return { doc, slot, api, queue, run, replaced, rooms, asked, text, byClass, one, ready, press, type, location };
+  return { doc, slot, before, api, queue, run, replaced, rooms, asked, text, byClass, one, ready, press, type, location };
 }
 const broken = (s) => /undefined|NaN|\[object |function \(|=>|null/.test(s);
 const wholeText = (p, label) => { for (const s of p.text()) ok(!broken(s), `${label}: broken text "${s.slice(0, 120)}"`); };
@@ -155,6 +155,25 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
     ok(say(p).startsWith(w.refusedHolds(w, "now", { places: 144, products: 260, spare: -116 }, null, "m").slice(0, 20)), `${lang} too small: the rooms tool refuses the room as given: "${say(p)}"`);
     wholeText(p, `${lang} too small`);
   }
+  // Too small, with the people button: it waits, says why, and the smallest change is a button that makes it; then it asks.
+  {
+    const p = page("example", { lang, search: "?room=4-3.6-1.5-1-6-m-u", people: true }), fix = p.one("rm-makeroom"), people = p.one("rm-people");
+    ok(people.disabled && p.one("rm-people-short").textContent === W.peopleShort && !fix.hidden && Object.values(W.makeRoom).some((f) => fix.textContent.startsWith(f(1).slice(0, 4))), `${lang} too small: the people button waits, the change is offered ("${fix.textContent}")`);
+    p.press(people);
+    ok(!p.asked.length, `${lang} too small: the people button asks nothing while the products do not fit`);
+    p.press(fix);
+    ok(!p.one("rm-fit").attributes.class.includes("rm-bad") && !people.disabled && fix.hidden && p.one("rm-people-short").textContent === "", `${lang} too small: the change makes room ("${p.one("rm-fit").textContent}")`);
+    p.press(people);
+    ok(p.asked.length === 1, `${lang} too small: after the change the people button asks`);
+  }
+  // Shelves already at their most: the smallest change is longer aisles, also a button (the count names it aisleLengthM).
+  {
+    const p = page("example", { lang, search: `?room=1-${(2 * rc.PILOT.bayLen).toFixed(1)}-1.5-${L.levels[1]}-10-m-u`, people: true }), fix = p.one("rm-makeroom"), people = p.one("rm-people");
+    const longer = W.makeRoom.length("@").split("@")[0];
+    ok(people.disabled && !fix.hidden && fix.textContent.startsWith(longer), `${lang} too small, shelves at their most: longer aisles offered ("${fix.textContent}")`);
+    p.press(fix);
+    ok(!people.disabled && fix.hidden, `${lang} too small, shelves at their most: the longer aisles make room ("${p.one("rm-fit").textContent}")`);
+  }
   // The changed room refused: one shelf instead of two.
   {
     const p = page("example", { lang });
@@ -188,8 +207,10 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
   {
     const p = page("example", { lang, people: true });
     ok(p.text().includes(W.carry.unanswered(rc.TOTE_UNITS)), `${lang} carry: not chosen is said`);
+    ok(p.api.payload().guessed === true, `${lang} the form's first room is sent as a guess`);
     const cart = p.doc.byId("rm-carry-cart"); cart.checked = true; cart.fire("change"); p.run();
     ok(p.api.payload().room.carry === 24 && /-c24/.test(p.location.search) && p.rooms.at(-1).room.carry === 24, `${lang} carry: cart in the room, the address and the callback`);
+    ok(p.rooms.at(-1).guessed === false, `${lang} carry: chosen, the room is the visitor's and no longer a guess`);
     const carrier = p.doc.find((n) => n.attributes.class === "rm-carrier");
     ok(carrier && +carrier.attributes.height > 0.9, `${lang} carry: the person pushes a cart`);
     p.type("rm-carry-n", "12", false);
@@ -197,7 +218,9 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
     p.press(p.ready()[0]);
     { const f = Room.readOrders(lab, { text: FILES.example }), st = p.api.state(), basket = Room.lineOf(lab, lang, { ...st, now: { ...st.now, carry: null } }, f).text;
       ok(!p.text().includes(W.carry.notCounted("12")) && say(p) === Room.lineOf(lab, lang, st, f).text && say(p) !== basket, `${lang} carry: the walking is not counted with the 12 pieces chosen: "${say(p)}" / "${basket}"`); }
-    // The people button: shown with its callback, and it gets the room.
+    // The people button: shown with its callback, the page's node (its deadline) just before it, and it gets the room.
+    { const box = p.doc.find((n) => (n.children || []).includes(p.before)), at = box ? box.children.indexOf(p.before) : -1;
+      ok(at >= 0 && box.children[at + 1] === p.one("rm-people"), `${lang} people: the page's node stands just before the button`); }
     p.press(p.one("rm-people"));
     ok(p.asked.length === 1 && p.asked[0].room.aisles === p.api.state().now.aisles && p.asked[0].room.carry === 12 && p.asked[0].then, `${lang} people: the room goes to the callback`);
     wholeText(p, `${lang} carry`);
@@ -350,8 +373,9 @@ function timing() {
   ok(/Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self';/.test(read("src/ask/make/room.html")), "room.html: the page's CSP");
   const bytes = ["src/ask/room.js", "src/ask/room.css"].map((f) => Buffer.byteLength(read(f).replace(/\r\n/g, "\n")));
   // What the form adds to a visit when it is plugged in, before compression (roomlab.js, the count, comes on top: about 105 KB built).
-  // 52,000 until 2026-12-27; 68,000 since the drawing became a room (walls, racks, measures, one round of the file) and the form three steps.
-  ok(bytes[0] + bytes[1] < 68000, `room.js and room.css are ${bytes[0] + bytes[1]} bytes, more than 68,000`);
+  // 52,000 until 2026-12-27; 68,000 since the drawing became a room (walls, racks, measures, one round of the file) and the form three steps;
+  // 69,000 for the button that makes room for the file's products and the people button that waits for it.
+  ok(bytes[0] + bytes[1] < 69000, `room.js and room.css are ${bytes[0] + bytes[1]} bytes, more than 69,000`);
   console.log(`room.js ${bytes[0]} and room.css ${bytes[1]} bytes; a key press ${times[15].toFixed(1)} ms (median of 30, the example)`);
   console.log(`test_ask_room: ${checks} checks passed`);
 }
