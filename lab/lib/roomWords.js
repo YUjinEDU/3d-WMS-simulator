@@ -37,6 +37,7 @@ const EN = {
   group: (w, rules, v, pct) => `${rules.map((r) => w.rule[r]).join(" or ")}: ${v === "same" ? "about the same" : v === "unclear" ? "cannot tell" : `${pct} ${v}`}`,
   // Two numbers of the same sign as one size: "3 %", or "3 to 4 %" (the rules' means when they agree).
   pctRange: (w, a, b) => { const [x, y] = [Math.abs(a), Math.abs(b)].sort((p, q) => p - q); return w.pct(x) === w.pct(y) ? w.pct(y) : `${w.pct(x).replace(" %", "")} to ${w.pct(y)}`; },
+  byWhere: "The range is over where your products may stand (products= in --now says it).",
   about: (s) => (/^(under|up to)/.test(s) ? s : `about ${s}`), // "about 4 minutes", but "under a minute"
   minRange: (w, a, b) => { const [x, y] = [Math.round(Math.abs(a)), Math.round(Math.abs(b))].sort((p, q) => p - q); return x === y ? w.minutes(y) : x === 0 ? `up to ${w.minutes(y)}` : `${x} to ${w.minutes(y)}`; },
 
@@ -65,7 +66,7 @@ const EN = {
   note: {
     widthAssumed: (w, n, unit) => `The aisles are taken as ${w.len(n.m, unit)} clear (give width= to change it).`,
     perShelfAssumed: (w, n, unit) => `Each shelf of ${w.len(1.2, unit)} is taken to hold ${n.n} different products (give per-shelf= to change it).`,
-    lengthBays: (w, n, unit) => `An aisle of ${w.len(n.m, unit)} is counted as ${n.bays} shelf bays of 1.2 m: ${w.len(n.as, unit)}.`,
+    lengthBays: (w, n, unit) => `An aisle of ${w.len(n.m, unit)} is counted as ${n.bays} shelf bays of ${w.len(1.2, unit)}: ${w.len(n.as, unit)}.`,
   },
   products: (w, d) => `Every product of the file has a place: ${num(d.kept ?? d.products)} products${d.kept ? ` (you keep ${num(d.kept)}; the file has ${num(d.products)})` : ""}.`,
   days: (w, n, all) => (all === 1 ? "Days: the file's one day." : `Days: ${n} of the file's ${all}${n < all ? " (every day but the first and the last, evenly spaced)" : ""}; the answer is over them.`),
@@ -141,8 +142,10 @@ function answerLine(w, d) {
     const x = oneSide ? w.sameOne(w, w.pctRange(w, lo(means), hi(means)), means[0] < 0 ? w.lessWord : w.moreWord, w.minRange(w, lo(mins), hi(mins))) : w.sameMixed();
     return w.same(w, C, x, onlyProducts);
   }
-  if (d.verdict === "less") return w.less(w, C, w.pctRange(w, lo(means), hi(means)), w.minRange(w, lo(mins), hi(mins)), noShelf);
-  if (d.verdict === "more") return w.more(w, C, w.pctRange(w, lo(means), hi(means)), w.minRange(w, lo(mins), hi(mins)), d.changes.some((c) => c.code === "width" && c.to > c.from) ? w.moreWidth : "");
+  // A range in the first line is over the rules (where products may stand), not over the days: said so.
+  const over = rs.length > 1 && w.pct(lo(means)) !== w.pct(hi(means)) ? " " + w.byWhere : "";
+  if (d.verdict === "less") return w.less(w, C, w.pctRange(w, lo(means), hi(means)), w.minRange(w, lo(mins), hi(mins)), noShelf) + over;
+  if (d.verdict === "more") return w.more(w, C, w.pctRange(w, lo(means), hi(means)), w.minRange(w, lo(mins), hi(mins)), d.changes.some((c) => c.code === "width" && c.to > c.from) ? w.moreWidth : "") + over;
   if (d.verdict === "unclear") { const s = rs[0].bySeed; return w.unclear(w, C, w.signed(w, Math.min(...s)), w.signed(w, Math.max(...s))); }
   const groups = new Map();
   for (const r of rs) { const k = r.verdict; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }

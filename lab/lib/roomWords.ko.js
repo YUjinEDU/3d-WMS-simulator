@@ -34,6 +34,7 @@ module.exports = {
   depends: (w, C, groups) => `${C}: 상품이 어디 있느냐에 달려 있습니다. ${groups.join("; ")}. --now에 products=beside-packing, fronts 또는 scattered로 상품 위치를 알려 주면 정해집니다.`,
   group: (w, rules, v, pct) => `${rules.map((r) => w.rule[r]).join(" 또는 ")} 있으면 ${v === "same" ? "거의 같음" : v === "unclear" ? "알 수 없음" : `${pct} ${v === "less" ? "적게" : "많이"} 걸음`}`,
   pctRange: (w, a, b) => { const [x, y] = [Math.abs(a), Math.abs(b)].sort((p, q) => p - q); return w.pct(x) === w.pct(y) ? w.pct(y) : `${w.pct(x).replace("%", "")}~${w.pct(y)}`; },
+  byWhere: "범위는 상품이 어디 있느냐에 따른 것입니다(--now의 products=로 알려 줄 수 있습니다).",
   about: (s) => (/미만|최대/.test(s) ? s : `약 ${s}`),
   minRange: (w, a, b) => { const [x, y] = [Math.round(Math.abs(a)), Math.round(Math.abs(b))].sort((p, q) => p - q); return x === y ? w.minutes(y) : x === 0 ? `최대 ${w.minutes(y)}` : `${x}~${w.minutes(y)}`; },
 
@@ -59,7 +60,7 @@ module.exports = {
   note: {
     widthAssumed: (w, n, unit) => `통로 폭은 ${w.len(n.m, unit)}로 봅니다(width=로 바꿀 수 있습니다).`,
     perShelfAssumed: (w, n, unit) => `${w.len(1.2, unit)} 선반 한 칸에 상품 ${n.n}가지가 들어간다고 봅니다(per-shelf=로 바꿀 수 있습니다).`,
-    lengthBays: (w, n, unit) => `${w.len(n.m, unit)} 통로는 1.2m 선반 ${n.bays}칸, 곧 ${w.len(n.as, unit)}로 셉니다.`,
+    lengthBays: (w, n, unit) => `${w.len(n.m, unit)} 통로는 ${w.len(1.2, unit)} 선반 ${n.bays}칸, 곧 ${w.len(n.as, unit)}로 셉니다.`,
   },
   products: (w, d) => `파일의 모든 상품에 자리가 있습니다: 상품 ${num(d.kept ?? d.products)}가지${d.kept ? `(보관 ${num(d.kept)}가지, 파일에는 ${num(d.products)}가지)` : ""}.`,
   days: (w, n, all) => (all === 1 ? "날짜: 파일의 하루." : `날짜: 파일의 ${all}일 중 ${n}일${n < all ? "(첫날과 마지막 날을 빼고 고르게 뽑음)" : ""}. 답은 이 날들에 대한 것입니다.`),
