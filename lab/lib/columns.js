@@ -106,7 +106,10 @@ function tagsOf(header) {
   t.words = words;
   t.weakp = t.weakp ?? 0;
   if (t.order && !t.strong) { const ps = words.filter((w) => OF.get(w)?.has("product")); if (ps.length && ps.every((w) => ITEMISH.has(w))) t.itemOfOrder = true; } // "Order Item Id" is a line of an order, not a product
+  { const ps = words.filter((w) => OF.get(w)?.has("product")); t.itemOnly = ps.length > 0 && ps.every((w) => ITEMISH.has(w)); } // "item" alone: the line of an order as much as the product
+  t.realProduct = t.product; // product words that say a product on their own, before "reference" and "model" are added
   if (!t.order) t.product += t.weakp;
+  if (t.order && t.product && !t.itemOfOrder) t.mixed = true; // "OrderRowBarcode": a word of the order and a word of the product in one name: which of the two it is is not clear
   return t;
 }
 
@@ -124,6 +127,9 @@ function nameScores(t) {
   else if (t.unit && !t.money && !t.attr && !t.product && !t.order && !t.id && t.words.length <= 2) s.qty = 0.55;
   // "Channel SKU", "Seller SKU": a word like that says whose, the SKU still says what
   if (t.product && !(t.money || (t.moneyw && !t.id) || (t.attr && !t.strong)) && !t.qty && !t.when && !t.size && !t.itemOfOrder) s.sku = t.strong ? 0.98 : t.id ? 0.88 : t.name ? 0.58 : 0.75;
+  if (s.sku && !t.realProduct) s.sku = Math.min(s.sku, 0.45); // only "reference" or "model" says product ("Expense Reference ID"): a candidate to ask about, never read over a column that names a product
+  if (s.sku && t.mixed) s.sku *= 0.8;
+  if (s.sku && t.itemOnly) s.sku *= 0.9; // "lineItems.id" is the id of the line; "productId" is the product
   if (!s.sku && t.name && !t.id && !t.money && !t.moneyw && !t.attr && !t.order && !t.when && !t.qty && !t.size) s.sku = 0.4; // a name or a description: a candidate to ask about, never read on its own
   if (!s.time && t.ctxt && !t.when && !t.second && !none && !t.qty && !t.product && !t.order) s.time = 0.6;
   if (!s.order && t.doc && !none && !t.when && !t.qty && !t.product) s.order = 0.45; // a candidate to ask about
@@ -143,8 +149,8 @@ function nameScores(t) {
 
 // ---- what the cells say
 function stats(rows, i, when) {
-  let n = 0, whole = 0, small = 0, numeric = 0, date = 0, dateOnly = 0, clock = 0, adjacent = 0, prev = null, long = 0;
-  const distinct = new Set();
+  let n = 0, whole = 0, small = 0, numeric = 0, date = 0, dateOnly = 0, clock = 0, adjacent = 0, prev = null, long = 0, revisit = 0, codeLike = 0, spaced = 0;
+  const distinct = new Set(), samples = [];
   for (const r of rows) {
     const c = (r.cells[i] ?? "").trim();
     if (c === "") continue;
@@ -152,11 +158,14 @@ function stats(rows, i, when) {
     if (/^[+-]?\d+([.,]\d+)?$/.test(c)) { numeric++; const v = Number(c.replace(",", ".")); if (Number.isInteger(v)) { whole++; if (v >= 1 && v <= 1000) small++; } }
     const w = when(c);
     if (w.kind === "date") { date++; if (w.clock === null) dateOnly++; } else if (w.kind === "clock") clock++;
-    if (c === prev) adjacent++;
+    if (c === prev) adjacent++; else if (distinct.has(c)) revisit++; // seen before, but not in the row above: an order number does not come back after others
     prev = c; distinct.add(c); if (c.length > 40) long++;
+    if (samples.length < 2 && !samples.includes(c)) samples.push(c.length > 28 ? c.slice(0, 27) + "…" : c);
+    if (/^(?=.*\d)[A-Za-z0-9][A-Za-z0-9._\/#-]*$/.test(c) && !w.kind) codeLike++; // one word with a digit in it: a code ("TB-792", "100034")
+    if (/\s/.test(c)) spaced++;
   }
   const f = (x) => (n ? x / n : 0);
-  return { n, whole: f(whole), small: f(small), numeric: f(numeric), date: f(date), dateOnly: f(dateOnly), clock: f(clock), adjacent: f(adjacent), distinct: f(distinct.size), long: f(long) };
+  return { n, fill: rows.length ? n / rows.length : 0, whole: f(whole), small: f(small), numeric: f(numeric), date: f(date), dateOnly: f(dateOnly), clock: f(clock), adjacent: f(adjacent), revisit: f(revisit), distinct: f(distinct.size), long: f(long), codeLike: f(codeLike), spaced: f(spaced), samples };
 }
 // Does the content fit the field? 1 fits, 0 does not.
 function fit(field, st) {
@@ -170,6 +179,8 @@ function fit(field, st) {
   }
 }
 
+// One candidate of an ask: the column, why it is one, and one or two values from its cells (the question shows them next to the name).
+const cand_ = (header, cells, i, why) => ({ column: header[i], why, samples: cells[i].samples });
 const LABEL = { order: "order number", sku: "product", size: "size", qty: "quantity", time: "time", wave: "wave" };
 const REQUIRED = ["order", "sku"];
 
@@ -194,6 +205,9 @@ function readColumns(header, rows, { chosen = {}, known = {}, when } = {}) {
     }
   });
   const taken = new Set();
+  const candOf = (i, why) => cand_(header, cells, i, why);
+  // Two columns with the same cells in nearly every row (a name and its copy as a description) give one answer whichever is read: they are not rivals.
+  const sameCells = (i, j) => { let n = 0, same = 0; for (const r of sample) { const a = (r.cells[i] ?? "").trim(), b = (r.cells[j] ?? "").trim(); if (a === "" && b === "") continue; n++; if (a === b) same++; } return n >= 5 && same / n >= 0.95; }; // a few rows prove nothing: two cells the same in two rows are not the same column
   // The caller's own choice wins; it is not second-guessed.
   for (const [f, h] of Object.entries(chosen)) {
     if (f === "clock") continue;
@@ -212,7 +226,7 @@ function readColumns(header, rows, { chosen = {}, known = {}, when } = {}) {
     } else if (!noClock && clockAt(at.time)) { // a clock time named alone: the date beside it must not be dropped without a word
       const ds = header.map((_, j) => j).filter((j) => j !== at.time && !taken.has(j) && dateOnlyAt(j) && !tags[j].second && nameScores(tags[j]).time > 0).map((j) => ({ j, v: nameScores(tags[j]).time })).sort((x, y) => y.v - x.v || x.j - y.j);
       if (ds.length === 1 || (ds.length > 1 && ds[0].v - ds[1].v >= 0.12)) joined = { date: ds[0].j, clock: at.time };
-      else if (ds.length > 1) ask.push({ field: "time", label: "date", candidates: ds.filter((x) => ds[0].v - x.v < 0.12).map((x) => ({ column: header[x.j], why: "it holds dates" })), best: header[ds[0].j], option: { time: header[ds[0].j], clock: header[at.time] } });
+      else if (ds.length > 1) ask.push({ field: "time", label: "date", candidates: ds.filter((x) => ds[0].v - x.v < 0.12).map((x) => candOf(x.j, "it holds dates")), best: header[ds[0].j], option: { time: header[ds[0].j], clock: header[at.time] } });
     }
   } else if (!sample.length && !noClock) { // no cells to look at: a column that is only a date and a column that is only a clock time, by their names
     const only = (j, set) => tags[j].words.length > 0 && tags[j].words.every((w) => set.has(w)) && !taken.has(j), ds = header.map((_, j) => j).filter((j) => only(j, DATE_WORDS)), cs = header.map((_, j) => j).filter((j) => only(j, CLOCK_WORDS));
@@ -222,7 +236,7 @@ function readColumns(header, rows, { chosen = {}, known = {}, when } = {}) {
     if (ds.length && cs.length && !noClock) {
       const rank = (list, f) => list.map((j) => ({ j, v: (nameScores(tags[j])[f] || 0) - (tags[j].second ? 0.4 : 0) })).sort((x, y) => y.v - x.v || x.j - y.j);
       const D = rank(ds, "time"), C = partner >= 0 ? [{ j: partner, v: 1 }] : rank(cs, "time");
-      if (D.length > 1 && D[0].v - D[1].v < 0.12) ask.push({ field: "time", label: "date", candidates: D.filter((x) => D[0].v - x.v < 0.12).map((x) => ({ column: header[x.j], why: "it holds dates" })), best: header[D[0].j], option: { time: header[D[0].j] } });
+      if (D.length > 1 && D[0].v - D[1].v < 0.12) ask.push({ field: "time", label: "date", candidates: D.filter((x) => D[0].v - x.v < 0.12).map((x) => candOf(x.j, "it holds dates")), best: header[D[0].j], option: { time: header[D[0].j] } });
       else joined = { date: D[0].j, clock: C[0].j };
     }
   }
@@ -238,13 +252,13 @@ function readColumns(header, rows, { chosen = {}, known = {}, when } = {}) {
     const { f, list } = open[0], top = list[0], second = list[1];
     decided.push(f);
     if (top.name >= 0.5 && top.fit < 0.5 && !top.known) { // the name says it, the cells do not: say so instead of choosing
-      ask.push({ field: f, label: LABEL[f], candidates: [{ column: top.column, why: `${why(top)}, but its cells do not look like ${LABEL[f]}s` }], best: top.column, option: { [f]: top.column } });
+      ask.push({ field: f, label: LABEL[f], candidates: [candOf(top.i, `${why(top)}, but its cells do not look like ${LABEL[f]}s`)], best: top.column, option: { [f]: top.column } });
       continue;
     }
     if (top.score < 0.5) continue; // too weak to read; said under "seen" below
-    const rival = second && second.score >= 0.5 && top.score - second.score < 0.08 && !top.known; // names the reader knows go by their order in its list, and the other is named under "seen"
+    const rival = !top.known && list.some((c) => c !== top && c.score >= 0.5 && top.score - c.score < 0.08 && !sameCells(top.i, c.i)); // names the reader knows go by their order in its list, and the other is named under "seen"
     if (rival) {
-      ask.push({ field: f, label: LABEL[f], candidates: list.filter((c) => top.score - c.score < 0.08).map((c) => ({ column: c.column, why: why(c) })), best: top.column, option: { [f]: top.column } });
+      ask.push({ field: f, label: LABEL[f], candidates: list.filter((c) => c.score >= 0.5 && top.score - c.score < 0.08 && (c === top || !sameCells(top.i, c.i))).map((c) => candOf(c.i, why(c))), best: top.column, option: { [f]: top.column } });
       continue;
     }
     at[f] = top.i; taken.add(top.i); how[f] = top.known ? "name" : top.fit >= 0.99 ? "name and cells" : "name";
@@ -257,12 +271,51 @@ function readColumns(header, rows, { chosen = {}, known = {}, when } = {}) {
   // A quantity column that is only weakly named and not read: asked, since without it every row counts as one unit.
   if (at.qty === undefined && !ask.some((a) => a.field === "qty")) {
     const weak = best("qty").filter((c) => c.score >= 0.35 && c.score < 0.5);
-    if (weak.length) ask.push({ field: "qty", label: LABEL.qty, candidates: weak.slice(0, 3).map((c) => ({ column: c.column, why: "its cells are small whole numbers" })), best: weak[0].column, option: { qty: weak[0].column } });
+    if (weak.length) ask.push({ field: "qty", label: LABEL.qty, candidates: weak.slice(0, 3).map((c) => candOf(c.i, "its cells are small whole numbers")), best: weak[0].column, option: { qty: weak[0].column } });
   }
+  // Columns that could be the order number or the product by their cells alone, best first (a question's candidates, never a reading):
+  // an order number repeats in neighbouring rows, does not come back after other orders, and is not a name with spaces; a product is a code or a name that
+  // changes inside an order (a customer or a date is the same on every row of an order), is not a small number, a price or a date.
+  const usable = (j) => !taken.has(j) && !used0.has(j) && cells[j].n >= 2 && cells[j].fill >= 0.8 && cells[j].date + cells[j].clock < 0.5;
+  const used0 = new Set(Object.values(at));
+  const orderByCells = (j) => {
+    const st = cells[j];
+    if (!usable(j) || st.adjacent < 0.15 || st.distinct >= 0.95) return 0;
+    let s = 0.5 * st.adjacent + 0.2 * (1 - st.revisit) + 0.3 * st.distinct;
+    if (st.spaced >= 0.5) s *= 0.5; // a name with spaces (a customer), not a number
+    if (st.numeric >= 0.9 && st.small >= 0.9 && st.revisit > 0.1) s *= 0.5; // small numbers coming back: a quantity
+    return s;
+  };
+  const orderGuess = at.order ?? header.map((_, j) => ({ j, s: orderByCells(j) })).sort((x, y) => y.s - x.s || x.j - y.j).find((x) => x.s >= 0.3)?.j;
+  const variesIn = (j) => { // share of the orders with several rows in which column j changes
+    if (orderGuess === undefined || orderGuess === j) return null;
+    const by = new Map();
+    for (const r of sample) { const o = (r.cells[orderGuess] ?? "").trim(); if (o === "") continue; if (!by.has(o)) by.set(o, []); by.get(o).push((r.cells[j] ?? "").trim()); }
+    const multi = [...by.values()].filter((v) => v.length >= 2);
+    return multi.length ? multi.filter((v) => new Set(v).size > 1).length / multi.length : null;
+  };
+  const productByCells = (j) => {
+    const st = cells[j];
+    if (!usable(j) || j === orderGuess || (st.distinct * st.n <= 1 && st.n > 1)) return 0;
+    if (st.numeric >= 0.9 && (st.small >= 0.9 || st.whole < 0.9)) return 0; // a quantity, a price
+    let s = st.long > 0.5 ? 0.15 : st.codeLike >= 0.8 ? 0.7 : st.spaced >= 0.5 ? 0.4 : 0.3;
+    const v = variesIn(j);
+    if (v !== null) s *= 0.3 + 0.7 * v;
+    return s;
+  };
+  const cellCandidates = (f) => {
+    if (f !== "order" && f !== "sku") return [];
+    const score = f === "order" ? orderByCells : productByCells;
+    return header.map((_, j) => ({ j, s: score(j) })).filter((x) => x.s >= 0.3).sort((x, y) => y.s - x.s || x.j - y.j).slice(0, 3).map((x) => ({
+      i: x.j, why: f === "order" ? "its cells repeat in neighbouring rows, as an order number does" : cells[x.j].codeLike >= 0.8 ? "its cells are codes that change from row to row of an order" : "its cells change from row to row of an order" }));
+  };
   // What is not read: a field the engine needs, and the columns that looked as if they mattered.
   for (const f of REQUIRED) if (at[f] === undefined && !ask.some((a) => a.field === f)) {
-    const near = best(f).filter((c) => c.score >= 0.3).slice(0, 3);
-    ask.push({ field: f, label: LABEL[f], candidates: near.length ? near.map((c) => ({ column: c.column, why: why(c) })) : [], best: near[0]?.column ?? null, option: near.length ? { [f]: near[0].column } : null });
+    // The names that come closest, then the columns whose cells look like it. Cells only ever add to a question; they never choose.
+    const near = best(f).filter((c) => c.score >= 0.3).slice(0, 3).map((c) => candOf(c.i, why(c)));
+    const byCells = cellCandidates(f).filter((c) => !near.some((x) => x.column === header[c.i])).map((c) => candOf(c.i, c.why));
+    const list = [...near, ...byCells].slice(0, 3);
+    ask.push({ field: f, label: LABEL[f], candidates: list, best: list[0]?.column ?? null, option: list.length ? { [f]: list[0].column } : null });
   }
   const used = new Set([...Object.values(at), ...(joined ? [joined.date, joined.clock] : [])]);
   header.forEach((h, i) => {
@@ -293,7 +346,7 @@ function readingSentence(r) {
 }
 /** The question for a field that is not clear, in words, with the exact setting that answers it. */
 function askSentence(a, cli = true) {
-  const list = a.candidates.map((c) => `"${c.column}"`);
+  const list = a.candidates.map((c) => `"${c.column}"${c.samples?.length ? ` (${c.samples.join(", ")})` : ""}`);
   const q = a.candidates.length > 1 ? `Is the ${a.label} in ${list.slice(0, -1).join(", ")} or ${list.at(-1)}?` : a.candidates.length === 1 ? `Is the ${a.label} in ${list[0]}?` : `Which column holds the ${a.label}?`;
   const how = a.option ? `${cli ? "Add" : "Set"} columns {${Object.entries(a.option).map(([k, v]) => `"${k}": "${v}"`).join(", ")}} to say so` : `Name it with columns, e.g. {"${a.field}": "<header>"}`;
   return `${q} ${how}.`;

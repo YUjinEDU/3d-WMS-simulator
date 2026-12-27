@@ -76,7 +76,7 @@ function readTable(text, options = {}) {
   const table = { errors, warnings, header, at, sep, rows, items, leftOut: { negativeRows: 0, negativeUnits: 0, zeroRows: 0 }, dateOrder: null, headerLine, total: 0, early: true, reading: detail.reading, seen: detail.seen, ask: detail.ask };
   if (headerLine > 1) warnings.push(`The header is on line ${headerLine}; the lines above it were ignored.`);
   const bad = (line, what) => { errors.push(`line ${line}: ${what}`); };
-  for (const a of detail.ask) errors.push(a.candidates.length || a.field === "time" ? askSentence(a) : `no ${a.field} column in: ${header.join(", ")}. Name it with columns: {"${a.field}": "<header>"}`);
+  for (const a of detail.ask) errors.push(a.candidates.length || a.field === "time" ? askSentence(a) : `no ${a.label} column found: no column's name says it, and no column's cells look like one. Name it with columns: {"${a.field}": "<header>"}`);
   if (errors.length) return table;
   if (detail.joined) { // the date and the clock time of one order in two columns: one time column of their own
     const { date, clock } = detail.joined, name = `${header[date]} + ${header[clock]}`;
