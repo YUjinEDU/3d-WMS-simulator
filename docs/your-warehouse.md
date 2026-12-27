@@ -71,7 +71,7 @@ It opens on a finished example. Under **Try your own orders and warehouse**:
 1. **Your orders.** Drop your order file on the dashed box (CSV or Excel; it stays on your computer), and, if you have one, type the deadline.
    Without a file you can still describe a room: the page then plays the example's orders in it.
 2. **Your warehouse.** Press *Describe your warehouse*. The form opens with a first guess; the drawing follows every number you change.
-   Fill in 1 to 5 of the table with the **+** and **−** buttons or by typing (metres or feet), then step 2 *What people carry* (6) and the
+   Fill in 1 to 5 of the table with the **+** and **−** buttons or by typing (metres or feet), then step 2 *What people carry, and how fast* (6; the lines an hour may stay empty) and the
    question about the best sellers (7).
 
    <img src="img/your-warehouse/form-en.png" alt="The room form of the answer page: the plan of the room at the top, five numbers (aisles, length, width, shelves, products on a shelf), the question about the best sellers, what people carry, and below them the line with the number of places and the button How many people does this room need?" width="480">

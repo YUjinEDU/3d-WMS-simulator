@@ -178,7 +178,7 @@
     }
     const { words, notice } = wordsFor(answer, W), partial = state.kind === "partial" || state.kind === "running";
     const notCovered = state.inRoom ? W.notCoveredRoom : W.notCovered;
-    const done = { label, reading: readingOf(answer, W, state.label === "example" || !!state.exampleOrders), caution: state.inRoom ? W.cautionRoom : W.caution, notCovered: { open: [], more: notCovered, moreText: W.moreNotCovered(notCovered.length) }, actions: partial ? ["cancel"] : state.label === "yours" ? ["back"] : [],
+    const done = { label, listRead: words.listRead || null, reading: readingOf(answer, W, state.label === "example" || !!state.exampleOrders), caution: state.inRoom ? W.cautionRoom : W.caution, notCovered: { open: [], more: notCovered, moreText: W.moreNotCovered(notCovered.length) }, actions: partial ? ["cancel"] : state.label === "yours" ? ["back"] : [],
       times: !partial && !!answer.workday, // times.js
       status: partial ? W.status.partial : state.label === "yours" ? W.status.final : W.status.example };
     if (answer.parts) {

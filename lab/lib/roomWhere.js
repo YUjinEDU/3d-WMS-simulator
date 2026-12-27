@@ -5,6 +5,7 @@
 //   const w = whereOf(readLocations(text, { places }), table.items);   // table: readTable of the order file
 //   w.refused / w.ask           the list cannot be put on a block (with numbers) / the parts of a code are not known yet
 //   w.room                      what the list says about the room: { aisles, bays: { parity, along }, shelves }
+//   w.read                      one code as read: { code, aisle, bay, shelf (its parts as written; null: none), at: { aisle, bay, level } }
 //   const p = placeList(w, room, { bay1: "packing" | "back", sides: "odd-even" | "along", several: "nearest" | "farthest" });
 //   p.list                      { product (as the order file names it): place id of the block }, for { rule: "given", list }
 //   p.moved, p.scattered        products moved to the nearest free place (their shelf was full), ordered products with no place
@@ -32,7 +33,7 @@ function bayNumber(v) {
  * numbers that no aisle uses are empty bays, not a cross aisle (the visitor said so; a stock list cannot tell them apart).
  */
 function whereOf(locs, items, { gapsEmpty = false } = {}) {
-  const out = { ok: false, refused: null, ask: null, question: null, codes: locs.codes ?? null, room: null, places: new Map(), unplaced: [], several: 0, notFollowing: [], listOnly: 0, matchedBy: null, gap: null };
+  const out = { ok: false, refused: null, ask: null, question: null, codes: locs.codes ?? null, room: null, places: new Map(), unplaced: [], several: 0, notFollowing: [], listOnly: 0, matchedBy: null, gap: null, read: null };
   if (locs.errors?.length) { out.refused = { code: "listUnread", errors: locs.errors, ask: locs.ask }; return out; }
   if (locs.codes?.how === "unknown") { out.ask = locs.ask.find((a) => a.field === "places") ?? null; out.question = locs.question; return out; }
   const parts = locs.parts, notFollowing = new Set(locs.codes?.notFollowing ?? []);
@@ -82,6 +83,12 @@ function whereOf(locs, items, { gapsEmpty = false } = {}) {
   for (const b of missing) { const r = runs.at(-1); if (r && r[1] === b - 1) r[1] = b; else runs.push([b, b]); }
   const middle = runs.filter(([a, b]) => a > 1 && b < maxBay && b - a + 1 >= 2);
   if (middle.length && !gapsEmpty) { out.refused = { code: "crossAisle", from: middle[0][0], to: middle[0][1], max: maxBay }; return out; }
+  // One code of the visitor's own, as it was read: its parts as written and where they put it, so a list read wrongly shows itself
+  // (docs/design/two-rooms.md). The code where a wrong reading would show most (a bay and a shelf other than 1 and unlike each
+  // other), the first such in the order of the products.
+  const telling = (x) => (x.bay > 1) + (x.level > 1) + (x.bay !== x.level) + (aisleVals.length > 1 && x.aisle > 1);
+  const at = [...out.places.values()].flat().reduce((best, x) => (!best || telling(x) > telling(best) ? x : best), null);
+  out.read = at ? { code: at.code, aisle: parts[at.code].aisle, bay: parts[at.code].bay, shelf: parts[at.code].level, at } : null;
   out.ok = true;
   return out;
 }

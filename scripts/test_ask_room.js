@@ -17,7 +17,8 @@ const path = require("node:path");
 const Room = require("../src/ask/room.js");
 const { makeDoc } = require("./lib/fakeDom");
 const EN = require("../src/ask/room.words.en.js"), KO = require("../src/ask/room.words.ko.js");
-const lab = { rc: require("../lab/lib/roomCount"), rooms: require("../lab/lib/rooms"), roomWords: require("../lab/lib/roomWords"), readTable: require("../lab/lib/orders").readTable };
+const { open } = require("../lab/lib/question");
+const lab = { rc: require("../lab/lib/roomCount"), rooms: require("../lab/lib/rooms"), roomWords: require("../lab/lib/roomWords"), pace: require("../lab/lib/pace"), readTable: require("../lab/lib/orders").readTable };
 const rc = lab.rc, L = rc.LIMITS;
 let checks = 0;
 const ok = (cond, msg) => { assert.ok(cond, msg); checks++; };
@@ -72,12 +73,12 @@ const FILES = {
 
 // ---------- address ----------
 {
-  const st = { unit: "ft", now: { aisles: 8, bays: 10, widthM: 1.5, levels: 4, perShelf: 6, carry: 24 }, where: "fronts", change: { aisles: 9, bays: 9 } };
+  const st = { unit: "ft", now: { aisles: 8, bays: 10, widthM: 1.5, levels: 4, perShelf: 6, carry: 24, pace: 72.5 }, where: "fronts", change: { aisles: 9, bays: 9 } };
   const q = Room.searchWith(rc, "?lang=ko&room=old&x=1", st);
-  ok(q === "?lang=ko&x=1&room=8-12-1.5-4-6-ft-f-c24&then=9-10.8-1.5-4-6-u", `address: ${q}`);
+  ok(q === "?lang=ko&x=1&room=8-12-1.5-4-6-ft-f-c24-p72.5&then=9-10.8-1.5-4-6-u", `address: ${q}`);
   const back = Room.startState(rc, q, 100);
   assert.deepEqual([back.unit, back.now, back.where, back.change], [st.unit, st.now, st.where, st.change], "address: the same rooms back"); checks++;
-  for (const bad of [...HOSTILE, "8-12-1.5-4-6-m-u-c0", "99-12-1.5-4-6", "8-12.5-1.5-4-6", "8-12-9-4-6", "8-12-1.5-4-6-m-z", "%E0%A4%A", "8-12-1.5-4-6-m-u-c1000"]) {
+  for (const bad of [...HOSTILE, "8-12-1.5-4-6-m-u-c0", "99-12-1.5-4-6", "8-12.5-1.5-4-6", "8-12-9-4-6", "8-12-1.5-4-6-m-z", "%E0%A4%A", "8-12-1.5-4-6-m-u-c1000", "8-12-1.5-4-6-m-u-p0", "8-12-1.5-4-6-m-u-p1001", "8-12-1.5-4-6-m-u-p7.25", "8-12-1.5-4-6-m-u-p-c4"]) {
     const s2 = Room.startState(rc, `?room=${encodeURIComponent(bad)}&then=${encodeURIComponent(bad)}`, 260);
     ok(s2.note && s2.guessed && JSON.stringify(s2).indexOf("<") < 0 && !s2.change.aisles, `address ${bad}: not dropped and said`);
   }
@@ -236,13 +237,65 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
     ok(p.asked.length === 1 && p.asked[0].room.aisles === p.api.state().now.aisles && p.asked[0].room.carry === 12 && p.asked[0].then, `${lang} people: the room goes to the callback`);
     wholeText(p, `${lang} carry`);
   }
+  // How fast people pick: empty is not said and the room's own is the placeholder; typed, it goes into the room, the address,
+  // the callback and the changed room; far from shelf picking or beyond what the room can give it is asked back, never
+  // refused; a wrong number is said and not sent; the drawing does not move with it. (The example room with a basket: the
+  // count gives 66 to 153 lines an hour, its own 119; with a cart 104 to 324.)
+  {
+    const p = page("example", { lang, people: true }), input = p.doc.byId("rm-pace"), ask = () => p.doc.byId("rm-pace-ask").textContent, n = lab.roomWords.words(lang).num;
+    const svg = () => JSON.stringify(p.byClass("rm-drawing").map((d) => d.children.map((c) => c.attributes)));
+    const m = p.api.model().pace, drawn = svg();
+    ok(p.api.payload().room.pace === null && !/-p\d/.test(p.location.search) && ask() === "", `${lang} pace: not said, yet sent or asked back`);
+    ok(p.text().includes(W.pace.label) && p.text().includes(W.pace.help) && p.doc.find((n2) => n2.tagName === "label" && n2.attributes.for === "rm-pace"), `${lang} pace: the question, its help and its label`);
+    ok(m.own > m.lo && m.own < m.hi && input.attributes.placeholder === W.pace.about(n(m.own)), `${lang} pace: the room's own as the placeholder: ${input.attributes.placeholder} (${m.lo} to ${m.hi})`);
+    p.type("rm-pace", "80", false);
+    ok(p.api.payload().room.pace === 80 && /-p80(&|$)/.test(p.location.search) && p.rooms.at(-1).room.pace === 80 && p.rooms.at(-1).guessed === false && ask() === "", `${lang} pace: 80 in the room, the address and the callback, not asked back`);
+    ok(svg() === drawn, `${lang} pace: the drawing changed with the pace`);
+    ok(page("example", { lang, search: p.location.search }).doc.byId("rm-pace").value === "80", `${lang} pace: not read back from the address`);
+    p.type("rm-pace", "152", false); ok(ask() === W.pace.fastBasket(n(152)), `${lang} pace: above 150 with a basket not asked back: "${ask()}"`);
+    p.type("rm-pace", "160", false); ok(ask() === W.pace.roomHigh(n(160), n(m.hi)) && p.api.payload().room.pace === 160, `${lang} pace: beyond the room not said, or not kept: "${ask()}"`);
+    p.type("rm-pace", "50", false); ok(ask() === W.pace.roomLow(n(50), n(m.lo)), `${lang} pace: under the room's least not said: "${ask()}"`);
+    p.type("rm-pace", "7,5x", false);
+    ok(input.attributes["aria-invalid"] === "true" && ask() === W.pace.bad && p.api.payload().room.pace === null && !/-p\d/.test(p.location.search), `${lang} pace: a wrong number not said, or sent`);
+    p.type("rm-pace", "", false); ok(input.attributes["aria-invalid"] === "false" && ask() === "" && p.api.payload().room.pace === null, `${lang} pace: emptied, still said`);
+    const cart = p.doc.byId("rm-carry-cart"); cart.checked = true; cart.fire("change"); p.run();
+    ok(input.attributes.placeholder === W.pace.about(n(p.api.model().pace.own)) && p.api.model().pace.own > m.own, `${lang} pace: the placeholder does not follow what people carry`);
+    p.type("rm-pace", "200", false); ok(ask() === "", `${lang} pace: 200 with a cart asked back`);
+    p.type("rm-pace", "310", false); ok(ask() === W.pace.fastCart(n(310)), `${lang} pace: above 300 with a cart not asked back: "${ask()}"`);
+    p.type("rm-pace", "150", false); ok(ask() === "", `${lang} pace: 150 with a cart asked back: "${ask()}"`);
+    // The changed room has the same people; the rooms tool's line counts their seconds a pick, and refuses a pace beyond the room in words.
+    p.press(p.ready()[0]);
+    const f = Room.readOrders(lab, { text: FILES.example }), st = p.api.state(), line = Room.lineOf(lab, lang, st, f);
+    ok(p.api.payload().then.pace === 150 && line.kind !== "refused" && say(p) === line.text, `${lang} pace: not in the changed room, or the line not the rooms tool's with it: "${say(p)}"`);
+    for (const [pace, carry] of [[900, 24], [50, null]]) {
+      const far = Room.lineOf(lab, lang, { ...st, now: { ...st.now, pace, carry } }, f);
+      ok(far.kind === "refused" && !broken(far.text) && !/pace=|--now|--then/.test(far.text) && (lang === "en" ? new RegExp(`\\b${pace}\\b`).test(far.text) : hangul(far.text)), `${lang} pace: ${pace} not refused in the page's words: "${far.text}"`);
+    }
+    p.press(p.one("rm-people"));
+    ok(p.asked.at(-1).room.pace === 150, `${lang} pace: not sent with the people button`);
+    // The placeholder and the bounds are the people count's own (question.js on the same room, file and carrier), "I don't know" included.
+    for (const [file, where] of [["example", "unknown"], ["webshop", "unknown"], ["webshop", "scattered"]]) for (const carry of [null, 24]) {
+      const fl = Room.readOrders(lab, { text: FILES[file] }), s0 = Room.startState(rc, "", fl.products, "m");
+      s0.now.carry = carry; s0.where = where;
+      const mm = Room.modelOf(lab, W, lang, s0, fl).pace, q = open({ text: FILES[file], encoding: null }, { room: { ...Room.formOfRoom(rc, s0.now), ...(carry && { carry }), ...(where !== "unknown" && { products: where }) } }, null);
+      const pp = q.forDay(q.asks.at(-1)).room.data.pace;
+      ok(Math.abs(mm.own - pp.own) <= 0.5 && Math.abs(mm.lo - pp.lo) <= 1 && Math.abs(mm.hi - pp.hi) <= 1, `${lang} pace ${file} ${where} ${carry}: the form ${mm.own}/${mm.lo}/${mm.hi}, people ${pp.own}/${pp.lo}/${pp.hi}`);
+    }
+    wholeText(p, `${lang} pace`);
+  }
+  // Without a file the room has no pace of its own: no placeholder, and only the plain questions back.
+  {
+    const p = page(null, { lang }), ask = () => p.doc.byId("rm-pace-ask").textContent;
+    ok(p.doc.byId("rm-pace").attributes.placeholder === undefined, `${lang} pace: a placeholder without a file`);
+    p.type("rm-pace", "10", false); ok(ask() === W.pace.slow(lab.roomWords.words(lang).num(10)), `${lang} pace: under 15 not asked back: "${ask()}"`);
+  }
 }
 
 // ---------- "What if" closed, the unit, the carry field, the limits sentence ----------
 for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
   const p = page("example", { lang, open: false }), hidden = (n) => n.hidden === true;
   ok(!p.api.open() && !/then=/.test(p.location.search) && p.api.payload().then === null && p.one("rm-line").textContent === "" && hidden(p.byClass("rm-figure")[1]) && hidden(p.one("rm-cols")), `${lang} closed: a changed room shown, sent or written`);
-  ok(p.byClass("rm-hint").every((n) => n.textContent === "" || n.attributes.id === "rm-carry-n-hint"), `${lang}: a range said before anybody went beyond it`);
+  ok(p.byClass("rm-hint").every((n) => n.textContent === "" || n.attributes.id === "rm-carry-n-hint" || n.attributes.id === "rm-pace-help"), `${lang}: a range said before anybody went beyond it`);
   ok(p.one("rm-cannot").textContent === W.cannot && !/\d/.test(W.cannot), `${lang}: the limits sentence holds numbers`);
   const toggle = p.one("rm-whatif");
   p.press(toggle);
@@ -268,6 +321,22 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
   ok(page(null, { lang, open: false, locale: "en-US", search: "?room=6-9.6-1.5-4-6-m-u" }).api.state().unit === "m", `${lang} unit: the address does not decide`);
 }
 for (const [loc, unit] of [["en-US", "ft"], ["en-GB", "m"], ["es-419", "m"], ["my-MM", "ft"], ["en-Latn-US", "ft"], ["en-LR", "ft"], ["", "m"], [null, "m"], ["en-USA", "m"], ["usa", "m"]]) ok(Room.unitOf(loc, "en") === unit, `unit of ${loc}`);
+
+// ---------- the words in the drawing, narrowest room to widest ----------
+// "Packing" is written only inside the walls (its width from its letters, measured on the screen by scripts/e2e/room.js), and
+// the scale bar stands in the margin left of packing: 1 m, or 5 ft (3 ft where 5 does not fit) with its words, never beyond
+// the drawing's edge. The narrowest rooms of the range are one aisle of 1.2 and of 1.5 m (2.2 and 2.5 m, 7.2 and 8.2 ft, wide).
+for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) for (const unit of ["m", "ft"]) {
+  const em = [...W.key.packing].reduce((n, c) => n + (c.charCodeAt(0) > 0x2e80 ? 1 : c === " " ? 0.3 : 0.58), 0), kept = [];
+  for (const r of [[L.aisles[0], L.bays[0], L.aisleWidthM[0]], [1, 10, 1.5], [2, 8, 1.5], [6, 8, 1.5], [L.aisles[1], L.bays[1], L.aisleWidthM[1]]]) {
+    const st = { unit, now: { aisles: r[0], bays: r[1], widthM: r[2], levels: 4, perShelf: 6, carry: null, pace: null }, where: "unknown", change: {} };
+    const d = Room.modelOf(lab, W, lang, st, null).now.drawing, fs = d.font, x0 = d.walls.x + d.wall / 2, x1 = d.walls.x + d.walls.w - d.wall / 2, l = d.label, b = d.bar;
+    ok(!l || (l.anchor === "end" ? l.x - em * fs >= x0 && l.x <= x1 : l.x >= x0 && l.x + em * fs <= x1) && l.y - fs >= d.strip.y, `${lang} ${unit} ${r.join("x")}: "${W.key.packing}" beyond the walls`);
+    kept.push(!!l);
+    ok(b.x + b.len <= x0 - d.wall && b.x - 0.05 >= 0 && b.len === (unit === "ft" ? b.ft * 0.3048 : 1) && (unit === "m" || [3, 5].includes(b.ft)), `${lang} ${unit} ${r.join("x")}: the bar ${b.x} + ${b.len} (${b.ft} ft) not in the margin left of the walls at ${x0}`);
+  }
+  ok(!kept[0] && kept[2] && kept[3] && kept[4], `${lang} ${unit}: "${W.key.packing}" left out or kept where it should not be: ${kept}`);
+}
 
 // ---------- one round ----------
 {
@@ -389,8 +458,9 @@ function timing() {
   // What the form adds to a visit when it is plugged in, before compression (roomlab.js, the count, comes on top: about 105 KB built).
   // 52,000 until 2026-12-27; 68,000 since the drawing became a room (walls, racks, measures, one round of the file) and the form three steps;
   // 69,000 for the button that makes room for the file's products and the people button that waits for it; 70,000 (2026-12-27)
-  // for "Try a change" (whatIf) and the changed room's people button.
-  ok(bytes[0] + bytes[1] < 70000, `room.js and room.css are ${bytes[0] + bytes[1]} bytes, more than 70,000`);
+  // for "Try a change" (whatIf) and the changed room's people button; 74,000 (2026-12-27) for the question how fast people pick; 76,000
+  // (2026-12-27) for "Packing" written only inside the walls, the bar in feet and the notes under the drawing.
+  ok(bytes[0] + bytes[1] < 76000, `room.js and room.css are ${bytes[0] + bytes[1]} bytes, more than 76,000`);
   console.log(`room.js ${bytes[0]} and room.css ${bytes[1]} bytes; a key press ${times[15].toFixed(1)} ms (median of 30, the example)`);
   console.log(`test_ask_room: ${checks} checks passed`);
 }

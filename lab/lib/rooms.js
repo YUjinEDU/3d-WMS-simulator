@@ -12,18 +12,22 @@
 // front of every aisle), scattered (in no order) or unknown; in the room after a change also closed-up (the products moved
 // up towards packing in their order, the far places left empty).
 const rc = require("./roomCount");
+const pace = require("./pace");
+const { buildDefaultParams } = require("../../src/core/sim/parameters");
 const { placeList } = require("./roomWhere");
 // The ways a shop's codes may run that its list does not say: the first is assumed (the guides' usual rule), the others counted.
 const WAYS = Object.freeze([{ bay1: "packing", sides: "odd-even" }, { bay1: "back", sides: "odd-even" }, { bay1: "packing", sides: "along" }, { bay1: "back", sides: "along" }]);
 
 // SIMULATED: the largest difference in walking of the 18 simulated pairs (docs/design/two-rooms.md "The first result", 1 to 8 %).
 const CARRY = rc.LIMITS.carry; // shoe boxes on one trip: one in the hand to a cart of 24 (the reason is at roomCount.js LIMITS)
+// Order lines one person picks in an hour of picking (pace=, docs/design/pace.md): what the room allows is said apart (lab/lib/pace.js).
+const PACE = [1, 1000];
 const FT = 0.3048, MARGIN = 0.02, SMALL = 0.05, SIMULATED = 0.08, DAYS = 20, SEEDS = [1, 2, 3], WIDTH = 1.5, PER_SHELF = rc.PILOT.productsPerShelf;
 const RULES = ["beside-packing", "fronts", "scattered"];
 const WHERE = new Set([...RULES, "unknown"]), WHERE_THEN = new Set([...RULES, "closed-up"]);
 const KEYS = { aisles: "aisles", aisle: "aisles", length: "length", aislelength: "length", long: "length", width: "width", aislewidth: "width", wide: "width",
   shelves: "shelves", shelf: "shelves", levels: "shelves", high: "shelves", pershelf: "perShelf", productspershelf: "perShelf", onashelf: "perShelf",
-  bay: "bayLength", baylength: "bayLength", carry: "carry", carries: "carry", tote: "carry", building: "building", buildingwidth: "buildingWidth", buildingdepth: "buildingDepth", products: "products", stand: "products", unit: "unit", packing: "packing", table: "packing" };
+  bay: "bayLength", baylength: "bayLength", carry: "carry", carries: "carry", tote: "carry", pace: "pace", linesanhour: "pace", building: "building", buildingwidth: "buildingWidth", buildingdepth: "buildingDepth", products: "products", stand: "products", unit: "unit", packing: "packing", table: "packing" };
 // Where the packing table stands on the front wall (roomCount PACKING_SIDES), as the page draws the room: packing at the bottom, aisle 1 on the left.
 const PACKING_NAMES = { middle: "middle", centre: "middle", center: "middle", mid: "middle", left: "left", right: "right", frontmiddle: "middle", frontleft: "left", frontright: "right" };
 const RULE_NAMES = { "beside-packing": "beside-packing", besidepacking: "beside-packing", nearest: "beside-packing", sellers: "beside-packing", fronts: "fronts", front: "fronts",
@@ -45,6 +49,13 @@ function lengthOf(key, v) {
 function wholeOf(key, v, lo, hi) {
   const n = typeof v === "number" ? v : /^\d+$/.test(String(v).trim()) ? Number(String(v).trim()) : NaN;
   if (!Number.isInteger(n)) throw new RoomError("notWhole", { key, value: String(v), lo, hi });
+  if (n < lo || n > hi) throw new RoomError("outOfRange", { key, value: n, lo, hi });
+  return n;
+}
+
+function numberOf(key, v, lo, hi) {
+  const n = typeof v === "number" ? v : /^\d+(\.\d+)?$/.test(String(v).trim().replace(",", ".")) ? Number(String(v).trim().replace(",", ".")) : NaN;
+  if (!Number.isFinite(n)) throw new RoomError("notNumber", { key, value: String(v), lo, hi });
   if (n < lo || n > hi) throw new RoomError("outOfRange", { key, value: n, lo, hi });
   return n;
 }
@@ -92,6 +103,9 @@ function readRoom(spec, base = null, { defaults = {}, bays: listBays = null } = 
   if (f.carry !== undefined) { const n = wholeOf("carry", f.carry, CARRY[0], Infinity); if (n > CARRY[1]) throw new RoomError("carryRange", { value: n, hi: CARRY[1] }); v.carry = n; }
   // What people carry is the same before and after: the count compares rooms, not totes.
   if (base && f.carry !== undefined && v.carry !== (base.values.carry ?? rc.TOTE_UNITS)) throw new RoomError("carryThen", { from: base.values.carry ?? rc.TOTE_UNITS, to: v.carry });
+  if (f.pace !== undefined) v.pace = numberOf("pace", f.pace, PACE[0], PACE[1]);
+  // How fast people pick is the same before and after: it is the people's, not the room's.
+  if (base && f.pace !== undefined && v.pace !== base.values.pace) throw new RoomError("paceThen", { from: base.values.pace ?? null, to: v.pace });
   if (f.packing !== undefined) {
     const p = PACKING_NAMES[String(f.packing).toLowerCase().replace(/[-_\s]/g, "")];
     if (!p) throw new RoomError("notPacking", { value: String(f.packing) });
@@ -185,7 +199,17 @@ function compare(inputs, now, then, { productsKept = null, pass = null, where = 
   const rules = asked.filter((r) => r === "scattered" || r === "given" || !out.oneDay); // best sellers need other days; the list does not
   if (!rules.length || (out.oneDay && (target === "beside-packing" || target === "fronts"))) throw new RoomError("bestNeedsDays", { rule: rules.length ? target : now.products }, false);
   out.skipped = asked.filter((r) => !rules.includes(r));
-  const days = chosen.map((d) => (d === chosen[0] ? first : rc.prepareDay(inputs, d.day, { toteUnits: tote })));
+  // pace=: the visitor's lines an hour as seconds a visit (lab/lib/pace.js on the first day in the room now, products in no
+  // order), for the time an aisle is in use; the same people after the change. Without it the engine's own 15.1 s.
+  let visitSec = rc.VISIT_SEC;
+  if (now.values.pace !== undefined) {
+    const c = rc.countRoom(nowRoom, first, { rule: "scattered", seed: SEEDS[0] }), parts = pace.paceParts(first, c, { ...buildDefaultParams(), tripUnits: tote, lineRule: "visit" });
+    const s = pace.pickSecFor(parts, now.values.pace), b = pace.paceBounds(parts);
+    if (s === null) throw new RoomError(now.values.pace > b.hi ? "paceHigh" : "paceLow", { pace: now.values.pace, lo: Math.ceil(b.lo), hi: Math.floor(b.hi), carry: tote }, false);
+    visitSec = Math.round(s * 10) / 10;
+  }
+  out.pace = now.values.pace ?? null; out.visitSec = visitSec;
+  const days = chosen.map((d) => rc.prepareDay(inputs, d.day, { toteUnits: tote, visitSec }));
   out.days = days.map((d) => ({ day: d.day, orders: d.orders.length, units: d.units, trips: d.trips.length, byOrders: d.byOrders }));
   // One rule on the days: plOf(seed) -> the places of the room now (a rule, or the shop's own list as "given").
   const ruleOf = (r, plOf) => {
@@ -294,4 +318,4 @@ function numberingOf(v) {
   return { way: way ? out : null, gaps };
 }
 
-module.exports = { partsOf, numberingOf, readRoom, compare, need, changesOf, RoomError, RULES, WAYS, MARGIN, SMALL, SIMULATED, CARRY, FT, DAYS, SEEDS };
+module.exports = { partsOf, numberingOf, readRoom, compare, need, changesOf, RoomError, RULES, WAYS, MARGIN, SMALL, SIMULATED, CARRY, PACE, FT, DAYS, SEEDS };

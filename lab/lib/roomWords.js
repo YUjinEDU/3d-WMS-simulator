@@ -4,6 +4,8 @@
 const FT = 0.3048;
 const rc = require("./roomCount"); // LIMITS: the form's range, written once
 const num = (n) => Math.round(n).toLocaleString("en-US");
+const ord = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
+const part = (v) => (/^\d+$/.test(String(v)) ? String(Number(v)) : String(v)); // "03" is bay 3; letters as written
 const EN = {
   len: (m, unit) => (unit === "ft" ? `${(m / FT).toFixed(m / FT >= 20 ? 0 : 1)} ft` : `${+m.toFixed(1)} m`),
   pct: (x) => { const a = Math.abs(100 * x); return `${a >= 1 ? a.toFixed(0) : a.toFixed(1)} %`; },
@@ -39,6 +41,11 @@ const EN = {
   listWay: (w, way) => `Your bays as you said: ${w.wayName(w, way)}.`,
   // people --room --where: the way taken when the list does not say it, and how far the other ways move this day's walking.
   listWaysWalk: (w, x) => `Your list does not say which end of an aisle is bay 1, nor whether odd and even bays face each other across it; taken: ${w.wayName(w, x.way)}. Read the other ways, the walking of this day is ${x.ways.matters ? `${w.signed(w, x.ways.lo)} to ${w.signed(w, x.ways.hi)}: say how your bays run` : "about the same"}.`,
+  // One of the visitor's own codes as it was read (roomWhere.js w.read), and where that puts it in the room (in: question.js
+  // whereData): the sentence under the answer, because a list read wrongly gives a confident wrong room.
+  listRead: (w, r) => `"${r.code}" was read as aisle ${part(r.aisle)}, bay ${part(r.bay)}, ${r.shelf === null ? "no shelf" : `shelf ${part(r.shelf)}`}${r.in ? `: in the room ${[
+    ...(r.in.aisles > 1 ? [`the ${ord(r.in.aisle)} of ${num(r.in.aisles)} aisles from the left`] : []), `the ${ord(r.in.fromPacking)} bay from packing`, ...(r.in.shelves > 1 ? [`the ${ord(r.in.shelf)} of ${num(r.in.shelves)} shelves`] : [])].join(", ")}` : ""}.${r.in ? ` ${w.listReadCheck}` : ""}`,
+  listReadCheck: "If your codes do not run so, this answer is for another room: say how they run with --parts and --numbering.",
   listLabels: (w, ex) => `Your codes name their own parts (like "${ex}") and are read by those names.`,
   listRoom: (w, r) => `Your list has ${w.count(r.aisles, "aisle", "aisles")} with up to ${w.count(r.bays.along, "bay", "bays")} and ${r.shelves} ${r.shelves === 1 ? "shelf" : "shelves"}. Measure two things: how long a bay is and how wide an aisle, and give them as --now "bay=1.2 width=1.5" (or length= for a whole aisle).`,
   listRoomSides: (w, r) => `If odd and even bays face each other across the aisle, that is ${w.count(r.bays.parity, "bay", "bays")} along each aisle, and bay= counts so; length= says it if not.`,
@@ -79,7 +86,7 @@ const EN = {
   // n: the products closed up (all kept, when known; else the file's); known: whether the visitor said how many they keep.
   closeUp: (w, s, rule, n, known) => `Without moving a shelf: ${rule === "given" ? "with your products where they stand" : "with products in no order"}, closing up ${n === 1 ? "the one product on the place" : `all ${num(n)} products on the ${num(n)} places`} nearest packing (the far ones left empty) would walk ${w.pct(s.mean)} less${w.pct(s.max) === w.pct(s.min) ? "" : ` (${w.pct(s.max).replace(" %", "")} to ${w.pct(s.min)} over the days)`}${known ? "" : w.closeUpGuess}.`,
   closeUpGuess: "; that is your file's products only: products you keep that nobody ordered take places too and leave less to close up (--products says how many you keep)",
-  passNo: (w, r, b) => `If only one person fits in an aisle (${w.rule[r]}): the busiest aisle alone is in use about ${Math.round(b.now.mean)} minutes a day now and ${Math.round(b.then.mean)} after the change, at 15.1 s a visit. However many people you add, the last order cannot be packed sooner than that after the start.`,
+  passNo: (w, r, b, s = 15.1, pace = null) => `If only one person fits in an aisle (${w.rule[r]}): the busiest aisle alone is in use about ${Math.round(b.now.mean)} minutes a day now and ${Math.round(b.then.mean)} after the change, at ${s.toFixed(1)} s a visit${pace === null ? "" : ` (your ${num(pace)} lines an hour)`}. However many people you add, the last order cannot be packed sooner than that after the start.`,
   // The last line of the terminal: what the visitor can also say, as people's "You can also say".
   also: (w, list) => `You can also say: ${list.map((o) => `${o.example}${o.in ? ` in ${o.in}` : ""} (${w.alsoWhat[o.option]})`).join(", ")}.`,
   alsoWhat: { carry: "how many shoe boxes one person carries on a trip", numbering: "which end of an aisle is bay 1, and whether odd and even bays face each other", parts: "which part of a place is the aisle, the bay and the shelf", where: "where your products stand: beside-packing, fronts or scattered", list: "your own list of where each product stands", pass: "two people cannot pass each other in your aisles: the busiest aisle then sets a limit", start: "when work starts", cutoff: "when the day's orders close" },
@@ -152,6 +159,10 @@ const EN = {
     bayNeedsList: () => "bay= is the length of one bay, counted with the bays of your list: give --where as well, or length= for a whole aisle.",
     needsWhere: (w, v) => `--${v.key} is about your list of where products stand: give --where stock.csv as well.`,
     carryThen: (w, v) => `What people carry is the same before and after (${v.from} shoe boxes now, ${v.to} after): the count compares rooms. Give carry= in --now only.`,
+    paceThen: (w, v) => `How fast people pick is the same before and after (${v.from === null ? "not said" : `${v.from} lines an hour`} now, ${v.to} after): it is your people's, not the room's. Give pace= in --now only.`,
+    notNumber: (w, v) => `${v.key}=${v.value} must be a number from ${v.lo} to ${v.hi}.`,
+    paceHigh: (w, v) => `${v.pace} order lines an hour cannot be picked in this room with ${v.carry} shoe ${v.carry === 1 ? "box" : "boxes"} on a trip: even at 3 s a pick, the walk and the start and end of each trip leave ${v.hi} at most. More on one trip (carry=), or a shorter walk, would allow more.`,
+    paceLow: (w, v) => `${v.pace} order lines an hour is slower than picking from shelves: at a minute a pick this room still gives ${v.lo}. Count the lines of the hours of picking only, not of breaks or other work.`,
     lengthAndBay: () => "Give either length= (an aisle) or bay= (one bay), not both.",
     listFew: (w, v) => `Your list has a place for ${v.placed} of the ${w.nOf(v.ordered, "product", "products")} ordered (fewer than half): the products' names may be written another way in the list. Check the product column of both files.`,
     whereNeedsRoom: () => "--then needs --now as well; with --where, --now needs only the length and width of an aisle.",
@@ -182,7 +193,7 @@ const EN = {
 // The page's form (src/ask/room.js): the same sentences where they name no option of the command line (--now, then=,
 // products=, --where ...): the form has fields for those. Chosen by render(d, { page: true }) and errorWords(e, lang, { page: true }).
 const FIELD = { aisles: "the number of aisles", length: "the aisle length", width: "the aisle width", shelves: "the shelves", perShelf: "products on a shelf", carry: "what people carry",
-  buildingWidth: "the building", buildingDepth: "the building", bayLength: "the bay length", "--now": "the room as it is now" };
+  pace: "the order lines an hour", buildingWidth: "the building", buildingDepth: "the building", bayLength: "the bay length", "--now": "the room as it is now" };
 const field = (k) => FIELD[k] ?? k;
 EN.page = {
   oneDay: "Your file has one day, so the room is filled only with that day's products and walking comes out too short; say how many different products you keep.",
@@ -192,6 +203,7 @@ EN.page = {
   listRoom: (w, r) => `Your list has ${w.count(r.aisles, "aisle", "aisles")} with up to ${w.count(r.bays.along, "bay", "bays")} and ${r.shelves} ${r.shelves === 1 ? "shelf" : "shelves"}. Measure two things: how long a bay is and how wide an aisle.`,
   listRoomSides: (w, r) => `If odd and even bays face each other across the aisle, that is ${w.count(r.bays.parity, "bay", "bays")} along each aisle.`,
   listAskHow: () => "Say which part is which.",
+  listReadCheck: "If your codes do not run so, this answer is for another room: say how they run.",
   // On the page nothing is typed: the question without its setting (the form asks it).
   listSays: (s) => String(s).replace(/ (?:Add|Name it with|say so with) --column .*?(?: to say so)?\.(?= |$)/g, "").replace(/--column "(\w+)=([^"]*)"/g, '"$2" as the $1'),
   note: {
@@ -209,6 +221,9 @@ EN.page = {
     bayNeedsList: () => "The length of one bay is counted with the bays of your list: give the list as well, or the length of a whole aisle.",
     needsWhere: () => "This is about your list of where products stand: give the list as well.",
     carryThen: (w, v) => `What people carry is the same before and after (${v.from} shoe boxes now, ${v.to} after): the count compares rooms.`,
+    paceThen: (w, v) => `How fast people pick is the same before and after (${v.from === null ? "not said" : `${v.from} lines an hour`} now, ${v.to} after): it is your people's, not the room's.`,
+    notNumber: (w, v) => `${w.cap(field(v.key))}, ${v.value}, must be a number from ${v.lo} to ${v.hi}.`,
+    paceHigh: (w, v) => `${v.pace} order lines an hour cannot be picked in this room with ${v.carry} shoe ${v.carry === 1 ? "box" : "boxes"} on a trip: even at 3 s a pick, the walk and the start and end of each trip leave ${v.hi} at most. More on one trip, or a shorter walk, would allow more.`,
     lengthAndBay: () => "Give either the length of an aisle or of one bay, not both.",
     whereNeedsRoom: () => "A change needs the room as it is now as well.",
     notLength: (w, v) => `${w.cap(field(v.key))}, ${v.value}, is not a length: write metres (12 or 12m) or feet (40ft).`,
@@ -324,7 +339,7 @@ function render(d, ctx = {}, lang = "en") {
   const sc = d.rules.find((r) => r.rule === "scattered" || r.rule === "given");
   if (d.then.fit.places !== d.now.fit.places) for (const r of d.rules) if (r.parts && r.verdict !== "same" && d.changes.some((c) => c.code !== "products")) { limit.push(w.parts(w, r.parts, d.rules.length > 1 ? r.rule : null)); break; } // the split of a change that is about nothing is noise
   if (sc?.closeUp && !d.changes.some((c) => c.code === "products")) limit.push(w.closeUp(w, sc.closeUp, sc.rule, d.kept ?? d.products, d.productsKept !== null && d.productsKept !== undefined));
-  if (d.pass === false) for (const r of d.rules) limit.push(w.passNo(w, r.rule, r.busiest));
+  if (d.pass === false) for (const r of d.rules) limit.push(w.passNo(w, r.rule, r.busiest, d.visitSec ?? 15.1, d.pace ?? null));
   { const m = d.rules.map((r) => r.mostTrips).filter(Boolean).reduce((a, b) => (a && Math.max(a.now, a.then) >= Math.max(b.now, b.then) ? a : b), null);
     if (m && Math.max(m.now, m.then) > 0.5) limit.push(m.then > m.now ? w.mostTrips(w, m.thenAisle, m.then) : w.mostTrips(w, m.nowAisle, m.now)); }
   assumptions.push(w.days(w, n, d.allDays ?? n), w.rules(w, d.rules.map((r) => r.rule), d.changes.some((c) => c.code === "packing" && c.kept)), w.tote(w, d.toteUnits ?? 4, !!d.toteGiven), ...(d.days.some((x) => x.byOrders > 0) ? [w.cartOrders(w, d.orderCap)] : []), w.notCounted);
@@ -367,4 +382,4 @@ function text(r, lang = "en") {
 }
 
 EN.lessWord = "less"; EN.moreWord = "more";
-module.exports = { render, text, words, errorWords, changeWords, EN };
+module.exports = { render, text, words, errorWords, changeWords, partsText, EN };
