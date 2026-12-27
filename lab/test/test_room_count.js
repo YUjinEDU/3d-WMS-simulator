@@ -126,8 +126,9 @@ run("relations: the difference in two parts, from the number of places and from 
     // Equal numbers of places: the first part is exactly 0. Equal rooms: both are.
     if (c.now.fit.places === c.changed.fit.places) assert.equal(c.parts.places.metres, 0, "equal places, places part");
     if (now === changed) { assert.equal(c.parts.shape.metres, 0); assert.equal(c.diff.metres, 0); }
-    // Best sellers already stand closed up from packing: the places part and the close-up gain are 0.
-    if (places.rule === "sellers") { assert.equal(c.parts.places.metres, 0); assert.equal(c.closeUp.diff.metres, 0); }
+    // Best sellers already stand closed up from packing: the close-up gain is 0. (The places part is not 0 under best
+    // sellers: the middle room has shorter aisles than the larger room.)
+    if (places.rule === "sellers" && c.closeUp) assert.equal(c.closeUp.diff.metres, 0);
     n++;
   }
   console.log(`     ${n} pairs of rooms: the parts add up, equal places give 0 for the first part, equal rooms 0 for both`);

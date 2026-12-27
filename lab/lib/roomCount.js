@@ -222,8 +222,26 @@ function rankProducts(day, places) {
 }
 
 /** Product -> walk slot (index in walk order of the cells), and the problems; slot k is shelf locs[floor(k / perShelf)]. */
+/**
+ * The places in use, as walk slots in walk order: the first `limit`, less `emptyBack` taken from the back bay rows (bay 1
+ * first, the farthest from packing first within a row), as when a room has a few more places than it should hold.
+ */
+function usableSlots(room, pl, limit = pl.slots, emptyBack = 0) {
+  const per = room.productsPerShelf, empty = new Set();
+  if (emptyBack > 0) {
+    const back = pl.locs.map((l, k) => ({ k, bay: Number(l.id.split("-")[2]), cost: l.cost, id: l.id }))
+      .sort((a, b) => a.bay - b.bay || b.cost - a.cost || (a.id < b.id ? 1 : -1));
+    for (const l of back) { for (let c = per - 1; c >= 0 && empty.size < emptyBack; c--) empty.add(l.k * per + c); if (empty.size >= emptyBack) break; }
+  }
+  const out = [];
+  for (let k = 0; k < Math.min(limit, pl.slots); k++) if (!empty.has(k)) out.push(k);
+  return out;
+}
+
 function placeProducts(room, pl, day, places, carry = null) {
-  const from = carry && carry.slotOf, limit = carry && carry.limit !== undefined ? Math.min(carry.limit, pl.slots) : pl.slots;
+  const from = carry && carry.slotOf;
+  const usable = carry && (carry.limit !== undefined || carry.emptyBack) ? usableSlots(room, pl, carry.limit ?? pl.slots, carry.emptyBack ?? 0) : null;
+  const slotAt = (k) => (usable ? usable[k] : k), limit = usable ? usable.length : pl.slots;
   const per = room.productsPerShelf, slotOf = new Map(), problems = [];
   if (places.rule === "given" && !from) {
     const list = places.list ?? {}, taken = new Map();
@@ -246,7 +264,7 @@ function placeProducts(room, pl, day, places, carry = null) {
     const entries = [...from.entries()].sort((a, b) => a[1] - b[1] || byKey(a[0], b[0])), P = entries.length;
     // limit: only the first `limit` places along the walk in use (the farthest ones left empty).
     if (P > limit) return { slotOf, problems: ["the changed room has fewer places than there are products"] };
-    entries.forEach(([p, k], i) => slotOf.set(p, Math.min(k, limit - (P - i))));
+    entries.forEach(([p, k], i) => slotOf.set(p, slotAt(Math.min(k, limit - (P - i)))));
     return { slotOf, problems };
   }
   const ranked = rankProducts(day, places);
@@ -256,7 +274,7 @@ function placeProducts(room, pl, day, places, carry = null) {
     const r = mulberry32((places.seed ?? 1) ^ 0x5bd1e995), perm = Array.from({ length: pl.slots }, (_, k) => k);
     for (let i = perm.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [perm[i], perm[j]] = [perm[j], perm[i]]; }
     ranked.order.forEach((p, k) => { if (k < pl.slots) slotOf.set(p, perm[k]); });
-  } else ranked.order.forEach((p, k) => { if (k < pl.slots) slotOf.set(p, k); });
+  } else ranked.order.forEach((p, k) => { if (k < limit) slotOf.set(p, slotAt(k)); });
   return { slotOf, problems };
 }
 
@@ -405,12 +423,14 @@ function assumedOf(room, day, places) {
  * product goes in the changed room (each keeps its number along the walk; `moves`). Under best sellers both rooms are
  * filled by the same ranking. So the two rooms differ only in their shape, never in a new draw of the map.
  *
- * parts: the difference in two parts that add up to it. A middle room has the shape of one room and only as many places in
- * use as the smaller room has, the farthest ones left empty: the room now with the changed room's number of places when the
- * changed room is the smaller, else the changed room with the number the room now has. "places" is what the number of places
- * in use does (middle minus now, or changed minus middle), "shape" the rest. With products kept in their order along the
- * walk, more places at the far end change nothing, so a larger changed room has a places part of 0; under best sellers, which
- * fill from packing outward, the places part is always 0.
+ * parts: the difference in two parts that add up to it. A middle room has the aisles, width and shelves of one room and as
+ * many places as the other: the larger room's aisles shortened to the fewest whole bays that still hold the smaller room's
+ * number of places, the few places over that left empty in its back bay row (bay 1, the farthest from packing first). When
+ * the changed room is the smaller, the middle room is the room now shortened, "places" = middle - now and "shape" =
+ * changed - middle; else it is the changed room shortened, "shape" = middle - now and "places" = changed - middle. Where a
+ * room with whole bays and exactly that number of places exists, the middle room is that room (nothing left empty).
+ * Products in the middle room are carried over from the room now as into the changed room (a list or a scattered map), or
+ * ranked as in both (best sellers).
  * closeUp: the room now with its products closed up towards packing in their order along the walk, the spare places all at
  * the far end: what leaving the farthest places empty gives without moving a shelf (null when the room has no spare place).
  */
@@ -427,12 +447,17 @@ function compareRooms(now, changed, day, places = { rule: "sellers" }) {
   } : null;
   let parts = null, closeUp = null;
   if (a.ok && b.ok) {
-    const smaller = b.fit.places < a.fit.places;
-    const m = smaller ? countRoom(now, day, places, carried ? carry(b.fit.places) : { slotOf: null, limit: b.fit.places })
-      : countRoom(changed, day, places, carried ? carry(a.fit.places) : { slotOf: null, limit: a.fit.places });
+    const smaller = b.fit.places < a.fit.places, big = smaller ? a : b, target = Math.min(a.fit.places, b.fit.places);
+    const perBay = big.room.aisles * 2 * big.room.levels * big.room.productsPerShelf;
+    const bays = Math.max(LIMITS.bays[0], Math.min(big.room.bays, Math.ceil(target / perBay)));
+    const emptyBack = bays * perBay - target;
+    // Equal numbers of places: the middle room is the larger room itself (so the places part is exactly 0).
+    const same = target === big.fit.places;
+    const shape = same ? big.room : { ...formOf(big.room), aisleLengthM: bays === big.room.bays ? big.room.aisleLengthM : +(bays * PILOT.bayLen).toFixed(1) };
+    const m = same ? big : countRoom(shape, day, places, { slotOf: carried ? a.slotOf : null, emptyBack });
     if (m.ok) {
       const placesPart = smaller ? walk(a, m) : walk(m, b), shapePart = smaller ? walk(m, b) : walk(a, m);
-      parts = { middle: { shapeOf: smaller ? "now" : "changed", placesInUse: Math.min(a.fit.places, b.fit.places), metres: m.walking.metres }, places: placesPart, shape: shapePart };
+      parts = { middle: { shapeOf: smaller ? "now" : "changed", aisles: big.room.aisles, bays, placesInUse: target, emptyBack, metres: m.walking.metres }, places: placesPart, shape: shapePart };
     }
     if (a.fit.spare > 0 && carried) {
       const c = countRoom(now, day, places, { slotOf: a.slotOf, limit: a.slotOf.size });
