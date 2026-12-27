@@ -35,7 +35,8 @@ h3 { font-size: 0.95rem; margin: 0 0 0.3rem; }
 /* minmax(0, ...): a column of plain 1fr or auto grows to the widest table inside it, and the table then never scrolls. */
 main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; padding: 1rem; }
 .answerslot:empty { display: none; }
-.answers { display: grid; gap: 1rem; min-width: 0; align-content: start; }
+.answers { min-width: 0; border-top: 1px solid var(--line); padding-top: 1rem; }
+#ask-race, #ask-more { margin-top: 1rem; }
 .yours { display: grid; gap: 1rem; align-content: start; }
 #ask-step-room { border-top: 1px solid var(--line); padding-top: 0.9rem; }
 .answer.warn, .answer.bad, .answer.busy { border-left: 3px solid var(--warn-line); padding-left: 0.8rem; }
@@ -166,7 +167,8 @@ footer p { margin: 0.25rem 0; }
   main { grid-template-columns: minmax(17rem, 21rem) minmax(0, 1fr); align-items: start; }
   .yours { grid-column: 1; grid-row: 1 / span 2; border-right: 1px solid var(--line); padding-right: 1.5rem; }
   #ask-room { grid-column: 2; grid-row: 1; }
-  .answers { grid-column: 2; grid-row: 1 / span 2; }
+  .answers { grid-column: 2; grid-row: 1 / span 2; border-top: 0; padding-top: 0; }
+  #ask-race { max-width: 50rem; }
   .room-open .answers { grid-row: 2; }
 }
 

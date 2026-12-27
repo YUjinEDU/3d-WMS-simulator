@@ -114,7 +114,7 @@ else (async () => {
     // and the 3D section do not, on one or two A4 pages. The PDF is kept beside the pictures; whether its text can be searched
     // is looked at there first (Chrome's PDF text is compressed).
     const printed = async (name, { scheme = "light", room = false } = {}) => {
-      await waitFor("!!document.querySelector('#ask-answer .take') && !!window.AskTake", 30000);
+      await waitFor("!!document.querySelector('#ask-more .take') && !!window.AskTake", 30000);
       const copy = JSON.parse(await ev("JSON.stringify({ text: AskTake.copyText(), head: document.getElementById('ask-head').textContent, rest: (document.querySelector('#ask-answer .rest') || {}).textContent || '', label: (document.querySelector('#ask-answer .label') || {}).textContent || '' })"));
       const lines = copy.text.split("\n");
       assert.ok(lines.includes(copy.head) && (!copy.rest || lines.includes(copy.rest)) && (!copy.label || lines.includes(copy.label)), `${name}: the copied text lacks the page's sentences: ${JSON.stringify(copy).slice(0, 600)}`);

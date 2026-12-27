@@ -36,7 +36,7 @@
     const out = [], put = (...x) => out.push(...x.filter((s) => s !== null && s !== undefined && s !== false));
     const day = m.days && m.days.options.find((o) => o.selected && o.value);
     put(m.label, day && day.text, "", m.headline, m.rest, m.restMore, m.listRead);
-    for (const p of m.parts || []) put("", `${p.title}: ${p.headline}`, p.rest, p.limit);
+    for (const p of m.parts || []) put("", `${p.title}: ${p.headline}`, p.rest, p.restMore, p.limit);
     put(m.limit, roomLine(W, asked), m.caution);
     for (const t of (m.tables || [m.table]).filter(Boolean)) put("", ...rowsOf(t));
     const a = m.assumed && [...m.assumed.open, ...m.assumed.more];

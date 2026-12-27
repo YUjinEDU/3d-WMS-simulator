@@ -465,7 +465,9 @@ for (const W of [EN, KO]) {
     const assumed = [...m.assumed.open, ...m.assumed.more];
     ok(lines.includes(W.assumedHead) && assumed.every((a) => lines.includes(`- ${a}`)), `take ${W.lang} ${name}: everything assumed, folded or not`);
     ok(lines.includes(`${W.title} · ${W.name}`) && lines.at(-1) === "https://site.test/", `take ${W.lang} ${name}: the page's title, its name and address at the end`);
-    ok([m.restMore, m.limit].every((s) => !s || lines.includes(s)), `take ${W.lang} ${name}: the folded sentences of the answer too`);
+    ok([m.restMore, m.limit, ...(m.parts || []).flatMap((p) => [p.restMore, p.limit])].every((s) => !s || lines.includes(s)), `take ${W.lang} ${name}: the folded sentences of the answer too`);
+    if (m.parts) { const fold = View.more(fakeDocument(), m, W), said = []; walk(fold, (n) => { if (n.tagName === "p") said.push(n.children.map((c) => c.data || "").join("")); });
+      ok(m.parts.every((p) => (!p.limit || said.includes(W.forDay(p.title, p.limit))) && (!p.restMore || said.includes(W.forDay(p.title, p.restMore)))), `take ${W.lang} ${name}: each day's limit and the rest of its paragraph in the fold, under the day's title`); }
     const room = asked && W.roomStep.yours(7, asked.unit === "ft" ? "31 ft" : "9.6 m", 4, W.roomStep.carry[24]);
     ok(asked ? lines.includes(room) : !lines.some((l) => l.startsWith(W.roomStep.yours(1, "", 1, null).slice(0, 8))), `take ${W.lang} ${name}: the room in step 2's words when it was asked in one (${room})`);
     const day = m.days && m.days.options.find((o) => o.selected && o.value);

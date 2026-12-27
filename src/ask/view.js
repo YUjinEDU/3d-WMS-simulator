@@ -100,7 +100,7 @@
       m.reading.fix && el("details", null, el("summary", null, m.reading.fix.summary), columnsForm(el, m.reading.fix, W, on, "ask-fix")));
     // A file of several days: each day's answer under its title, its chart on the scale of the other.
     const parts = m.parts && m.parts.map((p) => el("section", { class: `part ${p.tone}` }, el("h3", null, p.title), el("p", { class: "partline" }, p.headline),
-      p.chart && chart(el, p.chart), p.rest && el("p", { class: "rest" }, p.rest), p.limit && el("p", { class: "limit" }, p.limit)));
+      p.chart && chart(el, p.chart), p.rest && el("p", { class: "rest" }, p.rest))); // the rest of each day's paragraph and its limit: in the fold
     // The reader's reasons are English for now: marked so, for a screen reader on the Korean page.
     const reasons = m.refusal && el("ul", { class: "reasons", lang: W.lang === "en" ? null : "en" }, m.refusal.reasons.map((r) => el("li", null, r)), m.refusal.more && el("li", null, m.refusal.more));
     return el("section", { class: `answer ${m.tone}`, "aria-labelledby": "ask-head" }, el("div", { class: "said" },
@@ -135,6 +135,7 @@
     const el = maker(doc), items = (l) => el("ul", null, l.map((i) => el("li", null, i))), all = m.assumed ? [...m.assumed.open, ...m.assumed.more] : [];
     return el("div", { class: "more" }, (m.tables || [m.table]).filter(Boolean).map((t) => table(el, t)),
       el("details", { class: "fold assumed" }, el("summary", null, W.assumedHead), m.restMore && el("p", null, m.restMore), m.limit && el("p", { class: "limit" }, m.limit),
+        (m.parts || []).map((p) => [p.restMore && el("p", null, W.forDay(p.title, p.restMore)), p.limit && el("p", { class: "limit" }, W.forDay(p.title, p.limit))]),
         all.length ? items(all) : null, m.notCovered && el("div", { class: "uncovered" }, el("h3", null, W.notCoveredHead), items(m.notCovered))));
   }
 

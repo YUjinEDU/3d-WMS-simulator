@@ -187,7 +187,7 @@
       const each = answer.parts.map((p, i) => ({ p, w: (words.parts && words.parts[i]) || { ...p, title: W.partTitle(p.role, p.day) } }));
       const charts = chartsOf(each.filter((x) => x.p.decision).map((x) => ({ decision: x.p.decision, title: null })), W);
       let k = 0;
-      const parts = each.map(({ p, w }) => { const [h, rest] = firstSentence(w.answer || ""); return { title: w.title, headline: h, rest: rest || null, limit: (p.decision && w.limit) || null, chart: p.decision ? charts[k++] : null, tone: p.decision ? toneOf(p.decision) : "warn" }; });
+      const parts = each.map(({ p, w }) => { const [h, after] = firstSentence(w.answer || ""), [rest, restMore] = firstSentence(after); return { title: w.title, headline: h, rest: rest || null, restMore: restMore || null, limit: (p.decision && w.limit) || null, chart: p.decision ? charts[k++] : null, tone: p.decision ? toneOf(p.decision) : "warn" }; });
       const simulated = each.filter((x) => x.p.decision);
       const problems = unique(simulated.map((x) => x.w.problems || []));
       return { ...base, ...done, tone: parts.reduce((t, p) => (RANK[p.tone] > RANK[t] ? p.tone : t), "ok"), headline: words.answer, notice, parts,
