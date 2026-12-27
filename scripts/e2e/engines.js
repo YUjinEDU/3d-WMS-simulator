@@ -23,9 +23,11 @@ let playwright;
 try { playwright = require("playwright"); } catch (e) { console.error("playwright is not installed: in CI the engines job installs it (npm install --no-save playwright@<pinned>)"); process.exit(1); }
 
 const files = fs.mkdtempSync(path.join(os.tmpdir(), "engines-files-"));
-const { smallRows } = require("../test_ask_engine");
+const { smallRows, ROOM } = require("../test_ask_engine");
 const example = path.join(ROOT, "src/ask/examples/footwear-2023-01-12.csv"), small = smallRows(30);
-const CASES = [{ name: "example", file: example, url: "/ask/examples/footwear-2023-01-12.csv" }, { name: "30 orders", file: path.join(files, "small.csv"), url: "/files/small.csv" }];
+// The third: the same 30 orders in the visitor's own room (the form's object for the page, the text for the command line).
+const CASES = [{ name: "example", file: example, url: "/ask/examples/footwear-2023-01-12.csv" }, { name: "30 orders", file: path.join(files, "small.csv"), url: "/files/small.csv" },
+  { name: "30 orders in a room", file: path.join(files, "small.csv"), url: "/files/small.csv", room: ROOM }];
 fs.writeFileSync(CASES[1].file, [small.head.join(","), ...small.rows.map((r) => r.join(","))].join("\n") + "\n");
 
 const server = http.createServer((req, res) => {
@@ -36,9 +38,9 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(f).pipe(res);
 });
 
-function cli(file) {
+function cli(file, room) {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), "engines-cli-"));
-  const r = spawnSync(process.execPath, [path.join(ROOT, "lab/cli.js"), "people", file, "--json", "--jobs", "1"], { env: { ...process.env, WAREHOUSE_LAB_OUT: out }, encoding: "utf8", maxBuffer: 1 << 28 });
+  const r = spawnSync(process.execPath, [path.join(ROOT, "lab/cli.js"), "people", file, "--json", "--jobs", "1", ...(room ? ["--room", room.text] : [])], { env: { ...process.env, WAREHOUSE_LAB_OUT: out }, encoding: "utf8", maxBuffer: 1 << 28 });
   if (r.status !== 0) throw Error(`command line failed: ${r.stderr}`);
   const answer = JSON.parse(r.stdout), records = Object.fromEntries(answer.trials.map((t) => [t.id, JSON.parse(fs.readFileSync(path.join(out, "trials", t.id + ".json"), "utf8"))]));
   fs.rmSync(out, { recursive: true, force: true });
@@ -83,7 +85,7 @@ function compare(want, got) {
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const origin = `http://127.0.0.1:${server.address().port}`, report = { playwright: require("playwright/package.json").version, browsers: {} };
   console.log("command line: computing the two answers");
-  const wants = CASES.map((c) => cli(c.file));
+  const wants = CASES.map((c) => cli(c.file, c.room));
   let differ = 0;
   for (const name of BROWSERS) {
     let browser = null;
@@ -97,10 +99,10 @@ function compare(want, got) {
       const version = browser.version(), out = report.browsers[name] = { version, cases: {} };
       for (const [i, c] of CASES.entries()) {
         const started = Date.now();
-        const got = await page.evaluate(async (url) => {
-          const bytes = await (await fetch(url)).arrayBuffer(), answer = await window.AskEngine.ask({ name: "orders.csv", bytes }, { jobs: 2 });
+        const got = await page.evaluate(async ([url, room]) => {
+          const bytes = await (await fetch(url)).arrayBuffer(), answer = await window.AskEngine.ask({ name: "orders.csv", bytes }, { jobs: 2, ...(room && { room }) });
           return JSON.stringify({ answer, records: Object.fromEntries(answer.trials.map((t) => [t.id, JSON.parse(window.AskEngine.record(t.id))])) });
-        }, origin + c.url);
+        }, [origin + c.url, c.room ? c.room.object : null]);
         const result = compare(wants[i], JSON.parse(got));
         out.cases[c.name] = { seconds: Math.round((Date.now() - started) / 100) / 10, ...result };
         if (!result.same) differ++;

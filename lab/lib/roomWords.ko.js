@@ -2,6 +2,7 @@
 // The Korean table for roomWords.js (registered there as LANGS.ko): the same keys as its EN table (lab/test/test_rooms.js
 // checks), so that render(data, ctx, "ko") words the rooms answer in Korean.
 const FT = 0.3048;
+const { LIMITS } = require("./roomCount"); // the form's range, written once
 const num = (n) => Math.round(n).toLocaleString("ko-KR");
 const pctOf = (x) => { const a = Math.abs(100 * x); return `${a >= 1 ? a.toFixed(0) : a.toFixed(1)}%`; };
 const dir = (x) => (x < 0 ? "덜" : "더");
@@ -109,8 +110,8 @@ module.exports = {
     "          앞쪽에 포장대",
   ],
   fiveNumbers: [
-    "  aisles     통로가 몇 개인지 (4~12)",
-    "  length     통로 하나의 길이, 선반을 따라 (3.6~12m, 12~39ft)",
+    `  aisles     통로가 몇 개인지 (${LIMITS.aisles[0]}~${LIMITS.aisles[1]})`,
+    `  length     통로 하나의 길이, 선반을 따라 (${(LIMITS.bays[0] * 1.2).toFixed(1)}~${LIMITS.bays[1] * 1.2}m, ${Math.ceil(LIMITS.bays[0] * 1.2 / 0.3048)}~${Math.floor(LIMITS.bays[1] * 1.2 / 0.3048)}ft)`,
     "  width      통로 폭, 선반 사이의 빈 공간 (주지 않으면 1.5m)",
     "  shelves    선반이 몇 단인지 (1~6)",
     "  per-shelf  폭 1.2m(4ft) 선반 한 칸에 상품이 몇 가지 놓이는지 (주지 않으면 6)",

@@ -1,0 +1,357 @@
+// The room form of the answer page (src/ask/room.js) in Node, without a browser (about a second):
+//   words: the form's words (room.words.en.js / room.words.ko.js) have the same keys and arguments in both languages
+//   limits: every range, step, guess and address check comes from roomCount's LIMITS; widened limits pass unchanged
+//   address: ?room= and ?then= give the same rooms back; anything else in them is dropped and said, never shown
+//   states: no file, one day, several days, no dates, too small, each ready change at a limit, the changed room refused, feet,
+//           what people carry, in both languages: whole sentences only
+//   counts: the places, the drawing and the line are the count's and the rooms tool's own (the same sentence as the command line)
+//   view: built on a fake document; hostile product names and addresses end up nowhere; the people button only with its callback;
+//         an older count that ends later never overwrites a newer one; "What if" closed sends, counts and writes no changed room
+//   round: the line drawn for one round has the length of roomCount's tripLength on every trip and on random stops (packing
+//          level with an aisle or between two, one aisle to twenty, entered from the back); its metres are the count's
+// node scripts/test_ask_room.js
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const Room = require("../src/ask/room.js");
+const { makeDoc } = require("./lib/fakeDom");
+const EN = require("../src/ask/room.words.en.js"), KO = require("../src/ask/room.words.ko.js");
+const lab = { rc: require("../lab/lib/roomCount"), rooms: require("../lab/lib/rooms"), roomWords: require("../lab/lib/roomWords"), readTable: require("../lab/lib/orders").readTable };
+const rc = lab.rc, L = rc.LIMITS;
+let checks = 0;
+const ok = (cond, msg) => { assert.ok(cond, msg); checks++; };
+const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
+const HOSTILE = ['<img src=x onerror=alert(1)>', "<script>alert(2)</script>", '"><svg onload=alert(3)>'];
+const FILES = {
+  example: read("src/ask/examples/footwear-2023-01-12.csv"),           // one day, 260 products
+  webshop: read("lab/samples/people/webshop.csv"),                     // two days
+  orders: read("lab/samples/orders.csv"),
+  undated: "order,sku,qty\n" + Array.from({ length: 40 }, (_, i) => `o${i % 13},p${i % 17},${1 + (i % 3)}`).join("\n") + "\n",
+  hostile: "order,product,qty,time\n" + Array.from({ length: 48 }, (_, i) => `"${HOSTILE[i % 3]}${i % 9}",${JSON.stringify(HOSTILE[(i + 1) % 3] + (i % 13))},1,2026-12-2${1 + (i % 3)} 09:${String(10 + i).padStart(2, "0")}`).join("\n") + "\n",
+};
+
+// ---------- words ----------
+{
+  const walk = (a, b, at) => {
+    ok(typeof a === typeof b, `room words ${at}: ${typeof a} in English, ${typeof b} in Korean`);
+    if (typeof a === "function") ok(a.length === b.length, `room words ${at}: ${a.length} arguments in English, ${b.length} in Korean`);
+    if (a && typeof a === "object") { assert.deepEqual(Object.keys(b).sort(), Object.keys(a).sort(), `room words ${at}: keys differ`); checks++; for (const k of Object.keys(a)) walk(a[k], b[k], `${at}.${k}`); }
+  };
+  walk(EN, KO, "room");
+  const own = JSON.stringify([EN, KO], (k, v) => (typeof v === "function" ? String(v) : v));
+  for (const bad of [/\bseed/i, /\bwave/i, /\btick/i, /\bslot/i, /--now|--then|products=/, /시드/, /웨이브/]) ok(!bad.test(own), `room words use ${bad}`);
+  ok(!/[가-힣]/.test(JSON.stringify(EN, (k, v) => (typeof v === "function" ? String(v) : v))), "English room words hold Korean");
+}
+
+// ---------- limits ----------
+{
+  const lim = Room.limitsOf(rc);
+  ok(lim.aisles === L.aisles && lim.bays === L.bays && lim.widthM === L.aisleWidthM && lim.levels === L.levels && lim.perShelf === L.productsPerShelf, "limits are roomCount's");
+  const inside = (g, l) => g.aisles >= l.aisles[0] && g.aisles <= l.aisles[1] && g.bays >= l.bays[0] && g.bays <= l.bays[1] && g.levels >= l.levels[0] && g.levels <= l.levels[1] && g.perShelf >= l.productsPerShelf[0] && g.perShelf <= l.productsPerShelf[1];
+  const wide = { ...rc, LIMITS: Object.freeze({ aisles: [1, 20], bays: [1, 25], aisleWidthM: [0.8, 3], levels: [1, 8], productsPerShelf: [1, 60] }) };
+  const narrow = { ...rc, LIMITS: Object.freeze({ aisles: [4, 12], bays: [3, 10], aisleWidthM: [1.2, 2.4], levels: [1, 6], productsPerShelf: [1, 40] }) }; // written here, so that the comparison does not move with the count's own
+  for (const r of [rc, wide, narrow]) for (const n of [0, 1, 20, 58, 260, 855, 2654, 4985, 20000, 200000]) {
+    const g = Room.guess(r, n), places = g.aisles * 2 * g.bays * g.levels * g.perShelf;
+    ok(inside(g, r.LIMITS), `guess for ${n} products outside the limits: ${JSON.stringify(g)}`);
+    const most = r.LIMITS.aisles[1] * 2 * r.LIMITS.bays[1] * r.LIMITS.levels[1] * r.LIMITS.productsPerShelf[1];
+    if (n) ok(places >= Math.min(n, most), `guess for ${n} products holds only ${places}`);
+  }
+  // Widened limits: the steps, the typed values and the address take them as they come (30 m aisles, 20 aisles).
+  const s = { aisles: 19, bays: 24, widthM: 2.9, levels: 7, perShelf: 59 };
+  ok(Room.stepped(wide, "aisles", s, 1).aisles === 20 && Room.stepped(wide, "aisles", { ...s, aisles: 20 }, 1).aisles === 20, "widened: aisles step to 20 and stop");
+  ok(Room.readValue(wide, "length", "30", "m").bays === 25 && Room.readValue(narrow, "length", "30", "m") === null, "widened: a 30 m aisle is taken, and refused under narrower limits");
+  ok(Room.decode(wide, "20-30-1.5-8-60-m") && !Room.decode(narrow, "20-30-1.5-8-60-m"), "widened: the address takes 20 aisles of 30 m");
+  // Each end of today's limits, through the steps.
+  for (const [k, lo, hi] of [["aisles", L.aisles[0], L.aisles[1]], ["levels", L.levels[0], L.levels[1]], ["perShelf", L.productsPerShelf[0], L.productsPerShelf[1]]]) {
+    ok(Room.stepped(rc, k, { ...s, [k]: lo }, -1)[k] === lo && Room.stepped(rc, k, { ...s, [k]: hi }, 1)[k] === hi, `${k}: steps stop at ${lo} and ${hi}`);
+  }
+  ok(Room.stepped(rc, "length", { ...s, bays: L.bays[1] }, 1).bays === L.bays[1] && Room.stepped(rc, "width", { ...s, widthM: L.aisleWidthM[0] }, -1).widthM === L.aisleWidthM[0], "length and width steps stop at the limits");
+  ok(Room.readValue(rc, "length", "40", "ft").bays === 10 && Room.readValue(rc, "length", "12,0", "m").bays === 10 && Room.readValue(rc, "aisles", "8.5", "m") === null && Room.readValue(rc, "aisles", "1e1", "m") === null, "typed values: feet, a comma, no fractions of an aisle, no exponents");
+}
+
+// ---------- address ----------
+{
+  const st = { unit: "ft", now: { aisles: 8, bays: 10, widthM: 1.5, levels: 4, perShelf: 6, carry: 24 }, where: "fronts", change: { aisles: 9, bays: 9 } };
+  const q = Room.searchWith(rc, "?lang=ko&room=old&x=1", st);
+  ok(q === "?lang=ko&x=1&room=8-12-1.5-4-6-ft-f-c24&then=9-10.8-1.5-4-6-u", `address: ${q}`);
+  const back = Room.startState(rc, q, 100);
+  assert.deepEqual([back.unit, back.now, back.where, back.change], [st.unit, st.now, st.where, st.change], "address: the same rooms back"); checks++;
+  for (const bad of [...HOSTILE, "8-12-1.5-4-6-m-u-c0", "99-12-1.5-4-6", "8-12.5-1.5-4-6", "8-12-9-4-6", "8-12-1.5-4-6-m-z", "%E0%A4%A", "8-12-1.5-4-6-m-u-c1000"]) {
+    const s2 = Room.startState(rc, `?room=${encodeURIComponent(bad)}&then=${encodeURIComponent(bad)}`, 260);
+    ok(s2.note && s2.guessed && JSON.stringify(s2).indexOf("<") < 0 && !s2.change.aisles, `address ${bad}: not dropped and said`);
+  }
+  ok(Room.startState(rc, "?room=%E0%A4%A", 260).note, "address: a broken escape is dropped");
+}
+
+// ---------- the fake page ----------
+function page(name, { lang = "en", search = "", people = false, open = true, locale = "en-GB" } = {}) {
+  const doc = makeDoc(), slot = doc.createElement("div"), queue = [], replaced = [], rooms = [], asked = [];
+  doc.body.appendChild(slot);
+  const location = { search, hash: "" }, history = { state: null, replaceState: (s, t, url) => { replaced.push(url); location.search = url; } };
+  const api = Room.mount(slot, name ? { text: FILES[name] } : null, { lab, words: lang === "en" ? EN : KO, lang, document: doc, address: true, location, history,
+    schedule: (f) => { queue.push(f); return () => {}; }, onRoom: (r) => rooms.push(r), locale, ...(people && { onPeople: (r) => asked.push(r) }) });
+  const run = () => { while (queue.length) queue.shift()(); };
+  run();
+  if (open && !api.open()) { doc.find((n) => (n.attributes.class || "") === "rm-whatif").fire("click"); run(); }
+  const text = () => doc.findAll((n) => n.tagName === "#text").map((n) => n.data);
+  const byClass = (c) => doc.findAll((n) => (n.attributes.class || "").split(" ").includes(c));
+  const one = (c) => byClass(c)[0];
+  const ready = () => byClass("rm-ready");
+  const press = (node) => { node.fire("click"); run(); };
+  const type = (id, v, final = true) => { const i = doc.byId(id); i.value = v; i.fire("input"); if (final) i.fire("change"); run(); };
+  return { doc, slot, api, queue, run, replaced, rooms, asked, text, byClass, one, ready, press, type, location };
+}
+const broken = (s) => /undefined|NaN|\[object |function \(|=>|null/.test(s);
+const wholeText = (p, label) => { for (const s of p.text()) ok(!broken(s), `${label}: broken text "${s.slice(0, 120)}"`); };
+
+// ---------- states, both languages ----------
+for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
+  const hangul = (s) => /[가-힣]/.test(s), say = (p) => p.one("rm-line").textContent;
+  // No file: places only, no walking, the ready change that needs a file is off.
+  {
+    const p = page(null, { lang }), places = Room.guess(rc, 0);
+    wholeText(p, `${lang} no file`);
+    ok(p.one("rm-fit").textContent === W.fit.noFile(lab.roomWords.words(lang).num(places.aisles * 2 * places.bays * places.levels * places.perShelf)), `${lang} no file: places line`);
+    ok(say(p) === W.noFileLine && p.ready()[2].disabled, `${lang} no file: no walking line, products change off`);
+    ok(p.byClass("rm-face").every((n) => n.attributes.class === "rm-face") && p.byClass("rm-key").every((n) => n.hidden), `${lang} no file: no shades, no key`);
+    ok(!p.one("rm-people"), `${lang}: no people button without its callback`);
+  }
+  // One day: the products in no order, the third ready change closes them up, the line is the rooms tool's.
+  {
+    const p = page("example", { lang });
+    wholeText(p, `${lang} example`);
+    ok(p.one("rm-where").hidden && p.text().includes(W.whereOneDay), `${lang} example: one day said, no question where best sellers stand`);
+    ok(p.ready()[2].textContent === W.ready.closedUp, `${lang} example: closed up offered`);
+    ok(say(p) === W.changeSomething, `${lang} example: asks for a change first`);
+    for (const [i, b] of p.ready().entries()) {
+      ok(!b.disabled, `${lang} example: ready ${i} off`);
+      p.press(b);
+      ok(b.attributes["aria-pressed"] === "true" && !/rm-busy/.test(p.one("rm-line").attributes.class), `${lang} example: ready ${i} not pressed or still counting`);
+      ok(say(p) !== W.changeSomething && say(p) !== W.counting && say(p).startsWith(lab.roomWords.changeWords(lab.roomWords.words(lang), lab.rooms.changesOf(...[p.api.state()].map((x) => [{ room: Room.formOfRoom(rc, x.now) }, { room: Room.formOfRoom(rc, { ...x.now, ...x.change }), products: x.change.products || null }])[0]), "m").slice(0, 8)) && (lang === "en" || hangul(say(p))), `${lang} example: ready ${i} line "${say(p)}"`);
+      wholeText(p, `${lang} example ready ${i}`);
+    }
+    p.press(p.one("rm-back"));
+    ok(say(p) === W.changeSomething && p.one("rm-back").disabled, `${lang} example: back to the room as it is`);
+  }
+  // Several days: the question where best sellers stand; best sellers next to packing offered and counted.
+  {
+    const p = page("webshop", { lang });
+    ok(!p.one("rm-where").hidden && p.ready()[2].textContent === W.ready.sellers, `${lang} webshop: the question and best sellers offered`);
+    p.doc.byId("rm-where-beside-packing").checked = true; p.doc.byId("rm-where-beside-packing").fire("change"); p.run();
+    ok(p.ready()[2].textContent === W.ready.closedUp, `${lang} webshop: best sellers there already, closed up offered instead`);
+    ok(p.one("rm-shades").textContent === W.shades.sellers && p.byClass("rm-face").some((n) => /rm-s4/.test(n.attributes.class)) && p.byClass("rm-key").every((n) => !n.hidden), `${lang} webshop: drawn by best sellers, with the key`);
+    p.press(p.ready()[0]); wholeText(p, `${lang} webshop`);
+  }
+  // No dates: one day.
+  { const p = page("undated", { lang }); wholeText(p, `${lang} undated`); ok(p.text().includes(W.whereOneDay), `${lang} undated: one day`); }
+  // Too small (from the address): the products that do not fit and the single change that holds them; the changed room refused.
+  {
+    const p = page("example", { lang, search: "?room=4-3.6-1.5-1-6-m-u" }), w = lab.roomWords.words(lang);
+    const fit = p.one("rm-fit").textContent;
+    ok(fit.startsWith(W.fit.short("144", "260", "116")) && (fit.endsWith(W.fix.levels(1)) || fit.endsWith(W.fix.aisles(1)) || fit.includes(W.fix.length("").trim().slice(0, 6))), `${lang} too small: "${fit}"`);
+    ok(/rm-short/.test(p.byClass("rm-figure")[0].attributes.class), `${lang} too small: the drawing is marked`);
+    p.press(p.ready()[1]);
+    ok(say(p).startsWith(w.refusedHolds(w, "now", { places: 144, products: 260, spare: -116 }, null, "m").slice(0, 20)), `${lang} too small: the rooms tool refuses the room as given: "${say(p)}"`);
+    wholeText(p, `${lang} too small`);
+  }
+  // The changed room refused: one shelf instead of two.
+  {
+    const p = page("example", { lang });
+    const levels = p.api.state().now.levels;
+    p.press(p.doc.byId("rm-then-levels").parent.children[0]); // its - button
+    ok(p.api.state().change.levels === levels - 1 && /rm-refused/.test(p.one("rm-line").attributes.class), `${lang} changed room refused: "${say(p)}"`);
+  }
+  // At the limits: the ready changes that cannot be made are off, never "changes nothing".
+  {
+    const p = page("example", { lang, search: `?room=${L.aisles[1]}-${(L.bays[0] * rc.PILOT.bayLen).toFixed(1)}-${L.aisleWidthM[1]}-${L.levels[1]}-${L.productsPerShelf[1]}-m-u` });
+    ok(p.ready()[0].disabled && p.ready()[1].disabled && !p.ready()[2].disabled, `${lang} at the limits: aisle and wider off`);
+    for (const k of ["aisles", "width", "levels", "perShelf"]) {
+      const plus = p.doc.byId(`rm-now-${k}`).parent.children[2], hint = p.doc.byId(`rm-now-${k}-hint`), before = p.api.state().now;
+      ok(!plus.disabled && hint.textContent === "", `${lang} at the limits: ${k} + off, or its range said before anybody went there`);
+      p.press(plus);
+      const [lo, hi] = Room.limitsOf(rc)[k === "width" ? "widthM" : k].map((x) => (k === "width" ? lab.roomWords.words(lang).len(x, "m") : String(x)));
+      ok(JSON.stringify(p.api.state().now) === JSON.stringify(before) && hint.textContent === W.fields[k].hint(lo, hi), `${lang} at the limits: ${k} + moved, or the range not said: "${hint.textContent}"`);
+    }
+    wholeText(p, `${lang} limits`);
+  }
+  // Feet: said in feet, kept in metres; 40 ft is counted as 10 shelf bays.
+  {
+    const p = page("example", { lang });
+    p.press(p.doc.find((n) => n.attributes["data-unit"] === "ft"));
+    p.type("rm-now-length", "40");
+    ok(p.doc.byId("rm-now-length").value === "39.4" && p.api.state().now.bays === 10 && /-ft-/.test(p.location.search), `${lang} feet: ${p.doc.byId("rm-now-length").value}, ${p.location.search}`);
+    ok(/ft/.test(p.one("rm-floor-line").textContent), `${lang} feet: the floor in feet`);
+    p.type("rm-now-length", "4 0"); ok(p.doc.byId("rm-now-length").attributes["aria-invalid"] === "true" && p.api.state().now.bays === 10, `${lang} feet: a bad length is said and changes nothing`);
+  }
+  // What people carry: a choice and a number, in the address and the callback, the drawing's person carries it.
+  {
+    const p = page("example", { lang, people: true });
+    ok(p.text().includes(W.carry.unanswered(rc.TOTE_UNITS)), `${lang} carry: not chosen is said`);
+    const cart = p.doc.byId("rm-carry-cart"); cart.checked = true; cart.fire("change"); p.run();
+    ok(p.api.payload().room.carry === 24 && /-c24/.test(p.location.search) && p.rooms.at(-1).room.carry === 24, `${lang} carry: cart in the room, the address and the callback`);
+    const carrier = p.doc.find((n) => n.attributes.class === "rm-carrier");
+    ok(carrier && +carrier.attributes.height > 0.9, `${lang} carry: the person pushes a cart`);
+    p.type("rm-carry-n", "12", false);
+    ok(p.api.state().now.carry === 12 && p.doc.byId("rm-carry-other").checked, `${lang} carry: another number`);
+    p.press(p.ready()[0]);
+    { const f = Room.readOrders(lab, { text: FILES.example }), st = p.api.state(), basket = Room.lineOf(lab, lang, { ...st, now: { ...st.now, carry: null } }, f).text;
+      ok(!p.text().includes(W.carry.notCounted("12")) && say(p) === Room.lineOf(lab, lang, st, f).text && say(p) !== basket, `${lang} carry: the walking is not counted with the 12 pieces chosen: "${say(p)}" / "${basket}"`); }
+    // The people button: shown with its callback, and it gets the room.
+    p.press(p.one("rm-people"));
+    ok(p.asked.length === 1 && p.asked[0].room.aisles === p.api.state().now.aisles && p.asked[0].room.carry === 12 && p.asked[0].then, `${lang} people: the room goes to the callback`);
+    wholeText(p, `${lang} carry`);
+  }
+}
+
+// ---------- "What if" closed, the unit, the carry field, the limits sentence ----------
+for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
+  const p = page("example", { lang, open: false }), hidden = (n) => n.hidden === true;
+  ok(!p.api.open() && !/then=/.test(p.location.search) && p.api.payload().then === null && p.one("rm-line").textContent === "" && hidden(p.byClass("rm-figure")[1]) && hidden(p.one("rm-cols")), `${lang} closed: a changed room shown, sent or written`);
+  ok(p.byClass("rm-hint").every((n) => n.textContent === "" || n.attributes.id === "rm-carry-n-hint"), `${lang}: a range said before anybody went beyond it`);
+  ok(p.one("rm-cannot").textContent === W.cannot && !/\d/.test(W.cannot), `${lang}: the limits sentence holds numbers`);
+  const toggle = p.one("rm-whatif");
+  p.press(toggle);
+  ok(p.api.open() && toggle.attributes["aria-expanded"] === "true" && !hidden(p.byClass("rm-figure")[1]) && p.one("rm-line").textContent === W.changeSomething, `${lang} open: the second room not shown`);
+  p.press(p.ready()[0]);
+  ok(/then=/.test(p.location.search) && p.api.payload().then, `${lang} open: the change not in the address or the callback`);
+  p.press(toggle); const queued = p.queue.length;
+  ok(!p.api.open() && !/then=/.test(p.location.search) && p.api.payload().then === null && p.rooms.at(-1).then === null && queued === 0 && p.one("rm-line").textContent === "", `${lang} closed again: the changed room still sent or counted`);
+  p.press(toggle);
+  ok(p.ready()[0].attributes["aria-pressed"] === "true" && /then=/.test(p.location.search), `${lang} open again: the change was not kept`);
+  // The address with a changed room opens it.
+  ok(page("example", { lang, open: false, search: p.location.search }).api.open(), `${lang}: an address with then= did not open "What if"`);
+  // "Another number": its field only once it is chosen, and the sentence about a piece once.
+  const q = page("example", { lang, open: false }), box = q.one("rm-carry-other");
+  ok(hidden(box), `${lang} carry: the field for another number shown before it is chosen`);
+  const other = q.doc.byId("rm-carry-other"); other.checked = true; other.fire("change"); q.run();
+  ok(!hidden(box) && q.text().filter((t) => t.includes(W.carry.otherHint)).length === 1, `${lang} carry: the field not shown, or the piece said twice`);
+  // The unit: feet from the browser in the United States, metres elsewhere and in Korean; the address decides over both.
+  ok(page(null, { lang, open: false, locale: "en-US" }).api.state().unit === (lang === "ko" ? "m" : "ft") && page(null, { lang, open: false, locale: "de-DE" }).api.state().unit === "m", `${lang} unit: not guessed from the browser`);
+  ok(page(null, { lang, open: false, locale: "en-US", search: "?room=6-9.6-1.5-4-6-m-u" }).api.state().unit === "m", `${lang} unit: the address does not decide`);
+}
+for (const [loc, unit] of [["en-US", "ft"], ["en-GB", "m"], ["es-419", "m"], ["my-MM", "ft"], ["en-Latn-US", "ft"], ["en-LR", "ft"], ["", "m"], [null, "m"], ["en-USA", "m"], ["usa", "m"]]) ok(Room.unitOf(loc, "en") === unit, `unit of ${loc}`);
+
+// ---------- one round ----------
+{
+  // On every trip of the example and of two days, in rooms of each size: the drawn way is as long as the count's.
+  for (const name of ["example", "webshop", "orders"]) {
+    const f = Room.readOrders(lab, { text: FILES[name] });
+    for (const room of [{ aisles: 4, aisleLengthM: 3.6, aisleWidthM: 1.2, levels: 6, productsPerShelf: 40 }, { aisles: 7, aisleLengthM: 9.6, aisleWidthM: 1.5, levels: 4, productsPerShelf: 6 }, { aisles: 12, aisleLengthM: 12, aisleWidthM: 2.4, levels: 6, productsPerShelf: 40 }]) {
+      const c = rc.countRoom(room, f.day, { rule: "scattered", seed: 1 });
+      if (!c.ok) continue;
+      for (const carry of [4, 8, 24]) {
+        const r = Room.roundOf(lab, c, f, carry);
+        ok(r && r.metres > rc.PACKING_LEGS_M, `${name}: no round with ${carry}`);
+        const day = rc.prepareDay(f.inputs, f.day.day, { toteUnits: carry });
+        for (let i = 0; i < day.trips.length; i += Math.max(1, day.trips.length >> 7)) {
+          const way = Room.roundOf(lab, c, f, carry, i);
+          if (!way) continue;
+          const stops = new Map(), pl = rc.placesOf(c.room, c.geometry);
+          for (const [k] of day.trips[i]) for (const l of day.orders[k].lines) { const loc = pl.locs[Math.floor(c.slotOf.get(l.sku) / room.productsPerShelf)], x = stops.get(loc.aisle); if (!x) stops.set(loc.aisle, [loc.x, loc.x]); else { x[0] = Math.min(x[0], loc.x); x[1] = Math.max(x[1], loc.x); } }
+          ok(Math.abs(way.metres - rc.PACKING_LEGS_M - rc.tripLength(stops, c.geometry)) < 1e-6, `${name} trip ${i}: drawn ${way.metres} m, counted ${rc.tripLength(stops, c.geometry) + rc.PACKING_LEGS_M} m`);
+        }
+        ok(JSON.stringify(Room.roundOf(lab, c, f, carry)) === JSON.stringify(r), `${name}: the round is not the same twice`);
+      }
+    }
+  }
+  // Random stops: packing level with an aisle or between two (an even number, packing in the middle), 1 to 20 aisles, entered from the back.
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  let fromBack = 0;
+  for (let n = 0; n < 3000; n++) {
+    const aisles = 1 + Math.floor(rnd() * 20), g = rc.geometryOf({ aisles, bays: 1 + Math.floor(rnd() * 25), aisleWidthM: 1.2, levels: 1, productsPerShelf: 1, packingAt: rnd() < 0.5 ? "middle" : undefined });
+    const stops = new Map();
+    for (let k = 1 + Math.floor(rnd() * aisles); k > 0; k--) { const a = Math.floor(rnd() * aisles), x0 = g.rackX0 + rnd() * (g.rackX1 - g.rackX0), x1 = g.rackX0 + rnd() * (g.rackX1 - g.rackX0); stops.set(a, [Math.min(x0, x1), Math.max(x0, x1)]); }
+    const way = Room.tripPath(stops, g), want = rc.tripLength(stops, g);
+    if (way.points.some(([, x]) => x === g.backX)) fromBack++;
+    ok(Math.abs(way.length - want) < 1e-6 && way.points[0][1] === g.frontX && way.points.at(-1)[1] === g.frontX, `random stops ${n} (${aisles} aisles, packing row ${g.ioRow}): drawn ${way.length}, counted ${want}`);
+    ok(way.points.every((p, i) => !i || p[0] === way.points[i - 1][0] || p[1] === way.points[i - 1][1]), `random stops ${n}: a leg that is not along an aisle or a cross aisle`);
+  }
+  ok(fromBack > 300, `random stops: only ${fromBack} ways go by the back`);
+  // The sentence and the drawing: the round's own metres, the same trip in the changed room, none when the room is too small.
+  for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
+    const p = page("example", { lang }), m = p.api.model(), w = lab.roomWords.words(lang), st = p.api.state(), f = Room.readOrders(lab, { text: FILES.example });
+    const c = rc.countRoom(Room.formOfRoom(rc, st.now), f.day, { rule: "scattered", seed: 1 }), r = Room.roundOf(lab, c, f, rc.TOTE_UNITS);
+    ok(m.now.round === W.round(r.orders, w.num(r.orders), w.len(r.metres, "m")) && p.one("rm-round").textContent === m.now.round, `${lang} round: "${m.now.round}"`);
+    ok(m.now.drawing.route.length === r.points.length + 2 && m.now.drawing.stops.length > 0, `${lang} round: not drawn`);
+    p.press(p.ready()[1]);
+    const m2 = p.api.model(), c2 = rc.countRoom(Room.formOfRoom(rc, { ...st.now, ...p.api.state().change }), f.day, { rule: "scattered", seed: 1 }, { slotOf: c.slotOf });
+    ok(m2.then.round === W.roundThen(w.len(Room.roundOf(lab, c2, f, rc.TOTE_UNITS, r.trip).metres, "m")), `${lang} round: the changed room walks another trip: "${m2.then.round}"`);
+    const small = page("example", { lang, search: "?room=4-3.6-1.5-1-6-m-u" }).api.model();
+    ok(small.now.round === "" && small.now.drawing.route === null, `${lang} round: drawn in a room that does not hold the products`);
+    ok(page(null, { lang }).api.model().now.drawing.route === null, `${lang} round: drawn without a file`);
+  }
+  // Every order larger than what one person carries: no round, and said.
+  const big = "order,sku,qty\n" + Array.from({ length: 30 }, (_, i) => `o${i},p${i % 9},9`).join("\n") + "\n";
+  const pb = (() => { FILES.big = big; return page("big"); })();
+  ok(pb.api.model().now.round === EN.roundNone && pb.api.model().now.drawing.route === null, `round: every order cut, yet "${pb.api.model().now.round}"`);
+}
+
+// ---------- the counts are the count's ----------
+{
+  const p = page("orders");
+  const m = p.api.model(), st = p.api.state(), f = Room.readOrders(lab, { text: FILES.orders });
+  const c = rc.countRoom({ aisles: st.now.aisles, aisleLengthM: st.now.bays * 1.2, aisleWidthM: st.now.widthM, levels: st.now.levels, productsPerShelf: st.now.perShelf }, f.day, { rule: "scattered", seed: 1 });
+  ok(m.now.places === c.fit.places && m.now.places === st.now.aisles * 2 * st.now.bays * st.now.levels * st.now.perShelf, "places are the count's");
+  const g = rc.geometryOf(rc.normalizeRoom({ aisles: st.now.aisles, aisleLengthM: st.now.bays * 1.2, aisleWidthM: st.now.widthM, levels: st.now.levels }).room);
+  ok(Math.abs(m.now.drawing.walls.w - g.widthM) < 1e-9 && Math.abs(m.now.drawing.walls.h - g.depthM) < 1e-9 && m.now.drawing.faces.length === st.now.aisles * 2 * st.now.bays, "the drawing is the count's floor");
+  ok(m.now.drawing.W === m.then.drawing.W && m.now.drawing.D === m.then.drawing.D, "both drawings on one scale");
+  const shaded = m.now.drawing.faces.filter((x) => x.v !== null).length, used = new Set([...c.slotOf.values()].map((s) => rc.placesOf(c.room, c.geometry).locs[Math.floor(s / st.now.perShelf)].id.split("-").slice(0, 3).join("-"))).size;
+  ok(shaded === used, `shaded bays ${shaded}, bays with products ${used}`);
+  // The line is the rooms tool's first line for the same two rooms (the same sentence the command line prints).
+  p.press(p.ready()[0]);
+  const t = Room.readyOf(rc, st, f)[0].change, tool = require("../lab/tools/rooms")[0];
+  const room = (s) => `aisles=${s.aisles} length=${+(s.bays * 1.2).toFixed(1)} width=${s.widthM} shelves=${s.levels} per-shelf=${s.perShelf}`;
+  return tool.run({ file: "lab/samples/orders.csv", now: room(st.now) + " products=scattered", then: `aisles=${t.aisles} length=${+(t.bays * 1.2).toFixed(1)}` }, { baseDir: path.join(__dirname, "..") }).then((out) => {
+    ok(p.one("rm-line").textContent === out.answer, `the line "${p.one("rm-line").textContent}" is not the rooms tool's "${out.answer}"`);
+    rest();
+  });
+}
+
+function rest() {
+  // ---------- view: hostile text, stale counts, timing, source ----------
+  {
+    const p = page("hostile", { search: `?room=${encodeURIComponent(HOSTILE[0])}` });
+    for (const s of p.text()) ok(!/<img|<script|<svg/.test(s), `hostile: "${s.slice(0, 80)}" shown`);
+    ok(p.text().includes(EN.addressNote), "hostile: the address that could not be read is said");
+    ok(p.doc.log.attrs.every(([, k, v]) => !/<|>|onerror|onload/.test(v) || k === "d"), "hostile: an attribute holds hostile text");
+    ok(!/[<>"]/.test(p.location.search), `hostile: the address written back holds only the room: ${p.location.search}`);
+  }
+  {
+    // Two changes, their counts run in the wrong order: the line is the later change's.
+    const doc = makeDoc(), slot = doc.createElement("div"), queue = [];
+    doc.body.appendChild(slot);
+    const api = Room.mount(slot, { text: FILES.example }, { lab, words: EN, lang: "en", document: doc, schedule: (f) => { queue.push(f); return () => {}; } });
+    doc.find((n) => n.attributes.class === "rm-whatif").fire("click");
+    queue.length = 0;
+    const bs = doc.findAll((n) => n.attributes.class === "rm-ready");
+    bs[0].fire("click"); bs[1].fire("click");
+    queue.reverse().forEach((f) => f());
+    const line = doc.find((n) => /rm-line/.test(n.attributes.class || "")).textContent;
+    ok(/wide instead of/.test(line), `stale: the older count overwrote the newer: "${line}"`);
+    return api.settle().then(() => { ok(true, "settle"); timing(); });
+  }
+}
+
+function timing() {
+  // Every key press counts both rooms: on the example (1,574 rows) well under a frame.
+  const f = Room.readOrders(lab, { text: FILES.example }), st = Room.startState(rc, "", f.products), times = [];
+  st.change = { aisles: st.now.aisles + 1 };
+  for (let i = 0; i < 30; i++) { const t = process.hrtime.bigint(); Room.countBoth(lab, st, f); Room.modelOf(lab, EN, "en", st, f); times.push(Number(process.hrtime.bigint() - t) / 1e6); }
+  times.sort((a, b) => a - b);
+  ok(times[15] < 16, `a key press takes ${times[15].toFixed(1)} ms (median), more than a frame`);
+  // Source: no HTML from strings, no other host, no inline style.
+  for (const file of ["src/ask/room.js", "src/ask/room.css", "src/ask/make/room_page.js", "src/ask/make/room.html"]) {
+    const text = read(file).replace(/\/\/.*$/gm, "");
+    ok(!/\binnerHTML\b|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function|style=/.test(text), `${file}: builds HTML from strings, runs strings or sets a style attribute`);
+    ok(![...text.matchAll(/(https?:)?\/\/[a-z0-9.-]+\.[a-z]{2,}/gi)].some((m) => !/w3\.org\/2000\/svg/.test(m[0])), `${file}: another host`);
+  }
+  ok(/Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self';/.test(read("src/ask/make/room.html")), "room.html: the page's CSP");
+  const bytes = ["src/ask/room.js", "src/ask/room.css"].map((f) => Buffer.byteLength(read(f).replace(/\r\n/g, "\n")));
+  // What the form adds to a visit when it is plugged in, before compression (roomlab.js, the count, comes on top: about 105 KB built).
+  // 52,000 until 2026-12-27; 68,000 since the drawing became a room (walls, racks, measures, one round of the file) and the form three steps.
+  ok(bytes[0] + bytes[1] < 68000, `room.js and room.css are ${bytes[0] + bytes[1]} bytes, more than 68,000`);
+  console.log(`room.js ${bytes[0]} and room.css ${bytes[1]} bytes; a key press ${times[15].toFixed(1)} ms (median of 30, the example)`);
+  console.log(`test_ask_room: ${checks} checks passed`);
+}
