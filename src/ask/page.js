@@ -20,6 +20,27 @@
   }));
   const noWords = () => { app.textContent = NO_WORDS; app.setAttribute("data-ready", "no-words"); };
   let state = { kind: "running", label: "example" }, example = null, whyAnswer = null, request = null, controller = null, said = "";
+  // The day played through (race.js and answers/race.json, loaded after the page is there): for the example, kept across redraws.
+  let raceData = null, raceShown = null;
+  const raceScript = () => (window.AskRace ? Promise.resolve() : new Promise((done, fail) => {
+    const s = document.createElement("script");
+    s.src = at("race.js");
+    s.addEventListener("load", () => (window.AskRace ? done() : fail(Error(s.src))));
+    s.addEventListener("error", () => fail(Error(s.src)));
+    // its style comes with it (race.css): style-src 'self' allows a sheet from the page's own folder
+    const css = document.createElement("link");
+    css.rel = "stylesheet"; css.href = at("race.css");
+    document.head.append(css, s);
+  }));
+  function race() {
+    const slot = document.getElementById("ask-race"), want = state.kind === "example" && raceData ? raceData : null;
+    if (raceShown && (raceShown.data !== want || raceShown.slot !== slot)) { raceShown.view.stop(); raceShown = null; }
+    if (!want) { if (slot.firstChild) slot.replaceChildren(); return; }
+    if (!raceShown) raceShown = { data: want, slot, view: window.AskRace.mount(slot, want, W()) };
+  }
+  function loadRace() {
+    Promise.all([raceScript(), answerFile("race")]).then(([, data]) => { raceData = data; race(); }, () => { raceData = null; });
+  }
   const W = () => ALL[lang], app = document.getElementById("ask-app");
 
   function draw(focus) {
@@ -30,6 +51,7 @@
     document.getElementById("ask-more").replaceChildren(...[AskView.more(document, model, W())].filter(Boolean));
     const whySlot = document.getElementById("ask-why"); // the follow-up belongs to the example only
     whySlot.replaceChildren(...(state.kind === "example" && whyAnswer ? [AskView.why(document, AskContent.whyOf(whyAnswer, W()), W())] : []));
+    if (window.AskRace) race();
     if (model.status !== said) { document.getElementById("ask-status").textContent = model.status; said = model.status; }
     const again = had && slot.querySelector(`[data-action="${had}"]`);
     if (again) again.focus();
@@ -38,6 +60,7 @@
   function build() {
     document.documentElement.lang = lang;
     document.title = W().title;
+    if (raceShown) { raceShown.view.stop(); raceShown = null; }
     app.replaceChildren(AskView.page(document, W(), { ...LINKS, standIn: !window.AskEngine }, act));
     draw(false);
   }
@@ -104,7 +127,7 @@
     try { example = await answerFile("example"); } catch (e) { example = null; }
     try { whyAnswer = await answerFile("why"); } catch (e) { whyAnswer = null; }
     const want = params.get("state"), name = params.has("hostile") ? '<img src=x onerror="document.title=1">orders.csv' : "orders.csv";
-    if (!want || want === "example") { showExample(false); return ready(); }
+    if (!want || want === "example") { showExample(false); loadRace(); return ready(); }
     if (SHOW[want]) { state = { ...SHOW[want], label: "yours", fileName: name }; draw(false); return ready(); }
     try {
       const answer = await answerFile(want.replace(/[^a-z]/g, ""));

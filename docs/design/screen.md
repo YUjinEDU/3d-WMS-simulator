@@ -33,15 +33,33 @@ The visitor's own file is on the first screen: at 1440x900 the answer, its chart
    this computer and sent nowhere, the drop zone (also a button that opens the file picker), then what a file needs,
    an optional deadline and a "paste rows" box. Without the engine (`engine.js` not built or not loaded), the stand-in
    answers and a line before the drop says that own files cannot be played through yet.
-3. **About this answer** (`#ask-more`, under the answer). The same numbers as a table, in a closed `<details>` (the
-   chart is hidden from screen readers; the table is not). Then the full lists **What was assumed** and **What this
-   answer does not cover**.
-4. **And if you stay at 2 pickers?** Under the example only: the why answer for one picker fewer, with the deadline
+3. **The day played through** (`#ask-race`, under the answer; after the drop zone on a phone). Three small plans of the
+   warehouse side by side under one clock: one picker fewer than the answer, the answer, one more, each with the answer's
+   packers. Pickers move as dots, a ring when they wait, a grey dot when they have nothing to do; a bar under each plan fills
+   with the orders packed, and a plan stops with a check and its finish beside the answer's. The three plans show one try (the
+   same day drawn for the three crews); the answer above is the mean of three, so the caption says which try it is (the one
+   whose finishes lie nearest to the means, the answer's crew counted twice) and gives both times when the try and the mean
+   differ by 3 min or more; a crew the answer tried on another try only is said to be played on this one. Play, pause, a
+   slider for the time of day; it starts when about a third of it is in view, stops at the end and offers "again"; with
+   `prefers-reduced-motion` it shows the end and a play button. A sentence for a screen reader names each plan's finish.
+   `race.js`, `race.css` and `answers/race.json` (made by `src/ask/make/race.js` from the trials of the saved example) are
+   loaded after the page is there, so they are not in the first download; the trace is `lab/lib/trace.js` (positions every
+   3 s in decimetres, as differences; a day of 8 hours and 8 pickers is about 47 kB gzipped), read from outside the run, and
+   `scripts/test_race.js` checks that the state digest is the same with and without it. For now the example only.
+4. **About this answer** (`#ask-more`, under the answer). The same numbers as a table, in a closed `<details>` (the
+   chart is hidden from screen readers; the table is not). Then **What was assumed**: open only what could change the
+   visitor's decision (this is not your warehouse, the packers, when work starts), the rest behind one line that says how
+   many there are; **What this answer does not cover** behind one such line. The page names no option (the command line
+   says "give unitSec (e.g. 4.3)"; the page leaves the hint out: `how` in `lab/lib/crewWords.js`).
+5. **And if you stay at 2 pickers?** Under the example only: the why answer for one picker fewer, with the deadline
    the answer's crew meets. The cause in one sentence, the rest, where the late orders' time went as a table.
-5. **Coming later**: "What if I move my shelves?" (the owner's third answer, chosen 2026-12-27): your room
+6. **Coming later**: "What if I move my shelves?" (the owner's third answer, chosen 2026-12-27): your room
    beside the changed room on your own orders, said as designed, not built.
-6. **Watch the day in 3D**: a link to the 3D page.
-7. Footer: data credit (CC BY 4.0), licence, language switch also at the top.
+7. **Watch the day in 3D**: a link to the 3D page.
+8. Footer: data credit (CC BY 4.0), licence, language switch also at the top.
+
+On the Korean page nothing is English: the why answer (`lab/lib/whyWords.ko.js`), the table's cells, and the reader's notes
+and refusals (`lab/lib/noteWords.js`, a table of the reader's sentences; a sentence it does not know stays as it is).
 
 Korean text breaks between words (`word-break: keep-all`, with `overflow-wrap: anywhere` for a long run).
 

@@ -169,6 +169,8 @@
           el("p", { class: "field" }, el("label", { for: "ask-deadline" }, W.deadlineLabel), deadline, el("span", { id: "ask-deadline-hint", class: "hint" }, W.deadlineHint)),
           el("p", { class: "field" }, el("label", { for: "ask-paste" }, W.pasteLabel), paste, pasteRun),
           el("p", null, el("a", { href: links.exampleFile, download: "" }, W.exampleFile))),
+        // the day played through (race.js, mounted by page.js): under the answer from 900 px, after the drop zone on a phone
+        el("div", { id: "ask-race", class: "answerslot" }),
         el("div", { id: "ask-more", class: "answerslot" }),
         el("div", { id: "ask-why", class: "answerslot" }),
         el("section", { class: "coming", "aria-labelledby": "ask-coming" }, el("h2", { id: "ask-coming" }, W.comingHead),

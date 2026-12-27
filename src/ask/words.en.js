@@ -117,6 +117,18 @@
   whyIntro: (n, deadline) => `The same day with ${n} picker${n === 1 ? "" : "s"}, every order due by ${deadline}: which orders are late, and where their time went.`,
   whyMoment: "The 3D view will open at that moment; it cannot yet.",
   whyAssumed: "What this answer assumed",
+  // the day played through (race.js): three rooms under one clock
+  raceHead: "The same orders, the same clock",
+  raceTime: "Time of day",
+  racePlay: "Play", racePause: "Pause", raceAgain: "Again",
+  raceKey: { trip: "picking", wait: "waiting", idle: "nothing to do", packedKey: "orders packed", cameKey: "ordered, not packed yet" },
+  racePacked: (k, total) => `${k}/${total}`,
+  raceLater: (d, n) => `${d} min later than ${n}`,
+  raceEarlier: (d, n) => `${d} min earlier than ${n}`,
+  raceSame: (n) => `the same minute as ${n}`,
+  raceCaption: (tries, off) => `One of the ${tries} tries, the one nearest to the answer above, which is the mean of all ${tries}${off ? ` (this try ${off.shown}, the mean ${off.mean})` : ""}.`,
+  raceExtra: (list) => `The answer tried ${list.join(" and ")} picker${list.length === 1 && list[0] === 1 ? "" : "s"} on another try only; here ${list.length === 1 ? "that crew is" : "they are"} played on this one.`,
+  raceSummary: (rows) => `A plan of the warehouse for each crew, played through the day under one clock: ${rows.map(([n, at]) => `with ${n} picker${n === 1 ? "" : "s"} the last order is packed at ${at}`).join(", ")}.`,
   comingHead: "Coming later",
   coming: [
     { q: "What if I move my shelves?", a: "Your room as it is beside the room you would change, on your own orders: whether everything fits, how far people walk, and when the last order is packed. Designed, not built yet." },

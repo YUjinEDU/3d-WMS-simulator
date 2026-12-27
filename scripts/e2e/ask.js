@@ -71,13 +71,16 @@ else (async () => {
   const { send, ev, waitFor } = cdp;
   let shots = 0, asked = 0;
   try {
-    const open = async (query, width, scheme) => {
+    // motion: false asks for reduced motion, so the day played through (race.js) shows its last picture and a picture is the same every time
+    const open = async (query, width, scheme, motion = false) => {
       asked = width;
       await send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
-      await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] });
+      await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }, { name: "prefers-reduced-motion", value: motion ? "no-preference" : "reduce" }] });
       await send("Page.navigate", { url: `${origin}/ask/${query}` });
       // page.js sets data-ready once start() has drawn the state the address asks for (before that a placeholder shows)
       await waitFor("document.readyState === 'complete' && !!document.getElementById('ask-app').getAttribute('data-ready')", 20000);
+      // the example's day played through comes after the page (race.js and answers/race.json)
+      if (await ev("document.getElementById('ask-app').getAttribute('data-ready') === 'example'")) await waitFor("!!document.querySelector('#ask-race .race[data-ready]')", 20000);
       await ev("document.fonts.ready.then(() => true)");
     };
     const shoot = async (name) => {
@@ -138,6 +141,29 @@ else (async () => {
       assert.ok(second > 0, `several days ${lang}: not two charts`);
       for (const k of ["head", "chart", "drop"]) assert.ok(at[k].top >= 0 && at[k].bottom <= 900, `several days, 1440x900 ${lang}: the ${k} is not on the first screen (${at[k].top} to ${at[k].bottom} px)`);
     }
+    // The day played through: three rooms under one clock, each ending at its own finish; one moment of the day by the
+    // slider, the last picture with reduced motion, and without it the clock runs by itself once the rooms are in view.
+    const RACE = require("../../src/ask/answers/race.json"), clockOf = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(Math.round(m) % 60).padStart(2, "0")}`;
+    const finishes = RACE.crews.map((c) => clockOf(RACE.origin + Math.round(c.packedAt))).join(",");
+    for (const [lang, width, scheme] of [["en", 1440, "light"], ["en", 1440, "dark"], ["ko", 360, "light"], ["en", 360, "dark"]]) {
+      await open(`?lang=${lang}`, width, scheme);
+      assert.equal(await ev("document.querySelectorAll('#ask-race .room').length"), 3, `race ${lang} ${width}: not three rooms`);
+      assert.equal(await ev("[...document.querySelectorAll('#ask-race .room .done')].every((d) => !d.hidden)"), true, `race ${lang} ${width}: with reduced motion the last picture shows every room done`);
+      assert.equal(await ev("[...document.querySelectorAll('#ask-race .room .at')].map((e) => e.textContent).join(',')"), finishes, `race ${lang} ${width}: the finishes are not the trace's`);
+      const box = await ev("(() => { const r = document.querySelector('#ask-race .race').getBoundingClientRect(), c = document.querySelector('#ask-race canvas').getBoundingClientRect(); return [Math.round(r.width), Math.round(c.width), Math.round(c.height)].join(' x '); })()");
+      console.log(`race ${lang} ${width} ${scheme}: box, room ${box} px; finishes ${finishes}`);
+      await ev("(() => { const r = document.querySelector('#ask-race input[type=range]'); r.value = String(r.min * 1 + (r.max - r.min) * 0.55); r.dispatchEvent(new Event('input')); return true; })()");
+      const mid = await ev("document.querySelector('#ask-race .race').getAttribute('data-at')");
+      await shoot(`race-${mid.replace(":", "")}-${lang}-${width}-${scheme}`);
+    }
+    await open("?lang=en", 1440, "light", true);
+    await ev("document.querySelector('#ask-race').scrollIntoView(), true");
+    const t1 = await ev("document.querySelector('#ask-race .race').getAttribute('data-at')");
+    await sleep(2500);
+    const t2 = await ev("document.querySelector('#ask-race .race').getAttribute('data-at')"), label = await ev("document.querySelector('#ask-race .racecontrols button').textContent");
+    console.log(`race in motion: ${t1} then ${t2} after 2.5 s, button "${label}"`);
+    assert.ok(t2 > t1 && label === "Pause", `race: the clock does not run by itself once in view (${t1}, then ${t2}; ${label})`);
+    await shoot("race-moving-en-1440-light");
     // What was read, with the form to correct it opened on what was read.
     await open("?lang=en", 1440, "light");
     await ev("document.querySelector('#ask-answer .reading details').open = true");
@@ -145,7 +171,7 @@ else (async () => {
     await shoot("reading-fix-en-1440-light");
     // The example opens without a click, and its answer is the saved one.
     await open("?lang=en", 1440, "light");
-    assert.match(await ev("document.getElementById('ask-head').textContent"), /^3 pickers are enough: the last order is packed at 12:20/);
+    assert.match(await ev("document.getElementById('ask-head').textContent"), /^3 pickers and 2 packers are enough: the last order is packed at 12:24/);
     // Keyboard alone: Tab reaches the language link, the file chooser, the deadline, the paste box and its button, the 3D link.
     const reached = new Set();
     for (let i = 0; i < 40; i++) {

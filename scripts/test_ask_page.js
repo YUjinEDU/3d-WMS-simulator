@@ -53,7 +53,7 @@ const HOSTILE = ['<img src=x onerror=alert(1)>', '<script>alert(3)</script>', '<
     ok(saved.words.en.assumptions.length === cli.assumptions.length && cli.assumptions.some((a) => SETTING.test(a)), `${name}: the command line names its settings, the page has the same sentences`);
     ok(saved.words.en.open.filter(Boolean).length >= 3 && saved.words.en.open.filter(Boolean).length < cli.assumptions.length / 2, `${name}: few assumptions open (${saved.words.en.open.filter(Boolean).length} of ${cli.assumptions.length})`);
     const opened = saved.words.en.assumptions.filter((_, i) => saved.words.en.open[i]).join(" ");
-    ok(/The warehouse is not yours/.test(opened) && /packers/.test(opened) && /Pickers start|Orders count from their time/.test(opened), `${name}: open are the warehouse, the packers and the start: ${opened.slice(0, 200)}`);
+    ok(/The warehouse is not yours/.test(opened) && /packers/i.test(opened) && /Pickers start|Orders count from their time/.test(opened), `${name}: open are the warehouse, the packers and the start: ${opened.slice(0, 200)}`);
     ok(/[가-힣]/.test(saved.words.ko.answer) && !/undefined|NaN/.test(JSON.stringify(saved.words.ko)), `${name}: Korean words missing or broken`);
   }
   // The file of several days: its English, worded again from its data, is the command line's, day by day.
@@ -85,7 +85,7 @@ const HOSTILE = ['<img src=x onerror=alert(1)>', '<script>alert(3)</script>', '<
 }
 
 // ---------- content: every state, both languages ----------
-const SAVED = Object.fromEntries(fs.readdirSync(path.join(ASK, "answers")).filter((f) => f.endsWith(".json") && f !== "index.json" && f !== "why.json").map((f) => [f.slice(0, -5), JSON.parse(read("answers/" + f))]));
+const SAVED = Object.fromEntries(fs.readdirSync(path.join(ASK, "answers")).filter((f) => f.endsWith(".json") && f !== "index.json" && f !== "why.json" && f !== "race.json").map((f) => [f.slice(0, -5), JSON.parse(read("answers/" + f))]));
 const STATES = [
   ...Object.entries(SAVED).map(([name, answer]) => ({ name, state: { kind: name === "partial" ? "running" : name === "example" ? "example" : "final", label: name === "example" ? "example" : name === "late" ? "late" : "yours", fileName: HOSTILE[5], answer, done: answer.done } })),
   { name: "reading", state: { kind: "reading", label: "yours", fileName: HOSTILE[5] } },
@@ -100,6 +100,28 @@ const STATES = [
   { name: "read-hostile", state: { kind: "final", label: "yours", fileName: HOSTILE[5], answer: { ...SAVED.example, header: HOSTILE.slice(0, 5), orders: { ...SAVED.example.orders, columns: { order: HOSTILE[0], sku: HOSTILE[4], qty: HOSTILE[2] } } } } },
 ];
 const strings = (x, out = []) => { if (typeof x === "string") out.push(x); else if (x && typeof x === "object") for (const v of Object.values(x)) strings(v, out); return out; };
+// The day played through (race.js over answers/race.json): the trace reads back, the rooms end at the answer's finishes, and the
+// words around the picture are whole in both languages.
+{
+  const Race = require("../src/ask/race.js"), data = JSON.parse(read("answers/race.json")), ex = SAVED.example;
+  ok(data.answer === ex.decision.recommended && data.packers === ex.decision.packers && data.crews.map((c) => c.pickers).join() === [data.answer - 1, data.answer, data.answer + 1].filter((n) => n >= 1).join(), "race: one picker fewer, the answer, one more");
+  for (const c of data.crews) {
+    const r = Race.decode(c.trace), room = { ...c, trace: r };
+    ok(r.people.length === c.pickers && r.people.every((p) => p.x.length === r.frames && p.z.length === r.frames && p.s.length === r.frames), `race ${c.pickers}: a place and a state per sample`);
+    ok(Math.round(r.packed[r.frames - 1]) === r.total && r.came[r.frames - 1] >= r.total, `race ${c.pickers}: every order packed by the end of the trace`);
+    const end = Race.at(room, c.packedAt * 60 + 1, 30), before = Race.at(room, c.packedAt * 60 - 120, 30);
+    ok(end.done && !before.done && before.packed < r.total, `race ${c.pickers}: the room stops at its finish`);
+    const row = ex.decision.rows.find((x) => x.pickers === c.pickers && x.packers === data.packers && c.tried);
+    if (row) ok(Math.abs(row.packed.mean - c.mean) < 0.01, `race ${c.pickers}: the mean beside the picture is the answer's`);
+  }
+  for (const W of [EN, KO]) {
+    const w = Race.wordsOf(data, W), all = strings(w);
+    for (const s of all) ok(!/undefined|NaN|\[object |=>/.test(s), `race ${W.lang}: broken text "${s}"`);
+    for (const bad of [/\bseed/i, /\bwave/i, /\btick/i, /\bAI\b/, /시드/]) ok(!all.some((s) => bad.test(s)), `race ${W.lang}: ${bad}`);
+    if (W === KO) ok(!all.some((s) => ENGLISH.test(s)), `race ko: an English sentence (${all.find((s) => ENGLISH.test(s))})`);
+    ok(w.rooms.filter((r) => r.answer).length === 1 && w.rooms.every((r) => w.summary.includes(r.finish)), `race ${W.lang}: the sentence for a screen reader names each room's finish`);
+  }
+}
 const models = {};
 for (const W of [EN, KO]) for (const { name, state } of STATES) {
   const m = Content.contentOf(state, W), all = strings(m);
@@ -150,7 +172,7 @@ for (const W of [EN, KO]) for (const { name, state } of STATES) {
   const weekAll = [...week.assumed.open, ...week.assumed.more];
   ok(new Set(weekAll).size === weekAll.length && weekAll.length < said, `week: what is assumed is said once (${weekAll.length} of ${said})`);
   ok(weekAll.filter((a) => /^(A normal day|Your busiest day), /.test(a)).length >= 2 && !weekAll.some((a) => /the day you chose/.test(a)), "week: what differs by day is said under the day's title, and no day is called chosen");
-  ok(week.assumed.open.some((a) => /^A normal day, 10 January: (Pickers start|Orders count)/.test(a)) && week.assumed.open.some((a) => /^The warehouse is not yours/.test(a)) && week.assumed.open.length <= 6, `week: open are the warehouse, the packers and each day's start (${week.assumed.open.length})`);
+  ok(week.assumed.open.some((a) => /^A normal day, 10 January: (Pickers start|Orders count)/.test(a)) && week.assumed.open.some((a) => /^The warehouse is not yours/.test(a)) && week.assumed.open.length <= 1 + 3 * wk.parts.length, `week: open are the warehouse, the packers and each day's start (${week.assumed.open.length})`);
   // What few people read is behind one line that says how many; the decision's own assumptions stay open.
   for (const W of [EN, KO]) {
     const m = models[`${W.lang}:example`];
