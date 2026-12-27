@@ -17,8 +17,8 @@
   <a href="README.ko.md">한국어</a>
 </p>
 
-<!-- Films of the 3D page: npm run film:3d (scripts/e2e/film_3d.js, CI job film-3d, a commit with [film:3d]); cameras and minutes in docs/simulator.md. -->
-<img src="docs/img/film/3d-hall.webp" alt="The whole warehouse from above, turning slowly: long rows of shoe racks, the packing benches and the loading docks, six pickers with trolleys on their rounds" width="100%">
+<!-- The first film: scripts/readme/opening_film.py, cuts from the frames of film:3d (picker and hall, CI run 52110718469; the bench view the site opens with, run 52108244160). Films of the 3D page: npm run film:3d (scripts/e2e/film_3d.js, CI job film-3d, a commit with [film:3d]); cameras and minutes in docs/simulator.md. -->
+<img src="docs/img/film/3d-opening.webp" alt="Three cuts from the simulator: a picker beside the trolley takes a shoe box from the shelf; a packer at the bench puts a carton on the belt; the whole hall from above with people at work" width="100%">
 
 ## What you can do in it
 
@@ -63,7 +63,9 @@ Drop an order file from your shop or WMS, draw your room in seven numbers, and t
 people you need, why orders are late, and what changes if the shelves move. Your file stays on your computer.
 [Put in your own warehouse](docs/your-warehouse.md)
 
-<!-- The films of the people page and of your room in 3D (npm run film:page, npm run film:room3d) come here again when that page has its new look. -->
+<!-- Film: npm run film:room3d (scripts/e2e/film_room3d.js); its room and numbers are in docs/img/film/room3d.json. -->
+<img src="docs/img/film/room3d-en.webp" alt="Your own room in 3D: a small warehouse drawn from seven numbers, its shelves holding the products of your file, and the pickers and packers of the answer working through your day" width="100%">
+
 <!-- Film: npm run film:race, drawn from the engine's own runs of the example day; its numbers are in docs/img/film/race.json. -->
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/film/race-dark-en.webp">
@@ -84,7 +86,7 @@ cd 3d-WMS-simulator
 npm ci && npm run build && npm start
 ```
 
-Then open <http://localhost:3001/3d/>. Keys: <kbd>V</kbd> follow a person, <kbd>T</kbd> from above, <kbd>F</kbd> walk,
+Then open <http://localhost:3001/>. Keys: <kbd>V</kbd> follow a person, <kbd>T</kbd> from above, <kbd>F</kbd> walk,
 <kbd>M</kbd> congestion map. More in [docs/simulator.md](docs/simulator.md).
 
 **Without the browser,** your own orders on the command line (nothing to install):
@@ -117,5 +119,5 @@ reduced, the stock quantities synthetic. Third-party parts: [NOTICE.md](NOTICE.m
 
 <!-- Every number above, with the command that makes it again: node scripts/readme_numbers.js.
      Stills docs/img/readme/{floor,heat,office}-*.webp: CI job readme-stills (scripts/e2e/readme_stills.js); compare-*: CI artifact appearance (words/*-compare-result.png).
-     Films 3d-{hall,packing,wait,lift,pda}.webp: the frames of CI run 52110718469 (film-3d, src-*/*.jpg) encoded again to stay under 2 MB, hall and packing at every second frame (7.5 a second), hall 800 px, the others 600 px; film:3d's own WebP of hall and packing is over its limit.
+     Films 3d-{packing,wait,lift,pda}.webp: the frames of CI run 52110718469 (film-3d, src-*/*.jpg) encoded again to stay under 2 MB, 600 px, packing at every second frame (7.5 a second); film:3d's own WebP of packing is over its limit.
      The check of this page as GitHub shows it: npm run test:readme:screen (CI artifact readme-screenshots). -->

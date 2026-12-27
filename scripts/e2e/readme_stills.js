@@ -36,7 +36,7 @@ const TICK = 13855, PICKERS = 6, SIZE = [1440, 900];
     await send("Emulation.setDeviceMetricsOverride", { width: SIZE[0], height: SIZE[1], deviceScaleFactor: 1, mobile: false });
     for (const lang of ["en", "ko"]) {
       await ev("try { localStorage.clear() } catch (e) {}").catch(() => {});
-      await send("Page.navigate", { url: depotUrl(`${url}/3d/?debug=1&lang=${lang}`, "FOOTWEAR-RANDOM") });
+      await send("Page.navigate", { url: depotUrl(`${url}/?debug=1&lang=${lang}`, "FOOTWEAR-RANDOM") });
       await waitFor("!!(window.__wms && window.__wms.timeline && window.__wms.timeline.sim)", 90000);
       await ev("document.fonts.ready.then(() => true)");
       // The run of film_3d.js: 6 pickers, play pressed at tick 0, played tick by tick (nothing drawn) to the minute.

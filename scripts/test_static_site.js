@@ -178,7 +178,7 @@ async function checkSite(prefix) {
       const pageAddress = base + page, file = page + "index.html";
       const html = (await get(pageAddress, "the address of the page"))?.toString("utf8") ?? "";
       assert.ok(html.length, `${prefix}: no page ${file}`);
-      // <base href>: the addresses of the page are the base's (3d/ says "../" and so uses the root's files)
+      // <base href>: the addresses of the page are the base's (no page has one now; a page that has one must say a relative address)
       const baseTag = /<base\b[^>]*?\bhref\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'>]+))/i.exec(html);
       const pageUrl = baseTag ? new URL(baseTag[1] ?? baseTag[2] ?? baseTag[3], pageAddress).href : pageAddress;
       if (baseTag && /^([a-z]+:)?\/|^\//i.test(baseTag[1] ?? baseTag[2] ?? baseTag[3])) fail(`${file}: a base that is not relative`);
@@ -196,8 +196,8 @@ async function checkSite(prefix) {
     for (const f of ASK_FILES()) pending.push([base + f, "ask/page.js", base + "ask/"]);
     // the engine's worker and the warehouse data, at the addresses src/ask/engine/index.js makes from its own
     for (const f of ["ask/trial.js", "footwear.json", "cad_layout.json", "waves.json"]) pending.push([base + f, "ask/engine.js", base + "ask/"]);
-    // the language files words.js writes into the 3D page (src/core/words/loader.js)
-    for (const f of ["words-en.js", "words-ko.js"]) pending.push([base + f, "words.js", base + "3d/"]);
+    // the language files words.js writes into the simulator (src/core/words/loader.js)
+    for (const f of ["words-en.js", "words-ko.js"]) pending.push([base + f, "words.js", base]);
     // 2. what the page references, followed to the end
     for (let i = 0; i < pending.length; i++) {
       const [url, from, pageUrl] = pending[i];
@@ -257,9 +257,9 @@ async function checkSite(prefix) {
   } finally { server.close(); }
 }
 
-// The pages a visitor can open, as folders of dist/: the answer page at the root (the front door; its files are in ask/), the 3D page in 3d/, and ask/, which forwards to the root.
-const PAGES = ["", "3d/", "ask/"];
-const FORWARD = new Set(["ask/"]);
+// The pages a visitor can open, as folders of dist/: the simulator at the root, the people page ("My orders") in ask/ (its files are there too), and 3d/, which forwards to the root.
+const PAGES = ["", "ask/", "3d/"];
+const FORWARD = new Set(["3d/"]);
 // answers/<name>.json for every answer, the examples, and the words of each language (page.js loads words.<lang>.js itself):
 // page.js puts these names together, so no scan finds them.
 const ASK_FILES = () => fs.readdirSync(path.join(root, "src/ask/answers")).filter((f) => f.endsWith(".json")).map((f) => "ask/answers/" + f)
@@ -285,10 +285,13 @@ async function localServer() {
       if (!res.ok || !Buffer.from(await res.arrayBuffer()).equals(fs.readFileSync(path.join(dist, f)))) fail(`serve.js does not serve ${f} as it is in dist/`);
     }
     const front = await (await fetch(origin + "/")).text();
-    if (!front.includes("<title") || !front.includes("ask/page.js")) fail("serve.js: / is not the answer page");
-    if (!(await (await fetch(origin + "/3d/")).text()).includes("<title")) fail("serve.js: /3d/ is not the 3D page");
-    const bare = await fetch(origin + "/3d?lang=ko", { redirect: "manual" });
-    if (bare.status !== 301 || bare.headers.get("location") !== "/3d/?lang=ko") fail(`serve.js: /3d?lang=ko is answered with ${bare.status} ${bare.headers.get("location")}, not a redirect to /3d/?lang=ko`);
+    if (!front.includes("<title") || !/<script src="?app\.js/.test(front)) fail("serve.js: / is not the simulator");
+    if (!(await (await fetch(origin + "/ask/")).text()).includes("page.js")) fail("serve.js: /ask/ is not the people page");
+    if (!(await (await fetch(origin + "/3d/")).text()).includes("location.replace")) fail("serve.js: /3d/ does not forward");
+    for (const folder of ["3d", "ask"]) {
+      const bare = await fetch(`${origin}/${folder}?lang=ko`, { redirect: "manual" });
+      if (bare.status !== 301 || bare.headers.get("location") !== `/${folder}/?lang=ko`) fail(`serve.js: /${folder}?lang=ko is answered with ${bare.status} ${bare.headers.get("location")}, not a redirect to /${folder}/?lang=ko`);
+    }
     // a missing address gets the page a static host shows (404.html), with the status 404
     const gone = await fetch(origin + "/nope/");
     if (gone.status !== 404 || !(await gone.text()).includes("This page does not exist")) fail(`serve.js: a missing address is not answered with the 404 page (${gone.status})`);
@@ -303,15 +306,29 @@ async function localServer() {
   } finally { stop(); }
 }
 
-// The two pages lead to each other with a link that is relative: the 3D page (3d/, base "../") to "./", the answer page (page.js) to 3d/ from its script's address.
+// The two pages lead to each other with a link that is relative: the simulator (the list's header in index.html, the header and the card made by app.js from src/core/people.js) to ask/, the people page
+// (page.js) to the simulator from its script's address. The link of an older build, new URL("../3d/", ...), still arrives (3d/ forwards) and is not a failure.
 function pageLinks() {
-  const threeD = fs.readFileSync(path.join(dist, "3d/index.html"), "utf8");
-  if (!/<a\b[^>]*\bhref=["']?\.\/["']?[ >]/.test(threeD)) fail("3d/index.html has no link to the answer page (href=\"./\")");
+  const sim = fs.readFileSync(path.join(dist, "index.html"), "utf8"), app = fs.readFileSync(path.join(dist, "app.js"), "utf8");
+  if (!/<a\b[^>]*\bhref=["']?ask\/["']?[ >]/.test(sim)) fail("index.html has no link to the people page (href=\"ask/\")");
+  if (!app.includes("ask/?lang=")) fail("app.js does not make the address ask/?lang=<language> (src/core/people.js)");
   const page = fs.readFileSync(path.join(dist, "ask/page.js"), "utf8");
-  // the link is made from the script's own address: new URL("../3d/", <script address>), directly or through a helper that does so
-  const fromScript = /new URL\(\s*["']\.\.\/3d\/["']\s*,/.test(page)
-    || (/=\s*\(?\w+\)?\s*=>\s*new URL\(\s*\w+\s*,\s*\w+\s*\)\.href/.test(page) && /threeD:\s*\w+\(\s*["']\.\.\/3d\/["']\s*\)/.test(page));
-  if (!fromScript) fail("ask/page.js: the link to the 3D page is not new URL(\"../3d/\", <script address>)");
+  // the link is made from the script's own address: new URL("../", <script address>), directly or through a helper that does so
+  const fromScript = /new URL\(\s*["']\.\.\/(?:3d\/)?["']\s*,/.test(page)
+    || (/=\s*\(?\w+\)?\s*=>\s*new URL\(\s*\w+\s*,\s*\w+\s*\)\.href/.test(page) && /threeD:\s*\w+\(\s*["']\.\.\/(?:3d\/)?["']\s*\)/.test(page));
+  if (!fromScript) fail("ask/page.js: the link to the simulator is not new URL(\"../\", <script address>)");
+}
+
+// The name people see (the owner, 2026-12-27): 3D WMS Simulator / 3D WMS 시뮬레이터 in the title of the simulator, the link preview, 404.html, the sign and the page's words;
+// the package's own name (package.json) is another thing and stays.
+function theName() {
+  const NAME = "3D WMS Simulator", { tables } = require("../src/core/words"), titleOf = (html) => /<title\b[^>]*>([^<]*)<\/title>/i.exec(html)?.[1].trim();
+  const sim = fs.readFileSync(path.join(dist, "index.html"), "utf8");
+  if (titleOf(sim) !== NAME) fail(`index.html: the title is "${titleOf(sim)}", not "${NAME}"`);
+  for (const page of ["index.html", "ask/index.html"]) if (headTags(fs.readFileSync(path.join(dist, page), "utf8")).find((m) => m.property === "og:site_name")?.content !== NAME) fail(`${page}: og:site_name is not "${NAME}"`);
+  if (!(titleOf(fs.readFileSync(path.join(dist, "404.html"), "utf8")) || "").includes(NAME)) fail(`404.html: the title does not say "${NAME}"`);
+  if (titleOf(fs.readFileSync(path.join(dist, "favicon.svg"), "utf8")) !== NAME) fail(`favicon.svg: the <title> is not "${NAME}"`);
+  for (const [lang, name] of [["en", NAME], ["ko", "3D WMS 시뮬레이터"]]) for (const key of ["page.title", "home.title"]) if (tables[lang][key] !== name) fail(`words ${lang} ${key} is "${tables[lang][key]}", not "${name}"`);
 }
 
 // One language per visit (docs/design/languages.md): words.js writes the tag of the file of the visit before app.js, the file holds that language's table
@@ -319,9 +336,9 @@ function pageLinks() {
 function languageFiles() {
   const vm = require("vm");
   const { tables, resolveLang } = require("../src/core/words");
-  const page = fs.readFileSync(path.join(dist, "3d/index.html"), "utf8");
+  const page = fs.readFileSync(path.join(dist, "index.html"), "utf8");
   const at = (n) => page.search(new RegExp(`<script[^>]*\\bsrc=["']?${n}\\.js`));
-  if (at("words") < 0 || at("words") > at("app")) fail("3d/index.html: words.js must be a script before app.js");
+  if (at("words") < 0 || at("words") > at("app")) fail("index.html: words.js must be a script before app.js");
   const loader = fs.readFileSync(path.join(dist, "words.js"), "utf8");
   for (const [search, stored, browser, want] of [["?lang=ko", null, ["en"], "ko"], ["?lang=en", "ko", ["ko"], "en"], ["", "ko", ["en"], "ko"], ["", null, ["ko-KR"], "ko"], ["", null, ["fr", "en"], "en"], ["", null, [], "en"]]) {
     const written = [];
@@ -373,7 +390,7 @@ function stampTests() {
   assert.equal(meta.siteFrom(""), null);
   for (const bad of ["owner.github.io/x", "ftp://x/", "https://x/?a=1", "https://x/#a"]) assert.throws(() => meta.siteFrom(bad), /PAGES_BASE_URL/, bad);
   const page = "<!doctype html><html><head><meta charset=utf-8><title>A page</title></head><body></body></html>";
-  for (const [dir, relative] of [["", "og.jpg"], ["3d/", "../og.jpg"]]) {
+  for (const [dir, relative] of [["", "og.jpg"], ["ask/", "../og.jpg"]]) {
     const tags = headTags(meta.stamp(page, dir, site)), og = (k) => tags.find((m) => m.property === "og:" + k)?.content;
     if (og("image") !== site + "og.jpg" || og("url") !== site + dir || tags.find((m) => m.rel === "canonical")?.href !== site + dir) fail(`stamp ${dir || "/"}: the picture, og:url and canonical must be absolute under ${site}`);
     const local = headTags(meta.stamp(page, dir, null)), pic = local.find((m) => m.property === "og:image")?.content;
@@ -382,7 +399,7 @@ function stampTests() {
   assert.throws(() => meta.stamp("<html><head></head></html>", "", null), /<title>/);
   assert.throws(() => meta.stamp(meta.stamp(page, "", null), "", null), /already/);
   const out = meta.notFound(fs.readFileSync(path.join(root, "src/static/404.html"), "utf8"), site);
-  if (/__SITE__/.test(out) || !out.includes(`href="${site}"`) || !out.includes(`href="${site}3d/"`)) fail("404.html: the links are not the site's address");
+  if (/__SITE__/.test(out) || !out.includes(`href="${site}"`) || !out.includes(`href="${site}ask/"`)) fail("404.html: the links are not the site's address");
   if (!meta.notFound("<a href=__SITE__>", null).includes('href=/')) fail("404.html: with no address the links go to /");
 }
 
@@ -430,6 +447,7 @@ function publicBuild() {
     workflowChecks();
     try { stampTests(); } catch (e) { fail("previews: " + e.message); }
     pageLinks();
+    theName();
     try { languageFiles(); } catch (e) { fail("language files: " + e.message); }
     try { await localServer(); } catch (e) { fail("serve.js: " + e.message); }
     if (!process.argv.includes("--no-public")) publicBuild();

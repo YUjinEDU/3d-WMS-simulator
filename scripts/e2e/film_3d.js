@@ -25,6 +25,7 @@ const path = require("path");
 const { spawnSync } = require("child_process");
 const depotUrl = require("./depotUrl");
 
+const { PATHS } = require("./addresses");
 const ROOT = path.resolve(__dirname, "../..");
 const PAGE = {
   query: "?debug=1&lang=en",
@@ -414,9 +415,9 @@ async function record(out, names) {
       try {
         await send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
         await send("Page.addScriptToEvaluateOnNewDocument", { source: CLOCK });
-        // The warehouse by its address (depotUrl.js), as every browser check opens one: /3d/ alone is the welcome, a
-        // warehouse of its own already playing, and a click in its list would build a second one beside it.
-        await send("Page.navigate", { url: depotUrl(url + "/3d/" + PAGE.query, PAGE.depot) });
+        // The warehouse by its address (depotUrl.js), as every browser check opens one: the simulator's address alone is the
+        // welcome, a warehouse of its own already playing, and a click in its list would build a second one beside it.
+        await send("Page.navigate", { url: depotUrl(url + PATHS.simulator + PAGE.query, PAGE.depot) });
         await waitFor(PAGE.ready, 90000);
         await ev("document.fonts.ready.then(() => true)");
         await ev(`(${pageSetup})(${JSON.stringify(CSS)}, ${JSON.stringify(RUN)}, ${filmLib})`);

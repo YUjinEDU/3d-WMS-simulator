@@ -10,7 +10,7 @@
 //   --timeout=<s>    seconds for one request (default 20)
 //   --quiet          only the lines that are wrong, and the last
 //
-// What it asks, from reading the pages and the built files themselves (the way test_static_site.js does for dist/): the front page, /3d/, /ask/ (it forwards), a missing
+// What it asks, from reading the pages and the built files themselves (the way test_static_site.js does for dist/): the simulator (/), /ask/ (the people page), /3d/ (it forwards), a missing
 // address (the 404 page, with the status 404) and ?lang=ko; every script, style, font, image, json and worker the pages ask for, then what the engine and the 3D page load
 // later and a visitor would not see fail (ask/engine.js and its worker, the days, the example's csv, the answers, the warehouse data, the language files); the addresses of
 // the link preview; the build stamp; and that nothing is asked of another origin. Every file must answer 200 with a content type that fits its name and a size like the one
@@ -145,7 +145,7 @@ async function checkPublished(address, options = {}) {
     if (!refs.has(u.href)) refs.set(u.href, from);
   };
   const pages = {};
-  const PAGE_LIST = [["the front page /", ""], ["the 3D page /3d/", "3d/"], ["/ask/, which forwards", "ask/"]];
+  const PAGE_LIST = [["the simulator /", ""], ["the people page /ask/", "ask/"], ["/3d/, which forwards", "3d/"]];
   const fetched = await many(PAGE_LIST.map(([, p]) => base + p));
   for (const [label, p] of PAGE_LIST) {
     const url = base + p, res = fetched.get(url), problems = [];
@@ -161,9 +161,11 @@ async function checkPublished(address, options = {}) {
       const tags = [...html.replace(/<link\b[^>]*\brel=["']?canonical["']?[^>]*>/gi, "").matchAll(/<(?:link|script|img|source|video|audio|iframe)\b[^>]*?\b(?:href|src)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'>]+))/gi)].map(quoted);
       pages[p].tags = tags;
       for (const t of tags) addRef(t, p || "/", at);
-      if (p === "ask/") {
+      if (p === "3d/") {
         if (!/location\.replace\(\s*[`"']\.\.\//.test(html) || !/refresh[^>]*url=\.\.\//i.test(html)) problems.push("does not forward to ../ (script and noscript)");
       } else if (tags.length < 4) problems.push(`only ${tags.length} files referenced`);
+      else if (p === "" && !tags.some((t) => /(^|\/)app\.js$/.test(t))) problems.push("is not the simulator (it does not load app.js)");
+      else if (p === "ask/" && !tags.some((t) => /(^|\/)page\.js$/.test(t))) problems.push("is not the people page (it does not load page.js)");
       const csp = headTags(html).find((m) => /content-security-policy/i.test(m["http-equiv"] || ""))?.content;
       if (csp && /https?:\/\/|\/\//.test(csp)) external.push(`the content security policy of ${p || "/"} names another origin: ${csp}`);
     }
@@ -186,7 +188,7 @@ async function checkPublished(address, options = {}) {
   // ?lang=ko: the host ignores the query, the page chooses the language itself, and the Korean words must be there
   {
     const problems = [];
-    for (const p of ["", "3d/"]) {
+    for (const p of ["", "ask/"]) {
       const res = await get(`${base}${p}?lang=ko`);
       if (res.status !== 200) problems.push(`${p || "/"}?lang=ko: ${res.status || res.error}`);
       else if (pages[p] && !res.buf.equals(pages[p].res.buf)) problems.push(`${p || "/"}?lang=ko is not the same page as ${p || "/"}`);
@@ -282,7 +284,7 @@ async function checkPublished(address, options = {}) {
   // ---------- the link preview ----------
   {
     const problems = [], seen = [];
-    for (const p of ["", "3d/"]) {
+    for (const p of ["", "ask/"]) {
       const info = pages[p];
       if (!info) continue;
       const tags = headTags(info.html), og = (k) => tags.find((m) => m.property === "og:" + k)?.content, own = base + p;

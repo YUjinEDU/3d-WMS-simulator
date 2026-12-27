@@ -99,7 +99,7 @@ async function film(cdp, url, lang, text, keep) {
   // 2. The same room in 3D: the day handed over as the page's button does, the room from above, the crew at work.
   await send("Emulation.setDeviceMetricsOverride", { width: FW, height: FH, deviceScaleFactor: 1, mobile: false });
   await ev(`(localStorage.setItem("warehouse-day", ${JSON.stringify(text)}), true)`);
-  await send("Page.navigate", { url: `${url}3d/?lang=${lang}` });
+  await send("Page.navigate", { url: `${url}?lang=${lang}` });
   await waitFor("!!window.__room && window.__room.ready", 180000);
   await ev("(window.__room.player.paused = true, true)");
   await ev("(() => { const x = document.querySelector('.fw_day .close'); if (x) x.click(); return true; })()");
@@ -159,7 +159,7 @@ async function main() {
   }
   if (!PYTHON) throw Error("Python with Pillow is needed (PYTHON=<path>)");
   const dist = path.join(ROOT, "dist");
-  if (!fs.existsSync(path.join(dist, "3d"))) throw Error("dist/ is missing: run npm run build first");
+  if (!fs.existsSync(path.join(dist, "index.html"))) throw Error("dist/ is missing: run npm run build first");
   fs.mkdirSync(out, { recursive: true });
   console.log("room3d: the people answer for the room in Node ...");
   const { text, answer } = await dayText();

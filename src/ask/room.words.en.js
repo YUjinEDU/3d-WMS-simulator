@@ -94,7 +94,7 @@
   tableThen: { left: "Packing: the table at the end of aisle 1, the products on the same shelves.", middle: "Packing: the table in the middle, the products on the same shelves.", right: "Packing: the table at the end of the last aisle, the products on the same shelves." },
   table: { legend: "Where does the packing table stand on the front wall?", left: "At the end of aisle 1", middle: "In the middle", right: "At the end of the last aisle" },
   // the visitor's own list of where products stand (src/ask/roomlist.js); what the list says is in the rooms tool's words (listForm.js)
-  list: { label: "Or give your list of where each product stands", help: "A CSV or Excel file with a product and a place column, as your stock list or WMS gives it. The room takes its aisles, shelves and bays; measure the length and width of an aisle.",
+  list: { label: "Or give your list of where each product stands", choose: "Choose a file", help: "A CSV or Excel file with a product and a place column, as your stock list or WMS gives it. The room takes its aisles, shelves and bays; measure the length and width of an aisle.",
     remove: "Remove the list", named: (name) => `Your list: ${name}`, reading: "Reading the list...", unread: (e) => `The list could not be read: ${e}`, needsFile: "Choose your order file first: the list is read against its products.",
     column: { product: "Which column holds the product?", place: "Which column holds the place?", qty: "Which column holds the quantity?" }, samples: (s) => `(${s})`,
     role: { aisle: "Which part is the aisle?", bay: "Which part is the bay along it?", level: "Which part is the shelf?" }, none: "None",

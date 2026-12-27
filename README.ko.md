@@ -17,8 +17,8 @@
   <a href="README.md">English</a>
 </p>
 
-<!-- 3D 화면의 영상: npm run film:3d(scripts/e2e/film_3d.js, CI 작업 film-3d, 커밋 메시지에 [film:3d]). 카메라와 시각은 docs/simulator.md에. -->
-<img src="docs/img/film/3d-hall.webp" alt="위에서 천천히 돌며 내려다본 창고 전체: 길게 늘어선 신발 선반, 포장대와 상차장, 카트를 밀며 피킹하는 피커 여섯 명" width="100%">
+<!-- 첫 영상: scripts/readme/opening_film.py, film:3d 프레임을 이어 붙인 것(picker와 hall은 CI 실행 52110718469, 사이트가 처음 여는 포장대 장면은 52108244160). 3D 화면의 영상: npm run film:3d(scripts/e2e/film_3d.js, CI 작업 film-3d, 커밋 메시지에 [film:3d]). 카메라와 시각은 docs/simulator.md에. -->
+<img src="docs/img/film/3d-opening.webp" alt="시뮬레이터의 세 장면: 카트 옆의 피커가 선반에서 신발 상자를 꺼내고, 포장대의 포장 담당이 상자를 컨베이어에 올리고, 사람들이 일하는 창고 전체를 위에서 본다" width="100%">
 
 ## 할 수 있는 것
 
@@ -63,7 +63,9 @@
 필요한지, 주문이 왜 늦는지, 선반을 옮기면 무엇이 달라지는지 알려 줍니다. 파일은 내 컴퓨터 밖으로 나가지 않습니다.
 [내 창고 넣기](docs/your-warehouse.ko.md)
 
-<!-- 인원 화면과 3D로 보는 우리 창고의 영상(npm run film:page, npm run film:room3d)은 그 화면이 새 모습을 갖추면 여기에 다시 넣습니다. -->
+<!-- 영상: npm run film:room3d(scripts/e2e/film_room3d.js). 방과 숫자는 docs/img/film/room3d.json에 있습니다. -->
+<img src="docs/img/film/room3d-ko.webp" alt="3D로 선 우리 창고: 숫자 일곱 개로 그린 작은 창고, 내 파일의 상품이 놓인 선반, 답에 나온 피커와 포장 인원이 우리 하루를 처리한다" width="100%">
+
 <!-- 영상: npm run film:race, 예시 하루를 엔진이 직접 돌린 결과로 그린 것. 숫자는 docs/img/film/race.json에 있습니다. -->
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/film/race-dark-ko.webp">
@@ -84,7 +86,7 @@ cd 3d-WMS-simulator
 npm ci && npm run build && npm start
 ```
 
-그다음 <http://localhost:3001/3d/?lang=ko>를 엽니다. 키: <kbd>V</kbd> 사람 따라가기, <kbd>T</kbd> 위에서 보기,
+그다음 <http://localhost:3001/?lang=ko>를 엽니다. 키: <kbd>V</kbd> 사람 따라가기, <kbd>T</kbd> 위에서 보기,
 <kbd>F</kbd> 걸어 다니기, <kbd>M</kbd> 혼잡 지도. 자세한 것은 [docs/simulator.md](docs/simulator.md)에 있습니다.
 
 **브라우저 없이** 명령줄로 주문을 돌려 볼 수도 있습니다(설치 필요 없음):
@@ -117,5 +119,5 @@ Warehouse of a Footwear Manufacturing Company* (Version 1), Mendeley Data, https
 
 <!-- 위의 모든 숫자와 그 숫자를 다시 만드는 명령: node scripts/readme_numbers.js.
      정지 화면 docs/img/readme/{floor,heat,office}-*.webp: CI 작업 readme-stills(scripts/e2e/readme_stills.js). compare-*: CI 아티팩트 appearance(words/*-compare-result.png).
-     필름 3d-{hall,packing,wait,lift,pda}.webp: CI 실행 52110718469(film-3d, src-*/*.jpg)의 프레임을 2 MB 아래로 다시 인코딩. hall과 packing은 두 프레임에 하나(초당 7.5장), hall 800 px, 나머지 600 px. film:3d가 직접 만든 hall, packing WebP는 한도를 넘는다.
+     필름 3d-{packing,wait,lift,pda}.webp: CI 실행 52110718469(film-3d, src-*/*.jpg)의 프레임을 2 MB 아래로 다시 인코딩. 600 px, packing은 두 프레임에 하나(초당 7.5장). film:3d가 직접 만든 packing WebP는 한도를 넘는다.
      GitHub이 보여 주는 대로 이 페이지를 검사: npm run test:readme:screen(CI 아티팩트 readme-screenshots). -->

@@ -4,17 +4,18 @@
 // payload's. Then the visitor's own file (the example's orders through the page's engine, the same button), five visits in one run that each must see the
 // day move and keep moving, the keyboard, Reset and Replay, a day that cannot be read, reduced motion, and pictures in both languages at 1440 and 390 px
 // (the folder APPEARANCE_OUT/yourday, or scripts/e2e/out/yourday).
-//   answer page  /                  the example answer shows its button; the click leaves days/example.json under the key and opens 3d/?lang=
-//   3D page      3d/                the card says whose day it is, the crew is the answer's, what changes the run is locked, nothing about it in the address
+//   answer page  ask/              the example answer shows its button; the click leaves days/example.json under the key and opens /?lang=
+//   simulator    /                  the card says whose day it is, the crew is the answer's, what changes the run is locked, nothing about it in the address
 //   moving       tick counts         waited for up to 30 s, and said how long it took; when it does not, what the page thinks is printed (paused, stopAt, frames, ...)
 //   the end      timeline.update     jumps; at the try's last tick it pauses, the card says "Done", matched (the checkpoint is the answer's try) and the clock
 // The 3D page is opened with ?debug added by a script that runs before the page's own (Page.addScriptToEvaluateOnNewDocument), so window.__wms can be read
 // although the visitor's address has no such word; that script also counts the page's animation frames from its first moment (window.__probe).
-// Run: node scripts/e2e/yourday.js   Env: BASE_URL (default http://localhost:3001/; the 3D page is its 3d/), CHROME_PATH, APPEARANCE_OUT
+// Run: node scripts/e2e/yourday.js   Env: BASE_URL (default http://localhost:3001/, the simulator; the people page is its ask/), CHROME_PATH, APPEARANCE_OUT
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { launch } = require("./cdp");
+const { simulator, people, ON_SIMULATOR } = require("./addresses");
 const { make: makeWhyDays } = require("./why_days");
 
 const OUT = path.join(process.env.APPEARANCE_OUT || path.join(__dirname, "out"), "yourday");
@@ -27,7 +28,7 @@ const KEYS = ["KeyW", "KeyA", "KeyS", "KeyD", "KeyQ", "KeyE", "ShiftLeft", "Arro
   "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Escape", "Space", "Enter", "KeyP", "KeyR", "KeyN", "KeyB", "KeyX"];
 
 async function run() {
-  const front = new URL(process.env.BASE_URL || "http://localhost:3001/"), base = new URL("3d/", front.href.endsWith("/") ? front : front.href + "/");
+  const front = people("http://localhost:3001/"), base = simulator("http://localhost:3001/");
   fs.mkdirSync(OUT, { recursive: true });
   const errors = [];
   const b = await launch({ bundleOrigin: base.origin, windowSize: "1440,900",
@@ -59,7 +60,7 @@ async function run() {
   // Before every page of the run: the 3D page gets ?debug (window.__wms), every page counts its frames, and what the page keeps under the day's key is copied to
   // the tab's session storage, to be read on the 3D page (the key itself is taken out there).
   await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {
-    if (location.pathname.endsWith('/3d/') && !/[?&]debug/.test(location.search)) history.replaceState(null, '', location.pathname + (location.search ? location.search + '&' : '?') + 'debug=1');
+    if (${ON_SIMULATOR} && !/[?&]debug/.test(location.search)) history.replaceState(null, '', location.pathname + (location.search ? location.search + '&' : '?') + 'debug=1');
     window.__probe = { frames: 0, last: 0 };
     (function c() { window.__probe.frames++; window.__probe.last = performance.now(); requestAnimationFrame(c); })();
     const set = Storage.prototype.setItem;
@@ -80,7 +81,7 @@ async function run() {
     await waitFor(BUTTON, 30000);
     const at = Date.now();
     await ev("document.getElementById('ask-watch-day').click()");
-    await waitFor("location.pathname.endsWith('/3d/') && !!document.querySelector('.fw_day') && !!window.__wms?.timeline", 120000);
+    await waitFor(`${ON_SIMULATOR} && !!document.querySelector('.fw_day') && !!window.__wms?.timeline`, 120000);
     return Date.now() - at;
   };
   // The day moves, and keeps moving: `steps` times the tick is higher than before, each within the limit. Said: how long the first took.
@@ -103,14 +104,14 @@ async function run() {
     // the payload the answer page has for its example, read here to know what the end must be
     await go(answerAt("en"));
     await waitFor(READY, 120000);
-    const text = await ev("fetch('ask/days/example.json').then((r) => r.text())");
+    const text = await ev(`fetch(${JSON.stringify(new URL("days/example.json", front).href)}).then((r) => r.text())`); // front: the people page, ask/
     const payload = JSON.parse(text), wantMin = payload.trial.minute, origin = payload.trial.origin;
     const clockOf = (min, o) => { const m = Math.round(o + min); return String(Math.floor(m / 60) % 24).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); };
     const wantClock = clockOf(wantMin, origin);
 
     // an answer with no day to play (a question about a column) shows no button and no empty line, as the visitor sees it: hidden is hidden, not drawn
     { const u = new URL(answerAt("en")); u.searchParams.set("state", "columns"); await go(u.href); await waitFor(READY, 120000);
-      const none = await read("({ button: document.getElementById('ask-watch-day').offsetParent !== null, note: document.getElementById('ask-watch-note').offsetParent !== null, link: !!document.querySelector('#ask-watch-day ~ a, .watch a.button') })");
+      const none = await read("({ button: !!document.getElementById('ask-watch-day') && document.getElementById('ask-watch-day').offsetParent !== null, note: !!document.getElementById('ask-watch-note') && document.getElementById('ask-watch-note').offsetParent !== null, link: !!document.querySelector('#ask-watch-day ~ a, .watch a.button') })");
       assert.deepEqual([none.button, none.note], [false, false], "no day to watch: no button, no empty line: " + JSON.stringify(none)); }
 
     for (const lang of ["en", "ko"]) {
@@ -235,7 +236,7 @@ async function run() {
     const ranFor = Date.now() - ownAt;
     assert.equal(await ev("window.AskEngine.canWatch()"), true);
     await ev("document.getElementById('ask-watch-day').click()");
-    await waitFor("location.pathname.endsWith('/3d/') && !!document.querySelector('.fw_day') && !!window.__wms?.timeline", 120000);
+    await waitFor(`${ON_SIMULATOR} && !!document.querySelector('.fw_day') && !!window.__wms?.timeline`, 120000);
     const own = JSON.parse(await ev("sessionStorage.getItem('__lastday')"));
     assert.equal(own.trial.endTick, payload.trial.endTick, "the visitor's own run of the example's orders has another end than the example's day");
     assert.equal(own.trial.minute, payload.trial.minute);
@@ -247,7 +248,7 @@ async function run() {
     log.push(`own file: answered in ${Math.round(ranFor / 1000)} s, its day (${own.trial.endTick} ticks, ${clockOf(own.trial.minute, own.trial.origin)}) played to its end and matched`);
 
     // 8b. the third answer's own 3D view: "Show me in 3D" opens the day at the moment most of the late orders wait, then goes on at 5 times life
-    const whyText = await ev("fetch('ask/days/why.json').then((r) => r.text())"), why = JSON.parse(whyText);
+    const whyText = await ev(`fetch(${JSON.stringify(new URL("days/why.json", front).href)}).then((r) => r.text())`), why = JSON.parse(whyText);
     const seeMoment = async (tag, payload, lang, shotName) => {
       const m = payload.moment, started = Date.now();
       await waitFor(SEE, 180000);
@@ -288,7 +289,7 @@ async function run() {
       await waitFor("!!document.querySelector('.why button.primary')", 30000);
       assert.equal(await ev("document.querySelector('.why button.primary').offsetParent !== null"), true, "Show me in 3D is on the page");
       await ev("document.querySelector('.why button.primary').click()");
-      await waitFor("location.pathname.endsWith('/3d/') && !!document.querySelector('.fw_day') && !!window.__wms?.timeline", 120000);
+      await waitFor(`${ON_SIMULATOR} && !!document.querySelector('.fw_day') && !!window.__wms?.timeline`, 120000);
       await seeMoment(`why ${lang}-${width}`, why, lang, `why-start-${lang}-${width}`);
     }
     // the other causes the lab can make small files for: the packing benches and an aisle (the day left by hand: the page's own why answer is the example's)

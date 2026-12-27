@@ -19,11 +19,11 @@ are our own additions after published practice; they are not in the original CAD
 ```bash
 npm ci
 npm run build
-npm start              # serves dist/ on http://localhost:3001 (the 3D page is /3d/)
+npm start              # serves dist/ on http://localhost:3001 (the simulator is /, the people page /ask/)
 ```
 
-Open <http://localhost:3001/3d/>, choose one of the four slottings of the warehouse (random, class-based, dedicated, hybrid)
-and press **Play**. The page is in English first and Korean second (`?lang=ko`, or the switch on the page). The page needs no server of its own: `dist/` alone works from any static host
+Open <http://localhost:3001/>: the class-based warehouse, the day already running. <http://localhost:3001/?list> lists the four
+slottings of the warehouse (random, class-based, dedicated, hybrid); open one and press **Play**. The page is in English first and Korean second (`?lang=ko`, or the switch on the page). The page needs no server of its own: `dist/` alone works from any static host
 ([`design/static-site.md`](design/static-site.md)).
 
 Field mode (autonomous movement, physical PDA scans, two-stop lifts, pair trace): in the top bar **Experiments → New run →

@@ -4,7 +4,7 @@
   "use strict";
   // every address from this script's folder (the page may be at the root or in ask/)
   const HERE = (document.currentScript && document.currentScript.src) || location.href, at = (p) => new URL(p, HERE).href;
-  const LINKS = { exampleFile: at("examples/footwear-2023-01-12.csv"), threeD: at("../3d/") }, EXAMPLE_NAME = "footwear-2023-01-12.csv";
+  const LINKS = { exampleFile: at("examples/footwear-2023-01-12.csv"), threeD: at("../"), home: at("../") }, EXAMPLE_NAME = "footwear-2023-01-12.csv";
   const MAX_MB = 20, ALL = (window.ASK_WORDS = window.ASK_WORDS || {}), params = new URLSearchParams(location.search);
   let engine = window.AskStandIn, engineGone = false;
   let lang = /^(en|ko)$/.test(params.get("lang") || "") ? params.get("lang") : /^ko\b/i.test(navigator.language || "") ? "ko" : "en";
@@ -75,15 +75,14 @@
     document.getElementById("ask-room").hidden = !roomOpen;
     document.getElementById("ask-main").setAttribute("class", roomOpen ? "room-open" : "");
   }
-  // "Watch this day in 3D": the example's day, or AskEngine.canWatch (one day or the busiest, in a room too)
+  // "Watch this day in 3D" under the headline: the example's day, or AskEngine.canWatch (one day or the busiest, in a room too)
   const watchable = () => state.kind === "example" || (state.kind === "final" && !!engine.canWatch && engine.canWatch());
   function watchLine() {
     const button = document.getElementById("ask-watch-day"), what = document.getElementById("ask-watch-what"), room = document.getElementById("ask-watch-room");
     if (!button) return;
     const yes = watchable(), s = state, p = yes && s.answer.parts, day = p && p.find((x) => x.role === "busiest").day, not = !yes && s.kind === "final" && engine.watchNot && engine.watchNot();
     button.hidden = !yes;
-    what.textContent = yes && !day && !s.inRoom ? W().watchWhat : "";
-    room.textContent = "";
+    what.textContent = room.textContent = "";
     // a room's, the busiest day's, why none (watch.words): loaded when wanted
     if (day || not || (yes && s.inRoom)) late("watch", "AskWatch", VW).then(() => { if (s === state) { const v = VW(); what.textContent = !yes ? "" : day ? v.busiest(day) : v.room; room.textContent = not ? v.not[not] : ""; } }, () => {});
     if (!yes) document.getElementById("ask-watch-note").textContent = "";
@@ -128,7 +127,7 @@
   }
   function build() {
     document.documentElement.lang = lang;
-    document.title = W().title;
+    document.title = `${W().title} · ${W().name}`;
     if (raceShown) { raceShown.view.stop(); raceShown = null; }
     app.replaceChildren(AskView.page(document, W(), { ...LINKS, standIn: engineGone }, act));
     const zone = document.getElementById("ask-drop");

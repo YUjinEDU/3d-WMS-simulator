@@ -2,12 +2,13 @@
 // Usage: node scripts/e2e/assets.js [outDir] [depot]. Env: BASE_URL (default http://localhost:3031/),
 // CDP_PORT (default ephemeral), CHROME_PATH.
 const fs = require("fs");
+const { simulator } = require("./addresses");
 const path = require("path");
 const assert = require("node:assert/strict");
 const { launch, sleep } = require("./cdp");
 const dir = path.resolve(process.argv[2] || path.join(__dirname, "out"));
 fs.mkdirSync(dir, { recursive: true });
-const url = new URL("3d/", process.env.BASE_URL || "http://localhost:3031/");
+const url = simulator("http://localhost:3031/");
 url.searchParams.set("debug", "1"); url.searchParams.set("list", "1");
 url.searchParams.set("assets", "1");
 const depot = process.argv[3] || "FOOTWEAR-CLASS-BASED";

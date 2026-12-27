@@ -1,14 +1,15 @@
-// The page around the 3D scene: the opening of the warehouse (a visitor lands in it, moving), the list of warehouses for whoever asks for it, the loading cover, the legend of the opened one.
+// The simulator, the front page of the site: the page around the 3D scene: the opening of the warehouse (a visitor lands in it, moving), the list of warehouses for whoever asks for it, the loading cover, the legend of the opened one.
 // Everything is read from files next to the page (footwearLayout.js, waves.json); there is no server to ask.
-//   3d/                    the class-based warehouse opens and the day starts by itself (the welcome); with a day of the visitor's own left by the answer page
+//   /                      the class-based warehouse opens and the day starts by itself (the welcome); with a day of the visitor's own left by the answer page (ask/)
 //                          (localStorage, read once: src/core/OwnDay.js) it is that day instead, with the answer's crew, stopping where the answer's try ended
-//   3d/?depot=RANDOM       that warehouse (random, class-based, dedicated, hybrid, or FOOTWEAR-RANDOM), standing still at the start, as the experts and the checks have it
-//   3d/?list               the list of warehouses (an unknown name shows it too)
+//   /?depot=RANDOM         that warehouse (random, class-based, dedicated, hybrid, or FOOTWEAR-RANDOM), standing still at the start, as the experts and the checks have it
+//   /?list                 the list of warehouses (an unknown name shows it too)
 import FootwearSimulator, { CLASS_COLORS } from "./FootwearSimulator";
 import { depotIds, loadFootwearLayout, FILES } from "./footwearLayout";
 import { t, shown, getLang } from "./words";
 import { signFonts } from "./words/dom";
 import { takeDay, cannot, dayCard, lockDay, momentNow } from "./OwnDay";
+import { peopleAddress, answerAddress } from "./people";
 
 // label shown in the list, by depot id
 const STORAGE_NAMES = new Map([
@@ -113,7 +114,7 @@ export default class Page {
     this.setCover(true);
     try {
       // the visitor's own room (docs/design/room-in-3d.md): its own scene and clock, none of the hall's
-      if (depotId === "ROOM") { const { openRoom } = await import("./room/openRoom"); await openRoom({ scene: this.simScene, cover: (on, text) => this.setCover(on, text), seen: day, home: "./" }); return; }
+      if (depotId === "ROOM") { const { openRoom } = await import("./room/openRoom"); await openRoom({ scene: this.simScene, cover: (on, text) => this.setCover(on, text), seen: day, home: answerAddress() }); return; }
       this.simScene.style.display = "block";
       this.setCover(true, t("page.cover.layout"));
       // the order waves are needed next: ask for them while the layout loads
@@ -322,7 +323,7 @@ export default class Page {
     note.className = "note"; note.textContent = reduced ? t("welcome.still") : t("welcome.note");
     const follow = document.createElement("button"), ask = document.createElement("a");
     follow.className = "primary"; follow.setAttribute("data-follow", ""); follow.textContent = t("welcome.follow");
-    ask.href = "./"; ask.textContent = t("welcome.ask");
+    ask.href = peopleAddress(); ask.textContent = t("welcome.ask");
     go.className = "go"; go.append(follow, ask);
     card.append(close, line);
     if (trouble) { const warn = document.createElement("p"); warn.className = "warn"; warn.setAttribute("role", "status"); warn.textContent = trouble; card.append(warn); }

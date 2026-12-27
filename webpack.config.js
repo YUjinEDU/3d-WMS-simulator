@@ -25,22 +25,7 @@ const outDir = (env) => (process.env.WMS_OUT_DIR ? resolve(process.env.WMS_OUT_D
 // What a link to the page shows, and the page for a missing address (scripts/lib/pagesMeta.js): relative, or absolute when PAGES_BASE_URL says where the site will be
 const pagesMeta = require("./scripts/lib/pagesMeta");
 const publicSite = pagesMeta.siteFrom(process.env.PAGES_BASE_URL);
-const stampPage = (dir, prepare = (c) => c) => (content) => pagesMeta.stamp(prepare(content.toString("utf8")), dir, publicSite);
-
-// src/ask/index.html is written for ask/: the same page at the root says the same addresses from there ("ask.css" -> "ask/ask.css", "../type/x.css" ->
-// "type/x.css"). Only href and src are read; an address that is not relative, or a page with none to change, is an error.
-function askFrontDoor(content) {
-  const posix = require("path").posix;
-  let changed = 0;
-  const html = content.toString("utf8").replace(/\b(href|src)=("([^"]*)"|'([^']*)')/g, (m, attr, quoted, a, b) => {
-    const ref = a ?? b;
-    if (/^([a-z]+:|\/|#|data:)/i.test(ref)) throw Error(`src/ask/index.html: ${attr}="${ref}" is not a relative address`);
-    changed++;
-    return `${attr}="${posix.normalize(posix.join("ask", ref))}"`;
-  });
-  if (!changed) throw Error("src/ask/index.html: no address to move to the root");
-  return html;
-}
+const stampPage = (dir) => (content) => pagesMeta.stamp(content.toString("utf8"), dir, publicSite);
 
 // Files copied next to the bundles. Names are relative to dist/, so the folder works at the root of a host and under a sub-path.
 const copied = [
@@ -52,20 +37,19 @@ const copied = [
   ["node_modules/three/LICENSE", "licenses/three.txt"],
   ["LICENSE", "LICENSE.txt"],
   ["NOTICE.md", "NOTICE.md"],
-  // the 3D page, in 3d/ (it carries <base href="../">: its scripts, styles and data stay where they are, at the root); ask/ forwards to the root
-  ["src/static/index.html", "3d/index.html", { transform: stampPage("3d/") }],
+  // the simulator is the front page: the 3D page at the root, its scripts, styles and data beside it; 3d/ forwards to the root (old links, ?depot=)
+  ["src/static/index.html", "index.html", { transform: stampPage("") }],
+  ["src/static/3d-forward.html", "3d/index.html"],
   ["src/static/og.jpg", "og.jpg"],
   ["src/static/favicon.svg", "favicon.svg"],
   ["src/static/apple-touch-icon.png", "apple-touch-icon.png"],
   ["src/static/404.html", "404.html", { transform: (content) => pagesMeta.notFound(content.toString("utf8"), publicSite) }],
-  ["src/static/ask-forward.html", "ask/index.html"],
   ["src/static/page.css", "page.css"],
   ["src/static/studio.css", "studio.css"],
   ["src/static/warehouse.jpg", "warehouse.jpg"],
-  // the answer page, the front door (docs/design/screen.md, docs/design/static-site.md): its files stay in ask/; its index.html is built
-  // into the root's with every address taken from ask/ to the root (askFrontDoor), and ask/index.html is a page that forwards to the root.
+  // the people page (docs/design/screen.md, docs/design/static-site.md), ask/: its index.html is stamped, its other files are copied as they are.
   // Its makers, the command line's raw answers and the engine's Korean table stay out
-  ["src/ask/index.html", "index.html", { transform: stampPage("", askFrontDoor) }],
+  ["src/ask/index.html", "ask/index.html", { transform: stampPage("ask/") }],
   ["src/ask", "ask", { globOptions: { ignore: ["**/index.html", "**/make/**", "**/answers/cli/**", "**/crew.ko.js", "**/engine/**"] } }],
   // the dataset: whole (the comparison worker reads it) and split for the page, see src/core/footwearLayout.js
   ["data/footwear.json", "footwear.json"],

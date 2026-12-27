@@ -72,7 +72,7 @@ async function render(markdown) {
   }
   // The control: the English README with eight films more (one file under eight addresses) must weigh too much.
   {
-    const md = fs.readFileSync(path.join(ROOT, "README.md"), "utf8") + "\n" + [1, 2, 3, 4, 5, 6, 7, 8].map((k) => `<img src="docs/img/film/3d-hall.webp?control=${k}" alt="" width="100%">`).join("\n") + "\n";
+    const md = fs.readFileSync(path.join(ROOT, "README.md"), "utf8") + "\n" + [1, 2, 3, 4, 5, 6, 7, 8].map((k) => `<img src="docs/img/film/3d-picker.webp?control=${k}" alt="" width="100%">`).join("\n") + "\n";
     pages["/readme-en-control.html"] = page("en", "README.md", unwrap(await render(md)));
   }
   function unwrap(html) {
