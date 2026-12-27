@@ -136,6 +136,8 @@ function freeze(spec, baseDir = process.cwd()) {
   if (spec.layout) {
     layout = { ...spec.layout };
     if (layout.slotting) layout.slotting = keep(readText(layout.slotting, baseDir));
+    // The file's own products in their places (lab/lib/roomFill.js): kept by hash like a slotting file, so a job stays small.
+    if (Array.isArray(layout.placement)) { normalizeLayout(layout); layout.placement = keep(JSON.stringify(layout.placement)); }
     normalizeLayout(layout);
   }
   if (block) {

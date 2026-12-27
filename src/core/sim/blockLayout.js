@@ -8,7 +8,9 @@
 // - Every shelf is a pick face: no reserve levels. The engine calls levels 1-2 pick faces and 3-4 reserve
 //   (footwear/inventory.js), so the true shelf number is kept as "shelf" and the engine level is 1 (shelves 1-2, low)
 //   or 2 (higher shelves).
-// - Products stand by demand: the most-demanded product in the place nearest the front of the block and I/O.
+// - Products stand by demand: the most-demanded product in the place nearest the front of the block and I/O. Or, given a
+//   placement (the visitor's own products, placed by lab/lib/roomCount.js through lab/lib/roomFill.js), where it says:
+//   a product p is the ref p with no size, so its stock key is "p|".
 const { buildBlockFloor, BLOCK } = require("./floorPlan");
 
 const CELLS_PER_SHELF = 6; // a 1.2 m shelf / a shoe box of about 0.19 m across
@@ -17,10 +19,11 @@ const SHELF_Y = [0.15, 0.55, 0.95, 1.35, 1.75, 2.15]; // m, height of each shelf
 const two = (n) => String(n).padStart(2, "0");
 
 /**
- * spec: { aisles, bays, aisleWidth, levels, tables }; refs, demand: the dataset's products and their demand
- * ("REF|size" -> pairs). Returns the sim layout and the data the lab reads (locations, strategy cells).
+ * spec: { aisles, bays, aisleWidth, levels, tables, productsPerShelf }; refs, demand: the dataset's products and their demand
+ * ("REF|size" -> pairs). placement: [[place id, product], ...] in walk order, or null (then by demand); with a placement
+ * refs and demand are not read. Returns the sim layout and the data the lab reads (locations, strategy cells, refs).
  */
-function buildBlockLayout(spec, refs, demand, strategy = "BLOCK") {
+function buildBlockLayout(spec, refs, demand, strategy = "BLOCK", placement = null) {
   const floor = buildBlockFloor(spec), d = BLOCK.faceDepth, w = spec.aisleWidth;
   const T = { x: (v) => v, z: (v) => v, len: (u) => u, bayIndex: (x) => Math.floor((x - floor.racks[0].x0) / BLOCK.bayLen) };
   const supportPoints = [];
@@ -41,18 +44,31 @@ function buildBlockLayout(spec, refs, demand, strategy = "BLOCK") {
       }
     }
   });
-  // Products by demand into the places nearest the front and I/O, waist-high shelves (2, 3) before the others.
-  const shelfRank = (s) => [2, 3, 1, 4, 5, 6].indexOf(s);
-  const places = [];
-  for (const l of locs) for (let c = 0; c < CELLS_PER_SHELF; c++) places.push({ l, c, cost: (floor.aisles[0].x1 - l.sx) + Math.abs(l.aisleY - floor.io.z) });
-  places.sort((a, b) => a.cost - b.cost || shelfRank(a.l.shelf) - shelfRank(b.l.shelf) || (a.l.id < b.l.id ? -1 : 1) || a.c - b.c);
-  const refIndex = new Map(refs.map((r, i) => [r, i]));
-  const products = Object.entries(demand).filter(([k]) => refIndex.has(k.slice(0, k.lastIndexOf("|"))))
-    .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
-  // More places than products: the rest stay empty. More products than places: the least demanded are not stocked.
-  for (let i = 0; i < Math.min(places.length, products.length); i++) {
-    const key = products[i][0], cut = key.lastIndexOf("|");
-    places[i].l.cells.push([refIndex.get(key.slice(0, cut)), Number(key.slice(cut + 1))]);
+  if (placement) {
+    const byId = new Map(locs.map((l) => [l.id, l])), per = spec.productsPerShelf ?? CELLS_PER_SHELF, index = new Map(), own = [];
+    for (const [id, p] of placement) {
+      const l = byId.get(id);
+      if (!l) throw Error(`placement: ${id} is not a place in this block`);
+      if (index.has(p)) throw Error(`placement: ${p} stands in two places`);
+      if (l.cells.length >= per) throw Error(`placement: more than ${per} products on shelf ${id}`);
+      index.set(p, own.push(p) - 1);
+      l.cells.push([index.get(p), ""]);
+    }
+    refs = own;
+  } else {
+    // Products by demand into the places nearest the front and I/O, waist-high shelves (2, 3) before the others.
+    const shelfRank = (s) => [2, 3, 1, 4, 5, 6].indexOf(s);
+    const places = [];
+    for (const l of locs) for (let c = 0; c < CELLS_PER_SHELF; c++) places.push({ l, c, cost: (floor.aisles[0].x1 - l.sx) + Math.abs(l.aisleY - floor.io.z) });
+    places.sort((a, b) => a.cost - b.cost || shelfRank(a.l.shelf) - shelfRank(b.l.shelf) || (a.l.id < b.l.id ? -1 : 1) || a.c - b.c);
+    const refIndex = new Map(refs.map((r, i) => [r, i]));
+    const products = Object.entries(demand).filter(([k]) => refIndex.has(k.slice(0, k.lastIndexOf("|"))))
+      .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+    // More places than products: the rest stay empty. More products than places: the least demanded are not stocked.
+    for (let i = 0; i < Math.min(places.length, products.length); i++) {
+      const key = products[i][0], cut = key.lastIndexOf("|");
+      places[i].l.cells.push([refIndex.get(key.slice(0, cut)), Number(key.slice(cut + 1))]);
+    }
   }
   const slots = Object.fromEntries(locs.map((l) => [l.id, { code: undefined, cells: l.cells.map((c) => c.slice()) }]));
   return {

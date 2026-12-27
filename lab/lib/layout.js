@@ -30,6 +30,8 @@ const BLOCK_KEYS = Object.freeze({
   aisleWidthM: "metres clear between the shelves of an aisle, 1.2 to 2.4",
   levels: "shelves one above the other, 1 to 6, every one a pick shelf (no reserve above)",
   packing: '"front-middle": packing tables against the front wall, in the middle (the only place the pilot builds)',
+  productsPerShelf: "how many different products stand on one shelf of 1.2 m, 1 to 40 (default 6)",
+  placement: "the file's own products in their places, [[place id, product], ...], as lab/lib/roomFill.js gives them; absent: the dataset's footwear by demand",
 });
 const BLOCK_DEFAULT = Object.freeze({ aisles: 6, aisleLengthM: 9.6, aisleWidthM: 1.5, levels: 4, packing: "front-middle" });
 const BAY_LEN_M = 1.2;
@@ -50,8 +52,15 @@ function normalizeBlock(input) {
   if (!num("aisleWidthM") || v.aisleWidthM < 1.2 || v.aisleWidthM > 2.4) wrong.push(`aisleWidthM is ${JSON.stringify(v.aisleWidthM)}; it must be ${BLOCK_KEYS.aisleWidthM} (narrower than 1.2 m a person with a tote cannot turn round; wider than 2.4 m is not checked)`);
   if (!Number.isInteger(v.levels) || v.levels < 1 || v.levels > 6) wrong.push(`levels is ${JSON.stringify(v.levels)}; it must be ${BLOCK_KEYS.levels}`);
   if (v.packing !== "front-middle") wrong.push(`packing is ${JSON.stringify(v.packing)}; it must be ${BLOCK_KEYS.packing}`);
+  const per = v.productsPerShelf ?? 6;
+  if (!Number.isInteger(per) || per < 1 || per > 40) wrong.push(`productsPerShelf is ${JSON.stringify(v.productsPerShelf)}; it must be ${BLOCK_KEYS.productsPerShelf}`);
+  // A placement is the list, or (in a frozen job, spec.js freeze) the hash of its text among the inputs.
+  const placement = v.placement;
+  if (placement !== undefined && typeof placement !== "string" && !(Array.isArray(placement) && placement.every((x) => Array.isArray(x) && x.length === 2 && typeof x[0] === "string" && typeof x[1] === "string" && x[1])))
+    wrong.push(`placement must be ${BLOCK_KEYS.placement}`);
+  if (v.productsPerShelf !== undefined && placement === undefined) wrong.push("productsPerShelf needs a placement: without one the shelves hold the dataset's footwear, 6 to a shelf");
   if (wrong.length) throw Error("layout: " + wrong.join("; "));
-  return { aisles: v.aisles, bays, aisleWidth: v.aisleWidthM, levels: v.levels, packing: v.packing };
+  return { aisles: v.aisles, bays, aisleWidth: v.aisleWidthM, levels: v.levels, packing: v.packing, productsPerShelf: per, placement: placement ?? null };
 }
 
 /** The crews and rules a block run takes, checked in words (job: pickers, packers, forklifts, rules). */
@@ -66,19 +75,22 @@ function blockJobProblems(job) {
   return out;
 }
 
-/** The block as the sim takes it, with a report of what was assumed. */
-function compileBlock(refs, demand, strategy, input, staffed) {
-  const spec = normalizeBlock(input);
+/** The block as the sim takes it, with a report of what was assumed. placement: the list itself when input.placement is a hash. */
+function compileBlock(refs, demand, strategy, input, staffed, placement = null) {
+  const spec = normalizeBlock(input), own = placement ?? (Array.isArray(spec.placement) ? spec.placement : null);
+  if (spec.placement !== null && !own) throw Error("layout: placement names an input that is not there");
   const { buildBlockLayout, CELLS_PER_SHELF } = require("../../src/core/sim/blockLayout");
-  const { layout, data } = buildBlockLayout({ ...spec, tables: staffed }, refs, demand, strategy);
+  const { layout, data } = buildBlockLayout({ ...spec, tables: staffed }, refs, demand, strategy, own);
   const f = layout.floor, stocked = layout.locs.filter((l) => l.cells.length).length;
+  const { placement: _list, ...shown } = input;
   return {
     layout, data, report: {
-      parameters: { ...input, bays: spec.bays }, changed: Object.keys(input), pickLocations: layout.locs.length, reserveLocations: 0, addedLocations: 0, editedLocations: 0,
+      parameters: { ...shown, bays: spec.bays, ...(own && { placedProducts: own.length }) }, changed: Object.keys(shown), pickLocations: layout.locs.length, reserveLocations: 0, addedLocations: 0, editedLocations: 0,
       hallM: { long: +(f.walls.east - f.walls.west).toFixed(2), deep: +(f.walls.south - f.walls.north).toFixed(2) },
       notes: [
         `One block: ${spec.aisles} aisles of ${spec.bays} shelf bays (${(spec.bays * BAY_LEN_M).toFixed(1)} m), ${spec.aisleWidth} m clear, ${spec.levels} shelves, a 1.5 m cross aisle at the back and a 2.5 m one at the front, packing against the front wall in the middle.`,
-        `A shelf of one bay holds ${CELLS_PER_SHELF} shoe boxes, one product each; ${stocked} of ${layout.locs.length} shelves hold a product, the most-demanded nearest the front (a guess, not the dataset's slotting).`,
+        own ? `The shelves hold the ${own.length} products of your file, up to ${spec.productsPerShelf} on a shelf, in the places the count gives them (lab/lib/roomCount.js); ${stocked} of ${layout.locs.length} shelves hold a product.`
+          : `A shelf of one bay holds ${CELLS_PER_SHELF} shoe boxes, one product each; ${stocked} of ${layout.locs.length} shelves hold a product, the most-demanded nearest the front (a guess, not the dataset's slotting).`,
         "Pickers walk with a tote of 4 shoe-box places at 1.2 m/s (guesses; settings tripUnits and walkSpeedTote); people pass each other freely and nothing is charged for it (setting companySec, default 0); walls, racks and tables stay solid.",
       ] },
   };

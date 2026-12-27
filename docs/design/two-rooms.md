@@ -127,6 +127,74 @@ differences. It is pure and imports nothing: a key press with 2,000 order rows i
   (`lab/test/mutate_room_count.js`): the front cross aisle left out, one way into an aisle instead of there and back, and
   products placed by the day answered. The cases catch each one.
 
+### The engine's room (step 2, built 2026-12-27)
+
+The simulation's room holds the visitor's products, placed by the count. `lab/lib/roomFill.js` `fillRoom(room, text, { day,
+places, read })` reads the whole file (`readTable`, the same column options), prepares the day answered (`dayInputs`,
+`prepareDay`) and calls `countRoom`. It then writes the count's `slotOf` out as `placement`, a list of
+`[place id, product]` in walk order, using the count's own `placesOf`. There is one placing, roomCount's; the engine gets
+its result as data and `roomCount.js` is unchanged.
+- **The job** takes `fill.layout`: the block keys plus `productsPerShelf` and `placement` (`lab/lib/layout.js`).
+  `freeze` keeps the list by hash, as it keeps a slotting file, and `buildBlockLayout` (`src/core/sim/blockLayout.js`)
+  stands each product where the list says. Without a placement, a block holds the dataset's footwear by demand, as before.
+- **Keys.** Product `p` is the engine's ref `p` with no size, so its stock key is `p|`. The orders are read against
+  the file's own products, `fill.warehouse` or `productsWarehouse(text)` before the day is known, so nothing is mapped;
+  the keys get their `|` after reading. The pick records name products as the file writes them.
+- **Refused in words:**
+  - `skuMapping: "by-demand"` with such a room;
+  - `packingAt: "middle"` (the engine builds packing where the pilot has it, so the count must use the same);
+  - a file of several days without the day answered;
+  - more products on a shelf than `productsPerShelf`;
+  - `productsPerShelf` without a placement.
+- **Per shelf:** any number from 1 to 40, as in the count. A pick stands at the bay's middle whatever the cell
+  (`picking.js`: `slot.x` is the shelf's `sx`), and the count walks to the same point.
+- **Checked** by `lab/test/test_room_fill.js`. The jobs are built through `question.js` `open`/`forDay`/`base`
+  unchanged. Every pick of the run is at the count's place for its product under best sellers (webshop, its second day),
+  scattered (seed 7) and a given list, and in a changed room the list carried over by `compareRooms` (203 of 216
+  products move). Every order of the day is packed, and there is one pick confirmation per unit.
+
+### The engine's metres against the count's (2026-12-27)
+
+This is the strongest check we have, because the two sides were written by different people. One picker walks one day in
+the engine, and its metres, summed tick by tick from its positions, are compared with the metres the count gives for the
+same room and places. `lab/test/room_metres.js` covers 20 rooms drawn by seed 20261227 over the form's range and the three
+rules: 120 runs, about 2.5 min in one process.
+- **Best sellers:** webshop.csv 2026-11-03, ranked by its other day.
+- **Scattered:** orders.csv, a seed per room.
+- **A given list:** orders.csv, the places of another seed written out.
+
+Each case runs twice:
+- **One wave** of the whole day, released at once, so that the trips are equal by construction.
+- **As `people` builds it:** waves of 24 lines or 30 min, released as the orders arrive.
+
+Every term below holds in all 120 runs. The terms are named and counted from the floor's own numbers:
+
+| Term | What | Size (all runs) |
+|---|---|---|
+| the count | the count's metres for the same trips | 72 % of what is walked |
+| U | every plan walks on from I/O to the unload place at the table: plan = the count's walk over the plan's own stops + U, to 1e-9 on every trip | in the packing legs |
+| A, B | staging to I/O, and the unload place back to staging, once a trip | in the packing legs |
+| D | `picking.js` leads the last leg to the table straight for its last 1.6 m, not on the plan's L: saved once a trip | in the packing legs |
+| packing legs U + A + B − D | together | 24 % |
+| lanes | a leg along a cross aisle walks 0.5 m beside the line and steps on and off it: the leftover lies in [0, 0.6 m × lane legs] | 2.0 % |
+| large orders | trips holding a piece of an order larger than the tote: the engine cuts such an order in file order, the count along the walk; every other trip walks exactly the count's metres for it | 2.2 % (on orders.csv −1.7 to +8.0 % of the count) |
+| waves | `people`'s waves never share a tote: the count made again wave by wave equals the engine's trips one by one | −0.3 to +15.4 % more metres than one wave of the day |
+
+So the two agree: the engine's trips are the count's trips (one by one, the same orders in the same order) and walk the
+count's metres, apart from the large-order cut and the terms above.
+
+**What the check found wrong in the count.** It says that the steps from the cross aisle to the packing table and back
+are "the same in every room of the same width". They are not. U + A + B − D is 11.7 to 13.4 m a trip over the 20
+rooms, and it turns on the number of aisles:
+- With an odd number, I/O stands on the middle aisle's line, 0.9 m north of the table, and staging to I/O is 5.85 m.
+- With an even number, I/O stands on the south one of the two middle aisles, and staging to I/O is 4.15 to 4.30 m,
+  depending on the width.
+
+One aisle more or fewer, the form's own button, therefore moves every trip by about 1.6 m. On the webshop day (26 trips)
+that is about 42 m against the count's 96 to 400 m, enough to cross the 2 % margin for walking. `roomCount.js` should add
+U + A + B − D per trip from the pilot's numbers, or the page should not compare rooms of odd and even aisle counts on
+walking alone. This is not changed here: `roomCount.js` is the count's own file, and the choice belongs with it.
+
 ## How often can the page name a winner? (counting only, 2026-12-27)
 
 The button *one aisle more, each shorter* on 20 days of real order files, by the count alone, under both rules for places.
@@ -202,7 +270,7 @@ What it says:
 | Step | What | Waits for |
 |---|---|---|
 | 1 | Which rule for passing; no run may stall | done: free, 0 s ([layout-study.md](layout-study.md) section 9) |
-| 2 | The room is filled with the file's own products; `roomCount.js` with the formula check | the count is built ([below](#the-count-step-2-built-2026-12-27)); the engine's side waits for 1 |
+| 2 | The room is filled with the file's own products; `roomCount.js` with the formula check | done: the count ([below](#the-count-step-2-built-2026-12-27)) and the engine's side ([its room](#the-engines-room-step-2-built-2026-12-27)) |
 | 3 | `people` takes a room | 2, and the change to `people` that is under way |
 | 4 | A location file puts each product where it stands today **(R: moved before the page)**; its exam exists (branch `product-catalogue`) | the order reader's work under way |
 | 5 | `rooms`, the verdicts, the checks above | 3 |
