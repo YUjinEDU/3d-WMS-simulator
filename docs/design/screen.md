@@ -81,7 +81,11 @@ The visitor's own file is on the first screen: at 1440x900 the answer, its chart
 7. **What if I move my shelves?** (the owner's third answer, chosen 2026-12-27): two sentences on what the form does
    (your room beside the changed room on your own orders: whether everything fits, how far people walk, and its button
    plays the day in your room) and a button "Try a change" that opens the form with "What if I change it?" open. The page
-   says what it does, not what it cannot do yet.
+   says what it does, not what it cannot do yet. Beside the changed room the form has "How many people would the changed
+   room need?" (on once the change differs and holds the file's products): the same file asked in the changed room, the
+   label adding ", as you would change it"; a later file is asked in the room as it is. Once both rooms were asked for the
+   same file, a line under that button names both ("Your room as it is: 3 pickers, the last order packed at 12:24. As you
+   would change it: ..."), and it goes as soon as either room is no longer the one asked (roomstep.js).
 8. **Watch the day in 3D**: a link to the 3D page.
 9. Footer: data credit (CC BY 4.0), licence, language switch also at the top.
 

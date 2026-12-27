@@ -600,7 +600,10 @@
     const intro = p("rm-intro"), note = p("rm-note"), cannotP = p("rm-cannot"), countedP = p("rm-counted"), lineNote = p("rm-note"), productsThen = p("rm-products-then");
     const fitP = p("rm-fit"), floorP = p("rm-floor-line"), roundP = p("rm-round"), shadesP = p("rm-shades"), fitThen = p("rm-fit rm-fit-then"), roundThen = p("rm-round");
     const line = el("p", { class: "rm-line", "aria-live": "polite" });
-    const panel = el("div", { id: "rm-whatif", class: "rm-whatif-panel" }, el("div", { class: "rm-readies", role: "group", "aria-label": W.thenHead }, ready, back), productsThen, line, lineNote, fitThen, roundThen);
+    // the same question for the changed room, once it differs and holds the file's products; o.afterThen: the page's line for both
+    const peopleThen = o.onPeople ? el("button", { type: "button", class: "rm-people-then secondary" }, W.peopleThen) : null;
+    if (peopleThen) peopleThen.addEventListener("click", () => { if (drawn && drawn.changed && drawn.then.holds) o.onPeople(payload(), "then"); });
+    const panel = el("div", { id: "rm-whatif", class: "rm-whatif-panel" }, el("div", { class: "rm-readies", role: "group", "aria-label": W.thenHead }, ready, back), productsThen, line, lineNote, fitThen, roundThen, peopleThen, peopleThen && o.afterThen);
     const people = o.onPeople ? el("button", { type: "button", class: "rm-people primary" }, W.people) : null;
     if (people) people.addEventListener("click", () => { if (drawn && drawn.now.holds) o.onPeople(payload()); });
     // Too few places for the file: the smallest change as a button, and the people button waits for it (said why).
@@ -646,7 +649,7 @@
     function payload() {
       const s = live(), t = changed(s) ? formOf(rc, thenOf(s)) : null;
       // guessed: the form's own first room for the file, until a number of it is changed (or the address had a room)
-      return { room: roomOf(rc, s.now), places: placesFor(s.where, ok), then: t && { ...t, carry: s.now.carry ?? null }, thenPlaces: s.change.products ? placesFor(s.change.products, ok) : null, unit: s.unit, guessed: !!s.guessed };
+      return { room: roomOf(rc, s.now), places: placesFor(s.where, ok), then: t && { ...t, carry: s.now.carry ?? null }, thenPlaces: s.change.products ? placesFor(s.change.products, ok) : null, unit: s.unit, guessed: !!s.guessed, thenWhere: s.change.products || null };
     }
 
     function update(typing) {
@@ -681,6 +684,7 @@
       fitThen.textContent = m.changed ? `${W.colThen}: ${m.then.fit}` : ""; roundThen.textContent = m.changed ? m.then.round : "";
       makeRoom.textContent = m.now.fix ? m.now.fix.text : ""; flag(makeRoom, "hidden", !m.now.fix);
       if (people) { flag(people, "disabled", !m.now.holds); peopleShort.textContent = m.now.holds ? "" : W.peopleShort; }
+      if (peopleThen) flag(peopleThen, "disabled", !(m.changed && m.then.holds));
       fitP.setAttribute("class", `rm-fit${m.now.holds ? "" : " rm-bad"}`); fitThen.setAttribute("class", `rm-fit rm-fit-then${m.then.holds ? "" : " rm-bad"}`);
       for (const which of ["now", "then"]) {
         const f = fig[which], x = m[which];

@@ -595,6 +595,34 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
       calls.length = 0;
       win.AskEngine = undefined;
     }, engine);
+    // "How many people would the changed room need?": the same file asked in the changed room, the label says so, and once both
+    // rooms were asked for that file, a line under the button names both crews and finishes.
+    await pageRun("?lang=en", async ({ doc, win, find, settle }) => {
+      const id = (x) => doc.getElementById(x), cart = { aisles: 7, aisleLengthM: 9.6, aisleWidthM: 1.5, levels: 4, productsPerShelf: 6, carry: 24 }, RW = require("../src/ask/room.words.en.js");
+      let said = null;
+      Object.assign(win, { AskRoomLab: { rc: {} }, ASK_ROOM_WORDS: { en: RW }, AskRoom: { decode: () => null, mount(slot, orders, o) { said = o; slot.replaceChildren(o.beforePeople, o.afterThen); o.onRoom({ room: cart, unit: "m", guessed: false });
+        return { state: () => ({ where: "fronts" }) }; } } });
+      const answer = () => Promise.resolve(JSON.parse(JSON.stringify({ ...SAVED.example, words: { en: SAVED.example.words.en } })));
+      reply = answer;
+      pick(find); await settle();
+      id("ask-room-open").listeners.click[0](); await settle();
+      calls.length = 0;
+      const changed = { room: cart, unit: "m", guessed: false, then: { ...cart, aisles: 9 }, thenWhere: "scattered" };
+      said.onPeople(changed, "now"); await settle();
+      said.onPeople(changed, "then"); await settle();
+      const label = () => find((n) => n.attributes && n.attributes.class === "label").textContent;
+      ok(calls.length === 2 && calls[0].options.room.aisles === 7 && calls[1].options.room.aisles === 9 && calls[1].options.room.products === "scattered" && calls[1].f.file === file,
+        `changed room: the same file asked in the room and in the changed room (${calls.map((c) => c.options.room && c.options.room.aisles)})`);
+      ok(label() === EN.roomLabel("주문.csv") + EN.changedRoom, `changed room: the label says so ("${label()}")`);
+      const d = SAVED.example.decision, crew = RW.crewAt(d.shown, "12:24");
+      ok(said.afterThen.textContent === RW.bothRooms(crew, crew), `changed room: both rooms said under the button ("${said.afterThen.textContent}")`);
+      pick(find); await settle();
+      ok(calls.length === 3 && calls[2].options.room.aisles === 7 && label() === EN.roomLabel("주문.csv"), `changed room: a later file is asked in the room as it is (${calls[2] && calls[2].options.room.aisles}, "${label()}")`);
+      said.onRoom({ room: { ...cart, aisles: 8 }, unit: "m", guessed: false, then: changed.then });
+      ok(said.afterThen.textContent === "", "changed room: the line on both rooms goes when the room is no longer the one asked");
+      calls.length = 0;
+      win.AskEngine = undefined;
+    }, engine);
     // A question of the reader: a button runs again with that column; a second answer keeps the first; "both days" drops the day.
     await pageRun("?lang=en", async ({ head, find, settle }) => {
       calls.length = 0;

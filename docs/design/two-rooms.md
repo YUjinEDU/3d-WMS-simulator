@@ -860,7 +860,7 @@ The table shows the change against the middle: the worse of the two ends / the s
 
 So "where is your packing table" changes the answer by more than the margin in most rooms of more than two aisles. It belongs in the form when the visitor's products are not placed for it.
 
-**What it would take.** The engine builds packing level with the middle aisle (`floorPlan.js`). An end of the front wall is a choice of `io` row there and in `geometryOf`. Then the waiting places and the hall must be checked by the liveness sample. A side wall is a different block.
+**Built** (decided 2026-12-27): the table at either end of the front wall, the next section. A side wall is a different block and stays out.
 
 **The garage** (10 m x 6 m, two aisles of 7.2 m, 1.2 m wide, 4 shelves). `rooms`, `people --room` and `why --room` refuse it in the same words. The block needs 4.4 m across and 15.2 m in depth: 1.5 m back walkway + 7.2 m + 2.5 m front walkway + 4 m packing strip.
 
@@ -878,6 +878,43 @@ So "where is your packing table" changes the answer by more than the margin in m
 | `single_lines.csv` | +20 to +23 % | +23 to +27 % |
 
 The compact form is not built (decided 2026-12-27): the page's form never asks for the building, so a garage's owner is not refused there, and the 6 m too many at the front cost a few seconds a trip. When the building given is too shallow, the refusal of `rooms`, `people --room` and `why --room` ends: "The nearest room this tool builds has a walkway behind the shelves and is 15.2 m deep for aisles of 7.2 m. In a room closed at the back people walk 10 to 60 % more in the aisles than it counts."
+
+## The packing table at an end of the front wall (built 2026-12-27)
+
+Opt-in. When nothing is said the table stands in the middle as before: the block floor is identical in 540 sizes (1–20 aisles, 2/6/25 bays, three widths, 1/4/8 tables), and the goldens are byte-identical.
+
+**Left and right, written once.** As the page draws the room, seen from above with packing at the bottom and aisle 1 on the left. That is also left and right standing at the table and looking at the shelves. Left is level with aisle 1 (the first row, z smallest); right is level with the last aisle.
+
+**Names.**
+| Where | Name |
+|---|---|
+| engine block layout (`layout.js`, `floorPlan.js` `PACKING`) | `packing: "front-middle" \| "front-left" \| "front-right"` |
+| the count's room (`roomCount.js` `PACKING_SIDES`) | `packing: "middle" \| "left" \| "right"` (default `"middle"`) |
+| room text (`rooms.js` `readRoom`) | `packing=left\|middle\|right` (also `table=`; centre, center, front-left, ...) |
+| the object the page sends | `{ ..., packing: "left" }`: the same keys as the text |
+
+**The floor.** Only I/O moves, to the outer aisle's row. The tables and waiting places stand round it exactly as they stand round I/O in the middle, mirrored at the right end, so the first table and the first waiting place are on the inside.
+- Every walk at packing is the middle's: the packing legs (10.8358 m a trip, measured on the engine's floor at both ends in 150 rooms), the waiting-place clearances (`scripts/test_floor.js`: nearest 0.68 m, both ends in 1–6 aisles) and `room_packers.js`'s bounds.
+- The price: the even-numbered tables and waiting places stand beyond the side of the shelves, and the hall holds them. With 8 tables that is about 6 m past the side of the block, as the middle's hall already reaches past a small block.
+- The other way (the tables in one row inwards from the end) was tried first. It put the last leg to the far tables across the column of waiting places (0.54–0.59 m, below the 0.6 m of a body), and it would have made the further tables and places twice as far. That would need a change of the lead in `picking.js`, which the CAD floor shares.
+
+**The count** takes the table's row as I/O's (`geometryOf`). The engine's route equals the count's in 27,000 random trips over the 150 rooms of `test_room_count.js` with the table in the middle and at both ends. "Best sellers beside packing" means beside the table where it now stands: the walk order follows I/O.
+
+**`--then packing=…`.** When only the table moves, the products stay on their shelves (carried by place id), as they would in a shop. With `products=` in the same `--then` they are placed again by that rule for the moved table. The table and the shelves together are refused (`packingAlone`): the products would not stand on the same shelves. On `webshop.csv` (6 aisles of 7.2 m, 4 shelves), moving the table to the left end:
+
+| products | walking |
+|---|---|
+| left on their shelves | 11 % (scattered) to 95 % (best sellers) more |
+| best sellers placed again beside the table | about the same |
+
+**One aisle that takes most trips.** When the aisle the most trips go into takes more than half of them, `rooms` and `people --room` say so: "Aisle 4 is entered on 100 % of the trips. People pass each other freely here; where two cannot pass in an aisle they would wait for each other there, and the count does not show it." This is true with the table in the middle too: `webshop.csv`'s 58 products fit in one aisle beside packing.
+
+**A side wall** stays out. The refusal of any other `packing=` value says: "take the nearer end of the front wall".
+
+**Liveness** (`scripts/sweep_rooms.js --ends`, sample `lab/test/room_liveness_ends_sample.json`, seed 20261230, committed before its run): every number of aisles 2 to 20 × both ends × crews 1 and 8, 76 runs, the rest of each room drawn over the wide ranges.
+- 0 of 76 stuck, short or thrown.
+- 19 at crew 1 ran out of people's hours, which is not a finding.
+- 2.0 min CPU, 2 processes.
 
 ## Interfaces
 

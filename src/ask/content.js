@@ -152,7 +152,7 @@
     const base = { kind: state.kind, tone: "ok", label: null, reading: null, headline: null, rest: null, limit: null, caution: null, notice: null, chart: null, charts: null, parts: null, table: null, tables: null,
       assumed: null, notCovered: null, problems: null, days: null, refusal: null, columns: null, ask: null, progress: null, error: null, actions: [], status: "" };
     // inRoom: asked in the visitor's room (page.js); exampleOrders: the example's orders in it
-    const label = state.inRoom ? (state.exampleOrders ? W.exampleRoomLabel : W.roomLabel(String(state.fileName || W.pastedName)))
+    const label = state.inRoom ? (state.exampleOrders ? W.exampleRoomLabel : W.roomLabel(String(state.fileName || W.pastedName))) + (state.changed ? W.changedRoom : "")
       : state.label === "example" ? W.exampleLabel : state.label === "late" ? W.lateLabel : W.yoursLabel(String(state.fileName || W.pastedName));
     if (state.kind === "reading") return { ...base, tone: "busy", label, progress: { text: W.reading(String(state.fileName || W.pastedName)), crews: null }, actions: ["cancel"], status: W.reading(String(state.fileName || W.pastedName)) };
     if (state.kind === "cancelled") return { ...base, tone: "warn", label, headline: W.cancelled, actions: ["back"], status: W.cancelled };

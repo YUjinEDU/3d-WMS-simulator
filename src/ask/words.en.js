@@ -15,6 +15,7 @@
   lateLabel: "The same day, with a deadline of 12:00",
   roomLabel: (name) => `Your file: ${name}, in your room`,
   exampleRoomLabel: "The example's orders, 12 January 2023, in your room",
+  changedRoom: ", as you would change it",
   yoursLabel: (name) => `Your file: ${name}`,
   pastedName: "pasted rows",
   soFar: "Still coming in: the answer can change until every crew size is done.",
