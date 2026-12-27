@@ -255,20 +255,26 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = "./
   }
 
   let last = performance.now(), running = true;
+  // What the first visit costs (docs/design/room-in-3d.md, the table of the largest room): ms after the page's navigation began
+  // until the first picture and the first picture that moved, and the bytes the page fetched until then.
+  const timing = { firstPictureMs: null, firstMoveMs: null, bytes: null };
+  const fetched = () => (performance.getEntriesByType ? performance.getEntriesByType("resource").concat(performance.getEntriesByType("navigation")) : []).reduce((n, e) => n + (e.transferSize || e.encodedBodySize || 0), 0);
   function loop(now) {
     if (!running) return;
     const dt = Math.min(0.25, (now - last) / 1000);
     last = now;
     const moving = !player.paused && !player.ended;
-    player.frame(dt);
+    const ticks = player.frame(dt);
     draw(dt, moving ? dt * player.speed : 0); // the day's seconds of this frame (the player caps a frame at the same 0.25 s)
+    if (ticks > 0 && timing.firstMoveMs === null) { timing.firstMoveMs = Math.round(performance.now()); timing.bytes = fetched(); }
     requestAnimationFrame(loop);
   }
   setView("over");
   draw(0);
   cover(false);
+  timing.firstPictureMs = Math.round(performance.now());
   window.__room = {
-    ready: true, player, end: null, renderer,
+    ready: true, player, end: null, renderer, timing,
     view: (name, k) => { if (k !== undefined) { if (name === "follow") state.who = k; if (name === "aisle") state.aisle = k; } setView(name); draw(0); },
     /** Plays `simSeconds` at once (a check's jump) and draws. */
     jump: (simSeconds) => { player.advance(simSeconds); draw(0, simSeconds); return player.sim.tickCount; },

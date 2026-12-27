@@ -112,6 +112,10 @@ async function run() {
       log.push(`${r.name}: the page's own button took the day to the 3D room`);
 
       const room3d = { address: page.address, answer: page.head, crew: [payload.scenario.pickers, payload.scenario.packers], endTick: payload.trial.endTick, minute: payload.trial.minute, shots: [] };
+      // the first visit as the button makes it: ms from the navigation to the first picture and to the first one that moved, bytes fetched
+      await waitFor("window.__room.timing && window.__room.timing.firstMoveMs !== null", 60000);
+      room3d.firstVisit = await read("__room.timing");
+      log.push(`${r.name}: first picture ${room3d.firstVisit.firstPictureMs} ms, first move ${room3d.firstVisit.firstMoveMs} ms, ${(room3d.firstVisit.bytes / 1000).toFixed(0)} kB fetched`);
       for (const lang of ["en", "ko"]) for (const width of [1440, 390]) {
         const tag = `${r.name}-${lang}-${width}`;
         await size(width);
@@ -205,11 +209,13 @@ async function run() {
     const record = runJob(job, inputs), { warehouse } = floor(job, inputs);
     const bigText = makeDay({ job, inputs, orders: ownOrders(job, inputs, warehouse), record, versions, origin: day.origin });
     await handOver("en", bigText);
+    await waitFor("window.__room.timing && window.__room.timing.firstMoveMs !== null", 60000);
+    const bigVisit = await read("__room.timing");
     await ev("__room.jump(1200), true");
     const cost = await read(`(() => { const r = __room.renderer, t0 = performance.now(); for (let i = 0; i < 30; i++) __room.view('over'); const ms = (performance.now() - t0) / 30; return { ...__room.facts(), msPerFrame: +ms.toFixed(1) }; })()`);
     await shot("largest-en-1440-over");
     await ev("__room.view('aisle', 10), true"); await sleep(1200); await shot("largest-en-1440-aisle");
-    facts.largest = { room: cost.room, shelves: cost.shelves, products: cost.products, boxes: cost.boxes, drawCalls: cost.drawCalls, triangles: cost.triangles, msPerFrame: cost.msPerFrame, payloadKB: +(bigText.length / 1000).toFixed(1) };
+    facts.largest = { room: cost.room, shelves: cost.shelves, products: cost.products, boxes: cost.boxes, drawCalls: cost.drawCalls, triangles: cost.triangles, msPerFrame: cost.msPerFrame, firstVisit: bigVisit, payloadKB: +(bigText.length / 1000).toFixed(1) };
     log.push(`largest: ${JSON.stringify(facts.largest)}`);
     facts.notes.push("msPerFrame: CI's Chrome without a GPU (software WebGL), 30 renders of the view from above; a visitor's GPU draws it far faster.");
 
