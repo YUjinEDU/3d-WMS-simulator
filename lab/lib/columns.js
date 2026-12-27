@@ -495,4 +495,53 @@ function columnsSetting(option, cli = true) {
 /** A sentence of askSentence() without its instruction ("Add --column ... to say so."): for a caller that prints its own instruction under it (check_orders). */
 const questionOf = (sentence) => String(sentence).replace(/ (?:Add|Name it with) --column .*$/, "");
 
-module.exports = { compactDates, readColumns, readingSentence, askSentence, columnsSetting, questionOf, tagsOf, nameScores, wordsOf };
+// ---- Orders the file itself says are cancelled (docs/data/reading-orders.md, "Cancelled orders") ----
+// Two things say it, and only these: a cancellation date that is filled ("Cancelled at", "취소일시") and a status whose value plainly means
+// cancelled ("cancelled", "voided", "storniert", "취소완료"). A refund, a return ("반품") and a request not granted ("취소요청", "취소철회") do not.
+const CANCEL_WORD = /cancel|annul|storn|void|anulad|anulac|취소|キャンセル|取消|取り消し/;
+const TIME_WORD = /(^|[^a-z])(at|on|date|time|datum|dt|day|timestamp|am|le|fecha|data|data)([^a-z]|$)|일시|일자|일$|시각|시간|日|時/;
+const NOT_A_MARK = /reason|request|why|note|grund|motivo|raison|사유|요청|철회|신청|fee|amount|total|price|금액|수수료|비용|quantity|qty|수량|\bby\b/;
+const STATUS_WORD = /status|state|statut|estado|stato|zustand|상태|ステータス|状態|状态/;
+const flat = (s) => fold(String(s)).replace(/[\s_\-./:()]+/g, "");
+const CANCELLED_VALUES = new Set(["cancelled", "canceled", "cancel", "ordercancelled", "ordercanceled", "voided", "void", "wccancelled", "storniert", "storno", "annule", "annulee", "commandeannulee",
+  "cancelado", "cancelada", "anulado", "anulada", "annullato", "cancellato", "geannuleerd", "취소", "취소완료", "주문취소", "취소됨", "전체취소", "취소처리완료", "취소완", "キャンセル", "キャンセル済み", "取消", "取消済み", "已取消", "已取消订单"].map(flat));
+const TRUE_VALUES = new Set(["y", "yes", "true", "1", "x", "ja", "oui", "si", "예", "네"]);
+const headerWords = (h) => fold(String(h)).replace(/[_\-./:()]+/g, " ");
+const dateMark = (cell) => { const c = String(cell ?? "").trim(); return c !== "" && /\d/.test(c) && /[1-9]/.test(c); }; // "0000-00-00 00:00:00" is how Cafe24 writes "never"
+/**
+ * Which columns of a file say that an order is cancelled, and which rows they mark. chosen: undefined (find them), "none" (the visitor says there is none) or a
+ * header (the visitor names the one). Returns { off, columns: [{ index, name, kind }], marks: Map(row -> column indices) }; a row is marked when one of the columns says so.
+ */
+function cancelColumns(header, rows, chosen) {
+  const none = { off: true, columns: [], marks: new Map() };
+  if (typeof chosen === "string" && /^(none|off|no|false)$/i.test(chosen.trim())) return none;
+  const found = [];
+  header.forEach((h, i) => {
+    if (!h) return;
+    if (typeof chosen === "string") { if (h === chosen) found.push({ index: i, name: h, kind: TIME_WORD.test(headerWords(h)) && CANCEL_WORD.test(headerWords(h)) ? "date" : "any" }); return; }
+    const w = headerWords(h);
+    if (NOT_A_MARK.test(w)) return;
+    if (CANCEL_WORD.test(w) && TIME_WORD.test(w)) found.push({ index: i, name: h, kind: "date" });
+    else if (STATUS_WORD.test(w) && !TIME_WORD.test(w.replace(STATUS_WORD, ""))) found.push({ index: i, name: h, kind: "status" });
+  });
+  const says = (kind, cell) => (kind === "date" ? dateMark(cell) : kind === "status" ? CANCELLED_VALUES.has(flat(cell)) : dateMark(cell) || CANCELLED_VALUES.has(flat(cell)) || TRUE_VALUES.has(flat(cell)));
+  const marks = new Map(), used = new Set();
+  rows.forEach((r, row) => { for (const c of found) if (says(c.kind, r.cells[c.index])) { if (!marks.has(row)) marks.set(row, []); marks.get(row).push(c.index); used.add(c.index); } });
+  return { off: false, columns: found.filter((c) => used.has(c.index)), marks };
+}
+
+/**
+ * Does the file write an order's own fields (payment status, total, address) on one of its rows only, the other rows holding a product and nothing else? Shopify
+ * does. Said by its names ("Lineitem sku") or by a column that is filled on exactly one row of every order, orders of several rows among them. A cancellation column
+ * is no such witness when all it holds is cancellations. orders: arrays of row numbers.
+ */
+function orderFieldsOnce(header, cellsOf, orders, cancel) {
+  if (header.some((h) => /^lineitem\b/i.test(h || ""))) return true;
+  const several = orders.filter((o) => o.length > 1);
+  if (!several.length) return false;
+  const filled = (row, i) => (cellsOf[row][i] ?? "").trim() !== "";
+  return header.some((h, i) => h && orders.every((o) => o.filter((row) => filled(row, i)).length === 1)
+    && (!cancel.columns.some((c) => c.index === i) || orders.some((o) => o.some((row) => filled(row, i) && !cancel.marks.has(row)))));
+}
+
+module.exports = { cancelColumns, orderFieldsOnce, compactDates, readColumns, readingSentence, askSentence, columnsSetting, questionOf, tagsOf, nameScores, wordsOf };
