@@ -10,29 +10,28 @@
   <a href="README.ko.md">한국어</a>
 </p>
 
-<!-- Picture: CI artifact "appearance" (words/en-1440-scene.png), cropped to the 3D view. -->
-<img src="docs/img/readme/hall.jpg" alt="The simulated shoe warehouse with its roof off: racks, packing benches, pallets, docks and the yard" width="100%">
+<!-- Film: npm run film:race, drawn from the engine's own runs of the example day; its numbers are in docs/img/film/race.json. -->
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/img/film/race-dark-en.png">
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/img/film/race-phone-dark-en.webp">
+  <source media="(max-width: 600px)" srcset="docs/img/film/race-phone-light-en.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/film/race-dark-en.webp">
+  <img src="docs/img/film/race-light-en.webp" alt="The same 208 orders played with 2, 3 and 4 pickers side by side. Two finish at 13:41, three at 12:22, four at 12:18: 3 pickers and 2 packers are enough" width="100%">
+</picture>
 
-### The third picker saves 99 minutes. The fourth saves 7.
+### The third picker saves 79 minutes. The fourth saves 4.
 
 That is one real day of a shoe warehouse: 208 orders, played through person by person. Which picker is the last one worth
-hiring in *your* warehouse? Give it a day of your orders and it tells you, in about a minute, on your own computer.
+hiring in *your* warehouse? Give it a day of your orders and it tells you, in a minute or two, on your own computer.
 
-| Pickers | Done at | One more saved | Waiting in aisles |
-|:---:|:---:|:---:|:---:|
-| 2 | 14:00 | | 2 % |
-| **3** | **12:20** | **99 min** | 5 % |
-| 4 | 12:14 | 7 min | 8 % |
-| 8 | 12:06 | | 24 % |
-
-<sub>Mean of 3 runs (8 pickers: 1 run), in a warehouse with narrow aisles. <a href="src/ask/answers/example.json">The full answer</a>.</sub>
+<sub>The film shows one try of three. Over all three, 3 pickers and 2 packers are done at 12:24 (12:17 to 12:32) and a fourth picker saves 5 minutes. <a href="src/ask/answers/example.json">The full answer</a>.</sub>
 
 ## Drop a file, read the answer
 
 <!-- Film: CI artifact "ask-film" (npm run test:ask:film). It is taken again when the page changes. -->
-<img src="docs/img/readme/ask-en.gif" alt="An order file is dropped on the page, results appear crew by crew, then the answer: 3 pickers are enough" width="100%">
+<img src="docs/img/readme/ask-en.gif" alt="An order file is dropped on the page, results appear crew by crew, then the answer: how many pickers and packers are enough" width="100%">
 
-<sub>A day this page had never seen. Shortened: the page worked 18 s on this file, the film shows it in 6 s.</sub>
+<sub>A day this page had never seen. Shortened: the page worked 40 s on this file, the film shows it in 6 s.</sub>
 
 A CSV or Excel export from your shop or WMS is enough. **Your file never leaves your computer:** the whole simulation runs
 in the browser tab, there is no server behind it and no account.
@@ -47,8 +46,8 @@ picker walks, waits, picks and brings the orders to packing, step by step, for t
 
 | You ask | It answers, for the example day | |
 |---|---|---|
-| **How many people do I need?** | *3 pickers are enough: the last order is packed at 12:20.* | works |
-| **Why are my orders late?** | *With 2 pickers, a late order spends 93 % of its time waiting for a free picker. With a third, every one of them is on time.* | works |
+| **How many people do I need?** | *3 pickers and 2 packers are enough: the last order is packed at 12:24.* | works |
+| **Why are my orders late?** | *With 2 pickers, a late order spends 91 % of its time waiting for a free picker. With a third, 185 of 191 late orders are on time.* | works |
 | **What if I move my shelves?** | Your room beside your room after the change, on your own orders. | [being built](docs/design/two-rooms.md) |
 
 ## Try it with your own orders
@@ -83,7 +82,7 @@ Then open <http://localhost:3001/ask/> and drop your file. The 3D warehouse is a
   If the reader does not know yours, it stops and names the column it could not find. Then rename those headers to
   `order_id`, `sku`, `qty` and `order_time`.
 - **See how a file is read,** without simulating: `node lab/cli.js check_orders orders.csv`
-- **Everything packed by 16:00, small items:** `node lab/cli.js people orders.csv --deadline 16:00 --itemSize hand`
+- **Everything packed by 16:00, six of your items to a shoe box:** `node lab/cli.js people orders.csv --deadline 16:00 --perShoeBox 6`
 - **Why orders are late with 2 pickers, and what would help:** `node lab/cli.js why orders.csv --pickers 2 --deadline 16:00`
 - **Windows:** press Start, type `cmd`, press Enter, and use that window.
 
@@ -102,6 +101,9 @@ npx warehouse-whatif
 
 The answers come from this simulator, not from a formula. Open it, follow one picker, look from above, or speed the day up.
 It is the shoe warehouse of a public dataset, with its real racks, products and orders.
+
+<!-- Picture: CI artifact "appearance" (words/en-1440-scene.png), cropped to the 3D view. -->
+<img src="docs/img/readme/hall.jpg" alt="The simulated shoe warehouse with its roof off: racks, packing benches, pallets, docks and the yard" width="100%">
 
 <table>
   <tr>
@@ -128,14 +130,14 @@ Controls, more pictures and a three-minute video: [docs/simulator.md](docs/simul
 
 We would rather tell you than have you find out.
 
-- **It is not your building yet.** Your orders are played in the shoe warehouse above: 1.47 m aisles, 1 to 8 pickers, 4 packers.
+- **It is not your building yet.** Your orders are played in the shoe warehouse above: 1.47 m aisles, 1 to 8 pickers and as many packers.
   Compare crew sizes with each other; do not read the clock times as a forecast.
 - **Checked against 2 million real picks.** One person's pace agrees. A colleague in the same aisle costs 7 s a pick here and
   2 s there, so read our crowding as the worst case, for narrow aisles. [How we checked](docs/data/model-check.md)
-- **The size of your items matters most.** On one day, 1, 2 or 4 pieces in the room of a shoe box gave 5, 3 and 2 pickers.
-  [What moves the answer](docs/design/people-review.md)
-- **The reader can misread a file.** On 51 exports it had never seen (column names of real programs, rows we made up) it read
-  29 right at once, asked the right question for 12, refused 8 and got 2 wrong without saying so. Every answer begins with the columns it read: check them.
+- **The size of your items can halve the answer.** For one day of a [gift shop](docs/data/public-datasets.md), 6 pickers when one item fills a shoe box, 3 when
+  four fit in it. Say it with `--perShoeBox`. [What moves the answer](docs/design/people-review.md)
+- **The reader can misread a file.** On 57 exports it had never seen (column names of real programs, rows we made up) it read
+  27 right at once, asked the right question for 21, refused 6 and got 3 wrong without saying so (repaired since). Every answer begins with the columns it read: check them.
 
 Everything you did not give is listed beside the answer. All known gaps: [docs/product.md](docs/product.md#known-gaps-in-the-model).
 

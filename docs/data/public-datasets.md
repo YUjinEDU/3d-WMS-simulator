@@ -407,6 +407,61 @@ The question as data (`ask`, also in the refusal of the page): `[{ field: "order
 the shape is written once, in the header comment of `lab/lib/columns.js`. On the command line the sentence names columns with `--column "order=Nr"` (PowerShell 5.1 loses the quotes of a
 JSON object) and nothing says `columns {...}` there; the page sets the `columns` object itself. `check_orders` prints only the question under its problems and its own `Next` line with the command to type, so the instruction stands once.
 
+#### Third round: a file read wrong without a word (2026-12-27)
+
+The second sealed exam (the code of `0104157`, 54 order files and 16 other files, by the coordinator) found **3 order files read wrong with nothing said** and 2 files that are not
+orders accepted. Five cases were opened (Allegro, Easy Digital Downloads, Colorme Repeat, Handmerge, nmedia; the other 68 stay closed and I did not look for them). Four causes, each
+fixed **by principle** and each with a test on headers of my own making (`columns: nothing is read wrong without a word ...` in `lab/test/test_lab.js`), not on the five headers:
+
+| Cause (case) | The principle | What the reader does now |
+|---|---|---|
+| a planned date read as the order's (Colorme: `お届け予定日` beside `申込日時`) | a date of delivery, shipping, due, wish, plan, estimate, print, invoice or payment may be a *candidate*, never the reading while another column names the order or its date | the order's column wins in English, German, Spanish, Japanese words (tests); when **only** such a date is in the file it is read **with a sentence** (`No column names the date of the order. "Delivery Date" ... is the only date in the file and is used as the time orders come in ...`), and when two such dates are in it the time is **asked**; an invoice date is read when it is the best there is, with its own sentence |
+| a date in the cells not understood, silently (nmedia: `20260907`) | read `YYYYMMDD`, `YYYYMMDDhhmm`, `YYYYMMDDhhmmss` when 90 % of the cells of a column **named as a date** are one (valid month and day, year 19xx or 20xx); a column of 8-digit *order numbers* is not touched | `"orderDate" holds dates written without separators (YYYYMMDD, like "20260907"); they are read as dates (2026-09-07).` A date column whose cells are plain numbers is read as minutes **and says so** (`holds plain numbers ... read as minutes after midnight, which is more than a day for some of them`) |
+| the number of a line read as the product (Allegro: `LineItemId` beside `OfferId`) | a name that says line, row, position or an item-id of the line is no product by its name; a column that names an offer, a SKU or a product wins, else a question | `OfferId` is the product; with nothing else, `Is the product in "LineItemId" (L0, L1)?` |
+| one row per order (EDD payment list, Handmerge one article per order row) | not refused: such a file is an order file for a shop of single-product orders | the reading says `Every order has one line, and the file has no quantity column, so each order is one product and one pair. If your orders hold several products, export the list with one row per product.` (5 rows or more, 95 % of the orders have one row, no quantity column). Also EDD: a column named `SKUs` (a plural acronym, which the camelCase split used to cut into `SK` and `Us`) wins over `Products (Verbose)` |
+
+These sentences are **notes** (`notes` of `readColumns`, `readTable`, `readOrders`, the ask of the page's answer): they stand in the line "Your file was read as ..." which the visitor
+checks, and in the warnings of the tools that print no reading line (not twice in one answer). Nothing that was a doubt and not worth a question is silent any more.
+
+**Relatives, found by a script and not by the five cases.** For each field I wrote down headers that are *about* the field and are not it, put each beside a right column (it must not win)
+and alone (it must not be read without a word). All of these were tried (`lab/test` has the tests; the list is in the order they were found):
+
+| Field | Wrong column that could win | Result |
+|---|---|---|
+| order | `Order Row Number`, `Position No` (the number of a line) | candidate to ask about only (`line` words); beside `Order ID` it never wins |
+| order | `Orders` or `Order Count` (small numbers that come back after others) | cells reject it as an order number (asked if it is the only one) |
+| order | `Order Priority`, `Order Status`, `Order Type`, `Order Source` | attribute words (`priority` added); never read |
+| product | `LineItemId`, `Position` | see cause 3 |
+| product | `Serial Number`, `Batch`, `Lot`, `Image URL`, `Link` | attributes, never a product |
+| product | `Products (Verbose)` / `Products (Raw)` beside `SKUs` | `SKUs` wins |
+| product | `Product Name` **alone** | still read as the product (a name is a product to this engine); the reading line shows it. **Left** |
+| quantity | `Quantity Available`, `Stock`, `Returned Qty`, `Cancelled`, `Damaged`, `Reserved`, `Pending` | a quantity of something else: scored below a quantity, asked when alone |
+| quantity | `Quantity Shipped`, `Delivered`, `Min Qty`, `Max`, `Package Quantity`, `Qty per Pack` | added to those words; `Qty Ordered` beside `Qty Shipped` is read and the other is named as not used |
+| quantity | `Total Quantity` (the order's total on every row) | said: when the quantity of each row equals the number of rows of its order in 90 % of at least 3 orders with several rows, the reading says it looks like the order's total repeated |
+| quantity | two columns that hold the same values (`Qty Ordered`, `Pieces Ordered`) | one is read and the reading says the other holds the same values here |
+| time | `Delivery`, `Ship`, `Payment`, `Due`, `Return`, `Expiry`, `Cancelled`, `Delivered` dates, `Updated At` | see cause 1 |
+| time | a generic `Date` beside another date the reader does not know the meaning of (`Ship Date`) | the reading names the other dates and the `--column "time=..."` that would use one |
+| time | `Pick Date` or another unknown *date* name alone | read, and the reading line shows it. **Left**: a name with the word date and no other date cannot be told from the order's date |
+
+**Scores** (order lines; the files that are not orders were refused in every row of both halves):
+
+| | Open half: right / helped / refused / wrong | Opened half: right / helped / refused / wrong | Other files refused |
+|---|---|---|---|
+| before this round (`6e0ed5c`) | 38 / 13 / 0 / 0 | 40 / 11 / 0 / 0 | 15 of 15, 7 of 7 |
+| now | 38 / 13 / 0 / 0 | 41 / 10 / 0 / 0 | 15 of 15, 7 of 7 |
+
+My own 49 header cases: right 48, asked well 1, refused badly 0, wrong 0 (one case changed on purpose: `Qty Ordered` beside `Qty Shipped` is now read, the other is named as not used).
+`src/ask/examples` (three files) read as before. **Files of both halves whose reading changed** (19 of 109; the others read as before):
+s014 and s015 (inFlow, the product is now `ProductName`, was `ProductSerials`); o023 (SAP `DELIVERYDATE`), o037 (`pickup_date`), s006 (`결제일시`, a payment date; it was helped and is now right), s020 (`DueDate`), s021 (`due_date`), s058 (Olist `shipping_limit_date`) now **read the only date as the time with a sentence**
+(they had no time before); and 11 files read as before with one sentence more (o012, o021, o025, o031, s007, s017, s029, s032, s037, s039, s044: another date that is not used,
+the date of an invoice, or the same values in two columns).
+
+**Weak spots, said before they are found.** Both exam halves and the five opened cases were in view for all of this; the new words (`line`, `soft`, `second`, `notqty`) are
+from my own reading of what such headers say and not from a published list, so the scores above are an upper bound for files from systems the exam has not shown.
+Reading the only date of a delivery-type column **with a sentence** (six exam files now have a time that is not an order time) is a judgment: the sentence is in the reading line, but a
+visitor who does not read it gets arrival times that are the delivery dates. `Total Quantity` is said, not fixed (it is read as the quantity when it is the only quantity
+column). The audit list is mine (about 60 headers); it finds what I thought of.
+
 ### A whole month or year in, one day out (`lab/lib/orderDay.js`)
 
 `splitDays(text, options)` reads the file once with the reader's own date test (`dateOrder`, `csv.when`), lists the days (orders, lines,

@@ -20,7 +20,8 @@
 
   function partialOf(answer, done) {
     const counts = new Map();
-    for (const t of answer.trials.slice(0, done)) if (t.packers === 4) counts.set(t.pickers, (counts.get(t.pickers) || 0) + 1);
+    const chart = answer.decision.chartPackers === undefined ? 4 : answer.decision.chartPackers; // the packers of the picker rows
+    for (const t of answer.trials.slice(0, done)) if (t.packers === chart) counts.set(t.pickers, (counts.get(t.pickers) || 0) + 1);
     const rows = answer.decision.rows.filter((r) => counts.get(r.pickers) === r.tried);
     return { decision: { ...answer.decision, rows, shown: null, deadlineMin: answer.decision.deadlineMin }, orders: answer.orders, trials: answer.trials.slice(0, done) };
   }

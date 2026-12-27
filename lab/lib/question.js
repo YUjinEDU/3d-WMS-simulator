@@ -42,15 +42,14 @@ function readTimes(textIn, warehouse, options) {
   return { read, mapping };
 }
 
-// How big a typical item is, in the words a manager can answer, and the engine's unitsPerBox behind each word: how
-// many pieces fit where one shoe box (33 x 20 x 12 cm, 7.9 L) fits on the trolley. Only "shoebox" is measured (the model
-// was built for it); "hand" and "bigger" are guesses: a hand-sized piece is up to about 12 x 8 x 8 cm (0.8 L), loose
-// pieces fill a place to about 55 %, so 7.9 x 0.55 / 0.8 is about 5 to 6 (4 to 10 is as likely); a bigger item takes
-// two places. A wave closes at 24 shoe boxes' worth (the dataset's own trips), a trip at the trolley's 27.
-const ITEM_SIZES = Object.freeze({ hand: 6, shoebox: 1, bigger: 0.5 });
+// How many of a typical item fit where one shoe box (33 x 20 x 12 cm) fits on the trolley: the engine's unitsPerBox,
+// asked as such (a manager can answer it; docs/design/people-review.md). 0.5: an item takes two places; 1 when not
+// given (the model's own shoe box). Parcels and cartons hold the same multiple (cartonRule "space"). A wave closes at
+// 24 shoe boxes' worth (the dataset's own trips), a trip at the trolley's 27.
+const PER_SHOE_BOX = Object.freeze([0.5, ...Array.from({ length: 24 }, (_, i) => i + 1)]);
 function itemSpace(input) {
-  const unitsPerBox = ITEM_SIZES[input.itemSize ?? "shoebox"];
-  return { itemSize: input.itemSize ?? null, unitsPerBox, linesPerWave: input.linesPerWave ?? Math.min(500, Math.round(DEFAULTS.linesPerWave * unitsPerBox)) };
+  const unitsPerBox = input.perShoeBox ?? 1;
+  return { perShoeBox: input.perShoeBox ?? null, unitsPerBox, linesPerWave: input.linesPerWave ?? Math.min(500, Math.round(DEFAULTS.linesPerWave * unitsPerBox)) };
 }
 
 function open(source, input, warehouse) {
@@ -77,7 +76,7 @@ function open(source, input, warehouse) {
       if (!d.ok) refuse(d);
       const { read, mapping } = readTimes(d.text, warehouse, options), timeColumn = read.columns.time ?? null;
       // The reader's own warnings about the file as it came, then what it said about the day (the day's text no longer holds returns or repeated headers).
-      const warnings = [...d.warnings, ...read.warnings.filter((x) => !d.warnings.includes(x))];
+      const warnings = [...d.warnings, ...read.warnings.filter((x) => !d.warnings.includes(x))], notes = [...new Set([...(d.readNotes ?? []), ...(read.notes ?? [])])]; // notes: what was read on a doubt; in the reading line, not again among the warnings
       // The engine's minute 0 is the first wave going out (engine.js ordersFor), which can be later than the first order.
       const w0 = read.waves[0].atMin, arrivals = read.waves.map((w) => ({ atMin: w.atMin - w0, lines: w.orders.reduce((n, o) => n + o.lines.length, 0) }));
       const pairsOf = new Map(); // order id -> its pairs, from the day's waves (summarize needs it to tell which orders were packed)
@@ -88,7 +87,7 @@ function open(source, input, warehouse) {
       // A day of a two-day answer is named by its role (a normal day, the busiest), not as a day the user chose.
       const used = d.chosen, by = ask && (ask.role === "normal" || ask.role === "busiest") ? ask.role : used && used.by === "largest" && used.day === d.busiest ? "busiest" : used?.by;
       return {
-        role: ask?.role ?? null, reading: readingSentence({ reading: read.reading, seen: read.seen }), text: d.text, changed: d.changed, read, mapping, timeColumn, origin, clamped: d.clamped, dateOnly: d.dateOnly, w0, arrivals, pairsOf, lastArrival, hours, warnings,
+        role: ask?.role ?? null, reading: readingSentence({ reading: read.reading, seen: read.seen, notes }), text: d.text, changed: d.changed, read, mapping, timeColumn, origin, readNotes: notes, clamped: d.clamped, dateOnly: d.dateOnly, w0, arrivals, pairsOf, lastArrival, hours, warnings,
         day: used && { used: used.day, by, all: days.map((x) => ({ day: x.day, lines: x.units })), units: used.units, orders: used.orders },
         notes: d.notes.filter((n) => n !== note && !/^The file has orders on/.test(n)), // the sheet, the days and "stands out" are said elsewhere; what is left is about rows
       };
@@ -110,7 +109,7 @@ function open(source, input, warehouse) {
     /** The job for freeze(): the orders are the day's text (file: where it is kept), a row is one visit, nobody refills (the user gives orders, not stock). */
     base(file, day, { packers, pickers } = {}) {
       return { orders: { file, ...options, ...(day.mapping && { skuMapping: "by-demand" }) }, release: { mode: day.timeColumn ? "arrivals" : "asap" }, packers, hours: day.hours, forklifts: 0,
-        ...(pickers !== undefined && { pickers }), rules: { stockRule: "enough", lineRule: "visit", breakRule: "due", ...(input.unitSec !== undefined && { unitSec: input.unitSec }), ...(size.unitsPerBox !== 1 && { unitsPerBox: size.unitsPerBox }) } };
+        ...(pickers !== undefined && { pickers }), rules: { stockRule: "enough", lineRule: "visit", breakRule: "due", cartonRule: "space", ...(input.unitSec !== undefined && { unitSec: input.unitSec }), ...(size.unitsPerBox !== 1 && { unitsPerBox: size.unitsPerBox }) } };
     },
     /** What the answer says about the file (after the stock and layout sentences): the sheet, the day, the clock, the start, the SKUs, the encoding, the reader's warnings, units, waves. */
     fileSentences(w, day, { noStart = false, at } = {}) {
@@ -118,10 +117,10 @@ function open(source, input, warehouse) {
       return [...(note ? [note] : []), ...(day.day ? [w.day(day.day.used, day.day.by, day.day.all)] : []), ...day.notes,
         day.dateOnly ? w.dateOnly(day.timeColumn) : day.timeColumn ? w.timesFrom(day.timeColumn, clock(0)) : w.noTimes(input.start ?? null),
         ...(day.clamped ? [w.startClamp(input.start, day.clamped)] : noStart && day.timeColumn && k && !input.start ? [w.noStart(clock(0))] : []),
-        ...(day.mapping ? [w.mapping] : []), ...(encoding ? [w.encoding(encoding)] : []), ...day.warnings.filter((x) => !/^No time column|^Orders span/.test(x)),
-        ...(day.read.columns.qty !== undefined ? [w.units(input.unitSec ?? VISIT_UNIT_SEC, input.unitSec !== undefined)] : []), w.space(size.itemSize, size.unitsPerBox), w.waves(options.linesPerWave, options.waveWindowMin, size.unitsPerBox)];
+        ...(day.mapping ? [w.mapping] : []), ...(encoding ? [w.encoding(encoding)] : []), ...day.warnings.filter((x) => !/^No time column|^Orders span/.test(x) && !(day.readNotes ?? []).includes(x)),
+        ...(day.read.columns.qty !== undefined ? [w.units(input.unitSec ?? VISIT_UNIT_SEC, input.unitSec !== undefined)] : []), w.space(size.perShoeBox, size.unitsPerBox), w.waves(options.linesPerWave, options.waveWindowMin, size.unitsPerBox)];
     },
   };
 }
 
-module.exports = { open, readTimes, clockMin, hhmm, itemSpace, ITEM_SIZES };
+module.exports = { open, readTimes, clockMin, hhmm, itemSpace, PER_SHOE_BOX };

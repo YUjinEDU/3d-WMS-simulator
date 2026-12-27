@@ -145,7 +145,8 @@ else (async () => {
     await shoot("reading-fix-en-1440-light");
     // The example opens without a click, and its answer is the saved one.
     await open("?lang=en", 1440, "light");
-    assert.match(await ev("document.getElementById('ask-head').textContent"), /^3 pickers are enough: the last order is packed at 12:20/);
+    const saved = JSON.parse(fs.readFileSync(path.join(ROOT, "src/ask/answers/example.json"), "utf8")).words.en.answer, shown = await ev("document.getElementById('ask-head').textContent");
+    assert.ok(shown.length > 40 && saved.startsWith(shown), `the page opens on "${shown}", the saved answer is "${saved}"`);
     // Keyboard alone: Tab reaches the language link, the file chooser, the deadline, the paste box and its button, the 3D link.
     const reached = new Set();
     for (let i = 0; i < 40; i++) {
@@ -194,7 +195,7 @@ else (async () => {
     if (await ev("!!document.querySelector('.answer.busy figure.chart')")) await shoot("unseen-running-en-1440-light");
     await waitFor(done, 360000);
     const head = await ev("document.getElementById('ask-head').textContent");
-    assert.match(head, /^\d pickers? (is|are) enough|^No crew/, `a day the page has never seen: ${head}`);
+    assert.match(head, /^\d pickers? (and \d packers? )?(is|are) enough|^No crew/, `a day the page has never seen: ${head}`);
     await shoot("unseen-final-en-1440-light");
     assert.ok(await ev("window.__timing.estimate !== null && window.__timing.firstRound !== null && window.__timing.firstRound < window.__timing.final"), "while it ran: no estimate, or no crews before the answer");
     const timing = JSON.parse(await ev("JSON.stringify(window.__timing)")), about = JSON.parse(await ev("JSON.stringify(window.AskEngine.about())"));
