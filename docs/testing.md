@@ -1,5 +1,17 @@
 # Testing
 
+Which command (moved here from the front page on 2026-12-27; the full list is in `../CLAUDE.md`):
+
+| Command | What it checks |
+|---|---|
+| `npm run check` | Type check of `scenario.js`, doc links, camera clearance, layouts, the answer page, 2 golden runs, build, static site |
+| `npm run test:session` | Replay, role views, disruptions, work rules, findings, packing flows, yard, shipment trace, autonomous movement, PDA scan, line visit, break rule |
+| `npm run test:gates` | Dispatch policy, floor and layouts, collision gate, quick liveness, walking, movement fuzz, field-mode settings (no bash; CI runs it) |
+| `npm test` | All 11 golden runs byte-identical, build, headless verification (fast gate, about 3 min) |
+| `npm run test:full` | Slow gate before a merge: full liveness sweep, mutation runner, browser checks (about 20 min) |
+| `npm run test:lab` | The room count (`lab/test/test_room_count.js`: hand cases, the engine's route, published formulas, planted errors; about 5 s), then the lab: CLI, Python, MCP, the people and why tools |
+| `npm run test:docs` | Every relative link and `docs/` path in `README.md` and `docs/` resolves |
+
 Two gates (2026-12-16):
 
 - **Fast gate**, `npm test`: `test_golden.js`, then `scripts/verify.sh` (build and every headless check, each costly one

@@ -4,6 +4,7 @@ const { freeze, readTextInfo, TRIAL_SCHEMA, PARAMETERS, NOT_USED, RULES } = requ
 const { readOrders } = require("../lib/orders");
 const { splitDays } = require("../lib/orderDay");
 const { readingSentence, askSentence } = require("../lib/columns");
+const { hhmm } = require("../lib/question");
 const { runJob, versions, floor } = require("../lib/engine");
 const { compare, verdict, GOOD, MEANING } = require("../lib/compare");
 const { patch, runArms, finish, oneSeed, SEEDS } = require("../lib/experiment");
@@ -44,7 +45,9 @@ module.exports = [{
     }
     if (!d.ok) return { ok: false, errors: d.errors, warnings: d.warnings, days, encoding: encoding ?? "UTF-8", waves: [] };
     const { waves, ...result } = readOrders(d.text, floor(job, inputs).warehouse, { ...options, countBy: "visits" });
-    return { ...result, readingText: readingSentence(result), warnings: [...d.warnings.filter((w) => !result.warnings.includes(w)), ...result.warnings], days, encoding: encoding ?? "UTF-8", waves: waves.slice(0, 5).map((w) => ({ id: w.id, atMin: w.atMin, orders: w.orders.length, lines: w.orders.reduce((n, o) => n + o.lines.length, 0) })) };
+    // The clock of the day read: its first and last order, when the file has clock times.
+    const clock = d.origin !== null && result.columns.time && !d.dateOnly ? { first: hhmm(Math.round(d.origin)), last: hhmm(Math.round(d.origin + result.summary.spanMin)) } : null;
+    return { ...result, readingText: readingSentence(result), clock, warnings: [...d.warnings.filter((w) => !result.warnings.includes(w)), ...result.warnings], days, encoding: encoding ?? "UTF-8", waves: waves.slice(0, 5).map((w) => ({ id: w.id, atMin: w.atMin, orders: w.orders.length, lines: w.orders.reduce((n, o) => n + o.lines.length, 0) })) };
   },
 }, {
   name: "run", description: "Simulate a shift, on several seeds, optionally against variants. Results are saved; asking again reuses finished trials.",

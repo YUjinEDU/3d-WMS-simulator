@@ -298,7 +298,7 @@ this table is **not an independent check** (the word lists were extended by lang
 The README and the data-dictionary files of the same folders are refused (they are not order files), with the candidates asked about.
 
 **The exam (`node lab/test/exam_headers.js lab/test/headers_open.json --detail`).** The open half has 66 cases: headers of real exports in 18
-languages with invented rows, 51 with order lines and 15 that are not orders. The sealed half is run once by the coordinator, so what was
+languages with invented rows, 51 with order lines and 15 that are not orders. The sealed half is run once by a maintainer, so what was
 changed here was changed by *kind*, not by case. The reader before this work and after (51 files with order lines in each half; the sealed half
 as numbers only, 2026-12-27):
 

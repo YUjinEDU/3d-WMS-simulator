@@ -39,6 +39,7 @@ jobs:
           - autonomous scanning shipment:screen handling
           - words:screen
           - ask:screen
+          - ask:film
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -46,6 +47,9 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npm run build
+      - name: ffmpeg for the film of the answer page
+        if: contains(matrix.checks, 'ask:film')
+        run: command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
       - name: Observe the warehouse in Chrome
         run: |
           node serve.js &
@@ -83,6 +87,16 @@ jobs:
         with:
           name: ask-page-screenshots
           path: scripts/e2e/out/ask/
+          if-no-files-found: warn
+      - name: Keep the film of the answer page
+        if: always() && contains(matrix.checks, 'ask:film')
+        uses: actions/upload-artifact@v4
+        with:
+          name: ask-film
+          path: |
+            scripts/e2e/out/film/*.gif
+            scripts/e2e/out/film/*.mp4
+            scripts/e2e/out/film/film.json
           if-no-files-found: warn
 
   # The answer page's engine in Firefox and WebKit: the example and a 30-order file, each compared with the command line's

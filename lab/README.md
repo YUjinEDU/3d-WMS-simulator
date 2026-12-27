@@ -104,7 +104,7 @@ Waiting for a free picker. With one more picker (4), 95 of 141 late orders are o
 
 ## Start
 
-Tested with Node 20, 22, 24 (CI) and 26, and Python 3.14. No install step. Run from the repository folder, or with `npx <name>` from the npm package (not published yet).
+Tested with Node 20, 22, 24 (CI) and 26, and Python 3.14. No install step. Run from the repository folder, or with `npx warehouse-whatif` from the npm package (not published yet).
 
 ```bash
 node lab/cli.js                                 # list of tools
@@ -117,6 +117,15 @@ node lab/cli.js run --help                      # everything the run tool accept
 
 Input is a JSON file, `-` for standard input, or JSON text. Prefer a file: Windows PowerShell changes quotes in
 JSON text. Files named inside a JSON file are looked up beside that file.
+
+With an order file, `--column order=Nr` says which column is which without quotes inside (repeat it for each column;
+`--column "order=Order No"` for a name with spaces); it works the same in Command Prompt, PowerShell and bash, where
+`--columns '{"order": "Nr"}'` loses its quotes in Windows PowerShell 5.1. `--key=value` is `--key value`. In Windows
+PowerShell send an answer into a file with `--out answer.txt` (`.json` for JSON), not `>`, which garbles letters
+outside ASCII. Exit codes: 0 an answer (also `check_orders` on a file with problems: the problems are its answer), 1 the
+file or question could not be answered (a refusal, with the reader's words), 2 wrong use (an unknown tool or option, a
+file that is missing, a folder, empty or a picture, a value the tool does not take), each in one or two lines with what
+to type. `--version` names the package, the engine and its data; `--json` output carries the same as `versions`.
 
 | Question | Tool |
 |---|---|
@@ -176,7 +185,9 @@ below it is skipped. What the reader does for you, each said in the answer's war
   A file is read up to 2,000,000 rows (about 0.9 MB of memory per 1,000 rows and 4 s per million rows) and a workbook up to 256 MB of unpacked XML per sheet. Reading 50,000 rows takes about 0.2 s, parsing alone 0.05 s (measured here; the test allows 5 s).
 - WooCommerce's own Analytics download has no SKU (use an order-export plugin that does).
 
-`check_orders` lists errors by line and every assumption. `node lab/test/acceptance_orders.js <folder>` runs every order file in a
+`check_orders` lists errors by line and every assumption; given a file on the command line it says, in words, which column was read as
+what, the rows, orders, products, days and clock, what was left out, the warnings and the first problems by line, then the command
+to type next (with `--column` for what it could not tell); `--json` gives the data. `node lab/test/acceptance_orders.js <folder>` runs every order file in a
 folder through the reader (add `--people` for the real answers) and prints one table: how many are read as they come, with no option.
 
 SKUs that exist in this warehouse's racks are used as they are. If none of yours do, they are mapped by demand (see above): your best
@@ -306,8 +317,9 @@ shared computer.
 ## Files
 
 `cli.js` entry point · `mcp.js` MCP server · `tools/` the tools · `lib/crew.js` and `lib/crewWords.js` the people answer (pure; words in one place) · `lib/why.js` and `lib/whyWords.js` the why answer, `lib/orderClock.js` each order's stages · `lib/spec.js` turns a question into a frozen job ·
+`lib/roomCount.js` what a room holds and how far people walk in it, counted without the simulator (pure; [two rooms](../docs/design/two-rooms.md#the-count-step-2-built-2026-12-27)) ·
 `lib/engine.js` the only file that runs the simulator · `lib/store.js` what is kept · `python/` · `samples/` ·
 `benchmarks/` · `test/`
 
-Tests, about three minutes: `node lab/test/test_lab.js`. A new tool is one object in `tools/`, listed in `lib/tools.js`; the command line, Python and MCP
+Tests, about three minutes: `node lab/test/test_lab.js`; the room count alone, about five seconds: `node lab/test/test_room_count.js`. A new tool is one object in `tools/`, listed in `lib/tools.js`; the command line, Python and MCP
 pick it up from there. A tool with `fromFile` takes a plain file on the command line and prints its `text`.
