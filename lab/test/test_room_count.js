@@ -117,7 +117,7 @@ run("relations: equal rooms give exactly 0, for every rule", () => {
 run("relations: an aisle's occupied minutes never fall when orders are added, and do not depend on who walks which trip", () => {
   const listOf = (r) => { const locs = rc.placesOf(r.room, r.geometry).locs, l = {}; for (const [p, k] of r.slotOf) l[p] = locs[Math.floor(k / r.room.productsPerShelf)].id; return l; };
   const rows = randomFile(11, { orders: 160 });
-  let n = 0, rose = 0;
+  let n = 0, rose = 0, fell = 0;
   for (const room of [FOUR, NARROW, { aisles: 8, aisleLengthM: 8.4, aisleWidthM: 1.5, levels: 3 }]) for (const rule of ["sellers", "scattered"]) {
     // The products stand where they stand: the map of the whole day, given as a list to every part of the day.
     const full = rc.countRoom(room, prep(rows), { rule, seed: 3 }), places = { rule: "given", list: listOf(full) };
@@ -134,6 +134,17 @@ run("relations: an aisle's occupied minutes never fall when orders are added, an
       assert.ok(o.busiest.minutes <= o.workedMinutes + 1e-12 && o.busiest.share > 0 && o.busiest.share <= 1);
       last = o; n++;
     }
+    // Orders added earlier in the day: the time at places never falls (a row is a visit whichever tote it lands in); the
+    // walking can (two rows pushed into one tote: the pencil case), and how often it does is printed.
+    last = null;
+    for (const cut of [140, 100, 60, 20, 0]) {
+      const o = rc.countRoom(room, prep(rows.filter((x) => x[3] !== ANSWER || x[4] >= cut)), places).occupancy;
+      if (last) o.perAisle.forEach((a, i) => {
+        assert.ok(a.atPlacesMin >= last.perAisle[i].atPlacesMin - 1e-12, `${rule}, aisle ${a.aisle}: time at places fell`);
+        if (a.minutes < last.perAisle[i].minutes - 1e-12) fell++;
+      });
+      last = o;
+    }
     // Who walks which trip, and in what order: the trips handed out differently (here reversed and shuffled) change nothing.
     // The count takes no number of people at all.
     const day = prep(rows), o = rc.countRoom(room, day, places).occupancy;
@@ -147,7 +158,7 @@ run("relations: an aisle's occupied minutes never fall when orders are added, an
     }
   }
   assert.ok(rose > 0, "the busiest aisle rose somewhere as orders were added");
-  console.log(`     ${n} parts of days in 3 rooms: no aisle's minutes fell as orders were added (the busiest rose ${rose} times)`);
+  console.log(`     ${n} parts of days in 3 rooms: no aisle's minutes fell as later orders were added (the busiest rose ${rose} times); with earlier orders added, the time at places never fell and an aisle's minutes fell ${fell} times (they can: the pencil case)`);
 });
 
 run("the seconds at a place are the engine's: the mean of its draws for one visit, and its further unit", () => {

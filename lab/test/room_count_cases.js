@@ -169,6 +169,20 @@ test("pencil: how long the busiest aisle is occupied, and its share of the day's
   assert.throws(() => prep(rows, "2026-01-05", { visitSec: -1 }), /visitSec/);
 });
 
+test("pencil: an order put in early can lower an aisle's walking, never its time at places", () => {
+  // Q, R and Z stand in aisle 1, P in aisle 2 at 02-N-05-2 (1.2 m in and out). Orders Q x3, P, P, R x3 in this order fill
+  // the totes [Q3 P] [P R3]: aisle 2 is walked into twice. Put Z x1 in first and they fill [Z Q3] [P P] [R3]: once.
+  // Aisle 2 before: 2 visits x 15.1 + 2 x 1.2 m / 1.2 m/s = 32.2 s; after: 30.2 + 1 = 31.2 s. Its time at places (30.2 s)
+  // stays: a row is a visit whichever tote it lands in. So "never falls when orders are added" holds for orders added later
+  // in the day, and for the time at places wherever they are added.
+  const list = { P: "02-N-05-2", Q: "01-N-05-2", R: "01-N-04-2", Z: "01-N-03-2" };
+  const rows = [["O1", "Q", 3, "2026-01-05", 1], ["O2", "P", 1, "2026-01-05", 2], ["O3", "P", 1, "2026-01-05", 3], ["O4", "R", 3, "2026-01-05", 4]];
+  const a2 = (rs) => rc.countRoom(FOUR, prep(rs), { rule: "given", list }).occupancy.perAisle[1];
+  const before = a2(rows), after = a2([["O0", "Z", 1, "2026-01-05", 0], ...rows]);
+  near(before.minutes * 60, 32.2, 1e-9, "before"); near(after.minutes * 60, 31.2, 1e-9, "after");
+  near(before.atPlacesMin, after.atPlacesMin, 1e-12, "time at places");
+});
+
 test("refused in words: numbers the form does not allow", () => {
   const p = rc.countRoom({ aisles: 3, aisleLengthM: 7, aisleWidthM: 3, levels: 9 }, prep([["A", "a", 1]]), { rule: "scattered" }).problems;
   assert.equal(p.length, 4);

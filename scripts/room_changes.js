@@ -32,6 +32,10 @@
 // (gap +1.5). On footwear the gaps were +0.5 and -0.3 points. The middle room is now the larger room's aisles shortened to the
 // fewest whole bays that hold the smaller room's places, the few left over empty in the back bay row; where C exists it is C.
 // The method above is otherwise unchanged; the second run is the one reported.
+// Added after the second run (2026-12-27, asked by a review of it): d2, two aisles fewer and longer with exactly as many
+// places, so that no room in between is needed: 8 aisles of 6 bays against 6 aisles of 8 bays, shelves and products a
+// shelf chosen as A's are (the fewest that hold, for 8 aisles of 6 bays). Its places part is 0 by construction. Each
+// change's two rooms are printed.
 const path = require("node:path");
 const rc = require("../lab/lib/roomCount");
 const { load, chooseDays, nowRoom, baysToHold, placesOf } = require("./lib/roomDays");
@@ -59,11 +63,13 @@ function shelfLess() {
   return best;
 }
 const A2 = nowRoom(P, 8, 8), D = { ...A2, aisles: 6, aisleLengthM: 12 };
+const E = nowRoom(P, 8, 6), E2 = { ...E, aisles: 6, aisleLengthM: 9.6 };
 const CHANGES = [
   { key: "a", words: "one aisle more, each shorter", from: A, to: B },
   { key: "b", words: "wider aisles, 2.0 m", from: A, to: { ...A, aisleWidthM: 2.0 } },
   { key: "c", words: "one shelf less high", from: A, to: shelfLess() },
   { key: "d", words: "two aisles fewer, 12 m long (from 8 aisles of 9.6 m)", from: A2, to: placesOf(D) >= P ? D : null },
+  { key: "d2", words: "two aisles fewer and longer, as many places (8 x 7.2 m to 6 x 9.6 m)", from: E, to: E2 },
 ];
 
 const avg = (x) => x.reduce((a, b) => a + b, 0) / x.length;
@@ -91,6 +97,7 @@ for (const d of chosen) {
     }
   }
 }
+const roomWords = (r) => `${r.aisles} x ${r.aisleLengthM} m, ${r.aisleWidthM} m wide, ${r.levels} shelves of ${r.productsPerShelf}`;
 const pct = (x) => `${x >= 0 ? "+" : ""}${(100 * x).toFixed(1)} %`, show = (s) => (s && Number.isFinite(s.mean) ? `${pct(s.mean)} (${pct(s.min)} to ${pct(s.max)})` : "-");
 const out = {
   file: path.basename(file), products: P, days: chosen.length, A, B, C, A2,
@@ -111,6 +118,6 @@ console.log("\nChanges (whole = places + shape; days over 2 % in brackets after 
 console.log("| change | places | rule | whole | from the places | from the shape | A closed up |\n|---|---|---|---:|---:|---:|---:|");
 for (const c of out.changes) for (const rule of ["sellers", "scattered"]) {
   const v = c[rule], cell = (s) => (s ? `${show(s)} [${s.over}]` : "-");
-  console.log(`| ${c.key}. ${c.words} | ${c.placesFrom} to ${c.placesTo ?? "does not hold"}${c.to && c.key === "c" ? ` (${c.to.aisles} aisles of ${c.to.aisleLengthM} m, ${c.to.levels} shelves)` : ""} | ${rule} | ${cell(v.whole)} | ${cell(v.places)} | ${cell(v.shape)} | ${cell(v.closeUp)} |`);
+  console.log(`| ${c.key}. ${c.words} | ${c.placesFrom} to ${c.placesTo ?? "does not hold"} (${roomWords(c.from)} to ${c.to ? roomWords(c.to) : "-"}) | ${rule} | ${cell(v.whole)} | ${cell(v.places)} | ${cell(v.shape)} | ${cell(v.closeUp)} |`);
 }
 console.log(`cpu ${out.cpuSec.toFixed(1)} s`);

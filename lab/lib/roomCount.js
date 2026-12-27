@@ -392,25 +392,28 @@ function countRoom(input, day, places = { rule: "sellers" }, carry = null) {
   });
   let metres = 0;
   const visits = new Map(); // product -> trips that visit it
-  // Per aisle: visits (a product once a trip), units, and the least walking inside it, between the rack ends, that the
-  // trip's places there need whichever way it goes: walked through, or in and back out from the front or from the back.
+  // Per aisle: visits, units, and the least walking inside it, between the rack ends, that the trip's places there need
+  // whichever way it goes: walked through, or in and back out from the front or from the back. A visit is a row, as the
+  // engine makes one stop of each row (batchStops); the piece of a large order cut into totes is a row of its own. Rows never
+  // merge, so the time at places never falls when orders are added, wherever in the day.
   const inAisle = Array.from({ length: room.aisles }, () => ({ visits: 0, units: 0, walkM: 0, products: new Map() }));
   const len = g.rackX1 - g.rackX0;
   for (const trip of day.trips) {
     const stops = new Map(), seen = new Set();
-    const visit = (p, q) => {
-      const l = locOf(p), A = inAisle[l.aisle];
-      A.units += q;
+    const visit = (p) => {
       if (seen.has(p)) return;
       seen.add(p); visits.set(p, (visits.get(p) ?? 0) + 1);
-      A.visits++; A.products.set(p, (A.products.get(p) ?? 0) + 1);
-      const s = stops.get(l.aisle);
+      const l = locOf(p), s = stops.get(l.aisle);
       if (!s) stops.set(l.aisle, [l.x, l.x]); else { if (l.x < s[0]) s[0] = l.x; if (l.x > s[1]) s[1] = l.x; }
     };
+    const row = (p, q) => { const A = inAisle[locOf(p).aisle]; A.visits++; A.units += q; A.products.set(p, (A.products.get(p) ?? 0) + 1); visit(p); };
     for (const [k, at, n] of trip) {
       const o = day.orders[k];
-      if (unitsOf[k]) for (let i = at; i < at + n; i++) visit(unitsOf[k][i], 1);
-      else for (const l of o.lines) visit(l.sku, l.qty);
+      if (unitsOf[k]) {
+        const piece = new Map();
+        for (let i = at; i < at + n; i++) piece.set(unitsOf[k][i], (piece.get(unitsOf[k][i]) ?? 0) + 1);
+        for (const [p, q] of piece) row(p, q);
+      } else for (const l of o.lines) row(l.sku, l.qty);
     }
     for (const [a, [minX, maxX]] of stops) inAisle[a].walkM += Math.min(len, 2 * (g.rackX1 - minX), 2 * (maxX - g.rackX0));
     metres += tripLength(stops, g);
@@ -430,13 +433,16 @@ function countRoom(input, day, places = { rule: "sellers" }, carry = null) {
  * inside it (between the rack ends) that each trip's places there need, at WALK_SPEED. Not counted: the cross aisles, a walk
  * to the back along the aisle level with packing, and what the engine adds (slower shelves, interruptions, waiting). So when
  * only one person fits in an aisle, the busiest aisle alone needs at least `minutes`, whatever the number of people and
- * whichever way they walk: a lower limit for the finish, given these trips. workedMinutes: the people-minutes of the day
+ * whichever way they walk: a lower limit for the finish, given these trips and at visitSec a visit (the engine's people
+ * are 0.80 to 1.20 times as fast, 1 on average, a new one 0.68; a fast one takes 12.6 s). It never falls when orders are
+ * added later in the day; an order put in earlier can push two rows into one tote and lower an aisle's walking, never its
+ * time at places (lab/test/room_count_cases.js has both). workedMinutes: the people-minutes of the day
  * (all walking at WALK_SPEED plus all time at places); share = busiest / worked, so with more than 1 / share people the
  * busiest aisle, not the crew, sets that limit.
  */
 function occupancyOf(inAisle, walking, day, pl, slotOf, per) {
   const atPlaces = (A) => A.visits * day.visitSec + (A.units - A.visits) * day.unitSec;
-  const perAisle = inAisle.map((A, i) => ({ aisle: i + 1, visits: A.visits, units: A.units, walkM: A.walkM, minutes: (atPlaces(A) + A.walkM / WALK_SPEED) / 60 }));
+  const perAisle = inAisle.map((A, i) => ({ aisle: i + 1, visits: A.visits, units: A.units, walkM: A.walkM, atPlacesMin: atPlaces(A) / 60, walkMin: A.walkM / WALK_SPEED / 60, minutes: (atPlaces(A) + A.walkM / WALK_SPEED) / 60 }));
   const worked = (walking.seconds + inAisle.reduce((s, A) => s + atPlaces(A), 0)) / 60;
   let b = 0;
   perAisle.forEach((x, i) => { if (x.minutes > perAisle[b].minutes + EPS) b = i; });
