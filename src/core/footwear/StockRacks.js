@@ -50,6 +50,7 @@ function arrange(loc, cells, picked) {
       ? Math.floor(column / SMALL_GRID.across) * 18 + layer * SMALL_GRID.across + column % SMALL_GRID.across
       : layer * CASE_GRID.across + column;
     const slot = loc.slots[k];
+    if (!slot) return; // a day of one's own (stockRule "enough") may hold more pairs of a product than the rack draws: the sim keeps them, the picture shows what fits
     slot.cells[0] = index;
     slot.layer = layer;
     slot.column = column;
