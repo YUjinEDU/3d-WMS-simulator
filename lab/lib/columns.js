@@ -496,7 +496,7 @@ function columnsSetting(option, cli = true) {
 const questionOf = (sentence) => String(sentence).replace(/ (?:Add|Name it with) --column .*$/, "");
 
 // ---- Orders the file itself says are cancelled (docs/data/reading-orders.md, "Cancelled orders") ----
-// Two things say it, and only these: a cancellation date that is filled ("Cancelled at", "취소일시") and a status whose value plainly means
+// Three things say it, and only these (the third, a column of yes and no, is read below): a cancellation date that is filled ("Cancelled at", "취소일시") and a status whose value plainly means
 // cancelled ("cancelled", "voided", "storniert", "취소완료"). A refund, a return ("반품") and a request not granted ("취소요청", "취소철회") do not.
 const CANCEL_WORD = /cancel|annul|storn|void|anulad|anulac|취소|キャンセル|取消|取り消し/;
 const TIME_WORD = /(^|[^a-z])(at|on|date|time|datum|dt|day|timestamp|am|le|fecha|data|data)([^a-z]|$)|일시|일자|일$|시각|시간|日|時/;
@@ -506,6 +506,10 @@ const flat = (s) => fold(String(s)).replace(/[\s_\-./:()]+/g, "");
 const CANCELLED_VALUES = new Set(["cancelled", "canceled", "cancel", "ordercancelled", "ordercanceled", "voided", "void", "wccancelled", "storniert", "storno", "annule", "annulee", "commandeannulee",
   "cancelado", "cancelada", "anulado", "anulada", "annullato", "cancellato", "geannuleerd", "취소", "취소완료", "주문취소", "취소됨", "전체취소", "취소처리완료", "취소완", "キャンセル", "キャンセル済み", "取消", "取消済み", "已取消", "已取消订单"].map(flat));
 const TRUE_VALUES = new Set(["y", "yes", "true", "1", "x", "ja", "oui", "si", "예", "네"]);
+// A column whose name plainly says cancelled and that holds nothing but yes or no ("Cancelled" = Y/N, TRUE/FALSE, 1/0, "취소여부" = 예/아니오): a mark where it says yes. One value
+// outside these (a 2, a date, "n/a") and it is not a flag: a count of cancelled units, say, stays a count and marks nothing.
+const FLAG_YES = new Set(["y", "yes", "true", "1", "예", "네"].map(flat)), FLAG_NO = new Set(["n", "no", "false", "0", "아니오", "아니요"].map(flat));
+const CANCEL_START = /(^|[^a-z])(cancel|annul|storn|anulad|anulac)|취소|キャンセル|取消|取り消し/;
 const headerWords = (h) => fold(String(h)).replace(/[_\-./:()]+/g, " ");
 const dateMark = (cell) => { const c = String(cell ?? "").trim(); return c !== "" && /\d/.test(c) && /[1-9]/.test(c); }; // "0000-00-00 00:00:00" is how Cafe24 writes "never"
 /**
@@ -523,8 +527,9 @@ function cancelColumns(header, rows, chosen) {
     if (NOT_A_MARK.test(w)) return;
     if (CANCEL_WORD.test(w) && TIME_WORD.test(w)) found.push({ index: i, name: h, kind: "date" });
     else if (STATUS_WORD.test(w) && !TIME_WORD.test(w.replace(STATUS_WORD, ""))) found.push({ index: i, name: h, kind: "status" });
+    else if (CANCEL_START.test(w) && rows.some((r) => String(r.cells[i] ?? "").trim() !== "") && rows.every((r) => { const c = flat(r.cells[i] ?? ""); return c === "" || FLAG_YES.has(c) || FLAG_NO.has(c); })) found.push({ index: i, name: h, kind: "flag" });
   });
-  const says = (kind, cell) => (kind === "date" ? dateMark(cell) : kind === "status" ? CANCELLED_VALUES.has(flat(cell)) : dateMark(cell) || CANCELLED_VALUES.has(flat(cell)) || TRUE_VALUES.has(flat(cell)));
+  const says = (kind, cell) => (kind === "date" ? dateMark(cell) : kind === "status" ? CANCELLED_VALUES.has(flat(cell)) : kind === "flag" ? FLAG_YES.has(flat(cell)) : dateMark(cell) || CANCELLED_VALUES.has(flat(cell)) || TRUE_VALUES.has(flat(cell)));
   const marks = new Map(), used = new Set();
   rows.forEach((r, row) => { for (const c of found) if (says(c.kind, r.cells[c.index])) { if (!marks.has(row)) marks.set(row, []); marks.get(row).push(c.index); used.add(c.index); } });
   return { off: false, columns: found.filter((c) => used.has(c.index)), marks };

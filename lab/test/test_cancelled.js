@@ -105,4 +105,28 @@ ok("Korean: every form of the note has its Korean, and its example is the note t
   assert.match(pageRefusal(read(ALL).errors.join("\n"), "ko"), /모두 취소/);
   const ko = pageNote(read(SHOPIFY).notes[0], "ko"); assert.match(ko, /^뺀 것: 취소된 주문 1건\(1행, 8개\)\./);
 });
+// A column whose name plainly says cancelled and that holds only yes or no is a mark; one value that is not yes or no and it is a count (or something else) and marks nothing
+const FLAGS = (head, ...v) => `주문번호,${head},상품코드,수량,주문일시
+N1,${v[0]},A,1,2026-12-01 08:00
+N1,${v[1]},B,3,2026-12-01 08:00
+N2,${v[2]},C,2,2026-12-01 08:05
+N3,${v[3]},D,4,2026-12-01 08:06
+`;
+ok("a yes/no column named cancelled: Y/N, TRUE/FALSE, 1/0, 예/아니오 each cancel the line it says yes on", () => {
+  for (const [head, yes, no] of [["Cancelled", "Y", "N"], ["is_cancelled", "TRUE", "FALSE"], ["취소여부", "예", "아니오"], ["취소", "1", "0"], ["Canceled?", "yes", "no"]]) {
+    const t = read(FLAGS(head, no, yes, no, no));
+    assert.equal(units(t), 7, head); assert.equal(orders(t), 3, head); // the cancelled line of N1 goes, its other line stays
+    assert.equal(t.notes[0], `Left out: 1 cancelled row of 1 order (3 units), by "${head}".`, head);
+  }
+  const some = read(FLAGS("Cancelled", "Y", "", "", "")); // a yes on one line and nothing on the others: the file does not write order fields once, so it is that line only
+  assert.equal(orders(some), 3); assert.equal(units(some), 9);
+});
+ok("a count named cancelled stays a count; one value that is no yes or no, and all-no, mark nothing", () => {
+  for (const v of [["0", "1", "2", "0"], ["0", "3", "0", "0"], ["N", "n/a", "N", "N"], ["N", "2026-12-02", "N", "N"], ["N", "N", "N", "N"], ["", "", "", ""]]) {
+    const t = read(FLAGS("Cancelled", ...v)); assert.equal(t.cancelled, undefined, v.join()); assert.equal(units(t), 10, v.join()); assert.ok(!t.notes.some((s) => /Left out/.test(s)), v.join());
+  }
+  for (const head of ["Cancelled quantity", "Cancel reason", "취소수량", "취소요청", "취소철회"]) assert.equal(read(FLAGS(head, "N", "Y", "N", "N")).cancelled, undefined, head);
+  assert.equal(read(FLAGS("Cancelled", "N", "Y", "N", "N"), { cancelled: "none" }).cancelled, undefined, "and none overrules it");
+  assert.equal(units(read(FLAGS("Cancelled", "N", "Y", "N", "N"), { cancelled: "none" })), 10);
+});
 console.log(`test_cancelled: ${n} passed`);
