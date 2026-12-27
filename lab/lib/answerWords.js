@@ -19,10 +19,7 @@ const START = new Set(["timesFrom", "noTimes", "startClamp", "noStart", "dateOnl
 const CELL = { ko: (c) => c.replace(/^(.+) to (.+)$/, "$1~$2").replace(/^(\d+) %$/, "$1%") };
 
 // The sentences about the file in w's language; on the page without settings to type, the reader's notes in its words.
-const fileOf = (said, lang, page) => (w) => {
-  const v = page ? { ...w, how: () => "" } : w;
-  return said.map((x) => (typeof x === "string" ? (page ? pageNote(x, lang) : x) : say(x, v)));
-};
+const fileOf = (said, lang, page) => (w) => said.map((x) => (typeof x === "string" ? (page ? pageNote(x, lang) : x) : say(x, w)));
 const cells = (table, lang) => (CELL[lang] ? { ...table, rows: table.rows.map((row) => row.map(CELL[lang])) } : table);
 
 function dayOf(part, lang, page) {

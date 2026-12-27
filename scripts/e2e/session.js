@@ -4,7 +4,7 @@ const {launch} = require("./cdp");
 const {reproduce} = require("../session");
 
 async function run() {
-  const url = new URL(process.env.BASE_URL || "http://localhost:3001/");
+  const url = new URL("3d/", process.env.BASE_URL || "http://localhost:3001/");
   url.searchParams.set("debug","1"); url.searchParams.set("lang","ko"); // these checks read Korean text
   const b = await launch({bundleOrigin:url.origin, dir:process.env.SHOT_DIR,windowSize:"1280,800"});
   const {ev,send,waitFor} = b;

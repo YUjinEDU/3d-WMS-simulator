@@ -87,7 +87,8 @@ const EN = {
   assumedHead: "Assumed:",
   rule: (w, helps) => `A change "puts orders on time" when, over the same tries, at least ${w.pct(helps)} of the late orders are packed in time, after subtracting orders that become late instead.`,
   trials: (n) => `Each setting is tried ${n} times with different luck (walking pace, interruptions); a change is run on the same tries.`,
-  crewGiven: (w, p, k) => `Crew as you gave it: ${crew.words().pickers(p)} and ${crew.words().packers(k)}, there from start to end. Pickers rest ${BREAK_MIN} min about every ${EVERY_H} hours, in a quiet moment when there is one; packers work without breaks.`,
+  // assumed: { pickers, packers } true for a number the user did not give (4 each): said as assumed, with what finds one.
+  crewGiven: (w, p, k, assumed = {}) => `${assumed.pickers || assumed.packers ? "Crew" : "Crew as you gave it"}: ${crew.words().pickers(p)}${assumed.pickers ? " (assumed, as none was given)" : ""} and ${crew.words().packers(k)}${assumed.packers ? " (assumed, as none was given; the people tool finds the fewest packers that keep up)" : ""}, there from start to end. Pickers rest ${BREAK_MIN} min about every ${EVERY_H} hours, in a quiet moment when there is one; packers work without breaks.`,
 };
 // Whether every order of the file was packed (the engine's own count), and the held orders' sentence.
 function packedLines(w, d) {
@@ -156,7 +157,7 @@ function render(decision, ctx, lang = "en") {
   const table = { columns: w.head, note: w.tableNote(n, decision.kind), rows: rows.filter((r) => r[1] >= 30 || r[1] / total >= 0.01).map(([g, sec]) => [w.stage[g], dur(sec), total ? w.pct(sec / total) : "-"]) };
   const aisles = table.rows.some((r) => r[0] === w.stage.aisles);
   // ctx.assumptions: the sentences about the file, or a function of the language's words (answerWords.js whyWordsOf)
-  const assumptions = [w.crewGiven(w, q.pickers, q.packers), ...(typeof ctx.assumptions === "function" ? ctx.assumptions(w) : ctx.assumptions), w.trials(q.seeds.length), w.rule(w, decision.rule.helps),
+  const assumptions = [w.crewGiven(w, q.pickers, q.packers, q.assumed), ...(typeof ctx.assumptions === "function" ? ctx.assumptions(w) : ctx.assumptions), w.trials(q.seeds.length), w.rule(w, decision.rule.helps),
     ...(aisles && !causes.includes(w.aislesWorst) ? [w.aislesWorst] : [])];
   return { answer: answer.join(" "), causes: causes.join(" "), table, assumptions, moment, problems: decision.problems.map((p) => w.tryProblem(w, p)) };
 }

@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const { launch } = require("./cdp");
 
 async function run() {
-  const url = process.env.BASE_URL || "http://localhost:3001/";
+  const url = new URL("3d/", process.env.BASE_URL || "http://localhost:3001/").href;
   const browser = await launch({ bundleOrigin: url });
   const { send, ev, waitFor } = browser;
   try {

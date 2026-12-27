@@ -95,7 +95,7 @@
     askQuestion: (field) => `어느 열이 ${field}인가요?`,
     askUse: (column) => `"${column}"`,
     // the reader's reasons (lab/lib/columns.js), in Korean; one it does not know stays as it came
-    askWhy: (why) => { const m = /^(.*), but its cells do not look like (.*)s$/.exec(why), say = { "its name is one this reader knows": "아는 열 이름입니다", "its name and its cells fit": "이름과 값이 맞습니다", "its name fits": "이름이 맞습니다", "it holds dates": "날짜가 들어 있습니다", "it holds dates, but its name says delivery, planned, due or payment": "날짜가 들어 있지만 이름은 배송, 예정, 마감, 결제 날짜를 말합니다",
+    askWhy: (why) => { const m = /^(.*), but its cells do not look like (.*)s$/.exec(why), say = { "its name is one this reader knows": "아는 열 이름입니다", "its name and its cells fit": "이름과 값이 맞습니다", "its name fits": "이름이 맞습니다", "it holds dates": "날짜가 들어 있습니다", "its cells are codes with numbers in them, as a place is written": "값이 위치 코드처럼 숫자가 든 코드입니다", "it holds dates, but its name says delivery, planned, due or payment": "날짜가 들어 있지만 이름은 배송, 예정, 마감, 결제 날짜를 말합니다",
         "its cells are small whole numbers": "값이 작은 정수입니다", "its cells repeat in neighbouring rows, as an order number does": "주문번호처럼 이어진 줄에서 같은 값이 되풀이됩니다",
         "its cells are codes that change from row to row of an order": "값이 코드이고, 한 주문 안에서 줄마다 달라집니다", "its cells change from row to row of an order": "한 주문 안에서 줄마다 값이 달라집니다" };
       const label = { "order number": "주문번호", product: "상품", size: "사이즈", quantity: "수량", time: "시각" };

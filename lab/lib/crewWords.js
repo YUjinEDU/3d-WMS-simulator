@@ -3,11 +3,13 @@
 // decide() (crew.js) gives codes and minutes; this file only turns them into words. A time arrives here already written
 // ("10:05", or "2 h 04 min" when the file has no clock); `when` puts it in a sentence.
 const { BREAK_MIN, EVERY_H } = require("./breaks");
+const EN_ALSO = { start: "when work starts", cutoff: "when the day's orders close", perShoeBox: "how many items fit in a shoe box", day: "another day of the file", unitSec: "seconds each further unit of a row adds" };
 const EN = {
   clock: (min) => { const m = ((Math.round(min) % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; },
   duration: (min) => { const m = Math.round(min); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`; },
   when: (t, clock) => (clock ? `at ${t}` : `after ${t}`),
   by: (t, clock) => (clock ? `by ${t}` : `within ${t}`),
+  hours: (h) => `${h.toFixed(1)} h`,
   minutes: (min) => (min === Infinity ? "more than the whole run" : `${Math.round(min)} min`),
   pickers: (n) => `${n} picker${n === 1 ? "" : "s"}`,
   packers: (n) => `${n} packer${n === 1 ? "" : "s"}`,
@@ -38,12 +40,23 @@ const EN = {
   earliestTried: (w, n, pk, saved, t, one, k) => `The earliest finish tried is ${w.when(t, k)}, with ${w.crew(w, n, pk)}${one ? " (one try)" : ""}.`,
   // With packers found (crew.js fewerPackersSaid): one packer fewer at the same pickers.
   fewerPackers: (w, pk, later, t, one, k) => `With ${w.packers(pk)} it would be ${later} later, ${w.when(t, k)}${one ? " (one try)" : ""}.`,
+  fewerPeople: (w, n, k, fewer, later, one) => `With ${w.crew(w, n, k)}, ${fewer} people fewer, the last order is packed ${later >= 1 ? `${w.minutes(later)} later` : "no later"}${one ? " (one try)" : ""}.`,
   bothJobs: (w, n, pk) => `In a shop this small one person often picks and packs. The model keeps the two jobs apart, so ${w.crew(w, n, pk)} means ${n + pk} people here, not ${n + pk} jobs one person shares.`,
+  // The day of work when it is not the calendar day from the first order (question.js workdayOf; docs/design/workday.md).
+  workday: (d) => {
+    const as = (x) => (x ? " (assumed)" : ""), were = d.carried === 1 ? "was" : "were";
+    return [d.roundTheClock && `Your orders come in round the clock (${d.nightPct} % of them between 22:00 and 06:00): their times are when customers ordered, not when your people work.`,
+      d.start !== null && `Work starts at ${d.start}${as(d.assumed.start)}, with the orders placed before it waiting.`,
+      d.cutoff !== null && (d.oneDay ? (d.carried ? `${d.carried} of the ${d.orders} orders ${were} placed after the cutoff at ${d.cutoff}${as(d.assumed.cutoff)}: they stand for last evening's and wait at the start too.` : "")
+        : `Orders placed after the cutoff at ${d.cutoff}${as(d.assumed.cutoff)} go out the next day` + (d.carried ? `, so ${d.carried} of this day's ${d.orders} orders come from the day before and wait at the start.` : ".")),
+      d.assumed.start || d.assumed.cutoff ? "If your day is different, say when work starts and when the day's orders close." : ""].filter(Boolean).join(" ");
+  },
+  unfinishedArrivals: (w, hi, hours, last, after, start) => `Even ${w.pickers(hi)} do not pack every order within ${hours} h of simulated time, because orders keep coming in until ${last}, ${after} after work starts at ${start}. If these are the times customers ordered, say when work starts and when the day's orders close (start and cutoff).`,
   unfinished: (w, hi, hours) => `Even ${w.pickers(hi)} do not pack every order within ${hours} h of simulated time. Split the file, or check it with check_orders.`,
   nothing: () => "No crew size gave a usable result; see the runs that went wrong below.",
 
   // what limits the finish
-  arrivals: (w, last, after, top, k, saves, pk) => `The finish is set by the orders themselves: the last ones arrive ${w.when(last, k)} and are packed about ${after} later. ${w.evenTop(w, top, saves, pk)}`,
+  arrivals: (w, last, after, top, k, saves, pk, one) => `The finish is set by the orders themselves: the last ones arrive ${w.when(last, k)} and are packed about ${after} later. ${w.evenTop(w, top, saves, pk, one)}`,
   // From the order clock: what the orders that come in last spent their time on (crew.js lastOrders).
   // From the order clock (crew.js lastOrders): one time only, the arrival; of the last order's time only its largest
   // part, and only when it is more than half (the whole breakdown is in the JSON and in the why answer).
@@ -54,9 +67,10 @@ const EN = {
     return { picker: `waits ${m} min for a free picker`, walk: `spends ${m} min on its picker's walk`, handle: `spends ${m} min at the shelves`, others: `waits ${m} min while its picker takes other orders`,
       blocked: `is held up ${m} min in the aisles`, bench: `waits ${m} min at packing`, packing: `takes ${m} min to pack`, held: `is held ${m} min at packing`, records: `waits ${m} min for its records` }[key] ?? null; },
   lastOrdersMore: (w, g, top, at, k) => `With ${w.pickers(top.pickers)} half of these orders are packed ${k ? "by " + at(top.atMin + top.medianMin) : w.when(at(top.atMin + top.medianMin), k)} instead of ${at(g.atMin + g.medianMin)}, but the very last one is hardly earlier.`,
-  lastOrdersSame: (w, top, saves, pk) => w.evenTop(w, top, saves, pk),
+  lastOrdersSame: (w, top, saves, pk, one) => w.evenTop(w, top, saves, pk, one),
   // saves: minutes the largest crew finishes earlier (crew.js limit.topSaves, try by try); "no earlier" only when it rounds to 0.
-  evenTop: (w, top, saves, pk) => (saves === null || saves === undefined || Math.round(saves) <= 0 ? `Even ${w.crew(w, top, pk)} finish no earlier.` : `Even ${w.crew(w, top, pk)} finish only ${w.minutes(saves)} earlier.`),
+  // one: the saving is of a single try (the largest crew is tried once), beside sentences that give means over every try.
+  evenTop: (w, top, saves, pk, one) => (saves === null || saves === undefined || Math.round(saves) <= 0 ? `Even ${w.crew(w, top, pk)} finish no earlier.` : `Even ${w.crew(w, top, pk)} finish only ${w.minutes(saves)} earlier${one ? ", on the one try made with them" : ""}.`),
   packing: (w, picked, packed, n, more, k) => `Packing sets the finish, so the answer is one more packer: picking ends ${w.when(picked, k)}, but with ${w.packers(n)} the last order is packed only ${w.when(packed, k)}. With ${w.packers(n + 1)} it would be packed ${w.when(more, k)}.`,
   packingTaken: (w, picked, packed, n, more, k, answer) => `Packing sets the finish, so the answer has ${answer === n + 1 ? "one more packer" : w.packers(answer)}: picking ends ${w.when(picked, k)}; with ${w.packers(n)} the last order would be packed only ${w.when(packed, k)}, with ${w.packers(n + 1)} ${w.when(more, k)}.`,
   packingTail: (w, picked, packed, n, k) => `Packing runs on after picking (picking ends ${w.when(picked, k)}, packing ${w.when(packed, k)} with ${w.packers(n)}), but one more packer helps no more than one more picker.`,
@@ -75,10 +89,10 @@ const EN = {
   scout: "1 (finding the way)",
 
   // table
-  head: ["Pickers", "Packers", "Last pick", "Last order packed", "Range over tries", "Saved by the last picker", "Waiting in aisles", "Tries"],
+  head: ["Pickers", "Packers", "Last pick", "Last order packed", "Hours paid", "Range over tries", "Saved by the last picker", "Waiting in aisles", "Tries"],
   none: "–",
   tries: (row) => row.tried === 1 && !row.complete && !row.stuck && !row.failed && !row.unfinished ? EN.scout : `${row.tried - row.stuck - row.failed - row.unfinished} ok` + (row.stuck ? `, ${row.stuck} stuck` : "") + (row.failed ? `, ${row.failed} failed` : "") + (row.unfinished ? `, ${row.unfinished} not finished` : ""),
-  tableNote: (clock) => `Times are ${clock ? "clock times" : "counted from the start of picking"}, the mean over tries. A crew with 1 try was only used to find the way; time saved is shown between crews tried on every try. "Finished" means the last order is packed, ready to ship: an order picked but still waiting at packing is not done for your customer.`,
+  tableNote: (clock) => `Times are ${clock ? "clock times" : "counted from the start of picking"}, the mean over tries. A crew with 1 try was only used to find the way; time saved is shown between crews tried on every try. "Finished" means the last order is packed, ready to ship: an order picked but still waiting at packing is not done for your customer. Hours paid: pickers and packers together, times the time from the start to the last order packed.`,
 
   // runs that went wrong
   problem: (w, p) => `${w.pickers(p.pickers)}, ${w.packers(p.packers)}, try ${p.seed}: ` + (p.status === "error" ? `the simulation failed (${p.error})` : p.status === "stuck" ? "pickers got stuck in the aisles; this try counts as a failure, not as a time" : p.unpacked ? `${p.unpacked} order${p.unpacked === 1 ? "" : "s"} of the file never packed (${p.unpackedWhy.map((k) => EN.unpackedWhy[k] ?? k).join(", ")}); this try counts as not finished` : "not finished when the run ended"),
@@ -91,16 +105,13 @@ const EN = {
   assumedHead: "Assumed:",
   layout: "The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.",
   encoding: (name) => name === "UTF-16" ? "The file is UTF-16 text, as its first bytes say; it was read as such." : `The file is not UTF-8; it was read as ${name}, the encoding that gives known column names.`,
-  // how: the way to set something, as each side says it (a token of how() below, question.js); the answer page has no such
-  // fields and words it as "" (answerWords.js), so the hint is left out there.
-  how: (option, example) => `give ${option}${example === undefined ? "" : ` (e.g. ${example})`}`,
-  units: (sec, given, how) => `A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds ${sec} s (${given ? "your setting" : `measured on a real pick log for loose pieces${how ? `; ${how} for whole cases or bulky goods` : ""}`}).`,
+  units: (sec, given) => `A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds ${sec} s (${given ? "your setting" : "measured on a real pick log for loose pieces; whole cases or bulky goods take longer, about 4.3 s"}).`,
   timesFrom: (col, first) => `Orders count from their time in the column "${col}"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at ${first}.`,
   startClamp: (start, n) => `Pickers start at ${start}; ${n} order rows placed earlier are waiting for them then.`,
-  noStart: (first, how) => `Pickers start with the first pick trip, at ${first}${how ? `; ${how} if your shift begins later` : ""}.`,
+  noStart: (first) => `Pickers start with the first pick trip, at ${first}, as no other start was said.`,
   noTimes: (start) => `The file has no order times: all orders are there at the start${start ? ` (${start})` : ""} and go to pickers as they become free.`,
   waves: (lines, min, perBox = 1) => `A pick trip ends when ${lines} units or ${min} min of orders have come in, or when the trolley is full (${Math.floor(27 * perBox)} pieces in 27 shoe-box places, 8 orders), whichever is first: a picker does not wait for a full trolley, and a larger order goes out over several trips.`,
-  space: (given, perBox, how) => given === null ? `Each item takes the space of a shoe box on the trolley (33 x 20 x 12 cm), as nothing else was said. If yours are smaller, ${how ? `${how}, how many fit in a shoe box: ` : ""}a trip takes more of them, and fewer people are needed.`
+  space: (given, perBox) => given === null ? "Each item takes the space of a shoe box on the trolley (33 x 20 x 12 cm), as nothing else was said. If yours are smaller and several fit in a shoe box, a trip takes more of them, and fewer people are needed."
     : given === 0.5 ? "Each item takes two shoe-box places on the trolley (33 x 20 x 12 cm each), as you said; a parcel or carton holds half as many."
     : given === 1 ? "Each item takes the space of a shoe box on the trolley (33 x 20 x 12 cm), as you said."
     : `${perBox} items fit where one shoe box (33 x 20 x 12 cm) goes on the trolley, as you said; a parcel or carton holds ${perBox} times as many too.`,
@@ -111,9 +122,11 @@ const EN = {
   stations: "With 2 or more packers, half pack web orders (up to 3 lines, a parcel) and half store orders (a carton); one with nothing to do helps the other side when 4 orders wait there. One packer packs both.",
   shortSeen: (pct) => `${pct} % of picks still found no stock (SKUs without a pick place); they count as done, so the finish is that much early.`,
   triesNote: (n) => `Each crew size is tried ${n} times with different luck (walking pace, interruptions); a deadline holds only if it holds on every try.`,
-  day: (used, by, list, how) => `The file has orders on ${list.length} days (${list.length > 8 ? `${list[0].day} to ${list.at(-1).day}` : list.map((d) => `${d.day}: ${d.lines} pairs`).join(", ")}); this answer is for ${used}, ` + ({
-    busiest: "the busiest", normal: "a normal day, the middle one by units",
-    largest: "the busiest day this tool can simulate (a busier one has more than it takes)" }[by] ?? "the day you chose") + (by in { busiest: 1, normal: 1, largest: 1 } && how ? `; ${how} for another` : "") + ".",
+  day: (used, by, list) => `The file has orders on ${list.length} days (${list.length > 8 ? `${list[0].day} to ${list.at(-1).day}` : list.map((d) => `${d.day}: ${d.lines} units`).join(", ")}); this answer is for ${used}, ` + ({
+    busiest: "the busiest; any other day can be asked for", normal: "a normal day, the middle one by units; any other day can be asked for",
+    largest: "the busiest day this tool can simulate (a busier one has more than it takes); any other day can be asked for" }[by] ?? "the day you chose") + ".",
+  // The options a sentence of the answer is about, for the command line's last line (the page has its own fields): [{ option, example }].
+  also: (list) => `You can also say: ${list.map((o) => `--${o.option} ${o.example} (${EN_ALSO[o.option]})`).join(", ")}.`,
   ruleLittle: (little, given) => given ? `"Saves little" means one more picker brings the finish less than ${little} earlier (your setting).` : `"Saves little" means one more picker brings the finish less than ${little} earlier: 5 min, or 5 % of the time from the pickers' start to the finish if that is more, but never more than 15 min.`,
   stoppedEarly: "Crew sizes that clearly could not be the answer were not simulated.",
 };
@@ -129,8 +142,10 @@ function render(decision, ctx, lang = "en") {
   const chart = decision.chartPackers ?? ctx.packers, packers = decision.packers ?? chart, pk = decision.packersFound ? packers : null;
   const crewRow = (p, k) => (k === chart ? row(p) : (decision.others || []).find((r) => r.pickers === p && r.packers === k));
   const answer = [], limit = [], n = decision.shown, c = n === null ? null : crewRow(n, packers), L = decision.limit;
+  if (ctx.workday) answer.push(w.workday(ctx.workday)); // first: what a day of work is here
   if (decision.mode === "untrusted") answer.push(w.untrusted(w, decision.shortPct));
-  else if (decision.mode === "unfinished") answer.push(w.unfinished(w, ctx.hi, ctx.hours));
+  // Orders that keep coming in to the end of the 24 h simulated (the hours are capped because of them): the arrivals are why, and start and cutoff are the cure.
+  else if (decision.mode === "unfinished") answer.push(ctx.hours >= 24 && ctx.lastArrival / 60 > ctx.hours - 8 ? w.unfinishedArrivals(w, ctx.hi, ctx.hours, at(ctx.lastArrival), w.duration(ctx.lastArrival), at(0)) : w.unfinished(w, ctx.hi, ctx.hours));
   else if (!c || !c.ok) answer.push(w.nothing());
   else {
     if (decision.mode === "none") answer.push(ctx.deadlineImpossible ? w.impossible(w, deadline, at(ctx.lastArrival), k) : decision.top ? w.noneMeets(w, ctx.hi, deadline, at(decision.top.packed.mean), k, decision.top.packers) : w.noneMeetsAll(w, ctx.hi, deadline, k),
@@ -153,11 +168,13 @@ function render(decision, ctx, lang = "en") {
     if (nb && decision.mode !== "deadline") answer.push(w.nearBelow(w, nb.pickers, w.minutes(nb.later.mean), w.minutes(nb.noise), nb.tries < ctx.seeds));
     const fp = decision.fewerPackers;
     if (fp) answer.push(w.fewerPackers(w, fp.packers, w.minutes(fp.later.mean), at(fp.packed.mean), fp.tries < ctx.seeds, k));
+    const fw = decision.fewerPeople;
+    if (fw) answer.push(w.fewerPeople(w, fw.pickers, fw.packers, fw.fewer, fw.later, fw.tries < ctx.seeds));
     if (n + packers <= 2) answer.push(w.bothJobs(w, n, packers));
     if (L?.kind === "packing-taken") limit.push(w.packingTaken(w, at(L.picked.mean), at(L.packed.mean), L.morePackers.packers - 1, at(L.morePackers.packed.mean), k, L.answerPackers));
     else if (L?.kind === "packing") limit.push(w.packing(w, at(L.picked.mean), at(L.packed.mean), L.morePackers.packers - 1, at(L.morePackers.packed.mean), k));
-    else if (L?.kind === "arrivals" && L.lastGroup) limit.push(w.lastOrders(w, L.lastGroup, at, k), L.topGroup ? w.lastOrdersMore(w, L.lastGroup, L.topGroup, at, k) : w.lastOrdersSame(w, L.top.pickers, L.topSaves?.mean, pk === null ? null : chart));
-    else if (L?.kind === "arrivals") limit.push(w.arrivals(w, at(L.lastArrival), w.minutes(L.afterLast.mean), L.top.pickers, k, L.topSaves?.mean, pk === null ? null : chart));
+    else if (L?.kind === "arrivals" && L.lastGroup) limit.push(w.lastOrders(w, L.lastGroup, at, k), L.topGroup ? w.lastOrdersMore(w, L.lastGroup, L.topGroup, at, k) : w.lastOrdersSame(w, L.top.pickers, L.topSaves?.mean, pk === null ? null : chart, L.topSaves?.seeds === 1 && ctx.seeds > 1));
+    else if (L?.kind === "arrivals") limit.push(w.arrivals(w, at(L.lastArrival), w.minutes(L.afterLast.mean), L.top.pickers, k, L.topSaves?.mean, pk === null ? null : chart, L.topSaves?.seeds === 1 && ctx.seeds > 1));
     else if (L?.kind === "most-pickers" && !(decision.mode === "knee" && n === 8)) limit.push(w.mostPickers(w, L.hi));
     else if (L?.kind === "pickers") {
       if (L.lastHelped) limit.push(w.lastHelped(w, n, w.minutes(L.lastHelped.mean)));
@@ -175,14 +192,17 @@ function render(decision, ctx, lang = "en") {
     // Found packers: one fewer and one more were tried already, and the answer says what one fewer does.
     if (tail && L.beyond !== "packing" && !decision.packersFound) limit.push((tail.morePackers ? w.packingTail : w.packingUntested)(w, at(tail.picked.mean), at(tail.packed.mean), ctx.packers, k));
   }
-  const table = { columns: w.head, note: w.tableNote(k), rows: [...decision.rows, ...(decision.others || [])].map((r) => [String(r.pickers), String(r.packers ?? chart), r.picked ? at(r.picked.mean) : w.none, r.packed ? at(r.packed.mean) : w.none,
+  const table = { columns: w.head, note: w.tableNote(k), rows: [...decision.rows, ...(decision.others || [])].map((r) => [String(r.pickers), String(r.packers ?? chart), r.picked ? at(r.picked.mean) : w.none, r.packed ? at(r.packed.mean) : w.none, r.hoursPaid === null || r.hoursPaid === undefined ? w.none : w.hours(r.hoursPaid),
     r.packed && r.tried > 1 ? `${at(r.packed.min)} to ${at(r.packed.max)}` : w.none, r.savedOnAllTries ? w.minutes(Math.max(0, r.savedByLast.mean)) : w.none,
     r.waitPct ? `${Math.round(r.waitPct.mean)} %` : w.none, w.tries(r)]) };
   const short = Math.round(Math.max(0, ...decision.rows.map((r) => r.shortPct?.mean ?? 0)));
   const assumptions = [w.stock, w.layout, ...(typeof ctx.file === "function" ? ctx.file(w) : ctx.file ?? []), decision.packersFound ? w.staffFound(packers, w.minutes(decision.rule.little), BREAK_MIN, EVERY_H) : w.staff(ctx.packers, BREAK_MIN, EVERY_H), ...(packers >= 2 ? [w.stations] : []), // ctx.file: what is said about the file, from question.js fileSentences() (a function of the language's words, or the sentences)
     ...(decision.unpacked ? [decision.unpacked.max ? w.someUnpacked(decision.unpacked) : w.allPacked] : []),
     ...(short >= 1 && decision.mode !== "untrusted" ? [w.shortSeen(short)] : []), w.triesNote(ctx.seeds), w.ruleLittle(w.minutes(decision.rule.little), decision.rule.given !== null), w.stoppedEarly];
-  return { answer: answer.join(" "), limit: limit.join(" "), table, assumptions, problems: decision.problems.map((p) => w.problem(w, p)) };
+  // The options the sentences are about (question.js also), and start and cutoff when the late arrivals are why nobody finishes.
+  const also = [...(ctx.also ?? [])];
+  if (decision.mode === "unfinished" && ctx.hours >= 24 && ctx.lastArrival / 60 > ctx.hours - 8) for (const [option, example] of [["start", "08:00"], ["cutoff", "15:00"]]) if (!also.some((o) => o.option === option)) also.push({ option, example });
+  return { answer: answer.join(" "), limit: limit.join(" "), table, assumptions, problems: decision.problems.map((p) => w.problem(w, p)), also };
 }
 
 /** The whole answer as plain text for a terminal. */
@@ -191,6 +211,6 @@ function text(r, lang = "en") {
   const line = (cells) => cells.map((c, i) => c.padEnd(widths[i])).join("  ").trimEnd();
   return [...(r.reading ? [r.reading, ""] : []), r.answer, ...(r.limit ? ["", r.limit] : []), "", line(r.table.columns), ...r.table.rows.map(line), r.table.note,
     ...(r.problems.length ? ["", w.problemsHead, ...r.problems.map((p) => "- " + p)] : []),
-    "", w.assumedHead, ...r.assumptions.map((a) => "- " + a), ""].join("\n");
+    "", w.assumedHead, ...r.assumptions.map((a) => "- " + a), ...(r.also?.length ? ["", w.also(r.also)] : []), ""].join("\n");
 }
 module.exports = { render, text, words, LANGS };

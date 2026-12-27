@@ -39,7 +39,7 @@ const SYNTHETIC = {
   stuck: { why: "a try in which pickers got stuck in the aisles", shift: (n, seed) => (n === 6 && seed === 2 ? { ...trial(null), status: "stuck", finished: false, packedAt: null, pickedAt: null } : trial(140 + 700 / Math.min(n, 5) + 2 * seed, { waitPct: 9 + 3 * n })) },
 };
 const SYNTHETIC_CTX = { origin: 7 * 60 + 30, lastArrival: 100, seeds: 3, hi: 8, hours: 10, packers: 4,
-  file: (w) => [w.timesFrom("order_time", w.clock(7 * 60 + 30)), w.noStart(w.clock(7 * 60 + 30), w.how("start", "08:00")), w.units(VISIT_UNIT_SEC, false, w.how("unitSec", 4.3)), w.space(null, 1, w.how("itemSize hand")), w.waves(24, 30, 1)] };
+  file: (w) => [w.timesFrom("order_time", w.clock(7 * 60 + 30)), w.noStart(w.clock(7 * 60 + 30)), w.units(VISIT_UNIT_SEC, false), w.space(null, 1), w.waves(24, 30, 1)] };
 
 /** The search of lab/tools/people.js with `shift` in place of the simulator. Returns the answer and one partial answer per round. */
 function play(spec) {
@@ -101,7 +101,7 @@ function build() {
   // A day of several: the example's own answer, worded as if the file had held two more days (their sizes are the dataset's 11 and 13 January).
   {
     const a = cli("example"), day = { used: "2023-01-12", by: "busiest", all: [{ day: "2023-01-11", lines: 690 }, { day: "2023-01-12", lines: 1574 }, { day: "2023-01-13", lines: 545 }] };
-    const b = { ...a, ctx: { ...a.ctx, said: [{ $w: "day", args: [day.used, day.by, day.all, { $w: "how", args: ["day"] }] }, ...a.ctx.said] }, orders: { ...a.orders, day } }, words = bothWords(b);
+    const b = { ...a, ctx: { ...a.ctx, said: [{ $w: "day", args: [day.used, day.by, day.all] }, ...a.ctx.said] }, orders: { ...a.orders, day } }, words = bothWords(b);
     out.days = { ...json(answerWords(b, "en")), open: undefined, decision: a.decision, ctx: b.ctx, orders: b.orders, trials: a.trials, header, words, synthetic: "the example's answer, worded as if its file had held three days" };
   }
   // A real file of several days: five days of the dataset (9 to 13 January 2023), answered for a normal day and for the busiest (12 January, the example's day).

@@ -248,7 +248,7 @@ class DispatchMethods {
       // fifoBatch bypasses it (the score reads true aisle occupancy, which no information level allows).
       const flags = this.dispatchFlags();
       let batchIdx = 0;
-      if (this.pendingBatches.length > 1 && !flags.fifoBatch) {
+      if (this.pendingBatches.length > 1 && !flags.fifoBatch && !this.traffic.free) { // free (toteGrid.js): no busy aisles
         let bestScore = Infinity;
         for (let b = 0; b < this.pendingBatches.length; b++) {
           const aid = this.firstAisleOfStops(this.pendingBatches[b].stops);
@@ -374,7 +374,7 @@ class DispatchMethods {
       const firstAisleId = this.firstAisleOfWaypoints(fullWaypoints, 1);
       // Stagger staging departures when another picker in setup is scheduled to leave within 10 s,
       // preventing 2-3 picker trains from leaving staging onto the corridor together.
-      if (this.pickerCount > 1) {
+      if (this.pickerCount > 1 && !this.traffic.free) { // free: nobody is in anybody's way
         let departAt = this.simTime + setupSec;
         for (let pass = 0; pass < 4; pass++) {
           let conflict = false;
