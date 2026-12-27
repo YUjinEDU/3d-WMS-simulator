@@ -692,10 +692,10 @@ test("columns: names are read by their parts in eleven languages, the cells brea
   const dmy = read(["Transaction", "Item", "Datum", "Uhrzeit", "Menge"], rows);
   assert.deepEqual([dmy.got.time, dmy.joined !== null], ["Datum + Uhrzeit", true]);
   // The cells break a tie, never a name: two quantity-like names, one with decimals and prices in it, are asked.
-  const tie = read(["order", "sku", "qty_ordered", "qty_shipped"], [["1", "A", "2", "2"], ["2", "B", "1", "1"]]);
-  assert.deepEqual([tie.ask.map((a) => a.field), tie.ask[0].candidates.map((c) => c.column)], [["qty"], ["qty_ordered", "qty_shipped"]]);
-  assert.equal(askSentence(tie.ask[0]), 'Is the quantity in "qty_ordered" (2, 1) or "qty_shipped" (2, 1)? Add --column "qty=qty_ordered" to say so.');
-  assert.equal(askSentence(tie.ask[0], false), 'Is the quantity in "qty_ordered" (2, 1) or "qty_shipped" (2, 1)? Set columns {"qty": "qty_ordered"} to say so.'); // the page asks with the object, not the command line
+  const tie = read(["order", "sku", "qty_ordered", "qty_confirmed"], [["1", "A", "2", "2"], ["2", "B", "1", "1"]]);
+  assert.deepEqual([tie.ask.map((a) => a.field), tie.ask[0].candidates.map((c) => c.column)], [["qty"], ["qty_ordered", "qty_confirmed"]]);
+  assert.equal(askSentence(tie.ask[0]), 'Is the quantity in "qty_ordered" (2, 1) or "qty_confirmed" (2, 1)? Add --column "qty=qty_ordered" to say so.');
+  assert.equal(askSentence(tie.ask[0], false), 'Is the quantity in "qty_ordered" (2, 1) or "qty_confirmed" (2, 1)? Set columns {"qty": "qty_ordered"} to say so.'); // the page asks with the object, not the command line
   // A name the cells contradict is asked, not read: a "quantity" of dates.
   const odd = read(["order", "sku", "quantity"], [["1", "A", "2026-01-01"], ["2", "B", "2026-01-02"]]);
   assert.deepEqual([odd.got.qty, odd.ask.map((a) => a.field)], [undefined, ["qty"]]);
