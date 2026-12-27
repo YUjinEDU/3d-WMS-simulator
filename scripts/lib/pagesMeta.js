@@ -10,9 +10,12 @@ const IMAGE = { file: "og.jpg", type: "image/jpeg", width: 1200, height: 630, al
 const NAME = "warehouse-whatif";
 // English: a static tag cannot follow the visitor's language
 const PAGES = {
-  "": { description: "Drop in your order file and see how many pickers a day needs and when the last order is packed. The file is read in your browser and goes nowhere." },
-  "3d/": { description: "A 3D footwear warehouse running a public order dataset: pickers, packers and forklifts walking the aisles, with replay and what-if tools. Runs in your browser." },
+  "": { description: "Drop in your order file and see what happens before you hire people or move shelves: how many pickers a day needs and when the last order is packed. Your file stays in your browser." },
+  "3d/": { description: "Watch a footwear warehouse work through a public order dataset in 3D: pickers, packers and forklifts in the aisles, with replay and what-if tools. Runs in your browser." },
 };
+// The sign of the site (src/static/favicon.svg, drawn by us; the PNG is for the home screen of a phone, scripts/make_favicon.py). The addresses are relative to the page
+// as the browser reads them: the 3D page has <base href="../">, so for both pages they are the root's.
+const ICONS = [`<link rel="icon" type="image/svg+xml" href="favicon.svg">`, `<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">`];
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
 /** The public address the site will have, with its closing slash, or null (the build then stays relative). */
@@ -33,6 +36,7 @@ function stamp(html, dir, site) {
   if (/property=["']og:/.test(html)) throw Error(`${dir}index.html already has Open Graph tags`);
   const image = site ? site + IMAGE.file : "../".repeat(dir.split("/").filter(Boolean).length) + IMAGE.file;
   const tags = [
+    ...(/rel=["'](?:shortcut )?icon["']/i.test(html) ? [] : ICONS),
     ...(/<meta\b[^>]*\bname=["']description["']/i.test(html) ? [] : [`<meta name="description" content="${esc(own.description)}">`]),
     ...(site ? [`<link rel="canonical" href="${esc(site + dir)}">`, `<meta property="og:url" content="${esc(site + dir)}">`] : []),
     `<meta property="og:type" content="website">`,
@@ -52,7 +56,7 @@ function stamp(html, dir, site) {
   return html.replace(/<\/head>/i, () => "  " + tags.join("\n  ") + "\n</head>");
 }
 
-/** 404.html from its template: the link to the front door is the site's address, or "/" when it is not known (a site at the root of its host). */
+/** 404.html from its template: the link to the front door and the sign are the site's address, or "/" when it is not known (a site at the root of its host). */
 function notFound(template, site) {
   if (!template.includes("__SITE__")) throw Error("404.html has no __SITE__ to fill");
   return template.replace(/__SITE__/g, () => site || "/");

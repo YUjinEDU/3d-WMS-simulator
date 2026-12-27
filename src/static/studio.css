@@ -279,9 +279,9 @@ body:has(.wm_monitor) #BuildInfo { bottom:4px; right:7px; color:#666663; backgro
 .crew_right .wm_crew header { padding:0 8px; gap:4px; }
 .crew_right .wm_crew header button { padding:3px 5px; }
 .crew_right .crew_list { grid-template-columns:1fr; grid-template-rows:none; grid-auto-flow:row; grid-auto-rows:32px; }
-.crew_right .wm_crew .crew_list button { grid-template-columns:26px 68px 1fr 38px 36px; padding:0 9px; gap:5px; font-size:12px; }
+.crew_right .wm_crew .crew_list button { grid-template-columns:26px 78px 1fr 38px 36px; padding:0 9px; gap:5px; font-size:12px; }
 @media(max-width:1000px) {
-  .footwear .wm_crew .crew_list button { grid-template-columns:26px 68px 1fr 38px; padding:0 8px; gap:4px; font-size:12px; }
+  .footwear .wm_crew .crew_list button { grid-template-columns:26px 78px 1fr 38px; padding:0 8px; gap:4px; font-size:12px; }
   .crew_list progress { display:none; }
 }
 @media(max-width:720px) {
@@ -456,6 +456,7 @@ body:has(.wm_monitor) #BuildInfo { bottom:4px; right:7px; color:#666663; backgro
 
 /* Screens of a group take the title's place */
 .wm_sub { margin-left:-10px; display:flex; gap:4px; min-width:0; overflow-x:auto; scrollbar-width:none; }
+@media(max-width:720px) { .wm_sub { margin-left:0; } } /* the head has 4px of padding there, not 10: the row began 6px outside the window */
 .wm_head :is(.wm_sub button,strong)[hidden] { display:none; }
 .wm_full .wm_head .wm_sub button { flex:none; border:0; border-radius:0; background:none; padding:4px 10px; font-size:15px; color:#62625e; }
 .wm_full .wm_head .wm_sub button[aria-current=true] { color:var(--ink); font-weight:750; }
@@ -477,6 +478,15 @@ body:has(.wm_monitor) #BuildInfo { bottom:4px; right:7px; color:#666663; backgro
 .crew_right .wm_crew { border-top:1px solid var(--edge); }
 .crew_right .wm_crew header,.crew_right .wm_crew .crew_list button { padding-inline:16px; }
 .footwear .fw_hud .fw_buttons { scrollbar-width:none; }
+/* A phone: no keyboard, so no first-person walk (WASD) and no key help; the named viewpoints say what they are and the row scrolls; the tabs of the run dialog keep to one line */
+.footwear .wm_crew header [data-run] { display:none; }
+@media(max-width:720px) {
+  .footwear .wm_crew header [data-run] { display:block; border:0; background:transparent; color:#ad3906; font-weight:650; }
+  .footwear .fw_buttons :is([data-act="walk"],[data-act="help"]) { display:none; }
+  .footwear .fw_buttons [data-preset] .fw_pl { display:inline; }
+  .wh_tabs { padding:0 8px; gap:0; overflow-x:auto; scrollbar-width:none; }
+  .footwear .wh_session .wh_tabs button { flex:none; padding:8px 9px; font-size:13px; white-space:nowrap; }
+}
 
 /* Run dialog: one job per tab */
 .wh_session[open] { grid-template-rows:auto auto minmax(0,1fr) auto; }

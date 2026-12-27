@@ -182,6 +182,8 @@ jobs:
           export CHROME_PATH="$(which google-chrome)"
           export APPEARANCE_OUT="$GITHUB_WORKSPACE/appearance"
           npm run test:appearance
+          # the first visit to the answer page in bytes, requests and time (docs/design/static-site.md); a measurement, so it does not fail the job
+          npm run test:visit || echo "::warning::the first visit was not measured"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
