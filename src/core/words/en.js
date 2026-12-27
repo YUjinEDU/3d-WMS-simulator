@@ -38,10 +38,10 @@
 // A value is a text, or { one, other } where English has a plural: the number is the value named count.
 module.exports = {
   // page
-  "page.storage.RANDOM": "Random storage",
-  "page.storage.CLASS-BASED": "Class-based storage",
-  "page.storage.DEDICATED": "Dedicated storage (one place per product)",
-  "page.storage.HYBRID": "Hybrid storage",
+  "page.storage.RANDOM": "Anywhere: each product on any free shelf",
+  "page.storage.CLASS-BASED": "Best sellers near packing",
+  "page.storage.DEDICATED": "One fixed place per product",
+  "page.storage.HYBRID": "A mix of the other ways",
   "page.list.kind.research": "Research",
   "page.list.shown": "{shown} found",
   "page.list.label": "Choose a warehouse",
@@ -53,6 +53,14 @@ module.exports = {
   "page.cover.building": "Building the racks and cartons…",
   "page.cover.loading": "Loading…",
   "page.load.failed": "The warehouse could not be loaded.",
+  "page.cover.first": "Opening the warehouse…",
+  "welcome.line": "One day of a shoe warehouse ({date}): {pickers} pickers, {packers} packers, {orders} orders.",
+  "welcome.note": "Real orders and building from a public dataset. The stock on the shelves is made up.",
+  "welcome.still": "Motion is off on this device (reduced motion), so the day stands still. Press Play to watch.",
+  "welcome.follow": "Follow a picker",
+  "welcome.ask": "How many people do your orders need?",
+  "welcome.close": "Hide this note",
+  "welcome.label": "About this view",
   "page.title": "WMS · Warehouse operations monitor",
 
   // legend
@@ -224,6 +232,8 @@ module.exports = {
   "ws.focus.small": " / {capacity} pairs",
   "ws.focus.large": " / {capacity} pairs · large cartons {cartons} / {cartonCapacity}",
   "ws.benches.short": "Benches",
+  "ws.storage": "Storage",
+  "ws.storage.confirm": "Open this storage method? The run starts again from its first minutes.",
 
   // mon
   "mon.group.work": "Work",
@@ -259,7 +269,7 @@ module.exports = {
   "mon.results": "Results",
   "mon.prev": "Previous",
   "mon.next": "Next",
-  "mon.footer": "Research simulation · stock is synthetic",
+  "mon.footer": "Simulation · real orders and building, made-up stock",
   "mon.reload": "Reload layout",
   "mon.reload.confirm": "Reset the current run and reload the layout? A recording you have not saved is lost.",
   "mon.depot": "{strategy} layout",

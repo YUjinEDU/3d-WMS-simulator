@@ -2,6 +2,7 @@
 // Disturbances and work rules on screen, against the run without them. Then the findings view, repeated seeds and the evidence file.
 const assert = require("node:assert/strict");
 const {launch} = require("./cdp");
+const depotUrl = require("./depotUrl");
 const {reproduce} = require("../session");
 const {recompute} = require("../findings");
 (async()=>{
@@ -13,9 +14,7 @@ const {recompute} = require("../findings");
   const shot = name=>process.env.SHOT_DIR && b.shot("disrupt-"+name);
   try {
     await size(1280,800);
-    await send("Page.navigate",{url:url.href});
-    await waitFor("!!document.querySelector('#Depots li')");
-    await ev("[...document.querySelectorAll('#Depots li')].find(l=>l.textContent==='FOOTWEAR-RANDOM').click()");
+    await send("Page.navigate",{url:depotUrl(url,"FOOTWEAR-RANDOM")});
     await waitFor("!!window.__wms?.timeline");
     await ev(`window.q=s=>document.querySelector(s);window.w=__wms;window.t=w.timeline;t.setPickerCount(6);q('[data-play]').click();t.update(900);t.paused=true;t.display();
       window.set=(s,v)=>{const e=q('.wm_disrupt '+s);e.value=v;e.onchange?.();};

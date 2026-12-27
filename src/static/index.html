@@ -11,7 +11,7 @@
 </head>
 <body>
   <!-- the warehouses to choose from; the list is filled by src/core/Page.js -->
-  <div id="SceneDepotSelection" class="scene scene_list">
+  <div id="SceneDepotSelection" class="scene scene_list" style="display:none"> <!-- shown only for ?list, or a name that is not one (src/core/Page.js) -->
     <main class="studio_home">
       <header class="wm_header"><b>WMS</b><strong data-t="home.title">Warehouse simulator</strong><span data-t="home.tagline">Research simulation</span><a class="home_ask" href="./" data-t="home.ask">How many pickers do you need?</a></header>
       <section class="studio_intro">
@@ -25,7 +25,7 @@
         <p id="DepotNotice" role="status" data-t="home.loading">Loading the list of warehouses…</p>
       </section>
       <figure class="studio_preview">
-        <img src="warehouse.jpg" alt="The simulator's view of racks, picking aisles, packing benches and docks" data-t-alt="home.preview.alt">
+        <img loading="lazy" src="warehouse.jpg" alt="The simulator's view of racks, picking aisles, packing benches and docks" data-t-alt="home.preview.alt">
         <figcaption><strong data-t="home.preview.title">Footwear warehouse</strong><span data-t="home.preview.text">It uses public order and layout data with synthetic stock. Choose a storage method in the list to open that warehouse.</span></figcaption>
       </figure>
     </main>
@@ -37,6 +37,8 @@
     <div id="DepotInfo" class="legend_slot"><p><span data-t="legend.code">Warehouse code</span> <span class="depot_id"></span></p></div>
     <div id="SimulationContainer" class="viewport"></div>
   </div>
+
+  <p id="FirstLoad" class="first_load" data-t="page.cover.first">Opening the warehouse…</p> <!-- until Page.js has the first words of the cover -->
 
   <script src="words.js"></script> <!-- writes the tag of this visit's language file (words-en.js or words-ko.js) -->
   <script src="app.js"></script>
