@@ -102,6 +102,7 @@
     status: { example: "예시를 보여 줍니다.", final: "내 파일의 답이 나왔습니다.", partial: "새 결과가 들어왔습니다." },
 
     refusedHead: "이 파일은 아직 쓸 수 없습니다",
+    roomShortHead: "우리 창고가 이 파일에는 작습니다",
     refusedNext: "위에 적힌 행을 스프레드시트에서 고치고 저장한 다음, 파일을 다시 끌어다 놓으세요.",
     refusedMore: (n) => `그리고 ${n}개 더`,
     columnsHead: "어느 열이 주문이고, 어느 열이 상품인가요?",
@@ -111,7 +112,7 @@
     columnKeep: "– 읽은 그대로 –",
     columnsRun: "이 열로 쓰기",
     columnsSame: "주문번호 열과 상품 열을 서로 다르게 고르세요.",
-    readAs: (pairs) => `파일을 이렇게 읽었습니다: ${pairs.map(([field, column]) => `${field} = "${column}"`).join(", ")}.`,
+    readAs: (pairs, example) => `${example ? "예시 " : ""}파일을 이렇게 읽었습니다: ${pairs.map(([field, column]) => `${field} = "${column}"`).join(", ")}.`,
     readFix: "열을 잘못 읽었나요? 직접 고르세요",
     askHead: "어느 열인가요?",
     askIntro: "파일의 열 하나를 확실히 읽지 못했습니다. 맞는 열을 고르면 그날을 시뮬레이션합니다.",

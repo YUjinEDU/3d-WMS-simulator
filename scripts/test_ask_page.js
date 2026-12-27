@@ -211,7 +211,9 @@ for (const W of [EN, KO]) for (const { name, state } of STATES) {
   ok(models["en:twodays"].parts.every((p) => p.chart) && /3 pickers are enough; on your busiest day .* you need 6\./.test(models["en:twodays"].headline), `twodays: ${models["en:twodays"].headline}`);
   // What was read, above the headline, and the form to correct it opened with what was read.
   const read1 = models["en:example"].reading;
-  ok(read1.text === 'Your file was read as: order number = "order_id", product code (sku) = "sku", size = "size", quantity = "qty", order time = "order_time".', `example: reading line "${read1.text}"`);
+  const readYours = Content.contentOf({ ...STATES.find((x) => x.name === "example").state, label: "yours", fileName: "x.csv" }, EN).reading;
+  ok(readYours && readYours.text.startsWith("Your file was read as: ") && !read1.text.startsWith("Your"), `the example's reading is not called the visitor's file ("${read1.text.slice(0, 30)}", "${readYours && readYours.text.slice(0, 30)}")`);
+  ok(read1.text === 'The example\'s file was read as: order number = "order_id", product code (sku) = "sku", size = "size", quantity = "qty", order time = "order_time".', `example: reading line "${read1.text}"`);
   ok(read1.fix.fields.map((x) => `${x.field}:${x.at}`).join(" ") === "order:0 sku:1 size:2 qty:3 time:4", "example: the form opens with what was read chosen");
   // What the reader is not sure of: the question, a button per column, each running again with that column.
   const ask = models["en:ask"];
@@ -392,7 +394,7 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
     ok(id("ask-room-form").textContent === EN.roomStep.notLoaded, "page: a form that cannot load says so");
     find((n) => n.tagName === "p" && n.attributes.class === "roomclose").children[0].listeners.click[0]();
     ok(id("ask-room").hidden === true && id("ask-main").attributes.class === "" && doc.activeElement === id("ask-room-open"), "page: closing goes back to the step");
-    const guess = { room: { aisles: 6, aisleLengthM: 9.6, aisleWidthM: 1.5, levels: 4, productsPerShelf: 6, carry: null }, unit: "m" };
+    const guess = { room: { aisles: 6, aisleLengthM: 9.6, aisleWidthM: 1.5, levels: 4, productsPerShelf: 6, carry: null }, unit: "m", guessed: true };
     win.location.search = "?lang=en&room=6-9.6-1.5-4-6-m-u";
     Object.assign(win, { AskRoomLab: { rc: {} }, ASK_ROOM_WORDS: { en: {} }, AskRoom: { decode: () => null, mount(slot, orders, o) { win.roomSaid = o.onRoom; o.onRoom(guess); } } });
     id("ask-room-open").listeners.click[0]();
@@ -469,7 +471,7 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
     await pageRun("?lang=en", async ({ doc, win, click, find, settle }) => {
       const id = (x) => doc.getElementById(x), cart = { aisles: 7, aisleLengthM: 9.6, aisleWidthM: 1.5, levels: 4, productsPerShelf: 6, carry: 24 };
       let said = null, mounts = 0; // the form's first guess, then (mounted again, from the address) the room as the visitor left it
-      Object.assign(win, { AskRoomLab: { rc: {} }, ASK_ROOM_WORDS: { en: {} }, AskRoom: { decode: () => null, mount(slot, orders, o) { said = o; slot.replaceChildren(o.beforePeople); o.onRoom({ room: { ...cart, carry: mounts++ ? cart.carry : null }, unit: "m" });
+      Object.assign(win, { AskRoomLab: { rc: {} }, ASK_ROOM_WORDS: { en: {} }, AskRoom: { decode: () => null, mount(slot, orders, o) { said = o; slot.replaceChildren(o.beforePeople); o.onRoom({ room: { ...cart, carry: mounts ? cart.carry : null }, unit: "m", guessed: !mounts++ });
         return { state: () => ({ where: "fronts" }) }; } } });
       reply = () => Promise.resolve(JSON.parse(JSON.stringify({ ...SAVED.example, words: { en: SAVED.example.words.en } })));
       id("ask-room-open").listeners.click[0](); await settle();
@@ -493,6 +495,11 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
       ok(calls.length === 2 && calls[1].f.file === file && JSON.stringify(calls[1].options.room) === JSON.stringify(calls[0].options.room) && label() === EN.roomLabel("주문.csv"), `page: a later file is asked in the room too (${calls.length}, ${calls[1] && JSON.stringify(calls[1].options.room)}, "${label()}")`);
       click("back"); await settle();
       ok(id("ask-room-note").textContent === EN.roomStep.notPlayed && id("ask-watch-room").textContent === "", "page: back on the example, step 2 says the answer is not for the room");
+      // a room the form only guessed: the people button asks in it, a later file is not (the form guesses again for that file)
+      calls.length = 0;
+      said.onPeople({ room: cart, unit: "m", guessed: true }); await settle();
+      pick(find); await settle();
+      ok(calls.length === 2 && !!calls[0].options.room && !calls[1].options.room && label() !== EN.roomLabel("주문.csv"), `page: a guessed room is asked once, not kept for a later file (${calls.map((c) => !!c.options.room)}, "${label()}")`);
       calls.length = 0;
       win.AskEngine = undefined;
     }, engine);

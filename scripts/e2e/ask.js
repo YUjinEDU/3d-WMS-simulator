@@ -68,7 +68,16 @@ else (async () => {
     if (d.method === "Log.entryAdded" && ["error", "warning"].includes(d.params.entry.level) && !/favicon/.test(d.params.entry.url || "")) errors.push("log: " + d.params.entry.text + " " + (d.params.entry.url || ""));
     if (d.method === "Runtime.exceptionThrown") errors.push("exception: " + (d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text).slice(0, 400));
   } });
-  const { send, ev, waitFor } = cdp;
+  const { send, ev } = cdp;
+  // a wait that runs out says where the page was: its headline and its address
+  const waitFor = async (expr, ms) => {
+    try { return await cdp.waitFor(expr, ms); } catch (e) {
+      let where = "?";
+      try { where = await ev("JSON.stringify([(document.getElementById('ask-head') || {}).textContent || null, location.href])"); } catch (_) { /* the page itself gone */ }
+      e.message += ` (the page's headline and address: ${where})`;
+      throw e;
+    }
+  };
   let shots = 0, asked = 0;
   try {
     // motion: false asks for reduced motion, so the day played through (race.js) shows its last picture and a picture is the same every time
@@ -319,12 +328,29 @@ else (async () => {
       } else console.log("ask page engine: the room's day has no race (one crew only), and the page says nothing of it");
       assert.ok(await ev("!document.querySelector('#ask-race .race:not([data-ready])')"), "the room's race: something half-made in its place");
     }
-    // Stop while it runs: another unseen day, stopped after its first trial.
+    // Stop while it runs: another unseen day, stopped after its first trial. The room above was the form's guess, pressed
+    // but never changed: not the visitor's, so this file is asked in the example's warehouse and the form guesses again.
     await fresh();
     await choose(unseen["2023-01-13"]);
     await waitFor("window.__timing && window.__timing.first !== null && !!document.querySelector('[data-action=cancel]')", 120000);
     await ev("document.querySelector('[data-action=cancel]').click()");
     await waitFor("document.getElementById('ask-head').textContent.startsWith('Stopped')", 10000);
+    // The visitor's own room, made too small for that file: the form counts it at once, keeps its people button from running
+    // and offers the smallest change; the file asked in it says the room is short (not the file); the change frees the button.
+    await waitFor("!!document.querySelector('#ask-room .rm-people') && !document.querySelector('#ask-room .rm-people').disabled", 30000);
+    for (let i = 0; i < 12 && !(await ev("document.querySelector('#ask-room .rm-people').disabled")); i++)
+      await ev(`(() => { for (const k of ["perShelf", "levels", "aisles"]) { const minus = document.getElementById("rm-now-" + k).parentNode.children[0]; if (!minus.disabled) { minus.click(); return true; } } return false; })()`);
+    await waitFor("document.querySelector('#ask-room .rm-people').disabled && !!document.querySelector('#ask-room .rm-makeroom:not([hidden])')", 10000);
+    await fresh();
+    await choose(unseen["2023-01-13"]);
+    await waitFor("window.__timing && window.__timing.final !== null", 60000);
+    const short = JSON.parse(await ev("JSON.stringify({ head: document.getElementById('ask-head').textContent, fix: document.querySelector('#ask-room .rm-makeroom').textContent, why: (document.querySelector('#ask-room .rm-people-short') || {}).textContent || '', said: document.getElementById('ask-answer').textContent })"));
+    assert.ok(short.head === ROOM_WORDS.roomShortHead && /has \d+ products and this room has \d+ places/.test(short.said) && !short.said.includes(ROOM_WORDS.refusedNext) && short.fix && short.why, `a file too big for the visitor's room: ${JSON.stringify(short)}`);
+    console.log(`ask page engine: a file too big for the visitor's room: "${short.head}", the form offers "${short.fix}"`);
+    await ev("document.getElementById('ask-answer').scrollIntoView(), true");
+    await shoot("room-short-en-1440-light");
+    await ev("document.querySelector('#ask-room .rm-makeroom').click(), true");
+    await waitFor("!document.querySelector('#ask-room .rm-people').disabled && document.querySelector('#ask-room .rm-makeroom').hidden", 10000);
     // A hostile refused file chosen by hand.
     await choose("refused.csv");
     await waitFor("document.getElementById('ask-head').textContent === 'This file cannot be used yet'", 10000);

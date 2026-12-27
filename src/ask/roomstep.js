@@ -16,19 +16,20 @@
     // The form writes its room into the address at once; its first guess is taken out again, so that a reload does not call it the visitor's.
     const unsaid = () => { const q = new URLSearchParams(location.search); q.delete("room"); q.delete("then"); history.replaceState(history.state, "", `?${q}${location.hash || ""}`); };
 
-    /** The form in its slot, with the orders of the visitor's file (undefined: the ones it has). The room is the visitor's once they changed it or the address had one. */
+    /** The form in its slot, with the orders of the visitor's file (undefined: the ones it has). The room is the visitor's once
+     * they changed a number of it or the address had one; until then it is the form's guess, kept only to say it and to ask in
+     * it when the people button is pressed, out of the address, and guessed again for every file (page.js run asks a later file
+     * in the visitor's room only). */
     function form(o) {
       if (o !== undefined) orders = o;
       const slot = document.getElementById("ask-room-form"), lang = page.lang();
       if (!page.open() || !slot || (shown && shown.slot === slot && same(shown.orders, orders) && shown.lang === lang)) return;
       if (!window.AskRoom || !window.AskRoomLab || !RMW(lang)) return void files().then(() => form(), () => { slot.textContent = W().roomStep.notLoaded; });
-      let calls = 0;
-      const given = !!(page.room() || window.AskRoom.decode(window.AskRoomLab.rc, page.params.get("room")));
       shown = { slot, orders, lang };
       const where = () => { const a = shown.api, s = a && (a.inner ? a.inner() : a); return s && s.state ? s.state().where : null; };
       const keep = (r) => page.setRoom({ ...r, where: where() ?? (page.room() && page.room().where) });
       shown.api = window.AskRoom.mount(slot, orders, { lang, words: RMW(lang), address: true, beforePeople: deadlineField(),
-        onRoom: (r) => { if (++calls > 1 || given) keep(r); else unsaid(); },
+        onRoom: (r) => { if (!r.guessed) return keep(r); unsaid(); if (page.room() && page.room().guessed) keep(r); },
         onPeople: (r) => { keep(r); ask(); } });
     }
     // The deadline once more just before the people button (the page's own field, kept the same both ways; not compulsory):

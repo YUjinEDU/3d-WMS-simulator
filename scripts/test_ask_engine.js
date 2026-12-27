@@ -222,7 +222,7 @@ async function compare(name, file, bytes, { refused = false, expectDifferent = f
     // The question as data, for the page to show one click per candidate: what the lab's own reader asks of this file.
     const lab = require("../lab/lib/orders").readTable(fs.readFileSync(file, "utf8")).ask;
     if (JSON.stringify(answer.ask) !== JSON.stringify(lab)) bad.push(`ask differs:\n  command line ${JSON.stringify(lab)}\n  page         ${JSON.stringify(answer.ask)}`);
-    if (room) for (const l of ["en", "ko"]) { const w = require("../lab/lib/peopleRoomWords").words(l, { page: true }).tooSmall; if (!answer.words || answer.words[l].refused !== w) bad.push(`words.${l}: the room's refusal is not the page's: ${JSON.stringify(answer.words && answer.words[l])}`); }
+    if (room) for (const l of ["en", "ko"]) { const w = require("../lab/lib/peopleRoomWords").words(l, { page: true }).tooSmall(30, 24); if (!answer.words || answer.words[l].refused !== w || !answer.words[l].room) bad.push(`words.${l}: the room's refusal is not the page's: ${JSON.stringify(answer.words && answer.words[l])}`); }
   } else if (line.code !== 0) bad.push(`the command line failed (exit ${line.code}): ${line.stderr.trim()}`);
   else {
     const want = JSON.parse(line.stdout); const got = JSON.parse(JSON.stringify(answer));

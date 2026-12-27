@@ -166,6 +166,14 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
     p.press(people);
     ok(p.asked.length === 1, `${lang} too small: after the change the people button asks`);
   }
+  // Shelves already at their most: the smallest change is longer aisles, also a button (the count names it aisleLengthM).
+  {
+    const p = page("example", { lang, search: `?room=1-${(2 * rc.PILOT.bayLen).toFixed(1)}-1.5-${L.levels[1]}-10-m-u`, people: true }), fix = p.one("rm-makeroom"), people = p.one("rm-people");
+    const longer = W.makeRoom.length("@").split("@")[0];
+    ok(people.disabled && !fix.hidden && fix.textContent.startsWith(longer), `${lang} too small, shelves at their most: longer aisles offered ("${fix.textContent}")`);
+    p.press(fix);
+    ok(!people.disabled && fix.hidden, `${lang} too small, shelves at their most: the longer aisles make room ("${p.one("rm-fit").textContent}")`);
+  }
   // The changed room refused: one shelf instead of two.
   {
     const p = page("example", { lang });
@@ -199,8 +207,10 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
   {
     const p = page("example", { lang, people: true });
     ok(p.text().includes(W.carry.unanswered(rc.TOTE_UNITS)), `${lang} carry: not chosen is said`);
+    ok(p.api.payload().guessed === true, `${lang} the form's first room is sent as a guess`);
     const cart = p.doc.byId("rm-carry-cart"); cart.checked = true; cart.fire("change"); p.run();
     ok(p.api.payload().room.carry === 24 && /-c24/.test(p.location.search) && p.rooms.at(-1).room.carry === 24, `${lang} carry: cart in the room, the address and the callback`);
+    ok(p.rooms.at(-1).guessed === false, `${lang} carry: chosen, the room is the visitor's and no longer a guess`);
     const carrier = p.doc.find((n) => n.attributes.class === "rm-carrier");
     ok(carrier && +carrier.attributes.height > 0.9, `${lang} carry: the person pushes a cart`);
     p.type("rm-carry-n", "12", false);

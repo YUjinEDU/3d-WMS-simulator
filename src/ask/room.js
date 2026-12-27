@@ -403,8 +403,8 @@
       const round = roundText(x, r, then), picture = W.picture(w.num(x.places), x.room.aisles, w.len(x.room.aisleLengthM, unit), w.len(x.room.aisleWidthM, unit), x.room.levels);
       // short of places: the count's smallest change, as the form's own numbers, and the words of its button
       const best = ok && !x.count.fit.holds && x.count.change && x.count.change.best, k = best && best.to - best.from;
-      const fix = !best || !["aisles", "levels", "length"].includes(best.key) ? null : { set: best.key === "length" ? { bays: Math.round(best.to / rc.PILOT.bayLen) } : { [best.key]: best.to },
-        text: best.key === "length" ? W.makeRoom.length(w.len(k, unit)) : W.makeRoom[best.key](k) };
+      const fix = !best || !["aisles", "levels", "aisleLengthM"].includes(best.key) ? null : { set: best.key === "aisleLengthM" ? { bays: Math.round(best.to / rc.PILOT.bayLen) } : { [best.key]: best.to },
+        text: best.key === "aisleLengthM" ? W.makeRoom.length(w.len(k, unit)) : W.makeRoom[best.key](k) };
       return { fit: fitLine(W, w, unit, x, ok), floor: floorLine(W, w, unit, rc, x.room), shades: shadesLine(W, st, ok, then), round, drawing: drawingOf(rc, x.room, x.count, ok, view, r),
         holds: !ok || x.count.fit.holds, fix, places: x.places, picture: round ? `${picture} ${round}` : picture };
     };
@@ -572,7 +572,7 @@
       const r = el("input", { type: "radio", name: "rm-carry", id: `rm-carry-${c.id}`, value: c.id }), more = el("span", { class: "rm-choice-more" });
       r.addEventListener("change", () => {
         if (!r.checked) return;
-        otherOn = !c.units;
+        otherOn = !c.units; st.guessed = false; // what people carry is the visitor's word on their room, as a number is
         if (c.units) st.now.carry = c.units; else { const v = readCarry(otherInput.value); if (v) st.now.carry = v; }
         update();
         if (!c.units && otherInput.focus) otherInput.focus();
@@ -583,11 +583,11 @@
     otherInput.addEventListener("input", () => {
       const v = readCarry(otherInput.value);
       otherInput.setAttribute("aria-invalid", v || otherInput.value.trim() === "" ? "false" : "true");
-      if (v) { otherOn = true; st.now.carry = v; update(otherInput); }
+      if (v) { otherOn = true; st.now.carry = v; st.guessed = false; update(otherInput); }
     });
     const otherBox = el("div", { class: "rm-carry-other" }, el("label", { for: "rm-carry-n" }, W.carry.otherLabel), otherInput, otherHint);
     const carrySet = el("fieldset", { class: "rm-carry" }, el("legend", null, W.carry.legend), carry.map((x) => x.node), otherBox, carryNote);
-    const where = WHERE.map((v) => { const r = el("input", { type: "radio", name: "rm-where", id: `rm-where-${v}`, value: v }); r.addEventListener("change", () => { if (r.checked) { st.where = v; if (st.change.products === v) delete st.change.products; update(); } }); return { v, r }; });
+    const where = WHERE.map((v) => { const r = el("input", { type: "radio", name: "rm-where", id: `rm-where-${v}`, value: v }); r.addEventListener("change", () => { if (r.checked) { st.where = v; st.guessed = false; if (st.change.products === v) delete st.change.products; update(); } }); return { v, r }; });
     const whereSet = el("fieldset", { class: "rm-where" }, el("legend", null, W.where.legend), where.map(({ v, r }) => el("label", { for: `rm-where-${v}`, class: "rm-choice" }, r, el("span", null, W.where[v]))));
     const oneDay = el("p", { class: "rm-note" });
     const ready = readyOf(rc, st, ok).map(() => el("button", { type: "button", class: "rm-ready" }));
@@ -645,7 +645,8 @@
     }
     function payload() {
       const s = live(), t = changed(s) ? formOf(rc, thenOf(s)) : null;
-      return { room: roomOf(rc, s.now), places: placesFor(s.where, ok), then: t && { ...t, carry: s.now.carry ?? null }, thenPlaces: s.change.products ? placesFor(s.change.products, ok) : null, unit: s.unit };
+      // guessed: the form's own first room for the file, until a number of it is changed (or the address had a room)
+      return { room: roomOf(rc, s.now), places: placesFor(s.where, ok), then: t && { ...t, carry: s.now.carry ?? null }, thenPlaces: s.change.products ? placesFor(s.change.products, ok) : null, unit: s.unit, guessed: !!s.guessed };
     }
 
     function update(typing) {

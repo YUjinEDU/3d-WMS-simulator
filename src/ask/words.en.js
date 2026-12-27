@@ -106,6 +106,7 @@
   status: { example: "Showing the example.", final: "The answer for your file is ready.", partial: "New results came in." },
 
   refusedHead: "This file cannot be used yet",
+  roomShortHead: "Your room is too small for this file",
   refusedNext: "Fix the rows named above in your spreadsheet, save it, and drop the file again.",
   refusedMore: (n) => `and ${n} more`,
   columnsHead: "Which column is the order, and which the product?",
@@ -115,7 +116,7 @@
   columnKeep: "– as read –",
   columnsRun: "Use these columns",
   columnsSame: "Choose an order and a product column, each a different one.",
-  readAs: (pairs) => `Your file was read as: ${pairs.map(([field, column]) => `${field.toLowerCase()} = "${column}"`).join(", ")}.`,
+  readAs: (pairs, example) => `${example ? "The example's" : "Your"} file was read as: ${pairs.map(([field, column]) => `${field.toLowerCase()} = "${column}"`).join(", ")}.`,
   readFix: "Read a column wrongly? Choose the columns yourself",
   askHead: "Which column is it?",
   askIntro: "The reader is not sure about a column of your file. Choose the one that is meant; the day is then played through.",

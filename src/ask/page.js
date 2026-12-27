@@ -123,7 +123,8 @@
   async function run(req) {
     const due = req.options ? req.options.deadline : deadline();
     if (due === undefined) return;
-    request = { ...req, options: { ...(req.options || (room && stepNow ? { room: stepNow.people(), unit: room.unit } : {})), deadline: due } }; // a new file: in the visitor's room once there is one
+    // a new file: in the visitor's room once there is one (a room the form only guessed is guessed again for the new file)
+    request = { ...req, options: { ...(req.options || (room && !room.guessed && stepNow ? { room: stepNow.people(), unit: room.unit } : {})), deadline: due } };
     if (controller) controller.abort();
     if (raceCtl) raceCtl.abort();
     const mine = (controller = new AbortController()), name = req.name, here = { label: "yours", fileName: name, inRoom: !!request.options.room, exampleOrders: !!req.exampleOrders };

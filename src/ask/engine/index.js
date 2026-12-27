@@ -101,7 +101,11 @@ async function ask(file, options, onProgress) {
   // Anything else, or anything once trials run, is a fault of the engine, shown as one.
   const refusal = (e) => (e && e.constructor === Error && e.name === "Error" && !e.kind && !done && !rounds ? { refused: e.message, header: headerOf(), ask: e.ask || [], words: tooSmall(e) || refusalWords(e.message) } : null);
   // The count found the room short of places for the file (roomFill.js "room: ..."): said in both languages, with the way out.
-  const tooSmall = (e) => (options.room && /^room: /.test(e.message) ? Object.fromEntries(["en", "ko"].map((l) => [l, { refused: peopleRoomWords.words(l, { page: true }).tooSmall }])) : null);
+  const tooSmall = (e) => {
+    if (!options.room || !/^room: /.test(e.message)) return null;
+    const n = /holds (\d+) products and the file has (\d+)/.exec(e.message);
+    return Object.fromEntries(["en", "ko"].map((l) => [l, { refused: peopleRoomWords.words(l, { page: true }).tooSmall(n && +n[2], n && +n[1]), room: true }]));
+  };
   let input, jobs, rows;
   try {
     await zlib.prepare(() => readTextInfo(where, "/")); // the lab's reader, which decode()s the bytes; a workbook's parts are unpacked here first

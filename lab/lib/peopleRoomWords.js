@@ -61,7 +61,8 @@ EN.page = {
     oneDay: () => "The file has one day, so its best sellers cannot be told from other days: products stand in no order (one map). A file of several days can place the best sellers.",
   },
   products: (file, kept) => kept ? EN.products(file, kept) : `The room holds the file's ${num(file)} products and no others.`,
-  tooSmall: "This room does not hold every product of your file. Under \"Your warehouse\" the form says how many places are short and has a button for the change that makes room.",
+  // the count's numbers when it gave them (roomCount.js "the room holds P products and the file has N")
+  tooSmall: (file, places) => `${file ? `Your file has ${num(file)} products and this room has ${num(places)} places for them. ` : "This room does not hold every product of your file. "}Under "Your warehouse" the form has a button for the smallest change that makes room.`,
 };
 KO.page = {
   carry: (n, given) => given ? KO.carry(n, given)
@@ -72,7 +73,7 @@ KO.page = {
     oneDay: () => "파일이 하루뿐이라 다른 날로 잘 팔리는 상품을 알 수 없어, 상품을 순서 없이 놓았습니다(지도 하나). 여러 날의 파일이면 잘 팔리는 상품을 앞에 둘 수 있습니다.",
   },
   products: (file, kept) => kept ? KO.products(file, kept) : `방에는 파일의 상품 ${num(file)}가지만 있습니다.`,
-  tooSmall: "이 방에는 파일의 상품이 다 들어가지 않습니다. \"우리 창고\" 양식이 자리가 몇 개 모자라는지 알려 주고, 자리를 만드는 단추도 있습니다.",
+  tooSmall: (file, places) => `${file ? `파일의 상품은 ${num(file)}가지인데 이 방의 자리는 ${num(places)}개입니다. ` : "이 방에는 파일의 상품이 다 들어가지 않습니다. "}"우리 창고" 양식에 자리를 만드는 가장 작은 변경의 단추가 있습니다.`,
 };
 
 const LANGS = { en: EN, ko: { ...EN, ...KO, places: { ...EN.places, ...KO.places }, error: { ...EN.error, ...KO.error }, page: { ...EN.page, ...KO.page, places: { ...EN.page.places, ...KO.page.places } } } };
