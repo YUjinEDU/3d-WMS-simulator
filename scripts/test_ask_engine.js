@@ -9,7 +9,7 @@
 // file the lab refuses. Then a control: the CP949 file with one quantity changed must NOT agree, or the check proves nothing.
 //
 //   node scripts/test_ask_engine.js                    after npm run build; about 2 minutes, two processes (this one and the CLI)
-//   node scripts/test_ask_engine.js --only=cp949       one case (example, cp949, xlsx, days, refused, room, room-small, room-2, room-14, webshop, room-where, room-where-ask, where-no-room, noday)
+//   node scripts/test_ask_engine.js --only=cp949       one case (example, cp949, xlsx, days, refused, room, room-small, room-pace, room-2, room-14, webshop, room-where, room-where-ask, where-no-room, noday)
 //   node scripts/test_ask_engine.js --timeline         also when each trial finished, to set the page's estimate again
 //   node scripts/test_ask_engine.js --mutate=orders    the bundle gets the files with one number changed: every case must fail
 //   node scripts/test_ask_engine.js --mutate=data      the bundle is served waves.json with one number changed: it must refuse
@@ -218,6 +218,8 @@ async function compare(name, file, bytes, { refused = false, expectDifferent = f
     if (line.code !== (where ? 2 : 1)) bad.push(`the command line did not refuse (exit ${line.code})`); // a question about the list is a usage question (exit 2)
     if (answer.refused === undefined) bad.push("the page did not refuse");
     else if (!Array.isArray(answer.ask)) bad.push("a refusal without ask (what the reader is not sure of, [] when nothing)");
+    // A refusal of the room found while the day is read (room.says): the command line in its words, the page in the form's (no option to type).
+    else if (room && room.says) { if (!room.says.test(line.stderr.replace(/^Error: /, "")) || !room.says.test(answer.refused) || /carry=|pace=/.test(JSON.stringify(answer.words)) || !(answer.words && room.saysKo.test(answer.words.ko.refused))) bad.push(`the room's refusal:\n  command line ${JSON.stringify(line.stderr)}\n  page         ${JSON.stringify(answer.words)}`); }
     else if (!where && `Error: ${answer.refused}\n` !== line.stderr) bad.push(`refusals differ:\n  command line ${JSON.stringify(line.stderr)}\n  page         ${JSON.stringify(answer.refused)}`);
     const header = fs.readFileSync(file, "utf8").split(/\r?\n/)[0].split(",");
     if (answer.header && JSON.stringify([...answer.header]) !== JSON.stringify(header)) bad.push(`header ${JSON.stringify(answer.header)}, file ${JSON.stringify(header)}`);
@@ -228,7 +230,7 @@ async function compare(name, file, bytes, { refused = false, expectDifferent = f
       // The list's question, in the page's words (nothing to type) and as data for the form: the rooms tool's question.
       if (where.asks && (!answer.listAsk || !answer.listAsk.ask || !answer.listAsk.question)) bad.push(`a list the parts of which are not known came back without listAsk: ${JSON.stringify(answer).slice(0, 200)}`);
       for (const l of ["en", "ko"]) if (!answer.words || !answer.words[l].refused || /--parts|--where/.test(answer.words[l].refused)) bad.push(`words.${l}: the list's question is not in the page's words: ${JSON.stringify(answer.words && answer.words[l])}`);
-    } else if (room) for (const l of ["en", "ko"]) { const w = require("../lab/lib/peopleRoomWords").words(l, { page: true }).tooSmall(30, 24); if (!answer.words || answer.words[l].refused !== w || !answer.words[l].room) bad.push(`words.${l}: the room's refusal is not the page's: ${JSON.stringify(answer.words && answer.words[l])}`); }
+    } else if (room && !room.says) for (const l of ["en", "ko"]) { const w = require("../lab/lib/peopleRoomWords").words(l, { page: true }).tooSmall(30, 24); if (!answer.words || answer.words[l].refused !== w || !answer.words[l].room) bad.push(`words.${l}: the room's refusal is not the page's: ${JSON.stringify(answer.words && answer.words[l])}`); }
   } else if (line.code !== 0) bad.push(`the command line failed (exit ${line.code}): ${line.stderr.trim()}`);
   else {
     const want = JSON.parse(line.stdout); const got = JSON.parse(JSON.stringify(answer));
@@ -244,7 +246,7 @@ async function compare(name, file, bytes, { refused = false, expectDifferent = f
     // In the visitor's room: the room's own sentences in both languages, in the page's form (no option to type, no seed), and
     // nothing of the dataset's warehouse.
     if (room) {
-      const said = JSON.stringify(got.words).match(/carry=|products=|--products|--room|\bseed\b|시드|not yours|1\.47 ?m|three corridors/);
+      const said = JSON.stringify(got.words).match(/carry=|pace=|products=|--products|--room|\bseed\b|시드|not yours|1\.47 ?m|three corridors/);
       if (said) bad.push(`the page's words for a room say "${said[0]}"`);
       if (!got.ctx || !got.ctx.room) bad.push("a room answer without ctx.room");
       // With a list: how one of its codes was read, under the answer, in both languages and without a setting to type.
@@ -341,6 +343,8 @@ async function main() {
     room: { file: path.join(dir, "room.csv"), bytes: Buffer.from(csvText(small.head)), room: ROOM },
     // A room too small for the file's products: refused as the command line refuses it, and on the page in both languages with the way out.
     "room-small": { file: path.join(dir, "room.csv"), bytes: Buffer.from(csvText(small.head)), refused: true, room: { text: "aisles=4 length=3.6 width=1.5 shelves=1 per-shelf=1", object: { aisles: 4, aisleLengthM: 3.6, aisleWidthM: 1.5, levels: 1, productsPerShelf: 1 } } },
+    // A pace the room does not allow (lab/lib/pace.js): refused while the day is read, by the command line and on the page in both languages.
+    "room-pace": { file: path.join(dir, "room.csv"), bytes: Buffer.from(csvText(small.head)), refused: true, room: { text: "aisles=6 length=7.2 width=1.5 shelves=1 per-shelf=5 pace=900", object: { aisles: 6, aisleLengthM: 7.2, aisleWidthM: 1.5, levels: 1, productsPerShelf: 5, pace: 900 }, says: /^900 order lines an hour cannot be picked in this room with 4 shoe boxes on a trip: even at 3 s a pick/, saysKo: /주문 900줄은 피킹할 수 없습니다/ } },
     ...Object.fromEntries(EDGE_ROOMS.map(([name, room]) => [name, { file: path.join(dir, "room.csv"), bytes: Buffer.from(csvText(small.head)), room }])),
     // A web shop's export, times round the clock: the visitor's day of work given (people --start --cutoff), with a deadline.
     webshop: { file: path.join(ROOT, "lab/samples/people/webshop.csv"), times: { start: "07:00", cutoff: "14:00", deadline: "17:00" } },

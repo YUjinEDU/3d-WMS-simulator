@@ -67,6 +67,7 @@ const STATES = [
   ["feet", "?file=example", "unit:ft", "some"],
   ["widest", "?file=week&room=LIMITS-MAX", null, "some"],
   ["smallest", "?room=LIMITS-MIN", null, "some"],
+  ["narrowest-ft", "?file=example&room=1-12-1.5-4-6-ft-u", null, "some"],
   ["ko-example", "?file=example&lang=ko", "ready:0", "some"],
   ["ko-week", "?file=week&lang=ko", "where:beside-packing ready:1", "some"],
   ["candles", "?file=candles&room=4-3.6-1.2-3-6-m-u", null, "all"],
@@ -75,6 +76,7 @@ const STATES = [
   ["candles-ko", "?file=candles&room=4-3.6-1.2-3-6-m-u&lang=ko", null, "all"], // the Korean README's room picture
   ["candles-sellers-ko", "?file=candles&room=4-3.6-1.2-3-6-m-u&lang=ko", "ready:2", "all"], // and its changed room
   ["candles-guess", "?file=candles", "carry:basket", "some"],
+  ["example-pace", "?file=example", "carry:cart pace:400", "some"],
   ["us", "?file=example&locale=en-US", null, "narrow"],
   ["hostile", `?file=hostile&room=${encodeURIComponent(HOSTILE[0])}&then=${encodeURIComponent(HOSTILE[1])}`, null, "narrow"],
 ];
@@ -107,12 +109,13 @@ else (async () => {
       await ev("document.fonts.ready.then(() => true)");
     };
     const click = (selector) => ev(`(() => { const b = document.querySelector(${JSON.stringify(selector)}); if (!b || b.disabled) return false; b.click(); return true; })()`);
+    const typeIn = (id, v) => ev(`(() => { const i = document.getElementById(${JSON.stringify(id)}); if (!i) return false; i.focus(); i.value = ${JSON.stringify(v)}; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
     const act = async (todo) => {
       for (const a of (todo || "").split(" ").filter(Boolean)) {
         const [k, v] = a.split(":");
         if ((k === "ready" || k === "whatif") && await ev("document.querySelector('.rm-whatif').getAttribute('aria-expanded') !== 'true'")) await click(".rm-whatif");
         const done = k === "ready" ? await click(`.rm-readies .rm-ready:nth-of-type(${+v + 1})`) : k === "where" ? await click(`#rm-where-${v}`) : k === "unit" ? await click(`.rm-unit-choice[data-unit="${v}"]`)
-          : k === "carry" ? await click(`#rm-carry-${v}`) : k === "whatif";
+          : k === "carry" ? await click(`#rm-carry-${v}`) : k === "pace" ? await typeIn("rm-pace", v) : k === "whatif";
         assert.ok(done, `${a}: nothing to press`);
         await waitFor(settled, 20000);
       }
@@ -152,6 +155,12 @@ else (async () => {
       if (small) wrong.push(`${label}: ${small} buttons smaller than 44 px`);
       const touch = await ev(touching);
       if (touch) wrong.push(`${label}: ${touch}`);
+      // "Packing" inside the walls, the scale bar's words inside the drawing.
+      const outside = await ev(`[...document.querySelectorAll('svg.rm-plan')].filter((s) => s.closest('figure').offsetParent !== null).map((s) => {
+        const p = s.querySelector('.rm-pack'), f = s.querySelector('.rm-floor').getBoundingClientRect(), b = s.querySelector('.rm-bar text').getBoundingClientRect(), r = p && p.getBoundingClientRect(), e = s.getBoundingClientRect();
+        return (r && r.width > 0 && (r.left < f.left - 0.5 || r.right > f.right + 0.5) ? 'Packing beyond the walls ' : '') + (b.width > 0 && b.left < e.left - 0.5 ? 'the bar words beyond the drawing' : '');
+      }).filter(Boolean).join('; ')`);
+      if (outside) wrong.push(`${label}: ${outside}`);
       const plans = await ev("document.querySelectorAll('svg.rm-plan').length");
       assert.equal(plans, 2, `${label}: ${plans} drawings`);
       assert.deepEqual(errors, [], `${label}: console or CSP errors`);
@@ -198,6 +207,13 @@ else (async () => {
       fs.writeFileSync(path.join(dir, `sticky-${w}-${scheme}.png`), Buffer.from(s.data, "base64"));
       shots++;
     }
+    // The notes of the drawing (the floor, the shades, what cannot be drawn): under it from 840 px of the part, after the steps on a phone.
+    for (const w of [360, 1440]) {
+      await open("?file=example", w, "light");
+      const at = await ev("(() => { const r = (c) => document.querySelector(c).getBoundingClientRect(), s = r('.rm-stage'), n = r('.rm-small'), t = r('.rm-steps'); return [n.top - s.bottom, Math.abs(n.left - s.left), n.top - t.bottom].map(Math.round).join(' '); })()");
+      const [below, across, afterSteps] = at.split(" ").map(Number);
+      if (w === 1440 ? !(below >= 0 && across <= 2) : !(afterSteps >= 0)) wrong.push(`notes ${w}: ${below} px under the drawing, ${across} px across, ${afterSteps} px after the steps`);
+    }
     // en-US: feet; the address in metres decides over it.
     await open("?file=example&locale=en-US", 360, "light");
     assert.equal(await ev("document.querySelector('.rm-unit-choice[aria-pressed=true]').getAttribute('data-unit')"), "ft", "en-US: not in feet");
@@ -231,10 +247,17 @@ else (async () => {
     await click(".rm-readies .rm-ready:nth-of-type(2)"); await waitFor(settled, 20000);
     assert.ok(await ev("/wide instead of/.test(document.querySelector('.rm-line').textContent) && document.querySelector('.rm-readies .rm-ready:nth-of-type(2)').getAttribute('aria-pressed') === 'true'"), "wider aisles: no line, or not pressed");
     assert.ok(await ev("document.getElementById('rm-then-width').value !== document.getElementById('rm-now-width').value && new URLSearchParams(location.search).has('then')"), "wider aisles: the second room or the address did not change");
+    // How fast people pick: the room's own as the placeholder; typed, in the address, and the drawing does not move with it.
+    const plan = () => ev("[...document.querySelectorAll('svg.rm-plan')].map((s) => s.outerHTML).join('')"), drawnBefore = await plan();
+    assert.ok(await ev("/^about \\d+ here$/.test(document.getElementById('rm-pace').placeholder)"), `pace: the placeholder is "${await ev("document.getElementById('rm-pace').placeholder")}"`);
+    await typeIn("rm-pace", "90"); await waitFor(settled, 20000);
+    assert.ok(await ev("/-p90$/.test(new URLSearchParams(location.search).get('room'))"), "pace: not in the address");
+    assert.equal(await plan(), drawnBefore, "pace: the drawing changed with it");
     // The address alone gives the same rooms again (sent to a colleague).
     const sent = await ev("location.search"), line = await ev("document.querySelector('.rm-line').textContent");
     await open(sent, 1440, "light");
     assert.equal(await ev("document.querySelector('.rm-line').textContent"), line, "the address does not give the same rooms again");
+    assert.equal(await ev("document.getElementById('rm-pace').value"), "90", "the address does not give the pace again");
     assert.deepEqual(errors, [], "console or CSP errors");
     console.log(`room form: ${shots} pictures in ${dir}; all checks passed`);
   } finally {

@@ -1063,6 +1063,9 @@ for the tools and for the answer worded again (`answerWords.js`, the page's othe
   - Guessed: said as a guess, with how far it moves the crew (what-to-ask.md: 5 pickers with a tote of 4, 3 with a cart of 24).
   - Above 8: the sentence adds that somebody with a cart passes others here as freely as somebody with a tote, so this is
     the best case for a cart.
+- How fast people pick (`pace=`, order lines one person picks in an hour; [pace.md](pace.md) section 3): given, said back
+  with the seconds a pick it leaves at the shelf; not given, the engine's own lines an hour in the room, said as a guess with
+  which way the crew moves. A pace the room cannot give is refused with the most (or least) it allows.
 - The trip sentence: by the waves or the shoe boxes carried. The trolley of 27 is not mentioned.
 - Where the products stand.
   - `products=beside-packing` (the default, assumed and said) or `fronts`: by the sales of the file's other days.
