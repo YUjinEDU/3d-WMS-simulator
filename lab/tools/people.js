@@ -119,7 +119,7 @@ const PEOPLE = {
       allRecords.push(...records);
       // The words' ctx as plain data beside the decision (said: the sentences about the file, sayLater.js), so a page can word the answer in another language without computing again.
       const fileOf = (w) => q.fileSentences(w, day, { noStart: true });
-      const wordsCtx = { ...(day.room && { room: day.room.data }), ...(roomCut && { roomCut }), ...(kRoom !== null && { roomTables: q.holds.packers }), origin: day.origin, deadline, deadlineImpossible: question.deadlineImpossible, lastArrival: day.lastArrival, seeds: seeds.length, hi, hours: day.hours, packers: decision.packers ?? packers, said: record(fileOf), lead: null, also: q.also(day), ...(day.workday && { workday: day.workday }) };
+      const wordsCtx = { ...(day.room && { room: day.room.data }), ...(roomCut && { roomCut }), ...(kRoom !== null && { roomTables: q.holds.packers, packersMax: kRoom }), origin: day.origin, deadline, deadlineImpossible: question.deadlineImpossible, lastArrival: day.lastArrival, seeds: seeds.length, hi, hours: day.hours, packers: decision.packers ?? packers, said: record(fileOf), lead: null, also: q.also(day), ...(day.workday && { workday: day.workday }) };
       const words = render(decision, { ...wordsCtx, file: fileOf }, input.lang);
       if (day.room) { // the room's sentences instead of "the warehouse is not yours" (peopleRoomWords.js); ctx.room keeps them as data
         words.assumptions = withRoom(words.assumptions, day.room.data, input.lang, { replace: wordsOf(input.lang).layout }).assumptions;

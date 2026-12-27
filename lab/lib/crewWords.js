@@ -63,7 +63,8 @@ const EN = {
   climbAt: (t, clock) => (clock ? `by ${t}` : `in ${t}`),
   climb: (w, crews, k, fewerOut, close) => `${crews.map((c, i) => (i === 0 ? `${w.crew(w, c.n, c.pk)} get${w.many(c.n, c.pk) ? "" : "s"} this day out ${w.climbAt(c.t, k)}${fewerOut ? " (fewer do not get it done in a working day)" : ""}`
     : `${c.pk === null || c.pk === undefined ? c.n : `${c.n} and ${c.pk}`} ${w.climbAt(c.t, k)}`)).join(", ")}${close ? ` (${w.closeWho(w, close)} is a close call)` : ""}. Say when it has to be out and the answer names the crew.`,
-  climbNone: (w, n, pk, t, k, little, top) => `No crew of up to ${pk === null || pk === undefined ? w.pickers(8) : "8 and 8"} gets this day out in a working day of 8 hours. The largest that ${top ? "this model has" : "still helps"}, ${w.crew(w, n, pk)}, is done ${w.when(t, k)}.`,
+  // hi, kMax: the most pickers and packers tried (8, or what the room has space for: people.js); room: the search stopped at the room's limit
+  climbNone: (w, n, pk, t, k, little, top, hi = 8, kMax = 8, room = false) => `No crew of up to ${pk === null || pk === undefined ? w.pickers(hi) : `${w.pickers(hi)} and ${w.packers(kMax)}`} gets this day out in a working day of 8 hours. The largest that ${top ? (room ? "this room has space for" : "this model has") : "still helps"}, ${w.crew(w, n, pk)}, is done ${w.when(t, k)}.`,
   // One more person whose saving on average is within a minute of little (crew.js closeCall), said inside the first sentence.
   closeWho: (w, c) => `${/^[aeiou]/.test(w.ordinal(c.n)) ? "an" : "a"} ${w.ordinal(c.n)} ${c.role}`,
   closeCall: (w, s, c) => s.replace(/\.$/, `; ${w.closeWho(w, c)} is a close call.`),
@@ -173,7 +174,7 @@ function render(decision, ctx, lang = "en") {
   else if (climb) { // a day that climbs: the crews named and the question (crew.js climbOf); nothing is "enough"
     const pkOf = (r) => (decision.packersFound ? r.packers : null), last = climb.named.at(-1);
     answer.push(climb.fits ? w.climb(w, climb.named.map((r) => ({ n: r.pickers, pk: pkOf(r), t: at(r.packed.mean) })), k, climb.fewerOut, decision.closeCall)
-      : w.climbNone(w, last.pickers, pkOf(last), at(last.packed.mean), k, w.minutes(decision.rule.little), climb.stop?.kind === "top"));
+      : w.climbNone(w, last.pickers, pkOf(last), at(last.packed.mean), k, w.minutes(decision.rule.little), climb.stop?.kind === "top", ctx.hi ?? 8, ctx.packersMax ?? 8, !!ctx.roomCut));
     if (n + packers <= 2) answer.push(w.bothJobs(w, n, packers));
   }
   else {

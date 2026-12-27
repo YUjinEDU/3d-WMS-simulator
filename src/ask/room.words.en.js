@@ -104,5 +104,5 @@
   stale: "This answer is for your room before your change.",
   staleAgain: "Ask again for the room as it is now",
   crewAt: (n, k, at) => `${n} picker${n === 1 ? "" : "s"} and ${k} packer${k === 1 ? "" : "s"}, the last order packed at ${at}`,
-  crewNone: "no crew of up to 8 pickers finishes",
+  crewNone: (hi) => `no crew of up to ${hi} picker${hi === 1 ? "" : "s"} finishes`,
 });

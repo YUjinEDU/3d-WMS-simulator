@@ -58,10 +58,10 @@
       return { ...r, ...(carry && { carry }), ...(pace && { pace }), ...(where && where !== "unknown" && { products: where }) };
     }
     // the answer's own crew (not a chart row: those may be at other packers) and when its last order is packed, in the form's words
-    function crewOf(d) {
+    function crewOf(d, ctx) {
       const w = RMW(page.lang()), c = d.crew;
       if (!w || !w.crewAt) return null;
-      if (!c || !c.packed) return w.crewNone;
+      if (!c || !c.packed) return w.crewNone((ctx && ctx.hi) || 8); // the most pickers tried: 8, or what the room has space for
       const t = Math.round(c.packed.mean), at = d.originClock ? (([h, m]) => h * 60 + m)(d.originClock.split(":").map(Number)) + t : null;
       return w.crewAt(c.pickers, c.packers, at === null ? W().duration(t) : `${String(Math.floor(at / 60) % 24).padStart(2, "0")}:${String(at % 60).padStart(2, "0")}`);
     }
@@ -102,7 +102,7 @@
       if (field) { field.setAttribute("aria-invalid", "false"); hint.textContent = W().roomStep.deadlineHint; }
       const unit = page.room().unit, room = people(which), changed = which === "then";
       // the answer run() gives for this request (none when a newer one took over), kept once it is final and for one day
-      const kept = (got) => { const s = got && got.state; if (s && s.kind === "final" && s.answer && s.answer.decision && !s.answer.parts) asked[which] = { which, key: keyOf(got.request), room, crew: crewOf(s.answer.decision) }; sayBoth(); };
+      const kept = (got) => { const s = got && got.state; if (s && s.kind === "final" && s.answer && s.answer.decision && !s.answer.parts) asked[which] = { which, key: keyOf(got.request), room, crew: crewOf(s.answer.decision, s.answer.ctx) }; sayBoth(); };
       if (own) return void page.run({ ...request, changed, options: { ...request.options, deadline: due, room, unit } }).then(kept);
       const shown = page.state(), still = () => page.request() === request && page.state() === shown; // a file dropped (or Back) while the example's comes is newer
       fetch(page.exampleFile).then((r) => r.text()).then((text) => still() && page.run({ text, name: page.exampleName, exampleOrders: true, changed, options: { deadline: due, room, unit } }).then(kept),

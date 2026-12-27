@@ -47,7 +47,7 @@ const crew = {
   },
   climbAt: (t, k) => (k ? `${t}까지` : `${t} 안에`),
   climb: (w, crews, k, fewerOut, close) => `이날 주문은 ${crews.map((c, i) => `${i === 0 ? w.crew(w, c.n, c.pk) : c.pk === null || c.pk === undefined ? `${c.n}명` : `${c.n}명과 ${c.pk}명`}이면 ${w.climbAt(c.t, k)}${i === 0 && fewerOut ? "(이보다 적으면 하루 근무 안에 끝나지 않습니다)" : ""}`).join(", ")} 모두 포장됩니다${close ? `. ${w.closeWho(w, close)} 기준선에 걸쳐 있습니다` : ""}. 언제까지 내보내야 하는지 알려 주시면 그에 맞는 인원을 답합니다.`,
-  climbNone: (w, n, pk, t, k, little, top) => `${pk === null || pk === undefined ? w.pickers(8) : "피커 8명과 포장 인원 8명"}까지 어떤 인원도 이날 주문을 하루 근무 8시간 안에 내보내지 못합니다. ${top ? "이 모델의 가장 큰 인원인" : "아직 도움이 되는 가장 큰 인원인"} ${w.crew(w, n, pk)}이면 ${w.when(t, k)} 끝납니다.`,
+  climbNone: (w, n, pk, t, k, little, top, hi = 8, kMax = 8, room = false) => `${pk === null || pk === undefined ? w.pickers(hi) : `피커 ${hi}명과 포장 인원 ${kMax}명`}까지 어떤 인원도 이날 주문을 하루 근무 8시간 안에 내보내지 못합니다. ${top ? (room ? "이 공간에 들어가는 가장 큰 인원인" : "이 모델의 가장 큰 인원인") : "아직 도움이 되는 가장 큰 인원인"} ${w.crew(w, n, pk)}이면 ${w.when(t, k)} 끝납니다.`,
   closeWho: (w, c) => `${c.n}번째 ${c.role === "picker" ? "피커를" : "포장 인원을"} 더 둘지는`, // with its particle
   closeCall: (w, s, c) => s.replace(/\.$/, `. ${w.closeWho(w, c)} 기준선에 걸쳐 있습니다.`),
   shortDay: (w, n, k, by, one) => `${w.crew(w, n, k)}이면 ${by} 끝납니다${one ? "(한 번의 시도)" : ""}.`,

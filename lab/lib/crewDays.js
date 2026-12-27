@@ -85,7 +85,7 @@ function headline(parts, ctx, lang = "en") {
     : p.role === "both" ? `your busiest day and a normal day (${dayName(p.day, ctx.withYear)}, ${plural(p.units, "unit")})` : `your busiest day (${dayName(p.day, ctx.withYear)}, ${plural(p.units, "unit")})`;
   const done = (v) => (v.origin !== null ? `by ${w.clock(v.origin + v.at)}` : `in ${w.duration(v.at)}`);
   const say = (p, v, first) => { // what happens on this day, as a clause after "on <label>"
-    if (v.kind === "climb") return v.fits ? `${w.crew(w, v.pickers, v.packers)} ${one(v) ? "is" : "are"} done ${done(v)}` : `no crew of up to ${v.packers === null ? w.pickers(hi) : `${hi} and ${kMax}`} gets it out in a working day of 8 hours (the largest that still helps, ${w.crew(w, v.pickers, v.packers)}, is done ${done(v)})`;
+    if (v.kind === "climb") return v.fits ? `${w.crew(w, v.pickers, v.packers)} ${one(v) ? "is" : "are"} done ${done(v)}` : `no crew of up to ${v.packers === null ? w.pickers(hi) : `${w.pickers(hi)} and ${w.packers(kMax)}`} gets it out in a working day of 8 hours (the largest that still helps, ${w.crew(w, v.pickers, v.packers)}, is done ${done(v)})`;
     if (v.kind === "none") return !p.decision ? "it has more work than the normal day, which no crew could do, so it was not simulated" : v.mode === "unfinished" ? `even ${w.pickers(hi)} do not pack every order within the time simulated`
       : dl ? `no crew of up to ${w.pickers(hi)} holds your deadline of ${dl}` : "no crew gave a usable answer";
     if (v.kind === "most") return `${w.pickers(v.pickers)} is the most ${ctx.room ? "this room has space for" : "this model can simulate"}, and more would still help`;

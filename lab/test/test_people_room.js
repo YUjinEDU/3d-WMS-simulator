@@ -171,5 +171,16 @@ const notYours = /not yours|1\.47 m|three corridors|narrow aisles|trolley/;
   const two = await call("people", { file: EXAMPLE, room: BOX, seeds: [1], packers: 2 }, ctx);
   assert.ok(two.trials.every((t) => t.packers === 2 && t.pickers <= 3) && !/8 packers/.test(two.text) && two.text.split("This room has space for").length === 2, two.limit);
   ok("the garage holds 2 packers and 3 pickers: the search stops there and says so in one line (en, ko); --max-pickers 4 is still tried; --packers 2 tries no third");
+  // "No crew of up to ..." names the limit that was tried: the room's (ctx.hi, ctx.packersMax), not the model's 8 (command line and page)
+  assert.equal(cut.ctx.hi, 3); assert.equal(cut.ctx.packersMax, 2);
+  const wEn = crewWords("en"), wKo = crewWords("ko");
+  assert.equal(wEn.climbNone(wEn, 3, 2, "17:40", true, "15 min", true, 3, 2, true),
+    "No crew of up to 3 pickers and 2 packers gets this day out in a working day of 8 hours. The largest that this room has space for, 3 pickers and 2 packers, is done at 17:40.");
+  assert.match(wEn.climbNone(wEn, 8, null, "17:40", true, "15 min", true), /^No crew of up to 8 pickers gets .* this model has, 8 pickers,/);
+  assert.match(wKo.climbNone(wKo, 3, 2, "17:40", true, "15분", true, 3, 2, true), /^피커 3명과 포장 인원 2명까지 .* 이 공간에 들어가는 가장 큰 인원인/);
+  const page = { en: require("../../src/ask/room.words.en.js"), ko: require("../../src/ask/room.words.ko.js") };
+  const crewNone = (m) => (m.crewNone || Object.values(m).find((v) => v && v.crewNone).crewNone);
+  assert.equal(crewNone(page.en)(3), "no crew of up to 3 pickers finishes"); assert.equal(crewNone(page.ko)(3), "피커 3명까지 어느 인원도 끝내지 못함");
+  ok("no crew of up to the room's 3 pickers and 2 packers: the sentence says the limit tried (en, ko, the page's room step)");
   console.log(`test_people_room: ${checks} checks passed`);
 })().catch((e) => { console.error(e); process.exitCode = 1; });

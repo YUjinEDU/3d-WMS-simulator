@@ -60,8 +60,9 @@ both is tried once (a clear no under 15 min on that try, taken at 30 min on the 
 The first crew named is the smallest done within 8 hours of the start on the mean over every seed (with "fewer do not get it
 done in a working day" when 1 and 1 take longer); the last is the one after which one more saves little; one in between when
 more than three crews lie between them. Every crew named runs on every seed; a crew passed through has one try. When no crew
-fits a working day: "No crew of up to 8 and 8 gets this day out in a working day of 8 hours. The largest that still helps,
-X, is done at T." A file of several days names the first crew per day with its time and asks once. `decision.mode` is
+fits a working day: "No crew of up to 8 pickers and 8 packers gets this day out in a working day of 8 hours. The largest that still helps,
+X, is done at T." In a room that has space for fewer the numbers are the room's (people.js `hi`, `packersMax`), and a search
+that stopped there says "the largest that this room has space for". A file of several days names the first crew per day with its time and asks once. `decision.mode` is
 `climb`, `decision.climb.named` the crews in order; `shown` and `packers` are the first named (what the 3D page plays), the
 race plays the crews named, and the slow case of a room is asked at the last.
 
