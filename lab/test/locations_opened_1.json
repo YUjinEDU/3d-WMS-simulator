@@ -1,0 +1,147 @@
+{
+ "meta": {
+  "about": "The five location files the sealed half refused or asked about although only one answer was possible, opened 2026-12-27. Headers as the coordinator gave them; rows invented. The reader must take the place and the product and say so."
+ },
+ "cases": [
+  {
+   "id": "x001",
+   "system": "opened case 1 of the sealed half (rows invented)",
+   "kind": "locations",
+   "sep": ",",
+   "header": "\"ProductName\",\"Location\",\"Sublocation\",\"Serial\",\"Quantity\"",
+   "rows": [
+    "\"SKU-5954\",\"Main warehouse\",\"Aisle 1 - Shelf 1\",\"\",\"74\"",
+    "\"SKU-5991\",\"Main warehouse\",\"Aisle 2 - Shelf 2\",\"\",\"73\"",
+    "\"SKU-6028\",\"Main warehouse\",\"Aisle 3 - Shelf 3\",\"\",\"72\"",
+    "\"SKU-6065\",\"Main warehouse\",\"Aisle 4 - Shelf 4\",\"\",\"71\"",
+    "\"SKU-6102\",\"Main warehouse\",\"Aisle 1 - Shelf 5\",\"\",\"70\"",
+    "\"SKU-6139\",\"Main warehouse\",\"Aisle 2 - Shelf 1\",\"\",\"69\"",
+    "\"SKU-6176\",\"Main warehouse\",\"Aisle 3 - Shelf 2\",\"\",\"68\"",
+    "\"SKU-6213\",\"Main warehouse\",\"Aisle 4 - Shelf 3\",\"\",\"67\"",
+    "\"SKU-6250\",\"Main warehouse\",\"Aisle 1 - Shelf 4\",\"\",\"66\"",
+    "\"SKU-6287\",\"Main warehouse\",\"Aisle 2 - Shelf 5\",\"\",\"65\"",
+    "\"SKU-6324\",\"Main warehouse\",\"Aisle 3 - Shelf 1\",\"\",\"64\"",
+    "\"SKU-6361\",\"Main warehouse\",\"Aisle 4 - Shelf 2\",\"\",\"63\"",
+    "\"SKU-6398\",\"Main warehouse\",\"Aisle 1 - Shelf 3\",\"\",\"62\"",
+    "\"SKU-6435\",\"Main warehouse\",\"Aisle 2 - Shelf 4\",\"\",\"61\""
+   ],
+   "truth": {
+    "product": "ProductName",
+    "place": "Sublocation",
+    "note": "Location says the same in every row; one other column holds codes"
+   }
+  },
+  {
+   "id": "x002",
+   "system": "opened case 2 of the sealed half (rows invented)",
+   "kind": "locations",
+   "sep": ",",
+   "header": "\"Item\",\"Location\",\"Sublocation\",\"Quantity\"",
+   "rows": [
+    "\"SKU-4409\",\"Main warehouse\",\"G-151\",\"31\"",
+    "\"SKU-4440\",\"Main warehouse\",\"H-154\",\"32\"",
+    "\"SKU-4471\",\"Main warehouse\",\"J-157\",\"33\"",
+    "\"SKU-4502\",\"Main warehouse\",\"G-160\",\"34\"",
+    "\"SKU-4533\",\"Main warehouse\",\"H-163\",\"35\"",
+    "\"SKU-4564\",\"Main warehouse\",\"J-166\",\"36\"",
+    "\"SKU-4595\",\"Main warehouse\",\"G-169\",\"37\"",
+    "\"SKU-4626\",\"Main warehouse\",\"H-172\",\"38\"",
+    "\"SKU-4657\",\"Main warehouse\",\"J-175\",\"39\"",
+    "\"SKU-4688\",\"Main warehouse\",\"G-178\",\"40\"",
+    "\"SKU-4719\",\"Main warehouse\",\"H-181\",\"41\"",
+    "\"SKU-4750\",\"Main warehouse\",\"J-184\",\"42\"",
+    "\"SKU-4781\",\"Main warehouse\",\"G-187\",\"43\"",
+    "\"SKU-4812\",\"Main warehouse\",\"H-190\",\"44\""
+   ],
+   "truth": {
+    "product": "Item",
+    "place": "Sublocation",
+    "note": "same"
+   }
+  },
+  {
+   "id": "x003",
+   "system": "opened case 3 of the sealed half (rows invented)",
+   "kind": "locations",
+   "sep": ";",
+   "header": "nummer;lagerzahl;lager_platz",
+   "rows": [
+    "SKU-2594;21;Lagerplatz90",
+    "SKU-2623;22;Lagerplatz93",
+    "SKU-2652;23;Lagerplatz96",
+    "SKU-2681;24;Lagerplatz99",
+    "SKU-2710;25;Lagerplatz102",
+    "SKU-2739;26;Lagerplatz105",
+    "SKU-2768;27;Lagerplatz108",
+    "SKU-2797;28;Lagerplatz111",
+    "SKU-2826;29;Lagerplatz114",
+    "SKU-2855;30;Lagerplatz117",
+    "SKU-2884;31;Lagerplatz120",
+    "SKU-2913;32;Lagerplatz123",
+    "SKU-2942;33;Lagerplatz126",
+    "SKU-2971;34;Lagerplatz129"
+   ],
+   "truth": {
+    "product": "nummer",
+    "place": "lager_platz",
+    "note": "the product column has a name nobody knows; the place is named"
+   }
+  },
+  {
+   "id": "x004",
+   "system": "opened case 4 of the sealed half (rows invented)",
+   "kind": "locations",
+   "sep": ",",
+   "header": "nummer,lager_platz,lager_menge_addieren,lager_menge_total,lager_mhd,a,b,c,d,e,f",
+   "rows": [
+    "SKU-6773,E-09-1,,89,,,,,,,",
+    "SKU-6790,E-10-2,,90,,,,,,,",
+    "SKU-6807,E-11-3,,91,,,,,,,",
+    "SKU-6824,E-12-1,,92,,,,,,,",
+    "SKU-6841,E-13-2,,93,,,,,,,",
+    "SKU-6858,E-09-3,,94,,,,,,,",
+    "SKU-6875,E-10-1,,95,,,,,,,",
+    "SKU-6892,E-11-2,,96,,,,,,,",
+    "SKU-6909,E-12-3,,97,,,,,,,",
+    "SKU-6926,E-13-1,,98,,,,,,,",
+    "SKU-6943,E-09-2,,99,,,,,,,",
+    "SKU-6960,E-10-3,,100,,,,,,,",
+    "SKU-6977,E-11-1,,101,,,,,,,",
+    "SKU-6994,E-12-2,,102,,,,,,,"
+   ],
+   "truth": {
+    "product": "nummer",
+    "place": "lager_platz",
+    "note": "same, with two quantity columns"
+   }
+  },
+  {
+   "id": "x005",
+   "system": "opened case 5 of the sealed half (rows invented)",
+   "kind": "locations",
+   "sep": ";",
+   "header": "SKU;EAN;Nazwa;Jednostka;Magazyn;MagazynId;Segment;Ilosc;Rezerwacja;Dostepne;StanMin;DoUzupelnienia",
+   "rows": [
+    "SKU-4179;;Wader Light white 36;pcs;Magazyn glowny;1;F-11;6;0;6;;",
+    "SKU-4192;;Wader Light white 37;pcs;Magazyn glowny;1;G-12;7;0;7;;",
+    "SKU-4205;;Wader Light white 38;pcs;Magazyn glowny;1;H-13;8;0;8;;",
+    "SKU-4218;;Wader Light white 39;pcs;Magazyn glowny;1;F-14;9;0;9;;",
+    "SKU-4231;;Wader Light white 40;pcs;Magazyn glowny;1;G-15;10;0;10;;",
+    "SKU-4244;;Wader Light white 41;pcs;Magazyn glowny;1;H-16;11;0;11;;",
+    "SKU-4257;;Wader Light white 36;pcs;Magazyn glowny;1;F-17;12;0;12;;",
+    "SKU-4270;;Wader Light white 37;pcs;Magazyn glowny;1;G-11;13;0;13;;",
+    "SKU-4283;;Wader Light white 38;pcs;Magazyn glowny;1;H-12;14;0;14;;",
+    "SKU-4296;;Wader Light white 39;pcs;Magazyn glowny;1;F-13;15;0;15;;",
+    "SKU-4309;;Wader Light white 40;pcs;Magazyn glowny;1;G-14;16;0;16;;",
+    "SKU-4322;;Wader Light white 41;pcs;Magazyn glowny;1;H-15;17;0;17;;",
+    "SKU-4335;;Wader Light white 36;pcs;Magazyn glowny;1;F-16;18;0;18;;",
+    "SKU-4348;;Wader Light white 37;pcs;Magazyn glowny;1;G-17;19;0;19;;"
+   ],
+   "truth": {
+    "product": "SKU",
+    "place": "Segment",
+    "note": "no column is called a place; the warehouse is named, Segment holds codes"
+   }
+  }
+ ]
+}
