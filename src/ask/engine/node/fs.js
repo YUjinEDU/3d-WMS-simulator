@@ -45,4 +45,6 @@ function readdirSync(p) {
 }
 /** For the engine: a file put in place without the lab's own write path. */
 function put(p, data) { const full = path.resolve(p); addDirs(full); dirs.add(path.dirname(full)); files.set(full, data); }
-module.exports = { readFileSync, writeFileSync, renameSync, mkdirSync, existsSync, accessSync, readdirSync, put, constants: { F_OK: 0, R_OK: 4, W_OK: 2, X_OK: 1 } };
+/** For the engine: a visitor's file it no longer needs, let go. */
+function drop(p) { files.delete(path.resolve(p)); }
+module.exports = { drop, readFileSync, writeFileSync, renameSync, mkdirSync, existsSync, accessSync, readdirSync, put, constants: { F_OK: 0, R_OK: 4, W_OK: 2, X_OK: 1 } };
