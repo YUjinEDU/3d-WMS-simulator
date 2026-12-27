@@ -22,13 +22,6 @@
 
 ## What you can do in it
 
-<table>
-  <tr>
-    <td width="50%" valign="top"><b>Floor plan</b><br>Where everybody is, who waits for whom, and why.<br><img src="docs/img/readme/floor-en.webp" alt="The floor plan: racks as grey rows, pickers as numbered dots, the list of workers and what each one is doing" width="100%"></td>
-    <td width="50%" valign="top"><b>Congestion map</b><br>The minutes lost in each aisle, darker where people waited longest.<br><img src="docs/img/readme/heat-en.webp" alt="The congestion map: aisles coloured by the waiting in them, and the list of aisles with their minutes" width="100%"></td>
-  </tr>
-</table>
-
 ### Follow a picker
 
 Every picker is a person with a trolley, a pick list and a route. Follow one through the aisles and watch every box come
@@ -54,6 +47,13 @@ off the shelf.
   <tr>
     <td width="50%" valign="top"><b>Pick box by box</b><br>A box counts once its label is scanned on the PDA, and the WMS can be wrong about what is on the shelf.<br><img src="docs/img/film/3d-pda.webp" alt="Close up: a picker at the shelf takes shoe boxes one by one and puts them into the totes on the trolley" width="100%"></td>
     <td width="50%" valign="top"><b>Pack and ship</b><br>Packers at their benches, and a belt that takes the cartons to the build area.<br><img src="docs/img/film/3d-packing.webp" alt="Packers working at a row of packing benches; boxes ride a belt behind them towards the cages and pallets of the build area" width="100%"></td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><b>Floor plan</b><br>Where everybody is, who waits for whom, and why.<br><img src="docs/img/readme/floor-en.webp" alt="The floor plan: racks as grey rows, pickers as numbered dots, the list of workers and what each one is doing" width="100%"></td>
+    <td width="50%" valign="top"><b>Congestion map</b><br>The minutes lost in each aisle, darker where people waited longest.<br><img src="docs/img/readme/heat-en.webp" alt="The congestion map: aisles coloured by the waiting in them, and the list of aisles with their minutes" width="100%"></td>
   </tr>
 </table>
 
@@ -89,7 +89,7 @@ npm ci && npm run build && npm start
 Then open <http://localhost:3001/>. Keys: <kbd>V</kbd> follow a person, <kbd>T</kbd> from above, <kbd>F</kbd> walk,
 <kbd>M</kbd> congestion map. More in [docs/simulator.md](docs/simulator.md).
 
-**Without the browser,** your own orders on the command line (nothing to install):
+**Without the browser,** your own orders on the command line (no `npm ci` needed):
 `node lab/cli.js people src/ask/examples/footwear-2023-01-12.csv`. Put your own file in its place.
 
 ## How far to trust it
