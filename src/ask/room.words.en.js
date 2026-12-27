@@ -92,6 +92,12 @@
   ready: { aisle: "One aisle more, each shorter", wider: "Wider aisles", sellers: "Best sellers next to packing", closedUp: "Products closed up towards packing", tableEnd: "Packing table at the end of aisle 1", tableMiddle: "Packing table in the middle" },
   tableThen: { left: "Packing: the table at the end of aisle 1, the products on the same shelves.", middle: "Packing: the table in the middle, the products on the same shelves.", right: "Packing: the table at the end of the last aisle, the products on the same shelves." },
   table: { legend: "Where does the packing table stand on the front wall?", left: "At the end of aisle 1", middle: "In the middle", right: "At the end of the last aisle" },
+  // the visitor's own list of where products stand (src/ask/roomlist.js); what the list says is in the rooms tool's words (listForm.js)
+  list: { label: "Or give your list of where each product stands", help: "A CSV or Excel file with a product and a place column, as your stock list or WMS gives it. The room takes its aisles, shelves and bays; measure the length and width of an aisle.",
+    remove: "Remove the list", named: (name) => `Your list: ${name}`, reading: "Reading the list...", unread: (e) => `The list could not be read: ${e}`, needsFile: "Choose your order file first: the list is read against its products.",
+    column: { product: "Which column holds the product?", place: "Which column holds the place?", qty: "Which column holds the quantity?" }, samples: (s) => `(${s})`,
+    role: { aisle: "Which part is the aisle?", bay: "Which part is the bay along it?", level: "Which part is the shelf?" }, none: "None",
+    notUsed: (list, room) => `Your list has ${list} aisle${list === 1 ? "" : "s"} and this room ${room}: with as many aisles as the list it is used again.`, full: "The list does not fit on these shelves: more shelves, or more products on a shelf, and it is used again." },
   asNow: "As your room",
   productsThen: { "beside-packing": "Products: best sellers moved next to packing.", fronts: "Products: best sellers moved to the front of every aisle.", "closed-up": "Products: moved up towards packing in their order, no shelf moved." },
   changeSomething: "Change a number of this second room, or press one of the buttons: how far people walk in each comes here.",

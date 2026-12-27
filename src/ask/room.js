@@ -581,7 +581,7 @@
     const st = startState(rc, o.address && loc ? loc.search : "", ok ? ok.products : 0, unitOf(locale, lang));
     let token = 0, cancel = null, settled = Promise.resolve(), drawn = null;
     // The visitor's list (setList): { form: listForm's answer, lw: listWhere's or null }; not in the address.
-    let list = null;
+    let list = null, listView = null; // listView: roomlist.js's part, drawn again on every update
     const lwOf = () => (list && list.lw) || null;
     // "What if I change it?" is open when asked (or when the address holds a changed room); closed, the change is kept but not shown, counted or sent.
     let open = changed(st) || !!o.whatIf, otherOn = !!st.now.carry && !CARRY.some((c) => c.units === st.now.carry);
@@ -665,6 +665,14 @@
     const tableSet = el("fieldset", { class: "rm-where rm-table" }, el("legend", null, W.table.legend), sides.map(({ v, r }) => el("label", { for: `rm-table-${v}`, class: "rm-choice" }, r, el("span", null, W.table[v]))));
     const where = WHERE.map((v) => { const r = el("input", { type: "radio", name: "rm-where", id: `rm-where-${v}`, value: v }); r.addEventListener("change", () => { if (r.checked) { st.where = v; st.guessed = false; if (st.change.products === v) delete st.change.products; update(); } }); return { v, r }; });
     const whereSet = el("fieldset", { class: "rm-where" }, el("legend", null, W.where.legend), where.map(({ v, r }) => el("label", { for: `rm-where-${v}`, class: "rm-choice" }, r, el("span", null, W.where[v]))));
+    // The visitor's list of where products stand: its field here, the rest in roomlist.js, loaded when a list is chosen.
+    const listFile = el("input", { type: "file", id: "rm-list-file", accept: ".csv,.txt,.tsv,.xlsx" }), listBox = el("div", { class: "rm-list-box", "aria-live": "polite" });
+    const listSet = ok && el("div", { class: "rm-list" }, el("label", { for: "rm-list-file", class: "rm-field-label" }, W.list.label), el("p", { class: "rm-hint", id: "rm-list-help" }, W.list.help), listFile, listBox);
+    listFile.addEventListener("change", () => {
+      const fl = listFile.files && listFile.files[0], E = globalThis.AskEngine;
+      if (fl) beside(doc, "roomlist.js", "script").then(() => globalThis.AskRoomList.show(listBox, fl, { api, W, lang, lab, el, current: () => list && list.form,
+        read: o.readFile || (E && E.text) || ((x) => x.text()), onRemove: () => { listView = null; listFile.value = ""; } })).then((r) => { listView = r; });
+    });
     const oneDay = el("p", { class: "rm-note" });
     const ready = readyOf(rc, st, ok).map(() => el("button", { type: "button", class: "rm-ready" }));
     ready.forEach((b, i) => b.addEventListener("click", () => { const r = readyOf(rc, st, ok)[i]; if (r.change) { open = true; st.change = { ...r.change }; update(); } }));
@@ -694,7 +702,7 @@
       el("h2", { id: "rm-head" }, W.head), intro, note,
       el("div", { class: "rm-body" }, el("div", { class: "rm-side" }, stage, el("div", { class: "rm-small" }, floorP, shadesP, key, countedP, cannotP)),
         el("div", { class: "rm-steps" },
-          stepOf(1, W.steps.room, el("form", { class: "rm-form" }, cols, KEYS.map(row)), whereSet, oneDay),
+          stepOf(1, W.steps.room, el("form", { class: "rm-form" }, cols, KEYS.map(row)), whereSet, oneDay, listSet),
           stepOf(2, W.steps.carry, carrySet, paceBox, tableSet),
           // Step 3 is the answer: what the room holds and walks in two lines, then the question of the people it needs.
           stepOf(3, W.steps.answer, fitP, makeRoom, roundP, people && peopleShort, people && o.beforePeople, people),
@@ -733,6 +741,7 @@
     function update(typing) {
       const s = live(), m = modelOf(lab, W, lang, s, file, lwOf()), w = lab.roomWords.words(lang), L = limitsOf(rc);
       intro.textContent = m.intro; note.textContent = m.note || ""; cannotP.textContent = m.cannot; countedP.textContent = ok ? m.counted : "";
+      if (listView) listView();
       for (const b of unitButtons) b.setAttribute("aria-pressed", String(b.getAttribute("data-unit") === st.unit));
       for (const u of units) u.textContent = ` (${st.unit === "ft" ? "ft" : "m"})`;
       for (const which of ["now", "then"]) for (const k of KEYS) {

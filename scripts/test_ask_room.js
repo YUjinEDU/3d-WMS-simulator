@@ -87,12 +87,12 @@ const FILES = {
 }
 
 // ---------- the fake page ----------
-function page(name, { lang = "en", search = "", people = false, open = true, locale = "en-GB", whatIf = false } = {}) {
+function page(name, { lang = "en", search = "", people = false, open = true, locale = "en-GB", whatIf = false, more = {} } = {}) {
   const doc = makeDoc(), slot = doc.createElement("div"), queue = [], replaced = [], rooms = [], asked = [], before = doc.createElement("p");
   doc.body.appendChild(slot);
   const location = { search, hash: "" }, history = { state: null, replaceState: (s, t, url) => { replaced.push(url); location.search = url; } };
   const api = Room.mount(slot, name ? { text: FILES[name] } : null, { lab, words: lang === "en" ? EN : KO, lang, document: doc, address: true, location, history,
-    schedule: (f) => { queue.push(f); return () => {}; }, onRoom: (r) => rooms.push(r), locale, whatIf, ...(people && { onPeople: (r, which) => asked.push(which ? { ...r, which } : r), beforePeople: before, afterThen: doc.createElement("p") }) });
+    schedule: (f) => { queue.push(f); return () => {}; }, onRoom: (r) => rooms.push(r), locale, whatIf, ...more, ...(people && { onPeople: (r, which) => asked.push(which ? { ...r, which } : r), beforePeople: before, afterThen: doc.createElement("p") }) });
   const run = () => { while (queue.length) queue.shift()(); };
   run();
   if (open && !api.open()) { doc.find((n) => (n.attributes.class || "") === "rm-whatif").fire("click"); run(); }
@@ -360,7 +360,7 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
 for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
   const p = page("example", { lang, open: false }), hidden = (n) => n.hidden === true;
   ok(!p.api.open() && !/then=/.test(p.location.search) && p.api.payload().then === null && p.one("rm-line").textContent === "" && hidden(p.byClass("rm-figure")[1]) && hidden(p.one("rm-cols")), `${lang} closed: a changed room shown, sent or written`);
-  ok(p.byClass("rm-hint").every((n) => n.textContent === "" || ["rm-carry-n-hint", "rm-pace-help", "rm-pace-lines"].includes(n.attributes.id)), `${lang}: a range said before anybody went beyond it`);
+  ok(p.byClass("rm-hint").every((n) => n.textContent === "" || ["rm-carry-n-hint", "rm-pace-help", "rm-pace-lines", "rm-list-help"].includes(n.attributes.id)), `${lang}: a range said before anybody went beyond it`);
   ok(p.one("rm-cannot").textContent === W.cannot && !/\d/.test(W.cannot), `${lang}: the limits sentence holds numbers`);
   const toggle = p.one("rm-whatif");
   p.press(toggle);
@@ -527,8 +527,49 @@ function timing() {
   // (2026-12-27) for "Packing" written only inside the walls, the bar in feet and the notes under the drawing; 77,000
   // (2026-12-27) for a slow pace counted and said, and what one line of the file is, beside the question; 79,000 (2026-12-27)
   // for where the packing table stands (three choices, a ready change, the products kept on their shelves when it moves); 81,000
-  // (2026-12-27) for the visitor's list of where products stand counted in both rooms and the line (its questions go in a file of their own).
-  ok(bytes[0] + bytes[1] < 81000, `room.js and room.css are ${bytes[0] + bytes[1]} bytes, more than 81,000`);
+  // (2026-12-27) for the visitor's list of where products stand counted in both rooms and the line; 82,000 (2026-12-27) for its
+  // field. Its questions are in roomlist.js, loaded when a list is chosen, under 6,000 bytes.
+  ok(bytes[0] + bytes[1] < 82000, `room.js and room.css are ${bytes[0] + bytes[1]} bytes, more than 82,000`);
+  const listBytes = Buffer.byteLength(read("src/ask/roomlist.js").replace(/\r\n/g, "\n"));
+  ok(listBytes < 6000, `roomlist.js is ${listBytes} bytes, more than 6,000`);
   console.log(`room.js ${bytes[0]} and room.css ${bytes[1]} bytes; a key press ${times[15].toFixed(1)} ms (median of 30, the example)`);
-  console.log(`test_ask_room: ${checks} checks passed`);
+  listUi().then(() => console.log(`test_ask_room: ${checks} checks passed`), (e) => { console.error(e); process.exitCode = 1; });
+}
+
+// The list's field and questions (src/ask/roomlist.js, loaded when a list is chosen; here required, and the file read by the
+// readFile option instead of AskEngine.text): the reader's guess of the parts shown checked and changeable, a column asked,
+// what the list says about the room, why it is not used, removed, a file that cannot be read; both languages.
+async function listUi() {
+  const LIST = read("lab/samples/people/webshop_places.csv"), flush = () => new Promise((r) => setTimeout(r, 0)), items = Room.readOrders(lab, { text: FILES.webshop }).items;
+  globalThis.AskRoomList = require("../src/ask/roomlist.js");
+  const choose = async (p, file) => { const input = p.doc.byId("rm-list-file"); input.files = [file]; input.fire("change"); await flush(); await flush(); p.run(); };
+  for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
+    const p = page("webshop", { lang, more: { readFile: async (f) => f.content } }), input = p.doc.byId("rm-list-file");
+    ok(input && input.attributes.type === "file" && p.text().includes(W.list.label) && !p.doc.byId("rm-list-aisle-0"), `${lang} list: no field, or questions before a list`);
+    ok(!page(null, { lang }).doc.byId("rm-list-file"), `${lang} list: a field without an order file`);
+    await choose(p, { name: "places.csv", content: LIST });
+    const parts = p.api.payload().list && p.api.payload().list.parts, lf = lab.listForm(LIST, items, { parts });
+    ok(parts && p.text().includes(W.list.named("places.csv")) && p.doc.byId("rm-list-aisle-0").checked && p.doc.byId("rm-list-bay-1").checked && p.doc.byId("rm-list-level-2").checked,
+      `${lang} list: not read with the reader's guess of the parts (${parts}), or the guess not shown checked`);
+    ok(lf.ok && p.text().includes(lf.room.words[lang]) && p.text().includes(lf.read.words[lang]) && !p.byClass("rm-list-no").length, `${lang} list: what it says about the room and one code not shown`);
+    wholeText(p, `${lang} list read`);
+    const swap = p.doc.byId("rm-list-bay-2"); swap.checked = true; swap.fire("change"); p.run();
+    const swapped = p.api.payload().list;
+    ok(!swapped || swapped.parts !== parts, `${lang} list: another part chosen for the bay, the list read the same (${swapped && swapped.parts})`);
+    const back = p.doc.byId("rm-list-bay-1"); back.checked = true; back.fire("change"); p.run();
+    ok(p.api.payload().list && p.api.payload().list.parts === parts, `${lang} list: the bay chosen back, not read as at first`);
+    p.press(p.doc.find((n) => n.attributes["aria-label"] === W.fields.aisles.more));
+    ok(!p.api.payload().list && p.text().includes(W.list.notUsed(2, 3)) && p.doc.byId("rm-list-aisle-0"), `${lang} list: a room of 3 aisles, the list's 2: not said why it is not used`);
+    p.press(p.one("rm-list-remove"));
+    ok(!p.api.payload().list && !p.doc.byId("rm-list-aisle-0") && !p.text().includes(W.list.named("places.csv")) && input.value === "", `${lang} list: removed, still there`);
+    const cols = page("webshop", { lang, more: { readFile: async (f) => f.content } });
+    await choose(cols, { name: "two.csv", content: "article,slot a,slot b\n" + LIST.trim().split(/\r?\n/).slice(1).map((l) => { const [x, y] = l.split(","); return `${x},${y},${y.replace("A-", "C-").replace("B-", "D-")}`; }).join("\n") });
+    ok(cols.doc.byId("rm-list-place-0") && cols.text().includes(W.list.column.place) && !cols.api.payload().list, `${lang} list: two place columns, none asked`);
+    const second = cols.doc.byId("rm-list-place-1"); second.checked = true; second.fire("change"); cols.run();
+    const used = cols.api.payload().list;
+    ok(used && used.columns && used.columns.place === "slot b" && cols.api.state().now.aisles === 2, `${lang} list: the place column chosen, not read with it (${JSON.stringify(used && used.columns)})`);
+    const bad = page("webshop", { lang, more: { readFile: async () => { throw Error("bad bytes"); } } });
+    await choose(bad, { name: "x.csv" });
+    ok(bad.text().includes(W.list.unread("bad bytes")) && !bad.api.payload().list && bad.one("rm-list-remove"), `${lang} list: a file that cannot be read, not said`);
+  }
 }
