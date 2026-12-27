@@ -28,17 +28,8 @@ const HOSTILE = ['<img src=x onerror="document.title=1">', "<script>document.tit
 const FILES = {
   example: fs.readFileSync(path.join(ROOT, "src/ask/examples/footwear-2023-01-12.csv"), "utf8"),
   week: csv(rows(["2023-01-09", "2023-01-10", "2023-01-11", "2023-01-12", "2023-01-13"]).list),
-  // A candle shop in a garage: 12 scents in 5 sizes and a few things beside, 5 days of 30 orders.
-  candles: (() => {
-    let x = 11;
-    const r = (n) => ((x = (x * 1103515245 + 12345) % 2147483648) % n);
-    const items = [];
-    for (const scent of ["vanilla", "cedar", "lavender", "fig", "amber", "rose", "sage", "citrus", "pine", "tobacco", "linen", "honey"]) for (const size of ["tin", "small", "large", "pillar", "tealights"]) items.push(`${scent}-${size}`);
-    items.push("wax-melts", "wick-trimmer", "matches", "gift-box", "snuffer");
-    const out = ["order,product,qty,time"];
-    for (let d = 0; d < 5; d++) for (let o = 0; o < 30; o++) for (let l = 1 + r(3); l > 0; l--) out.push(`c${d}-${o},${items[(r(8) < 5 ? r(15) : r(items.length))]},${1 + r(2)},2026-11-${String(16 + d).padStart(2, "0")} ${String(9 + r(8)).padStart(2, "0")}:${String(r(60)).padStart(2, "0")}`);
-    return out.join("\n") + "\n";
-  })(),
+  // A candle shop in a garage (src/ask/make/candles_csv.js): a made-up web shop before Christmas, 65 products, 5 days of 158 to 236 orders.
+  candles: require("../../src/ask/make/candles_csv").csv(),
   hostile: ["order,product,qty,time", ...Array.from({ length: 60 }, (_, i) => `"${HOSTILE[i % 3]}${i % 7}",${JSON.stringify(HOSTILE[(i + 1) % 3] + (i % 11))},1,2026-12-2${1 + (i % 3)} 09:${String(10 + (i % 40)).padStart(2, "0")}`)].join("\n") + "\n",
 };
 
@@ -81,6 +72,7 @@ const STATES = [
   ["ko-week", "?file=week&lang=ko", "where:beside-packing ready:1", "some"],
   ["candles", "?file=candles&room=4-3.6-1.2-3-6-m-u", null, "all"],
   ["candles-whatif", "?file=candles&room=4-3.6-1.2-3-6-m-u", "ready:1", "some"],
+  ["candles-sellers", "?file=candles&room=4-3.6-1.2-3-6-m-u", "ready:2", "all"], // the README's third question (docs/img/readme/whatif-*)
   ["candles-guess", "?file=candles", "carry:basket", "some"],
   ["example-pace", "?file=example", "carry:cart pace:400", "some"],
   ["us", "?file=example&locale=en-US", null, "narrow"],

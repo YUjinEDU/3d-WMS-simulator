@@ -94,6 +94,6 @@
   people: "이 창고에는 몇 명이 필요할까?",
   peopleThen: "바꾼 창고에는 몇 명이 필요할까?",
   bothRooms: (now, then) => `지금의 우리 창고: ${now}. 바꾼 모습: ${then}.`,
-  crewAt: (n, at) => `피커 ${n}명, 마지막 주문 포장 ${at}`,
+  crewAt: (n, k, at) => `피커 ${n}명과 포장 인원 ${k}명, 마지막 주문 포장 ${at}`,
   crewNone: "피커 8명까지 어느 인원도 끝내지 못함",
 });
