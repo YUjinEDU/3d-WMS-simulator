@@ -978,6 +978,11 @@ test("dataset day: waves come at their own times, unknown before, and wait for a
 
 // ---------------------------------------------------------------- people: the pure parts on made-up shifts
 const crew = require("../lib/crew"), { render, words: crewWordsOf } = require("../lib/crewWords");
+test("crewWords: the Korean table (crewWords.ko.js) has exactly the English keys, each of the same type and arguments", () => {
+  const EN = require("../lib/crewWords").LANGS.en, KO = require("../lib/crewWords.ko");
+  assert.deepEqual(Object.keys(KO).sort(), Object.keys(EN).sort(), "the Korean crew table must have exactly the keys of crewWords.js");
+  for (const k of Object.keys(EN)) assert.ok(typeof KO[k] === typeof EN[k] && (typeof EN[k] !== "function" || KO[k].length === EN[k].length), `crew word ${k}: differs in type or arguments`);
+});
 // model(pickers, packers, seed) -> { pickedAt, packedAt, waitingAtLastArrival, lastArrival }; the planner asks, the model answers.
 function ask(question, model) {
   const seen = [];
@@ -1330,7 +1335,7 @@ test("people: the command line takes the file alone and prints the answer", () =
   assert.match(bad.stderr, /unknown option --nonsense\. .* people --help lists what people takes\./);
   const check = spawnSync(process.execPath, [CLI, "check_orders", path.join(home, file("foreign_cli.csv", "order,sku\nO1,TEA-1\n")), "--skuMapping", "by-demand"], { encoding: "utf8", env: process.env });
   assert.equal(check.status, 0, check.stderr);
-  assert.match(check.stdout, /^Your file was read as: .*\n\n1 row: 1 order, 1 product, 1 unit, without dates\.\n[^]*The file can be used\. Next: .* people /);
+  assert.match(check.stdout, /^Your file was read as: .*\n\n1 row, 1 order, 1 product, 1 unit; the file has no dates\.\n[^]*The file can be used\. Next: .* people /);
   const checkJson = spawnSync(process.execPath, [CLI, "check_orders", path.join(home, "foreign_cli.csv"), "--skuMapping", "by-demand", "--json"], { encoding: "utf8", env: process.env });
   assert.deepEqual([JSON.parse(checkJson.stdout).ok, typeof JSON.parse(checkJson.stdout).versions.data], [true, "string"]);
 });
@@ -1378,7 +1383,7 @@ test("command line: --column, text from check_orders, exit codes and messages fo
     [["people"], /people needs an order file/], [["people", "missing.csv"], /no file "missing\.csv"/], [["people", "a folder"], /is a folder/], [["people", "empty.csv"], /is empty/],
     [["people", "picture.png"], /PNG file, not a list of orders/], [["people", odd, "--nonsense", "1"], /unknown option --nonsense\./], [["people", odd, "--dedline", "11:30"], /Did you mean --deadline\?/], [["people", odd, "--colum", "order=Nr"], /Did you mean --column\?/], [["people", odd, "--deadline"], /--deadline needs a value, e.g\. --deadline 11:30/], [["check_orders", odd, "--skumapping", "by-demand"], /Did you mean --skuMapping\?/], [["people", odd, "-x"], /unknown option -x/],
     [["people", odd, "--maxPickers", "99"], /maxPickers/], [["people", odd, "--column", "order"], /--column takes what=header/], [["people", odd, "--column"], /--column needs a value/],
-    [["people", odd, "x.csv"], /one input at most/], [["people", odd, "--jobs", "9"], /--jobs must be/], [["why", odd, "--seeds", "1"], /seeds must have 3/], [["run", "{bad json"], /not valid JSON/], [["run", "--column", "order=Nr"], /--column goes with an order file/]]) {
+    [["people", odd, "x.csv"], /one input at most/], [["people", odd, "--jobs", "9"], /--jobs must be/], [["why", odd, "--seeds", "1"], /--seeds 1 is not what it takes: at least 3 numbers\. For example --seeds 1,2,3\./], [["people", odd, "--start", "8am"], /For example --start 08:00\./], [["run", "{bad json"], /not valid JSON/], [["run", "--column", "order=Nr"], /--column goes with an order file/]]) {
     const r = cli(...args);
     assert.equal(r.status, 2, `${args.join(" ")}: exit ${r.status}\n${r.stderr}`);
     assert.match(r.stderr, said, args.join(" "));
@@ -1391,9 +1396,16 @@ test("command line: --column, text from check_orders, exit codes and messages fo
   assert.match(cli("--version").stdout, /^warehouse-whatif \d+\.\d+\.\d+ \(engine [0-9a-f]{12}, data [0-9a-f]{12}, lab [0-9a-f]{12}\)\n$/);
   assert.match(cli("--help").stdout, /^Warehouse lab: .*\n\n {2}.* people orders\.csv\n/);
   assert.ok(cli().stdout === cli("--help").stdout && cli("--help").status === 0);
-  // A tool's --help: one line of words, a blank line, then only the schema (the Python client's schema() reads it so).
-  const toolHelp = cli("people", "--help").stdout;
-  assert.equal(JSON.parse(toolHelp.slice(toolHelp.indexOf("\n\n") + 2)).required[0], "file");
+  // A tool's --help is words: every option it lists is one the tool takes, every field is listed or named, 80 columns;
+  // --schema is the JSON Schema alone (the Python client's schema() reads it).
+  const { TOOLS } = require("../lib/tools"), { fields, PAGES } = require("../lib/toolHelp");
+  for (const t of TOOLS) {
+    const h = cli(t.name, "--help").stdout, takes = new Set([...fields(t), "out", "json", "jobs", "column"]);
+    assert.ok(h.split("\n").every((l) => l.length <= 80) && !/^\s*\{/m.test(h), `${t.name} --help:\n${h}`);
+    for (const k of fields(t)) assert.ok(h.includes("--" + k + " ") || h.includes("--" + k + ",") || h.includes("--" + k + ".") || h.includes(`  ${k} `), `${t.name} --help does not name ${k}`);
+    for (const [k] of PAGES[t.name]?.options ?? []) assert.ok(takes.has(k), `${t.name} --help lists --${k}, which it does not take`);
+    assert.deepEqual(JSON.parse(cli(t.name, "--schema").stdout), t.schema);
+  }
 });
 
 (async () => {

@@ -1,7 +1,6 @@
 "use strict";
-// The Korean table for lab/lib/crewWords.js: the same keys as its EN table (scripts/test_ask_page.js checks), so that
-// render(decision, ctx, "ko") words the people answer in Korean. Not loaded by the page: the engine words the answer.
-// Patch for lab/: move this file to lab/lib/crewWords.ko.js and register it there (LANGS.ko = require("./crewWords.ko")).
+// The Korean table for crewWords.js (registered there as LANGS.ko): the same keys as its EN table (lab/test/test_lab.js checks), so that
+// render(decision, ctx, "ko") words the people answer in Korean. The answer page gets it inside its engine bundle.
 const clock = (min) => { const m = ((Math.round(min) % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; };
 const where = (hi) => (hi < 8 ? "지정한 범위의" : "이 모델로 시뮬레이션할 수 있는");
 const crew = {

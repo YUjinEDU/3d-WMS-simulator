@@ -85,7 +85,8 @@ function open(source, input, warehouse) {
       const lastArrival = timeColumn ? arrivals.at(-1).atMin : 0;
       const origin = d.origin !== null && timeColumn && !d.dateOnly ? d.origin + w0 : d.origin;
       const pairsIn = arrivals.reduce((n, w) => n + w.lines, 0), hours = Math.min(24, Math.ceil(lastArrival / 60 + Math.max(8, pairsIn / 150)));
-      const used = d.chosen, by = used && used.by === "largest" && used.day === d.busiest ? "busiest" : used?.by;
+      // A day of a two-day answer is named by its role (a normal day, the busiest), not as a day the user chose.
+      const used = d.chosen, by = ask && (ask.role === "normal" || ask.role === "busiest") ? ask.role : used && used.by === "largest" && used.day === d.busiest ? "busiest" : used?.by;
       return {
         role: ask?.role ?? null, reading: readingSentence({ reading: read.reading, seen: read.seen }), text: d.text, changed: d.changed, read, mapping, timeColumn, origin, clamped: d.clamped, dateOnly: d.dateOnly, w0, arrivals, pairsOf, lastArrival, hours, warnings,
         day: used && { used: used.day, by, all: days.map((x) => ({ day: x.day, lines: x.units })), units: used.units, orders: used.orders },

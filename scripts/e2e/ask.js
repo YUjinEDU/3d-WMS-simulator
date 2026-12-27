@@ -43,8 +43,8 @@ const server = http.createServer((req, res) => {
 });
 
 const WIDTHS = [360, 768, 1440], SCHEMES = ["light", "dark"];
-const EVERYWHERE = ["example", "late", "partial", "refused", "columns", "days", "atmost", "error"];
-const NARROW_ONLY = ["deadline", "impossible", "unfinished", "untrusted", "stuck", "reading", "running", "unavailable", "cancelled"];
+const EVERYWHERE = ["example", "late", "partial", "refused", "columns", "days", "week", "ask", "atmost", "error"];
+const NARROW_ONLY = ["twodays", "skipped", "deadline", "impossible", "unfinished", "untrusted", "stuck", "reading", "running", "unavailable", "cancelled"];
 
 if (SERVE) server.listen(Number(process.env.PORT || 3042), "127.0.0.1", () => console.log(`http://localhost:${server.address().port}/ask/`));
 else (async () => {
@@ -128,6 +128,21 @@ else (async () => {
       console.log(`ask page, 360 px ${lang}: chart ends at ${phone.chart.bottom}, drop zone starts at ${phone.drop.top} px`);
       assert.ok(phone.drop.top > phone.chart.bottom && phone.drop.top - phone.chart.bottom < 320, `360 px ${lang}: the drop zone is not right after the chart (chart ends ${phone.chart.bottom}, drop at ${phone.drop.top})`);
     }
+    // A file of several days (a real week of the dataset): the headline, the first day's chart and the drop zone on the first
+    // screen at 1440x900; where the second day's chart ends is reported.
+    const weekAt = "JSON.stringify(Object.fromEntries([['head', '#ask-head'], ['chart', '#ask-answer .part figure.chart'], ['drop', '#ask-drop']].map(([k, s]) => { const r = document.querySelector(s).getBoundingClientRect(); return [k, { top: Math.round(r.top + scrollY), bottom: Math.round(r.bottom + scrollY) }]; })))";
+    for (const lang of ["en", "ko"]) {
+      await open(`?state=week&lang=${lang}`, 1440, "light");
+      const at = JSON.parse(await ev(weekAt)), second = await ev("(() => { const c = document.querySelectorAll('#ask-answer .part figure.chart'); return c.length === 2 ? Math.round(c[1].getBoundingClientRect().bottom + scrollY) : -1; })()");
+      console.log(`ask page, several days, 1440x900 ${lang}: headline ${at.head.top}-${at.head.bottom}, first chart ${at.chart.top}-${at.chart.bottom}, second chart ends ${second}, drop zone ${at.drop.top}-${at.drop.bottom} px`);
+      assert.ok(second > 0, `several days ${lang}: not two charts`);
+      for (const k of ["head", "chart", "drop"]) assert.ok(at[k].top >= 0 && at[k].bottom <= 900, `several days, 1440x900 ${lang}: the ${k} is not on the first screen (${at[k].top} to ${at[k].bottom} px)`);
+    }
+    // What was read, with the form to correct it opened on what was read.
+    await open("?lang=en", 1440, "light");
+    await ev("document.querySelector('#ask-answer .reading details').open = true");
+    assert.equal(await ev("[...document.querySelectorAll('#ask-answer .reading select')].map((s) => s.selectedOptions[0].textContent).join(',')"), "order_id,sku,size,qty,order_time", "the column form does not open on what was read");
+    await shoot("reading-fix-en-1440-light");
     // The example opens without a click, and its answer is the saved one.
     await open("?lang=en", 1440, "light");
     assert.match(await ev("document.getElementById('ask-head').textContent"), /^3 pickers are enough: the last order is packed at 12:20/);
