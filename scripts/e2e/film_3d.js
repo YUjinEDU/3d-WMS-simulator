@@ -23,12 +23,12 @@
 const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
+const depotUrl = require("./depotUrl");
 
 const ROOT = path.resolve(__dirname, "../..");
 const PAGE = {
   query: "?debug=1&lang=en",
   depot: "FOOTWEAR-RANDOM",
-  list: "#Depots li",
   ready: "!!(window.__wms && window.__wms.timeline && window.__wms.timeline.sim)",
 };
 const FPS = 20;                      // drawn frames per film second (WebP, MP4); the GIF takes every second one
@@ -120,12 +120,14 @@ const SHOTS = [
     subjects: (w, S) => [S.shot.forklift],
   },
   {
-    name: "pda", tick: 345, speed: 1, sec: 7, fps: 15, size: [1200, 675], still: 0.55, hide: ["pickNumbers"], picker: "P2",
-    // P2 at the shelf in aisle R:9 (x 10.28, z 2.26): the box taken from the shelf on the north side, scanned with the PDA
-    // (ticks 357 to 369), into the tote. Close, from the open south side, at the height of the hands.
+    name: "pda", tick: 308, speed: 2, sec: 8, fps: 15, size: [1200, 675], still: 0.8, hide: ["pickNumbers"], picker: "P2",
+    // P2 in aisle R:9 (z 2.26) walks the last metres to x 10.28 (tick 319), searches the shelf on its north side, takes the
+    // box (from tick 338), scans it with the PDA (357 to 369) and puts it into the tote. Close, from the open south side,
+    // at the height of the hands, following P2 until it stands. (At tick 345 the page's stock did not yet match.)
     camera: (f, w, S) => {
-      const p = S.lib.at(S.shot.picker);
+      const p = S.lib.at(S.shot.picker), k = 1 - Math.exp(-S.lib.dt / 0.4);
       if (S.x === undefined) Object.assign(S, { x: p.x, z: p.z });
+      S.x = Math.abs(p.x - S.x) < 0.01 ? p.x : S.x + (p.x - S.x) * k;
       return { pos: [S.x + 2.0, 1.6, S.z + 0.5], target: [S.x - 0.1, 1.15, S.z - 0.2], fov: 50 };
     },
     subjects: (w, S) => [S.shot.picker],
@@ -412,9 +414,9 @@ async function record(out, names) {
       try {
         await send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
         await send("Page.addScriptToEvaluateOnNewDocument", { source: CLOCK });
-        await send("Page.navigate", { url: url + "/3d/" + PAGE.query });
-        await waitFor(`!!document.querySelector(${JSON.stringify(PAGE.list)})`, 30000);
-        await ev(`[...document.querySelectorAll(${JSON.stringify(PAGE.list)})].find((l) => l.textContent.includes(${JSON.stringify(PAGE.depot)})).click()`);
+        // The warehouse by its address (depotUrl.js), as every browser check opens one: /3d/ alone is the welcome, a
+        // warehouse of its own already playing, and a click in its list would build a second one beside it.
+        await send("Page.navigate", { url: depotUrl(url + "/3d/" + PAGE.query, PAGE.depot) });
         await waitFor(PAGE.ready, 90000);
         await ev("document.fonts.ready.then(() => true)");
         await ev(`(${pageSetup})(${JSON.stringify(CSS)}, ${JSON.stringify(RUN)}, ${filmLib})`);

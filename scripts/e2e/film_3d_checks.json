@@ -30,13 +30,5 @@
   "weight": 219271556165,
   "picked": 109,
   "trips": 6
- },
- "6:345": {
-  "tick": 345,
-  "actual": 100741,
-  "recorded": 100898,
-  "weight": 218129092676,
-  "picked": 1,
-  "trips": 0
  }
 }
