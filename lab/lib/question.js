@@ -111,6 +111,9 @@ function open(source, input, warehouseIn) {
     if (!room) return null;
     const pl = placesFor(room.products, days.length <= 1), kept = input.products ?? null;
     const fill = fillRoom({ ...room.room, ...(kept && { productsKept: kept }) }, text, { day: d.chosen?.day ?? null, places: pl.count, read, start, cutoff, toteUnits: carry });
+    // A building given that the room does not fit is refused as the rooms tool refuses it (not run in a room that is not there).
+    const f = fill.count.fit, g = fill.count.geometry;
+    if (f.fitsBuilding === false) throw new RoomError("buildingFit", { unit: room.unit, fit: { ...f, leftM: f.building ? { across: f.building.widthM - g.widthM, depth: f.building.depthM - g.depthM } : null, change: fill.count.change?.best ?? null } });
     return { layout: fill.layout, data: { form: room.values, unit: room.unit, notes: room.notes, carry, carryGiven: room.values.carry !== undefined, linesPerWave: options.linesPerWave, waveWindowMin: options.waveWindowMin,
       places: { rule: pl.rule, given: pl.given, oneDay: pl.oneDay, seed: pl.seed }, products: fill.count.fit.products, kept: kept && kept > fill.count.fit.products ? kept : null, slow: null } };
   };

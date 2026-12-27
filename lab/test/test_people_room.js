@@ -59,7 +59,12 @@ const notYours = /not yours|1\.47 m|three corridors|narrow aisles|trolley/;
   await refuses({ room: ROOM, perShoeBox: 2 }, /carry=/, "perShoeBox with a room");
   await refuses({ products: 800 }, /room/, "products without a room");
   await refuses({ room: "aisles=6 length=7.2" }, /shelves/, "a room without shelves");
-  ok("refused in words: too many aisles, too narrow as an object, perShoeBox with a room, products without one, no shelves");
+  await refuses({ room: ROOM + " carry=48" }, /carry=48: a trip here takes at most 24 shoe boxes\. The simulated trip holds at most 27 boxes and 8 orders/, "a cart above 24, with the reason");
+  ok("refused in words: too many aisles, too narrow as an object, perShoeBox with a room, products without one, no shelves, a cart above 24 (with why)");
+  const GARAGE = "aisles=2 length=7.2 width=1.2 shelves=4 building=10x6", tooSmall = /do not fit your building: they need 4\.4 m across and 15\.2 m in depth with packing, the building is 10 m x 6 m/;
+  await refuses({ room: GARAGE }, tooSmall, "people: shelves that do not fit the building");
+  await assert.rejects(call("why", { file: WEBSHOP, room: GARAGE, pickers: 2, packers: 2 }, ctx), tooSmall, "why: the same");
+  ok("a room that does not fit its building is refused by people and why in the words of rooms (the garage: 10 m x 6 m)");
 
   // ---- with the engine ----
   const quick = { maxPickers: 3, seeds: [1, 2] };

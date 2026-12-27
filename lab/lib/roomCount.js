@@ -72,7 +72,12 @@ const PACKING_LEGS_M = (() => {
 })();
 // The form's range, the one place it is written (lab/lib/layout.js and roomWords.js read it): 1 to 20 aisles of 2.4 to 30 m,
 // the small shops the page is for (two-rooms.md "the form's limits"); width 1.2 to 2.4 m with its reasons there.
-const LIMITS = Object.freeze({ aisles: [1, 20], bays: [2, 25], aisleWidthM: [1.2, 2.4], levels: [1, 6], productsPerShelf: [1, 40] });
+// carry: shoe boxes one person takes on a trip. 24 at most: the simulated trip holds at most 27 boxes and 8 orders
+// (dispatch.js, footwear/routing.js TROLLEY_CAPACITY and TROLLEY_TOTES, fixed in the engine) and closes at 24 units of orders
+// (the wave, orders.js DEFAULTS.linesPerWave), so more is not simulated (measured 2026-12-27: 47 trips at 24, 27 and 48 on
+// morning_peak). The 8 orders are not in the count yet: on orders of one box it counts fewer trips than the engine walks
+// (two-rooms.md, "what people carry").
+const LIMITS = Object.freeze({ carry: [1, 24], aisles: [1, 20], bays: [2, 25], aisleWidthM: [1.2, 2.4], levels: [1, 6], productsPerShelf: [1, 40] });
 const WALK_SPEED = 1.2;  // m/s with a tote (the task's number; the pilot's TOTE.speed is a setting, walkSpeedTote)
 const TOTE_UNITS = 4;    // shoe boxes a tote holds (lab/lib/layout.js BLOCK_RULES.tripUnits)
 const CARRIES = 0.1;     // a product on more than this share of the trips carries the day (two-rooms.md decision 2)
