@@ -1,0 +1,92 @@
+"use strict";
+// `people --room` and `why --room`: the crew in the visitor's own room (docs/design/two-rooms.md, "people in the visitor's
+// own room"). Without the engine: the room as text and as a plain object build the same job (a block layout of the file's
+// own products, tripUnits = carry), carry= reaches the count's trips, refusals are worded, and the room's path in
+// question.js reads no file and no process (it runs in a Web Worker). With the engine: webshop.csv as it comes (no start,
+// no cutoff: the shop's day as people cuts it), the room's sentences instead of "the warehouse is not yours", none about
+// 1.47 m aisles, every try a block room; a file of one day says how products were placed; why takes the room too.
+// Usage: node lab/test/test_people_room.js (about a minute; LAB_TEST_JOBS=1 for one simulator process)
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const home = fs.mkdtempSync(path.join(os.tmpdir(), "people-room-"));
+process.env.WAREHOUSE_LAB_OUT = path.join(home, "out");
+const { call } = require("../lib/tools");
+const { open } = require("../lib/question");
+const { fillRoom, productsWarehouse } = require("../lib/roomFill");
+const { words: crewWords } = require("../lib/crewWords");
+const root = path.resolve(__dirname, "../.."), samples = path.join(root, "lab/samples");
+const WEBSHOP = path.join(samples, "people/webshop.csv"), ONE_DAY = path.join(samples, "orders.csv");
+const ctx = { baseDir: home, jobs: Number(process.env.LAB_TEST_JOBS) || 2 };
+const ROOM = "aisles=6 length=7.2 shelves=1 per-shelf=5", OBJECT = { aisles: 6, aisleLengthM: 7.2, aisleWidthM: 1.5, levels: 1, productsPerShelf: 5 };
+let checks = 0;
+const ok = (what) => { checks++; console.log("ok  " + what); };
+const text = (f) => fs.readFileSync(f, "utf8");
+const notYours = /not yours|1\.47 m|three corridors|narrow aisles|trolley/;
+
+(async () => {
+  // ---- without the engine ----
+  const shop = text(WEBSHOP);
+  const jobOf = (room, extra = {}) => { const q = open({ text: shop, encoding: null }, { room, ...extra }, null), day = q.forDay(q.asks.at(-1)); return { q, day, base: q.base("day.csv", day, { packers: 2 }) }; };
+  const a = jobOf(ROOM), b = jobOf({ ...OBJECT });
+  assert.deepEqual(a.base, b.base, "the room as text and as an object build the same job");
+  assert.equal(a.base.layout.packing, "front-middle");
+  assert.equal(a.base.rules.tripUnits, 4);
+  assert.equal(a.base.orders.skuMapping, undefined, "the file's own products: nothing mapped");
+  assert.ok(Array.isArray(a.base.layout.placement) && a.base.layout.placement.length === a.day.room.data.products);
+  ok(`the room as text and as an object: the same block job of the file's ${a.day.room.data.products} products, a tote of 4`);
+
+  const cart = jobOf(ROOM + " carry=24");
+  assert.equal(cart.base.rules.tripUnits, 24);
+  assert.deepEqual([cart.day.room.data.carry, cart.day.room.data.carryGiven, a.day.room.data.carryGiven], [24, true, false]);
+  const trips = (n) => fillRoom(OBJECT, shop, { day: a.day.day.used, places: { rule: "sellers" }, start: a.q.start, cutoff: a.q.cutoff, toteUnits: n }).day.trips.length;
+  assert.ok(trips(24) < trips(4), `a cart of 24 makes fewer trips than a tote of 4 (${trips(24)} against ${trips(4)})`);
+  ok(`carry=24: tripUnits 24 in the job, and the count's trips ${trips(4)} -> ${trips(24)}`);
+
+  // The room's path is pure: the modules question.js loads for it neither read files nor touch the process.
+  const mine = Object.keys(require.cache).filter((f) => /[\\/]lab[\\/]lib[\\/](question|roomFill|rooms|roomWhere|roomCount|peopleRoomWords|roomWords)(\.ko)?\.js$/.test(f));
+  for (const f of mine) assert.ok(!/require\(["'](node:)?(fs|child_process|worker_threads)["']\)|\bprocess\./.test(text(f)), `${path.basename(f)} reads files or the process`);
+  ok(`the room's path is pure (${mine.map((f) => path.basename(f)).sort().join(", ")})`);
+
+  const refuses = async (input, pattern, what) => { await assert.rejects(call("people", { file: WEBSHOP, ...input }, ctx), pattern, what); };
+  await refuses({ room: "aisles=99 length=7.2 shelves=1" }, /aisles/, "too many aisles");
+  await refuses({ room: { ...OBJECT, aisleWidthM: 0.5 } }, /0\.5 m wide: the count takes 1\.2 m to 2\.4 m/, "the object form by the same limits");
+  await refuses({ room: ROOM, perShoeBox: 2 }, /carry=/, "perShoeBox with a room");
+  await refuses({ products: 800 }, /room/, "products without a room");
+  await refuses({ room: "aisles=6 length=7.2" }, /shelves/, "a room without shelves");
+  ok("refused in words: too many aisles, too narrow as an object, perShoeBox with a room, products without one, no shelves");
+
+  // ---- with the engine ----
+  const quick = { maxPickers: 3, seeds: [1, 2] };
+  const r = await call("people", { file: WEBSHOP, room: ROOM, ...quick }, ctx);
+  const layout = crewWords("en").layout;
+  assert.ok(!r.assumptions.includes(layout) && !r.assumptions.some((s) => notYours.test(s)), r.assumptions.join("\n"));
+  assert.ok(r.assumptions.some((s) => /^The room: 6 aisles of 7\.2 m/.test(s)), "the room said back");
+  assert.ok(r.assumptions.some((s) => /a tote of 4 shoe boxes on a trip, a guess/.test(s)), "the tote guessed, and how far it moves the crew");
+  assert.ok(r.assumptions.some((s) => /best sellers in the aisles beside packing \(assumed/.test(s)), "where products stand, assumed");
+  assert.ok(!notYours.test(r.limit ?? ""), "no sentence about narrow aisles");
+  assert.equal(r.ctx.room.places.rule, "beside-packing");
+  assert.ok(r.trials.length && r.trials.every((t) => t.status === "ok"), JSON.stringify(r.trials));
+  assert.ok(r.workday, "the shop's day as people cuts it (no midnight pin)");
+  for (const s of [r.answer, r.text, ...r.assumptions]) assert.ok(typeof s === "string" && !/=>|\$\{|undefined|\bNaN\b|\[object/.test(s), s);
+  const again = await call("people", { file: WEBSHOP, room: { ...OBJECT }, ...quick }, ctx);
+  assert.deepEqual(again.decision, r.decision, "the object form gives the same answer");
+  ok(`webshop.csv in a room of 6 aisles, its own day of work: ${r.decision.shown} pickers, the room's sentences, none of the dataset's`);
+
+  const one = await call("people", { file: ONE_DAY, room: ROOM.replace("per-shelf=5", "per-shelf=10") + " carry=24", maxPickers: 2, seeds: [1] }, ctx);
+  assert.ok(one.assumptions.some((s) => /The file has one day, so its best sellers cannot be told/.test(s)), one.assumptions.join("\n"));
+  assert.ok(one.assumptions.some((s) => /People carry 24 shoe boxes on a trip, as you said\. Somebody with a cart passes/.test(s)));
+  ok("a file of one day: products in no order, said; carry=24 as given, the best case for a cart");
+
+  const ko = await call("people", { file: WEBSHOP, room: ROOM, ...quick, lang: "ko" }, ctx);
+  assert.ok(ko.assumptions.some((s) => /신발 상자 4개짜리 토트/.test(s)) && !ko.assumptions.includes(crewWords("ko").layout));
+  ok("in Korean: the room's sentences, not the dataset's");
+
+  const why = await call("why", { file: WEBSHOP, room: ROOM, pickers: 2, packers: 2 }, ctx);
+  assert.ok(why.assumptions.some((s) => /^The room: 6 aisles/.test(s)) && !why.assumptions.some((s) => notYours.test(s)), why.assumptions.join("\n"));
+  ok("why --room: the same room, its sentences");
+
+  fs.rmSync(home, { recursive: true, force: true });
+  console.log(`test_people_room: ${checks} checks passed`);
+})().catch((e) => { console.error(e); process.exitCode = 1; });
