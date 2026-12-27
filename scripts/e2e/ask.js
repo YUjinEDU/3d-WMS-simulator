@@ -154,6 +154,8 @@ else (async () => {
       console.log(`race ${lang} ${width} ${scheme}: box, room ${box} px; finishes ${finishes}`);
       await ev("(() => { const r = document.querySelector('#ask-race input[type=range]'); r.value = String(r.min * 1 + (r.max - r.min) * 0.55); r.dispatchEvent(new Event('input')); return true; })()");
       const mid = await ev("document.querySelector('#ask-race .race').getAttribute('data-at')");
+      const undone = await ev("[...document.querySelectorAll('#ask-race .room .done')].filter((d) => d.hidden).length");
+      assert.equal(undone, 3, `race ${lang} ${width}: the slider at 55 % of the day (clock ${mid}) leaves ${undone} of 3 rooms still working`);
       await shoot(`race-${mid.replace(":", "")}-${lang}-${width}-${scheme}`);
     }
     await open("?lang=en", 1440, "light", true);

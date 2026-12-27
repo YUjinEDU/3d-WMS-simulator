@@ -54,6 +54,7 @@ const PEOPLE = {
       const seen = [], records = [];
       for (let next = nextTrials(question, seen); next.length; next = nextTrials(question, seen)) {
         const frozen = next.map((t) => freeze({ ...base, pickers: t.pickers, packers: t.packers, seed: t.seed }, baseDir));
+        ctx.onTrying?.(next.map((t) => ({ pickers: t.pickers, packers: t.packers }))); // the page says what runs now
         const before = records.length, done = await runTrials(frozen, { ...ctx, onProgress: (n) => ctx.onProgress?.(before + n, before + frozen.length) });
         version = done.version;
         done.records.forEach((r, i) => { records.push(r); seen.push({ ...next[i], summary: summarize(r, day.arrivals, day.pairsOf) }); });

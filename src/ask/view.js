@@ -107,7 +107,7 @@
       m.caution && el("p", { class: "caution" }, m.caution),
       m.limit && el("p", { class: "limit" }, m.limit),
       m.notice && el("p", { class: "notice" }, m.notice),
-      m.progress && el("div", { class: "progress" }, el("progress", { "aria-labelledby": "ask-head" }), m.headline ? el("p", null, m.progress.text) : null, m.progress.crews && el("p", null, m.progress.crews),
+      m.progress && el("div", { class: "progress" }, el("progress", { "aria-labelledby": "ask-head" }), m.headline ? el("p", null, m.progress.text) : null, m.progress.crews && el("p", null, m.progress.crews), m.progress.trying && el("p", null, m.progress.trying),
         m.progress.estimate && el("p", { class: "hint" }, m.progress.estimate), m.progress.background && el("p", { class: "hint" }, m.progress.background)),
       ask,
       m.refusal && (m.columns || m.ask ? el("details", null, el("summary", null, m.refusal.said), reasons) : reasons),

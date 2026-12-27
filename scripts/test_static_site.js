@@ -148,7 +148,7 @@ const PAGES = ["", "ask/"];
 // answers/<name>.json for every answer, the examples, and the words of each language (page.js loads words.<lang>.js itself):
 // page.js puts these names together, so no scan finds them.
 const ASK_FILES = () => fs.readdirSync(path.join(root, "src/ask/answers")).filter((f) => f.endsWith(".json")).map((f) => "ask/answers/" + f)
-  .concat(fs.readdirSync(path.join(root, "src/ask/examples")).map((f) => "ask/examples/" + f), ["ask/words.en.js", "ask/words.ko.js", "ask/race.js", "ask/race.css"]);
+  .concat(fs.readdirSync(path.join(root, "src/ask/examples")).map((f) => "ask/examples/" + f), ["ask/words.en.js", "ask/words.ko.js", "ask/race.js", "ask/race.css", "ask/race.words.en.js", "ask/race.words.ko.js"]);
 
 // Names the scan of the bundles may meet that are not requests of the page. Each with its reason.
 const ENGINE_BUNDLES = ["ask/engine.js", "ask/trial.js"];

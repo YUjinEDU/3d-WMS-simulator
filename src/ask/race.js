@@ -139,7 +139,8 @@
     const go = () => { if (t >= end) t = start; playing = true; last = null; box_.removeAttribute("data-ended"); frame = win.requestAnimationFrame(tick); drawAt(t); };
     const halt = () => { playing = false; if (frame !== null) win.cancelAnimationFrame(frame); frame = null; drawAt(t); };
     play.addEventListener("click", () => (playing ? halt() : go()));
-    range.addEventListener("input", () => { halt(); drawAt(Number(range.value)); });
+    // the value first: halt() draws the time it stopped at, which sets the slider back
+    range.addEventListener("input", () => { const v = Number(range.value); halt(); drawAt(v); });
     // Still with prefers-reduced-motion: the final picture and a play button. Else it starts when it comes into view.
     const still = win.matchMedia && win.matchMedia("(prefers-reduced-motion: reduce)").matches;
     drawAt(still ? end : start);

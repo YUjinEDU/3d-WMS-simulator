@@ -9,36 +9,35 @@
   const MAX_MB = 20, ALL = (window.ASK_WORDS = window.ASK_WORDS || {}), params = new URLSearchParams(location.search);
   const engine = window.AskEngine || window.AskStandIn;
   let lang = /^(en|ko)$/.test(params.get("lang") || "") ? params.get("lang") : /^ko\b/i.test(navigator.language || "") ? "ko" : "en";
+  // A script of the page's folder, once (asked twice, one load; tried again after a failure): done when it has set what it brings.
+  const loading = {}, script = (src, has) => (has() ? Promise.resolve() : (loading[src] = loading[src] || new Promise((done, fail) => {
+    const s = document.createElement("script"), no = () => { delete loading[src]; fail(Error(s.src)); };
+    s.src = at(src);
+    s.addEventListener("load", () => (has() ? done() : no()));
+    s.addEventListener("error", no);
+    document.head.appendChild(s);
+  })));
   // Only the page's language is loaded (words.<lang>.js), the other on a switch. Without its words the page says so in both languages.
   const NO_WORDS = "The page's words did not load; reload the page. / 페이지 문구를 불러오지 못했습니다. 페이지를 새로 고쳐 주세요.";
-  const wordsOf = (l) => (ALL[l] ? Promise.resolve() : new Promise((done, fail) => {
-    const s = document.createElement("script");
-    s.src = at(`words.${l}.js`);
-    s.addEventListener("load", () => (ALL[l] ? done() : fail(Error(s.src))));
-    s.addEventListener("error", () => fail(Error(s.src)));
-    document.head.appendChild(s);
-  }));
+  const wordsOf = (l) => script(`words.${l}.js`, () => ALL[l]);
   const noWords = () => { app.textContent = NO_WORDS; app.setAttribute("data-ready", "no-words"); };
   let state = { kind: "running", label: "example" }, example = null, whyAnswer = null, request = null, controller = null, said = "";
-  // The day played through (race.js, race.css, answers/race.json), loaded after the page; kept across redraws.
-  let raceData = null, raceShown = null;
-  const raceScript = () => (window.AskRace ? Promise.resolve() : new Promise((done, fail) => {
-    const s = document.createElement("script");
-    s.src = at("race.js");
-    s.addEventListener("load", () => (window.AskRace ? done() : fail(Error(s.src))));
-    s.addEventListener("error", () => fail(Error(s.src)));
-    const css = document.createElement("link");
-    css.rel = "stylesheet"; css.href = at("race.css");
-    document.head.append(css, s);
-  }));
+  // The day played through, after the page: race.js, race.css, answers/race.json and its words (race.words.<lang>.js).
+  let raceData = null, raceShown = null, raceStyle = null;
+  const RW = (l) => (window.ASK_RACE_WORDS || {})[l];
+  const raceFiles = (l) => {
+    if (!raceStyle) { raceStyle = document.createElement("link"); raceStyle.rel = "stylesheet"; raceStyle.href = at("race.css"); document.head.appendChild(raceStyle); }
+    return Promise.all([script("race.js", () => window.AskRace), script(`race.words.${l}.js`, () => RW(l))]);
+  };
   function race() {
     const slot = document.getElementById("ask-race"), want = state.kind === "example" && raceData ? raceData : null;
     if (raceShown && (raceShown.data !== want || raceShown.slot !== slot)) { raceShown.view.stop(); raceShown = null; }
     if (!want) { if (slot.firstChild) slot.replaceChildren(); return; }
-    if (!raceShown) raceShown = { data: want, slot, view: window.AskRace.mount(slot, want, W()) };
+    if (!RW(lang)) return void raceFiles(lang).then(race, () => {});
+    if (!raceShown) raceShown = { data: want, slot, view: window.AskRace.mount(slot, want, { ...W(), ...RW(lang) }) };
   }
   function loadRace() {
-    Promise.all([raceScript(), answerFile("race")]).then(([, data]) => { raceData = data; race(); }, () => { raceData = null; });
+    Promise.all([raceFiles(lang), answerFile("race")]).then(([, data]) => { raceData = data; race(); }, () => { raceData = null; });
   }
   const W = () => ALL[lang], app = document.getElementById("ask-app");
 

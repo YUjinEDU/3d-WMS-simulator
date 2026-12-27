@@ -100,6 +100,12 @@ const STATES = [
   { name: "read-hostile", state: { kind: "final", label: "yours", fileName: HOSTILE[5], answer: { ...SAVED.example, header: HOSTILE.slice(0, 5), orders: { ...SAVED.example.orders, columns: { order: HOSTILE[0], sku: HOSTILE[4], qty: HOSTILE[2] } } } } },
 ];
 const strings = (x, out = []) => { if (typeof x === "string") out.push(x); else if (x && typeof x === "object") for (const v of Object.values(x)) strings(v, out); return out; };
+// While it runs, what runs now: one sentence, a crew tried on several tries said once with how many.
+for (const W of [EN, KO]) {
+  const m = Content.contentOf({ kind: "running", label: "yours", fileName: "x", done: 2, answer: { estimate: null, rounds: [], trying: [{ pickers: 3, packers: 2 }, { pickers: 3, packers: 2 }, { pickers: 4, packers: 2 }] } }, W);
+  ok(m.progress.trying === W.trying([[3, 2, 2], [4, 2, 1]]) && /3/.test(m.progress.trying) && /4/.test(m.progress.trying), `${W.lang}: what runs now (${m.progress.trying})`);
+  ok(Content.contentOf({ kind: "running", label: "yours", fileName: "x", done: 0, answer: { estimate: null, rounds: [], trying: null } }, W).progress.trying === null, `${W.lang}: nothing said to run before the first round`);
+}
 // The chart counts pickers; its caption says with how many packers (the answer's, decision.chartPackers), each day too.
 for (const W of [EN, KO]) for (const name of ["example", "week"]) {
   const m = Content.contentOf({ kind: "final", label: "yours", fileName: "x", answer: SAVED[name] }, W), charts = m.chart ? [m.chart] : m.parts.map((p) => p.chart).filter(Boolean);
@@ -119,7 +125,14 @@ for (const W of [EN, KO]) for (const name of ["example", "week"]) {
     const row = ex.decision.rows.find((x) => x.pickers === c.pickers && x.packers === data.packers && c.tried);
     if (row) ok(Math.abs(row.packed.mean - c.mean) < 0.01, `race ${c.pickers}: the mean beside the picture is the answer's`);
   }
-  for (const W of [EN, KO]) {
+  const RACE = { en: require("../src/ask/race.words.en.js"), ko: require("../src/ask/race.words.ko.js") };
+  // its words load with it (race.words.<lang>.js), the same keys and arguments in both languages, none the page's own
+  assert.deepEqual(Object.keys(RACE.ko).sort(), Object.keys(RACE.en).sort(), "race words: Korean and English keys differ"); checks++;
+  for (const k of Object.keys(RACE.en)) ok(typeof RACE.en[k] !== "function" || RACE.ko[k].length === RACE.en[k].length, `race word ${k}: other arguments in Korean`);
+  ok(!Object.keys(RACE.en).some((k) => k in EN), "race words: a key the page's own words have too");
+  const own = JSON.stringify(RACE, (k, v) => (typeof v === "function" ? String(v) : v));
+  for (const bad of [/\bseed/i, /\bwave/i, /\btick/i, /\bdigest/i, /\bAI\b/, /인공지능/, /웨이브/, /시드/]) ok(!bad.test(own), `race words use ${bad}`);
+  for (const W of [{ ...EN, ...RACE.en }, { ...KO, ...RACE.ko }]) {
     const w = Race.wordsOf(data, W), all = strings(w);
     for (const s of all) ok(!/undefined|NaN|\[object |=>/.test(s), `race ${W.lang}: broken text "${s}"`);
     for (const bad of [/\bseed/i, /\bwave/i, /\btick/i, /\bAI\b/, /시드/]) ok(!all.some((s) => bad.test(s)), `race ${W.lang}: ${bad}`);
@@ -319,8 +332,9 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
   const later = (f) => { waiting++; return setImmediate(() => { waiting--; f(); }); };
   const win = { document: doc, fetch: fetchFile, location: { search, href: PAGE_AT + search }, navigator: { language: "en-GB" }, history: { replaceState() {} }, URLSearchParams, URL, AbortController,
     setTimeout: later, clearTimeout() {}, console, Promise, addEventListener() {} };
-  // A script element added to the head runs the file it names (only the words files are added so), then says load or error.
-  doc.head = { appendChild(n) { const at = local(n.src); later(() => { if (!noWords && at && fs.existsSync(at)) { vm.runInContext(fs.readFileSync(at, "utf8"), win, { filename: at }); n.listeners.load[0](); } else n.listeners.error[0](); }); return n; } };
+  // A script element added to the head runs the file it names, then says load or error. Only the page's words run here: the
+  // day played through (race.js, its words and style) needs a canvas, so it fails as if missing (the browser checks show it).
+  doc.head = { appendChild(n) { if (!n.src) return n; const at = local(n.src); later(() => { if (!noWords && at && /[\\/]words\.(en|ko)\.js$/.test(at) && fs.existsSync(at)) { vm.runInContext(fs.readFileSync(at, "utf8"), win, { filename: at }); n.listeners.load[0](); } else n.listeners.error[0](); }); return n; } };
   win.window = win; win.self = win;
   if (engine) win.AskEngine = engine; // part 2's engine (src/ask/engine), here a stub that records what it is given
   vm.createContext(win);

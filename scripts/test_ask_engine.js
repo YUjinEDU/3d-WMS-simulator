@@ -10,6 +10,7 @@
 //
 //   node scripts/test_ask_engine.js                    after npm run build; about 2 minutes, two processes (this one and the CLI)
 //   node scripts/test_ask_engine.js --only=cp949       one case (example, cp949, xlsx, days, refused, noday)
+//   node scripts/test_ask_engine.js --timeline         also when each trial finished, to set the page's estimate again
 //   node scripts/test_ask_engine.js --mutate=orders    the bundle gets the files with one number changed: every case must fail
 //   node scripts/test_ask_engine.js --mutate=data      the bundle is served waves.json with one number changed: it must refuse
 const fs = require("node:fs");
@@ -18,6 +19,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 const { spawn } = require("node:child_process");
 const { wordsOf: answerWords } = require("../lab/lib/answerWords");
+const TIMELINE = process.argv.includes("--timeline"); // when each trial finished, to set the estimate again (src/ask/engine/index.js)
 
 const ROOT = path.resolve(__dirname, "..");
 const DIST = path.join(ROOT, "dist");
@@ -198,8 +200,9 @@ async function compare(name, file, bytes, { refused = false, expectDifferent = f
   let progress = 0, answer = null, error = null;
   const partials = []; // as the page gets them: { done, partial } as JSON (the engine keeps one object and updates it)
   const t0 = performance.now();
-  try { answer = await engine.ask({ name: path.basename(file), bytes: toArrayBuffer(bytes) }, { jobs: 2, ...(day && { day }) }, (done, partial) => { progress = done; partials.push({ done, partial: JSON.parse(JSON.stringify(partial)) }); }); } catch (e) { error = e; }
+  try { answer = await engine.ask({ name: path.basename(file), bytes: toArrayBuffer(bytes) }, { jobs: 2, ...(day && { day }) }, (done, partial) => { progress = done; partials.push({ done, at: (performance.now() - t0) / 1000, partial: JSON.parse(JSON.stringify(partial)) }); }); } catch (e) { error = e; }
   const pageSec = (performance.now() - t0) / 1000, line = await cliRun, out = line.out;
+  if (TIMELINE) console.log(`  ${name} timeline (trials done at s): ${partials.filter((p, i) => i === 0 || p.done !== partials[i - 1].done).map((p) => `${p.done}@${p.at.toFixed(1)}`).join(" ")}; ${pageSec.toFixed(1)} s`);
   const bad = [], timing = { page: 0, cli: 0 };
   if (error) bad.push(`the page threw: ${error.message}`);
   else if (refused) {
@@ -240,6 +243,8 @@ async function compare(name, file, bytes, { refused = false, expectDifferent = f
     if (!bad.length && records !== wantTrials.length) bad.push(`only ${records} of ${wantTrials.length} trial records compared`);
     if (progress !== lastDay) bad.push(`progress ended at ${progress}, trials of the last day ${lastDay}`);
     // While it runs: the estimate before the first trial, the crews round by round, the last round's decision the answer's.
+    const told = partials.find((p) => p.partial.trying);
+    if (!told || !(told.done === 0 && told.partial.trying.length > 0 && told.partial.trying.every((c) => c.pickers === 8))) bad.push(`what runs first is not said, or not the most pickers: ${JSON.stringify(told && told.partial.trying)}`);
     const first = partials[0], last = partials.at(-1);
     if (!first || first.done !== 0 || !first.partial.estimate || !(first.partial.estimate.lowSec < first.partial.estimate.highSec)) bad.push(`no estimate before the first trial: ${JSON.stringify(first)}`);
     const decisions = want.trials ? [want.decision] : want.parts.filter((p) => p.trials).map((p) => p.decision); // one per day answered, in the order they are run

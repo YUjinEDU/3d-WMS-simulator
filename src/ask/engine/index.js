@@ -28,13 +28,15 @@ const stopped = () => Object.assign(new Error("stopped"), { name: "AbortError" }
 const unsupported = (missing) => Object.assign(new Error(`this browser has no ${missing}`), { kind: "unsupported", missing });
 
 /**
- * How long before it starts, from the rows and the trials at once. Measured on one computer (2026-12-27, the bundle in
- * Node: 0.9 s a trial for 61 rows, 3.7 s for 1,574): about 0.8 s + 1.9 ms a row. A search takes about 14 trials in two
- * rounds (8 crew sizes, then the tries around the answer); a round waits for its longest trial (x 1.3). The range is half
- * to twice that: another computer, another day.
+ * How long before it starts, from the rows and the trials at once. A trial is about 0.8 s + 1.9 ms a row (the bundle in
+ * Node, 2026-12-27: 0.9 s for 61 rows, 3.7 s for 1,574). Since the packers are found too, a search runs about 12 trials in
+ * 7 rounds of one or two (test_ask_engine.js --timeline, the example: 8 pickers with 8 packers, then with 2, then pairs
+ * around the answer), and the most pickers with few packers is a crowded day that takes about 4 trials' time (30 s of the
+ * example's 73 s). A round waits for its longest trial (x 1.5). The range is half to twice that: another computer, another
+ * day (the example took 73 s in Node and 105 s in a browser; this says 31 to 125 s).
  */
 function estimate(rows, jobs) {
-  const perTrial = 0.8 + 0.0019 * rows, waves = Math.ceil(8 / jobs) + Math.ceil(6 / jobs), sec = waves * perTrial * 1.3;
+  const perTrial = 0.8 + 0.0019 * rows, rounds = (jobs >= 2 ? 7 : 12) + 4, sec = rounds * perTrial * 1.5;
   return { rows, jobs, lowSec: Math.max(5, Math.round(sec / 2)), highSec: Math.max(10, Math.round(sec * 2)) };
 }
 
@@ -95,10 +97,10 @@ async function ask(file, options, onProgress) {
   } catch (e) { const r = refusal(e); if (r) return r; throw e; }
   // What the page draws while it runs: the estimate before the first trial, then the decision after each round, kept per day
   // (a round of a new day starts a second chart), and the number of trials done.
-  const partial = { estimate: estimate(rows, jobs), rounds: [] };
+  const partial = { estimate: estimate(rows, jobs), rounds: [], trying: null };
   const tell = () => { if (onProgress) try { onProgress(done, partial); } catch (_) { /* the page's own fault; the answer goes on */ } };
   tell();
-  const ctx = { baseDir: "/", jobs, signal, onProgress: (n) => { done = n; tell(); },
+  const ctx = { baseDir: "/", jobs, signal, onProgress: (n) => { done = n; tell(); }, onTrying: (list) => { partial.trying = list; tell(); },
     onRound: (round) => {
       rounds++;
       const at = partial.rounds.findIndex((r) => r.day === round.day && r.role === round.role);

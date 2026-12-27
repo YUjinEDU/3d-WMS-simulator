@@ -1,0 +1,19 @@
+// The words of the day played through (race.js), in English: loaded with it, after the page is there, so they are not in the
+// first download. race.words.ko.js has the same keys (scripts/test_ask_page.js checks); page.js gives race.js these over the
+// page's own words (W.duration and the rest).
+(function (root, words) {
+  if (typeof module === "object" && module.exports) module.exports = words;
+  else (root.ASK_RACE_WORDS = root.ASK_RACE_WORDS || {}).en = words;
+})(this, {
+  raceHead: "The same orders, the same clock",
+  raceTime: "Time of day",
+  racePlay: "Play", racePause: "Pause", raceAgain: "Again",
+  raceKey: { trip: "picking", wait: "waiting", idle: "nothing to do", packedKey: "orders packed", cameKey: "ordered, not packed yet" },
+  racePacked: (k, total) => `${k}/${total}`,
+  raceLater: (d, n) => `${d} min later than ${n}`,
+  raceEarlier: (d, n) => `${d} min earlier than ${n}`,
+  raceSame: (n) => `the same minute as ${n}`,
+  raceCaption: (tries, off) => `One of the ${tries} tries, the one nearest to the answer above, which is the mean of all ${tries}${off ? ` (this try ${off.shown}, the mean ${off.mean})` : ""}.`,
+  raceExtra: (list) => `The answer tried ${list.join(" and ")} picker${list.length === 1 && list[0] === 1 ? "" : "s"} on another try only; here ${list.length === 1 ? "that crew is" : "they are"} played on this one.`,
+  raceSummary: (rows) => `A plan of the warehouse for each crew, played through the day under one clock: ${rows.map(([n, at]) => `with ${n} picker${n === 1 ? "" : "s"} the last order is packed at ${at}`).join(", ")}.`,
+});
