@@ -157,7 +157,7 @@ module.exports = {
     crossAisle: (w, v) => `목록의 칸 번호가 모든 통로에서 ${v.from}부터 ${v.to}까지 비어 있고, 그 앞뒤 칸은 쓰입니다: 가운데 횡단 통로로 보이는데, 이 계산은 횡단 통로 없는 한 덩어리만 셉니다. 무엇이 어디 있는지 적은 목록으로는 빈 칸과 횡단 통로를 구별할 수 없습니다: 그 칸들이 그냥 비어 있는 것이라면 --numbering gaps=empty로 알려 주세요.`,
     listAisles: (w, v) => `목록에는 통로가 ${v.list}개, --now에는 ${v.room}개입니다: 같은 수를 주거나 --now에서 aisles를 빼세요.`,
     listFull: () => "방의 선반에 목록의 상품이 다 들어가지 않습니다: 선반 단수나 한 칸의 상품 수(per-shelf=)를 늘려 주세요.",
-    listUnread: (w, v) => `목록을 아직 읽을 수 없습니다: ${v.errors[0]}`,
+    listUnread: (w, v) => `목록을 아직 읽을 수 없습니다: ${w.listSays(v.errors[0])}`,
     listFew: (w, v) => `주문된 상품 ${v.ordered}가지 가운데 ${v.placed}가지만 목록에 자리가 있습니다(절반이 안 됨): 두 파일에서 상품 이름이 다르게 적혀 있을 수 있습니다. 두 파일의 상품 열을 확인해 주세요.`,
     notParts: (w, v) => `--parts ${v.value}: "aisle=1 bay=2 shelf=3"처럼 어느 부분이 무엇인지 쓰세요(부분은 1부터 셈, 없는 것은 none).`,
     notNumbering: (w, v) => `--numbering ${v.value}: bay1=packing 또는 bay1=back, 그리고 sides=odd-even 또는 sides=along으로 쓰고, 어느 통로도 쓰지 않는 칸이 그냥 비어 있다면 gaps=empty를 쓰세요.`,
@@ -177,6 +177,7 @@ module.exports = {
     listRoom: (w, r) => `목록에 통로 ${r.aisles}개, 통로마다 칸이 최대 ${r.bays.along}개, 선반 ${r.shelves}단이 있습니다. 두 가지를 재어 주세요: 선반 한 칸의 길이와 통로 폭.`,
     listRoomSides: (w, r) => `홀수 칸과 짝수 칸이 통로를 사이에 두고 마주 본다면 통로마다 ${r.bays.parity}칸입니다.`,
     listAskHow: () => "어느 부분이 무엇인지 알려 주세요.",
+    listSays: (s) => String(s).replace(/ (?:Add|Name it with|say so with) --column .*?(?: to say so)?\.(?= |$)/g, "").replace(/--column "(\w+)=([^"]*)"/g, '"$2" as the $1'), // the reader's sentence without its setting, as in roomWords.js
     note: {
       widthAssumed: (w, n, unit) => `통로 폭은 ${w.len(n.m, unit)}로 봅니다(폭을 알려 주면 바뀝니다).`,
       perShelfAssumed: (w, n, unit) => `${w.len(1.2, unit)} 선반 한 칸에 상품 ${n.n}가지가 들어간다고 봅니다(몇 가지인지 알려 주면 바뀝니다).`,

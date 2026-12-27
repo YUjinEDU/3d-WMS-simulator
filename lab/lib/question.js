@@ -53,7 +53,7 @@ function listOf(source, input, text, read) {
   }
   if (input.room === undefined) throw new RoomError("whereNeedsRoom", {});
   const places = partsOf(input.parts), numbering = numberingOf(input.numbering), table = readTable(text, { ...read, keepBig: true });
-  if (table.errors.length) return null; // the order file's own refusal comes from its reader, as without a list
+  if (table.errors.length) return { unread: table.errors }; // the order file's own refusal comes first, from its reader (open)
   const L = readLocations(source.where.text, { columns: input.whereColumns, ...(places !== undefined && { places }) });
   const where = whereOf(L, table.items, { gapsEmpty: numbering.gaps });
   if (where.refused) throw new RoomError(where.refused.code, where.refused);
@@ -110,14 +110,15 @@ function workdayOf(wd, orders, oneDay) {
 function open(source, input, warehouseIn) {
   const { text, encoding = null, note } = source;
   const read = { columns: input.columns, dateOrder: input.dateOrder };
-  const listed = listOf(source, input, text, read);
+  const list = listOf(source, input, text, read), unread = list?.unread ?? null, listed = unread ? null : list;
   // With a list, its aisles and shelves are the room's until typed, and bay= counts its bays (as rooms --where).
   const listBays = listed ? ((listed.way.sides === "odd-even") ? listed.where.room.bays.parity : listed.where.room.bays.along) : null;
-  const room = input.room === undefined ? null : roomOf(input.room, listed ? { defaults: { aisles: listed.where.room.aisles, shelves: listed.where.room.shelves }, bays: listBays } : {});
+  // An order file its reader refuses is refused first: without it the list gives no aisles, and the room's own refusal would hide the file's.
+  const room = input.room === undefined || unread ? null : roomOf(input.room, listed ? { defaults: { aisles: listed.where.room.aisles, shelves: listed.where.room.shelves }, bays: listBays } : {});
   if (listed && room.values.shelves !== listed.where.room.shelves) room.notes.push({ code: "listShelves", list: listed.where.room.shelves, room: room.values.shelves });
   if (room && input.perShoeBox !== undefined) throw new RoomError("perShoeBoxRoom", {});
   if (input.products !== undefined && !room) throw new RoomError("productsNeedRoom", {});
-  const warehouse = room ? productsWarehouse(text, read) : warehouseIn, carry = room ? room.values.carry ?? TOTE_UNITS : null;
+  const warehouse = room || unread ? productsWarehouse(text, read) : warehouseIn, carry = room ? room.values.carry ?? TOTE_UNITS : null;
   const start = input.start === undefined ? null : clockMin(input.start);
   if (input.start !== undefined && start === null) throw Error(`start "${input.start}" is not a clock time like 08:00`);
   // cutoff: orders placed until then go out that day (docs/design/workday.md); 24:00 and 00:00 are midnight, the calendar day.
@@ -130,6 +131,7 @@ function open(source, input, warehouseIn) {
   // The whole file once, at its largest day that fits; that gives the days, and the answer for the file of one day or the one day asked for.
   const first = cut({ day: input.day, which: input.which === "normal" ? "normal" : "largest" });
   if (!first.ok) refuse(first);
+  if (unread) throw Error(`orders: ${unread.join("; ")}`); // the day's reader took what the table's did not: still the table's sentence
   const chosen = plan(first, { day: input.day, which: input.which });
   if (chosen.error) throw Error(chosen.error);
   const asks = chosen.asks.length ? chosen.asks : [null];

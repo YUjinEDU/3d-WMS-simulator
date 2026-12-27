@@ -45,6 +45,8 @@ const EN = {
   listAsk: (w, a) => a.kind === "cut" ? `The parts of "${a.code}", a place of your list, cannot be seen: how many characters are the aisle, the bay along it and the shelf? My guess: ${a.best.cut ? a.best.cut.join(", ") : "?"}.`
     : `Your list's places look like "${a.code}". Which part is the aisle, which the bay along it and which the shelf? It is cut into ${a.parts.map((p, k) => `${k + 1} "${p}"`).join(", ")}.${a.best && a.best.aisle !== null ? ` My guess: aisle ${a.best.aisle + 1}, bay ${a.best.bay === null ? "none" : a.best.bay + 1}, shelf ${a.best.level === null ? "none" : a.best.level + 1}.` : ""}`,
   listAskHow: (w, t) => `Say so with --parts "${t}" (the parts counted from 1; none where there is none).`,
+  // The list reader's own sentence (locations.js) names --column, the order file's: the list's columns are --where-column.
+  listSays: (s) => String(s).replace(/--column "/g, '--where-column "'),
 
   // the first line
   same: (w, C, onlyProducts) => `${C}: people walk about the same. Not worth moving ${onlyProducts ? "products" : "shelves"} for.`,
@@ -144,7 +146,7 @@ const EN = {
     listAisles: (w, v) => `Your list has ${w.count(v.list, "aisle", "aisles")} and --now says ${v.room}: give the same number, or leave aisles out of --now.`,
     listFull: () => "The room cannot hold your list's products on its shelves: give more shelves or products on a shelf (per-shelf=).",
     listAsk: (w, v) => (v.ask ? `${w.listAsk(w, v.ask)} ${w.listAskHow(w, partsText(v.ask))}` : w.listAskHow(w, "aisle=1 bay=2 shelf=3")), // people --where: the question rooms asks, as a refusal
-    listUnread: (w, v) => `Your list cannot be read yet: ${v.errors[0]}`,
+    listUnread: (w, v) => `Your list cannot be read yet: ${w.listSays(v.errors[0])}`,
     notParts: (w, v) => `--parts ${v.value}: write which part is which, like "aisle=1 bay=2 shelf=3" (the parts counted from 1; none where there is none).`,
     notNumbering: (w, v) => `--numbering ${v.value}: write bay1=packing or bay1=back, sides=odd-even or sides=along, and gaps=empty when bays that no aisle uses only stand empty.`,
     bayNeedsList: () => "bay= is the length of one bay, counted with the bays of your list: give --where as well, or length= for a whole aisle.",
@@ -190,6 +192,8 @@ EN.page = {
   listRoom: (w, r) => `Your list has ${w.count(r.aisles, "aisle", "aisles")} with up to ${w.count(r.bays.along, "bay", "bays")} and ${r.shelves} ${r.shelves === 1 ? "shelf" : "shelves"}. Measure two things: how long a bay is and how wide an aisle.`,
   listRoomSides: (w, r) => `If odd and even bays face each other across the aisle, that is ${w.count(r.bays.parity, "bay", "bays")} along each aisle.`,
   listAskHow: () => "Say which part is which.",
+  // On the page nothing is typed: the question without its setting (the form asks it).
+  listSays: (s) => String(s).replace(/ (?:Add|Name it with|say so with) --column .*?(?: to say so)?\.(?= |$)/g, "").replace(/--column "(\w+)=([^"]*)"/g, '"$2" as the $1'),
   note: {
     widthAssumed: (w, n, unit) => `The aisles are taken as ${w.len(n.m, unit)} clear (say their width to change it).`,
     perShelfAssumed: (w, n, unit) => `Each shelf of ${w.len(1.2, unit)} is taken to hold ${n.n} different products (say how many to change it).`,

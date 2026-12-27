@@ -98,7 +98,7 @@ async function ask(file, options, onProgress) {
   await load();
   const bytes = await bytesOf(file), where = `/visitor/${++asked}/${String(file.name || "orders.csv").replace(/[^\w.-]+/g, "_").slice(-80) || "orders.csv"}`;
   fs.put(where, bytes);
-  const list = options.room && options.where ? `${where}.where.csv` : null;
+  const list = options.where ? `${where}.where.csv` : null; // without a room people refuses it (whereNeedsRoom), as the command line does
   if (list) fs.put(list, await bytesOf(options.where));
   let done = 0, rounds = 0;
   const headerOf = () => { try { return parse(readTextInfo(where, "/").text).header; } catch (_) { return []; } };

@@ -46,6 +46,7 @@ const help = () => `Warehouse lab: drop in a day of orders, see what happens bef
 
 The file is CSV or Excel, one row per order line. Options:
   --column "order=Order No"   which column is which: order, sku, qty, time
+  --where-column "product=Style"  the same for the list given with --where: product, place, qty
   --deadline 11:30, --start 08:00, --maxPickers 6, ...
                               any field of the tool (people --help lists them)
   --json                      the whole answer as JSON
@@ -192,7 +193,7 @@ function unknownTool(name, arg) {
 }
 
 async function main(argv) {
-  const args = [], flags = {}, fields = {}, columns = {}, tool = TOOLS.find((t) => t.name === argv[0]);
+  const args = [], flags = {}, fields = {}, columns = {}, whereColumns = {}, tool = TOOLS.find((t) => t.name === argv[0]);
   // A tool name that is not one is said first, whatever options follow it.
   if (!tool && argv[0] !== undefined && !argv[0].startsWith("-") && argv[0] !== "/?" && !["mcp", "wms-connect"].includes(argv[0]) && !argv.some((a) => ["--help", "-h", "--version", "-v"].includes(a)))
     throw unknownTool(argv[0], argv[1]?.startsWith("-") ? undefined : argv[1]);
@@ -201,11 +202,12 @@ async function main(argv) {
     const eq = arg.startsWith("--") ? arg.indexOf("=") : -1; // --deadline=11:30 is --deadline 11:30
     if (eq > 2) [arg, given] = [arg.slice(0, eq), arg.slice(eq + 1)];
     const key = arg.slice(2), next = given ?? argv[i + 1];
-    const takes = arg === "--jobs" || arg === "--out" || arg === "--column", field = arg.startsWith("--") && tool && !OWN.includes(key) && next !== undefined && (given !== undefined || !next.startsWith("--"));
+    const takes = arg === "--jobs" || arg === "--out" || arg === "--column" || arg === "--where-column", field = arg.startsWith("--") && tool && !OWN.includes(key) && next !== undefined && (given !== undefined || !next.startsWith("--"));
     if (takes || field) {
-      if (next === undefined || (given === undefined && next.startsWith("--"))) throw wrong(`${arg} needs a value, e.g. ${arg === "--column" ? "--column order=Nr" : arg === "--jobs" ? "--jobs 2" : arg === "--out" ? "--out answer.txt" : `${arg} <value>`}.`);
+      if (next === undefined || (given === undefined && next.startsWith("--"))) throw wrong(`${arg} needs a value, e.g. ${arg === "--column" ? "--column order=Nr" : arg === "--where-column" ? "--where-column product=Style" : arg === "--jobs" ? "--jobs 2" : arg === "--out" ? "--out answer.txt" : `${arg} <value>`}.`);
       if (given === undefined) i++;
       if (arg === "--column") { const [k, v] = column(next); columns[k] = v; }
+      else if (arg === "--where-column") { const [k, v] = column(next); whereColumns[k] = v; }
       else if (field) fields[key] = value(next); else flags[key] = next;
     } else if (arg === "--help" || arg === "-h" || arg === "/?") flags.help = true;
     else if (arg === "--schema") flags.schema = true;
@@ -236,6 +238,11 @@ async function main(argv) {
     const json = fields.columns ?? input?.columns;
     if (json !== undefined && (typeof json !== "object" || json === null || Array.isArray(json))) throw wrong('--columns must be JSON like {"order": "Nr"}; --column order=Nr is the same without quotes inside.');
     fields.columns = { ...json, ...columns };
+  }
+  // --where-column fills whereColumns: the columns of the list given with --where (rooms, people, why), as --column for the order file.
+  if (Object.keys(whereColumns).length) {
+    if (!Object.hasOwn(tool.schema.properties || {}, "whereColumns")) throw wrong(`--where-column goes with a list of where products stand: ${CMD} rooms orders.csv --now "length=12" --where stock.csv --where-column product=Style`);
+    fields.whereColumns = { ...(fields.whereColumns ?? input?.whereColumns), ...whereColumns };
   }
   if (plain) checkFile(arg);
   else if (arg === undefined && tool.fromFile) throw wrong(`${tool.name} needs an order file: ${CMD} ${tool.name} orders.csv`);

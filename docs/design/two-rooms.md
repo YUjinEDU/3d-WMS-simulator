@@ -1094,7 +1094,11 @@ they move the walking of this day; above `MARGIN` (2 %) it asks them to say how 
 
 A list whose codes do not say which part is the aisle is refused with the rooms tool's question: on the command line
 `--parts "aisle=1 bay=2 shelf=3"` (exit 2), on the page as data (`listAsk: { ask, question }`) in the page's words.
-`scripts/test_ask_engine.js` cases `room-where` and `room-where-ask` hold the page and the command line to the same answer.
+A list column the reader is not sure of is asked with `--where-column "product=Style"` (the list's columns; `--column` is the
+order file's, which `rooms --where` named by mistake until now), on the page without a setting. An order file its reader
+refuses is refused by it first, with a list as with a full room. `scripts/test_ask_engine.js` cases `room-where`,
+`room-where-ask` and `where-no-room` hold the page and the command line to the same answer. The reader's own sentence about a
+list stays English in the Korean answer, as in `rooms`.
 Without `--where` nothing changes: the goldens, the saved answers and test:lab are as they were.
 
 ## Order of work

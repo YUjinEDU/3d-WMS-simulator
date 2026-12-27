@@ -9,7 +9,7 @@
 // file the lab refuses. Then a control: the CP949 file with one quantity changed must NOT agree, or the check proves nothing.
 //
 //   node scripts/test_ask_engine.js                    after npm run build; about 2 minutes, two processes (this one and the CLI)
-//   node scripts/test_ask_engine.js --only=cp949       one case (example, cp949, xlsx, days, refused, room, room-small, room-2, room-14, room-where, room-where-ask, noday)
+//   node scripts/test_ask_engine.js --only=cp949       one case (example, cp949, xlsx, days, refused, room, room-small, room-2, room-14, room-where, room-where-ask, where-no-room, noday)
 //   node scripts/test_ask_engine.js --timeline         also when each trial finished, to set the page's estimate again
 //   node scripts/test_ask_engine.js --mutate=orders    the bundle gets the files with one number changed: every case must fail
 //   node scripts/test_ask_engine.js --mutate=data      the bundle is served waves.json with one number changed: it must refuse
@@ -226,7 +226,7 @@ async function compare(name, file, bytes, { refused = false, expectDifferent = f
     if (JSON.stringify(answer.ask) !== JSON.stringify(lab)) bad.push(`ask differs:\n  command line ${JSON.stringify(lab)}\n  page         ${JSON.stringify(answer.ask)}`);
     if (where) {
       // The list's question, in the page's words (nothing to type) and as data for the form: the rooms tool's question.
-      if (!answer.listAsk || !answer.listAsk.ask || !answer.listAsk.question) bad.push(`a list the parts of which are not known came back without listAsk: ${JSON.stringify(answer).slice(0, 200)}`);
+      if (where.asks && (!answer.listAsk || !answer.listAsk.ask || !answer.listAsk.question)) bad.push(`a list the parts of which are not known came back without listAsk: ${JSON.stringify(answer).slice(0, 200)}`);
       for (const l of ["en", "ko"]) if (!answer.words || !answer.words[l].refused || /--parts|--where/.test(answer.words[l].refused)) bad.push(`words.${l}: the list's question is not in the page's words: ${JSON.stringify(answer.words && answer.words[l])}`);
     } else if (room) for (const l of ["en", "ko"]) { const w = require("../lab/lib/peopleRoomWords").words(l, { page: true }).tooSmall(30, 24); if (!answer.words || answer.words[l].refused !== w || !answer.words[l].room) bad.push(`words.${l}: the room's refusal is not the page's: ${JSON.stringify(answer.words && answer.words[l])}`); }
   } else if (line.code !== 0) bad.push(`the command line failed (exit ${line.code}): ${line.stderr.trim()}`);
@@ -332,7 +332,9 @@ async function main() {
     // The visitor's own list of where products stand (people --where): the page and the command line agree on the whole answer;
     // without --parts both ask which part of a code is the aisle (the page as data, listAsk).
     "room-where": { file: path.join(dir, "room.csv"), bytes: Buffer.from(csvText(small.head)), room: { text: "length=7.2 width=1.5 per-shelf=5", object: { aisleLengthM: 7.2, aisleWidthM: 1.5, productsPerShelf: 5 } }, where: { file: path.join(dir, "where.csv"), text: whereText(small), parts: "aisle=1 bay=2 shelf=3" } },
-    "room-where-ask": { file: path.join(dir, "room.csv"), bytes: Buffer.from(csvText(small.head)), refused: true, room: { text: "length=7.2 width=1.5 per-shelf=5", object: { aisleLengthM: 7.2, aisleWidthM: 1.5, productsPerShelf: 5 } }, where: { file: path.join(dir, "where.csv"), text: whereText(small) } },
+    "room-where-ask": { file: path.join(dir, "room.csv"), bytes: Buffer.from(csvText(small.head)), refused: true, room: { text: "length=7.2 width=1.5 per-shelf=5", object: { aisleLengthM: 7.2, aisleWidthM: 1.5, productsPerShelf: 5 } }, where: { file: path.join(dir, "where.csv"), text: whereText(small), asks: true } },
+    // A list without a room: refused as the command line refuses it (the list goes with a room).
+    "where-no-room": { file: path.join(dir, "room.csv"), bytes: Buffer.from(csvText(small.head)), refused: true, where: { file: path.join(dir, "where.csv"), text: whereText(small), parts: "aisle=1 bay=2 shelf=3" } },
     // A sentence about the question, not the rows: a day the file does not have is refused as the command line refuses it, not an error of the page.
     noday: { file: path.join(dir, "days-one.csv"), bytes: Buffer.from([daysRows().head.join(","), ...daysRows().rows.map((r) => r.join(","))].join("\r\n") + "\r\n"), refused: true, day: "2023-02-01" },
   };

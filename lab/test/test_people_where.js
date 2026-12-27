@@ -30,7 +30,7 @@ const listText = (rows) => ["Product,Location", ...rows.map(([p, c]) => `${p},${
 
 // The three lists.
 const LISTS = [
-  { name: "letters in the bays", file: WEBSHOP, room: "length=6", parts: "aisle=1 bay=2 shelf=3", numbering: "bay1=back sides=along",
+  { name: "letters in the bays", file: WEBSHOP, room: "length=6", parts: "aisle=1 bay=2 shelf=3", numbering: "bay1=back sides=along", drop: 6,
     rows: (skus) => skus.map((p, i) => [p, `${"PQR"[i % 3]}-${"ABCDE"[Math.floor(i / 3) % 5]}-${1 + (Math.floor(i / 15) % 4)}`]) },
   { name: "odd and even bays facing", file: SINGLE, room: "length=7.2 per-shelf=10", parts: "aisle=1 bay=2 shelf=3", numbering: null,
     rows: (skus) => skus.map((p, i) => [p, `${String(10 + 2 * (i % 4)).padStart(2, "0")}-${String(1 + (Math.floor(i / 4) % 12)).padStart(2, "0")}-${"ABC"[Math.floor(i / 48) % 3]}`]) },
@@ -41,7 +41,7 @@ const LISTS = [
 (async () => {
   try {
     for (const L of LISTS) {
-      const text = fs.readFileSync(L.file, "utf8"), list = listText(L.rows(skusOf(L.file)));
+      const all = skusOf(L.file), text = fs.readFileSync(L.file, "utf8"), list = listText(L.rows(all).filter(([p]) => !all.slice(-(L.drop ?? 0)).includes(p) || !L.drop));
       const input = { room: L.room, parts: L.parts, ...(L.numbering && { numbering: L.numbering }) };
       const q = open({ text, encoding: null, where: { text: list } }, input, null), day = q.forDay(q.asks.at(-1)), base = q.base("day.csv", day, { packers: 2 });
       // What the list says, independently: its reader and placeList on the same room and way.
@@ -54,16 +54,21 @@ const LISTS = [
       const { layout } = compileBlock([], {}, "BLOCK", base.layout, 2, base.layout.placement), played = new Map();
       const refs = base.layout.placement.map(([, product]) => product);
       for (const l of layout.locs) for (const [k] of l.cells) played.set(refs[k], l.id);
-      let n = 0;
+      let n = 0, free = 0;
       for (const product of refs) {
-        assert.equal(counted.get(product), p.list[product], `${L.name}: ${product} in the count against the list`);
-        assert.equal(played.get(product), p.list[product], `${L.name}: ${product} in the played room against the list`);
-        n++;
+        assert.equal(played.get(product), counted.get(product), `${L.name}: ${product} in the played room against the count`);
+        if (w.places.has(product) || w.places.has(product.split("|")[0])) { assert.equal(counted.get(product), p.list[product], `${L.name}: ${product} in the count against the list`); n++; }
+        else { assert.ok(counted.get(product), `${L.name}: ${product}, not in the list, has a place`); free++; }
       }
-      assert.equal(n, Object.keys(p.list).length, `${L.name}: every product of the list placed`);
+      assert.equal(refs.length, all.length, `${L.name}: every ordered product placed`);
       const x = day.room.data.where;
-      assert.deepEqual([x.placed, x.unplaced, x.moved], [w.places.size, w.unplaced.length, p.moved]);
-      ok(`${L.name}: ${n} products, each at the same place in the list, the count and the played room (${x.moved} moved to the nearest free shelf, ${x.several} at several places)`);
+      assert.deepEqual([x.placed, x.unplaced, x.moved, free], [w.places.size, w.unplaced.length, p.moved, w.unplaced.length]);
+      if (L.drop) assert.equal(x.unplaced, L.drop);
+      const said = roomSentences(day.room.data, "en").join(" ");
+      assert.ok(said.includes(`Your list gives a place to ${x.placed} of the ${x.placed + x.unplaced} products ordered${x.unplaced ? `; the other ${x.unplaced} have none and stand on the free shelves in no order` : ""}.`), said);
+      if (x.moved) assert.ok(said.includes(`${x.moved} ${x.moved === 1 ? "product does" : "products do"} not fit on`), said);
+      if (x.several) assert.ok(said.includes(`${x.several} products stand in more than one place`), said);
+      ok(`${L.name}: ${n} products at the list's place in the count and in the played room, ${free} not in the list on free shelves, count and room the same (${x.moved} moved to the nearest free shelf, ${x.several} at several places); said so`);
       if (L.name === "products at several places") {
         assert.ok(x.several > 0);
         // A product at two places is picked from the one nearest packing: its place in the room is the nearer code's.
@@ -89,6 +94,16 @@ const LISTS = [
       ok(`by hand: ${product} at Q-B-2 stands in aisle 2, shelf 2, bay 2 from the back wall (${back}) or, bay 1 at packing, bay 4 (${front})`);
     }
 
+    // By hand, odd and even facing (the second list, bay 1 at packing, the way taken when not said): in 7.2 m an aisle has 6 bays a
+    // side; bays 05 and 06 face each other 3rd from packing, which the place ids (from the back wall) call bay 04, on the two sides.
+    {
+      const L = LISTS[1], text = fs.readFileSync(L.file, "utf8"), rows = L.rows(skusOf(L.file)), at = (c) => rows.find(([, x]) => x === c)[0];
+      const q = open({ text, encoding: null, where: { text: listText(rows) } }, { room: L.room, parts: L.parts }, null), id = new Map(q.forDay(q.asks.at(-1)).room.layout.placement.map(([i, p]) => [p, i]));
+      const odd = id.get(at("12-05-A")), even = id.get(at("12-06-A"));
+      assert.match(odd, /^02-[NS]-04-1$/, odd); assert.match(even, /^02-[NS]-04-1$/, even); assert.notEqual(odd, even);
+      ok(`by hand, odd and even facing: 12-05-A and 12-06-A stand across aisle 2 from each other, 3rd bay from packing (${odd}, ${even})`);
+    }
+
     // The same refusals and questions as rooms --where, in its words.
     const say = async (input, pattern, what) => { await assert.rejects(call("people", { file: WEBSHOP, ...input }, ctx), pattern, what); };
     const listFile = path.join(home, "list.csv"), rows = LISTS[0].rows(skusOf(WEBSHOP));
@@ -99,7 +114,16 @@ const LISTS = [
     fs.writeFileSync(path.join(home, "few.csv"), listText(rows.slice(0, 10)));
     await say({ room: "length=6", where: path.join(home, "few.csv"), parts: "aisle=1 bay=2 shelf=3" }, /Your list has a place for 10 of the 58 products ordered \(fewer than half\)/, "a list of other names");
     await say({ room: "aisles=5 length=6", where: listFile, parts: "aisle=1 bay=2 shelf=3" }, /Your list has 3 aisles and --now says 5/, "the list's aisles against the room's");
-    ok("refused and asked as rooms --where: the parts, a list without a room, parts without a list, a list of other names, other aisles");
+    // A list's column it is not sure of: asked with the option that names the list's columns, which then reads it.
+    const styled = path.join(home, "style.csv");
+    fs.writeFileSync(styled, listText(rows).replace(/^Product,Location/, "Style,Location"));
+    await say({ room: "length=6", where: styled, parts: "aisle=1 bay=2 shelf=3" }, /Is the product in "Style" .*Add --where-column "product=Style" to say so\./, "the list's column asked");
+    const named = open({ text: fs.readFileSync(WEBSHOP, "utf8"), encoding: null, where: { text: fs.readFileSync(styled, "utf8") } }, { room: "length=6", parts: "aisle=1 bay=2 shelf=3", whereColumns: { product: "Style" } }, null);
+    assert.equal(named.forDay(named.asks.at(-1)).room.data.where.placed, 58);
+    // An order file its reader refuses is refused by it first, with a list as with a full room.
+    const bad = path.resolve(__dirname, "../../src/ask/examples/refused.csv");
+    await assert.rejects(call("people", { file: bad, room: "length=6", where: listFile, parts: "aisle=1 bay=2 shelf=3" }, ctx), /^Error: orders: line 3: quantity/, "the order file's own sentence");
+    ok("refused and asked as rooms --where: the parts, a list without a room, parts without a list, a list of other names, other aisles, the list's column; a bad order file by its reader first");
 
     // The sentence, and one engine run with the list.
     const r = await call("people", { file: WEBSHOP, room: "length=6", where: listFile, parts: "aisle=1 bay=2 shelf=3", numbering: "bay1=back sides=along", maxPickers: 2, seeds: [1] }, ctx);
