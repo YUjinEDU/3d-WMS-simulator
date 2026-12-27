@@ -9,7 +9,8 @@ Not a programmer? Give an AI agent a sentence from the recipes: [English](recipe
 ## How many pickers do I need?
 
 ```bash
-node lab/cli.js people my_orders.csv                         # nothing else needed
+node lab/cli.js people lab/samples/people/webshop.csv              # a made-up web shop, to see an answer (about 30 s)
+node lab/cli.js people my_orders.csv                         # your own file; nothing else needed, not even npm install
 node lab/cli.js people my_orders.csv --deadline 11:30        # the smallest crew that has every order packed by 11:30
 node lab/cli.js people my_orders.csv --start 08:00 --packers 3 --maxPickers 6 --seeds 1,2,3,4,5
 ```

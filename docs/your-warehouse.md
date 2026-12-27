@@ -111,7 +111,7 @@ It does not matter much here: a hall of 20 aisles of 30 m (68 m × 38 m, the lar
 
 > … Plan 1 picker and 1 packer: on every try the last order is packed by 10:20 (09:41 on the best try), so your deadline of 12:00 holds. In a shop this small one person often picks and packs. The model keeps the two jobs apart, so 1 picker and 1 packer means 2 people here, not 2 jobs one person shares. A second picker would still bring it 42 min earlier, if you want room to spare.
 
-**What the owner does with it.** One person picks and packs and is done in the morning; a second brings the finish 42 minutes earlier. What moves it more than the room is what the person
+**What you would do with it.** One person picks and packs and is done in the morning; a second brings the finish 42 minutes earlier. What moves it more than the room is what the person
 carries: with a basket of 8 instead of 4 the same plan finishes by 09:58 instead of 10:20 on the slowest try, and 17 minutes earlier on average. Walking is small:
 the rooms tool counts 8 minutes of walking for the whole day against about two hours of picking. Moving shelves in a garage is not worth it.
 
@@ -138,7 +138,7 @@ and "enough" means "one more picker saves little". With the deadline of a workin
 
 > Plan 2 pickers and 2 packers: on every try the last order is packed within 4 h 13 min (3 h 05 min on the best try), so your deadline of 8 h 00 min holds. With 1 picker it is too late on 1 of 3 tries. A third picker would save 1 min, which is little (under 10 min).
 
-**What the owner does with it.** Two pickers and two packers; one picker is a gamble. The packers are the limit (the answer says "Packing sets the finish").
+**What you would do with it.** Two pickers and two packers; one picker is a gamble. The packers are the limit (the answer says "Packing sets the finish").
 Whether to move shelves: in the form, press *What if I change it?* and then *One aisle more, each shorter*; the rooms tool says
 
 > One aisle more, each 1.2 m shorter: people walk about the same. Not worth moving shelves for.
@@ -162,7 +162,7 @@ node lab/cli.js rooms lab/samples/people/single_lines.csv --now "aisles=6 length
 
 > Plan 4 pickers and 2 packers: on every try the last order is packed by 11:14 (11:09 on the best try), so your deadline of 11:30 holds. With 3 pickers it is too late on 1 of 3 tries. A fifth picker would save 2 min, which is little (under 11 min).
 
-**What the owner does with it.** Four pickers and two packers for the morning; three would be a risk on a bad day. The room is not the cause: the same count in 10 aisles of 11.4 m (two aisles fewer)
+**What you would do with it.** Four pickers and two packers for the morning; three would be a risk on a bad day. The room is not the cause: the same count in 10 aisles of 11.4 m (two aisles fewer)
 walks 1 % more ("Not worth moving shelves for"). With `--pass no` (command line; the form does not ask) the rooms answer adds that the busiest aisle alone is in use 46 minutes a day,
 far below the morning, so a cart that blocks an aisle is not what limits this shop. A cart of more than 24 boxes would not change the answer (48 gave the same table): a trip is closed after 24 units of orders.
 

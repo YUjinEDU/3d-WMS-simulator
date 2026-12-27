@@ -115,5 +115,9 @@ module.exports = { start, createServer };
 
 if (require.main === module) {
   const staleServed = guardBundle();
-  start({ root, port: Number(process.env.PORT || 3001), stale: staleServed }).then(({ url }) => console.log(`Serving dist/ at ${url}`));
+  start({ root, port: Number(process.env.PORT || 3001), stale: staleServed }).then(({ url }) => console.log(`Serving dist/ at ${url}`), (e) => {
+    // a stranger's first run: a plain sentence, not a stack trace
+    console.error(e.code === "EADDRINUSE" ? `Port ${process.env.PORT || 3001} is already in use (another copy of this page, perhaps). Use another: PORT=3002 npm start (in PowerShell: $env:PORT=3002; npm start).` : `Could not start the server: ${e.message}`);
+    process.exit(1);
+  });
 }
