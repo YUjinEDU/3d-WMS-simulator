@@ -20,14 +20,13 @@
   }));
   const noWords = () => { app.textContent = NO_WORDS; app.setAttribute("data-ready", "no-words"); };
   let state = { kind: "running", label: "example" }, example = null, whyAnswer = null, request = null, controller = null, said = "";
-  // The day played through (race.js and answers/race.json, loaded after the page is there): for the example, kept across redraws.
+  // The day played through (race.js, race.css, answers/race.json), loaded after the page; kept across redraws.
   let raceData = null, raceShown = null;
   const raceScript = () => (window.AskRace ? Promise.resolve() : new Promise((done, fail) => {
     const s = document.createElement("script");
     s.src = at("race.js");
     s.addEventListener("load", () => (window.AskRace ? done() : fail(Error(s.src))));
     s.addEventListener("error", () => fail(Error(s.src)));
-    // its style comes with it (race.css): style-src 'self' allows a sheet from the page's own folder
     const css = document.createElement("link");
     css.rel = "stylesheet"; css.href = at("race.css");
     document.head.append(css, s);

@@ -100,6 +100,11 @@ const STATES = [
   { name: "read-hostile", state: { kind: "final", label: "yours", fileName: HOSTILE[5], answer: { ...SAVED.example, header: HOSTILE.slice(0, 5), orders: { ...SAVED.example.orders, columns: { order: HOSTILE[0], sku: HOSTILE[4], qty: HOSTILE[2] } } } } },
 ];
 const strings = (x, out = []) => { if (typeof x === "string") out.push(x); else if (x && typeof x === "object") for (const v of Object.values(x)) strings(v, out); return out; };
+// The chart counts pickers; its caption says with how many packers (the answer's, decision.chartPackers), each day too.
+for (const W of [EN, KO]) for (const name of ["example", "week"]) {
+  const m = Content.contentOf({ kind: "final", label: "yours", fileName: "x", answer: SAVED[name] }, W), charts = m.chart ? [m.chart] : m.parts.map((p) => p.chart).filter(Boolean);
+  ok(charts.length > 0 && charts.every((c) => c.packers === W.chartPackers(2)), `${W.lang} ${name}: the chart says with how many packers`);
+}
 // The day played through (race.js over answers/race.json): the trace reads back, the rooms end at the answer's finishes, and the
 // words around the picture are whole in both languages.
 {

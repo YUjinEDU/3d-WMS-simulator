@@ -62,7 +62,7 @@
       for (const r of near.length >= 2 ? near : drawn) values.push(r.min, r.max);
       const deadline = d.deadlineMin === null || d.deadlineMin === undefined ? null : { at: o + d.deadlineMin };
       if (deadline) values.push(deadline.at);
-      charts.push({ title, rows, drawn, deadline });
+      charts.push({ title, rows, drawn, deadline, packers: d.chartPackers ?? null });
     }
     if (!values.length) return list.map(() => null);
     const at = (t) => (timed ? clock(t) : W.duration(t)), lo = Math.min(...values), top = Math.max(...values), span = top - lo;
@@ -76,7 +76,7 @@
     return charts.map((c, i) => {
       if (!c) return null;
       for (const r of c.drawn) Object.assign(r, { meanText: at(r.mean), beyond: r.max > to, note: r.kind === "scout" ? W.oneTry : r.kind === "failed" ? W.failed : r.chosen ? W.chosen : "", title: W.rowTitle(r.pickers, at(r.mean), at(r.min), at(r.max)) });
-      return { title: c.title, key: i === list.length - 1 ? W.chartKey : null, rows: c.rows, deadline: c.deadline && { at: c.deadline.at, text: W.deadline(at(c.deadline.at)) }, axis: { from, to, ticks } };
+      return { title: c.title, packers: c.packers === null ? null : W.chartPackers(c.packers), key: i === list.length - 1 ? W.chartKey : null, rows: c.rows, deadline: c.deadline && { at: c.deadline.at, text: W.deadline(at(c.deadline.at)) }, axis: { from, to, ticks } };
     });
   }
   const chartOf = (answer, W, running) => chartsOf([{ decision: answer.decision, title: W.chartTitle }], W, running)[0];
