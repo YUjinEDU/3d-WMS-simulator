@@ -18,7 +18,7 @@
 That is one real day of a shoe warehouse: 208 orders, played through person by person. Which picker is the last one worth
 hiring in *your* warehouse? Give it a day of your orders and it tells you, in about a minute, on your own computer.
 
-| Pickers | Last order packed | The last picker you added saved | Time waiting in aisles |
+| Pickers | Done at | One more saved | Waiting in aisles |
 |:---:|:---:|:---:|:---:|
 | 2 | 14:00 | | 2 % |
 | **3** | **12:20** | **99 min** | 5 % |
