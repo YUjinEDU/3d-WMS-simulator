@@ -169,6 +169,12 @@ const store = (init = {}) => { const m = new Map(Object.entries(init)); return {
       card.seeking(0.43); assert.equal(see.hidden, false); assert.match(see.textContent, /43/);
       card.seen({ kind: "start", count: 31, out: 2, of: 2, busy: 0, place: null }); assert.match(see.textContent, /31/);
       card.finish({ matched: true, clock: "14:54", minute: 440, said: null }); assert.equal(see.hidden, true);
+      // the camera sentence only where the camera follows a picker
+      assert.doesNotMatch(note.textContent, lang === "en" ? /press 1/ : /1번 키/);
+      const follows = own.dayCard(whySeen, { again() {}, follows: true }).element.children[2];
+      assert.match(follows.textContent, lang === "en" ? /press 1 for the whole floor/ : /1번 키/);
+      const plain = own.dayCard(seen, { again() {}, follows: true }).element.children[2];
+      assert.match(plain.textContent, lang === "en" ? /press 1 for the whole floor/ : /1번 키/);
     });
   }
   setLang("en");
