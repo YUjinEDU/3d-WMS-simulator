@@ -34,17 +34,22 @@
   }
 
   /** The words around the picture: caption, the sentence for a screen reader, each room's finish beside the answer's. */
+  // A day that climbs (data.climb, lab/lib/race.js climbRace): the rooms are the crews the answer names, fewest people first,
+  // each with its own packers; none of them is "the answer", so none is marked, and each is set against the first.
+  const crewOf = (data, W, c) => (data.climb ? W.raceCrew(c.pickers, c.packers) : W.pickers(c.pickers));
   function wordsOf(data, W) {
-    const o = data.origin === null ? 0 : data.origin, a = data.crews.find((c) => c.pickers === data.answer);
+    const o = data.origin === null ? 0 : data.origin, same = (c) => c.pickers === data.answer && (c.packers === undefined || data.packers === null || data.packers === undefined || c.packers === data.packers);
+    const a = data.climb ? data.crews[0] : data.crews.find(same);
     const finish = (c) => (data.origin === null ? W.duration(c.packedAt) : clock(o + c.packedAt));
     const rooms = data.crews.map((c) => {
       const d = Math.round(c.packedAt) - Math.round(a.packedAt);
-      return { pickers: c.pickers, answer: c === a, finish: finish(c), versus: c === a ? null : d > 0 ? W.raceLater(d, a.pickers) : d < 0 ? W.raceEarlier(-d, a.pickers) : W.raceSame(a.pickers), short: c === a ? null : W.raceShort(d) };
+      const versus = c === a ? null : data.climb ? W.raceVersusCrew(d, crewOf(data, W, a)) : d > 0 ? W.raceLater(d, a.pickers) : d < 0 ? W.raceEarlier(-d, a.pickers) : W.raceSame(a.pickers);
+      return { pickers: c.pickers, packers: c.packers, label: crewOf(data, W, c), answer: !data.climb && c === a, finish: finish(c), versus, short: c === a ? null : W.raceShort(d) };
     });
     const mean = a.mean === null ? null : data.origin === null ? W.duration(a.mean) : clock(o + a.mean), off = a.mean === null ? 0 : Math.abs(a.packedAt - a.mean);
     const extra = data.crews.filter((c) => !c.tried).map((c) => c.pickers);
     return { rooms, caption: [W.raceCaption(data.seeds, off >= 3 ? { shown: finish(a), mean } : null), extra.length ? W.raceExtra(extra) : ""].filter(Boolean).join(" "),
-      summary: W.raceSummary(rooms.map((r) => [r.pickers, r.finish])) };
+      summary: data.climb ? W.raceSummaryCrews(rooms.map((r) => [r.label, r.finish])) : W.raceSummary(rooms.map((r) => [r.pickers, r.finish])) };
   }
 
   /** data: a race (answers/race.json, or the engine's race()), or "preparing": its place kept, a line that it comes. */
@@ -68,8 +73,8 @@
       const canvas = el("canvas", { "aria-hidden": "true" }), at_ = el("b", { class: "at" }), vs = el("span", { class: "vs" }), vsShort = el("span", { class: "vs short" });
       const done = el("div", { class: "done", hidden: "" }, el("span", { class: "check", "aria-hidden": "true" }), el("span", { class: "plate" }, at_, vs, vsShort)); // a plate: the words stay readable over the plan
       const count = el("span", { class: "count" }), packed = el("span", { class: "packed" }), came = el("span", { class: "came" });
-      const node = el("div", { class: `room${r.pickers === data.answer ? " chosen" : ""}` }, el("div", { class: "map" }, canvas, done),
-        el("p", { class: "crew" }, el("b", null, W.pickers(r.pickers)), count), el("div", { class: "bar", "aria-hidden": "true" }, came, packed));
+      const node = el("div", { class: `room${said.rooms[k].answer ? " chosen" : ""}` }, el("div", { class: "map" }, canvas, done),
+        el("p", { class: "crew" }, el("b", null, said.rooms[k].label), count), el("div", { class: "bar", "aria-hidden": "true" }, came, packed));
       at_.textContent = said.rooms[k].finish;
       vs.textContent = said.rooms[k].versus || "";
       vsShort.textContent = said.rooms[k].short || ""; // narrow screens: "+79 min"

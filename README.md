@@ -1,6 +1,15 @@
 <h1 align="center">warehouse-whatif</h1>
 
+<p align="center">
+  <a href="https://github.com/YUjinEDU/3d-WMS-simulator/actions/workflows/warehouse.yml?query=branch%3Amain"><img src="https://github.com/YUjinEDU/3d-WMS-simulator/actions/workflows/warehouse.yml/badge.svg?branch=main" alt="The checks on main" height="20"></a>
+  <a href="LICENSE"><img src="docs/img/readme/badge-mit.svg" alt="Licence: MIT" height="20"></a>
+</p>
+
 <p align="center"><b>Drop in your order file, draw your warehouse, and see how the day goes before you hire people or move shelves.</b></p>
+
+<!-- published: open both blocks marked so (here and at the top of "Try it") when the page answers at its address.
+<h3 align="center"><a href="https://yujinedu.github.io/3d-WMS-simulator/">Open it in your browser</a></h3>
+published -->
 
 <p align="center">
   <a href="#try-it-with-your-own-orders">Try it</a> ·
@@ -36,6 +45,8 @@ Drop a CSV or Excel export from your shop or WMS on the page, then give the room
 how many shelves one above the other, and what people carry. The drawing follows every number, and the answer is for
 that room. **Your file never leaves your computer:** the whole simulation runs in the browser tab, with no server and no
 account.
+
+**What to measure:** seven numbers, ten minutes with a tape measure or your own steps. [Put in your own warehouse](docs/your-warehouse.md)
 
 <sub>The candle shop in the pictures is made up: 5 days before Christmas, 158 to 236 orders a day, 65 products. Make its file with <code>node src/ask/make/candles_csv.js candles.csv</code>.</sub>
 
@@ -74,6 +85,11 @@ products stand in no particular order today, moving the best sellers into the ai
 
 ## Try it with your own orders
 
+<!-- published
+**Nothing to install:** open <https://yujinedu.github.io/3d-WMS-simulator/> and drop your file. It runs in your browser tab, and the file stays on your computer.
+
+**Or on your computer,** with the command line and the same engine:
+published -->
 You need [Git](https://git-scm.com/downloads) and [Node.js](https://nodejs.org/) 20 or newer.
 
 ```bash
@@ -112,9 +128,6 @@ Then open <http://localhost:3001/> and drop your file. The 3D warehouse is at <h
 
 </details>
 
-<!-- When the page is published, uncomment this block, put in the real address, and move it to the top of this section.
-**Nothing to install:** open https://<owner>.github.io/<repository>/ and drop your file.
--->
 <!-- When the package is on npm (not decided), add:
 ```bash
 npx warehouse-whatif people orders.csv

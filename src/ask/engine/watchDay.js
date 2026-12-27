@@ -32,6 +32,19 @@ function dayFrom({ frozen, record, plan, answer, versions }) {
 }
 
 /**
+ * "Show me in 3D" of the third answer ("Why are we late?"): the try the answer's longest stretch is on (its seed, the crew the question gave), shown from the
+ * minute inside the stretch at which most late orders wait (lab/lib/why.js peakOf, docs/design/why-late.md). why: the why tool's output (decision.stretch with
+ * its peak, ctx.question); frozen: that try's job as spec.js freeze made it; record: its trial record. Throws a sentence when there is no moment to show.
+ */
+function whyDayFrom({ why, frozen, record, origin, versions }) {
+  const st = why.decision && why.decision.stretch, kind = st && st.place && st.place.kind;
+  if (!st || !st.peak || !["start", "packing", "aisle"].includes(kind)) throw Error("This answer names no place and moment that the 3D view can show.");
+  const { warehouse } = floor(frozen.job, frozen.inputs);
+  return makeDay({ job: frozen.job, orders: ownOrders(frozen.job, frozen.inputs, warehouse), record, versions, origin, said: null,
+    moment: { tick: st.peak.tick, kind, place: kind === "aisle" ? st.place.id : null, deadline: why.ctx.question.deadlineMin ?? null } });
+}
+
+/**
  * The text for the last answer of the page. race: what the engine kept of the answer (people.js ctx.onRace: { plan, day, frozen }); null when the answer has
  * no crew to show or is of several days. runTrials: the engine's trials (trials.js), which finds the try again in the store when the answer ran it.
  * pickers: which crew of the plan; the answer's own when not given.
@@ -51,4 +64,4 @@ function keepDay(text, storage) {
   try { (storage || localStorage).setItem(KEY, text); return { ok: true }; } catch (e) { return { ok: false, why: "blocked" }; }
 }
 
-module.exports = { watchDay, dayFrom, keepDay, saidOf, KEY };
+module.exports = { watchDay, dayFrom, whyDayFrom, keepDay, saidOf, KEY };

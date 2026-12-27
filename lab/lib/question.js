@@ -229,11 +229,15 @@ function open(source, input, warehouseIn) {
     /** What the answer says about the file (after the stock and layout sentences): the sheet, the day, the clock, the start, the SKUs, the encoding, the reader's warnings, units, waves. */
     fileSentences(w, day, { noStart = false, at } = {}) {
       const k = day.origin !== null, clock = at ?? ((min) => (k ? w.clock(day.origin + min) : w.duration(min)));
-      return [...(note ? [note] : []), ...(day.day ? [w.day(day.day.used, day.day.by, day.day.all)] : []), ...day.notes,
-        day.dateOnly ? w.dateOnly(day.timeColumn) : day.timeColumn ? w.timesFrom(day.timeColumn, clock(0)) : w.noTimes(input.start ?? null),
+      // What the owner can change, by how much it can move the answer (item size, the day of work, a row's time, the day), then how the file was read.
+      // "Every order has the same time" is the reader's sentence about release modes: untrue when the orders waited for the start of the day of work.
+      const warned = day.warnings.filter((x) => !/^No time column|^Orders span/.test(x) && !(day.readNotes ?? []).includes(x) && !(day.workday && /^Every order has the same time/.test(x)));
+      return [...(day.room ? [] : [w.space(size.perShoeBox, size.unitsPerBox)]), ...(day.workday ? [w.workdayDetail(day.workday)] : []),
         ...(day.workday?.assumed.start ? [] : day.clamped ? [w.startClamp(input.start, day.clamped)] : noStart && day.timeColumn && k && !input.start ? [w.noStart(clock(0))] : []),
-        ...(day.mapping ? [w.mapping] : []), ...(encoding ? [w.encoding(encoding)] : []), ...day.warnings.filter((x) => !/^No time column|^Orders span/.test(x) && !(day.readNotes ?? []).includes(x)),
-        ...(day.read.columns.qty !== undefined ? [w.units(input.unitSec ?? VISIT_UNIT_SEC, input.unitSec !== undefined)] : []), ...(day.room ? [] : [w.space(size.perShoeBox, size.unitsPerBox), w.waves(options.linesPerWave, options.waveWindowMin, size.unitsPerBox)])]; // a room: the tote's sentences are the room's (peopleRoomWords.js)
+        ...(day.read.columns.qty !== undefined ? [w.units(input.unitSec ?? VISIT_UNIT_SEC, input.unitSec !== undefined)] : []), ...(day.day ? [w.day(day.day.used, day.day.by, day.day.all)] : []),
+        ...(day.room ? [] : [w.waves(options.linesPerWave, options.waveWindowMin, size.unitsPerBox)]), // a room: the tote's sentences are the room's (peopleRoomWords.js)
+        ...(note ? [note] : []), ...day.notes, day.dateOnly ? w.dateOnly(day.timeColumn) : day.timeColumn ? w.timesFrom(day.timeColumn, clock(0)) : w.noTimes(input.start ?? null),
+        ...(day.mapping ? [w.mapping] : []), ...(encoding ? [w.encoding(encoding)] : []), ...warned];
     },
   };
 }

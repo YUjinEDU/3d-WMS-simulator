@@ -219,6 +219,21 @@ class FootwearSimulator {
     this.hoverDirty = true;
   }
 
+  // The camera for a day shown from a moment (Page.ownDay; payload moment { kind, place }): where it happens, set at once. The start, where pickers are waited for: the whole floor,
+  // to see how many are out; the packing benches (the welcome's view); an aisle: from its end, looking along it as the busiest-aisle preset does.
+  goMoment(moment) {
+    this.focus = null;
+    if (moment.kind === "packing") return this.goWelcome();
+    let view = this.presets[1];
+    if (moment.kind === "aisle") {
+      const traffic = this.timeline.sim.traffic, mine = this.locs.filter((l) => traffic.aisleIdAt(l.sx, this.T.z(l.aisleY)) === moment.place);
+      if (mine.length) { const x0 = Math.min(...mine.map((l) => l.sx)), z = this.T.z(mine[0].aisleY); view = { pos: new Vector3(x0 - 3.5, 1.7, z), target: new Vector3(x0 + 8, 1.4, z) }; }
+    }
+    this.nav.goTo(view.pos, view.target);
+    this.camera = this.nav.activeCamera;
+    this.hoverDirty = true;
+  }
+
   flyTo(pos, target) {
     this.nav.clearFollow();
     this.nav.setMode("orbit");

@@ -4,6 +4,7 @@
 //   first-<lang>-<scheme>-<width>.png   the first screen (1280 x 800 with the README column 838 px wide; 390 x 844 on a phone)
 //   whole-<lang>-<scheme>-<width>.png   the whole page
 //   ...-<lang>-swapped-...              the same with the race film and the section after it in the other order, to choose by
+//   ...-<lang>-published-...            the same with the blocks for the published page opened ("<!-- published" ... "published -->")
 // and weight.json: for each, the bytes of every picture the page downloaded and of those on its first screen.
 // Checks: GitHub renders it, every picture and every film loads (no 404), the pictures together weigh under 6 MB and those
 // of the first screen under 2 MB (light and dark: a <picture> downloads one of its sources), no console error. A README's
@@ -28,7 +29,9 @@ const CSS = `
 html { background: var(--bg); }
 /* GitHub names no Korean font: a reader's system has one. The runner has none, so Pretendard (the page's own, from
    node_modules) stands in for it, for Hangul only (unicode-range). */
-@font-face { font-family: "Korean stand-in"; src: url("/font/PretendardVariable.woff2") format("woff2"); font-weight: 45 920; unicode-range: U+1100-11FF, U+3130-318F, U+AC00-D7AF; }
+/* Static faces: with the variable one, headless Chrome drew the Hangul of the 24 px h2 headings as boxes. */
+@font-face { font-family: "Korean stand-in"; src: url("/font/Pretendard-Regular.woff2") format("woff2"); font-weight: 400; unicode-range: U+1100-11FF, U+3130-318F, U+AC00-D7AF; }
+@font-face { font-family: "Korean stand-in"; src: url("/font/Pretendard-Bold.woff2") format("woff2"); font-weight: 700; unicode-range: U+1100-11FF, U+3130-318F, U+AC00-D7AF; }
 body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, "Korean stand-in", sans-serif; }
 .box { box-sizing: border-box; max-width: 838px; margin: 24px auto; border: 1px solid var(--line); border-radius: 6px; padding: 32px; }
 @media (max-width: 600px) { .box { margin: 0; border: 0; border-radius: 0; padding: 16px; } }
@@ -40,6 +43,9 @@ code { font: 85% ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; backg
 pre { background: var(--code); padding: 16px; border-radius: 6px; overflow: auto; font-size: 85%; line-height: 1.45; } pre code { background: none; padding: 0; font-size: 100%; }
 table { border-collapse: collapse; display: block; overflow: auto; } td, th { border: 1px solid var(--line); padding: 6px 13px; } tr:nth-child(2n) { background: var(--code); }
 `;
+
+/** The README as it will be once the page is published: the blocks between "<!-- published" and "published -->" opened. */
+const published = (md) => (/<!-- published/.test(md) ? md.replace(/<!-- published[^\n]*\r?\n([\s\S]*?)\r?\npublished -->/g, "$1") : null);
 
 /** The README with the race film's block and the next section in the other order (null when the blocks are not found). */
 function swapped(md) {
@@ -60,7 +66,7 @@ async function render(markdown) {
   const pages = {};
   for (const [lang, file] of LANGS) {
     const md = fs.readFileSync(path.join(ROOT, file), "utf8");
-    for (const [variant, text] of [["", md], ["-swapped", swapped(md)]]) {
+    for (const [variant, text] of [["", md], ["-swapped", swapped(md)], ["-published", published(md)]]) {
       if (text === null) continue;
       // GitHub's sanitiser wraps the <img> of a <picture> in a link, so the browser's own choice of <source> no longer
       // applies; on github.com its themed-picture script chooses by the colour scheme (the only media GitHub documents for a
@@ -73,7 +79,7 @@ async function render(markdown) {
   const server = http.createServer((req, res) => {
     const p = decodeURIComponent(new URL(req.url, "http://x").pathname);
     if (pages[p]) { res.writeHead(200, { "Content-Type": TYPES[".html"], "Cache-Control": "no-store" }); return res.end(pages[p]); }
-    if (p === "/font/PretendardVariable.woff2") { res.writeHead(200, { "Content-Type": "font/woff2" }); return fs.createReadStream(path.join(ROOT, "node_modules/pretendard/dist/web/variable/woff2/PretendardVariable.woff2")).pipe(res); }
+    if (/^\/font\/Pretendard-(Regular|Bold)\.woff2$/.test(p)) { res.writeHead(200, { "Content-Type": "font/woff2" }); return fs.createReadStream(path.join(ROOT, "node_modules/pretendard/dist/web/static/woff2", path.basename(p))).pipe(res); }
     const real = path.resolve(ROOT, "." + p);
     if (!real.startsWith(path.join(ROOT, "docs") + path.sep) && !real.startsWith(path.join(ROOT, "src") + path.sep) || !fs.existsSync(real) || !fs.statSync(real).isFile()) {
       if (!/favicon/.test(p)) missing.push(p);
@@ -98,7 +104,7 @@ async function render(markdown) {
   try {
     await send("Network.enable");
     await send("Network.setCacheDisabled", { cacheDisabled: true });
-    for (const [lang] of LANGS) for (const variant of ["", "-swapped"]) for (const scheme of SCHEMES) for (const [w, h] of VIEWS) {
+    for (const [lang] of LANGS) for (const variant of ["", "-swapped", "-published"]) for (const scheme of SCHEMES) for (const [w, h] of VIEWS) {
       if (!pages[`/readme-${lang}${variant}.html`]) continue;
       const name = `${lang}${variant}-${scheme}-${w}`;
       bytes.clear();

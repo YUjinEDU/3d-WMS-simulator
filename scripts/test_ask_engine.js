@@ -275,7 +275,9 @@ async function compare(name, file, bytes, { refused = false, expectDifferent = f
     if (progress !== lastDay) bad.push(`progress ended at ${progress}, trials of the last day ${lastDay}`);
     // While it runs: the estimate before the first trial, the crews round by round, the last round's decision the answer's.
     const told = partials.find((p) => p.partial.trying);
-    if (!told || !(told.done === 0 && told.partial.trying.length > 0 && told.partial.trying.every(([pickers]) => pickers === 8))) bad.push(`what runs first is not said, or not the most pickers: ${JSON.stringify(told && told.partial.trying)}`);
+    // A day that climbs (every order there at the start and no deadline, crew.js climbOf) starts from 1 picker and 1 packer, any other at the most pickers.
+    const climbs = (got.parts ? got.parts.map((p) => p.decision) : [got.decision]).filter(Boolean)[0]?.mode === "climb", firstPickers = climbs ? 1 : 8;
+    if (!told || !(told.done === 0 && told.partial.trying.length > 0 && told.partial.trying.every(([pickers]) => pickers === firstPickers))) bad.push(`what runs first is not said, or not ${climbs ? "1 picker on a day that climbs" : "the most pickers"}: ${JSON.stringify(told && told.partial.trying)}`);
     const first = partials[0], last = partials.at(-1);
     if (!first || first.done !== 0 || !first.partial.estimate || !(first.partial.estimate.lowSec < first.partial.estimate.highSec)) bad.push(`no estimate before the first trial: ${JSON.stringify(first)}`);
     const decisions = want.trials ? [want.decision] : want.parts.filter((p) => p.trials).map((p) => p.decision); // one per day answered, in the order they are run

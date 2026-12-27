@@ -146,7 +146,7 @@ function render(decision, ctx, lang = "en") {
     if (decision.next) causes.push(w.next(w, w.cause[decision.next]));
     const s = decision.stretch;
     if (s) {
-      moment = { seed: s.seed, tick: s.tick, fromSec: s.fromSec, toSec: s.toSec, place: s.place.kind === "aisle" || s.place.kind === "corridor" ? s.place.id : s.place.kind, orders: s.orders };
+      moment = { seed: s.seed, tick: s.tick, fromSec: s.fromSec, toSec: s.toSec, place: s.place.kind === "aisle" || s.place.kind === "corridor" ? s.place.id : s.place.kind, orders: s.orders, ...(s.peak && { peak: s.peak }) };
       causes.push(s.place.kind === "start" ? w.pickerStretch(w, at(s.fromSec), at(s.toSec), s.orders, s.seed, s.tick)
         : w.stretch(w, w.cause[s.cause], w.place(s.place, s.place.racks ?? []), at(s.fromSec), at(s.toSec), dur(s.coveredSec), s.orders, s.seed, s.tick));
     }
@@ -172,6 +172,6 @@ function text(r, lang = "en") {
   const line = (cells) => cells.map((c, i) => c.padEnd(widths[i])).join("  ").trimEnd();
   return [...(r.reading ? [r.reading, ""] : []), r.answer, ...(r.causes ? ["", r.causes] : []), ...(r.table.rows.length ? ["", line(r.table.columns), ...r.table.rows.map(line), r.table.note] : []),
     ...(r.problems.length ? ["", w.problemsHead, ...r.problems.map((p) => "- " + p)] : []),
-    "", w.assumedHead, ...r.assumptions.map((a) => "- " + a), ""].join("\n");
+    "", w.assumedHead, ...r.assumptions.map((a) => "- " + a), ...(r.also?.length ? ["", require("./crewWords").words(lang).also(r.also)] : []), ""].join("\n");
 }
 module.exports = { render, text, words, LANGS };
