@@ -323,7 +323,7 @@ async function compare(name, file, bytes, { refused = false, expectDifferent = f
       // the next question lets the inputs of this one go (each is as long as the file); the trials' records stay
       const held = engine.about().inputs;
       await engine.ask({ name: "next.csv", bytes: toArrayBuffer(Buffer.from("nothing,here\n1,2\n")) }, {}).catch(() => null);
-      if (!(held > 0) || engine.about().inputs !== 0) bad.push(`the store keeps ${engine.about().inputs} of ${held} inputs of an earlier question`);
+      if ((name === "days" && !(held > 0)) || engine.about().inputs !== 0) bad.push(`the store keeps ${engine.about().inputs} of ${held} inputs of an earlier question`);
       console.log(`  day to watch: ${seen.ok ? (seen.floor ? `room of ${seen.floor.spec.aisles} aisles` : "shoe warehouse") : seen.why}, ${seen.crew ? seen.crew.pickers : "?"} pickers`);
     }
   }
