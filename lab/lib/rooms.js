@@ -163,7 +163,7 @@ function compare(inputs, now, then, { productsKept = null, pass = null } = {}) {
       const runs = seeds.map((seed) => {
         const pl = placesOf(r, seed);
         if (!target || target === r) {
-          const c = rc.compareRooms(nowRoom, thenRoom, day, pl, { parts: "exact", closeUp: r === "scattered" });
+          const c = rc.compareRooms(nowRoom, thenRoom, day, pl, { parts: "exact", closeUp: r === "scattered" && seed === SEEDS[0], moves: false });
           return { now: c.now, then: c.changed, parts: c.parts && c.parts.exact ? c.parts : null, closeUp: c.closeUp };
         }
         const a = rc.countRoom(nowRoom, day, pl);
@@ -177,7 +177,8 @@ function compare(inputs, now, then, { productsKept = null, pass = null } = {}) {
         min: minutes(thenM - nowM), nowMin: minutes(nowM),
         busiest: { now: avg(runs.map((x) => x.now.occupancy.busiest.minutes)), then: avg(runs.map((x) => x.then.occupancy.busiest.minutes)), nowShare: avg(runs.map((x) => x.now.occupancy.busiest.share)), thenShare: avg(runs.map((x) => x.then.occupancy.busiest.share)) },
         parts: runs.every((x) => x.parts) ? { places: avg(runs.map((x) => x.parts.places.metres)) / nowM, shape: avg(runs.map((x) => x.parts.shape.metres)) / nowM } : null,
-        closeUp: runs.every((x) => x.closeUp) ? avg(runs.map((x) => x.closeUp.diff.metres)) / nowM : null });
+        // Closing up, the side note that costs no shelf: on the first scattered map only (one count a day instead of three).
+        closeUp: runs[0].closeUp ? runs[0].closeUp.diff.metres / runs[0].now.walking.metres : null });
     }
     const pct = stat(per.map((x) => x.pct)), bySeed = seeds.map((_, k) => avg(per.map((x) => x.bySeed[k])));
     // The verdict: the mean over the days against the 2 % margin; scattered also needs every map on the same side.
@@ -186,7 +187,7 @@ function compare(inputs, now, then, { productsKept = null, pass = null } = {}) {
     out.rules.push({ rule: r, verdict: split ? "unclear" : verdict, pct, minutes: stat(per.map((x) => x.min)), nowMinutes: stat(per.map((x) => x.nowMin)), bySeed: seeds[0] === null ? null : bySeed, seeds: seeds[0] === null ? null : seeds,
       daysOver: per.filter((x) => Math.abs(x.pct) > MARGIN).length, busiest: { now: stat(per.map((x) => x.busiest.now)), then: stat(per.map((x) => x.busiest.then)), nowShare: avg(per.map((x) => x.busiest.nowShare)), thenShare: avg(per.map((x) => x.busiest.thenShare)) },
       parts: per.every((x) => x.parts) ? { places: avg(per.map((x) => x.parts.places)), shape: avg(per.map((x) => x.parts.shape)) } : null,
-      closeUp: per.every((x) => x.closeUp !== null) ? stat(per.map((x) => x.closeUp)) : null, perDay: per });
+      closeUp: per.every((x) => x.closeUp !== null) ? stat(per.map((x) => x.closeUp)) : null, closeUpSeed: r === "scattered" ? SEEDS[0] : null, perDay: per });
   }
   const kinds = new Set(out.rules.map((x) => x.verdict));
   out.verdict = kinds.size === 1 ? [...kinds][0] : "depends";

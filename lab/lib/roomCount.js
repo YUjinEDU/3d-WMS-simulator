@@ -120,7 +120,12 @@ function geometryOf(room) {
  * distance from I/O along the front cross aisle and into the aisle, then waist-high shelves first, then the id), each with
  * productsPerShelf cells. Ids are the pilot's: "03-S-07-2" is aisle 3, south face, bay 7 from the back, shelf 2.
  */
+const PLACES = new Map(); // room form -> its places (frozen: the same for every count of that room)
 function placesOf(room, g) {
+  const key = [room.aisles, room.bays, room.aisleWidthM, room.levels, room.productsPerShelf, room.packingAt].join(" ");
+  const known = PLACES.get(key);
+  if (known) return known;
+  if (PLACES.size > 64) PLACES.clear();
   const B = PILOT, locs = [];
   for (let i = 0; i < room.aisles; i++) for (const side of ["N", "S"]) for (let b = 0; b < room.bays; b++) for (let s = 1; s <= room.levels; s++) {
     const sx = g.rackX0 + (b + 0.5) * B.bayLen;
@@ -128,8 +133,10 @@ function placesOf(room, g) {
   }
   const rank = (s) => B.shelfRank.indexOf(s);
   locs.sort((a, b) => a.cost - b.cost || rank(a.shelf) - rank(b.shelf) || (a.id < b.id ? -1 : 1));
-  const walkIndex = new Map(locs.map((l, k) => [l.id, k]));
-  return { locs, walkIndex, slots: locs.length * room.productsPerShelf };
+  const walkIndex = new Map(locs.map((l, k) => [l.id, Object.freeze(l) && k]));
+  const out = Object.freeze({ locs: Object.freeze(locs), walkIndex, slots: locs.length * room.productsPerShelf });
+  PLACES.set(key, out);
+  return out;
 }
 
 // ---------- the day ----------
@@ -352,23 +359,25 @@ function frontSlots(room, pl) {
 function tripLength(stops, g) {
   const aisles = [...stops.keys()].sort((a, b) => a - b);
   const cross = g.ioRow >= 0; // the walk may go to the back along the aisle level with packing
+  const n = aisles.length, cx0 = g.frontX, cx1 = g.backX;
   let best = Infinity;
-  for (const order of [aisles, aisles.slice().reverse()]) {
-    const cx = [g.frontX, g.backX];
-    let dp = [Infinity, Infinity];
-    order.forEach((a, k) => {
-      const z = g.rows[a], [minX, maxX] = stops.get(a), next = [Infinity, Infinity];
+  // Both sweeps (aisles in rising order, then falling); dp0 / dp1: the least walk so far, left by the front / the back.
+  for (let dir = 0; dir < 2; dir++) {
+    let dp0 = Infinity, dp1 = Infinity, prev = -1;
+    for (let k = 0; k < n; k++) {
+      const a = aisles[dir === 0 ? k : n - 1 - k], z = g.rows[a], st = stops.get(a), minX = st[0], maxX = st[1];
+      let next0 = Infinity, next1 = Infinity;
       for (let exit = 0; exit < 2; exit++) for (let entry = 0; entry < 2; entry++) {
         let total;
         if (k === 0) total = entry === 0 ? Math.abs(z - g.ioZ) : cross ? g.span + Math.abs(z - g.ioZ) : Infinity;
-        else total = dp[entry] + Math.abs(z - g.rows[order[k - 1]]);
-        total += entry !== exit ? g.span : entry === 0 ? 2 * Math.abs(minX - cx[0]) : 2 * Math.abs(maxX - cx[1]);
-        if (total < next[exit]) next[exit] = total;
+        else total = (entry === 0 ? dp0 : dp1) + Math.abs(z - g.rows[prev]);
+        total += entry !== exit ? g.span : entry === 0 ? 2 * Math.abs(minX - cx0) : 2 * Math.abs(maxX - cx1);
+        if (exit === 0) { if (total < next0) next0 = total; } else if (total < next1) next1 = total;
       }
-      dp = next;
-    });
-    const back = Math.abs(g.ioZ - g.rows[order[order.length - 1]]);
-    const end = Math.min(dp[0] + back, cross ? dp[1] + back + g.span : Infinity);
+      dp0 = next0; dp1 = next1; prev = a;
+    }
+    const back = Math.abs(g.ioZ - g.rows[prev]);
+    const end = Math.min(dp0 + back, cross ? dp1 + back + g.span : Infinity);
     if (end < best - 1e-6) best = end;
   }
   return best;
@@ -435,15 +444,18 @@ function countRoom(input, day, places = { rule: "sellers" }, carry = null) {
   if (!fit.holds) { out.problems.push(`the room holds ${fit.places} products and the file has ${products}: ${-fit.spare} places are missing`); return out; }
   const placed = placeProducts(room, pl, day, places, carry);
   if (placed.problems.length) { out.problems.push(...placed.problems); return out; }
-  const { slotOf } = placed, per = room.productsPerShelf, locOf = (p) => pl.locs[Math.floor(slotOf.get(p) / per)];
+  const { slotOf } = placed, per = room.productsPerShelf, locs = new Map();
+  for (const [p, s] of slotOf) locs.set(p, pl.locs[Math.floor(s / per)]);
+  const locOf = (p) => locs.get(p);
   // The pieces of an order larger than a tote: its units in walk order (nearest packing first).
   const unitsOf = day.orders.map((o) => {
     if (o.units <= day.toteUnits) return null;
+    // By distance from packing (to the micrometre, so a room and its mirror image cut alike), then by name; a line's units stay together.
+    const ls = o.lines.map((l) => ({ sku: l.sku, qty: l.qty, near: Math.round(locOf(l.sku).cost * 1e6) }));
+    ls.sort((a, b) => a.near - b.near || byKey(a.sku, b.sku));
     const u = [];
-    for (const l of o.lines) for (let q = 0; q < l.qty; q++) u.push(l.sku);
-    // By distance from packing (to the micrometre, so a room and its mirror image cut alike), then by name.
-    const near = (p) => Math.round(locOf(p).cost * 1e6);
-    return u.sort((a, b) => near(a) - near(b) || byKey(a, b));
+    for (const l of ls) for (let q = 0; q < l.qty; q++) u.push(l.sku);
+    return u;
   });
   let metres = 0;
   const visits = new Map(); // product -> trips that visit it
@@ -453,19 +465,21 @@ function countRoom(input, day, places = { rule: "sellers" }, carry = null) {
   // merge, so the time at places never falls when orders are added, wherever in the day.
   const inAisle = Array.from({ length: room.aisles }, () => ({ visits: 0, units: 0, walkM: 0, products: new Map() }));
   const len = g.rackX1 - g.rackX0;
+  // One set of maps for all trips (cleared at each), so a day of thousands of trips makes little garbage.
+  const stops = new Map(), seen = new Set(), piece = new Map();
+  const visit = (p, l) => {
+    if (seen.has(p)) return;
+    seen.add(p); visits.set(p, (visits.get(p) ?? 0) + 1);
+    const s = stops.get(l.aisle);
+    if (!s) stops.set(l.aisle, [l.x, l.x]); else { if (l.x < s[0]) s[0] = l.x; if (l.x > s[1]) s[1] = l.x; }
+  };
+  const row = (p, q) => { const l = locOf(p), A = inAisle[l.aisle]; A.visits++; A.units += q; A.products.set(p, (A.products.get(p) ?? 0) + 1); visit(p, l); };
   for (const trip of day.trips) {
-    const stops = new Map(), seen = new Set();
-    const visit = (p) => {
-      if (seen.has(p)) return;
-      seen.add(p); visits.set(p, (visits.get(p) ?? 0) + 1);
-      const l = locOf(p), s = stops.get(l.aisle);
-      if (!s) stops.set(l.aisle, [l.x, l.x]); else { if (l.x < s[0]) s[0] = l.x; if (l.x > s[1]) s[1] = l.x; }
-    };
-    const row = (p, q) => { const A = inAisle[locOf(p).aisle]; A.visits++; A.units += q; A.products.set(p, (A.products.get(p) ?? 0) + 1); visit(p); };
+    stops.clear(); seen.clear();
     for (const [k, at, n] of trip) {
       const o = day.orders[k];
       if (unitsOf[k]) {
-        const piece = new Map();
+        piece.clear();
         for (let i = at; i < at + n; i++) piece.set(unitsOf[k][i], (piece.get(unitsOf[k][i]) ?? 0) + 1);
         for (const [p, q] of piece) row(p, q);
       } else for (const l of o.lines) row(l.sku, l.qty);
@@ -537,11 +551,11 @@ function assumedOf(room, day, places) {
  * Products in the middle room are carried over from the room now as into the changed room (a list or a scattered map), or
  * ranked as in both (best sellers).
  * opts: { parts: true | "exact" (only when the room in between is a real one) | false, closeUp: true | false }, to leave out
- * what will not be shown (both counted by default).
+ * what will not be shown (both counted by default); moves: false leaves out the list of products that move.
  * closeUp: the room now with its products closed up towards packing in their order along the walk, the spare places all at
  * the far end: what leaving the farthest places empty gives without moving a shelf (null when the room has no spare place).
  */
-function compareRooms(now, changed, day, places = { rule: "sellers" }, { parts: wantParts = true, closeUp: wantCloseUp = true } = {}) {
+function compareRooms(now, changed, day, places = { rule: "sellers" }, { parts: wantParts = true, closeUp: wantCloseUp = true, moves: wantMoves = true } = {}) {
   const a = countRoom(now, day, places);
   // A list and a scattered map are carried over (products keep their order along the walk); best sellers fill both rooms
   // by the same ranking, which is the same thing.
@@ -576,7 +590,7 @@ function compareRooms(now, changed, day, places = { rule: "sellers" }, { parts: 
     } else if (a.fit.spare > 0) closeUp = { walking: a.walking, diff: walk(a, a), placesInUse: a.fit.products }; // best sellers stand closed up already (both readings)
   }
   let moves = null;
-  if (places.rule !== "sellers" && places.rule !== "fronts" && a.ok && b.ok) {
+  if (wantMoves && places.rule !== "sellers" && places.rule !== "fronts" && a.ok && b.ok) {
     const per = (r) => r.room.productsPerShelf, locs = (r) => placesOf(r.room, r.geometry).locs;
     const la = locs(a), lb = locs(b);
     moves = [...a.slotOf.keys()].sort(byKey).map((p) => ({ product: p, from: la[Math.floor(a.slotOf.get(p) / per(a))].id, to: lb[Math.floor(b.slotOf.get(p) / per(b))].id }));
