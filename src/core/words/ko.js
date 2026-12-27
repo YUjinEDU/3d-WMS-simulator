@@ -1378,6 +1378,7 @@ module.exports = {
   "ses.col.unit": "단위",
   "ses.col.definition": "정의",
   "ses.err.size": "8MB 이하의 파일을 선택하세요.",
+  "ses.err.older": "이 실행 파일은 이전 버전의 시뮬레이터가 만든 것이라 이 화면에서 재생할 수 없습니다. 여기서 실행을 다시 만들고 저장하세요.",
   "ses.err.strategy": "FOOTWEAR-{strategy}에서 열어 주세요.",
   "ses.file": "{name} · 피커 {pickers}명 · seed {seed}",
   "ses.file.ok": "파일을 확인했습니다. 시점을 선택한 후 ‘여기서 다시 보기’를 누르세요.",

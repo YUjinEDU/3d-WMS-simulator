@@ -94,6 +94,7 @@
     "test:words": "node scripts/test_words.js",
     "test:words:screen": "node scripts/e2e/words.js && node scripts/e2e/welcome.js",
     "test:yourday": "node scripts/e2e/yourday.js",
+    "test:room3d": "node scripts/e2e/room3d.js",
     "test:wms": "node scripts/test_wms_adapter.js",
     "sim": "node scripts/sim_headless.js",
     "reproduce": "node scripts/session.js",

@@ -64,9 +64,9 @@ function refusal(job, record) {
 
 /**
  * The payload of one try, as text. Throws a sentence when the try cannot be watched or the day is larger than the limit.
- * @param {{ job: any, orders: { skus: string[], waves: any[], times: number[] | null }, record: any, versions: { model: string, data: string },
+ * @param {{ job: any, inputs?: Record<string, string>, orders: { skus: string[], waves: any[], times: number[] | null }, record: any, versions: { model: string, data: string },
  *   origin?: number | null, said?: { mean: number, lo: number, hi: number, tries: number } | null }} input
- *   orders: lab/lib/orders.js ownOrders(job, inputs, warehouse), the day as the lab hands it to the engine; record: the try's lab record
+ *   inputs: the frozen job's inputs (a room's placement is one of them, by hash); orders: lab/lib/orders.js ownOrders(job, inputs, warehouse), the day as the lab hands it to the engine; record: the try's lab record
  *   (engine.js runJob); origin: minute 0 as minutes of the day (question.js forDay(...).origin, the answer's ctx.origin), null when the
  *   file has no clock; said: what the answer says of this crew, minutes after minute 0 (decision.crew.packed and its number of tries).
  */

@@ -1,0 +1,82 @@
+# The visitor's own room in 3D
+
+Status 2026-12-27: built on `YUjinEDU/product-race` (with `product-site`, `product-layout-study` and `product-screen` merged). The spike that asked whether a room can be drawn well enough is `YUjinEDU/product-room3d` (a trial, not merged); this is the room done properly. The answer page's side of "Watch this day in 3D" and the hall's own day are `see-your-day.md`.
+
+What the visitor gets: on the answer page they gave their orders and their room and have an answer. "Watch this day in 3D" opens **their** room: the form's aisles, shelves and packing tables, the answer's crew, their orders coming in at their times, people with a tote (a cart when a trip takes more than 8 boxes) walking to the shelves where their products stand, the packers at the tables, and the last order packed at the minute the try says. The aisles carry the form drawing's numbers, on the same side.
+
+## The payload of a room
+
+`src/core/session/yourDay.js` takes a try in a room (a job whose layout is a block with the file's own products, `lab/lib/roomFill.js`). The payload then has a `floor` beside the day:
+
+- `{ kind: "room", aisles, bays, aisleWidth, levels, productsPerShelf, products, at }`: the form's numbers as the engine's block takes them (`sim/blockLayout.js`), the products in the order of the placement, and each product's shelf as its index among the block's shelves, run-length coded (a shelf of 6 products is two numbers).
+- The placement is taken from the frozen job's inputs (`makeDay({ job, inputs, ... })`; a frozen room job keeps its placement by hash), so `src/ask/engine/watchDay.js` passes `inputs: frozen.inputs`.
+- `readDay` builds the block again and gives `seen.floor = { kind: "room", spec, placement, carry }`. The tables of the block are the scenario's packers, as `lab/lib/engine.js` builds them (`compileBlock(..., job.packers, ...)`). A floor that is not a block the engine takes is "damaged", said in a sentence, never a throw.
+- A changed hall (CAD keys) or a block without the file's products is refused when the payload is made.
+- Size: 4 kB (a garage of 2 aisles, 58 products) to 16 kB (the example's 260 products in 6, 12 or 20 aisles); the limit stays 2 million characters. A room of 100,000 kept products (`products`, the most the people tool takes) adds about 1 MB of product names.
+
+`src/core/room/roomSim.js` builds the sim of a room's day the way the lab does: the block layout, the room's products as the refs, no dataset demand, the day's waves and SKUs, the scenario's options. `scripts/session.js create(initial, day, floor)` uses it. No engine file changed: the model version and the goldens are as they were.
+
+## The player
+
+Replay, `Picking.js` and `PackingStation.js` do not run without the hall: Replay's constructor builds the two lift trucks and a `PackingStation`, which reads named objects of the CAD building and `meta.cad`; Replay drives 27 controls of the hall's panel, `w.nav`, `w.drawMap` and `w.flyTo`; `Picking.js` draws every picker with a trolley and reads the hall's carton slots. So the room has a player of its own, `src/core/room/RoomPlayer.js`, Replay's part that a room needs: the sim from the payload, a Recording that plays the day's file to tick 0 (its arrivals as commands), then each frame the frame's seconds times the speed, in pieces of at most one tick, each arrival issued before its tick, stopping at the try's last tick (`Recording.stopAt`). At that tick `endOf(sim, seen)` says whether it is the answer's try (tick and checkpoint).
+
+## The page
+
+`/3d/` reads the key once (`OwnDay.js takeDay`). `floorOf(seen)` gives `"ROOM"` for a room's day; `Page.open("ROOM")` then calls one function, inside its `try` and before the hall's layout and waves are loaded:
+
+```js
+const { openRoom } = await import("./room/openRoom");
+await openRoom({ scene: this.simScene, cover: (on, text) => this.setCover(on, text), seen: day, home: "./" });
+```
+
+The import is dynamic: the room's code (16 kB) is not part of the welcome's first visit. Nothing else of `Page.js`, `FootwearSimulator.js` or Replay changes (the seam agreed with the worker of `product-site`).
+
+`src/core/room/openRoom.js` builds the page inside the scene element: the room's scene, a bar (play and pause, the speed 1 to 200 times, the clock of the file, the three views) and the card of `OwnDay.js dayCard` with the room's note ("played in your own room as the form drew it"). What a room does not have (docks, fork trucks, yard, office, the four storage strategies, the hall's panels, the experiments) is neither shown nor offered. Reduced motion: it stands at its first minute; Play starts it. `window.__room` is for the checks: `{ ready, player, end, view(name, k), jump(seconds), facts() }`.
+
+### The scene (`roomScene.js`)
+
+- From the sim's own layout: floor, walls, shelving (uprights at every bay end, a board under every shelf at the engine's heights `SHELF_Y`, a kick plate, a thin back), the staffed packing tables with a packer each, the I/O mark, yellow lines along the aisles.
+- The form's drawing (`src/ask/room.js drawingOf`) is a plan with packing at the bottom and the aisles numbered 1, 2, 3 from its left, which is the engine's z growing to the right. Seen from the packing side in a right-handed 3D world z grows to the left, the mirror of the drawing. So the whole room stands in one group mirrored in z (`root.scale.z = -1`), and the numbers are the drawing's: aisle i of the engine is number i + 1, over the aisle by the back wall, where the drawing writes them outside it. Signs face the camera, so they are not mirrored.
+- The first view is from above, over the front corner on the drawing's right; the two walls near it (the front and the right) are 0.4 m high, the back and the left 3 m.
+- The grey bands of the spike (the rack backs casting long shadows across the aisles from a low sun) are gone: the light comes from high above and along the aisles, the backs stop below the top shelf and cast no shadow.
+
+### The shelves (`roomStock.js`)
+
+What stands on a shelf is the sim's stock (`sim.trueInventory`): a product's place is its cell, side by side along the shelf as the form's products to a shelf; it shows as many boxes as it has pairs, stacked, up to three. A cell the engine left empty is empty, and a cell picked empty empties. The run's rule `stockRule: "enough"` stocks what the day orders and nobody refills, so the shelves empty as the day goes, and at the end every shelf is empty: that is the engine's day, not a drawing. Only the cells that held anything at the start are watched.
+
+### The people (`roomPeople.js`)
+
+The 3D page's own figure (`footwear/human.js`) for every picker and packer, posed each frame from the sim: positions and heading between the last two ticks (the sim's leftover part of a tick, as `Picking.js` does); walking with the sim's stride; looking for and reaching to the shelf of the line it picks (the shelf's height, the side it is on); unloading at the table; standing while it waits. A picker carries a blue tote in front, with a load in it once it has picked; when the run's `tripUnits` is 9 or more it pushes the 3D page's picking trolley (`footwear/props.js`), both hands on the bar. The engine's carrier on a block is always the tote; the cart is the picture of a large trip. People pass each other as the engine lets them; the picture moves nobody aside. A packer stands behind its table and packs while its station has a job.
+
+### The views
+
+- **From above**: the first picture, as above; drag turns, the wheel zooms.
+- **Follow a person**: behind the person at eye height; pressing it again follows the next one.
+- **Walk an aisle**: at eye height down an aisle and back at walking pace; pressing it again takes the next aisle.
+
+## The proof
+
+| | What | Where |
+|---|---|---|
+| Node | four rooms, each one try in the lab, its payload through JSON and `readDay`, the sim from it played tick by tick (checkpoint, state digest, the minute of the last packed order) and by `RoomPlayer` itself in frames at 20 times, and in uneven frames with pauses, speeds 1 to 60 and single ticks (checkpoint, digest without `_accum`); a damaged room; the garage's people answer through `watchDay` played to its try's end | `scripts/test_room_day.js` (`test:day`, `test:session`) |
+| Chrome (CI) | three rooms from the form (a garage of 2 aisles, the form's first guess for the example, 12 aisles carrying 24), the people button, the answer in the room; the same answer in Node must be the page's and `watchDay` makes its text; the button (or its two steps by hand while the page has none); the 3D room with the answer's crew, moving; pictures from above, following and in an aisle at 1440 and 390 px in English and Korean; the jump to the end, equal to the payload's (tick, checkpoint, minute, the card's finish); the largest room's cost | `scripts/e2e/room3d.js` (`test:room3d`, appearance job, artifact `appearance/room3d`) |
+
+Node, 2026-12-27 (one process, CPU):
+
+| Room | Shelves (with a product) | Crew | Last order packed | Payload | lab try | playTo | as the player |
+|---|---|---|---|---|---|---|---|
+| garage, 2 aisles of 4.8 m, webshop.csv | 64 (5) | 1+1 | minute 100.17 | 4.0 kB | 0.9 s | 0.2 s | 0.3 s |
+| the form's default, 6 of 9.6 m, the example | 384 (186) | 3+2 | minute 353.5 | 15.5 kB | 2.0 s | 0.7 s | 0.6 s |
+| 12 aisles of 14.4 m, carry 24 | 1,440 (241) | 4+2 | minute 276.67 | 16.1 kB | 1.8 s | 0.8 s | 0.5 s |
+| the largest, 20 aisles of 30 m, 6 shelves, 40 to a shelf | 6,000 (257) | 4+2 | minute 402.83 | 16.1 kB | 1.9 s | 0.9 s | 0.9 s |
+
+Drawing cost: in the browser check's `facts.json` (draw calls, triangles and ms a frame for each room and the largest).
+
+## What is weak
+
+- **The shelves are the engine's, not the owner's**: bays of 1.2 m, shelves 0.4 m apart from 0.15 m, 0.5 m deep (`floorPlan.js BLOCK`), every product a shoe box of one size. The engine does not know a product's size.
+- **Empty at the end**: with nobody refilling and stock equal to what the day orders, the shelves are empty when the last order is packed. A real room has stock left over; the engine does not know how much.
+- **No door, no windows, no columns**: the block has none.
+- **The cart is a picture**: the engine walks every block picker with a tote; above 8 boxes a trip the figure pushes a trolley the engine does not have, so the trolley may pass through a rack corner when the person turns.
+- **The answer page's button**: until the page has `[data-watch-day]` the browser check does the button's two steps by hand; it checks the page's answer against Node's and uses `watchDay` as the button will.
+- **Both pages read the key once**: switching the language of the 3D page reloads it without the day.

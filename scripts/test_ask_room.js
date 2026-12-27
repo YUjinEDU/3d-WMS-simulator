@@ -59,7 +59,9 @@ const FILES = {
   // Widened limits: the steps, the typed values and the address take them as they come (30 m aisles, 20 aisles).
   const s = { aisles: 19, bays: 24, widthM: 2.9, levels: 7, perShelf: 59 };
   ok(Room.stepped(wide, "aisles", s, 1).aisles === 20 && Room.stepped(wide, "aisles", { ...s, aisles: 20 }, 1).aisles === 20, "widened: aisles step to 20 and stop");
-  ok(Room.readValue(wide, "length", "30", "m").bays === 25 && Room.readValue(rc, "length", "30", "m") === null, "widened: a 30 m aisle is taken, and refused under today's limits");
+  // (today's limits reach 30 m since 33e8003e: one bay past today's longest is refused under them)
+  const past = String(+((L.bays[1] + 1) * 1.2).toFixed(1));
+  ok(Room.readValue(wide, "length", "30", "m").bays === 25 && Room.readValue(rc, "length", past, "m") === null, `widened: a 30 m aisle is taken, and ${past} m refused under today's limits`);
   ok(Room.decode(wide, "20-30-1.5-8-60-m") && !Room.decode(rc, "20-30-1.5-8-60-m"), "widened: the address takes 20 aisles of 30 m");
   // Each end of today's limits, through the steps.
   for (const [k, lo, hi] of [["aisles", L.aisles[0], L.aisles[1]], ["levels", L.levels[0], L.levels[1]], ["perShelf", L.productsPerShelf[0], L.productsPerShelf[1]]]) {

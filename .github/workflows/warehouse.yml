@@ -160,7 +160,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.appearance == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -186,6 +186,8 @@ jobs:
           npm run test:visit || echo "::warning::the first visit was not measured"
           # "Watch this day in 3D" the whole way (docs/design/see-your-day.md): the example's day, the 3D page playing it, its end equal to the payload's; the pictures go to appearance/yourday
           npm run test:yourday
+          # the visitor's own room in 3D (docs/design/room-in-3d.md): three rooms from the form, their answers, the 3D room playing each to the payload's end; pictures to appearance/room3d
+          LAB_TEST_JOBS=2 npm run test:room3d
       - uses: actions/upload-artifact@v7
         if: always()
         with:
