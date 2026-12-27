@@ -8,6 +8,7 @@ const { finish, patch, SEEDS } = require("../lib/experiment");
 const { summarize, nextTrials, decide, RULE } = require("../lib/why");
 const { render, text, words } = require("../lib/whyWords");
 const { open, hhmm } = require("../lib/question");
+const { record } = require("../lib/sayLater");
 const { words: crewWords } = require("../lib/crewWords");
 const store = require("../lib/store");
 const PEOPLE = require("./people")[0];
@@ -51,7 +52,9 @@ const WHY = {
     if (day.workday) said.answer = `${crewWords(input.lang).workday(day.workday)} ${said.answer}`; // first: what a day of work is here
     const output = { reading: day.reading, answer: said.answer, causes: said.causes, table: said.table, moment: said.moment, problems: said.problems, assumptions: said.assumptions,
       decision: { ...decision, deadlineMin, originClock: day.origin === null ? null : hhmm(day.origin) }, ...(day.workday && { workday: day.workday }), orders: { ...read.summary, wavesUsed: read.waves.length, columns: read.columns, day: day.day },
-      trials: seen.map((t, i) => ({ arm: t.arm, seed: t.seed, id: records[i].key ?? null, status: t.summary.status })) };
+      trials: seen.map((t, i) => ({ arm: t.arm, seed: t.seed, id: records[i].key ?? null, status: t.summary.status })),
+      // what the answer is worded from, as plain data: another language says it again (lab/lib/answerWords.js whyWordsOf)
+      ctx: { origin: day.origin, question, said: record((v) => [v.stock, v.layout, ...q.fileSentences(v, day)]) } };
     const answer = finish("why", input, output, records, version);
     return { ...answer, text: text(said, input.lang) };
   },

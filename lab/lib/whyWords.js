@@ -68,6 +68,8 @@ const EN = {
   helpedOn: (w, k, n) => `The change helps on ${k} of ${w.tries(n)} with late orders.`,
   fewTries: (w, k, n) => `Orders are late on only ${k} of ${w.tries(n)}; on the others everything is in time.`,
   disagree: (w, list) => `No single cause: the tries disagree (${list}).`,
+  disagreeHelps: (w, k, n) => `the change helps on ${k} of ${n}`,
+  disagreeShares: (w, causes) => `largest share: ${causes.join("; ")}`,
   failedTries: (w, n) => `${w.tries(n)} of the change did not finish usefully and ${n === 1 ? "is" : "are"} left out.`,
 
   // the place and the moment
@@ -78,6 +80,7 @@ const EN = {
 
   // table
   head: ["Where the late orders' time went", "Per late order", "Share"],
+  tryProblem: (w, p) => `try ${p.seed}: ${p.status === "stuck" ? "pickers got stuck in the aisles; this try is left out" : p.error ?? p.status}`,
   tableNote: (n, kind) => `Mean over the late orders of ${n === 1 ? "the try" : `all ${n} tries`}${kind === "tenth" ? " (the slowest tenth)" : ""}, from the order's own time in the file to packed. The stages add up to that time exactly.`,
 
   // assumptions
@@ -99,7 +102,7 @@ function packedLines(w, d) {
   return out;
 }
 
-const LANGS = { en: EN };
+const LANGS = { en: EN, ko: require("./whyWords.ko") };
 const words = (lang = "en") => ({ ...crew.words(lang), ...EN, ...(LANGS[lang] || {}) });
 
 /** decision from why.decide; ctx: what the tool knows (origin, question, assumptions from the file). Returns { answer, causes, table, assumptions, problems, moment }. */
@@ -130,8 +133,7 @@ function render(decision, ctx, lang = "en") {
     if (decision.lateTries < n) causes.push(w.fewTries(w, decision.lateTries, n));
     if (found) causes.push(w.helpedOn(w, found.effect.helpedSeeds, found.effect.lateSeeds));
     else if (decision.single) causes.push(w.agree(w, w.cause[decision.suspects[0].cause], decision.agree, decision.of));
-    if (!decision.single) causes.push(w.disagree(w, found ? `the change helps on ${found.effect.helpedSeeds} of ${found.effect.lateSeeds}` :
-      `largest share: ${decision.tops.map((t) => w.cause[t].toLowerCase()).join("; ")}`));
+    if (!decision.single) causes.push(w.disagree(w, found ? w.disagreeHelps(w, found.effect.helpedSeeds, found.effect.lateSeeds) : w.disagreeShares(w, decision.tops.map((t) => w.cause[t].toLowerCase()))));
     if (found?.change === "spread") causes.push(w.againstControl);
     // The other causes, one sentence each; with the headline, two causes at most.
     const others = decision.causes.filter((c) => c !== found && (c.effect || c.untestable));
@@ -154,9 +156,10 @@ function render(decision, ctx, lang = "en") {
   const total = rows.reduce((x, r) => x + r[1], 0);
   const table = { columns: w.head, note: w.tableNote(n, decision.kind), rows: rows.filter((r) => r[1] >= 30 || r[1] / total >= 0.01).map(([g, sec]) => [w.stage[g], dur(sec), total ? w.pct(sec / total) : "-"]) };
   const aisles = table.rows.some((r) => r[0] === w.stage.aisles);
-  const assumptions = [w.crewGiven(w, q.pickers, q.packers, q.assumed), ...ctx.assumptions, w.trials(q.seeds.length), w.rule(w, decision.rule.helps),
+  // ctx.assumptions: the sentences about the file, or a function of the language's words (answerWords.js whyWordsOf)
+  const assumptions = [w.crewGiven(w, q.pickers, q.packers, q.assumed), ...(typeof ctx.assumptions === "function" ? ctx.assumptions(w) : ctx.assumptions), w.trials(q.seeds.length), w.rule(w, decision.rule.helps),
     ...(aisles && !causes.includes(w.aislesWorst) ? [w.aislesWorst] : [])];
-  return { answer: answer.join(" "), causes: causes.join(" "), table, assumptions, moment, problems: decision.problems.map((p) => `try ${p.seed}: ${p.status === "stuck" ? "pickers got stuck in the aisles; this try is left out" : p.error ?? p.status}`) };
+  return { answer: answer.join(" "), causes: causes.join(" "), table, assumptions, moment, problems: decision.problems.map((p) => w.tryProblem(w, p)) };
 }
 const why = require("./why");
 function groupRows(table) {

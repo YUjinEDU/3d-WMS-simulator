@@ -39,6 +39,7 @@
    ]
   ]
  },
+ "problems": [],
  "assumptions": [
   "Stock: every product you ordered is on its pick shelf in the ordered quantity from the start. Nothing runs out, nothing is refilled or received, and no reach truck drives.",
   "The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.",
@@ -53,8 +54,6 @@
   "\"Saves little\" means one more picker brings the finish less than 15 min earlier: 5 min, or 5 % of the time from the pickers' start to the finish if that is more, but never more than 15 min.",
   "Crew sizes that clearly could not be the answer were not simulated."
  ],
- "problems": [],
- "also": [],
  "decision": {
   "unpacked": null,
   "mode": "knee",
@@ -350,7 +349,20 @@
     "Crew sizes that clearly could not be the answer were not simulated."
    ],
    "problems": [],
-   "also": []
+   "open": [
+    false,
+    true,
+    true,
+    true,
+    false,
+    false,
+    false,
+    true,
+    false,
+    false,
+    false,
+    false
+   ]
   },
   "ko": {
    "answer": "피커 8명이 이 모델로 시뮬레이션할 수 있는 최대인데, 사람이 더 있으면 여전히 빨라집니다: 8명이면 마지막 주문은 15:58에 포장됩니다 (3번 시도에서 15:54~16:02).",
@@ -377,7 +389,7 @@
       "100.3시간",
       "–",
       "–",
-      "17 %",
+      "17%",
       "1 (길 찾기용)"
      ],
      [
@@ -386,9 +398,9 @@
       "15:54",
       "15:58",
       "101.6시간",
-      "15:54 to 16:02",
+      "15:54~16:02",
       "–",
-      "18 %",
+      "18%",
       "3번 정상"
      ]
     ]
@@ -408,7 +420,20 @@
     "답이 될 수 없는 것이 분명한 인원은 시뮬레이션하지 않았습니다."
    ],
    "problems": [],
-   "also": []
+   "open": [
+    false,
+    true,
+    true,
+    true,
+    false,
+    false,
+    false,
+    true,
+    false,
+    false,
+    false,
+    false
+   ]
   }
  },
  "synthetic": "a day so large that an eighth picker still saves much"

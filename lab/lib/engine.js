@@ -304,7 +304,8 @@ function intervals(picks, gapSec = 600) {
 }
 
 /** Runs one job. onEnd(world) sees the finished simulator, for callers that need more than the record. */
-function runJob(job, inputs = {}, onEnd) {
+// onStep(world): called after every step, to read the run as it happens (trace.js); it must change nothing.
+function runJob(job, inputs = {}, onEnd, onStep) {
   const world = new World(job, inputs), { sim } = world, fork = job.fork;
   const commands = [...job.commands, ...releases(job, world.orders)].sort((a, b) => a.tick - b.tick), later = fork ? fork.commands : [];
   let next = 0, nextLater = 0, from = world.totals(), forkState = null;
@@ -324,6 +325,7 @@ function runJob(job, inputs = {}, onEnd) {
       break;
     }
     world.step();
+    if (onStep) onStep(world);
   }
   const record = { ...world.outcome(from), fork: forkState, orders: world.orders.report, layout: world.layoutReport };
   // A run the browser can open: same meaning as its own files only without the lab's extras.

@@ -11,8 +11,12 @@ const { check } = require("../../../lab/lib/schema");
 const { parse } = require("../../../lab/lib/csv");
 const [PEOPLE] = require("../../../lab/tools/people");
 const trials = require("./trials");
+const { summarize } = require("../../../lab/lib/crew");
 const store = require("../../../lab/lib/store");
 const { wordsOf } = require("../../../lab/lib/answerWords");
+const { pageRefusal } = require("../../../lab/lib/noteWords");
+// The reasons as the page says them, in each language (the page's own words give the head and the next step).
+const refusalWords = (message) => ({ en: { refused: pageRefusal(message, "en") }, ko: { refused: pageRefusal(message, "ko") } });
 
 /* global __DATA_SHA__ */
 const DATA = __DATA_SHA__; // { "footwear.json": sha256 of the bytes this engine was built with, ... }
@@ -25,18 +29,22 @@ const stopped = () => Object.assign(new Error("stopped"), { name: "AbortError" }
 const unsupported = (missing) => Object.assign(new Error(`this browser has no ${missing}`), { kind: "unsupported", missing });
 
 /**
- * How long before it starts, from the rows and the trials at once. Measured on one computer (2026-12-27, the bundle in
- * Node: 0.9 s a trial for 61 rows, 3.7 s for 1,574): about 0.8 s + 1.9 ms a row. A search takes about 14 trials in two
- * rounds (8 crew sizes, then the tries around the answer); a round waits for its longest trial (x 1.3). The range is half
- * to twice that: another computer, another day.
+ * How long before it starts, from the rows and the trials at once. A trial is about 0.8 s + 1.9 ms a row (the bundle in
+ * Node, 2026-12-27: 0.9 s for 61 rows, 3.7 s for 1,574). Since the packers are found too, a search runs about 12 trials in
+ * 7 rounds of one or two (test_ask_engine.js --timeline, the example: 8 pickers with 8 packers, then with 2, then pairs
+ * around the answer), and the most pickers with few packers is a crowded day that takes about 4 trials' time (30 s of the
+ * example's 73 s). A round waits for its longest trial (x 1.5). The range is half to twice that: another computer, another
+ * day (the example took 73 s in Node and 105 s in a browser; this says 31 to 125 s).
  */
 function estimate(rows, jobs) {
-  const perTrial = 0.8 + 0.0019 * rows, waves = Math.ceil(8 / jobs) + Math.ceil(6 / jobs), sec = waves * perTrial * 1.3;
+  const perTrial = 0.8 + 0.0019 * rows, rounds = (jobs >= 2 ? 7 : 12) + 4, sec = rounds * perTrial * 1.5;
   return { rows, jobs, lowSec: Math.max(5, Math.round(sec / 2)), highSec: Math.max(10, Math.round(sec * 2)) };
 }
 
-let loading = null, asked = 0;
+let loading = null, asked = 0, races = [];
 const cores = () => (typeof navigator !== "undefined" && navigator.hardwareConcurrency) || 2;
+/** What a round runs, per crew: [[pickers, packers, tries]] in the order first asked (the page says "3 pickers with 2 packers (3 tries)"). */
+const crewsOf = (list) => { const by = new Map(); for (const c of list) { const k = `${c.pickers}/${c.packers}`; by.set(k, [c.pickers, c.packers, (by.get(k) || [0, 0, 0])[2] + 1]); } return by.size ? [...by.values()] : null; };
 /** Trials at once: one core is left for the page, at most trials.MAX_JOBS. */
 const jobsFor = (n) => Math.max(1, Math.min(trials.MAX_JOBS, n || cores() - 1));
 
@@ -81,7 +89,7 @@ async function ask(file, options, onProgress) {
   const headerOf = () => { try { return parse(readTextInfo(where, "/").text).header; } catch (_) { return []; } };
   // A sentence about the file or the question (the reader's, the day's, the deadline's) is a refusal: a plain Error before any trial.
   // Anything else, or anything once trials run, is a fault of the engine, shown as one.
-  const refusal = (e) => (e && e.constructor === Error && e.name === "Error" && !e.kind && !done && !rounds ? { refused: e.message, header: headerOf(), ask: e.ask || [] } : null);
+  const refusal = (e) => (e && e.constructor === Error && e.name === "Error" && !e.kind && !done && !rounds ? { refused: e.message, header: headerOf(), ask: e.ask || [], words: refusalWords(e.message) } : null);
   let input, jobs, rows;
   try {
     await zlib.prepare(() => readTextInfo(where, "/")); // the lab's reader, which decode()s the bytes; a workbook's parts are unpacked here first
@@ -92,10 +100,11 @@ async function ask(file, options, onProgress) {
   } catch (e) { const r = refusal(e); if (r) return r; throw e; }
   // What the page draws while it runs: the estimate before the first trial, then the decision after each round, kept per day
   // (a round of a new day starts a second chart), and the number of trials done.
-  const partial = { estimate: estimate(rows, jobs), rounds: [] };
+  const partial = { estimate: estimate(rows, jobs), rounds: [], trying: null };
   const tell = () => { if (onProgress) try { onProgress(done, partial); } catch (_) { /* the page's own fault; the answer goes on */ } };
   tell();
-  const ctx = { baseDir: "/", jobs, signal, onProgress: (n) => { done = n; tell(); },
+  races = []; // what race() traces after this answer: per day answered, the plan, its jobs and the day (people.js ctx.onRace)
+  const ctx = { baseDir: "/", jobs, signal, onProgress: (n) => { done = n; tell(); }, onTrying: (list) => { partial.trying = crewsOf(list); tell(); }, onRace: (i, r) => { races[i] = r; },
     onRound: (round) => {
       rounds++;
       const at = partial.rounds.findIndex((r) => r.day === round.day && r.role === round.role);
@@ -109,10 +118,30 @@ async function ask(file, options, onProgress) {
     if (r) return r;
     throw e;
   }
-  return { ...out, header: headerOf(), words: { en: wordsOf(out, "en"), ko: wordsOf(out, "ko") } };
+  return { ...out, header: headerOf(), words: { en: wordsOf(out, "en", { page: true }), ko: wordsOf(out, "ko", { page: true }) } };
+}
+
+/**
+ * The three rooms of the last answer (lab/lib/race.js): its shown tries run again in the workers, read as they go. Resolves to
+ * what answers/race.json holds for the example ({ origin, seed, seeds, answer, packers, crews: [{ ..., packedAt, trace }] }),
+ * or null when the answer has no crew to show or is of several days. A crew the answer tried must end at the answer's minute.
+ */
+async function race(options) {
+  const signal = options && options.signal, r = races.length === 1 ? races[0] : null;
+  if (!r) return null;
+  const runs = await trials.traceTrials(r.frozen, { jobs: jobsFor(options && options.jobs), signal });
+  const crews = r.plan.crews.map((c, i) => {
+    const run = runs[i], s = run.status === "ok" ? summarize(run, r.day.arrivals, r.day.pairsOf) : null;
+    if (!s || !s.finished || typeof s.packedAt !== "number") throw Error(`${c.pickers} pickers: the try did not finish (${run.status})`);
+    if (c.tried && Math.abs(s.packedAt - c.packedAt) > 0.01) throw Error(`${c.pickers} pickers: the answer's minute ${c.packedAt}, this run ${s.packedAt}`);
+    return { ...c, packedAt: Math.round(s.packedAt * 100) / 100, trace: run.trace };
+  });
+  const p = r.plan;
+  return { origin: p.origin, seed: p.seed, seeds: p.seeds, answer: p.answer, packers: p.packers, crews };
 }
 
 const about = () => ({ versions: trials.versions(), data: DATA, workers: trials.stats.workers(), jobs: jobsFor() });
 /** A finished trial's whole record as JSON text (as lab/out/trials/<key>.json holds it), or null: for checks and for a closer look. */
 const record = (key) => { const f = store.trialFile(key); return fs.existsSync(f) ? fs.readFileSync(f, "utf8") : null; };
-self.AskEngine = { ask, about, record };
+// prepare: fetch the warehouse data now (the page calls it when the visitor reaches for a file); ask() does it too.
+self.AskEngine = { ask, race, prepare: () => load(), about, record };
