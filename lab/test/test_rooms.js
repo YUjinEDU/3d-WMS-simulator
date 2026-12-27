@@ -87,11 +87,12 @@ test("the numbers are roomCount's: per day, per map, the verdict by the 2 % marg
 
 // The verdicts the shop gives (pinned: if the count changes they may move, and then a case must be chosen again).
 const VERDICTS = [
-  ["same", { now: `${NOW} products=scattered`, then: "aisles=5 length=4.8" }, /^One aisle more, each 1\.2 m shorter: people walk about the same \(\d+(\.\d)? % (less|more), (under a minute|\d+ minutes?) a day for everybody together\)\. Not worth moving shelves for\.$/, KO.same],
+  ["same", { now: `${NOW} products=scattered`, then: "aisles=5 length=4.8" }, /^One aisle more, each 1\.2 m shorter: people walk about the same\. Not worth moving shelves for\.$/, KO.same],
   ["less", { now: `${NOW} products=scattered`, then: "products=closed-up" }, /^Products closed up towards packing: \d+ % less walking, (about \d+ minutes?|under a minute) a day for everybody together, and no shelf moves\.$/, KO.less],
   ["more", { now: `${NOW} products=scattered`, then: "aisles=6 length=3.6" }, /^2 aisles more, each 2\.4 m shorter: \d+ % more walking, (about \d+ minutes?|under a minute|up to \d+ minutes?) a day more for everybody together\.$/, KO.more],
   ["unclear", { now: `${NOW} products=scattered`, then: "length=4.8" }, /^Aisles 1\.2 m shorter: cannot tell\. With products in no order it turns on exactly where each one stands: over three maps of them, from \d+(\.\d)? % less to \d+(\.\d)? % less\.$/, KO.unclear],
-  ["depends", { now: NOW, then: "aisles=5 length=4.8" }, /^One aisle more, each 1\.2 m shorter: it depends on where your products stand\. [A-Z].*\. Say where they stand \(products=beside-packing, fronts or scattered in --now\) to settle it\.$/, KO.depends],
+  ["depends", { now: NOW, then: "aisles=5 length=4.8" }, /^One aisle more, each 1\.2 m shorter: it depends on where your products stand\. [A-Z].*\. Say where they stand to settle it\.$/, KO.depends],
+  ["notWorth", { now: NOW, then: "length=4.8" }, /^Aisles 1\.2 m shorter: not worth moving shelves for on what this count can see\. Best sellers .*: about the same; products in no order: from \d+(\.\d)? % less to \d+(\.\d)? % (less|more), by where each one happens to stand\.$/, KO.notWorth],
 ];
 test("each verdict's first line, in English and in Korean, with the count's limit next to it", async () => {
   const en = roomWords.words("en"), ko = roomWords.words("ko");
@@ -157,6 +158,32 @@ test("refusals: exit 1 when the file or the room cannot answer, 2 for wrong use,
   assert.equal(scattered.status, 0, scattered.stderr);
   assert.match(scattered.stdout, /^One aisle more, each 1\.2 m shorter: /);
   assert.match(scattered.stdout, /one day/i);
+});
+
+test("the count's days are people's days (orderDay.js): every sample, with and without a cutoff; --start and --cutoff in the tool", async () => {
+  const { splitDays } = require("../lib/orderDay");
+  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
+  const files = walk(path.join(__dirname, "..", "samples")).filter((x) => x.endsWith(".csv"));
+  let n = 0;
+  for (const file of files) for (const o of [{}, { cutoff: 15 * 60 }, { start: 7 * 60, cutoff: 1440 }]) {
+    const text = fs.readFileSync(file, "utf8"), d = splitDays(text, o);
+    if (!d.ok || !d.hasTime) continue;
+    const inputs = rc.dayInputs(readTable(text, { keepBig: true }).items, o);
+    assert.deepEqual(inputs.days.filter((x) => x.day !== null).map((x) => [x.day, x.orders, x.units]), d.days.map((x) => [x.day, x.orders, x.units]), `${path.basename(file)} ${JSON.stringify(o)}`);
+    n++;
+  }
+  assert.ok(n >= 6, `${n} cases`);
+  // webshop.csv: round the clock, so cut at 08:00, as people answers it (78 orders on 3 November, not the 55 of midnight to midnight).
+  const web = path.join(__dirname, "..", "samples", "people", "webshop.csv");
+  const r = await call("rooms", { file: web, now: "aisles=4 length=6 shelves=2", then: "aisles=5 length=4.8" }, { baseDir: home });
+  assert.equal(r.data.days.find((x) => x.day === "2026-11-03").orders, 78);
+  assert.ok(r.data.workday.roundTheClock && r.data.workday.assumed.start && r.limit.some((l) => /round the clock/.test(l)));
+  assert.deepEqual(r.also.map((x) => x.option), ["where", "pass", "start", "cutoff"]);
+  const midnight = await call("rooms", { file: web, now: "aisles=4 length=6 shelves=2", then: "aisles=5 length=4.8", start: "00:00", cutoff: "24:00" }, { baseDir: home });
+  assert.equal(midnight.data.days.find((x) => x.day === "2026-11-03").orders, 55);
+  const bad = cli(web, "--now", NOW, "--then", "aisles=5", "--cutoff", "25:00");
+  assert.equal(bad.status, 2, bad.stderr);
+  assert.match(bad.stderr, /--cutoff 25:00: give a clock time/);
 });
 
 test("no room given: what to measure and what the file says, nothing guessed", async () => {

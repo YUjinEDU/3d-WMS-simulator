@@ -25,19 +25,19 @@ const EN = {
   ruleShort: { "beside-packing": "beside packing", fronts: "at the aisle fronts", scattered: "scattered" },
 
   // the first line
-  same: (w, C, x, onlyProducts) => `${C}: people walk about the same (${x}). Not worth moving ${onlyProducts ? "products" : "shelves"} for.`,
-  sameOne: (w, pct, dir, min) => `${pct} ${dir}, ${min} a day for everybody together`,
-  sameMixed: () => "less than 2 % either way",
+  same: (w, C, onlyProducts) => `${C}: people walk about the same. Not worth moving ${onlyProducts ? "products" : "shelves"} for.`,
+  notWorth: (w, C, groups, onlyProducts) => `${C}: not worth moving ${onlyProducts ? "products" : "shelves"} for on what this count can see. ${w.cap(groups.join("; "))}.`,
   less: (w, C, pct, min, noShelf) => `${C}: ${pct} less walking, ${w.about(min)} a day for everybody together${noShelf ? ", and no shelf moves" : ""}.`,
   more: (w, C, pct, min, why) => `${C}: ${pct} more walking, ${w.about(min)} a day more for everybody together.${why ? " " + why : ""}`,
   moreWidth: "Wider aisles are for passing each other, which this count does not see.",
   unclear: (w, C, lo, hi) => `${C}: cannot tell. With products in no order it turns on exactly where each one stands: over three maps of them, from ${lo} to ${hi}.`,
   signed: (w, x) => `${w.pct(x)} ${x < 0 ? "less" : "more"}`,
-  depends: (w, C, groups) => `${C}: it depends on where your products stand. ${w.cap(groups.join("; "))}. Say where they stand (products=beside-packing, fronts or scattered in --now) to settle it.`,
-  group: (w, rules, v, pct) => `${rules.map((r) => w.rule[r]).join(" or ")}: ${v === "same" ? "about the same" : v === "unclear" ? "cannot tell" : `${pct} ${v}`}`,
+  depends: (w, C, groups) => `${C}: it depends on where your products stand. ${w.cap(groups.join("; "))}. Say where they stand to settle it.`,
+  group: (w, rules, v, pct) => `${rules.map((r) => w.rule[r]).join(" or ")}: ${v === "same" ? "about the same" : v === "unclear" ? `${pct}, by where each one happens to stand` : `${pct} ${v}`}`,
   // Two numbers of the same sign as one size: "3 %", or "3 to 4 %" (the rules' means when they agree).
   pctRange: (w, a, b) => { const [x, y] = [Math.abs(a), Math.abs(b)].sort((p, q) => p - q); return w.pct(x) === w.pct(y) ? w.pct(y) : `${w.pct(x).replace(" %", "")} to ${w.pct(y)}`; },
   byWhere: "The range is over where your products may stand (products= in --now says it).",
+  seedRange: (w, xs) => `from ${w.signed(w, Math.min(...xs))} to ${w.signed(w, Math.max(...xs))}`,
   about: (s) => (/^(under|up to)/.test(s) ? s : `about ${s}`), // "about 4 minutes", but "under a minute"
   minRange: (w, a, b) => { const [x, y] = [Math.round(Math.abs(a)), Math.round(Math.abs(b))].sort((p, q) => p - q); return x === y ? w.minutes(y) : x === 0 ? `up to ${w.minutes(y)}` : `${x} to ${w.minutes(y)}`; },
 
@@ -52,12 +52,14 @@ const EN = {
   parts: (w, p, r) => `${r ? `With ${w.rule[r]}, of` : "Of"} that, ${w.signed(w, p.places)} comes from the number of places in use and ${w.signed(w, p.shape)} from the shape.`,
   closeUp: (w, s) => `Without moving a shelf: with products in no order, closing them up towards packing (the far places left empty) would walk ${w.pct(s.mean)} less${w.pct(s.max) === w.pct(s.min) ? "" : ` (${w.pct(s.max).replace(" %", "")} to ${w.pct(s.min)} over the days)`}.`,
   passNo: (w, r, b) => `If only one person fits in an aisle (${w.rule[r]}): the busiest aisle alone is in use about ${Math.round(b.now.mean)} minutes a day now and ${Math.round(b.then.mean)} after the change, at 15.1 s a visit. However many people you add, the last order cannot be packed sooner than that after the start.`,
-  passAsk: "Can two people pass each other in your aisles? If not, give --pass no: the busiest aisle then sets a limit.",
+  // The last line of the terminal: what the visitor can also say, as people's "You can also say".
+  also: (w, list) => `You can also say: ${list.map((o) => `${o.example} (${w.alsoWhat[o.option]})`).join(", ")}.`,
+  alsoWhat: { where: "where your products stand: beside-packing, fronts or scattered", list: "your own list of where each product stands", pass: "two people cannot pass each other in your aisles: the busiest aisle then sets a limit", start: "when work starts", cutoff: "when the day's orders close" },
 
   // the table
   head: ["Products stand", "Walking now, min a day", "After", "Difference", "Over the days", "Days over 2 %", "Busiest aisle's share now / after"],
   row: (w, r, n) => [w.cap(w.rule[r.rule]) + (r.seeds ? ` (${r.seeds.length} maps)` : ""), Math.round(r.nowMinutes.mean).toString(), Math.round(r.nowMinutes.mean + r.minutes.mean).toString(),
-    `${w.signed(w, r.pct.mean)} (${w.minutes(r.minutes.mean)})`, `${w.signed(w, r.pct.min)} to ${w.signed(w, r.pct.max)}`, `${r.daysOver} of ${n}`, `${(100 * r.busiest.nowShare).toFixed(0)} % / ${(100 * r.busiest.thenShare).toFixed(0)} %`],
+    `${w.signed(w, r.pct.mean)} (${w.minutes(r.minutes.mean)})`, (w.signed(w, r.pct.min) === w.signed(w, r.pct.max) ? w.signed(w, r.pct.min) : `${w.signed(w, r.pct.min)} to ${w.signed(w, r.pct.max)}`), `${r.daysOver} of ${n}`, `${(100 * r.busiest.nowShare).toFixed(0)} % / ${(100 * r.busiest.thenShare).toFixed(0)} %`],
   tableNote: (n) => `Walking is for all people together, at 1.2 m/s, ${n === 1 ? "on the file's one day" : `the mean over ${n} days`}; the difference is the room after the change against now.`,
 
   // assumptions
@@ -118,6 +120,7 @@ const EN = {
     sameRoom: () => "--then changes nothing in the room: say what changes, like --then \"aisles=9 length=10.8\".",
     bestNeedsDays: () => "best sellers cannot be told from a file of one day without hindsight: give a file of several days, or products=scattered.",
     pass: (w, v) => `--pass ${v.value}: say yes (two people can pass in an aisle) or no.`,
+    notClock: (w, v) => `--${v.key} ${v.value}: give a clock time like 15:00 (24:00 for a cutoff at midnight).`,
   },
 };
 
@@ -137,11 +140,7 @@ function answerLine(w, d) {
   const C = changeWords(w, d.changes, d.unit), onlyProducts = d.changes.every((c) => c.code === "products"), noShelf = onlyProducts;
   const rs = d.rules, means = rs.map((r) => r.pct.mean), mins = rs.map((r) => r.minutes.mean);
   const lo = (x) => x.reduce((a, b) => (Math.abs(b) < Math.abs(a) ? b : a)), hi = (x) => x.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a));
-  if (d.verdict === "same") {
-    const oneSide = means.every((m) => m < 0) || means.every((m) => m >= 0);
-    const x = oneSide ? w.sameOne(w, w.pctRange(w, lo(means), hi(means)), means[0] < 0 ? w.lessWord : w.moreWord, w.minRange(w, lo(mins), hi(mins))) : w.sameMixed();
-    return w.same(w, C, x, onlyProducts);
-  }
+  if (d.verdict === "same") return w.same(w, C, onlyProducts); // the number is in the table
   // A range in the first line is over the rules (where products may stand), not over the days: said so.
   const over = rs.length > 1 && w.pct(lo(means)) !== w.pct(hi(means)) ? " " + w.byWhere : "";
   if (d.verdict === "less") return w.less(w, C, w.pctRange(w, lo(means), hi(means)), w.minRange(w, lo(mins), hi(mins)), noShelf) + over;
@@ -149,7 +148,9 @@ function answerLine(w, d) {
   if (d.verdict === "unclear") { const s = rs[0].bySeed; return w.unclear(w, C, w.signed(w, Math.min(...s)), w.signed(w, Math.max(...s))); }
   const groups = new Map();
   for (const r of rs) { const k = r.verdict; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
-  return w.depends(w, C, [...groups].map(([v, g]) => w.group(w, g.map((r) => r.rule), v, w.pctRange(w, lo(g.map((r) => r.pct.mean)), hi(g.map((r) => r.pct.mean))))));
+  // unclear: the range of the maps; otherwise of the means.
+  const said = [...groups].map(([v, g]) => w.group(w, g.map((r) => r.rule), v, v === "unclear" ? w.seedRange(w, g.flatMap((r) => r.bySeed ?? [r.pct.mean])) : w.pctRange(w, lo(g.map((r) => r.pct.mean)), hi(g.map((r) => r.pct.mean)))));
+  return d.verdict === "notWorth" ? w.notWorth(w, C, said, onlyProducts) : w.depends(w, C, said);
 }
 
 /**
@@ -160,6 +161,13 @@ function render(d, ctx = {}, lang = "en") {
   const w = words(lang), unit = d.unit ?? "m";
   if (d.need) return { answer: w.measure(w, d.need), limit: [...w.drawing, "", ...w.fiveNumbers, "", w.places, w.tryIt(w, ctx.cmd ?? "node lab/cli.js", ctx.file ?? "orders.csv")], table: null, assumptions: [] };
   const limit = [w.counted], assumptions = [w.room(w, d.then?.form ?? d.now.form, unit)];
+  // The day of work, in people's own sentence (crewWords.js), when it is not the calendar day (docs/design/workday.md).
+  const wd = d.workday;
+  if (wd && (wd.roundTheClock || wd.cutoff !== null)) {
+    const said = require("./crewWords").words(lang).workday({ start: wd.start === null ? null : hhmm(wd.start), cutoff: wd.cutoff === null ? null : wd.cutoff === 1440 ? "24:00" : hhmm(wd.cutoff),
+      assumed: wd.assumed, roundTheClock: wd.roundTheClock, nightPct: wd.nightPct, carried: d.oneDay ? wd.late : 0, orders: d.oneDay ? d.days[0]?.orders ?? 0 : 0, oneDay: d.oneDay });
+    if (said) (wd.assumed.start || wd.assumed.cutoff ? limit : assumptions).push(said);
+  }
   for (const n of [...d.now.notes, ...(d.then?.notes ?? [])]) if (w.note[n.code]) assumptions.push(w.note[n.code](w, n, unit));
   assumptions.push(w.products(w, d));
   if (d.oneDay) limit.push(d.kept ? w.bestOneDay : `${w.oneDay} ${w.bestOneDay}`);
@@ -180,10 +188,20 @@ function render(d, ctx = {}, lang = "en") {
   if (d.then.fit.places !== d.now.fit.places) for (const r of d.rules) if (r.parts && r.verdict !== "same" && d.changes.some((c) => c.code !== "products")) { limit.push(w.parts(w, r.parts, d.rules.length > 1 ? r.rule : null)); break; } // the split of a change that is about nothing is noise
   if (sc?.closeUp && !d.changes.some((c) => c.code === "products")) limit.push(w.closeUp(w, sc.closeUp));
   if (d.pass === false) for (const r of d.rules) limit.push(w.passNo(w, r.rule, r.busiest));
-  else if (d.pass === null) limit.push(w.passAsk);
   assumptions.push(w.days(w, n, d.allDays ?? n), w.rules(w, d.rules.map((r) => r.rule)), w.tote, w.notCounted);
-  return { answer, limit, table: { head: w.head, rows: d.rules.map((r) => w.row(w, r, n)), note: w.tableNote(n) }, assumptions };
+  return { answer, limit, table: { head: w.head, rows: d.rules.map((r) => w.row(w, r, n)), note: w.tableNote(n) }, assumptions, also: alsoOf(d) };
 }
+
+/** What the visitor can also say, as data ({ option, example }); the terminal prints it last, the page has its own fields. */
+function alsoOf(d) {
+  const out = [];
+  if (d.rules.length > 1) out.push({ option: "where", example: "products=fronts in --now" });
+  if (d.pass === null) out.push({ option: "pass", example: "--pass no" });
+  if (d.workday?.assumed.start) out.push({ option: "start", example: "--start 08:00" });
+  if (d.workday?.assumed.cutoff) out.push({ option: "cutoff", example: "--cutoff 15:00" });
+  return out;
+}
+const hhmm = (min) => `${String(Math.floor(min / 60) % 24).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
 
 /** The answer as text: the first line, the limits, the table, the assumptions. */
 function text(r, lang = "en") {
@@ -193,6 +211,7 @@ function text(r, lang = "en") {
     out.push("", ...cells.map((row) => row.map((c, i) => String(c).padEnd(width[i])).join("  ").trimEnd()), r.table.note);
   }
   if (r.assumptions.length) out.push("", w.assumedHead, ...r.assumptions.map((a) => `- ${a}`));
+  if (r.also?.length) out.push("", w.also(w, r.also));
   return out.join("\n") + "\n";
 }
 

@@ -7,6 +7,8 @@ const { readTextInfo, TRIAL_SCHEMA } = require("../lib/spec");
 const { readTable } = require("../lib/orders");
 const rc = require("../lib/roomCount");
 const rooms = require("../lib/rooms");
+const { clockMin } = require("../lib/question");
+const PEOPLE = require("./people")[0].schema.properties; // the day of work is asked as people asks it
 const { render, text, errorWords } = require("../lib/roomWords");
 
 const ROOM = (what) => ({ type: ["string", "object"], description: `${what}: "aisles=8 length=12 shelves=3 per-shelf=6" (lengths in m, or 40ft), or the same as an object; width= and building=WxD optional, products= says where products stand` });
@@ -18,6 +20,7 @@ const ROOMS = {
     file: { type: "string", description: "Order CSV or Excel: an order and a product column; quantity and date make it better" },
     now: ROOM("The room as it is now"),
     then: { type: ["string", "object"], description: "Only what changes, as text or an object of the same keys: \"aisles=9 length=10.8\", \"width=6ft\", or products=fronts or products=closed-up (where products stand)" },
+    start: PEOPLE.start, cutoff: PEOPLE.cutoff,
     products: { type: "integer", minimum: 1, maximum: 100000, description: "How many different products you keep, if more than the file shows (products never ordered stand in between too)" },
     pass: { type: ["string", "boolean"], description: "Can two people pass each other in your aisles? yes or no; for no, the busiest aisle's minutes are given" },
     columns: TRIAL_SCHEMA.properties.orders.properties.columns, dateOrder: TRIAL_SCHEMA.properties.orders.properties.dateOrder,
@@ -30,9 +33,13 @@ const ROOMS = {
       if (input.now !== undefined) now = rooms.readRoom(input.now);
       if (input.then !== undefined) { if (!now) throw new rooms.RoomError("missing", { missing: ["--now"] }); then = rooms.readRoom(input.then, now); }
     } catch (e) { throw e instanceof rooms.RoomError ? say(e) : e; }
+    // The day of work (docs/design/workday.md, orderDay.js workdays): the same days as people, why and check_orders.
+    const start = input.start === undefined ? null : clockMin(input.start), cutoff = input.cutoff === undefined ? null : input.cutoff === "24:00" ? 1440 : clockMin(input.cutoff);
+    if (input.start !== undefined && start === null) throw say(new rooms.RoomError("notClock", { key: "start", value: input.start }));
+    if (input.cutoff !== undefined && cutoff === null) throw say(new rooms.RoomError("notClock", { key: "cutoff", value: input.cutoff }));
     const info = readTextInfo(input.file, ctx.baseDir), table = readTable(info.text, { columns: input.columns, dateOrder: input.dateOrder, keepBig: true });
     if (table.errors.length) throw Error(`the file cannot be used yet:\n${table.errors.slice(0, 5).map((e) => `- ${e}`).join("\n")}`);
-    const inputs = rc.dayInputs(table.items), words = (d) => render(d, { cmd: ctx.cmd ?? "node lab/cli.js", file: ctx.fileShown ?? input.file }, lang);
+    const inputs = rc.dayInputs(table.items, { start, cutoff }), words = (d) => render(d, { cmd: ctx.cmd ?? "node lab/cli.js", file: ctx.fileShown ?? input.file }, lang);
     let data;
     if (!now) data = { need: rooms.need(inputs, input.products ?? null), unit: "m" };
     else {
@@ -44,7 +51,7 @@ const ROOMS = {
     }
     const said = words(data);
     // Data first: the rules' numbers without the per-day detail in the top level, which stays under data.rules[].perDay.
-    const output = { answer: said.answer, limit: said.limit, table: said.table, assumptions: said.assumptions, problems: [], warnings: table.warnings, data };
+    const output = { answer: said.answer, limit: said.limit, table: said.table, assumptions: said.assumptions, also: said.also ?? [], problems: [], warnings: table.warnings, data };
     return { ...output, text: text(said, lang) };
   },
 };

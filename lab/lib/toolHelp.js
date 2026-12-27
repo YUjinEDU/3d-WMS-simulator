@@ -45,7 +45,7 @@ const PAGES = {
     options: [["now", '"aisles=8 length=12 shelves=5"', "your room: aisles, metres of shelving along one aisle, shelves one above the other; also per-shelf= (6), width= of the aisle (1.5), building=30x20, lengths in m or ft (40ft); products=beside-packing, fronts or scattered says where products stand"],
       ["then", '"aisles=9 length=10.8"', "only what changes; or products=fronts, products=closed-up"],
       ["products", "800", "how many products you keep, if more than the file shows"],
-      ["pass", "no", "can two people pass each other in your aisles? yes or no"], COLUMN, SHARED.dateOrder],
+      ["pass", "no", "can two people pass each other in your aisles? yes or no"], SHARED.start, SHARED.cutoff, COLUMN, SHARED.dateOrder],
     examples: ['{file} --now "aisles=8 length=12 shelves=5" --then "aisles=9 length=10.8"',
       '{file} --now "aisles=8 length=12 shelves=5" --then "products=closed-up"',
       '{file} --now "aisles=6 length=40ft shelves=4 width=5ft" --then "width=6ft"', "{file}"],

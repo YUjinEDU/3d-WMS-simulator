@@ -141,7 +141,7 @@ function compare(inputs, now, then, { productsKept = null, pass = null } = {}) {
   const { chosen } = rc.chooseDays(inputs, DAYS), first = rc.prepareDay(inputs, chosen[0].day);
   const kept = productsKept && productsKept > inputs.products.length ? productsKept : null;
   const nowRoom = { ...now.room, ...(kept && { productsKept: kept }) };
-  const out = { products: inputs.products.length, productsKept, kept, oneDay: !first.otherDays, allDays: inputs.days.length, days: [], rules: [], unit: then?.unit ?? now.unit,
+  const out = { products: inputs.products.length, productsKept, kept, oneDay: !first.otherDays, allDays: inputs.days.length, workday: inputs.workday ?? null, days: [], rules: [], unit: then?.unit ?? now.unit,
     now: { form: now.values, fit: fitOf(now.room, first, kept), notes: now.notes }, then: null, changes: [], refused: null, pass };
   if (!out.now.fit.holds || out.now.fit.fitsBuilding === false) { out.refused = { which: "now", fit: out.now.fit }; return out; }
   if (!then) return out; // the room alone: what it holds; the change is asked for
@@ -190,7 +190,9 @@ function compare(inputs, now, then, { productsKept = null, pass = null } = {}) {
       closeUp: per.every((x) => x.closeUp !== null) ? stat(per.map((x) => x.closeUp)) : null, closeUpSeed: r === "scattered" ? SEEDS[0] : null, perDay: per });
   }
   const kinds = new Set(out.rules.map((x) => x.verdict));
-  out.verdict = kinds.size === 1 ? [...kinds][0] : "depends";
+  // About the same where products stand by a rule, and cannot tell (by a few per cent) in no order: nothing worth moving shelves for that this
+  // count can see, whatever the rule; said as such rather than as "it depends" (docs/design/two-rooms.md, the rooms tool).
+  out.verdict = kinds.size === 1 ? [...kinds][0] : [...kinds].every((k) => k === "same" || k === "unclear") ? "notWorth" : "depends";
   return out;
 }
 
