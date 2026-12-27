@@ -576,6 +576,75 @@ test("columns: one unclear file says what to type once, at the command line, in 
   assert.match(again.stdout, /order number = "Riferimento"/);
 });
 
+test("columns: nothing is read wrong without a word: a planned date is not the order's, dates without separators, a line's number is no product, one row per order, a quantity of something else", () => {
+  const { readTable, readOrders } = require("../lib/orders"), { readingSentence } = require("../lib/columns"), csv = (h, rows) => [h, ...rows].join("\n") + "\n", R = (n, f) => Array.from({ length: n }, (_, i) => f(i));
+  const read = (h, rows, o) => { const t = readTable(csv(h, rows), o), by = Object.fromEntries(t.reading.map((r) => [r.field, r.column])); return { t, by, notes: t.notes.join(" ") }; };
+  // 1. A date of delivery, wish, plan, due or invoice is not the date the order came in, whatever the language, while another column names the order's.
+  const orderAndPlanned = [
+    ["Order,SKU,Qty,Delivery Date,Order Date", (i) => `A${i},S${i % 3},1,2026-03-1${i},2026-03-0${i + 1}`, "Order Date"],
+    ["Order,SKU,Qty,Order Date,Planned Delivery", (i) => `A${i},S${i % 3},1,2026-03-0${i + 1},2026-03-1${i}`, "Order Date"],
+    ["Order,SKU,Qty,Expected Date,Created", (i) => `A${i},S${i % 3},1,2026-03-1${i},2026-03-0${i + 1}`, "Created"],
+    ["Bestellnummer;Artikel;Menge;Wunschtermin;Bestelldatum", (i) => `A${i};S${i % 3};1;1${i}.03.2026;0${i + 1}.03.2026`, "Bestelldatum"],
+    ["Pedido,Artículo,Cantidad,Fecha de entrega prevista,Fecha del pedido", (i) => `A${i},S${i % 3},1,1${i}/03/2026,0${i + 1}/03/2026`, "Fecha del pedido"],
+    ["注文ID,商品コード,数量,お届け予定日,申込日時", (i) => `A${i},S${i % 3},1,2026/03/1${i},2026/03/0${i + 1} 09:1${i}`, "申込日時"],
+    ["Order,SKU,Qty,Invoice Date,Order Date", (i) => `A${i},S${i % 3},1,2026-03-1${i},2026-03-0${i + 1}`, "Order Date"],
+  ];
+  for (const [h, f, want] of orderAndPlanned) { const x = read(h, R(6, f), { dateOrder: "dmy" }); assert.equal(x.by.time, want, h); }
+  // Only such a date in the file: read, with a sentence that says what it is; two of them: asked. Nothing is silent.
+  const only = read("Order,SKU,Qty,Delivery Date", R(6, (i) => `A${i},S${i % 3},1,2026-03-0${i + 1}`));
+  assert.equal(only.by.time, "Delivery Date"); assert.match(only.notes, /No column names the date of the order\. "Delivery Date".*only date in the file/);
+  assert.match(readingSentence({ reading: only.t.reading, seen: only.t.seen, notes: only.t.notes }), /only date in the file/, "the reading line carries the sentence");
+  assert.ok(only.t.warnings.some((w) => /only date in the file/.test(w)), "and the warnings");
+  const two = read("Order,SKU,Qty,Delivery Date,Due Date", R(6, (i) => `A${i},S${i % 3},1,2026-03-0${i + 1},2026-03-1${i}`));
+  assert.equal(two.by.time, undefined); assert.deepEqual(two.t.ask.find((a) => a.field === "time").candidates.map((c) => c.column), ["Delivery Date", "Due Date"]);
+  const inv = read("Order,SKU,Qty,Invoice Date", R(6, (i) => `A${i},S${i % 3},1,2026-03-0${i + 1}`));
+  assert.equal(inv.by.time, "Invoice Date"); assert.match(inv.notes, /date of an invoice/);
+  const other = read("Order,SKU,Qty,Date Stamp,Ship Date", R(6, (i) => `A${i},S${i % 3},1,2026-03-0${i + 1},2026-03-1${i}`));
+  assert.equal(other.by.time, "Date Stamp"); assert.match(other.notes, /"Ship Date" is also a date in the file and not used.*--column "time=Ship Date"/, "a name that does not say order date says which other dates were left");
+
+  // 2. Dates without separators, whole or with a clock time, in a column named as a date; a column of numbers that is no date is said; order numbers of eight digits are not touched.
+  for (const [form, cell, as] of [["YYYYMMDD", (i) => `2026030${i + 1}`, "2026-03-01"], ["YYYYMMDDhhmm", (i) => `20260301091${i}`, "2026-03-01 09:10"], ["YYYYMMDDhhmmss", (i) => `2026030109101${i}`, "2026-03-01 09:10:10"]]) {
+    const x = read("Order,SKU,Qty,Order Date", R(6, (i) => `A${i},S${i % 3},1,${cell(i)}`));
+    assert.equal(x.by.time, "Order Date"); assert.deepEqual(x.t.errors, []); assert.match(x.notes, new RegExp(`holds dates written without separators \\(${form}, like "${cell(0)}"\\).*${as}`), form);
+    const t = x.t.items; assert.equal(t.length, 6); assert.ok(t.every((i) => i.w.kind === "date" && i.day.startsWith("2026-03-0")), "read as dates: " + form);
+  }
+  const compactOther = read("Order,SKU,Qty,orderDate,availableDate", R(6, (i) => `A${i},S${i % 3},1,2026090${i + 1},20260907`));
+  assert.equal(compactOther.by.time, "orderDate"); assert.equal(compactOther.t.items.find((i) => i.order === "A2").day, "2026-09-03");
+  const numbers = read("OrderNo,SKU,Qty", R(6, (i) => `2026030${i + 1},S${i % 3},1`));
+  assert.equal(numbers.by.order, "OrderNo"); assert.equal(numbers.notes, "", "8-digit order numbers are no dates");
+  assert.equal(numbers.t.items[0].order, "20260301");
+  const junk = read("Order,SKU,Qty,Order Date", R(6, (i) => `A${i},S${i % 3},1,${i * 7 + 99999}`));
+  assert.match(junk.notes, /"Order Date" holds plain numbers \(like "99999"\), read as minutes after midnight/, "a date column whose cells are not dates is never silent");
+
+  // 3. The number of a line is not a product: an offer, a SKU, a product wins over it; with nothing else it is asked, never read.
+  assert.equal(read("OrderId,LineItemId,OfferId,Quantity", R(6, (i) => `A${i},L${i},O${i % 3},1`)).by.sku, "OfferId");
+  assert.equal(read("Order,Zeile,Artikelnummer,Menge", R(6, (i) => `A${i},${i + 1},S${i % 3},1`)).by.sku, "Artikelnummer");
+  assert.equal(read("Order,Position,Product Code,Qty", R(6, (i) => `A${i},${i + 1},S${i % 3},1`)).by.sku, "Product Code");
+  assert.equal(read("lineItems.id,Order,lineItems.productId,Qty", R(6, (i) => `L${i},A${i},P${i % 3},1`)).by.sku, "lineItems.productId");
+  assert.equal(read("Transaction ID,Products (Verbose),SKUs,Date", R(6, (i) => `T${i},Shoe ${i} (x1),SK-${i},2026-03-0${i + 1}`)).by.sku, "SKUs", "a column named SKUs is the product, not a verbose list beside it");
+  for (const h of ["Order,LineItemId,Qty", "Order,Position,Description,Qty"]) {
+    const x = read(h, R(6, (i) => `A${i},${h.includes("Position") ? i + 1 + ",Shoe " + (i % 3) : "L" + i},1`).map((l) => l));
+    assert.equal(x.by.sku, undefined, h); assert.ok(x.t.ask.some((a) => a.field === "sku"), "asked: " + h);
+  }
+
+  // 4. One row per order: accepted, with one sentence; not with a quantity column, not when orders hold several rows.
+  const SAYS = /Every order has one line, and the file has no quantity column.*one row per product/;
+  assert.match(read("Bestellnummer,Artikel,Betrag", R(6, (i) => `B${i},S${i},9.9`)).notes, SAYS);
+  assert.doesNotMatch(read("Bestellnummer,Artikel,Menge", R(6, (i) => `B${i},S${i},1`)).notes, SAYS);
+  assert.doesNotMatch(read("Bestellnummer,Artikel,Betrag", R(6, (i) => `B${i >> 1},S${i},9.9`)).notes, SAYS);
+  const via = readOrders(csv("Bestellnummer,Artikel,Betrag", R(6, (i) => `B${i},S${i},9.9`)), { all: new Set(), face: new Set(["S0", "S1", "S2", "S3", "S4", "S5"]), demand: {} });
+  assert.ok(via.notes.some((n) => SAYS.test(n)), "readOrders returns the notes");
+
+  // 5. Relatives: a quantity of something else, the number of a row as an order, a twin quantity.
+  assert.equal(read("Order,SKU,Quantity Available", R(6, (i) => `A${i},S${i % 3},${i + 3}`)).by.qty, undefined, "stock on hand is no quantity ordered");
+  assert.equal(read("Order,SKU,Quantity Available,Quantity", R(6, (i) => `A${i},S${i % 3},${i + 30},1`)).by.qty, "Quantity");
+  assert.equal(read("Order,SKU,Returned Qty,Qty", R(6, (i) => `A${i},S${i % 3},0,${i + 1}`)).by.qty, "Qty");
+  assert.equal(read("Order Row Number,SKU,Qty", R(6, (i) => `${i + 1},S${i % 3},1`)).by.order, undefined, "the number of a row is no order number");
+  assert.equal(read("Order Row Number,Order ID,SKU,Qty", R(6, (i) => `${i + 1},B${i >> 1},S${i % 3},1`)).by.order, "Order ID");
+  const twin = read("Order,SKU,Quantity ordered,Quantity delivered", R(6, (i) => `A${i >> 1},S${i},${i + 1},${i + 1}`));
+  assert.equal(twin.by.qty, "Quantity ordered"); assert.match(twin.notes, /"Quantity delivered" holds the same values as "Quantity ordered"/);
+});
+
 test("columns: names are read by their parts in eleven languages, the cells break ties, and what is not clear is asked with the setting that settles it", () => {
   const { readColumns, readingSentence, askSentence } = require("../lib/columns"), { when } = require("../lib/csv");
   const cellOf = (c) => { const a = when(c, "dmy"); return a.kind ? a : when(c, "mdy"); };

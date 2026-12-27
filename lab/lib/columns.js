@@ -347,10 +347,10 @@ function readColumns(header, rows, { chosen = {}, known = {}, when } = {}) {
     if (only.length === 1) { at.time = only[0].i; taken.add(only[0].i); how.time = "name"; notes.push(`No column names the date of the order. "${only[0].column}" (a delivery, planned, due or payment date) is the only date in the file and is used as the time orders come in. If they came in on another date, name that column with ${columnsSetting({ time: "<header>" })}.`); }
     else if (only.length > 1) ask.push({ field: "time", label: LABEL.time, candidates: only.slice(0, 3).map((c) => candOf(c.i, "it holds dates, but its name says delivery, planned, due or payment")), best: only[0].column, option: { time: only[0].column } });
   }
-  if (at.time !== undefined && !joined && how.time !== "asked" && !(known.time ?? []).includes(at.time)) {
+  if (at.time !== undefined && !joined && how.time !== "asked") {
     const t = tags[at.time], others = dateCols(new Set([at.time, ...Object.values(at)]));
     if (t.soft) notes.push(`"${header[at.time]}" is read as the time orders come in, but it is the date of an invoice, which may differ from the date of the order.`);
-    else if (!t.ctx && !t.ctxt && !notes.length && others.length) notes.push(`"${header[at.time]}" is read as the time orders come in; ${others.slice(0, 3).map((j) => `"${header[j]}"`).join(", ")} ${others.length === 1 ? "is" : "are"} also ${others.length === 1 ? "a date" : "dates"} in the file and not used. If orders came in on ${others.length === 1 ? "that date" : "one of them"}, say so with ${columnsSetting({ time: header[others[0]] })}.`);
+    else if (!(known.time ?? []).includes(at.time) && !t.ctx && !t.ctxt && !notes.length && others.length) notes.push(`"${header[at.time]}" is read as the time orders come in; ${others.slice(0, 3).map((j) => `"${header[j]}"`).join(", ")} ${others.length === 1 ? "is" : "are"} also ${others.length === 1 ? "a date" : "dates"} in the file and not used. If orders came in on ${others.length === 1 ? "that date" : "one of them"}, say so with ${columnsSetting({ time: header[others[0]] })}.`);
   }
   // Columns that could be the order number or the product by their cells alone, best first (a question's candidates, never a reading):
   // an order number repeats in neighbouring rows, does not come back after other orders, and is not a name with spaces; a product is a code or a name that
