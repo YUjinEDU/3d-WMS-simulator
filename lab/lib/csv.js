@@ -197,6 +197,12 @@ function dateOrder(cells, forced) {
   }
   if (!n) return { order: null, why: null };
   if (forced) return { order: forced, why: `as you asked (dateOrder "${forced}")` };
+  const dates = new Set(all.map((m) => `${m[1]}/${m[3]}/${m[4]}`)); // the dates themselves, whatever the clock times
+  if (dates.size === 1 && !all.some((m) => +m[1] > 12 || +m[3] > 12)) { // one date in the whole column: day first or month first cannot change a crew, only the name of the day
+    const one = all[0], month = /[ap]m/i.test(example) || one[2] === "/", MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    const name = month ? `${+one[3]} ${MONTHS[+one[1] - 1]} ${fullYear(+one[4])}` : `${+one[1]} ${MONTHS[+one[3] - 1]} ${fullYear(+one[4])}`;
+    return { order: month ? "mdy" : "dmy", why: `the file has one date (${example.replace(/ .*/, "")}), so it makes no difference to the answer which way it is read; it is read ${month ? "month" : "day"} first, as ${name}: give dateOrder "dmy" or "mdy" if the name of the day matters` };
+  }
   const ex = (test) => all.find((m) => test(m))[0];
   if (first && second) return { error: `The dates have a number above 12 in the first place (${ex((m) => +m[1] > 12)}) and in the second (${ex((m) => +m[3] > 12)}), so the column mixes day-first and month-first dates. Make them one kind, or write them year first (2026-12-22).` };
   if (first) return { order: "dmy", why: `the first number goes above 12 (${ex((m) => +m[1] > 12)})` };

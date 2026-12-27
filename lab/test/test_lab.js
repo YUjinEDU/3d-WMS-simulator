@@ -508,7 +508,11 @@ test("dates: month names in the languages of the word lists, two-digit years (sa
   // Two-digit years with numbers only: day or month first is asked as for four digits.
   assert.equal(when("11/3/26", "mdy").day, "2026-11-03");
   assert.equal(when("11/3/26", "dmy").day, "2026-03-11");
-  assert.match(dateOrder(["11/3/26"]).error, /can be day first or month first/);
+  assert.match(dateOrder(["11/3/26", "3/11/26"]).error, /can be day first or month first/);
+  // One date in the whole file (one day of a pick log): which way it is read changes no crew, so it is read, and the warning says how and what it would be the other way.
+  const one = dateOrder(["01/10/2017 06:01:35 AM", "01/10/2017 07:00:00 AM"]);
+  assert.deepEqual([one.order, /^the file has one date \(01\/10\/2017\).*as 10 January 2017: give dateOrder/.test(one.why)], ["mdy", true]);
+  assert.equal(dateOrder(["01.10.2017"]).order, "dmy");
   assert.equal(dateOrder(["25/3/26", "9/4/26"]).order, "dmy");
   const csv = (rows) => ["order,sku,qty,date", ...rows].join("\n") + "\n";
   const t = readTable(csv(["1,A,1,Sep-08-26", "1,B,2,Sep-08-26", "2,A,1,Sep-09-26"]));

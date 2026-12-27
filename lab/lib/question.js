@@ -57,7 +57,8 @@ function open(source, input, warehouse) {
   const start = input.start === undefined ? null : clockMin(input.start);
   if (input.start !== undefined && start === null) throw Error(`start "${input.start}" is not a clock time like 08:00`);
   const size = itemSpace(input), options = { ...(input.columns && { columns: input.columns }), ...(input.skuMapping && { skuMapping: input.skuMapping }), ...(input.dateOrder && { dateOrder: input.dateOrder }),
-    linesPerWave: size.linesPerWave, waveWindowMin: input.waveWindowMin ?? DEFAULTS.waveWindowMin };
+    linesPerWave: size.linesPerWave, waveWindowMin: input.waveWindowMin ?? DEFAULTS.waveWindowMin,
+    countBy: "visits" }; // a row is one visit (the base job's lineRule): the size limit counts rows, as splitDays does, not the units a row holds
   const cut = (extra) => splitDays(text, { start, columns: input.columns, dateOrder: input.dateOrder, sourceNote: note, ...extra });
   const refuse = (d) => { if (d.stage === "table") readTimes(text, warehouse, options); throw Error(d.errors[0]); }; // rows the reader refuses are worded by it
   // The whole file once, at its largest day that fits; that gives the days, and the answer for the file of one day or the one day asked for.
