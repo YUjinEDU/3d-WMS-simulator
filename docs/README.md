@@ -25,6 +25,7 @@ Paths are relative to `docs/`. Pages marked **(Korean)** exist only in Korean. `
 | [`design/people-review.md`](design/people-review.md) | Outside review of the people answer, and what was measured after it: pieces per shoe box, wave size, rest |
 | [`design/unpacked-orders.md`](design/unpacked-orders.md) | Orders picked and never packed: the cause, what stock "enough" means, every order packed or named |
 | [`design/last-orders.md`](design/last-orders.md) | Why the day ended 55 min after the last order: the account minute by minute, the suspects tested, breakRule "due" |
+| [`design/relations.md`](design/relations.md) | Wrong answers caught without the right one: order files changed in ways whose consequence is known, what holds, what breaks and whose it is · 관계 검사 |
 | [`design/two-rooms.md`](design/two-rooms.md), [`design/two-rooms-review.md`](design/two-rooms-review.md) | The third answer: your room beside your room with the shelves moved, on your own orders (the count is built, the simulated half is not); and an outside review |
 | [`design/what-to-ask.md`](design/what-to-ask.md) | Which facts about your warehouse change the number of people: what people carry and how fast they pick, hardly the shape of the room |
 | [`design/see-your-day.md`](design/see-your-day.md) | Watch this day in 3D: what the 3D page needs from an answer, how the day travels between the pages, what assumes `waves.json`, the proof, the smallest first version · 내 하루를 3D로 보기 |

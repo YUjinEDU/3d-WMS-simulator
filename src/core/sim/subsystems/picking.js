@@ -327,13 +327,19 @@ class PickingMethods {
             (this.config.autoRelease && !this.stepping && this.waveCursor < this.waves.length);
           p.phase = hasMore ? "idle" : "off_shift";
           p.breakCount++;
-          p.nextBreakAt = this.simTime + this.breakIntervalSec() - BREAK_SECONDS;
+          // breakRule "roster": the rests are due on the working day's clock (the first at half an interval plus 260 s a
+          // picker, then every interval); the next is the first due after this one began, so a late rest moves no later
+          // one and a rest missed altogether is not made up. Otherwise the next is due an interval after this one began.
+          if (this.config.breakRule === "roster") {
+            const every = this.breakIntervalSec(), first = every / 2 + p.index * 260, began = this.simTime - BREAK_SECONDS;
+            p.nextBreakAt = first + (Math.floor((began - first) / every) + 1) * every;
+          } else p.nextBreakAt = this.simTime + this.breakIntervalSec() - BREAK_SECONDS;
         }
         continue;
       }
       // breakRule "due": a break that is due starts while there is no work, not with the trip after the lull. Same
       // length; the next one is due an interval after it (above), as for a break taken after a trip.
-      if (!p.active && this.config.breakRule === "due" && this.config.humanVariance && (p.phase === "idle" || p.phase === "off_shift") && this.simTime >= p.nextBreakAt && !this.isOut(p.id)) {
+      if (!p.active && (this.config.breakRule === "due" || this.config.breakRule === "roster") && this.config.humanVariance && (p.phase === "idle" || p.phase === "off_shift") && this.simTime >= p.nextBreakAt && !this.isOut(p.id)) {
         p.phase = "break";
         p.breakRemaining = BREAK_SECONDS;
         continue;
