@@ -2,7 +2,7 @@
 // lab/lib/roomCount.js, about ten seconds: node lab/test/test_room_count.js
 // The hand cases (room_count_cases.js), then: the engine's own route on the same places, a brute-force shortest tour, the
 // relations that must hold, the pilot's geometry when it is in this tree, the time a key press takes, the published
-// formulas, and three planted errors that these checks must catch (mutate_room_count.js).
+// formulas, and four planted errors that these checks must catch (mutate_room_count.js).
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -271,7 +271,10 @@ run("the pilot's geometry, when its branch is in this tree", () => {
   const floorFile = path.join(root, "src/core/sim/floorPlan.js"), layoutFile = path.join(root, "src/core/sim/blockLayout.js");
   const plan = require(floorFile);
   if (!plan.buildBlockFloor || !fs.existsSync(layoutFile)) { console.log("     skipped: src/core/sim/floorPlan.js has no buildBlockFloor yet (branch YUjinEDU/product-layout-study is not merged); PILOT is written from it by hand"); return; }
-  for (const k of ["faceDepth", "bayLen", "backCross", "frontCross", "packDepth"]) assert.equal(rc.PILOT[k], plan.BLOCK[k], `BLOCK.${k}`);
+  for (const k of ["faceDepth", "bayLen", "backCross", "frontCross", "packDepth", "tableFromWall", "unloadFromTable", "tablePitch", "walkway"]) assert.equal(rc.PILOT[k], plan.BLOCK[k], `BLOCK.${k}`);
+  const { ToteGrid } = require(path.join(root, "src/core/sim/movement/toteGrid.js"));
+  const { polylineLength } = require(path.join(root, "src/core/footwear/routing.js"));
+  const legs = [];
   const { buildBlockLayout, CELLS_PER_SHELF } = require(layoutFile);
   assert.equal(rc.PILOT.productsPerShelf, CELLS_PER_SHELF);
   for (const input of ROOMS) {
@@ -284,8 +287,14 @@ run("the pilot's geometry, when its branch is in this tree", () => {
     const at = new Map();
     for (const l of layout.locs) for (const [ref] of l.cells) at.set(ref, l.id);
     for (let k = 0; k < n; k += 7) assert.equal(at.get(k), pl.locs[Math.floor(k / room.productsPerShelf)].id, `place ${k}`);
+    // The packing legs of one trip on the pilot's floor with one table (room_metres.js: U + A + B - D, picking.js' lead).
+    const one = buildBlockLayout({ aisles: room.aisles, bays: room.bays, aisleWidth: room.aisleWidthM, levels: 4, tables: 1 }, [], {}).layout;
+    const t = new ToteGrid(one); t.packTables = one.floor.tables.slice(0, 1);
+    const io = one.floor.io, spot = t.packingQueueSpot(0), dx = Math.abs(spot.x - io.x), dz = Math.abs(spot.z - io.z);
+    const m = polylineLength(t.stagingApproachWaypoints(0)) + (dx - rc.PILOT.lead) + Math.hypot(rc.PILOT.lead, dz) + polylineLength([spot, ...t.stagingReturnWaypoints(0, spot.x, spot.z)]);
+    near(m, rc.PACKING_LEGS_M, 1e-9, `packing legs, ${room.aisles} aisles of ${room.aisleWidthM} m`); legs.push(m);
   }
-  console.log(`     the pilot's BLOCK, floors and place order (${root === path.join(__dirname, "../..") ? "this tree" : root}) agree with PILOT in ${ROOMS.length} rooms`);
+  console.log(`     the pilot's BLOCK, floors and place order (${root === path.join(__dirname, "../..") ? "this tree" : root}) agree with PILOT in ${ROOMS.length} rooms; the packing legs ${rc.PACKING_LEGS_M.toFixed(4)} m a trip in all of them (${Math.min(...legs).toFixed(9)} to ${Math.max(...legs).toFixed(9)})`);
 });
 
 run("a key press: 2,000 order rows in a room of 8,640 places, well under 50 ms", () => {
@@ -303,8 +312,8 @@ run("a key press: 2,000 order rows in a room of 8,640 places, well under 50 ms",
 
 run("published formulas: the closed forms against random places", () => formulas.check());
 
-// Three planted errors: each must make the cases above fail.
-for (const mutant of ["front-cross-aisle", "one-way", "hindsight"]) {
+// Four planted errors: each must make the cases above fail.
+for (const mutant of ["front-cross-aisle", "one-way", "hindsight", "packing-legs"]) {
   run(`a planted error is caught: ${mutant}`, () => {
     const r = spawnSync(process.execPath, [path.join(__dirname, "mutate_room_count.js"), mutant], { encoding: "utf8" });
     assert.equal(r.status, 0, `the cases did not catch it:\n${r.stdout}${r.stderr}`);

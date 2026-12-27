@@ -36,8 +36,13 @@
 // I/O: on the front cross aisle level with the middle aisle (the south of the two middle ones when there is an even number),
 // and the walk may cross to the back along that aisle as the engine does. With "middle" it stands at the middle of the
 // front; with an even number of aisles that is level with a rack, and no crossing is offered there.
-// What is not counted: the few metres from the front cross aisle to the packing table and back (the same in every room of
-// the same width), picking time in the walking, waiting for others. The time each aisle is occupied (occupancy: visits,
+// The packing legs are counted once a trip, PACKING_LEGS_M below: from the first waiting place to I/O, from I/O to the
+// table, and back to the waiting place, as the pilot walks them. The pilot stands the tables and waiting places centred on
+// I/O (floorPlan.js buildBlockFloor), so the legs are the same in every room; they are those of one picker at the first
+// table. With more tables staffed the waiting places stand further out (17.0 m a trip from the first table with 2, 24.2 m
+// with 4; also the same in every room); that part is not counted.
+// What is not counted: picking time in the walking, the keep-right lanes of the cross aisles (at most 0.6 m a leg),
+// waiting for others. The time each aisle is occupied (occupancy: visits,
 // further units and the least walking inside it) is counted apart, with the seconds at a place that prepareDay is given.
 
 const PILOT = Object.freeze({
@@ -48,7 +53,21 @@ const PILOT = Object.freeze({
   packDepth: 4.0,       // m, front cross aisle to the front wall: the packing strip (BLOCK.packDepth)
   productsPerShelf: 6,  // products on one shelf of one bay (blockLayout.js CELLS_PER_SHELF)
   shelfRank: Object.freeze([2, 3, 1, 4, 5, 6]), // shelves filled first at equal distance (blockLayout.js shelfRank)
+  tableFromWall: 0.6,   // m, the packing table's centre from the wall beyond packing (BLOCK.tableFromWall)
+  unloadFromTable: 0.9, // m, the unload place before the table (BLOCK.unloadFromTable)
+  tablePitch: 1.8,      // m between tables; the first is half of it beside I/O (BLOCK.tablePitch)
+  stagingGap: 1.2,      // m, the first waiting place beyond the first table (buildBlockFloor)
+  walkway: 1.3,         // m from the front cross aisle's edge: the line people walk in the packing strip (BLOCK.walkway)
+  lead: 1.6,            // m, the last leg to the table goes straight from this far short of it (subsystems/picking.js)
 });
+// One trip's packing legs, in metres (13.44): waiting place to I/O (across to I/O's row along the walkway, then to I/O),
+// I/O to the unload place (along I/O's row to `lead` short of it, then straight), back to the waiting place (to the
+// walkway, along it, back). lab/test/test_room_count.js measures it on the pilot's floor; room_metres.js in the engine.
+const PACKING_LEGS_M = (() => {
+  const P = PILOT, dx = P.frontCross / 2 + P.packDepth - P.tableFromWall - P.unloadFromTable, dz = P.tablePitch / 2;
+  const toWalkway = P.packDepth - P.tableFromWall - P.unloadFromTable - P.walkway;
+  return (dx + dz + P.stagingGap) + (dx - P.lead + Math.hypot(P.lead, dz)) + (2 * toWalkway + P.stagingGap);
+})();
 const LIMITS = Object.freeze({ aisles: [4, 12], bays: [3, 10], aisleWidthM: [1.2, 2.4], levels: [1, 6], productsPerShelf: [1, 40] });
 const WALK_SPEED = 1.2;  // m/s with a tote (the task's number; the pilot's TOTE.speed is a setting, walkSpeedTote)
 const TOTE_UNITS = 4;    // shoe boxes a tote holds (lab/lib/layout.js BLOCK_RULES.tripUnits)
@@ -485,12 +504,12 @@ function countRoom(input, day, places = { rule: "sellers" }, carry = null) {
       } else for (const l of o.lines) row(l.sku, l.qty);
     }
     for (const [a, [minX, maxX]] of stops) inAisle[a].walkM += Math.min(len, 2 * (g.rackX1 - minX), 2 * (maxX - g.rackX0));
-    metres += tripLength(stops, g);
+    metres += tripLength(stops, g) + PACKING_LEGS_M;
   }
   const trips = day.trips.length, seconds = metres / WALK_SPEED;
   out.ok = true;
   out.slotOf = slotOf;
-  out.walking = { trips, orders: day.orders.length, units: day.units, metres, perOrderM: metres / day.orders.length, perTripM: metres / trips, seconds, minutes: seconds / 60, speed: WALK_SPEED };
+  out.walking = { trips, orders: day.orders.length, units: day.units, metres, perOrderM: metres / day.orders.length, perTripM: metres / trips, seconds, minutes: seconds / 60, speed: WALK_SPEED, packingLegsM: trips * PACKING_LEGS_M };
   out.occupancy = occupancyOf(inAisle, out.walking, day, pl, slotOf, per);
   out.carriers = [...visits.entries()].filter(([, n]) => n > CARRIES * trips).sort((a, b) => b[1] - a[1] || byKey(a[0], b[0]))
     .map(([product, n]) => ({ product, trips: n, share: n / trips, place: locOf(product).id }));
@@ -529,7 +548,7 @@ function assumedOf(room, day, places) {
     places.rule === "sellers" ? "Best sellers by the other days of the file stand nearest packing, the shelves at waist height first."
       : places.rule === "fronts" ? "Best sellers by the other days of the file stand at the front of every aisle, the aisles nearest packing first, the shelves at waist height first."
       : places.rule === "scattered" ? `Products stand scattered (seed ${places.seed ?? 1}).` : "Products stand where the location list puts them.",
-    "Not counted: the steps from the cross aisle to the packing table, picking time, waiting for others.",
+    `Each trip also walks ${PACKING_LEGS_M.toFixed(2)} m at packing, from the waiting place to the table and back (the same in every room). Not counted: picking time, waiting for others.`,
     "The floor is the block and its packing strip; the pilot's hall is wider when its eight packing tables and waiting places reach past the block (about 22 m), and that is not counted here.",
   ];
 }
@@ -599,4 +618,4 @@ function compareRooms(now, changed, day, places = { rule: "sellers" }, { parts: 
   return { now: strip(a), changed: strip(b), diff, parts, closeUp, moves };
 }
 
-module.exports = { PILOT, LIMITS, WALK_SPEED, TOTE_UNITS, CARRIES, VISIT_SEC, UNIT_SEC, chooseDays, normalizeRoom, geometryOf, placesOf, dayInputs, prepareDay, rankProducts, countRoom, compareRooms, tripLength, smallestChange };
+module.exports = { PILOT, PACKING_LEGS_M, LIMITS, WALK_SPEED, TOTE_UNITS, CARRIES, VISIT_SEC, UNIT_SEC, chooseDays, normalizeRoom, geometryOf, placesOf, dayInputs, prepareDay, rankProducts, countRoom, compareRooms, tripLength, smallestChange };

@@ -22,6 +22,8 @@
 //        node scripts/sweep_rooms.js --run [--jobs=2]                run it (two processes at most on this PC)
 //        node scripts/sweep_rooms.js --one=<index>                   one run of the sample, alone, verbose
 //        --sample=<file> with any of them: another list than lab/test/room_liveness_sample.json (a smoke run of the harness)
+//        --aisles=even|odd with --run: only the runs of the sample whose rooms have an even (odd) number of aisles (2026-12-27:
+//        the packing tables of even rooms moved to stand centred on I/O, the odd rooms did not change)
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -29,6 +31,7 @@ const { spawn } = require("node:child_process");
 
 const root = path.resolve(__dirname, "..");
 const arg = (k, d) => { const a = process.argv.find((x) => x.startsWith(`--${k}=`)); return a ? a.slice(k.length + 3) : d; };
+const AISLES = arg("aisles", "all"), keep = (s) => AISLES === "all" || (s.room.aisles % 2 === 0) === (AISLES === "even");
 const SAMPLE = path.resolve(arg("sample", path.join(root, "lab/test/room_liveness_sample.json"))); // --sample=<file>: another list (a smoke run)
 const FILES = [
   { file: "people/webshop.csv", day: "2026-11-03", products: 58, days: 2 },
@@ -119,7 +122,7 @@ if (process.argv.includes("--plan")) {
   runOne(s, { verbose: true });
 } else if (arg("shard") !== undefined) {
   const [i, n] = arg("shard").split("/").map(Number), d = JSON.parse(fs.readFileSync(SAMPLE, "utf8"));
-  for (const s of d.list.filter((x) => x.index % n === i)) {
+  for (const s of d.list.filter((x) => x.index % n === i && keep(x))) {
     let r;
     try { r = runOne(s); } catch (e) { r = { index: s.index, ok: false, problems: [`threw: ${e.message.split("\n")[0]}`] }; }
     process.stdout.write(JSON.stringify(r) + "\n");
@@ -127,10 +130,11 @@ if (process.argv.includes("--plan")) {
 } else if (process.argv.includes("--run")) {
   const d = JSON.parse(fs.readFileSync(SAMPLE, "utf8")), again = draw(d.seed, d.runs);
   if (JSON.stringify(again) !== JSON.stringify(d)) { console.error(`${path.relative(root, SAMPLE)} is not the sample seed ${d.seed} draws: write it with --plan and commit it before the run`); process.exit(2); }
-  const jobs = Math.min(2, Number(arg("jobs", 2))), results = [], started = Date.now();
+  if (!["all", "even", "odd"].includes(AISLES)) { console.error(`--aisles=${AISLES}: all, even or odd`); process.exit(2); }
+  const jobs = Math.min(2, Number(arg("jobs", 2))), results = [], started = Date.now(), want = d.list.filter(keep).length;
   let open = jobs;
   for (let i = 0; i < jobs; i++) {
-    const c = spawn(process.execPath, [__filename, `--shard=${i}/${jobs}`, `--sample=${SAMPLE}`], { stdio: ["ignore", "pipe", "inherit"] });
+    const c = spawn(process.execPath, [__filename, `--shard=${i}/${jobs}`, `--sample=${SAMPLE}`, `--aisles=${AISLES}`], { stdio: ["ignore", "pipe", "inherit"] });
     let buf = "";
     c.stdout.on("data", (b) => {
       buf += b; let k;
@@ -138,7 +142,7 @@ if (process.argv.includes("--plan")) {
         const r = JSON.parse(buf.slice(0, k)); buf = buf.slice(k + 1); results.push(r);
         const s = d.list[r.index];
         if (!r.ok) console.log(`FAIL ${r.index} ${JSON.stringify(s.room)} crew ${s.crew} ${s.file} seed ${s.seed}: ${r.problems.join("; ")}`);
-        if (results.length % 20 === 0) console.log(`${results.length} of ${d.list.length} done, ${results.filter((x) => !x.ok).length} failed (${((Date.now() - started) / 60000).toFixed(1)} min)`);
+        if (results.length % 20 === 0) console.log(`${results.length} of ${want} done, ${results.filter((x) => !x.ok).length} failed (${((Date.now() - started) / 60000).toFixed(1)} min)`);
       }
     });
     c.on("close", () => {
@@ -146,10 +150,10 @@ if (process.argv.includes("--plan")) {
       results.sort((a, b) => a.index - b.index);
       const failed = results.filter((x) => !x.ok), unfinished = results.filter((x) => x.ok && !x.finished);
       const cpu = results.reduce((s, x) => s + (x.cpuSec || 0), 0);
-      console.log(`\nsweep_rooms seed ${d.seed}: ${results.length} of ${d.list.length} runs, ${failed.length} failed (stuck, short or thrown); ${unfinished.length} ran out of hours without a finding; ${(cpu / 60).toFixed(1)} min CPU in the runs, ${((Date.now() - started) / 60000).toFixed(1)} min wall, ${jobs} processes`);
+      console.log(`\nsweep_rooms seed ${d.seed}: ${results.length} of ${want} runs${AISLES === "all" ? "" : ` (the ${AISLES} aisle counts of ${d.list.length})`}, ${failed.length} failed (stuck, short or thrown); ${unfinished.length} ran out of hours without a finding; ${(cpu / 60).toFixed(1)} min CPU in the runs, ${((Date.now() - started) / 60000).toFixed(1)} min wall, ${jobs} processes`);
       for (const f of failed) console.log(`  ${f.index}: ${f.problems.join("; ")}`);
       if (unfinished.length) console.log(`  out of hours (crew too small for the day in people's hours, not a finding): ${unfinished.map((x) => `${x.index} (crew ${d.list[x.index].crew}, ${d.list[x.index].file}, ${x.packed} of ${x.orders} orders packed)`).join("; ")}`);
-      process.exitCode = failed.length || results.length !== d.list.length ? 1 : 0;
+      process.exitCode = failed.length || results.length !== want ? 1 : 0;
     });
   }
 } else {
