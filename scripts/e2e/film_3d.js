@@ -1,6 +1,6 @@
 "use strict";
 // Short films of the 3D warehouse for the front page, made from the page as it is (no film code in src/): the arrival
-// over the yard into the hall, one picker at a shelf, the wait at an aisle, a cage rolled into a truck at the dock.
+// over the yard into the hall, one picker at a shelf, the wait at an aisle.
 //
 // Smooth however slowly the machine draws: the page's clock is the film's. Before the page loads, a script (CDP
 // Page.addScriptToEvaluateOnNewDocument) takes over requestAnimationFrame and performance.now; once armed, a frame is
@@ -16,7 +16,8 @@
 //   npm run build && node scripts/e2e/film_3d.js [--shot=name,...] [outDir]   Chrome via CHROME_PATH, ffmpeg on PATH
 //   node scripts/e2e/film_3d.js --assemble [--shot=...] [outDir]             films again from the frames kept in outDir
 // outDir defaults to scripts/e2e/out/film3d. Per shot: 3d-<name>.webp, .gif, .jpg (the still), .mp4 (to look at), a
-// contact sheet sheet-<name>.jpg and numbers in film3d.json. Exit 1 when a shot is over its limits (WebP and GIF 1.8 MB, the arrival's WebP 2.5 MB, the still 250 kB) or the page's run
+// contact sheet sheet-<name>.jpg and numbers in film3d.json. Exit 1 when a shot is over its limits (WebP and GIF 1.8 MB, the arrival's WebP 2.5 MB, the still 250 kB; 5 to 8 s, the
+// arrival 9) or the page's run
 // is not the one the shot was chosen in.
 const fs = require("fs");
 const path = require("path");
@@ -40,16 +41,17 @@ const RUN = { strategy: "RANDOM", seed: 9173, pickers: 6 }; // the page's defaul
 // subjects(w): sim agents whose place on the screen is measured (in frame, step per frame).
 const SHOTS = [
   {
-    name: "arrival", tick: 7300, speed: 1, sec: 8.5, fps: 15, size: [1200, 514], still: 0.99, hide: ["pickNumbers"], maxBytes: 2.5 * 1024 * 1024,
-    // Over the yard with the trucks at the docks, over the east wall above the eaves (the roof is off from up there), into
+    name: "arrival", tick: 7300, speed: 1, sec: 8.5, fps: 15, size: [1200, 514], still: 0.99, hide: ["pickNumbers"], maxBytes: 2.5 * 1024 * 1024, maxSec: 9,
+    // Over the yard with the trucks at the docks, over the east wall above the eaves (the roof is off from up there) midway
+    // between two of its columns (z 6.3 and 13.9; over one, its top fills the picture), into
     // the hall where the line of columns at x 29 has a gap (none between z -8.3 and 14.2), below the eaves only once
     // inside (the walls and the ceiling switch on there, exterior.js), to the packers at benches 3 and 4; then a second
     // still. Moving from the first frame.
     camera: (f, w, S) => {
       const B = w.building.bounds, fly = 7.5, k = [
         [[B.east + 30, 23, 10], [B.east - 6, 0, -9]],
-        [[B.east + 6, 16, 13], [30, 0, 0]],
-        [[31, 9.9, 11.2], [19, 0.6, 4.5]],
+        [[B.east + 6, 17, 10], [30, 0, 0]],
+        [[31, 9.9, 10.5], [19, 0.6, 4.5]],
         [[22.8, 2.7, 10.6], [17.0, 1.05, 5.0]],
       ], u = Math.min(1, f.sec / fly);
       return { ...S.lib.spline(k, 1 - (1 - u) * (1 - u)), fov: 50 };
@@ -62,9 +64,9 @@ const SHOTS = [
     // 12.3 s (search 4.8, touch 4.6, scan 2.9), then into the tote. The camera follows behind and beside it on the open
     // south side and comes to rest exactly (so that the frames after the stop are still). The still: the box in the hands.
     camera: (f, w, S) => {
-      const L = S.lib, p = L.at(S.shot.picker), k = 1 - Math.exp(-L.dt / 0.45);
+      const L = S.lib, p = L.at(S.shot.picker), k = 1 - Math.exp(-L.dt / 0.3);
       if (S.x === undefined) Object.assign(S, { x: p.x, dir: S.shot.dir, z: p.z, side: S.shot.side });
-      S.x = Math.abs(p.x - S.x) < 0.004 ? p.x : S.x + (p.x - S.x) * k;
+      S.x = Math.abs(p.x - S.x) < 0.01 ? p.x : S.x + (p.x - S.x) * k;
       return { pos: [S.x - S.dir * 2.5, 1.95, S.z + S.side * 0.32], target: [S.x + S.dir * 1.1, 0.95, S.z - S.side * 0.25], fov: 50 };
     },
     subjects: (w, S) => [S.shot.picker],
@@ -76,13 +78,6 @@ const SHOTS = [
     // the columns of x 29.
     camera: () => ({ pos: [28.3, 2.8, -9.4], target: [23.3, 0.9, -9.6], fov: 60 }),
     subjects: (w, S) => [S.shot.waiter, S.shot.blocker],
-  },
-  {
-    name: "dock", tick: 5440, speed: 2, sec: 7.5, size: [1200, 675], still: 0.45, hide: ["pickNumbers"],
-    // Dock worker DW1 drives a cage from lane C along z -8.3 through door C into the truck (tick 5430 to 5480), sets it
-    // down at x 47 and walks back out (5495). From inside, low over the cages of lane C.
-    camera: () => ({ pos: [36.5, 3.4, -2.8], target: [43.0, 0.9, -9.8], fov: 50 }),
-    subjects: () => ["DW1"],
   },
 ];
 // Shared by the page and film_3d_find.js --frame: easing and the camera spline. at(id) gives an agent's place.
@@ -261,7 +256,7 @@ function encode(dir, shot, frames) {
     if (made.webp.bytes <= limit) break;
   }
   // GIF: every second frame, one palette for the film.
-  for (const [width, colors] of [[960, 160], [880, 128], [800, 112], [720, 96], [640, 96], [560, 80], [480, 64]]) {
+  for (const [width, colors] of [[960, 160], [880, 128], [800, 112], [720, 96], [640, 96], [560, 80], [480, 64], [440, 64], [400, 56], [360, 48]]) {
     ffmpeg([...input, "-vf", `fps=${fps / 2},scale=${width}:-2:flags=lanczos,split[a][b];[a]palettegen=max_colors=${colors}:stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle`,
       "-loop", "0", base + ".gif"]);
     made.gif = { width, colors, fps: fps / 2, bytes: size(base + ".gif") };
@@ -274,6 +269,11 @@ function encode(dir, shot, frames) {
     made.jpg = { frame: still, q, bytes: size(base + ".jpg") };
     if (made.jpg.bytes <= LIMIT.still) break;
   }
+  // The frames as JPEG of high quality, kept with the films: the WebP and GIF can be tuned from them without Chrome.
+  const src = path.join(dir, `src-${shot.name}`);
+  fs.rmSync(src, { recursive: true, force: true });
+  fs.mkdirSync(src, { recursive: true });
+  ffmpeg([...input, "-q:v", "2", path.join(src, "%05d.jpg")]);
   ffmpeg([...input, "-vf", "scale=1200:-2:flags=lanczos", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20", "-movflags", "+faststart", base + ".mp4"]);
   made.mp4 = { bytes: size(base + ".mp4") };
   // Twelve frames spread over the film, 4 x 3, to look at without playing it.
@@ -323,7 +323,7 @@ function assemble(dir, names) {
     if (made.gif.bytes > LIMIT.bytes) problems.push(`${shot.name}: GIF ${made.gif.bytes} bytes`);
     if (made.jpg.bytes > LIMIT.still) problems.push(`${shot.name}: still ${made.jpg.bytes} bytes`);
     const sec = frames.length / (shot.fps || FPS);
-    if (sec < LIMIT.minSec - 0.01 || sec > LIMIT.maxSec + 0.01) problems.push(`${shot.name}: ${sec} s long`);
+    if (sec < LIMIT.minSec - 0.01 || sec > (shot.maxSec || LIMIT.maxSec) + 0.01) problems.push(`${shot.name}: ${sec} s long`);
   }
   fs.writeFileSync(path.join(dir, "film3d.json"), JSON.stringify(report, null, 1));
   return { report, problems };

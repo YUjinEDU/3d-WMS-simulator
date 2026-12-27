@@ -101,9 +101,10 @@ function frame(name, every) {
         cam.position.set(...c.pos); cam.lookAt(new Vector3(...c.target)); cam.updateMatrixWorld();
         row.push(`cam ${c.pos.map((v) => v.toFixed(1))}`);
         // The interior columns (building.js: x = racks' east end + 6, in line with the racks), when in the picture.
-        for (const z of [-17.29, -8.3, 14.23, 20.22]) {
-          const v = new Vector3(29.4, Math.min(9, c.pos[1]), z), d = Math.hypot(c.pos[0] - 29.4, c.pos[2] - z), q = v.clone().project(cam);
-          if (d < 6 && q.z < 1 && Math.abs(q.x) < 1.2) row.push(`COLUMN z${z} ${d.toFixed(1)} m at x${q.x.toFixed(2)}`);
+        // And those of the east wall (x 41.75; none at the doors), 10 m high.
+        for (const [x, z] of [[29.4, -17.29], [29.4, -8.3], [29.4, 14.23], [29.4, 20.22], [41.75, -1.3], [41.75, 6.3], [41.75, 13.9], [41.75, 21.5]]) {
+          const v = new Vector3(x, Math.min(9.5, c.pos[1]), z), d = Math.hypot(c.pos[0] - x, c.pos[1] - Math.min(10, c.pos[1]), c.pos[2] - z), q = v.clone().project(cam);
+          if (d < 6 && q.z < 1 && Math.abs(q.x) < 1.2) row.push(`COLUMN ${x},${z} ${d.toFixed(1)} m at x${q.x.toFixed(2)}`);
         }
         for (const id of shot.subjects(w, S)) {
           const a = at(id);
