@@ -169,8 +169,9 @@ else (async () => {
       assert.equal(undone, 3, `race ${lang} ${width}: the slider at 55 % of the day (clock ${mid}) leaves ${undone} of 3 rooms still working`);
       await shoot(`race-${mid.replace(":", "")}-${lang}-${width}-${scheme}`);
     }
-    // Step 2, the visitor's room: one line and a button; the form (room.js, mounted by page.js) opens directly under
-    // the answer, a changed number is said in the line, and the form closes back to it. The caution line links to the step.
+    // Step 2, the visitor's room: one line and a button; the form (room.js, mounted by page.js) opens under the answer and
+    // the steps (on a phone under its button), a changed number is said in the line, and the form closes back to it. The
+    // caution line links to the step.
     const STEP = { en: require("../../src/ask/words.en.js").roomStep, ko: require("../../src/ask/words.ko.js").roomStep };
     for (const [lang, width] of [["en", 1440], ["ko", 360]]) {
       const w = STEP[lang];
@@ -184,9 +185,12 @@ else (async () => {
       await waitFor("!!document.querySelector('#ask-room svg.rm-plan') || document.getElementById('ask-room-form').getAttribute('data-room') === 'no-lab'", 30000);
       assert.ok(await ev("!!document.querySelector('#ask-room svg.rm-plan')"), `room ${lang} ${width}: the form did not draw the room on the answer page`);
       assert.equal(await ev("document.getElementById('ask-room-open').getAttribute('aria-expanded')"), "true", `room ${lang} ${width}: the button does not say the form is open`);
-      // Directly under the answer, as wide as it (from 900 px the steps stand beside both).
-      const across = await ev("(() => { const b = (id) => document.getElementById(id).getBoundingClientRect(), r = b('ask-room'), a = b('ask-answer'); return [Math.round(r.left - a.left), Math.round(r.width - a.width), Math.round(r.top - a.bottom)]; })()");
-      if (!(Math.abs(across[0]) <= 1 && Math.abs(across[1]) <= 1 && across[2] >= 0 && across[2] < 40)) wrong.push(`room ${lang} ${width}: the form is not directly under the answer and as wide (left ${across[0]}, width ${across[1]}, ${across[2]} px below it)`);
+      // From 900 px: the answer and the steps as tall as each other, the form directly under both and across them, its drawing
+      // beside its numbers. Narrower: directly under the steps (its button), as wide.
+      const across = await ev(`(() => { const b = (q) => document.querySelector(q).getBoundingClientRect(), r = b('#ask-room'), a = b('#ask-answer'), y = b('#ask-main > .yours'), plan = b('#ask-room svg.rm-plan');
+        return { left: Math.round(r.left - (${width} >= 900 ? a.left : y.left)), right: Math.round(r.right - y.right), below: Math.round(r.top - Math.max(a.bottom, y.bottom)), tall: Math.round(a.height - y.height), plan: Math.round(plan.width) }; })()`);
+      const at = width >= 900 ? Math.abs(across.tall) <= 1 && across.plan >= 400 : true;
+      if (!(Math.abs(across.left) <= 1 && Math.abs(across.right) <= 1 && across.below >= 0 && across.below < 40 && at)) wrong.push(`room ${lang} ${width}: the form is not directly under the answer and the steps, across them, or they differ in height (${JSON.stringify(across)})`);
       await ev("document.getElementById('ask-room').scrollIntoView(), true");
       await shoot(`room-open-${lang}-${width}-light`);
       await ev("document.querySelector('#ask-room .rm-plus').click(), true"); // one aisle more: now the visitor's own room
