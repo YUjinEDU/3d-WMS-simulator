@@ -30,8 +30,8 @@ const { fillRoom, productsWarehouse } = require("./roomFill");
 const { readRoom, RoomError, partsOf, numberingOf, WAYS, MARGIN } = require("./rooms");
 const rc = require("./roomCount");
 const { TOTE_UNITS, ORDERS_A_TRIP } = rc;
-const { readLocations } = require("./locations");
-const { whereOf, placeList } = require("./roomWhere");
+const { placeList } = require("./roomWhere");
+const { listWhere, listOn } = require("./listPlace");
 const pace = require("./pace");
 
 // The object form's keys, as readRoom names them: the same limits and the same refusals as the text.
@@ -55,13 +55,10 @@ function listOf(source, input, text, read) {
     return null;
   }
   if (input.room === undefined) throw new RoomError("whereNeedsRoom", {});
-  const places = partsOf(input.parts), numbering = numberingOf(input.numbering), table = readTable(text, { ...read, keepBig: true });
+  partsOf(input.parts); numberingOf(input.numbering); // a wrong --parts or --numbering is refused before the order file is read
+  const table = readTable(text, { ...read, keepBig: true });
   if (table.errors.length) return { unread: table.errors }; // the order file's own refusal comes first, from its reader (open)
-  const L = readLocations(source.where.text, { columns: input.whereColumns, ...(places !== undefined && { places }) });
-  const where = whereOf(L, table.items, { gapsEmpty: numbering.gaps });
-  if (where.refused) throw new RoomError(where.refused.code, where.refused);
-  if (where.ask) throw new RoomError("listAsk", { ask: where.ask, question: where.question });
-  return { where, way: numbering.way ?? WAYS[0], wayGiven: !!numbering.way };
+  return listWhere(source.where.text, table.items, { parts: input.parts, numbering: input.numbering, columns: input.whereColumns });
 }
 /**
  * The pace in a filled room (roomFill.js): the lines an hour asked (or null) and the seconds a pick they give, the engine's own
@@ -162,7 +159,7 @@ function open(source, input, warehouseIn) {
     const kept = input.products ?? null, form = { ...room.room, ...(kept && { productsKept: kept }) };
     // packingFrom: only the table moved; the products stand where they stood with the table there (as the rooms tool's "What if" keeps them).
     const from = room.values.packingFrom, moved = from !== undefined && from !== (room.values.packing ?? "middle") ? from : null;
-    const placed = listed ? placeList(listed.where, moved ? { ...room.room, packing: moved } : room.room, listed.way) : null;
+    const placed = listed ? listOn(listed, moved ? { ...room.room, packing: moved } : room.room) : null;
     if (placed && !placed.ok) throw new RoomError(placed.problem === "aisles" ? "listAisles" : "listFull", { list: listed.where.room.aisles, room: room.room.aisles });
     let pl = placed ? { rule: "given", given: true, oneDay: false, seed: null, count: { rule: "given", list: placed.list } } : placesFor(room.products, days.length <= 1);
     const fillAt = (r, places) => fillRoom(r, text, { day: d.chosen?.day ?? null, places, read, start, cutoff, toteUnits: carry });
