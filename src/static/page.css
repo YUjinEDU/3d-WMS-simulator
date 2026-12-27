@@ -302,7 +302,8 @@ button { transition: all .15s ease-in-out; }
   right: 8px;
   bottom: 4px;
   z-index: 20;
-  font: 10px/1.2 monospace;
+  /* a monospace font has no Korean letters (the Korean word for build showed as two boxes in CI's Chrome): the page's own font draws them */
+  font: 10px/1.2 Consolas, "DejaVu Sans Mono", "Pretendard Variable", "Malgun Gothic", monospace;
   color: #666;
   background: rgba(255, 255, 255, 0.72);
   padding: 1px 5px;
