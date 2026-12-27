@@ -302,8 +302,10 @@ button { transition: all .15s ease-in-out; }
   right: 8px;
   bottom: 4px;
   z-index: 20;
-  /* a monospace font has no Korean letters (the Korean word for build showed as two boxes in CI's Chrome): the page's own font draws them */
-  font: 10px/1.2 Consolas, "DejaVu Sans Mono", "Pretendard Variable", "Malgun Gothic", monospace;
+  /* the page's own font, as the card has it: with a monospace font first the Korean word for build showed as two boxes in CI's
+     Chrome (runs 52080260045 and 52091303191, the fallback to Pretendard after it did not happen); tabular digits keep the commit even */
+  font: 10px/1.2 "Pretendard Variable", "Malgun Gothic", sans-serif;
+  font-variant-numeric: tabular-nums;
   color: #666;
   background: rgba(255, 255, 255, 0.72);
   padding: 1px 5px;
