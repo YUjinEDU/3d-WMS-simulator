@@ -30,7 +30,7 @@ function dayOf(part, lang, page) {
   // render's order: stock, layout, the file's sentences, the packers, then the rest (crewWords.js render).
   const f = said.length;
   out.open = r.assumptions.map((_, i) => i === 1 || i === 2 + f || (i >= 2 && i < 2 + f && !!said[i - 2] && START.has(said[i - 2].$w)));
-  if (part.ctx.room) Object.assign(out, withRoom(out.assumptions, part.ctx.room, lang, { replace: crewWords(lang).layout, open: out.open })); // the visitor's room instead of the dataset's (peopleRoomWords.js)
+  if (part.ctx.room) Object.assign(out, withRoom(out.assumptions, part.ctx.room, lang, { replace: crewWords(lang).layout, open: out.open, page })); // the visitor's room instead of the dataset's (peopleRoomWords.js)
   if (page) {
     out.assumptions = out.assumptions.map((a) => a.replace(/ ?\(by-demand\)/, ""));
     out.table = cells(out.table, lang);
@@ -52,7 +52,7 @@ function wordsOf(answer, lang = "en", { page = false } = {}) {
 /** The why answer (lab/tools/why.js) worded again: { answer, causes, table, assumptions, problems }. */
 function whyWordsOf(answer, lang = "en", { page = false } = {}) {
   const c = answer.ctx, r = why.render(answer.decision, { origin: c.origin, question: c.question, assumptions: fileOf(c.said, lang, page) }, lang);
-  const out = { answer: r.answer, causes: r.causes, table: r.table, assumptions: c.room ? withRoom(r.assumptions, c.room, lang, { after: why.words(lang).stock }).assumptions : r.assumptions, problems: r.problems };
+  const out = { answer: r.answer, causes: r.causes, table: r.table, assumptions: c.room ? withRoom(r.assumptions, c.room, lang, { after: why.words(lang).stock, page }).assumptions : r.assumptions, problems: r.problems };
   if (page) { out.assumptions = out.assumptions.map((a) => a.replace(/ ?\(by-demand\)/, "")); out.table = cells(out.table, lang); }
   return out;
 }
