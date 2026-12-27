@@ -3,7 +3,7 @@
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 **Goal (owner, 2026-12-27): `docs/product.md`.** Drop in an order file and see what happens before hiring people or moving
-shelves. Work that does not serve it waits; study 1 is finished.
+shelves: a simulator, into which you can put your orders. Work that does not serve it waits; study 1 is finished.
 
 A 3D (three.js) simulator of a footwear order-picking warehouse, driven by a public dataset (pick lines, waves, CAD rack
 layout; stock is synthetic), plus a deterministic headless core used for research on congestion-aware routing at
@@ -15,7 +15,7 @@ Node 20, 22 or 24 (`engines`); webpack needs no OpenSSL flag.
 
 ```bash
 npm run build                 # webpack -> dist/
-npm start                     # serve.js: dist/ on http://localhost:3001 (the answer page; the 3D page is /3d/; no server needed, see docs/design/static-site.md)
+npm start                     # serve.js: dist/ on http://localhost:3001 (the simulator is `/`, "My orders" is `ask/`; no server needed, see docs/design/static-site.md)
 npm run check                 # fast Windows-safe check: check:types, doc links, clearance, 2 goldens, build
 npm test                      # fast gate: test:golden, then verify (build + headless tests in reduced form, ~3 min)
 npm run test:session          # session, recording, roleView, disruptions, workRules, findings, packing, shipment, autonomous, pda
@@ -32,7 +32,7 @@ npm run test:words            # page words: en.js and ko.js same keys and placeh
 npm run build:package          # dist-package/: the web part of the npm package (prepack runs it); docs/design/package.md
 npm run test:package           # npm pack, install the tarball in a new folder outside the repo, run people and the server (~40 s)
 npm run test:appearance        # CI only (Chrome + npm start): screenshots and computed style; scripts/e2e/appearance_diff.js compares two runs
-npm run test:visit             # CI only (Chrome): bytes, requests and time of the first visit to the answer page and to the 3D page (until the first moving picture), as Pages would serve it; docs/design/static-site.md
+npm run test:visit             # CI only (Chrome): bytes, requests and time of the first visit to the simulator (until the first moving picture) and to the people page (`ask/`), as Pages would serve it; docs/design/static-site.md
 node scripts/sim_headless.js --hours 4 --pickers 6 --strategy RANDOM --seed 9173 --json   # one headless run
 ```
 
@@ -58,7 +58,7 @@ deadlock guard. The step methods live in `src/core/sim/subsystems/*.js` (13 modu
 methods `attachMethods` copies onto `WarehouseSim.prototype`; they are never instantiated and `this` is the sim.
 All state lives on the sim.
 
-**3D page addresses.** `/3d/` is the welcome (class-based warehouse, the day already running, one card); `/3d/?depot=RANDOM` is a named warehouse standing still at the start, no card, which is how every browser check opens one (`scripts/e2e/depotUrl.js`; a check that needs the list of warehouses adds `list=1`); `?list` is the list. `docs/design/static-site.md`, first sight of the 3D page.
+**Addresses.** The simulator is the front page: `/` is the welcome (class-based warehouse, the day already running, one card), `ask/` is the people page ("My orders", one entry in the simulator's header and the link of its card; `src/ask`), and `3d/` only forwards to `/` with the query and the hash kept. All addresses are relative; the checks' addresses are in `scripts/e2e/addresses.js`. `/?depot=RANDOM` is a named warehouse standing still at the start, no card, which is how every browser check opens one (`scripts/e2e/depotUrl.js`; a check that needs the list of warehouses adds `list=1`); `?list` is the list. `docs/design/static-site.md`, first sight of the simulator.
 
 **Words.** The page is English first, Korean second: all text is in `src/core/words/` (`en.js`, `ko.js`, `t(key, values)`); never a Korean string in code. The engine's own Korean sentences stay as they are (the model hash covers them) and are translated at the screen with `shown()`. `docs/design/languages.md`, glossary `docs/glossary.md`. Node defaults to Korean (`WMS_LANG=en`), the browser to English.
 

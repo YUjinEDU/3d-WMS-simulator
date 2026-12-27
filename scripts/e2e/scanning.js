@@ -2,11 +2,12 @@
 // Picking confirmed by the PDA, on screen: chosen for a new run, the PDA window (pinned, following, moved, folded, in the
 // roles, after a reset, on a narrow screen), one stage at a time, slow playback, replay and the experiment table.
 const assert = require("node:assert/strict");
+const { simulator } = require("./addresses");
 const {launch} = require("./cdp");
 const depotUrl = require("./depotUrl");
 const {reproduce} = require("../session");
 (async()=>{
-  const url = new URL("3d/", process.env.BASE_URL || "http://localhost:3001/");
+  const url = simulator("http://localhost:3001/");
   url.searchParams.set("debug","1"); url.searchParams.set("lang","ko"); // these checks read Korean text
   const errors = [], b = await launch({bundleOrigin:url.origin, dir:process.env.SHOT_DIR, windowSize:"1366,900",
     onEvent:m=>{ if(m.method==="Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.exception?.description); }});
