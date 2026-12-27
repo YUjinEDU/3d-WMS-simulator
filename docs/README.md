@@ -9,6 +9,7 @@ Paths are relative to `docs/`. Pages marked **(Korean)** exist only in Korean. `
 | Page | What you get from it |
 |---|---|
 | [`product.md`](product.md) | What the tool answers, for whom, what version 1 needs, the known gaps of the model, and the decisions taken |
+| [`your-warehouse.md`](your-warehouse.md), [`your-warehouse.ko.md`](your-warehouse.ko.md) | Put in your own warehouse: what to measure in the order one walks through the room, three runs on a garage, a shop and a small company, what to do when the room is not one block, what the answer does not know · 내 창고 넣기 |
 | [`../lab/README.md`](../lab/README.md) | The commands: `people` and `why` on your order file, every option, the Python module and the MCP server ([recipes](../lab/recipes/en.md), [Korean recipes](../lab/recipes/ko.md)) |
 | [`data/model-check.md`](data/model-check.md) | How far to trust it: the model against 2 million real picks of another warehouse, where it agrees and where it does not |
 | [`simulator.md`](simulator.md) | The 3D simulator behind the answers: what it shows, how to run and drive it, how pickers move and wait, its limits |
@@ -23,7 +24,7 @@ Paths are relative to `docs/`. Pages marked **(Korean)** exist only in Korean. `
 | [`design/people-review.md`](design/people-review.md) | Outside review of the people answer, and what was measured after it: pieces per shoe box, wave size, rest |
 | [`design/unpacked-orders.md`](design/unpacked-orders.md) | Orders picked and never packed: the cause, what stock "enough" means, every order packed or named |
 | [`design/last-orders.md`](design/last-orders.md) | Why the day ended 55 min after the last order: the account minute by minute, the suspects tested, breakRule "due" |
-| [`design/two-rooms.md`](design/two-rooms.md), [`design/two-rooms-review.md`](design/two-rooms-review.md) | The third answer, designed and not built: your room beside your room with the shelves moved, on your own orders; and an outside review |
+| [`design/two-rooms.md`](design/two-rooms.md), [`design/two-rooms-review.md`](design/two-rooms-review.md) | The third answer: your room beside your room with the shelves moved, on your own orders (the count is built, the simulated half is not); and an outside review |
 | [`design/what-to-ask.md`](design/what-to-ask.md) | Which facts about your warehouse change the number of people: what people carry and how fast they pick, hardly the shape of the room |
 | [`design/see-your-day.md`](design/see-your-day.md) | Watch this day in 3D: what the 3D page needs from an answer, how the day travels between the pages, what assumes `waves.json`, the proof, the smallest first version · 내 하루를 3D로 보기 |
 | [`design/layout-study.md`](design/layout-study.md), [`design/layout-study-review.md`](design/layout-study-review.md) | Every layout assumption built in, how to let users describe their own warehouse, and an outside review of the plan |
@@ -35,6 +36,7 @@ Paths are relative to `docs/`. Pages marked **(Korean)** exist only in Korean. `
 |---|---|
 | [`data/public-datasets.md`](data/public-datasets.md) | 265 public order, pick and layout datasets: which can serve as an example, a model check or a stress test; the exam of the order reader ([table](data/public-datasets.csv)) |
 | [`data/unit-time.md`](data/unit-time.md) | Time per further unit in two real pick logs: a visit 25 to 30 s, a further loose piece under 1 s, a further case about 4 s |
+| [`data/pick-rates.md`](data/pick-rates.md) | How fast people pick: published rates by way of picking, our picker beside them, a default and when to ask back |
 | [`data/locations.md`](data/locations.md) | What location files look like in practice, and what small owners ask about where a product stands |
 | [`sim/dataset-findings.md`](sim/dataset-findings.md) | The footwear dataset behind the example: what it holds and where it does not fit together |
 

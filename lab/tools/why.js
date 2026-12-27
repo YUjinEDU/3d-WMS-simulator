@@ -36,7 +36,10 @@ const WHY = {
     const warehouse = input.room === undefined ? floor({ strategy: "CLASS-BASED", layout: null }, {}).warehouse : null, info = readTextInfo(input.file, ctx.baseDir); // a room: the file's own products (question.js)
     let q;
     try { q = open(info, input, warehouse); } catch (e) { if (!(e instanceof RoomError)) throw e; const out = Error(roomPeopleErrors(e, input.lang) ?? roomErrors(e, input.lang)); out.usage = e.usage; throw out; }
-    const { options } = q, day = q.forDay(q.asks.at(-1)), deadlineMin = q.deadlineOf(day, "first pick trip");
+    const roomRefused = (e) => { if (!(e instanceof RoomError)) return e; const out = Error(roomPeopleErrors(e, input.lang) ?? roomErrors(e, input.lang)); out.usage = e.usage; return out; };
+    let day;
+    try { day = q.forDay(q.asks.at(-1)); } catch (e) { throw roomRefused(e); }
+    const { options } = q, deadlineMin = q.deadlineOf(day, "first pick trip");
     let file = input.file, baseDir = ctx.baseDir;
     if (day.changed) { file = store.save(store.at("inputs", sha(day.text)), day.text); baseDir = process.cwd(); }
     const { read } = day, base = q.base(file, day, { packers, pickers }); // as the people tool: a row is one visit

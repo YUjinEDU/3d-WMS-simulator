@@ -2,7 +2,7 @@
 // The Korean table for roomWords.js (registered there as LANGS.ko): the same keys as its EN table (lab/test/test_rooms.js
 // checks), so that render(data, ctx, "ko") words the rooms answer in Korean.
 const FT = 0.3048;
-const { LIMITS } = require("./roomCount"); // the form's range, written once
+const { LIMITS, PILOT } = require("./roomCount"); // the form's range, written once
 const num = (n) => Math.round(n).toLocaleString("ko-KR");
 const pctOf = (x) => { const a = Math.abs(100 * x); return `${a >= 1 ? a.toFixed(0) : a.toFixed(1)}%`; };
 const dir = (x) => (x < 0 ? "덜" : "더");
@@ -73,7 +73,8 @@ module.exports = {
   turned: (w, f, unit) => `통로를 건물 안에서 반대 방향으로 돌려야만 선반이 들어갑니다(${w.len(f.floor.widthM, unit)} x ${w.len(f.floor.depthM, unit)}).`,
   spare: (w, f) => (f.spare > 0 ? `바꾼 뒤 방에는 상품 ${num(f.places)}개 자리가 있어 ${num(f.spare)}자리가 남습니다.` : `바꾼 뒤 방의 자리 수는 상품 수와 꼭 같습니다(${num(f.places)}).`),
   parts: (w, p, r) => `${r ? `${w.rule[r]} 놓여 있을 때, ` : ""}이 차이 가운데 쓰는 자리 수 때문에 ${w.pct(p.places)} ${p.places < 0 ? "줄고" : "늘고"}, 모양 때문에 ${w.pct(p.shape)} ${p.shape < 0 ? "줍니다" : "늡니다"}.`,
-  closeUp: (w, s, rule) => `선반을 옮기지 않고도: ${rule === "given" ? "지금 자리에 있는 상품을" : "순서 없이 놓인 상품을"} 포장대 쪽으로 모으면(먼 자리는 비워 두고) 걷는 거리가 ${w.pct(s.mean)} 줄어듭니다${w.pct(s.max) === w.pct(s.min) ? "" : `(날마다 ${w.pct(s.max).replace("%", "")}~${w.pct(s.min)})`}.`,
+  closeUp: (w, s, rule, n, known) => `선반을 옮기지 않고도: ${rule === "given" ? "지금 자리에 있는" : "순서 없이 놓인"} 상품 ${num(n)}가지를 모두 포장대에서 가까운 ${num(n)}자리로 모으면(먼 자리는 비워 두고) 걷는 거리가 ${w.pct(s.mean)} 줄어듭니다${w.pct(s.max) === w.pct(s.min) ? "" : `(날마다 ${w.pct(s.max).replace("%", "")}~${w.pct(s.min)})`}.${known ? "" : w.closeUpGuess}`,
+  closeUpGuess: " 파일의 상품만 센 것입니다. 주문되지 않은 보관 상품도 자리를 차지하므로 실제로는 덜 줄어듭니다(보관하는 상품 가짓수는 --products로 알려 주세요).",
   passNo: (w, r, b) => `통로에 한 사람만 들어갈 수 있다면(${w.rule[r]}): 가장 붐비는 통로 하나만 해도 지금 하루 약 ${Math.round(b.now.mean)}분, 바꾼 뒤 ${Math.round(b.then.mean)}분 동안 사람이 있어야 합니다(한 번 들를 때 15.1초로 셈). 사람을 몇 명 더 두어도 마지막 주문은 시작 후 그보다 일찍 포장할 수 없습니다.`,
   also: (w, list) => `이렇게도 알려 줄 수 있습니다: ${list.map((o) => `${o.in ? `${o.in}에 ` : ""}${o.example}(${w.alsoWhat[o.option]})`).join(", ")}.`,
   alsoWhat: { carry: "한 사람이 한 번에 나르는 신발 상자 수", numbering: "통로의 어느 끝이 1번 칸인지, 홀수 칸과 짝수 칸이 마주 보는지", parts: "자리 코드의 어느 부분이 통로, 칸, 선반인지", where: "상품이 있는 곳: beside-packing, fronts 또는 scattered", list: "상품마다 어디 있는지 적은 목록", pass: "통로에서 두 사람이 비켜 지나갈 수 없음: 그러면 가장 붐비는 통로가 한계를 정합니다", start: "작업 시작 시각", cutoff: "그날 주문 마감 시각" },
@@ -95,6 +96,7 @@ module.exports = {
   products: (w, d) => `파일의 모든 상품에 자리가 있습니다: 상품 ${num(d.kept ?? d.products)}가지${d.kept ? `(보관 ${num(d.kept)}가지, 파일에는 ${num(d.products)}가지)` : ""}.`,
   days: (w, n, all) => (all === 1 ? "날짜: 파일의 하루." : `날짜: 파일의 ${all}일 중 ${n}일${n < all ? "(첫날과 마지막 날을 빼고 고르게 뽑음)" : ""}. 답은 이 날들에 대한 것입니다.`),
   rules: (w, rules) => `상품 위치: ${rules.map((r) => `${w.rule[r]} 놓인 경우`).join(", ")}${rules.includes("given") ? "(목록에 따라)" : ""}.${rules.some((r) => r !== "scattered" && r !== "given") ? " 잘 팔리는 상품은 파일의 다른 날 판매로 정합니다." : ""}${rules.includes("scattered") ? " 순서 없는 배치는 세 가지로 세며, 바꾼 뒤의 방에서도 각 상품은 동선상의 순번을 지킵니다." : ""}`,
+  cartOrders: (w, cap) => `카트 하나는 한 번에 주문을 ${cap}건까지, 주문마다 따로 상자에 담아 나릅니다. 한 품목 주문을 한꺼번에 많이 집어 포장대에서 나누는 가게라면 이보다 덜 걷습니다.`,
   tote: (w, n, given) => `${given ? `사람은 한 번에 신발 상자 ${num(n)}개를 나릅니다(알려 준 대로).` : `사람은 신발 상자 ${n}개가 드는 토트를 듭니다(가정).`} 초속 1.2m로 걷고, 모든 이동은 포장대에서 시작해 포장대에서 끝나며, 주문은 시간 순서대로 토트에 담깁니다.`,
   notCounted: "이동마다 함께 센 것: 대기 자리에서 포장대까지 오가는 걸음(어느 방에서나 같음). 세지 않은 것: 피킹하는 시간, 서로 기다리는 시간.",
 
@@ -120,12 +122,14 @@ module.exports = {
   alone: (w, f, ex) => `방에는 상품 ${num(f.places)}개 자리가 있고 파일의 상품은 ${num(f.products)}가지라서 ${num(f.spare)}자리가 남습니다. 무엇을 바꿀지 --then으로 알려 주세요. 예: --then "${ex}" 또는 --then products=fronts.`,
 
   refusedHolds: (w, which, f, change, unit) => `${which === "now" ? "알려 준" : "바꾼 뒤의"} 방에는 상품이 다 들어가지 않습니다: 자리는 ${num(f.places)}개, 파일의 상품은 ${num(f.products)}가지라서 ${num(-f.spare)}자리가 모자랍니다.${change ? ` 다 들어가게 하는 가장 작은 변경: ${w.fix(w, change, unit)}.` : " 통로 수, 선반 단수, 길이 가운데 하나만 바꾸어서는 계산이 받는 범위 안에서 다 들어가지 않습니다: 두 가지를 함께 바꾸어 보세요."}`,
-  refusedBuilding: (w, which, f, change, unit) => `${which === "now" ? "알려 준" : "바꾼 뒤의"} 선반은 건물에 들어가지 않습니다: 포장대까지 가로 ${w.len(f.floor.widthM, unit)}, 깊이 ${w.len(f.floor.depthM, unit)}가 필요한데 건물은 ${w.len(f.building.widthM, unit)} x ${w.len(f.building.depthM, unit)}입니다.${change ? ` 들어가게 하는 가장 작은 변경: ${w.fix(w, change, unit)}.` : " 통로 수, 길이, 폭 가운데 하나만 바꾸어서는 건물에 들어가면서 상품도 다 들어가게 할 수 없습니다: 두 가지를 함께 바꾸거나 건물을 다시 재어 보세요."}`,
+  refusedBuilding: (w, which, f, change, unit) => `${which === "now" ? "알려 준" : "바꾼 뒤의"} 선반은 건물에 들어가지 않습니다: 포장대까지 가로 ${w.len(f.floor.widthM, unit)}, 깊이 ${w.len(f.floor.depthM, unit)}가 필요한데 건물은 ${w.len(f.building.widthM, unit)} x ${w.len(f.building.depthM, unit)}입니다.${change ? ` 들어가게 하는 가장 작은 변경: ${w.fix(w, change, unit)}.` : " 통로 수, 길이, 폭 가운데 하나만 바꾸어서는 건물에 들어가면서 상품도 다 들어가게 할 수 없습니다: 두 가지를 함께 바꾸거나 건물을 다시 재어 보세요."}${f.floor.depthM > f.building.depthM ? " " + w.closedBack(w, f, unit) : ""}`,
+  closedBack: (w, f, unit) => `이 도구가 만드는 가장 가까운 방은 선반 뒤에 통로가 있고, 길이 ${w.len(f.floor.depthM - PILOT.backCross - PILOT.frontCross - PILOT.packDepth, unit)}의 통로에 깊이 ${w.len(f.floor.depthM, unit)}입니다. 뒤가 막힌 방에서는 통로 안에서 계산보다 10~60 % 더 걷습니다.`,
   fix: (w, c, unit) => ({ aisleLengthM: `통로 길이 ${w.len(c.to, unit)}`, aisleWidthM: `통로 폭 ${w.len(c.to, unit)}`, levels: `선반 ${c.to}단`, aisles: `통로 ${c.to}개` }[c.key]) + `(자리 ${num(c.places)}개)`,
   error: {
     notLength: (w, v) => `${v.key}=${v.value}는 길이가 아닙니다: 미터(12 또는 12m)나 피트(40ft)로 쓰세요.`,
     notWhole: (w, v) => `${v.key}=${v.value}: ${v.lo}부터 ${v.hi}까지의 정수여야 합니다.`,
     outOfRange: (w, v) => `${v.key}=${v.value}: 이 계산은 ${v.lo}~${v.hi}만 받습니다.`,
+    carryRange: (w, v) => `carry=${v.value}: 여기서 한 번에 나르는 양은 신발 상자 ${v.hi}개까지입니다. 시뮬레이션의 한 번 피킹은 상자 27개와 주문 8건까지 싣고, 주문이 24개 들어오면 끝나므로, 계산도 시뮬레이션이 나를 수 있는 만큼으로 맞춥니다. 그만하거나 더 큰 카트면 carry=${v.hi} 로 주세요.`,
     unknownKey: (w, v) => `"${v.key}"는 방의 항목이 아닙니다. 방은 aisles, length, width, shelves, per-shelf, building(가로 x 깊이), products로 씁니다. --where가 있으면 bay(칸 하나의 길이)도 됩니다.`,
     notPair: (w, v) => `"${v.token}"는 aisles=8 같은 짝이 아닙니다. 방은 --now "aisles=8 length=12 shelves=3"처럼 쓰세요.`,
     notBuilding: (w, v) => `building=${v.value}: building=30x20이나 building=100x65ft처럼 가로 x 깊이로 쓰세요.`,
@@ -159,6 +163,7 @@ module.exports = {
   // 페이지의 입력 양식(src/ask/room.js): 명령줄의 옵션 이름(--now, then=, products=, --where ...) 없이 같은 문장.
   page: {
     oneDay: "파일에 하루치만 있어서, 그날 주문된 상품만으로 방을 채우므로 걷는 거리가 실제보다 짧게 나옵니다. 보관하는 상품 가짓수를 알려 주세요.",
+    closeUpGuess: " 파일의 상품만 센 것입니다. 주문되지 않은 보관 상품도 자리를 차지하므로 실제로는 덜 줄어듭니다(보관하는 상품 가짓수를 알려 주세요).",
     alone: (w, f) => `방에는 상품 ${num(f.places)}개 자리가 있고 파일의 상품은 ${num(f.products)}가지라서 ${num(f.spare)}자리가 남습니다. 비교할 변경을 골라 주세요.`,
     tryIt: () => null,
     listRoom: (w, r) => `목록에 통로 ${r.aisles}개, 통로마다 칸이 최대 ${r.bays.along}개, 선반 ${r.shelves}단이 있습니다. 두 가지를 재어 주세요: 선반 한 칸의 길이와 통로 폭.`,
@@ -184,6 +189,7 @@ module.exports = {
       notLength: (w, v) => `${FIELD[v.key] ?? v.key} ${v.value}는 길이가 아닙니다: 미터(12 또는 12m)나 피트(40ft)로 쓰세요.`,
       notWhole: (w, v) => `${FIELD[v.key] ?? v.key} ${v.value}: ${v.lo}부터 ${v.hi}까지의 정수여야 합니다.`,
       outOfRange: (w, v) => `${FIELD[v.key] ?? v.key} ${v.value}: 이 계산은 ${v.lo}~${v.hi}만 받습니다.`,
+      carryRange: (w, v) => `한 번에 신발 상자 ${v.value}개: 여기서는 ${v.hi}개까지입니다. 시뮬레이션의 한 번 피킹은 상자 27개와 주문 8건까지 싣고, 주문이 24개 들어오면 끝나므로, 계산도 시뮬레이션이 나를 수 있는 만큼으로 맞춥니다. ${v.hi}개는 그만하거나 더 큰 카트를 뜻합니다.`,
       unknownKey: (w, v) => `"${v.key}"는 방의 항목이 아닙니다.`,
       notPair: (w, v) => `"${v.token}"는 방의 항목이 아닙니다.`,
       notBuilding: (w, v) => `건물 ${v.value}: 30 x 20처럼 가로와 깊이를 주세요.`,

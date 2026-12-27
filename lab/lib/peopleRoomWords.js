@@ -6,6 +6,7 @@
 // out, so the page can word the same answer again in another language.
 //   const said = roomSentences(ctx.room, "en");   // [sentence, ...] for the "Assumed:" list, in this order
 const roomWords = require("./roomWords");
+const { ORDERS_A_TRIP } = require("./roomCount");
 
 const num = (n) => n.toLocaleString("en-US");
 const CART = 8; // more than this on one trip is a cart, not a tote (what-to-ask.md)
@@ -15,7 +16,7 @@ const EN = {
   carry: (n, given) => given
     ? `People carry ${num(n)} shoe ${n === 1 ? "box" : "boxes"} on a trip, as you said.${n > CART ? " Somebody with a cart passes others here as freely as somebody with a tote, so this is the best case for a cart." : ""}`
     : `People carry a tote of ${n} shoe boxes on a trip, a guess. What people carry moves the crew more than the shape of the room (on a busy test day 5 pickers with a tote of 4, 3 with a cart of 24): say carry= the shoe boxes one person takes on a trip.`,
-  trips: (lines, min, n) => `A pick trip ends when ${lines} units or ${min} min of orders have come in, or when ${n === 1 ? "the one shoe box" : `the ${n} shoe boxes`} a person carries are full, whichever is first; a larger order goes out over several trips.`,
+  trips: (lines, min, n, cap) => `A pick trip ends when ${lines} units or ${min} min of orders have come in, when ${n === 1 ? "the one shoe box" : `the ${n} shoe boxes`} a person carries are full, or at ${cap} orders, whichever is first; a larger order goes out over several trips.`,
   places: {
     "beside-packing": (given) => `Products stand by the sales of the file's other days, the best sellers in the aisles beside packing${given ? ", as you said" : " (assumed; say products=fronts or products=scattered if yours stand otherwise)"}.`,
     fronts: () => "Products stand by the sales of the file's other days, the best sellers at the front of every aisle, as you said.",
@@ -35,7 +36,7 @@ const KO = {
   carry: (n, given) => given
     ? `한 번에 신발 상자 ${num(n)}개를 나릅니다(말씀하신 대로).${n > CART ? " 여기서는 카트를 든 사람도 토트를 든 사람처럼 자유롭게 지나치므로, 카트에 가장 좋은 경우입니다." : ""}`
     : `한 번에 신발 상자 ${n}개짜리 토트를 나른다고 짐작했습니다. 무엇을 나르는지가 방 모양보다 인원을 더 크게 바꿉니다(바쁜 시험 날에 토트 4개로 피커 5명, 카트 24개로 3명): carry= 로 한 사람이 한 번에 나르는 신발 상자 수를 알려 주세요.`,
-  trips: (lines, min, n) => `피킹 한 번은 주문이 ${lines}개 또는 ${min}분어치 들어오거나, 한 사람이 나르는 신발 상자 ${n}개가 차면 끝납니다(먼저 오는 쪽). 더 큰 주문은 여러 번에 나갑니다.`,
+  trips: (lines, min, n, cap) => `피킹 한 번은 주문이 ${lines}개 또는 ${min}분어치 들어오거나, 한 사람이 나르는 신발 상자 ${n}개가 차거나, 주문 ${cap}건이 되면 끝납니다(먼저 오는 쪽). 더 큰 주문은 여러 번에 나갑니다.`,
   places: {
     "beside-packing": (given) => `상품은 파일의 다른 날 판매량 순으로, 잘 팔리는 것이 포장 옆 통로에 있습니다${given ? "(말씀하신 대로)" : "(가정; 다르면 products=fronts 또는 products=scattered)"}.`,
     fronts: () => "상품은 파일의 다른 날 판매량 순으로, 잘 팔리는 것이 모든 통로 앞쪽에 있습니다(말씀하신 대로).",
@@ -83,11 +84,11 @@ const notesOf = (r, rw, unit = r.unit) => r.notes.map((n) => rw.note[n.code]?.(r
 /** The room's sentences for the "Assumed:" list, from ctx.room (question.js roomData). */
 // unit: the lengths said in that unit instead of the room's own (the page's form, where the visitor chose feet; the data stays in metres).
 function roomSentences(r, lang = "en", { page = false, unit = null } = {}) {
-  const w = words(lang, { page }), rw = roomWords.words(lang, { page });
+  const w = words(lang, { page }), rw = roomWords.words(lang, { page }), cap = r.orderCap ?? ORDERS_A_TRIP;
   const pl = r.places.oneDay ? w.places.oneDay(r.places.seed) : r.places.rule === "scattered" ? w.places.scattered(r.places.given, r.places.seed) : w.places[r.places.rule](r.places.given);
   const u = unit || r.unit;
   return [rw.room(rw, r.form, u), ...notesOf(r, rw, u), w.yours, w.carry(r.carry, r.carryGiven),
-    w.trips(r.linesPerWave, r.waveWindowMin, r.carry), pl, w.products(r.products, r.kept), ...(r.slow ? [w.slow(r.slow)] : [])];
+    w.trips(r.linesPerWave, r.waveWindowMin, r.carry, cap) + (r.byOrders > 0 ? " " + rw.cartOrders(rw, cap) : ""), pl, w.products(r.products, r.kept), ...(r.slow ? [w.slow(r.slow)] : [])];
 }
 
 /**
@@ -109,6 +110,9 @@ function roomOpen(r, lang = "en", { page = false } = {}) {
 }
 
 /** A refusal of this block's own (null: not one of them; roomWords.js words the room's). */
-const errorWords = (e, lang = "en") => words(lang).error[e.code] ?? null;
+const errorWords = (e, lang = "en") => {
+  if (e.code === "buildingFit") { const rw = roomWords.words(lang), v = e.values; return rw.refusedBuilding(rw, "now", v.fit, v.fit.change, v.unit); } // the rooms tool's own sentence
+  return words(lang).error[e.code] ?? null;
+};
 
 module.exports = { roomSentences, withRoom, roomOpen, words, errorWords, CART };
