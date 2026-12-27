@@ -108,6 +108,24 @@ const notYours = /not yours|1\.47 m|three corridors|narrow aisles|trolley/;
   await assert.rejects(call("why", { file: WEBSHOP, room: GARAGE, pickers: 2, packers: 2 }, ctx), tooSmall, "why: the same");
   ok("a room that does not fit its building is refused by people and why in the words of rooms (the garage: 10 m x 6 m)");
 
+  // packingFrom: only the table moved, so every product stands where it stood (the example of the page, and webshop.csv);
+  // without it the products are placed again around the new table, which is what the key is there to stop.
+  const EXAMPLE = path.join(root, "src/ask/examples/footwear-2023-01-12.csv");
+  for (const [name, file, room] of [["the example", EXAMPLE, { aisles: 12, aisleLengthM: 14.4, aisleWidthM: 1.5, levels: 4, productsPerShelf: 2 }], ["webshop.csv", WEBSHOP, OBJECT]]) {
+    const at = (r) => { const q = open({ text: text(file), encoding: null }, { room: r }, null), day = q.forDay(q.asks.at(-1)); return { data: day.room.data, map: new Map(q.base("day.csv", day, { packers: 2 }).layout.placement.map(([id, p]) => [p, id])) }; };
+    const was = at(room), kept = at({ ...room, packing: "left", packingFrom: "middle" }), again = at({ ...room, packing: "left" });
+    assert.ok(was.map.size > 0);
+    assert.deepEqual([...kept.map].sort(), [...was.map].sort(), `${name}: the same list of places before and after the table moved`);
+    assert.notDeepEqual([...again.map].sort(), [...was.map].sort(), `${name}: placed again around the new table without packingFrom`);
+    assert.equal(kept.data.places.tableFrom, "middle");
+    assert.equal(at({ ...room, packingFrom: "middle" }).data.places.tableFrom, undefined, "a table where it stood moved nothing");
+    assert.ok(roomSentences(kept.data, "en").some((x) => / They stand where they stood with the packing table in the middle of the front wall: only the table moved\./.test(x)));
+    assert.ok(roomSentences(kept.data, "ko").some((x) => /포장대가 앞벽 가운데에 있을 때의 자리에 그대로 있고/.test(x)));
+    assert.ok(!roomSentences(again.data, "en").some((x) => /only the table moved/.test(x)));
+  }
+  await refuses({ room: ROOM + " packing=left packing-from=nowhere" }, /packing=nowhere/, "packingFrom not a side");
+  ok("a moved table (packingFrom): the example's and webshop.csv's products on the same places before and after, said in both languages; placed again without it");
+
   // ---- with the engine ----
   const quick = { maxPickers: 3, seeds: [1, 2] };
   const r = await call("people", { file: WEBSHOP, room: ROOM, ...quick }, ctx);

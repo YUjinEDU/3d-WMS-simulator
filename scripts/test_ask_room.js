@@ -304,8 +304,11 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
     ok(st.change.packing === "left" && /then=[^&]*-tl/.test(p.location.search) && p.one("rm-products-then").textContent === W.tableThen.left, `${lang} table moved: not the change, or not said`);
     ok(both.then.count.ok && ids(both.then.count) === ids(both.now.count) && both.then.count.walking.metres !== both.now.count.walking.metres, `${lang} table moved: the products did not stay on their shelves, or the walk did not move`);
     ok(line.kind !== "refused" && say(p) === line.text, `${lang} table moved: the line not the rooms tool's: "${say(p)}"`);
+    const tp = p.api.payload().then;
+    ok(tp.packing === "left" && tp.packingFrom === "middle", `${lang} table moved: people not told where it stood (packingFrom ${tp.packingFrom}), so they would place the products again`);
     p.press(p.doc.find((n) => n.attributes["aria-label"] === `${W.colThen}: ${W.fields.aisles.more}`));
     ok(p.api.state().change.packing === undefined && p.api.state().change.aisles !== undefined && p.ready()[3].attributes["aria-pressed"] === "false", `${lang} table: a shelf changed after the table moved did not drop it`);
+    ok(p.api.payload().then.packingFrom === undefined, `${lang} table: packingFrom sent without a moved table`);
     const lst = Room.readyOf(rc, { ...st, now: { ...st.now, packing: "right" }, change: {} }, f)[3];
     ok(lst.id === "tableMiddle" && lst.change.packing === "middle", `${lang} table at an end: the ready change is not back to the middle`);
     wholeText(p, `${lang} table`);

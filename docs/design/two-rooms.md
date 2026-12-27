@@ -907,6 +907,8 @@ Opt-in. When nothing is said the table stands in the middle as before: the block
 | left on their shelves | 11 % (scattered) to 95 % (best sellers) more |
 | best sellers placed again beside the table | about the same |
 
+**`people --room … packing-from=…`.** People count one room, so they cannot carry the products over from a room before it. `packing-from=` (`packingFrom` in the object form) says where the table stood: the products are placed with the table there and the room is counted with them on the same shelves (rule given), and the answer says "They stand where they stood with the packing table in the middle of the front wall: only the table moved." The page's form sends it with the changed room when the table is its change and `products=` is not. `test_people_room.js` checks that the example's and `webshop.csv`'s products stand on the same places before and after.
+
 **One aisle that takes most trips.** When the aisle the most trips go into takes more than half of them, `rooms` and `people --room` say so: "Aisle 4 is entered on 100 % of the trips. People pass each other freely here; where two cannot pass in an aisle they would wait for each other there, and the count does not show it." This is true with the table in the middle too: `webshop.csv`'s 58 products fit in one aisle beside packing.
 
 **A side wall** stays out. The refusal of any other `packing=` value says: "take the nearer end of the front wall".

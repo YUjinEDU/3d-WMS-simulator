@@ -716,7 +716,7 @@
     function payload() {
       const s = live(), t = changed(s) ? formOf(rc, thenOf(s)) : null;
       // guessed: the form's own first room for the file, until a number of it is changed (or the address had a room)
-      return { room: roomOf(rc, s.now), places: placesFor(s.where, ok), then: t && { ...t, carry: s.now.carry ?? null, pace: s.now.pace ?? null }, thenPlaces: s.change.products ? placesFor(s.change.products, ok) : null, unit: s.unit, guessed: !!s.guessed, thenWhere: s.change.products || null };
+      return { room: roomOf(rc, s.now), places: placesFor(s.where, ok), then: t && { ...t, carry: s.now.carry ?? null, pace: s.now.pace ?? null, ...(s.change.packing && !s.change.products && { packingFrom: s.now.packing || "middle" }) }, thenPlaces: s.change.products ? placesFor(s.change.products, ok) : null, unit: s.unit, guessed: !!s.guessed, thenWhere: s.change.products || null };
     }
 
     function update(typing) {

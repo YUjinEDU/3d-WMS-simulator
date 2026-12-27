@@ -160,16 +160,20 @@ function open(source, input, warehouseIn) {
   const roomFor = (d) => {
     if (!room) return null;
     const kept = input.products ?? null, form = { ...room.room, ...(kept && { productsKept: kept }) };
-    const placed = listed ? placeList(listed.where, room.room, listed.way) : null;
+    // packingFrom: only the table moved; the products stand where they stood with the table there (as the rooms tool's "What if" keeps them).
+    const from = room.values.packingFrom, moved = from !== undefined && from !== (room.values.packing ?? "middle") ? from : null;
+    const placed = listed ? placeList(listed.where, moved ? { ...room.room, packing: moved } : room.room, listed.way) : null;
     if (placed && !placed.ok) throw new RoomError(placed.problem === "aisles" ? "listAisles" : "listFull", { list: listed.where.room.aisles, room: room.room.aisles });
-    const pl = placed ? { rule: "given", given: true, oneDay: false, seed: null, count: { rule: "given", list: placed.list } } : placesFor(room.products, days.length <= 1);
-    const fill = fillRoom(form, text, { day: d.chosen?.day ?? null, places: pl.count, read, start, cutoff, toteUnits: carry });
+    let pl = placed ? { rule: "given", given: true, oneDay: false, seed: null, count: { rule: "given", list: placed.list } } : placesFor(room.products, days.length <= 1);
+    const fillAt = (r, places) => fillRoom(r, text, { day: d.chosen?.day ?? null, places, read, start, cutoff, toteUnits: carry });
+    if (moved && !placed) pl = { ...pl, count: { rule: "given", list: Object.fromEntries(fillAt({ ...form, packing: moved }, pl.count).layout.placement.map(([id, p]) => [p, id])) } };
+    const fill = fillAt(form, pl.count);
     // A building given that the room does not fit is refused as the rooms tool refuses it (not run in a room that is not there).
     const f = fill.count.fit, g = fill.count.geometry;
     if (f.fitsBuilding === false) throw new RoomError("buildingFit", { unit: room.unit, fit: { ...f, leftM: f.building ? { across: f.building.widthM - g.widthM, depth: f.building.depthM - g.depthM } : null, change: fill.count.change?.best ?? null } });
     return { layout: fill.layout, data: { form: room.values, unit: room.unit, notes: room.notes, carry, carryGiven: room.values.carry !== undefined, pace: paceOnce(fill), linesPerWave: options.linesPerWave, waveWindowMin: options.waveWindowMin,
       orderCap: ORDERS_A_TRIP, byOrders: fill.day.byOrders, trips: fill.day.trips.length, mostTrips: fill.count.occupancy.mostTrips,
-      places: { rule: pl.rule, given: pl.given, oneDay: pl.oneDay, seed: pl.seed }, ...(placed && { where: whereData(listed, placed, form, fill) }), products: fill.count.fit.products, kept: kept && kept > fill.count.fit.products ? kept : null, slow: null } };
+      places: { rule: pl.rule, given: pl.given, oneDay: pl.oneDay, seed: pl.seed, ...(moved && !placed && { tableFrom: moved }) }, ...(placed && { where: whereData(listed, placed, form, fill) }), products: fill.count.fit.products, kept: kept && kept > fill.count.fit.products ? kept : null, slow: null } };
   };
 
   return {
