@@ -15,6 +15,23 @@
 // Exit 1 when a run is stuck or unfinished, or when the runs do not give the answer's own numbers: a crew's mean, earliest
 // and latest end over the seeds must equal its row of example.json to the tenth of a minute. The film would then show
 // something the answer does not say: make the answer again first (src/ask/make/answers.js), then the film.
+//
+// What another drawing of the same picture (the answer page) needs to know, found out here:
+// - When to read: after each World step (World.prototype.step: sim.step, then the run log), so log.current holds this
+//   tick's waits. The floor does not move: racks (racksForGrid(sim.traffic)) and benches (sim.anchors.packTables, the first
+//   sim.packStationCount; a bench is its middle plus rackClearance.js TABLE) are read once. All in metres, x and z.
+// - Who: sim.pickers.slice(0, sim.pickerCount). The other slots of the 8 stand parked at fixed places for the whole run.
+// - Doing what: phase "idle", "off_shift" (no more work now) and "break" mean not on a trip: they stand at the start.
+//   Every other phase is a trip (setup, travel, transfer = at the shelf, queue_unload, unload, to_staging).
+// - Waiting: world.log.current.has(id), the engine's own open wait (the answer's "waiting in aisles" share counts the same
+//   records). Waiting in the queue at packing is one (phase queue_unload with a wait); standing at the start with nothing
+//   to do is not (idle / off_shift, no wait). Most waits last seconds: a frame of the film spans about 50 s of the day in
+//   the rush, so a picker is drawn waiting if any sample inside that frame's span waited.
+// - Orders in: the waves still in world.toCome have not arrived (each wave's [3] lists its orders); packed:
+//   sim.wms.metrics.ordersPacked. Benches busy: sim.packStations, enabled ones, activeJob set.
+// - Size and cost: one sample a second, 3 pickers over the day: about 16,500 samples, 2.8 MB of JSON; a run is about
+//   10 s of CPU. The done time is crew.js summarize(record).packedAt, minutes after minute 0 (the first pick trip); the
+//   clock is that plus question.js forDay(...).origin.
 const fs = require("node:fs");
 const path = require("node:path");
 const { fork } = require("node:child_process");
