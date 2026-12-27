@@ -95,8 +95,9 @@ Then open <http://localhost:3001/>. Keys: <kbd>V</kbd> follow a person, <kbd>T</
 ## How far to trust it
 
 - **The warehouse is a real one:** racks, products and orders of a public dataset of a shoe warehouse. The stock is made up.
-- **Checked against 2 million real picks** from another warehouse, data it was never built from: one person's pace
-  agrees. [How we checked](docs/data/model-check.md)
+- **Checked against 2 million real picks** from another warehouse, data it was never built from: one person's pace comes
+  close, but meeting a colleague in an aisle costs two to three times more here than it did there. Read the waiting as
+  the worst case, aisles too narrow to pass. [How we checked](docs/data/model-check.md)
 - **Your own room is simpler than your building:** no walls, doors or refilling, and people pass each other freely there.
   Compare crew sizes with each other; read the clock times as a guide.
 
