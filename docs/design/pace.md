@@ -56,7 +56,8 @@ with five) x a tote of 4 and a cart of 24, each asking 50, 75 or 100 lines an ho
 allow must be refused, and the nearest it allows is asked instead (3 runs). One picker, the job as `people` builds it with
 every wave released at once, the picker's own speed set to 1. Measured 2026-12-27: 15 of 18 come back within 3 % (−3.0 to
 +1.9 %). The 3 others are single_lines on the cart: the count closed a trip at 24 units only, the engine also at 8 orders
-(17 trips against 50); product-layout-study's count closes it there too, and with it these 3 come back as the rest.
+(17 trips against 50). product-layout-study's count closes it there too (6d21c1db); with its `prepareDay` applied the
+trips are the engine's (50) and the 3 come back at −1.1 to −1.4 %: all 18 within 3 %. Merged when it reaches selkie.
 
 **What the arithmetic leaves out, and which way it errs.**
 - The keep-right lanes of the cross aisles and the turns: about 3 s a trip the count does not walk. The engine comes back
