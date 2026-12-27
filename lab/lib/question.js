@@ -30,7 +30,6 @@ const { fillRoom, productsWarehouse } = require("./roomFill");
 const { readRoom, RoomError } = require("./rooms");
 const { TOTE_UNITS, ORDERS_A_TRIP } = require("./roomCount");
 const pace = require("./pace");
-const { buildDefaultParams, pickMeanSec } = require("../../src/core/sim/parameters");
 
 // The object form's keys, as readRoom names them: the same limits and the same refusals as the text.
 const OBJECT_KEYS = { aisleLengthM: "length", aisleWidthM: "width", levels: "shelves", productsPerShelf: "perShelf" };
@@ -46,8 +45,7 @@ function roomOf(spec) {
  */
 const round = (x, d = 1) => Math.round(x * 10 ** d) / 10 ** d;
 function paceIn(fill, asked, carry, unitSec, fixed = null) {
-  const params = { ...buildDefaultParams(), tripUnits: carry, lineRule: "visit", ...(unitSec !== undefined && { unitSec }) };
-  const parts = pace.paceParts(fill.day, fill.count, params), b = pace.paceBounds(parts), own = round(pace.perHourFor(parts, pickMeanSec(params)));
+  const { parts, own: mean, ...b } = pace.paceHere(fill.day, fill.count, carry, unitSec), own = round(mean);
   if (asked === undefined) return { given: false, perHour: own, pickSec: null, own, lo: round(b.lo), hi: round(b.hi) };
   // The same people on every day answered: the seconds a pick found on the first day (the normal one) are kept for the next.
   if (fixed !== null) return { given: true, perHour: asked, pickSec: fixed, own, lo: round(b.lo), hi: round(b.hi), on: round(pace.perHourFor(parts, fixed)) };

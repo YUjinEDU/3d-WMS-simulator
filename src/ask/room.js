@@ -21,6 +21,10 @@
   // What one person carries on one round (docs/design/what-to-ask.md): pieces of the file's quantity, shoe boxes in our own
   // words. "other" takes a number; the count's tote (roomCount TOTE_UNITS) is what is counted until one is chosen.
   const CARRY = [{ id: "basket", units: 4 }, { id: "big", units: 8 }, { id: "cart", units: 24 }, { id: "other", units: null }], CARRY_MAX = 999;
+  // How many order lines one person picks in an hour (docs/design/pace.md, docs/data/pick-rates.md): the form takes 1 to
+  // PACE_MAX (as the rooms tool), and asks back, without refusing, below `slow` or above what shelf pickers do with a basket
+  // or a cart (a cart: more than 12 pieces a round, as the drawing tells them apart).
+  const PACE_MAX = 1000, PACE_ASK = { slow: 15, basket: 150, cart: 300 };
 
   // ---------- the numbers ----------
 
@@ -66,22 +70,25 @@
 
   /** The form's room -> roomCount's form. */
   const formOf = (rc, s) => ({ aisles: s.aisles, aisleLengthM: +(s.bays * rc.PILOT.bayLen).toFixed(1), aisleWidthM: s.widthM, levels: s.levels, productsPerShelf: s.perShelf });
-  /** The room as the callback and the address give it: roomCount's form with what people carry (pieces on one round; null: not said). */
-  const roomOf = (rc, s) => ({ ...formOf(rc, s), carry: s.carry ?? null });
+  /** The room as the callback and the address give it: roomCount's form with what people carry (pieces on one round) and how
+   * fast they pick (order lines one person picks in an hour); null: not said. */
+  const roomOf = (rc, s) => ({ ...formOf(rc, s), carry: s.carry ?? null, pace: s.pace ?? null });
   const carryOf = (rc, s) => s.carry || rc.TOTE_UNITS;
   const placesIn = (s) => s.aisles * 2 * s.bays * s.levels * s.perShelf;
   /** The room after the change: the room now with what changes (change holds only the keys that differ). */
   const thenOf = (st) => { const t = { ...st.now }; for (const k of ["aisles", "bays", "widthM", "levels", "perShelf"]) if (st.change[k] !== undefined) t[k] = st.change[k]; return t; };
   const changed = (st) => Object.keys(st.change).length > 0;
 
-  /** One room in the address: aisles-length-width-shelves-perShelf in metres, then the unit and a letter for the products. */
-  function encode(rc, s, tail) { return [s.aisles, +(s.bays * rc.PILOT.bayLen).toFixed(1), s.widthM, s.levels, s.perShelf, ...tail, ...(s.carry ? [`c${s.carry}`] : [])].join("-"); }
+  /** One room in the address: aisles-length-width-shelves-perShelf in metres, then the unit and a letter for the products,
+   * then what people carry (c24) and their lines an hour (p72) when said. */
+  function encode(rc, s, tail) { return [s.aisles, +(s.bays * rc.PILOT.bayLen).toFixed(1), s.widthM, s.levels, s.perShelf, ...tail, ...(s.carry ? [`c${s.carry}`] : []), ...(s.pace ? [`p${s.pace}`] : [])].join("-"); }
   /** The address back to a room, or null when it is not one the form can hold (whatever it says, nothing of it is shown). */
   function decode(rc, text) {
-    const L = limitsOf(rc), x = /^(\d{1,3})-(\d{1,3}(?:\.\d)?)-(\d(?:\.\d{1,2})?)-(\d{1,2})-(\d{1,3})(?:-(m|ft))?(?:-([bfsuc]))?(?:-c(\d{1,3}))?$/.exec(String(text || ""));
+    const L = limitsOf(rc), x = /^(\d{1,3})-(\d{1,3}(?:\.\d)?)-(\d(?:\.\d{1,2})?)-(\d{1,2})-(\d{1,3})(?:-(m|ft))?(?:-([bfsuc]))?(?:-c(\d{1,3}))?(?:-p(\d{1,4}(?:\.\d)?))?$/.exec(String(text || ""));
     if (!x) return null;
-    const room = { aisles: +x[1], bays: Math.round(+x[2] / L.bay), widthM: +x[3], levels: +x[4], perShelf: +x[5], carry: x[8] ? +x[8] : null };
+    const room = { aisles: +x[1], bays: Math.round(+x[2] / L.bay), widthM: +x[3], levels: +x[4], perShelf: +x[5], carry: x[8] ? +x[8] : null, pace: x[9] ? +x[9] : null };
     if (room.carry !== null && !(room.carry >= 1 && room.carry <= CARRY_MAX)) return null;
+    if (room.pace !== null && !(room.pace >= 1 && room.pace <= PACE_MAX)) return null;
     const inside = (v, [lo, hi]) => Number.isInteger(v) && v >= lo && v <= hi;
     if (Math.abs(room.bays * L.bay - +x[2]) > 1e-6 || !inside(room.aisles, L.aisles) || !inside(room.bays, L.bays) || !inside(room.levels, L.levels) || !inside(room.perShelf, L.perShelf)) return null;
     if (!(room.widthM >= L.widthM[0] - 1e-9 && room.widthM <= L.widthM[1] + 1e-9)) return null;
@@ -91,7 +98,7 @@
   /** The state from the address (?room=, ?then=), or a guess. note: the address had a room the form cannot read. unit: the guess from the browser. */
   function startState(rc, search, products, unit) {
     const p = parseSearch(search), now = p.room ? decode(rc, p.room) : null, then = now && p.then ? decode(rc, p.then) : null;
-    const st = { unit: (now && now.unit) || unit || "m", now: now ? now.room : { ...guess(rc, products), carry: null }, where: now && WHERE.includes(now.products) ? now.products : "unknown", change: {}, guessed: !now, note: "room" in p && !now };
+    const st = { unit: (now && now.unit) || unit || "m", now: now ? now.room : { ...guess(rc, products), carry: null, pace: null }, where: now && WHERE.includes(now.products) ? now.products : "unknown", change: {}, guessed: !now, note: "room" in p && !now };
     if (then) st.change = diffOf(st.now, then.room, then.products && then.products !== "unknown" && then.products !== "scattered" ? then.products : null);
     return st;
   }
@@ -115,7 +122,7 @@
   function searchWith(rc, search, st) {
     const keep = String(search || "").replace(/^\?/, "").split("&").filter((p) => p && !/^(room|then)(=|$)/.test(p));
     keep.push(`room=${encode(rc, st.now, [st.unit, CODE[st.where]])}`);
-    if (changed(st)) keep.push(`then=${encode(rc, { ...thenOf(st), carry: null }, [st.change.products ? CODE[st.change.products] : "u"])}`);
+    if (changed(st)) keep.push(`then=${encode(rc, { ...thenOf(st), carry: null, pace: null }, [st.change.products ? CODE[st.change.products] : "u"])}`);
     return "?" + keep.join("&");
   }
 
@@ -163,7 +170,8 @@
     const w = lab.roomWords.words(lang, { page: true }), unit = st.unit;
     const spec = (s) => ({ aisles: s.aisles, length: `${+(s.bays * lab.rc.PILOT.bayLen).toFixed(1)}m`, width: `${s.widthM}m`, shelves: s.levels, perShelf: s.perShelf });
     try {
-      const now = lab.rooms.readRoom({ ...spec(st.now), products: whereCounted(st, file), unit });
+      // How fast people pick goes with the room now (the same people after the change): seconds a pick from the first day there.
+      const now = lab.rooms.readRoom({ ...spec(st.now), products: whereCounted(st, file), unit, ...(st.now.pace && { pace: st.now.pace }) });
       const t = thenOf(st), all = spec(t), then = {};
       if (st.change.aisles !== undefined) then.aisles = all.aisles;
       if (st.change.bays !== undefined) then.length = all.length;
@@ -415,8 +423,26 @@
       productsThen: st.change.products ? W.productsThen[st.change.products] : null, changed: changed(st),
       range: Object.fromEntries(KEYS.map((k) => [k, rangeText(rc, k, unit, w)])),
       values: { now: Object.fromEntries(KEYS.map((k) => [k, valueText(k, st.now, unit)])), then: Object.fromEntries(KEYS.map((k) => [k, valueText(k, thenOf(st), unit)])) },
-      counted: w.counted, carry: carryModel(W, w, rc, st, ok),
+      counted: w.counted, carry: carryModel(W, w, rc, st, ok), pace: paceModel(W, w, lab, st, ok, both.now.count),
     };
+  }
+
+  /**
+   * The question how fast people pick: the lines an hour said (or null), the room's own as the field's placeholder (the
+   * simulation's pace in this room with this carrier, lab/lib/pace.js: what is counted when nothing is said), and a question
+   * back when the number is far from what shelf pickers do or beyond what this room can give (said, never refused here; the
+   * people count refuses the second in its own words).
+   */
+  function paceModel(W, w, lab, st, file, count) {
+    const P = W.pace, asked = st.now.pace ?? null, carry = carryOf(lab.rc, st.now);
+    const here = file && count && count.ok && count.walking ? lab.pace.paceHere(dayFor(lab, file, carry), count, carry) : null;
+    const ask = asked === null ? null
+      : here && asked > here.hi + 1e-9 ? P.roomHigh(w.num(asked), w.num(Math.floor(here.hi)))
+      : here && asked < here.lo - 1e-9 ? P.roomLow(w.num(asked), w.num(Math.ceil(here.lo)))
+      : asked < PACE_ASK.slow ? P.slow(w.num(asked))
+      : carry > 12 ? (asked > PACE_ASK.cart ? P.fastCart(w.num(asked)) : null) : asked > PACE_ASK.basket ? P.fastBasket(w.num(asked)) : null;
+    return { value: asked, own: here ? Math.round(here.own) : null, placeholder: here ? P.about(w.num(Math.round(here.own))) : "", ask,
+      lo: here ? Math.ceil(here.lo) : null, hi: here ? Math.floor(here.hi) : null };
   }
 
   /** The question what people carry: each choice with its shoe boxes and, with a file, about how many of its orders that is. */
@@ -587,6 +613,19 @@
     });
     const otherBox = el("div", { class: "rm-carry-other" }, el("label", { for: "rm-carry-n" }, W.carry.otherLabel), otherInput, otherHint);
     const carrySet = el("fieldset", { class: "rm-carry" }, el("legend", null, W.carry.legend), carry.map((x) => x.node), otherBox, carryNote);
+    // How fast people pick: one number, empty = not said; the room's own as the placeholder, a question back under it.
+    const paceInput = el("input", { type: "text", id: "rm-pace", inputmode: "decimal", autocomplete: "off", size: "5", "aria-describedby": "rm-pace-help rm-pace-ask" });
+    const paceAsk = el("p", { id: "rm-pace-ask", class: "rm-note", "aria-live": "polite" }), paceHelp = el("span", { id: "rm-pace-help", class: "rm-hint" }, W.pace.help);
+    const readPace = (raw) => { const t = String(raw).trim().replace(",", "."); return /^\d{1,4}(\.\d)?$/.test(t) && +t >= 1 && +t <= PACE_MAX ? +t : null; };
+    let paceBad = false;
+    paceInput.addEventListener("input", () => {
+      const t = paceInput.value.trim(), v = readPace(t);
+      paceBad = t !== "" && v === null;
+      paceInput.setAttribute("aria-invalid", String(paceBad));
+      st.now.pace = v; if (v !== null) st.guessed = false; // a number typed is the visitor's word on their room; a wrong one is not said
+      update(paceInput);
+    });
+    const paceBox = el("div", { class: "rm-pace" }, el("label", { for: "rm-pace", class: "rm-field-label" }, W.pace.label), paceInput, paceHelp, paceAsk);
     const where = WHERE.map((v) => { const r = el("input", { type: "radio", name: "rm-where", id: `rm-where-${v}`, value: v }); r.addEventListener("change", () => { if (r.checked) { st.where = v; st.guessed = false; if (st.change.products === v) delete st.change.products; update(); } }); return { v, r }; });
     const whereSet = el("fieldset", { class: "rm-where" }, el("legend", null, W.where.legend), where.map(({ v, r }) => el("label", { for: `rm-where-${v}`, class: "rm-choice" }, r, el("span", null, W.where[v]))));
     const oneDay = el("p", { class: "rm-note" });
@@ -619,7 +658,7 @@
       el("div", { class: "rm-body" }, stage,
         el("div", { class: "rm-steps" },
           stepOf(1, W.steps.room, el("form", { class: "rm-form" }, cols, KEYS.map(row)), whereSet, oneDay),
-          stepOf(2, W.steps.carry, carrySet),
+          stepOf(2, W.steps.carry, carrySet, paceBox),
           // Step 3 is the answer: what the room holds and walks in two lines, then the question of the people it needs.
           stepOf(3, W.steps.answer, fitP, makeRoom, roundP, people && peopleShort, people && o.beforePeople, people),
           el("section", { class: "rm-stepbox rm-whatif-box" }, toggle, panel),
@@ -649,7 +688,7 @@
     function payload() {
       const s = live(), t = changed(s) ? formOf(rc, thenOf(s)) : null;
       // guessed: the form's own first room for the file, until a number of it is changed (or the address had a room)
-      return { room: roomOf(rc, s.now), places: placesFor(s.where, ok), then: t && { ...t, carry: s.now.carry ?? null }, thenPlaces: s.change.products ? placesFor(s.change.products, ok) : null, unit: s.unit, guessed: !!s.guessed, thenWhere: s.change.products || null };
+      return { room: roomOf(rc, s.now), places: placesFor(s.where, ok), then: t && { ...t, carry: s.now.carry ?? null, pace: s.now.pace ?? null }, thenPlaces: s.change.products ? placesFor(s.change.products, ok) : null, unit: s.unit, guessed: !!s.guessed, thenWhere: s.change.products || null };
     }
 
     function update(typing) {
@@ -675,6 +714,9 @@
       if (otherInput !== typing) otherInput.value = m.carry.other ? String(m.carry.other) : "";
       otherHint.textContent = [W.carry.otherHint, m.carry.other && m.carry.otherOrders ? `${m.carry.otherOrders}.` : m.carry.perOrder].filter(Boolean).join(" ");
       carryNote.textContent = m.carry.note || "";
+      if (paceInput !== typing) { paceInput.value = m.pace.value === null ? "" : String(m.pace.value); paceBad = false; paceInput.setAttribute("aria-invalid", "false"); }
+      if (m.pace.placeholder) paceInput.setAttribute("placeholder", m.pace.placeholder); else paceInput.removeAttribute("placeholder");
+      paceAsk.textContent = paceBad ? W.pace.bad : m.pace.ask || "";
       flag(whereSet, "hidden", !m.askWhere);
       oneDay.textContent = m.oneDay || "";
       m.ready.forEach((r, i) => { ready[i].textContent = r.text; ready[i].setAttribute("aria-pressed", String(r.pressed)); flag(ready[i], "disabled", !r.change); });

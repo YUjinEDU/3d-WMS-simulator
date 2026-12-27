@@ -93,5 +93,15 @@ function pickSecFor(parts, perHour) {
   return s >= PICK_SEC.lo - 1e-9 && s <= PICK_SEC.hi + 1e-9 ? s : null; // the bounds themselves are allowed
 }
 const paceBounds = (parts) => ({ lo: perHourFor(parts, PICK_SEC.hi), hi: perHourFor(parts, PICK_SEC.lo) });
+/**
+ * The pace of one counted day with what people carry: the engine's own lines an hour (its mean pick), and the least and the
+ * most the room allows; parts for pickSecFor. carry: pieces on a round (tripUnits); unitSec: seconds a further piece, when
+ * the file gives one. Used by people (question.js), and by the page's form for its "about N here".
+ */
+function paceHere(day, counted, carry, unitSec) {
+  const params = { ...buildDefaultParams(), tripUnits: carry, lineRule: "visit", ...(unitSec !== undefined && { unitSec }) };
+  const parts = paceParts(day, counted, params), b = paceBounds(parts);
+  return { parts, own: perHourFor(parts, pickMeanSec(params)), lo: b.lo, hi: b.hi };
+}
 
-module.exports = { paceParts, perHourFor, pickSecFor, paceBounds, PICK_SEC, _internals: { touchAt } };
+module.exports = { paceParts, paceHere, perHourFor, pickSecFor, paceBounds, PICK_SEC, _internals: { touchAt } };

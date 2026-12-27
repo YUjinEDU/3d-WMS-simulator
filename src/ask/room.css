@@ -80,6 +80,9 @@
 .rm-carry-other label { font-weight: 600; }
 .rm-carry-other input[type="text"] { width: 4.6rem; height: 44px; text-align: center; font-size: 1.1rem; }
 .rm-carry-other .rm-hint { flex: 1 1 100%; }
+.rm-pace { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; margin-top: 1rem; }
+.rm-pace > .rm-field-label, .rm-pace > .rm-hint, .rm-pace > .rm-note { flex: 1 1 100%; margin: 0; }
+.rm-pace input { width: 10rem; max-width: 100%; height: 44px; text-align: center; font-size: 1.1rem; }
 
 /* Step 3 and "What if". */
 .rm-fit { font-weight: 600; font-size: 1.05rem; }

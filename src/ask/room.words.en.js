@@ -15,7 +15,7 @@
   unread: (why) => `Your file could not be read for the room (${why}); the room is drawn without it.`,
   addressNote: "The room in this page's address could not be read, so this is a guess instead.",
   cannot: "The form draws one block of shelves with packing in front of it.",
-  steps: { room: "1. Your room", carry: "2. What people carry", answer: "3. What it holds" },
+  steps: { room: "1. Your room", carry: "2. What people carry, and how fast", answer: "3. What it holds" },
   colNow: "Yours", colThen: "Changed",
   unit: "Lengths in", metres: "metres", feet: "feet",
   fields: {
@@ -38,6 +38,18 @@
     perOrder: (n) => `Your orders have ${n} pieces on average.`,
     unanswered: (n) => `Not chosen yet: a basket of ${n} is counted.`,
     notCounted: (n) => `The walking here is still counted with a basket of 4, not the ${n} pieces you chose; your choice goes with the room to the number of people.`,
+  },
+  // How fast people pick (docs/design/pace.md): asked back, never refused, when it is far from what shelf pickers do.
+  pace: {
+    label: "How many order lines does one person pick in an hour?",
+    help: "Yesterday's lines divided by the picking hours. Usual: 50 to 100 from shelves.",
+    about: (n) => `about ${n} here`,
+    bad: "A number of lines from 1 to 1000; left empty, it is not said.",
+    slow: (n) => `${n} lines an hour is slow for picking from shelves (usual: 50 to 100). Is it the lines of one person, divided by the hours of picking only? It is counted as you said.`,
+    fastBasket: (n) => `${n} lines an hour is more than people usually pick with a basket (up to about 150). Is it order lines, not pieces, of one person? It is counted as you said.`,
+    fastCart: (n) => `${n} lines an hour is more than people usually pick with a cart (up to about 300). Is it order lines, not pieces, of one person? It is counted as you said.`,
+    roomHigh: (n, hi) => `This room cannot give ${n} lines an hour with what people carry here: a pick would take less than 3 seconds. The most here is about ${hi}; more on a round or shorter walks give more. The people cannot be counted with it as it is.`,
+    roomLow: (n, lo) => `${n} lines an hour in this room would mean more than a minute for each pick. The least counted here is about ${lo}. The people cannot be counted with it as it is.`,
   },
   where: { legend: "Do your best sellers stand next to packing?", "beside-packing": "Yes, in the aisles next to packing", fronts: "Yes, at the front of every aisle", scattered: "No, in no particular order", unknown: "I don't know" },
   whereOneDay: "Your file has one day, and which products sell best cannot be told from one day: they are drawn and counted in no particular order.",

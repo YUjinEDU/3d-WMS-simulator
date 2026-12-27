@@ -98,4 +98,28 @@ seconds a pick they give, or the engine's own lines an hour in that room, and th
   in an aisle (`--pass no`): at the visitor's seconds a visit (the pace on the first day in the room now, products in no
   order) instead of the engine's 15.1 s, the same people after the change. `pace=` in `--then` is refused: it is the people's,
   not the room's.
-- **The page's room object** gets `pace` with the form's question (section 4).
+- **The page's room object** gets `pace` from the form's question (section 4).
+
+## 4. The question in the form (`src/ask/room.js`, 2026-12-27)
+
+Step 2 of "Your warehouse" (now *What people carry, and how fast*) asks after what people carry: "How many order lines does
+one person pick in an hour?", one number field, and under it "Yesterday's lines divided by the picking hours. Usual: 50 to
+100 from shelves." Empty is not said. The field takes 1 to 1000 with one decimal (a comma or a point); anything else is
+said under it and counts as not said.
+
+- **The placeholder** is what is counted when nothing is said: `paceHere` (section 2) on the form's own count of the room
+  now, with the trips of what people carry ("about 119 here" for the example room with a basket, about 223 with a cart).
+  It follows the room and the carrier. Without a file there is no count and no placeholder.
+- **Asked back, never refused.** Under 15 lines an hour; above 150 with a basket or a crate, above 300 with a cart (more
+  than 12 pieces a round, as the drawing draws a cart); `docs/data/pick-rates.md`. Beyond the room's own bounds (under 3 s
+  or over 60 s left at the shelf) the line says the most or the least the room gives and that the people cannot be counted
+  with it as it is; the people button stays and people refuse it in words. The number is kept either way.
+- **Where it goes.** `pace` (lines an hour, or null) in the room of `onRoom` and `payload()`, the same in the changed room
+  (the same people); `-p72` at the end of `?room=` (not in `?then=`); the rooms tool's line counts it in the room now
+  (section 3, rooms). `src/ask/roomstep.js` passes it to people only when said, and keeps it from the address.
+- **The drawing does not change with it**, nor the fit or the round.
+
+Weak point: in a small room with short walks the usual 50 lines an hour can be under the room's least (the example room
+with a basket allows 66 to 153), because more than 60 s would be left for each pick. Such a visitor is told so, and the
+count of people refuses the number; the hour of a real picker holds what ours does not (section 2), and the bound of 60 s
+is where the arithmetic stops being about picking.
