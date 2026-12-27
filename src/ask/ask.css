@@ -75,7 +75,7 @@ input[aria-invalid="true"] { border-color: var(--bad-line); border-width: 2px; }
 .formerror { margin: 0; color: var(--bad-line); }
 .formerror:empty { display: none; }
 
-/* chart: a dot per crew size at the mean finish, a line over the tries; HTML, so the text keeps its size at 360 px */
+/* chart: a dot per crew at the mean finish, a line over the tries; HTML, so text keeps its size */
 .chart { margin: 1rem 0 0.5rem; }
 .chart figcaption { font-weight: 600; margin-bottom: 0.5rem; }
 .plot { display: grid; gap: 0; }
@@ -107,6 +107,7 @@ table { border-collapse: collapse; font-size: 0.9rem; min-width: min(34rem, 100%
 caption, th { text-align: left; }
 caption { font-weight: 600; padding: 0.25rem 0; }
 th, td { padding: 0.35rem 0.6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+td+td { white-space: nowrap; }
 thead th { font-weight: 600; color: var(--muted); }
 .note { font-size: 0.85rem; color: var(--muted); max-width: 52rem; }
 .lists { display: grid; gap: 1rem; margin-top: 1rem; }
