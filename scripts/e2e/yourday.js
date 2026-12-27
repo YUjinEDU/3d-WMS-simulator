@@ -104,7 +104,7 @@ async function run() {
     // the payload the answer page has for its example, read here to know what the end must be
     await go(answerAt("en"));
     await waitFor(READY, 120000);
-    const text = await ev("fetch('ask/days/example.json').then((r) => r.text())");
+    const text = await ev(`fetch(${JSON.stringify(new URL("days/example.json", front).href)}).then((r) => r.text())`); // front: the people page, ask/
     const payload = JSON.parse(text), wantMin = payload.trial.minute, origin = payload.trial.origin;
     const clockOf = (min, o) => { const m = Math.round(o + min); return String(Math.floor(m / 60) % 24).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); };
     const wantClock = clockOf(wantMin, origin);
@@ -248,7 +248,7 @@ async function run() {
     log.push(`own file: answered in ${Math.round(ranFor / 1000)} s, its day (${own.trial.endTick} ticks, ${clockOf(own.trial.minute, own.trial.origin)}) played to its end and matched`);
 
     // 8b. the third answer's own 3D view: "Show me in 3D" opens the day at the moment most of the late orders wait, then goes on at 5 times life
-    const whyText = await ev("fetch('ask/days/why.json').then((r) => r.text())"), why = JSON.parse(whyText);
+    const whyText = await ev(`fetch(${JSON.stringify(new URL("days/why.json", front).href)}).then((r) => r.text())`), why = JSON.parse(whyText);
     const seeMoment = async (tag, payload, lang, shotName) => {
       const m = payload.moment, started = Date.now();
       await waitFor(SEE, 180000);
