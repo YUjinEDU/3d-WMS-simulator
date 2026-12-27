@@ -58,6 +58,7 @@ const EN = {
   // saves: minutes the largest crew finishes earlier (crew.js limit.topSaves, try by try); "no earlier" only when it rounds to 0.
   evenTop: (w, top, saves, pk) => (saves === null || saves === undefined || Math.round(saves) <= 0 ? `Even ${w.crew(w, top, pk)} finish no earlier.` : `Even ${w.crew(w, top, pk)} finish only ${w.minutes(saves)} earlier.`),
   packing: (w, picked, packed, n, more, k) => `Packing sets the finish, so the answer is one more packer: picking ends ${w.when(picked, k)}, but with ${w.packers(n)} the last order is packed only ${w.when(packed, k)}. With ${w.packers(n + 1)} it would be packed ${w.when(more, k)}.`,
+  packingTaken: (w, picked, packed, n, more, k, answer) => `Packing sets the finish, so the answer has ${answer === n + 1 ? "one more packer" : w.packers(answer)}: picking ends ${w.when(picked, k)}; with ${w.packers(n)} the last order would be packed only ${w.when(packed, k)}, with ${w.packers(n + 1)} ${w.when(more, k)}.`,
   packingTail: (w, picked, packed, n, k) => `Packing runs on after picking (picking ends ${w.when(picked, k)}, packing ${w.when(packed, k)} with ${w.packers(n)}), but one more packer helps no more than one more picker.`,
   packingUntested: (w, picked, packed, n, k) => `Packing runs on after picking (picking ends ${w.when(picked, k)}, packing ${w.when(packed, k)} with ${w.packers(n)}); 8 packers is the most this model has.`,
   mostPickers: (w, hi) => `More pickers would still help: ${w.pickers(hi)} is the most ${hi < 8 ? "in the range you gave" : "this model can simulate"}.`,
@@ -150,7 +151,8 @@ function render(decision, ctx, lang = "en") {
     const fp = decision.fewerPackers;
     if (fp) answer.push(w.fewerPackers(w, fp.packers, w.minutes(fp.later.mean), at(fp.packed.mean), fp.tries < ctx.seeds, k));
     if (n + packers <= 2) answer.push(w.bothJobs(w, n, packers));
-    if (L?.kind === "packing") limit.push(w.packing(w, at(L.picked.mean), at(L.packed.mean), L.morePackers.packers - 1, at(L.morePackers.packed.mean), k));
+    if (L?.kind === "packing-taken") limit.push(w.packingTaken(w, at(L.picked.mean), at(L.packed.mean), L.morePackers.packers - 1, at(L.morePackers.packed.mean), k, L.answerPackers));
+    else if (L?.kind === "packing") limit.push(w.packing(w, at(L.picked.mean), at(L.packed.mean), L.morePackers.packers - 1, at(L.morePackers.packed.mean), k));
     else if (L?.kind === "arrivals" && L.lastGroup) limit.push(w.lastOrders(w, L.lastGroup, at, k), L.topGroup ? w.lastOrdersMore(w, L.lastGroup, L.topGroup, at, k) : w.lastOrdersSame(w, L.top.pickers, L.topSaves?.mean, pk === null ? null : chart));
     else if (L?.kind === "arrivals") limit.push(w.arrivals(w, at(L.lastArrival), w.minutes(L.afterLast.mean), L.top.pickers, k, L.topSaves?.mean, pk === null ? null : chart));
     else if (L?.kind === "most-pickers" && !(decision.mode === "knee" && n === 8)) limit.push(w.mostPickers(w, L.hi));

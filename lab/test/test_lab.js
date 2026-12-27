@@ -979,6 +979,14 @@ test("people: without packers the answer finds both numbers, fewest people first
   assert.match(none.words.answer, /^No crew of up to 8 pickers has every order packed by 09:40: even 8 pickers and 8 packers finish at 10:34\./);
   assert.ok(dl.decision.crew.packed.max <= 160);
   assert.match(dl.words.answer, new RegExp(`^Plan ${dl.decision.recommended} pickers and ${dl.decision.packers} packers: on every try`));
+  // Packing runs on after picking at the pick, though the packers kept up with 8 pickers (the packing tail grows as fewer
+  // pickers deliver later): one more packer saves more than little on every try, so the answer takes it and says so.
+  const tail = ask(Q({ packers: null }), (p, k, seed) => ({ pickedAt: 150 + seed / 10, packedAt: 154 + (64 + 32 * (8 - p)) / k + seed / 10, packBusyMin: 100 }));
+  assert.deepEqual([tail.decision.recommended, tail.decision.chartPackers, tail.decision.packers, tail.decision.limit.kind], [1, 4, 5, "packing-taken"]);
+  assert.match(tail.words.answer, /^1 picker and 5 packers are enough: the last order is packed at 11:32\./);
+  assert.equal(tail.words.limit, "Packing sets the finish, so the answer has one more packer: picking ends at 10:30; with 4 packers the last order would be packed only at 11:46, with 5 packers at 11:32.");
+  assert.ok(!/With 4 packers it would be/.test(tail.words.answer), "the packers below the answer are said twice");
+  assert.ok(tail.seen.length <= 22, `${tail.seen.length} trials`);
 });
 
 test("people: one person is enough when nobody saves anything, and a stuck run is reported, not averaged", () => {

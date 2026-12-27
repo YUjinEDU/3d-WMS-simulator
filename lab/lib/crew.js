@@ -212,15 +212,30 @@ function nextTrials(asked, seen) {
   const own = answerPackers(asked, question, seen, at); // step 3: fewer packers at these pickers
   if (own.scout !== undefined) return [{ pickers: at, packers: own.scout, seed: scout }];
   if (own.need !== undefined) return missing(at, own.need);
-  if (own.packers === question.packers && question.packers < PACKERS_MAX && packingSuspected(crewOf(question, seen, at))) {
-    // Packers the planner found were already close to 8 at the most pickers: one more is tried once, and settled only
-    // when that try saves more than little.
-    if (asked.packers !== null && asked.packers !== undefined) return missing(at, question.packers + 1);
-    const here = scoutOf(question, seen, at, question.packers), more = scoutOf(question, seen, at, question.packers + 1);
-    if (!more) return [{ pickers: at, packers: question.packers + 1, seed: scout }];
-    if (usable(here) && usable(more) && here.packedAt - more.packedAt >= littleOf(question, [here])) return missing(at, question.packers + 1);
+  if (asked.packers !== null && asked.packers !== undefined) {
+    if (question.packers < PACKERS_MAX && packingSuspected(crewOf(question, seen, at))) return missing(at, question.packers + 1);
+    return [];
   }
-  return [];
+  const raised = raisedPackers(question, seen, at, own.packers);
+  if (raised.scout !== undefined) return [{ pickers: at, packers: raised.scout, seed: scout }];
+  return raised.need !== undefined ? missing(at, raised.need) : [];
+}
+// Packers found, and packing still runs on after picking at the pick: one more packer is tried once, settled when that
+// try saves at least little, and then taken into the answer when it saves at least little on every try, the same
+// test as the packers below it passed. Repeated from there. { packers } or { scout } / { need } (a trial still needed).
+function raisedPackers(question, seen, at, from) {
+  let k = from;
+  while (k < PACKERS_MAX && packingSuspected(crewOf(question, seen, at, k))) {
+    const here = scoutOf(question, seen, at, k), more = scoutOf(question, seen, at, k + 1);
+    if (!more) return { scout: k + 1 };
+    if (!(usable(here) && usable(more) && here.packedAt - more.packedAt >= littleOf(question, [here]))) break;
+    const up = crewOf(question, seen, at, k + 1);
+    if (!up.complete) return { need: k + 1 };
+    const s = saving(crewOf(question, seen, at, k), up);
+    if (!s || !(s.mean >= littleFor(up))) break;
+    k++;
+  }
+  return { packers: k };
 }
 // The crew one below the pick is settled on every seed only when its first try came close: more than twice little
 // later (or late for the deadline) is a clear no on one try.
@@ -244,9 +259,10 @@ function decide(asked, seen) {
       late: question.deadline === null ? null : [...c.bySeed.values()].filter((s) => !usable(s) || s.packedAt > question.deadline).length };
   });
   const at = step.pick ?? null, top = crew(question.hi), found = asked.packers === null || asked.packers === undefined;
-  const mine = at === null ? null : answerPackers(asked, question, seen, at), packers = mine?.packers ?? question.packers;
+  const mine = at === null ? null : answerPackers(asked, question, seen, at), settled = mine?.packers ?? question.packers;
+  const packers = at !== null && found && mine?.packers !== undefined ? raisedPackers(question, seen, at, settled).packers ?? settled : settled;
   const c = at === null ? null : crewOf(question, seen, at, packers);
-  const limit = c && c.ok ? limitOf(question, seen, at, rows, step.mode) : null;
+  const limit = c && c.ok ? taken(limitOf(question, seen, at, rows, step.mode), packers) : null;
   const others = [...new Set(seen.filter((r) => r.packers !== question.packers).map((r) => `${r.pickers}/${r.packers}`))]
     .map((key) => key.split("/").map(Number)).sort((a, b) => b[0] - a[0] || a[1] - b[1]).map(([p, k]) => ({ ...crewOf(question, seen, p, k), bySeed: undefined }));
   const problems = seen.filter((r) => r.summary.status !== "ok" || !r.summary.finished).map((r) => ({ pickers: r.pickers, packers: r.packers, seed: r.seed, status: r.summary.status, finished: r.summary.finished, error: r.summary.error, unpacked: r.summary.unpacked ?? null, unpackedWhy: r.summary.unpackedWhy ?? [] }));
@@ -259,7 +275,7 @@ function decide(asked, seen) {
   return { unpacked, mode: step.mode, recommended: step.mode === "none" ? null : at, shown: at, packers, packersFound: found, chartPackers: question.packers,
     crew: c && c.ok ? { pickers: at, packers, picked: c.picked, packed: c.packed, complete: c.complete } : null, addsUp: c && c.ok && step.mode === "knee" ? addsUp(question, seen, c) : null,
     earliest: c && c.ok && step.mode === "knee" ? earliestOf(question, seen, c) : null,
-    fewerPackers: c && c.ok && found ? fewerPackersSaid(question, seen, c) : null, nearBelow: c && c.ok && step.mode !== "none" ? nearBelow(question, seen, c) : null,
+    fewerPackers: c && c.ok && found && packers === settled ? fewerPackersSaid(question, seen, c) : null, nearBelow: c && c.ok && step.mode !== "none" ? nearBelow(question, seen, c) : null,
     limit, rows, others, problems, top: bestOf(found, top, crewOf(question, seen, question.hi, PACKERS_MAX)), rule: { ...RULE, little: c ? round(littleFor(c), 1) : RULE.littleMin, given: question.little ?? null } };
 }
 
@@ -289,6 +305,8 @@ function bestOf(found, top, reference) {
   const crew = found && reference.ok ? reference : top;
   return crew.ok ? { pickers: crew.pickers, packers: found ? crew.packers : null, packed: crew.packed } : null;
 }
+// "One more packer" that the answer has already taken (raisedPackers): said as such.
+const taken = (limit, packers) => (limit && limit.kind === "packing" && limit.morePackers.packers <= packers ? { ...limit, kind: "packing-taken", answerPackers: packers } : limit);
 // The earliest finish of any crew tried, when it is at least little earlier than the answer (try by try): the table
 // shows it, so the answer says it (whatever its size; usually the most pickers with 8 packers, tried once).
 function earliestOf(question, seen, c) {

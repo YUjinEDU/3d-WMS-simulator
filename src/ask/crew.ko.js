@@ -49,6 +49,7 @@ const crew = {
   lastOrdersSame: (w, top, saves, pk) => w.evenTop(w, top, saves, pk),
   evenTop: (w, top, saves, pk) => (saves === null || saves === undefined || Math.round(saves) <= 0 ? `${w.crew(w, top, pk)}도 더 일찍 끝나지 않습니다.` : `${w.crew(w, top, pk)}도 ${w.minutes(saves)} 일찍 끝날 뿐입니다.`),
   packing: (w, picked, packed, n, more, k) => `완료는 포장이 정하므로, 답은 포장 인원 한 명 더입니다: 피킹은 ${w.when(picked, k)} 끝나지만, ${w.packers(n)}으로는 마지막 주문이 ${w.when(packed, k)}야 포장됩니다. ${w.packers(n + 1)}이면 ${w.when(more, k)} 포장됩니다.`,
+  packingTaken: (w, picked, packed, n, more, k, answer) => `완료는 포장이 정하므로, 답에 ${answer === n + 1 ? "포장 인원 한 명을 더" : `포장 인원 ${answer}명을`} 넣었습니다: 피킹은 ${w.when(picked, k)} 끝나고, ${w.packers(n)}이면 마지막 주문이 ${w.when(packed, k)}야, ${w.packers(n + 1)}이면 ${w.when(more, k)} 포장됩니다.`,
   packingTail: (w, picked, packed, n, k) => `피킹이 끝난 뒤에도 포장이 이어지지만(피킹은 ${w.when(picked, k)}, 포장은 ${w.packers(n)}으로 ${w.when(packed, k)} 끝남), 포장 인원 한 명을 더 두어도 피커 한 명을 더 두는 것보다 낫지 않습니다.`,
   packingUntested: (w, picked, packed, n, k) => `피킹이 끝난 뒤에도 포장이 이어집니다(피킹은 ${w.when(picked, k)}, 포장은 ${w.packers(n)}으로 ${w.when(packed, k)} 끝남). 이 모델의 포장 인원은 최대 8명입니다.`,
   mostPickers: (w, hi) => `피커가 더 있으면 여전히 빨라집니다: ${w.pickers(hi)}이 ${where(hi)} 최대입니다.`,
