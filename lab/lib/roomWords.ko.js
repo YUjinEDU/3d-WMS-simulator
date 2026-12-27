@@ -44,6 +44,7 @@ module.exports = {
   listMoved: (w, n, per) => `상품 ${num(n)}가지는 계산의 방에서 제 선반에 들어가지 않아(한 칸에 상품 ${per}가지) 가장 가까운 빈 선반에 놓습니다.`,
   listWays: (w, x, lo, hi) => `목록만으로는 통로의 어느 끝이 1번 칸인지, 홀수 칸과 짝수 칸이 통로를 사이에 두고 마주 보는지 알 수 없습니다. 경우마다 세어 보아도 답은 같습니다(${walkRange(lo, hi, "걸음")}). 1번 칸은 포장대 쪽, 홀수와 짝수는 마주 본다고 봅니다.`,
   listWay: (w, way) => `알려 준 칸 번호: ${w.wayName(w, way)}.`,
+  listWaysWalk: (w, x) => `목록에는 통로의 어느 끝이 1번 칸인지, 홀수 칸과 짝수 칸이 통로를 사이에 두고 마주 보는지가 없습니다. ${w.wayName(w, x.way)}(으)로 보았습니다. 다른 방식으로 읽으면 이날 걷는 거리는 ${x.ways.matters ? `${w.signed(w, x.ways.lo)}~${w.signed(w, x.ways.hi)}입니다: 칸 번호가 어떻게 매겨지는지 알려 주세요` : "거의 같습니다"}.`,
   listLabels: (w, ex) => `코드에 각 부분의 이름이 붙어 있어("${ex}"처럼) 그 이름대로 읽습니다.`,
   listRoom: (w, r) => `목록에 통로 ${r.aisles}개, 통로마다 칸이 최대 ${r.bays.along}개, 선반 ${r.shelves}단이 있습니다. 두 가지를 재어 주세요: 선반 한 칸의 길이와 통로 폭. --now "bay=1.2 width=1.5"처럼 쓰면 됩니다(통로 전체 길이는 length=).`,
   listRoomSides: (w, r) => `홀수 칸과 짝수 칸이 통로를 사이에 두고 마주 본다면 통로마다 ${r.bays.parity}칸이고, bay=는 그렇게 셉니다. 그렇지 않다면 length=로 알려 주세요.`,

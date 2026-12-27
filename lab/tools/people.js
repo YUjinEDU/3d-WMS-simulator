@@ -17,8 +17,17 @@ const { withRoom, errorWords: roomPeopleErrors } = require("../lib/peopleRoomWor
 const { errorWords: roomErrors } = require("../lib/roomWords");
 const { RoomError } = require("../lib/rooms");
 
+// The order file's source with the shop's list of places beside it (question.js open: source.where), when one is given.
+const withList = (info, input, ctx) => (input.where === undefined ? info : { ...info, where: { text: readTextInfo(input.where, ctx.baseDir).text } });
+// The rooms tool's descriptions of the list's settings (lab/tools/rooms.js), so both tools ask for them alike.
+const ROOMS_SCHEMA = {
+  whereColumns: { type: "object", additionalProperties: false, properties: { product: { type: "string" }, place: { type: "string" }, qty: { type: "string" } }, description: "The header cells of the list's product, place and quantity columns, when they are not found by themselves" },
+  parts: { type: ["string", "object"], description: "Which part of a place code is the aisle, the bay along it and the shelf, counted from 1: \"aisle=1 bay=2 shelf=3\" (cut=2,2,2 first when the code has no marks between its parts; none where there is none)" },
+  numbering: { type: ["string", "object"], description: "How the list's bays run: \"bay1=packing sides=odd-even\" (bay1=packing or back; sides=odd-even when odd and even bays face each other across the aisle, along when each side counts on its own)" },
+};
+
 // The visitor's room in words, or a refusal of it in words (the rooms tool's words for what readRoom refuses).
-const roomSaid = (e, lang) => { const out = Error(roomPeopleErrors(e, lang) ?? roomErrors(e, lang)); out.usage = e.usage; return out; };
+const roomSaid = (e, lang) => { const out = Error(roomPeopleErrors(e, lang) ?? roomErrors(e, lang)); out.usage = e.usage; out.room = e; return out; }; // out.room: the page words it again (src/ask/engine)
 
 // The day of work assumed, as a question the page can ask (the reader's ask shape, docs/design/workday.md): one entry per option assumed.
 const askOf = (wd) => [["start", "when work starts"], ["cutoff", "when the day's orders close"]].filter(([k]) => wd.assumed[k])
@@ -43,6 +52,9 @@ const PEOPLE = {
     little: { type: "number", minimum: 0, maximum: 120, description: "Minutes below which one more picker saves little (5, or 5 % of the time to the finish, at most 15)" },
     room: { type: ["string", "object"], description: 'Your own room instead of the dataset\'s warehouse, typed as the rooms tool\'s --now: "aisles=8 length=12 shelves=5 carry=24" (lengths in m, or 40ft; width=, per-shelf=, products= where products stand, carry= the shoe boxes one person carries on a trip), or an object { aisles, aisleLengthM, aisleWidthM, levels, productsPerShelf, products, carry }' },
     products: { type: "integer", minimum: 1, maximum: 100000, description: "With room: how many different products you keep, if more than the file shows (they stand in between)" },
+    // The shop's own list of where each product stands, read as rooms --where reads it (the rooms tool's own descriptions).
+    where: { type: "string", description: "With room: your own list of where each product stands (CSV or Excel: a product and a place column, like stock.csv); the products stand where it says, its aisles and shelves are the room's unless given" },
+    whereColumns: ROOMS_SCHEMA.whereColumns, parts: ROOMS_SCHEMA.parts, numbering: ROOMS_SCHEMA.numbering,
     lang: { enum: ["en", "ko"], description: "Language of the answer (en, or ko for Korean)" } } },
   async run(input, ctx) {
     const seeds = input.seeds ?? [1, 2, 3], lo = input.minPickers ?? 1, hi = input.maxPickers ?? 8, packers = input.packers ?? null; // null: crew.js finds them
@@ -52,7 +64,7 @@ const PEOPLE = {
     // In a room the warehouse is the file's own products (question.js builds it); otherwise the dataset's footwear warehouse.
     const warehouse = input.room === undefined ? floor({ strategy: "CLASS-BASED", layout: null }, {}).warehouse : null, info = readTextInfo(input.file, ctx.baseDir);
     let q;
-    try { q = open(info, input, warehouse); } catch (e) { throw e instanceof RoomError ? roomSaid(e, input.lang) : e; }
+    try { q = open(withList(info, input, ctx), input, warehouse); } catch (e) { throw e instanceof RoomError ? roomSaid(e, input.lang) : e; }
     const { options } = q;
 
     const parts = [], allRecords = [];
@@ -129,3 +141,4 @@ const PEOPLE = {
   },
 };
 module.exports = [PEOPLE];
+module.exports.withList = withList;

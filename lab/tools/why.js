@@ -11,7 +11,7 @@ const { open, hhmm } = require("../lib/question");
 const { record } = require("../lib/sayLater");
 const { words: crewWords } = require("../lib/crewWords");
 const store = require("../lib/store");
-const PEOPLE = require("./people")[0];
+const PEOPLE = require("./people")[0], { withList } = require("./people");
 const { withRoom, errorWords: roomPeopleErrors } = require("../lib/peopleRoomWords");
 const { errorWords: roomErrors } = require("../lib/roomWords");
 const { RoomError } = require("../lib/rooms");
@@ -26,6 +26,7 @@ const WHY = {
     skuMapping: PEOPLE.schema.properties.skuMapping, columns: PEOPLE.schema.properties.columns, dateOrder: PEOPLE.schema.properties.dateOrder,
     linesPerWave: PEOPLE.schema.properties.linesPerWave, waveWindowMin: PEOPLE.schema.properties.waveWindowMin, unitSec: PEOPLE.schema.properties.unitSec,
     perShoeBox: PEOPLE.schema.properties.perShoeBox, room: PEOPLE.schema.properties.room, products: PEOPLE.schema.properties.products,
+    where: PEOPLE.schema.properties.where, whereColumns: PEOPLE.schema.properties.whereColumns, parts: PEOPLE.schema.properties.parts, numbering: PEOPLE.schema.properties.numbering,
     lang: { enum: ["en"], description: "Language of the answer" } } },
   async run(input, ctx) {
     const seeds = input.seeds ?? [1, 2, 3], pickers = input.pickers ?? 4, packers = input.packers ?? 4;
@@ -35,7 +36,7 @@ const WHY = {
     // One day: the one asked for, else the busiest the engine takes (people answers a normal day as well).
     const warehouse = input.room === undefined ? floor({ strategy: "CLASS-BASED", layout: null }, {}).warehouse : null, info = readTextInfo(input.file, ctx.baseDir); // a room: the file's own products (question.js)
     let q;
-    try { q = open(info, input, warehouse); } catch (e) { if (!(e instanceof RoomError)) throw e; const out = Error(roomPeopleErrors(e, input.lang) ?? roomErrors(e, input.lang)); out.usage = e.usage; throw out; }
+    try { q = open(withList(info, input, ctx), input, warehouse); } catch (e) { if (!(e instanceof RoomError)) throw e; const out = Error(roomPeopleErrors(e, input.lang) ?? roomErrors(e, input.lang)); out.usage = e.usage; throw out; }
     const roomRefused = (e) => { if (!(e instanceof RoomError)) return e; const out = Error(roomPeopleErrors(e, input.lang) ?? roomErrors(e, input.lang)); out.usage = e.usage; return out; };
     let day;
     try { day = q.forDay(q.asks.at(-1)); } catch (e) { throw roomRefused(e); }

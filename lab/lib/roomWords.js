@@ -37,6 +37,8 @@ const EN = {
   listMoved: (w, n, per) => `${num(n)} ${n === 1 ? "product does" : "products do"} not fit on ${n === 1 ? "its" : "their"} shelf in the count's room (${per} different products to a shelf) and ${n === 1 ? "stands" : "stand"} on the nearest free one.`,
   listWays: (w, x, lo, hi) => `Your list does not say which end of an aisle is bay 1, nor whether odd and even bays face each other across it. Counted each way, the answer stays the same (${w.signed(w, lo) === w.signed(w, hi) ? w.signed(w, lo) : `${w.signed(w, lo)} to ${w.signed(w, hi)}`}); taken: bay 1 at packing, odd and even facing each other.`,
   listWay: (w, way) => `Your bays as you said: ${w.wayName(w, way)}.`,
+  // people --room --where: the way taken when the list does not say it, and how far the other ways move this day's walking.
+  listWaysWalk: (w, x) => `Your list does not say which end of an aisle is bay 1, nor whether odd and even bays face each other across it; taken: ${w.wayName(w, x.way)}. Read the other ways, the walking of this day is ${x.ways.matters ? `${w.signed(w, x.ways.lo)} to ${w.signed(w, x.ways.hi)}: say how your bays run` : "about the same"}.`,
   listLabels: (w, ex) => `Your codes name their own parts (like "${ex}") and are read by those names.`,
   listRoom: (w, r) => `Your list has ${w.count(r.aisles, "aisle", "aisles")} with up to ${w.count(r.bays.along, "bay", "bays")} and ${r.shelves} ${r.shelves === 1 ? "shelf" : "shelves"}. Measure two things: how long a bay is and how wide an aisle, and give them as --now "bay=1.2 width=1.5" (or length= for a whole aisle).`,
   listRoomSides: (w, r) => `If odd and even bays face each other across the aisle, that is ${w.count(r.bays.parity, "bay", "bays")} along each aisle, and bay= counts so; length= says it if not.`,
@@ -141,6 +143,7 @@ const EN = {
     crossAisle: (w, v) => `Your list's bays skip ${v.from} to ${v.to} in every aisle, between bays that are used: that looks like a cross aisle in the middle, and the count has one block without one. A list of what stands where cannot tell empty bays from a cross aisle: if those bays only stand empty, say so with --numbering gaps=empty.`,
     listAisles: (w, v) => `Your list has ${w.count(v.list, "aisle", "aisles")} and --now says ${v.room}: give the same number, or leave aisles out of --now.`,
     listFull: () => "The room cannot hold your list's products on its shelves: give more shelves or products on a shelf (per-shelf=).",
+    listAsk: (w, v) => (v.ask ? `${w.listAsk(w, v.ask)} ${w.listAskHow(w, partsText(v.ask))}` : w.listAskHow(w, "aisle=1 bay=2 shelf=3")), // people --where: the question rooms asks, as a refusal
     listUnread: (w, v) => `Your list cannot be read yet: ${v.errors[0]}`,
     notParts: (w, v) => `--parts ${v.value}: write which part is which, like "aisle=1 bay=2 shelf=3" (the parts counted from 1; none where there is none).`,
     notNumbering: (w, v) => `--numbering ${v.value}: write bay1=packing or bay1=back, sides=odd-even or sides=along, and gaps=empty when bays that no aisle uses only stand empty.`,
