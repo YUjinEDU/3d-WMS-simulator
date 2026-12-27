@@ -147,8 +147,11 @@ function buildBlockFloor({ aisles, bays, aisleWidth, tables: staffed = BLOCK.tab
   }
   // I/O on the middle aisle row (the south one of the two middle rows when there are an even number): the route solver
   // crosses between the cross aisles along I/O's row (routing.js solveSide), which must be an aisle, not a rack.
-  const io = { x: frontX, z: rows[Math.floor(aisles / 2)] }, mid = depth / 2;
-  // Tables against the east wall, centred on the front of the block, the middle ones first: + 0.9, - 0.9, + 2.7, ...
+  // Tables, unload places, staging and doors are centred on I/O, not on the depth of the block (two-rooms.md, "the packing
+  // legs"): the walk from I/O to a table and back is then the same in every room. With an odd number of aisles I/O is
+  // the middle of the block anyway; with an even number everything at packing stands half an aisle pitch further south.
+  const io = { x: frontX, z: rows[Math.floor(aisles / 2)] }, mid = io.z;
+  // Tables against the east wall, centred on I/O, the middle ones first: + 0.9, - 0.9, + 2.7, ...
   // Always eight places, one per pack station the sim keeps (only the staffed ones are used); the hall holds all eight.
   const tables = Array.from({ length: B.tables }, (_, k) => {
     const off = (Math.floor(k / 2) + 0.5) * B.tablePitch * (k % 2 ? -1 : 1);
