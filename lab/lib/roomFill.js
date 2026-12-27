@@ -31,14 +31,14 @@ function productsWarehouse(text, read = {}) {
 
 /**
  * -> { layout, count, warehouse, products, day }; throws one sentence naming what is wrong. day: the day answered, "YYYY-MM-DD";
- * null for a file of one day (its one day is used).
+ * null for a file of one day (its one day is used). toteUnits: the shoe boxes one person carries on a trip (roomCount's 4 when not given).
  */
-function fillRoom(room, text, { day = null, places = { rule: "sellers" }, read = {}, start = null, cutoff = null } = {}) {
+function fillRoom(room, text, { day = null, places = { rule: "sellers" }, read = {}, start = null, cutoff = null, toteUnits } = {}) {
   if (!room || typeof room !== "object") throw Error("room: give the room as aisles, aisleLengthM, aisleWidthM, levels and productsPerShelf");
   if (room.packingAt !== undefined && room.packingAt !== "pilot") throw Error(`room: packingAt ${JSON.stringify(room.packingAt)}; the simulation builds packing at the front, level with the middle aisle ("pilot"), so the count must use the same`);
   const inputs = dayInputs(tableOf(text, read).items, { start, cutoff }); // the shop's day of work, as people cuts it (orderDay.js)
   if (day === null && inputs.days.length > 1) throw Error(`orders: the file has orders on ${inputs.days.length} days; say which day is answered`);
-  const answered = day ?? inputs.days[0].day, day0 = prepareDay(inputs, answered);
+  const answered = day ?? inputs.days[0].day, day0 = prepareDay(inputs, answered, { ...(toteUnits !== undefined && { toteUnits }) });
   const count = countRoom(room, day0, places);
   if (!count.ok) throw Error("room: " + (count.problems.length ? count.problems.join("; ") : "the count could not place the products"));
   const r = count.room, pl = placesOf(r, count.geometry), per = r.productsPerShelf;

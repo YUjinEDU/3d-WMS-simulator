@@ -5,7 +5,7 @@ import { bindRoles } from "./RolePanel";
 import { bindTerminal } from "./TerminalWindow";
 import { exportRows } from "./csv";
 import { bundle } from "../session/findings";
-import { t, getLang } from "../words";
+import { t, getLang, has } from "../words";
 import { switchButton } from "../words/dom";
 
 function element(tag,label) {
@@ -79,7 +79,7 @@ export function bindMonitor(w,panel) {
       w.reloadLayout();
     }
   }));
-  q("[data-depot]").textContent=t("mon.depot", { strategy: w.meta.strategy });
+  q("[data-depot]").textContent=t("mon.depot", { strategy: has("page.storage." + w.meta.strategy) ? t("page.storage." + w.meta.strategy) : w.meta.strategy });
   q(".wm_header").append(switchButton({ confirmText: t("lang.switch.confirm") }));
   q("[data-home]").onclick=()=>legend.querySelector("button").click();
   q("[data-sessions]").onclick=()=>panel.querySelector("[data-session]").click();

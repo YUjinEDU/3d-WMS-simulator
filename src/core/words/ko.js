@@ -3,10 +3,10 @@
 // A value is a text, or { one, other }; Korean has no plural, so both are the same text.
 module.exports = {
   // page
-  "page.storage.RANDOM": "무작위 배치",
-  "page.storage.CLASS-BASED": "등급별 배치",
-  "page.storage.DEDICATED": "상품별 고정 배치",
-  "page.storage.HYBRID": "혼합 배치",
+  "page.storage.RANDOM": "아무 데나: 상품마다 빈 선반 어디든",
+  "page.storage.CLASS-BASED": "잘 팔리는 상품을 포장대 가까이",
+  "page.storage.DEDICATED": "상품마다 정해진 자리",
+  "page.storage.HYBRID": "나머지 방식을 섞은 배치",
   "page.list.kind.research": "연구",
   "page.list.shown": "{shown}건 조회",
   "page.list.label": "창고 선택",
@@ -18,6 +18,14 @@ module.exports = {
   "page.cover.building": "랙과 상자를 만드는 중…",
   "page.cover.loading": "불러오는 중…",
   "page.load.failed": "창고를 불러오지 못했습니다.",
+  "page.cover.first": "창고를 여는 중…",
+  "welcome.line": "신발 물류센터의 하루({date}): 피커 {pickers}명, 포장 작업자 {packers}명, 주문 {orders}건.",
+  "welcome.note": "주문과 건물은 공개 데이터입니다. 선반의 재고는 가상입니다.",
+  "welcome.still": "이 기기는 움직임 줄이기가 켜져 있어 화면이 멈춰 있습니다. 재생을 눌러 보세요.",
+  "welcome.follow": "피커 따라가기",
+  "welcome.ask": "내 주문에는 몇 명이 필요한가요?",
+  "welcome.close": "안내 닫기",
+  "welcome.label": "이 화면에 대해",
   "page.title": "WMS · 창고 운영 모니터",
 
   // legend
@@ -189,6 +197,8 @@ module.exports = {
   "ws.focus.small": " / {capacity}켤레",
   "ws.focus.large": " / {capacity}켤레 · 대형 상자 {cartons} / {cartonCapacity}",
   "ws.benches.short": "포장대 수",
+  "ws.storage": "보관 방식",
+  "ws.storage.confirm": "이 보관 방식을 열까요? 실행이 처음부터 다시 시작됩니다.",
 
   // mon
   "mon.group.work": "작업",
@@ -224,7 +234,7 @@ module.exports = {
   "mon.results": "조회 결과",
   "mon.prev": "이전",
   "mon.next": "다음",
-  "mon.footer": "연구용 시뮬레이션 · 재고는 합성값",
+  "mon.footer": "시뮬레이션 · 주문과 건물은 실제, 재고는 가상",
   "mon.reload": "배치 다시 불러오기",
   "mon.reload.confirm": "현재 실행을 초기화하고 배치를 다시 불러올까요? 저장하지 않은 기록은 사라집니다.",
   "mon.depot": "{strategy} 배치",
