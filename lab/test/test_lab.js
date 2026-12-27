@@ -1452,7 +1452,7 @@ test("people: without packers the answer finds both numbers, fewest people first
   const small = ask(Q({ packers: null }), model((p) => Math.max(106, 20 + 80 / p), (k) => 20 + 60 / k));
   assert.deepEqual([small.decision.recommended, small.decision.packers, small.decision.packersFound], [1, 1, true]);
   assert.match(small.words.answer, /^1 picker and 1 packer are enough: the last order is packed at 09:50.*In a shop this small one person often picks and packs\. The model keeps the two jobs apart, so 1 picker and 1 packer means 2 people here/);
-  assert.ok(small.seen.length <= 14, `${small.seen.length} trials`);
+  assert.ok(small.seen.length <= 18, `${small.seen.length} trials`); // 14 before the chart's packers were taken on the mean over every seed (1 and 8 packers at 8 pickers, two seeds more each)
   // Packing-heavy: 300 min of packing work, picking done by 150 from 5 pickers on. The fewest packers that keep up with
   // 8 pickers are found first (3; none below 300 / (finish + little) is tried), then the pickers at 3, then one packer
   // fewer at the pick (2: 26 min later, said).
@@ -1582,6 +1582,56 @@ test("people: runs that went wrong at the largest crew, a single crew, still imp
   assert.doesNotMatch(units(null), /Every unit counts as one pick/);
 });
 
+// A day with every order there at the start and no deadline climbs from 1 and 1 (crew.js climbOf): picks end at 30 + 300 / p,
+// packing at 20 + 200 / k, the last order 3 min after the later of the two, and a minute later per seed.
+const climbModel = (work) => (p, k, seed) => { const pickedAt = 30 + work / p; return { pickedAt, packedAt: Math.max(pickedAt, 20 + 200 / k) + 3 + seed }; };
+test("people: a day that climbs names up to three crews, fewest people first, and asks when it has to be out", () => {
+  const { decision, seen, words } = ask(Q({ packers: null, little: undefined, climb: true }), climbModel(300));
+  assert.equal(decision.mode, "climb");
+  // 1+1 (335) -> 2+1 (225: picking ended long before, so a packer next) -> 2+2 (185) -> 3+2 (135); a fourth picker saves 10 min
+  // (one try: not a clear no, so the mean over every seed decides: 10, little) and a third packer nothing.
+  assert.deepEqual(decision.rows.map((r) => `${r.pickers}+${r.packers}`), ["1+1", "2+1", "2+2", "3+2"]);
+  assert.deepEqual(decision.climb.named.map((r) => [r.pickers, r.packers, r.complete]), [[1, 1, true], [2, 1, true], [3, 2, true]]);
+  assert.deepEqual([decision.shown, decision.packers, decision.climb.stop.kind, decision.climb.stop.next], [1, 1, "little", { pickers: 4, packers: 2 }]);
+  assert.ok(seen.length <= 14, `${seen.length} tries`);
+  assert.equal(words.answer.split(". ")[0], "1 picker and 1 packer get this day out by 13:35, 2 and 1 by 11:45, 3 and 2 by 10:15");
+  assert.match(words.answer, /Say when it has to be out and the answer names the crew./);
+  assert.ok(!/enough/.test(words.answer + words.limit), words.answer);
+  assert.match(words.assumptions[0], /^Packers are counted with the pickers: from 1 picker and 1 packer, one person more at a time/);
+  assert.equal(words.table.columns[6], "Saved by the last person");
+  const ko = render(decision, { origin: 480, deadline: null, seeds: 3, hi: 8, hours: 8, packers: null, lastArrival: 0 }, "ko");
+  assert.match(ko.answer, /^이날 주문은 피커 1명과 포장 인원 1명이면 13:35까지, 2명과 1명이면 11:45까지, 3명과 2명이면 10:15까지 모두 포장됩니다. 언제까지/);
+  assert.ok(!/충분/.test(ko.answer));
+  // The race runs the crews named, on one try every one of them had.
+  const plan = require("../lib/race").raceOf({ decision: { ...decision, originClock: "08:00" }, trials: seen.map((t) => ({ pickers: t.pickers, packers: t.packers, seed: t.seed, status: "ok", packedAt: t.summary.packedAt })) });
+  assert.deepEqual(plan.crews.map((c) => [c.pickers, c.packers]), [[1, 1], [2, 1], [3, 2]]);
+  assert.equal(plan.answer, 1);
+  // Several days: the first crew named per day with its time, and the question once.
+  const { headline } = require("../lib/crewDays"), part = (role, day, units) => ({ role, day, units, decision: { ...decision, originClock: "08:00" } });
+  assert.equal(headline([part("normal", "2027-03-12", 300), part("busiest", "2027-11-27", 900)], { hi: 8 }),
+    "On a normal day (12 March, 300 units) 1 picker and 1 packer are done by 13:35, on your busiest day (27 November, 900 units) by 13:35. Say when it has to be out and the answer names the crew.");
+});
+test("people: a day that climbs starts the sentence with the first crew done within a working day, or says none is", () => {
+  const long = ask(Q({ packers: null, little: undefined, climb: true }), climbModel(3000));
+  assert.deepEqual(long.decision.climb.named.map((r) => [r.pickers, r.packers]), [[7, 1], [8, 1]]); // 7 and 1: 461 min, within 480
+  assert.ok(long.decision.climb.fewerOut);
+  assert.match(long.words.answer, /^7 pickers and 1 packer get this day out by \d\d:\d\d \(fewer do not get it done in a working day\), 8 and 1 by /);
+  const none = ask(Q({ packers: null, little: undefined, climb: true }), climbModel(6000));
+  assert.equal(none.decision.climb.fits, false);
+  assert.match(none.words.answer, /^No crew tried gets this day out within a working day of 8 h: 8 pickers and 1 packer take until \d\d:\d\d, and one more person saves less than 15 min\./);
+  assert.ok(!/Say when/.test(none.words.answer));
+  // The user's packers: only pickers climb.
+  const given = ask(Q({ packers: 2, little: undefined, climb: true }), climbModel(300));
+  assert.ok(given.decision.rows.every((r) => r.packers === 2));
+  assert.match(given.words.answer, /^1 picker gets this day out by \d\d:\d\d, 2 by /);
+  // With a deadline the day is searched as before.
+  assert.notEqual(ask(Q({ packers: null, little: undefined, climb: true, deadline: 200 }), climbModel(300)).decision.mode, "climb");
+});
+test("people: a sixth picker within a minute of little is a close call, said in the first sentence", () => {
+  const { decision, words } = ask(Q({ little: undefined, packers: 2 }), (p, k, seed) => { const f = { 1: 460, 2: 420, 3: 380, 4: 340, 5: 300, 6: 285.5, 7: 283.5, 8: 282.5 }[p] + seed; return { pickedAt: f - 4, packedAt: f }; });
+  assert.deepEqual([decision.mode, decision.closeCall && decision.closeCall.role], ["knee", "picker"]);
+  assert.match(words.answer.split(". ")[0], /; a sixth picker is a close call$/);
+});
 test("people: a short day without a deadline names the smallest crew tried; the assumed day sits in the first sentence, the round-the-clock lead last", () => {
   // Two pickers are done 56 min after the start: when it is out is the owner's question, so the smallest crew tried is said too.
   const short = (p, k, seed) => ({ pickedAt: 20 + 60 / p + seed, packedAt: 24 + 60 / p + seed });

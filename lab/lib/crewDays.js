@@ -14,6 +14,7 @@
 const { MIN_DAYS_NORMAL } = require("./orderDay");
 const { words, text: textOf } = require("./crewWords");
 
+const ASK = { en: " Say when it has to be out and the answer names the crew.", ko: " 언제까지 내보내야 하는지 알려 주시면 그에 맞는 인원을 답합니다." };
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 /** "2027-03-12" -> "12 March" (with the year when asked: a file over two calendar years has two 12 Marches). */
 const dayName = (iso, withYear = false) => { const [y, m, d] = iso.split("-").map(Number); return `${d} ${MONTHS[m - 1]}${withYear ? " " + y : ""}`; };
@@ -56,11 +57,16 @@ function plan(split, { day, which } = {}) {
 function secondQuestion(question, first) {
   if (first.mode === "untrusted") return { skip: true, why: "untrusted" };
   if (first.recommended === null || first.recommended === undefined) return { skip: true, why: first.mode === "unfinished" ? "unfinished" : "none" };
-  return { skip: false, question: { ...question, lo: Math.max(question.lo, first.recommended) } };
+  // A normal day that climbed (crew.js climbOf): a busiest day that climbs too starts from its first crew named.
+  const from = first.mode === "climb" && first.climb ? { climbFrom: { pickers: first.climb.named[0].pickers, packers: first.climb.named[0].packers } } : {};
+  return { skip: false, question: { ...question, lo: Math.max(question.lo, first.recommended), ...from } };
 }
 
-// What a decision says in three words: a crew, "most" (more would still help, at the end of the range), or none.
+// What a decision says in three words: a crew, "most" (more would still help, at the end of the range), "climb" (the first crew
+// named on a day with every order there at the start, with its finish: at, minutes from the start, and origin), or none.
+const originOf = (d) => (/^(\d\d):(\d\d)$/.test(d.originClock || "") ? +d.originClock.slice(0, 2) * 60 + +d.originClock.slice(3) : null);
 function verdict(decision, hi) {
+  if (decision && decision.mode === "climb" && decision.climb) { const c = decision.climb.named[0]; return { kind: "climb", pickers: c.pickers, packers: decision.packersFound ? c.packers : null, at: c.packed.mean, origin: originOf(decision), fits: decision.climb.fits, mode: "climb" }; }
   if (!decision || decision.recommended === null || decision.recommended === undefined || decision.mode === "untrusted") return { kind: "none", mode: decision?.mode ?? "none" };
   const n = decision.recommended, most = decision.limit?.kind === "most-pickers" && n === hi;
   return { kind: most ? "most" : "crew", pickers: n, packers: decision.packersFound ? decision.packers : null, mode: decision.mode }; // packers: found by the tool (null: the user's)
@@ -76,16 +82,22 @@ function headline(parts, ctx, lang = "en") {
   const w = words(lang), hi = ctx.hi ?? 8, dl = ctx.deadline ?? null;
   const label = (p) => p.role === "normal" ? `a normal day (${dayName(p.day, ctx.withYear)}, ${plural(p.units, "unit")})` : p.role === "given" ? `${dayName(p.day, ctx.withYear)} (${plural(p.units, "unit")})`
     : p.role === "both" ? `your busiest day and a normal day (${dayName(p.day, ctx.withYear)}, ${plural(p.units, "unit")})` : `your busiest day (${dayName(p.day, ctx.withYear)}, ${plural(p.units, "unit")})`;
+  const done = (v) => (v.origin !== null ? `by ${w.clock(v.origin + v.at)}` : `in ${w.duration(v.at)}`);
   const say = (p, v, first) => { // what happens on this day, as a clause after "on <label>"
+    if (v.kind === "climb") return v.fits ? `${w.crew(w, v.pickers, v.packers)} ${one(v) ? "is" : "are"} done ${done(v)}` : `no crew tried gets it out within a working day of 8 h (${w.crew(w, v.pickers, v.packers)}: ${done(v)})`;
     if (v.kind === "none") return !p.decision ? "it has more work than the normal day, which no crew could do, so it was not simulated" : v.mode === "unfinished" ? `even ${w.pickers(hi)} do not pack every order within the time simulated`
       : dl ? `no crew of up to ${w.pickers(hi)} holds your deadline of ${dl}` : "no crew gave a usable answer";
     if (v.kind === "most") return `${w.pickers(v.pickers)} is the most this model can simulate, and more would still help`;
     return first ? `${w.crew(w, v.pickers, v.packers)} ${one(v) ? (dl ? "holds" : "is") : (dl ? "hold" : "are")} ${dl ? `your deadline of ${dl}` : "enough"}` : `you need ${v.packers === null ? v.pickers : w.crew(w, v.pickers, v.packers)}`;
   };
   const one = (v) => v.pickers === 1 && v.packers === null;
-  const vs = parts.map((p) => verdict(p.decision, hi));
-  if (parts.length === 1) return `On ${label(parts[0])} ${say(parts[0], vs[0], true)}.`;
+  const vs = parts.map((p) => verdict(p.decision, hi)), asks = vs.some((v) => v.kind === "climb" && v.fits) ? ASK.en : "";
+  if (parts.length === 1) return `On ${label(parts[0])} ${say(parts[0], vs[0], true)}.${asks}`;
   const [a, b] = parts, [va, vb] = vs;
+  if (va.kind === "climb" || vb.kind === "climb") { // the first crew named with its time, per day; the same crew is named once
+    const same = va.kind === "climb" && vb.kind === "climb" && va.fits && vb.fits && va.pickers === vb.pickers && va.packers === vb.packers;
+    return `On ${label(a)} ${say(a, va, true)}, on ${label(b)} ${same ? done(vb) : say(b, vb, vb.kind !== "crew")}.${asks}`;
+  }
   // The same crew on both days: said once.
   if (va.kind === "crew" && vb.kind === "crew" && va.pickers === vb.pickers && va.packers === vb.packers)
     return `${w.crew(w, va.pickers, va.packers)} ${one(va) ? (dl ? "holds" : "is") : (dl ? "hold" : "are")} ${dl ? `your deadline of ${dl}` : "enough"} on a normal day (${dayName(a.day, ctx.withYear)}, ${plural(a.units, "unit")}) and on your busiest day (${dayName(b.day, ctx.withYear)}, ${plural(b.units, "unit")}) alike.`;
@@ -95,18 +107,24 @@ function headline(parts, ctx, lang = "en") {
 // The same headline in Korean: a sentence per day unless one crew does both.
 const dayNameKo = (iso, withYear = false) => { const [y, m, d] = iso.split("-").map(Number); return `${withYear ? `${y}년 ` : ""}${m}월 ${d}일`; };
 function headlineKo(parts, ctx) {
+  const doneKo = (v) => (v.origin !== null ? `${w.clock(v.origin + v.at)}까지` : `${w.duration(v.at)} 안에`);
   const w = words("ko"), hi = ctx.hi ?? 8, dl = ctx.deadline ?? null, units = (n) => `${thousands(n)}개`;
   const label = (p) => { const at = `(${dayNameKo(p.day, ctx.withYear)}, ${units(p.units)})`; return p.role === "normal" ? `평소 하루${at}` : p.role === "given" ? `${dayNameKo(p.day, ctx.withYear)}(${units(p.units)})` : p.role === "both" ? `가장 바쁜 날이자 평소 하루${at}` : `가장 바쁜 날${at}`; };
   const enough = (n, k = null) => `${w.crew(w, n, k)}이면 ${dl ? `마감 ${dl}을 지킵니다` : "충분합니다"}`;
   const say = (p, v, first) => {
+    if (v.kind === "climb") return v.fits ? `${w.crew(w, v.pickers, v.packers)}이면 ${doneKo(v)} 모두 포장됩니다` : `시도한 인원 중 어느 것도 하루 근무(8시간) 안에 끝내지 못합니다(${w.crew(w, v.pickers, v.packers)}: ${doneKo(v)})`;
     if (v.kind === "none") return !p.decision ? "평소 하루보다 일이 많은데 평소 하루를 해낸 인원이 없어 시뮬레이션하지 않았습니다" : v.mode === "unfinished" ? `${w.pickers(hi)}으로도 시뮬레이션한 시간 안에 모든 주문을 포장하지 못합니다`
       : dl ? `${w.pickers(hi)}까지 어떤 인원도 마감 ${dl}을 지키지 못합니다` : "쓸 만한 답을 준 인원이 없습니다";
     if (v.kind === "most") return `${w.pickers(v.pickers)}이 이 모델이 시뮬레이션할 수 있는 최대이고, 더 늘려도 도움이 됩니다`;
     return first ? enough(v.pickers, v.packers) : `${w.crew(w, v.pickers, v.packers)}이 필요합니다`;
   };
-  const vs = parts.map((p) => verdict(p.decision, hi));
-  if (parts.length === 1) return `${label(parts[0])}에는 ${say(parts[0], vs[0], true)}.`;
+  const vs = parts.map((p) => verdict(p.decision, hi)), asks = vs.some((v) => v.kind === "climb" && v.fits) ? ASK.ko : "";
+  if (parts.length === 1) return `${label(parts[0])}에는 ${say(parts[0], vs[0], true)}.${asks}`;
   const [a, b] = parts, [va, vb] = vs;
+  if (va.kind === "climb" || vb.kind === "climb") {
+    const same = va.kind === "climb" && vb.kind === "climb" && va.fits && vb.fits && va.pickers === vb.pickers && va.packers === vb.packers;
+    return `${label(a)}에는 ${say(a, va, true)}. ${label(b)}에는 ${same ? `${doneKo(vb)} 모두 포장됩니다` : say(b, vb, vb.kind !== "crew")}.${asks}`;
+  }
   if (va.kind === "crew" && vb.kind === "crew" && va.pickers === vb.pickers && va.packers === vb.packers) return `${label(a)}와 ${label(b)} 모두 ${enough(va.pickers, va.packers)}.`;
   return `${label(a)}에는 ${say(a, va, true)}. ${label(b)}에는 ${say(b, vb, vb.kind !== "crew")}.`;
 }
