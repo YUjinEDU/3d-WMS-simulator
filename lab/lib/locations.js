@@ -27,7 +27,7 @@
 // What is not written again: the parts of a name (columns.js, profile "locations"), the header and separator (orders.js findTable, csv.js), the cell readers.
 
 const { parse, number, when } = require("./csv");
-const { readColumns, askSentence, columnsSetting, tagsOf, nameScores } = require("./columns");
+const { readColumns, readingSentence, askSentence, columnsSetting, tagsOf, nameScores } = require("./columns");
 const { findTable, readTable } = require("./orders");
 
 const cellOf = (c) => { const a = when(c, "dmy"); return a.kind ? a : when(c, "mdy"); };
@@ -80,16 +80,18 @@ const NONE_WORDS = new Set("room rm zone warehouse wh area hall halle site berei
 const ROLE_OF = new Map();
 for (const [role, words] of Object.entries(ROLE_WORDS)) for (const w of words.split(" ")) ROLE_OF.set(w, role);
 /** The roles a code names with labels: { aisle: "5", bay: "27" } (needs two different roles; one label alone, "Shelf 61", is a name and not a position). */
-function labelsOf(code) {
-  const { pieces } = piecesOf(code), got = {};
+function labelsOf(code) { return labelsAt(code)?.got ?? null; }
+/** The same with where the values are among the pieces of the code: { got: { aisle: "5" }, at: { aisle: 1 } }. */
+function labelsAt(code) {
+  const { pieces } = piecesOf(code), got = {}, at = {};
   pieces.forEach((p, i) => {
     if (p.type !== "A" || p.v.length < 2) return;
     const role = ROLE_OF.get(fold(p.v));
     if (!role || role in got) return;
     const next = pieces[i + 1];
-    if (next && (next.type === "9" || (next.v.length <= 2 && !ROLE_OF.has(fold(next.v)) && !NONE_WORDS.has(fold(next.v))))) got[role] = next.v;
+    if (next && (next.type === "9" || (next.v.length <= 2 && !ROLE_OF.has(fold(next.v)) && !NONE_WORDS.has(fold(next.v))))) { got[role] = next.v; at[role] = i + 1; }
   });
-  return Object.keys(got).length >= 2 ? got : null;
+  return Object.keys(got).length >= 2 ? { got, at } : null;
 }
 const ROLES = ["aisle", "bay", "level", "position"];
 const blankParts = () => ({ aisle: null, bay: null, level: null, position: null });
@@ -109,7 +111,8 @@ function fusedIn(following) {
   const lens = following.map((c) => piecesOf(c).pieces.filter((p) => p.type === "9").map((p) => p.v.length));
   const n = lens[0].length;
   if (!n || lens.some((l) => l.length !== n)) return false;
-  for (let k = 0; k < n; k++) { const l0 = lens[0][k]; if (l0 >= 5 && lens.every((l) => l[k] === l0)) return true; }
+  // a digit run of 4 or more with nothing in it to part it (of two lengths too: 103204 and 94006); runs of 3 ("A103") are still shown as pieces
+  for (let k = 0; k < n; k++) { const col = lens.map((l) => l[k]); if (Math.max(...col) >= 4 && Math.min(...col) >= 3) return true; }
   return false;
 }
 /** A first cut of a code whose parts cannot be seen: pairs of characters, a letter on its own (07A03012 -> 2, 1, 2, 2, 1). */
@@ -165,7 +168,7 @@ function partsFromAnswer(following, answer) {
   const out = {};
   for (const code of following) {
     const pc = answer.cut ? slices(code, answer.cut) : piecesOf(code).pieces.map((p) => p.v), p = blankParts();
-    if (answer.cut && code.length < answer.cut.reduce((a, b) => a + b, 0)) continue; // shorter than the cut: left to the codes that do not follow
+    if (answer.cut && code.length !== answer.cut.reduce((a, b) => a + b, 0)) continue; // not as long as the cut: it does not follow, and the caller lists it
     for (const r of ROLES) {
       const at = answer[r];
       if (at === null || at === undefined) continue;
@@ -218,11 +221,26 @@ function roomOf(items, codes, parts, pat, how) {
  * The file as a list of products and places. See the top of the file for what comes back. options: columns { product, place, qty } (the header cells that
  * are those), places (the answer to the question about the parts of a code).
  */
+/** Other columns whose cells look like places on shelves (a letter or a mark with numbers in them, several different ones): offered when the one read is only a warehouse. */
+function placeLike(header, rows, skip) {
+  const out = [];
+  header.forEach((h, j) => {
+    if (skip.has(j)) return;
+    const col = rows.map((r) => String(r.cells[j] ?? "").trim()).filter(Boolean);
+    if (col.length < 0.5 * rows.length || new Set(col).size < 2) return;
+    const codeLike = col.filter((c) => /\d/.test(c) && /[\p{L}\-./_:]/u.test(c)).length / col.length;
+    if (codeLike >= 0.7) out.push({ column: h, samples: [...new Set(col)].slice(0, 3) });
+  });
+  return out;
+}
 function readLocations(text, options = {}) {
   const chosen = chosenOf(options.columns), res = { errors: [], warnings: [], header: [], at: {}, items: [], parts: {}, ask: [] };
   let table;
   try {
-    table = findTable(text, (hdr) => readColumns(hdr, [], { chosen, known: knownIn(hdr), when: cellOf, profile: "locations" }).at, ["sku", "place"]);
+    // A header further down is looked for only under a notice (a first line much narrower than the rows): a data row such as "SKU-1000, , Lagerplatz11" names a product and a place too.
+    const filled = (cells) => cells.filter((c) => String(c).trim() !== "").length;
+    const notice = (first, rest) => filled(first) < 0.6 * Math.max(0, ...rest.slice(0, 5).map((r) => filled(r.cells)));
+    table = findTable(text, (hdr) => readColumns(hdr, [], { chosen, known: knownIn(hdr), when: cellOf, profile: "locations" }).at, ["sku", "place"], notice);
   } catch (e) { res.errors.push(String(e.message)); return res; }
   const { header, rows, sep, headerLine } = table;
   res.header = header;
@@ -230,6 +248,7 @@ function readLocations(text, options = {}) {
   res.reading = detail.reading.map((r) => ({ ...r, field: OUT_FIELD[r.field] ?? r.field })); res.seen = detail.seen; res.notes = detail.notes ?? [];
   res.at = { product: detail.at.sku, place: detail.at.place, qty: detail.at.qty };
   res.warnings.push(...res.notes);
+  if (detail.seen?.length) res.warnings.push(readingSentence({ reading: res.reading, seen: detail.seen }));
   if (headerLine > 1) res.warnings.push(`The header is on line ${headerLine}; the lines above it were ignored.`);
   // A file whose product or place is not clear is not read; what is asked is said with the names of the columns.
   for (const a of detail.ask) {
@@ -263,9 +282,18 @@ function readLocations(text, options = {}) {
   const distinct = new Set(res.items.map((i) => i.place));
   const named = options.columns && options.columns.place !== undefined; // the visitor said it is the place: not second-guessed
   const noDigit = ![...distinct].some((p) => /\d/.test(p) || tagsOf(p).place > 0 || ROLE_OF.has(fold(p.split(/[^\p{L}]+/u)[0] ?? ""))); // a number in it, or a word of shelves ("Scaffale A"), and it is a place
-  if (!named && res.items.length >= 6 && distinct.size >= 2 && distinct.size <= 3 && noDigit && !(tagsOf(header[at.place]).place > 0)) { res.errors.push(`the places in "${header[at.place]}" are only ${distinct.size} names with no numbers (${[...distinct].map(quote).join(", ")}): they look like warehouses, not places on a shelf, so the file does not say where "${header[at.product ?? at.sku]}" stands. If they are shelves, say so with ${columnsSetting({ place: header[at.place] })}.`); return res; }
-  if (distinct.size === 1 && res.items.length >= 3 && !named) { res.errors.push(`every row has the same place (${quote([...distinct][0])} in "${header[at.place]}"): that is a warehouse, not a bin, so the file does not say where each product stands. Name the column that does with ${columnsSetting({ place: "<header>" })}.`); return res; }
+  const rival = () => { const c = placeLike(header, rows, new Set([at.sku, at.place, at.qty])); if (!c.length) return ""; res.ask.push({ field: "place", kind: "column", label: "place", candidates: c, option: { place: c[0].column } }); return " " + askSentence({ field: "place", label: "place", candidates: c, option: { place: c[0].column } }); };
+  if (!named && res.items.length >= 6 && distinct.size >= 2 && distinct.size <= 3 && noDigit && !(tagsOf(header[at.place]).place > 0)) { res.errors.push(`the places in "${header[at.place]}" are only ${distinct.size} names with no numbers (${[...distinct].map(quote).join(", ")}): they look like warehouses, not places on a shelf, so the file does not say where "${header[at.product ?? at.sku]}" stands. If they are shelves, say so with ${columnsSetting({ place: header[at.place] })}.${rival()}`); return res; }
+  if (distinct.size === 1 && res.items.length >= 3 && !named) { res.errors.push(`every row has the same place (${quote([...distinct][0])} in "${header[at.place]}"): that is a warehouse, not a bin, so the file does not say where each product stands. Name the column that does with ${columnsSetting({ place: "<header>" })}.${rival()}`); return res; }
   if (distinct.size === 2 && res.items.length >= 6) res.warnings.push(`Only two different places (${[...distinct].map(quote).join(" and ")}): they look like warehouses or zones more than shelves.`);
+  // A list of shelves with the barcode of each shelf: its only "product" is a barcode, and it pairs one to one with the places, with no quantity.
+  const BARCODE = new Set("barcode barcodes barkod barkodu ean gtin upc jan streepjescode codigo barras bar code codice barre".split(" "));
+  const prodWords = tagsOf(header[at.product ?? at.sku]).words.map(fold), oneToOne = new Set(res.items.map((i) => i.product)).size === res.items.length && distinct.size === res.items.length;
+  if (!(options.columns && (options.columns.product !== undefined || options.columns.sku !== undefined)) && at.qty === undefined && oneToOne && res.items.length >= 6 && prodWords.length && prodWords.every((w) => BARCODE.has(w) || /\d/.test(w))) {
+    const q = `Is "${header[at.sku]}" the product, or the barcode of the shelf? Every row has its own barcode and its own place and there is no quantity, like a list of shelves with their barcodes. If it is the product, say so with ${columnsSetting({ product: header[at.sku] })}.`;
+    res.ask.push({ field: "product", kind: "column", label: "product", candidates: [{ column: header[at.sku], samples: res.items.slice(0, 3).map((i) => i.product) }], option: { product: header[at.sku] } });
+    res.errors.push(q); return res;
+  }
   Object.defineProperty(res, "table", { value: { header, rows, sep }, enumerable: false });
 
   // The codes.
@@ -274,6 +302,8 @@ function readLocations(text, options = {}) {
   let how = "unknown", pat = patternOf(codes);
   if (options.places) {
     try { res.parts = partsFromAnswer(pat.following, options.places); how = "answer"; } catch (e) { res.errors.push(String(e.message)); return res; }
+    const unread = pat.following.filter((c) => !res.parts[c]); // as long as the cut says they are not: listed, not guessed
+    if (unread.length) pat = { ...pat, following: pat.following.filter((c) => res.parts[c]), notFollowing: [...pat.notFollowing, ...unread] };
   } else if (lab.length / codes.length >= 0.8) {
     how = "labels";
     for (const { c, l } of lab) res.parts[c] = { ...blankParts(), ...l };
@@ -286,7 +316,12 @@ function readLocations(text, options = {}) {
   res.codes = { how, shape: pat.shape, following: pat.following.length, notFollowing: pat.notFollowing, example: pat.example };
   if (pat.notFollowing.length) res.warnings.push(`${pat.notFollowing.length} of ${codes.length} codes do not look like the others: ${pat.notFollowing.slice(0, 5).map(quote).join(", ")}${pat.notFollowing.length > 5 ? ", ..." : ""}. They are left out of the parts and of the count of aisles; their rows stay.`);
   res.room = roomOf(res.items, codes, res.parts, pat, how);
-  if (how === "labels") res.warnings.push(`The codes carry their own labels (like ${quote(lab[0].c)}), and are read by them: ${[...new Set(lab.flatMap((x) => Object.keys(x.l)))].join(", ")}.`);
+  if (how === "labels") {
+    const roles = [...new Set(lab.flatMap((x) => Object.keys(x.l)))], ex = lab[0], exAt = labelsAt(ex.c).at, say = ROLES.filter((r) => ex.l[r] !== undefined).map((r) => `${r === "level" ? "shelf" : r} = ${quote(ex.l[r])}`).join(", ");
+    res.question = `The codes carry their own labels, so I read "${ex.c}" as aisle/bay/shelf by them (${say}). Is that right? If a label means something else in your warehouse, say which part is the aisle, which the bay and which the shelf with places ${JSON.stringify({ aisle: exAt.aisle ?? null, bay: exAt.bay ?? null, level: exAt.level ?? null })} (the pieces of the code, ${piecesOf(ex.c).pieces.map((p) => quote(p.v)).join(", ")}, are counted from 0; null: it has none).`;
+    res.ask.push({ field: "places", kind: "confirm", label: "aisle, bay and shelf", code: ex.c, parts: piecesOf(ex.c).pieces.map((p) => p.v), questions: [], candidates: [], read: ex.l, option: null, samples: lab.slice(0, 3).map((x) => x.c) });
+    res.warnings.push(`The codes carry their own labels (like ${quote(ex.c)}), and are read by them: ${roles.join(", ")}. ${res.question}`);
+  }
   return res;
 }
 
@@ -334,7 +369,7 @@ function joinOrders(locations, orders, options = {}) {
     }
     other.sort((a, b) => b.share - a.share);
     out.other = other.filter((o, k) => other.findIndex((x) => x.column === o.column) === k).slice(0, 3);
-    const hint = other.length ? ` The column ${quote(other[0].column)} of your location file would match ${pct(other[0].share)}${other[0].how === "as written" ? "" : ` (${other[0].how})`}: is that the product? Say so with ${columnsSetting({ product: other[0].column })}.` : " No other column of your location file matches better.";
+    const hint = !tab ? ` I did not look at the other columns of your location file (they are not part of what was passed on); if the product is in another one, name it with ${columnsSetting({ product: "<header>" })} when reading it.` : other.length ? ` The column ${quote(other[0].column)} of your location file would match ${pct(other[0].share)}${other[0].how === "as written" ? "" : ` (${other[0].how})`}: is that the product? Say so with ${columnsSetting({ product: other[0].column })}.` : " No other column of your location file matches better.";
     if (best.share < 0.5) {
       out.errors.push(`Only ${pct(best.share)} of your order rows have a place in the location file, so the two files probably do not name products the same way (I tried the product numbers as written and without the zeros in front).${hint}`);
       out.said.push(`The two files do not fit: ${out.errors[0]}`);
@@ -347,4 +382,9 @@ function joinOrders(locations, orders, options = {}) {
   return out;
 }
 
-module.exports = { readLocations, joinOrders, labelsOf, piecesOf };
+/** Do these cells, taken as a header, name a product and a place? (The workbook reader picks the first sheet that does.) */
+function looksLikeLocations(cells) {
+  try { const r = readColumns(cells, [], { chosen: {}, known: knownIn(cells), when: cellOf, profile: "locations" }).at; return r.sku !== undefined && r.place !== undefined; } catch { return false; }
+}
+
+module.exports = { readLocations, joinOrders, labelsOf, piecesOf, looksLikeLocations };

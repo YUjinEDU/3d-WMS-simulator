@@ -53,14 +53,14 @@ function looksLikeOrders(cells) {
 /**
  * The table of a text file: the header (the first line, or one a few lines below a notice, or one found by its shape under a title in words nobody knows),
  * the rows under it, the separator, and the columns `columnsOf(header)` finds in it. `need` names the fields the header must give for it to be the header.
- * Shared by the reader of orders and the reader of places.
+ * Shared by the reader of orders and the reader of places. `deeper(first, rest)` says whether the lines below the first may be the header (default: yes).
  */
-function findTable(text, columnsOf, need) {
+function findTable(text, columnsOf, need, deeper = () => true) {
   const isHeader = (a) => need.every((f) => a[f] !== undefined);
   const { header: first, rows: rest, sep } = parse(text);
   let header = first, rows = rest, at = {}, headerLine = 1, firstError = null;
   try { at = columnsOf(first); } catch (e) { firstError = e; }
-  if (!isHeader(at)) {
+  if (!isHeader(at) && deeper(first, rest)) {
     // Smart Store puts a notice above the header, and eBay a summary: look a few lines further for a header that names both.
     for (let k = 0; k < Math.min(4, rest.length); k++) {
       let found; try { found = columnsOf(rest[k].cells); } catch { continue; }

@@ -804,6 +804,53 @@ test("locations: the room as the file says it, and the join with an order file (
   assert.match(joinOrders({ items: [] }, order((i) => `S${i}`)).errors[0], /the location file has no rows/);
 });
 
+test("locations: never a guess without a word: labelled codes are confirmed, two widths and short codes are asked and listed, a data row is no header, a shelf list is no product list, a warehouse has a rival, a workbook gets its sheet", async () => {
+  const { readLocations, joinOrders, looksLikeLocations } = require("../lib/locations"), { readTable } = require("../lib/orders"), { toCsv } = require("../lib/xlsx");
+  const csv = (h, rows) => [h, ...rows].join("\n") + "\n", R = (n, f) => Array.from({ length: n }, (_, i) => f(i)), pad = (n, w = 2) => String(n).padStart(w, "0");
+  // 1. Labels in the codes are read, and still asked: the question has the word aisle and the reading as it was made.
+  const lab = readLocations(csv("SKU,Bin", R(20, (i) => `S${i},Aisle ${1 + (i % 4)} Rack ${pad(1 + (i % 5))} Shelf ${1 + (i % 3)}`)));
+  assert.equal(lab.codes.how, "labels"); assert.equal(lab.parts["Aisle 1 Rack 01 Shelf 1"].bay, "01");
+  assert.match(lab.question, /^The codes carry their own labels, so I read "Aisle 1 Rack 01 Shelf 1" as aisle\/bay\/shelf by them \(aisle = "1", bay = "01", shelf = "1"\)\. Is that right\?/);
+  assert.equal(lab.ask.at(-1).kind, "confirm"); assert.match(lab.warnings.at(-1), /read by them: aisle, bay, level/);
+  // 2. Digits of two widths, and runs of 4: the cut is asked, and a code as long as the cut says is read; the others are listed, not dropped.
+  const wide = readLocations(csv("SKU,Bin,Qty", [...R(12, (i) => `S${i},${103000 + i * 7},1`), ...R(4, (i) => `T${i},${94000 + i},1`)]));
+  assert.equal(wide.ask.at(-1).kind, "cut"); assert.match(wide.question, /aisle/);
+  const cut = readLocations(csv("SKU,Bin,Qty", [...R(12, (i) => `S${i},${103000 + i * 7},1`), ...R(4, (i) => `T${i},${94000 + i},1`)]), { places: { cut: [2, 2, 2], aisle: 0, bay: 1, level: 2 } });
+  assert.deepEqual([cut.errors, cut.codes.how, cut.codes.notFollowing.length, Object.keys(cut.parts).length], [[], "answer", 4, 12]);
+  assert.match(cut.warnings.join(" "), /4 of 16 codes do not look like the others/);
+  const longer = readLocations(csv("SKU,Bin", R(8, (i) => `S${i},${482900 + i}`)), { places: { cut: [2, 2], aisle: 0, bay: 1, level: null } });
+  assert.deepEqual([longer.codes.how, Object.keys(longer.parts).length, longer.codes.notFollowing.length], ["answer", 0, 8], "a cut shorter than the codes leaves them out and says so");
+  // 3. A data row is not a header: the first line names a place only, so the product is asked, not taken from the first row of data.
+  const x = readLocations(csv("nummer;lagerzahl;lager_platz", R(12, (i) => `SKU-${1000 + i * 7};;Lagerplatz${11 + i * 3}`)));
+  assert.deepEqual([x.header, x.items.length, /^Is the product in "nummer"/.test(x.errors[0])], [["nummer", "lagerzahl", "lager_platz"], 0, true]);
+  // 4. A list of shelves with their barcodes has no product: asked, unless the visitor says it is one.
+  const shelves = csv("Raf Adı,Satır Index,Barkod", R(12, (i) => `R${i + 1},${i % 4 + 1},${8690000000000 + i * 13}`));
+  assert.match(readLocations(shelves).errors[0], /^Is "Barkod" the product, or the barcode of the shelf\?/);
+  assert.equal(readLocations(shelves, { columns: { product: "Barkod" } }).errors.length, 0);
+  assert.equal(readLocations(csv("Barkod,Raf Adı,Stok", R(12, (i) => `${8690000000000 + i * 13},R${i + 1},4`))).errors.length, 0, "with a quantity it is a list of products");
+  // 5. A warehouse in the column read as the place, and the bins in another column: the other column is offered.
+  const two = readLocations(csv("Item,Location,Sublocation", R(12, (i) => `S${i},Main Warehouse,A-${pad(1 + i % 4)}-${pad(1 + i % 3)}`)));
+  assert.match(two.errors[0], /every row has the same place \("Main Warehouse" in "Location"\).* Is the place in "Sublocation" \(A-01-01, A-02-02, A-03-03\)\? Add --column "place=Sublocation" to say so\.$/);
+  assert.equal(two.ask.at(-1).option.place, "Sublocation");
+  // 6. The columns left out are named: two columns with a quantity, and a shelf barcode beside the SKU.
+  const seen = readLocations(csv("SKU,Barcode,Bin,Qty on hand,Qty available", R(8, (i) => `S${i},400000${i},A-0${1 + i % 4}-01,${i + 5},${i + 3}`)));
+  assert.match(seen.warnings.join(" "), /Your file was read as: .*also in the file, not used: /);
+  // 7. Month names are no product, in either reader (the word JAN is not a product word of its own).
+  const months = "Jan,Feb,Mar,Bin\n5,6,7,A-01-01\n3,4,2,A-01-02\n8,1,1,B-02-01\n4,4,4,B-02-02\n1,2,3,C-03-01\n9,8,7,C-03-02\n";
+  assert.match(readLocations(months).errors[0], /no product column found/);
+  assert.equal(readTable("Order,Jan,Feb,Mar,Date\n1,5,6,7,2026-01-01\n1,3,4,2,2026-01-01\n").at.sku, undefined);
+  // 8. The join says what it did not do: with no table passed on (a JSON round trip) it does not claim to have looked at other columns.
+  const loc = readLocations(csv("SKU,Bin,Qty", R(20, (i) => `S${pad(i, 3)},A-01-${pad(i + 1)},1`)));
+  const back = JSON.parse(JSON.stringify(loc)), orders = csv("Order,SKU,Qty,Date", R(20, (i) => `${i},X${i},1,2026-01-01`));
+  assert.match(joinOrders(back, orders).errors[0], /I did not look at the other columns of your location file/);
+  // 9. A workbook with a sheet of notes and a sheet of stock: the sheet with a product and a place is read.
+  const inline = (ref, v) => `<c r="${ref}" t="inlineStr"><is><t>${v}</t></is></c>`;
+  const bytes = workbook([{ name: "Notes", rows: `<row r="1">${inline("A1", "Stock list, June")}</row>` },
+    { name: "Stock", rows: `<row r="1">${inline("A1", "SKU")}${inline("B1", "Bin")}${inline("C1", "Qty")}</row><row r="2">${inline("A2", "S1")}${inline("B2", "A-01-01")}<c r="C2"><v>4</v></c></row>` }]);
+  const sheet = toCsv(bytes, looksLikeLocations);
+  assert.equal(sheet.sheet, "Stock"); assert.deepEqual(readLocations(sheet.text).items, [{ product: "S1", place: "A-01-01", qty: 4 }]);
+});
+
 test("columns: names are read by their parts in eleven languages, the cells break ties, and what is not clear is asked with the setting that settles it", () => {
   const { readColumns, readingSentence, askSentence } = require("../lib/columns"), { when } = require("../lib/csv");
   const cellOf = (c) => { const a = when(c, "dmy"); return a.kind ? a : when(c, "mdy"); };
