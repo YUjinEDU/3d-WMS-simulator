@@ -333,7 +333,7 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
   const fetchFile = async (url) => { const at = local(url); return at && fs.existsSync(at) ? { ok: true, status: 200, json: async () => JSON.parse(fs.readFileSync(at, "utf8")) } : { ok: false, status: 404 }; };
   let waiting = 0; // the page's timers and scripts still to come: settle() waits for them, not for a time (30 ms were too few on a slow CI computer)
   const later = (f) => { waiting++; return setImmediate(() => { waiting--; f(); }); };
-  const win = { document: doc, fetch: fetchFile, location: { search, href: PAGE_AT + search }, navigator: { language: "en-GB" }, history: { replaceState() {} }, URLSearchParams, URL, AbortController,
+  const win = { document: doc, fetch: fetchFile, location: { search, href: PAGE_AT + search }, navigator: { language: "en-GB" }, history: { replaced: [], replaceState(_, __, url) { this.replaced.push(String(url)); } }, URLSearchParams, URL, AbortController,
     setTimeout: later, clearTimeout() {}, console, Promise, addEventListener() {} };
   // A script element added to the head runs the file it names, then says load or error. Only the page's words run here: the
   // day played through (race.js, its words and style) needs a canvas, so it fails as if missing (the browser checks show it).
@@ -367,7 +367,14 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
   const stop = new AbortController(); let calls = 0;
   await assert.rejects(ask({ name: "x.csv", text: example }, { signal: stop.signal }, () => { if (++calls === 2) stop.abort(); }), (e) => e.name === "AbortError"); checks++;
   ok(calls === 2, "stand-in: stops at the next trial after Stop");
-  await pageRun("", async ({ doc, asked, head, status, find, settle }) => {
+  // The language switch changes lang only: the visitor's room (?room=, ?then=, src/ask/room.js) stays in the address.
+  await pageRun("?room=r1%3Daisles%3A6&then=more&lang=en", async ({ win, find, settle }) => {
+    find((n) => n.tagName === "a" && n.attributes.class === "lang").listeners.click[0]({ preventDefault() {} });
+    await settle();
+    const q = new URLSearchParams((win.history.replaced[0] || "").slice(1));
+    ok(q.get("lang") === "ko" && q.get("room") === "r1=aisles:6" && q.get("then") === "more", `page: the language switch keeps the other parameters (${win.history.replaced[0]})`);
+  });
+  await pageRun("", async ({ doc, asked, win, head, status, find, settle }) => {
     ok(head() === EXAMPLE_HEAD && status() === EN.status.example && doc.title === EN.title, "page: opens on the example without a click");
     ok(asked.every((u) => u.startsWith(FILES_AT)) && asked.includes(FILES_AT + "words.en.js") && !asked.includes(FILES_AT + "words.ko.js"), `page: only its own language, every address beside the script: ${asked.join(", ")}`);
     const href = (cls) => (find((n) => n.tagName === "a" && n.attributes.class === cls) || { attributes: {} }).attributes.href;
@@ -380,6 +387,7 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
     ok(doc.documentElement.lang === "ko" && head().startsWith("피커 3명과 포장 인원 2명이면 충분합니다"), "page: switches to Korean");
     find((n) => n.tagName === "a" && n.attributes.class === "lang").listeners.click[0]({ preventDefault() {} });
     await settle();
+    ok(win.history.replaced.length === 2 && new URLSearchParams(win.history.replaced[0].slice(1)).get("lang") === "ko", `page: the address says the language (${win.history.replaced})`);
     // Paste the example with a deadline: reading, running crew by crew, the late answer; then back.
     find((n) => n.attributes && n.attributes.id === "ask-deadline").value = "12:00";
     const paste = find((n) => n.attributes && n.attributes.id === "ask-paste"); paste.value = read("examples/footwear-2023-01-12.csv");

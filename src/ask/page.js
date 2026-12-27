@@ -120,7 +120,7 @@
   }
 
   function act(id, data) {
-    if (id === "lang") { wordsOf(data.lang).then(() => { lang = data.lang; history.replaceState(null, "", `?lang=${lang}`); build(); }, noWords); return; }
+    if (id === "lang") { wordsOf(data.lang).then(() => { lang = data.lang; const q = new URLSearchParams(location.search); q.set("lang", lang); history.replaceState(null, "", `?${q}`); build(); }, noWords); return; }
     if (id === "cancel") { if (controller) controller.abort(); else showExample(true); return; }
     if (id === "back") { if (controller) controller.abort(); if (raceCtl) raceCtl.abort(); controller = null; showExample(true); return; }
     if (id === "retry" && request) return void run(request);
