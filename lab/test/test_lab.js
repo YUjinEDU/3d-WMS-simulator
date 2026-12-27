@@ -441,7 +441,7 @@ test("columns: nothing is dropped without a word: a weakly named quantity is ask
   const { readTable } = require("../lib/orders"), csv = (h, rows) => [h, ...rows].join("\n") + "\n";
   // "num" holds small whole numbers that repeat: probably the quantity, but it is asked, not read, and the answer says what to type.
   const num = readTable(csv("pick_order_id,num,generate_time,sku_id", ["9001,6,2026-09-21 11:59:33,PT-1", "9001,3,2026-09-21 11:59:33,PT-2", "9002,6,2026-09-21 13:16:50,PT-1", "9003,1,2026-09-22 09:00:00,PT-3"]));
-  assert.match(num.errors.join("\n"), /Is the quantity in "num" \(6, 3\)\? Add --column "qty=num" \(in a tool call: columns \{"qty": "num"\}\)/);
+  assert.match(num.errors.join("\n"), /Is the quantity in "num" \(6, 3\)\? Add --column "qty=num" to say so/);
   // With the column named, the quantity is read and the file passes.
   const named = readTable(csv("pick_order_id,num,generate_time,sku_id", ["9001,6,2026-09-21 11:59:33,PT-1", "9002,3,2026-09-21 13:16:50,PT-2"]), { columns: { qty: "num" } });
   assert.deepEqual([named.errors.length, named.items.map((x) => x.qty)], [0, [6, 3]]);
@@ -461,7 +461,7 @@ test("columns: nothing is dropped without a word: a weakly named quantity is ask
   assert.equal(shipped.reading.find((r) => r.field === "time").column, "Order Date");
   // A quantity that is only in a column the reader did not take is said in the warning, with the setting to type.
   const miss = readTable(csv("order,sku,zxq,when_", ["1,A,2,2026-03-01", "1,B,1,2026-03-01", "2,A,2,2026-03-02", "3,A,1,2026-03-02"]));
-  assert.match(miss.warnings.join("\n"), /No quantity column: every row counts as 1 pair\. "zxq" looks like a quantity: if it is, say so with --column "qty=zxq" \(in a tool call: columns \{"qty": "zxq"\}\)/);
+  assert.match(miss.warnings.join("\n"), /No quantity column: every row counts as 1 pair\. "zxq" looks like a quantity: if it is, say so with --column "qty=zxq"\./);
 });
 
 test("columns: with no name known the cells give the candidates and never the reading; a name that is only half a product is not read over a real one", () => {
@@ -553,6 +553,25 @@ test("orders: what stands around the table (titles, a header in unknown words un
   assert.match(read([H, "1,A,\"1,000\",2026-09-08"]).errors[0], /^line 2: quantity "1,000" must be a whole number.*thousands mark or a decimal one/);
 });
 
+test("columns: one unclear file says what to type once, at the command line, in both tools, and never as a columns object", async () => {
+  const csv = "Codice cliente;Riferimento;Data;Codice articolo;Quantità\nCustomer 1;1014;06/11/2026;AB-1;2\nCustomer 1;1014;06/11/2026;CD-2;1\nCustomer 2;1019;06/11/2026;AB-1;3\nCustomer 2;1019;06/11/2026;EF-3;1\n";
+  const f = path.join(home, file("unclear.csv", csv)), cli = (...args) => spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8" });
+  const check = cli("check_orders", f), people = cli("people", f);
+  for (const out of [check.stdout, people.stderr]) {
+    assert.match(out, /Is the order number in "Riferimento" \(1014, 1019\)/);
+    assert.ok(!/columns \{|tool call/.test(out), out);
+  }
+  const typed = (s) => [...s.matchAll(/--column "?order=Riferimento"?/g)].length;
+  assert.equal(typed(check.stdout), 1, check.stdout); // the question, then one "Next" line: the instruction is not in the problem as well
+  assert.equal(typed(people.stderr), 1, people.stderr);
+  // and the command it prints works when typed
+  const next = /Next, to say which column is which: node \S+ check_orders (.+?) --column order=Riferimento/.exec(check.stdout);
+  assert.ok(next, check.stdout);
+  const again = cli("check_orders", f, "--column", "order=Riferimento");
+  assert.equal(again.status, 0);
+  assert.match(again.stdout, /order number = "Riferimento"/);
+});
+
 test("columns: names are read by their parts in eleven languages, the cells break ties, and what is not clear is asked with the setting that settles it", () => {
   const { readColumns, readingSentence, askSentence } = require("../lib/columns"), { when } = require("../lib/csv");
   const cellOf = (c) => { const a = when(c, "dmy"); return a.kind ? a : when(c, "mdy"); };
@@ -594,7 +613,7 @@ test("columns: names are read by their parts in eleven languages, the cells brea
   // The cells break a tie, never a name: two quantity-like names, one with decimals and prices in it, are asked.
   const tie = read(["order", "sku", "qty_ordered", "qty_shipped"], [["1", "A", "2", "2"], ["2", "B", "1", "1"]]);
   assert.deepEqual([tie.ask.map((a) => a.field), tie.ask[0].candidates.map((c) => c.column)], [["qty"], ["qty_ordered", "qty_shipped"]]);
-  assert.equal(askSentence(tie.ask[0]), 'Is the quantity in "qty_ordered" (2, 1) or "qty_shipped" (2, 1)? Add --column "qty=qty_ordered" (in a tool call: columns {"qty": "qty_ordered"}) to say so.');
+  assert.equal(askSentence(tie.ask[0]), 'Is the quantity in "qty_ordered" (2, 1) or "qty_shipped" (2, 1)? Add --column "qty=qty_ordered" to say so.');
   assert.equal(askSentence(tie.ask[0], false), 'Is the quantity in "qty_ordered" (2, 1) or "qty_shipped" (2, 1)? Set columns {"qty": "qty_ordered"} to say so.'); // the page asks with the object, not the command line
   // A name the cells contradict is asked, not read: a "quantity" of dates.
   const odd = read(["order", "sku", "quantity"], [["1", "A", "2026-01-01"], ["2", "B", "2026-01-02"]]);

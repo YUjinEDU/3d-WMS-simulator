@@ -199,7 +199,7 @@ function readOrders(text, warehouse, options = {}) {
   const byDemand = skuMapping === "by-demand" || (skuMapping === undefined && wanted.size > 0 && unknown.length === wanted.size);
   let mapping = null;
   if (byDemand) {
-    if (skuMapping === undefined) warnings.push(`None of your ${wanted.size} SKUs is in this warehouse, so they stand in for its SKUs by demand rank (skuMapping "by-demand", chosen for you).`);
+    if (skuMapping === undefined) warnings.push(`None of your ${wanted.size} SKUs is in this warehouse, so your products take the places of this warehouse's products: your best sellers the places of its best sellers (skuMapping "by-demand", chosen for you).`);
     const rank = (keys, n) => keys.sort((a, b) => n(b) - n(a) || (a < b ? -1 : 1));
     const mine = rank([...wanted.keys()], (k) => wanted.get(k)), theirs = rank([...warehouse.face], (k) => warehouse.demand[k] || 0);
     if (mine.length > theirs.length) errors.push(`${mine.length} different SKUs, but only ${theirs.length} have a pick location in this warehouse`);

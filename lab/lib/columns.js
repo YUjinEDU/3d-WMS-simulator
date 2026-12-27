@@ -376,10 +376,11 @@ function askSentence(a, cli = true) {
   const how = a.option ? `${cli ? "Add" : "Set"} ${columnsSetting(a.option, cli)} to say so` : `Name it with ${columnsSetting({ [a.field]: "<header>" }, cli)}`;
   return `${q} ${how}.`;
 }
-/** The setting that names columns, as it is typed: on the command line one `--column "field=header"` for each (PowerShell 5.1 drops the quotes inside a JSON object), and the `columns` object for a tool call. */
+/** The setting that names columns, as it is typed: on the command line one `--column "field=header"` for each (PowerShell 5.1 drops the quotes inside a JSON object); the page and the tool calls set the `columns` object. */
 function columnsSetting(option, cli = true) {
-  const object = `columns {${Object.entries(option).map(([k, v]) => `"${k}": "${v}"`).join(", ")}}`;
-  return cli ? `${Object.entries(option).map(([k, v]) => `--column "${k}=${v}"`).join(" ")} (in a tool call: ${object})` : object;
+  return cli ? Object.entries(option).map(([k, v]) => `--column "${k}=${v}"`).join(" ") : `columns {${Object.entries(option).map(([k, v]) => `"${k}": "${v}"`).join(", ")}}`;
 }
+/** A sentence of askSentence() without its instruction ("Add --column ... to say so."): for a caller that prints its own instruction under it (check_orders). */
+const questionOf = (sentence) => String(sentence).replace(/ (?:Add|Name it with) --column .*$/, "");
 
-module.exports = { readColumns, readingSentence, askSentence, columnsSetting, tagsOf, nameScores, wordsOf };
+module.exports = { readColumns, readingSentence, askSentence, columnsSetting, questionOf, tagsOf, nameScores, wordsOf };

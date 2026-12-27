@@ -34,8 +34,8 @@ function readTimes(textIn, warehouse, options) {
     else if (read.errors.every((e) => /not in this warehouse/.test(e))) read = mapped;
   }
   if (!read.ok) {
-    const e = Error(`this order file cannot be used yet:\n- ${read.errors.join("\n- ")}${read.errorCount > read.errors.length ? `\n- and ${read.errorCount - read.errors.length} more` : ""}\n`
-      + `Fix these rows, or name your columns with ${columnsSetting({ order: "Order No", sku: "Item" })}; check_orders shows how the file is read.`);
+    const e = Error((`this order file cannot be used yet:\n- ${read.errors.join("\n- ")}${read.errorCount > read.errors.length ? `\n- and ${read.errorCount - read.errors.length} more` : ""}\n`
+      + ((read.ask ?? []).some((a) => a?.option) ? "" : `Fix these rows, or name your columns with ${columnsSetting({ order: "Order No", sku: "Item" })}; check_orders shows how the file is read.`)).replace(/\n$/, "")); 
     e.ask = read.ask ?? []; // what is not clear, as data: the columns that could be it and the setting that settles it
     throw e;
   }

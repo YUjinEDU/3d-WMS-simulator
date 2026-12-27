@@ -2,6 +2,7 @@
 // check_orders in words, for the command line: how the file was read, what is in it, what was left out, what is wrong and
 // what to type next. The tool's answer (lab/tools/run.js) stays the data; the Python client and the MCP server get that
 // and not this. The reader's own sentences (readingText, errors, warnings: orders.js, columns.js) are printed as given.
+const { questionOf } = require("./columns");
 const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 // An argument as it is typed in Command Prompt, PowerShell and bash alike: in double quotes unless it is plain.
 const quote = (arg) => (/^[\w.\\/:=-]+$/.test(arg) ? arg : `"${arg}"`);
@@ -35,10 +36,11 @@ function checkText(a, { cmd, file, columns = {}, day, which }) {
   const kept = [...columnFlags([], columns), day && `--day ${day}`, which && `--which ${which}`].filter(Boolean).map((f) => " " + f).join("");
   if (a.ok) out.push(`The file can be used. Next: ${cmd} people ${target}${kept}`);
   else {
+    const asked = (a.ask || []).some((x) => x?.field); // a question says what to type itself, once, in the line under the problems
     const more = a.errorCount > a.errors.length ? `\n- and ${a.errorCount - a.errors.length} more` : "";
-    out.push(`This file cannot be used yet (${plural(a.errorCount ?? a.errors.length, "problem")}):\n${a.errors.map((e) => `- ${e}`).join("\n")}${more}`);
+    out.push(`This file cannot be used yet (${plural(a.errorCount ?? a.errors.length, "problem")}):\n${a.errors.map((e) => `- ${asked ? questionOf(e) : e}`).join("\n")}${more}`);
     // What to type next: the columns given and the ones the reader proposes, then the ones it found no column for.
-    const asked = (a.ask || []).some((x) => x?.field), flags = columnFlags(a.ask, columns).map((f) => " " + f).join("");
+    const flags = columnFlags(a.ask, columns).map((f) => " " + f).join("");
     const unnamed = (a.ask || []).filter((x) => !x?.option && x?.field).map((x) => `--column ${x.field}=... with the header of the ${x.label ?? x.field} column`);
     out.push(asked ? `Next, to say which column is which: ${cmd} check_orders ${target}${flags}${unnamed.length ? `${flags ? "\nand " : " "}${unnamed.join(", ")}` : ""}`
       : `Next: fix these rows in the file and check again: ${cmd} check_orders ${target}${flags}`);

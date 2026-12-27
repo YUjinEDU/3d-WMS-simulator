@@ -1,4 +1,3 @@
 Error: this order file cannot be used yet:
-- no order number column found: no column's name says it, and no column's cells look like one. Name it with --column "order=<header>" (in a tool call: columns {"order": "<header>"}).
-- Is the product in "<img src=x onerror=alert(1)>Zorp" (<b>B-1</b>, B-2) or "Quux<script>alert(2)</script>" (BOOT-41, <svg onload=alert(3)>)? Add --column "sku=<img src=x onerror=alert(1)>Zorp" (in a tool call: columns {"sku": "<img src=x onerror=alert(1)>Zorp"}) to say so.
-Fix these rows, or name your columns with --column "order=Order No" --column "sku=Item" (in a tool call: columns {"order": "Order No", "sku": "Item"}); check_orders shows how the file is read.
+- no order number column found: no column's name says it, and no column's cells look like one. Name it with --column "order=<header>".
+- Is the product in "<img src=x onerror=alert(1)>Zorp" (<b>B-1</b>, B-2) or "Quux<script>alert(2)</script>" (BOOT-41, <svg onload=alert(3)>)? Add --column "sku=<img src=x onerror=alert(1)>Zorp" to say so.

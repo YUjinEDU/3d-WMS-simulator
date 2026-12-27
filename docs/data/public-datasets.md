@@ -391,7 +391,7 @@ is a weight, a length or a volume, not a number of pieces; give a column with th
 
 The question as data (`ask`, also in the refusal of the page): `[{ field: "order"|"sku"|"qty"|"time", label, candidates: [{ column, why, samples }], best, option }]`, 0 to 3 candidates, best first;
 the shape is written once, in the header comment of `lab/lib/columns.js`. On the command line the sentence names columns with `--column "order=Nr"` (PowerShell 5.1 loses the quotes of a
-JSON object); in a tool call it is the `columns` object; the page keeps its own wording.
+JSON object) and nothing says `columns {...}` there; the page sets the `columns` object itself. `check_orders` prints only the question under its problems and its own `Next` line with the command to type, so the instruction stands once.
 
 ### A whole month or year in, one day out (`lab/lib/orderDay.js`)
 
