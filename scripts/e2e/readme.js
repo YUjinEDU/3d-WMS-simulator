@@ -4,11 +4,13 @@
 //   first-<lang>-<scheme>-<width>.png   the first screen (1280 x 800 with the README column 838 px wide; 390 x 844 on a phone)
 //   whole-<lang>-<scheme>-<width>.png   the whole page
 //   ...-<lang>-published-...            the same with the blocks for the published page opened ("<!-- published" ... "published -->")
+// and once a control (en, light, 1280, no screenshots): the README with eight films more, which must fail the weight;
 // and weight.json: for each, the bytes of every picture the page downloaded and of those on its first screen.
 // Checks: GitHub renders it, every picture and every film loads (no 404), the pictures together weigh under 12 MB, each
 // film under 2 MB and those of the first screen under 2 MB (light and dark: a <picture> downloads one of its sources), no
 // picture drawn out of its proportions, at most 3 films (docs/img/film/) within one screen height anywhere on the page, no
-// console error. A README's
+// console error, and each <picture> shows the source of the theme on screen. The weight counts only what the page on screen
+// asked for (its loader), so pictures the page before it was still fetching are not counted twice. A README's
 // <picture> may switch only by prefers-color-scheme: GitHub ignores other media, so a phone gets the same pictures.
 //   node scripts/e2e/readme.js [outDir]     Env: CHROME_PATH, CDP_PORT (cdp.js), GITHUB_TOKEN (optional, for the rate limit).
 "use strict";
@@ -62,9 +64,20 @@ async function render(markdown) {
       // GitHub's sanitiser wraps the <img> of a <picture> in a link, so the browser's own choice of <source> no longer
       // applies; on github.com its themed-picture script chooses by the colour scheme (the only media GitHub documents for a
       // README). Unwrapped here, Chrome chooses as that script does, for light and dark.
-      const body = (await render(text)).replace(/(<picture>(?:(?!<\/picture>)[\s\S])*?)<a [^>]*>(<img [^>]*>)<\/a>/g, "$1$2");
-      pages[`/readme-${lang}${variant}.html`] = `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${file}</title><style>${CSS}</style></head><body><article class="box">${body}</article></body></html>`;
+      const body = unwrap(await render(text));
+      pages[`/readme-${lang}${variant}.html`] = page(lang, file, body);
     }
+  }
+  // The control: the English README with eight films more (one file under eight addresses) must weigh too much.
+  {
+    const md = fs.readFileSync(path.join(ROOT, "README.md"), "utf8") + "\n" + [1, 2, 3, 4, 5, 6, 7, 8].map((k) => `<img src="docs/img/film/3d-hall.webp?control=${k}" alt="" width="100%">`).join("\n") + "\n";
+    pages["/readme-en-control.html"] = page("en", "README.md", unwrap(await render(md)));
+  }
+  function unwrap(html) {
+    return html.replace(/(<picture>(?:(?!<\/picture>)[\s\S])*?)<a [^>]*>(<img [^>]*>)<\/a>/g, "$1$2");
+  }
+  function page(lang, file, body) {
+    return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${file}</title><style>${CSS}</style></head><body><article class="box">${body}</article></body></html>`;
   }
   const missing = [];
   const server = http.createServer((req, res) => {
@@ -83,7 +96,7 @@ async function render(markdown) {
   // Chrome sometimes does not start on a runner (no CDP endpoint in 20 s): once more, then fail at once (below, exit).
   let cdp;
   for (let attempt = 1; !cdp; attempt++) try { cdp = await launch({ dir, windowSize: "1280,800", onEvent: (d) => {
-    if (d.method === "Network.responseReceived") bytes.set(d.params.requestId, { url: d.params.response.url, type: d.params.type, size: 0 });
+    if (d.method === "Network.responseReceived") bytes.set(d.params.requestId, { url: d.params.response.url, type: d.params.type, loader: d.params.loaderId, size: 0 });
     if (d.method === "Network.loadingFinished" && bytes.has(d.params.requestId)) bytes.get(d.params.requestId).size = d.params.encodedDataLength;
     if (d.method === "Runtime.exceptionThrown") errors.push(d.params.exceptionDetails.text);
   } }); } catch (e) {
@@ -94,23 +107,30 @@ async function render(markdown) {
   try {
     await send("Network.enable");
     await send("Network.setCacheDisabled", { cacheDisabled: true });
-    for (const [lang] of LANGS) for (const variant of ["", "-published"]) for (const scheme of SCHEMES) for (const [w, h] of VIEWS) {
+    for (const [lang] of LANGS) for (const variant of ["", "-published", "-control"]) for (const scheme of SCHEMES) for (const [w, h] of VIEWS) {
       if (!pages[`/readme-${lang}${variant}.html`]) continue;
+      const control = variant === "-control";
+      if (control && (scheme !== "light" || w !== 1280)) continue;
       const name = `${lang}${variant}-${scheme}-${w}`;
+      await send("Page.navigate", { url: "about:blank" });
+      await sleep(200);
       bytes.clear();
       await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: w < 600 });
       await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }, { name: "prefers-reduced-motion", value: "no-preference" }] });
-      await send("Page.navigate", { url: `${origin}/readme-${lang}${variant}.html` });
+      const { loaderId } = await send("Page.navigate", { url: `${origin}/readme-${lang}${variant}.html` });
       await waitFor("document.readyState === 'complete' && [...document.images].every((i) => i.complete)", 60000);
       await ev("document.fonts.ready.then(() => true)");
       await sleep(400);
       // What the page shows of each picture: the source it chose and where it stands.
       const shown = JSON.parse(await ev(`JSON.stringify([...document.images].map((i) => ({ src: i.currentSrc, top: i.getBoundingClientRect().top + scrollY, ok: i.naturalWidth > 0, tall: i.getBoundingClientRect().height, wide: i.getBoundingClientRect().width, nw: i.naturalWidth, nh: i.naturalHeight })))`));
+      // Each <picture> shows the source of the theme on screen (the one whose media matches), else its <img>.
+      const chosen = JSON.parse(await ev(`JSON.stringify([...document.querySelectorAll("picture")].map((p) => { const i = p.querySelector("img"), s = [...p.querySelectorAll("source")].find((x) => matchMedia(x.media).matches), a = document.createElement("a"); a.href = s ? s.srcset.trim().split(/\\s+/)[0] : i.getAttribute("src"); return [a.href, i.currentSrc]; }))`));
+      for (const [want, got] of chosen) if (want !== got) wrong.push(`${name}: a <picture> shows ${got.replace(origin, "")} where the ${scheme} theme wants ${want.replace(origin, "")}`);
       for (const s of shown) if (!s.ok) wrong.push(`${name}: a picture does not load: ${s.src}`);
       // Drawn in its own proportions (a height given beside a width of 100 % would squash it on a narrow screen).
       for (const s of shown) if (s.ok && s.wide > 0 && Math.abs((s.tall / s.wide) / (s.nh / s.nw) - 1) > 0.03) wrong.push(`${name}: drawn out of proportion: ${s.src} ${Math.round(s.wide)} x ${Math.round(s.tall)} for ${s.nw} x ${s.nh}`);
-      const sizeOf = (url) => [...bytes.values()].filter((b) => b.url === url).reduce((n, b) => Math.max(n, b.size), 0);
-      const images = [...bytes.values()].filter((b) => b.type === "Image"), all = images.reduce((n, b) => n + b.size, 0);
+      const sizeOf = (url) => [...bytes.values()].filter((b) => b.url === url && b.loader === loaderId).reduce((n, b) => Math.max(n, b.size), 0);
+      const images = [...bytes.values()].filter((b) => b.type === "Image" && b.loader === loaderId), all = images.reduce((n, b) => n + b.size, 0);
       const first = [...new Set(shown.filter((s) => s.top < h).map((s) => s.src))].reduce((n, u) => n + sizeOf(u), 0);
       // Films within one screen height: for every window that starts at a film's top or ends at its bottom.
       const films = shown.filter((x) => /\/docs\/img\/film\//.test(x.src)), within = (y) => films.filter((x) => x.top < y + h && x.top + x.tall > y).length;
@@ -120,6 +140,13 @@ async function render(markdown) {
       for (const b of images) if (/\/docs\/img\/film\//.test(b.url) && b.size > LIMIT_FILM) wrong.push(`${name}: ${b.url.replace(origin, "")} weighs ${(b.size / 1048576).toFixed(2)} MB, more than 2`);
       if (all > LIMIT_ALL) wrong.push(`${name}: the pictures weigh ${(all / 1048576).toFixed(2)} MB, more than 12`);
       if (first > LIMIT_FIRST) wrong.push(`${name}: the first screen's pictures weigh ${(first / 1048576).toFixed(2)} MB, more than 2`);
+      if (control) {
+        const caught = wrong.filter((m) => m.startsWith(name + ":"));
+        wrong.splice(0, wrong.length, ...wrong.filter((m) => !m.startsWith(name + ":")));
+        if (!caught.some((m) => /pictures weigh .* more than 12/.test(m))) wrong.push(`control: a README of ${(all / 1048576).toFixed(2)} MB was not caught`);
+        console.log(`readme control: ${(all / 1048576).toFixed(2)} MB caught: ${caught.length} messages`);
+        continue;
+      }
       let s = await send("Page.captureScreenshot", { format: "png" });
       fs.writeFileSync(path.join(dir, `first-${name}.png`), Buffer.from(s.data, "base64"));
       const tall = await ev("Math.ceil(document.documentElement.scrollHeight)");

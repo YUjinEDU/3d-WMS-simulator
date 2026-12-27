@@ -45,8 +45,8 @@
 
 <table>
   <tr>
-    <td width="50%" valign="top"><b>PDA로 스캔</b><br>상자는 스캔해야 집은 것으로 셉니다. 선반에 무엇이 있는지 WMS가 틀릴 수도 있습니다.<br><img src="docs/img/film/3d-pda.webp" alt="가까이에서 본 피킹: 피커가 선반에서 신발 상자를 꺼내 PDA로 라벨을 스캔하고 토트에 넣는다" width="100%"></td>
-    <td width="50%" valign="top"><b>포장과 출고</b><br>포장대의 포장 담당, 뒤쪽 컨베이어, 문 앞에 선 트럭까지 이어집니다.<br><img src="docs/img/film/3d-packing.webp" alt="줄지어 선 포장대에서 포장 담당들이 일하고, 뒤쪽 컨베이어를 따라 상자가 상차 준비 구역의 케이지와 팔레트 쪽으로 간다" width="100%"></td>
+    <td width="50%" valign="top"><b>한 상자씩 피킹</b><br>상자는 PDA로 라벨을 스캔해야 집은 것으로 셉니다. 선반에 무엇이 있는지 WMS가 틀릴 수도 있습니다.<br><img src="docs/img/film/3d-pda.webp" alt="가까이에서 본 피킹: 피커가 선반 앞에서 신발 상자를 하나씩 꺼내 카트의 토트에 넣는다" width="100%"></td>
+    <td width="50%" valign="top"><b>포장과 출고</b><br>포장대에서 일하는 포장 담당과, 상자를 상차 준비 구역으로 옮기는 컨베이어.<br><img src="docs/img/film/3d-packing.webp" alt="줄지어 선 포장대에서 포장 담당들이 일하고, 뒤쪽 컨베이어를 따라 상자가 상차 준비 구역의 케이지와 팔레트 쪽으로 간다" width="100%"></td>
   </tr>
 </table>
 

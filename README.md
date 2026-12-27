@@ -45,8 +45,8 @@ off the shelf.
 
 <table>
   <tr>
-    <td width="50%" valign="top"><b>Scan with the PDA</b><br>A box counts once it is scanned, and the WMS can be wrong about what is on the shelf.<br><img src="docs/img/film/3d-pda.webp" alt="Close up: a picker takes a shoe box from the shelf, scans its label with a handheld PDA and puts it into the tote" width="100%"></td>
-    <td width="50%" valign="top"><b>Pack and ship</b><br>Packers at their benches, a belt to the build area, trucks at the doors.<br><img src="docs/img/film/3d-packing.webp" alt="Packers working at a row of packing benches; boxes ride a belt behind them towards the cages and pallets of the build area" width="100%"></td>
+    <td width="50%" valign="top"><b>Pick box by box</b><br>A box counts once its label is scanned on the PDA, and the WMS can be wrong about what is on the shelf.<br><img src="docs/img/film/3d-pda.webp" alt="Close up: a picker at the shelf takes shoe boxes one by one and puts them into the totes on the trolley" width="100%"></td>
+    <td width="50%" valign="top"><b>Pack and ship</b><br>Packers at their benches, and a belt that takes the cartons to the build area.<br><img src="docs/img/film/3d-packing.webp" alt="Packers working at a row of packing benches; boxes ride a belt behind them towards the cages and pallets of the build area" width="100%"></td>
   </tr>
 </table>
 
