@@ -10,6 +10,7 @@
 <h3 align="center"><a href="https://yujinedu.github.io/3d-WMS-simulator/">Open it in your browser</a></h3>
 
 <p align="center">
+  <a href="#your-own-orders-and-your-own-room">Your own orders</a> ·
   <a href="#what-you-can-do-in-it">What you can do</a> ·
   <a href="#try-it">Try it</a> ·
   <a href="#how-far-to-trust-it">How far to trust it</a> ·
@@ -17,8 +18,25 @@
   <a href="README.ko.md">한국어</a>
 </p>
 
-<!-- The first film: scripts/readme/opening_film.py, cuts from the frames of film:3d (picker and hall, CI run 52110718469; the bench view the site opens with, run 52108244160). Films of the 3D page: npm run film:3d (scripts/e2e/film_3d.js, CI job film-3d, a commit with [film:3d]); cameras and minutes in docs/simulator.md. -->
+<!-- The first film: cuts from the frames of film:3d (picker and hall, CI run 52110718469; the bench view the site opens with, run 52108244160): python -I scripts/readme/opening_film.py docs/img/film/3d-opening.webp 800 50 67 30 <picker>/src-picker:66:120:1 <bench>/src-packing:1:45:1 <hall>/src-hall:1:31:3:200 (the hall at 5 a second). Films of the 3D page: npm run film:3d (scripts/e2e/film_3d.js, CI job film-3d, a commit with [film:3d]); cameras and minutes in docs/simulator.md. -->
 <img src="docs/img/film/3d-opening.webp" alt="Three cuts from the simulator: a picker beside the trolley takes a shoe box from the shelf; a packer at the bench puts a carton on the belt; the whole hall from above with people at work" width="100%">
+
+## Your own orders and your own room
+
+Drop an order file from your shop or WMS, draw your room in seven numbers, and the simulator plays your day: how many
+people you need, why orders are late, and what changes if the shelves move. Your file stays on your computer.
+[Put in your own warehouse](docs/your-warehouse.md)
+
+<!-- Film: npm run film:room3d (scripts/e2e/film_room3d.js); its room and numbers are in docs/img/film/room3d.json. -->
+<img src="docs/img/film/room3d-en.webp" alt="Three cuts of your own room: in 3D a picker followed from behind takes a box from the shelf into the tote; on the people page the aisles are pressed up from 3 to 6 and the drawing grows; the same room in 3D from above with the crew of the answer at work" width="100%">
+
+<!-- Film: npm run film:race, drawn from the engine's own runs of the example day; its numbers are in docs/img/film/race.json. -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/film/race-dark-en.webp">
+  <img src="docs/img/film/race-light-en.webp" alt="The same 208 orders played with 2, 3 and 4 pickers side by side. Two finish at 13:41, three at 12:22, four at 12:18: 3 pickers and 2 packers are enough" width="100%">
+</picture>
+
+<sub>The third picker saves 79 minutes. The fourth saves 4. One real day of a shoe warehouse, 208 orders; over three tries the answer is *"3 pickers and 2 packers are enough: the last order is packed at 12:24 (12:17 to 12:32 over 3 tries)."*</sub>
 
 ## What you can do in it
 
@@ -57,23 +75,6 @@ off the shelf.
   </tr>
 </table>
 
-### Your own orders and your own room
-
-Drop an order file from your shop or WMS, draw your room in seven numbers, and the simulator plays your day: how many
-people you need, why orders are late, and what changes if the shelves move. Your file stays on your computer.
-[Put in your own warehouse](docs/your-warehouse.md)
-
-<!-- Film: npm run film:room3d (scripts/e2e/film_room3d.js); its room and numbers are in docs/img/film/room3d.json. -->
-<img src="docs/img/film/room3d-en.webp" alt="Your own room in 3D: a small warehouse drawn from seven numbers, its shelves holding the products of your file, and the pickers and packers of the answer working through your day" width="100%">
-
-<!-- Film: npm run film:race, drawn from the engine's own runs of the example day; its numbers are in docs/img/film/race.json. -->
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/film/race-dark-en.webp">
-  <img src="docs/img/film/race-light-en.webp" alt="The same 208 orders played with 2, 3 and 4 pickers side by side. Two finish at 13:41, three at 12:22, four at 12:18: 3 pickers and 2 packers are enough" width="100%">
-</picture>
-
-<sub>The third picker saves 79 minutes. The fourth saves 4. One real day of a shoe warehouse, 208 orders; over three tries the answer is *"3 pickers and 2 packers are enough: the last order is packed at 12:24 (12:17 to 12:32 over 3 tries)."*</sub>
-
 ## Try it
 
 **In your browser:** <https://yujinedu.github.io/3d-WMS-simulator/>. Nothing to install; the day is already running.
@@ -98,7 +99,7 @@ Then open <http://localhost:3001/>. Keys: <kbd>V</kbd> follow a person, <kbd>T</
 - **Checked against 2 million real picks** from another warehouse, data it was never built from: one person's pace comes
   close, but meeting a colleague in an aisle costs two to three times more here than it did there. Read the waiting as
   the worst case, aisles too narrow to pass. [How we checked](docs/data/model-check.md)
-- **Your own room is simpler than your building:** no walls, doors or refilling, and people pass each other freely there.
+- **Your own room is simpler than your building:** no pillars, inner walls, doors or refilling, and people pass each other freely there.
   Compare crew sizes with each other; read the clock times as a guide.
 
 All known gaps: [docs/product.md](docs/product.md#known-gaps-in-the-model).

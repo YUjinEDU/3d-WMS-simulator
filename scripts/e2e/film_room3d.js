@@ -1,11 +1,14 @@
 "use strict";
 // The film of a visitor's own room (CI, job film-room3d; the README's "Your own orders and your own room"), in three cuts, light,
 // English and Korean, about nine seconds, looping:
-//   1. the room in 3D, following a picker from behind while they take a box from the shelf (the first picture: the person large,
-//      the hand at the shelf), at 1x;
-//   2. the people page's room form: the drawing and the aisles, the + of the aisles pressed from FROM to the room's own number and
-//      the drawing growing with it;
+//   1. the room in 3D, following a picker from behind while they take a box from the shelf, at 5x: the moment chosen by rule in
+//      Node (findMoment: the first pick of a trip, so the tote is empty before and holds the box after; the pick ends inside the cut
+//      and the shelf's cell has a box less; nobody else within 1.5 m for the whole cut; of all such moments the one where the
+//      shelves round the pick hold most), and refused in the page when the page's picker is not at that moment;
+//   2. the people page's room form at 1440 px, where the drawing stands beside the steps: the + of the aisles pressed from FROM to
+//      the room's own number and the drawing growing with it, both whole in the picture;
 //   3. the same room in 3D from above, the answer's crew at work, at 60x.
+// The bar shows what a visitor sees while the day plays (Pause, the speed, the clock), though the film steps the player itself.
 // What the film shows is true: the room the form shows at the end of cut 2 is the room the 3D page plays (checked from the form's
 // address), and the crew in 3D is the crew the people answer names for that room (lab/tools/people.js on the example's file, the day
 // made as the page's button makes it: src/ask/engine/watchDay.js). docs/design/room-in-3d.md says how the room gets to 3D; the film
@@ -13,6 +16,7 @@
 // Then a WebP (film_webp.py), a still (a picture of cut 3) and room3d.json (the answer, the crew, the end tick, what was made).
 //
 //   node scripts/e2e/film_room3d.js [--lang=en,ko] [outDir]    pictures, films and room3d.json in outDir (scripts/e2e/out/film-room3d)
+//   node scripts/e2e/film_room3d.js --find [--day=file] [outDir]   the moment of cut 1 only (Node, no browser); the day kept in outDir/day.json
 //   node scripts/e2e/film_room3d.js --publish [outDir]         room3d-*.webp and room3d.json into docs/img/film/
 // Needs dist/ built, Chrome (CHROME_PATH), Python with Pillow (PYTHON), ffmpeg.
 // Exit 1 when a film is over its limit, not 8 to 10 s long, shows another room or crew than the answer's, or has pictures that do
@@ -31,10 +35,12 @@ const FROM = 3; // the aisles the form starts with in cut 2; pressed up to the r
 const EXAMPLE = "src/ask/examples/footwear-2023-01-12.csv";
 const FW = 1200, FH = 675, FPS = 15;
 const START = 1200; // twenty minutes in: people out in the aisles
-const SPEED = { follow: 1, over: 60 }; // seconds of the day a film second: speeds of the 3D page's bar (openRoom.js SPEEDS)
+const SPEED = { follow: 5, over: 60 }; // seconds of the day a film second: speeds of the 3D page's bar (openRoom.js SPEEDS)
 const SEC = { follow: 3.2, hold: 0.5, press: 0.55, end: 0.8, over: 3.0 };
-const LIMIT = { webp: 1.8e6, still: 250e3, minSec: 8, maxSec: 10 };
+const NEAR = 1.5, AFTER = 1.0; // m: nobody else this near the person followed; s: the cut goes on at least this long after the box is in the tote
+const LIMIT = { webp: 0.9e6, still: 250e3, minSec: 8, maxSec: 10 };
 const LADDER = [[1080, 72], [1080, 64], [960, 64], [960, 56], [880, 56], [880, 48]];
+const TICK = 0.25;
 const has = (cmd, a) => spawnSync(cmd, a, { stdio: "ignore" }).status === 0;
 const PYTHON = process.env.PYTHON || ["python3", "python"].find((p) => has(p, ["-I", "-c", "import PIL"])) || null;
 const size = (f) => fs.statSync(f).size;
@@ -61,12 +67,54 @@ async function dayText() {
   return { text, answer };
 }
 
+// The moment of cut 1, searched in the day as the 3D page plays it (RoomPlayer, the same sim, in Node), tick by tick from START.
+function findMoment(text) {
+  const { readDay } = require("../../src/core/session/yourDay");
+  const { RoomPlayer } = require("../../src/core/room/RoomPlayer");
+  const seen = readDay(text, (({ model, data }) => ({ model, data }))(require("../model_version")));
+  if (!seen.ok) throw Error("the day does not read: " + seen.why);
+  const player = new RoomPlayer(seen, { speed: 1 }), sim = player.sim;
+  player.advance(START);
+  const span = Math.round((SEC.follow * SPEED.follow) / TICK), late = span - Math.round((AFTER * SPEED.follow) / TICK);
+  const qtyAt = (loc) => (sim.trueInventory.locations.get(loc.id) || []).reduce((n, c) => n + (c.qty > 0 ? c.qty : 0), 0);
+  const fullness = (loc) => sim.locs.filter((l) => Math.hypot(l.sx - loc.sx, l.sz - loc.sz) <= 2.5).reduce((n, l) => n + qtyAt(l), 0);
+  const seenNow = (p) => p.active || p.phase !== "off_shift";
+  const prev = new Map(), open = [], found = [];
+  const refused = { near: 0, notDone: 0, late: 0, shelf: 0 };
+  while (sim.tickCount < player.endTick - span - 1) {
+    const n = sim.pickerCount;
+    for (let k = 0; k < n; k++) {
+      const p = sim.pickers[k], c = p.pickComponents || {}, look = (c.search || 0) + (c.interruption || 0), was = prev.get(k);
+      const reaching = p.phase === "transfer" && p.elapsed >= look;
+      if (reaching && p.stopCursor === 0 && !(was && was.reaching && was.stop === p.orderedStops?.[0])) {
+        const loc = p.orderedStops?.[0]?.loc;
+        if (loc && qtyAt(loc) > 0) open.push({ k, id: p.id, t0: sim.tickCount, elapsed: +p.elapsed.toFixed(3), look: +look.toFixed(3), pickDuration: +(p.pickDuration || 0).toFixed(3), loc, qty0: qtyAt(loc), full: fullness(loc), near: Infinity, done: null });
+      }
+      prev.set(k, { reaching, stop: p.orderedStops?.[0] });
+    }
+    for (let i = open.length - 1; i >= 0; i--) {
+      const m = open[i], age = sim.tickCount - m.t0, p = sim.pickers[m.k];
+      for (let j = 0; j < sim.pickerCount; j++) if (j !== m.k && seenNow(sim.pickers[j])) m.near = Math.min(m.near, Math.hypot(sim.pickers[j].x - p.x, sim.pickers[j].z - p.z));
+      if (m.done === null && p.stopCursor > 0) m.done = age;
+      if (age < span) continue;
+      open.splice(i, 1);
+      const why = m.near < NEAR ? "near" : m.done === null ? "notDone" : m.done > late ? "late" : !(qtyAt(m.loc) < m.qty0) ? "shelf" : null;
+      if (why) refused[why]++; else found.push(m);
+    }
+    player.advance(TICK);
+  }
+  found.sort((a, b) => b.full - a.full || a.t0 - b.t0);
+  if (!found.length) throw Error(`no moment in the day: a first pick of a trip, ending in the cut, nobody within ${NEAR} m (refused: ${JSON.stringify(refused)})`);
+  const { loc, ...best } = found[0];
+  return { ...best, near: +best.near.toFixed(2), loc: loc.id, moments: found.length, refused };
+}
+
 // The ring of a press on the form (a film-only element over the page).
 const RING = `(() => { const r = document.createElement("div"); r.id = "film-ring";
   Object.assign(r.style, { position: "fixed", width: "40px", height: "40px", marginLeft: "-20px", marginTop: "-20px", borderRadius: "50%", border: "3px solid #b83b0e", opacity: "0", pointerEvents: "none", zIndex: "2147483647" });
   document.body.append(r); window.__ring = (x, y, u) => Object.assign(r.style, { left: x + "px", top: y + "px", opacity: u < 0 ? "0" : String(0.9 * (1 - u)), transform: "scale(" + (0.5 + 0.9 * Math.max(0, u)) + ")" }); return true; })()`;
 
-async function film(cdp, url, lang, text, day, keep) {
+async function film(cdp, url, lang, text, day, moment, keep) {
   const { send, ev, waitFor } = cdp, cuts = { follow: [], form: [], over: [] };
   fs.rmSync(keep, { recursive: true, force: true });
   fs.mkdirSync(keep, { recursive: true });
@@ -88,16 +136,16 @@ async function film(cdp, url, lang, text, day, keep) {
   await ev("(() => { const x = document.querySelector('.fw_day .close'); if (x) x.click(); return true; })()");
   const speedTo = (v) => ev(`(() => { const s = document.querySelector("[data-room-speed]"); if (s) { s.value = "${v}"; s.dispatchEvent(new Event("change")); } return true; })()`);
   await speedTo(SPEED.follow);
-  await ev(`(__room.jump(${START}), true)`);
-  // 1. A picker at the shelf, reaching for the box (past the look along the shelf), with at least the cut's length of the pick left.
-  const found = await read(`(() => { const sim = __room.player.sim, n = __room.facts().people.length;
-    for (let i = 0; i < 4800; i++) {
-      for (let k = 0; k < n; k++) { const p = sim.pickers[k], c = p.pickComponents || {}, look = (c.search || 0) + (c.interruption || 0);
-        if (p.phase === "transfer" && p.elapsed > look + 0.2 && (p.pickDuration || 0) - p.elapsed > 1) return { k, tick: sim.tickCount, id: p.id, left: +((p.pickDuration || 0) - p.elapsed).toFixed(2) }; }
-      __room.player.advance(0.25);
-    }
-    return null; })()`);
-  if (!found) throw Error(`room3d ${lang}: no picker at a shelf in 20 minutes of the day`);
+  // The bar as a visitor sees it while the day plays (Pause): the player paused again without the bar saying so, the film steps it.
+  const playing = () => ev("(__room.pause(false), __room.player.paused = true, true)");
+  await playing();
+  // 1. The moment found in Node: the page's player taken to its tick, and refused when its picker is not there as in Node.
+  const found = moment;
+  const there = await read(`(() => { const sim = __room.player.sim; if (sim.tickCount > ${found.t0}) return { late: sim.tickCount };
+    __room.player.advance((${found.t0} - sim.tickCount) * ${TICK}); const p = sim.pickers[${found.k}];
+    return { tick: sim.tickCount, id: p.id, phase: p.phase, stop: p.stopCursor, elapsed: +p.elapsed.toFixed(3) }; })()`);
+  if (there.tick !== found.t0 || there.id !== found.id || there.phase !== "transfer" || there.stop !== 0 || Math.abs(there.elapsed - found.elapsed) > 1e-3)
+    throw Error(`room3d ${lang}: the page is not at the moment found in Node (${JSON.stringify(there)} for ${JSON.stringify(found)})`);
   await ev(`(__room.jump(0), __room.view("follow", ${found.k}), true)`);
   await settle();
   const follow = await read("__room.facts()");
@@ -109,6 +157,7 @@ async function film(cdp, url, lang, text, day, keep) {
   }
   // 3. The same room from above, the crew at work (the bar says the speed the film plays at; the player stays paused, the film steps it).
   await speedTo(SPEED.over);
+  await playing();
   await ev(`(__room.view("over"), __room.jump(${START}), true)`);
   await settle();
   const over = await read("({ facts: __room.facts(), bar: (document.querySelector('.room_bar') || {}).textContent || '', card: !!document.querySelector('.fw_day:not([hidden])') })");
@@ -121,7 +170,8 @@ async function film(cdp, url, lang, text, day, keep) {
   const end = await read("__room.facts()");
 
   // 2. The form: the room with FROM aisles, the + of the aisles pressed up to the room's own number, the drawing growing with it.
-  await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 900, deviceScaleFactor: 1, mobile: false });
+  const VW = 1440, VH = 900;
+  await send("Emulation.setDeviceMetricsOverride", { width: VW, height: VH, deviceScaleFactor: 1, mobile: false });
   const from = [FROM, ...ROOM.split("-").slice(1)].join("-");
   await send("Page.navigate", { url: `${url}${PATHS.people.slice(1)}?lang=${lang}&room=${from}` });
   await waitFor("document.readyState === 'complete' && !!document.querySelector('[data-ready]') && !!window.AskEngine", 60000);
@@ -129,18 +179,20 @@ async function film(cdp, url, lang, text, day, keep) {
   await ev("(document.documentElement.style.scrollBehavior = 'auto', document.documentElement.style.overflowAnchor = 'none', document.querySelector('#ask-room-open').click(), true)");
   await waitFor("!!document.querySelector('#ask-room-form .rm-stage svg.rm-plan') && !!document.querySelector('#rm-now-aisles')", 30000);
   await ev(RING);
-  // The scroll that has the aisles' row just under the drawing (which stays at the top of the window: room.css .rm-stage), and the
-  // box round both, 16:9, at least 560 px wide.
-  const at = await read(`(() => { const stage = document.querySelector('#ask-room-form .rm-stage'), row = document.querySelector('#rm-now-aisles').closest('.rm-field') || document.querySelector('#rm-now-aisles').parentElement;
-    const s0 = stage.getBoundingClientRect(), r0 = row.getBoundingClientRect();
-    scrollTo(0, Math.max(0, r0.top + scrollY - s0.height - 40));
-    const s = stage.getBoundingClientRect(), r = row.getBoundingClientRect();
-    return { stage: { x: s.left, y: s.top, w: s.width, h: s.height }, row: { x: r.left, y: r.top, w: r.width, h: r.height }, scroll: scrollY }; })()`);
+  // The drawing and the aisles' row (side by side at this width: room.css, container rm from 840 px), the scroll that has both
+  // in the window, and the box round both, 16:9, at least 640 px wide.
+  const at = await read(`(() => { const plan = () => document.querySelector('#ask-room-form svg.rm-plan'), row = () => document.querySelector('#rm-now-aisles').closest('.rm-field') || document.querySelector('#rm-now-aisles').parentElement;
+    const top = Math.min(plan().getBoundingClientRect().top, row().getBoundingClientRect().top) + scrollY;
+    scrollTo(0, Math.max(0, top - 24));
+    const s = plan().getBoundingClientRect(), r = row().getBoundingClientRect();
+    return { stage: { x: s.left, y: s.top, w: s.width, h: s.height }, row: { x: r.left, y: r.top, w: r.width, h: r.height }, scroll: scrollY, side: r.right <= s.left || s.right <= r.left }; })()`);
   await settle();
-  const pad = 16, x0 = Math.min(at.stage.x, at.row.x) - pad, x1 = Math.max(at.stage.x + at.stage.w, at.row.x + at.row.w) + pad;
+  if (!at.side) throw Error(`room3d ${lang}: the drawing and the aisles do not stand side by side at ${VW} px (${JSON.stringify(at)})`);
+  const pad = 24, x0 = Math.min(at.stage.x, at.row.x) - pad, x1 = Math.max(at.stage.x + at.stage.w, at.row.x + at.row.w) + pad;
   const y0 = Math.min(at.stage.y, at.row.y) - pad, y1 = Math.max(at.stage.y + at.stage.h, at.row.y + at.row.h) + pad;
-  const w = Math.min(1200, (900 * FW) / FH, Math.max(560, x1 - x0, ((y1 - y0) * FW) / FH)), h = (w * FH) / FW;
-  const box = { x: Math.max(0, Math.min(1200 - w, (x0 + x1) / 2 - w / 2)), y: Math.max(0, Math.min(900 - h, y1 - y0 > h ? y0 : (y0 + y1) / 2 - h / 2)), w, h };
+  const w = Math.min(VW, (VH * FW) / FH, Math.max(640, x1 - x0, ((y1 - y0) * FW) / FH)), h = (w * FH) / FW;
+  const box = { x: Math.max(0, Math.min(VW - w, (x0 + x1) / 2 - w / 2)), y: Math.max(0, Math.min(VH - h, y1 - y0 > h ? y0 : (y0 + y1) / 2 - h / 2)), w, h };
+  if (x1 - x0 > w + 1 || y1 - y0 > h + 1) throw Error(`room3d ${lang}: the drawing and the aisles do not fit one picture (${Math.round(x1 - x0)} x ${Math.round(y1 - y0)})`);
   const clip = () => ({ x: box.x, y: at.scroll + box.y, width: box.w, height: box.h, scale: FW / box.w });
   const plus = await read("(() => { const r = document.querySelector('#rm-now-aisles ~ .rm-plus').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()");
   const hold = async (sec, note) => { for (let i = 0, n = Math.round(sec * FPS); i < n; i++) await shot("form", clip(), { note: i === 0 ? note : undefined }); };
@@ -201,13 +253,20 @@ async function main() {
     console.log(`room3d: ${files.length} files into docs/img/film: ${files.join(", ")}`);
     return;
   }
-  if (!PYTHON) throw Error("Python with Pillow is needed (PYTHON=<path>)");
   const dist = path.join(ROOT, "dist");
-  if (!fs.existsSync(path.join(dist, "index.html"))) throw Error("dist/ is missing: run npm run build first");
+  if (!args.includes("--find")) {
+    if (!PYTHON) throw Error("Python with Pillow is needed (PYTHON=<path>)");
+    if (!fs.existsSync(path.join(dist, "index.html"))) throw Error("dist/ is missing: run npm run build first");
+  }
   fs.mkdirSync(out, { recursive: true });
   console.log("room3d: the people answer for the room in Node ...");
-  const { text, answer } = await dayText();
+  const { text, answer } = flag("day") ? { text: fs.readFileSync(flag("day"), "utf8"), answer: { text: "(--day)" } } : await dayText();
+  fs.writeFileSync(path.join(out, "day.json"), text);
   const day = JSON.parse(text);
+  console.log("room3d: the moment of the first cut, searched in the day in Node ...");
+  const moment = findMoment(text);
+  console.log(`room3d: ${moment.id} at tick ${moment.t0} (${moment.moments} moments kept, refused ${JSON.stringify(moment.refused)}): box in the tote after ${moment.done} ticks, nobody within ${moment.near} m, ${moment.full} pairs round the shelf`);
+  if (args.includes("--find")) return; // the moment only, no browser
   const { launch } = require("./cdp");
   const { start } = require("../../serve");
   const { server, url: at } = await start({ root: dist, host: "127.0.0.1", port: 0 }), url = at.endsWith("/") ? at : at + "/";
@@ -218,12 +277,12 @@ async function main() {
   const problems = [], report = { room: ROOM, from: FROM, file: EXAMPLE, speed: SPEED, start: START, answer: String(answer.text || "").slice(0, 600),
     crew: [day.scenario.pickers, day.scenario.packers], endTick: day.trial.endTick, minute: day.trial.minute,
     ref: spawnSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).stdout.trim(),
-    readme: `Three cuts: following a picker at ${SPEED.follow}x; the form, the aisles pressed from ${FROM} to ${ROOM.split("-")[0]}; the same room from above at ${SPEED.over}x, from minute ${START / 60}.`, films: {} };
+    moment, readme: `Three cuts: following a picker at ${SPEED.follow}x; the form, the aisles pressed from ${FROM} to ${ROOM.split("-")[0]}; the same room from above at ${SPEED.over}x, from minute ${START / 60}.`, films: {} };
   try {
     await cdp.send("Page.setBypassCSP", { enabled: true }); // the film's press ring, added from here; the pages are unchanged
     for (const lang of LANGS) {
       const keep = path.join(out, `frames-room3d-${lang}`);
-      try { await film(cdp, url, lang, text, day, keep); }
+      try { await film(cdp, url, lang, text, day, moment, keep); }
       catch (e) {
         problems.push(`room3d ${lang}: ${e.message}`);
         fs.writeFileSync(path.join(out, `error-room3d-${lang}.txt`), String(e.stack || e));
