@@ -50,7 +50,8 @@ const FILES = {
   ok(lim.aisles === L.aisles && lim.bays === L.bays && lim.widthM === L.aisleWidthM && lim.levels === L.levels && lim.perShelf === L.productsPerShelf, "limits are roomCount's");
   const inside = (g, l) => g.aisles >= l.aisles[0] && g.aisles <= l.aisles[1] && g.bays >= l.bays[0] && g.bays <= l.bays[1] && g.levels >= l.levels[0] && g.levels <= l.levels[1] && g.perShelf >= l.productsPerShelf[0] && g.perShelf <= l.productsPerShelf[1];
   const wide = { ...rc, LIMITS: Object.freeze({ aisles: [1, 20], bays: [1, 25], aisleWidthM: [0.8, 3], levels: [1, 8], productsPerShelf: [1, 60] }) };
-  for (const r of [rc, wide]) for (const n of [0, 1, 20, 58, 260, 855, 2654, 4985, 20000, 200000]) {
+  const narrow = { ...rc, LIMITS: Object.freeze({ aisles: [4, 12], bays: [3, 10], aisleWidthM: [1.2, 2.4], levels: [1, 6], productsPerShelf: [1, 40] }) }; // written here, so that the comparison does not move with the count's own
+  for (const r of [rc, wide, narrow]) for (const n of [0, 1, 20, 58, 260, 855, 2654, 4985, 20000, 200000]) {
     const g = Room.guess(r, n), places = g.aisles * 2 * g.bays * g.levels * g.perShelf;
     ok(inside(g, r.LIMITS), `guess for ${n} products outside the limits: ${JSON.stringify(g)}`);
     const most = r.LIMITS.aisles[1] * 2 * r.LIMITS.bays[1] * r.LIMITS.levels[1] * r.LIMITS.productsPerShelf[1];
@@ -59,8 +60,8 @@ const FILES = {
   // Widened limits: the steps, the typed values and the address take them as they come (30 m aisles, 20 aisles).
   const s = { aisles: 19, bays: 24, widthM: 2.9, levels: 7, perShelf: 59 };
   ok(Room.stepped(wide, "aisles", s, 1).aisles === 20 && Room.stepped(wide, "aisles", { ...s, aisles: 20 }, 1).aisles === 20, "widened: aisles step to 20 and stop");
-  ok(Room.readValue(wide, "length", "30", "m").bays === 25 && Room.readValue(rc, "length", "30", "m") === null, "widened: a 30 m aisle is taken, and refused under today's limits");
-  ok(Room.decode(wide, "20-30-1.5-8-60-m") && !Room.decode(rc, "20-30-1.5-8-60-m"), "widened: the address takes 20 aisles of 30 m");
+  ok(Room.readValue(wide, "length", "30", "m").bays === 25 && Room.readValue(narrow, "length", "30", "m") === null, "widened: a 30 m aisle is taken, and refused under narrower limits");
+  ok(Room.decode(wide, "20-30-1.5-8-60-m") && !Room.decode(narrow, "20-30-1.5-8-60-m"), "widened: the address takes 20 aisles of 30 m");
   // Each end of today's limits, through the steps.
   for (const [k, lo, hi] of [["aisles", L.aisles[0], L.aisles[1]], ["levels", L.levels[0], L.levels[1]], ["perShelf", L.productsPerShelf[0], L.productsPerShelf[1]]]) {
     ok(Room.stepped(rc, k, { ...s, [k]: lo }, -1)[k] === lo && Room.stepped(rc, k, { ...s, [k]: hi }, 1)[k] === hi, `${k}: steps stop at ${lo} and ${hi}`);

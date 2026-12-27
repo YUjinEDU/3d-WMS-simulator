@@ -2,6 +2,7 @@
 // The Korean table for roomWords.js (registered there as LANGS.ko): the same keys as its EN table (lab/test/test_rooms.js
 // checks), so that render(data, ctx, "ko") words the rooms answer in Korean.
 const FT = 0.3048;
+const { LIMITS } = require("./roomCount"); // the form's range, written once
 const num = (n) => Math.round(n).toLocaleString("ko-KR");
 const pctOf = (x) => { const a = Math.abs(100 * x); return `${a >= 1 ? a.toFixed(0) : a.toFixed(1)}%`; };
 const dir = (x) => (x < 0 ? "덜" : "더");
@@ -31,7 +32,7 @@ module.exports = {
   },
   rule: { "beside-packing": "잘 팔리는 상품이 포장대 옆 통로에", fronts: "잘 팔리는 상품이 모든 통로 앞쪽에", scattered: "상품이 순서 없이", unknown: "모름", given: "지금 상품이 있는 그 자리에" },
   ruleShort: { "beside-packing": "포장대 옆", fronts: "통로 앞쪽", scattered: "순서 없이", given: "지금 자리" },
-  withList: (w, C) => `${C}, 상품은 지금 있는 그 자리에`,
+  withList: (w, C, onlyProducts) => (onlyProducts ? `지금 상품이 있는 자리에서 ${C}` : `${C}, 상품은 지금 있는 그 자리에`),
   numbering: (w, C, groups) => `${C}: 목록의 칸 번호가 어떻게 매겨졌느냐에 달려 있습니다. ${groups.join(" ")} 어느 쪽인지 알려 주면 정해집니다.`,
   wayGroup: (w, way, v, pct) => `${w.wayName(w, way)}: ${v === "same" ? "거의 같게 걷습니다" : v === "unclear" ? "알 수 없습니다" : `${pct} ${v === "less" ? "덜" : "더"} 걷습니다`}.`,
   wayName: (w, way) => [way.bay1 === undefined ? "" : way.bay1 === "packing" ? "1번 칸이 포장대 쪽" : "1번 칸이 뒤쪽", way.sides === undefined ? "" : way.sides === "odd-even" ? "홀수 칸과 짝수 칸이 통로를 사이에 두고 마주 봄" : "양쪽이 각각 따로 번호를 매김", way.several === "farthest" ? "상품마다 가장 먼 자리에서 꺼냄" : ""].filter(Boolean).join(", "),
@@ -108,8 +109,8 @@ module.exports = {
     "          앞쪽에 포장대",
   ],
   fiveNumbers: [
-    "  aisles     통로가 몇 개인지 (4~12)",
-    "  length     통로 하나의 길이, 선반을 따라 (3.6~12m, 12~39ft)",
+    `  aisles     통로가 몇 개인지 (${LIMITS.aisles[0]}~${LIMITS.aisles[1]})`,
+    `  length     통로 하나의 길이, 선반을 따라 (${(LIMITS.bays[0] * 1.2).toFixed(1)}~${LIMITS.bays[1] * 1.2}m, ${Math.ceil(LIMITS.bays[0] * 1.2 / 0.3048)}~${Math.floor(LIMITS.bays[1] * 1.2 / 0.3048)}ft)`,
     "  width      통로 폭, 선반 사이의 빈 공간 (주지 않으면 1.5m)",
     "  shelves    선반이 몇 단인지 (1~6)",
     "  per-shelf  폭 1.2m(4ft) 선반 한 칸에 상품이 몇 가지 놓이는지 (주지 않으면 6)",

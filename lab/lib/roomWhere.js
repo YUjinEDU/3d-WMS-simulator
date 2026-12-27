@@ -50,18 +50,19 @@ function whereOf(locs, items, { gapsEmpty = false } = {}) {
     const bay = bayNumber(p.bay);
     return bay === null ? null : { aisle: aisleOf.get(p.aisle), bay, level: p.level === null ? 1 : levelOf.get(p.level), code };
   };
-  // Products as the order file names them (its "base|size" keys share the base's place), matched as joinOrders matches them.
+  // Products as the order file names them, matched as joinOrders matches them: the whole key ("base|size", a list by size),
+  // else its base (a list by product, where every size shares the base's place).
   const norms = normsOf(), listed = new Map();
   for (const [name, f] of norms) {
     const m = new Map();
     for (const it of locs.items) { const k = f(it.product); if (!m.has(k)) m.set(k, []); m.get(k).push(it.place); }
-    const hits = new Set(items.map((it) => String(it.sku).split("|")[0]).filter((p) => m.has(f(p)))).size;
+    const hits = new Set(items.map((it) => String(it.sku)).filter((p) => m.has(f(p)) || m.has(f(p.split("|")[0])))).size;
     if (!out.matchedBy || hits > out.matchedBy.hits) { out.matchedBy = { name, hits }; listed.clear(); for (const [k, v] of m) listed.set(k, v); out.norm = f; }
   }
   const f = out.norm, ordered = [...new Set(items.map((it) => String(it.sku)))].sort(natural);
   const usedKeys = new Set();
   for (const p of ordered) {
-    const k = f(p.split("|")[0]), codes = listed.get(k) ?? [], at = [...new Set(codes)].map(placeOf).filter(Boolean);
+    const k = listed.has(f(p)) ? f(p) : f(p.split("|")[0]), codes = listed.get(k) ?? [], at = [...new Set(codes)].map(placeOf).filter(Boolean);
     if (codes.length) usedKeys.add(k);
     if (!at.length) { out.unplaced.push(p); continue; }
     if (at.length > 1) out.several++;

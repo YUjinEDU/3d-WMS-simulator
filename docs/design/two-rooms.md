@@ -791,7 +791,7 @@ keeps it.
 
 ### No room stalls (liveness, 2026-12-27)
 
-`scripts/sweep_rooms.js` covers every room the form allows: 4 to 12 aisles, 3 to 10 bays, 1.2 to 2.4 m, 1 to 6 shelves
+`scripts/sweep_rooms.js` covers every room the form allowed until 2026-12-27 (the wide sample below covers the rest): 4 to 12 aisles, 3 to 10 bays, 1.2 to 2.4 m, 1 to 6 shelves
 and 1 to 40 products a shelf, with crews of 1 to 8. Each job is built as `people` builds it in a room of the file's own
 products and is watched by the strict watch:
 - gridlock and stalls of 600 s, silent stops of 3 s, locks and places;
@@ -819,6 +819,13 @@ and waiting places half an aisle pitch further south now ([the packing legs](#th
 the odd rooms did not change. The 187 runs of the same sample with an even number of aisles ran again
 (`sweep_rooms.js --run --aisles=even`, 1 process): **0 of 187 stuck, short or thrown**, 5.5 min of CPU. 12 ran out of
 hours without a finding, all crew 1 on the long days as before (`long_orders` 6, `morning_peak` 5, `single_lines` 1).
+
+**The wide sample (2026-12-27).** The form now takes 1 to 20 aisles of 2 to 25 bays ([the form's limits](#the-forms-limits-widened-2026-12-27)).
+`sweep_rooms.js --wide` draws its own sample by its own rules and seed (20261229, 200 runs): the corners of the new range at
+crews 8 and 1, then rooms with at least one side outside the old range (31 draws inside it were drawn again). It was committed
+and pushed as `33e8003` before the run; the old sample is unchanged. **0 of 200 stuck, short or thrown**, 4.3 min of CPU with 2
+processes. 12 ran out of hours without a finding: crews 1 and 2 on the long days (`long_orders` 5, `morning_peak` 6,
+`single_lines` 1).
 
 **Again after the waiting places were fixed (2026-12-27).** Every room's waiting places moved ([the waiting
 places](#the-waiting-places-found-and-fixed-2026-12-27)), so the whole sample ran again (`sweep_rooms.js --run`, 1 process):
@@ -859,6 +866,28 @@ for (const ask of q.asks) {
   - `skuMapping: "by-demand"` with such a room.
 - A shop where only one person fits in an aisle gets no crew from this engine (layout-study.md section 9, "Decided"):
   the form asks, and the count's busiest aisle gives the lower limit.
+
+### The form's limits (widened 2026-12-27)
+
+The aim was real small shops: 1 to 20 aisles, 2.4 to 30 m, crews 1 to 8. The form took 4 to 12 aisles of 3.6 to 12 m. Those
+limits were untested, not real. What was found at each:
+- **Aisles 1 to 20, bays 2 to 25 (2.4 to 30 m): now taken.** `roomCount.js LIMITS` is the one place the range is written;
+  `layout.js` and the rooms words read it, and `smallestChange` never suggests a room outside it.
+  - The floor builds at every corner. With 1 to 3 aisles the hall reaches north of the block, round the tables and waiting places.
+  - The packing legs are 10.8358 m a trip in all 150 rooms of `test_room_count.js` (1, 2, 3, 4, 5, 7, 8, 12, 13 and 20
+    aisles of 2.4, 3.6, 7.2, 12 and 30 m, three widths), and the engine's route equals the count's there.
+  - `room_metres.js --wide` (20 rooms by seed 20261229, each with a side outside the old range, 120 runs): every term holds;
+    the count is 97.0 % of what is walked (95.7 % in the old range: longer aisles make the packing legs a smaller share).
+  - Liveness: the wide sample below, 0 of 200 stuck.
+  - Speed: `countRoom` takes 32 ms in the largest room (20 aisles of 30 m, 6 shelves, 40 a shelf; 6,000 places), `fillRoom` 60
+    ms; the page counts per key press, so this is no limit.
+  - An aisle of 2 bays (2.4 m) is shorter than the 3 m before its mouth from which a walker counts as going in (`toteGrid.js
+    TOTE.ask`); with people passing freely this only decides who is "in the aisle" for the slow case.
+- **Still refused, with the reason in the refusal:** aisles narrower than 1.2 m (a person with a tote cannot turn round)
+  or wider than 2.4 m (not checked); more than 6 shelves (no reserve above, every one a pick shelf); more than 40 products
+  on a shelf of 1.2 m; more than 20 aisles or 25 bays (not tested); packing anywhere but the front (the only place the
+  floor builds). Crews 1 to 8 as before (the model's limit). A shop where only one person fits in an aisle gets no crew
+  (above).
 
 ### People in the visitor's own room (`people --room`, `why --room`, 2026-12-27)
 

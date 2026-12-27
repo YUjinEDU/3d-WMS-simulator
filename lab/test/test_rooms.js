@@ -147,7 +147,7 @@ test("refusals: exit 1 when the file or the room cannot answer, 2 for wrong use,
   const ko = cli(SHOP, "--now", "aisles=4 length=3.6 shelves=1", "--lang", "ko");
   assert.ok(ko.status === 1 && HANGUL.test(ko.stderr) && /15/.test(ko.stderr));
   for (const [args, said] of [
-    [["--now", "aisles=3 length=6 shelves=3"], /aisles=3: the count takes 4 to 12/],
+    [["--now", "aisles=21 length=6 shelves=3"], /aisles=21: the count takes 1 to 20/],
     [["--now", `${NOW} colour=red`], /colour/],
     [["--now", "aisles=4 shelves=3"], /length/],
     [["--then", "aisles=5"], /needs --now as well/],
@@ -266,8 +266,8 @@ test("the order of rows and the products' names change nothing", async () => {
 // The shop's own list (--where): written here from one of the block's own placements, with invented codes. Aisles "G07",
 // "G09", ... (named, not 1 to n, and put in number order), bays numbered from packing with odd and even facing each other,
 // shelves A, B, C from the floor up.
-function listOf(room, seed, { drop = 0, aisleNames = null, bayOf = null } = {}) {
-  const items = readTable(readTextInfo(SHOP, home).text, { keepBig: true }).items, inputs = rc.dayInputs(items);
+function listOf(room, seed, { drop = 0, aisleNames = null, bayOf = null, file = SHOP } = {}) {
+  const items = readTable(readTextInfo(file, home).text, { keepBig: true }).items, inputs = rc.dayInputs(items);
   const day = rc.prepareDay(inputs, rc.chooseDays(inputs, rooms.DAYS).chosen[0].day), a = rc.countRoom(room, day, { rule: "scattered", seed });
   const locs = rc.placesOf(a.room, a.geometry).locs, own = {}, rows = [];
   for (const [p, k] of a.slotOf) own[p] = locs[Math.floor(k / a.room.productsPerShelf)].id;
@@ -300,6 +300,12 @@ test("--where: a list made from the block's own placement gives back exactly the
   assert.match(said.answer, /^One aisle more, each 1\.2 m shorter, with your products where they stand today: /);
   near(said.data.rules[0].perDay[0].nowM, d.rules[0].perDay[0].nowM, 1e-9, "bay=1.2 is the same aisle of 5 bays: ");
   assert.ok(said.assumptions.some((x) => /5 bays of 1\.2 m: 6 m/.test(x)));
+  // A file whose products are "base|size" (the bundled example): a list by size is matched on the whole key.
+  const ex = listOf(rooms.readRoom("aisles=6 length=7.2 shelves=2").room, 2, { file: ONE_DAY });
+  fs.writeFileSync(path.join(home, "sizes.csv"), ex.text);
+  const bySize = (await call("rooms", { file: ONE_DAY, where: "sizes.csv", parts: PARTS, now: "length=7.2", then: "products=closed-up" }, { baseDir: home }));
+  assert.equal(bySize.data.where.unplaced, 0, JSON.stringify(bySize.data.where));
+  assert.match(bySize.answer, /^Products closed up towards packing, from where your products stand today: /);
   const ko = await ask({ where: "stock.csv", parts: PARTS, now: "length=6", then: "aisles=5 length=4.8" }, "ko");
   assert.ok(HANGUL.test(ko.answer) && KO.given.test(ko.answer), ko.answer);
 });
@@ -322,12 +328,12 @@ test("--where: the parts of a code asked in words, the room from the list, produ
   assert.ok(told.limit.some((x) => /^Your bays as you said: bay 1 at the back, each side numbered on its own\./.test(x)));
 });
 
-test("--where refusals in words: more than 12 aisles, a cross aisle, few products found, wrong --parts or --numbering", () => {
+test("--where refusals in words: more than 20 aisles, a cross aisle, few products found, wrong --parts or --numbering", () => {
   const here = rooms.readRoom(NOW);
   const put2 = (name, t) => { fs.writeFileSync(path.join(home, name), t); return name; };
-  const many = listOf(here.room, 2).text.split("\n").map((l, i) => (i > 0 && l ? l.replace(/,G\d\d-/, `,G${String(10 + (i % 13)).padStart(2, "0")}-`) : l)).join("\n");
+  const many = listOf(here.room, 2).text.split("\n").map((l, i) => (i > 0 && l ? l.replace(/,G\d\d-/, `,G${String(10 + (i % 21)).padStart(2, "0")}-`) : l)).join("\n");
   const a = cli(SHOP, "--where", put2("many.csv", many), "--parts", PARTS, "--now", "length=6");
-  assert.equal(a.status, 1, a.stderr); assert.match(a.stderr, /Your list has 13 aisles; the count takes one block of 4 to 12 aisles/);
+  assert.equal(a.status, 1, a.stderr); assert.match(a.stderr, /Your list has 21 aisles; the count takes one block of 1 to 20 aisles/);
   const cross = listOf(rooms.readRoom("aisles=4 length=12 shelves=3").room, 2, { bayOf: (n) => (n > 8 ? n + 4 : n) }).text;
   const b = cli(SHOP, "--where", put2("cross.csv", cross), "--parts", PARTS, "--now", "length=12");
   assert.equal(b.status, 1, b.stderr); assert.match(b.stderr, /skip 9 to 12 in every aisle.*cross aisle in the middle/);
