@@ -691,7 +691,8 @@ three named places and back, by hand. `scripts/test_tote.js`: scripted people (a
 reroutes, head on in the back cross aisle, three passing and five turning both ways at one place at 1.4–2.4 m) must
 finish within a bound from distance over speed and pick times, with detectors and footprints of their own (0.6 × 0.7 m
 from shoulders and a 60 × 40 tote, not the movement's numbers); the exit rule switched off must end face to face and
-fail. One picker, two orders: walked 38.60 m against 36.91 m on the lines by pencil; the 1.69 m more are the
+fail. One picker, two orders: walked 39.93 m against 38.24 m on the lines by pencil (38.60 against 36.91 before the
+tables stood centred on I/O, two-rooms.md "The packing legs"); the 1.69 m more are the
 keep-right lanes of the front cross aisle (four legs, at most 0.6 m each); each walking tick moves exactly speed × 0.25 s
 but one short tick at each of 12 points, none faster. `scripts/sweep_tote.js`: crews 1–8 × 1.2/1.4/1.6/1.8/2.4 m ×
 4/8/12 aisles, one hour each, with the strict watch.
@@ -1005,7 +1006,7 @@ fill ToteGrid's 658 lines.
 - **Shops where only one person fits in an aisle**: this engine gives no number of people for them. The form asks,
   and the count (`lab/lib/roomCount.js`) gives the busiest aisle's minutes as a lower limit (product-rooms).
 - **Tests.** `scripts/test_tote.js` now holds the free mode's checks. The yardsticks that leaned on single file are
-  replaced: one picker against a pencil sum (two orders, 38.60 m walked against 36.91 m on the lines plus at most 0.6 m
+  replaced: one picker against a pencil sum (two orders, 39.93 m walked against 38.24 m on the lines plus at most 0.6 m
   on each of four lane legs), and planted errors that must fail (a step 10 % short, people blocking a step, a picker
   counting itself as company).
 

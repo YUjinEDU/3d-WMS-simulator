@@ -5,6 +5,10 @@
 const assert = require("node:assert/strict");
 const rc = require("../lib/roomCount");
 
+// The packing legs of one trip by hand (scripts/test_floor.js, test_tote.js A): from the first waiting place 1.2 m to the
+// walkway, 0.9 + 1.2 m along it to I/O's row, 2.55 m to I/O (5.85); from I/O 3.75 - 1.6 m along its row, then straight
+// hypot(1.6, 0.9) to the unload place (3.986); back: 1.2 to the walkway, 1.2 along it, 1.2 back (3.6). 13.436 m.
+const K = 5.85 + (2.15 + Math.hypot(1.6, 0.9)) + 3.6;
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} is not ${b} (within ${tol})`);
 // A day of orders from compact rows: [order, product, qty, day, minute].
 const itemsOf = (rows) => rows.map(([order, sku, qty, day = "2026-01-05", t = 0], row) => ({ line: row + 2, row, order, sku, qty, time: t, day }));
@@ -18,13 +22,15 @@ const FOUR = { aisles: 4, aisleLengthM: 6, aisleWidthM: 1.5, levels: 4 };
 const NARROW = { aisles: 7, aisleLengthM: 7.2, aisleWidthM: 1.2, levels: 2, productsPerShelf: 6 };
 const WIDE = { ...NARROW, aisleWidthM: 2.4 };
 
-/** One order of the given places in a room: the metres of its one trip (a list of the places it stands at). */
+/** One order of the given places in a room: the metres of its one trip from I/O and back (a list of the places it stands at);
+ *  the packing legs, the same on every trip, are left out here and checked on their own below. */
 function oneOrder(room, placeIds) {
   const rows = placeIds.map((_, k) => ["O1", "P" + k, 1]), list = Object.fromEntries(placeIds.map((id, k) => ["P" + k, id]));
   const r = rc.countRoom(room, prep(rows, "2026-01-05", { toteUnits: Math.max(4, placeIds.length) }), { rule: "given", list });
   assert.ok(r.ok, r.problems.join("; "));
   assert.equal(r.walking.trips, 1);
-  return r.walking.metres;
+  near(r.walking.packingLegsM, K, 1e-12, "one trip, one packing legs");
+  return r.walking.metres - K;
 }
 
 const cases = [];
@@ -76,13 +82,14 @@ test("pencil: the review's case, 24 trips for one product, both maps", () => {
   assert.equal(day.trips.length, 24);
   const guessed = rc.compareRooms(NARROW, WIDE, day, { rule: "sellers" });
   assert.equal(guessed.now.fit.places, 1008);
-  near(guessed.now.walking.perTripM, 8.1, 1e-9, "narrow, guessed"); near(guessed.changed.walking.perTripM, 10.5, 1e-9, "wide, guessed");
-  near(guessed.now.walking.metres, 194.4, 1e-9, "narrow total"); near(guessed.diff.metres, 252 - 194.4, 1e-9, "the difference");
+  // Each trip also walks the packing legs K, the same in both rooms; the difference stays.
+  near(guessed.now.walking.perTripM, 8.1 + K, 1e-9, "narrow, guessed"); near(guessed.changed.walking.perTripM, 10.5 + K, 1e-9, "wide, guessed");
+  near(guessed.now.walking.metres, 194.4 + 24 * K, 1e-9, "narrow total"); near(guessed.diff.metres, 252 - 194.4, 1e-9, "the difference");
   // Actual: narrow at the back of the middle aisle, bay 1: 2 x (1.25 + 6.6) = 15.7; wide at its front: 2 x (1.25 + 0.6) = 3.7.
   // The list needs to name only the products the day orders; the others stand anywhere else and do not walk today.
   const at = (room, id) => rc.countRoom(room, day, { rule: "given", list: { S0073: id } });
-  near(at(NARROW, "04-N-01-1").walking.perTripM, 15.7, 1e-9, "narrow, actual");
-  near(at(WIDE, "04-N-06-1").walking.perTripM, 3.7, 1e-9, "wide, actual");
+  near(at(NARROW, "04-N-01-1").walking.perTripM, 15.7 + K, 1e-9, "narrow, actual");
+  near(at(WIDE, "04-N-06-1").walking.perTripM, 3.7 + K, 1e-9, "wide, actual");
 });
 
 test("trips: next fit by units, big orders cut in totes, rows in any order", () => {
@@ -149,20 +156,21 @@ test("pencil: how long the busiest aisle is occupied, and its share of the day's
   //   The count's own route goes in and out from the front (10.8 m inside; through would need the long way round), but the
   //   limit takes the least any way needs: 6 m.
   // Aisle 2: 3 visits x 15.1 + 3 further units x 0.9 + 7.2 m / 1.2 m/s = 45.3 + 2.7 + 6 = 54 s = 0.9 min. Other aisles: 0.
-  // Walking: trip 1 8.7 m (the pilot's hand number), trip 2 2.5 + 2 x (8.75 - 2.1) + 2.5 = 18.3 m; 27 m = 22.5 s.
-  // Worked: 22.5 + 45.3 + 2.7 = 70.5 s = 1.175 min; the busiest aisle's share 0.9 / 1.175.
+  // Walking: trip 1 8.7 m (the pilot's hand number), trip 2 2.5 + 2 x (8.75 - 2.1) + 2.5 = 18.3 m; 27 m, and the packing legs
+  // 2 K: (27 + 2 K) / 1.2 s. Worked: that + 45.3 + 2.7 s; the busiest aisle's share 0.9 min of it.
   const rows = [["O1", "P0", 3, "2026-01-05", 0], ["O2", "P0", 2, "2026-01-05", 1], ["O2", "P1", 1, "2026-01-05", 1]];
   const list = { P0: "02-N-05-2", P1: "02-S-01-1" };
   const r = rc.countRoom(FOUR, prep(rows), { rule: "given", list }), o = r.occupancy;
   assert.equal(r.walking.trips, 2);
-  near(r.walking.metres, 27, 1e-9, "walking");
+  near(r.walking.metres, 27 + 2 * K, 1e-9, "walking");
+  const worked = ((27 + 2 * K) / 1.2 + 45.3 + 2.7) / 60;
   assert.deepEqual(o.perAisle.map((a) => a.visits), [0, 3, 0, 0]);
   assert.deepEqual(o.perAisle.map((a) => a.units), [0, 6, 0, 0]);
   near(o.perAisle[1].walkM, 7.2, 1e-9, "least walking inside aisle 2");
   near(o.busiest.minutes, 0.9, 1e-9, "aisle 2 occupied");
   assert.equal(o.busiest.aisle, 2);
-  near(o.workedMinutes, 1.175, 1e-9, "people-minutes worked");
-  near(o.busiest.share, 0.9 / 1.175, 1e-9, "share");
+  near(o.workedMinutes, worked, 1e-9, "people-minutes worked");
+  near(o.busiest.share, 0.9 / worked, 1e-9, "share");
   assert.deepEqual(o.busiest.products.map((p) => [p.product, p.visits, p.place]), [["P0", 2, "02-N-05-2"], ["P1", 1, "02-S-01-1"]]);
   // Seconds as given: 10 s a visit and nothing for further units: 30 + 6 = 36 s.
   near(rc.countRoom(FOUR, prep(rows, "2026-01-05", { visitSec: 10, unitSec: 0 }), { rule: "given", list }).occupancy.busiest.minutes, 0.6, 1e-9, "own seconds");
@@ -190,15 +198,15 @@ test("pencil: best sellers at the fronts of all aisles, against the aisles besid
   //   into the aisle, against 0.6 m in and 2.5 m across for aisle 2 or 4), so the trip is in and out of aisle 3 to bay 4's
   //   middle, x 5.7: 2 x (8.75 - 5.7) = 6.1 m.
   // Fronts: P48 goes to the next front bay, the aisles 2.5 m across first, shelf 2 first, the id first: 02-N-05-2. The trip:
-  //   2.5 across to aisle 2, 2 x (8.75 - 6.9) = 3.7 in and out, 2.5 back to aisle 3, 3.7 in and out: 12.4 m.
+  //   2.5 across to aisle 2, 2 x (8.75 - 6.9) = 3.7 in and out, 2.5 back to aisle 3, 3.7 in and out: 12.4 m. Each with one trip's packing legs.
   const rows = Array.from({ length: 49 }, (_, k) => [`H${k}`, `P${k}`, 100 - k, "2026-01-04", k]);
   rows.push(["A1", "P0", 1, "2026-01-05", 0], ["A1", "P48", 1, "2026-01-05", 0]);
   const day = prep(rows), at = (r, p) => rc.placesOf(r.room, r.geometry).locs[Math.floor(r.slotOf.get(p) / r.room.productsPerShelf)].id;
   const beside = rc.countRoom(FOUR, day, { rule: "sellers" }), front = rc.countRoom(FOUR, day, { rule: "fronts" });
   assert.deepEqual([at(beside, "P0"), at(beside, "P47"), at(beside, "P48")], ["03-N-05-2", "03-S-05-4", "03-N-04-2"]);
   assert.deepEqual([at(front, "P0"), at(front, "P47"), at(front, "P48")], ["03-N-05-2", "03-S-05-4", "02-N-05-2"]);
-  near(beside.walking.metres, 6.1, 1e-9, "beside packing first");
-  near(front.walking.metres, 12.4, 1e-9, "fronts");
+  near(beside.walking.metres, 6.1 + rc.PACKING_LEGS_M, 1e-9, "beside packing first");
+  near(front.walking.metres, 12.4 + rc.PACKING_LEGS_M, 1e-9, "fronts");
   assert.throws(() => { const r = rc.countRoom(FOUR, prep([["A", "P0", 1]]), { rule: "fronts" }); if (r.problems.length) throw Error(r.problems[0]); }, /other days/);
 });
 
