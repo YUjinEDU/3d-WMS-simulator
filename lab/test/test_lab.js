@@ -1620,7 +1620,7 @@ test("people: a day that climbs starts the sentence with the first crew done wit
   assert.match(long.words.answer, /^7 pickers and 1 packer get this day out by \d\d:\d\d \(fewer do not get it done in a working day\), 8 and 1 by /);
   const none = ask(Q({ packers: null, little: undefined, climb: true }), climbModel(6000));
   assert.equal(none.decision.climb.fits, false);
-  assert.match(none.words.answer, /^No crew of up to 8 and 8 gets this day out in a working day of 8 hours\. The largest that still helps, 8 pickers and 1 packer, is done at \d\d:\d\d\.$/);
+  assert.match(none.words.answer, /^No crew of up to 8 pickers and 8 packers gets this day out in a working day of 8 hours\. The largest that still helps, 8 pickers and 1 packer, is done at \d\d:\d\d\.$/);
   assert.ok(!/Say when/.test(none.words.answer));
   // The user's packers: only pickers climb.
   const given = ask(Q({ packers: 2, little: undefined, climb: true }), climbModel(300));
