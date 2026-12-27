@@ -26,9 +26,10 @@ const hhmm = (min) => `${String(Math.floor((min % 1440) / 60)).padStart(2, "0")}
 
 /** readOrders on a text, then by demand when the SKUs are none of the warehouse's; throws one sentence listing what is wrong. */
 function readTimes(textIn, warehouse, options) {
-  let read = readOrders(textIn, warehouse, options), mapping = false;
+  // A row is one visit (the base job's lineRule): the size limit counts rows, as splitDays does, not the units a row holds. (countBy is not an option of the trial, so it is added here.)
+  let read = readOrders(textIn, warehouse, { ...options, countBy: "visits" }), mapping = false;
   if (!read.ok && options.skuMapping === undefined) {
-    const mapped = readOrders(textIn, warehouse, { ...options, skuMapping: "by-demand" });
+    const mapped = readOrders(textIn, warehouse, { ...options, countBy: "visits", skuMapping: "by-demand" });
     if (mapped.ok) [read, mapping] = [mapped, true];
     else if (read.errors.every((e) => /not in this warehouse/.test(e))) read = mapped;
   }
@@ -57,8 +58,7 @@ function open(source, input, warehouse) {
   const start = input.start === undefined ? null : clockMin(input.start);
   if (input.start !== undefined && start === null) throw Error(`start "${input.start}" is not a clock time like 08:00`);
   const size = itemSpace(input), options = { ...(input.columns && { columns: input.columns }), ...(input.skuMapping && { skuMapping: input.skuMapping }), ...(input.dateOrder && { dateOrder: input.dateOrder }),
-    linesPerWave: size.linesPerWave, waveWindowMin: input.waveWindowMin ?? DEFAULTS.waveWindowMin,
-    countBy: "visits" }; // a row is one visit (the base job's lineRule): the size limit counts rows, as splitDays does, not the units a row holds
+    linesPerWave: size.linesPerWave, waveWindowMin: input.waveWindowMin ?? DEFAULTS.waveWindowMin };
   const cut = (extra) => splitDays(text, { start, columns: input.columns, dateOrder: input.dateOrder, sourceNote: note, ...extra });
   const refuse = (d) => { if (d.stage === "table") readTimes(text, warehouse, options); throw Error(d.errors[0]); }; // rows the reader refuses are worded by it
   // The whole file once, at its largest day that fits; that gives the days, and the answer for the file of one day or the one day asked for.
