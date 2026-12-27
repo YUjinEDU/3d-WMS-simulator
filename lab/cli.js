@@ -248,7 +248,7 @@ async function main(argv) {
   try { check(tool.schema, request, name); } catch (e) { throw wrong(plain ? refusedValue(tool, fields, e) : `${e.message}. ${CMD} ${name} --help shows what it takes.`); }
   // Ctrl+C: say what is kept. Trials that finished are saved one by one and are not run again when the same is asked.
   process.once("SIGINT", () => { process.stderr.write("\nStopped. Trials that finished are kept; ask the same again and it goes on from there.\n"); process.exit(130); });
-  const answer = await call(name, request, { baseDir, ...(jobs && { jobs }), onProgress: (done, total) => process.stderr.write(`${done} of ${total} tries done\n`) });
+  const answer = await call(name, request, { baseDir, cmd: CMD, fileShown: plain ? quote(arg) : undefined, ...(jobs && { jobs }), onProgress: (done, total) => process.stderr.write(`${done} of ${total} tries done\n`) });
   // Text for a plain file (people and why write their own; check_orders in checkWords.js); JSON with --json, an --out ending in .json, or JSON input.
   const asJson = !plain || flags.json || /\.json$/i.test(flags.out ?? "");
   const words = typeof answer.text === "string" ? answer.text : name === "check_orders" ? checkText(answer, { cmd: CMD, file: arg, columns: fields.columns, day: fields.day, which: fields.which }) : null;
@@ -265,7 +265,7 @@ function value(text) {
 // Output into a pipe that closes early (| more, | head): stop quietly.
 process.stdout.on("error", (e) => { if (e.code !== "EPIPE") process.stderr.write(`Error: the answer could not be written (${e.message}).\n`); process.exit(e.code === "EPIPE" ? 0 : 1); });
 main(process.argv.slice(2)).catch((e) => {
-  const shown = e instanceof WrongUse ? e : plainError(e);
+  const shown = e instanceof WrongUse ? e : e.usage ? wrong(e.message) : plainError(e); // a tool's usage: true is wrong use too (rooms: a room it cannot read)
   process.stderr.write(`Error: ${shown.message}\n`);
   process.exitCode = shown instanceof WrongUse ? 2 : 1;
 });

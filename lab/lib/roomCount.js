@@ -245,7 +245,17 @@ function mulberry32(seed) {
 
 const bySales = (m) => (a, b) => { const x = m.get(a), y = m.get(b); return y.units - x.units || y.lines - x.lines || (x.first < y.first ? -1 : x.first > y.first ? 1 : 0) || byKey(a, b); };
 /** Products in the order they take the places along the walk, by a rule that needs no room: sellers or scattered. */
+// The order products take places in depends only on the day and the rule (and the seed), not on the room: kept per day.
+const RANKS = new WeakMap();
 function rankProducts(day, places) {
+  let m = RANKS.get(day);
+  if (!m) RANKS.set(day, m = new Map());
+  const key = places.rule === "scattered" ? `scattered ${places.seed ?? 1}` : places.rule === "fronts" ? "sellers" : places.rule;
+  let r = m.get(key);
+  if (!r) { r = rankOnce(day, places); if (r.order) Object.freeze(r.order); m.set(key, r); }
+  return r;
+}
+function rankOnce(day, places) {
   const all = day.products.slice();
   if (places.rule === "sellers" || places.rule === "fronts") {
     if (!day.otherDays) return { problem: "best sellers next to packing needs other days in the file to tell them by; this file has one day, and that day's own sales would be hindsight. Give a location list, or use scattered" };
@@ -526,10 +536,12 @@ function assumedOf(room, day, places) {
  * 0.9 % less (scripts/room_changes.js d and d2).
  * Products in the middle room are carried over from the room now as into the changed room (a list or a scattered map), or
  * ranked as in both (best sellers).
+ * opts: { parts: true | "exact" (only when the room in between is a real one) | false, closeUp: true | false }, to leave out
+ * what will not be shown (both counted by default).
  * closeUp: the room now with its products closed up towards packing in their order along the walk, the spare places all at
  * the far end: what leaving the farthest places empty gives without moving a shelf (null when the room has no spare place).
  */
-function compareRooms(now, changed, day, places = { rule: "sellers" }) {
+function compareRooms(now, changed, day, places = { rule: "sellers" }, { parts: wantParts = true, closeUp: wantCloseUp = true } = {}) {
   const a = countRoom(now, day, places);
   // A list and a scattered map are carried over (products keep their order along the walk); best sellers fill both rooms
   // by the same ranking, which is the same thing.
@@ -549,14 +561,16 @@ function compareRooms(now, changed, day, places = { rule: "sellers" }) {
     // Equal numbers of places: the middle room is the larger room itself (so the places part is exactly 0).
     const same = target === big.fit.places;
     const shape = same ? big.room : { ...formOf(big.room), aisleLengthM: bays === big.room.bays ? big.room.aisleLengthM : +(bays * PILOT.bayLen).toFixed(1) };
-    const m = same ? big : countRoom(shape, day, places, { slotOf: carried ? a.slotOf : null, emptyBack });
-    if (m.ok) {
+    // opts.parts "exact": the room in between only when it is a real one (what the page shows); false: none.
+    const m = !wantParts || (wantParts === "exact" && emptyBack !== 0) ? null : same ? big : countRoom(shape, day, places, { slotOf: carried ? a.slotOf : null, emptyBack });
+    if (m && m.ok) {
       const placesPart = smaller ? walk(a, m) : walk(m, b), shapePart = smaller ? walk(m, b) : walk(a, m);
       // exact: the middle room is a real room of whole bays with exactly that number of places. When part of a bay row is left
       // empty instead, the split was not close to an exact pair (docs/design/two-rooms.md), and the page does not show it.
       parts = { exact: emptyBack === 0, middle: { shapeOf: smaller ? "now" : "changed", aisles: big.room.aisles, bays, placesInUse: target, emptyBack, metres: m.walking.metres }, places: placesPart, shape: shapePart };
     }
-    if (a.fit.spare > 0 && carried) {
+    if (!wantCloseUp) closeUp = null;
+    else if (a.fit.spare > 0 && carried) {
       const c = countRoom(now, day, places, { slotOf: a.slotOf, limit: a.slotOf.size });
       if (c.ok) closeUp = { walking: c.walking, diff: walk(a, c), placesInUse: a.slotOf.size };
     } else if (a.fit.spare > 0) closeUp = { walking: a.walking, diff: walk(a, a), placesInUse: a.fit.products }; // best sellers stand closed up already (both readings)

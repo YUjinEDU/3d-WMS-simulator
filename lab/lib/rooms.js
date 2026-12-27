@@ -1,0 +1,202 @@
+"use strict";
+// The rooms tool's data: the room as a person types it, read into roomCount's form, and the two rooms counted on the file's
+// days under the rules for where products stand. No sentences here (roomWords.js words them) and no files (lab/tools/rooms.js
+// reads the file). Pure, like roomCount.js.
+//
+//   const now = readRoom("aisles=8 length=12 shelves=5 per-shelf=6"), then = readRoom("aisles=9 length=10.8", now);
+//   const data = compare(inputs, now, then, { productsKept, pass });   // inputs: roomCount.dayInputs(items)
+//
+// A room: { aisles, length, width, shelves, perShelf, buildingWidth, buildingDepth, products } as text ("key=value ...",
+// lengths in m or ft) or as an object of the same keys (numbers in metres, or strings with a unit). `products` says where
+// products stand: beside-packing (best sellers in the aisles beside packing, the pilot's rule), fronts (best sellers at the
+// front of every aisle), scattered (in no order) or unknown; in the room after a change also closed-up (the products moved
+// up towards packing in their order, the far places left empty).
+const rc = require("./roomCount");
+
+const FT = 0.3048, MARGIN = 0.02, DAYS = 20, SEEDS = [1, 2, 3], WIDTH = 1.5, PER_SHELF = rc.PILOT.productsPerShelf;
+const RULES = ["beside-packing", "fronts", "scattered"];
+const WHERE = new Set([...RULES, "unknown"]), WHERE_THEN = new Set([...RULES, "closed-up"]);
+const KEYS = { aisles: "aisles", aisle: "aisles", length: "length", aislelength: "length", long: "length", width: "width", aislewidth: "width", wide: "width",
+  shelves: "shelves", shelf: "shelves", levels: "shelves", high: "shelves", pershelf: "perShelf", productspershelf: "perShelf", onashelf: "perShelf",
+  building: "building", buildingwidth: "buildingWidth", buildingdepth: "buildingDepth", products: "products", stand: "products", unit: "unit" };
+const RULE_NAMES = { "beside-packing": "beside-packing", besidepacking: "beside-packing", nearest: "beside-packing", sellers: "beside-packing", fronts: "fronts", front: "fronts",
+  scattered: "scattered", random: "scattered", unknown: "unknown", "closed-up": "closed-up", closedup: "closed-up" };
+
+/** A refusal in words: what was typed and what is wanted. code and values let roomWords.js say it in another language. */
+// usage: the input does not fit the tool (exit 2); otherwise the file cannot answer it (exit 1).
+class RoomError extends Error { constructor(code, values, usage = true) { super(code); Object.assign(this, { code, values, usage }); } }
+
+/** "12", "12m", "40 ft", "40'", 12 -> { m, unit } (unit "ft" or "m" as given; a bare number is metres). */
+function lengthOf(key, v) {
+  if (typeof v === "number" && Number.isFinite(v) && v > 0) return { m: v, unit: null };
+  const t = String(v).trim().toLowerCase().replace(",", ".");
+  const x = /^(\d+(?:\.\d+)?)\s*(m|metres?|meters?|ft|feet|foot|')?$/.exec(t);
+  if (!x || !(Number(x[1]) > 0)) throw new RoomError("notLength", { key, value: String(v) });
+  const ft = x[2] && /^(ft|feet|foot|')$/.test(x[2]);
+  return { m: ft ? Number(x[1]) * FT : Number(x[1]), unit: ft ? "ft" : x[2] ? "m" : null };
+}
+function wholeOf(key, v, lo, hi) {
+  const n = typeof v === "number" ? v : /^\d+$/.test(String(v).trim()) ? Number(String(v).trim()) : NaN;
+  if (!Number.isInteger(n)) throw new RoomError("notWhole", { key, value: String(v), lo, hi });
+  if (n < lo || n > hi) throw new RoomError("outOfRange", { key, value: n, lo, hi });
+  return n;
+}
+
+/** Text or object -> { key: raw value }, keys as roomCount's form names them. */
+function fieldsOf(spec) {
+  if (spec === undefined || spec === null || spec === "") return {};
+  const out = {};
+  const put = (k, v) => {
+    const key = KEYS[String(k).toLowerCase().replace(/[-_\s]/g, "")];
+    if (!key) throw new RoomError("unknownKey", { key: String(k) });
+    if (key === "building") {
+      // "30x20", "30 x 20 m", "100ft x 65ft": a unit after the second number counts for the first too
+      const x = /^\s*([\d.,]+)\s*(m|ft|')?\s*[x×*]\s*([\d.,]+)\s*(m|ft|')?\s*$/i.exec(String(v));
+      if (!x) throw new RoomError("notBuilding", { value: String(v) });
+      out.buildingWidth = x[1] + (x[2] ?? x[4] ?? ""); out.buildingDepth = x[3] + (x[4] ?? x[2] ?? "");
+    } else out[key] = v;
+  };
+  if (typeof spec === "object") for (const [k, v] of Object.entries(spec)) put(k, v);
+  else for (const tok of String(spec).trim().split(/[\s,;]+(?=[a-z_-]+\s*[=:])/i)) {
+    const at = tok.search(/[=:]/);
+    if (at < 1) throw new RoomError("notPair", { token: tok });
+    put(tok.slice(0, at).trim(), tok.slice(at + 1).trim().replace(/[,;]+$/, ""));
+  }
+  return out;
+}
+
+/**
+ * The room as typed -> { room (roomCount's form), products (where they stand), unit, given (the numbers as typed, for
+ * saying back), notes (codes: a length counted as whole bays, a default used) }. base: the room now, for --then (only what
+ * changes is typed).
+ */
+function readRoom(spec, base = null) {
+  const f = fieldsOf(spec), notes = [];
+  if (base && !Object.keys(f).length) throw new RoomError("thenEmpty", {});
+  const unitGiven = f.unit === undefined ? null : String(f.unit).toLowerCase() === "ft" || String(f.unit).toLowerCase() === "feet" ? "ft" : String(f.unit).toLowerCase() === "m" ? "m" : (() => { throw new RoomError("notUnit", { value: String(f.unit) }); })();
+  const asLength = (k, v) => { const l = lengthOf(k, typeof v === "number" && unitGiven === "ft" ? `${v}ft` : v); return l; };
+  let unit = base?.unit ?? unitGiven ?? null;
+  const len = {};
+  for (const k of ["length", "width", "buildingWidth", "buildingDepth"]) if (f[k] !== undefined) { len[k] = asLength(k, f[k]); if (len[k].unit === "ft" || unitGiven === "ft") unit = "ft"; else if (!unit && len[k].unit === "m") unit = "m"; }
+  const was = base ? base.values : {};
+  const v = { ...was };
+  if (f.aisles !== undefined) v.aisles = wholeOf("aisles", f.aisles, rc.LIMITS.aisles[0], rc.LIMITS.aisles[1]);
+  if (f.shelves !== undefined) v.shelves = wholeOf("shelves", f.shelves, rc.LIMITS.levels[0], rc.LIMITS.levels[1]);
+  if (f.perShelf !== undefined) v.perShelf = wholeOf("perShelf", f.perShelf, rc.LIMITS.productsPerShelf[0], rc.LIMITS.productsPerShelf[1]);
+  for (const k of Object.keys(len)) v[k] = len[k].m;
+  if (f.products !== undefined) {
+    const r = RULE_NAMES[String(f.products).toLowerCase().replace(/[_\s]/g, "-")] ?? RULE_NAMES[String(f.products).toLowerCase().replace(/[-_\s]/g, "")];
+    if (!r || !(base ? WHERE_THEN : WHERE).has(r)) throw new RoomError(base ? "notWhereThen" : "notWhere", { value: String(f.products) });
+    v.products = r;
+  }
+  if (!base) {
+    const missing = ["aisles", "length", "shelves"].filter((k) => v[k] === undefined);
+    if (missing.length) throw new RoomError("missing", { missing });
+    if (v.width === undefined) { v.width = WIDTH; notes.push({ code: "widthAssumed", m: WIDTH }); }
+    if (v.perShelf === undefined) { v.perShelf = PER_SHELF; notes.push({ code: "perShelfAssumed", n: PER_SHELF }); }
+    if (v.products === undefined) v.products = "unknown";
+  } else if (f.products === undefined) v.products = null; // after the change products stand by the same rule as now
+  if ((v.buildingWidth === undefined) !== (v.buildingDepth === undefined)) throw new RoomError("buildingHalf", {});
+  // An aisle's length in whole bays of 1.2 m (the count's shelf bay); said when that moves it by more than 1 cm.
+  const bays = Math.round(v.length / rc.PILOT.bayLen);
+  if (bays < rc.LIMITS.bays[0] || bays > rc.LIMITS.bays[1]) throw new RoomError("lengthRange", { m: v.length, unit, lo: rc.LIMITS.bays[0] * rc.PILOT.bayLen, hi: rc.LIMITS.bays[1] * rc.PILOT.bayLen });
+  if (Math.abs(bays * rc.PILOT.bayLen - v.length) > 0.01 && f.length !== undefined) notes.push({ code: "lengthBays", m: v.length, bays, as: bays * rc.PILOT.bayLen });
+  if (v.width < rc.LIMITS.aisleWidthM[0] - 1e-9 || v.width > rc.LIMITS.aisleWidthM[1] + 1e-9) throw new RoomError("widthRange", { m: v.width, unit, lo: rc.LIMITS.aisleWidthM[0], hi: rc.LIMITS.aisleWidthM[1] });
+  const room = { aisles: v.aisles, aisleLengthM: +(bays * rc.PILOT.bayLen).toFixed(1), aisleWidthM: +v.width.toFixed(3), levels: v.shelves, productsPerShelf: v.perShelf,
+    ...(v.buildingWidth !== undefined && { buildingWidthM: v.buildingWidth, buildingDepthM: v.buildingDepth }) };
+  return { room, products: v.products, unit: unit ?? "m", values: v, typed: Object.keys(f).filter((k) => k !== "unit"), notes };
+}
+
+const placesOf = (rule, seed) => (rule === "beside-packing" ? { rule: "sellers" } : rule === "fronts" ? { rule: "fronts" } : { rule: "scattered", seed });
+const avg = (x) => x.reduce((a, b) => a + b, 0) / x.length;
+const stat = (x) => ({ mean: avg(x), min: Math.min(...x), max: Math.max(...x) });
+const minutes = (m) => m / rc.WALK_SPEED / 60;
+
+/** What changes from now to then, as codes with numbers (roomWords.js words them). */
+function changesOf(now, then) {
+  const a = now.room, b = then.room, out = [];
+  if (b.aisles !== a.aisles) out.push({ code: "aisles", from: a.aisles, to: b.aisles });
+  if (b.aisleLengthM !== a.aisleLengthM) out.push({ code: "length", from: a.aisleLengthM, to: b.aisleLengthM, withAisles: b.aisles !== a.aisles });
+  if (b.aisleWidthM !== a.aisleWidthM) out.push({ code: "width", from: a.aisleWidthM, to: b.aisleWidthM });
+  if (b.levels !== a.levels) out.push({ code: "shelves", from: a.levels, to: b.levels });
+  if (b.productsPerShelf !== a.productsPerShelf) out.push({ code: "perShelf", from: a.productsPerShelf, to: b.productsPerShelf });
+  if (b.buildingWidthM !== a.buildingWidthM || b.buildingDepthM !== a.buildingDepthM) out.push({ code: "building", from: [a.buildingWidthM ?? null, a.buildingDepthM ?? null], to: [b.buildingWidthM ?? null, b.buildingDepthM ?? null] });
+  if (then.products && then.products !== now.products) out.push({ code: "products", from: now.products, to: then.products });
+  return out;
+}
+
+/** A room's fit for the file's products (from roomCount, without walking): what holds, what is missing, the smallest change. */
+function fitOf(room, day, kept) {
+  const r = rc.countRoom({ ...room, ...(kept && { productsKept: kept }) }, day, { rule: "scattered", seed: 1 });
+  const g = r.geometry, f = r.fit;
+  return { places: f.places, products: f.products, spare: f.spare, holds: f.holds, floor: f.floor, building: f.building, fitsBuilding: f.fitsBuilding, fitsTurned: f.fitsTurned,
+    leftM: f.building ? { across: f.building.widthM - g.widthM, depth: f.building.depthM - g.depthM } : null, change: r.change?.best ?? null };
+}
+
+/**
+ * The comparison: on the file's days (at most 20, as room_days.js chooses them), each rule for where products stand now
+ * (all three when unknown; best sellers need other days), the room now and the room after the change. Returns plain data.
+ */
+function compare(inputs, now, then, { productsKept = null, pass = null } = {}) {
+  const { chosen } = rc.chooseDays(inputs, DAYS), first = rc.prepareDay(inputs, chosen[0].day);
+  const kept = productsKept && productsKept > inputs.products.length ? productsKept : null;
+  const nowRoom = { ...now.room, ...(kept && { productsKept: kept }) };
+  const out = { products: inputs.products.length, productsKept, kept, oneDay: !first.otherDays, allDays: inputs.days.length, days: [], rules: [], unit: then?.unit ?? now.unit,
+    now: { form: now.values, fit: fitOf(now.room, first, kept), notes: now.notes }, then: null, changes: [], refused: null, pass };
+  if (!out.now.fit.holds || out.now.fit.fitsBuilding === false) { out.refused = { which: "now", fit: out.now.fit }; return out; }
+  if (!then) return out; // the room alone: what it holds; the change is asked for
+  const thenRoom = { ...then.room, ...(kept && { productsKept: kept }) };
+  out.then = { form: then.values, fit: fitOf(then.room, first, kept), notes: then.notes };
+  out.changes = changesOf(now, then);
+  if (!out.changes.length) throw new RoomError("sameRoom", {});
+  if (!out.then.fit.holds || out.then.fit.fitsBuilding === false) { out.refused = { which: "then", fit: out.then.fit }; return out; }
+  const target = then.products; // null: the same rule after the change
+  const asked = now.products === "unknown" ? RULES : [now.products];
+  const rules = asked.filter((r) => r === "scattered" || !out.oneDay);
+  if (!rules.length || (out.oneDay && (target === "beside-packing" || target === "fronts"))) throw new RoomError("bestNeedsDays", { rule: rules.length ? target : now.products }, false);
+  out.skipped = asked.filter((r) => !rules.includes(r));
+  const days = chosen.map((d) => (d === chosen[0] ? first : rc.prepareDay(inputs, d.day)));
+  out.days = days.map((d) => ({ day: d.day, orders: d.orders.length, units: d.units, trips: d.trips.length }));
+  for (const r of rules) {
+    const seeds = r === "scattered" ? SEEDS : [null], per = [];
+    for (const day of days) {
+      const runs = seeds.map((seed) => {
+        const pl = placesOf(r, seed);
+        if (!target || target === r) {
+          const c = rc.compareRooms(nowRoom, thenRoom, day, pl, { parts: "exact", closeUp: r === "scattered" });
+          return { now: c.now, then: c.changed, parts: c.parts && c.parts.exact ? c.parts : null, closeUp: c.closeUp };
+        }
+        const a = rc.countRoom(nowRoom, day, pl);
+        const b = target === "closed-up" ? (r === "scattered" ? rc.countRoom(thenRoom, day, pl, { slotOf: a.slotOf, limit: a.slotOf.size }) : rc.countRoom(thenRoom, day, pl))
+          : rc.countRoom(thenRoom, day, placesOf(target, seed ?? 1));
+        return { now: a, then: b, parts: null, closeUp: null };
+      });
+      if (runs.some((x) => !x.now.ok || !x.then.ok)) throw Error((runs.find((x) => !x.now.ok) ?? runs.find((x) => !x.then.ok))[runs.some((x) => !x.now.ok) ? "now" : "then"].problems.join("; "));
+      const nowM = avg(runs.map((x) => x.now.walking.metres)), thenM = avg(runs.map((x) => x.then.walking.metres));
+      per.push({ day: day.day, nowM, thenM, pct: (thenM - nowM) / nowM, bySeed: runs.map((x) => (x.then.walking.metres - x.now.walking.metres) / x.now.walking.metres),
+        min: minutes(thenM - nowM), nowMin: minutes(nowM),
+        busiest: { now: avg(runs.map((x) => x.now.occupancy.busiest.minutes)), then: avg(runs.map((x) => x.then.occupancy.busiest.minutes)), nowShare: avg(runs.map((x) => x.now.occupancy.busiest.share)), thenShare: avg(runs.map((x) => x.then.occupancy.busiest.share)) },
+        parts: runs.every((x) => x.parts) ? { places: avg(runs.map((x) => x.parts.places.metres)) / nowM, shape: avg(runs.map((x) => x.parts.shape.metres)) / nowM } : null,
+        closeUp: runs.every((x) => x.closeUp) ? avg(runs.map((x) => x.closeUp.diff.metres)) / nowM : null });
+    }
+    const pct = stat(per.map((x) => x.pct)), bySeed = seeds.map((_, k) => avg(per.map((x) => x.bySeed[k])));
+    // The verdict: the mean over the days against the 2 % margin; scattered also needs every map on the same side.
+    const verdict = pct.mean < -MARGIN ? "less" : pct.mean > MARGIN ? "more" : "same";
+    const split = verdict !== "same" && bySeed.some((x) => Math.sign(x) !== Math.sign(pct.mean) || Math.abs(x) <= MARGIN);
+    out.rules.push({ rule: r, verdict: split ? "unclear" : verdict, pct, minutes: stat(per.map((x) => x.min)), nowMinutes: stat(per.map((x) => x.nowMin)), bySeed: seeds[0] === null ? null : bySeed, seeds: seeds[0] === null ? null : seeds,
+      daysOver: per.filter((x) => Math.abs(x.pct) > MARGIN).length, busiest: { now: stat(per.map((x) => x.busiest.now)), then: stat(per.map((x) => x.busiest.then)), nowShare: avg(per.map((x) => x.busiest.nowShare)), thenShare: avg(per.map((x) => x.busiest.thenShare)) },
+      parts: per.every((x) => x.parts) ? { places: avg(per.map((x) => x.parts.places)), shape: avg(per.map((x) => x.parts.shape)) } : null,
+      closeUp: per.every((x) => x.closeUp !== null) ? stat(per.map((x) => x.closeUp)) : null, perDay: per });
+  }
+  const kinds = new Set(out.rules.map((x) => x.verdict));
+  out.verdict = kinds.size === 1 ? [...kinds][0] : "depends";
+  return out;
+}
+
+/** What the file says before a room is given: the products, so the places needed. */
+function need(inputs, productsKept = null) {
+  const { chosen } = rc.chooseDays(inputs, DAYS);
+  return { products: inputs.products.length, productsKept, places: Math.max(inputs.products.length, productsKept ?? 0), days: inputs.days.length, chosenDays: chosen.length };
+}
+
+module.exports = { readRoom, compare, need, changesOf, RoomError, RULES, MARGIN, FT, DAYS, SEEDS };
