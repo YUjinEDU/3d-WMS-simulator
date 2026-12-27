@@ -474,7 +474,10 @@ function assumedOf(room, day, places) {
  * number of places, the few places over that left empty in its back bay row (bay 1, the farthest from packing first). When
  * the changed room is the smaller, the middle room is the room now shortened, "places" = middle - now and "shape" =
  * changed - middle; else it is the changed room shortened, "shape" = middle - now and "places" = changed - middle. Where a
- * room with whole bays and exactly that number of places exists, the middle room is that room (nothing left empty).
+ * room with whole bays and exactly that number of places exists, the middle room is that room (nothing left empty) and
+ * parts.exact is true. Otherwise part of a bay row stands empty, and the split is not to be trusted: on UCI, from 8 aisles of
+ * 9.6 m to 6 of 12 m, it gave the shape +2.6 % while an exact pair of the same change (8 x 7.2 m against 6 x 9.6 m) walks
+ * 0.9 % less (scripts/room_changes.js d and d2).
  * Products in the middle room are carried over from the room now as into the changed room (a list or a scattered map), or
  * ranked as in both (best sellers).
  * closeUp: the room now with its products closed up towards packing in their order along the walk, the spare places all at
@@ -503,7 +506,9 @@ function compareRooms(now, changed, day, places = { rule: "sellers" }) {
     const m = same ? big : countRoom(shape, day, places, { slotOf: carried ? a.slotOf : null, emptyBack });
     if (m.ok) {
       const placesPart = smaller ? walk(a, m) : walk(m, b), shapePart = smaller ? walk(m, b) : walk(a, m);
-      parts = { middle: { shapeOf: smaller ? "now" : "changed", aisles: big.room.aisles, bays, placesInUse: target, emptyBack, metres: m.walking.metres }, places: placesPart, shape: shapePart };
+      // exact: the middle room is a real room of whole bays with exactly that number of places. When part of a bay row is left
+      // empty instead, the split was not close to an exact pair (docs/design/two-rooms.md), and the page does not show it.
+      parts = { exact: emptyBack === 0, middle: { shapeOf: smaller ? "now" : "changed", aisles: big.room.aisles, bays, placesInUse: target, emptyBack, metres: m.walking.metres }, places: placesPart, shape: shapePart };
     }
     if (a.fit.spare > 0 && carried) {
       const c = countRoom(now, day, places, { slotOf: a.slotOf, limit: a.slotOf.size });

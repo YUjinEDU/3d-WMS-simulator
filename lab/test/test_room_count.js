@@ -183,6 +183,9 @@ run("relations: the difference in two parts, from the number of places and from 
     // Equal numbers of places: the first part is exactly 0. Equal rooms: both are.
     if (c.now.fit.places === c.changed.fit.places) assert.equal(c.parts.places.metres, 0, "equal places, places part");
     if (now === changed) { assert.equal(c.parts.shape.metres, 0); assert.equal(c.diff.metres, 0); }
+    // Exact when the middle room is a real room of whole bays (none of a bay row left empty); always so for equal places.
+    assert.equal(c.parts.exact, c.parts.middle.emptyBack === 0);
+    if (c.now.fit.places === c.changed.fit.places) assert.ok(c.parts.exact);
     // Best sellers already stand closed up from packing: the close-up gain is 0. (The places part is not 0 under best
     // sellers: the middle room has shorter aisles than the larger room.)
     if (places.rule === "sellers" && c.closeUp) assert.equal(c.closeUp.diff.metres, 0);

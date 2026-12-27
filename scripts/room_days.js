@@ -28,7 +28,10 @@
 // - Added for the second run (2026-12-27, fixed before it): every difference also in its two parts (roomCount compareRooms
 //   parts: from the number of places in use, from the shape; they add up to it) and the room now closed up towards packing
 //   (closeUp: the spare places all at the far end, no shelf moved), each as a share of the room now's walking, scattered as the
-//   mean over the seeds. The verdicts are given for the whole and for the shape alone, by the same 2 % rule.
+//   mean over the seeds. The verdicts are given for the whole and for the shape alone, by the same 2 % rule. The run reported
+//   uses compareRooms' second room in between (the room now with its aisles one bay shorter, 8 aisles of 9 bays: a real room
+//   with exactly the changed room's places, parts.exact), not the first (farthest places along the walk left empty), which
+//   was not close (scripts/room_changes.js header).
 // - `--boxes row` counts every row as one shoe box whatever its quantity (a row as one visit and one place in the tote);
 //   `given` (default) counts the quantity.
 const path = require("node:path");
