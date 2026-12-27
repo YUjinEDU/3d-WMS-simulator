@@ -158,9 +158,21 @@ What it says:
   and shorter aisles help only the ones further in. So with a 2 % margin best sellers mostly says *no difference worth moving
   shelves for* and scattered says *the changed room*: they name the same winner on 0 to 13 days of 20, depending on the
   file, and opposite winners on one day of 80 (a footwear day of one order of 1,909 boxes, where best sellers walks 3.3 % more).
+- **Correction at the merge (2026-12-27): the 3 % is not the shape of the aisles.** The changed room of the table also has a tenth fewer places (UCI 5,184 instead of 5,760; footwear 2,592 instead of 2,880), so scattered products
+  have fewer empty places between them. Put between the two a room with the aisles as they are, each one bay shorter (8 aisles of 9 bays: exactly as many places as 9 aisles of 8 bays), and the difference falls into two parts. Same 20 days, scattered
+  with seeds 1 to 5, mean over the days (range of the days):
+
+  | Places | File | The whole difference | Only fewer empty places | Only the shape |
+  |---|---|---:|---:|---:|
+  | Scattered | UCI Online Retail II | −3.0 % (−3.4 to −2.2) | −3.3 % (−3.5 to −3.0) | +0.3 % (0.0 to +1.0) |
+  | Scattered | the footwear warehouse | −2.8 % (−5.9 to −1.0) | −3.4 % (−5.7 to −1.9) | +0.5 % (−0.6 to +2.0) |
+  | Best sellers | UCI Online Retail II | −0.6 % (−1.6 to +0.1) | −0.4 % (−0.8 to −0.1) | −0.2 % (−0.8 to +0.2) |
+  | Best sellers | the footwear warehouse | −1.0 % (−3.8 to +3.3) | −0.4 % (−1.6 to +3.0) | −0.6 % (−2.9 to +1.3) |
+
+  With the number of places held equal, one aisle more and each shorter makes no difference worth moving shelves for, under either rule. The whole gain is had by leaving the farthest places empty, without moving a shelf. So **the page always shows
+  the two parts apart**, and "changed" in the table above must not be read as "this shape is better".
 - **What decides is whether the visitor's best sellers stand next to packing**, which is the question the design already asks
-  ("Do your best sellers stand next to packing?"). With *I don't know* the page names no winner on most days and can say
-  "about 3 % less walking if your products stand anywhere, about the same if your best sellers are next to packing".
+  ("Do your best sellers stand next to packing?"): scattered products gain from a tighter room, products already sorted by sales hardly do.
 - **One product carries more than a tenth of the trips** on 3 days of 20 in UCI (stock codes 84077, 62018 and 22197: shelf
   products, not postage) and on 4 of 20 footwear days (one style in several sizes, each size more than a tenth). With UCI's
   wholesale quantities a tote of 4 is filled by one row (a row of 24 is six trips), so a big row is a carrier; counted as one
@@ -170,6 +182,13 @@ What it says:
   products kept, the page should not compare rooms.
 - These are walking metres only. Whether 3 % less walking moves the finish time by more than the simulation's margin (decision 4)
   is step 5's question.
+
+## Decided at the merge of the count (2026-12-27)
+
+- **Packing point:** where the engine has it (`packingAt: "pilot"`), so that the count and the simulation of step 5 are about the same room. The price, 0.1 to 0.2 % between a room and its mirror image with an even number of aisles, is far below the margin.
+- **"Fits your building"** is said only as far as it is known. The count knows the shelves, the aisles and the packing strip; the tables may need more width than a narrow block has. So when the block does not fit, the page says *does not fit*; when it does,
+  it says *the shelves fit* and gives the metres left beside them, never *your warehouse fits*.
+- **Margin for walking:** 2 %, the same as for finish times. Below it the page says *about the same*. Walking alone never names a winner; it says what changes and why.
 
 ## Interfaces
 

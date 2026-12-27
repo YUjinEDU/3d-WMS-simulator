@@ -310,7 +310,7 @@ function smallestChange(room, products) {
   const g0 = geometryOf(room), f0 = fitOf(room, g0, room.aisles * 2 * room.bays * room.levels * room.productsPerShelf, products);
   if (!f0.holds) {
     for (let k = 1; room.aisles + k <= LIMITS.aisles[1]; k++) attempt("aisles", room.aisles + k, `${k} aisle${k === 1 ? "" : "s"} more`);
-    for (let k = 1; room.levels + k <= LIMITS.levels[1]; k++) attempt("levels", room.levels + k, `${k} shelf${k === 1 ? "" : "s"} more in each bay`);
+    for (let k = 1; room.levels + k <= LIMITS.levels[1]; k++) attempt("levels", room.levels + k, `${k} ${k === 1 ? "shelf" : "shelves"} more in each bay`);
     for (let k = 1; room.bays + k <= LIMITS.bays[1]; k++) attempt("aisleLengthM", +((room.bays + k) * PILOT.bayLen).toFixed(1), `aisles ${(k * PILOT.bayLen).toFixed(1)} m longer`);
     // Least floor first (a shelf more needs none), then the fewest steps of that kind.
     tries.sort((a, b) => a.floor.areaM2 - b.floor.areaM2 || a.places - b.places);
