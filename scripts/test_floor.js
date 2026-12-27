@@ -10,6 +10,10 @@
 //      a rack, an aisle or a cross aisle it does not belong to.
 //   5. One end-to-end run with an order file: the pick faces in the first and the last bay are walked to and picked, a
 //      SKU without a pick face is short, and the ledger closes, so a run that does not walk cannot pass.
+//   6. The pilot's block floor (profile "block", floorPlan.js buildBlockFloor) by hand: 4 aisles of 5 bays, 1.5 m clear:
+//      rack extents, aisle lines, I/O, tables, the way from I/O to three named places and back (routing.planWaveRoute),
+//      and from packing to I/O and back to it
+//      in metres added up by hand; every leg runs along an aisle row or a cross aisle and crosses no rack.
 // Usage: node scripts/test_floor.js    (about 10 s, one simulator process)
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -160,5 +164,81 @@ for (const [name, s] of [["CAD", world({}).sim], ["small", small], ["eastBays 2"
   const metres = 2 * (small.io.x - first.sx) + 2 * (last.sx - small.io.x);
   assert.ok(rec.finished && rec.metrics.finishedAtMin * 60 >= metres / 1.6, `done after ${rec.metrics.finishedAtMin} min, faster than walking ${metres.toFixed(0)} m`);
   ok(`orders: ${first.id} and ${last.id} picked, 1 short, ledger closed`);
+}
+// ---------- 6. the pilot's block floor by hand ----------
+{
+  const { buildBlockFloor } = require("../src/core/sim/floorPlan");
+  const { buildBlockLayout } = require("../src/core/sim/blockLayout");
+  const { planWaveRoute, polylineLength } = require("../src/core/footwear/routing");
+  // 4 aisles, 5 bays, 1.5 m clear. Faces 0.5 m deep, so an aisle pitch is 1.5 + 2 x 0.5 = 2.5 m and the block 10 m deep;
+  // 5 bays of 1.2 m = 6 m long, from x 1.5 (behind it the 1.5 m back cross aisle) to 7.5 (then the 2.5 m front one).
+  const f = buildBlockFloor({ aisles: 4, bays: 5, aisleWidth: 1.5 });
+  const eq = (a, b, what) => near(a, b, 1e-9, what);
+  assert.equal(f.profile, "block");
+  assert.deepEqual(f.racks.map((r) => [r.z0, r.z1]), [[0, 0.5], [2, 3], [4.5, 5.5], [7, 8], [9.5, 10]], "rack rows: a single face on each wall, double between");
+  for (const r of f.racks) { eq(r.x0, 1.5, "rack west end"); eq(r.x1, 7.5, "rack east end"); }
+  assert.deepEqual(f.aisles.map((a) => [a.z0, a.z, a.z1]), [[0.5, 1.25, 2], [3, 3.75, 4.5], [5.5, 6.25, 7], [8, 8.75, 9.5]], "aisle lines, 1.5 m between the faces");
+  eq(f.corridors[0].x, 0.75, "back cross aisle line"); eq(f.corridors[1].x, 8.75, "front cross aisle line");
+  assert.equal(f.corridors.length, 2, "no third cross aisle");
+  assert.deepEqual([f.io.x, f.io.z], [8.75, 6.25], "I/O on the front cross aisle, on the south of the two middle rows");
+  // Tables 0.6 m off the east wall at x 10 + 4 = 14, centred on I/O (z 6.25, not the block's middle 5), the middle ones first.
+  assert.deepEqual(f.tables.slice(0, 4).map((t) => [t.x, t.z]), [[13.4, 7.15], [13.4, 5.35], [13.4, 8.95], [13.4, 3.55]]);
+  ok("block floor: racks, aisle lines, cross aisles, I/O and tables by hand");
+
+  // Three named places: their numbers by hand, then the way from I/O and back.
+  const { layout } = buildBlockLayout({ aisles: 4, bays: 5, aisleWidth: 1.5, levels: 4 }, [], {});
+  const byId = new Map(layout.locs.map((l) => [l.id, l]));
+  const place = (id, sx, sz, aisleZ) => {
+    const l = byId.get(id); assert.ok(l, id);
+    eq(l.sx, sx, id + " x"); eq(l.sz, sz, id + " face z"); eq(l.aisleY, aisleZ, id + " aisle");
+    return { loc: l, slot: { x: l.sx, y: l.base }, orderId: id, taskKey: id };
+  };
+  // Aisle 1 north face, bay 1, shelf 2: x 1.5 + 0.6, face 0.25 m north of the aisle's north edge 0.5.
+  const A = place("01-N-01-2", 2.1, 0.25, 1.25);
+  // Aisle 2 south face, bay 5, shelf 1: x 1.5 + 4.5 x 1.2, face south of the aisle edge 4.5.
+  const B = place("02-S-05-1", 6.9, 4.75, 3.75);
+  // Aisle 4 north face, bay 3, shelf 4.
+  const C = place("04-N-03-4", 4.5, 7.75, 8.75);
+  const T = layout.T, io = layout.io;
+  const walk = (stops) => planWaveRoute(stops, f, T, io);
+  // Each alone, the shortest by hand, in and back out of its aisle from the front (I/O at z 6.25):
+  //   A: 5 along the front + 2 x (8.75 - 2.1) in the aisle + 5 back = 23.3 (through the aisle to the back and round: 26)
+  //   B: 2.5 + 2 x 1.85 + 2.5 = 8.7     C: 2.5 + 2 x 4.25 + 2.5 = 13.5
+  for (const [s, m] of [[A, 23.3], [B, 8.7], [C, 13.5]]) near(walk([s]).totalDistance, m, 1e-6, "I/O to " + s.loc.id + " and back");
+  // All three: C in and out (2.5 + 8.5), along the front to aisle 2 (5), through it to the back (8), along the back to
+  // aisle 1 (2.5), through it to the front (8), back to I/O (5) = 39.5; every way in and out of each aisle: 40.5.
+  const all = walk([A, B, C]);
+  near(all.totalDistance, 39.5, 1e-6, "I/O to the three places and back");
+  near(polylineLength(all.waypoints), 39.5, 1e-6, "the waypoints add up to it");
+  assert.deepEqual(all.orderedStops.map((s) => s.loc.id).sort(), ["01-N-01-2", "02-S-05-1", "04-N-03-4"]);
+  // Every leg is straight along an aisle row (z on a row, x between the cross aisles) or along a cross aisle (x on its
+  // line): checked against the hand numbers above, not against the floor's own lists, and no point is in a rack.
+  const rows = [1.25, 3.75, 6.25, 8.75], lines = [0.75, 8.75], racksZ = [[0, 0.5], [2, 3], [4.5, 5.5], [7, 8], [9.5, 10]];
+  const w = all.waypoints;
+  for (let i = 1; i < w.length; i++) {
+    const a = w[i - 1], b = w[i];
+    const alongRow = Math.abs(a.z - b.z) < 1e-9 && rows.some((z) => Math.abs(z - a.z) < 1e-9);
+    const alongLine = Math.abs(a.x - b.x) < 1e-9 && lines.some((x) => Math.abs(x - a.x) < 1e-9);
+    assert.ok(alongRow || alongLine, `leg ${i} (${a.x},${a.z}) -> (${b.x},${b.z}) is on an aisle row or a cross aisle`);
+    for (const p of [a, b]) assert.ok(!(p.x > 1.5 && p.x < 7.5 && racksZ.some(([z0, z1]) => p.z >= z0 && p.z <= z1)), `(${p.x},${p.z}) is not in a rack`);
+  }
+  ok("block floor: I/O to three named places and back, 23.3 / 8.7 / 13.5 m alone, 39.5 m together");
+
+  // From packing and back to it (one table staffed, the pilot's tote picker, sim/movement/toteGrid.js). Table 1 at
+  // (13.4, 7.15) (I/O's row 6.25 + 0.9); its unload place 0.9 m west, (12.5, 7.15); the first staging place in that
+  // column 1.2 m beyond the table, (12.5, 8.35); the walkway of the packing strip at x 10 + 1.3 = 11.3.
+  const { ToteGrid } = require("../src/core/sim/movement/toteGrid");
+  const one = buildBlockLayout({ aisles: 4, bays: 5, aisleWidth: 1.5, levels: 4, tables: 1 }, [], {}).layout;
+  const g = new ToteGrid(one);
+  g.packTables = one.floor.tables.slice(0, 1);
+  const spot = g.packingQueueSpot(0), home = g.stagingSpot(0);
+  eq(spot.x, 12.5, "unload place x"); eq(spot.z, 7.15, "unload place z"); eq(home.x, 12.5, "staging x"); eq(home.z, 8.35, "staging z");
+  // Staging to I/O: 1.2 west to the walkway, 2.1 north along it to I/O's row, 2.55 west to I/O = 5.85. Unload place back
+  // to staging: 1.2 to the walkway, 1.2 south, 1.2 east = 3.6. I/O to the unload place: 3.75 east and 0.9 south, at
+  // least hypot(3.75, 0.9) = 3.856 in a straight line (picking.js leads the walk; scripts/test_tote.js walks it).
+  near(polylineLength(g.stagingApproachWaypoints(0)), 5.85, 1e-9, "staging to I/O");
+  near(polylineLength([spot, ...g.stagingReturnWaypoints(0, spot.x, spot.z)]), 3.6, 1e-9, "unload place to staging");
+  // So packing to A, B or C alone and back: 5.85 + 23.3 / 8.7 / 13.5 + 3.86 + 3.6 = 36.6 / 22.0 / 26.8 m at least.
+  ok("block floor: from staging by packing to I/O 5.85 m, unload place back to staging 3.6 m");
 }
 console.log(`test_floor: ${checks} checks passed`);

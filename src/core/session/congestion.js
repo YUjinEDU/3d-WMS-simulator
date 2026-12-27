@@ -7,7 +7,7 @@ const level = perHour => LEVELS.filter(n=>perHour >= n).length;
 
 // A cause is kept in the run log with the name of the kind of worker in it. That name is stored in Korean whatever language the page is in (the
 // way it always was), so a saved record and the state digest do not change; shownName() gives it back in the language of the page.
-const kinds = {P:"kind.picker", FL:"kind.forklift", DS:"kind.dockTruck", PK:"kind.packer"};
+const kinds = {P:"stored.kind.picker", FL:"stored.kind.forklift", DS:"stored.kind.dockTruck", PK:"stored.kind.packer"};
 const names = Object.fromEntries(Object.entries(kinds).map(([code, key]) => [code, stored(key)]));
 const shownByName = new Map(Object.entries(kinds).map(([code, key]) => [names[code], key]));
 const shownName = name => shownByName.has(name) ? (getLang() === "en" ? t(shownByName.get(name)).toLowerCase() : t(shownByName.get(name))) : name; // in the middle of a sentence

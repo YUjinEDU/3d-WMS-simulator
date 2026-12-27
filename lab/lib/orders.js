@@ -2,7 +2,7 @@
 // P17: a customer's own order file -> the engine's waves, with every assumption written down.
 // Engine fact: one wave line is one pair, so a row of quantity 3 becomes three pick lines.
 const { parse, pickColumns, when, number, dateOrder } = require("./csv");
-const { readColumns, readingSentence, askSentence, columnsSetting } = require("./columns");
+const { compactDates, readColumns, readingSentence, askSentence, columnsSetting } = require("./columns");
 
 // Best name first: a shop export has several dates and numbers. Labels are from the shops' own documentation or sample
 // files (docs/data/public-datasets.md says which were seen in a real export): Shopify "Name" and "Lineitem ...", Amazon
@@ -51,6 +51,34 @@ function looksLikeOrders(cells) {
 }
 
 /**
+ * The table of a text file: the header (the first line, or one a few lines below a notice, or one found by its shape under a title in words nobody knows),
+ * the rows under it, the separator, and the columns `columnsOf(header)` finds in it. `need` names the fields the header must give for it to be the header.
+ * Shared by the reader of orders and the reader of places. `deeper(first, rest)` says whether the lines below the first may be the header (default: yes).
+ */
+function findTable(text, columnsOf, need, deeper = () => true) {
+  const isHeader = (a) => need.every((f) => a[f] !== undefined);
+  const { header: first, rows: rest, sep } = parse(text);
+  let header = first, rows = rest, at = {}, headerLine = 1, firstError = null;
+  try { at = columnsOf(first); } catch (e) { firstError = e; }
+  if (!isHeader(at) && deeper(first, rest)) {
+    // Smart Store puts a notice above the header, and eBay a summary: look a few lines further for a header that names both.
+    for (let k = 0; k < Math.min(4, rest.length); k++) {
+      let found; try { found = columnsOf(rest[k].cells); } catch { continue; }
+      if (isHeader(found)) { header = rest[k].cells; at = found; rows = rest.slice(k + 1); headerLine = rest[k].line; firstError = null; break; }
+    }
+  }
+  if (!isHeader(at) && headerLine === 1) { // no header whose names say order and product: a title above a header in words nobody knows is found by its shape
+    const all = [{ line: 1, cells: first }, ...rest].slice(0, 40), width = (r) => r.cells.filter((c) => c !== "").length, count = new Map();
+    for (const r of all) count.set(width(r), (count.get(width(r)) ?? 0) + 1);
+    const modal = [...count.entries()].filter(([w]) => w >= 3).sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? 0;
+    const k = all.findIndex((r) => width(r) >= Math.max(3, 0.8 * modal) && !r.cells.some((c) => /^[+-]?\d+([.,]\d+)?$/.test(c)));
+    if (modal && k > 0 && width(all[0]) < 0.6 * modal) { header = all[k].cells; rows = all.slice(k + 1).concat(rest.slice(all.length - 1)); headerLine = all[k].line; try { at = columnsOf(header); firstError = null; } catch (e) { firstError = e; } }
+  }
+  if (firstError) throw firstError;
+  return { header, rows, sep, at, headerLine };
+}
+
+/**
  * The first half of reading: the file as typed rows, whatever the warehouse. Finds the header, skips a repeated one, decides the date
  * order of the whole time column, carries an empty order number down (Odoo), leaves returns and empty lines out (counted), and makes
  * each other row an item { line, row, w, order, sku, qty, time, day, wave } (w: the time cell as csv.when() read it). A quantity above
@@ -60,30 +88,18 @@ function looksLikeOrders(cells) {
  */
 function readTable(text, options = {}) {
   const { columns, dateOrder: forcedOrder, keepBig } = options;
-  const { header: first, rows: rest, sep } = parse(text);
   const columnsOf = (hdr) => columnsIn(hdr, columns);
-  let header = first, rows = rest, at = {}, headerLine = 1, firstError = null;
-  try { at = columnsOf(first); } catch (e) { firstError = e; }
-  if (at.order === undefined || at.sku === undefined) {
-    // Smart Store puts a notice above the header, and eBay a summary: look a few lines further for a header that names both.
-    for (let k = 0; k < Math.min(4, rest.length); k++) {
-      let found; try { found = columnsOf(rest[k].cells); } catch { continue; }
-      if (found.order !== undefined && found.sku !== undefined) { header = rest[k].cells; at = found; rows = rest.slice(k + 1); headerLine = rest[k].line; firstError = null; break; }
-    }
-  }
-  if ((at.order === undefined || at.sku === undefined) && headerLine === 1) { // no header whose names say order and product: a title above a header in words nobody knows is found by its shape
-    const all = [{ line: 1, cells: first }, ...rest].slice(0, 40), width = (r) => r.cells.filter((c) => c !== "").length, count = new Map();
-    for (const r of all) count.set(width(r), (count.get(width(r)) ?? 0) + 1);
-    const modal = [...count.entries()].filter(([w]) => w >= 3).sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? 0;
-    const k = all.findIndex((r) => width(r) >= Math.max(3, 0.8 * modal) && !r.cells.some((c) => /^[+-]?\d+([.,]\d+)?$/.test(c)));
-    if (modal && k > 0 && width(all[0]) < 0.6 * modal) { header = all[k].cells; rows = all.slice(k + 1).concat(rest.slice(all.length - 1)); headerLine = all[k].line; try { at = columnsOf(header); firstError = null; } catch (e) { firstError = e; } }
-  }
-  if (firstError) throw firstError;
+  const { header: header0, rows: rows0, sep, at: at0, headerLine } = findTable(text, columnsOf, ["order", "sku"]);
+  let header = header0, rows = rows0, at = at0;
   const errors = [], warnings = [], items = [];
   // Now that the rows are known, the columns again: by the cells as well as the names, and date and time in two columns made one.
+  const compact = compactDates(header, rows); // "20260907" in a column named as a date: rewritten as a date, and said
   const detail = readColumns(header, rows, { chosen: columns ?? {}, known: knownIn(header), when: cellOf });
+  detail.notes = [...compact.map((c) => `"${c.column}" holds dates written without separators (${c.form}, like "${c.sample}"); they are read as dates (${c.as}).`), ...detail.notes];
   at = { ...detail.at };
-  const table = { errors, warnings, header, at, sep, rows, items, leftOut: { negativeRows: 0, negativeUnits: 0, zeroRows: 0 }, dateOrder: null, headerLine, total: 0, early: true, reading: detail.reading, seen: detail.seen, ask: detail.ask };
+  const table = { errors, warnings, header, at, sep, rows, items, leftOut: { negativeRows: 0, negativeUnits: 0, zeroRows: 0 }, dateOrder: null, headerLine, total: 0, early: true, reading: detail.reading, seen: detail.seen, ask: detail.ask, notes: detail.notes };
+  const note = (s) => { table.notes.push(s); warnings.push(s); };
+  for (const s of table.notes.slice()) warnings.push(s);
   if (headerLine > 1) warnings.push(`The header is on line ${headerLine}; the lines above it were ignored.`);
   const bad = (line, what) => { errors.push(`line ${line}: ${what}`); };
   for (const a of detail.ask) errors.push(a.candidates.length || a.field === "time" ? askSentence(a) : `no ${a.label} column found: no column's name says it, and no column's cells look like one. Name it with ${columnsSetting({ [a.field]: "<header>" })}.`);
@@ -158,6 +174,20 @@ function readTable(text, options = {}) {
     items.push({ line, row, w: when_, order: orderId, sku: size ? `${base}|${size}` : base, qty, time: at.time === undefined ? null : when_.t, day: when_.day, wave: get("wave") });
   });
   if (notOrders.length) warnings.push(`Left out as not order lines: ${notOrders.slice(0, 5).map((x) => `line ${x.line} (${x.kind}: ${x.what})`).join(", ")}${notOrders.length > 5 ? `, and ${notOrders.length - 5} more` : ""}.`);
+  { // doubts that are not worth a question, said so that nothing is silent
+    const minutes = items.filter((i) => i.w.kind === "minutes");
+    if (at.time !== undefined && items.length && minutes.length / items.length >= 0.5) {
+      const big = minutes.find((i) => i.w.t > 1440), cell = rows[big?.row ?? minutes[0].row].cells[at.time];
+      note(`"${header[at.time]}" holds plain numbers (like "${cell}"), read as minutes after midnight${big ? ", which is more than a day for some of them" : ""}. If they are dates written some other way, give them as 2026-09-07 09:10 or name another column with ${columnsSetting({ time: "<header>" })}.`);
+    }
+    const perOrder = new Map(); for (const i of items) perOrder.set(i.order, (perOrder.get(i.order) ?? 0) + 1);
+    if (at.qty !== undefined) { // the same number on every row of an order, and that number the rows the order has: the order's total repeated, not the pieces of each line
+      const differs = new Set(); for (const i of items) if (i.qty !== perOrder.get(i.order)) differs.add(i.order);
+      const several = [...perOrder].filter(([, n]) => n >= 2), same = several.filter(([id]) => !differs.has(id));
+      if (several.length >= 3 && same.length / several.length >= 0.9) note(`"${header[at.qty]}" equals the number of rows of the order on every row, like the order's total repeated on each row, not the pieces of each line. If it is a total, name another quantity column with ${columnsSetting({ qty: "<header>" })}, or export the pieces of each line.`);
+    }
+    if (at.qty === undefined && items.length >= 5 && [...perOrder.values()].filter((n) => n === 1).length / perOrder.size >= 0.95) note("Every order has one line, and the file has no quantity column, so each order is one product and one pair. If your orders hold several products, export the list with one row per product.");
+  }
   const shortYear = items.find((i) => i.w.short);
   if (shortYear) warnings.push(`Years written with two digits (like "${rows[shortYear.row].cells[at.time]}") were read as 20xx.`);
   if (inherited) warnings.push(`${inherited} rows had no order number and were counted with the order above them (as Odoo exports write continuation lines).`);
@@ -175,13 +205,13 @@ function readOrders(text, warehouse, options = {}) {
   const { skuMapping, linesPerWave, waveWindowMin } = { ...DEFAULTS, ...options };
   const table = readTable(text, options), { errors, warnings, header, at, rows, items, leftOut, total } = table, order = table.dateOrder;
   const done = (extra = {}) => ({ ok: !errors.length, errors: errors.slice(0, MAX_ERRORS), errorCount: errors.length, warnings, columns:
-    Object.fromEntries(Object.entries(at).map(([k, i]) => [k, header[i]])), reading: table.reading, seen: table.seen, ask: table.ask, waves: [], ...extra });
+    Object.fromEntries(Object.entries(at).map(([k, i]) => [k, header[i]])), reading: table.reading, seen: table.seen, ask: table.ask, notes: table.notes, waves: [], ...extra });
   if (table.early) return done();
   const orderCount = new Set(items.map((i) => i.order)).size;
   const byVisit = options.countBy === "visits", count = byVisit ? items.length : total, max = byVisit ? MAX_VISITS : MAX_LINES;
   if (count > max) {
     errors.push(byVisit ? `${items.length} rows (each row is one visit, ${total} units); this tool takes up to ${MAX_VISITS} rows per file, about a busy day. Keep the rows of one day (filter the date column in a spreadsheet, save, and give that file)`
-      : `${total} pairs in ${items.length} rows (each unit of a quantity counts as one pair); this tool takes up to ${MAX_LINES} per file, about a busy day. Keep the rows of one day (filter the date column in a spreadsheet, save, and give that file)`);
+      : `${total} units in ${items.length} rows (each unit of a quantity counts as one pick); this tool takes up to ${MAX_LINES} per file, about a busy day. Keep the rows of one day (filter the date column in a spreadsheet, save, and give that file)`);
     return done({ summary: { rows: rows.length, orders: orderCount, pairs: total, skus: new Set(items.map((i) => i.sku)).size, waves: 0, spanMin: 0 }, leftOut, dateOrder: order });
   }
 
@@ -264,4 +294,4 @@ function engineWaves(waves) {
   const at = (sku) => { if (!index.has(sku)) { index.set(sku, skus.length); skus.push(sku); } return index.get(sku); };
   return { skus, waves: waves.map((w) => [w.id, "", w.orders.flatMap((o) => o.lines.map(at)), w.orders.map((o) => [o.id, o.lines.length])]) };
 }
-module.exports = { readOrders, readTable, engineWaves, looksLikeOrders, columnsIn, knownIn, DEFAULTS, MAX_LINES, MAX_VISITS, MAX_QTY };
+module.exports = { findTable, readOrders, readTable, engineWaves, looksLikeOrders, columnsIn, knownIn, DEFAULTS, MAX_LINES, MAX_VISITS, MAX_QTY };

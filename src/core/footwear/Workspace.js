@@ -23,7 +23,7 @@ export function setupWorkspace(w) {
       <button data-play class="fw_primary">${t("ws.play")}</button><button data-reset title="${t("ws.reset.tip")}">${t("ws.reset")}</button>
       <label>${t("ws.speed")}<select data-speed aria-label="${t("ws.speed")}">${options([0.25, 1, 5, 20, 60, 100], 1, s => s + "×")}</select></label>
       <label>${t("ws.pickers")}<select data-pickers aria-label="${t("ws.pickers")}">${options([1, 2, 3, 4, 5, 6, 7, 8], 3, String)}</select></label>
-      <label>${t("ws.benches")}<select data-packers aria-label="${t("ws.benches")}">${options([1, 2, 3, 4, 5, 6, 7, 8], 4, String)}</select></label>
+      <label title="${t("ws.benches")}">${t("ws.benches.short")}<select data-packers aria-label="${t("ws.benches")}">${options([1, 2, 3, 4, 5, 6, 7, 8], 4, String)}</select></label>
     </section>
     <div role="status" data-watch-note></div>
     <section class="fw_run">

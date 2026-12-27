@@ -68,7 +68,7 @@
   "answer": {
    "order": "Order #",
    "sku": "Product SKU",
-   "qty": null,
+   "qty": "Qty Ordered",
    "time": "Purchase Date"
   }
  },

@@ -8,34 +8,10 @@
 //
 // Which language: ?lang=en|ko, else the visitor's own choice (localStorage "wms-lang", set by the switch), else the first of the
 // browser's languages that is Korean or English, else English. Code that has no page (Node, the lab, a worker, a context a test builds) is Korean as it always was, WMS_LANG=en for English, or what the address of the worker says (?lang=).
-const tables = { en: require("./en"), ko: require("./ko") };
-const LANGS = Object.freeze(["en", "ko"]);
-
-/** The language for a given place: pure, so a test can ask it about any URL, stored choice and browser setting. */
-function resolveLang({ search = "", stored = null, browser = [] } = {}) {
-  const asked = (/[?&]lang=([^&#]*)/.exec(search) || [])[1]; // no URLSearchParams: a worker or a test context may not have it
-  if (LANGS.includes(asked)) return asked;
-  if (LANGS.includes(stored)) return stored;
-  for (const l of Array.isArray(browser) ? browser : [browser]) { // the first language the browser asks for that the page has
-    if (/^ko\b/i.test(String(l))) return "ko";
-    if (/^en\b/i.test(String(l))) return "en";
-  }
-  return "en";
-}
-
-function detect() {
-  const search = typeof location !== "undefined" && location ? String(location.search || "") : "";
-  if (typeof document === "undefined") { // Node, a worker, a context a test builds: Korean as it always was, unless the address says otherwise (the comparison worker's does)
-    const asked = resolveLang({ search, browser: [] });
-    const fixed = (/[?&]lang=([^&#]*)/.exec(search) || [])[1];
-    if (LANGS.includes(fixed)) return asked;
-    return typeof process !== "undefined" && process.env && process.env.WMS_LANG === "en" ? "en" : "ko";
-  }
-  let stored = null;
-  try { stored = localStorage.getItem("wms-lang"); } catch (e) { /* no storage: private window */ }
-  const nav = typeof navigator !== "undefined" ? navigator : {};
-  return resolveLang({ search, stored, browser: nav.languages && nav.languages.length ? nav.languages : nav.language });
-}
+const { LANGS, resolveLang, detect } = require("./lang");
+// The two tables. The browser build (webpack.config.js) swaps ./tables for ./tables.browser.js: the language file of the visit, loaded by words.js before the page's scripts,
+// holds the table of that language (and the Korean stored.* sentences, which shown() needs), so the other one is absent; everywhere else both are here.
+const tables = require("./tables");
 
 let lang = detect();
 const getLang = () => lang;
@@ -50,7 +26,7 @@ function pick(message, values) {
 }
 /** The text of `key` in the page's language; the other language if this one lacks it; the key itself if neither has it (a test finds that). */
 function t(key, values) {
-  const message = tables[lang][key] ?? tables[lang === "en" ? "ko" : "en"][key];
+  const message = (tables[lang] || {})[key] ?? (tables[lang === "en" ? "ko" : "en"] || {})[key];
   return message === undefined ? key : fill(pick(message, values), values);
 }
 // Sentences the engine and the run log store in Korean (keys "stored.*", the Korean text exactly as stored): src/core/sim, recording.js and scenario.js are
@@ -79,8 +55,8 @@ function shown(text) {
   return text;
 }
 /** The text of `key` in Korean, whatever the language of the page is: for what the engine and the run log store (see docs/glossary.md, "Stored sentences"). */
-const stored = (key) => { const m = tables.ko[key]; if (typeof m !== "string") throw Error(`stored text ${key}`); return m; };
-const has = (key, l = lang) => tables[l][key] !== undefined;
+const stored = (key) => { if (!key.startsWith("stored.")) throw Error(`stored text ${key}: a stored sentence is a "stored.*" key (the English page holds only those of Korean)`); const m = tables.ko[key]; if (typeof m !== "string") throw Error(`stored text ${key}`); return m; };
+const has = (key, l = lang) => !!tables[l] && tables[l][key] !== undefined;
 /** A number as the language writes it (1,574 / 1.574 is not used: both write 1,574). */
 const num = (n, options) => new Intl.NumberFormat(lang, options).format(n);
 

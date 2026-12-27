@@ -284,6 +284,36 @@ What the posts show, and what they do not:
   Korean voices describe repeat SKUs. The zero for "moves" may also come from my search words (they find vendor advice,
   not people asking). I did not find a post by a footwear shop with about 500 pairs and a file.
 
+### The eleven who wanted a plan or moved things: what they had, what they decided, what a simulator would have had to show
+
+Read again from the excerpts only (not the pages): the 7 who want a plan for the room (V2, V15, V18, V19, V38, V40, V43 in the working
+notes) and the 4 who moved stock (V34, V42, V46, V47). Per voice:
+
+| Voice | What they had | What they decided or proposed |
+|---|---|---|
+| V2, a French shop, 480 references, in a house | cartons marked with a keyword, no file | label every carton with the product reference and sort by reference ("I think I will have to ...") |
+| V15, JTL forum 2016 | no storage place "for years", temps arriving | number the shelves (`G1R1F1`) and print the place on invoices |
+| V18, JTL forum 2019 | a hall just moved into, "a bit chaotic" | a number for every place (`KL R1 - F5 - P3`), "we think we can" |
+| V19, JTL forum 2020 | two halls; first year with temps, who had trouble with the item numbers | asks how others name; proposes `1-01-05-02-03`; short walks "in the long run" |
+| V38, a reseller | boxes already numbered (C1, C2 ...), stacks of containers | wants shelving for the stack (no scheme) |
+| V40, a seller leaving a garage, 50 orders a day | a garage | no decision shown |
+| V43, a Korean owner expanding a logistics office | racks, product names | asks whether to group the racks and whether to put the place on the barcode (no decision; a peer answered `A-1-2` on the barcode) |
+| V34, train models | stock of changing size and shape | shuffles things around from time to time, groups by gauge; no data |
+| V42, an electrical shop, 15,000 SKUs, 150 m2 | no addressed storage ("did not work out"); my note on the page says a month of measuring | placed the racks themselves by purchase frequency, what is taken often near the entrance and the picking area |
+| V46, a Rakuten seller | shelf numbers in the product master (partly) | best sellers to the work table, by hand during goods-in, in two posts (2022, 2023); had put off the move because the shelf numbers had to change too |
+| V47, a one-person shop | no data | easy-to-take-out places for what sells, stock gathered compactly (about two thirds of the footprint, by the page) |
+
+- **What they had before.** None of the 11 mentions an order file. The trigger is a new or crowded room or new people (temps in 2 of the 7: V15, V19; a new hall in V18; a garage move in V40; an expansion in V43), not a number. Only V42 reports measuring (a month, by my note), and the decision was by purchase frequency; V19 wants short walks "in the long run" but gives no figure.
+- **What they decided.** A **numbering scheme** for 3 of the 7 (V15, V18, V19); sorting by reference for 1 (V2); shelving for 1 (V38); nothing shown
+  for 2 (V40, V43). Of the 4 who moved things, 3 used one rule, **best sellers close to the table, entrance or packing area** (V42, V46, V47), by hand;
+  V34 shuffled by gauge and category.
+- **What a simulator would have had to show them.** (1) Their room as a plan with the zones drawn in (where the best sellers go, where the table is):
+  3 of 4 movers decided about areas, not single products. (2) The numbering applied to that plan, in walking order, as a printable list: the
+  result for 3 of the 7 planners, and for V46 the renumbering of shelves is the cost named. (3) The walk, in minutes a day, on their own orders: only V42 had anything
+  like it, and that was done by measuring. (4) For V38 whether the stack fits and the bottom box can be reached: nothing a walk answers.
+- **What this says about "ten moves".** The movers' own step was in effect a short list ("best sellers to the table"), but they took it from a rule, not from a tool,
+  and 3 of the planners want a scheme, not a list. This is a reading of 11 excerpts; it does not show that anyone would use a tool for either.
+
 ## 6. What I would build first (ten lines)
 
 1. **Do not start with the Moves answer.** Start with the **location file reader**, the sibling of the order reader:
@@ -330,6 +360,73 @@ What the posts show, and what they do not:
   Kaggle pages were not read.
 - A "computed estimate" of metres saved says nothing about **how long the update of the shelf numbers takes**, which
   is the cost the owners name.
+
+## 8. An exam for the reader of such files (the reader does not exist yet)
+
+Whoever writes the reader of "product, place" files can be tested before anything is built:
+[lab/test/locations_open.json](../../lab/test/locations_open.json) (open half), the runner
+[lab/test/exam_locations.js](../../lab/test/exam_locations.js) and three toy readers
+[lab/test/toy_location_readers.js](../../lab/test/toy_location_readers.js). The sealed half is outside every repository.
+
+- **Cases.** 70 in all (35 open, 35 sealed; 17 languages, 57 systems): 40 location files and 30 that are not (places without products,
+  stock totals per product, price lists, order lines, lists of other things). A case is one header as its source shows it, 6 to 10 made-up rows in
+  that system's way, and the truth: the product column(s), the place column, the quantity column if any, every row, and the structure of the codes. A product is in two places
+  only where the system's layout allows it. 20 of the 70 headers are from real sample or template files, 3 from code or a README of a public repository, the rest from help pages;
+  for 35 cases the delimiter and the order of rows are an assumption (the source shows the columns on a page) and the case says so. One of the price-list
+  pages could not be read again (403): its header was seen in a search excerpt.
+- **The sealed half is only partly unseen.** Of its 35 cases, **28 have a header that is already in the repository** (in the table of this page or in the open half of the exam
+  for the order reader); 7 are new. What stays sealed is the made-up rows and the truth, not the headers. Systems are split as one
+  (the name without brackets is hashed, so one system is in one half only). A sealed half of new systems needs another round of finding headers.
+- **Truth about codes.** Per code either its parts (aisle, bay, level, position) or "cannot be known from the file: ask". Only 4 of the 40
+  location cases are of the first kind (codes that carry their own labels: `Aisle5-Rack3`, `RM1-RACK1-SHELF1`, `Aisle 3 - Shelf 4`, with the rule
+  rack = bay, shelf = level); in the other 36 the file does not say, and a reader that gives parts for them without asking is counted as guessing
+  (strict on purpose: a reader may give parts and ask as well).
+- **Scoring**, as in the exam for the order reader: *right*, *asked* (did not finish but named the right columns, or asked for the parts
+  of labelled codes), *refused*, *wrong without a word*. A wrong column that the reader's words or warnings do name correctly counts as *asked*. A file that is not a location file is right when refused.
+- **The runner against three toys** (`node lab/test/exam_locations.js --self-test`, exit 0, on the open half): a reader that guesses the parts is right on 8 of 35, wrong without a word on 25;
+  one that finds the columns and asks the one question is right on 28, asked on 3, refused 2, wrong on 2 (two files that are not location files); one that always asks is right
+  on the 10 non-location files, refuses the other 25, and is never wrong without a word. `--check` lets an oracle read the truth (35 of 35 on the open half, 35 of 35 on the sealed)
+  and checks the exam without the oracle: every label and value is in its code, the codes are the places of the rows, the rows have the cells of the header. Two planted errors on two cases
+  in a copy (a wrong quantity in the truth, a wrong level in the codes) were each caught, one by the oracle's scoring and one by the independent check; exit 1.
+- **Weak points.** The reader's interface (what `readLocations` returns) is my invention and its author may need to change it. The exam is mostly
+  of one kind (36 of 40 "ask"), so it rewards honesty about codes more than reading skill; the one hint the page found for the aisle (a field whose number of values equals the aisle
+  count) is not accepted as knowledge by the exam. The place codes in the rows come from one to three printed examples per system: a template, not knowledge of real exports,
+  which may have blank places, free text, several places in a cell or a decimal comma. Cases with a place spread over several columns, and files with
+  two warehouses, are not in it. The toys only show that the runner can tell three behaviours apart; they say nothing about a real reader.
+
+### The reader that now exists: `lab/lib/locations.js` (2026-12-27)
+
+`readLocations(text, { columns, places })` and `joinOrders(locations, orderText)`, built on the parts the order reader has: the words and scores of `columns.js` (a profile
+`locations`: product, place, quantity; its own words for places, warehouses, stock, and the quantities that are something else), `orders.js` `findTable` (the header under a title, the
+separator), `csv.js` (cells, numbers). What it does, in the order of the exam's contract:
+
+- **Columns by the parts of their names.** The place is a bin, shelf, rack, Lagerplatz, Ubicazione, 库位 ... (`bin` and friends say a place; a bare `Location` may be the warehouse and scores less;
+  a warehouse word alone is no place; `Bin Type Code`, `Zone Code` are about places and are not one). Two columns that both name a product (`Barkod` and `SKU`): the first is read **and it is said**, and the
+  join with the order file tries the other. A quantity is helpful and never needed: a quantity that is not clear is a warning, not a refusal. One place in every row, or two or three names with no
+  numbers in them (`Main`, `Outlet`), is a warehouse list: refused with the setting that would say "they are shelves", and with the other column whose cells look like places (`Sublocation`) offered as the question. A list of shelves with their barcodes (a column called Barcode/Barkod/EAN, one to one with the places, no quantity) is asked: "is it the product, or the barcode of the shelf?". A header is looked for under the first line only when that line is a notice (much narrower than the rows): a data row such as `SKU-1000;;Lagerplatz11` names a product and a place too and is not a header. What is in the file and not used is named (`warnings`, the same "read as ...; also in the file, not used: ..." sentence as for orders). A workbook: `looksLikeLocations(cells)` picks its sheet like `looksLikeOrders` does for orders. `joinOrders` says so when it was not given the location table (after a JSON round trip) and does not claim to have looked at other columns. A file with an order number and cities for places is an order file.
+- **The one question.** Codes that carry two different labels (`Aisle5-Rack3`, `RM1-RACK1-SHELF1`, `Gang 2 Regal 5 Ebene 3`) are read by their labels (rack, bay, section: bay; shelf, level, tier,
+  Ebene: level; slot, bin, position: position; a room or zone is none of the four) **and still asked**: the parts are given, with a question that says "I read ... as aisle/bay/shelf by them (...). Is that right?" and the `places` answer that would change it (`ask`, `kind: "confirm"`). One label alone (`WH/Stock/Shelf 61`) is a name, not a part. Everything else is asked, never guessed: the first place of the
+  file cut into its parts, "which part is the aisle, the bay, the shelf", each with "it has none", and my guess as a proposal only when two or more parts change. When the parts cannot be seen (`482915`,
+  `07A03012`, `103204` next to `94006`: digit runs of four or more with nothing between them, of one length or two) the question is how many characters each part has, with a cut proposed (pairs; a letter on its own). The answer goes back in as
+  `places: { cut: [2,2,2], aisle: 0, bay: 1, level: 2 }` (numbers count the parts or the pieces of the cut from 0; an array joins parts; `null` says "it has none"); a wrong answer is a sentence in `errors`. Codes not as long as the cut says are listed with the codes that do not follow the pattern, never cut short without a word.
+  The question is data (`ask`, `kind: "parts" | "cut"`, with `questions`, `choices`, `none`, `best`, `option`) and one sentence (`question`), always with the word aisle.
+- **The room, from the parts** (`room`, and `room.said` in sentences): aisles, bays per aisle (min, median, max), levels, shelves one above the other, places in use, products per place, products with
+  several places, and the codes that do not follow the pattern (receiving, returns, `Bin 1`), listed, left out of the counts and said; their rows stay in `items`.
+- **Joined with an order file** (`joinOrders`): products ordered that have a place, trips (order rows) on products without one, the first five without. Zeros lost by a spreadsheet are tried on both sides and said.
+  Below 90 % of the order rows: said loudly. Below half: refused, with the reason that fits (another column of the location file would match N %, or none does).
+
+**The catalogue as a check** (section 1's 77 headers, rows made from each header and its examples; **the headers were in view**, so this shows what breaks, not how often it will): 12 place masters (no product): all 12 refused. 65 layouts with products: 37 read with the right product and place, 24 asked (a named column, a product rival, a warehouse beside the bins with the bin column offered), 4 refused with a sentence (one place in every row: Odoo `WH/Stock`), **0 read wrong, 0 place masters accepted**. Four things this check found and that are fixed: a data row taken as the header when the first line named a place and not the product (Xentral), a shelf list with `Barkod` accepted as a product list (Pixa), a warehouse in `Location` read as the place with the bins in `Sublocation` (inFlow, ShipHero), and `Bestelpunt`/`Bestelhoeveelheid` changing what the order reader asked about a stock list of the order exam (taken out of the lists again; the word `jan` too, which read a column of months as a product).
+
+**Score of the open half** (`node lab/test/exam_locations.js lab/test/locations_open.json --reader lab/lib/locations.js`): 35 cases, **35 right, 0 asked, 0 refused, 0 wrong without a word**
+(25 location files: 22 where the codes cannot be known and are asked about, 3 with labels read; 10 files that are not location files, all refused). **This is not a score on files not seen:**
+all 35 headers were in view when the words were chosen. Two checks on layouts that were not what the words were chosen on: 26 invented layouts of systems of the catalogue (words of 12 languages) read with the
+right product, place and quantity in 23, asked (named columns) in 2, quantity missing in 1, none wrong without a word; and the order reader's two exam halves (124 files: order lines, and lists of other things)
+give 1 file accepted as locations before a guard that looks at the cells, 0 after. The rule fixed for the sealed half: 0 wrong without a word, and right or asked in at least 80 %.
+
+**What a wrong answer could still look like.** (1) A product column that is not the product and is the only one that fits (a customer code in a stock list called `Code`): read, and the join with the order file
+is the only check, and says so below 90 %. (2) A place column that is a zone or a warehouse with numbers in it (`W1`, `W2`, `W3`: three or fewer names with digits are accepted as places).
+(3) Labelled codes whose labels do not mean what the exam's rule says (`Rack` as the whole shelving unit, `Regal` as the level in a house that calls the shelf the rack). (4) Two columns that hold the place in parts
+(zone in one, bin in another): the second is dropped from the codes, and the room counts look too small. (5) A quantity read from a column that is the stock of the whole warehouse, repeated in every row of the product.
 
 ## How this page was made
 

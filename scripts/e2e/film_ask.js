@@ -4,7 +4,7 @@
 //
 // The page is still changing, so this script waits for what the page and its engine do, never for a number of seconds:
 // the page says it is drawn (data-ready), the engine's own promise says the answer is final. Every address and selector it
-// relies on is in PAGE below; change them there when the page moves (for example "/" instead of "/ask/").
+// relies on is in PAGE below; change them there when the page moves (it was "/ask/" before the front door).
 //
 // Time: before the drop and after the answer the film runs at real speed. The time the page computes is shortened to fit
 // in 12 s when it is longer; film.json then says by how much, with a sentence for the README ("shortened: ...").
@@ -22,7 +22,7 @@ const { spawnSync } = require("child_process");
 const ROOT = path.resolve(__dirname, "../..");
 // Everything the film relies on in the page. When the page changes, change it here.
 const PAGE = {
-  path: "/ask/",                                         // the answer page under dist/ (becomes "/" when it is the home page)
+  path: "/",                                             // the answer page under dist/: the home page since the front door (the old /ask/ forwards)
   query: (lang) => `?lang=${lang}`,
   ready: "!!document.querySelector('[data-ready]')",     // page.js sets data-ready once the state the address asks for is drawn
   drop: "#ask-drop",                                     // the drop zone: dragenter/dragover/drop with a DataTransfer

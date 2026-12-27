@@ -159,7 +159,7 @@ export function rng(seed = 1) {
 
 // Label atlas: many short texts in one canvas texture -> one draw call for all labels of an asset.
 // style: { bg, fg, border } per label or shared. Returns { texture, rect(i) -> [u0, v0, u1, v1] }.
-export function labelAtlas(labels, { cellW = 256, cellH = 96, cols = 4, font = "bold 44px Arial" } = {}) {
+export function labelAtlas(labels, { cellW = 256, cellH = 96, cols = 4, font = 'bold 44px "Pretendard Variable", Arial' } = {}) {
   const rows = Math.ceil(labels.length / cols);
   const canvas = document.createElement("canvas");
   canvas.width = cellW * cols;

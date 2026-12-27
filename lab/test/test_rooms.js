@@ -1,0 +1,235 @@
+"use strict";
+// The rooms tool (lab/tools/rooms.js, lab/lib/rooms.js, roomWords.js and .ko.js), about twenty seconds:
+// node lab/test/test_rooms.js
+// Its numbers against roomCount itself, the first line for each verdict in English and Korean, the two languages' keys,
+// refusals and their exit codes, feet said back in feet, the command line and the MCP server giving the same JSON, and the
+// order of rows and the products' names changing nothing. Files are made here (a small shop of 26 days) or are the repo's
+// own one-day example; nothing large is read.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawn, spawnSync } = require("node:child_process");
+const rc = require("../lib/roomCount");
+const rooms = require("../lib/rooms");
+const roomWords = require("../lib/roomWords");
+const { call } = require("../lib/tools");
+const { readTextInfo } = require("../lib/spec");
+const { readTable } = require("../lib/orders");
+const KO = require("./rooms_cases.ko");
+
+const CLI = path.join(__dirname, "..", "cli.js"), ONE_DAY = path.join(__dirname, "..", "..", "src", "ask", "examples", "footwear-2023-01-12.csv");
+const home = fs.mkdtempSync(path.join(os.tmpdir(), "rooms-test-"));
+const HANGUL = /[\uac00-\ud7a3]/;
+const cpu0 = process.cpuUsage();
+
+// A small shop: 26 days, about 160 products of which a few sell much more, some orders larger than a tote.
+function shop({ days = 26, products = 160, seed = 7 } = {}) {
+  let s = seed >>> 0;
+  const r = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32), rows = [];
+  let n = 1000;
+  for (let d = 0; d < days; d++) {
+    const day = new Date(Date.UTC(2026, 0, 5 + d)).toISOString().slice(0, 10), orders = 18 + Math.floor(r() * 14);
+    for (let o = 0; o < orders; o++, n++) {
+      const lines = 1 + Math.floor(r() * (r() < 0.1 ? 6 : 3));
+      for (let l = 0; l < lines; l++) rows.push([`O${n}`, `P${String(1 + Math.floor(products * r() ** 2.2)).padStart(3, "0")}`, 1 + Math.floor(r() * (r() < 0.15 ? 5 : 2)), day]);
+    }
+  }
+  return rows;
+}
+const csv = (rows) => ["order,sku,qty,date", ...rows.map((x) => x.join(","))].join("\n") + "\n";
+const put = (name, rows) => { const f = path.join(home, name); fs.writeFileSync(f, csv(rows)); return f; };
+const ROWS = shop(), SHOP = put("shop.csv", ROWS);
+const NOW = "aisles=4 length=6 shelves=3";
+
+let failed = 0;
+const tests = [];
+const test = (name, fn) => tests.push([name, fn]);
+const ask = (input, lang = "en") => call("rooms", { file: SHOP, ...input, ...(lang !== "en" && { lang }) }, { baseDir: home });
+const cli = (...args) => spawnSync(process.execPath, [CLI, "rooms", ...args], { encoding: "utf8", cwd: home });
+assert.equal(rooms.MARGIN, 0.02, "the 2 % margin of the design");
+const near = (a, b, eps = 1e-9, what = "") => assert.ok(Math.abs(a - b) <= eps, `${what}${a} is not ${b} (within ${eps})`);
+
+test("the numbers are roomCount's: per day, per map, the verdict by the 2 % margin", async () => {
+  const items = readTable(readTextInfo(SHOP, home).text, { keepBig: true }).items, inputs = rc.dayInputs(items);
+  const { chosen } = rc.chooseDays(inputs, rooms.DAYS), days = chosen.map((c) => rc.prepareDay(inputs, c.day));
+  const now = rooms.readRoom(NOW), avg = (x) => x.reduce((a, b) => a + b, 0) / x.length;
+  // Each case: the change, where products stand now, and how one day's walking after the change is counted directly.
+  const cases = [
+    ["length=4.8", "scattered", (thenRoom, day, seed, a) => rc.countRoom(thenRoom, day, { rule: "scattered", seed }, { slotOf: a.slotOf })],
+    ["aisles=5 length=4.8", "beside-packing", (thenRoom, day) => rc.countRoom(thenRoom, day, { rule: "sellers" })],
+    ["width=2", "fronts", (thenRoom, day) => rc.countRoom(thenRoom, day, { rule: "fronts" })],
+    ["products=closed-up", "scattered", (thenRoom, day, seed, a) => rc.countRoom(now.room, day, { rule: "scattered", seed }, { slotOf: a.slotOf, limit: a.slotOf.size })],
+    ["products=fronts", "beside-packing", (thenRoom, day) => rc.countRoom(thenRoom, day, { rule: "fronts" })],
+  ];
+  for (const [change, rule, after] of cases) {
+    const here = rooms.readRoom(`${NOW} products=${rule}`), then = rooms.readRoom(change, here);
+    const d = (await ask({ now: `${NOW} products=${rule}`, then: change })).data, r = d.rules[0];
+    assert.equal(d.rules.length, 1);
+    assert.equal(d.days.length, 20, "20 of the 26 days");
+    const seeds = rule === "scattered" ? rooms.SEEDS : [null], pl = (seed) => (rule === "scattered" ? { rule: "scattered", seed } : { rule: rule === "fronts" ? "fronts" : "sellers" });
+    const pcts = [], mins = [];
+    days.forEach((day, i) => {
+      const runs = seeds.map((seed) => { const a = rc.countRoom(here.room, day, pl(seed)); return [a, after(then.room, day, seed, a)]; });
+      const a = avg(runs.map(([x]) => x.walking.metres)), b = avg(runs.map(([, y]) => y.walking.metres));
+      near(r.perDay[i].pct, (b - a) / a, 1e-12, `${change}, ${day.day}: `);
+      assert.equal(r.perDay[i].day, day.day);
+      pcts.push((b - a) / a); mins.push((b - a) / rc.WALK_SPEED / 60);
+    });
+    near(r.pct.mean, avg(pcts), 1e-12); near(r.minutes.mean, avg(mins), 1e-9);
+    assert.deepEqual([r.pct.min, r.pct.max], [Math.min(...r.perDay.map((x) => x.pct)), Math.max(...r.perDay.map((x) => x.pct))]);
+    const by = r.pct.mean < -rooms.MARGIN ? "less" : r.pct.mean > rooms.MARGIN ? "more" : "same";
+    const split = by !== "same" && r.bySeed && r.bySeed.some((x) => Math.sign(x) !== Math.sign(r.pct.mean) || Math.abs(x) <= rooms.MARGIN);
+    assert.equal(r.verdict, split ? "unclear" : by, change);
+    assert.equal(d.verdict, r.verdict);
+  }
+});
+
+// The verdicts the shop gives (pinned: if the count changes they may move, and then a case must be chosen again).
+const VERDICTS = [
+  ["same", { now: `${NOW} products=scattered`, then: "aisles=5 length=4.8" }, /^One aisle more, each 1\.2 m shorter: people walk about the same \(\d+(\.\d)? % (less|more), (under a minute|\d+ minutes?) a day for everybody together\)\. Not worth moving shelves for\.$/, KO.same],
+  ["less", { now: `${NOW} products=scattered`, then: "products=closed-up" }, /^Products closed up towards packing: \d+ % less walking, (about \d+ minutes?|under a minute) a day for everybody together, and no shelf moves\.$/, KO.less],
+  ["more", { now: `${NOW} products=scattered`, then: "aisles=6 length=3.6" }, /^2 aisles more, each 2\.4 m shorter: \d+ % more walking, (about \d+ minutes?|under a minute|up to \d+ minutes?) a day more for everybody together\.$/, KO.more],
+  ["unclear", { now: `${NOW} products=scattered`, then: "length=4.8" }, /^Aisles 1\.2 m shorter: cannot tell\. With products in no order it turns on exactly where each one stands: over three maps of them, from \d+(\.\d)? % less to \d+(\.\d)? % less\.$/, KO.unclear],
+  ["depends", { now: NOW, then: "aisles=5 length=4.8" }, /^One aisle more, each 1\.2 m shorter: it depends on where your products stand\. [A-Z].*\. Say where they stand \(products=beside-packing, fronts or scattered in --now\) to settle it\.$/, KO.depends],
+];
+test("each verdict's first line, in English and in Korean, with the count's limit next to it", async () => {
+  const en = roomWords.words("en"), ko = roomWords.words("ko");
+  for (const [verdict, input, enLine, koLine] of VERDICTS) {
+    const a = await ask(input), k = await ask(input, "ko");
+    assert.equal(a.data.verdict, verdict, `${verdict}: ${a.answer}`);
+    assert.match(a.answer, enLine);
+    assert.match(k.answer, koLine);
+    assert.deepEqual(k.data, a.data, "the language changes the words only");
+    for (const [r, lang] of [[a, "en"], [k, "ko"]]) {
+      assert.equal(r.limit[0], (lang === "en" ? en : ko).counted, "the limit right after the answer");
+      assert.ok(!/undefined|NaN|null|\[object|Infinity/.test(r.text), `${verdict} ${lang}: ${r.text}`);
+      assert.equal(r.text.split("\n")[0], r.answer);
+    }
+    assert.ok(!HANGUL.test(a.text), `English with Korean in it: ${a.text}`);
+    assert.ok(HANGUL.test(k.answer) && HANGUL.test(k.assumptions.join(" ")));
+  }
+});
+
+test("both languages have the same words (nested too), and the rooms files have no Korean outside .ko.js", () => {
+  const shape = (o) => Object.keys(o).sort().map((k) => (o[k] && typeof o[k] === "object" && !Array.isArray(o[k]) ? `${k}{${shape(o[k])}}` : Array.isArray(o[k]) ? `${k}[${o[k].length}]` : `${k}:${typeof o[k]}`)).join(",");
+  assert.equal(shape(roomWords.words("ko")), shape(roomWords.words("en")));
+  for (const f of ["lib/rooms.js", "lib/roomWords.js", "lib/roomCount.js", "tools/rooms.js", "test/test_rooms.js", "test/test_room_count.js", "test/room_count_cases.js"])
+    assert.ok(!HANGUL.test(fs.readFileSync(path.join(__dirname, "..", f), "utf8")), `Korean in lab/${f}`);
+  // "The shelves fit", never that the warehouse does.
+  for (const lang of ["en", "ko"]) assert.ok(!/warehouse fits|your warehouse/i.test(fs.readFileSync(path.join(__dirname, "..", "lib", lang === "en" ? "roomWords.js" : "roomWords.ko.js"), "utf8")));
+});
+
+test("refusals: exit 1 when the file or the room cannot answer, 2 for wrong use, with the number missing and the change", () => {
+  const holds = cli(SHOP, "--now", "aisles=4 length=3.6 shelves=1");
+  assert.equal(holds.status, 1);
+  assert.match(holds.stderr, /cannot hold your products: it has places for 144 and the file has 159, 15 missing\. The smallest change that holds them: 2 shelves one above the other \(288 places\)\./);
+  const after = cli(SHOP, "--now", NOW, "--then", "shelves=1 length=3.6");
+  assert.equal(after.status, 1);
+  assert.match(after.stderr, /^Error: The room after the change cannot hold your products: .* (\d+) missing\./);
+  const building = cli(SHOP, "--now", `${NOW} building=10x8`);
+  assert.equal(building.status, 1);
+  assert.match(building.stderr, /The shelves as you gave them do not fit your building: they need 10 m across and 14 m in depth with packing, the building is 10 m x 8 m\. No single change/);
+  const shorter = cli(SHOP, "--now", "aisles=4 length=12 shelves=3 building=12x15");
+  assert.equal(shorter.status, 1);
+  assert.match(shorter.stderr, /The smallest change that fits: aisles of \d+(\.\d)? m \(\d+ places\)\./);
+  assert.match(cli(SHOP, "--now", `${NOW} building=12x14`).stdout, /^Your room has places for 720 products and your file has 159: 561 to spare\. .*--then "aisles=5 length=4\.8"/);
+  const ko = cli(SHOP, "--now", "aisles=4 length=3.6 shelves=1", "--lang", "ko");
+  assert.ok(ko.status === 1 && HANGUL.test(ko.stderr) && /15/.test(ko.stderr));
+  for (const [args, said] of [
+    [["--now", "aisles=3 length=6 shelves=3"], /aisles=3: the count takes 4 to 12/],
+    [["--now", `${NOW} colour=red`], /colour/],
+    [["--now", "aisles=4 shelves=3"], /length/],
+    [["--then", "aisles=5"], /needs --now as well/],
+    [["--now", NOW, "--then", "aisles=4"], /changes nothing/],
+    [["--now", NOW, "--then", "aisles=5", "--pass", "maybe"], /--pass maybe/],
+    [["--now", "aisles=4 length=6 shelves=3 width=0.5"], /aisles 0\.5 m wide: the count takes 1\.2 m to 2\.4 m/],
+  ]) {
+    const out = cli(SHOP, ...args);
+    assert.equal(out.status, 2, `${args.join(" ")}: ${out.stderr}`);
+    assert.match(out.stderr, said);
+  }
+  // A file of one day: best sellers cannot be told without hindsight (exit 1), products in no order can.
+  const one = cli(ONE_DAY, "--now", "aisles=4 length=6 shelves=2", "--then", "products=fronts");
+  assert.equal(one.status, 1);
+  assert.match(one.stderr, /one day/);
+  const scattered = cli(ONE_DAY, "--now", "aisles=4 length=6 shelves=2", "--then", "aisles=5 length=4.8");
+  assert.equal(scattered.status, 0, scattered.stderr);
+  assert.match(scattered.stdout, /^One aisle more, each 1\.2 m shorter: /);
+  assert.match(scattered.stdout, /one day/i);
+});
+
+test("no room given: what to measure and what the file says, nothing guessed", async () => {
+  for (const lang of ["en", "ko"]) {
+    const r = await ask({}, lang);
+    assert.equal(r.data.need.products, 159);
+    assert.ok(r.text.includes("159"));
+    assert.ok(r.data.need.places >= 159 && !r.data.rules);
+    assert.ok(r.limit.some((l) => l.includes("+--")), "a drawing");
+    for (const k of ["aisles", "length", "width", "shelves", "per-shelf"]) assert.ok(r.text.includes(k), `${lang}: ${k}`);
+  }
+});
+
+test("feet: typed in feet, said back in feet, counted as the same room in metres", async () => {
+  const ft = await ask({ now: "aisles=4 length=20ft shelves=3 products=beside-packing", then: "length=16ft" });
+  const m = await ask({ now: "aisles=4 length=6 shelves=3 products=beside-packing", then: "length=4.8" });
+  assert.equal(ft.data.unit, "ft");
+  assert.deepEqual(ft.data.rules, m.data.rules, "20 ft and 16 ft are 5 and 4 bays of 1.2 m, as 6 m and 4.8 m");
+  assert.match(ft.answer, /^Aisles 3\.9 ft shorter: /);
+  assert.ok(ft.assumptions.some((a) => /An aisle of 20 ft is counted as 5 shelf bays/.test(a)));
+  assert.ok(!/\d m\b/.test(ft.answer), ft.answer);
+  const object = await call("rooms", { file: SHOP, now: { aisles: 4, length: "20 ft", shelves: 3, products: "beside-packing" }, then: { length: "16ft" } }, { baseDir: home });
+  assert.deepEqual(object.data, ft.data, "the same room as an object");
+  const pass = await ask({ now: `${NOW} products=scattered`, then: "aisles=5 length=4.8", pass: "no" });
+  assert.ok(pass.limit.some((l) => /busiest aisle alone is in use about \d+ minutes a day now and \d+ after/.test(l)));
+});
+
+test("the command line --json and the MCP server give the same JSON", async () => {
+  const args = { file: SHOP, now: `${NOW} products=scattered`, then: "aisles=5 length=4.8", pass: "no" };
+  const json = cli(SHOP, "--now", args.now, "--then", args.then, "--pass", "no", "--json");
+  assert.equal(json.status, 0, json.stderr);
+  const fromCli = JSON.parse(json.stdout);
+  delete fromCli.versions;
+  const child = spawn(process.execPath, [CLI, "mcp"], { cwd: home, stdio: ["pipe", "pipe", "ignore"] }), got = [], waiting = [];
+  require("node:readline").createInterface({ input: child.stdout }).on("line", (l) => { got.push(JSON.parse(l)); waiting.splice(0).forEach((f) => f()); });
+  const until = async (f) => { for (;;) { const m = got.find(f); if (m) return m; await new Promise((r) => waiting.push(r)); } };
+  const K = "io.modelcontextprotocol/", _meta = { [K + "protocolVersion"]: "2026-07-28", [K + "clientCapabilities"]: {} };
+  child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "rooms", arguments: args, _meta } }) + "\n");
+  const res = (await until((m) => m.id === 1)).result;
+  child.stdin.end(); child.kill();
+  assert.equal(res.isError, false);
+  assert.deepEqual(JSON.parse(res.content[0].text), fromCli);
+  const list = cli(SHOP, "--now", args.now, "--then", args.then, "--pass", "no");
+  assert.equal(list.stdout, fromCli.text, "the words are the JSON's text");
+});
+
+test("the order of rows and the products' names change nothing", async () => {
+  const input = (file) => ({ file, now: NOW, then: "aisles=5 length=4.8" });
+  const base = (await ask(input(SHOP))).data;
+  // Rows shuffled (an order's rows stay one order wherever they are).
+  let s = 99;
+  const r = () => ((s = (s * 1103515245 + 12345) >>> 0) / 2 ** 32), shuffled = ROWS.slice();
+  for (let i = shuffled.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]; }
+  assert.deepEqual((await ask(input(put("shuffled.csv", shuffled)))).data, base);
+  // Names changed in the same order of the alphabet: nothing moves at all.
+  assert.deepEqual((await ask(input(put("renamed.csv", ROWS.map(([o, p, q, d]) => [o, "shoe-" + p.toLowerCase(), q, d]))))).data, base);
+  // Names changed in another order: products that sold exactly alike are ranked by name, and scattered maps are dealt by
+  // name, so the numbers may move a little; the verdict of each rule must not.
+  const other = (await ask(input(put("other.csv", ROWS.map(([o, p, q, d]) => [o, "Z" + String(999 - Number(p.slice(1))), q, d]))))).data;
+  assert.deepEqual(other.rules.map((x) => x.verdict), base.rules.map((x) => x.verdict));
+  for (const [k, x] of other.rules.entries()) assert.ok(Math.abs(x.pct.mean - base.rules[k].pct.mean) < 0.01, `${x.rule}: ${x.pct.mean} against ${base.rules[k].pct.mean}`);
+});
+
+(async () => {
+  for (const [name, fn] of tests) {
+    const t = Date.now();
+    try { await fn(); console.log(`ok   ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`); }
+    catch (e) { failed++; console.log(`FAIL ${name}\n     ${String(e.stack).split("\n").slice(0, 6).join("\n     ")}`); }
+  }
+  const u = process.cpuUsage(cpu0), sec = (u.user + u.system) / 1e6;
+  console.log(`     ${sec.toFixed(1)} s CPU in this process (the command lines it starts are a few seconds more)`);
+  if (sec > 60) { failed++; console.log("FAIL the rooms tests took more than a minute of CPU"); }
+  fs.rmSync(home, { recursive: true, force: true });
+  console.log(failed ? `test_rooms: ${failed} failed` : "test_rooms: all passed");
+  process.exit(failed ? 1 : 0);
+})();

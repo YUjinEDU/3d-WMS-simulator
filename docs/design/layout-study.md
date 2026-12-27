@@ -608,6 +608,418 @@ the I/O row. This is CAD geometry, kept for the goldens, and the floor test name
   - whether the engine runs cleanly without replenishment;
   - the candidate mechanisms in appendix A.
 
+## 8. The pilot: one block, pickers with totes (design, 2026-12-27)
+
+The pilot is one block of shelving with a front and a back cross aisle, and packing at the front in the middle. Pickers
+carry a tote. Everything is opt-in and fixed at `reset()`; the CAD plan and the goldens are untouched. This note was
+written before any code.
+
+> **Removed 2026-12-27.** The single-file and lanes rules this section describes, and the scripts it names
+> (`sweep_tote.js`, `tote_runs.js`, `tote_crowding.py`), were taken out when free passing was decided (section 9,
+> "Decided"). The text stays as the record of what was built and measured; the code is in the history at `564e4eb` (the
+> last own commit with it) and `0cd16f2` (the last commit on this branch with it, a merge).
+
+**Built-in assumptions the pilot meets, and how it goes round each:**
+
+| Assumption | Where (read) | The pilot |
+|---|---|---|
+| Three corridors LC, CC, RC | `buildFloor` throws without RC; `rcX` is read in `TrafficGrid` (strips, aisle codes, `placeTaken`, waits), `routeStep.js:300, 917`, `aside.js:102`, `space.js:29`, `forkliftTraffic.js:181`, `dispatch.js:144`, `picking.js:106, 236`, `routing.js` R side | Floor profile `"block"`: corridors back (LC) and front (CC) only. The inherited code sees `rcX = Infinity`: no strip matches, and no nearest-corridor choice picks it (`NaN` would, in `nearestCorridorX`) |
+| Two blocks, sides L/R | `routing.js` groups stops by `sx < ccX` | The block is the engine's left block. Routing's single-side sweep between front and back is used unchanged |
+| An aisle is ±0.78 m of its line, aisles are 1.47 m | `AISLE_Z_TOL`, `CORRIDOR_HALF_W`, literals in `routeStep`, `space.js` | The pilot labels places from the floor's own aisle width and racks |
+| The picker is a trolley with a person at its bar | `cart.js`; `routeStep` (`stepAgent` `cart: true`, gaps between trolleys, making room, reversal); `rackClearance` trolley boxes; the trolley pool in `dispatch.js:193`; "trolley first" waiting places at the tables | Not used. A body and a tote, with the dimensions in one named place |
+| One crew per aisle, or same-direction through trips | `mayJoin`, `claimAisle`, `mayNotEnter`, the mouth queue, 1.5 m cell ownership, the stand check, give-way pockets (`TrafficGrid.js:475-551, 620-645, 803-813`; `routeStep.js:1177-1207`) | Replaced by an exit-safe admission rule (single file) and by passing where the free strip fits both |
+| Dispatch and look-ahead read the lock | `dispatch.js:170-237` counts pickers in and before an aisle; `picking.js:608` reads `aisle.mode/dir` | Aisle membership is kept in the same `aisles` map, so dispatch counts it. The look-ahead asks the grid's own admission rule (a call-site change of one line) |
+
+**Recommendation: a second movement path, and I am building it.** Every rule in `routeStep` moves a trolley. A
+body-only branch would touch nearly every function there, put the goldens at risk, and still leave a model shaped like a
+trolley.
+
+The pilot's grid, `ToteGrid`, extends `TrafficGrid` and overrides only what moves people and admits them:
+
+- `walk`, `tryStepPicker`, `holdForPick`, the release functions, place labels, staging and packing spots.
+
+It keeps the interface `picking.js` already calls. What a run measures stays on the real picking path:
+
+- dispatch, routing, pick times, the WMS, totes, packing and the ledger.
+
+**Single file** (aisles too narrow to pass). Each picker in an aisle has its remaining stretch: where it is, its stops,
+and the end it leaves by. People in one aisle never change order. A newcomer is admitted only if, against everyone
+already inside, one of these holds (in all other cases it waits outside the mouth):
+
+- Both leave by the newcomer's end, and the newcomer's whole stretch lies nearer that end than all of the other's. The
+  deeper one waits behind and follows it out.
+- The newcomer leaves by its own end, the other by the far end, and the stretches do not overlap.
+- Both leave by the far end, and the one ahead only moves away. They leave in order.
+
+Waits then point one way only, so they end. The rule is re-checked on a reroute and on a cancelled trip.
+
+**Passing** (Part B) is allowed where the clear strip holds two bodies with their totes and the margins.
+
+### The pilot as built (2026-12-27)
+
+**What runs.** `layout` in the lab takes a block as a shop owner writes it (`lab/lib/layout.js`: `aisles` 4–12,
+`aisleLengthM` 3.6–12 in 1.2 m bays, `aisleWidthM` 1.2–2.4, `levels` 1–6, `packing: "front-middle"`; wrong input is
+refused in words). `run` and `layout` take it; `people` does not yet. The floor is `floorPlan.js buildBlockFloor`, the
+locations `blockLayout.js`, the movement `movement/toteGrid.js` (setting `carrier: "tote"`). A block run sets
+`stockRule "enough"`, `lineRule "visit"`, `tripUnits 4` and no reach truck.
+
+**Assumptions, each a guess in one named place (`TOTE` in `toteGrid.js`), changeable where marked:**
+
+| | Value | Source |
+|---|---|---|
+| Walking speed with a tote | 1.2 m/s (setting `walkSpeedTote`, 0.5–2) | A guess: adults walk freely at about 1.3–1.4 m/s; carrying and turning slow them. Not looked up for this note |
+| Tote capacity | 4 shoe-box places (setting `tripUnits`) | Coordinator, 2026-12-27: a 60 × 40 × 32 cm tote holds about 4 shoe boxes |
+| Body with tote | 0.6 m across, 0.8 m front to back; 0.3 m behind the one in front; 5 cm between two who pass; 5 cm from a shelf | Guesses (shoulders 0.45–0.5 m, the tote held in front) |
+| Picking | standing in the aisle side-on to the shelf, the tote along the aisle; the pick times are the engine's | Assumed |
+| Passing | where the clear width holds two bodies, 2 × 0.6 + 0.05 + 2 × 0.05 = 1.35 m, and the two lanes are at least 0.65 m apart: from 1.4 m | Follows from the lines above |
+
+**Single file (all widths; the default).** In an aisle people walk on its line and keep 1.1 m (body + 0.3 m). Leave to
+go in is given in the order asked, only when the newcomer's stretch keeps everybody's way out free (the rule above),
+so nobody ever stands face to face in an aisle. The sweeps found rules the design did not have, all now in
+`toteGrid.js`: someone with leave stuck behind one waiting in the queue gives the leave back; of two given leave at one
+mouth the nearer goes first; two stuck next to each other on the open floor: the one with less right of way stands
+aside where it can get to without passing the other, else the other does.
+
+**Passing (`aislePassing: "lanes"`, opt-in).** Two one-way single files, towards the front on the south lane and towards
+the back on the north one; one picks standing in its own lane. The only change of lane is a U-turn, straight across
+when the other lane is clear 1.1 m either way. Leave: one at a time through the front mouth, and nobody whose turns
+cross another member's (one turning north to south waits for the south lane, the other for the north lane). It stays
+opt-in because it is not free of deadlocks yet (below).
+
+**Checks.** `scripts/test_floor.js` section 6: rack ends, aisle lines, I/O, tables, staging and the way from packing to
+three named places and back, by hand. `scripts/test_tote.js`: scripted people (a third arrival, head on, followers, two
+reroutes, head on in the back cross aisle, three passing and five turning both ways at one place at 1.4–2.4 m) must
+finish within a bound from distance over speed and pick times, with detectors and footprints of their own (0.6 × 0.7 m
+from shoulders and a 60 × 40 tote, not the movement's numbers); the exit rule switched off must end face to face and
+fail. One picker, two orders: walked 39.93 m against 38.24 m on the lines by pencil (38.60 against 36.91 before the
+tables stood centred on I/O, two-rooms.md "The packing legs"); the 1.69 m more are the
+keep-right lanes of the front cross aisle (four legs, at most 0.6 m each); each walking tick moves exactly speed × 0.25 s
+but one short tick at each of 12 points, none faster. `scripts/sweep_tote.js`: crews 1–8 × 1.2/1.4/1.6/1.8/2.4 m ×
+4/8/12 aisles, one hour each, with the strict watch.
+
+**Liveness (strict watch, 2026-12-27, final code).** Single file: 2 of 480 runs fail (four seed sets of the 120
+configurations: `sweep_tote.js --shift=0, 17, 29, 7`): 7 pickers on 4 × 3 at 1.6 m (seed 11037, a wait cycle) and 8
+on 8 × 6 at 1.2 m (seed 11037, a stall); each runs alone with `node scripts/sweep_tote.js --one 7 4 3 1.6 11037 1 0`
+and `--one 8 8 6 1.2 11037 1 0` (pickers, aisles, bays, width, seed, hours, lanes). Lanes: 6 of 240 (`--passing`, shifts 0 and 17), all with 5–8 pickers at
+1.8–2.4 m. Earlier versions: single file 3 of 360, then 5 of 480 (each fix lets other runs fail somewhere else); lanes 16 of 30
+(quick sweep, the first design, free movement in wide aisles).
+CPU about 1.5–2 s per one-hour run.
+
+**Crowding (Part B item 7), measured the way `docs/data/model-check.md` measures it** (`scripts/modelcheck/tote_runs.js`
+then `tote_crowding.py`, which calls `measure.py`'s own model side: steps between two picks of one picker in one trip,
+company = another picker in the aisle when the step begins, a weighted within-cell difference with a bootstrap). 6 aisles
+of 8 bays, 4 h runs, seeds 101–103 per crew, a null crew of eight 1-picker runs per width (no interaction: its value is
+the estimator's own bias). Extra seconds per step with company, and its 95 % interval; "going in" = a step into an
+aisle somebody is in. 3 of the 120 runs stopped stuck (lanes 1.8 m crew 8, 2.4 m crews 6 and 8); they stay in.
+
+| Floor | crew 4: same aisle / going in | crew 6 | crew 8 | null crew: same aisle | steps with company (crew 8) |
+|---|---|---|---|---|---|
+| 1.2 m single file | +2.5 / +24.9 s | +55.2 / +37.5 s | +2.9 (−1.5 to +6.3) / +43.9 s | +2.0 s | 1 % |
+| 1.8 m single file | −0.8 / +39.0 s | −6.2 / +45.2 s | +3.6 (−10.1 to +31.1) / +53.2 s | +2.7 s | 2 % |
+| 1.4 m lanes | −0.8 / +12.8 s | +3.2 / +7.9 s | +5.0 (+1.5 to +7.6) / +22.4 s | +1.5 s | 13 % |
+| 1.6 m lanes | +13.4 / +6.1 s | +9.1 / +22.2 s | +3.8 (+1.2 to +5.3) / +20.4 s | +1.2 s | 18 % |
+| 1.8 m lanes | −1.1 / +15.3 s | +2.8 / +16.2 s | +6.2 (+2.1 to +17.0) / +6.5 s | +0.6 s | 17 % |
+| 2.4 m lanes | +3.2 / +5.4 s | +2.3 / +5.6 s | +4.0 (+2.5 to +7.6) / +13.1 s | +1.1 s | 18 % |
+| Real warehouse (log, explore days) | | | +1.7 s / −1.1 s | | |
+
+Read: in single file two rarely share an aisle (1–2 % of steps), so its same-aisle numbers rest on few steps; its cost
+is waiting to go in, 25–53 s a step against about 0 s in the real warehouse. With lanes the crew-8 same-aisle cost is
+4–6 s against the real 2 s, and going in still costs 6–22 s. The null crews give +0.6 to +2.7 s with nobody meeting:
+the model's numbers below about 2 s say nothing. Not tuned to the real numbers; reported as they came out. Crews 2 and
+4 have few steps with company and wide intervals.
+
+**Not done, and weak.**
+- Not every run completes. The remaining single-file failures seen: seven or eight pickers on a small block crowd the
+  1.5 m back cross aisle in both directions, where the round-body rules of the open floor still hold; the lanes of the
+  aisles are not carried into the cross aisles. Liveness is shown by sweeps, not proved.
+- In lanes mode a member's turns are judged when leave is given; picking can change its places later (another visit,
+  a reroute), and its turns with them.
+- When a table is busy the walk to the table queue (`picking.js` queue_unload) is the trolley's way; dispatch estimates
+  times at the trolley's speed. A cancelled trip that flips a member's way out is not handled (`flips` is never counted).
+- For tote pickers the watch's forklift checks (L, P, V), its to-and-fro check (D) and the trolley halves of C, K and J
+  cannot fire; `audit_trolley_collisions.js` has nothing to check.
+- The 3D view does not show a block: `FootwearSimulator.js` builds its floor from the CAD plan. It would need a block
+  path (racks and tables from `buildBlockFloor`, the staging column), people drawn without a trolley and with a tote,
+  and the lanes. Nothing was checked in a browser (none on this PC).
+
+## 9. Does crowding change what the owner is told? (2026-12-27)
+
+This section can be read alone. It reverses item 3 of the outside review's changed plan
+([aisle-width-review.md](aisle-width-review.md), "Use exit-safe admission for single file and allow passing only where the pilot
+confirms clearance") for the answer `people` gives, if the result below says so.
+
+**Why.** The single-file rules of section 8 did not converge: 3, then 5, then 2 stuck runs as rules were added, and both
+remaining failures (`sweep_tote.js --one 7 4 3 1.6 11037 1 0` and `--one 8 8 6 1.2 11037 1 0`) are outside the aisles.
+A public tool cannot stall on a visitor's file. Lanes (`aislePassing: "lanes"`) are parked as they are, opt-in, not
+worked on. The question that comes first: does the way people get in each other's way change the answer the owner
+gets (how many people, when they finish)? If not, the simplest model wins.
+
+**A third way to move: `aislePassing: "free"`** (opt-in, fixed at `reset()`). People with totes never block each other
+anywhere they walk: aisles, cross aisles, open floor, packing strip. Bodies may overlap. Walls, racks and tables stay
+solid, and the packing tables stay counted queues. Each person walks the same path as when alone: the same keep-right
+lanes in the cross aisles and the same line into an aisle. Leave to go into an aisle is given at once and is kept only
+in the walker's own record. The aisle record that dispatch and picking read (`pickers`, `pickerQueue`, `mode`) stays
+empty. So the look-ahead before a mouth (`picking.js`, `refuses` and the long-pick test) never detours or holds back.
+Dispatch's busy-aisle choice of batch and its stagger of departures are off. A charge `companySec` (seconds, default
+0) is added to a pick when somebody else is in that pick's aisle as the walk to it begins. It is charged once per place
+(a further unit of a visit adds nothing), and the grid counts charged picks (`charged`) and seconds (`chargedSec`).
+With free passing, aisle width changes how far people walk and nothing else.
+
+**The comparison, four arms on the same seeds.**
+
+| Arm | Settings | What it stands for |
+|---|---|---|
+| free, 0 s | `aislePassing: "free"`, `companySec: 0` | nobody costs anybody anything |
+| free, +2 s | `"free"`, `companySec: 2` | the log's cost in the same aisle |
+| free, +6 s | `"free"`, `companySec: 6` | the log's cost within a few bays, an upper case |
+| single file | `"single-file"` (section 8) | what was built; stuck tries stay in as failed tries |
+
+- **Cells:** two order days × two floors × two widths, 8 cells in all.
+  - Days: the bundled example `lab/samples/orders.csv` (200 lines) and the bigger `lab/samples/people/morning_peak.csv`
+    (1030 lines). Neither `lab/test` nor an `examples/` folder holds an order day.
+  - Floors: 4 × 6 and 8 × 6 bays (aisles × bays).
+  - Widths: 1.2 and 1.8 m.
+- **Runs:** crews 1 to 8, 4 packers, seeds 11001 to 11003 in every cell and arm (768 runs).
+- **How:** `scripts/crowd_answer.js` runs them the way `people` does: `question.js` `open`/`base`, `spec.js` `freeze`,
+  `trials.js` `runTrials`, `crew.js` `summarize`/`decide`. The block layout and the arm's rules are added to the job.
+
+**The reading rule (written before the runs).** It reads the answer the owner gets, not seconds per step.
+
+1. **Cases.** Each cell gives deadline cases and one no-deadline case.
+   - A deadline case: a deadline halfway between the mean finish (every order packed) of crew *n* and of crew *n*+1 in the
+     free 0 arm. It is taken only where crew *n*+1 is 5 min or more earlier and the deadline lies after the last order
+     arrives.
+   - The no-deadline case: the crew `people` recommends without a deadline (its knee).
+   - In each case every arm gets `people`'s own answer (`crew.js` `decide`): for a deadline, the smallest crew with every
+     try finished by it; a crew with a stuck try is not recommended.
+2. **Charge.** The charge is 0 ("2 s in the same aisle does not change the answer") if free +2 gives the same crew as
+   free 0 in at least 90 % of the cases. If all three free arms agree in at least 90 % of the cases, crowding up to 6 s
+   per pick with company does not change the answer.
+3. **Single file differs** if it gives another crew than free 0 in more than 10 % of the cases. A stuck try makes a crew
+   unusable under `people`'s rule, so it counts where it changes the answer.
+4. **Finish times** are shown for every crew and arm. A difference under `people`'s "little" (5 min, or 5 % of the time
+   to the finish, at most 15) is not a different answer.
+5. **Cases that say nothing.** A case where free 0 gives no crew is not a case. Where another arm gives none against a
+   crew, the answers differ. With fewer than 6 deadline cases over all cells the rule says "cannot decide", not
+   "charge 0". The last pick is shown beside the last packed order: where the four packers, not the pickers, set the
+   finish, agreement says nothing about crowding, and the report says which cells those are.
+6. **More seeds** are run only where two arms are within one crew of each other on a deadline that lies within 2 min of a
+   finish. Where they are not run, the report says so.
+
+**Gates for the free mode** (results below):
+- 0 stuck in both `--one … 11037` commands and in the four full sweeps.
+- One picker finishes as in single file, to the tick.
+- With 0 s and no queue at the tables, the time equals a pencil sum.
+- The share of steps with company is about chance.
+- Going into an occupied aisle costs nothing beyond the null crew's interval.
+- Total added seconds = charged picks × `companySec`.
+- The watch's check C (people against people) is off by name, and every other check stays on.
+- A control of its own must fail.
+
+**Words that must stay true.**
+- The log is from a much larger case-picking site whose aisle width nobody knows. It hints at a size, and it is no
+  evidence for a small shop's 1.2 m aisle. The free mode is not said to "match the measured data".
+- The long tail of pick times was itself fitted to real logs, so a charge may count some waiting twice.
+- For the answer page: "Pickers here never wait for each other; the width of the aisles only changes how far they
+  walk."
+
+### Results
+
+Run 2026-12-27 at the code of `1ed801f`: `node scripts/crowd_answer.js --dir=<folder> --jobs=2` (768 runs, about 15 min
+wall with 2 jobs), then the reading with `--read`. Every try finished with no stuck try in any arm (the lab engine's
+watch: gridlock and stalls of 600 s). In every cell the last pick comes about 2 min before the last order is packed.
+That fits the pickers setting the finish but does not show it: a packing queue that empties just after the last trip
+looks the same, and no run with more packers was made to tell the two apart. In the free arms, crews of 5 or more on the bigger day finish when
+the last order arrives (236 min) plus about 4 min; single file's crews 5 to 8 finish at 278 to 353 min.
+
+**How it was run, in order** (so the reader can judge "written before the runs"):
+- The rule (items 1–4 and the item on more seeds) was committed and pushed as `cf5a51a`.
+- A smoke run of 12 tries (one cell, crews 1, 4 and 8, one seed) was then read, to see that the charge reaches the
+  engine and that no picks come back short.
+- Item 5 (cases that say nothing) was added after that, on the advisor's list of holes, not on a result. It was
+  committed as `66f468d` while the full batch was already running; nothing of the batch had been read.
+- The first full batch read 33 of 36 for all three free arms. It ran with a version that judged company on positions
+  that change during a tick (see the gates). The table below is the rerun after that fix (`1ed801f`), which reads 34.
+- The extra seeds of the closer look were chosen because the two knees differed, not by item 6's own test (a deadline
+  within 2 min of a finish), and single file was not rerun with 8 seeds.
+
+**The answer the owner gets.** Minutes from the first order until every order is packed, mean of seeds 11001–11003:
+
+| Cell | Arm | crew 2 | 3 | 4 | 5 | 6 | 8 | knee | wait % (crew 4 / 8) |
+|---|---|---|---|---|---|---|---|---|---|
+| example, 4 × 6, 1.2 m | free 0 | 98 | 86 | 80 | 74 | 72 | 72 | 5 | 0 / 0 |
+| | free +2 | 98 | 86 | 80 | 74 | 72 | 72 | 5 | |
+| | free +6 | 100 | 86 | 80 | 73 | 72 | 72 | 5 | |
+| | single file | 103 | 87 | 85 | 76 | 77 | 75 | 5 | 27 / 49 |
+| example, 4 × 6, 1.8 m | free 0 | 97 | 86 | 80 | 73 | 72 | 72 | 5 | 0 / 0 |
+| | free +2 | 97 | 86 | 80 | 74 | 72 | 72 | 5 | |
+| | free +6 | 100 | 86 | 80 | 73 | 72 | 72 | 5 | |
+| | single file | 108 | 89 | 91 | 79 | 76 | 84 | 5 | 32 / 60 |
+| example, 8 × 6, 1.2 m | free 0 | 98 | 86 | 80 | 74 | 72 | 72 | 5 | 0 / 0 |
+| | free +2 | 99 | 86 | 80 | 74 | 72 | 72 | 5 | |
+| | free +6 | 100 | 86 | 80 | 74 | 72 | 72 | 5 | |
+| | single file | 104 | 87 | 85 | 76 | 75 | 76 | 5 | 27 / 46 |
+| example, 8 × 6, 1.8 m | free 0 | 98 | 86 | 80 | 73 | 72 | 72 | 5 | 0 / 0 |
+| | free +2 | 98 | 86 | 80 | 74 | 72 | 72 | 5 | |
+| | free +6 | 100 | 86 | 80 | 73 | 72 | 72 | 5 | |
+| | single file | 106 | 88 | 88 | 80 | 82 | 81 | 5 | 32 / 57 |
+| peak, 4 × 6, 1.2 m | free 0 | 461 | 303 | 253 | 240 | 240 | 240 | 5 | 0 / 0 |
+| | free +2 | 465 | 309 | 256 | 240 | 240 | 240 | 5 | |
+| | free +6 | 474 | 321 | 267 | 240 | 240 | 240 | 5 | |
+| | single file | 496 | 369 | 349 | 294 | 283 | 291 | 5 | 24 / 52 |
+| peak, 4 × 6, 1.8 m | free 0 | 461 | 301 | 252 | 240 | 240 | 241 | 4 (5 with 8 seeds) | 0 / 0 |
+| | free +2 | 465 | 306 | 257 | 240 | 240 | 241 | 5 | |
+| | free +6 | 475 | 331 | 267 | 240 | 240 | 241 | 5 | |
+| | single file | 505 | 381 | 363 | 344 | 321 | 331 | 6 | 28 / 57 |
+| peak, 8 × 6, 1.2 m | free 0 | 461 | 302 | 252 | 240 | 240 | 240 | 4 (5 with 8 seeds) | 0 / 0 |
+| | free +2 | 464 | 304 | 257 | 240 | 240 | 240 | 5 | |
+| | free +6 | 471 | 320 | 262 | 240 | 240 | 240 | 5 | |
+| | single file | 496 | 364 | 344 | 314 | 288 | 285 | 6 | 23 / 51 |
+| peak, 8 × 6, 1.8 m | free 0 | 463 | 299 | 254 | 240 | 240 | 241 | 5 | 0 / 0 |
+| | free +2 | 467 | 305 | 259 | 240 | 240 | 240 | 5 | |
+| | free +6 | 472 | 327 | 270 | 240 | 240 | 240 | 5 | |
+| | single file | 503 | 384 | 373 | 353 | 334 | 331 | 7 | 29 / 58 |
+
+Crew 1 finishes the example day at 180–181 min in every arm and does not finish the bigger day within its hours in any
+arm. Crew 7 is left out of the table.
+
+**The smallest crew that meets a deadline.** The deadlines fall halfway between crews (free 0):
+- example day: about 139, 92, 83 and 77 min after the first order, between crews 1/2, 2/3, 3/4 and 4/5;
+- bigger day: about 382, 277 and 246 min, between crews 2/3, 3/4 and 4/5.
+
+The three free arms give the same crew at every deadline. Single file gives the same crew at 8 of the 28 deadlines. At 7
+it needs one to three more people (4 or 5 for 3, 5 for 4, 8 for 5). At 13 no crew of up to 8 meets the deadline, among
+them every deadline between crews 3/4 and 4/5 on the bigger day.
+
+**What the rule says** (3 seeds, 36 cases, 28 of them with a deadline, none dropped). 34 of 36 is a count on this grid
+(two synthetic days, three seeds shared by all cells of a day, deadlines drawn from the free 0 arm where it shows a
+gap): it is not an agreement rate for other shops and carries no confidence level.
+
+| | same crew as free 0 | share | rule |
+|---|---|---|---|
+| free +2 | 34 of 36 | 94 % | at least 90 %: **the charge is 0** |
+| all three free arms | 34 of 36 | 94 % | at least 90 %: **crowding up to 6 s per pick with company does not change the answer** |
+| single file | 13 of 36 | 36 % | above 10 % different: **single file differs** |
+
+Rule item 4, the finish times (`crowd_answer.js` computes it): a finish that differs from free 0's by `people`'s
+"little" or more (5 min, or 5 % of the time to the finish, at most 15) is a different finish, though the crew may be the
+same. Over 60 cell × crew finishes:
+- **free +2:** none.
+- **free +6:** 7, all crews 3 and 4 on the bigger day, 15 to 31 min later. At 8 seeds it is 3 of 14.
+- **single file:** 43.
+
+**Closer look (rule item 6).** The two cases that differ are both knees on the bigger day (4 × 6 at 1.8 m, 8 × 6 at
+1.2 m). There free 0 says 4 and the charged arms say 5, because crew 5 saves about 12 min against a "little" of about
+12 min. With seeds 11001–11008 in the three free arms:
+- In both cells all three arms say 5.
+- Free +2 gives free 0's crew in all 8 cases.
+- Free +6 differs once: a deadline of 283 min on 4 × 6 at 1.8 m, where it needs 5 people instead of 4. Its crew 4
+  packs at 271 min on the mean against 256 min, and some tries miss 283 min.
+
+So +2 s changed neither the crew nor the finish. +6 s keeps the crew (it changed it once, where a deadline lay within
+the spread of one crew's finishes) but moves the finish of crews 3 and 4 on the bigger day by more than "little". At
+8 seeds alone the rule's second line reads "no" (7 of 8 cases).
+
+**Reading.**
+- **Single file.** The rule says it differs: 23 of 36 answers. Whether people block each other changes the owner's
+  answer; within the free mode, the size of the charge does not.
+- **Free arms.** With 0 or 2 s charged per pick with company, the crew and the finish are the same. With 6 s the crew
+  is the same and the finish of a small crew on the busy day is 15 to 31 min later.
+- **Why single file differs.** Its answer comes from waiting: 23–32 % of the time with 4 pickers and 46–60 % with 8,
+  more at 1.8 m than at 1.2 m.
+- **Which way of moving is closer to a small shop:** not measured here. Neither model has been checked against a shop's
+  aisles.
+
+**Decision needed.** What `people` says rests on this choice.
+- Free, 0 s: the page says "Pickers here never wait for each other; the width of the aisles only changes how far they
+  walk."
+- Single file: the same file is answered with one to three more people at 7 of the 28 deadlines, and with "no crew of
+  up to 8" at 13 of them.
+
+**Gates for the free mode** (`test_tote_free.js` and the comparison at `1ed801f`; the sweeps below as said; the scripts
+named here were removed with single file and are in the history at `564e4eb`, see "Decided" below):
+- **No stuck runs.** Both `sweep_tote.js --one … 11037 1 2` runs finish (166 and 162 trips). The four full sweeps
+  (`sweep_tote.js --free --shift=0, 17, 29, 7`) give 0 failed of 120 each, 480 runs, with the strict watch and its
+  check C off by name. These ran before the last change (company read on the tick's starting positions), which only
+  matters when `companySec` is above 0, and the sweeps use 0. Rerun at `99773c6` (after it): again 0 failed of 120 in each of the four, 480 runs.
+- **`scripts/test_tote_free.js`** (10 checks, about 8 s, in `check` and `test:gates`), counted from outside with the
+  floor's own geometry:
+  - one picker gives the same KPIs and place as single file, 2113 walking ticks each;
+  - six pickers, 0 s: no walking tick short except where one reaches a waypoint. Walking 3876 s against distance /
+    speed 3653 s, within one part tick per arrival (at most 397.5 s). Picking 8916.5 s against drawn pick times of
+    8879.8 s over 489 picks. The time split's wait is 0 s: nobody waits for an aisle, a person or a table;
+  - the charge at +2 s: 402 s added = 201 picks with company counted by the test × 2 s, 0 picks differ, 41 % of picks
+    charged. A first version judged company on positions that change during the tick (who walked first) and differed
+    on 1 pick of 498; it now reads the tick's starting positions;
+  - the aisle record dispatch and picking read is empty on every tick, and nobody is resequenced;
+  - the strict watch with check C off (printed: `off: C`) finds nothing else;
+  - controls that must fail: the watch with C on finds overlaps on 4459 ticks; single file with the same six has
+    16384 walking ticks short or standing.
+- **Company against chance** (`tote_runs.js --free`, `tote_crowding.py`: 6 aisles of 8 bays, 4 h, the null crew of
+  eight 1-picker runs as chance). With 8 pickers the share of steps with company is 26.5 % against 24.4 % at 1.2 m
+  (1.09 of chance) and 33.7 % against 32.1 % at 1.8 m (1.05). The log gives 1.08 and the trolley model 0.34. Smaller crews
+  are not compared with a null crew of their own size.
+- **Going into an occupied aisle** costs nothing beyond the estimator's own spread at crew 8: +2.6 s (+0.5 to +4.4) at
+  1.2 m against the null crew's −4.8 to +5.3, and −3.5 s at 1.8 m against −7.5 to −2.5.
+  - **Not met as written for crew 4 at 1.8 m:** +7.9 s (+4.2 to +13.7), above the null crew's interval. The engine's
+    own wait for other pickers is exactly 0 s there, so this is the estimator, not the model.
+  - The same-aisle estimate wanders in the same way (−0.6 to +3.6 s with nobody waiting). That is why the charge is
+    checked by counting, not with this estimator.
+
+**Lines of code.** `aislePassing: "free"` is 59 lines added in `src/core` (43 of them code; `toteGrid.js` 46, the rest
+setting, reset, dispatch and picking) and 8 in the watch. Two edits are in files another worker also changes:
+`dispatch.js` (2 lines: the busy-aisle batch choice and the departure stagger are skipped when `traffic.free`) and
+`picking.js` (1 line: `pickDuration` adds `traffic.companyCharge` where a grid has it). There is no per-pair logic. The single-file and lanes rules
+fill ToteGrid's 658 lines.
+
+**What is weak.**
+- **Order days.** There are two, both synthetic (`lab/samples`). The bundled example is short and bound by its arrivals
+  from crew 5 on.
+- **Deadline cases.** They come from the free 0 arm, so they test whether the others agree with it.
+- **Single file also differs in dispatch.** It keeps dispatch's busy-aisle batch choice and departure stagger, which
+  the free mode turns off. Part of its slower finish can come from there; its 23–60 % waiting suggests most does not.
+  Not separated.
+- **Stuck tries.** Single file shows none here because the lab engine's watch is lighter than the strict watch of the
+  sweeps (no silent-stop check), and these floors are 6 bays long.
+- **Seeds.** 3 per cell, 8 in the two cells where arms were close. +6 s differed once at 8 seeds, so the agreement is
+  within one try's spread, not exact.
+- **The log.** It is from a much larger case-picking site whose aisle width nobody knows: a hint at size, no evidence
+  for a small shop's 1.2 m aisle. The free mode does not "match the measured data".
+- **The charge is broader than the log's step.** It also hits a pick reached from another aisle (company in the aisle
+  it walks into), not only a step within one aisle.
+- **Double counting.** The long tail of pick times was itself fitted to real logs, so a charge may count some waiting
+  twice.
+- **What `people` gets.** `people` does not take a layout yet (another worker), so the owner does not get this answer
+  yet.
+
+### Decided (owner, 2026-12-27)
+
+- **Free, 0 s is the rule** for shops where people with totes can pass each other: nobody blocks anybody and nothing
+  is charged. Single file and lanes are removed from `src/core`, the settings, the words and the tests; the block
+  floor has one way of moving, and no setting `aislePassing` remains. The last commit with both rules and the scripts
+  that ran this section (`crowd_answer.js`, `sweep_tote.js`, `test_tote_free.js`, `modelcheck/tote_runs.js`,
+  `tote_crowding.py`) is `564e4eb`, and the last commit on the branch that still has them is the merge `0cd16f2`. `toteGrid.js` went from 697 lines to 316; the removal is behaviour-preserving for
+  the free mode (per-tick positions, phases and KPIs hashed for seven rooms and crews, identical before and after).
+- **`companySec` stays** as the one knob (default 0, 0–30 s). The answer runs the recommended crew once more with 6 s
+  and names that finish as the slow case; `people` does not build it in, it is asked for with the lab rule
+  `companySec: 6`.
+- **Shops where only one person fits in an aisle**: this engine gives no number of people for them. The form asks,
+  and the count (`lab/lib/roomCount.js`) gives the busiest aisle's minutes as a lower limit (product-rooms).
+- **Tests.** `scripts/test_tote.js` now holds the free mode's checks. The yardsticks that leaned on single file are
+  replaced: one picker against a pencil sum (two orders, 39.93 m walked against 38.24 m on the lines plus at most 0.6 m
+  on each of four lane legs), and planted errors that must fail (a step 10 % short, people blocking a step, a picker
+  counting itself as company).
+
+**Answer to the outside review** ([crowding-review.md](crowding-review.md)). We take its verdict as written: free
+passing at 0 s is a stated estimate for shops where tote pickers can pass, not a validated one for narrow, busy shops.
+34 of 36 is now said, where it stands, to be a count on this grid; the sentence on the 2-minute gap from last pick to
+packed is weakened to what it shows. The 6 s run stays as the slow case, which answers its point 3 (a finish alone is
+not honest) with a range of two finishes. Its point 5 (narrow shops) is met by refusing them a crew from this engine
+rather than keeping single file, whose answer also changed dispatch and never converged; the count's busiest-aisle
+minutes are the lower limit for them. A recording that names `aislePassing` is refused in words rather than replayed
+with another rule. Its point 6 (order times are not release times) is not answered here: it belongs to the form
+(product-people) and stays open.
+
 ## Appendix A. Candidate mechanisms read but not tested
 
 A reading of the movement code listed further ways a short east block *could* hold pickers up. None matched what was

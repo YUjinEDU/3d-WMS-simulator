@@ -9,7 +9,7 @@ const { spawnSync } = require("child_process");
 const root = path.join(__dirname, "dist");
 const TYPES = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
-  ".json": "application/json; charset=utf-8", ".jpg": "image/jpeg", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8",
+  ".json": "application/json; charset=utf-8", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8",
 };
 
 // ---------- stale bundle guard ----------
@@ -73,12 +73,19 @@ function createServer({ root, fallback = {}, stale = false }) {
     const headers = stale ? { "X-Build-Stale": "1" } : {};
     let rel;
     try { rel = decodeURIComponent(new URL(req.url, "http://localhost").pathname); } catch (e) { rel = null; }
+    if (rel !== null && !rel.endsWith("/")) { // a folder asked for without its slash (/3d): a static host sends the visitor to /3d/, and so does this, because the page's relative addresses need the slash
+      const dir = path.join(root, rel);
+      if ((dir + path.sep).startsWith(root + path.sep) && fs.existsSync(dir) && fs.statSync(dir).isDirectory()) { res.writeHead(301, { ...headers, Location: rel + "/" + new URL(req.url, "http://localhost").search }); res.end(); return; }
+    }
     if (rel !== null && rel.endsWith("/")) rel += "index.html";
     let file = rel === null ? null : path.join(root, rel);
     const inside = file !== null && (file === root || file.startsWith(root + path.sep));
     if (inside && !fs.existsSync(file) && Object.hasOwn(fallback, rel.slice(1))) file = fallback[rel.slice(1)];
     fs.stat(inside ? file : root, (err, st) => {
       if (!inside || err || !st.isFile() || req.method !== "GET" && req.method !== "HEAD") {
+        // the same page a static host shows for an address that is not a file (dist/404.html; a plain text without it)
+        const page = path.join(root, "404.html");
+        if (fs.existsSync(page)) { const body = fs.readFileSync(page); res.writeHead(404, { ...headers, "Content-Type": TYPES[".html"], "Content-Length": body.length }); res.end(req.method === "HEAD" ? undefined : body); return; }
         res.writeHead(404, { ...headers, "Content-Type": "text/plain" });
         res.end("not found");
         return;

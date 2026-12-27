@@ -10,7 +10,7 @@ Node 20, 22 or 24 (`engines`), and nothing else for the simulator and the lab.
 ```bash
 npm ci
 npm run build        # the page, into dist/
-npm start            # http://localhost:3001/ask/ (the answer page) and http://localhost:3001/ (3D)
+npm start            # http://localhost:3001/ (the answer page) and http://localhost:3001/3d/ (3D)
 node lab/cli.js people lab/samples/people/webshop.csv   # the lab, on a sample
 ```
 
