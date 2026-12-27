@@ -11,6 +11,7 @@ const { check } = require("../../../lab/lib/schema");
 const { parse } = require("../../../lab/lib/csv");
 const [PEOPLE] = require("../../../lab/tools/people");
 const trials = require("./trials");
+const { watchDay } = require("./watchDay");
 const { summarize } = require("../../../lab/lib/crew");
 const store = require("../../../lab/lib/store");
 const { wordsOf } = require("../../../lab/lib/answerWords");
@@ -40,14 +41,15 @@ const unsupported = (missing) => Object.assign(new Error(`this browser has no ${
  * 7 rounds of one or two (test_ask_engine.js --timeline, the example: 8 pickers with 8 packers, then with 2, then pairs
  * around the answer), and the most pickers with few packers is a crowded day that takes about 4 trials' time (30 s of the
  * example's 73 s). A round waits for its longest trial (x 1.5). The range is half to twice that: another computer, another
- * day (the example took 73 s in Node and 105 s in a browser; this says 31 to 125 s).
+ * day (the example took 73 s in Node and 105 s in a browser; this says 31 to 125 s). In a room the slow case runs 6 more
+ * (the crew and one picker more on each of the 3 tries, people.js), as many rounds as that takes at once.
  */
-function estimate(rows, jobs) {
-  const perTrial = 0.8 + 0.0019 * rows, rounds = (jobs >= 2 ? 7 : 12) + 4, sec = rounds * perTrial * 1.5;
+function estimate(rows, jobs, room) {
+  const perTrial = 0.8 + 0.0019 * rows, rounds = (jobs >= 2 ? 7 : 12) + 4 + (room ? Math.ceil(6 / jobs) : 0), sec = rounds * perTrial * 1.5;
   return { rows, jobs, lowSec: Math.max(5, Math.round(sec / 2)), highSec: Math.max(10, Math.round(sec * 2)) };
 }
 
-let loading = null, asked = 0, races = [];
+let loading = null, asked = 0, races = [], last = null; // last: the output of the last answer, for watch()
 const cores = () => (typeof navigator !== "undefined" && navigator.hardwareConcurrency) || 2;
 /** What a round runs, per crew: [[pickers, packers, tries]] in the order first asked (the page says "3 pickers with 2 packers (3 tries)"). */
 const crewsOf = (list) => { const by = new Map(); for (const c of list) { const k = `${c.pickers}/${c.packers}`; by.set(k, [c.pickers, c.packers, (by.get(k) || [0, 0, 0])[2] + 1]); } return by.size ? [...by.values()] : null; };
@@ -76,9 +78,10 @@ async function bytesOf(file) {
 }
 
 /**
- * file: { name, file? (a File), bytes?, text? }   options: { deadline, day, columns, room, signal, jobs }
+ * file: { name, file? (a File), bytes?, text? }   options: { deadline, day, columns, room, unit, signal, jobs }
  * room: the visitor's own room as people takes it (question.js open(): { aisles, aisleLengthM, aisleWidthM, levels,
- * productsPerShelf, products, carry }, lengths in metres); the answer is then for that room (ctx.room says it).
+ * productsPerShelf, products, carry }, lengths in metres); the answer is then for that room (ctx.room says it). unit: "ft" to
+ * say its lengths in feet in the page's words.
  * onProgress(done, partial): trials finished so far; partial is { estimate: { rows, jobs, lowSec, highSec }, rounds: [{ role,
  * day, decision }] }, the decision so far of each day (people.js ctx.onRound).
  * Returns people's answer with words: { en, ko } (lab/lib/answerWords.js, from the answer's own data) and the file's header (for
@@ -97,22 +100,29 @@ async function ask(file, options, onProgress) {
   const headerOf = () => { try { return parse(readTextInfo(where, "/").text).header; } catch (_) { return []; } };
   // A sentence about the file or the question (the reader's, the day's, the deadline's) is a refusal: a plain Error before any trial.
   // Anything else, or anything once trials run, is a fault of the engine, shown as one.
-  const refusal = (e) => (e && e.constructor === Error && e.name === "Error" && !e.kind && !done && !rounds ? { refused: e.message, header: headerOf(), ask: e.ask || [], words: refusalWords(e.message) } : null);
+  const refusal = (e) => (e && e.constructor === Error && e.name === "Error" && !e.kind && !done && !rounds ? { refused: e.message, header: headerOf(), ask: e.ask || [], words: tooSmall(e) || refusalWords(e.message) } : null);
+  // The count found the room short of places for the file (roomFill.js "room: ..."): said in both languages, with the way out.
+  const tooSmall = (e) => {
+    if (!options.room || !/^room: /.test(e.message)) return null;
+    const n = /holds (\d+) products and the file has (\d+)/.exec(e.message);
+    return Object.fromEntries(["en", "ko"].map((l) => [l, { refused: peopleRoomWords.words(l, { page: true }).tooSmall(n && +n[2], n && +n[1]), room: true }]));
+  };
   let input, jobs, rows;
   try {
     await zlib.prepare(() => readTextInfo(where, "/")); // the lab's reader, which decode()s the bytes; a workbook's parts are unpacked here first
     if (signal && signal.aborted) throw stopped();
-    input = { file: where, ...(options.deadline && { deadline: options.deadline }), ...(options.day && { day: options.day }), ...(options.columns && { columns: options.columns }), ...(options.room && { room: options.room }) };
+    // start, cutoff: the visitor's day of work (HH:MM), as people --start --cutoff take them (docs/design/workday.md)
+    input = { file: where, ...(options.deadline && { deadline: options.deadline }), ...(options.start && { start: options.start }), ...(options.cutoff && { cutoff: options.cutoff }), ...(options.day && { day: options.day }), ...(options.columns && { columns: options.columns }), ...(options.room && { room: options.room }) };
     check(PEOPLE.schema, input, "people"); // as lab/lib/tools.js call()
     if (input.room) try { roomOf(input.room); } catch (e) { if (e instanceof RoomError) return { ...roomRefusal(e), header: headerOf(), ask: [] }; throw e; }
     jobs = jobsFor(options.jobs); rows = Math.max(0, readTextInfo(where, "/").text.split("\n").filter((l) => l.trim() !== "").length - 1);
   } catch (e) { const r = refusal(e); if (r) return r; throw e; }
   // What the page draws while it runs: the estimate before the first trial, then the decision after each round, kept per day
   // (a round of a new day starts a second chart), and the number of trials done.
-  const partial = { estimate: estimate(rows, jobs), rounds: [], trying: null };
+  const partial = { estimate: estimate(rows, jobs, !!options.room), rounds: [], trying: null };
   const tell = () => { if (onProgress) try { onProgress(done, partial); } catch (_) { /* the page's own fault; the answer goes on */ } };
   tell();
-  races = []; // what race() traces after this answer: per day answered, the plan, its jobs and the day (people.js ctx.onRace)
+  races = []; last = null; // what race() traces after this answer: per day answered, the plan, its jobs and the day (people.js ctx.onRace)
   const ctx = { baseDir: "/", jobs, signal, onProgress: (n) => { done = n; tell(); }, onTrying: (list) => { partial.trying = crewsOf(list); tell(); }, onRace: (i, r) => { races[i] = r; },
     onRound: (round) => {
       rounds++;
@@ -127,7 +137,9 @@ async function ask(file, options, onProgress) {
     if (r) return r;
     throw e;
   }
-  return { ...out, header: headerOf(), words: { en: wordsOf(out, "en", { page: true }), ko: wordsOf(out, "ko", { page: true }) } };
+  last = out;
+  const unit = options.room && options.unit === "ft" ? "ft" : null; // the room's lengths as the visitor chose them in the form
+  return { ...out, header: headerOf(), words: { en: wordsOf(out, "en", { page: true, unit }), ko: wordsOf(out, "ko", { page: true, unit }) } };
 }
 
 /** A file's text as the people tool reads it (spec.js decode: CP949, UTF-16, a workbook's first sheet), for the room form. */
@@ -157,8 +169,13 @@ async function race(options) {
   return { origin: p.origin, seed: p.seed, seeds: p.seeds, answer: p.answer, packers: p.packers, crews };
 }
 
+/** "Watch this day in 3D" (docs/design/see-your-day.md): is there a day of the last answer to play (one day, in the page's own warehouse), and the text for it. */
+const canWatch = () => !!last && races.length === 1;
+/** The text the 3D page reads for the crew the answer names (watchDay.js), or throws one sentence why not. The page keeps it (localStorage) and opens 3d/. */
+const watch = (pickers) => watchDay({ race: races.length === 1 ? races[0] : null, answer: last, runTrials: trials.runTrials, versions: trials.versions(), pickers });
+
 const about = () => ({ versions: trials.versions(), data: DATA, workers: trials.stats.workers(), jobs: jobsFor() });
 /** A finished trial's whole record as JSON text (as lab/out/trials/<key>.json holds it), or null: for checks and for a closer look. */
 const record = (key) => { const f = store.trialFile(key); return fs.existsSync(f) ? fs.readFileSync(f, "utf8") : null; };
 // prepare: fetch the warehouse data now (the page calls it when the visitor reaches for a file); ask() does it too.
-self.AskEngine = { ask, race, text, prepare: () => load(), about, record };
+self.AskEngine = { ask, race, canWatch, watch, text, prepare: () => load(), about, record };

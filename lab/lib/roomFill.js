@@ -12,8 +12,8 @@
 //   productsWarehouse(text, read) // the same before the day is known (question.js open() needs it first)
 //
 // room: roomCount's form (normalizeRoom): aisles, aisleLengthM, aisleWidthM, levels, productsPerShelf, and optionally
-// productsKept, buildingWidthM/buildingDepthM, packingAt. The engine builds packing where the pilot has it, so packingAt
-// "middle" is refused here. The building is the count's business (fit); the engine's floor is the block and its strip.
+// productsKept, buildingWidthM/buildingDepthM, packing ("middle", "left", "right": the engine's front-middle, -left, -right),
+// packingAt. The engine builds packing where the pilot has it, so packingAt "middle" is refused here. The building is the count's business (fit); the engine's floor is the block and its strip.
 const { readTable } = require("./orders");
 const { countRoom, dayInputs, prepareDay, placesOf } = require("./roomCount");
 
@@ -45,7 +45,7 @@ function fillRoom(room, text, { day = null, places = { rule: "sellers" }, read =
   const placement = [...count.slotOf].sort((a, b) => a[1] - b[1]).map(([product, k]) => [pl.locs[Math.floor(k / per)].id, product]);
   const products = placement.map(([, p]) => p);
   return {
-    layout: { aisles: r.aisles, aisleLengthM: r.aisleLengthM, aisleWidthM: r.aisleWidthM, levels: r.levels, packing: "front-middle", productsPerShelf: per, placement },
+    layout: { aisles: r.aisles, aisleLengthM: r.aisleLengthM, aisleWidthM: r.aisleWidthM, levels: r.levels, packing: "front-" + r.packing, productsPerShelf: per, placement },
     count, products, warehouse: warehouseOf(products), day: day0,
   };
 }

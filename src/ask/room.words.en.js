@@ -14,7 +14,7 @@
   yours: (n) => `Your room, with the ${n} products of your file. The drawing follows every number.`,
   unread: (why) => `Your file could not be read for the room (${why}); the room is drawn without it.`,
   addressNote: "The room in this page's address could not be read, so this is a guess instead.",
-  cannot: "Two blocks, an L-shape or packing at the side cannot be drawn here yet.",
+  cannot: "The form draws one block of shelves with packing in front of it.",
   steps: { room: "1. Your room", carry: "2. What people carry", answer: "3. What it holds" },
   colNow: "Yours", colThen: "Changed",
   unit: "Lengths in", metres: "metres", feet: "feet",
@@ -53,6 +53,13 @@
     length: (len) => `Aisles ${len} longer would hold them.`,
     none: "No single number of the form holds them; change two.",
   },
+  // the button that makes the count's smallest change (step 3), and why the people button waits for it
+  makeRoom: {
+    aisles: (k) => (k === 1 ? "Add one aisle" : `Add ${k} aisles`),
+    levels: (k) => (k === 1 ? "Add one shelf to each bay" : `Add ${k} shelves to each bay`),
+    length: (len) => `Make every aisle ${len} longer`,
+  },
+  peopleShort: "The answer needs every product of your file on a shelf: make room for them first.",
   floor: (across, deep) => `The floor with packing: ${across} across, ${deep} deep.`,
   shades: {
     none: "Each block is one shelf bay seen from above; packing is in front.",
@@ -76,4 +83,9 @@
   counting: "Counting...",
   countFailed: (why) => `The count stopped with an error: ${why}`,
   people: "How many people does this room need?",
+  peopleThen: "How many people would the changed room need?",
+  // after both rooms were asked for the same file: their crews and finishes side by side
+  bothRooms: (now, then) => `Your room as it is: ${now}. As you would change it: ${then}.`,
+  crewAt: (n, at) => `${n} picker${n === 1 ? "" : "s"}, the last order packed at ${at}`,
+  crewNone: "no crew of up to 8 pickers finishes",
 });

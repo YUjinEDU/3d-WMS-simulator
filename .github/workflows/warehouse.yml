@@ -122,6 +122,13 @@ jobs:
           name: readme-screenshots
           path: scripts/e2e/out/readme/
           if-no-files-found: warn
+      - name: Keep the pictures of "Watch this day in 3D"
+        if: always() && contains(matrix.checks, 'yourday')
+        uses: actions/upload-artifact@v7
+        with:
+          name: yourday
+          path: scripts/e2e/out/yourday/
+          if-no-files-found: warn
       - name: Keep the film of the answer page
         if: always() && contains(matrix.checks, 'ask:film')
         uses: actions/upload-artifact@v7

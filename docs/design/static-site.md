@@ -83,24 +83,25 @@ A dropped file adds `waves.json` 545 kB, `footwear.json` 318 kB, `cad_layout.jso
 - *For a dropped file:* 1.09 MB, of which the worker (207 kB) and the data (880 kB). The engine reads all three data files (`lab/lib/engine.js`); whether an answer needs all of `waves.json` (545 kB) was not checked. These could be fetched while the visitor chooses a file.
 - *Not counted:* parsing and running, which is the 5.5 to 11.8 seconds of the last column.
 
-## First sight of the 3D page (measured 2026-12-27)
+## First sight of the 3D page (measured 2026-12-27, twice)
 
-What a visitor meets at `3d/`: the class-based warehouse opens by itself, ten minutes into the first day of the data (5 January 2023, 07:42 + 10 min, when the first packers are at the benches), the camera on the packing benches, five times faster than life, one card ("One day of a shoe warehouse (5 January 2023): 3 pickers, 4 packers, 269 orders.", the real count of unique orders of that day) with *Follow a picker* and *How many people do your orders need?* (the answer page). With `prefers-reduced-motion` the same minute stands still under a large *Play*.
-Addresses: `3d/` is this; `3d/?depot=RANDOM` (or `FOOTWEAR-RANDOM`, or `?storage=`) is that warehouse standing still at the start, no card (what the browser checks use: `scripts/e2e/depotUrl.js`); `3d/?list` is the list of warehouses, as is a name that does not exist. The four storage ways are one choice in the run settings (Tools on a phone), in words ("Best sellers near packing" is `CLASS-BASED`), and the header says it in words too; a change opens that address (asking first when more than ten minutes of the day have run). Everything else stays where it was.
-The page marks `wms:open`, `layout`, `waves`, `built` (the scene is there), `warm` (ten minutes played: 0.3 to 0.7 s of computing, so not a reason to start earlier) and `moving` (the first tick that advanced after a frame); `first_visit.js` reads them. Same method, same caveats as the table above (a CI machine, the server's 4G); run 52053908449, commit 4e0f86d, page at `/3d/`.
+What a visitor meets at `3d/`: the class-based warehouse opens by itself, ten minutes into the first day of the data (5 January 2023, 07:42 + 10 min, when the first packers are at the benches), the camera on the packing benches, five times faster than life, one card ("One day of a shoe warehouse (5 January 2023): 3 pickers, 4 packers, 254 orders.": the orders the sim plays that day, the data names 269 order numbers and 254 have a line to pick) with *Follow a picker* and *How many people do your orders need?* (the answer page). With `prefers-reduced-motion` the same minute stands still under a large *Play*. With a day of the visitor's own left by the answer page it is that day instead (`docs/design/see-your-day.md`).
+Addresses: `3d/` is this; `3d/?depot=RANDOM` (or `FOOTWEAR-RANDOM`, or `?storage=`) is that warehouse standing still at the start, no card, and the whole dataset (what the browser checks use: `scripts/e2e/depotUrl.js`); `3d/?list` is the list of warehouses, as is a name that does not exist. The four storage ways are one choice in the run settings (Tools on a phone), in words ("Best sellers near packing" is `CLASS-BASED`), and the header says it in words too; a change opens that address (asking first when more than ten minutes of the day have run). Everything else stays where it was.
+The page marks `wms:open`, `layout`, `waves`, `built` (the scene is there), `warm` (ten minutes played: 0.3 to 0.7 s of computing, so not a reason to start earlier) and `moving` (the first tick that advanced after a frame); `first_visit.js` reads them. Same method, same caveats as the table above (a CI machine, the server's 4G).
 
-| Visit | Network | Requests | kB (gzip) | Until the first moving picture | of which the scene is built at | first paint (the words "Opening the warehouse…") |
-|---|---|---:|---:|---:|---:|---:|
-| English | none | 21 | 1,389 | 6.5 s | 5.6 s | 0.16 s |
-| English | 4G | 21 | 1,389 | 5.9 s | 4.5 s | 0.40 s |
-| English | slow | 21 | 1,389 | 11.9 s | 10.2 s | 0.78 s |
-| Korean | none | 25 | 1,498 | 4.6 s | 3.0 s | 0.12 s |
-| Korean | 4G | 25 | 1,498 | 6.8 s | 4.4 s | 0.42 s |
+**The welcome plays one day, from a file of one day.** `waves.json` is 545 kB sent of 2.36 MB, 39 % of the bytes of the first visit, and the first picture needs 94 waves of it (21 kB). The welcome now fetches `waves-first.json` (`firstDay()` of `src/core/footwearLayout.js`, written by webpack: `waves.json` with its first day only, 57 kB sent) and plays that day; where the day ends the sim stands idle ("all done"), as a day does. Everything that reads many days still has them: a warehouse opened by name (`?depot=`), the comparison, repeat and disruption windows (their workers read `waves.json`). The sim builds its per-order tables from the waves it is given, so adding the rest of the waves later is not safe without a change in `src/core/sim`, which would change the model version; a day that ends is the honest form.
 
-(The Korean slow line is not taken: the job has a time limit. The seconds move between runs by a third or more: the first run of the same page, 5025a5c, gave 7.0 s, 6.8 s, 12.5 s and 6.0 s, 5.4 s.)
+| Visit | Network | Requests | kB (gzip) | Until the first moving picture | scene built at | before (the whole `waves.json`: kB, s) |
+|---|---|---:|---:|---:|---:|---|
+| English | none | 21 | 905 | 4.2 s | 3.6 s | 1,389, 6.5 s |
+| English | 4G | 21 | 905 | 4.3 s | 3.3 s | 1,389, 5.9 s |
+| English | slow | 21 | 905 | 7.4 s | 6.9 s | 1,389, 11.9 s |
+| Korean | none | 25 | 1,014 | 3.6 s | 3.3 s | 1,498, 4.6 s |
+| Korean | 4G | 24 | 1,014 | 4.9 s | 4.5 s | 1,498, 6.8 s |
 
-**The largest thing, and whether the first picture needs it.** `waves.json`, 545 kB sent of 2.36 MB, 39 % of the bytes: the first picture needs the 94 waves of its first day only, but `Replay` reads `data.waves[sim.waveCursor]` and the stock is built from the whole file, so it is fetched whole before the scene. Next `app.js` (412 kB, the three.js scene and the page: needed), `footwear-CLASS-BASED.json` (105 kB: needed), the words file (27 kB English). Korean adds four fonts. The picture itself needs no image: `warehouse.jpg` (211 kB) of the list is now `loading="lazy"` and not asked for.
-In time the largest thing is not a download: building the scene takes 2.8 to 5 s of the 4.5 to 6.5 on this CI machine (the three.js geometry, textures and racks), a phone will be slower, and during it the page shows the words "Opening the warehouse…". What would shorten it, not done: split `waves.json` into the first day and the rest (the engine's waves are read by `Replay.js`, which the "Watch this day in 3D" work shares, `docs/design/see-your-day.md`), and build the scene in parts (racks in view first).
+Run 52061916329, commit 38018b2, page at `/3d/` (before: run 52055836451, commit c6212e9). The Korean slow line is not taken (the job has a time limit). The seconds move between runs by a third or more; the bytes and requests are exact.
+
+**The largest thing now, and whether the first picture needs it.** `app.js` (416 kB sent of 1.38 MB: the three.js scene and the page; needed), then `footwear-CLASS-BASED.json` (105 kB, needed), `waves-first.json` (57 kB), the words file (27 kB English); Korean adds four fonts. In time the largest thing is not a download at all: building the scene takes 2.8 to 5 s of the 3.6 to 4.9 on this CI machine (the three.js geometry, textures and racks), a phone will be slower, and during it the page shows the words "Opening the warehouse…". What would shorten it, not done: building the scene in parts (the racks in view first).
 Not looked at: a real phone (touch, a slower processor), the page with a warm cache.
 
 ## What a visitor downloads (raw / gzip, bytes)

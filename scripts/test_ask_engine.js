@@ -9,7 +9,7 @@
 // file the lab refuses. Then a control: the CP949 file with one quantity changed must NOT agree, or the check proves nothing.
 //
 //   node scripts/test_ask_engine.js                    after npm run build; about 2 minutes, two processes (this one and the CLI)
-//   node scripts/test_ask_engine.js --only=cp949       one case (example, cp949, xlsx, days, refused, room, noday)
+//   node scripts/test_ask_engine.js --only=cp949       one case (example, cp949, xlsx, days, refused, room, room-small, room-2, room-14, webshop, noday)
 //   node scripts/test_ask_engine.js --timeline         also when each trial finished, to set the page's estimate again
 //   node scripts/test_ask_engine.js --mutate=orders    the bundle gets the files with one number changed: every case must fail
 //   node scripts/test_ask_engine.js --mutate=data      the bundle is served waves.json with one number changed: it must refuse
@@ -28,7 +28,13 @@ const REFUSED = path.join(ROOT, "src/ask/examples/refused.csv");
 const arg = (name) => { const a = process.argv.find((x) => x.startsWith(`--${name}=`)); return a ? a.slice(name.length + 3) : null; };
 const ONLY = arg("only"), MUTATE = arg("mutate");
 let failed = 0;
-const ROOM = { text: "aisles=6 length=7.2 width=1.5 shelves=2 per-shelf=5 carry=24", object: { aisles: 6, aisleLengthM: 7.2, aisleWidthM: 1.5, levels: 2, productsPerShelf: 5, carry: 24 } };
+// unit: the visitor chose feet in the form; the page's words say feet, the answer's data stays in metres (the command line's).
+const ROOM = { text: "aisles=6 length=7.2 width=1.5 shelves=2 per-shelf=5 carry=24", object: { aisles: 6, aisleLengthM: 7.2, aisleWidthM: 1.5, levels: 2, productsPerShelf: 5, carry: 24 }, unit: "ft" };
+// Rooms at the ends of the form's range (roomCount LIMITS, the one place it is written): 2 and 14 aisles, outside the old 4 to
+// 12, asked as soon as the limits take them (until then said and left out).
+const LIMITS = require("../lab/lib/roomCount").LIMITS, BAY = require("../lab/lib/roomCount").PILOT.bayLen;
+const roomOf = (aisles, bays, levels, perShelf) => { const m = +(bays * BAY).toFixed(1); return { text: `aisles=${aisles} length=${m} width=1.5 shelves=${levels} per-shelf=${perShelf}`, object: { aisles, aisleLengthM: m, aisleWidthM: 1.5, levels, productsPerShelf: perShelf } }; };
+const EDGE_ROOMS = [["room-2", roomOf(2, Math.min(8, LIMITS.bays[1]), 3, 5)], ["room-14", roomOf(14, LIMITS.bays[0], 1, 2)]];
 const ok = (cond, msg) => { if (!cond) { failed++; console.log("FAIL " + msg); } return cond; };
 
 // ---------- a browser without Node ----------
@@ -98,13 +104,13 @@ function page(mutate) {
 // ---------- the command line ----------
 // One run per file, kept for the control (which asks the same file of the command line); the folders go at the end.
 const asked = new Map(), folders = [];
-function cli(file, day, room) {
-  const key = `${file}|${day || ""}|${room || ""}`;
+function cli(file, day, room, times = {}) {
+  const key = `${file}|${day || ""}|${room || ""}|${JSON.stringify(times)}`;
   if (asked.has(key)) return asked.get(key);
   const out = fs.mkdtempSync(path.join(os.tmpdir(), "ask-engine-"));
   folders.push(out);
   const run = new Promise((resolve) => {
-    const child = spawn(process.execPath, [path.join(ROOT, "lab/cli.js"), "people", file, "--json", "--jobs", "1", ...(day ? ["--day", day] : []), ...(room ? ["--room", room] : [])], { env: { ...process.env, WAREHOUSE_LAB_OUT: out }, windowsHide: true });
+    const child = spawn(process.execPath, [path.join(ROOT, "lab/cli.js"), "people", file, "--json", "--jobs", "1", ...(day ? ["--day", day] : []), ...(room ? ["--room", room] : []), ...Object.entries(times).flatMap(([k, v]) => [`--${k}`, v])], { env: { ...process.env, WAREHOUSE_LAB_OUT: out }, windowsHide: true });
     let stdout = "", stderr = "";
     child.stdout.on("data", (d) => { stdout += d; });
     child.stderr.on("data", (d) => { stderr += d; });
@@ -196,12 +202,12 @@ function differences(a, b, where = "", out = []) {
   return out;
 }
 
-async function compare(name, file, bytes, { refused = false, expectDifferent = false, mutate = null, day = null, room = null } = {}) {
-  const began = Date.now(), cliRun = cli(file, day, room && room.text), { engine, stats } = page(mutate);
+async function compare(name, file, bytes, { refused = false, expectDifferent = false, mutate = null, day = null, room = null, times = {} } = {}) {
+  const began = Date.now(), cliRun = cli(file, day, room && room.text, times), { engine, stats } = page(mutate);
   let progress = 0, answer = null, error = null;
   const partials = []; // as the page gets them: { done, partial } as JSON (the engine keeps one object and updates it)
   const t0 = performance.now();
-  try { answer = await engine.ask({ name: path.basename(file), bytes: toArrayBuffer(bytes) }, { jobs: 2, ...(day && { day }), ...(room && { room: room.object }) }, (done, partial) => { progress = done; partials.push({ done, at: (performance.now() - t0) / 1000, partial: JSON.parse(JSON.stringify(partial)) }); }); } catch (e) { error = e; }
+  try { answer = await engine.ask({ name: path.basename(file), bytes: toArrayBuffer(bytes) }, { jobs: 2, ...times, ...(day && { day }), ...(room && { room: room.object, ...(room.unit && { unit: room.unit }) }) }, (done, partial) => { progress = done; partials.push({ done, at: (performance.now() - t0) / 1000, partial: JSON.parse(JSON.stringify(partial)) }); }); } catch (e) { error = e; }
   const pageSec = (performance.now() - t0) / 1000, line = await cliRun, out = line.out;
   if (TIMELINE) console.log(`  ${name} timeline (trials done at s): ${partials.filter((p, i) => i === 0 || p.done !== partials[i - 1].done).map((p) => `${p.done}@${p.at.toFixed(1)}`).join(" ")}; ${pageSec.toFixed(1)} s`);
   const bad = [], timing = { page: 0, cli: 0 };
@@ -216,6 +222,7 @@ async function compare(name, file, bytes, { refused = false, expectDifferent = f
     // The question as data, for the page to show one click per candidate: what the lab's own reader asks of this file.
     const lab = require("../lab/lib/orders").readTable(fs.readFileSync(file, "utf8")).ask;
     if (JSON.stringify(answer.ask) !== JSON.stringify(lab)) bad.push(`ask differs:\n  command line ${JSON.stringify(lab)}\n  page         ${JSON.stringify(answer.ask)}`);
+    if (room) for (const l of ["en", "ko"]) { const w = require("../lab/lib/peopleRoomWords").words(l, { page: true }).tooSmall(30, 24); if (!answer.words || answer.words[l].refused !== w || !answer.words[l].room) bad.push(`words.${l}: the room's refusal is not the page's: ${JSON.stringify(answer.words && answer.words[l])}`); }
   } else if (line.code !== 0) bad.push(`the command line failed (exit ${line.code}): ${line.stderr.trim()}`);
   else {
     const want = JSON.parse(line.stdout); const got = JSON.parse(JSON.stringify(answer));
@@ -234,7 +241,11 @@ async function compare(name, file, bytes, { refused = false, expectDifferent = f
       const said = JSON.stringify(got.words).match(/carry=|products=|--products|--room|\bseed\b|시드|not yours|1\.47 ?m|three corridors/);
       if (said) bad.push(`the page's words for a room say "${said[0]}"`);
       if (!got.ctx || !got.ctx.room) bad.push("a room answer without ctx.room");
-      for (const l of ["en", "ko"]) if (!got.words[l].assumptions.some((a) => a.startsWith(l === "en" ? "The room: " : "방: "))) bad.push(`words.${l}: the room is not said among the assumptions`);
+      for (const l of ["en", "ko"]) {
+        const said = got.words[l].assumptions.find((a) => a.startsWith(l === "en" ? "The room: " : "방: "));
+        if (!said) bad.push(`words.${l}: the room is not said among the assumptions`);
+        else if (room.unit === "ft" && (!/\d ?ft\b/.test(said) || /\d ?m\b/.test(said))) bad.push(`words.${l}: the room's lengths are not in feet: ${said}`);
+      }
     }
     const ko = JSON.stringify(got.words.ko || null);
     if (!got.words.ko || /undefined|NaN|\[object/.test(ko) || (got.parts ? got.words.ko.parts.length !== got.parts.length : !got.words.ko.table)) bad.push(`words.ko is not a whole answer: ${ko.slice(0, 200)}`);
@@ -276,6 +287,14 @@ async function compare(name, file, bytes, { refused = false, expectDifferent = f
     const keep = (r) => JSON.stringify({ origin: r.origin, seed: r.seed, seeds: r.seeds, answer: r.answer, packers: r.packers, crews: r.crews });
     if (!got || keep(got) !== keep(want)) bad.push(`the page's race is not race.json: ${got ? differences(JSON.parse(keep(want)), JSON.parse(keep(got))) : "none"}`);
     console.log(`  race: ${got ? got.crews.map((c) => c.pickers).join(", ") : "none"} pickers traced in ${((performance.now() - t) / 1000).toFixed(1)} s`);
+    // "Watch this day in 3D": the page's own answer has a day, and the text it leaves for the 3D page is the example's days/example.json, character for character (src/ask/make/day.js)
+    const w = performance.now();
+    if (!engine.canWatch()) bad.push("the engine has no day to watch after answering the example");
+    else {
+      const day = await engine.watch(), file = fs.readFileSync(path.join(ROOT, "src/ask/days/example.json"), "utf8").replace(/\r\n/g, "\n").replace(/\n$/, ""); // the file ends in a line end
+      if (day !== file) bad.push(`the page's day is not days/example.json (${day.length} against ${file.length} characters)`);
+      console.log(`  day to watch: ${day.length} characters in ${((performance.now() - w) / 1000).toFixed(1)} s`);
+    }
   }
   const head = answer && (answer.answer || answer.refused || "").split("\n")[0];
   if (expectDifferent) ok(bad.length > 0, `${name}: the page agrees with the command line on a file with one number changed, so this check proves nothing`);
@@ -309,17 +328,23 @@ async function main() {
     refused: { file: REFUSED, refused: true },
     // The visitor's own room, as the page's form gives it (an object, lengths in metres, a cart of 24) and as the command line takes it (text).
     room: { file: path.join(dir, "room.csv"), bytes: Buffer.from(csvText(small.head)), room: ROOM },
+    // A room too small for the file's products: refused as the command line refuses it, and on the page in both languages with the way out.
+    "room-small": { file: path.join(dir, "room.csv"), bytes: Buffer.from(csvText(small.head)), refused: true, room: { text: "aisles=4 length=3.6 width=1.5 shelves=1 per-shelf=1", object: { aisles: 4, aisleLengthM: 3.6, aisleWidthM: 1.5, levels: 1, productsPerShelf: 1 } } },
+    ...Object.fromEntries(EDGE_ROOMS.map(([name, room]) => [name, { file: path.join(dir, "room.csv"), bytes: Buffer.from(csvText(small.head)), room }])),
+    // A web shop's export, times round the clock: the visitor's day of work given (people --start --cutoff), with a deadline.
+    webshop: { file: path.join(ROOT, "lab/samples/people/webshop.csv"), times: { start: "07:00", cutoff: "14:00", deadline: "17:00" } },
     // A sentence about the question, not the rows: a day the file does not have is refused as the command line refuses it, not an error of the page.
     noday: { file: path.join(dir, "days-one.csv"), bytes: Buffer.from([daysRows().head.join(","), ...daysRows().rows.map((r) => r.join(","))].join("\r\n") + "\r\n"), refused: true, day: "2023-02-01" },
   };
   for (const [name, f] of Object.entries(files)) {
     if (ONLY && ONLY !== name) continue;
+    if (f.room && !(f.room.object.aisles >= LIMITS.aisles[0] && f.room.object.aisles <= LIMITS.aisles[1])) { console.log(`not yet  ${name}: the form takes ${LIMITS.aisles[0]} to ${LIMITS.aisles[1]} aisles (roomCount LIMITS)`); continue; }
     if (f.bytes) fs.writeFileSync(f.file, f.bytes);
     const bytes = fs.readFileSync(f.file);
     if (MUTATE === "orders") {
       const changed = name === "xlsx" ? workbook({ ...small, rows: small.rows.map((r, i) => (i === 1 ? [...r.slice(0, 3), String(+r[3] + 1), r[4]] : r)) }) : oneNumberChanged(bytes);
       await compare(`${name} with one number changed for the page`, f.file, changed, { refused: f.refused, room: f.room });
-    } else await compare(name, f.file, bytes, { refused: f.refused, day: f.day, room: f.room });
+    } else await compare(name, f.file, bytes, { refused: f.refused, day: f.day, room: f.room, times: f.times });
   }
   // The control: one quantity of the CP949 file raised by one for the page only.
   if (!MUTATE && (!ONLY || ONLY === "cp949")) await compare("control: cp949 with one quantity changed for the page", files.cp949.file, oneNumberChanged(files.cp949.bytes), { expectDifferent: true });

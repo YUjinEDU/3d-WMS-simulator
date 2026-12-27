@@ -25,6 +25,7 @@ h1 { font-size: 1.6rem; line-height: 1.2; margin: 0 0 0.25rem; }
 h2 { font-size: 1.25rem; margin: 0 0 0.5rem; }
 h3 { font-size: 1rem; margin: 0 0 0.4rem; }
 .tagline { margin: 0; color: var(--muted); max-width: 46rem; }
+.tojump { margin: 0.5rem 0 0; }
 .lang { white-space: nowrap; padding: 0.35rem 0.6rem; border: 1px solid var(--line); border-radius: 6px; text-decoration: none; }
 
 /* minmax(0, ...): a column of plain 1fr or auto grows to the widest table inside it, and the table then never scrolls. */
@@ -80,7 +81,7 @@ input[aria-invalid="true"] { border-color: var(--bad-line); border-width: 2px; }
 .plot { display: grid; gap: 0; }
 .crow { display: grid; grid-template-columns: 4.75rem minmax(0, 1fr) 3.25rem; align-items: center; min-height: 1.9rem; font-size: 0.85rem; }
 .chosenword { display: none; }
-@media (max-width: 599px) { .tick:nth-child(even) { display: none; } } /* about 168 px of track at 360 px: three labels fit, six do not */
+@media (max-width: 599px) { .tick:nth-child(even) { display: none; } } /* 168 px of track at 360 px: three labels fit */
 .notext { position: absolute; left: 0.4rem; top: 50%; transform: translateY(-50%); font-size: 0.78rem; color: var(--muted); background: var(--panel); padding: 0 0.25rem; white-space: nowrap; }
 .crow .clabel { color: var(--muted); }
 .crow.chosen .clabel, .crow.chosen .cval { color: var(--text); font-weight: 700; }
@@ -114,7 +115,7 @@ thead th { font-weight: 600; color: var(--muted); }
 .problems { margin-top: 0.75rem; padding: 0.5rem 0.75rem; background: var(--bad-bg); border-radius: 6px; }
 
 .privacy { font-weight: 600; }
-/* the two steps of "Try your own": orders, then the warehouse; the number in a ring, the list's own numbers off */
+/* the two steps: orders, the warehouse; the number in a ring */
 .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.25rem; }
 .steps > li + li { border-top: 1px solid var(--line); padding-top: 1rem; }
 .steps h3 { display: flex; align-items: center; gap: 0.5rem; font-size: 1.05rem; }
@@ -143,15 +144,15 @@ footer { margin-top: 1.5rem; padding-top: 0.75rem; border-top: 1px solid var(--l
 }
 @media (min-width: 900px) {
   .page { padding: 1.5rem 2rem; }
+  .tojump { display: none; }
   h1 { font-size: 2rem; }
   .headline { font-size: 1.8rem; }
-  /* the answer and the visitor's own file side by side, so both are on the first screen; the rest under the answer */
+  /* the answer and the steps side by side, as tall, on the first screen */
   main { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
-  #ask-answer { grid-column: 1; grid-row: 1; }
-  .yours { grid-column: 2; grid-row: 1 / span 2; }
-  /* the room form directly under the answer, in its column (the form lays itself out by its own width); the steps stay
-     beside both, and the rest moves one row down */
-  #ask-room { grid-column: 1; grid-row: 2; }
+  #ask-answer { grid-column: 1; grid-row: 1; align-self: stretch; display: grid; }
+  .yours { grid-column: 2; grid-row: 1; align-self: stretch; }
+  /* the room form under both, across the page (its wide layout); the rest one row down */
+  #ask-room { grid-column: 1 / -1; grid-row: 2; }
   .room-open #ask-race { grid-row: 3; }
   .room-open #ask-more { grid-row: 4; }
   #ask-race { grid-column: 1; grid-row: 2; }

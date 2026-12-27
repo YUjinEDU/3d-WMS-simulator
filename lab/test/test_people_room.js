@@ -17,6 +17,7 @@ const { open } = require("../lib/question");
 const { fillRoom, productsWarehouse } = require("../lib/roomFill");
 const { words: crewWords } = require("../lib/crewWords");
 const { wordsOf, whyWordsOf } = require("../lib/answerWords");
+const { roomSentences, roomOpen } = require("../lib/peopleRoomWords");
 const root = path.resolve(__dirname, "../.."), samples = path.join(root, "lab/samples");
 const WEBSHOP = path.join(samples, "people/webshop.csv"), ONE_DAY = path.join(samples, "orders.csv");
 const ctx = { baseDir: home, jobs: Number(process.env.LAB_TEST_JOBS) || 2 };
@@ -37,6 +38,19 @@ const notYours = /not yours|1\.47 m|three corridors|narrow aisles|trolley/;
   assert.equal(a.base.orders.skuMapping, undefined, "the file's own products: nothing mapped");
   assert.ok(Array.isArray(a.base.layout.placement) && a.base.layout.placement.length === a.day.room.data.products);
   ok(`the room as text and as an object: the same block job of the file's ${a.day.room.data.products} products, a tote of 4`);
+
+  const left = jobOf(ROOM + " packing=left"), right = jobOf({ ...OBJECT, packing: "right" });
+  assert.deepEqual([left.base.layout.packing, right.base.layout.packing], ["front-left", "front-right"], "the table's end in the engine's layout");
+  assert.match(roomSentences(left.day.room.data, "en")[0], /packing in front of it, at the left end, level with aisle 1\./);
+  assert.match(roomSentences(right.day.room.data, "ko")[0], /오른쪽 끝, 6번 통로와 나란히/);
+  await assert.rejects(call("people", { file: WEBSHOP, room: ROOM + " packing=back" }, ctx), /packing=back: the packing table stands on the front wall/);
+  const busy = { ...a.day.room.data, mostTrips: { aisle: 3, trips: 30, share: 0.75 } }, calm = { ...busy, mostTrips: { aisle: 3, trips: 10, share: 0.25 } };
+  assert.ok(roomSentences(busy, "en").some((s) => /^Aisle 3 is entered on 75 % of the trips\./.test(s)) && !roomSentences(calm, "en").some((s) => /is entered on/.test(s)));
+  assert.equal(roomOpen(busy).length, roomSentences(busy, "en").length, "an open flag for every sentence");
+  const single = { ...a.day.room.data, form: { ...a.day.room.data.form, aisles: 1, shelves: 1, perShelf: 1 }, products: 1, slow: { late: true, was: 1, pickers: 2 } };
+  for (const t of roomSentences(single, "en")) assert.ok(!/\b1 (aisles|shelves|products|pickers)\b|\bone (aisles|products)\b/.test(t), t);
+  assert.match(roomSentences(single, "en")[0], /^The room: one aisle of .* 1 shelf with one product on each shelf/);
+  ok("packing=left|right: the engine's front-left/front-right, the room said with its end, refused in words otherwise; more than half the trips into one aisle said");
 
   const cart = jobOf(ROOM + " carry=24");
   assert.equal(cart.base.rules.tripUnits, 24);
@@ -59,7 +73,13 @@ const notYours = /not yours|1\.47 m|three corridors|narrow aisles|trolley/;
   await refuses({ room: ROOM, perShoeBox: 2 }, /carry=/, "perShoeBox with a room");
   await refuses({ products: 800 }, /room/, "products without a room");
   await refuses({ room: "aisles=6 length=7.2" }, /shelves/, "a room without shelves");
-  ok("refused in words: too many aisles, too narrow as an object, perShoeBox with a room, products without one, no shelves");
+  await refuses({ room: ROOM + " carry=48" }, /carry=48: a trip here takes at most 24 shoe boxes\. The simulated trip holds at most 27 boxes and 8 orders/, "a cart above 24, with the reason");
+  ok("refused in words: too many aisles, too narrow as an object, perShoeBox with a room, products without one, no shelves, a cart above 24 (with why)");
+  const GARAGE = "aisles=2 length=7.2 width=1.2 shelves=4 building=10x6", tooSmall = /do not fit your building: they need 4\.4 m across and 15\.2 m in depth with packing, the building is 10 m x 6 m/;
+  await refuses({ room: GARAGE }, tooSmall, "people: shelves that do not fit the building");
+  await refuses({ room: GARAGE }, /The nearest room this tool builds has a walkway behind the shelves and is 15\.2 m deep for aisles of 7\.2 m\. In a room closed at the back people walk 10 to 60 % more/, "too shallow: the nearest room and the walking it misses");
+  await assert.rejects(call("why", { file: WEBSHOP, room: GARAGE, pickers: 2, packers: 2 }, ctx), tooSmall, "why: the same");
+  ok("a room that does not fit its building is refused by people and why in the words of rooms (the garage: 10 m x 6 m)");
 
   // ---- with the engine ----
   const quick = { maxPickers: 3, seeds: [1, 2] };

@@ -247,9 +247,8 @@ for (const [name, s] of [["CAD", world({}).sim], ["small", small], ["eastBays 2"
   // somebody else walks there with all eight tables staffed: the last leg to each unload place as picking.js leads it (along
   // I/O's row, or a second row's own, to 1.6 m short, then straight), the unload places, and every other picker's walk from
   // its waiting place to I/O and from each unload place back to its waiting place.
-  const g8 = new ToteGrid(buildBlockLayout({ aisles: 4, bays: 5, aisleWidth: 1.5, levels: 4, tables: 8 }, [], {}).layout);
-  g8.packTables = eight.tables;
-  const BODY = 0.6, io8 = eight.io, segDist = (p, a, b) => {
+  // The same with the table at either end of the front wall (packing front-left / front-right), in 1 to 6 aisles.
+  const BODY = 0.6, segDist = (p, a, b) => {
     const dx = b.x - a.x, dz = b.z - a.z, L = dx * dx + dz * dz, t = L ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / L)) : 0;
     return Math.hypot(p.x - a.x - t * dx, p.z - a.z - t * dz);
   };
@@ -263,16 +262,21 @@ for (const [name, s] of [["CAD", world({}).sim], ["small", small], ["eastBays 2"
     for (let j = 0; j < 8; j++) if (j !== i) out.push([`picker ${j + 1} to I/O`, g8.stagingApproachWaypoints(j)]);
     return out;
   };
-  let tightest = Infinity;
-  for (let i = 0; i < 8; i++) {
-    const s = g8.stagingSpot(i);
-    for (const [name, w] of ways(i)) for (let n = 0; n + 1 < w.length; n++) {
-      const d = segDist(s, w[n], w[n + 1]);
-      tightest = Math.min(tightest, d);
-      assert.ok(d >= BODY - 1e-9, `waiting place ${i + 1} (${s.x}, ${s.z}) is ${d.toFixed(2)} m from ${name}`);
+  let tightest = Infinity, g8, io8;
+  const floors = [[4, "front-middle"], ...[1, 2, 3, 4, 5, 6].flatMap((a) => [[a, "front-left"], [a, "front-right"]])];
+  for (const [aisles, packing] of floors) {
+    const lay = buildBlockLayout({ aisles, bays: 5, aisleWidth: 1.5, levels: 4, tables: 8, packing }, [], {}).layout;
+    g8 = new ToteGrid(lay); g8.packTables = lay.floor.tables; io8 = lay.floor.io;
+    for (let i = 0; i < 8; i++) {
+      const s = g8.stagingSpot(i);
+      for (const [name, w] of ways(i)) for (let n = 0; n + 1 < w.length; n++) {
+        const d = segDist(s, w[n], w[n + 1]);
+        tightest = Math.min(tightest, d);
+        assert.ok(d >= BODY - 1e-9, `${aisles} aisles, ${packing}: waiting place ${i + 1} (${s.x}, ${s.z}) is ${d.toFixed(2)} m from ${name}`);
+      }
     }
   }
-  ok(`block floor: no waiting place stands in a way somebody walks (the nearest ${tightest.toFixed(2)} m, a body is ${BODY} m)`);
+  ok(`block floor: no waiting place stands in a way somebody walks, the table in the middle and at both ends (the nearest ${tightest.toFixed(2)} m, a body is ${BODY} m)`);
   ok("block floor: from staging by packing to I/O 4.55 m, unload place back to staging 2.3 m; waiting places and hall the same with 1 or 8 tables");
 }
 console.log(`test_floor: ${checks} checks passed`);

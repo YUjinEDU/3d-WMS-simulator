@@ -4,7 +4,7 @@
 >
 > 내 주문 파일만 넣으면, 사람을 더 뽑거나 선반을 옮기기 전에 결과를 미리 보여준다.
 
-Decided by the owner on 2026-12-27. This page is the reference for every task: work that does not serve it waits.
+Decided by the project's owner on 2026-12-27. This page is the reference for the project: work that does not serve it waits.
 Research (study 1) is finished and is not a goal of the product.
 
 ## Who it is for
@@ -22,6 +22,9 @@ A CSV export is the connector: it works with every WMS, so v1 needs no integrati
 | How many people do I need? | "4 pickers finish at 11:25, 5 at 11:10. A sixth saves 1 minute." The smallest crew that meets the deadline, with the range over seeds |
 | What if I move my shelves? | "With your orders the changed room finishes 14 minutes earlier with the same 3 people." The room as it is beside the room as it would be, the difference with its range, and what was not counted (the work of moving) |
 | Why are we late? | "Aisle 7 was blocked for 14 minutes around 10:40." The 3D view opens at that moment |
+
+Today (2026-12-27) People and Why answer on the page and in the terminal; Shelves is a count of how far people walk in the two rooms, not yet
+the day played through; the 3D view cannot yet open at the moment a late order waits. The table "Work" at the end says where each stands.
 
 What each answer needs from the user:
 
@@ -47,7 +50,8 @@ that is the reason to use it. The 3D view is there to make an answer believable,
 
 1. A public page opens and shows a finished example without a click, on an ordinary laptop, with no server behind it.
 2. An unedited shop or WMS order export gives the People and Why answers in the browser in about a minute; with the
-   user's own room in the form it also gives the Shelves answer.
+   user's own room in the form it also gives the Shelves answer. (2026-12-27: the form and the People answer for the visitor's
+   own room are in, see [`your-warehouse.md`](your-warehouse.md); Shelves is the count of walking, its simulated half is not built.)
 3. The user describes their own rectangular warehouse in a short form (aisles, length, width, levels, cross aisles, where
    packing is), and every layout the form allows passes the movement gates. Plan and evidence:
    [`design/layout-study.md`](design/layout-study.md).
@@ -97,6 +101,7 @@ that is the reason to use it. The 3D view is there to make an answer believable,
   data that open without a login; the search goes on where it is unfinished. A jewelry shop's three years of orders
   may be the best small example; it needs a Kaggle account and has not been opened.
 - A day with 20 pickers costs about two minutes of processor time per run, so large crews need fewer or smarter runs.
+- A trip takes at most 8 orders, each in its own box (`footwear/routing.js` `TROLLEY_TOTES`), in the simulation and in the room's count. A shop that picks many one-item orders in one go and sorts them at the table walks less; there is no setting for it yet ([two-rooms](design/two-rooms.md), what people carry).
 
 ## Decisions
 
@@ -139,9 +144,9 @@ finer human animation.
 |---|---|---|
 | Orders | Shop exports are read unedited; problems are explained | csv, tsv, xlsx, returns, date styles and eight shop formats read; headers read by their parts and said; `lab/lib/orderDay.js` takes a day out of a file of months or years, and `people` and `why` use it; a row is one visit |
 | Data | Public order data for the example, for checking the model and for stress | 265 datasets in [one table](data/public-datasets.md); example that may be shipped: UCI Online Retail II (CC BY 4.0); the open sources go on |
-| Layout | Any rectangular warehouse, more than 8 pickers | the critical path; steps 0 and 1 done (the floor is one object), next the single-block pilot with totes |
+| Layout | Any rectangular warehouse, more than 8 pickers | the single block with totes is built: `people --room`, `rooms` and the page's form take 1 to 20 aisles of 2.4 to 30 m ([how an owner measures](your-warehouse.md)); two blocks, an L and packing elsewhere are refused with a reason |
 | Model check | Public comparison with a real pick log | done once, published with its disagreements |
-| Answers | The three answers as functions, a command and a report | People (`node lab/cli.js people <file>`) and Why ([how](design/why-late.md), `node lab/cli.js why <file> --pickers 4 --deadline 16:00`) work on the original layout, with enough stock and no reach truck; Shelves is designed ([two rooms](design/two-rooms.md)) and waits for the tote pilot |
+| Answers | The three answers as functions, a command and a report | People (`node lab/cli.js people <file>`) and Why ([how](design/why-late.md), `node lab/cli.js why <file> --pickers 4 --deadline 16:00`) work on the original layout and, for People, on the visitor's own block (`--room`), with enough stock and no reach truck; Shelves is designed ([two rooms](design/two-rooms.md)): the count of walking is built (`rooms`), the simulated half is not |
 | Site | Runs without a server, no inherited demo code or keys | done: `dist/` alone is the page; MIT licence and NOTICE added; published after the merge into `main` (owner, 2026-12-27) |
 | Language | English first, Korean second | under way |
 | Screen | Drop a file, fill the form, read three answers, watch why | at `/` (the old `/ask/` forwards; the 3D page is `/3d/`): a dropped file is computed in the browser, equal to the command line down to the trial's end state; an unseen day took 14 s in Chrome on 4 CI cores. Next: the drop zone on the first screen, Korean for a dropped file, Firefox and Safari |

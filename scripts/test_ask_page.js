@@ -111,6 +111,15 @@ for (const W of [EN, KO]) for (const name of ["example", "week"]) {
   const m = Content.contentOf({ kind: "final", label: "yours", fileName: "x", answer: SAVED[name] }, W), charts = m.chart ? [m.chart] : m.parts.map((p) => p.chart).filter(Boolean);
   ok(charts.length > 0 && charts.every((c) => c.packers === W.chartPackers(2)), `${W.lang} ${name}: the chart says with how many packers`);
 }
+// "the answer" is written only beside the sentence's own time: a chart of other packers than the answer's (a room's) marks no
+// row and says both numbers; with the answer's packers the marked row's time is the headline's.
+for (const W of [EN, KO]) {
+  const ex = SAVED.example, other = { ...ex, decision: { ...ex.decision, chartPackers: 4 } };
+  const m = Content.contentOf({ kind: "final", label: "yours", fileName: "x", answer: other }, W), mine = Content.contentOf({ kind: "final", label: "yours", fileName: "x", answer: ex }, W);
+  ok(!m.chart.rows.some((r) => r.chosen) && m.chart.packers === W.chartPackers(4, 2), `${W.lang}: a chart of 4 packers beside an answer of 2 marks a row as the answer (${m.chart.packers})`);
+  const marked = mine.chart.rows.find((r) => r.chosen), clockOf = (t) => `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(Math.round(t % 60)).padStart(2, "0")}`;
+  ok(marked && mine.headline.includes(clockOf(marked.mean)), `${W.lang}: the marked time ${marked && clockOf(marked.mean)} is not the headline's (${mine.headline})`);
+}
 // The day played through (race.js over answers/race.json): the trace reads back, the rooms end at the answer's finishes, and the
 // words around the picture are whole in both languages.
 {
@@ -125,6 +134,12 @@ for (const W of [EN, KO]) for (const name of ["example", "week"]) {
     const row = ex.decision.rows.find((x) => x.pickers === c.pickers && x.packers === data.packers && c.tried);
     if (row) ok(Math.abs(row.packed.mean - c.mean) < 0.01, `race ${c.pickers}: the mean beside the picture is the answer's`);
   }
+  // the working day's words (times.js, loaded with it): the same keys and arguments in both languages, none the page's own
+  const TW = { en: require("../src/ask/times.words.en.js"), ko: require("../src/ask/times.words.ko.js") };
+  assert.deepEqual(Object.keys(TW.ko).sort(), Object.keys(TW.en).sort(), "times words: Korean and English keys differ"); checks++;
+  for (const k of Object.keys(TW.en)) ok(typeof TW.en[k] !== "function" || TW.ko[k].length === TW.en[k].length, `times word ${k}: other arguments in Korean`);
+  ok(!Object.keys(TW.en).some((k) => k in EN), "times words: a key the page's own words have too");
+  for (const bad of [/\bseed/i, /\bwave/i, /\btick/i, /\bdigest/i, /\bAI\b/, /인공지능/, /웨이브/, /시드/, /start=|cutoff=|--start|--cutoff/]) ok(!bad.test(JSON.stringify(TW, (k, v) => (typeof v === "function" ? String(v) : v))), `times words use ${bad}`);
   const RACE = { en: require("../src/ask/race.words.en.js"), ko: require("../src/ask/race.words.ko.js") };
   // its words load with it (race.words.<lang>.js), the same keys and arguments in both languages, none the page's own
   assert.deepEqual(Object.keys(RACE.ko).sort(), Object.keys(RACE.en).sort(), "race words: Korean and English keys differ"); checks++;
@@ -211,7 +226,9 @@ for (const W of [EN, KO]) for (const { name, state } of STATES) {
   ok(models["en:twodays"].parts.every((p) => p.chart) && /3 pickers are enough; on your busiest day .* you need 6\./.test(models["en:twodays"].headline), `twodays: ${models["en:twodays"].headline}`);
   // What was read, above the headline, and the form to correct it opened with what was read.
   const read1 = models["en:example"].reading;
-  ok(read1.text === 'Your file was read as: order number = "order_id", product code (sku) = "sku", size = "size", quantity = "qty", order time = "order_time".', `example: reading line "${read1.text}"`);
+  const readYours = Content.contentOf({ ...STATES.find((x) => x.name === "example").state, label: "yours", fileName: "x.csv" }, EN).reading;
+  ok(readYours && readYours.text.startsWith("Your file was read as: ") && !read1.text.startsWith("Your"), `the example's reading is not called the visitor's file ("${read1.text.slice(0, 30)}", "${readYours && readYours.text.slice(0, 30)}")`);
+  ok(read1.text === 'The example\'s file was read as: order number = "order_id", product code (sku) = "sku", size = "size", quantity = "qty", order time = "order_time".', `example: reading line "${read1.text}"`);
   ok(read1.fix.fields.map((x) => `${x.field}:${x.at}`).join(" ") === "order:0 sku:1 size:2 qty:3 time:4", "example: the form opens with what was read chosen");
   // What the reader is not sure of: the question, a button per column, each running again with that column.
   const ask = models["en:ask"];
@@ -235,8 +252,9 @@ for (const W of [EN, KO]) {
   if (W.lang === "ko") ok(![m.headline, m.rest, m.causes, ...m.table.rows.flat(), m.table.note, ...m.assumed.items].some((s) => s && ENGLISH.test(s.replace(/"[^"]*"/g, ""))), "ko why: no English sentence");
 }
 // Coming later: the third answer the owner chose (2026-12-27, docs/design/two-rooms.md), the two rooms, in both languages.
-ok(EN.coming.length === 1 && EN.coming[0].q === "What if I move my shelves?" && /room/.test(EN.coming[0].a) && /not played yet/.test(EN.coming[0].a), "coming later: what if I move my shelves (two rooms): the form has them side by side, the finish of the changed room not yet");
-ok(KO.coming.length === 1 && /선반을 옮기면/.test(KO.coming[0].q) && /나란히/.test(KO.coming[0].a), "coming later in Korean: the two rooms");
+// The page says what it does: no "not yet" in the words of the section on moving shelves (it opens the form, "What if" open).
+ok(EN.shelvesHead === "What if I move my shelves?" && /room/.test(EN.shelvesText) && !/\byet\b|later/i.test(EN.shelvesText + EN.shelvesHead) && !("coming" in EN), "moving shelves: two sentences and a button, nothing it cannot do");
+ok(/선반을 옮기면/.test(KO.shelvesHead) && /나란히/.test(KO.shelvesText) && !/아직/.test(KO.shelvesText), "moving shelves in Korean: the two rooms");
 
 // ---------- view on a fake document ----------
 function fakeDocument() {
@@ -280,7 +298,7 @@ for (const W of [EN, KO]) {
   for (const [p, v] of doc.log.styles) ok(["left", "width"].includes(p) && /^\d+(\.\d+)?%$/.test(v), `${W.lang}: style ${p}: ${v}`);
   for (const h of HOSTILE.slice(0, 2)) ok(doc.log.texts.some((t) => t.includes(h)), `${W.lang}: hostile text "${h}" not shown at all`);
   const hrefs = doc.log.attrs.filter(([, k]) => k === "href").map(([, , v]) => v);
-  ok(hrefs.every((h) => /^(\?lang=(en|ko)|#ask-answer|#ask-step-room|examples\/footwear-2023-01-12\.csv|\.\.\/index\.html|https:\/\/doi\.org\/10\.17632\/pf2w725pw3\.1)$/.test(h)), `${W.lang}: unexpected link in ${hrefs.join(" ")}`);
+  ok(hrefs.every((h) => /^(\?lang=(en|ko)|#ask-answer|#ask-yours|#ask-step-room|examples\/footwear-2023-01-12\.csv|\.\.\/index\.html|https:\/\/doi\.org\/10\.17632\/pf2w725pw3\.1)$/.test(h)), `${W.lang}: unexpected link in ${hrefs.join(" ")}`);
 }
 
 // ---------- source: no HTML from strings, no other host ----------
@@ -315,9 +333,14 @@ for (const f of [...PAGE_FILES, ...ENGINE_FILES]) {
   // 2026-12-27: + 7,437 bytes, first for the words of the room form; those now load with the form (room.words.<lang>.js,
   // with room.js, room.css and roomlab.js, when step 2 opens it; scripts/test_ask_room.js counts them), and the room went to
   // the two steps beside the answer (orders, warehouse) and the newer reader sentences.
-  // + 2,100 bytes for the page's half of an answer in the visitor's room (asked with the room from step 2 and for every later
-  // file, its label, caution, what it does not cover, the note at the 3D link), which must be there before the form opens.
-  const LIMIT = 72000 + 7437 + 2100;
+  // The page's half of step 2 beyond its line (the form mounted, the room kept, the answer asked in it) is roomstep.js, loaded
+  // with the form: not counted here.
+  // 2026-12-27: + 800 bytes for the web shop's working day: the slot under the answer's sentences and the lines that load
+  // times.js and its words (times.words.<lang>.js) for an answer that has a day of work; the fields and their words are
+  // there, not counted here.
+  // 2026-12-27: + 3,000 bytes for "Watch this day in 3D": the button, its words in both languages and the hand-over (page.js watchDay: the example's
+  // days/example.json, or the engine's own day, under the key the 3D page reads), which the example needs without the engine.
+  const LIMIT = 72000 + 7437 + 800 + 3000;
   console.log("page script and style, bytes before compression: " + sizes.map(([f, b]) => `${f} ${b}`).join(", ") + `; total ${total} of ${LIMIT}`);
   ok(total < LIMIT, `page script and style are ${total} bytes, more than ${LIMIT}`);
 }
@@ -340,9 +363,9 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
   const later = (f) => { waiting++; return setImmediate(() => { waiting--; f(); }); };
   const win = { document: doc, fetch: fetchFile, location: { search, href: PAGE_AT + search }, navigator: { language: "en-GB" }, history: { replaced: [], replaceState(_, __, url) { this.replaced.push(String(url)); } }, URLSearchParams, URL, AbortController,
     setTimeout: later, clearTimeout() {}, console, Promise, addEventListener() {} };
-  // A script element added to the head runs the file it names, then says load or error. Only the page's words run here: the
+  // A script element added to the head runs the file it names, then says load or error. Only the page's words (and roomstep.js) run here: the
   // day played through (race.js, its words and style) needs a canvas, so it fails as if missing (the browser checks show it).
-  doc.head = { appendChild(n) { if (!n.src) return n; const at = local(n.src); later(() => { if (!noWords && at && /[\\/]words\.(en|ko)\.js$/.test(at) && fs.existsSync(at)) { vm.runInContext(fs.readFileSync(at, "utf8"), win, { filename: at }); n.listeners.load[0](); } else n.listeners.error[0](); }); return n; } };
+  doc.head = { appendChild(n) { if (!n.src) return n; const at = local(n.src); later(() => { if (!noWords && at && /[\\/](words\.(en|ko)|roomstep|times|times\.words\.(en|ko))\.js$/.test(at) && fs.existsSync(at)) { vm.runInContext(fs.readFileSync(at, "utf8"), win, { filename: at }); n.listeners.load[0](); } else n.listeners.error[0](); }); return n; } };
   win.window = win; win.self = win;
   if (engine) win.AskEngine = engine; // part 2's engine (src/ask/engine), here a stub that records what it is given
   vm.createContext(win);
@@ -392,7 +415,7 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
     ok(id("ask-room-form").textContent === EN.roomStep.notLoaded, "page: a form that cannot load says so");
     find((n) => n.tagName === "p" && n.attributes.class === "roomclose").children[0].listeners.click[0]();
     ok(id("ask-room").hidden === true && id("ask-main").attributes.class === "" && doc.activeElement === id("ask-room-open"), "page: closing goes back to the step");
-    const guess = { room: { aisles: 6, aisleLengthM: 9.6, aisleWidthM: 1.5, levels: 4, productsPerShelf: 6, carry: null }, unit: "m" };
+    const guess = { room: { aisles: 6, aisleLengthM: 9.6, aisleWidthM: 1.5, levels: 4, productsPerShelf: 6, carry: null }, unit: "m", guessed: true };
     win.location.search = "?lang=en&room=6-9.6-1.5-4-6-m-u";
     Object.assign(win, { AskRoomLab: { rc: {} }, ASK_ROOM_WORDS: { en: {} }, AskRoom: { decode: () => null, mount(slot, orders, o) { win.roomSaid = o.onRoom; o.onRoom(guess); } } });
     id("ask-room-open").listeners.click[0]();
@@ -406,8 +429,18 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
     ok(head() === EXAMPLE_HEAD && status() === EN.status.example && doc.title === EN.title, "page: opens on the example without a click");
     ok(asked.every((u) => u.startsWith(FILES_AT)) && asked.includes(FILES_AT + "words.en.js") && !asked.includes(FILES_AT + "words.ko.js"), `page: only its own language, every address beside the script: ${asked.join(", ")}`);
     const href = (cls) => (find((n) => n.tagName === "a" && n.attributes.class === cls) || { attributes: {} }).attributes.href;
-    ok(href("button") === "http://site.test/3d/" && !!find((n) => n.tagName === "a" && n.attributes.href === FILES_AT + "examples/footwear-2023-01-12.csv"), `page: the 3D link and the example file from the script's address (${href("button")})`);
+    ok(href("button secondary") === "http://site.test/3d/" && !!find((n) => n.tagName === "a" && n.attributes.href === FILES_AT + "examples/footwear-2023-01-12.csv"), `page: the 3D link and the example file from the script's address (${href("button secondary")})`);
     ok(doc.getElementById("ask-app").attributes["data-ready"] === "example", "page: marks the drawn state for the screenshots");
+    // "Watch this day in 3D": the example's day under the key the 3D page reads, then the 3D page; a browser that keeps nothing says so and the page stays
+    const watch = doc.getElementById("ask-watch-day"), kept = {}, went = [], key = require("../src/core/session/yourDay").KEY;
+    ok(watch.hidden === false && doc.getElementById("ask-watch-what").textContent === EN.watchWhat && doc.getElementById("ask-watch-room").textContent === "", "page: the example offers its day, in words that say what it plays and that nothing is sent");
+    win.location.assign = (u) => went.push(u);
+    win.localStorage = { setItem(k, v) { kept[k] = v; } };
+    watch.listeners.click[0](); await settle();
+    ok(kept[key] === fs.readFileSync(path.join(ASK, "days/example.json"), "utf8") && went.join() === "http://site.test/3d/?lang=en" && watch.disabled === false, `page: the button leaves days/example.json under "${key}" and opens the 3D page (${Object.keys(kept)}, ${went})`);
+    win.localStorage = { setItem() { throw new Error("QuotaExceededError"); } }; went.length = 0;
+    watch.listeners.click[0](); await settle();
+    ok(doc.getElementById("ask-watch-note").textContent === EN.watchBlocked && !went.length, "page: storage refused or full is said, and the page stays");
     ok(doc.getElementById("ask-why").children.length === 1, "page: the why answer follows the example");
     ok(!!find((n) => n.attributes && n.attributes.class === "notice" && n.textContent === EN.standInNote), "page without engine: the stand-in note");
     find((n) => n.tagName === "a" && n.attributes.class === "lang").listeners.click[0]({ preventDefault() {} });
@@ -448,14 +481,24 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
   {
     const calls = [], file = { name: "주문.csv", size: 2000, text() { throw Error("the page read the file as text"); }, arrayBuffer() { throw Error("the page read the bytes itself"); } };
     let reply = null;
-    const engine = { ask(f, options, onProgress) { calls.push({ f, options }); onProgress(0, null); onProgress(1, null); return reply(options); } };
+    let canWatch = false, watched = null; // the engine's own day (engine/index.js canWatch, watch)
+    const engine = { ask(f, options, onProgress) { calls.push({ f, options }); onProgress(0, null); onProgress(1, null); return reply(options); }, canWatch: () => canWatch, watch: async (p) => { watched = p; return "DAY TEXT"; } };
     const pick = (find) => { const input = find((n) => n.attributes && n.attributes.id === "ask-file"); input.files = [file]; input.listeners.change[0](); };
-    await pageRun("?lang=en", async ({ head, find, settle, status }) => {
+    await pageRun("?lang=en", async ({ doc: document_, win: win_, head, find, settle, status }) => {
       ok(!find((n) => n.attributes && n.attributes.class === "notice" && n.textContent === EN.standInNote), "page with engine: no stand-in note");
       reply = () => Promise.resolve(JSON.parse(JSON.stringify({ ...SAVED.example, words: { en: SAVED.example.words.en } })));
       pick(find); await settle();
       ok(calls.length === 1 && calls[0].f.file === file && calls[0].f.text === undefined, "page with engine: the chosen File goes to the engine, no text");
       ok(head() === EXAMPLE_HEAD && status() === EN.status.final, `page with engine: its answer is drawn, not "${head()}"`);
+      // the visitor's own answer offers its day only when the engine has one (one day, the shoe warehouse); the engine's text goes under the key
+      const watch = () => document_.getElementById("ask-watch-day"), kept = {}, went = [];
+      ok(watch().hidden === true && document_.getElementById("ask-watch-what").textContent === "", "page with engine: an answer with no day to play offers no button, and says nothing of one");
+      canWatch = true; pick(find); await settle();
+      win_.location.assign = (u) => went.push(u); win_.localStorage = { setItem(k, v) { kept[k] = v; } };
+      ok(watch().hidden === false, "page with engine: an answer with a day offers the button");
+      watch().listeners.click[0](); await settle();
+      ok(kept["warehouse-day"] === "DAY TEXT" && went.join() === "http://site.test/3d/?lang=en", `page with engine: the engine's day is left under the key and the 3D page opens (${JSON.stringify(kept)}, ${went})`);
+      canWatch = false;
       reply = () => Promise.resolve({ refused: SAVED.refused.refused, header: SAVED.refused.header });
       pick(find); await settle();
       ok(head() === EN.refusedHead, `page with engine: a refusal is the refused state, not "${head()}"`);
@@ -464,26 +507,96 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
       find((n) => n.attributes && n.attributes["data-action"] === "cancel").listeners.click[0](); await settle();
       ok(head() === EN.cancelled, `page with engine: Stop gives cancelled, not "${head()}"`);
     }, engine);
+    // A web shop's times (round the clock): people assumed the day of work; the answer asks it under its sentences, a wrong
+    // time is said there and runs nothing, the times given play the day again and stay for every later file; a working day's
+    // own times ask nothing.
+    const TIMES = require("../src/ask/times.words.en.js"), shop = (assumed) => ({ ...SAVED.example, words: { en: SAVED.example.words.en },
+      workday: { start: assumed ? "08:00" : "07:00", cutoff: assumed ? "08:00" : "14:00", assumed: { start: assumed, cutoff: assumed }, roundTheClock: true } });
+    await pageRun("?lang=en", async ({ doc, find, settle }) => {
+      const id = (x) => doc.getElementById(x);
+      calls.length = 0;
+      reply = () => Promise.resolve(JSON.parse(JSON.stringify({ ...shop(false), workday: { ...shop(false).workday, assumed: { start: false, cutoff: false }, roundTheClock: false } })));
+      pick(find); await settle();
+      ok(!!id("ask-times") && !id("ask-start"), "times: a working day's own times ask nothing");
+      reply = () => Promise.resolve(JSON.parse(JSON.stringify(shop(true))));
+      pick(find); await settle();
+      ok(id("ask-start") && id("ask-start").value === "08:00" && id("ask-cutoff").value === "08:00" && find((n) => n.tagName === "p" && n.textContent === TIMES.timesAssumed), "times: the assumed day of work is asked under the answer, filled with what was assumed");
+      const run = find((n) => n.tagName === "button" && n.textContent === TIMES.timesRun), n0 = calls.length;
+      id("ask-start").value = "25:99"; run.listeners.click[0](); await settle();
+      ok(calls.length === n0 && id("ask-start").attributes["aria-invalid"] === "true" && id("ask-start-hint").textContent === TIMES.timesBad("25:99"), "times: a wrong time is said beside its field, nothing runs");
+      id("ask-start").value = "07:00"; id("ask-cutoff").value = "14:00";
+      reply = () => Promise.resolve(JSON.parse(JSON.stringify(shop(false))));
+      run.listeners.click[0](); await settle();
+      const last = () => calls[calls.length - 1].options;
+      ok(calls.length === n0 + 1 && last().start === "07:00" && last().cutoff === "14:00" && calls[calls.length - 1].f.file === file, `times: the button plays the same file with them (${JSON.stringify(last())})`);
+      ok(id("ask-start").value === "07:00" && find((n) => n.tagName === "p" && n.textContent === TIMES.timesGiven), "times: the answer says the day of work given");
+      pick(find); await settle();
+      ok(last().start === "07:00" && last().cutoff === "14:00", `times: a later file is played with them too (${JSON.stringify(last())})`);
+      id("ask-cutoff").value = ""; find((n) => n.tagName === "button" && n.textContent === TIMES.timesRun).listeners.click[0](); await settle();
+      ok(last().start === "07:00" && last().cutoff === undefined, `times: an empty field is left to people again (${JSON.stringify(last())})`);
+    }, engine);
     // "How many people does this room need?" (the form's onPeople): the example's orders in the visitor's room before any file,
     // then the visitor's own file in it, and every later file too; the answer says so; the room as people takes it.
     await pageRun("?lang=en", async ({ doc, win, click, find, settle }) => {
       const id = (x) => doc.getElementById(x), cart = { aisles: 7, aisleLengthM: 9.6, aisleWidthM: 1.5, levels: 4, productsPerShelf: 6, carry: 24 };
       let said = null, mounts = 0; // the form's first guess, then (mounted again, from the address) the room as the visitor left it
-      Object.assign(win, { AskRoomLab: { rc: {} }, ASK_ROOM_WORDS: { en: {} }, AskRoom: { decode: () => null, mount(slot, orders, o) { said = o; o.onRoom({ room: { ...cart, carry: mounts++ ? cart.carry : null }, unit: "m" });
+      Object.assign(win, { AskRoomLab: { rc: {} }, ASK_ROOM_WORDS: { en: {} }, AskRoom: { decode: () => null, mount(slot, orders, o) { said = o; slot.replaceChildren(o.beforePeople); o.onRoom({ room: { ...cart, carry: mounts ? cart.carry : null }, unit: "m", guessed: !mounts++ });
         return { state: () => ({ where: "fronts" }) }; } } });
       reply = () => Promise.resolve(JSON.parse(JSON.stringify({ ...SAVED.example, words: { en: SAVED.example.words.en } })));
       id("ask-room-open").listeners.click[0](); await settle();
       calls.length = 0;
+      // the deadline once more before the form's button: the page's own field, kept the same; a wrong one is said there and nothing runs
+      const field = id("ask-room-deadline"), hint = id("ask-room-deadline-hint");
+      ok(!!field && hint.textContent === EN.roomStep.deadlineHint, "page: the form's last step has the deadline, with its hint");
+      field.value = "25:99"; field.listeners.input[0]();
       said.onPeople({ room: cart, unit: "m" }); await settle();
+      ok(!calls.length && field.attributes["aria-invalid"] === "true" && hint.textContent === EN.deadlineBad("25:99") && doc.activeElement === field, "page: a wrong deadline at the form is said there, nothing asked");
+      field.value = "13:00"; field.listeners.input[0]();
+      ok(id("ask-deadline").value === "13:00", "page: the form's deadline is the page's");
+      said.onPeople({ room: cart, unit: "m" }); await settle();
+      ok(calls.length === 1 && calls[0].options.deadline === "13:00", `page: the people button asks with that deadline (${calls[0] && calls[0].options.deadline})`);
       ok(calls.length === 1 && calls[0].f.name === "footwear-2023-01-12.csv" && /^order_id,/.test(calls[0].f.text) && JSON.stringify(calls[0].options.room) === JSON.stringify({ ...cart, products: "fronts" }),
         `page: the people button asks the example's orders in the room as people takes it (${JSON.stringify(calls[0] && calls[0].options.room)})`);
       const label = () => find((n) => n.attributes && n.attributes.class === "label").textContent;
-      ok(label() === EN.exampleRoomLabel && find((n) => n.tagName === "a" && n.attributes.href === "#ask-step-room").textContent === EN.cautionRoom && id("ask-room-note").textContent === "" && id("ask-watch-room").textContent === EN.watchRoom,
+      ok(label() === EN.exampleRoomLabel && find((n) => n.tagName === "a" && n.attributes.href === "#ask-step-room").textContent === EN.cautionRoom && id("ask-room-note").textContent === "" && id("ask-watch-room").textContent === EN.watchRoom && id("ask-watch-day").hidden === true,
         `page: an answer in the room says so (label "${label()}"), its caution, no "not played" note, the 3D note`);
       pick(find); await settle();
       ok(calls.length === 2 && calls[1].f.file === file && JSON.stringify(calls[1].options.room) === JSON.stringify(calls[0].options.room) && label() === EN.roomLabel("주문.csv"), `page: a later file is asked in the room too (${calls.length}, ${calls[1] && JSON.stringify(calls[1].options.room)}, "${label()}")`);
       click("back"); await settle();
       ok(id("ask-room-note").textContent === EN.roomStep.notPlayed && id("ask-watch-room").textContent === "", "page: back on the example, step 2 says the answer is not for the room");
+      // a room the form only guessed: the people button asks in it, a later file is not (the form guesses again for that file)
+      calls.length = 0;
+      said.onPeople({ room: cart, unit: "m", guessed: true }); await settle();
+      pick(find); await settle();
+      ok(calls.length === 2 && !!calls[0].options.room && !calls[1].options.room && label() !== EN.roomLabel("주문.csv"), `page: a guessed room is asked once, not kept for a later file (${calls.map((c) => !!c.options.room)}, "${label()}")`);
+      calls.length = 0;
+      win.AskEngine = undefined;
+    }, engine);
+    // "How many people would the changed room need?": the same file asked in the changed room, the label says so, and once both
+    // rooms were asked for that file, a line under the button names both crews and finishes.
+    await pageRun("?lang=en", async ({ doc, win, find, settle }) => {
+      const id = (x) => doc.getElementById(x), cart = { aisles: 7, aisleLengthM: 9.6, aisleWidthM: 1.5, levels: 4, productsPerShelf: 6, carry: 24 }, RW = require("../src/ask/room.words.en.js");
+      let said = null;
+      Object.assign(win, { AskRoomLab: { rc: {} }, ASK_ROOM_WORDS: { en: RW }, AskRoom: { decode: () => null, mount(slot, orders, o) { said = o; slot.replaceChildren(o.beforePeople, o.afterThen); o.onRoom({ room: cart, unit: "m", guessed: false });
+        return { state: () => ({ where: "fronts" }) }; } } });
+      const answer = () => Promise.resolve(JSON.parse(JSON.stringify({ ...SAVED.example, words: { en: SAVED.example.words.en } })));
+      reply = answer;
+      pick(find); await settle();
+      id("ask-room-open").listeners.click[0](); await settle();
+      calls.length = 0;
+      const changed = { room: cart, unit: "m", guessed: false, then: { ...cart, aisles: 9 }, thenWhere: "scattered" };
+      said.onPeople(changed, "now"); await settle();
+      said.onPeople(changed, "then"); await settle();
+      const label = () => find((n) => n.attributes && n.attributes.class === "label").textContent;
+      ok(calls.length === 2 && calls[0].options.room.aisles === 7 && calls[1].options.room.aisles === 9 && calls[1].options.room.products === "scattered" && calls[1].f.file === file,
+        `changed room: the same file asked in the room and in the changed room (${calls.map((c) => c.options.room && c.options.room.aisles)})`);
+      ok(label() === EN.roomLabel("주문.csv") + EN.changedRoom, `changed room: the label says so ("${label()}")`);
+      const d = SAVED.example.decision, crew = RW.crewAt(d.shown, "12:24");
+      ok(said.afterThen.textContent === RW.bothRooms(crew, crew), `changed room: both rooms said under the button ("${said.afterThen.textContent}")`);
+      pick(find); await settle();
+      ok(calls.length === 3 && calls[2].options.room.aisles === 7 && label() === EN.roomLabel("주문.csv"), `changed room: a later file is asked in the room as it is (${calls[2] && calls[2].options.room.aisles}, "${label()}")`);
+      said.onRoom({ room: { ...cart, aisles: 8 }, unit: "m", guessed: false, then: changed.then });
+      ok(said.afterThen.textContent === "", "changed room: the line on both rooms goes when the room is no longer the one asked");
       calls.length = 0;
       win.AskEngine = undefined;
     }, engine);
