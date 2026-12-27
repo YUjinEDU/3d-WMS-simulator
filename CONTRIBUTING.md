@@ -2,7 +2,7 @@
 
 Thank you for looking. The goal of the project is in [`docs/product.md`](docs/product.md): drop in an order file and see what
 happens before hiring people or moving shelves. A change that serves it is welcome; one that does not may wait. Where the project
-stands: [`docs/roadmap.md`](docs/roadmap.md). All documents: [`docs/README.md`](docs/README.md).
+stands: the table "Work" at the end of the same page. All documents: [`docs/README.md`](docs/README.md).
 
 ## Set up
 Node 20, 22 or 24 (`engines`), and nothing else for the simulator and the lab.
@@ -10,7 +10,7 @@ Node 20, 22 or 24 (`engines`), and nothing else for the simulator and the lab.
 ```bash
 npm ci
 npm run build        # the page, into dist/
-npm start            # http://localhost:3001
+npm start            # http://localhost:3001/ask/ (the answer page) and http://localhost:3001/ (3D)
 node lab/cli.js people lab/samples/people/webshop.csv   # the lab, on a sample
 ```
 
@@ -26,8 +26,8 @@ Chrome is needed only for the browser checks (`CHROME_PATH`); they also run in C
 | `npm run test:package` | 40 s | a change of `package.json`, `bin/`, `serve.js` or the lab's files |
 | `npm run test:full` | about 20 min | before a merge: the full forms, the mutation runner, the browser checks |
 
-What each test catches and why it is in the fast or the slow gate: [`docs/testing.md`](docs/testing.md). The machine is shared with
-others: run at most as many simulator processes as it has cores (`VERIFY_JOBS=N`, `--jobs=N`).
+What each test catches and why it is in the fast or the slow gate: [`docs/testing.md`](docs/testing.md). Each simulator process takes one
+core: on a machine you share, hold them to fewer (`VERIFY_JOBS=N`, `--jobs=N`, `LAB_TEST_JOBS=N`).
 
 ## Rules
 - **Goldens.** A change that should not alter behaviour (a refactor, a speed-up) must keep `npm run test:golden` byte-identical. Do

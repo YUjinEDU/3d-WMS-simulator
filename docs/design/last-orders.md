@@ -60,7 +60,7 @@ last trip then goes to one bench: three cartons, about 8 min.
 
 ## What it does to the answer
 
-People answer, before and with `breakRule: "due"` in the people tool's rules (a one-line patch for the coordinator;
+People answer, before and with `breakRule: "due"` in the people tool's rules (a one-line patch to the people tool;
 every run exit 0):
 
 | File | Before | With the rule |

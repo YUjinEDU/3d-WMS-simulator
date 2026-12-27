@@ -8,7 +8,7 @@
 도구입니다. 쇼핑몰이나 WMS에서 내려받은 주문 파일(CSV, 엑셀)을 넣으면 피커가 몇 명 필요한지, 주문이 왜 늦어지는지
 알려 줍니다. 파일은 내 컴퓨터 밖으로 나가지 않습니다. 계산은 브라우저나 Node 안에서 끝나고 어디에도 올리지 않습니다.
 
-<!-- 그림: YUjinEDU/selkie 브랜치 CI의 ask-page-screenshots 아티팩트(gh run download <id> -n ask-page-screenshots)에서
+<!-- 그림: CI(Warehouse checks 워크플로)의 ask-page-screenshots 아티팩트(gh run download <id> -n ask-page-screenshots)에서
      example-ko-1440-light.png를 Pillow로 (120, 0, 1310, 645) 영역만 잘라 PNG로 저장. -->
 <img src="docs/img/ask/answer-ko.png" alt="답 화면: 하루치 주문에 피커가 몇 명 필요한지, 피커 1명부터 8명까지 점 하나씩, 옆에는 가정한 것" width="100%">
 
