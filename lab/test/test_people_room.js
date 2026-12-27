@@ -153,5 +153,20 @@ const notYours = /not yours|1\.47 m|three corridors|narrow aisles|trolley/;
   ok("why --room: the same room, its sentences, and worded again the same");
 
   fs.rmSync(home, { recursive: true, force: true });
+  // The room holds its crew (floorPlan.js roomHolds): the garage of the browser check (2 aisles of 1.2 m) has space for 2 packing
+  // tables and 3 pickers. With the example's orders more pickers would still help, so the search stops at the room's crew and one
+  // line says why; a crew the visitor gives is still tried, without that line (two-rooms.md, "the room holds its crew").
+  const EXAMPLE = path.join(root, "src/ask/examples/footwear-2023-01-12.csv"), BOX = "aisles=2 length=4.8 width=1.2 shelves=4 per-shelf=12";
+  const cut = await call("people", { file: EXAMPLE, room: BOX, seeds: [1, 2] }, ctx), line = "This room has space for 2 packing tables and 3 pickers, so larger crews were not tried.";
+  assert.ok(cut.trials.length && cut.trials.every((t) => t.pickers <= 3 && t.packers <= 2), JSON.stringify(cut.trials));
+  assert.deepEqual(cut.ctx.roomCut, { packers: 2, pickers: 3, pickersCut: true });
+  assert.ok(cut.limit.includes(line) && cut.text.includes("larger crews were not tried") && !/range you gave/.test(cut.text), cut.limit);
+  const cutKo = await call("people", { file: EXAMPLE, room: BOX, seeds: [1, 2], lang: "ko" }, ctx);
+  assert.ok(cutKo.limit.includes("이 방에는 포장대 2개와 피커 3명이 설 자리가 있어서, 더 큰 인원은 시도하지 않았습니다."), cutKo.limit);
+  const wide = await call("people", { file: EXAMPLE, room: BOX, seeds: [1], maxPickers: 4 }, ctx);
+  // 4 pickers given: tried; packing runs on after picking at the room's 2 tables, so only the packers were cut, and the line says that
+  assert.ok(wide.trials.some((t) => t.pickers === 4) && !wide.text.includes("larger crews were not tried"), "a crew the visitor gives is tried, without the room's line about pickers");
+  assert.ok(wide.trials.every((t) => t.packers <= 2) && (wide.ctx.roomCut === undefined || wide.limit.includes("This room has space for 2 packing tables, so more packers were not tried.")), wide.limit);
+  ok("the garage holds 2 packers and 3 pickers: the search stops there and says so in one line (en, ko); --max-pickers 4 is still tried");
   console.log(`test_people_room: ${checks} checks passed`);
 })().catch((e) => { console.error(e); process.exitCode = 1; });

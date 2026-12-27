@@ -29,7 +29,7 @@ const EXAMPLE = "src/ask/examples/footwear-2023-01-12.csv", WEBSHOP = "lab/sampl
 // The three rooms of the browser check (the garage also with the example's orders and 4 pickers, who use four waiting places), the
 // narrowest room the form takes, packing at either end of the front, and the largest the form takes (for its size and cost). Every
 // crew here but one is one the room holds (floorPlan.js roomHolds), so the walls drawn are the drawing's: the shelving's width, no
-// wider. The garage holds 3 pickers; its 4 are a crew the visitor gives themselves (people --pickers 4), played in a wider room.
+// wider. The garage holds 3 pickers; its 4 are a crew the visitor gives themselves (people --max-pickers 4), played in a wider room.
 const ROOMS = [
   { name: "garage, 2 aisles", file: WEBSHOP, room: { aisles: 2, aisleLengthM: 4.8, aisleWidthM: 1.2, levels: 4, productsPerShelf: 12 }, pickers: 1, packers: 1, seed: 1 },
   { name: "garage, 2 aisles, 4 pickers", file: EXAMPLE, room: { aisles: 2, aisleLengthM: 4.8, aisleWidthM: 1.2, levels: 4, productsPerShelf: 12 }, pickers: 4, packers: 2, seed: 1, beyond: true },

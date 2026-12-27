@@ -316,6 +316,17 @@ The rule: a room holds the crew it has room for, and the answer does not name a 
 visitor gives themselves (`--pickers`, `--packers`) is still played; its outer places stand outside the shelving's width and
 the 3D room's walls take them in, with the card's sentence that the room is wider than the drawing (from 0.3 m).
 
+**The people answer stops there** (`question.js` gives `q.holds`, `people.js` cuts the search, `crew.js` takes the room's
+tables as the most packers, `question.packersMax`). In a room the pickers tried go up to the room's pickers and the packers up to
+its tables. A crew the visitor gives (`--max-pickers`, a `--min-pickers` above the room's, `--packers`) is still tried as given.
+When the answer reaches the room's limit (its pickers are all the room has, or its packers all the tables, or no crew tried
+meets the question), one line says so in place of "the most in the range you gave": "This room has space for 2 packing
+tables and 3 pickers, so larger crews were not tried." When only the packers were cut (the visitor gave the pickers, and
+packing runs on at all the room's tables) it says "This room has space for 2 packing tables, so more packers were not
+tried." The chart and the other sentences speak of the crews tried. In the
+garage with the example's orders the answer was 4 pickers and 2 packers at 12:18 (12:13 to 12:27); it is now 3 and 2 at 13:02
+(12:27 to 13:44), a finish 44 minutes later because the room holds 3 pickers, not because of the fold.
+
 **The count's packing legs** are read off the folded floor (`packingLegsOf`, `geometryOf(room).legsM`): 10.8358 m where the
 first table and waiting place did not move, 10.30 to 11.50 m in the narrow rooms that fold them (`test_room_count.js`, 150
 rooms at all three places, measured on the engine's floor; `room_metres.js` in the engine).

@@ -91,6 +91,9 @@ const EN = {
   packingTaken: (w, picked, packed, n, more, k, answer) => `Packing sets the finish, so the answer has ${answer === n + 1 ? "one more packer" : w.packers(answer)}: picking ends ${w.when(picked, k)}; with ${w.packers(n)} the last order would be packed only ${w.when(packed, k)}, with ${w.packers(n + 1)} ${w.when(more, k)}.`,
   packingTail: (w, picked, packed, n, k) => `Packing runs on after picking (picking ends ${w.when(picked, k)}, packing ${w.when(packed, k)} with ${w.packers(n)}), but one more packer helps no more than one more picker.`,
   packingUntested: (w, picked, packed, n, k) => `Packing runs on after picking (picking ends ${w.when(picked, k)}, packing ${w.when(packed, k)} with ${w.packers(n)}); 8 packers is the most this model has.`,
+  // The people search in a room stopped at the crew it has room for (floorPlan.js roomHolds; people.js roomCut).
+  roomHolds: (w, k, n) => `This room has space for ${k} packing table${k === 1 ? "" : "s"} and ${w.pickers(n)}, so larger crews were not tried.`,
+  roomTables: (w, k) => `This room has space for ${k} packing table${k === 1 ? "" : "s"}, so more packers were not tried.`,
   mostPickers: (w, hi) => `More pickers would still help: ${w.pickers(hi)} is the most ${hi < 8 ? "in the range you gave" : "this model can simulate"}.`,
   lastHelped: (w, n, saved) => `The ${w.ordinal(n)} picker still brings the finish ${saved} earlier.`,
   noRoom: (w, n, range) => `${w.pickers(n)} is the most ${range ? "in the range you gave" : "this model can simulate"}, so there is no larger crew to fall back on.`,
@@ -202,7 +205,7 @@ function render(decision, ctx, lang = "en") {
     else if (L?.kind === "packing") limit.push(w.packing(w, at(L.picked.mean), at(L.packed.mean), L.morePackers.packers - 1, at(L.morePackers.packed.mean), k));
     else if (L?.kind === "arrivals" && L.lastGroup) limit.push(w.lastOrders(w, L.lastGroup, at, k), L.topGroup ? w.lastOrdersMore(w, L.lastGroup, L.topGroup, at, k) : w.lastOrdersSame(w, L.top.pickers, L.topSaves?.mean, pk === null ? null : chart, L.topSaves?.seeds === 1 && ctx.seeds > 1));
     else if (L?.kind === "arrivals") limit.push(w.arrivals(w, at(L.lastArrival), w.minutes(L.afterLast.mean), L.top.pickers, k, L.topSaves?.mean, pk === null ? null : chart, L.topSaves?.seeds === 1 && ctx.seeds > 1));
-    else if (L?.kind === "most-pickers" && !(decision.mode === "knee" && n === 8)) limit.push(w.mostPickers(w, L.hi));
+    else if (L?.kind === "most-pickers" && !(decision.mode === "knee" && n === 8)) { if (!ctx.roomCut) limit.push(w.mostPickers(w, L.hi)); } // in a room cut short the room's line says it
     else if (L?.kind === "pickers") {
       if (L.lastHelped) limit.push(w.lastHelped(w, n, w.minutes(L.lastHelped.mean)));
       if (L.beyond === null && L.nextSaves) limit.push(w.nextHelps(w, n + 1, w.minutes(L.nextSaves.mean)));
@@ -210,7 +213,7 @@ function render(decision, ctx, lang = "en") {
       if (L.beyond === "aisles") limit.push(w.beyondAisles(w, Math.round(L.here.waitPct.mean), Math.round(L.up.waitPct.mean)));
       if (L.beyond === "work") limit.push(w.beyondWork(w, L.up.pickers, Math.round(100 * L.up.leastWorkShare.mean)));
       if (L.beyond === "unclear") limit.push(w.beyondUnclear());
-      if (n === ctx.hi && !L.up) limit.push(w.noRoom(w, n, ctx.hi < 8));
+      if (n === ctx.hi && !L.up && !ctx.roomCut) limit.push(w.noRoom(w, n, ctx.hi < 8));
     }
     // The model check (docs/data/model-check.md) found meeting others costs 2 to 3 times what it does in a real warehouse.
     // Not when packing or the last arrivals set the finish: there more pickers change nothing, crowded or not.
@@ -237,6 +240,7 @@ function render(decision, ctx, lang = "en") {
   // The options the sentences are about (question.js also), and start and cutoff when the late arrivals are why nobody finishes.
   const also = [...(ctx.also ?? [])];
   if (decision.mode === "unfinished" && ctx.hours >= 24 && ctx.lastArrival / 60 > ctx.hours - 8) for (const [option, example] of [["start", "08:00"], ["cutoff", "15:00"]]) if (!also.some((o) => o.option === option)) also.push({ option, example });
+  if (ctx.roomCut) limit.push(ctx.roomCut.pickersCut === false ? w.roomTables(w, ctx.roomCut.packers) : w.roomHolds(w, ctx.roomCut.packers, ctx.roomCut.pickers)); // once, whatever the answer was
   return { answer: answer.join(" "), limit: limit.join(" "), table, assumptions, problems: decision.problems.map((p) => w.problem(w, p)), also };
 }
 

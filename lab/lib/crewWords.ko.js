@@ -70,6 +70,8 @@ const crew = {
   packingTaken: (w, picked, packed, n, more, k, answer) => `완료는 포장이 정하므로, 답에 ${answer === n + 1 ? "포장 인원 한 명을 더" : `포장 인원 ${answer}명을`} 넣었습니다: 피킹은 ${w.when(picked, k)} 끝나고, ${w.packers(n)}이면 마지막 주문이 ${w.when(packed, k)}야, ${w.packers(n + 1)}이면 ${w.when(more, k)} 포장됩니다.`,
   packingTail: (w, picked, packed, n, k) => `피킹이 끝난 뒤에도 포장이 이어지지만(피킹은 ${w.when(picked, k)}, 포장은 ${w.packers(n)}으로 ${w.when(packed, k)} 끝남), 포장 인원 한 명을 더 두어도 피커 한 명을 더 두는 것보다 낫지 않습니다.`,
   packingUntested: (w, picked, packed, n, k) => `피킹이 끝난 뒤에도 포장이 이어집니다(피킹은 ${w.when(picked, k)}, 포장은 ${w.packers(n)}으로 ${w.when(packed, k)} 끝남). 이 모델의 포장 인원은 최대 8명입니다.`,
+  roomTables: (w, k) => `이 방에는 포장대 ${k}개가 설 자리가 있어서, 포장 인원을 더 늘려 보지 않았습니다.`,
+  roomHolds: (w, k, n) => `이 방에는 포장대 ${k}개와 ${w.pickers(n)}이 설 자리가 있어서, 더 큰 인원은 시도하지 않았습니다.`,
   mostPickers: (w, hi) => `피커가 더 있으면 여전히 빨라집니다: ${w.pickers(hi)}이 ${where(hi)} 최대입니다.`,
   lastHelped: (w, n, saved) => `${w.ordinal(n)} 피커도 완료를 ${saved} 앞당깁니다.`,
   noRoom: (w, n, range) => `${w.pickers(n)}이 ${range ? "지정한 범위의" : "이 모델로 시뮬레이션할 수 있는"} 최대라서, 더 큰 인원으로 여유를 둘 수 없습니다.`,

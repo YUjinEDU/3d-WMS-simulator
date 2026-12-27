@@ -33,6 +33,7 @@ const { TOTE_UNITS, ORDERS_A_TRIP } = rc;
 const { readLocations } = require("./locations");
 const { whereOf, placeList } = require("./roomWhere");
 const pace = require("./pace");
+const { roomHolds } = require("../../src/core/sim/floorPlan");
 
 // The object form's keys, as readRoom names them: the same limits and the same refusals as the text.
 const OBJECT_KEYS = { aisleLengthM: "length", aisleWidthM: "width", levels: "shelves", productsPerShelf: "perShelf" };
@@ -172,8 +173,11 @@ function open(source, input, warehouseIn) {
       places: { rule: pl.rule, given: pl.given, oneDay: pl.oneDay, seed: pl.seed }, ...(placed && { where: whereData(listed, placed, form, fill) }), products: fill.count.fit.products, kept: kept && kept > fill.count.fit.products ? kept : null, slow: null } };
   };
 
+  // The crew the room has room for (floorPlan.js roomHolds: the packing tables and waiting places inside its width), or null in the
+  // dataset's warehouse: the people answer searches no larger crew (two-rooms.md, "the room holds its crew").
+  const holds = room ? roomHolds({ aisles: room.room.aisles, aisleWidth: room.room.aisleWidthM, packing: "front-" + (room.room.packing ?? "middle") }) : null;
   return {
-    options, start, cutoff, encoding, note, split: first, plan: chosen, asks, room,
+    options, start, cutoff, encoding, note, split: first, plan: chosen, asks, room, holds,
     /** The text, clock and arrivals of one ask (null: the file's only day). */
     forDay(ask) {
       const d = ask === null || (first.chosen && ask.day === first.chosen.day) ? first : cut({ day: ask.day });
