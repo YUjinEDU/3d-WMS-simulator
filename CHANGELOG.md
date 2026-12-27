@@ -36,7 +36,7 @@ people walk.
 - How fast do people really pick, and what does our picker do beside them: `docs/data/pick-rates.md`.
 
 **What it does not do**
-- Every room is **one rectangular block** of parallel aisles with packing at the front wall (in the middle, or at either end on the command line): two blocks, an L, packing
+- Every room is **one rectangular block** of parallel aisles with packing at the front wall (in the middle or at either end): two blocks, an L, packing
   at the side, pallets on the floor and two storeys are not drawn, and `docs/your-warehouse.md` says which way the answer errs for each.
   People pass each other in the aisles at no cost. 1 to 8 pickers and as many packers, in your own room only as many as its front has space for (the example's orders in 2 aisles of 4.8 m: 3 pickers and 2 tables); a person carries 1 to 24 boxes (more is refused: a trip is closed after 24 units of orders).
 - The 3D view of your own room has no door, windows or columns, the shelves are the engine's (bays of 1.2 m, a shoe box of one size to a product), they are empty at the end because nobody refills, and a cart is a picture.
@@ -60,7 +60,10 @@ people walk.
   every address stays relative (root of a host, sub-path, npm package). `docs/design/static-site.md`.
 
 ### Added
-- Orders that the file itself says are cancelled (a filled cancellation date such as "Cancelled at", a status that plainly says cancelled, or a column named cancelled that holds only yes and no) are left out before anything is counted, and the first note says how many and by which column, in English and Korean; a file of only cancelled orders is refused; `--column "cancelled=none"` keeps them. A Shopify export with a voided order gave 3 orders and 12 units where 2 orders and 4 units are right (`lab/README.md`, "Your orders").
+- Answers are also checked by changing a file in ways whose consequence is known (twice the orders, an hour later, other names for the same products): 256 checks on 12 files, 5 of them broken and said (`docs/design/relations.md`, `lab/test/relations.js`).
+- On a phone the simulator opens on a packer at work, large in the part of the picture the card leaves free (`src/core/openingView.js`); your own room in 3D has the look of the hall, with a person to follow.
+- A link with a room (`?room=`, `#room=`) of the time when *My orders* was the root of the site goes on to it.
+- Orders that the file itself says are cancelled (a filled cancellation date such as "Cancelled at", a status that plainly says cancelled, or a column named cancelled that holds only yes and no; a count of cancelled units is not taken for one) are left out before anything is counted, and the first note says how many and by which column, in English and Korean; a file of only cancelled orders is refused; `--column "cancelled=none"` keeps them. A Shopify export with a voided order gave 3 orders and 12 units where 2 orders and 4 units are right (`lab/README.md`, "Your orders").
 - Your own warehouse: the room form on *My orders* (`src/ask/room.js`), `people --room` and `rooms --now / --then` in the terminal, with the room's
   own sentences in English and Korean; a block of 1 to 20 aisles of 2.4 to 30 m is filled with your products and walked.
   `docs/your-warehouse.md` (and `.ko.md`) says what to measure, shows three runs and what does not fit; `docs/design/two-rooms.md`.
@@ -97,15 +100,15 @@ people walk.
   computed style of the page.
 - `docs/design/three-upgrade-plan.md`: the plan for the jump from three.js 0.124.
 - CONTRIBUTING, SECURITY, CODE_OF_CONDUCT, issue and pull request templates, `.editorconfig`.
-- `scripts/e2e/film_ask.js` (`npm run test:ask:film`, CI artifact `ask-film`): a short film of the answer page with a dropped file, English and Korean.
+- `scripts/e2e/film_ask.js` (`npm run test:ask:film`, CI artifact `ask-film`): a short film of *My orders* with a dropped file, English and Korean.
 
 ### Changed
-- `README.md` and `README.ko.md` are written for the product goal (`docs/product.md`): the answer, how to try it with your
-  own file, what the answer does not cover. The 3D gallery, controls, movement and study 1 moved to `docs/simulator.md`.
+- `README.md` and `README.ko.md` introduce the simulator with films of it at work, then your own orders and your own room, how to try it,
+  and how far to trust it (`docs/product.md`). The 3D gallery, controls, movement and study 1 moved to `docs/simulator.md`.
 - Licence: MIT (`LICENSE`); `data/` stays CC BY 4.0 (`NOTICE.md`).
 - The page's stylesheet base is written from what the page needs; no style rule equals one of the upstream project.
 - webpack 5.114, webpack-cli 7, copy-webpack-plugin 14, express 5 (tests only); the build needs no `--openssl-legacy-provider`;
-  `dist/` is cleaned by the build; Node 20 or newer.
+  `dist/` is cleaned by the build; Node 20.9 or newer to build.
 - Loading cover shown with the `hidden` attribute instead of the class `closed`.
 
 ### Removed

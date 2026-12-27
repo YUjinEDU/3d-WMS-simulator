@@ -37,7 +37,7 @@ npm ci
 npm run doctor
 
 # 브라우저 화면 보기
-npm run dev              # npm run build && npm start → http://localhost:3001 (3D 화면은 /3d/)
+npm run dev              # npm run build && npm start → http://localhost:3001 (시뮬레이터가 첫 화면, 내 주문은 /ask/)
 
 # 테스트
 npm run check            # 빠른 Windows 호환 검사 (타입, 문서 링크, 시야, 대표 golden 2건, 빌드)
