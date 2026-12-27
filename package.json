@@ -67,6 +67,7 @@
     "test:ask:engine": "node scripts/test_ask_engine.js && node scripts/test_race.js && node src/ask/make/race.js --check",
     "test:ask:screen": "node scripts/e2e/ask.js",
     "test:ask:film": "node scripts/e2e/film_ask.js",
+    "film:race": "node scripts/film/race.js",
     "test:monitor": "node scripts/e2e/monitor.js",
     "test:appearance": "node scripts/e2e/appearance.js",
     "test:observation": "node scripts/e2e/observation.js",
