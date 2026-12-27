@@ -35,31 +35,47 @@ or two, on your own computer.
 
 ## Your orders, your room
 
-<!-- Picture: CI artifact "ask-page-screenshots" (room/candles-1440-*.png), cropped. The page film (npm run film:page) takes this place when it is final. -->
+<!-- Films: CI job film-page (npm run film:page, docs/img/film/page-*; page.json says how the page's waiting was shortened). -->
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/room-dark.webp">
-  <img src="docs/img/readme/room-light.webp" alt="The form Your warehouse: four aisles of 3.6 m in a garage, three shelves, and the drawing of the room with one real round of the file walked through it" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/film/page-room-dark-en.webp">
+  <img src="docs/img/film/page-room-light-en.webp" alt="The answer page: the candle shop's file dropped with a deadline of 16:00, the garage drawn from the form, four aisles of 3.6 m with one real round of the file walked through it, then the answer" width="100%">
 </picture>
 
+<sub>The film is the page itself, only its waiting shortened. It adds an aisle, makes the aisles one bay longer (4.8 m) and chooses a cart.</sub>
+
+**A cart or a basket:** in the film's garage, with a cart, *"1 picker and 1 packer hold your deadline of 16:00 on a
+normal day (16 December, 360 units) and on your busiest day (14 December, 506 units) alike."* With a small basket of 4,
+which the page counts when nothing is chosen, the busiest day needs 2 pickers and 2 packers.
+
+```bash
+node lab/cli.js people candles.csv --room "aisles=5 length=4.8 width=1.2 shelves=3 per-shelf=6 carry=24" --deadline 16:00   # a cart
+node lab/cli.js people candles.csv --room "aisles=5 length=4.8 width=1.2 shelves=3 per-shelf=6" --deadline 16:00            # a basket of 4
+```
+
 Drop a CSV or Excel export from your shop or WMS on the page, then give the room: how many aisles, how long and wide,
-how many shelves one above the other, and what people carry. The drawing follows every number, and the answer is for
-that room. **Your file never leaves your computer:** the whole simulation runs in the browser tab, with no server and no
+how many shelves one above the other, what people carry and, if you know it, how many order lines one person picks in
+an hour. The drawing follows every number, and the answer is for that room. **Your file never leaves your computer:** the whole simulation runs in the browser tab, with no server and no
 account.
 
 **What to measure:** seven numbers, ten minutes with a tape measure or your own steps. [Put in your own warehouse](docs/your-warehouse.md)
 
-<!-- room3d: open when the room in 3D (product-race) is in selkie with its CI green.
 **Then watch it:** the answer's day is played in 3D in the room you drew. Follow a person, walk an aisle, or look from above.
-room3d -->
 
-<sub>The candle shop in the pictures is made up: 5 days before Christmas, 158 to 236 orders a day, 65 products. Make its file with <code>node src/ask/make/candles_csv.js candles.csv</code>.</sub>
+<!-- Film: CI job film-room3d (npm run film:room3d, docs/img/film/room3d-*): a visitor's room, 6 aisles of 9.6 m, with the example day. -->
+<picture>
+  <img src="docs/img/film/room3d-en.webp" alt="A room drawn in the form, six aisles, stood up in 3D and seen from above: pickers with totes walk the aisles, two packers work at their tables" width="100%">
+</picture>
+
+<sub>The film: a room of 6 aisles of 9.6 m drawn in the form, with the example's day (5 pickers and 2 packers) at 20 times.</sub>
+
+<sub>The candle shop in the films is made up: 5 days before Christmas, 158 to 236 orders a day, 65 products. Make its file with <code>node src/ask/make/candles_csv.js candles.csv</code>.</sub>
 
 ## Three questions it answers
 
 ### How many people do I need?
 
-*"3 pickers and 2 packers are enough: the last order is packed at 12:24."* For the candle shop's garage, with the van
-at 16:00: 1 picker and 1 packer on a normal day, 2 and 2 on the busiest.
+*"3 pickers and 2 packers are enough: the last order is packed at 12:24."* For the candle shop's garage, with baskets and
+the van at 16:00: 1 picker and 1 packer on a normal day, 2 and 2 on the busiest (a cart changes that: the film above).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/answer-dark-en.webp">
@@ -80,11 +96,11 @@ third picker, every one of them is on time.
 
 Press <em>What if I change it?</em> and the changed room is drawn beside yours, on your own orders. In the garage, if the
 products stand in no particular order today, moving the best sellers into the aisles beside packing halves the walking:
-24 minutes a day instead of 46.
+49 % less, about 23 minutes a day for everybody together.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/whatif-dark.webp">
-  <img src="docs/img/readme/whatif-light.webp" alt="Your room and the changed room side by side, the same round of the file drawn through both">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/film/page-whatif-dark-en.webp">
+  <img src="docs/img/film/page-whatif-light-en.webp" alt="What if I change it? pressed, Best sellers next to packing chosen: the changed room is drawn beside yours with the same round of the file, and the answer: 49 % less walking" width="100%">
 </picture>
 
 ## Try it with your own orders
@@ -106,7 +122,7 @@ node lab/cli.js people orders.csv
 [example day](src/ask/examples/footwear-2023-01-12.csv): `node lab/cli.js people src/ask/examples/footwear-2023-01-12.csv`.
 There is nothing to install for this command.
 
-**In your own room:** `node lab/cli.js people orders.csv --room "aisles=8 length=12 shelves=3 carry=24" --deadline 16:00`
+**In your own room:** `node lab/cli.js people orders.csv --room "aisles=8 length=12 shelves=3 carry=24 pace=80" --deadline 16:00`
 
 **In your browser**, with the page from the pictures and the 3D warehouse:
 
@@ -161,8 +177,9 @@ We would rather tell you than have you find out.
   other freely and nobody waits for anybody. If your aisles take one person or one cart at a time, the answer is
   optimistic: you may need more people than it says. In the shoe warehouse of the example, two trolleys cannot pass, and
   meeting somebody costs more than it did in real warehouse work (below): read it there as the narrow-aisle worst case.
-- **The pace is a real warehouse's.** 50 to 100 order lines an hour of picking is ordinary on shelves; ours picks about 72
-  with a tote, about 117 with a cart. [The measurements](docs/data/pick-rates.md)
+- **The pace is yours if you give it.** Say how many order lines one person picks in an hour and the day is played at that
+  pace. If you do not, it is a real warehouse's: 50 to 100 lines an hour is ordinary on shelves; ours picks about 72 with
+  a tote, about 117 with a cart. [The measurements](docs/data/pick-rates.md)
 - **Checked against 2 million real picks** from another warehouse (129 days, about 80 pickers a day), data it was never
   built from: one person's pace agrees; a colleague in the same aisle cost 2 s a pick there and 7 s here.
   [How we checked](docs/data/model-check.md)
