@@ -20,6 +20,7 @@ const EN = {
     shelves: (w, c) => { const d = c.to - c.from; return d < 0 ? `${w.count(-d, "shelf", "shelves")} less high` : `${w.count(d, "shelf", "shelves")} more`; },
     perShelf: (w, c) => `${c.to} products to a shelf instead of ${c.from}`,
     building: (w, c, unit) => (c.to[0] === null ? "no building given" : `a building of ${w.len(c.to[0], unit)} x ${w.len(c.to[1], unit)}`),
+    packing: (w, c) => `the packing table ${w.at[c.to]} of the front wall instead of ${w.at[c.from]}${c.kept ? ", the products staying on their shelves" : ""}`,
     products: (w, c) => ({ fronts: "best sellers moved to the front of every aisle", "beside-packing": "best sellers moved into the aisles beside packing", scattered: "products put in no order", "closed-up": "products closed up towards packing" }[c.to]),
   },
   rule: { "beside-packing": "best sellers in the aisles beside packing", fronts: "best sellers at the front of every aisle", scattered: "products in no order", unknown: "not known", given: "your products where they stand today" },
@@ -86,7 +87,11 @@ const EN = {
 
   // assumptions
   assumedHead: "Assumed:",
-  room: (w, f, unit) => `The room: ${f.aisles} aisles of ${w.len(f.length, unit)}, ${w.len(f.width, unit)} clear between the shelves, ${f.shelves} ${f.shelves === 1 ? "shelf" : "shelves one above the other"} with ${f.perShelf} products on each shelf of ${w.len(1.2, unit)}; one cross aisle at the back (${w.len(1.5, unit)}) and one at the front (${w.len(2.5, unit)}), packing in front of it, level with the middle aisle.`,
+  at: { middle: "in the middle", left: "at the left end", right: "at the right end" }, // where the packing table stands on the front wall, seen from above with packing at the bottom
+  level: (w, f) => (f.packing === "left" ? "at the left end, level with aisle 1" : f.packing === "right" ? `at the right end, level with aisle ${f.aisles}` : "level with the middle aisle"),
+  // More than half of the trips go into one aisle: here people pass each other freely, in a narrow aisle they would wait.
+  mostTrips: (w, aisle, share) => `Aisle ${aisle} is entered on ${Math.round(100 * share)} % of the trips. People pass each other freely here; where two cannot pass in an aisle they would wait for each other there, and the count does not show it.`,
+  room: (w, f, unit) => `The room: ${f.aisles} aisles of ${w.len(f.length, unit)}, ${w.len(f.width, unit)} clear between the shelves, ${f.shelves} ${f.shelves === 1 ? "shelf" : "shelves one above the other"} with ${f.perShelf} products on each shelf of ${w.len(1.2, unit)}; one cross aisle at the back (${w.len(1.5, unit)}) and one at the front (${w.len(2.5, unit)}), packing in front of it, ${w.level(w, f)}.`,
   note: {
     widthAssumed: (w, n, unit) => `The aisles are taken as ${w.len(n.m, unit)} clear (give width= to change it).`,
     perShelfAssumed: (w, n, unit) => `Each shelf of ${w.len(1.2, unit)} is taken to hold ${n.n} different products (give per-shelf= to change it).`,
@@ -96,7 +101,7 @@ const EN = {
   },
   products: (w, d) => `Every product of the file has a place: ${num(d.kept ?? d.products)} products${d.kept ? ` (you keep ${num(d.kept)}; the file has ${num(d.products)})` : ""}.`,
   days: (w, n, all) => (all === 1 ? "Days: the file's one day." : `Days: ${n} of the file's ${all}${n < all ? " (every day but the first and the last, evenly spaced)" : ""}; the answer is over them.`),
-  rules: (w, rules) => `Where products stand: ${rules.map((r) => w.rule[r]).join("; ")}${rules.includes("given") ? ", from your list" : ""}.${rules.some((r) => r !== "scattered" && r !== "given") ? " Best sellers by the sales of the file's other days." : ""}${rules.includes("scattered") ? " Products in no order on three maps, each product keeping its place along the walk in the room after the change." : ""}`,
+  rules: (w, rules, tableOnly = false) => `Where products stand: ${rules.map((r) => w.rule[r]).join("; ")}${rules.includes("given") ? ", from your list" : ""}.${rules.some((r) => r !== "scattered" && r !== "given") ? " Best sellers by the sales of the file's other days." : ""}${rules.includes("scattered") ? ` Products in no order on three maps, each product keeping ${tableOnly ? "its shelf when the table moves" : "its place along the walk in the room after the change"}.` : ""}`,
   tote: (w, n, given) => `${given ? `People carry ${num(n)} shoe ${n === 1 ? "box" : "boxes"} on a trip, as you said,` : `People carry a tote of ${n} shoe boxes (assumed),`} and walk at 1.2 m/s; every trip starts and ends at packing; orders go into totes in time order.`,
   cartOrders: (w, cap) => `A cart takes at most ${cap} orders at a time, each in its own box; a shop that picks many one-item orders in one go and sorts them at the table walks less than this.`, // when the orders closed a trip before the boxes did (also people --room)
   notCounted: "Counted with every trip: the steps at packing, from the waiting place to the table and back, the same in every room. Not counted: picking time, waiting for each other.",
@@ -160,6 +165,8 @@ const EN = {
     widthRange: (w, v) => `aisles ${w.len(v.m, v.unit)} wide: the count takes ${w.len(v.lo, v.unit)} to ${w.len(v.hi, v.unit)}.`,
     thenEmpty: () => "--then is empty: say what changes, like --then \"aisles=9 length=10.8\" or --then products=fronts.",
     sameRoom: () => "--then changes nothing in the room: say what changes, like --then \"aisles=9 length=10.8\".",
+    notPacking: (w, v) => `packing=${v.value}: the packing table stands on the front wall at the left end, in the middle or at the right end (packing=left, middle or right), as seen from above with packing at the bottom and aisle 1 on the left. A table on a side wall: take the nearer end of the front wall.`,
+    packingAlone: () => "Move the packing table in one --then and change the shelves in another: with both at once the products would not stand on the same shelves.",
     bestNeedsDays: () => "best sellers cannot be told from a file of one day without hindsight: give a file of several days, or products=scattered.",
     pass: (w, v) => `--pass ${v.value}: say yes (two people can pass in an aisle) or no.`,
     notClock: (w, v) => `--${v.key} ${v.value}: give a clock time like 15:00 (24:00 for a cutoff at midnight).`,
@@ -210,6 +217,8 @@ EN.page = {
     buildingHalf: () => "Give the building's width and depth both, or neither.",
     thenEmpty: () => "Say what changes.",
     sameRoom: () => "The change changes nothing in the room: say what changes.",
+    notPacking: (w, v) => `"${v.value}": the packing table stands on the front wall at the left end, in the middle or at the right end, as seen from above with packing at the bottom and aisle 1 on the left. A table on a side wall: take the nearer end of the front wall.`,
+    packingAlone: () => "Move the packing table and change the shelves one at a time: with both at once the products would not stand on the same shelves.",
     bestNeedsDays: () => "Best sellers cannot be told from a file of one day without hindsight: give a file of several days, or say that products stand in no order.",
     pass: (w, v) => `"${v.value}": say yes (two people can pass in an aisle) or no.`,
     notClock: (w, v) => `${v.key === "start" ? "The start" : "The cutoff"}, ${v.value}: give a clock time like 15:00 (24:00 for a cutoff at midnight).`,
@@ -306,7 +315,9 @@ function render(d, ctx = {}, lang = "en") {
   if (d.then.fit.places !== d.now.fit.places) for (const r of d.rules) if (r.parts && r.verdict !== "same" && d.changes.some((c) => c.code !== "products")) { limit.push(w.parts(w, r.parts, d.rules.length > 1 ? r.rule : null)); break; } // the split of a change that is about nothing is noise
   if (sc?.closeUp && !d.changes.some((c) => c.code === "products")) limit.push(w.closeUp(w, sc.closeUp, sc.rule, d.kept ?? d.products, d.productsKept !== null && d.productsKept !== undefined));
   if (d.pass === false) for (const r of d.rules) limit.push(w.passNo(w, r.rule, r.busiest));
-  assumptions.push(w.days(w, n, d.allDays ?? n), w.rules(w, d.rules.map((r) => r.rule)), w.tote(w, d.toteUnits ?? 4, !!d.toteGiven), ...(d.days.some((x) => x.byOrders > 0) ? [w.cartOrders(w, d.orderCap)] : []), w.notCounted);
+  { const m = d.rules.map((r) => r.mostTrips).filter(Boolean).reduce((a, b) => (a && Math.max(a.now, a.then) >= Math.max(b.now, b.then) ? a : b), null);
+    if (m && Math.max(m.now, m.then) > 0.5) limit.push(m.then > m.now ? w.mostTrips(w, m.thenAisle, m.then) : w.mostTrips(w, m.nowAisle, m.now)); }
+  assumptions.push(w.days(w, n, d.allDays ?? n), w.rules(w, d.rules.map((r) => r.rule), d.changes.some((c) => c.code === "packing" && c.kept)), w.tote(w, d.toteUnits ?? 4, !!d.toteGiven), ...(d.days.some((x) => x.byOrders > 0) ? [w.cartOrders(w, d.orderCap)] : []), w.notCounted);
   return { answer, limit, table: { head: w.head, rows: d.rules.map((r) => w.row(w, r, n)), note: w.tableNote(n) }, assumptions, also: alsoOf(d) };
 }
 

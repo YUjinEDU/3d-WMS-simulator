@@ -144,7 +144,7 @@ function changesOf(now, then) {
   if (b.levels !== a.levels) out.push({ code: "shelves", from: a.levels, to: b.levels });
   if (b.productsPerShelf !== a.productsPerShelf) out.push({ code: "perShelf", from: a.productsPerShelf, to: b.productsPerShelf });
   if (b.buildingWidthM !== a.buildingWidthM || b.buildingDepthM !== a.buildingDepthM) out.push({ code: "building", from: [a.buildingWidthM ?? null, a.buildingDepthM ?? null], to: [b.buildingWidthM ?? null, b.buildingDepthM ?? null] });
-  if ((b.packing ?? "middle") !== (a.packing ?? "middle")) out.push({ code: "packing", from: a.packing ?? "middle", to: b.packing ?? "middle" });
+  if ((b.packing ?? "middle") !== (a.packing ?? "middle")) out.push({ code: "packing", from: a.packing ?? "middle", to: b.packing ?? "middle", kept: !then.products });
   if (then.products && then.products !== now.products) out.push({ code: "products", from: now.products, to: then.products });
   return out;
 }
@@ -177,6 +177,8 @@ function compare(inputs, now, then, { productsKept = null, pass = null, where = 
   out.then = { form: then.values, fit: fitOf(then.room, first, kept), notes: then.notes };
   out.changes = changesOf(now, then);
   if (!out.changes.length) throw new RoomError("sameRoom", {});
+  // The table moved and the shelves changed too: the products' shelves are not the same shelves, so the two are asked one at a time.
+  if (out.changes.some((c) => c.code === "packing") && out.changes.some((c) => c.code !== "packing" && c.code !== "products" && c.code !== "building")) throw new RoomError("packingAlone", {});
   if (!out.then.fit.holds || out.then.fit.fitsBuilding === false) { out.refused = { which: "then", fit: out.then.fit }; return out; }
   const target = then.products; // null: the same rule after the change
   const asked = where ? ["given"] : now.products === "unknown" ? RULES : [now.products];
@@ -192,7 +194,7 @@ function compare(inputs, now, then, { productsKept = null, pass = null, where = 
       const runs = seeds.map((seed) => {
         const pl = plOf(seed);
         if (!target || target === r) {
-          const c = rc.compareRooms(nowRoom, thenRoom, day, pl, { parts: "exact", closeUp: (r === "scattered" && seed === SEEDS[0]) || r === "given", moves: false });
+          const c = rc.compareRooms(nowRoom, thenRoom, day, pl, { parts: "exact", closeUp: (r === "scattered" && seed === SEEDS[0]) || r === "given", moves: false, keep: !target });
           return { now: c.now, then: c.changed, parts: c.parts && c.parts.exact ? c.parts : null, closeUp: c.closeUp };
         }
         const a = rc.countRoom(nowRoom, day, pl);
@@ -204,6 +206,7 @@ function compare(inputs, now, then, { productsKept = null, pass = null, where = 
       const nowM = avg(runs.map((x) => x.now.walking.metres)), thenM = avg(runs.map((x) => x.then.walking.metres));
       per.push({ day: day.day, nowM, thenM, pct: (thenM - nowM) / nowM, bySeed: runs.map((x) => (x.then.walking.metres - x.now.walking.metres) / x.now.walking.metres),
         min: minutes(thenM - nowM), nowMin: minutes(nowM),
+        mostTrips: { now: avg(runs.map((x) => x.now.occupancy.mostTrips.share)), then: avg(runs.map((x) => x.then.occupancy.mostTrips.share)), nowAisle: runs[0].now.occupancy.mostTrips.aisle, thenAisle: runs[0].then.occupancy.mostTrips.aisle },
         busiest: { now: avg(runs.map((x) => x.now.occupancy.busiest.minutes)), then: avg(runs.map((x) => x.then.occupancy.busiest.minutes)), nowShare: avg(runs.map((x) => x.now.occupancy.busiest.share)), thenShare: avg(runs.map((x) => x.then.occupancy.busiest.share)) },
         parts: runs.every((x) => x.parts) ? { places: avg(runs.map((x) => x.parts.places.metres)) / nowM, shape: avg(runs.map((x) => x.parts.shape.metres)) / nowM } : null,
         // Closing up, the side note that costs no shelf: on the first scattered map only (one count a day instead of three).
@@ -214,7 +217,9 @@ function compare(inputs, now, then, { productsKept = null, pass = null, where = 
     const verdict = pct.mean < -MARGIN ? "less" : pct.mean > MARGIN ? "more" : "same";
     const split = verdict !== "same" && bySeed.some((x) => Math.sign(x) !== Math.sign(pct.mean) || Math.abs(x) <= MARGIN);
     return { rule: r, verdict: split ? "unclear" : verdict, pct, minutes: stat(per.map((x) => x.min)), nowMinutes: stat(per.map((x) => x.nowMin)), bySeed: seeds[0] === null ? null : bySeed, seeds: seeds[0] === null ? null : seeds,
-      daysOver: per.filter((x) => Math.abs(x.pct) > MARGIN).length, busiest: { now: stat(per.map((x) => x.busiest.now)), then: stat(per.map((x) => x.busiest.then)), nowShare: avg(per.map((x) => x.busiest.nowShare)), thenShare: avg(per.map((x) => x.busiest.thenShare)) },
+      daysOver: per.filter((x) => Math.abs(x.pct) > MARGIN).length,
+      // The aisle the most trips go into, on the busiest day for it: more than half of the trips is said (people pass freely here).
+      mostTrips: per.reduce((m, x) => (Math.max(x.mostTrips.now, x.mostTrips.then) > Math.max(m.now, m.then) ? x.mostTrips : m), per[0].mostTrips), busiest: { now: stat(per.map((x) => x.busiest.now)), then: stat(per.map((x) => x.busiest.then)), nowShare: avg(per.map((x) => x.busiest.nowShare)), thenShare: avg(per.map((x) => x.busiest.thenShare)) },
       parts: per.every((x) => x.parts) ? { places: avg(per.map((x) => x.parts.places)), shape: avg(per.map((x) => x.parts.shape)) } : null,
       closeUp: per.every((x) => x.closeUp !== null) ? stat(per.map((x) => x.closeUp)) : null, closeUpSeed: r === "scattered" ? SEEDS[0] : null, perDay: per };
   };

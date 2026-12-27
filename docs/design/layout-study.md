@@ -658,7 +658,7 @@ Waits then point one way only, so they end. The rule is re-checked on a reroute 
 ### The pilot as built (2026-12-27)
 
 **What runs.** `layout` in the lab takes a block as a shop owner writes it (`lab/lib/layout.js`: `aisles` 1–20,
-`aisleLengthM` 2.4–30 in 1.2 m bays, `aisleWidthM` 1.2–2.4, `levels` 1–6, `packing: "front-middle"`; wrong input is
+`aisleLengthM` 2.4–30 in 1.2 m bays, `aisleWidthM` 1.2–2.4, `levels` 1–6, `packing: "front-middle"` (default), `"front-left"` or `"front-right"` ([two-rooms](two-rooms.md), the packing table at an end); wrong input is
 refused in words). `run`, `layout`, `rooms` and `people --room` take it. The floor is `floorPlan.js buildBlockFloor`, the
 locations `blockLayout.js`, the movement `movement/toteGrid.js` (setting `carrier: "tote"`). A block run sets
 `stockRule "enough"`, `lineRule "visit"`, `tripUnits 4` and no reach truck.

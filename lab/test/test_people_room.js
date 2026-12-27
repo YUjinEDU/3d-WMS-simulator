@@ -17,6 +17,7 @@ const { open } = require("../lib/question");
 const { fillRoom, productsWarehouse } = require("../lib/roomFill");
 const { words: crewWords } = require("../lib/crewWords");
 const { wordsOf, whyWordsOf } = require("../lib/answerWords");
+const { roomSentences, roomOpen } = require("../lib/peopleRoomWords");
 const root = path.resolve(__dirname, "../.."), samples = path.join(root, "lab/samples");
 const WEBSHOP = path.join(samples, "people/webshop.csv"), ONE_DAY = path.join(samples, "orders.csv");
 const ctx = { baseDir: home, jobs: Number(process.env.LAB_TEST_JOBS) || 2 };
@@ -37,6 +38,16 @@ const notYours = /not yours|1\.47 m|three corridors|narrow aisles|trolley/;
   assert.equal(a.base.orders.skuMapping, undefined, "the file's own products: nothing mapped");
   assert.ok(Array.isArray(a.base.layout.placement) && a.base.layout.placement.length === a.day.room.data.products);
   ok(`the room as text and as an object: the same block job of the file's ${a.day.room.data.products} products, a tote of 4`);
+
+  const left = jobOf(ROOM + " packing=left"), right = jobOf({ ...OBJECT, packing: "right" });
+  assert.deepEqual([left.base.layout.packing, right.base.layout.packing], ["front-left", "front-right"], "the table's end in the engine's layout");
+  assert.match(roomSentences(left.day.room.data, "en")[0], /packing in front of it, at the left end, level with aisle 1\./);
+  assert.match(roomSentences(right.day.room.data, "ko")[0], /오른쪽 끝, 6번 통로와 나란히/);
+  await assert.rejects(call("people", { file: WEBSHOP, room: ROOM + " packing=back" }, ctx), /packing=back: the packing table stands on the front wall/);
+  const busy = { ...a.day.room.data, mostTrips: { aisle: 3, trips: 30, share: 0.75 } }, calm = { ...busy, mostTrips: { aisle: 3, trips: 10, share: 0.25 } };
+  assert.ok(roomSentences(busy, "en").some((s) => /^Aisle 3 is entered on 75 % of the trips\./.test(s)) && !roomSentences(calm, "en").some((s) => /is entered on/.test(s)));
+  assert.equal(roomOpen(busy).length, roomSentences(busy, "en").length, "an open flag for every sentence");
+  ok("packing=left|right: the engine's front-left/front-right, the room said with its end, refused in words otherwise; more than half the trips into one aisle said");
 
   const cart = jobOf(ROOM + " carry=24");
   assert.equal(cart.base.rules.tripUnits, 24);

@@ -88,8 +88,10 @@ function roomSentences(r, lang = "en", { page = false, unit = null } = {}) {
   const pl = r.places.oneDay ? w.places.oneDay(r.places.seed) : r.places.rule === "scattered" ? w.places.scattered(r.places.given, r.places.seed) : w.places[r.places.rule](r.places.given);
   const u = unit || r.unit;
   return [rw.room(rw, r.form, u), ...notesOf(r, rw, u), w.yours, w.carry(r.carry, r.carryGiven),
-    w.trips(r.linesPerWave, r.waveWindowMin, r.carry, cap) + (r.byOrders > 0 ? " " + rw.cartOrders(rw, cap) : ""), pl, w.products(r.products, r.kept), ...(r.slow ? [w.slow(r.slow)] : [])];
+    w.trips(r.linesPerWave, r.waveWindowMin, r.carry, cap) + (r.byOrders > 0 ? " " + rw.cartOrders(rw, cap) : ""), pl, w.products(r.products, r.kept), ...(busy(r) ? [rw.mostTrips(rw, r.mostTrips.aisle, r.mostTrips.share)] : []), ...(r.slow ? [w.slow(r.slow)] : [])];
 }
+// More than half of the trips go into one aisle (roomCount occupancy.mostTrips): said, since people pass freely here.
+const busy = (r) => !!r.mostTrips && r.mostTrips.share > 0.5;
 
 /**
  * The answer's assumptions with the room's sentences in the place of `replace` (crewWords' "the warehouse is not yours", for
@@ -106,7 +108,7 @@ function withRoom(assumptions, room, lang = "en", { replace = null, after = null
 }
 // Open on the page: the sentences of what was guessed (people passing freely, what people carry, where products stand).
 function roomOpen(r, lang = "en", { page = false } = {}) {
-  return [false, ...notesOf(r, roomWords.words(lang, { page })).map(() => false), true, !r.carryGiven, false, !r.places.given || r.places.oneDay, false, ...(r.slow ? [true] : [])];
+  return [false, ...notesOf(r, roomWords.words(lang, { page })).map(() => false), true, !r.carryGiven, false, !r.places.given || r.places.oneDay, false, ...(busy(r) ? [false] : []), ...(r.slow ? [true] : [])];
 }
 
 /** A refusal of this block's own (null: not one of them; roomWords.js words the room's). */
