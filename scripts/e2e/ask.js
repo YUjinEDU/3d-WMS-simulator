@@ -104,8 +104,7 @@ else (async () => {
     const wrong = [];
     const sound = async (label) => {
       assert.equal(await ev("document.title === '1'"), false, `${label}: a hostile file name ran as code`);
-      // (the room form's own drawing, once step 2 opened it, is the one svg the page has)
-      assert.equal(await ev("document.querySelector('[onerror],[onload],script:not([src]),img') === null && [...document.querySelectorAll('svg')].every((s) => s.closest('#ask-room'))"), true, `${label}: a hostile file name became an element`);
+      assert.equal(await ev("document.querySelector('[onerror],[onload],script:not([src]),img,svg') === null"), true, `${label}: a hostile file name became an element`);
       // Against the width we asked for: a phone zooms out when something is too wide, and innerWidth grows with it.
       const wide = await ev("Math.max(document.documentElement.scrollWidth, innerWidth)");
       if (wide > asked + 1) wrong.push(`${label}: ${wide} px wide on a screen of ${asked} px`);
