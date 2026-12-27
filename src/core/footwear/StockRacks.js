@@ -1,7 +1,7 @@
 ﻿import { Box3, BoxBufferGeometry, Color, Frustum, InstancedMesh, Matrix4, MeshLambertMaterial, Vector3 } from "three";
 import { boxSlots, CASE_CAPACITY, CASE_GRID, LARGE_BOX, PICK_CAPACITY, SMALL_BOX, SMALL_GRID } from "./layout";
 import { cardboardTexture } from "./textures";
-import { totals } from "./inventory";
+import { createInventory, totals } from "./inventory";
 
 const unit = new BoxBufferGeometry();
 const FULL = 60 * 0.0254; // single-faced (unpaired) rows use the whole rack depth
@@ -87,7 +87,14 @@ export default class StockRacks {
     this.reset();
   }
 
+  // A day of one's own (stockRule "enough") holds only what its orders need, so most shelves are empty and the page looks broken.
+  // The picture fills the other places with the boxes the welcome has there: scenery that no tick reads (the sim never sees it).
+  // A place the orders use is drawn from its real record, so it still empties when picked.
   reset() {
+    const w = this.w;
+    this.scenery = w.inventory && w.inventory.enough
+      ? createInventory(w.locs, w.meta.refs, w.meta.replay.demand, 9173, { pickCapacity: PICK_CAPACITY, caseCapacity: CASE_CAPACITY }).locations
+      : null;
     for (const l of this.w.locs) {
       l.stacks = null;
       this.sync(l, null, false);
@@ -95,9 +102,16 @@ export default class StockRacks {
     this.style();
   }
 
+  // True for a cell no order of this day uses: drawn as scenery, and says so when clicked.
+  isScenery(cell) {
+    return Boolean(this.scenery && cell.initial === 0);
+  }
+
   sync(loc, picked = null, refresh = true) {
     const w = this.w;
-    const cells = w.inventory.locations.get(loc.id);
+    const real = w.inventory.locations.get(loc.id);
+    const scenic = this.scenery && this.scenery.get(loc.id);
+    const cells = scenic ? real.map((c, i) => c.initial === 0 ? scenic[i] : c) : real;
     arrange(loc, cells, picked);
     const { qty, max } = totals(cells);
     loc.fill = qty / max;
