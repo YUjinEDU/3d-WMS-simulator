@@ -48,17 +48,17 @@
     "env": {}
    },
    "command": "node src/ask/make/candles_csv.js candles-orders.csv && node lab/cli.js people candles-orders.csv --lang en --deadline 16:00 --room \"aisles=5 length=4.8 width=1.2 shelves=3 per-shelf=6 carry=24\" --jobs 2",
-   "workSec": 9.3,
+   "workSec": 7.8,
    "shownSec": 2.5,
    "marks": [
     {
      "note": "the file read: the room drawn with it",
-     "workSec": 0.37,
+     "workSec": 0.46,
      "shownSec": 0.27
     },
     {
      "note": "the crews come in",
-     "workSec": 8.98,
+     "workSec": 7.39,
      "shownSec": 2.2
     }
    ],
@@ -68,14 +68,14 @@
     "webp": {
      "width": 1200,
      "q": 85,
-     "bytes": 1612676
+     "bytes": 1692622
     },
     "jpg": {
      "q": 2,
-     "bytes": 236899
+     "bytes": 237304
     }
    },
-   "readme": "Shortened: the page worked 9 s; the film shows it in 2 s."
+   "readme": "Shortened: the page worked 8 s; the film shows it in 2 s."
   },
   "page-room-light-ko": {
    "film": "room",
@@ -121,7 +121,7 @@
     "env": {}
    },
    "command": "node src/ask/make/candles_csv.js candles-orders.csv && node lab/cli.js people candles-orders.csv --lang ko --deadline 16:00 --room \"aisles=5 length=4.8 width=1.2 shelves=3 per-shelf=6 carry=24\" --jobs 2",
-   "workSec": 5.6,
+   "workSec": 9.7,
    "shownSec": 2.5,
    "marks": [
     {
@@ -131,7 +131,7 @@
     },
     {
      "note": "the crews come in",
-     "workSec": 5.08,
+     "workSec": 9.19,
      "shownSec": 2.2
     }
    ],
@@ -141,14 +141,14 @@
     "webp": {
      "width": 1200,
      "q": 85,
-     "bytes": 1546022
+     "bytes": 1590934
     },
     "jpg": {
      "q": 2,
-     "bytes": 221125
+     "bytes": 222655
     }
    },
-   "readme": "Shortened: the page worked 6 s; the film shows it in 2 s."
+   "readme": "Shortened: the page worked 10 s; the film shows it in 2 s."
   }
  },
  "problems": []
