@@ -36,17 +36,17 @@ for (const aisles of [1, 2, 3, 4, 5, 7, 8, 12, 13, 20]) for (const aisleLengthM 
 run("the engine's route (routing.js planWaveRoute) on the same places: equal", () => {
   // One block as planWaveRoute reads it: LC is the back line, CC the front, no third line (every place is west of CC).
   let n = 0;
-  for (const input of ROOMS) {
-    const room = rc.normalizeRoom(input).room, g = rc.geometryOf(room), r = rng(room.aisles * 1000 + room.bays * 10 + room.aisleWidthM * 10);
+  for (const input of ROOMS) for (const packing of rc.PACKING_SIDES) {
+    const room = rc.normalizeRoom({ ...input, packing }).room, g = rc.geometryOf(room), r = rng(room.aisles * 1000 + room.bays * 10 + room.aisleWidthM * 10 + rc.PACKING_SIDES.indexOf(packing));
     const floor = { corridors: [{ x: g.backX }, { x: g.frontX }, { x: Infinity }] }, T = { x: (v) => v, z: (v) => v };
     for (let t = 0; t < 60; t++) {
       const { places, stops } = randomTrip(room, g, r, 1 + (t % 4));
       const engine = planWaveRoute(places.map((p, k) => ({ loc: { sx: p.x, aisleY: g.rows[p.aisle], id: String(k) }, slot: { x: p.x } })), floor, T, { x: g.frontX, z: g.ioZ }).totalDistance;
-      near(rc.tripLength(stops, g), engine, 1e-6, `${JSON.stringify(input)} trip ${t}`);
+      near(rc.tripLength(stops, g), engine, 1e-6, `${JSON.stringify(input)} packing ${packing} trip ${t}`);
       n++;
     }
   }
-  console.log(`     ${n} random trips in ${ROOMS.length} rooms: the count equals the engine's route to 1e-6 m`);
+  console.log(`     ${n} random trips in ${ROOMS.length} rooms, the table in the middle and at both ends: the count equals the engine's route to 1e-6 m`);
 });
 
 // The shortest tour on the walking graph, by a different program: nodes on the two cross-aisle lines and the places,
@@ -75,8 +75,8 @@ function shortestTour(room, g, places) {
 
 run("a brute-force shortest tour is never longer; the count's gap to it is printed", () => {
   let n = 0, longer = 0, worst = 0, sumGap = 0, sumBest = 0;
-  for (const input of ROOMS) for (const packingAt of ["pilot", "middle"]) {
-    const room = rc.normalizeRoom({ ...input, packingAt }).room, g = rc.geometryOf(room), r = rng(7 + room.aisles * 31 + room.bays + (packingAt === "middle" ? 99 : 0));
+  for (const input of ROOMS) for (const [packingAt, packing] of [["pilot", "middle"], ["middle", "middle"], ["pilot", "left"], ["pilot", "right"]]) {
+    const room = rc.normalizeRoom({ ...input, packingAt, packing }).room, g = rc.geometryOf(room), r = rng(7 + room.aisles * 31 + room.bays + (packingAt === "middle" ? 99 : 0) + (packing === "middle" ? 0 : packing === "left" ? 7 : 13));
     for (let t = 0; t < 40; t++) {
       const { places, stops } = randomTrip(room, g, r, 1 + (t % 4));
       const count = rc.tripLength(stops, g), best = shortestTour(room, g, places);

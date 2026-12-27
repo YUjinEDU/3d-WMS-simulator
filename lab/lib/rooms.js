@@ -23,7 +23,9 @@ const RULES = ["beside-packing", "fronts", "scattered"];
 const WHERE = new Set([...RULES, "unknown"]), WHERE_THEN = new Set([...RULES, "closed-up"]);
 const KEYS = { aisles: "aisles", aisle: "aisles", length: "length", aislelength: "length", long: "length", width: "width", aislewidth: "width", wide: "width",
   shelves: "shelves", shelf: "shelves", levels: "shelves", high: "shelves", pershelf: "perShelf", productspershelf: "perShelf", onashelf: "perShelf",
-  bay: "bayLength", baylength: "bayLength", carry: "carry", carries: "carry", tote: "carry", building: "building", buildingwidth: "buildingWidth", buildingdepth: "buildingDepth", products: "products", stand: "products", unit: "unit" };
+  bay: "bayLength", baylength: "bayLength", carry: "carry", carries: "carry", tote: "carry", building: "building", buildingwidth: "buildingWidth", buildingdepth: "buildingDepth", products: "products", stand: "products", unit: "unit", packing: "packing", table: "packing" };
+// Where the packing table stands on the front wall (roomCount PACKING_SIDES), as the page draws the room: packing at the bottom, aisle 1 on the left.
+const PACKING_NAMES = { middle: "middle", centre: "middle", center: "middle", mid: "middle", left: "left", right: "right", frontmiddle: "middle", frontleft: "left", frontright: "right" };
 const RULE_NAMES = { "beside-packing": "beside-packing", besidepacking: "beside-packing", nearest: "beside-packing", sellers: "beside-packing", fronts: "fronts", front: "fronts",
   scattered: "scattered", random: "scattered", unknown: "unknown", "closed-up": "closed-up", closedup: "closed-up" };
 
@@ -90,6 +92,11 @@ function readRoom(spec, base = null, { defaults = {}, bays: listBays = null } = 
   if (f.carry !== undefined) { const n = wholeOf("carry", f.carry, CARRY[0], Infinity); if (n > CARRY[1]) throw new RoomError("carryRange", { value: n, hi: CARRY[1] }); v.carry = n; }
   // What people carry is the same before and after: the count compares rooms, not totes.
   if (base && f.carry !== undefined && v.carry !== (base.values.carry ?? rc.TOTE_UNITS)) throw new RoomError("carryThen", { from: base.values.carry ?? rc.TOTE_UNITS, to: v.carry });
+  if (f.packing !== undefined) {
+    const p = PACKING_NAMES[String(f.packing).toLowerCase().replace(/[-_\s]/g, "")];
+    if (!p) throw new RoomError("notPacking", { value: String(f.packing) });
+    v.packing = p;
+  }
   if (f.perShelf !== undefined) v.perShelf = wholeOf("perShelf", f.perShelf, rc.LIMITS.productsPerShelf[0], rc.LIMITS.productsPerShelf[1]);
   for (const k of Object.keys(len)) v[k] = len[k].m;
   // bay=: one bay's length, times the bays along an aisle in the shop's list.
@@ -119,7 +126,7 @@ function readRoom(spec, base = null, { defaults = {}, bays: listBays = null } = 
   if (Math.abs(bays * rc.PILOT.bayLen - v.length) > 0.01 && f.length !== undefined) notes.push({ code: "lengthBays", m: v.length, bays, as: bays * rc.PILOT.bayLen });
   if (v.width < rc.LIMITS.aisleWidthM[0] - 1e-9 || v.width > rc.LIMITS.aisleWidthM[1] + 1e-9) throw new RoomError("widthRange", { m: v.width, unit, lo: rc.LIMITS.aisleWidthM[0], hi: rc.LIMITS.aisleWidthM[1] });
   const room = { aisles: v.aisles, aisleLengthM: +(bays * rc.PILOT.bayLen).toFixed(1), aisleWidthM: +v.width.toFixed(3), levels: v.shelves, productsPerShelf: v.perShelf,
-    ...(v.buildingWidth !== undefined && { buildingWidthM: v.buildingWidth, buildingDepthM: v.buildingDepth }) };
+    ...(v.packing !== undefined && v.packing !== "middle" && { packing: v.packing }), ...(v.buildingWidth !== undefined && { buildingWidthM: v.buildingWidth, buildingDepthM: v.buildingDepth }) };
   return { room, products: v.products, unit: unit ?? "m", values: v, typed: Object.keys(f).filter((k) => k !== "unit"), notes };
 }
 
@@ -137,6 +144,7 @@ function changesOf(now, then) {
   if (b.levels !== a.levels) out.push({ code: "shelves", from: a.levels, to: b.levels });
   if (b.productsPerShelf !== a.productsPerShelf) out.push({ code: "perShelf", from: a.productsPerShelf, to: b.productsPerShelf });
   if (b.buildingWidthM !== a.buildingWidthM || b.buildingDepthM !== a.buildingDepthM) out.push({ code: "building", from: [a.buildingWidthM ?? null, a.buildingDepthM ?? null], to: [b.buildingWidthM ?? null, b.buildingDepthM ?? null] });
+  if ((b.packing ?? "middle") !== (a.packing ?? "middle")) out.push({ code: "packing", from: a.packing ?? "middle", to: b.packing ?? "middle" });
   if (then.products && then.products !== now.products) out.push({ code: "products", from: now.products, to: then.products });
   return out;
 }
