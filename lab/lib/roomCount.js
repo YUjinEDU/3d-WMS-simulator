@@ -345,7 +345,9 @@ function countRoom(input, day, places = { rule: "sellers" }, from = null) {
     if (o.units <= day.toteUnits) return null;
     const u = [];
     for (const l of o.lines) for (let q = 0; q < l.qty; q++) u.push(l.sku);
-    return u.sort((a, b) => slotOf.get(a) - slotOf.get(b) || byKey(a, b));
+    // By distance from packing (to the micrometre, so a room and its mirror image cut alike), then by name.
+    const near = (p) => Math.round(locOf(p).cost * 1e6);
+    return u.sort((a, b) => near(a) - near(b) || byKey(a, b));
   });
   let metres = 0;
   const visits = new Map(); // product -> trips that visit it
