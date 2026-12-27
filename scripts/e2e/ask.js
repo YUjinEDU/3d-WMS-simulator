@@ -108,9 +108,10 @@ else (async () => {
       // Against the width we asked for: a phone zooms out when something is too wide, and innerWidth grows with it.
       const wide = await ev("Math.max(document.documentElement.scrollWidth, innerWidth)");
       if (wide > asked + 1) wrong.push(`${label}: ${wide} px wide on a screen of ${asked} px`);
-      // The answer box ends where its text ends (padding aside).
-      const empty = await ev("(() => { const a = document.querySelector('.answer'); return Math.round(a.getBoundingClientRect().bottom - Math.max(...[...a.querySelectorAll('*')].map((e) => e.getBoundingClientRect().bottom))); })()");
-      if (empty > 40) wrong.push(`${label}: ${empty} px of nothing at the end of the answer box`);
+      // The answer box ends where its text ends (padding aside); from 900 px it may end where the steps beside it end instead,
+      // the two cards being as tall as each other.
+      const [empty, besides] = await ev("(() => { const a = document.querySelector('.answer'), y = document.querySelector('#ask-main > .yours'), b = a.getBoundingClientRect().bottom; return [Math.round(b - Math.max(...[...a.querySelectorAll('*')].map((e) => e.getBoundingClientRect().bottom))), innerWidth >= 900 && Math.abs(b - y.getBoundingClientRect().bottom) <= 1]; })()");
+      if (empty > 40 && !besides) wrong.push(`${label}: ${empty} px of nothing at the end of the answer box`);
       // A table of three columns or fewer (the why table) fits the screen; only the wide crew table may scroll sideways.
       const scrolls = await ev("[...document.querySelectorAll('.tablewrap')].filter((w) => w.offsetParent && w.querySelector('tr').children.length <= 3 && w.scrollWidth > w.clientWidth + 1).length");
       if (scrolls) wrong.push(`${label}: ${scrolls} narrow table(s) scroll sideways`);
@@ -177,6 +178,9 @@ else (async () => {
       const w = STEP[lang];
       await open(`?lang=${lang}`, width, "light");
       assert.equal(await ev("document.querySelector('.caution a').getAttribute('href')"), "#ask-step-room", `room ${lang} ${width}: the caution line is not the way in to step 2`);
+      // a phone's first screen has a way to the visitor's own file (the steps stand far below the example's answer)
+      const jump = await ev("(() => { const a = document.querySelector('.tojump a'), r = a && a.getBoundingClientRect(); return a ? [a.getAttribute('href'), Math.round(r.height), Math.round(r.bottom)] : null; })()");
+      if (!(jump && jump[0] === "#ask-yours" && (width >= 900 ? jump[1] === 0 : jump[1] > 0 && jump[2] < 900))) wrong.push(`room ${lang} ${width}: the way to the own file under the title is wrong (${JSON.stringify(jump)})`);
       assert.equal(await ev("document.getElementById('ask-room-line').textContent"), w.example, `room ${lang} ${width}: step 2 does not say the example's room is played`);
       assert.equal(await ev("document.getElementById('ask-room').hidden"), true, `room ${lang} ${width}: the form is open before anybody asked`);
       await ev("document.getElementById('ask-step-room').scrollIntoView(), true");

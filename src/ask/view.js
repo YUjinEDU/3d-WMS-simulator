@@ -163,7 +163,8 @@
     pasteRun.addEventListener("click", () => { if (paste.value.trim()) on("paste", { text: paste.value }); });
     return el("div", { class: "page" },
       el("a", { href: "#ask-answer", class: "skip" }, W.skip),
-      el("header", { class: "top" }, el("div", null, el("h1", null, W.title), el("p", { class: "tagline" }, W.tagline)), lang),
+      el("header", { class: "top" }, el("div", null, el("h1", null, W.title), el("p", { class: "tagline" }, W.tagline),
+        el("p", { class: "tojump" }, el("a", { href: "#ask-yours" }, W.yoursHead))), lang), // a phone's first screen: the way to the file
       el("main", { id: "ask-main" },
         // The answer, the day played through (race.js, mounted by page.js), then the visitor's own orders and room (beside them from 900 px), then the rest.
         el("div", { id: "ask-answer", class: "answerslot" }),

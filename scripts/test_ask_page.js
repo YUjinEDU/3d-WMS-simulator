@@ -282,7 +282,7 @@ for (const W of [EN, KO]) {
   for (const [p, v] of doc.log.styles) ok(["left", "width"].includes(p) && /^\d+(\.\d+)?%$/.test(v), `${W.lang}: style ${p}: ${v}`);
   for (const h of HOSTILE.slice(0, 2)) ok(doc.log.texts.some((t) => t.includes(h)), `${W.lang}: hostile text "${h}" not shown at all`);
   const hrefs = doc.log.attrs.filter(([, k]) => k === "href").map(([, , v]) => v);
-  ok(hrefs.every((h) => /^(\?lang=(en|ko)|#ask-answer|#ask-step-room|examples\/footwear-2023-01-12\.csv|\.\.\/index\.html|https:\/\/doi\.org\/10\.17632\/pf2w725pw3\.1)$/.test(h)), `${W.lang}: unexpected link in ${hrefs.join(" ")}`);
+  ok(hrefs.every((h) => /^(\?lang=(en|ko)|#ask-answer|#ask-yours|#ask-step-room|examples\/footwear-2023-01-12\.csv|\.\.\/index\.html|https:\/\/doi\.org\/10\.17632\/pf2w725pw3\.1)$/.test(h)), `${W.lang}: unexpected link in ${hrefs.join(" ")}`);
 }
 
 // ---------- source: no HTML from strings, no other host ----------

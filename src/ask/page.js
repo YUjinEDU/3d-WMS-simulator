@@ -47,9 +47,8 @@
     put("preparing");
     engine.race({ signal: c.signal }).then(put, () => put(null));
   }
-  // Step 2, the visitor's room: one line says which room is played, a button opens the form directly under the answer; the
-  // rest (the form, the room kept, the answer asked in it) is roomstep.js, loaded then or for a room in the address.
-  // room: the visitor's own ({ room, unit, where }), kept for the answer (ask(file, { room })).
+  // Step 2: one line says which room is played, a button opens the form; the rest is roomstep.js, loaded then or for a room
+  // in the address. room: { room, unit, where, guessed }, kept for the answer (ask(file, { room })).
   let room = null, roomOpen = false, roomOrders, stepNow = null;
   const step = () => script("roomstep.js", () => window.AskRoomStep).then(() => (stepNow = stepNow || window.AskRoomStep({ W, lang: () => lang, state: () => state, request: () => request,
     run, deadline, show: (s) => { state = s; draw(true); }, room: () => room, setRoom: (r) => { room = r; roomLine(); }, open: () => roomOpen, params, at, script, exampleFile: LINKS.exampleFile, exampleName: EXAMPLE_NAME })));
@@ -123,7 +122,7 @@
   async function run(req) {
     const due = req.options ? req.options.deadline : deadline();
     if (due === undefined) return;
-    // a new file: in the visitor's room once there is one (a room the form only guessed is guessed again for the new file)
+    // a new file: in the visitor's room once there is one (not in a guess: the form guesses again)
     request = { ...req, options: { ...(req.options || (room && !room.guessed && stepNow ? { room: stepNow.people(), unit: room.unit } : {})), deadline: due } };
     if (controller) controller.abort();
     if (raceCtl) raceCtl.abort();
