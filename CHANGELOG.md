@@ -8,6 +8,8 @@ is under Unreleased.
 The first release. You give it a day of your orders and your room, and it plays the day through, person by person, to answer: how many
 pickers and packers you need, why orders are late, and whether moving shelves would change how far people walk.
 
+**Open it:** <https://yujinedu.github.io/3d-WMS-simulator/>, nothing to install.
+
 **What you can do**
 - **Drop a day of orders** (CSV or Excel, from a shop or a WMS) on the answer page and read the crew that packs every order by your deadline (without a deadline: up to three crews and when each is done),
   with the range over three tries, a chart by crew size, and everything that was assumed. *Copy as text* and *Print* take the answer along. With a deadline: which orders are late and
