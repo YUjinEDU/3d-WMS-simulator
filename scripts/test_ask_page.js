@@ -50,7 +50,7 @@ const HOSTILE = ['<img src=x onerror=alert(1)>', '<script>alert(3)</script>', '<
     // worded again from its data it is the command line's; the page's words are the same but for the settings to type
     for (const k of ["answer", "limit", "table", "assumptions", "problems"]) assert.deepEqual(answerWords(cli, "en")[k], cli[k], `${name}: ${k} worded again differs from the command line's`), checks++;
     for (const k of ["answer", "limit", "table", "problems"]) assert.deepEqual(saved.words.en[k], cli[k], `${name}: words.en.${k} differs from the command line's`), checks++;
-    ok(saved.words.en.assumptions.length === cli.assumptions.length && cli.assumptions.some((a) => SETTING.test(a)), `${name}: the command line names its settings, the page has the same sentences`);
+    ok(saved.words.en.assumptions.length === cli.assumptions.length && cli.ctx.also.length > 0 && !cli.assumptions.some((a) => SETTING.test(a)), `${name}: the command line names its settings after the sentences (also), not in them; the page has the same sentences`);
     ok(saved.words.en.open.filter(Boolean).length >= 3 && saved.words.en.open.filter(Boolean).length < cli.assumptions.length / 2, `${name}: few assumptions open (${saved.words.en.open.filter(Boolean).length} of ${cli.assumptions.length})`);
     const opened = saved.words.en.assumptions.filter((_, i) => saved.words.en.open[i]).join(" ");
     ok(/The warehouse is not yours/.test(opened) && /packers/i.test(opened) && /Pickers start|Orders count from their time/.test(opened), `${name}: open are the warehouse, the packers and the start: ${opened.slice(0, 200)}`);
@@ -102,7 +102,7 @@ const STATES = [
 const strings = (x, out = []) => { if (typeof x === "string") out.push(x); else if (x && typeof x === "object") for (const v of Object.values(x)) strings(v, out); return out; };
 // While it runs, what runs now: one sentence, a crew tried on several tries said once with how many.
 for (const W of [EN, KO]) {
-  const m = Content.contentOf({ kind: "running", label: "yours", fileName: "x", done: 2, answer: { estimate: null, rounds: [], trying: [{ pickers: 3, packers: 2 }, { pickers: 3, packers: 2 }, { pickers: 4, packers: 2 }] } }, W);
+  const m = Content.contentOf({ kind: "running", label: "yours", fileName: "x", done: 2, answer: { estimate: null, rounds: [], trying: [[3, 2, 2], [4, 2, 1]] } }, W);
   ok(m.progress.trying === W.trying([[3, 2, 2], [4, 2, 1]]) && /3/.test(m.progress.trying) && /4/.test(m.progress.trying), `${W.lang}: what runs now (${m.progress.trying})`);
   ok(Content.contentOf({ kind: "running", label: "yours", fileName: "x", done: 0, answer: { estimate: null, rounds: [], trying: null } }, W).progress.trying === null, `${W.lang}: nothing said to run before the first round`);
 }

@@ -45,7 +45,7 @@ The visitor's own file is on the first screen: at 1440x900 the answer, its chart
    `race.js`, `race.css` and `answers/race.json` (made by `src/ask/make/race.js` from the trials of the saved example) are
    loaded after the page is there, so they are not in the first download; the trace is `lab/lib/trace.js` (positions every
    3 s in decimetres, as differences; a day of 8 hours and 8 pickers is about 47 kB gzipped), read from outside the run, and
-   `scripts/test_race.js` checks that the state digest is the same with and without it. For now the example only.
+   `scripts/test_race.js` checks that the state digest is the same with and without it. For a visitor's file of one day the engine traces the answer's three tries again once the answer is final (`AskEngine.race()`: people.js `ctx.onRace` gives the plan, its jobs and the day; the workers run them with the tracer, `traceTrials`), and the place says it is being prepared until they come; `scripts/test_ask_engine.js` checks that the bundle traces the example exactly as `race.json`. A file of several days has no race yet.
 4. **About this answer** (`#ask-more`, under the answer). The same numbers as a table, in a closed `<details>` (the
    chart is hidden from screen readers; the table is not). Then **What was assumed**: open only what could change the
    visitor's decision (this is not your warehouse, the packers, when work starts), the rest behind one line that says how

@@ -9,7 +9,7 @@
   const MAX_MB = 20, ALL = (window.ASK_WORDS = window.ASK_WORDS || {}), params = new URLSearchParams(location.search);
   const engine = window.AskEngine || window.AskStandIn;
   let lang = /^(en|ko)$/.test(params.get("lang") || "") ? params.get("lang") : /^ko\b/i.test(navigator.language || "") ? "ko" : "en";
-  // A script of the page's folder, once (asked twice, one load; tried again after a failure): done when it has set what it brings.
+  // A script of the page's folder, once (again after a failure).
   const loading = {}, script = (src, has) => (has() ? Promise.resolve() : (loading[src] = loading[src] || new Promise((done, fail) => {
     const s = document.createElement("script"), no = () => { delete loading[src]; fail(Error(s.src)); };
     s.src = at(src);
@@ -22,19 +22,25 @@
   const wordsOf = (l) => script(`words.${l}.js`, () => ALL[l]);
   const noWords = () => { app.textContent = NO_WORDS; app.setAttribute("data-ready", "no-words"); };
   let state = { kind: "running", label: "example" }, example = null, whyAnswer = null, request = null, controller = null, said = "";
-  // The day played through, after the page: race.js, race.css, answers/race.json and its words (race.words.<lang>.js).
-  let raceData = null, raceShown = null, raceStyle = null;
+  // The day played through, after the page (race.js, .css, .words.<lang>.js, answers/race.json); for a file of one day the
+  // engine traces the answer's tries again (state.race: "preparing", then the data).
+  let raceData = null, raceShown = null, raceStyle = null, raceCtl = null;
   const RW = (l) => (window.ASK_RACE_WORDS || {})[l];
   const raceFiles = (l) => {
-    if (!raceStyle) { raceStyle = document.createElement("link"); raceStyle.rel = "stylesheet"; raceStyle.href = at("race.css"); document.head.appendChild(raceStyle); }
+    raceStyle = raceStyle || document.head.appendChild(Object.assign(document.createElement("link"), { rel: "stylesheet", href: at("race.css") }));
     return Promise.all([script("race.js", () => window.AskRace), script(`race.words.${l}.js`, () => RW(l))]);
   };
   function race() {
-    const slot = document.getElementById("ask-race"), want = state.kind === "example" && raceData ? raceData : null;
+    const slot = document.getElementById("ask-race"), want = (state.kind === "example" ? raceData : state.kind === "final" && state.race) || null;
     if (raceShown && (raceShown.data !== want || raceShown.slot !== slot)) { raceShown.view.stop(); raceShown = null; }
     if (!want) { if (slot.firstChild) slot.replaceChildren(); return; }
     if (!RW(lang)) return void raceFiles(lang).then(race, () => {});
     if (!raceShown) raceShown = { data: want, slot, view: window.AskRace.mount(slot, want, { ...W(), ...RW(lang) }) };
+  }
+  function ownRace(s) {
+    const c = (raceCtl = new AbortController()), put = (d) => { if (c === raceCtl && state === s) { s.race = d; race(); } };
+    put("preparing");
+    engine.race({ signal: c.signal }).then(put, () => put(null));
   }
   function loadRace() {
     Promise.all([raceFiles(lang), answerFile("race")]).then(([, data]) => { raceData = data; race(); }, () => { raceData = null; });
@@ -49,7 +55,7 @@
     document.getElementById("ask-more").replaceChildren(...[AskView.more(document, model, W())].filter(Boolean));
     const whySlot = document.getElementById("ask-why"); // the follow-up belongs to the example only
     whySlot.replaceChildren(...(state.kind === "example" && whyAnswer ? [AskView.why(document, AskContent.whyOf(whyAnswer, W()), W())] : []));
-    if (window.AskRace) race();
+    race();
     if (model.status !== said) { document.getElementById("ask-status").textContent = model.status; said = model.status; }
     const again = had && slot.querySelector(`[data-action="${had}"]`);
     if (again) again.focus();
@@ -78,6 +84,7 @@
     if (due === undefined) return;
     request = { ...req, options: { ...(req.options || {}), deadline: due } };
     if (controller) controller.abort();
+    if (raceCtl) raceCtl.abort();
     const mine = (controller = new AbortController()), name = req.name, here = { label: "yours", fileName: name };
     try {
       let text = req.text;
@@ -97,13 +104,16 @@
     } catch (e) {
       state = e.name === "AbortError" ? { ...here, kind: "cancelled" } : e.kind === "unavailable" ? { ...here, kind: "unavailable" } : e.kind === "unsupported" ? { ...here, kind: "unavailable", missing: e.missing } : { ...here, kind: "error", error: e.message };
     }
-    if (mine === controller) { controller = null; draw(true); }
+    if (mine === controller) {
+      controller = null; draw(true);
+      if (state.kind === "final" && engine.race && state.answer.decision && !state.answer.parts) ownRace(state);
+    }
   }
 
   function act(id, data) {
     if (id === "lang") { wordsOf(data.lang).then(() => { lang = data.lang; history.replaceState(null, "", `?lang=${lang}`); build(); }, noWords); return; }
     if (id === "cancel") { if (controller) controller.abort(); else showExample(true); return; }
-    if (id === "back") { if (controller) controller.abort(); controller = null; showExample(true); return; }
+    if (id === "back") { if (controller) controller.abort(); if (raceCtl) raceCtl.abort(); controller = null; showExample(true); return; }
     if (id === "retry" && request) return void run(request);
     if (id === "file") return void run({ file: data.file, name: data.file.name });
     if (id === "paste") return void run({ text: data.text, name: W().pastedName });

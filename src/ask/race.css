@@ -1,5 +1,6 @@
 /* The day played through (race.js): loaded with it, after the page is there, so it is not in the first download. */
 .race { --race-rack: #c9ced6; --race-bench: #aab1bc; background: var(--panel); border-radius: 10px; padding: 1rem; }
+.race.preparing { min-height: 18rem; color: var(--muted); }
 .racetop { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; }
 .racetop h2 { margin: 0; }
 .raceclock { margin: 0; font-size: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }

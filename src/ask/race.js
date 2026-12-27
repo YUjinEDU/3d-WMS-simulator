@@ -47,9 +47,14 @@
       summary: W.raceSummary(rooms.map((r) => [r.pickers, r.finish])) };
   }
 
+  /** data: a race (answers/race.json, or the engine's race()), or "preparing": its place kept, a line that it comes. */
   function mount(slot, data, W) {
     const doc = slot.ownerDocument, win = doc.defaultView;
     const el = (tag, attrs, ...kids) => { const n = doc.createElement(tag); for (const [k, v] of Object.entries(attrs || {})) if (v !== null && v !== undefined) n.setAttribute(k, v); for (const c of kids.flat()) if (c !== null && c !== undefined && c !== false) n.append(c); return n; };
+    if (data === "preparing") { // the same place, so the page does not jump when the plans come
+      slot.replaceChildren(el("section", { class: "race preparing", "aria-labelledby": "ask-race-head" }, el("h2", { id: "ask-race-head" }, W.raceHead), el("p", null, W.racePreparing)));
+      return { stop() {} };
+    }
     const rooms = data.crews.map((c) => ({ ...c, trace: decode(c.trace) })), said = wordsOf(data, W), o = data.origin === null ? 0 : data.origin;
     const start = Math.min(...rooms.map((r) => r.trace.t0)), end = Math.max(...rooms.map((r) => r.packedAt * 60)) + 60;
     const show = (t) => (data.origin === null ? W.duration((t - start) / 60) : clock(o + t / 60));

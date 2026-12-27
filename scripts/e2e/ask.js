@@ -227,6 +227,16 @@ else (async () => {
     const head = await ev("document.getElementById('ask-head').textContent");
     assert.match(head, /^\d pickers? (and \d packers? )?(is|are) enough|^No crew/, `a day the page has never seen: ${head}`);
     await shoot("unseen-final-en-1440-light");
+    // The visitor's own day played through: its place says it is being prepared, then the three plans of the answer's tries.
+    if (/^\d pickers? /.test(head)) {
+      assert.ok(await ev("!!document.querySelector('#ask-race .race.preparing, #ask-race .race[data-ready]')"), "the own file's race: nothing in its place once the answer is there");
+      const began = Date.now();
+      await waitFor("!!document.querySelector('#ask-race .race[data-ready]')", 240000);
+      const rooms = await ev("[...document.querySelectorAll('#ask-race .room .crew b, #ask-race .room .crew strong')].map((e) => e.textContent).join(', ') || document.querySelectorAll('#ask-race .room').length");
+      assert.ok(await ev("document.querySelectorAll('#ask-race .room').length >= 2 && document.querySelectorAll('#ask-race .room.chosen').length === 1"), `the own file's race: rooms ${rooms}`);
+      console.log(`ask page engine: the own day's race (${rooms}) came ${((Date.now() - began) / 1000).toFixed(1)} s after the answer`);
+      await shoot("unseen-race-en-1440-light");
+    }
     assert.ok(await ev("window.__timing.estimate !== null && window.__timing.firstRound !== null && window.__timing.firstRound < window.__timing.final"), "while it ran: no estimate, or no crews before the answer");
     const timing = JSON.parse(await ev("JSON.stringify(window.__timing)")), about = JSON.parse(await ev("JSON.stringify(window.AskEngine.about())"));
     const memory = await ev(`(async () => {

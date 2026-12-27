@@ -146,8 +146,7 @@
     // The engine's partial is { estimate, rounds: [{ role, day, decision }] }; the stand-in's is one { decision }.
     const roundsOf = (p) => (!p ? [] : p.rounds ? p.rounds : p.decision ? [p] : []);
     // Crews with every try done; before any, tries already in are first results (one try each), not nothing.
-    // what runs now: [pickers, packers, tries] per crew (engine partial.trying)
-    const trying = (a) => { const t = a && a.trying, by = new Map(); if (!t || !t.length) return null; for (const c of t) { const k = c.pickers + "/" + c.packers; by.set(k, [c.pickers, c.packers, (by.get(k) || [0, 0, 0])[2] + 1]); } return W.trying([...by.values()]); };
+    const trying = (a) => (a && a.trying ? W.trying(a.trying) : null); // engine partial.trying
     const crewsDone = (answer) => { const last = roundsOf(answer).at(-1), rows = (last && last.decision.rows) || [], c = rows.filter((r) => r.complete).map((r) => r.pickers); return c.length ? W.crewsDone(c.join(", ")) : rows.some((r) => r.packed) ? W.firstResults : W.noneDone; };
     if (state.kind === "running" && !(state.answer && (state.answer.words || state.answer.answer))) {
       // Rows so far, and no sentence yet: the answer is worded when the search ends. One chart per day, on one scale.

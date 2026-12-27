@@ -11,6 +11,7 @@ const { check } = require("../../../lab/lib/schema");
 const { parse } = require("../../../lab/lib/csv");
 const [PEOPLE] = require("../../../lab/tools/people");
 const trials = require("./trials");
+const { summarize } = require("../../../lab/lib/crew");
 const store = require("../../../lab/lib/store");
 const { wordsOf } = require("../../../lab/lib/answerWords");
 const { pageRefusal } = require("../../../lab/lib/noteWords");
@@ -40,8 +41,10 @@ function estimate(rows, jobs) {
   return { rows, jobs, lowSec: Math.max(5, Math.round(sec / 2)), highSec: Math.max(10, Math.round(sec * 2)) };
 }
 
-let loading = null, asked = 0;
+let loading = null, asked = 0, races = [];
 const cores = () => (typeof navigator !== "undefined" && navigator.hardwareConcurrency) || 2;
+/** What a round runs, per crew: [[pickers, packers, tries]] in the order first asked (the page says "3 pickers with 2 packers (3 tries)"). */
+const crewsOf = (list) => { const by = new Map(); for (const c of list) { const k = `${c.pickers}/${c.packers}`; by.set(k, [c.pickers, c.packers, (by.get(k) || [0, 0, 0])[2] + 1]); } return by.size ? [...by.values()] : null; };
 /** Trials at once: one core is left for the page, at most trials.MAX_JOBS. */
 const jobsFor = (n) => Math.max(1, Math.min(trials.MAX_JOBS, n || cores() - 1));
 
@@ -100,7 +103,8 @@ async function ask(file, options, onProgress) {
   const partial = { estimate: estimate(rows, jobs), rounds: [], trying: null };
   const tell = () => { if (onProgress) try { onProgress(done, partial); } catch (_) { /* the page's own fault; the answer goes on */ } };
   tell();
-  const ctx = { baseDir: "/", jobs, signal, onProgress: (n) => { done = n; tell(); }, onTrying: (list) => { partial.trying = list; tell(); },
+  races = []; // what race() traces after this answer: per day answered, the plan, its jobs and the day (people.js ctx.onRace)
+  const ctx = { baseDir: "/", jobs, signal, onProgress: (n) => { done = n; tell(); }, onTrying: (list) => { partial.trying = crewsOf(list); tell(); }, onRace: (i, r) => { races[i] = r; },
     onRound: (round) => {
       rounds++;
       const at = partial.rounds.findIndex((r) => r.day === round.day && r.role === round.role);
@@ -117,7 +121,26 @@ async function ask(file, options, onProgress) {
   return { ...out, header: headerOf(), words: { en: wordsOf(out, "en", { page: true }), ko: wordsOf(out, "ko", { page: true }) } };
 }
 
+/**
+ * The three rooms of the last answer (lab/lib/race.js): its shown tries run again in the workers, read as they go. Resolves to
+ * what answers/race.json holds for the example ({ origin, seed, seeds, answer, packers, crews: [{ ..., packedAt, trace }] }),
+ * or null when the answer has no crew to show or is of several days. A crew the answer tried must end at the answer's minute.
+ */
+async function race(options) {
+  const signal = options && options.signal, r = races.length === 1 ? races[0] : null;
+  if (!r) return null;
+  const runs = await trials.traceTrials(r.frozen, { jobs: jobsFor(options && options.jobs), signal });
+  const crews = r.plan.crews.map((c, i) => {
+    const run = runs[i], s = run.status === "ok" ? summarize(run, r.day.arrivals, r.day.pairsOf) : null;
+    if (!s || !s.finished || typeof s.packedAt !== "number") throw Error(`${c.pickers} pickers: the try did not finish (${run.status})`);
+    if (c.tried && Math.abs(s.packedAt - c.packedAt) > 0.01) throw Error(`${c.pickers} pickers: the answer's minute ${c.packedAt}, this run ${s.packedAt}`);
+    return { ...c, packedAt: Math.round(s.packedAt * 100) / 100, trace: run.trace };
+  });
+  const p = r.plan;
+  return { origin: p.origin, seed: p.seed, seeds: p.seeds, answer: p.answer, packers: p.packers, crews };
+}
+
 const about = () => ({ versions: trials.versions(), data: DATA, workers: trials.stats.workers(), jobs: jobsFor() });
 /** A finished trial's whole record as JSON text (as lab/out/trials/<key>.json holds it), or null: for checks and for a closer look. */
 const record = (key) => { const f = store.trialFile(key); return fs.existsSync(f) ? fs.readFileSync(f, "utf8") : null; };
-self.AskEngine = { ask, about, record };
+self.AskEngine = { ask, race, about, record };

@@ -244,7 +244,7 @@ async function compare(name, file, bytes, { refused = false, expectDifferent = f
     if (progress !== lastDay) bad.push(`progress ended at ${progress}, trials of the last day ${lastDay}`);
     // While it runs: the estimate before the first trial, the crews round by round, the last round's decision the answer's.
     const told = partials.find((p) => p.partial.trying);
-    if (!told || !(told.done === 0 && told.partial.trying.length > 0 && told.partial.trying.every((c) => c.pickers === 8))) bad.push(`what runs first is not said, or not the most pickers: ${JSON.stringify(told && told.partial.trying)}`);
+    if (!told || !(told.done === 0 && told.partial.trying.length > 0 && told.partial.trying.every(([pickers]) => pickers === 8))) bad.push(`what runs first is not said, or not the most pickers: ${JSON.stringify(told && told.partial.trying)}`);
     const first = partials[0], last = partials.at(-1);
     if (!first || first.done !== 0 || !first.partial.estimate || !(first.partial.estimate.lowSec < first.partial.estimate.highSec)) bad.push(`no estimate before the first trial: ${JSON.stringify(first)}`);
     const decisions = want.trials ? [want.decision] : want.parts.filter((p) => p.trials).map((p) => p.decision); // one per day answered, in the order they are run
@@ -252,6 +252,13 @@ async function compare(name, file, bytes, { refused = false, expectDifferent = f
     else decisions.forEach((d, i) => { if (JSON.stringify(last.partial.rounds[i].decision) !== JSON.stringify(d)) bad.push(`day ${i + 1}: the last round's decision is not the answer's: ${differences(d, last.partial.rounds[i].decision).join("; ")}`); });
     const roundsSeen = new Set(partials.map((p) => JSON.stringify(p.partial.rounds))).size - 1;
     if (roundsSeen < 2) bad.push(`the crews came in ${roundsSeen} round(s), not round by round`);
+  }
+  // The three rooms for a visitor's file: the answer's tries traced again in the workers are the example's race.json, made in Node.
+  if (name === "example" && !mutate && !bad.length) {
+    const t = performance.now(), got = await engine.race({}), want = JSON.parse(fs.readFileSync(path.join(ROOT, "src/ask/answers/race.json"), "utf8"));
+    const keep = (r) => JSON.stringify({ origin: r.origin, seed: r.seed, seeds: r.seeds, answer: r.answer, packers: r.packers, crews: r.crews });
+    if (!got || keep(got) !== keep(want)) bad.push(`the page's race is not race.json: ${got ? differences(JSON.parse(keep(want)), JSON.parse(keep(got))) : "none"}`);
+    console.log(`  race: ${got ? got.crews.map((c) => c.pickers).join(", ") : "none"} pickers traced in ${((performance.now() - t) / 1000).toFixed(1)} s`);
   }
   const head = answer && (answer.answer || answer.refused || "").split("\n")[0];
   if (expectDifferent) ok(bad.length > 0, `${name}: the page agrees with the command line on a file with one number changed, so this check proves nothing`);
