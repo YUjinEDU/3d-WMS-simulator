@@ -57,13 +57,13 @@
       const then = which === "then" && room.then, { carry, ...r } = then || room.room, where = (then && room.thenWhere) || room.where;
       return { ...r, ...(carry && { carry }), ...(where && where !== "unknown" && { products: where }) };
     }
-    // the crew of an answer and when its last order is packed, in the form's words
+    // the answer's own crew (not a chart row: those may be at other packers) and when its last order is packed, in the form's words
     function crewOf(d) {
-      const w = RMW(page.lang()), row = d.shown && (d.rows || []).find((x) => x.pickers === d.shown && (x.packers === undefined || x.packers === d.packers));
+      const w = RMW(page.lang()), c = d.crew;
       if (!w || !w.crewAt) return null;
-      if (!row || !row.packed) return w.crewNone;
-      const at = d.originClock ? (([h, m]) => h * 60 + m)(d.originClock.split(":").map(Number)) + Math.round(row.packed.mean) : null;
-      return w.crewAt(d.shown, at === null ? W().duration(Math.round(row.packed.mean)) : `${String(Math.floor(at / 60) % 24).padStart(2, "0")}:${String(at % 60).padStart(2, "0")}`);
+      if (!c || !c.packed) return w.crewNone;
+      const t = Math.round(c.packed.mean), at = d.originClock ? (([h, m]) => h * 60 + m)(d.originClock.split(":").map(Number)) + t : null;
+      return w.crewAt(c.pickers, c.packers, at === null ? W().duration(t) : `${String(Math.floor(at / 60) % 24).padStart(2, "0")}:${String(at % 60).padStart(2, "0")}`);
     }
     function sayBoth() {
       const n = asked.now, t = asked.then, w = RMW(page.lang()), now = (x) => x && JSON.stringify(x.room) === JSON.stringify(people(x.which));
