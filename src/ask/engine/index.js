@@ -121,6 +121,14 @@ async function ask(file, options, onProgress) {
   return { ...out, header: headerOf(), words: { en: wordsOf(out, "en", { page: true }), ko: wordsOf(out, "ko", { page: true }) } };
 }
 
+/** A file's text as the people tool reads it (spec.js decode: CP949, UTF-16, a workbook's first sheet), for the room form. */
+async function text(file) {
+  const where = `/visitor/read/${++asked}.${/\.xlsx$/i.test(file.name || "") ? "xlsx" : "csv"}`;
+  fs.put(where, await bytesOf(file));
+  await zlib.prepare(() => readTextInfo(where, "/"));
+  return readTextInfo(where, "/").text;
+}
+
 /**
  * The three rooms of the last answer (lab/lib/race.js): its shown tries run again in the workers, read as they go. Resolves to
  * what answers/race.json holds for the example ({ origin, seed, seeds, answer, packers, crews: [{ ..., packedAt, trace }] }),
@@ -144,4 +152,4 @@ const about = () => ({ versions: trials.versions(), data: DATA, workers: trials.
 /** A finished trial's whole record as JSON text (as lab/out/trials/<key>.json holds it), or null: for checks and for a closer look. */
 const record = (key) => { const f = store.trialFile(key); return fs.existsSync(f) ? fs.readFileSync(f, "utf8") : null; };
 // prepare: fetch the warehouse data now (the page calls it when the visitor reaches for a file); ask() does it too.
-self.AskEngine = { ask, race, prepare: () => load(), about, record };
+self.AskEngine = { ask, race, text, prepare: () => load(), about, record };

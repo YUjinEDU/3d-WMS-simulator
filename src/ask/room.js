@@ -159,7 +159,7 @@
 
   /** The first line of the rooms tool for the two rooms (rooms.js compare, roomWords.js render): slower, so asked after a pause. */
   function lineOf(lab, lang, st, file) {
-    const w = lab.roomWords.words(lang), unit = st.unit;
+    const w = lab.roomWords.words(lang, { page: true }), unit = st.unit;
     const spec = (s) => ({ aisles: s.aisles, length: `${+(s.bays * lab.rc.PILOT.bayLen).toFixed(1)}m`, width: `${s.widthM}m`, shelves: s.levels, perShelf: s.perShelf });
     try {
       const now = lab.rooms.readRoom({ ...spec(st.now), products: whereCounted(st, file), unit });
@@ -170,13 +170,13 @@
       if (st.change.levels !== undefined) then.shelves = all.shelves;
       if (st.change.perShelf !== undefined) then.perShelf = all.perShelf;
       if (st.change.products) then.products = st.change.products;
-      // What people carry goes to the count as toteUnits; until rooms.js counts with it (and says so in d.toteUnits) the line says it does not.
-      const carry = carryOf(lab.rc, st.now), d = lab.rooms.compare(file.inputs, now, lab.rooms.readRoom({ ...then, unit }, now), { toteUnits: carry });
-      const notCarried = carry !== lab.rc.TOTE_UNITS && d.toteUnits !== carry;
+      // What people carry goes to the count as toteUnits (not chosen: the count's own tote); d.toteUnits says what was counted.
+      const carry = st.now.carry || null, d = lab.rooms.compare(file.inputs, now, lab.rooms.readRoom({ ...then, unit }, now), { toteUnits: carry });
+      const notCarried = carry !== null && d.toteUnits !== carry;
       if (d.refused) { const f = d.refused.fit; return { kind: "refused", text: f.holds ? w.refusedBuilding(w, d.refused.which, f, f.change, d.unit) : w.refusedHolds(w, d.refused.which, f, f.change, d.unit) }; }
-      return { kind: d.verdict, text: lab.roomWords.render(d, {}, lang).answer, notCarried };
+      return { kind: d.verdict, text: lab.roomWords.render(d, { page: true }, lang).answer, notCarried };
     } catch (e) {
-      if (e instanceof lab.rooms.RoomError) return { kind: "refused", text: lab.roomWords.errorWords(e, lang) };
+      if (e instanceof lab.rooms.RoomError) return { kind: "refused", text: lab.roomWords.errorWords(e, lang, { page: true }) };
       throw e;
     }
   }

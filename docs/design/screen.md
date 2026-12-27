@@ -46,17 +46,26 @@ The visitor's own file is on the first screen: at 1440x900 the answer, its chart
    loaded after the page is there, so they are not in the first download; the trace is `lab/lib/trace.js` (positions every
    3 s in decimetres, as differences; a day of 8 hours and 8 pickers is about 47 kB gzipped), read from outside the run, and
    `scripts/test_race.js` checks that the state digest is the same with and without it. For a visitor's file of one day the engine traces the answer's three tries again once the answer is final (`AskEngine.race()`: people.js `ctx.onRace` gives the plan, its jobs and the day; the workers run them with the tracer, `traceTrials`), and the place says it is being prepared until they come; `scripts/test_ask_engine.js` checks that the bundle traces the example exactly as `race.json`. A file of several days has no race yet.
-4. **About this answer** (`#ask-more`, under the answer). The same numbers as a table, in a closed `<details>` (the
+4. **Try your own orders and warehouse** (`.yours`, beside the answer from 900 px; after the day played through on a phone),
+   two steps one below the other. **1 Your orders**: the drop zone, the deadline, paste. **2 Your warehouse**: one line
+   that says which room is played ("Played: the shoe warehouse of the example." or "Your room: 7 aisles of 9.6 m, 4 shelves,
+   a cart.", with the note that the answer cannot take it yet) and a button. The button opens the room form (`#ask-room`,
+   `room.js`, `docs/design/two-rooms.md`) over both columns, directly under the answer, with the file the visitor chose (its
+   text as the engine reads it, `AskEngine.text`) or none; "Close the form" closes it back to the line. The form's script,
+   count, style and words (`room.words.<lang>.js`) load only then, or at once for a room in the address (`?room=`), which the
+   line then says. The form's first guess is not the visitor's room: the page takes it out of the address again; a changed
+   number is. The answer's line "This is not your warehouse" links to step 2.
+5. **About this answer** (`#ask-more`, under the answer). The same numbers as a table, in a closed `<details>` (the
    chart is hidden from screen readers; the table is not). Then **What was assumed**: open only what could change the
    visitor's decision (this is not your warehouse, the packers, when work starts), the rest behind one line that says how
    many there are; **What this answer does not cover** behind one such line. The page names no option (the command line
    says "give unitSec (e.g. 4.3)"; the page leaves the hint out: `how` in `lab/lib/crewWords.js`).
-5. **And if you stay at 2 pickers?** Under the example only: the why answer for one picker fewer, with the deadline
+6. **And if you stay at 2 pickers?** Under the example only: the why answer for one picker fewer, with the deadline
    the answer's crew meets. The cause in one sentence, the rest, where the late orders' time went as a table.
-6. **Coming later**: "What if I move my shelves?" (the owner's third answer, chosen 2026-12-27): your room
+7. **Coming later**: "What if I move my shelves?" (the owner's third answer, chosen 2026-12-27): your room
    beside the changed room on your own orders, said as designed, not built.
-7. **Watch the day in 3D**: a link to the 3D page.
-8. Footer: data credit (CC BY 4.0), licence, language switch also at the top.
+8. **Watch the day in 3D**: a link to the 3D page.
+9. Footer: data credit (CC BY 4.0), licence, language switch also at the top.
 
 On the Korean page nothing is English: the why answer (`lab/lib/whyWords.ko.js`), the table's cells, and the reader's notes
 and refusals (`lab/lib/noteWords.js`, a table of the reader's sentences; a sentence it does not know stays as it is).

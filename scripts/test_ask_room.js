@@ -1,5 +1,5 @@
 // The room form of the answer page (src/ask/room.js) in Node, without a browser (about a second):
-//   words: the form's words (words.en.js / words.ko.js .room) have the same keys and arguments in both languages
+//   words: the form's words (room.words.en.js / room.words.ko.js) have the same keys and arguments in both languages
 //   limits: every range, step, guess and address check comes from roomCount's LIMITS; widened limits pass unchanged
 //   address: ?room= and ?then= give the same rooms back; anything else in them is dropped and said, never shown
 //   states: no file, one day, several days, no dates, too small, each ready change at a limit, the changed room refused, feet,
@@ -16,7 +16,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const Room = require("../src/ask/room.js");
 const { makeDoc } = require("./lib/fakeDom");
-const EN = require("../src/ask/words.en.js").room, KO = require("../src/ask/words.ko.js").room;
+const EN = require("../src/ask/room.words.en.js"), KO = require("../src/ask/room.words.ko.js");
 const lab = { rc: require("../lab/lib/roomCount"), rooms: require("../lab/lib/rooms"), roomWords: require("../lab/lib/roomWords"), readTable: require("../lab/lib/orders").readTable };
 const rc = lab.rc, L = rc.LIMITS;
 let checks = 0;
@@ -194,7 +194,8 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
     p.type("rm-carry-n", "12", false);
     ok(p.api.state().now.carry === 12 && p.doc.byId("rm-carry-other").checked, `${lang} carry: another number`);
     p.press(p.ready()[0]);
-    ok(p.text().includes(W.carry.notCounted("12")), `${lang} carry: that the walking is not yet counted with what was chosen is not said`);
+    { const f = Room.readOrders(lab, { text: FILES.example }), st = p.api.state(), basket = Room.lineOf(lab, lang, { ...st, now: { ...st.now, carry: null } }, f).text;
+      ok(!p.text().includes(W.carry.notCounted("12")) && say(p) === Room.lineOf(lab, lang, st, f).text && say(p) !== basket, `${lang} carry: the walking is not counted with the 12 pieces chosen: "${say(p)}" / "${basket}"`); }
     // The people button: shown with its callback, and it gets the room.
     p.press(p.one("rm-people"));
     ok(p.asked.length === 1 && p.asked[0].room.aisles === p.api.state().now.aisles && p.asked[0].room.carry === 12 && p.asked[0].then, `${lang} people: the room goes to the callback`);
