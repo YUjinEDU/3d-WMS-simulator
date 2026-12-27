@@ -74,7 +74,11 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = "./
   view.append(renderer.domElement);
   const camera = new PerspectiveCamera(50, 1, 0.05, 600), orbit = new OrbitControls(camera, renderer.domElement);
   orbit.enableDamping = true; orbit.maxPolarAngle = Math.PI * 0.49; orbit.minDistance = 2; orbit.maxDistance = span * 3 + 20;
-  const resize = () => { const w = view.clientWidth || innerWidth, h = view.clientHeight || innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); };
+  const resize = () => {
+    const w = view.clientWidth || innerWidth, h = view.clientHeight || innerHeight;
+    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+    host.style.setProperty("--bar", bar.offsetHeight + "px"); // the card goes under the bar, which wraps on a phone
+  };
   addEventListener("resize", resize);
   resize();
 
@@ -126,6 +130,7 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = "./
     views.append(b);
   }
   bar.append(el("h1", {}, t("room.label")), play, el("label", {}, t("room.speed") + " ", speed), clock, views, who);
+  resize();
   function sayWho() {
     who.textContent = state.view === "follow" ? t("room.following", { id: people.poseOf(state.who)?.id ?? "" }) : state.view === "aisle" ? t("room.aisle", { n: state.aisle + 1 }) : "";
   }
