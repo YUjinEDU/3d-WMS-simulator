@@ -4,6 +4,7 @@
 const FT = 0.3048;
 const { LIMITS, PILOT } = require("./roomCount"); // the form's range, written once
 const num = (n) => Math.round(n).toLocaleString("ko-KR");
+const part = (v) => (/^\d+$/.test(String(v)) ? String(Number(v)) : String(v));
 const pctOf = (x) => { const a = Math.abs(100 * x); return `${a >= 1 ? a.toFixed(0) : a.toFixed(1)}%`; };
 const dir = (x) => (x < 0 ? "덜" : "더");
 /** A range of differences as a person says it: "2~4% 더 걷습니다", across zero "1% 덜 걷거나 3% 더 걷습니다". end: the verb. */
@@ -45,6 +46,9 @@ module.exports = {
   listWays: (w, x, lo, hi) => `목록만으로는 통로의 어느 끝이 1번 칸인지, 홀수 칸과 짝수 칸이 통로를 사이에 두고 마주 보는지 알 수 없습니다. 경우마다 세어 보아도 답은 같습니다(${walkRange(lo, hi, "걸음")}). 1번 칸은 포장대 쪽, 홀수와 짝수는 마주 본다고 봅니다.`,
   listWay: (w, way) => `알려 준 칸 번호: ${w.wayName(w, way)}.`,
   listWaysWalk: (w, x) => `목록에는 통로의 어느 끝이 1번 칸인지, 홀수 칸과 짝수 칸이 통로를 사이에 두고 마주 보는지가 없습니다. ${w.wayName(w, x.way)}(으)로 보았습니다. 다른 방식으로 읽으면 이날 걷는 거리는 ${x.ways.matters ? `${w.signed(w, x.ways.lo)}~${w.signed(w, x.ways.hi)}입니다: 칸 번호가 어떻게 매겨지는지 알려 주세요` : "거의 같습니다"}.`,
+  listRead: (w, r) => `목록에서 "${r.code}" 자리는 통로 ${part(r.aisle)}, 칸 ${part(r.bay)}, ${r.shelf === null ? "선반 없음" : `선반 ${part(r.shelf)}`}로 읽었습니다${r.in ? `. 방에서는 ${[
+    ...(r.in.aisles > 1 ? [`통로 ${num(r.in.aisles)}개 중 왼쪽에서 ${r.in.aisle}번째`] : []), `포장대 쪽에서 ${r.in.fromPacking}번째 칸`, ...(r.in.shelves > 1 ? [`선반 ${num(r.in.shelves)}단 중 ${r.in.shelf}번째`] : [])].join(", ")}입니다` : ""}.${r.in ? ` ${w.listReadCheck}` : ""}`,
+  listReadCheck: "코드가 이렇게 매겨져 있지 않다면 이 답은 다른 방의 답입니다: --parts와 --numbering으로 어떻게 매겨지는지 알려 주세요.",
   listLabels: (w, ex) => `코드에 각 부분의 이름이 붙어 있어("${ex}"처럼) 그 이름대로 읽습니다.`,
   listRoom: (w, r) => `목록에 통로 ${r.aisles}개, 통로마다 칸이 최대 ${r.bays.along}개, 선반 ${r.shelves}단이 있습니다. 두 가지를 재어 주세요: 선반 한 칸의 길이와 통로 폭. --now "bay=1.2 width=1.5"처럼 쓰면 됩니다(통로 전체 길이는 length=).`,
   listRoomSides: (w, r) => `홀수 칸과 짝수 칸이 통로를 사이에 두고 마주 본다면 통로마다 ${r.bays.parity}칸이고, bay=는 그렇게 셉니다. 그렇지 않다면 length=로 알려 주세요.`,
@@ -181,6 +185,7 @@ module.exports = {
     listRoom: (w, r) => `목록에 통로 ${r.aisles}개, 통로마다 칸이 최대 ${r.bays.along}개, 선반 ${r.shelves}단이 있습니다. 두 가지를 재어 주세요: 선반 한 칸의 길이와 통로 폭.`,
     listRoomSides: (w, r) => `홀수 칸과 짝수 칸이 통로를 사이에 두고 마주 본다면 통로마다 ${r.bays.parity}칸입니다.`,
     listAskHow: () => "어느 부분이 무엇인지 알려 주세요.",
+    listReadCheck: "코드가 이렇게 매겨져 있지 않다면 이 답은 다른 방의 답입니다: 어떻게 매겨지는지 알려 주세요.",
     listSays: (s) => String(s).replace(/ (?:Add|Name it with|say so with) --column .*?(?: to say so)?\.(?= |$)/g, "").replace(/--column "(\w+)=([^"]*)"/g, '"$2" as the $1'), // the reader's sentence without its setting, as in roomWords.js
     note: {
       widthAssumed: (w, n, unit) => `통로 폭은 ${w.len(n.m, unit)}로 봅니다(폭을 알려 주면 바뀝니다).`,

@@ -249,6 +249,9 @@ async function compare(name, file, bytes, { refused = false, expectDifferent = f
       const said = JSON.stringify(got.words).match(/carry=|pace=|products=|--products|--room|\bseed\b|시드|not yours|1\.47 ?m|three corridors/);
       if (said) bad.push(`the page's words for a room say "${said[0]}"`);
       if (!got.ctx || !got.ctx.room) bad.push("a room answer without ctx.room");
+      // With a list: how one of its codes was read, under the answer, in both languages and without a setting to type.
+      if (where) for (const l of ["en", "ko"]) if (!got.words[l].listRead || /--/.test(got.words[l].listRead) || got.words[l].listRead !== answerWords(got, l, { page: true }).listRead) bad.push(`words.${l}.listRead: ${JSON.stringify(got.words[l].listRead)}`);
+      if (where && got.listRead !== want.listRead) bad.push("listRead differs from the command line's");
       for (const l of ["en", "ko"]) {
         const said = got.words[l].assumptions.find((a) => a.startsWith(l === "en" ? "The room: " : "방: "));
         if (!said) bad.push(`words.${l}: the room is not said among the assumptions`);

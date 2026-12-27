@@ -13,7 +13,7 @@ const { secondQuestion, headline, joinText, dayWords } = require("../lib/crewDay
 const store = require("../lib/store");
 const { record } = require("../lib/sayLater");
 const { raceOf } = require("../lib/race");
-const { withRoom, errorWords: roomPeopleErrors } = require("../lib/peopleRoomWords");
+const { withRoom, errorWords: roomPeopleErrors, listRead } = require("../lib/peopleRoomWords");
 const { errorWords: roomErrors } = require("../lib/roomWords");
 const { RoomError } = require("../lib/rooms");
 
@@ -115,6 +115,7 @@ const PEOPLE = {
         decision: { ...decision, deadlineMin: deadline, originClock: day.origin === null ? null : hhmm(day.origin) }, ctx: wordsCtx, ...(day.workday && { workday: day.workday, ask: askOf(day.workday) }), orders: { ...day.read.summary, wavesUsed: day.read.waves.length, columns: day.read.columns, day: day.day },
         trials: seen.map((t, i) => ({ pickers: t.pickers, packers: t.packers, seed: t.seed, id: records[i].key ?? null, status: t.summary.status, packedAt: t.summary.packedAt ?? null })) };
       words.reading = output.reading = day.reading; // the first line of the answer: which column was read as what
+      if (day.room?.data.where) words.listRead = output.listRead = listRead(day.room.data, input.lang); // under the answer: how the list was read
       // The page's three rooms (lab/lib/race.js): which tries to trace again, as jobs, and the day to time them by. Only when asked:
       // the command line gives nothing more.
       if (ctx.onRace) {
@@ -140,11 +141,13 @@ const PEOPLE = {
     const topCtx = { hi, deadline: input.deadline === undefined ? null : typeof input.deadline === "number" ? `${input.deadline} min` : /^\d+(\.\d+)?$/.test(input.deadline) ? `${input.deadline} min` : input.deadline, withYear };
     const top = headline(parts.map((p) => ({ role: p.ask.role, day: p.ask.day, units: p.ask.units, decision: p.output ? p.output.decision : p.decision, why: p.why })), topCtx, input.lang); // the decision as saved (with originClock), as the page words it again (answerWords.js)
     const said = dayWords(input.lang), title = (p) => said.title(p.ask.role, p.ask.day, withYear);
-    const sections = parts.map((p) => ({ title: title(p), ...(p.words ? { words: p.words } : { said: said.skipped(p.why) }) }));
-    const output = { reading: parts[0].day.reading, answer: top, ctx: topCtx, parts: parts.map((p) => ({ role: p.ask.role, day: p.ask.day, units: p.ask.units, ...(p.output ?? { skipped: p.why, answer: said.skipped(p.why) }) })),
+    // The list is the same on every day: how it was read is said once, under the headline, not again in each day.
+    const read = parts.find((p) => p.output?.listRead)?.output.listRead ?? null, unread = ({ listRead: _, ...rest }) => rest;
+    const sections = parts.map((p) => ({ title: title(p), ...(p.words ? { words: unread(p.words) } : { said: said.skipped(p.why) }) }));
+    const output = { reading: parts[0].day.reading, answer: top, ...(read && { listRead: read }), ctx: topCtx, parts: parts.map((p) => ({ role: p.ask.role, day: p.ask.day, units: p.ask.units, ...(p.output ? unread(p.output) : { skipped: p.why, answer: said.skipped(p.why) }) })),
       orders: parts.at(-1).output?.orders ?? parts[0].output.orders, plan: { reason: q.plan.reason, days: q.split.days.length } };
     const answer = finish("people", input, output, allRecords, version);
-    return { ...answer, text: `${parts[0].day.reading}\n\n${joinText(top, sections, input.lang)}` };
+    return { ...answer, text: `${parts[0].day.reading}\n\n${joinText(read ? `${top}\n\n${read}` : top, sections, input.lang)}` };
   },
 };
 module.exports = [PEOPLE];

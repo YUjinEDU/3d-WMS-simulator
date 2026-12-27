@@ -4,6 +4,8 @@
 const FT = 0.3048;
 const rc = require("./roomCount"); // LIMITS: the form's range, written once
 const num = (n) => Math.round(n).toLocaleString("en-US");
+const ord = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
+const part = (v) => (/^\d+$/.test(String(v)) ? String(Number(v)) : String(v)); // "03" is bay 3; letters as written
 const EN = {
   len: (m, unit) => (unit === "ft" ? `${(m / FT).toFixed(m / FT >= 20 ? 0 : 1)} ft` : `${+m.toFixed(1)} m`),
   pct: (x) => { const a = Math.abs(100 * x); return `${a >= 1 ? a.toFixed(0) : a.toFixed(1)} %`; },
@@ -39,6 +41,11 @@ const EN = {
   listWay: (w, way) => `Your bays as you said: ${w.wayName(w, way)}.`,
   // people --room --where: the way taken when the list does not say it, and how far the other ways move this day's walking.
   listWaysWalk: (w, x) => `Your list does not say which end of an aisle is bay 1, nor whether odd and even bays face each other across it; taken: ${w.wayName(w, x.way)}. Read the other ways, the walking of this day is ${x.ways.matters ? `${w.signed(w, x.ways.lo)} to ${w.signed(w, x.ways.hi)}: say how your bays run` : "about the same"}.`,
+  // One of the visitor's own codes as it was read (roomWhere.js w.read), and where that puts it in the room (in: question.js
+  // whereData): the sentence under the answer, because a list read wrongly gives a confident wrong room.
+  listRead: (w, r) => `"${r.code}" was read as aisle ${part(r.aisle)}, bay ${part(r.bay)}, ${r.shelf === null ? "no shelf" : `shelf ${part(r.shelf)}`}${r.in ? `: in the room ${[
+    ...(r.in.aisles > 1 ? [`the ${ord(r.in.aisle)} of ${num(r.in.aisles)} aisles from the left`] : []), `the ${ord(r.in.fromPacking)} bay from packing`, ...(r.in.shelves > 1 ? [`the ${ord(r.in.shelf)} of ${num(r.in.shelves)} shelves`] : [])].join(", ")}` : ""}.${r.in ? ` ${w.listReadCheck}` : ""}`,
+  listReadCheck: "If your codes do not run so, this answer is for another room: say how they run with --parts and --numbering.",
   listLabels: (w, ex) => `Your codes name their own parts (like "${ex}") and are read by those names.`,
   listRoom: (w, r) => `Your list has ${w.count(r.aisles, "aisle", "aisles")} with up to ${w.count(r.bays.along, "bay", "bays")} and ${r.shelves} ${r.shelves === 1 ? "shelf" : "shelves"}. Measure two things: how long a bay is and how wide an aisle, and give them as --now "bay=1.2 width=1.5" (or length= for a whole aisle).`,
   listRoomSides: (w, r) => `If odd and even bays face each other across the aisle, that is ${w.count(r.bays.parity, "bay", "bays")} along each aisle, and bay= counts so; length= says it if not.`,
@@ -196,6 +203,7 @@ EN.page = {
   listRoom: (w, r) => `Your list has ${w.count(r.aisles, "aisle", "aisles")} with up to ${w.count(r.bays.along, "bay", "bays")} and ${r.shelves} ${r.shelves === 1 ? "shelf" : "shelves"}. Measure two things: how long a bay is and how wide an aisle.`,
   listRoomSides: (w, r) => `If odd and even bays face each other across the aisle, that is ${w.count(r.bays.parity, "bay", "bays")} along each aisle.`,
   listAskHow: () => "Say which part is which.",
+  listReadCheck: "If your codes do not run so, this answer is for another room: say how they run.",
   // On the page nothing is typed: the question without its setting (the form asks it).
   listSays: (s) => String(s).replace(/ (?:Add|Name it with|say so with) --column .*?(?: to say so)?\.(?= |$)/g, "").replace(/--column "(\w+)=([^"]*)"/g, '"$2" as the $1'),
   note: {
@@ -375,4 +383,4 @@ function text(r, lang = "en") {
 }
 
 EN.lessWord = "less"; EN.moreWord = "more";
-module.exports = { render, text, words, errorWords, changeWords, EN };
+module.exports = { render, text, words, errorWords, changeWords, partsText, EN };

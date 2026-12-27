@@ -56,7 +56,7 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = "./
   const { layout } = roomLayout(seen.floor, seen.initial.strategy), f = layout.floor, spec = seen.floor.spec;
   const scene = new Scene();
   scene.background = new Color(0xe4e6e9);
-  const room = buildRoom(layout, spec.levels), W = room.walls; // the walls as the form draws them (roomWalls.js)
+  const room = buildRoom(layout, spec.levels, seen.crew.pickers), W = room.walls; // the walls as the form draws them (roomWalls.js)
   scene.add(room.root);
   const packers = buildPackers(layout, room.root);
   const stock = new RoomStock(room.root, spec.productsPerShelf);
