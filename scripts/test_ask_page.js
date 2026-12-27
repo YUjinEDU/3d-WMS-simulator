@@ -198,7 +198,8 @@ for (const W of [EN, KO]) for (const { name, state } of STATES) {
     ok(m.assumed.open.length >= 3 && m.assumed.open.length <= 5 && m.assumed.more.length >= 6 && m.assumed.moreText === W.moreAssumed(m.assumed.more.length), `${W.lang} example: ${m.assumed.open.length} assumptions open, ${m.assumed.more.length} behind "${m.assumed.moreText}"`);
     ok(m.notCovered.open.length === 0 && m.notCovered.more.length === W.notCovered.length && m.notCovered.moreText === W.moreNotCovered(W.notCovered.length), `${W.lang}: what is not covered, behind one line`);
   }
-  ok(models["en:example"].assumed.open[0].startsWith("The warehouse is not yours") && models["ko:example"].assumed.open.every((a) => /[가-힣]/.test(a)), "the open assumptions: the warehouse first; Korean in Korean");
+  // What the visitor can change first (the crew), the warehouse among them (crewWords.js render's order since 2026-12-27).
+  ok(models["en:example"].assumed.open[0].startsWith("Packers: ") && models["en:example"].assumed.open.some((a) => a.startsWith("The warehouse is not yours")) && models["ko:example"].assumed.open.every((a) => /[가-힣]/.test(a)), "the open assumptions: the crew first, the warehouse open; Korean in Korean");
   // The notes of the reader: each example of noteWords.js is known and said in Korean, and the page's English names no setting.
   for (const n of require("../lab/lib/noteWords").NOTES) {
     const { pageNote } = require("../lab/lib/noteWords");

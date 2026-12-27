@@ -720,15 +720,15 @@
     "6 pickers, 4 packers, try 2: pickers got stuck in the aisles; this try counts as a failure, not as a time"
    ],
    "open": [
-    false,
     true,
     true,
     true,
     false,
     false,
     false,
-    true,
     false,
+    false,
+    true,
     false,
     false,
     false
@@ -837,15 +837,15 @@
     "피커 6명, 포장 인원 4명, 시도 2: 피커들이 통로에서 꼼짝 못 했습니다. 이 시도는 시간이 아니라 실패로 셉니다"
    ],
    "open": [
-    false,
     true,
     true,
     true,
     false,
     false,
     false,
-    true,
     false,
+    false,
+    true,
     false,
     false,
     false

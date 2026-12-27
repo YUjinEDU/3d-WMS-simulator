@@ -55,7 +55,7 @@ const WHY = {
       decision: { ...decision, deadlineMin, originClock: day.origin === null ? null : hhmm(day.origin) }, ...(day.workday && { workday: day.workday }), orders: { ...read.summary, wavesUsed: read.waves.length, columns: read.columns, day: day.day },
       trials: seen.map((t, i) => ({ arm: t.arm, seed: t.seed, id: records[i].key ?? null, status: t.summary.status })),
       // what the answer is worded from, as plain data: another language says it again (lab/lib/answerWords.js whyWordsOf)
-      ctx: { origin: day.origin, question, said: record((v) => [v.stock, v.layout, ...q.fileSentences(v, day)]) } };
+      ctx: { origin: day.origin, question, said: record((v) => [...q.fileSentences(v, day), v.stock, v.layout]) } }; // in the order of assumptions above
     const answer = finish("why", input, output, records, version);
     return { ...answer, text: text(said, input.lang) };
   },

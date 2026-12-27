@@ -47,7 +47,8 @@ function wordsOf(answer, lang = "en", { page = false } = {}) {
 /** The why answer (lab/tools/why.js) worded again: { answer, causes, table, assumptions, problems }. */
 function whyWordsOf(answer, lang = "en", { page = false } = {}) {
   const c = answer.ctx, r = why.render(answer.decision, { origin: c.origin, question: c.question, assumptions: fileOf(c.said, lang, page) }, lang);
-  const out = { answer: r.answer, causes: r.causes, table: r.table, assumptions: r.assumptions, problems: r.problems };
+  const day = answer.workday && words(lang).workday(answer.workday); // after the cause, as lab/tools/why.js says it
+  const out = { answer: day ? `${r.answer} ${day}` : r.answer, causes: r.causes, table: r.table, assumptions: r.assumptions, problems: r.problems };
   if (page) { out.assumptions = out.assumptions.map((a) => a.replace(/ ?\(by-demand\)/, "")); out.table = cells(out.table, lang); }
   return out;
 }
