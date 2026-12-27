@@ -219,8 +219,9 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = ans
   // quarter of it in 461066f's pictures).
   const near = new Vector3();
   function hideNear(keep) {
-    const c = camera.position, figures = [...people.pickers.map((u, k) => ({ g: u.rig, k })), ...packers.map((p) => ({ g: p.human.group, k: -1 }))];
-    for (const { g, k } of figures) { toWorld(g.position.x, 1.5, g.position.z, near); g.visible = k === keep || keep === null || near.distanceTo(c) > 2.2; }
+    // and anybody the follow view's cut would slice open: within the cut and a body's width beyond it (a packer's head was cut hollow, run 52121400446)
+    const clear = Math.max(2.2, camera.near + 1.0), c = camera.position, figures = [...people.pickers.map((u, k) => ({ g: u.rig, k })), ...packers.map((p) => ({ g: p.human.group, k: -1 }))];
+    for (const { g, k } of figures) { toWorld(g.position.x, 1.5, g.position.z, near); g.visible = k === keep || keep === null || near.distanceTo(c) > clear; }
   }
   // The follow view puts its person, feet to the label over the head, in the middle of what the bar and the card leave free (at
   // 390 px the card spans the width and covered the head and the label, run 52080260045), the label at least 6 px under them:
