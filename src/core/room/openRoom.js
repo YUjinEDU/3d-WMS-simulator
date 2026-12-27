@@ -80,7 +80,7 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = ans
   host.setAttribute("aria-label", t("room.label"));
   const view = el("div", { class: "room_view" }), bar = el("div", { class: "room_bar", role: "toolbar", "aria-label": t("room.views") });
   // the header: the wordmark back to the simulator's welcome (the page at the root of the site, people.js), the room, My orders back to the answer
-  const head = el("header", { class: "room_head" }, el("a", { class: "mark", href: `./?lang=${getLang()}` }, t("home.title")), el("h1", {}, t("room.label")), el("a", { class: "orders", href: home, "data-orders": "" }, t("nav.orders")));
+  const head = el("header", { class: "room_head" }, el("a", { class: "mark", href: `./?lang=${getLang()}` }, t("brand.full")), el("h1", {}, t("room.label")), el("a", { class: "orders", href: home, "data-orders": "" }, t("nav.orders")));
   host.append(view, head, bar);
   const barBottom = () => (bar.offsetTop + bar.offsetHeight) || 90; // what the header and the row cover at the top
   // the card goes under the row, which wraps on a phone once its clock and words are filled in (in Korean at 390 px it went from one
