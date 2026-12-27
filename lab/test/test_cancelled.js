@@ -78,6 +78,15 @@ ok("an order's time on its first row only, that row cancelled: the claim is the 
     const [a, b] = t.items; assert.equal(a.sku, "SKU2"); assert.ok(Number.isFinite(a.time) && b.time - a.time === 10, `${col}: ${a.time} and ${b.time}`);
   }
 });
+ok("a day cut from a file of several days keeps the time of a line whose order's first row went", () => {
+  const { splitDays } = require("../lib/orderDay");
+  for (const first of ["2,2026-12-01 08:00,cancelled", "0,2026-12-01 08:00,active", "-2,2026-12-01 08:00,active"]) {
+    const text = `order_id,sku,qty,order_time,Item Claim Status\nA,SKU1,${first}\nA,SKU2,3,,active\nB,SKU3,7,2026-12-01 08:10,active\nC,SKU1,1,2026-12-02 09:00,active\n`;
+    const cut = splitDays(text, { day: "2026-12-01" }); assert.deepEqual(cut.errors, [], first);
+    const t = readTable(cut.text); assert.deepEqual(t.errors, [], first); assert.equal(units(t), 10, first);
+    const [a, b] = t.items; assert.equal(a.sku, "SKU2"); assert.equal(b.time - a.time, 10, first);
+  }
+});
 ok("a refund, a return, a request not granted and a withdrawn request stay", () => {
   const t = read(REFUNDED); assert.equal(orders(t), 3); assert.equal(t.cancelled, undefined); assert.ok(!t.notes.some((s) => /cancelled/.test(s)));
   const n = read(NAVER.replace(/\n(N1,취소완료.*)\n/, "\n").replace(/\nN5.*\n/, "\n")); assert.equal(orders(n), 4); assert.equal(n.cancelled, undefined);
