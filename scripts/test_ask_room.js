@@ -73,12 +73,12 @@ const FILES = {
 
 // ---------- address ----------
 {
-  const st = { unit: "ft", now: { aisles: 8, bays: 10, widthM: 1.5, levels: 4, perShelf: 6, carry: 24, pace: 72.5 }, where: "fronts", change: { aisles: 9, bays: 9 } };
+  const st = { unit: "ft", now: { aisles: 8, bays: 10, widthM: 1.5, levels: 4, perShelf: 6, carry: 24, pace: 72.5, packing: "left" }, where: "fronts", change: { aisles: 9, bays: 9 } };
   const q = Room.searchWith(rc, "?lang=ko&room=old&x=1", st);
-  ok(q === "?lang=ko&x=1&room=8-12-1.5-4-6-ft-f-c24-p72.5&then=9-10.8-1.5-4-6-u", `address: ${q}`);
+  ok(q === "?lang=ko&x=1&room=8-12-1.5-4-6-ft-f-c24-p72.5-tl&then=9-10.8-1.5-4-6-u-tl", `address: ${q}`);
   const back = Room.startState(rc, q, 100);
   assert.deepEqual([back.unit, back.now, back.where, back.change], [st.unit, st.now, st.where, st.change], "address: the same rooms back"); checks++;
-  for (const bad of [...HOSTILE, "8-12-1.5-4-6-m-u-c0", "99-12-1.5-4-6", "8-12.5-1.5-4-6", "8-12-9-4-6", "8-12-1.5-4-6-m-z", "%E0%A4%A", "8-12-1.5-4-6-m-u-c1000", "8-12-1.5-4-6-m-u-p0", "8-12-1.5-4-6-m-u-p1001", "8-12-1.5-4-6-m-u-p7.25", "8-12-1.5-4-6-m-u-p-c4"]) {
+  for (const bad of [...HOSTILE, "8-12-1.5-4-6-m-u-c0", "99-12-1.5-4-6", "8-12.5-1.5-4-6", "8-12-9-4-6", "8-12-1.5-4-6-m-z", "%E0%A4%A", "8-12-1.5-4-6-m-u-c1000", "8-12-1.5-4-6-m-u-p0", "8-12-1.5-4-6-m-u-p1001", "8-12-1.5-4-6-m-u-p7.25", "8-12-1.5-4-6-m-u-p-c4", "8-12-1.5-4-6-m-u-tm", "8-12-1.5-4-6-m-u-tl-p5"]) {
     const s2 = Room.startState(rc, `?room=${encodeURIComponent(bad)}&then=${encodeURIComponent(bad)}`, 260);
     ok(s2.note && s2.guessed && JSON.stringify(s2).indexOf("<") < 0 && !s2.change.aisles, `address ${bad}: not dropped and said`);
   }
@@ -285,6 +285,31 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
     }
     wholeText(p, `${lang} pace`);
   }
+  // Where the packing table stands: three choices; the room, the address, people and the drawing follow; in "What if" a moved
+  // table is a change of its own (the products on the same shelves), and a shelf changed after it drops it (one at a time).
+  {
+    const p = page("example", { lang, people: true }), table = () => p.byClass("rm-table").filter((n) => n.tagName === "rect")[0];
+    const mid = +table().attributes.x;
+    ok(p.doc.byId("rm-table-middle").checked && p.api.payload().room.packing === undefined && !/-t[lr]/.test(p.location.search), `${lang} table: not in the middle at first`);
+    const left = p.doc.byId("rm-table-left"); left.checked = true; left.fire("change"); p.run();
+    ok(p.api.payload().room.packing === "left" && /-tl(&|$)/.test(p.location.search) && +table().attributes.x < mid && p.one("rm-round").textContent !== "", `${lang} table: left not in the room, the address or the drawing (${table().attributes.x} against ${mid})`);
+    ok(page("example", { lang, search: p.location.search }).doc.byId("rm-table-left").checked, `${lang} table: not read back from the address`);
+    p.press(p.one("rm-people")); ok(p.asked.at(-1).room.packing === "left", `${lang} table: not sent with the people button`);
+    const mid2 = p.doc.byId("rm-table-middle"); mid2.checked = true; mid2.fire("change"); p.run();
+    const r = p.ready()[3];
+    ok(r.textContent === W.ready.tableEnd && !r.disabled, `${lang} table: no ready change that moves it`);
+    p.press(r);
+    const f = Room.readOrders(lab, { text: FILES.example }), st = p.api.state(), both = Room.countBoth(lab, st, f), line = Room.lineOf(lab, lang, st, f);
+    const ids = (c) => { const pl = rc.placesOf(c.room, c.geometry); return JSON.stringify([...c.slotOf].map(([k, sl]) => [k, pl.locs[Math.floor(sl / c.room.productsPerShelf)].id]).sort()); };
+    ok(st.change.packing === "left" && /then=[^&]*-tl/.test(p.location.search) && p.one("rm-products-then").textContent === W.tableThen.left, `${lang} table moved: not the change, or not said`);
+    ok(both.then.count.ok && ids(both.then.count) === ids(both.now.count) && both.then.count.walking.metres !== both.now.count.walking.metres, `${lang} table moved: the products did not stay on their shelves, or the walk did not move`);
+    ok(line.kind !== "refused" && say(p) === line.text, `${lang} table moved: the line not the rooms tool's: "${say(p)}"`);
+    p.press(p.doc.find((n) => n.attributes["aria-label"] === `${W.colThen}: ${W.fields.aisles.more}`));
+    ok(p.api.state().change.packing === undefined && p.api.state().change.aisles !== undefined && p.ready()[3].attributes["aria-pressed"] === "false", `${lang} table: a shelf changed after the table moved did not drop it`);
+    const lst = Room.readyOf(rc, { ...st, now: { ...st.now, packing: "right" }, change: {} }, f)[3];
+    ok(lst.id === "tableMiddle" && lst.change.packing === "middle", `${lang} table at an end: the ready change is not back to the middle`);
+    wholeText(p, `${lang} table`);
+  }
   // Without a file the room has no pace of its own: no placeholder, and only the plain questions back.
   {
     const p = page(null, { lang }), ask = () => p.doc.byId("rm-pace-ask").textContent;
@@ -462,8 +487,9 @@ function timing() {
   // 69,000 for the button that makes room for the file's products and the people button that waits for it; 70,000 (2026-12-27)
   // for "Try a change" (whatIf) and the changed room's people button; 74,000 (2026-12-27) for the question how fast people pick; 76,000
   // (2026-12-27) for "Packing" written only inside the walls, the bar in feet and the notes under the drawing; 77,000
-  // (2026-12-27) for a slow pace counted and said, and what one line of the file is, beside the question.
-  ok(bytes[0] + bytes[1] < 77000, `room.js and room.css are ${bytes[0] + bytes[1]} bytes, more than 77,000`);
+  // (2026-12-27) for a slow pace counted and said, and what one line of the file is, beside the question; 79,000 (2026-12-27)
+  // for where the packing table stands (three choices, a ready change, the products kept on their shelves when it moves).
+  ok(bytes[0] + bytes[1] < 79000, `room.js and room.css are ${bytes[0] + bytes[1]} bytes, more than 79,000`);
   console.log(`room.js ${bytes[0]} and room.css ${bytes[1]} bytes; a key press ${times[15].toFixed(1)} ms (median of 30, the example)`);
   console.log(`test_ask_room: ${checks} checks passed`);
 }

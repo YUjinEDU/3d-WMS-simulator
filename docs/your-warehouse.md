@@ -67,7 +67,7 @@ It opens on a finished example. Under **Try your own orders and warehouse**:
 1. **Your orders.** Drop your order file on the dashed box (CSV or Excel; it stays on your computer), and, if you have one, type the deadline.
    Without a file you can still describe a room: the page then plays the example's orders in it.
 2. **Your warehouse.** Press *Describe your warehouse*. The form opens with a first guess; the drawing follows every number you change.
-   Fill in 1 to 5 of the table with the **+** and **−** buttons or by typing (metres or feet), then step 2 *What people carry, and how fast* (6; the lines an hour may stay empty) and the
+   Fill in 1 to 5 of the table with the **+** and **−** buttons or by typing (metres or feet), then step 2 *People and packing* (6; the lines an hour may stay empty, the packing table is in the middle until you say otherwise) and the
    question about the best sellers (7).
 
    <img src="img/your-warehouse/form-en.png" alt="The room form of the answer page: the plan of the room at the top, five numbers (aisles, length, width, shelves, products on a shelf), the question about the best sellers, what people carry, and below them the line with the number of places and the button How many people does this room need?" width="480">
@@ -176,12 +176,13 @@ node lab/cli.js rooms lab/samples/people/morning_peak.csv --now "aisles=12 lengt
 
 ## 4. My room is not like that
 
-The tool counts **one rectangular block**: parallel aisles with shelves on both sides, a cross aisle at the back and at the front, packing in the middle of the front wall.
-The form says it too: "Two blocks, an L-shape or packing at the side cannot be drawn here yet." For each shape that is not that, what comes nearest, and which way the answer is wrong.
+The tool counts **one rectangular block**: parallel aisles with shelves on both sides, a cross aisle at the back and at the front, packing on the front wall (in the middle, or at the end of the first or the last aisle).
+The form says it too: "Two blocks or an L-shape cannot be drawn here yet." For each shape that is not that, what comes nearest, and which way the answer is wrong.
 
 - **Two blocks (two halls, a wall with a door between).** Nearest today: one block with all the aisles; each aisle as long as the typical one. The answer errs: **Low:** the walk between the blocks, and through the door, is not in it. If the blocks are in different buildings it cannot be done: run each on its own orders.
 - **An L.** Nearest today: a rectangle with the same number of aisles, each as long as the average aisle (weigh by where the best sellers stand). The answer errs: **Slightly low:** the walk round the corner is not in it. How much depends on the arm; not measured.
-- **Packing at the side or in a corner.** Nearest today: the tool always puts packing in the middle of the front wall. The answer errs: **Low:** each round gains the walk from the middle of the front to your table and back. Arithmetic: with 8 aisles (about 20 m across), a table in the corner adds about 20 m, 17 s, to every round. It cannot be set.
+- **Packing in a corner of the front wall.** Choose it in step 2: the end of aisle 1, the middle or the end of the last aisle; the drawing, the walk and the people follow. With 8 aisles (about 20 m across), a table in the corner adds about 20 m, 17 s, to every round against the middle. In *What if I change it?* a moved table is a change of its own: the products stay on their shelves.
+- **Packing on a side wall.** Nearest today: the end of the front wall nearer it. The answer errs: **Low:** the walk along the side wall to your table is not in it.
 - **Shelves along the walls only.** Nearest today: count every walkway as an aisle (even with one shelf side) and halve *products on one shelf*, so that the places are as many as yours. Do **not** pair two walls into one aisle. The answer errs: About right. Paired, the count walks 28 % less on `single_lines` (8 one-sided walkways of 7.2 m against 4 two-sided aisles) than counting each walkway.
 - **Pallets on the floor.** Nearest today: 1 shelf, 1 product on a shelf (one pallet to a 1.2 m bay), width 2.4 m, and `--unitSec 4.3` for whole cases (command line). The answer errs: **Low:** no forklift or pallet jack, no waiting for a pallet to be brought down; aisles wider than 2.4 m cannot be given.
 - **Two storeys.** Nearest today: cannot be done. *Shelves one above the other* are shelves, not a second floor with stairs. The answer errs: If you count only the floor where most picks happen, **low** by the trips to the other floor.

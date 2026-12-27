@@ -77,6 +77,8 @@ const STATES = [
   ["candles-sellers-ko", "?file=candles&room=4-3.6-1.2-3-6-m-u&lang=ko", "ready:2", "all"], // and its changed room
   ["candles-guess", "?file=candles", "carry:basket", "some"],
   ["example-pace", "?file=example", "carry:cart pace:400", "some"],
+  ["example-table", "?file=example", "table:left", "some"],
+  ["example-table-moved", "?file=example", "ready:3", "some"],
   ["us", "?file=example&locale=en-US", null, "narrow"],
   ["hostile", `?file=hostile&room=${encodeURIComponent(HOSTILE[0])}&then=${encodeURIComponent(HOSTILE[1])}`, null, "narrow"],
 ];
@@ -116,7 +118,7 @@ else (async () => {
         const [k, v] = a.split(":");
         if ((k === "ready" || k === "whatif") && await ev("document.querySelector('.rm-whatif').getAttribute('aria-expanded') !== 'true'")) await click(".rm-whatif");
         const done = k === "ready" ? await click(`.rm-readies .rm-ready:nth-of-type(${+v + 1})`) : k === "where" ? await click(`#rm-where-${v}`) : k === "unit" ? await click(`.rm-unit-choice[data-unit="${v}"]`)
-          : k === "carry" ? await click(`#rm-carry-${v}`) : k === "pace" ? await typeIn("rm-pace", v) : k === "whatif";
+          : k === "carry" ? await click(`#rm-carry-${v}`) : k === "pace" ? await typeIn("rm-pace", v) : k === "table" ? await click(`#rm-table-${v}`) : k === "whatif";
         assert.ok(done, `${a}: nothing to press`);
         await waitFor(settled, 20000);
       }

@@ -25,6 +25,8 @@
   // PACE_MAX (as the rooms tool), and asks back, without refusing, below `slow` or above what shelf pickers do with a basket
   // or a cart (a cart: more than 12 pieces a round, as the drawing tells them apart).
   const PACE_MAX = 1000, PACE_ASK = { slow: 15, basket: 150, cart: 300 };
+  // Where the packing table stands on the front wall (roomCount packing): left is aisle 1's end, as the drawing has it.
+  const SIDES = ["left", "middle", "right"], SHAPE = ["aisles", "bays", "widthM", "levels", "perShelf"];
 
   // ---------- the numbers ----------
 
@@ -69,24 +71,24 @@
   }
 
   /** The form's room -> roomCount's form. */
-  const formOf = (rc, s) => ({ aisles: s.aisles, aisleLengthM: +(s.bays * rc.PILOT.bayLen).toFixed(1), aisleWidthM: s.widthM, levels: s.levels, productsPerShelf: s.perShelf });
+  const formOf = (rc, s) => ({ aisles: s.aisles, aisleLengthM: +(s.bays * rc.PILOT.bayLen).toFixed(1), aisleWidthM: s.widthM, levels: s.levels, productsPerShelf: s.perShelf, ...(s.packing && s.packing !== "middle" && { packing: s.packing }) });
   /** The room as the callback and the address give it: roomCount's form with what people carry (pieces on one round) and how
    * fast they pick (order lines one person picks in an hour); null: not said. */
   const roomOf = (rc, s) => ({ ...formOf(rc, s), carry: s.carry ?? null, pace: s.pace ?? null });
   const carryOf = (rc, s) => s.carry || rc.TOTE_UNITS;
   const placesIn = (s) => s.aisles * 2 * s.bays * s.levels * s.perShelf;
   /** The room after the change: the room now with what changes (change holds only the keys that differ). */
-  const thenOf = (st) => { const t = { ...st.now }; for (const k of ["aisles", "bays", "widthM", "levels", "perShelf"]) if (st.change[k] !== undefined) t[k] = st.change[k]; return t; };
+  const thenOf = (st) => { const t = { ...st.now }; for (const k of [...SHAPE, "packing"]) if (st.change[k] !== undefined) t[k] = st.change[k]; return t; };
   const changed = (st) => Object.keys(st.change).length > 0;
 
   /** One room in the address: aisles-length-width-shelves-perShelf in metres, then the unit and a letter for the products,
-   * then what people carry (c24) and their lines an hour (p72) when said. */
-  function encode(rc, s, tail) { return [s.aisles, +(s.bays * rc.PILOT.bayLen).toFixed(1), s.widthM, s.levels, s.perShelf, ...tail, ...(s.carry ? [`c${s.carry}`] : []), ...(s.pace ? [`p${s.pace}`] : [])].join("-"); }
+   * then what people carry (c24), their lines an hour (p72) and the packing table at an end (tl, tr) when said. */
+  function encode(rc, s, tail) { return [s.aisles, +(s.bays * rc.PILOT.bayLen).toFixed(1), s.widthM, s.levels, s.perShelf, ...tail, ...(s.carry ? [`c${s.carry}`] : []), ...(s.pace ? [`p${s.pace}`] : []), ...(s.packing && s.packing !== "middle" ? [`t${s.packing[0]}`] : [])].join("-"); }
   /** The address back to a room, or null when it is not one the form can hold (whatever it says, nothing of it is shown). */
   function decode(rc, text) {
-    const L = limitsOf(rc), x = /^(\d{1,3})-(\d{1,3}(?:\.\d)?)-(\d(?:\.\d{1,2})?)-(\d{1,2})-(\d{1,3})(?:-(m|ft))?(?:-([bfsuc]))?(?:-c(\d{1,3}))?(?:-p(\d{1,4}(?:\.\d)?))?$/.exec(String(text || ""));
+    const L = limitsOf(rc), x = /^(\d{1,3})-(\d{1,3}(?:\.\d)?)-(\d(?:\.\d{1,2})?)-(\d{1,2})-(\d{1,3})(?:-(m|ft))?(?:-([bfsuc]))?(?:-c(\d{1,3}))?(?:-p(\d{1,4}(?:\.\d)?))?(?:-t([lr]))?$/.exec(String(text || ""));
     if (!x) return null;
-    const room = { aisles: +x[1], bays: Math.round(+x[2] / L.bay), widthM: +x[3], levels: +x[4], perShelf: +x[5], carry: x[8] ? +x[8] : null, pace: x[9] ? +x[9] : null };
+    const room = { aisles: +x[1], bays: Math.round(+x[2] / L.bay), widthM: +x[3], levels: +x[4], perShelf: +x[5], carry: x[8] ? +x[8] : null, pace: x[9] ? +x[9] : null, packing: x[10] === "l" ? "left" : x[10] === "r" ? "right" : "middle" };
     if (room.carry !== null && !(room.carry >= 1 && room.carry <= CARRY_MAX)) return null;
     if (room.pace !== null && !(room.pace >= 1 && room.pace <= PACE_MAX)) return null;
     const inside = (v, [lo, hi]) => Number.isInteger(v) && v >= lo && v <= hi;
@@ -98,7 +100,7 @@
   /** The state from the address (?room=, ?then=), or a guess. note: the address had a room the form cannot read. unit: the guess from the browser. */
   function startState(rc, search, products, unit) {
     const p = parseSearch(search), now = p.room ? decode(rc, p.room) : null, then = now && p.then ? decode(rc, p.then) : null;
-    const st = { unit: (now && now.unit) || unit || "m", now: now ? now.room : { ...guess(rc, products), carry: null, pace: null }, where: now && WHERE.includes(now.products) ? now.products : "unknown", change: {}, guessed: !now, note: "room" in p && !now };
+    const st = { unit: (now && now.unit) || unit || "m", now: now ? now.room : { ...guess(rc, products), carry: null, pace: null, packing: "middle" }, where: now && WHERE.includes(now.products) ? now.products : "unknown", change: {}, guessed: !now, note: "room" in p && !now };
     if (then) st.change = diffOf(st.now, then.room, then.products && then.products !== "unknown" && then.products !== "scattered" ? then.products : null);
     return st;
   }
@@ -114,7 +116,7 @@
   }
   function diffOf(now, then, products) {
     const c = {};
-    for (const k of ["aisles", "bays", "widthM", "levels", "perShelf"]) if (then[k] !== now[k]) c[k] = then[k];
+    for (const k of [...SHAPE, "packing"]) if ((then[k] ?? "middle") !== (now[k] ?? "middle")) c[k] = then[k];
     if (products) c.products = products;
     return c;
   }
@@ -159,6 +161,12 @@
     if (!file) return { now: { places: placesIn(st.now), room: now }, then: { places: placesIn(thenOf(st)), room: then } };
     const pl = placesFor(st.where, file), day = file.day, a = rc.countRoom(now, day, pl), to = st.change.products;
     let b;
+    // The table moved: the products stay on their shelves (roomCount compareRooms, a list of the places of the room now).
+    if (st.change.packing && a.ok) {
+      const pl0 = rc.placesOf(a.room, a.geometry), list = {};
+      for (const [p, s] of a.slotOf) list[p] = pl0.locs[Math.floor(s / a.room.productsPerShelf)].id;
+      b = rc.countRoom(then, day, { rule: "given", list });
+    } else
     // closed up as the rooms tool closes them up (roomCount closeUpOf: the products nobody ordered spread between the ordered ones)
     if (to === "closed-up") b = pl.rule === "scattered" && a.ok ? rc.countRoom(then, day, pl, rc.closeUpOf(a)) : rc.countRoom(then, day, pl);
     else if (to) b = rc.countRoom(then, day, placesFor(to, file));
@@ -169,7 +177,7 @@
   /** The first line of the rooms tool for the two rooms (rooms.js compare, roomWords.js render): slower, so asked after a pause. */
   function lineOf(lab, lang, st, file) {
     const w = lab.roomWords.words(lang, { page: true }), unit = st.unit;
-    const spec = (s) => ({ aisles: s.aisles, length: `${+(s.bays * lab.rc.PILOT.bayLen).toFixed(1)}m`, width: `${s.widthM}m`, shelves: s.levels, perShelf: s.perShelf });
+    const spec = (s) => ({ aisles: s.aisles, length: `${+(s.bays * lab.rc.PILOT.bayLen).toFixed(1)}m`, width: `${s.widthM}m`, shelves: s.levels, perShelf: s.perShelf, ...(s.packing && s.packing !== "middle" && { packing: s.packing }) });
     try {
       // How fast people pick goes with the room now (the same people after the change): seconds a pick from the first day there.
       const now = lab.rooms.readRoom({ ...spec(st.now), products: whereCounted(st, file), unit, ...(st.now.pace && { pace: st.now.pace }) });
@@ -180,6 +188,7 @@
       if (st.change.levels !== undefined) then.shelves = all.shelves;
       if (st.change.perShelf !== undefined) then.perShelf = all.perShelf;
       if (st.change.products) then.products = st.change.products;
+      if (st.change.packing) then.packing = st.change.packing;
       // What people carry goes to the count as toteUnits (not chosen: the count's own tote); d.toteUnits says what was counted.
       const carry = st.now.carry || null, d = lab.rooms.compare(file.inputs, now, lab.rooms.readRoom({ ...then, unit }, now), { toteUnits: carry });
       const notCarried = carry !== null && d.toteUnits !== carry;
@@ -200,7 +209,10 @@
     const wider = n.widthM < L.widthM[1] - 1e-9 ? { widthM: r1(Math.min(L.widthM[1], n.widthM + 0.5)) } : null;
     // Best sellers need other days of the file; with one day (or best sellers there already) the products closed up instead.
     const sellers = file && !file.oneDay && st.where !== "beside-packing";
-    return [{ id: "aisle", change: aisle }, { id: "wider", change: wider }, { id: sellers ? "sellers" : "closedUp", change: file ? { products: sellers ? "beside-packing" : "closed-up" } : null }];
+    // The table moved, alone (the count refuses it together with a change of the shelves): to aisle 1's end, or back to the middle.
+    const end = (n.packing ?? "middle") === "middle";
+    return [{ id: "aisle", change: aisle }, { id: "wider", change: wider }, { id: sellers ? "sellers" : "closedUp", change: file ? { products: sellers ? "beside-packing" : "closed-up" } : null },
+      { id: end ? "tableEnd" : "tableMiddle", change: { packing: end ? "left" : "middle" } }];
   }
   const same = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
 
@@ -232,7 +244,7 @@
       for (let b = 0; b < room.bays; b++) { const k = `${i} ${side} ${b}`; faces.push({ x, y: y0 + b * B.bayLen, w: d, h: B.bayLen, v: value.has(k) ? value.get(k) : null }); }
     }
     const front = oy + g.rackX1 + B.frontCross, io = ox + g.ioZ, tableW = Math.min(2.4, g.widthM / 3), at = (p) => [ox + p[0], oy + p[1]];
-    const table = { x: io - tableW / 2, y: front + 2, w: tableW, h: 0.8 };
+    const table = { x: Math.min(Math.max(io - tableW / 2, ox + 0.2), ox + g.widthM - 0.2 - tableW), y: front + 2, w: tableW, h: 0.8 }; // at an end, inside the walls
     // The round: from the table to the front cross aisle, through the aisles, and back (its metres are the count's, legs at packing included).
     const route = round && round.points.length ? [[io, table.y], ...round.points.map(at), [io, table.y]] : null;
     const stand = route && round.at.length ? at(round.at[0]) : [ox + g.rows[Math.max(0, g.ioRow)], y0 + len * 0.45];
@@ -429,10 +441,10 @@
       intro: file && file.error ? W.unread(file.error) : ok ? (st.guessed ? W.guessed(w.num(ok.products)) : W.yours(w.num(ok.products))) : W.noFile,
       note: st.note ? W.addressNote : null, cannot: W.cannot, oneDay: ok && ok.oneDay ? W.whereOneDay : null, askWhere: !!ok && !ok.oneDay,
       now: side(both.now, false, rNow), then: side(both.then, true, rThen), ready: readyOf(rc, st, ok).map((r) => ({ ...r, text: W.ready[r.id], pressed: !!r.change && changed(st) && same(r.change, st.change) })),
-      productsThen: st.change.products ? W.productsThen[st.change.products] : null, changed: changed(st),
+      productsThen: st.change.products ? W.productsThen[st.change.products] : st.change.packing ? W.tableThen[st.change.packing] : null, changed: changed(st),
       range: Object.fromEntries(KEYS.map((k) => [k, rangeText(rc, k, unit, w)])),
       values: { now: Object.fromEntries(KEYS.map((k) => [k, valueText(k, st.now, unit)])), then: Object.fromEntries(KEYS.map((k) => [k, valueText(k, thenOf(st), unit)])) },
-      counted: w.counted, carry: carryModel(W, w, rc, st, ok),
+      counted: w.counted, carry: carryModel(W, w, rc, st, ok), packing: st.now.packing ?? "middle",
       // the pace as people count it: "I don't know" is best sellers beside packing there (question.js placesFor), when the file tells them
       pace: paceModel(W, w, lab, st, ok, ok && !ok.oneDay && st.where === "unknown" ? rc.countRoom(both.now.room, ok.day, { rule: "sellers" }) : both.now.count),
     };
@@ -640,6 +652,9 @@
       update(paceInput);
     });
     const paceBox = el("div", { class: "rm-pace" }, el("label", { for: "rm-pace", class: "rm-field-label" }, W.pace.label), paceInput, paceHelp, paceLines, paceAsk);
+    // Where the packing table stands: three choices; the drawing, the round and the address follow.
+    const sides = SIDES.map((v) => { const r = el("input", { type: "radio", name: "rm-table", id: `rm-table-${v}`, value: v }); r.addEventListener("change", () => { if (r.checked) { apply("now", { packing: v }); update(); } }); return { v, r }; });
+    const tableSet = el("fieldset", { class: "rm-where rm-table" }, el("legend", null, W.table.legend), sides.map(({ v, r }) => el("label", { for: `rm-table-${v}`, class: "rm-choice" }, r, el("span", null, W.table[v]))));
     const where = WHERE.map((v) => { const r = el("input", { type: "radio", name: "rm-where", id: `rm-where-${v}`, value: v }); r.addEventListener("change", () => { if (r.checked) { st.where = v; st.guessed = false; if (st.change.products === v) delete st.change.products; update(); } }); return { v, r }; });
     const whereSet = el("fieldset", { class: "rm-where" }, el("legend", null, W.where.legend), where.map(({ v, r }) => el("label", { for: `rm-where-${v}`, class: "rm-choice" }, r, el("span", null, W.where[v]))));
     const oneDay = el("p", { class: "rm-note" });
@@ -672,7 +687,7 @@
       el("div", { class: "rm-body" }, el("div", { class: "rm-side" }, stage, el("div", { class: "rm-small" }, floorP, shadesP, key, countedP, cannotP)),
         el("div", { class: "rm-steps" },
           stepOf(1, W.steps.room, el("form", { class: "rm-form" }, cols, KEYS.map(row)), whereSet, oneDay),
-          stepOf(2, W.steps.carry, carrySet, paceBox),
+          stepOf(2, W.steps.carry, carrySet, paceBox, tableSet),
           // Step 3 is the answer: what the room holds and walks in two lines, then the question of the people it needs.
           stepOf(3, W.steps.answer, fitP, makeRoom, roundP, people && peopleShort, people && o.beforePeople, people),
           el("section", { class: "rm-stepbox rm-whatif-box" }, toggle, panel)))));
@@ -696,7 +711,7 @@
     }
     function apply(which, v) {
       if (which === "now") { Object.assign(st.now, v); for (const k of Object.keys(v)) if (st.change[k] === st.now[k]) delete st.change[k]; st.guessed = false; }
-      else for (const [k, x] of Object.entries(v)) { if (x === st.now[k]) delete st.change[k]; else st.change[k] = x; }
+      else { if (st.change.packing) delete st.change.packing; for (const [k, x] of Object.entries(v)) { if (x === st.now[k]) delete st.change[k]; else st.change[k] = x; } } // one at a time: a shelf changed drops a table moved
     }
     function payload() {
       const s = live(), t = changed(s) ? formOf(rc, thenOf(s)) : null;
@@ -719,6 +734,7 @@
       toggle.setAttribute("aria-expanded", String(open));
       stage.setAttribute("class", `rm-stage${open ? " rm-two" : ""}`);
       for (const { v, r } of where) r.checked = st.where === v;
+      for (const { v, r } of sides) r.checked = m.packing === v;
       m.carry.choices.forEach((c, i) => {
         carry[i].r.checked = otherOn ? c.id === "other" : c.checked && c.id !== "other";
         carry[i].more.textContent = [c.holds, c.orders].filter(Boolean).join(", ");

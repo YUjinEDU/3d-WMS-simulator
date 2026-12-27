@@ -107,7 +107,7 @@ seconds a pick they give, or the engine's own lines an hour in that room, and th
 
 ## 4. The question in the form (`src/ask/room.js`, 2026-12-27)
 
-Step 2 of "Your warehouse" (now *What people carry, and how fast*) asks after what people carry: "How many order lines does
+Step 2 of "Your warehouse" (now *People and packing*) asks after what people carry: "How many order lines does
 one person pick in an hour?", one number field, and under it "Yesterday's lines divided by the picking hours. Usual: 50 to
 100 from shelves." Empty is not said. The field takes 1 to 1000 with one decimal (a comma or a point); anything else is
 said under it and counts as not said.
