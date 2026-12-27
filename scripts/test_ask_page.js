@@ -586,13 +586,16 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
       calls.length = 0;
       const changed = { room: cart, unit: "m", guessed: false, then: { ...cart, aisles: 9 }, thenWhere: "scattered" };
       said.onPeople(changed, "now"); await settle();
+      // the changed room's answer: its chart rows at 4 packers, the answer's own crew 3 with 2 (the line names that crew, not a row)
+      reply = () => answer().then((a) => { const d = a.decision; d.chartPackers = 4; d.rows = d.rows.map((r) => ({ ...r, packers: 4, packed: r.packed && { ...r.packed, mean: r.packed.mean - 30 } })); d.crew = { ...d.crew, packed: { ...d.crew.packed, mean: 300 } }; return a; });
       said.onPeople(changed, "then"); await settle();
+      reply = answer;
       const label = () => find((n) => n.attributes && n.attributes.class === "label").textContent;
       ok(calls.length === 2 && calls[0].options.room.aisles === 7 && calls[1].options.room.aisles === 9 && calls[1].options.room.products === "scattered" && calls[1].f.file === file,
         `changed room: the same file asked in the room and in the changed room (${calls.map((c) => c.options.room && c.options.room.aisles)})`);
       ok(label() === EN.roomLabel("주문.csv") + EN.changedRoom, `changed room: the label says so ("${label()}")`);
-      const d = SAVED.example.decision, crew = RW.crewAt(d.shown, "12:24");
-      ok(said.afterThen.textContent === RW.bothRooms(crew, crew), `changed room: both rooms said under the button ("${said.afterThen.textContent}")`);
+      const d = SAVED.example.decision;
+      ok(said.afterThen.textContent === RW.bothRooms(RW.crewAt(d.crew.pickers, d.crew.packers, "12:24"), RW.crewAt(d.crew.pickers, d.crew.packers, "12:37")), `changed room: both rooms said under the button ("${said.afterThen.textContent}")`);
       pick(find); await settle();
       ok(calls.length === 3 && calls[2].options.room.aisles === 7 && label() === EN.roomLabel("주문.csv"), `changed room: a later file is asked in the room as it is (${calls[2] && calls[2].options.room.aisles}, "${label()}")`);
       said.onRoom({ room: { ...cart, aisles: 8 }, unit: "m", guessed: false, then: changed.then });

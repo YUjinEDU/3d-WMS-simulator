@@ -16,7 +16,7 @@
       const input = el("input", { id: `ask-${k}`, type: "text", inputmode: "numeric", autocomplete: "off", size: "6", "aria-describedby": `ask-${k}-hint` });
       input.value = given[k] || wd[k] || "";
       const hint = el("span", { id: `ask-${k}-hint`, class: "hint" }, W[`times${CAP[k]}Hint`]);
-      return { k, input, hint, p: el("p", { class: "field" }, el("label", { for: `ask-${k}` }, W[`times${CAP[k]}`]), input, hint) };
+      return { k, input, hint, p: el("div", { class: "field" }, el("label", { for: `ask-${k}` }, W[`times${CAP[k]}`]), input, hint) };
     });
     const button = el("button", { type: "button", class: "primary" }, W.timesRun);
     button.addEventListener("click", () => {
