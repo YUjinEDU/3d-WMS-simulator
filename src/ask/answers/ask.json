@@ -1,5 +1,5 @@
 {
- "refused": "this order file cannot be used yet:\n- Is the order number in \"transaction\" (90775, 90776) or \"basket\" (B90775, B90776)? Add --column \"order=transaction\" to say so.",
+ "refused": "this order file cannot be used yet:\n- Is the order number in \"transaction\" (90775, 90776) or \"basket\" (B-7001, B-7002)? Add --column \"order=transaction\" to say so.",
  "header": [
   "transaction",
   "basket",
@@ -25,8 +25,8 @@
      "column": "basket",
      "why": "its name and its cells fit",
      "samples": [
-      "B90775",
-      "B90776"
+      "B-7001",
+      "B-7002"
      ]
     }
    ],
@@ -36,5 +36,5 @@
    }
   }
  ],
- "synthetic": "a file whose transaction and basket columns could both be the order number (a basket number that is not the transaction's: with the same numbers in both, the reader would take either)"
+ "synthetic": "a file whose transaction and basket columns could both be the order number"
 }

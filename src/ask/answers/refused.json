@@ -6,5 +6,6 @@
   "qty",
   "order_time"
  ],
+ "ask": [],
  "source": "node lab/cli.js people src/ask/examples/refused.csv"
 }
