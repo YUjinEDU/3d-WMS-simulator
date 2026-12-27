@@ -245,7 +245,8 @@ for (const [name, s] of [["CAD", world({}).sim], ["small", small], ["eastBays 2"
   const eight = buildBlockLayout({ aisles: 4, bays: 5, aisleWidth: 1.5, levels: 4, tables: 8 }, [], {}).layout.floor;
   assert.deepEqual(eight.staging, one.floor.staging, "waiting places with 8 tables staffed");
   assert.deepEqual(eight.walls, one.floor.walls, "the hall with 8 tables staffed");
-  // Nobody stands in a way: a body (0.6 m across) at any waiting place of the crew the room holds (roomHolds) clears by a body's
+  // Nobody stands in a way: a body (0.6 m across) at any of the eight waiting places (the crew's, and the far ones where the sim's
+  // pickers beyond the crew stand all day) clears, for the crew the room holds (roomHolds), by a body's
   // width every way somebody else walks there with every table it holds staffed: the last leg to each unload place as
   // picking.js leads it (along I/O's row, or a second row's own, to 1.6 m short, then straight), the unload places, and every
   // other picker's walk from its waiting place to I/O and from each unload place back to its waiting place. Packing in the
@@ -272,7 +273,7 @@ for (const [name, s] of [["CAD", world({}).sim], ["small", small], ["eastBays 2"
     held = roomHolds({ aisles, aisleWidth: width, packing });
     const lay = buildBlockLayout({ aisles, bays: 5, aisleWidth: width, levels: 4, tables: held.packers, packing }, [], {}).layout;
     g8 = new ToteGrid(lay); g8.packTables = lay.floor.tables.slice(0, held.packers); io8 = lay.floor.io;
-    for (let i = 0; i < held.pickers; i++) {
+    for (let i = 0; i < lay.floor.staging.length; i++) { // the crew's places and the far ones, where the sim's pickers beyond the crew stand all day
       const s = g8.stagingSpot(i);
       for (const [name, w] of ways(i)) for (let n = 0; n + 1 < w.length; n++) {
         const d = segDist(s, w[n], w[n + 1]);
@@ -281,7 +282,7 @@ for (const [name, s] of [["CAD", world({}).sim], ["small", small], ["eastBays 2"
       }
     }
   }
-  ok(`block floor: no waiting place of a crew the room holds stands in a way somebody walks, packing in the middle and at both ends, 1 to 6 aisles of 1.2 to 2.4 m (the nearest ${tightest.toFixed(2)} m, a body is ${BODY} m)`);
+  ok(`block floor: no waiting place (the crew's or a far one, where the sim's pickers beyond the crew stand) is in a way the crew the room holds walks, packing in the middle and at both ends, 1 to 6 aisles of 1.2 to 2.4 m (the nearest ${tightest.toFixed(2)} m, a body is ${BODY} m)`);
   ok("block floor: from staging by packing to I/O 4.55 m, unload place back to staging 2.3 m; waiting places and hall the same with 1 or 8 tables");
   // The crew a room holds (roomHolds): the leading tables 0.3 m and waiting places 0.4 m inside the room's width, so the
   // first place that is not is where the crew stops. By hand: 1 aisle of 1.2 m (2.2 m wide) holds one table (1.6 m long and

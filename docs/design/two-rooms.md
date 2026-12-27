@@ -297,19 +297,20 @@ never right.
   and none nearer than a pitch to a place before it (1.8 m for tables, 0.9 m for waiting places).
 - A place that does not fit goes to the free place that fits nearest to where packing stands (I/O's row for waiting places,
   the middle of the tables for tables), on a 0.05 m grid, the inner side first on a tie.
-- A place with no room left steps outward a pitch at a time from where it was, as before. It lies outside the walls, and no
+- A place with no room left steps outward a pitch at a time from where it was, as before. It lies outside the margins, and no
   crew the room holds uses it.
 
 Every room the form takes, with any staffing, whose places all fitted is unchanged: all 1,536 room and staffing
 combinations checked against the floor before the fold (1 to 20 aisles, 1.2 to 2.4 m, the three packing places, 1 to 8
-tables). The hall (CAD) is untouched and the goldens are byte-identical. `test_floor.js` checks the floor by hand (the 4
-aisles of 1.5 m with packing at the left end: tables at z 7.15, 5.35, 3.55 and 1.75; 8.95 is within 0.3 m of the side wall)
-and that a body at any waiting place of the crew the room holds clears every way somebody walks there by 0.6 m (nearest 0.60).
+tables). The hall (CAD) is untouched and the goldens are byte-identical. `test_floor.js` checks the floor by hand (4 aisles
+of 1.5 m with packing in the middle: tables at z 7.15, 5.35, 3.55 and 1.75; 8.95 is within 0.3 m of the side wall) and that a
+body at any of the eight waiting places (the crew's, and the far ones where the sim's pickers beyond the crew stand all day)
+clears every way the crew the room holds walks there by 0.6 m (nearest 0.60).
 
 **`roomHolds(room)`** (`floorPlan.js`, beside `buildBlockFloor`) gives the crew a room has room for: `{ packers, pickers }`,
 the leading tables and waiting places inside the width. It depends on the aisles, their width and where packing stands, not
 on their length. One aisle of 1.2 m holds 1 packer and 2 pickers, the garage 2 and 3 (1 and 3 with packing at an end), the
-form's default (6 aisles of 1.5 m) 7 and 8, and from 7 aisles of 1.2 m up every room holds 8 and 8. A room never holds fewer
+form's default (6 aisles of 1.5 m) 7 and 8, and from 7 aisles of 1.2 m up (8 with packing at an end) every room holds 8 and 8. A room never holds fewer
 as its aisles get wider or it gets another aisle (`test_floor.js`, 1 to 20 aisles of 1.2 to 2.4 m at all three places).
 The rule: a room holds the crew it has room for, and the answer does not name a crew that cannot stand in it. A crew the
 visitor gives themselves (`--pickers`, `--packers`) is still played; its outer places stand outside the shelving's width and
@@ -349,6 +350,11 @@ The means move by −1.5 to +0.5 %, inside the seed ranges and below 5 %. At an 
 beyond the side; folded in they stand further along the front on the inside, so the walks to them and the order in which
 people reach the tables change; on one seed that is enough to move the finish by 4 %, and over five seeds it evens out. The fold is kept for the ends:
 the room the visitor drew decides, and no published answer has packing at an end yet.
+
+**Liveness again after the fold** (the committed samples, unchanged, 2 processes): the first sample (seed 20261228) 0 of 320
+stuck, short or thrown, 6.9 min of CPU; the wide one (1 to 20 aisles, seed 20261229) 0 of 200, 5.3 min; the ends (seed
+20261230) 0 of 76, 2.6 min. The runs that ran out of people's hours (13, 12 and 19, crews of 1 or 2) are not findings. The
+samples' crews of 8 in narrow rooms are larger than those rooms hold; they ran too.
 
 ## How often can the page name a winner? (counting only, 2026-12-27)
 
