@@ -359,6 +359,20 @@ else (async () => {
     await waitFor(done, 240000);
     assert.ok(await ev("window.__answer.workday.assumed.start === true"), "a web shop's file: emptied, the start is not assumed again");
     await printed("print-webshop-en"); // a day that climbs (no deadline): the crews named, copied and printed
+    // its race: a lane per crew named, at their end (reduced motion), seen once at 1440 and 360 px
+    await waitFor("!document.querySelector('#ask-race .race.preparing')", 240000);
+    if (await ev("!!document.querySelector('#ask-race .race[data-ready]')")) {
+      const lanes = JSON.parse(await ev("JSON.stringify([document.querySelectorAll('#ask-race .room').length, window.__answer.decision.mode, ((window.__answer.decision.climb || {}).named || []).length])"));
+      assert.ok(lanes[1] !== "climb" || lanes[0] === lanes[2], `the race of a day that climbs: ${lanes[0]} lanes for ${lanes[2]} crews named`);
+      for (const width of [1440, 360]) {
+        asked = width;
+        await send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
+        await ev("document.getElementById('ask-race').scrollIntoView(), true");
+        await shoot(`race-climb-en-${width}-light`);
+      }
+      asked = 1440;
+      await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    } else console.log("ask page engine: the web shop's day has no race");
     // Three forms of the same rows give one answer in Chrome.
     const small = {};
     for (const name of ["small.csv", "작은.csv", "small.xlsx"]) {
