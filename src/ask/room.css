@@ -1,7 +1,5 @@
-/* "Your warehouse" (room.js): the drawing first and in sight, the three steps beside or below it. Built on the page's colours
-   (ask.css :root); the plan has its own: a warm floor, the packing strip, shelves in the page's blue, stronger where products are
-   ordered more often, the round in orange and people in orange. Light and dark follow the system. The layout follows the width
-   of the part itself (container queries), not of the window, so it fits wherever the page puts it. */
+/* "Your warehouse" (room.js): the drawing in sight, the steps beside or below it, on the page's colours; the plan has its own.
+   The layout follows the part's width (container queries), not the window's. */
 :root {
   --rm-floor: #faf7f1; --rm-wall: #3b4049; --rm-strip: #f1e6cf; --rm-table: #b08e57; --rm-face: #d9dde3; --rm-empty: #eef0f3; --rm-rack: #7d8693; --rm-shadow: #00000022;
   --rm-s0: #c9dcf3; --rm-s1: #94bdeb; --rm-s2: #5e9be0; --rm-s3: #2f74cc; --rm-s4: #154e9e; --rm-person: #e0662b; --rm-head: #7a2e0a; --rm-route: #e0662b; --rm-ink: #4a505a;
@@ -19,9 +17,15 @@
 .rm-cannot { margin-top: 0.5rem; }
 .rm-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .rm button:disabled { opacity: 0.4; cursor: not-allowed; }
+/* One filled button, .rm-people; the rest quiet, a chosen one by edge, weight and tint (and aria-pressed/expanded). */
+.rm button, .rm .button { background: var(--bg); color: var(--text); border-color: var(--line); }
+.rm button:not(.rm-people, [aria-pressed="true"], [aria-expanded="true"]):hover:not(:disabled), .rm .button:hover { background: var(--panel); border-color: var(--muted); }
+.rm button.rm-people { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.rm button:is([aria-pressed="true"], [aria-expanded="true"]) { background: var(--tint); color: var(--text); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 700; }
+.rm-list .button { margin-top: 0.4rem; }
+#rm-list-file:focus-visible + .button { outline: 3px solid var(--focus); outline-offset: 2px; }
 
-/* The body: the stage (the drawing) and the steps. On a phone the stage stays at the top of the screen, smaller, while the
-   steps go by below it; from about 900 px of window (840 of the part) it stands at the right, large, beside the steps. */
+/* The stage (the drawing) and the steps: on a phone the stage stays at the top; from 840 px of the part at the right. */
 .rm-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; margin-top: 0.5rem; }
 .rm-stage { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 0.4rem 0 0.5rem; border-bottom: 1px solid var(--line); container: stage / inline-size; }
 .rm-drawings { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
@@ -32,9 +36,8 @@
 .rm-drawing { line-height: 0; }
 .rm-plan { width: 100%; height: auto; max-height: min(36vh, 300px); display: block; }
 .rm-stage-bar { display: flex; justify-content: flex-end; margin-bottom: 0.25rem; }
-.rm-units { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--bg); }
-.rm-unit-choice { min-width: 44px; min-height: 44px; padding: 0 0.5rem; border: 0; border-radius: 0; background: transparent; color: var(--accent); font-size: 0.85rem; }
-.rm-unit-choice[aria-pressed="true"] { background: var(--accent); color: var(--bg); }
+.rm-units { display: flex; border: 1px solid var(--line); border-radius: 3px; overflow: hidden; background: var(--bg); }
+.rm-unit-choice { min-width: 44px; min-height: 44px; padding: 0 0.5rem; border: 0; border-radius: 0; font-size: 0.85rem; font-weight: 400; }
 
 /* The steps. */
 .rm-steps { display: grid; gap: 1rem; min-width: 0; container: steps / inline-size; }
@@ -43,7 +46,7 @@
 .rm-stepbox + .rm-stepbox { border-top: 1px solid var(--line); padding-top: 1rem; }
 .rm-stepbox p { margin: 0; }
 
-/* Step 1: a row a number: the label, then the room's stepper and, when "What if" is open, the changed room's. */
+/* Step 1: a row a number, the changed room's beside it when "What if" is open. */
 .rm-form { display: grid; gap: 0.6rem; }
 .rm-cols, .rm-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.2rem 0.5rem; align-items: center; }
 .rm-cols { color: var(--muted); font-size: 0.82rem; font-weight: 600; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -56,7 +59,7 @@
 .rm-hint { color: var(--muted); font-size: 0.82rem; }
 .rm-hint:empty { display: none; }
 .rm-step { display: flex; align-items: center; gap: 0.3rem; }
-.rm-step button { flex: none; width: 44px; height: 44px; padding: 0; font-size: 1.5rem; line-height: 1; border-radius: 10px; touch-action: manipulation; }
+.rm-step button { flex: none; width: 44px; height: 44px; padding: 0; font-size: 1.5rem; font-weight: 400; line-height: 1; border-radius: 3px; touch-action: manipulation; }
 .rm-step input[type="text"] { width: 3.6rem; min-width: 0; flex: 0 1 3.6rem; height: 44px; padding: 0 0.2rem; text-align: center; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
 .rm-where { border: 1px solid var(--line); border-radius: 8px; padding: 0.3rem 0.7rem 0.5rem; margin: 0; min-width: 0; display: grid; gap: 0.1rem; }
 .rm-where legend, .rm-carry legend { font-weight: 600; padding: 0 0.25rem; }
@@ -91,12 +94,10 @@
 .rm-key { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem; color: var(--muted); font-size: 0.82rem; }
 .rm-key span { margin: 0 0.2rem; }
 .rm-swatch { width: 14px; height: 14px; }
-.rm-whatif { justify-self: start; min-height: 48px; background: transparent; color: var(--accent); font-weight: 600; border: 1px solid var(--accent); }
-.rm-whatif[aria-expanded="true"] { background: var(--accent); color: var(--bg); }
+.rm-whatif { justify-self: start; min-height: 48px; }
 .rm-whatif-panel { display: grid; gap: 0.5rem; }
 .rm-readies { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-.rm-ready, .rm-back { background: transparent; color: var(--accent); min-height: 44px; }
-.rm-ready[aria-pressed="true"] { background: var(--accent); color: var(--bg); }
+.rm-ready, .rm-back { min-height: 44px; font-weight: 400; }
 .rm-line { font-size: 1.05rem; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
 .rm-line.rm-quiet, .rm-line.rm-busy { font-weight: 400; color: var(--muted); font-size: 0.95rem; }
 .rm-line.rm-refused, .rm-line.rm-error { border-left: 4px solid var(--warn-line); padding-left: 0.6rem; }
@@ -106,7 +107,7 @@
 .rm-small { display: grid; gap: 0.1rem; order: 1; }
 .rm-small .rm-key { margin: 0.2rem 0; }
 
-/* The plan. Its numbers are in metres: text is sized against the room, and hidden where the drawing is too small to read it. */
+/* The plan, in metres; its text hidden where the drawing is too small to read it. */
 .rm-floor { fill: var(--rm-floor); }
 .rm-strip { fill: var(--rm-strip); }
 .rm-wall { fill: none; stroke: var(--rm-wall); }

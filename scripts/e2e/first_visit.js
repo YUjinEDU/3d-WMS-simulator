@@ -1,5 +1,5 @@
-// The first visit to the answer page, measured (docs/design/static-site.md, "The first visit"): what a stranger's browser asks for, in bytes and requests,
-// until the page shows its example answer, and from the moment a file is dropped in until the engine has computed its first trial.
+// The first visit to the simulator (the page at /) and to the people page (ask/, "My orders"), measured (docs/design/static-site.md, "The first visit"): what a stranger's browser
+// asks for, in bytes and requests, until the simulator's first moving picture; and at ask/ until the page shows its example answer, and from the moment a file is dropped in until the engine has computed its first trial.
 //
 // dist/ is served the way GitHub Pages serves it: from the root, text gzipped (html, js, css, json, svg), fonts and pictures as they are, no cache (a first visit).
 // The server logs every request, the workers' too, with the bytes it sent (body only, headers come on top, about 300 bytes a request). Chrome says when the page
@@ -13,6 +13,7 @@ const http = require("http");
 const path = require("path");
 const zlib = require("zlib");
 const { launch, sleep } = require("./cdp");
+const { PATHS } = require("./addresses");
 
 const ROOT = path.resolve(__dirname, "../.."), DIST = path.join(ROOT, "dist");
 const OUT = path.resolve(process.argv[2] || process.env.APPEARANCE_OUT || path.join(__dirname, "out", "first-visit"));
@@ -57,7 +58,7 @@ const sum = (list) => ({ requests: list.length, bytes: list.reduce((a, e) => a +
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
-  for (const f of ["index.html", "ask/engine.js", "ask/page.js", "ask/examples/footwear-2023-01-12.csv"]) if (!fs.existsSync(path.join(DIST, f))) throw Error(`dist/${f} is missing: run npm run build first`);
+  for (const f of ["index.html", "app.js", "ask/index.html", "ask/engine.js", "ask/page.js", "ask/examples/footwear-2023-01-12.csv"]) if (!fs.existsSync(path.join(DIST, f))) throw Error(`dist/${f} is missing: run npm run build first`);
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const origin = `http://127.0.0.1:${server.address().port}`;
   const cdp = await launch({ dir: OUT, windowSize: "1440,900" });
@@ -69,7 +70,7 @@ const sum = (list) => ({ requests: list.length, bytes: list.reduce((a, e) => a +
       net = NETWORKS[key]; log = []; busyUntil = 0;
       await send("Page.navigate", { url: "about:blank" }); await send("Network.clearBrowserCache");
       const t0 = Date.now();
-      await send("Page.navigate", { url: `${origin}/?lang=${lang}` });
+      await send("Page.navigate", { url: `${origin}${PATHS.people}?lang=${lang}` });
       await waitFor("document.readyState !== 'loading' && !!document.getElementById('ask-app') && !!document.getElementById('ask-app').getAttribute('data-ready')", 120000);
       const shown = Date.now() - t0, head = await ev("document.getElementById('ask-head') ? document.getElementById('ask-head').textContent : ''");
       const shownLog = log.filter((e) => e.at <= t0 + shown);
@@ -95,13 +96,13 @@ const sum = (list) => ({ requests: list.length, bytes: list.reduce((a, e) => a +
         files: log.map((e) => ({ url: e.url, gzip: e.bytes, raw: e.raw })) });
       console.log(`${lang} ${key}: example in ${shown} ms (${shownLog.length} requests, ${kb(sum(shownLog).bytes)} kB), file: first trial ${first} ms (+${dropLog.length} requests, ${kb(sum(dropLog).bytes)} kB)`);
     }
-    // the 3D page: what a stranger's browser asks for until the first moving picture (the page marks it, wms:moving; words/Page.js), and what is the largest thing
+    // the simulator, the page at /: what a stranger's browser asks for until the first moving picture (the page marks it, wms:moving; words/Page.js), and what is the largest thing
     for (const lang of ["en", "ko"]) for (const key of ["none", "4G", "slow"]) {
       if (key === "slow" && lang === "ko") continue; // the Korean file is 0.1 MB larger; the slow line is for one language
       net = NETWORKS[key]; log = []; busyUntil = 0;
       await send("Page.navigate", { url: "about:blank" }); await send("Network.clearBrowserCache");
       const t0 = Date.now();
-      await send("Page.navigate", { url: `${origin}/3d/?lang=${lang}` });
+      await send("Page.navigate", { url: `${origin}${PATHS.simulator}?lang=${lang}` });
       await waitFor("performance.getEntriesByName('wms:moving').length > 0", 240000);
       const moving = Date.now() - t0, movingLog = log.filter((e) => e.at <= t0 + moving);
       const marks = JSON.parse(await ev("JSON.stringify(performance.getEntriesByType('mark').filter((m) => m.name.indexOf('wms:') === 0).map((m) => [m.name.slice(4), Math.round(m.startTime)]).concat(performance.getEntriesByType('paint').map((p) => [p.name, Math.round(p.startTime)])))"));
@@ -122,7 +123,7 @@ const sum = (list) => ({ requests: list.length, bytes: list.reduce((a, e) => a +
     ...first.files.slice().sort((a, b) => by("gzip")(b) - by("gzip")(a)).slice(0, 12).map((e) => `| ${e.url} | ${kb(e.gzip)} | ${kb(e.raw)} |`)].join("\n");
   const srow = (r) => `| ${r.lang} | ${r.network} | ${r.moving.requests} | ${kb(r.moving.bytes)} | ${r.moving.ms} | ${r.marks.map(([n, t]) => n + " " + t).join(", ")} |`;
   const s1 = sight.find((r) => r.lang === "en" && r.network === "none");
-  const md3 = ["", "The 3D page, until the first moving picture:", "", "| language | network | requests | kB (gzip) | ms | marks (ms since the visit began) |", "|---|---|---|---|---|---|", ...sight.map(srow), "",
+  const md3 = ["", "The simulator (/), until the first moving picture:", "", "| language | network | requests | kB (gzip) | ms | marks (ms since the visit began) |", "|---|---|---|---|---|---|", ...sight.map(srow), "",
     "The largest files of the English visit, as sent:", "", "| file | sent kB | raw kB |", "|---|---|---|",
     ...s1.files.slice().sort((a, b) => b.gzip - a.gzip).slice(0, 10).map((e) => `| ${e.url} | ${kb(e.gzip)} | ${kb(e.raw)} |`)].join("\n");
   fs.writeFileSync(path.join(OUT, "first-visit.md"), md + "\n" + md3 + "\n");

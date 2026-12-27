@@ -1,6 +1,6 @@
-# The answer page
+# The people page ("My orders")
 
-The first page a visitor sees (goal: [`../product.md`](../product.md)). Code: `src/ask/`. Checked in Node by
+A function of the simulator, at `ask/` (goal: [`../product.md`](../product.md)); the simulator is the front page. Code: `src/ask/`. Checked in Node by
 `scripts/test_ask_page.js`, in Chrome by `scripts/e2e/ask.js`.
 
 ## Who comes, and the first ten seconds
@@ -13,13 +13,22 @@ below. The 3D view comes last: it makes the answer believable, it is not the rea
 
 ## Layout (one column on a phone, two from 900 px)
 
-The visitor's own file is on the first screen: at 1440x900 the answer, its chart and the drop zone are all in view
-(`scripts/e2e/ask.js` checks it, and that on a phone the example's day played through comes right after the chart, and the drop zone right after it).
+The owner's decision of 2026-12-27: plain, short and visibly a part of the simulator. At the top the simulator's own
+header (`src/static/studio.css` `.wm_header`, copied into `ask.css` rather than loaded: the logo, "3D WMS Simulator", "3D
+warehouse" back to the root with `?lang=`, the language), white with hairlines, the orange `#b83b0e` the one accent (a lighter
+`#f0875a` on the dark page); the chart's one series stays blue. One filled button in view at a time: the room form's is "How
+many people does this room need?", its steppers, units, "What if" and ready changes are quiet (a chosen one by an orange
+edge, weight and a light tint, and aria-pressed), and its list of places has the page's file button, not the browser's.
+A headline or part the program gives the focus to has no ring; every control keeps its own. The title is a page title, "My orders". The inputs come first:
+the drop zone with one line of help, the deadline, "Describe your warehouse"; then the answer, beside them from 900 px. Under
+the answer only closed folds with plain headings. At 1440x900 the answer, its chart and the drop zone are all in view; on a
+phone the drop zone is first, on the first screen, and the example's day played through comes right after the chart
+(`scripts/e2e/ask.js` checks both).
 
 1. **Answer** (left column; top on a phone). A label says whose orders these are ("Example: one day of a shoe
-   warehouse"). Small, above the headline: "Your file was read as: order number = …, product = …", with a closed
+   warehouse"). Small, above the headline, for a visitor's file: "Your file was read as: order number = …, product = …", with a closed
    "Read a column wrongly?" that opens the column form on what was read (order, product, size, quantity, time; a column
-   named there or by a button stays named for the next run; over the example it says "The example's file was read as"). The answer in one sentence, large. When the visitor gave a list of where their products stand, one line after the answer's paragraph says how one of its
+   named there or by a button stays named for the next run; the example's own file is not read out). The answer in one sentence; directly under it the button "Watch this day in 3D" (with the line that says which day or room it plays, when that is not the example's), then one sentence of the answer's paragraph (the others are in the fold "What it assumes, and its limits"). When the visitor gave a list of where their products stand, one line after the answer's paragraph says how one of its
    codes was read ("B-03-4" as aisle B, bay 3, shelf 4: `answer.words.<lang>.listRead`), since a list read wrongly gives a confident wrong room.
    A web shop's export (times round the clock, `docs/design/workday.md`): under the answer's sentences about the day of
    work, `times.js` (loaded with `times.words.<lang>.js` only for an answer that has a day of work) asks what people
@@ -33,34 +42,33 @@ The visitor's own file is on the first screen: at 1440x900 the answer, its chart
    the last order is packed, the range over the tries as a thin line, an open dot for one try only, the deadline as a
    dashed line. Crew sizes the search did not need say "not simulated" and are never drawn; while it runs they say
    "not yet", and tries already in are "first results, each from one try".
-   Under the chart, the sentence on what limits the finish (answer, picture, reason: the chart stays on the first screen at
-   1440x900 however long the reason is; the copied text keeps the sentences' own order).
+   The sentence on what limits the finish is in the fold "What it assumes, and its limits" (the copied text keeps the sentences' own order).
    **A day that climbs** (no deadline: people names up to three crews): a row per crew, "2 pickers, 1 packer", fewest
    people first, in a chart with a wider label column (`.crews`: two lines on a phone, one from 600 px); the crews named are
    marked, each beside its own time. While their day is played through again for the race, it says so without naming which crews.
    **A file of several days** (`people` answers a normal day and the busiest one, `parts`): one headline over both, then
    each day under its title ("A normal day, 10 January") with its first sentence and its chart. Both charts are on one
    scale, in clock time, so the dots compare. A day not simulated says why and has no chart. What both days assume is said
-   once; what differs (the day sentence) under the day's title. A table per day is under "About this answer". The day
+   once; what differs (the day sentence) under the day's title. A table per day is in its own fold under the answer. The day
    select and the buttons come after the charts and offer "a normal day and the busiest day" (chosen) and each day. At 1440x900 the headline, the first day's chart and the drop zone are in view.
    **The answer to take along** (`take.js`, with `take.words.<lang>.js` and `take.css`, loaded once an answer with its numbers
-   is there, the example too; not while it runs, nor under a refusal or an error): one quiet line at the end of the answer,
-   "Copy as text" and "Print", for whoever has to show "do I need a fourth picker" to a boss or a partner. The text is the
+   is there, the example too; not while it runs, nor under a refusal or an error): the last fold under the answer, "Copy or
+   print", with "Copy as text" and "Print", for whoever has to show "do I need a fourth picker" to a boss or a partner. The text is the
    page's own sentences, nothing new to translate: the label (the file's name, or the example's day), the day chosen of
    several, the headline and the rest of its paragraph, each day's first sentence, the line on what limits the finish, the
    room the answer was asked in (in step 2's words), the caution, the numbers as one line per crew ("Pickers: 3 · Packers: 2 ·
-   Last order packed: 12:24 · …", the table's own headers), everything assumed, and the page's title, tagline and address.
+   Last order packed: 12:24 · …", the table's own headers), everything assumed, and the page's title, the simulator's name and the address.
    Left out: the reading line (it quotes the file's headers) and the problems (they can quote its rows); a one-day file's
    date is not in the answer, so it is not in the text either. Where the browser does not let the page copy, the text is shown
-   selected for Ctrl+C. Print uses the browser's own window (no library): A4, light whatever the screen, the title, the
+   selected for Ctrl+C. Print uses the browser's own window (no library): A4, light whatever the screen, the simulator's name, the
    answer and its chart, the drawing of the room the answer was asked in (when the form still shows that room), the numbers
    and what was assumed unfolded, the example's source; no form, buttons, day played through or 3D section. Nothing is sent:
    the clipboard and the print window are the visitor's.
-2. **Your own orders** (right column; after the day played through on a phone). The heading and the line that the file is read on
-   this computer and sent nowhere, the drop zone (also a button that opens the file picker), then what a file needs,
-   an optional deadline and a "paste rows" box. Without the engine (`engine.js` not built or not loaded), the stand-in
+2. **Your own orders** (the left column; first on a phone), under the title: one line on what a file needs and that it is read on
+   this computer and sent nowhere, the drop zone (also a button that opens the file picker), an optional deadline, a closed
+   "Paste rows instead" and the example file to download. Without the engine (`engine.js` not built or not loaded), the stand-in
    answers and a line before the drop says that own files cannot be played through yet.
-3. **The day played through** (`#ask-race`, under the answer; on a phone too, before your own orders: the three plans stay side by side at 360 px, the comparison at one glance). Three small plans of the
+3. **The day played through** (`#ask-race`, under the answer, before the folds; on a phone too: the three plans stay side by side at 360 px, the comparison at one glance). Three small plans of the
    warehouse side by side under one clock: one picker fewer than the answer, the answer, one more, each with the answer's
    packers. Pickers move as dots, a ring when they wait, a grey dot when they have nothing to do; a bar under each plan fills
    with the orders packed, and a plan stops with a check and its finish beside the answer's, on a plate over the faded plan (below 600 px only "+79 min"). The three plans show one try (the
@@ -73,11 +81,10 @@ The visitor's own file is on the first screen: at 1440x900 the answer, its chart
    loaded after the page is there, so they are not in the first download; the trace is `lab/lib/trace.js` (positions every
    3 s in decimetres, as differences; a day of 8 hours and 8 pickers is about 47 kB gzipped), read from outside the run, and
    `scripts/test_race.js` checks that the state digest is the same with and without it. For a visitor's file of one day the engine traces the answer's three tries again once the answer is final (`AskEngine.race()`: people.js `ctx.onRace` gives the plan, its jobs and the day; the workers run them with the tracer, `traceTrials`), and the place says it is being prepared until they come; `scripts/test_ask_engine.js` checks that the bundle traces the example exactly as `race.json`. A file of several days has no race yet.
-4. **Try your own orders and warehouse** (`.yours`, beside the answer from 900 px; after the day played through on a phone),
-   two steps one below the other. **1 Your orders**: the drop zone, the deadline, paste. **2 Your warehouse**: one line
+4. **Your warehouse** (under your own orders, in `.yours`): one line
    that says which room is played ("Played: the shoe warehouse of the example." or "Your room: 7 aisles of 9.6 m, 4 shelves,
    a cart.", with the note that the answer cannot take it yet) and a button. The button opens the room form (`#ask-room`,
-   `room.js`, `docs/design/two-rooms.md`) after the steps: on a phone directly under its button, from 900 px under the answer and the steps (which are as tall as each other) across the page, so the form takes its wide layout with the drawing beside the numbers; with the file the visitor chose (its
+   `room.js`, `docs/design/two-rooms.md`): on a phone directly under its button, from 900 px beside the inputs where the answer was, the answer under it, so the form takes its wide layout with the drawing beside the numbers; with the file the visitor chose (its
    text as the engine reads it, `AskEngine.text`) or none; "Close the form" closes it back to the line. The form's script,
    count, style and words (`room.words.<lang>.js`) load only then, or at once for a room in the address (`#room=`, behind the # so that the host is never sent it; `?room=` of an older link is read and written back behind the #), which the
    line then says. The form's first guess is not the visitor's room: the page takes it out of the address again and the form guesses again
@@ -90,23 +97,21 @@ The visitor's own file is on the first screen: at 1440x900 the answer, its chart
    an answer says so in its label, its caution ("your room on a few guesses"), the room's own sentences among what was
    assumed (`peopleRoomWords.js`, the page's form: nothing to type, no seed) and what it does not cover (no 1.47 m aisles);
    the day played through draws the room's floor from the trace; the 3D link says it shows the example's warehouse.
-5. **About this answer** (`#ask-more`, under the answer). The same numbers as a table, in a closed `<details>` (the
-   chart is hidden from screen readers; the table is not). Then **What was assumed**: open only what could change the
-   visitor's decision (this is not your warehouse, the packers, when work starts), the rest behind one line that says how
-   many there are; **What this answer does not cover** behind one such line. The page names no option (the command line
+5. **The folds** (`#ask-more`, under the day played through), each closed under a plain heading: **The same numbers as a table** (the
+   chart is hidden from screen readers; the table is not); **What it assumes, and its limits**: the rest of the answer's paragraph,
+   the sentence on what limits the finish, what was assumed (first what could change the visitor's decision: this is not your
+   warehouse, the packers, when work starts), and **What this answer does not cover**. The page names no option (the command line
    says "give unitSec (e.g. 4.3)"; the page leaves the hint out: `how` in `lab/lib/crewWords.js`).
-6. **And if you stay at 2 pickers?** Under the example only: the why answer for one picker fewer, with the deadline
+6. **And if you stay at 2 pickers?** A fold, under the example only: the why answer for one picker fewer, with the deadline
    the answer's crew meets. The cause in one sentence, the rest, where the late orders' time went as a table.
-7. **What if I move my shelves?** (the owner's third answer, chosen 2026-12-27): two sentences on what the form does
-   (your room beside the changed room on your own orders: whether everything fits, how far people walk, and its button
-   plays the day in your room) and a button "Try a change" that opens the form with "What if I change it?" open. The page
-   says what it does, not what it cannot do yet. Beside the changed room the form has "How many people would the changed
+7. **What if I move my shelves?** (the owner's third answer, chosen 2026-12-27) is the form's own "What if I change it?": it has
+   no box of its own on the page (gone 2026-12-27, with the box on 3D: the button under the answer does that). Beside the changed room the form has "How many people would the changed
    room need?" (on once the change differs and holds the file's products): the same file asked in the changed room, the
    label adding ", as you would change it"; a later file is asked in the room as it is. Once both rooms were asked for the
    same file, a line under that button names both ("Your room as it is: 3 pickers, the last order packed at 12:24. As you
    would change it: ..."), and it goes as soon as either room is no longer the one asked (roomstep.js).
-8. **Watch the day in 3D**: a link to the 3D page.
-9. Footer: data credit (CC BY 4.0), licence, language switch also at the top.
+8. **Words used here**, the last fold.
+9. Footer: data credit (CC BY 4.0), licence.
 
 On the Korean page nothing is English: the why answer (`lab/lib/whyWords.ko.js`), the table's cells, and the reader's notes
 and refusals (`lab/lib/noteWords.js`, a table of the reader's sentences; a sentence it does not know stays as it is).

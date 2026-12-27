@@ -22,7 +22,7 @@ const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; ch
 function host(fault = () => null, publish = false) {
   let site = "";
   const published = (rel, html) => {
-    if (rel === "index.html" || rel === "3d/index.html") { const dir = rel === "index.html" ? "" : "3d/"; return html.replace(/(og:image content=)(?:\.\.\/)?og\.jpg/, `$1${site}og.jpg`).replace("</head>", `<meta property=og:url content=${site}${dir}><link rel=canonical href=${site}${dir}></head>`); }
+    if (rel === "index.html" || rel === "ask/index.html") { const dir = rel === "index.html" ? "" : "ask/"; return html.replace(/(og:image content=)(?:\.\.\/)?og\.jpg/, `$1${site}og.jpg`).replace("</head>", `<meta property=og:url content=${site}${dir}><link rel=canonical href=${site}${dir}></head>`); }
     if (rel === "404.html") return html.replace(/href=(["']?)\//g, (m, q) => `href=${q}${site}`);
     return html;
   };
@@ -57,7 +57,7 @@ const stampOf = /commit:"([0-9a-f]+)"/.exec(dist0("app.js"))[1];
       check("the whole site is found whole", r.problems === 0, text(r));
       check("a minute is enough", r.seconds < 60, `${r.seconds} s`);
       check("it asks for the files of the build, not a few", r.files >= fs.readdirSync(dist, { recursive: true }).filter((f) => fs.statSync(path.join(dist, f)).isFile()).length, `${r.files} addresses`);
-      for (const word of ["the front page", "the 3D page", "forwards", "a missing address", "?lang=ko", "scripts", "workers", "styles", "fonts", "images", "data", "link preview", "build stamp", "another origin"]) check(`a line for: ${word}`, r.lines.some((l) => l.text.includes(word)), "missing");
+      for (const word of ["the simulator", "the people page", "forwards", "a missing address", "?lang=ko", "scripts", "workers", "styles", "fonts", "images", "data", "link preview", "build stamp", "another origin"]) check(`a line for: ${word}`, r.lines.some((l) => l.text.includes(word)), "missing");
       const wrongCommit = await checkPublished(address, { dist, commit: "0123456789abcdef" });
       check("another commit is found", !wrongCommit.lines.find((l) => l.text.startsWith("build stamp")).ok, "not found");
       const short = await checkPublished(address, { dist, commit: stampOf.slice(0, 7) });
@@ -76,11 +76,11 @@ const stampOf = /commit:"([0-9a-f]+)"/.exec(dist0("app.js"))[1];
     ["a json that is cut", (rel) => (rel === "ask/days/example.json" ? { type: "application/json", body: dist0(rel).slice(0, 200) } : null), /example\.json: (does not parse|\d+ bytes)/],
     ["an empty style", (rel) => (rel === "page.css" ? { type: "text/css", body: "" } : null), /page\.css: empty/],
     ["a missing address answered with 200", (rel, file) => (!file && /^no-such-page/.test(rel) ? { status: 200, type: "text/html", body: "<title>x</title>" } : null), /a missing address: status 200/],
-    ["a front page that is not there", (rel) => (rel === "index.html" ? { status: 404 } : null), /the front page .*: 404/],
-    ["a forwarding page that does not forward", (rel) => (rel === "ask/index.html" ? { type: "text/html", body: "<title>x</title><p>hi</p>" } : null), /does not forward/],
+    ["a simulator that is not there", (rel) => (rel === "index.html" ? { status: 404 } : null), /the simulator .*: 404/],
+    ["a forwarding page that does not forward", (rel) => (rel === "3d/index.html" ? { type: "text/html", body: "<title>x</title><p>hi</p>" } : null), /does not forward/],
     ["the og:image gone", (rel) => (rel === "og.jpg" ? { status: 404 } : null), /og\.jpg/],
     ["a licence gone", (rel) => (rel === "licenses/three.txt" ? { status: 404 } : null), /licenses\/three\.txt: 404/],
-    ["a page cut short", (rel) => (rel === "3d/index.html" ? { type: "text/html", body: dist0(rel).slice(0, 700) } : null), /3d\/: |3d\/index\.html/],
+    ["a page cut short", (rel) => (rel === "ask/index.html" ? { type: "text/html", body: dist0(rel).slice(0, 700) } : null), /people page \/ask\/: |ask\/index\.html/],
   ];
   for (const [name, fault, expect] of faults) {
     const { server, address } = await host(fault, true);
@@ -93,10 +93,10 @@ const stampOf = /commit:"([0-9a-f]+)"/.exec(dist0("app.js"))[1];
   // 2b. the preview and the 404 page of a publication
   for (const [name, rel, change, expect] of [
     ["og:image of another site", "index.html", (h) => h.replace(/og:image content=[^ >]+/, "og:image content=https://other.example/og.jpg"), /og:image is https:\/\/other\.example\/og\.jpg, not under/],
-    ["a canonical that is not the page", "3d/index.html", (h) => h.replace(/rel=canonical href=\S+?>/, "rel=canonical href=https://other.example/3d/>"), /canonical is https:\/\/other\.example/],
-    ["og:url of another page", "index.html", (h) => h.replace(/og:url content=\S+?>/, (m) => m.replace(/\/>$/, "/3d/>").replace(/\/3d-WMS-simulator\/>$/, "/3d-WMS-simulator/3d/>")), /og:url is .*the page is/],
+    ["a canonical that is not the page", "ask/index.html", (h) => h.replace(/rel=canonical href=\S+?>/, "rel=canonical href=https://other.example/ask/>"), /canonical is https:\/\/other\.example/],
+    ["og:url of another page", "index.html", (h) => h.replace(/og:url content=\S+?>/, (m) => m.replace(/\/>$/, "/ask/>").replace(/\/3d-WMS-simulator\/>$/, "/3d-WMS-simulator/ask/>")), /og:url is .*the page is/],
     ["a 404 page with relative links", "404.html", (h) => h.replace(/href=(["']?)https?:\/\/[^/]+\/3d-WMS-simulator\//g, "href=$1../"), /404\.html: \.\.\/ is relative/],
-    ["a 404 page whose way back is another site", "404.html", (h) => h.replace(/href=(["']?)https?:\/\/[^/]+\/3d-WMS-simulator\/3d\//, "href=$1https://other.example/3d/"), /404\.html: https:\/\/other\.example\/3d\/ is not under/],
+    ["a 404 page whose way back is another site", "404.html", (h) => h.replace(/href=(["']?)https?:\/\/[^/]+\/3d-WMS-simulator\/ask\//, "href=$1https://other.example/ask/"), /404\.html: https:\/\/other\.example\/ask\/ is not under/],
   ]) {
     const { server, address } = await host((r, file, page) => (r === rel || (rel === "404.html" && r.startsWith("no-such")) ? { type: "text/html", status: rel === "404.html" ? (r === rel ? 200 : 404) : 200, body: change(page()) } : null), true);
     try {
@@ -117,8 +117,8 @@ const stampOf = /commit:"([0-9a-f]+)"/.exec(dist0("app.js"))[1];
   }
   // 3. another origin: a page that asks for a script from elsewhere
   {
-    const html = dist0("3d/index.html").replace("</body>", "<script src=https://cdn.example.com/x.js></script></body>");
-    const { server, address } = await host((rel) => (rel === "3d/index.html" ? { type: "text/html", body: html } : null));
+    const html = dist0("index.html").replace("</body>", "<script src=https://cdn.example.com/x.js></script></body>");
+    const { server, address } = await host((rel) => (rel === "index.html" ? { type: "text/html", body: html } : null));
     try {
       const r = await checkPublished(address, { dist }), l = r.lines.find((x) => x.text.startsWith("nothing is asked"));
       check("found: a script from another origin", !l.ok && l.items.join(" ").includes("cdn.example.com"), JSON.stringify(l));

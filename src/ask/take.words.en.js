@@ -4,6 +4,7 @@
   if (typeof module === "object" && module.exports) module.exports = words;
   else (root.ASK_TAKE_WORDS = root.ASK_TAKE_WORDS || {}).en = words;
 })(this, {
+  head: "Copy or print",
   copy: "Copy as text",
   print: "Print",
   copied: "Copied.",

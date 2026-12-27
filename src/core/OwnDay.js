@@ -11,6 +11,7 @@
 "use strict";
 const { readDay, clockOf, KEY, TICKS_PER_MIN } = require("./session/yourDay");
 const { t, getLang } = require("./words");
+const { answerAddress } = require("./people");
 
 const DAY_KEY = KEY;
 const WHY = { damaged: "day.why.damaged", size: "day.why.size", format: "day.why.format", version: "day.why.version", floor: "day.why.floor" };
@@ -102,9 +103,9 @@ function lockDay(root = document) {
 
 /**
  * The card: whose day it is and what the answer said, and after the end how it ended. Returns { element, finish(end) }.
- * home: where the answer page is (the page's base: "./"); again: start the day again.
+ * home: where the answer page is (the address the answer page left, people.js answerAddress); again: start the day again.
  */
-function dayCard(seen, { home = "./", again, reduced = false, follows = false } = {}) {
+function dayCard(seen, { home = answerAddress(), again, reduced = false, follows = false } = {}) {
   const card = document.createElement("aside"), close = document.createElement("button"), line = document.createElement("p"), note = document.createElement("p"), go = document.createElement("p");
   card.className = "fw_welcome fw_day";
   card.setAttribute("aria-label", t("day.label"));

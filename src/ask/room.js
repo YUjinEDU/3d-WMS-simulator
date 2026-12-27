@@ -684,8 +684,9 @@
     const where = WHERE.map((v) => { const r = el("input", { type: "radio", name: "rm-where", id: `rm-where-${v}`, value: v }); r.addEventListener("change", () => { if (r.checked) { st.where = v; st.guessed = false; if (st.change.products === v) delete st.change.products; update(); } }); return { v, r }; });
     const whereSet = el("fieldset", { class: "rm-where" }, el("legend", null, W.where.legend), where.map(({ v, r }) => el("label", { for: `rm-where-${v}`, class: "rm-choice" }, r, el("span", null, W.where[v]))));
     // The visitor's list of where products stand: its field here, the rest in roomlist.js, loaded when a list is chosen.
-    const listFile = el("input", { type: "file", id: "rm-list-file", accept: ".csv,.txt,.tsv,.xlsx" }), listBox = el("div", { class: "rm-list-box", "aria-live": "polite" });
-    const listSet = ok && el("div", { class: "rm-list" }, el("label", { for: "rm-list-file", class: "rm-field-label" }, W.list.label), el("p", { class: "rm-hint", id: "rm-list-help" }, W.list.help), listFile, listBox);
+    const listFile = el("input", { type: "file", id: "rm-list-file", accept: ".csv,.txt,.tsv,.xlsx", class: "visually-hidden", "aria-describedby": "rm-list-help" }), listBox = el("div", { class: "rm-list-box", "aria-live": "polite" });
+    const listSet = ok && el("div", { class: "rm-list" }, el("label", { for: "rm-list-file", class: "rm-field-label" }, W.list.label), el("p", { class: "rm-hint", id: "rm-list-help" }, W.list.help), listFile,
+      el("label", { for: "rm-list-file", class: "button" }, W.list.choose), listBox);
     listFile.addEventListener("change", () => {
       const fl = listFile.files && listFile.files[0], E = globalThis.AskEngine, turn = ++listTurn, live = () => turn === listTurn;
       listView = null; if (list) setList(null); // another file: the one before is no longer the room's
