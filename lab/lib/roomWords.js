@@ -69,7 +69,9 @@ const EN = {
   turned: (w, f, unit) => `The shelves fit only with the aisles turned the other way in the building (${w.len(f.floor.widthM, unit)} x ${w.len(f.floor.depthM, unit)}).`,
   spare: (w, f) => (f.spare > 0 ? `After the change the room has places for ${num(f.places)} products, ${num(f.spare)} to spare.` : `After the change the room has exactly as many places as products (${num(f.places)}).`),
   parts: (w, p, r) => `${r ? `With ${w.rule[r]}, of` : "Of"} that, ${w.signed(w, p.places)} comes from the number of places in use and ${w.signed(w, p.shape)} from the shape.`,
-  closeUp: (w, s, rule) => `Without moving a shelf: ${rule === "given" ? "with your products where they stand" : "with products in no order"}, closing them up towards packing (the far places left empty) would walk ${w.pct(s.mean)} less${w.pct(s.max) === w.pct(s.min) ? "" : ` (${w.pct(s.max).replace(" %", "")} to ${w.pct(s.min)} over the days)`}.`,
+  // n: the products closed up (all kept, when known; else the file's); known: whether the visitor said how many they keep.
+  closeUp: (w, s, rule, n, known) => `Without moving a shelf: ${rule === "given" ? "with your products where they stand" : "with products in no order"}, closing up all ${num(n)} products on the ${num(n)} places nearest packing (the far ones left empty) would walk ${w.pct(s.mean)} less${w.pct(s.max) === w.pct(s.min) ? "" : ` (${w.pct(s.max).replace(" %", "")} to ${w.pct(s.min)} over the days)`}${known ? "" : w.closeUpGuess}.`,
+  closeUpGuess: "; that is your file's products only: products you keep that nobody ordered take places too and leave less to close up (--products says how many you keep)",
   passNo: (w, r, b) => `If only one person fits in an aisle (${w.rule[r]}): the busiest aisle alone is in use about ${Math.round(b.now.mean)} minutes a day now and ${Math.round(b.then.mean)} after the change, at 15.1 s a visit. However many people you add, the last order cannot be packed sooner than that after the start.`,
   // The last line of the terminal: what the visitor can also say, as people's "You can also say".
   also: (w, list) => `You can also say: ${list.map((o) => `${o.example}${o.in ? ` in ${o.in}` : ""} (${w.alsoWhat[o.option]})`).join(", ")}.`,
@@ -166,6 +168,7 @@ const FIELD = { aisles: "the number of aisles", length: "the aisle length", widt
 const field = (k) => FIELD[k] ?? k;
 EN.page = {
   oneDay: "Your file has one day, so the room is filled only with that day's products and walking comes out too short; say how many different products you keep.",
+  closeUpGuess: "; that is your file's products only: products you keep that nobody ordered take places too and leave less to close up (say how many you keep)",
   alone: (w, f) => `Your room has places for ${num(f.places)} products and your file has ${num(f.products)}: ${num(f.spare)} to spare. Choose a change to compare it with.`,
   tryIt: () => null,
   listRoom: (w, r) => `Your list has ${r.aisles} aisles with up to ${r.bays.along} bays and ${r.shelves} ${r.shelves === 1 ? "shelf" : "shelves"}. Measure two things: how long a bay is and how wide an aisle.`,
@@ -295,7 +298,7 @@ function render(d, ctx = {}, lang = "en") {
   }
   const sc = d.rules.find((r) => r.rule === "scattered" || r.rule === "given");
   if (d.then.fit.places !== d.now.fit.places) for (const r of d.rules) if (r.parts && r.verdict !== "same" && d.changes.some((c) => c.code !== "products")) { limit.push(w.parts(w, r.parts, d.rules.length > 1 ? r.rule : null)); break; } // the split of a change that is about nothing is noise
-  if (sc?.closeUp && !d.changes.some((c) => c.code === "products")) limit.push(w.closeUp(w, sc.closeUp, sc.rule));
+  if (sc?.closeUp && !d.changes.some((c) => c.code === "products")) limit.push(w.closeUp(w, sc.closeUp, sc.rule, d.kept ?? d.products, d.productsKept !== null && d.productsKept !== undefined));
   if (d.pass === false) for (const r of d.rules) limit.push(w.passNo(w, r.rule, r.busiest));
   assumptions.push(w.days(w, n, d.allDays ?? n), w.rules(w, d.rules.map((r) => r.rule)), w.tote(w, d.toteUnits ?? 4, !!d.toteGiven), w.notCounted);
   return { answer, limit, table: { head: w.head, rows: d.rules.map((r) => w.row(w, r, n)), note: w.tableNote(n) }, assumptions, also: alsoOf(d) };

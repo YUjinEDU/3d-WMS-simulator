@@ -72,7 +72,8 @@ module.exports = {
   turned: (w, f, unit) => `통로를 건물 안에서 반대 방향으로 돌려야만 선반이 들어갑니다(${w.len(f.floor.widthM, unit)} x ${w.len(f.floor.depthM, unit)}).`,
   spare: (w, f) => (f.spare > 0 ? `바꾼 뒤 방에는 상품 ${num(f.places)}개 자리가 있어 ${num(f.spare)}자리가 남습니다.` : `바꾼 뒤 방의 자리 수는 상품 수와 꼭 같습니다(${num(f.places)}).`),
   parts: (w, p, r) => `${r ? `${w.rule[r]} 놓여 있을 때, ` : ""}이 차이 가운데 쓰는 자리 수 때문에 ${w.pct(p.places)} ${p.places < 0 ? "줄고" : "늘고"}, 모양 때문에 ${w.pct(p.shape)} ${p.shape < 0 ? "줍니다" : "늡니다"}.`,
-  closeUp: (w, s, rule) => `선반을 옮기지 않고도: ${rule === "given" ? "지금 자리에 있는 상품을" : "순서 없이 놓인 상품을"} 포장대 쪽으로 모으면(먼 자리는 비워 두고) 걷는 거리가 ${w.pct(s.mean)} 줄어듭니다${w.pct(s.max) === w.pct(s.min) ? "" : `(날마다 ${w.pct(s.max).replace("%", "")}~${w.pct(s.min)})`}.`,
+  closeUp: (w, s, rule, n, known) => `선반을 옮기지 않고도: ${rule === "given" ? "지금 자리에 있는" : "순서 없이 놓인"} 상품 ${num(n)}가지를 모두 포장대에서 가까운 ${num(n)}자리로 모으면(먼 자리는 비워 두고) 걷는 거리가 ${w.pct(s.mean)} 줄어듭니다${w.pct(s.max) === w.pct(s.min) ? "" : `(날마다 ${w.pct(s.max).replace("%", "")}~${w.pct(s.min)})`}.${known ? "" : w.closeUpGuess}`,
+  closeUpGuess: " 파일의 상품만 센 것입니다. 주문되지 않은 보관 상품도 자리를 차지하므로 실제로는 덜 줄어듭니다(보관하는 상품 가짓수는 --products로 알려 주세요).",
   passNo: (w, r, b) => `통로에 한 사람만 들어갈 수 있다면(${w.rule[r]}): 가장 붐비는 통로 하나만 해도 지금 하루 약 ${Math.round(b.now.mean)}분, 바꾼 뒤 ${Math.round(b.then.mean)}분 동안 사람이 있어야 합니다(한 번 들를 때 15.1초로 셈). 사람을 몇 명 더 두어도 마지막 주문은 시작 후 그보다 일찍 포장할 수 없습니다.`,
   also: (w, list) => `이렇게도 알려 줄 수 있습니다: ${list.map((o) => `${o.in ? `${o.in}에 ` : ""}${o.example}(${w.alsoWhat[o.option]})`).join(", ")}.`,
   alsoWhat: { carry: "한 사람이 한 번에 나르는 신발 상자 수", numbering: "통로의 어느 끝이 1번 칸인지, 홀수 칸과 짝수 칸이 마주 보는지", parts: "자리 코드의 어느 부분이 통로, 칸, 선반인지", where: "상품이 있는 곳: beside-packing, fronts 또는 scattered", list: "상품마다 어디 있는지 적은 목록", pass: "통로에서 두 사람이 비켜 지나갈 수 없음: 그러면 가장 붐비는 통로가 한계를 정합니다", start: "작업 시작 시각", cutoff: "그날 주문 마감 시각" },
@@ -158,6 +159,7 @@ module.exports = {
   // 페이지의 입력 양식(src/ask/room.js): 명령줄의 옵션 이름(--now, then=, products=, --where ...) 없이 같은 문장.
   page: {
     oneDay: "파일에 하루치만 있어서, 그날 주문된 상품만으로 방을 채우므로 걷는 거리가 실제보다 짧게 나옵니다. 보관하는 상품 가짓수를 알려 주세요.",
+    closeUpGuess: " 파일의 상품만 센 것입니다. 주문되지 않은 보관 상품도 자리를 차지하므로 실제로는 덜 줄어듭니다(보관하는 상품 가짓수를 알려 주세요).",
     alone: (w, f) => `방에는 상품 ${num(f.places)}개 자리가 있고 파일의 상품은 ${num(f.products)}가지라서 ${num(f.spare)}자리가 남습니다. 비교할 변경을 골라 주세요.`,
     tryIt: () => null,
     listRoom: (w, r) => `목록에 통로 ${r.aisles}개, 통로마다 칸이 최대 ${r.bays.along}개, 선반 ${r.shelves}단이 있습니다. 두 가지를 재어 주세요: 선반 한 칸의 길이와 통로 폭.`,

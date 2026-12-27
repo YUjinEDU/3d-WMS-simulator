@@ -744,7 +744,12 @@ tool and from Python (`lab.rooms(file=..., now=..., then=...)`). What it does:
 - **Time:** the one-day example 0.3 s a call. On UCI (4,984 products, 88,645 trips over the 20 days) the count takes about
   3 s of CPU (7.7 s before the places were cached per room and the trips' maps reused; byte-identical counts), but
   reading the 45 MB workbook takes 26 s first. Closing up (the note that costs no shelf) is counted on the first
-  scattered map only.
+  scattered map only. Closing up holds every product kept, not only the file's (`roomCount.closeUpOf`, fixed 2026-12-27:
+  before, `--products` did not move it, and 1,250 products in 1,296 places were "closed up" by 47 %). The products
+  nobody ordered are taken as spread evenly between the ordered ones, and all of them go to the places nearest packing:
+  as many kept as places saves nothing. Without `--products` the line says it counted the file's products only. Walking
+  now does not change with `--products`, and that is right: products nobody ordered stand on the places the ordered
+  ones leave free (in no order they are as scattered as the rest; by best sellers they rank behind).
 - **Tests:** `lab/test/test_rooms.js` in `npm run test:lab`.
 
 **What people carry** (`carry=24` in `--now`; the page's form passes `compare(..., { toteUnits })`): trips are cut with it
