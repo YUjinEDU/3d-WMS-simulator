@@ -243,7 +243,7 @@ jobs:
   # Films of the 3D warehouse for the front page (scripts/e2e/film_3d.js), one job per shot, side by side. Only when the
   # commit message has [film] in it: about 15 minutes, on runners of its own; no other check waits for it.
   film-3d:
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[film]')
+    if: github.event_name == 'push' && (contains(github.event.head_commit.message, '[film]') || contains(github.event.head_commit.message, '[film:3d]'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     # A film over its limits shows in its artifact (film3d.json), not as a red run.
@@ -251,7 +251,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shot: [arrival, picker, wait]
+        shot: [picker, wait, hall, packing, lift, pda]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -284,7 +284,7 @@ jobs:
           retention-days: 14
   film-3d-all:
     needs: film-3d
-    if: always() && github.event_name == 'push' && contains(github.event.head_commit.message, '[film]')
+    if: always() && github.event_name == 'push' && (contains(github.event.head_commit.message, '[film]') || contains(github.event.head_commit.message, '[film:3d]'))
     runs-on: ubuntu-latest
     continue-on-error: true
     steps:

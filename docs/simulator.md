@@ -78,7 +78,7 @@ prints KPIs as JSON (lines per hour, picker wait share, short lines, shipped ord
 
 More pictures: `img/intro/` (picker close-ups, crouching at the lowest level, cornering) and `img/movement/`.
 
-Three moments that look alive, filmed for `img/film/3d-*` by `scripts/e2e/film_3d.js` (where the exact cameras are): random
+Moments that look alive, filmed for `img/film/3d-*` by `scripts/e2e/film_3d.js` (where the exact cameras are): random
 slotting, seed 9173, **6 pickers** (the page starts with 3), the line packing flow of the page, light theme. The minute counts
 from the start of the shift (tick 0.25 s); the page reaches it with the same run.
 
@@ -87,6 +87,10 @@ from the start of the shift (tick 0.25 s); the page reaches it with the same run
 | `3d-arrival` | 30:25 (7300), 7 s at 1x | from (62, 16, -2) over the yard to (22.8, 2.7, 10.6) looking at (17, 1.05, 5) | trucks at doors B and C, over the east wall into the hall, down to the packers at benches 3 and 4, the belt busy |
 | `3d-picker` | 1:17 (308), 8 s at 1.85x | follows P2 2.5 m behind, 1.95 m high, along aisle R:9 (z 2.26) | P2 walks to x 10.3, searches, takes a shoe box from the shelf, scans it into the tote |
 | `3d-wait` | 57:44 (13855), 7 s at 2x | fixed at (28.3, 2.8, -9.4) looking at (23.3, 0.9, -9.6), fov 60 | P2 waits under WAIT at the end of aisle R:4 while P6 comes out with its trolley; then P2 goes in |
+| `3d-hall` | 57:44 (13855), 8 s at 3x | 34 m high, 40 m from the middle of the hall, turning 22° round it | the whole hall from above the eaves: racks, benches, docks, the six pickers on their rounds |
+| `3d-packing` | 30:25 (7300), 8 s at 2x | 4.5 m high at z 15.5, gliding from x 27 to 20, looking at the benches (z 6.8) | packers at benches 3 and 4, boxes on the take-away belt towards the build area |
+| `3d-lift` | 18:36 (4463), 8 s at 1x | in aisle L:13 (z 15.7), 6.5 m east of FL1 and 2.6 m high, following it | the reach truck comes along the aisle and lifts a case to the shelf at 2.5 m (5.5 s) |
+| `3d-pda` | 1:26 (345), 7 s at 1x | 2 m from P2 at hand height, in aisle R:9 | P2 takes the box from the shelf, scans it with the PDA and puts it into the tote |
 
 ## How pickers move and wait
 

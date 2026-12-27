@@ -1,6 +1,7 @@
 "use strict";
 // Short films of the 3D warehouse for the front page, made from the page as it is (no film code in src/): the arrival
-// over the yard into the hall, one picker at a shelf, the wait at an aisle.
+// over the yard into the hall, one picker at a shelf, the wait at an aisle, the hall from above, the packing line, a reach
+// truck refilling a shelf, the scan with the PDA close up.
 //
 // Smooth however slowly the machine draws: the page's clock is the film's. Before the page loads, a script (CDP
 // Page.addScriptToEvaluateOnNewDocument) takes over requestAnimationFrame and performance.now; once armed, a frame is
@@ -85,6 +86,49 @@ const SHOTS = [
     // the columns of x 29.
     camera: () => ({ pos: [28.3, 2.8, -9.4], target: [23.3, 0.9, -9.6], fov: 60 }),
     subjects: (w, S) => [S.shot.waiter, S.shot.blocker],
+  },
+  {
+    name: "hall", tick: 13855, speed: 3, sec: 8, fps: 15, size: [1200, 675], still: 0.5, hide: [],
+    // The whole hall from above the eaves (the roof is off from up there), turning slowly round its middle: racks, the
+    // packing benches and the docks, the six pickers on their rounds. 24 s of the day.
+    camera: (f, w) => {
+      const B = w.building.bounds, cx = (B.west + B.east) / 2, cz = (B.north + B.south) / 2, a = Math.PI * (0.30 + 0.12 * f.u);
+      return { pos: [cx + 40 * Math.cos(a), 34, cz + 40 * Math.sin(a)], target: [cx, 0, cz], fov: 50 };
+    },
+    subjects: () => ["P1", "P2", "P3", "P4", "P5", "P6"],
+  },
+  {
+    name: "packing", tick: 7300, speed: 2, sec: 8, fps: 15, size: [1200, 675], still: 0.5, hide: ["pickNumbers"],
+    // The packing benches (PK1-PK8 at z 6, x 6 to 34) and the take-away belt behind them (z 8): two packers at work, boxes on
+    // the belt towards the build area at x 28. From the south at 4.5 m, gliding west along them.
+    camera: (f, w, S) => {
+      const u = S.lib.ease(f.u);
+      return { pos: [27 - 7 * u, 4.5, 15.5], target: [17.5 - 7 * u, 0.9, 6.8], fov: 50 };
+    },
+    subjects: () => [],
+  },
+  {
+    name: "lift", tick: 4463, speed: 1, sec: 8, fps: 15, size: [1200, 675], still: 0.75, hide: ["pickNumbers"], forklift: "FL1",
+    // FL1, the reach truck, comes along aisle L:13 (z 15.7) and at tick 4471 lifts a case to the shelf at 2.5 m (5.5 s).
+    // From the aisle, east of the truck, following it slowly and looking west along the aisle.
+    camera: (f, w, S) => {
+      const p = S.lib.at(S.shot.forklift), k = 1 - Math.exp(-S.lib.dt / 0.6);
+      if (S.x === undefined) S.x = p.x;
+      S.x += (p.x - S.x) * k;
+      return { pos: [S.x + 6.5, 2.6, 15.7 + 0.25], target: [S.x, 1.6, 15.7], fov: 50 };
+    },
+    subjects: (w, S) => [S.shot.forklift],
+  },
+  {
+    name: "pda", tick: 345, speed: 1, sec: 7, fps: 15, size: [1200, 675], still: 0.55, hide: ["pickNumbers"], picker: "P2",
+    // P2 at the shelf in aisle R:9 (x 10.28, z 2.26): the box taken from the shelf on the north side, scanned with the PDA
+    // (ticks 357 to 369), into the tote. Close, from the open south side, at the height of the hands.
+    camera: (f, w, S) => {
+      const p = S.lib.at(S.shot.picker);
+      if (S.x === undefined) Object.assign(S, { x: p.x, z: p.z });
+      return { pos: [S.x + 2.0, 1.6, S.z + 0.5], target: [S.x - 0.1, 1.15, S.z - 0.2], fov: 50 };
+    },
+    subjects: (w, S) => [S.shot.picker],
   },
 ];
 // Shared by the page and film_3d_find.js --frame: easing and the camera spline. at(id) gives an agent's place.
