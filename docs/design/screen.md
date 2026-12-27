@@ -29,10 +29,12 @@ The visitor's own file is on the first screen: at 1440x900 the answer, its chart
    the times stay for every later file and the room, as the deadline does. A working day's own times ask nothing; a file
    without times has no day of work, so nothing either. The cutoff is asked for a file of one day too: people keeps its
    orders placed after it as last evening's, waiting at the start. One line: this is not your warehouse, so read the differences
-   between crew sizes, not the exact times. The sentence on what limits the finish. A dot per crew size 1 to 8: when
+   between crew sizes, not the exact times. A dot per crew size 1 to 8: when
    the last order is packed, the range over the tries as a thin line, an open dot for one try only, the deadline as a
    dashed line. Crew sizes the search did not need say "not simulated" and are never drawn; while it runs they say
    "not yet", and tries already in are "first results, each from one try".
+   Under the chart, the sentence on what limits the finish (answer, picture, reason: the chart stays on the first screen at
+   1440x900 however long the reason is; the copied text keeps the sentences' own order).
    **A day that climbs** (no deadline: people names up to three crews): a row per crew, "2 pickers, 1 packer", fewest
    people first, in a chart with a wider label column (`.crews`: two lines on a phone, one from 600 px); the crews named are
    marked, each beside its own time. While their day is played through again for the race, it says so without naming which crews.

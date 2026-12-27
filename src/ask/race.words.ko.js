@@ -14,6 +14,7 @@
   raceSame: (n) => `${n}명과 같은 분`,
   raceShort: (d) => (d === 0 ? "±0분" : `${d > 0 ? "+" : "−"}${Math.abs(d)}분`),
   raceCaption: (tries, off) => `시도 ${tries}번 중, 위의 답(${tries}번의 평균)에 가장 가까운 한 번입니다${off ? `(이 시도 ${off.shown}, 평균 ${off.mean})` : ""}.`,
+  raceFresh: (list, k) => `답은 피커 ${list.join("명과 ")}명을 포장 인원 ${k}명으로는 해 보지 않았고, 여기서는 ${k}명으로 이 시도에 돌렸습니다.`,
   raceExtra: (list) => `답은 피커 ${list.join("명과 ")}명을 다른 시도에서만 해 보았고, 여기서는 이 시도로 돌렸습니다.`,
   raceCrew: (p, k) => `피커 ${p}명과 포장 인원 ${k}명`,
   raceVersusCrew: (d, crew) => (d > 0 ? `${crew}보다 ${d}분 늦음` : d < 0 ? `${crew}보다 ${-d}분 이름` : `${crew}과 같은 분`),

@@ -155,6 +155,14 @@ for (const W of [EN, KO]) {
     if (W === KO) ok(!all.some((s) => ENGLISH.test(s)), `race ko: an English sentence (${all.find((s) => ENGLISH.test(s))})`);
     ok(w.rooms.filter((r) => r.answer).length === 1 && w.rooms.every((r) => w.summary.includes(r.finish)), `race ${W.lang}: the sentence for a screen reader names each room's finish`);
   }
+  // the caption says what the answer tried: a crew never run with these packers (the example's 2 and 4 pickers, run at the
+  // chart's 3) is not "tried on another try only"; one tried with them on other tries is
+  for (const W of [{ ...EN, ...RACE.en }, { ...KO, ...RACE.ko }]) {
+    const never = data.crews.filter((c) => !c.tried && c.mean === null).map((c) => c.pickers), w = Race.wordsOf(data, W);
+    ok(never.length > 0 && w.caption.includes(W.raceFresh(never, data.packers)) && !w.caption.includes(W.raceExtra(never)), `race ${W.lang}: crews never tried with ${data.packers} packers said so (${w.caption})`);
+    const other = { ...data, crews: data.crews.map((c) => (c.tried ? c : { ...c, mean: 300 })) }, w2 = Race.wordsOf(other, W);
+    ok(w2.caption.includes(W.raceExtra(never)) && !w2.caption.includes(W.raceFresh(never, data.packers)), `race ${W.lang}: crews tried with them on other tries said so`);
+  }
 }
 // A day that climbs (answers/climb.json): the chart has a row per crew, pickers and packers, the crews named marked; the race
 // plays the crews named, marks none of them as the answer and sets each against the first.
