@@ -7,9 +7,7 @@
 
 <p align="center"><b>주문 파일을 넣고 우리 창고를 그려 보세요. 사람을 더 뽑거나 선반을 옮기기 전에, 그 하루가 어떻게 흘러가는지 먼저 보여 줍니다.</b></p>
 
-<!-- published: 페이지가 이 주소에서 답하면, 이렇게 표시한 두 블록(여기와 "내 주문으로 해 보기" 맨 위)의 주석을 풉니다.
 <h3 align="center"><a href="https://yujinedu.github.io/3d-WMS-simulator/?lang=ko">브라우저에서 바로 열기</a></h3>
-published -->
 
 <p align="center">
   <a href="#내-주문으로-해-보기">해 보기</a> ·
@@ -103,11 +101,9 @@ node lab/cli.js people candles.csv --room "aisles=5 length=4.8 width=1.2 shelves
 
 ## 내 주문으로 해 보기
 
-<!-- published
 **설치 없이:** <https://yujinedu.github.io/3d-WMS-simulator/?lang=ko>를 열고 파일을 놓으세요. 브라우저 탭 안에서 돌아가고, 파일은 내 컴퓨터 밖으로 나가지 않습니다.
 
 **내 컴퓨터에서 명령줄로도** 같은 엔진을 쓸 수 있습니다.
-published -->
 [Git](https://git-scm.com/downloads)과 [Node.js](https://nodejs.org/) 20 이상이 필요합니다. 윈도우에서는 시작을 누르고
 `cmd`를 입력해 명령 프롬프트를 엽니다.
 
