@@ -205,8 +205,9 @@ test("pencil: best sellers at the fronts of all aisles, against the aisles besid
   const beside = rc.countRoom(FOUR, day, { rule: "sellers" }), front = rc.countRoom(FOUR, day, { rule: "fronts" });
   assert.deepEqual([at(beside, "P0"), at(beside, "P47"), at(beside, "P48")], ["03-N-05-2", "03-S-05-4", "03-N-04-2"]);
   assert.deepEqual([at(front, "P0"), at(front, "P47"), at(front, "P48")], ["03-N-05-2", "03-S-05-4", "02-N-05-2"]);
-  near(beside.walking.metres, 6.1 + rc.PACKING_LEGS_M, 1e-9, "beside packing first");
-  near(front.walking.metres, 12.4 + rc.PACKING_LEGS_M, 1e-9, "fronts");
+  // One trip each, and its packing legs K.
+  near(beside.walking.metres, 6.1 + K, 1e-9, "beside packing first");
+  near(front.walking.metres, 12.4 + K, 1e-9, "fronts");
   assert.throws(() => { const r = rc.countRoom(FOUR, prep([["A", "P0", 1]]), { rule: "fronts" }); if (r.problems.length) throw Error(r.problems[0]); }, /other days/);
 });
 

@@ -555,6 +555,79 @@ as not run, and nothing that did not finish is left out of the table.
 - `crew.js` moves in steps of one person and has its own "saves little" rule. A walking difference of 3 % can stay below
   both.
 
+## Does the simulation earn its place? The first result (2026-12-27)
+
+Run as planned (`scripts/room_decisions.js --run --jobs=2`, at `adc5c82`, before the merge of the shop's working day).
+All 6 days and 18 pairs finished, with no run stuck or short. It took 709 trials and 10.3 CPU minutes, far below the
+budget: the bundled days are small. The table (count: the changed room's walking against the room now's; crew: pickers +
+packers that `crew.js` names; at the room now's crew: mean of the 10 paired differences in the finish, changed minus now,
+with its 95 % interval):
+
+| Day | Pair | Count | Crew now → changed | At the room now's crew | Simulation | Class |
+|---|---|---|---|---|---|---|
+| webshop, best sellers | one aisle more | +1.9 % same | 1+1 → 1+1 | +0.5 min [+0.4, +0.5], margin 14.6 | same | agrees |
+| | wider | +4.8 % now | 1+1 → 1+1 | +0.1 min [0.0, +0.1] | same | count names, simulation none |
+| | two fewer | +1.2 % same | 1+1 → 1+1 | +0.1 min [−0.4, +0.6] | same | agrees |
+| webshop, scattered | one aisle more | +3.2 % now | 1+1 → 1+1 | +0.1 min [−0.4, +0.5] | same | count names, simulation none |
+| | wider | +6.7 % now | 1+1 → 1+1 | +0.1 min [0.0, +0.1] | same | count names, simulation none |
+| | two fewer | −1.2 % same | 1+1 → 1+1 | +0.2 min [+0.1, +0.3] | same | agrees |
+| morning_peak | one aisle more | +2.5 % now | 5+2 → 5+2 | 0.0 min [−0.5, +0.4], margin 5 | same | count names, simulation none |
+| | wider | +6.2 % now | 5+2 → 5+2 | −0.1 min [−0.5, +0.3] | same | count names, simulation none |
+| | two fewer | +2.6 % now | 5+2 → 5+2 | −0.1 min [−0.3, +0.1] | same | count names, simulation none |
+| long_orders | one aisle more | +2.2 % now | 7+2 → 7+2 | +0.7 min [−0.7, +2.0] | same | count names, simulation none |
+| | wider | +6.9 % now | 7+2 → 7+2 | +0.6 min [−1.0, +2.2] | same | count names, simulation none |
+| | two fewer | −1.1 % same | 7+2 → **8+3** | −0.1 min [−1.7, +1.5] | now | **adds a decision** |
+| single_lines | one aisle more | −2.5 % changed | 7+7 → 7+7 | −0.3 min [−1.1, +0.5] | same | count names, simulation none |
+| | wider | +7.2 % now | 7+7 → 7+7 | +0.4 min [−1.0, +1.9] | same | count names, simulation none |
+| | two fewer | −0.9 % same | 7+7 → 7+7 | +0.5 min [−0.5, +1.5] | same | agrees |
+| orders | one aisle more | +5.3 % now | 5+2 → 5+2 | +1.1 min [+0.1, +2.1] | same | count names, simulation none |
+| | wider | +7.9 % now | 5+2 → 5+2 | +0.6 min [−0.1, +1.2] | same | count names, simulation none |
+| | two fewer | −3.9 % changed | 5+2 → 5+2 | +0.2 min [−0.4, +0.8] | same | count names, simulation none |
+
+**Classes:** agrees 4, the count names a winner and the simulation none 13, adds a decision 1, contradicts 0, cannot tell 0.
+
+**The one added decision is not the room's.** On long_orders, two aisles fewer, `crew.js` names 8 pickers and 3 packers
+for the changed room and 7 and 2 for the room now. At the same crew the two rooms finish within 0.1 min of each other. An
+exploratory run after the fact, not part of the plan, put every room of that day at both crews on the same 10 seeds:
+
+| Room | 7+2 | 8+3 |
+|---|---:|---:|
+| now (6 × 7.2 m) | 103.8 min | 86.9 min |
+| one aisle more | 104.5 | 88.6 |
+| wider | 104.4 | 89.1 |
+| two fewer | 103.7 | 85.2 |
+
+So 8+3 saves about 17 minutes in every room. The search found it in one room and not in the others, because its first try
+of one seed at 8 pickers came out faster there. The difference lies in the path of the crew search, not in the room. The
+page would have said "two people more" for a room that needs none more. It is a fault of `crew.js` (it tries one more
+packer only at the crew it picked), and it is the product-people worker's to settle.
+
+**What it says.**
+- **No answer would be wrong if the page only counted.** The simulation never contradicted the count, and its one added
+  decision is a fault of the crew search. In 13 of 18 pairs the count names a winner on walking (2 to 8 % more or less) and
+  the simulation finds no difference worth moving shelves for: at the same crew the finish moves by at most 1.1 min. Walking
+  of a few per cent does not reach the finish when people pass freely.
+- That is the good result decision 7 allows: **the page counts, answers at once, and offers the simulation as the second
+  step** ("how many people, and when is the last order packed"). The page's own rule already says that walking alone never
+  names a winner ("Decided at the merge"). This is now measured: what walking says does not carry over to the crew or the
+  finish on these days.
+- **Three of the six day rows are bound by their arrivals** (`crew.js` limit "arrivals" in every room): both webshop
+  rows, where the last order is packed about 5 minutes after it arrives, and morning_peak. orders is bound by them in its room
+  now. On such a day no room can change the finish, so it says nothing about rooms; long_orders and single_lines are bound
+  by the pickers and are the real test here.
+
+**Weak.**
+- Small days only: 55 to 400 orders, 94 to 1,030 units, one block of 4 to 7 aisles. The footwear and UCI days were left
+  out on a cost estimate that proved twenty times too high. With 100 CPU minutes left, they are the next run.
+- People pass freely (`companySec` 0). A room then reaches the finish only through walking, so *same* is partly by
+  construction. The slow case (`companySec` 6) was not run.
+- One map for each scattered day; the room now has one shelf; no deadline.
+- The crew search is path-dependent (above). Whether a room "needs one person fewer" cannot be trusted from `crew.js` until
+  it is fixed, in either direction.
+
+The coordinator moved this measurement behind `people` in the visitor's room (2026-12-27). It is to be run again with
+`people --room` as its tool, on larger days.
+
 ## Decided at the merge of the count (2026-12-27)
 
 - **Packing point:** where the engine has it (`packingAt: "pilot"`), so that the count and the simulation of step 5 are about the same room. The price, 0.1 to 0.2 % between a room and its mirror image with an even number of aisles, is far below the margin.

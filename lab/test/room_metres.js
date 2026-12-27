@@ -62,7 +62,9 @@ const step0 = E.World.prototype.step;
 E.World.prototype.step = function () { const p = this.sim.pickers[0]; if (px === null) { px = p.x; pz = p.z; } step0.call(this); walked += Math.hypot(p.x - px, p.z - pz); px = p.x; pz = p.z; };
 
 function run(file, wanted, room, places, oneWave) {
-  const text = sample(file), input = { ...(wanted && { day: wanted }), ...(oneWave && { linesPerWave: 500, waveWindowMin: 1440 }) };
+  // The count cuts a file into calendar days, people at the shop's start and cutoff (docs/design/workday.md): the day is named
+  // midnight to midnight here (start 00:00, cutoff 24:00), until both take the day from orderDay.js.
+  const text = sample(file), input = { start: "00:00", cutoff: "24:00", ...(wanted && { day: wanted }), ...(oneWave && { linesPerWave: 500, waveWindowMin: 1440 }) };
   const q = open({ text, encoding: null }, input, productsWarehouse(text));
   const day = q.forDay(q.asks.find((a) => !wanted || a?.day === wanted) ?? q.asks[0]);
   const fill = fillRoom(room, text, { day: day.day ? day.day.used : null, places });
