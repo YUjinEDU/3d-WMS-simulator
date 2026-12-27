@@ -19,17 +19,23 @@ const { create } = require("./session");
 const { playTo, checkpoint } = require("../src/core/session/recording");
 const { makeDay, readDay, endOf, roomLayout } = require("../src/core/session/yourDay");
 const { wallsOf } = require("../src/core/room/roomWalls");
+const { roomHolds } = require("../src/core/sim/floorPlan");
 const { stateDigest } = require("./research/sim_clone");
 const { FIXED_DT } = require("../src/core/sim");
 const { RoomPlayer } = require("../src/core/room/RoomPlayer");
 const versions = (({ model, data }) => ({ model, data }))(require("./model_version"));
 
 const EXAMPLE = "src/ask/examples/footwear-2023-01-12.csv", WEBSHOP = "lab/samples/people/webshop.csv";
-// The three rooms of the browser check (the garage also with the example's orders and 4 pickers, who use four waiting places), and
-// the largest the form takes (for its size and cost).
+// The three rooms of the browser check (the garage also with the example's orders and 4 pickers, who use four waiting places), the
+// narrowest room the form takes, packing at either end of the front, and the largest the form takes (for its size and cost). Every
+// crew here but one is one the room holds (floorPlan.js roomHolds), so the walls drawn are the drawing's: the shelving's width, no
+// wider. The garage holds 3 pickers; its 4 are a crew the visitor gives themselves (people --pickers 4), played in a wider room.
 const ROOMS = [
   { name: "garage, 2 aisles", file: WEBSHOP, room: { aisles: 2, aisleLengthM: 4.8, aisleWidthM: 1.2, levels: 4, productsPerShelf: 12 }, pickers: 1, packers: 1, seed: 1 },
-  { name: "garage, 2 aisles, 4 pickers", file: EXAMPLE, room: { aisles: 2, aisleLengthM: 4.8, aisleWidthM: 1.2, levels: 4, productsPerShelf: 12 }, pickers: 4, packers: 2, seed: 1 },
+  { name: "garage, 2 aisles, 4 pickers", file: EXAMPLE, room: { aisles: 2, aisleLengthM: 4.8, aisleWidthM: 1.2, levels: 4, productsPerShelf: 12 }, pickers: 4, packers: 2, seed: 1, beyond: true },
+  { name: "the narrowest, 1 aisle of 1.2 m", file: WEBSHOP, room: { aisles: 1, aisleLengthM: 2.4, aisleWidthM: 1.2, levels: 4, productsPerShelf: 40 }, pickers: 2, packers: 1, seed: 1 },
+  { name: "packing at the right end, 2 aisles", file: WEBSHOP, room: { aisles: 2, aisleLengthM: 4.8, aisleWidthM: 1.2, levels: 4, productsPerShelf: 12, packing: "right" }, pickers: 3, packers: 1, seed: 1 },
+  { name: "packing at the left end, 6 aisles", file: EXAMPLE, room: { aisles: 6, aisleLengthM: 9.6, aisleWidthM: 1.5, levels: 4, productsPerShelf: 6, packing: "left" }, pickers: 3, packers: 2, seed: 1 },
   { name: "the form's default", file: EXAMPLE, room: { aisles: 6, aisleLengthM: 9.6, aisleWidthM: 1.5, levels: 4, productsPerShelf: 6 }, pickers: 3, packers: 2, seed: 3 },
   { name: "12 aisles", file: EXAMPLE, room: { aisles: 12, aisleLengthM: 14.4, aisleWidthM: 1.5, levels: 5, productsPerShelf: 6, carry: 24 }, pickers: 4, packers: 2, seed: 2 },
   { name: "the largest, 20 aisles of 30 m", file: EXAMPLE, room: { aisles: 20, aisleLengthM: 30, aisleWidthM: 2.4, levels: 6, productsPerShelf: 40 }, pickers: 4, packers: 2, seed: 1 },
@@ -79,6 +85,13 @@ for (const d of ROOMS) {
   assert.equal(seen.floor.kind, "room");
   assert.deepEqual([seen.floor.spec.aisles, seen.floor.spec.levels, seen.floor.spec.tables], [d.room.aisles, d.room.levels, d.packers]);
   assert.equal(seen.floor.carry, job.rules.tripUnits);
+  // the room as drawn: packing where the visitor put it, the walls the shelving's width (the crew is one the room holds)
+  const spec = seen.floor.spec, held = roomHolds({ aisles: spec.aisles, aisleWidth: spec.aisleWidth, packing: spec.packing });
+  assert.equal(spec.packing, "front-" + (d.room.packing ?? "middle"), `${d.name}: packing`);
+  assert.equal(d.pickers <= held.pickers && d.packers <= held.packers, !d.beyond, `${d.name}: the room holds ${held.packers} packers and ${held.pickers} pickers`);
+  const drawn = wallsOf(roomLayout(seen.floor, seen.initial.strategy).layout.floor, seen.crew.pickers), width = spec.aisles * (spec.aisleWidth + 1);
+  if (d.beyond) assert.ok(drawn.extra > 0, `${d.name}: a crew beyond the room's is played in a room wider than the drawing (the card says so from 0.3 m), not ${JSON.stringify(drawn)}`);
+  else assert.deepEqual([drawn.north, drawn.south, drawn.extra], [0, width, 0], `${d.name}: the walls are the drawing's (0 to ${width} m), not ${JSON.stringify(drawn)}`);
 
   // tick by tick: the lab's try, to the digest
   t = cpu();
@@ -115,6 +128,8 @@ for (const d of ROOMS) {
     assert.equal(why({ ...p, floor: { ...p.floor, at: [9999] } }), "damaged");
     assert.equal(why({ ...p, floor: { ...p.floor, products: p.floor.products.slice(1) } }), "damaged");
     assert.equal(why({ ...p, floor: { ...p.floor, kind: "hall" } }), "damaged");
+    assert.equal(why({ ...p, floor: { ...p.floor, packing: "back-left" } }), "damaged");
+    assert.equal(p.floor.packing, undefined, "packing in the middle is left out of the payload, as days were written before");
     // A changed hall (CAD keys) or a room without the file's products is refused when the payload is made.
     assert.throws(() => makeDay({ job: { ...job, layout: { northAisles: 8 } }, orders: { skus: [], waves: [], times: [] }, record, versions }), /not played in 3D/);
     console.log("PASS refusals: a damaged room, a changed hall");

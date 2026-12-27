@@ -15,7 +15,7 @@
 const { normalize } = require("./scenario");
 const { validate, normalizeDay, checkpoint } = require("./recording");
 const { buildBlockLayout } = require("../sim/blockLayout");
-const { BLOCK } = require("../sim/floorPlan");
+const { BLOCK, PACKING } = require("../sim/floorPlan");
 
 const FORMAT = "warehouse-day/1", KEY = "warehouse-day", RUN = "warehouse-run/1";
 // A moment the day is shown from (the third answer, "Why are we late?"): the tick, what is looked at there (the start, where pickers are waited for; the packing benches; an aisle) and
@@ -107,10 +107,11 @@ const ROOM_KEYS = ["aisles", "aisleLengthM", "aisleWidthM", "levels", "productsP
 /** @param {any} layout the job's block layout (lab/lib/roomFill.js) @param {Record<string, string>} inputs the frozen job's inputs (placement by hash) */
 function roomOf(layout, inputs) {
   const missing = ROOM_KEYS.filter((k) => layout[k] === undefined);
-  if (missing.length || (layout.packing ?? "front-middle") !== "front-middle") throw Error("This room is not one the 3D page can build (" + (missing.join(", ") || "packing") + ").");
+  if (missing.length || !PACKING.includes(layout.packing ?? "front-middle")) throw Error("This room is not one the 3D page can build (" + (missing.join(", ") || "packing") + ").");
   const list = typeof layout.placement === "string" ? JSON.parse(inputs[layout.placement] ?? "null") : layout.placement;
   if (!Array.isArray(list)) throw Error("The products of this room are not with the try, so its shelves cannot be shown.");
-  const spec = { aisles: layout.aisles, bays: Math.round(layout.aisleLengthM / BLOCK.bayLen), aisleWidth: layout.aisleWidthM, levels: layout.levels, productsPerShelf: layout.productsPerShelf };
+  // Packing at an end of the front wall is written down (floor.packing); in the middle it is left out, as days were written before.
+  const spec = { aisles: layout.aisles, bays: Math.round(layout.aisleLengthM / BLOCK.bayLen), aisleWidth: layout.aisleWidthM, levels: layout.levels, productsPerShelf: layout.productsPerShelf, ...(layout.packing && layout.packing !== "front-middle" ? { packing: layout.packing } : {}) };
   const { layout: built } = buildBlockLayout({ ...spec, tables: 1 }, [], {}, "ROOM", list), index = new Map(built.locs.map((l, i) => [l.id, i]));
   return { kind: "room", ...spec, products: list.map((x) => x[1]), at: pack(list.map((x) => /** @type {number} */ (index.get(x[0])))) };
 }
@@ -118,10 +119,10 @@ function roomOf(layout, inputs) {
 function roomFloor(f, initial) {
   const int = (/** @type {unknown} */ x, /** @type {number} */ lo, /** @type {number} */ hi) => Number.isInteger(x) && /** @type {number} */ (x) >= lo && /** @type {number} */ (x) <= hi;
   if (!f || f.kind !== "room" || !int(f.aisles, 1, 40) || !int(f.bays, 1, 50) || !(f.aisleWidth >= 0.5 && f.aisleWidth <= 5) || !int(f.levels, 1, 6) || !int(f.productsPerShelf, 1, 40)
-    || !Array.isArray(f.products) || !f.products.every((/** @type {unknown} */ p) => typeof p === "string" && p)) throw Error("floor");
+    || (f.packing !== undefined && !PACKING.includes(f.packing)) || !Array.isArray(f.products) || !f.products.every((/** @type {unknown} */ p) => typeof p === "string" && p)) throw Error("floor");
   const at = unpack(f.at);
   if (at.length !== f.products.length) throw Error("floor");
-  const spec = { aisles: f.aisles, bays: f.bays, aisleWidth: f.aisleWidth, levels: f.levels, productsPerShelf: f.productsPerShelf, tables: initial.packers };
+  const spec = { aisles: f.aisles, bays: f.bays, aisleWidth: f.aisleWidth, levels: f.levels, productsPerShelf: f.productsPerShelf, tables: initial.packers, packing: f.packing ?? "front-middle" };
   const shelves = buildBlockLayout(spec, [], {}, "ROOM", []).layout.locs;
   const placement = at.map((i, k) => { if (!shelves[i]) throw Error("floor"); return [shelves[i].id, f.products[k]]; });
   roomLayout({ spec, placement }, initial.strategy); // throws on a placement the block does not take

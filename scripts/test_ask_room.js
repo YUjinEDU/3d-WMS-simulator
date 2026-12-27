@@ -279,14 +279,14 @@ for (const [loc, unit] of [["en-US", "ft"], ["en-GB", "m"], ["es-419", "m"], ["m
       if (!c.ok) continue;
       for (const carry of [4, 8, 24]) {
         const r = Room.roundOf(lab, c, f, carry);
-        ok(r && r.metres > rc.PACKING_LEGS_M, `${name}: no round with ${carry}`);
+        ok(r && r.metres > c.geometry.legsM, `${name}: no round with ${carry}`);
         const day = rc.prepareDay(f.inputs, f.day.day, { toteUnits: carry });
         for (let i = 0; i < day.trips.length; i += Math.max(1, day.trips.length >> 7)) {
           const way = Room.roundOf(lab, c, f, carry, i);
           if (!way) continue;
           const stops = new Map(), pl = rc.placesOf(c.room, c.geometry);
           for (const [k] of day.trips[i]) for (const l of day.orders[k].lines) { const loc = pl.locs[Math.floor(c.slotOf.get(l.sku) / room.productsPerShelf)], x = stops.get(loc.aisle); if (!x) stops.set(loc.aisle, [loc.x, loc.x]); else { x[0] = Math.min(x[0], loc.x); x[1] = Math.max(x[1], loc.x); } }
-          ok(Math.abs(way.metres - rc.PACKING_LEGS_M - rc.tripLength(stops, c.geometry)) < 1e-6, `${name} trip ${i}: drawn ${way.metres} m, counted ${rc.tripLength(stops, c.geometry) + rc.PACKING_LEGS_M} m`);
+          ok(Math.abs(way.metres - c.geometry.legsM - rc.tripLength(stops, c.geometry)) < 1e-6, `${name} trip ${i}: drawn ${way.metres} m, counted ${rc.tripLength(stops, c.geometry) + c.geometry.legsM} m`);
         }
         ok(JSON.stringify(Room.roundOf(lab, c, f, carry)) === JSON.stringify(r), `${name}: the round is not the same twice`);
       }

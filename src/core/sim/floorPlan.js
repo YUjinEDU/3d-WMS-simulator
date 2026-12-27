@@ -139,6 +139,46 @@ const BLOCK = Object.freeze({
 // (the first row, z smallest) and "front-right" level with the last aisle: left and right as the page draws the room (packing
 // at the bottom, aisle 1 on the left), which is also left and right standing at the table looking at the shelves.
 const PACKING = Object.freeze(["front-middle", "front-left", "front-right"]);
+const FOLD_STEP = 0.05; // m: the places a folded table or waiting place may take along the front
+const FOLD_TABLE_MARGIN = 0.3; // m a table's end keeps from a side wall
+const FOLD_WAIT_MARGIN = 0.4;  // m a waiting place (a body of 0.6 m) keeps from a side wall: its half and 0.1 m
+const FOLD_WAIT_CLEAR = 0.6;   // m a waiting place keeps from I/O's row, the walk to the tables (scripts/test_floor.js: a body's width)
+
+/**
+ * zs: the places along z (today's, in their order); depth: the shelving's width; margin: how far a place keeps from the side walls
+ * (its half length and the walls' clearance); pitch: the least distance between two places; from: I/O's row; inward: +1, or -1 at
+ * the right end; clear: how far a place keeps from I/O's row, which everybody walks along to the tables (0 for the tables);
+ * away(z): whether a place there keeps out of the other ways people walk. In their order (the first are the ones a crew uses): a place inside [margin, depth - margin] and a pitch from the
+ * places before it stays; any other takes the free place nearest `from` (the inward side first on a tie), on a grid of FOLD_STEP
+ * from the wall; one with no free place keeps its old place beyond the side (further out while another stands there). When
+ * all places fit, nothing moves.
+ */
+/** Metres from the point (x, z) to the segment a-b. */
+function segmentDistance(x, z, a, b) {
+  const dx = b.x - a.x, dz = b.z - a.z, L = dx * dx + dz * dz, t = L ? Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / L)) : 0;
+  return Math.hypot(x - a.x - t * dx, z - a.z - t * dz);
+}
+
+function foldInto(zs, depth, margin, pitch, from, inward, clear = 0, away = () => true) {
+  const EPS = 1e-9, fits = (z) => z - margin >= -EPS && z + margin <= depth + EPS && Math.abs(z - from) >= clear - EPS && away(z), out = [];
+  const free = (z) => out.every((t) => Math.abs(t - z) >= pitch - EPS);
+  for (let k = 0; k < zs.length; k++) {
+    if (fits(zs[k]) && free(zs[k])) { out.push(zs[k]); continue; }
+    let best = null;
+    for (let i = 0, z = margin; z <= depth - margin + EPS; i++, z = margin + i * FOLD_STEP) {
+      if (!free(z) || !fits(z)) continue;
+      const far = Math.abs(z - from), side = (z - from) * inward;
+      if (best === null || far < best.far - EPS || (Math.abs(far - best.far) <= EPS && side > best.side)) best = { z: +z.toFixed(6), far, side };
+    }
+    if (best) { out.push(best.z); continue; }
+    // no free place inside: its old place beyond the side, or further out a pitch at a time while another stands there
+    let z = zs[k];
+    const out_ = Math.sign(z - from) || inward;
+    while (!free(z)) z = +(z + out_ * pitch).toFixed(6);
+    out.push(z);
+  }
+  return out;
+}
 function buildBlockFloor({ aisles, bays, aisleWidth, tables: staffed = BLOCK.tables, packing = "front-middle" }) {
   if (!PACKING.includes(packing)) throw Error(`block floor: packing ${JSON.stringify(packing)}; it must be one of ${PACKING.join(", ")}`);
   const B = BLOCK, d = B.faceDepth, w = aisleWidth, pitch = w + 2 * d, depth = aisles * pitch, len = bays * B.bayLen;
@@ -165,9 +205,12 @@ function buildBlockFloor({ aisles, bays, aisleWidth, tables: staffed = BLOCK.tab
   const io = { x: frontX, z: rows[packing === "front-left" ? 0 : packing === "front-right" ? aisles - 1 : Math.floor(aisles / 2)] }, mid = io.z;
   // Tables against the east wall, centred on I/O, the middle ones first: + 0.9, - 0.9, + 2.7, ...
   // Always eight places, one per pack station the sim keeps (only the staffed ones are used); the hall holds all eight.
-  const tables = Array.from({ length: B.tables }, (_, k) => {
-    const off = (Math.floor(k / 2) + 0.5) * B.tablePitch * (k % 2 ? -1 : 1) * inward;
-    const x = eastWall - B.tableFromWall, z = mid + off;
+  // A place that stands beyond the side of the shelving folds in (docs/design/two-rooms.md, "the front folds into the width"): to
+  // the free place inside the width nearest I/O, the inside first at an end, at least a pitch from every other. A place that fits
+  // stays where it was, so a room whose places all fit is the floor it always was; one the width cannot hold stays beyond the side.
+  const tableZ = foldInto(Array.from({ length: B.tables }, (_, k) => mid + (Math.floor(k / 2) + 0.5) * B.tablePitch * (k % 2 ? -1 : 1) * inward), depth, B.tableL / 2 + FOLD_TABLE_MARGIN, B.tablePitch, mid, inward);
+  const tables = tableZ.map((z) => {
+    const x = eastWall - B.tableFromWall;
     return { x, z, x0: x - B.tableW / 2, x1: x + B.tableW / 2, z0: z - B.tableL / 2, z1: z + B.tableL / 2 };
   });
   // Idle pickers wait at fixed places, whatever the staffing and the room (two-rooms.md, "the waiting places"): a column 0.5 m
@@ -175,7 +218,14 @@ function buildBlockFloor({ aisles, bays, aisleWidth, tables: staffed = BLOCK.tab
   // table (picking.js leads along I/O's row to 1.6 m short of the unload place, 0.9 m into the strip, then straight) and of
   // the walkway people come back along (1.3 m into the strip); a packer more staffs a table, it moves nobody's place.
   const n = Math.max(1, Math.min(B.tables, staffed));
-  const staging = Array.from({ length: B.staging }, (_, k) => ({ x: packX0 + B.stagingFromCross, z: io.z + (k % 2 ? -1 : 1) * inward * (B.stagingGap + Math.floor(k / 2) * B.stagingPitch) }));
+  // A waiting place also keeps a body's width from the last leg to every table it may serve, as picking.js leads it: along I/O's row to 1.6 m
+  // short of the unload place, then straight to it (with the tables folded far along the front, that leg runs close to the column).
+  // Only the tables inside the width count: one beyond the side is never staffed by a crew the room holds (roomHolds).
+  const inWidth = (t) => t.z0 >= FOLD_TABLE_MARGIN - 1e-9 && t.z1 <= depth - FOLD_TABLE_MARGIN + 1e-9;
+  const waitX = packX0 + B.stagingFromCross, legs = tables.filter(inWidth).map((t) => [{ x: t.x - B.unloadFromTable - 1.6, z: io.z }, { x: t.x - B.unloadFromTable, z: t.z }]);
+  const clearOfLegs = (z) => legs.every(([a, b]) => segmentDistance(waitX, z, a, b) >= FOLD_WAIT_CLEAR - 1e-9);
+  const stagingZ = foldInto(Array.from({ length: B.staging }, (_, k) => io.z + (k % 2 ? -1 : 1) * inward * (B.stagingGap + Math.floor(k / 2) * B.stagingPitch)), depth, FOLD_WAIT_MARGIN, B.stagingPitch, io.z, inward, FOLD_WAIT_CLEAR, clearOfLegs);
+  const staging = stagingZ.map((z) => ({ x: waitX, z }));
   // The hall holds the block, all eight tables and the waiting places, so it does not change with the staffing either.
   const north = Math.min(0, ...tables.map((t) => t.z0 - 0.3), ...staging.map((s) => s.z - 0.6)), south = Math.max(depth, ...tables.map((t) => t.z1 + 0.3), ...staging.map((s) => s.z + 0.6));
   const walls = { west: 0, east: eastWall, north, south }; // the hall; bounds one wall column further out (see BLOCK)
@@ -194,4 +244,20 @@ function buildBlockFloor({ aisles, bays, aisleWidth, tables: staffed = BLOCK.tab
   };
 }
 
-module.exports = { buildFloor, floorGeometry, racksOf, baysOf, buildBlockFloor, BLOCK, PACKING, CORRIDOR_HALF_W, AISLE_Z_TOL };
+/**
+ * The crew a block room has room for (docs/design/two-rooms.md, "the crew a room holds"): the packers of the tables and the
+ * pickers of the waiting places that stand inside the shelving's width once the front has folded, counted from the first (the
+ * staffed tables and a crew's waiting places are always the first ones). A pure function of the room: the engine, the people
+ * answer, the form and the 3D room ask it. A larger crew still plays when it is asked for; its places beyond these stand beyond
+ * the side of the shelves.
+ */
+function roomHolds({ aisles, aisleWidth, packing = "front-middle" }) {
+  const f = buildBlockFloor({ aisles, bays: 2, aisleWidth, packing }), depth = aisles * (aisleWidth + 2 * BLOCK.faceDepth), EPS = 1e-9;
+  const lead = (list, inside) => { const k = list.findIndex((p) => !inside(p)); return k < 0 ? list.length : k; };
+  return {
+    packers: lead(f.tables, (t) => t.z0 >= FOLD_TABLE_MARGIN - EPS && t.z1 <= depth - FOLD_TABLE_MARGIN + EPS),
+    pickers: lead(f.staging, (s) => s.z >= FOLD_WAIT_MARGIN - EPS && s.z <= depth - FOLD_WAIT_MARGIN + EPS),
+  };
+}
+
+module.exports = { buildFloor, floorGeometry, racksOf, baysOf, buildBlockFloor, roomHolds, FOLD_TABLE_MARGIN, FOLD_WAIT_MARGIN, BLOCK, PACKING, CORRIDOR_HALF_W, AISLE_Z_TOL };

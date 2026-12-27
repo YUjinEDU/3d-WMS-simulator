@@ -327,7 +327,7 @@
     const rc = lab.rc;
     if (!count || !count.ok || !count.slotOf || !file) return null;
     const day = dayFor(lab, file, carry), g = count.geometry, whole = (t) => t.every(([k, at, n]) => at === 0 && n === day.orders[k].units);
-    const one = (i) => { const s = stopsOf(rc, count, day, day.trips[i]); if (!s) return null; const p = tripPath(s.stops, g); return { trip: i, orders: day.trips[i].length, metres: p.length + rc.PACKING_LEGS_M, points: p.points, at: s.at }; };
+    const one = (i) => { const s = stopsOf(rc, count, day, day.trips[i]); if (!s) return null; const p = tripPath(s.stops, g); return { trip: i, orders: day.trips[i].length, metres: p.length + g.legsM, points: p.points, at: s.at }; };
     if (trip !== undefined && trip !== null) return trip < day.trips.length ? one(trip) : null;
     const ways = [];
     for (let i = 0; i < day.trips.length && ways.length < 4000; i++) if (whole(day.trips[i])) { const s = stopsOf(rc, count, day, day.trips[i]); if (s) ways.push([rc.tripLength(s.stops, g), i]); }

@@ -37,16 +37,18 @@
 // I/O: on the front cross aisle level with the middle aisle (the south of the two middle ones when there is an even number),
 // and the walk may cross to the back along that aisle as the engine does. With "middle" it stands at the middle of the
 // front; with an even number of aisles that is level with a rack, and no crossing is offered there.
-// The packing legs are counted once a trip, PACKING_LEGS_M below: from the first waiting place to I/O, from I/O to the
+// The packing legs are counted once a trip, packingLegsOf below: from the first waiting place to I/O, from I/O to the
 // table, and back to the waiting place, as the pilot walks them. The pilot stands the tables centred on I/O and the waiting
-// places at fixed places beside it (floorPlan.js buildBlockFloor), so the legs are the same in every room and with any
-// number of packers; they are those of the first picker at the first table. Not counted: the walk to a table further out
+// places beside it (floorPlan.js buildBlockFloor), so the legs are the same with any number of packers and in every room
+// wide enough to hold the first table and waiting place where they stand; a narrower room folds them inside its width.
+// They are those of the first picker at the first table. Not counted: the walk to a table further out
 // (with 3 or more packers, when the first two are busy) and from a waiting place further out (the third picker and on).
 // What is not counted: picking time in the walking, the keep-right lanes of the cross aisles (at most 0.6 m a leg),
 // waiting for others. The time each aisle is occupied (occupancy: visits,
 // further units and the least walking inside it) is counted apart, with the seconds at a place that prepareDay is given.
 
 const { TROLLEY_TOTES, TOTAL_COMPARTMENTS, TOTE_CAPACITY } = require("../../src/core/footwear/routing"); // the trip's limits, the engine's numbers
+const { buildBlockFloor } = require("../../src/core/sim/floorPlan"); // where the first table and waiting place stand (packingLegsOf)
 const { workdays } = require("./orderDay"); // the day of work of an order: one definition (docs/design/workday.md)
 const PILOT = Object.freeze({
   faceDepth: 0.5,       // m, one shelf face (floorPlan.js BLOCK.faceDepth)
@@ -64,14 +66,29 @@ const PILOT = Object.freeze({
   walkway: 1.3,         // m from the front cross aisle's edge: the line people walk in the packing strip (BLOCK.walkway)
   lead: 1.6,            // m, the last leg to the table goes straight from this far short of it (subsystems/picking.js)
 });
-// One trip's packing legs, in metres (10.84): waiting place to I/O (east to the walkway, along it to I/O's row, west to
-// I/O), I/O to the unload place (along I/O's row to `lead` short of it, then straight), back to the waiting place (to the
-// walkway, along it, west to the place). lab/test/test_room_count.js measures it on the pilot's floor; room_metres.js in the engine.
-const PACKING_LEGS_M = (() => {
-  const P = PILOT, dx = P.frontCross / 2 + P.packDepth - P.tableFromWall - P.unloadFromTable, dz = P.tablePitch / 2;
+// One trip's packing legs, in metres: waiting place to I/O (east to the walkway, along it to I/O's row, west to I/O), I/O to
+// the unload place (along I/O's row to `lead` short of it, then straight), back to the waiting place (to the walkway, along
+// it, west to the place). They are those of the first picker at the first table, read off the floor the engine builds
+// (floorPlan.js buildBlockFloor): the tables and waiting places stand round I/O, and in a narrow room the fold moves the
+// first of them inside the room's width (two-rooms.md, "the waiting places"), so the legs are a property of the room.
+// PACKING_LEGS_M is their length wherever nothing folded (10.84 m: the first table half a pitch beside I/O, the first
+// waiting place stagingGap from it). lab/test/test_room_count.js measures them on the pilot's floor; room_metres.js in the engine.
+const LEGS = new Map(); // "aisles width side" -> metres
+function legsOf(dzWait, dzTable) {
+  const P = PILOT, dx = P.frontCross / 2 + P.packDepth - P.tableFromWall - P.unloadFromTable;
   const toWalkway = P.packDepth - P.tableFromWall - P.unloadFromTable - P.walkway, inStrip = P.walkway - P.stagingFromCross;
-  return (inStrip + P.stagingGap + P.frontCross / 2 + P.walkway) + (dx - P.lead + Math.hypot(P.lead, dz)) + (toWalkway + Math.abs(P.stagingGap - dz) + inStrip);
-})();
+  return (inStrip + Math.abs(dzWait) + P.frontCross / 2 + P.walkway) + (dx - P.lead + Math.hypot(P.lead, Math.abs(dzTable))) + (toWalkway + Math.abs(dzWait - dzTable) + inStrip);
+}
+const PACKING_LEGS_M = legsOf(PILOT.stagingGap, PILOT.tablePitch / 2);
+function packingLegsOf(room) {
+  const side = room.packingAt === "middle" ? "middle" : room.packing ?? "middle", key = [room.aisles, room.aisleWidthM, side].join(" ");
+  if (!LEGS.has(key)) {
+    const f = buildBlockFloor({ aisles: room.aisles, bays: 2, aisleWidth: room.aisleWidthM, packing: "front-" + side });
+    if (LEGS.size > 256) LEGS.clear();
+    LEGS.set(key, legsOf(f.staging[0].z - f.io.z, f.tables[0].z - f.io.z));
+  }
+  return LEGS.get(key);
+}
 // The form's range, the one place it is written (lab/lib/layout.js and roomWords.js read it): 1 to 20 aisles of 2.4 to 30 m,
 // the small shops the page is for (two-rooms.md "the form's limits"); width 1.2 to 2.4 m with its reasons there.
 // carry: shoe boxes one person takes on a trip. 24 at most: the simulated trip holds at most 27 boxes and 8 orders
@@ -143,7 +160,7 @@ function geometryOf(room) {
   const pilotZ = rows[room.packing === "left" ? 0 : room.packing === "right" ? room.aisles - 1 : Math.floor(room.aisles / 2)]; // floorPlan.js buildBlockFloor's I/O
   const ioZ = room.packingAt === "middle" ? depth / 2 : pilotZ;
   const ioRow = rows.findIndex((z) => Math.abs(z - ioZ) < EPS); // the aisle level with packing, or -1
-  return { pitch, rows, rackX0, rackX1, backX, frontX, span: frontX - backX, ioZ, ioRow, widthM: depth, depthM: rackX1 + B.frontCross + B.packDepth };
+  return { pitch, rows, rackX0, rackX1, backX, frontX, span: frontX - backX, ioZ, ioRow, widthM: depth, depthM: rackX1 + B.frontCross + B.packDepth, legsM: packingLegsOf(room) };
 }
 
 /**
@@ -541,12 +558,12 @@ function countRoom(input, day, places = { rule: "sellers" }, carry = null) {
       } else for (const l of o.lines) row(l.sku, l.qty);
     }
     for (const [a, [minX, maxX]] of stops) { inAisle[a].walkM += Math.min(len, 2 * (g.rackX1 - minX), 2 * (maxX - g.rackX0)); inAisle[a].trips++; }
-    metres += tripLength(stops, g) + PACKING_LEGS_M;
+    metres += tripLength(stops, g) + g.legsM;
   }
   const trips = day.trips.length, seconds = metres / WALK_SPEED;
   out.ok = true;
   out.slotOf = slotOf;
-  out.walking = { trips, orders: day.orders.length, units: day.units, metres, perOrderM: metres / day.orders.length, perTripM: metres / trips, seconds, minutes: seconds / 60, speed: WALK_SPEED, packingLegsM: trips * PACKING_LEGS_M };
+  out.walking = { trips, orders: day.orders.length, units: day.units, metres, perOrderM: metres / day.orders.length, perTripM: metres / trips, seconds, minutes: seconds / 60, speed: WALK_SPEED, packingLegsM: trips * g.legsM };
   out.occupancy = occupancyOf(inAisle, out.walking, day, pl, slotOf, per);
   out.carriers = [...visits.entries()].filter(([, n]) => n > CARRIES * trips).sort((a, b) => b[1] - a[1] || byKey(a[0], b[0]))
     .map(([product, n]) => ({ product, trips: n, share: n / trips, place: locOf(product).id }));
@@ -590,7 +607,7 @@ function assumedOf(room, day, places) {
     places.rule === "sellers" ? "Best sellers by the other days of the file stand nearest packing, the shelves at waist height first."
       : places.rule === "fronts" ? "Best sellers by the other days of the file stand at the front of every aisle, the aisles nearest packing first, the shelves at waist height first."
       : places.rule === "scattered" ? `Products stand scattered (seed ${places.seed ?? 1}).` : "Products stand where the location list puts them.",
-    `Each trip also walks ${PACKING_LEGS_M.toFixed(2)} m at packing, from the waiting place to the table and back (the same in every room). Not counted: picking time, waiting for others.`,
+    `Each trip also walks ${packingLegsOf(room).toFixed(2)} m at packing, from the waiting place to the table and back. Not counted: picking time, waiting for others.`,
     "The floor is the block and its packing strip; the pilot's hall is wider when its eight packing tables and waiting places reach past the block (about 22 m), and that is not counted here.",
   ];
 }
@@ -676,4 +693,4 @@ function compareRooms(now, changed, day, places = { rule: "sellers" }, { parts: 
 // "front-middle", "front-left", "front-right".
 const PACKING_SIDES = Object.freeze(["middle", "left", "right"]);
 const ORDERS_A_TRIP = TROLLEY_TOTES; // orders one trip takes at most, each in its own box (the engine's number)
-module.exports = { PILOT, PACKING_LEGS_M, LIMITS, ORDERS_A_TRIP, PACKING_SIDES, WALK_SPEED, TOTE_UNITS, CARRIES, VISIT_SEC, UNIT_SEC, chooseDays, normalizeRoom, geometryOf, placesOf, dayInputs, prepareDay, rankProducts, countRoom, compareRooms, closeUpOf, tripLength, smallestChange };
+module.exports = { PILOT, PACKING_LEGS_M, packingLegsOf, LIMITS, ORDERS_A_TRIP, PACKING_SIDES, WALK_SPEED, TOTE_UNITS, CARRIES, VISIT_SEC, UNIT_SEC, chooseDays, normalizeRoom, geometryOf, placesOf, dayInputs, prepareDay, rankProducts, countRoom, compareRooms, closeUpOf, tripLength, smallestChange };
