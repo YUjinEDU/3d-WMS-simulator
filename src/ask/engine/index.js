@@ -15,6 +15,12 @@ const { summarize } = require("../../../lab/lib/crew");
 const store = require("../../../lab/lib/store");
 const { wordsOf } = require("../../../lab/lib/answerWords");
 const { pageRefusal } = require("../../../lab/lib/noteWords");
+const { roomOf } = require("../../../lab/lib/question");
+const { RoomError } = require("../../../lab/lib/rooms");
+const roomWords = require("../../../lab/lib/roomWords");
+const peopleRoomWords = require("../../../lab/lib/peopleRoomWords");
+// A room the count cannot take, in each language and in the page's form (the form has the fields; nothing to type).
+const roomRefusal = (e) => { const say = (l) => peopleRoomWords.errorWords(e, l) ?? roomWords.errorWords(e, l, { page: true }); return { refused: say("en"), words: { en: { refused: say("en") }, ko: { refused: say("ko") } } }; };
 // The reasons as the page says them, in each language (the page's own words give the head and the next step).
 const refusalWords = (message) => ({ en: { refused: pageRefusal(message, "en") }, ko: { refused: pageRefusal(message, "ko") } });
 
@@ -70,7 +76,9 @@ async function bytesOf(file) {
 }
 
 /**
- * file: { name, file? (a File), bytes?, text? }   options: { deadline, day, columns, signal, jobs }
+ * file: { name, file? (a File), bytes?, text? }   options: { deadline, day, columns, room, signal, jobs }
+ * room: the visitor's own room as people takes it (question.js open(): { aisles, aisleLengthM, aisleWidthM, levels,
+ * productsPerShelf, products, carry }, lengths in metres); the answer is then for that room (ctx.room says it).
  * onProgress(done, partial): trials finished so far; partial is { estimate: { rows, jobs, lowSec, highSec }, rounds: [{ role,
  * day, decision }] }, the decision so far of each day (people.js ctx.onRound).
  * Returns people's answer with words: { en, ko } (lab/lib/answerWords.js, from the answer's own data) and the file's header (for
@@ -94,8 +102,9 @@ async function ask(file, options, onProgress) {
   try {
     await zlib.prepare(() => readTextInfo(where, "/")); // the lab's reader, which decode()s the bytes; a workbook's parts are unpacked here first
     if (signal && signal.aborted) throw stopped();
-    input = { file: where, ...(options.deadline && { deadline: options.deadline }), ...(options.day && { day: options.day }), ...(options.columns && { columns: options.columns }) };
+    input = { file: where, ...(options.deadline && { deadline: options.deadline }), ...(options.day && { day: options.day }), ...(options.columns && { columns: options.columns }), ...(options.room && { room: options.room }) };
     check(PEOPLE.schema, input, "people"); // as lab/lib/tools.js call()
+    if (input.room) try { roomOf(input.room); } catch (e) { if (e instanceof RoomError) return { ...roomRefusal(e), header: headerOf(), ask: [] }; throw e; }
     jobs = jobsFor(options.jobs); rows = Math.max(0, readTextInfo(where, "/").text.split("\n").filter((l) => l.trim() !== "").length - 1);
   } catch (e) { const r = refusal(e); if (r) return r; throw e; }
   // What the page draws while it runs: the estimate before the first trial, then the decision after each round, kept per day
@@ -121,6 +130,14 @@ async function ask(file, options, onProgress) {
   return { ...out, header: headerOf(), words: { en: wordsOf(out, "en", { page: true }), ko: wordsOf(out, "ko", { page: true }) } };
 }
 
+/** A file's text as the people tool reads it (spec.js decode: CP949, UTF-16, a workbook's first sheet), for the room form. */
+async function text(file) {
+  const where = `/visitor/read/${++asked}.${/\.xlsx$/i.test(file.name || "") ? "xlsx" : "csv"}`;
+  fs.put(where, await bytesOf(file));
+  await zlib.prepare(() => readTextInfo(where, "/"));
+  return readTextInfo(where, "/").text;
+}
+
 /**
  * The three rooms of the last answer (lab/lib/race.js): its shown tries run again in the workers, read as they go. Resolves to
  * what answers/race.json holds for the example ({ origin, seed, seeds, answer, packers, crews: [{ ..., packedAt, trace }] }),
@@ -144,4 +161,4 @@ const about = () => ({ versions: trials.versions(), data: DATA, workers: trials.
 /** A finished trial's whole record as JSON text (as lab/out/trials/<key>.json holds it), or null: for checks and for a closer look. */
 const record = (key) => { const f = store.trialFile(key); return fs.existsSync(f) ? fs.readFileSync(f, "utf8") : null; };
 // prepare: fetch the warehouse data now (the page calls it when the visitor reaches for a file); ask() does it too.
-self.AskEngine = { ask, race, prepare: () => load(), about, record };
+self.AskEngine = { ask, race, text, prepare: () => load(), about, record };
