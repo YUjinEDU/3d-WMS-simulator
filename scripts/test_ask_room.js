@@ -19,6 +19,7 @@ const { makeDoc } = require("./lib/fakeDom");
 const EN = require("../src/ask/room.words.en.js"), KO = require("../src/ask/room.words.ko.js");
 const { open } = require("../lab/lib/question");
 const lab = { rc: require("../lab/lib/roomCount"), rooms: require("../lab/lib/rooms"), roomWords: require("../lab/lib/roomWords"), pace: require("../lab/lib/pace"), readTable: require("../lab/lib/orders").readTable,
+  splitDays: require("../lab/lib/orderDay").splitDays, dayPlan: require("../lab/lib/orderDay").plan,
   ...require("../lab/lib/listForm"), ...require("../lab/lib/listPlace") }; // as src/ask/make/room_lab.js gives it to the page
 const rc = lab.rc, L = rc.LIMITS;
 let checks = 0;
@@ -28,6 +29,7 @@ const HOSTILE = ['<img src=x onerror=alert(1)>', "<script>alert(2)</script>", '"
 const FILES = {
   example: read("src/ask/examples/footwear-2023-01-12.csv"),           // one day, 260 products
   webshop: read("lab/samples/people/webshop.csv"),                     // two days
+  candles: require("../src/ask/make/candles_csv").csv(),               // five days: people's normal day is not the rooms tool's first
   orders: read("lab/samples/orders.csv"),
   undated: "order,sku,qty\n" + Array.from({ length: 40 }, (_, i) => `o${i % 13},p${i % 17},${1 + (i % 3)}`).join("\n") + "\n",
   hostile: "order,product,qty,time\n" + Array.from({ length: 48 }, (_, i) => `"${HOSTILE[i % 3]}${i % 9}",${JSON.stringify(HOSTILE[(i + 1) % 3] + (i % 13))},1,2026-12-2${1 + (i % 3)} 09:${String(10 + i).padStart(2, "0")}`).join("\n") + "\n",
@@ -300,13 +302,25 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
     }
     p.press(p.one("rm-people"));
     ok(p.asked.at(-1).room.pace === 150, `${lang} pace: not sent with the people button`);
-    // The placeholder and the bounds are the people count's own (question.js on the same room, file and carrier), "I don't know" included.
-    for (const [file, where] of [["example", "unknown"], ["webshop", "unknown"], ["webshop", "scattered"]]) for (const carry of [null, 24]) {
+    // The placeholder and the bounds are the people count's own (question.js on the same room, file and carrier, on its first day
+    // answered: the day it counts a pace on), "I don't know" included; the form and people take and refuse the same paces.
+    for (const [file, where] of [["example", "unknown"], ["webshop", "unknown"], ["webshop", "scattered"], ["candles", "unknown"], ["candles", "scattered"]]) for (const carry of [null, 24]) {
       const fl = Room.readOrders(lab, { text: FILES[file] }), s0 = Room.startState(rc, "", fl.products, "m");
       s0.now.carry = carry; s0.where = where;
       const mm = Room.modelOf(lab, W, lang, s0, fl).pace, q = open({ text: FILES[file], encoding: null }, { room: { ...Room.formOfRoom(rc, s0.now), ...(carry && { carry }), ...(where !== "unknown" && { products: where }) } }, null);
-      const pp = q.forDay(q.asks.at(-1)).room.data.pace;
+      const pp = q.forDay(q.asks[0]).room.data.pace;
+      ok(q.asks[0] === null ? fl.days === 1 : fl.paceDay === q.asks[0].day, `${lang} pace ${file}: the form counts its pace on ${fl.paceDay}, people on ${q.asks[0] && q.asks[0].day}`); // null: one day
       ok(Math.abs(mm.own - pp.own) <= 0.5 && Math.abs(mm.lo - pp.lo) <= 1 && Math.abs(mm.hi - pp.hi) <= 1, `${lang} pace ${file} ${where} ${carry}: the form ${mm.own}/${mm.lo}/${mm.hi}, people ${pp.own}/${pp.lo}/${pp.hi}`);
+      if (lang === "en") for (const [pace, takes] of [[mm.hi, true], [mm.hi + 1, false], [mm.lo, true], [mm.lo - 1, false]]) {
+        const s1 = { ...s0, now: { ...s0.now, pace } }, form = Room.modelOf(lab, W, lang, s1, fl).pace.ask, room = { ...Room.formOfRoom(rc, s1.now), ...(carry && { carry }), pace, ...(where !== "unknown" && { products: where }) };
+        let people = true; try { const q1 = open({ text: FILES[file], encoding: null }, { room }, null); q1.forDay(q1.asks[0]); } catch (e) { if (!/pace|lines an hour/i.test(String(e.message))) throw e; people = false; }
+        // why answers the last day only, but counts the pace on people's first day first (q.paceDay), so it takes the same paces
+        let why = true; try { const q2 = open({ text: FILES[file], encoding: null }, { room }, null); q2.paceDay(); q2.forDay(q2.asks.at(-1)); } catch (e) { if (!/pace|lines an hour/i.test(String(e.message))) throw e; why = false; }
+        const formTakes = form !== W.pace.roomHigh(String(pace), String(mm.hi)) && form !== W.pace.roomLow(String(pace), String(mm.lo));
+        // and the rooms tool's line in "What if" (rooms.js compare on the same day, placed as people place it)
+        const line = file === "example" ? null : Room.lineOf(lab, lang, { ...s1, change: { widthM: Math.round((s1.now.widthM + 0.1) * 10) / 10 } }, fl), lineTakes = line ? line.kind !== "refused" : takes;
+        ok(formTakes === takes && people === takes && why === takes && lineTakes === takes, `pace ${file} ${where} ${carry} ${pace}: the form ${formTakes ? "takes" : "refuses"} it, people ${people ? "take" : "refuse"} it, why ${why ? "takes" : "refuses"} it, the line: "${line && line.text}"`);
+      }
     }
     wholeText(p, `${lang} pace`);
   }
@@ -588,8 +602,8 @@ function timing() {
   // (2026-12-27) for a slow pace counted and said, and what one line of the file is, beside the question; 79,000 (2026-12-27)
   // for where the packing table stands (three choices, a ready change, the products kept on their shelves when it moves); 81,000
   // (2026-12-27) for the visitor's list of where products stand counted in both rooms and the line; 82,000 (2026-12-27) for its
-  // field; 83,000 (2026-12-27) for "I don't know" said beside the drawing as assumed, and what best sellers moved are worth without it; 83,400 (2026-12-27) for the room behind the # of the address (addressWith, the host never sent it). Its questions are in roomlist.js, loaded when a list is chosen, under 6,000 bytes.
-  ok(bytes[0] + bytes[1] < 83400, `room.js and room.css are ${bytes[0] + bytes[1]} bytes, more than 83,400`);
+  // field; 83,000 (2026-12-27) for "I don't know" said beside the drawing as assumed, and what best sellers moved are worth without it; 84,000 (2026-12-27) for the pace counted on people's first day and the room behind the # of the address (addressWith, never sent to the host). Its questions are in roomlist.js, loaded when a list is chosen, under 6,000 bytes.
+  ok(bytes[0] + bytes[1] < 84000, `room.js and room.css are ${bytes[0] + bytes[1]} bytes, more than 84,000`);
   const listBytes = Buffer.byteLength(read("src/ask/roomlist.js").replace(/\r\n/g, "\n"));
   ok(listBytes < 6000, `roomlist.js is ${listBytes} bytes, more than 6,000`);
   console.log(`room.js ${bytes[0]} and room.css ${bytes[1]} bytes; a key press ${times[15].toFixed(1)} ms (median of 30, the example)`);
