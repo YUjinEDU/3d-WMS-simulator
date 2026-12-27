@@ -261,7 +261,10 @@ function readLocations(text, options = {}) {
   if (at.qty === undefined) res.warnings.push("No quantity column: the file says where a product stands and not how many.");
   if (!res.items.length) { res.errors.push("no rows with a product and a place"); return res; }
   const distinct = new Set(res.items.map((i) => i.place));
-  if (distinct.size === 1 && res.items.length >= 3) { res.errors.push(`every row has the same place (${quote([...distinct][0])} in "${header[at.place]}"): that is a warehouse, not a bin, so the file does not say where each product stands. Name the column that does with ${columnsSetting({ place: "<header>" })}.`); return res; }
+  const named = options.columns && options.columns.place !== undefined; // the visitor said it is the place: not second-guessed
+  const noDigit = ![...distinct].some((p) => /\d/.test(p) || tagsOf(p).place > 0 || ROLE_OF.has(fold(p.split(/[^\p{L}]+/u)[0] ?? ""))); // a number in it, or a word of shelves ("Scaffale A"), and it is a place
+  if (!named && res.items.length >= 6 && distinct.size >= 2 && distinct.size <= 3 && noDigit && !(tagsOf(header[at.place]).place > 0)) { res.errors.push(`the places in "${header[at.place]}" are only ${distinct.size} names with no numbers (${[...distinct].map(quote).join(", ")}): they look like warehouses, not places on a shelf, so the file does not say where "${header[at.product ?? at.sku]}" stands. If they are shelves, say so with ${columnsSetting({ place: header[at.place] })}.`); return res; }
+  if (distinct.size === 1 && res.items.length >= 3 && !named) { res.errors.push(`every row has the same place (${quote([...distinct][0])} in "${header[at.place]}"): that is a warehouse, not a bin, so the file does not say where each product stands. Name the column that does with ${columnsSetting({ place: "<header>" })}.`); return res; }
   if (distinct.size === 2 && res.items.length >= 6) res.warnings.push(`Only two different places (${[...distinct].map(quote).join(" and ")}): they look like warehouses or zones more than shelves.`);
   Object.defineProperty(res, "table", { value: { header, rows, sep }, enumerable: false });
 

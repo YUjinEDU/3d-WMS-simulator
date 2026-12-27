@@ -394,6 +394,38 @@ Whoever writes the reader of "product, place" files can be tested before anythin
   which may have blank places, free text, several places in a cell or a decimal comma. Cases with a place spread over several columns, and files with
   two warehouses, are not in it. The toys only show that the runner can tell three behaviours apart; they say nothing about a real reader.
 
+### The reader that now exists: `lab/lib/locations.js` (2026-12-27)
+
+`readLocations(text, { columns, places })` and `joinOrders(locations, orderText)`, built on the parts the order reader has: the words and scores of `columns.js` (a profile
+`locations`: product, place, quantity; its own words for places, warehouses, stock, and the quantities that are something else), `orders.js` `findTable` (the header under a title, the
+separator), `csv.js` (cells, numbers). What it does, in the order of the exam's contract:
+
+- **Columns by the parts of their names.** The place is a bin, shelf, rack, Lagerplatz, Ubicazione, 库位 ... (`bin` and friends say a place; a bare `Location` may be the warehouse and scores less;
+  a warehouse word alone is no place; `Bin Type Code`, `Zone Code` are about places and are not one). Two columns that both name a product (`JAN` and `SKU`): the first is read **and it is said**, and the
+  join with the order file tries the other. A quantity is helpful and never needed: a quantity that is not clear is a warning, not a refusal. One place in every row, or two or three names with no
+  numbers in them (`Main`, `Outlet`), is a warehouse list: refused with the setting that would say "they are shelves". A file with an order number and cities for places is an order file.
+- **The one question.** Codes that carry two different labels (`Aisle5-Rack3`, `RM1-RACK1-SHELF1`, `Gang 2 Regal 5 Ebene 3`) are read by their labels (rack, bay, section: bay; shelf, level, tier,
+  Ebene: level; slot, bin, position: position; a room or zone is none of the four). One label alone (`WH/Stock/Shelf 61`) is a name, not a part. Everything else is asked, never guessed: the first place of the
+  file cut into its parts, "which part is the aisle, the bay, the shelf", each with "it has none", and my guess as a proposal only when two or more parts change. When the parts cannot be seen (`482915`,
+  `07A03012`: digit runs of five or more with nothing between them) the question is how many characters each part has, with a cut proposed (pairs; a letter on its own). The answer goes back in as
+  `places: { cut: [2,2,2], aisle: 0, bay: 1, level: 2 }` (numbers count the parts or the pieces of the cut from 0; an array joins parts; `null` says "it has none"); a wrong answer is a sentence in `errors`.
+  The question is data (`ask`, `kind: "parts" | "cut"`, with `questions`, `choices`, `none`, `best`, `option`) and one sentence (`question`), always with the word aisle.
+- **The room, from the parts** (`room`, and `room.said` in sentences): aisles, bays per aisle (min, median, max), levels, shelves one above the other, places in use, products per place, products with
+  several places, and the codes that do not follow the pattern (receiving, returns, `Bin 1`), listed, left out of the counts and said; their rows stay in `items`.
+- **Joined with an order file** (`joinOrders`): products ordered that have a place, trips (order rows) on products without one, the first five without. Zeros lost by a spreadsheet are tried on both sides and said.
+  Below 90 % of the order rows: said loudly. Below half: refused, with the reason that fits (another column of the location file would match N %, or none does).
+
+**Score of the open half** (`node lab/test/exam_locations.js lab/test/locations_open.json --reader lab/lib/locations.js`): 35 cases, **35 right, 0 asked, 0 refused, 0 wrong without a word**
+(25 location files: 22 where the codes cannot be known and are asked about, 3 with labels read; 10 files that are not location files, all refused). **This is not a score on files not seen:**
+all 35 headers were in view when the words were chosen. Two checks on layouts that were not what the words were chosen on: 26 invented layouts of systems of the catalogue (words of 12 languages) read with the
+right product, place and quantity in 23, asked (named columns) in 2, quantity missing in 1, none wrong without a word; and the order reader's two exam halves (124 files: order lines, and lists of other things)
+give 1 file accepted as locations before a guard that looks at the cells, 0 after. The rule fixed for the sealed half: 0 wrong without a word, and right or asked in at least 80 %.
+
+**What a wrong answer could still look like.** (1) A product column that is not the product and is the only one that fits (a customer code in a stock list called `Code`): read, and the join with the order file
+is the only check, and says so below 90 %. (2) A place column that is a zone or a warehouse with numbers in it (`W1`, `W2`, `W3`: three or fewer names with digits are accepted as places).
+(3) Labelled codes whose labels do not mean what the exam's rule says (`Rack` as the whole shelving unit, `Regal` as the level in a house that calls the shelf the rack). (4) Two columns that hold the place in parts
+(zone in one, bin in another): the second is dropped from the codes, and the room counts look too small. (5) A quantity read from a column that is the stock of the whole warehouse, repeated in every row of the product.
+
 ## How this page was made
 
 Four sub-agents searched (location files in English, location files in 19 other languages and on GitHub, slotting
