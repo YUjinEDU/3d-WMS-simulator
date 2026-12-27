@@ -62,7 +62,7 @@ workers in Korean (`kind.*`), as it always did, and `shownName()` gives them bac
 | `stored.rec.err.liftRule` | 지게차 보충 방식은 실행 중에 바꿀 수 없습니다. | The reach truck replenishment rule cannot be changed during a run. |
 | `stored.rec.err.job` | 알 수 없는 작업 | Unknown job |
 | `stored.rec.err.format` | 지원하지 않는 실행 파일 형식입니다. | Unsupported run file format. |
-| `stored.rec.err.version` | 코드 또는 데이터 버전이 달라 재현할 수 없습니다. | The code or data version is different, so this run cannot be reproduced. |
+| `stored.rec.err.version` | 코드 또는 데이터 버전이 달라 재현할 수 없습니다. | This run file is from an older version of the simulator (its code or data differ), so it cannot be played here. |
 | `stored.rec.err.commands` | 조작 이력 오류 | Error in the command history |
 | `stored.rec.err.result` | 결과 시점이 없습니다. | The result has no end time. |
 | `stored.rec.err.initial` | 초기 상태에서만 재현할 수 있습니다. | It can only be reproduced from the initial state. |

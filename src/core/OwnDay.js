@@ -5,9 +5,8 @@
 //   const seen = takeDay();            // { ok: true, depot, ... readDay's day } | { ok: false, why, sentence }
 //   seen.ok: Page.open(seen.depot) with the day's waves, replay.day = seen, replay.startDay(play)
 //
-// What kind of floor a day can be shown on is decided in one place, floorOf(): today the hall of the dataset (the class-based warehouse, the only one the
-// answers use). A second kind (a room of one's own, src/room3d on YUjinEDU/product-room3d) comes in here: the payload would name it and floorOf would
-// give the scene that builds it; the card, the lock, the end and the reading stay as they are.
+// What kind of floor a day can be shown on is decided in one place, floorOf(): the hall of the dataset (the class-based warehouse), or the visitor's own
+// room, whose numbers the payload carries (its own scene, src/core/room/openRoom.js; docs/design/room-in-3d.md). The reading and the refusals are the same.
 // Plain CommonJS, as session/yourDay.js, so that scripts/test_own_day.js reads it in Node.
 "use strict";
 const { readDay, clockOf, KEY, TICKS_PER_MIN } = require("./session/yourDay");
@@ -18,7 +17,7 @@ const WHY = { damaged: "day.why.damaged", size: "day.why.size", format: "day.why
 
 /** The depots of the 3D page a day can be shown in, by the strategy of its scenario. null: no scene for that day yet. */
 function floorOf(seen) {
-  if (seen.floor) return null; // a day that names a floor of its own (a block) waits for its scene
+  if (seen.floor) return seen.floor.kind === "room" ? "ROOM" : null; // the visitor's own room: its own scene (src/core/room/openRoom.js)
   return { "CLASS-BASED": "FOOTWEAR-CLASS-BASED" }[seen.initial.strategy] || null;
 }
 

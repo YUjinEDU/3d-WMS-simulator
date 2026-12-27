@@ -112,6 +112,8 @@ export default class Page {
     this.depotId = depotId;
     this.setCover(true);
     try {
+      // the visitor's own room (docs/design/room-in-3d.md): its own scene and clock, none of the hall's
+      if (depotId === "ROOM") { const { openRoom } = await import("./room/openRoom"); await openRoom({ scene: this.simScene, cover: (on, text) => this.setCover(on, text), seen: day, home: "./" }); return; }
       this.simScene.style.display = "block";
       this.setCover(true, t("page.cover.layout"));
       // the order waves are needed next: ask for them while the layout loads
