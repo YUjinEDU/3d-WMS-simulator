@@ -152,9 +152,13 @@ function buildFloor(root, f, W) {
   root.add(shade);
 }
 
-/** The floor's lines: yellow keep-clear lines along every rack face, hazard tape round the packing strip, a white box at each waiting place. */
+/**
+ * The floor's lines, the hall's: yellow keep-clear lines along every rack face, hazard tape round the packing strip, a white box at each
+ * waiting place, the green walkway on the line people walk along in the packing strip (floorPlan.js walkX) and a white zebra across
+ * the front cross aisle on I/O's row, which everybody crosses to the tables.
+ */
 function buildLines(root, f, W, pickers) {
-  const yellow = [], tape = [], white = [];
+  const yellow = [], tape = [], white = [], green = [];
   for (const a of f.aisles) for (const z of [a.z0 + 0.1, a.z1 - 0.1]) yellow.push({ x: (a.x0 + a.x1) / 2, y: 0.004, z, sx: a.x1 - a.x0 - 0.1, sy: 0.004, sz: 0.06 });
   const p = f.packing, px = p.x0 + 0.06, n = W.north + 0.1, s = W.south - 0.1;
   // in pieces of about 0.5 m, so the stripes are the same on every edge (the texture repeats once a piece)
@@ -166,7 +170,11 @@ function buildLines(root, f, W, pickers) {
     white.push({ x: st.x, y: 0.005, z: st.z - h, sx: 2 * h, sy: 0.004, sz: 0.04 }, { x: st.x, y: 0.005, z: st.z + h, sx: 2 * h, sy: 0.004, sz: 0.04 },
       { x: st.x - h, y: 0.005, z: st.z, sx: 0.04, sy: 0.004, sz: 2 * h }, { x: st.x + h, y: 0.005, z: st.z, sx: 0.04, sy: 0.004, sz: 2 * h });
   }
+  green.push({ x: f.walkX, y: 0.004, z: (W.north + W.south) / 2, sx: 0.9, sy: 0.004, sz: W.south - W.north - 0.5 });
+  const a = f.aisles.find((x) => Math.abs(x.z - f.io.z) < 1e-6) || f.aisles[0], zebra = Math.min(1.2, (a.z1 - a.z0) * 0.8);
+  for (let x = a.x1 + 0.25; x + 0.25 < f.packing.x0 - 0.15; x += 0.5) white.push({ x: x + 0.125, y: 0.005, z: f.io.z, sx: 0.25, sy: 0.004, sz: zebra });
   root.add(
+    instanced(lambert(0x2e8b57), green, { cast: false }),
     instanced(lambert(0xf2c200), yellow, { cast: false }),
     instanced(new MeshLambertMaterial({ color: 0xffffff, map: hazardTexture() }), tape, { cast: false }),
     instanced(lambert(0xf4f4f4), white, { cast: false }),
