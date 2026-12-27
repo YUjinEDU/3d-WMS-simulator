@@ -249,6 +249,47 @@ async function words(b, base) {
   console.log("words:", Object.entries(report).map(([tag, screens]) => tag + " " + Object.values(screens).reduce((n, r) => n + r.length, 0) + " cut or outside").join(", ") || "nothing cut", "->", dir);
 }
 
+// The front page, the simulator at /, as a visitor lands in it (the day running, the card): a picture in both languages at five widths (front/<lang>-<width>.png) and one fact each, which
+// fails the job: the header keeps its entries inside the window, on one row (the wordmark, "My orders", Enlarge on a phone too), with the name it should have at that width
+// (the whole name from 1280 px, "3D WMS" below, the mark alone on a phone: docs/design/static-site.md).
+async function front(b, base) {
+  const { send, ev, waitFor, sleep } = b, dir = path.join(out, "front"), rows = [], problems = [];
+  fs.mkdirSync(dir, { recursive: true });
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  for (const lang of ["en", "ko"]) for (const width of [1440, 1280, 1024, 768, 390]) {
+    const url = new URL(base);
+    url.searchParams.set("debug", "1"); url.searchParams.set("lang", lang);
+    await send("Emulation.setDeviceMetricsOverride", { width, height: width >= 1024 ? 900 : 844, mobile: false, deviceScaleFactor: 1 });
+    await ev("try { localStorage.clear() } catch (e) {}");
+    await send("Page.navigate", { url: url.href });
+    await waitFor("!!document.querySelector('.fw_welcome') && !!window.__wms?.timeline");
+    await sleep(3000);
+    const s = await send("Page.captureScreenshot", { format: "png" });
+    fs.writeFileSync(path.join(dir, `${lang}-${width}.png`), Buffer.from(s.data, "base64"));
+    const seen = JSON.parse(await ev(`JSON.stringify((() => {
+      const h = document.querySelector('.wm_monitor .wm_header'), box = h.getBoundingClientRect(), mark = h.querySelector('b'), at = (e) => { const r = e.getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom) }; };
+      const shown = (e) => e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0;
+      return { window: document.documentElement.clientWidth, height: Math.round(box.height), scroll: h.scrollWidth, name: mark.innerText.trim(), markShown: getComputedStyle(mark, '::before').display !== 'none',
+        items: [...h.children].filter(shown).map((e) => ({ text: (e.innerText || e.textContent || e.tagName).trim().slice(0, 20), ...at(e) })),
+        orders: shown(h.querySelector('[data-orders]')), enlarge: shown(h.querySelector('[data-view-all]')) };
+    })())`));
+    const want = width >= 1280 ? (lang === "en" ? "3D WMS Simulator" : "3D WMS 시뮬레이터") : width > 480 ? "3D WMS" : "";
+    const bad = [];
+    if (seen.name !== want) bad.push(`the wordmark says "${seen.name}", not "${want}"`);
+    if (!seen.markShown) bad.push("the mark of the wordmark is not there");
+    if (!seen.orders) bad.push("no My orders in the header");
+    if (!seen.enlarge) bad.push("no Enlarge in the header");
+    if (seen.scroll > seen.window + 1) bad.push(`the header is ${seen.scroll} px wide in a ${seen.window} px window`);
+    if (seen.height > 60) bad.push(`the header is ${seen.height} px high: an entry is on a second row`);
+    for (const it of seen.items) if (it.right > seen.window + 1 || it.left < -1) bad.push(`"${it.text}" is outside the window (${it.left}..${it.right})`);
+    rows.push({ lang, width, ...seen, bad });
+    for (const m of bad) problems.push(`${lang}-${width}: ${m}`);
+  }
+  fs.writeFileSync(path.join(dir, "front.json"), JSON.stringify(rows, null, 1));
+  console.log("front:", rows.map((r) => `${r.lang}-${r.width} "${r.name}"${r.bad.length ? " BAD" : ""}`).join(", "), "->", dir);
+  if (problems.length) throw Error("the header of the front page:\n  " + problems.join("\n  "));
+}
+
 async function run() {
   const url = simulator("http://localhost:3001/");
   url.searchParams.set("debug", "1");
@@ -286,6 +327,7 @@ async function run() {
     await shot("scene-390"); await keep("scene-390");
     fs.writeFileSync(path.join(out, "styles.json"), JSON.stringify(styles));
     await words(b, simulator("http://localhost:3001/").href);
+    await front(b, simulator("http://localhost:3001/").href);
     console.log("appearance:", Object.entries(styles).map(([k, v]) => k + " " + Object.keys(v).length + " elements").join(", "), "->", out);
   } finally { await b.close(); }
 }

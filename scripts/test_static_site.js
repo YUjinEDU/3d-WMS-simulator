@@ -328,7 +328,7 @@ function theName() {
   for (const page of ["index.html", "ask/index.html"]) if (headTags(fs.readFileSync(path.join(dist, page), "utf8")).find((m) => m.property === "og:site_name")?.content !== NAME) fail(`${page}: og:site_name is not "${NAME}"`);
   if (!(titleOf(fs.readFileSync(path.join(dist, "404.html"), "utf8")) || "").includes(NAME)) fail(`404.html: the title does not say "${NAME}"`);
   if (titleOf(fs.readFileSync(path.join(dist, "favicon.svg"), "utf8")) !== NAME) fail(`favicon.svg: the <title> is not "${NAME}"`);
-  for (const [lang, name] of [["en", NAME], ["ko", "3D WMS 시뮬레이터"]]) for (const key of ["page.title", "home.title"]) if (tables[lang][key] !== name) fail(`words ${lang} ${key} is "${tables[lang][key]}", not "${name}"`);
+  for (const [lang, name] of [["en", NAME], ["ko", "3D WMS 시뮬레이터"]]) for (const key of ["page.title", "brand.full"]) if (tables[lang][key] !== name) fail(`words ${lang} ${key} is "${tables[lang][key]}", not "${name}"`);
 }
 
 // One language per visit (docs/design/languages.md): words.js writes the tag of the file of the visit before app.js, the file holds that language's table
