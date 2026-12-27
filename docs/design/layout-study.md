@@ -614,6 +614,11 @@ The pilot is one block of shelving with a front and a back cross aisle, and pack
 carry a tote. Everything is opt-in and fixed at `reset()`; the CAD plan and the goldens are untouched. This note was
 written before any code.
 
+> **Removed 2026-12-27.** The single-file and lanes rules this section describes, and the scripts it names
+> (`sweep_tote.js`, `tote_runs.js`, `tote_crowding.py`), were taken out when free passing was decided (section 9,
+> "Decided"). The text stays as the record of what was built and measured; the code is in the history at `564e4eb` (the
+> last own commit with it) and `0cd16f2` (the last commit on this branch with it, a merge).
+
 **Built-in assumptions the pilot meets, and how it goes round each:**
 
 | Assumption | Where (read) | The pilot |
@@ -992,7 +997,7 @@ fill ToteGrid's 658 lines.
   is charged. Single file and lanes are removed from `src/core`, the settings, the words and the tests; the block
   floor has one way of moving, and no setting `aislePassing` remains. The last commit with both rules and the scripts
   that ran this section (`crowd_answer.js`, `sweep_tote.js`, `test_tote_free.js`, `modelcheck/tote_runs.js`,
-  `tote_crowding.py`) is `564e4eb`. `toteGrid.js` went from 697 lines to 327; the removal is behaviour-preserving for
+  `tote_crowding.py`) is `564e4eb`, and the last commit on the branch that still has them is the merge `0cd16f2`. `toteGrid.js` went from 697 lines to 316; the removal is behaviour-preserving for
   the free mode (per-tick positions, phases and KPIs hashed for seven rooms and crews, identical before and after).
 - **`companySec` stays** as the one knob (default 0, 0–30 s). The answer runs the recommended crew once more with 6 s
   and names that finish as the slow case; `people` does not build it in, it is asked for with the lab rule

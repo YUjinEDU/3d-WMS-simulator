@@ -18,8 +18,8 @@
 const path = require("node:path");
 const PLANTS = {
   slow: { sees: "A", from: "reach = this.walkSpeed * (p ? p.walkFactor : 1) * dt;", to: "reach = this.walkSpeed * (p ? p.walkFactor : 1) * dt * 0.9;" },
-  "people-block": { sees: "B", from: "    return null;\n  }\n  // One step towards",
-    to: "    for (const [o, q] of this.bodies) if (o !== id && Math.hypot(q.x - qx, q.z - qz) < 0.6 && Math.hypot(q.x - x, q.z - z) >= 0.6) return \"person\";\n    return null;\n  }\n  // One step towards" },
+  "people-block": { sees: "B", from: "const nx = r.x, nz = r.z;",
+    to: "if (peers.some((q) => q.id !== id && Math.hypot(q.x - r.x, q.z - r.z) < 0.6 && Math.hypot(q.x - x, q.z - z) >= 0.6)) { r.x = x; r.z = z; r.moved = 0; } const nx = r.x, nz = r.z;" },
   "company-self": { sees: "C", from: "if (o.id !== id && this.aisleCode(o.x, o.z) >= 0", to: "if (this.aisleCode(o.x, o.z) >= 0" },
 };
 const plantArg = (process.argv.find((a) => a.startsWith("--plant=")) || "").slice(8);

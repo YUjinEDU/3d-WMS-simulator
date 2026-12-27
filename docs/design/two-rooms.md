@@ -35,8 +35,8 @@ something, and sees both rooms side by side on their own orders. Second version,
    *Earlier* or *later*: the interval of the difference lies outside zero and its middle outside the margin. *No difference worth moving shelves for*: the whole interval lies inside the margin. Everything else: *These runs cannot tell*. A pair with a stalled run is kept and counted as "cannot tell".
    Pick times are drawn by picker and task: a changed route hands tasks to other people, so pairs share only part of their luck. How large that part is gets measured before the number of pairs is fixed.
 5. **Both crews are searched.** The comparison is made at the crew the present room needs; the crew each room needs for the deadline is said as well. That is the sentence worth money.
-6. **How people pass each other** follows the comparison of four rules that is running now ([`layout-study.md`](layout-study.md)). If people may pass freely, aisle width changes how far they
-   walk and nothing else, and the form says so next to the width.
+6. **How people pass each other** was decided by the comparison of four rules ([`layout-study.md`](layout-study.md) section 9): they pass freely, nothing is charged, and aisle width changes how far they
+   walk and nothing else; the form says so next to the width. A shop where only one person fits in an aisle gets no crew from the engine: the form asks, and the count gives the busiest aisle's minutes as a lower limit.
 7. **Counting leads, the simulation has to earn its place (R).** When the simulation gives the same decision as the distance count, the page says so in those words. How often it does is measured on the public order days and published.
 8. **People carry a tote** of about 4 shoe boxes in the visitor's room. The trolley of the footwear building holds 27, so a visitor's own room is not comparable with the answer for the built-in building, and
    the page never puts the two side by side. A shop that picks with a cart is told that this is not built.
@@ -201,7 +201,7 @@ What it says:
 
 | Step | What | Waits for |
 |---|---|---|
-| 1 | Which rule for passing; no run may stall | running |
+| 1 | Which rule for passing; no run may stall | done: free, 0 s ([layout-study.md](layout-study.md) section 9) |
 | 2 | The room is filled with the file's own products; `roomCount.js` with the formula check | the count is built ([below](#the-count-step-2-built-2026-12-27)); the engine's side waits for 1 |
 | 3 | `people` takes a room | 2, and the change to `people` that is under way |
 | 4 | A location file puts each product where it stands today **(R: moved before the page)**; its exam exists (branch `product-catalogue`) | the order reader's work under way |

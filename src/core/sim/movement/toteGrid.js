@@ -57,8 +57,6 @@ class ToteGrid extends TrafficGrid {
     super.reset();
     this.motion = new ToteMotion();
     this.memberOf = new Map(); // agentId -> { k, inside }: the aisle it is going into or is in
-    this.bodies = new Map(); // agentId -> { x, z }: where everybody stands now, this tick
-    this.bodyEpoch = -1;
     this.people = undefined; // agentId -> picker (WarehouseSim.reset): each one's walking-speed factor
     this.walkSpeed = TOTE.speed; // WarehouseSim.reset: config.walkSpeedTote
     this.progress = new Map(); // agentId -> { step, company }: the waypoint step it walks to, and whether that walk began with company
@@ -142,12 +140,6 @@ class ToteGrid extends TrafficGrid {
   }
 
   // ---------- moving ----------
-  refreshBodies(peers) {
-    if (this.motion.epoch === this.bodyEpoch) return;
-    this.bodyEpoch = this.motion.epoch;
-    this.bodies.clear();
-    for (const q of peers) this.bodies.set(q.id, { x: q.x, z: q.z });
-  }
   // What is in the way of a step from (x, z) to (qx, qz): a rack, table or wall ("rack"), an aisle it is not going into,
   // or off the line of its own aisle; else null. Other people never are.
   blockedAt(id, x, z, qx, qz) {
@@ -184,7 +176,6 @@ class ToteGrid extends TrafficGrid {
   }
 
   walk(id, x, z, wp, peers, dt, _speed, _vehicle, waypoints, step) {
-    this.refreshBodies(peers);
     const b = this.blk, p = this.people ? this.people.get(id) : undefined, reach = this.walkSpeed * (p ? p.walkFactor : 1) * dt;
     const st = this.motion.state(id);
     let m = this.memberOf.get(id);
@@ -227,7 +218,6 @@ class ToteGrid extends TrafficGrid {
       if (this.inRacks(nx) && Math.abs(nz - row) < EPS) { m.inside = true; this.agentAisle.set(id, { aisleId: this.aisleId(m.k), cz: row }); }
       else if (m.inside && (nx < b.x0 - R || nx > b.x1 + R)) this.leave(id);
     }
-    this.bodies.set(id, { x: nx, z: nz });
     if (r.moved > 0) {
       st.heading = -Math.atan2(nz - z, nx - x);
       st.vx = (nx - x) / dt; st.vz = (nz - z) / dt;
@@ -267,7 +257,6 @@ class ToteGrid extends TrafficGrid {
 
   holdForPick(id, x, z, dt) {
     this.motion.stop(id);
-    this.bodies.set(id, { x, z });
     const m = this.memberOf.get(id);
     if (m) this.agentAisle.set(id, { aisleId: this.aisleId(m.k), cz: this.blk.rows[m.k] });
     const ws = this.waitState.get(id) || { blockedBy: null, blockedFor: 0, at: -1, reason: "", backoffTimer: 0, x, z, isPicking: true, kind: undefined };
