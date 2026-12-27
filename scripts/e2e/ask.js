@@ -104,7 +104,8 @@ else (async () => {
     const wrong = [];
     const sound = async (label) => {
       assert.equal(await ev("document.title === '1'"), false, `${label}: a hostile file name ran as code`);
-      assert.equal(await ev("document.querySelector('[onerror],[onload],script:not([src]),img,svg') === null"), true, `${label}: a hostile file name became an element`);
+      // The room form draws the room itself (room.js, createElementNS): an svg is right inside it and nowhere else.
+      assert.equal(await ev("![...document.querySelectorAll('[onerror],[onload],script:not([src]),img,svg')].some((n) => n.localName !== 'svg' || n.attributes.onload || n.attributes.onerror || !n.closest('#ask-room'))"), true, `${label}: a hostile file name became an element`);
       // Against the width we asked for: a phone zooms out when something is too wide, and innerWidth grows with it.
       const wide = await ev("Math.max(document.documentElement.scrollWidth, innerWidth)");
       if (wide > asked + 1) wrong.push(`${label}: ${wide} px wide on a screen of ${asked} px`);
