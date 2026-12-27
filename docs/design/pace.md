@@ -100,8 +100,12 @@ seconds a pick they give, or the engine's own lines an hour in that room, and th
   answered (the normal one) are kept for the second, and the sentence says how many lines an hour they make there when it
   differs by one or more. The bounds are checked on the first day only.
 - **rooms.** The walk does not move with the pace. What does is the time an aisle is in use, in the sentence about one person
-  in an aisle (`--pass no`): at the visitor's seconds a visit (the pace on the first day in the room now, products in no
-  order) instead of the engine's 15.1 s, the same people after the change. `pace=` in `--then` is refused: it is the people's,
+  in an aisle (`--pass no`): at the visitor's seconds a visit instead of the engine's 15.1 s, the same people after the change.
+  The pace is counted as people count it (2026-12-27): on people's first day answered (the normal day of a file of five days
+  or more, else the busiest that fits: `orderDay.js plan`, which people, why, rooms and the page's form share), in the room now
+  with the products placed as people place them ("I don't know" best sellers beside packing where the file has other days,
+  the shop's list). So rooms, people, why and the form take and refuse the same paces; before, rooms counted it on its own
+  first day with products in no order. `pace=` in `--then` is refused: it is the people's,
   not the room's.
 - **A changed room** (2026-12-27) is the same people and goods, so it keeps their seconds a pick. `people --room … --then …`
   (only what changes, as rooms `--then`) answers the changed room with the seconds a pick found in the room now on the same
@@ -121,9 +125,11 @@ one person pick in an hour?", one number field, and under it "Yesterday's lines 
 said under it and counts as not said.
 
 - **The placeholder** is what is counted when nothing is said: `paceHere` (section 2) on the room now, placed as people
-  place it ("I don't know" is best sellers beside packing on a file of several days, in the drawing as in people), with the trips of what people carry ("about 119 here" for the example room with a basket, about 223 with a cart).
+  place it ("I don't know" is best sellers beside packing on a file of several days, in the drawing as in people), on the day
+  people count a pace on (`orderDay.js plan`, read once with the file), with the trips of what people carry ("about 119 here" for the example room with a basket, about 223 with a cart).
   It follows the room and the carrier, and `test_ask_room.js` holds it and the bounds to people's own within one line an
-  hour. Without a file there is no count and no placeholder.
+  hour, and checks on the example, `webshop.csv` and the candle shop (five days, people's normal day is not the rooms tool's
+  first) that the form, people and the rooms line take the most and the least and refuse one more and one less alike. Without a file there is no count and no placeholder.
 - **Asked back, never refused.** Under 15 lines an hour; above 150 with a basket or a crate, above 300 with a cart (more
   than 12 pieces a round, as the drawing draws a cart); `docs/data/pick-rates.md`. Over 60 s a pick it says the seconds and
   that this is slow for shelf picking, and counts it. Beyond the room's own bounds (under 3 s or over 120 s left at the

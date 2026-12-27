@@ -175,7 +175,7 @@ function fitOf(room, day, kept) {
  * The comparison: on the file's days (at most 20, as room_days.js chooses them), each rule for where products stand now
  * (all three when unknown; best sellers need other days), the room now and the room after the change. Returns plain data.
  */
-function compare(inputs, now, then, { productsKept = null, pass = null, where = null, numbering = null, toteUnits = null } = {}) {
+function compare(inputs, now, then, { productsKept = null, pass = null, where = null, numbering = null, toteUnits = null, paceDay = null } = {}) {
   // What one person carries on a trip: the caller's (the page's form), else carry= in the room, else the count's tote of 4.
   const tote = toteUnits ?? now.values.carry ?? rc.TOTE_UNITS, toteGiven = toteUnits !== null || now.values.carry !== undefined;
   if (Number.isInteger(tote) && tote > CARRY[1]) throw new RoomError("carryRange", { value: tote, hi: CARRY[1] });
@@ -199,11 +199,16 @@ function compare(inputs, now, then, { productsKept = null, pass = null, where = 
   const rules = asked.filter((r) => r === "scattered" || r === "given" || !out.oneDay); // best sellers need other days; the list does not
   if (!rules.length || (out.oneDay && (target === "beside-packing" || target === "fronts"))) throw new RoomError("bestNeedsDays", { rule: rules.length ? target : now.products }, false);
   out.skipped = asked.filter((r) => !rules.includes(r));
-  // pace=: the visitor's lines an hour as seconds a visit (lab/lib/pace.js on the first day in the room now, products in no
-  // order), for the time an aisle is in use; the same people after the change. Without it the engine's own 15.1 s.
+  // pace=: the visitor's lines an hour as seconds a visit (lab/lib/pace.js in the room now), for the time an aisle is in use; the
+  // same people after the change. Without it the engine's own 15.1 s. Counted as people count it, so that both take and refuse the
+  // same paces: on paceDay (people's first day answered, orderDay plan; else the first day here), the products placed as people
+  // place them (question.js placesFor: "unknown" best sellers beside packing where there are other days; the list).
   let visitSec = rc.VISIT_SEC;
   if (now.values.pace !== undefined) {
-    const c = rc.countRoom(nowRoom, first, { rule: "scattered", seed: SEEDS[0] }), parts = pace.paceParts(first, c, { ...buildDefaultParams(), tripUnits: tote, lineRule: "visit" });
+    const on = paceDay !== null && inputs.days.some((d) => d.day === paceDay) ? rc.prepareDay(inputs, paceDay, { toteUnits: tote }) : first;
+    const listed = where && placeList(where, now.room, numbering ?? WAYS[0]), rule = now.products === "unknown" ? "beside-packing" : now.products;
+    const c = rc.countRoom(nowRoom, on, listed && listed.ok ? { rule: "given", list: listed.list } : on.otherDays ? placesOf(rule, SEEDS[0]) : { rule: "scattered", seed: SEEDS[0] });
+    const parts = pace.paceParts(on, c, { ...buildDefaultParams(), tripUnits: tote, lineRule: "visit" });
     const s = pace.pickSecFor(parts, now.values.pace), b = pace.paceBounds(parts);
     if (s === null) throw new RoomError(now.values.pace > b.hi ? "paceHigh" : "paceLow", { pace: now.values.pace, lo: Math.ceil(b.lo), hi: Math.floor(b.hi), carry: tote }, false);
     visitSec = Math.round(s * 10) / 10;

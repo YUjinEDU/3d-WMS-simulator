@@ -142,11 +142,14 @@
     }
     if (!items.length) return { error: "the file has no order rows" };
     const inputs = lab.rc.dayInputs(items), { chosen } = lab.rc.chooseDays(inputs, lab.rooms.DAYS), day = lab.rc.prepareDay(inputs, chosen[0].day);
+    // paceDay: people's first day answered (orderDay plan), the day they count a pace on.
+    const split = orders.text && lab.splitDays ? lab.splitDays(String(orders.text), { which: "largest", columns: orders.columns, dateOrder: orders.dateOrder }) : null;
+    const ask = split && split.ok ? lab.dayPlan(split, {}).asks[0] : null, paceDay = ask && inputs.days.some((d) => d.day === ask.day) ? ask.day : inputs.days.length === 1 ? inputs.days[0].day : day.day;
     const lines = new Map();
     for (const [p, t] of day.all) lines.set(p, t.lines);
     let units = 0, count = 0, rows = 0;
     for (const os of inputs.ordersByDay.values()) for (const o of os) { count++; rows += o.lines.length; for (const l of o.lines) units += l.qty; }
-    return { items, inputs, day, products: inputs.products.length, oneDay: !day.otherDays, days: inputs.days.length, lines, rows, orders: count, unitsPerOrder: count ? units / count : null };
+    return { items, inputs, day, paceDay, products: inputs.products.length, oneDay: !day.otherDays, days: inputs.days.length, lines, rows, orders: count, unitsPerOrder: count ? units / count : null };
   }
   // The visitor's list (lw: listPlace.js listWhere) on room s: product -> place id; null: none, or it does not fit.
   const listOn = (lab, lw, s) => { const p = lw && lab.listOn(lw, formOf(lab.rc, s)); return p && p.ok ? p.list : null; };
@@ -176,7 +179,7 @@
     if (to === "closed-up") b = carried ? rc.countRoom(then, day, pl, rc.closeUpOf(a)) : rc.countRoom(then, day, pl);
     else if (to) b = rc.countRoom(then, day, placesFor(to, file));
     else b = carried ? rc.countRoom(then, day, pl, { slotOf: a.slotOf }) : rc.countRoom(then, day, pl);
-    return { now: { places: a.fit.places, room: now, count: a }, then: { places: b.fit.places, room: then, count: b }, list: !!list };
+    return { now: { places: a.fit.places, room: now, count: a, pl }, then: { places: b.fit.places, room: then, count: b }, list: !!list };
   }
 
   /** The first line of the rooms tool for the two rooms (rooms.js compare, roomWords.js render): slower, so asked after a pause. */
@@ -198,7 +201,7 @@
       if (st.change.packing) then.packing = st.change.packing;
       // What people carry goes to the count as toteUnits (not chosen: the count's own tote); d.toteUnits says what was counted.
       const carry = st.now.carry || null;
-      const d = lab.rooms.compare(file.inputs, now, lab.rooms.readRoom({ ...then, unit }, now), { toteUnits: carry, ...listed });
+      const d = lab.rooms.compare(file.inputs, now, lab.rooms.readRoom({ ...then, unit }, now), { toteUnits: carry, paceDay: file.paceDay, ...listed });
       const notCarried = carry !== null && d.toteUnits !== carry;
       const assumed = worth && !d.refused && d.rules[0];
       if (assumed) return { kind: "assumed", text: null, assumed: { verdict: assumed.verdict, pct: w.pct(assumed.pct.mean), min: w.about(w.minutes(assumed.minutes.mean)),
@@ -344,11 +347,11 @@
   }
 
   /** The trips of the day with what one person carries (prepared once for each number, as the count's trips depend on it). */
-  function dayFor(lab, file, carry) {
-    const n = carry || lab.rc.TOTE_UNITS;
-    if (!file.byCarry) file.byCarry = new Map([[lab.rc.TOTE_UNITS, file.day]]);
-    if (!file.byCarry.has(n)) file.byCarry.set(n, lab.rc.prepareDay(file.inputs, file.day.day, { toteUnits: n }));
-    return file.byCarry.get(n);
+  function dayFor(lab, file, carry, on = file.day.day) {
+    const n = carry || lab.rc.TOTE_UNITS, k = `${on} ${n}`;
+    if (!file.byCarry) file.byCarry = new Map([[`${file.day.day} ${lab.rc.TOTE_UNITS}`, file.day]]);
+    if (!file.byCarry.has(k)) file.byCarry.set(k, lab.rc.prepareDay(file.inputs, on, { toteUnits: n }));
+    return file.byCarry.get(k);
   }
   /** The stops of one trip in a counted room: aisle -> [least x, most x] of its products' places. */
   function stopsOf(rc, count, day, trip) {
@@ -464,7 +467,7 @@
       range: Object.fromEntries(KEYS.map((k) => [k, rangeText(rc, k, unit, w)])),
       values: { now: Object.fromEntries(KEYS.map((k) => [k, valueText(k, st.now, unit)])), then: Object.fromEntries(KEYS.map((k) => [k, valueText(k, thenOf(st), unit)])) },
       counted: w.counted, carry: carryModel(W, w, rc, st, ok), packing: st.now.packing ?? "middle",
-      pace: paceModel(W, w, lab, st, ok, both.now.count), // the room counted is the one people play ("I don't know" included: placesFor)
+      pace: paceModel(W, w, lab, st, ok, both.now), // the room people play ("I don't know" included), on the day they count a pace
     };
   }
 
@@ -474,9 +477,9 @@
    * back when the number is far from what shelf pickers do or beyond what this room can give (said, never refused here; the
    * people count refuses the second in its own words).
    */
-  function paceModel(W, w, lab, st, file, count) {
-    const P = W.pace, asked = st.now.pace ?? null, carry = carryOf(lab.rc, st.now);
-    const here = file && count && count.ok && count.walking ? lab.pace.paceHere(dayFor(lab, file, carry), count, carry) : null;
+  function paceModel(W, w, lab, st, file, now) {
+    const P = W.pace, asked = st.now.pace ?? null, carry = carryOf(lab.rc, st.now), day = file && now.count && now.count.ok && dayFor(lab, file, carry, file.paceDay);
+    const count = day && lab.rc.countRoom(now.room, day, now.pl), here = count && count.ok && count.walking ? lab.pace.paceHere(day, count, carry) : null;
     const slowSec = here && asked !== null ? (3600 / asked - here.parts.perLine) / here.parts.shelf : 0; // seconds a pick it leaves
     const ask = asked === null ? null
       : here && asked > here.hi + 1e-9 ? P.roomHigh(w.num(asked), w.num(Math.floor(here.hi)))
