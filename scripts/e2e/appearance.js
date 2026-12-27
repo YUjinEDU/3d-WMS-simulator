@@ -313,15 +313,23 @@ async function turned(b, base) {
   url.searchParams.set("debug", "1"); url.searchParams.set("lang", "en");
   const camera = async () => JSON.parse(await ev("JSON.stringify([...__wms.nav.camera.position.toArray(), ...__wms.nav.target.toArray()].map((v) => Math.round(v * 1000) / 1000))"));
   const apart = (p, q) => Math.max(...p.map((v, i) => Math.abs(v - q[i])));
-  const size = async (width, height) => { await send("Emulation.setDeviceMetricsOverride", { width, height, mobile: false, deviceScaleFactor: 1 }); await sleep(700); };
+  // a turned phone fires `resize`; the emulation of a window size does not always: when it did not, the event is sent by hand (and said)
+  const size = async (width, height) => {
+    const before = await ev("window.__resizes ?? -1");
+    await send("Emulation.setDeviceMetricsOverride", { width, height, mobile: false, deviceScaleFactor: 1 });
+    await sleep(700);
+    if (before >= 0 && (await ev("window.__resizes")) === before) { console.log(`front: no resize event came with ${width}x${height}, sent by hand`); await ev("dispatchEvent(new Event('resize'))"); await sleep(300); }
+  };
   await size(390, 844);
   await send("Page.navigate", { url: url.href });
   await waitFor("!!document.querySelector('.fw_welcome') && !!window.__wms?.timeline");
   await sleep(1500);
+  await ev("window.__resizes = 0; addEventListener('resize', () => { window.__resizes++; })");
+  const state = async () => ev(`JSON.stringify((() => { const w = __wms, o = w.opening, c = w.container; return { resizes: window.__resizes, container: [c.clientWidth, c.clientHeight], aspect: w.nav.camera.aspect, opening: o && [...o.position.toArray(), ...o.target.toArray()].map((v) => Math.round(v * 1000) / 1000), mode: w.nav.mode, follow: !!w.nav.followAgent, flight: !!w.flight }; })())`);
   const upright = await camera();
   await size(844, 390);
   const flat = await camera();
-  if (apart(flat, [22.8, 2.7, 10.6, 17, 1.05, 5]) > 0.01) problems.push(`turned to wide the camera is ${flat}, not the view of the wide screen`);
+  if (apart(flat, [22.8, 2.7, 10.6, 17, 1.05, 5]) > 0.01) problems.push(`turned to wide the camera is ${flat}, not the view of the wide screen (${await state()})`);
   await size(390, 844);
   if (apart(await camera(), upright) > 0.01) problems.push(`turned back the camera is ${await camera()}, not ${upright}`);
   // dragged with the mouse, as a finger does: the camera moves, and a turn does not move it again
