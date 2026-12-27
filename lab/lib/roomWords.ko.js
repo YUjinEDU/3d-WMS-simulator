@@ -33,7 +33,7 @@ module.exports = {
   depends: (w, C, groups) => `${C}: 상품이 어디 있느냐에 달려 있습니다. ${groups.join("; ")}. 상품이 어디 있는지 알려 주면 정해집니다.`,
   group: (w, rules, v, pct) => `${rules.map((r) => w.rule[r]).join(" 또는 ")} 있으면 ${v === "same" ? "거의 같음" : v === "unclear" ? `${pct}, 각 상품이 마침 어디 있느냐에 따라` : `${pct} ${v === "less" ? "적게" : "많이"} 걸음`}`,
   pctRange: (w, a, b) => { const [x, y] = [Math.abs(a), Math.abs(b)].sort((p, q) => p - q); return w.pct(x) === w.pct(y) ? w.pct(y) : `${w.pct(x).replace("%", "")}~${w.pct(y)}`; },
-  byWhere: "범위는 상품이 어디 있느냐에 따른 것입니다(--now의 products=로 알려 줄 수 있습니다).",
+  byWhere: "범위는 상품이 어디 있느냐에 따른 것입니다.",
   seedRange: (w, xs) => `${w.signed(w, Math.min(...xs))}에서 ${w.signed(w, Math.max(...xs))}까지`,
   about: (s) => (/미만|최대/.test(s) ? s : `약 ${s}`),
   minRange: (w, a, b) => { const [x, y] = [Math.round(Math.abs(a)), Math.round(Math.abs(b))].sort((p, q) => p - q); return x === y ? w.minutes(y) : x === 0 ? `최대 ${w.minutes(y)}` : `${x}~${w.minutes(y)}`; },

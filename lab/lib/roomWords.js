@@ -36,7 +36,7 @@ const EN = {
   group: (w, rules, v, pct) => `${rules.map((r) => w.rule[r]).join(" or ")}: ${v === "same" ? "about the same" : v === "unclear" ? `${pct}, by where each one happens to stand` : `${pct} ${v}`}`,
   // Two numbers of the same sign as one size: "3 %", or "3 to 4 %" (the rules' means when they agree).
   pctRange: (w, a, b) => { const [x, y] = [Math.abs(a), Math.abs(b)].sort((p, q) => p - q); return w.pct(x) === w.pct(y) ? w.pct(y) : `${w.pct(x).replace(" %", "")} to ${w.pct(y)}`; },
-  byWhere: "The range is over where your products may stand (products= in --now says it).",
+  byWhere: "The range is over where your products may stand.",
   seedRange: (w, xs) => `from ${w.signed(w, Math.min(...xs))} to ${w.signed(w, Math.max(...xs))}`,
   about: (s) => (/^(under|up to)/.test(s) ? s : `about ${s}`), // "about 4 minutes", but "under a minute"
   minRange: (w, a, b) => { const [x, y] = [Math.round(Math.abs(a)), Math.round(Math.abs(b))].sort((p, q) => p - q); return x === y ? w.minutes(y) : x === 0 ? `up to ${w.minutes(y)}` : `${x} to ${w.minutes(y)}`; },
@@ -165,7 +165,7 @@ function render(d, ctx = {}, lang = "en") {
   const wd = d.workday;
   if (wd && (wd.roundTheClock || wd.cutoff !== null)) {
     const said = require("./crewWords").words(lang).workday({ start: wd.start === null ? null : hhmm(wd.start), cutoff: wd.cutoff === null ? null : wd.cutoff === 1440 ? "24:00" : hhmm(wd.cutoff),
-      assumed: wd.assumed, roundTheClock: wd.roundTheClock, nightPct: wd.nightPct, carried: d.oneDay ? wd.late : 0, orders: d.oneDay ? d.days[0]?.orders ?? 0 : 0, oneDay: d.oneDay });
+      assumed: wd.assumed, roundTheClock: wd.roundTheClock, nightPct: wd.nightPct, carried: d.oneDay ? wd.late : 0, orders: d.oneDay ? wd.firstDayOrders : 0, oneDay: d.oneDay });
     if (said) (wd.assumed.start || wd.assumed.cutoff ? limit : assumptions).push(said);
   }
   for (const n of [...d.now.notes, ...(d.then?.notes ?? [])]) if (w.note[n.code]) assumptions.push(w.note[n.code](w, n, unit));

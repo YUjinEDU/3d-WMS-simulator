@@ -85,22 +85,26 @@ test("the numbers are roomCount's: per day, per map, the verdict by the 2 % marg
   }
 });
 
-// The verdicts the shop gives (pinned: if the count changes they may move, and then a case must be chosen again).
-const VERDICTS = [
-  ["same", { now: `${NOW} products=scattered`, then: "aisles=5 length=4.8" }, /^One aisle more, each 1\.2 m shorter: people walk about the same\. Not worth moving shelves for\.$/, KO.same],
-  ["less", { now: `${NOW} products=scattered`, then: "products=closed-up" }, /^Products closed up towards packing: \d+ % less walking, (about \d+ minutes?|under a minute) a day for everybody together, and no shelf moves\.$/, KO.less],
-  ["more", { now: `${NOW} products=scattered`, then: "aisles=6 length=3.6" }, /^2 aisles more, each 2\.4 m shorter: \d+ % more walking, (about \d+ minutes?|under a minute|up to \d+ minutes?) a day more for everybody together\.$/, KO.more],
-  ["unclear", { now: `${NOW} products=scattered`, then: "length=4.8" }, /^Aisles 1\.2 m shorter: cannot tell\. With products in no order it turns on exactly where each one stands: over three maps of them, from \d+(\.\d)? % less to \d+(\.\d)? % less\.$/, KO.unclear],
-  ["depends", { now: NOW, then: "aisles=5 length=4.8" }, /^One aisle more, each 1\.2 m shorter: it depends on where your products stand\. [A-Z].*\. Say where they stand to settle it\.$/, KO.depends],
-  ["notWorth", { now: NOW, then: "length=4.8" }, /^Aisles 1\.2 m shorter: not worth moving shelves for on what this count can see\. Best sellers .*: about the same; products in no order: from \d+(\.\d)? % less to \d+(\.\d)? % (less|more), by where each one happens to stand\.$/, KO.notWorth],
-];
+// Each verdict's first line, by the verdict the data gives (not pinned to a case: when the count changes, a case may change
+// its verdict, and another candidate must give it). Every kind must appear among the candidates.
+const LINES = {
+  same: /^[^:]+: people walk about the same\. Not worth moving (shelves|products) for\.$/,
+  less: /^[^:]+: \d+(\.\d)?( to \d+(\.\d)?)? % less walking, (about \d+( to \d+)? minutes?|under a minute|up to \d+ minutes?) a day for everybody together(, and no shelf moves)?\.( The range is over where your products may stand\.)?$/,
+  more: /^[^:]+: \d+(\.\d)?( to \d+(\.\d)?)? % more walking, (about \d+( to \d+)? minutes?|under a minute|up to \d+ minutes?) a day more for everybody together\.( Wider aisles are for passing each other, which this count does not see\.)?( The range is over where your products may stand\.)?$/,
+  unclear: /^[^:]+: cannot tell\. With products in no order it turns on exactly where each one stands: over three maps of them, from \d+(\.\d)? % (less|more) to \d+(\.\d)? % (less|more)\.$/,
+  depends: /^[^:]+: it depends on where your products stand\. [A-Z][^()]*\. Say where they stand to settle it\.$/,
+  notWorth: /^[^:]+: not worth moving (shelves|products) for on what this count can see\. [A-Z][^()]*, by where each one happens to stand\.$/,
+};
+const CANDIDATES = [["scattered", "aisles=5 length=4.8"], ["scattered", "products=closed-up"], ["scattered", "aisles=6 length=3.6"], ["scattered", "length=4.8"], ["scattered", "width=2"],
+  ["scattered", "aisles=5"], ["scattered", "shelves=4 length=4.8"], ["beside-packing", "aisles=5 length=4.8"], ["fronts", "length=4.8"], [null, "aisles=5 length=4.8"], [null, "length=4.8"],
+  [null, "width=2"], [null, "products=closed-up"], [null, "aisles=6 length=3.6"], [null, "aisles=5"], [null, "width=1.2"]];
 test("each verdict's first line, in English and in Korean, with the count's limit next to it", async () => {
-  const en = roomWords.words("en"), ko = roomWords.words("ko");
-  for (const [verdict, input, enLine, koLine] of VERDICTS) {
-    const a = await ask(input), k = await ask(input, "ko");
-    assert.equal(a.data.verdict, verdict, `${verdict}: ${a.answer}`);
-    assert.match(a.answer, enLine);
-    assert.match(k.answer, koLine);
+  const en = roomWords.words("en"), ko = roomWords.words("ko"), seen = new Set();
+  for (const [rule, then] of CANDIDATES) {
+    const input = { now: rule ? `${NOW} products=${rule}` : NOW, then }, a = await ask(input), k = await ask(input, "ko"), verdict = a.data.verdict;
+    seen.add(verdict);
+    assert.match(a.answer, LINES[verdict], `${rule} ${then}: ${verdict}`);
+    assert.match(k.answer, KO[verdict], `${rule} ${then}: ${verdict} (ko)`);
     assert.deepEqual(k.data, a.data, "the language changes the words only");
     for (const [r, lang] of [[a, "en"], [k, "ko"]]) {
       assert.equal(r.limit[0], (lang === "en" ? en : ko).counted, "the limit right after the answer");
@@ -109,7 +113,9 @@ test("each verdict's first line, in English and in Korean, with the count's limi
     }
     assert.ok(!HANGUL.test(a.text), `English with Korean in it: ${a.text}`);
     assert.ok(HANGUL.test(k.answer) && HANGUL.test(k.assumptions.join(" ")));
+    if (verdict === "notWorth") assert.ok(a.data.rules.every((r) => (r.bySeed ?? [r.pct.mean]).every((x) => Math.abs(x) <= rooms.SMALL)));
   }
+  assert.deepEqual([...seen].sort(), Object.keys(LINES).sort(), "every verdict among the candidates");
 });
 
 test("both languages have the same words (nested too), and the rooms files have no Korean outside .ko.js", () => {
@@ -181,6 +187,13 @@ test("the count's days are people's days (orderDay.js): every sample, with and w
   assert.deepEqual(r.also.map((x) => x.option), ["where", "pass", "start", "cutoff"]);
   const midnight = await call("rooms", { file: web, now: "aisles=4 length=6 shelves=2", then: "aisles=5 length=4.8", start: "00:00", cutoff: "24:00" }, { baseDir: home });
   assert.equal(midnight.data.days.find((x) => x.day === "2026-11-03").orders, 55);
+  // One calendar day of it, the room alone: the orders after the cutoff stand for last evening's, counted on that day.
+  const lines = fs.readFileSync(web, "utf8").split(/\r?\n/), oneDay = path.join(home, "webshop-one-day.csv");
+  fs.writeFileSync(oneDay, [lines[0], ...lines.slice(1).filter((l) => l.includes("2026-11-03"))].join("\n") + "\n");
+  const alone = await call("rooms", { file: oneDay, now: "aisles=4 length=6 shelves=2" }, { baseDir: home });
+  assert.match(alone.limit.join(" "), /(\d+) of the (\d+) orders were placed after the cutoff at 08:00 \(assumed\)/);
+  const [, late, all] = /(\d+) of the (\d+) orders/.exec(alone.limit.join(" "));
+  assert.ok(+late > 0 && +all > +late, `${late} of ${all}`);
   const bad = cli(web, "--now", NOW, "--then", "aisles=5", "--cutoff", "25:00");
   assert.equal(bad.status, 2, bad.stderr);
   assert.match(bad.stderr, /--cutoff 25:00: give a clock time/);

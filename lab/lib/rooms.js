@@ -13,7 +13,7 @@
 // up towards packing in their order, the far places left empty).
 const rc = require("./roomCount");
 
-const FT = 0.3048, MARGIN = 0.02, DAYS = 20, SEEDS = [1, 2, 3], WIDTH = 1.5, PER_SHELF = rc.PILOT.productsPerShelf;
+const FT = 0.3048, MARGIN = 0.02, SMALL = 0.05, DAYS = 20, SEEDS = [1, 2, 3], WIDTH = 1.5, PER_SHELF = rc.PILOT.productsPerShelf;
 const RULES = ["beside-packing", "fronts", "scattered"];
 const WHERE = new Set([...RULES, "unknown"]), WHERE_THEN = new Set([...RULES, "closed-up"]);
 const KEYS = { aisles: "aisles", aisle: "aisles", length: "length", aislelength: "length", long: "length", width: "width", aislewidth: "width", wide: "width",
@@ -141,7 +141,7 @@ function compare(inputs, now, then, { productsKept = null, pass = null } = {}) {
   const { chosen } = rc.chooseDays(inputs, DAYS), first = rc.prepareDay(inputs, chosen[0].day);
   const kept = productsKept && productsKept > inputs.products.length ? productsKept : null;
   const nowRoom = { ...now.room, ...(kept && { productsKept: kept }) };
-  const out = { products: inputs.products.length, productsKept, kept, oneDay: !first.otherDays, allDays: inputs.days.length, workday: inputs.workday ?? null, days: [], rules: [], unit: then?.unit ?? now.unit,
+  const out = { products: inputs.products.length, productsKept, kept, oneDay: !first.otherDays, allDays: inputs.days.length, workday: inputs.workday ? { ...inputs.workday, firstDayOrders: first.orders.length } : null, days: [], rules: [], unit: then?.unit ?? now.unit,
     now: { form: now.values, fit: fitOf(now.room, first, kept), notes: now.notes }, then: null, changes: [], refused: null, pass };
   if (!out.now.fit.holds || out.now.fit.fitsBuilding === false) { out.refused = { which: "now", fit: out.now.fit }; return out; }
   if (!then) return out; // the room alone: what it holds; the change is asked for
@@ -192,7 +192,9 @@ function compare(inputs, now, then, { productsKept = null, pass = null } = {}) {
   const kinds = new Set(out.rules.map((x) => x.verdict));
   // About the same where products stand by a rule, and cannot tell (by a few per cent) in no order: nothing worth moving shelves for that this
   // count can see, whatever the rule; said as such rather than as "it depends" (docs/design/two-rooms.md, the rooms tool).
-  out.verdict = kinds.size === 1 ? [...kinds][0] : [...kinds].every((k) => k === "same" || k === "unclear") ? "notWorth" : "depends";
+  // Only while no map of any rule walks more than SMALL either way: a map at 20 % less is worth knowing about.
+  const small = out.rules.every((r) => (r.bySeed ?? [r.pct.mean]).every((x) => Math.abs(x) <= SMALL));
+  out.verdict = kinds.size === 1 ? [...kinds][0] : small && [...kinds].every((k) => k === "same" || k === "unclear") ? "notWorth" : "depends";
   return out;
 }
 
@@ -202,4 +204,4 @@ function need(inputs, productsKept = null) {
   return { products: inputs.products.length, productsKept, places: Math.max(inputs.products.length, productsKept ?? 0), days: inputs.days.length, chosenDays: chosen.length };
 }
 
-module.exports = { readRoom, compare, need, changesOf, RoomError, RULES, MARGIN, FT, DAYS, SEEDS };
+module.exports = { readRoom, compare, need, changesOf, RoomError, RULES, MARGIN, SMALL, FT, DAYS, SEEDS };
