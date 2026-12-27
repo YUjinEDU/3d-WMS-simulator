@@ -161,7 +161,7 @@ function compare(inputs, now, then, { productsKept = null, pass = null, where = 
   const { chosen } = rc.chooseDays(inputs, DAYS), first = rc.prepareDay(inputs, chosen[0].day, { toteUnits: tote });
   const kept = productsKept && productsKept > inputs.products.length ? productsKept : null;
   const nowRoom = { ...now.room, ...(kept && { productsKept: kept }) };
-  const out = { products: inputs.products.length, productsKept, kept, oneDay: !first.otherDays, allDays: inputs.days.length, workday: inputs.workday ? { ...inputs.workday, firstDayOrders: first.orders.length } : null, days: [], rules: [], toteUnits: tote, toteGiven, unit: then?.unit ?? now.unit,
+  const out = { products: inputs.products.length, productsKept, kept, oneDay: !first.otherDays, allDays: inputs.days.length, workday: inputs.workday ? { ...inputs.workday, firstDayOrders: first.orders.length } : null, days: [], rules: [], toteUnits: tote, toteGiven, orderCap: rc.ORDERS_A_TRIP, unit: then?.unit ?? now.unit,
     now: { form: now.values, fit: fitOf(now.room, first, kept), notes: now.notes }, then: null, changes: [], refused: null, pass };
   if (!out.now.fit.holds || out.now.fit.fitsBuilding === false) { out.refused = { which: "now", fit: out.now.fit }; return out; }
   if (!then) return out; // the room alone: what it holds; the change is asked for
@@ -176,7 +176,7 @@ function compare(inputs, now, then, { productsKept = null, pass = null, where = 
   if (!rules.length || (out.oneDay && (target === "beside-packing" || target === "fronts"))) throw new RoomError("bestNeedsDays", { rule: rules.length ? target : now.products }, false);
   out.skipped = asked.filter((r) => !rules.includes(r));
   const days = chosen.map((d) => (d === chosen[0] ? first : rc.prepareDay(inputs, d.day, { toteUnits: tote })));
-  out.days = days.map((d) => ({ day: d.day, orders: d.orders.length, units: d.units, trips: d.trips.length }));
+  out.days = days.map((d) => ({ day: d.day, orders: d.orders.length, units: d.units, trips: d.trips.length, byOrders: d.byOrders }));
   // One rule on the days: plOf(seed) -> the places of the room now (a rule, or the shop's own list as "given").
   const ruleOf = (r, plOf) => {
     const seeds = r === "scattered" ? SEEDS : [null], per = [], carried = r === "scattered" || r === "given";
