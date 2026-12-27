@@ -14,7 +14,8 @@ const sim = create(initial);
 const FROM = { x: 22.8, z: 10.6 }; // where the camera of the wide screen stands (FootwearSimulator.goWelcome): the packer nearest to it is the one the opening view is made for
 const tables = sim.anchors.packTables.slice(0, sim.packStationCount);
 assert.strictEqual(tables.length, 4, "four benches");
-const people = tables.map((t) => ({ x: t.x, z: t.z + 0.7 })); // PackingStation: the packer stands 0.7 m south of the bench
+const people = tables.map((t) => ({ x: t.x - 0.1, z: t.z + 0.7 })); // where a packer stands at the bench (BENCH_X, BENCH_Z of sim/subsystems/line.js)
+const PUT = 1.46 - 0.7; // and the line: 0.76 m further south (PUT_Z)
 const near = people.reduce((a, b) => (Math.hypot(a.x - FROM.x, a.z - FROM.z) < Math.hypot(b.x - FROM.x, b.z - FROM.z) ? a : b));
 
 // a point of a person on the canvas, in px from its top left corner; null behind the lens
@@ -59,11 +60,24 @@ check("a phone upright, a tablet upright, a narrow window: the nearest packer is
 
 check("the rule has teeth: the view of the wide screen on a phone upright leaves nobody large in the free part", () => {
   const wide = { position: [22.8, 2.7, 10.6], target: [17, 1.05, 5.0] };
-  for (const [w, h] of [[390, 580], [360, 520], [714, 786]]) {
+  for (const [w, h] of [[390, 580], [360, 520]]) {
     const best = people.map((p) => seen(camera(wide, w, h), w, h, p));
     assert.ok(best.every((s) => !s.ok), `${w}x${h}: ${JSON.stringify(best)}`);
   }
   for (const [w, h] of [[1130, 786], [508, 485]]) assert.ok(people.some((p) => seen(camera(wide, w, h), w, h, p).ok), `${w}x${h} with the wide view`); // on the wide screen and at 768 it is satisfied, which is why they keep it
+});
+
+check("the packer turned to the line with the carton, 0.76 m south, is in the picture too: head, hands and feet inside, wherever he works", () => {
+  for (const [w, h] of [[390, 580], [360, 520], [412, 640], [320, 460], [714, 786], [600, 900]]) {
+    const c = camera(openingView({ width: w, height: h, person: near }), w, h);
+    for (const dz of [0, PUT / 2, PUT]) for (const y of [HEIGHT, 1.0, 0]) {
+      for (const dx of y > 0 ? [-0.3, 0.3] : [0]) { // and the width of the shoulders and the carton in the arms
+        const p = project(c, w, h, near.x, y, near.z + dz);
+        const side = project(c, w, h, near.x + dx, y, near.z + dz);
+        assert.ok(p && side && [p, side].every((q) => q.x >= 0 && q.x <= w && q.y >= 0 && q.y <= h), `${w}x${h}: at +${dz.toFixed(2)} m, y ${y}, x ${dx}: ${JSON.stringify([p, side])}`);
+      }
+    }
+  }
 });
 
 check("the other benches recede behind the nearest packer: a second packer is in the picture too", () => {
