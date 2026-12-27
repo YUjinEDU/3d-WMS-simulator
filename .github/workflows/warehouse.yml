@@ -99,6 +99,52 @@ jobs:
             scripts/e2e/out/film/film.json
           if-no-files-found: warn
 
+  # Films of the 3D warehouse for the front page (scripts/e2e/film_3d.js), one job per shot, side by side. Only when the
+  # commit message has [film] in it: it takes 10 to 20 minutes and no other check waits for it.
+  film-3d:
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[film]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shot: [arrival, picker, routes, wait, dock]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run build
+      - name: ffmpeg (WebP, GIF, JPEG, MP4)
+        run: command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+      - name: Film the shot in Chrome
+        run: |
+          export TMPDIR="$(mktemp -d)"
+          export CHROME_PATH="$(which google-chrome)"
+          node scripts/e2e/film_3d.js --shot=${{ matrix.shot }} scripts/e2e/out/film3d
+      - name: Keep the film
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: film-3d-${{ matrix.shot }}
+          path: |
+            scripts/e2e/out/film3d/3d-*
+            scripts/e2e/out/film3d/sheet-*
+            scripts/e2e/out/film3d/film3d.json
+          if-no-files-found: warn
+  film-3d-all:
+    needs: film-3d
+    if: always() && github.event_name == 'push' && contains(github.event.head_commit.message, '[film]')
+    runs-on: ubuntu-latest
+    steps:
+      - name: One artifact with every shot
+        uses: actions/upload-artifact/merge@v4
+        with:
+          name: film-3d
+          pattern: film-3d-*
+          separate-directories: true
+
   # The answer page's engine in Firefox and WebKit: the example and a 30-order file, each compared with the command line's
   # answer, trial digests included (scripts/e2e/engines.js). Playwright is not a dependency: only this job installs it.
   engines:
