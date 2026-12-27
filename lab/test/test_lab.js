@@ -815,9 +815,23 @@ test("layout: the CAD plan is unchanged, edits survive export, impossible plans 
   const made = await use("layout", { layout: { northAisles: 7, swaps: [["H-10-22", "A-14-11"]] }, strategy: "RANDOM", seeds: [1] });
   assert.equal(made.supported, true, JSON.stringify(made.problems));
   assert.equal(await state({ northAisles: 7, slotting: made.files.slotting }), await state({ northAisles: 7, swaps: [["H-10-22", "A-14-11"]] }));
-  for (const [layout, why] of [[{ aisleWidthM: 3 }, /not supported/], [{ eastBays: 1 }, /whole number/], [{ swaps: "all" }, /must be a list/]]) await refuses(use("layout", { layout }), why);
+  for (const [layout, why] of [[{ aisleWidthM: 3 }, /1\.2 to 2\.4/], [{ eastBays: 1 }, /whole number/], [{ swaps: "all" }, /must be a list/]]) await refuses(use("layout", { layout }), why);
   const wrong = await use("layout", { layout: { swaps: [["H-10-22", "NOPE"]] } });
   assert.ok(!wrong.supported && /does not exist/.test(wrong.reason));
+});
+
+test("layout: a block of shop shelving as a shop owner writes it, built, run, and refused in words", async () => {
+  const block = { aisles: 4, aisleLengthM: 6, aisleWidthM: 1.8, levels: 3 };
+  const made = await use("layout", { layout: block, seeds: [1] });
+  assert.equal(made.supported, true, JSON.stringify(made.problems));
+  assert.equal(made.parameters.bays, 5);
+  const r = await use("run", { trial: { hours: 0.5, pickers: 3, packers: 2, layout: block }, seeds: [1] });
+  assert.equal(r.settings[0].trials[0].status, "ok");
+  assert.ok(r.settings[0].metrics.pickedLines.mean > 0);
+  for (const [layout, why] of [[{ aisles: 3 }, /aisles is 3; it must be how many picking aisles, whole number 4 to 12/], [{ aisles: 6, aisleLengthM: 7 }, /say 6\.0 or 7\.2 m/],
+    [{ aisles: 6, packing: "back" }, /"front-middle"/], [{ aisles: 6, westBays: 3 }, /westBays is not a block layout key \(it belongs to the CAD warehouse/]]) await refuses(use("layout", { layout }), why);
+  await refuses(use("run", { trial: { forklifts: 1, layout: block }, seeds: [1] }), /no reach truck/);
+  await refuses(use("run", { trial: { layout: block, rules: { carrier: "trolley" } }, seeds: [1] }), /trolleys are not built for this floor/);
 });
 
 test("affinity: learns on earlier waves, tests on later ones", async () => {
@@ -1480,8 +1494,9 @@ test("people: on the engine, one packer for the sample shows as packing; packers
 test("people: the command line takes the file alone and prints the answer", () => {
   const out = spawnSync(process.execPath, [CLI, "people", ORDERS, "--jobs", "2", "--maxPickers", "2", "--seeds", "1,2"], { encoding: "utf8", env: process.env });
   assert.equal(out.status, 0, out.stderr);
-  assert.match(out.stdout, /^Your file was read as: order number = "order_id", product = "sku", quantity = "qty", time = "released_at"\.\n\n\d picker/);
-  assert.match(out.stdout, /\nAssumed:\n- Stock: every product you ordered is on its pick shelf\n?.*\n- The warehouse is not yours/);
+  assert.match(out.stdout, /^Your file was read as: order number = "order_id", product = "sku", quantity =\s"qty", time = "released_at"\.\n\n\d picker/);
+  assert.match(out.stdout, /\nAssumed:\n- Stock: every product you ordered[^]*\n- The warehouse is not yours/);
+  assert.ok(out.stdout.split("\n").every((l) => l.length <= 80), out.stdout);
   const json = spawnSync(process.execPath, [CLI, "people", ORDERS, "--json", "--jobs", "2", "--maxPickers", "2", "--seeds", "[1,2]"], { encoding: "utf8", env: process.env });
   assert.equal(JSON.parse(json.stdout).decision.mode, "knee");
   const bad = spawnSync(process.execPath, [CLI, "people", ORDERS, "--nonsense", "1"], { encoding: "utf8" });
@@ -1491,6 +1506,34 @@ test("people: the command line takes the file alone and prints the answer", () =
   assert.match(check.stdout, /^Your file was read as: .*\n\n1 row, 1 order, 1 product, 1 unit; the file has no dates\.\n[^]*The file can be used\. Next: .* people /);
   const checkJson = spawnSync(process.execPath, [CLI, "check_orders", path.join(home, "foreign_cli.csv"), "--skuMapping", "by-demand", "--json"], { encoding: "utf8", env: process.env });
   assert.deepEqual([JSON.parse(checkJson.stdout).ok, typeof JSON.parse(checkJson.stdout).versions.data], [true, "string"]);
+});
+
+// The people answer in a terminal: the saved answers of the page (one day, two days) laid out at 80 and 60 columns.
+test("people in a terminal: at most 80 columns, the range and the aisles kept, the assumptions at the end or summed up", () => {
+  const { peoplePage } = require("../lib/terminalPage"), { words } = require("../lib/crewWords"), { dayWords } = require("../lib/crewDays");
+  const saved = (n) => JSON.parse(fs.readFileSync(path.join(lab, "..", "src/ask/answers/cli", n + ".json"), "utf8"));
+  const page = (a, opts) => peoplePage(a, { words: words("en"), title: (p) => dayWords("en").title(p.role, p.day, false), ...opts });
+  for (const name of ["example", "week"]) {
+    const a = saved(name), parts = a.parts ?? [a];
+    for (const width of [80, 60]) for (const screen of [false, true]) {
+      const t = page(a, { width, screen }), lines = t.split("\n"), own = t.replace(a.reading, "");
+      assert.ok(lines.every((l) => l.length <= Math.max(width, 50)), `${name} ${width} ${screen}:\n${t}`);
+      assert.ok(!/[^\x00-\x7f]/.test(own.replace(/"[^"]*"/g, "")), `${name}: a sign that is not ASCII:\n${t}`);
+      for (const p of parts.filter((x) => x.table)) {
+        assert.ok(t.includes(p.answer.split(" ").slice(0, 6).join(" ")), `${name}: the answer is missing`);
+        const range = p.table.rows.find((r) => / to /.test(r[4]))[4].replace(" to ", "-");
+        assert.ok(t.includes(range) && t.includes(p.table.rows[0][6]), `${name} ${width}: range or aisles missing:\n${t}`);
+      }
+      const assumed = [...new Set(parts.flatMap((p) => p.assumptions ?? []))];
+      if (screen) assert.match(t, new RegExp(`${assumed.length} points in all[^]*--all`)), assert.ok(!t.includes(assumed.at(-1)));
+      else assert.ok(assumed.every((x) => t.replace(/\n\s*/g, " ").includes(x.replace(/\u2013/g, "-"))), `${name}: an assumption is missing`);
+    }
+    // At 80 columns the table is a table, its heading one line of short words.
+    assert.match(page(a, { width: 80 }), /\nPickers  Packers  Picked  Packed  Range +Saved +Aisles +Tries\n/);
+  }
+  // The answer itself, the first thing on the page after how the file was read.
+  const a = saved("example"), first = page(a, { width: 80, screen: true }).split("\n").slice(0, 10).join(" ");
+  assert.ok(first.includes(a.answer.split(" ").slice(0, 8).join(" ")), first);
 });
 
 // The command line as a newcomer meets it: each mistake is exit 2 with one or two lines saying what to type, never a stack.
@@ -1553,7 +1596,7 @@ test("command line: --column, text from check_orders, exit codes and messages fo
   // --schema is the JSON Schema alone (the Python client's schema() reads it).
   const { TOOLS } = require("../lib/tools"), { fields, PAGES } = require("../lib/toolHelp");
   for (const t of TOOLS) {
-    const h = cli(t.name, "--help").stdout, takes = new Set([...fields(t), "out", "json", "jobs", "column"]);
+    const h = cli(t.name, "--help").stdout, takes = new Set([...fields(t), "out", "json", "jobs", "column", ...(t.name === "people" ? ["all"] : [])]);
     // words wrap at 80; a command to copy stays on one line
     assert.ok(h.split("\n").every((l) => l.length <= 80 || l.startsWith(`  node lab/cli.js ${t.name} `)) && !/^\s*\{/m.test(h), `${t.name} --help:\n${h}`);
     for (const k of fields(t)) assert.ok(h.includes("--" + k + " ") || h.includes("--" + k + ",") || h.includes("--" + k + ".") || h.includes(`  ${k} `), `${t.name} --help does not name ${k}`);

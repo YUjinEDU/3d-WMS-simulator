@@ -11,6 +11,7 @@ const { TOOLS, call } = require("./lib/tools");
 const { check } = require("./lib/schema");
 const { checkText, quote } = require("./lib/checkWords");
 const { toolHelp } = require("./lib/toolHelp");
+const { peoplePage } = require("./lib/terminalPage");
 const store = require("./lib/store");
 // the command as the person started it: `npx <package>` from the package command (bin/cli.js), else the script of a checkout
 const CMD = process.env.WAREHOUSE_LAB_CMD || "node lab/cli.js";
@@ -154,7 +155,7 @@ function connectWms(name) {
   });
 }
 
-const OWN = ["jobs", "out", "help", "json", "column", "version", "schema"];
+const OWN = ["jobs", "out", "help", "json", "column", "version", "schema", "all"];
 const options = (tool, plain) => {
   const top = Object.keys(tool.schema.properties || {}), orders = tool.schema.properties?.orders?.properties;
   return plain ? [...top, ...Object.keys(orders || {})].filter((k) => k !== "file" && k !== "orders") : top;
@@ -208,6 +209,7 @@ async function main(argv) {
       else if (field) fields[key] = value(next); else flags[key] = next;
     } else if (arg === "--help" || arg === "-h" || arg === "/?") flags.help = true;
     else if (arg === "--schema") flags.schema = true;
+    else if (arg === "--all") flags.all = true;
     else if (arg === "--json") flags.json = true;
     else if (arg === "--version" || arg === "-v") flags.version = true;
     else if (tool && options(tool, true).includes(key)) throw wrong(`${arg} needs a value, e.g. ${EXAMPLE[key] ? `${arg} ${EXAMPLE[key]}` : `${arg} <value>; ${CMD} ${tool.name} --help says what it takes`}.`);
@@ -253,11 +255,18 @@ async function main(argv) {
   const answer = await call(name, request, { baseDir, cmd: CMD, fileShown: plain ? quote(arg) : undefined, ...(jobs && { jobs }), onProgress: (done, total) => process.stderr.write(`${done} of ${total} tries done\n`) });
   // Text for a plain file (people and why write their own; check_orders in checkWords.js); JSON with --json, an --out ending in .json, or JSON input.
   const asJson = !plain || flags.json || /\.json$/i.test(flags.out ?? "");
-  const words = typeof answer.text === "string" ? answer.text : name === "check_orders" ? checkText(answer, { cmd: CMD, file: arg, columns: fields.columns, day: fields.day, which: fields.which }) : null;
+  // people: laid out for the window (terminalPage.js); its text field and --json are left as they are.
+  const screen = !flags.out && process.stdout.isTTY === true, width = screen ? process.stdout.columns || 80 : 80;
+  const words = name === "people" && plain && !asJson ? peopleText(answer, { width, screen, all: flags.all })
+    : typeof answer.text === "string" ? answer.text : name === "check_orders" ? checkText(answer, { cmd: CMD, file: arg, columns: fields.columns, day: fields.day, which: fields.which }) : null;
   const text = asJson || words === null ? JSON.stringify(plain || flags.json ? { ...answer, versions: answer.versions ?? versionsNow() } : answer, null, 2) + "\n" : words;
   if (flags.out) { try { fs.writeFileSync(flags.out, text); } catch (e) { throw plainError(e, flags.out); } process.stderr.write(`The answer is in ${path.resolve(flags.out)}\n`); }
   else process.stdout.write(text);
   if (store.installed()) process.stderr.write(`Results are kept in ${store.home()} (WAREHOUSE_LAB_OUT changes the place).\n`);
+}
+function peopleText(answer, opts) {
+  const { words } = require("./lib/crewWords"), { dayWords } = require("./lib/crewDays"), said = dayWords("en");
+  return peoplePage(answer, { ...opts, words: words("en"), title: (p) => said.title(p.role, p.day, answer.ctx?.withYear ?? false) });
 }
 // A field's value on the command line: JSON if it reads as JSON, 1,2,3 as a list of numbers, otherwise the text itself.
 function value(text) {

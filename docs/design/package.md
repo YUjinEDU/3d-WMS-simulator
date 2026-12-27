@@ -4,7 +4,7 @@ Goal (`docs/product.md`): drop in an order file and see what happens. For a pers
 
 ```bash
 npx <name> people orders.csv        # how many pickers do you need; every other tool of the lab works the same way
-npx <name>                          # the 3D warehouse in the browser, from a small server on this computer (localhost:3001)
+npx <name>                          # the answer page and, one link away (/3d/), the 3D warehouse, from a small server on this computer (localhost:3001)
 ```
 
 Nothing is installed beforehand and nothing leaves the computer. `<name>` is `warehouse-whatif` (chosen by the owner on

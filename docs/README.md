@@ -24,6 +24,7 @@ Paths are relative to `docs/`. Pages marked **(Korean)** exist only in Korean. `
 | [`design/unpacked-orders.md`](design/unpacked-orders.md) | Orders picked and never packed: the cause, what stock "enough" means, every order packed or named |
 | [`design/last-orders.md`](design/last-orders.md) | Why the day ended 55 min after the last order: the account minute by minute, the suspects tested, breakRule "due" |
 | [`design/two-rooms.md`](design/two-rooms.md), [`design/two-rooms-review.md`](design/two-rooms-review.md) | The third answer, designed and not built: your room beside your room with the shelves moved, on your own orders; and an outside review |
+| [`design/see-your-day.md`](design/see-your-day.md) | Watch this day in 3D: what the 3D page needs from an answer, how the day travels between the pages, what assumes `waves.json`, the proof, the smallest first version · 내 하루를 3D로 보기 |
 | [`design/layout-study.md`](design/layout-study.md), [`design/layout-study-review.md`](design/layout-study-review.md) | Every layout assumption built in, how to let users describe their own warehouse, and an outside review of the plan |
 | [`design/aisle-width.md`](design/aisle-width.md), [`design/aisle-width-review.md`](design/aisle-width-review.md) | When a picker waits at an occupied aisle, what sources say about passing at 0.9 to 3 m, and an outside review |
 

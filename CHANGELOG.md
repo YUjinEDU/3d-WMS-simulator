@@ -30,8 +30,14 @@ The first release. It answers one question from your own order file: how many pi
 - Packers do not rest in the model; a small step ("a fourth picker saves little") can hide a larger gain from two more.
 - The answer for your own file in the terminal is in English only.
 
+### Changed
+- The front door: `/` is the answer page, the 3D page is at `/3d/`, and `/ask/` forwards to `/` with the query string kept. The two pages link to each other;
+  every address stays relative (root of a host, sub-path, npm package). `docs/design/static-site.md`.
+
 ### Added
-- The answer page (`/ask/` of the built site): drop an order file and read how many pickers are needed and why orders
+- Link previews and a 404 page for the public site: title, description and a 1200 x 630 picture (`og.jpg`) for `/` and `/3d/`, a self-contained `404.html`, absolute addresses when `PAGES_BASE_URL` is set;
+  `pages.yml` on current actions (`checkout` v7, `setup-node` v7, `configure-pages` v6, `upload-pages-artifact` v5, `deploy-pages` v5). `docs/design/static-site.md`.
+- The answer page (`/` of the built site): drop an order file and read how many pickers are needed and why orders
   are late, computed in the browser; the file is not uploaded (`docs/design/screen.md`).
 - `node lab/cli.js people <file>` and `node lab/cli.js why <file> --pickers N`: the same answers in a terminal, with every
   assumption listed (`lab/README.md`, `docs/design/why-late.md`).

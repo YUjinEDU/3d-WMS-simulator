@@ -19,10 +19,10 @@ are our own additions after published practice; they are not in the original CAD
 ```bash
 npm ci
 npm run build
-npm start              # serves dist/ on http://localhost:3001
+npm start              # serves dist/ on http://localhost:3001 (the 3D page is /3d/)
 ```
 
-Open <http://localhost:3001>, choose one of the four slottings of the warehouse (random, class-based, dedicated, hybrid)
+Open <http://localhost:3001/3d/>, choose one of the four slottings of the warehouse (random, class-based, dedicated, hybrid)
 and press **Play**. The page is in English first and Korean second (`?lang=ko`, or the switch on the page). The page needs no server of its own: `dist/` alone works from any static host
 ([`design/static-site.md`](design/static-site.md)).
 
