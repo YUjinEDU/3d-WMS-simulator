@@ -81,7 +81,7 @@ input[aria-invalid="true"] { border-color: var(--bad-line); border-width: 2px; }
 .plot { display: grid; gap: 0; }
 .crow { display: grid; grid-template-columns: 4.75rem minmax(0, 1fr) 3.25rem; align-items: center; min-height: 1.9rem; font-size: 0.85rem; }
 .chosenword { display: none; }
-@media (max-width: 599px) { .tick:nth-child(even) { display: none; } } /* about 168 px of track at 360 px: three labels fit, six do not */
+@media (max-width: 599px) { .tick:nth-child(even) { display: none; } } /* 168 px of track at 360 px: three labels fit */
 .notext { position: absolute; left: 0.4rem; top: 50%; transform: translateY(-50%); font-size: 0.78rem; color: var(--muted); background: var(--panel); padding: 0 0.25rem; white-space: nowrap; }
 .crow .clabel { color: var(--muted); }
 .crow.chosen .clabel, .crow.chosen .cval { color: var(--text); font-weight: 700; }
@@ -115,7 +115,7 @@ thead th { font-weight: 600; color: var(--muted); }
 .problems { margin-top: 0.75rem; padding: 0.5rem 0.75rem; background: var(--bad-bg); border-radius: 6px; }
 
 .privacy { font-weight: 600; }
-/* the two steps of "Try your own": orders, then the warehouse; the number in a ring, the list's own numbers off */
+/* the two steps: orders, the warehouse; the number in a ring */
 .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.25rem; }
 .steps > li + li { border-top: 1px solid var(--line); padding-top: 1rem; }
 .steps h3 { display: flex; align-items: center; gap: 0.5rem; font-size: 1.05rem; }
@@ -147,7 +147,7 @@ footer { margin-top: 1.5rem; padding-top: 0.75rem; border-top: 1px solid var(--l
   .tojump { display: none; }
   h1 { font-size: 2rem; }
   .headline { font-size: 1.8rem; }
-  /* the answer and the visitor's own file side by side and as tall, both on the first screen; the rest under the answer */
+  /* the answer and the steps side by side, as tall, on the first screen */
   main { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
   #ask-answer { grid-column: 1; grid-row: 1; align-self: stretch; display: grid; }
   .yours { grid-column: 2; grid-row: 1; align-self: stretch; }

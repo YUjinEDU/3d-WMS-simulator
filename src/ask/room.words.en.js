@@ -14,7 +14,7 @@
   yours: (n) => `Your room, with the ${n} products of your file. The drawing follows every number.`,
   unread: (why) => `Your file could not be read for the room (${why}); the room is drawn without it.`,
   addressNote: "The room in this page's address could not be read, so this is a guess instead.",
-  cannot: "Two blocks, an L-shape or packing at the side cannot be drawn here yet.",
+  cannot: "The form draws one block of shelves with packing in front of it.",
   steps: { room: "1. Your room", carry: "2. What people carry", answer: "3. What it holds" },
   colNow: "Yours", colThen: "Changed",
   unit: "Lengths in", metres: "metres", feet: "feet",

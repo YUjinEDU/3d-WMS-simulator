@@ -263,7 +263,7 @@ const FORWARD = new Set(["ask/"]);
 // answers/<name>.json for every answer, the examples, and the words of each language (page.js loads words.<lang>.js itself):
 // page.js puts these names together, so no scan finds them.
 const ASK_FILES = () => fs.readdirSync(path.join(root, "src/ask/answers")).filter((f) => f.endsWith(".json")).map((f) => "ask/answers/" + f)
-  .concat(fs.readdirSync(path.join(root, "src/ask/examples")).map((f) => "ask/examples/" + f), ["ask/words.en.js", "ask/words.ko.js", "ask/race.js", "ask/race.css", "ask/race.words.en.js", "ask/race.words.ko.js", "ask/engine.js", "ask/room.js", "ask/room.css", "ask/roomlab.js", "ask/room.words.en.js", "ask/room.words.ko.js", "ask/roomstep.js"]);
+  .concat(fs.readdirSync(path.join(root, "src/ask/examples")).map((f) => "ask/examples/" + f), ["ask/words.en.js", "ask/words.ko.js", "ask/race.js", "ask/race.css", "ask/race.words.en.js", "ask/race.words.ko.js", "ask/engine.js", "ask/room.js", "ask/room.css", "ask/roomlab.js", "ask/room.words.en.js", "ask/room.words.ko.js", "ask/roomstep.js", "ask/times.js", "ask/times.words.en.js", "ask/times.words.ko.js"]);
 
 // Names the scan of the bundles may meet that are not requests of the page. Each with its reason.
 const ENGINE_BUNDLES = ["ask/engine.js", "ask/trial.js"];

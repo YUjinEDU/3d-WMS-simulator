@@ -48,11 +48,12 @@
     for (const { decision: d, title } of list) {
       const origin = minuteOf(d.originClock), o = origin === null ? 0 : origin;
       timed = timed || origin !== null;
-      const byCrew = new Map((d.rows || []).map((r) => [r.pickers, r])), hi = Math.max(8, ...byCrew.keys()), rows = [];
+      // "the answer" only beside its own time (not on a chart of other packers)
+      const byCrew = new Map((d.rows || []).map((r) => [r.pickers, r])), hi = Math.max(8, ...byCrew.keys()), rows = [], same = (d.chartPackers ?? d.packers) === d.packers;
       for (let n = 1; n <= hi; n++) {
         const r = byCrew.get(n), p = r && r.packed;
         if (!r || !p || d.mode === "untrusted") { const note = r && !p ? W.failed : running ? W.notYet : W.notSimulated; rows.push({ pickers: n, label: W.pickers(n), kind: "not", note, title: `${W.pickers(n)}: ${note}` }); continue; }
-        rows.push({ pickers: n, label: W.pickers(n), kind: !r.ok ? "failed" : r.tried === 1 ? "scout" : "done", mean: o + p.mean, min: o + p.min, max: o + p.max, chosen: d.shown === n });
+        rows.push({ pickers: n, label: W.pickers(n), kind: !r.ok ? "failed" : r.tried === 1 ? "scout" : "done", mean: o + p.mean, min: o + p.min, max: o + p.max, chosen: d.shown === n && same });
       }
       const drawn = rows.filter((r) => r.kind !== "not");
       if (!drawn.length) { charts.push(null); continue; }
@@ -62,7 +63,7 @@
       for (const r of near.length >= 2 ? near : drawn) values.push(r.min, r.max);
       const deadline = d.deadlineMin === null || d.deadlineMin === undefined ? null : { at: o + d.deadlineMin };
       if (deadline) values.push(deadline.at);
-      charts.push({ title, rows, drawn, deadline, packers: d.chartPackers ?? null });
+      charts.push({ title, rows, drawn, deadline, packers: d.chartPackers ?? null, answer: same ? null : d.packers });
     }
     if (!values.length) return list.map(() => null);
     const at = (t) => (timed ? clock(t) : W.duration(t)), lo = Math.min(...values), top = Math.max(...values), span = top - lo;
@@ -76,7 +77,7 @@
     return charts.map((c, i) => {
       if (!c) return null;
       for (const r of c.drawn) Object.assign(r, { meanText: at(r.mean), beyond: r.max > to, note: r.kind === "scout" ? W.oneTry : r.kind === "failed" ? W.failed : r.chosen ? W.chosen : "", title: W.rowTitle(r.pickers, at(r.mean), at(r.min), at(r.max)) });
-      return { title: c.title, packers: c.packers === null ? null : W.chartPackers(c.packers), key: i === list.length - 1 ? W.chartKey : null, rows: c.rows, deadline: c.deadline && { at: c.deadline.at, text: W.deadline(at(c.deadline.at)) }, axis: { from, to, ticks } };
+      return { title: c.title, packers: c.packers === null ? null : W.chartPackers(c.packers, c.answer), key: i === list.length - 1 ? W.chartKey : null, rows: c.rows, deadline: c.deadline && { at: c.deadline.at, text: W.deadline(at(c.deadline.at)) }, axis: { from, to, ticks } };
     });
   }
   const chartOf = (answer, W, running) => chartsOf([{ decision: answer.decision, title: W.chartTitle }], W, running)[0];
@@ -100,13 +101,13 @@
    * deadline. With ask (what the reader is not sure of) it is a question with one button per column that could be meant.
    */
   function refusalOf(answer, W) {
-    // Which kind of refusal is read from the reader's own sentences; what is shown, from the page's words of them when there are.
+    // The kind of refusal from the reader's sentences; what is shown, from the page's words of them if any.
     const own = answer.words && answer.words[W.lang] && answer.words[W.lang].refused, kind = answer.refused.split("\n").filter((l) => l.startsWith("- ")).map((l) => l.slice(2));
     const lines = (own || answer.refused).split("\n"), reasons = lines.filter((l) => l.startsWith("- ")).map((l) => l.slice(2));
     const more = reasons.length && /^and \d+ more$/.test(reasons.at(-1)) ? Number(/\d+/.exec(reasons.pop())[0]) : 0;
     const list = reasons.length ? reasons : [own || answer.refused]; // one sentence: the page's words of it too
     const roomShort = !!(answer.words && answer.words.en && answer.words.en.room);
-    // A needed column nothing in the file looks like cannot be asked with buttons: then the form with the whole header asks for both.
+    // A needed column nothing looks like cannot be asked with buttons: the form with the whole header asks.
     const open = answer.ask || [], blank = open.some((x) => (x.field === "order" || x.field === "sku") && !(x.candidates && x.candidates.length));
     const asks = blank ? [] : open.filter((x) => x.candidates && x.candidates.length);
     const columns = blank || (!asks.length && kind.length > 0 && kind.every((r) => /^no (order number|product) column found: /.test(r)));
@@ -139,7 +140,7 @@
   function contentOf(state, W) {
     const base = { kind: state.kind, tone: "ok", label: null, reading: null, headline: null, rest: null, limit: null, caution: null, notice: null, chart: null, charts: null, parts: null, table: null, tables: null,
       assumed: null, notCovered: null, problems: null, days: null, refusal: null, columns: null, ask: null, progress: null, error: null, actions: [], status: "" };
-    // inRoom: asked with the visitor's room (page.js); exampleOrders: the example's orders in it, no file of their own yet
+    // inRoom: asked in the visitor's room (page.js); exampleOrders: the example's orders in it
     const label = state.inRoom ? (state.exampleOrders ? W.exampleRoomLabel : W.roomLabel(String(state.fileName || W.pastedName)))
       : state.label === "example" ? W.exampleLabel : state.label === "late" ? W.lateLabel : W.yoursLabel(String(state.fileName || W.pastedName));
     if (state.kind === "reading") return { ...base, tone: "busy", label, progress: { text: W.reading(String(state.fileName || W.pastedName)), crews: null }, actions: ["cancel"], status: W.reading(String(state.fileName || W.pastedName)) };
@@ -167,9 +168,10 @@
     const { words, notice } = wordsFor(answer, W), partial = state.kind === "partial" || state.kind === "running";
     const notCovered = state.inRoom ? W.notCoveredRoom : W.notCovered;
     const done = { label, reading: readingOf(answer, W, state.label === "example" || !!state.exampleOrders), caution: state.inRoom ? W.cautionRoom : W.caution, notCovered: { open: [], more: notCovered, moreText: W.moreNotCovered(notCovered.length) }, actions: partial ? ["cancel"] : state.label === "yours" ? ["back"] : [],
+      times: !partial && !!answer.workday, // times.js
       status: partial ? W.status.partial : state.label === "yours" ? W.status.final : W.status.example };
     if (answer.parts) {
-      // A file of several days: one headline over the days, then each day's answer and chart (one scale); what is assumed is said once.
+      // Several days: one headline, each day's answer and chart (one scale); what is assumed said once.
       const each = answer.parts.map((p, i) => ({ p, w: (words.parts && words.parts[i]) || { ...p, title: W.partTitle(p.role, p.day) } }));
       const charts = chartsOf(each.filter((x) => x.p.decision).map((x) => ({ decision: x.p.decision, title: null })), W);
       let k = 0;
@@ -198,7 +200,7 @@
   /** The why answer below the example: the question, the cause in one sentence, the rest, the stages as a table. */
   function whyOf(why, W) {
     const own = why.words && why.words[W.lang], s = own || why, [headline, rest] = firstSentence(s.answer);
-    return { head: W.whyHead(why.pickers), intro: W.whyIntro(why.pickers, why.deadline), headline, rest, causes: s.causes || null, moment: why.moment ? W.whyMoment : null, lang: own ? W.lang : why.lang || "en",
+    return { head: W.whyHead(why.pickers), intro: W.whyIntro(why.pickers, why.deadline), headline, rest, causes: s.causes || null, lang: own ? W.lang : why.lang || "en",
       notice: own || why.lang === W.lang ? null : W.englishOnly, table: { caption: s.table.columns[0], columns: s.table.columns, rows: s.table.rows, note: s.table.note, hideCaption: true }, // the first column says it already
       assumed: { head: W.whyAssumed, items: s.assumptions }, problems: s.problems && s.problems.length ? s.problems : null };
   }

@@ -524,7 +524,7 @@
     const st = startState(rc, o.address && loc ? loc.search : "", ok ? ok.products : 0, unitOf(locale, lang));
     let token = 0, cancel = null, settled = Promise.resolve(), drawn = null;
     // "What if I change it?" is open when asked (or when the address holds a changed room); closed, the change is kept but not shown, counted or sent.
-    let open = changed(st), otherOn = !!st.now.carry && !CARRY.some((c) => c.units === st.now.carry);
+    let open = changed(st) || !!o.whatIf, otherOn = !!st.now.carry && !CARRY.some((c) => c.units === st.now.carry);
     const live = () => (open ? st : { ...st, change: {} });
     // What a field says under it: nothing, until somebody goes beyond its range ("beyond") or a length is counted in whole bays ("bays").
     const notes = { now: {}, then: {} };
@@ -716,7 +716,7 @@
       });
     }
     update(null);
-    api = { ready: true, state: () => JSON.parse(JSON.stringify(st)), open: () => open, payload, model: () => drawn, settle: () => settled, element };
+    api = { ready: true, state: () => JSON.parse(JSON.stringify(st)), open: () => open, whatIf: () => { open = true; update(null); }, payload, model: () => drawn, settle: () => settled, element };
     return api;
   }
 

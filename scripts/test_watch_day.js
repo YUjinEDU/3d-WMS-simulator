@@ -77,6 +77,12 @@ const store = (init = {}) => { const m = new Map(Object.entries(init)); return {
     assert.deepEqual(keepDay(text, full), { ok: false, why: "blocked" });
   });
 
+  check("the answer page's own copy of the key is the key (page.js is a plain script and cannot require it)", () => {
+    const page = fs.readFileSync(path.join(__dirname, "../src/ask/page.js"), "utf8"), engine = fs.readFileSync(path.join(__dirname, "../src/ask/engine/index.js"), "utf8");
+    assert.ok(page.includes(`const DAY_KEY = ${JSON.stringify(KEY)};`), "src/ask/page.js DAY_KEY is not " + KEY);
+    assert.ok(/AskEngine = \{[^}]*\bcanWatch\b[^}]*\bwatch\b/.test(engine), "AskEngine has no canWatch and watch");
+  });
+
   check("takeDay reads it once and removes it; it never throws", () => {
     const s = store({ [KEY]: text });
     const a = own.takeDay(s, versions);
