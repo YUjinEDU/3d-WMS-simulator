@@ -45,11 +45,12 @@ const WHY = {
       done.records.forEach((r, i) => { records.push(r); seen.push({ arm: next[i].arm, seed: next[i].seed, summary: summarize(r) }); });
     }
     const decision = decide(question, seen), w = words(input.lang);
-    const assumptions = [w.stock, w.layout, ...q.fileSentences(w, day)];
+    const assumptions = [...q.fileSentences(w, day), w.stock, w.layout]; // as people: what the owner can change (the file, the day, the item size) before what the model fixes
     const said = render(decision, { origin: day.origin, question, assumptions }, input.lang);
     said.reading = day.reading;
-    if (day.workday) said.answer = `${crewWords(input.lang).workday(day.workday)} ${said.answer}`; // first: what a day of work is here
-    const output = { reading: day.reading, answer: said.answer, causes: said.causes, table: said.table, moment: said.moment, problems: said.problems, assumptions: said.assumptions,
+    if (day.workday && crewWords(input.lang).workday(day.workday)) said.answer = `${said.answer} ${crewWords(input.lang).workday(day.workday)}`; // after the cause: the cause first
+    said.also = q.also(day); // the options the answer is about and the user did not give: the last line ("You can also say: ...")
+    const output = { reading: day.reading, answer: said.answer, causes: said.causes, table: said.table, moment: said.moment, problems: said.problems, assumptions: said.assumptions, also: said.also,
       decision: { ...decision, deadlineMin, originClock: day.origin === null ? null : hhmm(day.origin) }, ...(day.workday && { workday: day.workday }), orders: { ...read.summary, wavesUsed: read.waves.length, columns: read.columns, day: day.day },
       trials: seen.map((t, i) => ({ arm: t.arm, seed: t.seed, id: records[i].key ?? null, status: t.summary.status })) };
     const answer = finish("why", input, output, records, version);

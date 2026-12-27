@@ -27,8 +27,12 @@ order at night too. A night share above a few percent therefore says the times a
 few late releases and a second shift that ends at 22:00. The whole file is measured once, so every day of it is cut the
 same way and the normal and busiest days are chosen after the cut.
 
-What is assumed then: start 08:00 and cutoff 08:00 (the orders placed since yesterday's start). The answer says it in its
-first lines, and gives the question back as data (`ask`: start and cutoff, each with the value assumed), so the page can ask.
+What is assumed then: start 08:00 and cutoff 08:00 (the orders placed since yesterday's start). The answer comes first,
+with what was assumed inside its first sentence ("2 pickers and 2 packers are enough: the last order is packed at 08:59, if
+work starts at 08:00 and orders after 08:00 go out the next day."); then what one more would save, which day this is, and
+last that the orders come in round the clock, with the share between 22:00 and 06:00 and a request to say start and cutoff.
+How the day was cut is among the first assumptions, beside the crew and the item size. The answer gives the question back as data (`ask`: start
+and cutoff, each with the value assumed), so the page can ask.
 Given one of the two, the other is still assumed this way.
 
 A file that looks like a working day (the bundled example, 07:36 to 11:30) is answered as before, byte for byte: the

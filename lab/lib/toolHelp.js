@@ -24,7 +24,7 @@ const PAGES = {
     what: "how many pickers you need, and when the last order is packed.",
     options: [["deadline", "11:30", "the smallest crew with every order packed by then"], COLUMN, ...DAY, SHARED.start, SHARED.cutoff, ["packers", "3", "people packing (without it: the fewest that keep up)"],
       ["maxPickers", "6", "most pickers to try (8, the model's limit)"], ["minPickers", "2", "fewest pickers to try (1)"], SHARED.perShoeBox, SHARED.unitSec,
-      ["seeds", "1,2,3,4,5", "the tries per crew, each with its own luck (1,2,3)"], ["little", "10", "minutes one more picker must save to count (5)"],
+      ["seeds", "1,2,3,4,5", "the tries per crew, each with its own luck (1,2,3)"], ["little", "10", "minutes one more person must save to count (15)"],
       SHARED.skuMapping, SHARED.dateOrder, ["all", "", "on screen too, every assumption (a file always has them)"]],
     examples: ["{file} --deadline 11:30", "{file} --column order=Nr --column sku=Item", "{file} --packers 3 --out answer.txt"],
   },

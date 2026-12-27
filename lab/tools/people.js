@@ -33,7 +33,7 @@ const PEOPLE = {
     linesPerWave: TRIAL_SCHEMA.properties.orders.properties.linesPerWave, waveWindowMin: TRIAL_SCHEMA.properties.orders.properties.waveWindowMin,
     perShoeBox: { enum: PER_SHOE_BOX, description: "How many of your typical item fit in a shoe box (33 x 20 x 12 cm)? 0.5 when it takes two, or 1 to 24 (1 when not given); parcels and cartons hold as many times more" },
     unitSec: { type: "number", minimum: 0, maximum: 5, description: "Seconds each further unit of a row adds to its visit (0.9, measured for loose pieces; about 4.3 for whole cases)" },
-    little: { type: "number", minimum: 0, maximum: 120, description: "Minutes below which one more picker saves little (5, or 5 % of the time to the finish, at most 15)" },
+    little: { type: "number", minimum: 0, maximum: 120, description: "Minutes below which one more picker or packer saves little (15)" },
     lang: { enum: ["en", "ko"], description: "Language of the answer (en, or ko for Korean)" } } },
   async run(input, ctx) {
     const seeds = input.seeds ?? [1, 2, 3], lo = input.minPickers ?? 1, hi = input.maxPickers ?? 8, packers = input.packers ?? null; // null: crew.js finds them
@@ -80,7 +80,11 @@ const PEOPLE = {
     if (parts.length === 1) {
       // A file of several days answered on one day only, when the choice was the tool's (the user gave neither day nor which): one sentence says why.
       const { words, output } = parts[0], lead = { reason: q.plan.reason, days: q.split.days.length, day: parts[0].ask?.day ?? null, units: parts[0].ask?.units ?? null }, why = parts[0].ask ? dayWords(input.lang).lead(lead) : "";
-      if (why) { words.answer = `${why} ${words.answer}`; output.answer = words.answer; output.ctx.lead = lead; }
+      if (why) { // said after the answer's first sentences (crewWords render): the answer first
+        output.ctx.lead = lead;
+        const again = render(parts[0].decision, { ...output.ctx, file: (w) => q.fileSentences(w, parts[0].day, { noStart: true }) }, input.lang);
+        words.answer = again.answer; output.answer = words.answer;
+      }
       const answer = finish("people", input, output, allRecords, version);
       return { ...answer, text: text(words, input.lang) };
     }

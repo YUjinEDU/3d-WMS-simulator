@@ -18,9 +18,7 @@ function dayOf(part, lang) {
 function wordsOf(answer, lang = "en") {
   const said = dayWords(lang);
   if (!answer.parts) {
-    const r = dayOf(answer, lang), lead = answer.ctx.lead ? said.lead(answer.ctx.lead) : "";
-    if (lead) r.answer = `${lead} ${r.answer}`;
-    return r;
+    return dayOf(answer, lang); // the day's lead (ctx.lead) is placed by render, after the answer
   }
   const top = headline(answer.parts.map((p) => ({ role: p.role, day: p.day, units: p.units, decision: p.decision ?? null, why: p.skipped })), answer.ctx, lang);
   return { answer: top, parts: answer.parts.map((p) => ({ title: said.title(p.role, p.day, answer.ctx.withYear), ...(p.decision ? dayOf(p, lang) : { answer: said.skipped(p.skipped) }) })) };
