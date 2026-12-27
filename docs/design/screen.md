@@ -54,7 +54,12 @@ The visitor's own file is on the first screen: at 1440x900 the answer, its chart
    text as the engine reads it, `AskEngine.text`) or none; "Close the form" closes it back to the line. The form's script,
    count, style and words (`room.words.<lang>.js`) load only then, or at once for a room in the address (`?room=`), which the
    line then says. The form's first guess is not the visitor's room: the page takes it out of the address again; a changed
-   number is. The answer's line "This is not your warehouse" links to step 2.
+   number is. The answer's line "This is not your warehouse" links to step 2. The form's button "How many people does this
+   room need?" asks the engine with the room (`AskEngine.ask(file, { room })`, people's object form, lengths in metres): the
+   visitor's file shown above, or the example's orders when they gave none; every later file is asked in the room too. Such
+   an answer says so in its label, its caution ("your room on a few guesses"), the room's own sentences among what was
+   assumed (`peopleRoomWords.js`, the page's form: nothing to type, no seed) and what it does not cover (no 1.47 m aisles);
+   the day played through draws the room's floor from the trace; the 3D link says it shows the example's warehouse.
 5. **About this answer** (`#ask-more`, under the answer). The same numbers as a table, in a closed `<details>` (the
    chart is hidden from screen readers; the table is not). Then **What was assumed**: open only what could change the
    visitor's decision (this is not your warehouse, the packers, when work starts), the rest behind one line that says how

@@ -13,6 +13,8 @@
 
   exampleLabel: "Example: one day of a shoe warehouse, 12 January 2023, 1,574 pairs in 208 orders",
   lateLabel: "The same day, with a deadline of 12:00",
+  roomLabel: (name) => `Your file: ${name}, in your room`,
+  exampleRoomLabel: "The example's orders, 12 January 2023, in your room",
   yoursLabel: (name) => `Your file: ${name}`,
   pastedName: "pasted rows",
   soFar: "Still coming in: the answer can change until every crew size is done.",
@@ -31,6 +33,7 @@
   rowTitle: (n, mean, min, max) => `${n} picker${n === 1 ? "" : "s"}: ${mean}` + (min !== max ? `, ${min} to ${max}` : ""),
   tableCaption: "The same numbers as a table",
   caution: "This is not your warehouse: read the differences between crew sizes, not the exact times.",
+  cautionRoom: "This is your room on a few guesses: read the differences between crew sizes as firmer than the times.",
   moreHead: "About this answer",
 
   assumedHead: "What was assumed",
@@ -45,6 +48,13 @@
     "Wide aisles. Here aisles are 1.47 m and nobody can pass, so the time lost waiting for each other is the worst case.",
     "More than 8 pickers or 8 packers.",
   ],
+  // in the visitor's room: the room's own sentences say what it assumes (people pass each other freely there)
+  notCoveredRoom: [
+    "Shifts and people arriving late: everyone is there from the first order to the last. Pickers' breaks are in (see what was assumed); packers' breaks are not.",
+    "Stock running out, refilling, and goods coming in.",
+    "Your building's walls and doors, more than one block of shelves, and packing anywhere but in front of it.",
+    "More than 8 pickers or 8 packers.",
+  ],
   problemsHead: "Tries that went wrong (kept, not averaged away)",
 
   yoursHead: "Try your own orders and warehouse",
@@ -56,7 +66,7 @@
     yours: (aisles, length, shelves, carry) => `Your room: ${aisles} aisle${aisles === 1 ? "" : "s"} of ${length}, ${shelves} shel${shelves === 1 ? "f" : "ves"}${carry ? `, ${carry}` : ""}.`,
     carry: { 4: "a basket", 8: "a big tote", 24: "a cart" },
     carryOther: (n) => `${n} pieces on a round`,
-    notPlayed: "The answer above still plays the shoe warehouse of the example: it cannot take your room yet.",
+    notPlayed: "The answer above is for the shoe warehouse of the example: the button under the form answers for your room.",
     open: "Describe your warehouse",
     change: "Change your warehouse",
     close: "Close the form",
@@ -139,6 +149,7 @@
     { q: "What if I move my shelves?", a: "Under \"Your warehouse\" your room as it is stands beside the room you would change, on your own orders: whether everything fits and how far people walk. When the last order is packed in the changed room is not played yet." },
   ],
   watchHead: "Watch it in 3D",
+  watchRoom: "The 3D warehouse is the shoe warehouse of the example: your room cannot be watched in 3D yet.",
   watchText: "The 3D warehouse shows pickers, aisles and packing as they move, at work from the moment it opens. This example's day cannot be chosen from here yet.",
   watchLink: "Open the 3D warehouse",
 

@@ -296,6 +296,25 @@ else (async () => {
     }
     for (const name of ["작은.csv", "small.xlsx"]) assert.equal(JSON.stringify(small[name].decision), JSON.stringify(small["small.csv"].decision), `${name} read in Chrome gives another decision than the same rows in UTF-8`);
     console.log(`ask page engine: UTF-8, CP949 and xlsx of the same rows agree in Chrome: ${small["small.csv"].answer.split(". ")[0]}`);
+    // The visitor's own room: step 2 opens the form, its people button asks the file shown above in that room; the answer says
+    // it is the room (label, caution, the room's sentences), the 3D link says it shows the example's warehouse, and the race
+    // plays the room's floor.
+    const ROOM_WORDS = require("../../src/ask/words.en.js");
+    await ev("document.getElementById('ask-room-open').click(), true");
+    await waitFor("!!document.querySelector('#ask-room .rm-people')", 30000);
+    await fresh();
+    await ev("document.querySelector('#ask-room .rm-people').click(), true");
+    await waitFor(done, 240000);
+    const inRoom = JSON.parse(await ev("JSON.stringify({ label: document.querySelector('.answer .label').textContent, caution: document.querySelector('.answer .caution').textContent, room: !!(window.__answer && window.__answer.ctx && window.__answer.ctx.room), head: document.getElementById('ask-head').textContent, watch: document.getElementById('ask-watch-room').textContent, said: (window.__answer && window.__answer.words.en.assumptions || []).find((a) => a.startsWith('The room: ')) || null })"));
+    assert.ok(inRoom.room && inRoom.label === ROOM_WORDS.roomLabel("small.xlsx") && inRoom.caution === ROOM_WORDS.cautionRoom && inRoom.watch === ROOM_WORDS.watchRoom && inRoom.said, `the people button: not an answer in the room (${JSON.stringify(inRoom)})`);
+    console.log(`ask page engine: in the visitor's room: ${inRoom.head} ${inRoom.said}`);
+    await ev("document.getElementById('ask-answer').scrollIntoView(), true");
+    await shoot("room-answer-en-1440-light");
+    if (/^\d pickers? /.test(inRoom.head)) {
+      await waitFor("!!document.querySelector('#ask-race .race[data-ready]')", 240000);
+      await ev("document.getElementById('ask-race').scrollIntoView(), true");
+      await shoot("room-race-en-1440-light");
+    }
     // Stop while it runs: another unseen day, stopped after its first trial.
     await fresh();
     await choose(unseen["2023-01-13"]);

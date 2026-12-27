@@ -315,7 +315,9 @@ for (const f of [...PAGE_FILES, ...ENGINE_FILES]) {
   // 2026-12-27: + 7,437 bytes, first for the words of the room form; those now load with the form (room.words.<lang>.js,
   // with room.js, room.css and roomlab.js, when step 2 opens it; scripts/test_ask_room.js counts them), and the room went to
   // the two steps beside the answer (orders, warehouse) and the newer reader sentences.
-  const LIMIT = 72000 + 7437;
+  // + 2,100 bytes for the page's half of an answer in the visitor's room (asked with the room from step 2 and for every later
+  // file, its label, caution, what it does not cover, the note at the 3D link), which must be there before the form opens.
+  const LIMIT = 72000 + 7437 + 2100;
   console.log("page script and style, bytes before compression: " + sizes.map(([f, b]) => `${f} ${b}`).join(", ") + `; total ${total} of ${LIMIT}`);
   ok(total < LIMIT, `page script and style are ${total} bytes, more than ${LIMIT}`);
 }
@@ -333,7 +335,7 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
   const app = doc.createElement("div"); app.attributes.id = "ask-app";
   Object.assign(doc, { documentElement: { lang: "" }, title: "", activeElement: null, getElementById: (id) => find(app, (n) => n.attributes && n.attributes.id === id) });
   const asked = [], local = (url) => { asked.push(String(url)); return String(url).startsWith(FILES_AT) ? path.join(ASK, String(url).slice(FILES_AT.length)) : null; };
-  const fetchFile = async (url) => { const at = local(url); return at && fs.existsSync(at) ? { ok: true, status: 200, json: async () => JSON.parse(fs.readFileSync(at, "utf8")) } : { ok: false, status: 404 }; };
+  const fetchFile = async (url) => { const at = local(url); return at && fs.existsSync(at) ? { ok: true, status: 200, json: async () => JSON.parse(fs.readFileSync(at, "utf8")), text: async () => fs.readFileSync(at, "utf8") } : { ok: false, status: 404 }; };
   let waiting = 0; // the page's timers and scripts still to come: settle() waits for them, not for a time (30 ms were too few on a slow CI computer)
   const later = (f) => { waiting++; return setImmediate(() => { waiting--; f(); }); };
   const win = { document: doc, fetch: fetchFile, location: { search, href: PAGE_AT + search }, navigator: { language: "en-GB" }, history: { replaced: [], replaceState(_, __, url) { this.replaced.push(String(url)); } }, URLSearchParams, URL, AbortController,
@@ -461,6 +463,29 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
       pick(find); await settle();
       find((n) => n.attributes && n.attributes["data-action"] === "cancel").listeners.click[0](); await settle();
       ok(head() === EN.cancelled, `page with engine: Stop gives cancelled, not "${head()}"`);
+    }, engine);
+    // "How many people does this room need?" (the form's onPeople): the example's orders in the visitor's room before any file,
+    // then the visitor's own file in it, and every later file too; the answer says so; the room as people takes it.
+    await pageRun("?lang=en", async ({ doc, win, click, find, settle }) => {
+      const id = (x) => doc.getElementById(x), cart = { aisles: 7, aisleLengthM: 9.6, aisleWidthM: 1.5, levels: 4, productsPerShelf: 6, carry: 24 };
+      let said = null, mounts = 0; // the form's first guess, then (mounted again, from the address) the room as the visitor left it
+      Object.assign(win, { AskRoomLab: { rc: {} }, ASK_ROOM_WORDS: { en: {} }, AskRoom: { decode: () => null, mount(slot, orders, o) { said = o; o.onRoom({ room: { ...cart, carry: mounts++ ? cart.carry : null }, unit: "m" });
+        return { state: () => ({ where: "fronts" }) }; } } });
+      reply = () => Promise.resolve(JSON.parse(JSON.stringify({ ...SAVED.example, words: { en: SAVED.example.words.en } })));
+      id("ask-room-open").listeners.click[0](); await settle();
+      calls.length = 0;
+      said.onPeople({ room: cart, unit: "m" }); await settle();
+      ok(calls.length === 1 && calls[0].f.name === "footwear-2023-01-12.csv" && /^order_id,/.test(calls[0].f.text) && JSON.stringify(calls[0].options.room) === JSON.stringify({ ...cart, products: "fronts" }),
+        `page: the people button asks the example's orders in the room as people takes it (${JSON.stringify(calls[0] && calls[0].options.room)})`);
+      const label = () => find((n) => n.attributes && n.attributes.class === "label").textContent;
+      ok(label() === EN.exampleRoomLabel && find((n) => n.tagName === "a" && n.attributes.href === "#ask-step-room").textContent === EN.cautionRoom && id("ask-room-note").textContent === "" && id("ask-watch-room").textContent === EN.watchRoom,
+        `page: an answer in the room says so (label "${label()}"), its caution, no "not played" note, the 3D note`);
+      pick(find); await settle();
+      ok(calls.length === 2 && calls[1].f.file === file && JSON.stringify(calls[1].options.room) === JSON.stringify(calls[0].options.room) && label() === EN.roomLabel("주문.csv"), `page: a later file is asked in the room too (${calls.length}, ${calls[1] && JSON.stringify(calls[1].options.room)}, "${label()}")`);
+      click("back"); await settle();
+      ok(id("ask-room-note").textContent === EN.roomStep.notPlayed && id("ask-watch-room").textContent === "", "page: back on the example, step 2 says the answer is not for the room");
+      calls.length = 0;
+      win.AskEngine = undefined;
     }, engine);
     // A question of the reader: a button runs again with that column; a second answer keeps the first; "both days" drops the day.
     await pageRun("?lang=en", async ({ head, find, settle }) => {

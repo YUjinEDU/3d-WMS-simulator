@@ -186,7 +186,7 @@
         el("div", { id: "ask-why", class: "answerslot" }),
         el("section", { class: "coming", "aria-labelledby": "ask-coming" }, el("h2", { id: "ask-coming" }, W.comingHead),
           el("dl", null, W.coming.map((c) => [el("dt", null, c.q), el("dd", null, c.a)]))),
-        el("section", { class: "watch", "aria-labelledby": "ask-watch" }, el("h2", { id: "ask-watch" }, W.watchHead), el("p", null, W.watchText),
+        el("section", { class: "watch", "aria-labelledby": "ask-watch" }, el("h2", { id: "ask-watch" }, W.watchHead), el("p", null, W.watchText), el("p", { id: "ask-watch-room", class: "notice" }),
           el("p", null, el("a", { href: links.threeD, class: "button" }, W.watchLink))),
         el("section", { class: "glossary", "aria-labelledby": "ask-words" }, el("h2", { id: "ask-words" }, W.wordsHead),
           el("dl", null, W.glossary.map(([t, d]) => [el("dt", null, t), el("dd", null, d)])))),
