@@ -90,16 +90,26 @@ function frame(name, every) {
   const at = (id) => sim.pickers.find((p) => p.id === id) || (sim.line && sim.line.workers.find((d) => d.id === id)) || null;
   const w = {building:{bounds:sim.bounds}, sim}, S = {lib:filmLib(at), shot}, fps = shot.fps || FPS, n = Math.round(shot.sec * fps);
   const [W, H] = shot.size, cam = new PerspectiveCamera(50, W / H, 0.05, 900);
-  let acc = 0;
+  // What switches on when the camera comes below the eaves (building.js): lamps at 8.2 m, sprinkler mains at 8.75 m.
+  const B = sim.bounds, rx = sim.locs.reduce((m, l) => [Math.min(m[0], l.sx - l.sw / 2), Math.max(m[1], l.sx + l.sw / 2), Math.max(m[2], l.sz)], [Infinity, -Infinity, -Infinity]);
+  const ceiling = [];
+  for (const z of sim.traffic.aisleZs) for (let x = rx[0] + 2; x < rx[1]; x += 6) ceiling.push([x, 8.2, z]);
+  for (let x = rx[1] + 4; x < B.east - 2; x += 6) for (let z = B.north + 4; z < B.south - 2; z += 7) ceiling.push([x, 8.2, z]);
+  for (let z = B.north + 1.9; z < B.south; z += 7.6) for (let x = B.west; x < B.east; x += 1) ceiling.push([x, 8.75, z]);
+  let acc = 0, wasY = Infinity;
   for (let i = 0; i < n; i++) {
     S.lib.dt = 1 / fps;
     const c = shot.camera({i, n, u:n > 1 ? i / (n - 1) : 0, sec:i / fps}, w, S);
-    if (i % every === 0 || i === n - 1) {
+    if (i % every === 0 || i === n - 1 || (c.pos && wasY >= 9.8 && c.pos[1] < 9.8)) {
       const row = [`${i} t${sim.tickCount}`];
       if (c.pos) {
         cam.fov = c.fov || 50; cam.updateProjectionMatrix();
         cam.position.set(...c.pos); cam.lookAt(new Vector3(...c.target)); cam.updateMatrixWorld();
         row.push(`cam ${c.pos.map((v) => v.toFixed(1))}`);
+        if (wasY >= 9.8 && c.pos[1] < 9.8) {
+          const seen = ceiling.filter(([x, y, z]) => { const v = new Vector3(x, y, z).project(cam); return v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1; });
+          row.push(`BELOW EAVES at frame ${i}: ${seen.length} lamp/pipe points in view`);
+        }
         // The interior columns (building.js: x = racks' east end + 6, in line with the racks), when in the picture.
         // And those of the east wall (x 41.75; none at the doors), 10 m high.
         for (const [x, z] of [[29.4, -17.29], [29.4, -8.3], [29.4, 14.23], [29.4, 20.22], [41.75, -1.3], [41.75, 6.3], [41.75, 13.9], [41.75, 21.5]]) {
@@ -117,6 +127,7 @@ function frame(name, every) {
       }
       console.log(row.join(" | "));
     }
+    if (c.pos) wasY = c.pos[1];
     for (acc += shot.speed / fps; acc >= FIXED_DT - 1e-9; acc -= FIXED_DT) tick();
   }
 }

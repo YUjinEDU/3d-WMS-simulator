@@ -2,9 +2,9 @@
 
     python -I scripts/e2e/film_webp.py <frames folder> <out.webp> <width> <quality> <ms per frame> <key frame every n>
 
-Needs Pillow. A key frame at least every n frames: between key frames libwebp keeps the parts of the picture that did not
-change from the frame before, and with lossy frames their small errors add up into blocks and smears (seen in the first
-films, made by ffmpeg's libwebp_anim, which cannot set this). Prints the size in bytes.
+Needs Pillow. A key frame at least every n frames. The first films, made by ffmpeg's libwebp_anim (which cannot set this),
+showed blocks and smears that grew between its rare key frames; with Pillow the error of a frame against its source stays
+the same from second to second even with a key frame every 2 s (measured on the frames of the wait). Prints the size.
 """
 import sys
 from pathlib import Path

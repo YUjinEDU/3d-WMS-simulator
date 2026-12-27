@@ -43,15 +43,16 @@ const SHOTS = [
   {
     name: "arrival", tick: 7300, speed: 1, sec: 8.5, fps: 15, size: [1200, 514], still: 0.99, hide: ["pickNumbers"], maxBytes: 2.5 * 1024 * 1024, maxSec: 9,
     // Over the yard with the trucks at the docks, over the east wall above the eaves (the roof is off from up there) midway
-    // between two of its columns (z 6.3 and 13.9; over one, its top fills the picture), into
-    // the hall where the line of columns at x 29 has a gap (none between z -8.3 and 14.2), below the eaves only once
-    // inside (the walls and the ceiling switch on there, exterior.js), to the packers at benches 3 and 4; then a second
-    // still. Moving from the first frame.
+    // between two of its columns (z -1.3 and 6.3; over one, its top fills the picture), into the hall through the gap in
+    // the line of columns at x 29 (none between z -8.3 and 14.2; 10 m from both), below the eaves only once inside and
+    // looking steeply down, more than 3 m from any lamp or sprinkler main: the walls and the ceiling switch on below
+    // the eaves (exterior.js, building.js), and nothing of them is then in the picture. On to the packers at benches 3
+    // and 4, then a second still. Moving from the first frame.
     camera: (f, w, S) => {
       const B = w.building.bounds, fly = 7.5, k = [
-        [[B.east + 30, 23, 10], [B.east - 6, 0, -9]],
-        [[B.east + 6, 17, 10], [30, 0, 0]],
-        [[31, 9.9, 10.5], [19, 0.6, 4.5]],
+        [[B.east + 30, 24, 2], [B.east - 6, 0, -8]],
+        [[B.east + 7, 17.5, 2.5], [32, 0, -1]],
+        [[30.5, 10.3, 3.8], [24.5, 0.5, 6.0]],
         [[22.8, 2.7, 10.6], [17.0, 1.05, 5.0]],
       ], u = Math.min(1, f.sec / fly);
       return { ...S.lib.spline(k, 1 - (1 - u) * (1 - u)), fov: 50 };
@@ -59,7 +60,7 @@ const SHOTS = [
     subjects: () => [],
   },
   {
-    name: "picker", tick: 308, speed: 1.85, sec: 8, size: [1200, 675], still: 0.88, hide: ["pickNumbers"], picker: "P2", dir: 1, side: 1,
+    name: "picker", tick: 308, speed: 1.85, sec: 8, fps: 15, size: [1200, 675], still: 0.88, hide: ["pickNumbers"], picker: "P2", dir: 1, side: 1,
     // P2 walks east along aisle R:9 (z 2.26), stops at x 10.28 (tick 319) and picks from the shelf on its north side for
     // 12.3 s (search 4.8, touch 4.6, scan 2.9), then into the tote. The camera follows behind and beside it on the open
     // south side and comes to rest exactly (so that the frames after the stop are still). The still: the box in the hands.
@@ -72,7 +73,7 @@ const SHOTS = [
     subjects: (w, S) => [S.shot.picker],
   },
   {
-    name: "wait", tick: 13855, speed: 2, sec: 7.5, size: [1200, 675], still: 0.4, hide: ["pickNumbers"], waiter: "P2", blocker: "P6",
+    name: "wait", tick: 13855, speed: 2, sec: 7, size: [1200, 675], still: 0.43, hide: ["pickNumbers"], waiter: "P2", blocker: "P6",
     // P2 comes north along the east corridor (x 24) and gives way at z -7 (tick 13860 to 13882) while P6 comes out of
     // aisle R:4 (z -12.7) and turns north; then P2 walks on and turns into R:4 (13908). Close, from the east, in front of
     // the columns of x 29.
@@ -246,13 +247,14 @@ const size = (f) => fs.statSync(f).size;
 function encode(dir, shot, frames) {
   const fps = shot.fps || FPS, seq = path.join(dir, `frames-${shot.name}`), input = ["-framerate", String(fps), "-i", path.join(seq, "%05d.png")];
   const base = path.join(dir, `3d-${shot.name}`), made = {};
-  // WebP: lossy, every frame, a key frame every half second (film_webp.py), Pillow.
+  // WebP: lossy, every frame, a key frame every two seconds (film_webp.py; Pillow's libwebp lets no error build up between
+  // them, measured on the frames of the wait: the same error in every second).
   const limit = shot.maxBytes || LIMIT.bytes, webp = path.join(__dirname, "film_webp.py");
   if (!PYTHON) throw Error("Python with Pillow is needed for the WebP (PYTHON=<path>)");
-  for (const [width, q] of [[1200, 82], [1200, 74], [1080, 70], [960, 66], [880, 60], [800, 55], [720, 50]]) {
-    const r = spawnSync(PYTHON, ["-I", webp, seq, base + ".webp", String(width), String(q), String(Math.round(1000 / fps)), String(Math.round(fps / 2))], { stdio: ["ignore", "pipe", "inherit"] });
+  for (const [width, q] of [[1200, 82], [1200, 76], [1080, 72], [960, 68], [960, 62], [880, 58], [800, 54], [800, 48], [720, 48]]) {
+    const r = spawnSync(PYTHON, ["-I", webp, seq, base + ".webp", String(width), String(q), String(Math.round(1000 / fps)), String(2 * fps)], { stdio: ["ignore", "pipe", "inherit"] });
     if (r.error || r.status !== 0) throw Error("Pillow could not make the WebP");
-    made.webp = { width, q, keyEvery: Math.round(fps / 2), bytes: size(base + ".webp"), by: "Pillow" };
+    made.webp = { width, q, keyEvery: 2 * fps, bytes: size(base + ".webp"), by: "Pillow" };
     if (made.webp.bytes <= limit) break;
   }
   // GIF: every second frame, one palette for the film.
