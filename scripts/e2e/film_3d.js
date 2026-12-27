@@ -1,6 +1,6 @@
 "use strict";
-// Five short films of the 3D warehouse for the front page, made from the page as it is (no film code in src/): the arrival
-// over the yard into the hall, one picker at a shelf, the routes from above, the wait at an aisle, packing and the dock.
+// Short films of the 3D warehouse for the front page, made from the page as it is (no film code in src/): the arrival
+// over the yard into the hall, one picker at a shelf, the wait at an aisle, a cage rolled into a truck at the dock.
 //
 // Smooth however slowly the machine draws: the page's clock is the film's. Before the page loads, a script (CDP
 // Page.addScriptToEvaluateOnNewDocument) takes over requestAnimationFrame and performance.now; once armed, a frame is
@@ -16,7 +16,7 @@
 //   npm run build && node scripts/e2e/film_3d.js [--shot=name,...] [outDir]   Chrome via CHROME_PATH, ffmpeg on PATH
 //   node scripts/e2e/film_3d.js --assemble [--shot=...] [outDir]             films again from the frames kept in outDir
 // outDir defaults to scripts/e2e/out/film3d. Per shot: 3d-<name>.webp, .gif, .jpg (the still), .mp4 (to look at), a
-// contact sheet sheet-<name>.jpg and numbers in film3d.json. Exit 1 when a shot is over its limits or the page's run
+// contact sheet sheet-<name>.jpg and numbers in film3d.json. Exit 1 when a shot is over its limits (WebP and GIF 1.8 MB, the arrival's WebP 2.5 MB, the still 250 kB) or the page's run
 // is not the one the shot was chosen in.
 const fs = require("fs");
 const path = require("path");
@@ -40,53 +40,66 @@ const RUN = { strategy: "RANDOM", seed: 9173, pickers: 6 }; // the page's defaul
 // subjects(w): sim agents whose place on the screen is measured (in frame, step per frame).
 const SHOTS = [
   {
-    name: "arrival", tick: 7300, speed: 1, sec: 7.5, size: [1200, 675], still: 0.97,
-    // Over the yard with the trucks at the docks, over the east wall above the eaves (the roof is off from up there),
-    // down into the hall only once inside it: the walls and the ceiling switch on below the eaves (exterior.js).
+    name: "arrival", tick: 7300, speed: 1, sec: 8.5, fps: 15, size: [1200, 514], still: 0.99, hide: ["pickNumbers"], maxBytes: 2.5 * 1024 * 1024,
+    // Over the yard with the trucks at the docks, over the east wall above the eaves (the roof is off from up there), into
+    // the hall where the line of columns at x 29 has a gap (none between z -8.3 and 14.2), below the eaves only once
+    // inside (the walls and the ceiling switch on there, exterior.js), to the packers at benches 3 and 4; then a second
+    // still. Moving from the first frame.
     camera: (f, w, S) => {
-      const B = w.building.bounds, k = [
-        [[B.east + 46, 27, 6], [B.east - 4, 0, -12]],
-        [[B.east + 16, 21, 9], [30, 0, -4]],
-        [[36, 13.5, 14], [20, 0.5, 3]],
-        [[24, 4.4, 17.5], [12, 1.1, 6.5]],
-      ];
-      return { ...S.lib.spline(k, S.lib.ease(f.u)), fov: 52 };
+      const B = w.building.bounds, fly = 7.5, k = [
+        [[B.east + 30, 23, 10], [B.east - 6, 0, -9]],
+        [[B.east + 6, 16, 13], [30, 0, 0]],
+        [[31, 9.9, 11.2], [19, 0.6, 4.5]],
+        [[22.8, 2.7, 10.6], [17.0, 1.05, 5.0]],
+      ], u = Math.min(1, f.sec / fly);
+      return { ...S.lib.spline(k, 1 - (1 - u) * (1 - u)), fov: 50 };
     },
     subjects: () => [],
   },
   {
-    name: "picker", tick: 308, speed: 1.85, sec: 8, size: [1200, 675], still: 0.62, picker: "P2", dir: 1, side: 1,
+    name: "picker", tick: 308, speed: 1.85, sec: 8, size: [1200, 675], still: 0.88, hide: ["pickNumbers"], picker: "P2", dir: 1, side: 1,
     // P2 walks east along aisle R:9 (z 2.26), stops at x 10.28 (tick 319) and picks from the shelf on its north side for
-    // 12.3 s (search 4.8, touch 4.6, scan 2.9). The camera is behind and beside it, away from that shelf, so that the
-    // hands are seen.
+    // 12.3 s (search 4.8, touch 4.6, scan 2.9), then into the tote. The camera follows behind and beside it on the open
+    // south side and comes to rest exactly (so that the frames after the stop are still). The still: the box in the hands.
     camera: (f, w, S) => {
-      const L = S.lib, p = L.rig(S.shot.picker), k = 1 - Math.exp(-L.dt / 0.45);
+      const L = S.lib, p = L.at(S.shot.picker), k = 1 - Math.exp(-L.dt / 0.45);
       if (S.x === undefined) Object.assign(S, { x: p.x, dir: S.shot.dir, z: p.z, side: S.shot.side });
-      S.x += (p.x - S.x) * k;
+      S.x = Math.abs(p.x - S.x) < 0.004 ? p.x : S.x + (p.x - S.x) * k;
       return { pos: [S.x - S.dir * 2.5, 1.95, S.z + S.side * 0.32], target: [S.x + S.dir * 1.1, 0.95, S.z - S.side * 0.25], fov: 50 };
     },
     subjects: (w, S) => [S.shot.picker],
   },
   {
-    name: "routes", tick: 400, speed: 4, sec: 7, size: [1200, 675], still: 0.5,
-    // The page's top view over the picking aisles: each route in its picker's colour, the stops numbered.
-    camera: () => ({ top: { x: 0, z: 0, halfH: 27 } }),
-    subjects: (w) => w.sim.pickers.filter((p) => p.active).map((p) => p.id),
-  },
-  {
-    name: "wait", tick: 13850, speed: 2.2, sec: 7.5, size: [1200, 675], still: 0.3, waiter: "P2", blocker: "P6",
-    // P6 picks just inside the east mouth of aisle R:4 (x 21.7, z -12.7); P2, coming along the east corridor, gives way
-    // at the aisle end (24, -7) from tick 13859 to 13881, P6 comes out south, P2 goes in about 7 s later.
-    camera: () => ({ pos: [31, 6.2, -3.5], target: [21.5, 0.5, -11.5], fov: 50 }),
+    name: "wait", tick: 13855, speed: 2, sec: 7.5, size: [1200, 675], still: 0.4, hide: ["pickNumbers"], waiter: "P2", blocker: "P6",
+    // P2 comes north along the east corridor (x 24) and gives way at z -7 (tick 13860 to 13882) while P6 comes out of
+    // aisle R:4 (z -12.7) and turns north; then P2 walks on and turns into R:4 (13908). Close, from the east, in front of
+    // the columns of x 29.
+    camera: () => ({ pos: [28.3, 2.8, -9.4], target: [23.3, 0.9, -9.6], fov: 60 }),
     subjects: (w, S) => [S.shot.waiter, S.shot.blocker],
   },
   {
-    name: "dock", tick: 7300, speed: 1.5, sec: 7.5, size: [1200, 675], still: 0.5,
-    // Packers at the benches, cartons on the take-away line, the dock worker with a pallet to truck B.
-    camera: () => ({ pos: [20, 9, 15], target: [35, 0.5, -6], fov: 52 }),
-    subjects: () => [],
+    name: "dock", tick: 5440, speed: 2, sec: 7.5, size: [1200, 675], still: 0.45, hide: ["pickNumbers"],
+    // Dock worker DW1 drives a cage from lane C along z -8.3 through door C into the truck (tick 5430 to 5480), sets it
+    // down at x 47 and walks back out (5495). From inside, low over the cages of lane C.
+    camera: () => ({ pos: [36.5, 3.4, -2.8], target: [43.0, 0.9, -9.8], fov: 50 }),
+    subjects: () => ["DW1"],
   },
 ];
+// Shared by the page and film_3d_find.js --frame: easing and the camera spline. at(id) gives an agent's place.
+function filmLib(at) {
+  return {
+    dt: 0,
+    at,
+    ease: (u) => u * u * u * (u * (u * 6 - 15) + 10),
+    // Catmull-Rom through the keys [[pos, target], ...] at u in 0..1.
+    spline(keys, u) {
+      const n = keys.length - 1, s = Math.min(n - 1e-9, Math.max(0, u * n)), i = Math.floor(s), x = s - i;
+      const k = (j) => keys[Math.max(0, Math.min(n, j))];
+      const cr = (a, b, c, d) => a.map((_, m) => 0.5 * ((2 * b[m]) + (-a[m] + c[m]) * x + (2 * a[m] - 5 * b[m] + 4 * c[m] - d[m]) * x * x + (-a[m] + 3 * b[m] - 3 * c[m] + d[m]) * x * x * x));
+      return { pos: cr(k(i - 1)[0], k(i)[0], k(i + 1)[0], k(i + 2)[0]), target: cr(k(i - 1)[1], k(i)[1], k(i + 1)[1], k(i + 2)[1]) };
+    },
+  };
+}
 const CHECKS = require("./film_3d_checks.json"); // tick -> checkpoint fields, from film_3d_find.js --at
 
 // ---------------------------------------------------------------- in the page
@@ -108,30 +121,22 @@ const CSS = `body > *:not(#SceneSimulation), #SceneSimulation > *:not(#Simulatio
   #SimulationContainer { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important; top: 0 !important; left: 0 !important; }`;
 
 // Runs in the page once: helpers for the cameras, the setup of the run, the frame step.
-function pageSetup(css, run) {
+function pageSetup(css, run, LIB) {
   const w = window.__wms, t = w.timeline, V = w.camera.position.constructor;
   const style = document.createElement("style");
   style.textContent = css;
   document.head.append(style);
-  const lib = {
-    dt: 0,
-    ease: (u) => u * u * u * (u * (u * 6 - 15) + 10),
-    lerp: (a, b, u) => a.map((x, i) => x + (b[i] - x) * u),
-    // Catmull-Rom through the keys [[pos, target], ...] at u in 0..1 (centripetal enough for a few far-apart keys).
-    spline(keys, u) {
-      const n = keys.length - 1, s = Math.min(n - 1e-9, Math.max(0, u * n)), i = Math.floor(s), x = s - i;
-      const at = (j) => keys[Math.max(0, Math.min(n, j))];
-      const cr = (a, b, c, d) => a.map((_, m) => 0.5 * ((2 * b[m]) + (-a[m] + c[m]) * x + (2 * a[m] - 5 * b[m] + 4 * c[m] - d[m]) * x * x + (-a[m] + 3 * b[m] - 3 * c[m] + d[m]) * x * x * x));
-      return { pos: cr(at(i - 1)[0], at(i)[0], at(i + 1)[0], at(i + 2)[0]), target: cr(at(i - 1)[1], at(i)[1], at(i + 1)[1], at(i + 2)[1]) };
-    },
-    // Where the picker is drawn (between ticks, as the page draws it).
-    rig(id) { const i = w.sim.pickers.findIndex((p) => p.id === id); return w.picking.pickers[i].rig.position; },
-    aisleZ(p) { const zs = w.sim.traffic.aisleZs; return zs.reduce((a, b) => Math.abs(b - p.z) < Math.abs(a - p.z) ? b : a); },
-  };
+  // Where an agent is drawn: a picker's rig (between ticks, as the page draws it), else the page's agent list.
+  const lib = LIB((id) => {
+    const i = w.sim.pickers.findIndex((p) => p.id === id);
+    if (i >= 0) return w.picking.pickers[i].rig.position;
+    const a = t.getAgents().find((x) => x && x.id === id);
+    return a && a.pos ? { x: a.pos.x, z: a.pos.z } : null;
+  });
   const small = document.createElement("canvas");
   small.width = 96; small.height = 54;
   const g = small.getContext("2d", { willReadFrequently: true });
-  let before = null;
+  let before = null, first = null;
   window.__film = {
     lib,
     // The page's run as at load, with `pickers` and play pressed at tick 0; returns the recording's initial scenario.
@@ -159,7 +164,16 @@ function pageSetup(css, run) {
       const k = w.sim.getKpis();
       return { tick: w.sim.tickCount, actual, recorded, weight, picked: k.inventory.picked, trips: k.completedTrips };
     },
-    shot(shot) { this.S = { lib, shot }; this.cam = eval("(" + shot.camera + ")"); this.who = eval("(" + shot.subjects + ")"); t.speed = shot.speed; before = null; },
+    shot(shot) {
+      this.S = { lib, shot };
+      this.cam = eval("(" + shot.camera + ")");
+      this.who = eval("(" + shot.subjects + ")");
+      t.speed = shot.speed;
+      before = first = null;
+      // Labels not part of the shot: out of the camera's layer (the page sets their visibility every frame itself).
+      if (shot.hide.includes("pickNumbers") && w.picking.pickNumbers) w.picking.pickNumbers.mesh.layers.set(31);
+      this.colliders = w.nav.colliders.filter((c) => c && c.minX !== undefined);
+    },
     // One film frame: the camera, then exactly one page frame of 1/fps s; returns what was measured in it.
     step(i, n, fps) {
       const f = { i, n, u: n > 1 ? i / (n - 1) : 0, sec: i / fps };
@@ -194,16 +208,29 @@ function pageSetup(css, run) {
       }
       const ys = new Float32Array(px.length >> 2);
       for (let p = 0; p < px.length; p += 4) ys[p >> 2] = 0.2126 * px[p] + 0.7152 * px[p + 1] + 0.0722 * px[p + 2];
-      const first = before === null;
+      const firstFrame = before === null;
       before = ys;
-      const cam = w.camera, out = { ran, tick: w.sim.tickCount, lum: +(lum / ys.length).toFixed(1), diff: first ? null : +(diff / ys.length).toFixed(2), subjects: {} };
+      if (!first) first = ys;
+      let loop = 0;
+      for (let p = 0; p < ys.length; p++) loop += Math.abs(ys[p] - first[p]);
+      const cam = w.camera, out = { ran, tick: w.sim.tickCount, lum: +(lum / ys.length).toFixed(1), diff: firstFrame ? null : +(diff / ys.length).toFixed(2),
+        fromFirst: +(loop / ys.length).toFixed(2), subjects: {}, clear: null };
       for (const id of this.who(w, this.S)) {
-        const i = w.sim.pickers.findIndex((p) => p.id === id);
-        if (i < 0) continue;
-        const r = w.picking.pickers[i].rig.position, head = new V(r.x, 1.8, r.z).project(cam), feet = new V(r.x, 0, r.z).project(cam);
-        out.subjects[id] = { head: [+head.x.toFixed(3), +head.y.toFixed(3)], feet: [+feet.x.toFixed(3), +feet.y.toFixed(3)], phase: w.sim.pickers[i].phase };
+        const r = lib.at(id);
+        if (!r) continue;
+        const head = new V(r.x, 1.8, r.z).project(cam), feet = new V(r.x, 0, r.z).project(cam);
+        const sp = w.sim.pickers.find((p) => p.id === id);
+        out.subjects[id] = { head: [+head.x.toFixed(3), +head.y.toFixed(3)], feet: [+feet.x.toFixed(3), +feet.y.toFixed(3)], phase: sp ? sp.phase : "" };
       }
-      out.cam = cam.isOrthographicCamera ? null : [cam.position.x, cam.position.y, cam.position.z].map((v) => +v.toFixed(2));
+      if (!cam.isOrthographicCamera) {
+        const p = cam.position;
+        out.cam = [p.x, p.y, p.z].map((v) => +v.toFixed(2));
+        // How far the camera is from the nearest rack, column or wall piece below the eaves (racks are lower; enough here).
+        if (p.y < 10.2) for (const c of this.colliders) {
+          const d = Math.hypot(Math.max(c.minX - p.x, 0, p.x - c.maxX), Math.max(c.minZ - p.z, 0, p.z - c.maxZ));
+          if (out.clear === null || d < out.clear) out.clear = +d.toFixed(2);
+        }
+      } else out.cam = null;
       return out;
     },
   };
@@ -213,6 +240,7 @@ function pageSetup(css, run) {
 // ---------------------------------------------------------------- film from frames (no browser)
 const has = (cmd, args) => { const r = spawnSync(cmd, args, { stdio: "ignore" }); return !r.error && r.status === 0; };
 const FFMPEG = process.env.FFMPEG || "ffmpeg";
+const PYTHON = process.env.PYTHON || ["python3", "python"].find((p) => has(p, ["-I", "-c", "from PIL import features; assert features.check('webp_anim')"])) || null;
 function ffmpeg(args) {
   const r = spawnSync(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", ...args], { stdio: ["ignore", "inherit", "inherit"] });
   if (r.error || r.status !== 0) throw Error(`ffmpeg failed: ${r.error ? r.error.message : "exit " + r.status} (${args.join(" ").slice(0, 200)})`);
@@ -221,20 +249,22 @@ const size = (f) => fs.statSync(f).size;
 
 /** WebP, GIF, still, MP4 and contact sheet of one shot from its frames; the first rung of each ladder under the limit. */
 function encode(dir, shot, frames) {
-  const seq = path.join(dir, `frames-${shot.name}`), input = ["-framerate", String(FPS), "-i", path.join(seq, "%05d.png")];
+  const fps = shot.fps || FPS, seq = path.join(dir, `frames-${shot.name}`), input = ["-framerate", String(fps), "-i", path.join(seq, "%05d.png")];
   const base = path.join(dir, `3d-${shot.name}`), made = {};
-  // WebP: lossy, every frame.
-  for (const [width, q] of [[1200, 70], [1200, 58], [1080, 52], [960, 48], [880, 42], [800, 38]]) {
-    ffmpeg([...input, "-vf", `scale=${width}:-2:flags=lanczos`, "-c:v", "libwebp_anim", "-lossless", "0", "-q:v", String(q),
-      "-compression_level", "6", "-preset", "picture", "-loop", "0", base + ".webp"]);
-    made.webp = { width, q, bytes: size(base + ".webp") };
-    if (made.webp.bytes <= LIMIT.bytes) break;
+  // WebP: lossy, every frame, a key frame every half second (film_webp.py), Pillow.
+  const limit = shot.maxBytes || LIMIT.bytes, webp = path.join(__dirname, "film_webp.py");
+  if (!PYTHON) throw Error("Python with Pillow is needed for the WebP (PYTHON=<path>)");
+  for (const [width, q] of [[1200, 82], [1200, 74], [1080, 70], [960, 66], [880, 60], [800, 55], [720, 50]]) {
+    const r = spawnSync(PYTHON, ["-I", webp, seq, base + ".webp", String(width), String(q), String(Math.round(1000 / fps)), String(Math.round(fps / 2))], { stdio: ["ignore", "pipe", "inherit"] });
+    if (r.error || r.status !== 0) throw Error("Pillow could not make the WebP");
+    made.webp = { width, q, keyEvery: Math.round(fps / 2), bytes: size(base + ".webp"), by: "Pillow" };
+    if (made.webp.bytes <= limit) break;
   }
   // GIF: every second frame, one palette for the film.
   for (const [width, colors] of [[960, 160], [880, 128], [800, 112], [720, 96], [640, 96], [560, 80], [480, 64]]) {
-    ffmpeg([...input, "-vf", `fps=${FPS / 2},scale=${width}:-2:flags=lanczos,split[a][b];[a]palettegen=max_colors=${colors}:stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle`,
+    ffmpeg([...input, "-vf", `fps=${fps / 2},scale=${width}:-2:flags=lanczos,split[a][b];[a]palettegen=max_colors=${colors}:stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle`,
       "-loop", "0", base + ".gif"]);
-    made.gif = { width, colors, fps: FPS / 2, bytes: size(base + ".gif") };
+    made.gif = { width, colors, fps: fps / 2, bytes: size(base + ".gif") };
     if (made.gif.bytes <= LIMIT.bytes) break;
   }
   // The still: one frame as JPEG, 1200 px.
@@ -255,7 +285,9 @@ function encode(dir, shot, frames) {
 /** Numbers of one shot from what step() measured: what a person would see as faults. */
 function judge(shot, frames) {
   const diffs = frames.map((f) => f.diff).filter((d) => d !== null), mean = diffs.reduce((a, b) => a + b, 0) / Math.max(1, diffs.length);
-  const jumps = diffs.map((d, i) => [i + 1, d]).filter(([, d]) => d > Math.max(4, 3 * mean)); // a frame far more changed than the rest
+  // A jump or a flicker: a frame far more changed than the frames around it.
+  const jumps = diffs.map((d, i) => [i + 1, d, (diffs[i - 1] ?? d) + (diffs[i + 1] ?? d)]).filter(([, d, around]) => d > Math.max(2, 2 * around)).map(([i, d]) => [i, d]);
+  const clear = frames.map((f) => f.clear).filter((c) => c !== null);
   const lum = frames.map((f) => f.lum);
   const subjects = {};
   for (const f of frames) for (const [id, s] of Object.entries(f.subjects)) {
@@ -274,7 +306,7 @@ function judge(shot, frames) {
     delete o.steps; delete o.last;
   }
   return { meanDiff: +mean.toFixed(2), jumps: jumps.slice(0, 10), lum: { min: Math.min(...lum), max: Math.max(...lum), first: lum[0], last: lum[lum.length - 1] },
-    loopDiff: null, subjects, ticks: [frames[0].tick, frames[frames.length - 1].tick] };
+    clearMin: clear.length ? Math.min(...clear) : null, loopDiff: frames[frames.length - 1].fromFirst, subjects, ticks: [frames[0].tick, frames[frames.length - 1].tick] };
 }
 
 function assemble(dir, names) {
@@ -286,11 +318,11 @@ function assemble(dir, names) {
     const { frames, initial, check, msPerFrame } = JSON.parse(fs.readFileSync(kept, "utf8"));
     const made = encode(dir, shot, frames), seen = judge(shot, frames);
     report.shots[shot.name] = { seed: initial.seed, pickers: initial.pickers, tick: shot.tick, simSec: shot.tick / 4, speed: shot.speed,
-      filmSec: +(frames.length / FPS).toFixed(2), size: shot.size, msPerFrame, check, made, seen };
-    if (made.webp.bytes > LIMIT.bytes) problems.push(`${shot.name}: WebP ${made.webp.bytes} bytes`);
+      fps: shot.fps || FPS, filmSec: +(frames.length / (shot.fps || FPS)).toFixed(2), size: shot.size, msPerFrame, check, made, seen };
+    if (made.webp.bytes > (shot.maxBytes || LIMIT.bytes)) problems.push(`${shot.name}: WebP ${made.webp.bytes} bytes`);
     if (made.gif.bytes > LIMIT.bytes) problems.push(`${shot.name}: GIF ${made.gif.bytes} bytes`);
     if (made.jpg.bytes > LIMIT.still) problems.push(`${shot.name}: still ${made.jpg.bytes} bytes`);
-    const sec = frames.length / FPS;
+    const sec = frames.length / (shot.fps || FPS);
     if (sec < LIMIT.minSec - 0.01 || sec > LIMIT.maxSec + 0.01) problems.push(`${shot.name}: ${sec} s long`);
   }
   fs.writeFileSync(path.join(dir, "film3d.json"), JSON.stringify(report, null, 1));
@@ -322,7 +354,7 @@ async function record(out, names) {
         await ev(`[...document.querySelectorAll(${JSON.stringify(PAGE.list)})].find((l) => l.textContent.includes(${JSON.stringify(PAGE.depot)})).click()`);
         await waitFor(PAGE.ready, 90000);
         await ev("document.fonts.ready.then(() => true)");
-        await ev(`(${pageSetup})(${JSON.stringify(CSS)}, ${JSON.stringify(RUN)})`);
+        await ev(`(${pageSetup})(${JSON.stringify(CSS)}, ${JSON.stringify(RUN)}, ${filmLib})`);
         const initial = await ev(`__film.start(${RUN.pickers})`);
         if (initial.seed !== RUN.seed || initial.strategy !== RUN.strategy || initial.pickers !== RUN.pickers)
           throw Error(`${shot.name}: the page's run is ${JSON.stringify(initial)}, not ${JSON.stringify(RUN)}`);
@@ -334,9 +366,9 @@ async function record(out, names) {
         if (!want) console.error(`${shot.name}: no checkpoint for ${RUN.pickers}:${shot.tick} in film_3d_checks.json; run film_3d_find.js --at`);
         else for (const k of Object.keys(want)) if (want[k] !== check[k]) throw Error(`${shot.name}: the page's run differs from the one the shot was chosen in at tick ${shot.tick}: ${k} ${check[k]} != ${want[k]}`);
         await ev(`(__film.shot({ ...${JSON.stringify({ ...shot, camera: undefined, subjects: undefined })}, camera: ${JSON.stringify(String(shot.camera))}, subjects: ${JSON.stringify(String(shot.subjects))} }), true)`);
-        const n = Math.round(shot.sec * FPS), frames = [], t1 = Date.now();
+        const fps = shot.fps || FPS, n = Math.round(shot.sec * fps), frames = [], t1 = Date.now();
         for (let i = 0; i < n; i++) {
-          const m = await ev(`__film.step(${i}, ${n}, ${FPS})`);
+          const m = await ev(`__film.step(${i}, ${n}, ${fps})`);
           if (!m.ran) throw Error(`${shot.name}: the page drew nothing at frame ${i}`);
           const s = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
           const file = `${String(i).padStart(5, "0")}.png`;
@@ -369,4 +401,4 @@ if (require.main === module) (async () => {
   if (problems.length) { console.error(problems.join("\n")); process.exitCode = 1; }
 })().catch((e) => { console.error(e.stack || e.message); process.exitCode = 1; });
 
-module.exports = { SHOTS, RUN, FPS };
+module.exports = { SHOTS, RUN, FPS, filmLib };

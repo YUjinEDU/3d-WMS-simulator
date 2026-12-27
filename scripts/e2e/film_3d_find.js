@@ -5,6 +5,8 @@
 //
 //   node scripts/e2e/film_3d_find.js [pickers] [hours]          candidates of every shot (one process, about a minute)
 //   node scripts/e2e/film_3d_find.js --at <pickers> <tick>      the checkpoint at that tick (what film_3d.js asserts)
+//   node scripts/e2e/film_3d_find.js --frame <shot> [every]     a shot of film_3d.js without a browser: the run to its tick,
+//                                                                its camera, where the people stand in the picture (px)
 const {WarehouseSim, buildHeadlessLayout, buildDefaultParams, FIXED_DT} = require("../../src/core/sim");
 const {Recording, initialOf, checkpoint} = require("../../src/core/session/recording");
 const {profiles} = require("../../src/core/session/scenario");
@@ -77,9 +79,51 @@ function candidates(pickers, hours) {
   return {initial, out};
 }
 
+// The camera of a shot over the same run, in three.js without drawing: head and feet of every subject on the screen.
+function frame(name, every) {
+  const {SHOTS, RUN, FPS, filmLib} = require("./film_3d");
+  const {PerspectiveCamera, Vector3} = require("three");
+  const shot = SHOTS.find((s) => s.name === name);
+  if (!shot) throw Error("no shot " + name);
+  const {sim, tick} = runner(RUN.pickers);
+  while (sim.tickCount < shot.tick) tick();
+  const at = (id) => sim.pickers.find((p) => p.id === id) || (sim.line && sim.line.workers.find((d) => d.id === id)) || null;
+  const w = {building:{bounds:sim.bounds}, sim}, S = {lib:filmLib(at), shot}, fps = shot.fps || FPS, n = Math.round(shot.sec * fps);
+  const [W, H] = shot.size, cam = new PerspectiveCamera(50, W / H, 0.05, 900);
+  let acc = 0;
+  for (let i = 0; i < n; i++) {
+    S.lib.dt = 1 / fps;
+    const c = shot.camera({i, n, u:n > 1 ? i / (n - 1) : 0, sec:i / fps}, w, S);
+    if (i % every === 0 || i === n - 1) {
+      const row = [`${i} t${sim.tickCount}`];
+      if (c.pos) {
+        cam.fov = c.fov || 50; cam.updateProjectionMatrix();
+        cam.position.set(...c.pos); cam.lookAt(new Vector3(...c.target)); cam.updateMatrixWorld();
+        row.push(`cam ${c.pos.map((v) => v.toFixed(1))}`);
+        // The interior columns (building.js: x = racks' east end + 6, in line with the racks), when in the picture.
+        for (const z of [-17.29, -8.3, 14.23, 20.22]) {
+          const v = new Vector3(29.4, Math.min(9, c.pos[1]), z), d = Math.hypot(c.pos[0] - 29.4, c.pos[2] - z), q = v.clone().project(cam);
+          if (d < 6 && q.z < 1 && Math.abs(q.x) < 1.2) row.push(`COLUMN z${z} ${d.toFixed(1)} m at x${q.x.toFixed(2)}`);
+        }
+        for (const id of shot.subjects(w, S)) {
+          const a = at(id);
+          if (!a) continue;
+          const px = (y) => { const v = new Vector3(a.x, y, a.z).project(cam); return [Math.round((v.x + 1) * W / 2), Math.round((1 - v.y) * H / 2), v.z < 1]; };
+          const [hx, hy] = px(1.8), [fx, fy] = px(0), cut = !(hx >= 0 && hx <= W && hy >= 0 && fy <= H && fx >= 0 && fx <= W);
+          const ws = sim.traffic.waitState.get(id);
+          row.push(`${id} ${a.phase || ""} head ${hx},${hy} feet ${fx},${fy} h${fy - hy}px${cut ? " CUT" : ""}${ws && ws.reason ? " (" + ws.reason + ")" : ""}`);
+        }
+      }
+      console.log(row.join(" | "));
+    }
+    for (acc += shot.speed / fps; acc >= FIXED_DT - 1e-9; acc -= FIXED_DT) tick();
+  }
+}
+
 if (require.main === module) {
   const argv = process.argv.slice(2);
-  if (argv[0] === "--at") {
+  if (argv[0] === "--frame") frame(argv[1], Number(argv[2] || 10));
+  else if (argv[0] === "--at") {
     const pickers = Number(argv[1]), at = Number(argv[2]), {sim, initial, tick} = runner(pickers);
     while (sim.tickCount < at) tick();
     console.log(JSON.stringify({initial, tick:sim.tickCount, checkpoint:checkpoint(sim)}));
@@ -94,4 +138,4 @@ if (require.main === module) {
     console.error(`cpu ${((process.cpuUsage(t0).user) / 1e6).toFixed(1)} s`);
   }
 }
-module.exports = {pageSim, runner, STRATEGY};
+module.exports = {pageSim, runner, STRATEGY, frame};
