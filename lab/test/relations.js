@@ -62,13 +62,15 @@ async function people(t, extra = {}, tag = "") {
   try { return await call("people", { file, seeds: SEEDS, ...LIMIT, ...extra }, ctx); } catch (e) { return { error: String(e.message).split("\n")[0] }; }
 }
 async function trialFinish(id) { const r = await call("history", { trial: id }, ctx); return { finish: r.metrics?.finishedAtMin ?? null, metres: r.metrics?.plannedMetresPerLine ?? null, status: r.status }; }
-// Per crew and seed: the finish of each try that ran.
+// Per crew (pickers and packers: a climb tries one picker count with several packer counts) and seed: each try's finish.
 async function finishes(ans) {
   const out = new Map();
-  for (const t of ans.trials || []) if (t.id) out.set(`${t.pickers}/${t.seed}`, { pickers: t.pickers, seed: t.seed, ...(await trialFinish(t.id)) });
+  for (const t of ans.trials || []) if (t.id) out.set(`${t.pickers}/${t.packers}/${t.seed}`, { pickers: t.pickers, packers: t.packers ?? 4, seed: t.seed, ...(await trialFinish(t.id)) });
   return out;
 }
-const rowsOf = (a) => new Map((a.decision?.rows || []).filter((r) => r.packed).map((r) => [r.pickers, r]));
+// Rows by crew, "pickers/packers" (a climb's rungs can share a picker count); rowAt: crew k at the answer's own packers.
+const rowsOf = (a) => new Map((a.decision?.rows || []).filter((r) => r.packed).map((r) => [`${r.pickers}/${r.packers}`, r]));
+const rowAt = (a, k) => { const rs = (a.decision?.rows || []).filter((r) => r.packed && r.pickers === k); return rs.find((r) => r.packers === a.decision.packers) ?? rs[0]; };
 const same = (a, b) => JSON.stringify([a.decision?.mode, a.decision?.recommended, [...rowsOf(a)].map(([k, r]) => [k, r.packed, r.picked])]) ===
   JSON.stringify([b.decision?.mode, b.decision?.recommended, [...rowsOf(b)].map(([k, r]) => [k, r.packed, r.picked])]);
 // Not promised exactly: the order of rows decides which pairs share a trip (a wave and a trip are filled in file order,
@@ -172,9 +174,9 @@ rel("more pickers never much later", "more people", () => true, async (t, c, bas
   for (const x of f.values()) {
     if (x.finish === null || x.status !== "ok") continue;
     for (const y of f.values()) {
-      if (y.seed !== x.seed || y.pickers <= x.pickers || y.finish === null || y.status !== "ok") continue;
+      if (y.seed !== x.seed || y.packers !== x.packers || y.pickers <= x.pickers || y.finish === null || y.status !== "ok") continue;
       const d = y.finish - x.finish - Math.max(5, 0.05 * x.finish);
-      if (d > worst) [worst, at] = [d, `${y.pickers} pickers ${y.finish} min against ${x.pickers} pickers ${x.finish} min, try ${x.seed}`];
+      if (d > worst) [worst, at] = [d, `${y.pickers} pickers ${y.finish} min against ${x.pickers} pickers ${x.finish} min (${x.packers} packers), try ${x.seed}`];
     }
   }
   return { ok: worst <= 0, detail: at ?? "", worst };
@@ -217,9 +219,9 @@ rel("no answer beats the work itself", "bounds", (c) => c.spanMin < 1440 && c.da
   let worst = 0, at = "";
   for (const x of f.values()) {
     if (x.finish === null) continue;
-    const { lower } = pencil(orders, x.pickers, 4, x.metres);
+    const { lower } = pencil(orders, x.pickers, x.packers, x.metres);
     const d = lower - x.finish;
-    if (d > worst) [worst, at] = [d, `${x.pickers} pickers try ${x.seed}: ${x.finish} min, bound ${lower.toFixed(1)}`];
+    if (d > worst) [worst, at] = [d, `${x.pickers} pickers, ${x.packers} packers, try ${x.seed}: ${x.finish} min, bound ${lower.toFixed(1)}`];
   }
   return { ok: worst <= 0.5, detail: at, worst };
 }, "fluid bound over arrivals, fastest visit; packing by its floor");
@@ -229,8 +231,8 @@ rel("not twice as slow as a plain estimate", "bounds", (c) => c.spanMin < 1440 &
   for (const x of f.values()) {
     if (x.finish === null) continue;
     // Twice as slow and at least 5 min more: a few minutes on a tiny file are fixed costs the estimate leaves out.
-    const { plain } = pencil(orders, x.pickers, 4, x.metres), r = x.finish / plain;
-    if (r > worst && x.finish - 2 * plain > 5) [worst, at] = [r, `${x.pickers} pickers try ${x.seed}: ${x.finish} min, estimate ${plain.toFixed(1)} (x${r.toFixed(2)})`];
+    const { plain } = pencil(orders, x.pickers, x.packers, x.metres), r = x.finish / plain;
+    if (r > worst && x.finish - 2 * plain > 5) [worst, at] = [r, `${x.pickers} pickers, ${x.packers} packers, try ${x.seed}: ${x.finish} min, estimate ${plain.toFixed(1)} (x${r.toFixed(2)})`];
   }
   return { ok: worst <= 2, detail: at, worst };
 }, "mean times, walking from the trial's planned metres, breaks as lost capacity; twice and 5 min");
@@ -246,11 +248,11 @@ rel("two halves with a long gap", "two halves", (c) => c.time >= 0 && c.spanMin 
 
 // The why answer agrees: at the crew people calls enough, with people's own latest finish as the deadline, nobody is late.
 rel("why agrees with people", "why", () => true, async (t, c, base) => {
-  const k = base.decision.recommended, row = rowsOf(base).get(k);
+  const k = base.decision.recommended, row = rowAt(base, k);
   if (!k || !row) return { ok: true, detail: "no crew recommended", worst: 0 };
   const deadline = Math.ceil(row.packed.max + 0.01);
   // The packers of that crew's tries: the people answer finds the fewest that keep up, the why answer takes 4 unless told.
-  const packers = (base.trials || []).find((x) => x.pickers === k && x.packers)?.packers ?? base.decision.packers ?? undefined;
+  const packers = base.decision.packers ?? (base.trials || []).find((x) => x.pickers === k && x.packers)?.packers ?? undefined;
   const w = await call("why", { file: save(t, "why"), pickers: k, ...(packers && { packers }), deadline, seeds: SEEDS }, ctx).catch((e) => ({ error: e.message }));
   const ok = !w.error && w.decision?.mode === "on-time";
   return { ok, detail: ok ? "" : w.error ?? `${k} pickers, ${packers ?? 4} packers, deadline ${deadline} min: ${w.decision.mode}, ${w.decision.late} late`, worst: ok ? 0 : w.decision?.late ?? 1 };
@@ -268,8 +270,8 @@ async function sizeAnswers(t, base) {
   for (const u of UNITS) {
     const a = u === 1 ? base : await people(t, { perShoeBox: u }, `ps${u}`);
     if (a.error) { out.push({ u, error: a.error }); continue; }
-    let row = rowsOf(a).get(k);
-    if (!row) { const f = await people(t, { perShoeBox: u, minPickers: k, maxPickers: k }, `ps${u}k${k}`); row = f.error ? null : rowsOf(f).get(k); }
+    let row = rowAt(a, k);
+    if (!row) { const f = await people(t, { perShoeBox: u, minPickers: k, maxPickers: k }, `ps${u}k${k}`); row = f.error ? null : rowAt(f, k); }
     out.push({ u, k, recommended: a.decision.recommended, mean: row?.packed.mean ?? null, spread: row ? row.packed.max - row.packed.min : 0 });
   }
   sizeCache.set(t, out);
