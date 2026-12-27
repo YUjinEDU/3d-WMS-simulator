@@ -59,7 +59,7 @@
     }
     // the crew of an answer and when its last order is packed, in the form's words
     function crewOf(d) {
-      const w = RMW(page.lang()), row = d.shown && (d.rows || []).find((x) => x.pickers === d.shown && (x.packers === undefined || x.packers === d.packers));
+      const w = RMW(page.lang()), row = d.shown && [...(d.rows || []), ...(d.others || [])].find((x) => x.pickers === d.shown && (x.packers === undefined || x.packers === d.packers));
       if (!w || !w.crewAt) return null;
       if (!row || !row.packed) return w.crewNone;
       const at = d.originClock ? (([h, m]) => h * 60 + m)(d.originClock.split(":").map(Number)) + Math.round(row.packed.mean) : null;
