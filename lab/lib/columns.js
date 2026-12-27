@@ -64,7 +64,7 @@ const LEX = {
 // words. Written down after the eight files of the first exam half had been seen; the words themselves are the published ones.
 const MORE = {
   line: W(`line lines row rows zeile zeilen ligne lignes linea lineas riga righe linha linhas radek radky rad sor position positions posizione posicao posicion pos index idx seq sequence 줄 행 行`), // the number of a line of an order: not a product, not an order
-  soft: W(`invoice invoiced billing billed bill rechnungsdatum`), // a date that is the order's only in some files: read, but said
+  soft: W(`invoice invoiced billing billed bill rechnung rechnungs factura fattura facture fatura 請求 请求 청구`), // a date that is the order's only in some files: read, but said
   notqty: W(`stock inventory available balance remaining returned return refund refunded cancelled canceled damaged backorder backordered reserved onhand pending`), // a quantity of something else than the order line
   ctx: W(`注文 申込 受注 購入 下单 下單 订购 주문 구매`),
   second: W(`予定 届け お届け 納期 希望 納品 planned plan plans geplant expected estimated eta wished wish desired preferred wunsch wunschtermin voraussichtlich printed print gedruckt prevu prevista previsto`),
@@ -192,7 +192,7 @@ function nameScores(t) {
   if (s.time && t.soft) s.time -= 0.25; // "Invoice Date": the order's date in some files and the invoice's in others: read when it is the best there is, and said
   if (s.sku && !t.realProduct) s.sku = Math.min(s.sku, 0.45); // only "reference" or "model" says product ("Expense Reference ID"): a candidate to ask about, never read over a column that names a product
   if (s.sku && t.mixed) s.sku *= 0.8;
-  if (s.sku && t.line && !t.strong) s.sku = Math.min(s.sku, 0.35); // "LineItemId", "Position": the number of a line, not what is on it: a candidate to ask about
+  if (s.sku && t.line && !t.strong && t.itemOnly) s.sku = Math.min(s.sku, 0.35); // "LineItemId", "Position": the number of a line, not what is on it: a candidate to ask about
   if (s.sku && t.itemOnly) s.sku *= 0.9; // "lineItems.id" is the id of the line; "productId" is the product
   if (!s.sku && t.name && !t.id && !t.money && !t.moneyw && !t.attr && !t.order && !t.when && !t.qty && !t.size) s.sku = 0.4; // a name or a description: a candidate to ask about, never read on its own
   if (!s.time && t.ctxt && !t.when && !t.second && !none && !t.qty && !t.product && !t.order) s.time = 0.6;
@@ -269,7 +269,7 @@ function readColumns(header, rows, { chosen = {}, known = {}, when } = {}) {
       cand[f].push({ i, column: h, name, fit: m, score: name * (kn >= 0 ? 1 : 0.35 + 0.65 * m), known: kn >= 0 });
     }
   });
-  const taken = new Set();
+  const taken = new Set(), notes = []; // notes: what was read on a doubt that is not worth a question; they go into the reading line and the warnings, so that nothing is silent
   const candOf = (i, why) => cand_(header, cells, i, why);
   // Two columns with the same cells in nearly every row (a name and its copy as a description) give one answer whichever is read: they are not rivals.
   const sameCells = (i, j) => { let n = 0, same = 0; for (const r of sample) { const a = (r.cells[i] ?? "").trim(), b = (r.cells[j] ?? "").trim(); if (a === "" && b === "") continue; n++; if (a === b) same++; } return n >= 5 && same / n >= 0.95; }; // a few rows prove nothing: two cells the same in two rows are not the same column
@@ -321,12 +321,13 @@ function readColumns(header, rows, { chosen = {}, known = {}, when } = {}) {
       continue;
     }
     if (top.score < 0.5) continue; // too weak to read; said under "seen" below
-    const twin = (c) => (f === "order" || f === "sku") && sameCells(top.i, c.i); // a name and its copy: the same answer. Two dates, two quantities or two times with the same cells can still mean different things.
+    const twin = (c) => sameCells(top.i, c.i); // a name and its copy: the same answer in this file, whichever is read
     const rival = !top.known && list.some((c) => c !== top && c.score >= 0.5 && top.score - c.score < 0.08 && !twin(c)); // names the reader knows go by their order in its list, and the other is named under "seen"
     if (rival) {
       ask.push({ field: f, label: LABEL[f], candidates: list.filter((c) => c.score >= 0.5 && top.score - c.score < 0.08 && (c === top || !twin(c))).map((c) => candOf(c.i, why(c))), best: top.column, option: { [f]: top.column } });
       continue;
     }
+    if (f === "time" || f === "qty") for (const c of list) if (c !== top && !top.known && c.score >= 0.5 && top.score - c.score < 0.08 && twin(c)) notes.push(`"${c.column}" holds the same values as "${top.column}" in this file, so it makes no difference here which of the two is the ${LABEL[f]}.`); // different things in other files: said
     at[f] = top.i; taken.add(top.i); how[f] = top.known ? "name" : top.fit >= 0.99 ? "name and cells" : "name";
   }
   if (at.time !== undefined && !joined && chosen.time === undefined && cells[at.time].dateOnly >= 0.9) { // a date column won, but another time column holds the date with the clock
@@ -339,8 +340,7 @@ function readColumns(header, rows, { chosen = {}, known = {}, when } = {}) {
     const weak = best("qty").filter((c) => c.score >= 0.35 && c.score < 0.5);
     if (weak.length) ask.push({ field: "qty", label: LABEL.qty, candidates: weak.slice(0, 3).map((c) => candOf(c.i, "its cells are small whole numbers")), best: weak[0].column, option: { qty: weak[0].column } });
   }
-  // Notes: what was read on a doubt that is not worth a question. They go into the reading line and the warnings, so that nothing is silent.
-  const notes = [], dateCols = (skip) => header.map((_, j) => j).filter((j) => !skip.has(j) && cells[j].date >= 0.9 && cells[j].n >= 0.5 * sample.length);
+  const dateCols = (skip) => header.map((_, j) => j).filter((j) => !skip.has(j) && cells[j].date >= 0.9 && cells[j].n >= 0.5 * sample.length);
   if (at.time === undefined && !joined && !ask.some((a) => a.field === "time")) {
     // Only a planned, delivery, due or payment date is there: it is a candidate; one alone is used, with a sentence saying what it is.
     const only = best("time").filter((c) => c.name >= 0.3 && c.name < 0.5 && c.fit >= 0.9 && cells[c.i].date >= 0.9);
