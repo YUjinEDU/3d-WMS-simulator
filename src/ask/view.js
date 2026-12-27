@@ -88,7 +88,7 @@
       form.addEventListener("submit", (e) => { e.preventDefault(); on("day", { day: select.value }); });
     }
     if (m.columns) form = columnsForm(el, m.columns, W, on, "ask-col");
-    // What the reader is not sure of: the question, and one button per column that could be meant (it runs again with that column).
+    // What the reader is not sure of: one button per column that could be meant (it runs again with it).
     const ask = m.ask && el("div", { class: "ask" }, el("p", null, m.ask.intro), m.ask.questions.map((q) => el("div", { class: "question" }, el("h3", null, q.text),
       el("ul", { class: "choices" }, q.choices.map((c) => { const b = el("button", { type: "button", class: "primary" }, c.text); b.addEventListener("click", () => on("columns", c.option));
         return el("li", null, b, el("span", { class: "hint" }, [c.why, c.samples].filter(Boolean).join(". "))); })))));
@@ -104,6 +104,7 @@
       reading,
       el("h2", { id: "ask-head", tabindex: "-1", class: m.headline ? "headline" : "headline small" }, head),
       m.rest && el("p", { class: "rest" }, m.rest),
+      m.times && el("div", { id: "ask-times" }),
       m.caution && el("p", { class: "caution" }, el("a", { href: "#ask-step-room" }, m.caution)), // the way in to step 2, your warehouse
       m.limit && el("p", { class: "limit" }, m.limit),
       m.notice && el("p", { class: "notice" }, m.notice),
@@ -114,7 +115,7 @@
       m.refusal && m.refusal.next && el("p", null, m.refusal.next),
       m.error && el("p", null, m.error.text),
       m.error && m.error.detail && el("pre", { class: "detail" }, m.error.detail),
-      // the charts first: they are the answer; the day select and the buttons after them (the first screen holds the chart)
+      // the charts first (the answer, on the first screen); the day select and the buttons after them
       parts,
       m.charts ? m.charts.map((c) => chart(el, c)) : m.chart && chart(el, m.chart),
       form,
@@ -160,6 +161,8 @@
     roomOpen.addEventListener("click", () => on("room", { open: roomOpen.getAttribute("aria-expanded") !== "true" }));
     const roomClose = el("button", { type: "button", class: "secondary" }, W.roomStep.close);
     roomClose.addEventListener("click", () => on("room", { open: false }));
+    const whatIf = el("button", { type: "button", class: "secondary" }, W.shelvesOpen);
+    whatIf.addEventListener("click", () => on("room", { open: true, whatIf: true }));
     pasteRun.addEventListener("click", () => { if (paste.value.trim()) on("paste", { text: paste.value }); });
     const watchDay = el("button", { type: "button", class: "primary", id: "ask-watch-day", "data-watch-day": "", hidden: true }, W.watchDay);
     watchDay.addEventListener("click", () => on("watch", {}));
@@ -168,7 +171,7 @@
       el("header", { class: "top" }, el("div", null, el("h1", null, W.title), el("p", { class: "tagline" }, W.tagline),
         el("p", { class: "tojump" }, el("a", { href: "#ask-yours" }, W.yoursHead))), lang), // a phone's first screen: the way to the file
       el("main", { id: "ask-main" },
-        // The answer, the day played through (race.js, mounted by page.js), then the visitor's own orders and room (beside them from 900 px), then the rest.
+        // The answer, the day played through (race.js), the visitor's own orders and room (beside it from 900 px), the rest.
         el("div", { id: "ask-answer", class: "answerslot" }),
         el("div", { id: "ask-race", class: "answerslot" }),
         el("section", { class: "yours", "aria-labelledby": "ask-yours" },
@@ -187,8 +190,7 @@
         el("div", { id: "ask-room", class: "answerslot", tabindex: "-1", hidden: true }, el("p", { class: "roomclose" }, roomClose), el("div", { id: "ask-room-form" })),
         el("div", { id: "ask-more", class: "answerslot" }),
         el("div", { id: "ask-why", class: "answerslot" }),
-        el("section", { class: "coming", "aria-labelledby": "ask-coming" }, el("h2", { id: "ask-coming" }, W.comingHead),
-          el("dl", null, W.coming.map((c) => [el("dt", null, c.q), el("dd", null, c.a)]))),
+        el("section", { class: "coming", "aria-labelledby": "ask-coming" }, el("h2", { id: "ask-coming" }, W.shelvesHead), el("p", null, W.shelvesText), el("p", null, whatIf)),
         el("section", { class: "watch", "aria-labelledby": "ask-watch" }, el("h2", { id: "ask-watch" }, W.watchHead), el("p", null, W.watchText),
           // the day itself (page.js watchLine): the button is there when the answer shown has a day to play; the room's sentence when it is a room
           el("p", { id: "ask-watch-what", class: "hint" }), el("p", { id: "ask-watch-room", class: "notice" }),

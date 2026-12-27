@@ -19,7 +19,15 @@ The visitor's own file is on the first screen: at 1440x900 the answer, its chart
 1. **Answer** (left column; top on a phone). A label says whose orders these are ("Example: one day of a shoe
    warehouse"). Small, above the headline: "Your file was read as: order number = …, product = …", with a closed
    "Read a column wrongly?" that opens the column form on what was read (order, product, size, quantity, time; a column
-   named there or by a button stays named for the next run). The answer in one sentence, large. One line: this is not your warehouse, so read the differences
+   named there or by a button stays named for the next run; over the example it says "The example's file was read as"). The answer in one sentence, large.
+   A web shop's export (times round the clock, `docs/design/workday.md`): under the answer's sentences about the day of
+   work, `times.js` (loaded with `times.words.<lang>.js` only for an answer that has a day of work) asks what people
+   assumed: "Work starts at" and "Same-day cutoff: orders placed until this time go out that day", filled with what was
+   assumed, and one button "Play it with these times" (`AskEngine.ask(file, { start, cutoff })`, as `people --start
+   --cutoff`). A wrong time is said beside its field and runs nothing; an empty field is left to people again. Given once,
+   the times stay for every later file and the room, as the deadline does. A working day's own times ask nothing; a file
+   without times has no day of work, so nothing either. The cutoff is asked for a file of one day too: people keeps its
+   orders placed after it as last evening's, waiting at the start. One line: this is not your warehouse, so read the differences
    between crew sizes, not the exact times. The sentence on what limits the finish. A dot per crew size 1 to 8: when
    the last order is packed, the range over the tries as a thin line, an open dot for one try only, the deadline as a
    dashed line. Crew sizes the search did not need say "not simulated" and are never drawn; while it runs they say
@@ -70,8 +78,14 @@ The visitor's own file is on the first screen: at 1440x900 the answer, its chart
    says "give unitSec (e.g. 4.3)"; the page leaves the hint out: `how` in `lab/lib/crewWords.js`).
 6. **And if you stay at 2 pickers?** Under the example only: the why answer for one picker fewer, with the deadline
    the answer's crew meets. The cause in one sentence, the rest, where the late orders' time went as a table.
-7. **Coming later**: "What if I move my shelves?" (the owner's third answer, chosen 2026-12-27): your room
-   beside the changed room on your own orders, said as designed, not built.
+7. **What if I move my shelves?** (the owner's third answer, chosen 2026-12-27): two sentences on what the form does
+   (your room beside the changed room on your own orders: whether everything fits, how far people walk, and its button
+   plays the day in your room) and a button "Try a change" that opens the form with "What if I change it?" open. The page
+   says what it does, not what it cannot do yet. Beside the changed room the form has "How many people would the changed
+   room need?" (on once the change differs and holds the file's products): the same file asked in the changed room, the
+   label adding ", as you would change it"; a later file is asked in the room as it is. Once both rooms were asked for the
+   same file, a line under that button names both ("Your room as it is: 3 pickers, the last order packed at 12:24. As you
+   would change it: ..."), and it goes as soon as either room is no longer the one asked (roomstep.js).
 8. **Watch the day in 3D**: a link to the 3D page.
 9. Footer: data credit (CC BY 4.0), licence, language switch also at the top.
 
