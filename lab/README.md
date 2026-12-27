@@ -14,13 +14,14 @@ node lab/cli.js people my_orders.csv --deadline 11:30        # the smallest crew
 node lab/cli.js people my_orders.csv --start 08:00 --packers 3 --maxPickers 6 --seeds 1,2,3,4,5
 ```
 
-It answers in one or two sentences, then a table (pickers, last pick, last order packed, range over tries, time saved by
-the last picker added, share of time waiting in aisles), what limits the finish, runs that went wrong, and what was assumed:
+It answers in one or two sentences, then a table (pickers, packers, last pick, last order packed, range over tries, time saved by
+the last picker added, share of time waiting in aisles), what limits the finish, runs that went wrong, and what was assumed. For
+`src/ask/examples/footwear-2023-01-12.csv`:
 
 ```
-3 pickers are enough: the last order is packed at 09:56 (09:53 to 10:01 over 3 tries). A fourth picker would save 1 min, which is little (under 5 min).
+3 pickers and 2 packers are enough: the last order is packed at 12:24 (12:17 to 12:32 over 3 tries). A fourth picker would save 5 min, which is little (under 14 min). The earliest finish tried is at 12:02, with 8 pickers and 8 packers (one try).
 
-The finish is set by the orders themselves: the last ones arrive at 09:40 and are packed about 16 min later. Even 8 pickers finish no earlier, because by then every earlier order is already being picked.
+49 orders come in together at 11:30, and the last of them waits 35 min for a free picker. Even 8 pickers and 2 packers finish only 3 min earlier.
 ```
 
 - **Finished** means the last order is packed: a picked order still waiting at packing is not done for the customer.
@@ -35,11 +36,11 @@ The finish is set by the orders themselves: the last ones arrive at 09:40 and ar
   bulky goods, 0 to 5 s). Every unit is still picked, put in the tote and packed. A trip takes at most 27 units and 8
   orders (the model's trolley). The engine setting is `rules.lineRule: "visit"` with `unitSec`; `tripUnits` and
   `tripVisits` cap a trip further.
-- **How big is a typical item?** `--itemSize hand | shoebox | bigger` (the why tool takes it too). The trolley has 27
-  shoe-box places (33 x 20 x 12 cm) in 9 totes of 4; `hand` puts 6 pieces in a place, `bigger` takes two places a piece
-  (both guesses; engine setting `rules.unitsPerBox`, fixed at reset). Without it a piece is a shoe box, and the answer
-  says that small items need fewer people. A trip ends at 24 shoe boxes' worth of orders, 30 min of them, or a full
-  trolley (8 orders), whichever is first.
+- **How many of your typical item fit in a shoe box?** `--perShoeBox 4` (the why tool takes it too): 0.5 when an item
+  takes two places, or a whole number 1 to 24; 1 when not given, and the answer says so. The trolley has 27 shoe-box
+  places (33 x 20 x 12 cm) in 9 totes of 4, so a trip takes 27 x perShoeBox pieces; parcels and cartons hold the same
+  multiple (engine settings `rules.unitsPerBox` and `rules.cartonRule: "space"`, fixed at reset). A trip ends at 24 shoe
+  boxes' worth of orders, 30 min of them, or a full trolley (8 orders), whichever is first.
 - **With a deadline** it names the smallest crew that meets it on every try. **Without one**, the crew after which one
   more picker saves little: under 5 min, or under 5 % of the time from the pickers' start to the finish if that is more,
   but never more than 15 min; `--little 10` sets your own minutes.
@@ -112,7 +113,7 @@ node lab/cli.js run lab/samples/study.json      # synthetic orders: 4 pickers, 5
 node lab/cli.js run lab/samples/field_modes.json # compare autonomous movement, physical PDA and two-stop rack lift
 node lab/cli.js training                        # list training scenarios (hidden disturbances sealed until evaluated)
 node lab/cli.js report                          # a page listing all saved results
-node lab/cli.js run --help                      # everything the run tool accepts
+node lab/cli.js run --help                      # what the run tool accepts, in words; --schema as a JSON Schema
 ```
 
 Input is a JSON file, `-` for standard input, or JSON text. Prefer a file: Windows PowerShell changes quotes in

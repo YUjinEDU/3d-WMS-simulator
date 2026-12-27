@@ -4,6 +4,28 @@
   "mode": "deadline",
   "recommended": 5,
   "shown": null,
+  "packers": 4,
+  "packersFound": false,
+  "chartPackers": 4,
+  "crew": {
+   "pickers": 5,
+   "packers": 4,
+   "picked": {
+    "mean": 299,
+    "min": 299,
+    "max": 299
+   },
+   "packed": {
+    "mean": 303,
+    "min": 303,
+    "max": 303
+   },
+   "complete": false
+  },
+  "addsUp": null,
+  "earliest": null,
+  "fewerPackers": null,
+  "nearBelow": null,
   "limit": {
    "kind": "pickers",
    "nextSaves": {
@@ -240,9 +262,11 @@
     "late": 0
    }
   ],
+  "others": [],
   "problems": [],
   "top": {
    "pickers": 8,
+   "packers": null,
    "packed": {
     "mean": 235.5,
     "min": 235.5,

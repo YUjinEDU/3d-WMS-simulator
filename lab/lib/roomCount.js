@@ -34,7 +34,8 @@
 // and the walk may cross to the back along that aisle as the engine does. With "middle" it stands at the middle of the
 // front; with an even number of aisles that is level with a rack, and no crossing is offered there.
 // What is not counted: the few metres from the front cross aisle to the packing table and back (the same in every room of
-// the same width), picking time, waiting for others.
+// the same width), picking time in the walking, waiting for others. The time each aisle is occupied (occupancy: visits,
+// further units and the least walking inside it) is counted apart, with the seconds at a place that prepareDay is given.
 
 const PILOT = Object.freeze({
   faceDepth: 0.5,       // m, one shelf face (floorPlan.js BLOCK.faceDepth)
@@ -49,6 +50,14 @@ const LIMITS = Object.freeze({ aisles: [4, 12], bays: [3, 10], aisleWidthM: [1.2
 const WALK_SPEED = 1.2;  // m/s with a tote (the task's number; the pilot's TOTE.speed is a setting, walkSpeedTote)
 const TOTE_UNITS = 4;    // shoe boxes a tote holds (lab/lib/layout.js BLOCK_RULES.tripUnits)
 const CARRIES = 0.1;     // a product on more than this share of the trips carries the day (two-rooms.md decision 2)
+// Seconds at a place, for the time an aisle is occupied. VISIT_SEC: the mean of the engine's draws for one visit
+// (src/core/sim/parameters.js samplePickComponents with the defaults of PARAMETER_SPECS): search triangular(3, searchTime 6.2,
+// 15) = 8.07 s, touch at waist height triangular(0.82, 1, 1.22 x touchTimeMid 4.0) = 4.05 s, scan triangular(2,
+// scanConfirmTime 3.0, 4) = 3.00 s; 15.1 s. Left out so that it stays a lower limit: the slower low and high shelves (touch
+// 4.8 and 5.2 s) and interruptions (interruptionProb 9.5 % of visits, median 44 s). UNIT_SEC: each further unit of the same
+// visit (src/core/sim/visitUnit.js VISIT_UNIT_SEC, measured on a real pick log). The test compares both with the engine's.
+const VISIT_SEC = 15.1;
+const UNIT_SEC = 0.9;
 const EPS = 1e-9;
 
 const two = (n) => String(n).padStart(2, "0");
@@ -160,7 +169,8 @@ function dayInputs(items) {
  * One day, ready for any room: the orders in time order, the trips as pieces of orders (the same in every room), and the
  * sales of the other days (never the day answered) for the best-sellers rule. toteUnits: shoe boxes a tote holds.
  */
-function prepareDay(inputs, day, { toteUnits = TOTE_UNITS } = {}) {
+function prepareDay(inputs, day, { toteUnits = TOTE_UNITS, visitSec = VISIT_SEC, unitSec = UNIT_SEC } = {}) {
+  for (const [k, v] of [["visitSec", visitSec], ["unitSec", unitSec]]) if (typeof v !== "number" || !Number.isFinite(v) || v < 0 || v > 600) throw Error(`${k} is ${JSON.stringify(v)}; it must be seconds at a place, 0 to 600`);
   if (!Number.isInteger(toteUnits) || toteUnits < 1) throw Error(`toteUnits is ${JSON.stringify(toteUnits)}; it must be a whole number of shoe boxes, 1 or more`);
   const raw = inputs.ordersByDay.get(day ?? null);
   if (!raw || !raw.length) throw Error(`the file has no orders on ${day ?? "its one day"}`);
@@ -192,7 +202,7 @@ function prepareDay(inputs, day, { toteUnits = TOTE_UNITS } = {}) {
     others.set(p, o); all.set(p, a);
   }
   const rows = orders.reduce((n, o) => n + o.lines.length, 0), units = orders.reduce((n, o) => n + o.units, 0);
-  return { day: day ?? null, orders, trips, toteUnits, products: inputs.products, others, all, otherDays, rows, units };
+  return { day: day ?? null, orders, trips, toteUnits, visitSec, unitSec, products: inputs.products, others, all, otherDays, rows, units };
 }
 
 // ---------- where products stand ----------
@@ -222,7 +232,26 @@ function rankProducts(day, places) {
 }
 
 /** Product -> walk slot (index in walk order of the cells), and the problems; slot k is shelf locs[floor(k / perShelf)]. */
-function placeProducts(room, pl, day, places, from = null) {
+/**
+ * The places in use, as walk slots in walk order: the first `limit`, less `emptyBack` taken from the back bay rows (bay 1
+ * first, the farthest from packing first within a row), as when a room has a few more places than it should hold.
+ */
+function usableSlots(room, pl, limit = pl.slots, emptyBack = 0) {
+  const per = room.productsPerShelf, empty = new Set();
+  if (emptyBack > 0) {
+    const back = pl.locs.map((l, k) => ({ k, bay: Number(l.id.split("-")[2]), cost: l.cost, id: l.id }))
+      .sort((a, b) => a.bay - b.bay || b.cost - a.cost || (a.id < b.id ? 1 : -1));
+    for (const l of back) { for (let c = per - 1; c >= 0 && empty.size < emptyBack; c--) empty.add(l.k * per + c); if (empty.size >= emptyBack) break; }
+  }
+  const out = [];
+  for (let k = 0; k < Math.min(limit, pl.slots); k++) if (!empty.has(k)) out.push(k);
+  return out;
+}
+
+function placeProducts(room, pl, day, places, carry = null) {
+  const from = carry && carry.slotOf;
+  const usable = carry && (carry.limit !== undefined || carry.emptyBack) ? usableSlots(room, pl, carry.limit ?? pl.slots, carry.emptyBack ?? 0) : null;
+  const slotAt = (k) => (usable ? usable[k] : k), limit = usable ? usable.length : pl.slots;
   const per = room.productsPerShelf, slotOf = new Map(), problems = [];
   if (places.rule === "given" && !from) {
     const list = places.list ?? {}, taken = new Map();
@@ -243,8 +272,9 @@ function placeProducts(room, pl, day, places, from = null) {
     // the changed room has fewer places, the last ones close up at its end, in the same order: the k-th of P products takes
     // min(its number, places - (P - k)), which keeps the order and changes nothing in a room as large as the first.
     const entries = [...from.entries()].sort((a, b) => a[1] - b[1] || byKey(a[0], b[0])), P = entries.length;
-    if (P > pl.slots) return { slotOf, problems: ["the changed room has fewer places than there are products"] };
-    entries.forEach(([p, k], i) => slotOf.set(p, Math.min(k, pl.slots - (P - i))));
+    // limit: only the first `limit` places along the walk in use (the farthest ones left empty).
+    if (P > limit) return { slotOf, problems: ["the changed room has fewer places than there are products"] };
+    entries.forEach(([p, k], i) => slotOf.set(p, slotAt(Math.min(k, limit - (P - i)))));
     return { slotOf, problems };
   }
   const ranked = rankProducts(day, places);
@@ -254,7 +284,7 @@ function placeProducts(room, pl, day, places, from = null) {
     const r = mulberry32((places.seed ?? 1) ^ 0x5bd1e995), perm = Array.from({ length: pl.slots }, (_, k) => k);
     for (let i = perm.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [perm[i], perm[j]] = [perm[j], perm[i]]; }
     ranked.order.forEach((p, k) => { if (k < pl.slots) slotOf.set(p, perm[k]); });
-  } else ranked.order.forEach((p, k) => { if (k < pl.slots) slotOf.set(p, k); });
+  } else ranked.order.forEach((p, k) => { if (k < limit) slotOf.set(p, slotAt(k)); });
   return { slotOf, problems };
 }
 
@@ -334,10 +364,11 @@ function formOf(room) {
 // ---------- the count ----------
 
 /**
- * One room and one day. Returns { ok, problems, room, fit, change, walking, carriers, assumed }; walking is null when the
- * room cannot hold the products or a place is missing (problems say why). `from`: internal, the now room's slots (given).
+ * One room and one day. Returns { ok, problems, room, fit, change, walking, occupancy, carriers, assumed }; walking is null when the
+ * room cannot hold the products or a place is missing (problems say why). `carry`: internal, { slotOf, limit }: another
+ * room's places carried over (each product keeps its number along the walk), with only the first `limit` places in use.
  */
-function countRoom(input, day, places = { rule: "sellers" }, from = null) {
+function countRoom(input, day, places = { rule: "sellers" }, carry = null) {
   const { room, problems } = normalizeRoom(input);
   if (!room) return { ok: false, problems };
   const g = geometryOf(room), pl = placesOf(room, g);
@@ -347,7 +378,7 @@ function countRoom(input, day, places = { rule: "sellers" }, from = null) {
   const change = fit.holds && fit.fitsBuilding !== false ? null : smallestChange(room, products);
   const out = { ok: false, problems: [], room, geometry: g, fit, change, walking: null, carriers: null, slotOf: null, assumed: assumedOf(room, day, places) };
   if (!fit.holds) { out.problems.push(`the room holds ${fit.places} products and the file has ${products}: ${-fit.spare} places are missing`); return out; }
-  const placed = placeProducts(room, pl, day, places, from);
+  const placed = placeProducts(room, pl, day, places, carry);
   if (placed.problems.length) { out.problems.push(...placed.problems); return out; }
   const { slotOf } = placed, per = room.productsPerShelf, locOf = (p) => pl.locs[Math.floor(slotOf.get(p) / per)];
   // The pieces of an order larger than a tote: its units in walk order (nearest packing first).
@@ -361,6 +392,12 @@ function countRoom(input, day, places = { rule: "sellers" }, from = null) {
   });
   let metres = 0;
   const visits = new Map(); // product -> trips that visit it
+  // Per aisle: visits, units, and the least walking inside it, between the rack ends, that the trip's places there need
+  // whichever way it goes: walked through, or in and back out from the front or from the back. A visit is a row, as the
+  // engine makes one stop of each row (batchStops); the piece of a large order cut into totes is a row of its own. Rows never
+  // merge, so the time at places never falls when orders are added, wherever in the day.
+  const inAisle = Array.from({ length: room.aisles }, () => ({ visits: 0, units: 0, walkM: 0, products: new Map() }));
+  const len = g.rackX1 - g.rackX0;
   for (const trip of day.trips) {
     const stops = new Map(), seen = new Set();
     const visit = (p) => {
@@ -369,20 +406,50 @@ function countRoom(input, day, places = { rule: "sellers" }, from = null) {
       const l = locOf(p), s = stops.get(l.aisle);
       if (!s) stops.set(l.aisle, [l.x, l.x]); else { if (l.x < s[0]) s[0] = l.x; if (l.x > s[1]) s[1] = l.x; }
     };
+    const row = (p, q) => { const A = inAisle[locOf(p).aisle]; A.visits++; A.units += q; A.products.set(p, (A.products.get(p) ?? 0) + 1); visit(p); };
     for (const [k, at, n] of trip) {
       const o = day.orders[k];
-      if (unitsOf[k]) for (let i = at; i < at + n; i++) visit(unitsOf[k][i]);
-      else for (const l of o.lines) visit(l.sku);
+      if (unitsOf[k]) {
+        const piece = new Map();
+        for (let i = at; i < at + n; i++) piece.set(unitsOf[k][i], (piece.get(unitsOf[k][i]) ?? 0) + 1);
+        for (const [p, q] of piece) row(p, q);
+      } else for (const l of o.lines) row(l.sku, l.qty);
     }
+    for (const [a, [minX, maxX]] of stops) inAisle[a].walkM += Math.min(len, 2 * (g.rackX1 - minX), 2 * (maxX - g.rackX0));
     metres += tripLength(stops, g);
   }
   const trips = day.trips.length, seconds = metres / WALK_SPEED;
   out.ok = true;
   out.slotOf = slotOf;
   out.walking = { trips, orders: day.orders.length, units: day.units, metres, perOrderM: metres / day.orders.length, perTripM: metres / trips, seconds, minutes: seconds / 60, speed: WALK_SPEED };
+  out.occupancy = occupancyOf(inAisle, out.walking, day, pl, slotOf, per);
   out.carriers = [...visits.entries()].filter(([, n]) => n > CARRIES * trips).sort((a, b) => b[1] - a[1] || byKey(a[0], b[0]))
     .map(([product, n]) => ({ product, trips: n, share: n / trips, place: locOf(product).id }));
   return out;
+}
+
+/**
+ * How long somebody is in each aisle over the day: its visits x visitSec, its further units x unitSec, and the least walking
+ * inside it (between the rack ends) that each trip's places there need, at WALK_SPEED. Not counted: the cross aisles, a walk
+ * to the back along the aisle level with packing, and what the engine adds (slower shelves, interruptions, waiting). So when
+ * only one person fits in an aisle, the busiest aisle alone needs at least `minutes`, whatever the number of people and
+ * whichever way they walk: a lower limit for the finish, given these trips and at visitSec a visit (the engine's people
+ * are 0.80 to 1.20 times as fast, 1 on average, a new one 0.68; a fast one takes 12.6 s). It never falls when orders are
+ * added later in the day; an order put in earlier can push two rows into one tote and lower an aisle's walking, never its
+ * time at places (lab/test/room_count_cases.js has both). workedMinutes: the people-minutes of the day
+ * (all walking at WALK_SPEED plus all time at places); share = busiest / worked, so with more than 1 / share people the
+ * busiest aisle, not the crew, sets that limit.
+ */
+function occupancyOf(inAisle, walking, day, pl, slotOf, per) {
+  const atPlaces = (A) => A.visits * day.visitSec + (A.units - A.visits) * day.unitSec;
+  const perAisle = inAisle.map((A, i) => ({ aisle: i + 1, visits: A.visits, units: A.units, walkM: A.walkM, atPlacesMin: atPlaces(A) / 60, walkMin: A.walkM / WALK_SPEED / 60, minutes: (atPlaces(A) + A.walkM / WALK_SPEED) / 60 }));
+  const worked = (walking.seconds + inAisle.reduce((s, A) => s + atPlaces(A), 0)) / 60;
+  let b = 0;
+  perAisle.forEach((x, i) => { if (x.minutes > perAisle[b].minutes + EPS) b = i; });
+  const top = inAisle[b];
+  const products = [...top.products].sort((x, y) => y[1] - x[1] || byKey(x[0], y[0])).slice(0, 5)
+    .map(([product, n]) => ({ product, visits: n, shareOfVisits: n / top.visits, place: pl.locs[Math.floor(slotOf.get(product) / per)].id }));
+  return { visitSec: day.visitSec, unitSec: day.unitSec, workedMinutes: worked, perAisle, busiest: { ...perAisle[b], share: worked > 0 ? perAisle[b].minutes / worked : 0, products } };
 }
 
 function assumedOf(room, day, places) {
@@ -401,16 +468,53 @@ function assumedOf(room, day, places) {
  * Two rooms on one day: both counts, the differences (changed minus now), and for a list or a scattered map where each
  * product goes in the changed room (each keeps its number along the walk; `moves`). Under best sellers both rooms are
  * filled by the same ranking. So the two rooms differ only in their shape, never in a new draw of the map.
+ *
+ * parts: the difference in two parts that add up to it. A middle room has the aisles, width and shelves of one room and as
+ * many places as the other: the larger room's aisles shortened to the fewest whole bays that still hold the smaller room's
+ * number of places, the few places over that left empty in its back bay row (bay 1, the farthest from packing first). When
+ * the changed room is the smaller, the middle room is the room now shortened, "places" = middle - now and "shape" =
+ * changed - middle; else it is the changed room shortened, "shape" = middle - now and "places" = changed - middle. Where a
+ * room with whole bays and exactly that number of places exists, the middle room is that room (nothing left empty) and
+ * parts.exact is true. Otherwise part of a bay row stands empty, and the split is not to be trusted: on UCI, from 8 aisles of
+ * 9.6 m to 6 of 12 m, it gave the shape +2.6 % while an exact pair of the same change (8 x 7.2 m against 6 x 9.6 m) walks
+ * 0.9 % less (scripts/room_changes.js d and d2).
+ * Products in the middle room are carried over from the room now as into the changed room (a list or a scattered map), or
+ * ranked as in both (best sellers).
+ * closeUp: the room now with its products closed up towards packing in their order along the walk, the spare places all at
+ * the far end: what leaving the farthest places empty gives without moving a shelf (null when the room has no spare place).
  */
 function compareRooms(now, changed, day, places = { rule: "sellers" }) {
   const a = countRoom(now, day, places);
   // A list and a scattered map are carried over (products keep their order along the walk); best sellers fill both rooms
   // by the same ranking, which is the same thing.
-  const b = (places.rule === "given" || places.rule === "scattered") && a.ok ? countRoom(changed, day, places, a.slotOf) : countRoom(changed, day, places);
+  const carried = places.rule === "given" || places.rule === "scattered";
+  const carry = (limit) => (carried && a.ok ? { slotOf: a.slotOf, limit } : null);
+  const b = carried && a.ok ? countRoom(changed, day, places, carry()) : countRoom(changed, day, places);
+  const walk = (x, y) => ({ metres: y.walking.metres - x.walking.metres, perOrderM: y.walking.perOrderM - x.walking.perOrderM, perTripM: y.walking.perTripM - x.walking.perTripM, minutes: y.walking.minutes - x.walking.minutes });
   const diff = a.ok && b.ok ? {
-    places: b.fit.places - a.fit.places, spare: b.fit.spare - a.fit.spare, widthM: b.fit.floor.widthM - a.fit.floor.widthM, depthM: b.fit.floor.depthM - a.fit.floor.depthM,
-    metres: b.walking.metres - a.walking.metres, perOrderM: b.walking.perOrderM - a.walking.perOrderM, perTripM: b.walking.perTripM - a.walking.perTripM, minutes: b.walking.minutes - a.walking.minutes,
+    places: b.fit.places - a.fit.places, spare: b.fit.spare - a.fit.spare, widthM: b.fit.floor.widthM - a.fit.floor.widthM, depthM: b.fit.floor.depthM - a.fit.floor.depthM, ...walk(a, b),
   } : null;
+  let parts = null, closeUp = null;
+  if (a.ok && b.ok) {
+    const smaller = b.fit.places < a.fit.places, big = smaller ? a : b, target = Math.min(a.fit.places, b.fit.places);
+    const perBay = big.room.aisles * 2 * big.room.levels * big.room.productsPerShelf;
+    const bays = Math.max(LIMITS.bays[0], Math.min(big.room.bays, Math.ceil(target / perBay)));
+    const emptyBack = bays * perBay - target;
+    // Equal numbers of places: the middle room is the larger room itself (so the places part is exactly 0).
+    const same = target === big.fit.places;
+    const shape = same ? big.room : { ...formOf(big.room), aisleLengthM: bays === big.room.bays ? big.room.aisleLengthM : +(bays * PILOT.bayLen).toFixed(1) };
+    const m = same ? big : countRoom(shape, day, places, { slotOf: carried ? a.slotOf : null, emptyBack });
+    if (m.ok) {
+      const placesPart = smaller ? walk(a, m) : walk(m, b), shapePart = smaller ? walk(m, b) : walk(a, m);
+      // exact: the middle room is a real room of whole bays with exactly that number of places. When part of a bay row is left
+      // empty instead, the split was not close to an exact pair (docs/design/two-rooms.md), and the page does not show it.
+      parts = { exact: emptyBack === 0, middle: { shapeOf: smaller ? "now" : "changed", aisles: big.room.aisles, bays, placesInUse: target, emptyBack, metres: m.walking.metres }, places: placesPart, shape: shapePart };
+    }
+    if (a.fit.spare > 0 && carried) {
+      const c = countRoom(now, day, places, { slotOf: a.slotOf, limit: a.slotOf.size });
+      if (c.ok) closeUp = { walking: c.walking, diff: walk(a, c), placesInUse: a.slotOf.size };
+    } else if (a.fit.spare > 0) closeUp = { walking: a.walking, diff: walk(a, a), placesInUse: a.fit.products }; // best sellers stand closed up already
+  }
   let moves = null;
   if (places.rule !== "sellers" && a.ok && b.ok) {
     const per = (r) => r.room.productsPerShelf, locs = (r) => placesOf(r.room, r.geometry).locs;
@@ -418,7 +522,7 @@ function compareRooms(now, changed, day, places = { rule: "sellers" }) {
     moves = [...a.slotOf.keys()].sort(byKey).map((p) => ({ product: p, from: la[Math.floor(a.slotOf.get(p) / per(a))].id, to: lb[Math.floor(b.slotOf.get(p) / per(b))].id }));
   }
   const strip = (r) => { const { slotOf, ...rest } = r; return rest; };
-  return { now: strip(a), changed: strip(b), diff, moves };
+  return { now: strip(a), changed: strip(b), diff, parts, closeUp, moves };
 }
 
-module.exports = { PILOT, LIMITS, WALK_SPEED, TOTE_UNITS, CARRIES, normalizeRoom, geometryOf, placesOf, dayInputs, prepareDay, rankProducts, countRoom, compareRooms, tripLength, smallestChange };
+module.exports = { PILOT, LIMITS, WALK_SPEED, TOTE_UNITS, CARRIES, VISIT_SEC, UNIT_SEC, normalizeRoom, geometryOf, placesOf, dayInputs, prepareDay, rankProducts, countRoom, compareRooms, tripLength, smallestChange };
