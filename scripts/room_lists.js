@@ -128,7 +128,7 @@ async function main() {
     }
   }
   if (JSON_OUT) { process.stdout.write(JSON.stringify(rows, null, 2) + "\n"); return; }
-  console.log("| file | day | products | crew | last order packed | walking (count) | at our rule's crew |");
+  console.log("| file | day | products | crew | last order packed | walking (count) | at our rule's crew (its pickers; packers as tried) |");
   console.log("|---|---|---|---|---|---|---|");
   for (const r of rows) console.log(`| ${r.file} | ${r.day} | ${r.arm} | ${r.pickers} + ${r.packers} | ${r.packedAt}${r.finishAt !== `${r.pickers} + ${r.packers}` ? ` (at ${r.finishAt})` : ""} | ${r.walkKm} km | ${r.atRule ? `${r.atRule.crew}: ${r.atRule.packedAt}${r.atRule.unfinished ? `, ${r.atRule.unfinished} of 3 not done` : ""}` : ""} |`);
 }

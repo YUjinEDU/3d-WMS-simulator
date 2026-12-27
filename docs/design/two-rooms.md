@@ -749,7 +749,8 @@ What changes is that each room is asked as a visitor asks `people --room`:
   carried (`compareRooms` moves, a given list) on the same day, and under best sellers it is checked against `people`'s
   layout too.
 - **The count's verdict** is `compareRooms` on people's day with a tote of 4. Measured before the run (`--people-count`): every
-  share is the plan's to 0.1 %, so the count's table above stands.
+  share is the plan's to 0.1 %, so the count's table above stands. *Corrected after the run:* "the plan's" there was the
+  script's own calendar day on today's code, not the table above. Against that table two verdicts differ (below).
 
 Not in this run: the slow case (`companySec` 6), the larger days (footwear, UCI), and a deadline. A day that is not reached
 within the budget is reported as not run.
@@ -783,6 +784,22 @@ is in the day's first row.
 
 **Classes:** agrees 3, the count names a winner and the simulation none 15, adds a decision 0, contradicts 0, cannot tell 0.
 
+**The count moved too, not only the simulation** (found in review after the run). The count above is not the first plan's
+table: `--count` at `adc5c82` gives that table exactly, today's code gives the shares of this one. The calendar day and
+people's day agree today to 0.1 %, so the change is in the day itself: a bisection of the count between `adc5c82` and now
+ends in the commits that made one definition of a working day (`27b3483d` "One day of work", `5255d7b2` fillRoom callers
+pass people's start and cutoff; the commits between them do not run, so it cannot split them). webshop's room now walks
+1,628 m where the first plan had 1,240. Two verdicts changed with it:
+
+| Pair | First plan | Now |
+|---|---|---|
+| webshop, best sellers, one aisle more | +1.9 % same | +2.0 % now |
+| webshop, scattered, two fewer | −1.2 % same | −2.9 % changed |
+
+The other 16 move by 0.1 to 1.1 points and keep their verdict. So of the classes: "agrees" went from 4 to 3 because the
+count moved on those two webshop pairs (both are now "count names, simulation none"), and the simulation's one change is
+long_orders, two fewer, from "adds a decision" to "agrees".
+
 **What it says.**
 - **The one added decision of the first run is gone.** On long_orders, two fewer, both rooms now need 7+2, and every room of
   every day needs the same crew as its room now. With the crew search fixed, the simulation never names a different crew for
@@ -796,7 +813,9 @@ is in the day's first row.
   minutes, and only for one person working the day alone.
 - **People's day is not the calendar day.** On webshop and single_lines every order is there at the start, so people climbs
   and names the fewest crew that is done within 480 min (1+1), where the first run named the knee (single_lines 7+7). That
-  is a different question with a different answer, not a change of the rooms.
+  is a different question with a different answer, not a change of the rooms. orders went from 5+2 to 3+1 without climbing
+  (the knee, bound by its arrivals); whether people's day, the tote of 4 or the 15-min rule did that, this run does not
+  separate.
 
 **Weak.** As the first run: small days, people pass freely (`companySec` 0), one map a scattered day, no deadline; the slow
 case and the larger days are still not run. single_lines' wider pair is 6.0 min against a margin of 8: on a longer day of one
