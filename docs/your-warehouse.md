@@ -46,7 +46,7 @@ Three more things the room does not tell the tool, and they move the answer more
   order, whatever the quantity. Between 50 and 100 is ordinary for shelves ([why those numbers, and what real people do](data/pick-rates.md)).
   The form asks it under *What people carry, and how fast*; the command line takes `pace=50` in `--room`. Left empty, the simulation's own pace (15 s at a shelf) is used, and the answer
   says what that makes in your room: "One person picks about 83 order lines an hour here, a guess" (the garage below; the shop 72, the company 106).
-  The examples show how much it moves. At 50 lines an hour the garage's plan finishes by 11:45 instead of 10:20 (the deadline of 12:00 still holds), the shop's within 5 h 51 min instead of 4 h 13 min,
+  The examples show how much it moves. At 50 lines an hour the garage's plan finishes by 11:44 instead of 10:20 (the deadline of 12:00 still holds), the shop's within 5 h 51 min instead of 4 h 13 min,
   and the small company, which meets 11:30 at its own 106, cannot with any crew of up to 8 pickers (it finishes at 11:24 at best). Your hour of picking holds waiting that the simulation adds again,
   so the answer says that the crew errs on the side of one too many. A pace higher than the room can give (a pick would take under 3 s) is refused in words, with the most it gives.
 

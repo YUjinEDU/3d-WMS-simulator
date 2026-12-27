@@ -752,6 +752,31 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
       calls.length = 0;
       win.AskEngine = undefined;
     }, engine);
+    // The changed room's own limit on the page: when no crew finishes there, the line names the most pickers tried in the changed
+    // room (its answer's ctx.hi: the garage's 3, or 7 in 4 aisles), not the room now's, both ways (roomstep.js crewOf).
+    await pageRun("?lang=en", async ({ doc, win, find, settle }) => {
+      const id = (x) => doc.getElementById(x), cart = { aisles: 2, aisleLengthM: 4.8, aisleWidthM: 1.2, levels: 4, productsPerShelf: 12 }, RW = require("../src/ask/room.words.en.js");
+      let said = null;
+      Object.assign(win, { AskRoomLab: { rc: {} }, ASK_ROOM_WORDS: { en: RW }, AskRoom: { decode: () => null, mount(slot, orders, o) { said = o; slot.replaceChildren(o.beforePeople, o.afterThen); o.onRoom({ room: cart, unit: "m", guessed: false });
+        return { state: () => ({ where: "fronts" }) }; } } });
+      const answer = (hi, none) => () => Promise.resolve(JSON.parse(JSON.stringify({ ...SAVED.example, words: { en: SAVED.example.words.en } }))).then((a) => {
+        a.ctx = { ...a.ctx, hi }; if (none) a.decision.crew = { ...a.decision.crew, packed: null }; return a; });
+      reply = answer(8, false);
+      pick(find); await settle();
+      id("ask-room-open").listeners.click[0](); await settle();
+      const d = SAVED.example.decision;
+      for (const [nowHi, thenHi, then] of [[3, 7, { ...cart, aisles: 4 }], [7, 3, { ...cart }]]) {
+        const changed = { room: nowHi === 3 ? cart : { ...cart, aisles: 4 }, unit: "m", guessed: false, then, thenWhere: "fronts" };
+        said.onRoom(changed);
+        calls.length = 0;
+        reply = answer(nowHi, false); said.onPeople(changed, "now"); await settle();
+        reply = answer(thenHi, true); said.onPeople(changed, "then"); await settle();
+        ok(calls.length === 2 && said.afterThen.textContent === RW.bothRooms(RW.crewAt(d.crew.pickers, d.crew.packers, "12:24"), RW.crewNone(thenHi)),
+          `changed room of ${then.aisles} aisles: no crew finishes there, said with its own limit of ${thenHi} pickers ("${said.afterThen.textContent}")`);
+      }
+      calls.length = 0;
+      win.AskEngine = undefined;
+    }, engine);
     // The page's four faults of the first-day review (findings 2 to 5).
     {
       const RW = require("../src/ask/room.words.en.js"), VW = require("../src/ask/watch.words.en.js"), cart = { aisles: 7, aisleLengthM: 9.6, aisleWidthM: 1.5, levels: 4, productsPerShelf: 6, carry: 24 };

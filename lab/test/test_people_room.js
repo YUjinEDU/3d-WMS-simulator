@@ -173,6 +173,8 @@ const notYours = /not yours|1\.47 m|three corridors|narrow aisles|trolley/;
       assert.ok(played.aisles === then.aisles && played.aisleLengthM === then.aisleLengthM && side === (then.packing ?? "middle"), `${name}: the room played is not the changed room (${JSON.stringify(played).slice(0, 160)})`);
       assert.equal(c.changed.geometry.legsM, legs, `${name}: the count's legs at packing are not the played floor's`);
       if (name === "one bay more") assert.ok(Math.abs(legs - 10.3) < 1e-9 && legs < rc.PACKING_LEGS_M, `${name}: the floor did not fold (${legs} m)`);
+      // each room counted on its own floor: the room now (2 aisles of 1.5 m) folds, 3 aisles do not
+      if (name === "3 aisles") assert.ok(Math.abs(c.now.geometry.legsM - 10.3) < 1e-9 && Math.abs(c.changed.geometry.legsM - rc.PACKING_LEGS_M) < 1e-9, `${name}: legs now ${c.now.geometry.legsM}, changed ${c.changed.geometry.legsM}`);
       const holds = roomHolds({ aisles: played.aisles, aisleWidth: played.aisleWidthM, packing: played.packing });
       assert.deepEqual(page.holds, holds, `${name}: the crew limit is not the changed room's`); assert.deepEqual(cli.holds, holds);
       assert.ok(page.data.pace.pickSec === nowAnswer.data.pace.pickSec && page.data.pace.roomNow, `${name}: ${page.data.pace.pickSec} s a pick against ${nowAnswer.data.pace.pickSec} s in the room now`);
