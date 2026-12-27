@@ -159,7 +159,8 @@
     if (!file) return { now: { places: placesIn(st.now), room: now }, then: { places: placesIn(thenOf(st)), room: then } };
     const pl = placesFor(st.where, file), day = file.day, a = rc.countRoom(now, day, pl), to = st.change.products;
     let b;
-    if (to === "closed-up") b = pl.rule === "scattered" && a.ok ? rc.countRoom(then, day, pl, { slotOf: a.slotOf, limit: a.slotOf.size }) : rc.countRoom(then, day, pl);
+    // closed up as the rooms tool closes them up (roomCount closeUpOf: the products nobody ordered spread between the ordered ones)
+    if (to === "closed-up") b = pl.rule === "scattered" && a.ok ? rc.countRoom(then, day, pl, rc.closeUpOf(a)) : rc.countRoom(then, day, pl);
     else if (to) b = rc.countRoom(then, day, placesFor(to, file));
     else b = pl.rule === "scattered" && a.ok ? rc.countRoom(then, day, pl, { slotOf: a.slotOf }) : rc.countRoom(then, day, pl);
     return { now: { places: a.fit.places, room: now, count: a }, then: { places: b.fit.places, room: then, count: b } };
