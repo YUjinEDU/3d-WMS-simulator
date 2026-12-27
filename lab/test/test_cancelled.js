@@ -71,6 +71,22 @@ ok("an order's fields on one row only, in a file that is not Shopify's: the whol
   const cut = read("Name,Created at,Lineitem quantity,Lineitem sku,Cancelled at\n#1,2026-12-01 08:00,1,A,2026-12-01 09:00\n#1,2026-12-01 08:00,2,B,\n#2,2026-12-01 08:05,1,A,\n");
   assert.deepEqual(cut.items.map((i) => i.order), ["#2"], "Shopify's own names, the other fields cut away");
 });
+ok("an order's time on its first row only, that row cancelled: the claim is the line's, the other line stays and keeps the order's time", () => {
+  for (const [col, other] of [["Item Claim Status", ""], ["Item Claim Status", "active"], ["클레임상태", ""], ["주문상태", "배송준비"]]) {
+    const t = read(`order_id,sku,qty,order_time,${col}\nA,SKU1,2,2026-12-01 08:00,${/[가-힣]/.test(col) ? "취소완료" : "cancelled"}\nA,SKU2,3,,${other}\nB,SKU3,7,2026-12-01 08:10,${other}\n`);
+    assert.deepEqual(t.errors, [], col); assert.equal(units(t), 10, col);
+    const [a, b] = t.items; assert.equal(a.sku, "SKU2"); assert.ok(Number.isFinite(a.time) && b.time - a.time === 10, `${col}: ${a.time} and ${b.time}`);
+  }
+});
+ok("a day cut from a file of several days keeps the time of a line whose order's first row went", () => {
+  const { splitDays } = require("../lib/orderDay");
+  for (const first of ["2,2026-12-01 08:00,cancelled", "0,2026-12-01 08:00,active", "-2,2026-12-01 08:00,active"]) {
+    const text = `order_id,sku,qty,order_time,Item Claim Status\nA,SKU1,${first}\nA,SKU2,3,,active\nB,SKU3,7,2026-12-01 08:10,active\nC,SKU1,1,2026-12-02 09:00,active\n`;
+    const cut = splitDays(text, { day: "2026-12-01" }); assert.deepEqual(cut.errors, [], first);
+    const t = readTable(cut.text); assert.deepEqual(t.errors, [], first); assert.equal(units(t), 10, first);
+    const [a, b] = t.items; assert.equal(a.sku, "SKU2"); assert.equal(b.time - a.time, 10, first);
+  }
+});
 ok("a refund, a return, a request not granted and a withdrawn request stay", () => {
   const t = read(REFUNDED); assert.equal(orders(t), 3); assert.equal(t.cancelled, undefined); assert.ok(!t.notes.some((s) => /cancelled/.test(s)));
   const n = read(NAVER.replace(/\n(N1,취소완료.*)\n/, "\n").replace(/\nN5.*\n/, "\n")); assert.equal(orders(n), 4); assert.equal(n.cancelled, undefined);

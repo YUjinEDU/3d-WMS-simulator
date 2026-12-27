@@ -79,11 +79,13 @@
     const now = (x) => !!x && JSON.stringify(x.room) === JSON.stringify(people(x.which)) && JSON.stringify(x.where || null) === JSON.stringify(list(x.which));
     function sayBoth() {
       const n = asked.now, t = asked.then, w = RMW(page.lang());
-      if (both) both.textContent = n && t && w && sameAsk(n.key, t.key) && now(n) && now(t) ? w.bothRooms(n.crew, t.crew) : "";
+      const r = page.request(), of = r && keyOf(r); // of the file and settings on the page now: another file's pair goes
+      if (both) both.textContent = n && t && w && of && sameAsk(n.key, t.key) && sameAsk(n.key, of) && now(n) && now(t) ? w.bothRooms(n.crew, t.crew) : "";
     }
     /** An answer in the visitor's room after the room (or what people carry, the pace, where products stand) changed: said
      * at its head, with the button to ask again; gone when the room is as asked again. page.js roomLine calls it. */
     function mark() {
+      sayBoth();
       const slot = document.getElementById("ask-answer"), sec = slot && slot.firstChild, s = page.state(), r = page.request(), w = RMW(page.lang());
       const old = sec && sec.firstChild;
       if (old && old.getAttribute && old.getAttribute("id") === "ask-stale") sec.removeChild(old);
@@ -107,12 +109,12 @@
       }
       if (field) { field.setAttribute("aria-invalid", "false"); hint.textContent = W().roomStep.deadlineHint; }
       const unit = page.room().unit, room = people(which), changed = which === "then", where = list(which), w = where ? { where } : {};
-      // the answer kept for the line on both rooms, once it is final and for one day
       // the answer run() gives for this request (none when a newer one took over), kept once it is final and for one day
       const kept = (got) => { const s = got && got.state; if (s && s.kind === "final" && s.answer && s.answer.decision && !s.answer.parts) asked[which] = { which, key: keyOf(got.request), room, where, crew: crewOf(s.answer.decision) }; sayBoth(); };
       if (own) return void page.run({ ...request, changed, options: { ...request.options, where: undefined, deadline: due, room, unit, ...w } }).then(kept);
-      fetch(page.exampleFile).then((r) => r.text()).then((text) => page.run({ text, name: page.exampleName, exampleOrders: true, changed, options: { deadline: due, room, unit, ...w } }).then(kept),
-        (e) => page.show({ label: "yours", inRoom: true, exampleOrders: true, kind: "error", error: e.message }));
+      const shown = page.state(), still = () => page.request() === request && page.state() === shown; // a file dropped (or Back) while the example's comes is newer
+      fetch(page.exampleFile).then((r) => r.text()).then((text) => still() && page.run({ text, name: page.exampleName, exampleOrders: true, changed, options: { deadline: due, room, unit, ...w } }).then(kept),
+        (e) => still() && page.show({ label: "yours", inRoom: true, exampleOrders: true, kind: "error", error: e.message }));
     }
     /** A room in the address (?room=, the visitor's own, from a link or a reload): said in step 2 before the form opens. */
     function ofAddress() {
