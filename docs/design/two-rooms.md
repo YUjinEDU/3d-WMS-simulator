@@ -1169,6 +1169,24 @@ The list it gives `ask()` places every product where the command line's input pl
 `src/ask/room.js` is not touched: the field is built there from this shape.
 Without `--where` nothing changes: the goldens, the saved answers and test:lab are as they were.
 
+**The list in the form (2026-12-27, the data; its questions follow).** `api.setList(text, { parts, numbering, columns })`
+of `AskRoom.mount` reads the list against the file's products with `listForm`, and `lab/lib/listPlace.js` reads it once more
+(`listWhere`, the steps people take, now shared with `question.js`) to place it on each room the form counts (`listOn`). Read,
+it fills the room: the list's aisles and shelves, its bays along an aisle (the ones people take) at 1.2 m each, the most
+products it puts on a shelf, each within the form's limits; the visitor corrects the length. No bay-length field: `placeList`
+spreads the list's bays in proportion over the room's own 1.2 m bays, as people do.
+
+- **Used** means the list places on the room now (its aisles, and enough shelves). Then the count, the drawing, the round
+  and the pace place every product where people place it (`test_ask_room.js` checks it product by product on `webshop.csv`
+  with `webshop_places.csv`), the rooms tool's line is counted with `where` and the list's numbering, and `payload()` gives
+  `list` (listForm's `where`, as `ask()` takes it) and `guessed: false`. Not used, or removed (`setList(null)`), nothing of it
+  is sent. The list is not in the address.
+- **The changed room** is counted as the rooms tool counts it: the products go over in their order along the walk (a moved
+  table keeps them on their shelves). `payload().thenList` is true when the list also places on the changed room and the
+  change does not place the products by another rule; people then place the changed room by the list. That is people's own
+  rule for a list and differs from the line's carried order when the bays change; both are guesses for a room that is not
+  built yet.
+
 ## Order of work
 
 | Step | What | Waits for |

@@ -5,6 +5,7 @@
 //   options: { lang, words (the page's words of that language, or their .room), onRoom(room), onPeople(room) (the button is
 //              shown only when it is given; beforePeople: a node of the page's own shown just before it, the deadline),
 //              shown only when it is given), address (true: the room is kept in ?room= and ?then=), lab (see below) }
+//   api.setList(text, settings): the visitor's list of where products stand (docs/design/two-rooms.md, "The list in the form")
 // The counting is the lab's own (lab/lib/roomCount.js, rooms.js, roomWords.js, orders.js readTable), injected as `lab`; in
 // the page it comes from roomlab.js beside this file (src/ask/make/room_lab.js, built by webpack), loaded here when missing,
 // and so is room.css. Every string is set as text; attributes come from this file or from numbers it computed. Uses a small
@@ -145,8 +146,10 @@
     for (const [p, t] of day.all) lines.set(p, t.lines);
     let units = 0, count = 0, rows = 0;
     for (const os of inputs.ordersByDay.values()) for (const o of os) { count++; rows += o.lines.length; for (const l of o.lines) units += l.qty; }
-    return { inputs, day, products: inputs.products.length, oneDay: !day.otherDays, days: inputs.days.length, lines, rows, orders: count, unitsPerOrder: count ? units / count : null };
+    return { items, inputs, day, products: inputs.products.length, oneDay: !day.otherDays, days: inputs.days.length, lines, rows, orders: count, unitsPerOrder: count ? units / count : null };
   }
+  // The visitor's list (lw: listPlace.js listWhere) on room s: product -> place id; null: none, or it does not fit.
+  const listOn = (lab, lw, s) => { const p = lw && lab.listOn(lw, formOf(lab.rc, s)); return p && p.ok ? p.list : null; };
   /** Where products stand in the count and the drawing: best sellers need other days; otherwise in no order. */
   function placesFor(where, file) {
     if (file && !file.oneDay && where === "beside-packing") return { rule: "sellers" };
@@ -156,10 +159,11 @@
   const whereCounted = (st, file) => (file && file.oneDay ? "scattered" : st.where);
 
   /** Both rooms counted for the drawing and the fit lines (countRoom only: fast enough for every key press). */
-  function countBoth(lab, st, file) {
+  function countBoth(lab, st, file, lw = null) {
     const rc = lab.rc, now = formOf(rc, st.now), then = formOf(rc, thenOf(st));
     if (!file) return { now: { places: placesIn(st.now), room: now }, then: { places: placesIn(thenOf(st)), room: then } };
-    const pl = placesFor(st.where, file), day = file.day, a = rc.countRoom(now, day, pl), to = st.change.products;
+    const list = listOn(lab, lw, st.now), pl = list ? { rule: "given", list } : placesFor(st.where, file), day = file.day, a = rc.countRoom(now, day, pl), to = st.change.products;
+    const carried = (pl.rule === "scattered" || list) && a.ok; // carried over in their order along the walk (compareRooms)
     let b;
     // The table moved: the products stay on their shelves (roomCount compareRooms, a list of the places of the room now).
     if (st.change.packing && a.ok) {
@@ -168,14 +172,14 @@
       b = rc.countRoom(then, day, { rule: "given", list });
     } else
     // closed up as the rooms tool closes them up (roomCount closeUpOf: the products nobody ordered spread between the ordered ones)
-    if (to === "closed-up") b = pl.rule === "scattered" && a.ok ? rc.countRoom(then, day, pl, rc.closeUpOf(a)) : rc.countRoom(then, day, pl);
+    if (to === "closed-up") b = carried ? rc.countRoom(then, day, pl, rc.closeUpOf(a)) : rc.countRoom(then, day, pl);
     else if (to) b = rc.countRoom(then, day, placesFor(to, file));
-    else b = pl.rule === "scattered" && a.ok ? rc.countRoom(then, day, pl, { slotOf: a.slotOf }) : rc.countRoom(then, day, pl);
-    return { now: { places: a.fit.places, room: now, count: a }, then: { places: b.fit.places, room: then, count: b } };
+    else b = carried ? rc.countRoom(then, day, pl, { slotOf: a.slotOf }) : rc.countRoom(then, day, pl);
+    return { now: { places: a.fit.places, room: now, count: a }, then: { places: b.fit.places, room: then, count: b }, list: !!list };
   }
 
   /** The first line of the rooms tool for the two rooms (rooms.js compare, roomWords.js render): slower, so asked after a pause. */
-  function lineOf(lab, lang, st, file) {
+  function lineOf(lab, lang, st, file, lw = null) {
     const w = lab.roomWords.words(lang, { page: true }), unit = st.unit;
     const spec = (s) => ({ aisles: s.aisles, length: `${+(s.bays * lab.rc.PILOT.bayLen).toFixed(1)}m`, width: `${s.widthM}m`, shelves: s.levels, perShelf: s.perShelf, ...(s.packing && s.packing !== "middle" && { packing: s.packing }) });
     try {
@@ -190,7 +194,8 @@
       if (st.change.products) then.products = st.change.products;
       if (st.change.packing) then.packing = st.change.packing;
       // What people carry goes to the count as toteUnits (not chosen: the count's own tote); d.toteUnits says what was counted.
-      const carry = st.now.carry || null, d = lab.rooms.compare(file.inputs, now, lab.rooms.readRoom({ ...then, unit }, now), { toteUnits: carry });
+      const carry = st.now.carry || null, listed = listOn(lab, lw, st.now) && { where: lw.where, numbering: lw.numbering };
+      const d = lab.rooms.compare(file.inputs, now, lab.rooms.readRoom({ ...then, unit }, now), { toteUnits: carry, ...listed });
       const notCarried = carry !== null && d.toteUnits !== carry;
       if (d.refused) { const f = d.refused.fit; return { kind: "refused", text: f.holds ? w.refusedBuilding(w, d.refused.which, f, f.change, d.unit) : w.refusedHolds(w, d.refused.which, f, f.change, d.unit) }; }
       return { kind: d.verdict, text: lab.roomWords.render(d, { page: true }, lang).answer, notCarried };
@@ -419,8 +424,8 @@
    * shown: with "What if" closed its change is empty.
    * -> { now: { fit, floor, shades, round, drawing, places }, then: {...}, ready, cannot, oneDay, intro, carry }
    */
-  function modelOf(lab, W, lang, st, file) {
-    const rc = lab.rc, w = lab.roomWords.words(lang), unit = st.unit, ok = file && !file.error ? file : null, both = countBoth(lab, st, ok);
+  function modelOf(lab, W, lang, st, file, lw = null) {
+    const rc = lab.rc, w = lab.roomWords.words(lang), unit = st.unit, ok = file && !file.error ? file : null, both = countBoth(lab, st, ok, lw);
     // the width of "Packing" in em, roughly (a Hangul letter one em, a space 0.3, the rest 0.58: on the wide side)
     const em = [...W.key.packing].reduce((n, c) => n + (c.charCodeAt(0) > 0x2e80 ? 1 : c === " " ? 0.3 : 0.58), 0);
     const view = { ...viewOf(rc, [both.now.room, both.then.room]), carry: st.now.carry, len: (m) => w.len(m, unit), unit, em };
@@ -446,7 +451,7 @@
       values: { now: Object.fromEntries(KEYS.map((k) => [k, valueText(k, st.now, unit)])), then: Object.fromEntries(KEYS.map((k) => [k, valueText(k, thenOf(st), unit)])) },
       counted: w.counted, carry: carryModel(W, w, rc, st, ok), packing: st.now.packing ?? "middle",
       // the pace as people count it: "I don't know" is best sellers beside packing there (question.js placesFor), when the file tells them
-      pace: paceModel(W, w, lab, st, ok, ok && !ok.oneDay && st.where === "unknown" ? rc.countRoom(both.now.room, ok.day, { rule: "sellers" }) : both.now.count),
+      pace: paceModel(W, w, lab, st, ok, ok && !ok.oneDay && st.where === "unknown" && !both.list ? rc.countRoom(both.now.room, ok.day, { rule: "sellers" }) : both.now.count),
     };
   }
 
@@ -575,6 +580,9 @@
     const nav = typeof navigator !== "undefined" ? navigator : null, locale = o.locale !== undefined ? o.locale : nav && ((nav.languages && nav.languages[0]) || nav.language);
     const st = startState(rc, o.address && loc ? loc.search : "", ok ? ok.products : 0, unitOf(locale, lang));
     let token = 0, cancel = null, settled = Promise.resolve(), drawn = null;
+    // The visitor's list (setList): { form: listForm's answer, lw: listWhere's or null }; not in the address.
+    let list = null;
+    const lwOf = () => (list && list.lw) || null;
     // "What if I change it?" is open when asked (or when the address holds a changed room); closed, the change is kept but not shown, counted or sent.
     let open = changed(st) || !!o.whatIf, otherOn = !!st.now.carry && !CARRY.some((c) => c.units === st.now.carry);
     const live = () => (open ? st : { ...st, change: {} });
@@ -716,13 +724,14 @@
     function payload() {
       const s = live(), t = changed(s) ? formOf(rc, thenOf(s)) : null;
       // guessed: the form's own first room for the file, until a number of it is changed (or the address had a room)
-      return { room: roomOf(rc, s.now), places: placesFor(s.where, ok), then: t && { ...t, carry: s.now.carry ?? null, pace: s.now.pace ?? null, ...(s.change.packing && !s.change.products && { packingFrom: s.now.packing || "middle" }),
+      const used = !!listOn(lab, lwOf(), s.now);
+      return { room: roomOf(rc, s.now), places: placesFor(s.where, ok), ...(used && { list: list.form.where }), ...(used && t && !s.change.products && listOn(lab, lwOf(), thenOf(s)) && { thenList: true }), then: t && { ...t, carry: s.now.carry ?? null, pace: s.now.pace ?? null, ...(s.change.packing && !s.change.products && { packingFrom: s.now.packing || "middle" }),
         // the seconds a pick are found in the room now (the same people): people count the changed room with them
-        ...(s.now.pace && { paceIn: { ...formOf(rc, s.now), ...(s.where && s.where !== "unknown" && { products: s.where }) } }) }, thenPlaces: s.change.products ? placesFor(s.change.products, ok) : null, unit: s.unit, guessed: !!s.guessed, thenWhere: s.change.products || null };
+        ...(s.now.pace && { paceIn: { ...formOf(rc, s.now), ...(s.where && s.where !== "unknown" && { products: s.where }) } }) }, thenPlaces: s.change.products ? placesFor(s.change.products, ok) : null, unit: s.unit, guessed: !!s.guessed && !used, thenWhere: s.change.products || null };
     }
 
     function update(typing) {
-      const s = live(), m = modelOf(lab, W, lang, s, file), w = lab.roomWords.words(lang), L = limitsOf(rc);
+      const s = live(), m = modelOf(lab, W, lang, s, file, lwOf()), w = lab.roomWords.words(lang), L = limitsOf(rc);
       intro.textContent = m.intro; note.textContent = m.note || ""; cannotP.textContent = m.cannot; countedP.textContent = ok ? m.counted : "";
       for (const b of unitButtons) b.setAttribute("aria-pressed", String(b.getAttribute("data-unit") === st.unit));
       for (const u of units) u.textContent = ` (${st.unit === "ft" ? "ft" : "m"})`;
@@ -786,14 +795,25 @@
           cancel = null;
           if (mine !== token) return done();
           let r;
-          try { r = lineOf(lab, lang, s, ok); } catch (e) { r = { kind: "error", text: W.countFailed(String(e && e.message || e)) }; }
+          try { r = lineOf(lab, lang, s, ok, lwOf()); } catch (e) { r = { kind: "error", text: W.countFailed(String(e && e.message || e)) }; }
           if (mine === token) { line.textContent = r.text; line.setAttribute("class", `rm-line rm-${r.kind}`); lineNote.textContent = r.notCarried ? W.carry.notCounted(String(carryOf(rc, s.now))) : ""; }
           done();
         }, 150);
       });
     }
+    // The list's text (null: removed) and parts, numbering, columns as people take them -> listForm's answer; read, it fills the room.
+    function setList(text, settings = {}) {
+      list = null;
+      if (text !== null && ok) {
+        const f = lab.listForm(text, ok.items, settings), L = limitsOf(rc);
+        list = { form: f, lw: f.ok ? lab.listWhere(text, ok.items, settings) : null };
+        if (f.ok) { Object.assign(st.now, { aisles: clamp(f.room.aisles, L.aisles), bays: clamp(f.room.bays.taken, L.bays), levels: clamp(f.room.shelves, L.levels), perShelf: clamp(f.room.perShelf, L.perShelf) }); st.guessed = false; }
+      }
+      update(null);
+      return list && list.form;
+    }
     update(null);
-    api = { ready: true, state: () => JSON.parse(JSON.stringify(st)), open: () => open, whatIf: () => { open = true; update(null); }, payload, model: () => drawn, settle: () => settled, element };
+    api = { ready: true, state: () => JSON.parse(JSON.stringify(st)), open: () => open, whatIf: () => { open = true; update(null); }, payload, setList, model: () => drawn, settle: () => settled, element };
     return api;
   }
 

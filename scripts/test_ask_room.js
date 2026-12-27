@@ -18,7 +18,8 @@ const Room = require("../src/ask/room.js");
 const { makeDoc } = require("./lib/fakeDom");
 const EN = require("../src/ask/room.words.en.js"), KO = require("../src/ask/room.words.ko.js");
 const { open } = require("../lab/lib/question");
-const lab = { rc: require("../lab/lib/roomCount"), rooms: require("../lab/lib/rooms"), roomWords: require("../lab/lib/roomWords"), pace: require("../lab/lib/pace"), readTable: require("../lab/lib/orders").readTable };
+const lab = { rc: require("../lab/lib/roomCount"), rooms: require("../lab/lib/rooms"), roomWords: require("../lab/lib/roomWords"), pace: require("../lab/lib/pace"), readTable: require("../lab/lib/orders").readTable,
+  ...require("../lab/lib/listForm"), ...require("../lab/lib/listPlace") }; // as src/ask/make/room_lab.js gives it to the page
 const rc = lab.rc, L = rc.LIMITS;
 let checks = 0;
 const ok = (cond, msg) => { assert.ok(cond, msg); checks++; };
@@ -327,6 +328,34 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
   }
 }
 
+// ---------- the visitor's list of where products stand ----------
+// Read (setList), it fills the room and is sent as payload.list while it is used (placed on the room now); payload.thenList
+// while it fits the changed room too and the products are not placed by another rule; the count places every product on
+// the shelf people place it on (lab/lib/listPlace.js); removed or not fitting, nothing of it is sent.
+{
+  const LIST = read("lab/samples/people/webshop_places.csv"), W = EN;
+  const p = page("webshop", { lang: "en", people: true }), more = (k) => p.press(p.doc.find((n) => n.attributes["aria-label"] === `${W.colThen}: ${W.fields[k].more}`));
+  const asked = p.api.setList(LIST);
+  ok(asked && !asked.ok && asked.parts && !p.api.payload().list && p.api.payload().guessed === true, "list: the parts question not asked, or the list sent before it is answered");
+  const parts = asked.parts.guess, f = p.api.setList(LIST, { parts }), st = p.api.state(), pay = p.api.payload();
+  ok(f.ok && st.now.aisles === 2 && st.now.bays === 4 && st.now.levels === 4 && st.now.perShelf === 2, `list: the room not filled from it: ${JSON.stringify(st.now)}`);
+  ok(pay.list && pay.list.text === LIST && pay.list.parts === parts && pay.guessed === false && !pay.thenList && !/list|places/.test(p.location.search), `list: not sent as read (${JSON.stringify(pay.list && { ...pay.list, text: pay.list.text.length })}), or in the address`);
+  const fl = Room.readOrders(lab, { text: FILES.webshop }), lw = lab.listWhere(LIST, fl.items, { parts }), both = Room.countBoth(lab, st, fl, lw);
+  const q = open({ text: FILES.webshop, encoding: null, where: { text: LIST } }, { room: (({ carry, pace, ...r }) => r)(pay.room), parts }, null), day = q.forDay(q.asks.at(-1));
+  const people = new Map(q.base("day.csv", day, { packers: 2 }).layout.placement.map(([id, x]) => [x, id])), pl = rc.placesOf(both.now.count.room, both.now.count.geometry);
+  const counted = new Map([...both.now.count.slotOf].map(([x, k]) => [x, pl.locs[Math.floor(k / both.now.count.room.productsPerShelf)].id]));
+  ok(both.list && people.size > 0 && JSON.stringify([...counted].sort()) === JSON.stringify([...people].sort()), `list: the form's count does not put the products where people put them (${counted.size} and ${people.size})`);
+  ok(day.room.data.where, "list: people did not use it");
+  more("length"); ok(p.api.payload().thenList === true && p.api.payload().list, `list: a longer aisle is not counted with the list (thenList ${p.api.payload().thenList})`);
+  const line = Room.lineOf(lab, "en", p.api.state(), fl, lw), plain = Room.lineOf(lab, "en", p.api.state(), fl);
+  ok(line.kind !== "refused" && line.text !== plain.text && p.one("rm-line").textContent === line.text, `list: the rooms tool's line not counted with it: "${line.text}" (without: "${plain.text}")`);
+  more("aisles"); ok(p.api.payload().list && p.api.payload().thenList === undefined, "list: a third aisle, which the list does not have, said to fit it");
+  p.api.setList(null); ok(!p.api.payload().list && p.api.payload().thenList === undefined, "list: removed, still sent");
+  const big = page("webshop", { lang: "en" }); big.api.setList(LIST, { parts });
+  big.press(big.doc.find((n) => n.attributes["aria-label"] === W.fields.aisles.more));
+  ok(!big.api.payload().list, "list: sent with a room of more aisles than it has (people would refuse it)");
+}
+
 // ---------- "What if" closed, the unit, the carry field, the limits sentence ----------
 for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
   const p = page("example", { lang, open: false }), hidden = (n) => n.hidden === true;
@@ -497,8 +526,9 @@ function timing() {
   // for "Try a change" (whatIf) and the changed room's people button; 74,000 (2026-12-27) for the question how fast people pick; 76,000
   // (2026-12-27) for "Packing" written only inside the walls, the bar in feet and the notes under the drawing; 77,000
   // (2026-12-27) for a slow pace counted and said, and what one line of the file is, beside the question; 79,000 (2026-12-27)
-  // for where the packing table stands (three choices, a ready change, the products kept on their shelves when it moves).
-  ok(bytes[0] + bytes[1] < 79000, `room.js and room.css are ${bytes[0] + bytes[1]} bytes, more than 79,000`);
+  // for where the packing table stands (three choices, a ready change, the products kept on their shelves when it moves); 81,000
+  // (2026-12-27) for the visitor's list of where products stand counted in both rooms and the line (its questions go in a file of their own).
+  ok(bytes[0] + bytes[1] < 81000, `room.js and room.css are ${bytes[0] + bytes[1]} bytes, more than 81,000`);
   console.log(`room.js ${bytes[0]} and room.css ${bytes[1]} bytes; a key press ${times[15].toFixed(1)} ms (median of 30, the example)`);
   console.log(`test_ask_room: ${checks} checks passed`);
 }
