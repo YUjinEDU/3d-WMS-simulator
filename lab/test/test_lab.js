@@ -169,7 +169,7 @@ test("orders: 50,000 rows read in under a few seconds, and a bigger file is refu
   const parseMs = Number(t1 - t0) / 1e6, readMs = Number(t2 - t1) / 1e6;
   assert.ok(parseMs < 3000 && readMs < 5000, `parse ${parseMs.toFixed(0)} ms, readOrders ${readMs.toFixed(0)} ms`);
   const big = readOrders(text + line(50000), stub);
-  assert.deepEqual([big.ok, big.waves.length, /50001 pairs.*up to 50000 per file.*Keep the rows of one day/.test(big.errors[0])], [false, 0, true]);
+  assert.deepEqual([big.ok, big.waves.length, /50001 units.*up to 50000 per file.*Keep the rows of one day/.test(big.errors[0])], [false, 0, true]);
 });
 
 // A workbook in a few lines: a zip with the parts the reader needs (the reader does not check CRCs, so they are left 0).
@@ -291,6 +291,44 @@ test("orderDay: a month with one busy day gives the day, the normal day and what
   const missing = splitDays(text, { day: "2027-04-01" });
   assert.deepEqual([missing.ok, /the file has no orders on 2027-04-01; its days are 2027-03-01, 2027-03-02/.test(missing.errors[0])], [false, true]);
   assert.throws(() => splitDays(text, { which: "tomorrow" }), /which must be/);
+});
+
+test("orderDay: the day of work: times round the clock wait at the start, a cutoff moves orders to the next day, none lost or doubled", () => {
+  const { splitDays } = require("../lib/orderDay");
+  const lines = (t) => t.replace(/\r/g, "").replace(/(\d\d:\d\d):00\b/g, "$1").trim().split("\n"); // 08:00 and 08:00:00 are read as the same minute
+  const ex = fs.readFileSync(path.join(__dirname, "../../src/ask/examples/footwear-2023-01-12.csv"), "utf8");
+  // The bundled example looks like a working day (07:36 to 11:30): nothing changes, not a byte.
+  const plain = splitDays(ex);
+  assert.deepEqual([plain.changed, plain.text === ex, plain.origin, plain.workday.roundTheClock, plain.workday.start, plain.workday.cutoff], [false, true, 456, false, null, null]);
+  // The same orders placed round the clock (as webshop.csv: 07:36 -> 00:10, 11:30 -> 23:40) give the engine the rows it gets when all of them wait at 08:00.
+  const round = splitDays(ex.replace(/ 07:3\d/g, " 00:10").replace(/ 11:(29|30)/g, " 23:40")), waiting = ex.replace(/ (07:3\d|11:29|11:30)/g, " 08:00");
+  assert.deepEqual([round.workday.roundTheClock, round.workday.assumed, round.workday.start, round.workday.cutoff, round.workday.carried, round.origin], [true, { start: true, cutoff: true }, 480, 480, 59, 480]);
+  assert.deepEqual(lines(round.text), lines(waiting));
+  // Moving every order placed before the start to any earlier time changes nothing.
+  for (const early of ["06:30", "03:00", "00:01"]) {
+    const moved = splitDays(ex.replace(/ 07:3\d/g, ` ${early}`), { start: 480 });
+    assert.deepEqual([lines(moved.text), moved.origin, moved.workday.roundTheClock], [lines(splitDays(ex, { start: 480 }).text), 480, false], early);
+  }
+  // A file cut by calendar day: five days, orders at 09:00, 14:00 and 16:30.
+  let week = "order,sku,qty,time\n", n = 0;
+  for (let d = 1; d <= 5; d++) for (const t of ["09:00", "14:00", "16:30"]) { n++; week += `N${n},A,1,2027-03-0${d} ${t}\nN${n},B,2,2027-03-0${d} ${t}\n`; }
+  const days = (r) => r.days.map((d) => [d.day, d.orders, d.units]);
+  // A cutoff at midnight changes nothing.
+  const cal = splitDays(week), midnight = splitDays(week, { cutoff: 0 });
+  assert.deepEqual(days(midnight), days(cal));
+  for (const d of cal.days) assert.equal(splitDays(week, { day: d.day, cutoff: 1440 }).text, splitDays(week, { day: d.day }).text, d.day);
+  // A cutoff at 15:00: the 16:30 orders go out the next day (the last one's makes a day of its own), every order once.
+  const cut = splitDays(week, { cutoff: 900 });
+  assert.deepEqual(days(cut), [["2027-03-01", 2, 6], ["2027-03-02", 3, 9], ["2027-03-03", 3, 9], ["2027-03-04", 3, 9], ["2027-03-05", 3, 9], ["2027-03-06", 1, 3]]);
+  assert.equal(cut.days.reduce((s, d) => s + d.orders, 0), 15);
+  const tue = splitDays(week, { cutoff: 900, day: "2027-03-02" });
+  assert.deepEqual([tue.origin, tue.workday.carried, lines(tue.text).slice(1).map((l) => l.split(",")[3])], [540, 1, ["2027-03-02 09:00", "2027-03-02 09:00", "2027-03-02 09:00", "2027-03-02 09:00", "2027-03-02 14:00", "2027-03-02 14:00"]]);
+  // One day with a cutoff: the late orders stand for last evening's and wait at the start; the day keeps every order.
+  const one = splitDays("order,sku,qty,time\n1,A,1,2027-03-01 09:00\n2,A,1,2027-03-01 16:30\n", { cutoff: 900, start: 480 });
+  assert.deepEqual([one.days.map((d) => d.orders), one.workday.carried, one.origin, lines(one.text).slice(1)], [[2], 1, 480, ["1,A,1,2027-03-01 09:00", "2,A,1,2027-03-01 08:00"]]);
+  // The line: more than 5 % of the orders between 22:00 and 06:00. One of 20 at night is a working day; two of 20 are round the clock.
+  const share = (k) => splitDays("order,sku,qty,time\n" + Array.from({ length: 20 }, (_, i) => `${i},A,1,2027-03-01 ${i < k ? "23:00" : "10:00"}`).join("\n") + "\n").workday;
+  assert.deepEqual([share(1).roundTheClock, share(1).nightPct, share(2).roundTheClock, share(2).nightPct], [false, 5, true, 10]);
 });
 
 test("orderDay: month-first dates over two days, an order over midnight, a first day half there, times before the start", () => {
@@ -651,6 +689,204 @@ test("columns: nothing is read wrong without a word: a planned date is not the o
   const total = []; let k = 0; for (const n of [3, 2, 3, 2, 4, 3]) { for (let j = 0; j < n; j++) total.push(`O${k},S${j},${n}`); k++; }
   assert.match(read("Order,SKU,Total Quantity", total).notes, /"Total Quantity" equals the number of rows of the order on every row/, "an order's total repeated on each row is said");
   assert.equal(read("Order,SKU,Qty", total.map((r) => r.replace(/,\d+$/, ",1"))).notes, "", "ones on every row are quantities");
+});
+
+test("locations: the open half of the exam for the location reader, its score written down (35 right, 0 wrong without a word), and the exam's own self-test", () => {
+  const run = (...a) => spawnSync(process.execPath, [path.join(__dirname, "exam_locations.js"), ...a], { encoding: "utf8" });
+  const open = path.join(__dirname, "locations_open.json"), me = path.join(__dirname, "../lib/locations.js");
+  const out = run(open, "--reader", me, "--json");
+  assert.equal(out.status, 0, out.stderr);
+  const s = JSON.parse(out.stdout);
+  // The rule of the exam on a half the reader has not seen: 0 wrong without a word, and right or asked in at least 80 %. This half was in view while the reader was made, so only the rule is held to it.
+  assert.equal(s.all.wrong, 0); assert.ok((s.all.right + s.all.asked) / s.all.n >= 0.8);
+  assert.deepEqual([s.all.n, s.all.right, s.all.asked, s.all.refused, s.all.wrong, s.all.crashed], [35, 35, 0, 0, 0, 0], "the score of the open half, as written in docs/data/locations.md");
+  assert.deepEqual([s.notLocations.n, s.notLocations.right], [10, 10], "every file that is not a location file is refused");
+  assert.equal(run("--self-test").status, 0, "the runner tells its three toy readers apart");
+});
+
+test("locations: columns by the parts of their names (product, place, quantity), the warehouse is no place, and an order file is not a location file", () => {
+  const { readLocations } = require("../lib/locations"), csv = (h, rows) => [h, ...rows].join("\n") + "\n", R = (n, f) => Array.from({ length: n }, (_, i) => f(i));
+  const cols = (r) => ["product", "place", "qty"].map((k) => (r.at[k] === undefined ? null : r.header[r.at[k]]));
+  // Layouts of systems that are not in the open half of the exam: the columns by their names, in the words of 12 languages.
+  const layouts = [
+    ["Fishbowl", "PartNumber,Location,Qty"], ["Extensiv", "PartName,Bin,QTY"], ["Linnworks", "SKU,Bin Rack,Stock Level"], ["Veeqo", "sku_code,location"],
+    ["Rackbeat", "Produktnummer,Lokasjon,Antall"], ["NetBaron", "Tuotenumero,Hylly,Määrä"], ["Upgates", "[PRODUCT_CODE],[STOCK_POSITION],[STOCK_QUANTITY]"],
+    ["OTO", "Ürün Kodu (SKU),Raf Adı (BinName),Miktar"], ["MoySklad", "Артикул,Склад,Ячейка,Количество"], ["iPOS", "Barcode,Rak,Stok awal"], ["yunc", "sku,shelf_code,quantity"],
+    ["Finago", "ProductNo,ProductStockLocation,ProductStockQty"], ["Omie", "Código do Produto,Local de Estoque,Quantidade"],
+    ["Contabilita", "codice del prodotto,codice dell'ubicazione di magazzino,quantità"], ["Shoptet", "Kód,Pozice ve skladu,Množství"], ["ShipHero", "Sku,Warehouse,Location,Quantity"],
+    ["Brightpearl", "SKU,Warehouse,Bin Location,On Hand"], ["Zoho", "Item ID,Item Name,Bin ID,Warehouse Name,Stock On Hand"], ["Sage", "Artikelnr,Lagerort,Lagerplatz,Bestand"],
+    ["Logiwa", "Item Code,Warehouse Code,Location Code,Available Qty"], ["Korean", "품번,로케이션,재고수량"], ["Japanese", "商品コード,棚番,在庫数"],
+  ];
+  const textOf = (header, p, l, q) => csv(header, R(8, (i) => header.split(",").map((h) => (h === p ? `SKU-${1000 + i * 7}` : h === l ? `${"ABC"[i % 3]}-0${1 + (i % 5)}-0${1 + (i % 3)}` : h === q ? String(5 + i) : /warehouse|склад/i.test(h) ? "Main" : "")).join(",")));
+  const truth = { PartNumber: ["PartNumber", "Location", "Qty"], PartName: ["PartName", "Bin", "QTY"], Sku: ["Sku", "Location", "Quantity"] };
+  const expect = {
+    "PartNumber,Location,Qty": ["PartNumber", "Location", "Qty"], "PartName,Bin,QTY": ["PartName", "Bin", "QTY"], "SKU,Bin Rack,Stock Level": ["SKU", "Bin Rack", "Stock Level"], "sku_code,location": ["sku_code", "location", null],
+    "Produktnummer,Lokasjon,Antall": ["Produktnummer", "Lokasjon", "Antall"], "Tuotenumero,Hylly,Määrä": ["Tuotenumero", "Hylly", "Määrä"], "[PRODUCT_CODE],[STOCK_POSITION],[STOCK_QUANTITY]": ["[PRODUCT_CODE]", "[STOCK_POSITION]", "[STOCK_QUANTITY]"],
+    "Ürün Kodu (SKU),Raf Adı (BinName),Miktar": ["Ürün Kodu (SKU)", "Raf Adı (BinName)", "Miktar"], "Артикул,Склад,Ячейка,Количество": ["Артикул", "Ячейка", "Количество"], "Barcode,Rak,Stok awal": ["Barcode", "Rak", "Stok awal"],
+    "sku,shelf_code,quantity": ["sku", "shelf_code", "quantity"], "ProductNo,ProductStockLocation,ProductStockQty": ["ProductNo", "ProductStockLocation", "ProductStockQty"],
+    "Código do Produto,Local de Estoque,Quantidade": ["Código do Produto", "Local de Estoque", "Quantidade"], "codice del prodotto,codice dell'ubicazione di magazzino,quantità": ["codice del prodotto", "codice dell'ubicazione di magazzino", "quantità"],
+    "Kód,Pozice ve skladu,Množství": ["Kód", "Pozice ve skladu", "Množství"], "Sku,Warehouse,Location,Quantity": ["Sku", "Location", "Quantity"], "SKU,Warehouse,Bin Location,On Hand": ["SKU", "Bin Location", "On Hand"],
+    "Item ID,Item Name,Bin ID,Warehouse Name,Stock On Hand": ["Item ID", "Bin ID", "Stock On Hand"], "Artikelnr,Lagerort,Lagerplatz,Bestand": ["Artikelnr", "Lagerplatz", "Bestand"],
+    "Item Code,Warehouse Code,Location Code,Available Qty": ["Item Code", "Location Code", "Available Qty"], "품번,로케이션,재고수량": ["품번", "로케이션", "재고수량"], "商品コード,棚番,在庫数": ["商品コード", "棚番", "在庫数"],
+  };
+  void truth;
+  let right = 0;
+  for (const [sys, header] of layouts) {
+    const [p, l, q] = expect[header], r = readLocations(textOf(header, p, l, q));
+    // Shoptet's "Kód" says only "code": the reader asks which column is the product, and does not guess.
+    if (sys === "Shoptet") { assert.equal(cols(r)[0], null); assert.ok(r.errors.length); assert.ok(r.ask.some((a) => a.field === "product" && a.candidates.some((c) => c.column === "Kód")), "Shoptet: asked, with the column named"); continue; }
+    assert.deepEqual(cols(r), [p, l, q], sys); right++;
+  }
+  assert.equal(right, layouts.length - 1);
+  // A column that is a warehouse is not the place; one place in every row is a warehouse; a product column that is a barcode and another that is an article number: one is read, and said.
+  assert.match(readLocations(csv("Item,Location,Quantity", R(8, (i) => `S${i},Main,${i + 5}`))).errors[0], /every row has the same place \("Main" in "Location"\): that is a warehouse/);
+  const two = readLocations(csv("Barkod,Name,Price,Stock,Location,SKU", R(8, (i) => `20834528${i},Shoe ${i},50,${i + 1},D-1${i}-33,S88${i}`)));
+  assert.deepEqual(cols(two), ["Barkod", "Location", "Stock"]); assert.match(two.warnings.join(" "), /Two columns hold a product: "Barkod" and "SKU"\. "Barkod" is read; if your orders name products by "SKU", say so with --column "sku=SKU"/);
+  assert.deepEqual(cols(readLocations(csv("Barkod,Name,Price,Stock,Location,SKU", R(8, (i) => `20834528${i},Shoe ${i},50,${i + 1},D-1${i}-33,S88${i}`)), { columns: { product: "SKU" } })), ["SKU", "Location", "Stock"], "the answer goes back in as columns");
+  assert.equal(cols(readLocations(csv("Handle,Location,Bin name,On hand (new)", R(8, (i) => `S${i},Shop location,Aisle${1 + (i % 3)}-Rack${i + 1},${i}`))))[0], "Handle", "Shopify calls the product its handle");
+  // A quantity is no condition; a title above the header is skipped; rows without a place are left out and counted.
+  const noQty = readLocations(["Stock list of March", "", "SKU;Lagerplatz;Bemerkung", ...R(6, (i) => `S${i};${i === 5 ? "" : `A-0${i}-01`};x`)].join("\n"));
+  assert.deepEqual(cols(noQty), ["SKU", "Lagerplatz", null]); assert.equal(noQty.items.length, 5);
+  assert.match(noQty.warnings.join(" "), /The header is on line 3/); assert.match(noQty.warnings.join(" "), /1 row has a product and no place and was left out \(line 9\)/); assert.match(noQty.warnings.join(" "), /No quantity column/);
+  // A file of orders is not a file of places, however its columns are called.
+  const orders = readLocations(csv("Order Number,Item Number,Item Location,Quantity", R(8, (i) => `${1000 + (i >> 1)},S${i},Berlin,1`)));
+  assert.match(orders.errors[0], /looks like a file of orders \(the column "Order Number" holds order numbers\)/);
+  assert.ok(readLocations(csv("Name,Parent,Number", R(8, (i) => `RM1-RACK${i}-SHELF1,Main,${i}`))).errors.length, "a list of places with no product is refused");
+  assert.ok(readLocations(csv("Artikelnummer;Grundpreis;Staffel 1", R(8, (i) => `S${i};5${i};4${i}`))).errors.length, "a price list is refused");
+  assert.throws(() => readLocations("a,b\n1,2\n", { columns: { size: "a" } }), /unknown field "size" for a location file/);
+});
+
+test("locations: the one question about the parts of a code, its answer, and a file that cannot be asked (no Korean or guess: only what the codes say)", () => {
+  const { readLocations } = require("../lib/locations"), csv = (h, rows) => [h, ...rows].join("\n") + "\n", R = (n, f) => Array.from({ length: n }, (_, i) => f(i));
+  const pad = (n) => String(n).padStart(2, "0");
+  const hy = R(24, (i) => `${"ABC"[i % 3]}-${pad(1 + (i % 8))}-${pad(1 + (i % 4))}`), text = csv("SKU,Bin,Qty", hy.map((c, i) => `S${i % 10},${c},${i + 1}`));
+  // 1. Codes with no labels: no parts, no silent guess, one question with the word aisle, in a shape a form can be made from.
+  const r = readLocations(text);
+  assert.deepEqual(r.errors, []); assert.deepEqual(r.parts, {}); assert.equal(r.codes.how, "unknown"); assert.equal(r.items.length, 24);
+  assert.match(r.question, /^"A-01-01", the first place of your file, is cut into "A", "01", "01"\. Which part is the aisle, which the bay \(the place along the aisle\) and which the shelf \(the level\)\? Any of them can be "it has none"\. My guess, to be confirmed: aisle "A", bay "01", shelf "01"\. Say so with places \{"aisle":0,"bay":1,"level":2\}/);
+  const a = r.ask.find((x) => x.field === "places");
+  assert.equal(a.kind, "parts"); assert.equal(a.code, "A-01-01"); assert.deepEqual(a.parts, ["A", "01", "01"]); assert.deepEqual(a.candidates, [], "the page's ask of columns ignores it");
+  assert.deepEqual(a.questions.map((q) => q.role), ["aisle", "bay", "level"]); assert.equal(a.questions[0].none, "it has none"); assert.deepEqual(a.questions[0].choices, [{ part: 0, text: "A" }, { part: 1, text: "01" }, { part: 2, text: "01" }]);
+  assert.deepEqual(a.option, { places: { aisle: 0, bay: 1, level: 2 } });
+  assert.equal(r.room.aisles, null); assert.equal(r.room.placesInUse, 24); assert.match(r.room.said.join(" "), /Aisles, bays and shelves can be counted when it is known which part of a code is which/);
+  // 2. The answer goes back in, and gives the parts of every code; "it has none" is an answer; an answer that does not fit is a sentence.
+  const b = readLocations(text, a.option);
+  assert.equal(b.question, undefined); assert.equal(b.ask.filter((x) => x.field === "places").length, 0); assert.equal(b.codes.how, "answer");
+  assert.equal(Object.keys(b.parts).length, 24); assert.deepEqual(b.parts["B-02-02"], { aisle: "B", bay: "02", level: "02", position: null });
+  assert.deepEqual([b.room.aisles, b.room.baysPerAisle, b.room.levels, b.room.shelvesAbove, b.room.placesInUse, b.room.products, b.room.productsPerPlace.max, b.room.productsWithSeveralPlaces], [3, { min: 8, median: 8, max: 8 }, 4, 1, 24, 10, 1, 10]);
+  const none = readLocations(text, { places: { aisle: 0, bay: 1, level: null } });
+  assert.equal(none.parts["A-01-01"].level, null); assert.equal(none.room.levels, null); assert.equal(none.room.aisles, 3);
+  assert.match(readLocations(text, { places: { aisle: 0, bay: 1 } }).errors[0], /places: "level" is not answered/);
+  assert.match(readLocations(text, { places: { aisle: 0, bay: 1, level: 7 } }).errors[0], /level = 7, but "A-01-01" has the parts "A", "01", "01" \(counted from 0\)/);
+  const joinedParts = readLocations(csv("SKU,Bin", R(8, (i) => `S${i},A${pad(i + 1)}-${pad(i + 2)}`)), { places: { aisle: [0, 1], bay: 2, level: null } }); // two parts together make the aisle
+  assert.deepEqual(joinedParts.parts["A01-02"], { aisle: "A01", bay: "02", level: null, position: null });
+  // 3. A code whose parts cannot be seen (digits with nothing between them): the question asks how many characters each part has, and proposes a cut.
+  const six = R(30, (i) => String(100000 + ((i * 37) % 90) * 1000 + (i % 7) * 10 + (i % 3))), sixText = csv("Artikelnummer;Lagerplatz;Anzahl", six.map((c, i) => `S${i % 9};${c};${i + 1}`));
+  const c6 = readLocations(sixText), k = c6.ask.find((x) => x.field === "places");
+  assert.equal(k.kind, "cut"); assert.deepEqual(k.best, { cut: [2, 2, 2], aisle: 0, bay: 1, level: 2 }); assert.deepEqual(k.parts, ["10", "00", "00"]);
+  assert.match(c6.question, /^The parts of "100000", the first place of your file, cannot be seen: it is 6 digits with nothing between them\. How many characters has the aisle, how many the bay and how many the shelf \(the level\)\? My proposal, to be confirmed: 2, 2 and 2/);
+  const c6b = readLocations(sixText, k.option);
+  assert.deepEqual(c6b.parts["104011"], { aisle: "10", bay: "40", level: "11", position: null }); assert.equal(c6b.question, undefined);
+  const mixed = readLocations(csv("SKU,Location", R(20, (i) => `S${i},0${1 + (i % 9)}A0${i % 9}01${i % 3}`))), kk = mixed.ask.find((x) => x.field === "places");
+  assert.equal(kk.kind, "cut"); assert.deepEqual(kk.best.cut, [2, 1, 2, 2, 1], "a letter stands on its own, the numbers go in pairs");
+  // 4. Codes that carry their labels are read, and confirmed with a question; one label alone is a name, not a part; a code that does not follow is listed and left out.
+  const lab = R(12, (i) => `Aisle${1 + (i % 3)}-Rack${1 + i}`).concat(["Bin 1", "RECEIVING"]), l = readLocations(csv("Handle,Location,Bin name,On hand (new)", lab.map((c, i) => `S${i % 6},Main,${c},${i + 1}`)));
+  assert.equal(l.codes.how, "labels"); assert.match(l.question, /^The codes carry their own labels, so I read "Aisle1-Rack1" as aisle\/bay\/shelf by them \(aisle = "1", bay = "1"\)\. Is that right\?/); assert.match(l.question, /aisle/); assert.deepEqual(l.parts["Aisle2-Rack2"], { aisle: "2", bay: "2", level: null, position: null });
+  assert.deepEqual(l.codes.notFollowing, ["Bin 1", "RECEIVING"]); assert.match(l.warnings.join(" "), /2 of 14 codes do not look like the others: "Bin 1", "RECEIVING"\. They are left out of the parts/);
+  assert.equal(l.room.aisles, 3); assert.match(l.room.said.join(" "), /2 codes do not look like the others \("Bin 1", "RECEIVING"\)/); assert.equal(l.items.length, 14, "their rows stay");
+  const rm = readLocations(csv("Product code,Bin location,Physical QOH", R(6, (i) => `S${i},RM${1 + (i % 3)}-RACK${i + 2}-SHELF${1 + (i % 2)},${i + 1}`)));
+  assert.deepEqual(rm.parts["RM2-RACK3-SHELF2"], { aisle: null, bay: "3", level: "2", position: null }, "a room is none of the four");
+  const de = readLocations(csv("Artikelnummer;Lagerplatz", R(6, (i) => `S${i};Gang ${1 + (i % 2)} Regal ${i + 1} Ebene ${1 + (i % 3)}`)));
+  assert.deepEqual(de.parts["Gang 2 Regal 2 Ebene 2"], { aisle: "2", bay: "2", level: "2", position: null }, "Gang, Regal, Ebene");
+  const odoo = readLocations(csv("Location,Product/ID,Quantity", R(10, (i) => `WH/Stock/Shelf ${i + 1},S${i},3`)));
+  assert.equal(odoo.codes.how, "unknown"); assert.deepEqual(odoo.parts, {}); assert.match(odoo.question, /aisle/); assert.doesNotMatch(odoo.question, /My guess/, "one part that changes is no ground for a guess");
+  // 5. Places that are names (no structure at all) still ask, and can answer that there is none.
+  const names = readLocations(csv("SKU,Ubicazione,Quantità", R(8, (i) => `S${i},Scaffale ${"ABC"[i % 3]},${i}`)));
+  assert.match(names.question, /Which part is the aisle/);
+  const noneAtAll = readLocations(csv("SKU,Ubicazione,Quantità", R(8, (i) => `S${i},Scaffale ${"ABC"[i % 3]},${i}`)), { places: { aisle: null, bay: null, level: null } });
+  assert.equal(noneAtAll.room.aisles, null); assert.equal(noneAtAll.question, undefined);
+});
+
+test("locations: the room as the file says it, and the join with an order file (below 90 % said, below half refused with a likely reason)", () => {
+  const { readLocations, joinOrders } = require("../lib/locations"), csv = (h, rows) => [h, ...rows].join("\n") + "\n", R = (n, f) => Array.from({ length: n }, (_, i) => f(i));
+  const pad = (n, w = 2) => String(n).padStart(w, "0"), answer = { places: { aisle: 0, bay: 1, level: 2 } };
+  // Aisles A to D, 10 bays each, 3 shelves; 120 places, 100 products, 20 of them in two places.
+  const places = [];
+  for (const a of "ABCD") for (let b = 1; b <= 10; b++) for (let s = 1; s <= 3; s++) places.push(`${a}-${pad(b)}-${pad(s)}`);
+  const loc = readLocations(csv("SKU,EAN,Bin,Qty", [...R(100, (i) => `S${pad(i, 4)},40000${100 + i},${places[i]},${i + 1}`), ...R(20, (i) => `S${pad(i, 4)},40000${100 + i},${places[100 + i]},3`)]), answer);
+  assert.deepEqual([loc.room.aisles, loc.room.baysPerAisle, loc.room.levels, loc.room.shelvesAbove, loc.room.placesInUse, loc.room.products, loc.room.productsWithSeveralPlaces, loc.room.productsPerPlace.max], [4, { min: 10, median: 10, max: 10 }, 3, 3, 120, 100, 20, 1]);
+  assert.equal(loc.room.said[0], "120 places hold products, in 4 aisles, 10 bays along an aisle, up to 3 shelves one above the other.");
+  assert.equal(loc.room.said[1], "100 products: 20 stand in more than one place; the busiest place holds 1.");
+  const order = (f, n = 60) => csv("Order,SKU,Qty", R(n, (i) => `O${i >> 1},${f(i)},1`));
+  // All ordered products have a place.
+  const all = joinOrders(loc, order((i) => `S${pad(i % 40, 4)}`));
+  assert.equal(all.ok, true); assert.deepEqual(all.errors, []); assert.deepEqual([all.ordered.products, all.ordered.rows, all.withPlace.products, all.withPlace.share, all.without.rows], [40, 60, 40, 1, 0]);
+  assert.equal(all.said[0], "40 of the 40 products you ordered have a place (100 % of the 60 order rows). Every trip falls on a product with a place.");
+  // 80 %: said loudly, the first five without a place named.
+  const most = joinOrders(loc, order((i) => (i % 5 === 4 ? `X${i}` : `S${pad(i % 40, 4)}`)));
+  assert.equal(most.ok, true); assert.equal(most.withPlace.share, 0.8); assert.deepEqual([most.without.products, most.without.rows], [12, 12]); assert.equal(most.without.first.length, 5);
+  assert.match(most.said.join(" "), /12 trips fall on 12 products without one, the first 5: "X\d+"/); assert.match(most.warnings[0], /^Only 80 % of your order rows have a place: the other 20 % cannot be put in "your room"\./);
+  // Below half: refused, with the likely reason. Another column of the location file would match.
+  const ean = joinOrders(loc, order((i) => `40000${100 + (i % 40)}`));
+  assert.equal(ean.ok, false); assert.match(ean.errors[0], /^Only 0 % of your order rows have a place in the location file, so the two files probably do not name products the same way/);
+  assert.match(ean.errors[0], /The column "EAN" of your location file would match 100 %: is that the product\? Say so with --column "product=EAN"\./); assert.deepEqual(ean.other.map((o) => o.column), ["EAN"]);
+  assert.match(joinOrders(loc, order((i) => `Z${i}`)).errors[0], /No other column of your location file matches better\./);
+  // Leading zeros lost by a spreadsheet, on either side: the join says so, and which way matches.
+  const z = readLocations(csv("SKU,Bin,Qty", R(30, (i) => `${pad(i + 1, 6)},${places[i]},${i + 1}`)), answer);
+  const lost = joinOrders(z, order((i) => String(1 + (i % 30))));
+  assert.equal(lost.ok, true); assert.equal(lost.matchedBy, "without the zeros in front"); assert.match(lost.said[0], /match only when the zeros in front are left out \(a spreadsheet drops them\): 100 % of your order rows against 0 % as written/);
+  const lostOther = readLocations(csv("SKU,Bin,Qty", R(30, (i) => `${i + 1},${places[i]},${i + 1}`)), answer);
+  assert.equal(joinOrders(lostOther, order((i) => pad(1 + (i % 30), 6))).matchedBy, "without the zeros in front");
+  // Not readable orders, and a location file that was refused, are sentences.
+  assert.match(joinOrders(loc, "Order,Qty\n1,2\n").errors[0], /the order file cannot be read yet/);
+  assert.match(joinOrders({ items: [] }, order((i) => `S${i}`)).errors[0], /the location file has no rows/);
+});
+
+test("locations: never a guess without a word: labelled codes are confirmed, two widths and short codes are asked and listed, a data row is no header, a shelf list is no product list, a warehouse has a rival, a workbook gets its sheet", async () => {
+  const { readLocations, joinOrders, looksLikeLocations } = require("../lib/locations"), { readTable } = require("../lib/orders"), { toCsv } = require("../lib/xlsx");
+  const csv = (h, rows) => [h, ...rows].join("\n") + "\n", R = (n, f) => Array.from({ length: n }, (_, i) => f(i)), pad = (n, w = 2) => String(n).padStart(w, "0");
+  // 1. Labels in the codes are read, and still asked: the question has the word aisle and the reading as it was made.
+  const lab = readLocations(csv("SKU,Bin", R(20, (i) => `S${i},Aisle ${1 + (i % 4)} Rack ${pad(1 + (i % 5))} Shelf ${1 + (i % 3)}`)));
+  assert.equal(lab.codes.how, "labels"); assert.equal(lab.parts["Aisle 1 Rack 01 Shelf 1"].bay, "01");
+  assert.match(lab.question, /^The codes carry their own labels, so I read "Aisle 1 Rack 01 Shelf 1" as aisle\/bay\/shelf by them \(aisle = "1", bay = "01", shelf = "1"\)\. Is that right\?/);
+  assert.equal(lab.ask.at(-1).kind, "confirm"); assert.match(lab.warnings.at(-1), /read by them: aisle, bay, level/);
+  // 2. Digits of two widths, and runs of 4: the cut is asked, and a code as long as the cut says is read; the others are listed, not dropped.
+  const wide = readLocations(csv("SKU,Bin,Qty", [...R(12, (i) => `S${i},${103000 + i * 7},1`), ...R(4, (i) => `T${i},${94000 + i},1`)]));
+  assert.equal(wide.ask.at(-1).kind, "cut"); assert.match(wide.question, /aisle/);
+  const cut = readLocations(csv("SKU,Bin,Qty", [...R(12, (i) => `S${i},${103000 + i * 7},1`), ...R(4, (i) => `T${i},${94000 + i},1`)]), { places: { cut: [2, 2, 2], aisle: 0, bay: 1, level: 2 } });
+  assert.deepEqual([cut.errors, cut.codes.how, cut.codes.notFollowing.length, Object.keys(cut.parts).length], [[], "answer", 4, 12]);
+  assert.match(cut.warnings.join(" "), /4 of 16 codes do not look like the others/);
+  const longer = readLocations(csv("SKU,Bin", R(8, (i) => `S${i},${482900 + i}`)), { places: { cut: [2, 2], aisle: 0, bay: 1, level: null } });
+  assert.deepEqual([longer.codes.how, Object.keys(longer.parts).length, longer.codes.notFollowing.length], ["answer", 0, 8], "a cut shorter than the codes leaves them out and says so");
+  // 3. A data row is not a header: the first line names a place only, so the product is asked, not taken from the first row of data.
+  const x = readLocations(csv("nummer;lagerzahl;lager_platz", R(12, (i) => `SKU-${1000 + i * 7};;Lagerplatz${11 + i * 3}`)));
+  assert.deepEqual([x.header, x.items.length, /^Is the product in "nummer"/.test(x.errors[0])], [["nummer", "lagerzahl", "lager_platz"], 0, true]);
+  // 4. A list of shelves with their barcodes has no product: asked, unless the visitor says it is one.
+  const shelves = csv("Raf Adı,Satır Index,Barkod", R(12, (i) => `R${i + 1},${i % 4 + 1},${8690000000000 + i * 13}`));
+  assert.match(readLocations(shelves).errors[0], /^Is "Barkod" the product, or the barcode of the shelf\?/);
+  assert.equal(readLocations(shelves, { columns: { product: "Barkod" } }).errors.length, 0);
+  assert.equal(readLocations(csv("Barkod,Raf Adı,Stok", R(12, (i) => `${8690000000000 + i * 13},R${i + 1},4`))).errors.length, 0, "with a quantity it is a list of products");
+  // 5. A warehouse in the column read as the place, and the bins in another column: the other column is offered.
+  const two = readLocations(csv("Item,Location,Sublocation", R(12, (i) => `S${i},Main Warehouse,A-${pad(1 + i % 4)}-${pad(1 + i % 3)}`)));
+  assert.match(two.errors[0], /every row has the same place \("Main Warehouse" in "Location"\).* Is the place in "Sublocation" \(A-01-01, A-02-02, A-03-03\)\? Add --column "place=Sublocation" to say so\.$/);
+  assert.equal(two.ask.at(-1).option.place, "Sublocation");
+  // 6. The columns left out are named: two columns with a quantity, and a shelf barcode beside the SKU.
+  const seen = readLocations(csv("SKU,Barcode,Bin,Qty on hand,Qty available", R(8, (i) => `S${i},400000${i},A-0${1 + i % 4}-01,${i + 5},${i + 3}`)));
+  assert.match(seen.warnings.join(" "), /Your file was read as: .*also in the file, not used: /);
+  // 7. Month names are no product, in either reader (the word JAN is not a product word of its own).
+  const months = "Jan,Feb,Mar,Bin\n5,6,7,A-01-01\n3,4,2,A-01-02\n8,1,1,B-02-01\n4,4,4,B-02-02\n1,2,3,C-03-01\n9,8,7,C-03-02\n";
+  assert.match(readLocations(months).errors[0], /no product column found/);
+  assert.equal(readTable("Order,Jan,Feb,Mar,Date\n1,5,6,7,2026-01-01\n1,3,4,2,2026-01-01\n").at.sku, undefined);
+  // 8. The join says what it did not do: with no table passed on (a JSON round trip) it does not claim to have looked at other columns.
+  const loc = readLocations(csv("SKU,Bin,Qty", R(20, (i) => `S${pad(i, 3)},A-01-${pad(i + 1)},1`)));
+  const back = JSON.parse(JSON.stringify(loc)), orders = csv("Order,SKU,Qty,Date", R(20, (i) => `${i},X${i},1,2026-01-01`));
+  assert.match(joinOrders(back, orders).errors[0], /I did not look at the other columns of your location file/);
+  // 9. A workbook with a sheet of notes and a sheet of stock: the sheet with a product and a place is read.
+  const inline = (ref, v) => `<c r="${ref}" t="inlineStr"><is><t>${v}</t></is></c>`;
+  const bytes = workbook([{ name: "Notes", rows: `<row r="1">${inline("A1", "Stock list, June")}</row>` },
+    { name: "Stock", rows: `<row r="1">${inline("A1", "SKU")}${inline("B1", "Bin")}${inline("C1", "Qty")}</row><row r="2">${inline("A2", "S1")}${inline("B2", "A-01-01")}<c r="C2"><v>4</v></c></row>` }]);
+  const sheet = toCsv(bytes, looksLikeLocations);
+  assert.equal(sheet.sheet, "Stock"); assert.deepEqual(readLocations(sheet.text).items, [{ product: "S1", place: "A-01-01", qty: 4 }]);
 });
 
 test("columns: names are read by their parts in eleven languages, the cells break ties, and what is not clear is asked with the setting that settles it", () => {
@@ -1199,6 +1435,31 @@ test("people: without packers the answer finds both numbers, fewest people first
   assert.ok(tail.seen.length <= 22, `${tail.seen.length} trials`);
 });
 
+test("people: hours paid in every row, a crew with 3 people fewer within 30 min named, the two-day headline with packers", () => {
+  const { decision, words } = ask(Q(), byPickers);
+  // Hours paid: (pickers + packers) x the time from the start to the last order packed, as data and as a column.
+  for (const r of decision.rows) if (r.packed) assert.equal(r.hoursPaid, Math.round((r.pickers + 4) * r.packed.mean / 60 * 10) / 10);
+  const col = words.table.columns.indexOf("Hours paid");
+  assert.equal(col, 4);
+  assert.ok(words.table.rows.every((r) => r[col] === "–" || /^\d+\.\d h$/.test(r[col])), words.table.rows.map((r) => r[col]).join(" "));
+  assert.match(words.table.note, /Hours paid: pickers and packers together, times the time from the start to the last order packed\./);
+  // The crew named: the fewest people of those tried with 3 or more fewer and within 30 min, then the earliest; none otherwise.
+  const crewRow = (pickers, packers, mean, tried = 3) => ({ ok: true, pickers, packers, packed: { mean }, tried });
+  const answer = { packed: { mean: 300 } };
+  assert.deepEqual(crew.fewerPeopleOf(7, 6, answer, [crewRow(7, 6, 300), crewRow(6, 6, 305), crewRow(5, 4, 322, 1), crewRow(6, 4, 310), crewRow(4, 4, 340)]),
+    { pickers: 5, packers: 4, fewer: 4, later: 22, packed: { mean: 322 }, tries: 1 });
+  assert.equal(crew.fewerPeopleOf(7, 6, answer, [crewRow(6, 5, 301), crewRow(4, 4, 331)]), null); // 2 fewer is not enough; 31 min is not within 30
+  const said = render({ ...decision, fewerPeople: { pickers: 5, packers: 4, fewer: 4, later: 22, packed: { mean: 322 }, tries: 1 } }, { origin: 480, deadline: null, lastArrival: 0, seeds: 3, hi: 8, hours: 8, packers: 4, file: [] });
+  assert.match(said.answer, / With 5 pickers and 4 packers, 4 people fewer, the last order is packed 22 min later \(one try\)\./);
+  assert.match(render({ ...decision, fewerPeople: { pickers: 5, packers: 4, fewer: 4, later: 22, tries: 3 } }, { origin: 480, deadline: null, lastArrival: 0, seeds: 3, hi: 8, hours: 8, packers: 4, file: [] }, "ko").answer, /피커 5명과 포장 인원 4명이면 4명 적고, 마지막 주문은 22분 늦게 포장됩니다\./);
+  // The headline over two days names the packers the tool found, in both languages; the user's own packers are not repeated.
+  const { headline } = require("../lib/crewDays"), part = (role, day, units, pickers, packers, found) => ({ role, day, units, decision: { recommended: pickers, packers, packersFound: found, mode: "knee", limit: { kind: "pickers" } } });
+  assert.equal(headline([part("normal", "2027-03-12", 3412, 2, 1, true), part("busiest", "2027-11-27", 46338, 6, 3, true)], { hi: 8 }), "On a normal day (12 March, 3,412 units) 2 pickers and 1 packer are enough; on your busiest day (27 November, 46,338 units) you need 6 pickers and 3 packers.");
+  assert.equal(headline([part("normal", "2027-03-12", 3412, 2, 1, true), part("busiest", "2027-11-27", 46338, 6, 3, true)], { hi: 8 }, "ko"), "평소 하루(3월 12일, 3,412개)에는 피커 2명과 포장 인원 1명이면 충분합니다. 가장 바쁜 날(11월 27일, 46,338개)에는 피커 6명과 포장 인원 3명이 필요합니다.");
+  assert.equal(headline([part("normal", "2027-03-12", 3412, 3, 2, true), part("busiest", "2027-11-27", 9000, 3, 2, true)], { hi: 8 }), "3 pickers and 2 packers are enough on a normal day (12 March, 3,412 units) and on your busiest day (27 November, 9,000 units) alike.");
+  assert.equal(headline([part("normal", "2027-03-12", 3412, 2, 4, false), part("busiest", "2027-11-27", 46338, 6, 4, false)], { hi: 8 }), "On a normal day (12 March, 3,412 units) 2 pickers are enough; on your busiest day (27 November, 46,338 units) you need 6.");
+});
+
 test("people: one person is enough when nobody saves anything, and a stuck run is reported, not averaged", () => {
   const model = (p, k, seed) => ({ lastArrival: 40, waitingAtLastArrival: 0, pickedAt: 46 + seed, packedAt: 50 + seed, ...(p === 7 && seed === 1 && { status: "stuck" }) });
   const { decision, words } = ask(Q(), model);
@@ -1305,7 +1566,7 @@ test("people: how many fit in a shoe box sets the trolley's space and the carton
   assert.throws(() => validate({ file: "x.csv", itemSize: "hand" }, schema), /itemSize/); // no alias: nobody used it
   const { decision } = ask(Q(), byPickers), ctx = { origin: null, deadline: null, lastArrival: 0, seeds: 3, hi: 8, hours: 8, packers: 4, start: null, clamped: 0, linesPerWave: 24, waveWindowMin: 30 };
   const said = (e) => render(decision, { ...ctx, file: (w) => [w.space(e.perShoeBox ?? null, e.unitsPerBox ?? 1), w.waves(e.linesPerWave ?? 24, 30, e.unitsPerBox ?? 1)] }).assumptions.join("\n"); // the file's sentences come from question.js
-  assert.match(said({}), /Each item takes the space of a shoe box on the trolley \(33 x 20 x 12 cm\), as nothing else was said\. If yours are smaller, give perShoeBox, how many fit in a shoe box: a trip takes more of them, and fewer people are needed\./);
+  assert.match(said({}), /Each item takes the space of a shoe box on the trolley \(33 x 20 x 12 cm\), as nothing else was said\. If yours are smaller and several fit in a shoe box, a trip takes more of them, and fewer people are needed\./);
   assert.match(said({}), /A pick trip ends when 24 units or 30 min of orders have come in, or when the trolley is full \(27 pieces in 27 shoe-box places, 8 orders\), whichever is first/);
   const four = said({ perShoeBox: 4, unitsPerBox: 4, linesPerWave: 96 });
   assert.match(four, /4 items fit where one shoe box \(33 x 20 x 12 cm\) goes on the trolley, as you said; a parcel or carton holds 4 times as many too\./);
@@ -1335,7 +1596,7 @@ test("people: the orders that end the day, from the order clock: how many came i
   const words = render(decision, { origin: 457, deadline: null, lastArrival: 233, seeds: 3, hi: 8, hours: 8, packers: 4, timeColumn: "time", start: null, clamped: 0, linesPerWave: 24, waveWindowMin: 30 });
   // One time (the arrival), and of the last order's time only the part that is more than half of it (45 of 75 min).
   // 8 pickers (one try) finish 7 min before 3 on the same try: said as a number, not as "no earlier".
-  assert.match(words.limit, /^49 orders come in together at 11:30, and the last of them waits 45 min for a free picker\. Even 8 pickers finish only 7 min earlier\.$/);
+  assert.match(words.limit, /^49 orders come in together at 11:30, and the last of them waits 45 min for a free picker\. Even 8 pickers finish only 7 min earlier, on the one try made with them\.$/);
   const ko = { ...require("../lib/crewWords").words("en"), ...require("../lib/crewWords.ko.js") };
   assert.deepEqual([ko.evenTop(ko, 8, 7.2), ko.evenTop(ko, 8, 0.4)], ["피커 8명도 7분 일찍 끝날 뿐입니다.", "피커 8명도 더 일찍 끝나지 않습니다."]);
   assert.doesNotMatch(words.limit, /already being picked|set by the orders themselves|12:2/);
@@ -1521,15 +1782,16 @@ test("people in a terminal: at most 80 columns, the range and the aisles kept, t
       assert.ok(!/[^\x00-\x7f]/.test(own.replace(/"[^"]*"/g, "")), `${name}: a sign that is not ASCII:\n${t}`);
       for (const p of parts.filter((x) => x.table)) {
         assert.ok(t.includes(p.answer.split(" ").slice(0, 6).join(" ")), `${name}: the answer is missing`);
-        const range = p.table.rows.find((r) => / to /.test(r[4]))[4].replace(" to ", "-");
-        assert.ok(t.includes(range) && t.includes(p.table.rows[0][6]), `${name} ${width}: range or aisles missing:\n${t}`);
+        const col = (re) => { const i = p.table.columns.findIndex((c) => re.test(c)); assert.ok(i >= 0, `no column ${re} in ${p.table.columns}`); return i; };
+        const tried = col(/earliest|range/i), aisles = col(/aisle/i), range = p.table.rows.find((r) => / to /.test(r[tried]))[tried].replace(" to ", "-");
+        assert.ok(t.includes(range) && t.includes(p.table.rows[0][aisles]), `${name} ${width}: range or aisles missing:\n${t}`);
       }
       const assumed = [...new Set(parts.flatMap((p) => p.assumptions ?? []))];
       if (screen) assert.match(t, new RegExp(`${assumed.length} points in all[^]*--all`)), assert.ok(!t.includes(assumed.at(-1)));
       else assert.ok(assumed.every((x) => t.replace(/\n\s*/g, " ").includes(x.replace(/\u2013/g, "-"))), `${name}: an assumption is missing`);
     }
     // At 80 columns the table is a table, its heading one line of short words.
-    assert.match(page(a, { width: 80 }), /\nPickers  Packers  Picked  Packed  Range +Saved +Aisles +Tries\n/);
+    assert.match(page(a, { width: 80 }), /\nPickers  Packers  Picked  Packed  Hours paid  Range +Saved +Aisles +Tries\n/);
   }
   // The answer itself, the first thing on the page after how the file was read.
   const a = saved("example"), first = page(a, { width: 80, screen: true }).split("\n").slice(0, 10).join(" ");
@@ -1597,7 +1859,8 @@ test("command line: --column, text from check_orders, exit codes and messages fo
   const { TOOLS } = require("../lib/tools"), { fields, PAGES } = require("../lib/toolHelp");
   for (const t of TOOLS) {
     const h = cli(t.name, "--help").stdout, takes = new Set([...fields(t), "out", "json", "jobs", "column", ...(t.name === "people" ? ["all"] : [])]);
-    assert.ok(h.split("\n").every((l) => l.length <= 80) && !/^\s*\{/m.test(h), `${t.name} --help:\n${h}`);
+    // words wrap at 80; a command to copy stays on one line
+    assert.ok(h.split("\n").every((l) => l.length <= 80 || l.startsWith(`  node lab/cli.js ${t.name} `)) && !/^\s*\{/m.test(h), `${t.name} --help:\n${h}`);
     for (const k of fields(t)) assert.ok(h.includes("--" + k + " ") || h.includes("--" + k + ",") || h.includes("--" + k + ".") || h.includes(`  ${k} `), `${t.name} --help does not name ${k}`);
     for (const [k] of PAGES[t.name]?.options ?? []) assert.ok(takes.has(k), `${t.name} --help lists --${k}, which it does not take`);
     assert.deepEqual(JSON.parse(cli(t.name, "--schema").stdout), t.schema);

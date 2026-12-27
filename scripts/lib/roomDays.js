@@ -31,11 +31,7 @@ function load(file, { products = "all", boxes = "given" } = {}) {
   return { inputs: rc.dayInputs(items), note };
 }
 
-/** Every day but the first and the last, `n` of them evenly spaced (index round((k + 0.5) * days / n)); a file of one or two days: all. */
-function chooseDays(inputs, n) {
-  const dated = inputs.days.filter((d) => d.day !== null), inner = dated.length > 2 ? dated.slice(1, -1) : inputs.days;
-  return { dated, chosen: inner.length <= n ? inner : Array.from({ length: n }, (_, k) => inner[Math.min(inner.length - 1, Math.round((k + 0.5) * inner.length / n))]) };
-}
+const { chooseDays } = rc; // every day but the first and the last, n of them evenly spaced (lab/lib/roomCount.js)
 
 /** The room now: `aisles` aisles of `bays` bays, 1.5 m clear, 6 products a shelf, the fewest shelves (up to 6) that hold every product; then more products a shelf. */
 function nowRoom(products, aisles = 8, bays = 10) {

@@ -24,6 +24,7 @@
   },
   "addsUp": null,
   "earliest": null,
+  "fewerPeople": null,
   "fewerPackers": null,
   "nearBelow": null,
   "limit": {
@@ -120,6 +121,7 @@
      "min": 0.8,
      "max": 0.8
     },
+    "hoursPaid": 46.4,
     "savedByLast": null,
     "savedOnAllTries": false,
     "meets": false,
@@ -160,6 +162,7 @@
      "min": 0.8,
      "max": 0.8
     },
+    "hoursPaid": 45.5,
     "savedByLast": {
      "mean": 45,
      "min": 45,
@@ -208,6 +211,7 @@
      "min": 0.8,
      "max": 0.8
     },
+    "hoursPaid": 45.5,
     "savedByLast": {
      "mean": 30,
      "min": 30,
@@ -256,6 +260,7 @@
      "min": 0.8,
      "max": 0.8
     },
+    "hoursPaid": 47.1,
     "savedByLast": null,
     "savedOnAllTries": false,
     "meets": false,
@@ -278,6 +283,8 @@
    "littleShare": 0.05,
    "littleMax": 15,
    "packTailMin": 10,
+   "fewerPeople": 3,
+   "fewerWithinMin": 30,
    "shortMaxPct": 2,
    "little": 15,
    "given": null

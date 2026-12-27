@@ -41,6 +41,8 @@ const help = () => `Warehouse lab: drop in a day of orders, see what happens bef
       how the file is read, before anything runs
   ${CMD} why orders.csv --pickers 2
       why the last order is packed when it is
+  ${CMD} rooms orders.csv --now "aisles=8 length=12 shelves=5" --then aisles=9
+      whether a change to the room makes people walk less (a count, no sim)
 
 The file is CSV or Excel, one row per order line. Options:
   --column "order=Order No"   which column is which: order, sku, qty, time
@@ -158,7 +160,7 @@ const options = (tool, plain) => {
   const top = Object.keys(tool.schema.properties || {}), orders = tool.schema.properties?.orders?.properties;
   return plain ? [...top, ...Object.keys(orders || {})].filter((k) => k !== "file" && k !== "orders") : top;
 };
-const EXAMPLE = { deadline: "11:30", start: "08:00", day: "2026-03-05", which: "busiest", pickers: "3", minPickers: "2", maxPickers: "6", packers: "3", seeds: "1,2,3", perShoeBox: "2", unitSec: "4.3", little: "10", skuMapping: "by-demand", dateOrder: "dmy", columns: "'{\"order\": \"Nr\"}'" };
+const EXAMPLE = { deadline: "11:30", start: "08:00", cutoff: "15:00", day: "2026-03-05", which: "busiest", pickers: "3", minPickers: "2", maxPickers: "6", packers: "3", seeds: "1,2,3", perShoeBox: "2", unitSec: "4.3", little: "10", skuMapping: "by-demand", dateOrder: "dmy", now: '"aisles=8 length=12 shelves=5"', then: '"aisles=9 length=10.8"', products: "800", pass: "no", columns: "'{\"order\": \"Nr\"}'" };
 // An option the tool does not take: the nearest it does (--column among them), else where the list is; one line either way.
 function unknownOption(arg, tool, first, takes = tool ? options(tool, !!tool.fromFile) : []) {
   if (!tool) return wrong(`unknown option ${arg}.${first ? ` Start with a tool: ${CMD} people orders.csv` : ""}`);
@@ -250,7 +252,7 @@ async function main(argv) {
   try { check(tool.schema, request, name); } catch (e) { throw wrong(plain ? refusedValue(tool, fields, e) : `${e.message}. ${CMD} ${name} --help shows what it takes.`); }
   // Ctrl+C: say what is kept. Trials that finished are saved one by one and are not run again when the same is asked.
   process.once("SIGINT", () => { process.stderr.write("\nStopped. Trials that finished are kept; ask the same again and it goes on from there.\n"); process.exit(130); });
-  const answer = await call(name, request, { baseDir, ...(jobs && { jobs }), onProgress: (done, total) => process.stderr.write(`${done} of ${total} tries done\n`) });
+  const answer = await call(name, request, { baseDir, cmd: CMD, fileShown: plain ? quote(arg) : undefined, ...(jobs && { jobs }), onProgress: (done, total) => process.stderr.write(`${done} of ${total} tries done\n`) });
   // Text for a plain file (people and why write their own; check_orders in checkWords.js); JSON with --json, an --out ending in .json, or JSON input.
   const asJson = !plain || flags.json || /\.json$/i.test(flags.out ?? "");
   // people: laid out for the window (terminalPage.js); its text field and --json are left as they are.
@@ -274,7 +276,7 @@ function value(text) {
 // Output into a pipe that closes early (| more, | head): stop quietly.
 process.stdout.on("error", (e) => { if (e.code !== "EPIPE") process.stderr.write(`Error: the answer could not be written (${e.message}).\n`); process.exit(e.code === "EPIPE" ? 0 : 1); });
 main(process.argv.slice(2)).catch((e) => {
-  const shown = e instanceof WrongUse ? e : plainError(e);
+  const shown = e instanceof WrongUse ? e : e.usage ? wrong(e.message) : plainError(e); // a tool's usage: true is wrong use too (rooms: a room it cannot read)
   process.stderr.write(`Error: ${shown.message}\n`);
   process.exitCode = shown instanceof WrongUse ? 2 : 1;
 });

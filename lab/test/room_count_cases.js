@@ -191,6 +191,26 @@ test("pencil: an order put in early can lower an aisle's walking, never its time
   near(before.atPlacesMin, after.atPlacesMin, 1e-12, "time at places");
 });
 
+test("pencil: best sellers at the fronts of all aisles, against the aisles beside packing first", () => {
+  // FOUR: 4 aisles of 5 bays, 4 shelves of 6; packing level with aisle 3. P0..P48 sold 100, 99, ... 52 units on the 4th;
+  // the 5th, the day answered, has one order of P0 and P48. Aisle 3's front bay holds 2 faces x 4 shelves x 6 = 48 products.
+  // Beside packing first (the pilot's): P0-P47 fill aisle 3's front bay, and P48 goes one bay further in, 03-N-04-2 (1.8 m
+  //   into the aisle, against 0.6 m in and 2.5 m across for aisle 2 or 4), so the trip is in and out of aisle 3 to bay 4's
+  //   middle, x 5.7: 2 x (8.75 - 5.7) = 6.1 m.
+  // Fronts: P48 goes to the next front bay, the aisles 2.5 m across first, shelf 2 first, the id first: 02-N-05-2. The trip:
+  //   2.5 across to aisle 2, 2 x (8.75 - 6.9) = 3.7 in and out, 2.5 back to aisle 3, 3.7 in and out: 12.4 m.
+  const rows = Array.from({ length: 49 }, (_, k) => [`H${k}`, `P${k}`, 100 - k, "2026-01-04", k]);
+  rows.push(["A1", "P0", 1, "2026-01-05", 0], ["A1", "P48", 1, "2026-01-05", 0]);
+  const day = prep(rows), at = (r, p) => rc.placesOf(r.room, r.geometry).locs[Math.floor(r.slotOf.get(p) / r.room.productsPerShelf)].id;
+  const beside = rc.countRoom(FOUR, day, { rule: "sellers" }), front = rc.countRoom(FOUR, day, { rule: "fronts" });
+  assert.deepEqual([at(beside, "P0"), at(beside, "P47"), at(beside, "P48")], ["03-N-05-2", "03-S-05-4", "03-N-04-2"]);
+  assert.deepEqual([at(front, "P0"), at(front, "P47"), at(front, "P48")], ["03-N-05-2", "03-S-05-4", "02-N-05-2"]);
+  // One trip each, and its packing legs K.
+  near(beside.walking.metres, 6.1 + K, 1e-9, "beside packing first");
+  near(front.walking.metres, 12.4 + K, 1e-9, "fronts");
+  assert.throws(() => { const r = rc.countRoom(FOUR, prep([["A", "P0", 1]]), { rule: "fronts" }); if (r.problems.length) throw Error(r.problems[0]); }, /other days/);
+});
+
 test("refused in words: numbers the form does not allow", () => {
   const p = rc.countRoom({ aisles: 3, aisleLengthM: 7, aisleWidthM: 3, levels: 9 }, prep([["A", "a", 1]]), { rule: "scattered" }).problems;
   assert.equal(p.length, 4);

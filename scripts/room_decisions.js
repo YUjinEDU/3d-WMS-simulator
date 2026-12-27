@@ -65,7 +65,9 @@ const lib = () => libs ??= {
 function dayOf(d) {
   const { open, productsWarehouse, fillRoom, rc } = lib(), { compareRooms } = rc;
   const text = fs.readFileSync(path.join(root, "lab/samples", d.file), "utf8");
-  const q = open({ text, encoding: null }, d.day ? { day: d.day } : {}, productsWarehouse(text));
+  // The count cuts a file into calendar days, people at the shop's start and cutoff (docs/design/workday.md): the day is named
+  // midnight to midnight (start 00:00, cutoff 24:00), so that both see the same orders at the same times (room_metres.js).
+  const q = open({ text, encoding: null }, { start: "00:00", cutoff: "24:00", ...(d.day && { day: d.day }) }, productsWarehouse(text));
   const ask = q.asks.find((a) => !d.day || a?.day === d.day) ?? q.asks[0], day = q.forDay(ask);
   const used = day.day ? day.day.used : null;
   const first = fillRoom({ aisles: 12, aisleLengthM: 12, aisleWidthM: 1.5, levels: 6, productsPerShelf: 6 }, text, { day: used, places: { rule: "scattered", seed: 1 } });
