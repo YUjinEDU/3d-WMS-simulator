@@ -54,6 +54,7 @@ async function run() {
       assert.equal(await ev(`(() => { const u = new URL(document.querySelector(${JSON.stringify(sel)}).href); return u.pathname.endsWith('/ask/') && u.searchParams.get('lang') === 'en'; })()`), true, `${where} must open ask/ in English`);
     }
     assert.equal(await ev("document.querySelector('.wm_header [data-orders]').textContent"), "My orders", "the header's entry is called My orders");
+    assert.equal(await ev("document.querySelector('.wm_monitor .wm_header b').innerText"), "3D WMS Simulator", "the wordmark is the name, where there is room (1366 px)");
 
     // 3. the storage choice: it names ways in words and moves to that warehouse's address
     const options = JSON.parse(await ev("JSON.stringify([...document.querySelector('[data-storage]').options].map((o) => [o.value, o.textContent]))"));

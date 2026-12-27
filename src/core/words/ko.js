@@ -108,8 +108,9 @@ module.exports = {
   "lang.switch.confirm": "언어를 바꾸면 페이지를 다시 불러오며 실행이 처음부터 다시 시작됩니다. 계속할까요?",
 
   // home
-  "home.title": "3D WMS 시뮬레이터",
-  "home.tagline": "연구용 시뮬레이션",
+  "brand.short": "3D WMS",
+  "brand.full": "3D WMS 시뮬레이터",
+  "home.tagline": "신발 물류센터 시뮬레이션",
   "home.heading": "물류센터 선택",
   "home.search": "검색어",
   "home.search.placeholder": "센터 코드 또는 배치 방식",

@@ -143,8 +143,9 @@ module.exports = {
   "lang.switch.confirm": "Changing the language reloads the page, and the run starts again from the beginning. Continue?",
 
   // home
-  "home.title": "3D WMS Simulator",
-  "home.tagline": "Research simulation",
+  "brand.short": "3D WMS",
+  "brand.full": "3D WMS Simulator",
+  "home.tagline": "Footwear warehouse simulation",
   "home.heading": "Choose a warehouse",
   "home.search": "Search",
   "home.search.placeholder": "Warehouse code or storage method",
