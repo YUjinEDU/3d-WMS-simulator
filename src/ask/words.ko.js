@@ -1,4 +1,4 @@
-// 페이지 문구(한국어). words.en.js와 키가 같다(scripts/test_ask_page.js가 확인). 답의 문장은 답과 함께 온다(crew.ko.js).
+// 페이지 문구(한국어). words.en.js와 키가 같다(scripts/test_ask_page.js가 확인). 답의 문장은 답과 함께 온다(lab/lib/crewWords.ko.js).
 // 파일에서 온 값(파일 이름, 열 이름)은 글자로만 들어간다.
 (function (root, words) {
   if (typeof module === "object" && module.exports) module.exports = words;
@@ -61,7 +61,8 @@
     estimate: (low, high, rows, jobs) => `이 컴퓨터에서 ${low}~${high} 걸립니다: ${rows.toLocaleString("ko")}행, 한 번에 ${jobs}개씩 시도. 끝나는 인원부터 차례로 나옵니다.`,
     seconds: (s) => (s < 60 ? `${s}초` : `${Math.floor(s / 60)}분${s % 60 ? ` ${s % 60}초` : ""}`),
     background: "그동안 이 페이지나 다른 탭을 써도 됩니다. 휴대폰은 화면이 꺼지거나 탭이 가려지면 멈출 수 있습니다.",
-    dayChart: (title, day) => `${title}, ${day}`,
+    partTitle: (role, day) => `${role === "normal" ? "평소 하루" : "가장 바쁜 날"}, ${day}`,
+    tableFor: (title) => `같은 숫자를 표로: ${title}`,
     unsupported: (missing) => `이 브라우저에는 하루를 돌려 보는 데 필요한 ${missing}이(가) 없습니다. 최신 Chrome, Edge, Firefox, Safari에는 있습니다.`,
     crewsDone: (list) => `모든 시도를 마친 인원: ${list}.`,
     noneDone: "아직 끝난 인원이 없습니다.",
@@ -75,15 +76,28 @@
     refusedMore: (n) => `그리고 ${n}개 더`,
     columnsHead: "어느 열이 주문이고, 어느 열이 상품인가요?",
     columnsIntro: "이 파일의 열 이름은 읽는 프로그램이 아는 이름이 아닙니다. 골라 주세요:",
-    orderColumn: "주문번호",
-    skuColumn: "상품 코드(SKU)",
+    fields: { order: "주문번호", sku: "상품 코드(SKU)", size: "사이즈", qty: "수량", time: "주문 시각", date: "날짜" },
     columnNone: "– 고르기 –",
+    columnKeep: "– 읽은 그대로 –",
     columnsRun: "이 열로 쓰기",
-    columnsSame: "서로 다른 두 열을 고르세요.",
+    columnsSame: "주문번호 열과 상품 열을 서로 다르게 고르세요.",
+    readAs: (pairs) => `파일을 이렇게 읽었습니다: ${pairs.map(([field, column]) => `${field} = "${column}"`).join(", ")}.`,
+    readFix: "열을 잘못 읽었나요? 직접 고르세요",
+    askHead: "어느 열인가요?",
+    askIntro: "파일의 열 하나를 확실히 읽지 못했습니다. 맞는 열을 고르면 그날을 시뮬레이션합니다.",
+    askQuestion: (field) => `어느 열이 ${field}인가요?`,
+    askUse: (column) => `"${column}"`,
+    // the reader's reasons (lab/lib/columns.js), in Korean; one it does not know stays as it came
+    askWhy: (why) => { const m = /^(.*), but its cells do not look like (.*)s$/.exec(why), say = { "its name is one this reader knows": "아는 열 이름입니다", "its name and its cells fit": "이름과 값이 맞습니다", "its name fits": "이름이 맞습니다", "it holds dates": "날짜가 들어 있습니다" };
+      const label = { "order number": "주문번호", product: "상품", size: "사이즈", quantity: "수량", time: "시각" };
+      return m ? `${say[m[1]] || m[1]}. 하지만 값이 ${label[m[2]] || m[2]}처럼 보이지 않습니다` : say[why] || why; },
+    samples: (list) => `예: ${list.join(", ")}`,
     readerSaid: "읽는 프로그램이 한 말",
 
     daysHead: "파일에 여러 날의 주문이 있습니다",
-    daysIntro: (used) => `이 답은 가장 바쁜 날인 ${used}에 대한 것입니다. 다른 날을 고를 수 있습니다:`,
+    daysIntro: (used, by) => `이 답은 ${by === "busiest" ? "가장 바쁜 날인 " : ""}${used}에 대한 것입니다. 다른 날을 고를 수 있습니다:`,
+    daysIntroBoth: "이 답은 평소 하루와 가장 바쁜 날에 대한 것입니다. 대신 하루를 고를 수 있습니다:",
+    daysBoth: "평소 하루와 가장 바쁜 날",
     dayOption: (day, units) => `${day}: ${units}개`,
     daysRun: "이 날 보기",
 
@@ -101,7 +115,7 @@
     whyAssumed: "이 답이 가정한 것",
     comingHead: "앞으로 들어올 것",
     coming: [
-      { q: "어떤 상품을 어디로 옮겨야 하나요?", a: "각 상품이 지금 어디 있는지 적은 파일이 필요합니다. 아직 시작하지 않았습니다." },
+      { q: "선반을 옮기면 어떻게 될까요?", a: "지금의 창고와 바꾸려는 창고를 나란히, 여러분의 주문으로 봅니다. 상품이 다 들어가는지, 사람이 얼마나 걷는지, 마지막 주문이 언제 포장되는지. 설계는 끝났고 아직 만들지 않았습니다." },
     ],
     watchHead: "3D로 보기",
     watchText: "3D 창고에서 피커, 통로, 포장이 움직이는 모습을 볼 수 있습니다. 링크는 창고 목록을 엽니다. 이 예시의 날짜는 아직 여기서 고를 수 없습니다.",

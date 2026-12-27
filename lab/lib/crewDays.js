@@ -72,6 +72,7 @@ function verdict(decision, hi) {
  * Returns the headline as text (the example of the brief: "On a normal day (12 March) 3 pickers are enough; on your busiest day (27 November) you need 6.").
  */
 function headline(parts, ctx, lang = "en") {
+  if (lang === "ko") return headlineKo(parts, ctx);
   const w = words(lang), hi = ctx.hi ?? 8, dl = ctx.deadline ?? null;
   const label = (p) => p.role === "normal" ? `a normal day (${dayName(p.day, ctx.withYear)}, ${plural(p.units, "unit")})` : p.role === "given" ? `${dayName(p.day, ctx.withYear)} (${plural(p.units, "unit")})`
     : p.role === "both" ? `your busiest day and a normal day (${dayName(p.day, ctx.withYear)}, ${plural(p.units, "unit")})` : `your busiest day (${dayName(p.day, ctx.withYear)}, ${plural(p.units, "unit")})`;
@@ -90,6 +91,38 @@ function headline(parts, ctx, lang = "en") {
   return `On ${label(a)} ${say(a, va, true)}; on ${label(b)} ${say(b, vb, vb.kind !== "crew")}.`;
 }
 
+// The same headline in Korean: a sentence per day unless one crew does both.
+const dayNameKo = (iso, withYear = false) => { const [y, m, d] = iso.split("-").map(Number); return `${withYear ? `${y}년 ` : ""}${m}월 ${d}일`; };
+function headlineKo(parts, ctx) {
+  const w = words("ko"), hi = ctx.hi ?? 8, dl = ctx.deadline ?? null, units = (n) => `${thousands(n)}개`;
+  const label = (p) => { const at = `(${dayNameKo(p.day, ctx.withYear)}, ${units(p.units)})`; return p.role === "normal" ? `평소 하루${at}` : p.role === "given" ? `${dayNameKo(p.day, ctx.withYear)}(${units(p.units)})` : p.role === "both" ? `가장 바쁜 날이자 평소 하루${at}` : `가장 바쁜 날${at}`; };
+  const enough = (n) => `${w.pickers(n)}이면 ${dl ? `마감 ${dl}을 지킵니다` : "충분합니다"}`;
+  const say = (p, v, first) => {
+    if (v.kind === "none") return !p.decision ? "평소 하루보다 일이 많은데 평소 하루를 해낸 인원이 없어 시뮬레이션하지 않았습니다" : v.mode === "unfinished" ? `${w.pickers(hi)}으로도 시뮬레이션한 시간 안에 모든 주문을 포장하지 못합니다`
+      : dl ? `${w.pickers(hi)}까지 어떤 인원도 마감 ${dl}을 지키지 못합니다` : "쓸 만한 답을 준 인원이 없습니다";
+    if (v.kind === "most") return `${w.pickers(v.pickers)}이 이 모델이 시뮬레이션할 수 있는 최대이고, 더 늘려도 도움이 됩니다`;
+    return first ? enough(v.pickers) : `${w.pickers(v.pickers)}이 필요합니다`;
+  };
+  const vs = parts.map((p) => verdict(p.decision, hi));
+  if (parts.length === 1) return `${label(parts[0])}에는 ${say(parts[0], vs[0], true)}.`;
+  const [a, b] = parts, [va, vb] = vs;
+  if (va.kind === "crew" && vb.kind === "crew" && va.pickers === vb.pickers) return `${label(a)}와 ${label(b)} 모두 ${enough(va.pickers)}.`;
+  return `${label(a)}에는 ${say(a, va, true)}. ${label(b)}에는 ${say(b, vb, vb.kind !== "crew")}.`;
+}
+
+/** The title of one day's answer, a day not simulated, and the sentence before an answer for one day the tool chose (lead: { reason, days, day, units }). */
+const DAY_WORDS = {
+  en: { title: (role, day, withYear) => `${role === "normal" ? "A normal day" : "Your busiest day"}, ${dayName(day, withYear)}`,
+    skipped: (why) => `The busiest day has more work than the normal day, which ${why === "untrusted" ? "gave no trusted time" : "no crew could do"}, so it was not simulated.`,
+    lead: (l) => (l.reason === "few" ? `The file has orders on ${l.days} days, too few to say what a normal day is, so this answer is for the busiest day, ${dayName(l.day)} (${l.units} units).`
+      : l.reason === "normal-too-big" ? `The normal day of this file has more than the engine takes in a day, so this answer is for the busiest day that fits, ${dayName(l.day)} (${l.units} units).` : "") },
+  ko: { title: (role, day, withYear) => `${role === "normal" ? "평소 하루" : "가장 바쁜 날"}, ${dayNameKo(day, withYear)}`,
+    skipped: (why) => `가장 바쁜 날은 평소 하루보다 일이 많은데, 평소 하루는 ${why === "untrusted" ? "믿을 만한 시각을 주지 못해" : "어떤 인원으로도 해내지 못해"} 시뮬레이션하지 않았습니다.`,
+    lead: (l) => (l.reason === "few" ? `파일에 주문이 있는 날이 ${l.days}일뿐이라 평소 하루를 정할 수 없어, 가장 바쁜 날인 ${dayNameKo(l.day)}(${thousands(l.units)}개)의 답입니다.`
+      : l.reason === "normal-too-big" ? `이 파일의 평소 하루는 엔진이 하루에 받는 양보다 많아, 들어가는 가장 바쁜 날인 ${dayNameKo(l.day)}(${thousands(l.units)}개)의 답입니다.` : "") },
+};
+const dayWords = (lang = "en") => DAY_WORDS[lang] || DAY_WORDS.en;
+
 /**
  * The whole answer as terminal text. sections: [{ title, words }] where words is crewWords.render()'s result for that day (or { title, said } for a day not simulated); an assumption that
  * an earlier day printed already is not printed again.
@@ -105,4 +138,4 @@ function joinText(top, sections, lang = "en") {
   return out.join("\n").trimEnd() + "\n";
 }
 
-module.exports = { plan, secondQuestion, headline, joinText, dayName };
+module.exports = { plan, secondQuestion, headline, joinText, dayName, dayWords };

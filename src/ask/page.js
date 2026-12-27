@@ -86,8 +86,9 @@
     if (id === "retry" && request) return void run(request);
     if (id === "file") return void run({ file: data.file, name: data.file.name });
     if (id === "paste") return void run({ text: data.text, name: W().pastedName });
-    if (id === "day" && request) return void run({ ...request, options: { ...request.options, day: data.day } });
-    if (id === "columns" && request) return void run({ ...request, options: { ...request.options, columns: data } });
+    if (id === "day" && request) return void run({ ...request, options: { ...request.options, day: data.day || undefined } }); // "": a normal day and the busiest
+    // A column named once stays named: a second question (or the form) adds to the columns given before.
+    if (id === "columns" && request) return void run({ ...request, options: { ...request.options, columns: { ...(request.options && request.options.columns), ...data } } });
   }
   function showExample(focus) {
     state = example ? { kind: "example", label: "example", answer: example } : { kind: "error", label: "example", error: "answers/example.json" };

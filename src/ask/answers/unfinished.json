@@ -177,6 +177,64 @@
   "deadlineMin": null,
   "originClock": "07:30"
  },
+ "ctx": {
+  "origin": 450,
+  "lastArrival": 100,
+  "seeds": 3,
+  "hi": 8,
+  "hours": 10,
+  "packers": 4,
+  "deadline": null,
+  "deadlineImpossible": false,
+  "said": [
+   {
+    "$w": "timesFrom",
+    "args": [
+     "order_time",
+     {
+      "$w": "clock",
+      "args": [
+       450
+      ]
+     }
+    ]
+   },
+   {
+    "$w": "noStart",
+    "args": [
+     {
+      "$w": "clock",
+      "args": [
+       450
+      ]
+     }
+    ]
+   },
+   {
+    "$w": "units",
+    "args": [
+     0.9,
+     false
+    ]
+   },
+   {
+    "$w": "space",
+    "args": [
+     null,
+     1
+    ]
+   },
+   {
+    "$w": "waves",
+    "args": [
+     24,
+     30,
+     1
+    ]
+   }
+  ],
+  "lead": null
+ },
  "orders": null,
  "trials": [
   {
