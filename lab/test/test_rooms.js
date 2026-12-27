@@ -85,30 +85,40 @@ test("the numbers are roomCount's: per day, per map, the verdict by the 2 % marg
   }
 });
 
-// The verdicts the shop gives (pinned: if the count changes they may move, and then a case must be chosen again).
-const VERDICTS = [
-  ["same", { now: `${NOW} products=scattered`, then: "aisles=5 length=4.8" }, /^One aisle more, each 1\.2 m shorter: people walk about the same \(\d+(\.\d)? % (less|more), (under a minute|\d+ minutes?) a day for everybody together\)\. Not worth moving shelves for\.$/, KO.same],
-  ["less", { now: `${NOW} products=scattered`, then: "products=closed-up" }, /^Products closed up towards packing: \d+ % less walking, (about \d+ minutes?|under a minute) a day for everybody together, and no shelf moves\.$/, KO.less],
-  ["more", { now: `${NOW} products=scattered`, then: "aisles=6 length=3.6" }, /^2 aisles more, each 2\.4 m shorter: \d+ % more walking, (about \d+ minutes?|under a minute|up to \d+ minutes?) a day more for everybody together\.$/, KO.more],
-  ["unclear", { now: `${NOW} products=scattered`, then: "length=4.8" }, /^Aisles 1\.2 m shorter: cannot tell\. With products in no order it turns on exactly where each one stands: over three maps of them, from \d+(\.\d)? % less to \d+(\.\d)? % less\.$/, KO.unclear],
-  ["depends", { now: NOW, then: "aisles=5 length=4.8" }, /^One aisle more, each 1\.2 m shorter: it depends on where your products stand\. [A-Z].*\. Say where they stand \(products=beside-packing, fronts or scattered in --now\) to settle it\.$/, KO.depends],
-];
+// Each verdict's first line, by the verdict the data gives (not pinned to a case: when the count changes, a case may change
+// its verdict, and another candidate must give it). Every kind must appear among the candidates.
+const LINES = {
+  same: /^[^:]+: people walk about the same\. Not worth moving (shelves|products) for\.$/,
+  less: /^[^:]+: \d+(\.\d)?( to \d+(\.\d)?)? % less walking, (about \d+( to \d+)? minutes?|under a minute|up to \d+ minutes?) a day for everybody together(, and no shelf moves)?\.( The range is over where your products may stand\.)?$/,
+  more: /^[^:]+: \d+(\.\d)?( to \d+(\.\d)?)? % more walking, (about \d+( to \d+)? minutes?|under a minute|up to \d+ minutes?) a day more for everybody together\.( Wider aisles are for passing each other, which this count does not see\.)?( The range is over where your products may stand\.)?$/,
+  unclear: /^[^:]+: cannot tell\. With products in no order it turns on exactly where each one stands: over three maps of them, from \d+(\.\d)? % (less|more) to \d+(\.\d)? % (less|more)\.$/,
+  depends: /^[^:]+: it depends on where your products stand\. [A-Z][^()]*\. Say where they stand to settle it\.$/,
+  notWorth: /^[^:]+: not worth moving (shelves|products) for on what this count can see\. [A-Z][^()]*, by where each one happens to stand\.$/,
+};
+const CANDIDATES = [["scattered", "aisles=5 length=4.8"], ["scattered", "products=closed-up"], ["scattered", "aisles=6 length=3.6"], ["scattered", "length=4.8"], ["scattered", "width=2"],
+  ["scattered", "aisles=5"], ["scattered", "shelves=4 length=4.8"], ["beside-packing", "aisles=5 length=4.8"], ["fronts", "length=4.8"], [null, "aisles=5 length=4.8"], [null, "length=4.8"],
+  [null, "width=2"], [null, "products=closed-up"], [null, "aisles=6 length=3.6"], [null, "aisles=5"], [null, "width=1.2"]];
 test("each verdict's first line, in English and in Korean, with the count's limit next to it", async () => {
-  const en = roomWords.words("en"), ko = roomWords.words("ko");
-  for (const [verdict, input, enLine, koLine] of VERDICTS) {
-    const a = await ask(input), k = await ask(input, "ko");
-    assert.equal(a.data.verdict, verdict, `${verdict}: ${a.answer}`);
-    assert.match(a.answer, enLine);
-    assert.match(k.answer, koLine);
+  const en = roomWords.words("en"), ko = roomWords.words("ko"), seen = new Set();
+  for (const [rule, then] of CANDIDATES) {
+    const input = { now: rule ? `${NOW} products=${rule}` : NOW, then }, a = await ask(input), k = await ask(input, "ko"), verdict = a.data.verdict;
+    seen.add(verdict);
+    assert.match(a.answer, LINES[verdict], `${rule} ${then}: ${verdict}`);
+    assert.match(k.answer, KO[verdict], `${rule} ${then}: ${verdict} (ko)`);
     assert.deepEqual(k.data, a.data, "the language changes the words only");
     for (const [r, lang] of [[a, "en"], [k, "ko"]]) {
-      assert.equal(r.limit[0], (lang === "en" ? en : ko).counted, "the limit right after the answer");
+      // Within what the simulation measured (a change of shelves, every map within 8 %), its result first; then the count's limit.
+      const W = lang === "en" ? en : ko, within = a.data.changes.some((c) => c.code !== "products") && a.data.rules.every((x) => (x.bySeed ?? [x.pct.mean]).every((p) => Math.abs(p) <= rooms.SIMULATED));
+      assert.equal(a.data.simulated, within);
+      assert.deepEqual(r.limit.slice(0, within ? 2 : 1), within ? [W.simulated, W.counted] : [W.counted], "the limit right after the answer");
       assert.ok(!/undefined|NaN|null|\[object|Infinity/.test(r.text), `${verdict} ${lang}: ${r.text}`);
       assert.equal(r.text.split("\n")[0], r.answer);
     }
     assert.ok(!HANGUL.test(a.text), `English with Korean in it: ${a.text}`);
     assert.ok(HANGUL.test(k.answer) && HANGUL.test(k.assumptions.join(" ")));
+    if (verdict === "notWorth") assert.ok(a.data.rules.every((r) => (r.bySeed ?? [r.pct.mean]).every((x) => Math.abs(x) <= rooms.SMALL)));
   }
+  assert.deepEqual([...seen].sort(), Object.keys(LINES).sort(), "every verdict among the candidates");
 });
 
 test("both languages have the same words (nested too), and the rooms files have no Korean outside .ko.js", () => {
@@ -157,6 +167,39 @@ test("refusals: exit 1 when the file or the room cannot answer, 2 for wrong use,
   assert.equal(scattered.status, 0, scattered.stderr);
   assert.match(scattered.stdout, /^One aisle more, each 1\.2 m shorter: /);
   assert.match(scattered.stdout, /one day/i);
+});
+
+test("the count's days are people's days (orderDay.js): every sample, with and without a cutoff; --start and --cutoff in the tool", async () => {
+  const { splitDays } = require("../lib/orderDay");
+  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
+  const files = walk(path.join(__dirname, "..", "samples")).filter((x) => x.endsWith(".csv"));
+  let n = 0;
+  for (const file of files) for (const o of [{}, { cutoff: 15 * 60 }, { start: 7 * 60, cutoff: 1440 }]) {
+    const text = fs.readFileSync(file, "utf8"), d = splitDays(text, o);
+    if (!d.ok || !d.hasTime) continue;
+    const inputs = rc.dayInputs(readTable(text, { keepBig: true }).items, o);
+    assert.deepEqual(inputs.days.filter((x) => x.day !== null).map((x) => [x.day, x.orders, x.units]), d.days.map((x) => [x.day, x.orders, x.units]), `${path.basename(file)} ${JSON.stringify(o)}`);
+    n++;
+  }
+  assert.ok(n >= 6, `${n} cases`);
+  // webshop.csv: round the clock, so cut at 08:00, as people answers it (78 orders on 3 November, not the 55 of midnight to midnight).
+  const web = path.join(__dirname, "..", "samples", "people", "webshop.csv");
+  const r = await call("rooms", { file: web, now: "aisles=4 length=6 shelves=2", then: "aisles=5 length=4.8" }, { baseDir: home });
+  assert.equal(r.data.days.find((x) => x.day === "2026-11-03").orders, 78);
+  assert.ok(r.data.workday.roundTheClock && r.data.workday.assumed.start && r.limit.some((l) => /round the clock/.test(l)));
+  assert.deepEqual(r.also.map((x) => x.option), ["where", "list", "pass", "carry", "start", "cutoff"]);
+  const midnight = await call("rooms", { file: web, now: "aisles=4 length=6 shelves=2", then: "aisles=5 length=4.8", start: "00:00", cutoff: "24:00" }, { baseDir: home });
+  assert.equal(midnight.data.days.find((x) => x.day === "2026-11-03").orders, 55);
+  // One calendar day of it, the room alone: the orders after the cutoff stand for last evening's, counted on that day.
+  const lines = fs.readFileSync(web, "utf8").split(/\r?\n/), oneDay = path.join(home, "webshop-one-day.csv");
+  fs.writeFileSync(oneDay, [lines[0], ...lines.slice(1).filter((l) => l.includes("2026-11-03"))].join("\n") + "\n");
+  const alone = await call("rooms", { file: oneDay, now: "aisles=4 length=6 shelves=2" }, { baseDir: home });
+  assert.match(alone.limit.join(" "), /(\d+) of the (\d+) orders were placed after the cutoff at 08:00 \(assumed\)/);
+  const [, late, all] = /(\d+) of the (\d+) orders/.exec(alone.limit.join(" "));
+  assert.ok(+late > 0 && +all > +late, `${late} of ${all}`);
+  const bad = cli(web, "--now", NOW, "--then", "aisles=5", "--cutoff", "25:00");
+  assert.equal(bad.status, 2, bad.stderr);
+  assert.match(bad.stderr, /--cutoff 25:00: give a clock time/);
 });
 
 test("no room given: what to measure and what the file says, nothing guessed", async () => {
@@ -218,6 +261,146 @@ test("the order of rows and the products' names change nothing", async () => {
   const other = (await ask(input(put("other.csv", ROWS.map(([o, p, q, d]) => [o, "Z" + String(999 - Number(p.slice(1))), q, d]))))).data;
   assert.deepEqual(other.rules.map((x) => x.verdict), base.rules.map((x) => x.verdict));
   for (const [k, x] of other.rules.entries()) assert.ok(Math.abs(x.pct.mean - base.rules[k].pct.mean) < 0.01, `${x.rule}: ${x.pct.mean} against ${base.rules[k].pct.mean}`);
+});
+
+// The shop's own list (--where): written here from one of the block's own placements, with invented codes. Aisles "G07",
+// "G09", ... (named, not 1 to n, and put in number order), bays numbered from packing with odd and even facing each other,
+// shelves A, B, C from the floor up.
+function listOf(room, seed, { drop = 0, aisleNames = null, bayOf = null } = {}) {
+  const items = readTable(readTextInfo(SHOP, home).text, { keepBig: true }).items, inputs = rc.dayInputs(items);
+  const day = rc.prepareDay(inputs, rc.chooseDays(inputs, rooms.DAYS).chosen[0].day), a = rc.countRoom(room, day, { rule: "scattered", seed });
+  const locs = rc.placesOf(a.room, a.geometry).locs, own = {}, rows = [];
+  for (const [p, k] of a.slotOf) own[p] = locs[Math.floor(k / a.room.productsPerShelf)].id;
+  const names = aisleNames ?? Array.from({ length: a.room.aisles }, (_, i) => `G${String(7 + 2 * i).padStart(2, "0")}`);
+  for (const [p, id] of Object.entries(own).slice(drop)) {
+    const [ai, side, b, l] = id.split("-"), q = a.room.bays + 1 - Number(b), n = side === "N" ? 2 * q - 1 : 2 * q;
+    rows.push(`${p},${names[Number(ai) - 1]}-${String(bayOf ? bayOf(n) : n).padStart(2, "0")}-${"ABCDEF"[Number(l) - 1]}`);
+  }
+  return { own, text: ["Artikel,Lagerplatz", ...rows].join("\n") + "\n", inputs };
+}
+const PARTS = "aisle=2 bay=3 shelf=4"; // "G07-03-B" is read in four parts: "G", "07", "03", "B"
+
+test("--where: a list made from the block's own placement gives back exactly the count of that placement", async () => {
+  const here = rooms.readRoom(NOW), { own, text: t, inputs } = listOf(here.room, 2);
+  const { whereOf, placeList } = require("../lib/roomWhere"), { readLocations } = require("../lib/locations");
+  const w = whereOf(readLocations(t, { places: { aisle: 1, bay: 2, level: 3 } }), readTable(readTextInfo(SHOP, home).text, { keepBig: true }).items);
+  assert.ok(w.ok, JSON.stringify(w.refused));
+  assert.deepEqual(w.room, { aisles: 4, bays: { along: 10, parity: 5 }, shelves: 3, aisleNames: ["07", "09", "11", "13"] });
+  const p = placeList(w, here.room, rooms.WAYS[0]);
+  assert.deepEqual(p.list, own, "every product on the shelf it was written from");
+  fs.writeFileSync(path.join(home, "stock.csv"), t);
+  const d = (await ask({ where: "stock.csv", parts: PARTS, now: "length=6", then: "aisles=5 length=4.8" })).data;
+  assert.deepEqual(d.rules.map((r) => r.rule), ["given"], "one rule instead of three");
+  assert.deepEqual([d.now.form.aisles, d.now.form.shelves], [4, 3], "aisles and shelves from the list");
+  const { chosen } = rc.chooseDays(inputs, rooms.DAYS);
+  chosen.forEach((c, i) => near(d.rules[0].perDay[i].nowM, rc.countRoom(here.room, rc.prepareDay(inputs, c.day), { rule: "given", list: own }).walking.metres, 1e-9, `${c.day}: `));
+  chosen.forEach((c, i) => near(d.rules[0].perDay[i].nowM, rc.countRoom(here.room, rc.prepareDay(inputs, c.day), { rule: "scattered", seed: 2 }).walking.metres, 1e-9, `${c.day}, the placement itself: `));
+  assert.deepEqual([d.where.placed, d.where.unplaced, d.where.moved, d.where.notFollowing], [159, 0, 0, 0]);
+  const said = await ask({ where: "stock.csv", parts: PARTS, now: "bay=1.2", then: "aisles=5 length=4.8" });
+  assert.match(said.answer, /^One aisle more, each 1\.2 m shorter, with your products where they stand today: /);
+  near(said.data.rules[0].perDay[0].nowM, d.rules[0].perDay[0].nowM, 1e-9, "bay=1.2 is the same aisle of 5 bays: ");
+  assert.ok(said.assumptions.some((x) => /5 bays of 1\.2 m: 6 m/.test(x)));
+  const ko = await ask({ where: "stock.csv", parts: PARTS, now: "length=6", then: "aisles=5 length=4.8" }, "ko");
+  assert.ok(HANGUL.test(ko.answer) && KO.given.test(ko.answer), ko.answer);
+});
+
+test("--where: the parts of a code asked in words, the room from the list, products without a place said with numbers", async () => {
+  const here = rooms.readRoom(NOW), { text: t } = listOf(here.room, 2, { drop: 10 });
+  fs.writeFileSync(path.join(home, "stock10.csv"), t + "P001,DOCK\n");
+  const q = await ask({ where: "stock10.csv" });
+  assert.match(q.answer, /^Your list's places look like "G\d\d-\d\d-[A-C]"\. Which part is the aisle/);
+  assert.match(q.limit[0], /--parts "aisle=2 bay=3 shelf=4"/, "the reader's own guess");
+  const r = await ask({ where: "stock10.csv", parts: PARTS });
+  assert.match(r.answer, /^Your list has 4 aisles with up to 10 bays and 3 shelves\. Measure two things: how long a bay is and how wide an aisle/);
+  const d = await ask({ where: "stock10.csv", parts: PARTS, now: "length=6", then: "aisles=5 length=4.8" });
+  assert.equal(d.data.where.unplaced, d.data.where.placed + d.data.where.unplaced - d.data.where.placed);
+  assert.ok(d.data.where.unplaced >= 10 && d.data.where.notFollowing === 1, JSON.stringify(d.data.where));
+  assert.ok(d.limit.some((x) => new RegExp(`gives a place to ${d.data.where.placed} of the 159 products ordered; the other ${d.data.where.unplaced} have none`).test(x)), d.limit.join("\n"));
+  assert.ok(d.limit.some((x) => /1 code does not look like the others \("DOCK"\)/.test(x)));
+  const told = await ask({ where: "stock10.csv", parts: PARTS, now: "length=6", then: "aisles=5 length=4.8", numbering: "bay1=back sides=along" });
+  assert.equal(told.data.where.given, true);
+  assert.ok(told.limit.some((x) => /^Your bays as you said: bay 1 at the back, each side numbered on its own\./.test(x)));
+});
+
+test("--where refusals in words: more than 12 aisles, a cross aisle, few products found, wrong --parts or --numbering", () => {
+  const here = rooms.readRoom(NOW);
+  const put2 = (name, t) => { fs.writeFileSync(path.join(home, name), t); return name; };
+  const many = listOf(here.room, 2).text.split("\n").map((l, i) => (i > 0 && l ? l.replace(/,G\d\d-/, `,G${String(10 + (i % 13)).padStart(2, "0")}-`) : l)).join("\n");
+  const a = cli(SHOP, "--where", put2("many.csv", many), "--parts", PARTS, "--now", "length=6");
+  assert.equal(a.status, 1, a.stderr); assert.match(a.stderr, /Your list has 13 aisles; the count takes one block of 4 to 12 aisles/);
+  const cross = listOf(rooms.readRoom("aisles=4 length=12 shelves=3").room, 2, { bayOf: (n) => (n > 8 ? n + 4 : n) }).text;
+  const b = cli(SHOP, "--where", put2("cross.csv", cross), "--parts", PARTS, "--now", "length=12");
+  assert.equal(b.status, 1, b.stderr); assert.match(b.stderr, /skip 9 to 12 in every aisle.*cross aisle in the middle/);
+  const few = listOf(here.room, 2).text.replace(/^P/gm, "X");
+  const c = cli(SHOP, "--where", put2("few.csv", few), "--parts", PARTS, "--now", "length=6");
+  assert.equal(c.status, 1, c.stderr); assert.match(c.stderr, /a place for 0 of the 159 products ordered \(fewer than half\)/);
+  for (const [args, said] of [[["--where", "stock.csv", "--parts", "aisle=0"], /--parts aisle=0/], [["--where", "stock.csv", "--parts", PARTS, "--now", "length=6", "--numbering", "bay1=front"], /--numbering bay1=front/],
+    [["--parts", PARTS, "--now", NOW], /--parts is about your list/], [["--now", "aisles=4 bay=1.2 shelves=3"], /bay= is the length of one bay/]]) {
+    const out = cli(SHOP, ...args);
+    assert.equal(out.status, 2, `${args.join(" ")}: ${out.stderr}`); assert.match(out.stderr, said);
+  }
+});
+
+test("--where: when the answer turns on how the bays are numbered it is asked, and --numbering settles it to that way's count", async () => {
+  // All products in bays 1 to 4 of 10 (one far away marks the length): which end is bay 1 decides whether they are near packing.
+  const rows = ["Artikel,Lagerplatz"];
+  for (let i = 1; i <= 160; i++) rows.push(`P${String(i).padStart(3, "0")},G${["07", "09", "11", "13"][i % 4]}-${String(1 + (Math.floor(i / 4) % 4)).padStart(2, "0")}-${"ABC"[Math.floor(i / 16) % 3]}`);
+  fs.writeFileSync(path.join(home, "near.csv"), [...rows, "P160,G13-10-A"].join("\n") + "\n");
+  const cross = cli(SHOP, "--where", "near.csv", "--parts", PARTS, "--now", "length=6", "--then", "length=4.8");
+  assert.equal(cross.status, 1, cross.stderr); assert.match(cross.stderr, /skip 5 to 9 in every aisle.*--numbering gaps=empty/);
+  const base = { where: "near.csv", parts: PARTS, now: "length=6", then: "length=4.8" }, a = await ask({ ...base, numbering: "gaps=empty" });
+  assert.equal(a.data.verdict, "numbering", JSON.stringify(a.data.where.ways));
+  assert.match(a.answer, /^Aisles 1\.2 m shorter, with your products where they stand today: it turns on how the bays of your list are numbered\. Bay 1 at packing: [^;]+; bay 1 at the back: [^;]+\. Say which to settle it\.$/);
+  assert.ok(a.also.some((x) => x.option === "numbering" && x.example === "--numbering bay1=back"), JSON.stringify(a.also));
+  const back = a.data.where.ways.find((v) => v.bay1 === "back" && v.sides === "odd-even" && !v.several);
+  const b = await ask({ ...base, numbering: "bay1=back gaps=empty" });
+  assert.notEqual(b.data.verdict, "numbering");
+  assert.equal(b.data.where.given, true);
+  near(b.data.rules[0].pct.mean, back.pct, 1e-12, "settled: the way's own count ");
+  assert.ok(HANGUL.test((await ask({ ...base, numbering: "gaps=empty" }, "ko")).answer));
+});
+
+test("what people carry: carry= in --now and the page's toteUnits count trips with it, give it back, and --then may not change it", async () => {
+  const items = readTable(readTextInfo(SHOP, home).text, { keepBig: true }).items, inputs = rc.dayInputs(items), { chosen } = rc.chooseDays(inputs, rooms.DAYS);
+  const here = rooms.readRoom(`${NOW} products=fronts`), then = rooms.readRoom("aisles=5 length=4.8", here);
+  const plain = rooms.compare(inputs, here, then);
+  assert.deepEqual([plain.toteUnits, plain.toteGiven], [rc.TOTE_UNITS, false]);
+  const d = rooms.compare(inputs, here, then, { toteUnits: 24 });
+  assert.deepEqual([d.toteUnits, d.toteGiven], [24, true]);
+  chosen.forEach((c, i) => {
+    const day = rc.prepareDay(inputs, c.day, { toteUnits: 24 });
+    assert.equal(d.days[i].trips, day.trips.length);
+    near(d.rules[0].perDay[i].nowM, rc.countRoom(here.room, day, { rule: "fronts" }).walking.metres, 1e-9, `${c.day}: `);
+  });
+  assert.ok(d.days.reduce((a, x) => a + x.trips, 0) < plain.days.reduce((a, x) => a + x.trips, 0), "fewer trips with more on each");
+  const typed = (await ask({ now: `${NOW} products=fronts carry=24`, then: "aisles=5 length=4.8" })).data;
+  assert.deepEqual(typed.rules, d.rules, "carry= in --now is the page's toteUnits");
+  const said = await ask({ now: `${NOW} products=fronts carry=24`, then: "aisles=5 length=4.8" });
+  assert.ok(said.assumptions.some((x) => /^People carry 24 shoe boxes on a trip, as you said,/.test(x)) && !said.also.some((x) => x.option === "carry"));
+  const changed = cli(SHOP, "--now", `${NOW} carry=24`, "--then", "carry=8");
+  assert.equal(changed.status, 2, changed.stderr); assert.match(changed.stderr, /What people carry is the same before and after \(24 shoe boxes now, 8 after\)/);
+  assert.equal(cli(SHOP, "--now", `${NOW} carry=24`, "--then", "carry=24 aisles=5").status, 0, "the same carry said again is no change");
+});
+
+test("the page's form: no sentence names an option of the command line (--now, then=, products= ...), in both languages", async () => {
+  const OPTION = /--[a-z]|\b[a-z][a-zA-Z-]*=|products=/;
+  const look = (r, what) => { for (const x of [r.answer, ...r.limit, ...r.assumptions, ...(r.table ? [...r.table.rows.flat(), r.table.note] : [])]) assert.ok(!OPTION.test(String(x)), `${what}: ${x}`); };
+  fs.writeFileSync(path.join(home, "stock.csv"), listOf(rooms.readRoom(NOW).room, 2).text);
+  const cases = [...CANDIDATES.map(([rule, then]) => ({ now: rule ? `${NOW} products=${rule}` : NOW, then })), { now: NOW }, {},
+    { where: "stock.csv" }, { where: "stock.csv", parts: PARTS }, { where: "stock.csv", parts: PARTS, now: "length=6", then: "aisles=5 length=4.8" },
+    { where: "near.csv", parts: PARTS, now: "length=6", then: "length=4.8", numbering: "gaps=empty" }, { file: ONE_DAY, now: "aisles=4 length=6 shelves=2", then: "aisles=5 length=4.8" }];
+  for (const input of cases) for (const lang of ["en", "ko"]) {
+    const d = (await ask(input)).data;
+    look(roomWords.render(d, { page: true }, lang), `${JSON.stringify(input)} ${lang}`);
+  }
+  // Every refusal, with values for every sentence.
+  const v = { key: "aisles", value: "3", lo: 4, hi: 12, token: "colour", missing: ["length", "--now"], m: 3, unit: "m", n: 2, from: 5, to: 9, max: 10, list: 5, room: 4, errors: ["the list has no place column"], placed: 1, ordered: 5, rule: "fronts" };
+  for (const lang of ["en", "ko"]) for (const code of Object.keys(roomWords.words(lang).error)) {
+    const said = roomWords.errorWords({ code, values: v }, lang, { page: true });
+    assert.ok(said && !OPTION.test(said), `${code} ${lang}: ${said}`);
+  }
+  // The command line keeps its own words.
+  assert.match(roomWords.errorWords({ code: "bestNeedsDays", values: {} }, "en"), /products=scattered/);
 });
 
 (async () => {

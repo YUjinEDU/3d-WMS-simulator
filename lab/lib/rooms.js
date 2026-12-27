@@ -12,13 +12,18 @@
 // front of every aisle), scattered (in no order) or unknown; in the room after a change also closed-up (the products moved
 // up towards packing in their order, the far places left empty).
 const rc = require("./roomCount");
+const { placeList } = require("./roomWhere");
+// The ways a shop's codes may run that its list does not say: the first is assumed (the guides' usual rule), the others counted.
+const WAYS = Object.freeze([{ bay1: "packing", sides: "odd-even" }, { bay1: "back", sides: "odd-even" }, { bay1: "packing", sides: "along" }, { bay1: "back", sides: "along" }]);
 
-const FT = 0.3048, MARGIN = 0.02, DAYS = 20, SEEDS = [1, 2, 3], WIDTH = 1.5, PER_SHELF = rc.PILOT.productsPerShelf;
+// SIMULATED: the largest difference in walking of the 18 simulated pairs (docs/design/two-rooms.md "The first result", 1 to 8 %).
+const CARRY = [1, 60]; // shoe boxes on one trip: one in the hand to a cart of 60 (the footwear trolley holds 27)
+const FT = 0.3048, MARGIN = 0.02, SMALL = 0.05, SIMULATED = 0.08, DAYS = 20, SEEDS = [1, 2, 3], WIDTH = 1.5, PER_SHELF = rc.PILOT.productsPerShelf;
 const RULES = ["beside-packing", "fronts", "scattered"];
 const WHERE = new Set([...RULES, "unknown"]), WHERE_THEN = new Set([...RULES, "closed-up"]);
 const KEYS = { aisles: "aisles", aisle: "aisles", length: "length", aislelength: "length", long: "length", width: "width", aislewidth: "width", wide: "width",
   shelves: "shelves", shelf: "shelves", levels: "shelves", high: "shelves", pershelf: "perShelf", productspershelf: "perShelf", onashelf: "perShelf",
-  building: "building", buildingwidth: "buildingWidth", buildingdepth: "buildingDepth", products: "products", stand: "products", unit: "unit" };
+  bay: "bayLength", baylength: "bayLength", carry: "carry", carries: "carry", tote: "carry", building: "building", buildingwidth: "buildingWidth", buildingdepth: "buildingDepth", products: "products", stand: "products", unit: "unit" };
 const RULE_NAMES = { "beside-packing": "beside-packing", besidepacking: "beside-packing", nearest: "beside-packing", sellers: "beside-packing", fronts: "fronts", front: "fronts",
   scattered: "scattered", random: "scattered", unknown: "unknown", "closed-up": "closed-up", closedup: "closed-up" };
 
@@ -70,20 +75,31 @@ function fieldsOf(spec) {
  * saying back), notes (codes: a length counted as whole bays, a default used) }. base: the room now, for --then (only what
  * changes is typed).
  */
-function readRoom(spec, base = null) {
+function readRoom(spec, base = null, { defaults = {}, bays: listBays = null } = {}) {
   const f = fieldsOf(spec), notes = [];
   if (base && !Object.keys(f).length) throw new RoomError("thenEmpty", {});
   const unitGiven = f.unit === undefined ? null : String(f.unit).toLowerCase() === "ft" || String(f.unit).toLowerCase() === "feet" ? "ft" : String(f.unit).toLowerCase() === "m" ? "m" : (() => { throw new RoomError("notUnit", { value: String(f.unit) }); })();
   const asLength = (k, v) => { const l = lengthOf(k, typeof v === "number" && unitGiven === "ft" ? `${v}ft` : v); return l; };
   let unit = base?.unit ?? unitGiven ?? null;
   const len = {};
-  for (const k of ["length", "width", "buildingWidth", "buildingDepth"]) if (f[k] !== undefined) { len[k] = asLength(k, f[k]); if (len[k].unit === "ft" || unitGiven === "ft") unit = "ft"; else if (!unit && len[k].unit === "m") unit = "m"; }
-  const was = base ? base.values : {};
+  for (const k of ["length", "width", "buildingWidth", "buildingDepth", "bayLength"]) if (f[k] !== undefined) { len[k] = asLength(k, f[k]); if (len[k].unit === "ft" || unitGiven === "ft") unit = "ft"; else if (!unit && len[k].unit === "m") unit = "m"; }
+  const was = base ? base.values : defaults; // with a shop's list: its aisles and shelves until typed
   const v = { ...was };
   if (f.aisles !== undefined) v.aisles = wholeOf("aisles", f.aisles, rc.LIMITS.aisles[0], rc.LIMITS.aisles[1]);
   if (f.shelves !== undefined) v.shelves = wholeOf("shelves", f.shelves, rc.LIMITS.levels[0], rc.LIMITS.levels[1]);
+  if (f.carry !== undefined) v.carry = wholeOf("carry", f.carry, CARRY[0], CARRY[1]);
+  // What people carry is the same before and after: the count compares rooms, not totes.
+  if (base && f.carry !== undefined && v.carry !== (base.values.carry ?? rc.TOTE_UNITS)) throw new RoomError("carryThen", { from: base.values.carry ?? rc.TOTE_UNITS, to: v.carry });
   if (f.perShelf !== undefined) v.perShelf = wholeOf("perShelf", f.perShelf, rc.LIMITS.productsPerShelf[0], rc.LIMITS.productsPerShelf[1]);
   for (const k of Object.keys(len)) v[k] = len[k].m;
+  // bay=: one bay's length, times the bays along an aisle in the shop's list.
+  if (v.bayLength !== undefined) {
+    if (!listBays) throw new RoomError("bayNeedsList", {});
+    if (f.length !== undefined) throw new RoomError("lengthAndBay", {});
+    notes.push({ code: "bayLength", bays: listBays, bay: v.bayLength, m: v.bayLength * listBays, unit: unit ?? "m" });
+    v.length = v.bayLength * listBays;
+    v.bayLength = undefined;
+  }
   if (f.products !== undefined) {
     const r = RULE_NAMES[String(f.products).toLowerCase().replace(/[_\s]/g, "-")] ?? RULE_NAMES[String(f.products).toLowerCase().replace(/[-_\s]/g, "")];
     if (!r || !(base ? WHERE_THEN : WHERE).has(r)) throw new RoomError(base ? "notWhereThen" : "notWhere", { value: String(f.products) });
@@ -137,11 +153,14 @@ function fitOf(room, day, kept) {
  * The comparison: on the file's days (at most 20, as room_days.js chooses them), each rule for where products stand now
  * (all three when unknown; best sellers need other days), the room now and the room after the change. Returns plain data.
  */
-function compare(inputs, now, then, { productsKept = null, pass = null } = {}) {
-  const { chosen } = rc.chooseDays(inputs, DAYS), first = rc.prepareDay(inputs, chosen[0].day);
+function compare(inputs, now, then, { productsKept = null, pass = null, where = null, numbering = null, toteUnits = null } = {}) {
+  // What one person carries on a trip: the caller's (the page's form), else carry= in the room, else the count's tote of 4.
+  const tote = toteUnits ?? now.values.carry ?? rc.TOTE_UNITS, toteGiven = toteUnits !== null || now.values.carry !== undefined;
+  if (!Number.isInteger(tote) || tote < CARRY[0] || tote > CARRY[1]) throw new RoomError("outOfRange", { key: "carry", value: tote, lo: CARRY[0], hi: CARRY[1] });
+  const { chosen } = rc.chooseDays(inputs, DAYS), first = rc.prepareDay(inputs, chosen[0].day, { toteUnits: tote });
   const kept = productsKept && productsKept > inputs.products.length ? productsKept : null;
   const nowRoom = { ...now.room, ...(kept && { productsKept: kept }) };
-  const out = { products: inputs.products.length, productsKept, kept, oneDay: !first.otherDays, allDays: inputs.days.length, days: [], rules: [], unit: then?.unit ?? now.unit,
+  const out = { products: inputs.products.length, productsKept, kept, oneDay: !first.otherDays, allDays: inputs.days.length, workday: inputs.workday ? { ...inputs.workday, firstDayOrders: first.orders.length } : null, days: [], rules: [], toteUnits: tote, toteGiven, unit: then?.unit ?? now.unit,
     now: { form: now.values, fit: fitOf(now.room, first, kept), notes: now.notes }, then: null, changes: [], refused: null, pass };
   if (!out.now.fit.holds || out.now.fit.fitsBuilding === false) { out.refused = { which: "now", fit: out.now.fit }; return out; }
   if (!then) return out; // the room alone: what it holds; the change is asked for
@@ -151,23 +170,24 @@ function compare(inputs, now, then, { productsKept = null, pass = null } = {}) {
   if (!out.changes.length) throw new RoomError("sameRoom", {});
   if (!out.then.fit.holds || out.then.fit.fitsBuilding === false) { out.refused = { which: "then", fit: out.then.fit }; return out; }
   const target = then.products; // null: the same rule after the change
-  const asked = now.products === "unknown" ? RULES : [now.products];
-  const rules = asked.filter((r) => r === "scattered" || !out.oneDay);
+  const asked = where ? ["given"] : now.products === "unknown" ? RULES : [now.products];
+  const rules = asked.filter((r) => r === "scattered" || r === "given" || !out.oneDay); // best sellers need other days; the list does not
   if (!rules.length || (out.oneDay && (target === "beside-packing" || target === "fronts"))) throw new RoomError("bestNeedsDays", { rule: rules.length ? target : now.products }, false);
   out.skipped = asked.filter((r) => !rules.includes(r));
-  const days = chosen.map((d) => (d === chosen[0] ? first : rc.prepareDay(inputs, d.day)));
+  const days = chosen.map((d) => (d === chosen[0] ? first : rc.prepareDay(inputs, d.day, { toteUnits: tote })));
   out.days = days.map((d) => ({ day: d.day, orders: d.orders.length, units: d.units, trips: d.trips.length }));
-  for (const r of rules) {
-    const seeds = r === "scattered" ? SEEDS : [null], per = [];
+  // One rule on the days: plOf(seed) -> the places of the room now (a rule, or the shop's own list as "given").
+  const ruleOf = (r, plOf) => {
+    const seeds = r === "scattered" ? SEEDS : [null], per = [], carried = r === "scattered" || r === "given";
     for (const day of days) {
       const runs = seeds.map((seed) => {
-        const pl = placesOf(r, seed);
+        const pl = plOf(seed);
         if (!target || target === r) {
-          const c = rc.compareRooms(nowRoom, thenRoom, day, pl, { parts: "exact", closeUp: r === "scattered" && seed === SEEDS[0], moves: false });
+          const c = rc.compareRooms(nowRoom, thenRoom, day, pl, { parts: "exact", closeUp: (r === "scattered" && seed === SEEDS[0]) || r === "given", moves: false });
           return { now: c.now, then: c.changed, parts: c.parts && c.parts.exact ? c.parts : null, closeUp: c.closeUp };
         }
         const a = rc.countRoom(nowRoom, day, pl);
-        const b = target === "closed-up" ? (r === "scattered" ? rc.countRoom(thenRoom, day, pl, { slotOf: a.slotOf, limit: a.slotOf.size }) : rc.countRoom(thenRoom, day, pl))
+        const b = target === "closed-up" ? (carried ? rc.countRoom(thenRoom, day, pl, { slotOf: a.slotOf, limit: a.slotOf.size }) : rc.countRoom(thenRoom, day, pl))
           : rc.countRoom(thenRoom, day, placesOf(target, seed ?? 1));
         return { now: a, then: b, parts: null, closeUp: null };
       });
@@ -184,14 +204,46 @@ function compare(inputs, now, then, { productsKept = null, pass = null } = {}) {
     // The verdict: the mean over the days against the 2 % margin; scattered also needs every map on the same side.
     const verdict = pct.mean < -MARGIN ? "less" : pct.mean > MARGIN ? "more" : "same";
     const split = verdict !== "same" && bySeed.some((x) => Math.sign(x) !== Math.sign(pct.mean) || Math.abs(x) <= MARGIN);
-    out.rules.push({ rule: r, verdict: split ? "unclear" : verdict, pct, minutes: stat(per.map((x) => x.min)), nowMinutes: stat(per.map((x) => x.nowMin)), bySeed: seeds[0] === null ? null : bySeed, seeds: seeds[0] === null ? null : seeds,
+    return { rule: r, verdict: split ? "unclear" : verdict, pct, minutes: stat(per.map((x) => x.min)), nowMinutes: stat(per.map((x) => x.nowMin)), bySeed: seeds[0] === null ? null : bySeed, seeds: seeds[0] === null ? null : seeds,
       daysOver: per.filter((x) => Math.abs(x.pct) > MARGIN).length, busiest: { now: stat(per.map((x) => x.busiest.now)), then: stat(per.map((x) => x.busiest.then)), nowShare: avg(per.map((x) => x.busiest.nowShare)), thenShare: avg(per.map((x) => x.busiest.thenShare)) },
       parts: per.every((x) => x.parts) ? { places: avg(per.map((x) => x.parts.places)), shape: avg(per.map((x) => x.parts.shape)) } : null,
-      closeUp: per.every((x) => x.closeUp !== null) ? stat(per.map((x) => x.closeUp)) : null, closeUpSeed: r === "scattered" ? SEEDS[0] : null, perDay: per });
+      closeUp: per.every((x) => x.closeUp !== null) ? stat(per.map((x) => x.closeUp)) : null, closeUpSeed: r === "scattered" ? SEEDS[0] : null, perDay: per };
+  };
+  if (!where) for (const r of rules) out.rules.push(ruleOf(r, (seed) => placesOf(r, seed)));
+  else {
+    // The shop's own list: one rule, counted under every way its codes may run that the list does not say (roomWhere.js), the
+    // visitor's own numbering if given. Only a way that changes the verdict is asked.
+    const ways = numbering ? [numbering] : WAYS.map((x) => ({ ...x })), lists = [];
+    if (!numbering && where.several) ways.push({ ...WAYS[0], several: "farthest" });
+    for (const way of ways) {
+      const p = placeList(where, now.room, way);
+      if (!p.ok) throw new RoomError(p.problem === "aisles" ? "listAisles" : "listFull", { list: where.room.aisles, room: now.room.aisles }, false);
+      lists.push(p);
+    }
+    const counted = ways.map((way, k) => ({ way, record: ruleOf("given", () => ({ rule: "given", list: lists[k].list })) }));
+    const main = counted[0].record, base = counted[0].way, matters = {};
+    const find = (q) => counted.find((c) => c.way.bay1 === q.bay1 && c.way.sides === q.sides && (c.way.several ?? "nearest") === (q.several ?? "nearest"));
+    const flips = { bay1: { ...base, bay1: base.bay1 === "packing" ? "back" : "packing" }, sides: { ...base, sides: base.sides === "odd-even" ? "along" : "odd-even" }, several: { ...base, several: "farthest" } };
+    for (const [k, q] of Object.entries(flips)) { const c = find(q); if (c && c !== counted[0]) matters[k] = c.record.verdict !== main.verdict; }
+    out.rules.push(main);
+    out.where = { ...whereSummary(where), moved: lists[0].moved, scattered: lists[0].scattered, given: !!numbering, way: counted[0].way, matters,
+      ways: counted.map((c) => ({ ...c.way, verdict: c.record.verdict, pct: c.record.pct.mean })) };
   }
   const kinds = new Set(out.rules.map((x) => x.verdict));
-  out.verdict = kinds.size === 1 ? [...kinds][0] : "depends";
+  // About the same where products stand by a rule, and cannot tell (by a few per cent) in no order: nothing worth moving shelves for that this
+  // count can see, whatever the rule; said as such rather than as "it depends" (docs/design/two-rooms.md, the rooms tool).
+  // Only while no map of any rule walks more than SMALL either way: a map at 20 % less is worth knowing about.
+  const small = out.rules.every((r) => (r.bySeed ?? [r.pct.mean]).every((x) => Math.abs(x) <= SMALL));
+  out.verdict = kinds.size === 1 ? [...kinds][0] : small && [...kinds].every((k) => k === "same" || k === "unclear") ? "notWorth" : "depends";
+  // Within what the simulation measured, for a change of shelves: the finish and the crew did not move there.
+  out.simulated = out.verdict !== "numbering" && out.changes.some((c) => c.code !== "products") && out.rules.every((r) => (r.bySeed ?? [r.pct.mean]).every((x) => Math.abs(x) <= SIMULATED));
+  if (out.where && Object.values(out.where.matters).some(Boolean)) out.verdict = "numbering"; // the answer turns on how the codes run: asked
   return out;
+}
+
+function whereSummary(w) {
+  return { aisles: w.room.aisles, bays: w.room.bays, shelves: w.room.shelves, example: w.codes?.example ?? null, placed: w.places.size, unplaced: w.unplaced.length, several: w.several, notFollowing: w.notFollowing.length,
+    notFollowingFirst: w.notFollowing.slice(0, 3), listOnly: w.listOnly, matchedBy: w.matchedBy?.name ?? null, how: w.codes?.how ?? null };
 }
 
 /** What the file says before a room is given: the products, so the places needed. */
@@ -200,4 +252,4 @@ function need(inputs, productsKept = null) {
   return { products: inputs.products.length, productsKept, places: Math.max(inputs.products.length, productsKept ?? 0), days: inputs.days.length, chosenDays: chosen.length };
 }
 
-module.exports = { readRoom, compare, need, changesOf, RoomError, RULES, MARGIN, FT, DAYS, SEEDS };
+module.exports = { readRoom, compare, need, changesOf, RoomError, RULES, WAYS, MARGIN, SMALL, SIMULATED, CARRY, FT, DAYS, SEEDS };

@@ -1,0 +1,26 @@
+{
+ "6:7300": {
+  "tick": 7300,
+  "actual": 100537,
+  "recorded": 100694,
+  "weight": 213623742544,
+  "picked": 205,
+  "trips": 10
+ },
+ "6:308": {
+  "tick": 308,
+  "actual": 100741,
+  "recorded": 100898,
+  "weight": 218129092676,
+  "picked": 1,
+  "trips": 0
+ },
+ "6:13855": {
+  "tick": 13855,
+  "actual": 100361,
+  "recorded": 100518,
+  "weight": 218325558285,
+  "picked": 381,
+  "trips": 21
+ }
+}

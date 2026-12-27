@@ -1,7 +1,7 @@
 # The shop's working day
 
-What `people`, `why`, `check_orders` and the days table mean by "a day of work", and how the tools tell a shop's working
-day from a web shop's round-the-clock export. One place in the code: `lab/lib/orderDay.js` (`splitDays`), called through
+What `people`, `why`, `check_orders`, `rooms` (and the count under it, `roomCount.dayInputs`, `roomFill.js`) and the days table mean by "a day of work", and how the tools tell a shop's working
+day from a web shop's round-the-clock export. One place in the code: `lab/lib/orderDay.js` (`workdays`, which `splitDays` and the count both call), called through
 `lab/lib/question.js`.
 
 ## What a day is
