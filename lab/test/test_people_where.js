@@ -16,7 +16,7 @@ const { placeList, whereOf } = require("../lib/roomWhere");
 const { readLocations } = require("../lib/locations");
 const { readTable } = require("../lib/orders");
 const { compileBlock } = require("../lib/layout");
-const { roomSentences } = require("../lib/peopleRoomWords");
+const { roomSentences, listRead } = require("../lib/peopleRoomWords");
 const { call } = require("../lib/tools");
 const rooms = require("../lib/rooms");
 
@@ -24,6 +24,7 @@ const samples = path.resolve(__dirname, "../samples/people");
 const WEBSHOP = path.join(samples, "webshop.csv"), SINGLE = path.join(samples, "single_lines.csv");
 const ctx = { baseDir: home, jobs: Number(process.env.LAB_TEST_JOBS) || 1 };
 let checks = 0;
+const reads = []; // [list, ctx.room.where.read, its sentence]: checked by hand below
 const ok = (what) => { checks++; console.log("ok  " + what); };
 const skusOf = (file) => [...new Set(readTable(fs.readFileSync(file, "utf8"), { keepBig: true }).items.map((it) => String(it.sku)))].sort();
 const listText = (rows) => ["Product,Location", ...rows.map(([p, c]) => `${p},${c}`)].join("\n") + "\n";
@@ -68,6 +69,7 @@ const LISTS = [
       assert.ok(said.includes(`Your list gives a place to ${x.placed} of the ${x.placed + x.unplaced} products ordered${x.unplaced ? `; the other ${x.unplaced} have none and stand on the free shelves in no order` : ""}.`), said);
       if (x.moved) assert.ok(said.includes(`${x.moved} ${x.moved === 1 ? "product does" : "products do"} not fit on`), said);
       if (x.several) assert.ok(said.includes(`${x.several} products stand in more than one place`), said);
+      reads.push([L.name, x.read, listRead(day.room.data, "en")]);
       ok(`${L.name}: ${n} products at the list's place in the count and in the played room, ${free} not in the list on free shelves, count and room the same (${x.moved} moved to the nearest free shelf, ${x.several} at several places); said so`);
       if (L.name === "products at several places") {
         assert.ok(x.several > 0);
@@ -80,6 +82,17 @@ const LISTS = [
         ok(`a product at several places stands at the one nearest packing (${two[0]}: ${nearest} of ${ids.join(", ")})`);
       }
     }
+
+    // How one code was read, under the answer (C): checked by hand against each list. Q-C-2: aisle Q the 2nd of P, Q, R; bay C
+    // the 3rd of 5 from the back wall (bay 1 at the back), in 5 bays the 3rd from packing too. 16-03-B: aisle 16 the 4th of 10 to
+    // 16; bay 3 with odd and even facing is the 2nd place of 6 from packing; shelf B the 2nd of A, B, C. B-06-3: bay 6 the 3rd
+    // place of 4 from packing.
+    const CHECK = "If your codes do not run so, this answer is for another room: say how they run with --parts and --numbering.";
+    assert.deepEqual(reads.map((r) => r[2]), [
+      `"Q-C-2" was read as aisle Q, bay C, shelf 2: in the room the 2nd of 3 aisles from the left, the 3rd bay from packing, the 2nd of 4 shelves. ${CHECK}`,
+      `"16-03-B" was read as aisle 16, bay 3, shelf B: in the room the 4th of 4 aisles from the left, the 2nd bay from packing, the 2nd of 3 shelves. ${CHECK}`,
+      `"B-06-3" was read as aisle B, bay 6, shelf 3: in the room the 2nd of 2 aisles from the left, the 3rd bay from packing, the 3rd of 3 shelves. ${CHECK}`]);
+    ok("one code of each list said as read and where it stands in the room, checked by hand (letters in the bays, odd and even facing, several places)");
 
     // By hand: "Q-B-2" in the first list (letters in the bays, each side on its own) is aisle Q (the 2nd), bay B (the 2nd along
     // its side), shelf 2. The count's place ids number the bays from the back wall, 5 bays in 6 m: with bay 1 at the back it is
@@ -133,10 +146,78 @@ const LISTS = [
     const ko = roomSentences(q.forDay(q.asks.at(-1)).room.data, "ko").join("\n");
     assert.ok(/목록에 자리가 있습니다/.test(ko), ko);
     ok("the list said in the answer (where, moved, no place, the bays as given), in both languages; the run in the list's room is ok");
+    // The sentence nobody may miss: first under the answer, in the text, the terminal's page, JSON and the page's words, both languages.
+    const read = r.listRead, lines = r.text.split("\n");
+    assert.match(read, /^"Q-C-2" was read as aisle Q, bay C, shelf 2: in the room the 2nd of 3 aisles from the left, the 3rd bay from packing/, read);
+    assert.equal(lines[lines.indexOf(r.answer) + 2], read, "the line after the answer");
+    const { peoplePage } = require("../lib/terminalPage"), page = peoplePage(r, { words: require("../lib/crewWords").words("en"), title: () => "", screen: true });
+    assert.ok(page.replace(/\s+/g, " ").includes(read), "the terminal's page shows it, not held back for --all");
+    const { wordsOf } = require("../lib/answerWords");
+    assert.equal(wordsOf(r, "en").listRead, read);
+    const pageEn = wordsOf(r, "en", { page: true }).listRead, pageKo = wordsOf(r, "ko", { page: true }).listRead;
+    assert.ok(/^"Q-C-2" was read as/.test(pageEn) && !/--/.test(pageEn) && /^목록에서 "Q-C-2" 자리는 통로 Q, 칸 C, 선반 2로 읽었습니다\. 방에서는 통로 3개 중 왼쪽에서 2번째/.test(pageKo) && !/--/.test(pageKo), `${pageEn}\n${pageKo}`);
+    ok("how a code was read: the line under the answer in the text and the terminal's page, in JSON, on the page in English and Korean without a setting to type");
+    // A file of several days: said once, under the headline, not again in each day.
+    {
+      const { daysRows } = require("../../scripts/test_ask_engine"), d = daysRows(), file = path.join(home, "days.csv");
+      fs.writeFileSync(file, [d.head.join(","), ...d.rows.map((x) => x.join(","))].join("\n") + "\n");
+      const styles = [...new Set(d.rows.map((x) => x[1]))], list = path.join(home, "days-list.csv");
+      fs.writeFileSync(list, listText(styles.map((p, i) => [p, `${"AB"[i % 2]}-${String(2 + (Math.floor(i / 2) % 4)).padStart(2, "0")}-${1 + (i % 3)}`])));
+      const several = await call("people", { file, room: "length=4.8", where: list, parts: "aisle=1 bay=2 shelf=3", maxPickers: 2, seeds: [1] }, ctx);
+      assert.ok(several.parts && several.parts.length === 2, "two days answered");
+      assert.match(several.listRead, /^"[AB]-0\d-\d" was read as aisle [AB], bay \d, shelf \d: in the room/);
+      assert.ok(several.parts.every((p) => p.listRead === undefined));
+      const t = several.text, at = t.indexOf(several.listRead);
+      assert.ok(at > t.indexOf(several.answer) && at < t.indexOf("== ") && t.split(several.listRead).length === 2, t.slice(0, 600));
+      const sw = wordsOf(several, "ko", { page: true });
+      assert.ok(/^목록에서/.test(sw.listRead) && sw.parts.every((p) => p.listRead === undefined));
+      ok("a file of several days: how the list was read said once, under the headline, in the text, JSON and the page's words");
+    }
+
     const why = await call("why", { file: WEBSHOP, room: "length=6", where: listFile, parts: "aisle=1 bay=2 shelf=3", numbering: "bay1=back sides=along", pickers: 2, packers: 2 }, ctx);
     assert.ok(why.assumptions.some((s) => /^Your list gives a place to 58 of the 58 products ordered\./.test(s)), why.assumptions.join("\n"));
     await assert.rejects(call("why", { file: WEBSHOP, room: "length=6", where: listFile, pickers: 2, packers: 2 }, ctx), /Which part is the aisle/, "why asks as people asks");
     ok("why --where: the same list, the same sentence, the same question");
+
+    // The page's form (B): the list made ready by listForm (src/ask/make/room_lab.js), the same reader as people.
+    {
+      const { listForm, partsSetting } = require("../lib/listForm");
+      for (const L of LISTS) {
+        const text = fs.readFileSync(L.file, "utf8"), items = readTable(text, { keepBig: true }).items, list = listText(L.rows(skusOf(L.file)));
+        const asked = listForm(list, items);
+        assert.ok(!asked.ok && asked.parts && asked.parts.questions.map((q) => q.role).join() === "aisle,bay,level", L.name);
+        assert.ok(asked.parts.questions.every((q) => q.choices.map((c) => c.text).join() === asked.parts.cut.join()), "a choice per part of the code");
+        assert.equal(asked.parts.guess, "aisle=1 bay=2 shelf=3");
+        assert.equal(partsSetting({ aisle: 0, bay: 1, level: 2 }), L.parts);
+        for (const l of ["en", "ko"]) assert.ok(asked.parts.words[l] && !/--/.test(asked.parts.words[l]), asked.parts.words[l]);
+        const f = listForm(list, items, { parts: asked.parts.guess, ...(L.numbering && { numbering: L.numbering }) });
+        const numbering = rooms.numberingOf(L.numbering ?? undefined), w = whereOf(readLocations(list, { places: rooms.partsOf(L.parts) }), items, { gapsEmpty: numbering.gaps });
+        assert.ok(f.ok, JSON.stringify(f.refused));
+        assert.deepEqual([f.room.aisles, f.room.bays.along, f.room.bays.facing, f.room.shelves], [w.room.aisles, w.room.bays.along, w.room.bays.parity, w.room.shelves]);
+        assert.equal(f.room.bays.taken, (numbering.way?.sides ?? "odd-even") === "odd-even" ? w.room.bays.parity : w.room.bays.along);
+        assert.deepEqual(f.measure, ["bayLength", "aisleWidth"]);
+        assert.equal(f.read.code, w.read.code);
+        assert.match(f.read.words.en, /^".+" was read as aisle .+, bay .+, shelf .+\.$/);
+        assert.ok(f.room.words.en.includes("Measure two things") && !/--/.test(f.room.words.en + f.room.words.ko));
+        // What the form gives ask() is the list people reads: the same places as the command line's input.
+        const viaForm = open({ text, encoding: null, where: { text: f.where.text } }, { room: L.room, parts: f.where.parts, ...(f.where.numbering && { numbering: f.where.numbering }) }, null);
+        const viaCli = open({ text, encoding: null, where: { text: list } }, { room: L.room, parts: L.parts, ...(L.numbering && { numbering: L.numbering }) }, null);
+        assert.deepEqual(viaForm.forDay(viaForm.asks.at(-1)).room.layout.placement, viaCli.forDay(viaCli.asks.at(-1)).room.layout.placement);
+      }
+      // products on a shelf: the most the list puts on one shelf of a bay (list 3 has two products at some codes).
+      const L3 = LISTS[2], f3 = listForm(listText(L3.rows(skusOf(L3.file))), readTable(fs.readFileSync(L3.file, "utf8"), { keepBig: true }).items, { parts: L3.parts });
+      assert.ok(f3.room.perShelf >= 2, String(f3.room.perShelf));
+      // A column the reader is not sure of: the question as data; its choice read again gives the list.
+      const items = readTable(fs.readFileSync(WEBSHOP, "utf8"), { keepBig: true }).items, styled = listText(LISTS[0].rows(skusOf(WEBSHOP))).replace(/^Product,Location/, "Style,Location");
+      const c = listForm(styled, items, { parts: "aisle=1 bay=2 shelf=3" });
+      assert.ok(!c.ok && c.refused.code === "listUnread" && c.columns[0].field === "product" && c.columns[0].choices[0].column === "Style" && !/--/.test(c.refused.words.en), JSON.stringify(c));
+      assert.ok(listForm(styled, items, { parts: "aisle=1 bay=2 shelf=3", columns: c.columns[0].choices[0].columns }).ok);
+      // Refusals in the page's words: a list of other names, wrong parts.
+      const few = listForm(listText(LISTS[0].rows(skusOf(WEBSHOP)).slice(0, 10)), items, { parts: "aisle=1 bay=2 shelf=3" });
+      assert.ok(few.refused.code === "listFew" && /fewer than half/.test(few.refused.words.en) && few.refused.words.ko, JSON.stringify(few.refused));
+      assert.ok(listForm(styled, items, { parts: "aisle=9" }).refused, "wrong parts refused");
+      ok("listForm for the page: the parts question with a choice per part, the room (aisles, bays both ways, shelves, products on a shelf), what to measure, one code as read, a column question, refusals, both languages; its list gives people the same places");
+    }
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }
