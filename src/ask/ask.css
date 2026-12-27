@@ -150,7 +150,9 @@ footer { margin-top: 1.5rem; padding-top: 0.75rem; border-top: 1px solid var(--l
   .page { padding: 1.5rem 2rem; }
   .tojump { display: none; }
   h1 { font-size: 2rem; }
-  .headline { font-size: 1.8rem; }
+  .headline { font-size: 1.6rem; }
+  .crow { min-height: 1.6rem; }
+  .track { height: 1.6rem; }
   /* the answer and the steps side by side, as tall, on the first screen */
   main { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
   #ask-answer { grid-column: 1; grid-row: 1; align-self: stretch; display: grid; }
