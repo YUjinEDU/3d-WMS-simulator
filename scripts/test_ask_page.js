@@ -321,7 +321,7 @@ for (const f of [...PAGE_FILES, ...ENGINE_FILES]) {
   // with the form: not counted here.
   // 2026-12-27: + 3,000 bytes for "Watch this day in 3D": the button, its words in both languages and the hand-over (page.js watchDay: the example's
   // days/example.json, or the engine's own day, under the key the 3D page reads), which the example needs without the engine.
-  const LIMIT = 72000 + 7437 + 3000;
+  const LIMIT = 72000 + 7437 + 3000 + 400; // + 400: the css that keeps the button hidden when the answer has no day, and the empty lines out of sight
   console.log("page script and style, bytes before compression: " + sizes.map(([f, b]) => `${f} ${b}`).join(", ") + `; total ${total} of ${LIMIT}`);
   ok(total < LIMIT, `page script and style are ${total} bytes, more than ${LIMIT}`);
 }
