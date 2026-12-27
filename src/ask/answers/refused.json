@@ -1,10 +1,11 @@
 {
- "refused": "this order file cannot be used yet:\n- line 3: quantity \"<img src=x onerror=alert(2)>\" must be a whole number from 1 to 1000\n- line 4: time \"<script>alert(3)</script>\" is not a date and time I can read (2026-12-22 09:10, 22/12/2026 09:10, 12/22/2026 09:10 AM, 09:10, or minutes)\n- line 6: order is empty\nFix these rows, or name your columns with columns, e.g. {\"order\": \"Order No\", \"sku\": \"Item\"}; check_orders shows how the file is read.",
+ "refused": "this order file cannot be used yet:\n- line 3: quantity \"<img src=x onerror=alert(2)>\" must be a whole number from 1 to 1000\n- line 4: time \"<script>alert(3)</script>\" is not a date and time I can read (2026-12-22 09:10, 22/12/2026 09:10, 12/22/2026 09:10 AM, 09:10, or minutes)\n- line 6: order is empty\nFix these rows, or name your columns with --column \"order=Order No\" --column \"sku=Item\"; check_orders shows how the file is read.",
  "header": [
   "order_id",
   "sku",
   "qty",
   "order_time"
  ],
+ "ask": [],
  "source": "node lab/cli.js people src/ask/examples/refused.csv"
 }

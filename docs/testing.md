@@ -9,7 +9,7 @@ Which command (moved here from the front page on 2026-12-27; the full list is in
 | `npm run test:gates` | Dispatch policy, floor and layouts, collision gate, quick liveness, walking, movement fuzz, field-mode settings (no bash; CI runs it) |
 | `npm test` | All 11 golden runs byte-identical, build, headless verification (fast gate, about 3 min) |
 | `npm run test:full` | Slow gate before a merge: full liveness sweep, mutation runner, browser checks (about 20 min) |
-| `npm run test:lab` | The lab: CLI, Python, MCP, the people and why tools |
+| `npm run test:lab` | The room count (`lab/test/test_room_count.js`: hand cases, the engine's route, published formulas, planted errors; about 5 s), then the lab: CLI, Python, MCP, the people and why tools |
 | `npm run test:docs` | Every relative link and `docs/` path in `README.md` and `docs/` resolves |
 | `npm run film:race` | Makes the README's race film again (`docs/img/film/`, about 6 min, 2 sim processes; Python with Pillow): it runs the example answer's crews on its seeds and fails unless their mean, earliest and latest finish equal `src/ask/answers/example.json`, or a film is over 2 MB. Run it after that answer changes |
 

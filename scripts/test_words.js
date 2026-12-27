@@ -62,7 +62,7 @@ const model = new Set(require("./model_version").modelFiles().map((f) => path.re
   };
   for (const f of sources) {
     const rel = path.relative(root, f).replace(/\\/g, "/");
-    if (rel === "src/core/words/ko.js" || rel === "src/core/words/en.js" || /^src\/ask\/(words|crew)\.(en|ko)\.js$/.test(rel)) continue; // the Korean tables of this page and of the answer page (src/ask/, its own words; its test is test_ask_page.js); // en.js is checked above (only the name of a language is Korean there)
+    if (rel === "src/core/words/ko.js" || rel === "src/core/words/en.js" || /^src\/ask\/words\.(en|ko)\.js$/.test(rel)) continue; // the Korean tables of this page and of the answer page (src/ask/, its own words; its test is test_ask_page.js); // en.js is checked above (only the name of a language is Korean there)
     const src = fs.readFileSync(f, "utf8");
     let ast;
     try { ast = acorn.parse(src, { ecmaVersion: "latest", sourceType: "module", locations: true }); } catch { ast = acorn.parse(src, { ecmaVersion: "latest", sourceType: "script", locations: true }); }
@@ -72,6 +72,8 @@ const model = new Set(require("./model_version").modelFiles().map((f) => path.re
     }
     if (model.has(rel)) { const before = found.length; visit(ast, rel); found.length = before; continue; } // the model keeps its sentences (see the header)
     visit(ast, rel);
+    // The answer page's one sentence for words that did not load (page.js NO_WORDS): said in both languages, since neither table is there.
+    if (rel === "src/ask/page.js") { const line = src.split("\n").findIndex((l) => /const NO_WORDS = /.test(l)) + 1; for (let i = found.length - 1; i >= 0; i--) if (found[i] === `${rel}:${line}`) found.splice(i, 1); }
   }
   assert.deepEqual(found, [], "Korean string literals outside ko.js:\n  " + found.join("\n  "));
   // every Korean piece of text in a model file is part of a "stored.*" sentence, so words.shown() can give it in the other language

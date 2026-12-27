@@ -2,4 +2,4 @@ Error: this order file cannot be used yet:
 - line 3: quantity "<img src=x onerror=alert(2)>" must be a whole number from 1 to 1000
 - line 4: time "<script>alert(3)</script>" is not a date and time I can read (2026-12-22 09:10, 22/12/2026 09:10, 12/22/2026 09:10 AM, 09:10, or minutes)
 - line 6: order is empty
-Fix these rows, or name your columns with columns, e.g. {"order": "Order No", "sku": "Item"}; check_orders shows how the file is read.
+Fix these rows, or name your columns with --column "order=Order No" --column "sku=Item"; check_orders shows how the file is read.
