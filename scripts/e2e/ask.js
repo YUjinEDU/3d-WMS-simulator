@@ -175,8 +175,9 @@ else (async () => {
       await waitFor("!!document.querySelector('#ask-room svg.rm-plan') || document.getElementById('ask-room-form').getAttribute('data-room') === 'no-lab'", 30000);
       assert.ok(await ev("!!document.querySelector('#ask-room svg.rm-plan')"), `room ${lang} ${width}: the form did not draw the room on the answer page`);
       assert.equal(await ev("document.getElementById('ask-room-open').getAttribute('aria-expanded')"), "true", `room ${lang} ${width}: the button does not say the form is open`);
-      const across = await ev("(() => { const m = document.getElementById('ask-main').getBoundingClientRect(), r = document.getElementById('ask-room').getBoundingClientRect(), a = document.getElementById('ask-answer').getBoundingClientRect(); return [Math.round(r.width - m.width), Math.round(r.top - a.bottom)]; })()");
-      assert.ok(Math.abs(across[0]) <= 1 && across[1] >= 0 && across[1] < 40, `room ${lang} ${width}: the form is not over the page's width right under the answer (${across})`);
+      // Under the first row: the answer and, beside it from 900 px, the two steps; the row is as tall as the taller of them.
+      const across = await ev("(() => { const b = (id) => document.getElementById(id).getBoundingClientRect(), m = b('ask-main'), r = b('ask-room'), a = b('ask-answer'), y = document.querySelector('.yours').getBoundingClientRect(), row = innerWidth >= 900 ? Math.max(a.bottom, y.bottom) : a.bottom; return [Math.round(r.width - m.width), Math.round(r.top - row), Math.round(y.bottom - a.bottom)]; })()");
+      if (!(Math.abs(across[0]) <= 1 && across[1] >= 0 && across[1] < 40)) wrong.push(`room ${lang} ${width}: the form is not over the page's width right under the first row (width ${across[0]} px off, ${across[1]} px below it; the steps end ${across[2]} px below the answer)`);
       await ev("document.getElementById('ask-room').scrollIntoView(), true");
       await shoot(`room-open-${lang}-${width}-light`);
       await ev("document.querySelector('#ask-room .rm-plus').click(), true"); // one aisle more: now the visitor's own room
@@ -191,6 +192,7 @@ else (async () => {
     // A room in the address (a link, a reload): said in step 2 before the form opens.
     await open("?lang=en&room=6-9.6-1.5-4-6-m-u-c24", 1440, "light");
     await waitFor(`document.getElementById('ask-room-line').textContent === ${JSON.stringify(STEP.en.yours(6, "9.6 m", 4, STEP.en.carry[24]))}`, 30000);
+    assert.deepEqual(wrong.filter((x) => x.startsWith("room ")), [], "room layout"); // after every room picture is taken
     await open("?lang=en", 1440, "light", true);
     await ev("document.querySelector('#ask-race').scrollIntoView(), true");
     const t1 = await ev("document.querySelector('#ask-race .race').getAttribute('data-at')");

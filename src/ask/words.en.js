@@ -38,7 +38,7 @@
   moreAssumed: (n) => `${n} more, that change the answer less`,
   moreNotCovered: (n) => `${n} things, most of them said above`,
   notCovered: [
-    "Your own warehouse. The layout is the shoe warehouse of the example; your aisles, shelves and walking distances cannot be entered yet.",
+    "Your own warehouse, unless you describe it under \"Your warehouse\": without it the answer plays the shoe warehouse of the example.",
     "Shifts and people arriving late: everyone is there from the first order to the last. Pickers' breaks are in (see what was assumed); packers' breaks are not.",
     "Stock running out, refilling, and goods coming in.",
     "The size of your products. Each further piece of an order line adds a little time, measured for loose pieces that fit in a hand; whole cases or bulky goods take longer.",
@@ -136,10 +136,10 @@
 
   comingHead: "Coming later",
   coming: [
-    { q: "What if I move my shelves?", a: "Your room as it is beside the room you would change, on your own orders: whether everything fits, how far people walk, and when the last order is packed. Designed, not built yet." },
+    { q: "What if I move my shelves?", a: "Under \"Your warehouse\" your room as it is stands beside the room you would change, on your own orders: whether everything fits and how far people walk. When the last order is packed in the changed room is not played yet." },
   ],
   watchHead: "Watch it in 3D",
-  watchText: "The 3D warehouse shows pickers, aisles and packing as they move. The link opens the list of warehouses; this example's day cannot be chosen from here yet.",
+  watchText: "The 3D warehouse shows pickers, aisles and packing as they move, at work from the moment it opens. This example's day cannot be chosen from here yet.",
   watchLink: "Open the 3D warehouse",
 
   wordsHead: "Words used here",

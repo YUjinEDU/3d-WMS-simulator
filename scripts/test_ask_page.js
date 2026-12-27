@@ -235,7 +235,7 @@ for (const W of [EN, KO]) {
   if (W.lang === "ko") ok(![m.headline, m.rest, m.causes, ...m.table.rows.flat(), m.table.note, ...m.assumed.items].some((s) => s && ENGLISH.test(s.replace(/"[^"]*"/g, ""))), "ko why: no English sentence");
 }
 // Coming later: the third answer the owner chose (2026-12-27, docs/design/two-rooms.md), the two rooms, in both languages.
-ok(EN.coming.length === 1 && EN.coming[0].q === "What if I move my shelves?" && /room/.test(EN.coming[0].a) && /not built/.test(EN.coming[0].a), "coming later: what if I move my shelves (two rooms), not built");
+ok(EN.coming.length === 1 && EN.coming[0].q === "What if I move my shelves?" && /room/.test(EN.coming[0].a) && /not played yet/.test(EN.coming[0].a), "coming later: what if I move my shelves (two rooms): the form has them side by side, the finish of the changed room not yet");
 ok(KO.coming.length === 1 && /선반을 옮기면/.test(KO.coming[0].q) && /나란히/.test(KO.coming[0].a), "coming later in Korean: the two rooms");
 
 // ---------- view on a fake document ----------
