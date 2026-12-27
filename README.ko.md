@@ -39,47 +39,35 @@
 
 ## 이런 질문에 답합니다
 
-<table>
-<tr><td width="50%" valign="top">
-
-**몇 명이 필요한가?**
+### 몇 명이 필요한가?
 
 *"피커 3명과 포장 인원 2명이면 충분합니다. 마지막 주문은 12:24에 포장됩니다."* 양초 가게 차고에서 택배 차가 16:00에
 온다면, 평소에는 피커 1명과 포장 인원 1명, 가장 바쁜 날에는 2명씩이면 됩니다.
 
-</td><td width="50%">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/answer-dark-ko.webp">
-  <img src="docs/img/readme/answer-light-ko.webp" alt="답 카드: 피커 3명과 포장 인원 2명이면 충분하고, 피커 1~8명일 때 마지막 주문이 언제 포장되는지" width="100%">
+  <img src="docs/img/readme/answer-light-ko.webp" alt="답 카드: 피커 3명과 포장 인원 2명이면 충분하고, 피커 1~8명일 때 마지막 주문이 언제 포장되는지">
 </picture>
-</td></tr>
-<tr><td valign="top">
 
-**주문이 왜 늦나?**
+### 주문이 왜 늦나?
 
-피커 2명으로 모든 주문을 12:30까지 내보내려 하면, 늦는 주문은 시간의 93 %를 *빈 피커를 기다리며* 보냅니다. 한 명을
+피커 2명으로 모든 주문을 12:30까지 내보내려 하면, 늦는 주문은 시간의 93 %를 <em>빈 피커를 기다리며</em> 보냅니다. 한 명을
 더 두면 늦던 주문이 모두 제때 나갑니다.
 
-</td><td>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/why-dark-ko.webp">
-  <img src="docs/img/readme/why-light-ko.webp" alt="늦은 주문의 시간이 간 곳: 빈 피커를 기다림 2시간 23분, 93 %; 걷기 4 %; 피킹 2 %; 포장 1 %" width="100%">
+  <img src="docs/img/readme/why-light-ko.webp" alt="늦은 주문의 시간이 간 곳: 빈 피커를 기다림 2시간 23분, 93 %; 걷기 4 %; 피킹 2 %; 포장 1 %">
 </picture>
-</td></tr>
-<tr><td valign="top">
 
-**선반을 옮기면?**
+### 선반을 옮기면?
 
-*바꾸면 어떻게 될까?*를 누르면 바꾼 창고가 지금 창고 옆에 나란히 그려지고, 내 주문으로 둘을 비교합니다. 차고에 상품이
+<em>바꾸면 어떻게 될까?</em>를 누르면 바꾼 창고가 지금 창고 옆에 나란히 그려지고, 내 주문으로 둘을 비교합니다. 차고에 상품이
 아무렇게나 놓여 있다면, 잘 팔리는 상품을 포장대 옆 통로로 옮기기만 해도 걷는 시간이 하루 46분에서 24분으로 절반쯤 줄어듭니다.
 
-</td><td>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/whatif-dark.webp">
-  <img src="docs/img/readme/whatif-light.webp" alt="지금 창고와 바꾼 창고를 나란히 놓고, 같은 피킹 한 바퀴를 양쪽에 그린 그림" width="100%">
+  <img src="docs/img/readme/whatif-light.webp" alt="지금 창고와 바꾼 창고를 나란히 놓고, 같은 피킹 한 바퀴를 양쪽에 그린 그림">
 </picture>
-</td></tr>
-</table>
 
 ## 내 주문으로 해 보기
 

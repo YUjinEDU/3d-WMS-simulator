@@ -41,48 +41,36 @@ account.
 
 ## Three questions it answers
 
-<table>
-<tr><td width="50%" valign="top">
-
-**How many people do I need?**
+### How many people do I need?
 
 *"3 pickers and 2 packers are enough: the last order is packed at 12:24."* For the candle shop's garage, with the van
 at 16:00: 1 picker and 1 packer on a normal day, 2 and 2 on the busiest.
 
-</td><td width="50%">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/answer-dark-en.webp">
-  <img src="docs/img/readme/answer-light-en.webp" alt="The answer card: 3 pickers and 2 packers are enough, and when the last order is packed for 1 to 8 pickers" width="100%">
+  <img src="docs/img/readme/answer-light-en.webp" alt="The answer card: 3 pickers and 2 packers are enough, and when the last order is packed for 1 to 8 pickers">
 </picture>
-</td></tr>
-<tr><td valign="top">
 
-**Why are my orders late?**
+### Why are my orders late?
 
 With 2 pickers and every order due by 12:30, a late order spends 93 % of its time *waiting for a free picker*. With a
 third picker, every one of them is on time.
 
-</td><td>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/why-dark-en.webp">
-  <img src="docs/img/readme/why-light-en.webp" alt="Where the late orders' time went: waiting for a free picker 2 h 23 min, 93 %; walking 4 %; picking 2 %; packing 1 %" width="100%">
+  <img src="docs/img/readme/why-light-en.webp" alt="Where the late orders' time went: waiting for a free picker 2 h 23 min, 93 %; walking 4 %; picking 2 %; packing 1 %">
 </picture>
-</td></tr>
-<tr><td valign="top">
 
-**What if I move my shelves?**
+### What if I move my shelves?
 
-Press *What if I change it?* and the changed room is drawn beside yours, on your own orders. In the garage, if the
+Press <em>What if I change it?</em> and the changed room is drawn beside yours, on your own orders. In the garage, if the
 products stand in no particular order today, moving the best sellers into the aisles beside packing halves the walking:
 24 minutes a day instead of 46.
 
-</td><td>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/whatif-dark.webp">
-  <img src="docs/img/readme/whatif-light.webp" alt="Your room and the changed room side by side, the same round of the file drawn through both" width="100%">
+  <img src="docs/img/readme/whatif-light.webp" alt="Your room and the changed room side by side, the same round of the file drawn through both">
 </picture>
-</td></tr>
-</table>
 
 ## Try it with your own orders
 
