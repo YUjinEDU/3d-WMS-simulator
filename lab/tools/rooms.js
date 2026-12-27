@@ -13,33 +13,7 @@ const { render, text, errorWords } = require("../lib/roomWords");
 const { readLocations } = require("../lib/locations");
 const { whereOf } = require("../lib/roomWhere");
 
-/** --parts "aisle=1 bay=2 shelf=3" (or "cut=2,2,2 aisle=1 ...", "bay=2+3" for parts joined, "none"): the reader's places, counted from 0. */
-function partsOf(v) {
-  if (v === undefined) return undefined;
-  const bad = () => new rooms.RoomError("notParts", { value: typeof v === "string" ? v : JSON.stringify(v) });
-  const out = {}, key = { aisle: "aisle", bay: "bay", shelf: "level", level: "level", position: "position", cut: "cut" };
-  const one = (x) => { if (/^none$/i.test(x)) return null; if (!/^\d+$/.test(x) || Number(x) < 1) throw bad(); return Number(x) - 1; };
-  const pairs = typeof v === "object" && v ? Object.entries(v).map(([k, x]) => [k, Array.isArray(x) ? x.join(k === "cut" ? "," : "+") : String(x)]) : String(v).trim().split(/[\s;]+/).filter(Boolean).map((t) => t.split(/[=:]/));
-  for (const [k0, x] of pairs) {
-    const k = key[String(k0).toLowerCase()];
-    if (!k || x === undefined || x === "") throw bad();
-    if (k === "cut") { const c = x.split(",").map(Number); if (!c.every((n) => Number.isInteger(n) && n > 0)) throw bad(); out.cut = c; }
-    else out[k] = x.includes("+") ? x.split("+").map(one) : one(x);
-  }
-  if (!("aisle" in out)) throw bad();
-  return out;
-}
-/** --numbering "bay1=back sides=along" (several=farthest too; gaps=empty: bays no aisle uses stand empty): how the list's bays run. -> { way, gaps } */
-function numberingOf(v) {
-  if (v === undefined) return { way: null, gaps: false };
-  const bad = () => new rooms.RoomError("notNumbering", { value: typeof v === "string" ? v : JSON.stringify(v) });
-  const pairs = typeof v === "object" && v ? Object.entries(v) : String(v).trim().split(/[\s,;]+/).filter(Boolean).map((t) => t.split(/[=:]/));
-  const out = { ...rooms.WAYS[0] }, ok = { bay1: ["packing", "back"], sides: ["odd-even", "along"], several: ["nearest", "farthest"], gaps: ["empty"] };
-  let way = false, gaps = false;
-  for (const [k, x] of pairs) { if (!ok[k]?.includes(String(x))) throw bad(); if (k === "gaps") gaps = true; else { out[k] = String(x); way = true; } }
-  if (out.several === "nearest") delete out.several;
-  return { way: way ? out : null, gaps };
-}
+const { partsOf, numberingOf } = rooms; // --parts and --numbering, read as people --where reads them
 
 const ROOM = (what) => ({ type: ["string", "object"], description: `${what}: "aisles=8 length=12 shelves=3 per-shelf=6" (lengths in m, or 40ft), or the same as an object; width= and building=WxD optional, carry= the shoe boxes one person carries on a trip (4), pace= the order lines one person picks in an hour, products= says where products stand` });
 const ROOMS = {

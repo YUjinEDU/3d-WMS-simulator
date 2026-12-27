@@ -1079,6 +1079,31 @@ The check is `lab/test/test_people_room.js`:
 - With the engine: `webshop.csv` without a midnight pin (the shop's day as `people` cuts it); a file of one day; Korean;
   and `why --room`.
 
+### The visitor's own list in `people` (`people --room ... --where stock.csv`, 2026-12-27)
+
+`people --room "length=6 width=1.5" --where stock.csv` (and `why`, and the page's engine as `ask(file, { room, where: { text, parts,
+numbering } })`) puts the list's products where the list says, and the rest as `rooms` does today. It uses the same reader as
+`rooms --where` (`lab/lib/locations.js`, `roomWhere.js` `whereOf`, `placeList`), the same questions back, the same refusals, and
+the same words (`roomWords.js`). The list's aisles and shelves are the room's unless typed, so `--room` needs only the length
+and width. The count gets the list as its rule `given`, and the engine's block layout gets the count's places, so the count and
+the played room cannot disagree. `lab/test/test_people_where.js` checks every product anyway, on three lists written there:
+letters in the bays, odd and even bays facing each other, and products at several places (taken from the place nearest
+packing). It also reads one code by hand both ways (bay 1 at the back gives bay 02; bay 1 at packing gives bay 04).
+
+The answer says it in one entry under "Assumed": how many of the ordered products the list places, how many were moved because
+their shelf was full, how many have no place, how many stand at several places, and which codes do not follow the
+others. Then it says how the bays were taken. When the visitor did not say, it also counts the other ways and says how far
+they move the walking of this day; above `MARGIN` (2 %) it asks them to say how their bays run.
+
+A list whose codes do not say which part is the aisle is refused with the rooms tool's question: on the command line
+`--parts "aisle=1 bay=2 shelf=3"` (exit 2), on the page as data (`listAsk: { ask, question }`) in the page's words.
+A list column the reader is not sure of is asked with `--where-column "product=Style"` (the list's columns; `--column` is the
+order file's, which `rooms --where` named by mistake until now), on the page without a setting. An order file its reader
+refuses is refused by it first, with a list as with a full room. `scripts/test_ask_engine.js` cases `room-where`,
+`room-where-ask` and `where-no-room` hold the page and the command line to the same answer. The reader's own sentence about a
+list stays English in the Korean answer, as in `rooms`.
+Without `--where` nothing changes: the goldens, the saved answers and test:lab are as they were.
+
 ## Order of work
 
 | Step | What | Waits for |

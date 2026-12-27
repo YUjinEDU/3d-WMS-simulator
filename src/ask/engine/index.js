@@ -78,10 +78,13 @@ async function bytesOf(file) {
 }
 
 /**
- * file: { name, file? (a File), bytes?, text? }   options: { deadline, day, columns, room, unit, signal, jobs }
+ * file: { name, file? (a File), bytes?, text? }   options: { deadline, day, columns, room, where, unit, signal, jobs }
  * room: the visitor's own room as people takes it (question.js open(): { aisles, aisleLengthM, aisleWidthM, levels,
  * productsPerShelf, products, carry }, lengths in metres); the answer is then for that room (ctx.room says it). unit: "ft" to
  * say its lengths in feet in the page's words.
+ * where: the visitor's list of where products stand, with a room: { file?, bytes?, text? (as file), parts?, numbering?, columns? }
+ * (people --where, --parts, --numbering, --whereColumns; lab/lib/locations.js reads it). A list the codes of which say no aisle
+ * comes back refused with listAsk: { ask, question } (the rooms tool's question, roomWhere.js) for the form to ask.
  * onProgress(done, partial): trials finished so far; partial is { estimate: { rows, jobs, lowSec, highSec }, rounds: [{ role,
  * day, decision }] }, the decision so far of each day (people.js ctx.onRound).
  * Returns people's answer with words: { en, ko } (lab/lib/answerWords.js, from the answer's own data) and the file's header (for
@@ -96,14 +99,15 @@ async function ask(file, options, onProgress) {
   await load();
   const bytes = await bytesOf(file), where = `/visitor/${++asked}/${String(file.name || "orders.csv").replace(/[^\w.-]+/g, "_").slice(-80) || "orders.csv"}`;
   fs.put(where, bytes);
+  const list = options.where ? `${where}.where.csv` : null; // without a room people refuses it (whereNeedsRoom), as the command line does
+  if (list) fs.put(list, await bytesOf(options.where));
   let done = 0, rounds = 0;
   const headerOf = () => { try { return parse(readTextInfo(where, "/").text).header; } catch (_) { return []; } };
   // A sentence about the file or the question (the reader's, the day's, the deadline's) is a refusal: a plain Error before any trial.
   // Anything else, or anything once trials run, is a fault of the engine, shown as one.
-  // A refusal of the room found while the day is read (people.js roomSaid keeps it as e.room: a pace the room does not allow,
-  // a building it does not fit) is said in the form's words, as one found before (roomRefusal).
-  const refusal = (e) => (e && e.constructor === Error && e.name === "Error" && !e.kind && !done && !rounds
-    ? (e.room instanceof RoomError ? { ...roomRefusal(e.room), header: headerOf(), ask: [] } : { refused: e.message, header: headerOf(), ask: e.ask || [], words: tooSmall(e) || refusalWords(e.message) }) : null);
+  // A room or list people refuses (people.js roomSaid keeps the RoomError): in the page's words; the list's question as data.
+  const refusal = (e) => (e && e.room instanceof RoomError && !done && !rounds ? { ...roomRefusal(e.room), header: headerOf(), ask: [], ...(e.room.code === "listAsk" && { listAsk: e.room.values }) }
+    : e && e.constructor === Error && e.name === "Error" && !e.kind && !done && !rounds ? { refused: e.message, header: headerOf(), ask: e.ask || [], words: tooSmall(e) || refusalWords(e.message) } : null);
   // The count found the room short of places for the file (roomFill.js "room: ..."): said in both languages, with the way out.
   const tooSmall = (e) => {
     if (!options.room || !/^room: /.test(e.message)) return null;
@@ -115,9 +119,11 @@ async function ask(file, options, onProgress) {
     await zlib.prepare(() => readTextInfo(where, "/")); // the lab's reader, which decode()s the bytes; a workbook's parts are unpacked here first
     if (signal && signal.aborted) throw stopped();
     // start, cutoff: the visitor's day of work (HH:MM), as people --start --cutoff take them (docs/design/workday.md)
-    input = { file: where, ...(options.deadline && { deadline: options.deadline }), ...(options.start && { start: options.start }), ...(options.cutoff && { cutoff: options.cutoff }), ...(options.day && { day: options.day }), ...(options.columns && { columns: options.columns }), ...(options.room && { room: options.room }) };
+    input = { file: where, ...(options.deadline && { deadline: options.deadline }), ...(options.start && { start: options.start }), ...(options.cutoff && { cutoff: options.cutoff }), ...(options.day && { day: options.day }), ...(options.columns && { columns: options.columns }), ...(options.room && { room: options.room }),
+      ...(list && { where: list, ...Object.fromEntries(["parts", "numbering", "columns"].filter((k) => options.where[k] !== undefined).map((k) => [k === "columns" ? "whereColumns" : k, options.where[k]])) }) };
     check(PEOPLE.schema, input, "people"); // as lab/lib/tools.js call()
-    if (input.room) try { roomOf(input.room); } catch (e) { if (e instanceof RoomError) return { ...roomRefusal(e), header: headerOf(), ask: [] }; throw e; }
+    // With a list its aisles and shelves come from it: people checks the room then.
+    if (input.room && !input.where) try { roomOf(input.room); } catch (e) { if (e instanceof RoomError) return { ...roomRefusal(e), header: headerOf(), ask: [] }; throw e; }
     jobs = jobsFor(options.jobs); rows = Math.max(0, readTextInfo(where, "/").text.split("\n").filter((l) => l.trim() !== "").length - 1);
   } catch (e) { const r = refusal(e); if (r) return r; throw e; }
   // What the page draws while it runs: the estimate before the first trial, then the decision after each round, kept per day

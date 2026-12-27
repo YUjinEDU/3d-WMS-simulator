@@ -34,6 +34,7 @@ const EN = {
   error: {
     perShoeBoxRoom: "With a room, say what one person carries on a trip as carry= in the room (the shoe boxes), not perShoeBox.",
     productsNeedRoom: "products (how many products you keep) goes with a room: give room as well.",
+    whereNeedsRoom: "Your list of where products stand goes with a room: give room as well (its aisles and shelves can come from the list).",
   },
 };
 
@@ -57,6 +58,7 @@ const KO = {
   error: {
     perShoeBoxRoom: "방이 있으면 한 사람이 한 번에 나르는 양은 perShoeBox 가 아니라 방의 carry= (신발 상자 수)로 알려 주세요.",
     productsNeedRoom: "products(두는 상품 가짓수)는 방과 함께 씁니다: room 도 주세요.",
+    whereNeedsRoom: "상품 위치 목록은 방과 함께 씁니다: room 도 주세요(통로 수와 선반 단수는 목록에서 가져올 수 있습니다).",
   },
 };
 
@@ -98,10 +100,17 @@ const notesOf = (r, rw, unit = r.unit) => r.notes.map((n) => rw.note[n.code]?.(r
 // unit: the lengths said in that unit instead of the room's own (the page's form, where the visitor chose feet; the data stays in metres).
 function roomSentences(r, lang = "en", { page = false, unit = null } = {}) {
   const w = words(lang, { page }), rw = roomWords.words(lang, { page }), cap = r.orderCap ?? ORDERS_A_TRIP;
-  const pl = r.places.oneDay ? w.places.oneDay(r.places.seed) : r.places.rule === "scattered" ? w.places.scattered(r.places.given, r.places.seed) : w.places[r.places.rule](r.places.given);
+  const pl = r.where ? whereSaid(r.where, rw, r.form.perShelf) : r.places.oneDay ? w.places.oneDay(r.places.seed) : r.places.rule === "scattered" ? w.places.scattered(r.places.given, r.places.seed) : w.places[r.places.rule](r.places.given);
   const u = unit || r.unit;
   return [rw.room(rw, r.form, u), ...notesOf(r, rw, u), w.yours, w.carry(r.carry, r.carryGiven), ...(r.pace ? [w.pace(r.pace)] : []),
     w.trips(r.linesPerWave, r.waveWindowMin, r.carry, cap) + (r.byOrders > 0 ? " " + rw.cartOrders(rw, cap) : ""), pl, w.products(r.products, r.kept), ...(busy(r) ? [rw.mostTrips(rw, r.mostTrips.aisle, r.mostTrips.share)] : []), ...(r.slow ? [w.slow(r.slow)] : [])];
+}
+// The shop's own list (question.js whereData), in the rooms tool's words: where it puts the products, what was moved, what has
+// no place, how the codes and bays were read. One entry of the list of assumptions.
+function whereSaid(x, rw, perShelf) {
+  return [rw.listPlaced(rw, x), ...(x.moved ? [rw.listMoved(rw, x.moved, perShelf)] : []), ...(x.several ? [rw.listSeveral(rw, x.several)] : []),
+    ...(x.notFollowing ? [rw.listNotFollowing(rw, x)] : []), ...(x.how === "labels" && x.example ? [rw.listLabels(rw, x.example)] : []),
+    x.wayGiven ? rw.listWay(rw, x.way) : rw.listWaysWalk(rw, x)].join(" ");
 }
 // More than half of the trips go into one aisle (roomCount occupancy.mostTrips): said, since people pass freely here.
 const busy = (r) => !!r.mostTrips && r.mostTrips.share > 0.5;
