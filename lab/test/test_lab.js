@@ -815,9 +815,23 @@ test("layout: the CAD plan is unchanged, edits survive export, impossible plans 
   const made = await use("layout", { layout: { northAisles: 7, swaps: [["H-10-22", "A-14-11"]] }, strategy: "RANDOM", seeds: [1] });
   assert.equal(made.supported, true, JSON.stringify(made.problems));
   assert.equal(await state({ northAisles: 7, slotting: made.files.slotting }), await state({ northAisles: 7, swaps: [["H-10-22", "A-14-11"]] }));
-  for (const [layout, why] of [[{ aisleWidthM: 3 }, /not supported/], [{ eastBays: 1 }, /whole number/], [{ swaps: "all" }, /must be a list/]]) await refuses(use("layout", { layout }), why);
+  for (const [layout, why] of [[{ aisleWidthM: 3 }, /1\.2 to 2\.4/], [{ eastBays: 1 }, /whole number/], [{ swaps: "all" }, /must be a list/]]) await refuses(use("layout", { layout }), why);
   const wrong = await use("layout", { layout: { swaps: [["H-10-22", "NOPE"]] } });
   assert.ok(!wrong.supported && /does not exist/.test(wrong.reason));
+});
+
+test("layout: a block of shop shelving as a shop owner writes it, built, run, and refused in words", async () => {
+  const block = { aisles: 4, aisleLengthM: 6, aisleWidthM: 1.8, levels: 3 };
+  const made = await use("layout", { layout: block, seeds: [1] });
+  assert.equal(made.supported, true, JSON.stringify(made.problems));
+  assert.equal(made.parameters.bays, 5);
+  const r = await use("run", { trial: { hours: 0.5, pickers: 3, packers: 2, layout: block }, seeds: [1] });
+  assert.equal(r.settings[0].trials[0].status, "ok");
+  assert.ok(r.settings[0].metrics.pickedLines.mean > 0);
+  for (const [layout, why] of [[{ aisles: 3 }, /aisles is 3; it must be how many picking aisles, whole number 4 to 12/], [{ aisles: 6, aisleLengthM: 7 }, /say 6\.0 or 7\.2 m/],
+    [{ aisles: 6, packing: "back" }, /"front-middle"/], [{ aisles: 6, westBays: 3 }, /westBays is not a block layout key \(it belongs to the CAD warehouse/]]) await refuses(use("layout", { layout }), why);
+  await refuses(use("run", { trial: { forklifts: 1, layout: block }, seeds: [1] }), /no reach truck/);
+  await refuses(use("run", { trial: { layout: block, rules: { carrier: "trolley" } }, seeds: [1] }), /trolleys are not built for this floor/);
 });
 
 test("affinity: learns on earlier waves, tests on later ones", async () => {

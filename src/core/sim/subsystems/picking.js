@@ -630,7 +630,8 @@ class PickingMethods {
               }
             }
           }
-          const locked = aisle && (aisle.forklift || aisle.forkliftWaiters.size > 0 ||
+          // A grid with an admission rule of its own (carrier "tote", movement/toteGrid.js) says whether it would wait.
+          const locked = this.traffic.refuses ? this.traffic.refuses(p.id, targetAisleId, p.waypoints, p.step) : aisle && (aisle.forklift || aisle.forkliftWaiters.size > 0 ||
             (aisle.pickers.size > 0 && !aisle.pickers.has(p.id) && (aisle.mode === "uturn" || aisle.dir !== entryDir)));
           if (locked || longPickAhead) {
             const curCorrX = this.nearestCorridorX(p.x);
@@ -726,7 +727,8 @@ class PickingMethods {
           const comp = unit !== null ? { search: 0, touch: unit, scan: 0, interruption: 0, total: unit }
             : samplePickComponents(this.streams.event("pick.time", p.id, stop.taskKey), stop.slot.y, this.config, p.pickFactor, interruptionRng);
           p.pickComponents = comp;
-          p.pickDuration = comp.total;
+          // A grid that charges company in the aisle (toteGrid.js, setting companySec) adds it here.
+          p.pickDuration = this.traffic.companyCharge ? comp.total + this.traffic.companyCharge(p.id, unit === null) : comp.total;
           p.phase = "transfer";
           p.elapsed = 0;
           p.pickedCurrent = false;

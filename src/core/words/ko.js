@@ -1083,6 +1083,8 @@ module.exports = {
   "stored.rec.err.unitsPerBox": "트롤리 칸당 개수는 실행 중에 바꿀 수 없습니다.",
   "stored.rec.err.lineRule": "피킹 단위 방식은 실행 중에 바꿀 수 없습니다.",
   "stored.rec.err.breakRule": "휴식 방식은 실행 중에 바꿀 수 없습니다.",
+  "stored.rec.err.carrier": "운반 방식은 실행 중에 바꿀 수 없습니다.",
+  "stored.rec.err.companySec": "같은 통로 비용은 실행 중에 바꿀 수 없습니다.",
 
   // rp
   "rp.watch.benches": "지금은 포장대 {now}대까지 놓을 수 있습니다. 초기화하면 최대 6대까지 놓습니다.",
