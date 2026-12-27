@@ -64,6 +64,7 @@
     background: "그동안 이 페이지나 다른 탭을 써도 됩니다. 휴대폰은 화면이 꺼지거나 탭이 가려지면 멈출 수 있습니다.",
     partTitle: (role, day) => `${role === "normal" ? "평소 하루" : "가장 바쁜 날"}, ${day}`,
     tableFor: (title) => `같은 숫자를 표로: ${title}`,
+    forDay: (title, said) => `${title}: ${said}`,
     unsupported: (missing) => `이 브라우저에는 하루를 돌려 보는 데 필요한 ${missing}이(가) 없습니다. 최신 Chrome, Edge, Firefox, Safari에는 있습니다.`,
     crewsDone: (list) => `모든 시도를 마친 인원: ${list}.`,
     noneDone: "아직 끝난 인원이 없습니다.",

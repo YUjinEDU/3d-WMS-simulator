@@ -66,6 +66,7 @@
   background: "You can use the page or another tab meanwhile. A phone may pause the page while its screen is off or the tab is hidden.",
   partTitle: (role, day) => `${role === "normal" ? "A normal day" : "Your busiest day"}, ${day}`,
   tableFor: (title) => `The same numbers as a table: ${title}`,
+  forDay: (title, said) => `${title}: ${said}`,
   unsupported: (missing) => `This browser has no ${missing}, which the page needs to play the day through. A current Chrome, Edge, Firefox or Safari has it.`,
   crewsDone: (list) => `Crew sizes with every try done: ${list}.`,
   noneDone: "No crew size is done yet.",

@@ -164,7 +164,9 @@
       const problems = unique(simulated.map((x) => x.w.problems || []));
       return { ...base, ...done, tone: parts.reduce((t, p) => (RANK[p.tone] > RANK[t] ? p.tone : t), "ok"), headline: words.answer, notice, parts,
         tables: simulated.map(({ w }) => ({ caption: W.tableFor(w.title), columns: w.table.columns, rows: w.table.rows, note: w.table.note, closed: true })),
-        assumed: unique(simulated.map((x) => x.w.assumptions)), problems: problems.length ? problems : null, days: daysOf(answer, W, true) };
+        // What both days assume is said once; what differs (the day, its clock) under the day's title.
+        assumed: (() => { const all = simulated.map((x) => x.w.assumptions), common = all[0].filter((a) => all.every((l) => l.includes(a)));
+          return [...common, ...simulated.flatMap((x) => x.w.assumptions.filter((a) => !common.includes(a)).map((a) => W.forDay(x.w.title, a)))]; })(), problems: problems.length ? problems : null, days: daysOf(answer, W, true) };
     }
     const d = answer.decision, [headline, rest] = firstSentence(words.answer);
     const out = { ...base, ...done, tone: toneOf(d), headline, rest, limit: words.limit || null,

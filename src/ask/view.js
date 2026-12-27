@@ -110,10 +110,11 @@
       m.refusal && m.refusal.next && el("p", null, m.refusal.next),
       m.error && el("p", null, m.error.text),
       m.error && m.error.detail && el("pre", { class: "detail" }, m.error.detail),
-      form,
-      m.actions.length ? el("p", { class: "actions" }, m.actions.map((a) => button(a, labels[a], a === "retry" ? "primary" : "secondary"))) : null,
+      // the charts first: they are the answer; the day select and the buttons after them (the first screen holds the chart)
       parts,
       m.charts ? m.charts.map((c) => chart(el, c)) : m.chart && chart(el, m.chart),
+      form,
+      m.actions.length ? el("p", { class: "actions" }, m.actions.map((a) => button(a, labels[a], a === "retry" ? "primary" : "secondary"))) : null,
       m.problems && list(el, W.problemsHead, m.problems, "problems")));
   }
 

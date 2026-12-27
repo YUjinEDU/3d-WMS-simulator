@@ -120,6 +120,7 @@ for (const W of [EN, KO]) for (const { name, state } of STATES) {
   ok(week.parts[0].title === "A normal day, 10 January" && week.parts[1].title === "Your busiest day, 12 January", `week: day titles (${week.parts.map((p) => p.title)})`);
   const said = wk.parts.reduce((n, p) => n + p.assumptions.length, 0);
   ok(new Set(week.assumed).size === week.assumed.length && week.assumed.length < said, `week: what is assumed is said once (${week.assumed.length} of ${said})`);
+  ok(week.assumed.filter((a) => /^(A normal day|Your busiest day), /.test(a)).length >= 2 && !week.assumed.some((a) => /the day you chose/.test(a)), "week: what differs by day is said under the day's title, and no day is called chosen");
   ok(week.tables.length === 2 && week.tables[0].caption === EN.tableFor("A normal day, 10 January"), "week: a table for each day");
   ok(week.days.options[0].value === "" && week.days.options[0].selected && week.days.options.length === 6, "week: the select offers both days (chosen) and each of the five");
   ok(models["ko:week"].headline.startsWith("평소 하루(1월 10일") && models["ko:week"].parts[0].title === "평소 하루, 1월 10일", `ko week: ${models["ko:week"].headline}`);
