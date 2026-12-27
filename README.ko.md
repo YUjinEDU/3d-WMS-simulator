@@ -1,6 +1,15 @@
 <h1 align="center">warehouse-whatif</h1>
 
+<p align="center">
+  <a href="https://github.com/YUjinEDU/3d-WMS-simulator/actions/workflows/warehouse.yml?query=branch%3Amain"><img src="https://github.com/YUjinEDU/3d-WMS-simulator/actions/workflows/warehouse.yml/badge.svg?branch=main" alt="main의 검사 결과" height="20"></a>
+  <a href="LICENSE"><img src="docs/img/readme/badge-mit.svg" alt="라이선스: MIT" height="20"></a>
+</p>
+
 <p align="center"><b>주문 파일을 넣고 우리 창고를 그려 보세요. 사람을 더 뽑거나 선반을 옮기기 전에, 그 하루가 어떻게 흘러가는지 먼저 보여 줍니다.</b></p>
+
+<!-- published: 페이지가 이 주소에서 답하면, 이렇게 표시한 두 블록(여기와 "내 주문으로 해 보기" 맨 위)의 주석을 풉니다.
+<h3 align="center"><a href="https://yujinedu.github.io/3d-WMS-simulator/?lang=ko">브라우저에서 바로 열기</a></h3>
+published -->
 
 <p align="center">
   <a href="#내-주문으로-해-보기">해 보기</a> ·
@@ -34,6 +43,8 @@
 쇼핑몰이나 WMS에서 내려받은 CSV, 엑셀 파일을 화면에 놓고 창고를 알려 주세요. 통로 수, 통로 길이와 폭, 선반 단수, 그리고
 한 사람이 한 번에 들고 다니는 것(바구니, 토트, 카트)이면 됩니다. 숫자를 바꿀 때마다 그림이 따라 바뀌고, 답도 그 창고에 맞춰 나옵니다.
 **파일은 내 컴퓨터 밖으로 나가지 않습니다.** 계산이 브라우저 탭 안에서 모두 끝나기 때문에 서버도, 회원 가입도 없습니다.
+
+**무엇을 재나:** 숫자 일곱 개입니다. 줄자나 걸음으로 10분이면 됩니다. [내 창고 넣기](docs/your-warehouse.ko.md)
 
 <sub>그림 속 양초 가게는 지어낸 가게입니다. 크리스마스를 앞둔 닷새 동안 하루 주문 158~236건, 상품 65가지입니다. 파일은 <code>node src/ask/make/candles_csv.js candles.csv</code>로 만들 수 있습니다.</sub>
 
@@ -71,6 +82,11 @@
 
 ## 내 주문으로 해 보기
 
+<!-- published
+**설치 없이:** <https://yujinedu.github.io/3d-WMS-simulator/?lang=ko>를 열고 파일을 놓으세요. 브라우저 탭 안에서 돌아가고, 파일은 내 컴퓨터 밖으로 나가지 않습니다.
+
+**내 컴퓨터에서 명령줄로도** 같은 엔진을 쓸 수 있습니다.
+published -->
 [Git](https://git-scm.com/downloads)과 [Node.js](https://nodejs.org/) 20 이상이 필요합니다. 윈도우에서는 시작을 누르고
 `cmd`를 입력해 명령 프롬프트를 엽니다.
 
@@ -108,9 +124,6 @@ npm start
 
 </details>
 
-<!-- 페이지를 공개하면 이 블록의 주석을 풀고, 실제 주소를 넣고, 이 절 맨 위로 옮기세요.
-**설치 없이:** https://<owner>.github.io/<repository>/ 를 열고 파일을 놓으세요.
--->
 <!-- 패키지를 npm에 올리면(아직 정하지 않음) 덧붙이세요.
 ```bash
 npx warehouse-whatif people orders.csv
