@@ -82,7 +82,7 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = "./
   addEventListener("resize", resize);
   resize();
 
-  // The views. From above: over the front corner on the drawing's right, the two near walls low. Follow: behind a person at eye height.
+  // The views. From above: over the front corner on the drawing's right, the two near walls low. Follow: behind a person, above the shelves.
   // Walk an aisle: at eye height down an aisle and back, at walking pace.
   const state = { view: "over", who: 0, aisle: Math.floor(f.aisles.length / 2), walk: 0, dir: 1 };
   const tmpEye = new Vector3(), tmpAt = new Vector3();
@@ -96,8 +96,11 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = "./
   function placeFollow(snap) {
     const p = people.poseOf(state.who);
     if (!p) return;
-    const fx = Math.cos(p.h), fz = -Math.sin(p.h);
-    toWorld(p.x - fx * 2.6, 1.85, p.z - fz * 2.6, tmpEye); toWorld(p.x + fx * 1.6, 0.95, p.z + fz * 1.6, tmpAt);
+    // Above the shelf tops and behind, held inside the walls: at eye height the camera went into a shelf when the person turned at
+    // an aisle's end or backed a cart out (CI pictures of 461066f).
+    const fx = Math.cos(p.h), fz = -Math.sin(p.h), back = 3.2;
+    const ex = Math.min(W.east - 0.3, Math.max(W.west + 0.3, p.x - fx * back)), ez = Math.min(W.south - 0.3, Math.max(W.north + 0.3, p.z - fz * back));
+    toWorld(ex, room.top + 1.6, ez, tmpEye); toWorld(p.x + fx * 1.2, 0.8, p.z + fz * 1.2, tmpAt);
     if (snap) camera.position.copy(tmpEye); else camera.position.lerp(tmpEye, 0.08);
     orbit.target.lerp(tmpAt, snap ? 1 : 0.12);
     camera.lookAt(orbit.target);

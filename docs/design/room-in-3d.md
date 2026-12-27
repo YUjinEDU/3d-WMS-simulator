@@ -51,7 +51,7 @@ The 3D page's own figure (`footwear/human.js`) for every picker and packer, pose
 ### The views
 
 - **From above**: the first picture, as above; drag turns, the wheel zooms.
-- **Follow a person**: behind the person at eye height; pressing it again follows the next one.
+- **Follow a person**: 3.2 m behind the person and 1.6 m above the top shelf, held inside the walls; pressing it again follows the next one. (At eye height the camera went into a shelf when the person turned at an aisle's end; CI pictures of 461066f.)
 - **Walk an aisle**: at eye height down an aisle and back at walking pace; pressing it again takes the next aisle.
 
 ## The proof
@@ -70,7 +70,18 @@ Node, 2026-12-27 (one process, CPU):
 | 12 aisles of 14.4 m, carry 24 | 1,440 (241) | 4+2 | minute 276.67 | 16.1 kB | 1.8 s | 0.8 s | 0.5 s |
 | the largest, 20 aisles of 30 m, 6 shelves, 40 to a shelf | 6,000 (257) | 4+2 | minute 402.83 | 16.1 kB | 1.9 s | 0.9 s | 0.9 s |
 
-Drawing cost: in the browser check's `facts.json` (draw calls, triangles and ms a frame for each room and the largest).
+Chrome in CI, run 52070985765 (461066f), the example's orders in each room as the form draws it:
+
+| Room | The page's answer | Its try in 3D | Payload | Draw calls | Triangles |
+|---|---|---|---|---|---|
+| garage, 2 aisles | 4+2, 12:18 (12:13 to 12:27 over 3 tries), 10 s | packed 12:16, matched | 15.3 kB | 13 | 10,586 |
+| the form's default, 6 aisles | 5+2, 12:13, 10 s | packed 12:14, matched | 16.1 kB | 17 | 12,130 |
+| 12 aisles, carry 24 | 3+2, 12:16, 9 s | packed 12:15, matched | 15.8 kB | 23 | 15,418 |
+| the largest, 20 aisles of 30 m, 6 shelves (a Node try) | 6+2 | packed 12:20 | 16.6 kB | 54 | 61,022 |
+
+**Drawing cost of the largest room** (hall 38 × 68 m, 6,000 shelves, 497 boxes at the start): 54 draw calls and 61,022 triangles,
+about 1 ms a frame of script time in CI's software Chrome (30 renders; the GPU's own time is not in it). The racks are instanced, so the cost
+grows with the number of kinds of part, not with the number of shelves.
 
 ## What is weak
 
