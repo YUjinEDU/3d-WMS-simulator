@@ -150,14 +150,26 @@ async function run() {
         const over = await read("__room.facts()");
         room3d.fill = room3d.fill || {}; room3d.fill[tag] = over.fill; room3d.wider = over.wider;
         assert.ok(over.fill && (over.fill[0] >= 0.7 || over.fill[1] >= 0.8), `${tag}: from above the room takes only ${JSON.stringify(over.fill)} of the picture`);
-        await ev("__room.view('follow', 0), true"); await sleep(600);
-        await shot(`${tag}-follow`);
+        // following a person (docs/design/room-in-3d.md): one picture with somebody at the packing tables, one in the cross way in front of
+        // the shelves, one inside an aisle; the day stands still for the picture, so the person is still there when it is taken
+        room3d.follow = room3d.follow || {};
+        for (const zone of ["table", "cross", "aisle"]) {
+          let k = -1;
+          for (let i = 0; i < 120 && k < 0; i++) { k = (await read("__room.zones()")).indexOf(zone); if (k < 0) await ev("__room.jump(6), true"); }
+          if (k < 0) { log.push(`${tag}: nobody ${zone === "table" ? "at the tables" : zone === "cross" ? "in the cross way" : "in an aisle"} for 12 minutes of the day`); continue; }
+          await ev(`__room.pause(true), __room.view('follow', ${k}), true`); await sleep(400);
+          await shot(`${tag}-follow-${zone}`); room3d.shots.push(`${tag}-follow-${zone}`);
+          const fol = await read("__room.facts()");
+          room3d.follow[`${tag}-${zone}`] = { who: k, gap: fol.followGap, clear: fol.followClear, zone: fol.followZone };
+          // near enough to see the hands, and the person and the label over the head below the header and the card (at 390 px the card covered them, run 52080260045)
+          assert.ok(fol.followGap !== null && fol.followGap < 6, `${tag}: following, the camera is ${fol.followGap} m from the person`);
+          assert.ok(fol.followClear !== null && fol.followClear > 0, `${tag}: following, the label over the person is ${fol.followClear} px under the header or the card`);
+          await ev("__room.pause(false), true");
+        }
         // the camera keeps up with the person it follows while the day plays at 20 times (8 % a frame left it metres behind)
+        await ev("__room.view('follow', 0), true"); await sleep(600);
         const gap = await read("__room.facts().followGap");
-        assert.ok(gap !== null && gap < 6, `${tag}: following, the camera is ${gap} m from the person`);
-        // the person and the label over the head stand below the bar and the card (at 390 px the card covered them, run 52080260045)
-        const clear = await read("__room.facts().followClear");
-        assert.ok(clear !== null && clear > 0, `${tag}: following, the label over the person is ${clear} px under the bar or the card`);
+        assert.ok(gap !== null && gap < 6, `${tag}: following while the day plays, the camera is ${gap} m from the person`);
         await ev(`__room.view('aisle', ${Math.floor(seen.facts.room.aisles / 2)}), true`); await sleep(1500);
         await shot(`${tag}-aisle`);
         await ev("__room.view('over'), true");

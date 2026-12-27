@@ -25,19 +25,45 @@ const CSS = `
 #SceneSimulation.room_day > .viewport { display:none; }
 .room_day .room_view { position:absolute; inset:0; }
 .room_day .room_view canvas { display:block; width:100%; height:100%; touch-action:none; }
-.room_day .room_bar { position:absolute; left:0; right:0; top:0; z-index:9; display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:7px 12px;
-  background:rgba(255,255,255,.95); border-bottom:1px solid #d6d9de; color:#171a1f;
-  font:14px/1.35 "Pretendard Variable", Pretendard, system-ui, -apple-system, "Segoe UI", sans-serif; } /* the answer page's font and buttons (src/ask/ask.css) */
-.room_day .room_bar h1 { font-size:15px; font-weight:650; margin:0 8px 0 0; }
-.room_day .room_bar button { font:inherit; padding:5px 11px; border:1px solid #1757ac; border-radius:6px; background:transparent; color:#1757ac; cursor:pointer; }
-.room_day .room_bar button[data-room-play], .room_day .room_bar button[aria-pressed="true"] { background:#1757ac; color:#fff; }
-.room_day .room_bar select { font:inherit; color:#171a1f; background:#fff; border:1px solid #545a63; border-radius:6px; padding:4px 6px; }
-.room_day .room_bar :focus-visible { outline:2px solid #1757ac; outline-offset:2px; }
-.room_day .room_bar .clock { font-variant-numeric:tabular-nums; min-width:7em; }
-.room_day .room_bar .who { color:#545a63; }
-.room_day .room_bar .views { display:flex; gap:4px; }
-.room_day.footwear .fw_welcome { top:calc(var(--bar, 46px) + 10px); }
-@media (max-width:600px) { .room_day .room_bar { padding:6px 8px; gap:5px 6px; } .room_day .room_bar h1 { width:100%; } .room_day .room_bar button { padding:4px 7px; } }
+/* The simulator's header (src/static/studio.css .wm_header, src/ask/ask.css .appbar): white with a hairline, the wordmark and its way back to
+   the simulator, the room's name, "My orders" back to the answer; under it the 3D page's row of buttons (.fw_buttons) with the day's play,
+   speed, clock and the three views, the orange as the one accent. On a phone the row wraps rather than push anything out. */
+.room_day :is(.room_head, .room_bar) { position:absolute; left:0; right:0; z-index:9; box-sizing:border-box; display:flex; align-items:center; background:#fff; color:#262724;
+  border-bottom:1px solid #deded9; font:14px/1.35 "Pretendard Variable", Pretendard, "Malgun Gothic", system-ui, -apple-system, "Segoe UI", sans-serif; font-variant-numeric:tabular-nums; }
+.room_day .room_head { top:0; height:52px; padding:0 18px; gap:12px; }
+.room_day .room_head a { color:inherit; white-space:nowrap; }
+.room_day .room_head .mark { display:flex; align-items:center; gap:7px; font-size:20px; font-weight:850; letter-spacing:-.65px; text-decoration:none; }
+.room_day .room_head .mark::before { content:""; flex:none; width:21px; height:20px; background:linear-gradient(to right,transparent 29%,#fff 29% 36%,transparent 36% 64%,#fff 64% 71%,transparent 71%),linear-gradient(to top,#373834 45%,transparent 45% 54%,#373834 54%); clip-path:polygon(0 54%,36% 54%,36% 0,100% 0,100% 100%,0 100%); }
+.room_day .room_head h1 { margin:0; min-width:0; padding-left:14px; border-left:1px solid #deded9; font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.room_day .room_head .orders { margin-left:auto; font-weight:550; text-decoration:underline; text-underline-offset:3px; }
+.room_day .room_bar { top:52px; flex-wrap:wrap; min-height:38px; padding:0 10px; gap:0 6px; font-size:13px; }
+.room_day .room_bar button { font:inherit; font-weight:550; padding:5px 8px; border:0; border-radius:2px; background:transparent; color:inherit; cursor:pointer; white-space:nowrap; }
+.room_day .room_bar button:hover { background:#373834; color:#fff; }
+.room_day .room_bar button[data-room-play] { background:#b83b0e; color:#fff; min-width:6.6em; }
+.room_day .room_bar button[data-room-play]:hover { background:#8f2d0a; }
+.room_day .room_bar label { color:#565752; white-space:nowrap; }
+.room_day .room_bar select { font:inherit; color:#262724; background:#fff; border:1px solid #d1d1cc; border-radius:2px; padding:3px 4px; }
+.room_day .room_bar .clock { min-width:7.5em; white-space:nowrap; }
+.room_day .room_bar .views { display:flex; align-self:stretch; padding-left:6px; border-left:1px solid #deded9; }
+.room_day .room_bar .views button { position:relative; border-radius:0; padding:0 9px; min-height:37px; }
+.room_day .room_bar .views button[aria-pressed="true"] { color:#a93a0c; font-weight:730; }
+.room_day .room_bar .views button[aria-pressed="true"]:hover { color:#fff; }
+.room_day .room_bar .views button[aria-pressed="true"]::after { content:""; position:absolute; inset:auto 7px 0; height:3px; background:#e65318; }
+.room_day .room_bar .who { margin-left:auto; color:#696965; white-space:nowrap; }
+.room_day :is(.room_head, .room_bar) :focus-visible { outline:3px solid #b83b0e; outline-offset:-3px; }
+.room_day.footwear .fw_welcome { top:calc(var(--bar, 90px) + 10px); }
+@media (max-width:720px) {
+  .room_day .room_head { padding:0 10px; gap:8px; }
+  .room_day .room_head .mark { font-size:16px; }
+  .room_day .room_head .mark::before { display:none; }
+  .room_day .room_head h1 { padding-left:8px; font-size:13px; }
+  .room_day .room_bar { padding:2px 4px; gap:0 2px; font-size:12.5px; }
+  .room_day .room_bar button { padding:5px 5px; }
+  .room_day .room_bar .views { padding-left:2px; }
+  .room_day .room_bar .views button { padding:0 6px; min-height:34px; }
+  .room_day .room_bar .clock { min-width:0; }
+}
+@media (max-width:420px) { .room_day .room_head h1 { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); padding:0; border:0; } }
 `;
 
 const el = (tag, attrs = {}, ...kids) => { const n = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); n.append(...kids); return n; };
@@ -52,8 +78,11 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = ans
   host.classList.add("footwear", "room_day");
   host.style.display = "block";
   host.setAttribute("aria-label", t("room.label"));
-  const view = el("div", { class: "room_view" }), bar = el("div", { class: "room_bar", role: "toolbar", "aria-label": t("room.label") });
-  host.append(view, bar);
+  const view = el("div", { class: "room_view" }), bar = el("div", { class: "room_bar", role: "toolbar", "aria-label": t("room.views") });
+  // the header: the wordmark back to the simulator's welcome (the page at the root of the site, people.js), the room, My orders back to the answer
+  const head = el("header", { class: "room_head" }, el("a", { class: "mark", href: `./?lang=${getLang()}` }, t("home.title")), el("h1", {}, t("room.label")), el("a", { class: "orders", href: home, "data-orders": "" }, t("nav.orders")));
+  host.append(view, head, bar);
+  const barBottom = () => (bar.offsetTop + bar.offsetHeight) || 90; // what the header and the row cover at the top
 
   // The scene: the room's layout as the sim has it (the same call roomSim makes), mirrored as the form draws it.
   const marks = { open: Math.round(performance.now()) }; // ms since the page's navigation: the room's code here, the scene built, its environment, every program compiled
@@ -88,14 +117,14 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = ans
   const resize = () => {
     const w = view.clientWidth || innerWidth, h = view.clientHeight || innerHeight;
     renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
-    host.style.setProperty("--bar", bar.offsetHeight + "px"); // the card goes under the bar, which wraps on a phone
+    host.style.setProperty("--bar", barBottom() + "px"); // the card goes under the bar, which wraps on a phone
   };
   addEventListener("resize", resize);
   resize();
 
   // The views. From above: over the front corner on the drawing's right, the two near walls low. Follow: behind a person, above the shelves.
   // Walk an aisle: at eye height down an aisle and back, at walking pace.
-  const state = { view: "over", who: 0, aisle: Math.floor(f.aisles.length / 2), walk: 0, dir: 1 };
+  const state = { view: "over", who: 0, aisle: Math.floor(f.aisles.length / 2), walk: 0, dir: 1, side: null, az: null };
   const tmpEye = new Vector3(), tmpAt = new Vector3();
   // From above: from the front corner on the drawing's right, as near as lets the whole room (walls and shelf tops) fill about
   // 80 % of the picture's width, or its height less the bar where that is tighter, centred a little below the middle.
@@ -110,7 +139,7 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = ans
   };
   function over() {
     const target = toWorld(centre.x, 0, centre.z), dir = toWorld(W.east - centre.x + span * 0.32, span * 0.72 + 2, W.south - centre.z + span * 0.42).normalize();
-    const barN = 2 * (bar.offsetHeight || 40) / Math.max(1, view.clientHeight || innerHeight), wide = 1.6, high = 1.86 - barN;
+    const barN = 2 * barBottom() / Math.max(1, view.clientHeight || innerHeight), wide = 1.6, high = 1.86 - barN;
     const place = (dist) => { camera.position.copy(target).addScaledVector(dir, dist); camera.lookAt(target); return seenBox(); };
     for (let round = 0; round < 3; round++) {
       let lo = 1, hi = span * 6 + 30;
@@ -125,19 +154,34 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = ans
     orbit.enabled = true;
     orbit.update();
   }
-  // Follow: 3.2 m behind and 1.6 m above the top shelf, held inside the walls, looking at the person. The smoothing is a time constant of
-  // the day, not a share of each frame: 8 % a frame left the camera metres behind at 20 times and few frames a second (CI pictures of
-  // 461066f had the camera in a shelf), so the lag is now the same at every speed.
-  function placeFollow(snap, daySeconds = 0) {
+  // Follow: as the hall's follow view, the person from behind and above with what lies ahead in front of them: 3.6 m from the person
+  // (4.4 m on a screen taller than wide, which sees little across), looking down at 38 degrees, turned 26 degrees to one side so the
+  // hands and the shelf they reach into show past the body. Where that place is outside the walls the camera turns further round
+  // (to the other side, then wider) before it comes nearer. Whatever stands between the camera and the person (a shelf, a near wall)
+  // is cut away: the camera draws nothing nearer than 1.5 m short of the person. Before, in a small room, the camera was held inside
+  // the walls 1.6 m over the top shelf and ended straight above the head (254b547b). The person's place is taken each frame as it
+  // is, so the camera never falls behind at any speed; only the turn round eases, over half a second of the screen's time.
+  const FOLLOW = { tilt: 0.66, sides: [0.45, -0.45, 0.95, -0.95, 1.6, -1.6, Math.PI], at: 1.0, cut: 1.5 };
+  const inside = (x, z) => x > W.west + 0.3 && x < W.east - 0.3 && z > W.north + 0.3 && z < W.south - 0.3;
+  function placeFollow(snap, dt = 0) {
     const p = people.poseOf(state.who);
     if (!p) return;
-    const fx = Math.cos(p.h), fz = -Math.sin(p.h), back = camera.aspect < 1 ? 4.2 : 3.2; // a phone held upright sees little across: a step further back
-    const ex = Math.min(W.east - 0.3, Math.max(W.west + 0.3, p.x - fx * back)), ez = Math.min(W.south - 0.3, Math.max(W.north + 0.3, p.z - fz * back));
-    toWorld(ex, Math.max(room.top + 1.6, 3.4), ez, tmpEye); toWorld(p.x, 0.9, p.z, tmpAt);
-    const k = snap ? 1 : 1 - Math.exp(-daySeconds / 0.6);
-    camera.position.lerp(tmpEye, k);
-    orbit.target.lerp(tmpAt, snap ? 1 : 1 - Math.exp(-daySeconds / 0.3));
+    const d = camera.aspect < 1 ? 4.4 : 3.6, reach = Math.cos(FOLLOW.tilt) * d, behind = p.h + Math.PI;
+    // the side that was used, while it still fits, so the camera does not swap sides at every turn of the person
+    const order = state.side === null ? FOLLOW.sides : [state.side, ...FOLLOW.sides];
+    let goal = order.find((s) => inside(p.x + Math.cos(behind + s) * reach, p.z - Math.sin(behind + s) * reach));
+    if (goal === undefined) goal = order[0];
+    state.side = goal;
+    const target = behind + goal;
+    if (snap || state.az === null) state.az = target;
+    else { const turn = Math.atan2(Math.sin(target - state.az), Math.cos(target - state.az)); state.az += turn * (1 - Math.exp(-dt / 0.5)); }
+    let r = reach;
+    while (r > 0.8 && !inside(p.x + Math.cos(state.az) * r, p.z - Math.sin(state.az) * r)) r -= 0.2; // nearer only where no turn fits
+    toWorld(p.x + Math.cos(state.az) * r, FOLLOW.at + Math.tan(FOLLOW.tilt) * r, p.z - Math.sin(state.az) * r, camera.position);
+    toWorld(p.x + Math.cos(p.h) * 0.4, FOLLOW.at, p.z - Math.sin(p.h) * 0.4, orbit.target);
     camera.lookAt(orbit.target);
+    const near = Math.max(0.05, r / Math.cos(FOLLOW.tilt) - FOLLOW.cut);
+    if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
     hideNear(state.who);
   }
   /** Pixels between what covers the middle of the screen and the top of the label over the person followed (the check holds it above 0). */
@@ -199,12 +243,14 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = ans
   }
   function setView(name) {
     frameFor(name === "follow" ? "" : name); // no shift while the view is placed (over() fits without one)
-    if (name !== "follow") hideNear(null);
+    if (name !== "follow") { hideNear(null); if (camera.near !== 0.05) { camera.near = 0.05; camera.updateProjectionMatrix(); } }
+    // the plate over the person followed is left out (the bar says whom it follows); everybody else keeps theirs
+    people.pickers.forEach((u, k) => { if (u.tag) u.tag.visible = name !== "follow" || k !== state.who; });
     state.view = name;
     for (const b of bar.querySelectorAll("[data-view]")) b.setAttribute("aria-pressed", String(b.dataset.view === name));
     orbit.enabled = name === "over";
     if (name === "over") over();
-    if (name === "follow") { placeFollow(true); frameFor(name); }
+    if (name === "follow") { state.side = null; placeFollow(true); frameFor(name); }
     if (name === "aisle") { state.walk = 0; state.dir = 1; placeAisle(0); }
     sayWho();
   }
@@ -218,11 +264,11 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = ans
     b.onclick = () => { if (state.view === name && name === "follow") state.who = (state.who + 1) % Math.max(1, people.pickers.length); if (state.view === name && name === "aisle") state.aisle = (state.aisle + 1) % f.aisles.length; setView(name); };
     views.append(b);
   }
-  bar.append(el("h1", {}, t("room.label")), play, el("label", {}, t("room.speed") + " ", speed), clock, views, who);
+  bar.append(play, el("label", {}, t("room.speed") + " ", speed), clock, views, who);
   resize();
   function sayWho() {
     who.textContent = state.view === "follow" ? t("room.following", { id: people.poseOf(state.who)?.id ?? "" }) : state.view === "aisle" ? t("room.aisle", { n: state.aisle + 1 }) : "";
-    host.style.setProperty("--bar", bar.offsetHeight + "px"); // the line can wrap the bar taller on a phone
+    host.style.setProperty("--bar", barBottom() + "px"); // the line can wrap the bar taller on a phone
   }
 
   // The card, as the hall's own day has it, with the room's note.
@@ -252,11 +298,17 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = ans
     const m = player.minute, c = clockOf(m, seen.origin);
     clock.textContent = player.ended ? t("room.done") + " · " + (c || t("room.minute", { min: Math.round(m) })) : c ? t("room.clock", { clock: c }) : t("room.minute", { min: Math.floor(m) });
   }
+  /** Where a picker is: at the packing tables, in the cross way in front of the shelves, or inside an aisle (the follow view's pictures). */
+  function zoneOf(p) {
+    if (!p) return null;
+    if (p.x >= f.packing.x0 - 0.3) return "table";
+    return f.aisles.some((a) => p.x >= a.x0 && p.x <= a.x1 && p.z >= a.z0 && p.z <= a.z1) ? "aisle" : "cross";
+  }
   function draw(dt, daySeconds = 0) {
     stock.sync();
     people.update();
     benches.update();
-    if (state.view === "follow") { placeFollow(false, daySeconds); frameFor("follow"); }
+    if (state.view === "follow") { placeFollow(daySeconds > 5, dt); frameFor("follow"); } // a check's jump: at once
     else if (state.view === "aisle") placeAisle(dt);
     else orbit.update();
     showClock();
@@ -294,6 +346,9 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = ans
     /** Plays `simSeconds` at once (a check's jump) and draws. */
     jump: (simSeconds) => { player.advance(simSeconds); draw(0, simSeconds); return player.sim.tickCount; },
     stop: () => { running = false; },
+    /** Where each picker is now (zoneOf). */
+    zones: () => people.pickers.map((u, k) => zoneOf(people.poseOf(k))),
+    pause: (on) => { player.paused = on; sayPlay(); },
     /** ms to draw one picture to the end (gl.finish), the GPU's part included: CI's Chrome draws in software. */
     drawMs: (n = 10) => { const gl = renderer.getContext(), t0 = performance.now(); for (let i = 0; i < n; i++) { renderer.render(scene, camera); gl.finish(); } return +((performance.now() - t0) / n).toFixed(1); },
     facts: () => ({
@@ -301,7 +356,7 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = ans
       // the staffed tables across the room, 0 at its left wall and 1 at its right (packing at an end stands in its third)
       tables: f.tables.slice(0, f.staffed).map((tb) => +((tb.z - W.north) / (W.south - W.north)).toFixed(3)),
       shelves: layout.locs.length, products: seen.floor.placement.length, boxes: stock.mesh.count, pairs: stock.pairs(), carry: seen.floor.carry, cart: people.cart,
-      crew: seen.crew, tick: player.sim.tickCount, endTick: player.endTick, minute: +player.minute.toFixed(2), view: state.view, followGap: state.view === "follow" ? followGap() : null, followClear: state.view === "follow" ? followClear() : null, wider: W.extra,
+      crew: seen.crew, tick: player.sim.tickCount, endTick: player.endTick, minute: +player.minute.toFixed(2), view: state.view, followGap: state.view === "follow" ? followGap() : null, followClear: state.view === "follow" ? followClear() : null, followZone: state.view === "follow" ? zoneOf(people.poseOf(state.who)) : null, wider: W.extra,
       // from above: the share of the picture's width and height the room takes
       fill: state.view === "over" ? (({ x0, x1, y0, y1 }) => [+((x1 - x0) / 2).toFixed(2), +((y1 - y0) / 2).toFixed(2)])(seenBox()) : null,
       people: people.pickers.map((u) => ({ id: u.sp.id, phase: u.sp.phase, x: +u.sp.x.toFixed(2), z: +u.sp.z.toFixed(2) })),

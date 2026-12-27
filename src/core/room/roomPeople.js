@@ -60,9 +60,10 @@ export default class RoomPeople {
       const rig = new Group(), human = createHumanPicker(i), carrier = this.cart ? makePickingTrolley() : tote();
       rig.add(human.group, carrier.group);
       if (this.cart) carrier.group.position.set(1.02, 0, 0);
-      if (this.tags) { const tag = sign(sp.id, { size: 0.16, bg: "#0b5394" }); tag.position.set(0, 2.05, 0); rig.add(tag); }
+      let tag = null;
+      if (this.tags) { tag = sign(sp.id, { size: 0.16, bg: "#0b5394" }); tag.position.set(0, 2.05, 0); rig.add(tag); }
       this.root.add(rig);
-      return { sp, rig, human, carrier, turn: 0 };
+      return { sp, rig, human, carrier, tag, turn: 0 };
     });
   }
 
