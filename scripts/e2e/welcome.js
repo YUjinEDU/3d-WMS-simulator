@@ -81,8 +81,7 @@ async function run() {
     assert.ok(still > 2000, "with reduced motion the day still starts where work is going on");
     assert.equal(await ev("!!document.querySelector('.fw_bigplay')"), true, "a large Play button");
     await ev("document.querySelector('.fw_bigplay').click()");
-    await sleep(1500);
-    assert.ok(Number(await ev("__wms.sim.tickCount")) > still, "Play must start the day");
+    await waitFor(`__wms.sim.tickCount > ${still}`, 10000).catch(async () => assert.fail("Play must start the day: " + await ev("JSON.stringify({ tick: __wms.sim.tickCount, paused: __wms.timeline.paused, running: __wms.timeline.running, big: !!document.querySelector('.fw_bigplay'), hidden: document.hidden })")));
     await media(false);
 
     for (const e of errors) assert.fail("exception: " + String(e).split("\n")[0]);
