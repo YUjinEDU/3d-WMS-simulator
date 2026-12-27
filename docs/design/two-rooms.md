@@ -1,4 +1,4 @@
-# Two rooms: what if I move my shelves? (design, 2026-12-27, nothing built yet)
+# Two rooms: what if I move my shelves? (design, 2026-12-27; the count of step 2 is built)
 
 The third answer of [`product.md`](../product.md), chosen by the owner on 2026-12-27. A visitor drops the order file, describes the room as it is, changes
 something, and sees both rooms side by side on their own orders. Second version, after an outside [review](two-rooms-review.md); what it changed is marked **(R)**.
@@ -55,6 +55,106 @@ something, and sees both rooms side by side on their own orders. Second version,
 - **All of these can pass on a wrong map of the shelves (R).** The check that would settle it is a real move: the same crew and orders before and after, with places and times measured. No public data of that kind is known to us. Until somebody gives it, the page says
   "This comparison was never checked against a real move", and the first shop that moves its shelves and shares its times is worth more than any test here.
 
+## The count (step 2, built 2026-12-27)
+
+`lab/lib/roomCount.js` answers, for one room and one day, without the engine: places, products, spare or missing, the floor
+(width across the aisles, depth from the back wall to the front wall with the 4 m packing strip), whether it fits the
+building and, when it does not, the smallest single change that would (a shelf more, an aisle more, longer aisles; or
+fewer, shorter or narrower aisles when the building is too small); then trips, metres in total, per order and per trip, the time at
+1.2 m/s, and every product on more than a tenth of the trips. `compareRooms` does it for `now` and `changed` and gives the
+differences. It is pure and imports nothing: a key press with 2,000 order rows in a room of 8,640 places takes about 6 ms
+(`prepareDay`, once per file and day, 11 ms). Tests: `lab/test/test_room_count.js`, the first part of `npm run test:lab`.
+
+- **Geometry:** the pilot's block (branch `YUjinEDU/product-layout-study`, `floorPlan.js` `BLOCK` and `buildBlockFloor`), its few
+  numbers written down once in `PILOT`. A test compares them with the pilot's own as soon as both are in one tree; until then it prints that it skipped.
+- **Trips** as the engine makes them (`routing.js` `batchStops`, the pilot's tote of 4 units): orders in time order, an order
+  larger than a tote cut into totes, next fit. Two differences, both said in the file: a large order is cut along the walk
+  (nearest packing first), not in file order; and the day is one wave.
+- **The way through the aisles** is the engine's (`planWaveRoute`, which the study's `shipped` policy takes): on 2,700 random
+  trips in 45 rooms the count equals it to 1e-6 m. It is not always the shortest walk: against a brute-force shortest tour on
+  3,600 random trips of 1 to 4 places it is the shortest in 85 %, and 2.2 % longer over all walking (40 % at most on one trip),
+  because it visits the aisles in order across the block and never enters one aisle from both ends.
+- **Where products stand:** best sellers by the sales of the file's *other* days, ranked as the pilot ranks places
+  (`blockLayout.js`: distance from I/O, waist-high shelves first); scattered over the whole room by a seed; or a list. In the
+  changed room a listed product keeps its number along the walk (the 40th place from packing stays the 40th). A file of one
+  day cannot say who sells best without hindsight, so best sellers is refused there.
+
+### How the count was checked
+
+- **Pencil cases** worked out in the test's comments: the pilot's own hand numbers (one place 23.3, 8.7 and 13.5 m, three
+  places 39.5 m), five places in the review's narrow room by the dynamic programme by hand (64.5 m), and the review's case:
+  24 trips of 8.1 m (narrow) and 10.5 m (wide) by past sales, 15.7 and 3.7 m on the actual map.
+- **Published formulas.** Read first-hand: Roodbergen and Vis (2006), *A model for warehouse layout*, IIE Transactions 38,
+  799-811: expected aisles visited (eq. 1), S-shape with its turn correction (eqs. 2-3), largest gap (p. 803 and Table 1),
+  cross-aisle travel (eqs. 6-7), the middle of the front as the best depot (Theorem 1). Coded in
+  `lab/test/room_count_formulas.js`, they give RV06's printed formula column (Table 2) to 0.1 m in all 22 rows, and the
+  walks coded here give their simulated column (Tables 2 and 3) to 3 %. Hall (1993) was **not** read: only the "Hall" column
+  RV06 prints is quoted (for 10 m, 7 aisles, 10 places: Hall 103.7 m, their formula 97.7, their simulation 97.4).
+  Bartholdi and Hackman, *Warehouse & Distribution Science* (version 0.98.1, chapter 10), was searched in full: it routes by
+  the Ratliff-Rosenthal programme and gives no closed form. No published form for the return policy or for midpoint was
+  found in what was read; the return form in the test is derived here under RV06's assumptions, and the walks agree with it within sampling error.
+
+  In the count's own rooms (1.5 m aisles, so aisles 2.5 m apart as in RV06; packing in the middle of the front), a few of
+  the 36 rows the test prints (metres a trip, random places; `node lab/test/room_count_formulas.js` prints all):
+
+  | aisles | length | places | S-shape (RV06) | largest gap (RV06) | return (derived) | the count |
+  |---:|---:|---:|---:|---:|---:|---:|
+  | 5 | 7.2 m | 1 | 15.2 | 15.2 | 15.7 | 15.5 |
+  | 5 | 7.2 m | 4 | 42.4 | 39.2 | 45.6 | 38.5 |
+  | 8 | 12 m | 4 | 71.3 | 63.7 | 74.8 | 62.9 |
+  | 12 | 3.6 m | 4 | 56.5 | 53.8 | 58.6 | 54.0 |
+  | 12 | 12 m | 10 | 147.1 | 124.1 | 160.3 | 128.5 |
+
+  On every random trip the count walks no more than S-shape or return (the test asserts it trip by trip); with a tote's 4
+  places it is within 1 % of largest gap on average, with 10 places up to 3.5 % above it. Where the assumptions differ:
+  RV06 has one cross-aisle width, here the front one is 2.5 m and the back one 1.5 m, so a lone or last aisle walked in and
+  out from the front costs 0.5 m more than their formula says (the 1-place rows); RV06's places are continuous, the count's
+  stand at bay centres (no difference above 0.1 m in the table); both walk the aisle's centre line and the cross aisles'
+  centre lines; RV06's S-shape turns right after the last place of an odd last aisle, while Hall and Kunder-Gudehus count a
+  full in-and-out there (RV06 p. 802, so second-hand for Hall). The pilot puts I/O on the south one of the two middle aisles
+  when there is an even number of aisles; RV06's best depot, and `packingAt: "middle"`, is the middle of the front.
+- **Relations:** equal rooms give exactly 0 under every rule; with the same places, longer aisles and wider aisles never walk
+  less; shuffled rows and renamed products (names that keep their order) change nothing. Two residues are printed, not
+  hidden: product names in another order move best sellers' ties (on a made-up file where 231 of 238 products tie on the
+  other days' sales, by 2.6 %), and with the pilot's I/O a room and its mirror image walk 0.04 % and 0.6 % apart for 6 and
+  8 aisles (equal for odd numbers and for packing in the middle).
+- **A test that can fail:** three planted errors, each a string in `roomCount.js` changed as it loads
+  (`lab/test/mutate_room_count.js`): the front cross aisle left out, one way into an aisle instead of there and back, and
+  products placed by the day answered. The cases catch each one.
+
+## How often can the page name a winner? (counting only, 2026-12-27)
+
+The button *one aisle more, each shorter* on 20 days of real order files, by the count alone, under both rules for places.
+The method was fixed before the first run (header of `scripts/room_days.js`): every day but the first and the last, 20 of
+them evenly spaced; the room now has 8 aisles of 12 m, 1.5 m clear, 6 products a shelf and the fewest shelves that hold every
+product of the file; the changed room has 9 aisles, each as short as still holds them. Best sellers by the file's other days;
+scattered with seeds 1 to 10. A rule names a winner when walking differs by more than 2 %; scattered only when the mean over
+the seeds does and every seed has the same sign, otherwise *cannot tell*.
+
+| Orders | Days | Best sellers: changed / same / now | Scattered: changed / cannot tell | Both name the same winner | Rules differ | Opposite winners | Days with a carrier |
+|---|---:|---|---|---:|---:|---:|---:|
+| UCI Online Retail II, quantities as given | 20 | 0 / 20 / 0 | 1 / 19 | 0 | 20 | 0 | 3 |
+| the same without postage, fees and manual lines | 20 | 0 / 20 / 0 | 4 / 16 | 0 | 20 | 0 | 3 |
+| the same, every row one box | 20 | 15 / 5 / 0 | 14 / 6 | 10 | 10 | 0 | 0 |
+| the footwear warehouse (`data/waves.json`) | 20 | 1 / 17 / 2 | 6 / 14 | 1 | 19 | 0 | 4 |
+| `src/ask/examples/footwear-2023-01-12.csv` alone | 1 | refused (one day) | 1 / 0 | - | - | - | 0 |
+
+What it says:
+
+- **With best sellers next to packing the change hardly matters:** UCI +0.1 to −1.4 % (−1.2 to −3.5 % with every row one box),
+  the footwear days −2.3 to +3.5 %. The best sellers stand near packing in both rooms.
+- **With scattered places the shape matters less than the map:** the mean over ten maps walks 0.5 to 7.5 % less in the changed
+  room (one footwear day 1.4 % more), but the ten maps of one day lie 6 to 44 percentage points apart (3 to 11 with every row one box). So which map is true decides more than the shape, and counting
+  names a winner on 0 to 10 days of 20, depending on the file. The two rules never named opposite winners.
+- **One product carries more than a tenth of the trips** on 3 days of 20 in UCI (stock codes 84077, 62018 and 22197: shelf
+  products, not postage) and on 4 of 20 footwear days (one style in several sizes, each size more than a tenth). With UCI's
+  wholesale quantities a tote of 4 is filled by one row (a row of 24 is six trips), so a big row is a carrier; counted as one
+  box a row, no day has one.
+- **A file of one day builds the wrong room:** its 260 products need one shelf, the changed room is far smaller, and it walks
+  29 % less. That is decision 1's "walking is then too short", measured: without the number of products kept, the page should not compare rooms.
+- So the page will mostly say *these rules cannot tell* unless the visitor gives a location file or says that best sellers
+  stand next to packing; with best sellers, its honest answer to this button is usually *no difference worth moving shelves for*.
+
 ## Interfaces
 
 - `people` takes `room` (`lab/lib/layout.js` block keys, plus products on a shelf and the rule for places) and hands it on through `question.js base()`.
@@ -67,7 +167,7 @@ something, and sees both rooms side by side on their own orders. Second version,
 | Step | What | Waits for |
 |---|---|---|
 | 1 | Which rule for passing; no run may stall | running |
-| 2 | The room is filled with the file's own products; `roomCount.js` with the formula check | 1 for the engine's side; the count can start now |
+| 2 | The room is filled with the file's own products; `roomCount.js` with the formula check | the count is built ([below](#the-count-step-2-built-2026-12-27)); the engine's side waits for 1 |
 | 3 | `people` takes a room | 2, and the change to `people` that is under way |
 | 4 | A location file puts each product where it stands today **(R: moved before the page)**; its exam exists (branch `product-catalogue`) | the order reader's work under way |
 | 5 | `rooms`, the verdicts, the checks above | 3 |
